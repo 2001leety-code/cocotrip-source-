@@ -75,23 +75,30 @@ const driverTexts = (code: VanCode, over: Record<string, unknown> = {}) => [
   }],
 ] as const;
 
+// 2026-12-23: the offer goes to every active driver, so it names the area only; the operator alert keeps the hotel.
+const expectHotel = (name: string, t: string) => {
+  if (name === 'new booking alert') return expect(t).toContain(`호텔: ${HOTEL}`);
+  expect(t).toContain('호텔: 서울 중구');
+  return expect(t).not.toContain(HOTEL_NAME);
+};
+
 describe('driver text', () => {
-  it.each(driverTexts(RETURN))('return — %s: show date, start, venue, hotel, board after the show; no pickup time', async (_name, text) => {
+  it.each(driverTexts(RETURN))('return — %s: show date, start, venue, hotel, board after the show; no pickup time', async (name, text) => {
     const t = await text();
     expect(t).toContain('공연 시작: 2027-01-02 18:00 (한국 시간)');
     expect(t).toContain('공연장: 고척스카이돔');
-    expect(t).toContain(`호텔: ${HOTEL}`);
+    expectHotel(name, t);
     expect(t).toContain('공연이 끝난 뒤 공연장에서 탑승');
     expect(t).toContain('Fixture One');
     expect(t).not.toMatch(/시간: |픽업|드롭/);
   });
 
-  it.each(driverTexts(ROUND))('round trip — %s: hotel pickup time first, then the show', async (_name, text) => {
+  it.each(driverTexts(ROUND))('round trip — %s: hotel pickup time first, then the show', async (name, text) => {
     const t = await text();
     expect(t).toContain('호텔 픽업: 2027-01-02 14:30 (한국 시간)');
     expect(t).toContain('공연 시작: 2027-01-02 18:00 (한국 시간)');
     expect(t).toContain('공연장: 고척스카이돔');
-    expect(t).toContain(`호텔: ${HOTEL}`);
+    expectHotel(name, t);
     expect(t).toContain('공연이 끝난 뒤 공연장에서 탑승');
     expect(t).not.toContain('드롭오프');
   });
@@ -100,10 +107,11 @@ describe('driver text', () => {
     expect(await text()).toContain('공연 정보 없음');
   });
 
-  it('a guest memo added later still reaches the driver, escaped', async () => {
+  it('a guest memo added later is announced before accepting, not shown (the accepted message has it)', async () => {
     db = createFakeFirestore({ 'bookings/ORD1': { ...vanBooking(RETURN), memo: 'late <b>' }, 'drivers/42': { name: 'Driver', active: true } });
     await handleDispatchCommand('admin-token', { chatId: 1, args: ['ORD1', '42'] });
-    expect(String(spy.callBot.mock.calls[0][2].text)).toContain('메모: late &lt;b&gt;');
+    expect(String(spy.callBot.mock.calls[0][2].text)).toContain('메모: 손님 요청 글 있음 (수락하면 보입니다)');
+    expect(String(spy.callBot.mock.calls[0][2].text)).not.toContain('late');
   });
 
   it('Discord copy: product, show start and venue stay; guest, phone and hotel do not', async () => {

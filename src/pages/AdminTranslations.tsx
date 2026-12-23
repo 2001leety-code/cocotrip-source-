@@ -9,9 +9,10 @@
 //   - 수정 모달: 번역 직접 편집 → PATCH /api/admin-translations (source='manual')
 //   - 삭제: DELETE /api/admin-translations (다음 호출 시 Gemini 재번역)
 import { useEffect, useState, useCallback } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowLeft, Edit2, Trash2, Save, X, Search, RefreshCw } from 'lucide-react';
+import { Edit2, Trash2, Save, X, Search } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { adminErrorText } from '@/lib/adminErrorText';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 
 interface TranslationItem {
   id: string;
@@ -97,7 +98,7 @@ function AdminTranslations() {
           setTotal(data.total || 0);
         }
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'unknown');
+        if (!cancelled) setError(adminErrorText(e));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -183,28 +184,12 @@ function AdminTranslations() {
 
   // ── 렌더 ─────────────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-[#0a0b14] text-white p-4 md:p-6 space-y-5">
-      {/* 상단 — 홈 링크 + 새로고침 */}
-      <div className="flex items-center justify-between gap-3">
-        <Link
-          to="/admin"
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 hover:border-amber-500/50 text-sm font-medium transition-all duration-200 min-h-[44px]"
-        >
-          <ArrowLeft className="w-4 h-4 shrink-0" /> 어드민 홈으로
-        </Link>
-        <button
-          type="button"
-          onClick={() => setReloadKey((k) => k + 1)}
-          className="inline-flex items-center gap-1 text-xs text-white/70 hover:text-white px-2 py-1 rounded border border-white/15"
-        >
-          <RefreshCw className="w-3.5 h-3.5" /> 새로고침
-        </button>
-      </div>
+    <div className="min-h-screen bg-[#111318] pb-6 text-white">
+      <AdminPageHeader title="번역 고치기" onRefresh={() => setReloadKey((k) => k + 1)} refreshing={loading} />
+      <div className="space-y-5 p-4">
 
-      <h1 className="text-xl md:text-2xl font-bold">번역 캐시 검수</h1>
-      <p className="text-xs text-white/55">
-        외국인 사용자에게 노출되는 한국 장소명 번역. 매핑 테이블 → Gemini 순으로 자동 생성됩니다.
-        잘못된 번역은 직접 수정하면 <span className="font-semibold text-emerald-300">manual</span> 로 마킹되어 Gemini 재번역에서 제외됩니다.
+      <p className="text-[13px] leading-5 text-slate-300">
+        외국인 손님에게 보이는 한국 장소 이름입니다. 직접 고치면 AI가 다시 바꾸지 않습니다.
       </p>
 
       {/* 필터 + 검색 */}
@@ -218,12 +203,12 @@ function AdminTranslations() {
               placeholder="원문 또는 번역 검색..."
               className="w-full pl-9 pr-3 py-2 rounded-lg bg-white/[0.06] border border-white/15 text-sm text-white outline-none focus:border-[#B668FC]/50"
             />
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           </div>
           <button
             type="submit"
-            className="px-4 py-2 rounded-lg text-sm font-medium text-white"
-            style={{ background: 'linear-gradient(135deg, #B668FC, #FF6B9D)' }}
+            className="px-4 min-h-[44px] rounded-lg text-sm font-medium text-white"
+            style={{ background: '#6d28d9' }}
           >
             검색
           </button>
@@ -234,7 +219,7 @@ function AdminTranslations() {
             <select
               value={filterLang}
               onChange={(e) => setFilterLang(e.target.value)}
-              className="bg-white/[0.08] border border-white/15 rounded px-2 py-1 text-xs text-white"
+              className="bg-white/[0.08] border border-white/15 rounded min-h-[44px] px-2 text-sm text-white"
             >
               <option value="">전체</option>
               <option value="en">영어 (en)</option>
@@ -247,12 +232,12 @@ function AdminTranslations() {
             <select
               value={filterSource}
               onChange={(e) => setFilterSource(e.target.value)}
-              className="bg-white/[0.08] border border-white/15 rounded px-2 py-1 text-xs text-white"
+              className="bg-white/[0.08] border border-white/15 rounded min-h-[44px] px-2 text-sm text-white"
             >
               <option value="">전체</option>
-              <option value="mapping">매핑 (Layer 3)</option>
-              <option value="gemini">Gemini</option>
-              <option value="manual">수동 (Layer 4)</option>
+              <option value="mapping">미리 정한 이름</option>
+              <option value="gemini">AI 번역</option>
+              <option value="manual">직접 고침</option>
             </select>
           </label>
         </div>
@@ -268,8 +253,8 @@ function AdminTranslations() {
 
       {!loading && !error && (
         <>
-          <p className="text-xs text-white/55">
-            총 {total}건 표시 (limit {limit})
+          <p className="text-[13px] leading-5 text-slate-300">
+            모두 {total}건 (한 번에 {limit}건까지)
           </p>
           {items.length === 0 ? (
             <p className="text-sm text-white/55 py-8 text-center">표시할 번역이 없습니다.</p>
@@ -284,16 +269,16 @@ function AdminTranslations() {
                     {/* 좌: 텍스트 */}
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                        <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-white/[0.06] text-white/70 font-mono">
+                        <span className="text-xs uppercase tracking-wider px-2 py-0.5 rounded bg-white/[0.06] text-white/70 font-mono">
                           {LANG_LABEL[it.lang] || it.lang}
                         </span>
                         <span
-                          className={`text-[10px] uppercase tracking-wider px-2 py-0.5 rounded border ${SOURCE_COLOR[it.source] || ''}`}
+                          className={`text-xs uppercase tracking-wider px-2 py-0.5 rounded border ${SOURCE_COLOR[it.source] || ''}`}
                         >
                           {SOURCE_LABEL[it.source] || it.source}
                         </span>
                         {it.updatedAt && (
-                          <span className="text-[10px] text-white/40">
+                          <span className="text-xs text-slate-400">
                             {new Date(it.updatedAt).toLocaleString('ko-KR')}
                           </span>
                         )}
@@ -305,7 +290,7 @@ function AdminTranslations() {
                         → <span className="text-white/85">{it.translatedText}</span>
                       </p>
                       {it.updatedBy && (
-                        <p className="text-[10px] text-white/35 mt-1">
+                        <p className="text-xs text-slate-400 mt-1">
                           업데이트: {it.updatedBy}
                         </p>
                       )}
@@ -315,14 +300,14 @@ function AdminTranslations() {
                       <button
                         type="button"
                         onClick={() => handleEdit(it)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs text-white/85 border border-white/20 hover:bg-white/[0.06] rounded-lg"
+                        className="inline-flex items-center gap-1 px-3 min-h-[44px] text-xs text-white/85 border border-white/20 hover:bg-white/[0.06] rounded-lg"
                       >
                         <Edit2 className="w-3 h-3" /> 수정
                       </button>
                       <button
                         type="button"
                         onClick={() => handleDelete(it)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs text-red-300 border border-red-500/40 hover:bg-red-500/10 rounded-lg"
+                        className="inline-flex items-center gap-1 px-3 min-h-[44px] text-xs text-red-300 border border-red-500/40 hover:bg-red-500/10 rounded-lg"
                       >
                         <Trash2 className="w-3 h-3" /> 삭제
                       </button>
@@ -350,14 +335,14 @@ function AdminTranslations() {
               <button
                 type="button"
                 onClick={() => !saving && setEditingItem(null)}
-                className="text-white/55 hover:text-white"
+                className="-mr-2 -mt-2 flex h-11 w-11 items-center justify-center text-white/55 hover:text-white"
                 aria-label="닫기"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="space-y-2">
-              <p className="text-xs text-white/55">원문 ({LANG_LABEL[editingItem.lang]})</p>
+              <p className="text-[13px] leading-5 text-slate-300">원문 ({LANG_LABEL[editingItem.lang]})</p>
               <p className="text-sm text-white/90 px-3 py-2 bg-white/[0.04] rounded-lg break-all">
                 {editingItem.originalText}
               </p>
@@ -372,7 +357,7 @@ function AdminTranslations() {
                 disabled={saving}
               />
             </div>
-            <p className="text-[10px] text-white/40">
+            <p className="text-xs text-slate-400">
               저장하면 source 가 <span className="text-emerald-300">manual</span> 로 변경되어 Gemini 재번역에서 제외됩니다.
             </p>
             <div className="flex gap-2 pt-1">
@@ -380,8 +365,8 @@ function AdminTranslations() {
                 type="button"
                 onClick={handleSave}
                 disabled={saving}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-bold text-white disabled:opacity-50"
-                style={{ background: 'linear-gradient(135deg, #B668FC, #FF6B9D)' }}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded-lg text-sm font-bold text-white disabled:opacity-50"
+                style={{ background: '#6d28d9' }}
               >
                 <Save className="w-3.5 h-3.5" /> {saving ? '저장 중...' : '저장'}
               </button>
@@ -389,7 +374,7 @@ function AdminTranslations() {
                 type="button"
                 onClick={() => setEditingItem(null)}
                 disabled={saving}
-                className="flex-1 py-2 rounded-lg text-sm font-medium text-white/85 border border-white/20 hover:bg-white/[0.06] disabled:opacity-50"
+                className="flex-1 min-h-[44px] rounded-lg text-sm font-medium text-white/85 border border-white/20 hover:bg-white/[0.06] disabled:opacity-50"
               >
                 취소
               </button>
@@ -397,6 +382,7 @@ function AdminTranslations() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React, { Suspense } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 const fixture = vi.hoisted(() => {
   let releaseStep2 = () => {};
@@ -32,8 +32,11 @@ vi.mock('@/lib/profilePrefill', () => ({ mergeProfileDefaults: (state: unknown) 
 vi.mock('../../src/components/charter/useCharterFunnelTracking', () => ({ useCharterFunnelTracking: vi.fn() }));
 vi.mock('@/hooks/useWizardPersistence', () => ({
   loadWizardSnapshot: () => fixture.snapshot,
+  saveWizardSnapshot: vi.fn(),
   useWizardPersistence: () => ({ clear: vi.fn() }),
   clearWizardSnapshot: vi.fn(),
+  clearOwnSnapshot: vi.fn(),
+  ownSnapshot: () => ({ raw: null, values: '' }),
 }));
 vi.mock('../../src/components/coco/CocoUI', () => ({ CocoStepper: () => null }));
 vi.mock('../../src/components/ResumeWizardModal', () => ({
@@ -64,13 +67,22 @@ vi.mock('../../src/components/charter/Step2Service', () => ({
 vi.mock('../../src/components/charter/Step3Destination', () => ({ Step3Destination: () => <p>Step 3</p> }));
 vi.mock('../../src/components/charter/Step4PaxVehicle', () => ({ Step4PaxVehicle: () => <p>Step 4</p> }));
 vi.mock('../../src/components/charter/Step5DateOptions', () => ({
-  Step5DateOptions: ({ state, termsAgreed, onTermsChange }: {
+  Step5DateOptions: ({ state, patch, termsAgreed, onTermsChange }: {
     state: { customerName?: string };
+    patch: (value: Record<string, string>) => void;
     termsAgreed: boolean;
     onTermsChange: (agreed: boolean) => void;
   }) => (
     <div>
       <p>Step 5 guest: {state.customerName}</p>
+      <button
+        type="button"
+        onClick={() => patch({
+          customerName: 'Fixture Guest', customerLastName: 'Fixture', customerFirstName: 'Guest', customerPhone: '+821012345678', customerEmail: 'guest@example.test', meetingPlace: 'Fixture Hotel',
+        })}
+      >
+        Fill contact
+      </button>
       <button type="button" aria-pressed={termsAgreed} onClick={() => onTermsChange(true)}>Agree to terms</button>
     </div>
   ),
@@ -83,6 +95,12 @@ const { loadLocale } = await import('../../src/i18n');
 
 beforeEach(() => { fixture.snapshot = null; });
 afterEach(cleanup);
+
+// 2026-12-23: 저장본에는 손님 정보가 없다 — 이어서 온 손님은 5단계에서 연락처를 다시 적는다.
+async function fillContact() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Fill contact' }));
+  expect(screen.getByText('Step 5 guest: Fixture Guest')).toBeTruthy();
+}
 
 function renderWizard(props: React.ComponentProps<typeof CharterWizard> = {}) {
   return render(
@@ -123,7 +141,7 @@ describe('CharterWizard deferred steps', () => {
         state: {
           origin: 'SEL_METRO', service: 'day_tour', destinationKey: 'seoul-central',
           startDate: '2099-09-01', pickupTime: '09:00', customerName: 'Fixture Guest',
-          customerPhone: '+821012345678', paxCount: 2, vehicle: 'staria',
+          customerPhone: '+821012345678', customerEmail: 'guest@example.test', meetingPlace: 'Fixture Hotel', paxCount: 2, vehicle: 'staria',
         },
         manualKm: null,
       },
@@ -134,7 +152,8 @@ describe('CharterWizard deferred steps', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Continue saved charter' }));
     expect(screen.getByRole('status').textContent).toBe('Loading step');
-    expect(await screen.findByText('Step 5 guest: Fixture Guest')).toBeTruthy();
+    expect(await screen.findByText('Step 5 guest:')).toBeTruthy();
+    await fillContact();
     const next = screen.getByRole('button', { name: 'Next' });
     expect(next.hasAttribute('disabled')).toBe(true);
 
@@ -149,6 +168,8 @@ describe('CharterWizard deferred steps', () => {
     expect(onComplete).toHaveBeenCalledWith(
       expect.objectContaining({ customerName: 'Fixture Guest', origin: 'SEL_METRO' }),
       { termsAgreed: true, marketingConsent: false, guardian: null }, // 2026-11-22: 아이 0명 → 보호자 동의 기록 없음
+      null, // 손으로 넣은 거리 없음 (2026-12-23 결제 화면에서 돌아올 때 되돌려 준다)
+      expect.any(Number), // 마지막으로 값을 바꾼 때 — 결제 화면도 24시간을 이어 센다
     );
   });
   it.each([
@@ -161,7 +182,7 @@ describe('CharterWizard deferred steps', () => {
         state: {
           origin, service: 'airport_transfer', destinationKey: 'seoul-central',
           startDate: '2099-09-01', pickupTime: '09:00', customerName: 'Fixture Guest',
-          customerPhone: '+821012345678', paxCount: 2, vehicle: 'staria', airport: { terminal },
+          customerPhone: '+821012345678', customerEmail: 'guest@example.test', meetingPlace: 'Fixture Hotel', paxCount: 2, vehicle: 'staria', airport: { terminal },
         },
         manualKm: null,
       },
@@ -169,7 +190,7 @@ describe('CharterWizard deferred steps', () => {
     };
     renderWizard();
     fireEvent.click(screen.getByRole('button', { name: 'Continue saved charter' }));
-    await screen.findByText('Step 5 guest: Fixture Guest');
+    await fillContact();
     const next = screen.getByRole('button', { name: 'Next' });
     expect(next).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Agree to terms' }));
@@ -220,7 +241,7 @@ describe('CharterWizard step reveal', () => {
         state: {
           origin: 'GMP', service: 'airport_transfer', destinationKey: 'seoul-central',
           startDate: '2099-09-01', pickupTime: '09:00', customerName: 'Fixture Guest',
-          customerPhone: '+821012345678', paxCount: 2, vehicle: 'staria',
+          customerPhone: '+821012345678', customerEmail: 'guest@example.test', meetingPlace: 'Fixture Hotel', paxCount: 2, vehicle: 'staria',
         },
         manualKm: null,
       },
@@ -228,7 +249,7 @@ describe('CharterWizard step reveal', () => {
     };
     renderWizard();
     fireEvent.click(screen.getByRole('button', { name: 'Continue saved charter' }));
-    await screen.findByText('Step 5 guest: Fixture Guest');
+    await fillContact();
     expect(scrollSpy).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Agree to terms' }));
@@ -262,5 +283,47 @@ describe('CharterWizard resume summary', () => {
     expect(summary.split(' · ').length).toBe(4);
     expect(summary).toContain(serviceName); // the language's own name, not another language's
 
+  });
+});
+
+describe('연락처가 있는 위저드를 30분 넘게 비우면 덮는다', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] }); });
+  afterEach(() => { cleanup(); vi.useRealTimers(); });
+  const pass = (minutes: number) => act(() => { vi.advanceTimersByTime(minutes * 60_000); });
+  const cover = () => screen.queryByRole('dialog', { name: 'Are you still there?' });
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+
+  it('이어 가면 적은 것이 그대로이고, 새로 시작하면 저장본까지 지우고 처음 화면을 연다', async () => {
+    fixture.snapshot = {
+      values: { state: { origin: 'SEL_METRO', service: 'day_tour', destinationKey: 'seoul-central', startDate: '2099-09-01', pickupTime: '09:00', paxCount: 2, vehicle: 'staria' }, manualKm: null },
+      step: 5, ts: Date.now() - 60_000,
+    };
+    const onExpire = vi.fn();
+    renderWizard({ onExpire });
+    pass(40);
+    expect(cover()).toBeNull(); // 이어서 할지 묻는 창에는 손님 정보가 없다
+    press('Continue saved charter');
+    await fillContact();
+    pass(31);
+    expect(cover()).toBeTruthy();
+    press('This is my booking, continue');
+    expect(cover()).toBeNull();
+    expect(screen.getByText('Step 5 guest: Fixture Guest')).toBeTruthy();
+
+    pass(31);
+    fixture.snapshot = null;
+    await act(async () => { press('I am someone else, start new'); });
+    const { clearOwnSnapshot } = await import('@/hooks/useWizardPersistence');
+    expect(clearOwnSnapshot).toHaveBeenCalledWith('charter', expect.anything());
+    expect(onExpire).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Step 1 origin')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('Fixture');
+  });
+
+  it('고르기만 하고 연락처를 적지 않은 화면은 덮지 않는다', () => {
+    renderWizard();
+    press('Set origin');
+    pass(120);
+    expect(cover()).toBeNull();
   });
 });

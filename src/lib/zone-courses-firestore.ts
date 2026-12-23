@@ -25,6 +25,7 @@ import {
   type DocumentData,
   type QueryConstraint,
 } from 'firebase/firestore';
+import { readConfirmed } from './watchFresh';
 import { db } from '@/lib/firebase';
 import type {
   ZoneCourseBlock,
@@ -148,7 +149,7 @@ export async function fetchZoneCoursesList(opts: {
   const cons: QueryConstraint[] = [];
   if (opts.city && opts.city !== 'all') cons.push(where('city', '==', opts.city));
   if (opts.source && opts.source !== 'all') cons.push(where('source', '==', opts.source));
-  const snap = await getDocs(query(collection(db, COL_BLOCKS), ...cons));
+  const snap = await readConfirmed(query(collection(db, COL_BLOCKS), ...cons));
   return snap.docs
     .map((d) => ({ doc: normalizeBlock(d.id, d.data()), at: recencyMs(d.data()) }))
     // 최근 순. 시각이 같거나 둘 다 없으면 id 로 안정 정렬(목록 순서가 새로고침마다 흔들리지 않게).

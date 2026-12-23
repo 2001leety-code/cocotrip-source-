@@ -32,6 +32,8 @@
 export const CHARTER_VEHICLE_CUTOFF_HOURS = 1;
 /** 투어 마감 (시간). 코스·기사·가이드 준비가 필요한 상품. */
 export const TOUR_CUTOFF_HOURS = 8;
+/** 시각을 묻지 않는 투어의 표준 출발 시각 — 예약 마감과 환불 24시간(refund-start-time.js)이 같은 값을 쓴다. */
+export const DEFAULT_DEPARTURE_TIME = '09:00';
 /** 공연 전용 밴 마감 (시간). 왕복 = 호텔 픽업, 귀가 = 공연 시작 기준. */
 export const CONCERT_VAN_CUTOFF_HOURS = 24;
 
@@ -106,7 +108,7 @@ export function isPastCutoff(tourDate, pickupTime, productType, durationDays, no
   }
   // pickupTime 누락 시 보수적으로 09:00 KST 가정 (silent fail 금지지만 실용적 fallback).
   // 호출처에서 명시적으로 pickupTime을 전달해야 함 — 이 fallback은 마지막 안전망.
-  const time = pickupTime && /^\d{2}:\d{2}$/.test(pickupTime) ? pickupTime : '09:00';
+  const time = pickupTime && /^\d{2}:\d{2}$/.test(pickupTime) ? pickupTime : DEFAULT_DEPARTURE_TIME;
 
   // YYYY-MM-DDTHH:mm:00+09:00 → KST 절대 시점
   const departureIso = `${tourDate}T${time}:00+09:00`;
@@ -126,7 +128,7 @@ export function isPastCutoff(tourDate, pickupTime, productType, durationDays, no
  */
 export function hoursUntilDeparture(tourDate, pickupTime, now) {
   if (!tourDate) return Number.POSITIVE_INFINITY;
-  const time = pickupTime && /^\d{2}:\d{2}$/.test(pickupTime) ? pickupTime : '09:00';
+  const time = pickupTime && /^\d{2}:\d{2}$/.test(pickupTime) ? pickupTime : DEFAULT_DEPARTURE_TIME;
   const departure = new Date(`${tourDate}T${time}:00+09:00`);
   if (isNaN(departure.getTime())) return Number.POSITIVE_INFINITY;
   const current = now instanceof Date ? now : new Date();

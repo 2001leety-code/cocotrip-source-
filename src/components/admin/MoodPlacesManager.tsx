@@ -193,7 +193,7 @@ export function MoodPlacesManager({ open, onClose }: Props) {
               {loadErr}
             </p>
           ) : places.length === 0 ? (
-            <p className="text-sm text-slate-500">등록된 주소가 없습니다.</p>
+            <p className="text-sm text-slate-400">등록된 주소가 없습니다.</p>
           ) : (
             <ul className="flex flex-col gap-1.5">
               {places.map((place) => {
@@ -213,7 +213,7 @@ export function MoodPlacesManager({ open, onClose }: Props) {
                           {place.name}
                         </span>
                         {place.isDirector && (
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#EA537E]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#EA537E]">
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#EA537E]/20 px-1.5 py-0.5 text-xs font-bold text-[#EA537E]">
                             <Crown className="h-3 w-3" /> 이사님
                           </span>
                         )}
@@ -276,7 +276,7 @@ export function MoodPlacesManager({ open, onClose }: Props) {
               type="button"
               onClick={() => void submitAdd()}
               disabled={!!loadErr || adding || !name.trim() || !address.trim()}
-              className="flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold text-white transition-all hover:brightness-110 disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-2 rounded-xl min-h-[44px] text-sm font-bold text-white transition-all hover:brightness-110 disabled:opacity-50"
               style={{ background: 'linear-gradient(135deg, #EA537E, #7C5CFC)' }}
             >
               {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}

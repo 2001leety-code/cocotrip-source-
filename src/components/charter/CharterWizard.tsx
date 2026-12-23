@@ -3,6 +3,8 @@
 // 2026-05-10 (B9-35 잔여): wizard 진행 자동 저장 + 24h 이내 재진입 시 ResumeWizardModal.
 import { lazy, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { isOldConcertLink } from './charterQueryPrefill';
+import { charterDraft, hasCharterChoices, hasGuestDetails, type CharterSnapshotValues } from './charterSnapshotContent';
+import { AwayCover } from './AwayCover';
 import { ChevronLeft, ChevronRight, Clock3, CreditCard, Loader2, MapPin, ShieldCheck, Sparkles } from 'lucide-react';
 import { CocoStepper } from '@/components/coco/CocoUI';
 import { useQuoteCalculator } from '@/hooks/useQuoteCalculator';
@@ -22,13 +24,21 @@ import { charterEndDateSuffix } from './charterDateSummary';
 import { Step1Origin } from './Step1Origin';
 import { getWizardI18n, serviceModeLabel } from './wizard-i18n';
 import { isValidInternationalPhone } from '@/lib/phone-validation';
+import { charterHasGuestName } from './charterStep5Missing';
+import { cleanContactEmail } from '../../../api/_shared/booking-contact.js';
 import { resolveProductType } from './resolveProductType';
 import { isPastCutoff } from '@/lib/bookingCutoff';
+import { isClosedDay } from '../../../api/_shared/closed-days.js';
 import {
   loadWizardSnapshot,
+  saveWizardSnapshot,
   useWizardPersistence,
   clearWizardSnapshot,
+  clearOwnSnapshot,
+  ownSnapshot,
 } from '@/hooks/useWizardPersistence';
+import type { WizardSnapshot } from '@/hooks/useWizardPersistence';
+import { isTripButton, useTripExpiry } from '@/lib/tripExpiry';
 import { ResumeWizardModal } from '@/components/ResumeWizardModal';
 import { VEHICLE_TYPES } from '@/data/charterPricing';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
@@ -47,16 +57,15 @@ const Step5DateOptions = lazy(() => import('./Step5DateOptions').then(({ Step5Da
 const Step6Quote = lazy(() => import('./Step6Quote').then(({ Step6Quote }) => ({ default: Step6Quote })));
 const InquiryForm = lazy(() => import('./InquiryForm').then(({ InquiryForm }) => ({ default: InquiryForm })));
 
-// localStorage 에 저장하는 charter wizard snapshot — state + manualKm + step.
-// state object 만 저장하면 manualKm (Geocoding fail 후 사용자 직접 km 입력) 가
-// 복원 안 됨 → 6단계 도중 새로고침 시 거리 다시 입력해야. 둘 다 묶어 저장.
-type CharterSnapshotValues = { state: WizardState; manualKm: number | null };
-
 type CharterWizardProps = {
   initialState?: Partial<WizardState>;
   // 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자): consent 는 WizardState(스냅샷 저장)에
   //   안 넣고 — 매 결제마다 재동의 — onComplete 두 번째 인자로 결제 패널에 전달. 미전달=하위호환.
-  onComplete?: (state: WizardState, consent?: { termsAgreed: boolean; marketingConsent: boolean; guardian?: GuardianConsent | null }) => void;
+  onComplete?: (state: WizardState, consent?: { termsAgreed: boolean; marketingConsent: boolean; guardian?: GuardianConsent | null }, manualKm?: number | null, changedAt?: number) => void;
+  /** 결제 화면에서 "수정"으로 돌아왔다 — 저장본과 같은 꼴(연락처·주소를 뺀 여정). 이어서 할지 묻지 않고 그 단계로 연다. */
+  returning?: WizardSnapshot<CharterSnapshotValues> | null;
+  /** 24시간이 지나 처음 화면으로 돌아갈 때. 페이지가 들고 있는 같은 여정(returning)도 이때 버린다. */
+  onExpire?: () => void;
   language?: 'ko' | 'en' | 'ja' | 'zh';
 };
 
@@ -173,34 +182,60 @@ function clearInvalidEndDate(s: WizardState): WizardState {
 }
 
 // 2026-12-20: 이제 안 파는 K-pop 셔틀로 저장된 견적은 이어 갈 상품이 없다 → 없는 것으로 본다(새 값이 곧 덮는다).
+// 2026-12-23: 처음 값(2명)뿐인 저장본도 이어 갈 것이 없다 → 창을 띄우지 않는다.
+//   옛 저장본에 남은 손님 정보는 읽지 않을 뿐 아니라 기기에서도 지운다: 뺀 값으로 바로 고쳐 쓰고(저장 시각은 그대로 — 보관이 늘지 않게),
+//   이어 갈 것이 없으면 저장본째 지운다. 'charter_paused' 는 이제 안 쓰는 이름이라 남아 있으면 지운다.
 function loadCharterSnapshot() {
+  clearWizardSnapshot('charter_paused');
   const snap = loadWizardSnapshot<CharterSnapshotValues>('charter');
-  return (snap?.values?.state?.service as string | undefined) === 'kpop_shuttle' ? null : snap;
+  if (!snap) return null;
+  // 시계가 앞서 있던 기기에서 찍힌 저장본(지금보다 1분 넘게 뒤)은 나이를 알 수 없다 → 지난 것으로 본다. 기한이 지난 것은 loadWizardSnapshot 이 지운다.
+  if (snap.ts - Date.now() > 60_000) { clearWizardSnapshot('charter'); return null; }
+  // 손님 정보를 뺀 뒤에 본다 — 주소로 찾은 곳만 골랐던 저장본은 이어 갈 것이 남지 않는다.
+  const stored = snap.values && snap.values.state;
+  // 편명 칸이 있는 저장본은 2026-12-23 전 것이다(적었다 지웠으면 ''). 터미널을 손님이 골랐는지 조회가 골랐는지 몰라 다시 고르게 한다.
+  if (stored && stored.airport && typeof stored.airport.flightNumber === 'string') stored.airport.terminalLookedUp = true;
+  const draft = stored ? charterDraft(stored, snap.values.manualKm, snap.step, snap.values.stopsRemoved) : null;
+  if (!draft || !hasCharterChoices(draft.state, draft.manualKm) || (draft.state.service as string | undefined) === 'kpop_shuttle') {
+    clearWizardSnapshot('charter');
+    return null;
+  }
+  const { step, ...values } = draft;
+  saveWizardSnapshot('charter', values, step, snap.ts);
+  return { step, values, ts: snap.ts };
 }
 
-export function CharterWizard({ initialState, onComplete, language = 'en' }: CharterWizardProps) {
+/** 기한이 지나면 위저드를 통째로 새로 연다 — 고른 것·연락처·동의·이어하기 창이 모두 처음으로 돌아간다. */
+export function CharterWizard({ onExpire, ...props }: CharterWizardProps) {
+  const [visit, setVisit] = useState(0);
+  const startOver = useCallback(() => { onExpire?.(); setVisit((n) => n + 1); }, [onExpire]);
+  return <WizardVisit key={visit} {...props} returning={visit ? null : props.returning} onExpire={startOver} />;
+}
+
+function WizardVisit({ initialState, onComplete, returning = null, language = 'en', onExpire }: CharterWizardProps & { onExpire: () => void }) {
   // 2026-05-10 (B9-35 잔여): 마운트 시 24h 이내 미완 snapshot 있으면 modal 노출.
   // initialState (caller 가 명시 prefill) 이 있으면 snapshot 무시 — caller intent 우선.
-  const initialSnap = useMemo<CharterSnapshotValues | null>(() => {
-    if (initialState && Object.keys(initialState).length > 0) return null;
-    return loadCharterSnapshot()?.values || null;
-  }, [initialState]);
-  const initialSnapStep = useMemo<number>(() => {
-    if (initialState && Object.keys(initialState).length > 0) return 1;
-    return loadCharterSnapshot()?.step || 1;
-  }, [initialState]);
+  // 저장본은 어느 길로 열든 한 번 읽는다 — 옛 저장본의 손님 정보를 그때 지운다.
+  const [resumable] = useState(() => {
+    const snap = loadCharterSnapshot();
+    return returning || (initialState && Object.keys(initialState).length > 0) ? null : snap;
+  });
+  const initialSnap = resumable && resumable.values;
 
-  const [state, setState] = useState<WizardState>(() => {
+  const [startState] = useState<WizardState>(() => {
     const filtered = Object.fromEntries(
       Object.entries(initialState ?? {}).filter(([, v]) => v !== undefined),
     );
     return clearInvalidEndDate({ ...INITIAL_WIZARD_STATE, ...filtered });
   });
-  const [currentStep, setCurrentStep] = useState(1);
+  const [state, setState] = useState<WizardState>(returning ? returning.values.state : startState);
+  const [currentStep, setCurrentStep] = useState(returning ? Math.min(5, returning.step) : 1);
+  // 저장본에서 뺀 경유지를 다시 넣으라는 안내 — 3단계를 지나갈 때까지 남는다(저장본에도).
+  const [stopsRemoved, setStopsRemoved] = useState(!!returning && !!returning.values.stopsRemoved);
   // user — 6단계 가입 유도 카드 노출 판단(!user) + 프로필 prefill. (구 로그인 게이트는 2026-06-19 제거)
   const { user } = useAuth();
   // 사용자 manual km override — Geocoding 실패 또는 직접 보정.
-  const [manualKm, setManualKm] = useState<number | null>(null);
+  const [manualKm, setManualKm] = useState<number | null>(returning ? returning.values.manualKm : null);
   // 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자): Step 5 결제 직전 약관 동의.
   //   세션 상태 — snapshot(WizardState)에 저장 안 함(매 결제마다 재동의).
   const [termsAgreed, setTermsAgreed] = useState<boolean>(false);
@@ -245,13 +280,24 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
   // 2026-07-26: 위 prefill 이 읽는 값을 쓰는 코드가 없어 매 예약마다 재입력이었다 → 저장 배선.
   useProfileContactSync(state.customerPhone);
 
-  // Resume modal 활성 시 'charter_paused' namespace 로 저장 → 사용자가 '새로 시작'
-  // 누르기 전까지 원본 snapshot 유지. WizardForm/index.tsx 와 동일 패턴.
-  useWizardPersistence<CharterSnapshotValues>(
-    resumeOpen ? 'charter_paused' : 'charter',
-    { state: clearInvalidEndDate(state), manualKm },
-    currentStep,
-  );
+  // 2026-12-23: 손님이 뭔가 고르거나 다음 단계로 간 뒤부터 저장한다. 한 번 시작하면 고른 것을 다시 지워도
+  //   계속 저장한다 — 지우기 전 저장본이 남아 다음에 창으로 뜨지 않게.
+  const [started, setStarted] = useState(false);
+  if (!started && (currentStep > 1 || hasCharterChoices(state, manualKm, startState))) setStarted(true);
+
+  // Resume modal 이 떠 있는 동안은 저장하지 않는다 → 사용자가 '새로 시작' 누르기 전까지 원본 snapshot 유지.
+  const draft = useMemo(() => {
+    const { step, ...values } = charterDraft(clearInvalidEndDate(state), manualKm, currentStep, stopsRemoved);
+    return { step, values };
+  }, [state, manualKm, currentStep, stopsRemoved]);
+  // 이 화면이 이어받거나 쓴 저장본 — 다른 탭에서 나중에 고른 일정을 덮거나 지우지 않게.
+  //   "수정"으로 돌아왔을 때 저장본 자리는 결제로 넘어가며 비웠거나 다른 탭의 것이다(raw: '') → 손님이 여정을 바꿔야 다시 쓴다.
+  const [own] = useState(() => ({ current: { ...ownSnapshot('charter', draft.values, !!resumable), ...(returning ? { raw: '' } : {}) } }));
+  // 손님이 단계 안의 칸이나 단추를 마지막으로 손댄 때 — 저장 시각도 이것이다. 이어서 하기, 단계 이동, 결제 화면에서 돌아오기, 프로필·조회가 채운 값으로는
+  //   늘어나지 않는다. 24시간이 지나면 열어 둔 화면도 처음으로 돌린다.
+  const [touchedAt, setTouchedAt] = useState(() => (returning ? returning.ts : resumable ? resumable.ts : Date.now()));
+  const touch = useTripExpiry(touchedAt, setTouchedAt, onExpire);
+  useWizardPersistence<CharterSnapshotValues>('charter', draft.values, draft.step, started && !resumeOpen, touchedAt, own);
 
   // Resume modal summary — origin → service → destination · pax 압축. snapshot 의 핵심만.
   // Not memoized: non-EN locales load after first render (useLanguage re-renders the page
@@ -275,18 +321,27 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
   })();
 
   function handleResumeContinue() {
-    if (!initialSnap) { setResumeOpen(false); return; }
-    setState(clearInvalidEndDate(initialSnap.state));
-    setManualKm(initialSnap.manualKm);
+    // 누른 지금의 저장본을 다시 읽는다. 창을 띄워 둔 사이 만료됐거나 다른 탭에서 지웠으면 처음부터 시작한다.
+    const snap = loadCharterSnapshot();
+    if (!snap) { handleResumeRestart(); return; }
+    const { state: saved, manualKm: savedKm, stopsRemoved: savedStops } = snap.values;
+    setState(clearInvalidEndDate(saved));
+    setManualKm(savedKm);
+    setStopsRemoved(!!savedStops);
     // CRITICAL-2 fix (2026-06-29, SMS 인증 제거 2026-06-30): Step6(결제) 복원 금지 — 약관 동의는
     //   비저장이라 resume 시 false. Step6 직행하면 case6 게이트(약관)에 막히지만, 사용자가 Step5 로
     //   되돌아가 재동의해야 하는 혼란 방지 위해 복원을 Step5(약관 수집)로 클램프 — resume 시 항상
     //   약관 재동의 후 결제. (Math.min(5) 클램프 무수정 유지 — CRITICAL-2 보존.)
-    setCurrentStep(Math.max(1, Math.min(5, initialSnapStep)));
+    const initialSnapStep = snap.step || 1;
+    const step = Math.max(1, Math.min(5, initialSnapStep));
+    setCurrentStep(step);
+    setTouchedAt(snap.ts);
+    own.current = ownSnapshot('charter', snap.values, true);
     setResumeOpen(false);
   }
   function handleResumeRestart() {
-    clearWizardSnapshot('charter');
+    clearOwnSnapshot('charter', own.current);
+    touch();
     setResumeOpen(false);
   }
 
@@ -319,6 +374,8 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
       case 4: return !!state.paxCount && state.paxCount >= 1 && !!state.vehicle;
       case 5: {
         if (!state.startDate) return false;
+        // 핵심 코스가 쉬는 날(DMZ 월요일·평일 공휴일)은 서버도 거절한다 — 여기서 먼저 막는다.
+        if (isClosedDay(resolveProductType(state).productType, state.startDate)) return false;
         // PR-W4 (이슈 35): 픽업 시각은 Step 3 select 입력. INITIAL_WIZARD_STATE 가 09:00 기본값.
         if (!state.pickupTime && !state.startTime) return false;
         // 2026-07-28: 마감(전세차량 1h / 투어 8h) 초과면 진행 차단.
@@ -328,10 +385,13 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
           state.startDate,
           state.pickupTime ?? state.startTime ?? '',
         )) return false;
-        if (!state.customerName || state.customerName.trim().length < 2) return false;
+        if (!charterHasGuestName(state)) return false;
         // 2026-06-07: 약한 ≥7자리 → 투어와 동일 형식검증(isValidInternationalPhone, 8~15자리).
         // 기사 배차 연락이 닿는 번호 보장 (오타·가짜번호 차단). 통합 예약정보 정책.
         if (!isValidInternationalPhone(state.customerPhone ?? '')) return false;
+        // 2026-12-23: 화면에 필수(*)로 보이는 이메일·만나는 곳이 비어도 결제까지 갔다 → 같이 막는다.
+        //   이메일 꼴은 서버와 같은 함수로 본다 — 서버가 버리는 주소(guest)면 확인 메일이 PayPal 주소로 간다.
+        if (!cleanContactEmail(state.customerEmail) || !(state.meetingPlace || '').trim()) return false;
         // 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자): 결제 직전 약관 동의 필수.
         if (!termsAgreed) return false;
         if (state.service === 'airport_transfer') {
@@ -350,6 +410,7 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
         //   resume 로 Step6 직행 시 약관 미검증 결제 가능(termsAgreed 비저장→false 인데 case6 통과).
         //   case5 와 동일 약관 게이트를 결제 진입 case6 에도 적용 (이 줄 보존 — CRITICAL-2).
         if (!termsAgreed) return false;
+        if (isClosedDay(resolveProductType(state).productType, state.startDate)) return false;
         if (!quote) return false;
         if (quote.needsCustomQuote) return true;
         return quote.subtotalKRW > 0;
@@ -385,6 +446,7 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
   const goNext = () => {
     // 2026-06-19 (운영자 B 결정): 하드 로그인 게이트 제거 — 비로그인도 견적(6단계) 본다.
     // 강제 리드캡처 대신 6단계 "가입하면 최대 10% 할인" 카드로 소프트 유도("가입유도 하되 게스트 가능").
+    if (currentStep === 3) setStopsRemoved(false); // 안내를 보고 지나갔다
     moveToStep(Math.min(6, currentStep + 1));
   };
   const goPrev = () => moveToStep(Math.max(1, currentStep - 1));
@@ -394,9 +456,9 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
   // 결제 진입 핸들러 — 인플로우 결제 버튼과 sticky 바가 동일 로직 공유(중복/게이트 복제 방지).
   //   clearWizardSnapshot + onComplete(state, consent) — canAdvance(case6)가 약관 동의 이미 보장.
   const handleProceedPayment = useCallback(() => {
-    clearWizardSnapshot('charter');
-    onComplete?.(state, { termsAgreed, marketingConsent, guardian });
-  }, [state, termsAgreed, marketingConsent, guardian, onComplete]);
+    clearOwnSnapshot('charter', own.current);
+    onComplete?.(state, { termsAgreed, marketingConsent, guardian }, manualKm, Date.now()); // 결제를 누른 것도 손댄 것이다
+  }, [state, termsAgreed, marketingConsent, guardian, manualKm, onComplete, own]);
   // sticky 바 가격 — quote.subtotalKRW 파생값 재사용(재계산 X). 결제가능 견적일 때만 노출,
   //   custom/미산출이면 null → 가격 숨김(formatPrice SSOT 포맷터, P311 표시가=청구가).
   const stickyAmountKRW = quote && !quote.needsCustomQuote && quote.subtotalKRW > 0 ? quote.subtotalKRW : null;
@@ -481,7 +543,8 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
           {/* relative z-10: backdrop-blur makes this panel a stacking context, so the address dropdown inside it
               cannot rise above later siblings by itself. The disabled Next button below (opacity < 1) painted over
               the dropdown rows. Colour, size and position stay the same. */}
-          <div className="charter-funnel-step-panel relative z-10 rounded-[16px] border border-white/10 bg-[#0B1020]/85 p-2.5 shadow-[0_12px_34px_rgba(0,0,0,0.26)] backdrop-blur-xl sm:rounded-[30px] sm:p-7 sm:shadow-[0_24px_90px_rgba(0,0,0,0.34)] lg:p-8">
+          <div onChangeCapture={touch} onClickCapture={(e) => { if (isTripButton(e.target)) touch(); }}
+            className="charter-funnel-step-panel relative z-10 rounded-[16px] border border-white/10 bg-[#0B1020]/85 p-2.5 shadow-[0_12px_34px_rgba(0,0,0,0.26)] backdrop-blur-xl sm:rounded-[30px] sm:p-7 sm:shadow-[0_24px_90px_rgba(0,0,0,0.34)] lg:p-8">
             <div className="mb-2.5 flex flex-col gap-1 sm:mb-7 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
               <div>
                 <h2 className="charter-funnel-step-heading text-[18px] font-black leading-tight text-white sm:text-[28px]">
@@ -503,7 +566,7 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
 
             {currentStep === 1 && <Step1Origin      state={state} patch={patch} language={language} />}
             {currentStep === 2 && <Step2Service     state={state} patch={patch} language={language} />}
-            {currentStep === 3 && <Step3Destination state={state} patch={patch} language={language} />}
+            {currentStep === 3 && <Step3Destination state={state} patch={patch} language={language} stopsRemoved={stopsRemoved} />}
             {currentStep === 4 && <Step4PaxVehicle  state={state} patch={patch} language={language} />}
             {currentStep === 5 && (
               /* 2026-06-29 (방법 A): Step 5 고객정보 UI 를 BookingInfoForm 으로 통합 (Step5DateOptions 내부).
@@ -721,6 +784,8 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
         onContinue={handleResumeContinue}
         onRestart={handleResumeRestart}
       />
+      <AwayCover on={!resumeOpen && (!!user || hasGuestDetails(state))} language={language}
+        onStartNew={() => { clearOwnSnapshot('charter', own.current); onExpire(); }} />
     </div>
   );
 }

@@ -39,6 +39,14 @@ function tourRegionLabel(tourKey: string, language: 'ko' | 'en' | 'ja' | 'zh'): 
   return seoul && busan ? t.both : busan ? t.busan : t.seoul;
 }
 
+// 저장본에는 경유지를 남기지 않는다(손님 주소). 돌아온 손님이 빠진 줄 모르고 지나가지 않게 알린다.
+const STOPS_REMOVED: Record<'ko' | 'en' | 'ja' | 'zh', string> = {
+  ko: '개인정보 보호를 위해 전에 넣은 경유지는 저장하지 않았습니다. 들를 곳이 있으면 다시 추가해 주세요.',
+  en: 'To protect your privacy, we did not save the stops you added before. Please add them again if you still need them.',
+  ja: '個人情報保護のため、以前追加した経由地は保存していません。立ち寄る場所がある場合は、もう一度追加してください。',
+  zh: '为保护您的个人信息，之前添加的经停点未被保存。如仍需经停，请重新添加。',
+};
+
 const WP_TEXT: Record<'ko' | 'en' | 'ja' | 'zh', { title: string; hint: string; add: string; stop: string; remove: string; needCoords: string }> = {
   ko: { title: '경유지 (선택)', hint: '가는 길에 들를 곳을 순서대로 추가하세요. 실제 도로 경로로 요금이 계산됩니다.', add: '+ 경유지 추가', stop: '경유지', remove: '삭제', needCoords: '출발지·목적지를 자동완성으로 확정하면 경유지 요금이 반영됩니다.' },
   en: { title: 'Stops (optional)', hint: 'Add places to visit along the way, in order. Fare is calculated by actual road route.', add: '+ Add stop', stop: 'Stop', remove: 'Remove', needCoords: 'Confirm origin & destination via autocomplete to apply stop-based pricing.' },
@@ -56,9 +64,11 @@ interface Props {
   state: WizardState;
   patch: (p: Partial<WizardState>) => void;
   language?: 'ko' | 'en' | 'ja' | 'zh';
+  /** 저장본에서 경유지를 뺐다 → 다시 넣으라고 알린다. */
+  stopsRemoved?: boolean;
 }
 
-export function Step3Destination({ state, patch, language = 'en' }: Props) {
+export function Step3Destination({ state, patch, language = 'en', stopsRemoved = false }: Props) {
   const i18n = getWizardI18n(language);
   // PR-H: AddressAutocomplete i18n
   const aacText = (translations[language] as unknown as {
@@ -170,7 +180,7 @@ export function Step3Destination({ state, patch, language = 'en' }: Props) {
               data-destination-key={opt.key}
               onClick={() => patch({
                 destinationKey: opt.key,
-                destinationCustom: undefined,
+                destinationCustom: undefined, destinationCustomMatched: undefined,
                 // 권역 카드 선택 시 자유입력 좌표 reset.
                 destLat: undefined, destLng: undefined,
                 destAddress: undefined, destName: undefined, destCategory: undefined,
@@ -201,7 +211,7 @@ export function Step3Destination({ state, patch, language = 'en' }: Props) {
               patch({
                 destLat: undefined, destLng: undefined,
                 destAddress: undefined, destName: undefined, destCategory: undefined,
-                destinationKey: undefined, destinationCustom: undefined,
+                destinationKey: undefined, destinationCustom: undefined, destinationCustomMatched: undefined,
               });
               return;
             }
@@ -235,7 +245,7 @@ export function Step3Destination({ state, patch, language = 'en' }: Props) {
 
       {/* FEATURE_CHARTER_WAYPOINTS: 경유지 입력 — transfer/multi_day 만. 플래그 OFF 시 미노출(무영향). */}
       {charterWaypointsEnabled() && (state.service === 'transfer' || state.service === 'multi_day') && (
-        <WaypointsSection state={state} patch={patch} language={language} />
+        <WaypointsSection state={state} patch={patch} language={language} stopsRemoved={stopsRemoved} />
       )}
 
       {/* batch 9 fix (B9-1+B9-2, 2026-05-09): 픽업 시각 select 블록은 Step 5
@@ -247,7 +257,7 @@ export function Step3Destination({ state, patch, language = 'en' }: Props) {
 
 // FEATURE_CHARTER_WAYPOINTS: 경유지 입력 섹션. AddressAutocomplete 로 좌표 확정한 경유지만 state.waypoints 에
 //   순서대로 저장. 최대 5(TMAP passList). origin/dest 좌표가 확정돼야 실제 요금 반영(useCharterRouteKm 가 판정).
-function WaypointsSection({ state, patch, language = 'en' }: Props) {
+function WaypointsSection({ state, patch, language = 'en', stopsRemoved = false }: Props) {
   const t = WP_TEXT[language] ?? WP_TEXT.en;
   const waypoints = state.waypoints ?? [];
   const hasEndpoints = typeof state.originLat === 'number' && typeof state.originLng === 'number'
@@ -270,6 +280,10 @@ function WaypointsSection({ state, patch, language = 'en' }: Props) {
         <p className="text-sm font-bold text-white/85">{t.title}</p>
         <p className="charter-funnel-field-help charter-funnel-note-neutral mt-0.5 text-[11px] leading-relaxed text-white/50">{t.hint}</p>
       </div>
+
+      {stopsRemoved && waypoints.length === 0 && (
+        <p role="status" data-testid="charter-stops-removed" className="charter-funnel-note text-xs leading-relaxed text-amber-300">{STOPS_REMOVED[language] || STOPS_REMOVED.en}</p>
+      )}
 
       {waypoints.map((wp, idx) => (
         <div key={idx} className="flex items-start gap-2">

@@ -14,7 +14,9 @@ import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { featureEnabled } from './_shared/feature-flag.js';
 import { getRuntimeFlags } from './_shared/runtime-flags.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
+import { isClosedDay } from './_shared/closed-days.js';
 import { computeCartTotalKrw, resolveLineItemKrw } from './_shared/resolve-line-item.js';
+import { cartPriceChanged, storedLineUSD, REFRESH_FOR_NEW_PRICE } from './_shared/cart-price-check.js';
 import { acquireSlotLock, releaseSlotLock, readSlotFields, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
 import { toMinorUnits } from './_shared/paypal-capture-verify.js';
 import { findUnfinishedCheckout, newCheckoutCapability, checkoutCookie, verifyBearerUid } from './_shared/payment-fulfillment-recovery.js';
@@ -112,6 +114,12 @@ export default async function handler(req, res) {
           : `결제 불가 상품: ${computed.productType || '(unknown)'}`;
       res.writeHead(400, JSON_CORS);
       return res.end(JSON.stringify(_err(msg, computed.code)));
+    }
+    // 핵심 코스가 쉬는 날은 팔지 않는다 — 단건(createPaypalOrder)과 같은 표.
+    const closedIndex = computed.lines.findIndex((l) => isClosedDay(l.productType, l.booking.dateStart) || isClosedDay(l.productType, l.booking.bookingDate));
+    if (closedIndex >= 0) {
+      res.writeHead(410, JSON_CORS);
+      return res.end(JSON.stringify({ ..._err('This tour does not run on that date. Please pick another day.', 'DATE_UNAVAILABLE'), itemIndex: closedIndex }));
     }
 
     // 🔴 2026-08-08 투어 슬롯 정원 pre-lock (단건 createPaypalOrder 의 형제 경로).
@@ -212,6 +220,13 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify(_err('Cart amounts are invalid', 'INVALID_LINE_AMOUNT')));
     }
     const usdAmount = (totalMinor / 100).toFixed(2);
+    // 담아 둔 뒤 값이 바뀐 상품이 있으면 주문을 만들지 않고 새 값을 돌려준다 — 화면이 보여 주고 다시 확인받는다.
+    const shownLineUSD = Array.isArray(body.shownLineUSD) ? body.shownLineUSD : null;
+    if (cartPriceChanged(lineUsdAmounts, shownLineUSD || storedLineUSD(items, usdToKrw))) {
+      await releaseAcquiredSlotLocks('PRICE_CHANGED');
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify({ ..._err(shownLineUSD ? 'A price changed after it was added to the cart. Please check the new total.' : REFRESH_FOR_NEW_PRICE[body.language] || REFRESH_FOR_NEW_PRICE.en, 'PRICE_CHANGED'), lineUSD: lineUsdAmounts }));
+    }
 
     const isSandbox = resolveIsSandbox();
     console.log(`[createCartOrder] mode: ${isSandbox ? 'SANDBOX' : 'LIVE'} | lines:`, computed.lines.length, '| KRW:', computed.totalKRW);

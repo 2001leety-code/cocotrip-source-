@@ -28,7 +28,7 @@ for (const language of ["ko", "en", "ja", "zh"] as const)
       page.on("pageerror", (error) => errors.push(error.message));
       const apiCalls = await blockLiveRequests(page);
       await page.setViewportSize({ width, height: 844 });
-      await page.addInitScript((lang) => localStorage.setItem("cocotrip_lang", lang), language);
+      await page.addInitScript((lang) => { localStorage.setItem("cocotrip_lang", lang); localStorage.setItem("cocotrip_admin_lang", lang); }, language);
       await page.goto("/admin/preview-ai-center?inbox=synthetic");
       const inbox = page.getByRole("region", { name: inboxCopy.title, exact: true });
       await inbox.locator("select").first().selectOption("whatsapp");
@@ -64,7 +64,7 @@ for (const mode of ["dispatch-off", "expired", "stopped"] as const) {
     const copy = adminWhatsAppReplyCopy.ko;
     const inboxCopy = adminExternalInboxCopy.ko;
     const apiCalls = await blockLiveRequests(page);
-    await page.addInitScript(() => localStorage.setItem("cocotrip_lang", "ko"));
+    await page.addInitScript(() => { localStorage.setItem("cocotrip_lang", "ko"); localStorage.setItem("cocotrip_admin_lang", "ko"); });
     await page.goto(`/admin/preview-ai-center?inbox=synthetic&whatsapp-reply=${mode}`);
     const inbox = page.getByRole("region", { name: inboxCopy.title, exact: true });
     await inbox.locator("select").first().selectOption("whatsapp");

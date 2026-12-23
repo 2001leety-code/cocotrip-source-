@@ -21,6 +21,7 @@ export interface TourScene {
 }
 
 export const TOUR_SCENES: Record<string, TourScene[]> = {
+  // 2026-12-23 새 코스(운영자): 셔틀로만 가는 제3땅굴·도라전망대·통일촌 장면을 뺐다. 오두산 장면은 제1유형 사진이 없어 사진 칸을 비웠다.
   'tour-dmz': [
     {
       photo: '/파주_dmz/파주 (5).jpg',
@@ -31,72 +32,39 @@ export const TOUR_SCENES: Record<string, TourScene[]> = {
         zh: '临津阁，站在分裂的门前',
       },
       body: {
-        ko: '자유의 다리와 평화의 종, 망배단이 나란히 서 있는 임진각에서 하루가 시작된다. 분단을 상징하는 공간을 걸으며 마음을 가다듬고, 입구에서 여권을 지참해 통합 신청서를 작성한다.',
-        en: 'The day opens at Imjingak, where the Freedom Bridge, the Peace Bell, and the Mangbaedan altar stand side by side. Walking through this monument to division sets the tone before a passport-in-hand permit form at the entrance clears the way north.',
-        ja: '自由の橋、平和の鐘、望拝壇が並ぶ臨津閣で一日が始まる。分断を象徴する空間を歩きながら気持ちを整え、入口ではパスポートを手に総合申請書を記入する。',
-        zh: '一天从临津阁开始，自由之桥、和平之钟与望拜坛并肩而立。走过这处象征分裂的场所后，需在入口处持护照填写综合申请表。',
+        ko: '자유의 다리와 평화의 종, 망배단이 나란히 서 있는 임진각에서 하루가 시작된다. 분단을 상징하는 공간을 천천히 걸으며 마음을 가다듬는다.',
+        en: 'The day opens at Imjingak, where the Freedom Bridge, the Peace Bell, and the Mangbaedan altar stand side by side. A slow walk through this monument to division sets the tone.',
+        ja: '自由の橋、平和の鐘、望拝壇が並ぶ臨津閣で一日が始まる。分断を象徴する空間をゆっくり歩き、気持ちを整える。',
+        zh: '一天从临津阁开始，自由之桥、和平之钟与望拜坛并肩而立。在这处象征分裂的场所缓步而行，静下心来。',
       },
     },
     {
-      photo: '/파주_dmz/파주 (7).jpg',
+      photo: '/파주_dmz/파주 (4).jpg',
       title: {
-        ko: '지하 73미터, 제3땅굴',
-        en: '73 Meters Down: The 3rd Tunnel',
-        ja: '地下73メートル、第3トンネル',
-        zh: '地下73米，第三地道',
+        ko: '임진강 건너, 민통선 안으로',
+        en: 'Across the Imjin River',
+        ja: '臨津江の向こうへ',
+        zh: '越过临津江',
       },
       body: {
-        ko: '북한이 뚫은 침투 땅굴 속으로 모노레일이나 두 발로 73미터를 내려간다. 헬멧을 쓰고 카메라는 입구에 맡긴 채, 좁은 통로를 따라 분단의 실체를 가장 가까이서 마주한다.',
-        en: 'A monorail — or your own two feet — carries you 73 meters down into a tunnel North Korea once dug toward the South. Helmets on and cameras left at the entrance, the narrow passage puts the reality of the border closer than anywhere else on the route.',
-        ja: '北朝鮮が掘った侵入トンネルへ、モノレールか徒歩で地下73メートルを下る。ヘルメットをかぶりカメラは入口に預け、狭い通路の先で分断の現実に最も近づく瞬間だ。',
-        zh: '乘单轨车或徒步深入地下73米，走进朝鲜当年挖掘的渗透隧道。戴上头盔、相机寄存在入口，在狭窄的通道尽头，与分裂的现实靠得最近。',
+        ko: '평화곤돌라를 타고 강을 건너면 민간인 통제구역이다. 신분증이나 여권을 보이고 서약서를 쓴 뒤에야 들어갈 수 있는 땅에서 임진강과 철교를 내려다본다.',
+        en: 'The Peace Gondola carries you over the river and into the Civilian Control Zone. You show your ID or passport and sign a pledge to enter, then look down on the Imjin River and its railway bridge.',
+        ja: '平和ゴンドラで川を渡ると、そこは民間人統制区域。身分証かパスポートを見せ、誓約書を書いて入る場所から、臨津江と鉄橋を見下ろす。',
+        zh: '乘和平缆车越过江面，便进入民间人统制区。出示身份证件或护照、签下保证书后才能进入，在这里俯瞰临津江与铁桥。',
       },
     },
     {
-      // 장면 3·4·5 사진 = 2026-12-12 한국관광콘텐츠랩에서 받은 1유형(8F3ptR·bWJbia·h23SUa). 예전 사진은
-      // 장소가 틀렸다(장면 4 = 임진각 임진강 철교, 장면 5 = 도라전망대에서 본 경의선).
-      photo: '/Type1_도라전망대_이지윤_8F3ptR.webp',
       title: {
-        ko: '도라산 전망대에서 바라본 북쪽',
-        en: 'Dorasan Observatory: A Look North',
-        ja: '都羅山展望台から見る北',
-        zh: '都罗山观景台，北望的一刻',
+        ko: '오두산, 두 강이 만나는 언덕',
+        en: 'Odusan: Where Two Rivers Meet',
+        ja: '烏頭山、二つの川が出会う丘',
+        zh: '乌头山，两江交汇的山丘',
       },
       body: {
-        ko: '전망대에 서면 개성공단과 송악산이 눈앞에 펼쳐진다. 망원경을 손에 들고 북측 마을을 가만히 들여다보는 시간, 맑은 날일수록 가시거리는 더 멀어진다.',
-        en: 'From the observatory deck, the Kaesong Industrial Region and Mt. Songak spread out ahead. Binoculars in hand, this is a quiet moment spent studying a North Korean village across the line — visibility stretches farther on a clear day.',
-        ja: '展望台に立つと、開城工業団地と松岳山が目の前に広がる。望遠鏡を手に北側の村をじっと見つめる時間。晴れた日ほど視界は遠くまで届く。',
-        zh: '站上观景台，开城工业区与松岳山尽收眼底。手持望远镜静静眺望对面的朝鲜村庄，天气越晴朗，能看到的越远。',
-      },
-    },
-    {
-      photo: '/Type1_도라산역_한국관광공사 이범수_bWJbia.webp',
-      title: {
-        ko: '평양행, 열리지 않은 도라산역',
-        en: 'Dorasan Station: The Line to Pyongyang',
-        ja: '都羅山駅、平壌行きの標',
-        zh: '都罗山站，通往平壤的路牌',
-      },
-      body: {
-        ko: '남북을 잇는 철도역 도라산역, 승강장에는 "평양 →" 방향판이 서 있다. 통합 입장권으로 들어와 통일 우표를 파는 기념품점을 둘러보며 잠시 멈춰 선다.',
-        en: 'Dorasan Station links the two Koreas by rail, and its platform carries a sign pointing simply: "To Pyongyang." Entry comes with the combo pass, and the small souvenir shop selling unification stamps invites a slow pause.',
-        ja: '南北を結ぶ鉄道駅・都羅山駅のホームには「平壌→」という標識が立つ。総合入場券で入り、統一切手を売る土産店を覗きながらしばし足を止める。',
-        zh: '连接南北的都罗山站，站台上立着一块写着"开往平壤"的路牌。凭通票入内，可在售卖统一邮票的纪念品店稍作停留。',
-      },
-    },
-    {
-      photo: '/Type1_통일촌농산물직판장_한국관광공사 김지호_h23SUa.webp',
-      title: {
-        ko: '민통선 마을, 통일촌의 밥상',
-        en: 'Lunch in Unification Village',
-        ja: '民統線の村、統一村の食卓',
-        zh: '民统线村庄，统一村的餐桌',
-      },
-      body: {
-        ko: '민간인 통제선 안쪽 마을 식당에서 점심을 먹는다. 마을에서 기른 콩으로 담근 청국장과 두부 정식, 식사 후에는 콩나물과 된장을 직접 살 수도 있다.',
-        en: 'Lunch is served at a restaurant inside the Civilian Control Zone. The set menu of cheonggukjang stew and tofu is made from soybeans grown right in the village, and soybean sprouts or fermented paste are there to take home afterward.',
-        ja: '民間人統制線の内側にある村の食堂で昼食をとる。村で育てた大豆で仕込んだ清麹醤と豆腐の定食で、食後には村産のもやしや味噌を買うこともできる。',
-        zh: '在民间人统制线内的村庄餐馆用午餐。清麹酱与豆腐定食用的是村里自种的大豆，饭后还能买到村产的豆芽和大酱。',
+        ko: '한강과 임진강이 만나는 언덕 위 통일전망대에 오르면 강 건너가 바로 북한이다. 강 건너 마을을 바라본 뒤 점심을 먹고, 파주 프리미엄 아울렛에서 느긋하게 쇼핑하며 하루를 마무리한다.',
+        en: 'From the observatory on the hill where the Han and Imjin rivers meet, the far bank is North Korea. Look across at its villages, then sit down to lunch and end the day with unhurried shopping at Paju Premium Outlets.',
+        ja: '漢江と臨津江が出会う丘の統一展望台に上がると、川の向こうはもう北朝鮮だ。村を望んだ後は昼食をとり、坡州プレミアムアウトレットでゆっくり買い物をして一日を締めくくる。',
+        zh: '登上汉江与临津江交汇处山丘上的统一展望台，对岸便是朝鲜。眺望那里的村庄之后享用午餐，再到坡州名牌折扣购物中心从容购物，结束这一天。',
       },
     },
   ],
@@ -181,10 +149,10 @@ export const TOUR_SCENES: Record<string, TourScene[]> = {
         zh: '佛国寺，新罗佛教艺术的精华',
       },
       body: {
-        ko: '다보탑과 석가탑, 청운교가 자리한 불국사는 유네스코 세계유산으로 등재된 신라 불교 미술의 정수를 보여준다. 오전 일찍 도착하면 햇빛도 좋고 한적하며, 한복을 입으면 입장료 없이 들어설 수 있다.',
-        en: 'Home to the Dabotap and Seokgatap pagodas and the Cheongun Bridge, Bulguksa is a UNESCO World Heritage site showing the craft of Silla Buddhist art at its clearest. Arrive in the morning for softer light and fewer crowds, and hanbok gets you through the gate for free.',
-        ja: '多宝塔と釈迦塔、青雲橋が並ぶ仏国寺は、ユネスコ世界遺産に登録された新羅仏教美術の精髄を今に伝える。午前中に訪れると光がよく人も少なく、韓服を着れば入場料なしで入れる。',
-        zh: '多宝塔、释迦塔与青云桥所在的佛国寺，是被列入联合国教科文组织世界遗产的新罗佛教艺术精华所在。清晨到访光线更好、人也更少，穿韩服可免费入场。',
+        ko: '다보탑과 석가탑, 청운교가 자리한 불국사는 유네스코 세계유산으로 등재된 신라 불교 미술의 정수를 보여준다. 오전 일찍 도착하면 햇빛도 좋고 한적하다.',
+        en: 'Home to the Dabotap and Seokgatap pagodas and the Cheongun Bridge, Bulguksa is a UNESCO World Heritage site showing the craft of Silla Buddhist art at its clearest. Arrive in the morning for softer light and fewer crowds.',
+        ja: '多宝塔と釈迦塔、青雲橋が並ぶ仏国寺は、ユネスコ世界遺産に登録された新羅仏教美術の精髄を今に伝える。午前中に訪れると光がよく、人も少ない。',
+        zh: '多宝塔、释迦塔与青云桥所在的佛国寺，是被列入联合国教科文组织世界遗产的新罗佛教艺术精华所在。清晨到访光线更好，人也更少。',
       },
     },
     {

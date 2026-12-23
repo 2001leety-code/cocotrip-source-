@@ -39,7 +39,7 @@ for (const width of [390, 1280])
       await page.setViewportSize({ width, height: 844 });
       const apiCalls = await blockLiveRequests(page);
       await page.addInitScript(
-        (lang) => localStorage.setItem("cocotrip_lang", lang),
+        (lang) => { localStorage.setItem("cocotrip_lang", lang); localStorage.setItem("cocotrip_admin_lang", lang); },
         language,
       );
       await page.goto("/admin/preview-ai-center?inbox=synthetic");
@@ -149,7 +149,7 @@ test("synthetic disabled email reply is not presented as a Gmail connection", as
   const inboxCopy = adminExternalInboxCopy[language];
   const copy = adminCompanyEmailReplyCopy[language];
   const apiCalls = await blockLiveRequests(page);
-  await page.addInitScript(() => localStorage.setItem("cocotrip_lang", language));
+  await page.addInitScript((lang) => { localStorage.setItem("cocotrip_lang", lang); localStorage.setItem("cocotrip_admin_lang", lang); }, language);
   await page.goto("/admin/preview-ai-center?inbox=synthetic&email-reply=disabled");
   const inbox = page.getByRole("region", { name: inboxCopy.title, exact: true });
   await inbox.getByRole("button", { name: inboxCopy.show, exact: true }).first().click();
@@ -173,7 +173,7 @@ test("synthetic pre-send retry needs a fresh confirmation and carries no deliver
   const copy = adminCompanyEmailReplyCopy[language];
   const apiCalls = await blockLiveRequests(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.addInitScript(() => localStorage.setItem("cocotrip_lang", language));
+  await page.addInitScript((lang) => { localStorage.setItem("cocotrip_lang", lang); localStorage.setItem("cocotrip_admin_lang", lang); }, language);
   await page.goto("/admin/preview-ai-center?inbox=synthetic&email-reply=retry");
   const inbox = page.getByRole("region", { name: inboxCopy.title, exact: true });
   await inbox.getByRole("button", { name: inboxCopy.show, exact: true }).first().click();

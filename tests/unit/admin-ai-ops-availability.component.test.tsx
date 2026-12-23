@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AdminAiOpsCenter, { type OpsCenterData } from '@/pages/AdminAiOpsCenter';
@@ -47,7 +47,7 @@ function recordedUsage(status: 'ok' | 'partial' | 'empty' | 'unknown'): NonNulla
 }
 function card(label: string) {
   const labelNode = within(screen.getByRole('region', { name: adminAiOpsCopy[state.language].summaryLabel })).getByText(label);
-  return labelNode.parentElement!.parentElement!;
+  return labelNode.closest('a')!;
 }
 const emailQueue = {
   key: 'email_retry', label: '고객 이메일', status: 'ok' as const, pending: 0, manual: 0, count: 0,
@@ -166,9 +166,10 @@ describe('AI center partial-data presentation', () => {
     render(page(data({ summary: { actionRequired: 0, urgent: 0, todayReservations: 0, upcoming7d: 0, openInquiries: 2, openCs: 1, paymentReviews: 0, automationAttention: 0 } })));
     expect(card(copy.unansweredInquiries)).toHaveTextContent('3');
     expect(typeof copy.inboxElsewhereHint).toBe('string');
-    expect(card(copy.unansweredInquiries)).toHaveTextContent(copy.inboxElsewhereHint);
+    expect(card(copy.unansweredInquiries)).toHaveTextContent(copy.inquiryCounts(2, 1));
+    expect(document.getElementById('ops-inbox')).toHaveTextContent(copy.inboxElsewhereHint);
     expect(copy.inboxElsewhereHint).toMatch(/WhatsApp/);
-    if (language === 'ko') expect(copy.unansweredInquiries).toBe('웹 문의·CS 미답변');
+    if (language === 'ko') expect(copy.unansweredInquiries).toBe('답할 문의');
   });
 
   it('preserves known positive counts, original objects and links while marking incomplete totals', () => {
@@ -179,15 +180,15 @@ describe('AI center partial-data presentation', () => {
     render(page(value));
     expect(card('처리할 일')).toHaveTextContent('23');
     expect(card('처리할 일')).toHaveTextContent('일부 자료 기준');
-    expect(card('웹 문의·CS 미답변')).toHaveTextContent('11');
+    expect(card('답할 문의')).toHaveTextContent('11');
     expect(card('오늘 예약')).toHaveTextContent('3');
     expect(card('오늘 예약')).not.toHaveTextContent('일부 자료 기준');
     const inbox = screen.getByRole('region', { name: adminAiOpsCopy.ko.inboxLabel });
-    const web = within(inbox).getByText('웹 문의').closest('a');
+    const web = within(inbox).getByText('홈페이지 문의').closest('a');
     expect(web).toHaveTextContent('5건');
     expect(web).toHaveTextContent('일부 자료 기준');
-    expect(web).toHaveAttribute('href', '/admin/claims');
-    const cs = within(inbox).getByText('CS 문의').closest('a');
+    expect(web).toHaveAttribute('href', '/admin/claims?tab=inquiries');
+    const cs = within(inbox).getByText('예약 손님 문의').closest('a');
     expect(cs).toHaveTextContent('6건');
     expect(cs).not.toHaveTextContent('일부 자료 기준');
     expect(JSON.stringify(value)).toBe(original);
@@ -199,7 +200,7 @@ describe('AI center partial-data presentation', () => {
     view.rerender(page(data()));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.queryByText('자료 확인이 필요합니다')).not.toBeInTheDocument();
-    expect(screen.getByText('지금 급한 업무가 없습니다')).toBeInTheDocument();
+    expect(screen.getByText('지금 할 일이 없습니다')).toBeInTheDocument();
     expect(screen.getByRole('status', { name: adminAiOpsCopy.ko.refreshStatus })).toHaveTextContent('갱신 완료');
     expect(document.getElementById('ops-source')).toHaveTextContent(adminAiOpsCopy.ko.allSourcesResponded);
     expect(fetch).not.toHaveBeenCalled();
@@ -210,7 +211,9 @@ describe('AI center partial-data presentation', () => {
     const copy = adminAiOpsCopy[language];
     render(page(data({ automation: [emailQueue] })));
     const section = screen.getByRole('region', { name: copy.additionalConnectionsTitle });
-    expect(section.closest('details')).toBeNull();
+    // 접힌 '시스템 상태' 안에 있다. 열면 연결 안 된 항목이 그대로 보인다.
+    fireEvent.click(screen.getByText(copy.systemTitle));
+    expect(section.closest('details')).toHaveAttribute('open');
     expect(within(section).getAllByText(copy.notConnected)).toHaveLength(1);
     expect(within(section).getByText(copy.apiHostingCosts)).toBeVisible();
     const inboxCopy = adminExternalInboxCopy[language];

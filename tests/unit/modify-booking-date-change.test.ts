@@ -93,7 +93,7 @@ beforeEach(() => {
   process.env.BOOKING_MANAGE_SIGNING_SECRET = 'd'.repeat(48);
   tokenHook.fail = false;
   verifyUserTokenSpy.mockReset();
-  verifyUserTokenSpy.mockResolvedValue({ ok: true, email: 'm@example.com', uid: 'u1' });
+  verifyUserTokenSpy.mockResolvedValue({ ok: true, email: 'm@example.com', uid: 'u1', emailVerified: true });
   mailSpy.mockReset(); mailSpy.mockResolvedValue({ sent: true, voucherAttached: true });
   alertSpy.mockClear();
   db = createFakeFirestore(tourDocs(guest()));
@@ -126,11 +126,184 @@ describe('access', () => {
   });
 
   it("another member's booking → 403, nothing written", async () => {
-    db = createFakeFirestore(tourDocs(member({ userEmail: 'owner@example.com' })));
+    db = createFakeFirestore(tourDocs(member({ userEmail: 'owner@example.com', uid: 'u2' })));
     const before = JSON.stringify(db.__dump());
     const r = await call(memberChange(), BEARER);
     expect(r.statusCode).toBe(403);
     expect(JSON.stringify(db.__dump())).toBe(before);
+  });
+
+  it('the same email that the sign-in has not verified, another member number → 403, nothing written', async () => {
+    verifyUserTokenSpy.mockResolvedValue({ ok: true, email: 'm@example.com', uid: 'u2', emailVerified: false });
+    db = createFakeFirestore(tourDocs(member()));
+    const before = JSON.stringify(db.__dump());
+    expect((await call(memberChange(), BEARER)).statusCode).toBe(403);
+    expect(JSON.stringify(db.__dump())).toBe(before);
+  });
+
+  it('paid without signing in, then joined with the PayPal email: the verified email may change it, an unverified one may not', async () => {
+    db = createFakeFirestore(tourDocs(guest({ payerEmail: 'm@example.com' })));
+    verifyUserTokenSpy.mockResolvedValue({ ok: true, email: 'm@example.com', uid: 'u9', emailVerified: false });
+    expect((await call(memberChange(), BEARER)).statusCode).toBe(403);
+    verifyUserTokenSpy.mockResolvedValue({ ok: true, email: 'm@example.com', uid: 'u9', emailVerified: true });
+    expect((await call(memberChange(), BEARER)).statusCode).toBe(200);
+  });
+
+  it('a phone sign-up who paid with another PayPal: moved, and the change mail goes to the account, not to the payer', async () => {
+    db = createFakeFirestore(tourDocs(member({ userEmail: '', uid: 'u1', payerEmail: 'payer@example.com' })));
+    expect((await call(memberChange(), BEARER)).statusCode).toBe(200);
+    expect(mailSpy.mock.calls[0][0].booking.userEmail).toBe('m@example.com');
+  });
+});
+
+describe('closed day (closed-days.js, 2026-12-23)', () => {
+  it('a DMZ booking cannot move to a Monday, another product can', async () => {
+    let monday = kstDatePlusDays(Date.now(), 40);
+    while (new Date(`${monday}T00:00:00Z`).getUTCDay() !== 1) monday = kstDatePlusDays(new Date(`${monday}T00:00:00Z`).getTime(), 1);
+    db = createFakeFirestore(tourDocs(member({ productType: 'charter_dmz' })));
+    const before = JSON.stringify(db.__dump());
+    const refused = await call(memberChange({ changes: { tourDate: monday } }), BEARER);
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json).toMatchObject({ ok: false, code: 'DATE_UNAVAILABLE' });
+    expect(JSON.stringify(db.__dump())).toBe(before);
+    db = createFakeFirestore(tourDocs(member()));
+    expect((await call(memberChange({ changes: { tourDate: monday } }), BEARER)).statusCode).toBe(200);
+  });
+});
+
+it('the date was already changed on another device: the old screen does not overwrite it', async () => {
+  db = createFakeFirestore(tourDocs(member()));
+  const before = JSON.stringify(db.__dump());
+  const r = await call(memberChange({ fromDate: kstDatePlusDays(Date.now(), 20) }), BEARER);
+  expect(r.statusCode).toBe(409);
+  expect(r.json.code).toBe('BOOKING_CHANGED');
+  expect(JSON.stringify(db.__dump())).toBe(before);
+  expect((await call(memberChange({ fromDate: FROM }), BEARER)).statusCode).toBe(200);
+});
+
+describe('the slot now starts at another time than when it was sold', () => {
+  const seed = (start: string) => {
+    const docs = tourDocs(member({ refundStartTime: '20:00', pickupTime: '20:00' }));
+    db = createFakeFirestore({ ...docs, [`tours/${TOUR}`]: { maxPax: 8, slots: [{ id: SLOT, capacity: 8, start_time: start }] } });
+  };
+  it('the moved booking, its mail and its 24 hours follow the new time', async () => {
+    seed('07:00');
+    // 손님이 새 시각을 보고 확인하기 전에는 아무것도 바뀌지 않는다.
+    const before = JSON.stringify(db.__dump());
+    for (const acceptStartTime of [undefined, '20:00', '7:00']) {
+      expect(await call(memberChange({ acceptStartTime }), BEARER)).toMatchObject({ statusCode: 409, json: { code: 'START_TIME_CHANGED', startTime: '07:00' } });
+    }
+    expect(JSON.stringify(db.__dump())).toBe(before);
+    expect(mailSpy).not.toHaveBeenCalled();
+    expect((await call(memberChange({ acceptStartTime: '07:00' }), BEARER)).statusCode).toBe(200);
+    expect(db.__get(PATH)).toMatchObject({ tourDate: TO, refundStartTime: '07:00', pickupTime: '07:00' });
+    expect(mailSpy.mock.calls[0][0].booking).toMatchObject({ tourDate: TO, pickupTime: '07:00' });
+  });
+  it('the time changes again, or back, while the guest confirms: shown again, nothing written', async () => {
+    for (const now of ['09:30', '20:00']) {
+      seed(now);
+      const before = JSON.stringify(db.__dump());
+      expect(await call(memberChange({ acceptStartTime: '07:00' }), BEARER)).toMatchObject({ statusCode: 409, json: { code: 'START_TIME_CHANGED', startTime: now } });
+      expect(JSON.stringify(db.__dump())).toBe(before);
+      expect((await call(memberChange({ acceptStartTime: now }), BEARER)).statusCode).toBe(200);
+      expect(db.__get(PATH)).toMatchObject({ tourDate: TO, refundStartTime: now });
+    }
+  });
+  it('a new date that is too close at the new time is refused, nothing written', async () => {
+    seed('07:00');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(`${kstDatePlusDays(new Date(`${TO}T00:00:00Z`).getTime(), -1)}T12:00:00+09:00`));
+    db.__patch(PATH, { tourDate: kstDatePlusDays(new Date(`${TO}T00:00:00Z`).getTime(), 5) });
+    const later = db.__get(PATH).tourDate;
+    db.__set(SNAP, { slotBooking: { tourId: TOUR, tourSlotId: SLOT, bookingDate: later, slotCapacity: 8, passengers: 2 } });
+    db.__set(AV(later), db.__get(AV(FROM)));
+    const r = await call(memberChange(), BEARER);
+    expect(r).toMatchObject({ statusCode: 409, json: { code: 'NEW_DATE_TOO_SOON', startTime: '07:00' } }); // 바뀐 시각이 까닭임을 알려 준다
+    expect(db.__get(PATH)).toMatchObject({ tourDate: later, refundStartTime: '20:00' });
+    // 시각이 그대로면 까닭은 날짜뿐이다 — 시각을 덧붙이지 않는다.
+    db.__set(`tours/${TOUR}`, { maxPax: 8, slots: [{ id: SLOT, capacity: 8, start_time: '20:00' }] });
+    vi.setSystemTime(new Date(`${TO}T01:00:00+09:00`));
+    const same = await call(memberChange(), BEARER);
+    expect(same).toMatchObject({ statusCode: 409, json: { code: 'NEW_DATE_TOO_SOON' } });
+    expect(same.json).not.toHaveProperty('startTime');
+  });
+});
+
+it('the slot now starts later: a new date that is 24 hours away at the new time is accepted', async () => {
+  const docs = tourDocs(member({ refundStartTime: '08:00', pickupTime: '08:00' }));
+  db = createFakeFirestore({ ...docs, [`tours/${TOUR}`]: { maxPax: 8, slots: [{ id: SLOT, capacity: 8, start_time: '18:00' }] } });
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(`${kstDatePlusDays(new Date(`${TO}T00:00:00Z`).getTime(), -1)}T12:00:00+09:00`)); // 08:00 로는 20시간, 18:00 로는 30시간
+  const later = kstDatePlusDays(new Date(`${TO}T00:00:00Z`).getTime(), 5);
+  db.__patch(PATH, { tourDate: later });
+  db.__set(SNAP, { slotBooking: { tourId: TOUR, tourSlotId: SLOT, bookingDate: later, slotCapacity: 8, passengers: 2 } });
+  db.__set(AV(later), db.__get(AV(FROM)));
+  const r = await call(memberChange({ acceptStartTime: '18:00' }), BEARER);
+  expect(r.statusCode).toBe(200);
+  expect(r.json.data.hoursUntilTour).toBeCloseTo(30, 0);
+  expect(db.__get(PATH)).toMatchObject({ tourDate: TO, refundStartTime: '18:00' });
+});
+
+// 좌석 원장이 없는 투어(나이트투어, 차터 코드로 파는 투어): 운영자가 달력에서 닫은 날로는 옮길 수도 없다.
+describe('a day the operator closed (tour_availability)', () => {
+  const head = (title: string) => `Tour: ${title} | 2 pax | EN driver | Phone: +82 | Pickup: Lobby`;
+  const noLedger = (over: Record<string, any>) => { db = createFakeFirestore({ [PATH]: member(over), [SNAP]: { slotBooking: null } }); };
+  const close = (tourId: string, status: string) => db.__set(`tour_availability/${tourId}/dates/${TO}`, { tourId, date: TO, status });
+
+  it.each<[string, Record<string, any>, string, string]>([
+    ['night tour, closed', { productType: 'tour_seoul_night' }, 'tour-seoul-night', 'blackout'],
+    ['night tour, sold out', { productType: 'tour-seoul-night', memo: head('Seoul Night Tour') }, 'tour-seoul-night', 'fully_booked'],
+    ['Nami tour (shares its product code with two others)', { productType: 'charter_seoul_suburb', memo: head('Nami Island & Chuncheon Tour') }, 'tour-nami-chuncheon', 'blackout'],
+  ])('%s → 409, nothing written', async (_label, over, tourId, status) => {
+    noLedger(over);
+    close(tourId, status);
+    const before = JSON.stringify(db.__dump());
+    const r = await call(memberChange(), BEARER);
+    expect(r.statusCode).toBe(409);
+    expect(r.json).toMatchObject({ ok: false, code: 'DATE_UNAVAILABLE' });
+    expect(JSON.stringify(db.__dump())).toBe(before);
+  });
+
+  it.each<[string, Record<string, any>, string, string]>([
+    ['the day is open', { productType: 'tour_seoul_night' }, 'tour-seoul-night', 'available'],
+    ['only the sister tour is closed', { productType: 'charter_seoul_suburb', memo: head('Danyang Nature Day Tour') }, 'tour-nami-chuncheon', 'blackout'],
+    ['a private charter, not the tour', { productType: 'charter_seoul_city', memo: 'Notes: Tour: Seoul City Full-Day Tour' }, 'tour-seoul-city', 'blackout'],
+  ])('%s → moved', async (_label, over, tourId, status) => {
+    noLedger(over);
+    close(tourId, status);
+    expect((await call(memberChange(), BEARER)).statusCode).toBe(200);
+  });
+
+  it.each([[[{ id: 'pm', capacity: 8 }], 409], [[{ id: 'pm', capacity: 8, is_active: false }], 200], [[], 200]])(
+    'an old booking without a seat, the tour now sells seats %j → %i', async (slots, status) => {
+      noLedger({ productType: 'tour_seoul_night' });
+      db.__set('tours/tour-seoul-night', { maxPax: 8, slots });
+      const before = JSON.stringify(db.__dump());
+      const r = await call(memberChange(), BEARER);
+      expect(r.statusCode).toBe(status);
+      if (status === 409) {
+        expect(r.json.code).toBe('SLOT_BINDING_MISSING');
+        expect(JSON.stringify(db.__dump())).toBe(before);
+      }
+    });
+
+  it('closures cannot be read → 503, nothing written', async () => {
+    noLedger({ productType: 'tour_seoul_night' });
+    const before = JSON.stringify(db.__dump());
+    const real = db.doc.bind(db);
+    db.doc = ((path: string) => (path.startsWith('tour_availability/') ? { get: async () => { throw new Error('down'); } } : real(path))) as typeof db.doc;
+    const r = await call(memberChange(), BEARER);
+    expect(r.statusCode).toBe(503);
+    expect(r.json.code).toBe('TOUR_DATE_CHECK_UNAVAILABLE');
+    expect(JSON.stringify(db.__dump())).toBe(before);
+  });
+
+  it('the title table matches the tour catalog', async () => {
+    const { TOURS } = await import('../../src/data/tours');
+    const { TOUR_ID_BY_EN_TITLE } = await import('../../api/_shared/tour-closure.js');
+    for (const [title, id] of Object.entries(TOUR_ID_BY_EN_TITLE)) {
+      expect(TOURS.find((t) => t.id === id)?.title.en).toBe(title);
+    }
   });
 });
 
@@ -425,6 +598,31 @@ describe('date change — tour seat transfer', () => {
     expect(doc).not.toHaveProperty('manageTokenVersion');
     expect(doc).not.toHaveProperty('manageLinkPending');
     expect(mailSpy.mock.calls[0][0]).toMatchObject({ manageUrl: null, myPageUrl: 'https://cocotripkr.com/mypage' });
+  });
+
+  // 2026-12-23: 로그인 없이 결제한 뒤 가입한 손님 — 계정으로 바꾸는 순간 전에 메일로 나간 링크는 끊긴다.
+  describe('an account changes a guest booking → the mailed link dies', () => {
+    beforeEach(() => verifyUserTokenSpy.mockResolvedValue({ ok: true, email: 'guest@example.com', uid: 'u9', emailVerified: true }));
+    it.each([
+      ['date', memberChange()],
+      ['memo', { bookingID: ID, changes: { memo: 'late' } }],
+    ])('%s', async (_n, change) => {
+      db.__patch(PATH, { manageLinkPending: { version: 0, createdAt: 'T0' } });
+      expect((await call({ bookingID: ID, changes: { memo: 'before' }, manageToken: tokenV(0) })).statusCode).toBe(200);
+      const r = await call(change, BEARER);
+      expect(r.statusCode).toBe(200);
+      expect(r.json.data.manageToken).toBeUndefined();
+      expect(db.__get(PATH)).toMatchObject({ manageTokenVersion: 1 });
+      expect(db.__get(PATH)).not.toHaveProperty('manageLinkPending');
+      expect((await call({ bookingID: ID, changes: { memo: 'x' }, manageToken: tokenV(0) })).statusCode).toBe(401);
+    });
+    it('a link change committed meanwhile is not overwritten (409)', async () => {
+      let done = false;
+      db.__beforeCommit = async () => { if (!done) { done = true; db.__patch(PATH, { manageTokenVersion: 2 }); } };
+      const r = await call(memberChange(), BEARER);
+      expect(r.statusCode).toBe(409);
+      expect(db.__get(PATH)).toMatchObject({ tourDate: FROM, manageTokenVersion: 2 });
+    });
   });
 
   it('mail language: body.language (ko/en/ja/zh) → booking.language → en', async () => {

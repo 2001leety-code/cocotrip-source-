@@ -1,0 +1,131 @@
+/**
+ * 투어 휴무일 표 — 안내문·투어 달력·차터·서버가 함께 보는 단 한 곳 (2026-12-23).
+ *
+ * 왜: DMZ 안내문은 "월요일·공휴일에 쉰다"고 말하는데 예약 달력과 서버는 몰라서, 쉬는 날이 팔릴 수 있었다.
+ *
+ * - 화면은 이 파일을 그대로 읽는다(src/data/tour-availability.ts, src/data/tours.ts, 차터 위저드). 사본을 만들지 않는다.
+ * - 판정은 productType 으로만 한다. 투어 카탈로그와 차터가 같은 코드(charter_dmz)로 결제되기 때문이다.
+ * - 표에 없는 해의 날짜는 공휴일을 모르므로 열지 않는다. 새해 월력요항이 나오면 PUBLIC_HOLIDAYS 와 HOLIDAYS_THROUGH 를 함께 늘린다.
+ * - 임시공휴일은 자동으로 들어오지 않는다. 정해지면 PUBLIC_HOLIDAYS 에 한 줄 더한다.
+ */
+
+/** 이 날짜까지 공휴일을 확인했다. 새해를 더할 때 함께 옮긴다. */
+export const HOLIDAYS_THROUGH = '2027-12-31';
+
+/**
+ * 관공서 공휴일(대체공휴일 포함, 일요일은 빼고 이름 있는 날만). seollal·chuseok = 연휴 전체.
+ * 근거: 우주항공청 2027년 월력요항(공휴일 72일, 주 5일 근무 휴일 119일 — 테스트가 이 두 수를 맞춰 본다).
+ * 노동절(5/1)·제헌절(7/17)은 2026년부터 공휴일이다.
+ */
+export const PUBLIC_HOLIDAYS = Object.freeze({
+  '2026-12-25': 'public',
+  '2027-01-01': 'public',
+  '2027-02-06': 'seollal', '2027-02-07': 'seollal', '2027-02-08': 'seollal', '2027-02-09': 'seollal',
+  '2027-03-01': 'public',
+  '2027-05-01': 'public', '2027-05-03': 'public',
+  '2027-05-05': 'public',
+  '2027-05-13': 'public',
+  '2027-06-06': 'public',
+  '2027-07-17': 'public', '2027-07-19': 'public',
+  '2027-08-15': 'public', '2027-08-16': 'public',
+  '2027-09-14': 'chuseok', '2027-09-15': 'chuseok', '2027-09-16': 'chuseok',
+  '2027-10-03': 'public', '2027-10-04': 'public',
+  '2027-10-09': 'public', '2027-10-11': 'public',
+  '2027-12-25': 'public', '2027-12-27': 'public',
+});
+
+/**
+ * 투어의 핵심 코스가 쉬는 규칙.
+ *  weekdays: 매주 쉬는 요일(0=일 … 6=토) · yearly: 해마다 쉬는 MM-DD
+ *  weekdayPublicHolidays: 평일 공휴일에 쉼(주말 공휴일은 연다) · holidayPeriods: 요일과 상관없이 쉬는 연휴
+ *  note: 손님에게 보이는 말. text = 언제 쉬는지, pick = 다른 날을 골라 달라는 말(쉬는 날을 골랐거나 아직 날짜를 못 고르는 안내문에만).
+ *        규칙을 바꾸면 이 말도 같이 바꾼다.
+ *  dates: 점검처럼 그 날만 쉬는 날
+ *  access: 가지 않는 곳, 준비물, 따로 내는 돈. 결제 전에 읽히는 말이다(투어 안내, 투어 예약창, 차터 날짜 단계).
+ */
+const CLOSED_RULES = Object.freeze({
+  dmz: {
+    // 코스 = 임진각 → 평화곤돌라 → 오두산 통일전망대 → 점심 → 파주 아울렛 (운영자 2026-12-23, 셔틀로 들어가는 제3땅굴·도라전망대는 뺌).
+    // 확인 2026-12-23: 오두산 통일전망대는 매주 월요일 휴관(국립평화통일민주교육원, VisitKorea).
+    //   곤돌라는 연중무휴, 분기 점검은 3·6·9·12월 첫 월요일, 국가안전점검 2027-01-18~20 휴장(dmzgondola.com).
+    // ponytail: 평일 공휴일·1월 1일·설·추석은 예전 코스 때 막은 그대로 둔다. 새 코스는 열 수 있는 날이 있으니 운영자가 정하면 연다.
+    weekdays: [1],
+    weekdayPublicHolidays: true,
+    yearly: ['01-01'],
+    holidayPeriods: ['seollal', 'chuseok'],
+    dates: ['2027-01-18', '2027-01-19', '2027-01-20'],
+    note: {
+      ko: { text: 'DMZ 파주 투어는 월요일, 평일 공휴일, 1월 1일, 설과 추석 연휴, 곤돌라 점검일(2027년 1월 18~20일)에 쉽니다', pick: '. 다른 날을 골라 주세요' },
+      en: { text: 'The DMZ & Paju tour does not run on Mondays, weekday public holidays, January 1, over the Seollal and Chuseok holidays, or on the gondola inspection days (January 18–20, 2027)', pick: '. Please pick another day' },
+      ja: { text: 'DMZ・坡州ツアーは、月曜日、平日の祝日、1月1日、ソルラルと秋夕の連休、ゴンドラ点検日（2027年1月18〜20日）は休みです', pick: '。別の日をお選びください' },
+      zh: { text: 'DMZ坡州行程在周一、工作日的公众假日、1月1日、春节和中秋假期以及缆车检修日（2027年1月18～20日）休息', pick: '，请选择其他日期' },
+    },
+    // 확인 2026-12-23: 안쪽(제3땅굴·도라전망대)은 개별 출입 불가, 임진각 셔틀만(한국관광공사, 2026-08 갱신).
+    //   곤돌라 요금(일반 캐빈 왕복 12,000/10,000, 바닥이 보이는 크리스탈 캐빈 15,000/13,000)·보안서약서·신분증 = dmzgondola.com 2026-12-23. 한국관광공사 글의 11,000/14,000 은 예전 값.
+    //   외국인 여권 = VisitKorea.
+    access: {
+      ko: '이 투어는 제3땅굴과 도라전망대에 가지 않습니다. 두 곳은 개인 차량이 들어갈 수 없습니다. 평화곤돌라를 타려면 신분증(외국인은 여권)이 필요하고, 표는 투어 요금에 들어 있지 않아 현장에서 따로 냅니다(일반 캐빈 왕복 어른 ₩12,000, 어린이 ₩10,000). 강한 바람 같은 날씨에는 곤돌라가 멈출 수 있습니다',
+      en: 'This tour does not visit the 3rd Tunnel or Dora Observatory, where private vehicles cannot enter. Bring your ID (a passport for foreign visitors) for the Peace Gondola. Gondola tickets are not in the tour price; you pay on site (regular cabin, round trip: adults ₩12,000, children ₩10,000). The gondola can stop in bad weather such as strong wind',
+      ja: 'このツアーは第3トンネルと都羅展望台には行きません。どちらも個人の車は入れません。平和ゴンドラに乗るには身分証（外国の方はパスポート）が必要です。乗車券はツアー料金に含まれず現地払いです（一般キャビン往復：大人₩12,000、子ども₩10,000）。強風などの天候でゴンドラが止まることがあります',
+      zh: '本行程不去第三隧道和都罗展望台，这两处私人车辆无法进入。乘坐和平缆车需携带身份证件（外国游客需带护照），车票不含在行程费用内，需现场另付（普通车厢往返：成人₩12,000，儿童₩10,000）。遇强风等天气，缆车可能停运',
+    },
+  },
+});
+
+/** 결제 코드 → 휴무 규칙. */
+const PRODUCT_CLOSED_RULE = Object.freeze({
+  charter_dmz: 'dmz',
+  combo_airport_dmz: 'dmz',
+});
+
+function ruleFor(productType) {
+  const pt = String(productType || '').toLowerCase().replace(/-/g, '_');
+  return Object.prototype.hasOwnProperty.call(PRODUCT_CLOSED_RULE, pt)
+    ? CLOSED_RULES[PRODUCT_CLOSED_RULE[pt]]
+    : null;
+}
+
+/**
+ * 이 상품이 그 날 쉬는가? 날짜 형식이 틀리면 false(형식 검사는 다른 곳의 몫).
+ * @param {string|null|undefined} productType
+ * @param {string|null|undefined} dateISO  YYYY-MM-DD (한국 날짜)
+ * @returns {boolean}
+ */
+export function isClosedDay(productType, dateISO) {
+  const rule = ruleFor(productType);
+  if (!rule || typeof dateISO !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateISO)) return false;
+  const at = new Date(`${dateISO}T00:00:00Z`);
+  if (Number.isNaN(at.getTime())) return false;
+  if (dateISO > HOLIDAYS_THROUGH) return true;
+  const weekday = at.getUTCDay();
+  if (rule.weekdays.includes(weekday)) return true;
+  if (rule.yearly.includes(dateISO.slice(5))) return true;
+  if (rule.dates.includes(dateISO)) return true;
+  const holiday = PUBLIC_HOLIDAYS[dateISO];
+  if (!holiday) return false;
+  if (rule.holidayPeriods.includes(holiday)) return true;
+  return rule.weekdayPublicHolidays && weekday >= 1 && weekday <= 5;
+}
+
+/**
+ * 손님에게 보이는 휴무 안내(4개 언어). 휴무 규칙이 없는 상품은 null.
+ * @param {string|null|undefined} productType
+ * @param {{pickAnother?: boolean}} [opts] pickAnother=false 면 언제 쉬는지만 말한다(여는 날을 이미 골랐을 때).
+ * @returns {{ko: string, en: string, ja: string, zh: string}|null}
+ */
+export function closedDayNote(productType, { pickAnother = true } = {}) {
+  const rule = ruleFor(productType);
+  if (!rule) return null;
+  const say = ({ text, pick }) => (pickAnother ? text + pick : text);
+  return { ko: say(rule.note.ko), en: say(rule.note.en), ja: say(rule.note.ja), zh: say(rule.note.zh) };
+}
+
+/**
+ * 결제 전에 꼭 알아야 할 것(가지 않는 곳, 준비물, 따로 내는 돈, 4개 언어). 해당 없으면 null. 결제 전에 보여 준다.
+ * @param {string|null|undefined} productType
+ * @returns {{ko: string, en: string, ja: string, zh: string}|null}
+ */
+export function accessNote(productType) {
+  const rule = ruleFor(productType);
+  return rule && rule.access ? rule.access : null;
+}

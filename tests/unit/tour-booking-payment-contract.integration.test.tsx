@@ -5,6 +5,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
+import { isClosedDay } from '../../api/_shared/closed-days.js';
 
 const { firestore, authUser, serverState, couponFixture } = vi.hoisted(() => ({
   serverState: {
@@ -453,6 +454,11 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
   it('matches server snapshots and PayPal amounts for every mapped catalog SKU at pax 1/2/4', async () => {
     const paxValues = [1, 2, 4];
     let mappedCases = 0;
+    // DMZ 는 월요일·공휴일과 공휴일표 밖의 해를 열지 않는다(closed-days.js). 이 파일의 시계는 2030년이라
+    // 이 시험만 공휴일표 안의 화요일로 옮긴다.
+    vi.setSystemTime(new Date('2027-01-05T00:00:00+09:00'));
+    const openDate = '2027-01-12';
+    expect(isClosedDay('charter_dmz', openDate)).toBe(false);
     for (const item of TOURS) {
       const productType = getTourProductType(item.id);
       const priceUnit = item.priceUnit || 'group';
@@ -467,7 +473,7 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
         const response = mockRes();
         await createPaypalOrder({
           method: 'POST', headers: {}, body: {
-            productType, passengers, dateStart: '2030-01-05', dateEnd: '2030-01-05',
+            productType, passengers, dateStart: openDate, dateEnd: openDate,
             pickupTime: '09:00', durationDays: item.durationDays, language: 'en',
             userEmail: 'guest@example.test', expectedUSD: uiUSD,
           },

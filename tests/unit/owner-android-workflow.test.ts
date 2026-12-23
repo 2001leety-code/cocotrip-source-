@@ -54,6 +54,13 @@ describe('PR Owner Android unsigned compile workflow', () => {
     expect(workflow).not.toMatch(/secrets\./);
   });
 
+  it('키 없는 서명 전 빌드에서 앱 알림 동작을 시험하고, 가짜 공개값이 APK에 들어가는지 확인한다', () => {
+    expect(workflow).toContain('./gradlew :app:testVerifyUnitTest --no-daemon');
+    expect(workflow).toContain('firebaseAppId=1:123456789012:android:0123456789abcdef012345');
+    expect(workflow).toContain('string/google_app_id');
+    expect(workflow.indexOf('rm android-owner/local.properties')).toBeGreaterThan(workflow.indexOf('string/google_app_id'));
+  });
+
   it('AndroidX 의존성 해석에 필요한 단일 Gradle 옵션만 둔다', () => {
     expect(gradleProperties.trim()).toBe('android.useAndroidX=true');
   });

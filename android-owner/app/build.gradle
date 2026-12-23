@@ -2,6 +2,22 @@ plugins {
   id 'com.android.application'
 }
 
+// Public identifiers of the Android app in our Firebase project (no secret). They stay out of the repository and come from
+// android-owner/local.properties. All four or none: without them the APK behaves as before and receives no alerts itself.
+def ownerPushKeys = [
+  firebaseAppId: 'google_app_id',
+  firebaseApiKey: 'google_api_key',
+  firebaseProjectId: 'project_id',
+  firebaseSenderId: 'gcm_defaultSenderId',
+]
+def ownerPushProps = new Properties()
+def ownerPushFile = rootProject.file('local.properties')
+if (ownerPushFile.exists()) ownerPushFile.withInputStream { ownerPushProps.load(it) }
+def ownerPushValues = ownerPushKeys.keySet().collectEntries { [it, (ownerPushProps.getProperty(it) ?: '').trim()] }
+if (ownerPushValues.values().any { it } && !ownerPushValues.values().every { it }) {
+  throw new GradleException('local.properties needs all of ' + ownerPushKeys.keySet().join(', ') + ' or none of them')
+}
+
 android {
   namespace 'com.cocotrip.owner'
   compileSdk 36
@@ -10,8 +26,11 @@ android {
     applicationId 'com.cocotrip.owner'
     minSdk 23
     targetSdk 36
-    versionCode 4
-    versionName '1.0.3'
+    versionCode 5
+    versionName '1.1.0'
+    ownerPushKeys.each { key, resource ->
+      if (ownerPushValues[key]) resValue 'string', resource, ownerPushValues[key]
+    }
   }
 
   signingConfigs {
@@ -47,6 +66,30 @@ android {
   }
 }
 
+// The simulated Android 14 comes through Gradle, which caches and retries it. Robolectric's own download fails on a busy server.
+configurations { simulatedAndroid }
+tasks.register('copySimulatedAndroid', Copy) {
+  from configurations.simulatedAndroid
+  into layout.buildDirectory.dir('simulated-android')
+}
+
+android {
+  testOptions {
+    unitTests.includeAndroidResources = true
+    unitTests.all {
+      dependsOn 'copySimulatedAndroid'
+      systemProperty 'robolectric.offline', 'true'
+      systemProperty 'robolectric.dependency.dir', layout.buildDirectory.dir('simulated-android').get().asFile.path
+      testLogging { events 'passed', 'failed'; exceptionFormat 'full' }
+    }
+  }
+}
+
 dependencies {
   implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.7.3'
+  // 25.1.3 is the last line that still supports minSdk 23.
+  implementation 'com.google.firebase:firebase-messaging:25.1.3'
+  testImplementation 'junit:junit:4.13.2'
+  testImplementation 'org.robolectric:robolectric:4.16.1'
+  simulatedAndroid('org.robolectric:android-all-instrumented:14-robolectric-10818077-i7') { transitive = false }
 }
