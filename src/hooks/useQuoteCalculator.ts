@@ -34,7 +34,7 @@ import { calcSimpleByVehicle, tollEstimate } from '@/lib/calculator';
 import { calcTransferQuote, curatedStariaKRW, fourTierStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
 import { discountV2Enabled } from '@/lib/discountFlags';
 import { DISCOUNT_V2_MULTIDAY_PCT } from '@/lib/multidayQuote';
-import { charterExtrasKrw, withDerivedNight } from '@/lib/charterExtras';
+import { MAX_CHARTER_DAYS, charterExtrasKrw, charterTripDays, withDerivedNight } from '@/lib/charterExtras';
 
 // 차종별 배수 — 권역 정의 가격(daily_tour_prices / matrix.priceKRW)에 곱해서 적용.
 // 2026-05-03 사용자 정책: sprinter 1.45→2.0, bus 2.3→3.0. resolveProductType.ts와 동기화.
@@ -266,10 +266,7 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
       const ic = VEHICLE_INTERCITY[vehicle as 'staria' | 'staria_9' | 'sprinter'] ?? VEHICLE_INTERCITY.staria;
       const daily = ic.daily_service_fee;
       const overnight = ic.overnight_driver_fee;
-      const dayDiff = state.startDate && state.endDate
-        ? Math.round((new Date(state.endDate).getTime() - new Date(state.startDate).getTime()) / 86_400_000)
-        : 0;
-      const tourDays = Math.max(1, dayDiff + 1);
+      const tourDays = charterTripDays(state);
       const nights = Math.max(0, tourDays - 1);
 
       let kmForFormula: number | null = null;
@@ -286,7 +283,9 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
       if (kmForFormula == null && externalKm != null && externalKm > 0) {
         kmForFormula = externalKm; distanceKm = externalKm; source = 'formula';
       }
-      if (kmForFormula != null) {
+      if (tourDays > MAX_CHARTER_DAYS) {
+        needsCustomQuote = true;
+      } else if (kmForFormula != null) {
         const intercity = calcIntercityFormula(vehicle, kmForFormula);
         vehicleChargeKRW = intercity + daily * tourDays + overnight * nights;
         receiptIsPackage = true;
@@ -365,7 +364,7 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
   const extras = isInquiryOnly(vehicle)
     ? { addons: [] as QuoteAddon[], addonsKRW: 0, surchargeKRW: 0, surchargePercent: 0, totalKRW: 0 }
     // night = pickupTime 재파생(withDerivedNight) — 서버 청구 override 와 동형 (2026-07-18 재점검).
-    : charterExtrasKrw(coreAfterDiscountKRW, vehicle, withDerivedNight(state.options, state.pickupTime));
+    : charterExtrasKrw(coreAfterDiscountKRW, vehicle, withDerivedNight(state.options, state.pickupTime), mode === 'multi_day' ? charterTripDays(state) : 1);
   const addons: QuoteAddon[] = extras.addons;
   const surchargeKRW = extras.surchargeKRW;
   const surchargePercent = extras.surchargePercent;

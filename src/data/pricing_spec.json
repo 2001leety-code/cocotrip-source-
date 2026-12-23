@@ -348,8 +348,8 @@
     "seoul-central": {
       "name_ko": "서울 도심 (명동·홍대·종로·용산)",
       "name_en": "Seoul City Center (Myeongdong, Hongdae, Jongno)",
-      "priceKRW": 124800,
-      "priceUSD": 92,
+      "priceKRW": 131000,
+      "priceUSD": 97,
       "durationMin": 60
     },
     "seoul-gangnam": {
@@ -383,15 +383,22 @@
     "pyeongchang-yongpyong": {
       "name_ko": "평창·용평·알펜시아",
       "name_en": "Pyeongchang / Yongpyong / Alpensia",
-      "priceKRW": 332800,
-      "priceUSD": 247,
+      "priceKRW": 340000,
+      "priceUSD": 252,
       "durationMin": 160
     },
-    "gangneung-sokcho": {
-      "name_ko": "강릉·속초",
-      "name_en": "Gangneung / Sokcho",
-      "priceKRW": 364000,
-      "priceUSD": 270,
+    "sokcho": {
+      "name_ko": "속초",
+      "name_en": "Sokcho",
+      "priceKRW": 380000,
+      "priceUSD": 281,
+      "durationMin": 180
+    },
+    "gangneung": {
+      "name_ko": "강릉",
+      "name_en": "Gangneung",
+      "priceKRW": 410000,
+      "priceUSD": 304,
       "durationMin": 180
     },
     "busan": {
@@ -411,15 +418,15 @@
     "gimpo-seoul-central": {
       "name_ko": "서울 도심 (GMP 픽업)",
       "name_en": "Seoul City Center (GMP pickup)",
-      "priceKRW": 90000,
-      "priceUSD": 67,
+      "priceKRW": 107000,
+      "priceUSD": 79,
       "durationMin": 45
     },
     "gimpo-seoul-gangnam": {
       "name_ko": "서울 강남 (GMP 픽업)",
       "name_en": "Seoul Gangnam (GMP pickup)",
-      "priceKRW": 100000,
-      "priceUSD": 74,
+      "priceKRW": 117000,
+      "priceUSD": 87,
       "durationMin": 50
     },
     "jeju-metro": {
@@ -437,8 +444,8 @@
     "suwon": "suwon-yongin",
     "yongin": "suwon-yongin",
     "chuncheon": "chuncheon",
-    "gangneung": "gangneung-sokcho",
-    "sokcho": "gangneung-sokcho",
+    "gangneung": "gangneung",
+    "sokcho": "sokcho",
     "busan": "busan",
     "jeju": "jeju-metro"
   },
@@ -883,7 +890,7 @@
     "ICN→SEL_METRO": {
       "km": 52,
       "hours": 1,
-      "priceKRW": 124800,
+      "priceKRW": 131000,
       "source": "airport_transfer"
     },
     "ICN→SEL_GANGNAM": {
@@ -913,18 +920,20 @@
     "ICN→PYEONGCHANG": {
       "km": 230,
       "hours": 2.7,
-      "priceKRW": 332800,
+      "priceKRW": 340000,
       "source": "airport_transfer"
     },
     "ICN→GANGNEUNG": {
       "km": 280,
       "hours": 3.2,
-      "priceKRW": 364000,
+      "priceKRW": 410000,
       "source": "airport_transfer"
     },
     "ICN→SOKCHO": {
       "km": 260,
-      "hours": 3
+      "hours": 3,
+      "priceKRW": 380000,
+      "source": "airport_transfer"
     },
     "ICN→BUSAN": {
       "km": 450,
@@ -958,15 +967,21 @@
     },
     "GMP→SEL_METRO": {
       "km": 25,
-      "hours": 0.7
+      "hours": 0.7,
+      "priceKRW": 107000,
+      "source": "airport_transfer"
     },
     "GMP→SEL_GANGNAM": {
       "km": 30,
-      "hours": 0.8
+      "hours": 0.8,
+      "priceKRW": 117000,
+      "source": "airport_transfer"
     },
     "GMP→SUWON": {
       "km": 45,
-      "hours": 1.1
+      "hours": 1.1,
+      "priceKRW": 117000,
+      "source": "airport_transfer"
     },
     "GMP→GAPYEONG": {
       "km": 85,
@@ -1040,7 +1055,9 @@
     },
     "CJU→JEJU_METRO": {
       "km": 15,
-      "hours": 0.4
+      "hours": 0.4,
+      "priceKRW": 72800,
+      "source": "airport_transfer"
     },
     "CJU→SEOGWIPO": {
       "km": 40,

@@ -10,7 +10,7 @@
 //     icon={<Plane />}
 //     accent="amber"        // 카드 컬러 (amber/violet/teal)
 //     options={[
-//       { productType: 'airport_seoul_central', label: '서울 도심', priceKRW: 124800 },
+//       { productType: 'airport_seoul_central', label: '서울 도심', priceKRW: 131000 },
 //       ...
 //     ]}
 //     defaultDate={input.startDate}
@@ -31,6 +31,7 @@
 import { useState, lazy, Suspense } from 'react';
 import { Calendar, Users, Check, ChevronRight, Loader2 } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
+import { charterExtrasKrw, deriveNightFromPickup, charterAddonLabel } from '@/lib/charterExtras';
 import { PayConsentNote } from '@/components/booking/PayConsentNote';
 import '@/styles/cream-booking.css';
 
@@ -110,6 +111,8 @@ interface Props {
    * 미지정 시 기존 동작 (T1/T2 하드코딩) 유지 — fallback.
    */
   airportCode?: string;
+  /** 처음 채워 둘 픽업 시각(HH:mm). 없거나 틀린 글자면 10:00. */
+  defaultTime?: string;
 }
 
 /**
@@ -228,7 +231,7 @@ const LABELS: Record<string, Record<string, string>> = {
 export function InlineBookingCard({
   title, subtitle, icon, accent = 'amber', badge,
   options, defaultDate, defaultPax = 2, userEmail = '', planId, extraFields,
-  airportCode,
+  airportCode, defaultTime,
 }: Props) {
   const { language } = useLanguage();
   const lang = (['ko', 'en', 'ja', 'zh'].includes(language) ? language : 'en') as 'ko' | 'en' | 'ja' | 'zh';
@@ -237,7 +240,7 @@ export function InlineBookingCard({
 
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [date, setDate] = useState<string>(defaultDate || '');
-  const [time, setTime] = useState<string>('10:00');
+  const [time, setTime] = useState<string>(deriveNightFromPickup(defaultTime) === null ? '10:00' : String(defaultTime).slice(0, 5));
   const [pax, setPax] = useState<number>(defaultPax);
   const [showPayment, setShowPayment] = useState(false);
 
@@ -256,8 +259,13 @@ export function InlineBookingCard({
   // 5/7 복구: PayPalBookingButton 이 PayPal Smart Buttons (live) + SDK 차단 시 paypal.me QR
   // fallback 통합. 위치 게이트 / 안내 모달 / 외부 토글 모두 제거 — 단순 button 렌더만.
 
+  // 공항 차는 밤(18:00~05:59)에 20% 할증이 붙는다 — 차터 화면·서버(charter-extras)와 같은 규칙. 시각을 함께 보내 서버도 같은 값을 센다.
+  const nightOf = (opt: InlineBookingOption) => (/^airport_/.test(opt.productType)
+    ? charterExtrasKrw(opt.priceKRW, null, { night: deriveNightFromPickup(time) === true }) : null);
+  const priceOf = (opt: InlineBookingOption) => opt.priceKRW + (nightOf(opt)?.surchargeKRW || 0);
   const selected = options.find((o) => o.productType === selectedKey);
-  const canProceed = !!selected && !!date && !!userEmail;
+  const timed = !!selected && /^airport_/.test(selected.productType);
+  const canProceed = !!selected && !!date && !!userEmail && (!timed || deriveNightFromPickup(time) !== null);
 
   if (!options.length) return null;
 
@@ -307,10 +315,13 @@ export function InlineBookingCard({
                 {opt.detail && (
                   <p className="text-[13px] text-white/50 mt-0.5 truncate">{opt.detail}</p>
                 )}
+                {!!nightOf(opt)?.surchargeKRW && (
+                  <p className="text-[13px] text-white/65 mt-0.5">{charterAddonLabel('night', lang)} +{nightOf(opt)?.surchargePercent}% ({time})</p>
+                )}
               </div>
               <div className="flex items-center gap-2 shrink-0 ml-3">
                 <span className={`text-sm font-bold ${a.text}`}>
-                  ₩{opt.priceKRW.toLocaleString('ko-KR')}
+                  ₩{priceOf(opt).toLocaleString('ko-KR')}
                 </span>
                 {sel && <Check className={`w-4 h-4 ${a.text}`} />}
               </div>
@@ -480,7 +491,8 @@ export function InlineBookingCard({
               passengers={pax}
               dateStart={date}
               dateEnd={date}
-              priceKRW={selected.priceKRW}
+              priceKRW={priceOf(selected)}
+              pickupTime={timed ? time : undefined}
               expectedUSD={selected.expectedUSD}
               lang={lang}
               pickupLocation={pickupAddress || selected.label}

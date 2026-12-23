@@ -13,6 +13,8 @@ interface AirportPickupAdProps {
   /** Plan 의 startDate (YYYY-MM-DD) — 기본값으로 미리 채움 */
   defaultDate?: string;
   defaultPax?: number;
+  /** 비행기 도착 시각(HH:mm) — 픽업 시각에 미리 채운다. 밤 도착이면 밤 요금이 바로 보인다. */
+  defaultTime?: string;
   /** PlanDocument planId — booking memo 에 포함 (어드민 매칭용) */
   planId?: string;
 }
@@ -65,13 +67,13 @@ const HEADER: Record<string, { title: string; subtitle: string }> = {
   zh: { title: '机场接送服务', subtitle: '英文司机在到达大厅等候' },
 };
 
-export function AirportPickupAd({ arrivalAirport, defaultDate, defaultPax, planId }: AirportPickupAdProps) {
+export function AirportPickupAd({ arrivalAirport, defaultDate, defaultPax, defaultTime, planId }: AirportPickupAdProps) {
   const { user } = useAuth();
   const { language } = useLanguage();
   const lang = (['ko', 'en', 'ja', 'zh'].includes(language) ? language : 'en') as 'ko' | 'en' | 'ja' | 'zh';
 
   const airportCode = (arrivalAirport || 'ICN').replace(/_T[12]$/, '');
-  const rows = PICKUP_OPTIONS_BY_AIRPORT[airportCode] || PICKUP_OPTIONS_BY_AIRPORT['ICN'];
+  const rows = PICKUP_OPTIONS_BY_AIRPORT[airportCode]; // 표에 없는 공항(대구 …)에 인천 요금을 팔지 않는다
   if (!rows || !rows.length) return null;
 
   const options: InlineBookingOption[] = rows.map((r) => ({
@@ -92,6 +94,7 @@ export function AirportPickupAd({ arrivalAirport, defaultDate, defaultPax, planI
       options={options}
       defaultDate={defaultDate}
       defaultPax={defaultPax}
+      defaultTime={defaultTime}
       userEmail={user?.email || ''}
       planId={planId}
       // batch 9 (B9-11): 공항 픽업 — 캐리어/편명/터미널 추가 입력.

@@ -71,6 +71,37 @@ describe('airport → lodging guide', () => {
     wrap(<AirportToLodgingGuide plan={{ input: { ...base, arrival_airport: 'TAE', arrival_time: '23:50' } } as never} />);
     expect(screen.getByText(/waits for you/)).toBeTruthy();
   });
+  it('the fare belongs to the arrival airport; Incheon-only trains, buses and taxis stay at Incheon (2026-12-23)', () => {
+    const show = (arrival_airport: string) => {
+      const view = wrap(<AirportToLodgingGuide plan={{ input: { ...base, arrival_airport, arrival_time: '14:00' } } as never} />);
+      const text = view.container.textContent || '';
+      view.unmount();
+      return text;
+    };
+    for (const l of ['en', 'ja', 'zh']) {
+      lang = l;
+      for (const icn of ['ICN', 'ICN_T1', 'ICN_T2']) { expect(show(icn)).toContain('₩131,000'); expect(show(icn)).toContain('₩11,000'); }
+      for (const [code, fare] of [['GMP', '₩107,000'], ['PUS', '₩77,000'], ['CJU', '₩72,800']]) {
+        expect(show(code), code).toContain(fare);
+        expect(show(code), code).not.toMatch(/₩131,000|₩11,000|₩17,000|₩60,000|AREX/);
+      }
+      expect(show('TAE')).not.toContain('₩');
+      expect(show('TAE')).toMatch(/CocoTrip/);
+    }
+    lang = 'en';
+  });
+  it('a night landing shows the night fare (+20%), a day landing says what night costs', () => {
+    const show = (arrival_airport: string, arrival_time: string) => {
+      const view = wrap(<AirportToLodgingGuide plan={{ input: { ...base, arrival_airport, arrival_time } } as never} />);
+      const text = view.container.textContent || '';
+      view.unmount();
+      return text;
+    };
+    lang = 'en';
+    for (const at of ['18:00', '23:50', '05:59']) { expect(show('ICN', at), at).toContain('₩157,200'); expect(show('ICN', at)).toContain('Night surcharge 20% included'); }
+    expect(show('GMP', '21:00')).toContain('₩128,400');
+    for (const at of ['06:00', '14:00', '17:59']) { expect(show('ICN', at), at).toContain('₩131,000'); expect(show('ICN', at)).toContain('Night surcharge +20% (18:00–05:59)'); }
+  });
   it('Korean at dawn → dawn line', () => {
     lang = 'ko';
     wrap(<AirportToLodgingGuide plan={{ input: { ...base, arrival_time: '23:50' } } as never} />);

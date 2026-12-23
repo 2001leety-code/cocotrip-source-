@@ -5,7 +5,7 @@ import { calcMultiDayCharterKrw, lookupMatrixKm } from '@/lib/multidayQuote';
 import { calcTourQuote, captainPremiumKrwFor as tourCaptainPremiumKrwFor } from '@/lib/tourQuote';
 import { calcTransferQuote, curatedStariaKRW, fourTierStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
 import { discountV2Enabled } from '@/lib/discountFlags';
-import { charterExtrasKrw, withDerivedNight } from '@/lib/charterExtras';
+import { MAX_CHARTER_DAYS, charterExtrasKrw, charterTripDays, withDerivedNight } from '@/lib/charterExtras';
 import { normalizeDestinationToMatrixKey } from './destinationKeyMap';
 import type { WizardState } from './types';
 
@@ -65,7 +65,7 @@ export function resolveProductType(state: WizardState, opts: { routeKm?: number 
   if (!core.payable || core.priceKRW == null || core.priceKRW <= 0) return core;
   // night 는 pickupTime 재파생(withDerivedNight) — 서버 청구가 pickupTime 으로 override 하므로
   // 표시도 동형. options.night 갱신을 놓치는 writer(결제패널 시간 edit 등)가 생겨도 구조적 봉합.
-  const extras = charterExtrasKrw(core.priceKRW, state.vehicle || 'staria', withDerivedNight(state.options, state.pickupTime));
+  const extras = charterExtrasKrw(core.priceKRW, state.vehicle || 'staria', withDerivedNight(state.options, state.pickupTime), core.durationDays); // durationDays 는 여러 날 차터에만 있다
   if (extras.totalKRW <= 0) return core;
   return { ...core, priceKRW: core.priceKRW + extras.totalKRW };
 }
@@ -171,12 +171,10 @@ function resolveProductTypeCore(state: WizardState, opts: { routeKm?: number | n
   if (MULTIDAY_CHECKOUT_ON && state.service === 'multi_day' && (vehicle === 'staria' || vehicle === 'staria_9' || vehicle === 'sprinter')) {
     const originKey = state.origin && state.origin !== 'CUSTOM' ? state.origin : null;
     const destKey = resolveDestMatrixKey(state);
-    const durationDays = state.startDate && state.endDate
-      ? Math.max(1, Math.round((new Date(state.endDate).getTime() - new Date(state.startDate).getTime()) / 86_400_000) + 1)
-      : 1;
+    const durationDays = charterTripDays(state);
     // 경유지 시(routeKm): matrix 직선 대신 경로 km 으로 산정(백 resolveMultiDayCheckoutKrw routeKm 과 동일).
     const km = routeKm != null ? routeKm : (originKey && destKey ? lookupMatrixKm(originKey, destKey) : null);
-    if (km != null && km > 0 && durationDays >= 2) {
+    if (km != null && km > 0 && durationDays >= 2 && durationDays <= MAX_CHARTER_DAYS) {
       const price = calcMultiDayCharterKrw({ vehicle, km, durationDays }, { discountV2: discountV2Enabled() });
       if (price != null) {
         return {

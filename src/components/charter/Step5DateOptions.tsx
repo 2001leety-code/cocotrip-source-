@@ -23,7 +23,7 @@ import { BUS_INQUIRY_NOTE } from './vehicleInfo';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
 import { getWizardI18n, paxWithUnit } from './wizard-i18n';
 import { useCutoffClock } from './useCutoffClock';
-import { charterAddonLabel } from '@/lib/charterExtras';
+import { charterAddonLabel, charterTripDays } from '@/lib/charterExtras';
 import { calcVehicleCount } from '@/lib/luggageVehicle';
 import { sameFlight } from '@/lib/sameFlight';
 import { BookingInfoForm, type BookingFormData } from '@/components/booking/BookingInfoForm';
@@ -137,6 +137,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
   const minPickupToday = earliestPickupTimeToday(productType);
   const isToday = !!startDate && startDate === today;
   // 오늘 안에 남은 시각이 없으면 오늘 자체가 선택 불가 → 최소 날짜를 내일로 민다.
+  const guideDays = state.service === 'multi_day' ? charterTripDays(state) : 1;
   const minDate = minPickupToday ? today : nextDayISO(today);
   useCutoffClock(startDate, pickup, cutoffHours);
   const pastCutoff = !!startDate && isPastCutoff(productType, startDate, pickup);
@@ -239,7 +240,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
   const mdDiscountLabel = { ko: '멀티데이 할인', en: 'Multi-day discount', ja: '複数日割引', zh: '多日折扣' }[langCode];
   const extraRows = quote && !quote.needsCustomQuote
     ? [
-        ...quote.addons.map((a) => ({ key: a.key, label: `+ ${addonLabel(a.key, a.label)}`, value: formatKRW(a.amountKRW) })),
+        ...quote.addons.map((a) => ({ key: a.key, label: `+ ${addonLabel(a.key, a.label)}${a.key === 'licensed_guide' && guideDays > 1 ? ` × ${guideDays}` : ''}`, value: formatKRW(a.amountKRW) })),
         ...(quote.surchargeKRW > 0
           ? [{ key: 'night', label: `+ ${nightLabel} ${quote.surchargePercent}%`, value: formatKRW(quote.surchargeKRW) }]
           : []),
@@ -476,7 +477,7 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
         <Label>{i18n.addons}</Label>
         <div className="flex flex-wrap gap-2">
           {/* 2026-12-07 운영자: 스프린터 가이드도 선택 → 모든 차종에 같은 가이드 옵션. */}
-          <OptionPill label={i18n.licensedGuide} sub={`+₩${EXTRA_CHARGES.englishGuidePerDay.toLocaleString('ko-KR')}`}
+          <OptionPill label={i18n.licensedGuide} sub={`+₩${EXTRA_CHARGES.englishGuidePerDay.toLocaleString('ko-KR')}${guideDays > 1 ? ` × ${guideDays}` : ''}`}
             checked={!!state.options?.licensedGuide} onChange={v => patch({ options: { ...state.options, licensedGuide: v } })} />
           <OptionPill label={i18n.picket} sub={`+₩${EXTRA_CHARGES.airportPicketService.toLocaleString('ko-KR')}`}
             checked={!!state.options?.airportPicket} onChange={v => patch({ options: { ...state.options, airportPicket: v } })} />
