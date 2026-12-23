@@ -43,6 +43,7 @@ vi.mock('firebase/firestore', () => ({
   orderBy: () => ({ field: 'createdAt' }),
   onSnapshot: (
     source: { collectionName: string },
+    _options: unknown,
     next: (snapshot: Snapshot) => void,
     fail: (error: Error) => void,
   ) => {
@@ -57,9 +58,9 @@ vi.mock('firebase/firestore', () => ({
 
 import AdminClaims from '../../src/pages/AdminClaims';
 
-function renderPage() {
+function renderPage(entry = '/admin/claims?tab=claims') {
   return render(
-    <MemoryRouter initialEntries={['/admin/claims']}>
+    <MemoryRouter initialEntries={[entry]}>
       <AdminClaims />
     </MemoryRouter>,
   );
@@ -85,7 +86,7 @@ async function emitFailure(collectionName: string) {
 }
 
 function openInquiriesTab() {
-  fireEvent.click(screen.getByRole('button', { name: /문의 \(차터·맞춤투어·버스\)/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^문의(?! 목록)/ }));
 }
 
 beforeEach(() => {
@@ -102,6 +103,13 @@ afterEach(() => {
 });
 
 describe('AdminClaims 조회 상태', () => {
+  it('탭을 고르지 않고 열면 문의부터 보여준다 (무료 신청은 새로 들어오지 않는다)', async () => {
+    renderPage('/admin/claims');
+    await waitFor(() => expect(testState.listeners).toHaveLength(2));
+    await emitSuccess('charter_inquiries');
+    expect(screen.getByText('대기 상태의 문의 항목이 없습니다.')).toBeInTheDocument();
+  });
+
   it('무료 신청 조회 완료가 아직 진행 중인 문의 조회를 완료 처리하지 않는다', async () => {
     renderPage();
     await waitFor(() => expect(testState.listeners).toHaveLength(2));
@@ -123,7 +131,7 @@ describe('AdminClaims 조회 상태', () => {
     openInquiriesTab();
     expect(screen.getByTestId('inquiries-load-error')).toHaveTextContent('문의 목록을 불러오지 못했습니다.');
     expect(screen.queryByText(/항목이 없습니다/)).toBeNull();
-    expect(screen.getByRole('button', { name: /문의 \(차터·맞춤투어·버스\)/ })).toHaveTextContent('확인 실패');
+    expect(screen.getByRole('button', { name: /^문의(?! 목록)/ })).toHaveTextContent('확인 실패');
 
     const failedSubscription = latestListener('charter_inquiries');
     const retryButton = screen.getByRole('button', { name: '문의 목록 다시 불러오기' });
@@ -136,7 +144,7 @@ describe('AdminClaims 조회 상태', () => {
 
     await emitSuccess('charter_inquiries');
     expect(screen.queryByTestId('inquiries-load-error')).toBeNull();
-    expect(screen.getByText('대기 상태의 문의 (차터·맞춤투어·버스) 항목이 없습니다.')).toBeInTheDocument();
+    expect(screen.getByText('대기 상태의 문의 항목이 없습니다.')).toBeInTheDocument();
   });
 
   it('무료 신청 오류가 정상 조회된 문의 화면으로 새지 않는다', async () => {
@@ -148,7 +156,7 @@ describe('AdminClaims 조회 상태', () => {
     expect(screen.getByTestId('claims-load-error')).toHaveTextContent('무료 신청 목록을 불러오지 못했습니다.');
     openInquiriesTab();
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByText('대기 상태의 문의 (차터·맞춤투어·버스) 항목이 없습니다.')).toBeInTheDocument();
+    expect(screen.getByText('대기 상태의 문의 항목이 없습니다.')).toBeInTheDocument();
   });
 
   it('문의는 과거 무료 신청 승인 버튼으로 상태를 바꾸지 않고 응답 패널에서만 승인한다', async () => {
