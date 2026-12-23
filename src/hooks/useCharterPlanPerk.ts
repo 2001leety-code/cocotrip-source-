@@ -2,12 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { authFetch } from '@/lib/authFetch';
 
 export interface CharterPlanPass { code: string; maxDays: number; expiresAt: number }
-type Answer = { passes: CharterPlanPass[]; justUsed: string[] };
+type Answer = { passes: CharterPlanPass[]; used: string[] };
 type Check = { key: string; answer: Answer | null };
 
 const RECHECK_GAP_MS = 10_000;
 const TIMEOUT_MS = 20_000; // 답이 끝내 안 오면 '확인 중'에 갇히지 않게 실패로 본다
-const NOTHING: Answer = { passes: [], justUsed: [] };
+const NOTHING: Answer = { passes: [], used: [] };
 
 /** 서버가 내 차터 예약을 찾아 이용권을 넣고, 지금 쓸 수 있는 것만 돌려준다. null = 확인 실패(이용권이 없다는 뜻이 아니다). */
 async function askServer(uid: string): Promise<Answer | null> {
@@ -16,7 +16,7 @@ async function askServer(uid: string): Promise<Answer | null> {
     const body = await res.json();
     // 확인하는 사이에 계정이 바뀌면 서버가 답한 회원이 다르다 → 남의 이용권을 보이지 않는다.
     return res.ok && body?.ok === true && body.uid === uid && Array.isArray(body.passes)
-      ? { passes: body.passes, justUsed: Array.isArray(body.justUsed) ? body.justUsed : [] } : null;
+      ? { passes: body.passes, used: Array.isArray(body.used) ? body.used : [] } : null;
   } catch {
     return null;
   }

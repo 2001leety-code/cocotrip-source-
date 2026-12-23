@@ -103,7 +103,7 @@ describe('charter booking pass on the purchase screen', () => {
     expect(screen.queryByRole('button', { name: copy.passUse })).toBeNull(); // 5일짜리라 이 일정에는 권하지 않는다
   });
   it.each([
-    ['the server says the pass was just used', { ok: true, uid: 'owner-a', passes: [], justUsed: ['CHARTER-AIPLAN-A'] }, 'making'],
+    ['the server says the pass was used', { ok: true, uid: 'owner-a', passes: [], used: ['CHARTER-AIPLAN-A'] }, 'alreadyUsed'],
     ['the check fails too', { ok: false }, 'unsure'],
   ] as const)('connection lost while the free plan is being made, %s: does not sell the same plan, on Back either', async (_name, after, text) => {
     perkAnswer({ ok: true, uid: 'owner-a', passes: [pass] });
@@ -114,7 +114,7 @@ describe('charter booking pass on the purchase screen', () => {
     props.isGeneratingPlan = true; rerender();
     perkAnswer(after);
     props.isGeneratingPlan = false; rerender();
-    const other = text === 'making' ? copy.unsure : copy.making;
+    const other = text === 'alreadyUsed' ? copy.unsure : copy.alreadyUsed;
     const notSold = async () => {
       expect(await screen.findByText(copy[text])).toBeVisible();
       expect(screen.queryByText(other)).toBeNull();
@@ -131,6 +131,15 @@ describe('charter booking pass on the purchase screen', () => {
     expect(await screen.findByRole('button', { name: copy.passUse })).toBeEnabled();
     expect(screen.queryByText(copy[text])).toBeNull();
   });
+  it('comes back later or reloads after using the pass: told first, and pays only after choosing another plan', async () => {
+    perkAnswer({ ok: true, uid: 'owner-a', passes: [], used: ['CHARTER-AIPLAN-A'] });
+    setup('/planner');
+    expect(await screen.findByText(copy.alreadyUsed)).toBeVisible();
+    expect(screen.queryByTestId('paypal-provider')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: copy.payAnother }));
+    expect(await screen.findByTestId('paypal-provider')).toBeInTheDocument();
+    expect(screen.getByText(copy.alreadyUsed)).toBeVisible();
+  });
   it('the booking was cancelled after a lost request: says the pass cannot be used, not that a plan is coming, and lets the guest pay', async () => {
     perkAnswer({ ok: true, uid: 'owner-a', passes: [pass] });
     fake.lookup.mockResolvedValue(available('CHARTER-AIPLAN-A'));
@@ -138,7 +147,7 @@ describe('charter booking pass on the purchase screen', () => {
     fireEvent.click(await screen.findByRole('button', { name: translations.en.planner.aiCouponProceed }));
     await waitFor(() => expect(props.onPaymentSuccess).toHaveBeenCalledTimes(1));
     props.isGeneratingPlan = true; rerender();
-    perkAnswer({ ok: true, uid: 'owner-a', passes: [], justUsed: [] });
+    perkAnswer({ ok: true, uid: 'owner-a', passes: [], used: [] });
     props.isGeneratingPlan = false; rerender();
     expect(await screen.findByText(translations.en.planner.aiCouponUnavailable)).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: copy.payInstead }));

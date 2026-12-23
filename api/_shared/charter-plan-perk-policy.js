@@ -47,7 +47,8 @@ const COPY = {
     wait: 'We are checking whether you have a free plan. Please try again in a moment.',
     tooLong: 'Your free plan covers trips of up to 5 days. Shorten the trip, or pay for this plan and keep the free one for later.',
     payInstead: 'Pay for this plan',
-    making: 'Your free pass was just used to start a plan. It may still be on its way to your email. Please check your email and My Page before you pay, or message us on WhatsApp.',
+    alreadyUsed: 'Your free pass has already been used to make a plan. If the plan is not in your email yet, it may still be on its way. Please check your email and My Page before you pay for another one, or message us on WhatsApp.',
+    payAnother: 'Pay for another plan',
     unsure: 'We could not confirm whether your free plan was started. Your free pass may still be unused. Please check again before you pay.',
   },
   ko: {
@@ -67,7 +68,8 @@ const COPY = {
     wait: '무료 이용권이 있는지 확인하고 있습니다. 잠시 후 다시 눌러 주세요.',
     tooLong: '무료 이용권은 최대 5일 일정까지 쓸 수 있습니다. 일정을 줄이시거나, 이번 플랜은 결제하고 이용권은 다음에 쓰세요.',
     payInstead: '이번 플랜 결제하기',
-    making: '방금 무료 이용권으로 플랜 만들기를 시작했습니다. 이메일로 곧 도착할 수 있으니, 결제하기 전에 이메일과 마이페이지를 확인하시거나 WhatsApp으로 문의해 주세요.',
+    alreadyUsed: '무료 이용권은 이미 플랜을 만드는 데 쓰였습니다. 아직 이메일로 받지 못하셨다면 곧 도착할 수 있습니다. 새 플랜을 결제하기 전에 이메일과 마이페이지를 확인하시거나 WhatsApp으로 문의해 주세요.',
+    payAnother: '새 플랜 결제하기',
     unsure: '무료 플랜 만들기가 시작됐는지 확인하지 못했습니다. 이용권이 아직 남아 있을 수 있으니, 결제하기 전에 다시 확인해 주세요.',
   },
   ja: {
@@ -87,7 +89,8 @@ const COPY = {
     wait: '無料利用券があるか確認しています。少し待ってからもう一度お試しください。',
     tooLong: '無料利用券は最大5日間の旅程でご利用いただけます。日数を減らすか、今回のプランはお支払いのうえ、利用券は次の機会にお使いください。',
     payInstead: 'このプランを購入する',
-    making: '先ほど無料利用券でプランの作成を開始しました。まもなくメールで届く場合がありますので、お支払いの前にメールとマイページをご確認いただくか、WhatsAppでお問い合わせください。',
+    alreadyUsed: '無料利用券はすでにプランの作成に使われています。まだメールが届いていない場合は、まもなく届くことがあります。別のプランをお支払いになる前に、メールとマイページをご確認いただくか、WhatsAppでお問い合わせください。',
+    payAnother: '別のプランを購入する',
     unsure: '無料プランの作成が始まったか確認できませんでした。利用券がまだ残っている場合がありますので、お支払いの前にもう一度ご確認ください。',
   },
   zh: {
@@ -107,7 +110,8 @@ const COPY = {
     wait: '正在确认您是否有免费计划，请稍后再试。',
     tooLong: '免费使用券最多适用于5天的行程。请缩短行程，或为本次计划付款，将使用券留待下次使用。',
     payInstead: '为本次计划付款',
-    making: '刚刚已用您的免费使用券开始制作计划，稍后可能会发送到您的邮箱。付款前请先查看邮箱和我的页面，或通过WhatsApp联系我们。',
+    alreadyUsed: '您的免费使用券已用于制作计划。如果尚未收到邮件，计划可能仍在制作或发送中。付款购买另一份计划前，请先查看邮箱和我的页面，或通过WhatsApp联系我们。',
+    payAnother: '购买另一份计划',
     unsure: '无法确认免费计划是否已开始制作。您的使用券可能仍未使用，付款前请再次确认。',
   },
 };
