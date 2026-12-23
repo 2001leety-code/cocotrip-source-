@@ -7,8 +7,8 @@ import React from 'react';
 import { cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
-import { hasBlockedDay, listBlockedDays } from '../../api/_shared/day-blocks.js';
-import { BLOCKED_DAY_NOTE, rangeHasBlockedDay, useBlockedDays } from '../../src/lib/dayBlocks';
+import { hasBlockedDay, listBlockedDays, tripExtraDays, tripRange } from '../../api/_shared/day-blocks.js';
+import { BLOCKED_BEFORE_CHARGE, BLOCKED_DAY_NOTE, dayClosedCopy, rangeHasBlockedDay, useBlockedDays } from '../../src/lib/dayBlocks';
 import { Step5DateOptions } from '../../src/components/charter/Step5DateOptions';
 import type { WizardState } from '../../src/components/charter/types';
 
@@ -151,5 +151,29 @@ describe('손님 화면', () => {
     expect(screen.getByTestId('charter-blocked-day-note')).toHaveTextContent(BLOCKED_DAY_NOTE[language]);
     rerender(view(false));
     expect(screen.queryByTestId('charter-blocked-day-note')).toBeNull();
+  });
+});
+
+describe('여행 기간(마지막 날 포함)', () => {
+  it('당일 0, 1박2일 1, 2박3일 2 — 날짜로 적어도 일수로 적어도 같다', () => {
+    const dateStart = '2027-01-30';
+    expect(tripExtraDays({ dateStart })).toBe(0);
+    expect(tripExtraDays({ dateStart, dateEnd: dateStart, durationDays: 1 })).toBe(0);
+    for (const [dateEnd, durationDays, extra] of [['2027-01-31', 2, 1], ['2027-02-01', 3, 2]] as const) {
+      expect(tripExtraDays({ dateStart, dateEnd })).toBe(extra);
+      expect(tripExtraDays({ dateStart, durationDays })).toBe(extra);
+      expect(tripRange({ dateStart, durationDays })).toEqual([dateStart, dateEnd]);
+    }
+    expect(tripRange({ dateStart: null, bookingDate: dateStart })).toEqual([dateStart, dateStart]);
+    expect(tripRange({ dateStart: null })).toBeNull();
+  });
+});
+
+describe('결제 직전에 마감된 날', () => {
+  it('손님 언어로 결제되지 않았다고 말한다(모르는 언어는 영어)', () => {
+    expect(dayClosedCopy('ko')).toContain('결제는 되지 않았습니다');
+    expect(dayClosedCopy('ja')).toContain('お支払いは行われていません');
+    expect(dayClosedCopy('zh')).toContain('尚未被扣款');
+    expect(dayClosedCopy('fr')).toBe(BLOCKED_BEFORE_CHARGE.en);
   });
 });

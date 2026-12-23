@@ -34,7 +34,7 @@ import {
 } from './_shared/booking-access.js';
 import { createBookingManageToken } from './_shared/booking-manage-token.js';
 import { isClosedDay } from './_shared/closed-days.js';
-import { hasBlockedDay, listBlockedDays } from './_shared/day-blocks.js';
+import { addDays, hasBlockedDay, listBlockedDays, tripExtraDays } from './_shared/day-blocks.js';
 import { isCalendarDate, kstDatePlusDays } from './_shared/calendar-date.js';
 import { fetchOrderSlotBindingState, transferConfirmedSlot } from './_shared/slot-capacity.js';
 import { sendBookingChangeEmail } from './_shared/booking-change-emails.js';
@@ -278,6 +278,7 @@ export default async function handler(req, res) {
     // 트랜잭션 안 재검증 — 재시도마다 현재 시각·최신 문서로 다시 판정한다. false = BOOKING_CHANGED(쓰기 0).
     //   targetDate 가 있으면(날짜 변경) 새 날짜도 24h 밖이어야 한다.
     //   마지막에 **같은 tx** 로 cart_orders 를 다시 읽는다(호출부 3곳 모두 쓰기 전에 부른다) — 존재 = CART_ORDER_UNSUPPORTED throw.
+    let extraDays = 0; // 하루 뒤로 이어지는 날 수 — 날짜 변경 때 주문 기록에서 채운다
     const verifyBooking = async (fresh, nowMs, targetDate, tx) => {
       if (!fresh || fresh.status !== 'CONFIRMED') return false;
       if (fresh.tourDate !== booking.tourDate) return false;
@@ -292,7 +293,7 @@ export default async function handler(req, res) {
       if (targetDate && !evaluateRefundPolicy({ tourDate: targetDate, tourTime: fresh.tourTime || undefined, now }).canModify) return false;
       if ((await tx.get(cartRef)).exists) throw changedError('CART_ORDER_UNSUPPORTED');
       // 처리하는 사이 운영자가 새 날짜를 막았으면 저장하지 않는다. 여기서 못 읽으면 저장도 하지 않는다(트랜잭션이 스스로 다시 시도한다).
-      if (targetDate && (await listBlockedDays(db, { from: targetDate, to: targetDate }, tx)).length > 0) throw changedError('DATE_UNAVAILABLE');
+      if (targetDate && (await listBlockedDays(db, { from: targetDate, to: addDays(targetDate, extraDays) }, tx)).length > 0) throw changedError('DATE_UNAVAILABLE');
       return true;
     };
 
@@ -367,7 +368,9 @@ export default async function handler(req, res) {
     }
     // 핵심 코스가 쉬는 날로는 옮기지 않는다 — 새 예약과 같은 표(closed-days.js).
     //   운영 달력에서 전체 마감한 날도 같다.
-    if (isClosedDay(productType, newDate) || await hasBlockedDay(db, newDate)) {
+    //   여러 날 여행은 옮긴 뒤의 모든 날을 본다(마지막 날 inclusive, 며칠짜리인지는 주문 기록에 있다).
+    extraDays = tripExtraDays((await db.collection('paypal_order_snapshots').doc(booking.orderID || bookingID).get()).data() || {});
+    if (isClosedDay(productType, newDate) || await hasBlockedDay(db, newDate, addDays(newDate, extraDays))) {
       return send(res, 409, _err('This tour does not run on that date. Please pick another day.', 'DATE_UNAVAILABLE'));
     }
 

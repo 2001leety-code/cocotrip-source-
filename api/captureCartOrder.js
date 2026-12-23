@@ -19,6 +19,7 @@ import { initAdminDb } from './_shared/firebase-admin.js';
 import { featureEnabled } from './_shared/feature-flag.js';
 import { triggerBookingProcessor } from './_shared/booking-processor-trigger.js';
 import { throttledTelegramAlert } from './_shared/telegram-throttle.js';
+import { hasBlockedDay, tripRange } from './_shared/day-blocks.js';
 import { notify } from './_shared/notify.js';
 import { buildCartChildBookings, cartLineUsdAmounts } from './_shared/cart-capture.js';
 import { confirmSlotLock, readSlotFields } from './_shared/slot-capacity.js';
@@ -261,7 +262,16 @@ export default async function handler(req, res) {
       ? await findLaterPaidOrder({ db, req, flow: 'cart', orderID, snapshot })
       : null;
     if (laterPaid) console.warn('[captureCartOrder] same-order check after a later cart payment — lookup only:', orderID, laterPaid);
-    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: lookupOnly || !!laterPaid });
+    // 주문을 만든 뒤 운영자가 막은 날이 하나라도 있으면 청구하지 않는다(단건 capturePaypalOrder 와 같은 규칙).
+    const blockedTrip = async () => {
+      for (const line of snapshot.lines) {
+        const trip = tripRange(line.booking || line);
+        if (trip && await hasBlockedDay(db, ...trip)) return trip;
+      }
+      return null;
+    };
+    const refuseCharge = async () => (await blockedTrip() ? 'DATE_UNAVAILABLE' : null);
+    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: lookupOnly || !!laterPaid, refuseCharge });
     if (reconciled.state === 'not_captured') {
       // r19: tombstone (claim-checked). A failed void is never answered NOT_CAPTURED — UNKNOWN keeps the lock.
       //   r20: tombstone only with same-order proof; without it the attempt is just deleted (orderID alone voids nothing).
@@ -437,6 +447,15 @@ export default async function handler(req, res) {
       console.error('[captureCartOrder] mandatory persistence failed → fan-out 스킵(유령예약 방지):', orderID);
       res.writeHead(202, JSON_CORS);
       return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: 'CAPTURED' })));
+    }
+    // 돈을 받은 예약이 막힌 날에 걸렸으면 예약은 그대로 두고 운영자에게 알린다.
+    const paidOnBlocked = await blockedTrip();
+    if (paidOnBlocked) {
+      await throttledTelegramAlert({
+        key: `day-blocked-after-capture-${orderID}`, channel: 'admin', severity: 'high',
+        message: `⚠️ <b>막아 둔 날에 결제된 예약 (장바구니)</b>\n<b>OrderID:</b> <code>${orderID}</code>\n<b>날짜:</b> ${paidOnBlocked[0]}\n→ 예약은 확정된 그대로입니다. 운영 달력을 보고 진행할지 정해 주세요.`,
+        context: { orderID, source: 'captureCartOrder' },
+      }).catch((alertErr) => console.error('[captureCartOrder] blocked-day alert failed:', alertErr.message));
     }
     const markStage = (stage, patch) => updateAttempt(attempt, { stages: { [stage]: { ...patch, atMs: Date.now() } } });
 

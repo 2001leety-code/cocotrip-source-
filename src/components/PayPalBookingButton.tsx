@@ -25,6 +25,7 @@ import { snapshotPickup, pickupForOrder, type PickupSnapshot, type PickupRide } 
 import { ConfirmedPickupRows } from './ConfirmedPickupRows';
 import { customerThemeClass } from '@/lib/customerNight';
 import '@/styles/cream-booking.css';
+import { dayClosedCopy } from '@/lib/dayBlocks';
 import { resolvePrepayErrorMessage, resolveCaptureErrorMessage } from '@/pages/PlannerPage/hooks/errorMessages';
 import { auth as firebaseAuth } from '@/lib/firebase-auth';
 import { readEstimateConsentUpdate, type EstimateConsentUpdate } from '@/lib/estimateConsent';
@@ -395,7 +396,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       remember({ orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, authRequired: true, productType }); setShowPaypal(false); setRateInfo(null); return;
     }
     // A fresh answer was put into the guest's language by onApprove already; a later check brings the reason along.
-    const refusal = outcome.kind === 'not_captured' && !fresh && !qrSession && resolvePrepayErrorMessage(outcome.code, p.prepayErrors as Record<string, string> | undefined);
+    const refusal = outcome.kind === 'not_captured' && !fresh && !qrSession
+      && (outcome.code === 'DATE_UNAVAILABLE' ? dayClosedCopy(lang) : resolvePrepayErrorMessage(outcome.code, p.prepayErrors as Record<string, string> | undefined));
     if (outcome.kind === 'not_captured') {
       clearRecovery(orderID); setShowPaypal(false); buttonsRendered.current = false;
       const own = (p.vanErrors as Record<string, string> | undefined)?.[outcome.code || ''];
@@ -864,7 +866,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           //   conversions for an unconfirmed booking, failure would invite a second payment (double charge).
           //   Only a durable finalized answer for THIS orderID is success; fetch/JSON exceptions stay pending.
           if (json.code === 'PAYMENT_NOT_CAPTURED' && json.paymentStatus === 'NOT_CAPTURED' && json.orderID === data.orderID) {
-            const hint = resolvePrepayErrorMessage(json.preCaptureCode, p.prepayErrors as Record<string, string> | undefined);
+            const hint = json.preCaptureCode === 'DATE_UNAVAILABLE' ? dayClosedCopy(lang) : resolvePrepayErrorMessage(json.preCaptureCode, p.prepayErrors as Record<string, string> | undefined);
             if (hint) json.error = qrSession ? recoveryCopy(lang).warn : hint;
           }
           await applyOutcomeRef.current(classifyCaptureResponse(json, data.orderID), data.orderID, true, askedAs);

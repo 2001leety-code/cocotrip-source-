@@ -48,3 +48,26 @@ export async function hasBlockedDay(db, start, end) {
     return false;
   }
 }
+
+/**
+ * dateEnd inclusive (마지막 날도 여행하는 날). 하루짜리 0, 1박2일 1, 2박3일 2.
+ * 여러 날 예약이 며칠에 걸치는가(마지막 날 - 첫날). 주문 때 저장한 날짜와 일수 가운데 긴 쪽을 쓴다.
+ */
+export function tripExtraDays({ dateStart, dateEnd, durationDays } = {}) {
+  const span = DATE_RE.test(String(dateStart || '')) && DATE_RE.test(String(dateEnd || ''))
+    ? Math.round((Date.parse(dateEnd) - Date.parse(dateStart)) / 86_400_000) : 0;
+  const byCount = Number.isInteger(durationDays) ? durationDays - 1 : 0;
+  return Math.min(30, Math.max(0, span || 0, byCount));
+}
+
+/** YYYY-MM-DD 에 며칠을 더한 날. */
+export function addDays(dateISO, days) {
+  return new Date(Date.parse(`${dateISO}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** 여행 한 건의 [첫날, 마지막 날] (둘 다 inclusive). 날짜가 없는 상품(디지털)은 null. */
+export function tripRange({ dateStart, bookingDate, dateEnd, durationDays } = {}) {
+  const start = dateStart || bookingDate;
+  if (typeof start !== 'string' || !DATE_RE.test(start)) return null;
+  return [start, addDays(start, tripExtraDays({ dateStart: start, dateEnd, durationDays }))];
+}

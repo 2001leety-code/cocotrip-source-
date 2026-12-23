@@ -804,3 +804,44 @@ describe('2026-12-22 Astra check of 6ac3833: what another visitor still gets', (
     expect(closed).not.toHaveProperty('refundID');
   });
 });
+
+describe('capturePaypalOrder — the operator closed the day after the order was made (day-blocks.js, 2026-12-23)', () => {
+  const block = (date: string, vehicle = '') => db.rows.set('calendar_blocks/b1', { date, vehicle });
+  const lookup = (status: string) => provider.push({ method: 'GET', reply: { status: 200, body: { id: ORDER, status } } });
+  it('nothing is charged: no capture request, no booking, the order is closed and the reason is told', async () => {
+    seed(db, { productType: 'charter_multi_day', durationDays: 3, dateEnd: '2026-12-03' });
+    block('2026-12-02'); // a day in the middle of the trip
+    lookup('APPROVED');
+    const out = await call(baseBody);
+    expect(out.status).toBe(409);
+    expect(out.body).toMatchObject({ code: 'PAYMENT_NOT_CAPTURED', paymentStatus: 'NOT_CAPTURED', preCaptureCode: 'DATE_UNAVAILABLE' });
+    expect(provider.calls.map((x) => x.method)).toEqual(['GET']);
+    expect(db.rows.has(`bookings/${ORDER}`)).toBe(false);
+    expect(db.rows.get(LOCK)).toMatchObject({ status: 'void_not_captured', reason: 'DATE_UNAVAILABLE' });
+    expect(effects.processor).not.toHaveBeenCalled();
+  });
+  it('a block for one car only, or on another day, changes nothing', async () => {
+    db.rows.set('calendar_blocks/b1', { date: '2026-12-01', vehicle: 'staria' });
+    db.rows.set('calendar_blocks/b2', { date: '2026-12-02' });
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
+    expect((await call(baseBody)).status).toBe(200);
+    expect(effects.alert).not.toHaveBeenCalled();
+  });
+  it('already charged: the booking stays confirmed and the operator is told once', async () => {
+    provider.push({ method: 'POST', throwName: 'TimeoutError' });
+    expect((await call(baseBody)).status).toBe(202);
+    block('2026-12-01');
+    provider.push({ method: 'GET', reply: { status: 200, body: completedOrder(ORDER, '100.00') } });
+    const out = await call({ ...baseBody, reconcile: true });
+    expect(out.status).toBe(200);
+    expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ status: 'CONFIRMED', captureID: 'CAP-1' });
+    const alerts = (effects.alert.mock.calls as unknown as Array<[{ key: string }]>).map(([a]) => a.key);
+    expect(alerts.filter((key) => key === `day-blocked-after-capture-${ORDER}`)).toHaveLength(1);
+  });
+  it('the calendar cannot be read: the sale goes on as before', async () => {
+    const collection = db.db.collection;
+    db.db.collection = (name: string) => { if (name === 'calendar_blocks') throw new Error('calendar down'); return collection(name); };
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '100.00') } });
+    expect((await call(baseBody)).status).toBe(200);
+  });
+});

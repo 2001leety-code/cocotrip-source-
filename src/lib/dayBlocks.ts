@@ -31,3 +31,12 @@ export const BLOCKED_DAY_NOTE: Record<Language, string> = {
   ja: 'この日は予約を受け付けていません。別の日をお選びください',
   zh: '这一天不接受预订，请选择其他日期',
 };
+
+/** 결제 창을 연 뒤 그 날이 마감돼 서버가 청구하지 않았을 때(capture 응답 preCaptureCode 'DATE_UNAVAILABLE'). */
+export const BLOCKED_BEFORE_CHARGE: Record<Language, string> = {
+  ko: '선택하신 날짜의 예약이 방금 마감되었습니다. 결제는 되지 않았습니다. 다른 날을 골라 주세요.',
+  en: 'Bookings for that date have just closed. You have not been charged. Please pick another day.',
+  ja: 'ご希望の日付の予約受付が終了しました。お支払いは行われていません。別の日をお選びください。',
+  zh: '所选日期的预订刚刚截止。您尚未被扣款。请选择其他日期。',
+};
+export const dayClosedCopy = (lang: string): string => BLOCKED_BEFORE_CHARGE[lang as Language] || BLOCKED_BEFORE_CHARGE.en;

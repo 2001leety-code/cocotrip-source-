@@ -15,7 +15,7 @@ import { featureEnabled } from './_shared/feature-flag.js';
 import { getRuntimeFlags } from './_shared/runtime-flags.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { isClosedDay } from './_shared/closed-days.js';
-import { hasBlockedDay } from './_shared/day-blocks.js';
+import { hasBlockedDay, tripRange } from './_shared/day-blocks.js';
 import { computeCartTotalKrw, resolveLineItemKrw } from './_shared/resolve-line-item.js';
 import { acquireSlotLock, releaseSlotLock, readSlotFields, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
 import { toMinorUnits } from './_shared/paypal-capture-verify.js';
@@ -124,8 +124,8 @@ export default async function handler(req, res) {
     // 운영 달력에서 전체 마감한 날 — 단건과 같은 달력(day-blocks.js).
     const dayBlocksDb = initAdminDb('createCartOrder-day-blocks');
     for (const [i, line] of computed.lines.entries()) {
-      const { dateStart, bookingDate, dateEnd } = line.booking;
-      if (!(await hasBlockedDay(dayBlocksDb, dateStart || bookingDate, dateEnd))) continue;
+      const trip = tripRange(line.booking);
+      if (!trip || !(await hasBlockedDay(dayBlocksDb, ...trip))) continue;
       res.writeHead(410, JSON_CORS);
       return res.end(JSON.stringify({ ..._err('We are not taking bookings for that date. Please pick another day.', 'DATE_UNAVAILABLE'), itemIndex: i }));
     }
