@@ -61,6 +61,19 @@ describe('admin read-only request lifecycle', () => {
     expect(state.save.mock.calls[0][4]).toMatchObject({ status: 'blackout', updatedAt: 'seen' });
   });
 
+  it('막은 뒤에는 저장된 시각을 다시 읽어 올 때까지 같은 날을 또 누르지 못한다', async () => {
+    let finish: (days: Map<string, AvailabilityEntry>) => void = () => undefined;
+    state.fetchMonth.mockResolvedValueOnce(new Map()).mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    state.save.mockResolvedValue(undefined);
+    render(<MemoryRouter><AdminTourAvailability /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: '1 가능' }));
+    expect(await screen.findByRole('button', { name: '1 만석' })).toBeDisabled();
+    const month = state.fetchMonth.mock.calls[1][1];
+    await act(async () => { finish(new Map([[`${month}-01`, { tourId: 'T', date: `${month}-01`, status: 'fully_booked', updatedAt: 'saved' }]])); });
+    fireEvent.click(screen.getByRole('button', { name: '1 만석' }));
+    expect(state.save.mock.calls[1][4]).toMatchObject({ status: 'fully_booked', updatedAt: 'saved' });
+  });
+
   it('renders the subscription result and releases the log listener on unmount', async () => {
     const view = render(<TelegramLogs />);
     expect(state.receive).toBeTypeOf('function');

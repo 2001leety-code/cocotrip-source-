@@ -67,6 +67,7 @@ describe('막은 날 다시 열기', () => {
     expect(await open({ tourId: 'T', date: '2026-12-30', from: 'blackout', seenAt: '2' })).toMatchObject({ code: 409, body: { code: 'CHANGED' } });
     store.data[path]['2026-12-30'] = { status: 'blackout', updatedAt: at(2) };
     expect((await open({ tourId: 'T', date: '2026-12-30', from: 'blackout', seenAt: '1' })).code).toBe(409);
+    expect((await open({ tourId: 'T', date: '2026-12-30', from: 'blackout' })).code).toBe(409);
     expect(store.data[path]['2026-12-30']).toMatchObject({ status: 'blackout' });
     expect((await open({ tourId: 'T', date: '2026-12-30', from: 'blackout', seenAt: '2' })).code).toBe(200);
     expect(store.data[path]).toEqual({});

@@ -2,7 +2,7 @@
  * POST /api/admin-tour-availability — 만석·휴업으로 막은 날을 다시 '가능' 으로 연다. body: { tourId, date, from, seenAt }
  *
  * from·seenAt 은 누른 사람이 화면에서 보던 상태와 고친 시각이다. 예전에 열어 둔 화면이 다른 기기에서 새로 막은 날을
- * 풀지 않게, 지금 기록과 다르면 409 로 돌려보낸다.
+ * 풀지 않게, 지금 기록과 다르면 409 로 돌려보낸다. 기록에 시각이 있는데 요청에 없는 것도 다른 것이다.
  *
  * 받은 자리 수(slot_bookings, slot_pending, slot_confirmed)가 같은 문서에 있다. 화면에서 문서를 지우면 그 기록까지 사라져
  * 정원보다 많이 받게 되므로, 자리 기록이 있으면 막은 표시만 지운다. 막는 것은 화면이 firestore.rules 로 직접 쓴다.
@@ -41,7 +41,7 @@ export default async function handler(req, res) {
       const snap = await tx.get(ref);
       if (!snap.exists) return true;
       const data = snap.data() || {};
-      if (data.status !== from || (seenAt && stamp(data.updatedAt) !== String(seenAt))) return false;
+      if (data.status !== from || stamp(data.updatedAt) !== String(seenAt || '')) return false;
       if (SEAT_FIELDS.some((key) => Object.keys(data[key] || {}).length > 0)) {
         tx.update(ref, { status: 'available', note: FieldValue.delete(), updatedAt: FieldValue.serverTimestamp() });
       } else tx.delete(ref);
