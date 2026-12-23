@@ -14,7 +14,8 @@ import { bookingPickupTime } from './_shared/pickup-time.js';
 import { isNoRideBooking } from './_shared/booking-details.js';
 import { refundStartTime } from './_shared/refund-start-time.js';
 import { isConcertVanProduct } from './_shared/concert-van.js';
-import { canMoveSeat, fetchOrderSlotBindingState } from './_shared/slot-capacity.js';
+import { canMoveSeat } from './_shared/slot-capacity.js';
+import { bookingSeatState } from './_shared/tour-closure.js';
 import { AUTH_REQUIRED_MESSAGE, verifyGuestManageToken, matchGuestBooking } from './_shared/booking-access.js';
 
 export const maxDuration = 15;
@@ -82,7 +83,7 @@ export default async function handler(req, res) {
     // 2026-12-23: 좌석 기록이 없는 공항 픽업 등은 온라인 날짜 변경이 거절된다 → 단추 대신 문의 안내.
     //   좌석 기록을 못 읽어도 화면과 취소 단추는 뜬다(날짜만 문의 안내).
     const seat = inModifyWindow
-      ? await fetchOrderSlotBindingState({ adminDb: db, orderId: booking.orderID || token.payload.oid }).catch((e) => {
+      ? await bookingSeatState(db, booking, booking.orderID || token.payload.oid).catch((e) => {
         console.warn('[booking-manage] seat lookup failed (non-fatal):', e && e.message);
         return { kind: 'partial' };
       })

@@ -22,6 +22,7 @@ import { isConcertVanProduct } from './_shared/concert-van.js';
 import { emailLookupForms, isMemberBooking } from './_shared/booking-access.js';
 import { kstDatePlusDays } from './_shared/calendar-date.js';
 import { canMoveSeat, orderSlotBindingState, seatDayRef, withConfirmedSeat } from './_shared/slot-capacity.js';
+import { seatlessTourRef, withTourSeats } from './_shared/tour-closure.js';
 import { isCartChildBooking, loadOwnedCartBookings } from './_shared/owned-cart-bookings.js';
 
 export const config = { runtime: 'nodejs' };
@@ -133,6 +134,12 @@ export default async function handler(req, res) {
         if (held.length) {
           const days = await db.getAll(...held.map((s) => seatDayRef(db, s.state)));
           held.forEach((s, i) => seatByBookingId.set(s.id, withConfirmedSeat(s.state, s.orderId, days[i])));
+        }
+        const seatless = open.map((d, i) => ({ s: seats[i], ref: seatlessTourRef(db, seats[i].state, d.data()) })).filter((x) => x.ref);
+        seatless.forEach(({ s }) => seatByBookingId.set(s.id, { kind: 'partial' })); // 투어 문서를 못 읽으면 문의 안내
+        if (seatless.length) {
+          const tours = await db.getAll(...seatless.map((x) => x.ref));
+          seatless.forEach(({ s }, i) => seatByBookingId.set(s.id, withTourSeats(s.state, tours[i])));
         }
       }
     } catch (e) {

@@ -41,20 +41,33 @@ export function isMemberBooking(b, { email, uid, emailVerified } = {}) {
   const d = b || {};
   if (d.uid) return d.uid === uid;
   if (emailVerified !== true || !normEmail(email)) return false;
-  return bookingOwnerEmail(d) === normEmail(email);
+  return emailLookupForms(email).includes(bookingOwnerEmail(d)); // 목록이 찾는 글자와 같은 기준 — 열리는 예약은 목록에도 나온다
 }
 
 /**
- * 회원 번호가 없는 예약의 주인 메일. 로그인 없이 결제한 예약은 결제자 메일, 단 예약자가 다른 메일을 적었으면 누구에게도 자동으로 열지 않는다('').
+ * 회원 번호가 없는 예약의 주인 메일(저장된 글자 그대로). 로그인하고 결제했으면 계정 메일(userEmail).
+ * 로그인 없이 결제했으면 결제자 메일(payerEmail) — 단, 예약에 다른 메일이 하나라도 적혀 있으면 누가 예약자인지 기록으로 가를 수 없으므로
+ * 어느 계정에도 자동으로 열지 않는다('').
  *  - 결제자에게 열면 예약자의 픽업 주소·항공편이 보인다.
  *  - 예약자에게 열면 손으로 적은(잘못 적었을 수 있는) 메일로 취소가 된다 — 운영자 결정 a(2026-12-11): 관리 링크는 PayPal 메일로만.
- *  이런 예약은 전처럼 PayPal 메일로 간 관리 링크나 문의로 다룬다.
+ *  이런 예약은 전처럼 메일로 간 관리 링크나 문의로 다룬다.
+ * 예약 문서에 메일을 쓰는 곳: capturePaypalOrder(userEmail·payerEmail·bookerEmail), booking-confirm(userEmail), cart-capture(자식, 회원 번호 있음).
+ * customerEmail 은 예약 문서에 쓰인 적이 없다 — 혹시 있으면 "다른 메일"로만 본다.
  */
 function bookingOwnerEmail(d) {
-  const account = normEmail(d.userEmail) || normEmail(d.customerEmail);
-  if (account || !isGuestManagedBooking(d)) return account;
-  const [booker, payer] = [normEmail(d.bookerEmail), normEmail(d.payerEmail)];
-  return !booker || booker === payer ? payer : '';
+  if (normEmail(d.userEmail)) return d.userEmail;
+  if (!isGuestManagedBooking(d)) return '';
+  const others = [d.bookerEmail, d.customerEmail].map(normEmail).filter(Boolean);
+  return others.every((e) => e === normEmail(d.payerEmail)) ? d.payerEmail : '';
+}
+
+/**
+ * 로그인 계정이 게스트 예약을 바꿀 때 예약에 함께 쓰는 값 — 그 전에 메일로 나간 관리 링크를 모두 끊는다(버전 +1).
+ * 회원 예약에는 링크가 없으므로 빈 값.
+ */
+export function retireGuestLinks(booking, deleteValue) {
+  if (!isGuestManagedBooking(booking)) return {};
+  return { manageTokenVersion: (Number(booking.manageTokenVersion) || 0) + 1, manageLinkPending: deleteValue };
 }
 
 /**

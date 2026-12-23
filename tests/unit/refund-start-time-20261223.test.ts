@@ -209,6 +209,7 @@ describe('날짜 변경 단추 = 서버가 실제로 받아 주는 예약만', (
   it.each<[string, any, any, boolean]>([
     ['나이트투어 — 좌석 기록 없음(null)', { productType: 'tour_seoul_night' }, { slotBooking: null }, true],
     ['나이트투어 — 하이픈 코드 · 주문 기록 자체가 없음', { productType: 'tour-seoul-night' }, null, true],
+    ['나이트투어 — 옛 예약에 좌석 기록이 없는데 지금은 시간대 좌석으로 판다', { productType: 'tour_seoul_night', memo: 'SEATS-NOW' }, { slotBooking: null }, false],
     ['나이트투어 — 좌석 기록이 반쪽', { productType: 'tour_seoul_night' }, { slotBooking: { tourId: 't1' } }, false],
     ['다른 투어 — 좌석 기록 없음', { productType: 'tour_hourly', pickupTime: '18:00' }, { slotBooking: null }, false],
     ['공항 픽업', { productType: 'airport_seoul_central', pickupTime: '18:00' }, { slotBooking: null }, false],
@@ -220,6 +221,7 @@ describe('날짜 변경 단추 = 서버가 실제로 받아 주는 예약만', (
     const { createBookingManageToken } = await import('../../api/_shared/booking-manage-token.js');
     vi.setSystemTime(kst('2027-01-14T10:00:00')); // 32시간 전
     const seed = (doc: any) => { db = createFakeFirestore({ [PATH]: doc, ...(snapshot ? { [SNAP]: snapshot } : {}),
+      ...(over.memo === 'SEATS-NOW' ? { 'tours/tour-seoul-night': { maxPax: 8, slots: [{ id: 'pm', capacity: 8 }] } } : {}),
       ...(over.bookingRef === 'NO-SEAT' ? {} : { [`tour_availability/t1/dates/${TOUR_DATE}`]: { slot_bookings: { s1: 2 }, slot_confirmed: { s1: { [ID]: { count: 2 } } } } }) }); };
     const member = base(over);
     seed(member);

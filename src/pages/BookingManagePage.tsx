@@ -168,7 +168,7 @@ export default function BookingManagePage() {
     try {
       const res = await manageFetch('/api/cancelBooking', {
         manageToken,
-        body: { bookingID: booking.bookingID, reason: reason.trim().slice(0, 500) },
+        body: { bookingID: booking.bookingID, tourDate: booking.tourDate, reason: reason.trim().slice(0, 500) },
       });
       const json = await res.json().catch(() => null);
       const code = json && typeof json.code === 'string' ? json.code : '';

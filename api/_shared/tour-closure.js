@@ -7,6 +7,7 @@
  * ponytail: 제목 → id 표는 src/data/tours.ts 의 사본, 시험이 잠근다. 표에 없는 투어·차터 위저드 예약은 닫힌 날이 따로 없어 지나간다.
  */
 import { isMeetingPointBooking, memoDetails, memoWithoutAirportNote } from './booking-details.js';
+import { fetchOrderSlotBindingState } from './slot-capacity.js';
 
 export const TOUR_ID_BY_EN_TITLE = Object.freeze({
   'Seoul City Full-Day Tour': 'tour-seoul-city',
@@ -25,6 +26,25 @@ export function bookedTourId(booking) {
   if (isMeetingPointBooking(b)) return 'tour-seoul-night';
   const details = memoDetails(memoWithoutAirportNote(b.memo, b.airport));
   return (details && TOUR_ID_BY_EN_TITLE[details.tourName]) || '';
+}
+
+/** 좌석 기록이 없는 투어 예약이면 그 투어 문서, 아니면 null (2026-12-23). */
+export function seatlessTourRef(db, state, booking) {
+  const tourId = state.kind === 'none' ? bookedTourId(booking) : '';
+  return tourId ? db.collection('tours').doc(tourId) : null;
+}
+
+/** 지금 시간대별 좌석으로 파는 투어인데 이 (옛) 예약에는 좌석 기록이 없다 → 날짜만 옮기면 새 날의 자리를 안 잡아 정원을 넘긴다 → partial(문의로). */
+export function withTourSeats(state, tourSnap) {
+  const slots = tourSnap && tourSnap.exists ? (tourSnap.data() || {}).slots : null;
+  return Array.isArray(slots) && slots.some((s) => s && s.id && s.is_active !== false) ? { kind: 'partial' } : state;
+}
+
+/** 예약 하나의 좌석 상태 — 변경 API 와 예약 관리 화면이 같이 쓴다(내 예약은 같은 두 함수로 한꺼번에 읽는다). */
+export async function bookingSeatState(db, booking, orderId) {
+  const state = await fetchOrderSlotBindingState({ adminDb: db, orderId });
+  const tourRef = seatlessTourRef(db, state, booking);
+  return tourRef ? withTourSeats(state, await tourRef.get()) : state;
 }
 
 /** @returns {Promise<boolean>} 운영자가 그날을 닫았거나 마감했는가. 읽기 오류는 던진다(부르는 쪽이 옮기지 않는다). */

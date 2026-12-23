@@ -206,6 +206,21 @@ describe('the slot now starts at another time than when it was sold', () => {
   });
 });
 
+it('the slot now starts later: a new date that is 24 hours away at the new time is accepted', async () => {
+  const docs = tourDocs(member({ refundStartTime: '08:00', pickupTime: '08:00' }));
+  db = createFakeFirestore({ ...docs, [`tours/${TOUR}`]: { maxPax: 8, slots: [{ id: SLOT, capacity: 8, start_time: '18:00' }] } });
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(`${kstDatePlusDays(new Date(`${TO}T00:00:00Z`).getTime(), -1)}T12:00:00+09:00`)); // 08:00 로는 20시간, 18:00 로는 30시간
+  const later = kstDatePlusDays(new Date(`${TO}T00:00:00Z`).getTime(), 5);
+  db.__patch(PATH, { tourDate: later });
+  db.__set(SNAP, { slotBooking: { tourId: TOUR, tourSlotId: SLOT, bookingDate: later, slotCapacity: 8, passengers: 2 } });
+  db.__set(AV(later), db.__get(AV(FROM)));
+  const r = await call(memberChange(), BEARER);
+  expect(r.statusCode).toBe(200);
+  expect(r.json.data.hoursUntilTour).toBeCloseTo(30, 0);
+  expect(db.__get(PATH)).toMatchObject({ tourDate: TO, refundStartTime: '18:00' });
+});
+
 // 좌석 원장이 없는 투어(나이트투어, 차터 코드로 파는 투어): 운영자가 달력에서 닫은 날로는 옮길 수도 없다.
 describe('a day the operator closed (tour_availability)', () => {
   const head = (title: string) => `Tour: ${title} | 2 pax | EN driver | Phone: +82 | Pickup: Lobby`;
@@ -235,6 +250,19 @@ describe('a day the operator closed (tour_availability)', () => {
     close(tourId, status);
     expect((await call(memberChange(), BEARER)).statusCode).toBe(200);
   });
+
+  it.each([[[{ id: 'pm', capacity: 8 }], 409], [[{ id: 'pm', capacity: 8, is_active: false }], 200], [[], 200]])(
+    'an old booking without a seat, the tour now sells seats %j → %i', async (slots, status) => {
+      noLedger({ productType: 'tour_seoul_night' });
+      db.__set('tours/tour-seoul-night', { maxPax: 8, slots });
+      const before = JSON.stringify(db.__dump());
+      const r = await call(memberChange(), BEARER);
+      expect(r.statusCode).toBe(status);
+      if (status === 409) {
+        expect(r.json.code).toBe('SLOT_BINDING_MISSING');
+        expect(JSON.stringify(db.__dump())).toBe(before);
+      }
+    });
 
   it('closures cannot be read → 503, nothing written', async () => {
     noLedger({ productType: 'tour_seoul_night' });
@@ -547,6 +575,31 @@ describe('date change — tour seat transfer', () => {
     expect(doc).not.toHaveProperty('manageTokenVersion');
     expect(doc).not.toHaveProperty('manageLinkPending');
     expect(mailSpy.mock.calls[0][0]).toMatchObject({ manageUrl: null, myPageUrl: 'https://cocotripkr.com/mypage' });
+  });
+
+  // 2026-12-23: 로그인 없이 결제한 뒤 가입한 손님 — 계정으로 바꾸는 순간 전에 메일로 나간 링크는 끊긴다.
+  describe('an account changes a guest booking → the mailed link dies', () => {
+    beforeEach(() => verifyUserTokenSpy.mockResolvedValue({ ok: true, email: 'guest@example.com', uid: 'u9', emailVerified: true }));
+    it.each([
+      ['date', memberChange()],
+      ['memo', { bookingID: ID, changes: { memo: 'late' } }],
+    ])('%s', async (_n, change) => {
+      db.__patch(PATH, { manageLinkPending: { version: 0, createdAt: 'T0' } });
+      expect((await call({ bookingID: ID, changes: { memo: 'before' }, manageToken: tokenV(0) })).statusCode).toBe(200);
+      const r = await call(change, BEARER);
+      expect(r.statusCode).toBe(200);
+      expect(r.json.data.manageToken).toBeUndefined();
+      expect(db.__get(PATH)).toMatchObject({ manageTokenVersion: 1 });
+      expect(db.__get(PATH)).not.toHaveProperty('manageLinkPending');
+      expect((await call({ bookingID: ID, changes: { memo: 'x' }, manageToken: tokenV(0) })).statusCode).toBe(401);
+    });
+    it('a link change committed meanwhile is not overwritten (409)', async () => {
+      let done = false;
+      db.__beforeCommit = async () => { if (!done) { done = true; db.__patch(PATH, { manageTokenVersion: 2 }); } };
+      const r = await call(memberChange(), BEARER);
+      expect(r.statusCode).toBe(409);
+      expect(db.__get(PATH)).toMatchObject({ tourDate: FROM, manageTokenVersion: 2 });
+    });
   });
 
   it('mail language: body.language (ko/en/ja/zh) → booking.language → en', async () => {

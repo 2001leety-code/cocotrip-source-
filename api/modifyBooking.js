@@ -15,6 +15,7 @@
  * cart 주문(cart_orders/{bookingID} 존재)은 어떤 변경도 하지 않는다 → 409 CART_ORDER_UNSUPPORTED (2026-10-23).
  * 환불·결제 코드는 호출하지 않는다. 변경 뒤 무료 취소 기한은 새 날짜 기준.
  *
+ * 로그인 계정이 게스트 예약을 바꾸면(날짜·메모·공항) 버전을 올려 전에 나간 링크를 끊는다(retireGuestLinks, 2026-12-23).
  * 게스트 날짜 변경은 관리 토큰 버전을 올린다(옛 링크 무효) — 새 토큰은 커밋 **전에** 만들어 같은 버전으로
  * 서명하고, 응답에도 돌려준다(페이지가 현재 토큰을 교체). 메일은 추가 전달 수단이다.
  * 응답이 유실되면 같은 requestId 로 재시도 → tryRecoverChangeRequest 가 쓰기 없이 새 토큰만 다시 준다.
@@ -32,13 +33,13 @@ import { isPreviewSuppressed, operatorSuppressedReceipt, isNotificationSuppresse
 import { sendPlainOperatorAlert, within } from './_shared/notify.js';
 import {
   resolveBookingAccess, isGuestManagedBooking, isMemberBooking, verifyGuestManageToken, matchGuestEnvironment,
-  currentDeployment,
+  currentDeployment, retireGuestLinks,
 } from './_shared/booking-access.js';
 import { createBookingManageToken } from './_shared/booking-manage-token.js';
 import { isClosedDay } from './_shared/closed-days.js';
 import { isCalendarDate, kstDatePlusDays } from './_shared/calendar-date.js';
-import { canMoveSeat, fetchOrderSlotBindingState, transferConfirmedSlot } from './_shared/slot-capacity.js';
-import { isTourDateClosed } from './_shared/tour-closure.js';
+import { canMoveSeat, transferConfirmedSlot } from './_shared/slot-capacity.js';
+import { bookingSeatState, isTourDateClosed } from './_shared/tour-closure.js';
 import { sendBookingChangeEmail } from './_shared/booking-change-emails.js';
 import { throttledTelegramAlert } from './_shared/telegram-throttle.js';
 import { publicSiteOrigin } from './_shared/internal-base-url.js';
@@ -283,6 +284,8 @@ export default async function handler(req, res) {
       if (!fresh || fresh.status !== 'CONFIRMED') return false;
       if (fresh.tourDate !== booking.tourDate) return false;
       if (fresh.parentOrderID) return false;
+      // 읽은 뒤 링크 버전이 바뀌었으면(다른 기기의 변경) 옛 값으로 덮지 않는다 — 회원·게스트 같은 기준.
+      if (Number(fresh.manageTokenVersion || 0) !== Number(booking.manageTokenVersion || 0)) return false;
       if (actor.type === 'guest') {
         if (!isGuestManagedBooking(fresh) || Number(fresh.manageTokenVersion || 0) !== actor.tokenVersion) return false;
       } else if (!isMemberBooking(fresh, actor)) {
@@ -317,6 +320,7 @@ export default async function handler(req, res) {
           tx.update(ref, {
             ...metaChanges,
             ...(metaChanges.memo === undefined ? {} : { memo: storedValue('memo', fresh) }),
+            ...(actor.type === 'guest' ? {} : retireGuestLinks(fresh, FieldValue.delete())),
             modifications: FieldValue.arrayUnion(modEntry),
             lastModifiedAt: FieldValue.serverTimestamp(),
             updatedAt: FieldValue.serverTimestamp(),
@@ -361,10 +365,6 @@ export default async function handler(req, res) {
     if (typeof body.fromDate === 'string' && body.fromDate && body.fromDate !== booking.tourDate) {
       return send(res, 409, _err('Booking changed meanwhile — please reload', 'BOOKING_CHANGED'));
     }
-    const newPolicy = evaluateRefundPolicy({ tourDate: newDate, tourTime: refundStartTime(booking) });
-    if (!newPolicy.canModify) {
-      return send(res, 409, _err('The new date must be at least 24 hours away', 'NEW_DATE_TOO_SOON'));
-    }
     if (newDate > kstDatePlusDays(Date.now(), 365)) {
       return send(res, 400, _err('The new date is too far ahead (max 365 days)', 'NEW_DATE_TOO_FAR'));
     }
@@ -375,9 +375,14 @@ export default async function handler(req, res) {
 
     // 좌석 근거 분류 — SSOT = paypal_order_snapshots/{orderID}.slotBooking (차터·나이트투어는 null 저장).
     const orderId = booking.orderID || bookingID;
-    const bindingState = await fetchOrderSlotBindingState({ adminDb: db, orderId });
+    const bindingState = await bookingSeatState(db, booking, orderId);
     if (!canMoveSeat(bindingState, productType)) {
       return send(res, 409, _err('This booking has no seat record we can move — please contact support.', 'SLOT_BINDING_MISSING'));
+    }
+    // 새 날짜의 24시간 — 시간대가 있는 투어는 옮긴 날 실제로 떠나는 시각을 거래 안에서 읽어 startPatch 가 센다(운영자가 시각을 바꿨을 수 있다).
+    const newPolicy = evaluateRefundPolicy({ tourDate: newDate, tourTime: refundStartTime(booking) });
+    if (bindingState.kind !== 'ok' && !newPolicy.canModify) {
+      return send(res, 409, _err('The new date must be at least 24 hours away', 'NEW_DATE_TOO_SOON'));
     }
     // 좌석 원장이 없는 투어도 운영자가 닫은 날로는 옮기지 않는다(원장이 있으면 transferConfirmedSlot 이 거래 안에서 본다).
     if (bindingState.kind !== 'ok') {
@@ -430,19 +435,19 @@ export default async function handler(req, res) {
       ...(isGuest ? {
         manageTokenVersion: nextVersion,
         manageLinkPending: { version: nextVersion, createdAt: nowIso },
-      } : {}),
+      } : retireGuestLinks(booking, FieldValue.delete())),
       lastChangeRequest: { id: requestId, fromVersion: currentVersion, toVersion: nextVersion, tourDate: newDate, at: nowIso },
     };
     // 2026-12-23: 메모는 "읽은 메모 + 새 글"을 통째로 쓴다. 읽은 뒤 다른 요청이 메모를 바꿨으면 그 글이 지워지므로 멈추고 다시 읽게 한다.
     const verifyForDate = async (fresh, nowMs, tx) => (
       cleanChanges.memo === undefined || (fresh && (fresh.memo || '') === (booking.memo || ''))
-    ) && verifyBooking(fresh, nowMs, newDate, tx);
+    ) && verifyBooking(fresh, nowMs, bindingState.kind === 'ok' ? null : newDate, tx);
 
     // 운영자가 이 시간대의 시작 시각을 바꿨으면 옮긴 날은 새 시각에 출발한다 → 24시간도, 손님에게 보이는 시각도 그 시각으로.
     const startPatch = (fresh, startTime, nowMs) => {
-      if (startTime === refundStartTime(fresh)) return {};
-      const moved = { refundStartTime: startTime, pickupTime: startTime };
-      if (!evaluateRefundPolicy({ tourDate: newDate, tourTime: refundStartTime(moved), now: new Date(nowMs) }).canModify) {
+      const moved = startTime && startTime !== refundStartTime(fresh) ? { refundStartTime: startTime, pickupTime: startTime } : {};
+      const after = { ...fresh, ...moved };
+      if (!evaluateRefundPolicy({ tourDate: newDate, tourTime: refundStartTime(after), now: new Date(nowMs) }).canModify) {
         const e = changedError('NEW_DATE_TOO_SOON');
         e.message = 'The new date must be at least 24 hours away';
         throw e;
@@ -547,13 +552,14 @@ export default async function handler(req, res) {
     }
     await within(8000, Promise.all(operatorAlerts)); // 응답 뒤에는 함수가 얼어 못 나갈 수 있다 · 알림이 늦어도 손님 답은 8초 안에
 
+    const after = { ...booking, ...started };
     return send(res, 200, _ok({
       bookingID,
       status: 'CONFIRMED',
       applied: cleanChanges,
       ignored,
       tourDate: newDate,
-      hoursUntilTour: newPolicy.hoursUntilTour,
+      hoursUntilTour: evaluateRefundPolicy({ tourDate: newDate, tourTime: refundStartTime(after) }).hoursUntilTour,
       slotTransferred,
       ...(isGuest ? { manageToken: newToken } : {}),
       emailSent: mail.sent,

@@ -143,7 +143,7 @@ describe('/booking/manage', () => {
     expect(await screen.findByText(copy.bmCancelConflict)).toBeTruthy();
     expect(calls('/api/booking-manage')).toHaveLength(3);
     expect(calls('/api/cancelBooking')).toHaveLength(1);
-    expect(calls('/api/cancelBooking')[0][1]).toEqual({ manageToken: 'TOKEN-1', body: { bookingID: 'ORD-1', reason: '' } });
+    expect(calls('/api/cancelBooking')[0][1]).toEqual({ manageToken: 'TOKEN-1', body: { bookingID: 'ORD-1', tourDate: '2099-12-31', reason: '' } });
     expect(screen.queryByText(copy.bmResultError)).toBeNull();
     expect(screen.queryByRole('button', { name: copy.bmCancelCta })).toBeNull();
   });

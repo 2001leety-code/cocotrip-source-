@@ -641,7 +641,7 @@ function slotError(code, message) {
  *   같은 tx 로 문서를 더 **읽을** 수 있다(쓰기 전 단계에서 호출된다 — modifyBooking 의 cart_orders 재확인).
  * @param {Date} [args.now]
  * @param {(booking: object, startTime: string, nowMs: number) => object} [args.startPatch]  옮길 때 이 시간대의 지금 시작 시각으로
- *   예약에 더 쓸 칸(운영자가 시간을 바꿨을 때). 새 날짜가 그 시각으로 너무 가까우면 여기서 던진다.
+ *   예약에 더 쓸 칸(운영자가 시간을 바꿨을 때, 시각이 없는 시간대는 ''). 새 날짜가 그 시각으로 너무 가까우면 여기서 던진다.
  * @returns {Promise<{ok:true, capacity:number, remaining:number, priceModifierKrw:number, started:object}>}
  * @throws Error{code: 'BOOKING_CHANGED'|'SLOT_BINDING_MISMATCH'|'DATE_UNAVAILABLE'|'SLOT_FULL'|SLOT_* 상품 코드}
  */
@@ -675,7 +675,7 @@ export async function transferConfirmedSlot({
 
     const product = resolveSlotCapacityFromTour(tourSnap.exists ? (tourSnap.data() || {}) : null, slotId);
     if (!product.ok) throw slotError(product.code);
-    const started = startPatch && product.startTime ? startPatch(booking, product.startTime, nowMs) : {};
+    const started = startPatch ? startPatch(booking, product.startTime || '', nowMs) : {};
 
     const to = toSnap.exists ? (toSnap.data() || {}) : {};
     if (to.status === 'blackout' || to.status === 'fully_booked') {

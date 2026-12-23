@@ -203,12 +203,13 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
       const res = await authFetch('/api/cancelBooking', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bookingID: b.id, reason: cancelReason.trim(), tier }),
+        body: JSON.stringify({ bookingID: b.id, tourDate: b.tourDate, reason: cancelReason.trim(), tier }),
       });
       const json = await res.json();
       if (json.ok) await load();
       else {
-        toast.error(json.code === 'NO_REFUND' ? refundClosedText : json.error || 'Error');
+        toast.error(json.code === 'NO_REFUND' ? refundClosedText
+          : json.code === 'BOOKING_CHANGED' ? translations[language].bookingDateChange.bdcErrChanged : json.error || 'Error');
         if (res.status === 409) await load(); // 서버가 거절한 까닭(기한 지남·이미 처리됨)에 맞는 최신 상태
       }
     } finally {

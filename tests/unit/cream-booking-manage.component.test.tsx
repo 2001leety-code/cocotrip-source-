@@ -129,7 +129,7 @@ describe.each([['on', true], ['off', false]] as const)('the flows, switch %s', (
     const send = within(dialog).getByRole('button', { name: copy.bmConfirmCta });
     fireEvent.click(send);
     fireEvent.click(send);
-    expect(guestCalls(CANCEL)).toEqual([[CANCEL, { manageToken: 'TOKEN-1', body: { bookingID: 'ORD-1', reason: 'x'.repeat(500) } }]]);
+    expect(guestCalls(CANCEL)).toEqual([[CANCEL, { manageToken: 'TOKEN-1', body: { bookingID: 'ORD-1', tourDate: '2099-12-31', reason: 'x'.repeat(500) } }]]);
     fireEvent.keyDown(reason, { key: 'Escape' });
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: copy.bmBack })).toBeDisabled();
@@ -166,7 +166,7 @@ describe.each([['on', true], ['off', false]] as const)('the flows, switch %s', (
     fireEvent.change(question.querySelector('textarea')!, { target: { value: ' plans changed ' } });
     fireEvent.click(within(question).getByRole('button', { name: words.mbCancelModalConfirm }));
     await waitFor(() => expect(sent()).toHaveLength(1));
-    expect(JSON.parse(sent()[0][1]!.body)).toEqual({ bookingID: 'B1', reason: 'plans changed', tier: 'Gold' });
+    expect(JSON.parse(sent()[0][1]!.body)).toEqual({ bookingID: 'B1', tourDate: MEMBER.tourDate, reason: 'plans changed', tier: 'Gold' });
   });
 
   it('only dialogs of a cream page carry the cream class', async () => {
