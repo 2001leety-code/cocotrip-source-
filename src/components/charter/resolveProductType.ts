@@ -5,12 +5,13 @@ import { calcMultiDayCharterKrw, lookupMatrixKm } from '@/lib/multidayQuote';
 import { calcTourQuote, captainPremiumKrwFor as tourCaptainPremiumKrwFor } from '@/lib/tourQuote';
 import { calcTransferQuote, curatedStariaKRW, stopsStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
 import { fareDestKey } from '@/lib/charterFare';
-import { routeCoordsFromState } from '@/lib/charterRouteKm';
+import { hasStops, routeCoordsFromState } from '@/lib/charterRouteKm';
 import { discountV2Enabled } from '@/lib/discountFlags';
 import { MAX_CHARTER_DAYS, charterExtrasKrw, charterTripDays, withDerivedNight } from '@/lib/charterExtras';
 import { normalizeDestinationToMatrixKey } from './destinationKeyMap';
 import { dayTourCardKey, dayTourCityKey } from './dayTourCard';
 import type { WizardState } from './types';
+import { VEHICLE_MULTIPLIER } from './vehicleInfo';
 
 // 당일 투어 destinationKey → PayPal productType
 const DAY_TOUR_PRODUCT_MAP: Record<string, string> = {
@@ -34,12 +35,6 @@ const DAY_TOUR_PRODUCT_MAP: Record<string, string> = {
 // 2026-05-03 사용자 정책 변경: sprinter 1.45→2.0, bus 2.3→3.0.
 // 2026-06-30: staria_9(9인승) 추가 = staria 와 동일가(1.0).
 // useQuoteCalculator.ts와 항상 동기화 필수 (PayPal 결제 금액 = 견적 화면 금액).
-const VEHICLE_MULTIPLIER: Record<string, number> = {
-  staria: 1.0,
-  staria_9: 1.0,
-  sprinter: 2.0,
-  bus: 3.0,
-};
 
 // 매트릭스 도착 키 정규화 — destinationKey('CUSTOM' 제외) → destinationCustomMatched → 자유입력 정규화.
 function resolveDestMatrixKey(state: WizardState): string | null {
@@ -159,7 +154,9 @@ function resolveProductTypeCore(state: WizardState, opts: { routeKm?: number | n
     if (vehicle === 'bus') {
       return { productType: null, priceKRW: null, passengers: pax, payable: false, reason: 'Bus 별도 견적 (협의)' };
     }
-    if (TRANSFER_CHECKOUT_ON && (vehicle === 'staria' || vehicle === 'staria_9' || vehicle === 'sprinter')) {
+    // 경유지가 있는데 그 길을 못 쟀으면 결제하지 않는다 — 곧장 가는 값으로 결제됐다.
+    const stopsUnmeasured = routeKm == null && hasStops(state);
+    if (TRANSFER_CHECKOUT_ON && !stopsUnmeasured && (vehicle === 'staria' || vehicle === 'staria_9' || vehicle === 'sprinter')) {
       const originKey = state.origin && state.origin !== 'CUSTOM' ? state.origin : null;
       const destKey = resolveDestMatrixKey(state);
       // 2026-06-05 통일: curatedKRW = 매트릭스 priceKRW ‖ 4-tier(km)+톨 (백 charter-transfer-price 와 동일).

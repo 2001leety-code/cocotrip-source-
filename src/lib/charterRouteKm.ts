@@ -24,6 +24,11 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 const validPt = (p: { lng?: number; lat?: number } | null | undefined): p is RouteCoord =>
   !!p && isNum(p.lng) && isNum(p.lat) && p.lat >= -90 && p.lat <= 90 && p.lng >= -180 && p.lng <= 180;
 
+/** 손님이 경유지를 넣었나 (플래그 OFF 면 화면에 없으니 아니다). */
+export function hasStops(state: WizardState): boolean {
+  return charterWaypointsEnabled() && !!state.waypoints && state.waypoints.length > 0;
+}
+
 /**
  * WizardState → routeCoords. 플래그 ON + 경유지 1개 이상 + origin/dest 좌표까지 있어야 반환.
  * 하나라도 없으면 null → 호출처는 기존 matrix km 경로로 폴백(무경유 예약 = 무영향).

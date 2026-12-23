@@ -303,8 +303,9 @@ function onlyZone(place, zones) {
   const rest = words.filter((w) => !names([w], zone.words));
   const far = (p) => !p.regions.some((r) => zone.regions.includes(r));
   if (Object.values(zones).some((z) => z !== zone && hints(rest, z.words))) return null;
-  // alone = 이름 하나에만 값을 정한 곳. 같은 도라도 다른 아는 곳(에버랜드·용인·가평 …)이 같이 적히면 한 곳이 아니다.
-  if (KNOWN_PLACES.some((p) => (zone.alone || far(p)) && hints(rest, p.words))) return null;
+  // alone = 이름 하나에만 값을 정한 곳. 도 이름 말고 다른 말이 하나라도 더 있으면(다른 곳·모르는 곳) 값을 내지 않고 운영자가 정한다.
+  if (zone.alone && !rest.every((w) => /^경기도?$/.test(w))) return null;
+  if (KNOWN_PLACES.some((p) => far(p) && hints(rest, p.words))) return null;
   return regionsOf(words).every((r) => zone.regions.includes(r)) ? hits[0] : null;
 }
 
@@ -320,6 +321,8 @@ function airportProduct(spec, data) {
   if (Object.values(AIRPORT_ZONES.ICN).filter((z) => names(wordsOf(other[0].place), z.words)).length > 1) return null;
   const zone = onlyZone(other[0].place, { ...AIRPORT_ZONES[code], ...SAME_FARE_ZONES[code] });
   const same = zone && SAME_FARE_ZONES[code] && SAME_FARE_ZONES[code][zone];
+  // 요금표에 줄이 없는 길은 두 곳만 오갈 때의 값이다. 메모에 무엇이든 적혔으면(들르는 곳일 수 있다) 운영자가 정한다.
+  if (same && String(data.notes || '').trim()) return null;
   const key = same ? same.fare : zone;
   const price = key && spec.airport_transfer_prices[key];
   return price ? { productType: `airport_${key.replace(/-/g, '_')}`, label: same ? same.label : price.name_ko } : null;

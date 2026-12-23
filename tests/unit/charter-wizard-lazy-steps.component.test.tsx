@@ -21,7 +21,7 @@ vi.mock('@/hooks/useQuoteCalculator', () => ({
     distanceSource: null,
   }),
 }));
-vi.mock('@/lib/charterRouteKm', () => ({ useCharterRouteKm: () => ({ routeKm: null, routeCoords: null }) }));
+vi.mock('@/lib/charterRouteKm', async (original) => ({ ...(await original<object>()), useCharterRouteKm: () => ({ routeKm: null, routeCoords: null }) }));
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
 vi.mock('@/hooks/useUserProfile', () => ({ useUserProfile: () => ({ profile: null }) }));
 vi.mock('@/hooks/useProfileContactSync', () => ({ useProfileContactSync: vi.fn() }));

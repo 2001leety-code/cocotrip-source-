@@ -35,8 +35,8 @@ import { resolveKm, resolveKmFromCoords } from '@/lib/calculatorDistance';
 import { calcSimpleByVehicle, tollEstimate } from '@/lib/calculator';
 import { calcTransferQuote, curatedStariaKRW, fourTierStariaKRW, stopsStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
 import { fareDestKey, fareOriginKey, roadKmRequest, roadKmStariaKrw } from '@/lib/charterFare';
-import { routeCoordsFromState, useRouteKm } from '@/lib/charterRouteKm';
-import { FAR_TRANSFER, airportRouteKrw, farRoadKm } from '../../api/_shared/far-fare.js';
+import { hasStops, routeCoordsFromState, useRouteKm } from '@/lib/charterRouteKm';
+import { airportRouteKrw, farRoadKm } from '../../api/_shared/far-fare.js';
 import { discountV2Enabled } from '@/lib/discountFlags';
 import { DISCOUNT_V2_MULTIDAY_PCT } from '@/lib/multidayQuote';
 import { MAX_CHARTER_DAYS, charterExtrasKrw, charterTripDays, withDerivedNight } from '@/lib/charterExtras';
@@ -311,8 +311,8 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
       // 결제가는 resolveProductType(charter_transfer)=calcTransferQuote 가 권위. 여기 vehicleChargeKRW 는
       // canAdvance(subtotalKRW>0) + displayKRW fallback 용. multiDayDiscount/lodging 미적용(transfer=숙박 없음).
       let kmT: number | null = null;
-      // 경유지가 있는데 그 길을 못 쟀다 → 곧장 가는 값을 대신 보여 주지 않는다(문의로).
-      const stopsUnmeasured = !(routeKm != null && routeKm > 0) && !!routeCoordsFromState(state);
+      // 경유지가 있는데 그 길을 못 쟀다(카드로 고른 곳은 좌표가 없어 잴 수 없다) → 곧장 가는 값을 대신 보여 주지 않는다(문의로).
+      const stopsUnmeasured = !(routeKm != null && routeKm > 0) && hasStops(state);
       // 경유지 경로 km 우선 (matrix 직선 대신 detour 반영).
       if (routeKm != null && routeKm > 0) { kmT = routeKm; distanceKm = routeKm; source = 'formula'; }
       const fareOrigin = fareOriginKey(state);
@@ -514,8 +514,8 @@ export function useQuoteCalculator(state: WizardState, routeKm?: number | null):
 
   const current = request && resolved?.request === request ? resolved : null;
   const roadKm = roadResult.routeKm;
-  // 도로 거리를 못 잰 먼 길은 좌표 어림으로 값을 내지 않는다(문의로). 가까운 길은 전부터 쓰던 어림 그대로.
-  const guess = coords && (!road?.needed || roadKm != null || (!roadResult.loading && coords.km <= FAR_TRANSFER.min_km)) ? coords.km : null;
+  // 재야 하는 길을 못 쟀으면 좌표 어림으로 값을 내지 않는다(문의로).
+  const guess = coords && (!road?.needed || roadKm != null) ? coords.km : null;
   const externalKm = guess ?? current?.km ?? null;
   const distanceSource: DistanceSourceLabel = matrixHit ? 'matrix' : roadKm != null ? 'road' : guess != null ? 'geocoding' : current?.source || null;
 

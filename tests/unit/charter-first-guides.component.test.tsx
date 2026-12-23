@@ -108,12 +108,22 @@ describe('airport → lodging guide', () => {
       view.unmount();
     }
     expect(show('ICN', '5:30')).toContain('₩157,200');
+    // 8명부터는 그 인원이 타는 차의 값과 이름(차터 화면과 같다), 16명부터는 개별 견적.
+    const group = (pax: number) => { const view = wrap(<AirportToLodgingGuide plan={{ input: { ...base, pax, arrival_time: '23:50' } } as never} />); const text = view.container.textContent || ''; view.unmount(); return text; };
+    expect(group(7)).toContain('₩157,200');
+    expect(group(10)).toContain('₩314,400');
+    expect(group(10)).toContain('Sprinter, up to 15 travelers');
+    expect(group(10)).not.toContain('Staria');
+    expect(group(16)).not.toMatch(/₩(131|157|262|314),/);
+    expect(group(16)).toContain('bus, quoted individually');
     for (const at of ['06:00', '14:00', '17:59']) { expect(show('ICN', at), at).toContain('₩131,000'); expect(show('ICN', at)).toContain('Night surcharge +20% (18:00–05:59)'); }
   });
   it('Korean at dawn → dawn line', () => {
     lang = 'ko';
     wrap(<AirportToLodgingGuide plan={{ input: { ...base, arrival_time: '23:50' } } as never} />);
     expect(screen.getByText(/7~9인승 코코트립 차량/)).toBeTruthy();
+    wrap(<AirportToLodgingGuide plan={{ input: { ...base, pax: 10, arrival_time: '23:50' } } as never} />);
+    expect(screen.getByText(/기사가 기다리는 스프린터\(최대 15명\)를 추천해요/)).toBeTruthy();
     lang = 'en';
   });
 });

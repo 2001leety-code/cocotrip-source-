@@ -6,8 +6,9 @@
 import { AIRPORTS_CATALOG, CITIES_CATALOG, DISTANCE_MATRIX, FARE_SPEC } from '@/data/charterPricing';
 import { normalizeDestinationToMatrixKey } from '@/components/charter/destinationKeyMap';
 import type { WizardState } from '@/components/charter/types';
-import { FAR_TRANSFER, farKmKrw, inSeoul } from '../../api/_shared/far-fare.js';
-import { routeCoordsFromState, type RouteCoord, type RouteCoords } from '@/lib/charterRouteKm';
+import { FAR_TRANSFER, farKmKrw } from '../../api/_shared/far-fare.js';
+import { inSeoul } from '../../api/_shared/seoul-area.js';
+import { hasStops, type RouteCoord, type RouteCoords } from '@/lib/charterRouteKm';
 import { fourTierStariaKRW } from '@/lib/transferQuote';
 
 const oneWay = (state: WizardState) => state.service === 'airport_transfer' || state.service === 'transfer';
@@ -54,7 +55,7 @@ const offMainland = (p: RouteCoord) => p.lat < 33.8 || p.lng > 130.5 || p.lng < 
  */
 export function roadKmRequest(state: WizardState): { needed: boolean; ends: RouteCoords | null } {
   const none = { needed: false, ends: null };
-  if (!oneWay(state) || (state.service === 'transfer' && routeCoordsFromState(state))) return none;
+  if (!oneWay(state) || (state.service === 'transfer' && hasStops(state))) return none;
   const origin = originPoint(state);
   const dest = point(state.destLng, state.destLat);
   if (!origin || !dest) return none;

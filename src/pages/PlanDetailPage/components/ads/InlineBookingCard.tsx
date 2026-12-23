@@ -33,6 +33,7 @@ import { Calendar, Users, Check, ChevronRight, Loader2 } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
 import { charterExtrasKrw, deriveNightFromPickup, charterAddonLabel } from '@/lib/charterExtras';
 import { toHHMM } from '@/lib/planArrivalTime';
+import { BUS_SUMMARY_HEAD, recommendVehicle, vehiclePassengerCap, VEHICLE_MULTIPLIER } from '@/components/charter/vehicleInfo';
 import { PayConsentNote } from '@/components/booking/PayConsentNote';
 import '@/styles/cream-booking.css';
 
@@ -163,6 +164,7 @@ const LABELS: Record<string, Record<string, string>> = {
     pickupLocation: '픽업 위치 / 호텔',
     pickupLocationPh: '예: 명동 롯데호텔, 종로구 ○○○',
     driverLang: '기사 언어',
+    sprinter: '스프린터(8~15명)',
   },
   en: {
     chooseOption: 'Pick an option below',
@@ -184,6 +186,7 @@ const LABELS: Record<string, Record<string, string>> = {
     pickupLocation: 'Pickup hotel / address',
     pickupLocationPh: 'e.g. Lotte Hotel Myeongdong',
     driverLang: 'Driver language',
+    sprinter: 'Sprinter (8–15 travelers)',
   },
   ja: {
     chooseOption: '以下から選択',
@@ -205,6 +208,7 @@ const LABELS: Record<string, Record<string, string>> = {
     pickupLocation: 'ピックアップ場所 / ホテル',
     pickupLocationPh: '例: 明洞ロッテホテル',
     driverLang: 'ドライバー言語',
+    sprinter: 'スプリンター（8〜15名）',
   },
   zh: {
     chooseOption: '请选择以下选项',
@@ -226,6 +230,7 @@ const LABELS: Record<string, Record<string, string>> = {
     pickupLocation: '接送地点 / 酒店',
     pickupLocationPh: '例: 明洞乐天酒店',
     driverLang: '司机语言',
+    sprinter: 'Sprinter（8–15人）',
   },
 };
 
@@ -242,6 +247,9 @@ export function InlineBookingCard({
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [date, setDate] = useState<string>(defaultDate || '');
   const [time, setTime] = useState<string>(toHHMM(defaultTime) || '10:00');
+  // 값은 마지막으로 맞게 고른 시각으로 센다 — 시각 칸을 비워도 밤 할증이 빠진 값이 되지 않는다(비어 있으면 결제는 멈춘다).
+  const [rateTime, setRateTime] = useState<string>(time);
+  const pickTime = (value: string) => { setTime(value); if (toHHMM(value)) setRateTime(value); };
   const [pax, setPax] = useState<number>(defaultPax);
   const [showPayment, setShowPayment] = useState(false);
 
@@ -261,12 +269,17 @@ export function InlineBookingCard({
   // fallback 통합. 위치 게이트 / 안내 모달 / 외부 토글 모두 제거 — 단순 button 렌더만.
 
   // 공항 차는 밤(18:00~05:59)에 20% 할증이 붙는다 — 차터 화면·서버(charter-extras)와 같은 규칙. 시각을 함께 보내 서버도 같은 값을 센다.
-  const nightOf = (opt: InlineBookingOption) => (/^airport_/.test(opt.productType)
-    ? charterExtrasKrw(opt.priceKRW, null, { night: deriveNightFromPickup(time) === true }) : null);
-  const priceOf = (opt: InlineBookingOption) => opt.priceKRW + (nightOf(opt)?.surchargeKRW || 0);
+  //   차는 인원으로 정한다: 7명까지 스타리아, 8~15명 스프린터(두 배), 그보다 많으면 개별 견적이라 여기서 값을 내지 않는다.
+  const car = recommendVehicle(pax);
+  const isAirport = (opt: InlineBookingOption) => /^airport_/.test(opt.productType);
+  const baseOf = (opt: InlineBookingOption) => (isAirport(opt) ? Math.round(opt.priceKRW * VEHICLE_MULTIPLIER[car]) : opt.priceKRW);
+  const nightOf = (opt: InlineBookingOption) => (isAirport(opt)
+    ? charterExtrasKrw(baseOf(opt), car, { night: deriveNightFromPickup(rateTime) === true }) : null);
+  const priceOf = (opt: InlineBookingOption) => baseOf(opt) + (nightOf(opt)?.surchargeKRW || 0);
+  const quoted = (opt: InlineBookingOption) => isAirport(opt) && car === 'bus';
   const selected = options.find((o) => o.productType === selectedKey);
-  const timed = !!selected && /^airport_/.test(selected.productType);
-  const canProceed = !!selected && !!date && !!userEmail && (!timed || deriveNightFromPickup(time) !== null);
+  const timed = !!selected && isAirport(selected);
+  const canProceed = !!selected && !!date && !!userEmail && !quoted(selected) && (!timed || deriveNightFromPickup(time) !== null);
 
   if (!options.length) return null;
 
@@ -316,13 +329,16 @@ export function InlineBookingCard({
                 {opt.detail && (
                   <p className="text-[13px] text-white/50 mt-0.5 truncate">{opt.detail}</p>
                 )}
-                {!!nightOf(opt)?.surchargeKRW && (
-                  <p className="text-[13px] text-white/65 mt-0.5">{charterAddonLabel('night', lang)} +{nightOf(opt)?.surchargePercent}% ({time})</p>
+                {isAirport(opt) && car === 'sprinter' && (
+                  <p className="text-[13px] text-white/65 mt-0.5">{L.sprinter} · {pax} {L.paxUnit}</p>
+                )}
+                {!quoted(opt) && !!nightOf(opt)?.surchargeKRW && (
+                  <p className="text-[13px] text-white/65 mt-0.5">{charterAddonLabel('night', lang)} +{nightOf(opt)?.surchargePercent}% ({rateTime})</p>
                 )}
               </div>
               <div className="flex items-center gap-2 shrink-0 ml-3">
                 <span className={`text-sm font-bold ${a.text}`}>
-                  ₩{priceOf(opt).toLocaleString('ko-KR')}
+                  {quoted(opt) ? BUS_SUMMARY_HEAD[lang] : `₩${priceOf(opt).toLocaleString('ko-KR')}`}
                 </span>
                 {sel && <Check className={`w-4 h-4 ${a.text}`} />}
               </div>
@@ -349,7 +365,7 @@ export function InlineBookingCard({
               <input
                 type="time"
                 value={time}
-                onChange={(e) => setTime(e.target.value)}
+                onChange={(e) => pickTime(e.target.value)}
                 className="w-[80px] px-2.5 py-2 rounded-lg bg-white/[0.04] border border-white/[0.08] text-white text-xs outline-none focus:border-white/25 [color-scheme:dark]"
               />
             </div>
@@ -364,7 +380,7 @@ export function InlineBookingCard({
               onChange={(e) => setPax(Number(e.target.value))}
               className="w-full px-2.5 py-2 rounded-lg bg-white/[0.04] border border-white/[0.08] text-white text-xs outline-none focus:border-white/25 [color-scheme:dark]"
             >
-              {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
+              {Array.from({ length: Math.max(timed ? vehiclePassengerCap('sprinter') : 12, pax) }, (_, i) => i + 1).map((n) => (
                 <option key={n} value={n}>{n} {L.paxUnit}</option>
               ))}
             </select>
@@ -493,14 +509,17 @@ export function InlineBookingCard({
               dateStart={date}
               dateEnd={date}
               priceKRW={priceOf(selected)}
-              pickupTime={timed ? time : undefined}
+              pickupTime={timed ? rateTime : undefined}
+              vehicle={timed ? car : undefined}
+              vehicleType={timed ? car : undefined}
+              disabled={!canProceed}
               expectedUSD={selected.expectedUSD}
               lang={lang}
               pickupLocation={pickupAddress || selected.label}
               memo={(() => {
                 // batch 9 (B9-11/12/13): memo 에 추가 입력 정보 통합 — 운영자 어드민에서
                 // 한 줄로 모든 정보 확인 가능. extraFields 미설정 시 기존 동작과 동일.
-                const lines = [`Inline booking from plan ${planId || ''} — ${title}`, `Time: ${time}`];
+                const lines = [`Inline booking from plan ${planId || ''} — ${title}`, `Time: ${timed ? rateTime : time}`];
                 if (showAirport) {
                   if (terminal) lines.push(`Terminal: ${terminal}`);
                   if (flightNumber) lines.push(`Flight: ${flightNumber}`);

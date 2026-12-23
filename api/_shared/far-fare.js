@@ -1,3 +1,5 @@
+import { inSeoul } from './seoul-area.js';
+
 /**
  * 먼 곳 편도 요금 — 화면(src)과 결제 서버(api)가 같이 쓰는 한 벌. 값도 셈도 여기 하나다(요금표 사본은 부르는 쪽이 spec 으로 준다).
  *
@@ -82,11 +84,6 @@ export function airportRouteKrw(spec, originKey, destKey) {
   const krw = far || near;
   if (krw == null || originKey !== 'GMP') return krw;
   return Math.min(krw, airportRouteKrw(spec, 'ICN', destKey) || krw);
-}
-
-/** 서울 안의 좌표인가 — 주소로 넣은 출발지가 서울인지 화면과 서버가 똑같이 본다. */
-export function inSeoul(point) {
-  return !!point && point.lat >= 37.42 && point.lat <= 37.7 && point.lng >= 126.76 && point.lng <= 127.19;
 }
 
 /**
