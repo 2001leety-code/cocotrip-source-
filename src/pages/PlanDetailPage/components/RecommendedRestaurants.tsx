@@ -113,8 +113,8 @@ export function RecommendedRestaurants({
     buckets = [{ tag: 'general', list: items || [] }];
   }
 
-  // If every bucket is empty, render nothing (matches old null-return behaviour).
-  const hasAny = buckets.some((b) => b.list && b.list.length > 0);
+  // Nothing to say → render nothing. An empty dietary bucket still shows its "none yet" line.
+  const hasAny = buckets.some((b) => (b.list && b.list.length > 0) || b.tag !== 'general');
   if (!hasAny) return null;
 
   const isKo = language === 'ko';

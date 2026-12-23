@@ -25,6 +25,7 @@ import { getLocaleSync, type Language } from '@/i18n';
 import { getPlanDetailDict } from '../types';
 import type { PlanDocument, RecommendedRestaurant } from '../types';
 import { formatBudgetDay } from './budgetDayLabel';
+import { recommendedForDiets, savedPlanDiets } from '../../../../api/_shared/diet-dishes.js';
 
 const CATEGORY_ICON: Record<string, string> = {
   food: '🍽️',
@@ -306,8 +307,8 @@ export function planToMarkdown(
   }
 
   // ── Recommended Restaurants (must-visit) ─────────────────────────────
-  const rr = it.recommended_restaurants;
-  if (rr && typeof rr === 'object') {
+  const rr = recommendedForDiets(it.recommended_restaurants, savedPlanDiets(plan.input));
+  if (rr && typeof rr === 'object' && Object.values(rr).some((list) => (Array.isArray(list) ? list.length > 0 : Boolean(list)))) {
     out.push(`## 🍴 ${L.restaurants}`);
     out.push('');
     for (const [bucket, list] of Object.entries(rr as Record<string, unknown[]>)) {

@@ -88,3 +88,20 @@ export function savedPlanDiets(input) {
   );
   return [...dietaryRestrictions, ...new Set(foodStyles)];
 }
+
+/**
+ * "근처 추천 식당" 목록에서 식이 손님에게 보이면 안 되는 묶음을 뺀다. `general`(과 옛 한 줄 목록)은 고깃집·횟집이
+ * 섞인 일반 식당이라, 할랄·비건·채식 손님에게는 자기 식이 묶음만 남긴다. 이미 저장된 일정에도 들어 있어 화면·PDF·
+ * 내보내기·공개 보기가 모두 이 함수를 거친다.
+ * @template T
+ * @param {T} recs itinerary.recommended_restaurants
+ * @param {unknown} diets savedPlanDiets(plan.input) 같은 식이 목록
+ * @returns {T}
+ */
+export function recommendedForDiets(recs, diets) {
+  if (!recs || typeof recs !== 'object' || !Array.isArray(diets) || !diets.some((d) => safetyDietName(d))) return recs;
+  /** @type {any} */
+  const own = Array.isArray(recs) ? {} : { ...recs };
+  delete own.general;
+  return own;
+}

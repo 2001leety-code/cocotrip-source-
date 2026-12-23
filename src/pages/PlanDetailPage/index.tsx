@@ -63,6 +63,7 @@ import { getPlanDocumentStatus } from './lib/planStats';
 import type { PlanDocument } from './types';
 import { getPlanDetailUI, getPlanDetailDict } from './types';
 import { MustVisitPanel } from './components/MustVisitPanel';
+import { recommendedForDiets, savedPlanDiets } from '../../../api/_shared/diet-dishes.js';
 import type { WizardDict } from '@/components/WizardForm/types';
 import { DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
@@ -692,14 +693,14 @@ export default function PlanDetailPage() {
         {/* Must-visit restaurants (DB-derived, backend `pickRecommendedRestaurantsByStyle`).
            Accepts both legacy array shape and new per-style map { general, vegan?, halal? }. */}
         {plan?.itinerary?.recommended_restaurants && (() => {
-          const recs = plan.itinerary.recommended_restaurants;
+          const recs = recommendedForDiets(plan.itinerary.recommended_restaurants, savedPlanDiets(plan.input));
           const isArr = Array.isArray(recs);
           const isMap = !isArr && recs && typeof recs === 'object';
           const hasContent = isArr
             ? recs.length > 0
             : isMap
-              ? Object.values(recs as Record<string, unknown>).some(
-                  (v) => Array.isArray(v) && v.length > 0,
+              ? Object.entries(recs as Record<string, unknown>).some(
+                  ([tag, v]) => Array.isArray(v) && (v.length > 0 || tag !== 'general'),
                 )
               : false;
           if (!hasContent) return null;

@@ -53,8 +53,8 @@ beforeEach(() => {
     // 두 칸에 나눠 저장된 일정: 취향 칸에는 비건이 없고 정식 칸에만 있다.
     input: { language: 'en', area: 'seoul', regions: ['seoul'], arrival_rest_day: false, dietary: ['Seafood', 'Street'], dietaryRestrictions: ['Vegan'] },
     itinerary: { days: [
-      { day: 1, stops: [place('합성박물관', 1), food(vegan(1)), place('합성공원', 3)] },
-      { day: 2, stops: [place('합성미술관', 1), food(vegan(2)), place('합성시장', 3)] },
+      { day: 1, city: 'Seoul', stops: [place('합성박물관', 1), food(vegan(1)), place('합성공원', 3)] },
+      { day: 2, city: 'Seoul', stops: [place('합성미술관', 1), food(vegan(2)), place('합성시장', 3)] },
     ] },
   };
 });
@@ -82,7 +82,7 @@ describe('저장된 일정 수정 — 어느 칸에 저장된 식이도 끝까�
   });
 
   it('하루 전체 바꾸기: 블록을 고를 때 식이를 넘기고, 맞지 않는 식당이 들어오면 저장하지 않는다', async () => {
-    fx.newDay = { stops: [place('합성전망대', 1), food(BBQ), place('합성거리', 3)] };
+    fx.newDay = { city: 'Seoul', stops: [place('합성전망대', 1), food(BBQ), place('합성거리', 3)] };
     const r = await modify('Day 1 강남');
     expect(fx.dietaryRequired).toContain('Vegan');
     expect(r.statusCode).toBe(422);
@@ -91,7 +91,7 @@ describe('저장된 일정 수정 — 어느 칸에 저장된 식이도 끝까�
   });
 
   it('겹친 식당 바꾸기: 다른 날과 같은 식당이 들어오면 비건 식당으로만 바뀐다', async () => {
-    fx.newDay = { stops: [place('합성전망대', 1), food(vegan(2)), place('합성거리', 3)] };
+    fx.newDay = { city: 'Seoul', stops: [place('합성전망대', 1), food(vegan(2)), place('합성거리', 3)] };
     expect((await modify('Day 1 강남')).statusCode).toBe(200);
     const [first, second] = foods().map((d: string[]) => d[0]);
     expect(first).not.toBe(second);
@@ -121,7 +121,7 @@ describe('식이 칸 읽기 규칙', () => {
   });
 
   it('무료 미리보기: 옛 링크의 비건도 식당 확인에 쓰인다', () => {
-    const intent = normalizeQuickPreviewIntent({ regions: ['seoul'], dietPrefs: ['Vegan', 'Street'], bucketDishes: ['kfc', 'bibimbap'] });
+    const { intent } = normalizeQuickPreviewIntent({ regions: ['seoul'], dietPrefs: ['Vegan', 'Street'], bucketDishes: ['kfc', 'bibimbap'] });
     expect(intent).toMatchObject({ dietaryRestrictions: ['Vegan'], dietPrefs: ['Street'], bucketDishes: ['bibimbap'] });
   });
 });

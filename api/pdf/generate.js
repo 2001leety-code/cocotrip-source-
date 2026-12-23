@@ -24,6 +24,7 @@ import {
   buildRecommendedRestaurantsSection, buildBudgetTableHtml, pdfCategoryBar, pdfLabels,
 } from '../_shared/pdf-sections.js';
 import { pdfFontFamily, pdfLang } from '../_shared/pdf-fonts.js';
+import { recommendedForDiets, savedPlanDiets } from '../_shared/diet-dishes.js';
 
 // 일반 사용자 ID token 검증 (admin 비교 X — 본인 plan 소유자만 통과)
 // firebase-admin.js의 initAdminDb를 재사용해 multi-source env credential 지원:
@@ -365,7 +366,7 @@ export function buildPlanHtml(plan) {
 
   // ── P193 SAFETY: 추천 식당(할랄/비건) ──────────────────────────────────────
   // 무슬림/비건 손님이 받는 PDF 에 식이제한 식당이 0건이 되지 않게 한다.
-  body += buildRecommendedRestaurantsSection(it, lang, C);
+  body += buildRecommendedRestaurantsSection({ recommended_restaurants: recommendedForDiets(it.recommended_restaurants, savedPlanDiets(plan.input)) }, lang, C);
 
   // ── P209: Departure Guide 섹션 ──────────────────────────────────────────────
   // client pdfGenerator.ts L1030-1066 의 Pure HTML Port.

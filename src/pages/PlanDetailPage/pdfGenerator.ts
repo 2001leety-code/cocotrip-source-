@@ -15,6 +15,7 @@
 import { toast } from 'sonner';
 import { formatKRW } from './constants';
 import { normalizeRecommendedItem } from '@/types/plan';
+import { recommendedForDiets, savedPlanDiets } from '../../../api/_shared/diet-dishes.js';
 import { track as posthogTrack } from '@/lib/posthog';
 import { openBlobSafely } from '@/lib/openBlobSafely';
 import { formatBudgetDay } from './lib/budgetDayLabel';
@@ -146,8 +147,8 @@ export function buildRecommendedRestaurantsSection(
     }
   }
 
-  // Return '' if all buckets empty
-  const hasAny = buckets.some((b) => b.list.length > 0);
+  // Return '' if there is nothing to say — an empty dietary bucket still prints its "none yet" line.
+  const hasAny = buckets.some((b) => b.list.length > 0 || b.style !== 'general');
   if (!hasAny) return '';
 
   // 4-lang labels
@@ -1194,7 +1195,7 @@ export async function generatePDF(
   // \uBB34\uC2AC\uB9BC/\uBE44\uAC74 \uC678\uAD6D\uC778 visitor PDF \uC5D0 \uC2DD\uC774\uC81C\uD55C \uC2DD\uB2F9 \uC815\uBCF4 0\uAC74 \uC704\uD5D8 \uC81C\uAC70.
   // buildRecommendedRestaurantsSection \uC740 itinerary.recommended_restaurants \uAC00 \uC5C6\uC73C\uBA74 '' \uBC18\uD658.
   const recRestHtml = buildRecommendedRestaurantsSection(
-    it as unknown as Record<string, unknown>,
+    { recommended_restaurants: recommendedForDiets((it as unknown as Record<string, unknown>).recommended_restaurants, savedPlanDiets(plan.input)) },
     lang,
     uiDict,
     C,
