@@ -551,7 +551,7 @@ describe('B-CHT10 — PayPal 4 공항 확대 (Staria payable=true)', () => {
     expect(resolved.priceKRW).toBe(110000);
   });
 
-  it('GMP + gimpo-seoul-central + Staria → payable=true (₩123,000 = 90,000 + 캡틴 33,000)', () => {
+  it('GMP + gimpo-seoul-central + Staria → payable=true (₩140,000 = 107,000 + 캡틴 33,000)', () => {
     const resolved = resolveProductType({
       ...baseState,
       vehicle: 'staria',
@@ -560,10 +560,10 @@ describe('B-CHT10 — PayPal 4 공항 확대 (Staria payable=true)', () => {
       destinationKey: 'gimpo-seoul-central',
     });
     expect(resolved.payable).toBe(true);
-    expect(resolved.priceKRW).toBe(123000); // 90,000 + 캡틴 33,000
+    expect(resolved.priceKRW).toBe(140000); // 107,000 + 캡틴 33,000
   });
 
-  it('CJU + jeju-metro + Staria → payable=true (₩105,800 = 72,800 + 캡틴 33,000)', () => {
+  it('CJU + jeju-metro + Staria → payable=true (₩167,000 = 134,000 + 캡틴 33,000)', () => {
     const resolved = resolveProductType({
       ...baseState,
       vehicle: 'staria',
@@ -572,10 +572,10 @@ describe('B-CHT10 — PayPal 4 공항 확대 (Staria payable=true)', () => {
       destinationKey: 'jeju-metro',
     });
     expect(resolved.payable).toBe(true);
-    expect(resolved.priceKRW).toBe(105800); // 72,800 + 캡틴 33,000
+    expect(resolved.priceKRW).toBe(167000); // 134,000 + 캡틴 33,000
   });
 
-  it('ICN + seoul-central + Staria → ₩157,800 (124,800 + 캡틴 33,000)', () => {
+  it('ICN + seoul-central + Staria → ₩164,000 (131,000 + 캡틴 33,000)', () => {
     const resolved = resolveProductType({
       ...baseState,
       vehicle: 'staria',
@@ -584,7 +584,7 @@ describe('B-CHT10 — PayPal 4 공항 확대 (Staria payable=true)', () => {
       destinationKey: 'seoul-central',
     });
     expect(resolved.payable).toBe(true);
-    expect(resolved.priceKRW).toBe(157800); // 124,800 + 캡틴 33,000
+    expect(resolved.priceKRW).toBe(164000); // 131,000 + 캡틴 33,000
   });
 
   it('PUS + 등재 안된 destinationKey → payable=false (가드 유지)', () => {
@@ -795,7 +795,7 @@ describe('B-CHT13 — Pickup/Transfer Formula 1 (4-tier)', () => {
 
 // ─────────────────────────────────────────────────────────
 // B-CHT14: ICN → 명동 55km (서울 시내) → ₩122K
-//   매트릭스 priceKRW=124,800 우선이라 formula 직접 호출로 검증
+//   매트릭스 priceKRW=131,000 우선이라 formula 직접 호출로 검증
 // ─────────────────────────────────────────────────────────
 
 describe('B-CHT14 — ICN 도심 단거리 Formula 검증', () => {

@@ -10,7 +10,7 @@
 //     icon={<Plane />}
 //     accent="amber"        // 카드 컬러 (amber/violet/teal)
 //     options={[
-//       { productType: 'airport_seoul_central', label: '서울 도심', priceKRW: 124800 },
+//       { productType: 'airport_seoul_central', label: '서울 도심', priceKRW: 131000 },
 //       ...
 //     ]}
 //     defaultDate={input.startDate}

@@ -147,13 +147,13 @@ const web = (state: any) => {
 
 describe('견적 = 웹 손님 화면 총액', () => {
   it('인천공항 ↔ 명동·강남: 낮과 야간(18:00~05:59 +20%)', () => {
-    expect(krw({})).toBe(124_800);
+    expect(krw({})).toBe(131_000);
     expect(krw({ 출발: '인천공항', 도착: '강남역' })).toBe(145_600);
-    for (const 도착 of ['인천공항 T2', '인천 국제공항 제1여객터미널', '인천공항 2터미널 3층 5번 출구', 'ICN']) expect(krw({ 도착 }), 도착).toBe(124_800);
-    expect(krw({ 시각: '17:59' })).toBe(124_800);
-    expect(krw({ 시각: '18:00' })).toBe(149_760);
-    expect(krw({ 시각: '05:59' })).toBe(149_760);
-    expect(krw({ 시각: '06:00' })).toBe(124_800);
+    for (const 도착 of ['인천공항 T2', '인천 국제공항 제1여객터미널', '인천공항 2터미널 3층 5번 출구', 'ICN']) expect(krw({ 도착 }), 도착).toBe(131_000);
+    expect(krw({ 시각: '17:59' })).toBe(131_000);
+    expect(krw({ 시각: '18:00' })).toBe(157_200);
+    expect(krw({ 시각: '05:59' })).toBe(157_200);
+    expect(krw({ 시각: '06:00' })).toBe(131_000);
   });
 
   it('공항 구역 전부 × 차종 × 낮·밤 × 옵션이 웹 화면 함수(resolveProductType)와 같다', () => {
@@ -282,7 +282,7 @@ describe('빠른예약 — 봇 길', () => {
     const text = bot('sendMessage')[0].text;
     expect(text).toContain(`👤 ${FILL.손님}  ${FILL.연락처}`);
     expect(text).toContain('테스트 호텔 &lt;3층&gt;');
-    expect(text).toContain('₩164,800 (서울 도심 (명동·홍대·종로·용산))'); // 124,800 + 피켓·카시트 20,000씩
+    expect(text).toContain('₩171,000 (서울 도심 (명동·홍대·종로·용산))'); // 131,000 + 피켓·카시트 20,000씩
     expect(m.ai).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
     noLeak();
@@ -364,7 +364,7 @@ describe('빠른예약 — 봇 길', () => {
     expect(all[0][0]).toMatch(/^bookings\/ADMIN-QUICK-\d+$/);
     expect(all[0][1]).toMatchObject({
       status: 'confirmed', productType: 'airport_transfer', vehicleType: 'staria_9', tourDate: '2027-01-03', pickupTime: '14:00',
-      customerName: FILL.손님, customerPhone: FILL.연락처, paxCount: 3, luggageTotal: 3, estimateKRW: 164_800, amountUSD: 122, memo: FILL.메모,
+      customerName: FILL.손님, customerPhone: FILL.연락처, paxCount: 3, luggageTotal: 3, estimateKRW: 171_000, amountUSD: 127, memo: FILL.메모,
     });
     expect(all[0][1]).not.toHaveProperty('customerNameEn');
     expectCleared();

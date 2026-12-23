@@ -44,7 +44,7 @@ describe('calculateQuote — matrix priceKRW 우선 (airport_transfer)', () => {
     expect(q!.source).toBe('matrix');
   });
 
-  it('ICN→서울 시내: ICN→SEL_METRO priceKRW 124,800', () => {
+  it('ICN→서울 시내: ICN→SEL_METRO priceKRW 131,000', () => {
     const q = calculateQuote({
       ...baseState,
       service: 'airport_transfer',
@@ -54,8 +54,8 @@ describe('calculateQuote — matrix priceKRW 우선 (airport_transfer)', () => {
       startTime: '14:00',
     });
     expect(q).not.toBeNull();
-    // staria 7인 캡틴 +33,000: 124,800 + 33,000 = 157,800.
-    expect(q!.subtotalKRW).toBe(157_800);
+    // staria 7인 캡틴 +33,000: 131,000 + 33,000 = 164,000.
+    expect(q!.subtotalKRW).toBe(164_000);
     expect(q!.source).toBe('matrix');
   });
 

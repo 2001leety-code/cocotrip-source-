@@ -12,6 +12,7 @@
 // 카카오 택시 등 브랜드명 X — 일반 명칭 "택시" 사용.
 import { Train, Bus, Car, Sparkles, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { AIRPORT_TRANSFER_PRICES } from '@/data/charterPricing';
 import { useLanguage } from '@/hooks/useLanguage';
 import type { PlanDocument } from '../types';
 import { BRAND } from '@/lib/design-tokens';
@@ -140,7 +141,7 @@ function getOptions(lang: Lang, heavyLoad: boolean, dawn: boolean): TransportOpt
       icon: Car,
       iconColor: '#EA537E',
       durationMin: 60,
-      priceKRW: 124800,
+      priceKRW: AIRPORT_TRANSFER_PRICES['seoul-central'].priceKRW,
       emphasis: charterFirst ? 'recommended' : undefined,
       noteKey: 'cocotrip_note',
       ctaTo: '/charter',
