@@ -346,7 +346,7 @@ export function trackRemovedStops(itinerary) {
     for (const day of days) {
       const now = new Set(day?.stops || []);
       for (const stop of now) {
-        if (stop?.transit_from_prev && cameFrom.has(stop) && !now.has(cameFrom.get(stop))) stop.transit_from_prev._from_removed = true;
+        if (stop?.transit_from_prev && cameFrom.has(stop) && !now.has(cameFrom.get(stop))) stop.transit_from_prev = { ...stop.transit_from_prev, _from_removed: true };
       }
     }
   };
