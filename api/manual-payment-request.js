@@ -35,6 +35,7 @@ import { notify } from './_shared/notify.js';
 import { confirmBookingAsPaid } from './_shared/booking-confirm.js';
 import { cleanPickupText } from './_shared/booking-contact.js';
 import { isConcertVanProduct } from './_shared/concert-van.js';
+import { isOldTourCardOrder } from './_shared/day-tour-cards.js';
 import { checkIpRateLimit, getClientIp } from './_shared/ip-rate-limit.js';
 import { USD_TO_KRW } from './_shared/exchange-rate.js';
 import { isPrepayCheckedProduct, checkPlannerOrderInput, normalizePrepayInput, checkPrepayCoverage, loadPrepayFoodIndex, prepaySnapshotFields } from './_shared/prepay-coverage.js';
@@ -331,6 +332,8 @@ export default async function handler(req, res) {
         `<b>예약번호:</b> <code>${bookingRef}</code>`,
         `<b>상품:</b> ${productType}`,
         `<b>금액:</b> ₩${krw.toLocaleString('ko-KR')} ($${priceUSD || (krw / USD_TO_KRW).toFixed(2)} USD)`,
+        // 이미 보낸 돈이라 신고는 받는다. 단양·경주 값이 바뀌기 전에 열어 둔 화면일 수 있다고만 알린다(2026-12-24).
+        isOldTourCardOrder(body) ? '⚠️ 값이 바뀌기 전에 열어 둔 화면에서 왔습니다. 어느 투어인지와 지금 값을 확인하세요.' : null,
         `<b>인원:</b> ${Number(passengers) || 1}명`,
         dateStart ? `<b>날짜:</b> ${dateStart}${dateEnd && dateEnd !== dateStart ? ` ~ ${dateEnd}` : ''}` : null,
         `<b>이메일:</b> ${customerEmail}`,
