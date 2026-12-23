@@ -335,6 +335,9 @@ export default async function handler(req, res) {
         // 이미 보낸 돈이라 신고는 받는다. 단양·경주 값이 바뀌기 전에 열어 둔 화면일 수 있다고만 알린다(2026-12-24).
         isOldTourCardOrder(body) ? '⚠️ 값이 바뀌기 전에 열어 둔 화면에서 왔습니다. 어느 투어인지와 지금 값을 확인하세요.' : null,
         `<b>인원:</b> ${Number(passengers) || 1}명`,
+        // 화면이 QR 을 내는 상품(날짜 없는 AI 플래너) 말고는 모두 알린다 — 옛 화면은 투어·차터·공항 신고에 날짜를 보내지 않기도 했다.
+        /^ai[-_]planner/.test(String(productType)) ? null
+          : `⚠️ <b>날짜 예약은 QR 송금을 더 받지 않습니다.</b> 예전에 열어 둔 화면에서 보낸 신고일 수 있으니, ${dateStart ? '입금과 그날 운행이 되는지' : '입금과 날짜를(신고에 날짜가 없습니다)'} 먼저 확인하세요`,
         dateStart ? `<b>날짜:</b> ${dateStart}${dateEnd && dateEnd !== dateStart ? ` ~ ${dateEnd}` : ''}` : null,
         `<b>이메일:</b> ${customerEmail}`,
         customerPhone ? `<b>연락처:</b> ${customerPhone}` : null,

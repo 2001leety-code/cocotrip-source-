@@ -12,10 +12,12 @@ import { fileURLToPath } from 'url';
 import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { isPastCutoff, getCutoffHours } from './_shared/booking-cutoff.js';
 import { isClosedDay } from './_shared/closed-days.js';
+import { blockedTripStart } from './_shared/day-blocks.js';
 import { checkAiPlannerCouponPolicy, isAiPlannerProduct } from './_shared/ai-planner-policy.js';
 import { checkPlannerOrderInput, normalizePrepayInput, loadPrepayFoodIndex, prepaySnapshotFields, isPrepayCheckedProduct } from './_shared/prepay-coverage.js';
 import { acquireSlotLock, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
+import { exceededGuestCap, OVER_CAPACITY_CODE, overCapacityText } from '../src/lib/passengerCap.js';
 import { resolveMultiDayCheckoutKrw, multiDayListBaseKrw, captainPremiumKrw, packageVehicleKrw } from './_shared/charter-multiday-price.js';
 import { verifyCouponForCharge } from './_shared/coupon-charge.js';
 import { featureEnabled } from './_shared/feature-flag.js';
@@ -272,6 +274,16 @@ export default async function handler(req, res) {
       durationDays = undefined;
     }
 
+    // 2026-12-23 운영자: 손님은 스타리아 7인승 6명, 9인승 7명까지, 8명부터 스프린터. 새 주문만 본다 —
+    //   이미 만든 주문의 결제 확정·변경·환불은 이 검사를 부르지 않는다(8~9명으로 받은 예약은 그대로).
+    //   공연 전용 밴은 위에서 자기 규칙(1~7명)으로 이미 봤다.
+    const overCap = van ? null : exceededGuestCap({ productType, vehicle: body.vehicle, passengers });
+    if (overCap !== null) {
+      console.warn('[createPaypalOrder] party over the vehicle cap → no PayPal order:', { productType, cap: overCap });
+      res.writeHead(400, JSON_CORS);
+      return res.end(JSON.stringify(_err(overCapacityText(language), OVER_CAPACITY_CODE)));
+    }
+
     // 🔴 2026-12-22 결제 기록(KNOWN-RISKS 14번): 이 브라우저가 같은 상품을 이미 결제했으면 새 주문 전에 한 번 묻는다(막지 않는다).
     //   위의 안 끝난 결제 막기가 먼저다. 묻는 화면(askPaidSame)만 묻고, "한 번 더 예약"은 서버가 준 확인값(paidSameAck)을 붙여 다시 온다.
     //   읽지 못하면 주문을 만들지 않는다(돈은 아직 안 움직였다, 다시 시도 안전).
@@ -337,6 +349,13 @@ export default async function handler(req, res) {
       console.warn('[createPaypalOrder] closed day refused:', { productType, dateStart });
       res.writeHead(410, JSON_CORS);
       return res.end(JSON.stringify(_err('This tour does not run on that date. Please pick another day.', 'DATE_UNAVAILABLE')));
+    }
+
+    // 운영 달력에서 전체 마감한 날 — 투어와 차터 모두 팔지 않는다(디지털 상품은 날짜를 타지 않는다).
+    if (!isAiPlanner && await blockedTripStart(initAdminDb('createPaypalOrder-day-blocks'), { dateStart, bookingDate: body.bookingDate, dateEnd, durationDays })) {
+      console.warn('[createPaypalOrder] blocked day refused:', { productType, dateStart, dateEnd });
+      res.writeHead(410, JSON_CORS);
+      return res.end(JSON.stringify(_err('We are not taking bookings for that date. Please pick another day.', 'DATE_UNAVAILABLE')));
     }
 
     // P314 (2026-05-30): sandbox e2e 토글. resolveIsSandbox 이중 가드 (VERCEL_ENV !==
@@ -712,6 +731,8 @@ export default async function handler(req, res) {
         durationDays: durationDays || null,
         dateStart: dateStart || null,
         dateEnd: dateEnd || null,
+        // 청구 직전에 운영 달력을 다시 볼 날짜(시간대 예약은 dateStart 없이 이 칸만 올 수 있다).
+        bookingDate: typeof body.bookingDate === 'string' ? body.bookingDate.slice(0, 10) || null : null,
         // 🔴 P0-2: 추정가 정산조건 동의 근거(동의 여부·정책 버전·**서버 시각**). 이 스냅샷이
         //   결제 provenance 의 단일 근거이므로, 동의도 같은 문서에 남긴다.
         estimateConsent: estimateConsentRecord,

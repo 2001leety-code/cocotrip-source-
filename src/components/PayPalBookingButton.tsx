@@ -17,6 +17,7 @@ import { formatPrice } from '@/lib/exchange-rate';
 import { discountV2Enabled } from '@/lib/discountFlags';
 import { charterOptionsBody } from '@/lib/charterExtras';
 import { tourSlotBody, SLOT_REJECT_LABELS } from '@/lib/tourSlotBooking';
+import { OVER_CAPACITY_CODE, overCapacityText } from '@/lib/passengerCap.js';
 import { fillPrice } from '@/lib/aiPlannerPrice';
 import { charterCheckoutExpectedUsd, charterUsdFromKrw } from '@/lib/charterUsd';
 import { GuestSignupNudge } from '@/components/GuestSignupNudge';
@@ -27,6 +28,7 @@ import { snapshotPickup, pickupForOrder, type PickupSnapshot, type PickupRide } 
 import { ConfirmedPickupRows } from './ConfirmedPickupRows';
 import { customerThemeClass } from '@/lib/customerNight';
 import '@/styles/cream-booking.css';
+import { dayClosedCopy } from '@/lib/dayBlocks';
 import { resolvePrepayErrorMessage, resolveCaptureErrorMessage } from '@/pages/PlannerPage/hooks/errorMessages';
 import { auth as firebaseAuth } from '@/lib/firebase-auth';
 import { readEstimateConsentUpdate, type EstimateConsentUpdate } from '@/lib/estimateConsent';
@@ -35,6 +37,13 @@ import { readAiCheckoutScope, rememberAiCheckoutScope, newAiCheckoutAttemptId, t
 
 // SDK 차단·로드 실패 시 fallback — paypal.me QR (외부 redirect, paypalobjects.com 무관).
 // lazy import 로 첫 paint 영향 0.
+/** 날짜 예약에서 PayPal 창이 열리지 않을 때 — 결제할 다른 길은 없으니 연락할 곳을 알려 준다. */
+const PAY_HELP = {
+  ko: '결제 창이 열리지 않으면 WhatsApp으로 문의해 주세요',
+  en: 'Payment not opening? Contact us on WhatsApp',
+  ja: '決済画面が開かない場合は、WhatsAppでお問い合わせください',
+  zh: '如果付款窗口无法打开，请通过 WhatsApp 联系我们',
+} as const;
 const PayPalQrPanel = lazy(() =>
   import('./PayPalQrPanel').then((m) => ({ default: m.PayPalQrPanel })),
 );
@@ -399,7 +408,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       remember({ orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, authRequired: true, productType }); setShowPaypal(false); setRateInfo(null); return;
     }
     // A fresh answer was put into the guest's language by onApprove already; a later check brings the reason along.
-    const refusal = outcome.kind === 'not_captured' && !fresh && !qrSession && resolvePrepayErrorMessage(outcome.code, p.prepayErrors as Record<string, string> | undefined);
+    const refusal = outcome.kind === 'not_captured' && !fresh && !qrSession
+      && (outcome.code === 'DATE_UNAVAILABLE' ? dayClosedCopy(lang) : resolvePrepayErrorMessage(outcome.code, p.prepayErrors as Record<string, string> | undefined));
     if (outcome.kind === 'not_captured') {
       clearRecovery(orderID); setShowPaypal(false); buttonsRendered.current = false;
       const own = (p.vanErrors as Record<string, string> | undefined)?.[outcome.code || ''];
@@ -453,6 +463,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   // SDK 차단/로드 실패 시 사용자가 paypal.me QR fallback 으로 전환 가능. error 발생 시
   // [QR 로 결제] 버튼 노출 → 클릭 시 PayPalQrPanel 렌더.
   const [useFallback, setUseFallback] = useState(false);
+  // 날짜가 있는 예약(투어·차터·공항)은 QR 송금을 내지 않는다(운영자 2026-12-24): QR 은 서버를 거치지 않아 막은 날에도 송금이 된다. 날짜 없는 AI 플래너만 낸다.
+  const qrOffered = /^ai[-_]planner/.test(productType);
   const [qrDiscountCleared, setQrDiscountCleared] = useState(false);
   // Keep the reporting reference after a QR link may already have been paid.
   const [qrSession, setQrSession] = useState<{ bookingRef: string } | null>(null);
@@ -868,7 +880,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           //   conversions for an unconfirmed booking, failure would invite a second payment (double charge).
           //   Only a durable finalized answer for THIS orderID is success; fetch/JSON exceptions stay pending.
           if (json.code === 'PAYMENT_NOT_CAPTURED' && json.paymentStatus === 'NOT_CAPTURED' && json.orderID === data.orderID) {
-            const hint = resolvePrepayErrorMessage(json.preCaptureCode, p.prepayErrors as Record<string, string> | undefined);
+            const hint = json.preCaptureCode === 'DATE_UNAVAILABLE' ? dayClosedCopy(lang) : resolvePrepayErrorMessage(json.preCaptureCode, p.prepayErrors as Record<string, string> | undefined);
             if (hint) json.error = qrSession ? recoveryCopy(lang).warn : hint;
           }
           await applyOutcomeRef.current(classifyCaptureResponse(json, data.orderID), data.orderID, true, askedAs);
@@ -1083,6 +1095,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         setError(sl[json.code as keyof typeof sl]);
         return;
       }
+      // 2026-12-23: the party is larger than the vehicle takes. No order was made.
+      if (!res.ok && json.code === OVER_CAPACITY_CODE) { setError(overCapacityText(lang)); return; }
       // 🔴 2026-12-14 옛 동의 판(주문은 안 만들어졌다). 이전엔 "다시 시도" 가 PayPal SDK 만 다시 받아 같은 옛 판을 또 보냈다(무한 거절).
       //   서버가 지금 판·글을 같이 주면 부른 쪽이 그 자리에서 새 글로 다시 동의받는다(새로 고침·다시 입력 없음).
       //   못 받으면 결제를 잠그고(다시 체크해도 같은 옛 판) "다시 시도" = 새로 고침.
@@ -1404,7 +1418,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     </div>;
   }
 
-  if (useFallback) {
+  if (useFallback && qrOffered) {
     return (
       <div className="space-y-3 customer-paypal-fallback">
       {qrDiscountCleared && <p role="status" className="text-xs text-amber-200">{pl.qrDiscount}</p>}
@@ -1720,7 +1734,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           </div>
           {/* QR(paypal.me) 길은 추정가 동의를 검사·기록하지 않는다 → 추정가는 QR 을 내지 않는다(동의 없이·옛 글로 송금 방지). 막힌 손님은 결제 화면의 WhatsApp 길. */}
           {(concertVan || recheckOnly) && <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-sm text-white/85 underline">{concertVan ? String(p.vanContact || 'WhatsApp') : rc.contact}</a>}
-          {!consentStale && !concertVan && !recheckOnly && !shownPaidQuestion && productType !== 'charter_custom_estimate' && <button
+          {!qrOffered && !concertVan && !recheckOnly && productType !== 'charter_custom_estimate' && <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-sm text-white/85 underline">{PAY_HELP[lang as 'en'] || PAY_HELP.en}</a>}
+          {qrOffered && !consentStale && !recheckOnly && !shownPaidQuestion && <button
             type="button"
             disabled={promoLoading}
             onClick={() => {

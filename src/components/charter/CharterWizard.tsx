@@ -29,6 +29,7 @@ import { cleanContactEmail } from '../../../api/_shared/booking-contact.js';
 import { resolveProductType } from './resolveProductType';
 import { isPastCutoff } from '@/lib/bookingCutoff';
 import { isClosedDay } from '../../../api/_shared/closed-days.js';
+import { rangeHasBlockedDay, useBlockedDays } from '@/lib/dayBlocks';
 import {
   loadWizardSnapshot,
   saveWizardSnapshot,
@@ -340,6 +341,9 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
   // Bus 는 InquiryForm 진행 — wizard 내 결제 X. (staria/staria_9/sprinter 는 결제/견적 경로.)
   const isInquiryVehicle = state.vehicle === 'bus';
 
+  // 운영 달력에서 전체 마감한 날 — 서버도 결제 때 같은 달력을 본다.
+  const blockedDays = useBlockedDays();
+  const dayBlocked = rangeHasBlockedDay(blockedDays, state.startDate, state.service === 'multi_day' ? state.endDate : undefined);
   const canAdvance = useCallback(() => {
     switch (currentStep) {
       case 1: {
@@ -359,7 +363,7 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
       case 5: {
         if (!state.startDate) return false;
         // 핵심 코스가 쉬는 날(DMZ 월요일·평일 공휴일)은 서버도 거절한다 — 여기서 먼저 막는다.
-        if (isClosedDay(resolveProductType(state).productType, state.startDate)) return false;
+        if (dayBlocked || isClosedDay(resolveProductType(state).productType, state.startDate)) return false;
         // PR-W4 (이슈 35): 픽업 시각은 Step 3 select 입력. INITIAL_WIZARD_STATE 가 09:00 기본값.
         if (!state.pickupTime && !state.startTime) return false;
         // 2026-07-28: 마감(전세차량 1h / 투어 8h) 초과면 진행 차단.
@@ -394,14 +398,14 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
         //   resume 로 Step6 직행 시 약관 미검증 결제 가능(termsAgreed 비저장→false 인데 case6 통과).
         //   case5 와 동일 약관 게이트를 결제 진입 case6 에도 적용 (이 줄 보존 — CRITICAL-2).
         if (!termsAgreed) return false;
-        if (isClosedDay(resolveProductType(state).productType, state.startDate)) return false;
+        if (dayBlocked || isClosedDay(resolveProductType(state).productType, state.startDate)) return false;
         if (!quote) return false;
         if (quote.needsCustomQuote) return true;
         return quote.subtotalKRW > 0;
       }
       default: return false;
     }
-  }, [currentStep, state, quote, isInquiryVehicle, termsAgreed]);
+  }, [currentStep, state, quote, isInquiryVehicle, termsAgreed, dayBlocked]);
 
   // 2026-12-08: a reader-driven step change brings the new step's top back on screen
   //   (phones tap the fixed Next after scrolling down to the cards). Resume never sets
@@ -563,6 +567,7 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
                 patch={patch}
                 language={language}
                 quote={quote}
+                dayBlocked={dayBlocked}
                 termsAgreed={termsAgreed}
                 onTermsChange={setTermsAgreed}
                 onMarketingChange={setMarketingConsent}

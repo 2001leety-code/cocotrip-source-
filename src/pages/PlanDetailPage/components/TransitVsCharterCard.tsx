@@ -6,6 +6,7 @@
 // WARNING: firebase import 금지. 순수 React/i18n 만.
 import { Car, TrainFront } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
+import { STARIA_GUEST_CAP } from '@/lib/passengerCap.js';
 import { formatKRW } from '../constants';
 import {
   computeTransitVsCharter,
@@ -41,7 +42,9 @@ export function TransitVsCharterCard({ day, plan, pax, featureEnabled }: Transit
 
   const safePax = typeof pax === 'number' && pax > 0 ? pax : 1;
 
-  const comparison = computeTransitVsCharter(stops, charterCard.pricing, safePax);
+  if (safePax > STARIA_GUEST_CAP) return null; // 비교 값이 스타리아 값이다 — 8명부터는 스프린터(2026-12-23)
+
+  const comparison = computeTransitVsCharter(stops, detection.pricing, safePax);
   // 데이터 부족 시 미노출
   if (!comparison) return null;
 

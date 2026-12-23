@@ -143,7 +143,7 @@ describe('tour list head', () => {
     const el = await tours('');
     expect(el.querySelector('.tours-catalog-masthead')).not.toBeNull();
     expect(el.querySelector('.page-head, .tours-catalog-notes')).toBeNull();
-    expect(emptyTiles(el)).toEqual(['DMZ', 'Ganghwa', 'Chuncheon', 'Multi-City']);
+    expect(emptyTiles(el)).toEqual(['DMZ', 'Ganghwa', 'Chuncheon']);
   }, 30_000);
 
   it('flag on: photo head without clouds, notes after the first card, a photo on every region', async () => {

@@ -56,6 +56,8 @@ vi.mock('@/lib/analytics', () => ({
   trackPaidConversion: vi.fn(), trackBeginCheckout: vi.fn(), getAttributionSnapshot: vi.fn(() => null),
 }));
 vi.mock('@/lib/posthog', () => ({ track: vi.fn() }));
+// 운영 달력 마감일 조회는 결제 요청이 아니다 — 여기서는 막은 날이 없는 달력으로 둔다(day-blocks-20261223 이 따로 잠근다).
+vi.mock('@/lib/dayBlocks', async (original) => ({ ...(await original<typeof import('@/lib/dayBlocks')>()), useBlockedDays: () => new Set() }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({
   initAdminDb: () => ({ collection: (name: string) => ({ doc: (id: string) => ({
     set: async (data: Record<string, unknown>) => { serverState.snapshotWrites.push({ path: `${name}/${id}`, data }); },
@@ -467,10 +469,7 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
       for (const passengers of paxValues) {
         const uiKRW = priceUnit === 'per_person' ? clientUnitKRW * passengers : clientUnitKRW;
         const uiUSD = charterUsdFromKrw(uiKRW);
-        if (!productType) {
-          expect(item.id).toBe('tour-multicity-3d');
-          continue;
-        }
+        expect(productType, item.id).toBeTruthy();
         const response = mockRes();
         await createPaypalOrder({
           method: 'POST', headers: {}, body: {
@@ -494,7 +493,7 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
         mappedCases += 1;
       }
     }
-    expect(TOURS).toHaveLength(9);
+    expect(TOURS).toHaveLength(8);
     expect(mappedCases).toBe(24);
     expect(serverState.paypalOrderBodies).toHaveLength(24);
   });

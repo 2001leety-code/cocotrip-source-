@@ -2,12 +2,13 @@
  * 응대 매뉴얼 (2026-12-23): 매뉴얼의 사실이 가격표·예약 규칙과 같은지, 초안이 매뉴얼 문장으로만 만들어지는지 잠근다.
  * AI 를 부르지 않는다. AI 가 쓸 법한 출력은 손으로 만든 것이고, 손님 글은 모두 지어낸 것이다.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { evaluateRefundPolicy } from '../../api/_refund-policy.js';
 import { CHARTER_VEHICLE_CUTOFF_HOURS, CONCERT_VAN_CUTOFF_HOURS, isPastCutoff, TOUR_CUTOFF_HOURS } from '../../api/_shared/booking-cutoff.js';
-import { fillManualText, loadSupportManual, MANUAL_HANDOFF, MANUAL_TOPICS, SUPPORT_MANUAL } from '../../api/_shared/support-manual.js';
+import { fillManualText, loadSupportManual, MANUAL_HANDOFF, manualHandoff, MANUAL_TOPICS, SUPPORT_MANUAL } from '../../api/_shared/support-manual.js';
+import { MANUAL_NEXT } from '../../api/_shared/support-manual-next.js';
 import { MANUAL_JA_ZH } from '../../api/_shared/support-manual-ja-zh.js';
 import { HELD_PRICES } from '../../api/_shared/support-manual-prices.js';
 import { buildManualInstruction, composeManualDraft, customerLanguage, finishedModelText, loadDraftEntries, MANUAL_DRAFT_WARNINGS, MANUAL_MAX_ENTRIES, parseManualChoice } from '../../api/_shared/support-manual-draft.js';
@@ -85,7 +86,11 @@ describe('manual content', () => {
       'MEET-1': { en: ['If your booking includes hotel pickup', 'Seoul Night Tour has no hotel pickup'], ko: ['호텔 픽업이 포함된 예약은', '나이트투어는 호텔 픽업이 없습니다'],
         ja: ['含まれるご予約では', 'ソウルナイトツアーにホテルへのお迎えはありません'], zh: ['从酒店接您出发', '首尔夜游不到酒店接客'] },
       'SHOW-5': { en: ['Concert Private Van only', 'airport transfer'], ko: ['콘서트 전용 밴에만', '공항 이동'], ja: ['コンサート専用バンのみ', '空港送迎'], zh: ['仅适用于演唱会专车', '机场接送'] },
-      'FOOD-1': { en: ['day tours', 'For the Seoul Night Tour and the 3-day tour'], ko: ['당일 투어', '서울 나이트투어와 3일 투어'], ja: ['日帰りツアー', 'ソウルナイトツアーと3日間ツアー'], zh: ['一日游', '首尔夜游和3日游'] },
+      'FOOD-1': { en: ['day tours', 'For the Seoul Night Tour'], ko: ['당일 투어', '서울 나이트투어'], ja: ['日帰りツアー', 'ソウルナイトツアー'], zh: ['一日游', '首尔夜游'] },
+      'TOUR-16': { en: ['Seoul Night Tour', 'two days before the tour', 'full refund', 'your own group only'], ko: ['서울 나이트투어', '이틀 전', '전액 환불', '손님 일행만'], ja: ['ソウルナイトツアー', '2日前', '全額返金', 'お客様のグループだけ'], zh: ['首尔夜游', '出发前2天', '全额退款', '您自己的团队'] },
+      'TOUR-17': { en: ['per person for 2 hours', 'paid on site'], ko: ['1인당 2시간', '현장에서'], ja: ['1名様2時間', '現地で'], zh: ['每人2小时', '现场支付'] },
+      'CHAR-7': { en: ['charter', 'Hotels, meals and entrance fees are not included'], ko: ['차터', '호텔, 식사, 입장료는 포함되지 않습니다'], ja: ['チャーター', 'ホテル、お食事、入場料は含まれません'], zh: ['包车', '不含酒店、餐食和门票'] },
+      'CAR-9': { en: ['our team', 'travel insurance is not included'], ko: ['담당자', '여행자 보험은 포함되지 않습니다'], ja: ['担当者', '旅行保険は含まれません'], zh: ['工作人员', '不含个人旅行保险'] },
       'SHOW-4': { en: ['deadline for a new booking stays the same'], ko: ['새 예약의 마감은 그대로'], ja: ['新しいご予約の締め切りは変わりません'], zh: ['新预订的截止时间不变'] },
       'TOUR-8': { en: ['On Mondays', 'pick another day'], ko: ['월요일', '다른 날'], ja: ['月曜日', '別の日'], zh: ['周一', '其他日期'] },
       'TOUR-2': { en: ['Day tour prices', 'ferry'], ko: ['당일 투어', '배표'], ja: ['日帰りツアー', '船'], zh: ['一日游', '船票'] },
@@ -107,7 +112,7 @@ describe('manual content', () => {
   it('says the same numbers in every language, and has no text for an unknown id', () => {
     expect(Object.keys(MANUAL_JA_ZH)).toEqual(SUPPORT_MANUAL.map(item => item.id));
     const numbers = (text: string) => (text.replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(?:\.\d+)?/g) || []).map(Number).filter(value => value > 2);
-    const months: Record<string, number[]> = { 'TOUR-14': [4, 10] }; // "April to October" is written with digits in ko, ja and zh
+    const months: Record<string, number[]> = { 'TOUR-6': [3], 'TOUR-14': [4, 10] }; // "January to March" and "April to October" are written with digits in ko, ja and zh
     for (const item of entries) for (const language of ['ko', 'ja', 'zh'] as const) {
       expect([...new Set(numbers(item[language]))].sort((a, b) => a - b), `${item.id} ${language}`)
         .toEqual([...new Set([...numbers(item.en), ...(months[item.id] || [])])].sort((a, b) => a - b));
@@ -190,8 +195,8 @@ describe('the draft is built from manual sentences only', () => {
     }
   });
   it('says that the team checks the rest when only a part is answered or too many entries are picked', () => {
-    expect(draft('How much, and WiFi?', pick('partial', 'PRICE-DMZ')).text).toContain('Our team will check the rest');
-    expect(draft('How much, and WiFi?', pick('partial', 'PRICE-DMZ')).warnings).toEqual(['MANUAL_PARTIAL']);
+    expect(draft('How much, and do you rent skis?', pick('partial', 'PRICE-DMZ')).text).toContain('Our team will check the rest');
+    expect(draft('How much, and do you rent skis?', pick('partial', 'PRICE-DMZ')).warnings).toEqual(['MANUAL_PARTIAL']);
     const many = manual.slice(0, MANUAL_MAX_ENTRIES + 1).map(item => item.id).join(',');
     expect(draft('everything?', pick('answer', many)).warnings).toEqual(['MANUAL_PARTIAL']);
   });
@@ -248,6 +253,67 @@ describe('a choice the code cannot trust gives the standard message', () => {
     expect(customerLanguage('DMZ tour 예약되나요?')).toBe('ko');
     expect(customerLanguage('明洞のホテルまでお願いします')).toBe('ja');
     expect(customerLanguage('可以退款吗？')).toBe('zh');
+  });
+});
+
+// 2026-12-23: 정했지만 화면에는 아직 없는 안내. 화면이 바뀌는 PR 에서 live 를 켜지 않으면(또는 화면보다 먼저 켜면) 여기서 걸린다.
+describe('a decided answer goes live together with its screen', () => {
+  const tours = source('src/data/tours.ts');
+  const night = tours.slice(tours.indexOf("'tour-seoul-night': ["), tours.indexOf("'tour-danyang': ["));
+  const screenChanged: Record<string, boolean> = {
+    'night-route': !night.includes('해방촌') && night.includes('광장시장'),
+    'nami-ferry': !tours.includes('남이섬 배편 포함'),
+    'charter-plan': existsSync(join(process.cwd(), 'api/_shared/charter-plan-perk-policy.js')),
+  };
+  const all = MANUAL_NEXT.map(change => ({ ...change, live: true }));
+  it.each(MANUAL_NEXT.map(change => [change.key, change] as const))('%s', (key, change) => {
+    expect(night.length).toBeGreaterThan(500);
+    expect(change.live, `${key}: ${change.screen}`).toBe(screenChanged[key]);
+    for (const line of change.handoff) expect(manualHandoff(MANUAL_NEXT.map(item => ({ ...item, live: false })))).toContain(line);
+  });
+  it('the next answers are complete: four languages, same numbers, known topic, no hand-written price', () => {
+    const next = loadSupportManual(spec, all);
+    expect(new Set(next.map(item => item.id)).size).toBe(next.length);
+    const numbers = (text: string) => [...new Set((text.match(/\d+/g) || []).map(Number).filter(value => value > 2))].sort((a, b) => a - b);
+    for (const { id } of all.flatMap(change => change.entries)) {
+      const item = next.find(row => row.id === id);
+      expect(item, id).toBeTruthy();
+      expect(Object.keys(MANUAL_TOPICS)).toContain(item?.topic);
+      for (const lang of LANGUAGES) {
+        expect(item?.[lang], `${id} ${lang}`).not.toMatch(/[{}]|undefined|₩\s?\d|\d+\s?원/);
+        expect(numbers(item?.[lang] || ''), `${id} ${lang}`).toEqual(numbers(item?.en || ''));
+      }
+    }
+    for (const line of all.flatMap(change => change.handoff)) expect(manualHandoff(all)).not.toContain(line);
+  });
+});
+
+describe('facts the owner decided on 2026-12-23', () => {
+  it('hanbok: one price and two hours on the tour page, the booking window and in the manual', () => {
+    const price = spec.addons.items.find((item: { id: string }) => item.id === 'hanbok_rental').priceKRW.toLocaleString('en-US');
+    const tours = source('src/data/tours.ts');
+    expect(tours.match(new RegExp(`₩${price}`, 'g'))?.length).toBeGreaterThanOrEqual(4);
+    expect(tours).not.toMatch(/(한복|[Hh]anbok|韓服|韩服)[^'\n]{0,25}₩15,000/);
+    for (const lang of LANGUAGES) expect(manual.find(item => item.id === 'TOUR-17')?.[lang], lang).toContain(`₩${price}`);
+    expect(source('api/chat.js')).toContain(`₩${price} per person for 2 hours`);
+    expect(source('src/components/tours/TourBookingDialog.tsx')).toContain("hanbokCount: 'Hanbok rental, 2 hours (count)'");
+  });
+  it('a receipt or tax invoice goes to staff, and what the customer wrote about the company never comes back in the draft', () => {
+    const question = 'Tax invoice please. Company Example Trading, registration 000-00-00000, billing@example.com';
+    const result = draft(question, `${pick('partial', 'PAY-7')}\nWe will issue it to Example Trading 000-00-00000.`);
+    expect(result.text).not.toMatch(/Example Trading|000-00|example\.com/);
+    expect(result.warnings).toEqual(['MANUAL_PARTIAL']);
+    expect(MANUAL_HANDOFF.join('\n')).toContain('a tax invoice for a booking');
+    for (const lang of LANGUAGES) expect(manual.find(item => item.id === 'PAY-7')?.[lang], lang).not.toMatch(/\d/);
+  });
+  it('the 3-day tour is off sale: no guest screen, search list or manual entry offers it, and old bookings keep its name', () => {
+    for (const file of ['src/data/tours.ts', 'src/data/tourPace.ts', 'src/data/tourSeasons.ts', 'src/lib/seoRoutes.ts', 'public/sitemap.xml', 'src/components/region/regionDecisionContent.ts']) {
+      expect(source(file), file).not.toMatch(/'tour-multicity-3d'|korea-multicity-3d2n/);
+    }
+    expect(JSON.stringify(entries)).not.toMatch(/3-day tour|3일 투어|3日間ツアー|3日游/);
+    expect(JSON.parse(source('vercel.json')).redirects).toContainEqual({ source: '/tours/korea-multicity-3d2n', destination: 'https://cocotripkr.com/charter', permanent: true });
+    expect(source('src/App.tsx')).toMatch(/path="\/tours\/korea-multicity-3d2n" element=\{<Navigate to="\/charter" replace \/>\}/);
+    for (const file of ['api/_shared/customer-labels.js', 'api/_shared/booking-details.js']) expect(source(file), file).toContain('Korea Multi-City 3D2N (Seoul · Gyeongju · Busan)');
   });
 });
 

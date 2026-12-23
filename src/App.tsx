@@ -649,6 +649,8 @@ function AnimatedRoutes() {
             }
           />
           <Route path="/tours" element={<Suspense fallback={LEGACY_ROUTE_FALLBACK}><ToursPage /></Suspense>} />
+          {/* 2026-12-23 내린 3일 투어의 옛 주소. vercel.json 도 같은 곳으로 보낸다. */}
+          <Route path="/tours/korea-multicity-3d2n" element={<Navigate to="/charter" replace />} />
           <Route path="/tours/:slug" element={<Suspense fallback={LEGACY_ROUTE_FALLBACK}><TourDetailPage /></Suspense>} />
           {/* SNS 링크 허브. seoRoutes 목록에 없으므로 noindex — 검색 노출 대상이 아니다. */}
           <Route path="/links" element={<Suspense fallback={LEGACY_ROUTE_FALLBACK}><LinksPage /></Suspense>} />

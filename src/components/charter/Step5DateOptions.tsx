@@ -8,14 +8,14 @@
 //   ⚠️ #1012 항공편 자동조회(/api/flight-status) 보존: BookingInfoForm 항공편 필드 아래 flightLookupSlot 으로
 //     "조회" 버튼 + 도착정보 표시를 렌더. 편명은 BookingInfoForm → state.airport.flightNumber 동기.
 //
-// 2026-05-09 (batch 9 fix B9-19): 운영자 결정 — Staria=6/Sprinter=10 cap 제거.
-//   캐리어 카운터 무제한 (99). 8개 이상 시 amber 안내 "차량 N대 권장 — 운영자 견적".
+// 2026-05-09 (batch 9 fix B9-19): 운영자 결정 — 짐 입력 cap 제거(안내만).
+//   캐리어 카운터 무제한 (99). 7개 이상 시 amber 안내(스프린터 권함, 문구 = src/lib/luggageAdvice.js).
 // 2026-05-09 (batch 9 fix B9-1+B9-2): 픽업 시각 입력을 Step 3 select 에서
 //   Step 5 날짜 아래 type="time" 자유 입력으로 이동. 30분 단위 제약 해제.
 //   야간 할증 자동 계산도 여기 onChange 에서 처리.
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { WizardState, LodgingLocation, VehicleType, QuoteBreakdown } from './types';
+import type { WizardState, LodgingLocation, QuoteBreakdown } from './types';
 import { charterEndDateSuffix } from './charterDateSummary';
 import { EXTRA_CHARGES } from '@/data/charterPricing';
 import { resolveDestinationKeyLabel } from './destinationDisplayLabels';
@@ -24,7 +24,7 @@ import { charterUsdFromKrw } from '@/lib/charterUsd';
 import { getWizardI18n, paxWithUnit } from './wizard-i18n';
 import { useCutoffClock } from './useCutoffClock';
 import { charterAddonLabel, charterTripDays } from '@/lib/charterExtras';
-import { calcVehicleCount } from '@/lib/luggageVehicle';
+import { luggageAdvice, needsSprinterForLuggage } from '@/lib/luggageAdvice.js';
 import { sameFlight } from '@/lib/sameFlight';
 import { BookingInfoForm, type BookingFormData } from '@/components/booking/BookingInfoForm';
 import type { GuardianConsent } from '@/lib/guardianConsent';
@@ -36,39 +36,7 @@ import {
   getCutoffHours, isPastCutoff, earliestPickupTimeToday, todayKstISO,
 } from '@/lib/bookingCutoff';
 import { accessNote, closedDayNote, isClosedDay } from '../../../api/_shared/closed-days.js';
-
-/**
- * batch 9 (B9-19) + B-5/B-8 (2026-05-10 prod 검증):
- * 차종별 캐리어 cap 제거 (모두 실질 무제한). 8개 이상부터 차량 수 동적:
- *   1-7개 → 1대 (Staria), 8+ → 2대, 14+ → 3대, +6 마다 +1대 (선형).
- * "봉고차" 라벨 금지 (외국인 픽업 부적절) → "스타리아 N대" 사용.
- * Bus/VIP 는 협의 안내, 그 외는 calcVehicleCount(total) 동적 표시.
- */
-function vehicleLuggageNote(
-  vehicle: VehicleType | undefined,
-  total: number,
-  lang: 'ko' | 'en' | 'ja' | 'zh',
-): string {
-  const vehicles = calcVehicleCount(total);
-  // 8개 이상 (= 차량 2대 이상 권장) — 운영자 견적 별도 (가격 ×2 자동 X)
-  if (vehicles >= 2) {
-    if (lang === 'ko') return `캐리어 ${total}개 — 차량 ${vehicles}대 권장 (스타리아). 운영자 견적 후 별도 안내.`;
-    if (lang === 'ja') return `荷物${total}個 — 車両${vehicles}台推奨 (スターリア)。運営者見積後に別途案内。`;
-    if (lang === 'zh') return `${total}件行李 — 建议${vehicles}辆车 (Staria)。运营审核后另议。`;
-    return `${total} suitcases — ${vehicles} vehicles recommended (Staria). Separate quote after operator review.`;
-  }
-  if (vehicle === 'bus') {
-    if (lang === 'ko') return '버스는 캐리어 적재 협의 가능합니다.';
-    if (lang === 'ja') return 'バスは積載数を相談できます。';
-    if (lang === 'zh') return '巴士的行李数量可协商。';
-    return 'Bus: luggage count negotiable.';
-  }
-  // 일반 차량 — 7개 이하 안내 (Staria 1대 충분, 8+ 시 위 분기)
-  if (lang === 'ko') return '캐리어는 기내 + 중형 + 대형을 합쳐서 입력해 주세요. 8개 이상이면 차량 2대를 권장합니다 (스타리아).';
-  if (lang === 'ja') return '荷物は機内＋中型＋大型の合計で入力してください。8個以上の場合は2台の車両を推奨します (スターリア)。';
-  if (lang === 'zh') return '请合计输入随身＋中型＋大型行李。8件以上建议使用2辆车 (Staria)。';
-  return 'Enter total luggage (carry-on + medium + large). 8+ bags: 2 vehicles recommended (Staria).';
-}
+import { BLOCKED_DAY_NOTE } from '@/lib/dayBlocks';
 
 /**
  * "YYYY-MM-DD" 다음 날. 오늘이 통째로 마감됐을 때 date input 의 min 을 미는 데 쓴다.
@@ -94,6 +62,8 @@ interface Props {
   //   quote: 표시가(파생)·요약 표기용. termsAgreed: 약관 SSOT 단일 상태(wizard) — BookingInfoForm 단일 동의와 동기.
   //   footerSlot: optional — SMS 본인인증 제거(2026-06-30) 후 wizard 는 미전달. BookingInfoForm 하단 slot 으로 통과.
   quote?: QuoteBreakdown | null;
+  /** 운영 달력에서 전체 마감한 날을 골랐다(진행은 CharterWizard.canAdvance 가 막는다). */
+  dayBlocked?: boolean;
   footerSlot?: ReactNode;
   termsAgreed?: boolean;
   onTermsChange?: (agreed: boolean) => void;
@@ -105,7 +75,7 @@ interface Props {
   onGuardianChange?: (g: GuardianConsent) => void;
 }
 
-export function Step5DateOptions({ state, patch, language = 'en', quote, footerSlot, termsAgreed, onTermsChange, onMarketingChange, guardian, onGuardianChange }: Props) {
+export function Step5DateOptions({ state, patch, language = 'en', quote, dayBlocked = false, footerSlot, termsAgreed, onTermsChange, onMarketingChange, guardian, onGuardianChange }: Props) {
   const i18n = getWizardI18n(language);
   // 2026-10-19: 날짜·픽업시각·복귀일 input 의 접근성 이름 — 보이는 Label(<p>)을 aria-labelledby 로 연결.
   const startDateLabelId = useId();
@@ -368,6 +338,14 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
         </div>
       )}
 
+      {dayBlocked && (
+        <div data-testid="charter-blocked-day-note" role="alert"
+          className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200 flex items-start gap-2">
+          <span className="text-base leading-none" aria-hidden="true">⛔</span>
+          <span>{BLOCKED_DAY_NOTE[langCode]}</span>
+        </div>
+      )}
+
       {/* 휴무 안내 — 날짜 칸은 특정 요일을 못 막으므로 고르기 전부터 알리고, 쉬는 날이면 진행을 막는다(canAdvance). */}
       {closedNote && (
         <div data-testid="charter-closed-day-note"
@@ -541,10 +519,11 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
           luggageNoteSlot={isAirport ? (() => {
             const lug = state.airport?.luggage || {};
             const total = (lug.small || 0) + (lug.medium || 0) + (lug.large || 0);
+            const over = needsSprinterForLuggage(total);
             return (
               <p data-testid="charter-luggage-vehicle-note" role="status" aria-live="polite" aria-atomic="true"
-                className={`charter-funnel-field-help text-[13px] mt-2 px-1 leading-snug ${total >= 7 ? 'text-amber-300' : 'text-white/70'}`}>
-                {total >= 7 ? '⚠ ' : ''}{vehicleLuggageNote(state.vehicle, total, langCode)}
+                className={`charter-funnel-field-help text-[13px] mt-2 px-1 leading-snug ${over ? 'text-amber-300' : 'text-white/70'}`}>
+                {over ? '⚠ ' : ''}{luggageAdvice({ lang: langCode, total, vehicle: state.vehicle })}
               </p>
             );
           })() : undefined}

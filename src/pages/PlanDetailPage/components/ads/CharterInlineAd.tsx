@@ -9,7 +9,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useLanguage } from '@/hooks/useLanguage';
 import { charterTourKeysForRegion, DAILY_TOUR_PRICES } from '@/data/charterPricing';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
-import { planCharter, planPrimaryRegion } from '../../lib/planCharter';
+import { STARIA_GUEST_CAP } from '@/lib/passengerCap.js';
 import type { PlanDay, PlanDocument } from '../../types';
 
 type CharterLang = 'ko' | 'en' | 'ja' | 'zh';
@@ -248,9 +248,21 @@ export function CharterInlineAd({ region, defaultDate, defaultPax, planId, plan 
   }));
 
   const days = ((plan && plan.itinerary && plan.itinerary.days) || []) as PlanDay[];
-  const detected = planCharter(days, plan);
-  const detectedCatalog = detected ? RESOLVED_CHARTERS.find((entry) => entry.key === detected.key) : undefined;
-  const inquiryQuote = detected && detectedCatalog
+  const allStops = days.flatMap((day) => (day.stops || []).map((stop) => ({
+    name: [stop.name, stop.display_name, stop['name_ko']]
+      .map((value) => String(value || '').trim())
+      .filter(Boolean)
+      .join(' '),
+    nameEn: String(stop['name_en'] || ''),
+  })));
+  const detection = detectCharterRecommendation(allStops, allowedTourKeys === null
+    ? { preferHighestPrice: true }
+    : { allowedTourKeys, preferHighestPrice: true });
+  const detectedCatalog = detection.tourType
+    ? RESOLVED_CHARTERS.find((entry) => entry.key === detection.tourType)
+    : undefined;
+  // 스타리아 값이라 8명부터는 보이지 않는다(위 카드가 스프린터 값으로 보낸다, 2026-12-23).
+  const inquiryQuote = !(Number(defaultPax) > STARIA_GUEST_CAP) && detection.recommended && detection.pricing && detection.tourType && detectedCatalog
     ? {
         tourKey: detected.key,
         label: detectedCatalog[lang] || detected.pricing.en || detected.pricing.ko || detected.key,
