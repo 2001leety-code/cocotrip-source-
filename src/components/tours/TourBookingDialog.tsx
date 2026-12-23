@@ -24,6 +24,7 @@ import { trackDateSelect, trackTourBookingStart, trackTourStep } from '@/lib/ana
 import { checkAvailability, REASON_LABELS } from '@/data/tour-availability';
 import { accessNote } from '../../../api/_shared/closed-days.js';
 import { fetchMonthAvailability, type AvailabilityEntry } from '@/lib/tour-availability-store';
+import { rangeHasBlockedDay, useBlockedDays } from '@/lib/dayBlocks';
 import { PayPalBookingButton } from '@/components/PayPalBookingButton';
 import { CartAddButton } from '@/components/CartButton';
 import { BookingInfoForm } from '@/components/booking/BookingInfoForm';
@@ -342,9 +343,12 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
     return () => { cancelled = true; };
   }, [tour.id, calendarMonth]);
 
+  // 운영 달력에서 전체 마감한 날(투어·차터 공통).
+  const blockedDays = useBlockedDays();
   /** Firestore 우선, mock fallback 결합한 단일 일자 검사. */
   function isDateBlocked(iso: string): boolean {
     if (!iso) return false;
+    if (rangeHasBlockedDay(blockedDays, iso)) return true;
     const fsEntry = firestoreCache.get(iso);
     if (fsEntry && (fsEntry.status === 'fully_booked' || fsEntry.status === 'blackout')) {
       return true;
