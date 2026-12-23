@@ -254,6 +254,7 @@ describe('막은 날의 QR 송금', () => {
     await waitFor(() => expect(link()).not.toBeNull());
     fireEvent.click(screen.getAllByRole('button', { name: /back/i })[0]);
     days = ['2027-01-21'];
+    vi.stubGlobal('paypal', {});
     fireEvent.click(screen.getByRole('button', { name: /Book now/ })); // 카드 결제가 다시 막히면 QR 단추가 보인다
     await waitFor(() => expect(qrButton()).not.toBeNull());
     fireEvent.click(qrButton()!);
