@@ -17,8 +17,11 @@ import android.net.Uri;
 import android.os.Looper;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseOptions;
-import com.sun.net.httpserver.HttpServer;
-import java.net.InetSocketAddress;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -186,23 +189,37 @@ public final class OwnerAlertsTest {
   @Test
   public void aHeldAlertIsReturnedToTheServerAndTriedAgainWhileItIsStillWriting() throws Exception {
     service.onRegistered(ID);
-    List<String> bodies = new CopyOnWriteArrayList<>();
-    HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-    server.createContext("/held", exchange -> {
-      bodies.add(exchange.getRequestMethod() + " " + new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-      exchange.sendResponseHeaders(bodies.size() == 1 ? 409 : 200, -1);
-      exchange.close();
-    });
-    server.start();
-    try {
-      String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/held";
-      assertTrue(OwnerPush.returnHeldAlert(app, "owner-a", url, 1));
-      String expected = "POST {\"installationId\":\"" + ID + "\",\"tag\":\"owner-a\"}";
-      assertEquals(Arrays.asList(expected, expected), bodies);
-    } finally {
-      server.stop(0);
+    List<String> requests = new CopyOnWriteArrayList<>();
+    try (ServerSocket server = new ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))) {
+      Thread answering = new Thread(() -> {
+        for (String status : new String[] {"409 Conflict", "200 OK"}) {
+          try (Socket socket = server.accept()) {
+            requests.add(readRequest(socket.getInputStream()));
+            socket.getOutputStream().write(("HTTP/1.1 " + status + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .getBytes(StandardCharsets.UTF_8));
+          } catch (IOException e) {
+            return;
+          }
+        }
+      });
+      answering.start();
+      assertTrue(OwnerPush.returnHeldAlert(app, "owner-a", "http://127.0.0.1:" + server.getLocalPort() + "/held", 1));
+      answering.join(5000);
     }
+    String expected = "POST /held {\"installationId\":\"" + ID + "\",\"tag\":\"owner-a\"}";
+    assertEquals(Arrays.asList(expected, expected), requests);
     assertFalse(OwnerPush.returnHeldAlert(app, "owner-a", "http://127.0.0.1:1/held", 1));
+  }
+
+  /** Method, path and body, whether the body came with a length or in chunks. */
+  private static String readRequest(InputStream in) throws IOException {
+    StringBuilder text = new StringBuilder();
+    while (text.indexOf("}") < 0) {
+      int next = in.read();
+      if (next < 0) break;
+      text.append((char) next);
+    }
+    return text.substring(0, text.indexOf(" HTTP/")) + " " + text.substring(text.indexOf("{"));
   }
 
   @Test
