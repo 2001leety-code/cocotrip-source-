@@ -93,6 +93,7 @@ function readRow(b: PendingBooking, bookings: Map<string, DocumentData>): Row {
   if (state.check || state.refund) return { ...b, state, shown: 'CHECK', group: refunded || state.check === 'refund' || state.refund ? 'REFUNDED' : 'CONFIRMED' };
   if (state.status === 'cancelled') return refunded ? { ...b, state, shown: 'REFUNDED', group: 'REFUNDED' } : { ...b, state, shown: 'CANCELED', group: 'CANCELED' };
   if (state.partial) return { ...b, state, shown: 'PARTIALLY_REFUNDED', group: 'REFUNDED' };
+  if (state.status === 'pending' && b.status === 'CONFIRMED') return { ...b, state, shown: 'UNPAID', group: 'all' };
   if (state.status === 'pending') return { ...b, state, shown: b.status, group: STATUS_FILTERS.includes(b.status) ? b.status as StatusFilter : 'all' };
   return { ...b, state, shown: 'CONFIRMED', group: 'CONFIRMED' };
 }
@@ -103,6 +104,7 @@ function statusBadge({ shown, state }: Row) {
     CONFIRMED: { label: '결제완료', className: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
     REFUNDED: { label: '환불완료', className: 'bg-rose-500/15 text-rose-300 border-rose-500/40' },
     PARTIALLY_REFUNDED: { label: '일부 환불', className: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
+    UNPAID: { label: '입금 전', className: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
     CHECK: { label: state ? bookingLabel(state) : '확인 필요', className: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
     CANCELED: { label: '취소', className: 'bg-white/[0.05] text-white/60 border-white/[0.15]' },
   };
@@ -124,8 +126,8 @@ function isTestBooking(b: PendingBooking): boolean {
 }
 
 // 돈을 실제로 받은 예약만 '실결제' 다. 입금 확인 전·취소·무료쿠폰에는 붙이지 않는다.
-function isPaidForReal(b: PendingBooking): boolean {
-  return !isTestBooking(b) && !isFreeCouponBooking(b) && (b.status === 'CONFIRMED' || b.status === 'REFUNDED');
+function isPaidForReal(b: Row): boolean {
+  return b.shown !== 'UNPAID' && !isTestBooking(b) && !isFreeCouponBooking(b) && (b.status === 'CONFIRMED' || b.status === 'REFUNDED');
 }
 
 const DETAILS_SUMMARY = 'flex min-h-[48px] cursor-pointer items-center text-[15px] font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300';
@@ -452,7 +454,7 @@ export default function AdminPayments() {
                 </div>
 
                 {/* Confirmed/refunded/canceled meta */}
-                {b.status === 'CONFIRMED' && (
+                {b.status === 'CONFIRMED' && b.shown !== 'UNPAID' && (
                   <div className="text-sm sm:text-xs text-emerald-300/80 mb-3 bg-emerald-500/[0.04] border border-emerald-500/20 rounded-lg px-3 py-2 break-words">
                     결제완료: {formatTs(b.confirmedAt)}{b.paypalTransactionId ? ` · PayPal TX: ${b.paypalTransactionId}` : ''}
                   </div>
@@ -520,7 +522,7 @@ export default function AdminPayments() {
                     </>
                   )}
                   {/* 이미 취소됐거나 환불이 진행 중인 예약에 돈을 또 돌려주지 않게 한다. */}
-                  {b.status === 'CONFIRMED' && b.state && !b.state.closed && !b.state.refund && !b.state.partial && b.state.check !== 'refund' && (
+                  {b.status === 'CONFIRMED' && b.shown !== 'UNPAID' && b.state && !b.state.closed && !b.state.refund && !b.state.partial && b.state.check !== 'refund' && (
                     <button
                       type="button"
                       onClick={() => handleRefund(b)}

@@ -12,6 +12,7 @@ import {
   INQUIRY_COLLECTIONS,
   aggregateMorningBriefing, briefingFetchStartMs, kstYesterdayWindow,
 } from './_shared/morningBriefingAggregate.js';
+import { readWithRefundCopies } from './_shared/linked-bookings.js';
 import { fetchMarketingMetrics } from './_shared/morningBriefingMarketing.js';
 
 export const config = { maxDuration: 30 };

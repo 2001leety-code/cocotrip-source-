@@ -94,7 +94,7 @@ async function fetchUnassignedBookings(db) {
     const { dispatchWork, works } = bookingState(b);
     const work = dispatchWork || (works.includes('driver_cancel') ? 'driver_cancel' : '');
     // 멀리 옮긴 예약은 기사가 옛 날짜로 아는 것만 담는다. 옮긴 뒤 취소했거나 다시 보냈는데 답이 없으면 그 옛 날짜가 가까울 때다.
-    const known = driverKnownDate(b);
+    const known = driverKnownDate(b, today);
     if (!work || (moved.includes(doc) && work !== 'trip_changed' && !(known < b.tourDate && known >= today && known <= addDaysISO(today, 3)))) return;
     // 손님 이름, 상품, 인원은 담지 않는다. 이 목록은 텔레그램으로 나간다. 자세한 것은 관리자 화면에서 본다.
     found.push({ id: doc.id, ref: shortId(b.bookingRef || doc.id), tourDate: b.tourDate, dDiff: diffDaysISO(work !== 'trip_changed' && known >= today ? known : b.tourDate, today), work });
@@ -118,7 +118,7 @@ function buildMessage(found) {
     1: '🔴 D-1 (내일 출발)',
     2: '🟠 D-2',
     3: '🟡 D-3',
-    4: '🔴 손님이 날짜를 뒤로 옮김 (기사는 옛 날짜로 앎)',
+    4: '🔴 손님이 날짜를 옮김 (기사는 옛 날짜로 앎)',
   };
 
   for (const day of [0, -1, 1, 4, 2, 3]) {

@@ -188,6 +188,12 @@ describe('배차 시간표', () => {
     await waitFor(() => expect(screen.queryByText(/지금은 2027-01-20/)).not.toBeInTheDocument());
   });
 
+  it('여행을 앞당긴 예약은 앞서 맡은 기사가 나올 늦은 옛 날짜의 시간표에도 나온다', async () => {
+    state.moved = [trip('EARLY', { tourDate: '2026-01-05', driver: '나기사', driverChatId: '2', dispatchStatus: 'send_failed', earlierDriver: { name: '가기사', chatId: '1', date: today } })];
+    render(<MemoryRouter><DispatchTimeline /></MemoryRouter>);
+    expect(await screen.findByText(/가기사 · 지금은 2026-01-05/)).toBeInTheDocument();
+  });
+
   it('취소는 끝나고 환불만 남은 예약은 확인할 일에만 있고 기사 시간을 차지하지 않는다', async () => {
     state.byDate = { [today]: [trip('REFUND', { status: 'CANCELED', refundStatus: 'FAILED', pickupTime: '10:00' })] };
     render(<MemoryRouter><DispatchTimeline /></MemoryRouter>);

@@ -229,14 +229,19 @@ function changesAfterSent(raw) {
 }
 
 /**
- * 기사가 알고 있는 여행 날짜. 손님이 날짜를 뒤로 옮겨도 기사는 이 날 나오므로, 급한 정도는 새 날짜가 아니라 이 날짜로 잰다.
+ * 기사들이 알고 있는 여행 날짜, 이른 것부터. 손님이 날짜를 뒤로 옮겨도 기사는 이 날 나오므로, 급한 정도는 새 날짜가 아니라 이 날짜로 잰다.
  * 바뀐 내용으로 다시 보냈어도 못 갔거나 답이 없으면 앞서 맡은 기사는 여전히 옛 날짜로 안다(earlierDriver, admin-update-booking.js 가 적는다).
  */
-export function driverKnownDate(raw = {}) {
+export function driverKnownDates(raw = {}) {
   const moved = changesAfterSent(raw).find((change) => change.changes.tourDate);
   const accepted = lower(raw.dispatchStatus) === 'accepted' && acceptanceHolds(raw);
   const dates = [(moved && moved.changes.tourDate.from) || raw.tourDate, !accepted && raw.earlierDriver && raw.earlierDriver.date].filter(Boolean).map((date) => String(date).slice(0, 10));
-  return dates.sort()[0] || '';
+  return [...new Set(dates)].sort();
+}
+/** 그 날짜들 가운데 오늘부터 가장 가까운 날. 여행을 앞당긴 예약은 앞서 맡은 기사가 더 늦은 옛 날짜에 나온다. */
+export function driverKnownDate(raw = {}, today = '') {
+  const dates = driverKnownDates(raw);
+  return dates.find((date) => date >= today) || dates[0] || '';
 }
 
 /** 다시 배차하기 전에 이 여행을 이미 알고 있던 기사와 그 기사가 아는 날짜. 없으면 null. 이름 없이 번호만 적힌 예약도 있다. */
@@ -251,8 +256,11 @@ export function earlierDriverOf(raw = {}) {
 export function driversToTell(raw = {}, drivers = []) {
   const progress = dispatchProgress(raw);
   const people = [progress !== 'accepted' && raw.earlierDriver, KNOWS_TRIP.includes(progress) && assignedDriver(raw)].filter(Boolean);
-  const names = people.map(({ name, chatId }) => name || (drivers.find((d) => chatId && String(d.chatId) === String(chatId)) || {}).name || (chatId ? `번호 ${chatId}` : ''));
-  return [...new Set(names.filter(Boolean))].join(', ');
+  const named = people.map(({ name, chatId }) => ({ id: String(chatId || ''), name: name || (drivers.find((d) => chatId && String(d.chatId) === String(chatId)) || {}).name || (chatId ? `번호 ${chatId}` : '') })).filter(({ name }) => name);
+  const [first, second] = named;
+  // 이름이 같아도 번호가 다르면 다른 사람이다. 한 사람에게만 알리고 끝내지 않게 번호를 붙인다.
+  if (second && first.name === second.name) return first.id && second.id && first.id !== second.id ? named.map(({ id, name }) => `${name}(번호 ${id})`).join(', ') : first.name;
+  return named.map(({ name }) => name).join(', ');
 }
 const KNOWS_TRIP = ['accepted', 'assigned', 'waiting', 'no_answer', 'changed'];
 
@@ -402,8 +410,9 @@ function moneyState(raw) {
     const payment = lower(raw.paymentStatus);
     const refunding = due || /refund|cancel/.test(payment)
       || (!real && Boolean(raw.refundStatus || raw.refundID || raw.refundedAt || raw.refundRequestedAt || raw.canceledAt || raw.cancelRequestedAt));
-    if (refunding) return waitFor('refund', 'hold', 'due');
-    if (original !== 'pending' && PAYMENT_WAITING.test(payment)) return waitFor('payment', 'hold');
+    if (refunding && trip === 'off') return closed;
+    if (refunding && trip !== 'on') return waitFor('refund', 'hold', 'due');
+    if (!refunding && original !== 'pending' && PAYMENT_WAITING.test(payment)) return waitFor('payment', 'hold');
   }
   const rest = { closed: false, refund: '', partial: false, ...kept };
   const paid = original === 'pending' ? 'unpaid' : 'count';
@@ -419,8 +428,8 @@ const hasRefundNumber = (raw) => refundTotal(raw) || Number(raw.refundedKRW) > 0
 
 /** 환불 기록의 지금 모양. 이 가운데 하나라도 바뀌면 새 환불이거나 새 결과다. 시각은 화면마다 읽는 정밀도가 달라 초까지만 본다. */
 const refundStamp = (raw) => JSON.stringify([
-  ...['status', 'refundStatus', 'refundSource', 'refundID', 'lastRefundId', 'refundedKRW', 'refundedUSDTotal', 'refundedKRWTotal'].map((key) => String(raw[key] || '')),
-  ...['canceledAt', 'refundFailedAt', 'refundedAt'].map((key) => Math.floor(timeMs(raw[key]) / 1000)),
+  ...['status', 'paymentStatus', 'refundStatus', 'refundSource', 'refundID', 'lastRefundId', 'refundedKRW', 'refundedUSDTotal', 'refundedKRWTotal'].map((key) => String(raw[key] || '')),
+  ...['canceledAt', 'cancelRequestedAt', 'cancelClaimedAt', 'refundFailedAt', 'refundedAt'].map((key) => Math.floor(timeMs(raw[key]) / 1000)),
 ]);
 
 /**
@@ -522,18 +531,19 @@ const LAST_REFUND = ['refundStatus', 'refundSource', 'refundID', 'refundFailedAt
 export function withPendingRefund(booking = {}, pending = {}) {
   const [own, copy] = [moneyState(booking), moneyState(pendingAsBooking(pending))];
   if (lower(pending.status) === 'awaiting_verification' || !(copy.closed || copy.check || copy.refund || copy.partial)) return booking;
-  const asked = { ...booking, status: 'CANCEL_REQUESTED' }; // 어느 쪽이 맞는지 모른다. 취소나 확정으로 정하지 않고 사람에게 묻는다
+  // 어느 쪽이 맞는지 모른다. 취소나 확정으로 정하지 않고 사람에게 묻는다. 취소한 때를 함께 옮겨, 앞선 취소에 한 답이 다음 취소에 쓰이지 않게 한다.
+  const asked = { ...booking, status: 'CANCEL_REQUESTED', cancelRequestedAt: pending.canceledAt || pending.cancelRequestedAt || pending.cancelClaimedAt || null };
+  const moneyBack = lower(pending.status).startsWith('refund') || lower(pending.status) === 'partially_refunded' || REFUND_TRACES.some((key) => key !== 'canceledAt' && pending[key]);
+  if (!moneyBack && own.sale === 'unpaid') return booking; // 돈을 받은 적 없는 예약은 물을 것이 없다. 물으면 '여행은 그대로' 라는 답이 입금 확인을 대신한다
   const clean = ['confirmed', 'completed', ''].includes(lower(booking.status)) && !REFUND_TRACES.some((key) => booking[key]);
-  if (clean) {
-    const moneyBack = lower(pending.status).startsWith('refund') || lower(pending.status) === 'partially_refunded' || REFUND_TRACES.some((key) => key !== 'canceledAt' && pending[key]);
-    return moneyBack ? { ...booking, ...Object.fromEntries(['status', ...REFUND_TRACES].filter((key) => pending[key] != null).map((key) => [key, pending[key]])) } : asked;
-  }
+  if (clean) return moneyBack ? { ...booking, ...Object.fromEntries(['status', ...REFUND_TRACES].filter((key) => pending[key] != null).map((key) => [key, pending[key]])) } : asked;
   const known = [booking.refundID, booking.lastRefundId, ...Object.keys(booking.refundEvents || {})];
   const newer = pending.refundID ? !known.includes(pending.refundID) : lastRefundMs(pending) > lastRefundMs(booking);
   if ((copy.check === 'refund' || copy.refund) && newer) return { ...booking, ...Object.fromEntries(LAST_REFUND.map((key) => [key, pending[key] || ''])) };
   const canceled = lower(pending.status) !== 'refunded' || lastRefundMs(pending) > lastRefundMs(booking); // 환불 상태만 남은 옛 줄은 이미 아는 환불일 수 있다
-  return copy.closed && canceled && !own.closed && !own.check && !own.refund ? asked : booking;
+  return (copy.closed || CANCEL_ASKED.has(lower(pending.status))) && canceled && !own.closed && !own.check && !own.refund ? asked : booking;
 }
+const CANCEL_ASKED = new Set(['cancel_requested', 'canceling', 'cancelling']);
 const lastRefundMs = (raw) => Math.max(timeMs(raw.canceledAt), timeMs(raw.refundFailedAt), timeMs(raw.refundedAt));
 
 /** 입금 목록에서 취소나 환불 이야기가 있는 줄을 고르는 상태 말. */

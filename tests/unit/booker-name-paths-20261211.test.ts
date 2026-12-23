@@ -115,7 +115,7 @@ describe('배차 미입력 알림 — 손님 정보를 싣지 않는다 (2026-12
     const out: any = {};
     const res: any = { status() { return this; }, json(b: any) { out.body = b; return this; }, end() { return this; } };
     await dispatchHandler({ method: 'GET', query: { dryRun: '1' }, headers: {} } as any, res);
-    expect(out.body.message).toContain('손님이 날짜를 뒤로 옮김 (기사는 옛 날짜로 앎): 1건');
+    expect(out.body.message).toContain('손님이 날짜를 옮김 (기사는 옛 날짜로 앎): 1건');
     expect(out.body.message).toContain('MOVED');
   });
 

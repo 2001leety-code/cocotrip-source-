@@ -12,7 +12,7 @@ import { StaleNote } from '@/components/admin/StaleNote';
 import { useNow } from '@/lib/useNow';
 import { joinLive, readConfirmed, type LiveState } from '@/lib/watchFresh';
 import { watchBookings } from '@/lib/watchBookings';
-import { BOOKING_WORK, assignedDriver, bookingState, driverKnownDate, driversToTell, kstDate, resolveDriver, tripSpans } from '../../../api/_shared/booking-state.js';
+import { BOOKING_WORK, assignedDriver, bookingState, driverKnownDates, driversToTell, kstDate, resolveDriver, tripSpans } from '../../../api/_shared/booking-state.js';
 
 interface DispatchEntry {
   id: string;
@@ -64,6 +64,7 @@ interface BookingDoc {
   driverName?: string;
   driverChatId?: number | string;
   dispatchStatus?: string;
+  earlierDriver?: { name?: string; chatId?: string; date?: string };
   dispatchedBy?: string;
   dispatchedAt?: unknown;
   acceptedAt?: unknown;
@@ -192,9 +193,8 @@ export default function DispatchTimeline() {
     };
     for (const b of movedTrips) {
       // 옮긴 날과 옛 날이 다른데 기사는 옛 날로 안다. 옮긴 뒤 취소했어도 알리기 전에는 나온다.
-      const old = driverKnownDate(b);
-      const untold = bookingState(b, now).works.find((work) => ['driver_cancel', 'trip_changed', 'no_answer', 'send_failed'].includes(work));
-      if (old !== dateStr || old === String(b.tourDate || '').slice(0, 10) || !untold) continue;
+      const untold = bookingState(b, now).works.find((work) => ['driver_cancel', 'trip_changed', 'no_answer', 'send_failed'].includes(work) || (work === 'rejected' && b.earlierDriver));
+      if (!driverKnownDates(b).includes(dateStr) || dateStr === String(b.tourDate || '').slice(0, 10) || !untold) continue;
       toCheck.push({ id: b.id, date: b.tourDate || dateStr, reason: BOOKING_WORK[untold].note, text: `${name(b)} · ${customer(b)} ${b.paxCount || 0}명 · ${driversToTell(b, allDrivers) || assignedDriver(b).name} · 지금은 ${b.tourDate}` });
     }
     for (const b of trips) {

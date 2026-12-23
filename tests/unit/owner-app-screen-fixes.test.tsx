@@ -237,6 +237,16 @@ describe('캘린더에서 예약 찾기와 알려 주기', () => {
     vi.unstubAllGlobals();
   });
 
+  it('취소를 들은 기사가 있던 예약에 [여행은 그대로] 라고 답하면 그 기사를 비운다', async () => {
+    vi.stubGlobal('confirm', () => true);
+    state.rows.bookings = [row('TOLD', { status: 'REFUND_FAILED', refundStatus: 'FAILED', amountKRW: 100000, driver: '가기사', driverChatId: 1, dispatchStatus: 'accepted', driverCancelToldAt: '2026-12-01T00:00:00Z' })];
+    open();
+    fireEvent.click(screen.getByRole('button', { name: '여행은 그대로' }));
+    await waitFor(() => expect(state.saved).toHaveBeenCalled());
+    expect(Object.keys(state.saved.mock.lastCall![1])).toEqual(expect.arrayContaining(['tripCheck', 'driver', 'driverChatId', 'acceptedAt', 'driverCancelToldAt']));
+    vi.unstubAllGlobals();
+  });
+
   it('기사를 바꾸면 앞 기사에게 직접 알리라고 말한다', async () => {
     state.rows.drivers = [['1', { name: '가기사', active: true }], ['2', { name: '나기사', active: true }]];
     state.rows.bookings = [row('A', { driver: '가기사', driverChatId: 1, dispatchStatus: 'accepted', dispatchedAt: '2026-12-01T00:00:00Z', acceptedAt: '2026-12-01T00:01:00Z' })];
@@ -675,6 +685,16 @@ describe('결제 화면', () => {
     state.rows.pending_bookings = [];
     fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: '다시 불러오기' }));
     expect(screen.getByText('입금 확인 대기 중인 예약이 없습니다')).toBeInTheDocument();
+  });
+
+  it('실제 예약이 입금 전이면 결제완료나 실결제라고 하지 않고 환불 버튼도 주지 않는다', () => {
+    state.rows.pending_bookings = [booking('NOPAY', { status: 'CONFIRMED', paypalTransactionId: 'PAY3' })];
+    state.rows.bookings = [['PAY3', { status: 'PENDING' }]];
+    render(<MemoryRouter initialEntries={['/admin/payments?status=all']}><AdminPayments /></MemoryRouter>);
+    const card = within(screen.getByText('NOPAY').closest('article') as HTMLElement);
+    expect(card.getByText('입금 전')).toBeInTheDocument();
+    expect(card.queryByText('실결제')).not.toBeInTheDocument();
+    expect(card.queryByRole('button', { name: '환불하기' })).not.toBeInTheDocument();
   });
 
   it('이어진 실제 예약의 취소와 환불 상태를 읽고, 끝난 예약에 환불 버튼을 주지 않는다', () => {

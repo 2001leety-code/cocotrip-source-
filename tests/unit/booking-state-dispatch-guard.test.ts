@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { assignedDriver, bookingLabel, bookingState, dispatchProgress, dispatchStamp, driversToTell, earlierDriverOf, keptAmount, refundAnswerFields, resolveDriver, tripDays, tripSpans, uncountedText, withPendingRefund } from '../../api/_shared/booking-state.js';
+import { assignedDriver, bookingLabel, bookingState, dispatchProgress, dispatchStamp, driverKnownDate, driverKnownDates, driversToTell, earlierDriverOf, keptAmount, refundAnswerFields, resolveDriver, tripDays, tripSpans, uncountedText, withPendingRefund } from '../../api/_shared/booking-state.js';
 import { normalizeReservation } from '../../api/_shared/adminAiOpsAggregate.js';
 import { isUnassigned } from '../../api/_crons/dispatch-reminder.js';
 
@@ -484,6 +484,40 @@ describe('배차 저장', () => {
     expect(works('2026-12-28', { driverCancelToldAt: '2026-12-27T00:00:00Z' })).toEqual([]);
     expect(works('2026-12-31')).toEqual([]);
     expect(works('2026-12-28', { status: 'CANCELED' })).toEqual(['driver_cancel']);
+  });
+
+  it('여행을 앞당겼으면 앞서 맡은 기사가 나올 늦은 옛 날짜도 센다', () => {
+    const raw = { tourDate: '2026-12-24', dispatchStatus: 'send_failed', earlierDriver: { name: '가기사', date: '2026-12-30' } };
+    expect(driverKnownDates(raw)).toEqual(['2026-12-24', '2026-12-30']);
+    expect([driverKnownDate(raw), driverKnownDate(raw, '2026-12-26')]).toEqual(['2026-12-24', '2026-12-30']);
+  });
+
+  it('돈을 받은 적 없는 예약은 입금 목록이 취소여도 묻지 않아, 답 하나로 확정되지 않는다', () => {
+    const merged = withPendingRefund({ status: 'PENDING', tourDate: '2027-02-03' }, { status: 'CANCELED', canceledAt: '2026-12-23T00:00:00Z' });
+    expect(told(merged, { trip: 'on' }, bookingState)).toMatchObject({ status: 'pending', sale: 'unpaid', canDispatch: false });
+  });
+
+  it('일부 환불한 예약에 새 취소 요청이 오면 배차하지 않고 묻고, 앞선 취소에 한 답은 다음 취소에 쓰지 않는다', () => {
+    const part = { status: 'PARTIALLY_REFUNDED', captureID: 'C', tourDate: '2027-02-03', productType: 'charter_day', amountUSD: 100, refundedUSDTotal: 20, refundEvents: { A: {} }, refundID: 'A' };
+    const first = withPendingRefund(part, { status: 'CANCEL_REQUESTED', cancelRequestedAt: '2026-12-22T00:00:00Z' });
+    expect(bookingState(first)).toMatchObject({ check: 'refund', canDispatch: false });
+    const answered = { ...part, ...refundAnswerFields(first, { trip: 'on' }) };
+    const again = (at: string) => bookingState(withPendingRefund(answered, { status: 'CANCEL_REQUESTED', cancelRequestedAt: at }));
+    expect(again('2026-12-22T00:00:00Z')).toMatchObject({ check: '', canDispatch: true });
+    expect(again('2026-12-23T00:00:00Z')).toMatchObject({ check: 'refund', canDispatch: false });
+  });
+
+  it('결제 상태 칸에만 환불이 적힌 옛 예약도 답하면 끝난다', () => {
+    const old = { status: 'CONFIRMED', paymentStatus: 'refund_pending', captureID: 'C', tourDate: '2027-02-03', productType: 'charter_day' };
+    expect(bookingState(old)).toMatchObject({ check: 'refund', canDispatch: false });
+    expect(told(old, { trip: 'on' }, bookingState)).toMatchObject({ status: 'confirmed', check: '', canDispatch: true });
+    expect(told(old, { trip: 'off', money: 'done' }, bookingState)).toMatchObject({ closed: true, check: '' });
+  });
+
+  it('이름이 같은 두 기사는 번호를 붙여 따로 댄다', () => {
+    const raw = { driver: '가기사', driverChatId: 2, dispatchStatus: 'sent', earlierDriver: { name: '', chatId: '1', date: '2026-12-30' } };
+    expect(driversToTell(raw, [{ chatId: '1', name: '가기사' }])).toBe('가기사(번호 1), 가기사(번호 2)');
+    expect(driversToTell({ ...raw, earlierDriver: { name: '가기사', chatId: '2' } })).toBe('가기사');
   });
 
   it('번호만 적혀 있던 기사도 다시 배차하면 앞서 맡은 기사로 남는다', () => {

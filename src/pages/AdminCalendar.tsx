@@ -115,7 +115,7 @@ interface FirestoreBooking {
   driverName?: string;
   driverVehicle?: string;
   /** 다시 보내기 전에 이 여행을 알고 있던 기사 (admin-update-booking.js). */
-  earlierDriver?: { name?: string; date?: string };
+  earlierDriver?: { name?: string; chatId?: string; date?: string };
   dispatchedAt?: unknown;
   dispatchMemo?: string;
   extraCost?: number;
@@ -271,6 +271,9 @@ const statusLabel = (item: Booking) => (item.state ? bookingLabel(item.state) : 
 
 /** 기사를 비울 때 함께 지우는 칸. */
 const DRIVER_FIELDS = ['driver', 'driverName', 'driverVehicle', 'driverChatId', 'dispatchStatus', 'dispatchedAt', 'dispatchedTo', 'dispatchedDriverId', 'dispatchOfferId', 'acceptedAt', 'earlierDriver', 'driverCancelToldAt'];
+/** 이름 없이 번호만 적힌 기사도 있다. */
+const nameOrNumber = (name?: string, chatId?: unknown) => name || (chatId ? `번호 ${chatId}` : '');
+const NO_DRIVER = () => Object.fromEntries(DRIVER_FIELDS.map((key) => [key, deleteField()]));
 
 /** 기사 이름 옆에 붙이는 말. 이름만 보이면 못 보낸 배차도 끝난 것으로 읽힌다. */
 const DISPATCH_NOTES: Record<string, string> = { waiting: '수락 대기', failed: '보내지 못함', rejected: '거절함', no_answer: '응답 없음', changed: '바뀐 내용을 모름' };
@@ -526,9 +529,11 @@ export default function AdminCalendar() {
   const handleStatusChange = async (booking: Booking, { to }: NextStep) => {
     if (isRefundAnswer(to)) {
       const { question, answer } = REFUND_ANSWERS[to];
-      if (!confirm(question + (to === 'refund_full' && booking.driver ? `\n\n${booking.driver} 기사에게는 알림이 가지 않으니 직접 알려 주세요.` : ''))) return;
+      // 취소를 이미 들은 기사는 오지 않는다. 여행을 하기로 하면 옛 수락을 지우고 다시 배차하게 한다.
+      const rehire = to === 'trip_on' && Boolean(booking.raw?.driverCancelToldAt);
+      if (!confirm(question + (rehire ? '\n\n취소를 알린 기사는 빠지고 기사 미배정이 됩니다. 다시 배차해 주세요.' : '') + (to === 'refund_full' && booking.driver ? `\n\n${booking.driver} 기사에게는 알림이 가지 않으니 직접 알려 주세요.` : ''))) return;
       try {
-        await saveIfSame(booking, { ...refundAnswerFields(booking.raw, answer), refundCheckedAt: serverTimestamp(), updatedAt: serverTimestamp() });
+        await saveIfSame(booking, { ...refundAnswerFields(booking.raw, answer), ...(rehire ? NO_DRIVER() : {}), refundCheckedAt: serverTimestamp(), updatedAt: serverTimestamp() });
       } catch (err) {
         console.error('[AdminCalendar] refund check failed:', err);
         alert('저장 실패: ' + (err instanceof Error ? err.message : 'unknown'));
@@ -550,7 +555,7 @@ export default function AdminCalendar() {
       await saveIfSame(booking, {
         adminStatus: to === 'original' ? deleteField() : to,
         completedMarkedAt: to === 'completed' ? serverTimestamp() : deleteField(), // 예정보다 일찍 끝냈으면 남은 시간을 비운다
-        ...(released ? Object.fromEntries(DRIVER_FIELDS.map((key) => [key, deleteField()])) : {}),
+        ...(released ? NO_DRIVER() : {}),
         updatedAt: serverTimestamp(),
       });
     } catch (err) {
@@ -690,7 +695,7 @@ export default function AdminCalendar() {
 
   // 다른 기사로 바꾸면 앞 기사에게는 아무 알림도 가지 않는다. 거절했거나 보내지 못한 기사는 모르고 있어도 된다.
   const previousDriver = dispatchBooking && dispatchForm.driverChatId && dispatchBooking.state && dispatchForm.driverChatId !== String(dispatchBooking.driverChatId || '')
-    ? !['none', 'failed', 'rejected'].includes(dispatchBooking.state.dispatch) ? dispatchBooking.driver || '' : dispatchBooking.raw?.earlierDriver?.name || '' : '';
+    ? !['none', 'failed', 'rejected'].includes(dispatchBooking.state.dispatch) ? nameOrNumber(dispatchBooking.driver, dispatchBooking.driverChatId) : nameOrNumber(dispatchBooking.raw?.earlierDriver?.name, dispatchBooking.raw?.earlierDriver?.chatId) : '';
 
   const closeDispatchModal = () => {
     setDispatchBooking(null);
