@@ -207,6 +207,19 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
       expect(shown.stops[1].transit_from_prev).toMatchObject({ est_min: 12, step_by_step: ['합성역 승차'] });
     });
 
+    it('숙소 칸 바로 다음 장소로 가는 길도, 지운 식당에서 출발한 길이면 뺀다. 이름만 다르게 적힌 숙소의 길은 남긴다', () => {
+      const stay = { category: 'lodging', name: '명동 지역 숙소' };
+      const after = (from_label: string, extra: object = {}) => show({ ...extra, stops: [palace, stay, { ...tower, transit_from_prev: { ...odsay, from_label } }] }).stops[2].transit_from_prev;
+      expect(after('합성고깃집')).toBeUndefined();
+      expect(after('명동')).toMatchObject({ est_min: 12 });
+      expect(after('합성호텔')).toMatchObject({ est_min: 12 });
+      expect(after('합성스테이')).toBeUndefined();
+      expect(after('합성스테이', { lodging: { name: '합성스테이' } })).toMatchObject({ est_min: 12 });
+      const into = (to_label: string) => show({ stops: [palace, { ...stay, transit_from_prev: { ...odsay, from_label: '합성궁', to_label } }] }).stops[1].transit_from_prev;
+      expect(into('합성고깃집')).toBeUndefined();
+      expect(into('명동')).toMatchObject({ est_min: 12 });
+    });
+
     it('모델이 쓴 안내문은 빼고 시간과 요금, 서버가 만든 거리 안내는 남긴다. 번역한 뒤 다시 거쳐도 그대로다', () => {
       const own = ['이동 거리: 약 2.0km', '예상 시간: 약 10분 (차량 기준)'];
       const leg = (extra: object) => show({ stops: [palace, { ...tower, transit_from_prev: { method: 'car', est_min: 10, source: 'naver_fallback', ...extra } }] }).stops[1].transit_from_prev;
@@ -222,6 +235,18 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
       const timeline = readFileSync('src/pages/PlanDetailPage/components/DayTimeline.tsx', 'utf8');
       expect(timeline).not.toMatch(/\bday\.(?:stops|theme|intercity_transit|last_to_lodging as|lodging_to_first as)/);
     });
+  });
+
+  it('길거리 음식점도 근거가 없으면 이름·주소·지도를 숨긴다. 근거가 있거나 시장이면 그대로 둔다', () => {
+    for (const category of ['street_food', 'Street Food', 'street-food', 'food_court', 'snack']) {
+      const stall = { category, name: '합성닭강정', display_name: 'Synthetic Fried Chicken', address: '서울특별시 중구 1', lat: 37.5, lng: 126.9, naverMapUrl: 'https://map.naver.com/x' };
+      const shown: any = stopForDiets(stall, ['vegan'], 'en');
+      expect(shown, category).toMatchObject({ _no_place: true, name: 'Meal (no confirmed restaurant)' });
+      expect(JSON.stringify(shown)).not.toMatch(/닭강정|Chicken|naver|37\.5/);
+      expect(stopForDiets({ ...stall, ...CHECKED }, ['vegan'], 'en')).toMatchObject({ name: '합성닭강정' });
+      expect(stopForDiets(stall, [], 'en')).toBe(stall);
+    }
+    expect(stopForDiets({ category: 'market', name: '합성시장' }, ['vegan'], 'en')).toMatchObject({ name: '합성시장' });
   });
 
   it('화면은 읽자마자 한 번 거른다: 원본은 편집과 번역만 쓴다', () => {
