@@ -12,7 +12,7 @@ import {
   isTransitVsCharterEnabled,
 } from '../lib/transitVsCharter';
 import type { PlanDay, PlanStop } from '../types';
-import { detectCharterRecommendation } from '@/data/charterPricing';
+import { dayCharterOptions, detectCharterRecommendation } from '@/data/charterPricing';
 import { getPlanDetailDict } from '../types';
 
 interface TransitVsCharterCardProps {
@@ -39,7 +39,7 @@ export function TransitVsCharterCard({ day, pax, featureEnabled }: TransitVsChar
     name: s.name || s.display_name || '',
     nameEn: s.display_name || s.name || '',
   }));
-  const detection = detectCharterRecommendation(stopNames);
+  const detection = detectCharterRecommendation(stopNames, dayCharterOptions(day.city));
   if (!detection.recommended || !detection.pricing) return null;
 
   const safePax = typeof pax === 'number' && pax > 0 ? pax : 1;

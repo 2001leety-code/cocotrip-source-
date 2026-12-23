@@ -87,12 +87,12 @@ afterEach(() => {
 });
 
 describe('실제 노출 차터 카드 가격 정본', () => {
-  it('경주·전주 화면가는 정본 ₩600,000이고 서버 대조 USD도 함께 넘긴다', () => {
+  it('서울 출발 경주 화면가는 정본 ₩630,000이고 서버 대조 USD도 함께 넘긴다', () => {
     render(<CharterInlineAd region="gyeongju" planId="plan-gj" />);
-    const option = screen.getByTestId('option-charter_gyeongju');
-    expect(option.getAttribute('data-price')).toBe(String(DAILY_TOUR_PRICES['gyeongju-jeonju'].priceKRW));
-    expect(option.getAttribute('data-price')).toBe('600000');
-    expect(option.getAttribute('data-expected-usd')).toBe(String(charterUsdFromKrw(600000)));
+    const option = screen.getByTestId('option-charter_gyeongju_seoul');
+    expect(option.getAttribute('data-price')).toBe(String(DAILY_TOUR_PRICES['gyeongju-day'].priceKRW));
+    expect(option.getAttribute('data-price')).toBe('630000');
+    expect(option.getAttribute('data-expected-usd')).toBe(String(charterUsdFromKrw(630000)));
     expect(screen.getByTestId('inline-subtitle').textContent).toContain('10시간/일');
   });
 
@@ -104,10 +104,10 @@ describe('실제 노출 차터 카드 가격 정본', () => {
   });
 
   it.each([
-    ['慶州', 'option-charter_gyeongju'],
-    ['庆州', 'option-charter_gyeongju'],
-    ['全州', 'option-charter_gyeongju'],
-    ['江陵', 'option-charter_gangwon'],
+    ['慶州', 'option-charter_gyeongju_seoul'],
+    ['庆州', 'option-charter_gyeongju_seoul'],
+    ['全州', 'option-charter_jeonju'],
+    ['江陵', 'option-charter_gangneung'],
     ['ソウル', 'option-charter_seoul_city'],
     ['首尔', 'option-charter_seoul_city'],
   ])('번역된 주 지역 %s도 같은 가격표 상품으로 연결한다', (region, optionTestId) => {
@@ -183,7 +183,7 @@ describe('실제 노출 차터 카드 문의 연결', () => {
     render(<CharterInlineAd region="Daegu" planId="unknown-region" plan={plan} />);
 
     fireEvent.click(screen.getByRole('button', { name: '이 일정으로 견적 문의' }));
-    expect(screen.getByTestId('charter-inquiry-modal').getAttribute('data-tour-key')).toBe('gyeongju-jeonju');
+    expect(screen.getByTestId('charter-inquiry-modal').getAttribute('data-tour-key')).toBe('gyeongju-day');
   });
 
   it.each([

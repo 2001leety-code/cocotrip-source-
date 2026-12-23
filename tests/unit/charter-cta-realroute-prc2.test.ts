@@ -106,7 +106,7 @@ describe('Flag ON -- busan plan.input.area', () => {
     }
     const off = parseQS(buildCharterCTAUrl({ day: makeDay(), detectedTourType: 'busan-day', featureEnabled: false }).url);
     expect(off.get('origin')).toBe('BUS_METRO');
-    const offSeoul = parseQS(buildCharterCTAUrl({ day: makeDay(), detectedTourType: 'gyeongju-jeonju', featureEnabled: false }).url);
+    const offSeoul = parseQS(buildCharterCTAUrl({ day: makeDay(), detectedTourType: 'gyeongju-day', featureEnabled: false }).url);
     expect(offSeoul.get('origin')).toBe('SEL_METRO');
   });
 });
@@ -159,14 +159,13 @@ describe('regionToDestinationKey mapping table', () => {
     ['incheon', 'seoul-city'],
     ['suwon', 'seoul-suburb'],
     ['dmz', 'dmz'],
-    ['gangwon', 'gangwon'],
-    ['gangneung', 'gangwon'],
-    ['sokcho', 'gangwon'],
-    ['chuncheon', 'gangwon'],
-    ['pyeongchang', 'ski-resort'],
-    ['ski', 'ski-resort'],
-    ['gyeongju', 'gyeongju-jeonju'],
-    ['jeonju', 'gyeongju-jeonju'],
+    ['danyang', 'danyang-day'],
+    ['gangneung', 'gangneung-day'],
+    ['sokcho', 'sokcho-day'],
+    ['chuncheon', 'chuncheon-day'],
+    ['pyeongchang', 'yongpyong-day'],
+    ['gyeongju', 'gyeongju-day'],
+    ['jeonju', 'jeonju-day'],
     ['busan', 'busan-day'],
     ['yeosu', 'busan-day'],
     ['daegu', 'busan-day'],

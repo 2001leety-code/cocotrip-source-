@@ -17,9 +17,10 @@ const AIRPORT_DESTINATION_LABELS: Record<string, JaZhLabel> = {
   chuncheon: { ja: '春川', zh: '春川' },
   'pyeongchang-yongpyong': {
     ja: '平昌・龍平・アルペンシア',
-    zh: '平昌·龙平·阿尔卑斯',
+    zh: '平昌·龙平·阿尔卑西亚',
   },
-  'gangneung-sokcho': { ja: '江陵・束草', zh: '江陵·束草' },
+  sokcho: { ja: '束草', zh: '束草' },
+  gangneung: { ja: '江陵', zh: '江陵' },
   busan: { ja: '釜山（仁川空港直行）', zh: '釜山（仁川机场直达）' },
   'busan-metro': { ja: '釜山市内（金海空港発）', zh: '釜山市区（金海机场出发）' },
   'gimpo-seoul-central': {
@@ -40,14 +41,15 @@ const DAY_TOUR_DESTINATION_LABELS: Record<string, JaZhLabel> = {
     zh: '首尔近郊一日游（南怡岛·加平·水原）',
   },
   dmz: { ja: 'DMZツアー', zh: 'DMZ游' },
-  gangwon: {
-    ja: '江原道日帰りツアー（春川・江陵・束草）',
-    zh: '江原道一日游（春川·江陵·束草）',
-  },
-  'ski-resort': {
-    ja: 'スキーリゾートツアー（龍平・アルペンシア・ハイワン）',
-    zh: '滑雪度假村一日游（龙平·阿尔卑斯·High1）',
-  },
+  'danyang-day': { ja: '丹陽日帰りツアー', zh: '丹阳一日游' },
+  'chuncheon-day': { ja: '春川日帰りツアー', zh: '春川一日游' },
+  'sokcho-day': { ja: '束草・雪岳山日帰りツアー', zh: '束草·雪岳山一日游' },
+  'gangneung-day': { ja: '江陵日帰りツアー', zh: '江陵一日游' },
+  'yongpyong-day': { ja: '龍平・アルペンシア日帰りツアー（平昌）', zh: '龙平·阿尔卑西亚一日游（平昌）' },
+  'high1-day': { ja: 'ハイワンリゾート日帰りツアー（旌善）', zh: 'High1度假村一日游（旌善）' },
+  'vivaldi-day': { ja: 'ビバルディパーク日帰りツアー（洪川）', zh: 'Vivaldi Park一日游（洪川）' },
+  'gyeongju-day': { ja: '慶州日帰りツアー（ソウル発）', zh: '庆州一日游（首尔出发）' },
+  'jeonju-day': { ja: '全州日帰りツアー（ソウル発）', zh: '全州一日游（首尔出发）' },
   'gyeongju-jeonju': { ja: '慶州・全州ツアー', zh: '庆州·全州游' },
   'busan-day': { ja: '釜山日帰りツアー', zh: '釜山一日游' },
 };

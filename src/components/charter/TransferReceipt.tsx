@@ -1,8 +1,8 @@
 // TransferReceipt — 도시간/공항 차터 transfer 편도/왕복 영수증.
 // 2026-06-05 통일: 4-tier(톨 포함) ‖ 매트릭스 priceKRW × 차종 × 편도5%/왕복(×2)10%. 거리·VAT 별도행 폐기(curatedKRW 내장).
 // 가격은 src/lib/transferQuote (백엔드 charter-transfer-price.js 와 1:1). 표시가 == 결제가 (P311).
-import { calcTransferQuote, curatedStariaKRW, fourTierStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
-import type { TripType } from '@/lib/transferQuote';
+import { calcTransferQuote, curatedStariaKRW, stopsStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
+import type { RouteEnds, TripType } from '@/lib/transferQuote';
 import { discountV2Enabled } from '@/lib/discountFlags';
 import { CHARTER_USD_FIX_RATE } from '@/data/charterPricing';
 import { charterExtrasKrw, charterAddonLabel } from '@/lib/charterExtras';
@@ -33,20 +33,22 @@ function Row({ label, value, accent }: { label: string; value: string; accent?: 
   );
 }
 
-export function TransferReceipt({ originKey, destKey, tripType = 'oneway', vehicle, routeKm, options, sameDayNotice, language = 'en' }: {
+export function TransferReceipt({ originKey, destKey, tripType = 'oneway', vehicle, routeKm, routeEnds = null, options, sameDayNotice, language = 'en' }: {
   originKey: string;
   destKey: string;
   tripType?: TripType;
   vehicle: string;
-  // FEATURE_CHARTER_WAYPOINTS: 경유지 경로 km. 있으면 zone 직선 priceKRW 대신 4-tier(경로km) — 백 결제와 동일.
+  // FEATURE_CHARTER_WAYPOINTS: 경유지 경로 km. 있으면 zone 직선 priceKRW 대신 경로 km 요금 — 백 결제와 동일.
   routeKm?: number | null;
+  /** 그 경로의 출발·도착 좌표 — 서울 출발·도착의 먼 길 요금을 결제와 똑같이 고른다. */
+  routeEnds?: RouteEnds | null;
   // 🔴 2026-07-18: 옵션·야간할증 — 청구(charter-extras) 가산분 표시용.
   options?: WizardState['options'];
   sameDayNotice?: string;
   language?: Lang;
 }) {
   const curatedKRW = typeof routeKm === 'number' && routeKm > 0
-    ? fourTierStariaKRW(routeKm)
+    ? stopsStariaKRW(routeKm, routeEnds, destKey)
     : curatedStariaKRW(originKey, destKey);
   const q = curatedKRW != null ? calcTransferQuote({ curatedKRW, tripType, vehicle }, { discountV2: discountV2Enabled(), captainPremiumKrw: captainPremiumKrwFor(vehicle) }) : null;
   if (!q) return null;

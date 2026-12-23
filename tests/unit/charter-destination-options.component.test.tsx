@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * 당일 투어 목록을 출발지에 맞게 거른다 (2026-12-09 묶음 2 — "나", 운영자 답 05).
- *  - busan-day = 부산 권역(PUS·BUS_METRO) / 서울 권역 5개(ICN·GMP·SEL_METRO) / gyeongju-jeonju = 둘 다
+ *  - busan-day = 부산 권역(PUS·BUS_METRO) / 서울 권역 5개(ICN·GMP·SEL_METRO) / gyeongju-jeonju = 부산 권역(2026-12-24 서울 출발은 경주·전주 카드로 나눔)
  *  - 그 밖의 공항 = 묶음 카드 없음 · CUSTOM·빈 출발 = 전부 + 카드 아랫줄에 출발 권역
  *  - 고른 뒤 출발지를 바꿔 목록에서 사라진 카드는 선택을 지운다(주소 검색으로 정한 것은 그대로).
  * 결제 서버는 출발지를 안 본다 → 이 화면 걸러내기가 유일한 막이다. 가격 파일·결제 파일은 안 건드렸다.
@@ -16,7 +16,7 @@ import { DAILY_TOUR_PRICES } from '../../src/data/charterPricing';
 import { buildCharterCTAUrl } from '../../src/pages/PlanDetailPage/lib/charterCtaPrefill';
 
 const ALL_TOURS = Object.keys(DAILY_TOUR_PRICES);
-const SEOUL_ONLY = ['seoul-city', 'seoul-suburb', 'dmz', 'gangwon', 'ski-resort'];
+const SEOUL_ONLY = ['seoul-city', 'seoul-suburb', 'dmz', 'danyang-day', 'chuncheon-day', 'sokcho-day', 'gangneung-day', 'yongpyong-day', 'high1-day', 'vivaldi-day', 'gyeongju-day', 'jeonju-day'];
 
 function renderTours(state: Partial<WizardState>, patch = vi.fn()) {
   const view = render(
@@ -33,11 +33,11 @@ function renderTours(state: Partial<WizardState>, patch = vi.fn()) {
 }
 
 describe('dayTourVisibleForOrigin (순수 함수)', () => {
-  it('서울 권역 출발: busan-day 숨김, 서울 투어 5개·경주전주 보임', () => {
+  it('서울 권역 출발: 부산 출발 투어 둘은 숨김, 서울 투어는 전부 보임', () => {
     for (const origin of ['SEL_METRO', 'ICN', 'GMP']) {
       expect(dayTourVisibleForOrigin('busan-day', origin), origin).toBe(false);
       for (const k of SEOUL_ONLY) expect(dayTourVisibleForOrigin(k, origin), `${origin} ${k}`).toBe(true);
-      expect(dayTourVisibleForOrigin('gyeongju-jeonju', origin), origin).toBe(true);
+      expect(dayTourVisibleForOrigin('gyeongju-jeonju', origin), origin).toBe(false);
     }
   });
 
@@ -76,7 +76,7 @@ describe('Step3 당일 투어 카드', () => {
     expect(keys).not.toContain('busan-day');
     expect(keys).toContain('seoul-city');
     expect(keys).toContain('dmz');
-    expect(keys).toHaveLength(6);
+    expect(keys).toHaveLength(SEOUL_ONLY.length);
     unmount();
   });
 
@@ -93,18 +93,35 @@ describe('Step3 당일 투어 카드', () => {
     unmount();
   });
 
-  it('CUSTOM 출발: 7개 다 보이고 카드 아랫줄에 출발 권역이 적힌다, SEL_METRO 에는 안 적힌다', () => {
+  it('CUSTOM 출발: 전부 보이고 카드 아랫줄에 출발 권역이 적힌다, SEL_METRO 에는 안 적힌다', () => {
     const custom = renderTours({ origin: 'CUSTOM' });
     expect(custom.keys).toHaveLength(ALL_TOURS.length);
     const sub = (key: string) => custom.subs[custom.keys.indexOf(key)];
     expect(sub('busan-day')).toContain('Departs from Busan');
     expect(sub('seoul-city')).toContain('Departs from Seoul');
-    expect(sub('gyeongju-jeonju')).toContain('Seoul or Busan');
+    expect(sub('gyeongju-jeonju')).toContain('Departs from Busan');
+    expect(sub('gyeongju-day')).toContain('Departs from Seoul');
     custom.unmount();
 
     const seoul = renderTours({ origin: 'SEL_METRO' });
     for (const s of seoul.subs) expect(s).not.toContain('Departs from');
     seoul.unmount();
+  });
+});
+
+describe('주소로 적은 곳이 카드에 있으면', () => {
+  // 단양은 거리표에 없어서 전에는 "따로 견적" 경고가 나왔다. 이제 카드 값이라 카드 이름으로 알린다(4개 언어).
+  it.each([['ko', '단양 당일 투어'], ['en', 'Danyang Day Tour'], ['ja', '丹陽日帰りツアー'], ['zh', '丹阳一日游']] as const)('%s: 초록 안내에 %s', (language, name) => {
+    const { container, unmount } = render(
+      <Step3Destination
+        state={{ service: 'day_tour', origin: 'SEL_METRO', destinationCustom: '충북 단양군 매포읍 삼봉로 644', destName: '도담삼봉', destAddress: '충북 단양군 매포읍 삼봉로 644', destLat: 37, destLng: 128.3 } as WizardState}
+        patch={vi.fn()}
+        language={language}
+      />,
+    );
+    expect(container.querySelector('.text-emerald-300')?.textContent).toContain(name);
+    expect(container.querySelector('.charter-funnel-note.text-amber-300')).toBeNull();
+    unmount();
   });
 });
 

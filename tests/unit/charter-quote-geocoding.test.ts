@@ -44,7 +44,7 @@ describe('calculateQuote — matrix priceKRW 우선 (airport_transfer)', () => {
     expect(q!.source).toBe('matrix');
   });
 
-  it('ICN→서울 시내: ICN→SEL_METRO priceKRW 124,800', () => {
+  it('ICN→서울 시내: ICN→SEL_METRO priceKRW 131,000', () => {
     const q = calculateQuote({
       ...baseState,
       service: 'airport_transfer',
@@ -54,8 +54,8 @@ describe('calculateQuote — matrix priceKRW 우선 (airport_transfer)', () => {
       startTime: '14:00',
     });
     expect(q).not.toBeNull();
-    // staria 7인 캡틴 +33,000: 124,800 + 33,000 = 157,800.
-    expect(q!.subtotalKRW).toBe(157_800);
+    // staria 7인 캡틴 +33,000: 131,000 + 33,000 = 164,000.
+    expect(q!.subtotalKRW).toBe(164_000);
     expect(q!.source).toBe('matrix');
   });
 
@@ -80,7 +80,7 @@ describe('calculateQuote — day_tour 매트릭스 hit', () => {
       ...baseState,
       service: 'day_tour',
       destinationKey: 'gyeongju-jeonju',
-      origin: 'SEL_METRO',
+      origin: 'PUS',
       startDate: '2026-04-29',
       startTime: '08:00',
     });
@@ -90,8 +90,8 @@ describe('calculateQuote — day_tour 매트릭스 hit', () => {
     expect(q!.source).toBe('package');
   });
 
-  it('SEL_METRO→GYEONGJU 매트릭스 km=370: km 기반 staria 공식 (50k+370×2×1k=790k)', () => {
-    // destinationKey 없이 destinationCustom='경주'만 있을 때 → matrixLookup → km 기반
+  it('SEL_METRO→경주를 글로 적어도 카드 값(630,000)이 나온다 (2026-12-24 운영자: 카드와 같은 값)', () => {
+    // destinationKey 없이 destinationCustom='경주'만 있을 때도 dayTourCardKey 가 카드를 찾는다
     const q = calculateQuote({
       ...baseState,
       service: 'day_tour',
@@ -102,9 +102,9 @@ describe('calculateQuote — day_tour 매트릭스 hit', () => {
     });
     expect(q).not.toBeNull();
     expect(q!.needsCustomQuote).toBe(false);
-    // 50,000 + 370km × 2 × 1000 = 790,000 (왕복 모델) + staria 7인 캡틴 33,000 = 823,000.
-    expect(q!.subtotalKRW).toBe(823_000);
-    expect(q!.source).toBe('formula');
+    // 카드 630,000 + staria 7인 캡틴 33,000 = 663,000.
+    expect(q!.subtotalKRW).toBe(663_000);
+    expect(q!.source).toBe('package');
   });
 });
 
@@ -203,7 +203,7 @@ describe('calculateQuote — Bus 는 항상 needsCustomQuote (협의 폼), stari
       vehicle: 'staria_9',
       service: 'day_tour',
       destinationKey: 'gyeongju-jeonju',
-      origin: 'SEL_METRO',
+      origin: 'PUS',
       startDate: '2026-04-29',
       startTime: '08:00',
     });

@@ -3,20 +3,31 @@
 import { AIRPORT_TRANSFER_PRICES, DAILY_TOUR_PRICES, CAPTAIN_PREMIUM_KRW, dayTourVehicleKrw } from '@/data/charterPricing';
 import { calcMultiDayCharterKrw, lookupMatrixKm } from '@/lib/multidayQuote';
 import { calcTourQuote, captainPremiumKrwFor as tourCaptainPremiumKrwFor } from '@/lib/tourQuote';
-import { calcTransferQuote, curatedStariaKRW, fourTierStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
+import { calcTransferQuote, curatedStariaKRW, stopsStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
+import { fareDestKey } from '@/lib/charterFare';
+import { hasStops, routeCoordsFromState } from '@/lib/charterRouteKm';
 import { discountV2Enabled } from '@/lib/discountFlags';
 import { MAX_CHARTER_DAYS, charterExtrasKrw, charterTripDays, withDerivedNight } from '@/lib/charterExtras';
 import { normalizeDestinationToMatrixKey } from './destinationKeyMap';
+import { dayTourCardKey, dayTourCityKey } from './dayTourCard';
 import type { WizardState } from './types';
+import { VEHICLE_MULTIPLIER } from './vehicleInfo';
 
 // 당일 투어 destinationKey → PayPal productType
 const DAY_TOUR_PRODUCT_MAP: Record<string, string> = {
   'seoul-city':      'charter_seoul_city',
   'seoul-suburb':    'charter_seoul_suburb',
   'dmz':             'charter_dmz',
-  'gangwon':         'charter_gangwon',
-  'ski-resort':      'charter_ski',
-  'gyeongju-jeonju': 'charter_gyeongju',
+  'danyang-day':     'charter_danyang',
+  'chuncheon-day':   'charter_chuncheon',
+  'sokcho-day':      'charter_sokcho',
+  'gangneung-day':   'charter_gangneung',
+  'yongpyong-day':   'charter_yongpyong',
+  'high1-day':       'charter_high1',
+  'vivaldi-day':     'charter_vivaldi',
+  'gyeongju-day':    'charter_gyeongju_seoul',
+  'jeonju-day':      'charter_jeonju',
+  'gyeongju-jeonju': 'charter_gyeongju',   // 부산 출발만
   'busan-day':       'charter_busan',
 };
 
@@ -24,15 +35,11 @@ const DAY_TOUR_PRODUCT_MAP: Record<string, string> = {
 // 2026-05-03 사용자 정책 변경: sprinter 1.45→2.0, bus 2.3→3.0.
 // 2026-06-30: staria_9(9인승) 추가 = staria 와 동일가(1.0).
 // useQuoteCalculator.ts와 항상 동기화 필수 (PayPal 결제 금액 = 견적 화면 금액).
-const VEHICLE_MULTIPLIER: Record<string, number> = {
-  staria: 1.0,
-  staria_9: 1.0,
-  sprinter: 2.0,
-  bus: 3.0,
-};
 
 // 매트릭스 도착 키 정규화 — destinationKey('CUSTOM' 제외) → destinationCustomMatched → 자유입력 정규화.
 function resolveDestMatrixKey(state: WizardState): string | null {
+  if (state.service === 'transfer') return fareDestKey(state);
+  if (state.service === 'day_tour') return dayTourCityKey(state);
   if (state.destinationKey && state.destinationKey !== 'CUSTOM') return state.destinationKey;
   if (state.destinationCustomMatched) return state.destinationCustomMatched;
   if (state.destinationCustom) return normalizeDestinationToMatrixKey(state.destinationCustom);
@@ -109,10 +116,12 @@ function resolveProductTypeCore(state: WizardState, opts: { routeKm?: number | n
     if (vehicle === 'bus') {
       return { productType: null, priceKRW: null, passengers: pax, payable: false, reason: 'Bus 별도 견적 (협의)' };
     }
+    // 2026-12-24: 카드가 있는 곳은 카드를 누르든 주소로 적든 카드 값이다. 카드가 없는 곳만 아래 거리 공식으로 간다.
+    const dest = dayTourCardKey(state);
     // 투어 시간제 즉시결제 (2026-06-02). VITE_FEATURE_TOUR_HOURLY(프론트) + FEATURE_TOUR_HOURLY(백엔드) 둘 다 ON.
     // 매트릭스 해석 가능한 목적지(km>0) + staria/staria_9/sprinter 만. 패키지(DAY_TOUR_PRODUCT_MAP, dmz 등)는 매트릭스 키가
     // 아니므로 아래 패키지 경로 유지(자동 fall-through). 가격 = calcTourQuote(캡틴프리미엄+쿠폰5%+VAT 포함) = backend SSOT (P311).
-    if (TOUR_HOURLY_ON && (vehicle === 'staria' || vehicle === 'staria_9' || vehicle === 'sprinter') && !DAY_TOUR_PRODUCT_MAP[state.destinationKey ?? '']) {
+    if (TOUR_HOURLY_ON && (vehicle === 'staria' || vehicle === 'staria_9' || vehicle === 'sprinter') && !dest) {
       const originKey = state.origin && state.origin !== 'CUSTOM' ? state.origin : null;
       const destKey = resolveDestMatrixKey(state);
       const km = originKey && destKey ? lookupMatrixKm(originKey, destKey) : null;
@@ -123,7 +132,6 @@ function resolveProductTypeCore(state: WizardState, opts: { routeKm?: number | n
         }
       }
     }
-    const dest = state.destinationKey;
     if (!dest || !DAY_TOUR_PRODUCT_MAP[dest] || !DAILY_TOUR_PRICES[dest]) {
       return { productType: null, priceKRW: null, passengers: pax, payable: false, reason: '패키지 미선택' };
     }
@@ -146,13 +154,15 @@ function resolveProductTypeCore(state: WizardState, opts: { routeKm?: number | n
     if (vehicle === 'bus') {
       return { productType: null, priceKRW: null, passengers: pax, payable: false, reason: 'Bus 별도 견적 (협의)' };
     }
-    if (TRANSFER_CHECKOUT_ON && (vehicle === 'staria' || vehicle === 'staria_9' || vehicle === 'sprinter')) {
+    // 경유지가 있는데 그 길을 못 쟀으면 결제하지 않는다 — 곧장 가는 값으로 결제됐다.
+    const stopsUnmeasured = routeKm == null && hasStops(state);
+    if (TRANSFER_CHECKOUT_ON && !stopsUnmeasured && (vehicle === 'staria' || vehicle === 'staria_9' || vehicle === 'sprinter')) {
       const originKey = state.origin && state.origin !== 'CUSTOM' ? state.origin : null;
       const destKey = resolveDestMatrixKey(state);
       // 2026-06-05 통일: curatedKRW = 매트릭스 priceKRW ‖ 4-tier(km)+톨 (백 charter-transfer-price 와 동일).
-      // 경유지 시(routeKm): zone 직선 priceKRW 대신 4-tier(경로km) — 백 resolveTransferCheckoutKrw hasRoute 와 동일.
+      // 경유지 시(routeKm): zone 직선 priceKRW 대신 경로 km 요금 — 백 resolveTransferCheckoutKrw hasRoute 와 동일.
       const curatedKRW = routeKm != null
-        ? fourTierStariaKRW(routeKm)
+        ? stopsStariaKRW(routeKm, routeCoordsFromState(state), destKey)
         : (originKey && destKey ? curatedStariaKRW(originKey, destKey) : null);
       if (curatedKRW != null) {
         const tripType: 'oneway' | 'roundtrip' = state.tripType === 'roundtrip' ? 'roundtrip' : 'oneway';

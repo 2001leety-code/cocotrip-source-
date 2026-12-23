@@ -207,11 +207,11 @@ export const CHARTER_BASE_PRICE = spec.charter_base_price;
 // AI 플래너 코스 자동 감지 함수
 // ────────────────────────────────────────
 const CHARTER_TOUR_KEYS_BY_REGION: Record<string, string[]> = {
-  seoul: ['seoul-city', 'seoul-suburb', 'dmz', 'gangwon', 'ski-resort'],
+  seoul: ['seoul-city', 'seoul-suburb', 'dmz', 'danyang-day', 'chuncheon-day', 'sokcho-day', 'gangneung-day', 'yongpyong-day', 'high1-day', 'vivaldi-day'],
   busan: ['busan-day'],
-  gyeongju: ['gyeongju-jeonju'],
-  jeonju: ['gyeongju-jeonju'],
-  gangneung: ['gangwon'],
+  gyeongju: ['gyeongju-day'],
+  jeonju: ['jeonju-day'],
+  gangneung: ['gangneung-day', 'sokcho-day'],
   jeju: [],
 };
 
@@ -226,6 +226,11 @@ export function charterTourKeysForRegion(region: string | undefined): string[] |
   else if (normalized.includes('jeju') || normalized.includes('제주') || normalized.includes('済州') || normalized.includes('濟州') || normalized.includes('济州')) regionKey = 'jeju';
   else if (normalized.includes('seoul') || normalized.includes('서울') || normalized.includes('ソウル') || normalized.includes('首尔') || normalized.includes('首爾')) regionKey = 'seoul';
   return regionKey ? CHARTER_TOUR_KEYS_BY_REGION[regionKey] || null : null;
+}
+
+/** 하루 일정의 추천: 서울역에서 떠나 단양을 도는 날이 서울 시내 값으로 나오지 않게 가장 비싼(먼) 카드를 고른다. */
+export function dayCharterOptions(city: string | undefined): { allowedTourKeys?: string[]; preferHighestPrice: true } {
+  return { allowedTourKeys: charterTourKeysForRegion(city) || undefined, preferHighestPrice: true };
 }
 
 export function detectCharterRecommendation(
@@ -276,6 +281,8 @@ export const SERVICE_CONFIG = spec.service_config;
 export const AIRPORTS_CATALOG = spec.airports;
 export const CITIES_CATALOG = spec.cities;
 export const DISTANCE_MATRIX = spec.distance_matrix;
+/** api/_shared/far-fare.js 에 넘길 부분만 — spec 을 통째로 넘기면 안 쓰는 표까지 첫 화면 묶음에 들어간다. */
+export const FARE_SPEC = { distance_matrix: spec.distance_matrix };
 export const ATTRACTION_FEES = spec.attraction_fees;
 export const PRICING_SPEC_VERSION = spec.version;
 

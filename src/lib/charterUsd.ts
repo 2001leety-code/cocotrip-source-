@@ -21,8 +21,15 @@ const PLAN_DETAIL_DAILY_CHARTER_PRODUCTS = new Set([
   'charter_seoul_city',
   'charter_seoul_suburb',
   'charter_dmz',
-  'charter_gangwon',
-  'charter_ski',
+  'charter_danyang',
+  'charter_chuncheon',
+  'charter_sokcho',
+  'charter_gangneung',
+  'charter_yongpyong',
+  'charter_high1',
+  'charter_vivaldi',
+  'charter_gyeongju_seoul',
+  'charter_jeonju',
   'charter_gyeongju',
   'charter_busan',
 ]);
@@ -85,7 +92,7 @@ export function formatCharterUsdWithCode(krwAmount: number | null | undefined): 
   return usd ? `${usd} USD` : null;
 }
 
-/** "₩124,800" — 정책 판매가(원화) 표기. */
+/** "₩131,000" — 정책 판매가(원화) 표기. */
 export function formatCharterKrw(krwAmount: number | null | undefined): string | null {
   const krw = Number(krwAmount);
   if (!Number.isFinite(krw) || krw <= 0) return null;
@@ -93,7 +100,7 @@ export function formatCharterKrw(krwAmount: number | null | undefined): string |
 }
 
 /**
- * "$92 USD (₩124,800)" — **언어와 무관하게** 실제 청구액(USD)과 참고 가격(원화)을 함께 적는다.
+ * "$97 USD (₩131,000)" — **언어와 무관하게** 실제 청구액(USD)과 참고 가격(원화)을 함께 적는다.
  *
  * 공개 본문(SEO)·안내 문구는 이걸 쓴다. 언어별 표시통화(ja=¥, zh=¥)로 환산하면 "표시 금액이
  * 결제 금액" 이라는 문장이 거짓이 된다 — 결제는 늘 PayPal USD 다. 두 숫자를 같이 적으면

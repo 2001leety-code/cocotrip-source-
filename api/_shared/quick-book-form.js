@@ -222,7 +222,8 @@ export const AIRPORT_ZONES = {
     'gapyeong-nami': { regions: ['경기', '강원'], words: ['가평', '남이섬'] },
     chuncheon: { regions: ['강원'], words: ['춘천'] },
     'pyeongchang-yongpyong': { regions: ['강원'], words: ['평창', '용평', '알펜시아'] },
-    'gangneung-sokcho': { regions: ['강원'], words: ['강릉', '속초'] },
+    sokcho: { regions: ['강원'], words: ['속초'] },
+    gangneung: { regions: ['강원'], words: ['강릉'] },
     busan: { regions: ['부산'], words: ['부산', '부산시내'] },
   },
   GMP: {
@@ -232,6 +233,10 @@ export const AIRPORT_ZONES = {
   // 시내 값이라 "부산"·"제주"만 적으면 시내인지 알 수 없다 → "시내"까지 적어야 값이 나온다.
   PUS: { 'busan-metro': { regions: ['부산'], words: ['부산시내'] } },
   CJU: { 'jeju-metro': { regions: ['제주'], words: ['제주시내'] } },
+};
+// 요금표에 따로 줄이 없고 다른 줄과 값이 같다고 정한 곳(운영자 2026-12-23: 김포→수원 = 김포→강남). 거리표 값과 같은지 시험이 잠근다.
+export const SAME_FARE_ZONES = {
+  GMP: { suwon: { regions: ['경기'], words: ['수원'], alone: true, fare: 'gimpo-seoul-gangnam', label: '수원 (GMP 픽업)' } },
 };
 const AIRPORTS = {
   ICN: /인천\s*(국제)?\s*공항|\bICN\b/i,
@@ -249,9 +254,16 @@ export const TOUR_ZONES = {
   'seoul-city': { regions: ['서울'], origins: ['서울'], words: ['서울시내', '서울도심'] },
   'seoul-suburb': { regions: ['서울', '경기', '강원'], origins: ['서울'], words: ['서울근교'] },
   dmz: { regions: ['경기', '파주'], origins: ['서울'], words: [] },
-  gangwon: { regions: ['강원'], origins: ['서울'], words: [] },
-  'ski-resort': { regions: ['강원'], origins: ['서울'], words: [] },
-  'gyeongju-jeonju': { regions: ['경북', '경상북', '전북', '전라북', '경주', '전주'], origins: ['서울', '부산'], words: [] },
+  'danyang-day': { regions: ['충북', '충청북'], origins: ['서울'], words: [] },
+  'chuncheon-day': { regions: ['강원'], origins: ['서울'], words: [] },
+  'sokcho-day': { regions: ['강원'], origins: ['서울'], words: [] },
+  'gangneung-day': { regions: ['강원'], origins: ['서울'], words: [] },
+  'yongpyong-day': { regions: ['강원'], origins: ['서울'], words: [] },
+  'high1-day': { regions: ['강원', '정선'], origins: ['서울'], words: [] },
+  'vivaldi-day': { regions: ['강원', '홍천'], origins: ['서울'], words: [] },
+  'gyeongju-day': { regions: ['경북', '경상북', '경주'], origins: ['서울'], words: [] },
+  'jeonju-day': { regions: ['전북', '전라북', '전주'], origins: ['서울'], words: [] },
+  'gyeongju-jeonju': { regions: ['경북', '경상북', '전북', '전라북', '경주', '전주'], origins: ['부산'], words: [] },
   'busan-day': { regions: ['부산'], origins: ['부산'], words: ['부산시내'] },
 };
 
@@ -291,6 +303,8 @@ function onlyZone(place, zones) {
   const rest = words.filter((w) => !names([w], zone.words));
   const far = (p) => !p.regions.some((r) => zone.regions.includes(r));
   if (Object.values(zones).some((z) => z !== zone && hints(rest, z.words))) return null;
+  // alone = 이름 하나에만 값을 정한 곳. 도 이름 말고 다른 말이 하나라도 더 있으면(다른 곳·모르는 곳) 값을 내지 않고 운영자가 정한다.
+  if (zone.alone && !rest.every((w) => /^경기도?$/.test(w))) return null;
   if (KNOWN_PLACES.some((p) => far(p) && hints(rest, p.words))) return null;
   return regionsOf(words).every((r) => zone.regions.includes(r)) ? hits[0] : null;
 }
@@ -305,29 +319,37 @@ function airportProduct(spec, data) {
   if (!airportOnly(airport[0].place, code)) return null;
   // 김포 표에는 없는 동네(송파·수원 …)가 같이 적혔으면 한 곳이 아니다 → 가장 넓은 인천 표로도 센다.
   if (Object.values(AIRPORT_ZONES.ICN).filter((z) => names(wordsOf(other[0].place), z.words)).length > 1) return null;
-  const key = onlyZone(other[0].place, AIRPORT_ZONES[code]);
+  const zone = onlyZone(other[0].place, { ...AIRPORT_ZONES[code], ...SAME_FARE_ZONES[code] });
+  const same = zone && SAME_FARE_ZONES[code] && SAME_FARE_ZONES[code][zone];
+  // 요금표에 줄이 없는 길은 두 곳만 오갈 때의 값이다. 메모에 무엇이든 적혔으면(들르는 곳일 수 있다) 운영자가 정한다.
+  if (same && String(data.notes || '').trim()) return null;
+  const key = same ? same.fare : zone;
   const price = key && spec.airport_transfer_prices[key];
-  return price ? { productType: `airport_${key.replace(/-/g, '_')}`, label: price.name_ko } : null;
+  return price ? { productType: `airport_${key.replace(/-/g, '_')}`, label: same ? same.label : price.name_ko } : null;
 }
 
 function tourProduct(spec, data) {
-  const zones = {};
+  const all = [];
   for (const [key, zone] of Object.entries(TOUR_ZONES)) {
     const tour = spec.daily_tour_prices[key];
-    if (tour) zones[key] = { ...zone, words: [...zone.words, ...tour.spots, ...tour.keywords].map((w) => w.toLowerCase()) };
+    if (tour) all.push([key, { ...zone, words: [...zone.words, ...tour.spots, ...tour.keywords].map((w) => w.toLowerCase()) }]);
   }
-  const key = onlyZone(data.to, zones);
-  if (!key) return null;
-  // 여러 곳을 적었으면 하나하나가 그 상품에 있는 곳이어야 한다("경복궁 + 모르는 곳" = 값 없음).
-  if (!data.to.split(JOIN).every((spot) => names(wordsOf(spot), zones[key].words))) return null;
   if (!oneSpot(data.from)) return null;
   // 어디서 출발하는지 글에 보여야 한다 — 모르는 곳("대구공항", 호텔 이름만)은 웹이 파는 출발지인지 알 수 없다.
   const fromWords = wordsOf(data.from);
   const airports = airportsIn(data.from);
   if (airports.length ? airports.length > 1 || !airportOnly(data.from, airports[0]) : /공항|airport/i.test(data.from)) return null;
-  const places = [...KNOWN_PLACES, ...Object.values(zones)].filter((p) => hints(fromWords, p.words));
+  const places = [...KNOWN_PLACES, ...all.map(([, zone]) => zone)].filter((p) => hints(fromWords, p.words));
   const origins = airports.length ? [AIRPORT_REGION[airports[0]]] : [...regionsOf(fromWords), ...places.flatMap((p) => p.regions)];
-  if (!origins.length || !origins.every((r) => zones[key].origins.includes(r))) return null;
+  if (!origins.length) return null;
+  // 경주·전주는 서울 출발 카드와 부산 출발 카드가 따로다 → 같은 곳이 두 카드에 있으면 이 출발지에서 파는 쪽만 남긴다.
+  const sold = (zone) => origins.every((r) => zone.origins.includes(r));
+  const zones = Object.fromEntries(all.filter(([, zone]) => sold(zone)
+    || !all.some(([, other]) => other !== zone && sold(other) && zone.words.some((w) => other.words.includes(w)))));
+  const key = onlyZone(data.to, zones);
+  if (!key || !sold(zones[key])) return null;
+  // 여러 곳을 적었으면 하나하나가 그 상품에 있는 곳이어야 한다("경복궁 + 모르는 곳" = 값 없음).
+  if (!data.to.split(JOIN).every((spot) => names(wordsOf(spot), zones[key].words))) return null;
   const productType = Object.keys(CHARTER_MAP).find((code) => CHARTER_MAP[code] === key);
   const { name_ko, hours } = spec.daily_tour_prices[key];
   return productType ? { productType, label: `${name_ko} · ${hours}시간` } : null;

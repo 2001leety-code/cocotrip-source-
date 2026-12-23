@@ -6,9 +6,11 @@ import {
   DAILY_TOUR_PRICES,
   DISTANCE_MATRIX,
 } from '@/data/charterPricing';
+import { farRoadKm } from '../../../api/_shared/far-fare.js';
 import type { WizardState } from './types';
 import { getWizardI18n } from './wizard-i18n';
 import { normalizeDestinationToMatrixKey } from './destinationKeyMap';
+import { dayTourCardKey, dayTourCityKey, tourOriginAddress } from './dayTourCard';
 import { AddressAutocomplete, type AddressResult } from './AddressAutocomplete';
 import { charterWaypointsEnabled } from '@/lib/charterRouteKm';
 import { translations } from '@/i18n';
@@ -16,6 +18,7 @@ import {
   airportDestinationLabel,
   dayTourDestinationLabel,
   matrixDestinationLabel,
+  resolveDestinationKeyLabel,
 } from './destinationDisplayLabels';
 // 어느 출발지에서 어떤 카드가 보이는지 정하는 표(순수 파일 — 화면 파일은 부품만 내보낸다).
 import { AIRPORT_PRODUCT_ORIGIN, DAY_TOUR_ORIGINS, ICN_HIDDEN_AIRPORT_KEYS, dayTourVisibleForOrigin } from './destinationOrigins';
@@ -86,6 +89,7 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
         }
       : undefined;
 
+  const originAddress = tourOriginAddress(state);
   const options: DestinationOption[] = useMemo(() => {
     const list: DestinationOption[] = [];
 
@@ -110,13 +114,13 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
           list.push({
             key: destKey,
             title: matrixDestinationLabel(destKey, language),
-            sub: v.priceKRW ? `₩${v.priceKRW.toLocaleString('ko-KR')} · ${v.km}km` : `${v.km}km · ~${v.hours}h`,
+            sub: v.priceKRW ? `₩${v.priceKRW.toLocaleString('ko-KR')} · ${v.km}km` : `${farRoadKm(state.origin, destKey) ?? v.km}km · ~${v.hours}h`,
           });
         }
       }
     } else if (state.service === 'day_tour') {
       for (const [key, tour] of Object.entries(DAILY_TOUR_PRICES)) {
-        if (!dayTourVisibleForOrigin(key, state.origin)) continue;
+        if (!dayTourVisibleForOrigin(key, state.origin, originAddress)) continue;
         const t = tour as { ko: string; en: string; priceKRW: number; hours: number };
         const region = state.origin === 'CUSTOM' ? tourRegionLabel(key, language) : '';
         list.push({
@@ -143,11 +147,11 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
         if (!k.startsWith(`${state.origin ?? 'SEL_METRO'}→`)) continue;
         const v = matrix[k];
         const destKey = k.split('→')[1];
-        list.push({ key: destKey, title: matrixDestinationLabel(destKey, language), sub: `${v.km}km · ~${v.hours}h` });
+        list.push({ key: destKey, title: matrixDestinationLabel(destKey, language), sub: `${farRoadKm(state.origin ?? 'SEL_METRO', destKey) ?? v.km}km · ~${v.hours}h` });
       }
     }
     return list;
-  }, [state.service, state.origin, language, i18n.minutesUnit]);
+  }, [state.service, state.origin, originAddress, language, i18n.minutesUnit]);
 
   // 고른 뒤 1단계에서 출발지를 바꾸면 고른 카드가 지금 목록에서 사라질 수 있다 → 선택을 지운다(결제까지 안 가게).
   // 공항 픽업은 어느 방향이든 지운다: 결제 서버는 키로만 값을 정해서, 인천 상품을 고르고 김포로 바꾸면
@@ -159,6 +163,10 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
   const cardListService = state.service === 'day_tour' || (state.service === 'airport_transfer' && !!state.origin);
   const staleCardKey = cardListService && !!pickedKey && !state.destinationCustom
     && !options.some(o => o.key === pickedKey) && !ownAirportProduct;
+  // 당일 투어는 적은 곳이 카드에 있으면 그 카드 값이다 → 카드 이름으로 알린다(단양처럼 거리표에 없는 곳도).
+  const typedTourCard = dayTourCardKey(state);
+  const matchedName = typedTourCard ? resolveDestinationKeyLabel(typedTourCard, language)
+    : state.service === 'day_tour' && !dayTourCityKey(state) ? undefined : state.destinationCustomMatched;
   useEffect(() => {
     if (staleCardKey) patch({ destinationKey: undefined });
   }, [staleCardKey, patch]);
@@ -183,7 +191,7 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
                 destinationCustom: undefined, destinationCustomMatched: undefined,
                 // 권역 카드 선택 시 자유입력 좌표 reset.
                 destLat: undefined, destLng: undefined,
-                destAddress: undefined, destName: undefined, destCategory: undefined,
+                destAddress: undefined, destName: undefined, destCategory: undefined, destNameKo: undefined, destAddressKo: undefined,
               })}
               className={`charter-funnel-option min-h-[72px] rounded-xl border px-2.5 py-2.5 text-left transition-all sm:min-h-[92px] sm:rounded-2xl sm:p-4 ${
                 selected
@@ -210,14 +218,15 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
             if (!coord) {
               patch({
                 destLat: undefined, destLng: undefined,
-                destAddress: undefined, destName: undefined, destCategory: undefined,
+                destAddress: undefined, destName: undefined, destCategory: undefined, destNameKo: undefined, destAddressKo: undefined,
                 destinationKey: undefined, destinationCustom: undefined, destinationCustomMatched: undefined,
               });
               return;
             }
             // 매트릭스 매핑 시도 — 좌표는 유지하되 destinationKey 도 채워서 권역 가격 적용 가능.
             const matched = normalizeDestinationToMatrixKey(coord.name) ||
-              normalizeDestinationToMatrixKey(coord.address);
+              normalizeDestinationToMatrixKey(coord.address) ||
+              normalizeDestinationToMatrixKey(coord.originalAddress || ''); // 일본어·중국어 주소는 한글 원문으로
             patch({
               destinationKey: matched ?? undefined,
               destinationCustom: coord.address || coord.name,
@@ -227,16 +236,18 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
               destAddress: coord.address,
               destName: coord.name,
               destCategory: coord.category,
+              destNameKo: coord.originalName,
+              destAddressKo: coord.originalAddress,
             });
           }}
         />
         {/* 자동완성 매칭 시 — 권역 가격 적용 안내 */}
-        {confirmedDest && state.destinationCustomMatched && (
+        {confirmedDest && matchedName && (
           <p className="charter-funnel-note text-xs text-emerald-300">
-            ✓ {i18n.destCustomMatched(state.destinationCustomMatched)}
+            ✓ {i18n.destCustomMatched(matchedName)}
           </p>
         )}
-        {confirmedDest && !state.destinationCustomMatched && (
+        {confirmedDest && !matchedName && (
           <p className="charter-funnel-note text-xs text-amber-300">
             ⚠ {i18n.destCustomUnmatched}
           </p>

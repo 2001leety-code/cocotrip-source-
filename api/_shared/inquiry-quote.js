@@ -46,11 +46,11 @@ function stopSearchText(stop) {
 }
 
 const TOUR_KEYS_BY_REGION = {
-  seoul: ['seoul-city', 'seoul-suburb', 'dmz', 'gangwon', 'ski-resort'],
+  seoul: ['seoul-city', 'seoul-suburb', 'dmz', 'danyang-day', 'chuncheon-day', 'sokcho-day', 'gangneung-day', 'yongpyong-day', 'high1-day', 'vivaldi-day'],
   busan: ['busan-day'],
-  gyeongju: ['gyeongju-jeonju'],
-  jeonju: ['gyeongju-jeonju'],
-  gangneung: ['gangwon'],
+  gyeongju: ['gyeongju-day'],
+  jeonju: ['jeonju-day'],
+  gangneung: ['gangneung-day', 'sokcho-day'],
   jeju: [],
 };
 

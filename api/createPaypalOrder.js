@@ -20,6 +20,7 @@ import { resolveMultiDayCheckoutKrw, multiDayListBaseKrw, captainPremiumKrw, pac
 import { verifyCouponForCharge } from './_shared/coupon-charge.js';
 import { featureEnabled } from './_shared/feature-flag.js';
 import { resolveTourCheckoutKrw } from './_shared/tour-price.js';
+import { isOldTourCardOrder } from './_shared/day-tour-cards.js';
 import { resolveTransferCheckoutKrw, transferListBaseKrw } from './_shared/charter-transfer-price.js';
 import { fetchTmapCarRouteKm, extractRouteCoords } from './_tmap_car_route.js';
 import { applyTotalDiscountCap, TOTAL_DISCOUNT_CAP_PCT } from './_shared/total-discount-cap.js';
@@ -70,8 +71,15 @@ const CHARTER_MAP = {
   charter_seoul_city:   'seoul-city',
   charter_seoul_suburb: 'seoul-suburb',
   charter_dmz:          'dmz',
-  charter_gangwon:      'gangwon',
-  charter_ski:          'ski-resort',
+  charter_danyang:      'danyang-day',
+  charter_chuncheon:    'chuncheon-day',
+  charter_sokcho:       'sokcho-day',
+  charter_gangneung:    'gangneung-day',
+  charter_yongpyong:    'yongpyong-day',
+  charter_high1:        'high1-day',
+  charter_vivaldi:      'vivaldi-day',
+  charter_gyeongju_seoul: 'gyeongju-day',
+  charter_jeonju:       'jeonju-day',
   charter_gyeongju:     'gyeongju-jeonju',
   charter_busan:        'busan-day',
 };
@@ -86,7 +94,7 @@ const COMBO_PACKAGES_FALLBACK = {
   combo_airport_seoul:   { airport_key: 'seoul-central', tour_key: 'seoul-city' },
   combo_airport_nami:    { airport_key: 'seoul-central', tour_key: 'seoul-suburb' },
   combo_airport_dmz:     { airport_key: 'seoul-central', tour_key: 'dmz' },
-  combo_airport_gangwon: { airport_key: 'seoul-central', tour_key: 'gangwon' },
+  combo_airport_gangwon: { airport_key: 'seoul-central', tour_key: 'chuncheon-day' },
   combo_airport_busan:   { airport_key: 'seoul-central', tour_key: 'busan-day' },
 };
 const COMBO_DISCOUNT_PERCENT_FALLBACK = 10;
@@ -236,6 +244,11 @@ export default async function handler(req, res) {
       res.writeHead(400, JSON_CORS);
       return res.end(JSON.stringify(_err(offSale, 'PRODUCT_NOT_ON_SALE')));
     }
+    // 당일 투어 값이 바뀌기 전에 열어 둔 화면(2026-12-24): 같은 코드가 다른 투어를 뜻했다 → 주문을 안 만들고 새로고침을 안내한다.
+    if (isOldTourCardOrder(body)) {
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify(_err('투어 가격이 바뀌었습니다. 새로고침 후 다시 시도해주세요.', 'AMOUNT_MISMATCH')));
+    }
     const checkoutCapability = newCheckoutCapability();
     const owner = await verifyBearerMember(req.headers && req.headers.authorization);
     const ownerUid = owner && owner.uid;
@@ -346,11 +359,13 @@ export default async function handler(req, res) {
     //   → 기존 matrix km 경로 그대로(무경유 예약 = 무영향). 플래그 OFF = 항상 기존 동작.
     const waypointsEnabled = featureEnabled(process.env.FEATURE_CHARTER_WAYPOINTS);
     let routeKm = null;
+    let routeEnds = null; // 그 경로의 출발·도착 좌표 — 서울 출발·도착의 먼 길 요금을 화면과 똑같이 고른다
     if (waypointsEnabled && (productType === 'charter_multiday' || productType === 'charter_transfer')) {
       const coords = extractRouteCoords(body);
       if (coords) {
         const route = await fetchTmapCarRouteKm(coords.origin, coords.dest, coords.waypoints);
         routeKm = route && route.km > 0 ? route.km : null;
+        routeEnds = coords;
         if (routeKm == null) {
           console.warn('[createPaypalOrder] charter waypoint route km unavailable — 결제 차단(표시가==청구가)');
           res.writeHead(502, JSON_CORS);
@@ -373,7 +388,7 @@ export default async function handler(req, res) {
       // 도시간 transfer — backend SSOT 재계산(matrix km, client 불신). 플래그 OFF 기본.
       // 2026-06-06 어드민 조종석: 마진가드는 런타임 토글(admin-runtime-flags) 우선. fail-safe → OFF.
       const _rtFlags = await getRuntimeFlags(initAdminDb('createPaypalOrder-rtflags'));
-      krwAmount = resolveTransferCheckoutKrw(SPEC, body, featureEnabled(process.env.FEATURE_TRANSFER_CHECKOUT), { marginGuardEnabled: _rtFlags.transfer_margin_guard_enabled, discountV2, routeKm });
+      krwAmount = resolveTransferCheckoutKrw(SPEC, body, featureEnabled(process.env.FEATURE_TRANSFER_CHECKOUT), { marginGuardEnabled: _rtFlags.transfer_margin_guard_enabled, discountV2, routeKm, routeEnds });
     } else if (isCustomEstimateProduct(productType)) {
       // charter_custom_estimate = zone-fallback 추정가 즉시결제(운영자 사후 WhatsApp 확정+정산).
       //
@@ -459,7 +474,7 @@ export default async function handler(req, res) {
       if (productType === 'charter_multiday') {
         listBaseKrw = multiDayListBaseKrw(SPEC, body, featureEnabled(process.env.FEATURE_MULTIDAY_CHECKOUT), { routeKm }) ?? krwAmount;
       } else if (productType === 'charter_transfer') {
-        listBaseKrw = transferListBaseKrw(SPEC, body, featureEnabled(process.env.FEATURE_TRANSFER_CHECKOUT), { discountV2, routeKm }) ?? krwAmount;
+        listBaseKrw = transferListBaseKrw(SPEC, body, featureEnabled(process.env.FEATURE_TRANSFER_CHECKOUT), { discountV2, routeKm, routeEnds }) ?? krwAmount;
       }
     }
 

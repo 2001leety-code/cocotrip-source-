@@ -40,6 +40,8 @@ export interface WizardState {
   originAddress?: string;       // road address (확정 시)
   originName?: string;          // business name (확정 시)
   originCategory?: string;      // 카테고리 (호텔/식당/관광 등)
+  // 한글 원문 — 화면 언어가 영어·일본어·중국어면 위 이름·주소는 번역된 글이라 어느 도시인지 여기서 읽는다(dayTourCard).
+  originAddressKo?: string;
   service?: ServiceMode;
   // transfer(도시간 1회 이동) 전용 — 편도/왕복. 미설정 시 'oneway' (2026-06-02).
   tripType?: 'oneway' | 'roundtrip';
@@ -51,6 +53,8 @@ export interface WizardState {
   destAddress?: string;
   destName?: string;
   destCategory?: string;
+  destNameKo?: string;
+  destAddressKo?: string;
   paxCount?: number;             // = adultCount + childCount (자동 계산, 백엔드 호환용 유지)
   adultCount?: number;
   childCount?: number;
@@ -146,6 +150,8 @@ export interface QuoteBreakdown {
   warnings: string[];
   // destinationCustom 미매칭 시 별도견적 안내
   needsCustomQuote: boolean;
+  /** 값은 알려 주지만 바로 결제하지 않고 문의로 잇는다 (표에 없는 곳을 실제 도로 거리로 잰 값). */
+  askToBook?: boolean;
   // PR-F 영수증 표기 (선택). source = 'formula' 일 때 채워지고, 'package'/'matrix' 일 때는
   // 단일 패키지 행으로 표시 (이 필드 비어 있음 또는 0).
   receipt?: {

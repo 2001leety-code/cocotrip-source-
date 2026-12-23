@@ -61,7 +61,7 @@ type CharterWizardProps = {
   initialState?: Partial<WizardState>;
   // 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자): consent 는 WizardState(스냅샷 저장)에
   //   안 넣고 — 매 결제마다 재동의 — onComplete 두 번째 인자로 결제 패널에 전달. 미전달=하위호환.
-  onComplete?: (state: WizardState, consent?: { termsAgreed: boolean; marketingConsent: boolean; guardian?: GuardianConsent | null }, manualKm?: number | null, changedAt?: number) => void;
+  onComplete?: (state: WizardState, consent?: { termsAgreed: boolean; marketingConsent: boolean; guardian?: GuardianConsent | null }, changedAt?: number) => void;
   /** 결제 화면에서 "수정"으로 돌아왔다 — 저장본과 같은 꼴(연락처·주소를 뺀 여정). 이어서 할지 묻지 않고 그 단계로 연다. */
   returning?: WizardSnapshot<CharterSnapshotValues> | null;
   /** 24시간이 지나 처음 화면으로 돌아갈 때. 페이지가 들고 있는 같은 여정(returning)도 이때 버린다. */
@@ -70,31 +70,17 @@ type CharterWizardProps = {
 };
 
 // distanceSource 라벨 — 사용자에게 거리 출처 투명하게 노출.
-function distanceSourceLabel(source: 'matrix' | 'geocoding' | 'manual' | null, lang: string): string {
+function distanceSourceLabel(source: 'matrix' | 'geocoding' | 'road' | null, lang: string): string {
   if (source === 'matrix') {
     return lang === 'ko' ? '매트릭스 직접' : lang === 'ja' ? 'マトリクス' : lang === 'zh' ? '矩阵查询' : 'Matrix lookup';
   }
   if (source === 'geocoding') {
     return lang === 'ko' ? '지도 추정' : lang === 'ja' ? '地図推定' : lang === 'zh' ? '地图估算' : 'Map estimate';
   }
-  if (source === 'manual') {
-    return lang === 'ko' ? '직접 입력' : lang === 'ja' ? '直接入力' : lang === 'zh' ? '手动输入' : 'Manual';
+  if (source === 'road') {
+    return lang === 'ko' ? '실제 도로 거리' : lang === 'ja' ? '実際の道路距離' : lang === 'zh' ? '实际道路距离' : 'Actual road distance';
   }
   return '';
-}
-
-function geocodingFailedLabel(lang: string): string {
-  if (lang === 'ko') return '자동 거리 계산 실패. km 직접 입력해주세요.';
-  if (lang === 'ja') return '自動距離計算失敗。kmを直接入力してください。';
-  if (lang === 'zh') return '自动距离计算失败。请手动输入公里数。';
-  return 'Auto distance failed. Please enter km manually.';
-}
-
-function manualKmLabel(lang: string): string {
-  if (lang === 'ko') return '거리 직접 입력 (km)';
-  if (lang === 'ja') return '距離直接入力 (km)';
-  if (lang === 'zh') return '手动输入距离 (km)';
-  return 'Enter distance (km)';
 }
 
 // 2026-06-19 (운영자 B 결정): 비로그인도 견적 보게 — 하드 로그인 게이트 제거하고 6단계에
@@ -195,8 +181,8 @@ function loadCharterSnapshot() {
   const stored = snap.values && snap.values.state;
   // 편명 칸이 있는 저장본은 2026-12-23 전 것이다(적었다 지웠으면 ''). 터미널을 손님이 골랐는지 조회가 골랐는지 몰라 다시 고르게 한다.
   if (stored && stored.airport && typeof stored.airport.flightNumber === 'string') stored.airport.terminalLookedUp = true;
-  const draft = stored ? charterDraft(stored, snap.values.manualKm, snap.step, snap.values.stopsRemoved) : null;
-  if (!draft || !hasCharterChoices(draft.state, draft.manualKm) || (draft.state.service as string | undefined) === 'kpop_shuttle') {
+  const draft = stored ? charterDraft(stored, snap.step, snap.values.stopsRemoved) : null;
+  if (!draft || !hasCharterChoices(draft.state) || (draft.state.service as string | undefined) === 'kpop_shuttle') {
     clearWizardSnapshot('charter');
     return null;
   }
@@ -234,8 +220,6 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
   const [stopsRemoved, setStopsRemoved] = useState(!!returning && !!returning.values.stopsRemoved);
   // user — 6단계 가입 유도 카드 노출 판단(!user) + 프로필 prefill. (구 로그인 게이트는 2026-06-19 제거)
   const { user } = useAuth();
-  // 사용자 manual km override — Geocoding 실패 또는 직접 보정.
-  const [manualKm, setManualKm] = useState<number | null>(returning ? returning.values.manualKm : null);
   // 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자): Step 5 결제 직전 약관 동의.
   //   세션 상태 — snapshot(WizardState)에 저장 안 함(매 결제마다 재동의).
   const [termsAgreed, setTermsAgreed] = useState<boolean>(false);
@@ -250,8 +234,9 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
 
   // FEATURE_CHARTER_WAYPOINTS: 경유지 좌표 → /api/charter-route-km 경로 km. 견적/영수증에 주입해
   //   표시가==청구가(백 createPaypalOrder 도 동일 좌표 재조회). 무경유/플래그OFF = routeKm null(무영향).
-  const { routeKm } = useCharterRouteKm(state);
-  const { quote, loading, geocodingFailed, distanceSource } = useQuoteCalculator(state, manualKm, routeKm);
+  const { routeKm, loading: routeLoading } = useCharterRouteKm(state);
+  const { quote, loading: quoteLoading, distanceSource } = useQuoteCalculator(state, routeKm);
+  const loading = quoteLoading || routeLoading;
 
   // 차터 견적 퍼널 계측 — 동의 상태까지 다루므로 훅으로 분리했다(주석·규칙은 그 파일에).
   useCharterFunnelTracking({
@@ -283,13 +268,13 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
   // 2026-12-23: 손님이 뭔가 고르거나 다음 단계로 간 뒤부터 저장한다. 한 번 시작하면 고른 것을 다시 지워도
   //   계속 저장한다 — 지우기 전 저장본이 남아 다음에 창으로 뜨지 않게.
   const [started, setStarted] = useState(false);
-  if (!started && (currentStep > 1 || hasCharterChoices(state, manualKm, startState))) setStarted(true);
+  if (!started && (currentStep > 1 || hasCharterChoices(state, startState))) setStarted(true);
 
   // Resume modal 이 떠 있는 동안은 저장하지 않는다 → 사용자가 '새로 시작' 누르기 전까지 원본 snapshot 유지.
   const draft = useMemo(() => {
-    const { step, ...values } = charterDraft(clearInvalidEndDate(state), manualKm, currentStep, stopsRemoved);
+    const { step, ...values } = charterDraft(clearInvalidEndDate(state), currentStep, stopsRemoved);
     return { step, values };
-  }, [state, manualKm, currentStep, stopsRemoved]);
+  }, [state, currentStep, stopsRemoved]);
   // 이 화면이 이어받거나 쓴 저장본 — 다른 탭에서 나중에 고른 일정을 덮거나 지우지 않게.
   //   "수정"으로 돌아왔을 때 저장본 자리는 결제로 넘어가며 비웠거나 다른 탭의 것이다(raw: '') → 손님이 여정을 바꿔야 다시 쓴다.
   const [own] = useState(() => ({ current: { ...ownSnapshot('charter', draft.values, !!resumable), ...(returning ? { raw: '' } : {}) } }));
@@ -324,9 +309,8 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
     // 누른 지금의 저장본을 다시 읽는다. 창을 띄워 둔 사이 만료됐거나 다른 탭에서 지웠으면 처음부터 시작한다.
     const snap = loadCharterSnapshot();
     if (!snap) { handleResumeRestart(); return; }
-    const { state: saved, manualKm: savedKm, stopsRemoved: savedStops } = snap.values;
+    const { state: saved, stopsRemoved: savedStops } = snap.values;
     setState(clearInvalidEndDate(saved));
-    setManualKm(savedKm);
     setStopsRemoved(!!savedStops);
     // CRITICAL-2 fix (2026-06-29, SMS 인증 제거 2026-06-30): Step6(결제) 복원 금지 — 약관 동의는
     //   비저장이라 resume 시 false. Step6 직행하면 case6 게이트(약관)에 막히지만, 사용자가 Step5 로
@@ -457,8 +441,8 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
   //   clearWizardSnapshot + onComplete(state, consent) — canAdvance(case6)가 약관 동의 이미 보장.
   const handleProceedPayment = useCallback(() => {
     clearOwnSnapshot('charter', own.current);
-    onComplete?.(state, { termsAgreed, marketingConsent, guardian }, manualKm, Date.now()); // 결제를 누른 것도 손댄 것이다
-  }, [state, termsAgreed, marketingConsent, guardian, manualKm, onComplete, own]);
+    onComplete?.(state, { termsAgreed, marketingConsent, guardian }, Date.now()); // 결제를 누른 것도 손댄 것이다
+  }, [state, termsAgreed, marketingConsent, guardian, onComplete, own]);
   // sticky 바 가격 — quote.subtotalKRW 파생값 재사용(재계산 X). 결제가능 견적일 때만 노출,
   //   custom/미산출이면 null → 가격 숨김(formatPrice SSOT 포맷터, P311 표시가=청구가).
   const stickyAmountKRW = quote && !quote.needsCustomQuote && quote.subtotalKRW > 0 ? quote.subtotalKRW : null;
@@ -607,7 +591,8 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
                       <span className="text-white/85">{distanceSourceLabel(distanceSource, language)}</span>
                     </p>
                   )}
-                  <Step6Quote quote={quote} state={state} routeKm={routeKm} language={language} />
+                  {/* 거리를 재는 동안에는 '맞춤 견적' 안내를 먼저 띄우지 않는다. */}
+                  {!(loading && quote?.needsCustomQuote) && <Step6Quote quote={quote} state={state} routeKm={routeKm} language={language} />}
                   {/* 2026-06-19 (운영자 B): 비로그인 게스트에게 견적은 보여주되 가입 시 최대 10% 할인 소프트 유도. */}
                   {!user && (
                     <div className="rounded-2xl border border-[#B668FC]/40 bg-gradient-to-br from-[#B668FC]/15 to-[#FF6B9D]/10 p-4">
@@ -621,23 +606,6 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
                       >
                         {CARROT_CTA[language] || CARROT_CTA.en}
                       </button>
-                    </div>
-                  )}
-                  {geocodingFailed && (
-                    <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4">
-                      <p className="text-sm text-amber-200/85 mb-2">⚠ {geocodingFailedLabel(language)}</p>
-                      <label htmlFor="charter-manual-km" className="charter-funnel-field-label block text-xs text-white/60 mb-1">{manualKmLabel(language)}</label>
-                      <input
-                        id="charter-manual-km"
-                        type="number"
-                        min={1}
-                        value={manualKm ?? ''}
-                        onChange={e => {
-                          const n = Number(e.target.value);
-                          setManualKm(Number.isFinite(n) && n > 0 ? n : null);
-                        }}
-                        className="charter-funnel-control min-h-[44px] w-32 px-3 py-2 rounded-lg border border-white/15 bg-white/[0.04] text-white/85 text-sm outline-none focus:border-[#B668FC]/40"
-                      />
                     </div>
                   )}
                 </div>

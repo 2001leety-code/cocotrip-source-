@@ -9,9 +9,9 @@ import { INITIAL_WIZARD_STATE } from '../../src/components/charter/types';
 import type { WizardState } from '../../src/components/charter/types';
 
 vi.mock('@/hooks/useQuoteCalculator', () => ({
-  useQuoteCalculator: () => ({ quote: null, loading: false, geocodingFailed: false, distanceSource: null }),
+  useQuoteCalculator: () => ({ quote: null, loading: false, distanceSource: null }),
 }));
-vi.mock('@/lib/charterRouteKm', () => ({ useCharterRouteKm: () => ({ routeKm: null, routeCoords: null }) }));
+vi.mock('@/lib/charterRouteKm', async (original) => ({ ...(await original<object>()), useCharterRouteKm: () => ({ routeKm: null, routeCoords: null }) }));
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
 vi.mock('@/hooks/useUserProfile', () => ({ useUserProfile: () => ({ profile: null }) }));
 vi.mock('@/hooks/useProfileContactSync', () => ({ useProfileContactSync: vi.fn() }));
@@ -40,7 +40,7 @@ async function resumeAtStep5(step: number, extra: Partial<WizardState> = {}) {
     origin: 'SEL_METRO', service: 'day_tour', destinationKey: 'seoul-central', startDate: '2099-09-01',
     ...extra,
   };
-  localStorage.setItem('cocotrip:wizard:charter', JSON.stringify({ values: { state, manualKm: null }, step, ts: Date.now() }));
+  localStorage.setItem('cocotrip:wizard:charter', JSON.stringify({ values: { state }, step, ts: Date.now() }));
   render(<MemoryRouter><Suspense fallback={null}><CharterWizard /></Suspense></MemoryRouter>);
   fireEvent.click(screen.getByRole('button', { name: 'Continue saved charter' }));
   await screen.findByPlaceholderText('you@email.com');
