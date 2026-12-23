@@ -1846,7 +1846,7 @@
       "recommended": "추천",
       "allOptions": "전체 옵션",
       "charterRecTitle": "코코트립 전용 차량",
-      "charterRecSub": "도어투도어 · 기사가 모든 짐 적재 · 영어 가능",
+      "charterRecSub": "도어투도어 · 기사가 짐 싣기를 도와 드림 · 영어 가능",
       "bookCharter": "차량 예약하기",
       "free": "무료",
       "tip": "팁",
@@ -2270,7 +2270,7 @@
   },
   "vehicle": {
     "staria": "스타리아 (최대 7인)",
-    "sprinter": "스프린터 (최대 10인)",
+    "sprinter": "스프린터 (최대 15인)",
     "sprinterMid": "스프린터 미드 (최대 7인)",
     "bus": "버스 (최대 30인)"
   },

@@ -1846,7 +1846,7 @@
       "recommended": "おすすめ",
       "allOptions": "全オプション",
       "charterRecTitle": "CocoTrip 専用車両",
-      "charterRecSub": "ドアtoドア · ドライバーが全荷物を積載 · 英語対応",
+      "charterRecSub": "ドアtoドア · ドライバーがお荷物をお手伝い · 英語対応",
       "bookCharter": "車両を予約",
       "free": "無料",
       "tip": "ヒント",
@@ -2270,7 +2270,7 @@
   },
   "vehicle": {
     "staria": "スタリア（最大7人）",
-    "sprinter": "スプリンター（最大10人）",
+    "sprinter": "スプリンター（最大15人）",
     "sprinterMid": "スプリンターミド（最大7人）",
     "bus": "バス（最大30人）"
   },

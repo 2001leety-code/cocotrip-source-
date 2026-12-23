@@ -16,8 +16,10 @@ import { useLanguage } from '@/hooks/useLanguage';
 import type { PlanDocument } from '../types';
 import { BRAND } from '@/lib/design-tokens';
 import { trackAdClick } from '@/lib/analytics';
-import { groupCarLine, nameCarForParty } from '@/lib/luggageAdvice.js';
-import { GUEST_CAP, STARIA_GUEST_CAP } from '@/lib/passengerCap.js';
+import { carForParty, groupCarLine, luggageTotal, nameCarForParty } from '@/lib/luggageAdvice.js';
+import { airportPriceZone, isIncheonToSeoul } from '@/lib/airportZone.js';
+import { AIRPORT_TRANSFER_PRICES } from '@/data/charterPricing';
+import { VEHICLE_MULT } from '@/lib/multidayQuote';
 import { needsCharterForGroup, isDawnMin } from '@/lib/charterFirst.js';
 import { strictHHMMToMin, IMMIGRATION_BUFFER_MIN } from '@/lib/arrivalRestRules.js';
 
@@ -31,8 +33,9 @@ interface TransportOption {
   key: 'arex_express' | 'limousine_bus' | 'taxi' | 'cocotrip';
   icon: typeof Train;
   iconColor: string;
-  durationMin: number;
-  /** null = 따로 견적(버스). */
+  /** null = 가격표에 없는 구간. */
+  durationMin: number | null;
+  /** null = 가격표에 없는 구간, 버스(따로 견적), 야간 할증 시간. */
   priceKRW: number | null;
   /** 캐리어/인원 추천 강조 여부 (자동 결정). */
   emphasis?: 'recommended' | 'avoid';
@@ -75,10 +78,10 @@ const TRANSPORT_NOTES = {
 
 // Headline copy in 4 langs.
 const HEADLINE = {
-  ko: { title: '공항 → 숙소 이동 안내', subtitle: '4가지 방법 중 짐과 인원에 맞는 옵션을 추천드려요.' },
-  en: { title: 'Airport → Lodging Guide', subtitle: '4 options — we recommend the best fit for your luggage + group.' },
-  ja: { title: '空港 → 宿泊先 ガイド', subtitle: '4つの選択肢から、荷物と人数に合った最適なものをご提案します。' },
-  zh: { title: '机场 → 住宿 指引', subtitle: '4种方式 — 根据行李和人数为您推荐最合适的。' },
+  ko: { title: '공항 → 숙소 이동 안내', subtitle: '짐과 인원에 맞는 방법을 추천드려요.' },
+  en: { title: 'Airport → Lodging Guide', subtitle: 'We recommend the best fit for your luggage + group.' },
+  ja: { title: '空港 → 宿泊先 ガイド', subtitle: '荷物と人数に合った移動方法をご提案します。' },
+  zh: { title: '机场 → 住宿 指引', subtitle: '根据行李和人数为您推荐最合适的方式。' },
 } as const;
 
 const OPTION_LABELS = {
@@ -102,10 +105,15 @@ const DAWN_BANNER = {
 } as const;
 
 
-// 인천 (ICN) 기본 — 다른 공항도 동일 fallback (가격 약간 다르지만 큰 차이 X).
-// 차터 값: 8명부터 스프린터(스타리아 × 2, 차터 화면·서버와 같은 배수), 16명부터는 버스 = 따로 견적이라 값을 적지 않는다(2026-12-23).
-function getOptions(lang: Lang, heavyLoad: boolean, dawn: boolean, pax: number): TransportOption[] {
+// 2026-12-23 (Astra): 금액·시간은 그 공항과 숙소의 가격표 줄에서만 온다. 없는 구간은 적지 않는다.
+//   공항철도·공항버스·택시 숫자는 인천 → 서울 값이라 그 구간에서만 보인다.
+//   차터 값 = 가격표 × 추천 차량 배수(이름과 같은 차). 버스와 야간 할증 시간(18:00–05:59)은 값을 적지 않는다.
+function getOptions({ heavyLoad, dawn, toSeoul, zone, car, night }: {
+  heavyLoad: boolean; dawn: boolean; toSeoul: boolean; zone: string | null; car: 'staria' | 'sprinter' | 'bus'; night: boolean;
+}): TransportOption[] {
   const charterFirst = heavyLoad || dawn;
+  const row = zone ? AIRPORT_TRANSFER_PRICES[zone] : undefined;
+  const taxiKnown = toSeoul && zone !== 'seoul-gangnam';
   const opts: TransportOption[] = [
     {
       key: 'arex_express',
@@ -129,10 +137,10 @@ function getOptions(lang: Lang, heavyLoad: boolean, dawn: boolean, pax: number):
       key: 'taxi',
       icon: Car,
       iconColor: '#fb923c',
-      durationMin: 60,
+      durationMin: taxiKnown ? 60 : null,
       // 2026-05-09 (B9-24 미세 조정): 사용자 받아적기 메모 "일반 택시 60분 ₩60,000~"
       // 일치하도록 ₩75K → ₩60K. 시장 평균 ICN→서울 일반 택시 ~₩60-80K 범위 내.
-      priceKRW: 60000,
+      priceKRW: taxiKnown ? 60000 : null,
       noteKey: 'taxi_note',
       emphasis: heavyLoad ? 'avoid' : undefined,
     },
@@ -140,16 +148,14 @@ function getOptions(lang: Lang, heavyLoad: boolean, dawn: boolean, pax: number):
       key: 'cocotrip',
       icon: Car,
       iconColor: '#EA537E',
-      durationMin: 60,
-      priceKRW: pax > GUEST_CAP.sprinter ? null : pax > STARIA_GUEST_CAP ? 124800 * 2 : 124800,
+      durationMin: row?.durationMin ?? null,
+      priceKRW: row && car !== 'bus' && !night ? Math.round(row.priceKRW * VEHICLE_MULT[car]) : null,
       emphasis: charterFirst ? 'recommended' : undefined,
       noteKey: 'cocotrip_note',
       ctaTo: '/charter',
     },
   ];
-  // suppress unused-language warning (used via OPTION_LABELS lookup)
-  void lang;
-  return opts;
+  return toSeoul ? opts : opts.filter((opt) => opt.key === 'taxi' || opt.key === 'cocotrip');
 }
 
 function fmtKRW(amount: number): string {
@@ -170,7 +176,7 @@ export function AirportToLodgingGuide({ plan }: Props) {
   if (!arrivalAirport || !lodgingLabel) return null;
 
   const luggage = input.luggage as { small?: number; medium?: number; large?: number } | undefined;
-  const luggageCount = (luggage?.small || 0) + (luggage?.medium || 0) + (luggage?.large || 0);
+  const luggageCount = luggageTotal(luggage);
   const paxCount = (input.pax as number) || (input.adults as number) || 2;
   // 2026-11-19: heavy = the shared charter rule (4+ people, bags beyond a sedan trunk) — same as RouteAgent.
   const party = { pax: paxCount, bags: luggageCount };
@@ -199,7 +205,15 @@ export function AirportToLodgingGuide({ plan }: Props) {
   }
 
   // 외국인 — 4 옵션 풀 노출.
-  const options = getOptions(lang, heavyLoad, dawn, paxCount);
+  const leg = { airport: arrivalAirport, lodging: lodgingLabel, city: (input.regions as string[] | undefined)?.[0] };
+  const leaveMin = arrivalMin === null ? null : (arrivalMin + IMMIGRATION_BUFFER_MIN) % (24 * 60);
+  const options = getOptions({
+    heavyLoad, dawn,
+    toSeoul: isIncheonToSeoul(leg),
+    zone: airportPriceZone(leg),
+    car: carForParty(party),
+    night: leaveMin !== null && (leaveMin >= 18 * 60 || leaveMin < 6 * 60),
+  });
   const headline = HEADLINE[lang];
   const labels = OPTION_LABELS[lang];
   const notes = TRANSPORT_NOTES[lang];
@@ -266,7 +280,7 @@ export function AirportToLodgingGuide({ plan }: Props) {
               </div>
               <div className="flex items-baseline gap-2 mb-1">
                 {opt.priceKRW !== null && <span className="text-[14px] font-bold text-white">{fmtKRW(opt.priceKRW)}</span>}
-                <span className="text-[13px] text-white/65">{opt.priceKRW !== null && '· '}{opt.durationMin} min</span>
+                {opt.durationMin !== null && <span className="text-[13px] text-white/65">{opt.priceKRW !== null && '· '}{opt.durationMin} min</span>}
               </div>
               <p className="text-[13px] text-white/70 leading-snug">{nameCarForParty(notes[opt.noteKey], party)}</p>
               {opt.ctaTo && (

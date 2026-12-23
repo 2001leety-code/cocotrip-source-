@@ -16,6 +16,7 @@ import { recommendVehicle, vehiclePassengerCap } from '../../src/components/char
 import { PASSENGER_CAP } from '../../api/_shared/quick-book-form.js';
 import { selectVehicle } from '../../api/_ai_core/vehicleAndPrice.js';
 import { pickRecommendedTransport } from '../../api/_ai_core/agents/RouteAgent.js';
+import { loadSupportManual } from '../../api/_shared/support-manual.js';
 import spec from '../../src/data/pricing_spec.json';
 
 void React;
@@ -138,5 +139,26 @@ describe('luggage advice', () => {
     expect(groupCarLine({ lang: 'en', bags: 7, pax: 4 })).toContain('(Sprinter)');
     expect(groupCarLine({ lang: 'ja', bags: 3, pax: 4 })).toContain('スタリア');
     expect(nameCarForParty('CocoTrip包车（7–9座Staria）', { pax: 20 })).toBe('CocoTrip包车（大巴）');
+  });
+});
+
+describe('one Sprinter number and the 4-hour minimum (owner 2026-12-23, second answer)', () => {
+  it('tour labels say the same 15 guests as the cap the server checks', () => {
+    for (const l of LANGS) {
+      const locale = JSON.parse(readFileSync(`src/i18n/locales/${l}.json`, 'utf8'));
+      const label = JSON.stringify(locale).match(/"sprinter":"([^"]*\d+[^"]*)"/)?.[1] ?? '';
+      expect(label, l).toContain(String(GUEST_CAP.sprinter));
+    }
+    for (const file of ['src/components/tours/TourCard.tsx', 'src/pages/TourDetailPage.tsx']) expect(readFileSync(file, 'utf8')).toContain('GUEST_CAP.sprinter');
+  });
+  it('airport waiting names both vehicles from the price book; the minimum is 4 hours in every language', () => {
+    const manual = loadSupportManual();
+    const wait = manual.find((item) => item.id === 'AIR-3');
+    const minimum = manual.find((item) => item.id === 'CHAR-9');
+    for (const l of LANGS) {
+      expect(wait?.[l]).toContain('₩33,000');
+      expect(wait?.[l]).toContain('₩55,000');
+      expect(minimum?.[l].match(/\d+/g)).toEqual(['4']);
+    }
   });
 });

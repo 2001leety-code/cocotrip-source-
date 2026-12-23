@@ -1846,7 +1846,7 @@
       "recommended": "Recommended",
       "allOptions": "All Options",
       "charterRecTitle": "CocoTrip Private Charter",
-      "charterRecSub": "Door-to-door · driver loads all luggage · English-speaking",
+      "charterRecSub": "Door-to-door · driver helps with luggage · English-speaking",
       "bookCharter": "Book Charter",
       "free": "Free",
       "tip": "Tip",
@@ -2270,7 +2270,7 @@
   },
   "vehicle": {
     "staria": "Staria (max 7 pax)",
-    "sprinter": "Sprinter (max 10 pax)",
+    "sprinter": "Sprinter (max 15 pax)",
     "sprinterMid": "Sprinter Mid (max 7 pax)",
     "bus": "Bus (max 30 pax)"
   },

@@ -11,8 +11,7 @@ import { AIRPORT_COORDS, AIRPORT_NAMES, CITY_CENTER_COORDS, airportPoint, lookup
 // P-launch (2026-05-31): 한글 regions('부산') → 영문 키('busan') 정규화 (멀티시티 departure city 해석용).
 import { normalizeRegionKey, regionCityKey, departureCityKey } from "../responseValidator.js";
 import { needsCharterForGroup, isDawnMin, isLateNightLegMin, COCOTRIP_WHATSAPP_URL, NIGHT_WHATSAPP_REPLY_MIN } from "../../../src/lib/charterFirst.js"; // 2026-11-19: charter over taxi — dawn / group rule shared with the plan page
-import { nameCarForParty } from "../../../src/lib/luggageAdvice.js"; // 2026-12-23: 8명부터 스프린터
-import { GUEST_CAP, STARIA_GUEST_CAP } from "../../../src/lib/passengerCap.js";
+import { carForParty, luggageTotal, nameCarForParty } from "../../../src/lib/luggageAdvice.js"; // 2026-12-23: 8명·캐리어 7개부터 스프린터
 import { packageVehicleKrw } from "../../_shared/charter-multiday-price.js";
 import { strictHHMMToMin } from "../../../src/lib/arrivalRestRules.js";
 import { isAirportStop } from "../../../src/lib/airportStop.js"; // 2026-11-16: 공항 stop 판정 — 화면(DayTimeline)과 같은 규칙
@@ -308,10 +307,10 @@ async function reportError(err, ctx) {
 //   link only when FEATURE_CHARTER_HERO_PRICE='true'; the decision itself never reads the flag.
 const CHARTER_REASON = {
   group: {
-    reason_ko: '택시는 4인승이라 인원·짐이 많으면 다 타기 어려워요 — 7~9인승 스타리아 코코트립 차량을 추천합니다 (기사가 모든 짐 적재)',
-    reason_en: 'A Korean taxi seats 4 and fits little luggage — book a CocoTrip charter (7–9 seat Staria); your driver loads all bags',
-    reason_ja: '韓国のタクシーは4人乗りで荷物もあまり積めません — 7〜9人乗りスタリアのCocoTripチャーターを推奨（ドライバーが全荷物を積載）',
-    reason_zh: '韩国出租车只能坐4人、行李空间小 — 推荐CocoTrip包车（7–9座Staria，司机协助装载所有行李）',
+    reason_ko: '택시는 4인승이라 인원·짐이 많으면 다 타기 어려워요 — 7~9인승 스타리아 코코트립 차량을 추천합니다',
+    reason_en: 'A Korean taxi seats 4 and fits little luggage — book a CocoTrip charter (7–9 seat Staria)',
+    reason_ja: '韓国のタクシーは4人乗りで荷物もあまり積めません — 7〜9人乗りスタリアのCocoTripチャーターを推奨',
+    reason_zh: '韩国出租车只能坐4人、行李空间小 — 推荐CocoTrip包车（7–9座Staria）',
   },
   // dawn: true → the plan page hides daytime-only options (airport bus card) next to this pick.
   dawnArrival: {
@@ -332,15 +331,17 @@ const CHARTER_REASON = {
 
 // priceAirportKey: airport the price is looked up for (departure: the departure airport; the prefill origin stays the
 //   arrival-airport airportKey, unset on a departure pick).
-function charterRecommendation(reason, { region, airportKey, priceAirportKey = airportKey, paxCount, fromLabel, toLabel, estMin, service = 'airport_transfer' } = {}) {
-  const named = Object.fromEntries(Object.entries(reason).map(([k, v]) => [k, typeof v === 'string' ? nameCarForParty(v, { pax: Number(paxCount) || 0 }) : v]));
+function charterRecommendation(reason, { region, airportKey, priceAirportKey = airportKey, paxCount, luggage, fromLabel, toLabel, estMin, service = 'airport_transfer' } = {}) {
+  // One choice of car (guests, then suitcases) for both the name and the price (Astra 2026-12-23).
+  const party = { pax: Number(paxCount) || 0, bags: luggageTotal(luggage) };
+  const car = carForParty(party);
+  const named = Object.fromEntries(Object.entries(reason).map(([k, v]) => [k, typeof v === 'string' ? nameCarForParty(v, party) : v]));
   const rec = { key: 'cocotrip_charter', ...named, cta_link: '/charter' };
   // FEATURE_CHARTER_HERO_PRICE='true' 일 때만 가격/구간 + prefill 딥링크 채움. OFF = 위 객체 그대로.
   if (process.env.FEATURE_CHARTER_HERO_PRICE === 'true') {
-    // 8명부터는 스프린터 값, 16명부터는 버스(협의)라 값을 적지 않는다(운영자 2026-12-23).
+    // 8명·캐리어 7개부터는 스프린터 값, 16명부터는 버스(협의)라 값을 적지 않는다(운영자 2026-12-23).
     const stariaKRW = airportTransferPriceKRW(region, priceAirportKey); // SSOT lookup, 미매핑 → null
-    const priceKRW = !(paxCount > STARIA_GUEST_CAP) ? stariaKRW
-      : paxCount > GUEST_CAP.sprinter ? null : packageVehicleKrw(stariaKRW, null, 'sprinter');
+    const priceKRW = car === 'bus' ? null : packageVehicleKrw(stariaKRW, null, car);
     // 🔴 가격은 null 이면 필드 자체를 넣지 않음 (프론트가 0/빈칸 노출 못 하도록).
     if (priceKRW != null) rec.est_price_krw = priceKRW;
     if (fromLabel) rec.from = fromLabel;
@@ -360,7 +361,7 @@ export function pickRecommendedTransport({ arrivalTimeHHMM, leaveHHMM, luggage, 
   // 2026-05-13 PR (Critical C3): strict HH:MM — "9:30 " / "오전 9시" 는 시각 없음으로 본다.
   const leaveOwn = strictHHMMToMin(leaveHHMM);
   const leaveMin = leaveOwn !== null ? leaveOwn : strictHHMMToMin(arrivalTimeHHMM);
-  const ctx = { region, airportKey, paxCount, fromLabel, toLabel, estMin };
+  const ctx = { region, airportKey, paxCount, luggage, fromLabel, toLabel, estMin };
   // Region / price never decide the pick (PR-C contract) — they only fill the price line.
   if (isDawnMin(leaveMin)) return charterRecommendation(CHARTER_REASON.dawnArrival, ctx);
   if (needsCharterForGroup({ pax: paxCount, luggage })) return charterRecommendation(CHARTER_REASON.group, ctx);
@@ -379,7 +380,7 @@ export function pickRecommendedTransport({ arrivalTimeHHMM, leaveHHMM, luggage, 
  */
 export function pickDepartureTransport({ leaveHHMM, luggage, paxCount, region, airportKey, estMin } = {}) {
   // airportKey prices the leg only — the charter prefill reads origin as the arrival airport, so it is not passed on.
-  const ctx = { region, priceAirportKey: airportKey, paxCount, estMin };
+  const ctx = { region, priceAirportKey: airportKey, paxCount, luggage, estMin };
   if (isDawnMin(strictHHMMToMin(leaveHHMM))) return charterRecommendation(CHARTER_REASON.dawnDeparture, ctx);
   if (needsCharterForGroup({ pax: paxCount, luggage })) return charterRecommendation(CHARTER_REASON.group, ctx);
   return null;
@@ -658,10 +659,10 @@ export function buildBookendFallbackLeg({ fromLat, fromLng, fromLabel, toLat, to
 // 2026-11-19 (operator): a night leg with no transit points to WhatsApp for a CocoTrip van. A charter needs the
 //   operator awake, so no reply within NIGHT_WHATSAPP_REPLY_MIN minutes means no car — take a taxi.
 const NIGHT_CONTACT_TEXT = {
-    ko: `늦은 시간엔 지하철·버스가 끊길 수 있어요. 코코트립 왓츠앱으로 7~9인승 차량을 문의하세요 — ${NIGHT_WHATSAPP_REPLY_MIN}분 안에 답이 없으면 배차가 어려우니 택시를 이용하세요.`,
-    en: `Late at night the subway and buses may have stopped. Message CocoTrip on WhatsApp for a 7–9 seat van — no reply within ${NIGHT_WHATSAPP_REPLY_MIN} minutes means no car is free, so take a taxi.`,
-    ja: `深夜は地下鉄・バスが終了している場合があります。CocoTripのWhatsAppで7〜9人乗りの車両をお問い合わせください — ${NIGHT_WHATSAPP_REPLY_MIN}分以内に返信がなければ配車できないため、タクシーをご利用ください。`,
-    zh: `深夜地铁和公交可能已停运。请通过WhatsApp联系CocoTrip预约7–9座车辆 — ${NIGHT_WHATSAPP_REPLY_MIN}分钟内未回复即表示无车可派，请乘坐出租车。`,
+    ko: `늦은 시간엔 지하철·버스가 끊길 수 있어요. 코코트립 왓츠앱으로 일행에 맞는 차량을 문의하세요 — ${NIGHT_WHATSAPP_REPLY_MIN}분 안에 답이 없으면 배차가 어려우니 택시를 이용하세요.`,
+    en: `Late at night the subway and buses may have stopped. Message CocoTrip on WhatsApp for a van that fits your group — no reply within ${NIGHT_WHATSAPP_REPLY_MIN} minutes means no car is free, so take a taxi.`,
+    ja: `深夜は地下鉄・バスが終了している場合があります。CocoTripのWhatsAppで人数に合う車両をお問い合わせください — ${NIGHT_WHATSAPP_REPLY_MIN}分以内に返信がなければ配車できないため、タクシーをご利用ください。`,
+    zh: `深夜地铁和公交可能已停运。请通过WhatsApp联系CocoTrip咨询适合您人数的车辆 — ${NIGHT_WHATSAPP_REPLY_MIN}分钟内未回复即表示无车可派，请乘坐出租车。`,
 };
 export function nightContact(language) {
     const lang = Object.prototype.hasOwnProperty.call(NIGHT_CONTACT_TEXT, language) ? language : 'en';
