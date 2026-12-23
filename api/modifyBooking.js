@@ -73,7 +73,7 @@ const REQUEST_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[
 
 // transferConfirmedSlot / 트랜잭션이 던지는 업무 거부 코드 → 409 (쓰기 0).
 const CONFLICT_CODES = new Set([
-  'BOOKING_CHANGED', 'SLOT_BINDING_MISMATCH', 'DATE_UNAVAILABLE', 'SLOT_FULL',
+  'BOOKING_CHANGED', 'NEW_DATE_TOO_SOON', 'SLOT_BINDING_MISMATCH', 'DATE_UNAVAILABLE', 'SLOT_FULL',
   'SLOT_TOUR_NOT_FOUND', 'SLOT_NOT_IN_TOUR', 'SLOT_INACTIVE', 'SLOT_CAPACITY_UNSET', 'SLOT_PRICE_MODIFIER_INVALID',
 ]);
 
@@ -357,6 +357,10 @@ export default async function handler(req, res) {
       return send(res, 400, _err('requestId (UUID v4) required for a date change', 'MISSING_REQUEST_ID'));
     }
     if (newDate === booking.tourDate) return send(res, 400, _err('New date is the same as the current date', 'SAME_DATE'));
+    // 화면이 보고 있던 날짜와 지금 날짜가 다르면(다른 기기에서 먼저 옮김) 덮지 않고 다시 불러오게 한다. 옛 화면은 이 칸을 안 보낸다.
+    if (typeof body.fromDate === 'string' && body.fromDate && body.fromDate !== booking.tourDate) {
+      return send(res, 409, _err('Booking changed meanwhile — please reload', 'BOOKING_CHANGED'));
+    }
     const newPolicy = evaluateRefundPolicy({ tourDate: newDate, tourTime: refundStartTime(booking) });
     if (!newPolicy.canModify) {
       return send(res, 409, _err('The new date must be at least 24 hours away', 'NEW_DATE_TOO_SOON'));
@@ -434,11 +438,24 @@ export default async function handler(req, res) {
       cleanChanges.memo === undefined || (fresh && (fresh.memo || '') === (booking.memo || ''))
     ) && verifyBooking(fresh, nowMs, newDate, tx);
 
+    // 운영자가 이 시간대의 시작 시각을 바꿨으면 옮긴 날은 새 시각에 출발한다 → 24시간도, 손님에게 보이는 시각도 그 시각으로.
+    const startPatch = (fresh, startTime, nowMs) => {
+      if (startTime === refundStartTime(fresh)) return {};
+      const moved = { refundStartTime: startTime, pickupTime: startTime };
+      if (!evaluateRefundPolicy({ tourDate: newDate, tourTime: refundStartTime(moved), now: new Date(nowMs) }).canModify) {
+        const e = changedError('NEW_DATE_TOO_SOON');
+        e.message = 'The new date must be at least 24 hours away';
+        throw e;
+      }
+      return moved;
+    };
+
+    let started = {};
     let slotTransferred = false;
     try {
       if (bindingState.kind === 'ok') {
         const b = bindingState.binding;
-        await transferConfirmedSlot({
+        ({ started } = await transferConfirmedSlot({
           adminDb: db,
           orderId,
           tourId: b.tourId,
@@ -450,7 +467,8 @@ export default async function handler(req, res) {
           snapshotRef: db.collection('paypal_order_snapshots').doc(orderId),
           bookingPatch,
           verifyBooking: verifyForDate,
-        });
+          startPatch,
+        }));
         slotTransferred = true;
       } else {
         // 차터·나이트투어(슬롯 바인딩 없음) — 예약만. 스냅샷·원장 쓰기 없음.
@@ -491,7 +509,7 @@ export default async function handler(req, res) {
       : (booking.language || 'en');
     const mail = await sendBookingChangeEmail({
       // 회원 예약인데 계정 메일이 비어 있으면(전화 가입) 결제자(남의 PayPal 일 수 있다)가 아니라 이 계정의 메일로 보낸다.
-      booking: { ...booking, tourDate: newDate, userEmail: booking.userEmail || (isGuest ? '' : actor.email) },
+      booking: { ...booking, ...started, tourDate: newDate, userEmail: booking.userEmail || (isGuest ? '' : actor.email) },
       bookingID,
       label: customerServiceLabel({ productType, memo: booking.memo }, mailLanguage),
       oldDate: booking.tourDate,

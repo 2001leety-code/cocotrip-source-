@@ -85,7 +85,7 @@ export function BookingDateChangeModal({
 
   function post(): Promise<Response> {
     // language = 지금 화면 언어(손님이 읽는 언어) — 서버가 변경 확인 메일 언어로 쓴다.
-    const body = { bookingID, changes: { tourDate: date }, requestId, language };
+    const body = { bookingID, changes: { tourDate: date }, fromDate: currentDate, requestId, language };
     if (auth.kind === 'member') {
       return authFetch('/api/modifyBooking', {
         method: 'POST',

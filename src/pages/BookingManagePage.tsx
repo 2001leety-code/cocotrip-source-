@@ -77,10 +77,11 @@ function readHashToken(): string {
 
 /** 예약 조회(마운트·"다시 조회"·취소 거부 뒤 재조회 공용). 401 = 링크 무효, 그 외 실패 = 일시 오류. */
 async function loadBooking(manageToken: string): Promise<Lookup> {
+  const requestedAt = Date.now();
   try {
     const res = await manageFetch('/api/booking-manage', { manageToken });
     const json = await res.json().catch(() => null);
-    if (res.ok && json && json.ok && json.data) return { kind: 'ready', booking: withDeadline(json.data as ManagedBooking, Date.now()) };
+    if (res.ok && json && json.ok && json.data) return { kind: 'ready', booking: withDeadline(json.data as ManagedBooking, requestedAt) };
     return { kind: res.status === 401 ? 'invalid' : 'error' };
   } catch {
     return { kind: 'error' };

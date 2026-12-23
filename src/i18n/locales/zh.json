@@ -2675,7 +2675,6 @@
     "bdcErrTooSoon": "新日期必须在24小时之后。",
     "bdcErrTooFar": "请选择365天以内的日期。",
     "bdcErrNoSeatRecord": "此预订无法在线更改日期。请联系我们，我们会为您更改。",
-    "bdcGuestPaid": "此预订付款时未登录此账户。如需管理此预订，请打开确认邮件中的预订管理链接，或联系我们。",
     "bdcCancelByContact": "此预订无法在线取消。请联系我们，我们会为您取消或更改。",
     "bdcErrWindowClosed": "距离行程开始已不足24小时，无法再更改。",
     "bdcErrLinkUnavailable": "暂时无法更改日期，请稍后重试或联系我们。",

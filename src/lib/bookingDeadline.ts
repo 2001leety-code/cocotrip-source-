@@ -6,7 +6,7 @@ export interface DeadlineFields {
   canRefund: boolean;
   canModify?: boolean;
   refundPercent: number;
-  contactNote?: '' | 'link' | 'contact';
+  contactNote?: '' | 'contact';
   dateChangeByContact?: boolean;
   /** 서버가 답한 때부터 기한까지 남은 시간. null·없음 = 이미 닫힘 또는 옛 응답. */
   windowClosesInMs?: number | null;
@@ -14,10 +14,16 @@ export interface DeadlineFields {
   closesAt?: number | null;
 }
 
-/** receivedAt = 응답을 받은 때. 서버보다 먼저 닫지 않는다 — 마지막 몇 초의 취소도 손님의 권리고, 늦은 요청은 서버가 거절하며 까닭을 알린다. */
-export function withDeadline<T extends DeadlineFields>(booking: T, receivedAt: number): T {
+/** 답이 이보다 늦게 오면 그 늦은 만큼은 기한에 더하지 않는다. */
+const MAX_LAG_MS = 3_000;
+
+/**
+ * 기한을 이 기기의 시계로 옮긴다. 서버보다 몇 초 먼저 닫지 않게 답을 받은 때부터 세되, 느린 답이 환불 약속을 늘리지는 못한다.
+ * 마지막 몇 초는 취소를 누른 순간의 서버 답이 정하고, 화면은 그 답을 보여 준다.
+ */
+export function withDeadline<T extends DeadlineFields>(booking: T, requestedAt: number, receivedAt: number = Date.now()): T {
   const left = booking.windowClosesInMs;
-  return { ...booking, closesAt: typeof left === 'number' && Number.isFinite(left) ? receivedAt + left : null };
+  return { ...booking, closesAt: typeof left === 'number' && Number.isFinite(left) ? Math.min(receivedAt, requestedAt + MAX_LAG_MS) + left : null };
 }
 
 /** 정각은 아직 된다(서버: 24시간 이상 남음). */

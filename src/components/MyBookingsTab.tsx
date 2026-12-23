@@ -41,10 +41,8 @@ interface Booking {
   canModify: boolean;
   /** false = 날짜는 온라인으로 못 옮긴다(좌석 기록 없음) — 문의 안내. 옛 응답엔 없음 = 단추. */
   canChangeDate?: boolean;
-  /** false = 로그인 없이 결제한 예약(결제자 메일로만 보임) — 이 계정으로는 취소·변경·바우처가 안 된다. */
-  ownBooking?: boolean;
-  /** 기한 안인데 여기서 취소할 수 없는 예약: 'link' = 확인 메일 링크로 · 'contact' = 문의로. */
-  contactNote?: '' | 'link' | 'contact';
+  /** 기한 안인데 여기서 취소할 수 없는 예약 → 문의 안내. */
+  contactNote?: '' | 'contact';
   windowClosesInMs?: number | null;
   closesAt?: number | null;
   refundPercent: number;
@@ -60,11 +58,6 @@ interface Booking {
   };
 }
 
-function contactNoteText(note: 'link' | 'contact', language: 'ko' | 'en' | 'ja' | 'zh'): string {
-  const dc = translations[language].bookingDateChange;
-  return note === 'link' ? dc.bdcGuestPaid : dc.bdcCancelByContact;
-}
-
 type BookingLoadResult = { bookings: Booking[]; error: string | null };
 
 async function requestBookings(tier: string): Promise<BookingLoadResult> {
@@ -72,9 +65,10 @@ async function requestBookings(tier: string): Promise<BookingLoadResult> {
     // PR #418 IDOR fix: Authorization Bearer + verified email server-side.
     // body/query userEmail 더 이상 안 보냄.
     const qs = new URLSearchParams({ tier }).toString();
+    const requestedAt = Date.now();
     const res = await authFetch(`/api/my-bookings?${qs}`);
     const json = await res.json();
-    if (json.ok) return { bookings: ((json.data.bookings || []) as Booking[]).map((b) => withDeadline(b, Date.now())), error: null };
+    if (json.ok) return { bookings: ((json.data.bookings || []) as Booking[]).map((b) => withDeadline(b, requestedAt)), error: null };
     return { bookings: [], error: json.error || 'Failed to load bookings' };
   } catch (err) {
     return { bookings: [], error: err instanceof Error ? err.message : 'Network error' };
@@ -215,7 +209,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
       if (json.ok) await load();
       else {
         toast.error(json.code === 'NO_REFUND' ? refundClosedText : json.error || 'Error');
-        if (json.code === 'NO_REFUND') await load();
+        if (res.status === 409) await load(); // 서버가 거절한 까닭(기한 지남·이미 처리됨)에 맞는 최신 상태
       }
     } finally {
       setCancelingId(null);
@@ -373,7 +367,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
                   + canModify=false 조합인데 status=CONFIRMED 면 정책상 거부. AI 플래너는
                   위에서 라벨 따로 노출되므로 제외. */}
               {b.contactNote && (
-                <span className="text-[11px] text-white/60">{contactNoteText(b.contactNote, language)}</span>
+                <span className="text-[11px] text-white/60">{translations[language].bookingDateChange.bdcCancelByContact}</span>
               )}
               {!b.canRefund && !b.canModify && !b.contactNote && !(b.productType || '').toString().startsWith('ai-planner') && (
                 <span className="text-[10px] text-white/45 italic">
@@ -667,7 +661,7 @@ function BookingDetailModal({
   // PR #418 (Audit W-C2): query userEmail 매칭 → Authorization Bearer 로 전환.
   // 직접 <a href> 다운로드 시 헤더 못 보내므로 fetch+blob 패턴 (authDownload).
   const isAiPlanner = (booking.productType || '').toString().startsWith('ai-planner');
-  const showVoucherBtn = !readOnly && !isCanceled && !isAiPlanner && booking.ownBooking !== false;
+  const showVoucherBtn = !readOnly && !isCanceled && !isAiPlanner;
   const [voucherDownloading, setVoucherDownloading] = useState(false);
   const handleVoucherDownload = async () => {
     if (voucherDownloading) return;
@@ -779,7 +773,7 @@ function BookingDetailModal({
               </p>
             )}
             {booking.contactNote && (
-              <p className="text-white/70 text-xs">{contactNoteText(booking.contactNote, language)}</p>
+              <p className="text-white/70 text-xs">{translations[language].bookingDateChange.bdcCancelByContact}</p>
             )}
             {showRefundClosedNote && (
               <div className="space-y-1.5">

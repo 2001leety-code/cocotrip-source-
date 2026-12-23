@@ -27,6 +27,7 @@ vi.mock('../../src/lib/authFetch', () => ({
 const { MyBookingsTab } = await import('../../src/components/MyBookingsTab');
 const { getWizardI18n } = await import('../../src/components/charter/wizard-i18n');
 const { kstDatePlusDays } = await import('../../src/lib/bookingDateChange');
+const { withDeadline } = await import('../../src/lib/bookingDeadline');
 
 const dc = en.bookingDateChange;
 const i18n = getWizardI18n('en');
@@ -109,9 +110,10 @@ describe('MyBookingsTab — a booking whose date cannot be moved online (no seat
   });
 });
 
-describe('MyBookingsTab — a booking paid without signing in, seen from an account made later', () => {
-  it.each([['link', dc.bdcGuestPaid], ['contact', dc.bdcCancelByContact]])('no cancel, modify or voucher button; the %s line instead, in the list and in the details', async (contactNote, text) => {
-    authFetchMock.mockImplementation(async () => list([booking({ canRefund: false, canModify: false, ownBooking: false, contactNote })]));
+describe('MyBookingsTab — a booking that cannot be cancelled online (QR transfer, old Braintree)', () => {
+  it('no cancel or modify button; the contact line instead, in the list and in the details', async () => {
+    const text = dc.bdcCancelByContact;
+    authFetchMock.mockImplementation(async () => list([booking({ canRefund: false, canModify: false, contactNote: 'contact' })]));
     render(<MemoryRouter><MyBookingsTab userEmail="m@example.com" language="en" /></MemoryRouter>);
     expect(await screen.findByText(text)).toBeTruthy();
     expect(cardModifyButton()).toBeUndefined();
@@ -120,7 +122,6 @@ describe('MyBookingsTab — a booking paid without signing in, seen from an acco
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(text)).toBeTruthy();
     expect(within(dialog).queryByText(i18n.mbDetailRefundClosed || 'x')).toBeNull();
-    expect(within(dialog).queryByRole('button', { name: /voucher|pdf/i })).toBeNull();
   });
 });
 
@@ -213,6 +214,15 @@ describe('MyBookingsTab — changed on another device while this list was open',
     await waitFor(() => expect(save.disabled).toBe(true), { timeout: 3000 });
     expect(screen.queryByRole('button', { name: dc.bdcButton })).toBeNull();
     expect(screen.getByText(dc.bdcErrWindowClosed)).toBeTruthy();
+  });
+});
+
+describe('withDeadline — a slow answer', () => {
+  it('counts from the moment the answer arrived, but a slow answer cannot stretch the refund promise', () => {
+    const b = { canRefund: true, refundPercent: 100, windowClosesInMs: 60_000 };
+    expect(withDeadline(b, 1_000, 1_400).closesAt).toBe(61_400);
+    expect(withDeadline(b, 1_000, 31_000).closesAt).toBe(64_000);
+    expect(withDeadline({ ...b, windowClosesInMs: null }, 1_000, 1_400).closesAt).toBeNull();
   });
 });
 

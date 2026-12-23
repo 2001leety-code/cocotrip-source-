@@ -163,6 +163,41 @@ describe('closed day (closed-days.js, 2026-12-23)', () => {
   });
 });
 
+it('the date was already changed on another device: the old screen does not overwrite it', async () => {
+  db = createFakeFirestore(tourDocs(member()));
+  const before = JSON.stringify(db.__dump());
+  const r = await call(memberChange({ fromDate: kstDatePlusDays(Date.now(), 20) }), BEARER);
+  expect(r.statusCode).toBe(409);
+  expect(r.json.code).toBe('BOOKING_CHANGED');
+  expect(JSON.stringify(db.__dump())).toBe(before);
+  expect((await call(memberChange({ fromDate: FROM }), BEARER)).statusCode).toBe(200);
+});
+
+describe('the slot now starts at another time than when it was sold', () => {
+  const seed = (start: string) => {
+    const docs = tourDocs(member({ refundStartTime: '20:00', pickupTime: '20:00' }));
+    db = createFakeFirestore({ ...docs, [`tours/${TOUR}`]: { maxPax: 8, slots: [{ id: SLOT, capacity: 8, start_time: start }] } });
+  };
+  it('the moved booking, its mail and its 24 hours follow the new time', async () => {
+    seed('07:00');
+    expect((await call(memberChange(), BEARER)).statusCode).toBe(200);
+    expect(db.__get(PATH)).toMatchObject({ tourDate: TO, refundStartTime: '07:00', pickupTime: '07:00' });
+    expect(mailSpy.mock.calls[0][0].booking).toMatchObject({ tourDate: TO, pickupTime: '07:00' });
+  });
+  it('a new date that is too close at the new time is refused, nothing written', async () => {
+    seed('07:00');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(`${kstDatePlusDays(new Date(`${TO}T00:00:00Z`).getTime(), -1)}T12:00:00+09:00`));
+    db.__patch(PATH, { tourDate: kstDatePlusDays(new Date(`${TO}T00:00:00Z`).getTime(), 5) });
+    const later = db.__get(PATH).tourDate;
+    db.__set(SNAP, { slotBooking: { tourId: TOUR, tourSlotId: SLOT, bookingDate: later, slotCapacity: 8, passengers: 2 } });
+    db.__set(AV(later), db.__get(AV(FROM)));
+    const r = await call(memberChange(), BEARER);
+    expect(r).toMatchObject({ statusCode: 409, json: { code: 'NEW_DATE_TOO_SOON' } });
+    expect(db.__get(PATH)).toMatchObject({ tourDate: later, refundStartTime: '20:00' });
+  });
+});
+
 // 좌석 원장이 없는 투어(나이트투어, 차터 코드로 파는 투어): 운영자가 달력에서 닫은 날로는 옮길 수도 없다.
 describe('a day the operator closed (tour_availability)', () => {
   const head = (title: string) => `Tour: ${title} | 2 pax | EN driver | Phone: +82 | Pickup: Lobby`;

@@ -32,8 +32,8 @@ vi.mock('../../api/_shared/firebase-admin.js', () => ({
     collection: (name: string) => (name === 'bookings' ? {
       ...db.collection(name),
       doc: (id: string) => db.collection(name).doc(id),
-      where: (field: string, _op: string, value: string) => { // 내 예약 목록 조회 세 가지(userEmail 정렬 · payerEmail · uid)
-        const get = async () => ({ docs: memberDocs.list.filter((d: any) => d.data()[field] === value) });
+      where: (field: string, _op: string, value: string | string[]) => { // 내 예약 목록 조회 세 가지(userEmail 정렬 · payerEmail · uid)
+        const get = async () => ({ docs: memberDocs.list.filter((d: any) => (Array.isArray(value) ? value.includes(d.data()[field]) : d.data()[field] === value)) });
         return { orderBy: () => ({ limit: () => ({ get }) }), limit: () => ({ get }) };
       },
     } : db.collection(name)),
@@ -215,10 +215,12 @@ describe('날짜 변경 단추 = 서버가 실제로 받아 주는 예약만', (
     ['전세차', { productType: 'charter_transfer', pickupTime: '18:00' }, { slotBooking: null }, true],
     ['전세차 — 좌석 기록이 반쪽', { productType: 'charter_seoul_city', pickupTime: '18:00' }, { slotBooking: { tourId: 't1' } }, false],
     ['슬롯 투어', { productType: 'charter_seoul_city', pickupTime: '18:00' }, { slotBooking: SEAT }, true],
+    ['슬롯 투어 — 확정된 좌석이 없음', { productType: 'charter_seoul_city', pickupTime: '18:00', bookingRef: 'NO-SEAT' }, { slotBooking: SEAT }, false],
   ])('%s', async (_name, over, snapshot, movable) => {
     const { createBookingManageToken } = await import('../../api/_shared/booking-manage-token.js');
     vi.setSystemTime(kst('2027-01-14T10:00:00')); // 32시간 전
-    const seed = (doc: any) => { db = createFakeFirestore({ [PATH]: doc, ...(snapshot ? { [SNAP]: snapshot } : {}) }); };
+    const seed = (doc: any) => { db = createFakeFirestore({ [PATH]: doc, ...(snapshot ? { [SNAP]: snapshot } : {}),
+      ...(over.bookingRef === 'NO-SEAT' ? {} : { [`tour_availability/t1/dates/${TOUR_DATE}`]: { slot_bookings: { s1: 2 }, slot_confirmed: { s1: { [ID]: { count: 2 } } } } }) }); };
     const member = base(over);
     seed(member);
     memberDocs.list = [{ id: ID, data: () => member }];
@@ -270,20 +272,17 @@ describe('날짜 변경 단추 = 서버가 실제로 받아 주는 예약만', (
   });
 });
 
-// Astra 2026-12-23 2차 꼭 1: 로그인 없이 결제하고 나중에 가입한 손님 — 목록에는 뜨지만 서버는 이 계정의 취소·변경을 거절한다.
+// 로그인 없이 결제하고 나중에 가입한 손님 — 화면의 단추와 서버의 답이 같다.
 describe('로그인 없이 결제한 예약을 가입한 계정에서 볼 때', () => {
-  it('확인 메일 링크 안내만, 단추 없음 — 서버 답과 같다', async () => {
-    const [over, contactNote] = [{ userEmail: '', uid: null }, 'link'];
+  it('결제자 메일이 확인된 메일과 같으면 단추가 보이고 서버도 받아 준다', async () => {
     vi.setSystemTime(kst('2027-01-14T10:00:00'));
-    const doc = base({ pickupTime: '18:00', ...over });
+    const doc = base({ pickupTime: '18:00', userEmail: '', uid: null });
     db = createFakeFirestore({ [PATH]: doc });
     memberDocs.list = [{ id: ID, data: () => doc }];
     expect((await call(myBookingsHandler, 'GET', '/api/my-bookings')).json.data.bookings[0])
-      .toMatchObject({ canRefund: false, canModify: false, ownBooking: false, contactNote });
-    expect((await call(modifyHandler, 'POST', '/api/modifyBooking', { bookingID: ID, changes: { memo: 'x' } })).status).toBe(403);
-    expect((await call(cancelHandler, 'POST', '/api/cancelBooking', { bookingID: ID, reason: 'x' })).status).toBe(403);
-    vi.setSystemTime(kst('2027-01-14T18:01:00'));
-    expect((await call(myBookingsHandler, 'GET', '/api/my-bookings')).json.data.bookings[0]).toMatchObject({ contactNote: '', windowClosesInMs: null });
+      .toMatchObject({ canRefund: true, canModify: true, contactNote: '' });
+    expect((await call(modifyHandler, 'POST', '/api/modifyBooking', { bookingID: ID, changes: { memo: 'x' } })).status).toBe(200);
+    expect((await call(cancelHandler, 'POST', '/api/cancelBooking', { bookingID: ID, reason: 'x' })).status).toBe(200);
   });
 
   it('전화로 가입한 회원이 다른 메일의 PayPal 로 결제: 회원 번호로 찾아 보이고, 변경·취소도 된다', async () => {
@@ -292,19 +291,19 @@ describe('로그인 없이 결제한 예약을 가입한 계정에서 볼 때', 
     db = createFakeFirestore({ [PATH]: doc });
     memberDocs.list = [{ id: ID, data: () => doc }];
     expect((await call(myBookingsHandler, 'GET', '/api/my-bookings')).json.data.bookings[0])
-      .toMatchObject({ canRefund: true, canModify: true, ownBooking: true, contactNote: '' });
+      .toMatchObject({ canRefund: true, canModify: true, contactNote: '' });
     expect((await call(modifyHandler, 'POST', '/api/modifyBooking', { bookingID: ID, changes: { memo: 'x' } })).status).toBe(200);
     expect((await call(cancelHandler, 'POST', '/api/cancelBooking', { bookingID: ID, reason: 'x' })).status).toBe(200);
   });
 
   it('회원 번호가 다르거나 장바구니 자식이면 메일 없는 예약은 열리지 않는다', async () => {
     vi.setSystemTime(kst('2027-01-14T10:00:00'));
-    for (const over of [{ uid: 'someone-else' }, { uid: 'u1', parentOrderID: 'CART-1' }]) {
+    for (const [over, status] of [[{ uid: 'someone-else' }, 403], [{ uid: 'u1', parentOrderID: 'CART-1' }, 409]] as const) {
       const doc = base({ pickupTime: '18:00', userEmail: '', ...over });
       db = createFakeFirestore({ [PATH]: doc });
       memberDocs.list = [{ id: ID, data: () => doc }];
       expect((await call(myBookingsHandler, 'GET', '/api/my-bookings')).json.data.bookings).toEqual([]);
-      expect((await call(cancelHandler, 'POST', '/api/cancelBooking', { bookingID: ID, reason: 'x' })).status).toBe(403);
+      expect((await call(cancelHandler, 'POST', '/api/cancelBooking', { bookingID: ID, reason: 'x' })).status).toBe(status);
       expect(db.__get(PATH)).toMatchObject({ status: 'CONFIRMED' });
     }
   });
@@ -318,7 +317,7 @@ describe('로그인 없이 결제한 예약을 가입한 계정에서 볼 때', 
     const doc = base({ pickupTime: '18:00', ...over });
     db = createFakeFirestore({ [PATH]: doc });
     memberDocs.list = [{ id: ID, data: () => doc }];
-    expect((await call(myBookingsHandler, 'GET', '/api/my-bookings')).json.data.bookings[0]).toMatchObject({ ownBooking: true, ...expected });
+    expect((await call(myBookingsHandler, 'GET', '/api/my-bookings')).json.data.bookings[0]).toMatchObject(expected);
   });
 });
 

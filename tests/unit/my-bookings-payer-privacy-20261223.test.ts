@@ -49,6 +49,7 @@ describe('GET /api/my-bookings — 결제자 메일만 같은 예약', () => {
     ['다른 회원(메일 있음)', { userEmail: 'a@example.com', uid: 'uid-a' }],
     ['다른 회원(uid 칸이 없던 때의 예약)', { userEmail: 'a@example.com', uid: undefined }],
     ['다른 회원(전화로 가입해 메일 없음)', { userEmail: '', uid: 'uid-a' }],
+    ['다른 회원이 결제 칸에 내 메일을 적음', { userEmail: 'b@example.com', uid: 'uid-a' }],
   ])('%s의 예약은 목록에도 응답 어디에도 없다', async (_name, over) => {
     state.byPayer = [{ id: 'A1', data: booking(over) }];
     const r = await list();
@@ -61,7 +62,6 @@ describe('GET /api/my-bookings — 결제자 메일만 같은 예약', () => {
     ['같은 계정이 전화로 가입해 결제한 예약', { uid: 'uid-b' }],
     ['대문자·빈칸이 섞여 저장된 옛 예약', { userEmail: ' B@Example.com ', uid: undefined }],
     ['내가 로그인한 채 다른 메일을 적고 결제한 AI 플랜', { userEmail: 'typed@example.com', uid: 'uid-b' }],
-    ['같은 메일로 다시 가입한 회원의 예전 예약', { userEmail: 'b@example.com', uid: 'uid-b-before' }],
   ])('%s은 전처럼 보인다', async (_name, over) => {
     state.byPayer = [{ id: 'B1', data: booking(over) }];
     expect((await list()).ids).toEqual(['B1']);
@@ -95,8 +95,10 @@ describe('GET /api/my-bookings — 회원 번호와 확인된 메일', () => {
 // 취소·변경 API(resolveBookingAccess)와 바우처도 같은 함수를 쓴다.
 describe('isMemberBooking / maySeeBooking', () => {
   const me = { email: 'b@example.com', uid: 'uid-b', emailVerified: true };
-  it('확인된 메일이 같으면 회원 번호가 달라도 본인(다시 가입한 손님), 확인 안 된 메일이면 아니다', () => {
-    const old = { userEmail: ' B@Example.com ', uid: 'uid-b-before' };
+  it('회원 번호가 있으면 번호만 본다. 번호 없는 옛 예약은 확인된 메일이 같을 때만', () => {
+    expect(isMemberBooking({ userEmail: 'b@example.com', uid: 'uid-a' }, me)).toBe(false);
+    expect(isMemberBooking({ userEmail: 'typed@example.com', uid: 'uid-b' }, me)).toBe(true);
+    const old = { userEmail: ' B@Example.com ' };
     expect(isMemberBooking(old, me)).toBe(true);
     expect(isMemberBooking(old, { ...me, emailVerified: false })).toBe(false);
     expect(isMemberBooking(old, { email: me.email, uid: me.uid })).toBe(false);
@@ -106,8 +108,7 @@ describe('isMemberBooking / maySeeBooking', () => {
     expect(isMemberBooking({ payerEmail: 'b@example.com' }, me)).toBe(false);
     expect(maySeeBooking({ uid: 'uid-a', payerEmail: 'b@example.com' }, me)).toBe(false);
   });
-  it('장바구니 자식·빈 값으로는 열리지 않는다', () => {
-    expect(isMemberBooking({ uid: 'uid-b', parentOrderID: 'P' }, me)).toBe(false);
+  it('결제자 메일만 같은 장바구니 자식·빈 값으로는 열리지 않는다', () => {
     expect(maySeeBooking({ payerEmail: 'b@example.com', parentOrderID: 'P' }, me)).toBe(false);
     for (const who of [undefined, {}, { email: '', uid: '', emailVerified: true }]) {
       expect(maySeeBooking({ userEmail: '', payerEmail: '' }, who)).toBe(false);

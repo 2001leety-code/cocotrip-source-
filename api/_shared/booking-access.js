@@ -29,16 +29,15 @@ const normEmail = (v) => String(v || '').trim().toLowerCase();
 
 /**
  * 이 로그인 계정의 예약인가 — 목록·취소·변경·바우처가 이 함수 하나를 쓴다 (2026-12-23).
- *   1) 예약에 적힌 회원 번호(uid)가 같다. 장바구니 자식은 빼고(형제와 결제 하나를 함께 쓴다).
- *   2) 예약한 계정의 메일(userEmail)이 같고, 그 메일이 로그인 토큰에서 **확인된** 메일이다.
- * 번호가 달라도 2)를 인정하는 까닭: 확인된 메일 = 그 메일함의 주인. 가입을 다시 해 번호가 바뀐 손님의 예약이 사라지지 않는다.
- * 확인 안 된 메일(LINE 등 남의 주소를 적을 수 있는 로그인)로는 아무 예약도 열리지 않는다.
+ *   1) 예약에 회원 번호(uid)가 있으면 그 번호의 회원만. 장바구니 자식은 취소·변경이 따로 막는다(409).
+ *      메일이 같아도 번호가 다르면 아니다 — 결제 칸에 적은 메일(AI 플랜)은 로그인이 증명한 메일이 아니다.
+ *   2) 번호가 없는 예약(번호를 저장하기 전, 운영자가 넣은 예약)은 로그인 토큰이 **확인한** 메일이 예약의 메일과 같을 때만.
  * @param {object} b 예약 문서
  * @param {{email?: string, uid?: string, emailVerified?: boolean}} account verifyUserToken 결과(또는 member actor)
  */
 export function isMemberBooking(b, { email, uid, emailVerified } = {}) {
   const d = b || {};
-  if (d.uid && d.uid === uid && !d.parentOrderID) return true;
+  if (d.uid) return d.uid === uid;
   return emailVerified === true && Boolean(normEmail(email)) && normEmail(d.userEmail) === normEmail(email);
 }
 
