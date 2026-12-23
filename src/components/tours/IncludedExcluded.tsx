@@ -29,8 +29,13 @@ function lookupKey(t: Record<string, unknown>, key: string): string {
   return typeof cur === 'string' ? cur : key;
 }
 
+/** 같이 타는 투어 — '전용 스타리아 차량' 자리에 쓴다. */
+const SHARED_VAN: I18nString = { ko: '스타리아 차량 (다른 손님과 함께)', en: 'Staria van, shared with other guests', ja: 'スターリア車両（ほかのお客様と乗り合い）', zh: 'Staria面包车（与其他客人同乘）' };
+
 interface Props {
   language: Language;
+  /** 다른 손님과 같이 타는 투어 — 전용 차량이라고 적지 않는다. */
+  sharedVehicle?: boolean;
   /** 투어별 추가 포함 (I18nString — backward compat). */
   includedExtra?: TourHighlight[];
   /** 투어별 추가 불포함 (I18nString — backward compat). */
@@ -43,6 +48,7 @@ interface Props {
 
 export function IncludedExcluded({
   language,
+  sharedVehicle = false,
   includedExtra = [],
   excludedExtra = [],
   includedExtraKeys = [],
@@ -55,7 +61,7 @@ export function IncludedExcluded({
   // i18n key → I18nString 변환은 비효율 — 그냥 현재 언어 string 으로 펼침.
   // I18nString 합치기는 기존대로 유지 → 렌더링 시 한 번에 string 화.
   const includedItems: Array<{ kind: 'i18n'; text: string } | { kind: 'object'; text: I18nString }> = [
-    ...GLOBAL_INCLUDED.map((h) => ({ kind: 'object' as const, text: h.text })),
+    ...GLOBAL_INCLUDED.map((h) => ({ kind: 'object' as const, text: sharedVehicle && h.icon === 'Car' ? SHARED_VAN : h.text })),
     ...includedExtra.map((h) => ({ kind: 'object' as const, text: h.text })),
     ...includedExtraKeys.map((key) => ({
       kind: 'i18n' as const,

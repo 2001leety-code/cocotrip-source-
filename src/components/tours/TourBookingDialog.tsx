@@ -20,6 +20,8 @@ import { Calendar, Users, Languages, Plus, Minus, Check, ChevronLeft, ChevronRig
 import pricingSpec from '@/data/pricing_spec.json';
 import { getTourProductType, getTourPriceKRW } from '@/data/tours';
 import { isPastCutoff } from '@/lib/bookingCutoff';
+import { isMeetingPointProduct, MEETING_POINT_UI_TIME } from '@/lib/meetingPoint';
+import { isSharedTour, pick, sharedTourNotes } from '@/lib/sharedTour';
 import { trackDateSelect, trackTourBookingStart, trackTourStep } from '@/lib/analytics';
 import { checkAvailability, REASON_LABELS } from '@/data/tour-availability';
 import { fetchMonthAvailability, type AvailabilityEntry } from '@/lib/tour-availability-store';
@@ -77,14 +79,20 @@ function isoFromDate(d: Date | undefined): string {
 /** 투어는 별도 시각 입력이 없다 — 마감 계산의 기준 출발 시각 (서버 fallback 과 동일). */
 const TOUR_DEFAULT_PICKUP_TIME = '09:00';
 
+/** 마감 계산의 출발 시각 — 나이트투어는 집합 18:00(그날 오전 10시 마감), 그 밖의 투어는 09:00 기본. */
+function cutoffStartTime(productType: string | null): string {
+  return isMeetingPointProduct(productType) ? MEETING_POINT_UI_TIME : TOUR_DEFAULT_PICKUP_TIME;
+}
+
 /**
- * 투어 날짜가 마감(출발 8시간 전, 09:00 KST 기준) 이내인지 검사.
+ * 투어 날짜가 마감(출발 8시간 전, KST 기준) 이내인지 검사.
  * 마감 이내 출발은 서버(createPaypalOrder)가 차단하므로 달력에서도 비활성한다.
  * 값은 서버 미러(lib/bookingCutoff)에서만 온다 — 12h 하드코딩 제거 (2026-07-28).
  */
 function isTourDateClosed(iso: string, productType: string | null): boolean {
   if (!iso) return false;
-  return isPastCutoff(productType, iso, TOUR_DEFAULT_PICKUP_TIME, TOUR_DEFAULT_PICKUP_TIME);
+  const start = cutoffStartTime(productType);
+  return isPastCutoff(productType, iso, start, start);
 }
 
 function dateFromIso(iso: string): Date | undefined {
@@ -572,6 +580,14 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
           </div>
         </DialogHeader>
 
+        {/* 같이 타는 투어: 최소 인원과 안 모일 때를 날짜 고르기 전에도, 결제 단계에서도 보여 준다. */}
+        {isSharedTour(tour) && (
+          <ul data-testid="tour-shared-notes" className="mt-2 space-y-1 rounded-lg px-3 py-2 text-[12px] leading-snug text-white/70"
+              style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.10)' }}>
+            {sharedTourNotes(tour.minPax!).map((note) => <li key={note.en}>{pick(note, language)}</li>)}
+          </ul>
+        )}
+
         {step === 1 && (
         <div className="space-y-4 mt-2 customer-booking-body">
           {/* Pax stepper */}
@@ -965,11 +981,11 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                     //   백엔드 booking 레코드에 동의 증거를 남기도록 capture body 로 전달 (SMS 인증 제거).
                     termsAgreed={termsAgreed}
                     marketingConsent={marketingConsent}
-                    // PR-R (2026-05-08): 마감 검증 — 투어는 별도 시간 입력 X, 09:00 기본
+                    // PR-R (2026-05-08): 마감 검증 — 투어는 별도 시간 입력 X, 09:00 기본(나이트투어 = 집합 18:00)
                     // 2026-07-28 이후 durationDays 는 마감 계산에 쓰이지 않는다 — multi_day
                     // 전용 cutoff(48h)는 폐기됐고, 마감은 상품군만으로 결정된다(투어=8h 고정).
                     // 참고: api/_shared/booking-cutoff.js
-                    pickupTime="09:00"
+                    pickupTime={cutoffStartTime(productType)}
                     durationDays={days}
                     // 🔴 슬롯 정원 강제 — 슬롯을 실제로 고른 예약만 4필드를 넘긴다.
                     //   슬롯 없는 투어는 미전달 = 백엔드가 잠금을 건너뛰어 기존 동작 그대로.

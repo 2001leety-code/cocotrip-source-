@@ -41,11 +41,11 @@ describe('호텔 카드', () => {
 });
 
 describe('소개 글과 일정', () => {
-  it('나이트투어의 북악스카이웨이(18:25~19:05)는 날짜에 따라 아직 밝다고 밝힌다', () => {
-    const night = tour('tour-seoul-night');
-    const stop = night.stops!.find((s) => s.name.en === 'Bukak Skyway')!;
-    expect(stop.description.ko).toContain('10월부터 2월까지는 대체로 불 켜진 야경');
-    expect(stop.description.en).toContain('still daylight or around sunset at this hour, depending on the date');
+  it('나이트투어의 북악스카이웨이(21:40)는 어느 계절에나 해가 진 뒤다', () => {
+    const stop = tour('tour-seoul-night').stops!.find((s) => s.name.en === 'Bukak Skyway')!;
+    expect(stop.time >= '21:00').toBe(true); // 서울에서 해가 가장 늦게 지는 때가 19:57쯤이다
+    expect(stop.description.ko).toContain('어느 계절에나 해가 진 뒤');
+    expect(stop.description.en).toContain('after dark in every season');
   });
   it('동궁과 월지(17:00~18:15): 10월과 2월을 해 지기 전이라고 단정하지 않는다', () => {
     const pond = tour('tour-gyeongju').stops!.find((s) => s.name.en.startsWith('Donggung'))!;

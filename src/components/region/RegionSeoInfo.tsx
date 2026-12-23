@@ -155,7 +155,7 @@ const COPY: Record<Lang, {
       rows.push([
         `${region} 투어는 어떤 게 있나요?`,
         tourCount > 0
-          ? `${tourCount}건입니다 — ${tourTitles}. 전용 차량과 기사가 포함되고, 기사는 영어로 안내합니다.`
+          ? `${tourCount}건입니다 — ${tourTitles}. 차량과 기사가 포함되고, 기사는 영어로 안내합니다.`
           : `정해진 투어 상품은 아직 없습니다. 전세 차량으로 방문하실 수 있고, 가고 싶은 곳을 알려 주시면 코스와 견적을 만들어 드립니다.`,
       ]);
       rows.push([
@@ -201,7 +201,7 @@ const COPY: Record<Lang, {
     waysTitle: 'Ways to visit with CocoTrip',
     ways: ({ region, tourCount, tourTitles, plannerCovered, plannerPrice }) => [
       tourCount > 0
-        ? `Set tour — ${tourTitles}. Check the product page for the actual stops, pickup and return point. A private vehicle and driver are included.`
+        ? `Set tour — ${tourTitles}. Check the product page for the actual stops, pickup and return point. A vehicle and driver are included.`
         : `Private charter — ${region} has no set tour product yet, so you hire the vehicle and driver by the hour and go where you want.`,
       ...(tourCount > 0 ? ['Private charter — you decide the route and hire only the vehicle and driver. Airport pickups, full-day charters and multi-day trips are all available.'] : []),
       plannerCovered
@@ -220,7 +220,7 @@ const COPY: Record<Lang, {
       rows.push([
         `What tours are available in ${region}?`,
         tourCount > 0
-          ? `${tourCount} — ${tourTitles}. Each includes a private vehicle and driver, and the driver guides in English.`
+          ? `${tourCount} — ${tourTitles}. Each includes a vehicle and driver, and the driver guides in English.`
           : `None as a set product yet. You can visit by private charter — tell us where you want to go and we will build the route and quote it.`,
       ]);
       rows.push([
@@ -266,7 +266,7 @@ const COPY: Record<Lang, {
     waysTitle: 'ココトリップでの行き方',
     ways: ({ region, tourCount, tourTitles, plannerCovered, plannerPrice }) => [
       tourCount > 0
-        ? `既定ツアー — ${tourTitles}。実際の訪問先、送迎・帰着場所は商品詳細でご確認ください。専用車両とドライバーが含まれます。`
+        ? `既定ツアー — ${tourTitles}。実際の訪問先、送迎・帰着場所は商品詳細でご確認ください。車両とドライバーが含まれます。`
         : `貸切チャーター — ${region} はまだ既定のツアー商品がないため、車両とドライバーを時間単位で借りてご希望の場所へ向かいます。`,
       ...(tourCount > 0 ? ['貸切チャーター — 行程はお客様が決め、車両とドライバーだけを借ります。空港送迎、1日貸切、複数日の長距離すべて対応します。'] : []),
       plannerCovered
@@ -285,7 +285,7 @@ const COPY: Record<Lang, {
       rows.push([
         `${region} のツアーにはどんなものがありますか？`,
         tourCount > 0
-          ? `${tourCount} 件です — ${tourTitles}。専用車両とドライバーが含まれ、ドライバーは英語でご案内します。`
+          ? `${tourCount} 件です — ${tourTitles}。車両とドライバーが含まれ、ドライバーは英語でご案内します。`
           : `既定のツアー商品はまだありません。貸切チャーターで訪問でき、行きたい場所をお知らせいただければコースとお見積りをご用意します。`,
       ]);
       rows.push([
@@ -331,7 +331,7 @@ const COPY: Record<Lang, {
     waysTitle: '用 CocoTrip 前往的方式',
     ways: ({ region, tourCount, tourTitles, plannerCovered, plannerPrice }) => [
       tourCount > 0
-        ? `固定行程 — ${tourTitles}。请在产品详情中查看实际景点、接送与返程地点，含专属车辆和司机。`
+        ? `固定行程 — ${tourTitles}。请在产品详情中查看实际景点、接送与返程地点，含车辆和司机。`
         : `包车 — ${region} 目前还没有固定行程产品，可按小时租用车辆和司机，去你想去的地方。`,
       ...(tourCount > 0 ? ['包车 — 行程由你决定，只租车辆和司机。机场接送、整日包车、多日长途都可以。'] : []),
       plannerCovered
@@ -350,7 +350,7 @@ const COPY: Record<Lang, {
       rows.push([
         `${region} 有哪些行程？`,
         tourCount > 0
-          ? `${tourCount} 个 — ${tourTitles}。均含专属车辆和司机，司机用英语讲解。`
+          ? `${tourCount} 个 — ${tourTitles}。均含车辆和司机，司机用英语讲解。`
           : `暂时没有固定行程产品。你可以包车前往，告诉我们想去的地方，我们会安排路线并报价。`,
       ]);
       rows.push([

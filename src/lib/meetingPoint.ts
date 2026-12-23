@@ -29,6 +29,9 @@ export const MEETING_POINT_UI: Record<Lang, MeetingPointCopy> = {
   },
 };
 
+// 집합 시각 — 정본 MEETING_POINT_TIME(시험이 같은지 잠금). 예약 마감(출발 8시간 전)을 이 시각부터 센다.
+export const MEETING_POINT_UI_TIME = '18:00';
+
 // 정본 productCode 와 같은 정규화(앞뒤 공백 제거, '-' → '_'): 'tour-seoul-night' 도 같은 상품.
 export const isMeetingPointProduct = (code: unknown): boolean =>
   String(code || '').trim().replace(/-/g, '_') === 'tour_seoul_night';

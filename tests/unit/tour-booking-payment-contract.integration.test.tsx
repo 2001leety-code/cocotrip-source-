@@ -273,7 +273,7 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
     expect(body).toMatchObject({
       productType: 'tour_seoul_night', passengers: 2,
       dateStart: '2030-01-05', dateEnd: '2030-01-05',
-      language: 'en', userEmail: 'guest@example.test', pickupTime: '09:00', termsAgreed: true,
+      language: 'en', userEmail: 'guest@example.test', pickupTime: '18:00', termsAgreed: true,
     });
     await waitFor(() => expect(document.querySelector('[id^="paypal-btn-"]')).not.toBeNull());
     expect(view.queryAllByText(/₩132,300/).length).toBeGreaterThan(0);
