@@ -110,7 +110,7 @@ export default async function handler(req, res) {
             ``,
             `→ Firestore <code>${PENDING_EMAIL_RETRIES_COLLECTION}/${doc.id}</code> 점검`,
             `→ 운영자가 직접 이메일 발송하거나 사용자에게 채팅 안내`,
-          ].filter(Boolean).join('\n')).catch(() => {});
+          ].filter(Boolean).join('\n'), { ownerAlert: 'payment_issue' }).catch(() => {});
         } else {
           await doc.ref.update({
             attempts: nextAttempts,

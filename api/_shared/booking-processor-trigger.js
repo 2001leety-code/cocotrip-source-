@@ -253,7 +253,8 @@ export async function triggerBookingProcessor({
       ``,
       ...operatorGuidance({ orderID, result }),
     ].filter(Boolean).join('\n');
-    notify('booking', msg).catch((alertErr) => {
+    // 자동 재시도가 없는 결과(확인메일·바우처가 멈춤)만 운영 앱에도 알린다. 재시도되는 실패는 5회 소진 때 sweep 이 알린다.
+    notify('booking', msg, ...(result.manual ? [{ ownerAlert: 'payment_issue' }] : [])).catch((alertErr) => {
       console.error('[booking-processor-trigger] notify failed:', alertErr.message);
     });
   }
