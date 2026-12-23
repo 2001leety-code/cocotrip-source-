@@ -9,11 +9,10 @@
 //
 // 신규 코드 규약: nullish coalescing 금지, OR 사용 (pre-commit 이 차단).
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowLeft, AlertTriangle } from 'lucide-react';
-import { useLanguage } from '@/hooks/useLanguage';
-import { Header } from '@/sections/Header';
+import { AlertTriangle } from 'lucide-react';
 import { authFetch } from '@/lib/authFetch';
+import { adminErrorText } from '@/lib/adminErrorText';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 
 interface PaymentReviewItem {
   orderID: string;
@@ -38,21 +37,21 @@ type Resolution = 'MANUALLY_CONFIRMED' | 'REFUNDED' | 'REJECTED';
 const ACTIONS: { resolution: Resolution; label: string; hint: string; bg: string; fg: string }[] = [
   {
     resolution: 'MANUALLY_CONFIRMED',
-    label: '✓ 정상 확정',
+    label: '정상 확정',
     hint: 'PayPal 에서 결제가 정상임을 확인했다. AI 플랜 발급이 풀린다.',
     bg: 'rgba(16,185,129,0.18)',
     fg: '#6EE7B7',
   },
   {
     resolution: 'REFUNDED',
-    label: '💸 환불 기록',
+    label: '환불 기록',
     hint: 'PayPal 대시보드에서 직접 환불을 끝낸 뒤 그 사실을 기록한다. 이 버튼은 환불을 실행하지 않는다.',
     bg: 'rgba(251,191,36,0.15)',
     fg: '#FCD34D',
   },
   {
     resolution: 'REJECTED',
-    label: '✕ 반려',
+    label: '반려',
     hint: '이행하지 않기로 결정. 유료 콘텐츠는 계속 잠긴다.',
     bg: 'rgba(248,113,113,0.15)',
     fg: '#FCA5A5',
@@ -83,7 +82,6 @@ function formatWhen(ms: number): string {
 }
 
 export default function AdminPaymentReviews() {
-  const { language, t, changeLanguage } = useLanguage();
   const [items, setItems] = useState<PaymentReviewItem[] | null>(null);
   const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -101,10 +99,10 @@ export default function AdminPaymentReviews() {
       setItems(json.items || []);
       setTruncated(json.truncated === true);
     } catch (e) {
-      // ⚠️ 실패했을 때 items 를 [] 로 두면 "격리된 결제 없음 ✅" 로 위장된다. null 로 되돌려
+      // ⚠️ 실패했을 때 items 를 [] 로 두면 "금액이 안 맞는 결제가 없습니다" 로 위장된다. null 로 되돌려
       //   빈 상태와 실패 상태가 절대 같은 화면이 되지 않게 한다.
       setItems(null);
-      setError(e instanceof Error ? e.message : '오류');
+      setError(adminErrorText(e));
     } finally {
       setLoading(false);
     }
@@ -141,28 +139,18 @@ export default function AdminPaymentReviews() {
       }
       setItems((prev) => (prev || []).filter((it) => it.orderID !== orderID));
     } catch (e) {
-      setError(e instanceof Error ? e.message : '오류');
+      setError(adminErrorText(e, '처리하지 못했습니다. 다시 눌러 주세요.'));
     } finally {
       setBusy(null);
     }
   }, [notes]);
 
   return (
-    <div className="min-h-screen" style={{ background: '#0a0b14' }}>
-      <Header language={language} t={t} onLanguageChange={changeLanguage} />
-      <div className="max-w-3xl mx-auto px-4 py-6">
-        <div className="flex items-center justify-between mb-6">
-          <Link to="/admin" className="inline-flex items-center gap-1.5 text-white/60 hover:text-white text-sm">
-            <ArrowLeft size={16} /> 어드민
-          </Link>
-          <button onClick={reload} disabled={loading} className="px-3 py-1.5 rounded-lg text-sm text-white/80" style={cardStyle}>
-            {loading ? '갱신 중...' : '↻ 갱신'}
-          </button>
-        </div>
-
-        <h1 className="text-[22px] font-black text-white mb-1">💰 결제 격리 큐</h1>
-        <p className="text-[12px] text-white/40 mb-4">
-          capture 금액·통화가 안 맞아 <b>예약이 확정되지 않은</b> 주문. 돈은 이미 빠져나갔을 수 있음.
+    <div className="min-h-screen bg-[#111318] text-slate-100">
+      <AdminPageHeader title="금액이 안 맞는 결제" onRefresh={reload} refreshing={loading} />
+      <div className="mx-auto max-w-3xl px-4 py-4">
+        <p className="mb-4 text-[13px] leading-5 text-slate-300">
+          받은 금액이나 통화가 주문과 달라 <b>예약을 확정하지 않은</b> 주문입니다. 손님 돈은 이미 빠져나갔을 수 있습니다.
         </p>
 
         {/* 이 화면의 한계를 숨기지 않는다 — "확정했는데 예약이 없다" 를 버그로 오해하면
@@ -174,10 +162,10 @@ export default function AdminPaymentReviews() {
           <p className="flex items-center gap-1.5 font-bold mb-1.5" style={{ color: '#FCD34D' }}>
             <AlertTriangle size={14} /> 이 화면은 <u>기록만</u> 합니다
           </p>
-          <ul className="list-disc pl-4 space-y-1 text-white/70">
-            <li><b>정상 확정</b> → 풀리는 건 <b>AI 플랜 발급뿐</b>입니다. 투어·차터 <b>예약 문서는 자동 생성되지 않습니다</b> — 어드민 예약 화면에서 직접 만들어 주세요.</li>
-            <li><b>환불 기록</b> → 환불을 <b>실행하지 않습니다</b>. PayPal 대시보드에서 먼저 환불한 뒤 여기에 기록하세요.</li>
-            <li>어드민 예약의 <code>환불 처리</code> 버튼은 <code>pending_bookings</code> 전용이라 이 격리 건에는 404 가 납니다.</li>
+          <ul className="list-disc space-y-1 pl-4 text-[13px] leading-5 text-slate-200">
+            <li><b>정상 확정</b>: AI 플랜만 발급됩니다. 투어와 차터 <b>예약은 만들어지지 않으니</b> 캘린더에서 직접 추가해 주세요.</li>
+            <li><b>환불 기록</b>: 환불을 <b>실행하지 않습니다</b>. PayPal에서 먼저 환불한 뒤 여기에 적어 주세요.</li>
+            <li>결제 화면의 환불 단추는 이 주문에 쓸 수 없습니다.</li>
           </ul>
         </div>
 
@@ -190,14 +178,14 @@ export default function AdminPaymentReviews() {
           </div>
         )}
 
-        {items === null && !error && <p className="text-white/40 py-12 text-center">불러오는 중...</p>}
+        {items === null && !error && <p className="text-slate-400 py-12 text-center">불러오는 중...</p>}
         {items === null && error && (
-          <p className="text-white/40 py-8 text-center text-sm">목록을 불러오지 못했습니다. 갱신을 눌러 다시 시도하세요.</p>
+          <p className="text-slate-400 py-8 text-center text-sm">목록을 불러오지 못했습니다. 갱신을 눌러 다시 시도하세요.</p>
         )}
-        {items !== null && items.length === 0 && <p className="text-white/40 py-12 text-center">격리된 결제 없음 ✅</p>}
+        {items !== null && items.length === 0 && <p className="text-slate-400 py-12 text-center">금액이 안 맞는 결제가 없습니다</p>}
         {truncated && (
           <p className="text-[12px] mb-3" style={{ color: '#FCD34D' }}>
-            ⚠️ 50건까지만 표시됩니다. 처리 후 갱신하면 나머지가 나타납니다.
+            50건까지만 표시됩니다. 처리 후 갱신하면 나머지가 나타납니다.
           </p>
         )}
 
@@ -209,30 +197,30 @@ export default function AdminPaymentReviews() {
                 <div className="flex items-start justify-between gap-2 mb-2">
                   <div>
                     <p className="text-[15px] font-bold text-white font-mono">{it.orderID}</p>
-                    <p className="text-[11px] text-white/40">
-                      {it.flow === 'cart' ? '🛒 장바구니' : '🧾 단건'} · {formatWhen(it.createdAtMs)}
+                    <p className="text-xs text-slate-400">
+                      {it.flow === 'cart' ? '장바구니' : '단건'} · {formatWhen(it.createdAtMs)}
                     </p>
                   </div>
                   {it.paymentCaptured && (
                     <span
-                      className="shrink-0 px-2 py-0.5 rounded-md text-[11px] font-bold"
+                      className="shrink-0 px-2 py-0.5 rounded-md text-xs font-bold"
                       style={{ background: 'rgba(248,113,113,0.15)', color: '#FCA5A5' }}
                     >
-                      💳 돈 빠져나감
+                      돈 받음
                     </span>
                   )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-[12px] mb-2">
                   <div className="rounded-lg px-3 py-2" style={{ background: 'rgba(255,255,255,0.03)' }}>
-                    <p className="text-white/40">청구했어야 할 금액</p>
+                    <p className="text-slate-400">청구했어야 할 금액</p>
                     <p className="text-white font-semibold">{formatMinor(it.expectedAmountMinor, it.expectedCurrency)}</p>
                   </div>
                   <div
                     className="rounded-lg px-3 py-2"
                     style={{ background: mismatched ? 'rgba(248,113,113,0.10)' : 'rgba(255,255,255,0.03)' }}
                   >
-                    <p className="text-white/40">실제 결제된 금액</p>
+                    <p className="text-slate-400">실제 결제된 금액</p>
                     <p className="font-semibold" style={{ color: mismatched ? '#FCA5A5' : '#ffffff' }}>
                       {formatMinor(it.actualAmountMinor, it.actualCurrency)}
                     </p>
@@ -243,8 +231,8 @@ export default function AdminPaymentReviews() {
                   <b className="text-white/80">사유</b> {it.mismatchCode || '—'}
                   {it.mismatchDetail ? ` · ${it.mismatchDetail}` : ''}
                 </p>
-                <p className="text-[11px] text-white/40 mt-1">
-                  손님 {it.userEmail || '(미상)'} · capture {it.captureID || '—'} ({it.captureStatus || '—'})
+                <p className="text-xs text-slate-400 mt-1">
+                  손님 {it.userEmail || '(미상)'} · 결제 번호 {it.captureID || '—'} ({it.captureStatus || '—'})
                 </p>
 
                 <textarea
@@ -264,7 +252,7 @@ export default function AdminPaymentReviews() {
                       onClick={() => resolve(it.orderID, a.resolution)}
                       disabled={busy === it.orderID}
                       title={a.hint}
-                      className="px-4 py-1.5 rounded-lg text-sm font-semibold disabled:opacity-50"
+                      className="px-4 min-h-[44px] rounded-lg text-sm font-semibold disabled:opacity-50"
                       style={{ background: a.bg, color: a.fg }}
                     >
                       {busy === it.orderID ? '…' : a.label}
