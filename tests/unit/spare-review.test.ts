@@ -207,6 +207,15 @@ describe('예비 검사: 무엇을 막나', () => {
     });
     await w.go();
     expect(w.paid()[0].body.input[1].content).toContain('+restored');
+
+    const undone = world({
+      env: { MODE: 'recheck', LAST_ANSWER: 'resp_lastanswer' },
+      stored: { resp_lastanswer: stored(answer({ findings: [finding()] })) },
+      files: (to: string) => (to === OLD ? [file({ filename: 'api/b.js', previous_filename: 'api/a.js', status: 'renamed' })] : [file()]),
+      since: { status: 'ahead', files: [file({ filename: 'api/a.js', previous_filename: 'api/b.js', status: 'renamed' })] },
+    });
+    await undone.go();
+    expect(undone.paid()[0].body.input[1].content).toContain('옛 이름 api/b.js');
   });
 
   it('다른 PR 의 답이나 새로 쓴 기록으로는 다시 검사하지 않는다', async () => {
@@ -225,6 +234,8 @@ describe('예비 검사: 무엇을 막나', () => {
     expect(isUnseen({ filename: 'public/a.webp', changes: 0 })).toBe(false);
     expect(isUnseen({ filename: 'api/binary.js', status: 'modified', changes: 0 })).toBe(true);
     expect(isUnseen({ filename: 'libs/a.jar', status: 'added', changes: 0 })).toBe(true);
+    expect(isUnseen(file({ sha: 'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391', changes: 9000, patch: undefined }))).toBe(true);
+    expect(isUnseen({ filename: 'api/empty.js', status: 'added', changes: 0, sha: 'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391' })).toBe(false);
     const moved = file({ status: 'renamed', previous_filename: 'api/old.js', changes: 0, additions: 0, deletions: 0, patch: undefined });
     expect(isUnseen(moved)).toBe(false);
     expect(buildInput({ pr: { number: 7 }, files: [moved], context: [], previous: [] })[1].content).toContain('옛 이름 api/old.js');

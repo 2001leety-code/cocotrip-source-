@@ -48,7 +48,7 @@ const RULES = `너는 CocoTrip(한국 여행 예약 사이트) 코드의 검토�
   wrong_delete(잘못 지움), kept_too_long(보관 기한 넘김), wrong_price_or_booking(값이나 예약이 틀림).
 - 일부러 꾸며야 하는 경우, 아주 드문 겹침, 모양과 문구, 코드 정리는 피해 none 또는 normal_use=false 로 적는다.
 - 바뀐 부분이 만든 문제를 본다. 전부터 있던 문제는 origin=older 로 적고, 여섯 피해에 들면 alert=true 로 적는다.
-- 짐작으로 채우지 않는다. 파일과 줄, 재현 순서를 댈 수 있는 것만 적고, 못 본 것은 not_checked 에 적는다.
+- 짐작으로 채우지 않는다. 파일과 줄, 재현 순서를 댈 수 있는 것만 적고, 못 본 것은 not_checked 에 적고 없으면 빈칸으로 둔다.
 - 할랄, 비건, 알레르기 표시가 틀려 손님 건강이 위험하거나 돈, 손님 정보가 걸렸는데 위 기준에는 안 드는 것은 alert=true 로 적는다.
 
 [자료 다루기]
@@ -122,7 +122,7 @@ const TEST = /(^|\/)tests?\/|\.test\./;
 
 /** GitHub 이 바뀐 글을 빼거나 잘라서 준 파일. 못 본 것을 본 것처럼 넘기지 않으려고 줄 수까지 맞춰 본다. */
 export function isUnseen(file) {
-  if (PICTURE.test(file.filename) || file.sha === EMPTY_FILE) return false;
+  if (PICTURE.test(file.filename) || (file.sha === EMPTY_FILE && file.changes === 0)) return false;
   // 줄 수가 0으로 와도 안심하지 않는다. GitHub 이 글이 아닌 파일로 본 코드는 바뀐 글도 줄 수도 없이 온다.
   if (!file.patch) return !(file.status === 'renamed' && file.changes === 0);
   const rows = file.patch.split('\n');
@@ -155,7 +155,7 @@ export function buildInput({ pr, files, context, previous }) {
   }
   for (const file of files) {
     const moved = file.previous_filename ? `, 옛 이름 ${file.previous_filename}` : '';
-    if (file.patch || moved) parts.push(`바뀐 부분: ${file.filename} (${file.status}${moved})\n${file.patch || '(내용은 그대로)'}`);
+    if (file.patch || moved) parts.push(`바뀐 부분: ${file.filename} (${file.status}${moved})\n${file.patch || '(바뀐 글을 받지 못함)'}`);
   }
   for (const file of context) parts.push(`참고할 파일 전체: ${file.path}\n${file.source}`);
   return [
@@ -170,13 +170,12 @@ export function buildInput({ pr, files, context, previous }) {
 // ── 판정 ─────────────────────────────────────────────────────────────────────
 export function readAnswer(response) {
   const good = (f) => [f.title, f.file, f.harm, f.origin].every((v) => typeof v === 'string') && typeof f.normal_use === 'boolean';
-  for (const message of (response.output || []).filter((o) => o.type === 'message').reverse()) {
-    const words = (message.content || []).filter((c) => c.type === 'output_text').map((c) => c.text).join('');
-    try {
-      const answer = JSON.parse(words);
-      if (Array.isArray(answer.previous) && Array.isArray(answer.findings) && answer.findings.every(good)) return answer;
-    } catch { /* 다음 글을 본다 */ }
-  }
+  const last = (response.output || []).filter((o) => o.type === 'message').pop();
+  const words = ((last && last.content) || []).filter((c) => c.type === 'output_text').map((c) => c.text).join('');
+  try {
+    const answer = JSON.parse(words);
+    if (Array.isArray(answer.previous) && Array.isArray(answer.findings) && answer.findings.every(good)) return answer;
+  } catch { /* 아래에서 멈춘다 */ }
   throw new Stop('답이 약속한 모양이 아니라 판정할 수 없어요. 통과가 아니에요.');
 }
 
@@ -208,6 +207,8 @@ export function privateReport({ pr, sha, model, verdict, answer, unseen, recheck
     '## 못 본 것', ...unseen.map((f) => `- ${f}`), answer.not_checked || '없음',
   ].filter(Boolean).join('\n\n');
 }
+
+const before = (n) => `앞선 검사 때 못 본 파일 ${n}개`;
 
 const safeName = (name) => name.replace(/[^\p{L}\p{N} ._/()[\]-]/gu, '_');
 
@@ -400,7 +401,7 @@ export async function run(env, tools = {}) {
 
   if (mode === 'open') {
     const last = await lastFindings(ai, lastId, prNumber);
-    lock(privateReport({ pr: prNumber, sha: last.meta.sha, model: last.meta.model, verdict: last.verdict, answer: last.answer, unseen: last.unseen ? [`파일 ${last.unseen}개 (이름은 그때 실행의 요약에)`] : [], recheck: Boolean(last.meta.last) }));
+    lock(privateReport({ pr: prNumber, sha: last.meta.sha, model: last.meta.model, verdict: last.verdict, answer: last.answer, unseen: last.unseen ? [before(last.unseen)] : [], recheck: Boolean(last.meta.last) }));
     const model = MODELS.find((m) => m.id === last.meta.model);
     const doubt = last.unseen || last.verdict.manipulation ? ' ⚠️ 통과로 치지 않아요.' : '';
     return { summary: `## 예비 검사 답을 다시 열었어요: PR #${prNumber} · ${short(last.meta.sha)} · 꼭 고칠 것 ${last.verdict.must.length}건\n\n${doubt} 여는 데 돈은 들지 않았어요. 그 검사에 쓴 돈은 ${dollars(model ? realCost(model, last.response.usage) : null)}이에요. 글은 기록에 잠가 뒀어요.` };
@@ -424,8 +425,9 @@ export async function run(env, tools = {}) {
     if (since.status !== 'ahead') throw new Stop('지난 검사 뒤에 기록이 새로 쓰여 고친 곳만 가려낼 수 없어요. 전체 검사로 해 주세요.');
     // 고치면서 되돌린 파일은 PR 에서 빠지므로, 지난 검사 때의 파일도 함께 본다.
     const then = await compare(gh, from, last.meta.sha);
-    const mine = new Set([...whole.files, ...then.files].map((f) => f.filename));
-    files = since.files.filter((f) => mine.has(f.filename));
+    const names = (f) => [f.filename, f.previous_filename].filter(Boolean);
+    const mine = new Set([...whole.files, ...then.files].flatMap(names));
+    files = since.files.filter((f) => names(f).some((name) => mine.has(name)));
     if (!last.verdict.must.length) throw new Stop('지난 검사에 꼭 고칠 것이 없었어요. 전체 검사로 해 주세요.');
   }
   if (!files.some((f) => f.patch)) throw new Stop('글자로 볼 수 있는 바뀐 코드가 없어요.');
@@ -473,11 +475,11 @@ export async function run(env, tools = {}) {
   if (last && last.verdict.manipulation) verdict.manipulation = true;
   const unseenBefore = last ? last.unseen : 0;
   const base = { pr: prNumber, sha, verdict, unseen, recheck: mode === 'recheck' };
-  const sealed = lock(privateReport({ ...base, model: plan.model.id, answer }));
+  const sealed = lock(privateReport({ ...base, unseen: unseenBefore ? [...unseen, before(unseenBefore)] : unseen, model: plan.model.id, answer }));
   const seen = [...files, ...whole.files].map((f) => f.filename);
   const doubt = unseen.length || unseenBefore || verdict.manipulation;
   return {
-    summary: publicReport({ ...base, seen, unseenBefore, notChecked: Boolean(answer.not_checked), model: plan.model.name, cost: realCost(plan.model, response.usage), cap: env.CAP, answerId: started.id, sealed }),
+    summary: publicReport({ ...base, seen, unseenBefore, notChecked: !/^\s*(없음\.?)?\s*$/.test(answer.not_checked || ''), model: plan.model.name, cost: realCost(plan.model, response.usage), cap: env.CAP, answerId: started.id, sealed }),
     notice: `꼭 고칠 것 ${verdict.must.length}건${doubt ? ', 통과로 치지 않아요' : ''}`,
   };
 }
