@@ -234,7 +234,23 @@ describe('charter booking pass on the purchase screen', () => {
     await screen.findByRole('button', { name: copy.passUse });
     act(() => { (fake.paymentProps.at(-1)!.onQrOpened as () => void)(); });
     expect(screen.queryByRole('button', { name: copy.passUse })).toBeNull();
+    expect(screen.getByText(`${copy.passReady} ${copy.passAfterQr}`)).toBeVisible();
     expect(screen.getByTestId('paypal-provider')).toBeInTheDocument();
+  });
+  it('having chosen to pay after one used pass does not cover a pass used later', async () => {
+    perkAnswer({ ok: true, uid: 'owner-a', passes: [], used: ['CHARTER-AIPLAN-OLD'] });
+    setup('/planner');
+    fireEvent.click(await screen.findByRole('button', { name: copy.payAnother }));
+    await screen.findByTestId('paypal-provider');
+    const confirmStart = () => (fake.paymentProps.at(-1)!.confirmStart as () => Promise<boolean>)();
+    expect(await confirmStart()).toBe(true);
+    perkAnswer({ ok: true, uid: 'owner-a', passes: [], used: ['CHARTER-AIPLAN-OLD', 'CHARTER-AIPLAN-NEW'] });
+    let started = true;
+    await act(async () => { started = await confirmStart(); });
+    expect(started).toBe(false);
+    fireEvent.click(await screen.findByRole('button', { name: copy.payAnother }));
+    await screen.findByTestId('paypal-provider');
+    expect(await confirmStart()).toBe(true);
   });
   it('a late answer from an earlier press does not cover a newer one', async () => {
     perkAnswer({ ok: true, uid: 'owner-a', passes: [pass], used: [] });
