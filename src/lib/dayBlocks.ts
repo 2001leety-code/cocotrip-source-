@@ -5,16 +5,17 @@ import type { Language } from '@/i18n';
 const NONE: ReadonlySet<string> = new Set();
 
 /** 못 읽으면 빈 목록이다(막지 않는다) — 결제 서버가 달력을 직접 본다. */
-export function useBlockedDays(): ReadonlySet<string> {
+export function useBlockedDays(enabled = true): ReadonlySet<string> {
   const [days, setDays] = useState<ReadonlySet<string>>(NONE);
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
     fetch('/api/day-blocks')
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => { if (!cancelled && Array.isArray(json?.days)) setDays(new Set<string>(json.days)); })
       .catch(() => { /* 결제 서버가 다시 막는다 */ });
     return () => { cancelled = true; };
-  }, []);
+  }, [enabled]);
   return days;
 }
 

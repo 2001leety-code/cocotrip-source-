@@ -278,7 +278,7 @@ export function PayPalQrPanel({
   }, [prepayState, needsPrepay, qrShown, onQrShown, bookingRef]);
 
   // 운영 달력에서 막은 날에는 송금 QR 을 내지 않는다(이미 신고한 손님은 그대로 본다).
-  const dayBlocked = rangeHasBlockedDay(useBlockedDays(), dateStart, dateEnd);
+  const dayBlocked = rangeHasBlockedDay(useBlockedDays(!!dateStart), dateStart, dateEnd);
 
   // 결제 버튼의 USD를 그대로 사용 — 참고 KRW를 다시 환산하면 청구액과 달라진다.
   const usdAmount = priceUSD.toFixed(2);

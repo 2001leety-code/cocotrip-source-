@@ -170,6 +170,9 @@ describe('여행 기간(마지막 날 포함)', () => {
     }
   });
   it('주문에 적힌 날짜 칸을 모두 본다', async () => {
+    // 마지막 날(dateEnd)은 inclusive — 1박2일이면 다음 날까지, 2박3일이면 이틀 뒤까지 본다.
+    expect(await blockedTripStart(fakeDb() as never, { dateStart: '2027-01-19', dateEnd: '2027-01-20' })).toBe('2027-01-19');
+    expect(await blockedTripStart(fakeDb() as never, { dateStart: '2027-01-17', dateEnd: '2027-01-19' })).toBeNull();
     const at = (trip: Record<string, unknown>) => blockedTripStart(fakeDb() as never, trip);
     expect(await at({ dateStart: '2027-01-20' })).toBe('2027-01-20');
     expect(await at({ dateStart: '2027-01-18', durationDays: 3 })).toBe('2027-01-18');

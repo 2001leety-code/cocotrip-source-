@@ -9,6 +9,8 @@ import { charterUsdFromKrw } from '../../src/lib/charterUsd';
 import type { Coupon } from '../../src/hooks/useLoyalty';
 
 const fixture = vi.hoisted(() => ({ coupons: [] as Coupon[], language: 'en', user: null as { uid: string; email: string; getIdToken?: () => Promise<string> } | null }));
+// 운영 달력 읽기(/api/day-blocks)는 day-blocks-20261223 시험이 본다. 여기서는 신고 요청만 센다.
+vi.mock('@/lib/dayBlocks', async (original) => ({ ...(await original<typeof import('../../src/lib/dayBlocks')>()), useBlockedDays: () => new Set<string>() }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: fixture.user }) }));
 vi.mock('@/hooks/useLoyalty', () => ({ useLoyalty: () => ({
   activeCoupons: fixture.coupons, loading: false, coinsToUSD: () => '0.00',
