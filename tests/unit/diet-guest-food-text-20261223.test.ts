@@ -4,11 +4,11 @@
  * 한국어만 읽어 일본어·중국어 팁은 그냥 지나갔다 → 저장 전에 서버가 확인한 문구만 남기고, 저장된 일정에서는 숨긴다.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { foodStopKeepsDiets, keepCheckedFoodText } from '../../api/_ai_core/revisitPolicy.js';
 import { pass3Enrich } from '../../api/_ai_core/threePassPipeline.js';
 import { describeDietaryEvidence } from '../../api/_shared/dietary-trust.js';
-import { stopForDiets } from '../../api/_shared/diet-dishes.js';
+import { itineraryForGuest, skeletonDiets, stopForDiets } from '../../api/_shared/diet-dishes.js';
 import { projectPublicPlan } from '../../src/lib/publicPlanProjection.js';
 import { buildPlanHtml } from '../../api/pdf/generate.js';
 
@@ -109,11 +109,59 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
     expect(stopForDiets(market, ['Seafood'], 'ja')).toBe(market);
   });
 
+  // 저장된 시장은 분류가 market 이 아니라 culture·shopping 이다 — 분류만 보던 때 흑돼지·닭강정 팁이 채식 손님에게 나왔다.
+  it.each([
+    [{ category: 'culture', name: '합성재래시장', tip: 'Black pork skewers are the must-try.' }],
+    [{ category: 'shopping', name: '합성골목', display_name: 'Synthetic Market', tip: 'Crispy fried snacks.' }],
+    [{ category: 'culture', name: '합성골목', local_tag: 'street_food', tip: 'おすすめの屋台' }],
+  ])('분류가 시장이 아닌 시장도 먹을거리 팁을 숨긴다: %j', (stop) => {
+    expect(stopForDiets(stop, ['Vegan'], 'en')).not.toHaveProperty('tip');
+    expect(stopForDiets(stop, ['Seafood'], 'en')).toBe(stop);
+  });
+
+  it.each(['Try the black pork alley.', '밤에는 흑돼지 골목이 붐빈다', '名物の刺身を', '推荐海鲜大餐'])('관광지 글이 고기나 생선을 권하면 그 글만 숨긴다: %s', (text) => {
+    const stop = { category: 'nature', name: '합성공원', tip: text, description: '강가 산책로' };
+    expect(stopForDiets(stop, ['Vegetarian'], 'en')).toEqual({ category: 'nature', name: '합성공원', description: '강가 산책로' });
+    expect(stopForDiets({ ...stop, tip: `${text} 휴식 안내`, arrival_rest_note: '휴식 안내' }, ['Vegetarian'], 'en').tip).toBe('휴식 안내');
+  });
+
+  // 정해진 코스의 팁은 blockMode 가 tips_i18n 에서 그대로 일정에 옮긴다.
+  it('실제 코스 자료: 식당이 아닌 곳의 팁 어디에도 고기와 생선이 남지 않는다', () => {
+    const dir = 'src/data/zone_courses';
+    const stops: any[] = [];
+    const walk = (v: any) => {
+      if (!v || typeof v !== 'object') return;
+      if (v.tips_i18n && v.category) stops.push(v);
+      Object.values(v).forEach(walk);
+    };
+    readdirSync(dir).filter((f) => f.endsWith('.json')).forEach((f) => walk(JSON.parse(readFileSync(`${dir}/${f}`, 'utf8'))));
+    expect(stops.length).toBeGreaterThan(100);
+    const left = stops.filter((s) => s.category !== 'food').flatMap((s) => Object.entries(s.tips_i18n).map(([lang, tip]) => (stopForDiets({ category: s.category, name: s.name, tip }, ['Vegan'], lang) as any).tip))
+      .filter((tip) => /pork|chicken|sashimi|seafood|beef|dakgangjeong|돼지|닭강정|순대|(^| )회 |黒豚|刺身|スンデ|猪肉|海鲜|生鱼片|炸鸡/i.test(tip || ''));
+    expect(left).toEqual([]);
+  });
+
+  it('비꼼(皮肉)과 돌고래(海豚)는 음식이 아니라 남긴다', () => {
+    for (const tip of ['歴史の皮肉。', '展有海豚标本。']) expect(stopForDiets({ category: 'culture', name: '합성박물관', tip }, ['Vegan'], 'ja').tip).toBe(tip);
+  });
+
+  it('하루 제목이 고기 요리면 제목도 숨긴다', () => {
+    const plan = { input: { dietaryRestrictions: ['Halal'] }, itinerary: { days: [{ day: 1, theme: 'Black pork night', stops: [] }, { day: 2, theme: 'Palaces', stops: [] }] } };
+    expect(itineraryForGuest(plan, 'en').days).toEqual([{ day: 1, stops: [] }, { day: 2, theme: 'Palaces', stops: [] }]);
+  });
+
+  it('만들어지는 중인 일정에도 식이가 적힌다', () => {
+    expect(skeletonDiets({ dietPrefs: ['Street', 'vegan'] })).toEqual({ dietaryRestrictions: ['Vegan'] });
+    expect(skeletonDiets({ dietPrefs: ['Seafood'] })).toEqual({});
+    for (const file of ['api/_ai_core/planPersister.js', 'api/_inngest/functions/processPlanAfterAI.js']) expect(readFileSync(file, 'utf8')).toMatch(/\.\.\.skeletonDiets\(\w+\)/);
+  });
+
   it('화면과 브라우저 PDF 도 같은 문을 거친다', () => {
     const timeline = readFileSync('src/pages/PlanDetailPage/components/DayTimeline.tsx', 'utf8');
-    expect(timeline.match(/stop=\{stopForDiets\(stop, diets, language\)\}/g)).toHaveLength(2);
+    expect(timeline).toContain('itineraryForGuest({ input: plan?.input, itinerary: { days: [day] } }, language)');
+    expect(timeline.match(/stop=\{shownDay\.stops\?\.\[si\] \|\| stop\}/g)).toHaveLength(2);
     const pdf = readFileSync('src/pages/PlanDetailPage/pdfGenerator.ts', 'utf8');
-    const at = pdf.indexOf('itineraryForDiets(plan.itinerary, savedPlanDiets(plan.input), lang)');
+    const at = pdf.indexOf('itineraryForGuest(plan, lang)');
     expect(at).toBeGreaterThan(0);
     expect(at).toBeLessThan(pdf.indexOf('const it = plan.itinerary'));
   });
@@ -126,4 +174,8 @@ it('일정 고치기: 식당에 붙은 식이 표시만으로는 통과하지 �
   expect(foodStopKeepsDiets({ category: 'food', name: '합성국숫집' }, { ...ctx, dietary: ['Halal', 'Vegan'] })).toBe(false);
   expect(foodStopKeepsDiets({ category: 'food', name: '표시만있는집' }, { ...ctx, dietary: ['Seafood'] })).toBe(true);
   expect(readFileSync('api/ai-planner-modify.js', 'utf8')).toContain('foodStopKeepsDiets(s, { foodIndex, dietary: dietPrefs, city: d.city || city })');
+});
+
+it('일정 고치기: 식당 바꾸기는 그날의 도시에서 고른다', () => {
+  expect(readFileSync('api/ai-planner-modify.js', 'utf8')).toContain('area: cityOfTarget(itinerary, classified) || city');
 });

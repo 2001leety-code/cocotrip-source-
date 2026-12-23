@@ -74,6 +74,15 @@ export function splitDiets(foodStyles, restrictions) {
 }
 
 /**
+ * 만들어지는 중인 일정 문서에도 식이를 적는다 — 스트리밍 중에 열어 본 식이 손님의 화면이 아직 검사하지 않은 식당 글을 숨길 수 있게.
+ * @param {any} body 요청 본문 @returns {{dietaryRestrictions?: string[]}}
+ */
+export function skeletonDiets(body) {
+  const { dietaryRestrictions } = splitDiets(body?.dietPrefs, body?.dietaryRestrictions || body?.allergies);
+  return dietaryRestrictions.length > 0 ? { dietaryRestrictions } : {};
+}
+
+/**
  * 저장된 일정(plan.input)의 식이 — 저장 시기마다 칸이 달라 모두 읽는다. 식이 제한이 앞, 먹을 수 있는 취향이 뒤.
  * `allergies` 는 2026-08-24 이전 이름이라 정식 칸이 없을 때만 본다(정식 칸이 비어 있으면 손님이 지운 것).
  * @param {unknown} input
@@ -100,22 +109,25 @@ export const hasSafetyDiet = (diets) => Array.isArray(diets) && diets.some((d) =
 /**
  * "근처 추천 식당" 목록에서 식이 손님에게 보이면 안 되는 것을 뺀다. `general`(과 옛 한 줄 목록)은 고깃집·횟집이 섞인
  * 일반 식당이고, 할랄 묶음에는 고기 식당이 있다 → 자기 식이 묶음 하나만 남긴다(비건·채식은 비건 묶음, 할랄은 할랄 묶음).
- * 할랄과 비건·채식을 함께 고른 손님: 같은 식당에서 둘 다 확인된 표시(diets_checked)가 있는 줄만 남긴다. 옛 목록에는
- * 그 표시가 없어 빈 묶음이 되고, 화면과 PDF 가 "아직 없습니다"라고 적는다.
+ * 줄마다 어떤 식이를 확인했는지 적혀 있다(diets_checked) — 손님의 식이가 모두 적힌 줄만 남긴다. 그 표시가 없던 때의 줄은
+ * 식이가 한 가지이고, 확인 안 된 식당을 거르기 시작한 뒤에 만든 일정일 때만 믿는다. 남는 줄이 없으면 빈 묶음이 되고
+ * 화면과 PDF 가 "아직 없습니다"라고 적는다.
  * @template T
  * @param {T} recs itinerary.recommended_restaurants
  * @param {unknown} diets savedPlanDiets(plan.input) 같은 식이 목록
+ * @param {{trustUnmarked?: boolean}} [opts] 표시가 없는 줄을 믿어도 되는 때 만든 일정인가(itineraryForGuest 가 정한다)
  * @returns {T}
  */
-export function recommendedForDiets(recs, diets) {
+export function recommendedForDiets(recs, diets, { trustUnmarked = false } = {}) {
   if (!recs || typeof recs !== 'object' || !Array.isArray(diets) || !hasSafetyDiet(diets)) return recs;
   const bucket = wantsPlantFood(diets) ? 'vegan' : 'halal';
   /** @type {any} */
   const saved = recs;
   const list = Array.isArray(saved[bucket]) ? saved[bucket] : [];
-  const both = wantsPlantFood(diets) && wantsHalalFood(diets);
+  const wanted = diets.map((d) => safetyDietName(d).toLowerCase()).filter(Boolean);
+  const oneKind = !(wantsPlantFood(diets) && wantsHalalFood(diets));
   /** @type {any} */
-  const own = { [bucket]: both ? list.filter((r) => Array.isArray(r?.diets_checked) && diets.map(safetyDietName).filter(Boolean).every((d) => r.diets_checked.includes(d.toLowerCase()))) : list };
+  const own = { [bucket]: list.filter((r) => (Array.isArray(r?.diets_checked) ? wanted.every((d) => r.diets_checked.includes(d)) : trustUnmarked && oneKind)) };
   return own;
 }
 
@@ -127,8 +139,22 @@ export const REPLACED_REASON = Object.freeze({
   zh: '已替换为经核实的替代餐厅。',
 });
 
-// 먹을거리를 권하는 글이 붙는 장소. 시장도 넣는다 — 시장 팁은 거의 "무엇을 먹어 보라"는 글이다.
+// 먹을거리를 권하는 글이 붙는 장소. 일정의 시장은 분류가 culture·shopping 이라 이름으로도 가린다 — 시장 팁은 거의
+//   "무엇을 먹어 보라"는 글이다(동문재래시장의 흑돼지, 망원시장의 닭강정이 채식 손님에게 나왔다).
 const FOOD_PLACES = ['food', 'restaurant', 'cafe', 'dessert', 'bar', 'street_food', 'market'];
+const MARKET_NAME = /시장|먹자골목|야시장|\bmarket\b|市場|市场|夜市|street[_ -]?food/i;
+const isFoodPlace = (stop) => FOOD_PLACES.includes(String(stop.category || '').toLowerCase())
+  || MARKET_NAME.test([stop.name, stop.display_name, stop.local_tag].filter((v) => typeof v === 'string').join(' '));
+// 그 밖의 장소(야경·공원 등)의 글이 고기·생선 음식을 말하면 그 글만 숨긴다. 식당과 시장은 낱말로 가리지 않는다(위에서 통째로
+//   숨긴다) — 이 목록은 관광지 글이 한 줄 새는 것을 줄이는 두 번째 그물이고, 여기 걸려도 잃는 것은 팁 한 줄이다.
+const ANIMAL_FOOD = new RegExp([
+  '\\b(?:pork|beef|chicken|meats?|bbq|barbecue|sashimi|sushi|seafood|fish|crabs?|shrimps?|prawns?|squid|octopus|eel|abalone|oysters?|clams?|lamb|mutton|duck|bacon|ham|sausages?|anchov(?:y|ies)|yukhoe|samgyeopsal|bulgogi|galbi|jokbal|sundae|gopchang|samgyetang|dakgalbi|dakgangjeong|chimaek)\\b',
+  '돼지|고기|한우|닭|치킨|치맥|횟집|생선|모둠회|물회|육회|해산물|해물|새우|오징어|문어|낙지|전복|게장|대게|장어|족발|순대|곱창|막창|삼겹|갈비|어묵|멸치|육수|설렁탕|냉면|(?:^|[\\s/·,])회(?=[\\s/·,]|$)',
+  '肉|豚|和牛|韓牛|鶏|魚|刺身|寿司|海鮮|海老|蟹|うなぎ|ウナギ|アワビ|チキン|チメク|ユッケ|スンデ|チョッパル|プルコギ|カルビ|サムギョプサル',
+  '猪|鸡|雞|鱼|海鲜|虾|螃蟹|鱿|鳗|鲍|牡蛎|牛骨|牛杂|血肠',
+].join('|'), 'i');
+// 皮肉(비꼼)·筋肉(근육)·海豚(돌고래)은 음식이 아니다.
+const namesAnimalFood = (text) => typeof text === 'string' && ANIMAL_FOOD.test(text.replace(/皮肉|筋肉|海豚/g, ''));
 // 서버가 팁 끝에 붙이는 안내 — 붙인 문장을 같은 이름의 칸에도 적어 둔다.
 const SERVER_NOTE_FIELDS = ['arrival_rest_note', 'breakfast_note', 'departure_meal_note', 'revisit_note'];
 
@@ -147,36 +173,64 @@ export function stopForDiets(stop, diets, language = 'en') {
   /** @type {any} */
   const out = { ...stop };
   delete out.recommended_items;
-  if (!FOOD_PLACES.includes(String(out.category || '').toLowerCase())) return out;
+  const notesIn = (text) => SERVER_NOTE_FIELDS.map((field) => out[field]).filter((note) => typeof note === 'string' && note && text.includes(note));
+  if (!isFoodPlace(out)) {
+    for (const field of ['tip', 'tip_en', 'description', 'reason', 'personalization_reasoning']) {
+      if (!namesAnimalFood(out[field])) continue;
+      const kept = notesIn(out[field]).join(' ');
+      if (kept) out[field] = kept; else delete out[field];
+    }
+    return out;
+  }
   const written = [out.tip, out.tip_en].filter((v) => typeof v === 'string').join(' ');
   let statuses = evidenceStatusesInText(written);
   // 팁에 등급 문구가 없으면 칸에 적힌 등급으로 — "인증 아님"이라고 알리는 두 등급만(옛 일정의 인증 등급은 모델이 적었을 수 있다).
   if (statuses.length === 0 && Array.isArray(out.dietary_evidence)) {
     statuses = [...new Set(out.dietary_evidence.map((e) => e?.verification_status))].filter((s) => s === 'muslim_friendly' || s === 'vegan_options');
   }
-  const notes = SERVER_NOTE_FIELDS.map((field) => out[field]).filter((note) => typeof note === 'string' && note && written.includes(note));
-  const tip = [...statuses.map((status) => describeDietaryEvidence(status, language)), ...notes].join(' ');
+  const tip = [...statuses.map((status) => describeDietaryEvidence(status, language)), ...notesIn(written)].join(' ');
   if (tip) out.tip = tip; else delete out.tip;
   for (const field of ['tip_en', 'description', 'reason']) delete out[field];
   if (!Object.values(REPLACED_REASON).includes(out.personalization_reasoning)) delete out.personalization_reasoning;
   return out;
 }
 
+// 이 날부터 만든 일정의 추천 식당에는 확인 안 된 식당이 없다(recommendedRestaurants 의 isDietaryTrusted, 2026-07-11 배포).
+const TRUSTED_LISTS_SINCE = Date.UTC(2026, 6, 12);
+
+/** 일정이 만들어진 때(ms). 저장 모양이 여럿이라 모두 읽고, 모르면 0(믿지 않는 쪽). @param {any} plan @returns {number} */
+function planCreatedMs(plan) {
+  const at = plan?.createdAt;
+  const ms = Number(plan?.createdAtMs)
+    || (typeof at === 'string' ? Date.parse(at) : 0)
+    || (typeof at?.toMillis === 'function' ? at.toMillis() : 0)
+    || Number(at?.seconds || at?._seconds || 0) * 1000;
+  return Number.isFinite(ms) ? ms : 0;
+}
+
 /**
  * 저장된 일정을 보여 주는 곳(화면·PDF 두 가지·내보내기·공개 보기)이 읽기 전에 한 번 거치는 문. 식이가 없는 손님은 그대로.
- * @template T
- * @param {T} itinerary
- * @param {unknown} diets savedPlanDiets(plan.input)
- * @param {string} [language]
- * @returns {T}
+ * @template {{itinerary?: any, input?: any}} P
+ * @param {P} plan 저장된 일정 문서(만든 때와 식이를 여기서 읽는다)
+ * @param {string} [language] 보는 사람 언어
+ * @returns {P['itinerary']}
  */
-export function itineraryForDiets(itinerary, diets, language = 'en') {
+export function itineraryForGuest(plan, language = 'en') {
+  const itinerary = plan?.itinerary;
+  const diets = savedPlanDiets(plan?.input);
   if (!itinerary || typeof itinerary !== 'object' || !hasSafetyDiet(diets)) return itinerary;
-  /** @type {any} */
   const out = { ...itinerary };
   if (Array.isArray(out.days)) {
-    out.days = out.days.map((day) => (day && Array.isArray(day.stops) ? { ...day, stops: day.stops.map((stop) => stopForDiets(stop, diets, language)) } : day));
+    out.days = out.days.map((day) => {
+      if (!day || typeof day !== 'object') return day;
+      const shown = { ...day };
+      if (namesAnimalFood(shown.theme)) delete shown.theme;
+      if (Array.isArray(day.stops)) shown.stops = day.stops.map((stop) => stopForDiets(stop, diets, language));
+      return shown;
+    });
   }
-  if (out.recommended_restaurants) out.recommended_restaurants = recommendedForDiets(out.recommended_restaurants, diets);
+  if (out.recommended_restaurants) {
+    out.recommended_restaurants = recommendedForDiets(out.recommended_restaurants, diets, { trustUnmarked: planCreatedMs(plan) >= TRUSTED_LISTS_SINCE });
+  }
   return out;
 }

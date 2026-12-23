@@ -1,7 +1,7 @@
 // Day-level timeline: theme badge + ordered stops with transit arrows between them.
 // Extracted verbatim from src/pages/PlanDetailPage.tsx (L830-852) during P2 Lock release.
 // B8: Added SortableContext for drag-reorder, conditional edit UI, and + Add Stop button.
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { Plus, Calendar, Clock, MapPin, TrainFront, Plane } from 'lucide-react';
 import { TransitArrow } from './TransitArrow';
@@ -26,7 +26,7 @@ import type { TransitFromPrev } from '@/types/plan';
 import { dayLabelParts, formatDayLabel } from '../lib/dayLabel';
 import { hasArrivalRestNote, isArrivalRestDay1, nextDayStartTime } from '@/lib/arrivalRestNote.js';
 import { isAirportStop } from '@/lib/airportStop.js';
-import { savedPlanDiets, stopForDiets } from '../../../../api/_shared/diet-dishes.js';
+import { itineraryForGuest } from '../../../../api/_shared/diet-dishes.js';
 
 interface DayTimelineProps {
   day: PlanDay;
@@ -112,7 +112,10 @@ function getLodgingLabelForDay(plan: PlanDocument | undefined, day: PlanDay): st
 export function DayTimeline({ day, dayIndex, editMode, isRecalculating, onDeleteStop, onAddStop, onApplyOrder, plan, isOwner, routeScopeKey }: DayTimelineProps) {
   const { t, language } = useLanguage();
   // 식이 손님에게는 확인하지 않은 식당 글을 숨긴다(보여 줄 때만 — 편집은 원본 stop 으로).
-  const diets = savedPlanDiets(plan?.input);
+  const shownDay = useMemo(
+    () => (itineraryForGuest({ input: plan?.input, itinerary: { days: [day] } }, language)?.days?.[0] || day) as PlanDay,
+    [plan?.input, day, language],
+  );
   const pd = getPlanDetailDict(t);
   const ed = pd.editor || {};
 
@@ -230,7 +233,7 @@ export function DayTimeline({ day, dayIndex, editMode, isRecalculating, onDelete
 
           {/* Theme — 큰 글씨 강조 */}
           <h2 className="plan-night-day-title ec-h3 mb-3 text-[clamp(21px,2.4vw,30px)]">
-            {day.theme || formatDayLabel(language, dayNumber)}
+            {shownDay.theme || formatDayLabel(language, dayNumber)}
           </h2>
 
           {/* Meta chips: 일자 / 시간 / stops 수 / city (다도시 plan) */}
@@ -397,7 +400,7 @@ export function DayTimeline({ day, dayIndex, editMode, isRecalculating, onDelete
                       />
                     )}
                     <SortableStopCard
-                      stop={stopForDiets(stop, diets, language)}
+                      stop={shownDay.stops?.[si] || stop}
                       stopId={stopIds[si]}
                       editMode={editMode}
                       onDelete={() => setDeleteTarget(si)}
@@ -453,7 +456,7 @@ export function DayTimeline({ day, dayIndex, editMode, isRecalculating, onDelete
                     currName={destName}
                   />
                 )}
-                <StopCard stop={stopForDiets(stop, diets, language)} lodgingRole={computeLodgingRole(stop, si, stops, !!intercity, intercity)} isOwner={isOwner} />
+                <StopCard stop={shownDay.stops?.[si] || stop} lodgingRole={computeLodgingRole(stop, si, stops, !!intercity, intercity)} isOwner={isOwner} />
               </div>
             );
           })}

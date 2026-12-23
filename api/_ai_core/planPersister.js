@@ -6,6 +6,7 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { randomUUID } from 'crypto';
 import { computeQualityScore, detectDepartureFlightOverrun } from './qualityMetrics.js';
+import { skeletonDiets } from '../_shared/diet-dishes.js';
 import { effectiveBookedAddress } from './mergedLodging.js'; // PR2 r12: 품질 집계 예약 숙소 주소(생성·재계산과 같은 함수)
 import { SCHEDULE_BUFFER_MIN, arrivalRestDayInfo, resolveTourEndTime } from './constants.js';
 import { throttledTelegramAlert } from '../_shared/telegram-throttle.js';
@@ -1340,6 +1341,7 @@ export async function savePlanSkeleton(adminDb, {
       language: language || 'en',
       vehicle: vehicle || null,
       regions: Array.isArray(body?.regions) && body.regions.length > 0 ? body.regions : (area ? [area] : []),
+      ...skeletonDiets(body),
       ...(plannerIntent ? { planner_intent_v1: plannerIntent } : {}),
     },
     pricing: { vehicle, priceKRW: priceKRW || 0, priceUSD: priceUSD || 0 },

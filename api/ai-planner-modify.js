@@ -39,7 +39,7 @@ import { stripDepartureMealExemptionIfMealAdded } from '../src/lib/departureMeal
 import { validatePatternStructure, arrivalRestDayCityKey, mealWindowsFromRequest } from './_ai_core/responseValidator.js';
 import { arrivalRestDayInfo, resolveTourEndTime } from './_ai_core/constants.js';
 import { savedPlanDiets } from './_shared/diet-dishes.js';
-import { normalizeRevisits, applyRevisitNotes, clearReplacedLegs, applyFoodRowToStop, safetyDiets, keepCheckedFoodText, foodStopKeepsDiets } from './_ai_core/revisitPolicy.js';
+import { normalizeRevisits, applyRevisitNotes, clearReplacedLegs, applyFoodRowToStop, safetyDiets, keepCheckedFoodText, foodStopKeepsDiets, cityKeyOf } from './_ai_core/revisitPolicy.js';
 import { runDuplicateStopGate } from './_ai_core/finalItineraryGate.js';
 
 export const maxDuration = 30;
@@ -335,6 +335,9 @@ async function applyBlockSwap({ itinerary, classified, dietPrefs, language, city
   itinerary.days[dayIndex - 1] = newDay;
   return { ok: true, intent: 'block_swap', day: dayIndex, block_id: chosen.id };
 }
+
+/** 바꾸려는 날의 도시 — 여러 도시 일정에서 첫 도시의 식당이 다른 도시 날에 들어가지 않게. */
+const cityOfTarget = (itinerary, classified) => cityKeyOf(itinerary?.days?.[Number(classified?.target?.day_index) - 1]?.city);
 
 /**
  * stop_swap — Day 의 특정 stop 1개를 다른 식당/카페로 교체.
@@ -692,7 +695,7 @@ export default async function handler(req, res) {
     if (classified.intent === 'block_swap') {
       mutResult = await applyBlockSwap({ itinerary, classified, dietPrefs, language, city, area, foodIndex });
     } else if (classified.intent === 'stop_swap') {
-      mutResult = applyStopSwap({ itinerary, classified, dietPrefs, foodIndex, area: city, language });
+      mutResult = applyStopSwap({ itinerary, classified, dietPrefs, foodIndex, area: cityOfTarget(itinerary, classified) || city, language });
     } else if (classified.intent === 'stop_add') {
       mutResult = applyStopAdd({ itinerary, classified });
     } else if (classified.intent === 'stop_remove') {

@@ -5,7 +5,7 @@
 import { departureBreakfastNote, hasBreakfastNote, stripBreakfastNoteText } from './departureBreakfastNote.js';
 import { departureMealNote, hasDepartureMealNote, stripDepartureMealNoteText } from './departureMealNote.js';
 import { arrivalRestNote, hasArrivalRestNote, stripArrivalRestText } from './arrivalRestNote.js';
-import { itineraryForDiets, savedPlanDiets } from '../../api/_shared/diet-dishes.js';
+import { itineraryForGuest } from '../../api/_shared/diet-dishes.js';
 import { revisitNote, stripRevisitNote } from './revisitNote.js';
 import { strictHHMMToMin, REST_DAY_LATE_ARRIVAL_MIN } from './arrivalRestRules.js';
 
@@ -274,7 +274,8 @@ export function projectPublicPlan(plan, options = {}) {
   }
   if (!isRecord(source.itinerary)) return result;
   // 식이는 공개 결과에 싣지 않으므로 화면은 식이를 알 수 없다 — 식이 손님에게 안 맞는 식당 글과 목록을 여기서 미리 뺀다.
-  const shown = itineraryForDiets(source.itinerary, savedPlanDiets(source.input), language);
+  //   privateSource 가 오면 이미 이 문을 거친 일정의 번역본이다 — 확인 표시가 빠져 있어 다시 거르면 목록이 비므로 그대로 쓴다.
+  const shown = options.privateSource ? source.itinerary : itineraryForGuest(source, language);
   const itinerary = project(shown, {
     tour_title: S, t_money_recommended_load: N, _truncated_days: N, _streaming_skeleton: B,
     daily_budget_summary: [{ day: N, transport_krw: N, entry_fees_krw: N, meals_krw: N,
