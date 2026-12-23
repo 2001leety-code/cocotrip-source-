@@ -211,6 +211,7 @@ export async function createDriverOffers({ db, FieldValue, orderID, drivers, pay
         phoneHash: phoneHashOf(token, driver.mobile),
         payKrw,
         extraDays,
+        ...(extraDays ? { firstDay: booking.tourDate } : {}), // 마지막 날을 적을 때의 첫날
         shown: okay,
         status: 'sent',
         sentAtMs: nowMs,
@@ -239,6 +240,8 @@ export async function offerTextNow({ db, orderID, offerId, nowMs = Date.now() })
   if (!snap.exists || !mine) return '';
   const [booking, offer] = [snap.data(), mine.data()];
   if (describe({ offer, offerId, booking, deviceHash: '', nowMs }).state !== 'open') return '';
+  // 여러 날 운행의 첫날이 바뀌었으면 운영자가 적은 마지막 날과 어긋난다 — 다시 적어 새로 만들게 한다
+  if (offer.extraDays && offer.firstDay !== booking.tourDate) return '';
   if (sent.docs.some((doc) => doc.data().sentAtMs > offer.sentAtMs) || Number(millis(booking.dispatchedAt)) > offer.sentAtMs) return '';
   return offerText(booking, offer.extraDays, offer.payKrw);
 }

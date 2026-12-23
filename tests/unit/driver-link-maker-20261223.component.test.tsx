@@ -109,15 +109,18 @@ describe('링크 만들기', () => {
     expect(written).toEqual([MESSAGE]);
   });
 
-  it('복사가 막힌 브라우저에서는 방금 확인한 글을 링크까지 보여 준다', async () => {
+  it('복사가 막힌 브라우저에서도 링크를 화면에 꺼내지 않는다. 다시 누르면 새로 확인해 복사한다', async () => {
     serve(made());
     render(<DriverLinkMaker orderID="ORD1" driver={KIM} disabled={false} />);
     await ready(); fill(); press();
     await screen.findByLabelText('기사님께 보낼 글');
     serve(now(TEXT));
     writeText.mockRejectedValueOnce(new Error('NotAllowed'));
-    copyPress(); await screen.findByText(/길게 눌러/);
-    expect((screen.getByLabelText('기사님께 보낼 글') as HTMLTextAreaElement).value).toBe(MESSAGE);
+    copyPress(); await screen.findByText(/복사하지 못했습니다/);
+    expect((screen.getByLabelText('기사님께 보낼 글') as HTMLTextAreaElement).value).toBe(PREVIEW);
+    expect(document.body.innerHTML).not.toContain('#t=');
+    copyPress(); await screen.findByText(/복사했습니다/);
+    expect(screen.queryByText(/복사하지 못했습니다/)).toBeNull();
   });
 
   it('손님 글은 고른 것만 보내고, 금액이 섞인 것 같은 글은 처음부터 꺼져 있다. 고른 것을 바꾸면 만든 글이 사라진다', async () => {
@@ -133,6 +136,26 @@ describe('링크 만들기', () => {
     expect(JSON.parse(String(fetchMock.mock.calls[0][1].body)).shown).toEqual(['k2']);
     fireEvent.click(phone);
     expect(screen.queryByLabelText('기사님께 보낼 글')).toBeNull();
+    fireEvent.click(place); // 끈 것은 기억되므로 다음 시험을 위해 다시 켠다
+  });
+
+  it('끈 손님 글은 기사를 고르거나 창을 다시 열어도 저절로 켜지지 않는다', async () => {
+    const fetchMock = made(); serve(fetchMock);
+    const place = () => screen.getAllByRole('checkbox')[0] as HTMLInputElement;
+    const { rerender, unmount } = render(<DriverLinkMaker orderID="ORD1" disabled={false} />);
+    await ready(); fireEvent.click(place());
+    rerender(<DriverLinkMaker orderID="ORD1" driver={KIM} disabled={false} />);
+    await ready(); expect(place().checked).toBe(false);
+    unmount();
+    render(<DriverLinkMaker orderID="ORD1" driver={KIM} disabled={false} />);
+    await ready(); expect(place().checked).toBe(false);
+    fill(); press();
+    await screen.findByLabelText('기사님께 보낼 글');
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body)).shown).toEqual([]);
+    fireEvent.click(place()); // 다시 켜면 켠 채로 남는다
+    cleanup();
+    render(<DriverLinkMaker orderID="ORD1" driver={KIM} disabled={false} />);
+    await ready(); expect(place().checked).toBe(true);
   });
 
   it('손님 글을 불러오지 못하면 링크를 만들 수 없고, 다시 불러올 수 있다', async () => {

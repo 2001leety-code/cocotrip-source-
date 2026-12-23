@@ -21,6 +21,8 @@ const INPUT = 'w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 tex
 
 /** 손님이 직접 적은 글. 운영자가 고른 것만 수락한 기사님께 보인다(api/_shared/driver-guest-text.js). price = 금액이 섞인 것 같다 */
 interface GuestText { label: string; text: string; key: string; price: boolean }
+/** 운영자가 끈 글. 기사를 바꾸거나 창을 닫았다 열어도 저절로 다시 켜지지 않게 이 화면을 쓰는 동안 기억한다. */
+const turnedOff = new Set<string>();
 interface Made { id: string; name: string; text: string; url: string; until: string }
 
 /**
@@ -48,7 +50,6 @@ function LinkForm({ orderID, driver, disabled }: Props) {
   const [error, setError] = useState('');
   const [made, setMade] = useState<Made | null>(null);
   const [copied, setCopied] = useState('');
-  const [byHand, setByHand] = useState(false);
   const [guest, setGuest] = useState<{ texts: GuestText[]; okay: string[] } | 'loading' | 'failed'>('loading');
   const [again, setAgain] = useState(0);
   const open = useRef(true); // 창을 닫거나 다른 예약, 다른 기사로 넘어가면 늦게 온 답은 버린다
@@ -64,7 +65,7 @@ function LinkForm({ orderID, driver, disabled }: Props) {
       return json.data.guestTexts as GuestText[];
     })().then(
       // 한 번 불러온 뒤에는 다시 채우지 않는다 — 운영자가 끈 글이 저절로 켜지지 않게
-      (texts) => { if (live) setGuest((now) => (typeof now === 'object' ? now : { texts, okay: texts.filter((item) => !item.price).map((item) => item.key) })); },
+      (texts) => { if (live) setGuest((now) => (typeof now === 'object' ? now : { texts, okay: texts.filter((item) => !item.price && !turnedOff.has(item.key)).map((item) => item.key) })); },
       () => { if (live) setGuest((now) => (typeof now === 'object' ? now : 'failed')); },
     );
     return () => { live = false; };
@@ -76,7 +77,7 @@ function LinkForm({ orderID, driver, disabled }: Props) {
   const make = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user || busy || disabled || typeof guest === 'string') return;
-    setBusy(true); setError(''); setMade(null); setCopied(''); setByHand(false);
+    setBusy(true); setError(''); setMade(null); setCopied('');
     try {
       const same = driver && driver.name === name.trim();
       const res = await fetch('/api/admin-driver-offers', {
@@ -112,7 +113,7 @@ function LinkForm({ orderID, driver, disabled }: Props) {
   /** 다른 기기에서 기사나 예약을 바꿨을 수 있어, 누를 때마다 서버에서 지금 보낼 글을 새로 받아 복사한다. */
   const copy = async () => {
     if (!made || !user || busy || disabled) return;
-    setBusy(true); setError(''); setCopied(''); setByHand(false);
+    setBusy(true); setError(''); setCopied('');
     let fresh = '';
     let why = '지금 배차를 확인하지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.';
     const ask = async () => {
@@ -136,10 +137,10 @@ function LinkForm({ orderID, driver, disabled }: Props) {
     if (!open.current) return;
     setBusy(false);
     if (!fresh) { setError(why); return; }
-    const changed = fresh === made.text ? '' : '예약 내용이 바뀌어 글을 새로 고쳤습니다. ';
     setMade({ ...made, text: fresh });
-    setByHand(!copiedNow);
-    setCopied(changed + (copiedNow ? '복사했습니다. 카카오톡에 붙여 보내 주세요.' : '복사하지 못했습니다. 위의 글을 길게 눌러 복사해 주세요.'));
+    // 링크를 화면에 꺼내 손으로 복사하게 하지 않는다 — 그 뒤에 기사가 바뀌어도 앞 기사님의 링크가 남아 있게 된다
+    if (!copiedNow) { setError('복사하지 못했습니다. 브라우저에서 복사를 허용한 뒤 글 복사를 다시 눌러 주세요.'); return; }
+    setCopied(`${fresh === made.text ? '' : '예약 내용이 바뀌어 글을 새로 고쳤습니다. '}복사했습니다. 카카오톡에 붙여 보내 주세요.`);
   };
 
   return (
@@ -157,7 +158,7 @@ function LinkForm({ orderID, driver, disabled }: Props) {
           {guest.texts.map((item) => (
             <label key={item.key} className="flex min-h-[44px] items-start gap-3 py-1 text-sm leading-6 text-gray-200">
               <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-emerald-500" checked={guest.okay.includes(item.key)}
-                onChange={(e) => { setGuest({ ...guest, okay: e.target.checked ? [...guest.okay, item.key] : guest.okay.filter((key) => key !== item.key) }); setMade(null); setCopied(''); }} />
+                onChange={(e) => { if (e.target.checked) turnedOff.delete(item.key); else turnedOff.add(item.key); setGuest({ ...guest, okay: e.target.checked ? [...guest.okay, item.key] : guest.okay.filter((key) => key !== item.key) }); setMade(null); setCopied(''); }} />
               <span className="min-w-0 break-words"><b className="text-white">{item.label}</b> {item.text}{item.price && <span className="block text-amber-200">금액이 섞인 것 같습니다. 확인해 주세요.</span>}</span>
             </label>
           ))}
@@ -172,7 +173,7 @@ function LinkForm({ orderID, driver, disabled }: Props) {
       </button>
       {made && (
         <div className="space-y-2">
-          <textarea readOnly rows={6} aria-label="기사님께 보낼 글" value={`${made.text}\n${byHand ? made.url : '(링크는 복사할 때 들어갑니다)'}`} onFocus={(e) => e.target.select()} className={`${INPUT} text-sm`} />
+          <textarea readOnly rows={6} aria-label="기사님께 보낼 글" value={`${made.text}\n(링크는 복사할 때 들어갑니다)`} className={`${INPUT} text-sm`} />
           <p className="text-[13px] leading-5 text-slate-300">아직 아무에게도 보내지 않았습니다. {made.name.trim()} 기사님께만 보내 주세요. {made.until}까지 수락할 수 있습니다.</p>
           <button type="button" onClick={copy} disabled={busy || disabled} className="min-h-[44px] w-full rounded-lg bg-emerald-500 py-3 font-bold text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50">글 복사</button>
           {copied && <p role="status" className="text-[13px] leading-5 text-emerald-200">{copied}</p>}

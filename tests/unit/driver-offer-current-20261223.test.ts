@@ -20,6 +20,10 @@ it('그대로면 지금 예약 내용으로 글을 준다. 앞서 보낸 텔레�
   expect(await ask({ ...BOOKING, tourDate: '2027-01-16', dispatchStatus: 'rejected', dispatchedAt: at(NOW - 60_000) }, { a: OFFER, b: { ...OFFER, driverName: '이가짜', sentAtMs: NOW - 1 } })).toContain('2027-01-16');
 });
 
+it('여러 날 운행도 첫날이 그대로면 마지막 날까지 적힌 글을 준다', async () => {
+  expect(await ask(BOOKING, { a: { ...OFFER, extraDays: 2, firstDay: '2027-01-15' } })).toContain('2027-01-15 ~ 2027-01-17');
+});
+
 it.each<[string, any, Record<string, any>, number?, string?]>([
   ['다른 기기에서 텔레그램으로 다른 기사님께 보냈다', { ...BOOKING, dispatchStatus: 'sent', dispatchedAt: at(NOW + 1_000) }, { a: OFFER }],
   ['다른 기기에서 다른 기사님 링크를 만들었다', BOOKING, { a: OFFER, b: { ...OFFER, driverName: '이가짜', sentAtMs: NOW + 1_000 } }],
@@ -29,6 +33,7 @@ it.each<[string, any, Record<string, any>, number?, string?]>([
   ['취소됐다', { ...BOOKING, status: 'CANCELLED' }, { a: OFFER }],
   ['답할 시간이 지났다', BOOKING, { a: OFFER }, NOW + 1_800_001],
   ['없는 링크다', BOOKING, { a: OFFER }, NOW, 'zzz'],
+  ['여러 날 운행의 첫날이 바뀌어 적어 둔 마지막 날과 어긋난다', { ...BOOKING, tourDate: '2027-01-16' }, { a: { ...OFFER, extraDays: 2, firstDay: '2027-01-15' } }],
   ['예약이 지워졌다', null, { a: OFFER }],
 ])('보내면 안 된다: %s', async (_why, booking, offers, nowMs, offerId) => {
   expect(await ask(booking, offers, nowMs, offerId)).toBe('');
