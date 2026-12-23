@@ -11,7 +11,6 @@ import android.Manifest;
 import android.app.Application;
 import android.app.Notification;
 import android.app.NotificationManager;
-import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import com.google.firebase.FirebaseApp;
@@ -36,6 +35,7 @@ public final class OwnerAlertsTest {
   private Application app;
   private NotificationManager manager;
   private OwnerMessagingService service;
+  private ActivityController<OwnerLauncherActivity> opened;
 
   @Before
   public void setUp() {
@@ -46,6 +46,7 @@ public final class OwnerAlertsTest {
 
   @After
   public void tearDown() {
+    close();
     for (FirebaseApp firebase : FirebaseApp.getApps(app)) firebase.delete();
   }
 
@@ -124,16 +125,24 @@ public final class OwnerAlertsTest {
     assertTrue(OwnerPush.linkPage(app).toString().endsWith("&alerts=off"));
   }
 
-  private static ActivityController<OwnerLauncherActivity> open(Context context, Uri data) {
-    Intent intent = new Intent(context, OwnerLauncherActivity.class).setAction(Intent.ACTION_MAIN)
+  /** The browser helper counts living launch screens, so one is closed before the next opens, as on a phone. */
+  private void close() {
+    if (opened != null) opened.destroy();
+    opened = null;
+  }
+
+  private OwnerLauncherActivity open(Uri data) {
+    close();
+    Intent intent = new Intent(app, OwnerLauncherActivity.class).setAction(Intent.ACTION_MAIN)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); // As the home screen and our own notification do.
     if (data != null) intent.setData(data);
-    return Robolectric.buildActivity(OwnerLauncherActivity.class, intent).create();
+    opened = Robolectric.buildActivity(OwnerLauncherActivity.class, intent).create();
+    return opened.get();
   }
 
   @Test
   public void withoutFirebaseValuesTheAppOpensAsBeforeAndAsksNothing() {
-    OwnerLauncherActivity activity = open(app, null).get();
+    OwnerLauncherActivity activity = open(null);
     assertNull(shadowOf(activity).getLastRequestedPermission());
     assertEquals("https://cocotripkr.com/admin/ai-center", activity.getLaunchingUrl().toString());
   }
@@ -142,7 +151,7 @@ public final class OwnerAlertsTest {
   public void anUnlinkedPhoneAsksForAlertsOnceThenOpensTheLinkPage() {
     configureFirebase();
     service.onRegistered(ID);
-    OwnerLauncherActivity activity = open(app, null).get();
+    OwnerLauncherActivity activity = open(null);
     assertEquals(Manifest.permission.POST_NOTIFICATIONS, shadowOf(activity).getLastRequestedPermission().requestedPermissions[0]);
     assertEquals("/admin/owner-app", activity.getLaunchingUrl().getPath());
   }
@@ -151,10 +160,10 @@ public final class OwnerAlertsTest {
   public void aLinkedPhoneAndADirectAddressOpenAsBefore() {
     configureFirebase();
     service.onRegistered(ID);
-    OwnerLauncherActivity direct = open(app, Uri.parse("https://cocotripkr.com/admin/sales")).get();
+    OwnerLauncherActivity direct = open(Uri.parse("https://cocotripkr.com/admin/sales"));
     assertEquals("https://cocotripkr.com/admin/sales", direct.getLaunchingUrl().toString());
     OwnerPush.markLinked(app);
-    OwnerLauncherActivity normal = open(app, null).get();
+    OwnerLauncherActivity normal = open(null);
     assertNull(shadowOf(normal).getLastRequestedPermission());
     assertEquals("https://cocotripkr.com/admin/ai-center", normal.getLaunchingUrl().toString());
   }
