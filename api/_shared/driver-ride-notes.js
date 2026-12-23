@@ -11,7 +11,8 @@ import { dispatchArea } from './dispatch-area.js';
 import { customerDropoffLabel } from './place-labels.js';
 import { bookingGuestName, cleanContactName, cleanPickupText } from './booking-contact.js';
 
-const FLIGHT = /^[A-Z0-9]{2,3}[ -]?\d{1,4}[A-Z]?$/i;
+// 숫자뿐이거나(654321) 돈 단위로 시작하는(USD 451) 글은 편명이 아니다. 편명 칸에 적힌 결제금액이 나가지 않게.
+const FLIGHT = /^(?!(?:KRW|USD|EUR|JPY|CNY|RMB|TWD|HKD|SGD|GBP|AUD|WON|W)[ -]?\d)(?:[A-Z]{2,3}|[A-Z]\d|\d[A-Z])[ -]?\d{1,4}[A-Z]?$/i;
 const VEHICLES = { staria: '스타리아', staria_9: '스타리아 9인승', sprinter: '스프린터', bus: '버스' };
 const LANGS = { EN: '영어', KO: '한국어', JA: '일본어', ZH: '중국어' };
 const ADD_ONS = {

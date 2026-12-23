@@ -45,8 +45,8 @@ button,a.call{display:flex;align-items:center;justify-content:center;width:100%;
 button:disabled{opacity:.55}
 button:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .who{display:block;font-size:17px;font-weight:700;margin:0 0 6px}
-.code{display:block;width:100%;min-height:56px;border:1px solid #9aa5b8;border-radius:12px;background:#fff;color:var(--ink);font:inherit;font-size:24px;font-weight:700;letter-spacing:.3em;text-align:center;margin:0 0 12px}
-.code:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.phone{display:block;width:100%;min-height:56px;border:1px solid #9aa5b8;border-radius:12px;background:#fff;color:var(--ink);font:inherit;font-size:24px;font-weight:700;letter-spacing:.04em;text-align:center;margin:0 0 12px}
+.phone:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .note{background:#fff7db;border:1px solid #f0d98a;border-radius:12px;padding:12px 14px;margin:0 0 16px;font-size:17px}
 .bad{background:#fdecea;border-color:#efb8b3;color:var(--stop)}
 .fine{font-size:15px;color:var(--soft);margin:0 0 8px}
@@ -63,9 +63,13 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offse
 (function(){
 'use strict';
 var view=document.getElementById('view'),busy=false,timer=0,last=null,turn=0,leftText=null,typed='';
-// 본인 번호 뒤 4자리. 한 번 맞으면 이 폰에 적어 두어 다음 배차부터 저절로 채워진다.
-function myCode(value){
-  try{if(value)localStorage.setItem('cocotrip_driver_code',value);else return localStorage.getItem('cocotrip_driver_code')||'';}catch(e){}
+var closeAt=0,okAt=0,STALE=600000;
+// 본인 휴대폰 번호. 한 번 맞으면 이 폰에 이름과 함께 적어 두고, 같은 기사님 링크에서만 저절로 채운다(다른 분의 링크에는 채우지 않는다).
+function myPhone(name,value){
+  try{
+    if(value)localStorage.setItem('cocotrip_driver_phone',JSON.stringify({name:name,phone:value}));
+    else{var saved=JSON.parse(localStorage.getItem('cocotrip_driver_phone')||'{}');return saved.name===name&&saved.phone||'';}
+  }catch(e){}
   return '';
 }
 function read(){var m=/(?:^#|&)t=([A-Za-z0-9_-]+)/.exec(location.hash);return m?m[1]:'';}
@@ -130,25 +134,38 @@ function left(ms){
   var m=Math.max(1,Math.ceil(ms/60000));
   return (m>=60?Math.floor(m/60)+'시간 '+(m%60?m%60+'분 ':''):m+'분 ')+'안에 눌러 주세요.';
 }
-function codeBox(){
-  var label=el('label','who','본인 휴대폰 번호 뒤 4자리'),input=el('input','code');
-  input.id='code';label.htmlFor='code';input.type='text';input.inputMode='numeric';input.maxLength=4;input.autocomplete='off';
-  input.value=typed||myCode();typed=input.value;
+function phoneBox(name){
+  var label=el('label','who','본인 휴대폰 번호'),input=el('input','phone');
+  input.id='phone';label.htmlFor='phone';input.type='tel';input.inputMode='numeric';input.maxLength=20;input.autocomplete='off';input.placeholder='01012345678';
+  input.value=typed||myPhone(name);typed=input.value;
   input.oninput=function(){typed=input.value=input.value.replace(/[^0-9]/g,'');};
   view.appendChild(label);view.appendChild(input);
 }
-function again(){clearTimeout(timer);if(last&&(last.state==='open'||last.state==='accepted'))timer=setTimeout(function(){if(!document.hidden)send('view',true);},last.state==='open'?Math.min(last.msLeft+500,60000):60000);}
-function same(a,b){function k(r){var c={};for(var i in r)if(i!=='msLeft'&&i!=='notice')c[i]=r[i];return JSON.stringify(c);}return !!a&&k(a)===k(b);}
+function live(){return !!last&&(last.state==='open'||last.state==='accepted'||last.state==='covered');}
+// 손님 정보를 언제까지 보일지는 통신이 끊겨도 이 화면이 지킨다: 열람 기한이 지나면 닫고, 10분 넘게 서버에 확인하지 못하면 가린다.
+function guard(){
+  if(!last||last.state!=='accepted'||busy)return;
+  if(Date.now()>=closeAt)render({state:'ended'});
+  else if(Date.now()-okAt>=STALE)render({state:'covered'});
+}
+function again(){
+  clearTimeout(timer);guard();if(!live())return;
+  var wait=last.state==='open'?Math.min(last.msLeft+500,60000):last.state==='accepted'?Math.max(500,Math.min(60000,closeAt-Date.now(),okAt+STALE-Date.now())):60000;
+  timer=setTimeout(function(){guard();if(document.hidden)again();else if(live())send('view',true);},wait);
+}
+// 닫아 두었던 화면을 다시 열 때: 오래됐으면 먼저 가리고 확인한다
+function resume(){if(document.hidden)return;guard();if(live())send('view',true);}
+function same(a,b){function k(r){var c={};for(var i in r)if(i!=='msLeft'&&i!=='closesInMs'&&i!=='notice')c[i]=r[i];return JSON.stringify(c);}return !!a&&k(a)===k(b);}
 function render(r){
   last=r;leftText=null;var s=r.state,head;
   if(s==='open'){
     head=put('새 배차 요청',r.driverName+' 기사님께 온 배차예요. 먼저 수락한 한 분으로 정해져요.');
-    if(r.notice==='code')note('본인 휴대폰 번호 뒤 4자리를 적어 주세요.',true);
-    if(r.notice==='wrong_code')note('번호가 맞지 않아요. '+r.driverName+' 기사님이 아니면 이 링크로는 답할 수 없어요. 운영자에게 알려 주세요.',true);
+    if(r.notice==='phone')note('본인 휴대폰 번호를 적어 주세요.',true);
+    if(r.notice==='wrong_phone')note('번호가 맞지 않아요. '+r.driverName+' 기사님이 아니면 이 링크로는 답할 수 없어요. 운영자에게 알려 주세요.',true);
     if(r.notice==='changed')note('방금 예약 내용이 바뀌었어요. 다시 보고 눌러 주세요.',true);
     if(r.notice==='device')note('이 창에서는 수락할 수 없어요. 다른 브라우저로 열어 주세요.',true);
     pay(r.payKrw);summary(r.summary);
-    leftText=el('p','fine',left(r.msLeft));view.appendChild(leftText);codeBox();
+    leftText=el('p','fine',left(r.msLeft));view.appendChild(leftText);phoneBox(r.driverName);
     action('수락하기','go','accept');action('이번엔 어려워요','no','reject');
     view.appendChild(el('p','fine','호텔 이름과 손님 연락처는 수락하면 보여요.'));
   }else if(s==='accepted'){
@@ -165,6 +182,9 @@ function render(r){
     var tel=(d.phone||'').replace(/[^0-9+]/g,'');
     if(tel){var a=el('a','call','손님께 전화하기');a.href='tel:'+tel;view.appendChild(a);}
     view.appendChild(el('p','fine','못 가게 되면 운영자에게 바로 연락해 주세요. 손님 정보는 운행에만 쓰고 다른 곳에 옮기지 말아 주세요.'));
+  }else if(s==='covered'){
+    head=put('손님 정보를 잠시 가렸어요','오래 확인하지 못했어요. 통신이 연결되면 바로 다시 보여요.');
+    action('다시 확인하기','go','view');
   }else{
     var text={
       taken:['다른 기사님이 먼저 수락했어요','이번 배차는 마감됐어요. 확인해 주셔서 고마워요.'],
@@ -183,23 +203,23 @@ function render(r){
   }
   return head;
 }
-// quiet = 저절로 다시 확인. 화면을 막지 않고, 통신이 끊기면 보던 화면을 그대로 둔다(운행 중에 주소가 사라지지 않게).
+// quiet = 저절로 다시 확인. 화면을 막지 않고, 통신이 잠깐 끊기면 보던 화면을 그대로 둔다(운행 중에 주소가 사라지지 않게). 길어지면 guard 가 가린다.
 function send(what,quiet){
   if(busy)return;
   if(!quiet){
-    if(what!=='view'&&!/^[0-9]{4}$/.test(typed)){last.notice='code';render(last).focus();again();return;}
+    if(what!=='view'&&!/^(82)?0?1[0-9]{8,9}$/.test(typed)){last.notice='phone';render(last).focus();again();return;}
     busy=true;view.querySelectorAll('button').forEach(function(b){b.disabled=true;});
   }
   var mine=++turn;clearTimeout(timer);
   var stop=new AbortController(),limit=setTimeout(function(){stop.abort();},15000);
   fetch('/api/driver-offer',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',signal:stop.signal,
-    body:JSON.stringify({action:what,token:token,device:device(),seen:last&&last.seen||'',code:what==='view'?'':typed})})
+    body:JSON.stringify({action:what,token:token,device:device(),seen:last&&last.seen||'',phone:what==='view'?'':typed})})
   .then(function(res){return res.json();})
   .then(function(body){
     if(mine!==turn)return; // 그 사이 다른 단추를 눌렀거나 다른 링크를 열었다
     if(!body.ok)throw new Error('failed');
-    var r=body.data;busy=false;
-    if(what!=='view'&&(r.state==='accepted'||r.state==='rejected'))myCode(typed);
+    var r=body.data;busy=false;okAt=Date.now();closeAt=okAt+(r.closesInMs||0);
+    if(what!=='view'&&(r.state==='accepted'||r.state==='rejected'))myPhone(last&&last.driverName||r.driverName,typed);
     if(quiet&&same(last,r)){last.msLeft=r.msLeft;if(leftText)leftText.textContent=left(r.msLeft);}
     else{var head=render(r);if(what!=='view')head.focus();}
     again();
@@ -214,8 +234,9 @@ function send(what,quiet){
   })
   .then(function(){clearTimeout(limit);});
 }
-window.addEventListener('hashchange',function(){token=read();memory='';last=null;busy=false;turn++;send('view');});
-document.addEventListener('visibilitychange',function(){if(!document.hidden&&last&&(last.state==='open'||last.state==='accepted'))send('view',true);});
+window.addEventListener('hashchange',function(){token=read();memory='';last=null;busy=false;typed='';turn++;send('view');});
+document.addEventListener('visibilitychange',resume);
+window.addEventListener('pageshow',function(e){if(e.persisted)resume();});
 send('view');
 })();
 </script>

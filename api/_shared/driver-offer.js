@@ -6,7 +6,7 @@
  * 규칙
  *   - 링크를 여는 것(view)은 아무것도 바꾸지 않는다. 바꾸는 것은 accept·reject 뿐이다.
  *   - 수락 전: 날짜·시간·인원·지역 이름만(운영자 2026-12-23 "지역명은 있어야 돼"). 손님 이름·연락처·호텔·메모는 응답에 넣지 않는다.
- *   - 답(수락·거절)은 그 기사님만: 링크를 다른 기사님께 잘못 보내도 배정과 손님 정보가 넘어가지 않게 본인 휴대폰 번호 뒤 4자리를 맞춰 본다.
+ *   - 답(수락·거절)은 그 기사님만: 링크를 다른 기사님께 잘못 보내도 배정과 손님 정보가 넘어가지 않게 본인 휴대폰 번호 전체를 맞춰 본다(뒤 4자리는 다른 기사님과 겹칠 수 있다).
  *     번호는 저장하지 않고 링크 열쇠와 섞은 해시만 둔다(열쇠가 없으면 되짚을 수 없다). 다섯 번 틀리면 잠근다.
  *   - 수락 뒤: 수락한 폰에서만 운행 정보가 보인다(폰이 만든 열쇠의 해시를 수락할 때 묶는다). 손님이 적은 자유 글은 보내지 않는다(driver-ride-notes.js).
  *   - 여러 날 운행의 마지막 날은 운영자가 링크를 만들 때 정한다. 메모 글로 열람·보관 기한이 늘어나지 않는다.
@@ -33,15 +33,20 @@ export const OFFER_MINUTES = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** 운행이 끝난 뒤 이만큼 지나면 화면에서 손님 정보가 사라지고 링크 기록도 지운다(처리방침의 1개월보다 짧다). */
 const KEEP_AFTER_TOUR_MS = 7 * DAY_MS;
-const MAX_WRONG_CODES = 5;
+const MAX_WRONG_PHONES = 5;
 const MAX_TRIP_DAYS = 30;
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 const str = (value) => (typeof value === 'string' ? value.trim() : '');
 const lower = (value) => str(value).toLowerCase();
-/** 기사님 번호 뒤 4자리를 이 링크 열쇠와 섞은 값 */
-const codeHashOf = (token, code) => sha256(`${token}:${code}`);
+/** 국내 휴대폰 번호를 숫자만으로 맞춘다: "+82 10-…"·"010-…"·"10…" → "010…". 아니면 ''. */
+const mobileOf = (value) => {
+  const digits = String(value || '').replace(/\D/g, '').replace(/^82(?=0?1)/, '').replace(/^(?=1\d{8,9}$)/, '0');
+  return /^01\d{8,9}$/.test(digits) ? digits : '';
+};
+/** 기사님 번호를 이 링크 열쇠와 섞은 값 */
+const phoneHashOf = (token, mobile) => sha256(`${token}:${mobile}`);
 export const isOfferSecret = (value) => typeof value === 'string' && TOKEN_RE.test(value);
 
 /** 'open' = 기사님께 보내도 되는 예약. 모르는 상태는 보내지 않는다. ponytail: #1629 의 bookingState().canDispatch 가 들어오면 그걸 쓴다. */
@@ -125,29 +130,38 @@ export function offerDetails(raw) {
 /** 날짜가 앞당겨져도 보관 기한을 넘기지 않게 하루에 한 번은 예약을 다시 본다. */
 const nextCheckMs = (booking, extraDays, nowMs) => Math.min(nowMs + DAY_MS, deleteDueMs(booking, extraDays));
 
+const millis = (at) => (at && typeof at.toMillis === 'function' ? at.toMillis() : String(at || ''));
+/** 지금 확정된 배차를 가리키는 값. 정해진 배차가 없으면 ''. 운영자가 본 그 배차만 풀게 한다. */
+export const dispatchKey = (booking) => (booking.dispatchStatus === 'accepted'
+  ? sha256(JSON.stringify([booking.dispatchOfferId || '', booking.driver || '', booking.dispatchedDriverId || '', millis(booking.acceptedAt)])).slice(0, 24)
+  : '');
+
 /**
  * 기사님마다 링크 하나. 아무에게도 보내지 않고, 예약 문서도 바꾸지 않는다.
- * 다만 replace = true 면 이미 정해진 배차를 풀고 새로 보낸다(기사님이 못 가게 됐거나 폰을 바꿨을 때). 앞 기사님 화면은 바로 닫힌다.
- * @param {{ db: any, FieldValue: any, orderID: string, drivers: { name: string, phone: string, vehicle?: string, chatId?: string }[], payKrw: number, lastDay?: string, replace?: boolean, minutes?: number, origin: string, nowMs?: number }} args
+ * 다만 replace = 풀려는 배차의 dispatchKey 면 그 배차를 풀고 새로 보낸다(기사님이 못 가게 됐거나 폰을 바꿨을 때). 앞 기사님 화면은 바로 닫힌다.
+ * 그 사이 배차가 바뀌었거나 같은 요청이 두 번 오면 DISPATCH_CHANGED — 새로 확정된 기사님을 지우지 않는다.
+ * @param {{ db: any, FieldValue: any, orderID: string, drivers: { name: string, phone: string, vehicle?: string, chatId?: string }[], payKrw: number, lastDay?: string, replace?: string, minutes?: number, origin: string, nowMs?: number }} args
  */
-export async function createDriverOffers({ db, FieldValue, orderID, drivers, payKrw, lastDay = '', replace = false, minutes = OFFER_MINUTES, origin, nowMs = Date.now() }) {
+export async function createDriverOffers({ db, FieldValue, orderID, drivers, payKrw, lastDay = '', replace = '', minutes = OFFER_MINUTES, origin, nowMs = Date.now() }) {
   const people = (Array.isArray(drivers) ? drivers : []).map((d) => ({
     name: str(d && d.name).normalize('NFC').replace(/[\p{C}<>]/gu, '').slice(0, 40).trim(),
-    code: String((d && d.phone) || '').replace(/\D/g, '').slice(-4),
+    mobile: mobileOf(d && d.phone),
     vehicle: str(d && d.vehicle).slice(0, 60),
     chatId: /^\d{1,20}$/.test(String((d && d.chatId) || '')) ? String(d.chatId) : '',
   }));
   if (!str(orderID) || String(orderID).includes('/')) return { ok: false, code: 'MISSING_ORDER_ID' };
   if (!people.length || people.length > 20 || people.some((d) => !d.name)) return { ok: false, code: 'INVALID_DRIVERS' };
   if (new Set(people.map((d) => d.name)).size !== people.length) return { ok: false, code: 'DUPLICATE_DRIVERS' };
-  if (people.some((d) => d.code.length !== 4)) return { ok: false, code: 'DRIVER_PHONE_REQUIRED' };
+  if (people.some((d) => !d.mobile)) return { ok: false, code: 'DRIVER_PHONE_REQUIRED' };
+  if (new Set(people.map((d) => d.mobile)).size !== people.length) return { ok: false, code: 'DUPLICATE_PHONES' };
   if (!Number.isInteger(minutes) || minutes < 5 || minutes > 24 * 60) return { ok: false, code: 'INVALID_MINUTES' };
   if (!validPayKrw(payKrw)) return { ok: false, code: 'PAY_REQUIRED' };
 
   const bookingRef = db.collection('bookings').doc(String(orderID));
   const sentBefore = db.collection(DRIVER_OFFERS).where('orderID', '==', String(orderID));
+  const telegramBefore = db.collection('dispatch_messages').where('orderID', '==', String(orderID));
   return db.runTransaction(async (tx) => {
-    const [snap, before] = [await tx.get(bookingRef), await tx.get(sentBefore)];
+    const [snap, before, telegram] = [await tx.get(bookingRef), await tx.get(sentBefore), await tx.get(telegramBefore)];
     if (!snap.exists) return { ok: false, code: 'NOT_FOUND' };
     const booking = snap.data();
     // 여러 날 상품은 마지막 날을 운영자가 적는다. 비운 채 보내면 둘째 날부터 기사님 화면이 닫힌다.
@@ -155,23 +169,27 @@ export async function createDriverOffers({ db, FieldValue, orderID, drivers, pay
     const extraDays = lastDay ? (Date.parse(isCalendarDate(lastDay) ? lastDay : '') - Date.parse(booking.tourDate)) / DAY_MS : 0;
     if (!Number.isInteger(extraDays) || extraDays < 0 || extraDays > MAX_TRIP_DAYS) return { ok: false, code: 'INVALID_LAST_DAY' };
     if (bookingGate(booking, extraDays, nowMs) !== 'open') return { ok: false, code: 'NOT_DISPATCHABLE' };
-    if (booking.dispatchStatus === 'accepted') {
-      if (replace !== true) return { ok: false, code: 'ALREADY_ACCEPTED' };
+    if (booking.dispatchStatus === 'accepted' && !replace) return { ok: false, code: 'ALREADY_ACCEPTED' };
+    if (replace && replace !== dispatchKey(booking)) return { ok: false, code: 'DISPATCH_CHANGED' };
+    if (replace) {
       const gone = FieldValue.delete();
       tx.update(bookingRef, {
         dispatchStatus: gone, dispatchOfferId: gone, dispatchedDriverId: gone, driverChatId: gone, acceptedAt: gone,
-        driver: '', driverName: '', driverVehicle: '', updatedAt: FieldValue.serverTimestamp(),
+        driver: '', driverName: '', driverVehicle: '', dispatchReleasedAtMs: nowMs, updatedAt: FieldValue.serverTimestamp(),
       });
       // 앞 기사님이 수락한 금액은 지우지 않고, 풀린 때만 적는다
       if (booking.dispatchOfferId) tx.set(db.collection(DRIVER_PAY_RECORDS).doc(booking.dispatchOfferId), { releasedAtMs: nowMs }, { merge: true });
+      // 앞 차수에 보낸 텔레그램 요청도 닫는다. 아직 답하지 않은 글로 옛 배차를 수락하지 못하게.
+      for (const doc of telegram.docs) if (doc.data().status === 'sent') tx.update(doc.ref, { status: 'expired', respondedAt: FieldValue.serverTimestamp() });
     }
     const expiresAtMs = nowMs + minutes * 60_000;
     const { date, lastDay: until, time, from, to } = offerSummary(booking, extraDays);
     const route = from && to ? `${from} → ${to}` : from || to;
-    // 금액을 고쳐 다시 보내면 옛 금액 링크로는 수락되지 않는다
+    // 금액을 고쳐 다시 보내면 그 기사님의 옛 링크로는 수락되지 않는다. 배차를 풀 때는 앞 차수의 링크를 누구 것이든 모두 닫는다.
     for (const doc of before.docs) {
       const old = doc.data();
-      if (old.status === 'sent' && people.some((d) => d.name === old.driverName)) tx.update(doc.ref, { status: 'replaced', openUntilMs: FieldValue.delete() });
+      const again = people.some((d) => d.name === old.driverName);
+      if (old.status === 'sent' && (again || replace)) tx.update(doc.ref, { status: again ? 'replaced' : 'taken', openUntilMs: FieldValue.delete() });
     }
     const offers = people.map((driver) => {
       const token = randomBytes(32).toString('base64url');
@@ -180,7 +198,7 @@ export async function createDriverOffers({ db, FieldValue, orderID, drivers, pay
         driverName: driver.name,
         driverVehicle: driver.vehicle,
         driverChatId: driver.chatId ? Number(driver.chatId) : null,
-        codeHash: codeHashOf(token, driver.code),
+        phoneHash: phoneHashOf(token, driver.mobile),
         payKrw,
         extraDays,
         status: 'sent',
@@ -206,11 +224,13 @@ function describe({ offer, offerId, booking, deviceHash, nowMs }) {
     const mine = booking.dispatchStatus === 'accepted' && booking.dispatchOfferId === offerId && booking.driver === driverName;
     if (!mine) return { state: 'reassigned' };
     if (!deviceHash || deviceHash !== offer.deviceHash) return { state: 'other_device' };
-    return { state: 'accepted', driverName, payKrw, summary: offerSummary(booking, extraDays), details: offerDetails(booking), changedAfter: offer.acceptedKey !== acceptedKeyOf(booking, offer, offerId) };
+    return { state: 'accepted', driverName, payKrw, summary: offerSummary(booking, extraDays), details: offerDetails(booking), changedAfter: offer.acceptedKey !== acceptedKeyOf(booking, offer, offerId), closesInMs: deleteDueMs(booking, extraDays) - nowMs };
   }
   if (offer.status === 'rejected' || offer.status === 'locked') return { state: offer.status };
   if (gate !== 'open') return { state: gate };
-  if (booking.dispatchStatus === 'accepted' || offer.status === 'taken') return { state: 'taken' };
+  // 배차가 풀리기 전 차수의 링크는 어떤 상태로 남아 있어도 수락되지 않는다
+  const oldRound = offer.sentAtMs < (booking.dispatchReleasedAtMs || 0) && offer.status !== 'replaced';
+  if (booking.dispatchStatus === 'accepted' || offer.status === 'taken' || oldRound) return { state: 'taken' };
   if (offer.status === 'replaced') return { state: 'replaced' };
   if (offer.status !== 'sent' || nowMs >= offer.expiresAtMs) return { state: 'expired' };
   return { state: 'open', driverName, payKrw, summary: offerSummary(booking, extraDays), seen: seenKey(booking, offer, offerId), msLeft: offer.expiresAtMs - nowMs };
@@ -221,7 +241,7 @@ function describe({ offer, offerId, booking, deviceHash, nowMs }) {
  * @returns {Promise<{ result: object, changed: '' | 'accepted' | 'rejected' | 'locked', nobody?: boolean, offer?: object }>}
  *   changed = 이번 요청으로 바뀐 것(운영자 알림용), nobody = 답할 수 있는 기사님이 이제 한 분도 없다
  */
-export async function handleDriverOffer({ db, FieldValue, action, token, device, seen, code, nowMs = Date.now() }) {
+export async function handleDriverOffer({ db, FieldValue, action, token, device, seen, phone, nowMs = Date.now() }) {
   if (!isOfferSecret(token)) return { result: { state: 'invalid' }, changed: '' };
   const offerId = sha256(token);
   const offers = db.collection(DRIVER_OFFERS);
@@ -238,18 +258,19 @@ export async function handleDriverOffer({ db, FieldValue, action, token, device,
     const now = describe({ offer, offerId, booking, deviceHash, nowMs });
     if (now.state !== 'open' || (action !== 'accept' && action !== 'reject')) return { result: now, changed: '' };
 
-    if (!/^\d{4}$/.test(String(code || ''))) return { result: { ...now, notice: 'code' }, changed: '' };
+    const mobile = mobileOf(phone);
+    if (!mobile) return { result: { ...now, notice: 'phone' }, changed: '' };
     const others = (await tx.get(offers.where('orderID', '==', offer.orderID))).docs.filter((doc) => doc.id !== offerId && doc.data().status === 'sent');
     const nobody = !others.some((doc) => doc.data().expiresAtMs > nowMs);
     const close = (status) => ({ status, respondedAtMs: nowMs, openUntilMs: FieldValue.delete() });
 
-    if (codeHashOf(token, code) !== offer.codeHash) {
-      const wrongCodes = (offer.wrongCodes || 0) + 1;
-      if (wrongCodes < MAX_WRONG_CODES) {
-        tx.update(offerRef, { wrongCodes });
-        return { result: { ...now, notice: 'wrong_code' }, changed: '' };
+    if (phoneHashOf(token, mobile) !== offer.phoneHash) {
+      const wrongPhones = (offer.wrongPhones || 0) + 1;
+      if (wrongPhones < MAX_WRONG_PHONES) {
+        tx.update(offerRef, { wrongPhones });
+        return { result: { ...now, notice: 'wrong_phone' }, changed: '' };
       }
-      tx.update(offerRef, { wrongCodes, ...close('locked') });
+      tx.update(offerRef, { wrongPhones, ...close('locked') });
       return { result: { state: 'locked' }, changed: 'locked', nobody, offer };
     }
     if (action === 'reject') {

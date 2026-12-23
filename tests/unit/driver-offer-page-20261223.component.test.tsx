@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { driverOfferPage } from '../../api/_shared/driver-offer-page.js';
 
 const OPEN = { state: 'open', driverName: '김가짜', payKrw: 80000, seen: 's1', msLeft: 1_700_000, summary: { date: '2027-01-15', lastDay: '', ask: [], time: '14:30', pax: 4, from: '인천국제공항', to: '서울 명동' } };
-const ACCEPTED = { state: 'accepted', driverName: '김가짜', payKrw: 80000, changedAfter: false, summary: OPEN.summary, details: { product: 'DMZ 파주 투어 (1일)', van: false, missing: [], guest: 'TEST', phone: '+82 10-0000-0000', messenger: '', pickup: '가짜공항', dropoff: '가짜호텔 1층', flight: '', notes: [] } };
+const ACCEPTED = { state: 'accepted', driverName: '김가짜', payKrw: 80000, changedAfter: false, closesInMs: 5 * 86_400_000, summary: OPEN.summary, details: { product: 'DMZ 파주 투어 (1일)', van: false, missing: [], guest: 'TEST', phone: '+82 10-0000-0000', messenger: '', pickup: '가짜공항', dropoff: '가짜호텔 1층', flight: '', notes: [] } };
 type Json = Record<string, unknown>;
 let answers: Json[] = [];
 let sent: Json[] = [];
@@ -26,7 +26,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 const settle = () => vi.advanceTimersByTimeAsync(5);
 const view = () => document.getElementById('view')!;
 const press = async (label: string) => { [...view().querySelectorAll('button')].find((b) => b.textContent === label)!.click(); await settle(); };
-const type = (value: string) => { const box = document.getElementById('code') as HTMLInputElement; box.value = value; box.dispatchEvent(new Event('input')); };
+const type = (value: string) => { const box = document.getElementById('phone') as HTMLInputElement; box.value = value; box.dispatchEvent(new Event('input')); };
 async function open(...list: Json[]) {
   answers = list;
   location.hash = `#t=${'A'.repeat(43)}`;
@@ -45,17 +45,20 @@ it('열면 보기만 하고, 번호 없이 누르면 서버로 보내지 않는�
   expect(view().textContent).toContain('80,000원');
   await press('수락하기');
   expect(sent.length).toBe(1);
-  expect(view().textContent).toContain('뒤 4자리를 적어 주세요');
+  expect(view().textContent).toContain('본인 휴대폰 번호를 적어 주세요');
 });
 
 it('번호를 적고 수락하면 확정 화면이 나오고, 다음 배차에는 번호가 채워져 있다', async () => {
   await open(OPEN, ACCEPTED);
-  type('1234');
+  type('01000001111');
   await press('수락하기');
-  expect(sent[1]).toMatchObject({ action: 'accept', code: '1234', seen: 's1' });
+  expect(sent[1]).toMatchObject({ action: 'accept', phone: '01000001111', seen: 's1' });
   expect(view().textContent).toContain('배차가 확정됐어요');
   await open(OPEN);
-  expect((document.getElementById('code') as HTMLInputElement).value).toBe('1234');
+  expect((document.getElementById('phone') as HTMLInputElement).value).toBe('01000001111');
+  // 다른 기사님께 온 링크에는 채우지 않는다
+  await open({ ...OPEN, driverName: '이가짜' });
+  expect((document.getElementById('phone') as HTMLInputElement).value).toBe('');
 });
 
 it('내리는 곳이 빈 투어는 가는 지역을, 그것도 없으면 물어보라고 보인다', async () => {
@@ -67,11 +70,11 @@ it('내리는 곳이 빈 투어는 가는 지역을, 그것도 없으면 물어�
 });
 
 it('틀린 번호는 폰에 남기지 않는다', async () => {
-  await open(OPEN, { ...OPEN, notice: 'wrong_code' });
-  type('9999');
+  await open(OPEN, { ...OPEN, notice: 'wrong_phone' });
+  type('01099999999');
   await press('수락하기');
   expect(view().textContent).toContain('번호가 맞지 않아요');
-  expect(localStorage.getItem('cocotrip_driver_code')).toBe(null);
+  expect(localStorage.getItem('cocotrip_driver_phone')).toBe(null);
 });
 
 it('수락한 화면은 통신이 끊겨도 주소가 남고, 취소되면 1분 안에 손님 정보가 사라진다', async () => {
@@ -85,19 +88,50 @@ it('수락한 화면은 통신이 끊겨도 주소가 남고, 취소되면 1분 
   expect(document.body.textContent).not.toContain('가짜호텔');
 });
 
+it('10분 넘게 확인하지 못하면 손님 정보를 가리고, 연결되면 다시 보인다', async () => {
+  await open(ACCEPTED);
+  await vi.advanceTimersByTimeAsync(9 * 60_000);
+  expect(view().textContent).toContain('가짜호텔 1층');
+  await vi.advanceTimersByTimeAsync(61_000);
+  expect(view().textContent).toContain('손님 정보를 잠시 가렸어요');
+  expect(document.body.textContent).not.toContain('가짜호텔');
+  answers = [ACCEPTED];
+  await vi.advanceTimersByTimeAsync(61_000);
+  expect(view().textContent).toContain('가짜호텔 1층');
+});
+
+it('통신이 끊긴 채로도 열람 기한이 지나면 손님 정보가 사라진다', async () => {
+  await open({ ...ACCEPTED, closesInMs: 90_000 });
+  await vi.advanceTimersByTimeAsync(80_000);
+  expect(view().textContent).toContain('가짜호텔 1층');
+  await vi.advanceTimersByTimeAsync(11_000);
+  expect(view().textContent).toContain('끝난 운행이에요');
+  expect(document.body.textContent).not.toContain('가짜호텔');
+});
+
+it('오래 닫아 둔 화면을 다시 열면 확인하기 전까지 손님 정보를 가린다', async () => {
+  await open(ACCEPTED);
+  const hide = (value: boolean) => { Object.defineProperty(document, 'hidden', { value, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); };
+  hide(true);
+  vi.setSystemTime(Date.now() + 3 * 3_600_000); // 폰이 자는 동안 시계만 갔다
+  hide(false);
+  expect(view().textContent).toContain('손님 정보를 잠시 가렸어요');
+  expect(document.body.textContent).not.toContain('가짜호텔');
+});
+
 it('저절로 다시 확인해도 적던 번호가 지워지지 않는다', async () => {
   await open(OPEN, { ...OPEN, msLeft: 1_600_000 });
   type('12');
-  const box = document.getElementById('code');
+  const box = document.getElementById('phone');
   await vi.advanceTimersByTimeAsync(60_010);
   expect(sent.length).toBe(2);
-  expect(document.getElementById('code')).toBe(box);
+  expect(document.getElementById('phone')).toBe(box);
   expect((box as HTMLInputElement).value).toBe('12');
 });
 
 it('수락 도중 끊기면 됐다고 하지 않고 다시 확인하게 한다', async () => {
   await open(OPEN);
-  type('1234');
+  type('01000001111');
   await press('수락하기');
   expect(view().textContent).toContain('수락이 됐는지 아직 몰라요');
   answers = [ACCEPTED];
