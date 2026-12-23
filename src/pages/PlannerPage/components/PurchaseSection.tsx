@@ -149,10 +149,11 @@ export function PurchaseSection({
   const isCharterCode = !!couponParam && couponParam.startsWith(CHARTER_PLAN_PERK_CODE_PREFIX);
   const charterPerk = useCharterPlanPerk((couponParam === null || isCharterCode) && !revisionMode && !authLoading && uid ? uid : '', `${couponParam || ''}|${isGeneratingPlan}`); // 쿠폰 화면에 들어올 때마다(뒤로·앞으로 가기 포함), 그리고 일정 만들기가 실패로 끝나면 쿠폰이 되돌아오므로 다시 본다
   // 차터 이용권은 쿠폰 문서만으로는 모른다(예약이 취소됐을 수 있다) → 서버 확인까지 끝나야 0원이다. 일정을 만드는 동안에는 이미 쓴 것이라 다시 따지지 않는다.
-  const couponState: AiCouponPresentation = requestedCoupon.state !== 'available' || !isCharterCode || isGeneratingPlan ? requestedCoupon
+  const passAlive = isCharterCode && charterPerk.passes.some((pass) => pass.code === couponParam);
+  const couponState: AiCouponPresentation = !isCharterCode || isGeneratingPlan || (charterPerk.state === 'idle' && requestedCoupon.state !== 'available') ? requestedCoupon
     : charterPerk.state === 'failed' ? { state: 'error' }
       : charterPerk.state !== 'ready' ? { state: 'loading' }
-        : charterPerk.passes.some((pass) => pass.code === couponParam) ? requestedCoupon : { state: 'unavailable' };
+        : passAlive ? requestedCoupon : { state: 'unavailable' };
   const aiCoupon = couponState.state === 'available' ? couponState.coupon : null;
   const couponBlocked = couponState.state !== 'none' && couponState.state !== 'available';
   const charterPass = charterPerk.passes.find((pass) => pass.maxDays >= days);
@@ -215,11 +216,12 @@ export function PurchaseSection({
   // 결제와 무관(fire-and-forget, 에러는 삼킴). 체크 + 유효 이메일일 때만 마운트당 이메일별
   // 1회 /api/preview-lead 호출. 백엔드는 api/preview-lead.js.
   const [wantsPreviewTips, setWantsPreviewTips] = useState(false);
-  // 2026-12-23: 수신 동의는 체크한 사람 것이다. 회원이 바뀌면 다음 사람 주소로 이어지지 않게 푼다.
-  const [tipsOwner, setTipsOwner] = useState(uid);
-  if (tipsOwner !== uid) {
-    setTipsOwner(uid);
-    if (tipsOwner) setWantsPreviewTips(false);
+  // 2026-12-23: 수신 동의는 체크한 사람 것이다. 계정이 바뀌면(비회원 → 회원 포함) 다음 사람 주소로 이어지지 않게 푼다. null = 로그인 확인 중.
+  const tipsUid = authLoading ? null : uid || '';
+  const [tipsOwner, setTipsOwner] = useState(tipsUid);
+  if (tipsUid !== null && tipsOwner !== tipsUid) {
+    setTipsOwner(tipsUid);
+    if (tipsOwner !== null) setWantsPreviewTips(false);
   }
   const previewLeadSentEmails = useRef<Set<string>>(new Set());
   useEffect(() => {
@@ -436,7 +438,7 @@ export function PurchaseSection({
               <div className="ec-panel-quiet space-y-2" role={couponState.state === 'error' ? 'alert' : 'status'} aria-live="polite">
                 <p className="text-[14px] font-semibold text-ec-ink">
                   {couponState.state === 'loading' ? p.aiCouponChecking
-                    : isCharterCode && days > CHARTER_PLAN_PERK_MAX_DAYS ? perkCopy.tooLong
+                    : passAlive && days > CHARTER_PLAN_PERK_MAX_DAYS ? perkCopy.tooLong
                     : couponState.state === 'review' ? p.aiCouponReviewTitle
                       : couponState.state === 'error' ? p.aiCouponLookupError : p.aiCouponUnavailable}
                 </p>

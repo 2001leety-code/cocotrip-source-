@@ -97,6 +97,11 @@ describe('쿠폰 목록', () => {
   });
 });
 
+it.each(LANGS)('누가 받는지 묻는 글에는 시행일이 있다 (%s)', (lang) => {
+  const copy = charterPlanPerkCopy(lang);
+  for (const text of [copy.planner, copy.wallet]) expect(text).toMatch(/December 23, 2026|2026년 12월 23일|2026年12月23日/);
+});
+
 describe('확인 메일', () => {
   const booking = { bookingRef: 'CT-1', bookedAt: Date.parse('2026-12-23T09:00:00+09:00') as unknown, customerName: 'Alex', product: 'charter_dmz', tourDate: '2026-12-30', paxCount: 2, amountUSD: '10.00' };
   it.each(LANGS)('차터 예약 메일에만 받는 방법·조건·링크가 있다 (%s)', (lang) => {
