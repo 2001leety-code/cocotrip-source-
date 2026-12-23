@@ -230,12 +230,16 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
       };
       for (const stops of [[stay], []]) {
         expect(day('명동', '합성고깃집', {}, stops)).toEqual([false, false]);
-        expect(day('명동', undefined, {}, stops)).toEqual([false, stops.length > 0]);
+        expect(day('명동', undefined, {}, stops)).toEqual([false, false]);
       }
       expect(day('합성고깃집', '합성고깃집')).toEqual([false, false]);
       expect(day('합성고깃집', '합성고깃집', { lodging: { name: '합성호텔' } }, [])).toEqual([false, false]);
       expect(day('명동', '명동')).toEqual([true, true]);
       expect(day('Hotel', 'Hotel')).toEqual([true, true]);
+      // 장소 사이의 길에는 이름이 없다 → 표시가 없으면 그대로 두고, 앞 장소를 지운 표시가 있으면 뺀다.
+      const plain = (extra: object) => show({ stops: [stay, palace, { ...tower, transit_from_prev: { ...odsay, from_label: undefined, ...extra } }] }).stops[2].transit_from_prev;
+      expect(plain({})).toMatchObject({ est_min: 12 });
+      expect(plain({ _stale: true })).toBeUndefined();
       expect(day('롯데 명동', '롯데 명동', { out: { anchor_label: '롯데 명동' } })[0]).toBe(true);
     });
 
