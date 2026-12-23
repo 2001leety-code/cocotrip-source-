@@ -454,10 +454,12 @@ export default async function handler(req, res) {
         e.message = 'The new date must be at least 24 hours away';
         throw e;
       }
-      if (moved.pickupTime && body.acceptStartTime !== startTime) {
+      // 확인한 시각이 있으면 옮긴 뒤의 시각이 꼭 그 시각이어야 한다(확인하는 사이 또 바뀌었거나 원래대로 돌아간 경우 포함).
+      const finalStart = refundStartTime(after);
+      if (body.acceptStartTime ? body.acceptStartTime !== finalStart : moved.pickupTime) {
         const e = changedError('START_TIME_CHANGED');
-        e.message = `On the new date this tour starts at ${startTime}. Please confirm the new time.`;
-        e.startTime = startTime;
+        e.message = `On the new date this tour starts at ${finalStart}. Please confirm the new time.`;
+        e.startTime = finalStart;
         throw e;
       }
       return moved;

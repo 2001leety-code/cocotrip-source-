@@ -438,6 +438,12 @@ export default async function handler(req, res) {
         res.writeHead(409, JSON_CORS);
         return res.end(JSON.stringify(_err('선택하신 시간대를 확인할 수 없습니다. 새로고침 후 다시 시도해주세요.', verifiedSlotPricing.code)));
       }
+      // 2026-12-23: 화면을 연 뒤 운영자가 이 시간대의 시작 시각을 바꿨다 → 손님이 본 시각과 다르게 확정하지 않는다(주문·좌석·돈 모두 아직 없음).
+      const seenStart = hhmm(body.startTime);
+      if (seenStart && verifiedSlotPricing.startTime && seenStart !== verifiedSlotPricing.startTime) {
+        res.writeHead(409, JSON_CORS);
+        return res.end(JSON.stringify(_err(`This time slot now starts at ${verifiedSlotPricing.startTime}. Please refresh the page and choose again.`, 'SLOT_TIME_CHANGED')));
+      }
       krwAmount += verifiedSlotPricing.priceModifierKrw;
     }
     if (!Number.isSafeInteger(krwAmount) || !(krwAmount > 0)) {

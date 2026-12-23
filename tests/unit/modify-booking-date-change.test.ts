@@ -199,6 +199,16 @@ describe('the slot now starts at another time than when it was sold', () => {
     expect(db.__get(PATH)).toMatchObject({ tourDate: TO, refundStartTime: '07:00', pickupTime: '07:00' });
     expect(mailSpy.mock.calls[0][0].booking).toMatchObject({ tourDate: TO, pickupTime: '07:00' });
   });
+  it('the time changes again, or back, while the guest confirms: shown again, nothing written', async () => {
+    for (const now of ['09:30', '20:00']) {
+      seed(now);
+      const before = JSON.stringify(db.__dump());
+      expect(await call(memberChange({ acceptStartTime: '07:00' }), BEARER)).toMatchObject({ statusCode: 409, json: { code: 'START_TIME_CHANGED', startTime: now } });
+      expect(JSON.stringify(db.__dump())).toBe(before);
+      expect((await call(memberChange({ acceptStartTime: now }), BEARER)).statusCode).toBe(200);
+      expect(db.__get(PATH)).toMatchObject({ tourDate: TO, refundStartTime: now });
+    }
+  });
   it('a new date that is too close at the new time is refused, nothing written', async () => {
     seed('07:00');
     vi.useFakeTimers({ toFake: ['Date'] });

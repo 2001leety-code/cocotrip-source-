@@ -293,6 +293,24 @@ describe('createPaypalOrder — 슬롯 바인딩을 주문 스냅샷에 영속�
     expect(acquireCalls[0]).toMatchObject({ tourId: PAID_SLOT.tourId, slotId: PAID_SLOT.tourSlotId, capacity: 8 });
   });
 
+  it.each([['10:00', '14:00', 409], ['14:00', '14:00', 200], [undefined, '14:00', 200], ['10:00', undefined, 200]])(
+    '화면이 본 시작 시각 %s, 지금 %s → %i (다르면 좌석·주문을 만들기 전에 멈춘다)', async (seen, current, status) => {
+      const writes: Array<{ path: string; data: Dict }> = [];
+      dbHolder.db = createDb(writes);
+      verifyHolder.result = { ok: true, capacity: 8, priceModifierKrw: 0, ...(current ? { startTime: current } : {}) };
+      global.fetch = vi.fn(async () => ({ ok: true, status: 201, json: async () => ({ id: ORDER_ID }) })) as never;
+      const res = mockRes();
+      await createHandler({ method: 'POST', headers: {}, body: {
+        productType: 'charter_seoul_city', passengers: PAID_SLOT.passengers, dateStart: PAID_SLOT.bookingDate, tourId: PAID_SLOT.tourId,
+        tourSlotId: PAID_SLOT.tourSlotId, bookingDate: PAID_SLOT.bookingDate, slotCapacity: 8, ...(seen ? { startTime: seen } : {}),
+      } }, res);
+      expect(res._out.status).toBe(status);
+      if (status === 409) {
+        expect(res._out.body).toMatchObject({ code: 'SLOT_TIME_CHANGED' });
+        expect([acquireCalls.length, writes.length, vi.mocked(global.fetch).mock.calls.length]).toEqual([0, 0, 0]);
+      }
+    });
+
   it('비슬롯 상품(AI 플래너) → slotBooking 없음 + pre-lock 없음 (기존 결제 회귀 없음)', async () => {
     const writes: Array<{ path: string; data: Dict }> = [];
     dbHolder.db = createDb(writes);
