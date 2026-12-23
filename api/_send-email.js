@@ -619,7 +619,7 @@ ${cell('32px 20px 0 20px')}
 </td></tr>` : '';
 
   // 2026-12-23: 차터 예약 = AI 플랜 무료 이용권. 대상 상품·시행일 판정과 글은 화면·발급과 같은 파일(못 받을 손님에게 약속하지 않는다).
-  const P = isCharterPlanPerkProduct(productCode(booking)) && isCharterPlanPerkPeriod(booking.transactionId, booking.bookedAt) ? charterPlanPerkCopy(lang) : null;
+  const P = isCharterPlanPerkProduct(productCode(booking)) && isCharterPlanPerkPeriod(booking.bookingRef, booking.bookedAt) ? charterPlanPerkCopy(lang) : null;
   const perk = P ? `
 ${cell('32px 20px 0 20px')}
 <p style="margin:0 0 8px 0;font-size:18px;line-height:24px;font-weight:700;">${esc(P.title)}</p>

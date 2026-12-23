@@ -637,7 +637,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   if (qrUid !== null && qrOwner !== qrUid) {
     setQrOwner(qrUid);
     if (qrOwner !== null) {
-      if (qrSession) setNotice(QR_ACCOUNT_CHANGED[lang as Language] || QR_ACCOUNT_CHANGED.en);
+      if (useFallback || qrSession) setNotice(QR_ACCOUNT_CHANGED[lang as Language] || QR_ACCOUNT_CHANGED.en);
       setUseFallback(false); setQrSession(null);
     }
   }
@@ -795,7 +795,9 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     if (!rateInfo || recovery || captureInFlight.current || orderKeyRef.current === checkoutKey) return;
     orderKeyRef.current = null;
     buttonsRendered.current = false;
-    setShowPaypal(false); setRateInfo(null); setNotice(rc.inputChanged);
+    setShowPaypal(false); setRateInfo(null);
+    // 계정이 바뀌면 이메일도 같이 바뀌어 여기로 온다. QR 로 이미 송금했을 수 있는 손님에게 '청구되지 않았다'고 덮어쓰지 않는다.
+    setNotice((shown) => (shown && Object.values(QR_ACCOUNT_CHANGED).includes(shown) ? shown : rc.inputChanged));
   }, [checkoutKey, rateInfo, recovery, rc.inputChanged]);
 
   // ── PayPal Buttons 렌더링 ────────────────────────────────────────

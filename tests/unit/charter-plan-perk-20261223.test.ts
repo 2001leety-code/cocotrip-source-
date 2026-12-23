@@ -145,6 +145,7 @@ it('QR 예약: 시행 전에 예약하고 시행 뒤에 입금이 확인된 것�
   const qr = paid({ paymentVerified: undefined, paymentStatus: 'manual_confirmed' });
   expect(isPerkEligibleBooking('CT-20261222-417', qr)).toBe(false);
   expect(isPerkEligibleBooking('CT-20261223-417', qr)).toBe(true);
+  expect(isPerkEligibleBooking('PAYPALTX1', { ...qr, bookingRef: 'CT-20261222-417' })).toBe(false); // 거래 번호로 맞춘 QR 예약
 });
 
 describe('PayPal 이 정산을 보류한 결제', () => {
@@ -173,6 +174,31 @@ describe('PayPal 이 정산을 보류한 결제', () => {
     expect((await syncCharterPlanPerks(db, member, NOW)).issued).toBe(0);
     db.__set('paypal_webhook_log/E1', settled({ status: 'unmatched' })); // 장바구니 정산 알림은 부모 예약이 없어 이렇게 남는다
     expect((await syncCharterPlanPerks(db, member, NOW)).issued).toBe(1);
+  });
+});
+
+describe('장바구니 환불', () => {
+  const line = (n: number, extra = {}) => ({ ...paid({ uid: undefined, userEmail: undefined }), parentOrderID: 'CART1', lineId: `L${n}`, captureID: 'CAP1', ...extra });
+  const seed = () => makeDb({
+    'carts/CART1': { payerEmail: EMAIL, payerMatchEmail: EMAIL }, 'cart_orders/CART1': { ownerUid: null, status: 'captured', lines: [{ lineId: 'L0' }, { lineId: 'L1' }] },
+    'bookings/CART1__L0': line(0), 'bookings/CART1__L1': line(1), 'used_paypal_orders/CART1': { captureVerified: { captureID: 'CAP1', amountMinor: 50000 } },
+  });
+  const refund = (usd: number, extra = {}) => ({ eventType: 'PAYMENT.CAPTURE.REFUNDED', status: 'ambiguous', paypalEnvironment: 'live', detail: { captureId: 'CAP1', refundedUSD: usd }, ...extra });
+  it('전부 돌려준 장바구니는 예약 상태가 그대로여도 안 쓴 이용권을 거둔다(나눠 돌려준 것도 더한다)', async () => {
+    const db = seed();
+    expect((await syncCharterPlanPerks(db, member, NOW)).passes).toHaveLength(2);
+    db.__set('paypal_webhook_log/R1', refund(200));
+    expect((await syncCharterPlanPerks(db, member, NOW)).passes).toHaveLength(2); // 일부 = 어느 줄인지 모른다
+    db.__set('paypal_webhook_log/R2', refund(300, { paypalEnvironment: 'sandbox' }));
+    expect((await syncCharterPlanPerks(db, member, NOW)).passes).toHaveLength(2);
+    db.__set('paypal_webhook_log/R3', refund(300));
+    expect(await syncCharterPlanPerks(db, member, NOW)).toMatchObject({ revoked: 2, passes: [] });
+    expect(await syncCharterPlanPerks(db, member, NOW)).toMatchObject({ issued: 0, passes: [] });
+  });
+  it('이미 전부 돌려준 장바구니에는 새로 주지 않는다', async () => {
+    const db = seed();
+    db.__set('paypal_webhook_log/R1', refund(500));
+    expect((await syncCharterPlanPerks(db, member, NOW)).issued).toBe(0);
   });
 });
 

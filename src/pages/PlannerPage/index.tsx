@@ -161,6 +161,7 @@ export default function PlannerPage() {
   // 사용자가 직접 수정한 이메일은 그대로 두고, 비어 있을 때만 새 로그인 이메일을 prefill한다.
   if (authEmail && !userEmail) setUserEmail(authEmail);
   // 2026-12-23: 회원이 바뀌거나 로그아웃하면 앞 회원이 쓰던 이메일을 다음 사람의 결제·신고에 남기지 않는다.
+  //   비회원이 직접 적고 로그인한 이메일은 위 규칙대로 둔다(칸에 보이고 고칠 수 있다).
   const [emailOwner, setEmailOwner] = useState(authUser?.uid || '');
   if (emailOwner !== (authUser?.uid || '')) {
     setEmailOwner(authUser?.uid || '');
