@@ -9,6 +9,11 @@ pluginManagement {
 dependencyResolutionManagement {
   repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
   repositories {
+    // Test only: the 150 MB simulated Android, from Google's copy of Maven Central. Maven Central itself often answers 429.
+    exclusiveContent {
+      forRepository { maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' } }
+      filter { includeModule('org.robolectric', 'android-all-instrumented') }
+    }
     google()
     mavenCentral()
   }
