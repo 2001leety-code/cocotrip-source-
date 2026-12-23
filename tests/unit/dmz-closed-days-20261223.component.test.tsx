@@ -96,7 +96,7 @@ describe('투어 화면', () => {
     const dmz = TOURS.find((t) => t.id === 'tour-dmz');
     const note = closedDayNote('charter_dmz');
     expect(note && Object.keys(note).sort()).toEqual(['en', 'ja', 'ko', 'zh']);
-    expect(dmz?.highlights.some((h) => h.text === note)).toBe(true);
+    expect(dmz?.highlights.map((h) => h.text)).toContainEqual(note);
   });
   it('쉬는 날은 달력에서 못 고르고 이유를 말한다', () => {
     for (const [iso] of CLOSED) expect(checkAvailability('tour-dmz', iso), iso).toEqual({ available: false, reason: 'closed' });
@@ -141,13 +141,25 @@ describe('차터 5단계', () => {
       </MemoryRouter>
     );
   }
-  it.each(['ko', 'en', 'ja', 'zh'] as const)('%s: 미리 알리고, 쉬는 날을 고르면 경고로 바뀐다', (language) => {
+  const PICK_ANOTHER = { ko: '다른 날을 골라 주세요', en: 'Please pick another day', ja: '別の日をお選びください', zh: '请选择其他日期' };
+  it.each(['ko', 'en', 'ja', 'zh'] as const)('%s: 여는 날에는 언제 쉬는지만 말하고, 쉬는 날을 고르면 경고와 함께 다른 날을 권한다', (language) => {
     const { container } = render(<Harness language={language} destinationKey="dmz" />);
-    const note = screen.getByTestId('charter-closed-day-note');
-    expect(note).toHaveTextContent(closedDayNote('charter_dmz')![language]);
-    expect(note).not.toHaveAttribute('role');
-    fireEvent.change(container.querySelector('input[type="date"]')!, { target: { value: '2026-12-28' } });
-    expect(screen.getByTestId('charter-closed-day-note')).toHaveAttribute('role', 'alert');
+    const pick = (value: string) => fireEvent.change(container.querySelector('input[type="date"]')!, { target: { value } });
+    const note = () => screen.getByTestId('charter-closed-day-note');
+    const calm = () => {
+      expect(note()).toHaveTextContent(closedDayNote('charter_dmz', { pickAnother: false })![language]);
+      expect(note()).not.toHaveTextContent(PICK_ANOTHER[language]);
+      expect(note()).not.toHaveAttribute('role');
+    };
+    calm(); // 12/29 화요일
+    pick('2026-12-28');
+    expect(note()).toHaveTextContent(closedDayNote('charter_dmz')![language]);
+    expect(note()).toHaveTextContent(PICK_ANOTHER[language]);
+    expect(note()).toHaveAttribute('role', 'alert');
+    pick('2026-12-30');
+    calm();
+    pick('');
+    calm();
   });
   it('휴무 규칙이 없는 목적지에는 안내가 없다', () => {
     render(<Harness language="en" destinationKey="seoul-city" />);

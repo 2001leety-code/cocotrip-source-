@@ -38,7 +38,8 @@ export const PUBLIC_HOLIDAYS = Object.freeze({
  * 투어의 핵심 코스가 쉬는 규칙.
  *  weekdays: 매주 쉬는 요일(0=일 … 6=토) · yearly: 해마다 쉬는 MM-DD
  *  weekdayPublicHolidays: 평일 공휴일에 쉼(주말 공휴일은 연다) · holidayPeriods: 요일과 상관없이 쉬는 연휴
- *  note: 손님에게 보이는 말. 규칙을 바꾸면 이 말도 같이 바꾼다.
+ *  note: 손님에게 보이는 말. text = 언제 쉬는지, pick = 다른 날을 골라 달라는 말(쉬는 날을 골랐거나 아직 날짜를 못 고르는 안내문에만).
+ *        규칙을 바꾸면 이 말도 같이 바꾼다.
  */
 const CLOSED_RULES = Object.freeze({
   dmz: {
@@ -49,10 +50,10 @@ const CLOSED_RULES = Object.freeze({
     yearly: ['01-01'],
     holidayPeriods: ['seollal', 'chuseok'],
     note: {
-      ko: '제3땅굴과 도라산 전망대는 월요일, 평일 공휴일, 1월 1일, 설과 추석 연휴에 쉽니다. 다른 날을 골라 주세요',
-      en: 'The 3rd Tunnel and Dorasan Observatory are closed on Mondays, weekday public holidays, January 1, and over the Seollal and Chuseok holidays. Please pick another day',
-      ja: '第3トンネルと都羅山展望台は、月曜日、平日の祝日、1月1日、ソルラルと秋夕の連休は休みです。別の日をお選びください',
-      zh: '第三隧道和都罗山观景台在周一、工作日的公众假日、1月1日、春节和中秋假期休息，请选择其他日期',
+      ko: { text: '제3땅굴과 도라산 전망대는 월요일, 평일 공휴일, 1월 1일, 설과 추석 연휴에 쉽니다', pick: '. 다른 날을 골라 주세요' },
+      en: { text: 'The 3rd Tunnel and Dorasan Observatory are closed on Mondays, weekday public holidays, January 1, and over the Seollal and Chuseok holidays', pick: '. Please pick another day' },
+      ja: { text: '第3トンネルと都羅山展望台は、月曜日、平日の祝日、1月1日、ソルラルと秋夕の連休は休みです', pick: '。別の日をお選びください' },
+      zh: { text: '第三隧道和都罗山观景台在周一、工作日的公众假日、1月1日、春节和中秋假期休息', pick: '，请选择其他日期' },
     },
   },
 });
@@ -94,9 +95,12 @@ export function isClosedDay(productType, dateISO) {
 /**
  * 손님에게 보이는 휴무 안내(4개 언어). 휴무 규칙이 없는 상품은 null.
  * @param {string|null|undefined} productType
+ * @param {{pickAnother?: boolean}} [opts] pickAnother=false 면 언제 쉬는지만 말한다(여는 날을 이미 골랐을 때).
  * @returns {{ko: string, en: string, ja: string, zh: string}|null}
  */
-export function closedDayNote(productType) {
+export function closedDayNote(productType, { pickAnother = true } = {}) {
   const rule = ruleFor(productType);
-  return rule ? rule.note : null;
+  if (!rule) return null;
+  const say = ({ text, pick }) => (pickAnother ? text + pick : text);
+  return { ko: say(rule.note.ko), en: say(rule.note.en), ja: say(rule.note.ja), zh: say(rule.note.zh) };
 }

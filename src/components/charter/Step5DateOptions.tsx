@@ -137,8 +137,9 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
   useCutoffClock(startDate, pickup, cutoffHours);
   const pastCutoff = !!startDate && isPastCutoff(productType, startDate, pickup);
   // 핵심 코스가 쉬는 날(DMZ) — 글과 판정 모두 투어 화면·서버와 같은 표(closed-days.js)에서 온다.
-  const closedNote = closedDayNote(productType);
+  //   "다른 날을 골라 주세요"는 쉬는 날을 골랐을 때만 붙인다.
   const closedDay = isClosedDay(productType, startDate);
+  const closedNote = closedDayNote(productType, { pickAnother: closedDay });
 
   const airport = state.airport ?? {};
   // 조회를 기다리는 동안 직접 고른 터미널과 변경한 짐은 직전 렌더 값으로 되돌리지 않는다.
