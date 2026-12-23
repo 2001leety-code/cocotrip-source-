@@ -38,7 +38,22 @@ interface SuspectBooking {
   pastTrip?: boolean;
 }
 
+/** 결제 뒤 처리가 멈춰 자동으로 다시 하지 않는 예약. */
+interface StuckRetry {
+  bookingId: string;
+  updatedAt: string | null;
+  bookingFound: boolean;
+  bookingStatus: string | null;
+  productLabel: string | null;
+  tourDate: string | null;
+  isTest: boolean;
+}
+
+const BOOKING_STATUS_LABELS: Record<string, string> = { CONFIRMED: '확정', CANCELED: '취소', REFUNDED: '환불' };
+
 interface CandidateScanData {
+  /** null = 읽지 못함, 없음 = 구버전 응답. */
+  stuckRetries?: StuckRetry[] | null;
   candidates: SuspectBooking[];
   /** 정산할 예약 — 알림 상태와 무관(서버가 따로 돌려준다). 구버전 응답이면 없음. */
   reconciliation?: SuspectBooking[];
@@ -113,6 +128,7 @@ export default function AdminReconciliation() {
   const [replayLoading, setReplayLoading] = useState(false);
   const [candidates, setCandidates] = useState<SuspectBooking[]>([]);
   const [reconciliation, setReconciliation] = useState<SuspectBooking[]>([]);
+  const [stuck, setStuck] = useState<StuckRetry[] | null | undefined>(undefined);
   const [scanned, setScanned] = useState(0);
   const [rangeSince, setRangeSince] = useState<string>('');
   const [rangeUntil, setRangeUntil] = useState<string>('');
@@ -139,6 +155,7 @@ export default function AdminReconciliation() {
       const data = await fetchCandidateScan(user);
       setCandidates(data.candidates || []);
       setReconciliation(data.reconciliation || []);
+      setStuck(data.stuckRetries);
       setScanned(data.scanned || 0);
       setRangeSince(data.rangeSince || '');
       setRangeUntil(data.rangeUntil || '');
@@ -162,6 +179,7 @@ export default function AdminReconciliation() {
         if (cancelled) return;
         setCandidates(data.candidates || []);
         setReconciliation(data.reconciliation || []);
+        setStuck(data.stuckRetries);
         setScanned(data.scanned || 0);
         setRangeSince(data.rangeSince || '');
         setRangeUntil(data.rangeUntil || '');
@@ -337,6 +355,29 @@ export default function AdminReconciliation() {
             </>
           )}
         </div>
+
+        {/* 운영센터의 "예약 후속처리 N건" 이 가리키는 예약. */}
+        {scanSucceeded && !scanError && stuck === null && (
+          <p className="text-[13px] text-amber-200">멈춘 후속처리를 확인하지 못했습니다. 0건이라는 뜻이 아닙니다.</p>
+        )}
+        {scanSucceeded && !scanError && stuck && stuck.length > 0 && (
+          <div className="rounded-2xl border border-white/[0.08] bg-[#181b22] p-5" data-testid="stuck-retries">
+            <h2 className="mb-1 text-lg font-bold text-white">멈춘 후속처리 {stuck.length}건</h2>
+            <p className="mb-3 text-[13px] leading-5 text-slate-300">결제 뒤 메일·시트·적립 처리가 여러 번 실패해 저절로 다시 하지 않는 예약입니다. 모든 예약 화면에서 예약 상태를 확인하세요.</p>
+            <ul className="divide-y divide-white/[0.08] text-[13px] leading-5 text-slate-300">
+              {stuck.map((s) => (
+                <li key={s.bookingId} className="py-3">
+                  <p className="text-[15px] font-bold text-white">
+                    {s.bookingFound ? (s.productLabel ? s.productLabel : '상품 기록 없음') : '예약 기록을 찾지 못했습니다'}
+                    {s.isTest && <span className="ml-2 text-xs font-bold text-amber-300">시험 결제</span>}
+                  </p>
+                  <p>{s.bookingStatus ? `${BOOKING_STATUS_LABELS[s.bookingStatus] ? BOOKING_STATUS_LABELS[s.bookingStatus] : s.bookingStatus} · ` : ''}이용일 {s.tourDate ? s.tourDate : '없음'}{s.updatedAt ? ` · 멈춘 날 ${kstDay(s.updatedAt)}` : ''}</p>
+                  <p className="font-mono text-xs text-slate-400 [overflow-wrap:anywhere]">{s.bookingId}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {/* 정산 필요 — 알림 상태와 무관(알림이 정상이어도 여기 남는다). */}
         {scanSucceeded && !scanError && (

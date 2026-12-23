@@ -40,6 +40,11 @@ function makeDb() {
   };
   return {
     collection: (name: string) => (name === 'pending_processor_retries' ? {
+      where: (_f: string, _op: string, statuses: string[]) => ({ limit: () => ({ get: async () => {
+        if (retryReadFails) throw new Error('14 UNAVAILABLE: retry list');
+        const docs = Object.keys(retries).filter((id) => statuses.includes(retries[id].status)).map((id) => snapOf(id, retries));
+        return { docs, forEach: (fn: (d: any) => void) => docs.forEach(fn) };
+      } }) }),
       doc: (id: string) => ({
         get: async () => { if (retryReadFails) throw new Error('14 UNAVAILABLE: retry lookup'); return snapOf(id, retries); },
         update: async (patch: Doc) => { retryUpdates.push({ id, patch }); retries[id] = { ...retries[id], ...patch }; },
@@ -154,6 +159,32 @@ describe('admin-scan-suspect-bookings — candidates', () => {
     store['ORD-NEW'] = { status: 'CONFIRMED', createdAt: new Date().toISOString(), paypalEnvironment: 'live' };
     const r = await call(scanHandler, 'GET');
     expect(r.json.data).toMatchObject({ candidatesCount: 0, excludedTest: 1, excludedPending: 1 });
+  });
+});
+
+describe('stuck post-payment steps (2026-12-24): which bookings the ops center count means', () => {
+  it('lists manual and orphaned held retries with the booking, marks tests and missing bookings; a fresh held one is not stuck', async () => {
+    store = { 'O-1': { ...normal(1), tourDate: '2026-08-01' }, 'TEST-2': normal(2) };
+    retries = {
+      'O-1': { status: 'manual-intervention', updatedAt: Date.parse('2026-08-02T00:00:00Z') },
+      'TEST-2': { status: 'permanent-failure', updatedAt: 1 },
+      'O-gone': { status: 'held', updatedAt: Date.now() - 24 * HOUR },
+      'O-new': { status: 'held', updatedAt: Date.now() },
+      'O-done': { status: 'done', updatedAt: 1 },
+    };
+    const { json: r } = await call(scanHandler, 'GET');
+    expect(r.data.stuckRetries.map((s: Doc) => s.bookingId)).toEqual(['O-1', 'TEST-2', 'O-gone']);
+    expect(r.data.stuckRetries[0]).toMatchObject({ bookingFound: true, bookingStatus: 'CONFIRMED', tourDate: '2026-08-01', updatedAt: '2026-08-02T00:00:00.000Z', isTest: false });
+    expect(r.data.stuckRetries[1].isTest).toBe(true);
+    expect(r.data.stuckRetries[2].bookingFound).toBe(false);
+  });
+
+  it('a failed read is null, not an empty list, and the scan itself still answers', async () => {
+    store = { 'O-1': normal(1) };
+    retryReadFails = true;
+    const { statusCode, json: r } = await call(scanHandler, 'GET');
+    expect(statusCode).toBe(200);
+    expect(r.data.stuckRetries).toBeNull();
   });
 });
 

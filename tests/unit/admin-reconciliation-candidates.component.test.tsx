@@ -53,6 +53,22 @@ async function renderPage(scan: unknown = SCAN) {
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
 }
 
+describe('AdminReconciliation — stuck post-payment steps', () => {
+  const stuck = { bookingId: 'ORD-STUCK', updatedAt: '2026-08-02T00:00:00.000Z', bookingFound: true, bookingStatus: 'CONFIRMED', productLabel: '공항 픽업/이동', tourDate: '2026-08-01', isTest: true };
+  it('names the bookings behind the ops center count, with no send button', async () => {
+    await renderPage({ ok: true, data: { ...EMPTY.data, stuckRetries: [stuck] } });
+    const box = await screen.findByTestId('stuck-retries');
+    expect(within(box).getByText('멈춘 후속처리 1건')).toBeInTheDocument();
+    expect(within(box).getByText('ORD-STUCK')).toBeInTheDocument();
+    expect(within(box).getByText('시험 결제')).toBeInTheDocument();
+    expect(within(box).queryByRole('button')).toBeNull();
+  });
+  it('a failed read says so instead of showing nothing', async () => {
+    await renderPage({ ok: true, data: { ...EMPTY.data, stuckRetries: null } });
+    expect(await screen.findByText(/멈춘 후속처리를 확인하지 못했습니다/)).toBeInTheDocument();
+  });
+});
+
 describe('AdminReconciliation — candidates', () => {
   it('state badges + batch button counts failed only', async () => {
     await renderPage();

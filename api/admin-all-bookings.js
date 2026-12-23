@@ -25,6 +25,7 @@ import { captureError } from './_shared/sentry.js';
 import { buildAdminCors, buildAdminJsonCors } from './_shared/cors.js';
 import { hasExplicitTestSignal, isAutoRefundBlocked } from './_shared/booking-test-flags.js';
 import { isGuestManagedBooking } from './_shared/booking-access.js';
+import { productDisplayLabel } from './_shared/pricing.js';
 
 export const maxDuration = 15;
 export const config = { runtime: 'nodejs' };
@@ -80,7 +81,7 @@ function normalizeCocotrip(id, b) {
     id,
     bookingRef: b.bookingRef || id,
     // "코코트립 — 서울시티투어" 식 라벨 (출처 prefix 는 프론트가 뱃지로 표시).
-    label: productType,
+    label: productDisplayLabel(productType),
     date: dateStart || ymdKst(createdAtMs),
     amountKRW: priceKRW,
     priceUSD: b.priceUSD || null,
@@ -140,7 +141,7 @@ function normalizePaypalBooking(id, b) {
     kind: 'paypal',
     id,
     bookingRef: id,
-    label: String(b.productName || b.productType || 'PayPal 예약'),
+    label: b.productName ? String(b.productName) : b.productType ? productDisplayLabel(b.productType) : 'PayPal 예약',
     date: b.tourDate || ymdKst(createdAtMs),
     amountKRW: Number(b.amountKRW) || 0,
     priceUSD: b.amountUSD ? Number(b.amountUSD) : null,

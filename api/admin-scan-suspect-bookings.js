@@ -41,6 +41,8 @@ import { productDisplayLabel, isCustomEstimateProduct } from './_shared/pricing.
 import { captureError } from './_shared/sentry.js';
 import { buildAdminCors, buildAdminJsonCors } from './_shared/cors.js';
 import { classifyBookingNotificationState, wouldMailPastTrip } from './_shared/booking-notification-state.js';
+import { hasExplicitTestSignal } from './_shared/booking-test-flags.js';
+import { isStuckRetry, toMillis } from './_shared/adminAiOpsAggregate.js';
 import { PENDING_PROCESSOR_RETRIES_COLLECTION, recordReplayOutcome } from './_shared/booking-processor-trigger.js';
 
 export const maxDuration = 60;
@@ -52,6 +54,34 @@ async function readRetryDoc(db, bookingId) {
     return snap.exists ? (snap.data() || null) : null;
   } catch (e) {
     console.warn('[admin-scan-suspect-bookings] retry doc lookup failed (treated as no evidence):', bookingId, e.message);
+    return null;
+  }
+}
+
+const STUCK_RETRY_STATUSES = ['held', 'manual-intervention', 'permanent-failure'];
+/** 자동으로 다시 하지 않는 결제 뒤 처리 — 운영센터 "예약 후속처리 N건" 이 어느 예약인지. 읽지 못하면 null(0건이 아니다). */
+async function readStuckRetries(db, nowMs) {
+  try {
+    const snap = await db.collection(PENDING_PROCESSOR_RETRIES_COLLECTION).where('status', 'in', STUCK_RETRY_STATUSES).limit(50).get();
+    const rows = [];
+    snap.forEach((doc) => rows.push({ id: doc.id, data: doc.data() || {} }));
+    const stuck = rows.filter(({ data }) => isStuckRetry(data, nowMs));
+    return await Promise.all(stuck.map(async ({ id, data }) => {
+      const bookingSnap = await db.collection('bookings').doc(id).get();
+      const b = bookingSnap.exists ? (bookingSnap.data() || {}) : null;
+      const updatedMs = toMillis(data.updatedAt);
+      return {
+        bookingId: id,
+        updatedAt: updatedMs ? new Date(updatedMs).toISOString() : null,
+        bookingFound: Boolean(b),
+        bookingStatus: b ? (b.status || null) : null,
+        productLabel: b && b.productType ? productDisplayLabel(b.productType) : null,
+        tourDate: b ? (b.tourDate || null) : null,
+        isTest: hasExplicitTestSignal(id, b),
+      };
+    }));
+  } catch (e) {
+    console.error('[admin-scan-suspect-bookings] stuck retries read failed:', e.message);
     return null;
   }
 }
@@ -174,7 +204,7 @@ export default async function handler(req, res) {
       const hint = candidates.length > 0
         ? `조회 ${snap.size}건 중 후보 ${candidates.length}건(실패 ${failedCandidates.length} · 결과 미상 ${unknownCandidates.length}). 일괄 재전송은 실패 건의 미완료 단계 재처리만 — POST { "dryRun": false }. 결과 미상은 고객 수신 확인 필요.`
         : `조회 ${snap.size}건 중 재전송 후보 0건${snap.size >= limit ? ` — 조회 한도 ${limit}건에 닿았습니다. since/until 로 기간을 나눠 다시 확인하세요.` : ''}`;
-      return json(req, res, 200, _ok({ mode: 'dryRun', ...summary, candidates, hint }));
+      return json(req, res, 200, _ok({ mode: 'dryRun', ...summary, candidates, stuckRetries: await readStuckRetries(db, nowMs), hint }));
     }
 
     // 실제 replay — failed 만, booking-processor 를 sequence 로 호출 (Telegram rate limit 회피).
