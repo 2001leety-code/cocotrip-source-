@@ -35,7 +35,7 @@
  * so the browser-side builder lives in src/pages/PlannerPage/lib/plannerIntent.ts
  * and `tests/unit/planner-intent-v1-parity.test.ts` keeps the pair honest.
  */
-import { dishesForDiet, foodStylesForDiet, splitDiets } from './diet-dishes.js';
+import { dishesForDiet, foodStylesForDiet, safetyDietName, splitDiets } from './diet-dishes.js';
 import { sanitizeMustVisitPlaces } from './mustVisitPlaces.js';
 
 export const PLANNER_INTENT_VERSION = 1;
@@ -269,8 +269,8 @@ function readDietaryRestrictions(v1) {
   const out = [];
   for (const el of legacyAllergies) {
     if (typeof el !== 'string') continue;
-    const t = el.trim();
-    if (DIETARY_RESTRICTION_VALUES.includes(t) && !out.includes(t)) out.push(t);
+    const t = safetyDietName(el); // 'vegan' 소문자도 미리보기와 같게 읽는다
+    if (t && !out.includes(t)) out.push(t);
   }
   return out.slice(0, INTENT_LIMITS.dietaryRestrictions);
 }

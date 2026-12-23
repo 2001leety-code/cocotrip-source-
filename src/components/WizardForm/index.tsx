@@ -624,9 +624,7 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
     // Halal/Vegan/Vegetarian 값만 dietaryRestrictions 로 승격 — 남아 있을 수 있는 의료
     // 알레르겐 값(Nuts/Shellfish/Gluten/Dairy)은 조용히 버린다(더 이상 UI 에 없는 개념).
     const legacySnapAllergies = Array.isArray((v as unknown as { allergies?: unknown }).allergies)
-      ? (v as unknown as { allergies: unknown[] }).allergies.filter(
-          (a): a is string => typeof a === 'string' && ['Halal', 'Vegan', 'Vegetarian'].includes(a),
-        )
+      ? (v as unknown as { allergies: unknown[] }).allergies.map(safetyDietName).filter(Boolean)
       : [];
     const statedRestrictions = Array.isArray(v.dietaryRestrictions) ? v.dietaryRestrictions : legacySnapAllergies;
     // 저장본의 못 먹는 음식은 되살리지 않고, 취향 칸에 섞인 식이 제한은 정식 칸으로 옮긴다(2026-12-23).

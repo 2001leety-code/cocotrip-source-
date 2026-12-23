@@ -104,6 +104,7 @@ describe('식이 칸 읽기 규칙', () => {
     [{ dietary: ['Seafood', 'Street'], dietaryRestrictions: ['Vegan'] }, ['Vegan', 'Street']],
     [{ dietary: ['Halal', 'Meat'] }, ['Halal', 'Meat']],
     [{ dietPrefs: ['Meat'], allergies: ['Vegetarian', 'Nuts'] }, ['Vegetarian']],
+    [{ dietPrefs: ['Seafood'], allergies: ['vegan', 'nuts'] }, ['Vegan']],
     [{ dietaryRestrictions: [], allergies: ['Vegan'] }, []],
     [{ planner_intent_v1: { foodStyles: ['Street'], dietaryRestrictions: ['Vegan'] } }, ['Vegan', 'Street']],
     [null, []],
@@ -118,6 +119,10 @@ describe('식이 칸 읽기 규칙', () => {
     expect(shaped.dietaryRestrictions).toEqual(['Vegan']);
     expect(shaped.plannerIntent.dietaryRestrictions).toEqual(['Vegan']);
     expect(shaped.dietPrefs).not.toContain('Seafood');
+    // 옛 이름의 칸에 소문자로 온 비건 — 미리보기만 지키고 유료 일정에서는 빠졌다.
+    const old = shapeRequest({ regions: ['seoul'], durationDays: 2, startDate: '2099-01-05', pax: 2, dietPrefs: ['Seafood'], allergies: ['vegan', 'nuts'] }, null, false, null);
+    expect(old.dietaryRestrictions).toEqual(['Vegan']);
+    expect(old.dietPrefs).not.toContain('Seafood');
   });
 
   it('무료 미리보기: 옛 링크의 비건도 식당 확인에 쓰인다', () => {

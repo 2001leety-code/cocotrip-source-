@@ -199,6 +199,27 @@ export function stopForDiets(stop, diets, language = 'en') {
   return out;
 }
 
+/**
+ * 만드는 중에 보이는 날. 식당 확인은 다 만든 뒤에 하므로, 식이 손님에게는 그때까지 먹는 곳과 모델이 쓴 글을 보이지 않는다.
+ * @param {any[]} days @param {unknown} diets @returns {any[]} 식이가 없는 손님은 받은 배열 그대로
+ */
+export function unfinishedDaysForDiets(days, diets) {
+  if (!Array.isArray(days) || !hasSafetyDiet(diets)) return days;
+  return days.map((day) => {
+    if (!day || typeof day !== 'object') return day;
+    const shown = { ...day };
+    delete shown.theme;
+    if (Array.isArray(day.stops)) {
+      shown.stops = day.stops.filter((stop) => stop && typeof stop === 'object' && stop.category && !isFoodPlace(stop)).map((stop) => {
+        const place = { ...stop };
+        for (const field of ['tip', 'tip_en', 'description', 'reason', 'personalization_reasoning', 'recommended_items', 'entry_fee_note', 'reservation_note']) delete place[field];
+        return place;
+      });
+    }
+    return shown;
+  });
+}
+
 const PLAIN_TRIP_TITLE = Object.freeze({ ko: '나의 한국 여행 일정', en: 'Your Korea Itinerary', ja: '韓国旅行プラン', zh: '您的韩国旅行行程' });
 /** 식이 손님 일정의 제목 — 음식 이름이 들어갈 자리가 없는 정해진 문구. @param {string} [language] @returns {string} */
 export const plainTripTitle = (language = 'en') => PLAIN_TRIP_TITLE[language] || PLAIN_TRIP_TITLE.en;

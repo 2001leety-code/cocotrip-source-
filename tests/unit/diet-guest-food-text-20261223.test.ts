@@ -8,7 +8,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { foodStopKeepsDiets, keepCheckedFoodText } from '../../api/_ai_core/revisitPolicy.js';
 import { pass3Enrich } from '../../api/_ai_core/threePassPipeline.js';
 import { describeDietaryEvidence } from '../../api/_shared/dietary-trust.js';
-import { DIET_BLOCKED_DISHES, itineraryForGuest, stopForDiets, tripTitleForGuest } from '../../api/_shared/diet-dishes.js';
+import { DIET_BLOCKED_DISHES, itineraryForGuest, stopForDiets, tripTitleForGuest, unfinishedDaysForDiets } from '../../api/_shared/diet-dishes.js';
 import { projectPublicPlan } from '../../src/lib/publicPlanProjection.js';
 import { buildPlanHtml } from '../../api/pdf/generate.js';
 
@@ -162,7 +162,11 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
     expect(itineraryForGuest(plan, 'en').departure_guide).toEqual({ airport: 'ICN', last_minute_shopping: 'K-beauty near gate 28.' });
     expect(plan.itinerary.departure_guide.last_minute_shopping).toContain('beef');
     expect(readFileSync('src/pages/PlanDetailPage/components/OutroSlide.tsx', 'utf8')).toMatch(/itineraryForGuest\(plan, language\)/);
-    expect(readFileSync('api/_ai_core/geminiPipeline.js', 'utf8')).toMatch(/'itinerary\.days': itineraryForGuest\(/);
+    expect(readFileSync('api/_ai_core/geminiPipeline.js', 'utf8')).toMatch(/'itinerary\.days': unfinishedDaysForDiets\(partial\.days, dietary\)/);
+    // 확인 전 식당은 이름과 주소도 만드는 중 화면에 나오지 않는다.
+    const days = [{ day: 1, theme: 'Chicken night', stops: [{ category: 'food', name: '치킨집', address: '서울' }, { name: '이름만 온 곳' }, { category: 'nature', name: '남산', tip: 'タッカンマリがおすすめ' }] }, null];
+    expect(unfinishedDaysForDiets(days, ['Vegan'])).toEqual([{ day: 1, stops: [{ category: 'nature', name: '남산' }] }, null]);
+    expect(unfinishedDaysForDiets(days, [])).toBe(days);
   });
 
   it('비꼼(皮肉)과 돌고래(海豚)는 음식이 아니라 남긴다', () => {

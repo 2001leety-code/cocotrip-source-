@@ -158,11 +158,10 @@ export function shapeRequest(body, authenticatedEmail, guestCheckoutAllowed = fa
   // 있다. Halal/Vegan/Vegetarian 만 승격하고, 남아 있을 수 있는 의료 알레르겐 값
   // (Nuts/Shellfish/Gluten/Dairy 등)은 조용히 버린다 — 새로 생성되는 plan 에는 절대
   // `allergies` 필드를 다시 흘려보내지 않는다(아래 return 에 없음).
-  const DIETARY_RESTRICTION_VALUES = new Set(['Halal', 'Vegan', 'Vegetarian']);
   const legacyAllergies = Array.isArray(body.allergies)
-    ? body.allergies.filter((v) => DIETARY_RESTRICTION_VALUES.has(v))
+    ? body.allergies.map(safetyDietName).filter(Boolean) // 무료 미리보기와 같은 규칙('vegan' 소문자 포함)
     : [];
-  // 2026-08-24 (security): canonical dietaryRestrictions must also be whitelisted through DIETARY_RESTRICTION_VALUES.
+  // 2026-08-24 (security): canonical dietaryRestrictions must also be whitelisted through safetyDietName.
   // Precedence: canonical (even empty array) wins over legacy allergies. Only fall back to filtered
   // legacy when canonical is absent.
   const statedRestrictions = Array.isArray(body.dietaryRestrictions)
