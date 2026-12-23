@@ -46,6 +46,14 @@ async function limitedJson(response) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
+/** Meta's numeric codes only. Its message, details and trace can quote the customer or token, so they are never logged. */
+async function logRefusal(response) {
+  const digits = input => Number.isSafeInteger(input) && input >= 0 ? input : 'unknown';
+  let error;
+  try { error = (await limitedJson(response))?.error; } catch { /* the HTTP status alone still helps */ }
+  console.warn(`[WA_REPLY] provider refused http=${response.status} code=${digits(error?.code)} subcode=${digits(error?.error_subcode)}`);
+}
+
 /** Only the durable, authenticated human-approval workflow may invoke this adapter. */
 export function createWhatsAppReplySender({ env = process.env, fetchImpl = globalThis.fetch, now = Date.now } = {}) {
   return async ({ envelope, text, attemptId, authorizationExpiresAtMs, signal } = {}) => {
@@ -79,7 +87,7 @@ export function createWhatsAppReplySender({ env = process.env, fetchImpl = globa
         method: 'POST', headers: { Authorization: `Bearer ${value(env, 'ACCESS_TOKEN')}`, 'Content-Type': 'application/json' },
         body, signal: controller.signal, redirect: 'error', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer',
       });
-      if (!response.ok) return unknown();
+      if (!response.ok) { await logRefusal(response); return unknown(); }
       return normalizeWhatsAppSendReceipt({ httpStatus: response.status, data: await limitedJson(response),
         expectedRecipient: envelope.recipient });
     } catch { return attempted ? unknown() : notAttempted(); }
