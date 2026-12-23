@@ -183,6 +183,17 @@ describe('charter booking pass on the purchase screen', () => {
     vi.useRealTimers();
     expect(await screen.findByText(`${copy.failed} ${copy.unsure}`)).toBeVisible();
     expect(screen.getByTestId('paypal-provider')).toBeInTheDocument();
+    // 화면(예약 번호·신고 칸)은 남지만, 다시 확인될 때까지 QR·링크·새 주문은 막는다.
+    expect(fake.paymentProps.at(-1)!.checkoutWaitMessage).toBe(copy.unsure);
+    expect(fake.paymentProps.at(-1)!.canStartAiCheckout()).toBe(false);
+    perkAnswer({ ok: true, uid: 'owner-a', passes: [], used: ['CHARTER-AIPLAN-A'] });
+    fireEvent.click(screen.getByRole('button', { name: copy.retry }));
+    const another = await screen.findByRole('button', { name: copy.payAnother });
+    expect(fake.paymentProps.at(-1)!.checkoutWaitMessage).toBe(copy.alreadyUsed);
+    expect(fake.paymentProps.at(-1)!.canStartAiCheckout()).toBe(false);
+    fireEvent.click(another);
+    expect(fake.paymentProps.at(-1)!.checkoutWaitMessage).toBeUndefined();
+    expect(fake.paymentProps.at(-1)!.canStartAiCheckout()).toBe(true);
     expect(fake.mounts).toBe(1);
   });
   it.each([
@@ -244,6 +255,8 @@ describe('charter booking pass on the purchase screen', () => {
     expect(screen.queryByRole('button', { name: copy.passUse })).toBeNull();
     expect(screen.getByText(`${copy.passReady} ${copy.passAfterQr}`)).toBeVisible();
     expect(screen.getByTestId('paypal-provider')).toBeInTheDocument();
+    expect(fake.paymentProps.at(-1)!.checkoutWaitMessage).toBe(`${copy.passReady} ${copy.passAfterQr}`); // QR과 송금 링크를 가린다
+    expect(fake.paymentProps.at(-1)!.canStartAiCheckout()).toBe(false);
   });
   it('having chosen to pay after one used pass does not cover a pass used later', async () => {
     perkAnswer({ ok: true, uid: 'owner-a', passes: [], used: ['CHARTER-AIPLAN-OLD'] });
