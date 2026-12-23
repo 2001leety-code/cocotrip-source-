@@ -108,17 +108,28 @@ export function rideFlight(booking) {
   return [terminalText(booking), FLIGHT.test(flight) ? flight.toUpperCase() : '', bags > 0 && bags < 100 ? `짐 ${bags}개` : ''].filter(Boolean).join(' · ');
 }
 
+/** 플랜 화면의 공항 상품은 이름에 공항이 들어 있다(pricing_spec: PUS·CJU·GMP pickup). 나머지는 손님이 고른 터미널로만 안다. */
+function planAirport(booking) {
+  const fixed = /^airport_(busan_metro|jeju_metro|gimpo)/.exec(productCode(booking));
+  if (fixed) return { busan_metro: 'PUS', jeju_metro: 'CJU', gimpo: 'GMP' }[fixed[1]];
+  const terminal = airField(booking, 'terminal', 'Terminal');
+  return /^T[12]$/.test(terminal) ? 'ICN' : /^GMP_/.test(terminal) ? 'GMP' : '';
+}
+
 /**
- * 플랜 화면의 예약(InlineBookingCard)은 '타는 곳' 칸을 믿을 수 없다. 공항 픽업은 '타는 곳' 칸에 내릴 지역 이름이 들어 있다. 공항에서 타서 그 지역에 내리는 예약으로 읽는다.
- * 어느 공항인지는 손님이 고른 터미널로만 안다. 모르면 비워 운영자에게 묻게 한다.
+ * 예약을 기사님께 맞게 읽는다.
+ * 1) 손님이 내 예약에서 고친 까닭을 적으면 메모가 통째로 바뀐다(modifyBooking). 처음 메모는 수정 이력에 있어서 그것으로 읽고, 새 글은 요청이 있다고만 알린다.
+ * 2) 플랜 화면의 예약(InlineBookingCard)은 '타는 곳' 칸을 믿을 수 없다. 공항 픽업은 그 칸에 내릴 지역 이름이 들어 있다. 어느 공항인지 모르면 비워 운영자에게 묻게 한다.
  */
-export function rideView(booking) {
-  if (!booking || booking.dropoffLocation || !/^Inline booking from plan /.test(String(booking.memo || ''))) return booking;
+export function rideView(raw) {
+  if (!raw) return raw;
+  const edits = Array.isArray(raw.modifications) ? raw.modifications : [];
+  const first = edits.map((m) => m && m.changes && m.changes.memo).find((c) => c && typeof c.from === 'string' && c.from.trim());
+  const booking = first && raw.memo !== first.from ? { ...raw, memo: `${first.from} | Notes: 고침` } : raw;
+  if (booking.dropoffLocation || !/^Inline booking from plan /.test(String(booking.memo || ''))) return booking;
   // 차터·콤보 카드는 손님이 주소를 비우면 타는 곳 칸에 상품 이름이 들어간다
   if (!isAirportRide(booking)) return memoValue(booking, 'Pickup') ? booking : { ...booking, pickupLocation: '' };
-  const terminal = airField(booking, 'terminal', 'Terminal');
-  const from = /^T[12]$/.test(terminal) ? 'ICN' : /^GMP_/.test(terminal) ? 'GMP' : '';
-  return { ...booking, pickupLocation: from, dropoffLocation: booking.pickupLocation, dropoffIsRegion: true };
+  return { ...booking, pickupLocation: planAirport(booking), dropoffLocation: booking.pickupLocation, dropoffIsRegion: true };
 }
 
 /** 예약에 저장되지 않아 일의 크기를 잘못 알 수 있는 상품. 금액을 보고 정하기 전에 알려야 해서 수락 전에도 보인다. */
@@ -133,7 +144,7 @@ export function rideAsk(booking) {
 const isAirport = (value) => {
   const typed = typeof value === 'string' ? value : '';
   if (/호텔|hotel|hostel|호스텔|게스트하우스|guest ?house|리조트|resort|ホテル|酒店/i.test(typed)) return false;
-  return /공항(?!\s*(?:\d*\s*대로|동|철도|버스|로\s*\d))|airport(?!-)|空港|机场/i.test(`${typed} ${customerDropoffLabel(typed, 'ko')}`);
+  return /공항(?!\s*(?:\d*\s*대로|동(?=[\s\d]*\d|$)|철도|버스|로\s*\d))|airport(?!-)|空港|机场/i.test(`${typed} ${customerDropoffLabel(typed, 'ko')}`);
 };
 
 /** 비었거나 지역 이름·지역 코드뿐인 장소. 공항은 터미널로 따로 본다. */
@@ -141,6 +152,7 @@ function regionOnly(value) {
   const typed = typeof value === 'string' ? value.trim() : '';
   const area = dispatchArea(typed);
   if (isAirport(typed)) return false;
+  if (/^[a-z-]+$/i.test(typed) && area) return true; // 'Myeongdong' 처럼 지역 이름 한 낱말
   return !typed || customerDropoffLabel(typed, 'ko') !== typed || area === typed || area.endsWith(` ${typed}`);
 }
 
@@ -161,7 +173,9 @@ export function rideMissing(booking, { guest, phone, flight, fixedPlace }) {
 
 const phoneText = (value) => {
   // 번호 꼴만 꺼낸다: "010-0000-0000 (카톡)" → 번호만
-  const m = /(?:\+ ?)?\(?\d[\d ()./-]{6,}\d/.exec(typeof value === 'string' ? value : '');
+  const typed = typeof value === 'string' ? value : '';
+  // 국내 휴대폰은 자릿수가 정해져 있다. 뒤에 "2명"이 붙어 있어도 번호까지만 읽는다.
+  const m = /(?<!\d)(?:\+?82[ -]?(?:\(0\)|0)?|0)1[016789][ .-]?\d{3,4}[ .-]?\d{4}(?!\d)/.exec(typed) || /(?:\+ ?)?\(?\d[\d ()./-]{6,}\d/.exec(typed);
   const digits = m ? m[0].replace(/\D/g, '') : '';
   return digits.length >= 8 && digits.length <= 15 ? m[0] : '';
 };

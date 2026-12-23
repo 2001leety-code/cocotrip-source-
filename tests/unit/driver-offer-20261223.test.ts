@@ -423,7 +423,27 @@ describe('기사님께 가는 운행 정보', () => {
     }
     const missing = (pickupLocation: string) => details({ productType: 'airport_transfer', pickupLocation }).missing;
     for (const road of ['서울 강서구 공항대로 247', '서울 강서구 공항동 12', '인천공항 네스트호텔', '김포 공항로 25']) expect(missing(road)).not.toContain('편명');
-    for (const airport of ['ICN', 'TAE', '대구공항', '청주국제공항 국내선', 'Incheon Airport T1']) expect(missing(airport)).toContain('편명');
+    for (const airport of ['ICN', 'TAE', '대구공항', '청주국제공항 국내선', '인천공항 동편 3번 출구', 'Incheon Airport T1']) expect(missing(airport)).toContain('편명');
+  });
+
+  it('손님이 예약을 고쳐 메모가 바뀌어도 처음 정보로 읽고, 고친 글은 요청이 있다고만 알린다', () => {
+    const memo = 'Inline booking from plan p1 — x | Time: 14:30 | Phone: 010-1234-5678 | Messenger: LINE: fakeguest | Terminal: T2';
+    const plan = { productType: 'airport_seoul_central', pickupLocation: 'Seoul City Center (Myeongdong)', dropoffLocation: '', customerPhone: '', airport: { terminal: 'T1', flightNumber: 'KE123' } };
+    const edited = { ...plan, memo: '비행기를 바꿨어요', modifications: [{ changes: { airport: {} } }, { changes: { memo: { from: memo, to: 'a' } } }, { changes: { memo: { from: 'a', to: '비행기를 바꿨어요' } } }] };
+    const d = details(edited);
+    expect([d.pickup, d.flight, d.phone, d.messenger]).toEqual(['인천국제공항', '1터미널 · KE123', '010-1234-5678', 'LINE: fakeguest']);
+    expect(d.notes).toContain(NOTE);
+    expect(JSON.stringify(d)).not.toContain('바꿨어요');
+    const tour = { ...BOOKING, productType: 'charter_seoul_suburb', dropoffLocation: '', memo: '늦어요', modifications: [{ changes: { memo: { from: 'Tour: Danyang Nature Day Tour | 2 pax', to: '늦어요' } } }] };
+    expect(offerSummary(tour).to).toBe('단양');
+    // 김해 픽업 상품은 고침 창에서 T1 을 골라도 인천이 되지 않는다
+    expect(details({ ...plan, productType: 'airport_busan_metro', memo }).pickup).toBe('김해국제공항');
+  });
+
+  it('번호 뒤에 붙은 숫자는 전화번호로 읽지 않고, 지역 이름 한 낱말은 주소가 없다고 알린다', () => {
+    expect(details({ customerPhone: '010-1234-5678 2명' }).phone).toBe('010-1234-5678');
+    expect(details({ customerPhone: '+82 10-1234-5678 2명' }).phone).toBe('+82 10-1234-5678');
+    expect(details({ pickupLocation: 'Myeongdong' }).missing).toContain('타는 곳 주소');
   });
 
   it('플랜 화면의 공항 픽업은 공항에서 타서 적힌 지역에 내리는 것으로 보인다', () => {

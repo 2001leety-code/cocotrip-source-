@@ -151,7 +151,7 @@ export async function createDriverOffers({ db, FieldValue, orderID, drivers, pay
     if (!snap.exists) return { ok: false, code: 'NOT_FOUND' };
     const booking = snap.data();
     // 여러 날 상품은 마지막 날을 운영자가 적는다. 비운 채 보내면 둘째 날부터 기사님 화면이 닫힌다.
-    if (!lastDay && (isMultiDay(booking) || /(?:^| \| )Last day: /.test(str(booking.memo)))) return { ok: false, code: 'LAST_DAY_REQUIRED' };
+    if (!lastDay && (isMultiDay(booking) || /(?:^| \| )Last day: /.test(str(rideView(booking).memo)))) return { ok: false, code: 'LAST_DAY_REQUIRED' };
     const extraDays = lastDay ? (Date.parse(isCalendarDate(lastDay) ? lastDay : '') - Date.parse(booking.tourDate)) / DAY_MS : 0;
     if (!Number.isInteger(extraDays) || extraDays < 0 || extraDays > MAX_TRIP_DAYS) return { ok: false, code: 'INVALID_LAST_DAY' };
     if (bookingGate(booking, extraDays, nowMs) !== 'open') return { ok: false, code: 'NOT_DISPATCHABLE' };
