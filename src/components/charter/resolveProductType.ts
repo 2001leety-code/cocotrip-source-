@@ -75,8 +75,9 @@ export function resolveProductType(state: WizardState, opts: { routeKm?: number 
  * 따로 세던 2026-12-24 까지 주소로 적은 속초가 화면 ₩470,000, 결제 ₩684,475 였다.
  */
 export function tourHourlyPay(state: WizardState): { km: number; total: number; originKey: string; destKey: string } | null {
+  const TOUR_HOURLY_ON = import.meta.env.VITE_FEATURE_TOUR_HOURLY === 'true';
   const vehicle = state.vehicle ?? 'staria';
-  if (import.meta.env.VITE_FEATURE_TOUR_HOURLY !== 'true' || state.service !== 'day_tour') return null;
+  if (!TOUR_HOURLY_ON || state.service !== 'day_tour') return null;
   if (!['staria', 'staria_9', 'sprinter'].includes(vehicle) || DAY_TOUR_PRODUCT_MAP[state.destinationKey ?? '']) return null;
   const originKey = state.origin && state.origin !== 'CUSTOM' ? state.origin : null;
   const destKey = resolveDestMatrixKey(state);
