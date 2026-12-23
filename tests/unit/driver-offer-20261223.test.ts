@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { HOTEL_NAME, RETURN, ROUND, vanBooking } from './helpers/concert-van-fixture';
 // @ts-expect-error — ESM .js (Vercel serverless 모듈)
-import { createDriverOffers, dispatchKey, handleDriverOffer, offerDetails, offerSummary, sweepDriverOffers } from '../../api/_shared/driver-offer.js';
+import { createDriverOffers, dispatchKey, handleDriverOffer, offerDetails, offerGuestTexts, offerSummary, sweepDriverOffers } from '../../api/_shared/driver-offer.js';
 // @ts-expect-error — ESM .js
 import { cleanDriverPayRates, readDriverPayRates, saveDriverPayRates, suggestDriverPay } from '../../api/_shared/driver-pay.js';
 // @ts-expect-error — ESM .js
@@ -89,9 +89,13 @@ function fakeDb(seed: Record<string, any> = {}) {
   };
 }
 
+/** 운영자가 손님 글을 모두 확인한 것 */
+const okays = (booking: any): string[] => (booking ? offerGuestTexts(booking).map((item: any) => item.key) : []);
+const seenAll = (booking: any) => offerDetails(booking, okays(booking));
+
 async function setup(booking: any = BOOKING, names = ['김기사', '이기사', '박기사', '최기사'], payKrw: any = PAY, extra: any = {}) {
   const db = fakeDb(booking ? { 'bookings/ORD-1': booking } : {});
-  const made = await createDriverOffers({ db, FieldValue, payKrw, orderID: 'ORD-1', drivers: names.map((name) => ({ name, phone: PHONE[name], vehicle: '스타리아' })), ...extra, origin: 'https://x.test', nowMs: NOW });
+  const made = await createDriverOffers({ db, FieldValue, payKrw, orderID: 'ORD-1', drivers: names.map((name) => ({ name, phone: PHONE[name], vehicle: '스타리아' })), shown: okays(booking), ...extra, origin: 'https://x.test', nowMs: NOW });
   const tokens = (made.offers || []).map((o: any) => o.url.split('#t=')[1]);
   const own = (token: string) => PHONE[names[tokens.indexOf(token)]] || PHONE.김기사;
   const call = (action: string, token: string, device: string, seen = '', nowMs = NOW + MIN, phone = own(token)) => handleDriverOffer({ db, FieldValue, action, token, device, seen, phone, nowMs });
@@ -157,8 +161,6 @@ describe('수락 전', () => {
 });
 
 /** 기사님께는 손님이 적은 글의 숫자가 나가지 않는다(driver-guest-text.js) */
-const HIDDEN = '주소의 숫자는 …로 가렸어요. 번지나 호수는 운영자에게 확인해 주세요.';
-const noDigits = (place: string) => place.replace(/\d+(-\d+)?/g, '…');
 
 describe('수락', () => {
   it('네 분이 동시에 눌러도 한 분만 확정된다', async () => {
@@ -234,8 +236,8 @@ describe('수락', () => {
     const { result, changed } = await w.accept(w.tokens[0], secret());
     expect(changed).toBe('accepted');
     expect(result.details).toEqual({
-      product: '전용 차량 차터', missing: [], van: false, guest: 'HONG GILDONG', phone: '+82 10-0000-0000', messenger: 'KakaoTalk: hong_id',
-      pickup: noDigits(BOOKING.pickupLocation), dropoff: noDigits(BOOKING.dropoffLocation), flight: '', notes: ['차: 스타리아', HIDDEN, '손님 요청이나 메모가 있어요. 내용은 운영자에게 확인해 주세요.'],
+      product: '전용 차량 차터', missing: [], van: false, guest: 'HONG GILDONG', phone: '+82 10-0000-0000', tel: '+821000000000', messenger: 'KakaoTalk: hong_id',
+      pickup: BOOKING.pickupLocation, dropoff: BOOKING.dropoffLocation, flight: '', notes: ['차: 스타리아', '손님 요청이나 메모가 있어요. 내용은 운영자에게 확인해 주세요.'],
     });
     expect(w.booking().dispatchStatus).toBe('accepted');
     expect(w.booking().driverName).toBe('김기사');
@@ -416,11 +418,13 @@ describe('그 기사님만 답할 수 있다', () => {
 
 describe('기사님께 가는 운행 정보', () => {
   const NOTE = '손님 요청이나 메모가 있어요. 내용은 운영자에게 확인해 주세요.';
-  const details = (patch: any) => offerDetails({ ...BOOKING, pickupLocation: noDigits(BOOKING.pickupLocation).replace(/… /g, ''), dropoffLocation: noDigits(BOOKING.dropoffLocation).replace(/… /g, ''), ...patch });
+  const details = (patch: any) => seenAll({ ...BOOKING, ...patch });
+  /** 운영자가 하나도 확인하지 않은 채 */
+  const blind = (patch: any) => offerDetails({ ...BOOKING, ...patch });
 
   it('자유 글은 어떤 꼴이어도 나가지 않고, 있다는 것만 알린다', () => {
     for (const memo of ['결제금액 654,321', 'Notes: 결제금액 654,321', 'Notes: paid 654321, call my wife', 'Messenger: paid 654321 | Notes: x', '654,321 받음', 'Vehicle: 654321']) {
-      const seen = JSON.stringify(details({ memo }));
+      const seen = JSON.stringify(blind({ memo }));
       expect(seen).not.toContain('654');
       expect(seen).not.toContain('wife');
     }
@@ -437,30 +441,37 @@ describe('기사님께 가는 운행 정보', () => {
     for (const code of ['KE123', 'ke 85', '7C 1102', '5J188', 'OZ521', 'KAL 85', 'D7506', 'NH867', 'CA 123', 'EK322', 'TW 9101A']) expect(flight(code).flight).toBe(code.toUpperCase());
   });
 
-  it('기사님께 나가는 어느 칸에 적혀 있어도 손님이 낸 금액은 나가지 않는다', () => {
-    const paid = ['USD451.26', '$451', '451.26', '654321', '654,321', '₩654,321', '654321원', '65만원', 'AED 451', 'KRW 654321', '451dollars'];
-    for (const money of paid) {
+  it('손님이 적은 글은 운영자가 확인한 것만 나간다. 확인하지 않으면 무엇을 어떻게 적었어도 한 글자도 안 나간다', () => {
+    const written = ['USD451.26', '₩654,321', '65만원', '오천원짜리', '구십이불이래요', '+49 1512 3456 92', '010-1234-5678 92', 'ninety-two', '九十二美元', 'zorro'];
+    for (const word of written) {
       const everywhere = {
-        memo: `Name: HONG ${money} | Messenger: LINE: ${money} | Pickup address: Fake Hotel ${money} | Drop-off address: ${money} | Flight: ${money} | Terminal: ${money} | Phone: ${money}`,
-        bookerName: `HONG ${money}`, customerPhone: money, pickupLocation: `Fake Hotel (${money})`, dropoffLocation: `Fake Resort ${money}`, hotelAddress: `Fake ${money}`,
-        flightNumber: money, terminal: money, airport: { flightNumber: money, terminal: money }, options: [money], dispatchMemo: money,
+        memo: `Name: ${word} | Messenger: LINE: ${word} | Pickup address: Fake Hotel ${word} | Drop-off address: ${word} | Flight: ${word} | Terminal: ${word} | Phone: ${word}`,
+        bookerName: word, customerPhone: word, pickupLocation: `Fake Hotel (${word})`, dropoffLocation: `Fake Resort ${word}`, hotelAddress: `Fake ${word}`,
+        flightNumber: word, terminal: word, airport: { flightNumber: word, terminal: word }, options: [word], dispatchMemo: word,
       };
       for (const productType of ['airport_transfer', 'charter_day', 'charter_transfer', 'multi_day']) {
-        const seen = JSON.stringify([details({ ...everywhere, productType }), offerSummary({ ...BOOKING, ...everywhere, productType })]);
-        for (const part of ['451', '654', '65만']) expect([money, productType, seen.includes(part)]).toEqual([money, productType, false]);
+        const seen = JSON.stringify([blind({ ...everywhere, productType }), offerSummary({ ...BOOKING, ...everywhere, productType })]);
+        expect([word, productType, seen.includes(word), seen.includes('Fake')]).toEqual([word, productType, false, false]);
       }
     }
-    // 가린 칸은 말없이 비지 않는다
-    const d = details({ memo: 'Messenger: LINE: USD451.26', pickupLocation: 'Fake Hotel $451' });
-    expect([d.messenger, d.pickup, d.missing, d.notes]).toEqual(['LINE', 'Fake Hotel $…', [], [HIDDEN, NOTE]]);
-    expect(details({ memo: '', pickupLocation: '십이만원 냈어요' })).toMatchObject({ pickup: '', missing: ['타는 곳 주소'], notes: [NOTE] });
-    expect(details({ amountUSD: 92, memo: '', pickupLocation: 'Fake Hotel 92.00' })).toMatchObject({ pickup: 'Fake Hotel …', notes: [HIDDEN] });
-    // 주소의 숫자도 금액과 가릴 수 없어 가린다. 이름은 남는다
-    const real = details({ memo: 'Messenger: LINE: hong451', pickupLocation: '가짜호텔 12층, 서울 중구 명동길 74', dropoffLocation: 'Won Hotel, 27 Yeonsero' });
-    for (const place of ['서울 용산구 원효로 12', '12 Won-ro, Seoul', '노원 3단지 451동', 'Lotte Hotel, 451 Teheran-ro', '서울 중구 만리재로 27']) {
-      expect(details({ memo: '', pickupLocation: place }).pickup).toBe(noDigits(place));
-    }
-    expect([real.messenger, real.pickup, real.dropoff]).toEqual(['LINE', '가짜호텔 …층, 서울 중구 명동길 …', 'Won Hotel, … Yeonsero']);
+    // 가린 칸은 말없이 비지 않고, 장소는 지역 이름이 남는다
+    const d = blind({ memo: 'Messenger: LINE: hong.id | Vehicle: staria', hotelAddress: 'Fake Stay' });
+    expect(d).toMatchObject({ guest: '', phone: '', tel: '', messenger: 'LINE', pickup: '서울 명동', dropoff: '평창', missing: [] });
+    expect(d.notes).toEqual(['차: 스타리아', '손님 이름, 손님 전화번호, 메신저, 타는 곳, 내리는 곳, 숙소: 자세한 내용은 운영자에게 확인해 주세요.']);
+  });
+
+  it('고른 칸만 적힌 그대로 나가고, 그 뒤에 손님이 바꾼 글은 저절로 가려진다', async () => {
+    const texts = offerGuestTexts({ ...BOOKING, customerPhone: '+1 202 555 0100 / 92 USD' });
+    expect(texts.map((item: any) => [item.field, item.price])).toEqual([['guest', false], ['phone', true], ['messenger', false], ['pickup', false], ['dropoff', false]]);
+    const pick = (field: string) => offerGuestTexts(BOOKING).find((item: any) => item.field === field).key;
+    const w = await setup(BOOKING, ['김기사'], PAY, { shown: [pick('pickup'), pick('phone'), 'x', 7] });
+    const phone = secret();
+    const d = (await w.accept(w.tokens[0], phone)).result.details;
+    expect([d.pickup, d.phone, d.tel, d.guest, d.dropoff]).toEqual([BOOKING.pickupLocation, BOOKING.customerPhone, '+821000000000', '', '평창']);
+    expect(JSON.stringify([...w.db.docs].filter(([path]) => path.startsWith('driver_offers/')))).not.toMatch(/Secret Hotel|0000-0000/);
+    w.db.docs.set('bookings/ORD-1', { v: 50, data: { ...w.booking(), pickupLocation: 'Fake Hotel Myeongdong 92 USD' } });
+    const after = (await w.call('view', w.tokens[0], phone)).result;
+    expect([after.changedAfter, after.details.pickup, after.details.phone]).toEqual([true, '서울 명동', BOOKING.customerPhone]);
   });
 
   it('운행에 필요한 것은 정해진 꼴로 보인다', () => {
@@ -469,9 +480,8 @@ describe('기사님께 가는 운행 정보', () => {
       customerPhone: '', dropoffLocation: 'seoul-central', airport: { terminal: 'T1', flightNumber: 'ke123', luggage: { medium: 2 } },
     });
     expect([d.phone, d.messenger, d.flight]).toEqual(['+82 10-0000-0000', 'LINE: hong.id', '1터미널 · KE123 · 짐 2개']);
-    expect(d.dropoff).toContain('Fake Hotel, … Fake-ro, Seoul'); // 차터 바로 결제는 호텔이 메모에만 있다
-    expect(d.notes).toEqual(['추가: 카시트, 이름 팻말', '한복: 2명', '비행기 도착: 14:05', HIDDEN]);
-    expect(details({ memo: 'Messenger: KakaoTalk: 돈은 654,321 냈어요' }).messenger).toBe('KakaoTalk');
+    expect(d.dropoff).toContain('Fake Hotel, 1 Fake-ro, Seoul'); // 차터 바로 결제는 호텔이 메모에만 있다
+    expect(d.notes).toEqual(['추가: 카시트, 이름 팻말', '한복: 2명', '비행기 도착: 14:05']);
     expect(details({ memo: '', airport: { terminal: '결제 654', flightNumber: '654,321' } }).flight).toBe('');
   });
 
@@ -490,7 +500,7 @@ describe('기사님께 가는 운행 정보', () => {
   it('텔레그램 빠른 예약의 터미널·편명·짐·숙소·옵션이 보인다', () => {
     const quick = { productType: 'airport_transfer', pickupLocation: '인천공항', dropoffLocation: '명동', terminal: 'T2', flightNumber: 'KE123', luggageLarge: 2, hotelAddress: '가짜호텔, 서울 중구 가짜로 30', options: ['childseat', 'picket'], memo: null };
     const d = details(quick);
-    expect([d.flight, d.dropoff, d.notes]).toEqual(['2터미널 · KE123 · 짐 2개', '명동', ['숙소: 가짜호텔, 서울 중구 가짜로 …', HIDDEN, '준비: 카시트, 이름 팻말']]);
+    expect([d.flight, d.dropoff, d.notes]).toEqual(['2터미널 · KE123 · 짐 2개', '명동', ['숙소: 가짜호텔, 서울 중구 가짜로 30', '준비: 카시트, 이름 팻말']]);
     expect(details({ ...quick, flightNumber: 'Korean Air 123' }).notes).toContain(NOTE); // 못 읽은 편명은 말없이 버리지 않는다
   });
 
@@ -519,17 +529,18 @@ describe('기사님께 가는 운행 정보', () => {
     expect(details({ ...plan, productType: 'airport_busan_metro', memo }).pickup).toBe('김해국제공항');
   });
 
-  it('번호 뒤에 붙은 숫자는 전화번호로 읽지 않고, 지역 이름 한 낱말은 주소가 없다고 알린다', () => {
-    expect(details({ customerPhone: '010-1234-5678 2명' }).phone).toBe('010-1234-5678');
-    expect(details({ customerPhone: '+82 10-1234-5678 2명' }).phone).toBe('+82 10-1234-5678');
-    expect(details({ customerPhone: '+60 0191234567' }).phone).toBe('+60 0191234567');
+  it('전화 걸기 단추는 번호만 적혀 있을 때만 나온다', () => {
+    const tel = (customerPhone: string) => details({ customerPhone }).tel;
+    expect(['010-1234-5678', '+82 10-1234-5678', '+44 (0)20 7946 0958', '+49 1512 3456789'].map(tel)).toEqual(['01012345678', '+821012345678', '+442079460958', '+4915123456789']);
+    for (const typed of ['010-1234-5678 2명', '+1 202 555 0100 / 92 USD', '010-0000-0000 (카톡)', '12만원', '92']) expect(tel(typed)).toBe('');
+    expect(details({ customerPhone: '010-1234-5678 2명' }).phone).toBe('010-1234-5678 2명');
     expect(details({ pickupLocation: 'Myeongdong' }).missing).toContain('타는 곳 주소');
   });
 
   it('플랜 화면의 공항 픽업은 공항에서 타서 적힌 지역에 내리는 것으로 보인다', () => {
     const plan = { ...BOOKING, productType: 'airport_seoul_central', pickupLocation: 'Seoul City Center (Myeongdong)', dropoffLocation: '', memo: 'Inline booking from plan p1 — x | Time: 14:30 | Terminal: T2 | Flight: KE123', airport: { terminal: 'T2', flightNumber: 'KE123' } };
     expect([offerSummary(plan).from, offerSummary(plan).to]).toEqual(['인천국제공항', '서울 명동']);
-    const d = offerDetails(plan);
+    const d = seenAll(plan);
     expect([d.pickup, d.dropoff, d.flight, d.notes, d.missing]).toEqual(['인천국제공항', 'Seoul City Center (Myeongdong)', '2터미널 · KE123', [], ['내리는 곳 주소']]);
     expect(offerSummary({ ...plan, airport: null, memo: 'Inline booking from plan p1 — x' }).from).toBe(''); // 공항을 모르면 묻게 한다
   });
@@ -538,7 +549,7 @@ describe('기사님께 가는 운행 정보', () => {
     const ride = { productType: 'airport_transfer', pickupLocation: '인천공항', dropoffLocation: '명동', memo: null, flightNumber: 'KE123' };
     for (const terminal of ['T2', '2', '2터미널', '제2터미널', '제2 여객터미널', 'Terminal 2']) expect(details({ ...ride, terminal }).flight).toBe('2터미널 · KE123');
     expect(details({ ...ride, pickupLocation: '김포공항', terminal: 'GMP_DOM' }).flight).toBe('국내선 · KE123');
-    expect(details({ ...ride, terminal: 'T1', customerPhone: '010-0000-0000 (카톡)' }).phone).toBe('010-0000-0000');
+    expect(details({ ...ride, terminal: 'T1', customerPhone: '010-0000-0000 (카톡)' }).phone).toBe('010-0000-0000 (카톡)');
     expect(details({ ...ride, terminal: 'T1', customerPhone: '+1 202.555.0100' }).phone).toBe('+1 202.555.0100');
     expect(details({ ...ride, flightNumber: '', customerPhone: '', bookerName: '' }).missing).toEqual(['손님 이름', '손님 전화번호', '내리는 곳 주소', '터미널', '편명']);
     expect(details({ ...ride, flightNumber: '', terminal: '', memo: 'Terminal: T1 | Flight: KE123' }).flight).toBe('1터미널 · KE123');
@@ -561,9 +572,9 @@ describe('기사님께 가는 운행 정보', () => {
   it('플랜 화면의 차터는 주소를 안 적었으면 상품 이름을 타는 곳으로 보이지 않는다', () => {
     const card = (memo: string, pickupLocation: string) => ({ ...BOOKING, productType: 'charter_seoul_suburb', dropoffLocation: '', pickupLocation, memo: `Inline booking from plan p1 — x | Time: 09:00${memo} | Driver lang: EN` });
     const blank = card('', 'Seoul Suburb (Nami Island, etc.)');
-    expect([offerSummary(blank).from, offerDetails(blank).pickup, offerDetails(blank).missing]).toEqual(['', '', ['타는 곳 주소']]);
-    expect(offerDetails(blank).notes).toEqual(['손님 언어: 영어']);
-    expect(offerDetails(card(' | Pickup: Fake Hotel, 1 Fake-ro', 'Fake Hotel, 1 Fake-ro')).pickup).toBe('Fake Hotel, … Fake-ro');
+    expect([offerSummary(blank).from, seenAll(blank).pickup, seenAll(blank).missing]).toEqual(['', '', ['타는 곳 주소']]);
+    expect(seenAll(blank).notes).toEqual(['손님 언어: 영어']);
+    expect(seenAll(card(' | Pickup: Fake Hotel, 1 Fake-ro', 'Fake Hotel, 1 Fake-ro')).pickup).toBe('Fake Hotel, 1 Fake-ro');
   });
 
   it('장소가 지역 이름뿐이면 주소가 없다고 알린다', () => {
@@ -591,7 +602,9 @@ describe('기사님께 가는 운행 정보', () => {
     expect(back.from).toBe(round.to); // 공연장
     expect(back.from.length > 0 && back.to.startsWith('서울') && round.from.startsWith('서울')).toBe(true);
     for (const summary of [back, round]) expect(JSON.stringify(summary)).not.toContain(HOTEL_NAME);
-    expect(offerDetails(vanBooking(RETURN)).notes.join(' ')).toContain(HOTEL_NAME);
+    expect(seenAll(vanBooking(RETURN)).notes.join(' ')).toContain(HOTEL_NAME);
+    expect(JSON.stringify(offerDetails(vanBooking(RETURN)))).not.toContain(HOTEL_NAME);
+    expect(offerDetails(vanBooking(RETURN)).notes.join(' ')).toContain('호텔: 운영자에게 확인해 주세요');
   });
 
   it('여러 날 운행은 운영자가 마지막 날을 적어야 하고, 그날까지 열린다', async () => {

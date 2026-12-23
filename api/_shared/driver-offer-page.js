@@ -179,8 +179,7 @@ function render(r){
     row(list,'항공편',d.flight,true);
     row(list,'손님',d.guest);row(list,'전화',d.phone);row(list,'메신저',d.messenger,true);
     if(d.notes.length){dd=row(list,'메모',' ',true);dd.textContent='';d.notes.forEach(function(t){dd.appendChild(el('p','',t));});}
-    var tel=(d.phone||'').replace('(0)','').replace(/[^0-9+]/g,'');
-    if(tel){var a=el('a','call','손님께 전화하기');a.href='tel:'+tel;view.appendChild(a);}
+    if(d.tel){var a=el('a','call','손님께 전화하기');a.href='tel:'+d.tel;view.appendChild(a);}
     view.appendChild(el('p','fine','못 가게 되면 운영자에게 바로 연락해 주세요. 손님 정보는 운행에만 쓰고 다른 곳에 옮기지 말아 주세요.'));
   }else if(s==='covered'){
     head=put('손님 정보를 잠시 가렸어요','오래 확인하지 못했어요. 통신이 연결되면 바로 다시 보여요.');
@@ -237,7 +236,7 @@ function send(what,quiet){
   })
   .then(function(){clearTimeout(limit);});
 }
-window.addEventListener('hashchange',function(){token=read();memory='';last=null;busy=false;typed='';turn++;send('view');});
+window.addEventListener('hashchange',function(){token=read();memory='';last=null;busy=false;typed='';turn++;put('불러오는 중이에요');send('view');}); // 앞 배차의 손님 정보를 먼저 지운다
 document.addEventListener('visibilitychange',resume);
 window.addEventListener('pageshow',function(e){if(e.persisted)resume();});
 setInterval(guard,1000); // 서버의 답을 기다리는 동안에도 제때 가린다

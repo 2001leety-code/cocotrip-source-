@@ -8,7 +8,7 @@
  *   - 수락 전: 날짜·시간·인원·지역 이름만(운영자 2026-12-23 "지역명은 있어야 돼"). 손님 이름·연락처·호텔·메모는 응답에 넣지 않는다.
  *   - 답(수락·거절)은 그 기사님만: 링크를 다른 기사님께 잘못 보내도 배정과 손님 정보가 넘어가지 않게 본인 휴대폰 번호 전체를 맞춰 본다(뒤 4자리는 다른 기사님과 겹칠 수 있다).
  *     번호는 저장하지 않고 링크 열쇠와 섞은 해시만 둔다(열쇠가 없으면 되짚을 수 없다). 다섯 번 틀리면 잠근다.
- *   - 수락 뒤: 수락한 폰에서만 운행 정보가 보인다(폰이 만든 열쇠의 해시를 수락할 때 묶는다). 손님이 적은 자유 글은 보내지 않는다(driver-ride-notes.js).
+ *   - 수락 뒤: 수락한 폰에서만 운행 정보가 보인다(폰이 만든 열쇠의 해시를 수락할 때 묶는다). 손님이 적은 글은 운영자가 링크를 만들며 확인한 것만 보인다(driver-guest-text.js).
  *   - 여러 날 운행의 마지막 날은 운영자가 링크를 만들 때 정한다. 메모 글로 열람·보관 기한이 늘어나지 않는다.
  *   - 한 예약에 한 분: bookings.dispatchStatus 를 트랜잭션에서 읽고 쓴다. 텔레그램 수락(telegram-webhook-driver.js)과 같은 칸이라
  *     두 길을 같이 써도 한 분만 확정된다.
@@ -22,11 +22,11 @@ import { createHash, randomBytes } from 'node:crypto';
 import { bookingPickupTime } from './pickup-time.js';
 import { isMeetingPointBooking, isNoRideBooking, MEETING_POINT, MEETING_POINT_TIME } from './booking-details.js';
 import { concertVanDriverLines, isConcertVanReturn } from './concert-van.js';
-import { customerDropoffLabel } from './place-labels.js';
 import { dispatchArea } from './dispatch-area.js';
 import { needsRelease, releasePatch } from './dispatch-wipe.js';
 import { DRIVER_PAY_RECORDS, payText, validPayKrw } from './driver-pay.js';
-import { isMultiDay, rideAddress, rideAsk, rideFlight, rideGuest, rideMessenger, rideMissing, rideNotes, ridePhone, rideProduct, rideView, tripArea } from './driver-ride-notes.js';
+import { guestTexts, shownTexts, telOf } from './driver-guest-text.js';
+import { isMultiDay, rideAsk, rideFlight, rideMissing, rideNotes, rideProduct, rideView, tripArea } from './driver-ride-notes.js';
 import { isCalendarDate, tourDateEndKstMs } from './calendar-date.js';
 
 export const DRIVER_OFFERS = 'driver_offers';
@@ -101,30 +101,31 @@ export function offerSummary(raw, extraDays = 0) {
 const shortHash = (value) => sha256(JSON.stringify(value)).slice(0, 16);
 /** 기사님이 본 내용과 금액이 그대로인지 확인하는 값 — 화면을 열어 둔 사이 바뀌면 옛 내용으로 수락되지 않게. */
 const seenKey = (booking, offer, offerId) => shortHash([offerId, offer.payKrw, offerSummary(booking, offer.extraDays)]);
-/** 수락한 뒤 호텔·시간·연락처 어느 것이라도 바뀌었는지 */
-const acceptedKeyOf = (booking, offer, offerId) => shortHash([offerId, offerSummary(booking, offer.extraDays), offerDetails(booking)]);
+/** 수락한 뒤 호텔·시간·연락처 어느 것이라도 바뀌었는지. 가린 글이 바뀐 것도 알린다(내용은 나가지 않는다). */
+const acceptedKeyOf = (booking, offer, offerId) => shortHash([offerId, offerSummary(booking, offer.extraDays), offerDetails(booking, offerGuestTexts(booking).map((item) => item.key))]);
 
-/** 수락한 기사님 한 분에게만 보이는 운행 정보. */
-export function offerDetails(raw) {
+/** 운영자가 링크를 만들기 전에 확인할 손님 글. 고른 것의 key 를 createDriverOffers 의 shown 으로 보낸다. */
+export const offerGuestTexts = (raw) => guestTexts(rideView(raw));
+
+/** 수락한 기사님 한 분에게만 보이는 운행 정보. shown = 운영자가 확인한 손님 글의 key. 없으면 손님이 적은 글은 하나도 나가지 않는다. */
+export function offerDetails(raw, shown = []) {
   const booking = rideView(raw);
   const meeting = isMeetingPointBooking(booking);
-  const van = concertVanDriverLines(booking);
-  const place = (value, side) => {
-    const [name, address] = [str(value) ? customerDropoffLabel(str(value), 'ko') : '', rideAddress(booking, side)];
-    return name.includes(address) ? name : [name, address].filter(Boolean).join(' · ');
-  };
-  const [guest, phone, flight] = [rideGuest(booking), ridePhone(booking), rideFlight(booking)];
+  const texts = shownTexts(booking, shown);
+  const van = concertVanDriverLines(booking, () => texts.van || '운영자에게 확인해 주세요');
+  const flight = rideFlight(booking);
   return {
     product: rideProduct(booking),
-    missing: rideMissing(booking, { guest, phone, flight, fixedPlace: meeting || van.length > 0 }),
-    guest,
-    phone,
-    messenger: rideMessenger(booking),
-    pickup: meeting ? MEETING_POINT.ko.place : van.length ? '' : place(booking.pickupLocation, 'pickup'),
-    dropoff: van.length ? '' : place(booking.dropoffLocation, 'dropoff'),
+    missing: rideMissing(booking, { guest: texts.has.has('guest'), phone: texts.has.has('phone'), flight, fixedPlace: meeting || van.length > 0 }),
+    guest: texts.guest,
+    phone: texts.phone,
+    tel: telOf(texts.phone),
+    messenger: texts.messenger,
+    pickup: meeting ? MEETING_POINT.ko.place : van.length ? '' : texts.pickup,
+    dropoff: van.length ? '' : texts.dropoff,
     van: van.length > 0, // 공연 밴: 타는 곳·내리는 곳을 아래 줄이 설명한다
     flight,
-    notes: [...van, ...rideNotes(booking)],
+    notes: [...van, ...rideNotes(booking, texts)],
   };
 }
 
@@ -141,9 +142,9 @@ export const dispatchKey = (booking) => (booking.dispatchStatus === 'accepted'
  * 기사님마다 링크 하나. 아무에게도 보내지 않고, 예약 문서도 바꾸지 않는다.
  * 다만 replace = 풀려는 배차의 dispatchKey 면 그 배차를 풀고 새로 보낸다(기사님이 못 가게 됐거나 폰을 바꿨을 때). 앞 기사님 화면은 바로 닫힌다.
  * 그 사이 배차가 바뀌었거나 같은 요청이 두 번 오면 DISPATCH_CHANGED — 새로 확정된 기사님을 지우지 않는다.
- * @param {{ db: any, FieldValue: any, orderID: string, drivers: { name: string, phone: string, vehicle?: string, chatId?: string }[], payKrw: number, lastDay?: string, replace?: string, minutes?: number, origin: string, nowMs?: number }} args
+ * @param {{ db: any, FieldValue: any, orderID: string, drivers: { name: string, phone: string, vehicle?: string, chatId?: string }[], payKrw: number, shown?: string[], lastDay?: string, replace?: string, minutes?: number, origin: string, nowMs?: number }} args
  */
-export async function createDriverOffers({ db, FieldValue, orderID, drivers, payKrw, lastDay = '', replace = '', minutes = OFFER_MINUTES, origin, nowMs = Date.now() }) {
+export async function createDriverOffers({ db, FieldValue, orderID, drivers, payKrw, shown = [], lastDay = '', replace = '', minutes = OFFER_MINUTES, origin, nowMs = Date.now() }) {
   const people = (Array.isArray(drivers) ? drivers : []).map((d) => ({
     name: str(d && d.name).normalize('NFC').replace(/[\p{C}<>]/gu, '').slice(0, 40).trim(),
     mobile: mobileOf(d && d.phone),
@@ -157,6 +158,9 @@ export async function createDriverOffers({ db, FieldValue, orderID, drivers, pay
   if (new Set(people.map((d) => d.mobile)).size !== people.length) return { ok: false, code: 'DUPLICATE_PHONES' };
   if (!Number.isInteger(minutes) || minutes < 5 || minutes > 24 * 60) return { ok: false, code: 'INVALID_MINUTES' };
   if (!validPayKrw(payKrw)) return { ok: false, code: 'PAY_REQUIRED' };
+
+  // 보여도 된다고 운영자가 고른 손님 글(글이 아니라 해시). 예약의 글이 바뀌면 맞지 않아 저절로 가려진다
+  const okay = (Array.isArray(shown) ? shown : []).filter((key) => /^[0-9a-f]{16}$/.test(key)).slice(0, 10);
 
   const bookingRef = db.collection('bookings').doc(String(orderID));
   const sentBefore = db.collection(DRIVER_OFFERS).where('orderID', '==', String(orderID));
@@ -202,6 +206,7 @@ export async function createDriverOffers({ db, FieldValue, orderID, drivers, pay
         phoneHash: phoneHashOf(token, driver.mobile),
         payKrw,
         extraDays,
+        shown: okay,
         status: 'sent',
         sentAtMs: nowMs,
         expiresAtMs,
@@ -225,7 +230,7 @@ function describe({ offer, offerId, booking, deviceHash, nowMs }) {
     const mine = booking.dispatchStatus === 'accepted' && booking.dispatchOfferId === offerId && booking.driver === driverName;
     if (!mine) return { state: 'reassigned' };
     if (!deviceHash || deviceHash !== offer.deviceHash) return { state: 'other_device' };
-    return { state: 'accepted', driverName, payKrw, summary: offerSummary(booking, extraDays), details: offerDetails(booking), changedAfter: offer.acceptedKey !== acceptedKeyOf(booking, offer, offerId), closesInMs: deleteDueMs(booking, extraDays) - nowMs };
+    return { state: 'accepted', driverName, payKrw, summary: offerSummary(booking, extraDays), details: offerDetails(booking, offer.shown), changedAfter: offer.acceptedKey !== acceptedKeyOf(booking, offer, offerId), closesInMs: deleteDueMs(booking, extraDays) - nowMs };
   }
   if (offer.status === 'rejected' || offer.status === 'locked') return { state: offer.status };
   if (gate !== 'open') return { state: gate };

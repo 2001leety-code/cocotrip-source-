@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { driverOfferPage } from '../../api/_shared/driver-offer-page.js';
 
 const OPEN = { state: 'open', driverName: '김가짜', payKrw: 80000, seen: 's1', msLeft: 1_700_000, summary: { date: '2027-01-15', lastDay: '', ask: [], time: '14:30', pax: 4, from: '인천국제공항', to: '서울 명동' } };
-const ACCEPTED = { state: 'accepted', driverName: '김가짜', payKrw: 80000, changedAfter: false, closesInMs: 5 * 86_400_000, summary: OPEN.summary, details: { product: 'DMZ 파주 투어 (1일)', van: false, missing: [], guest: 'TEST', phone: '+82 10-0000-0000', messenger: '', pickup: '가짜공항', dropoff: '가짜호텔 1층', flight: '', notes: [] } };
+const ACCEPTED = { state: 'accepted', driverName: '김가짜', payKrw: 80000, changedAfter: false, closesInMs: 5 * 86_400_000, summary: OPEN.summary, details: { product: 'DMZ 파주 투어 (1일)', van: false, missing: [], guest: 'TEST', phone: '+82 10-0000-0000', tel: '+821000000000', messenger: '', pickup: '가짜공항', dropoff: '가짜호텔 1층', flight: '', notes: [] } };
 type Json = Record<string, unknown>;
 let answers: Json[] = [];
 let sent: Json[] = [];
@@ -157,6 +157,18 @@ it('오래 닫아 둔 화면을 다시 열면 확인하기 전까지 손님 정�
   hide(false);
   expect(view().textContent).toContain('손님 정보를 잠시 가렸어요');
   expect(document.body.textContent).not.toContain('가짜호텔');
+});
+
+it('다른 배차 링크를 열면 앞 배차의 손님 정보가 답을 기다리는 동안에도 남지 않는다', async () => {
+  await open(ACCEPTED);
+  expect(view().textContent).toContain('가짜호텔 1층');
+  vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {}))); // 답이 오지 않는 요청
+  location.hash = `#t=${'B'.repeat(43)}`;
+  window.dispatchEvent(new Event('hashchange'));
+  expect(document.body.textContent).not.toContain('가짜호텔');
+  expect(view().textContent).toContain('불러오는 중이에요');
+  location.hash = `#t=${'A'.repeat(43)}`; // 앞 화면의 스크립트가 다음 시험의 주소 바뀜에 끼어들지 않게
+  await settle();
 });
 
 it('저절로 다시 확인해도 적던 번호가 지워지지 않는다', async () => {
