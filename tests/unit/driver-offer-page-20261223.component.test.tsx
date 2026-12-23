@@ -125,6 +125,30 @@ it('통신이 끊긴 채로도 열람 기한이 지나면 손님 정보가 사�
   expect(document.body.textContent).not.toContain('가짜호텔');
 });
 
+/** 답이 ms 뒤에 오는 서버 */
+const slow = (data: Json, ms: number) => vi.stubGlobal('fetch', vi.fn(() => new Promise((done) => { setTimeout(() => done({ json: async () => ({ ok: true, data: structuredClone(data) }) }), ms); })));
+
+it('열람 기한이 지난 뒤 늦게 온 답은 손님 정보를 다시 보이지 않는다', async () => {
+  await open({ ...ACCEPTED, closesInMs: 65_000 });
+  slow({ ...ACCEPTED, changedAfter: true, closesInMs: 5_000 }, 10_000); // 60초에 묻고 70초에 온다. 기한은 65초
+  await vi.advanceTimersByTimeAsync(66_000);
+  expect(view().textContent).toContain('끝난 운행이에요');
+  await vi.advanceTimersByTimeAsync(5_000); // 답이 막 왔다
+  expect(view().textContent).toContain('끝난 운행이에요');
+  expect(document.body.textContent).not.toContain('가짜호텔');
+});
+
+it('가려 둔 화면에 기한이 지난 답이 늦게 와도 손님 정보가 나오지 않는다', async () => {
+  await open(ACCEPTED);
+  await vi.advanceTimersByTimeAsync(10 * 60_000 + 1_000);
+  expect(view().textContent).toContain('손님 정보를 잠시 가렸어요');
+  slow({ ...ACCEPTED, closesInMs: 5_000 }, 10_000);
+  await press('다시 확인하기');
+  await vi.advanceTimersByTimeAsync(11_000);
+  expect(view().textContent).toContain('끝난 운행이에요');
+  expect(document.body.textContent).not.toContain('가짜호텔');
+});
+
 it('오래 닫아 둔 화면을 다시 열면 확인하기 전까지 손님 정보를 가린다', async () => {
   await open(ACCEPTED);
   const hide = (value: boolean) => { Object.defineProperty(document, 'hidden', { value, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); };

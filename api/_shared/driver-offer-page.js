@@ -145,7 +145,7 @@ function live(){return !!last&&(last.state==='open'||last.state==='accepted'||la
 // 손님 정보를 언제까지 보일지는 통신이 끊겨도 이 화면이 지킨다: 열람 기한이 지나면 닫고, 10분 넘게 서버에 확인하지 못하면 가린다.
 function guard(){
   if(!last||last.state!=='accepted')return;
-  if(Date.now()>=closeAt)render({state:'ended'});
+  if(Date.now()>=closeAt){turn++;render({state:'ended'});} // 기다리던 답이 뒤늦게 와도 다시 보이지 않는다
   else if(Date.now()-okAt>=STALE)render({state:'covered'});
 }
 function again(){
@@ -210,7 +210,7 @@ function send(what,quiet){
     if(what!=='view'&&!/^(82)?0?1[0-9]{8,9}$/.test(typed)){last.notice='phone';render(last).focus();again();return;}
     busy=true;view.querySelectorAll('button').forEach(function(b){b.disabled=true;});
   }
-  var mine=++turn;clearTimeout(timer);
+  var mine=++turn,asked=Date.now();clearTimeout(timer);
   var stop=new AbortController(),limit=setTimeout(function(){stop.abort();},15000);
   fetch('/api/driver-offer',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',signal:stop.signal,
     body:JSON.stringify({action:what,token:token,device:device(),seen:last&&last.seen||'',phone:what==='view'?'':typed})})
@@ -218,11 +218,12 @@ function send(what,quiet){
   .then(function(body){
     if(mine!==turn)return; // 그 사이 다른 단추를 눌렀거나 다른 링크를 열었다
     if(!body.ok)throw new Error('failed');
-    var r=body.data;busy=false;okAt=Date.now();closeAt=okAt+(r.closesInMs||0);
+    // 답은 늦게 올 수 있다(느린 통신, 자던 폰). 남은 시간은 물어본 때부터 센다.
+    var r=body.data;busy=false;okAt=asked;closeAt=asked+(r.closesInMs||0);
     if(what!=='view'&&(r.state==='accepted'||r.state==='rejected'))myPhone(last&&last.driverName||r.driverName,typed);
     if(quiet&&same(last,r)){last.msLeft=r.msLeft;if(leftText)leftText.textContent=left(r.msLeft);}
     else{var head=render(r);if(what!=='view')head.focus();}
-    again();
+    again(); // 맨 먼저 guard: 이미 지났으면 같은 순간에 가린다
   })
   .catch(function(){
     if(mine!==turn)return;
