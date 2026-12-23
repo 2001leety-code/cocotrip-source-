@@ -140,11 +140,20 @@ describe('이어하기 저장본', () => {
   });
 });
 
+describe('저장본의 터미널', () => {
+  it('손님이 고른 터미널은 남기고, 조회가 고른 터미널은 편명과 함께 뺀다', () => {
+    const picked = { ...AIRPORT, airport: { flightNumber: 'ZZ001', terminal: 'T2' as const } };
+    expect(charterDraft(picked, null, 5).state.airport?.terminal).toBe('T2');
+    expect(charterDraft({ ...picked, airport: { ...picked.airport, terminalFrom: 'ZZ001' } }, null, 5).state.airport?.terminal).toBeUndefined();
+  });
+});
+
 describe('옛 저장본의 픽업 시각', () => {
   it('startTime 에만 있으면 결제 단추가 읽는 칸으로 옮기고, 둘 다 있으면 픽업 시각을 따른다', () => {
     const old = { ...AIRPORT, pickupTime: undefined, startTime: '19:30' };
     expect(charterDraft(old, null, 5).state.pickupTime).toBe('19:30');
     expect(charterDraft({ ...old, pickupTime: '10:30' }, null, 5).state.pickupTime).toBe('10:30');
+    expect(charterDraft(old, null, 5).state.startTime).toBeUndefined();
   });
 });
 

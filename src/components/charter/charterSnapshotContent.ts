@@ -17,12 +17,12 @@ const GUEST_DETAILS: ReadonlySet<string> = new Set([
   'meetingPlace', 'lodgingCustom', 'notes', 'flightArrivalTime', 'flightArrivalFor', 'flightArrivalTyped',
 ]);
 
-/** 저장본에서 손님 정보를 뺀다. 공항은 터미널·짐만 남긴다(편명과 그 조회 결과는 손님 것). */
+/** 저장본에서 손님 정보를 뺀다. 공항은 손님이 고른 터미널과 짐만 남긴다 — 조회가 고른 터미널(terminalFrom)은 편명과 함께 빠진다. 남기면 다른 편명을 적어도 그대로 간다. */
 function withoutGuestDetails(state: WizardState): WizardState {
   const kept = Object.fromEntries(Object.entries(state).filter(([k]) => !GUEST_DETAILS.has(k))) as unknown as WizardState;
   if (!kept.airport) return kept;
-  const { terminal, luggage } = kept.airport;
-  return { ...kept, airport: { terminal, luggage } };
+  const { terminal, terminalFrom, luggage } = kept.airport;
+  return { ...kept, airport: { terminal: terminalFrom ? undefined : terminal, luggage } };
 }
 
 /** 저장본의 values. stopsRemoved = 경유지를 뺐는데 손님이 아직 3단계에서 다시 보지 않았다 → 다시 넣으라고 알린다. */
@@ -47,6 +47,7 @@ export function charterDraft(state: WizardState, manualKm: number | null, step: 
   if (typedOrigin) delete kept.origin;
   // 옛 저장본에는 시각이 startTime 에만 있기도 하다. 화면은 그 시각을 보여 주는데 결제 단추는 pickupTime 만 읽어 09:00 으로 나갔다 → 하나로 맞춘다.
   if (!kept.pickupTime && kept.startTime) kept.pickupTime = kept.startTime;
+  delete kept.startTime; // 남겨 두면 손님이 시각을 지워도 '적었다'고 본다
   // 옛 저장본의 직접 적은 숙소: 글은 손님 정보라 빠지고 화면에 그 단추도 없다 → 고르지 않은 것으로 두어 5단계에서 다시 묻는다.
   if (kept.lodgingLocation === 'custom') delete kept.lodgingLocation;
   if (typedDest) delete kept.destinationKey;

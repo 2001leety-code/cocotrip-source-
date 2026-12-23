@@ -229,7 +229,7 @@ export async function handleCallback(botToken, p) {
     const said = dispatch.status === 'accepted' && action === 'accept'
       ? await resendAcceptedText(botToken, p, db, dispatch, orderID)
       : { accepted: '이미 수락됨', rejected: '이미 거절됨' }[dispatch.status] || DISPATCH_REFUSAL_TEXT.EXPIRED;
-    await toast(botToken, p, said);
+    await toast(botToken, p, said, said === NOT_DELIVERED);
     return;
   }
 
