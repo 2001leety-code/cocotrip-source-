@@ -180,7 +180,7 @@ export async function createDriverOffers({ db, FieldValue, orderID, drivers, pay
       // 앞 기사님이 수락한 금액은 지우지 않고, 풀린 때만 적는다
       if (booking.dispatchOfferId) tx.set(db.collection(DRIVER_PAY_RECORDS).doc(booking.dispatchOfferId), { releasedAtMs: nowMs }, { merge: true });
       // 앞 차수에 보낸 텔레그램 요청도 닫는다. 아직 답하지 않은 글로 옛 배차를 수락하지 못하게.
-      for (const doc of telegram.docs) if (doc.data().status === 'sent') tx.update(doc.ref, { status: 'expired', respondedAt: FieldValue.serverTimestamp() });
+      for (const doc of telegram.docs) if (doc.data().status === 'sent') tx.update(doc.ref, { status: 'superseded' }); // 기사 글은 dispatch-sweep 이 지운다
     }
     const expiresAtMs = nowMs + minutes * 60_000;
     const { date, lastDay: until, time, from, to } = offerSummary(booking, extraDays);

@@ -227,7 +227,9 @@ function send(what,quiet){
   .catch(function(){
     if(mine!==turn)return;
     if(quiet){again();return;}
-    busy=false;last=null;
+    busy=false;
+    if(last&&last.state==='covered'){render(last).focus();again();return;}
+    last=null;
     // 수락이 저장됐는지 모른다 — 됐다고도 안 됐다고도 하지 않고 다시 확인하게 한다.
     put('연결이 끊겼어요',what==='accept'?'수락이 됐는지 아직 몰라요. 아래를 눌러 확인해 주세요.':'통신 상태를 보고 다시 눌러 주세요.').focus();
     action('다시 확인하기','go','view');

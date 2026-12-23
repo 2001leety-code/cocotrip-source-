@@ -95,6 +95,8 @@ it('10분 넘게 확인하지 못하면 손님 정보를 가리고, 연결되면
   await vi.advanceTimersByTimeAsync(61_000);
   expect(view().textContent).toContain('손님 정보를 잠시 가렸어요');
   expect(document.body.textContent).not.toContain('가짜호텔');
+  await press('다시 확인하기'); // 아직 끊겨 있다
+  expect(view().textContent).toContain('손님 정보를 잠시 가렸어요');
   answers = [ACCEPTED];
   await vi.advanceTimersByTimeAsync(61_000);
   expect(view().textContent).toContain('가짜호텔 1층');

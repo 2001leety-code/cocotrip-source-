@@ -6,7 +6,8 @@
  *   2. (옵션) cron-runner의 dispatch-timeout-sweep 엔드포인트
  *
  * 처리:
- *   - dispatch_messages where status='sent' AND expiresAt <= now
+ *   - dispatch_messages where status in ('sent','superseded') AND expiresAt <= now
+ *     superseded = 재배차로 닫힌 요청(driver-offer.js). 기사 글은 똑같이 지우되 '무응답' 알림은 보내지 않는다.
  *   - 각 만료 메시지:
  *     a) Telegram 메시지 편집 → "만료됨" 표시 (PII 제거)
  *     b) Telegram 메시지 deleteMessage (48h 이내) — 채팅창에서 완전 제거
@@ -24,6 +25,7 @@ import { callBot } from './telegram-bot.js';
 import { notify } from './notify.js';
 
 const TIMEOUT_MS = 10 * 60 * 1000; // 10분
+const OPEN_STATUSES = ['sent', 'superseded'];
 
 /**
  * 만료된 dispatch_messages를 처리.
@@ -45,7 +47,7 @@ export async function sweepExpiredDispatches(opts = {}) {
 
   const now = new Date();
   const snap = await db.collection('dispatch_messages')
-    .where('status', '==', 'sent')
+    .where('status', 'in', OPEN_STATUSES)
     .where('expiresAt', '<=', now)
     .limit(maxBatch)
     .get();
@@ -69,7 +71,7 @@ export async function sweepExpiredDispatches(opts = {}) {
       let transitioned = false;
       await db.runTransaction(async (tx) => {
         const fresh = await tx.get(doc.ref);
-        if (!fresh.exists || fresh.data().status !== 'sent') {
+        if (!fresh.exists || !OPEN_STATUSES.includes(fresh.data().status)) {
           // accept/reject 가 먼저 커밋 — 덮어쓰지 않고 스킵
           return;
         }
@@ -91,7 +93,7 @@ export async function sweepExpiredDispatches(opts = {}) {
           await callBot(driverBotToken, 'editMessageText', {
             chat_id: d.driverChatId,
             message_id: d.telegramMessageId,
-            text: `<b>만료된 배차 요청</b>\n예약번호: <code>${d.orderID}</code>\n\n10분 무응답으로 자동 취소되었습니다.\n고객 정보는 파기되었습니다.`,
+            text: `<b>만료된 배차 요청</b>\n예약번호: <code>${d.orderID}</code>\n\n${d.status === 'superseded' ? '배차가 바뀌어 닫혔습니다.' : '10분 무응답으로 자동 취소되었습니다.'}\n고객 정보는 파기되었습니다.`,
             parse_mode: 'HTML',
           });
         } catch (err) {
@@ -109,6 +111,9 @@ export async function sweepExpiredDispatches(opts = {}) {
         }
       }
 
+      swept++;
+      if (d.status === 'superseded') continue; // 운영자가 이미 다시 배차했다
+
       // 4. 어드민 알림 — dispatch 채널 (TELEGRAM_DISPATCH_BOT_TOKEN 또는 폴백)
       try {
         await notify('dispatch',
@@ -117,8 +122,6 @@ export async function sweepExpiredDispatches(opts = {}) {
       } catch (err) {
         console.warn('[dispatch-sweep] dispatch notify 실패:', err.message);
       }
-
-      swept++;
     } catch (err) {
       console.error('[dispatch-sweep] 처리 실패:', doc.id, err.message);
       errors++;

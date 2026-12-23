@@ -205,7 +205,7 @@ describe('수락', () => {
     expect(again.ok).toBe(true);
     const answer = await w.call('accept', w.tokens[0], late, seen, NOW + 2 * MIN);
     expect([answer.result, answer.changed]).toEqual([{ state: 'taken' }, '']);
-    expect(['ORD-1_111', 'ORD-1_222'].map((id) => w.db.docs.get(`dispatch_messages/${id}`)!.data.status)).toEqual(['accepted', 'expired']);
+    expect(['ORD-1_111', 'ORD-1_222'].map((id) => w.db.docs.get(`dispatch_messages/${id}`)!.data.status)).toEqual(['accepted', 'superseded']); // 기사 글에 남은 손님 정보는 dispatch-sweep 이 지운다
     // 기록이 어떤 까닭으로 sent 로 남아 있어도 앞 차수의 링크는 수락되지 않는다
     for (const [path, doc] of w.db.docs) if (path.startsWith('driver_offers/') && doc.data.driverName === '최기사') doc.data.status = 'sent';
     expect((await w.call('view', w.tokens[1], secret(), '', NOW + 2 * MIN)).result).toEqual({ state: 'taken' });
@@ -422,7 +422,7 @@ describe('기사님께 가는 운행 정보', () => {
 
   it('편명 칸에 적힌 결제금액은 편명으로 나가지 않고, 진짜 편명은 나간다', () => {
     const flight = (flightNumber: string) => details({ memo: '', airport: { flightNumber } });
-    for (const money of ['654321', '6543', 'USD 451', 'KRW6543', 'W6543']) {
+    for (const money of ['654321', '6543', 'USD 451', 'KRW6543', 'THB 1200', 'W6543']) {
       expect(flight(money).flight).toBe('');
       expect(flight(money).notes).toEqual([NOTE]);
     }
