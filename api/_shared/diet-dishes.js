@@ -192,15 +192,15 @@ const namesOf = (stop) => [stop?.name, stop?.display_name, stop?.name_ko, stop?.
 const isStay = (stop) => /^(?:lodging|hotel|accommodation)$/i.test(String(stop?.category || ''));
 const OWN_STEPS = /^(?:이동 거리|Distance|移動距離|移动距离): /; // RouteAgent 가 좌표로 만든 거리·시간·택시 안내
 
-const STAY_WORD = /숙소|호텔|호스텔|게스트하우스|모텔|리조트|펜션|hotel|hostel|guest ?house|motel|resort|lodging|accommodation|ホテル|旅館|宿|酒店|旅馆|民宿/i;
-const plainName = (value) => String(value || '').toLowerCase().replace(/[\s·,()\-]/g, '');
+// 숙소 칸의 이름은 서버가 "명동 지역 숙소"로, 길에는 "명동"으로 적는다 → 그 꼬리만 떼고 똑같을 때만 같은 숙소다.
+const stayName = (value) => String(value || '').toLowerCase().replace(/[\s·,()\-]/g, '').replace(/(?:지역)?숙소$/, '');
 /**
- * 길에 적힌 이름이 이 숙소인가. 서버가 나중에 넣은 숙소 칸은 길과 다르게 적힌다("명동" / "명동 지역 숙소") → 한쪽이 다른 쪽을
- * 품거나 숙소라는 말이 있으면 같은 곳으로 본다. 둘 다 아니면 지운 식당에서 출발하는 옛 길일 수 있어 믿지 않는다.
+ * 길에 적힌 이름이 이 숙소인가. "명동교자"나 "호텔 갈비"처럼 숙소와 비슷한 식당 이름이 있어 품는 것만으로는 믿지 않는다.
+ * 이름을 모를 때 서버가 적는 'Hotel' 은 숙소를 뜻한다.
  */
 function isThisStay(label, stop, lodging) {
-  const own = plainName(label);
-  return STAY_WORD.test(label) || [...namesOf(stop), ...namesOf(lodging)].map(plainName).filter(Boolean).some((name) => name.includes(own) || own.includes(name));
+  const own = stayName(label);
+  return own === 'hotel' || [...namesOf(stop), ...namesOf(lodging)].map(stayName).filter(Boolean).includes(own);
 }
 
 /** @param {any} leg @param {{from?: any, to?: any, lodging?: any}} ends 장소 칸(숙소·역이면 비운다) @returns {any} 보여 줄 길, 뺄 길이면 undefined */

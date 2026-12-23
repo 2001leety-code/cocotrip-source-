@@ -212,7 +212,9 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
       const after = (from_label: string, extra: object = {}) => show({ ...extra, stops: [palace, stay, { ...tower, transit_from_prev: { ...odsay, from_label } }] }).stops[2].transit_from_prev;
       expect(after('합성고깃집')).toBeUndefined();
       expect(after('명동')).toMatchObject({ est_min: 12 });
-      expect(after('합성호텔')).toMatchObject({ est_min: 12 });
+      expect(after('Hotel')).toMatchObject({ est_min: 12 });
+      for (const name of ['명동교자', '명동 갈비', '호텔 갈비', '합성호텔 뷔페', '合成ホテル焼肉']) expect(after(name), name).toBeUndefined();
+      expect(after('합성호텔', { lodging: { name: '합성호텔' } })).toMatchObject({ est_min: 12 });
       expect(after('합성스테이')).toBeUndefined();
       expect(after('합성스테이', { lodging: { name: '합성스테이' } })).toMatchObject({ est_min: 12 });
       const into = (to_label: string) => show({ stops: [palace, { ...stay, transit_from_prev: { ...odsay, from_label: '합성궁', to_label } }] }).stops[1].transit_from_prev;
