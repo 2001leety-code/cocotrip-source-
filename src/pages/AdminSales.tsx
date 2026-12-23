@@ -16,12 +16,15 @@ interface RecentEntry {
   paxCount: number;
   amountUSD: number;
   status: string;
+  statusLabel?: string;
+  counted?: boolean;
   customerEmail: string;
   createdAt: string | null;
 }
 interface ExcludedMeta {
   adminBypass: number;
   canceled: number;
+  unsettled?: number;
 }
 interface SalesResponse {
   kpi: { today: Bucket; week: Bucket; month: Bucket; ytd: Bucket };
@@ -45,12 +48,12 @@ const cardStyle = {
   border: '1px solid rgba(255,255,255,0.10)',
 };
 
-function StatusBadge({ status }: { status: string }) {
+function StatusBadge({ status, statusLabel, counted }: { status: string; statusLabel?: string; counted?: boolean }) {
   const map: Record<string, { bg: string; color: string; label: string }> = {
     CONFIRMED: { bg: 'rgba(16,185,129,0.15)', color: '#6EE7B7', label: '확정' },
     CANCELED:  { bg: 'rgba(248,113,113,0.15)', color: '#FCA5A5', label: '취소' },
   };
-  const s = map[status] || { bg: 'rgba(255,255,255,0.06)', color: '#cbd5e1', label: status };
+  const s = statusLabel ? { ...(counted ? map.CONFIRMED : statusLabel === '취소' ? map.CANCELED : { bg: 'rgba(251,191,36,0.15)', color: '#FCD34D' }), label: statusLabel } : map[status] || { bg: 'rgba(255,255,255,0.06)', color: '#cbd5e1', label: status };
   return (
     <span
       className="inline-block px-2 py-0.5 rounded-full text-xs font-semibold"
@@ -196,7 +199,7 @@ function RecentBookingsTable({ recent }: { recent: RecentEntry[] }) {
                 <td className="py-2 pr-3 tabular-nums">{r.tourDate}</td>
                 <td className="py-2 pr-3 tabular-nums">{r.paxCount}</td>
                 <td className="py-2 pr-3 text-right tabular-nums font-semibold">{fmtUSD(r.amountUSD)}</td>
-                <td className="py-2 pr-3"><StatusBadge status={r.status} /></td>
+                <td className="py-2 pr-3"><StatusBadge status={r.status} statusLabel={r.statusLabel} counted={r.counted} /></td>
                 <td className="py-2 pr-3 text-white/60 truncate max-w-[180px]">{r.customerEmail}</td>
               </tr>
             ))}
@@ -306,7 +309,7 @@ export default function AdminSales() {
             </div>
 
             {/* A1-7-1: 제외 메타 — 운영자가 KPI 숫자가 줄어든 이유 즉시 인지 */}
-            {data.excluded && (data.excluded.adminBypass > 0 || data.excluded.canceled > 0) && (
+            {data.excluded && (data.excluded.adminBypass > 0 || data.excluded.canceled > 0 || Boolean(data.excluded.unsettled)) && (
               <p className="text-xs text-white/50 mb-5 px-1">
                 {data.excluded.adminBypass > 0 && (
                   <span className="mr-3">
@@ -314,11 +317,12 @@ export default function AdminSales() {
                   </span>
                 )}
                 {data.excluded.canceled > 0 && (
-                  <span>취소 {data.excluded.canceled}건 제외</span>
+                  <span className="mr-3">취소·환불 {data.excluded.canceled}건 제외</span>
                 )}
+                {Boolean(data.excluded.unsettled) && <span>입금 전·확인 중 {data.excluded.unsettled}건 제외</span>}
               </p>
             )}
-            {(!data.excluded || (data.excluded.adminBypass === 0 && data.excluded.canceled === 0)) && (
+            {(!data.excluded || (data.excluded.adminBypass === 0 && data.excluded.canceled === 0 && !data.excluded.unsettled)) && (
               <div className="mb-5" />
             )}
 

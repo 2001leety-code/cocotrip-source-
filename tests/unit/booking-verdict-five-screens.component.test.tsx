@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * 같은 예약을 다섯 곳(운영센터, 배차 알림, 배차 시간표, 캘린더, 정산)에 그대로 넣어 같은 말을 하는지 본다.
+ * 같은 예약을 다섯 곳(운영센터, 배차 알림, 배차 시간표, 캘린더, 정산)과 매출 집계, 아침 요약에 그대로 넣어 같은 말을 하는지 본다.
  * 화면마다 따로 판단하던 때에는 한 곳을 고치면 다른 곳에서 같은 문제가 다시 나왔다.
  * 새 상태나 새 화면을 넣을 때는 이 표에 줄이나 칸을 더한다.
  */
@@ -33,7 +33,7 @@ vi.mock('firebase/firestore', () => {
     query: (c: { name: string }, ...filters: Filter[]) => ({ ...c, filters }),
     onSnapshot: (q: { name: string }, _options: unknown, ok: (s: unknown) => void) => { ok(read(q)); return () => undefined; },
     getDocs: async (q: { name: string }) => read(q),
-    doc: () => ({}), addDoc: vi.fn(), setDoc: vi.fn(), updateDoc: vi.fn(), deleteDoc: vi.fn(), deleteField: vi.fn(), serverTimestamp: vi.fn(),
+    doc: () => ({}), addDoc: vi.fn(), setDoc: vi.fn(), runTransaction: vi.fn(), deleteDoc: vi.fn(), deleteField: vi.fn(), serverTimestamp: vi.fn(),
   };
 });
 vi.mock('../../api/_shared/cron-auth.js', () => ({ verifyCronRequest: async () => ({ ok: true }) }));
@@ -54,7 +54,9 @@ vi.mock('../../api/_shared/firebase-admin.js', () => ({
   }),
 }));
 
-const { normalizeReservation } = await import('../../api/_shared/adminAiOpsAggregate.js');
+const { aggregateAdminSales } = await import('../../api/_shared/adminSalesAggregate.js');
+const { buildTodayTrips } = await import('../../api/_crons/morning-briefing.js');
+const { normalizeReservation, summarizeOps } = await import('../../api/_shared/adminAiOpsAggregate.js');
 const { default: reminder } = await import('../../api/_crons/dispatch-reminder.js');
 const { default: DispatchTimeline } = await import('@/components/admin/DispatchTimeline');
 const { default: ProfitSettlement } = await import('@/components/admin/ProfitSettlement');
@@ -96,6 +98,8 @@ const CASES: Case[] = [
   { name: '15만 원 중 14만 7천 원을 돌려주고 여행은 그대로', raw: { ...CONFIRMED, status: 'REFUNDED', captureID: 'CAP', refundedKRW: 147000 }, work: 'no_driver', sale: true, revenue: '3,000원' },
   { name: '일부 환불이라고 적혔지만 합계는 전액', raw: { ...CONFIRMED, status: 'PARTIALLY_REFUNDED', captureID: 'CAP', refundedUSDTotal: 100, refundedKRWTotal: 143000 }, work: '', sale: false },
   { name: '전액인지 일부인지 알 수 없는 환불', raw: { ...CONFIRMED, status: 'REFUNDED', captureID: 'CAP', refundedUSDTotal: 99.5, refundedKRWTotal: 149250 }, work: 'refund_check', sale: false },
+  { name: '취소 기록 없이 전액 환불이 실패함 (요청 금액이 남음)', raw: { ...CONFIRMED, status: 'REFUND_FAILED', refundStatus: 'FAILED', refundedKRW: 150000, refundFailedAt: at('2026-12-21T00:00:00Z') }, work: 'refund_check', sale: true },
+  { name: '금액이 애매한 환불 뒤에 환불이 실패함', raw: { ...CONFIRMED, status: 'REFUND_FAILED', refundStatus: 'FAILED', refundedUSDTotal: 99.5, refundedKRWTotal: 149250, refundFailedAt: at('2026-12-21T00:00:00Z') }, work: 'refund_check', sale: true, revenue: '750원' },
   // 배차가 어디까지 갔는지
   { name: '기사가 수락함', raw: { ...CONFIRMED, ...SENT, dispatchStatus: 'accepted', dispatchedDriverId: 1 }, work: '', sale: true },
   { name: '보낸 지 5분', raw: { ...CONFIRMED, ...SENT, dispatchedAt: at('2026-12-23T11:55:00+09:00') }, work: '', sale: true },
@@ -103,7 +107,11 @@ const CASES: Case[] = [
   { name: '못 보냄', raw: { ...CONFIRMED, ...SENT, dispatchStatus: 'send_failed' }, work: 'send_failed', sale: true },
   { name: '기사가 거절함', raw: { ...CONFIRMED, ...SENT, dispatchStatus: 'rejected' }, work: 'rejected', sale: true },
   { name: '옛 기록: 기사를 바꿔 다시 보냈는데 앞 기사의 수락이 남음', raw: { ...CONFIRMED, driver: '나기사', driverChatId: 2, dispatchedBy: 'admin', dispatchStatus: 'accepted', dispatchedDriverId: 1, acceptedAt: at('2026-12-22T09:00:00+09:00'), dispatchedAt: at('2026-12-22T10:00:00+09:00') }, work: 'no_answer', sale: true },
+  { name: '같은 기사에게 다시 보냈는데 앞의 수락이 남음', raw: { ...CONFIRMED, ...SENT, dispatchStatus: 'accepted', dispatchedDriverId: 1, acceptedAt: at('2026-12-22T09:00:00+09:00'), dispatchedAt: at('2026-12-22T10:00:00+09:00') }, work: 'no_answer', sale: true },
   // 끝난 운행과 자정
+  { name: '마지막 날을 모르는 여행의 셋째 날, 달력에서만 취소', raw: { ...CONFIRMED, ...SENT, captureID: 'CAP', productType: 'charter_multiday', dispatchStatus: 'accepted', dispatchedDriverId: 1, adminStatus: 'cancelled' }, now: '2026-12-25T10:00:00+09:00', work: 'cancel_check', sale: true },
+  { name: '픽업 시각이 없는 어제 공항 예약, 오늘 새벽에 기사가 없음', raw: { ...CONFIRMED, productType: 'airport_incheon', pickupTime: undefined }, now: '2026-12-24T02:00:00+09:00', work: 'no_driver', sale: true },
+  { name: '끝나기 5분 전에 새로 보낸 배차에 답이 없음', raw: { ...CONFIRMED, ...SENT, productType: 'airport_incheon', pickupTime: '09:00', dispatchedAt: at('2026-12-23T10:55:00+09:00') }, now: '2026-12-23T11:10:00+09:00', work: 'no_answer', sale: true },
   { name: '사흘 차터의 둘째 날', raw: { ...CONFIRMED, ...SENT, dispatchStatus: 'rejected', productType: 'charter_multiday', tourEndDate: '2026-12-25' }, now: '2026-12-24T07:00:00+09:00', work: 'rejected', sale: true },
   { name: '홈페이지에서 결제한 여러 날 차터의 첫날 (마지막 날이 예약에 없다)', raw: { ...CONFIRMED, ...SENT, dispatchStatus: 'rejected', captureID: 'CAP', productType: 'charter_multiday' }, work: 'rejected', sale: true },
   { name: '마지막 날을 모르는 여행의 첫날 저녁, 기사가 정해지지 않음', raw: { ...CONFIRMED, captureID: 'CAP', productType: 'charter_custom_estimate', pickupTime: '08:00' }, now: '2026-12-23T18:00:00+09:00', work: 'end_check', sale: true },
@@ -149,9 +157,9 @@ describe('같은 예약은 다섯 곳에서 같게 읽힌다', () => {
     await reminder({ method: 'GET', query: { dryRun: '1' }, headers: {} } as never, answer as never);
     expect((answer.out.body.found || []).map((one) => one.work)).toEqual(isDispatch ? [work] : []);
     if (isDispatch) expect(answer.out.body.message).toContain(note);
-    const leftEarlier = isDispatch && now.slice(0, 10) > String(raw.tourDate);
+    const leftEarlier = (isDispatch || work === 'cancel_check') && now.slice(0, 10) > String(raw.tourDate);
     if (isDispatch) expect(/오늘 출발/.test(answer.out.body.message || '')).toBe(!leftEarlier && work !== 'end_check');
-    if (leftEarlier) expect(answer.out.body.message).toMatch(/여행 중 \(이미 출발\)[\s\S]*12\/23 출발/);
+    if (leftEarlier && isDispatch) expect(answer.out.body.message).toMatch(/여행 중 \(이미 출발\)[\s\S]*12\/23 출발/);
 
     // 3. 배차 시간표
     const timeline = renderAt(<DispatchTimeline />);
@@ -185,6 +193,16 @@ describe('같은 예약은 다섯 곳에서 같게 읽힌다', () => {
     const settlement = renderAt(<ProfitSettlement />);
     await waitFor(() => expect(screen.getByText('총 매출').nextElementSibling).toHaveTextContent(sale ? revenue : /^0원$/));
     expect(settlement.container.querySelectorAll('tbody tr')).toHaveLength(sale ? 1 : 0);
+
+    // 6. 매출 화면과 운영센터의 오늘 건수, 아침 요약
+    const sales = aggregateAdminSales([{ id: 'PAY', ...raw, _createdAtMs: Date.parse(now) }], { now: new Date(Date.parse(now) + 9 * 3600_000), days: 7 });
+    expect(sales.kpi.today.count).toBe(sale ? 1 : 0);
+    const live = bookingState(raw).status !== 'cancelled' || bookingState(raw).check === 'calendar';
+    const { summary } = summarizeOps({ reservations: [item], inboxItems: [], paymentReviews: [], decisions: [], automation: [], sourceFailures: [] });
+    expect(summary.todayReservations).toBe(live && (now.slice(0, 10) === raw.tourDate || (Boolean(work) && !bookingState(raw).ended)) ? 1 : 0);
+    if (!live) expect(['canceled', 'refunded']).toContain(item.reservationStatus);
+    if (work === 'refund_check') expect(item.paymentStatus).toBe('refund_check');
+    expect(buildTodayTrips([{ id: 'PAY', ...raw }] as never)).toHaveLength(live && bookingState(raw).needsCar ? 1 : 0);
   });
 
   it('마지막 날을 모르는 여행도 떠나기 전에는 떠나는 날에만 보인다', async () => {

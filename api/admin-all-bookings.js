@@ -19,6 +19,7 @@
  *
  * 읽기 전용 — 어떤 write 도 하지 않음.
  */
+import { bookingLabel, bookingState, pendingAsBooking } from './_shared/booking-state.js';
 import { verifyAdminToken } from './_shared/admin-auth.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
@@ -62,6 +63,14 @@ function ymdKst(ms) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
 }
 
+/** 상태 칸만으로는 알 수 없는 것(환불 실패, 일부 환불, 달력에서만 취소)을 다른 화면과 같은 말로 적는다. */
+function statusNote(b, shown = b.status) {
+  const state = bookingState(b);
+  // 운영자가 확인을 마친 환불 실패, 입금 목록 사본에는 결제완료로 남은 취소도 판정대로 적는다.
+  const odd = /^(refund_|partially_)/i.test(String(shown || '')) || (state.closed && /^confirmed$/i.test(String(shown || '')));
+  return state.check || state.refund || state.partial || odd ? bookingLabel(state) : '';
+}
+
 // ── 코코트립 (pending_bookings) → 공통 스키마 ──────────────────────────
 // AdminPayments 와 동일 컬렉션. 상품명·금액·고객 정보 보유.
 function normalizeCocotrip(id, b) {
@@ -85,6 +94,7 @@ function normalizeCocotrip(id, b) {
     amountKRW: priceKRW,
     priceUSD: b.priceUSD || null,
     status: String(b.status || ''),
+    statusNote: statusNote(pendingAsBooking(b)),
     detail: detailParts.join(' · '),
     createdAtMs,
     // 어드민 테스트(결제 우회) 표식 — 프론트 필터용.
@@ -145,6 +155,7 @@ function normalizePaypalBooking(id, b) {
     amountKRW: Number(b.amountKRW) || 0,
     priceUSD: b.amountUSD ? Number(b.amountUSD) : null,
     status: String(b.status || ''),
+    statusNote: statusNote(b),
     // 2026-12-11 (운영자 결정 c): 예약자(폼) 이름·이메일 먼저, 없으면 예전 값(PayPal·계정).
     detail: [b.bookerName || b.payerName, b.bookerEmail || b.userEmail || b.payerEmail, pax].filter(Boolean).join(' · '),
     createdAtMs,
@@ -254,11 +265,11 @@ export default async function handler(req, res) {
           const paypalTest = hasExplicitTestSignal(id, data);
           const existing = pendingIndexById.get(link.pendingId);
           if (existing !== undefined) {
-            items[existing] = { ...items[existing], isTest: items[existing].isTest || paypalTest };
+            items[existing] = { ...items[existing], statusNote: statusNote(data, items[existing].status), tripClosed: bookingState(data).closed, isTest: items[existing].isTest || paypalTest };
           } else {
             const row = normalizeCocotrip(link.pendingId, link.data);
             pendingIndexById.set(link.pendingId, items.length);
-            items.push({ ...row, isTest: row.isTest || paypalTest });
+            items.push({ ...row, statusNote: statusNote(data, row.status), tripClosed: bookingState(data).closed, isTest: row.isTest || paypalTest });
           }
           continue;
         }

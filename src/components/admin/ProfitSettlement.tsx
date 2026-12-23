@@ -8,7 +8,7 @@ import { type CostRow, EMPTY_COST, enrichBooking, summarizeSettlement, DEFAULT_K
 import { adminErrorText } from '@/lib/adminErrorText';
 import { joinLive, liveCount, readConfirmed, watchFresh, type LiveState } from '@/lib/watchFresh';
 import { StaleNote } from '@/components/admin/StaleNote';
-import { bookingState, keptAmount } from '../../../api/_shared/booking-state.js';
+import { bookingLabel, bookingState, keptAmount } from '../../../api/_shared/booking-state.js';
 
 interface BookingRow {
   bookingId: string;
@@ -109,7 +109,8 @@ export default function ProfitSettlement() {
         snap.forEach((d) => {
           const data = d.data();
           // 실제로 취소·환불된 예약과 돈을 받은 적이 없는 예약을 뺀다. 캘린더 표시만 취소인 예약은 받은 돈이 그대로 있다.
-          const { check, sale, partial } = bookingState(data);
+          const state = bookingState(data);
+          const { sale } = state;
           if (sale === 'unpaid') { waiting += 1; return; }
           if (sale === 'hold') { held += 1; return; }
           if (sale === 'none') return;
@@ -123,7 +124,7 @@ export default function ProfitSettlement() {
             // 회계 엑셀용 거래일 환율/원화 (capturePaypalOrder.js 저장값, PR #425). 없으면 export 가 현재 환율로 추정.
             capturedExchangeRate: Number(data.capturedExchangeRate) || undefined,
             amountKRW: kept.krw || undefined,
-            status: check === 'calendar' ? '취소 처리 확인 필요' : check === 'refund' ? '환불·취소 확인 필요' : partial ? '일부 환불' : data.adminStatus || data.status || '',
+            status: bookingLabel(state),
             paymentMethod: data.paymentMethod || 'PayPal',
           });
         });

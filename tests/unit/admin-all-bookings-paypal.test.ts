@@ -91,6 +91,20 @@ describe('admin-all-bookings — PayPal bookings', () => {
     expect(rows[0]).toMatchObject({ kind: 'pending', id: 'CT-1', isTest: false });
   });
 
+  it('환불 실패와 일부 환불은 연결된 bookings 의 판정으로 적고, 운영자가 확인하면 사라진다', async () => {
+    const failed = { status: 'REFUND_FAILED', refundStatus: 'FAILED' };
+    seed['pending_bookings/CT-1'] = { productType: 'tour', priceKRW: 135000, paypalTransactionId: 'ORD-1', createdAt: 250, ...failed };
+    const note = async (over: Record<string, any>) => { seed['bookings/ORD-1'] = paypal(over); return (await list()).items.find((x: any) => x.id === 'CT-1').statusNote; };
+    expect(await note(failed)).toBe('환불·취소 확인 필요');
+    expect(await note({ ...failed, refundCheck: 'trip_on' })).toBe('확정');
+    expect(await note({ ...failed, refundCheck: 'full' })).toBe('취소');
+    expect(await note({ status: 'REFUNDED', refundedKRW: 30000 })).toBe('확정 · 일부 환불');
+    seed['pending_bookings/CT-1'].status = 'CONFIRMED';
+    expect(await note({})).toBe('');
+    expect(await note({ status: 'CANCELED', canceledAt: 1 })).toBe('취소'); // 손님이 취소하면 bookings 에만 적힌다
+    expect((await list()).items.find((x: any) => x.id === 'CT-1').tripClosed).toBe(true);
+  });
+
   it('an explicit test signal on the PayPal doc is ORed into the representative pending row', async () => {
     seed['bookings/ORD-1'] = paypal({ paypalEnvironment: 'sandbox' });
     seed['pending_bookings/CT-1'] = { productType: 'tour', priceKRW: 135000, status: 'CONFIRMED', paypalTransactionId: 'ORD-1', createdAt: 250 };

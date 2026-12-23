@@ -29,6 +29,7 @@ import { prettyProductLabel } from '@/lib/productLabel';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { liveCount, watchFresh, type LiveState } from '@/lib/watchFresh';
+import { bookingState, pendingAsBooking } from '../../api/_shared/booking-state.js';
 
 type StatusFilter = 'AWAITING_VERIFICATION' | 'CONFIRMED' | 'REFUNDED' | 'CANCELED' | 'all';
 const STATUS_FILTERS: readonly string[] = ['AWAITING_VERIFICATION', 'CONFIRMED', 'REFUNDED', 'CANCELED', 'all'];
@@ -79,11 +80,15 @@ function formatTs(ts?: { toMillis(): number }): string {
   return d.toLocaleString('ko-KR', { hour12: false });
 }
 
-function statusBadge(status: string) {
+function statusBadge(b: PendingBooking) {
+  // 결제 화면의 일부 환불도 REFUNDED 로 적힌다. 금액까지 본 판정으로 가른다.
+  const status = b.status === 'REFUNDED' && bookingState(pendingAsBooking(b)).partial ? 'PARTIALLY_REFUNDED' : b.status;
   const map: Record<string, { label: string; className: string }> = {
     AWAITING_VERIFICATION: { label: '입금 확인 대기', className: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
     CONFIRMED: { label: '결제완료', className: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
     REFUNDED: { label: '환불완료', className: 'bg-rose-500/15 text-rose-300 border-rose-500/40' },
+    PARTIALLY_REFUNDED: { label: '일부 환불', className: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
+    REFUND_FAILED: { label: '환불 실패', className: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
     CANCELED: { label: '취소', className: 'bg-white/[0.05] text-white/60 border-white/[0.15]' },
   };
   const s = map[status] || { label: status, className: 'bg-white/[0.05] text-white/60 border-white/[0.15]' };
@@ -168,7 +173,7 @@ export default function AdminPayments() {
 
   const filtered = useMemo(() => {
     let r = hideTest ? rows.filter((b) => !isTestBooking(b)) : rows;
-    if (filter !== 'all') r = r.filter((b) => b.status === filter);
+    if (filter !== 'all') r = r.filter((b) => b.status === filter || (filter === 'REFUNDED' && (b.status === 'PARTIALLY_REFUNDED' || b.status === 'REFUND_FAILED')));
     return r;
   }, [rows, filter, hideTest]);
 
@@ -268,7 +273,7 @@ export default function AdminPayments() {
           {([
             { key: 'AWAITING_VERIFICATION', label: '입금 확인 대기' },
             { key: 'CONFIRMED', label: '결제완료' },
-            { key: 'REFUNDED', label: '환불완료' },
+            { key: 'REFUNDED', label: '환불' },
             { key: 'CANCELED', label: '취소' },
             { key: 'all', label: '전체' },
           ] as { key: StatusFilter; label: string }[]).map(({ key, label }) => {
@@ -359,7 +364,7 @@ export default function AdminPayments() {
                       {b.bookingRef}
                       {copiedId === b.id ? <Check className="w-3 h-3 text-emerald-300" /> : <Copy className="w-3 h-3 text-slate-400" />}
                     </button>
-                    {statusBadge(b.status)}
+                    {statusBadge(b)}
                     {isTestBooking(b)
                       ? <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">테스트</span>
                       : isPaidForReal(b) && <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">실결제</span>}

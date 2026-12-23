@@ -25,6 +25,7 @@ import { hasExplicitTestSignal } from '../_shared/booking-test-flags.js';
 import { bookingPickupTime } from '../_shared/pickup-time.js';
 import { productDisplayLabel } from '../_shared/pricing.js';
 import { isUnassigned } from './dispatch-reminder.js';
+import { bookingLabel, bookingState } from '../_shared/booking-state.js';
 import { collectOperatorTodo, groupOperatorTodo } from './operator-todo-reminder.js';
 
 const FALLBACK_RATE = 1450;
@@ -58,13 +59,14 @@ const TODO_SOURCE_LABEL = {
 export function buildTodayTrips(bookingDocs = [], moodDocs = []) {
   const trips = [];
   for (const b of bookingDocs) {
-    if (NOT_RUNNING.has(String(b.status || '').toUpperCase()) || hasExplicitTestSignal(b.id, b)) continue;
-    if (String(b.productType || '').replace(/-/g, '_').startsWith('ai_planner')) continue;
+    if (hasExplicitTestSignal(b.id, b)) continue;
+    // 취소와 환불은 운영센터, 캘린더와 같은 판정(booking-state.js)으로 읽는다. 달력에서만 취소한 예약은 아직 살아 있다.
+    const state = bookingState(b);
+    if (!state.needsCar || (state.status === 'cancelled' && state.check !== 'calendar')) continue;
     const pax = Number(b.paxCount) || 0;
-    const pending = String(b.status || '').toUpperCase() === 'PENDING';
     trips.push({
       time: bookingPickupTime(b) || '',
-      text: `${productDisplayLabel(b.productType)}${pax > 0 ? ` ${pax}명` : ''}${pending ? ' (확정 전)' : ''}`,
+      text: `${productDisplayLabel(b.productType)}${pax > 0 ? ` ${pax}명` : ''}${state.check || state.refund ? ` (${bookingLabel(state)})` : state.status === 'pending' ? ' (확정 전)' : ''}`,
       unassigned: isUnassigned(b),
     });
   }

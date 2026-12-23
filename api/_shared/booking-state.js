@@ -22,7 +22,7 @@ const PAYMENT_WAITING = /await|pend|unpaid|unknown|not_captured|fail/;
 
 const lower = (value) => String(value || '').trim().toLowerCase();
 const isCancelWord = (value) => value === 'canceled' || value === 'cancelled';
-const plain = (value) => (value === 'confirmed' || value === 'completed' ? value : 'pending');
+const plain = (value) => (value === 'paid' ? 'confirmed' : value === 'confirmed' || value === 'completed' ? value : 'pending');
 
 /** Firestore 시각, 초 단위 시각, 글자를 모두 읽는다. 시간대가 없는 글자는 한국 시각이다. */
 export function timeMs(value) {
@@ -80,21 +80,24 @@ const isDone = (raw) => lower(raw.adminStatus) === 'completed' || lower(raw.stat
 const LENGTH_UNKNOWN = /multi[_-]?day|^charter_custom_estimate$/; // 하루가 아닐 수 있는 상품
 const LONGEST_GUESS = 6; // 마지막 날을 모르면 일주일까지 여행 중일 수 있다고 본다
 const LONGEST_TRIP = 14; // 이보다 먼 종료 시각은 잘못 적은 것으로 본다
+const ANSWER_MS = 2 * HOUR_MS; // 여행 중에 새로 보낸 배차는 적어도 이만큼은 답을 보고 다시 부를 수 있게 남긴다
 
 /**
  * 여행이 언제 시작해 언제 끝나는지. 시간에 관한 판정은 모두 여기서 나온다.
  * - 끝난 시각을 적어 두었으면 그것이 끝이다. 일찍 끝나면 남은 날과 남은 시간을 비우고, 길어지면 늘린다.
+ * - 운행종료로 바꾼 때(completedMarkedAt)가 예정보다 이르면 그때 끝난 것이다. 남은 날과 남은 시간을 비운다.
+ * - 여행 중에 새로 보낸 배차는 끝나는 때가 가까워도 답을 볼 시간은 남긴다.
  * - 어림한 끝이 지난 뒤에 새로 보낸 배차가 있으면 여행이 이어지는 것이다. 보낸 때부터 그 상품의 운행 시간만큼 늘린다.
  *   공항 이동은 비행기가 늦으면 통째로 밀리므로, 픽업 시각이 지난 뒤에 보낸 배차부터 그렇게 본다.
  * - 마지막 날(tourEndDate)은 수동 입금 예약에만 적힌다. 홈페이지 결제(capturePaypalOrder.js, cart-capture.js)와 텔레그램 빠른 예약은 적지 않는다.
- * @returns {{ first: number, last: number, maybeLast: number, endMs: number, maybeEndMs: number, longerMs: number }}
+ * @returns {{ first: number, last: number, maybeLast: number, endMs: number, maybeEndMs: number, longerMs: number, stopped: boolean }}
  *   first, last, maybeLast = 한국 0시(ms), 여행일을 모르면 0. last = 확실한 마지막 날, maybeLast = 여행이 이어질 수 있는 마지막 날 (길이를 알면 last 와 같다).
- *   endMs = 끝나는 때, maybeEndMs = 이때까지는 여행 중일 수 있다, longerMs = 새 배차 때문에 늘어난 끝 (없으면 0)
+ *   endMs = 끝나는 때, maybeEndMs = 이때까지는 여행 중일 수 있다, longerMs = 새 배차 때문에 늘어난 끝 (없으면 0), stopped = 끝난 때를 안다
  */
 function tripTime(raw = {}) {
   const recorded = timeMs(raw.actualEndAt);
   const first = dayMs(raw.tourDate);
-  if (!first) return { first: 0, last: 0, maybeLast: 0, endMs: recorded, maybeEndMs: recorded, longerMs: 0 };
+  if (!first) return { first: 0, last: 0, maybeLast: 0, endMs: recorded, maybeEndMs: recorded, longerMs: 0, stopped: Boolean(recorded) };
   const range = bookingRange(raw);
   // 시각을 모르면 그날 밤(공항은 다음 날 새벽)까지 넉넉히 본다.
   const hours = !range ? 30 : range.estimated || isConcertVan(raw.productType) ? Math.max(24, range.end) : range.end;
@@ -103,14 +106,22 @@ function tripTime(raw = {}) {
   const written = moved ? 0 : dayMs(raw.tourEndDate);
   let last = Math.max(first, written);
 
+  const lastDayOf = (ms) => {
+    const day = kstDayStart(ms);
+    return day > first && ms < day + (range ? range.start : 0) * HOUR_MS ? day - DAY_MS : day; // 자정을 넘겨 끝난 운행은 떠난 날의 것이다
+  };
   if (recorded) {
-    let day = kstDayStart(recorded);
-    if (day > first && recorded < day + (range ? range.start : 0) * HOUR_MS) day -= DAY_MS; // 자정을 넘겨 끝난 운행은 떠난 날의 것이다
+    const day = lastDayOf(recorded);
     if (day >= first && day - first <= LONGEST_TRIP * DAY_MS) last = day;
-    return { first, last, maybeLast: last, endMs: recorded, maybeEndMs: recorded, longerMs: 0 };
+    return { first, last, maybeLast: last, endMs: recorded, maybeEndMs: recorded, longerMs: 0, stopped: true };
   }
 
   const done = isDone(raw);
+  const marked = done ? timeMs(raw.completedMarkedAt) : 0;
+  if (marked > first && marked < last + hours * HOUR_MS) {
+    last = Math.max(first, Math.min(last, lastDayOf(marked)));
+    return { first, last, maybeLast: last, endMs: marked, maybeEndMs: marked, longerMs: 0, stopped: true };
+  }
   const oneDay = !moved && raw.tourEndDate === '' && !/multi/.test(lower(raw.productType)); // 수동 입금 예약의 빈 칸은 하루짜리라는 뜻
   const unknown = !done && !oneDay && written < first && LENGTH_UNKNOWN.test(lower(raw.productType));
   const guessLast = first + LONGEST_GUESS * DAY_MS;
@@ -119,9 +130,10 @@ function tripTime(raw = {}) {
   const maybeLast = unknown ? guessLast : last;
   const planned = last + hours * HOUR_MS;
   const lateFrom = range && lower(raw.productType).startsWith('airport') ? last + range.start * HOUR_MS : planned;
-  const longerMs = sent >= lateFrom && sent < planned + DAY_MS ? Math.max(planned, sent + (range ? range.end - range.start : 2) * HOUR_MS) : 0;
+  const longerMs = sent >= lateFrom && sent < planned + DAY_MS ? Math.max(planned, sent + (range ? range.end - range.start : 2) * HOUR_MS)
+    : sent < planned && sent + ANSWER_MS > planned ? sent + ANSWER_MS : 0;
   const endMs = longerMs || planned;
-  return { first, last, maybeLast, endMs, maybeEndMs: Math.max(endMs, maybeLast + hours * HOUR_MS), longerMs };
+  return { first, last, maybeLast, endMs, maybeEndMs: Math.max(endMs, maybeLast + hours * HOUR_MS), longerMs, stopped: false };
 }
 
 /** 여행이 걸치는 날 (tripTime 참고). */
@@ -137,9 +149,10 @@ export const kstDate = (ms) => new Date(ms + 9 * HOUR_MS).toISOString().slice(0,
  * 예약이 날마다 차지하는 시간. 배차 시간표의 막대와 겹침 검사, 캘린더의 날짜 칸이 이것을 쓴다.
  * @returns {{ date: string, start: number, end: number, noTime: boolean, estimated: boolean, guess: boolean }[]}
  *   start, end = 그날 0시부터 센 시 (자정을 넘기면 24보다 크다). noTime = 시각을 몰라 놓을 수 없다, guess = 이날도 여행 중인지 모른다
+ *   시각을 모르는 어제 예약이 아직 끝나지 않았으면 오늘도 한 칸을 준다. 밤 비행기면 지금 운행 중일 수 있다.
  */
-export function tripSpans(raw = {}) {
-  const { first, last, maybeLast, endMs, longerMs } = tripTime(raw);
+export function tripSpans(raw = {}, nowMs = Date.now()) {
+  const { first, last, maybeLast, endMs, longerMs, stopped } = tripTime(raw);
   if (!first) return [];
   const range = bookingRange(raw);
   const spans = [];
@@ -148,11 +161,13 @@ export function tripSpans(raw = {}) {
     if (range) {
       const until = (endMs - day) / HOUR_MS;
       Object.assign(span, { start: range.start, end: range.end, estimated: range.estimated });
-      if (day === last && timeMs(raw.actualEndAt)) span.end = Math.max(range.start + 0.25, until);
+      if (day === last && stopped) span.end = Math.max(range.start + 0.25, until);
       else if (day === last && longerMs) span.end = Math.max(range.end, until);
     }
     spans.push(span);
   }
+  const today = kstDayStart(nowMs);
+  if (!range && !isDone(raw) && today === last + DAY_MS && nowMs < endMs) spans.push({ date: kstDate(today), start: 0, end: 0, noTime: true, estimated: false, guess: false });
   return spans;
 }
 
@@ -190,11 +205,14 @@ export function resolveDriver(raw, drivers) {
   return { id: String(found[0].chatId), name: shown, reason: '' };
 }
 
-/** 지금 적힌 기사가 정말 수락했는지. 예전에는 기사를 바꿔 다시 보내도 앞 기사의 수락 기록이 남았다. */
+/**
+ * 지금 적힌 기사가 마지막 요청을 정말 수락했는지. 텔레그램 배차 명령은 다시 보내도 앞의 수락 기록을 지우지 않는다. 같은 기사여도 마찬가지다.
+ * 보낸 시각은 보낸 뒤에 적히므로, 받자마자 누른 수락보다 몇 초 늦을 수 있다. 1분까지는 같은 요청으로 본다.
+ */
 function acceptanceHolds(raw) {
-  if (raw.dispatchedDriverId && raw.driverChatId) return String(raw.dispatchedDriverId) === String(raw.driverChatId);
+  if (raw.dispatchedDriverId && raw.driverChatId && String(raw.dispatchedDriverId) !== String(raw.driverChatId)) return false;
   const [accepted, sent] = [timeMs(raw.acceptedAt), timeMs(raw.dispatchedAt)];
-  return !(accepted && sent && sent > accepted);
+  return !(accepted && sent && sent > accepted + 60 * 1000);
 }
 
 /**
@@ -239,21 +257,23 @@ const DISPATCH_WORK = { none: 'no_driver', failed: 'send_failed', rejected: 'rej
  *   original: 'pending' | 'confirmed' | 'completed' | 'cancelled',
  *   closed: boolean,
  *   check: '' | 'calendar' | 'refund' | 'payment',
- *   refund: '' | 'due' | 'unsure', partial: boolean,
+ *   refund: '' | 'due' | 'unsure' | 'failed', partial: boolean,
  *   canConfirm: boolean, canDispatch: boolean,
  *   sale: 'count' | 'unpaid' | 'hold' | 'none',
- *   ended: boolean, endMs: number, needsCar: boolean,
+ *   ended: boolean, endMs: number, stillMs: number, mayContinue: boolean, needsCar: boolean,
  *   dispatch: ReturnType<typeof dispatchProgress>,
  *   works: (keyof typeof BOOKING_WORK)[], work: '' | keyof typeof BOOKING_WORK, dispatchWork: '' | keyof typeof BOOKING_WORK,
  *   recheckAtMs: number }}
  *   status = 보여 줄 상태, original = 캘린더 표시를 지웠을 때의 상태, closed = 실제로 취소·환불돼 여행이 없음,
  *   check = 사람이 확인할 것 (calendar: 캘린더에서만 취소, refund: 취소·환불이 끝나지 않음, payment: 결제 기록이 서로 어긋남),
- *   refund = 돌려줄 돈 (due: 환불이 끝났다는 기록이 없다, unsure: 전액인지 일부인지 모른다). 여행이 취소됐는지와 따로 본다,
+ *   refund = 돌려줄 돈 (due: 환불이 끝났다는 기록이 없다, unsure: 전액인지 일부인지 모른다, failed: 환불이 실패했고 여행을 취소한 기록은 없다). 여행이 취소됐는지와 따로 본다,
  *   partial = 일부만 환불하고 여행은 그대로,
  *   canConfirm = 캘린더에서 확정으로 바꿔도 되는 예약,
  *   canDispatch = 기사에게 보내도 되는 예약. 끝나는 때는 어림이라, 늦은 비행기나 길어진 여행에 기사를 바꿀 수 있게 하루 더 열어 둔다,
  *   sale = 매출로 셀지 (unpaid: 돈을 받은 적 없음, hold: 확인 전이라 보류, none: 취소·환불됨),
  *   ended = 운행이 끝남. 마지막 날을 모르는 여행은 일주일이 지나야 끝난 것이다, endMs = 확실히 여행 중인 마지막 때 (여행일을 모르면 0),
+ *   mayContinue = 마지막 날을 모르는 여행이 떠난 뒤인데 할 일이 남았다. 오늘까지 날마다 보여야 한다,
+ *   stillMs = 이때까지는 오늘 일정에 남긴다 (끝났거나 취소됐으면 0),
  *   works = 지금 할 일 전부, work = 그중 첫째, dispatchWork = 그중 배차에 관한 것,
  *   recheckAtMs = 새 자료가 없어도 시간이 지나 판정이 바뀌는 다음 때 (없으면 0)
  */
@@ -272,14 +292,15 @@ export function bookingState(raw = {}, nowMs = Date.now()) {
   if (money.check === 'refund' || money.refund) works.push('refund_check');
   if (money.check === 'payment') works.push('payment_check');
   // 지난 여행의 취소 표시는 되돌릴 일이 아니라 뺀다. 여행 다음 날까지는 남긴다.
-  if (money.check === 'calendar' && (!first || nowMs < Math.max(endMs, first + 2 * DAY_MS))) works.push('cancel_check');
+  if (money.check === 'calendar' && (!first || nowMs < Math.max(maybeEndMs, first + 2 * DAY_MS))) works.push('cancel_check');
   if (dispatchWork) works.push(dispatchWork);
 
+  const mayContinue = !money.closed && !ended && Boolean(endMs) && nowMs >= endMs && works.length > 0;
   const next = [endMs, maybeEndMs, dispatch === 'waiting' ? timeMs(raw.dispatchedAt) + DISPATCH_TIMEOUT_MS + 1 : 0].filter((at) => at > nowMs);
   return {
     ...money,
     canDispatch: money.status === 'confirmed' && car && !over,
-    ended, endMs, needsCar: car, dispatch,
+    ended, endMs, stillMs: ended || money.closed ? 0 : mayContinue ? maybeEndMs : endMs, mayContinue, needsCar: car, dispatch,
     works, work: works[0] || '', dispatchWork,
     recheckAtMs: next.length ? Math.min(...next) : 0,
   };
@@ -288,42 +309,47 @@ export function bookingState(raw = {}, nowMs = Date.now()) {
 /**
  * 결제와 취소만 본 상태. 시간과 배차는 bookingState 가 더한다.
  * 여행이 취소됐는지와 돈을 다 돌려줬는지를 따로 본다. 취소는 끝났는데 환불이 안 끝난 예약, 일부만 환불하고 여행은 그대로인 예약이 있다.
+ * 모르는 것은 어림해서 취소나 매출로 만들지 않고 사람에게 묻는다. 대답은 그 뒤에 새 환불이나 실패가 없을 때만 쓴다.
  */
 function moneyState(raw) {
-  const [written, shown, answer] = [lower(raw.status), lower(raw.adminStatus), lower(raw.refundCheck)];
-  // 운영자가 확인한 뒤에 페이팔이 다시 실패를 알리면 확인은 소용없다.
-  const answered = (answer === 'full' || answer === 'done' || (answer === 'trip_on' && !refundAmount(raw))) && timeMs(raw.refundCheckedAt) >= timeMs(raw.refundFailedAt);
-  const failed = REFUND_CHECK.has(written) && written.startsWith('refund_');
-  const due = !answered && (failed || refundIsOpen(raw));
+  const [written, shown] = [lower(raw.status), lower(raw.adminStatus)];
+  const answer = timeMs(raw.refundCheckedAt) >= Math.max(timeMs(raw.refundFailedAt), timeMs(raw.refundedAt)) ? lower(raw.refundCheck) : '';
+  const open = (REFUND_CHECK.has(written) && written.startsWith('refund_')) || refundIsOpen(raw);
+  const due = open && !['full', 'done', 'trip_on'].includes(answer);
   const closed = { status: 'cancelled', original: 'cancelled', closed: true, check: due ? 'refund' : '', refund: due ? 'due' : '', partial: false, canConfirm: false, sale: 'none' };
   const waitFor = (check, sale, refund = '') => ({ status: 'pending', original: 'pending', closed: false, check, refund, partial: false, canConfirm: false, sale });
 
-  // 환불된 예약. 취소하면서 일부만 돌려준 예약에도, 결제 화면에서 일부만 환불한 예약에도 같은 상태가 적힌다. 취소 시각과 금액으로 가른다.
-  // 환불이 실패하면 상태가 REFUND_FAILED 로 덮인다. 적어 둔 금액으로 전액이었는지 일부였는지 가르고, 금액이 없으면 운영자가 고른 대로 읽는다.
-  const failedTrip = written === 'refund_failed' && !raw.canceledAt
-    ? refundAmount(raw) || (timeMs(raw.refundCheckedAt) < timeMs(raw.refundFailedAt) ? '' : answer === 'full' ? 'full' : answer === 'trip_on' ? 'part' : '') : '';
-  const refunded = written === 'refunded' || written === 'partially_refunded' || failedTrip === 'part';
-  if (refunded && !failedTrip) {
+  // 환불이 끝났거나 실패했는데 여행은 그대로인 예약이면 그 돈 상태. 비어 있으면 그런 예약이 아니다.
+  let kept = null;
+  if (written === 'refund_failed' && !raw.canceledAt) {
+    // 돈이 나가지 않았고 취소한 기록도 없다. 요청했던 금액만 보고 여행을 취소하거나 매출을 줄이지 않는다.
+    if (answer === 'full') return closed;
+    const partOnly = refundAmount(raw) === 'part' || (Number(raw.refundedKRW) > 0 && Number(raw.refundedKRW) < Number(raw.amountKRW)); // 일부만 돌려주려던 것
+    if (answer !== 'trip_on' && !partOnly) return waitFor('refund', 'count', 'failed');
+    kept = { refund: answer === 'trip_on' ? '' : 'failed', partial: Boolean(refundAmount(raw)) };
+  } else if (written === 'refunded' || written === 'partially_refunded') {
+    // 취소하면서 일부만 돌려준 예약에도, 결제 화면에서 일부만 환불한 예약에도 같은 상태가 적힌다. 취소 시각과 금액으로 가른다.
     const known = refundAmount(raw);
-    const amount = written === 'refunded' ? known || 'full' : known === 'full' ? 'full' : 'part'; // 페이팔이 일부라고 했으면 일부다
+    const amount = written === 'refunded' ? known || (hasRefundNumber(raw) ? 'unsure' : 'full') : known === 'full' ? 'full' : 'part'; // 페이팔이 일부라고 했으면 일부다
     if (raw.canceledAt || amount === 'full' || (amount === 'unsure' && answer === 'full')) return closed;
     if (amount === 'unsure' && answer !== 'trip_on') return waitFor('refund', 'hold', 'unsure');
-  } else if (CLOSED.has(written) || (failed && raw.canceledAt) || failedTrip === 'full') return closed; // 취소한 뒤 환불이 실패하면 상태만 REFUND_FAILED 로 바뀐다
+    kept = { refund: due ? 'due' : '', partial: true };
+  } else if (CLOSED.has(written) || (REFUND_CHECK.has(written) && written.startsWith('refund_') && raw.canceledAt)) return closed; // 취소한 뒤 환불이 실패하면 상태만 REFUND_FAILED 로 바뀐다
   // 실제로 받은 돈이 아직 그대로인 환불 진행 중 예약은 매출에 남기고 표시만 한다.
-  if (REFUND_CHECK.has(written) && !failedTrip) return waitFor('refund', 'count', 'due');
+  else if (REFUND_CHECK.has(written)) return waitFor('refund', 'count', 'due');
 
-  const real = refunded ? 'confirmed' : written;
+  const real = kept ? 'confirmed' : written;
   const operator = isOperatorEntered(raw);
   const proof = Boolean(raw.captureID || raw.captureId || raw.paypalTransactionId || raw.confirmedAt);
   const original = plain(real || (proof ? 'confirmed' : ''));
-  if (!operator && !refunded && (original !== 'pending' || !real)) {
+  if (!operator && !kept && (original !== 'pending' || !real)) {
     const payment = lower(raw.paymentStatus);
     const refunding = due || /refund|cancel/.test(payment)
       || (!real && Boolean(raw.refundStatus || raw.refundID || raw.refundedAt || raw.refundRequestedAt || raw.canceledAt || raw.cancelRequestedAt));
     if (refunding) return waitFor('refund', 'hold', 'due');
     if (original !== 'pending' && PAYMENT_WAITING.test(payment)) return waitFor('payment', 'hold');
   }
-  const rest = { closed: false, refund: refunded && due ? 'due' : '', partial: refunded && Boolean(written !== 'refund_failed' || refundAmount(raw)) };
+  const rest = { closed: false, refund: '', partial: false, ...kept };
   const paid = original === 'pending' ? 'unpaid' : 'count';
   if (isCancelWord(shown)) {
     return { ...rest, status: 'cancelled', original, check: operator ? '' : 'calendar', canConfirm: false, sale: operator ? 'none' : paid };
@@ -332,40 +358,78 @@ function moneyState(raw) {
   return { ...rest, status, original, check: '', canConfirm: operator && status === 'pending', sale: status === 'pending' ? 'unpaid' : 'count' };
 }
 
-/** 환불을 시작했는데 끝났다는 기록이 없는지. 페이팔이 환불 완료를 알리면 합계(refund-ledger.js)가 쌓이고 refundStatus 는 옛 값으로 남는다. */
+const refundTotal = (raw) => Number(raw.refundedUSDTotal) > 0 || Number(raw.refundedKRWTotal) > 0; // 페이팔이 끝났다고 알린 환불만 쌓인다 (refund-ledger.js)
+const hasRefundNumber = (raw) => refundTotal(raw) || Number(raw.refundedKRW) > 0;
+
+/** 마지막 환불이 실패한 채인지. 그 뒤에 결제 화면에서 손으로 돌려줬다고 적었으면 아니다. */
+function refundFailed(raw) {
+  if (lower(raw.status) === 'refund_failed') return true;
+  return lower(raw.refundStatus) === 'failed' && !(lower(raw.refundSource) === 'manual' && timeMs(raw.refundedAt) > timeMs(raw.refundFailedAt));
+}
+
+/**
+ * 환불을 시작했는데 끝났다는 기록이 없는지. 페이팔이 환불 완료를 알리면 합계와 refundEvents 가 쌓이고 refundStatus 는 옛 값으로 남는다.
+ * 앞서 끝난 다른 환불의 합계만 보고 이번 환불도 끝났다고 하지 않는다. 실패는 모두 돌려줬거나 사람이 확인해야 끝난다.
+ */
 function refundIsOpen(raw) {
-  if (Number(raw.refundedUSDTotal) > 0 || Number(raw.refundedKRWTotal) > 0) return false;
-  return REFUND_OPEN.has(lower(raw.refundStatus)) || lower(raw.refundSource) === 'manual-pending';
+  if (lower(raw.refundSource) === 'manual-pending') return !(refundTotal(raw) && timeMs(raw.refundedAt) >= timeMs(raw.canceledAt));
+  const last = lower(raw.refundStatus);
+  if (!REFUND_OPEN.has(last) || refundAmount(raw) === 'full') return false;
+  if (last === 'failed') return refundFailed(raw);
+  if (raw.refundID && raw.refundEvents && refundTotal(raw)) return !raw.refundEvents[raw.refundID];
+  return !refundTotal(raw);
 }
 
 /**
  * 돌려준 돈이 받은 돈의 전부인지. 페이팔이 알려 준 달러 합계를 먼저 믿고, 없으면 결제 화면에서 적은 원화를 본다.
  * 비율로 자르지 않는다. 15만 원에서 14만 7천 원을 돌려주고도 여행은 그대로일 수 있다.
- * 차이가 1달러가 안 되거나 환율로 바꾼 원화만 있어 가릴 수 없으면 사람이 정한다.
+ * 차이가 1달러가 안 되거나 환율로 바꾼 원화만 있어 가릴 수 없으면 사람이 정한다. 실패한 환불의 요청 금액은 돌려준 돈이 아니다.
  * @returns {'' | 'full' | 'part' | 'unsure'} '' = 금액 기록이 없다
  */
 function refundAmount(raw) {
   if (raw.fullRefundProof) return 'full';
-  const [paidUsd, backUsd] = [Number(raw.amountUSD) || 0, Number(raw.refundedUSDTotal) || 0];
-  const [paidKrw, totalKrw, typedKrw] = [Number(raw.amountKRW) || 0, Number(raw.refundedKRWTotal) || 0, Number(raw.refundedKRW) || 0];
-  if (paidUsd > 0 && backUsd > 0) return backUsd > paidUsd - 0.02 ? 'full' : paidUsd - backUsd < 1 ? 'unsure' : 'part';
-  if (paidKrw > 0 && totalKrw > 0) return totalKrw >= paidKrw ? 'full' : totalKrw > paidKrw * 0.9 ? 'unsure' : 'part'; // 받은 달러를 모르는 옛 예약
+  const cents = (value) => Math.round((Number(value) || 0) * 100);
+  const [paidUsd, backUsd] = [cents(raw.amountUSD), cents(raw.refundedUSDTotal)];
+  const [paidKrw, totalKrw, typedKrw] = [Number(raw.amountKRW) || 0, Number(raw.refundedKRWTotal) || 0, refundFailed(raw) ? 0 : Number(raw.refundedKRW) || 0];
+  if (paidUsd > 0 && backUsd > 0) return backUsd >= paidUsd ? 'full' : paidUsd - backUsd < 100 ? 'unsure' : 'part';
+  if (paidKrw > 0 && totalKrw > 0) return totalKrw > paidKrw * 0.9 ? 'unsure' : 'part'; // 받은 달러를 모르는 옛 예약. 합계는 그날 환율로 바꾼 값이다
   if (paidKrw > 0 && typedKrw > 0) return typedKrw >= paidKrw ? 'full' : 'part';
   return '';
 }
 
 /**
  * 돌려준 돈을 뺀 결제 금액. 환불 합계는 refund-ledger.js 가 쌓는다. 원화 합계가 없으면 달러 비율로 뺀다.
- * 합계가 아직 없으면 결제 화면이 적은 이번 환불액(refundedKRW)으로 뺀다.
+ * 합계가 아직 없으면 결제 화면이 적은 이번 환불액(refundedKRW)으로 뺀다. 그 환불이 실패했으면 빼지 않는다.
  */
 export function keptAmount(raw = {}) {
   const [usd, krw] = [Number(raw.amountUSD) || 0, Number(raw.amountKRW) || 0];
   const [backUsd, backKrw] = [Number(raw.refundedUSDTotal) || 0, Number(raw.refundedKRWTotal) || 0];
-  const once = backUsd || backKrw ? 0 : Number(raw.refundedKRW) || 0;
+  const once = refundTotal(raw) || refundFailed(raw) ? 0 : Number(raw.refundedKRW) || 0;
   return {
     usd: Math.max(0, Math.round((usd - (backUsd || (krw ? (usd * (backKrw || once)) / krw : 0))) * 100) / 100),
     krw: Math.max(0, Math.round(krw - (backKrw || once || (usd ? (krw * backUsd) / usd : 0)))),
   };
+}
+
+const STATUS_TEXT = { pending: '대기', confirmed: '확정', completed: '운행종료', cancelled: '취소' };
+const CHECK_WORK = { calendar: 'cancel_check', refund: 'refund_check', payment: 'payment_check' };
+
+/** 예약 옆에 붙는 상태 이름. 화면마다 status 칸을 따로 풀어 쓰지 않고 이 말을 쓴다. */
+export function bookingLabel(state) {
+  return state.check || state.refund ? BOOKING_WORK[CHECK_WORK[state.check || 'refund']].note : `${STATUS_TEXT[state.status]}${state.partial ? ' · 일부 환불' : ''}`;
+}
+
+/** 입금 목록(pending_bookings)의 예약을 같은 판정으로 읽는다. 금액과 날짜 칸의 이름만 다르다. 연결된 bookings 가 있으면 그쪽을 읽어야 한다. */
+export function pendingAsBooking(raw = {}) {
+  return { ...raw, amountUSD: raw.amountUSD || raw.priceUSD, amountKRW: raw.amountKRW || raw.priceKRW, tourDate: raw.tourDate || raw.dateStart || '', tourEndDate: raw.dateEnd || '' };
+}
+
+/** 확인창을 띄운 사이 예약이 바뀌었는지 견주는 값. 다르면 누른 사람이 본 예약이 아니다. */
+export function bookingStamp(raw = {}) {
+  return JSON.stringify([
+    ...['status', 'adminStatus', 'paymentStatus', 'refundStatus', 'refundSource', 'refundID', 'refundCheck', 'refundedKRW', 'refundedUSDTotal', 'refundedKRWTotal'].map((key) => String(raw[key] || '')),
+    ...['canceledAt', 'refundFailedAt', 'refundedAt'].map((key) => timeMs(raw[key])),
+  ]);
 }
 
 /** 화면과 알림에 쓰는 짧은 예약번호. */

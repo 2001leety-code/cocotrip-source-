@@ -43,6 +43,9 @@ interface BookingItem {
   amountKRW: number;
   priceUSD: number | string | null;
   status: string;
+  statusNote?: string;
+  /** 실제 예약이 이미 취소됨. 입금 목록 사본은 결제완료로 남아 있을 수 있다. */
+  tripClosed?: boolean;
   detail: string;
   createdAtMs: number;
   isTest: boolean;
@@ -88,7 +91,9 @@ const SOURCE_META: Record<Source, { label: string; badgeClass: string }> = {
 };
 
 // 상태 한글 뱃지 (코코트립 pending_bookings + 무드 confirmed 공통).
-function statusBadge(status: string) {
+function statusBadge(status: string, note = '') {
+  if (note === '취소' || note === '확정') return statusBadge(note === '취소' ? 'CANCELED' : 'confirmed');
+  if (note) return <span className="inline-block rounded-md border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-300">{note}</span>;
   const map: Record<string, { label: string; className: string }> = {
     AWAITING_VERIFICATION: { label: '입금 대기', className: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
     CONFIRMED: { label: '결제완료', className: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
@@ -356,9 +361,9 @@ export default function AdminAllBookings() {
                         {usd && <span className="text-xs text-slate-400 ml-1">{usd}</span>}
                       </span>
                     )}
-                    {statusBadge(b.status)}
+                    {statusBadge(b.status, b.statusNote)}
                     {/* 배차 실패 취소 — 수동·QR 흐름(pending) 결제완료 건에만. 무드는 별도 정산 체계라 제외. */}
-                    {b.kind === 'pending' && b.status === 'CONFIRMED' && (
+                    {b.kind === 'pending' && b.status === 'CONFIRMED' && !b.tripClosed && (
                       <button
                         onClick={() => setCancelTarget(b)}
                         className="px-3.5 rounded-lg text-[13px] font-semibold border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors min-h-[44px]"

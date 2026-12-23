@@ -30,7 +30,7 @@ const ms = (iso: string) => new Date(iso).getTime();
 
 type B = Record<string, unknown>;
 function booking(over: B): B {
-  return { id: over.id || 'PAY-' + Math.random().toString(36).slice(2), amountUSD: '10', ...over };
+  return { id: over.id || 'PAY-' + Math.random().toString(36).slice(2), amountUSD: '10', status: 'CONFIRMED', ...over };
 }
 
 describe('bughunt #6 — KST 자정 경계 (off-by-9h fix)', () => {

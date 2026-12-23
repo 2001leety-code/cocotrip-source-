@@ -141,7 +141,7 @@ export default function AdminBriefing() {
               <p className="text-[14px] text-white/80">신규 문의 <b className="text-white">{data.customer.newTickets}건</b> · 리뷰요청 발송 <b className="text-white">{data.customer.reviewsSent}건</b></p>
             </div>
 
-            <p className="text-xs text-slate-400 mt-6">환율 ₩{rate.toLocaleString()}/$ · 제외 {data.meta.excludedBypass + data.meta.excludedCanceled}건(테스트·취소) · {new Date(data.generatedAt).toLocaleString('ko-KR')}</p>
+            <p className="text-xs text-slate-400 mt-6">환율 ₩{rate.toLocaleString()}/$ · 제외 {data.meta.excludedBypass + data.meta.excludedCanceled}건(테스트·취소·환불·입금 전) · {new Date(data.generatedAt).toLocaleString('ko-KR')}</p>
           </>
         )}
       </div>

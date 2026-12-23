@@ -52,6 +52,13 @@ describe('AI 운영센터 예약 정규화·중복 제거', () => {
     expect(result.removed).toHaveLength(0);
   });
 
+  it.each(['REFUND_FAILED', 'PARTIALLY_REFUNDED', 'REFUNDED', 'CANCELED'])('%s 로 바뀐 입금 목록 사본은 bookings 와 두 번 세지 않는다', (status) => {
+    const trip = { bookingRef: 'ORDER-A', status, amountUSD: 100, refundedUSDTotal: 20, tourDate: '2026-08-31', dateStart: '2026-08-31' };
+    const booking = normalizeReservation('bookings', 'CAPTURE-1', { ...trip, refundCheck: 'trip_on' }, NOW);
+    const mirror = normalizeReservation('pending_bookings', 'ORDER-A', { ...trip, paypalTransactionId: 'CAPTURE-1' }, NOW);
+    expect(dedupeConfirmedPendingMirrors([booking, mirror]).items).toEqual([booking]);
+  });
+
   it('식별자가 같아도 아직 확정되지 않은 pending은 숨기지 않는다', () => {
     const booking = normalizeReservation('bookings', 'ORDER-A', {
       bookingRef: 'ORDER-A', status: 'CONFIRMED',

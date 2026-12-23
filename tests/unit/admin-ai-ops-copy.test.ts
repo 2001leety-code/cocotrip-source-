@@ -53,7 +53,7 @@ describe('AI operations center copy', () => {
     expect(Object.keys(copy.priorityLabels)).toEqual(['P0', 'P1', 'P2', 'P3']);
     expect(Object.keys(copy.automationLabels)).toEqual(['ok', 'attention', 'retrying', 'off', 'unknown', 'unlinked']);
     expect(Object.keys(copy.reservationLabels)).toEqual([
-      'confirmed', 'completed', 'awaiting_verification', 'pending', 'refunded', 'partially_refunded', 'canceled', 'cancelled',
+      'refund_check', 'payment_check', 'cancel_check', 'confirmed', 'completed', 'awaiting_verification', 'pending', 'refunded', 'partially_refunded', 'canceled', 'cancelled',
     ]);
   });
 

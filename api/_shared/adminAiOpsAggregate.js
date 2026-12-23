@@ -73,12 +73,30 @@ function paymentStatus(raw, reservationStatus, sourceSystem) {
   const explicit = clean(raw.paymentStatus);
   if (explicit) return explicit;
   const status = lower(reservationStatus);
+  if (/^(refund_|cancel(ing|_requested))/.test(status)) return 'refund_check'; // 실패했거나 진행 중인 환불은 끝난 환불이 아니다
   if (status.includes('refund')) return 'refunded';
   if (status.includes('cancel')) return 'canceled';
   if (status === 'awaiting_verification' || status === 'pending') return 'awaiting_verification';
   if (status === 'confirmed' || status === 'completed' || status === 'paid') return 'confirmed';
   if (sourceSystem === 'mood_bookings' && status) return 'mood_ledger';
   return 'unknown';
+}
+
+/**
+ * bookings 예약의 상태와 결제 상태. 원본 칸(status, paymentStatus)이 아니라 공통 판정으로만 정한다.
+ * 원본만 보면 환불이 실패한 예약이 '환불 완료' 로, 취소된 예약이 오늘 여행으로 세진다.
+ */
+function bookingStatus(raw, verdict) {
+  const written = clean(raw.status);
+  if (verdict.status === 'cancelled' && verdict.check !== 'calendar') {
+    const status = lower(written) === 'refunded' && !verdict.refund ? 'refunded' : 'canceled';
+    return { status, payment: verdict.refund ? 'refund_check' : status };
+  }
+  if (verdict.check === 'refund' || verdict.check === 'payment') return { status: `${verdict.check}_check`, payment: `${verdict.check}_check` };
+  const payment = verdict.refund ? 'refund_check' : verdict.partial ? 'partially_refunded' : verdict.original === 'pending' ? 'awaiting_verification' : 'confirmed';
+  if (verdict.check === 'calendar') return { status: 'cancel_check', payment };
+  if (verdict.partial) return { status: 'partially_refunded', payment };
+  return { status: written && (verdict.status === 'pending' || lower(written) === verdict.status) ? written : verdict.status, payment };
 }
 
 /** 예약 줄에 보일 배차 상태. 끝난 운행이나 차 없는 예약에 '재배차 필요' 라고 하지 않는다. */
@@ -138,10 +156,8 @@ export function normalizeReservation(sourceSystem, id, raw = {}, nowMs = Date.no
   // 직접 넣은 예약은 캘린더에서 취소한 것이 실제 취소다 (status 는 'confirmed' 로 남는다).
   const tripAt = clean(raw.tourDate || raw.dateStart || raw.date || raw.eventDate);
   const verdict = sourceSystem === 'bookings' ? bookingState({ ...raw, tourDate: tripAt }, nowMs) : null;
-  // 일부만 돌려주고 취소한 예약은 status 가 PARTIALLY_REFUNDED 로 남는다. 판정이 취소면 취소로 센다.
-  const cancelledHere = verdict && !verdict.check && verdict.status === 'cancelled' && !CLOSED_RESERVATION_STATUSES.has(lower(raw.status));
-  // 상태 칸이 빈 옛 예약은 판정이 읽은 상태를 보인다 (결제 기록이 있으면 확정, 없으면 입금 전).
-  const reservationStatus = cancelledHere ? 'canceled' : verdict && verdict.partial ? 'partially_refunded' : clean(raw.status) || (verdict && !verdict.check ? verdict.status : 'unknown');
+  const read = verdict ? bookingStatus(raw, verdict) : null;
+  const reservationStatus = read ? read.status : clean(raw.status) || 'unknown';
   const label = sourceSystem === 'mood_bookings'
     ? clean(raw.serviceType) || 'MOOD 예약'
     : clean(raw.productType || raw.product) || '예약';
@@ -160,8 +176,9 @@ export function normalizeReservation(sourceSystem, id, raw = {}, nowMs = Date.no
     tripAt,
     tripAtMs,
     reservationStatus,
-    paymentStatus: paymentStatus(raw, reservationStatus, sourceSystem),
-    tripEndAtMs: verdict ? verdict.endMs : 0,
+    paymentStatus: read ? read.payment : paymentStatus(raw, reservationStatus, sourceSystem),
+    closed: CLOSED_RESERVATION_STATUSES.has(lower(reservationStatus)), // 여행이 없는 예약. 오늘과 이번 주 건수에서 뺀다
+    tripEndAtMs: verdict ? verdict.stillMs : 0,
     recheckAtMs: verdict ? verdict.recheckAtMs : 0,
     dispatchStatus: dispatchStatus(raw, verdict),
     replyStatus: 'not_applicable',
@@ -196,7 +213,8 @@ export function compareReservations(a, b, nowMs = Date.now()) {
 }
 
 /**
- * 확정된 pending 문서가 정식 bookings 문서와 식별자로 연결될 때만 pending 쪽을 숨긴다.
+ * 입금 확인을 마친 pending 문서가 정식 bookings 문서와 식별자로 연결될 때만 pending 쪽을 숨긴다.
+ * 환불 실패와 일부 환불은 두 문서에 함께 적히지만, 운영자의 확인은 bookings 에만 남는다. 둘 다 세면 한 여행이 두 건이 되고 끝낸 일도 남는다.
  * 이름·이메일·전화번호·여행일은 중복 판정에 절대 사용하지 않는다.
  */
 export function dedupeConfirmedPendingMirrors(reservations) {
@@ -209,9 +227,9 @@ export function dedupeConfirmedPendingMirrors(reservations) {
   const kept = [];
   const removed = [];
   for (const item of reservations) {
-    const isConfirmedPending = item.sourceSystem === 'pending_bookings'
-      && lower(item.reservationStatus) === 'confirmed';
-    const mirrorsBooking = isConfirmedPending
+    const isSettledPending = item.sourceSystem === 'pending_bookings'
+      && lower(item.reservationStatus) !== 'awaiting_verification';
+    const mirrorsBooking = isSettledPending
       && (item.identityTokens || []).some((token) => bookingTokens.has(token));
     if (mirrorsBooking) removed.push(item.workItemId);
     else kept.push(item);
@@ -432,7 +450,7 @@ export function summarizeOps({ reservations, inboxItems, paymentReviews, decisio
   const dayStart = kstDayStartMs(nowMs);
   const dayEnd = dayStart + DAY_MS;
   const weekEnd = dayStart + 8 * DAY_MS;
-  const activeReservations = reservations.filter((item) => !CLOSED_RESERVATION_STATUSES.has(lower(item.reservationStatus)));
+  const activeReservations = reservations.filter((item) => !item.closed);
   const todayReservations = activeReservations.filter((item) => item.tripAtMs < dayEnd && (item.tripAtMs >= dayStart || stillRunning(item, nowMs))).length;
   const upcoming7d = activeReservations.filter((item) => item.tripAtMs < weekEnd && (item.tripAtMs >= dayStart || stillRunning(item, nowMs))).length;
   const openInquiries = inboxItems.filter((item) => item.type === 'inquiry' && item.actionRequired).length;

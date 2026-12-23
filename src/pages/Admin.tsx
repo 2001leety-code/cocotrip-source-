@@ -7,11 +7,15 @@ import { MoodAccessManager } from '@/components/admin/MoodAccessManager';
 import { MoodPlacesManager } from '@/components/admin/MoodPlacesManager';
 import { useLanguage } from '@/hooks/useLanguage';
 import { db } from '@/lib/firebase';
-import { addDoc, collection, serverTimestamp, query, orderBy } from 'firebase/firestore';
+import { addDoc, collection, serverTimestamp, query, orderBy, where, Timestamp } from 'firebase/firestore';
 import { toast, Toaster } from 'sonner';
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { liveCount, watchFresh, type LiveState } from '@/lib/watchFresh';
+import { timeMs } from '../../api/_shared/booking-state.js';
+import { aggregateAdminSales } from '../../api/_shared/adminSalesAggregate.js';
+import { useNow } from '@/lib/useNow';
+import { todayKstISO } from '@/lib/bookingCutoff';
 import { adminErrorText } from '@/lib/adminErrorText';
 
 interface Booking {
@@ -224,6 +228,25 @@ export default function Admin() {
     return () => unsub();
   }, [user]);
 
+  // 매출은 입금 목록이 아니라 실제 예약(bookings)에서 센다. 입금 목록에는 페이팔 결제가 없고, 취소와 환불 확인이 남지 않는다.
+  // 누르면 열리는 매출 화면과 같은 계산(adminSalesAggregate.js)이라 숫자가 같다.
+  const now = useNow();
+  const thisMonth = todayKstISO().slice(0, 7);
+  const [sales, setSales] = useState<{ month: string; rows: Record<string, unknown>[] }>({ month: '', rows: [] });
+  const [salesLive, setSalesLive] = useState<LiveState>('checking');
+  useEffect(() => {
+    if (!user) return;
+    const since = Timestamp.fromMillis(Date.parse(`${thisMonth}-01T00:00:00+09:00`));
+    return watchFresh(
+      query(collection(db, 'bookings'), where('createdAt', '>=', since)),
+      (snap) => setSales({ month: thisMonth, rows: snap.docs.map((d) => ({ id: d.id, ...d.data(), _createdAtMs: timeMs(d.data().createdAt) })) }),
+      setSalesLive,
+      (err) => console.error('[admin] bookings listen error:', err),
+    );
+  }, [user, thisMonth]);
+  const salesState: LiveState = salesLive === 'live' && sales.month !== thisMonth ? 'checking' : salesLive;
+  const sold = useMemo(() => aggregateAdminSales(sales.rows, { now: new Date(now + 9 * 60 * 60 * 1000), days: 7 }).kpi, [sales, now]);
+
   const kpi = useMemo(() => {
     const isTest = (b: PendingRow) =>
       b.paymentMethod === 'admin-bypass'
@@ -231,17 +254,12 @@ export default function Admin() {
       || String(b.id || '').startsWith('ADMIN-BYPASS-');
     const ymd = (ms?: number) => { if (!ms) return ''; const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
     const todayStr = ymd(nowMs);
-    const monthStr = todayStr.slice(0, 7);
-    const usd = (b: PendingRow) => parseFloat(String(b.priceUSD || 0)) || 0;
     const real = pending.filter((b) => !isTest(b));
     const awaiting = real.filter((b) => b.status === 'AWAITING_VERIFICATION');
-    const paidToday = real.filter((b) => b.status === 'CONFIRMED' && ymd(b.confirmedAt?.toMillis()) === todayStr);
-    const refundToday = real.filter((b) => b.status === 'REFUNDED' && ymd(b.refundedAt?.toMillis()) === todayStr);
-    const monthRevenue = real.filter((b) => b.status === 'CONFIRMED' && ymd(b.confirmedAt?.toMillis()).slice(0, 7) === monthStr).reduce((s, b) => s + usd(b), 0);
+    const refundToday = real.filter((b) => (b.status === 'REFUNDED' || b.status === 'PARTIALLY_REFUNDED') && ymd(b.refundedAt?.toMillis()) === todayStr);
     return {
-      paidTodayCount: paidToday.length, paidTodayUSD: paidToday.reduce((s, b) => s + usd(b), 0),
       awaitingCount: awaiting.length, awaiting,
-      refundTodayCount: refundToday.length, monthRevenueUSD: monthRevenue,
+      refundTodayCount: refundToday.length,
       testCount: pending.length - real.length,
     };
   }, [pending, nowMs]);
@@ -294,6 +312,8 @@ export default function Admin() {
 
   const known = pendingState === 'live';
   const unknownValue = liveCount(pendingState, 0);
+  const salesKnown = salesState === 'live';
+  const salesUnknown = salesState === 'failed' ? '0원이라는 뜻이 아닙니다' : '서버에 확인하는 중';
   const unknownMeta = pendingState === 'failed' ? '0건이라는 뜻이 아닙니다' : '서버에 확인하는 중';
   const statusCards = [
     {
@@ -305,9 +325,9 @@ export default function Admin() {
     },
     {
       label: '오늘 실결제',
-      value: known ? `${kpi.paidTodayCount}건` : unknownValue,
-      meta: known ? `$${kpi.paidTodayUSD.toLocaleString()}` : unknownMeta,
-      href: '/admin/payments?status=CONFIRMED',
+      value: salesKnown ? `${sold.today.count}건` : liveCount(salesState, 0),
+      meta: salesKnown ? `$${sold.today.usd.toLocaleString()}` : salesUnknown,
+      href: '/admin/sales',
       strong: false,
     },
     {
@@ -319,8 +339,8 @@ export default function Admin() {
     },
     {
       label: '이번 달 매출',
-      value: known ? `$${Math.round(kpi.monthRevenueUSD).toLocaleString()}` : unknownValue,
-      meta: known ? '확정된 결제 합계' : unknownMeta,
+      value: salesKnown ? `$${Math.round(sold.month.usd).toLocaleString()}` : liveCount(salesState, 0),
+      meta: salesKnown ? '환불을 뺀 결제 합계' : salesUnknown,
       href: '/admin/sales',
       strong: false,
     },

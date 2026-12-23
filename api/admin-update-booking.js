@@ -26,6 +26,7 @@
  *     action: 'dispatch' | 'record',
  *     driverChatId,       // 기사 chat_id (string)
  *     dispatchMemo,       // (옵션) 픽업 위치 / 특이사항
+ *     seenMemo,           // (옵션) 메모를 안 건드렸을 때 창에 보이던 메모. 저장된 것과 다르면 보내지 않는다
  *     actualEndAt,        // (옵션) ISO 8601 datetime — 운행 종료 시간. 시간대가 없으면 한국 시각
  *     extraCost,          // (옵션) 톨비/야간할증 등 (KRW)
  *   }
@@ -93,7 +94,7 @@ export default async function handler(req, res) {
     if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
     body = body || {};
 
-    const { orderID, action, driverChatId, dispatchMemo } = body;
+    const { orderID, action, driverChatId, dispatchMemo, seenMemo } = body;
 
     if (!orderID) {
       res.writeHead(400, JSON_HEADERS);
@@ -195,6 +196,10 @@ export default async function handler(req, res) {
             : state.ended ? '이미 끝난 운행이라 배차하지 않았습니다. 종료 시각과 비용은 [운행 기록]에 적어 주세요.'
             : !state.needsCar ? '차가 필요 없는 상품이라 배차하지 않았습니다.'
             : '아직 확정되지 않은 예약이라 배차하지 않았습니다.', 'NOT_DISPATCHABLE');
+        }
+        // 안 건드린 메모는 저장된 것이 나간다. 창에 보이던 것과 다르면 보낸 사람이 모르는 글이 기사에게 간다.
+        if (dispatchMemo == null && seenMemo != null && String(seenMemo).trim() !== String(current.dispatchMemo || '').trim()) {
+          return _err('저장된 배차 메모가 그사이 바뀌어 보내지 않았습니다. 메모를 다시 확인하고 보내 주세요.', 'MEMO_CHANGED');
         }
         booking = current;
         tx.update(bookingRef, updates);

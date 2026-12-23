@@ -146,6 +146,7 @@ interface ApiResponse {
 }
 
 const FOREGROUND_REFRESH_DEBOUNCE_MS = 900;
+const IDLE_REFRESH_MS = 30 * 60 * 1000;
 const WORK_PAGE_SIZE = 10;
 const RESERVATION_PAGE_SIZE = 30;
 const RESERVATION_SOURCES = ['bookings', 'pending_bookings', 'mood_bookings'];
@@ -800,15 +801,14 @@ export default function AdminAiOpsCenter({ previewData, previewFailure, previewE
     };
   }, [load, handleForegroundReturn, serverMode]);
 
-  // 화면을 켜 둔 채 시간이 지나도 '수락 대기' 가 그대로 남지 않게, 다음에 바뀔 때 한 번 다시 읽는다.
+  // 화면을 켜 둔 채 시간이 지나도 옛 상태가 남지 않게, 다음에 바뀔 때 다시 읽는다. 바뀔 때를 모르거나 읽기에 실패해도 30분마다 읽는다.
   useEffect(() => {
-    if (!serverMode || !data) return undefined;
+    if (!serverMode || loading) return undefined;
     const now = Date.now();
-    const next = Math.min(...data.reservations.map((item) => item.recheckAtMs || 0).filter((at) => at > now));
-    if (!Number.isFinite(next) || next - now > 6 * 60 * 60 * 1000) return undefined;
+    const next = Math.min(now + IDLE_REFRESH_MS, ...(data ? data.reservations : []).map((item) => item.recheckAtMs || 0).filter((at) => at > now));
     const timerId = window.setTimeout(triggerForegroundRefresh, Math.max(FOREGROUND_REFRESH_DEBOUNCE_MS, next - now) + 15000); // 폰 시계가 서버보다 조금 빨라도 바뀐 뒤에 읽게 넉넉히 둔다
     return () => window.clearTimeout(timerId);
-  }, [data, serverMode, triggerForegroundRefresh]);
+  }, [data, loading, serverMode, triggerForegroundRefresh]);
 
   const timestamp = previewData ? Date.parse(previewData.generatedAt) : lastFetchedAt;
   const visibleTimestamp = timestamp && Number.isFinite(timestamp) ? timestamp : null;

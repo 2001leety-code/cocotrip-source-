@@ -17,6 +17,8 @@ const state = vi.hoisted(() => ({
   signIn: null as unknown as () => Promise<void>,
   offline: false,
   resend: [] as (() => void)[],
+  latest: {} as Record<string, unknown>,
+  saved: vi.fn(),
 }));
 
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: state.user, loading: false, error: null }) }));
@@ -35,7 +37,7 @@ vi.mock('firebase/firestore', () => {
   const source = (q: { name: string; filtered?: boolean }) => (q.name === 'cs_tickets' && q.filtered ? 'fail' : state.rows[q.name]);
   return {
     collection: (_db: unknown, name: string) => ({ name }),
-    query: (c: object, ...parts: unknown[]) => ({ ...c, filtered: parts.length > 0 }), where: () => 'where', orderBy: () => null, limit: () => null, doc: () => ({}),
+    query: (c: object, ...parts: unknown[]) => ({ ...c, filtered: parts.length > 0 }), where: () => 'where', orderBy: () => null, limit: () => null, doc: (_db: unknown, name: string, id: string) => ({ name, id }),
     onSnapshot: (q: { name: string }, ...rest: unknown[]) => {
       const [ok, fail] = rest.filter((arg) => typeof arg === 'function') as [(s: unknown) => void, (e: Error) => void];
       const send = () => {
@@ -48,7 +50,15 @@ vi.mock('firebase/firestore', () => {
       return () => undefined;
     },
     getDocs: async (q: { name: string }) => snap((source(q) === 'fail' ? [] : source(q) || []) as Row[]),
-    updateDoc: vi.fn(), deleteDoc: vi.fn(), deleteField: () => 'DELETED', addDoc: vi.fn(), setDoc: vi.fn(), serverTimestamp: () => null,
+    // 저장하는 순간의 예약을 다시 읽는다. state.latest 가 있으면 그사이 바뀐 것이다.
+    runTransaction: async (_db: unknown, work: (tx: unknown) => Promise<void>) => work({
+      get: async (ref: { name: string; id: string }) => {
+        const found = (state.rows[ref.name] as Row[]).find(([id]) => id === ref.id);
+        return { exists: () => Boolean(found), data: () => ({ ...(found || [])[1], ...state.latest }) };
+      },
+      update: state.saved,
+    }),
+    deleteDoc: vi.fn(), deleteField: () => 'DELETED', addDoc: vi.fn(), setDoc: vi.fn(), serverTimestamp: () => null,
   };
 });
 
@@ -67,6 +77,8 @@ beforeEach(() => {
   state.rows = {};
   state.offline = false;
   state.resend = [];
+  state.latest = {};
+  state.saved.mockClear();
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
@@ -235,8 +247,41 @@ describe('캘린더 연결과 취소', () => {
     open();
     fireEvent.click(screen.getByRole('button', { name: '취소 표시 되돌리기' }));
     expect(confirm.mock.calls[0][0]).toContain('[대기]로 바꿀까요');
-    const { updateDoc } = await import('firebase/firestore');
-    expect(vi.mocked(updateDoc).mock.lastCall?.[1]).toMatchObject({ adminStatus: 'DELETED' });
+    await waitFor(() => expect(state.saved.mock.lastCall?.[1]).toMatchObject({ adminStatus: 'DELETED', completedMarkedAt: 'DELETED' }));
+    vi.unstubAllGlobals();
+  });
+
+  it('환불 확인창을 열어 둔 사이 새 환불 실패가 들어오면 처리 완료로 적지 않는다', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => { state.latest = { status: 'REFUND_FAILED', refundStatus: 'FAILED', refundFailedAt: { toMillis: () => 5 } }; return true; }));
+    const alert = vi.fn();
+    vi.stubGlobal('alert', alert);
+    state.rows.bookings = [row('DUE', { status: 'CANCELED', canceledAt: { toMillis: () => 1 }, refundStatus: 'PENDING' })];
+    open();
+    fireEvent.click(screen.getByRole('button', { name: '환불 끝난 것 확인함' }));
+    await waitFor(() => expect(alert.mock.calls[0]?.[0]).toContain('확인하는 사이 예약이 바뀌었습니다'));
+    expect(state.saved).not.toHaveBeenCalled();
+
+    vi.stubGlobal('confirm', vi.fn(() => { state.latest = {}; return true; })); // 그대로면 적는다
+    fireEvent.click(screen.getByRole('button', { name: '환불 끝난 것 확인함' }));
+    await waitFor(() => expect(state.saved.mock.lastCall?.[1]).toMatchObject({ refundCheck: 'done' }));
+    vi.unstubAllGlobals();
+  });
+
+  it('배차 창을 연 뒤 메모가 저장되면 그 메모가 보이고, 보이던 메모를 함께 보내 서버가 견준다', async () => {
+    const bodies: Record<string, unknown>[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { body: string }) => { bodies.push(JSON.parse(init.body)); return { ok: true, status: 200, json: async () => ({ ok: true, partial: true }) }; }));
+    state.user = { uid: 'u', email: 'owner@example.test', getIdToken: async () => 't' };
+    state.rows.drivers = [['1', { name: '가기사', vehicle: '스타리아' }]];
+    state.rows.bookings = [row('A', { status: 'CONFIRMED', driverChatId: 1 })];
+    open();
+    fireEvent.click(screen.getByRole('button', { name: '배차 수정' }));
+    const save = screen.getByRole('button', { name: '배차 요청 보내기' });
+    await waitFor(() => expect(save).toBeEnabled());
+    state.rows.bookings = [row('A', { status: 'CONFIRMED', driverChatId: 1, dispatchMemo: '객실 1203' })];
+    resend();
+    expect(screen.getByLabelText('배차 메모')).toHaveValue('객실 1203');
+    await act(async () => { fireEvent.submit(save.closest('form') as HTMLFormElement); });
+    expect(bodies).toEqual([{ orderID: 'A', action: 'dispatch', driverChatId: '1', seenMemo: '객실 1203' }]);
     vi.unstubAllGlobals();
   });
 
@@ -325,7 +370,8 @@ describe('캘린더 연결과 취소', () => {
     expect(answers).toHaveLength(1);
     shut(); // A 를 보내는 중에 닫고 B 를 연다
     day();
-    fireEvent.click(screen.getAllByRole('button', { name: '배차 수정' })[1]);
+    for (const button of screen.getAllByRole('button', { name: '보내는 중' })) expect(button).toBeDisabled(); // 보내는 중인 A 는 다시 열 수 없다
+    fireEvent.click(screen.getByRole('button', { name: '배차 수정' }));
     await waitFor(() => expect(screen.getByRole('button', { name: '배차 요청 보내기' })).toBeEnabled()); // A 가 보내는 중이어도 B 는 보낼 수 있다
     vi.useFakeTimers();
     await act(async () => { answers[0]({ ok: true, data: {} }); });

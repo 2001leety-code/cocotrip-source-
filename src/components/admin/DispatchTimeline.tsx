@@ -162,7 +162,7 @@ export default function DispatchTimeline() {
 
   const { rows, toCheck } = useMemo(() => {
     // 예약 하나를 걸치는 날마다 한 줄로 편다. 여러 날 여행이면 날마다 같은 시각에 놓인다.
-    const trips = bookings.flatMap((b) => tripSpans(b)
+    const trips = bookings.flatMap((b) => tripSpans(b, now)
       .filter((span) => [prevDate, dateStr, nextDate].includes(span.date))
       .map((span) => ({ ...b, span, day: span.date, later: span.date !== String(b.tourDate || '').slice(0, 10), guess: span.guess })));
     type Trip = (typeof trips)[number];
@@ -179,13 +179,14 @@ export default function DispatchTimeline() {
     };
     for (const b of trips) {
       // 운영센터, 캘린더, 배차 알림과 같은 판정(booking-state.js)을 그대로 적는다.
-      const { closed, check, status, needsCar, ended, works, dispatchWork } = bookingState(b, now);
+      const { closed, check, status, needsCar, ended, works, dispatchWork, mayContinue } = bookingState(b, now);
       // 여러 날 여행이 전날 밤과 오늘에 모두 걸치면 오늘 것 하나만 적는다.
       if (!needsCar || !touchesDay(b) || (b.day !== dateStr && trips.some((other) => other.id === b.id && other.day === dateStr))) continue;
       const who = resolveDriver(b, allDrivers);
-      if (b.guess) { if (dispatchWork === 'end_check' && b.day <= kstDate(now)) note(b, `${BOOKING_WORK[dispatchWork].note}${who.name ? ` · ${who.name}` : ''}`); continue; }
+      if (b.guess && !(mayContinue && b.day <= kstDate(now))) continue;
       if (check === 'calendar') note(b, `${BOOKING_WORK.cancel_check.note} (달력에서만 취소)`);
       for (const work of works) if (work !== 'cancel_check') note(b, `${BOOKING_WORK[work].note}${work === dispatchWork && who.name ? ` · ${who.name}` : ''}`);
+      if (b.guess) continue;
       if (!check && status === 'pending') note(b, '입금 확인 전');
       else if (!works.length && ended && who.reason === 'none') note(b, '기사 기록 없음 (끝난 운행)');
       if (closed || who.reason === 'none') continue;

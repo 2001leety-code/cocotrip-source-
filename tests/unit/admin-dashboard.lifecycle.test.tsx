@@ -14,9 +14,9 @@ vi.mock('../../src/hooks/useAuth', () => ({ useAuth: () => authState }));
 vi.mock('../../src/lib/firebase', () => ({ db: {} }));
 vi.mock('../../src/lib/firebase-auth.js', () => ({ auth: { get currentUser() { return authState.user; } } }));
 vi.mock('firebase/firestore', () => ({
-  addDoc: vi.fn(), collection: vi.fn(), serverTimestamp: vi.fn(), query: vi.fn(), orderBy: vi.fn(),
-  onSnapshot: vi.fn((_query: unknown, _options: unknown, onNext: (snapshot: { docs: Array<{ id: string; data: () => Record<string, unknown> }> }) => void) => {
-    firestoreState.onSnapshot = onNext;
+  addDoc: vi.fn(), collection: (_db: unknown, name: string) => name, serverTimestamp: vi.fn(), query: (name: string) => name, orderBy: vi.fn(), where: vi.fn(), Timestamp: { fromMillis: (ms: number) => ms },
+  onSnapshot: vi.fn((source: unknown, _options: unknown, onNext: (snapshot: { docs: Array<{ id: string; data: () => Record<string, unknown> }> }) => void) => {
+    if (source === 'bookings') firestoreState.onSnapshot = onNext; // 매출은 실제 예약에서 센다
     return vi.fn();
   }),
 }));
@@ -25,7 +25,7 @@ const { default: Admin } = await import('../../src/pages/Admin');
 
 function snapshot() {
   const confirmedAtMs = new Date('2026-09-21T09:00:00.000Z').getTime();
-  return { docs: [{ id: 'booking-1', data: () => ({ status: 'CONFIRMED', paymentMethod: 'paypal', priceUSD: '100', confirmedAt: { toMillis: () => confirmedAtMs } }) }] };
+  return { docs: [{ id: 'booking-1', data: () => ({ status: 'CONFIRMED', paymentMethod: 'paypal', amountUSD: '100', createdAt: { toMillis: () => confirmedAtMs } }) }] };
 }
 
 function renderAdmin() {
@@ -76,7 +76,7 @@ describe('Admin dashboard lifecycle', () => {
     expect(card).toHaveTextContent('1건');
 
     now = new Date('2026-09-22T12:00:00.000Z').getTime();
-    act(() => { firestoreState.onSnapshot?.(snapshot()); });
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); }); // 폰을 다시 켜면 새 자료가 없어도 날짜가 바뀐다
     await waitFor(() => expect(card).toHaveTextContent('0건'));
   });
 });

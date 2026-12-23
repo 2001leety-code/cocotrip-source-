@@ -9,6 +9,7 @@
  *    (admin-sales 의 setUTCHours 패턴은 09:00 시작이 되는 경향 — 본 모듈은 달력일 정확).
  */
 import { classifyProduct } from './adminSalesAggregate.js';
+import { bookingState, keptAmount } from './booking-state.js';
 import { isAdminBypassBooking, isAdminBypassOrderId, isOperatorTestEmail } from './admin-bypass-detector.js';
 
 // AI 플래너 정책 수수료(USD). daily-report 와 동일 값. priceUSD(추정 여행가)와 다름 — 그건 매출 아님.
@@ -60,8 +61,7 @@ export function kstMonthStartMs(nowReal) {
 /** 실매출 booking 판정 (운영자 테스트·취소 제외). SSOT. */
 function isRealRevenueBooking(b) {
   if (isAdminBypassBooking(b) || isOperatorTestEmail(b.userEmail || b.payerEmail)) return false;
-  if (String(b.status || '').toUpperCase() === 'CANCELED') return false;
-  return true;
+  return bookingState(b).sale === 'count'; // 매출, 정산, 통계 화면과 같은 판정
 }
 
 /** [startMs, endMs) 구간 실매출 합산 (재무 주간/월간 추세용). */
@@ -71,7 +71,7 @@ function sumRevenue(bookingDocs, startMs, endMs) {
     const ms = toMs(b.createdAt);
     if (ms == null || ms < startMs || ms >= endMs) continue;
     if (!isRealRevenueBooking(b)) continue;
-    usd += parseFloat(b.amountUSD) || 0; count++;
+    usd += keptAmount(b).usd; count++;
   }
   return { usd: round2(usd), count };
 }
@@ -119,8 +119,8 @@ export function aggregateMorningBriefing({ bookingDocs = [], planDocs = [], user
     if (rs != null && rs >= yStartMs && rs < todayStartMs) reviewsSent++;
     if (!inY(toMs(b.createdAt))) continue;
     if (isAdminBypassBooking(b) || isOperatorTestEmail(b.userEmail || b.payerEmail)) { excludedBypass++; continue; }
-    if (String(b.status || '').toUpperCase() === 'CANCELED') { excludedCanceled++; continue; }
-    const amt = parseFloat(b.amountUSD) || 0;
+    if (bookingState(b).sale !== 'count') { excludedCanceled++; continue; }
+    const amt = keptAmount(b).usd;
     revUsd += amt; revCount++;
     const bucket = byProduct[classifyProduct(b.productType)] || byProduct['전세'];
     bucket.usd += amt; bucket.count++;
