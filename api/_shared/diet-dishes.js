@@ -137,6 +137,57 @@ const FOOD_PLACES = ['food', 'restaurant', 'cafe', 'dessert', 'bar', 'street_foo
 const MARKET_NAME = /시장|먹자골목|야시장|\bmarket\b|市場|市场|夜市|street[_ -]?food/i;
 const isFoodPlace = (stop) => FOOD_PLACES.includes(String(stop.category || '').toLowerCase())
   || MARKET_NAME.test([stop.name, stop.display_name, stop.local_tag].filter((v) => typeof v === 'string').join(' '));
+
+// ── 확인된 식당만 이름을 보인다 (2026-12-23) ─────────────────────────────────
+// 식이를 한 칸만 읽던 때 식당을 바꾼 비건 일정에는 고깃집이 저장돼 있다. 글만 숨기면 손님은 그 이름과 주소로 찾아간다.
+//   서버는 식당 DB 의 근거를 찾았을 때만 dietary_evidence 를 적는다(모델 응답 틀에 없는 칸) → 손님의 식이가 모두 그 칸에
+//   있을 때만 식당을 보인다. 예전 식당 바꾸기는 옛 식당의 근거를 남긴 채 이름만 바꿨다 → 식당에 붙은 식이 표시도 함께 본다.
+const EATING_PLACES = ['food', 'restaurant', 'cafe', 'dessert', 'bar'];
+const PLANT_STATUSES = ['vegan_restaurant', 'vegan_options'];
+const DIET_EVIDENCE = { Halal: { tags: ['halal'], statuses: ['halal_certified', 'muslim_friendly'] },
+  Vegan: { tags: ['vegan'], statuses: PLANT_STATUSES }, Vegetarian: { tags: ['vegetarian', 'vegan'], statuses: PLANT_STATUSES } };
+
+/** @param {any} stop @param {unknown[]} diets @returns {boolean} 이 식당이 손님의 식이를 모두 지킨다는 서버 근거가 있는가 */
+function eatingPlaceConfirmed(stop, diets) {
+  const tags = [stop.dietary_tags, stop.tag].flat().filter(Boolean).map((tag) => String(tag).toLowerCase());
+  const evidence = Array.isArray(stop.dietary_evidence) ? stop.dietary_evidence : [];
+  return diets.map(safetyDietName).filter(Boolean).every((diet) => {
+    const need = DIET_EVIDENCE[diet];
+    return evidence.some((e) => need.tags.includes(e?.tag) && need.statuses.includes(e?.verification_status))
+      && (tags.length === 0 || tags.some((tag) => need.tags.includes(tag)));
+  });
+}
+
+const HIDDEN_PLACE = Object.freeze({
+  ko: { name: '식사 (확인된 식당 없음)', tip: '이 자리에 저장된 식당은 선택하신 식이 조건에 맞는지 확인되지 않아 숨겼습니다. 가실 식당은 식이 조건을 직접 확인하고 골라 주세요.' },
+  en: { name: 'Meal (no confirmed restaurant)', tip: 'We hid the restaurant saved here because we could not confirm that it fits the diet you selected. Please choose a place and check with them directly.' },
+  ja: { name: '食事（確認済みの店なし）', tip: 'ここに保存されていた店は、お選びの食事制限に合うか確認できないため非表示にしました。お店は直接ご確認のうえお選びください。' },
+  zh: { name: '用餐（暂无已确认的餐厅）', tip: '此处保存的餐厅无法确认是否符合您选择的饮食要求，因此已隐藏。请直接向餐厅确认后再选择。' },
+});
+
+/** 확인되지 않은 식당 자리 — 시각과 순서만 남기고 이름·주소·지도·메뉴를 모두 뺀다. @param {any} stop @param {string} [language] */
+export function hiddenEatingPlace(stop, language = 'en') {
+  const text = HIDDEN_PLACE[language] || HIDDEN_PLACE.en;
+  /** @type {any} */
+  const out = { _unconfirmed_food: true, name: text.name, display_name: text.name, tip: text.tip };
+  for (const field of ['order', 'start_time', 'end_time', 'stay_min', 'category']) if (stop[field] !== undefined) out[field] = stop[field];
+  return out;
+}
+
+/** 이동 안내에도 식당 이름과 위치가 적혀 있다 → 숨긴 자리로 가는 길과 거기서 나오는 길을 뺀다. @param {any} day 보여 줄 날(바꿔도 되는 복사본) */
+function withoutRoutesToHidden(day) {
+  const hidden = (index) => day.stops[index]?._unconfirmed_food === true;
+  day.stops = day.stops.map((stop, index) => {
+    if (!stop || !hidden(index - 1)) return stop;
+    const next = { ...stop };
+    delete next.transit_from_prev;
+    delete next.travelFromPrev;
+    return next;
+  });
+  if (hidden(0)) delete day.lodging_to_first;
+  if (hidden(day.stops.length - 1)) delete day.last_to_lodging;
+}
+
 // 그 밖의 장소(야경·공원 등)에서 모델이 쓴 글은 통째로 숨긴다(2026-12-23 운영자 결정 — 낱말 목록은 모르는 음식 이름을 늘 놓쳤다).
 //   미리 만든 코스의 글(source_block_id)만 남기고, 그 글에서도 음식 이야기를 하는 문장은 뺀다. 코스 글은 저장소에 있어 시험이 전부 읽는다.
 const FOOD_TALK = new RegExp([
@@ -181,6 +232,10 @@ export function stopForDiets(stop, diets, language = 'en') {
   if (!stop || typeof stop !== 'object' || !hasSafetyDiet(diets)) return stop;
   /** @type {any} */
   const out = { ...stop };
+  if (out._unconfirmed_food) return hiddenEatingPlace(out, language);
+  // _userAdded = 손님이 일정 편집에서 직접 적은 곳(plan-edit-operation) — 손님이 고른 곳이라 그대로 둔다.
+  if (EATING_PLACES.includes(String(out.category || '').toLowerCase()) && out._userAdded !== true
+    && !eatingPlaceConfirmed(out, Array.isArray(diets) ? diets : [])) return hiddenEatingPlace(out, language);
   delete out.recommended_items;
   const notesIn = (text) => SERVER_NOTE_FIELDS.map((field) => out[field]).filter((note) => typeof note === 'string' && note && text.includes(note));
   if (!isFoodPlace(out)) {
@@ -323,7 +378,10 @@ export function itineraryForGuest(plan, language = 'en') {
         shown.intercity_transit = { ...day.intercity_transit };
         delete shown.intercity_transit.instruction;
       }
-      if (Array.isArray(day.stops)) shown.stops = day.stops.map((stop) => stopForDiets(stop, diets, language));
+      if (Array.isArray(day.stops)) {
+        shown.stops = day.stops.map((stop) => stopForDiets(stop, diets, language));
+        withoutRoutesToHidden(shown);
+      }
       return shown;
     });
   }

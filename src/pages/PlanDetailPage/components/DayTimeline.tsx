@@ -120,7 +120,7 @@ export function DayTimeline({ day, dayIndex, editMode, isRecalculating, onDelete
   const ed = pd.editor || {};
 
   const [deleteTarget, setDeleteTarget] = useState<number | null>(null);
-  const stops = day.stops || [];
+  const stops = shownDay.stops || []; // 이름·이동·지도 모두 거른 것으로. 칸 수와 순서는 원본과 같아 편집 번호는 그대로 맞는다.
   // UIUX P5 (2026-07-13): 하루 최대 1개 — 가장 힘든 대중교통 구간에 Route Insight 카드.
   const tiringSegment = findMostTiringSegment(stops);
   // UIUX P4 (2026-07-13): 하루 하단 총계 3칩 (도보/교통/비용) — 실측 데이터 있을 때만.
@@ -327,7 +327,7 @@ export function DayTimeline({ day, dayIndex, editMode, isRecalculating, onDelete
 
       {/* Charter CTA -- shown when transit is complex */}
       {/* PR-C2: pass plan prop for real-route prefill (flag ON only) */}
-      <CharterCTA day={day} plan={plan} />
+      <CharterCTA day={shownDay} plan={plan} />
 
 
       {/* Transit recalculating indicator */}
@@ -344,7 +344,7 @@ export function DayTimeline({ day, dayIndex, editMode, isRecalculating, onDelete
           P141 (2026-05-22): 첫 stop 자체가 lodging stop (체크인/출발 호텔) 이면
           day-level BookEnd 는 동일 호텔→동일 호텔 hop 또는 zone placeholder→hotel
           redundant 표시 → skip. lodging stop card 가 이미 호텔 표시 + 'depart' badge. */}
-      {day.lodging_to_first && stops.length > 0 && stops[0]?.category !== 'lodging' && (
+      {shownDay.lodging_to_first && stops.length > 0 && stops[0]?.category !== 'lodging' && (
         <LodgingBookend
           transit={day.lodging_to_first as TransitFromPrev}
           variant="depart"
@@ -357,7 +357,7 @@ export function DayTimeline({ day, dayIndex, editMode, isRecalculating, onDelete
 
       {/* UIUX P4 Optimize (2026-07-13): 편집 모드 전용 최적화 제안 — 실데이터 파생만. */}
       {editMode && onApplyOrder && (
-        <OptimizePanel day={day} dayIndex={dayIndex} plan={plan} onApplyOrder={onApplyOrder} />
+        <OptimizePanel day={shownDay} dayIndex={dayIndex} plan={plan} onApplyOrder={onApplyOrder} />
       )}
 
       {editMode ? (
@@ -371,7 +371,7 @@ export function DayTimeline({ day, dayIndex, editMode, isRecalculating, onDelete
                   || '';
                 // 첫 stop 의 transit_from_prev 가 lodging_to_first 와 동일하면
                 // 위 LodgingBookend 가 이미 보여 줬으므로 중복 렌더 방지.
-                const skipFirstTransit = si === 0 && !!day.lodging_to_first;
+                const skipFirstTransit = si === 0 && !!shownDay.lodging_to_first;
                 // 2026-05-10 B10-4 phase 1: transit_from_prev 미부착 케이스 (RouteAgent
                 // 의 ODsay null + 좌표 lookup 실패 / 농어촌) → TransitFallback 으로 silent
                 // skip 회피. si > 0 일 때만 의미 있음 (첫 stop 은 prev 없음).
@@ -400,7 +400,7 @@ export function DayTimeline({ day, dayIndex, editMode, isRecalculating, onDelete
                       />
                     )}
                     <SortableStopCard
-                      stop={shownDay.stops?.[si] || stop}
+                      stop={stop}
                       stopId={stopIds[si]}
                       editMode={editMode}
                       onDelete={() => setDeleteTarget(si)}
@@ -431,7 +431,7 @@ export function DayTimeline({ day, dayIndex, editMode, isRecalculating, onDelete
               || (stop as { display_name?: string; name?: string; name_ko?: string; name_en?: string }).name_ko
               || (stop as { display_name?: string; name?: string; name_ko?: string; name_en?: string }).name_en
               || '';
-            const skipFirstTransit = si === 0 && !!day.lodging_to_first;
+            const skipFirstTransit = si === 0 && !!shownDay.lodging_to_first;
             const prevStop = si > 0 ? stops[si - 1] : null;
             const prevName = prevStop ? ((prevStop as { display_name?: string; name?: string }).display_name || (prevStop as { display_name?: string; name?: string }).name || '') : '';
             return (
@@ -456,7 +456,7 @@ export function DayTimeline({ day, dayIndex, editMode, isRecalculating, onDelete
                     currName={destName}
                   />
                 )}
-                <StopCard stop={shownDay.stops?.[si] || stop} lodgingRole={computeLodgingRole(stop, si, stops, !!intercity, intercity)} isOwner={isOwner} />
+                <StopCard stop={stop} lodgingRole={computeLodgingRole(stop, si, stops, !!intercity, intercity)} isOwner={isOwner} />
               </div>
             );
           })}
@@ -469,7 +469,7 @@ export function DayTimeline({ day, dayIndex, editMode, isRecalculating, onDelete
           day-level BookEnd 는 hotel→hotel redundant → skip. lodging stop card 가
           이미 호텔 표시 + 'return' badge. */}
       {/* 2026-11-16: 마지막 날이 공항에서 끝나면 복귀 카드 없음(옛 plan 에 남은 값 포함) — 서버 RouteAgent 와 같은 규칙. */}
-      {day.last_to_lodging && stops.length > 0 && stops[stops.length - 1]?.category !== 'lodging'
+      {shownDay.last_to_lodging && stops.length > 0 && stops[stops.length - 1]?.category !== 'lodging'
         && !(dayIndex === planDays.length - 1 && isAirportStop(stops[stops.length - 1])) && (
         <LodgingBookend
           transit={day.last_to_lodging as TransitFromPrev}

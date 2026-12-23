@@ -271,8 +271,11 @@ export function keepCheckedFoodText(itinerary, { foodIndex, dietary, language = 
     delete stop.description;
     if (!ownReasons.includes(stop.personalization_reasoning)) delete stop.personalization_reasoning;
     const row = Array.isArray(foodIndex) && foodIndex.length > 0 ? resolveRow(stop, foodIndex, day && day.city) : null;
-    const notes = diets.map((d) => dietaryEvidenceFor(row, d)).filter(Boolean).map((e) => describeDietaryEvidence(e.verification_status, language)).filter(Boolean);
+    const evidence = diets.map((d) => dietaryEvidenceFor(row, d)).filter(Boolean);
+    const notes = evidence.map((e) => describeDietaryEvidence(e.verification_status, language)).filter(Boolean);
     if (notes.length === 0) continue;
+    stop.dietary_evidence = evidence; // 화면은 이 칸으로만 식당을 보일지 정한다(diet-dishes eatingPlaceConfirmed)
+    stop.dietary_tags = [...dietaryTagsOfRow(row)];
     stop.tip = [...new Set(notes)].join(' ');
   }
 }

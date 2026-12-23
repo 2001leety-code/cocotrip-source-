@@ -25,6 +25,8 @@ const trip = (name: string, tip: string) => ({ days: [{ day: 1, city: 'Seoul', s
   { order: 1, category: 'market', name: '합성시장', tip: '시장 팁', recommended_items: ['육회'] },
   { order: 2, category: 'food', name, tip, recommended_items: [{ name: '소고기 비빔국수', price_krw: 9000 }], personalization_reasoning: 'You love beef.' },
 ] }] }) as any;
+// 서버가 식당 DB 에서 근거를 찾은 칸(저장된 일정에 남는 모양).
+const CHECKED = { dietary_tags: ['vegan'], dietary_evidence: [{ diet: 'vegan', tag: 'vegan', verification_status: 'vegan_options' }] };
 
 describe('새 일정 — 식당 글은 서버가 확인한 말만', () => {
   it.each([
@@ -75,7 +77,11 @@ describe('새 일정 — 식당 글은 서버가 확인한 말만', () => {
 });
 
 describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴다', () => {
-  const plan = (input: object, tip = '牛肉麺がおすすめ。') => ({ planId: 'synthetic', input: { language: 'ja', ...input }, itinerary: trip('합성국숫집', tip) }) as any;
+  const plan = (input: object, tip = '牛肉麺がおすすめ。', food: object = CHECKED) => {
+    const itinerary = trip('합성국숫집', tip);
+    Object.assign(itinerary.days[0].stops[1], food);
+    return { planId: 'synthetic', input: { language: 'ja', ...input }, itinerary } as any;
+  };
   const shown = {
     '공개 보기': (p: any) => JSON.stringify(projectPublicPlan(p)),
     '내보내기': (p: any) => planToMarkdown(p, { language: 'ja' }),
@@ -88,11 +94,69 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
     expect(render(plan({ dietary: ['Seafood'] }))).toContain('牛肉');
   });
 
+  // 식이를 한 칸만 읽던 때 식당을 바꾼 비건 일정에는 고깃집이 저장돼 있다 — 글만 숨기면 그 이름과 주소로 찾아간다.
+  const BBQ = { name: '합성고깃집', display_name: 'Synthetic BBQ', name_en: 'Synthetic BBQ', address: '서울특별시 중구 고기로 1', lat: 37.5511, lng: 126.9911, naverMapUrl: 'https://map.naver.com/bbq', googleMapsUrl: 'https://maps.google.com/bbq', verified: true, tag: 'general', dietary_tags: ['general'], start_time: '12:00', stay_min: 60,
+    transit_from_prev: { method: 'bus', instruction: '합성고깃집 앞 하차' } };
+  const withBbq = (input: object, bbq: object = BBQ) => {
+    const p = plan(input, '', bbq);
+    p.itinerary.days[0].stops.push({ order: 3, category: 'culture', name: '합성궁', lat: 37.57, lng: 126.98, transit_from_prev: { method: 'walk', instruction: '합성고깃집에서 5분' } });
+    return p;
+  };
+  const TRACES = /고깃집|고기로|BBQ|bbq|37\.5511|126\.9911/;
+  it.each(Object.entries(shown))('%s: 옛 비건 일정에 저장된 고깃집은 이름도 주소도 길 안내도 나오지 않는다', (_name, render) => {
+    const guest = render(withBbq({ dietaryRestrictions: ['Vegan'] }));
+    expect(guest).not.toMatch(TRACES);
+    expect(guest).toContain('食事（確認済みの店なし）');
+    expect(guest).toContain('합성궁');
+    expect(render(withBbq({}))).toMatch(/고깃집|BBQ/);
+  });
+
+  it('확인된 근거가 손님의 식이를 모두 덮을 때만 식당을 보인다', () => {
+    const e = (tag: string, verification_status: string) => ({ diet: tag, tag, verification_status });
+    const hidden = (stop: object, diets: string[]) => (stopForDiets({ category: 'food', name: 'x', ...stop }, diets, 'ko') as any)._unconfirmed_food === true;
+    expect(hidden(CHECKED, ['Vegan'])).toBe(false);
+    expect(hidden(CHECKED, ['Vegetarian'])).toBe(false);
+    expect(hidden(CHECKED, ['Halal'])).toBe(true);
+    expect(hidden(CHECKED, ['Vegan', 'Halal'])).toBe(true);
+    expect(hidden({ dietary_evidence: [e('vegan', 'vegan_options'), e('halal', 'muslim_friendly')] }, ['Vegan', 'Halal'])).toBe(false);
+    expect(hidden({ dietary_evidence: [e('vegetarian', 'vegan_options')] }, ['Vegan'])).toBe(true);
+    expect(hidden({ dietary_evidence: [e('vegan', 'unverified')] }, ['Vegan'])).toBe(true);
+    expect(hidden({ dietary_evidence: [e('halal', 'vegan_restaurant')] }, ['Halal'])).toBe(true);
+    // 예전 식당 바꾸기: 옛 식당의 근거가 남은 채 이름과 식당 표시만 바뀌었다.
+    expect(hidden({ ...CHECKED, dietary_tags: ['general'] }, ['Vegan'])).toBe(true);
+    expect(hidden({ dietary_tags: ['vegan'], verified: true, tip: 'vegan' }, ['Vegan'])).toBe(true);
+    for (const category of ['restaurant', 'cafe', 'Food']) expect(hidden({ category }, ['Halal']), category).toBe(true);
+    expect(hidden({}, ['Seafood'])).toBe(false);
+    // 손님이 직접 적어 넣은 곳은 그대로다.
+    expect(hidden({ _userAdded: true }, ['Vegan'])).toBe(false);
+    // 근거 칸은 서버만 적는다. 모델 응답 틀에 들어가면 이 판정이 무너진다.
+    expect(JSON.stringify(PLAN_RESPONSE_SCHEMA)).not.toMatch(/dietary_evidence|_userAdded/);
+  });
+
+  it('숨긴 자리는 시각만 남고, 두 번 거쳐도 보는 사람 언어로 나온다. 숙소에서 오가는 길도 뺀다', () => {
+    const day = { day: 1, lodging_to_first: { instruction: '합성고깃집' }, last_to_lodging: { instruction: '합성고깃집' }, stops: [{ category: 'food', order: 1, ...BBQ }] };
+    const source = { input: { dietaryRestrictions: ['Vegan'] }, itinerary: { days: [day] } };
+    const once: any = itineraryForGuest(source, 'ko');
+    expect(JSON.stringify(once)).not.toMatch(TRACES);
+    expect(once.days[0].stops[0]).toEqual({ _unconfirmed_food: true, category: 'food', order: 1, start_time: '12:00', stay_min: 60, name: '식사 (확인된 식당 없음)', display_name: '식사 (확인된 식당 없음)', tip: expect.stringContaining('숨겼습니다') });
+    expect((itineraryForGuest({ ...source, itinerary: once }, 'en') as any).days[0].stops[0].name).toBe('Meal (no confirmed restaurant)');
+    expect(source.itinerary.days[0].stops[0].name).toBe('합성고깃집');
+    // 공유 화면의 번역본도 정해진 문구로 되돌린다.
+    const translated: any = projectPublicPlan({ input: {}, itinerary: once }, { language: 'zh', privateSource: source });
+    expect(translated.itinerary.days[0].stops[0]).toMatchObject({ _unconfirmed_food: true, name: '用餐（暂无已确认的餐厅）' });
+  });
+
+  it('새 일정은 저장 전에 근거를 적어 두어 숨겨지지 않는다', () => {
+    const it = trip('합성국숫집', 'x');
+    keepCheckedFoodText(it, { foodIndex: INDEX, dietary: ['Vegan'], language: 'en' });
+    expect((itineraryForGuest({ input: { dietaryRestrictions: ['Vegan'] }, itinerary: it }, 'en') as any).days[0].stops[1].name).toBe('합성국숫집');
+  });
+
   it('서버가 붙인 등급 문구와 재방문 안내는 남는다', () => {
     const note = describeDietaryEvidence('vegan_options', 'ja');
-    const stop = { category: 'food', name: 'x', tip: `牛肉麺がおすすめ。 ${note} 再訪の案内`, tip_en: 'Try the beef.', description: 'beef', revisit_note: '再訪の案内' };
+    const stop = { ...CHECKED, category: 'food', name: 'x', tip: `牛肉麺がおすすめ。 ${note} 再訪の案内`, tip_en: 'Try the beef.', description: 'beef', revisit_note: '再訪の案内' };
     const before = structuredClone(stop);
-    expect(stopForDiets(stop, ['Vegan'], 'ja')).toEqual({ category: 'food', name: 'x', tip: `${note} 再訪の案内`, revisit_note: '再訪の案内' });
+    expect(stopForDiets(stop, ['Vegan'], 'ja')).toEqual({ ...CHECKED, category: 'food', name: 'x', tip: `${note} 再訪の案内`, revisit_note: '再訪の案内' });
     expect(stop).toEqual(before);
     expect((stopForDiets(stop, ['Vegan'], 'en') as any).tip).toContain(describeDietaryEvidence('vegan_options', 'en'));
   });
@@ -254,7 +318,12 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
   it('화면과 브라우저 PDF 도 같은 문을 거친다', () => {
     const timeline = readFileSync('src/pages/PlanDetailPage/components/DayTimeline.tsx', 'utf8');
     expect(timeline).toContain('itineraryForGuest({ input: plan?.input, itinerary: { days: [day] } }, language)');
-    expect(timeline.match(/stop=\{shownDay\.stops\?\.\[si\] \|\| stop\}/g)).toHaveLength(2);
+    // 카드뿐 아니라 이동 안내·지도·차량 안내에도 식당 이름이 나온다 → 모두 거른 칸(stops = shownDay.stops)만 쓴다.
+    expect(timeline).toMatch(/const stops = shownDay\.stops \|\| \[\];/);
+    expect(timeline).not.toMatch(/\bday\.stops\b/);
+    expect(timeline).toMatch(/<CharterCTA day=\{shownDay\}/);
+    expect(readFileSync('src/pages/PlanDetailPage/components/AdSlide.tsx', 'utf8')).toMatch(/const days = itineraryForGuest\(plan, language\)/);
+    expect(readFileSync('src/pages/MapPage.tsx', 'utf8')).toMatch(/const itinerary = itineraryForGuest\(data, /);
     const pdf = readFileSync('src/pages/PlanDetailPage/pdfGenerator.ts', 'utf8');
     const at = pdf.indexOf('itineraryForGuest(plan, lang)');
     expect(at).toBeGreaterThan(0);

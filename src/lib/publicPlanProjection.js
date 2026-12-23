@@ -5,7 +5,7 @@
 import { departureBreakfastNote, hasBreakfastNote, stripBreakfastNoteText } from './departureBreakfastNote.js';
 import { departureMealNote, hasDepartureMealNote, stripDepartureMealNoteText } from './departureMealNote.js';
 import { arrivalRestNote, hasArrivalRestNote, stripArrivalRestText } from './arrivalRestNote.js';
-import { hasSafetyDiet, itineraryForGuest, savedPlanDiets } from '../../api/_shared/diet-dishes.js';
+import { hasSafetyDiet, hiddenEatingPlace, itineraryForGuest, savedPlanDiets } from '../../api/_shared/diet-dishes.js';
 import { revisitNote, stripRevisitNote } from './revisitNote.js';
 import { strictHHMMToMin, REST_DAY_LATE_ARRIVAL_MIN } from './arrivalRestRules.js';
 
@@ -63,7 +63,7 @@ const stopSchema = {
   entry_fee_krw: N, entry_fee_note: S,
   reservation_required: B, reservation_note: S, reservation_url: S, reservation_phone: S,
   accessibility_note: S, tip: S, tip_en: S, description: S, local_tag: S,
-  verified: B, dietary_tags: texts,
+  verified: B, dietary_tags: texts, _unconfirmed_food: B,
   dietary_evidence: [{ diet: S, tag: S, verification_status: S }],
   revisit: B, // 2026-10-24 검증 식당 재방문 정책 — 안내 문구(revisit_note)는 projectStop 이 보는 사람 언어로
 };
@@ -192,7 +192,7 @@ function projectStop(stop, privateEndpoint, language, terms) {
     if (notes.length) result.tip = notes.join(' ');
     return result;
   }
-  const result = project(stop, stopSchema, terms);
+  const result = project(stop._unconfirmed_food === true ? hiddenEatingPlace(stop, language) : stop, stopSchema, terms);
   // 2026-10-24 재방문 안내: 저장 언어 문장을 떼고 보는 사람 언어 고정 문장으로(언어 전환 재투영에도 1회·정확한 언어).
   if (typeof result.tip === 'string') result.tip = stripRevisitNote(result.tip, stop.revisit_note);
   if (stop.revisit === true && stop.category === 'food') {
