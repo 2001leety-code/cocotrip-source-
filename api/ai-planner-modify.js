@@ -287,7 +287,7 @@ export function checkDietary(stop, dietPrefs) {
   return { ok: true };
 }
 
-/** 날짜(YYYY-MM-DD)를 며칠 옮긴다. */
+/** 날짜(YYYY-MM-DD)를 며칠 옮긴다. 일정의 startDate 는 1일차 날짜 그대로다(inclusive). */
 function shiftDate(date, days) {
   const d = new Date(`${date}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
