@@ -30,7 +30,7 @@ export function planArrivalTime(input: Record<string, unknown> | null | undefine
   return toHHMM(input?.arrival_time) || toHHMM(input?.arrivalTime);
 }
 
-/** 도착 시각에 날짜가 함께 적혔으면 그 한국 날짜, 아니면 여행 첫날. 자정을 넘겨도 픽업 날짜와 시각이 한 쌍이다. */
+/** 도착 시각에 날짜가 함께 적혔으면 그 한국 날짜, 아니면 여행 첫날(startDate inclusive: 1박2일·2박3일 모두 첫날이 도착일). 자정을 넘겨도 픽업 날짜와 시각이 한 쌍이다. */
 export function planArrivalDate(input: Record<string, unknown> | null | undefined, startDate = ''): string {
   const text = inSeoul(toHHMM(input?.arrival_time) ? input?.arrival_time : input?.arrivalTime);
   return toHHMM(text) && /^\d{4}-\d{2}-\d{2}[T ]/.test(text) ? text.slice(0, 10) : startDate;
