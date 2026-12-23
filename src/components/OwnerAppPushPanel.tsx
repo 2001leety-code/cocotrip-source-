@@ -53,7 +53,7 @@ export function OwnerAppPushPanel({ adapter, installationId, alertsAllowed }: {
     : state === 'gone' ? '이 폰의 연결이 끊겨서 예전 방식(크롬)으로 받고 있어요.'
     : '이 폰의 Control 앱이 급한 알림을 직접 받게 할까요?';
 
-  return <section aria-label="Control 앱 알림 연결" className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
+  return <section aria-label="Control 앱 알림 연결" className="break-keep rounded-2xl border border-white/10 bg-white/[0.04] p-5">
     <p role="status" aria-live="polite" className="text-lg font-bold leading-7 text-white">{headline}</p>
     {canTest && !alertsAllowed && <p className="mt-3 text-sm leading-6 text-amber-200">
       이 앱의 알림이 꺼져 있어요. 폰 설정 → 애플리케이션 → CocoTrip Control → 알림을 켜고 앱을 다시 열어 주세요.</p>}
