@@ -2,10 +2,10 @@
  * BUGHUNT-LOW (2026-06-14): AREX 급행 HERO 합성 ↔ TMAP native 경로 충돌 회귀 슈트.
  *
  * 배경: _buildArexExpressHero(P327) 는 ICN 도착 + rec.key==='arex_express' 면 TRANSIT_PROVIDER
- * 무관하게 발동해 ODsay 가 반환한 route 를 ICN→서울역 직통(₩9,500, 43/51분) + 서울역→호텔 last-mile
+ * 무관하게 발동해 ODsay 가 반환한 route 를 ICN→서울역 직통(₩13,000, 43/51분) + 서울역→호텔 last-mile
  * 합성으로 교체했다. 이 합성은 원래 ODsay 가 express path 를 못 줘서 만든 우회책. 그런데 TMAP 은
  * ICN→명동을 native 로 ₩4,600(공항철도 급행+4호선) 코히어런트하게 반환하므로, TMAP 활성 시 합성이
- * 그 ₩4,600 native 경로를 ₩9,500+last-mile 로 덮어 서울 중심부 호텔에서 더 비싸고 덜 정확해졌다.
+ * 그 ₩4,600 native 경로를 ₩13,000+last-mile 로 덮어 서울 중심부 호텔에서 더 비싸고 덜 정확해졌다.
  *
  * 수정: 합성 발동을 getTransitProvider()==='odsay' 일 때만(_transit_provider.js export). TMAP 활성
  * 시 _buildArexExpressHero 호출 skip → _routeAirportHotel 이 이미 반환한 TMAP native route 를 그대로
@@ -58,12 +58,12 @@ describe('BUGHUNT-LOW: _transit_provider getTransitProvider 게이트 가능', (
 
 describe('BUGHUNT-LOW: ODsay 경로 동작 보존 (_buildArexExpressHero 직접 합성)', () => {
   // 합성기 자체는 호출되면(=ODsay 경로) 기존 P327 동작 그대로 — 회귀 방지.
-  it('ICN_T1 명동 → 직통 43분 + last-mile 5분 = 48분 / ₩10,900 합성', async () => {
+  it('ICN_T1 명동 → 직통 43분 + last-mile 5분 = 48분 / ₩14,400 합성', async () => {
     const a = makeAgent(FAKE_LASTMILE_SUBWAY);
     const r = await a._buildArexExpressHero('ICN_T1', MYEONGDONG);
     expect(r).not.toBeNull();
     expect(r!.est_min).toBe(48);
-    expect(r!.est_fare_krw).toBe(10900);
+    expect(r!.est_fare_krw).toBe(14400);
     expect(r!.source).toBe('arex_express_synth');
     expect(r!.fromStationName).toBe('인천공항1터미널역'); // P274/P275 가드 통과
   });

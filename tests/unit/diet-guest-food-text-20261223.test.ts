@@ -92,7 +92,9 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
     const guest = render(plan({ dietaryRestrictions: ['Vegan'] }));
     expect(guest).toContain('합성국숫집');
     expect(guest).not.toMatch(/牛肉|비빔국수|You love beef/);
-    expect(render(plan({ dietary: ['Seafood'] }))).toContain('牛肉');
+    // 공개 사본에는 누구의 일정이든 글을 싣지 않는다(#1668).
+    if (_name === '공개 보기') expect(render(plan({ dietary: ['Seafood'] }))).not.toContain('牛肉');
+    else expect(render(plan({ dietary: ['Seafood'] }))).toContain('牛肉');
   });
 
   // 식이를 한 칸만 읽던 때 식당을 바꾼 비건 일정에는 고깃집이 저장돼 있다 — 글만 숨기면 그 이름과 주소로 찾아간다.
@@ -184,6 +186,8 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
       const back = { ...odsay, from_label: '합성고깃집', to_label: '합성호텔' };
       expect(show({ stops: [palace, { ...tower, transit_from_prev: { ...odsay, from_label: '합성고깃집' } }] }).stops[1].transit_from_prev).toBeUndefined();
       expect(show({ stops: [palace], last_to_lodging: back }).last_to_lodging).toBeUndefined();
+      // 관광이 모두 빠지고 숙소만 남은 쉬는 날에는 돌아올 곳도 없다.
+      for (const stops of [[{ category: 'lodging', name: '합성호텔' }], []]) expect(show({ stops, last_to_lodging: back }).last_to_lodging).toBeUndefined();
       expect(show({ stops: [palace], last_to_lodging: { ...back, from_label: '합성궁' } }).last_to_lodging).toMatchObject({ est_min: 12 });
       // 하루가 숙소 칸으로 끝나도, 지운 저녁 식당에서 출발하는 길은 빠진다.
       expect(show({ stops: [palace, { category: 'lodging', name: '합성호텔' }], last_to_lodging: back }).last_to_lodging).toBeUndefined();
@@ -432,7 +436,8 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
     // 출국 안내: 서버가 쓴 문장은 남고, 모델이 쓴 문장은 빠진다.
     const holder: any = { departure_guide: { airport: 'ICN T1' } };
     selfHealDepartureGuide(holder, 'ICN T1', { recommendedZone: '명동' });
-    const { last_minute_shopping: _dropped, ...kept } = holder.departure_guide;
+    const kept = { ...holder.departure_guide };
+    delete kept.last_minute_shopping;
     expect(itineraryForGuest({ ...plan, itinerary: holder }, 'en').departure_guide).toEqual(kept);
     const byModel = { airport: 'ICN', recommended_departure_time: '14:00', latest_leave_hotel: 'After a last bowl of seolleongtang', luggage_storage: { available: true, location: 'Beside the soft serve shop' }, tax_refund: { threshold_krw: 30000, note: 'x', location: 'y' }, to_airport: { method: 'AREX', instruction: 'z', cost_krw: 9500 } };
     expect(itineraryForGuest({ ...plan, itinerary: { departure_guide: byModel } }, 'en').departure_guide).toEqual({ airport: 'ICN', recommended_departure_time: '14:00', tax_refund: { threshold_krw: 30000 }, to_airport: { method: 'AREX', cost_krw: 9500 } });
@@ -478,11 +483,13 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
   });
 
   it('제목을 직접 읽는 화면이 남아 있지 않다', () => {
-    for (const file of ['src/sections/home/useNextTrip.ts', 'src/sections/MobileHome.tsx', 'src/pages/MapPage.tsx', 'src/pages/MyPage.tsx', 'api/plan-status.js', 'src/pages/PlanDetailPage/index.tsx', 'src/pages/PlanDetailPage/components/PlanDocumentMasthead.tsx', 'src/pages/PlanDetailPage/components/ShareButton.tsx', 'api/og-image.js']) {
+    for (const file of ['src/sections/home/useNextTrip.ts', 'src/sections/MobileHome.tsx', 'src/pages/MapPage.tsx', 'src/pages/MyPage.tsx', 'api/plan-status.js', 'src/pages/PlanDetailPage/index.tsx', 'src/pages/PlanDetailPage/components/PlanDocumentMasthead.tsx', 'src/pages/PlanDetailPage/components/ShareButton.tsx']) {
       const src = readFileSync(file, 'utf8');
       expect(src, file).toContain('tripTitleForGuest(');
       expect(src, file).not.toMatch(/itinerary\??\.tour_title/);
     }
+    // 공유 그림은 공개 사본의 제목을 쓴다(그 문이 정해진 제목으로 바꾼다).
+    expect(readFileSync('api/og-image.js', 'utf8')).toContain('projectPublicPlan(plan, { language: lang }).itinerary?.tour_title');
   });
 
   it('화면과 브라우저 PDF 도 같은 문을 거친다', () => {

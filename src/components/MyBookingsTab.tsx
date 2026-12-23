@@ -15,6 +15,7 @@ import { authFetch, authDownload } from '@/lib/authFetch';
 import { toast } from 'sonner';
 import { BookingDateChangeModal } from '@/components/BookingDateChangeModal';
 import { bookingDisplayTime } from '@/lib/bookingDisplayTime';
+import { atDeadline, useDeadlineClock, useRefreshOnReturn, withDeadline } from '@/lib/bookingDeadline';
 import '@/styles/cream-booking-manage.css';
 
 interface Booking {
@@ -38,6 +39,12 @@ interface Booking {
   refundedAmount: number;
   canRefund: boolean;
   canModify: boolean;
+  /** false = 날짜는 온라인으로 못 옮긴다(좌석 기록 없음) — 문의 안내. 옛 응답엔 없음 = 단추. */
+  canChangeDate?: boolean;
+  /** 기한 안인데 여기서 취소할 수 없는 예약 → 문의 안내. */
+  contactNote?: '' | 'contact';
+  windowClosesInMs?: number | null;
+  closesAt?: number | null;
   refundPercent: number;
   hoursUntilTour: number | null;
   // 2026-05-04: charter_custom_estimate booking — 사후 정산 대기 표식
@@ -58,9 +65,10 @@ async function requestBookings(tier: string): Promise<BookingLoadResult> {
     // PR #418 IDOR fix: Authorization Bearer + verified email server-side.
     // body/query userEmail 더 이상 안 보냄.
     const qs = new URLSearchParams({ tier }).toString();
+    const requestedAt = Date.now();
     const res = await authFetch(`/api/my-bookings?${qs}`);
     const json = await res.json();
-    if (json.ok) return { bookings: json.data.bookings || [], error: null };
+    if (json.ok) return { bookings: ((json.data.bookings || []) as Booking[]).map((b) => withDeadline(b, requestedAt)), error: null };
     return { bookings: [], error: json.error || 'Failed to load bookings' };
   } catch (err) {
     return { bookings: [], error: err instanceof Error ? err.message : 'Network error' };
@@ -125,7 +133,10 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
     }
   }
 
+  // 조회가 겹치면 마지막에 시작한 것만 반영한다(늦게 온 옛 목록이 새 목록을 덮지 않게).
+  const loadSeq = useRef(0);
   const load = useCallback(async () => {
+    loadSeq.current += 1;
     setLoading(true);
     setError(null);
     const result = await requestBookings(tier);
@@ -133,6 +144,15 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
     else setBookings(result.bookings);
     setLoading(false);
   }, [tier]);
+
+  /** 로딩 화면 없이 목록만 새로 — 실패하면 지금 화면을 그대로 둔다(취소·변경은 서버가 다시 확인한다). */
+  const refreshQuietly = useCallback(async () => {
+    const seq = loadSeq.current + 1;
+    loadSeq.current = seq;
+    const result = await requestBookings(tier);
+    if (!result.error && loadSeq.current === seq) setBookings(result.bookings);
+  }, [tier]);
+  useRefreshOnReturn(() => { if (userEmail && !loading) void refreshQuietly(); });
 
   useEffect(() => {
     if (loading) return;
@@ -146,6 +166,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
   useEffect(() => {
     if (!automaticRequest) return;
     let cancelled = false;
+    loadSeq.current += 1;
     void requestBookings(automaticRequest.tier).then((result) => {
       if (cancelled) return;
       if (result.error) setError(result.error);
@@ -160,10 +181,16 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
   //   금액·payload·API 무변경 (표시/확인 UI만 교체).
   const [cancelTarget, setCancelTarget] = useState<Booking | null>(null);
   const [cancelReason, setCancelReason] = useState('');
+  // 기한이 지나는 순간 단추·환불 약속을 닫는다(열어 둔 화면·열어 둔 확인 창 모두).
+  const now = useDeadlineClock(bookings.map((b) => b.closesAt));
+  /** 열어 둔 창도 목록의 최신 예약으로 그린다(기한이 지났거나 다른 기기에서 바뀐 것 반영). */
+  const live = (target: Booking): Booking => atDeadline(bookings.find((b) => b.id === target.id) || target, now);
+  const refundClosedText = i18n.mbDetailRefundClosed || 'Refund window has passed. See terms for our policy.';
 
   const handleCancel = (b: Booking) => {
     setCancelReason('');
     setCancelTarget(b);
+    void refreshQuietly(); // 환불을 약속하는 순간의 최신 상태로
   };
 
   const confirmCancel = async () => {
@@ -176,11 +203,15 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
       const res = await authFetch('/api/cancelBooking', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bookingID: b.id, reason: cancelReason.trim(), tier }),
+        body: JSON.stringify({ bookingID: b.id, tourDate: b.tourDate, reason: cancelReason.trim(), tier }),
       });
       const json = await res.json();
       if (json.ok) await load();
-      else toast.error(json.error || 'Error');
+      else {
+        toast.error(json.code === 'NO_REFUND' ? refundClosedText
+          : json.code === 'BOOKING_CHANGED' ? translations[language].bookingDateChange.bdcErrChanged : json.error || 'Error');
+        if (res.status === 409) await load(); // 서버가 거절한 까닭(기한 지남·이미 처리됨)에 맞는 최신 상태
+      }
     } finally {
       setCancelingId(null);
       setCancelReason('');
@@ -235,7 +266,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
           <span className="text-white/35 text-[11px] ml-1">{i18n.mbCountNote || 'shown'}</span>
         </span>
       </div>
-      {bookings.map(b => (
+      {bookings.map((b) => atDeadline(b, now)).map(b => (
         <div
           key={b.id}
           role="button"
@@ -336,7 +367,10 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
               {/* 2026-05-03 P1 fix: 환불 가능 시간 지났을 때 명확한 안내. canRefund=false
                   + canModify=false 조합인데 status=CONFIRMED 면 정책상 거부. AI 플래너는
                   위에서 라벨 따로 노출되므로 제외. */}
-              {!b.canRefund && !b.canModify && !(b.productType || '').toString().startsWith('ai-planner') && (
+              {b.contactNote && (
+                <span className="text-[11px] text-white/60">{translations[language].bookingDateChange.bdcCancelByContact}</span>
+              )}
+              {!b.canRefund && !b.canModify && !b.contactNote && !(b.productType || '').toString().startsWith('ai-planner') && (
                 <span className="text-[10px] text-white/45 italic">
                   {i18n.mbRefundWindowClosed || 'Refund/modify window closed'}
                 </span>
@@ -363,7 +397,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
 
       {detailTarget && (
         <BookingDetailModal
-          booking={detailTarget}
+          booking={live(detailTarget)}
           language={language}
           userEmail={userEmail}
           onClose={() => setDetailTarget(null)}
@@ -382,7 +416,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
 
       {modifyTarget && (
         <ModifyModal
-          booking={modifyTarget}
+          booking={live(modifyTarget)}
           tier={tier}
           language={language}
           onClose={() => setModifyTarget(null)}
@@ -400,6 +434,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
           tourTime={bookingDisplayTime(dateChangeTarget.displayPickupTime)}
           language={language}
           auth={{ kind: 'member' }}
+          closed={!live(dateChangeTarget).canModify}
           returnFocusTo={() => cardModifyBtnRefs.current.get(dateChangeTarget.id) || null}
           onClose={() => setDateChangeTarget(null)}
           onReload={() => { pendingFocusIdRef.current = dateChangeTarget.id; setDateChangeTarget(null); void load(); }}
@@ -426,7 +461,9 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
               <span className="text-white font-bold text-sm font-mono">{cancelTarget.bookingRef}</span>
             </div>
             <p className="text-white/80 text-sm whitespace-pre-line leading-relaxed mb-4">
-              {i18n.mbCancelConfirm(cancelTarget.refundPercent, Math.round((cancelTarget.amountKRW * cancelTarget.refundPercent) / 100).toLocaleString('ko-KR'))}
+              {live(cancelTarget).canRefund
+                ? i18n.mbCancelConfirm(live(cancelTarget).refundPercent, Math.round((cancelTarget.amountKRW * live(cancelTarget).refundPercent) / 100).toLocaleString('ko-KR'))
+                : refundClosedText}
             </p>
             <label className="block text-white/50 text-xs mb-1.5">{i18n.mbCancelReasonPrompt}</label>
             <textarea
@@ -445,8 +482,9 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
               </button>
               <button
                 type="button"
+                disabled={!live(cancelTarget).canRefund}
                 onClick={() => { void confirmCancel(); }}
-                className="flex-1 py-2.5 rounded-xl text-white text-sm font-bold"
+                className="flex-1 py-2.5 rounded-xl text-white text-sm font-bold disabled:opacity-40"
                 style={{ background: 'linear-gradient(135deg, #ef4444, #dc2626)' }}
               >
                 {i18n.mbCancelModalConfirm}
@@ -512,7 +550,7 @@ function ModifyModal({ booking, tier, language, onClose, onSaved, onChangeDate }
         const ignored: string[] = Array.isArray(json.data && json.data.ignored) ? json.data.ignored : [];
         if (ignored.length > 0) toast(dc.bdcIgnored.replace('{fields}', ignored.join(', ')));
         await onSaved();
-      } else setErr(json.error || i18n.modifyNetworkError);
+      } else setErr(json.code === 'MODIFY_WINDOW_CLOSED' ? dc.bdcErrWindowClosed : json.error || i18n.modifyNetworkError);
     } catch (e) {
       setErr(e instanceof Error ? e.message : i18n.modifyNetworkError);
     } finally {
@@ -531,11 +569,15 @@ function ModifyModal({ booking, tier, language, onClose, onSaved, onChangeDate }
           <Field label={i18n.modifyFieldDate}>
             <div className="flex items-center justify-between gap-2">
               <span className="text-white/85">{[booking.tourDate, bookingDisplayTime(booking.displayPickupTime)].filter(Boolean).join(' ')}</span>
-              <button type="button" onClick={onChangeDate}
-                className="px-3 py-1.5 rounded-lg text-xs font-bold border border-[#B668FC]/50 text-white hover:bg-[#B668FC]/15">
-                {dc.bdcButton}
-              </button>
+              {booking.canModify && booking.canChangeDate !== false && (
+                <button type="button" onClick={onChangeDate}
+                  className="px-3 py-1.5 rounded-lg text-xs font-bold border border-[#B668FC]/50 text-white hover:bg-[#B668FC]/15">
+                  {dc.bdcButton}
+                </button>
+              )}
             </div>
+            {!booking.canModify && <p className="mt-1.5 text-xs text-amber-300/80">{dc.bdcErrWindowClosed}</p>}
+            {booking.canModify && booking.canChangeDate === false && <p className="mt-1.5 text-xs text-white/60">{dc.bdcErrNoSeatRecord}</p>}
           </Field>
           {hasAirport && (
             <>
@@ -562,7 +604,7 @@ function ModifyModal({ booking, tier, language, onClose, onSaved, onChangeDate }
         </div>
         <div className="px-5 py-4 border-t border-white/5 flex gap-2">
           <button onClick={onClose} className="flex-1 py-2.5 rounded-xl border border-white/10 text-white/60 text-sm">{i18n.modifyCancelBtn}</button>
-          <button onClick={handleSave} disabled={saving}
+          <button onClick={handleSave} disabled={saving || !booking.canModify}
             className="flex-1 py-2.5 rounded-xl text-white text-sm font-bold disabled:opacity-40"
             style={{ background: 'linear-gradient(135deg, #7C5CFC, #EA537E)' }}>
             {saving ? i18n.modifySaving : i18n.modifySaveBtn}
@@ -613,7 +655,7 @@ function BookingDetailModal({
   const isCompleted = booking.status === 'COMPLETED';
   const readOnly = !!booking.cartReadOnly;
   const showCancelBtn = !readOnly && booking.status === 'CONFIRMED' && booking.canRefund;
-  const showRefundClosedNote = !readOnly && booking.status === 'CONFIRMED' && !booking.canRefund && !booking.canModify
+  const showRefundClosedNote = !readOnly && booking.status === 'CONFIRMED' && !booking.canRefund && !booking.canModify && !booking.contactNote
     && !(booking.productType || '').toString().startsWith('ai-planner');
   // 2026-05-04: voucher PDF 다운로드 — 취소된 booking + AI 플래너 (디지털 상품, voucher 없음)
   // 은 hide. CONFIRMED / MODIFIED / COMPLETED 모두 발급 가능 (백엔드 api/voucher.js 동일 정책).
@@ -730,6 +772,9 @@ function BookingDetailModal({
                 {' '}
                 <span className="text-emerald-400 font-semibold">{i18n.mbRefundBadge(booking.refundPercent)}</span>
               </p>
+            )}
+            {booking.contactNote && (
+              <p className="text-white/70 text-xs">{translations[language].bookingDateChange.bdcCancelByContact}</p>
             )}
             {showRefundClosedNote && (
               <div className="space-y-1.5">

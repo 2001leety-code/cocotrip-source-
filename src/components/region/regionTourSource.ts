@@ -29,6 +29,3 @@ export const REGION_TOUR_SOURCE: Record<string, TourRegion | null> = {
   paju: 'DMZ',
   jeonju: null,
 };
-
-/** 3일 멀티시티 투어가 실제로 들르는 도시 (상품 제목 "Seoul · Gyeongju · Busan" 기준). */
-export const MULTICITY_REGIONS = new Set(['seoul', 'gyeongju', 'busan']);

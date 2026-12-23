@@ -240,7 +240,7 @@ function withCheckedRoutes(day) {
   set(day, 'lodging_to_first', firstOk ? legForGuest(toFirst, { to: first }) : undefined);
   // 마지막 장소 → 숙소 길에는 늘 출발한 곳의 이름이 있다. 이름이 없거나 다르면 지운 곳에서 출발하는 길이다.
   const toStay = day.last_to_lodging;
-  set(day, 'last_to_lodging', !hidden(last) && toStay?.from_label ? legForGuest(toStay, { from: last }) : undefined);
+  set(day, 'last_to_lodging', last && !hidden(last) && toStay?.from_label ? legForGuest(toStay, { from: last }) : undefined);
   day.stops = stops.map((stop, index) => {
     if (!stop || typeof stop !== 'object') return stop;
     const next = { ...stop };
@@ -448,7 +448,7 @@ export function itineraryForGuest(plan, language = 'en', { publicCopy = false } 
   }
   // 도착 안내의 단계도 모델이 쓴다 → 정해진 안내로 바꾸고 표시를 남긴다(두 번 거쳐도, 번역한 뒤에도 그대로).
   if (out.arrival_guide?.steps?.length > 0 && !out.arrival_guide._self_healed) {
-    out.arrival_guide = { ...out.arrival_guide, steps: defaultArrivalSteps(out.arrival_guide.steps, language), _self_healed: true };
+    out.arrival_guide = { ...out.arrival_guide, steps: defaultArrivalSteps(out.arrival_guide.steps, language, { airport: out.arrival_guide.airport }), _self_healed: true };
   }
   if (out.accommodation && typeof out.accommodation === 'object') {
     out.accommodation = { ...out.accommodation };

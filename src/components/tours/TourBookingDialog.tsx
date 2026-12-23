@@ -1,5 +1,5 @@
 // TourBookingDialog — 투어 상세 CTA 클릭 시 인원수·날짜·언어·addon 선택 + PayPal 직진입.
-// productType 매핑 있으면 (대부분) PayPalBookingButton, 없으면 (multicity-3d) charter 페이지 redirect.
+// productType 매핑 있으면 (대부분) PayPalBookingButton, 없으면 charter 페이지 redirect.
 // 2026-05-10 (B9-35 잔여, P3): tour:${id} 별 24h autosave (silent prefill) — Dialog 가 modal
 // UX 라 ResumeWizardModal 중첩 대신 자연스러운 prefill + 24h TTL 자동 expire.
 //
@@ -37,6 +37,7 @@ import type { Tour, DriverLanguage } from '@/data/tours';
 import { translations, type Language } from '@/i18n';
 import { loadWizardSnapshot, useWizardPersistence } from '@/hooks/useWizardPersistence';
 import { customerThemeClass } from '@/lib/customerNight';
+import { STARIA_GUEST_CAP } from '@/lib/passengerCap.js';
 import '@/styles/cream-booking.css';
 
 /** Windows on <body> stand outside the page's theme box: cream pages hand the class on, every other page adds nothing. */
@@ -148,7 +149,7 @@ const I18N: Record<Language, {
         required: '필수', missingFields: '필수 항목을 모두 입력해주세요',
         optional: '선택',
         addonOnsite: '선택 옵션 · 현장 결제 (총액 미포함)',
-        hanbokCount: '한복 대여 (인원)',
+        hanbokCount: '한복 대여 2시간 (인원)',
         autoCancelNote: '차량 또는 기사를 배정하지 못할 경우 예약은 자동 취소되며 전액 환불됩니다. 취소 사유는 예약 내역과 이메일로 안내드립니다.' },
   en: { title: 'Book This Tour', pax: 'Passengers', date: 'Tour date', lang: 'Driver language', addons: 'Add-ons',
         priceBase: 'Base', priceAddons: 'Add-ons', priceTotal: 'Estimated total',
@@ -164,7 +165,7 @@ const I18N: Record<Language, {
         required: 'required', missingFields: 'Please fill in all required fields',
         optional: 'optional',
         addonOnsite: 'Optional · pay on-site (not included in total)',
-        hanbokCount: 'Hanbok rental (count)',
+        hanbokCount: 'Hanbok rental, 2 hours (count)',
         autoCancelNote: 'If we cannot assign a vehicle or driver, your booking is cancelled automatically and refunded in full. The reason is sent to you by email and shown in your bookings.' },
   ja: { title: 'ツアー予約', pax: '人数', date: 'ツアー日', lang: 'ドライバー言語', addons: '追加オプション',
         priceBase: '基本', priceAddons: 'オプション', priceTotal: '合計（予想）',
@@ -180,7 +181,7 @@ const I18N: Record<Language, {
         required: '必須', missingFields: '必須項目をすべて入力してください',
         optional: '任意',
         addonOnsite: '任意オプション · 現地払い（合計に含まれません）',
-        hanbokCount: '韓服レンタル（人数）',
+        hanbokCount: '韓服レンタル 2時間（人数）',
         autoCancelNote: '車両またはドライバーを手配できない場合、ご予約は自動的にキャンセルされ全額返金されます。理由はメールと予約履歴でお知らせします。' },
   zh: { title: '预订旅游', pax: '人数', date: '旅游日期', lang: '司机语言', addons: '附加选项',
         priceBase: '基本', priceAddons: '附加选项', priceTotal: '估计总额',
@@ -196,7 +197,7 @@ const I18N: Record<Language, {
         required: '必填', missingFields: '请填写所有必填项',
         optional: '选填',
         addonOnsite: '可选项 · 现场支付（不含在总额内）',
-        hanbokCount: '韩服租赁（人数）',
+        hanbokCount: '韩服租赁 2小时（人数）',
         autoCancelNote: '如无法安排车辆或司机，订单将自动取消并全额退款。取消原因将通过邮件和订单记录告知您。' },
 };
 
@@ -423,6 +424,8 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
   const totalStr = expectedUSD > 0 ? `$${expectedUSD.toLocaleString('en-US')} USD` : formatKRW(totalKRW);
   const usdStr = `${formatKRW(totalKRW)} KRW`;
   const baseDisplayStr = `$${charterUsdFromKrw(baseKRW).toLocaleString('en-US')} USD`;
+  // 스타리아 투어는 손님 7명까지(2026-12-23) — 투어 자료의 maxPax 가 더 커도 넘지 않는다. 서버도 같은 값으로 본다.
+  const paxCap = tour.vehicleType === 'Staria' ? Math.min(tour.maxPax, STARIA_GUEST_CAP) : tour.maxPax;
   const paxText = `${pax} ${language === 'ko' ? '명' : language === 'ja' ? '名' : language === 'zh' ? '人' : 'pax'}`;
   const dateText = date || labels.pickDate;
 
@@ -594,14 +597,14 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
               <span aria-live="polite" className="text-[18px] font-black tabular-nums w-10 text-center">{pax}</span>
               <button
                 type="button"
-                onClick={() => setPax(p => Math.min(tour.maxPax, p + 1))}
+                onClick={() => setPax(p => Math.min(paxCap, p + 1))}
                 className="w-11 h-11 rounded-full flex items-center justify-center"
                 style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.10)' }}
                 aria-label={translations[language].a11y?.increasePax ||'Increase passengers'}
               >
                 <Plus className="w-4 h-4 text-white/70" />
               </button>
-              <span className="text-[10px] text-white/55">max {tour.maxPax}</span>
+              <span className="text-[10px] text-white/55">max {paxCap}</span>
             </div>
           </div>
 
@@ -980,6 +983,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                     // 참고: api/_shared/booking-cutoff.js
                     pickupTime="09:00"
                     durationDays={days}
+                    tourPage={tour.id}
                     // 🔴 슬롯 정원 강제 — 슬롯을 실제로 고른 예약만 4필드를 넘긴다.
                     //   슬롯 없는 투어는 미전달 = 백엔드가 잠금을 건너뛰어 기존 동작 그대로.
                     {...(selectedSlot && slotCapacityForOrder !== undefined
@@ -988,6 +992,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                           tourSlotId: selectedSlot.id,
                           bookingDate: date,
                           slotCapacity: slotCapacityForOrder,
+                          slotStartTime: selectedSlot.start_time,
                         }
                       : {})}
                   />

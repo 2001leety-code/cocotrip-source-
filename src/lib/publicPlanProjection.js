@@ -1,11 +1,17 @@
 /** Shared public-view contract. Unknown keys are omitted at every nesting level.
  * Pure/browser-safe: no database, environment, or network access.
  * Known private-string filtering supplements the schema; it cannot detect paraphrases.
+ *
+ * 2026-12-24: 모델이 손님의 식이와 요청을 읽고 쓴 글은 누구의 일정이든 공개 사본에 싣지 않는다(제목·날짜 주제·팁·설명·메모·
+ *   추천 메뉴·추천 식당 묶음·식이 표시). 식이인지 알아맞히려 들면 새는 말과 지워지는 길이 번갈아 나왔다 → 아무것도 가리지 않는다.
+ *   이동·시각·길 안내 칸은 전과 같다. 공항 도착 단계와 도시 이동 안내 문장만은 모델이 쓰므로, 일정에 저장된 칸으로 만든 정해진 글로 바꾼다. 손님 본인이 보는 화면은 이 함수를 거치지 않는다.
  */
+import { defaultArrivalSteps } from '../../api/_shared/arrival-default-steps.js';
+import { canonicalCityDisplayName, resolveUiCityKey } from '../../api/_shared/cityResolver.js';
+import { hiddenEatingPlace, itineraryForGuest } from '../../api/_shared/diet-dishes.js';
 import { departureBreakfastNote, hasBreakfastNote, stripBreakfastNoteText } from './departureBreakfastNote.js';
 import { departureMealNote, hasDepartureMealNote, stripDepartureMealNoteText } from './departureMealNote.js';
 import { arrivalRestNote, hasArrivalRestNote, stripArrivalRestText } from './arrivalRestNote.js';
-import { hasSafetyDiet, hiddenEatingPlace, itineraryForGuest, plainTripTitle, savedPlanDiets } from '../../api/_shared/diet-dishes.js';
 import { revisitNote, stripRevisitNote } from './revisitNote.js';
 import { strictHHMMToMin, REST_DAY_LATE_ARRIVAL_MIN } from './arrivalRestRules.js';
 
@@ -60,17 +66,10 @@ const stopSchema = {
   order: N, start_time: S, end_time: S, stay_min: N, category: S,
   name: S, name_ko: S, name_en: S, display_name: S, address: S, address_en: S,
   lat: N, lng: N, naverMapUrl: S, googleMapsUrl: S,
-  entry_fee_krw: N, entry_fee_note: S,
-  reservation_required: B, reservation_note: S, reservation_url: S, reservation_phone: S,
-  accessibility_note: S, tip: S, tip_en: S, description: S, local_tag: S,
-  // dietary_tags·dietary_evidence 는 싣지 않는다 — 식당마다 붙은 vegan·halal 표시만으로 손님의 식이가 드러난다.
+  entry_fee_krw: N,
+  reservation_required: B, reservation_url: S, reservation_phone: S,
   verified: B, _no_place: B,
   revisit: B, // 2026-10-24 검증 식당 재방문 정책 — 안내 문구(revisit_note)는 projectStop 이 보는 사람 언어로
-};
-const restaurantSchema = {
-  name: S, nameEn: S, address: S, lat: N, lng: N, rating: N, reviewCount: N,
-  cuisine: S, cuisineKo: S, priceLabel: S, priceLabelKo: S, placeId: S,
-  googleMapsUrl: S, dong: S, dongEn: S, district: S, nearestStopKm: N, region: S,
 };
 const genericStay = { ko: '숙소', en: 'Stay', ja: '宿泊先', zh: '住宿' };
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -97,7 +96,8 @@ function privateTerms(plan) {
     if (isRecord(record)) names.forEach((name) => add(record[name]));
   };
   addNamed(plan, ['uid', 'verifiedHistoryUid', 'guestEmail', 'guestName', 'accessToken', 'regenerationToken']);
-  addNamed(plan?.input, ['guestName', 'guestEmail', 'specialRequest', 'hotel_address', 'hotelByCity', 'recommended_zone_address']);
+  // 요청 글은 넣지 않는다: 글 칸은 싣지 않고, 짧은 요청("할랄")이 그 낱말이 든 길 안내와 장소 이름을 지웠다.
+  addNamed(plan?.input, ['guestName', 'guestEmail', 'hotel_address', 'hotelByCity', 'recommended_zone_address']);
   const addStay = (stay) => {
     if (typeof stay === 'string') add(stay);
     else addNamed(stay, ['name', 'name_ko', 'name_en', 'display_name', 'hotel_name', 'address', 'address_en']);
@@ -193,14 +193,11 @@ function projectStop(stop, privateEndpoint, language, terms) {
     return result;
   }
   const result = project(stop._no_place === true ? hiddenEatingPlace(stop, language, { publicCopy: true }) : stop, stopSchema, terms);
-  // 2026-10-24 재방문 안내: 저장 언어 문장을 떼고 보는 사람 언어 고정 문장으로(언어 전환 재투영에도 1회·정확한 언어).
-  if (typeof result.tip === 'string') result.tip = stripRevisitNote(result.tip, stop.revisit_note);
+  // 2026-10-24 재방문 안내: 보는 사람 언어 고정 문장만(저장된 팁은 싣지 않는다).
   if (stop.revisit === true && stop.category === 'food') {
     const note = revisitNote(language);
-    // 본문 = 화면과 같은 폴백(tip 우선, 1회) — 저장 tip 이 비어도 옛 필드 설명이 사라지지 않게.
-    const body = String(stripRevisitNote(result.tip || result.tip_en || '', stop.revisit_note) || '').trim();
     result.revisit_note = note;
-    result.tip = body ? `${body} ${note}` : note;
+    result.tip = note;
   }
   // 2026-10-26: 숙소가 아닌 stop(블록모드 출국일 공항/이동 stop 등)에 붙은 휴식·조식 안내 — 표식이 있으면 저장 언어
   //   문장을 떼고 보는 사람 언어 고정 문구로(숙소 분기와 같은 순서: 도착 휴식 → 조식). 표식 필드도 남겨 재투영 멱등.
@@ -217,19 +214,23 @@ function projectStop(stop, privateEndpoint, language, terms) {
       result.tip = body;
     }
   }
-  if (Array.isArray(stop.recommended_items)) {
-    result.recommended_items = stop.recommended_items.map((item) => project(item,
-      typeof item === 'string' ? S : { name: S, price_krw: N, note: S }, terms))
-      .filter((item) => item !== undefined);
-  }
   assign(result, 'transit_from_prev', projectTravel(stop.transit_from_prev, privateEndpoint, terms));
   assign(result, 'travelFromPrev', projectTravel(stop.travelFromPrev, privateEndpoint, terms));
   return result;
 }
 
-function projectDay(day, language, terms) {
+/** 도시 사이 이동 문장을 저장된 칸으로만 만든다(모델이 쓴 문장은 싣지 않는다). 예: "서울역 → 부산역, KTX" */
+function intercityLine(transit, day, previousDay, language) {
+  const cityName = (city) => { const key = resolveUiCityKey(city); return key ? canonicalCityDisplayName(key, language).replace(/^[a-z]/, (c) => c.toUpperCase()) : undefined; };
+  const from = transit.from_station || transit.from_city_display || transit.from_city || cityName(previousDay?.city);
+  const to = transit.to_station || transit.to_city_display || transit.to_city || cityName(day.city);
+  const by = transit.method || transit.mode;
+  return [from && to ? `${from} → ${to}` : from || to, by].filter((part) => typeof part === 'string' && part).join(', ') || undefined;
+}
+
+function projectDay(day, language, terms, previousDay) {
   if (!isRecord(day)) return undefined;
-  const result = project(day, { day: N, date: S, theme: S, city: S, activity_meta: activityMeta, _routes_checked: B }, terms);
+  const result = project(day, { day: N, date: S, city: S, activity_meta: activityMeta, _routes_checked: B }, terms);
   if (Array.isArray(day.stops)) {
     result.stops = day.stops.map((stop, index) => projectStop(stop,
       index === 0 || isStay(day.stops[index - 1]), language, terms)).filter((stop) => stop !== undefined);
@@ -238,7 +239,7 @@ function projectDay(day, language, terms) {
     assign(result, key, project(day[key], summaryTransit, terms));
   }
   if (isRecord(day.intercity_transit)) {
-    result.intercity_transit = project(day.intercity_transit, {
+    result.intercity_transit = project({ ...day.intercity_transit, instruction: intercityLine(day.intercity_transit, day, previousDay, language) }, {
       mode: S, method: S, from_city: S, to_city: S, from_city_display: S, to_city_display: S,
       from_station: S, to_station: S, est_min: N, est_fare_krw: N,
       duration_min: N, cost_krw: N, recommended_depart: S, arrival_at: S, depart_estimated: B,
@@ -247,6 +248,26 @@ function projectDay(day, language, terms) {
     }, terms);
   }
   return result;
+}
+
+const TITLES = { ko: (c) => `${c} 여행`, en: (c) => `${c} trip`, ja: (c) => `${c}旅行`, zh: (c) => `${c}旅行` };
+const COUNTRY = { ko: '한국', en: 'Korea', ja: '韓国', zh: '韩国' };
+const isDate = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value));
+
+/** 공개 사본의 제목: 아는 도시 이름과 날짜로만 만든다. 예: "Seoul, Busan trip (2027-01-03 ~ 2027-01-06)" */
+function neutralTitle(source, language) {
+  const lang = TITLES[language] ? language : 'en';
+  const days = (Array.isArray(source.itinerary?.days) ? source.itinerary.days : []).filter(isRecord);
+  const input = isRecord(source.input) ? source.input : {};
+  const keysOf = (list) => [...new Set(list.map(resolveUiCityKey).filter(Boolean))];
+  const byDay = keysOf(days.map((day) => day.city));
+  const keys = byDay.length ? byDay : keysOf([...(Array.isArray(input.regions) ? input.regions : []), input.area, input.destination]);
+  const cities = keys.map((key) => canonicalCityDisplayName(key, lang).replace(/^[a-z]/, (c) => c.toUpperCase()));
+  // 기간 = 첫날 + 날 수. 가운데 날의 날짜가 비어도 어긋나지 않고, 첫날을 모르면 날짜를 적지 않는다.
+  const from = [days[0]?.date, input.startDate].find(isDate) || '';
+  const to = from && new Date(Date.parse(from) + Math.max(days.length - 1, 0) * 86_400_000).toISOString().slice(0, 10);
+  const when = from === to ? from : `${from} ~ ${to}`;
+  return TITLES[lang](cities.join(lang === 'ja' || lang === 'zh' ? '・' : ', ') || COUNTRY[lang]) + (when ? ` (${when})` : '');
 }
 
 /** The same projection is used on server reads, client fallback reads, and translated responses.
@@ -259,7 +280,7 @@ export function projectPublicPlan(plan, options = {}) {
   const terms = privateTerms(source).concat(privateTerms(options.privateSource));
   const language = options.language || source.input?.language || 'en';
   const result = project(source, {
-    id: S, planId: S, isPublic: B, status: S, title: S, tourTitle: S,
+    id: S, planId: S, isPublic: B, status: S,
     _streaming_in_progress: B, _streaming_progress: N, __truncated: B,
     input: inputSchema,
   }, terms);
@@ -272,14 +293,13 @@ export function projectPublicPlan(plan, options = {}) {
       result.input.arrival_rest_day = true;
     }
   }
-  const dietGuest = hasSafetyDiet(savedPlanDiets((options.privateSource || source).input));
-  if (dietGuest) for (const key of ['title', 'tourTitle']) if (result[key]) result[key] = plainTripTitle(language);
+  const title = neutralTitle(source, language);
+  for (const key of ['title', 'tourTitle']) if (source[key]) result[key] = title;
   if (!isRecord(source.itinerary)) return result;
-  // 식이는 공개 결과에 싣지 않으므로 화면은 식이를 알 수 없다 — 식이 손님에게 안 맞는 식당 글과 목록을 여기서 미리 뺀다.
-  //   privateSource 가 오면 이미 이 문을 거친 일정의 번역본이다 — 확인 표시가 빠져 있어 다시 거르면 목록이 비므로 그대로 쓴다.
+  // 화면은 공개 사본에서 식이를 알 수 없다 → 식이 손님에게 안 맞는 식당을 여기서 먼저 뺀다(번역본은 이미 뺀 일정이라 그대로).
   const shown = options.privateSource ? source.itinerary : itineraryForGuest(source, language, { publicCopy: true });
   const itinerary = project(shown, {
-    tour_title: S, t_money_recommended_load: N, _truncated_days: N, _streaming_skeleton: B,
+    t_money_recommended_load: N, _truncated_days: N, _streaming_skeleton: B,
     daily_budget_summary: [{ day: N, transport_krw: N, entry_fees_krw: N, meals_krw: N,
       total_krw: N, food_krw: N, transit_krw: N, entry_krw: N, activities_krw: N, shopping_estimate_krw: N }],
     arrival_guide: { airport: S,
@@ -290,18 +310,17 @@ export function projectPublicPlan(plan, options = {}) {
     departure_guide: { airport: S, recommended_departure_time: S, latest_leave_hotel: S,
       route_to_airport: summaryTransit,
       to_airport: { method: S, est_min: N, est_fare_krw: N, duration_min: N, cost_krw: N },
-      tax_refund: { eligible: B, min_purchase_krw: N, threshold_krw: N, location: S, note: S },
-      last_minute_shopping: S,
+      tax_refund: { eligible: B, min_purchase_krw: N, threshold_krw: N, location: S },
     },
   }, terms);
   if (Array.isArray(shown.days)) {
-    itinerary.days = shown.days.map((day) => projectDay(day, language, terms)).filter((day) => day !== undefined);
+    itinerary.days = shown.days.map((day, index, all) => projectDay(day, language, terms, all[index - 1])).filter((day) => day !== undefined);
   }
-  // 식이 손님의 추천 식당 목록은 싣지 않는다 — 식당마다 적힌 요리 종류("Halal", "비건")와 이름만으로 손님의 식이가 드러난다.
-  const restaurants = dietGuest ? undefined : shown.recommended_restaurants;
-  if (Array.isArray(restaurants)) itinerary.recommended_restaurants = project(restaurants, [restaurantSchema], terms);
-  else if (isRecord(restaurants)) itinerary.recommended_restaurants = project(restaurants,
-    { general: [restaurantSchema], vegan: [restaurantSchema], halal: [restaurantSchema] }, terms);
+  // 도착 단계의 글도 모델이 쓴다 → 정해진 다섯 단계. 단계마다의 시간은 적지 않는다: 저장된 시간은 이동 칸(route_to_hotel)에 그대로 있다.
+  if (Array.isArray(itinerary.arrival_guide?.steps) && itinerary.arrival_guide.steps.length > 0) {
+    itinerary.arrival_guide.steps = defaultArrivalSteps([], language, { airport: itinerary.arrival_guide.airport });
+  }
+  if (source.itinerary.tour_title) itinerary.tour_title = title;
   result.itinerary = itinerary;
   return result;
 }
