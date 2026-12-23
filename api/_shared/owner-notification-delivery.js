@@ -88,7 +88,7 @@ function validStoredEvent(row, id, config, device) {
 
 /** The phone said that it could not show this alert: due again now, to whoever receives alerts then. */
 export function heldEventPatch(row, now) {
-  return { status: 'retryable', nextAttemptAtMs: now, leaseUntilMs: 0, outcomeCode: 'HELD_BY_PHONE', heldAtMs: now, heldWhileSending: false,
+  return { status: 'retryable', nextAttemptAtMs: now, leaseUntilMs: 0, outcomeCode: 'HELD_BY_PHONE', heldWhileSending: false,
     attempts: Math.min(row.attempts, OWNER_ATTEMPT_LIMIT - 1) };
 }
 
@@ -138,7 +138,7 @@ export async function deliverOwnerEvent(services, config, device, id, {
     else {
       outcome = 'unknown';
       const sent = await Promise.race([
-        Promise.resolve().then(() => send(fresh.subscription, ownerPayload(claimed.row.kind, claimed.row.eventKey, config.language), config, claimed.options)),
+        Promise.resolve().then(() => send(fresh.subscription, ownerPayload(claimed.row.kind, claimed.row.eventKey, config.language), config, { ...claimed.options, sendId: token })),
         new Promise((resolve) => { timer = setTimeout(() => resolve({ outcome: 'unknown' }), timeoutMs); }),
       ]);
       if (['accepted', 'retryable', 'rejected', 'unknown'].includes(sent?.outcome)) outcome = sent.outcome;

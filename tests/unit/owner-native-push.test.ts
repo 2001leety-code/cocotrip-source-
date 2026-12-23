@@ -57,9 +57,10 @@ function store(rows: Record<string, any> = {}) {
 
 /** What the app does with one message: show it and, when asked, say so; or say that it could not show. */
 const phoneAnswers = (db: any, id: string, payload: any, shown: boolean, at: number) =>
-  shown && !payload.ack ? Promise.resolve({ linked: false }) : answerFromOwnerApp({ db } as any, config as any, { installationId: id, tag: payload.tag, shown }, at);
+  shown && !payload.ack ? Promise.resolve({ linked: false }) : answerFromOwnerApp({ db } as any, config as any, { installationId: id, tag: payload.tag, shown, able: shown, send: '' }, at);
 const accepted = (db: any, at = NOW) => vi.fn(async (id: string, payload: any) => { await phoneAnswers(db, id, payload, true, at); return { outcome: 'accepted' } as any; });
-const heldBack = (db: any, tag: string, at: number, installationId = ID) => answerFromOwnerApp({ db } as any, config as any, { installationId, tag, shown: false }, at);
+const heldBack = (db: any, tag: string, at: number, installationId = ID, send = 'send-1', able = false) =>
+  answerFromOwnerApp({ db } as any, config as any, { installationId, tag, shown: false, able, send }, at);
 
 beforeEach(() => { vi.stubEnv('VERCEL_ENV', 'production'); });
 afterEach(() => { vi.unstubAllEnvs(); });
@@ -256,9 +257,12 @@ describe('실제 장부와 함께: 겹치거나 빠지지 않는다', () => {
       if (status !== 'gone') s.records.set(NATIVE, record({ status }));
       expect(await readOwnerDevice(services, config)).toEqual({ subscription: null, deviceHash: device.deviceHash, nobody: true });
     }
-    // Another account or no binding: as before, there is no phone to send to.
-    s.records.set(NATIVE, record({ uid: 'other' }));
-    expect(await readOwnerDevice(services, config)).toBeNull();
+    // Never linked, or another account's record: the same, so that the app can be linked.
+    for (const row of [record({ uid: 'other' }), undefined]) {
+      if (row) s.records.set(NATIVE, row); else s.records.delete(NATIVE);
+      expect(await readOwnerDevice(services, config)).toMatchObject({ nobody: true });
+    }
+    // No binding yet: as before, there is no phone to send to.
     s.records.set(NATIVE, record());
     expect(await readOwnerDevice({ db: s.db, auth: { getUser: async () => ({ uid: UID, disabled: true }) } } as any, config)).toBeNull();
     s.records.set(CONTROL, { ...s.records.get(CONTROL), scope: 'c'.repeat(64) });
@@ -280,8 +284,10 @@ describe('실제 장부와 함께: 겹치거나 빠지지 않는다', () => {
     const deliver = (id: string) => deliverOwnerEvent(services, config as any, device, id, { now: () => at, collection: 'owner_alert_events',
       send: ownerPushSender(services, { sendWeb, sendNative } as any), readDevice: readOwnerDevice } as any);
     const [one, two] = [add('one'), add('two')];
-    const held = (tag: string, installationId = ID) => heldBack(s.db, tag, at, installationId);
+    const sends = new Map<string, string>();
+    const held = (tag: string, installationId = ID) => heldBack(s.db, tag, at, installationId, sends.get(tag) || '');
     expect([(await deliver(one.id)).code, (await deliver(two.id)).code]).toEqual(['PROVIDER_ACCEPTED', 'PROVIDER_ACCEPTED']);
+    for (const { tag, path } of [one, two]) sends.set(tag, s.records.get(path).attemptToken);
     expect(await held(one.tag, OTHER_ID)).toEqual({ linked: false });
     expect(await held(one.tag, `${ID}x`)).toEqual({ linked: false });
     expect(s.records.get(one.path).status).toBe('accepted');
@@ -292,7 +298,9 @@ describe('실제 장부와 함께: 겹치거나 빠지지 않는다', () => {
     expect([(await deliver(one.id)).code, (await deliver(two.id)).code]).toEqual(['PROVIDER_ACCEPTED', 'PROVIDER_ACCEPTED']);
     expect(sendNative).toHaveBeenCalledTimes(2);
     expect(sendWeb).toHaveBeenCalledTimes(2);
-    // The answer to the first call was lost and the app calls again: it does not ring twice.
+    // The answer to the first call was lost and the app calls again, at once or much later: it does not ring twice.
+    await held(one.tag);
+    at += 7_200_000;
     await held(one.tag);
     expect(await deliver(one.id)).toEqual({ code: 'ALREADY_HANDLED' });
     // An unknown number changes nothing.
@@ -311,19 +319,21 @@ describe('실제 장부와 함께: 겹치거나 빠지지 않는다', () => {
       const id = ownerEventId(event, config, device);
       const path = `owner_alert_events/${id}`;
       s.records.set(path, newOwnerEvent(event, config, device, NOW));
-      const held = (at: number) => heldBack(s.db, `owner-${event.eventKey}`, at);
+      let first = '';
+      const held = (at: number) => heldBack(s.db, `owner-${event.eventKey}`, at, ID, first);
       const rang: string[] = [];
       let at = NOW;
       const run = (sendNative: any) => deliverOwnerEvent(services, config as any, device, id, { now: () => at, collection: 'owner_alert_events',
         send: ownerPushSender(services, { sendWeb: async () => { rang.push('chrome'); return { outcome: 'accepted' }; }, sendNative } as any), readDevice: readOwnerDevice } as any);
       const press = (input: any) => ownerAppPushTask({ db: s.db, auth, config, input, now: () => at, send: accepted(s.db, at), sendWeb: async () => ({ outcome: 'accepted' }), wait: async () => {} } as any) as Promise<any>;
-      await run(async () => {
+      await run(async (_id: string, _payload: any, options: any) => {
+        first = options.sendId;
         // Google took it, and the phone answers before this result is written.
         if (change === 'none' || change === 'crash') await held(at);
         return { outcome: 'accepted' };
       });
       if (change === 'crash') {
-        s.records.set(path, { ...s.records.get(path), status: 'sending', heldAtMs: 0, heldWhileSending: true, leaseUntilMs: NOW + OWNER_LEASE_MS });
+        s.records.set(path, { ...s.records.get(path), status: 'sending', heldWhileSending: true, leaseUntilMs: NOW + OWNER_LEASE_MS });
         at += OWNER_LEASE_MS + 1;
         expect(await run(vi.fn())).toEqual({ code: 'RETRY_SCHEDULED' });
       }
@@ -335,9 +345,9 @@ describe('실제 장부와 함께: 겹치거나 빠지지 않는다', () => {
         if (change === 'switch') expect((await press({ action: 'confirm', revision: test.data.revision, installationId: OTHER_ID })).data.state).toBe('on');
       }
       if (!['none', 'crash'].includes(change)) await held(at);
-      expect(s.records.get(path)).toMatchObject({ status: 'retryable', heldAtMs: expect.any(Number) });
+      expect(s.records.get(path)).toMatchObject({ status: 'retryable', outcomeCode: 'HELD_BY_PHONE' });
       // The next run brings it to whoever receives alerts now, once.
-      for (let i = 0; i < 3; i++) { await run(async (to: string) => { rang.push(to); return { outcome: 'accepted' }; }); if (i === 0) await held(at + 20_000); at += 300_000; }
+      for (let i = 0; i < 3; i++) { await run(async (to: string) => { rang.push(to); return { outcome: 'accepted' }; }); await held(at + 20_000); at += 300_000; }
       expect([change, rang]).toEqual([change, [change === 'switch' ? OTHER_ID : 'chrome']]);
     }
   });
@@ -347,7 +357,7 @@ describe('실제 장부와 함께: 겹치거나 빠지지 않는다', () => {
     const s = store({ ...running(NOW, { previousDevices: [before] }), [NATIVE]: record() });
     const event = { kind: 'refund', eventKey: ownerHash('alert', 'waited'), occurredAtMs: NOW - 120_000 };
     const path = `owner_alert_events/${ownerEventId(event, before, before)}`;
-    s.records.set(path, { ...newOwnerEvent(event, { ...config, ...before } as any, before as any, NOW - 120_000), status: 'accepted', attempts: 1 });
+    s.records.set(path, { ...newOwnerEvent(event, { ...config, ...before } as any, before as any, NOW - 120_000), status: 'accepted', attempts: 1, attemptToken: 'send-1' });
     await heldBack(s.db, `owner-${event.eventKey}`, NOW);
     expect(s.records.get(path)).toMatchObject({ status: 'retryable', nextAttemptAtMs: NOW });
     // While the registration is being replaced it cannot be looked up yet: the app keeps it and asks again.
@@ -355,6 +365,16 @@ describe('실제 장부와 함께: 겹치거나 빠지지 않는다', () => {
     s.records.set(NATIVE, record());
     expect(await heldBack(s.db, `owner-${event.eventKey}`, NOW + 120_000)).toEqual({ linked: true, later: true });
     expect(s.records.get(NATIVE).status).toBe('on');
+  });
+
+  it('며칠 뒤 다시 연결된 폰이 옛 알림을 돌려줘도 연결은 그대로이고, 그 알림만 다시 간다', async () => {
+    const s = store({ ...running(), [NATIVE]: record() });
+    const event = { kind: 'refund', eventKey: ownerHash('alert', 'old'), occurredAtMs: NOW };
+    const path = `owner_alert_events/${ownerEventId(event, config, device)}`;
+    s.records.set(path, { ...newOwnerEvent(event, config, device, NOW), status: 'accepted', attempts: 1, attemptToken: 'send-1' });
+    expect(await heldBack(s.db, `owner-${event.eventKey}`, NOW + 3_600_000, ID, 'send-1', true)).toEqual({ linked: true });
+    expect(s.records.get(NATIVE).status).toBe('on');
+    expect(s.records.get(path).status).toBe('retryable');
   });
 
   it('폰이 부르는 주소는 모양이 맞는 요청만 받고, 모르는 번호에는 아무 일도 하지 않는다', async () => {
@@ -368,17 +388,17 @@ describe('실제 장부와 함께: 겹치거나 빠지지 않는다', () => {
       await createOwnerAppAnswerHandler({ env, loadDb, now: () => NOW, ...options } as any)({ method: 'POST', headers: { 'content-type': 'application/json' }, body, ...request }, res);
       return [res.status, res.body];
     };
-    for (const bad of [null, {}, '{', { installationId: ID }, { installationId: ID, tag: 'owner-a' }, { installationId: '../x', tag: 'owner-a', shown: false }, { installationId: ID, tag: 'x', shown: false }, { installationId: ID, tag: 'owner-a', shown: 'no' }, { installationId: ID, tag: 'owner-a', shown: false, extra: 1 }, 'x'.repeat(900)]) {
+    for (const bad of [null, {}, '{', { installationId: ID }, { installationId: ID, tag: 'owner-a' }, { installationId: '../x', tag: 'owner-a', shown: false, able: false, send: 'send-1' }, { installationId: ID, tag: 'x', shown: false, able: false, send: 'send-1' }, { installationId: ID, tag: 'owner-a', shown: 'no', able: false, send: 'send-1' }, { installationId: ID, tag: 'owner-a', shown: false, able: false, send: 'X y' }, { installationId: ID, tag: 'owner-a', shown: false, able: false, send: '', extra: 1 }, 'x'.repeat(900)]) {
       expect((await call(bad))[0]).toBe(400);
     }
-    expect((await call({ installationId: ID, tag: 'owner-a', shown: false }, { method: 'GET' }))[0]).toBe(405);
+    expect((await call({ installationId: ID, tag: 'owner-a', shown: false, able: false, send: 'send-1' }, { method: 'GET' }))[0]).toBe(405);
     expect(loadDb).not.toHaveBeenCalled();
-    expect(await call({ installationId: OTHER_ID, tag: 'owner-a', shown: false })).toEqual([200, { ok: true, linked: false }]);
-    expect(await call({ installationId: ID, tag: 'owner-status', shown: true })).toEqual([200, { ok: true, linked: true }]);
+    expect(await call({ installationId: OTHER_ID, tag: 'owner-a', shown: false, able: false, send: 'send-1' })).toEqual([200, { ok: true, linked: false }]);
+    expect(await call({ installationId: ID, tag: 'owner-status', shown: true, able: true, send: '' })).toEqual([200, { ok: true, linked: true }]);
     expect(s.records.get(NATIVE).status).toBe('on');
-    expect(await call({ installationId: ID, tag: 'owner-a', shown: false })).toEqual([200, { ok: true, linked: false }]);
+    expect(await call({ installationId: ID, tag: 'owner-a', shown: false, able: false, send: 'send-1' })).toEqual([200, { ok: true, linked: false }]);
     expect(s.records.get(NATIVE).status).toBe('gone');
-    expect(await call({ installationId: ID, tag: 'owner-a', shown: false }, {}, { loadDb: async () => { throw new Error('private'); } })).toEqual([503, { ok: false }]);
+    expect(await call({ installationId: ID, tag: 'owner-a', shown: false, able: false, send: 'send-1' }, {}, { loadDb: async () => { throw new Error('private'); } })).toEqual([503, { ok: false }]);
   });
 
   it('보내기 전 확인만 잠깐 실패하면 아무것도 안 간 것이므로 5분 뒤 다시 보낸다', async () => {
@@ -455,7 +475,7 @@ describe('폰 연결 화면의 API', () => {
     const shown: string[] = [];
     const phones = new Map([ID, OTHER_ID].map((id) => [id, { allowed: true, registered: true }]));
     const log: string[] = [];
-    const sendNative = async (id: string, payload: any) => {
+    const sendNative = async (id: string, payload: any, options: any) => {
       const phone = phones.get(id)!;
       if (!phone.registered) return { outcome: 'rejected', code: 'PHONE_GONE' };
       if (phone.allowed) {
@@ -465,11 +485,16 @@ describe('폰 연결 화면의 API', () => {
         return { outcome: 'accepted' };
       }
       phone.registered = false;
-      const held = () => heldBack(s.db, payload.tag, at, id);
+      // It answers again days later too, or first when its alerts are on again and it may be linked again.
+      const held = async () => {
+        await heldBack(s.db, payload.tag, at, id, options?.sendId || '', phone.allowed);
+        if (random() < 0.3) again.push(() => heldBack(s.db, payload.tag, at, id, options?.sendId || '', phone.allowed));
+      };
       if (random() < 0.5) await held(); else later.push(held);
       return { outcome: 'accepted' };
     };
     const later: Array<() => Promise<unknown>> = [];
+    const again: Array<() => Promise<unknown>> = [];
     const sendWeb = async (_sub: any, payload: any) => {
       if (chromeEnded) return { outcome: 'rejected', ended: true };
       shown.push(payload.tag); return { outcome: 'accepted' };
@@ -506,6 +531,7 @@ describe('폰 연결 화면의 API', () => {
       else if (roll < 0.68) { s.records.delete(chromeDoc); log.push('chrome deleted'); }
       else await press(id, pick(['register', 'confirm', 'confirm', 'off', 'resume']));
       while (later.length && random() < 0.7) await later.shift()!();
+      while (again.length && random() < 0.3) await again.shift()!();
       at += 21_000;
       if (random() < 0.7) await sweep();
     }
@@ -516,7 +542,7 @@ describe('폰 연결 화면의 API', () => {
     await press(OTHER_ID, 'register');
     await press(OTHER_ID, 'confirm');
     for (const answer of later.splice(0)) await answer();
-    for (let i = 0; i < 4; i++) await sweep();
+    for (let i = 0; i < 4; i++) { await sweep(); for (const answer of again.splice(0)) await answer(); }
     const count = (tag: string) => shown.filter((item) => item === tag).length;
     expect([log.join(' '), events.map(({ tag }) => count(tag))]).toEqual([log.join(' '), events.map(() => 1)]);
   });
@@ -591,7 +617,7 @@ describe('폰 연결 화면의 API', () => {
       await ownerPushSender({ db: s.db } as any, { sendNative: app } as any)(null as any, alertOf(1), config);
       expect(app.mock.calls.map((call: any) => call[0])).toEqual([ID]);
       const { asking } = s.records.get(NATIVE);
-      const late = (at: number, tag = asking?.tag) => answerFromOwnerApp({ db: s.db } as any, config as any, { installationId: OTHER_ID, tag: tag || 'owner-link-done-x', shown: true }, at);
+      const late = (at: number, tag = asking?.tag) => answerFromOwnerApp({ db: s.db } as any, config as any, { installationId: OTHER_ID, tag: tag || 'owner-link-done-x', shown: true, able: true, send: '' }, at);
       expect(await late(NOW + 60_000, 'owner-link-done-other')).toEqual({ linked: false });
       expect(await late(NOW + 11 * 60_000)).toEqual({ linked: false });
       expect(await late(NOW + 60_000)).toEqual({ linked: send !== 'held' });
@@ -606,7 +632,7 @@ describe('폰 연결 화면의 API', () => {
       const pressed = await task(s.db, { action: 'confirm', revision: r.data.revision, installationId: OTHER_ID }, async () => ({ outcome: 'accepted' }));
       const { asking } = s.records.get(NATIVE);
       await task(s.db, change === 'off' ? { action: 'off', revision: pressed.data.revision } : { action: 'register', installationId: ID }, undefined, NOW + 30_000);
-      expect(await answerFromOwnerApp({ db: s.db } as any, config as any, { installationId: OTHER_ID, tag: asking.tag, shown: true }, NOW + 31_000)).toEqual({ linked: false });
+      expect(await answerFromOwnerApp({ db: s.db } as any, config as any, { installationId: OTHER_ID, tag: asking.tag, shown: true, able: true, send: '' }, NOW + 31_000)).toEqual({ linked: false });
       expect(s.records.get(NATIVE)).toMatchObject({ installationId: ID, status: change === 'off' ? 'off' : 'on' });
     }
   });

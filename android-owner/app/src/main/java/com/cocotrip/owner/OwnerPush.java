@@ -87,16 +87,19 @@ final class OwnerPush {
     return FirebaseMessaging.getInstance().unregister();
   }
 
-  /** An alert reached this phone while its alerts were off, before Google was told to stop. Kept until the server has it back. */
-  static synchronized void markMissed(Context context, String tag) {
+  /**
+   * An alert reached this phone while its alerts were off, before Google was told to stop. Kept until the server has it back.
+   * send names this one delivery, so the server never sends the alert twice for it.
+   */
+  static synchronized void markMissed(Context context, String tag, String send) {
     Set<String> missed = missed(context);
-    missed.add(tag);
-    store(context).edit().putStringSet("missed_tags", missed).commit();
+    missed.add(tag + " " + (send == null ? "" : send));
+    store(context).edit().putStringSet("missed_tags", missed).remove("missed_told").commit();
   }
 
-  private static synchronized void clearMissed(Context context, String tag) {
+  private static synchronized void clearMissed(Context context, String entry) {
     Set<String> missed = missed(context);
-    missed.remove(tag);
+    missed.remove(entry);
     store(context).edit().putStringSet("missed_tags", missed).commit();
   }
 
@@ -106,18 +109,16 @@ final class OwnerPush {
 
   /**
    * Gives every alert that could not show back to the server, which sends it again to whoever receives alerts now.
-   * Call off the main thread. If the server cannot be reached and alerts can show here again, the owner is told once.
+   * Call off the main thread. What the server cannot take yet stays for the next time; the owner is told once meanwhile.
    */
   static void returnMissed(Context context) {
-    boolean left = false;
-    for (String tag : missed(context)) {
-      if (answer(context, tag, false)) clearMissed(context, tag);
-      else left = true;
+    for (String entry : missed(context)) {
+      int space = entry.indexOf(' ');
+      if (answer(context, entry.substring(0, space), entry.substring(space + 1), false)) clearMissed(context, entry);
     }
-    if (left && alertsAllowed(context)) {
-      for (String tag : missed(context)) clearMissed(context, tag);
-      show(context, context.getString(R.string.app_name), context.getString(R.string.owner_missed_alerts), "owner-missed");
-    }
+    if (missed(context).isEmpty() || !alertsAllowed(context) || store(context).getBoolean("missed_told", false)) return;
+    store(context).edit().putBoolean("missed_told", true).apply();
+    show(context, context.getString(R.string.app_name), context.getString(R.string.owner_missed_alerts), "owner-missed");
   }
 
   /** At app start: hand back what is left, and ask whether alerts still come here, so that a phone that lost them opens the link page again. */
@@ -126,7 +127,7 @@ final class OwnerPush {
     Context app = context.getApplicationContext();
     new Thread(() -> {
       returnMissed(app);
-      if (linked(app)) answer(app, "owner-status", true);
+      if (linked(app)) answer(app, "owner-status", "", true);
     }).start();
   }
 
@@ -134,9 +135,10 @@ final class OwnerPush {
    * Tells the server whether a message showed on this phone, and learns whether alerts go to it.
    * Call off the main thread. Three tries, for a weak connection.
    */
-  static boolean answer(Context context, String tag, boolean shown) {
+  static boolean answer(Context context, String tag, String send, boolean shown) {
     String id = installation(context);
-    String body = "{\"installationId\":\"" + id + "\",\"tag\":\"" + tag + "\",\"shown\":" + shown + "}";
+    String body = "{\"installationId\":\"" + id + "\",\"tag\":\"" + tag + "\",\"shown\":" + shown
+        + ",\"able\":" + alertsAllowed(context) + ",\"send\":\"" + send + "\"}";
     for (int attempt = 0; attempt < 3; attempt++) {
       HttpURLConnection request = null;
       try {

@@ -43,8 +43,7 @@ export async function readChrome(services, config) {
 }
 
 /**
- * The device the sweep is bound to. An ended Chrome registration, or a removed one once the app has a record, does not stop
- * the sweep: the same binding goes on without a web push address, so nothing is sent twice. nobody: neither the app nor Chrome receives
+ * The device the sweep is bound to. An ended or removed Chrome registration does not stop a sweep that ran before: the same binding goes on without a web push address, so nothing is sent twice. nobody: neither the app nor Chrome receives
  * alerts now. They wait in the queue, and the owner can link the app again.
  */
 export async function readOwnerDevice(services, config) {
@@ -59,7 +58,6 @@ export async function readOwnerDevice(services, config) {
     native = (await ownerNativeRef(db).get()).data();
   } catch (error) { if (chrome) return chrome; throw error; }
   const linked = validOwnerNativeRecord(native, config);
-  if (!chrome && !linked) return null;
   if (control?.version !== 1 || control.scope !== config.scope || !/^[a-f0-9]{64}$/.test(control.deviceHash || '')) return null;
   return { subscription: null, deviceHash: control.deviceHash, ...(linked && native.status === 'on' ? {} : { nobody: true }) };
 }
@@ -101,7 +99,7 @@ function providerCode(body) {
  * rejected = surely not delivered; retryable = try again later the same way; unknown = maybe delivered, never send again.
  * Data only: the app draws the notification itself, with the same tag for the same event.
  */
-export async function sendNativeOwnerPush(installationId, payload, { ttlSeconds = 86_400 } = {}, {
+export async function sendNativeOwnerPush(installationId, payload, { ttlSeconds = 86_400, sendId } = {}, {
   access = defaultAccess, fetchImpl = fetch, timeoutMs = 4000, accessTimeoutMs = 2000,
 } = {}) {
   if (isPreviewSuppressed('push')) return { ...pushSuppressedReceipt(), outcome: 'suppressed' };
@@ -123,7 +121,7 @@ export async function sendNativeOwnerPush(installationId, payload, { ttlSeconds 
       headers: { Authorization: `Bearer ${auth.accessToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ message: {
         fid: installationId,
-        data: { title: payload.title, body: payload.body, tag: payload.tag, ...(payload.linked ? { linked: '1' } : {}), ...(payload.ack ? { ack: '1' } : {}) },
+        data: { title: payload.title, body: payload.body, tag: payload.tag, ...(payload.linked ? { linked: '1' } : {}), ...(payload.ack ? { ack: '1' } : {}), ...(sendId ? { send: sendId } : {}) },
         android: { priority: 'HIGH', ttl: `${ttlSeconds}s`, restricted_package_name: PACKAGE_NAME },
       } }),
     });
@@ -157,7 +155,6 @@ async function markGone(db, record) {
   });
 }
 
-const HELD_REPEAT_MS = 60_000;
 export const OWNER_ASK_MS = 10 * 60_000;
 const sameId = (known, given) => typeof known === 'string' && known.length === given.length && timingSafeEqual(Buffer.from(known), Buffer.from(given));
 
@@ -165,11 +162,12 @@ const sameId = (known, given) => typeof known === 'string' && known.length === g
  * What the app says about a message it got. The installation ID is the proof: only the app and this record know it.
  * shown: the phone that the owner confirmed (record.asking) showed the last message, so it takes over now, not earlier.
  * not shown: its alerts were switched off, and Google did not know yet. The alert goes back into the queue for whoever
- *   receives alerts by then, also when the link changed meanwhile; if this phone is the linked one, the link ends.
- *   The app calls again within seconds when an answer is lost, and that must not ring twice.
+ *   receives alerts by then, also when the link changed meanwhile. send names the one delivery it is about, so that an
+ *   answer that comes twice or days later never rings again. The link ends only while this phone still cannot show
+ *   alerts (able false): it may have been linked again since.
  * later: the alert cannot be looked up while Chrome's registration is being replaced; the app keeps it and asks again.
  */
-export async function answerFromOwnerApp({ db }, config, { installationId, tag, shown }, now) {
+export async function answerFromOwnerApp({ db }, config, { installationId, tag, shown, able, send }, now) {
   const eventKey = /^owner-([a-f0-9]{64})$/.exec(tag)?.[1];
   return db.runTransaction(async (tx) => {
     const ref = ownerNativeRef(db);
@@ -204,10 +202,11 @@ export async function answerFromOwnerApp({ db }, config, { installationId, tag, 
       }
     }
     for (const [event, row] of rows) {
-      if (!row || now - (row.heldAtMs || 0) < HELD_REPEAT_MS) continue;
+      if (!row || row.attemptToken !== send) continue;
       if (row.status === 'sending') tx.update(event, { heldWhileSending: true });
       else if (['accepted', 'unknown'].includes(row.status)) tx.update(event, heldEventPatch(row, now));
     }
+    if (able) return { linked };
     const kept = { ...rest, ...(next ? { next } : {}), ...(asking && !asked ? { asking } : {}) };
     // A phone under test that cannot show alerts must not take over: its test no longer counts.
     if (testing) tx.set(ref, { ...kept, next: { ...next, tested: false }, updatedAtMs });

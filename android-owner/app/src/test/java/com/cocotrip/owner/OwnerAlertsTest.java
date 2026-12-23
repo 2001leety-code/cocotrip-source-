@@ -171,15 +171,16 @@ public final class OwnerAlertsTest {
   }
 
   @Test
-  public void anAlertThatCannotShowEndsTheLinkInsteadOfCountingAsShown() {
+  public void anAlertThatCannotShowEndsTheLinkInsteadOfCountingAsShown() throws Exception {
     link();
     blockOnlyUrgentAlerts();
     Map<String, String> data = alert("owner-a");
     data.put("linked", "1");
+    data.put("send", "send-1");
     assertNotNull(service.receive(data));
     assertEquals(0, shadowOf(manager).size());
     assertFalse(OwnerPush.linked(app));
-    assertEquals(Collections.singleton("owner-a"), OwnerPush.missed(app));
+    assertEquals(Collections.singleton("owner-a send-1"), OwnerPush.missed(app));
     // The server cannot be reached and the alerts are on again: the owner is told once that something came in the meantime.
     OwnerPush.returnMissed(app);
     assertEquals(0, shadowOf(manager).size());
@@ -189,6 +190,12 @@ public final class OwnerAlertsTest {
     manager.cancelAll();
     OwnerPush.returnMissed(app);
     assertEquals(0, shadowOf(manager).size());
+    // It stays until the server really has it back.
+    assertEquals(1, OwnerPush.missed(app).size());
+    assertEquals(Collections.singletonList(said("owner-a", "send-1", false, true)),
+        server(() -> OwnerPush.returnMissed(app), "200 OK|{\"ok\":true,\"linked\":true}"));
+    assertTrue(OwnerPush.missed(app).isEmpty());
+    assertTrue(OwnerPush.linked(app));
   }
 
   /** Answers in this order, then lists what the app sent. */
@@ -218,15 +225,16 @@ public final class OwnerAlertsTest {
     return requests;
   }
 
-  private static String said(String tag, boolean shown) {
-    return "POST /answer {\"installationId\":\"" + ID + "\",\"tag\":\"" + tag + "\",\"shown\":" + shown + "}";
+  private static String said(String tag, String send, boolean shown, boolean able) {
+    return "POST /answer {\"installationId\":\"" + ID + "\",\"tag\":\"" + tag + "\",\"shown\":" + shown + ",\"able\":" + able
+        + ",\"send\":\"" + send + "\"}";
   }
 
   @Test
   public void everyHeldAlertIsReturnedAndOnlyTheReturnedOnesAreForgotten() throws Exception {
     service.onRegistered(ID);
-    OwnerPush.markMissed(app, "owner-a");
-    OwnerPush.markMissed(app, "owner-b");
+    OwnerPush.markMissed(app, "owner-a", "send-1");
+    OwnerPush.markMissed(app, "owner-b", null);
     blockOnlyUrgentAlerts();
     // The first succeeds after a busy server; the second is refused three times and stays.
     List<String> sent = server(() -> OwnerPush.returnMissed(app), "503 Busy|{}", "200 OK|{\"ok\":true,\"linked\":false}",
@@ -234,7 +242,7 @@ public final class OwnerAlertsTest {
     assertEquals(5, sent.size());
     assertEquals(1, OwnerPush.missed(app).size());
     String left = OwnerPush.missed(app).iterator().next();
-    assertEquals(said(left, false), sent.get(4));
+    assertEquals(said(left.split(" ", -1)[0], left.split(" ", -1)[1], false, false), sent.get(4));
     assertEquals(1, server(() -> OwnerPush.returnMissed(app), "200 OK|{\"ok\":true,\"linked\":false}").size());
     assertTrue(OwnerPush.missed(app).isEmpty());
   }
@@ -242,14 +250,14 @@ public final class OwnerAlertsTest {
   @Test
   public void theServerDecidesWhetherThisPhoneIsLinked() throws Exception {
     service.onRegistered(ID);
-    assertEquals(Collections.singletonList(said("owner-link-done-x", true)),
-        server(() -> assertTrue(OwnerPush.answer(app, "owner-link-done-x", true)), "200 OK|{\"ok\":true,\"linked\":true}"));
+    assertEquals(Collections.singletonList(said("owner-link-done-x", "", true, true)),
+        server(() -> assertTrue(OwnerPush.answer(app, "owner-link-done-x", "", true)), "200 OK|{\"ok\":true,\"linked\":true}"));
     assertTrue(OwnerPush.linked(app));
     // Offline: nothing changes.
-    assertFalse(OwnerPush.answer(app, "owner-status", true));
+    assertFalse(OwnerPush.answer(app, "owner-status", "", true));
     assertTrue(OwnerPush.linked(app));
     // Another phone took over: the next icon tap opens the link page again.
-    server(() -> OwnerPush.answer(app, "owner-status", true), "200 OK|{\"ok\":true,\"linked\":false}");
+    server(() -> OwnerPush.answer(app, "owner-status", "", true), "200 OK|{\"ok\":true,\"linked\":false}");
     assertFalse(OwnerPush.linked(app));
   }
 

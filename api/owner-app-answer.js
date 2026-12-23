@@ -16,7 +16,8 @@ function parse(req) {
     const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : req.body;
     if (Buffer.byteLength(typeof raw === 'string' ? raw : JSON.stringify(raw), 'utf8') > 512) return null;
     const input = typeof raw === 'string' ? JSON.parse(raw) : raw;
-    return input && Object.keys(input).length === 3 && typeof input.shown === 'boolean' && isOwnerInstallationId(input.installationId)
+    return input && Object.keys(input).length === 5 && typeof input.shown === 'boolean' && typeof input.able === 'boolean'
+      && typeof input.send === 'string' && /^[a-z0-9-]{0,64}$/.test(input.send) && isOwnerInstallationId(input.installationId)
       && typeof input.tag === 'string' && /^owner-[a-z0-9-]{1,80}$/.test(input.tag) ? input : null;
   } catch { return null; }
 }

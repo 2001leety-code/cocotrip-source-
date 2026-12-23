@@ -19,7 +19,7 @@ public final class OwnerMessagingService extends FirebaseMessagingService {
     Map<String, String> data = message.getData();
     Task<Void> stopping = receive(data);
     if (stopping == null) {
-      if ("1".equals(data.get("ack"))) OwnerPush.answer(this, data.get("tag"), true); // The server waits for this before it switches.
+      if ("1".equals(data.get("ack"))) OwnerPush.answer(this, data.get("tag"), "", true); // The server waits for this before it switches.
       return;
     }
     OwnerPush.returnMissed(this); // The server sends it to whoever receives alerts now.
@@ -37,7 +37,7 @@ public final class OwnerMessagingService extends FirebaseMessagingService {
     String tag = data.get("tag");
     if (title == null || title.isEmpty() || body == null || body.isEmpty() || tag == null || tag.isEmpty()) return null;
     if (!OwnerPush.alertsAllowed(this)) {
-      OwnerPush.markMissed(this, tag);
+      OwnerPush.markMissed(this, tag, data.get("send"));
       return OwnerPush.sync(this);
     }
     if ("1".equals(data.get("linked"))) OwnerPush.markLinked(this);

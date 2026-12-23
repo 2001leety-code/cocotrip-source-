@@ -382,10 +382,11 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
       alert(f, 'refund', at - 23 * HOUR); f.seed('bookings', 'waiting');
       f.setNow(at); await f.run();
       const options = () => f.send.mock.calls.map((call) => (call as unknown as unknown[])[3]);
-      expect(options()).toEqual([{ ttlSeconds: 3600 }, {}]);
+      const sendId = expect.stringMatching(/^[a-f0-9-]{36}$/);
+      expect(options()).toEqual([{ ttlSeconds: 3600, sendId }, { sendId }]);
       expect(f.urgent()[0][1]).toMatchObject({ status: 'retryable', occurredAtMs: at - 23 * HOUR, queuedAtMs: at });
       f.send.mockClear(); f.setNow(at + HOUR); await f.run();
-      expect(options()).toEqual([{}]); // only the booking is tried again
+      expect(options()).toEqual([{ sendId }]); // only the booking is tried again
       expect(f.urgent()[0][1].status).toBe('manual_required');
     });
 
@@ -1002,10 +1003,12 @@ describe('changing the phone (handover through the sweep)', () => {
     if (reason === 'rotated secret') f.env.CRON_SECRET = 'fake-rotated-secret-with-at-least-32-bytes';
     const before = structuredClone(f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`));
     for (let run = 0; run < 2; run++) expect((await f.at(at + run * STEP)).ok).toBe(false);
-    expect(f.ledger()).toHaveLength(2); expect(f.urgent()).toHaveLength(2);
+    // Without any phone the sweep goes on collecting, so that the owner can link the app and get what waited.
+    const waits = reason === 'no phone';
+    expect(f.ledger()).toHaveLength(2); expect(f.urgent()).toHaveLength(waits ? 3 : 2);
     expect([...f.records.keys()].filter((name) => name.startsWith('owner_alerts/'))).toEqual(['owner_alerts/kept']);
-    expect(f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`)).toEqual(before);
-    expect(f.send).not.toHaveBeenCalled(); expect(f.scans()).toEqual([]);
+    if (!waits) { expect(f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`)).toEqual(before); expect(f.scans()).toEqual([]); }
+    expect(f.send).not.toHaveBeenCalled();
   });
 });
 
