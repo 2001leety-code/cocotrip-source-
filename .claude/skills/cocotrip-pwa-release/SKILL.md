@@ -9,9 +9,10 @@ description: Use when changing PWA splash/intro, service worker (sw.ts), manifes
 
 ## 불변식 (잠금 테스트가 지킴)
 - **seamless**: 스플래시 배경 = manifest `background_color`. OS 스플래시 → 인트로 색 점프 0.
-- **아이콘 비트**: 인트로 첫 프레임 = manifest 아이콘 → 인트로 이미지로 크로스페이드("두 번 켜지는 느낌" 방지).
-- **인트로 이미지 = .webp 우선 + .png 폴백.** 새 이미지 추가 시 webp 생성 + `vite.config.ts includeAssets` 등록.
-- **standalone 전용**: 브라우저 탭에선 인트로 미노출. 프리뷰 = `?intro=1` / `/mood?intro=mood`.
+- **아이콘 비트**: 인트로 첫 프레임 = manifest 아이콘에서 이어짐("두 번 켜지는 느낌" 방지). CocoTrip = 꽃 로고 `/icons/app-icon-*.png`. 머리글·알림·Control 앱이 쓰는 `/icons/icon-*.png`와 별개다.
+- **인트로 이미지 = .webp.** 새 이미지는 `vite.config.ts includeAssets` 등록. MOOD 사진은 .png 폴백, CocoTrip 꽃 그림(`flower-*.webp`)은 못 받으면 아이콘만 보이고 걷힌다.
+- **CocoTrip 오프닝 길이**: 3.0초 + 창 열림 0.5초(운영자 확정 2026-12-23). MOOD 는 사진만 1.2초.
+- **standalone 전용**: 브라우저 탭과 Control 앱(`/admin/`)에선 인트로 미노출. 프리뷰 = `?intro=1` / `/mood?intro=mood`.
 - **결제중 자동 리로드 금지**: PWAUpdatePrompt의 `isPaymentLikelyInProgress` 가드 제거 금지. 자동 업데이트는 콜드스타트 창 + idle 안에서만.
 
 ## signalAppReady (실제 구조 — `src/lib/appReady.ts`)

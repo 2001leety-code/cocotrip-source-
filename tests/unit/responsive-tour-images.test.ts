@@ -21,7 +21,7 @@ describe('responsive derivatives preserve existing source photographs', () => {
       ...Array.from(text('src/data/tours.ts').matchAll(/thumbnail: '([^']+)'/g), (match) => match[1]),
       ...Array.from(text('src/sections/home/homeCopy.ts').matchAll(/photo: '([^']+)'/g), (match) => match[1]),
       '/region-seoul.jpg', '/region-busan.webp', '/region-gyeongju.jpg', '/region-danyang.webp',
-      '/hero-banpo.webp', '/icons/icon-192.png',
+      '/hero-banpo.webp', '/brand/flower-mark-512.png',
     ];
     expect(paths.length).toBeGreaterThan(10);
     for (const path of paths) expect(Object.hasOwn(manifest.images, path), path).toBe(true);
@@ -112,7 +112,7 @@ describe('responsive derivatives preserve existing source photographs', () => {
   });
 
   it('keeps the shared Header logo independent of the complete tour photo manifest', () => {
-    expect(brandManifest.variants).toEqual(browserManifest.images['/icons/icon-192.png'].variants);
+    expect(brandManifest.variants).toEqual(browserManifest.images['/brand/flower-mark-512.png'].variants);
     expect(brandManifest.variants.map(({ width }) => width)).toEqual([32, 64, 96]);
     expect(RESPONSIVE_BRAND_MARK).toEqual({
       src: brandManifest.variants[0].src,
@@ -123,6 +123,21 @@ describe('responsive derivatives preserve existing source photographs', () => {
     const header = text('src/sections/Header.tsx');
     expect(header).toContain('RESPONSIVE_BRAND_MARK');
     expect(header).not.toContain('responsiveTourImage');
+  });
+
+  it('turns only the header flower, slowly, and never under reduced motion', () => {
+    expect(text('src/sections/Header.tsx')).toMatch(/RESPONSIVE_BRAND_MARK\}[^>]*className="brand-bloom h-8 w-8"/);
+    expect(text('src/sections/Footer.tsx')).not.toContain('brand-bloom');
+    const css = text('src/index.css');
+    expect(css).toContain('.brand-bloom { animation: brand-bloom 12s linear infinite; }');
+    expect(css).toMatch(/prefers-reduced-motion: reduce\) \{ \.brand-bloom \{ animation: none; \} \}/);
+  });
+
+  it('shows the flower mark, not the retired C icon, across the guest site', () => {
+    expect(text('src/lib/notFoundEditorial.js')).toContain(brandManifest.variants[2].src);
+    for (const path of ['src/sections/Header.tsx', 'src/sections/Footer.tsx', 'src/pages/CommunityPage.tsx', 'src/lib/notFoundEditorial.js']) {
+      expect(text(path), path).not.toContain('/icons/icon-192.png');
+    }
   });
 
   it('does not preload retired hero photos on every route or precache all responsive photos', () => {
@@ -148,7 +163,7 @@ describe('responsive image browser attributes', () => {
   });
 
   it('does not invent a larger derivative or read inherited object keys', () => {
-    const source = '/icons/icon-192.png';
+    const source = '/brand/flower-mark-512.png';
     expect(responsiveTourImage(source, '32px', 9999).src).toBe(manifest.images[source].variants.at(-1)?.src);
     expect(responsiveTourImage('__proto__', '32px')).toEqual({ src: '__proto__' });
   });
