@@ -11,6 +11,7 @@ const ADMIN_INBOX_URL = 'https://cocotripkr.com/admin/ai-center';
 // ponytail: per-instance memory, so N warm instances may each alert once per sender window. Move to Firestore if that gets noisy.
 const lastAlertAt = new Map();
 let lastMissedAlertAt = 0;
+let heldMissed = { unstarted: 0, nonPhoneSender: 0 };
 
 function response(status, code, counts = {}) {
   return Response.json({ ok: status === 200, code, ...counts }, {
@@ -41,20 +42,33 @@ export function buildWhatsAppInboxAlert({ created, replyDeadlineMs }) {
   ].join('\n');
 }
 
-/** Nothing was stored for these messages, so the operator only learns that someone wrote and could not be received. */
+/** Counts and fixed sentences only. discord-safe-text.js lists the same labels and sentences: change both together. */
 export function buildWhatsAppMissedAlert({ unstarted, nonPhoneSender }) {
   return [
-    ...(unstarted ? [`WhatsApp 상담 시작 없이 온 글 ${unstarted}건`] : []),
-    ...(nonPhoneSender ? [`WhatsApp 전화번호 없이 사용자 이름으로 온 글 ${nonPhoneSender}건`] : []),
-    '글과 보낸 사람은 저장하지 않았고, 답장할 수 없습니다.',
+    ...(unstarted ? [`WhatsApp 받지 못한 글 ${unstarted}건`, '상담 중이 아닐 때 왔거나 시작 글과 동시에 온 글입니다.'] : []),
+    ...(nonPhoneSender ? [`WhatsApp 사용자 이름으로 온 글 ${nonPhoneSender}건`, '전화번호가 없어 받을 수 없는 글입니다.'] : []),
+    '저장하지 않아서 내용을 볼 수 없고 답장할 수 없습니다.',
   ].join('\n');
 }
 
-/** At most one per 10 minutes per instance, so a chatty sender cannot flood the operator. */
+/** At most one per 10 minutes per instance. Counts held back meanwhile go into the next alert; a failed alert gives its counts back. */
 async function alertMissed({ missed, nowMs, notify }) {
+  heldMissed.unstarted += missed.unstarted;
+  heldMissed.nonPhoneSender += missed.nonPhoneSender;
   if (nowMs - lastMissedAlertAt < ALERT_REPEAT_MS) return;
-  await notify(buildWhatsAppMissedAlert(missed));
+  const sending = heldMissed;
+  const previousAlertAt = lastMissedAlertAt;
+  heldMissed = { unstarted: 0, nonPhoneSender: 0 };
   lastMissedAlertAt = nowMs;
+  try {
+    const receipt = await notify(buildWhatsAppMissedAlert(sending));
+    if (receipt?.ok === false) throw new Error('MISSED_ALERT_FAILED');
+  } catch (error) {
+    heldMissed.unstarted += sending.unstarted;
+    heldMissed.nonPhoneSender += sending.nonPhoneSender;
+    lastMissedAlertAt = previousAlertAt;
+    throw error;
+  }
 }
 
 async function notifyOperatorDefault(text) {

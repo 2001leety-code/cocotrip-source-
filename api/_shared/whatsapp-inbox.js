@@ -141,7 +141,8 @@ export function extractWhatsAppInboxMessages(payload, { config, wabaId, nowMs })
         inspected += 1;
         if (inspected > MAX_BATCH_MESSAGES) throw inputError('BATCH_TOO_LARGE');
         // Username-only (BSUID) senders are still dropped; count them so the operator hears of the loss. Never log text or ids.
-        if (incoming && !validSupportSender(incoming.from)) nonPhoneSender += 1;
+        if (incoming && !validSupportSender(incoming.from) && !['system', 'reaction'].includes(incoming.type)
+          && !(incoming.echo || incoming.is_echo || incoming.history || incoming.is_history)) nonPhoneSender += 1;
         if (!incoming || typeof incoming.timestamp !== 'string' || !/^\d{1,16}$/.test(incoming.timestamp)
           || !validSupportSender(incoming.from) || !validSupportMessageId(incoming.id)
           || incoming.echo || incoming.is_echo || incoming.history || incoming.is_history) { ignored += 1; continue; }
