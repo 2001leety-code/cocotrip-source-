@@ -28,7 +28,9 @@ export function savedDietPrefsForRevision(input: unknown): string[] | undefined 
   );
   // Both saved spellings, de-duplicated: the legacy URL param read `dietary` (else `dietPrefs`), the pre-fix
   // snapshot read camel `dietPrefs`, so reading both can only carry more, never drop a value either route carried.
-  const saved = [...new Set([...strs(inp.dietary), ...strs(inp.dietPrefs)])];
+  // 2026-12-23: a plan saved before it finished keeps them only inside planner_intent_v1.
+  const intent = (inp.planner_intent_v1 && typeof inp.planner_intent_v1 === 'object' ? inp.planner_intent_v1 : {}) as Record<string, unknown>;
+  const saved = [...new Set([...strs(inp.dietary), ...strs(inp.dietPrefs), ...strs(intent.foodStyles), ...strs(intent.dietaryRestrictions)])];
   const kept = saved.filter((v) => !shownAsSafetyChip.has(v.trim().toLowerCase()));
   return kept.length ? kept : undefined;
 }

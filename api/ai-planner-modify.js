@@ -38,7 +38,7 @@ import { backfillStopEndTimes, applyArrivalRestNote, applyDepartureMealNote } fr
 import { stripDepartureMealExemptionIfMealAdded } from '../src/lib/departureMealNote.js';
 import { validatePatternStructure, arrivalRestDayCityKey, mealWindowsFromRequest } from './_ai_core/responseValidator.js';
 import { arrivalRestDayInfo, resolveTourEndTime } from './_ai_core/constants.js';
-import { foodStylesForDiet } from './_shared/diet-dishes.js';
+import { savedPlanDiets } from './_shared/diet-dishes.js';
 import { normalizeRevisits, applyRevisitNotes, clearReplacedLegs, applyFoodRowToStop, safetyDiets } from './_ai_core/revisitPolicy.js';
 import { runDuplicateStopGate } from './_ai_core/finalItineraryGate.js';
 
@@ -275,7 +275,9 @@ export function checkDietary(stop, dietPrefs) {
   if (dietCritical.length === 0) return { ok: true };
   const tags = dietaryTagsOf(stop); // r.tag(문자열) + dietary_tags(배열) 둘 다 — SAFETY
   for (const d of dietCritical) {
-    if (!tags.includes(String(d).toLowerCase())) {
+    const need = String(d).toLowerCase();
+    // 채식 손님은 비건 식당도 된다(dietaryEvidenceFor 와 같은 규칙) — 반대는 안 된다.
+    if (!tags.includes(need) && !(need === 'vegetarian' && tags.includes('vegan'))) {
       return { ok: false, missing: d };
     }
   }
@@ -676,10 +678,8 @@ export default async function handler(req, res) {
 
     // ── snapshot for rollback
     const originalDaysJson = JSON.stringify(itinerary.days);
-    const savedDietPrefs = Array.isArray(planData.input?.dietary)
-      ? planData.input.dietary
-      : (Array.isArray(planData.input?.dietPrefs) ? planData.input.dietPrefs : []);
-    const dietPrefs = foodStylesForDiet(savedDietPrefs, savedDietPrefs); // 옛 일정에 함께 저장된 못 먹는 음식 종류는 뺀다(2026-12-23)
+    // SAFETY (2026-12-23): 저장된 식이는 여러 칸에 나뉘어 있다 — 모두 모아 식당 검색부터 저장 직전 검사까지 같은 값을 쓴다.
+    const dietPrefs = savedPlanDiets(planData.input);
     // language already declared above for P130 logging — reuse.
     const area = String(planData.input?.area || '').trim() || (Array.isArray(planData.input?.regions) ? planData.input.regions[0] : '') || '';
     const city = String(area).split('_')[0].toLowerCase();
@@ -806,6 +806,15 @@ export default async function handler(req, res) {
       const revisitCtx = { foodIndex, dietary: dietPrefs, language, avoidStopNames: Array.isArray(planData.planner_intent_v1?.revision?.avoidStopNames) ? planData.planner_intent_v1.revision.avoidStopNames : [] };
       const { changes } = normalizeRevisits(itinerary, revisitCtx, { mode: 'replace' });
       clearReplacedLegs(itinerary, changes);
+      // SAFETY (2026-12-23): 저장 직전 마지막 확인 — 이번 수정으로 새로 들어온 식당은 모두 손님의 식이 제한을 지켜야 한다.
+      const before = new Set(JSON.parse(originalDaysJson).flatMap((d) => (d.stops || []).filter((s) => s.category === 'food').map((s) => s.name)));
+      const unsafe = itinerary.days.flatMap((d) => (d.stops || []).filter((s) => s.category === 'food' && !before.has(s.name)))
+        .map((s) => checkDietary(s, dietPrefs)).find((r) => !r.ok);
+      if (unsafe) {
+        try { itinerary.days = JSON.parse(originalDaysJson); } catch {}
+        res.writeHead(422, JSON_CORS);
+        return res.end(JSON.stringify(_err(`Dietary preference (${unsafe.missing}) not met — request rejected.`, 'DIETARY_UNSATISFIED')));
+      }
       applyRevisitNotes(itinerary, { language });
       const dupGate = runDuplicateStopGate(itinerary, revisitCtx);
       if (!dupGate.ok) {

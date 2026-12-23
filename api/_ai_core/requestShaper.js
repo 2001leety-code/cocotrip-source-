@@ -14,7 +14,7 @@ import { inferDepartureAirport } from './airportInference.js';
 import { selectVehicle } from './vehicleAndPrice.js';
 import { normalizePlannerIntentV1 } from '../_shared/plannerIntentV1.js';
 import { sanitizeMustVisitPlaces } from '../_shared/mustVisitPlaces.js';
-import { dishesForDiet, foodStylesForDiet } from '../_shared/diet-dishes.js';
+import { dishesForDiet, foodStylesForDiet, safetyDietName, splitDiets } from '../_shared/diet-dishes.js';
 
 export function shapeRequest(body, authenticatedEmail, guestCheckoutAllowed = false, authenticatedUid = null) {
   // ── 입력 파싱 ──────────────────────────────────────────────────────────
@@ -165,12 +165,14 @@ export function shapeRequest(body, authenticatedEmail, guestCheckoutAllowed = fa
   // 2026-08-24 (security): canonical dietaryRestrictions must also be whitelisted through DIETARY_RESTRICTION_VALUES.
   // Precedence: canonical (even empty array) wins over legacy allergies. Only fall back to filtered
   // legacy when canonical is absent.
-  const dietaryRestrictions = Array.isArray(body.dietaryRestrictions)
-    ? body.dietaryRestrictions.filter((v) => DIETARY_RESTRICTION_VALUES.has(v))
+  const statedRestrictions = Array.isArray(body.dietaryRestrictions)
+    ? body.dietaryRestrictions.map(safetyDietName).filter(Boolean) // 'vegan' 처럼 소문자로 와도 버리지 않는다
     : legacyAllergies;
   // 못 먹는 음식 종류(비건·채식의 해산물·고기)는 여기서 뺀다 — 옛 화면·옛 링크가 보낸 값 포함(2026-12-23).
   //   'Vegan' 같은 식이 값은 그대로 남아 결제 지문(prepay-coverage diets)은 바뀌지 않는다. 옛 요청은 식이를 dietPrefs 로 보낸다.
   const rawDietPrefs = Array.isArray(body.dietPrefs) ? body.dietPrefs : [];
+  // 취향 칸에만 있던 식이는 정식 칸에도 넣는다 — 저장·다시 만들기·수정이 정식 칸을 읽는다(두 칸을 합친 값 = 결제 지문은 그대로).
+  const { dietaryRestrictions } = splitDiets(rawDietPrefs, statedRestrictions);
   const allDiets = [...rawDietPrefs, ...dietaryRestrictions];
   const dietPrefs = foodStylesForDiet(rawDietPrefs, allDiets);
   const priceRange = body.priceRange || 'Any';

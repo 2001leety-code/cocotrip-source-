@@ -46,3 +46,45 @@ export const dishesForDiet = (dishes, diets) => dishes.filter((dish) => !dishBlo
 
 /** @param {string[]} styles @param {unknown} diets @returns {string[]} */
 export const foodStylesForDiet = (styles, diets) => styles.filter((style) => !foodStyleBlockedByDiet(style, diets));
+
+// ── 식이 제한 읽기 (2026-12-23) ─────────────────────────────────────────────
+// 할랄·비건·채식은 두 칸에 나뉘어 올 수 있다: 정식 칸(dietaryRestrictions)과 음식 취향 칸(dietPrefs / 저장된
+//   dietary). 한 칸만 읽은 곳마다 제한이 조용히 사라졌다 → 읽는 곳은 모두 아래 두 함수를 쓴다.
+const SAFETY_DIET_NAMES = ['Halal', 'Vegan', 'Vegetarian'];
+
+/** @param {unknown} value @returns {string} 'Halal' | 'Vegan' | 'Vegetarian', 그 밖은 '' */
+export const safetyDietName = (value) => {
+  const text = String(value || '').trim().toLowerCase();
+  return SAFETY_DIET_NAMES.find((name) => name.toLowerCase() === text) || '';
+};
+
+/**
+ * 어느 칸에 적혀 있든 식이 제한은 정식 칸으로 모으고, 음식 취향 칸에는 먹을 수 있는 취향만 남긴다.
+ * @param {unknown} foodStyles 음식 취향 칸
+ * @param {unknown} restrictions 정식 식이 칸
+ * @returns {{ foodStyles: string[], dietaryRestrictions: string[] }}
+ */
+export function splitDiets(foodStyles, restrictions) {
+  const texts = (list) => (Array.isArray(list) ? list.filter((v) => typeof v === 'string') : []);
+  const styles = texts(foodStyles);
+  const dietaryRestrictions = [...new Set([...texts(restrictions), ...styles].map(safetyDietName).filter(Boolean))];
+  return { foodStyles: foodStylesForDiet(styles.filter((v) => !safetyDietName(v)), dietaryRestrictions), dietaryRestrictions };
+}
+
+/**
+ * 저장된 일정(plan.input)의 식이 — 저장 시기마다 칸이 달라 모두 읽는다. 식이 제한이 앞, 먹을 수 있는 취향이 뒤.
+ * `allergies` 는 2026-08-24 이전 이름이라 정식 칸이 없을 때만 본다(정식 칸이 비어 있으면 손님이 지운 것).
+ * @param {unknown} input
+ * @returns {string[]}
+ */
+export function savedPlanDiets(input) {
+  /** @type {Record<string, any>} */
+  const inp = input && typeof input === 'object' ? input : {};
+  const intent = inp.planner_intent_v1 && typeof inp.planner_intent_v1 === 'object' ? inp.planner_intent_v1 : {};
+  const list = (v) => (Array.isArray(v) ? v : []);
+  const { foodStyles, dietaryRestrictions } = splitDiets(
+    [...list(inp.dietary), ...list(inp.dietPrefs), ...list(intent.foodStyles)],
+    [...(Array.isArray(inp.dietaryRestrictions) ? inp.dietaryRestrictions : list(inp.allergies)), ...list(intent.dietaryRestrictions)],
+  );
+  return [...dietaryRestrictions, ...new Set(foodStyles)];
+}

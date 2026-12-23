@@ -186,7 +186,7 @@ export function matchesCuisinePrefs(item, dietPrefs) {
   if (!dietPrefs || dietPrefs.length === 0) return true;
 
   // If only Vegan or Halal selected, tag-based filtering handles it
-  const cuisinePrefs = dietPrefs.filter(p => !['Vegan', 'Halal'].includes(p));
+  const cuisinePrefs = dietPrefs.filter(p => !['Vegan', 'Halal', 'Vegetarian'].includes(p));
   if (cuisinePrefs.length === 0) return true;
 
   const name = (item.name || '').toLowerCase();

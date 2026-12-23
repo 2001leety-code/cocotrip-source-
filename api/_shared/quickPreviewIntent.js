@@ -1,4 +1,4 @@
-import { dishesForDiet, foodStylesForDiet } from './diet-dishes.js';
+import { dishesForDiet, splitDiets } from './diet-dishes.js';
 
 /**
  * Normalizes an /api/ai-planner-quick request body into the fields that
@@ -52,10 +52,11 @@ export function normalizeQuickPreviewIntent(rawBody) {
     // Legacy fallback only when canonical key is absent
     dietaryRestrictions = b.allergies.slice(0, 5).filter((a) => /^(halal|vegan|vegetarian)$/i.test(String(a || '')));
   }
-  dietaryRestrictions = [...new Set(dietaryRestrictions)];
   const rawDietPrefs = Array.isArray(b.dietPrefs) ? b.dietPrefs.slice(0, 10) : [];
-  const allDiets = [...rawDietPrefs, ...dietaryRestrictions];
-  const dietPrefs = foodStylesForDiet(rawDietPrefs, allDiets);
+  // An old link can carry Vegan among the food styles — the preview's strict restaurant check reads dietaryRestrictions only (2026-12-23).
+  const split = splitDiets(rawDietPrefs, dietaryRestrictions);
+  dietaryRestrictions = split.dietaryRestrictions;
+  const dietPrefs = split.foodStyles;
 
   const luggage = b.luggage && typeof b.luggage === 'object' ? b.luggage : null;
   const luggageTotal = luggage
@@ -110,7 +111,7 @@ export function normalizeQuickPreviewIntent(rawBody) {
     dietaryRestrictions,
     priceRange: b.priceRange || 'Any',
     spiceLevel: b.spiceLevel || '',
-    bucketDishes: Array.isArray(b.bucketDishes) ? dishesForDiet(b.bucketDishes, allDiets).slice(0, 20) : [],
+    bucketDishes: Array.isArray(b.bucketDishes) ? dishesForDiet(b.bucketDishes, dietaryRestrictions).slice(0, 20) : [],
     // length-capped, not run through _food_helper's structured-field allowlist —
     // this only ever reaches a narrative Gemini prompt, never a DB matcher or a
     // persisted plan, so the blast radius of a prompt-injection attempt here is
