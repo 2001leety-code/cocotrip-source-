@@ -24,10 +24,11 @@
  * 3. 완료/명시 reset: clearWizardSnapshot('<type>')
  */
 import { useEffect } from 'react';
+import { TRIP_MAX_AGE_MS } from '@/lib/tripExpiry';
 
 const DEBOUNCE_MS = 500;
 const STORAGE_PREFIX = 'cocotrip:wizard:';
-const STALE_MS = 24 * 60 * 60 * 1000; // 24h
+const STALE_MS = TRIP_MAX_AGE_MS; // 24h
 
 export interface WizardSnapshot<T> {
   values: T;       // wizard state (각 wizard 마다 다름 — Record<string, unknown> 권장)
@@ -85,6 +86,11 @@ function sweepStaleWizardSnapshots(keepType: string): number {
   return removed;
 }
 
+/** 앱을 열 때 한 번: 기한이 지난 저장본을 지운다 — 그 화면을 다시 열지 않으면 아무도 지우지 않아 기기에 계속 남았다. */
+export function clearExpiredWizardSnapshots(): void {
+  sweepStaleWizardSnapshots('');
+}
+
 /**
  * setItem with quota-recovery: on QuotaExceeded, sweep stale wizard
  * snapshots once and retry. On second failure (real quota pressure
@@ -122,22 +128,80 @@ function safeWizardSetItem(type: string, payload: string): { ok: boolean; reason
  * Wizard state 변경마다 debounced localStorage 저장.
  * - 500ms 동안 추가 변경이 없으면 그제서야 write.
  * - 컴포넌트 unmount 시 pending timer cleanup (write 안 됨 — 직전 저장이 가장 최신).
+ * - changedAt = 손님이 마지막으로 손댄 때. 넘기면 그 시각으로 저장한다(안 넘기면 저장하는 때 — 플래너·투어).
+ * - enabled=false 면 저장하지 않는다 (손님이 아직 아무것도 안 고른 화면 — 차터, 2026-12-23).
+ * - own 을 넘기면 다른 탭의 저장본을 덮지 않는다(saveOwnSnapshot).
  */
 export function useWizardPersistence<T>(
   type: string,
   values: T,
   step: number,
+  enabled: boolean = true,
+  changedAt?: number,
+  own?: { current: OwnSnapshot },
 ): void {
   useEffect(() => {
-    const t = window.setTimeout(() => saveWizardSnapshot(type, values, step), DEBOUNCE_MS);
+    if (!enabled) return;
+    const t = window.setTimeout(() => {
+      if (own) saveOwnSnapshot(type, values, step, changedAt, own.current);
+      else saveWizardSnapshot(type, values, step, changedAt);
+    }, DEBOUNCE_MS);
     return () => window.clearTimeout(t);
-  }, [type, values, step]);
+  }, [type, values, step, enabled, changedAt, own]);
 }
 
-/** 바로 저장(디바운스 없음). 페이지를 곧 새로 불러야 할 때 입력을 남기는 용도(2026-12-14 추정가 동의 판 갱신). */
-export function saveWizardSnapshot<T>(type: string, values: T, step: number): void {
+/** 비움·꺼짐·0 은 고르지 않은 것과 같다 → 빼고 견준다. */
+const valuesKey = (values: unknown): string => JSON.stringify(values, (_key, v: unknown) => v || undefined);
+
+/** 이 화면이 마지막으로 쓰거나 이어받은 저장본(raw)과 그때의 값(values), 마지막으로 저장하려 할 때의 손댄 때(ts). 저장본 자리는 하나라, 두 탭이 같은 자리를 쓴다. */
+export interface OwnSnapshot { raw: string | null; values: string; ts?: number }
+
+function rawSnapshot(type: string): string | null {
+  try { return localStorage.getItem(STORAGE_PREFIX + type); } catch { return null; }
+}
+
+/** 지금 저장된 것을 이 화면의 것으로 삼는다. values = 화면이 지금 들고 있는 값. */
+export function ownSnapshot<T>(type: string, values: T, stored: boolean): OwnSnapshot {
+  return { raw: stored ? rawSnapshot(type) : null, values: valuesKey(values) };
+}
+
+/** 저장본을 마지막으로 손댄 때. 지금보다 뒤로 찍힌 것은 시계가 앞서 있던 때의 것이라 0. */
+function storedAt(raw: string): number {
   try {
-    const snap: WizardSnapshot<T> = { values, step, ts: Date.now() };
+    const ts = (JSON.parse(raw) as { ts?: number }).ts || 0;
+    return ts <= Date.now() ? ts : 0;
+  } catch { return 0; }
+}
+
+/**
+ * 저장하되, 그 사이 다른 탭이 새로 쓰거나 지웠으면("새로 시작", 결제로 넘어감) 그보다 나중에 이 화면에서 손대 값을 바꿨을 때만 쓴다(2026-12-23 차터).
+ * 오래된 탭에서 단계만 옮기거나, 저장되지 않는 칸(전화번호 등)만 건드리거나, 화면이 저절로 값을 채워서는 다른 탭에서 나중에 고른 일정이 사라지거나 지운 일정이 되살아나지 않는다.
+ */
+export function saveOwnSnapshot<T>(type: string, values: T, step: number, ts: number | undefined, own: OwnSnapshot): void {
+  const raw = rawSnapshot(type);
+  const json = valuesKey(values);
+  const same = json === own.values || (ts !== undefined && ts === own.ts); // 값이 달라졌어도 그 사이 손댄 적이 없으면 화면이 저절로 바꾼 것이다
+  own.values = json;
+  own.ts = ts;
+  if (raw !== own.raw && (same || (raw !== null && ts !== undefined && storedAt(raw) > ts))) return;
+  saveWizardSnapshot(type, values, step, ts);
+  own.raw = rawSnapshot(type);
+}
+
+/** 이 화면의 저장본만 지운다 — 다른 탭이 새로 써 둔 것은 남긴다. */
+export function clearOwnSnapshot(type: string, own: OwnSnapshot): void {
+  if (rawSnapshot(type) !== own.raw) return;
+  clearWizardSnapshot(type);
+  own.raw = null;
+}
+
+/**
+ * 바로 저장(디바운스 없음). 페이지를 곧 새로 불러야 할 때 입력을 남기는 용도(2026-12-14 추정가 동의 판 갱신).
+ * ts = 저장 시각. 있던 저장본을 고쳐 쓸 때는 원래 시각을 넘긴다 — 24시간 보관이 늘어나지 않게.
+ */
+export function saveWizardSnapshot<T>(type: string, values: T, step: number, ts: number = Date.now()): void {
+  try {
+    const snap: WizardSnapshot<T> = { values, step, ts };
     safeWizardSetItem(type, JSON.stringify(snap));
   } catch { /* JSON.stringify failure (cycle / BigInt) — silent */ }
 }

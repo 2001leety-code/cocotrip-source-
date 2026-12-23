@@ -187,9 +187,10 @@ describe('single checkout uses the same pickup place as the cart', () => {
   it('both PayPal buttons and the WhatsApp text call it', () => {
     const page = readFileSync('src/pages/CharterNewPage.tsx', 'utf8');
     expect(page.split('pickupLocation={charterPickupPlace(state)}')).toHaveLength(3);
-    expect(page).toContain("출발: ${charterPickupPlace(state) || '-'}");
+    // 2026-12-23: 왓츠앱 글은 링크 주소에 실린다 → 같은 장소를 지역 이름으로 바꿔 싣는다(적은 주소는 싣지 않는다).
+    expect(page).toContain('출발: ${quotePlace(charterPickupPlace(state), state.origin)}');
     expect(page.split('dropoffLocation={charterDropoffPlace(state)}')).toHaveLength(3);
-    expect(page).toContain("목적지: ${charterDropoffPlace(state) || '-'}");
+    expect(page).toContain('목적지: ${quotePlace(charterDropoffPlace(state), state.destinationKey)}');
     expect(page).not.toMatch(/pickupLocation=\{state\.origin\b/);
   });
 });
