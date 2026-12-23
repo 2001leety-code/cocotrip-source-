@@ -7,11 +7,10 @@ import {
   query,
   where,
   doc,
-  updateDoc,
-  deleteDoc,
   addDoc,
   setDoc,
   getDocs,
+  runTransaction,
   serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
@@ -22,6 +21,7 @@ import { prettyProductLabel } from '@/lib/productLabel';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { joinLive, watchFresh, type LiveState } from '@/lib/watchFresh';
+import { adminErrorText } from '@/lib/adminErrorText';
 
 // --- Types ---
 type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'blocked';
@@ -224,6 +224,28 @@ const NEXT_STATUSES: Record<BookingStatus, { to: BookingStatus; label: string }[
   blocked: [],
 };
 
+/**
+ * 화면에 보이던 그대로일 때만 바꾸거나 지운다. 끊긴 화면은 옛 상태를 계속 보여 주고, 그때 누른 삭제는
+ * 다시 연결되는 순간 그 사이에 되살린 예약에도 들어간다. 트랜잭션은 서버를 먼저 읽고, 연결이 없으면 실패한다.
+ */
+class ChangedElsewhere extends Error {}
+async function writeIfUnchanged(item: Booking, change: { adminStatus: BookingStatus } | 'delete') {
+  const ref = doc(db, item.collectionName, item.id);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new ChangedElsewhere();
+    const now = item.collectionName === 'calendar_blocks'
+      ? mapFirestoreToBlock(item.id, snap.data() as FirestoreBlock)
+      : mapFirestoreToBooking(item.id, snap.data() as FirestoreBooking);
+    if (now.status !== item.status || now.date !== item.date) throw new ChangedElsewhere();
+    if (change === 'delete') tx.delete(ref);
+    else tx.update(ref, { ...change, updatedAt: serverTimestamp() });
+  });
+}
+const writeFailText = (err: unknown) => (err instanceof ChangedElsewhere
+  ? '그 사이 다른 곳에서 바뀐 일정이라 그대로 두었습니다. 지금 상태를 확인하고 다시 눌러 주세요.'
+  : `바꾸지 못했습니다. ${adminErrorText(err, '다시 시도해 주세요.')}`);
+
 export default function AdminCalendar() {
   const { user } = useAuth();
   // 오늘은 항상 한국 날짜다. toISOString() 은 UTC 라 아침 9시 전에는 어제를 오늘로 보여 줬다.
@@ -373,6 +395,7 @@ export default function AdminCalendar() {
     [drivers],
   );
 
+  const liveOf = (item: Booking) => (item.collectionName === 'calendar_blocks' ? blocksLive : bookingsLive);
   const allItems = useMemo(() => [...bookings, ...blocks], [bookings, blocks]);
 
   // 보고 있는 달의 일정. 이번 달이면 지난 날은 빼고 오늘부터 보인다.
@@ -394,19 +417,16 @@ export default function AdminCalendar() {
     setIsDrawerOpen(true);
   };
 
-  const handleStatusChange = async (bookingId: string, currentStatus: BookingStatus, nextStatus: BookingStatus) => {
+  const handleStatusChange = async (item: Booking, nextStatus: BookingStatus) => {
     // 폰에서 스치기만 해도 바뀌지 않도록 모든 단계에서 한 번 묻는다.
     const note = nextStatus === 'cancelled' ? "\n\n달력 표시만 바뀝니다. 환불과 손님 안내는 '모든 예약' 화면에서 따로 해야 합니다." : '';
-    if (!confirm(`[${STATUS_LABELS[currentStatus]}]에서 [${STATUS_LABELS[nextStatus]}]로 바꿀까요?${note}`)) return;
+    if (!confirm(`[${STATUS_LABELS[item.status]}]에서 [${STATUS_LABELS[nextStatus]}]로 바꿀까요?${note}`)) return;
 
     try {
-      await updateDoc(doc(db, 'bookings', bookingId), {
-        adminStatus: nextStatus,
-        updatedAt: serverTimestamp(),
-      });
+      await writeIfUnchanged(item, { adminStatus: nextStatus });
     } catch (err) {
       console.error('[AdminCalendar] status update failed:', err);
-      alert('상태 변경 실패: ' + (err instanceof Error ? err.message : 'unknown'));
+      alert(writeFailText(err));
     }
   };
 
@@ -475,10 +495,10 @@ export default function AdminCalendar() {
       : `${item.date} ${item.tourName} (${item.customer}) 예약 기록을 완전히 지울까요?\n\n되돌릴 수 없고, 환불이나 손님 안내는 되지 않습니다. 달력에서 취소로만 표시하려면 [취소로 바꾸기]를 누르세요.`;
     if (!confirm(question)) return;
     try {
-      await deleteDoc(doc(db, item.collectionName, item.id));
+      await writeIfUnchanged(item, 'delete');
     } catch (err) {
       console.error('[AdminCalendar] delete failed:', err);
-      alert('삭제 실패: ' + (err instanceof Error ? err.message : 'unknown'));
+      alert(writeFailText(err));
     }
   };
 
@@ -871,19 +891,24 @@ export default function AdminCalendar() {
                           {NEXT_STATUSES[booking.status].map(({ to, label }) => (
                             <button
                               key={to}
-                              onClick={() => handleStatusChange(booking.id, booking.status, to)}
-                              className="flex-1 whitespace-nowrap px-3 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm font-medium transition-colors text-white min-h-[44px]"
+                              onClick={() => handleStatusChange(booking, to)}
+                              disabled={liveOf(booking) !== 'live'}
+                              className="flex-1 whitespace-nowrap px-3 py-2 bg-gray-800 hover:bg-gray-700 disabled:opacity-40 rounded-lg text-sm font-medium transition-colors text-white min-h-[44px]"
                             >
                               {label}
                             </button>
                           ))}
                           <button
                             onClick={() => handleDelete(booking)}
-                            className="flex-1 whitespace-nowrap px-3 py-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-lg text-sm font-medium transition-colors border border-red-500/20 min-h-[44px]"
+                            disabled={liveOf(booking) !== 'live'}
+                            className="flex-1 whitespace-nowrap px-3 py-2 bg-red-500/10 hover:bg-red-500/20 disabled:opacity-40 text-red-400 rounded-lg text-sm font-medium transition-colors border border-red-500/20 min-h-[44px]"
                           >
                             일정 삭제
                           </button>
                         </div>
+                        {liveOf(booking) !== 'live' && (
+                          <p className="text-[13px] leading-5 text-slate-300">서버와 연결을 확인하는 동안은 바꾸거나 지울 수 없습니다.</p>
+                        )}
                       </div>
                     </div>
                   ))
