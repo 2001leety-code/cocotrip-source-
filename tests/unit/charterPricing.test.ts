@@ -563,7 +563,7 @@ describe('B-CHT10 — PayPal 4 공항 확대 (Staria payable=true)', () => {
     expect(resolved.priceKRW).toBe(140000); // 107,000 + 캡틴 33,000
   });
 
-  it('CJU + jeju-metro + Staria → payable=true (₩167,000 = 134,000 + 캡틴 33,000)', () => {
+  it('CJU + jeju-metro + Staria → payable=true (₩105,800 = 72,800 + 캡틴 33,000)', () => {
     const resolved = resolveProductType({
       ...baseState,
       vehicle: 'staria',
@@ -572,7 +572,7 @@ describe('B-CHT10 — PayPal 4 공항 확대 (Staria payable=true)', () => {
       destinationKey: 'jeju-metro',
     });
     expect(resolved.payable).toBe(true);
-    expect(resolved.priceKRW).toBe(167000); // 134,000 + 캡틴 33,000
+    expect(resolved.priceKRW).toBe(105800); // 72,800 + 캡틴 33,000
   });
 
   it('ICN + seoul-central + Staria → ₩164,000 (131,000 + 캡틴 33,000)', () => {

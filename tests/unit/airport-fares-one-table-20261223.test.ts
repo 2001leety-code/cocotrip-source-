@@ -48,10 +48,18 @@ describe('같은 길의 공항 요금은 하나다', () => {
     }
   });
 
-  it('운영자가 정한 값(2026-12-23, 다른 업체 평균)과 달러 값', () => {
+  it('정한 값(2026-12-23: 인천과 김포는 다른 업체 평균, 제주는 그대로)과 달러 값', () => {
     const table = (web as unknown as { airport_transfer_prices: Record<string, { priceKRW: number; priceUSD: number }> }).airport_transfer_prices;
-    const set = { 'seoul-central': [131000, 97], 'gimpo-seoul-central': [107000, 79], 'gimpo-seoul-gangnam': [117000, 87], 'jeju-metro': [134000, 99], 'gangneung-sokcho': [364000, 270] };
+    const set = { 'seoul-central': [131000, 97], 'gimpo-seoul-central': [107000, 79], 'gimpo-seoul-gangnam': [117000, 87], 'jeju-metro': [72800, 54], 'gangneung-sokcho': [364000, 270] };
     for (const [key, [krw, usd]] of Object.entries(set)) expect([table[key].priceKRW, table[key].priceUSD], key).toEqual([krw, usd]);
+  });
+
+  it('서울 도심보다 싼 김포 출발 길이 없다 (더 먼데 싸면 안 된다)', () => {
+    const city = curatedStariaKRW('GMP', 'SEL_METRO')!;
+    for (const route of Object.keys((web as unknown as Spec).distance_matrix).filter((r) => r.startsWith('GMP→'))) {
+      expect(curatedStariaKRW('GMP', route.split('→')[1]), route).toBeGreaterThanOrEqual(city);
+    }
+    expect(curatedStariaKRW('GMP', 'SUWON')).toBe(117000);
   });
 
   it('챗봇 글의 공항 요금이 요금표와 같다', () => {

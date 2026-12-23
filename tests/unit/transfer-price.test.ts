@@ -68,8 +68,8 @@ describe('curatedStariaKRW — priceKRW 우선 ‖ 4-tier 폴백', () => {
   it('큐레이션 zone (priceKRW) 우선: ICN→강남 = 145,600', () => {
     expect(beCurated(SPEC, 'ICN', 'SEL_GANGNAM')).toBe(145_600);
   });
-  it('priceKRW 없는 경로 → 4-tier: GMP→SUWON(45km) = 104,000', () => {
-    expect(beCurated(SPEC, 'GMP', 'SUWON')).toBe(104_000); // 77,000 + 15×1,800
+  it('priceKRW 없는 경로 → 4-tier: CJU→SEOGWIPO(40km) = 95,000', () => {
+    expect(beCurated(SPEC, 'CJU', 'SEOGWIPO')).toBe(95_000); // 77,000 + 10×1,800
   });
   it('matrix 미존재 → null (협의)', () => {
     expect(beCurated(SPEC, 'ICN', 'VOID_CITY')).toBeNull();

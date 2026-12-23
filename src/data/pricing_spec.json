@@ -425,8 +425,8 @@
     "jeju-metro": {
       "name_ko": "제주 시내 (CJU 픽업)",
       "name_en": "Jeju Metro (CJU pickup)",
-      "priceKRW": 134000,
-      "priceUSD": 99,
+      "priceKRW": 72800,
+      "priceUSD": 54,
       "durationMin": 30
     }
   },
@@ -973,7 +973,9 @@
     },
     "GMP→SUWON": {
       "km": 45,
-      "hours": 1.1
+      "hours": 1.1,
+      "priceKRW": 117000,
+      "source": "airport_transfer"
     },
     "GMP→GAPYEONG": {
       "km": 85,
@@ -1048,7 +1050,7 @@
     "CJU→JEJU_METRO": {
       "km": 15,
       "hours": 0.4,
-      "priceKRW": 134000,
+      "priceKRW": 72800,
       "source": "airport_transfer"
     },
     "CJU→SEOGWIPO": {
