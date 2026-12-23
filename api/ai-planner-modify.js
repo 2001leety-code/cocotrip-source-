@@ -32,15 +32,12 @@ import {
   expandBlocksToItinerary,
   matchFoodPlaceholder,
   markReturnToAirport,
-  assertSightsOpen,
-  closedFoodStops,
-  blockCityKey,
 } from './_ai_core/blockMode.js';
 import { loadFoodIndex } from './_ai_core/geminiPipeline.js';
 import { backfillStopEndTimes, applyArrivalRestNote, applyDepartureMealNote } from './_ai_core/planPersister.js';
 import { stripDepartureMealExemptionIfMealAdded } from '../src/lib/departureMealNote.js';
 import { validatePatternStructure, arrivalRestDayCityKey, mealWindowsFromRequest } from './_ai_core/responseValidator.js';
-import { arrivalRestDayInfo, hhmmToMin, resolveTourEndTime } from './_ai_core/constants.js';
+import { arrivalRestDayInfo, resolveTourEndTime } from './_ai_core/constants.js';
 import { savedPlanDiets } from './_shared/diet-dishes.js';
 import { normalizeRevisits, applyRevisitNotes, clearReplacedLegs, applyFoodRowToStop, safetyDiets, keepCheckedFoodText, foodStopKeepsDiets, cityKeyOf } from './_ai_core/revisitPolicy.js';
 import { runDuplicateStopGate } from './_ai_core/finalItineraryGate.js';
@@ -287,27 +284,10 @@ export function checkDietary(stop, dietPrefs) {
   return { ok: true };
 }
 
-/** 날짜(YYYY-MM-DD)를 며칠 옮긴다. 일정의 startDate 는 1일차 날짜 그대로다(inclusive). */
-function shiftDate(date, days) {
-  const d = new Date(`${date}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
-/**
- * 여러 도시 여행이면 고치는 날의 도시, 아니면 플랜 도시. 첫 도시로 고정하면 제주 날에 서울 식당·코스가 들어간다(2026-12-23).
- * 플랜에 없는 도시 이름이면 지금처럼 플랜 도시를 쓴다.
- */
-export function cityOfDay(day, regions, planCity) {
-  const keys = (Array.isArray(regions) ? regions : []).map((r) => blockCityKey(r)).filter(Boolean);
-  const dayKey = blockCityKey(day?.city);
-  return new Set(keys).size > 1 && dayKey && keys.includes(dayKey) ? dayKey : planCity;
-}
-
 /**
  * block_swap — Day 의 모든 stops 를 새 block 의 stops 로 교체.
  */
-export async function applyBlockSwap({ itinerary, classified, dietPrefs, language, city, area, foodIndex, fetchBlocks = fetchAvailableBlocks }) {
+async function applyBlockSwap({ itinerary, classified, dietPrefs, language, city, area, foodIndex }) {
   const dayIndex = classified.target?.day_index;
   if (!dayIndex || dayIndex < 1) {
     return { ok: false, code: 'MISSING_DAY_INDEX', message: 'Specify a day index (e.g. "Day 2") to swap.' };
@@ -316,47 +296,28 @@ export async function applyBlockSwap({ itinerary, classified, dietPrefs, languag
     return { ok: false, code: 'INVALID_DAY', message: `Day ${dayIndex} does not exist in plan.` };
   }
   // 후보 blocks 가져오기 (city 의 city_day blocks)
-  const blocks = await fetchBlocks(adminDb, city, { dietaryRequired: dietPrefs });
+  const blocks = await fetchAvailableBlocks(adminDb, city, { dietaryRequired: dietPrefs });
   if (blocks.length === 0) {
     return { ok: false, code: 'NO_BLOCKS', message: `No alternative blocks available for ${city}.` };
   }
   // keyword 로 block 선택 — stop_name 에 zone keyword 들어있으면 우선 매칭.
   const keyword = String(classified.target?.stop_name || classified.target?.block_id || '').toLowerCase();
   let chosen = null;
-  let asked = false;
   if (keyword) {
     chosen = blocks.find((b) => String(b.zone || '').toLowerCase().includes(keyword)
       || String(b.theme || '').toLowerCase().includes(keyword)
       || String(b.id || '').toLowerCase().includes(keyword));
-    asked = Boolean(chosen);
   }
-  // 손님이 고른 코스가 있으면 그것만, 없으면 지금 코스와 다른 것부터(intensity 다양성) 차례로 본다.
-  const currentBlockId = itinerary.days[dayIndex - 1]?.source_block_id;
-  const others = blocks.filter((b) => b.id !== currentBlockId);
-  const candidates = asked ? [chosen] : (others.length > 0 ? others : blocks);
-  // 단일 day expand — 그날 날짜를 넘겨 쉬는 날·닫는 시각을 새 일정과 같은 기준으로 본다(2026-12-23). 걸리면 다음 코스.
-  const dayDate = String(itinerary.days[dayIndex - 1]?.date || '');
-  const startDate = /^\d{4}-\d{2}-\d{2}$/.test(dayDate) ? shiftDate(dayDate, 1 - dayIndex) : null;
-  let newDay = null;
-  let blockedBy = null;
-  for (const block of candidates) {
-    try {
-      const selections = { day_selections: [{ day: dayIndex, block_id: block.id, tweak_notes: classified.raw_text.slice(0, 200) }] };
-      const partial = expandBlocksToItinerary(selections, blocks, { durationDays: 1, dietPrefs, language, area, foodIndex, startDate });
-      assertSightsOpen(partial);
-      newDay = partial.days[0];
-      chosen = block;
-      break;
-    } catch (err) {
-      if (err?.code !== 'BLOCK_MODE_SIGHT_CLOSED' && err?.code !== 'BLOCK_MODE_DIETARY_UNSATISFIED') throw err;
-      blockedBy = blockedBy || err;
-    }
+  if (!chosen) {
+    // current day 와 다른 block 우선 (intensity 다양성).
+    const currentBlockId = itinerary.days[dayIndex - 1]?.source_block_id;
+    const diff = blocks.filter((b) => b.id !== currentBlockId);
+    chosen = diff[0] || blocks[0];
   }
-  if (!newDay && blockedBy) {
-    return blockedBy.code === 'BLOCK_MODE_SIGHT_CLOSED'
-      ? { ok: false, code: 'CLOSED_THAT_DAY', message: 'A place in that course is closed on that day. Please ask for another area or another day.' }
-      : { ok: false, code: 'DIETARY_UNSATISFIED', message: 'We could not find verified restaurants open that day for your dietary preference.' };
-  }
+  // 단일 day expand
+  const selections = { day_selections: [{ day: dayIndex, block_id: chosen.id, tweak_notes: classified.raw_text.slice(0, 200) }] };
+  const partial = expandBlocksToItinerary(selections, blocks, { durationDays: 1, dietPrefs, language, area, foodIndex });
+  const newDay = partial.days[0];
   if (!newDay) return { ok: false, code: 'EXPAND_FAILED', message: 'Block expansion failed.' };
   // preserve day.date / day.day from original.
   newDay.day = dayIndex;
@@ -413,9 +374,6 @@ export function applyStopSwap({ itinerary, classified, dietPrefs, foodIndex, are
   const placeholderStop = {
     placeholder: 'verified_lunch',
     preferred_dietary: [],
-    // 식이 손님에게 그날 그 시각에 쉬는 식당으로 바꾸지 않는다(식당 행에 적혀 있을 때만).
-    _date: day.date || null,
-    _minute: hhmmToMin(oldStop.start_time),
   };
   let matched = matchFoodPlaceholder(placeholderStop, foodIndex, area, dietPrefs);
   if (!matched) {
@@ -734,10 +692,8 @@ export default async function handler(req, res) {
 
     // ── apply mutator
     let mutResult;
-    const changedDay = itinerary.days[(classified.target?.day_index || 0) - 1];
-    const dayCity = cityOfDay(changedDay, planData.input?.regions, city);
     if (classified.intent === 'block_swap') {
-      mutResult = await applyBlockSwap({ itinerary, classified, dietPrefs, language, city: dayCity, area: dayCity === city ? area : dayCity, foodIndex });
+      mutResult = await applyBlockSwap({ itinerary, classified, dietPrefs, language, city, area, foodIndex });
     } else if (classified.intent === 'stop_swap') {
       mutResult = applyStopSwap({ itinerary, classified, dietPrefs, foodIndex, area: cityOfTarget(itinerary, classified) || city, language });
     } else if (classified.intent === 'stop_add') {
@@ -875,19 +831,6 @@ export default async function handler(req, res) {
           dupGate.code,
           { duplicates: dupGate.duplicates.slice(0, 5) },
         )));
-      }
-      // 식이 손님: 이번 수정(재방문 정리 포함)으로 새로 들어온 식당이 그 시각에 쉬면 저장하지 않는다. 원래 있던 칸은 보지 않는다.
-      //   같은 식당이라도 다른 시각으로 옮겨졌으면 다시 본다(점심 집이 저녁 칸으로 간 경우).
-      const placeAt = (s) => `${s.name}@${s.start_time}`;
-      const originalDays = JSON.parse(originalDaysJson);
-      const newlyClosed = safetyDiets(dietPrefs).length === 0 ? [] : itinerary.days.flatMap((day, i) => {
-        const had = new Set((originalDays[i]?.stops || []).map(placeAt));
-        return closedFoodStops(day, foodIndex).filter((s) => !had.has(placeAt(s)));
-      });
-      if (newlyClosed.length > 0) {
-        itinerary.days = originalDays;
-        res.writeHead(422, JSON_CORS);
-        return res.end(JSON.stringify(_err('No verified restaurant is open at that time — request rejected.', 'RESTAURANT_CLOSED')));
       }
     }
 
