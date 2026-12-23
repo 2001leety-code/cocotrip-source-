@@ -8,8 +8,8 @@
  *   - 수락 전: 날짜·시간·인원·지역 이름만(운영자 2026-12-23 "지역명은 있어야 돼"). 손님 이름·연락처·호텔·메모는 응답에 넣지 않는다.
  *   - 답(수락·거절)은 그 기사님만: 링크를 다른 기사님께 잘못 보내도 배정과 손님 정보가 넘어가지 않게 본인 휴대폰 번호 전체를 맞춰 본다(뒤 4자리는 다른 기사님과 겹칠 수 있다).
  *     번호는 저장하지 않고 링크 열쇠와 섞은 해시만 둔다(열쇠가 없으면 되짚을 수 없다). 다섯 번 틀리면 잠근다.
- *   - 수락 뒤: 수락한 폰에서만 운행 정보가 보인다(폰이 만든 열쇠의 해시를 수락할 때 묶는다). 손님이 적은 글은 운영자가 링크를 만들며 확인한 것만 보인다(driver-guest-text.js).
- *   - 여러 날 운행의 마지막 날은 운영자가 링크를 만들 때 정한다. 메모 글로 열람·보관 기한이 늘어나지 않는다.
+ *   - 수락 뒤: 손님 정보는 guest 물음의 답에만 있고, 물을 때마다 그 순간의 배차를 다시 본다. 수락한 폰에서만 보인다(폰이 만든 열쇠의 해시를 수락할 때 묶는다). 손님이 적은 글은 운영자가 링크를 만들며 확인한 것만 보인다(driver-guest-text.js).
+ *   - 여러 날 운행의 마지막 날은 운영자가 링크를 만들 때 정한다(날짜 그대로). 첫날이 바뀌어도 뒤로 밀리지 않고, 메모 글로 열람·보관 기한이 늘어나지 않는다.
  *   - 한 예약에 한 분: bookings.dispatchStatus 를 트랜잭션에서 읽고 쓴다. 텔레그램 수락(telegram-webhook-driver.js)과 같은 칸이라
  *     두 길을 같이 써도 한 분만 확정된다.
  *   - 기사님이 받는 금액은 수락 전부터 보인다. 링크를 만든 뒤에는 바뀌지 않고, 고치려면 새 링크를 보낸다(그 기사님의 앞 링크는 닫힌다).
@@ -52,7 +52,7 @@ export const isOfferSecret = (value) => typeof value === 'string' && TOKEN_RE.te
 
 /** 'open' = 기사님께 보내도 되는 예약. 모르는 상태는 보내지 않는다. ponytail: #1629 의 bookingState().canDispatch 가 들어오면 그걸 쓴다. */
 const CLOSED = new Set(['canceled', 'cancelled', 'refunded', 'rejected', 'failed']);
-function bookingGate(booking, extraDays, nowMs) {
+function bookingGate(booking, lastDay, nowMs) {
   if (!booking) return 'cancelled';
   const status = lower(booking.status);
   const shown = lower(booking.adminStatus);
@@ -61,17 +61,25 @@ function bookingGate(booking, extraDays, nowMs) {
   // 일부 환불·취소 처리 중처럼 운행할지 여기서 알 수 없는 상태: 안 간다고도 간다고도 하지 않는다
   if (status !== 'confirmed' && !(byOperator && (!status || status === 'pending') && shown === 'confirmed')) return 'check';
   if (isNoRideBooking(booking)) return 'cancelled';
-  const end = lastDayEndMs(booking, extraDays);
+  const end = lastDayEndMs(booking, lastDay);
   return end === null || end < nowMs ? 'ended' : 'open';
 }
 
-/** 마지막 운행일 끝. extraDays = 운영자가 링크를 만들 때 정한 '첫날 뒤 며칠'. 날짜가 바뀌면 같이 움직인다. */
-function lastDayEndMs(booking, extraDays) {
+/**
+ * 여러 날 운행에서 첫날 뒤 며칠인지. lastDay = 운영자가 링크를 만들 때 적은 마지막 날(날짜 그대로 둔다).
+ * 예약의 첫날이 바뀌어도 마지막 날을 따라 옮기지 않는다 — 앞을 줄인 예약이 뒤로 늘어나 보이거나 손님 정보가 더 오래 남지 않게.
+ */
+function extraDaysOf(booking, lastDay) {
+  const days = lastDay ? (Date.parse(isCalendarDate(lastDay) ? lastDay : '') - Date.parse(booking.tourDate)) / DAY_MS : 0;
+  return Number.isInteger(days) && days >= 0 && days <= MAX_TRIP_DAYS ? days : 0;
+}
+/** 마지막 운행일 끝 */
+function lastDayEndMs(booking, lastDay) {
   const first = tourDateEndKstMs(booking.tourDate);
-  return first === null ? null : first + (extraDays || 0) * DAY_MS;
+  return first === null ? null : first + extraDaysOf(booking, lastDay) * DAY_MS;
 }
 /** 이 시각부터 손님 정보를 닫고 링크 기록을 지운다. */
-const deleteDueMs = (booking, extraDays) => (lastDayEndMs(booking, extraDays) || 0) + KEEP_AFTER_TOUR_MS;
+const deleteDueMs = (booking, lastDay) => (lastDayEndMs(booking, lastDay) || 0) + KEEP_AFTER_TOUR_MS;
 
 /** 공연 밴의 공연장 이름(가격표의 닫힌 목록) */
 function vanVenue(booking) {
@@ -80,7 +88,7 @@ function vanVenue(booking) {
 }
 
 /** 수락 전에 보이는 전부. 새 칸을 넣으려면 운영자에게 먼저 묻는다. */
-export function offerSummary(raw, extraDays = 0) {
+export function offerSummary(raw, lastDay = '') {
   const booking = rideView(raw);
   const venue = vanVenue(booking);
   const back = isConcertVanReturn(booking);
@@ -88,21 +96,21 @@ export function offerSummary(raw, extraDays = 0) {
   const pax = Number(booking.paxCount);
   return {
     date: isCalendarDate(booking.tourDate) ? booking.tourDate : '',
-    lastDay: extraDays && isCalendarDate(booking.tourDate) ? new Date(Date.parse(booking.tourDate) + extraDays * DAY_MS).toISOString().slice(0, 10) : '',
+    lastDay: extraDaysOf(booking, lastDay) ? lastDay : '',
     time: meeting ? MEETING_POINT_TIME : bookingPickupTime(booking) || '',
     afterShow: back, // 공연 밴 귀가: 시각 대신 '공연이 끝난 뒤'
     pax: Number.isInteger(pax) && pax > 0 ? pax : 0,
     from: back && venue ? venue : dispatchArea(meeting ? MEETING_POINT.ko.place : booking.pickupLocation),
-    ask: rideAsk(booking),
+    ask: [...rideAsk(booking), ...(lastDay && lastDay !== booking.tourDate && !extraDaysOf(booking, lastDay) ? ['날짜가 바뀌었어요. 마지막 운행일을 운영자에게 확인해 주세요.'] : [])],
     to: (!back && venue) || dispatchArea(booking.dropoffLocation) || tripArea(booking),
   };
 }
 
 const shortHash = (value) => sha256(JSON.stringify(value)).slice(0, 16);
 /** 기사님이 본 내용과 금액이 그대로인지 확인하는 값 — 화면을 열어 둔 사이 바뀌면 옛 내용으로 수락되지 않게. */
-const seenKey = (booking, offer, offerId) => shortHash([offerId, offer.payKrw, offerSummary(booking, offer.extraDays)]);
+const seenKey = (booking, offer, offerId) => shortHash([offerId, offer.payKrw, offerSummary(booking, offer.lastDay)]);
 /** 수락한 뒤 호텔·시간·연락처 어느 것이라도 바뀌었는지. 가린 글이 바뀐 것도 알린다(내용은 나가지 않는다). */
-const acceptedKeyOf = (booking, offer, offerId) => shortHash([offerId, offerSummary(booking, offer.extraDays), offerDetails(booking, offerGuestTexts(booking).map((item) => item.key))]);
+const acceptedKeyOf = (booking, offer, offerId) => shortHash([offerId, offerSummary(booking, offer.lastDay), offerDetails(booking, offerGuestTexts(booking).map((item) => item.key))]);
 
 /** 운영자가 링크를 만들기 전에 확인할 손님 글. 고른 것의 key 를 createDriverOffers 의 shown 으로 보낸다. */
 export const offerGuestTexts = (raw) => guestTexts(rideView(raw));
@@ -130,7 +138,7 @@ export function offerDetails(raw, shown = []) {
 }
 
 /** 날짜가 앞당겨져도 보관 기한을 넘기지 않게 하루에 한 번은 예약을 다시 본다. */
-const nextCheckMs = (booking, extraDays, nowMs) => Math.min(nowMs + DAY_MS, deleteDueMs(booking, extraDays));
+const nextCheckMs = (booking, lastDay, nowMs) => Math.min(nowMs + DAY_MS, deleteDueMs(booking, lastDay));
 
 const millis = (at) => (at && typeof at.toMillis === 'function' ? at.toMillis() : String(at || ''));
 /** 지금 확정된 배차를 가리키는 값. 정해진 배차가 없으면 ''. 운영자가 본 그 배차만 풀게 한다. */
@@ -139,8 +147,8 @@ export const dispatchKey = (booking) => (booking.dispatchStatus === 'accepted'
   : '');
 
 /** 카카오톡에 붙일 글에서 링크를 뺀 앞부분. 지역 이름과 기사님 금액까지만 적는다. */
-function offerText(booking, extraDays, payKrw) {
-  const { date, lastDay: until, time, from, to } = offerSummary(booking, extraDays);
+function offerText(booking, lastDay, payKrw) {
+  const { date, lastDay: until, time, from, to } = offerSummary(booking, lastDay);
   const route = from && to ? `${from} → ${to}` : from || to;
   return `[코코트립] 새 배차예요. ${[until ? `${date} ~ ${until}` : date, time].filter(Boolean).join(' ')}${route ? `\n${route}` : ''}\n받는 금액 ${payText(payKrw)}\n링크를 열어 수락해 주세요.`;
 }
@@ -180,9 +188,8 @@ export async function createDriverOffers({ db, FieldValue, orderID, drivers, pay
     // firstDay = 마지막 날을 적을 때 운영자가 본 첫날. 그 사이 바뀌었으면 옛 마지막 날을 쓰지 않고 다시 묻는다.
     const moved = lastDay && firstDay && firstDay !== booking.tourDate;
     if (moved || (!lastDay && (isMultiDay(booking) || /(?:^| \| )Last day: /.test(str(rideView(booking).memo))))) return { ok: false, code: 'LAST_DAY_REQUIRED', firstDay: str(booking.tourDate) };
-    const extraDays = lastDay ? (Date.parse(isCalendarDate(lastDay) ? lastDay : '') - Date.parse(booking.tourDate)) / DAY_MS : 0;
-    if (!Number.isInteger(extraDays) || extraDays < 0 || extraDays > MAX_TRIP_DAYS) return { ok: false, code: 'INVALID_LAST_DAY' };
-    if (bookingGate(booking, extraDays, nowMs) !== 'open') return { ok: false, code: 'NOT_DISPATCHABLE' };
+    if (lastDay && lastDay !== booking.tourDate && !extraDaysOf(booking, lastDay)) return { ok: false, code: 'INVALID_LAST_DAY' };
+    if (bookingGate(booking, lastDay, nowMs) !== 'open') return { ok: false, code: 'NOT_DISPATCHABLE' };
     if (booking.dispatchStatus === 'accepted' && !replace) return { ok: false, code: 'ALREADY_ACCEPTED' };
     if (replace && replace !== dispatchKey(booking)) return { ok: false, code: 'DISPATCH_CHANGED' };
     if (replace) {
@@ -212,17 +219,17 @@ export async function createDriverOffers({ db, FieldValue, orderID, drivers, pay
         driverChatId: driver.chatId ? Number(driver.chatId) : null,
         phoneHash: phoneHashOf(token, driver.mobile),
         payKrw,
-        extraDays,
-        ...(extraDays ? { firstDay: booking.tourDate } : {}), // 마지막 날을 적을 때의 첫날
+        lastDay,
+        ...(lastDay ? { firstDay: booking.tourDate } : {}), // 마지막 날을 적을 때의 첫날
         shown: okay,
         status: 'sent',
         sentAtMs: nowMs,
         expiresAtMs,
         openUntilMs: expiresAtMs, // 답하거나 만료되면 지운다 → 점검이 색인 하나로 남은 링크만 찾는다
-        checkAtMs: nextCheckMs(booking, extraDays, nowMs), // 이때마다 예약 날짜를 다시 읽어 지울지 정한다
+        checkAtMs: nextCheckMs(booking, lastDay, nowMs), // 이때마다 예약 날짜를 다시 읽어 지울지 정한다
       });
       const url = `${origin}/driver/offer#t=${token}`;
-      return { id: sha256(token), driverName: driver.name, url, message: `${offerText(booking, extraDays, payKrw)}\n${url}` };
+      return { id: sha256(token), driverName: driver.name, url, message: `${offerText(booking, lastDay, payKrw)}\n${url}` };
     });
     return { ok: true, expiresAtMs, offers };
   });
@@ -243,22 +250,29 @@ export async function offerTextNow({ db, orderID, offerId, nowMs = Date.now() })
   const [booking, offer] = [snap.data(), mine.data()];
   if (describe({ offer, offerId, booking, deviceHash: '', nowMs }).state !== 'open') return '';
   // 여러 날 운행의 첫날이 바뀌었으면 운영자가 적은 마지막 날과 어긋난다 — 다시 적어 새로 만들게 한다
-  if (offer.extraDays && offer.firstDay !== booking.tourDate) return '';
+  if (offer.lastDay && offer.firstDay !== booking.tourDate) return '';
   if (sent.docs.some((doc) => doc.data().sentAtMs > offer.sentAtMs) || Number(millis(booking.dispatchedAt)) > offer.sentAtMs) return '';
-  return offerText(booking, offer.extraDays, offer.payKrw);
+  return offerText(booking, offer.lastDay, offer.payKrw);
 }
 
-/** 지금 이 링크로 보여 줄 화면. 읽기만 한다. */
-function describe({ offer, offerId, booking, deviceHash, nowMs }) {
-  const { payKrw, driverName, extraDays } = offer;
-  const gate = bookingGate(booking, extraDays, nowMs);
+/**
+ * 지금 이 링크로 보여 줄 화면. 읽기만 한다.
+ * full = 'guest' 로 물었을 때만. 손님 정보는 그 답에만 넣는다 — 열기와 수락의 답은 아무리 늦게 도착해도 손님 정보가 없고,
+ * 손님 정보를 달라는 물음마다 이 순간의 배차를 다시 읽는다. 다시 배차한 뒤에 온 물음에는 'reassigned' 만 나간다.
+ * 남는 틈 하나: 다시 배차하기 바로 전에 떠난 답은 서버가 거둘 수 없다(인터넷으로 보내는 어떤 화면도 같다).
+ * 그 답도 화면이 물은 지 5초 안에 받은 것만 쓰고, 5초 뒤 한 번 더 확인해 닫는다(driver-offer-page.js).
+ */
+function describe({ offer, offerId, booking, deviceHash, nowMs, full }) {
+  const { payKrw, driverName, lastDay } = offer;
+  const gate = bookingGate(booking, lastDay, nowMs);
   if (offer.status === 'accepted') {
     if (gate === 'cancelled' || gate === 'check') return { state: gate };
-    if (nowMs >= deleteDueMs(booking, extraDays)) return { state: 'ended' };
+    if (nowMs >= deleteDueMs(booking, lastDay)) return { state: 'ended' };
     const mine = booking.dispatchStatus === 'accepted' && booking.dispatchOfferId === offerId && booking.driver === driverName;
     if (!mine) return { state: 'reassigned' };
     if (!deviceHash || deviceHash !== offer.deviceHash) return { state: 'other_device' };
-    return { state: 'accepted', driverName, payKrw, summary: offerSummary(booking, extraDays), details: offerDetails(booking, offer.shown), changedAfter: offer.acceptedKey !== acceptedKeyOf(booking, offer, offerId), closesInMs: deleteDueMs(booking, extraDays) - nowMs };
+    if (!full) return { state: 'accepted', driverName };
+    return { state: 'accepted', driverName, payKrw, summary: offerSummary(booking, lastDay), details: offerDetails(booking, offer.shown), changedAfter: offer.acceptedKey !== acceptedKeyOf(booking, offer, offerId), closesInMs: deleteDueMs(booking, lastDay) - nowMs };
   }
   if (offer.status === 'rejected' || offer.status === 'locked') return { state: offer.status };
   if (gate !== 'open') return { state: gate };
@@ -267,11 +281,11 @@ function describe({ offer, offerId, booking, deviceHash, nowMs }) {
   if (booking.dispatchStatus === 'accepted' || offer.status === 'taken' || oldRound) return { state: 'taken' };
   if (offer.status === 'replaced') return { state: 'replaced' };
   if (offer.status !== 'sent' || nowMs >= offer.expiresAtMs) return { state: 'expired' };
-  return { state: 'open', driverName, payKrw, summary: offerSummary(booking, extraDays), seen: seenKey(booking, offer, offerId), msLeft: offer.expiresAtMs - nowMs };
+  return { state: 'open', driverName, payKrw, summary: offerSummary(booking, lastDay), seen: seenKey(booking, offer, offerId), msLeft: offer.expiresAtMs - nowMs };
 }
 
 /**
- * 기사님 화면의 요청 하나(view | accept | reject).
+ * 기사님 화면의 요청 하나(view | guest | accept | reject). guest = 수락한 기사님이 손님 정보를 불러온다. 읽기만 한다.
  * @returns {Promise<{ result: object, changed: '' | 'accepted' | 'rejected' | 'locked', nobody?: boolean, offer?: object }>}
  *   changed = 이번 요청으로 바뀐 것(운영자 알림용), nobody = 답할 수 있는 기사님이 이제 한 분도 없다
  */
@@ -289,7 +303,7 @@ export async function handleDriverOffer({ db, FieldValue, action, token, device,
     const bookingRef = db.collection('bookings').doc(offer.orderID);
     const bookingSnap = await tx.get(bookingRef);
     const booking = bookingSnap.exists ? bookingSnap.data() : null;
-    const now = describe({ offer, offerId, booking, deviceHash, nowMs });
+    const now = describe({ offer, offerId, booking, deviceHash, nowMs, full: action === 'guest' });
     if (now.state !== 'open' || (action !== 'accept' && action !== 'reject')) return { result: now, changed: '' };
 
     const mobile = mobileOf(phone);
@@ -357,15 +371,15 @@ export async function sweepDriverOffers({ db, FieldValue, onNobody, nowMs = Date
       tx.update(doc.ref, { status: 'expired', openUntilMs: FieldValue.delete() });
       return true;
     });
-    if (closed) { expired++; touched.set(doc.data().orderID, doc.data().extraDays); }
+    if (closed) { expired++; touched.set(doc.data().orderID, doc.data().lastDay); }
   }
 
   let unanswered = 0;
-  for (const [orderID, extraDays] of touched) {
+  for (const [orderID, lastDay] of touched) {
     const all = await offers.where('orderID', '==', orderID).get();
     if (all.docs.some((d) => d.data().status === 'sent')) continue; // 아직 답할 분이 남았다
     const booking = await db.collection('bookings').doc(orderID).get();
-    if (!booking.exists || booking.data().dispatchStatus === 'accepted' || bookingGate(booking.data(), extraDays, nowMs) !== 'open') continue;
+    if (!booking.exists || booking.data().dispatchStatus === 'accepted' || bookingGate(booking.data(), lastDay, nowMs) !== 'open') continue;
     unanswered++;
     await Promise.resolve(onNobody(orderID)).catch((err) => console.error('[driver-offer] 미배차 알림 실패:', err.message));
   }
@@ -375,8 +389,8 @@ export async function sweepDriverOffers({ db, FieldValue, onNobody, nowMs = Date
   let deleted = 0;
   for (const doc of check.docs) {
     const booking = await db.collection('bookings').doc(doc.data().orderID).get();
-    const { extraDays } = doc.data();
-    if (booking.exists && deleteDueMs(booking.data(), extraDays) > nowMs) await doc.ref.update({ checkAtMs: nextCheckMs(booking.data(), extraDays, nowMs) });
+    const { lastDay } = doc.data();
+    if (booking.exists && deleteDueMs(booking.data(), lastDay) > nowMs) await doc.ref.update({ checkAtMs: nextCheckMs(booking.data(), lastDay, nowMs) });
     else { await doc.ref.delete(); deleted++; }
   }
   return { expired, unanswered, deleted };

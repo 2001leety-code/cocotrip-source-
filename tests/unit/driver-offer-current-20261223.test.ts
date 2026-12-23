@@ -6,7 +6,7 @@ import { offerTextNow } from '../../api/_shared/driver-offer.js';
 
 const NOW = Date.parse('2027-01-10T03:00:00Z');
 const BOOKING = { status: 'CONFIRMED', productType: 'charter_day', tourDate: '2027-01-15', tourTime: '09:30', paxCount: 4, pickupLocation: '명동', dropoffLocation: '평창' };
-const OFFER = { orderID: 'O1', driverName: '김가짜', payKrw: 80_000, extraDays: 0, status: 'sent', sentAtMs: NOW, expiresAtMs: NOW + 1_800_000 };
+const OFFER = { orderID: 'O1', driverName: '김가짜', payKrw: 80_000, lastDay: '', status: 'sent', sentAtMs: NOW, expiresAtMs: NOW + 1_800_000 };
 const ask = (booking: any, offers: Record<string, any>, nowMs = NOW + 60_000, offerId = 'a') => offerTextNow({
   orderID: 'O1', offerId, nowMs,
   db: { collection: (name: string) => (name === 'bookings'
@@ -21,7 +21,7 @@ it('그대로면 지금 예약 내용으로 글을 준다. 앞서 보낸 텔레�
 });
 
 it('여러 날 운행도 첫날이 그대로면 마지막 날까지 적힌 글을 준다', async () => {
-  expect(await ask(BOOKING, { a: { ...OFFER, extraDays: 2, firstDay: '2027-01-15' } })).toContain('2027-01-15 ~ 2027-01-17');
+  expect(await ask(BOOKING, { a: { ...OFFER, lastDay: '2027-01-17', firstDay: '2027-01-15' } })).toContain('2027-01-15 ~ 2027-01-17');
 });
 
 it.each<[string, any, Record<string, any>, number?, string?]>([
@@ -33,7 +33,7 @@ it.each<[string, any, Record<string, any>, number?, string?]>([
   ['취소됐다', { ...BOOKING, status: 'CANCELLED' }, { a: OFFER }],
   ['답할 시간이 지났다', BOOKING, { a: OFFER }, NOW + 1_800_001],
   ['없는 링크다', BOOKING, { a: OFFER }, NOW, 'zzz'],
-  ['여러 날 운행의 첫날이 바뀌어 적어 둔 마지막 날과 어긋난다', { ...BOOKING, tourDate: '2027-01-16' }, { a: { ...OFFER, extraDays: 2, firstDay: '2027-01-15' } }],
+  ['여러 날 운행의 첫날이 바뀌어 적어 둔 마지막 날과 어긋난다', { ...BOOKING, tourDate: '2027-01-16' }, { a: { ...OFFER, lastDay: '2027-01-17', firstDay: '2027-01-15' } }],
   ['예약이 지워졌다', null, { a: OFFER }],
 ])('보내면 안 된다: %s', async (_why, booking, offers, nowMs, offerId) => {
   expect(await ask(booking, offers, nowMs, offerId)).toBe('');

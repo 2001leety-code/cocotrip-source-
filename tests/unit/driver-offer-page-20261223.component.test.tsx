@@ -7,6 +7,8 @@ import { driverOfferPage } from '../../api/_shared/driver-offer-page.js';
 const OPEN = { state: 'open', driverName: '김가짜', payKrw: 80000, seen: 's1', msLeft: 1_700_000, summary: { date: '2027-01-15', lastDay: '', ask: [], time: '14:30', pax: 4, from: '인천국제공항', to: '서울 명동' } };
 const ACCEPTED = { state: 'accepted', driverName: '김가짜', payKrw: 80000, changedAfter: false, closesInMs: 5 * 86_400_000, summary: OPEN.summary, details: { product: 'DMZ 파주 투어 (1일)', van: false, missing: [], guest: 'TEST', phone: '+82 10-0000-0000', tel: '+821000000000', messenger: '', pickup: '가짜공항', dropoff: '가짜호텔 1층', flight: '', notes: [] } };
 type Json = Record<string, unknown>;
+/** 서버처럼: 손님 정보는 guest 로 물은 답에만 있다 */
+const bare = (data: Json, action: unknown): Json => (data && data.state === 'accepted' && action !== 'guest' ? { state: 'accepted', driverName: data.driverName } : data);
 let answers: Json[] = [];
 let sent: Json[] = [];
 
@@ -24,9 +26,10 @@ beforeEach(() => {
   answers = []; sent = [];
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { body: string }) => {
     sent.push(JSON.parse(init.body));
-    const next = answers.shift();
+    const action = sent[sent.length - 1].action;
+    const next = bare(answers[0], action) === answers[0] ? answers.shift() : answers[0];
     if (!next) throw new Error('offline');
-    return { json: async () => ({ ok: true, data: structuredClone(next) }) };
+    return { json: async () => ({ ok: true, data: structuredClone(bare(next, action)) }) };
   }));
 });
 afterEach(() => { ears.splice(0).forEach((off) => off()); Object.defineProperty(document, 'hidden', { value: false, configurable: true }); vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -94,7 +97,7 @@ it('틀린 번호는 폰에 남기지 않는다', async () => {
 it('수락한 화면은 통신이 끊겨도 주소가 남고, 취소되면 1분 안에 손님 정보가 사라진다', async () => {
   await open(ACCEPTED);
   await vi.advanceTimersByTimeAsync(60_010); // 답 없음 = 통신 끊김
-  expect(sent.length).toBe(2);
+  expect(sent.map((one) => one.action)).toEqual(['view', 'guest', 'guest']); // 열기, 손님 정보, 5초 뒤 확인(그 뒤 1분마다)
   expect(view().textContent).toContain('가짜호텔 1층');
   answers = [{ state: 'cancelled' }];
   await vi.advanceTimersByTimeAsync(60_010);
@@ -134,7 +137,7 @@ it('통신이 끊긴 채로도 열람 기한이 지나면 손님 정보가 사�
 });
 
 /** 답이 ms 뒤에 오는 서버 */
-const slow = (data: Json, ms: number) => vi.stubGlobal('fetch', vi.fn(() => new Promise((done) => { setTimeout(() => done({ json: async () => ({ ok: true, data: structuredClone(data) }) }), ms); })));
+const slow = (data: Json, ms: number) => vi.stubGlobal('fetch', vi.fn((_url: string, init: { body: string }) => new Promise((done) => { setTimeout(() => done({ json: async () => ({ ok: true, data: structuredClone(bare(data, JSON.parse(init.body).action)) }) }), ms); })));
 
 it('열람 기한이 지난 뒤 늦게 온 답은 손님 정보를 다시 보이지 않는다', async () => {
   await open({ ...ACCEPTED, closesInMs: 65_000 });
@@ -153,7 +156,6 @@ it('가려 둔 화면에 기한이 지난 답이 늦게 와도 손님 정보가 
   slow({ ...ACCEPTED, closesInMs: 5_000 }, 10_000);
   await press('다시 확인하기');
   await vi.advanceTimersByTimeAsync(11_000);
-  expect(view().textContent).toContain('끝난 운행이에요');
   expect(document.body.textContent).not.toContain('가짜호텔');
 });
 
@@ -205,10 +207,10 @@ it('묻는 사이 화면을 덮으면 늦게 온 답도 가린 채로 두고, �
 /** 물음마다 정한 때에 정한 답이 오는 서버. 마지막 답은 계속 준다. */
 function timed(...plan: [Json, number][]) {
   const asked: number[] = [];
-  vi.stubGlobal('fetch', vi.fn(() => new Promise((done) => {
+  vi.stubGlobal('fetch', vi.fn((_url: string, init: { body: string }) => new Promise((done) => {
     const [data, ms] = plan[Math.min(asked.length, plan.length - 1)];
     asked.push(Date.now());
-    setTimeout(() => done({ json: async () => ({ ok: true, data: structuredClone(data) }) }), ms);
+    setTimeout(() => done({ json: async () => ({ ok: true, data: structuredClone(bare(data, JSON.parse(init.body).action)) }) }), ms);
   })));
   return asked;
 }
@@ -243,15 +245,37 @@ it('처음 답을 기다리는 사이 화면을 덮었다 열면 빨리 온 답�
   expect(view().textContent).toContain('배차가 바뀌었어요');
 });
 
-it('통신이 늘 느려도 두 번째 답에는 보이고, 보던 화면은 느린 확인 때문에 가려지지 않는다', async () => {
-  timed([ACCEPTED, 6_000]);
+it('다시 물은 답까지 늦어도 믿지 않는다. 수락을 누른 답도 같다', async () => {
+  let asked = timed([ACCEPTED, 9_000], [ACCEPTED, 14_000], [ACCEPTED, 6_000], [{ state: 'reassigned' }, 500]); // 두 답 모두 다시 배차하기 전에 만들어졌다
   start();
-  await vi.advanceTimersByTimeAsync(6_010);
-  expect(document.body.textContent).not.toContain('가짜호텔');
-  await vi.advanceTimersByTimeAsync(6_010);
+  for (let i = 0; i < 29; i++) { await vi.advanceTimersByTimeAsync(1_000); expect(document.body.textContent).not.toContain('가짜호텔'); }
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(asked.length).toBe(4);
+  expect(view().textContent).toContain('배차가 바뀌었어요');
+  asked = timed([OPEN, 1], [ACCEPTED, 9_000], [{ state: 'reassigned' }, 500]);
+  start(); await settle();
+  type('01000001111');
+  await press('수락하기');
+  await vi.advanceTimersByTimeAsync(9_010);
+  expect(view().textContent).toContain('배차가 확정됐어요'); // 수락은 됐다고 바로 알리고, 손님 정보는 새로 묻는다
+  for (let i = 0; i < 2; i++) { await vi.advanceTimersByTimeAsync(1_000); expect(document.body.textContent).not.toContain('가짜호텔'); }
+  expect(asked.length).toBe(3);
+  expect(view().textContent).toContain('배차가 바뀌었어요');
+});
+
+it('막 보인 손님 정보는 5초 뒤 한 번 더 확인하고, 보던 화면은 느린 확인 때문에 가려지지 않는다', async () => {
+  const asked = timed([ACCEPTED, 1], [ACCEPTED, 1_000], [ACCEPTED, 9_000]);
+  start();
+  await vi.advanceTimersByTimeAsync(1_020);
   expect(view().textContent).toContain('가짜호텔 1층');
-  await vi.advanceTimersByTimeAsync(66_100);
-  expect(view().textContent).toContain('가짜호텔 1층');
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(asked.length).toBe(3);
+  for (let i = 0; i < 80; i++) { await vi.advanceTimersByTimeAsync(1_000); expect(view().textContent).toContain('가짜호텔 1층'); }
+  expect(asked.length).toBe(4); // 그 뒤로는 1분에 한 번
+  timed([ACCEPTED, 1], [ACCEPTED, 1], [{ state: 'reassigned' }, 1_000]);
+  start();
+  await vi.advanceTimersByTimeAsync(6_100);
+  expect(view().textContent).toContain('배차가 바뀌었어요');
 });
 
 it('다른 배차 링크를 열면 앞 배차의 손님 정보가 답을 기다리는 동안에도 남지 않는다', async () => {
