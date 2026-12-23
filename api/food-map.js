@@ -41,6 +41,16 @@ export default async function handler(req, res) {
     const nowMs = Date.now();
     const passUntil = until > nowMs ? until : 0;
     const docs = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+    // 🧪 시험 결제 확인용 가지에만 있는 줄. 합치지 않는다. 미리보기 DB 에 유료 목록이 없어 가짜 집 44곳으로 채운다.
+    if (preview && !docs.length) {
+      for (let i = 1; i <= 44; i += 1) {
+        const base = FOOD_MAP_SAMPLES[i % FOOD_MAP_SAMPLES.length];
+        docs.push({
+          ...base, id: `sandbox-test-${i}`, live: true, kind: i > 30 ? 'bakery' : 'restaurant', mapQuery: '서울역',
+          name: { ko: `시험용 집 ${i}`, en: `Test place ${i}`, ja: `テスト ${i}`, zh: `测试 ${i}` },
+        });
+      }
+    }
     const places = visiblePlaces({ samples: FOOD_MAP_SAMPLES, docs, nowMs, keepStale: preview });
     return send(200, { ok: true, ...buildFoodMapView({ places, passUntil, nowMs }) });
   } catch (e) {
