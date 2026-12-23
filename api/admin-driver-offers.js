@@ -2,7 +2,7 @@
  * /api/admin-driver-offers (2026-12-23) — 관리자가 기사님 배차 링크와 기사 금액표를 다룬다. 아무에게도 보내지 않는다.
  *
  * Auth: 관리자 토큰(verifyAdminToken)
- * GET  ?orderID=…  → { rates, suggestedKrw: number | null }   표에 맞는 금액. 없으면 null = 비워 두고 운영자가 적는다.
+ * GET  ?orderID=…  → { rates, suggestedKrw: number | null, preview: { summary, details } }   preview = 기사님이 수락 전·뒤에 볼 내용(보내기 전에 운영자가 확인). 표에 맞는 금액. 없으면 null = 비워 두고 운영자가 적는다.
  * PUT  { rates: [{ area: '서울 명동', krw }] } → { rates }   표 전체를 바꾼다(인천공항에서 편도, 기름값·통행료 포함).
  * POST { orderID, drivers: [{ name, phone, vehicle?, chatId? }], payKrw, lastDay?, replace?, minutes? }   minutes = 답할 시간, 안 적으면 30
  *   → { expiresAtMs, offers: [{ driverName, url, message }] }   message = 카톡에 붙일 글(지역 이름과 기사님 금액까지만)
@@ -17,7 +17,7 @@ import { buildAdminJsonCors } from './_shared/cors.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { publicSiteOrigin } from './_shared/internal-base-url.js';
 import { captureError } from './_shared/sentry.js';
-import { createDriverOffers } from './_shared/driver-offer.js';
+import { createDriverOffers, offerDetails, offerSummary } from './_shared/driver-offer.js';
 import { readDriverPayRates, saveDriverPayRates, suggestDriverPay } from './_shared/driver-pay.js';
 
 export const maxDuration = 15;
@@ -48,7 +48,8 @@ export default async function handler(req, res) {
       if (orderID.includes('/')) return send(400, { ok: false, code: 'MISSING_ORDER_ID' });
       const booking = await db.collection('bookings').doc(orderID).get();
       if (!booking.exists) return send(404, { ok: false, code: 'NOT_FOUND' });
-      return send(200, { ok: true, data: { rates, suggestedKrw: suggestDriverPay(rates, booking.data()) } });
+      const raw = booking.data();
+      return send(200, { ok: true, data: { rates, suggestedKrw: suggestDriverPay(rates, raw), preview: { summary: offerSummary(raw), details: offerDetails(raw) } } });
     }
     if (req.method === 'PUT') {
       const saved = await saveDriverPayRates(db, body.rates);

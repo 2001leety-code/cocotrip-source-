@@ -8,6 +8,7 @@
 import { airportDetails, memoHasCustomerRequest, productCode } from './booking-details.js';
 import { customerServiceLabel } from './customer-labels.js';
 import { dispatchArea } from './dispatch-area.js';
+import { customerDropoffLabel } from './place-labels.js';
 import { bookingGuestName, cleanContactName, cleanPickupText } from './booking-contact.js';
 
 const FLIGHT = /^[A-Z0-9]{2,3}[ -]?\d{1,4}[A-Z]?$/i;
@@ -57,6 +58,7 @@ export function rideNotes(booking) {
     booking.requireCarSeat === true ? 'childseat' : '', booking.requirePicket === true ? 'picket' : '',
   ];
   const extras = [...new Set(options.map((o) => pick(OPTIONS, String(o))).filter(Boolean))];
+  if (isMultiDay(booking) && cleanPickupText(booking.hotelAddress)) lines.push(`숙소: ${cleanPickupText(booking.hotelAddress)}`);
   if (extras.length) lines.push(`준비: ${extras.join(', ')}`);
   // 적혔는데 꼴이 달라 못 보여 주는 편명·메신저·옵션
   const typedFlight = airField(booking, 'flightNumber', 'Flight');
@@ -74,14 +76,18 @@ export function rideProduct(booking) {
 }
 /** 내리는 곳 칸이 빈 예약의 가는 지역: 장바구니 차터는 'Charter: 출발 → 도착' 에서, 투어는 상품 이름에서. 공항 이동은 추측하지 않는다. */
 export function tripArea(booking) {
-  const cart = /^Charter: .* → ([^|]+?)(?: \| |$)/.exec(String(booking.memo || ''));
+  const cart = /^Charter: [^|]* → ([^|]+?)(?: \| |$)/.exec(String(booking.memo || ''));
   const area = cart ? dispatchArea(cart[1]) : '';
   if (area || isAirportRide(booking)) return area;
   // 운영자가 달력에 적은 상품 이름("DMZ 프라이빗 투어")에서도 표의 지역 이름만 고른다
-  const found = TRIP_AREAS.find(([re]) => re.test(rideProduct(booking) || productCode(booking)));
+  // 이동을 적은 이름("서울 → 인천공항 샌딩")은 어느 쪽이 가는 곳인지 몰라 읽지 않는다.
+  const name = rideProduct(booking) || productCode(booking);
+  if (/[→>~]|->|공항|이동|샌딩|픽업/.test(name)) return '';
+  const found = TRIP_AREAS.find(([re]) => re.test(name));
   return found ? found[1] : '';
 }
 
+export const isMultiDay = (booking) => /multi_?day/.test(productCode(booking));
 const isAirportRide = (booking) => /^airport(?:_|$)/.test(productCode(booking));
 /** 공항 칸 → 빠른 예약의 바깥 자리 → 메모 차례로 읽는다. */
 const airField = (booking, key, memoName) => String((booking.airport && booking.airport[key]) || booking[key] || memoValue(booking, memoName) || '').trim();
@@ -103,22 +109,34 @@ export function rideFlight(booking) {
 }
 
 /**
- * 플랜 화면의 공항 픽업(InlineBookingCard)은 '타는 곳' 칸에 내릴 지역 이름이 들어 있다. 공항에서 타서 그 지역에 내리는 예약으로 읽는다.
+ * 플랜 화면의 예약(InlineBookingCard)은 '타는 곳' 칸을 믿을 수 없다. 공항 픽업은 '타는 곳' 칸에 내릴 지역 이름이 들어 있다. 공항에서 타서 그 지역에 내리는 예약으로 읽는다.
  * 어느 공항인지는 손님이 고른 터미널로만 안다. 모르면 비워 운영자에게 묻게 한다.
  */
 export function rideView(booking) {
-  if (!booking || !isAirportRide(booking) || booking.dropoffLocation || !/^Inline booking from plan /.test(String(booking.memo || ''))) return booking;
+  if (!booking || booking.dropoffLocation || !/^Inline booking from plan /.test(String(booking.memo || ''))) return booking;
+  // 차터·콤보 카드는 손님이 주소를 비우면 타는 곳 칸에 상품 이름이 들어간다
+  if (!isAirportRide(booking)) return memoValue(booking, 'Pickup') ? booking : { ...booking, pickupLocation: '' };
   const terminal = airField(booking, 'terminal', 'Terminal');
   const from = /^T[12]$/.test(terminal) ? 'ICN' : /^GMP_/.test(terminal) ? 'GMP' : '';
   return { ...booking, pickupLocation: from, dropoffLocation: booking.pickupLocation };
 }
 
+/** 비었거나 지역 이름·지역 코드뿐인 장소. 공항은 터미널로 따로 본다. */
+function regionOnly(value) {
+  const typed = typeof value === 'string' ? value.trim() : '';
+  const area = dispatchArea(typed);
+  if (/공항/.test(area)) return false;
+  return !typed || customerDropoffLabel(typed, 'ko') !== typed || area === typed || area.endsWith(` ${typed}`) || /^Seoul City Center/.test(typed);
+}
+
 /** 기사님이 꼭 알아야 하는데 예약에 없는 것. 말없이 비우지 않고 운영자에게 묻게 한다. */
-export function rideMissing(booking, { guest, phone, flight }) {
-  const air = isAirportRide(booking);
+export function rideMissing(booking, { guest, phone, flight, fixedPlace }) {
+  const air = /^(?:combo_)?airport(?:_|$)/.test(productCode(booking));
   const icn = /인천/.test(dispatchArea(booking.pickupLocation) + dispatchArea(booking.dropoffLocation));
   return [
     guest ? '' : '손님 이름', phone ? '' : '손님 전화번호',
+    !fixedPlace && regionOnly(booking.pickupLocation) && !rideAddress(booking, 'pickup') ? '타는 곳 주소' : '',
+    !fixedPlace && (isAirportRide(booking) || productCode(booking) === 'charter_transfer') && regionOnly(booking.dropoffLocation) && !rideAddress(booking, 'dropoff') ? '내리는 곳 주소' : '',
     air && icn && !/터미널/.test(flight + dispatchArea(booking.pickupLocation) + dispatchArea(booking.dropoffLocation)) ? '터미널' : '',
     air && /공항/.test(dispatchArea(booking.pickupLocation)) && !FLIGHT.test(airField(booking, 'flightNumber', 'Flight')) ? '편명' : '',
   ].filter(Boolean);
@@ -126,7 +144,7 @@ export function rideMissing(booking, { guest, phone, flight }) {
 
 const phoneText = (value) => {
   // 번호 꼴만 꺼낸다: "010-0000-0000 (카톡)" → 번호만
-  const m = /(?:\+ ?)?\(?\d[\d ().-]{6,}\d/.exec(typeof value === 'string' ? value : '');
+  const m = /(?:\+ ?)?\(?\d[\d ()./-]{6,}\d/.exec(typeof value === 'string' ? value : '');
   const digits = m ? m[0].replace(/\D/g, '') : '';
   return digits.length >= 8 && digits.length <= 15 ? m[0] : '';
 };
@@ -140,7 +158,8 @@ export function rideAddress(booking, side) {
   const typed = memoValue(booking, side === 'pickup' ? 'Pickup address' : 'Drop-off address');
   // 빠른 예약의 숙소 칸: 공항에서 타면 내리는 곳, 아니면 태우러 갈 곳
   const hotelSide = /공항/.test(dispatchArea(booking.pickupLocation)) ? 'dropoff' : 'pickup';
-  return cleanPickupText(typed || (side === hotelSide ? booking.hotelAddress : ''));
+  // 여러 날 일정의 숙소는 묵는 곳이라 타는 곳에 붙이지 않는다(rideNotes 가 따로 적는다)
+  return cleanPickupText(typed || (side === hotelSide && !isMultiDay(booking) ? booking.hotelAddress : ''));
 }
 export const ridePhone = (booking) => phoneText(booking.customerPhone) || phoneText(memoValue(booking, 'Phone'));
 

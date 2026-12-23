@@ -20,12 +20,12 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { bookingPickupTime } from './pickup-time.js';
-import { isMeetingPointBooking, isNoRideBooking, MEETING_POINT, MEETING_POINT_TIME, productCode } from './booking-details.js';
+import { isMeetingPointBooking, isNoRideBooking, MEETING_POINT, MEETING_POINT_TIME } from './booking-details.js';
 import { concertVanDriverLines, isConcertVanReturn } from './concert-van.js';
 import { customerDropoffLabel } from './place-labels.js';
 import { dispatchArea } from './dispatch-area.js';
 import { DRIVER_PAY_RECORDS, payText, validPayKrw } from './driver-pay.js';
-import { rideAddress, rideFlight, rideGuest, rideMessenger, rideMissing, rideNotes, ridePhone, rideProduct, rideView, tripArea } from './driver-ride-notes.js';
+import { isMultiDay, rideAddress, rideFlight, rideGuest, rideMessenger, rideMissing, rideNotes, ridePhone, rideProduct, rideView, tripArea } from './driver-ride-notes.js';
 import { isCalendarDate, tourDateEndKstMs } from './calendar-date.js';
 
 export const DRIVER_OFFERS = 'driver_offers';
@@ -109,7 +109,7 @@ export function offerDetails(raw) {
   const [guest, phone, flight] = [rideGuest(booking), ridePhone(booking), rideFlight(booking)];
   return {
     product: rideProduct(booking),
-    missing: rideMissing(booking, { guest, phone, flight }),
+    missing: rideMissing(booking, { guest, phone, flight, fixedPlace: meeting || van.length > 0 }),
     guest,
     phone,
     messenger: rideMessenger(booking),
@@ -150,7 +150,7 @@ export async function createDriverOffers({ db, FieldValue, orderID, drivers, pay
     if (!snap.exists) return { ok: false, code: 'NOT_FOUND' };
     const booking = snap.data();
     // 여러 날 상품은 마지막 날을 운영자가 적는다. 비운 채 보내면 둘째 날부터 기사님 화면이 닫힌다.
-    if (!lastDay && (/multi_?day/.test(productCode(booking)) || /(?:^| \| )Last day: /.test(str(booking.memo)))) return { ok: false, code: 'LAST_DAY_REQUIRED' };
+    if (!lastDay && (isMultiDay(booking) || /(?:^| \| )Last day: /.test(str(booking.memo)))) return { ok: false, code: 'LAST_DAY_REQUIRED' };
     const extraDays = lastDay ? (Date.parse(isCalendarDate(lastDay) ? lastDay : '') - Date.parse(booking.tourDate)) / DAY_MS : 0;
     if (!Number.isInteger(extraDays) || extraDays < 0 || extraDays > MAX_TRIP_DAYS) return { ok: false, code: 'INVALID_LAST_DAY' };
     if (bookingGate(booking, extraDays, nowMs) !== 'open') return { ok: false, code: 'NOT_DISPATCHABLE' };
