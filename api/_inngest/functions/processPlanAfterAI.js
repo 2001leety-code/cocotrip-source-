@@ -476,6 +476,7 @@ export const processPlanAfterAI = inngest.createFunction(
         isAdminBypass: ctx.isAdminBypass,
         db: adminDb,
         uid: ctx.uid,
+        paidOrderId: ctx.issuanceClaim?.orderId, // 발급권 = 이 플랜을 산 결제. 쿠폰·수정 요청에는 없다.
       }).catch((e) => logger.warn(`[P220] email error: ${e.message}`));
 
       recordLeadToSheets({

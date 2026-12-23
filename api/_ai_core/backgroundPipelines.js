@@ -64,13 +64,13 @@ import { normalizeRevisits, applyRevisitNotes } from './revisitPolicy.js';
  *   - push 는 동적 import (버그헌트 #12: unhandled rejection 차단용 .catch 유지).
  */
 export function sendPlanReadyNotifications({
-  adminDb, email, guestName, itinerary, area, styles, pax, durationDays, uid, planId, planUrl, language, orderId, isAdminBypass,
+  adminDb, email, guestName, itinerary, area, styles, pax, durationDays, uid, planId, planUrl, language, orderId, isAdminBypass, paidOrderId,
 }) {
   if (email) {
     sendNotificationEmail({
       email, guestName,
       tourTitle: itinerary.tour_title || `${guestName}'s Korea Itinerary`,
-      planId, planUrl, orderId, isAdminBypass, db: adminDb, uid,
+      planId, planUrl, orderId, isAdminBypass, db: adminDb, uid, paidOrderId,
     }).catch((e) => console.warn('[planner] Email error:', e.message));
     recordLeadToSheets({ email, guestName, area, styles, pax, planId })
       .catch((e) => console.warn('[planner] Sheets error:', e.message));
