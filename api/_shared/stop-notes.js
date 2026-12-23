@@ -135,6 +135,7 @@ export function bookingStops(booking, notes) {
 
   (byDay || []).forEach((ids, i) => ids.forEach((id) => add(id, 'tour', start ? [addDays(start, i)] : [])));
 
+  // endDate inclusive: 메모의 Last day 는 마지막 날 자체다. 1박 2일이면 이틀, 2박 3일이면 사흘을 본다.
   const last = memos.map((parts) => partValue(parts, 'Last day')).find(isDay) || '';
   const span = start && last > start ? Math.min(30, Math.round((Date.parse(last) - Date.parse(start)) / 86400000)) : 0;
   const days = start ? Array.from({ length: (byDay ? byDay.length - 1 : span) + 1 }, (_, i) => addDays(start, i)) : [];
@@ -147,6 +148,7 @@ export function bookingStops(booking, notes) {
   return [...found.values()];
 }
 
+// 닫는 기간도 endDate inclusive: 적은 끝 날까지 닫혀 있다.
 const isShut = (note, day) => !!note.shut && (!note.shut.from || day >= note.shut.from) && (!note.shut.to || day <= note.shut.to);
 
 /** 배차 글과 관리자 화면이 같이 쓰는 한 벌. */
