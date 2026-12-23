@@ -313,12 +313,11 @@ export function projectPublicPlan(plan, options = {}) {
   if (Array.isArray(source.itinerary.days)) {
     itinerary.days = source.itinerary.days.map((day, index, all) => projectDay(day, language, terms, all[index - 1])).filter((day) => day !== undefined);
   }
-  // 도착 단계의 글도 모델이 쓴다 → 정해진 다섯 단계. 숙소까지 걸리는 시간은 저장된 이동 칸의 값을 그대로 쓴다.
+  // 도착 단계의 글도 모델이 쓴다 → 정해진 다섯 단계. 단계마다의 시간은 적지 않는다: 저장된 시간은 이동 칸(route_to_hotel)에 그대로 있다.
   if (Array.isArray(itinerary.arrival_guide?.steps) && itinerary.arrival_guide.steps.length > 0) {
-    const guide = itinerary.arrival_guide;
-    const hotelMin = [guide.route_to_hotel?.est_min, guide.transport_to_hotel?.est_min, guide.transport_to_hotel?.duration_min, guide.steps[guide.steps.length - 1]?.est_min].find(Number.isFinite);
-    guide.steps = defaultArrivalSteps([], language, { airport: guide.airport, hotelMin });
-    if (hotelMin === undefined) delete guide.steps[4].est_min; // 모르면 0분이라고 적지 않는다
+    const steps = defaultArrivalSteps([], language, { airport: itinerary.arrival_guide.airport });
+    for (const step of steps) delete step.est_min;
+    itinerary.arrival_guide.steps = steps;
   }
   if (source.itinerary.tour_title) itinerary.tour_title = title;
   result.itinerary = itinerary;

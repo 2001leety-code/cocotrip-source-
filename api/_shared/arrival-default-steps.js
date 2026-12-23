@@ -43,14 +43,13 @@ const EST_MIN = [35, 10, 5, 5, 0];
 const NUMBERS = ['t_money_card_cost_krw', 't_money_recommended_load_krw', 'recommended_cash_krw'];
 
 /** @param {any[]} written 저장된 단계(숫자와 서버 교통편만 가져온다) @param {string} [language]
- * @param {{airport?: string, hotelMin?: number}} [known] 일정에 따로 저장된 공항 이름과 숙소까지 걸리는 시간 @returns {any[]} */
+ * @param {{airport?: string}} [known] 일정에 따로 저장된 공항 이름 @returns {any[]} */
 export function defaultArrivalSteps(written, language = 'en', known = {}) {
   const steps = Array.isArray(written) ? written.filter((step) => step && typeof step === 'object') : [];
   return (TEXT[language] || TEXT.en).map(([title, description], i) => {
     /** @type {any} */
     const out = { step: i + 1, title, description, est_min: EST_MIN[i] };
     if (i === 4 && /ICN|GMP|인천|김포|Incheon|Gimpo/i.test(String(known.airport || ''))) out.description = SEOUL_AIRPORT[language] || SEOUL_AIRPORT.en;
-    if (i === 4 && Number.isFinite(known.hotelMin)) out.est_min = known.hotelMin;
     if (i === 2 || i === 3) {
       for (const field of i === 2 ? NUMBERS.slice(0, 2) : NUMBERS.slice(2)) {
         const value = steps.map((step) => step[field]).find((v) => Number.isFinite(v));
