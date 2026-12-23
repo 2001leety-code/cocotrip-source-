@@ -1,0 +1,130 @@
+// @vitest-environment jsdom
+/** /food-map and the one-line notes that point at it: what a guest reads in each state (2026-12-23). */
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { FOOD_MAP_SAMPLES } from '../../api/_shared/food-map-samples.js';
+import { buildFoodMapView } from '../../api/_shared/food-map.js';
+import type { FoodMapView } from '../../src/lib/foodMap';
+void React;
+
+type Lang = 'ko' | 'en' | 'ja' | 'zh';
+const state = vi.hoisted(() => ({ language: 'en' as Lang, user: null as { uid: string } | null, loading: false, authFetch: vi.fn() }));
+vi.mock('@/lib/authFetch', () => ({ authFetch: state.authFetch }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: state.user, loading: state.loading }) }));
+vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ language: state.language, changeLanguage: vi.fn(), t: {} }) }));
+vi.mock('@/hooks/usePageMeta', () => ({ usePageMeta: vi.fn() }));
+vi.mock('@/sections/Header', () => ({ Header: () => null }));
+vi.mock('@/sections/Footer', () => ({ Footer: () => null }));
+
+import FoodMapPage from '../../src/pages/FoodMapPage';
+import { FoodMapNote } from '../../src/components/FoodMapNote';
+import { foodMapCopy } from '../../src/pages/foodMapCopy';
+
+const free = (over: Partial<FoodMapView> = {}) => ({
+  ok: true,
+  ...buildFoodMapView({ places: FOOD_MAP_SAMPLES.map((p) => ({ ...p, sample: true })), passUntil: 0 }),
+  locked: { restaurant: 3, bakery: 4 },
+  ...over,
+});
+const answer = (status: number, body: unknown) => ({ ok: status === 200, status, json: async () => body });
+const page = () => render(<MemoryRouter initialEntries={['/food-map']}><FoodMapPage /></MemoryRouter>);
+const note = (where: 'checkout' | 'my-plans') => render(<MemoryRouter><FoodMapNote where={where} language="en" uid="u1" /></MemoryRouter>);
+
+beforeEach(() => {
+  state.language = 'en'; state.user = null; state.loading = false;
+  state.authFetch.mockReset(); state.authFetch.mockResolvedValue(answer(200, free()));
+});
+afterEach(cleanup);
+
+describe('/food-map', () => {
+  it.each(['en', 'ja', 'zh', 'ko'] as const)('draws both lists with every text filled in (%s)', async (lang) => {
+    state.language = lang;
+    page();
+    expect(await screen.findAllByTestId('food-place')).toHaveLength(3);
+    expect(document.body.textContent).toContain(FOOD_MAP_SAMPLES[0].name[lang]);
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${foodMapCopy[lang].bakery}`) }));
+    expect(screen.getAllByTestId('food-place')).toHaveLength(3);
+    expect(document.body.textContent).toContain('₩3,900');
+    expect(document.body.textContent).not.toMatch(/\{\w+\}|undefined|Invalid Date/);
+    expect(document.body.textContent).toContain(foodMapCopy[lang].foodNote);
+  });
+
+  it('opens map searches, not saved map data', async () => {
+    page();
+    await screen.findAllByTestId('food-place');
+    const links = screen.getAllByRole('link').map((a) => a.getAttribute('href') || '');
+    expect(links.filter((h) => h.startsWith('https://map.naver.com/p/search/'))).toHaveLength(3);
+    expect(links.filter((h) => h.startsWith('https://www.google.com/maps/search/?api=1&query='))).toHaveLength(3);
+  });
+
+  it('never talks about a price or buying before the map is on sale', async () => {
+    page();
+    const more = await screen.findByTestId('food-map-more');
+    expect(more.textContent).toContain('3 more restaurants and 4 more bakery cafés');
+    expect(more.textContent).not.toContain('$');
+    expect(more.querySelector('a')).toBeNull();
+  });
+
+  it('on sale: the planner price, 60 days and no renewal, and the way to the planner', async () => {
+    state.authFetch.mockResolvedValue(answer(200, free({ onSale: true })));
+    page();
+    const more = await screen.findByTestId('food-map-more');
+    expect(more.textContent).toContain('$9.90');
+    expect(more.textContent).toContain('60 days');
+    expect(more.textContent).toContain('no renewal');
+    expect(more.querySelector('a')?.getAttribute('href')).toBe('/planner');
+  });
+
+  it('a buyer sees the last day and nothing for sale', async () => {
+    state.user = { uid: 'u1' };
+    state.authFetch.mockResolvedValue(answer(200, free({ onSale: true, locked: { restaurant: 0, bakery: 0 }, passUntil: '2027-02-21T03:00:00.000Z' })));
+    page();
+    expect((await screen.findByRole('status')).textContent).toContain('Feb 21, 2027');
+    expect(screen.queryByTestId('food-map-more')).toBeNull();
+  });
+
+  it('refreshes an expired sign-in once', async () => {
+    state.user = { uid: 'u1' };
+    state.authFetch.mockResolvedValueOnce(answer(401, { ok: false }));
+    page();
+    await screen.findAllByTestId('food-place');
+    expect(state.authFetch.mock.calls[1]).toEqual(['/api/food-map', {}, { forceRefresh: true }]);
+  });
+
+  it('a failure is an error with a retry, never a locked map; the switch off is a closed page', async () => {
+    state.authFetch.mockResolvedValueOnce(answer(503, { ok: false }));
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: foodMapCopy.en.retry }));
+    expect(await screen.findAllByTestId('food-place')).toHaveLength(3);
+    cleanup();
+    state.authFetch.mockResolvedValue(answer(404, { ok: false }));
+    page();
+    expect(await screen.findByText(foodMapCopy.en.closedTitle)).toBeTruthy();
+    expect(screen.queryByTestId('food-place')).toBeNull();
+  });
+});
+
+describe('the line on other pages', () => {
+  it('checkout: only when the map is on sale', async () => {
+    note('checkout');
+    await waitFor(() => expect(state.authFetch).toHaveBeenCalled());
+    expect(screen.queryByTestId('food-map-note-checkout')).toBeNull();
+    cleanup();
+    state.authFetch.mockResolvedValue(answer(200, free({ onSale: true })));
+    note('checkout');
+    expect((await screen.findByTestId('food-map-note-checkout')).textContent).toContain('60 days');
+  });
+
+  it('my plans: only while the pass is live; an error draws nothing', async () => {
+    state.authFetch.mockResolvedValue(answer(200, free({ passUntil: '2027-02-21T03:00:00.000Z' })));
+    note('my-plans');
+    expect((await screen.findByTestId('food-map-note-my-plans')).textContent).toContain('Feb 21, 2027');
+    cleanup();
+    state.authFetch.mockReset(); state.authFetch.mockRejectedValue(new Error('offline'));
+    note('my-plans');
+    await waitFor(() => expect(state.authFetch).toHaveBeenCalled());
+    expect(screen.queryByTestId('food-map-note-my-plans')).toBeNull();
+  });
+});

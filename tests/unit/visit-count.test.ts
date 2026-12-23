@@ -127,6 +127,7 @@ describe('화면 이름 — 아는 공개 화면만', () => {
     for (const page of [
       '/', '/tours', '/charter', '/planner', '/map', '/assistant', '/links', '/whatsapp-support', '/community',
       '/community/new', '/guide', '/about', '/terms', '/privacy', '/account-deletion', '/travel-terms',
+      '/food-map',
     ]) {
       expect(visitPageName(page)).toBe(page);
       expect(visitPageName(`${page}/`)).toBe(page);
