@@ -575,9 +575,13 @@ export async function fetchOrderSlotBindingState({ adminDb, orderId }) {
   return orderSlotBindingState(await adminDb.collection('paypal_order_snapshots').doc(orderId).get());
 }
 
-/** 온라인 날짜 변경이 되는 좌석 상태인가 — 변경 API 와 두 화면(내 예약·예약 관리)이 같은 답을 쓴다 (2026-12-23). */
+// 좌석 장부가 없는 상품 = 예약 문서의 날짜만 옮기면 되는 것. 나이트투어는 슬롯 없이 팔고 인원을 예약의 tourDate 로 세므로
+// 전세차와 같다(최소 인원이 안 모이면 날짜를 바꾸시라고 안내하는 투어라 거절하면 안 된다).
+const NO_LEDGER_RE = /^(charter|tour[-_]seoul[-_]night$)/i;
+
+/** 온라인 날짜 변경이 되는 좌석 상태인가 — 변경 API 와 두 화면(내 예약·예약 관리)이 같은 답을 쓴다 (2026-12-23). partial = 좌석 근거가 깨짐 → 늘 거절. */
 export function canMoveSeat(state, productType) {
-  return state.kind === 'ok' || (state.kind === 'none' && String(productType || '').startsWith('charter'));
+  return state.kind === 'ok' || (state.kind === 'none' && NO_LEDGER_RE.test(String(productType || '')));
 }
 
 /** 이미 읽은 주문 스냅샷 문서 → 바인딩 상태. */

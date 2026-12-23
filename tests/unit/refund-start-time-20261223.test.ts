@@ -207,8 +207,10 @@ describe('날짜 변경 단추 = 서버가 실제로 받아 주는 예약만', (
   const SNAP = `paypal_order_snapshots/${ID}`;
   const SEAT = { tourId: 't1', tourSlotId: 's1', bookingDate: TOUR_DATE, slotCapacity: 8, passengers: 2 };
   it.each<[string, any, any, boolean]>([
-    ['나이트투어 — 좌석 기록 없음(null)', { productType: 'tour_seoul_night' }, { slotBooking: null }, false],
-    ['나이트투어 — 주문 기록 자체가 없음', { productType: 'tour_seoul_night' }, null, false],
+    ['나이트투어 — 좌석 기록 없음(null)', { productType: 'tour_seoul_night' }, { slotBooking: null }, true],
+    ['나이트투어 — 하이픈 코드 · 주문 기록 자체가 없음', { productType: 'tour-seoul-night' }, null, true],
+    ['나이트투어 — 좌석 기록이 반쪽', { productType: 'tour_seoul_night' }, { slotBooking: { tourId: 't1' } }, false],
+    ['다른 투어 — 좌석 기록 없음', { productType: 'tour_hourly', pickupTime: '18:00' }, { slotBooking: null }, false],
     ['공항 픽업', { productType: 'airport_seoul_central', pickupTime: '18:00' }, { slotBooking: null }, false],
     ['전세차', { productType: 'charter_transfer', pickupTime: '18:00' }, { slotBooking: null }, true],
     ['전세차 — 좌석 기록이 반쪽', { productType: 'charter_seoul_city', pickupTime: '18:00' }, { slotBooking: { tourId: 't1' } }, false],
@@ -224,7 +226,11 @@ describe('날짜 변경 단추 = 서버가 실제로 받아 주는 예약만', (
     // 메모·공항 변경은 좌석과 무관 — 변경 창은 그대로 열린다.
     expect(mine).toMatchObject({ canModify: true, canRefund: true, canChangeDate: movable });
     const move = await call(modifyHandler, 'POST', '/api/modifyBooking', { bookingID: ID, changes: { tourDate: '2027-01-20' }, requestId: 'b7e3f8a2-1c4d-4e5f-9a6b-1234567890ab' });
-    if (movable) expect(move.json?.code).not.toBe('SLOT_BINDING_MISSING');
+    if (movable && (!snapshot || !snapshot.slotBooking)) { // 장부 없는 상품 = 예약 날짜만 바뀐다
+      expect(move.status).toBe(200);
+      expect(db.__get(PATH)).toMatchObject({ tourDate: '2027-01-20', status: 'CONFIRMED' });
+      expect(db.__get(SNAP) || null).toEqual(snapshot);
+    } else if (movable) expect(move.json?.code).not.toBe('SLOT_BINDING_MISSING');
     else expect(move).toMatchObject({ status: 409, json: { code: 'SLOT_BINDING_MISSING' } });
 
     seed(base({ ...over, userEmail: '', uid: null }));
@@ -243,9 +249,9 @@ describe('날짜 변경 단추 = 서버가 실제로 받아 주는 예약만', (
     expect(await call(manageHandler, 'POST', '/api/booking-manage', { manageToken })).toMatchObject({ status: 200, json: { data: { canRefund: true, canModify: false, dateChangeByContact: true } } });
   });
 
-  it('내 예약: 좌석 기록을 못 읽으면 전세차만 단추, 나이트투어는 문의 안내', async () => {
+  it('내 예약: 좌석 기록을 못 읽으면 전세차·나이트투어만 단추, 공항 픽업은 문의 안내', async () => {
     vi.setSystemTime(kst('2027-01-14T10:00:00'));
-    for (const [productType, movable] of [['tour_seoul_night', false], ['charter_transfer', true]] as const) {
+    for (const [productType, movable] of [['airport_seoul_central', false], ['charter_transfer', true], ['tour_seoul_night', true]] as const) {
       const doc = base({ productType, pickupTime: '18:00' });
       const real = createFakeFirestore({ [PATH]: doc });
       db = { ...real, collection: (name: string) => (name === 'paypal_order_snapshots'

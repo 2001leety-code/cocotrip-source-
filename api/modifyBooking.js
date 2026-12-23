@@ -7,7 +7,7 @@
  * 허용 변경 (2026-10-23, 후속 ②b):
  *   - memo / airport(편명·터미널) — 비가격 메타데이터.
  *   - tourDate — **같은 상품·슬롯·인원·가격**으로 날짜만. 투어는 확정 좌석을 새 날짜로 이전
- *     (slot-capacity.js transferConfirmedSlot, 한 트랜잭션), 차터(슬롯 바인딩 없음)는 예약만 변경.
+ *     (slot-capacity.js transferConfirmedSlot, 한 트랜잭션), 차터·나이트투어(슬롯 바인딩 없음)는 예약만 변경.
  *   그 밖의 키(paxCount·pickupLocation 등 가격 영향)는 적용하지 않고 응답 `ignored` 로 돌려준다.
  *   (이전엔 조용히 무시해 회원 UI 가 보낸 날짜·인원 변경이 적용된 줄 알았다.)
  * 변경 가능 시점 = 현재 날짜·새 날짜 **양쪽** 24h 전까지(_refund-policy.js canModify — 무료 취소 기한과 같은 선).
@@ -24,6 +24,7 @@
  */
 import { evaluateRefundPolicy } from './_refund-policy.js';
 import { refundStartTime } from './_shared/refund-start-time.js';
+import { isMeetingPointBooking } from './_shared/booking-details.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { captureError } from './_shared/sentry.js';
@@ -362,7 +363,7 @@ export default async function handler(req, res) {
       return send(res, 400, _err('The new date is too far ahead (max 365 days)', 'NEW_DATE_TOO_FAR'));
     }
 
-    // 좌석 근거 분류 — SSOT = paypal_order_snapshots/{orderID}.slotBooking (차터는 null 저장).
+    // 좌석 근거 분류 — SSOT = paypal_order_snapshots/{orderID}.slotBooking (차터·나이트투어는 null 저장).
     const orderId = booking.orderID || bookingID;
     const bindingState = await fetchOrderSlotBindingState({ adminDb: db, orderId });
     if (!canMoveSeat(bindingState, productType)) {
@@ -435,7 +436,7 @@ export default async function handler(req, res) {
         });
         slotTransferred = true;
       } else {
-        // 차터(슬롯 바인딩 없음) — 예약만. 스냅샷·원장 쓰기 없음.
+        // 차터·나이트투어(슬롯 바인딩 없음) — 예약만. 스냅샷·원장 쓰기 없음.
         await db.runTransaction(async (tx) => {
           const freshSnap = await tx.get(ref);
           const fresh = freshSnap.exists ? (freshSnap.data() || {}) : null;
@@ -461,7 +462,7 @@ export default async function handler(req, res) {
     const refLabel = booking.bookingRef || bookingID;
     const seatLine = bindingState.kind === 'ok'
       ? `좌석 이전: ${bindingState.binding.tourId} / ${bindingState.binding.slotId} / ${bindingState.binding.pax}명`
-      : '좌석: 슬롯 없음(차터)';
+      : isMeetingPointBooking({ productType }) ? `좌석: 기록 없음 — 두 날짜의 나이트투어 인원을 확인해 주세요 (이 예약 ${Number(booking.paxCount) || '?'}명)` : '좌석: 슬롯 없음(차터)';
     const operatorAlerts = [notifyTelegram( // 메일과 나란히 보내고 응답 전에 기다린다
       `🟡 [예약 날짜 변경]\n${refLabel}\n고객: ${requestedBy}\n날짜: ${booking.tourDate} → ${newDate}\n${seatLine}\n⚠️ 시트 수동 갱신 필요`
     )];

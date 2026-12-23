@@ -99,7 +99,7 @@ describe('MyBookingsTab — focus after a saved date change', () => {
 
 describe('MyBookingsTab — a booking whose date cannot be moved online (no seat record)', () => {
   it.each([[false, false], [true, true], [undefined, true]])('canChangeDate=%s → date button %s; the note form stays open either way', async (canChangeDate, shown) => {
-    authFetchMock.mockImplementation(async () => list([booking({ productType: 'tour_seoul_night', canChangeDate })]));
+    authFetchMock.mockImplementation(async () => list([booking({ productType: 'airport_seoul_central', canChangeDate })]));
     render(<MemoryRouter><MyBookingsTab userEmail="m@example.com" language="en" /></MemoryRouter>);
     await waitFor(() => expect(cardModifyButton()).toBeTruthy());
     fireEvent.click(cardModifyButton()!);

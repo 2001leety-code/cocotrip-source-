@@ -79,7 +79,7 @@ export default async function handler(req, res) {
       && !booking.parentOrderID
       && !isConcertVanProduct(productType)
       && !productType.startsWith('ai-planner');
-    // 2026-12-23: 좌석 기록이 없는 투어(나이트투어 등)·공항 픽업은 온라인 날짜 변경이 거절된다 → 단추 대신 문의 안내.
+    // 2026-12-23: 좌석 기록이 없는 공항 픽업 등은 온라인 날짜 변경이 거절된다 → 단추 대신 문의 안내.
     //   좌석 기록을 못 읽어도 화면과 취소 단추는 뜬다(날짜만 문의 안내).
     const seat = inModifyWindow
       ? await fetchOrderSlotBindingState({ adminDb: db, orderId: booking.orderID || token.payload.oid }).catch((e) => {

@@ -98,8 +98,15 @@ describe('/booking/manage — a 6 PM tour', () => {
     expect(db.__get(`bookings/${ID}`)).toMatchObject({ status: 'CANCELED', refundPercent: 100 });
   });
 
-  it('night tour (no seat record): cancel stays, the date button is replaced by the contact line', async () => {
+  it('night tour: cancel and change-date are both there', async () => {
     open('2027-01-14T10:00:00', { productType: 'tour_seoul_night', pickupTime: '' });
+    expect(await screen.findByRole('button', { name: copy.bmCancelCta })).toBeTruthy();
+    expect(screen.getByRole('button', { name: en.bookingDateChange.bdcButton })).toBeTruthy();
+    expect(screen.queryByText(en.bookingDateChange.bdcErrNoSeatRecord)).toBeNull();
+  });
+
+  it('airport pickup (no seat record): cancel stays, the date button is replaced by the contact line', async () => {
+    open('2027-01-14T10:00:00', { productType: 'airport_seoul_central' });
     expect(await screen.findByText(en.bookingDateChange.bdcErrNoSeatRecord)).toBeTruthy();
     expect(screen.getByRole('button', { name: copy.bmCancelCta })).toBeTruthy();
     expect(screen.queryByRole('button', { name: en.bookingDateChange.bdcButton })).toBeNull();
