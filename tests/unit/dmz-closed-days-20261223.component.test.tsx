@@ -174,7 +174,7 @@ describe('DMZ 파주 새 코스: 임진각, 곤돌라, 오두산, 점심, 아울
   it('가지 않는 곳, 여권, 따로 내는 곤돌라 표, 날씨 중단을 네 언어로 말한다', () => {
     const note = accessNote('charter_dmz')!;
     expect(dmz.highlights.map((h) => h.text)).toContainEqual(note);
-    const words = { ko: ['제3땅굴', '도라전망대', '가지 않습니다', '여권', '들어 있지 않아', '멈출 수'], en: ['does not visit', '3rd Tunnel', 'Dora Observatory', 'passport', 'not in the tour price', 'can stop'], ja: ['行きません', '第3トンネル', '都羅展望台', 'パスポート', '含まれず', '止まる'], zh: ['不去', '第三隧道', '都罗展望台', '护照', '不含', '停运'] };
+    const words = { ko: ['제3땅굴', '도라전망대', '가지 않습니다', '신분증(외국인은 여권)', '들어 있지 않아', '멈출 수'], en: ['does not visit', '3rd Tunnel', 'Dora Observatory', 'passport', 'not in the tour price', 'can stop'], ja: ['行きません', '第3トンネル', '都羅展望台', 'パスポート', '含まれず', '止まる'], zh: ['不去', '第三隧道', '都罗展望台', '护照', '不含', '停运'] };
     for (const lang of LANGS) for (const word of [...words[lang], '₩12,000', '₩10,000']) expect(note[lang], `${lang} ${word}`).toContain(word);
     expect(accessNote('charter_seoul_city')).toBeNull();
   });

@@ -47,10 +47,10 @@ export const TOUR_SCENES: Record<string, TourScene[]> = {
         zh: '越过临津江',
       },
       body: {
-        ko: '평화곤돌라를 타고 강을 건너면 민간인 통제구역이다. 여권을 보이고 서약서를 쓴 뒤에야 들어갈 수 있는 땅에서 임진강과 철교를 내려다본다.',
-        en: 'The Peace Gondola carries you over the river and into the Civilian Control Zone. You show a passport and sign a pledge to enter, then look down on the Imjin River and its railway bridge.',
-        ja: '平和ゴンドラで川を渡ると、そこは民間人統制区域。パスポートを見せ、誓約書を書いて入る場所から、臨津江と鉄橋を見下ろす。',
-        zh: '乘和平缆车越过江面，便进入民间人统制区。出示护照、签下保证书后才能进入，在这里俯瞰临津江与铁桥。',
+        ko: '평화곤돌라를 타고 강을 건너면 민간인 통제구역이다. 신분증이나 여권을 보이고 서약서를 쓴 뒤에야 들어갈 수 있는 땅에서 임진강과 철교를 내려다본다.',
+        en: 'The Peace Gondola carries you over the river and into the Civilian Control Zone. You show your ID or passport and sign a pledge to enter, then look down on the Imjin River and its railway bridge.',
+        ja: '平和ゴンドラで川を渡ると、そこは民間人統制区域。身分証かパスポートを見せ、誓約書を書いて入る場所から、臨津江と鉄橋を見下ろす。',
+        zh: '乘和平缆车越过江面，便进入民间人统制区。出示身份证件或护照、签下保证书后才能进入，在这里俯瞰临津江与铁桥。',
       },
     },
     {
