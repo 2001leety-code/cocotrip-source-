@@ -25,6 +25,17 @@ export function isGuestManagedBooking(b) {
   return !d.uid && !d.userEmail && Boolean(d.payerEmail) && !d.parentOrderID;
 }
 
+/**
+ * 결제자 메일(payerEmail)이 같아서 찾은 예약을 이 회원의 목록에 보여도 되는가 (2026-12-23).
+ * 다른 회원이 이 사람의 PayPal 로 결제한 예약에는 그 회원의 주소·항공편·메모가 있다 → 보이지 않는다.
+ * 보이는 것: 로그인 없이 결제한 예약, 그리고 같은 계정의 예약(전화로 가입해 결제한 뒤 메일을 연결한 회원 포함).
+ */
+export function payerMaySeeBooking(b, { email, uid } = {}) {
+  const d = b || {};
+  if (d.uid) return d.uid === uid;
+  return isGuestManagedBooking(d) || (Boolean(email) && String(d.userEmail || '').toLowerCase() === String(email).toLowerCase());
+}
+
 export function currentDeployment() {
   return process.env.VERCEL_ENV || 'development';
 }

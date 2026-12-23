@@ -18,6 +18,7 @@ import { bookingShowsReconciliation } from './_shared/pricing.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { isNoRideBooking } from './_shared/booking-details.js';
 import { isConcertVanProduct } from './_shared/concert-van.js';
+import { payerMaySeeBooking } from './_shared/booking-access.js';
 import { isCartChildBooking, loadOwnedCartBookings } from './_shared/owned-cart-bookings.js';
 
 export const config = { runtime: 'nodejs' };
@@ -70,13 +71,14 @@ export default async function handler(req, res) {
     // 🔴 #13 (버그헌트 2026-06-19): 게스트 차터 결제(#972)는 userEmail='' + payerEmail=실이메일 저장
     //   → userEmail 쿼리만으론 게스트가 같은 이메일로 가입해도 조회 단절. payerEmail 폴백(단일필드
     //   인덱스, orderBy 없이) + dedup. 정상 userEmail 결과는 정렬 유지, 게스트분만 뒤에 추가.
+    // 🔴 2026-12-23: 결제자 메일이 같아도 다른 회원의 예약이면 뺀다(그 회원의 픽업 주소·항공편이 결제자에게 보였다).
     const [snapByEmail, snapByPayer] = await Promise.all([
       db.collection('bookings').where('userEmail', '==', userEmail).orderBy('createdAt', 'desc').limit(50).get(),
       db.collection('bookings').where('payerEmail', '==', userEmail).limit(50).get(),
     ]);
     const _seenIds = new Set(snapByEmail.docs.map(d => d.id));
     // 2026-12-16: cart 자식은 이메일 경로로 따로 들어오지 못한다 — 아래 ownerUid 경로로만 읽기 전용 표시.
-    const snap = { docs: [...snapByEmail.docs, ...snapByPayer.docs.filter(d => !_seenIds.has(d.id))]
+    const snap = { docs: [...snapByEmail.docs, ...snapByPayer.docs.filter(d => !_seenIds.has(d.id) && payerMaySeeBooking(d.data(), { email: userEmail, uid: auth.uid }))]
       .filter(d => !isCartChildBooking(d.data())) };
 
     // 2026-12-16: 회원 cart 주문 자식 — 검증된 uid 의 cart_orders 만 근거. 조회 실패 = cart 줄만 빼고 일반 예약은 그대로.
