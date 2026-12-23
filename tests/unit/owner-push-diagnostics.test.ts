@@ -33,7 +33,7 @@ describe('owner push delivery diagnostics', () => {
       endpoint: RAW_PROVIDER_TEXT,
     });
 
-    await expect(sendSingleOwnerPush(subscription, payload, config)).resolves.toEqual({ outcome });
+    await expect(sendSingleOwnerPush(subscription, payload, config)).resolves.toEqual({ outcome, ...(statusCode === 410 ? { ended: true } : {}) });
     expect(warn).toHaveBeenCalledWith('[owner-push-delivery]', { phase: 'PROVIDER', outcome, status: statusCode });
     expect(JSON.stringify(warn.mock.calls)).not.toContain(RAW_PROVIDER_TEXT);
   });
