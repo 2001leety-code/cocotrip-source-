@@ -26,7 +26,7 @@ Vehicle type: [Staria (max 8) / Sprinter / Large Bus / Multiple options]
 Rate structure (fill all that apply):
   1-4 pax: ₩___ (or $___) per group
   5-8 pax: ₩___ per group
-  9-15 pax: ₩___ per group (guide included: Y/N)
+  8-15 pax: ₩___ per group (guide included: Y/N)
   16+ pax: ₩___ per group
 
 Per-person option available? [Y/N]

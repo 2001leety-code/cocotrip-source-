@@ -40,8 +40,6 @@ export const TOUR_SEASONS: Record<string, SeasonInfo> = {
   'tour-gyeongju': { best: ['spring', 'autumn'], summerCaution: true },
   // 부산(해안·해변·도심) — 봄·여름(해변)·가을.
   'tour-busan-day': { best: ['spring', 'summer', 'autumn'] },
-  // 멀티시티 — 연중 무난, 이동 쾌적한 봄·가을 권장.
-  'tour-multicity-3d': { best: ['spring', 'autumn'] },
 };
 
 const SEASON_EMOJI: Record<Season, string> = { spring: '🌸', summer: '☀️', autumn: '🍁', winter: '❄️' };

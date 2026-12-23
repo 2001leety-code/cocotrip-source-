@@ -8,10 +8,14 @@
  * `calcPrice` multiplies base price by `durationDays` (min 1).
  */
 
+import { GUEST_CAP, STARIA_GUEST_CAP } from '../../src/lib/passengerCap.js';
+
 export function selectVehicle(pax, requestedVehicle) {
-  if (requestedVehicle && requestedVehicle !== 'auto') return requestedVehicle;
-  if (pax <= 8) return 'staria_8';
-  if (pax <= 15) return 'sprinter';
+  // A Staria asked for by a party it cannot take is ignored (operator 2026-12-23: 8 or more = Sprinter).
+  const tooSmall = pax > STARIA_GUEST_CAP && /^staria/.test(String(requestedVehicle || ''));
+  if (requestedVehicle && requestedVehicle !== 'auto' && !tooSmall) return requestedVehicle;
+  if (pax <= STARIA_GUEST_CAP) return 'staria_8'; // stored key of the Staria; the 8 is not a guest count
+  if (pax <= GUEST_CAP.sprinter) return 'sprinter';
   return 'large_bus';
 }
 
@@ -25,7 +29,7 @@ export function calcPrice(vehicle, durationDays) {
 }
 
 export const VEHICLE_LABELS = {
-  staria_8: 'Staria Van (1-8 pax)',
-  sprinter: 'Sprinter (9-15 pax)',
+  staria_8: 'Staria Van (1-7 pax)',
+  sprinter: 'Sprinter (8-15 pax)',
   large_bus: 'Large Bus',
 };

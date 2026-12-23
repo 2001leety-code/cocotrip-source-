@@ -12,6 +12,7 @@ import { resolveLineItemKrw, CHARTER_MAP } from './resolve-line-item.js';
 import { deriveNightFromPickup } from './charter-extras.js';
 import { hoursUntilDeparture } from './booking-cutoff.js';
 import { validYmd } from './privacy-retention.js';
+import { GUEST_CAP } from '../../src/lib/passengerCap.js';
 
 const MAX_LUGGAGE = 7;
 // 확인 글·오류 글이 텔레그램 한도(4096자)를 넘지 않게
@@ -29,8 +30,8 @@ const SERVICES = new Map([
 ]);
 // "스타리아"만 적으면 받지 않는다 — 7인승과 9인승은 웹 값이 다르다.
 const VEHICLE_HINT = '스타리아 7인승 / 스타리아 9인승 / 스프린터 / 버스 중 하나';
-// 손님이 탈 수 있는 인원 — 웹 src/components/charter/vehicleInfo.ts vehiclePassengerCap 과 같다(시험이 잠금). 넘으면 웹이 안 파는 예약.
-export const PASSENGER_CAP = { staria: 6, staria_9: 7, sprinter: 15 };
+// 손님이 탈 수 있는 인원 — 웹과 같은 값(src/lib/passengerCap.js). 넘으면 웹이 안 파는 예약.
+export const PASSENGER_CAP = GUEST_CAP;
 const VEHICLES = new Map([
   ['스타리아7인승', 'staria'], ['스타리아9인승', 'staria_9'], ['스프린터', 'sprinter'], ['버스', 'bus'],
 ]);

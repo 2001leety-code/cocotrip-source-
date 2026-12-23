@@ -64,7 +64,7 @@ describe('airport → lodging guide', () => {
     lang = 'en';
     wrap(<AirportToLodgingGuide plan={{ input: { ...base, pax: 4, arrival_time: '14:00' } } as never} />);
     expect(screen.getByText(/Korean taxis seat 4/)).toBeTruthy();
-    expect(screen.getByText(/1 vehicle recommended/)).toBeTruthy();
+    expect(screen.getByText(/7–9 seat Staria\)\. Korean taxis/)).toBeTruthy();
   });
   it('dawn at any airport (Daegu too) → charter banner', () => {
     lang = 'en';

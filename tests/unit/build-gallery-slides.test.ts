@@ -89,7 +89,7 @@ describe('buildGallerySlides — legacy images[] 폴백 (정적 투어 무영향
 });
 
 describe('buildGallerySlides — 로컬 사진의 작은 사본 (두 갈래 모두)', () => {
-  const LOCAL = '/hero-gyeongju.webp';
+  const LOCAL = '/region-ganghwa.webp';
   const COPIES = /^\/gallery-images\/\S+-480\.webp 480w, /;
 
   it('images[] 와 variants 없는 photos[] 둘 다 srcSet 이 붙고 src 는 원본 그대로', () => {

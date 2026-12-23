@@ -58,8 +58,10 @@ describe('점심 정류장의 요금 칸', () => {
     expect(container.textContent).not.toContain('Free');
   });
 
-  it('구경하면서 점심도 먹는 곳: 입장만 무료이고 밥값은 따로다(3일 투어 첫날 북촌·인사동)', () => {
-    const { container } = render(<TourStopList stops={stopsOf('tour-multicity-3d').filter((s) => /Bukchon/.test(s.name.en))} language="en" />);
+  it('구경하면서 점심도 먹는 곳: 입장만 무료이고 밥값은 따로다', () => {
+    const stop = { ...stopsOf('tour-seoul-city').find((s) => /Bukchon/.test(s.name.en))!, name: { ko: '북촌·인사동', en: 'Bukchon & Insadong', ja: '北村·仁寺洞', zh: '北村·仁寺洞' }, entry_fee_krw: 0,
+      description: { ko: '한옥 골목과 전통 공예 거리. 점심 + 도보 산책.', en: 'Hanok alleys and traditional crafts street. Lunch + walking tour.', ja: '韓屋路地と伝統工芸街。ランチ+散策。', zh: '韩屋小巷与传统工艺街。午餐+步行游览。' } };
+    const { container } = render(<TourStopList stops={[stop]} language="en" />);
     expect(container.textContent).toContain('Free entry · meal paid separately');
   });
 });
@@ -97,12 +99,5 @@ describe('정류장 목록 아래 공공누리 출처 줄', () => {
       '/Type1_해운대해수욕장_송현우_HVJ220.webp',
     ]);
     expect(credits(container)).toEqual(['사진: 한국관광공사 (공공누리 제1유형)']);
-  });
-
-  it('3박: D3 감천 1유형 사진 1장 + 줄 1개', () => {
-    const { container } = render(<TourStopList stops={stopsOf('tour-multicity-3d')} language="en" />);
-    const srcs = Array.from(container.querySelectorAll('img')).map((img) => img.getAttribute('src'));
-    expect(srcs).toEqual(['/Type1_부산 감천문화마을_신민정_4nYtmh.webp']);
-    expect(credits(container)).toEqual(['Photos: Korea Tourism Organization (KOGL Type 1)']);
   });
 });

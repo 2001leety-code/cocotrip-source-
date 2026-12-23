@@ -23,7 +23,6 @@ const PUBLIC_TOUR_SLUGS = [
   'nami-island-chuncheon',
   'gyeongju-day-tour',
   'busan-day-tour',
-  'korea-multicity-3d2n',
 ] as const;
 
 const STATE_TITLE: Record<Exclude<TourState, 'ready' | 'partial' | 'empty'>, Record<Language, string>> = {

@@ -4,13 +4,13 @@
  *
  * 운영자 2026-06-02: 기본 9h 40.5만 + 거리추가(50km당 5만, 30km이내 0) + 쿠폰 자동 5% + VAT 10%.
  * ⚠️ 오버타임(9h 초과)은 **현장결제** → 영수증 total 제외, overtimeHourly(시간당 안내)만.
- * 거리추가는 차종 무관 정액 / 기본·오버타임은 차종배수(staria·staria_9 1.0 / sprinter 2.0).
+ * 거리추가는 차종 무관 정액 / 기본은 차종배수(staria·staria_9 1.0 / sprinter 2.0).
+ * 오버타임 시간당 금액은 가격표 vehicles.*.metro_charter.overtime_hourly (운영자 2026-12-23: 스타리아 33,000 / 스프린터 55,000).
  * 7인승 캡틴시트 프리미엄(SSOT CAPTAIN_PREMIUM_KRW) 은 base 직후 가산 — 백 tour-price.js 와 byte-identical(P311).
  */
-import { CAPTAIN_PREMIUM_KRW } from '@/data/charterPricing';
+import { CAPTAIN_PREMIUM_KRW, OVERTIME_HOURLY_KRW } from '@/data/charterPricing';
 
 const TOUR_BASE_9H_KRW = 405_000;
-const TOUR_OVERTIME_HOURLY_KRW = 54_000;
 // staria_9(9인승) = staria 와 동일가(1.0).
 const TOUR_VEHICLE_MULT: Record<string, number> = { staria: 1.0, staria_9: 1.0, sprinter: 2.0 };
 
@@ -54,6 +54,6 @@ export function calcTourQuote(
   const coupon = Math.round((subtotal * pct) / 100);
   const vat = Math.round((subtotal - coupon) * 0.1);
   const total = subtotal - coupon + vat;
-  const overtimeHourly = Math.round(TOUR_OVERTIME_HOURLY_KRW * mult);
+  const overtimeHourly = OVERTIME_HOURLY_KRW[vehicle];
   return { base, distance, subtotal, couponPct: pct, coupon, vat, total, overtimeHourly };
 }

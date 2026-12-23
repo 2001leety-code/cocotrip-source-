@@ -9,6 +9,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useLanguage } from '@/hooks/useLanguage';
 import { charterTourKeysForRegion, DAILY_TOUR_PRICES, detectCharterRecommendation } from '@/data/charterPricing';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
+import { STARIA_GUEST_CAP } from '@/lib/passengerCap.js';
 import type { PlanDay, PlanDocument } from '../../types';
 
 type CharterLang = 'ko' | 'en' | 'ja' | 'zh';
@@ -223,7 +224,8 @@ export function CharterInlineAd({ region, defaultDate, defaultPax, planId, plan 
   const detectedCatalog = detection.tourType
     ? RESOLVED_CHARTERS.find((entry) => entry.key === detection.tourType)
     : undefined;
-  const inquiryQuote = detection.recommended && detection.pricing && detection.tourType && detectedCatalog
+  // 스타리아 값이라 8명부터는 보이지 않는다(위 카드가 스프린터 값으로 보낸다, 2026-12-23).
+  const inquiryQuote = !(Number(defaultPax) > STARIA_GUEST_CAP) && detection.recommended && detection.pricing && detection.tourType && detectedCatalog
     ? {
         tourKey: detection.tourType,
         label: (detectedCatalog && detectedCatalog[lang]) || detection.pricing.en || detection.pricing.ko || detection.tourType,

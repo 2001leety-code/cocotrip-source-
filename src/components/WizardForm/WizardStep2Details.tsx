@@ -18,7 +18,7 @@ import { getDepartureAirportOptions } from './helpers';
 // 2026-05-13 PR #393 후속: light helper 만 import (zone arrays 는 ZoneRecommender
 // lazy chunk 가 fetch — 본 컴포넌트는 도시 라벨만 필요).
 import { CITY_NAME_BY_KEY } from './zoneHelpers';
-import { calcVehicleCount } from '@/lib/luggageVehicle';
+import { luggageAdvice, needsSprinterForLuggage } from '@/lib/luggageAdvice.js';
 import { HotelSuggestInput } from './HotelSuggestInput';
 import { formatDateOnly, kstTodayISO, kstTomorrowLocalDate } from './dateOnly';
 import { customerThemeClass } from '@/lib/customerNight';
@@ -225,14 +225,11 @@ export function WizardStep2Details(props: Step2Props) {
 
   // 수화물 합계 — B9-32 (2026-05-09): cap 의미 분리. 차터 wizard PR #321 패턴과 동일.
   //   luggageHardCap (>=99) — 사실상 무제한 (실질 입력 차단 안 닿음).
-  //   luggageOver7 (>=8) — amber 정보성 안내 트리거 (입력 차단 X). 큰 짐 많은 6명 가족
-  //   같은 사용자가 8개 이상 적어도 막히지 않도록. 8+ 시 차량 N대 (스타리아 추천) 안내.
-  //   B-5/B-8 (2026-05-10 prod 검증): 1-7개=1대, 8+=2대, 14+=3대, +6/대 선형 룰.
-  //   "봉고차" 라벨 금지 (외국인 픽업 부적절) → "스타리아 N대" 사용.
+  //   sprinterForLuggage (>=7) — amber 정보성 안내 트리거 (입력 차단 X). 큰 짐 많은 6명 가족
+  //   같은 사용자가 많이 적어도 막히지 않도록. 2026-12-23 운영자: 7개부터 스프린터 권함(문구 = luggageAdvice.js).
   const luggageTotal = luggageSmall + luggageMedium + luggageLarge;
   const luggageHardCap = luggageTotal >= 99;
-  const vehicleCount = calcVehicleCount(luggageTotal);
-  const luggageOver7 = vehicleCount >= 2; // 8개 이상 → 2대 이상 권장 시 amber 노출
+  const sprinterForLuggage = needsSprinterForLuggage(luggageTotal);
 
   // 입력 가드: 사용자가 Next를 눌러야 오류 표시
   const [showErrors, setShowErrors] = useState(false);
@@ -853,17 +850,10 @@ export function WizardStep2Details(props: Step2Props) {
             maxReached={luggageHardCap} />
         </div>
         {/* B9-32 (2026-05-09) + B-5/B-8 (2026-05-10 prod 검증):
-            8+ 시 amber 안내. 입력 차단 아닌 정보성 — 차량 N대 (스타리아) 권장.
-            "봉고차" 라벨 금지 (외국인 픽업 부적절). 룰: 1-7=1대, 8+=2대, 14+=3대, +6/대. */}
-        {luggageOver7 && (
+            7개부터 amber 안내. 입력 차단 아닌 정보성 — 스프린터 권함(2026-12-23). */}
+        {sprinterForLuggage && (
           <p className="ec-error-note mt-2 border-ec-notice text-ec-notice" role="alert">
-            {(() => {
-              const tmpl = (p as Record<string, string>).luggageVehicleNote
-                || '{{count}} suitcases — {{vehicles}} vehicles recommended (Staria)';
-              return tmpl
-                .replace(/\{\{count\}\}/g, String(luggageTotal))
-                .replace(/\{\{vehicles\}\}/g, String(vehicleCount));
-            })()}
+            {luggageAdvice({ lang: language, total: luggageTotal })}
           </p>
         )}
       </div>

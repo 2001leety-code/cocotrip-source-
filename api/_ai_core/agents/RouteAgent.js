@@ -11,6 +11,9 @@ import { AIRPORT_COORDS, AIRPORT_NAMES, CITY_CENTER_COORDS, airportPoint, lookup
 // P-launch (2026-05-31): 한글 regions('부산') → 영문 키('busan') 정규화 (멀티시티 departure city 해석용).
 import { normalizeRegionKey, regionCityKey, departureCityKey } from "../responseValidator.js";
 import { needsCharterForGroup, isDawnMin, isLateNightLegMin, COCOTRIP_WHATSAPP_URL, NIGHT_WHATSAPP_REPLY_MIN } from "../../../src/lib/charterFirst.js"; // 2026-11-19: charter over taxi — dawn / group rule shared with the plan page
+import { nameCarForParty } from "../../../src/lib/luggageAdvice.js"; // 2026-12-23: 8명부터 스프린터
+import { GUEST_CAP, STARIA_GUEST_CAP } from "../../../src/lib/passengerCap.js";
+import { packageVehicleKrw } from "../../_shared/charter-multiday-price.js";
 import { strictHHMMToMin } from "../../../src/lib/arrivalRestRules.js";
 import { isAirportStop } from "../../../src/lib/airportStop.js"; // 2026-11-16: 공항 stop 판정 — 화면(DayTimeline)과 같은 규칙
 import { throttledTelegramAlert } from "../../_shared/telegram-throttle.js";
@@ -330,10 +333,14 @@ const CHARTER_REASON = {
 // priceAirportKey: airport the price is looked up for (departure: the departure airport; the prefill origin stays the
 //   arrival-airport airportKey, unset on a departure pick).
 function charterRecommendation(reason, { region, airportKey, priceAirportKey = airportKey, paxCount, fromLabel, toLabel, estMin, service = 'airport_transfer' } = {}) {
-  const rec = { key: 'cocotrip_charter', ...reason, cta_link: '/charter' };
+  const named = Object.fromEntries(Object.entries(reason).map(([k, v]) => [k, typeof v === 'string' ? nameCarForParty(v, { pax: Number(paxCount) || 0 }) : v]));
+  const rec = { key: 'cocotrip_charter', ...named, cta_link: '/charter' };
   // FEATURE_CHARTER_HERO_PRICE='true' 일 때만 가격/구간 + prefill 딥링크 채움. OFF = 위 객체 그대로.
   if (process.env.FEATURE_CHARTER_HERO_PRICE === 'true') {
-    const priceKRW = airportTransferPriceKRW(region, priceAirportKey); // SSOT lookup, 미매핑 → null
+    // 8명부터는 스프린터 값, 16명부터는 버스(협의)라 값을 적지 않는다(운영자 2026-12-23).
+    const stariaKRW = airportTransferPriceKRW(region, priceAirportKey); // SSOT lookup, 미매핑 → null
+    const priceKRW = !(paxCount > STARIA_GUEST_CAP) ? stariaKRW
+      : paxCount > GUEST_CAP.sprinter ? null : packageVehicleKrw(stariaKRW, null, 'sprinter');
     // 🔴 가격은 null 이면 필드 자체를 넣지 않음 (프론트가 0/빈칸 노출 못 하도록).
     if (priceKRW != null) rec.est_price_krw = priceKRW;
     if (fromLabel) rec.from = fromLabel;

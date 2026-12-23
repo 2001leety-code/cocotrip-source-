@@ -40,8 +40,7 @@ export function isLateNightLegMin(min) {
 
 /**
  * Too many people or bags for a sedan taxi.
- *   pax ≥ 4, ≥ 3 large bags, 3 pax with 2 medium + 1 large, or 8+ bags in all (2 vehicles by
- *   luggageVehicle.calcVehicleCount).
+ *   pax ≥ 4, ≥ 3 large bags, 3 pax with 2 medium + 1 large, or 8+ bags in all.
  * @param {{ pax?: number, luggage?: { small?: number, medium?: number, large?: number } | null }} input
  */
 export function needsCharterForGroup({ pax, luggage } = {}) {

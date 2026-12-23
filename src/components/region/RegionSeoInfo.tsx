@@ -24,7 +24,7 @@
 import type { Translations } from '@/i18n';
 import { getToursByRegion, GLOBAL_INCLUDED, GLOBAL_EXCLUDED } from '@/data/tours';
 import type { Tour } from '@/data/tours';
-import { REGION_TOUR_SOURCE, MULTICITY_REGIONS } from '@/components/region/regionTourSource';
+import { REGION_TOUR_SOURCE } from '@/components/region/regionTourSource';
 import { CITY_CHIPS } from '@/components/WizardForm/data';
 import { TOUR_CUTOFF_HOURS } from '@/lib/bookingCutoff';
 import { formatAiPlannerUsd } from '@/lib/aiPlannerPrice';
@@ -397,9 +397,7 @@ export function RegionSeoInfo({
   // 투어 목록은 상품 데이터에서 뽑는다. 여기에 상품명을 손으로 적으면 상품이 바뀔 때
   // 이 페이지만 없는 투어를 광고한다.
   const source = REGION_TOUR_SOURCE[regionId] || null;
-  const regionTours = source ? getToursByRegion(source) : [];
-  const multicityTours = MULTICITY_REGIONS.has(regionId) ? getToursByRegion('Multi-City') : [];
-  const tours = [...regionTours, ...multicityTours];
+  const tours = source ? getToursByRegion(source) : [];
   const decisionGuide = getRegionDecisionGuide(regionId);
   const allTours = decisionGuide ? getToursByRegion('All') : [];
   const decisionFlow = decisionGuide?.flow;
