@@ -21,7 +21,14 @@ import { useLanguage } from '@/hooks/useLanguage';
 import { useAuth } from '@/hooks/useAuth';
 import { BLOCKED_DAY_NOTE, QR_DAY_COPY, useTripDayCheck } from '@/lib/dayBlocks';
 import { resolvePrepayErrorMessage } from '@/pages/PlannerPage/hooks/errorMessages';
-import type { QrSent, QrShownRow } from '@/lib/qrSession';
+
+/** 이 예약 번호로 낸 QR 하나하나 — 손님이 어느 QR 로 송금했는지 화면은 모르므로 모두 신고에 싣는다. */
+interface QrShownRow {
+  date: string; dateEnd?: string; productType: string; priceKRW: number; priceUSD: string;
+  passengers?: number; vehicleType?: string; pickupLocation?: string; dropoffLocation?: string; memo?: string;
+}
+/** 손님이 실제로 본 송금 QR: 마지막 QR 의 예약 내용과, 지금까지 낸 QR 전부. */
+export interface QrSent { details: Record<string, unknown>; key: string; shown: QrShownRow[] }
 
 interface Props {
   productType: string;

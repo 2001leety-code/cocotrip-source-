@@ -3,7 +3,8 @@
 // 2026-05-10 (B9-35 잔여): wizard 진행 자동 저장 + 24h 이내 재진입 시 ResumeWizardModal.
 import { lazy, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { isOldConcertLink } from './charterQueryPrefill';
-import { charterDraft, hasCharterChoices, type CharterSnapshotValues } from './charterSnapshotContent';
+import { charterDraft, hasCharterChoices, hasGuestDetails, type CharterSnapshotValues } from './charterSnapshotContent';
+import { AwayCover } from './AwayCover';
 import { ChevronLeft, ChevronRight, Clock3, CreditCard, Loader2, MapPin, ShieldCheck, Sparkles } from 'lucide-react';
 import { CocoStepper } from '@/components/coco/CocoUI';
 import { useQuoteCalculator } from '@/hooks/useQuoteCalculator';
@@ -788,6 +789,8 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
         onContinue={handleResumeContinue}
         onRestart={handleResumeRestart}
       />
+      <AwayCover on={!resumeOpen && (!!user || hasGuestDetails(state))} language={language}
+        onStartNew={() => { clearOwnSnapshot('charter', own.current); onExpire(); }} />
     </div>
   );
 }
