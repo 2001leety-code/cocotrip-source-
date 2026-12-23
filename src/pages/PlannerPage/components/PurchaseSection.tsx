@@ -161,12 +161,17 @@ export function PurchaseSection({
   // 무료로 받을 수 있거나 이미 받은 플랜을 돈 내고 사지 않게: 방금 서버가 '쓴 이용권이 없다'고 답했을 때만 결제 버튼을 바로 낸다.
   //   이용권을 쓴 적이 있거나 확인을 못 했으면 까닭을 알리고, 손님이 결제를 고른 뒤에만 낸다. 지난 답은 기억해 쓰지 않는다.
   const askFirst = couponParam !== null ? null : charterPerk.state === 'failed' ? 'failed' : charterPerk.used.length > 0 ? 'used' : null;
-  const [payChoice, setPayChoice] = useState<{ uid: string | null; inputKey: string | null; about: 'failed' | 'used' | 'started' | 'qr' } | null>(null);
-  const choiceHolds = !!payChoice && payChoice.uid === uid && payChoice.inputKey === inputKey && (payChoice.about === askFirst || payChoice.about !== 'failed');
-  const holdPay = !!askFirst && !choiceHolds;
+  // told = 까닭을 듣고 결제를 골랐나(무엇을 들었나), opened = 이미 연 결제 화면. 화면을 열어도 들은 것은 잊지 않는다.
+  type PayChoice = { uid: string | null; inputKey: string | null; told: 'failed' | 'used' | null; opened: 'paypal' | 'qr' | null };
+  const [payChoice, setPayChoice] = useState<PayChoice | null>(null);
+  const forThisPlan = (choice: PayChoice | null) => (choice && choice.uid === uid && choice.inputKey === inputKey ? choice : null);
+  const mine = forThisPlan(payChoice);
+  const wasTold = !!askFirst && (mine?.told === askFirst || mine?.told === 'used');
+  const holdPay = !!askFirst && !wasTold && !mine?.opened;
   // 전에 낸 결제를 확인하는 안내는 결제 버튼 안에 있다. 확인할 주문이 남아 있으면 버튼은 보이되 새 결제는 시작하지 않는다.
   const hidePay = holdPay && !readPaymentRecovery('single');
-  const choosePay = (about: 'failed' | 'used' | 'started' | 'qr') => setPayChoice({ uid, inputKey, about });
+  const choosePay = (told: 'failed' | 'used') => setPayChoice((prev) => ({ uid, inputKey, told, opened: forThisPlan(prev)?.opened || null }));
+  const markOpened = (opened: 'paypal' | 'qr') => setPayChoice((prev) => ({ uid, inputKey, told: forThisPlan(prev)?.told || null, opened: forThisPlan(prev)?.opened === 'qr' ? 'qr' : opened }));
   const applyCharterPass = (code: string) => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
@@ -190,11 +195,10 @@ export function PurchaseSection({
     if (!uid) return true;
     const answer = await charterPerk.askNow();
     if (!scopeIsCurrent()) return false;
-    const chosen = payChoice && payChoice.uid === uid && payChoice.inputKey === inputKey ? payChoice.about : null;
-    const told = !answer ? chosen === 'failed' || chosen === 'used' : !answer.used.length || chosen === 'used';
+    const told = !answer ? !!mine?.told : !answer.used.length || mine?.told === 'used';
     const newPass = !charterPass && !!answer?.passes.some((pass) => pass.maxDays >= days);
     if (told && !newPass) return true;
-    setPayChoice(null);
+    setPayChoice((prev) => (forThisPlan(prev)?.opened === 'qr' ? { uid, inputKey, told: null, opened: 'qr' } : null)); // 송금 안내를 열었던 화면은 그대로 둔다(예약 번호)
     charterPerk.refresh();
     return false;
   };
@@ -448,14 +452,14 @@ export function PurchaseSection({
                   <p className="text-[14px] font-semibold text-ec-ink">{askFirst === 'used' ? perkCopy.alreadyUsed : `${perkCopy.failed} ${perkCopy.unsure}`}</p>
                   <div className="flex flex-wrap gap-4">
                     <button type="button" onClick={charterPerk.refresh} className="ec-btn ec-btn-quiet min-h-[44px] px-0">{perkCopy.retry}</button>
-                    {holdPay && (
+                    {!wasTold && (
                       <button type="button" onClick={() => choosePay(askFirst)} className="ec-btn ec-btn-quiet min-h-[44px] px-0">{askFirst === 'used' ? perkCopy.payAnother : perkCopy.payInstead}</button>
                     )}
                   </div>
                 </div>
               )}
               {/* 송금 안내를 연 뒤에는 이미 보냈을 수 있어, 그 화면을 치우는 무료 단추를 내지 않는다. */}
-              {charterPass && payChoice?.about === 'qr' ? null : charterPass ? (
+              {charterPass && mine?.opened === 'qr' ? null : charterPass ? (
                 <div className="ec-panel-quiet space-y-2">
                   <p className="text-[14px] font-semibold text-ec-ink">{perkCopy.passReady}</p>
                   <button type="button" onClick={() => applyCharterPass(charterPass.code)} disabled={isGeneratingPlan}
@@ -532,9 +536,9 @@ export function PurchaseSection({
                 onPaymentSuccess={onPaymentSuccess}
                 onVerifiedPayPalFinal={onVerifiedPayPalFinal}
                 canStartAiCheckout={canStartAiCheckout}
-                onAiCheckoutStarted={(attemptId, startedUid) => { choosePay('started'); onAiCheckoutStarted?.(attemptId, startedUid); }} // 시작한 결제의 버튼은 끝까지 둔다
+                onAiCheckoutStarted={(attemptId, startedUid) => { markOpened('paypal'); onAiCheckoutStarted?.(attemptId, startedUid); }} // 시작한 결제의 버튼은 끝까지 둔다
                 confirmStart={confirmPay}
-                onQrOpened={() => choosePay('qr')}
+                onQrOpened={() => markOpened('qr')}
                 aiCheckoutBlockedMessage={p.aiIssuanceCheckoutBlocked}
                 checkoutWaitMessage={charterPerk.state === 'checking' ? perkCopy.wait : holdPay ? (askFirst === 'used' ? perkCopy.alreadyUsed : perkCopy.unsure) : undefined}
                 userEmail={userEmail}

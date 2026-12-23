@@ -199,6 +199,35 @@ describe('charter booking pass on the purchase screen', () => {
     await screen.findByTestId('paypal-provider');
     expect(await confirmStart()).toBe(true);
   });
+  it.each([
+    ['used', { ok: true, uid: 'owner-a', passes: [], used: ['CHARTER-AIPLAN-A'] }, copy.payAnother],
+    ['failed', { ok: false }, copy.payInstead],
+  ])('told once (%s) and chose to pay: a PayPal try that fails does not ask again before the QR transfer', async (_name, answer, choose) => {
+    perkAnswer(answer);
+    setup('/planner');
+    fireEvent.click(await screen.findByRole('button', { name: choose }));
+    await screen.findByTestId('paypal-provider');
+    const props = () => fake.paymentProps.at(-1)!; const mounted = fake.mounts;
+    expect(await (props().confirmStart as () => Promise<boolean>)()).toBe(true);
+    act(() => { (props().onAiCheckoutStarted as (a: string, u: string) => void)('attempt-1', 'owner-a'); });
+    expect(await (props().confirmStart as () => Promise<boolean>)()).toBe(true);
+    act(() => { (props().onQrOpened as () => void)(); });
+    expect(await (props().confirmStart as () => Promise<boolean>)()).toBe(true);
+    expect(fake.mounts).toBe(mounted);
+  });
+  it('an opened QR screen stays when a later start is refused, and the guest can still choose to pay', async () => {
+    setup('/planner');
+    await passChecked();
+    const props = () => fake.paymentProps.at(-1)!;
+    act(() => { (props().onQrOpened as () => void)(); });
+    perkAnswer({ ok: true, uid: 'owner-a', passes: [], used: ['CHARTER-AIPLAN-A'] });
+    let started = true;
+    await act(async () => { started = await (props().confirmStart as () => Promise<boolean>)(); });
+    expect(started).toBe(false);
+    fireEvent.click(await screen.findByRole('button', { name: copy.payAnother }));
+    expect(await (props().confirmStart as () => Promise<boolean>)()).toBe(true);
+    expect(fake.mounts).toBe(1);
+  });
   it('after the QR transfer opened, the free offer does not take its place', async () => {
     perkAnswer({ ok: true, uid: 'owner-a', passes: [pass], used: [] });
     setup('/planner');
