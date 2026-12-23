@@ -21,6 +21,7 @@ import { pass1Intent, pass2Resolve, pass3Enrich } from './threePassPipeline.js';
 import { sendErrorAlert } from '../_telegram.js';
 import { throttledTelegramAlert } from '../_shared/telegram-throttle.js';
 import { selfHealLodgingBookend, updatePlanProgressive } from './planPersister.js';
+import { itineraryForGuest } from '../_shared/diet-dishes.js';
 import { recordGeminiUsage } from '../_shared/apiUsageRecorder.js';
 import { replaceViolatingFoodStops } from './dietaryStopReplacer.js';
 import { runFinalItineraryValidation, buildFinalGateError, FINAL_GATE_DUPLICATE_CODE } from './finalItineraryGate.js';
@@ -480,9 +481,10 @@ export function _tryExtractPartialDays(accumulated) {
  * @param {object} [args.adminDb]      Firestore admin (progressive write 용)
  * @param {string} [args.planId]       skeleton planId (progressive write 용)
  * @param {string} [args.language]     언어 코드 (현재 unused, 향후 확장용)
+ * @param {string[]} [args.dietary]    손님 식이 — 아직 검사 전인 날을 보여 줄 때 식당·음식 글을 뺀다
  * @returns {string}  최종 accumulated text (repairAndParseJSON 직접 호출 가능)
  */
-export async function runGeminiStreaming({ model, systemPrompt, userMessage, adminDb, planId, language, signal }) {
+export async function runGeminiStreaming({ model, systemPrompt, userMessage, adminDb, planId, language, signal, dietary = [] }) {
   let accumulated = '';
   let lastFirestoreUpdate = 0;
   const FIRESTORE_UPDATE_INTERVAL_MS = 500;
@@ -531,7 +533,8 @@ export async function runGeminiStreaming({ model, systemPrompt, userMessage, adm
         }
         // fire-and-forget — streaming 중단 방지
         updatePlanProgressive(adminDb, planId, {
-          'itinerary.days': partial.days,
+          // 만드는 중인 문서에는 식이가 없어 화면이 거르지 못한다 → 검사 전 날은 여기서 거른 뒤 보인다(2026-12-23).
+          'itinerary.days': itineraryForGuest({ input: { dietaryRestrictions: dietary }, itinerary: { days: partial.days } }, language || 'ko').days,
           _streaming_progress: partial.days.length,
         }).catch((e) => console.warn('[geminiPipeline P169] progressive update failed:', e.message));
         lastFirestoreUpdate = now;
@@ -1607,7 +1610,7 @@ export async function runGeminiPipeline({ apiKey, systemPrompt, userMessage, are
       try {
         // P195: runGeminiStreaming 이 { text, cacheMetadata } 반환.
         const streamReturn = await withTimeout((signal) =>
-          runGeminiStreaming({ model, systemPrompt, userMessage, adminDb, planId, language, signal }),
+          runGeminiStreaming({ model, systemPrompt, userMessage, adminDb, planId, language, signal, dietary: dietaryArr }),
           GEMINI_TIMEOUT_MS,
           'legacy-streaming',
         );

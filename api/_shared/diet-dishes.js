@@ -143,6 +143,11 @@ const FOOD_TALK = new RegExp([
   '\\b(?:pork|beef|hanwoo|chicken|meats?|steak|bbq|barbecue|sashimi|sushi|seafood|fish|crabs?|shrimps?|prawns?|squid|octopus|eel|abalone|oysters?|clams?|lamb|mutton|duck|bacon|ham|sausages?|anchov(?:y|ies)|yukhoe|samgyeopsal|bulgogi|galbi|kalbi|jokbal|bossam|sundae|gopchang|samgyetang|dakgalbi|dakgangjeong|chimaek)\\b',
   '먹|음식|맛집|식당|점심|저녁 ?식사|별미|미식|간식|분식|요리|만두|국수|찌개|구이|튀김|국밥',
   '돼지|고기|한우|닭|치킨|치맥|횟집|생선|모둠회|물회|육회|해산물|해물|새우|오징어|문어|낙지|전복|게장|대게|장어|족발|순대|곱창|막창|삼겹|갈비|어묵|멸치|육수|설렁탕|냉면|(?:^|[\\s/·,])회(?=[\\s/·,]|$)',
+  // 위 표(DIET_BLOCKED_DISHES)의 음식과 흔한 국물·면·술 — 시험이 표의 모든 음식 이름을 네 언어로 확인한다.
+  '\\b(?:tteokbokki|ddeokbokki|ramyeon|ramyun|naengmyeon|milmyeon|jjajangmyeon|kalguksu|gukbap|sundubu|\\w*jjigae|galbitang|seolleongtang|gomtang|maeuntang|eomuk|odeng|gimbap|kimbap|bibimbap|hotteok|buldak|hot ?dogs?|tuna|jerky|beers?|soju|makgeolli|wines?|pubs?)\\b',
+  '떡볶이|라면|밀면|쫄면|칼국수|짜장|불닭|보쌈|김밥|비빔밥|호떡|순댓국|전골|핫도그|광어|참치|육포|[삼곰설감매갈]\\S{0,2}탕|맥주|소주|막걸리|와인|술집',
+  'ラーメン|ラーミョン|サムゲタン|カムジャタン|ソルロンタン|トッポッキ|トッポギ|チゲ|クッパ|キンパ|ビビンバ|ホットク|ホットドッグ|ブルダック|ボッサム|ポッサム|スープ|鍋|餅|ビール|焼酎|マッコリ|ワイン|居酒屋',
+  '泡面|拉面|冷面|汤面|火鸡面|炸酱面|年糕|汤|锅|排骨|热狗|豆腐|拌饭|啤酒|烧酒|米酒',
   '食べ|食事|食堂|グルメ|料理|屋台|レストラン|ランチ|ディナー|おやつ|焼き|麺|美食|小吃|餐|吃|特色菜|烤|炸|火锅|面馆',
   '肉|豚|和牛|韓牛|韩牛|鶏|魚|刺身|寿司|海鮮|海老|蟹|うなぎ|ウナギ|アワビ|チキン|チメク|ユッケ|スンデ|チョッパル|プルコギ|カルビ|サムギョプサル|ハヌ(?!ル)',
   '猪|鸡|雞|鱼|海鲜|虾|鱿|鳗|鲍|牡蛎|牛骨|牛杂|血肠',
@@ -170,6 +175,7 @@ export function stopForDiets(stop, diets, language = 'en') {
   /** @type {any} */
   const out = { ...stop };
   delete out.recommended_items;
+  for (const field of ['entry_fee_note', 'reservation_note']) if (typeof out[field] === 'string') out[field] = withoutFoodTalk(out[field]);
   const notesIn = (text) => SERVER_NOTE_FIELDS.map((field) => out[field]).filter((note) => typeof note === 'string' && note && text.includes(note));
   if (!isFoodPlace(out)) {
     for (const field of ['tip', 'tip_en', 'description', 'reason', 'personalization_reasoning']) {
@@ -234,6 +240,8 @@ export function itineraryForGuest(plan, language = 'en') {
   const out = { ...itinerary };
   // 제목도 모델이 쓴 글이다("Seoul, Try Hanwoo for dinner"). 낱말로 고르지 않고 정해진 제목과 날짜·도시만 보인다.
   if (out.tour_title) out.tour_title = tripTitleForGuest(plan, language);
+  const shopping = out.departure_guide?.last_minute_shopping;
+  if (typeof shopping === 'string') out.departure_guide = { ...out.departure_guide, last_minute_shopping: withoutFoodTalk(shopping) };
   if (Array.isArray(out.days)) {
     out.days = out.days.map((day) => {
       if (!day || typeof day !== 'object') return day;

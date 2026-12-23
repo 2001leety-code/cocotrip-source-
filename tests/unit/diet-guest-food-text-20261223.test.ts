@@ -8,7 +8,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { foodStopKeepsDiets, keepCheckedFoodText } from '../../api/_ai_core/revisitPolicy.js';
 import { pass3Enrich } from '../../api/_ai_core/threePassPipeline.js';
 import { describeDietaryEvidence } from '../../api/_shared/dietary-trust.js';
-import { itineraryForGuest, stopForDiets, tripTitleForGuest } from '../../api/_shared/diet-dishes.js';
+import { DIET_BLOCKED_DISHES, itineraryForGuest, stopForDiets, tripTitleForGuest } from '../../api/_shared/diet-dishes.js';
 import { projectPublicPlan } from '../../src/lib/publicPlanProjection.js';
 import { buildPlanHtml } from '../../api/pdf/generate.js';
 
@@ -137,13 +137,31 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
     readdirSync(dir).filter((f) => f.endsWith('.json')).forEach((f) => walk(JSON.parse(readFileSync(`${dir}/${f}`, 'utf8'))));
     expect(stops.length).toBeGreaterThan(100);
     const left = stops.filter((s) => s.category !== 'food').flatMap((s) => Object.entries(s.tips_i18n).map(([lang, tip]) => (stopForDiets({ category: s.category, name: s.name, tip }, ['Vegan'], lang) as any).tip))
-      .filter((tip) => /pork|chicken|sashimi|seafood|beef|dakgangjeong|돼지|닭강정|순대|(^| )회 |黒豚|刺身|スンデ|猪肉|海鲜|生鱼片|炸鸡/i.test(tip || ''));
+      .filter((tip) => /pork|chicken|sashimi|seafood|beef|dakgangjeong|돼지|닭강정|순대|(^| )회 |黒豚|刺身|スンデ|猪肉|海鲜|生鱼片|炸鸡|ramen|라면|맥주|ラーメン|ビール|泡面|啤酒/i.test(tip || ''));
     expect(left).toEqual([]);
   });
 
   it('음식 이야기가 아닌 문장과 산행 안내는 남긴다', () => {
     const stop = { category: 'nature', name: '합성대피소', tip: 'Summit cutoff (must pass by 12:30 PM). Lunch break here. 1.2km to the top.' };
     expect(stopForDiets(stop, ['Vegan'], 'en').tip).toBe('Summit cutoff (must pass by 12:30 PM). 1.2km to the top.');
+  });
+
+  it('표에서 막은 음식의 이름은 네 언어 모두 관광지 글에서 빠진다', () => {
+    const keys = [...new Set(Object.values(DIET_BLOCKED_DISHES).flat())].map((k) => `bucket${k[0].toUpperCase()}${k.slice(1)}`.toLowerCase());
+    for (const lang of ['ko', 'en', 'ja', 'zh']) {
+      const labels: string[] = [];
+      const walk = (v: any) => Object.entries(v).forEach(([k, x]) => { if (x && typeof x === 'object') walk(x); else if (keys.includes(k.toLowerCase())) labels.push(String(x)); });
+      walk(JSON.parse(readFileSync(`src/i18n/locales/${lang}.json`, 'utf8')));
+      expect(labels.length, lang).toBeGreaterThanOrEqual(keys.length);
+      for (const label of labels) expect(stopForDiets({ category: 'shopping', name: '합성거리', tip: `${label}!` }, ['Vegan'], lang), `${lang} ${label}`).not.toHaveProperty('tip');
+    }
+  });
+
+  it('출국 쇼핑 안내와 만드는 중인 날에서도 음식 이야기를 뺀다', () => {
+    const plan = { input: { dietaryRestrictions: ['Halal'] }, itinerary: { departure_guide: { airport: 'ICN', last_minute_shopping: 'Grab beef jerky at duty free. K-beauty near gate 28.' }, days: [] } };
+    expect(itineraryForGuest(plan, 'en').departure_guide).toEqual({ airport: 'ICN', last_minute_shopping: 'K-beauty near gate 28.' });
+    expect(plan.itinerary.departure_guide.last_minute_shopping).toContain('beef');
+    expect(readFileSync('api/_ai_core/geminiPipeline.js', 'utf8')).toMatch(/'itinerary\.days': itineraryForGuest\(/);
   });
 
   it('비꼼(皮肉)과 돌고래(海豚)는 음식이 아니라 남긴다', () => {
