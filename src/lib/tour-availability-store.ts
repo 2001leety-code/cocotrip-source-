@@ -24,7 +24,7 @@ export type AvailabilityEntry = {
   date: string;       // YYYY-MM-DD
   status: AvailabilityStatus;
   note?: string;      // admin 메모
-  updatedAt?: number; // serverTimestamp on write
+  updatedAt?: unknown; // 막을 때는 서버 시각, 자리 기록(slot-capacity.js)은 글자
   // P108: 슬롯별 카운터 (모두 optional, 슬롯 미사용 투어는 누락).
   slot_bookings?: Record<string, number>;
   slot_pending?: Record<string, { count: number; expiresAt: string; orderId?: string | null }>;
@@ -48,12 +48,15 @@ function entryDocPath(tourId: string, date: string) {
  * 단일 일자 가용성 set (운영자 admin 액션). 'available' 은 서버(api/admin-tour-availability.js)가 연다.
  * 그날 문서에는 받은 자리 수도 있어, 화면에서 문서를 지우면 정원보다 많이 받게 된다. 실패는 삼키지 않고 던진다.
  */
-export async function setAvailability(tourId: string, date: string, status: AvailabilityStatus, getIdToken: () => Promise<string>, note?: string): Promise<void> {
+export async function setAvailability(tourId: string, date: string, status: AvailabilityStatus, getIdToken: () => Promise<string>, shown?: AvailabilityEntry): Promise<void> {
   if (status === 'available') {
+    // 화면에서 보던 상태와 고친 시각을 함께 보낸다. 그 사이 다른 곳에서 새로 막은 날이면 서버가 열지 않는다.
+    const at = shown?.updatedAt as { toMillis?: () => number } | string | undefined;
+    const seenAt = !at ? undefined : typeof at === 'string' ? at : at.toMillis ? String(at.toMillis()) : undefined;
     const res = await fetch('/api/admin-tour-availability', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await getIdToken()}` },
-      body: JSON.stringify({ tourId, date }),
+      body: JSON.stringify({ tourId, date, from: shown?.status, seenAt }),
     });
     const json = await res.json().catch(() => null);
     if (!res.ok || !json?.ok) throw new Error(json?.error || `HTTP ${res.status}`);
@@ -63,7 +66,7 @@ export async function setAvailability(tourId: string, date: string, status: Avai
     tourId,
     date,
     status,
-    note: note || '',
+    note: '',
     updatedAt: serverTimestamp(),
   }, { merge: true });
 }

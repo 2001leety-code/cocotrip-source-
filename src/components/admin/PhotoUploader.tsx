@@ -3,7 +3,7 @@
 //   - multiple=false: 단일 사진 (썸네일, 미팅 포인트 사진)
 //   - multiple=true: 갤러리 (드래그·드롭 정렬은 ↑↓ 버튼으로 대체)
 // ─────────────────────────────────────────────────────────────────────────────
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Upload, Trash2, Edit2, ChevronUp, ChevronDown, Loader2, Image as ImageIcon } from 'lucide-react';
 import type { TourPhoto, I18nString } from '@/data/tours';
@@ -40,7 +40,7 @@ export function PhotoUploader({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [progressMap, setProgressMap] = useState<Record<string, number>>({});
-  const [editingAlt, setEditingAlt] = useState<{ photo: TourPhoto; index: number } | null>(null);
+  const [editingAlt, setEditingAlt] = useState<{ photo: TourPhoto } | null>(null);
 
   const valueArr: TourPhoto[] = useMemo(() => multiple
     ? (Array.isArray(value) ? value : [])
@@ -54,6 +54,19 @@ export function PhotoUploader({
     }
   }, [multiple, onChange]);
 
+  // 올리거나 지우는 데 시간이 걸린다. 그 사이 지우고, 옮기고, 설명을 고친 것이 되돌아가지 않게 끝났을 때의 목록에 적용한다.
+  const latest = useRef({ photos: valueArr, updateValue, open: true });
+  useEffect(() => { latest.current = { photos: valueArr, updateValue, open: true }; }, [valueArr, updateValue]);
+  useEffect(() => () => { latest.current.open = false; }, []);
+  const apply = useCallback((change: (photos: TourPhoto[]) => TourPhoto[]) => {
+    const now = latest.current;
+    // 그 사이 이 칸이 지워지거나 다른 탭으로 넘어갔으면 넣지 않는다. 넣으면 지운 장소나 칸이 되살아난다.
+    if (!now.open) return false;
+    now.photos = change(now.photos);
+    now.updateValue(now.photos);
+    return true;
+  }, []);
+
   const handleFiles = useCallback(async (files: FileList) => {
     const fileArr = Array.from(files);
     if (!multiple && fileArr.length > 1) {
@@ -66,8 +79,6 @@ export function PhotoUploader({
       return;
     }
 
-    // 여러 장을 올리는 동안 valueArr 는 처음 값 그대로라, 올라간 사진을 여기서 이어 붙인다 (마지막 한 장만 남지 않게).
-    let photos = valueArr;
     for (const file of fileArr) {
       const key = `${file.name}-${file.size}-${Date.now()}`;
       setProgressMap((m) => ({ ...m, [key]: 0 }));
@@ -75,9 +86,8 @@ export function PhotoUploader({
         const photo = await uploadTourPhoto(tourId, bucket, file, (pct) => {
           setProgressMap((m) => ({ ...m, [key]: pct }));
         });
-        photos = multiple ? [...photos, photo] : [photo];
-        updateValue(photos);
-        toast.success(`업로드 완료: ${file.name}`);
+        if (apply((photos) => (multiple ? [...photos, photo] : [photo]))) toast.success(`업로드 완료: ${file.name}`);
+        else toast.error(`올리는 동안 화면이 바뀌어 사진을 넣지 않았습니다. 다시 올려 주세요: ${file.name}`);
       } catch (err) {
         toast.error(err instanceof Error ? err.message : '업로드 실패');
       } finally {
@@ -88,19 +98,19 @@ export function PhotoUploader({
         });
       }
     }
-  }, [bucket, maxFiles, multiple, tourId, updateValue, valueArr]);
+  }, [apply, bucket, maxFiles, multiple, tourId, valueArr.length]);
 
   const handleDelete = async (index: number) => {
     const photo = valueArr[index];
     if (!photo) return;
     if (!window.confirm(`사진을 삭제할까요?\n${altText(photo.alt, language) || photo.url}`)) return;
+    // 목록에서 먼저 뺀다. 파일을 지우는 사이 다른 탭으로 가도 깨진 사진이 남지 않는다.
+    apply((photos) => photos.filter((item) => item.url !== photo.url));
     try {
       await deleteTourPhoto(photo.url);
     } catch (err) {
       console.warn('[PhotoUploader] storage delete failed (계속 진행):', err);
     }
-    const next = valueArr.filter((_, i) => i !== index);
-    updateValue(next);
   };
 
   const move = (index: number, direction: -1 | 1) => {
@@ -111,10 +121,8 @@ export function PhotoUploader({
     updateValue(next);
   };
 
-  const updateAlt = (index: number, newAlt: I18nString) => {
-    const next = [...valueArr];
-    next[index] = { ...next[index], alt: newAlt };
-    updateValue(next);
+  const updateAlt = (url: string, newAlt: I18nString) => {
+    apply((photos) => photos.map((item) => (item.url === url ? { ...item, alt: newAlt } : item)));
   };
 
   const isFull = valueArr.length >= maxFiles && multiple;
@@ -144,7 +152,7 @@ export function PhotoUploader({
               total={valueArr.length}
               language={language}
               onDelete={() => handleDelete(i)}
-              onEditAlt={() => setEditingAlt({ photo, index: i })}
+              onEditAlt={() => setEditingAlt({ photo })}
               onMoveUp={() => move(i, -1)}
               onMoveDown={() => move(i, 1)}
             />
@@ -176,7 +184,7 @@ export function PhotoUploader({
               <div className="absolute top-2 right-2 flex gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setEditingAlt({ photo: valueArr[0], index: 0 })}
+                  onClick={() => setEditingAlt({ photo: valueArr[0] })}
                   className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#181b22] shadow hover:bg-white/10"
                   title="Alt 편집"
                 >
@@ -232,7 +240,7 @@ export function PhotoUploader({
         <AltEditorModal
           photo={editingAlt.photo}
           open
-          onSave={(newAlt) => updateAlt(editingAlt.index, newAlt)}
+          onSave={(newAlt) => updateAlt(editingAlt.photo.url, newAlt)}
           onClose={() => setEditingAlt(null)}
         />
       )}

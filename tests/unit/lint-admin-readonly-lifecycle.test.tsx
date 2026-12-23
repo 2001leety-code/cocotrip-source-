@@ -49,6 +49,18 @@ describe('admin read-only request lifecycle', () => {
     expect(screen.getByRole('button', { name: '1 가능' })).toBeEnabled();
   });
 
+  it('막은 날을 열 때 화면에서 보던 기록을 함께 보내고, 거절되면 지금 상태를 다시 읽어 보인다', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const day = (status: AvailabilityEntry['status']) => (_tour: string, month: string) => Promise.resolve(new Map([[`${month}-01`, { tourId: 'T', date: `${month}-01`, status, updatedAt: 'seen' }]]));
+    state.fetchMonth.mockImplementationOnce(day('blackout')).mockImplementation(day('fully_booked'));
+    state.save.mockRejectedValueOnce(new Error('그 사이 다른 곳에서 바뀐 날이라 그대로 두었습니다.'));
+    render(<MemoryRouter><AdminTourAvailability /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: '1 휴업' }));
+    expect(await screen.findByRole('button', { name: '1 만석' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('다른 곳에서 바뀐 날');
+    expect(state.save.mock.calls[0][4]).toMatchObject({ status: 'blackout', updatedAt: 'seen' });
+  });
+
   it('renders the subscription result and releases the log listener on unmount', async () => {
     const view = render(<TelegramLogs />);
     expect(state.receive).toBeTypeOf('function');

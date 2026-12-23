@@ -72,12 +72,13 @@ export default function AdminTourAvailability() {
     setBusy(date);
     setSaveError('');
     try {
-      await setAvailability(tourId, date, next, () => user.getIdToken());
+      await setAvailability(tourId, date, next, () => user.getIdToken(), data.get(date));
       // 저장한 것은 바로 보이고, 다시 읽기만 실패했을 때 저장 실패로 읽히지 않게 따로 한다.
-      setLoaded((now) => (now.key === key ? { key, days: new Map(now.days).set(date, { ...now.days.get(date), tourId, date, status: next }) } : now));
+      setLoaded((now) => (now.key === key ? { key, days: new Map(now.days).set(date, { ...now.days.get(date), tourId, date, status: next, updatedAt: undefined }) } : now));
       loadMonth().then((days) => setLoaded((now) => (now.key === key ? { key, days } : now))).catch(() => undefined);
     } catch (err) {
       console.error('[AdminTourAvailability] save failed:', err);
+      setReloadKey((n) => n + 1); // 다른 곳에서 바뀌었을 수 있으니 지금 상태를 다시 읽어 보인다
       setSaveError(`${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일을 바꾸지 못했습니다. ${adminErrorText(err, '다시 눌러 주세요.')}`);
     } finally {
       setBusy('');

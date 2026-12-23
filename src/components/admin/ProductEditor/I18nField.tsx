@@ -62,8 +62,9 @@ function useAiTranslate(
   const { user } = useAuth();
   const [translating, setTranslating] = useState(false);
   // 번역을 기다리는 동안 고친 글이 옛 값으로 되돌아가지 않게, 답이 왔을 때의 최신 값에 합친다.
-  const latest = useRef({ value, onChange });
-  useEffect(() => { latest.current = { value, onChange }; });
+  const latest = useRef({ value, onChange, open: true });
+  useEffect(() => { latest.current = { value, onChange, open: true }; });
+  useEffect(() => () => { latest.current.open = false; }, []);
 
   const run = async () => {
     if (!user) {
@@ -86,6 +87,11 @@ function useAiTranslate(
         context,
         targets: [...targets],
       });
+      if (!latest.current.open) {
+        // 그 사이 이 칸을 지웠거나 다른 탭으로 갔다. 넣으면 지운 안내가 되살아난다.
+        toast.error('번역하는 동안 화면이 바뀌어 번역을 넣지 않았습니다.');
+        return;
+      }
       const now = latest.current.value;
       // 기다리는 동안 원문이 바뀌었으면 이 번역은 옛 글의 번역이다. 넣으면 손님 언어마다 다른 내용이 된다.
       if ((now.ko || '') !== value.ko) {
@@ -136,6 +142,11 @@ function useAiTranslate(
         { lang: sourceLang, text: sourceText },
         { context, targets: [...targets] },
       );
+      if (!latest.current.open) {
+        // 그 사이 이 칸을 지웠거나 다른 탭으로 갔다. 넣으면 지운 안내가 되살아난다.
+        toast.error('번역하는 동안 화면이 바뀌어 번역을 넣지 않았습니다.');
+        return;
+      }
       const now = latest.current.value;
       // 기다리는 동안 원문이 바뀌었으면 이 번역은 옛 글의 번역이다. 넣으면 손님 언어마다 다른 내용이 된다.
       if ((now[sourceLang] || '') !== sourceText) {

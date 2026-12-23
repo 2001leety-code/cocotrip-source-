@@ -33,7 +33,6 @@ vi.mock('../../api/_shared/firebase-admin.js', () => {
 });
 
 const NOW = Date.parse('2026-12-23T09:00:00+09:00');
-const DAY = 24 * 60 * 60 * 1000;
 beforeEach(() => { store.data = {}; store.sent = []; vi.useFakeTimers({ toFake: ['Date'], now: NOW }); });
 afterEach(() => { vi.useRealTimers(); });
 const call = async (handler: unknown, req: Record<string, unknown>) => {
@@ -44,7 +43,7 @@ const call = async (handler: unknown, req: Record<string, unknown>) => {
 
 describe('막은 날 다시 열기', () => {
   const path = 'tour_availability/T/dates';
-  const open = async (body: Doc = { tourId: 'T', date: '2026-12-30' }) => {
+  const open = async (body: Doc = { tourId: 'T', date: '2026-12-30', from: 'blackout' }) => {
     const { default: handler } = await import('../../api/admin-tour-availability.js');
     return call(handler, { method: 'POST', body });
   };
@@ -58,7 +57,18 @@ describe('막은 날 다시 열기', () => {
     store.data = { [path]: { '2026-12-30': { status: 'blackout' } } };
     expect((await open()).code).toBe(200);
     expect(store.data[path]).toEqual({});
-    expect((await open({ tourId: '../x', date: '2026-12-30' })).code).toBe(400);
-    expect((await open({ tourId: 'T', date: 'x' })).code).toBe(400);
+    expect((await open({ tourId: '../x', date: '2026-12-30', from: 'blackout' })).code).toBe(400);
+    expect((await open({ tourId: 'T', date: 'x', from: 'blackout' })).code).toBe(400);
+    expect((await open({ tourId: 'T', date: '2026-12-30' })).code).toBe(400);
+  });
+  it('예전에 열어 둔 화면은 그 사이 새로 막은 날을 풀지 못한다', async () => {
+    const at = (ms: number) => ({ toMillis: () => ms });
+    store.data = { [path]: { '2026-12-30': { status: 'fully_booked', updatedAt: at(2) } } };
+    expect(await open({ tourId: 'T', date: '2026-12-30', from: 'blackout', seenAt: '2' })).toMatchObject({ code: 409, body: { code: 'CHANGED' } });
+    store.data[path]['2026-12-30'] = { status: 'blackout', updatedAt: at(2) };
+    expect((await open({ tourId: 'T', date: '2026-12-30', from: 'blackout', seenAt: '1' })).code).toBe(409);
+    expect(store.data[path]['2026-12-30']).toMatchObject({ status: 'blackout' });
+    expect((await open({ tourId: 'T', date: '2026-12-30', from: 'blackout', seenAt: '2' })).code).toBe(200);
+    expect(store.data[path]).toEqual({});
   });
 });

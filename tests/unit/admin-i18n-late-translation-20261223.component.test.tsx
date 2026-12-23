@@ -47,6 +47,15 @@ describe('늦게 온 번역', () => {
     expect(state.errors[0]).toContain('영어 칸 옆의 번역 버튼');
   });
 
+  it('번역하는 사이 지운 안내는 되살아나지 않는다', async () => {
+    const view = render(<Editor start={{ ko: '날씨 사유는 100% 환불', en: '', ja: '', zh: '' }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'AI 번역' }));
+    view.unmount();
+    await answer({ en: 'Full refund for weather', ja: '全額返金', zh: '全额退款' });
+    expect(changes).toEqual([]);
+    expect(state.errors[0]).toContain('화면이 바뀌어');
+  });
+
   it('원문이 그대로면 번역을 넣는다', async () => {
     render(<Editor start={{ ko: '서울역 1번 출구', en: '', ja: '', zh: '' }} />);
     fireEvent.click(screen.getByRole('button', { name: 'AI 번역' }));
