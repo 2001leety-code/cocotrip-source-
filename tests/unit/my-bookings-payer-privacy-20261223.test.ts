@@ -109,6 +109,9 @@ describe('PayPal 이 준 메일의 대문자 위치', () => {
     ['b2@example.com', 'B2@eXample.com'],
     ['johnsmith@gmail.com', ' JohnSmith@Gmail.com '],
     ['johnsmith@gmail.com', '   johnsmith@gmail.com'],
+    ['johnsmith@gmail.com', '\u3000JohnSmith@gmail.com\u3000'],
+    ['johnsmith@gmail.com', '\u00a0johnsmith@gmail.com'],
+    ['johnsmith@gmail.com', '\ufeffjohnsmith@gmail.com\u00a0'],
     ['johnsmith@gmail.com', '\t JohnSmith@gmail.com'],
     ['johnsmith@gmail.com', 'johnsmith@gmail.com'],
   ])('%s 로 가입한 손님이 %s 로 결제한 예약을 찾고, 앞 글자만 같은 남의 예약은 안 보인다', async (email, stored) => {
@@ -128,6 +131,13 @@ describe('PayPal 이 준 메일의 대문자 위치', () => {
     expect((await list()).ids).toHaveLength(60);
     state.db = createFakeFirestore({ ...mine(60, { payerEmail: 'b@example.com' }), ...mine(60, { userEmail: 'b@example.com', payerEmail: '', uid: null }) });
     expect(new Set((await list()).ids).size).toBe(120);
+  });
+  it('빈칸으로 시작하는 남의 메일은 읽어도 보이지 않는다', async () => {
+    state.auth = { ...VERIFIED, email: 'johnsmith@gmail.com' };
+    state.db = createFakeFirestore(Object.fromEntries(['\u3000other@gmail.com', ' other@gmail.com', 'john smith@gmail.com', '\u00a0johnsmith@gmail.co'].map((payerEmail, i) => [`bookings/A${i}`, booking({ payerEmail })])));
+    const r = await list();
+    expect(r.ids).toEqual([]);
+    expect(r.text).not.toMatch(/SECRET|KE085/);
   });
   it('메일이 확인 안 됐으면 못 찾는다', async () => {
     state.auth = { ...VERIFIED, email: 'johnsmith@gmail.com', emailVerified: false };
@@ -179,9 +189,9 @@ describe('isMemberBooking / maySeeBooking', () => {
       expect(isMemberBooking(null, who)).toBe(false);
     }
   });
-  it('찾는 구간은 많아야 9개', () => {
-    expect(emailRanges(' John@Example.com')).toHaveLength(9);
-    expect(emailRanges('b2@x.com').map(([from]: string[]) => from)).toEqual(['b2@', 'B2@', '\t']);
+  it('찾는 구간은 많아야 10개', () => {
+    expect(emailRanges(' John@Example.com')).toHaveLength(10);
+    expect(emailRanges('b2@x.com').map(([from]: string[]) => from)).toEqual(['b2@', 'B2@', '\t', '\u0080']);
     expect(emailRanges('')).toEqual([]);
   });
 });
