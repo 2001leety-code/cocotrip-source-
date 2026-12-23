@@ -452,6 +452,7 @@ export default async function handler(req, res) {
       if (!evaluateRefundPolicy({ tourDate: newDate, tourTime: refundStartTime(after), now: new Date(nowMs) }).canModify) {
         const e = changedError('NEW_DATE_TOO_SOON');
         e.message = 'The new date must be at least 24 hours away';
+        if (moved.pickupTime) e.startTime = startTime; // 출발이 바뀐 날이다 — 손님이 아는 옛 시각으로는 왜 안 되는지 알 수 없다
         throw e;
       }
       // 확인한 시각이 있으면 옮긴 뒤의 시각이 꼭 그 시각이어야 한다(확인하는 사이 또 바뀌었거나 원래대로 돌아간 경우 포함).
@@ -505,7 +506,7 @@ export default async function handler(req, res) {
       if (CONFLICT_CODES.has(code)) {
         return send(res, 409, {
           ..._err(code === 'BOOKING_CHANGED' ? 'Booking changed meanwhile — please reload' : txErr.message, code),
-          ...(code === 'START_TIME_CHANGED' ? { startTime: txErr.startTime } : {}),
+          ...(txErr.startTime ? { startTime: txErr.startTime } : {}), // START_TIME_CHANGED · 바뀐 시각 때문에 NEW_DATE_TOO_SOON
         });
       }
       throw txErr;

@@ -2675,6 +2675,7 @@
     "bdcErrSlotFull": "That date is full for your time slot. Please pick another date.",
     "bdcErrDateUnavailable": "That date is not available. Please pick another date.",
     "bdcErrTooSoon": "The new date must be more than 24 hours away.",
+    "bdcErrTooSoonAt": "On the new date the tour starts at {time}, which is less than 24 hours from now. Please pick a later date.",
     "bdcErrTooFar": "Please pick a date within the next 365 days.",
     "bdcErrNoSeatRecord": "We cannot move this booking online. Please contact us and we will change it for you.",
     "bdcCancelByContact": "This booking cannot be cancelled online. Please contact us and we will cancel or change it for you.",

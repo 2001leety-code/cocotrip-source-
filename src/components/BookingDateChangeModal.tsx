@@ -81,6 +81,8 @@ export function BookingDateChangeModal({
   const [errorCode, setErrorCode] = useState('');
   // 새 날짜의 출발 시각이 지금과 다르다고 서버가 알려 줬다 — 손님이 보고 한 번 더 눌러야 옮긴다.
   const [newStart, setNewStart] = useState('');
+  // 새 날짜의 바뀐 출발 시각까지 24시간이 안 남아 거절됐다 — 그 시각을 까닭으로 보여 준다.
+  const [tooSoonAt, setTooSoonAt] = useState('');
   const min = kstDatePlusDays(1);
   const max = kstDatePlusDays(365);
   const unchanged = !date || date === currentDate;
@@ -102,6 +104,7 @@ export function BookingDateChangeModal({
     if (unchanged || submitting) return;
     setSubmitting(true);
     setErrorCode('');
+    setTooSoonAt('');
     try {
       let res: Response;
       try {
@@ -132,6 +135,10 @@ export function BookingDateChangeModal({
       if (code === 'START_TIME_CHANGED' && typeof json.startTime === 'string' && json.startTime) {
         setNewStart(json.startTime);
         return;
+      }
+      if (code === 'NEW_DATE_TOO_SOON') {
+        setNewStart(''); // 앞서 확인하던 시각은 더 쓰지 않는다
+        setTooSoonAt(typeof json.startTime === 'string' ? json.startTime : '');
       }
       setErrorCode(code || 'UNKNOWN');
     } catch {
@@ -175,14 +182,14 @@ export function BookingDateChangeModal({
               value={date}
               min={min}
               max={max}
-              onChange={(e) => { setDate(e.target.value); setErrorCode(''); setNewStart(''); }}
+              onChange={(e) => { setDate(e.target.value); setErrorCode(''); setNewStart(''); setTooSoonAt(''); }}
               className="w-full px-3 py-2 rounded-lg border border-white/10 bg-white/[0.03] text-white/85 text-sm outline-none focus:border-[#B668FC]/50"
             />
           </label>
           {date && date === currentDate && <p className="text-amber-300 text-xs">{copy.bdcSameDate}</p>}
           <ul className="list-disc pl-5 text-white/60 text-xs space-y-1">
             {/* 출발 시각이 달라진다고 알리는 동안엔 "시간대 그대로" 줄을 함께 보이지 않는다 */}
-            {!newStart && <li>{copy.bdcNoteSame}</li>}
+            {!newStart && !tooSoonAt && <li>{copy.bdcNoteSame}</li>}
             <li>{copy.bdcNotePolicy}</li>
             <li>{copy.bdcNoteDeadline}</li>
           </ul>
@@ -192,7 +199,7 @@ export function BookingDateChangeModal({
           {closed && !errorCode && <p role="alert" className="text-amber-300 text-xs">{copy.bdcErrWindowClosed}</p>}
           {errorCode && (
             <div role="alert" className="text-red-400 text-xs space-y-2">
-              <p>⚠ {errorText(copy, errorCode)}</p>
+              <p>⚠ {tooSoonAt ? copy.bdcErrTooSoonAt.replace('{time}', tooSoonAt) : errorText(copy, errorCode)}</p>
               {errorCode === 'BOOKING_CHANGED' && (
                 <button type="button" onClick={() => { (onReload || onClose)(); }} className="underline text-white/80">
                   {copy.bdcReload}

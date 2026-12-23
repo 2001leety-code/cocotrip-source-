@@ -23,6 +23,7 @@ export const PAGE_START = {
   tour_seoul_night: MEETING_POINT_TIME,
   charter_seoraksan: '07:30', // 새 코스(PR #1645) — 이 값이 없으면 09:00 부터 세어 출발 22시간 30분 전까지 환불된다
   charter_winter_snow: '10:00',
+  // charter_dmz 는 일부러 없다: 새 코스(#1661, 2026-12-23)는 09:00 서울 출발 = 아래 표준. 옛 코스(08:30)로 앞으로 갈 예약은 없다(운영자 확인 2026-12-23).
 };
 
 /**

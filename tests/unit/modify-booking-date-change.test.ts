@@ -218,8 +218,14 @@ describe('the slot now starts at another time than when it was sold', () => {
     db.__set(SNAP, { slotBooking: { tourId: TOUR, tourSlotId: SLOT, bookingDate: later, slotCapacity: 8, passengers: 2 } });
     db.__set(AV(later), db.__get(AV(FROM)));
     const r = await call(memberChange(), BEARER);
-    expect(r).toMatchObject({ statusCode: 409, json: { code: 'NEW_DATE_TOO_SOON' } });
+    expect(r).toMatchObject({ statusCode: 409, json: { code: 'NEW_DATE_TOO_SOON', startTime: '07:00' } }); // 바뀐 시각이 까닭임을 알려 준다
     expect(db.__get(PATH)).toMatchObject({ tourDate: later, refundStartTime: '20:00' });
+    // 시각이 그대로면 까닭은 날짜뿐이다 — 시각을 덧붙이지 않는다.
+    db.__set(`tours/${TOUR}`, { maxPax: 8, slots: [{ id: SLOT, capacity: 8, start_time: '20:00' }] });
+    vi.setSystemTime(new Date(`${TO}T01:00:00+09:00`));
+    const same = await call(memberChange(), BEARER);
+    expect(same).toMatchObject({ statusCode: 409, json: { code: 'NEW_DATE_TOO_SOON' } });
+    expect(same.json).not.toHaveProperty('startTime');
   });
 });
 
