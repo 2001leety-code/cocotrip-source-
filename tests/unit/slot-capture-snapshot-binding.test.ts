@@ -412,7 +412,7 @@ describe('🔴 refundStartTime — 결제 확정 때 예약 문서에 남는 시
       dbHolder.db = createDb(writes);
       global.fetch = vi.fn(async () => ({ ok: true, status: 201, json: async () => ({ id: ORDER_ID }) })) as never;
       const res = mockRes();
-      await createHandler({ method: 'POST', headers: {}, body: { productType: 'charter_dmz', dateStart: '2099-12-24', passengers: 2, ...extra } }, res);
+      await createHandler({ method: 'POST', headers: {}, body: { productType: 'charter_seoul_city', dateStart: '2099-12-24', passengers: 2, ...extra } }, res);
       expect(res._out.status).toBe(200);
       return writes.find((w) => w.path === `paypal_order_snapshots/${ORDER_ID}`)!.data;
     };
