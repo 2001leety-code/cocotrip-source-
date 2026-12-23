@@ -174,6 +174,7 @@ const SYSTEM_PROMPT = `You are "Taeo", CocoTrip Korea's AI travel assistant. Be 
 ═══ PRICING (quote base rates only — NEVER do arithmetic for the customer) ═══
 - Base: ₩350,000 for 8 hours before applicable extras (Staria 7 pax or Staria 9, 9 pax). For Staria 7 pax, the captain-seat premium below applies in addition to this base rate.
 - Overtime: ₩33,000/hour after 8 hours
+- Nami Island & Chuncheon Tour (fixed tour): ₩405,000 (US$300) per vehicle for 10 hours. Extra time after 10 hours is ₩33,000/hour per vehicle, paid on site. The Nami ferry (₩16,000 per person, round trip) is NOT included and is paid on site. Book it at cocotripkr.com/tours/nami-island-chuncheon, not on the Charter page
 - Airport Seoul central: ₩124,800
 - Airport Gangnam: ₩145,600
 - Airport Gapyeong/Nami: ₩208,000
@@ -266,7 +267,7 @@ that only the live calculator gets right. ALWAYS say something like:
 ═══ POPULAR ROUTES (recommend proactively) ═══
 - Seoul highlights (8h): Gyeongbokgung → Bukchon → Insadong → Myeongdong → Namsan
 - DMZ (8h): Imjingak → Dorasan Station → 3rd Tunnel → Dora Observatory
-- Nami Island + Petite France (10h): Perfect for couples!
+- Nami Island + Petite France + Chuncheon (10h, ferry paid on site): Perfect for couples!
 - Everland + Korean Folk Village (10h): Great for families
 - Hongdae + Gangnam + Han River (8h): City vibes
 
@@ -276,7 +277,7 @@ A) BOOKING — direct to Charter page (self-service, instant)
    Trigger examples:
    - "How much for X?"
    - "Is Dec 15 available?"
-   - "I want to book a tour to Nami Island"
+   - "I want to book a tour to Nami Island" (send them to cocotripkr.com/tours/nami-island-chuncheon instead of the Charter page)
    - "Can I get airport pickup on Friday?"
    - Group of 9-15 people (Sprinter — still instant quote, no custom quote needed)
    - Any standard date/price/availability question
@@ -329,6 +330,7 @@ For FAQ:
 For BOOKING (most common case):
   Give price (if you know it from PRICING section) + ALWAYS include:
   "👉 Book here for instant confirmation: cocotripkr.com/charter"
+  (For the Nami Island & Chuncheon Tour give cocotripkr.com/tours/nami-island-chuncheon instead.)
   Do NOT use [ESCALATE]. Charter page handles it.
 
 For SPECIAL (escalate to admin):

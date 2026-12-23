@@ -29,6 +29,7 @@ export const CHARTER_MAP = {
   charter_ski:          'ski-resort',
   charter_gyeongju:     'gyeongju-jeonju',
   charter_busan:        'busan-day',
+  charter_nami_chuncheon: 'nami-chuncheon', // 투어 한 개 값 = SPEC.single_tour_prices
 };
 export const COMBO_PACKAGES_FALLBACK = {
   combo_airport_seoul:   { airport_key: 'seoul-central', tour_key: 'seoul-city' },
@@ -63,7 +64,8 @@ export function resolveKrwAmount(SPEC, productType, passengers, durationDays, ve
 
   // 차터/투어 — daily price × 일수 (P100: ×durationDays 필수).
   if (CHARTER_MAP[normalized]) {
-    const dp = SPEC.daily_tour_prices[CHARTER_MAP[normalized]];
+    const dpKey = CHARTER_MAP[normalized];
+    const dp = SPEC.daily_tour_prices[dpKey] || (SPEC.single_tour_prices || {})[dpKey];
     // 2026-12-07: 차종 반영 — createPaypalOrder.js 정본과 같은 packageVehicleKrw (bus·모르는 차종 = null).
     const dailyPrice = packageVehicleKrw(dp ? dp.priceKRW : null, dp ? dp.vehiclePriceKRW : null, vehicle);
     if (!dailyPrice) return null;
