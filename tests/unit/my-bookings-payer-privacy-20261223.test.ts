@@ -49,6 +49,7 @@ describe('GET /api/my-bookings — 결제자 메일만 같은 예약', () => {
     ['다른 회원(메일 있음)', { userEmail: 'a@example.com', uid: 'uid-a' }],
     ['다른 회원(uid 칸이 없던 때의 예약)', { userEmail: 'a@example.com', uid: undefined }],
     ['다른 회원(전화로 가입해 메일 없음)', { userEmail: '', uid: 'uid-a' }],
+    ['로그인 없이 다른 사람이 예약하고 내 PayPal 로 결제', { bookerEmail: 'a@example.com' }],
     ['다른 회원이 결제 칸에 내 메일을 적음', { userEmail: 'b@example.com', uid: 'uid-a' }],
   ])('%s의 예약은 목록에도 응답 어디에도 없다', async (_name, over) => {
     state.byPayer = [{ id: 'A1', data: booking(over) }];
@@ -109,6 +110,14 @@ describe('isMemberBooking / maySeeBooking', () => {
     expect(isMemberBooking({ uid: 'uid-a', payerEmail: 'b@example.com' }, me)).toBe(false);
     expect(isMemberBooking({ userEmail: 'other@example.com', payerEmail: 'b@example.com' }, me)).toBe(false);
   });
+  it('예약자와 결제자의 메일이 다르면 어느 쪽 계정에도 자동으로 열지 않는다(관리 링크·문의로)', () => {
+    const b = { bookerEmail: 'Booker@example.com ', payerEmail: 'b@example.com' };
+    expect(isMemberBooking(b, me)).toBe(false);
+    expect(isMemberBooking(b, { ...me, email: 'booker@example.com' })).toBe(false);
+    expect(isMemberBooking({ ...b, bookerEmail: ' B@example.com' }, me)).toBe(true);
+    expect(isMemberBooking({ bookerEmail: '', payerEmail: 'b@example.com' }, me)).toBe(true);
+    expect(isMemberBooking({ customerEmail: 'b@example.com', payerEmail: 'x@example.com' }, me)).toBe(true);
+  });
   it('결제자 메일만 같은 장바구니 자식·빈 값으로는 열리지 않는다', () => {
     expect(isMemberBooking({ payerEmail: 'b@example.com', parentOrderID: 'P' }, me)).toBe(false);
     for (const who of [undefined, {}, { email: '', uid: '', emailVerified: true }]) {
@@ -118,7 +127,7 @@ describe('isMemberBooking / maySeeBooking', () => {
   });
   it('조회는 저장된 대소문자·빈칸 꼴도 찾는다(30개 상한 안)', () => {
     const forms = emailLookupForms('John.Smith@Example.com ');
-    for (const f of ['john.smith@example.com', 'John.Smith@example.com', 'JOHN.SMITH@EXAMPLE.COM', 'John.smith@example.com', 'john.smith@example.com ']) expect(forms).toContain(f);
+    for (const f of ['john.smith@example.com', 'John.Smith@example.com', 'JOHN.SMITH@EXAMPLE.COM', 'John.smith@example.com', 'john.smith@example.com ', ' John.Smith@Example.com ']) expect(forms).toContain(f);
     expect(forms.length).toBeLessThanOrEqual(30);
   });
 });
