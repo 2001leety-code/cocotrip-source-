@@ -10,7 +10,7 @@ import { INITIAL_WIZARD_STATE } from '../../src/components/charter/types';
 import type { WizardState } from '../../src/components/charter/types';
 
 type Returning = { state: WizardState; manualKm: number | null; changedAt: number } | null;
-type WizardProps = { returning: Returning; onExpire: () => void; onComplete: (s: WizardState, c: undefined, km: number | null, at: number) => void };
+type WizardProps = { initialState?: Partial<WizardState>; returning: Returning; onExpire: () => void; onComplete: (s: WizardState, c: undefined, km: number | null, at: number) => void };
 const wizard = vi.hoisted(() => ({ props: null as unknown }));
 const empty = vi.hoisted(() => () => null);
 
@@ -51,8 +51,8 @@ const paying = () => screen.queryByRole('button', { name: 'Pay' }) !== null;
 const clickPayPal = () => { screen.getByTitle('PayPal').focus(); fireEvent(window, new Event('blur')); };
 
 /** 마지막으로 손댄 지 23시간 55분(또는 minutesAgo) 된 여정으로 결제 화면을 연다. */
-async function openPayment(minutesAgo = 24 * 60 - 5) {
-  render(<MemoryRouter initialEntries={['/charter']}><CharterNewPage /></MemoryRouter>);
+async function openPayment(minutesAgo = 24 * 60 - 5, link = '/charter') {
+  render(<MemoryRouter initialEntries={[link]}><CharterNewPage /></MemoryRouter>);
   act(() => props().onComplete(TRIP, undefined, null, Date.now() - minutesAgo * MIN));
   await screen.findByRole('button', { name: 'Pay' });
 }
@@ -105,6 +105,12 @@ describe('차터 여정은 마지막으로 손댄 때부터 24시간만 — 결�
     const raw = localStorage.getItem('cocotrip:wizard:charter')!;
     expect(raw).not.toMatch(/FIXTURE GUEST|821000000000/);
     expect(JSON.parse(raw)).toMatchObject({ values: { state: { origin: 'ICN', destinationKey: 'seoul-central' } }, step: 5, ts: before - 31 * MIN });
+  });
+
+  it('그때 링크로 미리 채운 값이 저장본을 밀어내지 않는다', async () => {
+    await openPayment(31, '/charter?service=day_tour&pax=4');
+    press('Edit quote');
+    expect(props().initialState).toBeUndefined(); // 미리 채운 값이 있으면 위저드가 이어 갈지 묻지 않는다
   });
 
   it('그때 다른 탭에서 고른 저장본이 있으면 덮지 않는다', async () => {

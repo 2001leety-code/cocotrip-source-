@@ -153,8 +153,8 @@ export function useWizardPersistence<T>(
 /** 비움·꺼짐·0 은 고르지 않은 것과 같다 → 빼고 견준다. */
 const valuesKey = (values: unknown): string => JSON.stringify(values, (_key, v: unknown) => v || undefined);
 
-/** 이 화면이 마지막으로 쓰거나 이어받은 저장본(raw)과 그때의 값(values). 저장본 자리는 하나라, 두 탭이 같은 자리를 쓴다. */
-export interface OwnSnapshot { raw: string | null; values: string }
+/** 이 화면이 마지막으로 쓰거나 이어받은 저장본(raw)과 그때의 값(values), 마지막으로 저장하려 할 때의 손댄 때(ts). 저장본 자리는 하나라, 두 탭이 같은 자리를 쓴다. */
+export interface OwnSnapshot { raw: string | null; values: string; ts?: number }
 
 function rawSnapshot(type: string): string | null {
   try { return localStorage.getItem(STORAGE_PREFIX + type); } catch { return null; }
@@ -180,8 +180,9 @@ function storedAt(raw: string): number {
 export function saveOwnSnapshot<T>(type: string, values: T, step: number, ts: number | undefined, own: OwnSnapshot): void {
   const raw = rawSnapshot(type);
   const json = valuesKey(values);
-  const same = json === own.values;
+  const same = json === own.values || (ts !== undefined && ts === own.ts); // 값이 달라졌어도 그 사이 손댄 적이 없으면 화면이 저절로 바꾼 것이다
   own.values = json;
+  own.ts = ts;
   if (raw !== own.raw && (same || (raw !== null && ts !== undefined && storedAt(raw) > ts))) return;
   saveWizardSnapshot(type, values, step, ts);
   own.raw = rawSnapshot(type);

@@ -34,6 +34,7 @@ vi.mock('../../src/components/booking/CountryDialPicker', () => ({ CountryDialPi
 
 const { CharterWizard } = await import('../../src/components/charter/CharterWizard');
 const { Step3Destination } = await import('../../src/components/charter/Step3Destination');
+const { ownSnapshot, saveOwnSnapshot } = await import('../../src/hooks/useWizardPersistence');
 
 const TYPED: WizardState = {
   ...INITIAL_WIZARD_STATE, vehicle: 'staria',
@@ -179,6 +180,19 @@ describe('결제 화면에서 "수정"', () => {
     fireEvent.click(screen.getByRole('button', { name: 'T2' }));
     await pause();
     expect(localStorage.getItem('cocotrip:wizard:charter')).toBeTruthy();
+  });
+
+  it('손님이 손대지 않았는데 화면이 스스로 바꾼 값은 다른 탭에서 지운 저장본을 되살리지 않는다', () => {
+    const key = 'charter-own-test';
+    const own = ownSnapshot(key, { a: 1 }, false);
+    const raw = () => localStorage.getItem(`cocotrip:wizard:${key}`);
+    saveOwnSnapshot(key, { a: 1 }, 3, 1000, own);
+    expect(raw()).toBeTruthy();
+    localStorage.removeItem(`cocotrip:wizard:${key}`);
+    saveOwnSnapshot(key, { a: 2 }, 3, 1000, own); // 저절로
+    expect(raw()).toBeNull();
+    saveOwnSnapshot(key, { a: 3 }, 3, 2000, own); // 손님이 손대서
+    expect(raw()).toBeTruthy();
   });
 
   it('이미 고른 편도를 다시 누르는 것은 바꾼 것이 아니다', async () => {

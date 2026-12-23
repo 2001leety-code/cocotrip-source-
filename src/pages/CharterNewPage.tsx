@@ -73,6 +73,8 @@ export default function CharterNewPage() {
   //   메모리에 들고 있다가 돌려준다. 연락처·주소가 들어 있어 기기 저장소에는 쓰지 않는다.
   const [manualKm, setManualKm] = useState<number | null>(null);
   const [returning, setReturning] = useState<{ state: WizardState; manualKm: number | null; changedAt: number } | null>(null);
+  // 결제 화면에서 저장본만 남기고 돌아왔다 → 링크로 미리 채운 값 대신 저장본을 이어 갈지 묻는다.
+  const [askResume, setAskResume] = useState(false);
   // 손님이 마지막으로 손댄 때 — 위저드에서 결제 화면으로, 다시 위저드로 이어 간다.
   const [changedAt, setChangedAt] = useState(0);
   // 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자) — 위저드 Step 5 의 약관 동의 결과.
@@ -159,7 +161,7 @@ export default function CharterNewPage() {
         {!completedState ? (
           <Suspense fallback={<div role="status" aria-live="polite" className="py-8 text-center text-sm text-white/60">{t.planner.loading}</div>}>
             <CharterWizard
-              initialState={initial}
+              initialState={askResume ? undefined : initial}
               returning={returning}
               onExpire={onExpire}
               onComplete={(state, c, km, at) => {
@@ -186,6 +188,7 @@ export default function CharterNewPage() {
                   const { step, ...values } = charterDraft(completedState, manualKm, 5);
                   saveOwnSnapshot('charter', values, step, changedAt, ownSnapshot('charter', values, false));
                   setReturning(null);
+                  setAskResume(true);
                 }
                 setCompletedState(null); setConsent({ termsAgreed: false, marketingConsent: false });
               }}
