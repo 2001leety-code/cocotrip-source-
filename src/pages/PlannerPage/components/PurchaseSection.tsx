@@ -477,7 +477,7 @@ export function PurchaseSection({
                   {isCharterCode && couponState.state !== 'loading' && (
                     <button type="button" className="ec-btn ec-btn-quiet min-h-[44px]"
                       onClick={() => setSearchParams((prev) => { const next = new URLSearchParams(prev); next.delete('coupon'); return next; })}>
-                      {perkCopy.payInstead}
+                      {charterPerk.used.includes(couponParam || '') ? perkCopy.payAnother : perkCopy.payInstead}
                     </button>
                   )}
                 </div>
