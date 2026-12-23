@@ -18,8 +18,8 @@ const ROUTES: Record<string, string> = {
   'ICN→GAPYEONG': 'gapyeong-nami',
   'ICN→CHUNCHEON': 'chuncheon',
   'ICN→PYEONGCHANG': 'pyeongchang-yongpyong',
-  'ICN→GANGNEUNG': 'gangneung-sokcho',
-  'ICN→SOKCHO': 'gangneung-sokcho',
+  'ICN→GANGNEUNG': 'gangneung',
+  'ICN→SOKCHO': 'sokcho',
   'ICN→BUSAN': 'busan',
   'GMP→SEL_METRO': 'gimpo-seoul-central',
   'GMP→SEL_GANGNAM': 'gimpo-seoul-gangnam',
@@ -48,9 +48,9 @@ describe('같은 길의 공항 요금은 하나다', () => {
     }
   });
 
-  it('정한 값(2026-12-23: 인천과 김포는 다른 업체 평균, 제주는 그대로)과 달러 값', () => {
+  it('운영자가 정한 값(2026-12-23)과 달러 값', () => {
     const table = (web as unknown as { airport_transfer_prices: Record<string, { priceKRW: number; priceUSD: number }> }).airport_transfer_prices;
-    const set = { 'seoul-central': [131000, 97], 'gimpo-seoul-central': [107000, 79], 'gimpo-seoul-gangnam': [117000, 87], 'jeju-metro': [72800, 54], 'gangneung-sokcho': [364000, 270] };
+    const set = { 'seoul-central': [131000, 97], 'gimpo-seoul-central': [107000, 79], 'gimpo-seoul-gangnam': [117000, 87], 'jeju-metro': [72800, 54], 'seoul-gangnam': [145600, 108], 'suwon-yongin': [150000, 111], 'gapyeong-nami': [208000, 154], chuncheon: [220000, 163], 'pyeongchang-yongpyong': [340000, 252], sokcho: [380000, 281], gangneung: [410000, 304], busan: [660000, 489] };
     for (const [key, [krw, usd]] of Object.entries(set)) expect([table[key].priceKRW, table[key].priceUSD], key).toEqual([krw, usd]);
   });
 
@@ -64,7 +64,7 @@ describe('같은 길의 공항 요금은 하나다', () => {
 
   it('챗봇 글의 공항 요금이 요금표와 같다', () => {
     const chat = readFileSync('api/chat.js', 'utf8');
-    const said = { 'Seoul central': 'seoul-central', Gangnam: 'seoul-gangnam', 'Gapyeong/Nami': 'gapyeong-nami', 'Gangneung/Sokcho': 'gangneung-sokcho' };
+    const said = { 'Seoul central': 'seoul-central', Gangnam: 'seoul-gangnam', 'Gapyeong/Nami': 'gapyeong-nami', 'Pyeongchang/Yongpyong': 'pyeongchang-yongpyong', Sokcho: 'sokcho', Gangneung: 'gangneung' };
     for (const [name, key] of Object.entries(said)) {
       expect(chat, name).toContain(`- Airport ${name}: ₩${(web as unknown as Spec).airport_transfer_prices[key].priceKRW!.toLocaleString('en-US')}`);
     }

@@ -383,15 +383,22 @@
     "pyeongchang-yongpyong": {
       "name_ko": "평창·용평·알펜시아",
       "name_en": "Pyeongchang / Yongpyong / Alpensia",
-      "priceKRW": 332800,
-      "priceUSD": 247,
+      "priceKRW": 340000,
+      "priceUSD": 252,
       "durationMin": 160
     },
-    "gangneung-sokcho": {
-      "name_ko": "강릉·속초",
-      "name_en": "Gangneung / Sokcho",
-      "priceKRW": 364000,
-      "priceUSD": 270,
+    "sokcho": {
+      "name_ko": "속초",
+      "name_en": "Sokcho",
+      "priceKRW": 380000,
+      "priceUSD": 281,
+      "durationMin": 180
+    },
+    "gangneung": {
+      "name_ko": "강릉",
+      "name_en": "Gangneung",
+      "priceKRW": 410000,
+      "priceUSD": 304,
       "durationMin": 180
     },
     "busan": {
@@ -437,8 +444,8 @@
     "suwon": "suwon-yongin",
     "yongin": "suwon-yongin",
     "chuncheon": "chuncheon",
-    "gangneung": "gangneung-sokcho",
-    "sokcho": "gangneung-sokcho",
+    "gangneung": "gangneung",
+    "sokcho": "sokcho",
     "busan": "busan",
     "jeju": "jeju-metro"
   },
@@ -914,19 +921,19 @@
     "ICN→PYEONGCHANG": {
       "km": 230,
       "hours": 2.7,
-      "priceKRW": 332800,
+      "priceKRW": 340000,
       "source": "airport_transfer"
     },
     "ICN→GANGNEUNG": {
       "km": 280,
       "hours": 3.2,
-      "priceKRW": 364000,
+      "priceKRW": 410000,
       "source": "airport_transfer"
     },
     "ICN→SOKCHO": {
       "km": 260,
       "hours": 3,
-      "priceKRW": 364000,
+      "priceKRW": 380000,
       "source": "airport_transfer"
     },
     "ICN→BUSAN": {

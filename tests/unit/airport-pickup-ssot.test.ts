@@ -5,6 +5,7 @@
  * airport_transfer_regions 로 이동 → 운영자가 1곳(pricing_spec)만 수정. airportTransferPriceKRW
  * 는 SSOT(airport_transfer_regions → airport_transfer_prices) 조회. 미매핑 region 은 null(오노출 방지).
  */
+import spec from '../../src/data/pricing_spec.json';
 import { describe, it, expect } from 'vitest';
 import { airportTransferPriceKRW } from '../../api/_ai_core/agents/RouteAgent.js';
 
@@ -15,8 +16,9 @@ describe('airportTransferPriceKRW — SSOT(pricing_spec airport_transfer_regions
   it('busan → busan 가격 (660000)', () => {
     expect(airportTransferPriceKRW('busan')).toBe(660000);
   });
-  it('gangneung → gangneung-sokcho 가격 (364000)', () => {
-    expect(airportTransferPriceKRW('gangneung')).toBe(364000);
+  it('gangneung, sokcho → 저마다의 칸', () => {
+    expect(airportTransferPriceKRW('gangneung')).toBe(spec.airport_transfer_prices.gangneung.priceKRW);
+    expect(airportTransferPriceKRW('sokcho')).toBe(spec.airport_transfer_prices.sokcho.priceKRW);
   });
   it('area 세분 키(seoul_city) → base 도시(seoul) 폴백', () => {
     expect(airportTransferPriceKRW('seoul_city')).toBe(131000);

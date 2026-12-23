@@ -222,7 +222,8 @@ export const AIRPORT_ZONES = {
     'gapyeong-nami': { regions: ['경기', '강원'], words: ['가평', '남이섬'] },
     chuncheon: { regions: ['강원'], words: ['춘천'] },
     'pyeongchang-yongpyong': { regions: ['강원'], words: ['평창', '용평', '알펜시아'] },
-    'gangneung-sokcho': { regions: ['강원'], words: ['강릉', '속초'] },
+    sokcho: { regions: ['강원'], words: ['속초'] },
+    gangneung: { regions: ['강원'], words: ['강릉'] },
     busan: { regions: ['부산'], words: ['부산', '부산시내'] },
   },
   GMP: {

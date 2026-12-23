@@ -37,6 +37,9 @@ const DROPOFFS = {
   'gapyeong-nami': n('가평·남이섬', 'Gapyeong / Nami Island', '加平・南怡島', '加平·南怡岛'),
   chuncheon: n('춘천', 'Chuncheon', '春川', '春川'),
   'pyeongchang-yongpyong': n('평창·용평·알펜시아', 'Pyeongchang / Yongpyong / Alpensia', '平昌・龍平・アルペンシア', '平昌·龙平·阿尔卑斯'),
+  sokcho: n('속초', 'Sokcho', '束草', '束草'),
+  gangneung: n('강릉', 'Gangneung', '江陵', '江陵'),
+  // 2026-12-23 에 속초와 강릉으로 나눴다. 전에 받은 예약의 이름을 위해 남긴다.
   'gangneung-sokcho': n('강릉·속초', 'Gangneung / Sokcho', '江陵・束草', '江陵·束草'),
   busan: n('부산 (ICN 직행)', 'Busan (ICN Direct)', '釜山（仁川空港直行）', '釜山（仁川机场直达）'),
   'busan-metro': n('부산 시내 (PUS 픽업)', 'Busan Metro (PUS pickup)', '釜山市内（金海空港発）', '釜山市区（金海机场出发）'),
