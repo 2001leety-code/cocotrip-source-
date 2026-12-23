@@ -140,8 +140,9 @@ export function extractWhatsAppInboxMessages(payload, { config, wabaId, nowMs })
       for (const incoming of value.messages) {
         inspected += 1;
         if (inspected > MAX_BATCH_MESSAGES) throw inputError('BATCH_TOO_LARGE');
-        // Username-only (BSUID) senders are still dropped; count them so the loss is visible. Never log text or ids.
-        if (incoming && !validSupportSender(incoming.from)) nonPhoneSender += 1;
+        // Username-only (BSUID) senders are still dropped; count them so the operator hears of the loss. Never log text or ids.
+        if (incoming && !validSupportSender(incoming.from) && !['system', 'reaction'].includes(incoming.type)
+          && !(incoming.echo || incoming.is_echo || incoming.history || incoming.is_history)) nonPhoneSender += 1;
         if (!incoming || typeof incoming.timestamp !== 'string' || !/^\d{1,16}$/.test(incoming.timestamp)
           || !validSupportSender(incoming.from) || !validSupportMessageId(incoming.id)
           || incoming.echo || incoming.is_echo || incoming.history || incoming.is_history) { ignored += 1; continue; }
@@ -165,5 +166,5 @@ export function extractWhatsAppInboxMessages(payload, { config, wabaId, nowMs })
     }
   }
   if (nonPhoneSender) console.log(`[WA_INBOX] non_phone_sender=${nonPhoneSender}`);
-  return { messages, ignored };
+  return { messages, ignored, nonPhoneSender };
 }
