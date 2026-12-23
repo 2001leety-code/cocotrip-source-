@@ -135,7 +135,7 @@ const browserManifest = { images: Object.fromEntries(Object.entries(manifest.ima
     avif: Object.fromEntries(Object.entries(entry.avif).map(([profile, variants]) => [profile, variants.map(({ width, src }) => ({ width, src }))])) }])) };
 const browserSerialized = `${JSON.stringify(browserManifest, null, 2)}\n`;
 // Header is shared by every route; it must not pull in the tour photo URL map.
-const brandSerialized = `${JSON.stringify({ variants: browserManifest.images['/icons/icon-192.png'].variants }, null, 2)}\n`;
+const brandSerialized = `${JSON.stringify({ variants: browserManifest.images['/brand/flower-mark-512.png'].variants }, null, 2)}\n`;
 if (check) {
   if (readFileSync(manifestPath, 'utf8') !== serialized) throw new Error('IMAGE_MANIFEST_REGENERATION_MISMATCH');
   if (readFileSync(browserManifestPath, 'utf8') !== browserSerialized) throw new Error('BROWSER_IMAGE_MANIFEST_REGENERATION_MISMATCH');
