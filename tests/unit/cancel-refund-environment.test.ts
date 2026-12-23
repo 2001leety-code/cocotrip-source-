@@ -11,7 +11,7 @@ let bookingState: any;
 let txUpdates: any[];
 let plainUpdates: any[];
 
-vi.mock('../../api/_shared/user-auth.js', () => ({ verifyUserToken: async () => ({ ok: true, email: 'cust@x.com', uid: 'u1' }) }));
+vi.mock('../../api/_shared/user-auth.js', () => ({ verifyUserToken: async () => ({ ok: true, email: 'cust@x.com', uid: 'u1', emailVerified: true }) }));
 vi.mock('../../api/_shared/paypal-refund.js', () => ({
   refundPaypalCapture: async (args: any) => { refundHolder.calls += 1; refundHolder.lastArgs = args; return refundHolder.r; },
 }));
