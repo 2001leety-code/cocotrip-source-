@@ -181,10 +181,10 @@ export const TOUR_SCENES: Record<string, TourScene[]> = {
         zh: '佛国寺，新罗佛教艺术的精华',
       },
       body: {
-        ko: '다보탑과 석가탑, 청운교가 자리한 불국사는 유네스코 세계유산으로 등재된 신라 불교 미술의 정수를 보여준다. 오전 일찍 도착하면 햇빛도 좋고 한적하며, 한복을 입으면 입장료 없이 들어설 수 있다.',
-        en: 'Home to the Dabotap and Seokgatap pagodas and the Cheongun Bridge, Bulguksa is a UNESCO World Heritage site showing the craft of Silla Buddhist art at its clearest. Arrive in the morning for softer light and fewer crowds, and hanbok gets you through the gate for free.',
-        ja: '多宝塔と釈迦塔、青雲橋が並ぶ仏国寺は、ユネスコ世界遺産に登録された新羅仏教美術の精髄を今に伝える。午前中に訪れると光がよく人も少なく、韓服を着れば入場料なしで入れる。',
-        zh: '多宝塔、释迦塔与青云桥所在的佛国寺，是被列入联合国教科文组织世界遗产的新罗佛教艺术精华所在。清晨到访光线更好、人也更少，穿韩服可免费入场。',
+        ko: '다보탑과 석가탑, 청운교가 자리한 불국사는 유네스코 세계유산으로 등재된 신라 불교 미술의 정수를 보여준다. 오전 일찍 도착하면 햇빛도 좋고 한적하다.',
+        en: 'Home to the Dabotap and Seokgatap pagodas and the Cheongun Bridge, Bulguksa is a UNESCO World Heritage site showing the craft of Silla Buddhist art at its clearest. Arrive in the morning for softer light and fewer crowds.',
+        ja: '多宝塔と釈迦塔、青雲橋が並ぶ仏国寺は、ユネスコ世界遺産に登録された新羅仏教美術の精髄を今に伝える。午前中に訪れると光がよく、人も少ない。',
+        zh: '多宝塔、释迦塔与青云桥所在的佛国寺，是被列入联合国教科文组织世界遗产的新罗佛教艺术精华所在。清晨到访光线更好，人也更少。',
       },
     },
     {
