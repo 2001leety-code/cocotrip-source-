@@ -77,6 +77,15 @@ const groups = {
       await reset(s.api, { 'bookings/ORDER1': booking('alice', ALICE.email) }); await s.page.goto('/planner'); await s.api('mode', { perk: 'slow' }); await wizard(s); await s.look('while-checking'); await s.page.waitForTimeout(4500); await s.look('after-slow-check');
       await s.api('mode', { perk: 'fail' }); await s.page.reload(); await wizard(s); await s.page.waitForTimeout(1500); await s.look('check-failed'); await s.api('mode', { perk: 'ok' }); await s.try('check again', async () => { await s.page.locator('.customer-planner-purchase').getByRole('button', { name: 'もう一度確認' }).click(); await s.page.waitForTimeout(1500); await s.look('after-check-again'); });
     });
+    for (const lang of ['en', 'ja', 'zh']) await scene(`planner-connection-lost-${lang}`, { user: ALICE, lang, mobile: true }, async (s) => {
+      await reset(s.api, { 'bookings/ORDER1': booking('alice', ALICE.email) }); await s.page.goto('/planner'); await wizard(s); const box = s.page.locator('.customer-planner-purchase'); await box.locator('button.ec-btn-primary').first().click(); await s.page.getByTestId('purchase-free').waitFor();
+      await s.page.route('**/api/ai-planner-full', async (r) => { await s.api('set', { path: 'users/alice/coupons/charter-plan-ORDER1', data: { isUsed: true }, merge: true }); await r.abort('internetdisconnected'); });
+      await box.locator('button.ec-btn-primary').last().click(); await s.page.waitForTimeout(4000); await s.look('lost'); await s.audit('.customer-planner-purchase');
+      const names = await box.locator('button').allInnerTexts(); say(`buttons: ${JSON.stringify(names)}`); s.check('no pay button right after losing the connection', !/Pay for this plan|このプランを購入|PayPal/.test(names.join('|')) && await box.getByText('Book with PayPal').count() === 0); s.check('no $0 left', await s.page.getByTestId('purchase-free').count() === 0);
+    });
+    await scene('planner-long-trip-cancelled', { user: ALICE, lang: 'en' }, async (s) => {
+      await reset(s.api, { 'bookings/ORDER1': booking('alice', ALICE.email) }); await s.page.goto('/planner'); await wizard(s); await s.page.getByRole('button', { name: 'Use my free plan' }).click(); await s.page.getByTestId('purchase-free').waitFor(); await s.api('set', { path: 'bookings/ORDER1', data: { status: 'CANCELED' }, merge: true }); await s.page.locator('.customer-planner-purchase').getByRole('button', { name: /free/i }).last().click(); await s.page.waitForTimeout(2500); const t = await s.page.locator('.customer-planner-purchase').innerText(); s.check('no promise for later', !/for later/.test(t)); await s.look('cancelled');
+    });
     await scene('planner-signed-out', { lang: 'en', mobile: true }, async (s) => { await reset(s.api); await s.page.goto('/planner'); await wizard(s); await s.look('guest'); });
   },
   async payment() {
