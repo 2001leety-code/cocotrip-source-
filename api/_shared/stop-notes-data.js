@@ -52,9 +52,10 @@ export const STOP_NOTES = Object.freeze({
     name: 'N서울타워(남산)', aliases: ['서울타워', '남산타워', 'seoul tower', 'namsan tower', 'ソウルタワー', '首尔塔', '南山塔'], van: 'no', vanWhy: '승용차, 택시, 관광버스 모두 위쪽 길로 못 올라감. 남산예장에서 순환버스',
     parking: '남산예장(버스 전용, 높이 3.6m) 06~24시',
     dropoff: '남산예장에서 내려 순환버스로 갈아타기',
+    works: '전망대는 2027년 1~3월 공사로 닫음. 아래 식당은 엶',
     limits: '장애인 카드 등 일부 차만 예외. 남산공원 02-3783-5900',
-    ask: ['금지 글에 승합차라는 말은 따로 없음. 승용차와 관광버스만 적힘', '남산예장에 15인승·스타리아가 되는지 안 적힘', '타워까지 가는 순환버스 번호는 최신 안내로 확인 못 함', '타워 전망대 쉬는 날(공식 사이트가 안 열림)'],
-    src: ['https://parks.seoul.go.kr/content.do?key=2604300012', 'https://news.seoul.go.kr/traffic/archives/505988', 'https://www.sisul.or.kr/open_content/parking/bbs/bbsMsgDetail.do?msg_seq=72&bcd=parking&pgno=2', 'https://news.seoul.go.kr/traffic/archives/1881?listPage=2'],
+    ask: ['금지 글에 승합차라는 말은 따로 없음. 승용차와 관광버스만 적힘', '남산예장에 15인승·스타리아가 되는지 안 적힘', '타워까지 가는 순환버스 번호는 최신 안내로 확인 못 함', '타워 전망대 공사 기간은 YTN 발표를 전한 기사로 확인(공식 사이트가 안 열림). 다시 여는 정확한 날은 아직 없음'],
+    src: ['https://parks.seoul.go.kr/content.do?key=2604300012', 'https://news.seoul.go.kr/traffic/archives/505988', 'https://www.sisul.or.kr/open_content/parking/bbs/bbsMsgDetail.do?msg_seq=72&bcd=parking&pgno=2', 'https://news.seoul.go.kr/traffic/archives/1881?listPage=2', 'https://view.asiae.co.kr/article/2026120408240017661'],
   },
   'gwangjang-market': {
     name: '광장시장', aliases: ['광장시장', 'gwangjang market', '広蔵市場', '广藏市场'], van: 'no', vanWhy: '종묘 주차장 높이가 2.0m. 스프린터는 못 들어가고 스타리아도 빠듯',

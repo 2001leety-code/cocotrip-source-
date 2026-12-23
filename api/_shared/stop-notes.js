@@ -171,7 +171,7 @@ export function stopBriefLines(report) {
     const says = [
       why ? `${closed ? '⚠️ ' : ''}${why}` : '',
       note.tell || (note.van === 'no' || note.van === 'tight' ? note.vanWhy : ''),
-      !note.tell && note.van !== 'no' && note.van !== 'tight' ? note.works : '',
+      note.tell ? '' : note.works,
     ].filter(Boolean);
     return says.length ? `• ${name}: ${says.join(' / ')}` : '';
   }).filter(Boolean);
