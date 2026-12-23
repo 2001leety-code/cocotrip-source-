@@ -23,8 +23,9 @@ import { verifyAdminToken } from './_shared/admin-auth.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
 import { buildAdminCors, buildAdminJsonCors } from './_shared/cors.js';
-import { hasExplicitTestSignal, isAutoRefundBlocked } from './_shared/booking-test-flags.js';
+import { isAutoRefundBlocked, isKnownTestBooking } from './_shared/booking-test-flags.js';
 import { isGuestManagedBooking } from './_shared/booking-access.js';
+import { productDisplayLabel } from './_shared/pricing.js';
 
 export const maxDuration = 15;
 export const config = { runtime: 'nodejs' };
@@ -80,7 +81,7 @@ function normalizeCocotrip(id, b) {
     id,
     bookingRef: b.bookingRef || id,
     // "코코트립 — 서울시티투어" 식 라벨 (출처 prefix 는 프론트가 뱃지로 표시).
-    label: productType,
+    label: productDisplayLabel(productType),
     date: dateStart || ymdKst(createdAtMs),
     amountKRW: priceKRW,
     priceUSD: b.priceUSD || null,
@@ -140,7 +141,7 @@ function normalizePaypalBooking(id, b) {
     kind: 'paypal',
     id,
     bookingRef: id,
-    label: String(b.productName || b.productType || 'PayPal 예약'),
+    label: b.productName ? String(b.productName) : b.productType ? productDisplayLabel(b.productType) : 'PayPal 예약',
     date: b.tourDate || ymdKst(createdAtMs),
     amountKRW: Number(b.amountKRW) || 0,
     priceUSD: b.amountUSD ? Number(b.amountUSD) : null,
@@ -148,7 +149,7 @@ function normalizePaypalBooking(id, b) {
     // 2026-12-11 (운영자 결정 c): 예약자(폼) 이름·이메일 먼저, 없으면 예전 값(PayPal·계정).
     detail: [b.bookerName || b.payerName, b.bookerEmail || b.userEmail || b.payerEmail, pax].filter(Boolean).join(' · '),
     createdAtMs,
-    isTest: hasExplicitTestSignal(id, b),
+    isTest: isKnownTestBooking(id, b),
     captureID: b.captureID || null,
     parentOrderID: b.parentOrderID || null,
     linkedPendingRef: null,
@@ -251,7 +252,7 @@ export default async function handler(req, res) {
         const link = linkResult.links.get(id);
         if (link) {
           // 명시적 테스트 신호만 OR — paymentVerified 미전파(정상 연결 예약이 기본 목록에 남아야 한다).
-          const paypalTest = hasExplicitTestSignal(id, data);
+          const paypalTest = isKnownTestBooking(id, data);
           const existing = pendingIndexById.get(link.pendingId);
           if (existing !== undefined) {
             items[existing] = { ...items[existing], isTest: items[existing].isTest || paypalTest };

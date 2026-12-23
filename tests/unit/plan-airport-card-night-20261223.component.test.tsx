@@ -6,8 +6,10 @@
 import { readFileSync } from 'node:fs';
 import React from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AirportPickupAd } from '../../src/pages/PlanDetailPage/components/ads/AirportPickupAd';
+import { AdSlide } from '../../src/pages/PlanDetailPage/components/AdSlide';
 import { InlineBookingCard } from '../../src/pages/PlanDetailPage/components/ads/InlineBookingCard';
 import { resolveLineItemKrw } from '../../api/_shared/resolve-line-item.js';
 import en from '../../src/i18n/locales/en.json';
@@ -17,9 +19,19 @@ import SPEC from '../../api/_pricing_spec.json';
 void React;
 const paid = vi.hoisted(() => ({ props: null as null | { priceKRW: number; pickupTime?: string; productType: string; vehicle?: string; disabled?: boolean; passengers: number } }));
 vi.mock('@/components/PayPalBookingButton', () => ({ PayPalBookingButton: (props: never) => { paid.props = props; return <i data-testid="pay" />; } }));
+vi.mock('@/lib/firebase', () => ({ auth: {}, db: {} }));
+vi.mock('@/lib/firebase-auth', () => ({ auth: {} }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { email: 'guest@example.test' } }) }));
 vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ language: 'en', t: en }) }));
+vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} });
 afterEach(() => { cleanup(); paid.props = null; });
+
+function onlyCharterLink(root: HTMLElement, pax: number) {
+  expect(root.textContent).not.toMatch(/₩|\$|KRW/);
+  expect(root.querySelectorAll('button')).toHaveLength(0);
+  expect(root.querySelector('[data-testid="pay"]')).toBeNull();
+  expect(Array.from(root.querySelectorAll('a'), (a) => a.getAttribute('href'))).toEqual([`/charter?pax=${pax}`]);
+}
 
 async function book(time: string, airport = 'ICN') {
   const view = render(<AirportPickupAd arrivalAirport={airport} defaultDate="2027-01-21" defaultTime={time} />);
@@ -81,22 +93,50 @@ describe('플랜 화면 공항 픽업 카드', () => {
     fireEvent.change(container.querySelector('input[type="time"]')!, { target: { value: '09:00' } });
     expect(paid.props).toMatchObject({ priceKRW: 131000, pickupTime: '09:00', disabled: false });
   });
-  it.each([[7, '10:00', 'staria_9', 131000], [8, '10:00', 'sprinter', 262000], [10, '23:50', 'sprinter', 314400], [15, '10:00', 'sprinter', 262000]] as const)('%i명 %s = %s %i, 화면 = 결제 = 서버', async (pax, time, vehicle, krw) => {
-    const { container } = render(<AirportPickupAd arrivalAirport="ICN" defaultDate="2027-01-21" defaultPax={pax} defaultTime={time} />);
+  it.each([[1, '10:00', 131000], [7, '10:00', 131000], [7, '23:50', 157200]] as const)('%i명 %s = 스타리아 한 대 %i, 화면 = 결제 = 서버', async (pax, time, krw) => {
+    const { container } = render(<AirportPickupAd arrivalAirport="ICN" defaultDate="2027-01-21" defaultPax={pax} defaultTime={time} />, { wrapper: MemoryRouter });
     expect(container.textContent).toContain(`₩${krw.toLocaleString('ko-KR')}`);
-    expect(/Sprinter \(8–15 travelers\)/.test(container.textContent || '')).toBe(vehicle === 'sprinter');
     fireEvent.click(screen.getAllByRole('button', { name: /Seoul City Center/ })[0]);
     fireEvent.click(screen.getByRole('button', { name: /Proceed to Payment/ }));
     await screen.findByTestId('pay');
-    expect(paid.props).toMatchObject({ priceKRW: krw, vehicle, passengers: pax });
-    expect(resolveLineItemKrw(SPEC, { productType: paid.props!.productType, passengers: pax, vehicle, pickupTime: time })).toBe(krw);
+    expect(paid.props).toMatchObject({ priceKRW: krw, vehicle: 'staria_9', passengers: pax });
+    expect(resolveLineItemKrw(SPEC, { productType: paid.props!.productType, passengers: pax, vehicle: 'staria_9', pickupTime: time })).toBe(krw);
   });
-  it('16명부터는 값을 내지 않고 결제도 열지 않는다', () => {
-    const { container } = render(<AirportPickupAd arrivalAirport="ICN" defaultDate="2027-01-21" defaultPax={16} />);
-    expect(container.textContent).not.toContain('₩');
-    expect(container.textContent).toContain('Custom quote');
+  it.each([8, 10, 16])('%i명은 이 카드로 결제할 수 없고 차터 화면으로 안내한다', (pax) => {
+    render(<AirportPickupAd arrivalAirport="ICN" defaultDate="2027-01-21" defaultPax={pax} defaultTime="23:50" />, { wrapper: MemoryRouter });
+    onlyCharterLink(document.body, pax);
+  });
+  it('16명 플랜은 어느 자리에서 카드를 열어도 값도 결제도 없이 차터 화면으로만 간다', () => {
+    const plan = (over: object) => ({ input: { startDate: '2027-01-21', arrival_airport: 'ICN', arrival_time: '10:00', ...over }, itinerary: { days: [] } }) as never;
+    for (const over of [{ pax: 16, adults: 16 }, { pax: '16' }, { adults: 14, children: 2 }]) {
+      const view = render(<AdSlide adType="airportPickup" plan={plan(over)} />, { wrapper: MemoryRouter });
+      onlyCharterLink(view.container, 16);
+      view.unmount();
+    }
+    const small = render(<AdSlide adType="airportPickup" plan={plan({ pax: 7, adults: 7, children: 2 })} />, { wrapper: MemoryRouter });
+    expect(small.container.textContent).toContain('₩131,000');
+    for (const file of ['AdSlide', 'PreTripSlide', 'OutroSlide']) expect(readFileSync(`src/pages/PlanDetailPage/components/${file}.tsx`, 'utf8'), file).toContain('planPax(input)');
+  });
+  it('인원을 7명에서 8명으로 바꾸면 값과 결제가 사라지고, 다시 줄이면 돌아온다', async () => {
+    const { container } = render(<AirportPickupAd arrivalAirport="ICN" defaultDate="2027-01-21" defaultPax={7} defaultTime="10:00" />, { wrapper: MemoryRouter });
     fireEvent.click(screen.getAllByRole('button', { name: /Seoul City Center/ })[0]);
-    expect(screen.getByRole('button', { name: /Proceed to Payment/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /Proceed to Payment/ }));
+    await screen.findByTestId('pay');
+    fireEvent.change(screen.getByDisplayValue('7 pax'), { target: { value: '8' } });
+    onlyCharterLink(container, 8);
+    fireEvent.change(screen.getByDisplayValue('8 pax'), { target: { value: '7' } });
+    expect(container.textContent).toContain('₩131,000');
+    expect(screen.queryByTestId('pay')).toBeNull();
+  });
+  it('짐은 값을 바꾸지 않는다. 7개부터 스프린터를 권하는 글이 뜬다(운영자 2026-12-23: 권하기만 한다)', async () => {
+    const { container } = render(<AirportPickupAd arrivalAirport="ICN" defaultDate="2027-01-21" defaultPax={4} defaultTime="10:00" defaultLuggage={{ small: 1, large: 5 }} />, { wrapper: MemoryRouter });
+    fireEvent.click(screen.getAllByRole('button', { name: /Seoul City Center/ })[0]);
+    fireEvent.click(screen.getByRole('button', { name: /Proceed to Payment/ }));
+    await screen.findByTestId('pay');
+    expect(container.textContent).not.toContain('Sprinter');
+    fireEvent.click(screen.getAllByRole('button', { name: '+' })[2]);
+    expect(container.textContent).toContain('For 7 suitcases we recommend the Sprinter');
+    expect(paid.props).toMatchObject({ priceKRW: 131000, vehicle: 'staria_9', passengers: 4, disabled: false });
   });
   it('요금표에 없는 공항에는 인천 요금을 내지 않는다', () => {
     expect(render(<AirportPickupAd arrivalAirport="TAE" />).container.textContent).toBe('');

@@ -136,7 +136,7 @@ export function MoodAccessManager({ open, onClose }: Props) {
         ? '정리 대상 관리자 항목'
         : '금액 확인 전용 직원';
     if (emails.length === 0) {
-      return <p className="px-1 py-2 text-xs text-slate-500">등록된 이메일이 없습니다.</p>;
+      return <p className="px-1 py-2 text-xs text-slate-400">등록된 이메일이 없습니다.</p>;
     }
     return (
       <ul className="flex flex-col gap-1.5">
@@ -226,7 +226,7 @@ export function MoodAccessManager({ open, onClose }: Props) {
                 <div className="flex items-center gap-2">
                   <Eye className="h-4 w-4 text-sky-300" />
                   <h3 className="text-xs font-bold text-slate-300">직원 소비자 계정 (조회·예약)</h3>
-                  <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] font-bold text-slate-400">
+                  <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-xs font-bold text-slate-400">
                     {employeeEmails.length}
                   </span>
                 </div>
@@ -246,7 +246,7 @@ export function MoodAccessManager({ open, onClose }: Props) {
                   <span className="min-w-0 flex-1 truncate text-sm text-slate-100" title={primaryAdminEmail}>
                     {primaryAdminEmail}
                   </span>
-                  <span className="shrink-0 rounded-full bg-[#EA537E]/15 px-2 py-1 text-[11px] font-bold text-rose-200">
+                  <span className="shrink-0 rounded-full bg-[#EA537E]/15 px-2 py-1 text-xs font-bold text-rose-200">
                     고정 · 변경 불가
                   </span>
                 </div>
@@ -267,7 +267,7 @@ export function MoodAccessManager({ open, onClose }: Props) {
                 <div className="flex items-center gap-2">
                   <BadgeCheck className="h-4 w-4 text-violet-300" />
                   <h3 className="text-xs font-bold text-slate-300">직원 금액 확인 전용</h3>
-                  <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] font-bold text-slate-400">
+                  <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-xs font-bold text-slate-400">
                     {data.settlementApproverEmails.length}
                   </span>
                 </div>

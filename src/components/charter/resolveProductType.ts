@@ -10,7 +10,6 @@ import { discountV2Enabled } from '@/lib/discountFlags';
 import { MAX_CHARTER_DAYS, charterExtrasKrw, charterTripDays, withDerivedNight } from '@/lib/charterExtras';
 import { normalizeDestinationToMatrixKey } from './destinationKeyMap';
 import type { WizardState } from './types';
-import { VEHICLE_MULTIPLIER } from './vehicleInfo';
 
 // 당일 투어 destinationKey → PayPal productType
 const DAY_TOUR_PRODUCT_MAP: Record<string, string> = {
@@ -27,6 +26,12 @@ const DAY_TOUR_PRODUCT_MAP: Record<string, string> = {
 // 2026-05-03 사용자 정책 변경: sprinter 1.45→2.0, bus 2.3→3.0.
 // 2026-06-30: staria_9(9인승) 추가 = staria 와 동일가(1.0).
 // useQuoteCalculator.ts와 항상 동기화 필수 (PayPal 결제 금액 = 견적 화면 금액).
+const VEHICLE_MULTIPLIER: Record<string, number> = {
+  staria: 1.0,
+  staria_9: 1.0,
+  sprinter: 2.0,
+  bus: 3.0,
+};
 
 // 매트릭스 도착 키 정규화 — destinationKey('CUSTOM' 제외) → destinationCustomMatched → 자유입력 정규화.
 function resolveDestMatrixKey(state: WizardState): string | null {

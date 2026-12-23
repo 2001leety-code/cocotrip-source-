@@ -15,7 +15,7 @@ import { TrainsAd } from './ads/TrainsAd';
 import { AirportToLodgingGuide } from './AirportToLodgingGuide';
 import type { PlanDocument } from '../types';
 import { getPlanDetailDict } from '../types';
-import { planArrivalDate, planArrivalTime } from '@/lib/planArrivalTime';
+import { planArrivalDate, planArrivalTime, planPax } from '@/lib/planArrivalTime';
 
 // 인라인 예약 카드 (T-5/6/7) 는 BraintreePaymentButton 을 트랜지티브로 가져오므로
 // 메인 번들이 budget (365kB) 을 넘는다. PreTripSlide 가 항상 마운트되긴 하지만
@@ -63,7 +63,7 @@ export function PreTripSlide({ plan, planId }: PreTripSlideProps) {
   const region = regions0 || (input.destination as string) || 'Seoul';
   const arrivalAirport = (input.arrival_airport as string) || 'ICN';
   const startDate = (input.startDate as string) || '';
-  const pax = (input.pax as number) || (input.adults as number) || 2;
+  const pax = planPax(input);
 
   const showHotel = adApplies('hotel', plan);
   const showFlight = adApplies('flight', plan);
@@ -150,6 +150,7 @@ export function PreTripSlide({ plan, planId }: PreTripSlideProps) {
               defaultDate={planArrivalDate(plan?.input, startDate)}
               defaultPax={pax}
               defaultTime={planArrivalTime(plan?.input)}
+              defaultLuggage={input.luggage as { small?: number; medium?: number; large?: number } | undefined}
               planId={planId}
             />
           </div>

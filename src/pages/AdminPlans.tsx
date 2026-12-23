@@ -1,10 +1,10 @@
 // AdminPlans — admin 이 사용자 AI 플랜을 검색·조회·revisionCredits 조정.
 // 2026-05-04: Q4 — /api/admin-plan-lookup 엔드포인트 wrap. CS 대응 + 학습 루프 신고 대응.
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowLeft, Search, Plus, Minus, ExternalLink, Loader2, AlertTriangle, Trash2 } from 'lucide-react';
+import { Search, Plus, Minus, ExternalLink, Loader2, AlertTriangle, Trash2 } from 'lucide-react';
 import { Toaster, toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 
 interface PlanSummary {
   planId: string;
@@ -161,30 +161,21 @@ export default function AdminPlans() {
   };
 
   if (loading) {
-    return <div className="min-h-screen flex items-center justify-center">로딩...</div>;
+    return <div className="min-h-screen flex items-center justify-center bg-[#111318] text-slate-300">로딩...</div>;
   }
 
   return (
-    <div className="min-h-screen bg-[#faf9f6] p-4 sm:p-6">
+    <div className="min-h-screen bg-[#111318] pb-6 text-slate-100">
       <Toaster position="top-center" richColors />
-      <div className="max-w-5xl mx-auto space-y-6">
-        <div className="flex items-center gap-3">
-          <Link to="/admin" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 hover:border-amber-500/50 text-sm font-medium transition-all duration-200 min-h-[44px]">
-            <ArrowLeft className="w-4 h-4 shrink-0" />
-            <span>어드민 홈으로</span>
-          </Link>
-        </div>
-
-        <div>
-          <h1 className="text-2xl font-bold text-[#1a1a2e]">AI 플랜 검색</h1>
-          <p className="text-sm text-gray-500 mt-1">사용자 이메일·planId 로 플랜 lookup + revisionCredits 조정</p>
-        </div>
+      <AdminPageHeader title="AI 플랜 찾기" />
+      <div className="mx-auto max-w-5xl space-y-6 px-4 py-4">
+        <p className="text-[13px] leading-5 text-slate-300">손님 이메일이나 플랜 번호로 찾아 남은 수정 횟수를 고칩니다.</p>
 
         {/* 검색 박스 */}
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
+        <div className="bg-[#181b22] rounded-2xl  border border-white/[0.08] p-5">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 block">사용자 이메일</label>
+              <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">사용자 이메일</label>
               <div className="flex gap-2">
                 <input
                   type="email"
@@ -192,20 +183,20 @@ export default function AdminPlans() {
                   onChange={(e) => setSearchEmail(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleSearchByEmail()}
                   placeholder="user@example.com"
-                  className="flex-1 px-3 py-2 rounded-lg border border-gray-200 text-sm focus:border-[#7C5CFC] outline-none"
+                  className="min-w-0 flex-1 px-3 py-2 rounded-lg border border-white/15 text-sm focus:border-[#7C5CFC] outline-none"
                 />
                 <button
                   type="button"
                   onClick={handleSearchByEmail}
                   disabled={searchLoading || !searchEmail.trim()}
-                  className="px-4 py-2 bg-[#7C5CFC] text-white text-sm font-bold rounded-lg hover:opacity-90 disabled:opacity-50 flex items-center gap-1.5"
+                  className="shrink-0 whitespace-nowrap px-4 min-h-[44px] bg-[#7C5CFC] text-white text-sm font-bold rounded-lg hover:opacity-90 disabled:opacity-50 flex items-center gap-1.5"
                 >
                   <Search className="w-3.5 h-3.5" /> 검색
                 </button>
               </div>
             </div>
             <div>
-              <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 block">Plan ID 직접</label>
+              <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2 block">Plan ID 직접</label>
               <div className="flex gap-2">
                 <input
                   type="text"
@@ -213,13 +204,13 @@ export default function AdminPlans() {
                   onChange={(e) => setSearchPlanId(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleSearchByPlanId()}
                   placeholder="planId..."
-                  className="flex-1 px-3 py-2 rounded-lg border border-gray-200 text-sm font-mono focus:border-[#7C5CFC] outline-none"
+                  className="min-w-0 flex-1 px-3 py-2 rounded-lg border border-white/15 text-sm font-mono focus:border-[#7C5CFC] outline-none"
                 />
                 <button
                   type="button"
                   onClick={handleSearchByPlanId}
                   disabled={searchLoading || !searchPlanId.trim()}
-                  className="px-4 py-2 bg-[#7C5CFC] text-white text-sm font-bold rounded-lg hover:opacity-90 disabled:opacity-50 flex items-center gap-1.5"
+                  className="shrink-0 whitespace-nowrap px-4 min-h-[44px] bg-[#7C5CFC] text-white text-sm font-bold rounded-lg hover:opacity-90 disabled:opacity-50 flex items-center gap-1.5"
                 >
                   <Search className="w-3.5 h-3.5" /> 조회
                 </button>
@@ -230,14 +221,14 @@ export default function AdminPlans() {
 
         {/* 플랜 목록 (이메일 검색 결과) */}
         {plans.length > 0 && !selectedPlan && (
-          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-            <div className="p-4 border-b border-gray-100">
-              <h2 className="text-sm font-bold text-[#1a1a2e]">{searchEmail} — {plans.length}개 플랜</h2>
+          <div className="bg-[#181b22] rounded-2xl  border border-white/[0.08] overflow-hidden">
+            <div className="p-4 border-b border-white/[0.08]">
+              <h2 className="text-sm font-bold text-white">{searchEmail} — {plans.length}개 플랜</h2>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50">
-                  <tr className="text-gray-500 text-xs uppercase tracking-wider">
+              <table className="w-full text-sm admin-phone-cards">
+                <thead className="bg-white/[0.04]">
+                  <tr className="text-slate-300 text-xs uppercase tracking-wider">
                     <th className="text-left px-4 py-3 font-medium">Plan ID</th>
                     <th className="text-left px-4 py-3 font-medium">시각</th>
                     <th className="text-center px-4 py-3 font-medium">일수</th>
@@ -246,21 +237,21 @@ export default function AdminPlans() {
                     <th className="text-center px-4 py-3 font-medium">액션</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-50">
+                <tbody className="divide-y divide-white/[0.08]">
                   {plans.map((p) => (
-                    <tr key={p.planId} className="hover:bg-gray-50/50">
-                      <td className="px-4 py-3 text-xs font-mono text-gray-600 max-w-[160px] truncate">{p.planId}</td>
-                      <td className="px-4 py-3 text-xs text-gray-500">
+                    <tr key={p.planId} className="hover:bg-white/[0.04]">
+                      <td data-label="일정 번호" className="px-4 py-3 text-xs font-mono text-slate-300 max-w-[160px] truncate">{p.planId}</td>
+                      <td data-label="만든 때" className="px-4 py-3 text-xs text-slate-300">
                         {p.createdAt ? new Date(p.createdAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '-'}
                       </td>
-                      <td className="px-4 py-3 text-center text-xs">{p.days || '-'}</td>
-                      <td className="px-4 py-3 text-center text-sm font-bold text-[#7C5CFC]">{p.revisionCredits}</td>
-                      <td className="px-4 py-3 text-center text-xs">{p.paymentStatus || '-'}</td>
-                      <td className="px-4 py-3 text-center">
+                      <td data-label="일수" className="px-4 py-3 text-center text-xs">{p.days || '-'}</td>
+                      <td data-label="수정 횟수" className="px-4 py-3 text-center text-sm font-bold text-violet-200">{p.revisionCredits}</td>
+                      <td data-label="결제" className="px-4 py-3 text-center text-xs">{p.paymentStatus || '-'}</td>
+                      <td className="px-4 py-3 text-center max-md:block max-md:px-0 max-md:pb-0 max-md:pt-2">
                         <button
                           type="button"
                           onClick={() => handleSelectPlan(p.planId)}
-                          className="text-xs text-[#7C5CFC] hover:underline"
+                          className="text-xs text-violet-200 hover:underline max-md:min-h-[44px] max-md:w-full max-md:rounded-xl max-md:border max-md:border-violet-300/30 max-md:text-sm max-md:font-bold"
                         >
                           상세
                         </button>
@@ -275,25 +266,25 @@ export default function AdminPlans() {
 
         {/* 단일 플랜 상세 */}
         {selectedPlan && (
-          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-            <div className="p-5 border-b border-gray-100 flex items-center justify-between">
+          <div className="bg-[#181b22] rounded-2xl  border border-white/[0.08] overflow-hidden">
+            <div className="p-5 border-b border-white/[0.08] flex items-center justify-between">
               <div>
-                <h2 className="text-lg font-bold text-[#1a1a2e]">{selectedPlan.title || '제목 없음'}</h2>
-                <p className="text-xs text-gray-500 font-mono mt-1">{selectedPlan.planId}</p>
+                <h2 className="text-lg font-bold text-white">{selectedPlan.title || '제목 없음'}</h2>
+                <p className="text-xs text-slate-300 font-mono mt-1">{selectedPlan.planId}</p>
               </div>
               <div className="flex items-center gap-2">
                 <a
                   href={`/my-plans/${selectedPlan.planId}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-xs text-[#7C5CFC] hover:underline inline-flex items-center gap-1"
+                  className="text-xs text-violet-200 hover:underline inline-flex items-center gap-1"
                 >
                   <ExternalLink className="w-3 h-3" /> 플랜 보기
                 </a>
                 <button
                   type="button"
                   onClick={() => setSelectedPlan(null)}
-                  className="text-xs text-gray-500 hover:text-gray-800"
+                  className="text-xs text-slate-300 hover:text-slate-100"
                 >
                   닫기
                 </button>
@@ -301,39 +292,39 @@ export default function AdminPlans() {
             </div>
             <div className="p-5 grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
               <div>
-                <p className="text-gray-500 uppercase">사용자</p>
-                <p className="font-bold text-[#1a1a2e] mt-1">{selectedPlan.userEmail || '-'}</p>
+                <p className="text-slate-300 uppercase">사용자</p>
+                <p className="font-bold text-white mt-1">{selectedPlan.userEmail || '-'}</p>
               </div>
               <div>
-                <p className="text-gray-500 uppercase">일수</p>
-                <p className="font-bold text-[#1a1a2e] mt-1">{selectedPlan.days || '-'}일</p>
+                <p className="text-slate-300 uppercase">일수</p>
+                <p className="font-bold text-white mt-1">{selectedPlan.days || '-'}일</p>
               </div>
               <div>
-                <p className="text-gray-500 uppercase">credits</p>
-                <p className="font-bold text-[#7C5CFC] mt-1 text-base">{selectedPlan.revisionCredits}</p>
+                <p className="text-slate-300 uppercase">credits</p>
+                <p className="font-bold text-violet-200 mt-1 text-base">{selectedPlan.revisionCredits}</p>
               </div>
               <div>
-                <p className="text-gray-500 uppercase">결제</p>
-                <p className="font-bold text-[#1a1a2e] mt-1">{selectedPlan.paymentStatus || '-'}</p>
+                <p className="text-slate-300 uppercase">결제</p>
+                <p className="font-bold text-white mt-1">{selectedPlan.paymentStatus || '-'}</p>
               </div>
             </div>
 
             {/* 신고 목록 */}
             {selectedPlan.complaints.length > 0 && (
-              <div className="border-t border-gray-100 p-5">
+              <div className="border-t border-white/[0.08] p-5">
                 <div className="flex items-center gap-2 mb-3">
-                  <AlertTriangle className="w-4 h-4 text-amber-500" />
-                  <h3 className="text-sm font-bold text-[#1a1a2e]">신고 {selectedPlan.complaints.length}건</h3>
+                  <AlertTriangle className="w-4 h-4 text-amber-300" />
+                  <h3 className="text-sm font-bold text-white">신고 {selectedPlan.complaints.length}건</h3>
                 </div>
                 <div className="space-y-2">
                   {selectedPlan.complaints.map((c) => (
-                    <div key={c.id} className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs">
+                    <div key={c.id} className="bg-amber-300/10 border border-amber-300/25 rounded-lg p-3 text-xs">
                       <div className="flex items-center gap-2 mb-1">
-                        <span className="font-bold text-amber-900">{REASON_LABELS_KO[c.reason] || c.reason}</span>
-                        <span className="text-amber-700">· {c.userEmail || '익명'}</span>
-                        <span className="text-amber-600 font-mono">· {c.createdAt?.slice(0, 19)}</span>
+                        <span className="font-bold text-amber-100">{REASON_LABELS_KO[c.reason] || c.reason}</span>
+                        <span className="text-amber-200">· {c.userEmail || '익명'}</span>
+                        <span className="text-amber-200 font-mono">· {c.createdAt?.slice(0, 19)}</span>
                       </div>
-                      {c.detail && <p className="text-amber-900 leading-relaxed">{c.detail}</p>}
+                      {c.detail && <p className="text-amber-100 leading-relaxed">{c.detail}</p>}
                     </div>
                   ))}
                 </div>
@@ -341,13 +332,13 @@ export default function AdminPlans() {
             )}
 
             {/* credits 조정 */}
-            <div className="border-t border-gray-100 p-5">
-              <h3 className="text-sm font-bold text-[#1a1a2e] mb-3">revisionCredits 조정</h3>
+            <div className="border-t border-white/[0.08] p-5">
+              <h3 className="text-sm font-bold text-white mb-3">revisionCredits 조정</h3>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setCreditDelta((d) => d - 1)}
-                  className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50"
+                  className="p-2 rounded-lg border border-white/15 hover:bg-white/[0.04]"
                 >
                   <Minus className="w-4 h-4" />
                 </button>
@@ -355,12 +346,12 @@ export default function AdminPlans() {
                   type="number"
                   value={creditDelta}
                   onChange={(e) => setCreditDelta(Number(e.target.value))}
-                  className="w-20 px-3 py-2 rounded-lg border border-gray-200 text-sm text-center"
+                  className="w-20 px-3 py-2 rounded-lg border border-white/15 text-sm text-center"
                 />
                 <button
                   type="button"
                   onClick={() => setCreditDelta((d) => d + 1)}
-                  className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50"
+                  className="p-2 rounded-lg border border-white/15 hover:bg-white/[0.04]"
                 >
                   <Plus className="w-4 h-4" />
                 </button>
@@ -368,26 +359,26 @@ export default function AdminPlans() {
                   type="button"
                   onClick={handleAdjustCredits}
                   disabled={adjusting || !creditDelta}
-                  className="ml-auto px-4 py-2 bg-[#B668FC] text-white text-sm font-bold rounded-lg hover:opacity-90 disabled:opacity-50 flex items-center gap-1.5"
+                  className="ml-auto px-4 min-h-[44px] bg-[#B668FC] text-white text-sm font-bold rounded-lg hover:opacity-90 disabled:opacity-50 flex items-center gap-1.5"
                 >
                   {adjusting ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                   적용
                 </button>
               </div>
-              <p className="text-xs text-gray-500 mt-2">
+              <p className="text-xs text-slate-300 mt-2">
                 음수도 가능 (차감). 사용자가 환불·플랜 재생성 추가 요청 시 사용. 안전 범위: -100 ~ +100.
               </p>
             </div>
 
             {/* 플랜 삭제 (테스트 또는 무결성 검증 후만 사용) */}
-            <div className="border-t border-red-100 p-5 bg-red-50/30">
-              <h3 className="text-sm font-bold text-red-700 mb-2 flex items-center gap-1.5">
+            <div className="border-t border-rose-300/20 p-5 bg-rose-400/[0.06]">
+              <h3 className="text-sm font-bold text-rose-200 mb-2 flex items-center gap-1.5">
                 <Trash2 className="w-4 h-4" /> 플랜 삭제 (위험)
               </h3>
-              <p className="text-xs text-red-600/80 mb-3 leading-relaxed">
-                테스트 플랜 또는 사용자 요청에 의한 영구 삭제. 삭제 즉시 사용자가 해당 플랜 접근 불가. 복구용 사본이 30일간 <code className="bg-red-100 px-1 rounded">admin_delete_audit</code> 컬렉션에 남습니다 — 손님이 삭제를 요구했으면 아래 칸을 켜세요(사본 없이 지움, 개인정보 보호법·처리방침 제3조). 이미 사본을 남기고 지운 일정에 삭제 요구가 오면 Firebase 콘솔 <code className="bg-red-100 px-1 rounded">admin_delete_audit</code> 에서 그 planId 문서를 지우세요. 일반 사용자 환불은 credits 조정으로 처리하세요.
+              <p className="text-xs text-rose-200 mb-3 leading-relaxed">
+                테스트 플랜 또는 사용자 요청에 의한 영구 삭제. 삭제 즉시 사용자가 해당 플랜 접근 불가. 복구용 사본이 30일간 <code className="bg-rose-400/15 px-1 rounded">admin_delete_audit</code> 컬렉션에 남습니다 — 손님이 삭제를 요구했으면 아래 칸을 켜세요(사본 없이 지움, 개인정보 보호법·처리방침 제3조). 이미 사본을 남기고 지운 일정에 삭제 요구가 오면 Firebase 콘솔 <code className="bg-rose-400/15 px-1 rounded">admin_delete_audit</code> 에서 그 planId 문서를 지우세요. 일반 사용자 환불은 credits 조정으로 처리하세요.
               </p>
-              <label className="flex items-center gap-2 text-xs text-red-700 mb-3">
+              <label className="flex items-center gap-2 text-xs text-rose-200 mb-3">
                 <input
                   type="checkbox"
                   checked={noCopy}
@@ -399,7 +390,7 @@ export default function AdminPlans() {
                 type="button"
                 onClick={handleDeletePlan}
                 disabled={deleting}
-                className="px-4 py-2 bg-red-600 text-white text-sm font-bold rounded-lg hover:bg-red-700 disabled:opacity-50 flex items-center gap-1.5"
+                className="px-4 min-h-[44px] bg-red-600 text-white text-sm font-bold rounded-lg hover:bg-red-700 disabled:opacity-50 flex items-center gap-1.5"
               >
                 {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
                 플랜 영구 삭제

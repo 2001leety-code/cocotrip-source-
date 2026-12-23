@@ -12,11 +12,13 @@ import type { WizardState } from '../../src/components/charter/types';
 type Returning = { values: { state: WizardState }; step: number; ts: number } | null;
 type WizardProps = { returning: Returning; onExpire: () => void; onComplete: (s: WizardState, c: undefined, at: number) => void };
 const wizard = vi.hoisted(() => ({ props: null as unknown }));
+const account = vi.hoisted(() => ({ user: null as { email: string } | null, signOutUser: vi.fn() }));
 const empty = vi.hoisted(() => () => null);
 
 vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ language: 'en', t: en, changeLanguage: () => {} }) }));
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
-vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: account.user }) }));
+vi.mock('@/lib/firebase-auth', () => ({ signOutUser: account.signOutUser }));
 vi.mock('@/hooks/usePageMeta', () => ({ usePageMeta: () => {} }));
 vi.mock('@/hooks/useQuoteCalculator', () => ({ useQuoteCalculator: () => ({ quote: null }) }));
 vi.mock('@/lib/charterRouteKm', async (original) => ({ ...(await original<object>()), useCharterRouteKm: () => ({ routeKm: null, routeCoords: null }) }));
@@ -51,9 +53,9 @@ const paying = () => screen.queryByRole('button', { name: 'Pay' }) !== null;
 const clickPayPal = () => { screen.getByTitle('PayPal').focus(); fireEvent(window, new Event('blur')); };
 
 /** 마지막으로 손댄 지 23시간 55분 된 여정으로 결제 화면을 연다. */
-async function openPayment() {
+async function openPayment(minutesAgo = 24 * 60 - 5) {
   render(<MemoryRouter initialEntries={['/charter']}><CharterNewPage /></MemoryRouter>);
-  act(() => props().onComplete(TRIP, undefined, Date.now() - (24 * 60 - 5) * MIN));
+  act(() => props().onComplete(TRIP, undefined, Date.now() - minutesAgo * MIN));
   await screen.findByRole('button', { name: 'Pay' });
 }
 
@@ -121,5 +123,74 @@ describe('차터 여정은 마지막으로 손댄 때부터 24시간만 — 결�
     act(act1);
     pass(10);
     expect(paying()).toBe(false);
+  });
+});
+
+// Astra d4c9052b·2b413b56·7631189a: 30분 뒤에 지우면 적던 손님이 잃고, 남기면 다음 손님이 본다 → 지우지 않고 덮는다.
+describe('결제 화면을 30분 넘게 비우면 덮는다', () => {
+  afterEach(() => { account.user = null; account.signOutUser.mockReset(); });
+  const cover = () => screen.queryByRole('dialog', { name: 'Are you still there?' });
+
+  it('적던 손님은 결제 화면을 그대로 이어 간다', async () => {
+    await openPayment(0);
+    const pay = screen.getByRole('button', { name: 'Pay' });
+    pass(29);
+    expect(cover()).toBeNull();
+    pass(2);
+    expect(cover()).toBeTruthy();
+    expect(cover()!.textContent).not.toMatch(/FIXTURE|821000000000/);
+    press('This is my booking, continue');
+    expect(cover()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Pay' })).toBe(pay); // 새로 연 것이 아니라 같은 화면이다 — 완료 창과 QR 화면도 남는다
+    pass(29);
+    expect(cover()).toBeNull();
+    pass(2);
+    expect(cover()).toBeTruthy();
+  });
+
+  it('누르고 있는 동안은 덮지 않는다', async () => {
+    await openPayment(0);
+    pass(20);
+    press('Pay');
+    pass(20);
+    expect(cover()).toBeNull();
+  });
+
+  it('다른 손님이 새로 시작하면 여정까지 모두 사라진다', async () => {
+    await openPayment(0);
+    pass(31);
+    await act(async () => { press('I am someone else, start new'); });
+    expect(paying()).toBe(false);
+    expect(cover()).toBeNull();
+    expect(props().returning).toBeNull();
+    expect(account.signOutUser).not.toHaveBeenCalled();
+  });
+
+  it('앞 손님이 로그인해 두었으면 로그아웃한 뒤에만 새로 시작한다', async () => {
+    account.user = { email: 'previous@example.test' };
+    account.signOutUser.mockRejectedValueOnce(new Error('offline'));
+    await openPayment(0);
+    pass(31);
+    await act(async () => { press('I am someone else, sign out and start new'); });
+    expect(screen.getByRole('alert').textContent).toMatch(/try again/i);
+    expect(cover()).toBeTruthy();
+    await act(async () => { press('I am someone else, sign out and start new'); });
+    expect(account.signOutUser).toHaveBeenCalledTimes(2);
+    expect(paying()).toBe(false);
+  });
+
+  it('컴퓨터가 잠든 사이 30분이 지났으면, 깨자마자 누른 단추에는 닿지 않는다', async () => {
+    await openPayment(0);
+    vi.setSystemTime(Date.now() + 40 * MIN);
+    press('Edit quote');
+    expect(paying()).toBe(true);
+    expect(cover()).toBeTruthy();
+  });
+
+  it('덮인 채로도 24시간이 지나면 모두 치운다', async () => {
+    await openPayment(0);
+    pass(24 * 60 + 1);
+    expect(paying()).toBe(false);
+    expect(cover()).toBeNull();
   });
 });

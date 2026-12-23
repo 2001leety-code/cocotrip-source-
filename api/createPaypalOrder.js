@@ -11,11 +11,13 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { isPastCutoff, getCutoffHours } from './_shared/booking-cutoff.js';
+import { isOldNamiOrder, oldNamiPageText } from './_shared/old-nami-page.js';
 import { isClosedDay } from './_shared/closed-days.js';
 import { checkAiPlannerCouponPolicy, isAiPlannerProduct } from './_shared/ai-planner-policy.js';
 import { checkPlannerOrderInput, normalizePrepayInput, loadPrepayFoodIndex, prepaySnapshotFields, isPrepayCheckedProduct } from './_shared/prepay-coverage.js';
 import { acquireSlotLock, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
+import { exceededGuestCap, OVER_CAPACITY_CODE, overCapacityText } from '../src/lib/passengerCap.js';
 import { resolveMultiDayCheckoutKrw, multiDayListBaseKrw, captainPremiumKrw, packageVehicleKrw } from './_shared/charter-multiday-price.js';
 import { verifyCouponForCharge } from './_shared/coupon-charge.js';
 import { featureEnabled } from './_shared/feature-flag.js';
@@ -28,6 +30,8 @@ import { fixedUsdPriceFor } from './_shared/usd-rate-policy.js';
 import { checkConcertVanOrder, isConcertVanProduct } from './_shared/concert-van.js';
 import { loadConcerts } from './_shared/concert-list.js';
 import { customerServiceLabel } from './_shared/customer-labels.js';
+import { hhmm } from './_shared/pickup-time.js';
+import { pickedOrderTime } from './_shared/refund-start-time.js';
 // charter_custom_estimate (zone-fallback 추정가 즉시결제) SSOT — 상수/판별을 pricing.js 에서
 // 직접 import 해 sanity range 가 어드민/스캔(admin-scan-suspect-bookings.js) 과 단일 source 로 유지.
 // 하드코딩 시 범위가 drift 되어 한쪽만 바뀌면 정산/차단 기준 불일치 발생.
@@ -72,6 +76,7 @@ const CHARTER_MAP = {
   charter_ski:          'ski-resort',
   charter_gyeongju:     'gyeongju-jeonju',
   charter_busan:        'busan-day',
+  charter_nami_chuncheon: 'nami-chuncheon', // 투어 한 개 값 = SPEC.single_tour_prices
 };
 
 // airport_<key>: underscore → hyphen 변환 (예: airport_seoul_central → seoul-central, airport_gapyeong_nami → gapyeong-nami)
@@ -125,7 +130,8 @@ function resolveKrwAmount(productType, passengers, durationDays, vehicle) {
   if (CHARTER_MAP[normalized]) {
     // 2026-12-07: 차량값 = 차종 고정값(서울 시내 스프린터 600,000) 우선, 없으면 기본가 × 차종 배수(sprinter 2.0).
     //   bus·모르는 차종 = null → 아래 null 검사가 400. vehicle 미전달 = 기본가(옛 호출 호환).
-    const _tour = SPEC.daily_tour_prices[CHARTER_MAP[normalized]];
+    const _key = CHARTER_MAP[normalized];
+    const _tour = SPEC.daily_tour_prices[_key] || (SPEC.single_tour_prices || {})[_key];
     const dailyPrice = packageVehicleKrw(_tour ? _tour.priceKRW : null, _tour ? _tour.vehiclePriceKRW : null, vehicle);
     if (!dailyPrice) return null;
     // durationDays sanity: 1~30 cap (음수/0/거대 값 차단). undefined 면 1-day.
@@ -255,6 +261,16 @@ export default async function handler(req, res) {
       durationDays = undefined;
     }
 
+    // 2026-12-23 운영자: 손님은 스타리아 7인승 6명, 9인승 7명까지, 8명부터 스프린터. 새 주문만 본다 —
+    //   이미 만든 주문의 결제 확정·변경·환불은 이 검사를 부르지 않는다(8~9명으로 받은 예약은 그대로).
+    //   공연 전용 밴은 위에서 자기 규칙(1~7명)으로 이미 봤다.
+    const overCap = van ? null : exceededGuestCap({ productType, vehicle: body.vehicle, passengers });
+    if (overCap !== null) {
+      console.warn('[createPaypalOrder] party over the vehicle cap → no PayPal order:', { productType, cap: overCap });
+      res.writeHead(400, JSON_CORS);
+      return res.end(JSON.stringify(_err(overCapacityText(language), OVER_CAPACITY_CODE)));
+    }
+
     // 🔴 2026-12-22 결제 기록(KNOWN-RISKS 14번): 이 브라우저가 같은 상품을 이미 결제했으면 새 주문 전에 한 번 묻는다(막지 않는다).
     //   위의 안 끝난 결제 막기가 먼저다. 묻는 화면(askPaidSame)만 묻고, "한 번 더 예약"은 서버가 준 확인값(paidSameAck)을 붙여 다시 온다.
     //   읽지 못하면 주문을 만들지 않는다(돈은 아직 안 움직였다, 다시 시도 안전).
@@ -314,6 +330,12 @@ export default async function handler(req, res) {
         res.writeHead(400, JSON_CORS);
         return res.end(JSON.stringify(_err(`Invalid date/time: ${cutoffErr.message}`, 'INVALID_DATE')));
       }
+    }
+    // 남이섬이 자기 값을 갖기 전에 열어 둔 투어 화면 — 옛 값으로 팔지 않는다(old-nami-page.js).
+    if (isOldNamiOrder(body)) {
+      console.warn('[createPaypalOrder] old tour page refused:', { productType, dateStart });
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify(_err(oldNamiPageText(language), 'PRICE_CHANGED')));
     }
     // 핵심 코스가 쉬는 날(DMZ 월요일·평일 공휴일 등)은 팔지 않는다 — 화면과 같은 표(closed-days.js).
     if (isClosedDay(productType, dateStart) || isClosedDay(productType, body.bookingDate)) {
@@ -437,6 +459,13 @@ export default async function handler(req, res) {
       if (!verifiedSlotPricing.ok) {
         res.writeHead(409, JSON_CORS);
         return res.end(JSON.stringify(_err('선택하신 시간대를 확인할 수 없습니다. 새로고침 후 다시 시도해주세요.', verifiedSlotPricing.code)));
+      }
+      // 2026-12-23: 화면을 연 뒤 운영자가 이 시간대의 시작 시각을 바꿨다 → 손님이 본 시각과 다르게 확정하지 않는다(주문·좌석·돈 모두 아직 없음).
+      //   시각을 안 보내는 화면(이 변경 전에 열어 둔 탭)은 손님이 무엇을 봤는지 알 수 없다 → 같은 안내로 새로 고치게 한다.
+      const seenStart = hhmm(body.startTime);
+      if (verifiedSlotPricing.startTime && seenStart !== verifiedSlotPricing.startTime) {
+        res.writeHead(409, JSON_CORS);
+        return res.end(JSON.stringify(_err(`This time slot starts at ${verifiedSlotPricing.startTime}. You have not been charged. Please refresh the page, check the time and choose again.`, 'SLOT_TIME_CHANGED')));
       }
       krwAmount += verifiedSlotPricing.priceModifierKrw;
     }
@@ -581,7 +610,7 @@ export default async function handler(req, res) {
           });
           // 잠금이 성립한 뒤에만 바인딩을 만든다 — 잠기지 않은 좌석을 capture 가 확정하면 안 된다.
           // 정원은 위 서버 재확인값(effectiveCapacity). readSlotFields 가 읽는 필드명과 동일 shape.
-          slotBooking = { tourId, tourSlotId, bookingDate, slotCapacity: effectiveCapacity, passengers, priceModifierKrw: verifiedSlotPricing.priceModifierKrw };
+          slotBooking = { tourId, tourSlotId, bookingDate, slotCapacity: effectiveCapacity, passengers, priceModifierKrw: verifiedSlotPricing.priceModifierKrw, ...(verifiedSlotPricing.startTime ? { startTime: verifiedSlotPricing.startTime } : {}) };
           console.log('[createPaypalOrder] slot lock acquired:', { tourId, date: bookingDate, slot: tourSlotId, pax: passengers });
         } catch (slotErr) {
           const code = slotErr.code || 'SLOT_LOCK_FAILED';
@@ -694,6 +723,9 @@ export default async function handler(req, res) {
         // 🔴 F2: 서버가 실제로 잠근 슬롯(정원 = 서버 재확인값). 슬롯 없는 상품은 null.
         //   capturePaypalOrder 의 confirmSlotLock 은 이 값만 쓴다(capture body 불신).
         slotBooking,
+        // 2026-12-23: 손님이 고른 시작 시각(HH:MM, 없으면 ''). 확정 요청에 일정·메모가 빠져도 환불 기한·보이는 시각이 이 값을 따른다.
+        //   startTime = 화면이 일정·메모에서 읽은 고른 시각. 안 보내는 화면(옛 탭)은 픽업 시각에서 정한다(투어 창 고정값은 제외).
+        ...(isAiPlanner || van ? {} : { orderStartTime: hhmm(body.startTime) || pickedOrderTime(pickupTime, productType) }),
         // 🔴 Same-order authority for capture/recovery: sha256 of the HttpOnly capability secret handed to
         //   this browser only, plus the verified owner uid (guest = null). Never the secret itself.
         recoveryDigest: checkoutCapability.digest,
