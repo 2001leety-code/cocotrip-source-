@@ -52,7 +52,7 @@ export default function About() {
     title: t.pageMeta?.about?.title || 'About CocoTrip',
     description: t.pageMeta?.about?.description
       || 'CocoTrip is a premium Korea inbound travel agency offering private tours, charter vehicles, and AI-powered trip planning.',
-    ogImage: '/hero-hanok-real.webp',
+    ogImage: '/share-seoul-palace.jpg',
   });
 
   const services = [
@@ -211,12 +211,16 @@ export default function About() {
           </div>
         </section>
 
-        {/* ── 운영자가 만든 브랜드 상세 이미지. 본문이 아니라 마지막 첨부다. ── */}
+        {/* ── 운영자가 만든 브랜드 상세 이미지. 본문이 아니라 마지막 첨부다. ──
+            2026-12-23: 3번(손님 후기 네 개)과 4번(예약·취소 규정)은 뺐다.
+            4번은 "3일 전까지 전액 환불"이라 실제 규정(투어 시작 24시간 전까지 100%)과 다르고
+            없는 합승 투어 규칙까지 적혀 있다. 3번은 출처를 확인하지 못한 후기라, 바로 위에서
+            "보여줄 수 없는 점수는 쓰지 않는다"고 한 말과 어긋난다. 파일은 남겨 두었다. */}
         <section>
           <div className="ec-container-wide py-12 md:py-16">
             <p className="ec-eyebrow">{copy.brandHeading}</p>
             <div className="mt-6 flex flex-col items-center gap-6">
-              {[1, 2, 3, 4].map((n) => (
+              {[1, 2].map((n) => (
                 <img
                   key={n}
                   src={`/브랜드 상세페이지/${n}.jpeg`}

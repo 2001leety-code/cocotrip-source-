@@ -22,7 +22,7 @@ const OG_TITLES = {
   zh: (area, days) => `${area} ${days}天旅行计划`,
 };
 
-const DEFAULT_OG_IMAGE = 'https://cocotripkr.com/og-image.png';
+const DEFAULT_OG_IMAGE = 'https://cocotripkr.com/share-seoul-palace.jpg';
 
 export default async function handler(req, res) {
   try {

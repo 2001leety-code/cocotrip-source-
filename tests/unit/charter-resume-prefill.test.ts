@@ -64,15 +64,19 @@ describe('buildCharterPrefill — resume modal 억제 버그 차단', () => {
   });
 
   it('pax 숫자 파싱', () => {
-    expect(buildCharterPrefill(P({ pax: '4' }))).toEqual({ paxCount: 4 });
+    expect(buildCharterPrefill(P({ pax: '4' }))).toEqual({ paxCount: 4, adultCount: 4, childCount: 0, vehicle: 'staria_9' });
     // NaN 방어
     expect(buildCharterPrefill(P({ pax: 'xx' }))).toEqual({});
   });
 
+  it('링크의 인원이 인원 단계의 어른 수와 차에도 들어간다', () => {
+    expect(buildCharterPrefill(P({ pax: '10' }))).toEqual({ paxCount: 10, adultCount: 10, childCount: 0, vehicle: 'sprinter' });
+    expect(buildCharterPrefill(P({ pax: '20' }))).toMatchObject({ adultCount: 20, vehicle: 'bus' });
+  });
+
   it('전체 조합 — origin+service+destination+pax (CharterCTA 패턴)', () => {
     const r = buildCharterPrefill(P({ origin: 'ICN', service: 'airport_transfer', destinationKey: 'seoul-central', pax: '3' }));
-    expect(r).toEqual({ origin: 'ICN', service: 'airport_transfer', destinationKey: 'seoul-central', paxCount: 3 });
-    expect(Object.keys(r).length).toBe(4);
+    expect(r).toEqual({ origin: 'ICN', service: 'airport_transfer', destinationKey: 'seoul-central', paxCount: 3, adultCount: 3, childCount: 0, vehicle: 'staria_9' });
   });
 
   it('paxCount=0 같은 0 값은 falsy 가드 없이 보존 (Number.isNaN 만 거름)', () => {

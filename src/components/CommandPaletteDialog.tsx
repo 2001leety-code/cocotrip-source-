@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Home, Package, Map, FileText, Globe, User, ClipboardList, Shield, ScrollText, MapPin } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
+import { TOURS } from '@/data/tours';
 import {
   CommandDialog, CommandInput, CommandList, CommandEmpty,
   CommandGroup, CommandItem, CommandSeparator,
@@ -18,7 +19,7 @@ export default function CommandPaletteDialog({ open, setOpen }: {
   open: boolean;
   setOpen: (value: boolean) => void;
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const navigate = useNavigate();
   const cp = t.commandPalette;
   const go = useCallback((to: string) => {
@@ -37,6 +38,18 @@ export default function CommandPaletteDialog({ open, setOpen }: {
           <CommandItem onSelect={() => go('/charter')}><Map /><span>{cp.items.charter}</span></CommandItem>
           <CommandItem onSelect={() => go('/planner')}><FileText /><span>{cp.items.planner}</span></CommandItem>
           <CommandItem onSelect={() => go('/about')}><Globe /><span>{cp.items.about}</span></CommandItem>
+        </CommandGroup>
+        <CommandSeparator />
+        {/* 2026-12-23: "night", "Nami", "DMZ" 를 쳐도 상품이 안 나왔다 — 투어 이름과 요약으로도 찾는다. */}
+        <CommandGroup heading={cp.items.tours}>
+          {TOURS.map((tour) => {
+            const title = tour.title[language] || tour.title.en;
+            return (
+              <CommandItem key={tour.slug} value={`${title} ${tour.title.en} ${tour.summary[language] || tour.summary.en}`} onSelect={() => go(`/tours/${tour.slug}`)}>
+                <Package /><span>{title}</span>
+              </CommandItem>
+            );
+          })}
         </CommandGroup>
         <CommandSeparator />
         <CommandGroup heading={cp.groups.regions}>
