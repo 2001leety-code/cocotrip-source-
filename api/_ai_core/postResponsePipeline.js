@@ -345,6 +345,7 @@ export function trackRemovedStops(itinerary) {
   return () => {
     for (const day of days) {
       const now = new Set(day?.stops || []);
+      if (day) day._routes_checked = true; // 이 표시가 없는 날은 고치기 전에 저장된 일정이다
       for (const stop of now) {
         if (stop?.transit_from_prev && cameFrom.has(stop) && !now.has(cameFrom.get(stop))) stop.transit_from_prev = { ...stop.transit_from_prev, _from_removed: true };
       }

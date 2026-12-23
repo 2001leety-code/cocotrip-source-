@@ -252,8 +252,10 @@ function withCheckedRoutes(day) {
     //   좌표로 새로 잰다. 예전 서버는 좌표가 없으면 표시만 지우고 옛 길을 남겼다 → 이름 없이 잰 길은 양쪽 좌표가 있을 때만 믿는다.
     const measured = !leg?.from_label && ['odsay', 'cache', 'naver_fallback'].includes(leg?.source);
     const unmeasurable = index > 0 && measured && !(hasPlace(prev) && hasPlace(next));
+    // 서버의 컷은 저녁을 빼고 공항·이동·숙소 칸만 남긴다. 예전 일정에는 그 표시가 없어, 그런 칸의 이름 없는 길은 믿지 않는다.
+    const afterCut = index > 0 && day._routes_checked !== true && /^(?:airport|travel|lodging)$/.test(String(next.category || '')) && !leg?.from_label;
     const oddFirst = index === 1 && isStay(prev) && Boolean(toFirst) && !firstOk && !leg?.from_label; // 숙소 다음 칸이 하루의 첫 길과 어긋난다
-    const ok = index === 0 ? Boolean(day.lodging_to_first || (!toFirst && leg?.from_label)) : !hidden(prev) && !oddFirst && !unmeasurable;
+    const ok = index === 0 ? Boolean(day.lodging_to_first || (!toFirst && leg?.from_label)) : !hidden(prev) && !oddFirst && !unmeasurable && !afterCut;
     if (leg) set(next, 'transit_from_prev', ok && !hidden(next) && next._stale_transit !== true ? legForGuest(leg, { from: ownFirst ? undefined : prev, to: next, lodging: day.lodging }) : undefined);
     return next;
   });
