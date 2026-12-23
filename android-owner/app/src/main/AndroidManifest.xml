@@ -68,6 +68,29 @@
         <category android:name="android.intent.category.DEFAULT" />
       </intent-filter>
     </service>
+    <!-- Alerts this app receives itself. Android then shows them under CocoTrip Control, whichever other CocoTrip app is installed. -->
+    <service
+      android:name=".OwnerMessagingService"
+      android:exported="false">
+      <intent-filter>
+        <action android:name="com.google.firebase.MESSAGING_EVENT" />
+      </intent-filter>
+    </service>
+    <meta-data
+      android:name="firebase_messaging_installation_id_enabled"
+      android:value="true" />
+    <!-- OwnerPush registers only while alerts can show; Firebase must not register again by itself. -->
+    <meta-data
+      android:name="firebase_messaging_auto_init_enabled"
+      android:value="false" />
+    <receiver
+      android:name=".OwnerAlertSettingsReceiver"
+      android:exported="false">
+      <intent-filter>
+        <action android:name="android.app.action.APP_BLOCK_STATE_CHANGED" />
+        <action android:name="android.app.action.NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED" />
+      </intent-filter>
+    </receiver>
     <!-- ABH requests Android 13+ permission only after the website asks for it. -->
     <activity
       android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity"

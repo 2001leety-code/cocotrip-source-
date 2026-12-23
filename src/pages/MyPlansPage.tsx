@@ -20,6 +20,7 @@ import { usePageMeta } from '@/hooks/usePageMeta';
 import { Header } from '@/sections/Header';
 import { Footer } from '@/sections/Footer';
 import { MyBookingsTab } from '@/components/MyBookingsTab';
+import { FoodMapNote } from '@/components/FoodMapNote';
 import { EcLoading, EcEmpty, EcError, EcSkeleton } from '@/components/ui/states';
 import { customerThemeClass } from '@/lib/customerNight';
 import { PageHead } from '@/components/page-head/PageHead';
@@ -367,6 +368,8 @@ export default function MyPlansPage() {
             {account}
           </section>
         )}
+
+        {user && <FoodMapNote where="my-plans" language={language} uid={user.uid} />}
 
         <div className="my-plans-editorial-tabs" role="tablist" aria-label={copy.viewsLabel}>
           {([
