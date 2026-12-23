@@ -611,6 +611,10 @@ describe('기사님께 가는 운행 정보', () => {
     const multi = { ...BOOKING, productType: 'charter_multiday', memo: 'Last day: 2027-01-17' };
     expect((await setup(multi)).made.code).toBe('LAST_DAY_REQUIRED');
     for (const lastDay of ['2027-01-14', '2027-03-01', '2027-02-30', 'x']) expect((await setup(multi, ['김기사'], PAY, { lastDay })).made.code).toBe('INVALID_LAST_DAY');
+    // 마지막 날을 적는 사이 첫날이 바뀌었으면 옛 마지막 날로 만들지 않고 다시 묻는다
+    const moved = await setup({ ...multi, tourDate: '2027-01-16' }, ['김기사'], PAY, { lastDay: '2027-01-17', firstDay: '2027-01-15' });
+    expect([moved.made.code, moved.made.firstDay, moved.tokens.length]).toEqual(['LAST_DAY_REQUIRED', '2027-01-16', 0]);
+    expect((await setup(multi, ['김기사'], PAY, { lastDay: '2027-01-17', firstDay: '2027-01-15' })).made.ok).toBe(true);
     const w = await setup(multi, ['김기사'], PAY, { lastDay: '2027-01-17' });
     const phone = secret();
     expect((await w.accept(w.tokens[0], phone)).result.summary.lastDay).toBe('2027-01-17');

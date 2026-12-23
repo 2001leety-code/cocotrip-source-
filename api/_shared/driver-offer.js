@@ -149,9 +149,9 @@ function offerText(booking, extraDays, payKrw) {
  * 기사님마다 링크 하나. 아무에게도 보내지 않고, 예약 문서도 바꾸지 않는다.
  * 다만 replace = 풀려는 배차의 dispatchKey 면 그 배차를 풀고 새로 보낸다(기사님이 못 가게 됐거나 폰을 바꿨을 때). 앞 기사님 화면은 바로 닫힌다.
  * 그 사이 배차가 바뀌었거나 같은 요청이 두 번 오면 DISPATCH_CHANGED — 새로 확정된 기사님을 지우지 않는다.
- * @param {{ db: any, FieldValue: any, orderID: string, drivers: { name: string, phone: string, vehicle?: string, chatId?: string }[], payKrw: number, shown?: string[], lastDay?: string, replace?: string, minutes?: number, origin: string, nowMs?: number }} args
+ * @param {{ db: any, FieldValue: any, orderID: string, drivers: { name: string, phone: string, vehicle?: string, chatId?: string }[], payKrw: number, shown?: string[], lastDay?: string, firstDay?: string, replace?: string, minutes?: number, origin: string, nowMs?: number }} args
  */
-export async function createDriverOffers({ db, FieldValue, orderID, drivers, payKrw, shown = [], lastDay = '', replace = '', minutes = OFFER_MINUTES, origin, nowMs = Date.now() }) {
+export async function createDriverOffers({ db, FieldValue, orderID, drivers, payKrw, shown = [], lastDay = '', firstDay = '', replace = '', minutes = OFFER_MINUTES, origin, nowMs = Date.now() }) {
   const people = (Array.isArray(drivers) ? drivers : []).map((d) => ({
     name: str(d && d.name).normalize('NFC').replace(/[\p{C}<>]/gu, '').slice(0, 40).trim(),
     mobile: mobileOf(d && d.phone),
@@ -177,7 +177,9 @@ export async function createDriverOffers({ db, FieldValue, orderID, drivers, pay
     if (!snap.exists) return { ok: false, code: 'NOT_FOUND' };
     const booking = snap.data();
     // 여러 날 상품은 마지막 날을 운영자가 적는다. 비운 채 보내면 둘째 날부터 기사님 화면이 닫힌다.
-    if (!lastDay && (isMultiDay(booking) || /(?:^| \| )Last day: /.test(str(rideView(booking).memo)))) return { ok: false, code: 'LAST_DAY_REQUIRED' };
+    // firstDay = 마지막 날을 적을 때 운영자가 본 첫날. 그 사이 바뀌었으면 옛 마지막 날을 쓰지 않고 다시 묻는다.
+    const moved = lastDay && firstDay && firstDay !== booking.tourDate;
+    if (moved || (!lastDay && (isMultiDay(booking) || /(?:^| \| )Last day: /.test(str(rideView(booking).memo))))) return { ok: false, code: 'LAST_DAY_REQUIRED', firstDay: str(booking.tourDate) };
     const extraDays = lastDay ? (Date.parse(isCalendarDate(lastDay) ? lastDay : '') - Date.parse(booking.tourDate)) / DAY_MS : 0;
     if (!Number.isInteger(extraDays) || extraDays < 0 || extraDays > MAX_TRIP_DAYS) return { ok: false, code: 'INVALID_LAST_DAY' };
     if (bookingGate(booking, extraDays, nowMs) !== 'open') return { ok: false, code: 'NOT_DISPATCHABLE' };

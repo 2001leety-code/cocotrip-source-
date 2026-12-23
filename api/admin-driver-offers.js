@@ -5,9 +5,9 @@
  * GET  ?orderID=…  → { rates, suggestedKrw: number | null, guestTexts: [{ field, label, text, key, price }], preview: { summary, details }, accepted: { driverName, key } | null }   preview = 기사님이 수락 전·뒤에 볼 내용(보내기 전에 운영자가 확인). 표에 맞는 금액. 없으면 null = 비워 두고 운영자가 적는다.
  * GET  ?orderID=…&offer=<offers[].id>  → { text }   이 링크로 지금 보낼 글(링크는 뺀 앞부분). 보내면 안 되면 ''. 글을 복사할 때마다 묻는다.
  * PUT  { rates: [{ area: '서울 명동', krw }] } → { rates }   표 전체를 바꾼다(인천공항에서 편도, 기름값·통행료 포함).
- * POST { orderID, drivers: [{ name, phone, vehicle?, chatId? }], payKrw, shown?, lastDay?, replace?, minutes? }   minutes = 답할 시간, 안 적으면 30
+ * POST { orderID, drivers: [{ name, phone, vehicle?, chatId? }], payKrw, shown?, lastDay?, firstDay?, replace?, minutes? }   minutes = 답할 시간, 안 적으면 30
  *   → { expiresAtMs, offers: [{ id, driverName, url, message }] }   message = 카톡에 붙일 글(지역 이름과 기사님 금액까지만)
- *   phone = 기사님 번호. 저장하지 않고 링크를 연 분이 맞는지 볼 때 쓸 해시만 남긴다. lastDay = 여러 날 운행의 마지막 날(YYYY-MM-DD).
+ *   phone = 기사님 번호. 저장하지 않고 링크를 연 분이 맞는지 볼 때 쓸 해시만 남긴다. lastDay = 여러 날 운행의 마지막 날(YYYY-MM-DD). 빠지면 LAST_DAY_REQUIRED 와 firstDay(지금 첫날)를 준다. 그 firstDay 를 함께 보내면, 그 사이 첫날이 바뀌었을 때 다시 LAST_DAY_REQUIRED 를 준다.
  *   replace = GET 의 accepted.key: 운영자가 본 그 배차를 풀고 새로 보낸다. 없으면 ALREADY_ACCEPTED, 그 사이 바뀌었거나 같은 요청이 두 번 오면 DISPATCH_CHANGED. 앞 기사님께는 운영자가 직접 알린다.
  *   shown = guestTexts 에서 운영자가 확인한 글의 key. 보내지 않은 글은 수락한 기사님께도 나가지 않고 "운영자에게 확인"으로 보인다(손님이 낸 금액이 섞여 있을 수 있다).
  *   금액이 없으면 PAY_REQUIRED. 표의 금액을 몰래 쓰지 않는다 — 운영자가 본 금액만 나간다.
@@ -63,8 +63,8 @@ export default async function handler(req, res) {
       const saved = await saveDriverPayRates(db, body.rates);
       return saved.ok ? send(200, { ok: true, data: { rates: saved.rates } }) : send(400, saved);
     }
-    const { orderID, drivers, payKrw, shown, lastDay, replace, minutes } = body;
-    const made = await createDriverOffers({ db, FieldValue, orderID, drivers, payKrw, shown, lastDay, replace, minutes, origin: publicSiteOrigin() });
+    const { orderID, drivers, payKrw, shown, lastDay, firstDay, replace, minutes } = body;
+    const made = await createDriverOffers({ db, FieldValue, orderID, drivers, payKrw, shown, lastDay, firstDay, replace, minutes, origin: publicSiteOrigin() });
     if (!made.ok) return send(STATUS[made.code] || 400, made);
     return send(200, { ok: true, data: { expiresAtMs: made.expiresAtMs, offers: made.offers } });
   } catch (err) {

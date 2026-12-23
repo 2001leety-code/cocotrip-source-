@@ -210,15 +210,22 @@ describe('링크 만들기', () => {
     expect(screen.queryByLabelText('기사님께 보낼 글')).toBeNull();
   });
 
-  it('여러 날 운행이면 마지막 날 칸이 나오고, 적은 날이 나간다', async () => {
-    serve(reply(400, { ok: false, code: 'LAST_DAY_REQUIRED' }));
+  it('여러 날 운행이면 마지막 날 칸이 나오고, 그 사이 첫날이 바뀌었으면 옛 마지막 날을 지우고 다시 묻는다', async () => {
+    const ask = (firstDay: string) => reply(400, { ok: false, code: 'LAST_DAY_REQUIRED', firstDay });
+    const sentDays = (mock: ReturnType<typeof reply>) => { const { firstDay, lastDay } = JSON.parse(String(mock.mock.calls[0][1].body)); return [firstDay, lastDay]; };
+    serve(ask('2027-01-01'));
     render(<DriverLinkMaker orderID="ORD1" driver={KIM} disabled={false} />);
     await ready(); fill(); press();
     expect((await screen.findByRole('alert')).textContent).toContain('마지막 날');
-    const fetchMock = made(); serve(fetchMock);
+    const changed = ask('2027-01-05'); serve(changed);
     type(/마지막 운행일/, '2027-01-03'); press();
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body)).lastDay).toBe('2027-01-03');
+    await screen.findByLabelText(/첫날 2027-01-05/);
+    expect(sentDays(changed)).toEqual(['2027-01-01', '2027-01-03']);
+    expect((screen.getByLabelText(/마지막 운행일/) as HTMLInputElement).value).toBe('');
+    const fetchMock = made(); serve(fetchMock);
+    type(/마지막 운행일/, '2027-01-07'); press();
+    await screen.findByLabelText('기사님께 보낼 글');
+    expect(sentDays(fetchMock)).toEqual(['2027-01-05', '2027-01-07']);
   });
 
   it('막힌 예약에서는 누를 수 없고, 서버가 거절하면 까닭을 보인다', async () => {
