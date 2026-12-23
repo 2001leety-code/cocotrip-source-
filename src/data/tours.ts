@@ -382,7 +382,7 @@ const TOURS_RAW: Tour[] = [
       zh: '景福宫·北村·明洞·汉江 — 含过路费',
     },
     description: {
-      ko: '전용 스타리아 차량과 영어 기사님과 함께 서울의 핵심 명소를 알차게 둘러봅니다. 경복궁의 고즈넉한 아침, 북촌한옥마을의 골목길, 명동 쇼핑, 해 질 무렵의 한강 공원까지. 톨비·주차비 전부 포함 — 현장 추가 비용 제로.',
+      ko: '전용 스타리아 차량과 영어 기사님과 함께 서울의 핵심 명소를 알차게 둘러봅니다. 경복궁의 고즈넉한 아침, 북촌한옥마을의 골목길, 명동 쇼핑, 저녁 무렵의 한강 공원까지. 톨비·주차비 전부 포함 — 현장 추가 비용 제로.',
       en: "Explore Seoul's top landmarks in a private Staria van with an English-speaking driver. Gyeongbokgung's morning calm, Bukchon Hanok Village alleyways, Myeongdong shopping, and early evening by the Han River. Tolls and parking all included.",
       ja: 'スタリア専用車両と英語対応ドライバーでソウルの名所を巡ります。景福宮の静かな朝、北村韓屋村の路地、明洞ショッピング、夕方の漢江まで。通行料・駐車場がすべて込み。',
       zh: '乘坐专属Staria面包车，配备英语司机，游览首尔主要景点。景福宫清晨、北村韩屋村小巷、明洞购物、傍晚的汉江。过路费·停车费全含。',
@@ -1160,7 +1160,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
       transit_from_prev: { method: 'car', minutes: 15, distance_km: 8 } },
     { time: '14:30', name: { ko: '쁘띠프랑스', en: 'Petite France', ja: 'プチフランス', zh: '小法兰西' }, stay_min: 90,
     lat: 37.71508, lng: 127.49053,
-      description: { ko: '프랑스 마을 테마파크. 별주부전 등 K-드라마 촬영지.', en: 'French-themed village park. K-drama filming locations like Beethoven Virus.', ja: 'フランステーマパーク。Kドラマロケ地。', zh: '法国主题村庄主题公园。多部韩剧取景。' },
+      description: { ko: '프랑스 마을 테마파크. 베토벤 바이러스 등 K-드라마 촬영지.', en: 'French-themed village park. K-drama filming locations like Beethoven Virus.', ja: 'フランステーマパーク。Kドラマロケ地。', zh: '法国主题村庄主题公园。多部韩剧取景。' },
       entry_fee_krw: 12000, tip: { ko: '인형극·마리오네트 공연 시간표 미리 확인.', en: 'Check puppet show schedule beforehand.', ja: '人形劇のスケジュール確認推奨。', zh: '请提前确认木偶戏时间表。' },
       transit_from_prev: { method: 'car', minutes: 25, distance_km: 18 } },
     { time: '16:30', name: { ko: '춘천 닭갈비 골목', en: 'Chuncheon Dakgalbi Alley', ja: '春川タッカルビ通り', zh: '春川炒鸡排街' }, stay_min: 90,
