@@ -150,6 +150,45 @@ export default function AdminDecisions() {
     }
   }, [user]);
 
+  const drafts = (items || []).filter((it) => it.type === 'content_publish');
+  const others = (items || []).filter((it) => it.type !== 'content_publish');
+  const renderCard = (it: DecisionItem) => (
+    <div key={it.id} className="rounded-2xl p-4" style={cardStyle}>
+      <p className="text-xs text-slate-400 mb-1">{TYPE_LABEL[it.type] || it.type}</p>
+      <p className="text-[15px] font-bold text-white">{it.title}</p>
+      {it.summary && <p className="text-[13px] text-white/60 mt-1">{it.summary}</p>}
+      {it.detail && (
+        <details className="mt-2">
+          <summary className="flex min-h-[44px] cursor-pointer items-center text-[13px] text-slate-200">글 전체 보기</summary>
+          <p className="text-[13px] text-white/70 mt-2 whitespace-pre-wrap break-words select-text">{it.detail}</p>
+        </details>
+      )}
+      <div className="flex items-center gap-2 mt-3">
+        <button
+          onClick={() => resolve(it.id, 'approve', it.title)}
+          disabled={busy === it.id}
+          className="min-h-[44px] flex-1 rounded-xl px-4 text-[15px] font-semibold disabled:opacity-50"
+          style={{ background: 'rgba(16,185,129,0.18)', color: '#6EE7B7' }}
+        >
+          {busy === it.id ? '…' : '승인'}
+        </button>
+        <button
+          onClick={() => resolve(it.id, 'reject', it.title)}
+          disabled={busy === it.id}
+          className="min-h-[44px] flex-1 rounded-xl px-4 text-[15px] font-semibold disabled:opacity-50"
+          style={{ background: 'rgba(248,113,113,0.15)', color: '#FCA5A5' }}
+        >
+          거절
+        </button>
+        {it.link && (
+          <Link to={it.link} className="inline-flex min-h-[44px] items-center rounded-xl border border-white/15 px-4 text-[15px] text-slate-200">
+            보기
+          </Link>
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <div className="min-h-screen bg-[#111318] text-slate-100">
       <AdminPageHeader title="결정할 일" onRefresh={reload} refreshing={loading} />
@@ -160,49 +199,20 @@ export default function AdminDecisions() {
         <p className="mb-3 text-[13px] text-slate-400">AI 사무실이 올린 일입니다. 여기서는 승인이나 거절만 적습니다. 실제 처리는 따로 이어집니다.</p>
 
         {error && <p className="text-red-400 text-sm py-3">{error}</p>}
-        {items && items.length === 0 && !error && (
+        {items && others.length === 0 && !error && (
           <p className="text-slate-400 py-12 text-center">기다리는 일이 없습니다</p>
         )}
         {!items && !error && <p className="text-slate-400 py-12 text-center">불러오는 중...</p>}
 
-        <div className="space-y-3">
-          {(items || []).map((it) => (
-            <div key={it.id} className="rounded-2xl p-4" style={cardStyle}>
-              <p className="text-xs text-slate-400 mb-1">{TYPE_LABEL[it.type] || it.type}</p>
-              <p className="text-[15px] font-bold text-white">{it.title}</p>
-              {it.summary && <p className="text-[13px] text-white/60 mt-1">{it.summary}</p>}
-              {it.detail && (
-                <details className="mt-2">
-                  <summary className="flex min-h-[44px] cursor-pointer items-center text-[13px] text-slate-200">글 전체 보기</summary>
-                  <p className="text-[13px] text-white/70 mt-2 whitespace-pre-wrap break-words select-text">{it.detail}</p>
-                </details>
-              )}
-              <div className="flex items-center gap-2 mt-3">
-                <button
-                  onClick={() => resolve(it.id, 'approve', it.title)}
-                  disabled={busy === it.id}
-                  className="min-h-[44px] flex-1 rounded-xl px-4 text-[15px] font-semibold disabled:opacity-50"
-                  style={{ background: 'rgba(16,185,129,0.18)', color: '#6EE7B7' }}
-                >
-                  {busy === it.id ? '…' : '승인'}
-                </button>
-                <button
-                  onClick={() => resolve(it.id, 'reject', it.title)}
-                  disabled={busy === it.id}
-                  className="min-h-[44px] flex-1 rounded-xl px-4 text-[15px] font-semibold disabled:opacity-50"
-                  style={{ background: 'rgba(248,113,113,0.15)', color: '#FCA5A5' }}
-                >
-                  거절
-                </button>
-                {it.link && (
-                  <Link to={it.link} className="inline-flex min-h-[44px] items-center rounded-xl border border-white/15 px-4 text-[15px] text-slate-200">
-                    보기
-                  </Link>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
+        <div className="space-y-3">{others.map(renderCard)}</div>
+
+        {drafts.length > 0 && (
+          <details className="mt-6 border-t border-white/[0.08]" data-testid="content-drafts">
+            <summary className="flex min-h-[52px] cursor-pointer items-center text-[15px] font-semibold text-slate-200">맛집 글 초안 {drafts.length}건 보기</summary>
+            <p className="mb-3 text-[13px] leading-5 text-slate-400">매일 하나씩 저절로 쌓입니다. 급한 일이 아니라 할 일 건수에는 넣지 않습니다.</p>
+            <div className="space-y-3">{drafts.map(renderCard)}</div>
+          </details>
+        )}
       </div>
     </div>
   );

@@ -20,6 +20,8 @@ import { verifyAdminToken } from './_shared/admin-auth.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { buildAdminCors, buildAdminJsonCors } from './_shared/cors.js';
 import { aggregateAdminSales } from './_shared/adminSalesAggregate.js';
+import { isKnownTestBooking } from './_shared/booking-test-flags.js';
+import { isAdminBypassBooking } from './_shared/admin-bypass-detector.js';
 import { getUsdToKrwRaw } from './_exchange-rate.js';
 
 export const maxDuration = 30;
@@ -78,8 +80,11 @@ export default async function handler(req, res) {
       .get();
 
     const rawAll = [];
+    let knownTests = 0;
     snap.forEach((doc) => {
       const b = doc.data();
+      // TEST-/ADMIN-BYPASS- 는 집계 함수가 세고 뺀다. 그 밖의 시험 결제는 여기서 뺀다.
+      if (!isAdminBypassBooking({ id: doc.id, ...b }) && isKnownTestBooking(doc.id, b)) { knownTests += 1; return; }
       rawAll.push({ id: doc.id, ...b, _createdAtMs: bookingDateMs(b) });
     });
 
@@ -102,7 +107,7 @@ export default async function handler(req, res) {
       exchangeRate,
       totalBookings: aggregate.totalBookings,
       // A1-7-1: 매출 집계에서 제외된 건수 메타 — 운영자가 "왜 KPI 가 줄었는지" 즉시 인지.
-      excluded: aggregate.excluded,
+      excluded: { ...aggregate.excluded, adminBypass: aggregate.excluded.adminBypass + knownTests },
       generatedAt: new Date().toISOString(),
     });
   } catch (err) {

@@ -62,7 +62,7 @@ describe('ConversionFunnel — 정상 데이터', () => {
     await waitFor(() => expect(screen.getByText(/조회 시각/)).toBeInTheDocument());
     expect(screen.getByText(/기간:/)).toBeInTheDocument();
     expect(screen.getByText(/최근 이벤트:/)).toBeInTheDocument();
-    expect(screen.getByText(/ordered-same-person-v1/)).toBeInTheDocument();
+    expect(screen.queryByText(/ordered-same-person-v1|wizard_seen/)).toBeNull(); // 내부 이름은 보이지 않는다
   });
 
   it('🔴 "실시간" 표현을 쓰지 않는다', async () => {

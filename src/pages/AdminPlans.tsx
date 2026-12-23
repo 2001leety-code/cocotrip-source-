@@ -226,7 +226,7 @@ export default function AdminPlans() {
               <h2 className="text-sm font-bold text-white">{searchEmail} — {plans.length}개 플랜</h2>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-sm admin-phone-cards">
                 <thead className="bg-white/[0.04]">
                   <tr className="text-slate-300 text-xs uppercase tracking-wider">
                     <th className="text-left px-4 py-3 font-medium">Plan ID</th>
@@ -240,18 +240,18 @@ export default function AdminPlans() {
                 <tbody className="divide-y divide-white/[0.08]">
                   {plans.map((p) => (
                     <tr key={p.planId} className="hover:bg-white/[0.04]">
-                      <td className="px-4 py-3 text-xs font-mono text-slate-300 max-w-[160px] truncate">{p.planId}</td>
-                      <td className="px-4 py-3 text-xs text-slate-300">
+                      <td data-label="일정 번호" className="px-4 py-3 text-xs font-mono text-slate-300 max-w-[160px] truncate">{p.planId}</td>
+                      <td data-label="만든 때" className="px-4 py-3 text-xs text-slate-300">
                         {p.createdAt ? new Date(p.createdAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '-'}
                       </td>
-                      <td className="px-4 py-3 text-center text-xs">{p.days || '-'}</td>
-                      <td className="px-4 py-3 text-center text-sm font-bold text-violet-200">{p.revisionCredits}</td>
-                      <td className="px-4 py-3 text-center text-xs">{p.paymentStatus || '-'}</td>
-                      <td className="px-4 py-3 text-center">
+                      <td data-label="일수" className="px-4 py-3 text-center text-xs">{p.days || '-'}</td>
+                      <td data-label="수정 횟수" className="px-4 py-3 text-center text-sm font-bold text-violet-200">{p.revisionCredits}</td>
+                      <td data-label="결제" className="px-4 py-3 text-center text-xs">{p.paymentStatus || '-'}</td>
+                      <td className="px-4 py-3 text-center max-md:block max-md:px-0 max-md:pb-0 max-md:pt-2">
                         <button
                           type="button"
                           onClick={() => handleSelectPlan(p.planId)}
-                          className="text-xs text-violet-200 hover:underline"
+                          className="text-xs text-violet-200 hover:underline max-md:min-h-[44px] max-md:w-full max-md:rounded-xl max-md:border max-md:border-violet-300/30 max-md:text-sm max-md:font-bold"
                         >
                           상세
                         </button>

@@ -255,6 +255,7 @@ describe('adminSalesAggregate — 최근 20건 (recent)', () => {
       bookingRef: 'DOC-1',           // bookingRef 없음 → id 폴백
       tourDate: '2026-07-01',
       productType: 'pickup',
+      productLabel: 'pickup',
       paxCount: 2,
       amountUSD: 9.9,
       status: 'PAID',
