@@ -121,6 +121,7 @@ describe('charter booking pass on the purchase screen', () => {
     props.isGeneratingPlan = true; rerender();
     perkAnswer(after);
     props.isGeneratingPlan = false; rerender();
+    if (choose === copy.payAnother) expect(await screen.findByRole('button', { name: choose })).toBeVisible(); // 쿠폰 화면에서도 '이번 플랜'이라고 하지 않는다
     act(() => { go('/planner'); });
     expect(await screen.findByText(text)).toBeVisible();
     expect(screen.queryByTestId('paypal-provider')).toBeNull();
