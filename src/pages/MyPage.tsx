@@ -43,6 +43,8 @@ import { blockCouponForMissingEmail } from '@/lib/connectEmail';
 import { wttrLangParam, pickWeatherDesc, pickWeatherIcon } from '@/lib/weatherDesc';
 import { describePointLog } from '@/lib/pointLogText';
 import { fillPrice } from '@/lib/aiPlannerPrice';
+import { syncCharterPlanPerks } from '@/lib/charterPlanPerk';
+import { charterPlanPerkCopy } from '../../api/_shared/charter-plan-perk-policy.js';
 
 const TIER_EMOJI: Record<TierType, string> = {
   Bronze: '🥉', Silver: '🥈', Gold: '🥇', Platinum: '💎',
@@ -189,7 +191,8 @@ export default function MyPage() {
   const loyalty = fixture
     ? (fixtureHasData ? FIXTURE_LOYALTY : { ...FIXTURE_LOYALTY, tier: 'Bronze' as TierType, tripCoins: 0, totalSpentUSD: 0, bookingCount: 0, earnRate: 0.01 })
     : loyaltyState.loyalty;
-  const coupons = fixture ? (fixtureHasData ? FIXTURE_COUPONS : []) : loyaltyState.coupons;
+  // 회수된 쿠폰(환불·예약 취소)은 결제 경로가 모두 거절하므로 지갑에도 보이지 않는다.
+  const coupons = fixture ? (fixtureHasData ? FIXTURE_COUPONS : []) : loyaltyState.coupons.filter(c => c.isRevoked !== true);
   const activeCoupons = fixture ? (fixtureHasData ? FIXTURE_COUPONS : []) : loyaltyState.activeCoupons;
   const pointHistory = fixture ? (fixtureHasData ? FIXTURE_HISTORY : []) : loyaltyState.pointHistory;
   const wishlistItems = fixture
@@ -223,6 +226,10 @@ export default function MyPage() {
   const [nextTrip, setNextTrip] = useState<{ title: string; dday: number; date: string } | null>(null);
   const [recentPlans, setRecentPlans] = useState<{ id: string; title: string; date: string; cover?: string }[]>([]);
   const [weather, setWeather] = useState<{ temp: string; desc: string; icon: string; city: string } | null>(null);
+
+  // 2026-12-23: 내 차터 예약에 딸린 AI 플래너 무료 이용권을 쿠폰함에 넣는다(예약마다 한 번, 서버가 판단).
+  const perkUid = fixture ? '' : user?.uid || '';
+  useEffect(() => { if (perkUid) void syncCharterPlanPerks(); }, [perkUid]);
 
   useEffect(() => {
     if (fixture || !user) return;
@@ -669,6 +676,8 @@ export default function MyPage() {
                 {mp.couponValid || 'Valid for 1 year. Enter code at checkout.'}
               </p>
             </div>
+
+            <p className="mypage-editorial-redeem-note">{charterPlanPerkCopy(languageKey).wallet}</p>
 
             {/* Keep unresolved legacy restores visible, independently of the three wallet filters. */}
             {reviewCoupons.length > 0 && (

@@ -15,7 +15,7 @@ import { readAiPlanNotices, isAiCheckoutHeldInThisTab } from '@/lib/aiPlanIssuan
 //   근거: `tests/unit/editorial-planner-journey.test.ts` 의 "purchase area" 블록과
 //   기존 `tests/unit/ai-planner-price-parity.test.ts` 가 값·SSOT 를 계속 잠근다.
 import { type MutableRefObject, useState, useEffect, useLayoutEffect, useRef, lazy, Suspense } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Briefcase, UtensilsCrossed, Camera, Train, ShieldCheck, Check, LogIn, Phone, Ticket,
 } from 'lucide-react';
@@ -28,6 +28,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { blockCouponForMissingEmail } from '@/lib/connectEmail';
 import { signInWithGoogle, getRequestedAiCoupon } from '@/lib/firebase';
 import type { AiCouponPresentation, RequestedAiCouponResult } from '@/lib/aiCouponPresentation';
+import { CHARTER_PLAN_PERK_PATH, charterPlanPerkCopy } from '../../../../api/_shared/charter-plan-perk-policy.js';
 import { isGuestAnonEnabled } from '@/lib/guestReader';
 import { AI_PLANNER_FULL_USD, AI_PLANNER_ORIGINAL_USD, AI_PLANNER_REFERENCE_KRW, formatAiPlannerUsd, formatAiPlannerApproxKrw, fillPrice } from '@/lib/aiPlannerPrice';
 // P317 (2026-05-30): lazy-load phone sign-in modal (firebase phone auth) —
@@ -428,6 +429,13 @@ export function PurchaseSection({
                 aiCheckoutBlockedMessage={p.aiIssuanceCheckoutBlocked}
                 userEmail={userEmail}
               />
+            )}
+
+            {/* 2026-12-23: 차터를 예약한 손님은 돈을 내기 전에 무료 이용권이 있다는 것을 알아야 한다. */}
+            {couponParam === null && !revisionMode && (
+              <p className="ec-body-sm text-ec-ink-2">
+                <Link to={CHARTER_PLAN_PERK_PATH} className="underline underline-offset-4">{charterPlanPerkCopy(language).planner}</Link>
+              </p>
             )}
 
             {/* AI 플랜은 디지털 상품(즉시 다운로드)이라 환불 불가 — 소비자 사전 고지. */}

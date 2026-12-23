@@ -162,7 +162,8 @@ describe('/mypage editorial shell', () => {
       expect(screen.getAllByText('LEGACY')).toHaveLength(1);
       expect(screen.getByRole('link', { name: copy.aiCouponSupport })).toBeVisible();
     }
-    expect(testState.authFetch).not.toHaveBeenCalled();
+    // 2026-12-23: 마이페이지가 열리면 차터 예약 이용권 확인 한 번만 부른다(쿠폰을 고치는 호출은 없다).
+    expect(testState.authFetch.mock.calls).toEqual([['/api/charter-plan-perk', { method: 'POST' }]]);
   });
 
   it('preserves normal, binding-backed, used, expired and other-product wallet categories', () => {
@@ -183,6 +184,17 @@ describe('/mypage editorial shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Used (1)' })); expect(screen.getByText('USED')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Expired (1)' })); expect(screen.getByText('EXPIRED')).toBeVisible();
     expect(view.container.querySelector('a[href^="/planner?coupon="]')).toBeNull();
+  });
+
+  it('hides revoked coupons from every wallet tab and shows the charter gift with its conditions', () => {
+    const gift = { id: 'charter-plan-A', code: 'CHARTER-AIPLAN-A', source: 'charter-booking', productScope: 'ai-plan', maxDays: 5, label: 'raw', type: 'free',
+      value: 100, currency: 'USD', minOrderUSD: 0, isUsed: false, createdAt: 0, expiresAt: Date.UTC(2099, 0, 1) } as Coupon;
+    testState.coupons = [gift, { ...gift, id: 'charter-plan-B', code: 'CHARTER-AIPLAN-B', isRevoked: true }];
+    renderPage('/mypage?tab=coupons');
+    expect(screen.getByText('Charter booking gift — Free AI Plan (1~5 days)')).toBeVisible();
+    expect(screen.queryByText('CHARTER-AIPLAN-B')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Available (1)' })).toBeVisible();
+    expect(screen.getByText(/One free AI plan of up to 5 days per booking/)).toBeVisible();
   });
 
   it('announces the loyalty fetch as a named loading region', () => {

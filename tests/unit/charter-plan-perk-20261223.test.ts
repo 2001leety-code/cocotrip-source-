@@ -1,0 +1,167 @@
+/**
+ * 차터 예약 = AI 플래너 무료 이용권(최대 5일, 예약마다 한 번) — 2026-12-23.
+ * 잠그는 것: 대상 상품 · 결제 증거 · 본인 확인(다른 회원·확인 안 된 이메일) · 비회원/장바구니/QR · 두 번 발급 없음 · 취소·환불 뒤 회수.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createFakeFirestore } from '../helpers/fake-firestore.js';
+import { isPerkEligibleBooking, syncCharterPlanPerks } from '../../api/_shared/charter-plan-perk.js';
+import {
+  CHARTER_PLAN_PERK_FROM_MS, CHARTER_PLAN_PERK_VALID_MS, charterPlanPerkBookingState, charterPlanPerkCopy, isCharterPlanPerkProduct,
+} from '../../api/_shared/charter-plan-perk-policy.js';
+
+const NOW = CHARTER_PLAN_PERK_FROM_MS + 10 * 24 * 3600 * 1000;
+const EMAIL = 'guest@example.test';
+const member = { uid: 'member-a', email: EMAIL, emailVerified: true };
+const paid = (extra: Record<string, unknown> = {}) => ({
+  uid: 'member-a', userEmail: EMAIL, productType: 'charter_seoul_city', status: 'CONFIRMED', captureID: 'CAP1', paymentVerified: true,
+  paypalEnvironment: 'live', createdAt: NOW - 1000, ...extra,
+});
+
+function makeDb(seed: Record<string, Record<string, unknown>> = {}) {
+  const db = createFakeFirestore(seed);
+  return Object.assign(db, { getAll: (...refs: { get: () => Promise<unknown> }[]) => Promise.all(refs.map((r) => r.get())) });
+}
+const couponsOf = (db: ReturnType<typeof makeDb>, uid = 'member-a') => Object.entries(db.__dump() as Record<string, Record<string, unknown>>)
+  .filter(([path]) => path.startsWith(`users/${uid}/coupons/`)).map(([, data]) => data);
+
+afterEach(() => { vi.unstubAllEnvs(); });
+
+describe('대상 상품', () => {
+  it.each(['charter_seoul_city', 'charter_transfer', 'charter_multiday', 'charter_custom_estimate', 'charter-dmz', 'combo_airport_nami', 'tour_hourly'])('%s = 준다', (p) => {
+    expect(isCharterPlanPerkProduct(p)).toBe(true);
+  });
+  it.each(['airport_seoul_central', 'concert_van_return', 'kpop_shuttle_oneway', 'tour_seoul_night', 'ai-planner-full', '', null, undefined, 42])('%s = 안 준다', (p) => {
+    expect(isCharterPlanPerkProduct(p)).toBe(false);
+  });
+});
+
+describe('받을 수 있는 예약', () => {
+  it.each([
+    ['결제가 확인된 예약', {}, true],
+    ['Firestore 시각', { createdAt: { toMillis: () => NOW } }, true],
+    ['QR 입금 확인', { paymentVerified: undefined, paymentStatus: 'manual_confirmed' }, true],
+    ['일부 환불', { status: 'PARTIALLY_REFUNDED' }, true],
+    ['결제 증거 없음', { paymentVerified: false }, false],
+    ['취소 처리 중', { status: 'CANCELING' }, false],
+    ['취소됨', { status: 'CANCELED' }, false],
+    ['환불됨', { status: 'REFUNDED' }, false],
+    ['환불 대기', { status: 'REFUND_PENDING' }, false],
+    ['시작 전에 만든 예약', { createdAt: CHARTER_PLAN_PERK_FROM_MS - 1 }, false],
+    ['만든 때를 모름', { createdAt: undefined }, false],
+    ['이미 준 예약', { charterPlanCoupon: { uid: 'x' } }, false],
+    ['운영자 무료 우회', { paymentMethod: 'admin-bypass' }, false],
+  ])('%s', (_name, extra, expected) => {
+    expect(isPerkEligibleBooking('ORDER1', paid(extra as Record<string, unknown>))).toBe(expected);
+  });
+  it('시험 결제 예약은 실서비스에서만 막는다', () => {
+    const sandbox = paid({ paypalEnvironment: 'sandbox' });
+    expect(isPerkEligibleBooking('ORDER1', sandbox)).toBe(true);
+    vi.stubEnv('VERCEL_ENV', 'production');
+    expect(isPerkEligibleBooking('ORDER1', sandbox)).toBe(false);
+  });
+});
+
+describe('넣기', () => {
+  it('회원 예약 → 최대 5일·1년짜리 무료 쿠폰 한 장, 예약에 표시', async () => {
+    const db = makeDb({ 'bookings/ORDER1': paid() });
+    expect(await syncCharterPlanPerks(db, member, NOW)).toEqual({ issued: 1, revoked: 0 });
+    expect(couponsOf(db)).toEqual([expect.objectContaining({
+      type: 'free', value: 100, productScope: 'ai-plan', maxDays: 5, isUsed: false, expiresAt: NOW + CHARTER_PLAN_PERK_VALID_MS,
+      source: 'charter-booking', sourceOrderID: 'ORDER1', code: expect.stringMatching(/^CHARTER-AIPLAN-[A-Z2-9]{8}$/),
+    })]);
+    expect(db.__get('bookings/ORDER1')).toMatchObject({ status: 'CONFIRMED', charterPlanCoupon: { uid: 'member-a', couponId: 'charter-plan-ORDER1' } });
+  });
+  it('여러 번·동시에 불러도 한 장, 예약이 둘이면 두 장', async () => {
+    const db = makeDb({ 'bookings/ORDER1': paid(), 'bookings/ORDER2': paid({ productType: 'charter_multiday' }) });
+    await Promise.all([syncCharterPlanPerks(db, member, NOW), syncCharterPlanPerks(db, member, NOW)]);
+    await syncCharterPlanPerks(db, member, NOW + 1);
+    expect(couponsOf(db).map((c) => c.sourceOrderID).sort()).toEqual(['ORDER1', 'ORDER2']);
+  });
+  it.each([['payerEmail'], ['bookerEmail'], ['userEmail']])('비회원 결제 → 같은 이메일(%s)로 로그인하면 받는다', async (field) => {
+    const db = makeDb({ 'bookings/ORDER1': paid({ uid: null, userEmail: '', [field]: EMAIL }) });
+    expect((await syncCharterPlanPerks(db, member, NOW)).issued).toBe(1);
+  });
+  it('확인되지 않은 이메일·다른 회원의 예약으로는 못 받는다', async () => {
+    const guest = makeDb({ 'bookings/ORDER1': paid({ uid: null }) });
+    expect((await syncCharterPlanPerks(guest, { ...member, emailVerified: false }, NOW)).issued).toBe(0);
+    const other = makeDb({ 'bookings/ORDER1': paid({ uid: 'member-b' }) });
+    expect((await syncCharterPlanPerks(other, member, NOW)).issued).toBe(0);
+  });
+  it('두 계정이 같은 비회원 예약을 동시에 찾아도 한 장', async () => {
+    const db = makeDb({ 'bookings/ORDER1': paid({ uid: null, payerEmail: 'payer@example.test' }) });
+    await Promise.all([
+      syncCharterPlanPerks(db, member, NOW),
+      syncCharterPlanPerks(db, { uid: 'member-b', email: 'payer@example.test', emailVerified: true }, NOW),
+    ]);
+    expect([...couponsOf(db), ...couponsOf(db, 'member-b')]).toHaveLength(1);
+  });
+  it('비회원 장바구니 = 차터 줄만, 회원이 낸 장바구니는 이메일로 못 받는다', async () => {
+    const child = (lineId: string, productType: string) => ({ ...paid({ uid: undefined, userEmail: undefined, productType }), parentOrderID: 'CART1', lineId });
+    const seed = (ownerUid: string | null) => ({
+      'carts/CART1': { payerEmail: EMAIL },
+      'cart_orders/CART1': { ownerUid, status: 'captured', lines: [{ lineId: 'L0' }, { lineId: 'L1' }] },
+      'bookings/CART1__L0': child('L0', 'charter_dmz'), 'bookings/CART1__L1': child('L1', 'airport_seoul_central'),
+    });
+    const guest = makeDb(seed(null));
+    await syncCharterPlanPerks(guest, member, NOW);
+    expect(couponsOf(guest).map((c) => c.sourceOrderID)).toEqual(['CART1__L0']);
+    const owned = makeDb(seed('member-b'));
+    expect((await syncCharterPlanPerks(owned, member, NOW)).issued).toBe(0);
+  });
+  it('장바구니 조회가 실패해도 일반 예약의 이용권은 들어간다', async () => {
+    const db = makeDb({ 'bookings/ORDER1': paid(), 'carts/CART1': { payerEmail: EMAIL } });
+    db.getAll = () => Promise.reject(new Error('synthetic'));
+    expect((await syncCharterPlanPerks(db, member, NOW)).issued).toBe(1);
+  });
+});
+
+describe('취소·환불', () => {
+  const issued = async (extra = {}) => {
+    const db = makeDb({ 'bookings/ORDER1': paid() });
+    await syncCharterPlanPerks(db, member, NOW);
+    db.__patch('bookings/ORDER1', extra);
+    return db;
+  };
+  it('취소·환불된 예약의 안 쓴 이용권을 회수하고, 예약이 살아나면 되돌린다', async () => {
+    const db = await issued({ status: 'REFUNDED' });
+    expect(await syncCharterPlanPerks(db, member, NOW)).toEqual({ issued: 0, revoked: 1 });
+    expect(couponsOf(db)[0]).toMatchObject({ isRevoked: true });
+    db.__patch('bookings/ORDER1', { status: 'CONFIRMED' });
+    expect(await syncCharterPlanPerks(db, member, NOW)).toEqual({ issued: 0, revoked: 0 });
+    expect(couponsOf(db)[0]).toMatchObject({ isRevoked: false });
+  });
+  it('환불 처리 중에는 그대로 두고, 이미 쓴 이용권은 건드리지 않는다', async () => {
+    const pending = await issued({ status: 'REFUND_UNKNOWN' });
+    await syncCharterPlanPerks(pending, member, NOW);
+    expect(couponsOf(pending)[0].isRevoked).toBeUndefined();
+    const used = await issued({ status: 'CANCELED' });
+    used.__patch('users/member-a/coupons/charter-plan-ORDER1', { isUsed: true });
+    await syncCharterPlanPerks(used, member, NOW);
+    expect(couponsOf(used)[0].isRevoked).toBeUndefined();
+  });
+  it('운영자가 따로 회수한 이용권은 예약이 살아 있어도 되돌리지 않는다', async () => {
+    const db = await issued();
+    db.__patch('users/member-a/coupons/charter-plan-ORDER1', { isRevoked: true });
+    await syncCharterPlanPerks(db, member, NOW);
+    expect(couponsOf(db)[0].isRevoked).toBe(true);
+  });
+  it.each([
+    [null, 'ended'], [{ status: 'CONFIRMED', canceledAt: 1 }, 'ended'], [{ status: 'CANCELLED' }, 'ended'],
+    [{ status: 'CANCELING' }, 'unsure'], [{ status: 'REFUND_FAILED' }, 'unsure'], [{}, 'unsure'], [{ status: 'COMPLETED' }, 'live'],
+  ])('예약 상태 %j = %s', (booking, state) => { expect(charterPlanPerkBookingState(booking)).toBe(state); });
+});
+
+describe('손님 글', () => {
+  it('네 언어 모두 같은 칸이 있고, 5일·1년 조건이 적혀 있다', () => {
+    const keys = Object.keys(charterPlanPerkCopy('en'));
+    for (const lang of ['en', 'ko', 'ja', 'zh']) {
+      const copy = charterPlanPerkCopy(lang) as Record<string, string>;
+      expect(Object.keys(copy)).toEqual(keys);
+      expect(Object.values(copy).every((v) => v.length > 0 && !/[!！]/.test(v))).toBe(true);
+      for (const key of ['offer', 'terms', 'planner', 'wallet']) expect(copy[key]).toContain('5');
+      expect(copy.terms).toMatch(/1 ?(year|년|年)/);
+    }
+    expect(charterPlanPerkCopy('fr')).toBe(charterPlanPerkCopy('en'));
+    expect(charterPlanPerkCopy('constructor')).toBe(charterPlanPerkCopy('en'));
+  });
+});

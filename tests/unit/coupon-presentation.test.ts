@@ -29,6 +29,11 @@ describe('coupon presentation in all four languages', () => {
     expect(formatCouponLabel({ ...percent, ...fields }, 'ko')).toBe('Saved label');
   });
 
+  it.each([['ko', '차터 예약 혜택 — 무료 AI 일정 (1~5일)'], ['en', 'Charter booking gift — Free AI Plan (1~5 days)'],
+    ['ja', 'チャーター予約特典 — 無料AIプラン（1〜5日）'], ['zh', '包车预订礼遇 — 免费AI行程（1~5天）']])('names the charter booking gift (%s)', (language, label) => {
+    expect(formatCouponLabel({ source: 'charter-booking', productScope: 'ai-plan', type: 'free', value: 100, maxDays: 5, label: 'raw' }, language)).toBe(label);
+  });
+
   it('uses the issued value/day limit and defaults unsupported languages to English', () => {
     expect(formatCouponLabel({ ...percent, value: 7 }, 'ko')).toContain('7%');
     expect(formatCouponLabel({ ...percent, productScope: 'ai-plan', type: 'free', maxDays: 5 }, 'en')).toBe('Welcome — Free AI Plan (1~5 days)');

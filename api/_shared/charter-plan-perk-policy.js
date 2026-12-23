@@ -1,0 +1,71 @@
+/**
+ * 차터 예약 손님 AI 플래너 무료 이용권 — 규칙과 손님 글의 단일 출처 (2026-12-23, 운영자: "차터 예약하면 ai플래너 무료로 최대5일까지").
+ * 순수 모듈(Node·DB 없음): 서버(발급·사용 검사·확인 메일)와 화면이 같은 파일을 읽는다 → 약속한 상품과 주는 상품이 갈라지지 않는다.
+ */
+export const CHARTER_PLAN_PERK_SOURCE = 'charter-booking';
+export const CHARTER_PLAN_PERK_MAX_DAYS = 5;
+export const CHARTER_PLAN_PERK_VALID_MS = 365 * 24 * 3600 * 1000; // 1년 — 손님 글(terms)과 같이 바꾼다
+/** 이 시각 뒤에 만든 예약부터 준다. 이미 예약한 손님에게도 주려면 이 값만 앞당긴다. */
+export const CHARTER_PLAN_PERK_FROM_MS = Date.parse('2026-12-23T00:00:00+09:00');
+export const CHARTER_PLAN_PERK_PATH = '/mypage?tab=coupons';
+
+/** 차터 상품만: charter_*(당일·시외 이동·여러 날·맞춤 견적), 공항+차터 묶음, 시간제 차터. 공항 픽업만·공연 밴·K-pop 셔틀·투어·플래너는 아니다. */
+export function isCharterPlanPerkProduct(productType) {
+  const code = typeof productType === 'string' ? productType.trim().replace(/-/g, '_') : '';
+  return /^(charter|combo_airport)_[a-z0-9_]+$/.test(code) || code === 'tour_hourly';
+}
+
+const COPY = {
+  en: {
+    offer: 'This booking includes one free AI travel plan of up to 5 days. After you book, open My Page > Coupons to use it.',
+    title: 'Your free AI travel plan',
+    how: 'Sign in with the email you used for this booking, then open My Page > Coupons.',
+    terms: 'One plan of up to 5 days per charter booking, valid for 1 year. If the booking is cancelled or refunded, an unused pass is cancelled too. Extra AI suggestions and route optimization are not included.',
+    cta: 'Get my free plan',
+    planner: 'Booked a charter with us? One plan of up to 5 days is free. Open My Page > Coupons.',
+    wallet: 'Booked a charter? One free AI plan of up to 5 days per booking appears here. If you do not see it, sign in with the email you used for the booking or message us on WhatsApp.',
+  },
+  ko: {
+    offer: '이 예약에는 최대 5일 일정의 AI 여행 플랜 1회 무료 이용권이 포함됩니다. 예약 후 마이페이지 > 쿠폰에서 사용하세요.',
+    title: 'AI 여행 플랜 무료 이용권',
+    how: '예약할 때 쓴 이메일로 로그인한 뒤 마이페이지 > 쿠폰을 열어 주세요.',
+    terms: '차터 예약 1건마다 최대 5일 일정 1회, 1년 동안 사용할 수 있습니다. 예약이 취소되거나 환불되면 쓰지 않은 이용권도 취소됩니다. AI 추가 추천과 동선 최적화는 포함되지 않습니다.',
+    cta: '무료 플랜 받기',
+    planner: '차터를 예약하셨나요? 최대 5일 일정 1회가 무료입니다. 마이페이지 > 쿠폰을 확인하세요.',
+    wallet: '차터를 예약하셨나요? 예약 1건마다 최대 5일 AI 플랜 무료 이용권이 여기에 들어옵니다. 보이지 않으면 예약할 때 쓴 이메일로 로그인하거나 WhatsApp으로 문의해 주세요.',
+  },
+  ja: {
+    offer: 'このご予約には、最大5日間のAI旅行プラン1回分の無料利用券が含まれます。ご予約後、マイページ > クーポンからご利用ください。',
+    title: 'AI旅行プランの無料利用券',
+    how: 'ご予約時のメールアドレスでログインし、マイページ > クーポンを開いてください。',
+    terms: 'チャーターのご予約1件につき最大5日間のプラン1回分、有効期間は1年です。ご予約がキャンセルまたは返金された場合、未使用の利用券も無効になります。AIの追加提案とルート最適化は含まれません。',
+    cta: '無料プランを受け取る',
+    planner: 'チャーターをご予約済みですか？最大5日間のプラン1回分が無料です。マイページ > クーポンをご確認ください。',
+    wallet: 'チャーターをご予約済みですか？ご予約1件につき最大5日間のAIプラン無料利用券がここに届きます。表示されない場合は、ご予約時のメールアドレスでログインするか、WhatsAppでお問い合わせください。',
+  },
+  zh: {
+    offer: '本次预订包含一次最多5天的免费AI旅行计划。预订后请在“我的页面 > 优惠券”中使用。',
+    title: '您的免费AI旅行计划',
+    how: '请使用预订时的邮箱登录，然后打开“我的页面 > 优惠券”。',
+    terms: '每个包车预订可获得一次最多5天的计划，有效期1年。如预订被取消或退款，未使用的使用券也会一并失效。不包含额外的AI推荐和路线优化。',
+    cta: '领取免费计划',
+    planner: '已预订包车？可免费获得一次最多5天的计划。请查看“我的页面 > 优惠券”。',
+    wallet: '已预订包车？每个预订可获得一次最多5天的免费AI计划，会显示在这里。如未显示，请使用预订时的邮箱登录，或通过WhatsApp联系我们。',
+  },
+};
+
+/** 손님 글. 모르는 언어 = 영어. */
+export function charterPlanPerkCopy(language) {
+  const lang = String(language || '').slice(0, 2).toLowerCase();
+  return Object.prototype.hasOwnProperty.call(COPY, lang) ? COPY[lang] : COPY.en;
+}
+
+const LIVE = new Set(['CONFIRMED', 'COMPLETED', 'MODIFIED', 'PARTIALLY_REFUNDED']);
+const ENDED = new Set(['CANCELED', 'CANCELLED', 'REFUNDED']);
+
+/** 예약 상태 → 이용권을 써도 되나. 'unsure'(취소 처리 중·환불 확인 중) = 지금은 못 쓰지만 회수하지도 않는다. */
+export function charterPlanPerkBookingState(booking) {
+  if (!booking) return 'ended';
+  if (booking.canceledAt || ENDED.has(booking.status)) return 'ended';
+  return LIVE.has(booking.status) ? 'live' : 'unsure';
+}

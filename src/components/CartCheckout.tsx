@@ -21,6 +21,7 @@ import { SLOT_REJECT_LABELS } from '@/lib/tourSlotBooking';
 import { authFetch } from '@/lib/authFetch';
 import { useGuestSignup } from '@/hooks/useGuestSignup';
 import { GuestSignupNudge } from '@/components/GuestSignupNudge';
+import { CharterPlanPerkDone } from '@/components/CharterPlanPerkNote';
 import type { Language } from '@/i18n';
 import { snapshotCartPickups, cartPickupsForOrder, type CartPickupSnapshot, type CartPickupRide } from '@/lib/confirmedPickup';
 import { CartConfirmedPickups } from '@/components/CartConfirmedPickups';
@@ -330,6 +331,9 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
           <p className="text-white/55 text-sm mb-5">{c.checkoutDoneSub || 'Confirmation emails are on the way.'}</p>
         )}
         <CartConfirmedPickups rides={confirmedRides} lang={language} />
+        <div className="mb-5 empty:hidden">
+          <CharterPlanPerkDone productTypes={(submittedItems || []).map((item) => item.booking.productType)} language={language} guest={!user} onNavigate={onClose} />
+        </div>
         {/* 비회원 장바구니는 로그인 없이 확인 메일로 예약 내역을 본다. */}
         {!user && (
           <div className="mb-5 text-left">

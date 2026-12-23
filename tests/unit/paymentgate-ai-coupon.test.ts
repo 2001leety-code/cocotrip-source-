@@ -107,3 +107,29 @@ it('legacy restore without the durable binding leaves the current consumption un
   await restoreAiPlanCoupon(db,UID,AI.code,r.consumedCoupon.consumptionId);
   expect(db.__get('users/user123/coupons/coupon-1')).toEqual(before);
 });
+
+// 2026-12-23: 차터 예약으로 받은 이용권 — 쓰는 순간 그 예약을 다시 읽는다(취소·환불 길이 여러 개라 회수 표시만 믿지 않는다).
+describe('차터 예약 이용권', () => {
+  const GIFT = { ...AI, code: 'CHARTER-AIPLAN-ABCD2345', maxDays: 5, source: 'charter-booking', sourceOrderID: 'ORDER1' };
+  const use = (db: ReturnType<typeof couponDb>, durationDays = 5) => enforcePaymentAndRevision({ aiCouponCode: GIFT.code, durationDays }, db, 'u@e.com', UID, COUPON_CONTEXT);
+  const withBooking = (booking: Record<string, unknown> | null) => {
+    const db = couponDb({ ...GIFT });
+    if (booking) db.__set('bookings/ORDER1', booking);
+    return db;
+  };
+  it.each([[{ status: 'CONFIRMED' }], [{ status: 'COMPLETED' }], [{ status: 'PARTIALLY_REFUNDED' }]])('예약이 살아 있으면 5일까지 무료: %j', async (booking) => {
+    expect((await use(withBooking(booking))).isFreeAiCoupon).toBe(true);
+    expect((await use(withBooking(booking), 6)).rejection?.code).toBe('COUPON_DAYS_EXCEEDED');
+  });
+  it.each([[{ status: 'CANCELED' }], [{ status: 'REFUNDED' }], [{ status: 'CANCELING' }], [{ status: 'REFUND_UNKNOWN' }], [{ status: 'CONFIRMED', canceledAt: 1 }], [null]])('취소·환불·없는 예약이면 거절하고 이용권은 안 쓴 채로 둔다: %j', async (booking) => {
+    const db = withBooking(booking);
+    expect((await use(db)).rejection?.code).toBe('COUPON_REVOKED');
+    expect(db.__get('users/user123/coupons/coupon-1').isUsed).toBe(false);
+  });
+  it('확인하는 사이에 예약이 환불되면 다시 읽고 거절한다', async () => {
+    const db = withBooking({ status: 'CONFIRMED' });
+    db.__beforeCommit = async () => { db.__beforeCommit = null; db.__patch('bookings/ORDER1', { status: 'REFUNDED' }); };
+    expect((await use(db)).rejection?.code).toBe('COUPON_REVOKED');
+    expect(db.__get('users/user123/coupons/coupon-1').isUsed).toBe(false);
+  });
+});

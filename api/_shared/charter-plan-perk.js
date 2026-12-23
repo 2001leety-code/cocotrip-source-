@@ -1,0 +1,150 @@
+/**
+ * 차터 예약 손님 AI 플래너 무료 이용권 — 발급·회수 (2026-12-23).
+ *
+ * 이용권 = 이미 있는 AI 무료 쿠폰 문서(users/{uid}/coupons, productScope 'ai-plan'·type 'free')라 플래너의 0원 경로를 그대로 쓴다.
+ * 결제·예약·환불 코드에서 부르지 않는다: 회원이 마이페이지를 열 때 본인 예약을 찾아 넣는다
+ *   → 여기서 무엇이 실패해도 결제·예약은 그대로고, 비회원 결제·늦은 확정(재처리·입금 확인)도 다음에 열 때 들어온다.
+ * 한 예약에 한 번: 예약 문서의 charterPlanCoupon 표시와 쿠폰 문서를 한 트랜잭션에서 함께 적는다(동시 호출·다른 계정 포함).
+ * 취소·환불: 여기서는 화면 목록만 맞춘다. 진짜 차단 = 쓸 때 paymentGate 가 예약을 다시 읽는 검사.
+ */
+import { randomInt } from 'node:crypto';
+import { isAdminBypassBooking } from './admin-bypass-detector.js';
+import { isCartChildBooking, loadOwnedCartBookings, MAX_CART_LINES_PER_ORDER } from './owned-cart-bookings.js';
+import {
+  CHARTER_PLAN_PERK_FROM_MS, CHARTER_PLAN_PERK_MAX_DAYS, CHARTER_PLAN_PERK_SOURCE, CHARTER_PLAN_PERK_VALID_MS,
+  charterPlanPerkBookingState, isCharterPlanPerkProduct,
+} from './charter-plan-perk-policy.js';
+
+const REVOKED_REASON = 'charter-booking-ended';
+const QUERY_LIMIT = 100;
+const CART_LIMIT = 20;
+const MANUAL_PAID = new Set(['manual_confirmed', 'webhook_confirmed']);
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 헷갈리는 글자(I, O, 0, 1) 제외
+
+const nonEmpty = (v) => typeof v === 'string' && v.length > 0;
+
+function toMs(value) {
+  if (value && typeof value.toMillis === 'function') return value.toMillis();
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === 'string') return Date.parse(value);
+  return typeof value === 'number' ? value : NaN;
+}
+
+/** 이 예약이 이용권을 받을 수 있나(누구 것인지는 따로 본다). */
+export function isPerkEligibleBooking(id, booking) {
+  const b = booking || {};
+  if (!isCharterPlanPerkProduct(b.productType) || b.charterPlanCoupon) return false;
+  if (charterPlanPerkBookingState(b) !== 'live') return false;
+  const paid = (b.paymentVerified === true && nonEmpty(b.captureID)) || MANUAL_PAID.has(b.paymentStatus);
+  if (!paid || isAdminBypassBooking({ ...b, id })) return false;
+  // 시험 결제 예약으로 실서비스 이용권을 만들지 않는다.
+  if (b.paypalEnvironment === 'sandbox' && process.env.VERCEL_ENV === 'production') return false;
+  return toMs(b.createdAt) >= CHARTER_PLAN_PERK_FROM_MS; // NaN = 만든 때를 모름 → 안 준다
+}
+
+/** 비회원 장바구니: 결제 이메일이 같은 cart 의 자식 예약. 회원 cart(ownerUid)는 loadOwnedCartBookings 만 믿는다. */
+async function loadGuestCartBookings(db, email) {
+  const parents = await db.collection('carts').where('payerEmail', '==', email).limit(CART_LIMIT).get();
+  if (parents.empty) return [];
+  const orders = await db.getAll(...parents.docs.map((d) => db.collection('cart_orders').doc(d.id)));
+  const refs = [];
+  for (const snap of orders) {
+    const o = snap.exists ? snap.data() || {} : {};
+    if (o.ownerUid || o.status !== 'captured' || !Array.isArray(o.lines)) continue;
+    o.lines.slice(0, MAX_CART_LINES_PER_ORDER).forEach((line, i) => {
+      const lineId = (line && line.lineId) || `L${i}`;
+      if (/^L\d{1,3}$/.test(lineId)) refs.push(db.collection('bookings').doc(`${snap.id}__${lineId}`));
+    });
+  }
+  if (!refs.length) return [];
+  return (await db.getAll(...refs)).filter((s) => s.exists).map((s) => ({ id: s.id, data: s.data() || {} }));
+}
+
+// 장바구니 조회가 실패해도 일반 예약의 이용권은 넣는다(빠진 것은 다음에 열 때 다시 찾는다).
+const cartOrNone = (promise) => promise.catch((e) => {
+  console.warn('[charter-plan-perk] cart lookup failed:', e && e.message);
+  return [];
+});
+
+/** 로그인한 사람의 예약. 이메일은 확인된 것만 쓴다(남의 주소로 가입해 가져가지 못하게). */
+async function loadMemberBookings(db, { uid, email, emailVerified }) {
+  const bookings = db.collection('bookings');
+  const byField = (field, value) => bookings.where(field, '==', value).limit(QUERY_LIMIT).get();
+  const mail = emailVerified && email ? email : '';
+  const [direct, ownCarts, guestCarts] = await Promise.all([
+    Promise.all([byField('uid', uid), ...(mail ? ['userEmail', 'payerEmail', 'bookerEmail'].map((f) => byField(f, mail)) : [])]),
+    cartOrNone(loadOwnedCartBookings(db, uid)),
+    mail ? cartOrNone(loadGuestCartBookings(db, mail)) : [],
+  ]);
+  const found = new Map();
+  for (const snap of direct) {
+    for (const d of snap.docs) {
+      const data = d.data() || {};
+      // 다른 회원이 로그인해서 낸 예약은 이메일이 같아도 그 회원 것이다.
+      if (!isCartChildBooking(data) && (!data.uid || data.uid === uid)) found.set(d.id, data);
+    }
+  }
+  for (const { id, data } of [...ownCarts, ...guestCarts]) found.set(id, data);
+  return found;
+}
+
+const newCode = () => `CHARTER-AIPLAN-${Array.from({ length: 8 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('')}`;
+
+function issueForBooking(db, uid, bookingId, nowMs) {
+  const bookingRef = db.collection('bookings').doc(bookingId);
+  const couponId = `charter-plan-${bookingId}`;
+  const couponRef = db.collection('users').doc(uid).collection('coupons').doc(couponId);
+  return db.runTransaction(async (tx) => {
+    const booking = await tx.get(bookingRef);
+    const coupon = await tx.get(couponRef);
+    if (!booking.exists || coupon.exists || !isPerkEligibleBooking(bookingId, booking.data())) return false;
+    tx.set(couponRef, {
+      code: newCode(), type: 'free', value: 100, label: 'Free AI plan (charter booking)',
+      productScope: 'ai-plan', maxDays: CHARTER_PLAN_PERK_MAX_DAYS, isUsed: false,
+      expiresAt: nowMs + CHARTER_PLAN_PERK_VALID_MS, createdAt: nowMs,
+      source: CHARTER_PLAN_PERK_SOURCE, sourceOrderID: bookingId,
+    });
+    tx.update(bookingRef, { charterPlanCoupon: { uid, couponId, issuedAtMs: nowMs } });
+    return true;
+  });
+}
+
+/** 취소·환불된 예약의 안 쓴 이용권을 목록에서 감춘다. 예약이 다시 살아나면 이 함수가 감춘 것만 되돌린다. */
+async function syncIssuedPerks(db, uid, nowMs) {
+  const coupons = db.collection('users').doc(uid).collection('coupons');
+  const issued = await coupons.where('source', '==', CHARTER_PLAN_PERK_SOURCE).get();
+  let revoked = 0;
+  for (const { ref } of issued.docs.filter((d) => (d.data() || {}).isUsed === false)) {
+    const changed = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const c = snap.exists ? snap.data() || {} : {};
+      if (c.isUsed !== false || !nonEmpty(c.sourceOrderID)) return false;
+      const booking = await tx.get(db.collection('bookings').doc(c.sourceOrderID));
+      const state = charterPlanPerkBookingState(booking.exists ? booking.data() : null);
+      if (state === 'ended' && c.isRevoked !== true) {
+        tx.update(ref, { isRevoked: true, revokedAt: nowMs, revokedReason: REVOKED_REASON });
+        return true;
+      }
+      if (state === 'live' && c.isRevoked === true && c.revokedReason === REVOKED_REASON) {
+        tx.update(ref, { isRevoked: false, revokedAt: null, revokedReason: null });
+      }
+      return false;
+    });
+    if (changed) revoked += 1;
+  }
+  return revoked;
+}
+
+/**
+ * @param {object} db
+ * @param {{uid: string, email: string|null, emailVerified: boolean}} member 토큰에서 확인한 값만.
+ * @returns {Promise<{issued: number, revoked: number}>}
+ */
+export async function syncCharterPlanPerks(db, member, nowMs = Date.now()) {
+  const revoked = await syncIssuedPerks(db, member.uid, nowMs);
+  let issued = 0;
+  for (const [id, data] of await loadMemberBookings(db, member)) {
+    if (isPerkEligibleBooking(id, data) && await issueForBooking(db, member.uid, id, nowMs)) issued += 1;
+  }
+  return { issued, revoked };
+}

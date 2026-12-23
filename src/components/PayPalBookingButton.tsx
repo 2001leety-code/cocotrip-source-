@@ -19,6 +19,7 @@ import { tourSlotBody, SLOT_REJECT_LABELS } from '@/lib/tourSlotBooking';
 import { fillPrice } from '@/lib/aiPlannerPrice';
 import { charterCheckoutExpectedUsd, charterUsdFromKrw } from '@/lib/charterUsd';
 import { GuestSignupNudge } from '@/components/GuestSignupNudge';
+import { CharterPlanPerkDone, CharterPlanPerkOffer } from '@/components/CharterPlanPerkNote';
 import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, shownOrderID, maskOrderID, readOrderRecovery, writePaymentRecovery, nextPointer, type CaptureOutcome, type PaymentRecovery } from '@/lib/paymentRecovery';
 import type { Language } from '@/i18n';
 import { snapshotPickup, pickupForOrder, type PickupSnapshot, type PickupRide } from '@/lib/confirmedPickup';
@@ -1309,6 +1310,11 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
             </div>
           </div>
           
+          {/* 2026-12-23: 차터 예약 = AI 플랜 무료 이용권. 대상 상품이 아니면 아무것도 그리지 않는다. */}
+          <div className="px-6 pb-4 empty:hidden">
+            <CharterPlanPerkDone productTypes={[successData.productType || '']} language={lang} guest={!authUser} onNavigate={closeSuccess} />
+          </div>
+
           {/* 게스트 → 회원 전환 넛지 (2026-08-19) — 로그인 사용자에겐 렌더 안 함(!authUser 가드).
               아래 View Booking CTA 가 로그인 게이트(/my-plans)라 게스트가 이유 없이 벽을 만나던 지점. */}
           {!authUser && (
@@ -1556,6 +1562,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       )}
 
       {notice && <p role="status" className="text-xs text-amber-200">{notice}</p>}
+
+      <CharterPlanPerkOffer productType={productType} language={lang} />
 
       {/* PayPal 버튼 패널 */}
       {showPaypal ? (
