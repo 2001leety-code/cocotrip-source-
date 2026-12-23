@@ -66,6 +66,8 @@ export function PhotoUploader({
       return;
     }
 
+    // 여러 장을 올리는 동안 valueArr 는 처음 값 그대로라, 올라간 사진을 여기서 이어 붙인다 (마지막 한 장만 남지 않게).
+    let photos = valueArr;
     for (const file of fileArr) {
       const key = `${file.name}-${file.size}-${Date.now()}`;
       setProgressMap((m) => ({ ...m, [key]: 0 }));
@@ -73,8 +75,8 @@ export function PhotoUploader({
         const photo = await uploadTourPhoto(tourId, bucket, file, (pct) => {
           setProgressMap((m) => ({ ...m, [key]: pct }));
         });
-        const newArr = multiple ? [...valueArr, photo] : [photo];
-        updateValue(newArr);
+        photos = multiple ? [...photos, photo] : [photo];
+        updateValue(photos);
         toast.success(`업로드 완료: ${file.name}`);
       } catch (err) {
         toast.error(err instanceof Error ? err.message : '업로드 실패');
@@ -169,24 +171,24 @@ export function PhotoUploader({
               <img
                 src={valueArr[0].url}
                 alt={altText(valueArr[0].alt, language)}
-                className="w-full max-h-72 object-contain rounded-2xl border border-gray-200 bg-gray-50"
+                className="w-full max-h-72 object-contain rounded-2xl border border-white/15 bg-white/[0.04]"
               />
               <div className="absolute top-2 right-2 flex gap-1.5">
                 <button
                   type="button"
                   onClick={() => setEditingAlt({ photo: valueArr[0], index: 0 })}
-                  className="p-1.5 rounded-lg bg-white/90 shadow hover:bg-white"
+                  className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#181b22] shadow hover:bg-white/10"
                   title="Alt 편집"
                 >
-                  <Edit2 className="w-3.5 h-3.5 text-gray-700" />
+                  <Edit2 className="w-3.5 h-3.5 text-slate-200" />
                 </button>
                 <button
                   type="button"
                   onClick={() => handleDelete(0)}
-                  className="p-1.5 rounded-lg bg-white/90 shadow hover:bg-red-50"
+                  className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#181b22] shadow hover:bg-rose-400/15"
                   title="삭제"
                 >
-                  <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                  <Trash2 className="w-3.5 h-3.5 text-rose-300" />
                 </button>
               </div>
             </div>
@@ -212,9 +214,9 @@ export function PhotoUploader({
       {Object.keys(progressMap).length > 0 && (
         <div className="mt-3 space-y-2">
           {Object.entries(progressMap).map(([key, pct]) => (
-            <div key={key} className="flex items-center gap-2 text-xs text-gray-600">
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#7C5CFC]" />
-              <div className="flex-1 h-1.5 rounded-full bg-gray-100 overflow-hidden">
+            <div key={key} className="flex items-center gap-2 text-xs text-slate-300">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-violet-200" />
+              <div className="flex-1 h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
                 <div
                   className="h-full bg-[#7C5CFC] transition-all"
                   style={{ width: `${pct}%` }}
@@ -251,16 +253,16 @@ function PhotoThumb({
   onMoveDown: () => void;
 }) {
   return (
-    <div className="relative group rounded-xl overflow-hidden border border-gray-200 bg-gray-50 aspect-square">
+    <div className="relative group rounded-xl overflow-hidden border border-white/15 bg-white/[0.04] aspect-square">
       <img
         src={photo.url}
         alt={altText(photo.alt, language)}
         className="w-full h-full object-cover"
       />
-      <div className="absolute inset-0 bg-black/0 group-hover:bg-black/50 transition-all opacity-0 group-hover:opacity-100">
+      <div className="absolute inset-0 bg-black/40 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0">
         <div className="absolute inset-0 flex flex-col justify-between p-2">
           <div className="flex justify-between">
-            <span className="px-1.5 py-0.5 rounded bg-black/60 text-white text-[10px] font-bold">
+            <span className="px-1.5 py-0.5 rounded bg-black/60 text-white text-xs font-bold">
               {index + 1}/{total}
             </span>
             <div className="flex gap-1">
@@ -268,19 +270,19 @@ function PhotoThumb({
                 type="button"
                 onClick={onMoveUp}
                 disabled={index === 0}
-                className="p-1 rounded bg-white/90 hover:bg-white disabled:opacity-40"
+                className="flex h-11 w-11 items-center justify-center rounded bg-[#181b22] hover:bg-white/10 disabled:opacity-40"
                 title="앞으로"
               >
-                <ChevronUp className="w-3 h-3 text-gray-700" />
+                <ChevronUp className="w-3 h-3 text-slate-200" />
               </button>
               <button
                 type="button"
                 onClick={onMoveDown}
                 disabled={index === total - 1}
-                className="p-1 rounded bg-white/90 hover:bg-white disabled:opacity-40"
+                className="flex h-11 w-11 items-center justify-center rounded bg-[#181b22] hover:bg-white/10 disabled:opacity-40"
                 title="뒤로"
               >
-                <ChevronDown className="w-3 h-3 text-gray-700" />
+                <ChevronDown className="w-3 h-3 text-slate-200" />
               </button>
             </div>
           </div>
@@ -288,18 +290,18 @@ function PhotoThumb({
             <button
               type="button"
               onClick={onEditAlt}
-              className="p-1.5 rounded-lg bg-white/90 hover:bg-white"
-              title="Alt 편집"
+              className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#181b22] hover:bg-white/10"
+              title="사진 설명 고치기"
             >
-              <Edit2 className="w-3 h-3 text-gray-700" />
+              <Edit2 className="w-3 h-3 text-slate-200" />
             </button>
             <button
               type="button"
               onClick={onDelete}
-              className="p-1.5 rounded-lg bg-white/90 hover:bg-red-50"
+              className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#181b22] hover:bg-rose-400/15"
               title="삭제"
             >
-              <Trash2 className="w-3 h-3 text-red-500" />
+              <Trash2 className="w-3 h-3 text-rose-300" />
             </button>
           </div>
         </div>
@@ -326,19 +328,19 @@ function DropZone({
       onDrop={onDrop}
       className={`w-full aspect-square sm:aspect-auto sm:min-h-[160px] flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed transition-all ${
         dragging
-          ? 'border-[#7C5CFC] bg-[#7C5CFC]/5'
-          : 'border-gray-200 bg-gray-50 hover:border-[#7C5CFC]/50 hover:bg-[#7C5CFC]/5'
+          ? 'border-[#7C5CFC] bg-violet-400/15'
+          : 'border-white/15 bg-white/[0.04] hover:border-[#7C5CFC]/50 hover:bg-violet-400/15'
       }`}
     >
       <div className={`w-10 h-10 rounded-2xl flex items-center justify-center ${
-        dragging ? 'bg-[#7C5CFC]/15' : 'bg-white'
+        dragging ? 'bg-[#7C5CFC]/15' : 'bg-[#181b22]'
       }`}>
-        {dragging ? <Upload className="w-5 h-5 text-[#7C5CFC]" /> : <ImageIcon className="w-5 h-5 text-gray-400" />}
+        {dragging ? <Upload className="w-5 h-5 text-violet-200" /> : <ImageIcon className="w-5 h-5 text-slate-500" />}
       </div>
-      <p className="text-xs font-medium text-gray-600">
+      <p className="text-xs font-medium text-slate-300">
         {dragging ? '여기에 놓으세요' : '클릭 또는 드래그로 업로드'}
       </p>
-      <p className="text-[10px] text-gray-400">JPG · PNG · WebP · GIF (최대 8MB)</p>
+      <p className="text-xs text-slate-400">JPG · PNG · WebP · GIF (최대 8MB)</p>
     </button>
   );
 }

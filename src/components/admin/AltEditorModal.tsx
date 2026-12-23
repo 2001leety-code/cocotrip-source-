@@ -41,11 +41,11 @@ export function AltEditorModal({ photo, open, onSave, onClose }: Props) {
           <img
             src={photo.url}
             alt="preview"
-            className="w-full max-h-48 object-contain rounded-xl bg-gray-50"
+            className="w-full max-h-48 object-contain rounded-xl bg-white/[0.04]"
           />
           {(['ko', 'en', 'ja', 'zh'] as const).map((lang) => (
             <div key={lang}>
-              <label className="block text-xs font-medium text-gray-700 mb-1">
+              <label className="block text-xs font-medium text-slate-200 mb-1">
                 {LANG_LABEL[lang]}
               </label>
               <input
@@ -53,7 +53,7 @@ export function AltEditorModal({ photo, open, onSave, onClose }: Props) {
                 value={alt[lang] || ''}
                 onChange={(e) => setAlt({ ...alt, [lang]: e.target.value })}
                 placeholder={`Alt text (${lang})`}
-                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
+                className="w-full px-3 py-2 border border-white/15 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
               />
             </div>
           ))}
@@ -62,14 +62,14 @@ export function AltEditorModal({ photo, open, onSave, onClose }: Props) {
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-100"
+            className="px-4 min-h-[44px] rounded-lg text-sm font-medium text-slate-300 hover:bg-white/[0.06]"
           >
             취소
           </button>
           <button
             type="button"
             onClick={handleSave}
-            className="px-4 py-2 rounded-lg text-sm font-bold text-white bg-[#7C5CFC] hover:bg-[#6b4ce0]"
+            className="px-4 min-h-[44px] rounded-lg text-sm font-bold text-white bg-[#7C5CFC] hover:bg-[#6b4ce0]"
           >
             저장
           </button>

@@ -49,12 +49,12 @@ describe('admin user refresh lifecycle', () => {
       .mockResolvedValueOnce({ ok: false, json: async () => ({ error: 'old request failed' }) })
       .mockImplementationOnce(() => new Promise((resolve) => { resolveNext = resolve; })));
     const view = render(<MemoryRouter><AdminBriefing /></MemoryRouter>);
-    await waitFor(() => expect(screen.getByText('old request failed')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/old request failed/)).toBeTruthy());
 
     state.user = admin('b');
     view.rerender(<MemoryRouter><AdminBriefing /></MemoryRouter>);
-    expect(screen.queryByText('old request failed')).toBeNull();
-    expect(screen.getByText('갱신 중...')).toBeTruthy();
+    expect(screen.queryByText(/old request failed/)).toBeNull();
+    expect(screen.getByRole('button', { name: /새로고침|Refresh/ })).toBeDisabled();
     await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2));
     resolveNext({ ok: true, json: async () => briefing(9) });
     await waitFor(() => expect(screen.getAllByText('$9.00').length).toBeGreaterThan(0));
@@ -67,11 +67,11 @@ describe('admin user refresh lifecycle', () => {
       .mockResolvedValueOnce({ json: async () => ({ ok: false, error: 'old stats failed' }) })
       .mockImplementationOnce(() => new Promise((resolve) => { resolveNext = resolve; })));
     const view = render(<MemoryRouter><AdminPromoStats /></MemoryRouter>);
-    await waitFor(() => expect(screen.getByText('오류: old stats failed')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/old stats failed/)).toBeTruthy());
 
     state.user = admin('b');
     view.rerender(<MemoryRouter><AdminPromoStats /></MemoryRouter>);
-    expect(screen.queryByText('오류: old stats failed')).toBeNull();
+    expect(screen.queryByText(/old stats failed/)).toBeNull();
     expect(view.container.querySelector('.animate-spin')).not.toBeNull();
     await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2));
     resolveNext({ json: async () => ({ ok: true, data: promo('new@example.com') }) });

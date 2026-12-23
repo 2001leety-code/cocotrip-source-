@@ -2099,19 +2099,20 @@
       "submit": "创建套餐",
       "submitting": "创建中..."
     },
-    "intentClassifierTitle": "🧭 Intent Classifier 监控",
+    "intentClassifierTitle": "修改请求分类",
     "intentDistribution": "Intent 分布",
     "llmFallbackRate": "LLM 回退率",
     "mutatorFailureRate": "Mutator 失败率",
     "trainingDataSuggestion": "Training data 建议 (添加 rule 关键词)",
     "reviews": {
       "title": "评论审核",
+      "confirmDelete": "要彻底删除 {name} 的评价吗？\n“{text}”\n\n此操作无法撤销。如果只是不想让客人看到，请选择“隐藏”。",
       "refresh": "刷新",
       "itemCount": "{n}",
       "filters": {
-        "reported": "🚩 已举报",
-        "hidden": "👁️ 已隐藏",
-        "all": "📋 全部"
+        "reported": "已举报",
+        "hidden": "已隐藏",
+        "all": "全部"
       },
       "emptyReported": "暂无被举报的评论",
       "emptyHidden": "暂无被隐藏的评论",
@@ -2126,7 +2127,8 @@
       "metaAuthor": "作者 UID: {id}...",
       "viewPlan": "查看行程",
       "actions": {
-        "keep": "保留",
+        "keep": "没有问题",
+        "restore": "重新显示",
         "hide": "隐藏",
         "delete": "删除"
       },

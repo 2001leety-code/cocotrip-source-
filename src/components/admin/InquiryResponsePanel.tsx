@@ -297,10 +297,10 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, ge
               {ACK_LABELS[ackWorkflow.deliveryStatus] || `자동 접수: ${ackWorkflow.deliveryStatus}`}
             </span>
             {ackWorkflow.deliveredAtMs && (
-              <span className="text-[11px] opacity-75">{formatWhen(ackWorkflow.deliveredAtMs)}</span>
+              <span className="text-xs opacity-75">{formatWhen(ackWorkflow.deliveredAtMs)}</span>
             )}
           </div>
-          <p className="mt-1 text-[11px] leading-5 opacity-80">
+          <p className="mt-1 text-xs leading-5 opacity-80">
             {ackWorkflow.deliveryStatus === 'sent'
               ? '접수 확인만 발송했습니다. 최종 견적·상담 답변은 아래에서 별도로 검토해 보내야 합니다.'
               : ackWorkflow.deliveryStatus === 'outcome_unknown'
@@ -310,7 +310,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, ge
                   : '최종 견적·상담 답변 상태와는 별도로 관리됩니다.'}
           </p>
           {ackWorkflow.lastDeliveryErrorCode && (
-            <p className="mt-1 break-words text-[10px] opacity-70">코드: {ackWorkflow.lastDeliveryErrorCode}</p>
+            <p className="mt-1 break-words text-xs opacity-70">코드: {ackWorkflow.lastDeliveryErrorCode}</p>
           )}
         </div>
       )}
@@ -318,16 +318,16 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, ge
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-bold text-white">검토용 답변 초안</h3>
-            <span className={`rounded-full px-2 py-1 text-[10px] font-bold ${delivery === 'sent' ? 'bg-emerald-500/15 text-emerald-300' : delivery === 'outcome_unknown' ? 'bg-amber-500/15 text-amber-300' : 'bg-white/[0.07] text-white/60'}`}>
+            <span className={`rounded-full px-2 py-1 text-xs font-bold ${delivery === 'sent' ? 'bg-emerald-500/15 text-emerald-300' : delivery === 'outcome_unknown' ? 'bg-amber-500/15 text-amber-300' : 'bg-white/[0.07] text-white/60'}`}>
               {DELIVERY_LABELS[delivery] || delivery}
             </span>
             {hasDraft && (
-              <span className="rounded-full bg-white/[0.06] px-2 py-1 text-[10px] text-white/65">
+              <span className="rounded-full bg-white/[0.06] px-2 py-1 text-xs text-white/65">
                 {aiDraft ? '이전 AI 초안' : '정책 템플릿'} · {currentWorkflow?.draftLanguage || 'en'}
               </span>
             )}
           </div>
-          <p className="mt-1 text-[11px] leading-5 text-white/65">
+          <p className="mt-1 text-xs leading-5 text-white/65">
             금액·예약 확정은 자동 생성하지 않습니다. 운영자가 내용을 읽고 발송을 눌러야 고객에게 전송됩니다.
           </p>
         </div>
@@ -341,12 +341,12 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, ge
       {hasDraft ? (
         <div className="mt-4 space-y-3">
           <div>
-            <label htmlFor={subjectId} className="mb-1.5 block text-[11px] font-bold text-white/60">이메일 제목</label>
+            <label htmlFor={subjectId} className="mb-1.5 block text-xs font-bold text-white/60">이메일 제목</label>
             <input id={subjectId} value={subject} onChange={event => setSubject(event.target.value)} disabled={locked}
               className="min-h-[44px] w-full rounded-lg border border-white/10 bg-black/20 px-3 text-sm text-white outline-none focus:border-[#9D86FF] focus:ring-2 focus:ring-[#7C5CFC]/25 disabled:opacity-60" />
           </div>
           <div>
-            <label htmlFor={bodyId} className="mb-1.5 block text-[11px] font-bold text-white/60">고객에게 보낼 내용</label>
+            <label htmlFor={bodyId} className="mb-1.5 block text-xs font-bold text-white/60">고객에게 보낼 내용</label>
             <textarea id={bodyId} value={body} onChange={event => setBody(event.target.value)} disabled={locked}
               rows={7} className="w-full resize-y rounded-lg border border-white/10 bg-black/20 px-3 py-3 text-sm leading-6 text-white outline-none focus:border-[#9D86FF] focus:ring-2 focus:ring-[#7C5CFC]/25 disabled:opacity-60" />
           </div>
@@ -377,7 +377,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, ge
           </div>
 
           {delivery === 'retryable' && currentWorkflow?.nextDeliveryAttemptAtMs && (
-            <p className="text-[11px] text-amber-200/70">자동 재시도 예정: {formatWhen(currentWorkflow.nextDeliveryAttemptAtMs)}</p>
+            <p className="text-xs text-amber-200/70">자동 재시도 예정: {formatWhen(currentWorkflow.nextDeliveryAttemptAtMs)}</p>
           )}
           {delivery === 'outcome_unknown' && (
             <div className="rounded-lg border border-amber-400/30 bg-amber-500/10 p-3">
@@ -401,7 +401,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, ge
       )}
 
       {currentWorkflow?.lastDraftErrorCode && currentWorkflow.draftSource !== 'ai' && (
-        <p className="mt-3 break-words text-[11px] text-amber-200/65">AI가 잠시 응답하지 않아 안전 템플릿을 표시했습니다. 코드: {currentWorkflow.lastDraftErrorCode}</p>
+        <p className="mt-3 break-words text-xs text-amber-200/65">AI가 잠시 응답하지 않아 안전 템플릿을 표시했습니다. 코드: {currentWorkflow.lastDraftErrorCode}</p>
       )}
       {notice && (
         <div role={notice.kind === 'error' ? 'alert' : 'status'} aria-live="polite"

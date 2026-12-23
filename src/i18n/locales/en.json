@@ -2099,19 +2099,20 @@
       "submit": "Create Tour",
       "submitting": "Creating..."
     },
-    "intentClassifierTitle": "🧭 Intent Classifier Monitoring",
+    "intentClassifierTitle": "Edit request sorting",
     "intentDistribution": "Intent Distribution",
     "llmFallbackRate": "LLM Fallback Rate",
     "mutatorFailureRate": "Mutator Failure Rate",
     "trainingDataSuggestion": "Training data suggestions (add rule keywords)",
     "reviews": {
       "title": "Review Moderation",
+      "confirmDelete": "Delete the review by {name} for good?\n“{text}”\n\nThis cannot be undone. To only take it off the site, use Hide instead.",
       "refresh": "Refresh",
       "itemCount": "{n}",
       "filters": {
-        "reported": "🚩 Reported",
-        "hidden": "👁️ Hidden",
-        "all": "📋 All"
+        "reported": "Reported",
+        "hidden": "Hidden",
+        "all": "All"
       },
       "emptyReported": "No reported reviews",
       "emptyHidden": "No hidden reviews",
@@ -2126,7 +2127,8 @@
       "metaAuthor": "Author UID: {id}...",
       "viewPlan": "View Plan",
       "actions": {
-        "keep": "Keep",
+        "keep": "No problem",
+        "restore": "Show again",
         "hide": "Hide",
         "delete": "Delete"
       },

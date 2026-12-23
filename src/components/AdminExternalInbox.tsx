@@ -453,20 +453,20 @@ function InboxContent({
   return (
     <section
       aria-labelledby={titleId}
-      className="min-w-0 rounded-2xl border border-white/10 bg-bg-card p-4 text-slate-100"
+      className="min-w-0 text-slate-100"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 id={titleId} className="text-base font-bold">
+          <h2 id={titleId} className="text-[15px] font-bold">
             {copy.title}
           </h2>
-          <p className="mt-1 text-sm leading-6 text-slate-300">
+          <p className="mt-0.5 text-[13px] leading-5 text-slate-400">
             {copy.subtitle}
           </p>
         </div>
         <button
           type="button"
-          className={buttonClass}
+          className={`${buttonClass} shrink-0`}
           disabled={loading || previewMode || !account}
           onClick={() => {
             void load();
@@ -490,69 +490,6 @@ function InboxContent({
       )}
       {data && (
         <>
-          <dl className="mt-4 grid gap-3 sm:grid-cols-2">
-            {data.channels.map((channel) => (
-              <div
-                key={externalInboxChannelKey(channel)}
-                className="min-w-0 rounded-xl border border-white/10 p-3"
-              >
-                <dt className="text-sm font-bold">
-                  {copy[channel.channel]}
-                  {channel.channel === "email" && ` · ${accountLabel(channel)}`}
-                </dt>
-                {isSecondaryEmail(channel) && (
-                  <dd className="mt-1 text-xs leading-5 text-slate-300">
-                    {copy.secondaryReceiveOnly}
-                  </dd>
-                )}
-                <dd className="mt-1 text-sm text-violet-200">
-                  {copy.statuses[channel.status] || copy.statuses.unknown}
-                </dd>
-                <dd className="mt-2 text-xs leading-5 text-slate-300">
-                  {channel.channel === "email"
-                    ? copy.lastSync
-                    : copy.lastReceived}
-                  :{" "}
-                  {time(
-                    channel.channel === "email"
-                      ? channel.lastSuccessAtMs
-                      : channel.lastReceivedAtMs,
-                  )}
-                </dd>
-              </div>
-            ))}
-          </dl>
-          {data.retentionMaintenance && (
-            <div
-              className="mt-3 rounded-xl border border-white/10 p-3"
-              role="status"
-              aria-label={copy.maintenanceTitle}
-            >
-              <p className="text-xs font-semibold text-slate-200">
-                {copy.maintenanceTitle}
-              </p>
-              <p
-                className={`mt-1 text-sm ${data.retentionMaintenance.status === "ok" ? "text-emerald-200" : data.retentionMaintenance.status === "not_active" ? "text-slate-300" : "text-amber-100"}`}
-              >
-                {copy.maintenanceStatus[data.retentionMaintenance.status]}
-              </p>
-              {(data.retentionMaintenance.checkedAtMs ||
-                data.retentionMaintenance.copiesPurged !== null ||
-                data.retentionMaintenance.draftsPurged !== null) && (
-                <p className="mt-1 text-xs leading-5 text-slate-300">
-                  {data.retentionMaintenance.checkedAtMs
-                    ? `${copy.maintenanceChecked}: ${time(data.retentionMaintenance.checkedAtMs)}`
-                    : ""}
-                  {data.retentionMaintenance.copiesPurged !== null
-                    ? `${data.retentionMaintenance.checkedAtMs ? " · " : ""}${copy.copiesPurged(data.retentionMaintenance.copiesPurged)}`
-                    : ""}
-                  {data.retentionMaintenance.draftsPurged !== null
-                    ? `${data.retentionMaintenance.checkedAtMs || data.retentionMaintenance.copiesPurged !== null ? " · " : ""}${copy.draftsPurged(data.retentionMaintenance.draftsPurged)}`
-                    : ""}
-                </p>
-              )}
-            </div>
-          )}
           {data.listStatus !== "unknown" && data.messages.length === 0 && (
             <p className="mt-4 text-sm leading-6 text-slate-300">
               {data.listStatus === "not_connected"
@@ -561,13 +498,13 @@ function InboxContent({
             </p>
           )}
           {data.messages.length > 0 && (
-            <div className="mt-4 space-y-3">
-              <div className="grid gap-3 sm:grid-cols-2">
+            <div className="mt-3 space-y-2">
+              <div className="grid grid-cols-2 gap-2">
                 <label className="min-w-0 text-xs text-slate-300">
                   {copy.channelLabel}
                   <select
                     aria-label={copy.channelLabel}
-                    className={`${buttonClass} mt-1 w-full bg-bg-card`}
+                    className={`${buttonClass} mt-1 w-full bg-[#111318] font-normal`}
                     value={channelFilter}
                     onChange={(event) => {
                       if (!discardOk()) return;
@@ -587,7 +524,7 @@ function InboxContent({
                   {copy.orderLabel}
                   <select
                     aria-label={copy.orderLabel}
-                    className={`${buttonClass} mt-1 w-full bg-bg-card`}
+                    className={`${buttonClass} mt-1 w-full bg-[#111318] font-normal`}
                     value={order}
                     onChange={(event) => {
                       if (!discardOk()) return;
@@ -607,7 +544,7 @@ function InboxContent({
                   type="search"
                   autoComplete="off"
                   maxLength={160}
-                  className={`${buttonClass} ph-no-capture mt-1 w-full bg-bg-card font-normal`}
+                  className={`${buttonClass} ph-no-capture mt-1 w-full bg-[#111318] !text-base font-normal`}
                   value={query}
                   onChange={(event) => {
                     if (!discardOk()) return;
@@ -617,7 +554,7 @@ function InboxContent({
                   }}
                 />
               </label>
-              <p className="text-xs leading-5 text-slate-300">
+              <p className="text-xs leading-5 text-slate-400">
                 {copy.filterScope}
               </p>
               {(query || channelFilter !== "all" || order !== "newest") && (
@@ -644,13 +581,13 @@ function InboxContent({
             </div>
           )}
           {filteredMessages.length > 0 && (
-            <ul className="mt-4 space-y-3">
+            <ul className="mt-2 divide-y divide-white/[0.08]">
               {visibleMessages.map((message) => (
                 <li
                   key={message.id}
-                  className="min-w-0 rounded-xl border border-white/10 p-3"
+                  className="min-w-0 py-3"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
                     <span>
                       {copy[message.channel]}
                       {message.channel === "email" &&
@@ -660,7 +597,9 @@ function InboxContent({
                       {time(message.sourceAtMs)}
                     </time>
                   </div>
-                  <p className="mt-2 break-words text-sm font-semibold [overflow-wrap:anywhere]">
+                  <div className="mt-1 flex items-center gap-3">
+                  <div className="min-w-0 flex-1">
+                  <p className="break-words text-[15px] font-semibold leading-snug [overflow-wrap:anywhere]">
                     {message.channel === "email"
                       ? message.subject || copy.noSubject
                       : /^[A-Z]{2}\./.test(message.sender)
@@ -668,13 +607,14 @@ function InboxContent({
                         : message.sender || copy.noSender}
                   </p>
                   {message.channel === "email" && (
-                    <p className="mt-1 break-words text-xs leading-5 text-slate-300 [overflow-wrap:anywhere]">
+                    <p className="mt-0.5 break-words text-[13px] leading-5 text-slate-400 [overflow-wrap:anywhere]">
                       {message.sender || copy.noSender}
                     </p>
                   )}
+                  </div>
                   <button
                     type="button"
-                    className={`${buttonClass} mt-3`}
+                    className={`${buttonClass} shrink-0`}
                     aria-expanded={selected === message.id}
                     aria-controls={`${titleId}-${message.id}`}
                     onClick={() => {
@@ -687,6 +627,7 @@ function InboxContent({
                   >
                     {selected === message.id ? copy.close : copy.show}
                   </button>
+                  </div>
                   {selected === message.id && (
                     <div
                       id={`${titleId}-${message.id}`}
@@ -916,12 +857,75 @@ function InboxContent({
               </div>
             </div>
           )}
-          <p className="mt-4 text-xs leading-5 text-slate-300">
+          <dl className="mt-4 divide-y divide-white/[0.08] border-y border-white/[0.08]">
+            {data.channels.map((channel) => (
+              <div
+                key={externalInboxChannelKey(channel)}
+                className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 py-2.5 text-[13px] leading-5"
+              >
+                <dt className="font-semibold">
+                  {copy[channel.channel]}
+                  {channel.channel === "email" && ` · ${accountLabel(channel)}`}
+                </dt>
+                {isSecondaryEmail(channel) && (
+                  <dd className="order-last w-full text-xs text-slate-400">
+                    {copy.secondaryReceiveOnly}
+                  </dd>
+                )}
+                <dd className="text-slate-300">
+                  {copy.statuses[channel.status] || copy.statuses.unknown}
+                </dd>
+                <dd className="w-full text-xs text-slate-400">
+                  {channel.channel === "email"
+                    ? copy.lastSync
+                    : copy.lastReceived}
+                  :{" "}
+                  {time(
+                    channel.channel === "email"
+                      ? channel.lastSuccessAtMs
+                      : channel.lastReceivedAtMs,
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {data.retentionMaintenance && (
+            <div
+              className="mt-3"
+              role="status"
+              aria-label={copy.maintenanceTitle}
+            >
+              <p className="text-xs font-semibold text-slate-200">
+                {copy.maintenanceTitle}
+              </p>
+              <p
+                className={`text-xs ${data.retentionMaintenance.status === "ok" ? "text-emerald-200" : data.retentionMaintenance.status === "not_active" ? "text-slate-300" : "text-amber-100"}`}
+              >
+                {copy.maintenanceStatus[data.retentionMaintenance.status]}
+              </p>
+              {(data.retentionMaintenance.checkedAtMs ||
+                data.retentionMaintenance.copiesPurged !== null ||
+                data.retentionMaintenance.draftsPurged !== null) && (
+                <p className="mt-1 text-xs leading-5 text-slate-300">
+                  {data.retentionMaintenance.checkedAtMs
+                    ? `${copy.maintenanceChecked}: ${time(data.retentionMaintenance.checkedAtMs)}`
+                    : ""}
+                  {data.retentionMaintenance.copiesPurged !== null
+                    ? `${data.retentionMaintenance.checkedAtMs ? " · " : ""}${copy.copiesPurged(data.retentionMaintenance.copiesPurged)}`
+                    : ""}
+                  {data.retentionMaintenance.draftsPurged !== null
+                    ? `${data.retentionMaintenance.checkedAtMs || data.retentionMaintenance.copiesPurged !== null ? " · " : ""}${copy.draftsPurged(data.retentionMaintenance.draftsPurged)}`
+                    : ""}
+                </p>
+              )}
+            </div>
+          )}
+          <p className="mt-3 text-xs leading-5 text-slate-400">
             {copy.limited}
           </p>
         </>
       )}
-      <p className="mt-3 text-xs leading-5 text-slate-300">{copy.scope}</p>
+      <p className="mt-1 text-xs leading-5 text-slate-400">{copy.scope}</p>
       <AdminWhatsAppPrivacy language={language} previewMode={previewMode} />
     </section>
   );
