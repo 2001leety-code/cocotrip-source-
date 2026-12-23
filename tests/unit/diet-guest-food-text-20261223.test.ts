@@ -166,7 +166,7 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
   });
 
   it('비꼼(皮肉)과 돌고래(海豚)는 음식이 아니라 남긴다', () => {
-    for (const tip of ['歴史の皮肉。', '展有海豚标本。', '适合野餐。', '韩国名汤。', '양 먹이 주기.', 'ジャパンのパンダ。']) expect(stopForDiets({ category: 'culture', name: '합성박물관', tip }, ['Vegan'], 'ja').tip).toBe(tip);
+    for (const tip of ['歴史の皮肉。', '展有海豚标本。', '适合野餐。', '韩国名汤。', '양 먹이 주기.', 'ジャパンのパンダ。', 'パンソリの公演。']) expect(stopForDiets({ category: 'culture', name: '합성박물관', tip }, ['Vegan'], 'ja').tip).toBe(tip);
   });
 
   // 제목은 낱말로 고르지 않는다 — "Hanwoo" 가 소고기인 줄 목록이 몰라 옛 비건 일정의 제목과 PDF 에 저녁 추천으로 남았다.
