@@ -91,8 +91,8 @@ function CandidateCard({ b, onReplay }: { b: SuspectBooking; onReplay: () => voi
         {b.requiresReconciliation && <span className="rounded-full bg-amber-300/15 px-2 py-0.5 text-xs font-bold text-amber-200">정산 필요</span>}
         {missing && <span>{b.state === 'unknown' ? '기록 없음' : '못 끝냄'}: {missing}</span>}
       </div>
-      <p>이용일 {b.tourDate || '없음'}{b.createdAt ? ` · 예약한 날 ${kstDay(b.createdAt)}` : ''}</p>
-      <p className="[overflow-wrap:anywhere]">{b.userEmail || '손님 메일 없음'}</p>
+      <p>이용일 {b.tourDate ? b.tourDate : '없음'}{b.createdAt ? ` · 예약한 날 ${kstDay(b.createdAt)}` : ''}</p>
+      <p className="[overflow-wrap:anywhere]">{b.userEmail ? b.userEmail : '손님 메일 없음'}</p>
       <p className="font-mono text-xs text-slate-400 [overflow-wrap:anywhere]">{b.bookingRef || b.bookingId}</p>
       {b.telegram && b.telegram !== 'complete' && <p className="text-xs text-slate-400">텔레그램: {TELEGRAM_LABELS[b.telegram] || b.telegram}</p>}
       {!b.pastTrip && (
