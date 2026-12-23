@@ -277,12 +277,15 @@ describe('차터 이어하기 창 — 고른 것이 있을 때만', () => {
       expect(localStorage.getItem(KEY)).toBeNull();
     });
 
-    it('만료되면 부모 페이지에도 알려, 같은 여정을 함께 버리게 한다', () => {
-      const onExpire = vi.fn();
-      const trip = { ...INITIAL_WIZARD_STATE, origin: 'ICN' as const, customerName: 'Fixture Guest' };
-      open({ onExpire, returning: { state: trip, manualKm: null, changedAt: Date.now() - 25 * 60 * MIN } });
-      expect(onExpire).toHaveBeenCalledTimes(1);
-      expect(screen.getByText('Origin: none / Guest: none')).toBeTruthy();
+    it('창을 띄워 둔 사이 다른 탭에서 새로 고른 일정은, 이 탭에서 "새로 시작"을 눌러도 지우지 않는다', () => {
+      almostExpired();
+      open();
+      act(() => { vi.advanceTimersByTime(MIN); });
+      store({ ...INITIAL_WIZARD_STATE, origin: 'GMP' }, 2);
+      act(() => { vi.advanceTimersByTime(MIN); });
+      fireEvent.click(screen.getByRole('button', { name: 'Start over' }));
+      wait();
+      expect(saved()?.values.state.origin).toBe('GMP');
     });
 
     it('단계 안의 글을 누르거나 다른 곳을 눌러서는 늘어나지 않는다', () => {

@@ -465,7 +465,7 @@ describe('재동의 고리 — 옛 판 거절 뒤 같은 판을 다시 보내지
 
   it('결제 화면 배선: 거절 때 체크를 풀고 지금 판·글로 바꾼다 · 못 받으면 위자드 입력을 5단계로 저장(새로 고침 뒤 이어서 하기)', () => {
     const page = src('src/pages/CharterNewPage.tsx');
-    expect(page).toMatch(/onEstimateConsentStale=\{\(next\) => \{\s*setEstimateAgreed\(false\);\s*if \(next\) setEstimateConsentUpdate\(next\);\s*else \{\s*const \{ step, \.\.\.values \} = charterDraft\(state, null, 5\);\s*saveWizardSnapshot\('charter', values, step, changedAt\);[\s\S]*?window\.history\.replaceState\(null, '', window\.location\.pathname\);/);
+    expect(page).toMatch(/onEstimateConsentStale=\{\(next\) => \{\s*setEstimateAgreed\(false\);\s*if \(next\) setEstimateConsentUpdate\(next\);\s*else \{\s*const \{ step, \.\.\.values \} = charterDraft\(state, null, 5\);\s*saveWizardSnapshot\('charter', values, step\);[\s\S]*?window\.history\.replaceState\(null, '', window\.location\.pathname\);/);
     expect(page).toMatch(/policyVersion: estimateConsentUpdate\?\.policyVersion \?\? ESTIMATE_POLICY_VERSION/);
     expect(page).toMatch(/<EstimateConsentBox[^>]*onChange=\{onEstimateAgreeChange\} text=\{estimateConsentUpdate\?\.text\} notice=\{estimateConsentUpdate\?\.notice\}/);
     // 다시 동의하면 안내만 지운다(판·글 유지)

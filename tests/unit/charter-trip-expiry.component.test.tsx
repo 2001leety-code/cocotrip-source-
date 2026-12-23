@@ -70,7 +70,7 @@ describe('차터 여정은 마지막으로 손댄 때부터 24시간만 — 결�
   it('컴퓨터가 잠든 사이 24시간이 지났으면, 깨자마자 "수정"을 눌러도 앞 손님 정보가 열리지 않는다', async () => {
     await openPayment();
     vi.setSystemTime(Date.now() + 10 * MIN);
-    press('Edit');
+    press('Edit quote');
     expect(screen.getByText('wizard for a new guest')).toBeTruthy();
     expect(props().returning).toBeNull();
   });
@@ -78,14 +78,14 @@ describe('차터 여정은 마지막으로 손댄 때부터 24시간만 — 결�
   it('24시간 안에 "수정"을 누르면 그대로 돌아가고, 손댄 때도 그대로 이어진다', async () => {
     await openPayment();
     const before = Date.now();
-    press('Edit');
+    press('Edit quote');
     expect(screen.getByText('wizard for FIXTURE GUEST')).toBeTruthy();
     expect(props().returning!.changedAt).toBe(before - (24 * 60 - 5) * MIN);
   });
 
   it('수정 화면이 만료되면 페이지가 들고 있던 원본도 버린다', async () => {
     await openPayment();
-    press('Edit');
+    press('Edit quote');
     act(() => props().onExpire());
     expect(props().returning).toBeNull();
   });

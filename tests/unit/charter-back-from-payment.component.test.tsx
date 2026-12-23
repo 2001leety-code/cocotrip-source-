@@ -152,6 +152,18 @@ describe('결제 화면에서 "수정"', () => {
     expect(localStorage.getItem('cocotrip:wizard:charter')).toBe(newer);
   });
 
+  it('24시간이 지난 여정으로는 열리지 않는다: 1단계부터 시작하고, 원본을 든 페이지에도 알린다', async () => {
+    const onExpire = vi.fn();
+    render(
+      <MemoryRouter><Suspense fallback={null}>
+        <CharterWizard onExpire={onExpire} returning={{ state: TYPED, manualKm: null, changedAt: Date.now() - 25 * 60 * 60 * 1000 }} />
+      </Suspense></MemoryRouter>,
+    );
+    await screen.findByPlaceholderText(/Search airport/);
+    expect(onExpire).toHaveBeenCalled();
+    expect(screen.queryByPlaceholderText('you@email.com')).toBeNull();
+  });
+
   it('페이지 배선: "수정"은 적은 값을 위저드에 돌려준다', () => {
     const page = readFileSync('src/pages/CharterNewPage.tsx', 'utf8');
     expect(page).toMatch(/returning=\{returning\}\s*onExpire=\{onExpire\}\s*onComplete=\{\(state, c, km, at\) => \{\s*setCompletedState\(state\);\s*setManualKm\(km \|\| null\);\s*setChangedAt\(at \|\| Date\.now\(\)\);/);

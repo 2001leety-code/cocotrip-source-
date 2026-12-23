@@ -531,7 +531,7 @@ function PaymentPanel({
               if (next) setEstimateConsentUpdate(next);
               else {
                 const { step, ...values } = charterDraft(state, null, 5);
-                saveWizardSnapshot('charter', values, step, changedAt);
+                saveWizardSnapshot('charter', values, step); // 방금 결제를 눌렀다 — 손댄 때는 지금이다
                 // ?service= 같은 미리 채움 주소면 새로 고침 뒤 이어서 하기 창 대신 미리 채움이 저장분을 덮는다 → 주소를 비운다.
                 window.history.replaceState(null, '', window.location.pathname);
               }
