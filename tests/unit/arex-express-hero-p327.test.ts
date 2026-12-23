@@ -51,13 +51,13 @@ function makeAgent(lastMile: unknown) {
 }
 
 describe('P327 AREX express 상수', () => {
-  it('T1=43분 / T2=51분 / generic=43 / fare ₩9,500 / 게이트 6km', () => {
+  it('T1=43분 / T2=51분 / generic=51 / fare ₩13,000 / 게이트 6km', () => {
     expect(AREX_EXPRESS.ICN_T1.express_min).toBe(43);
     expect(AREX_EXPRESS.ICN_T2.express_min).toBe(51);
-    expect(AREX_EXPRESS.ICN.express_min).toBe(43);
+    expect(AREX_EXPRESS.ICN.express_min).toBe(51); // 터미널 모름 = 긴 시간
     expect(AREX_EXPRESS.ICN_T1.from_station).toBe('인천공항1터미널역');
     expect(AREX_EXPRESS.ICN_T2.from_station).toBe('인천공항2터미널역');
-    expect(AREX_EXPRESS_FARE_KRW).toBe(9500);
+    expect(AREX_EXPRESS_FARE_KRW).toBe(13000);
     expect(AREX_EXPRESS_MAX_KM_FROM_SEOUL_STN).toBe(6);
   });
 });
@@ -95,12 +95,12 @@ describe('P327 게이트 — early return (ODsay 미호출 = 안전)', () => {
 });
 
 describe('P327 합성 — 명동 (subway last-mile)', () => {
-  it('직통 43분 + last-mile 5분 = 48분, 요금 ₩9,500+₩1,400, 환승 1', async () => {
+  it('직통 43분 + last-mile 5분 = 48분, 요금 ₩13,000+₩1,400, 환승 1', async () => {
     const a = makeAgent(FAKE_LASTMILE_SUBWAY);
     const r = await a._buildArexExpressHero('ICN_T1', MYEONGDONG);
     expect(r).not.toBeNull();
     expect(r!.est_min).toBe(48);
-    expect(r!.est_fare_krw).toBe(10900);
+    expect(r!.est_fare_krw).toBe(14400);
     expect(r!.transfers).toBe(1); // last-mile 0 + 서울역 환승 1
     expect(r!.method).toBe('subway');
     expect(r!.source).toBe('arex_express_synth');
@@ -137,7 +137,7 @@ describe('P327 합성 — walk last-mile', () => {
     const a = makeAgent(FAKE_LASTMILE_WALK);
     const r = await a._buildArexExpressHero('ICN', MYEONGDONG);
     expect(r!.transfers).toBe(0);
-    expect(r!.est_min).toBe(61); // 43 + 18
+    expect(r!.est_min).toBe(69); // 51(터미널 모름) + 18
   });
 });
 

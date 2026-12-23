@@ -44,7 +44,7 @@ describe('customerServiceLabel', () => {
     const sku: Record<string, string | null> = {};
     for (const m of (skuBlock ? skuBlock[1] : '').matchAll(/'(tour-[a-z0-9-]+)': (?:'([a-z_]+)'|null)/g)) sku[m[1]] = m[2] || null;
     const tours = [...src.matchAll(/^ {4}id: '(tour-[a-z0-9-]+)',[\s\S]*?^ {4}title: \{\s*ko: '([^']+)',\s*en: '([^']+)',\s*ja: '([^']+)',\s*zh: '([^']+)',\s*\},/gm)];
-    expect(tours.length).toBe(9);
+    expect(tours.length).toBe(8); // 3일 투어는 2026-12-23 부터 팔지 않는다. 옛 예약의 이름은 아래 표에 그대로 있다.
     for (const [, id, ko, en, ja, zh] of tours) {
       expect(id in sku, id).toBe(true);
       const code = sku[id];

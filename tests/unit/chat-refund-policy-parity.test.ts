@@ -14,8 +14,10 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { buildChatInstruction, loadChatEntries } from '../../api/_shared/support-chat.js';
 
-const chatSrc = readFileSync(join(process.cwd(), 'api', 'chat.js'), 'utf8');
+// 2026-12-23: 챗봇은 응대 매뉴얼을 읽는다 → 챗봇이 실제로 받는 지시문 전체를 본다.
+const chatSrc = buildChatInstruction(loadChatEntries());
 const policySrc = readFileSync(join(process.cwd(), 'api', '_refund-policy.js'), 'utf8');
 
 describe('chat SYSTEM_PROMPT — 환불정책이 SSOT(24시간 바이너리)와 일치', () => {
@@ -26,12 +28,12 @@ describe('chat SYSTEM_PROMPT — 환불정책이 SSOT(24시간 바이너리)와 
   });
 
   it('24시간 바이너리 문구가 프롬프트에 있다', () => {
-    expect(chatSrc).toMatch(/Cancel 24\+ hours before the tour start \(KST\): 100% refund/);
-    expect(chatSrc).toMatch(/Within 24 hours of the tour start, or no-show: no refund/);
+    expect(chatSrc).toMatch(/cancel 24 hours or more before the start \(Korea time\) for a full \(100%\) refund/);
+    expect(chatSrc).toMatch(/With less than 24 hours left, or if you do not come, there is no refund/);
   });
 
   it('배차 실패 자동취소·전액환불 안내가 있다 (TourBookingDialog autoCancelNote 와 정합)', () => {
-    expect(chatSrc).toMatch(/cannot assign a vehicle or driver.*100% refund/);
+    expect(chatSrc).toMatch(/cannot assign a vehicle or driver, we cancel the booking and refund it in full/);
   });
 
   it('SSOT(_refund-policy.js)가 여전히 24h 바이너리다 — 정책 바뀌면 이 테스트부터 빨강', () => {
