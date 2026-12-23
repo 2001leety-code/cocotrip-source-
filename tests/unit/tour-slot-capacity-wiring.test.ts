@@ -275,6 +275,7 @@ describe('TourBookingDialog 배선 (소스 잠금)', () => {
     expect(dialog).toContain('tourSlotId: selectedSlot.id');
     expect(dialog).toContain('bookingDate: date');
     expect(dialog).toContain('slotCapacity: slotCapacityForOrder');
+    expect(dialog).toContain('slotStartTime: selectedSlot.start_time'); // 없으면 서버가 모든 시간대 결제를 멈춘다
   });
 
   it('정원은 헬퍼로 해석한다 (capacity 미설정 슬롯의 maxPax 폴백을 인라인 재구현 금지)', () => {
