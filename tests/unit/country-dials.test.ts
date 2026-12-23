@@ -19,7 +19,11 @@ import { isValidInternationalPhone } from '@/lib/phone-validation';
 describe('COUNTRIES — 외국인 핵심 국가 포함', () => {
   it('KR/US/CA(+1) 핵심국 존재 (데이터는 ISO 알파벳순)', () => {
     expect(findCountryByDial('82')?.code).toBe('KR'); // KR 존재(데이터는 ISO 알파벳순 — 첫번째 아님)
-    expect(findCountryByDial('1')).toBeDefined(); // US 또는 CA 첫일치
+    // 번호를 같이 쓰는 나라는 대표 나라를 보여 준다 — 영어 손님 첫 화면이 캐나다 깃발이던 문제(2026-12-23).
+    expect(findCountryByDial('1')?.code).toBe('US');
+    expect(findCountryByDial('7')?.code).toBe('RU');
+    expect(findCountryByDial('212')?.code).toBe('MA');
+    expect(findCountryByDial('358')?.code).toBe('FI');
     expect(COUNTRIES.some((c) => c.code === 'US' && c.dial === '1')).toBe(true);
     expect(COUNTRIES.some((c) => c.code === 'CA' && c.dial === '1')).toBe(true);
   });

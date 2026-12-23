@@ -51,14 +51,14 @@ const DESTINATIONS: Destination[] = [
     path: '/planner',
     content: 'planner',
     title: 'Build my Korea plan — free',
-    subtitle: 'A day-by-day itinerary in minutes. No signup.',
+    subtitle: 'See a free outline with no account. Sign up and a full 1–3 day plan is free.',
     primary: true,
   },
   {
     path: '/tours',
     content: 'tours',
     title: 'Private tours',
-    subtitle: 'Seoul, Busan, Gyeongju, DMZ and more, with your own guide.',
+    subtitle: 'Seoul, Busan, Gyeongju, DMZ and more, with your own driver and van.',
   },
   {
     path: '/charter',
@@ -97,7 +97,7 @@ export default function LinksPage() {
     title: 'CocoTrip — Korea trips planned in minutes',
     description:
       'Plan a Korea trip in minutes with a free AI itinerary, or book a private tour or charter vehicle.',
-    ogImage: '/hero-hanok-real.webp',
+    ogImage: '/share-seoul-palace.jpg',
   });
 
   if (cream) {
