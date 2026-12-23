@@ -32,7 +32,7 @@ const normEmail = (v) => String(v || '').trim().toLowerCase();
  *   1) 예약에 회원 번호(uid)가 있으면 그 번호의 회원만. 장바구니 자식은 취소·변경이 따로 막는다(409).
  *      메일이 같아도 번호가 다르면 아니다 — 결제 칸에 적은 메일(AI 플랜)은 로그인이 증명한 메일이 아니다.
  *   2) 번호가 없는 예약(로그인 없이 결제, 번호를 저장하기 전, 운영자가 넣은 예약)은 로그인 토큰이 **확인한** 메일이
- *      예약의 메일(없으면 PayPal 이 알려 준 결제자 메일)과 같을 때만.
+ *      예약의 주인 메일(bookingOwnerEmail)과 같을 때만.
  * 다시 가입해 번호가 바뀐 손님은 자동으로 열지 않는다 — 사람이 확인한다(운영 결정 2026-12-23).
  * @param {object} b 예약 문서
  * @param {{email?: string, uid?: string, emailVerified?: boolean}} account verifyUserToken 결과(또는 member actor)
@@ -41,18 +41,35 @@ export function isMemberBooking(b, { email, uid, emailVerified } = {}) {
   const d = b || {};
   if (d.uid) return d.uid === uid;
   if (emailVerified !== true || !normEmail(email)) return false;
-  return normEmail(isGuestManagedBooking(d) ? d.payerEmail : d.userEmail) === normEmail(email);
+  return bookingOwnerEmail(d) === normEmail(email);
+}
+
+/**
+ * 회원 번호가 없는 예약의 주인 메일. 로그인 없이 결제한 예약은 결제자 메일, 단 예약자가 다른 메일을 적었으면 누구에게도 자동으로 열지 않는다('').
+ *  - 결제자에게 열면 예약자의 픽업 주소·항공편이 보인다.
+ *  - 예약자에게 열면 손으로 적은(잘못 적었을 수 있는) 메일로 취소가 된다 — 운영자 결정 a(2026-12-11): 관리 링크는 PayPal 메일로만.
+ *  이런 예약은 전처럼 PayPal 메일로 간 관리 링크나 문의로 다룬다.
+ */
+function bookingOwnerEmail(d) {
+  const account = normEmail(d.userEmail) || normEmail(d.customerEmail);
+  if (account || !isGuestManagedBooking(d)) return account;
+  const [booker, payer] = [normEmail(d.bookerEmail), normEmail(d.payerEmail)];
+  return !booker || booker === payer ? payer : '';
 }
 
 /**
  * 메일로 예약을 찾을 때 쓸 글자들. 예약에는 PayPal·예전 입력이 준 대소문자·빈칸이 그대로 남아 있고 Firestore 는 글자가 똑같아야 찾는다.
- * ponytail: 흔한 꼴만(모두 소문자·모두 대문자·첫 글자 대문자·앞뒤 빈칸). 그 밖의 섞인 꼴은 저장된 예약을 고쳐야 찾을 수 있다.
+ * ponytail: 흔한 꼴(소문자·대문자·첫 글자 대문자)과 앞뒤 빈칸의 조합만, 전체를 훑지 않는다(Firestore 'in' 은 30개까지).
+ * 그 밖의 섞인 꼴은 저장된 예약을 고쳐야 찾을 수 있다.
  */
 export function emailLookupForms(email) {
   const e = normEmail(email);
   const [local, domain] = [e.slice(0, e.lastIndexOf('@')), e.slice(e.lastIndexOf('@'))];
   const title = local.replace(/(^|[._-])([a-z])/g, (m, sep, c) => sep + c.toUpperCase());
-  return [...new Set([e, title + domain, local.toUpperCase() + domain, e.toUpperCase(), e.charAt(0).toUpperCase() + e.slice(1), `${e} `, ` ${e}`])];
+  const first = local.charAt(0).toUpperCase() + local.slice(1);
+  const domainCap = `@${domain.charAt(1).toUpperCase()}${domain.slice(2)}`;
+  const forms = [e, first + domain, first + domainCap, title + domain, title + domainCap, local.toUpperCase() + domain, e.toUpperCase()];
+  return [...new Set(forms.flatMap((f) => [f, `${f} `, ` ${f}`, ` ${f} `]))];
 }
 
 export function currentDeployment() {

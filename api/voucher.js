@@ -96,8 +96,8 @@ export default async function handler(req, res) {
     return jsonErr(res, 404, 'Booking not found', 'NOT_FOUND');
   }
 
-  // 보안: 본인 예약만(목록·취소·변경과 같은 함수). legacy 문서는 customerEmail 만 있을 수 있다.
-  if (!isMemberBooking({ ...booking, userEmail: booking.userEmail || booking.customerEmail }, auth)) {
+  // 보안: 본인 예약만(목록·취소·변경과 같은 함수).
+  if (!isMemberBooking(booking, auth)) {
     return jsonErr(res, 403, 'Email mismatch', 'FORBIDDEN');
   }
 
