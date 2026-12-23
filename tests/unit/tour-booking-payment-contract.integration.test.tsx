@@ -316,7 +316,7 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
     const uiCall = vi.mocked(fetch).mock.calls.find(([url]) => String(url) === '/api/createPaypalOrder');
     expect(uiCall).toBeTruthy();
     const body = JSON.parse(String(uiCall![1]?.body));
-    expect(body).toMatchObject({ productType: 'charter_seoul_city', passengers: 2, pickupTime: '09:00' });
+    expect(body).toMatchObject({ productType: 'charter_seoul_city', passengers: 2, pickupTime: '09:00', tourPage: 'tour-seoul-city' });
     expect(body.expectedUSD).toBe(259);
     expect(serverState.snapshotWrites).toHaveLength(1);
     expect(serverState.snapshotWrites[0].data).toMatchObject({ expectedKRW: 350000, expectedUSD: '259.00' });
@@ -471,7 +471,7 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
         await createPaypalOrder({
           method: 'POST', headers: {}, body: {
             productType, passengers, dateStart: openDate, dateEnd: openDate,
-            pickupTime: '09:00', durationDays: item.durationDays, language: 'en',
+            pickupTime: '09:00', durationDays: item.durationDays, tourPage: item.id, language: 'en',
             userEmail: 'guest@example.test', expectedUSD: uiUSD,
           },
         }, response);
