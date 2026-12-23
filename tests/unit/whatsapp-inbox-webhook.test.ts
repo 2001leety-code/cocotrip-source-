@@ -299,6 +299,23 @@ describe('guests who hide the phone number behind a username', () => {
     expect(context.stored()).toMatchObject([{ sender: MESSAGE.from }]);
     expect(JSON.stringify(context.db.__dump())).not.toContain(USER_ID);
   });
+  it('applies STOP and an exclusion made under the user ID when the phone number shows up later', async () => {
+    const userSession = `whatsapp_inbox_sessions/${sessionDocId('222', USER_ID)}`;
+    const context = run(on);
+    await context.receive(incoming('wamid.s', 'COCOTRIP SUPPORT START', 1), 1);
+    await context.receive(incoming('wamid.stop', 'STOP', 3, { from: MESSAGE.from }), 3);
+    expect(context.db.__dump()[userSession]).toMatchObject({ status: 'closed' });
+    expect(await context.receive(incoming('wamid.after', 'after stop', 5), 5)).toMatchObject({ created: 0 });
+
+    const excluded = run(on);
+    await excluded.receive(incoming('wamid.s', 'COCOTRIP SUPPORT START', 1), 1);
+    const before = excluded.db.__dump()[userSession];
+    await excluded.db.collection('whatsapp_inbox_sessions').doc(sessionDocId('222', USER_ID)).set({ ...before, status: 'blocked', closedAtMs: before.updatedAtMs });
+    await excluded.receive(incoming('wamid.s2', 'COCOTRIP SUPPORT START', 3, { from: MESSAGE.from }), 3);
+    expect(await excluded.receive(incoming('wamid.q2', 'question', 5, { from: MESSAGE.from }), 5)).toMatchObject({ created: 0 });
+    expect(excluded.stored()).toEqual([]);
+    expect(excluded.notify).not.toHaveBeenCalled();
+  });
   it.each(['KR.ENT.11815799212886844830', 'kr.123', 'KR123', 'KR.', 'KR.a-b', `KR.${'1'.repeat(129)}`, 123, null])('drops a malformed or parent user ID %j', async value => {
     const context = run(on);
     expect(await context.receive(incoming('wamid.s', 'COCOTRIP SUPPORT START', 1, { from_user_id: value }), 1)).toMatchObject({ created: 0, ignored: 1 });

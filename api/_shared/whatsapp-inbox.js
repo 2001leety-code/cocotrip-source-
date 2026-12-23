@@ -163,6 +163,9 @@ export function extractWhatsAppInboxMessages(payload, { config, wabaId, nowMs })
           sourceAtMs, sender, subject: '',
           text,
           kind, truncated: false,
+          // Same guest, other key: lets an earlier STOP target or exclusion under the user ID still count. Never stored.
+          ...(config.usernameSenders === true && sender !== incoming.from_user_id && isWhatsAppUserId(incoming.from_user_id)
+            ? { aliasSender: incoming.from_user_id } : {}),
         };
         if (seen.has(incoming.id)) { ignored += 1; continue; }
         seen.add(incoming.id);
