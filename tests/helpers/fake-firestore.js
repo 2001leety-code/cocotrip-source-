@@ -218,7 +218,7 @@ export function createFakeFirestore(seed = {}, options = {}) {
       } };
     },
     where: (field, op, value) => {
-      if (op !== '==' && op !== '<=' && op !== '>=') throw new Error(`fake-firestore: unsupported operator ${op}`);
+      if (!['==', '<=', '>=', '<', 'in'].includes(op)) throw new Error(`fake-firestore: unsupported operator ${op}`);
       return collectionApi(col, [...filters, { field, op, value }], order, max, after);
     },
     orderBy: (field, direction = 'asc') => collectionApi(col, filters, { field, direction }, max, after),
@@ -233,9 +233,10 @@ export function createFakeFirestore(seed = {}, options = {}) {
         .filter(([, rec]) => filters.every((f) => {
           const v = rec.data?.[f.field];
           // 실제 Firestore 처럼 칸이 없는 문서는 범위 쿼리에 안 잡힌다.
+          if (f.op === 'in') return f.value.includes(v);
           if (f.op === '==') return v === f.value;
           if (v === undefined || v === null) return false;
-          return f.op === '<=' ? v <= f.value : v >= f.value;
+          return f.op === '<=' ? v <= f.value : f.op === '>=' ? v >= f.value : v < f.value;
         }));
       if (order) {
         const sign = order.direction === 'desc' ? -1 : 1;
