@@ -82,4 +82,7 @@ export function aggregateDecisionSummary(docs = []) {
   return { total: pending.length, byType, top };
 }
 
+/** 매일 쌓이는 맛집 글 초안 — 급한 일이 아니다. 할 일 건수·모닝브리핑에 세지 않고 결정할 일 화면에 접어 둔다. */
+export const isContentDraft = (d) => Boolean(d) && d.type === 'content_publish';
+
 export const DECISION_COLLECTION = COLLECTION;

@@ -53,17 +53,49 @@ async function renderPage(scan: unknown = SCAN) {
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
 }
 
+describe('AdminReconciliation — stuck post-payment steps', () => {
+  const stuck = { bookingId: 'ORD-STUCK', updatedAt: '2026-08-02T00:00:00.000Z', bookingFound: true, bookingStatus: 'CONFIRMED', productLabel: '공항 픽업/이동', tourDate: '2026-08-01', isTest: true };
+  it('names the bookings behind the ops center count, with no send button', async () => {
+    await renderPage({ ok: true, data: { ...EMPTY.data, stuckRetries: [stuck] } });
+    const box = await screen.findByTestId('stuck-retries');
+    expect(within(box).getByText('멈춘 후속처리 1건')).toBeInTheDocument();
+    expect(within(box).getByText('ORD-STUCK')).toBeInTheDocument();
+    expect(within(box).getByText('시험 결제')).toBeInTheDocument();
+    expect(within(box).queryByRole('button')).toBeNull();
+  });
+  it('a failed read says so instead of showing nothing', async () => {
+    await renderPage({ ok: true, data: { ...EMPTY.data, stuckRetries: null } });
+    expect(await screen.findByText(/멈춘 후속처리를 확인하지 못했습니다/)).toBeInTheDocument();
+  });
+});
+
 describe('AdminReconciliation — candidates', () => {
   it('state badges + batch button counts failed only', async () => {
     await renderPage();
-    const table = await screen.findByRole('table'); // 설명문·가이드에도 같은 단어가 있어 표 안으로 좁힌다
-    expect(within(table).getByText('실패')).toBeInTheDocument();
-    expect(within(table).getByText('결과 미상')).toBeInTheDocument();
-    expect(within(table).getByText('수신 확인 필요')).toBeInTheDocument(); // unknown 은 "재전송 가능" 이 아니라 수신 확인
-    expect(within(table).getByText('텔레그램: 기록 없음')).toBeInTheDocument(); // 텔레그램은 판정과 별도 표시
+    const list = await screen.findByTestId('current-candidates'); // 설명문·가이드에도 같은 단어가 있어 목록 안으로 좁힌다
+    expect(within(list).getByText('실패')).toBeInTheDocument();
+    expect(within(list).getByText('결과 모름')).toBeInTheDocument();
+    expect(within(list).getByText('손님이 메일을 받았는지 먼저 확인하세요.')).toBeInTheDocument(); // unknown 은 "재전송 가능" 이 아니라 수신 확인
+    expect(within(list).getByText('텔레그램: 기록 없음')).toBeInTheDocument(); // 텔레그램은 판정과 별도 표시
     expect(screen.getByRole('button', { name: BATCH })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /2건/ })).toBeNull();
-    expect(within(table).getAllByText('확인메일').length).toBe(2); // missingSteps 라벨
+    expect(within(list).getAllByText(/: 확인메일$/).length).toBe(2); // missingSteps 라벨
+    expect(screen.queryByTestId('old-candidates')).toBeNull();
+  });
+
+  it('past trips are folded without a resend button and never counted for the batch', async () => {
+    await renderPage({ ok: true, data: { ...SCAN.data, candidates: [
+      cand({ bookingId: 'PAST-FAIL', state: 'failed', pastTrip: true }),
+      cand({ bookingId: 'PAST-UNK', state: 'unknown', pastTrip: true }),
+      cand({ bookingId: 'OLD-AI', state: 'unknown', tourDate: null, createdAt: '2026-06-01T00:00:00.000Z' }),
+    ] } });
+    const old = await screen.findByTestId('old-candidates');
+    expect(within(old).getByText('지난 예약 3건 보기')).toBeInTheDocument();
+    expect(within(old).getAllByRole('listitem')).toHaveLength(3);
+    // 이용일이 없는 옛 예약(AI 일정)만 다시 보낼 수 있다.
+    expect(within(old).getAllByRole('button', { name: /알림 재전송/, hidden: true })).toHaveLength(1);
+    expect(screen.getByText('지금 다시 보낼 예약은 없습니다.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /미완료 단계 재처리/ })).toBeNull();
   });
 
   it('reconciliation targets render in their own section even when there are no replay candidates', async () => {
@@ -116,7 +148,7 @@ describe('AdminReconciliation — candidates', () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
     fireEvent.click((await screen.findAllByRole('button', { name: /알림 재전송/ }))[1]); // ORD-UNK
     expect(confirmSpy).toHaveBeenCalledTimes(1);
-    expect(String(confirmSpy.mock.calls[0][0])).toMatch(/수신 여부를 확인했나요[\s\S]*중복될 수 있습니다/);
+    expect(String(confirmSpy.mock.calls[0][0])).toMatch(/수신 여부를 확인했나요[\s\S]*두 번 받을 수 있습니다/);
     await Promise.resolve();
     expect(fetchMock).toHaveBeenCalledTimes(1); // 첫 스캔뿐 — 단건 POST 없음
   });
