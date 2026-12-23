@@ -164,6 +164,8 @@ describe('recorded AI usage presentation', () => {
     const copy = adminRecordedAiUsageCopy.ko;
     const ops = adminAiOpsCopy.ko;
     const view = render(page(usage()));
+    // 비용은 '시스템 상태' 묶음 안에 접혀 있다. 열면 그대로 보인다.
+    fireEvent.click(screen.getByText(ops.systemTitle));
     expect(within(screen.getByRole('region', { name: copy.title })).getByText(/1\.25/)).toBeVisible();
     const connections = screen.getByRole('region', { name: ops.additionalConnectionsTitle });
     expect(within(connections).getByText(ops.apiHostingCosts).parentElement).toHaveTextContent(ops.notConnected);

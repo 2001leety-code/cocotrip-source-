@@ -61,7 +61,7 @@ describe('admin editor lifecycle', () => {
     expect(screen.queryByText('Old product')).toBeNull();
 
     fireEvent.change(screen.getByPlaceholderText('seoul-city-full-day'), { target: { value: 'new-tour' } });
-    await waitFor(() => expect(view.container).toHaveTextContent('draft · new-tour'));
+    await waitFor(() => expect(view.container).toHaveTextContent('초안 · new-tour'));
     fireEvent.change(view.container.querySelector('select')!, { target: { value: 'Seoul' } });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1100)); });
     expect(state.productSave).toHaveBeenCalledTimes(1);
@@ -80,10 +80,10 @@ describe('admin editor lifecycle', () => {
     await act(async () => {});
     fireEvent.change(view.container.querySelector('select')!, { target: { value: 'Seoul' } });
     await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
-    expect(view.container).toHaveTextContent('자동저장: 방금');
+    expect(view.container).toHaveTextContent('방금 저장됨');
     expect(state.productSave).toHaveBeenCalledWith('clock-tour', expect.objectContaining({ region: 'Seoul' }), 'editor-user');
     await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
-    expect(view.container).toHaveTextContent('자동저장: 6초 전');
+    expect(view.container).toHaveTextContent('6초 전 저장됨');
   });
 
   it('uses the actual zone basic tab to establish a new id, autosave once, and return from a removed dynamic tab', async () => {
@@ -100,7 +100,7 @@ describe('admin editor lifecycle', () => {
       </MemoryRouter>,
     );
     fireEvent.change(screen.getByPlaceholderText('SEOUL_DAY_JONGNO_STANDARD'), { target: { value: 'seoUl day test' } });
-    await waitFor(() => expect(view.container).toHaveTextContent('draft · SEOUL_DAY_TEST'));
+    await waitFor(() => expect(view.container).toHaveTextContent('초안 · SEOUL_DAY_TEST'));
     fireEvent.change(screen.getByPlaceholderText('전통 + 시장 + 카페'), { target: { value: '새 테마' } });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1100)); });
     expect(state.zoneSave).toHaveBeenCalledTimes(1);

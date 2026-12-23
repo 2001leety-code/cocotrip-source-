@@ -18,6 +18,7 @@ import type { CartItem, CartItemBooking } from '@/lib/cart-types';
 import { cartDisplayUsd, cartDisplayTotalUsd } from '@/lib/cart-display';
 import { isMeetingPointProduct, meetingPointFor, memoWithoutPickup } from '@/lib/meetingPoint';
 import { SLOT_REJECT_LABELS } from '@/lib/tourSlotBooking';
+import { OVER_CAPACITY_CODE, overCapacityText } from '@/lib/passengerCap.js';
 import { authFetch } from '@/lib/authFetch';
 import { useGuestSignup } from '@/hooks/useGuestSignup';
 import { GuestSignupNudge } from '@/components/GuestSignupNudge';
@@ -202,6 +203,11 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
         const msg = json.code === 'SLOT_FULL' ? sl.SLOT_FULL : sl.DATE_UNAVAILABLE;
         const blocked = typeof json.itemIndex === 'number' ? items[json.itemIndex] : undefined;
         setError(blocked ? `${bookingRoute(blocked.displayName, language)} — ${msg}` : msg);
+        setStatus('error');
+      } else if (json.code === OVER_CAPACITY_CODE) {
+        const over = typeof json.itemIndex === 'number' ? items[json.itemIndex] : undefined;
+        const msg = overCapacityText(lng);
+        setError(over ? `${bookingRoute(over.displayName, language)} — ${msg}` : msg);
         setStatus('error');
       } else {
         setError(json.error || 'Cart order failed');

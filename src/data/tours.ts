@@ -2,7 +2,9 @@
 // CocoTrip – Tour Product Data
 // 이미지: public/ 폴더 기준 경로 사용 (RegionDetail.tsx 방식 동일)
 // 가격: pricing_spec.json (SSOT) 의 daily_tour_prices 에서 자동 산출.
-// TOURS_RAW 의 priceFrom 은 spec 매핑 없을 때 (multicity 등) fallback.
+// TOURS_RAW 의 priceFrom 은 spec 매핑 없을 때 fallback.
+// 2026-12-23 운영자 결정("이건 내리자"): 서울·경주·부산 3일 투어를 내렸다. 여러 날 일정은 차터 견적으로 받는다.
+//   옛 주소 = App.tsx·vercel.json 이 /charter 로 보낸다. 지난 예약의 이름 = api/_shared/customer-labels.js·booking-details.js 에 남긴다.
 // ─────────────────────────────────────────────────────────────────────────────
 import pricingSpec from './pricing_spec.json';
 import { fixedUsdAmountForProduct } from '@/lib/charterUsd';
@@ -22,7 +24,6 @@ const TOUR_TO_CHARTER_KEY: Record<string, string | null> = {
   'tour-nami-chuncheon': 'seoul-suburb',
   'tour-gyeongju':       'gyeongju-jeonju',
   'tour-busan-day':      'busan-day',
-  'tour-multicity-3d':   null,             // 멀티데이는 spec daily 가격 없음 → priceFrom fallback
 };
 
 /** Server charge SKU per public tour. The price-spec key above is intentionally independent. */
@@ -35,7 +36,6 @@ const TOUR_TO_PRODUCT_TYPE: Record<string, string | null> = {
   'tour-nami-chuncheon': 'charter_seoul_suburb',
   'tour-gyeongju': 'charter_gyeongju',
   'tour-busan-day': 'charter_busan',
-  'tour-multicity-3d': null,
 };
 
 /** Tour 가격(KRW) — pricing_spec.json SSOT 우선, 없으면 priceFrom × fixed checkout rate.
@@ -446,10 +446,10 @@ const TOURS_RAW: Tour[] = [
         },
         entry_fee_krw: 3000,
         tip: {
-          ko: '수문장 교대식 10:00, 14:00 (화요일 쉼). 한복 대여 ₩15,000부터 (Add-on 가능).',
-          en: 'Guard ceremonies at 10:00 and 14:00 (not on Tuesdays). Hanbok rental from ₩15,000 (available as add-on).',
-          ja: '守門将交代式は10:00と14:00（火曜休み）。韓服レンタル₩15,000～（オプション追加可）。',
-          zh: '守门将交代仪式 10:00、14:00（周二休息）。韩服租赁 ₩15,000 起（可作为附加选项）。',
+          ko: '수문장 교대식 10:00, 14:00 (화요일 쉼). 한복 대여 1인 ₩30,000 (2시간, Add-on 가능).',
+          en: 'Guard ceremonies at 10:00 and 14:00 (not on Tuesdays). Hanbok rental ₩30,000 per person for 2 hours (available as add-on).',
+          ja: '守門将交代式は10:00と14:00（火曜休み）。韓服レンタル1名₩30,000（2時間、オプション追加可）。',
+          zh: '守门将交代仪式 10:00、14:00（周二休息）。韩服租赁每人 ₩30,000（2小时，可作为附加选项）。',
         },
       },
       {
@@ -954,52 +954,6 @@ const TOURS_RAW: Tour[] = [
     ],
   },
 
-  // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  // 9. 서울·경주·부산 멀티시티 3일 2박
-  // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  {
-    id: 'tour-multicity-3d',
-    slug: 'korea-multicity-3d2n',
-    region: 'Multi-City',
-    title: {
-      ko: '한국 멀티시티 3일 2박 (서울·경주·부산)',
-      en: 'Korea Multi-City 3D2N (Seoul · Gyeongju · Busan)',
-      ja: '韓国マルチシティ 3日2泊（ソウル・慶州・釜山）',
-      zh: '韩国多城市三天两夜（首尔·庆州·釜山）',
-    },
-    summary: {
-      ko: '서울 명소 → 경주 천년고도 → 부산 해변 — 한국 핵심 3도시 완전정복',
-      en: 'Seoul highlights → Gyeongju ancient capital → Busan beaches — Korea\'s 3 must-see cities',
-      ja: 'ソウル名所 → 慶州千年古都 → 釜山ビーチ — 韓国3大都市完全制覇',
-      zh: '首尔名胜→庆州千年古都→釜山海滩 — 韩国三大必游城市完全攻略',
-    },
-    description: {
-      ko: '한국 여행의 정수를 3일에 담은 최고 인기 코스. 1일차 서울 경복궁·북촌, 2일차 안동 하회마을과 경주 불국사·석굴암, 3일차 부산 해운대·감천문화마을·자갈치시장까지. 스프린터 전용 차량으로 이동하며 호텔 2박 포함.',
-      en: "Korea's ultimate 3-day itinerary. Day 1: Seoul's Gyeongbokgung & Bukchon. Day 2: Andong Hahoe Village, then Gyeongju's Bulguksa and Seokguram. Day 3: Busan's Haeundae, Gamcheon, and Jagalchi. Private Sprinter van throughout, 2 nights hotel included.",
-      ja: '韓国旅行の精髄を3日に詰め込んだ最人気コース。1日目ソウル景福宮・北村、2日目安東河回村と慶州仏国寺・石窟庵、3日目釜山海雲台・甘川文化村・チャガルチ市場まで。スプリンター専用車両で移動、ホテル2泊込み。',
-      zh: '韩国旅游精华三日行程。第1天：首尔景福宫·北村。第2天：安东河回村、庆州佛国寺·石窟庵。第3天：釜山海云台·甘川文化村·札嘎其市场。全程专属Sprinter面包车，含2晚酒店。',
-    },
-    priceFrom: 580,
-    currency: 'USD',
-    durationDays: 3,
-    vehicleType: 'Sprinter',
-    maxPax: 10,
-    thumbnail: '/hero-gyeongju.webp',
-    images: [
-      '/hero-gyeongju.webp',
-      '/JnR5Ie_경복궁(1).webp',
-      '/Type1_불국사_두드림_z0WAPa.jpg',
-      '/Type1_광안대교, 도시를 품다_최영근_XA2xTa(1).jpg',
-      '/Type1_황리단길_한국관광공사 김지호_p6JHdG.jpg',
-    ],
-    tags: ['Popular', 'Multi-City', 'AI-Curated'],
-    highlights: [
-      { icon: 'MapPin', text: { ko: '서울·경주·부산 3도시', en: 'Seoul · Gyeongju · Busan — 3 cities', ja: 'ソウル・慶州・釜山 3都市', zh: '首尔·庆州·釜山三城市' } },
-      { icon: 'Hotel', text: { ko: '호텔 2박 포함', en: '2 nights hotel included', ja: 'ホテル2泊込み', zh: '含2晚酒店' } },
-      { icon: 'Car', text: { ko: '스프린터 전용 차량 (10인 이하)', en: 'Private Sprinter van (up to 10 pax)', ja: 'スプリンター専用車両（10名以下）', zh: '专属Sprinter面包车（最多10人）' } },
-      { icon: 'Shield', text: { ko: '톨비·주차비 전부 포함', en: 'Tolls · Parking — all included', ja: '通行料・駐車場 全込み', zh: '过路费·停车费全含' } },
-    ],
-  },
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1020,7 +974,6 @@ const TOUR_META: Record<string, Partial<Tour>> = {
   'tour-nami-chuncheon': { driverLanguages: ['en', 'ja', 'zh'] },
   'tour-gyeongju':       { driverLanguages: ['en', 'ja', 'zh'] },
   'tour-busan-day':      { driverLanguages: ['en', 'ja', 'zh'] },
-  'tour-multicity-3d':   { driverLanguages: ['en', 'ja', 'zh'] },
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1246,34 +1199,6 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
       entry_fee_krw: 0, tip: { ko: '동백섬 산책로 (40분 round) 강추.', en: 'Dongbaekseom walking loop (40 min) highly recommended.', ja: '東柏島周遊コース(40分)推奨。', zh: '强烈推荐东柏岛环路(40分)。' },
       transit_from_prev: { method: 'car', minutes: 12, distance_km: 5 } },
   ],
-
-  'tour-multicity-3d': [
-    { time: 'D1 09:30', name: { ko: '서울 — 경복궁', en: 'Day 1 — Gyeongbokgung', ja: 'D1 — 景福宮', zh: 'D1 — 景福宫' }, stay_min: 90,
-    lat: 37.57861, lng: 126.97722,
-      description: { ko: '조선 정궁. 수문장 교대식 10:00. 한복을 입으면 입장 무료. 화요일은 쉽니다(공휴일이면 열고 공휴일이 끝난 첫날에 쉼).', en: 'Joseon main palace. Guard ceremony 10:00. Free entry in hanbok. Closed on Tuesdays (if that is a public holiday, open and closed on the first day after it).', ja: '朝鮮正宮。10:00守門将交代式。韓服着用で入場無料。火曜休み（祝日の場合は開き、祝日明けの最初の日に休み）。', zh: '朝鲜正宫。10:00换岗仪式。穿韩服可免费入场。周二休息（若为公众假日则开放，改在假日后第一天休息）。' },
-      entry_fee_krw: 3000 },
-    { time: 'D1 12:00', name: { ko: '서울 — 북촌·인사동', en: 'Day 1 — Bukchon & Insadong', ja: 'D1 — 北村·仁寺洞', zh: 'D1 — 北村·仁寺洞' }, stay_min: 150,
-    lat: 37.5824, lng: 126.9859,
-      description: { ko: '한옥 골목과 전통 공예 거리. 점심 + 도보 산책.', en: 'Hanok alleys and traditional crafts street. Lunch + walking tour.', ja: '韓屋路地と伝統工芸街。ランチ+散歩。', zh: '韩屋小巷与传统工艺街。午餐+步行。' },
-      entry_fee_krw: 0, transit_from_prev: { method: 'car', minutes: 8, distance_km: 2 } },
-    { time: 'D2 08:30', name: { ko: '안동 — 하회마을', en: 'Day 2 — Andong Hahoe Folk Village', ja: 'D2 — 安東河回村', zh: 'D2 — 安东河回村' }, stay_min: 180,
-    lat: 36.53806, lng: 128.52056,
-      description: { ko: 'UNESCO 세계유산 전통마을. 양반 문화와 하회탈의 고장. 탈놀이 공연은 오후라 이 일정에서는 보지 않습니다.', en: 'UNESCO World Heritage village. Yangban culture and the home of the Hahoe masks. The mask dance show is in the afternoon and is not part of this schedule.', ja: 'ユネスコ伝統村。両班文化と河回仮面の里。仮面劇の公演は午後のため、この日程には含まれません。', zh: '联合国教科文遗产村。两班文化与河回面具之乡。面具舞演出在下午，不在本行程内。' },
-      entry_fee_krw: 5000, tip: { ko: '서울→안동 차량 2시간 30분. 출발 06:00.', en: 'Seoul→Andong 2.5h drive; depart 06:00.', ja: 'ソウル→安東2時間半。6:00出発。', zh: '首尔→安东车程2.5小时，6:00出发。' } },
-    { time: 'D2 14:00', name: { ko: '경주 — 불국사·석굴암', en: 'Day 2 — Bulguksa & Seokguram', ja: 'D2 — 仏国寺·石窟庵', zh: 'D2 — 佛国寺·石窟庵' }, stay_min: 180,
-    lat: 35.79028, lng: 129.33194,
-      description: { ko: '신라 불교 미술의 정수. UNESCO 세계유산 2곳.', en: 'Pinnacle of Silla Buddhist art. Two UNESCO World Heritage sites.', ja: '新羅仏教美術の精華。ユネスコ2件。', zh: '新罗佛教艺术精华。两处联合国教科文遗产。' },
-      entry_fee_krw: 12000, transit_from_prev: { method: 'car', minutes: 90, distance_km: 130 } },
-    // 2026-12-12: 위 tour-busan-day 감천과 같은 1유형 사진(4nYtmh). AI 사람 사진은 12/11 에 뺐다.
-    { time: 'D3 09:00', name: { ko: '부산 — 감천문화마을', en: 'Day 3 — Gamcheon Village', ja: 'D3 — 甘川文化村', zh: 'D3 — 甘川文化村' }, stay_min: 90, photo: '/Type1_부산 감천문화마을_신민정_4nYtmh.webp',
-    lat: 35.09634, lng: 129.00879,
-      description: { ko: '산비탈 알록달록 마을. 부산의 마추픽추.', en: 'Colorful hillside village — "Machu Picchu of Busan".', ja: '山肌のカラフル村。釜山のマチュピチュ。', zh: '山坡彩色村庄。釜山的马丘比丘。' },
-      entry_fee_krw: 0, tip: { ko: '경주에서 부산 차량 1시간. 호텔 체크아웃 후 출발.', en: 'Gyeongju→Busan 1h drive; depart after hotel check-out.', ja: '慶州→釜山1時間。ホテルチェックアウト後。', zh: '庆州→釜山1小时。酒店退房后出发。' } },
-    { time: 'D3 12:00', name: { ko: '부산 — 자갈치시장 + 광안리', en: 'Day 3 — Jagalchi & Gwangalli', ja: 'D3 — チャガルチ·広安里', zh: 'D3 — 札嘎其·广安里' }, stay_min: 240,
-    lat: 35.09667, lng: 129.03,
-      description: { ko: '점심(회) + 광안대교 전망 + 해운대까지 부산 정수 코스.', en: 'Sashimi lunch + Gwangan Bridge view + Haeundae — essential Busan.', ja: '刺身ランチ+広安大橋の眺め+海雲台の釜山エッセンス。', zh: '生鱼片午餐+广安大桥景观+海云台。釜山精华。' },
-      entry_fee_krw: 0, transit_from_prev: { method: 'car', minutes: 15, distance_km: 8 } },
-  ],
 };
 
 /** 입장료는 사실표(api/_shared/place-facts.js)가 정한다. 아래 일정에 적힌 숫자는 표에 없는 곳에만 쓰인다. */
@@ -1365,7 +1290,6 @@ export const TOUR_REGIONS: Array<{ key: TourRegion | 'All'; label: I18nString }>
   { key: 'Danyang',    label: { ko: '단양',    en: 'Danyang',    ja: '丹陽',       zh: '丹阳'   } },
   { key: 'Gyeongju',   label: { ko: '경주',    en: 'Gyeongju',   ja: '慶州',       zh: '庆州'   } },
   { key: 'Busan',      label: { ko: '부산',    en: 'Busan',      ja: '釜山',       zh: '釜山'   } },
-  { key: 'Multi-City', label: { ko: '멀티시티', en: 'Multi-City', ja: 'マルチ',    zh: '多城市' } },
 ];
 
 // 상세 페이지 크로스셀 — 같은 지역 우선, 모자라면 카탈로그 순서로 채움. 집계·인기 산정 없음(결정적).

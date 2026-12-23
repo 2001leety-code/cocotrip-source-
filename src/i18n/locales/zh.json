@@ -1140,7 +1140,6 @@
     "adCharterSub": "跳过公共交通 — 舒适出行",
     "adCharterFeatEnglish": "英语司机",
     "adCharterFeatDoor": "门到门",
-    "adCharterFeatWifi": "免费WiFi",
     "adCharterFeatLuggage": "充足行李空间",
     "adCharterCtaInApp": "应用内询价",
     "adCharterCtaWa": "或通过WhatsApp发送",
@@ -1267,9 +1266,6 @@
     "luggageMediumSub": "24英寸",
     "luggageLarge": "大型行李箱",
     "luggageLargeSub": "28英寸以上",
-    "luggageMaxNote": "大件行李最多7件（随身行李＋中型＋大型合计）",
-    "luggageOver7Note": "行李7件以上 — 建议2辆车（推荐Staria）",
-    "luggageVehicleNote": "{{count}}件行李 — 建议{{vehicles}}辆车（Staria）",
     "mobility_title": "出行便利性",
     "icn_t1": "ICN 1号航站楼",
     "icn_t2": "ICN 2号航站楼",
@@ -1850,7 +1846,7 @@
       "recommended": "推荐",
       "allOptions": "所有选项",
       "charterRecTitle": "CocoTrip 专属包车",
-      "charterRecSub": "门到门 · 司机协助装载全部行李 · 英语沟通",
+      "charterRecSub": "门到门 · 司机协助搬运行李 · 英语沟通",
       "bookCharter": "预订包车",
       "free": "免费",
       "tip": "提示",
@@ -2077,10 +2073,6 @@
       "hidden": "已隐藏",
       "deleted": "已删除"
     },
-    "quickLinks": {
-      "moderationTitle": "评论审核",
-      "moderationDesc": "管理被举报的评论 · 保留 / 隐藏 / 删除"
-    },
     "bookings": {
       "title": "预订列表",
       "count": "{n}",
@@ -2099,19 +2091,20 @@
       "submit": "创建套餐",
       "submitting": "创建中..."
     },
-    "intentClassifierTitle": "🧭 Intent Classifier 监控",
+    "intentClassifierTitle": "修改请求分类",
     "intentDistribution": "Intent 分布",
     "llmFallbackRate": "LLM 回退率",
     "mutatorFailureRate": "Mutator 失败率",
     "trainingDataSuggestion": "Training data 建议 (添加 rule 关键词)",
     "reviews": {
       "title": "评论审核",
+      "confirmDelete": "要彻底删除 {name} 的评价吗？\n“{text}”\n\n此操作无法撤销。如果只是不想让客人看到，请选择“隐藏”。",
       "refresh": "刷新",
       "itemCount": "{n}",
       "filters": {
-        "reported": "🚩 已举报",
-        "hidden": "👁️ 已隐藏",
-        "all": "📋 全部"
+        "reported": "已举报",
+        "hidden": "已隐藏",
+        "all": "全部"
       },
       "emptyReported": "暂无被举报的评论",
       "emptyHidden": "暂无被隐藏的评论",
@@ -2126,7 +2119,8 @@
       "metaAuthor": "作者 UID: {id}...",
       "viewPlan": "查看行程",
       "actions": {
-        "keep": "保留",
+        "keep": "没有问题",
+        "restore": "重新显示",
         "hide": "隐藏",
         "delete": "删除"
       },
@@ -2274,7 +2268,7 @@
   },
   "vehicle": {
     "staria": "Staria（最多7人）",
-    "sprinter": "Sprinter（最多10人）",
+    "sprinter": "Sprinter（最多15人）",
     "sprinterMid": "Sprinter Mid（最多7人）",
     "bus": "巴士（最多30人）"
   },
@@ -2522,110 +2516,6 @@
     "continue": "继续",
     "restart": "重新开始"
   },
-  "adminZoneCourses": {
-    "title": "区域路线管理",
-    "subtitle": "AI 行程规划的 day-block — 经过路线验证的 zone 路线",
-    "empty": "尚未登记的区域路线。",
-    "addNew": "新建路线",
-    "publish": "发布",
-    "rebuildTransit": "Transit 重新生成",
-    "trendHints": "Trend Hints",
-    "painpoints": "Painpoints",
-    "tabs": {
-      "basic": "基本信息",
-      "stops": "Stops",
-      "transit": "Transit Matrix",
-      "bestfor": "Best / Unsuitable",
-      "dietary": "Dietary",
-      "booking": "Booking",
-      "trend": "Trend Hints",
-      "painpoints": "Painpoints",
-      "meta": "Meta·QA",
-      "trekkingMeta": "Trekking Meta",
-      "runningMeta": "Running Meta"
-    }
-  },
-  "adminZoneCoursesTrekkingMeta": {
-    "title": "徒步元数据",
-    "subtitle": "block_type === 'trekking' 时必填。距离·难度·登山口用于用户匹配 + 安全提示。",
-    "totalDistanceKm": "总距离 (km)",
-    "elevationGainM": "累计爬升 (m)",
-    "estimatedDurationMin": "预估所需时间 (分钟)",
-    "startingElevationM": "起点海拔 (m)",
-    "highestPointM": "最高点海拔 (m)",
-    "trailheadAccessSubway": "地铁指引",
-    "trailheadAccessBus": "公交指引",
-    "trailheadAccessTaxi": "市区出租车费用 (KRW)",
-    "trailheadAccessParking": "可停车",
-    "seasonsRecommended": "推荐季节 (可选)"
-  },
-  "adminZoneCoursesRunningMeta": {
-    "title": "跑步元数据",
-    "subtitle": "block_type === 'running_route' 时必填。距离·路面·难度·时间段/照明用于用户匹配 + 安全提示。",
-    "totalKm": "总距离 (km)",
-    "elevationGainM": "累计爬升 (m)",
-    "easyPace": "Easy 配速 (分钟/km)",
-    "tempoPace": "Tempo 配速 (分钟/km)",
-    "recommendedTime": "推荐时段",
-    "removePace": "移除配速"
-  },
-  "adminTrekkingDifficulty": {
-    "easy": "Easy (平坦·短距离, 1-2 小时 / 海拔 200m 以下)",
-    "moderate": "Moderate (一般登山, 3-4 小时 / 海拔 200-500m)",
-    "hard": "Hard (5 小时以上 / 海拔 500m 以上)",
-    "expert": "Expert (攀岩·冬季·长线)"
-  },
-  "adminTrailType": {
-    "forest": "Forest (林径)",
-    "ridge": "Ridge (山脊)",
-    "coastal": "Coastal (海岸)",
-    "urban": "Urban (都市)",
-    "mountain": "Mountain (山地)"
-  },
-  "adminRecommendedGear": {
-    "label": "推荐装备 (recommended_gear)",
-    "hint": "对用户的事前准备指引。snake_case 英文 (UI 自动翻译为 4 种语言)。",
-    "addCustom": "添加自定义",
-    "empty": "无"
-  },
-  "adminHazards": {
-    "label": "危险要素 (hazards)",
-    "hint": "安全警告 — 拦截高风险用户匹配 + buildPrompt 突出显示。",
-    "addCustom": "添加自定义",
-    "empty": "无"
-  },
-  "adminTrailheadAddress": {
-    "label": "登山口地址",
-    "placeholder": "首尔特别市江北区牛耳洞道诜寺入口",
-    "hint": "Naver Geocoding 输入值。可能与首个 stop 的地址不同 (如入口大门)。"
-  },
-  "adminRunningSurface": {
-    "label": "路面类型 (surface_type)",
-    "asphalt": "Asphalt (沥青) — 道路 / 公园步道",
-    "dirt": "Dirt (土路) — 河滨步道 / 土质径",
-    "mixed": "Mixed (混合) — 沥青 + 土 + 人行道",
-    "track": "Track (跑道) — 学校 / 正式田径跑道"
-  },
-  "adminLoopType": {
-    "label": "线路形态 (loop_or_out_and_back)",
-    "loop": "Loop (环线) — 起点 = 终点, 无重复路径",
-    "outAndBack": "Out & Back (往返) — 折返后原路返回",
-    "pointToPoint": "Point to Point (单程) — 起点 != 终点"
-  },
-  "adminLightingQuality": {
-    "label": "夜间照明质量 (lighting_quality)",
-    "wellLit": "Well-lit (明亮) — 夜间安全 / 路灯充足",
-    "partial": "Partial (局部) — 部分路段昏暗 / 傍晚·夜间需注意",
-    "dark": "Dark (黑暗) — 夜间不推荐, 仅限清晨/白天"
-  },
-  "adminWaterStations": {
-    "label": "可补水地点数",
-    "hint": "饮水点 + 咖啡店合计。"
-  },
-  "adminPaceTarget": {
-    "label": "配速目标 (可选)",
-    "hint": "运营者推荐值 — 用于跑者水平标注。留空则使用用户自身配速。"
-  },
   "bookingManage": {
     "bmTitle": "管理预订",
     "bmLoading": "正在加载预订信息…",
@@ -2669,12 +2559,16 @@
     "bdcNotePolicy": "免费取消期限将以新日期为准（新行程开始前24小时）。",
     "bdcNoteDeadline": "行程开始前24小时内无法更改日期。",
     "bdcSubmit": "更改日期",
+    "bdcNewStart": "新日期的出发时间为{time}。如果可以，请再按一次按钮。目前尚未更改。",
+    "bdcSubmitNewStart": "改为{time}出发",
     "bdcSubmitting": "正在更改…",
     "bdcErrSlotFull": "该日期此时段已满，请选择其他日期。",
     "bdcErrDateUnavailable": "该日期无法预订，请选择其他日期。",
     "bdcErrTooSoon": "新日期必须在24小时之后。",
+    "bdcErrTooSoonAt": "新日期的出发时间为{time}，距离出发已不足24小时。请选择更晚的日期。",
     "bdcErrTooFar": "请选择365天以内的日期。",
     "bdcErrNoSeatRecord": "此预订无法在线更改日期。请联系我们，我们会为您更改。",
+    "bdcCancelByContact": "此预订无法在线取消。请联系我们，我们会为您取消或更改。",
     "bdcErrWindowClosed": "距离行程开始已不足24小时，无法再更改。",
     "bdcErrLinkUnavailable": "暂时无法更改日期，请稍后重试或联系我们。",
     "bdcErrChanged": "此期间预订信息已变更。请重新加载以查看最新状态。",

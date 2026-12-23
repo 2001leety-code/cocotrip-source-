@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, lazy, Suspense, useSyncExternalStore, useId } from 'react';
+import { SUPPORT_HOURS_SHORT } from '@/lib/supportHours';
 import { customerThemeClass, isHomeChromePath } from '@/lib/customerNight';
 import { HOME_V3 } from '@/lib/homeV3Flag';
 import { Menu, X, MessageCircle, Globe, ChevronDown, ChevronRight, User, FileText, Headphones, Map, Package, LogOut, LogIn, Check, Search, ShieldCheck, Gift, Heart, Clock } from 'lucide-react';
@@ -732,7 +733,7 @@ export function Header({ language, t, onLanguageChange }: HeaderProps) {
                 <Headphones className="w-[18px] h-[18px]" aria-hidden />
                 <span className="text-[15px] font-medium">{t.nav.liveSupport || '1:1 Support'}</span>
                 <span className="ml-auto text-[12px] font-semibold text-ec-success">
-                  {({ en: 'Weekdays 10am–6pm', ko: '평일 10~18시', ja: '平日10~18時', zh: '工作日10-18点' } as Record<Language, string>)[language]}
+                  {SUPPORT_HOURS_SHORT[language]}
                 </span>
               </a>
               <a

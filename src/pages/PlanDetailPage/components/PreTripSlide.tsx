@@ -150,6 +150,7 @@ export function PreTripSlide({ plan, planId }: PreTripSlideProps) {
               defaultDate={planArrivalDate(plan?.input, startDate)}
               defaultPax={pax}
               defaultTime={planArrivalTime(plan?.input)}
+              defaultLuggage={input.luggage as { small?: number; medium?: number; large?: number } | undefined}
               planId={planId}
             />
           </div>

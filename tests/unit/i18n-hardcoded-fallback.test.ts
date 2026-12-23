@@ -49,7 +49,8 @@ const NOT_I18N = new Set([
   'lib/inquiryAdmin.ts::row.whatsapp',                      // 문의 문서의 연락처
   'pages/AdminAllBookings.tsx::json.error',                 // API 오류 응답
   'pages/AdminBriefing.tsx::json.error',                    // API 오류 응답
-  'pages/AdminBriefing.tsx::marketing.reason',              // API 응답의 미연동 사유
+  'pages/Admin.tsx::b.customerEmail',                       // 예약 문서의 손님 이메일
+  'pages/AdminCalendar.tsx::item.driver',                   // 배차 문서의 기사 이름
   'pages/AdminCalendar.tsx::data.productType',              // 예약 문서의 상품 코드
   'pages/AdminCalendar.tsx::data.reason',                   // 차단일 문서의 사유
   'pages/AdminCalendar.tsx::formData.tourName',             // 수동 예약 폼 상태

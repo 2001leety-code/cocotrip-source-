@@ -4,7 +4,7 @@
 // Phase 5 (2026-05-20): 각 lang 옆 ✨ 작은 버튼 — 그 lang 을 source 로 → 나머지
 //   3 lang 자동 채움 (역방향 / cross-lang). GYG/Klook 영문 import + 외주 일본인/
 //   중국인 운영자 시나리오. Phase 4 의 header AI 번역 버튼은 그대로 (ko→others).
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Languages, Sparkles, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { I18nString } from '@/data/tours';
@@ -38,7 +38,7 @@ interface BaseProps {
 const EMPTY: I18nString = { ko: '', en: '', ja: '', zh: '' };
 
 function ensure(v: I18nString | undefined): I18nString {
-  return { ...EMPTY, ...(v ?? {}) };
+  return { ...EMPTY, ...(v || {}) };
 }
 
 const LANG_NAMES: Record<keyof I18nString, string> = {
@@ -61,6 +61,10 @@ function useAiTranslate(
 ) {
   const { user } = useAuth();
   const [translating, setTranslating] = useState(false);
+  // 번역을 기다리는 동안 고친 글이 옛 값으로 되돌아가지 않게, 답이 왔을 때의 최신 값에 합친다.
+  const latest = useRef({ value, onChange, open: true });
+  useEffect(() => { latest.current = { value, onChange, open: true }; });
+  useEffect(() => () => { latest.current.open = false; }, []);
 
   const run = async () => {
     if (!user) {
@@ -83,15 +87,27 @@ function useAiTranslate(
         context,
         targets: [...targets],
       });
-      const next = { ...value };
+      if (!latest.current.open) {
+        // 그 사이 이 칸을 지웠거나 다른 탭으로 갔다. 넣으면 지운 안내가 되살아난다.
+        toast.error('번역하는 동안 화면이 바뀌어 번역을 넣지 않았습니다.');
+        return;
+      }
+      const now = latest.current.value;
+      // 기다리는 동안 원문이 바뀌었으면 이 번역은 옛 글의 번역이다. 넣으면 손님 언어마다 다른 내용이 된다.
+      if ((now.ko || '') !== value.ko) {
+        toast.error('번역하는 동안 원문이 바뀌어 번역을 넣지 않았습니다. AI 번역을 다시 눌러 주세요.');
+        return;
+      }
+      const next = { ...now };
       let filled = 0;
       for (const lang of targets) {
-        if (typeof result[lang] === 'string') {
+        // 기다리는 동안 직접 고친 칸은 그대로 둔다.
+        if (typeof result[lang] === 'string' && (now[lang] || '') === (value[lang] || '')) {
           next[lang] = result[lang]!;
           filled += 1;
         }
       }
-      onChange(next);
+      latest.current.onChange(next);
       toast.success(`AI 번역 완료 (${filled}/${targets.length} 언어)`);
     } catch (err) {
       toast.error(`번역 실패: ${err instanceof Error ? err.message : 'unknown'}`);
@@ -126,15 +142,27 @@ function useAiTranslate(
         { lang: sourceLang, text: sourceText },
         { context, targets: [...targets] },
       );
-      const next = { ...value };
+      if (!latest.current.open) {
+        // 그 사이 이 칸을 지웠거나 다른 탭으로 갔다. 넣으면 지운 안내가 되살아난다.
+        toast.error('번역하는 동안 화면이 바뀌어 번역을 넣지 않았습니다.');
+        return;
+      }
+      const now = latest.current.value;
+      // 기다리는 동안 원문이 바뀌었으면 이 번역은 옛 글의 번역이다. 넣으면 손님 언어마다 다른 내용이 된다.
+      if ((now[sourceLang] || '') !== sourceText) {
+        toast.error(`번역하는 동안 원문이 바뀌어 번역을 넣지 않았습니다. ${LANG_NAMES[sourceLang]} 칸 옆의 번역 버튼을 다시 눌러 주세요.`);
+        return;
+      }
+      const next = { ...now };
       let filled = 0;
       for (const lang of targets) {
-        if (typeof result[lang] === 'string') {
+        // 기다리는 동안 직접 고친 칸은 그대로 둔다.
+        if (typeof result[lang] === 'string' && (now[lang] || '') === (value[lang] || '')) {
           next[lang] = result[lang]!;
           filled += 1;
         }
       }
-      onChange(next);
+      latest.current.onChange(next);
       toast.success(`AI 번역 완료 (${LANG_NAMES[sourceLang]} → ${filled}/${targets.length})`);
     } catch (err) {
       toast.error(`번역 실패: ${err instanceof Error ? err.message : 'unknown'}`);
@@ -157,7 +185,7 @@ function AiTranslateButton({
       type="button"
       onClick={onClick}
       disabled={translating}
-      className="text-[10px] font-bold text-[#7C5CFC] hover:text-[#6b4ce0] flex items-center gap-0.5 disabled:opacity-50"
+      className="min-h-[44px] px-1 text-xs font-bold text-violet-200 hover:text-white flex items-center gap-0.5 disabled:opacity-50"
       title="ko → en/ja/zh 자동 번역 (Gemini)"
     >
       {translating ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
@@ -184,7 +212,7 @@ function LangSparkleButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="shrink-0 p-1 rounded text-[#7C5CFC] hover:bg-[#7C5CFC]/10 disabled:opacity-30 disabled:hover:bg-transparent"
+      className="shrink-0 flex h-11 w-11 items-center justify-center rounded text-violet-200 hover:bg-violet-400/25 disabled:opacity-30 disabled:hover:bg-transparent"
       title={title}
       aria-label={title}
     >
@@ -200,16 +228,16 @@ export function I18nField({
 }: BaseProps & { placeholder?: string }) {
   const [expanded, setExpanded] = useState(false);
   const v = ensure(value);
-  const { translating, run, runFromSource } = useAiTranslate(v, onChange, translateContext ?? label);
+  const { translating, run, runFromSource } = useAiTranslate(v, onChange, translateContext == null ? label : translateContext);
 
   const set = (lang: keyof I18nString, str: string) => onChange({ ...v, [lang]: str });
 
   return (
     <div>
       <div className="flex items-center justify-between mb-1.5">
-        <label className="text-xs font-semibold text-gray-700">
+        <label className="text-xs font-semibold text-slate-200">
           {label}
-          {required && <span className="text-red-500 ml-0.5">*</span>}
+          {required && <span className="text-rose-300 ml-0.5">*</span>}
         </label>
         <div className="flex items-center gap-2">
           {rightSlot}
@@ -217,7 +245,7 @@ export function I18nField({
           <button
             type="button"
             onClick={() => setExpanded((e) => !e)}
-            className="text-[10px] text-gray-500 hover:text-[#7C5CFC] flex items-center gap-0.5"
+            className="min-h-[44px] px-1 text-xs text-slate-300 hover:text-violet-200 flex items-center gap-0.5"
           >
             <Languages className="w-3 h-3" />
             {expanded ? '접기' : '4언어'}
@@ -231,20 +259,20 @@ export function I18nField({
         value={v.ko}
         onChange={(e) => set('ko', e.target.value)}
         placeholder={placeholder ? `${placeholder} (한국어)` : `한국어`}
-        className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
+        className="w-full px-3 py-2 border border-white/15 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
       />
 
       {expanded && (
         <div className="mt-2 space-y-1.5 pl-3 border-l-2 border-[#7C5CFC]/15">
           {(['en', 'ja', 'zh'] as const).map((lang) => (
             <div key={lang} className="flex items-center gap-2">
-              <span className="w-12 text-[10px] font-bold text-gray-400 uppercase">{PLACEHOLDER_HINT[lang]}</span>
+              <span className="w-12 text-xs font-bold text-slate-400 uppercase">{PLACEHOLDER_HINT[lang]}</span>
               <input
                 type="text"
                 value={v[lang]}
                 onChange={(e) => set(lang, e.target.value)}
                 placeholder={LANG_LABELS[lang]}
-                className="flex-1 px-2.5 py-1.5 border border-gray-100 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
+                className="flex-1 px-2.5 py-1.5 border border-white/[0.08] rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
               />
               {!noTranslate && (
                 <LangSparkleButton
@@ -259,7 +287,7 @@ export function I18nField({
         </div>
       )}
 
-      {hint && <p className="mt-1 text-[10px] text-gray-400">{hint}</p>}
+      {hint && <p className="mt-1 text-xs text-slate-400">{hint}</p>}
     </div>
   );
 }
@@ -271,16 +299,16 @@ export function I18nTextarea({
 }: BaseProps & { rows?: number; placeholder?: string }) {
   const [expanded, setExpanded] = useState(false);
   const v = ensure(value);
-  const { translating, run, runFromSource } = useAiTranslate(v, onChange, translateContext ?? label);
+  const { translating, run, runFromSource } = useAiTranslate(v, onChange, translateContext == null ? label : translateContext);
 
   const set = (lang: keyof I18nString, str: string) => onChange({ ...v, [lang]: str });
 
   return (
     <div>
       <div className="flex items-center justify-between mb-1.5">
-        <label className="text-xs font-semibold text-gray-700">
+        <label className="text-xs font-semibold text-slate-200">
           {label}
-          {required && <span className="text-red-500 ml-0.5">*</span>}
+          {required && <span className="text-rose-300 ml-0.5">*</span>}
         </label>
         <div className="flex items-center gap-2">
           {rightSlot}
@@ -288,7 +316,7 @@ export function I18nTextarea({
           <button
             type="button"
             onClick={() => setExpanded((e) => !e)}
-            className="text-[10px] text-gray-500 hover:text-[#7C5CFC] flex items-center gap-0.5"
+            className="min-h-[44px] px-1 text-xs text-slate-300 hover:text-violet-200 flex items-center gap-0.5"
           >
             <Languages className="w-3 h-3" />
             {expanded ? '접기' : '4언어'}
@@ -302,7 +330,7 @@ export function I18nTextarea({
         onChange={(e) => set('ko', e.target.value)}
         rows={rows}
         placeholder={placeholder ? `${placeholder} (한국어)` : `한국어`}
-        className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
+        className="w-full px-3 py-2 border border-white/15 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
       />
 
       {expanded && (
@@ -310,7 +338,7 @@ export function I18nTextarea({
           {(['en', 'ja', 'zh'] as const).map((lang) => (
             <div key={lang}>
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-gray-400 uppercase">{LANG_LABELS[lang]}</span>
+                <span className="text-xs font-bold text-slate-400 uppercase">{LANG_LABELS[lang]}</span>
                 {!noTranslate && (
                   <LangSparkleButton
                     lang={lang}
@@ -325,14 +353,14 @@ export function I18nTextarea({
                 onChange={(e) => set(lang, e.target.value)}
                 rows={rows}
                 placeholder={LANG_LABELS[lang]}
-                className="mt-0.5 w-full px-2.5 py-1.5 border border-gray-100 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
+                className="mt-0.5 w-full px-2.5 py-1.5 border border-white/[0.08] rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
               />
             </div>
           ))}
         </div>
       )}
 
-      {hint && <p className="mt-1 text-[10px] text-gray-400">{hint}</p>}
+      {hint && <p className="mt-1 text-xs text-slate-400">{hint}</p>}
     </div>
   );
 }

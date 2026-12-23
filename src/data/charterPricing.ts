@@ -115,6 +115,13 @@ export const CAPTAIN_PREMIUM_KRW: Record<string, number> = {
   staria_9: (_staria9  as { captain_premium_krw?: number }).captain_premium_krw ?? 0,
 };
 
+// 추가 시간 시간당(차 1대, 현장결제 안내). 운영자 2026-12-23: 스타리아 33,000 / 스프린터 55,000. 서버 tour-price.js 도 같은 칸을 읽는다.
+export const OVERTIME_HOURLY_KRW: Record<string, number> = {
+  staria:   _staria.metro_charter.overtime_hourly,
+  staria_9: _staria9.metro_charter.overtime_hourly,
+  sprinter: _sprinter.metro_charter.overtime_hourly,
+};
+
 export const VEHICLE_TYPES = {
   staria: {
     name: { ko: _staria.name_ko, en: _staria.name_en, ja: _staria.name_ja, zh: _staria.name_zh },

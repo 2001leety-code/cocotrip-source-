@@ -46,8 +46,11 @@ const lookupOk = (over: Record<string, any> = {}) => reply(200, { ok: true, data
 
 const calls = (path: string) => manageFetchMock.mock.calls.filter(([p]) => p === path);
 
+// 확인 창을 열 때 최신 상태를 조용히 한 번 더 읽는다(다른 기기에서 날짜를 바꿨을 수 있다) — 그 응답까지 순서대로 넣는다.
 async function openAndConfirm() {
+  const before = calls('/api/booking-manage').length;
   fireEvent.click(await screen.findByRole('button', { name: copy.bmCancelCta }));
+  await waitFor(() => expect(calls('/api/booking-manage')).toHaveLength(before + 1));
   fireEvent.click(await screen.findByRole('button', { name: copy.bmConfirmCta }));
 }
 
@@ -132,20 +135,22 @@ describe('/booking/manage', () => {
   it('cancel 409 → reloads the latest status and shows the conflict notice (not the error screen)', async () => {
     manageFetchMock
       .mockResolvedValueOnce(lookupOk())
+      .mockResolvedValueOnce(lookupOk())
       .mockResolvedValueOnce(reply(409, { ok: false, code: 'NO_REFUND', error: 'closed' }))
       .mockResolvedValueOnce(lookupOk({ canRefund: false, refundPercent: 0 }));
     renderPage();
     await openAndConfirm();
     expect(await screen.findByText(copy.bmCancelConflict)).toBeTruthy();
-    expect(calls('/api/booking-manage')).toHaveLength(2);
+    expect(calls('/api/booking-manage')).toHaveLength(3);
     expect(calls('/api/cancelBooking')).toHaveLength(1);
-    expect(calls('/api/cancelBooking')[0][1]).toEqual({ manageToken: 'TOKEN-1', body: { bookingID: 'ORD-1', reason: '' } });
+    expect(calls('/api/cancelBooking')[0][1]).toEqual({ manageToken: 'TOKEN-1', body: { bookingID: 'ORD-1', tourDate: '2099-12-31', reason: '' } });
     expect(screen.queryByText(copy.bmResultError)).toBeNull();
     expect(screen.queryByRole('button', { name: copy.bmCancelCta })).toBeNull();
   });
 
   it('cancel 5xx → error screen; "check again" retries the lookup only (no second cancel)', async () => {
     manageFetchMock
+      .mockResolvedValueOnce(lookupOk())
       .mockResolvedValueOnce(lookupOk())
       .mockResolvedValueOnce(reply(500, { ok: false, code: 'INTERNAL_ERROR' }))
       .mockResolvedValueOnce(lookupOk({ status: 'CANCELED', canRefund: false }));
@@ -154,7 +159,7 @@ describe('/booking/manage', () => {
     fireEvent.click(await screen.findByRole('button', { name: copy.bmRetryLookup }));
     expect(await screen.findByText(copy.bmStatusCanceled)).toBeTruthy();
     expect(calls('/api/cancelBooking')).toHaveLength(1);
-    expect(calls('/api/booking-manage')).toHaveLength(2);
+    expect(calls('/api/booking-manage')).toHaveLength(3);
   });
 
   it('network failure on the first lookup → error screen with "check again"', async () => {
@@ -165,18 +170,42 @@ describe('/booking/manage', () => {
   });
 
   it('202 → pending message; 401 → invalid link', async () => {
-    manageFetchMock.mockResolvedValueOnce(lookupOk()).mockResolvedValueOnce(reply(202, { ok: false, code: 'REFUND_PENDING_VERIFICATION' }));
+    manageFetchMock.mockResolvedValueOnce(lookupOk()).mockResolvedValueOnce(lookupOk()).mockResolvedValueOnce(reply(202, { ok: false, code: 'REFUND_PENDING_VERIFICATION' }));
     renderPage();
     await openAndConfirm();
     expect(await screen.findByText(copy.bmResultPending)).toBeTruthy();
 
     cleanup();
     manageFetchMock.mockReset();
-    manageFetchMock.mockResolvedValueOnce(lookupOk()).mockResolvedValueOnce(reply(401, { ok: false, code: 'AUTH_REQUIRED' }));
+    manageFetchMock.mockResolvedValueOnce(lookupOk()).mockResolvedValueOnce(lookupOk()).mockResolvedValueOnce(reply(401, { ok: false, code: 'AUTH_REQUIRED' }));
     renderPage();
     await openAndConfirm();
     await waitFor(() => expect(screen.getByText(copy.bmInvalid)).toBeTruthy());
-    expect(calls('/api/booking-manage')).toHaveLength(1);
+    expect(calls('/api/booking-manage')).toHaveLength(2);
+  });
+
+  it('date changed on another device: opening the cancel dialog shows the latest refund, not the old 100%', async () => {
+    manageFetchMock.mockResolvedValueOnce(lookupOk()).mockResolvedValueOnce(lookupOk({ canRefund: false, refundPercent: 0 }));
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: copy.bmCancelCta }));
+    await waitFor(() => expect(screen.queryByText(copy.bmConfirmBody.replace('{percent}', '100'))).toBeNull());
+    expect((screen.getByRole('button', { name: copy.bmConfirmCta }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('date changed on another device: the old link no longer works → the invalid-link message instead of the refund promise', async () => {
+    manageFetchMock.mockResolvedValueOnce(lookupOk()).mockResolvedValueOnce(reply(401, { ok: false, code: 'AUTH_REQUIRED' }));
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: copy.bmCancelCta }));
+    expect(await screen.findByText(copy.bmInvalid)).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(calls('/api/cancelBooking')).toHaveLength(0);
+  });
+
+  it('the quiet re-check fails → the dialog stays as it was (the server decides on the cancel)', async () => {
+    manageFetchMock.mockResolvedValueOnce(lookupOk()).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(reply(200, { ok: true }));
+    renderPage();
+    await openAndConfirm();
+    expect(await screen.findByText(copy.bmResultCanceled)).toBeTruthy();
   });
 });
 
