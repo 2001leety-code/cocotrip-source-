@@ -144,16 +144,16 @@ const FOOD_TALK = new RegExp([
   '먹|음식|맛집|식당|점심|저녁 ?식사|별미|미식|간식|분식|요리|만두|국수|찌개|구이|튀김|국밥',
   '돼지|고기|한우|닭|치킨|치맥|횟집|생선|모둠회|물회|육회|해산물|해물|새우|오징어|문어|낙지|전복|게장|대게|장어|족발|순대|곱창|막창|삼겹|갈비|어묵|멸치|육수|설렁탕|냉면|(?:^|[\\s/·,])회(?=[\\s/·,]|$)',
   // 위 표(DIET_BLOCKED_DISHES)의 음식과 흔한 국물·면·술 — 시험이 표의 모든 음식 이름을 네 언어로 확인한다.
-  '\\b(?:tteokbokki|ddeokbokki|ramyeon|ramyun|naengmyeon|milmyeon|jjajangmyeon|kalguksu|gukbap|sundubu|\\w*jjigae|galbitang|seolleongtang|gomtang|maeuntang|eomuk|odeng|gimbap|kimbap|bibimbap|hotteok|buldak|hot ?dogs?|tuna|jerky|beers?|soju|makgeolli|wines?|pubs?)\\b',
-  '떡볶이|라면|밀면|쫄면|칼국수|짜장|불닭|보쌈|김밥|비빔밥|호떡|순댓국|전골|핫도그|광어|참치|육포|[삼곰설감매갈]\\S{0,2}탕|맥주|소주|막걸리|와인|술집',
-  'ラーメン|ラーミョン|サムゲタン|カムジャタン|ソルロンタン|トッポッキ|トッポギ|チゲ|クッパ|キンパ|ビビンバ|ホットク|ホットドッグ|ブルダック|ボッサム|ポッサム|スープ|鍋|餅|ビール|焼酎|マッコリ|ワイン|居酒屋',
-  '泡面|拉面|冷面|汤面|火鸡面|炸酱面|年糕|汤|锅|排骨|热狗|豆腐|拌饭|啤酒|烧酒|米酒',
+  '\\b(?:tteokbokki|ddeokbokki|ramyeon|ramyun|naengmyeon|milmyeon|j?jajangmyeon|breads?|bakery|pastr(?:y|ies)|ice ?cream|kalguksu|gukbap|sundubu|\\w*jjigae|galbitang|seolleongtang|gomtang|maeuntang|eomuk|odeng|gimbap|kimbap|bibimbap|hotteok|buldak|hot ?dogs?|tuna|jerky|beers?|soju|makgeolli|wines?|pubs?)\\b',
+  '떡볶이|라면|밀면|쫄면|칼국수|짜장|불닭|보쌈|김밥|비빔밥|호떡|순댓국|전골|핫도그|광어|참치|육포|[삼곰설감매갈]\\S{0,2}탕|맥주|소주|막걸리|와인|술집|포장마차|푸드코트|빵|아이스크림',
+  'ラーメン|ラーミョン|サムゲタン|カムジャタン|ソルロンタン|トッポッキ|トッポギ|チゲ|クッパ|キンパ|ビビンバ|ホットク|ホットドッグ|ブルダック|ボッサム|ポッサム|スープ|鍋|餅|ビール|焼酎|マッコリ|ワイン|居酒屋|チャジャンミョン|フードコート|揚げ|パン(?!ダ)|アイス',
+  '泡面|拉面|冷面|汤面|火鸡面|炸酱面|年糕|汤|锅|排骨|热狗|豆腐|拌饭|啤酒|烧酒|米酒|面包|冰淇淋',
   '食べ|食事|食堂|グルメ|料理|屋台|レストラン|ランチ|ディナー|おやつ|焼き|麺|美食|小吃|餐|吃|特色菜|烤|炸|火锅|面馆',
   '肉|豚|和牛|韓牛|韩牛|鶏|魚|刺身|寿司|海鮮|海老|蟹|うなぎ|ウナギ|アワビ|チキン|チメク|ユッケ|スンデ|チョッパル|プルコギ|カルビ|サムギョプサル|ハヌ(?!ル)',
   '猪|鸡|雞|鱼|海鲜|虾|鱿|鳗|鲍|牡蛎|牛骨|牛杂|血肠',
 ].join('|'), 'i');
-// 皮肉(비꼼)·筋肉(근육)·海豚(돌고래)은 음식이 아니다.
-const talksAboutFood = (text) => FOOD_TALK.test(text.replace(/皮肉|筋肉|海豚/g, ''));
+// 음식이 아닌데 걸리는 말: 皮肉(비꼼)·筋肉(근육)·海豚(돌고래)·ジャパン·野餐(소풍)·餐具(그릇)·名汤(온천)·먹이·먹구름.
+const talksAboutFood = (text) => FOOD_TALK.test(text.replace(/皮肉|筋肉|海豚|ジャパン|野餐|餐具|名汤|먹이|먹구름/g, ''));
 const SENTENCES = /[^.!?。！？\n]*(?:[.!?](?!\s|$)[^.!?。！？\n]*)*(?:[.!?。！？\n]+\s*|$)/g;
 /** @param {string} text @returns {string} 음식 이야기를 뺀 나머지 문장 */
 const withoutFoodTalk = (text) => (text.match(SENTENCES) || []).filter((part) => part && !talksAboutFood(part)).join('').trim();

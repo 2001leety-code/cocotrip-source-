@@ -137,7 +137,7 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
     readdirSync(dir).filter((f) => f.endsWith('.json')).forEach((f) => walk(JSON.parse(readFileSync(`${dir}/${f}`, 'utf8'))));
     expect(stops.length).toBeGreaterThan(100);
     const left = stops.filter((s) => s.category !== 'food').flatMap((s) => Object.entries(s.tips_i18n).map(([lang, tip]) => (stopForDiets({ category: s.category, name: s.name, tip }, ['Vegan'], lang) as any).tip))
-      .filter((tip) => /pork|chicken|sashimi|seafood|beef|dakgangjeong|돼지|닭강정|순대|(^| )회 |黒豚|刺身|スンデ|猪肉|海鲜|生鱼片|炸鸡|ramen|라면|맥주|ラーメン|ビール|泡面|啤酒/i.test(tip || ''));
+      .filter((tip) => /pork|chicken|sashimi|seafood|beef|dakgangjeong|돼지|닭강정|순대|(^| )회 |黒豚|刺身|スンデ|猪肉|海鲜|生鱼片|炸鸡|ramen|라면|맥주|ラーメン|ビール|泡面|啤酒|ニラパン|아이스크림|ice cream|アイス|冰淇淋|황남빵|皇南パン|黄南面包/i.test(tip || ''));
     expect(left).toEqual([]);
   });
 
@@ -161,11 +161,12 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
     const plan = { input: { dietaryRestrictions: ['Halal'] }, itinerary: { departure_guide: { airport: 'ICN', last_minute_shopping: 'Grab beef jerky at duty free. K-beauty near gate 28.' }, days: [] } };
     expect(itineraryForGuest(plan, 'en').departure_guide).toEqual({ airport: 'ICN', last_minute_shopping: 'K-beauty near gate 28.' });
     expect(plan.itinerary.departure_guide.last_minute_shopping).toContain('beef');
+    expect(readFileSync('src/pages/PlanDetailPage/components/OutroSlide.tsx', 'utf8')).toMatch(/itineraryForGuest\(plan, language\)/);
     expect(readFileSync('api/_ai_core/geminiPipeline.js', 'utf8')).toMatch(/'itinerary\.days': itineraryForGuest\(/);
   });
 
   it('비꼼(皮肉)과 돌고래(海豚)는 음식이 아니라 남긴다', () => {
-    for (const tip of ['歴史の皮肉。', '展有海豚标本。']) expect(stopForDiets({ category: 'culture', name: '합성박물관', tip }, ['Vegan'], 'ja').tip).toBe(tip);
+    for (const tip of ['歴史の皮肉。', '展有海豚标本。', '适合野餐。', '韩国名汤。', '양 먹이 주기.', 'ジャパンのパンダ。']) expect(stopForDiets({ category: 'culture', name: '합성박물관', tip }, ['Vegan'], 'ja').tip).toBe(tip);
   });
 
   // 제목은 낱말로 고르지 않는다 — "Hanwoo" 가 소고기인 줄 목록이 몰라 옛 비건 일정의 제목과 PDF 에 저녁 추천으로 남았다.

@@ -23,6 +23,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 import type { PlanDocument } from '../types';
 import { getPlanDetailDict } from '../types';
 import { getOutroExtras } from '../lib/buildSlides';
+import { itineraryForGuest } from '../../../../api/_shared/diet-dishes.js';
 
 type BudgetTableProps = ComponentProps<typeof BudgetTable>;
 
@@ -71,7 +72,8 @@ export function OutroSlide({ plan, planId, token, isPdfGenerating, isTranslating
     }
   };
 
-  const it = plan.itinerary || {};
+  // 식이 손님: 출국 쇼핑 안내에서도 음식 이야기를 뺀다(PDF·공개 보기와 같은 문).
+  const it = itineraryForGuest(plan, language) || {};
   const budget = it.daily_budget_summary || [];
   const departure = it.departure_guide;
   const input = plan.input || {};
