@@ -62,7 +62,7 @@ it('charter cart: two pickup times on the same day survive create â†’ capture â†
   const items = ['18:00', '18:30'].map((pickupTime, i) => ({
     id: `demo-${i}`,
     displayName: 'Test vehicle',
-    priceKRW: 169760,
+    priceKRW: 177200,
     booking: {
       productType: 'airport_seoul_central', passengers: 2, vehicle: 'staria_9',
       dateStart: '2099-06-15', dateEnd: '2099-06-15', pickupTime,
@@ -75,9 +75,9 @@ it('charter cart: two pickup times on the same day survive create â†’ capture â†
   const snapshot = state.db.__get('cart_orders/' + ORDER);
   expect(snapshot.lines[0].booking.pickupTime).toBe('18:00');
   expect(snapshot.lines[1].booking.pickupTime).toBe('18:30');
-  expect(snapshot.lines[0].amountKRW).toBe(169760);
-  expect(snapshot.lines[1].amountKRW).toBe(169760);
-  expect(snapshot.usdAmount).toBe('252.00');
+  expect(snapshot.lines[0].amountKRW).toBe(177200);
+  expect(snapshot.lines[1].amountKRW).toBe(177200);
+  expect(snapshot.usdAmount).toBe('262.00');
 
   const captured = await call(captureCartOrder, { orderID: ORDER });
   expect(captured.status).toBe(200);

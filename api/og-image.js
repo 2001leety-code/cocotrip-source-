@@ -9,16 +9,17 @@
  */
 import { ImageResponse } from '@vercel/og';
 import { initAdminDb } from './_shared/firebase-admin.js';
+import { projectPublicPlan } from './_shared/public-plan-projection.js';
 
 // ── firebase-admin 초기화 (api/_shared/firebase-admin.js 재사용) ────────
 const adminDb = initAdminDb('og-image');
 
 // ── OG 타이틀 다국어 템플릿 ──────────────────────────────────────────────
 const OG_TITLES = {
-  ko: (area, days) => `${area} ${days}일 여행 플랜`,
-  en: (area, days) => `${area} ${days}-Day Trip Plan`,
-  ja: (area, days) => `${area} ${days}日間旅行プラン`,
-  zh: (area, days) => `${area} ${days}天旅行计划`,
+  ko: (days) => `${days}일 여행 플랜`,
+  en: (days) => `${days}-Day Trip Plan`,
+  ja: (days) => `${days}日間旅行プラン`,
+  zh: (days) => `${days}天旅行计划`,
 };
 
 const DEFAULT_OG_IMAGE = 'https://cocotripkr.com/share-seoul-palace.jpg';
@@ -49,14 +50,13 @@ export default async function handler(req, res) {
 
     // ── PII 화이트리스트 (수정 2 강제) ─────────────────────────────────
     const safePlan = {
-      tour_title: plan.itinerary?.tour_title || 'Korea Trip',
-      area: plan.input?.area || 'Korea',
+      tour_title: projectPublicPlan(plan, { language: lang }).itinerary?.tour_title || 'Korea Trip', // 공개 화면과 같은 제목(도시와 날짜)
       days: plan.itinerary?.days?.length || 0,
     };
     // safePlan 외 필드는 아래 ImageResponse에서 절대 사용 금지
 
     const titleFn = OG_TITLES[lang] || OG_TITLES.en;
-    const subtitle = titleFn(safePlan.area, safePlan.days);
+    const subtitle = titleFn(safePlan.days);
 
     // ── 1200×630 이미지 생성 ────────────────────────────────────────────
     const imageResponse = new ImageResponse(

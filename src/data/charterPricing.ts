@@ -283,6 +283,8 @@ export const SERVICE_CONFIG = spec.service_config;
 export const AIRPORTS_CATALOG = spec.airports;
 export const CITIES_CATALOG = spec.cities;
 export const DISTANCE_MATRIX = spec.distance_matrix;
+/** api/_shared/far-fare.js 에 넘길 부분만 — spec 을 통째로 넘기면 안 쓰는 표까지 첫 화면 묶음에 들어간다. */
+export const FARE_SPEC = { distance_matrix: spec.distance_matrix };
 export const ATTRACTION_FEES = spec.attraction_fees;
 export const PRICING_SPEC_VERSION = spec.version;
 

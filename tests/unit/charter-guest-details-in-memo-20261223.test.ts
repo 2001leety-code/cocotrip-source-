@@ -139,8 +139,8 @@ describe('장바구니 메모도 같은 조각', () => {
 
 describe('이어하기 저장본', () => {
   it('비행기 도착 시각도 남기지 않는다(같은 기기의 다음 손님에게 보인다)', () => {
-    const kept = JSON.stringify(charterDraft(AIRPORT, null, 5).state);
-    expect(JSON.stringify(charterDraft({ ...AIRPORT, flightArrivalFor: 'ZZ777' }, null, 5))).not.toContain('ZZ777');
+    const kept = JSON.stringify(charterDraft(AIRPORT, 5).state);
+    expect(JSON.stringify(charterDraft({ ...AIRPORT, flightArrivalFor: 'ZZ777' }, 5))).not.toContain('ZZ777');
     expect(kept).not.toMatch(/09:15|ZZ001|Fixture|1000000000/);
     expect(kept).toContain('seoul-central');
   });
@@ -149,30 +149,30 @@ describe('이어하기 저장본', () => {
 describe('저장본의 터미널', () => {
   it('손님이 고른 터미널은 남기고, 조회가 고른 터미널은 편명과 함께 뺀다', () => {
     const picked = { ...AIRPORT, airport: { flightNumber: 'ZZ001', terminal: 'T2' as const } };
-    expect(charterDraft(picked, null, 5).state.airport?.terminal).toBe('T2');
-    expect(charterDraft({ ...picked, airport: { ...picked.airport, terminalLookedUp: true } }, null, 5).state.airport?.terminal).toBeUndefined();
+    expect(charterDraft(picked, 5).state.airport?.terminal).toBe('T2');
+    expect(charterDraft({ ...picked, airport: { ...picked.airport, terminalLookedUp: true } }, 5).state.airport?.terminal).toBeUndefined();
     // 조회했지만 손님이 고른 것
-    expect(charterDraft({ ...picked, airport: { ...picked.airport, arrival: { lookedUp: true, terminal: 'T1' } } }, null, 5).state.airport?.terminal).toBe('T2');
+    expect(charterDraft({ ...picked, airport: { ...picked.airport, arrival: { lookedUp: true, terminal: 'T1' } } }, 5).state.airport?.terminal).toBe('T2');
   });
 });
 
 describe('옛 저장본의 픽업 시각', () => {
   it('startTime 에만 있으면 결제 단추가 읽는 칸으로 옮기고, 둘 다 있으면 픽업 시각을 따른다', () => {
     const old = { ...AIRPORT, pickupTime: undefined, startTime: '19:30' };
-    expect(charterDraft(old, null, 5).state).toMatchObject({ pickupTime: '19:30', options: { night: true } });
-    expect(charterDraft({ ...old, pickupTime: '10:30' }, null, 5).state.pickupTime).toBe('10:30');
-    expect(charterDraft(old, null, 5).state.startTime).toBeUndefined();
-    expect(charterDraft({ ...old, startTime: '9:30' }, null, 5).state.pickupTime).toBeUndefined();
+    expect(charterDraft(old, 5).state).toMatchObject({ pickupTime: '19:30', options: { night: true } });
+    expect(charterDraft({ ...old, pickupTime: '10:30' }, 5).state.pickupTime).toBe('10:30');
+    expect(charterDraft(old, 5).state.startTime).toBeUndefined();
+    expect(charterDraft({ ...old, startTime: '9:30' }, 5).state.pickupTime).toBeUndefined();
   });
 });
 
 describe('옛 저장본의 직접 적은 숙소', () => {
   it('글이 빠지므로 숙소 위치를 다시 고르게 한다', () => {
     const old = { ...MULTI, lodgingLocation: 'custom' as const, lodgingCustom: 'Fixture Hotel' };
-    const kept = charterDraft(old, null, 5).state;
+    const kept = charterDraft(old, 5).state;
     expect(kept.lodgingLocation).toBeUndefined();
     expect(charterStep5Missing({ ...MULTI, lodgingLocation: kept.lodgingLocation }, true)).toEqual(['lodging']);
-    expect(charterDraft(MULTI, null, 5).state.lodgingLocation).toBe('local');
+    expect(charterDraft(MULTI, 5).state.lodgingLocation).toBe('local');
   });
 });
 
