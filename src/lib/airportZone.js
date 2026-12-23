@@ -35,13 +35,16 @@ const cityOf = (place) => find(OTHER_ZONES.filter(([zone]) => zone !== 'pyeongch
 
 const airportCode = (airport) => (/^[A-Za-z]{3}/.exec(String(airport || '').trim()) || [''])[0].toUpperCase();
 const find = (zones, place) => zones.find(([, words]) => words.test(place))?.[0] ?? null;
-/** The planner's own area keys (WizardForm/zoneData.ts), sent when the guest has no hotel yet. They mean one place each. */
+/** The planner's own area keys (WizardForm/zoneData.ts), sent when the guest has no hotel yet, and the same single word typed by a guest. */
 const PLAN_AREAS = {
   myeongdong: 'seoul-central', hongdae: 'seoul-central', itaewon: 'seoul-central', jongno: 'seoul-central',
   gangnam: 'seoul-gangnam', jamsil: 'seoul-gangnam',
   haeundae: 'busan', gwangalli: 'busan', seomyeon: 'busan', nampo: 'busan',
 };
-const planArea = (place) => (Object.hasOwn(PLAN_AREAS, place) ? PLAN_AREAS[place] : null);
+const planArea = (place) => {
+  const word = place.trim().toLowerCase();
+  return Object.hasOwn(PLAN_AREAS, word) ? PLAN_AREAS[word] : null;
+};
 
 /**
  * The text itself must say Seoul, or name one of those districts. 명동, 강남 or 용산 alone is not enough: many cities

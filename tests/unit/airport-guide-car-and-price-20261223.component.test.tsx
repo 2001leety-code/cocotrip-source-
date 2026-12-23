@@ -107,7 +107,7 @@ describe('airport guide: amount and minutes of the real leg only', () => {
       expect(isIncheonToSeoul({ airport: 'ICN', lodging }), lodging).toBe(false);
     }
     for (const lodging of ['명동', 'L7 Myeongdong', '原州 明洞', '홍대입구역']) expect(airportPriceZone({ airport: 'ICN', lodging }), lodging).toBeNull();
-    for (const lodging of ['서울 명동', '롯데호텔 명동, 서울', 'L7 Myeongdong, Jung-gu, Seoul', '首尔 明洞', 'ソウル 明洞ホテル', 'myeongdong', 'jongno', '종로구 평창문화로', '钟路区 平昌洞 123', '서울 종로구 평창동']) expect(airportPriceZone({ airport: 'ICN', lodging }), lodging).toBe('seoul-central');
+    for (const lodging of ['서울 명동', '롯데호텔 명동, 서울', 'L7 Myeongdong, Jung-gu, Seoul', '首尔 明洞', 'ソウル 明洞ホテル', 'myeongdong', 'Myeongdong ', 'jongno', '종로구 평창문화로', '钟路区 平昌洞 123', '서울 종로구 평창동']) expect(airportPriceZone({ airport: 'ICN', lodging }), lodging).toBe('seoul-central');
     expect(airportPriceZone({ airport: 'PUS', lodging: 'haeundae' })).toBe('busan-metro');
     expect(isIncheonToSeoul({ airport: 'ICN', lodging: 'gangnam' })).toBe(true);
     expect(airportPriceZone({ airport: 'ICN', lodging: '강남구 테헤란로 152' })).toBe('seoul-gangnam');
