@@ -236,7 +236,7 @@ describe('여러 날 차터의 가이드 = 하루 300,000원 × 일수 (2026-12-
     expect(resolveLineItemKrw(spec, { ...TRIP, options: ALL_OPTS }, on)).toBe(4_262_500);
   });
   it('화면과 서버가 같은 일수와 같은 값을 센다', () => {
-    for (const [endDate, days] of [['2099-09-02', 2], ['2099-09-06', 6], ['2099-10-30', 30], ['', 1], ['2099-08-30', 1]] as const) {
+    for (const [endDate, days] of [['2099-09-02', 2], ['2099-09-06', 6], ['2099-09-30', 30], ['', 1], ['2099-08-30', 1]] as const) {
       const shown = charterTripDays({ startDate: '2099-09-01', endDate });
       expect(shown, endDate).toBe(days);
       expect(charterGuideDays('charter_multiday', shown)).toBe(days);

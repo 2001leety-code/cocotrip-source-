@@ -47,10 +47,13 @@ export function withDerivedNight(
   return { ...base, night: derived };
 }
 
-/** 여러 날 차터의 일수(첫날·마지막 날 포함, 1~30) — 가이드 값을 이만큼 곱한다. 날짜를 덜 골랐으면 하루. 서버 charterGuideDays 와 같은 범위. */
+/** 온라인으로 값을 내는 가장 긴 차터. 서버는 30일까지만 센다 → 더 길면 화면도 값을 내지 않고 상담으로 보낸다. */
+export const MAX_CHARTER_DAYS = 30;
+
+/** 여러 날 차터의 일수(첫날·마지막 날 포함) — 화면의 모든 계산이 이 함수로 센다. 날짜를 덜 골랐으면 하루. */
 export function charterTripDays(state: Pick<WizardState, 'startDate' | 'endDate'>): number {
   const nights = Math.round((new Date(state.endDate || '').getTime() - new Date(state.startDate || '').getTime()) / 86_400_000);
-  return Math.min(30, Math.max(1, (nights || 0) + 1));
+  return Math.max(1, (nights || 0) + 1);
 }
 
 /** 옵션·야간할증 KRW — 야간할증 기준액 = coreKrw(코어 상품가)만. 서버 charterExtrasKrw 미러. */

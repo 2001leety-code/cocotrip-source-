@@ -16,6 +16,7 @@ import { getRuntimeFlags } from './_shared/runtime-flags.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { isClosedDay } from './_shared/closed-days.js';
 import { computeCartTotalKrw, resolveLineItemKrw } from './_shared/resolve-line-item.js';
+import { cartPriceChanged } from './_shared/cart-price-check.js';
 import { acquireSlotLock, releaseSlotLock, readSlotFields, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
 import { toMinorUnits } from './_shared/paypal-capture-verify.js';
 import { findUnfinishedCheckout, newCheckoutCapability, checkoutCookie, verifyBearerUid } from './_shared/payment-fulfillment-recovery.js';
@@ -219,6 +220,12 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify(_err('Cart amounts are invalid', 'INVALID_LINE_AMOUNT')));
     }
     const usdAmount = (totalMinor / 100).toFixed(2);
+    // 담아 둔 뒤 값이 바뀐 상품이 있으면 주문을 만들지 않고 새 값을 돌려준다 — 화면이 보여 주고 다시 확인받는다.
+    if (cartPriceChanged(lineUsdAmounts, body.shownLineUSD)) {
+      await releaseAcquiredSlotLocks('PRICE_CHANGED');
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify({ ..._err('A price changed after it was added to the cart. Please check the new total.', 'PRICE_CHANGED'), lineUSD: lineUsdAmounts }));
+    }
 
     const isSandbox = resolveIsSandbox();
     console.log(`[createCartOrder] mode: ${isSandbox ? 'SANDBOX' : 'LIVE'} | lines:`, computed.lines.length, '| KRW:', computed.totalKRW);

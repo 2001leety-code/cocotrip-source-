@@ -178,6 +178,29 @@ it('applies a private session modifier before the pickup-time surcharge, like si
   expect(created.json.data.usdAmount).toBe('323.00');
 });
 
+it('stops when a price changed after the item was added, gives the seats back, and sells at the price shown next', async () => {
+  await state.db.doc('tours/tour-seoul-city').set({
+    maxPax: 2, slots: [{ id: 'late', is_active: true, capacity: 2, price_modifier_krw: 13500 }],
+  });
+  const items = [item('same'), { ...item('late'), booking: { ...item('late').booking, pickupTime: '23:00',
+    tourId: 'tour-seoul-city', tourSlotId: 'late', bookingDate: '2030-01-05', slotCapacity: 2 } }];
+  const stopped = await call(createCartOrder, { items, shownLineUSD: [259, 300] });
+  expect(stopped.status).toBe(409);
+  expect(stopped.json).toMatchObject({ ok: false, code: 'PRICE_CHANGED', lineUSD: ['259.00', '323.00'] });
+  expect(state.calls).toEqual([]);
+
+  const created = await call(createCartOrder, { items, shownLineUSD: [259, 323] });
+  expect(created.status, JSON.stringify(created.json)).toBe(200);
+  expect(created.json.data.usdAmount).toBe('582.00');
+});
+
+it('compares only the prices the screen could show', async () => {
+  expect((await call(createCartOrder, { items: [item('a')], shownLineUSD: [null] })).status).toBe(200);
+  for (const shown of ['x', 0, 258.99]) {
+    expect((await call(createCartOrder, { items: [item('a')], shownLineUSD: [shown] })).json.code, String(shown)).toBe('PRICE_CHANGED');
+  }
+});
+
 it('blocks an unavailable slot store before creating a PayPal order', async () => {
   state.db = null;
   const selected = { ...item('selected'), booking: { ...item('selected').booking,
