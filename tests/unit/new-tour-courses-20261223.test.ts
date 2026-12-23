@@ -11,6 +11,7 @@ import { SLOT_REJECT_LABELS } from '../../src/lib/tourSlotBooking';
 import { TOURS, getTourPriceKRW, getTourProductType } from '../../src/data/tours';
 import { checkAvailability } from '../../src/data/tour-availability';
 import { isKoglType1Photo } from '../../src/lib/koglPhotos';
+import { formatFeeRange } from '../../src/lib/tourFeeRange';
 import { SUPPORT_MANUAL } from '../../api/_shared/support-manual.js';
 import { MANUAL_JA_ZH } from '../../api/_shared/support-manual-ja-zh.js';
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
@@ -164,4 +165,11 @@ it('AI 응대 매뉴얼이 서울 출발 경주와 부산 출발 경주를 섞�
   expect(koEn16).toContain('does not go to Seokguram');
   expect(ja16).toContain('石窟庵には行きません');
   expect(zh16).toContain('不去石窟庵');
+});
+
+it('주말이 더 비싼 눈썰매장은 두 요금을 다 보여 준다 (소노호텔앤리조트 요금표 2026-12-24 확인)', () => {
+  const snow = TOURS.find((t) => t.id === 'tour-winter-snow')!.stops![0];
+  expect(formatFeeRange(snow.entry_fee_krw!, snow.entry_fee_max_krw)).toBe('₩43,000~48,000');
+  expect(snow.tip!.ko).toContain('48,000원');
+  expect(formatFeeRange(3000)).toBe('₩3,000');
 });

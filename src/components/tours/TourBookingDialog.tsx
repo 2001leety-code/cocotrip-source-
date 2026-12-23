@@ -28,6 +28,7 @@ import { CartAddButton } from '@/components/CartButton';
 import { BookingInfoForm } from '@/components/booking/BookingInfoForm';
 import { guardianMemoLine, type GuardianConsent } from '@/lib/guardianConsent';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
+import { formatFeeRange } from '@/lib/tourFeeRange';
 import { FEATURE_TOUR_BOOKING_MINIMAL, isTourStep2Complete, computeTourBookingTotalKRW, clampHanbokCount } from './tourBookingValidation';
 import { SlotPicker } from '@/components/tours/SlotPicker';
 import { resolveSlotCapacity, tourSlotBody } from '@/lib/tourSlotBooking';
@@ -378,8 +379,9 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
   // batch 9 fix (B9-5): 투어별 stops 입장료 합산 → attraction_pass addon 가격 동적 override.
   // 마진 0 정책: tour.stops[].entry_fee_krw 합계를 그대로 사용. 합계가 0 이면 옵션 미노출.
   const tourAdmissionTotal = useMemo(() => {
-    return tour.stops?.reduce((sum, s) => sum + (s.entry_fee_krw ?? 0), 0) ?? 0;
+    return tour.stops?.reduce((sum, s) => sum + (s.entry_fee_krw || 0), 0) || 0;
   }, [tour.stops]);
+  const tourAdmissionMax = (tour.stops || []).reduce((sum, s) => sum + (s.entry_fee_max_krw || s.entry_fee_krw || 0), 0);
   const dynamicAddons: AddonItem[] = useMemo(() => {
     return ADDONS.map(a =>
       a.id === 'attraction_pass' ? { ...a, priceKRW: tourAdmissionTotal } : a
@@ -759,7 +761,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                       <span className="text-[12px] text-white/75 truncate">{a.labels[language] || a.labels.en}</span>
                     </div>
                     <span className="text-[11px] font-bold text-white/55 shrink-0">
-                      ₩{a.priceKRW.toLocaleString('ko-KR')}{unitLabel}
+                      {formatFeeRange(a.priceKRW, a.id === 'attraction_pass' ? tourAdmissionMax : undefined)}{unitLabel}
                     </span>
                   </button>
                 );

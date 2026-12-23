@@ -143,6 +143,8 @@ export type TourStop = {
   description: I18nString;
   /** 입장료 (KRW). 0 또는 생략 시 무료. */
   entry_fee_krw?: number;
+  /** 주말·공휴일이 더 비싼 곳의 비싼 값 (KRW). 있으면 두 값을 다 보여 준다. */
+  entry_fee_max_krw?: number;
   /** 현지 팁 — 추천 메뉴, 포토 스팟, 시간대 주의 등 */
   tip?: I18nString;
   /** 네이버 지도 직링크 (없으면 PlanDetailPage 패턴으로 자동 생성 가능) */
@@ -1624,7 +1626,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
     { time: '11:40', name: { ko: '비발디파크 스노위랜드', en: 'Vivaldi Park Snowyland', ja: 'ビバルディパーク・スノーウィーランド', zh: '维瓦尔第公园Snowyland' }, stay_min: 240,
     lat: 37.6450, lng: 127.6830,
       description: { ko: '눈썰매장과 눈놀이터가 있는 눈 테마파크입니다. 이 시간 안에 점심도 여기서 드십니다.', en: 'A snow theme park with sledding slopes and snow play areas. You also have lunch here within this time.', ja: '雪そりのコースと雪遊び場がある雪のテーマパーク。この時間内にランチもここでとります。', zh: '有雪橇道和玩雪区的冰雪主题公园。午餐也在这段时间内在这里用。' },
-      entry_fee_krw: 43000, tip: { ko: '주중 43,000원, 주말과 공휴일 48,000원(2026년 12월 기준)입니다. 방수 장갑을 꼭 챙기세요.', en: '₩43,000 on weekdays and ₩48,000 on weekends and holidays (December 2026). Bring waterproof gloves.', ja: '平日43,000ウォン、週末・祝日48,000ウォン（2026年12月時点）。防水手袋をお忘れなく。', zh: '平日43,000韩元，周末及节假日48,000韩元（2026年12月）。请带好防水手套。' } },
+      entry_fee_krw: 43000, entry_fee_max_krw: 48000, tip: { ko: '주중 43,000원, 주말과 공휴일 48,000원(2026년 12월 기준)입니다. 방수 장갑을 꼭 챙기세요.', en: '₩43,000 on weekdays and ₩48,000 on weekends and holidays (December 2026). Bring waterproof gloves.', ja: '平日43,000ウォン、週末・祝日48,000ウォン（2026年12月時点）。防水手袋をお忘れなく。', zh: '平日43,000韩元，周末及节假日48,000韩元（2026年12月）。请带好防水手套。' } },
     { time: '17:00', name: { ko: '아침고요수목원 별빛정원', en: 'Garden of Morning Calm', ja: '朝静樹木園', zh: '晨静树木园' }, stay_min: 90,
     lat: 37.7437, lng: 127.3526,
       description: { ko: '오후 5시에 불이 켜지면 산속 정원 전체가 색색의 빛으로 바뀝니다.', en: 'The lights come on at 5 PM and the whole mountain garden fills with color.', ja: '17時に明かりが灯ると、山あいの庭園全体が色とりどりの光に包まれます。', zh: '17:00亮灯后，整座山间庭园被五彩灯光点亮。' },
