@@ -35,7 +35,7 @@ import { resolveProductType } from './resolveProductType';
 import {
   getCutoffHours, isPastCutoff, earliestPickupTimeToday, todayKstISO,
 } from '@/lib/bookingCutoff';
-import { closedDayNote, isClosedDay } from '../../../api/_shared/closed-days.js';
+import { accessNote, closedDayNote, isClosedDay } from '../../../api/_shared/closed-days.js';
 
 /**
  * batch 9 (B9-19) + B-5/B-8 (2026-05-10 prod 검증):
@@ -145,6 +145,8 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
   //   "다른 날을 골라 주세요"는 쉬는 날을 골랐을 때만 붙인다.
   const closedDay = isClosedDay(productType, startDate);
   const closedNote = closedDayNote(productType, { pickAnother: closedDay });
+  // 우리 차로 끝까지 못 가는 곳(DMZ)은 결제 전에 알린다.
+  const access = accessNote(productType);
 
   const airport = state.airport ?? {};
   // 조회를 기다리는 동안 직접 고른 터미널과 변경한 짐은 직전 렌더 값으로 되돌리지 않는다.
@@ -375,6 +377,14 @@ export function Step5DateOptions({ state, patch, language = 'en', quote, footerS
             : 'charter-funnel-note charter-funnel-note-neutral rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-[13px] text-white/60 flex items-start gap-2'}>
           <span className="text-base leading-none" aria-hidden="true">{closedDay ? '⛔' : '📅'}</span>
           <span>{closedNote[langCode]}</span>
+        </div>
+      )}
+
+      {access && (
+        <div data-testid="charter-access-note"
+          className="charter-funnel-note charter-funnel-note-neutral rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-[13px] text-white/60 flex items-start gap-2">
+          <span className="text-base leading-none" aria-hidden="true">🚌</span>
+          <span>{access[langCode]}</span>
         </div>
       )}
 
