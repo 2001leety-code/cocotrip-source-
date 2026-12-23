@@ -106,7 +106,7 @@ describe('링크 만들기', () => {
     const w = await setup();
     const stored = JSON.stringify([...w.db.docs].filter(([k]) => k.startsWith('driver_offers/')));
     const message = w.made.offers[0].message;
-    expect(message).toContain('서울 명동');
+    expect(message).toContain('2027-01-15 09:30\n서울 명동 → 평창\n받는 금액 77,000원');
     for (const word of PRIVATE_WORDS) { expect(message.replace(w.made.offers[0].url, '')).not.toContain(word); expect(stored).not.toContain(word); }
     for (const token of w.tokens) expect(stored).not.toContain(token);
   });

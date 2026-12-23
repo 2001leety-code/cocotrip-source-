@@ -126,7 +126,8 @@ export async function createDriverOffers({ db, FieldValue, orderID, drivers, pay
     if (bookingGate(booking, nowMs) !== 'open') return { ok: false, code: 'NOT_DISPATCHABLE' };
     if (booking.dispatchStatus === 'accepted') return { ok: false, code: 'ALREADY_ACCEPTED' };
     const expiresAtMs = nowMs + minutes * 60_000;
-    const { date, time, from } = offerSummary(booking);
+    const { date, time, from, to } = offerSummary(booking);
+    const route = from && to ? `${from} → ${to}` : from || to;
     // 금액을 고쳐 다시 보내면 옛 금액 링크로는 수락되지 않는다
     for (const doc of before.docs) {
       const old = doc.data();
@@ -147,7 +148,7 @@ export async function createDriverOffers({ db, FieldValue, orderID, drivers, pay
         deleteAtMs: lastDayEndMs(booking) + KEEP_AFTER_TOUR_MS,
       });
       const url = `${origin}/driver/offer#t=${token}`;
-      return { driverName: driver.name, url, message: `[코코트립] 새 배차예요. ${[date, time, from].filter(Boolean).join(' ')}\n받는 금액 ${payText(payKrw)}\n링크를 열어 수락해 주세요.\n${url}` };
+      return { driverName: driver.name, url, message: `[코코트립] 새 배차예요. ${[date, time].filter(Boolean).join(' ')}${route ? `\n${route}` : ''}\n받는 금액 ${payText(payKrw)}\n링크를 열어 수락해 주세요.\n${url}` };
     });
     return { ok: true, expiresAtMs, offers };
   });
