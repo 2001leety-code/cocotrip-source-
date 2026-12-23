@@ -1,0 +1,95 @@
+/**
+ * 새 코스 4개 (2026-12-23) — 설악산·속초, 부산 출발 경주, 수원화성·한국민속촌, 겨울 눈썰매·별빛정원.
+ * 잠그는 것: 화면 값 = 서버 값, 출발 시각과 정류장 시각이 앞뒤가 맞음, 네 언어, 겨울 코스 마지막 날,
+ *            차터 화면 목록에 안 섞임, 대표 그림이 사진이 아니라고 적힘.
+ */
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import spec from '../../src/data/pricing_spec.json';
+import { TOURS, getTourPriceKRW, getTourProductType } from '../../src/data/tours';
+import { checkAvailability } from '../../src/data/tour-availability';
+import { isTourIllustration, TOUR_ILLUSTRATION_NOTE } from '../../src/lib/tourIllustration';
+import { isKoglType1Photo } from '../../src/lib/koglPhotos';
+import { resolveKrwAmount } from '../../api/_shared/resolve-line-item.js';
+import { isAfterCourseSeason } from '../../api/_shared/course-season.js';
+
+const LANGS = ['ko', 'en', 'ja', 'zh'] as const;
+// [투어 id, 상품 코드, 가격표 칸, 출발 시각, 첫 정류장까지 잰 운전 시간(분, 카카오맵 평일)]
+const COURSES = [
+  ['tour-seoraksan-sokcho', 'charter_seoraksan', 'seoraksan-sokcho', '07:30', 148],
+  ['tour-gyeongju-busan', 'charter_gyeongju_busan', 'gyeongju-from-busan', '09:00', 79],
+  ['tour-suwon-folk-village', 'charter_suwon', 'suwon-folk-village', '09:00', 59],
+  ['tour-winter-snow', 'charter_winter_snow', 'winter-snow', '10:00', 99],
+] as const;
+const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+
+describe.each(COURSES)('%s', (id, sku, key, startTime, driveMin) => {
+  const tour = TOURS.find((t) => t.id === id)!;
+  const price = spec.course_tour_prices[key];
+
+  it('화면 값과 서버 값이 가격표 한 칸에서 나온다', () => {
+    expect(getTourProductType(id)).toBe(sku);
+    expect(price.product_type).toBe(sku);
+    expect(getTourPriceKRW(id, tour.priceFrom, tour.priceUnit)).toBe(price.priceKRW);
+    expect(resolveKrwAmount(spec, sku, 1, 1, undefined)).toBe(price.priceKRW);
+    expect(resolveKrwAmount(spec, sku, 7, 1, undefined)).toBe(price.priceKRW); // 차 한 대 값이라 인원과 무관
+    expect(tour.priceFrom).toBe(price.priceUSD);
+    expect(price.priceUSD).toBe(Math.round(price.priceKRW / 1350));
+    expect(tour.priceUnit || 'group').toBe('group');
+  });
+
+  it('차터 화면이 읽는 daily_tour_prices 에는 넣지 않는다', () => {
+    expect(Object.keys(spec.daily_tour_prices)).not.toContain(key);
+  });
+
+  it('출발 시각과 정류장 시각이 앞뒤가 맞는다 (이동 + 머무는 시간)', () => {
+    expect(tour.startTime).toBe(startTime);
+    const stops = tour.stops!;
+    expect(stops.length).toBeGreaterThanOrEqual(2);
+    expect(minutes(stops[0].time)).toBeGreaterThanOrEqual(minutes(startTime) + driveMin);
+    for (let i = 1; i < stops.length; i += 1) {
+      const leave = minutes(stops[i - 1].time) + stops[i - 1].stay_min;
+      expect(minutes(stops[i].time), `${stops[i].name.ko} 도착`).toBeGreaterThanOrEqual(leave + stops[i].transit_from_prev!.minutes);
+    }
+    const last = stops[stops.length - 1];
+    expect(minutes(last.time) + last.stay_min).toBeLessThan(minutes(startTime) + price.hours * 60); // 돌아올 시간이 남는다
+  });
+
+  it('글이 네 언어로 다 있다', () => {
+    for (const l of LANGS) {
+      for (const text of [tour.title, tour.summary, tour.description]) expect(text[l].trim(), `${id} ${l}`).not.toBe('');
+      for (const h of tour.highlights) expect(h.text[l].trim()).not.toBe('');
+      for (const s of tour.stops!) {
+        expect(s.name[l].trim()).not.toBe('');
+        expect(s.description[l].trim()).not.toBe('');
+      }
+    }
+  });
+
+  it('대표 그림은 우리가 그린 그림이고 사진으로 치지 않는다', () => {
+    expect(isTourIllustration(tour.thumbnail)).toBe(true);
+    expect(isKoglType1Photo(tour.thumbnail)).toBe(false);
+    expect(existsSync(resolve(process.cwd(), `public${tour.thumbnail}`))).toBe(true);
+    expect(tour.stops!.some((s) => s.photo)).toBe(false); // 정류장에 그림·빌린 사진을 걸지 않는다
+  });
+});
+
+describe('겨울 코스 마지막 날', () => {
+  const last = spec.course_tour_prices['winter-snow'].last_date;
+  it('화면 달력과 서버가 같은 날까지만 받는다', () => {
+    expect(isAfterCourseSeason(spec, 'charter_winter_snow', last)).toBe(false);
+    expect(isAfterCourseSeason(spec, 'charter-winter-snow', '2027-02-15')).toBe(true);
+    expect(checkAvailability('tour-winter-snow', '2099-01-05')).toMatchObject({ available: false, reason: 'closed' });
+  });
+  it('다른 코스와 상품에는 마지막 날이 없다', () => {
+    for (const sku of ['charter_seoraksan', 'charter_gyeongju_busan', 'charter_suwon', 'charter_seoul_city', '', undefined]) {
+      expect(isAfterCourseSeason(spec, sku, '2099-01-05')).toBe(false);
+    }
+    expect(checkAvailability('tour-seoraksan-sokcho', '2099-01-05').available).toBe(true);
+  });
+});
+
+it('그림 안내 한 줄이 네 언어로 있다', () => {
+  for (const l of LANGS) expect(TOUR_ILLUSTRATION_NOTE[l]).toContain(l === 'ko' ? '코코트립' : 'CocoTrip');
+});

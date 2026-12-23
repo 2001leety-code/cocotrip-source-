@@ -19,7 +19,10 @@ export function buildWhatsAppDraftFacts(spec = loadInquiryPricingSpec()) {
     const quote = resolveInquiryQuoteByTourKey(key, spec);
     return quote.ok ? [row(key, 'tour', quote.amountKRW)] : [];
   });
+  // 투어 상세에서만 파는 코스(course_tour_prices) — 차터 문의 자동 견적(inquiry-quote)은 이 칸을 안 읽는다.
+  const courses = Object.entries(spec.course_tour_prices || {})
+    .flatMap(([key, entry]) => (entry && positive(entry.priceKRW) ? [row(key, 'tour', entry.priceKRW)] : []));
   const airports = Object.entries(spec.airport_transfer_prices || {})
     .flatMap(([key, entry]) => (entry && positive(entry.priceKRW) ? [row(key, 'airport', entry.priceKRW)] : []));
-  return [...tours, ...airports];
+  return [...tours, ...courses, ...airports];
 }

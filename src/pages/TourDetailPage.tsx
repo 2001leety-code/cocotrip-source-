@@ -11,6 +11,7 @@ import { TourCard } from '@/components/tours/TourCard';
 import { buildTourJsonLd } from './buildTourJsonLd';
 import { useJsonLd } from '@/hooks/useJsonLd';
 import { buildBreadcrumbJsonLd } from '@/lib/jsonLd';
+import { isTourIllustration, TOUR_ILLUSTRATION_NOTE } from '@/lib/tourIllustration';
 import { buildGallerySlides, galleryHasKoglPhoto } from './buildGallerySlides';
 import {
   ArrowLeft, Clock, Users, Star, CheckCircle2,
@@ -117,7 +118,8 @@ export default function TourDetailPage() {
 
   // Phase 1 (2026-05-19): Firestore 우선 + 정적 폴백. tour 가 있으면 즉시 paint.
   const { tour, loading, error, source, retry } = useTour(slug);
-  const hotels = tour ? getRecommendedHotels(tour.region, 3) : [];
+  // 부산 출발 경주 투어의 손님은 부산에 묵는다 — 숙소도 부산으로(2026-12-23).
+  const hotels = tour ? getRecommendedHotels(tour.id === 'tour-gyeongju-busan' ? 'Busan' : tour.region, 3) : [];
   const relatedTours = tour ? getRelatedTours(tour, 2) : [];
 
   // 별점 소스 우선순위: Google(키 있으면) > 내부 실후기 집계(published) > static.
@@ -343,6 +345,9 @@ export default function TourDetailPage() {
               <div className="mt-2">
                 <KoglPhotoCredit language={language} />
               </div>
+            )}
+            {(tour.images || []).some(isTourIllustration) && (
+              <p className="mt-2 px-0.5 text-[12px] text-ec-ink-3" data-testid="tour-illustration-note">{TOUR_ILLUSTRATION_NOTE[language] || TOUR_ILLUSTRATION_NOTE.en}</p>
             )}
           </div>
 

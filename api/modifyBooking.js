@@ -40,6 +40,8 @@ import { throttledTelegramAlert } from './_shared/telegram-throttle.js';
 import { publicSiteOrigin } from './_shared/internal-base-url.js';
 import { customerServiceLabel } from './_shared/customer-labels.js';
 import { isConcertVanProduct } from './_shared/concert-van.js';
+import { isAfterCourseSeason } from './_shared/course-season.js';
+import { loadPricingSpec } from './_shared/pricing.js';
 import { appendMemoChange } from './_shared/booking-memo-append.js';
 
 export const config = { runtime: 'nodejs' };
@@ -360,6 +362,10 @@ export default async function handler(req, res) {
     }
     if (newDate > kstDatePlusDays(Date.now(), 365)) {
       return send(res, 400, _err('The new date is too far ahead (max 365 days)', 'NEW_DATE_TOO_FAR'));
+    }
+
+    if (isAfterCourseSeason(loadPricingSpec(), productType, newDate)) {
+      return send(res, 409, _err('This seasonal tour does not run on the new date', 'DATE_UNAVAILABLE'));
     }
 
     // 좌석 근거 분류 — SSOT = paypal_order_snapshots/{orderID}.slotBooking (차터는 null 저장).

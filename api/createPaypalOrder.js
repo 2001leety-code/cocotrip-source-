@@ -11,6 +11,7 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { isPastCutoff, getCutoffHours } from './_shared/booking-cutoff.js';
+import { isAfterCourseSeason } from './_shared/course-season.js';
 import { checkAiPlannerCouponPolicy, isAiPlannerProduct } from './_shared/ai-planner-policy.js';
 import { checkPlannerOrderInput, normalizePrepayInput, loadPrepayFoodIndex, prepaySnapshotFields, isPrepayCheckedProduct } from './_shared/prepay-coverage.js';
 import { acquireSlotLock, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
@@ -71,6 +72,10 @@ const CHARTER_MAP = {
   charter_ski:          'ski-resort',
   charter_gyeongju:     'gyeongju-jeonju',
   charter_busan:        'busan-day',
+  charter_seoraksan:      'seoraksan-sokcho',
+  charter_gyeongju_busan: 'gyeongju-from-busan',
+  charter_suwon:          'suwon-folk-village',
+  charter_winter_snow:    'winter-snow',
 };
 
 // airport_<key>: underscore → hyphen 변환 (예: airport_seoul_central → seoul-central, airport_gapyeong_nami → gapyeong-nami)
@@ -124,7 +129,7 @@ function resolveKrwAmount(productType, passengers, durationDays, vehicle) {
   if (CHARTER_MAP[normalized]) {
     // 2026-12-07: 차량값 = 차종 고정값(서울 시내 스프린터 600,000) 우선, 없으면 기본가 × 차종 배수(sprinter 2.0).
     //   bus·모르는 차종 = null → 아래 null 검사가 400. vehicle 미전달 = 기본가(옛 호출 호환).
-    const _tour = SPEC.daily_tour_prices[CHARTER_MAP[normalized]];
+    const _tour = SPEC.daily_tour_prices[CHARTER_MAP[normalized]] || (SPEC.course_tour_prices || {})[CHARTER_MAP[normalized]];
     const dailyPrice = packageVehicleKrw(_tour ? _tour.priceKRW : null, _tour ? _tour.vehiclePriceKRW : null, vehicle);
     if (!dailyPrice) return null;
     // durationDays sanity: 1~30 cap (음수/0/거대 값 차단). undefined 면 1-day.
@@ -287,6 +292,12 @@ export default async function handler(req, res) {
         return res.end(JSON.stringify({ ..._err(checked.message, checked.code), ...(checked.details ? { details: checked.details } : {}) }));
       }
       prepayFields = prepaySnapshotFields(checked.input, foodIndex);
+    }
+
+    // 계절 코스(겨울 눈썰매)는 마지막 날 뒤의 날짜를 받지 않는다 — 달력도 막지만 옛 화면·직접 호출이 남는다.
+    if (isAfterCourseSeason(SPEC, productType, dateStart)) {
+      res.writeHead(410, JSON_CORS);
+      return res.end(JSON.stringify(_err('This seasonal tour does not run on the selected date', 'DATE_UNAVAILABLE')));
     }
 
     // PR-R (2026-05-08): 예약 마감 정책 검증 — 값의 SSOT = _shared/booking-cutoff.js

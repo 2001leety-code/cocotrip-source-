@@ -335,6 +335,9 @@ const REGION_MAP: Record<string, HotelRegion> = {
   Ganghwa:    'Seoul',   // 강화도 → 서울 숙소 추천
   DMZ:        'Seoul',   // DMZ 파주 → 서울 숙소 추천
   Incheon:    'Seoul',   // 인천 → 서울 숙소 추천
+  Sokcho:     'Seoul',   // 설악산·수원·가평 = 서울 출발 당일 코스 → 서울 숙소 추천
+  Suwon:      'Seoul',
+  Gapyeong:   'Seoul',
   'Multi-City': 'Seoul', // 멀티시티 → 서울 숙소 추천 (첫 날)
 };
 

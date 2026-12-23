@@ -3,7 +3,7 @@ import type { Tour, TourTag, TourRegion, VehicleType, DriverLanguage, GuideType 
 import { I18nField, I18nTextarea } from './I18nField';
 
 const TAG_OPTIONS: TourTag[] = ['Popular', 'AI-Curated', 'Best Value', 'New', 'Multi-City', 'Night Tour', 'Nature', 'History'];
-const REGION_OPTIONS: TourRegion[] = ['Seoul', 'Busan', 'Jeju', 'Danyang', 'Ganghwa', 'DMZ', 'Chuncheon', 'Gyeongju', 'Incheon', 'Multi-City'];
+const REGION_OPTIONS: TourRegion[] = ['Seoul', 'Busan', 'Jeju', 'Danyang', 'Ganghwa', 'DMZ', 'Chuncheon', 'Gyeongju', 'Incheon', 'Sokcho', 'Suwon', 'Gapyeong', 'Multi-City'];
 const VEHICLE_OPTIONS: VehicleType[] = ['Staria', 'Sprinter', 'SprinterMid', 'Bus'];
 const DRIVER_LANG_OPTIONS: DriverLanguage[] = ['en', 'ja', 'zh'];
 const GUIDE_TYPE_OPTIONS: { value: GuideType; label: string }[] = [
@@ -52,7 +52,7 @@ export function BasicInfoTab({ draft, onChange }: Props) {
           </label>
           <input
             type="text"
-            value={draft.slug ?? ''}
+            value={draft.slug || ''}
             onChange={(e) => onChange({ slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })}
             placeholder="seoul-city-full-day"
             className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
@@ -63,7 +63,7 @@ export function BasicInfoTab({ draft, onChange }: Props) {
         <div>
           <label className="block text-xs font-semibold text-gray-700 mb-1.5">지역</label>
           <select
-            value={draft.region ?? ''}
+            value={draft.region || ''}
             onChange={(e) => onChange({ region: e.target.value as TourRegion })}
             className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
           >
@@ -78,7 +78,7 @@ export function BasicInfoTab({ draft, onChange }: Props) {
           <label className="block text-xs font-semibold text-gray-700 mb-1.5">기간 (일)</label>
           <input
             type="number"
-            value={draft.durationDays ?? 1}
+            value={typeof draft.durationDays === 'number' ? draft.durationDays : 1}
             onChange={(e) => onChange({ durationDays: Math.max(1, parseInt(e.target.value || '1', 10)) })}
             min={1}
             className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
@@ -88,7 +88,7 @@ export function BasicInfoTab({ draft, onChange }: Props) {
           <label className="block text-xs font-semibold text-gray-700 mb-1.5">시간 (시간)</label>
           <input
             type="number"
-            value={draft.durationHours ?? ''}
+            value={typeof draft.durationHours === 'number' ? draft.durationHours : ''}
             onChange={(e) => onChange({ durationHours: e.target.value ? parseInt(e.target.value, 10) : undefined })}
             min={0}
             className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
@@ -111,7 +111,7 @@ export function BasicInfoTab({ draft, onChange }: Props) {
         <div>
           <label className="block text-xs font-semibold text-gray-700 mb-1.5">차량</label>
           <select
-            value={draft.vehicleType ?? 'Staria'}
+            value={draft.vehicleType || 'Staria'}
             onChange={(e) => onChange({ vehicleType: e.target.value as VehicleType })}
             className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
           >
@@ -122,7 +122,7 @@ export function BasicInfoTab({ draft, onChange }: Props) {
           <label className="block text-xs font-semibold text-gray-700 mb-1.5">최대 인원</label>
           <input
             type="number"
-            value={draft.maxPax ?? 7}
+            value={typeof draft.maxPax === 'number' ? draft.maxPax : 7}
             onChange={(e) => onChange({ maxPax: Math.max(1, parseInt(e.target.value || '1', 10)) })}
             min={1}
             className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
@@ -132,7 +132,7 @@ export function BasicInfoTab({ draft, onChange }: Props) {
           <label className="block text-xs font-semibold text-gray-700 mb-1.5">최소 인원</label>
           <input
             type="number"
-            value={draft.minPax ?? ''}
+            value={typeof draft.minPax === 'number' ? draft.minPax : ''}
             onChange={(e) => onChange({ minPax: e.target.value ? parseInt(e.target.value, 10) : undefined })}
             min={1}
             placeholder="없음"
@@ -145,7 +145,7 @@ export function BasicInfoTab({ draft, onChange }: Props) {
         <label className="block text-xs font-semibold text-gray-700 mb-1.5">기사 가능 언어</label>
         <div className="flex gap-2 flex-wrap">
           {DRIVER_LANG_OPTIONS.map((l) => {
-            const checked = (draft.driverLanguages ?? []).includes(l);
+            const checked = (draft.driverLanguages || []).includes(l);
             return (
               <label
                 key={l}
@@ -157,7 +157,7 @@ export function BasicInfoTab({ draft, onChange }: Props) {
                   type="checkbox"
                   checked={checked}
                   onChange={(e) => {
-                    const cur = draft.driverLanguages ?? [];
+                    const cur = draft.driverLanguages || [];
                     const next = e.target.checked ? [...cur, l] : cur.filter((x) => x !== l);
                     onChange({ driverLanguages: next });
                   }}
@@ -195,7 +195,7 @@ export function BasicInfoTab({ draft, onChange }: Props) {
         <label className="block text-xs font-semibold text-gray-700 mb-1.5">카테고리 / 태그</label>
         <div className="flex gap-2 flex-wrap">
           {TAG_OPTIONS.map((t) => {
-            const checked = (draft.tags ?? []).includes(t);
+            const checked = (draft.tags || []).includes(t);
             return (
               <label
                 key={t}
@@ -207,7 +207,7 @@ export function BasicInfoTab({ draft, onChange }: Props) {
                   type="checkbox"
                   checked={checked}
                   onChange={(e) => {
-                    const cur = draft.tags ?? [];
+                    const cur = draft.tags || [];
                     const next = e.target.checked ? [...cur, t] : cur.filter((x) => x !== t);
                     onChange({ tags: next });
                   }}

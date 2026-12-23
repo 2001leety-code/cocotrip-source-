@@ -255,3 +255,12 @@ it('a failed processor call keeps the language for the retry', async () => {
     expect(retry).toMatchObject({ status: 'pending', lastFailureReason: 'http-500', payload: { language: 'ja' } });
   }
 });
+
+// 2026-12-23 겨울 눈썰매 코스: 눈썰매장이 닫은 뒤 날짜는 장바구니에서도 결제 주문을 만들지 않는다.
+it('refuses a cart holding a seasonal course after its last date, before any PayPal order', async () => {
+  const late = { id: 'late', productType: 'charter_winter_snow', priceKRW: 416000, displayName: 'Winter course', booking: { productType: 'charter_winter_snow', passengers: 2, dateStart: '2030-01-05', dateEnd: '2030-01-05', pickupTime: '10:00' } };
+  const result = await call(createCartOrder, { items: [item('a'), late] });
+  expect(result.status).toBe(410);
+  expect(result.json).toMatchObject({ ok: false, code: 'DATE_UNAVAILABLE', itemIndex: 1 });
+  expect(state.calls).toEqual([]);
+});

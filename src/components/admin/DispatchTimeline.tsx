@@ -50,6 +50,13 @@ const STATUS_STYLE: Record<string, { bg: string; label: string }> = {
   off: { bg: 'bg-red-500/40', label: '휴무' },
 };
 
+// 정해진 코스(투어 상세 전용)의 출발·도착 시 — src/data/tours.ts startTime·durationHours 와 같다.
+const COURSE_HOURS: Record<string, { start: number; end: number }> = {
+  charter_seoraksan: { start: 7, end: 19 },
+  charter_gyeongju_busan: { start: 9, end: 19 },
+  charter_winter_snow: { start: 10, end: 20 },
+};
+
 // productType으로 운행 시간대 추정 (예약 schema에 startHour 없는 경우)
 function inferTimeRange({ productType = '', tourTime }: BookingDoc): { start: number; end: number } {
   if (!productType) return { start: 9, end: 18 };
@@ -59,6 +66,7 @@ function inferTimeRange({ productType = '', tourTime }: BookingDoc): { start: nu
   if (productType.startsWith('kpop')) return { start: 18, end: 22 };
   if (productType.startsWith('ai_planner')) return { start: 9, end: 21 };
   if (productType === 'charter_ski') return { start: 7, end: 19 };
+  if (COURSE_HOURS[productType]) return COURSE_HOURS[productType];
   if (productType.startsWith('charter')) return { start: 9, end: 18 };
   if (productType.startsWith('combo')) return { start: 8, end: 18 };
   return { start: 9, end: 18 };

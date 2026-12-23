@@ -464,10 +464,27 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
           expect(item.id).toBe('tour-multicity-3d');
           continue;
         }
+        // 겨울 코스는 마지막 날(가격표 last_date)이 있어 그 안의 날짜로 값을 보고, 지난 날짜는 거절되는지 본다.
+        const seasonal = productType === 'charter_winter_snow';
+        if (seasonal) {
+          vi.setSystemTime(new Date('2030-01-01T00:00:00.000Z'));
+          const closed = mockRes();
+          const ordersBefore = serverState.paypalOrderBodies.length;
+          await createPaypalOrder({
+            method: 'POST', headers: {}, body: {
+              productType, passengers, dateStart: '2030-01-05', dateEnd: '2030-01-05',
+              pickupTime: '10:00', language: 'en', userEmail: 'guest@example.test', expectedUSD: uiUSD,
+            },
+          }, closed);
+          expect(closed.out.statusCode).toBe(410);
+          expect(serverState.paypalOrderBodies).toHaveLength(ordersBefore);
+          vi.setSystemTime(new Date('2027-01-01T00:00:00.000Z'));
+        }
+        const tourDate = seasonal ? '2027-01-05' : '2030-01-05';
         const response = mockRes();
         await createPaypalOrder({
           method: 'POST', headers: {}, body: {
-            productType, passengers, dateStart: '2030-01-05', dateEnd: '2030-01-05',
+            productType, passengers, dateStart: tourDate, dateEnd: tourDate,
             pickupTime: '09:00', durationDays: item.durationDays, language: 'en',
             userEmail: 'guest@example.test', expectedUSD: uiUSD,
           },
@@ -487,9 +504,9 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
         mappedCases += 1;
       }
     }
-    expect(TOURS).toHaveLength(9);
-    expect(mappedCases).toBe(24);
-    expect(serverState.paypalOrderBodies).toHaveLength(24);
+    expect(TOURS).toHaveLength(13);
+    expect(mappedCases).toBe(36);
+    expect(serverState.paypalOrderBodies).toHaveLength(36);
   });
 });
 

@@ -7,6 +7,8 @@
 // Firestore 는 "차단 추가"만 가능했고 이 mock 이 최종 거부권을 가져 운영자가 열 수 없었음.
 // 날짜별 만석/휴무는 운영자가 admin(AdminTourAvailability)에서 Firestore 로 지정한다.
 
+import pricingSpec from './pricing_spec.json';
+
 export type AvailabilityCheck = {
   available: boolean;
   reason?: 'past' | 'fully_booked' | 'blackout' | 'closed';
@@ -15,6 +17,11 @@ export type AvailabilityCheck = {
 const SCHEDULED_BLACKOUTS: Record<string, string[]> = {
   // 예시: 설/추석 등 정비일. 운영 정책에 맞춰 갱신.
   // 'tour-seoul-city': ['2026-09-30', '2026-10-01', '2026-10-02'],
+};
+
+// 계절 코스의 마지막 날 — 서버(api/_shared/course-season.js)와 같은 칸을 읽는다.
+const COURSE_LAST_DATE: Record<string, string> = {
+  'tour-winter-snow': pricingSpec.course_tour_prices['winter-snow'].last_date,
 };
 
 /**
@@ -40,6 +47,11 @@ export function checkAvailability(tourId: string, dateISO: string): Availability
   const blackouts = SCHEDULED_BLACKOUTS[tourId] || [];
   if (blackouts.includes(dateISO)) {
     return { available: false, reason: 'blackout' };
+  }
+
+  // 3. 계절 코스가 끝난 뒤
+  if (COURSE_LAST_DATE[tourId] && dateISO > COURSE_LAST_DATE[tourId]) {
+    return { available: false, reason: 'closed' };
   }
 
   return { available: true };

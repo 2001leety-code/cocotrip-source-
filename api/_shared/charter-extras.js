@@ -27,6 +27,7 @@ export function isCharterExtrasProduct(productType) {
     pt.startsWith('charter_seoul_') ||
     pt === 'charter_dmz' || pt === 'charter_gangwon' || pt === 'charter_ski' ||
     pt === 'charter_gyeongju' || pt === 'charter_busan' ||
+    pt === 'charter_seoraksan' || pt === 'charter_gyeongju_busan' || pt === 'charter_suwon' || pt === 'charter_winter_snow' ||
     pt === 'tour_hourly' || pt === 'charter_transfer' || pt === 'charter_multiday' ||
     pt === 'kpop_shuttle_oneway' || pt === 'kpop_shuttle_roundtrip'
   );

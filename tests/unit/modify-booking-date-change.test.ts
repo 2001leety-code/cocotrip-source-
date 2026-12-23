@@ -148,6 +148,8 @@ describe('pre-guards (read stage) — zero writes', () => {
     ['new date too soon', () => {}, () => memberChange({ changes: { tourDate: kstDatePlusDays(Date.now(), 0) } }), 409, 'NEW_DATE_TOO_SOON'],
     ['new date in the past', () => {}, () => memberChange({ changes: { tourDate: '2020-01-01' } }), 409, 'NEW_DATE_TOO_SOON'],
     ['new date too far', () => {}, () => memberChange({ changes: { tourDate: kstDatePlusDays(Date.now(), 366) } }), 400, 'NEW_DATE_TOO_FAR'],
+    // 2026-12-23: 겨울 눈썰매 코스는 가격표 last_date 뒤로 못 옮긴다(오늘 + 300일은 언제나 그 뒤).
+    ['seasonal course after its last date', () => db.__patch(PATH, { productType: 'charter_winter_snow' }), () => memberChange({ changes: { tourDate: kstDatePlusDays(Date.now(), 300) } }), 409, 'DATE_UNAVAILABLE'],
     ['nothing allowed', () => {}, () => ({ bookingID: ID, changes: { paxCount: 7 } }), 400, 'NO_CHANGES'],
   ];
   for (const [label, setup, body, status, code] of cases) {

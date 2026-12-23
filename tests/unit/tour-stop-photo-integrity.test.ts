@@ -5,6 +5,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TOURS } from '../../src/data/tours';
 import { isKoglType1Photo, KOGL_TYPE1_CONFIRMED } from '../../src/lib/koglPhotos';
+import { isTourIllustration } from '../../src/lib/tourIllustration';
 
 // 2026-06-10 운영자 신고: 서울나이트 해방촌 stop 이 반포 분수 사진과 동일(파일만 다른 복제본),
 // 단양 잔도길/스카이워크가 같은 사진 -> 투어 상세에서 연속 stop 썸네일이 똑같이 보임.
@@ -32,6 +33,7 @@ import { isKoglType1Photo, KOGL_TYPE1_CONFIRMED } from '../../src/lib/koglPhotos
 //
 // 2026-12-12 2차(web-10-14): 갤러리·대표 사진에도 같은 규칙을 건다(G3). AI 사람 사진(/tourists/)과
 //    출처 모르는 사진을 뺐다. 갤러리 첫 장 = 대표 사진, 갤러리는 1장 이상. 근거표 = docs/TOUR-STOP-PHOTO-KOGL.md.
+//    2026-12-23: 우리가 그린 대표 그림(/tour-covers/)은 사진이 아니므로 G3 에서만 받는다. 정류장 사진(G)에는 여전히 못 쓴다.
 //    장면 사진은 그 투어 images[]·stops[].photo 안의 값만 쓰므로(tour-detail-mrt-p3) G·G3 를 따라 1유형이 된다.
 
 const PUBLIC_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../public');
@@ -353,7 +355,7 @@ describe('투어 stop 사진 내용 계약 (P0 2026-08-21 — 장소 오배선 �
     expect(checked.length, 'G3 가 본 사진이 0장 — 투어 자료 꼴이 바뀌었는지 볼 것').toBeGreaterThan(0);
     const notKogl = TOURS.flatMap((tour) =>
       [tour.thumbnail, ...(tour.images || [])]
-        .filter((p) => !isKoglType1Photo(p))
+        .filter((p) => !isKoglType1Photo(p) && !isTourIllustration(p))
         .map((p) => `${tour.slug} -> ${JSON.stringify(p)}`),
     );
     expect(
