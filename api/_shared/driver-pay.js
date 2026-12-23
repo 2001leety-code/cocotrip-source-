@@ -58,8 +58,10 @@ export async function saveDriverPayRates(db, input, nowMs = Date.now()) {
   return cleaned;
 }
 
-const CURRENCY = '(?:US\\$|[$₩€£¥￦]|(?<![a-z])(?:KRW|USD|EUR|JPY|CNY|won|dollars?|yen|euros?)(?![a-z])|원|달러|엔|유로|円|元|ウォン)';
+const CODE = '(?<![a-z])(?:KRW|USD|EUR|JPY|CNY|won|dollars?|yen|euros?)(?![a-z])';
+const SIGN = 'US\\$|[$₩€£¥￦]';
 const NUMBER = '\\d[\\d,.]*(?:\\s?[만천백万千]+(?:\\s?\\d[\\d,.]*)?)*';
-const MONEY = new RegExp(`${CURRENCY}\\s?${NUMBER}|${NUMBER}\\s?${CURRENCY}`, 'gi');
+// '원·달러·円' 은 숫자 뒤에서만 돈이다 — 앞에서도 읽으면 "인원 4명" 이 가려진다.
+const MONEY = new RegExp(`(?:${SIGN}|${CODE})\\s?${NUMBER}|${NUMBER}\\s?(?:${SIGN}|${CODE.replace('(?<![a-z])', '')}|원|달러|엔|유로|円|元|ウォン)`, 'gi');
 /** 메모에 적힌 돈 이야기(예: 투어 시간대 추가금 "+₩20,000")를 가린다 — 손님이 낸 금액이 기사님께 보이지 않게. 나머지 글은 그대로 둔다. */
 export const hideMoney = (text) => String(text || '').replace(MONEY, '(금액 가림)');
