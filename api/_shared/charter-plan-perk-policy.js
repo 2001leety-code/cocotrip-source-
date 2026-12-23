@@ -45,6 +45,8 @@ const COPY = {
     failed: 'We could not check your charter bookings.',
     retry: 'Check again',
     wait: 'We are checking whether you have a free plan. Please try again in a moment.',
+    tooLong: 'Your free plan covers trips of up to 5 days. Shorten the trip, or pay for this plan and keep the free one for later.',
+    payInstead: 'Pay for this plan',
   },
   ko: {
     offer: '이 예약에는 최대 5일 일정의 AI 여행 플랜 1회 무료 이용권이 포함됩니다. 예약 후 마이페이지 > 쿠폰에서 사용하세요.',
@@ -61,6 +63,8 @@ const COPY = {
     failed: '차터 예약을 확인하지 못했습니다.',
     retry: '다시 확인',
     wait: '무료 이용권이 있는지 확인하고 있습니다. 잠시 후 다시 눌러 주세요.',
+    tooLong: '무료 이용권은 최대 5일 일정까지 쓸 수 있습니다. 일정을 줄이시거나, 이번 플랜은 결제하고 이용권은 다음에 쓰세요.',
+    payInstead: '이번 플랜 결제하기',
   },
   ja: {
     offer: 'このご予約には、最大5日間のAI旅行プラン1回分の無料利用券が含まれます。ご予約後、マイページ > クーポンからご利用ください。',
@@ -77,6 +81,8 @@ const COPY = {
     failed: 'チャーターのご予約を確認できませんでした。',
     retry: 'もう一度確認',
     wait: '無料利用券があるか確認しています。少し待ってからもう一度お試しください。',
+    tooLong: '無料利用券は最大5日間の旅程でご利用いただけます。日数を減らすか、今回のプランはお支払いのうえ、利用券は次の機会にお使いください。',
+    payInstead: 'このプランを購入する',
   },
   zh: {
     offer: '本次预订包含一次最多5天的免费AI旅行计划。预订后请在“我的页面 > 优惠券”中使用。',
@@ -93,6 +99,8 @@ const COPY = {
     failed: '无法确认您的包车预订。',
     retry: '重新确认',
     wait: '正在确认您是否有免费计划，请稍后再试。',
+    tooLong: '免费使用券最多适用于5天的行程。请缩短行程，或为本次计划付款，将使用券留待下次使用。',
+    payInstead: '为本次计划付款',
   },
 };
 

@@ -29,7 +29,7 @@ import { blockCouponForMissingEmail } from '@/lib/connectEmail';
 import { signInWithGoogle, getRequestedAiCoupon } from '@/lib/firebase';
 import type { AiCouponPresentation, RequestedAiCouponResult } from '@/lib/aiCouponPresentation';
 import { useCharterPlanPerk } from '@/hooks/useCharterPlanPerk';
-import { CHARTER_PLAN_PERK_CODE_PREFIX, CHARTER_PLAN_PERK_PATH, charterPlanPerkCopy } from '../../../../api/_shared/charter-plan-perk-policy.js';
+import { CHARTER_PLAN_PERK_CODE_PREFIX, CHARTER_PLAN_PERK_MAX_DAYS, CHARTER_PLAN_PERK_PATH, charterPlanPerkCopy } from '../../../../api/_shared/charter-plan-perk-policy.js';
 import { isGuestAnonEnabled } from '@/lib/guestReader';
 import { AI_PLANNER_FULL_USD, AI_PLANNER_ORIGINAL_USD, AI_PLANNER_REFERENCE_KRW, formatAiPlannerUsd, formatAiPlannerApproxKrw, fillPrice } from '@/lib/aiPlannerPrice';
 // P317 (2026-05-30): lazy-load phone sign-in modal (firebase phone auth) —
@@ -436,6 +436,7 @@ export function PurchaseSection({
               <div className="ec-panel-quiet space-y-2" role={couponState.state === 'error' ? 'alert' : 'status'} aria-live="polite">
                 <p className="text-[14px] font-semibold text-ec-ink">
                   {couponState.state === 'loading' ? p.aiCouponChecking
+                    : isCharterCode && days > CHARTER_PLAN_PERK_MAX_DAYS ? perkCopy.tooLong
                     : couponState.state === 'review' ? p.aiCouponReviewTitle
                       : couponState.state === 'error' ? p.aiCouponLookupError : p.aiCouponUnavailable}
                 </p>
@@ -450,6 +451,13 @@ export function PurchaseSection({
                     className="ec-btn ec-btn-quiet min-h-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
                     {p.aiCouponSupport}
                   </a>
+                  {/* 차터 이용권을 못 쓰는 일정(6일 이상, 취소된 예약)이어도 결제하고 만들 길은 남긴다. */}
+                  {isCharterCode && couponState.state !== 'loading' && (
+                    <button type="button" className="ec-btn ec-btn-quiet min-h-[44px]"
+                      onClick={() => setSearchParams((prev) => { const next = new URLSearchParams(prev); next.delete('coupon'); return next; })}>
+                      {perkCopy.payInstead}
+                    </button>
+                  )}
                 </div>
               </div>
             ) : user && aiCoupon ? (

@@ -89,6 +89,19 @@ describe('charter booking pass on the purchase screen', () => {
     expect(await screen.findByText(translations.en.planner.aiCouponUnavailable)).toBeVisible();
     expect(screen.queryByTestId('purchase-free')).toBeNull();
   });
+  it('a trip longer than the pass covers: says so and lets the guest pay instead', async () => {
+    perkAnswer({ ok: true, uid: 'owner-a', passes: [pass] });
+    fake.lookup.mockResolvedValue({ state: 'unavailable' });
+    const { props, rerender } = setup('/planner?coupon=CHARTER-AIPLAN-A');
+    props.lastValues = { current: { durationDays: 7, regions: ['Seoul'] } as unknown as PlannerFormValues };
+    props.resultQuick = {};
+    rerender();
+    expect(await screen.findByText(copy.tooLong)).toBeVisible();
+    expect(screen.queryByTestId('paypal-provider')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: copy.payInstead }));
+    expect(await screen.findByTestId('paypal-provider')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: copy.passUse })).toBeNull(); // 5일짜리라 이 일정에는 권하지 않는다
+  });
   it('going back and forward to the coupon screen asks the server again before showing $0', async () => {
     perkAnswer({ ok: true, uid: 'owner-a', passes: [pass] });
     fake.lookup.mockResolvedValue({ state: 'available', coupon: pass });

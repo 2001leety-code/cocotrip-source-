@@ -121,12 +121,6 @@ async function loadGuestCartBookings(db, email) {
   return (await db.getAll(...refs)).filter((s) => s.exists).map((s) => ({ id: s.id, data: s.data() || {} }));
 }
 
-// 장바구니 조회가 실패해도 일반 예약의 이용권은 넣는다(빠진 것은 다음에 열 때 다시 찾는다).
-const cartOrNone = (promise) => promise.catch((e) => {
-  console.warn('[charter-plan-perk] cart lookup failed:', e && e.message);
-  return [];
-});
-
 /**
  * 이 예약이 로그인한 사람 것인가. 로그인해서 낸 예약 = 그 회원만.
  * 비회원 PayPal 결제 = 실제로 돈을 낸 PayPal 계정의 이메일만 본다. 예약자·화면 이메일은 결제한 사람이 아무 주소나 적을 수 있어 근거가 아니다.
@@ -143,6 +137,9 @@ async function loadMemberBookings(db, { uid, email, emailVerified }) {
   const bookings = db.collection('bookings');
   const byField = (field, value) => readAll(bookings.where(field, '==', value));
   const mail = emailVerified && email ? email : '';
+  // 장바구니 조회가 실패해도 일반 예약의 이용권은 넣는다. 부르는 쪽이 '이용권 없음'으로 답하지 않게 실패를 알려 준다.
+  let cartError = null;
+  const cartOrNone = (promise) => promise.catch((e) => { cartError = e; return []; });
   const [byUid, byEntered, byPayer, ownCarts, guestCarts] = await Promise.all([
     byField('uid', uid),
     mail ? byField('userEmail', mail) : [],
@@ -157,7 +154,7 @@ async function loadMemberBookings(db, { uid, email, emailVerified }) {
     if (!isCartChildBooking(data) && ownsBooking(data, uid, mail)) found.set(d.id, data);
   }
   for (const { id, data } of [...ownCarts, ...guestCarts]) found.set(id, data);
-  return found;
+  return { found, cartError };
 }
 
 const newCode = () => `${CHARTER_PLAN_PERK_CODE_PREFIX}${Array.from({ length: 8 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('')}`;
@@ -222,12 +219,14 @@ export async function syncCharterPlanPerks(db, member, nowMs = Date.now()) {
   let statusError = null;
   const revoked = await syncIssuedPerks(db, member.uid, nowMs).catch((e) => { statusError = e; return 0; });
   let issued = 0;
-  for (const [id, data] of await loadMemberBookings(db, member)) {
+  const { found, cartError } = await loadMemberBookings(db, member);
+  for (const [id, data] of found) {
     if (isPerkEligibleBooking(id, data) && !await awaitingSettlement(db, id, data) && !await cartRefunded(db, data) && await issueForBooking(db, member.uid, id, nowMs)) issued += 1;
   }
   if (statusError) throw statusError;
   const passes = (await issuedPerks(db, member.uid)).map((d) => d.data() || {})
     .filter((c) => c.isUsed === false && c.isRevoked !== true && c.expiresAt > nowMs)
     .map(({ code, maxDays, expiresAt }) => ({ code, maxDays, expiresAt }));
+  if (cartError && !passes.length) throw cartError; // 못 본 장바구니에 이용권이 있을 수 있다 → '없음' 이 아니라 '확인 실패'
   return { issued, revoked, passes };
 }

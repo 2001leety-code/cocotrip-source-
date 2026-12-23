@@ -134,10 +134,13 @@ describe('넣기', () => {
     const owned = makeDb(seed('member-b'));
     expect((await syncCharterPlanPerks(owned, member, NOW)).issued).toBe(0);
   });
-  it('장바구니 조회가 실패해도 일반 예약의 이용권은 들어간다', async () => {
+  it('장바구니 조회가 실패하면 일반 예약의 이용권은 넣고, 보여 줄 것이 없으면 없다고 하지 않고 실패로 알린다', async () => {
     const db = makeDb({ 'bookings/ORDER1': paid(), 'carts/CART1': { payerEmail: EMAIL } });
     db.getAll = () => Promise.reject(new Error('synthetic'));
     expect((await syncCharterPlanPerks(db, member, NOW)).issued).toBe(1);
+    const cartOnly = makeDb({ 'carts/CART1': { payerEmail: EMAIL, payerMatchEmail: EMAIL } });
+    cartOnly.getAll = () => Promise.reject(new Error('synthetic'));
+    await expect(syncCharterPlanPerks(cartOnly, member, NOW)).rejects.toThrow('synthetic');
   });
 });
 
