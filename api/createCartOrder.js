@@ -14,6 +14,7 @@ import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { featureEnabled } from './_shared/feature-flag.js';
 import { getRuntimeFlags } from './_shared/runtime-flags.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
+import { checkSharedTourDate } from './_shared/shared-tour.js';
 import { computeCartTotalKrw, resolveLineItemKrw } from './_shared/resolve-line-item.js';
 import { acquireSlotLock, releaseSlotLock, readSlotFields, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
 import { toMinorUnits } from './_shared/paypal-capture-verify.js';
@@ -112,6 +113,18 @@ export default async function handler(req, res) {
           : `결제 불가 상품: ${computed.productType || '(unknown)'}`;
       res.writeHead(400, JSON_CORS);
       return res.end(JSON.stringify(_err(msg, computed.code)));
+    }
+
+    // 같이 타는 투어: 이틀이 안 남은 날은 이미 3명이 확정된 날만 — 단건 createPaypalOrder 와 같은 검사(운영자 2026-12-23).
+    for (let i = 0; i < computed.lines.length; i++) {
+      const line = computed.lines[i];
+      const sharedTour = await checkSharedTourDate({
+        getDb: () => initAdminDb('createCartOrder-shared-tour'), productType: line.productType, date: line.booking && line.booking.dateStart,
+      });
+      if (!sharedTour.ok) {
+        res.writeHead(sharedTour.status, JSON_CORS);
+        return res.end(JSON.stringify({ ..._err(sharedTour.error, sharedTour.code), itemIndex: i }));
+      }
     }
 
     // 🔴 2026-08-08 투어 슬롯 정원 pre-lock (단건 createPaypalOrder 의 형제 경로).

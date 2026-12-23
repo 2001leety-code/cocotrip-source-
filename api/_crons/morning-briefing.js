@@ -22,6 +22,7 @@ import { aggregateApiUsage } from '../_shared/apiPricing.js';
 import { mergeOpsV1IntoBriefing } from '../_shared/opsBriefingBridge.js';
 import { verifyCronRequest } from '../_shared/cron-auth.js';
 import { hasExplicitTestSignal } from '../_shared/booking-test-flags.js';
+import { SHARED_TOUR, isSharedTourProduct } from '../_shared/shared-tour.js';
 import { bookingPickupTime } from '../_shared/pickup-time.js';
 import { productDisplayLabel } from '../_shared/pricing.js';
 import { isUnassigned } from './dispatch-reminder.js';
@@ -77,7 +78,6 @@ export function buildTodayTrips(bookingDocs = [], moodDocs = []) {
 }
 
 // 서울 나이트투어 = 다른 손님과 같이 타는 투어(운영자 2026-12-23). 숫자는 src/data/tours.ts minPax·maxPax 와 같아야 한다(시험이 잠근다).
-export const SHARED_TOUR = { code: 'tour_seoul_night', min: 3, max: 7 };
 
 /**
  * 오늘·내일·모레 나이트투어 중 인원이 모자라거나 넘친 날만 한 줄씩. 순수 함수 — 손님에게 보내거나 환불하는 일은 하지 않는다.
@@ -88,7 +88,7 @@ export function buildSharedTourLines(bookingDocs = [], dayISOs = []) {
   for (const b of bookingDocs) {
     const status = String(b.status || '').toUpperCase();
     if (NOT_RUNNING.has(status) || hasExplicitTestSignal(b.id, b)) continue;
-    if (String(b.productType || '').replace(/-/g, '_') !== SHARED_TOUR.code || !dayISOs.includes(b.tourDate)) continue;
+    if (!isSharedTourProduct(b.productType) || !dayISOs.includes(b.tourDate)) continue;
     const day = byDay.get(b.tourDate) || { pax: 0, pending: 0 };
     day[status === 'PENDING' ? 'pending' : 'pax'] += Number(b.paxCount) || 0;
     byDay.set(b.tourDate, day);

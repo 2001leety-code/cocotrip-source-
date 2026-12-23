@@ -11,7 +11,8 @@ import { isSharedTour, sharedTourBadge, sharedTourNotes } from '../../src/lib/sh
 import { hasReliableEditorialTiming } from '../../src/lib/tourTiming';
 import { MEETING_POINT_TIME } from '../../api/_shared/booking-details.js';
 import { isPastCutoff as serverIsPastCutoff } from '../../api/_shared/booking-cutoff.js';
-import { SHARED_TOUR, buildMessage, buildSharedTourLines } from '../../api/_crons/morning-briefing.js';
+import { SHARED_TOUR } from '../../api/_shared/shared-tour.js';
+import { buildMessage, buildSharedTourLines } from '../../api/_crons/morning-briefing.js';
 
 const LANGS = ['ko', 'en', 'ja', 'zh'] as const;
 const night = TOURS.find((t) => t.id === 'tour-seoul-night')!;
@@ -50,9 +51,9 @@ describe('같이 타기 — 최소 3명', () => {
     expect(SHARED_TOUR).toEqual({ code: 'tour_seoul_night', min: night.minPax, max: night.maxPax });
     expect(TOURS.filter(isSharedTour).map((t) => t.id)).toEqual(['tour-seoul-night']);
   });
-  it('안내 세 줄과 표지가 네 언어 모두 있고, 이틀 전·날짜 변경·전액 환불을 말한다', () => {
+  it('안내 네 줄과 표지가 네 언어 모두 있고, 이틀 전·날짜 변경·전액 환불을 말한다', () => {
     const notes = sharedTourNotes(3);
-    expect(notes).toHaveLength(3);
+    expect(notes).toHaveLength(4);
     for (const text of [...notes, sharedTourBadge(3)]) for (const lang of LANGS) expect(text[lang].length).toBeGreaterThan(5);
     const need = { ko: ['이틀 전', '날짜', '전액 환불'], en: ['two days before', 'new date', 'full refund'], ja: ['2日前', '日程', '全額返金'], zh: ['前两天', '改期', '全额退款'] };
     for (const lang of LANGS) for (const word of need[lang]) expect(notes[1][lang]).toContain(word);

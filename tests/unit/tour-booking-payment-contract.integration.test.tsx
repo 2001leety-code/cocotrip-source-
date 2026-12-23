@@ -14,6 +14,7 @@ const { firestore, authUser, serverState, couponFixture } = vi.hoisted(() => ({
     clientBodies: [] as Array<Record<string, unknown>>,
     mismatchNextExpectedUsd: false,
     orderCounter: 0,
+    openNearDates: null as string[] | null, // null = the near-date check fails
   },
   couponFixture: { current: null as Record<string, unknown> | null },
   firestore: {
@@ -129,6 +130,9 @@ function renderDialog(tourToRender = tour) {
   );
 }
 
+/** Every outbound call except the read-only near-date check. */
+const paymentCalls = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url) !== '/api/shared-tour-dates');
+
 function openDialog(tourToRender = tour) {
   const view = renderDialog(tourToRender);
   fireEvent.click(view.getByRole('button', { name: 'Open booking' }));
@@ -184,6 +188,7 @@ beforeEach(() => {
   serverState.clientBodies.length = 0;
   serverState.mismatchNextExpectedUsd = false;
   serverState.orderCounter = 0;
+  serverState.openNearDates = [];
   couponFixture.current = null;
   requestHandler = async (url, init) => {
     if (url !== '/api/createPaypalOrder') throw new Error(`Blocked unexpected browser URL: ${url}`);
@@ -192,6 +197,11 @@ beforeEach(() => {
   };
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
+    if (url === '/api/shared-tour-dates') {
+      return serverState.openNearDates
+        ? new Response(JSON.stringify({ ok: true, data: { open: serverState.openNearDates } }), { status: 200 })
+        : new Response(JSON.stringify({ ok: false, code: 'SHARED_TOUR_CHECK_UNAVAILABLE' }), { status: 503 });
+    }
     if (url === '/api/applyPromoCode') {
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       serverState.applyPromoBodies.push(body);
@@ -232,7 +242,7 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
     fillActualRequiredFields(view, false);
     expect(view.getByRole('button', { name: 'Please fill in all required fields' }).hasAttribute('disabled')).toBe(true);
     expect(document.querySelector('.cocotrip-mobile-paypal button')).toBeNull();
-    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+    expect(paymentCalls()).toEqual([]);
   });
 
   it('hides the coupon picker on AI planner checkout even when discount v2 and a charter coupon are available', async () => {
@@ -266,8 +276,8 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
     const orderButton = await getOrderButton();
     await waitFor(() => expect(orderButton.disabled).toBe(false));
     act(() => { orderButton.click(); orderButton.click(); });
-    await waitFor(() => expect(fetch).toHaveBeenCalled());
-    const [url, init] = vi.mocked(fetch).mock.calls[0];
+    await waitFor(() => expect(paymentCalls().length).toBeGreaterThan(0));
+    const [url, init] = paymentCalls()[0];
     expect(url).toBe('/api/createPaypalOrder');
     const body = JSON.parse(String(init?.body));
     expect(body).toMatchObject({
@@ -291,7 +301,7 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
     expect(serverState.paypalOrderBodies[0]).toMatchObject({
       intent: 'CAPTURE', purchase_units: [{ amount: { currency_code: 'USD', value: '98.00' } }],
     });
-    expect(vi.mocked(fetch).mock.calls.map(([calledUrl]) => String(calledUrl))).toEqual([
+    expect(paymentCalls().map(([calledUrl]) => String(calledUrl))).toEqual([
       '/api/createPaypalOrder', 'https://api.sandbox.paypal.com/v2/checkout/orders',
     ]);
     expect(paypalButtons).toHaveBeenCalledTimes(1); // SDK is mocked; no checkout/capture callback is run.
@@ -531,5 +541,61 @@ describe('night tour step 2 meeting point (2026-12-14)', () => {
     expect(view.getByText('Pickup hotel / address')).toBeTruthy();
     expect(view.queryByText('Your hotel / address')).toBeNull();
     expect(view.queryByText(MEET_LINE)).toBeNull();
+  });
+});
+
+// 2026-12-23 (운영자 결정): 같이 타는 투어는 이틀이 안 남은 날이면 이미 3명이 모인 날만 예약을 받는다.
+//   지금 = 2030-01-01T12:00Z(21:00 KST) → 1/2·1/3 은 집합 18:00 까지 48시간 미만, 1/5 는 아니다.
+describe('night tour dates less than two days away (2026-12-23)', () => {
+  const RULE = 'Less than two days (48 hours) before the tour, you can book only dates that already have 3 or more guests. Please choose a later date or message us.';
+  const dayButton = (day: number) => Array.from(document.querySelectorAll<HTMLButtonElement>('[data-slot="calendar"] button[data-day]'))
+    .find((button) => { const d = new Date(button.dataset.day || ''); return d.getMonth() === 0 && d.getDate() === day; })!;
+  const openCalendar = (view: ReturnType<typeof render>) => fireEvent.click(view.getByRole('button', { name: /Select date/ }));
+  const nearDatesAsked = () => waitFor(() => expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).toContain('/api/shared-tour-dates'));
+
+  it('greys the near dates out and says why right under the calendar', async () => {
+    const view = openDialog();
+    await nearDatesAsked();
+    openCalendar(view);
+    expect([dayButton(2).disabled, dayButton(3).disabled, dayButton(5).disabled]).toEqual([true, true, false]);
+    expect(view.getByTestId('tour-shared-near-dates').textContent).toBe(RULE);
+  });
+
+  it('opens only the near date the server names, and keeps all closed when the check fails', async () => {
+    serverState.openNearDates = ['2030-01-03'];
+    const view = openDialog();
+    openCalendar(view);
+    await waitFor(() => expect(dayButton(3).disabled).toBe(false));
+    expect(dayButton(2).disabled).toBe(true);
+    cleanup();
+    serverState.openNearDates = null;
+    const failed = openDialog();
+    await nearDatesAsked();
+    openCalendar(failed);
+    expect([dayButton(2).disabled, dayButton(3).disabled]).toEqual([true, true]);
+  });
+
+  it('the server refuses even a date the calendar opened: guest text, no PayPal order, no QR transfer', async () => {
+    serverState.openNearDates = ['2030-01-03']; // the sealed server database cannot count guests, so the real handler answers 503
+    const view = openDialog();
+    openCalendar(view);
+    await waitFor(() => expect(dayButton(3).disabled).toBe(false));
+    fireEvent.click(dayButton(3));
+    fireEvent.click(view.getByRole('button', { name: 'Continue to payment' }));
+    fillActualRequiredFields(view);
+    const orderButton = await getOrderButton();
+    await waitFor(() => expect(orderButton.disabled).toBe(false));
+    fireEvent.click(orderButton);
+    await waitFor(() => expect(view.getByText(/We can't check how many guests have booked that date right now/)).toBeTruthy());
+    expect(serverState.paypalOrderBodies).toHaveLength(0);
+    expect(view.queryByRole('button', { name: /QR/ })).toBeNull();
+  });
+
+  it('other tours ask nothing and show no such rule', async () => {
+    const view = openDialog(TOURS.find((item) => item.id === 'tour-seoul-city')!);
+    openCalendar(view);
+    expect(view.queryByTestId('tour-shared-near-dates')).toBeNull();
+    expect(dayButton(3).disabled).toBe(false);
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
   });
 });

@@ -1,0 +1,40 @@
+/**
+ * GET /api/shared-tour-dates — 같이 타는 투어(서울 나이트투어)의 가까운 날짜 중 예약을 받는 날.
+ *
+ * 예약 달력이 쓴다. 이틀이 안 남은 날은 이미 최소 인원이 확정된 날만 열린다(_shared/shared-tour.js).
+ * 응답은 열린 날짜뿐이다 — 인원 수나 예약 정보는 내보내지 않는다. 못 읽으면 503(화면은 닫힌 것으로 본다).
+ * 여기 답은 안내용이고, 실제 거절은 createPaypalOrder·createCartOrder·modifyBooking 이 한다.
+ */
+import { initAdminDb } from './_shared/firebase-admin.js';
+import { kstDatePlusDays } from './_shared/calendar-date.js';
+import { SHARED_TOUR, isSharedTourNearDate, countSharedTourGuests } from './_shared/shared-tour.js';
+
+export const config = { runtime: 'nodejs' };
+
+const HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+  'Content-Type': 'application/json',
+};
+
+function send(res, status, payload, cache = 'no-store') {
+  res.writeHead(status, { ...HEADERS, 'Cache-Control': cache });
+  return res.end(payload ? JSON.stringify(payload) : undefined);
+}
+
+export default async function handler(req, res) {
+  if (req.method === 'OPTIONS') return send(res, 200);
+  if (req.method !== 'GET') return send(res, 405, { ok: false, error: 'GET only', code: 'METHOD_NOT_ALLOWED' });
+  try {
+    const db = initAdminDb('shared-tour-dates');
+    if (!db) throw new Error('Firestore unavailable');
+    const nowMs = Date.now();
+    const near = [0, 1, 2].map((days) => kstDatePlusDays(nowMs, days)).filter((date) => isSharedTourNearDate(date, new Date(nowMs)));
+    const counts = await Promise.all(near.map((date) => countSharedTourGuests(db, date)));
+    return send(res, 200, { ok: true, data: { open: near.filter((_, i) => counts[i] >= SHARED_TOUR.min) } }, 'public, s-maxage=30');
+  } catch (err) {
+    console.error('[shared-tour-dates] failed:', err.message);
+    return send(res, 503, { ok: false, error: 'Could not check the dates right now', code: 'SHARED_TOUR_CHECK_UNAVAILABLE' });
+  }
+}

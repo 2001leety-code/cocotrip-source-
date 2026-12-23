@@ -27,6 +27,8 @@ import { fixedUsdPriceFor } from './_shared/usd-rate-policy.js';
 import { checkConcertVanOrder, isConcertVanProduct } from './_shared/concert-van.js';
 import { loadConcerts } from './_shared/concert-list.js';
 import { customerServiceLabel } from './_shared/customer-labels.js';
+import { MEETING_POINT_TIME } from './_shared/booking-details.js';
+import { checkSharedTourDate, isSharedTourProduct } from './_shared/shared-tour.js';
 // charter_custom_estimate (zone-fallback 추정가 즉시결제) SSOT — 상수/판별을 pricing.js 에서
 // 직접 import 해 sanity range 가 어드민/스캔(admin-scan-suspect-bookings.js) 과 단일 source 로 유지.
 // 하드코딩 시 범위가 drift 되어 한쪽만 바뀌면 정산/차단 기준 불일치 발생.
@@ -296,7 +298,8 @@ export default async function handler(req, res) {
     // - 공연 전용 밴: 위에서 공연 시작 시각으로 이미 검증
     if (!isAiPlanner && !van && dateStart) {
       try {
-        if (isPastCutoff(dateStart, pickupTime, productType, durationDays)) {
+        // 나이트투어는 집합 시각이 정해져 있다 — 화면이 보낸 시각으로 마감을 늦출 수 없게 서버 값을 쓴다.
+        if (isPastCutoff(dateStart, isSharedTourProduct(productType) ? MEETING_POINT_TIME : pickupTime, productType, durationDays)) {
           const cutoffHours = getCutoffHours(productType, durationDays);
           console.warn('[createPaypalOrder] Booking past cutoff:', { productType, dateStart, pickupTime, durationDays, cutoffHours });
           res.writeHead(400, JSON_CORS);
@@ -313,6 +316,12 @@ export default async function handler(req, res) {
         res.writeHead(400, JSON_CORS);
         return res.end(JSON.stringify(_err(`Invalid date/time: ${cutoffErr.message}`, 'INVALID_DATE')));
       }
+    }
+    // 같이 타는 투어: 이틀이 안 남은 날은 이미 3명이 확정된 날만(운영자 2026-12-23). 주문을 만들기 전 = 돈이 안 움직인 때.
+    const sharedTour = await checkSharedTourDate({ getDb: () => initAdminDb('createPaypalOrder-shared-tour'), productType, date: dateStart });
+    if (!sharedTour.ok) {
+      res.writeHead(sharedTour.status, JSON_CORS);
+      return res.end(JSON.stringify(_err(sharedTour.error, sharedTour.code)));
     }
 
     // P314 (2026-05-30): sandbox e2e 토글. resolveIsSandbox 이중 가드 (VERCEL_ENV !==
