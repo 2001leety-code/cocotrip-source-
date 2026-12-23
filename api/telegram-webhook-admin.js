@@ -28,10 +28,11 @@ import { productDisplayLabel } from './_shared/pricing.js';
 import { relayAdminReply } from './_shared/chat-relay.js';
 import { sendEmail } from './_send-email.js';
 import { USD_TO_KRW } from './_shared/exchange-rate.js';
-import { sendDispatchToDriver, broadcastDispatchToDrivers, DISPATCH_RETENTION_NOTICE } from './_shared/dispatch-helpers.js';
+import { sendDispatchToDriver, broadcastDispatchToDrivers, DISPATCH_RETENTION_NOTICE, OPERATOR_NOTE_HINT } from './_shared/dispatch-helpers.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
-import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoWithoutPickup } from './_shared/booking-details.js';
+import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoForDriverOffer, memoWithoutPickup } from './_shared/booking-details.js';
 import { concertVanDriverLines, isConcertVanReturn } from './_shared/concert-van.js';
+import { DISPATCH_AREA_UNKNOWN, dispatchAreaText } from './_shared/dispatch-area.js';
 import { isUnassigned } from './_crons/dispatch-reminder.js';
 import { bookingGuestName } from './_shared/booking-contact.js';
 import { morningBriefingTask } from './_crons/morning-briefing.js';
@@ -726,8 +727,9 @@ export async function handleDispatchCommand(botToken, p) {
   // 손님 바우처·메일과 같은 시각(HH:MM 꼴만 통과, 없으면 줄 없음) — 자동 배차 글(dispatch-helpers)과 같은 줄.
   const pickupTime = bookingPickupTime(booking);
   // 집합 장소 상품: 메모의 'Pickup: 손님 호텔' 조각은 기사 글에서 뺀다(자동 배차 글과 같게, 저장 메모는 그대로).
-  const memo = isMeetingPointBooking(booking) ? memoWithoutPickup(booking.memo) : booking.memo;
-  const van = concertVanDriverLines(booking); // 공연 전용 밴 — 자동 배차 글(dispatch-helpers)과 같은 줄
+  // 수락 전 글이라 손님이 적은 글·연락처를 빼고, 타는 곳·내리는 곳은 지역 이름만 보인다(자동 배차 글과 같게).
+  const memo = memoForDriverOffer(isMeetingPointBooking(booking) ? memoWithoutPickup(booking.memo) : booking.memo);
+  const van = concertVanDriverLines(booking, dispatchAreaText); // 공연 전용 밴 — 자동 배차 글(dispatch-helpers)과 같은 줄
   const dispatchText =
     `<b>새 배차 요청</b>\n` +
     `예약번호: <code>${escapeHtmlLocal(orderID)}</code>\n` +
@@ -738,9 +740,10 @@ export async function handleDispatchCommand(botToken, p) {
     // 집합 장소 상품(서울 나이트투어): 자동 배차 글(dispatch-helpers)과 같은 집합 줄 — 손님 호텔로 가지 않게.
     (isMeetingPointBooking(booking)
       ? `집합: ${MEETING_POINT.ko.place} (${MEETING_POINT_TIME})\n`
-      : van.length ? `${escapeHtmlLocal(van.join('\n'))}\n` : `픽업: ${escapeHtmlLocal(booking.pickupLocation || '-')}\n`) +
-    (booking.dropoffLocation && !van.length ? `드롭오프: ${escapeHtmlLocal(booking.dropoffLocation)}\n` : '') +
+      : van.length ? `${escapeHtmlLocal(van.join('\n'))}\n` : `픽업: ${escapeHtmlLocal(dispatchAreaText(booking.pickupLocation))}\n`) +
+    (booking.dropoffLocation && !van.length ? `드롭오프: ${escapeHtmlLocal(dispatchAreaText(booking.dropoffLocation))}\n` : '') +
     (memo ? `\n메모: ${escapeHtmlLocal(memo)}\n` : '') +
+    (booking.dispatchMemo ? `${OPERATOR_NOTE_HINT}\n` : '') +
     `\n10분 내 응답 부탁드립니다.\n${DISPATCH_RETENTION_NOTICE}`;
 
   const sent = await callBot(driverBotToken, 'sendMessage', {
@@ -781,6 +784,7 @@ export async function handleDispatchCommand(botToken, p) {
     `예약: <code>${escapeHtmlLocal(orderID)}</code>\n` +
     `기사: ${escapeHtmlLocal(driver.name || '-')} (${escapeHtmlLocal(driver.vehicle || '-')})\n` +
     `메시지ID: ${sent.result?.message_id || '-'}\n\n` +
+    (dispatchText.includes(DISPATCH_AREA_UNKNOWN) ? '⚠️ 예약에서 지역 이름을 못 찾아 기사 글에 "지역 확인 필요"로 나갔습니다. 기사에게 지역을 알려 주세요.\n\n' : '') +
     `기사 응답을 기다리는 중...`);
 }
 

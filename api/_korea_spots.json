@@ -7519,9 +7519,9 @@
         "address": "경북 경주시 불국로 385",
         "category": "culture",
         "stayDuration": 120,
-        "tip": "Bulguksa is a UNESCO World Heritage site. Entry is typically 6,000 KRW for adults. Visit early morning or late afternoon to avoid crowds and enjoy the tranquil atmosphere.",
+        "tip": "Bulguksa is a UNESCO World Heritage site. Entry is free. Visit early morning or late afternoon to avoid crowds and enjoy the tranquil atmosphere.",
         "nearestStation": "불국사 정류장 도보 1분",
-        "priceRange": "6000",
+        "priceRange": "free",
         "hours": "매일 09:00-18:00 (동절기 17:00)",
         "bestSeason": [
           "spring",
@@ -7537,9 +7537,9 @@
         "address": "경북 경주시 불국로 873-243",
         "category": "culture",
         "stayDuration": 60,
-        "tip": "Seokguram Grotto is another UNESCO site, often visited with Bulguksa. You can take a local bus (Bus No. 12) from Bulguksa to Seokguram, which takes about 15-20 minutes. The entry fee is 6,000 KRW.",
+        "tip": "Seokguram Grotto is another UNESCO site, often visited with Bulguksa. You can take a local bus (Bus No. 12) from Bulguksa to Seokguram, which takes about 15-20 minutes. Entry is free.",
         "nearestStation": "석굴암 정류장 도보 5분",
-        "priceRange": "6000",
+        "priceRange": "free",
         "hours": "매일 09:00-18:00 (동절기 17:00)",
         "bestSeason": [
           "all"
@@ -7556,7 +7556,7 @@
         "stayDuration": 30,
         "tip": "These iconic stone bridges at the main entrance of Bulguksa are national treasures. While you cannot walk on them, they offer a magnificent photo opportunity and represent the journey to the Buddhist Pure Land.",
         "nearestStation": "불국사 정류장 도보 5분",
-        "priceRange": "6000",
+        "priceRange": "free",
         "hours": "매일 09:00-18:00 (불국사 운영시간과 동일)",
         "bestSeason": [
           "spring",

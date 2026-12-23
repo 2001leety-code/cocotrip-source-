@@ -298,7 +298,7 @@ export const HOTELS: HotelCard[] = [
     reviewCount: 650,
     stars: 3,
     thumbnail: '/단양/단양 (2).jpg',
-    affiliateUrl: tripHotelUrl('list?city=238&keyword=Danyang+Spa+Hotel'),
+    affiliateUrl: tripHotelUrl('list?city=61294&keyword=Danyang+Spa+Hotel'),
     badge: { ko: '도담삼봉 차로 5분', en: '5 min to Dodamsambong', ja: '島潭三峯まで5分', zh: '5分钟到岛潭三峰' },
   },
   {
@@ -311,7 +311,7 @@ export const HOTELS: HotelCard[] = [
     reviewCount: 890,
     stars: 4,
     thumbnail: '/단양/단양 (6).jpg',
-    affiliateUrl: tripHotelUrl('list?city=238&keyword=Aqua+World+Danyang'),
+    affiliateUrl: tripHotelUrl('list?city=61294&keyword=Aqua+World+Danyang'),
     badge: { ko: '수상레저 포함', en: 'Water leisure included', ja: 'ウォータースポーツ込み', zh: '含水上娱乐' },
   },
 ];
