@@ -218,17 +218,14 @@ describe('a page that stays open', () => {
     vi.useRealTimers(); vi.useFakeTimers(); vi.setSystemTime(NOW);
     state.authFetch.mockResolvedValueOnce(answer(200, free({ onSale: true, goodForMs: 60_000 })));
     page();
-    await settle();
+    await settle(55_000);
     state.authFetch.mockImplementation(() => new Promise(() => {}));
     await comeBack();
     expect(screen.getAllByTestId(FOOD_ROWS)).toHaveLength(3);
     expect(screen.getByTestId('food-map-more').textContent).not.toContain('$');
-    await settle(10_000);
-    cleanup();
-    state.authFetch.mockResolvedValueOnce(answer(200, free({ onSale: true, goodForMs: 60_000 })));
-    page();
-    await settle();
-    await settle(60_000);
+    // The recheck asked just before midnight is still on its way when the day changes.
+    await settle(5_000);
+    expect(state.authFetch).toHaveBeenCalledTimes(2);
     expect(screen.queryByTestId(FOOD_ROWS)).toBeNull();
     expect(screen.queryByTestId('food-map-more')).toBeNull();
   });

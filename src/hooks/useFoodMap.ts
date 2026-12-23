@@ -27,6 +27,8 @@ export function useFoodMap(uid: string | null, ready = true) {
     let stopped = false;
     let latest = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    /** Runs out with the answer on screen, also while a recheck is on its way. */
+    let expiry: ReturnType<typeof setTimeout> | undefined;
 
     const hold = () => setState((now) => now && { ...now, confirmed: false, over: now.over || Date.now() >= now.goodUntil });
     const load = () => {
@@ -56,6 +58,8 @@ export function useFoodMap(uid: string | null, ready = true) {
           // It stopped being true while the answer was on its way: keep holding and ask once more.
           if (left <= 0) { wait(1000); return; }
           setState({ uid, answer, confirmed: true, goodUntil, over: false });
+          clearTimeout(expiry);
+          if (answer !== 'not-open') expiry = setTimeout(hold, left);
           wait(Math.min(left, RECHECK_MS));
         },
         fail,
@@ -72,6 +76,7 @@ export function useFoodMap(uid: string | null, ready = true) {
       stopped = true;
       loadRef.current = () => {};
       clearTimeout(timer);
+      clearTimeout(expiry);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('pageshow', onPageShow);
       setState(null);
