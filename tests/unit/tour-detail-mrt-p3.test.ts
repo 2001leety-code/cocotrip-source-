@@ -50,7 +50,7 @@ function tourRecordSlice(id: string): string {
 // 실제로는 북촌한옥마을 사진이어서(바로 위 북촌 장면과 같은 동네) 장면을 삭제했다.
 // public/ 에 인사동·익선동 실사진이 없다 — 경주와 같은 원칙으로 채우지 않고 비운다.
 const SCENE_COUNTS: Record<string, number> = {
-  'tour-dmz': 5,
+  'tour-dmz': 3, // 임진각·곤돌라·오두산 (새 코스 2026-12-23). 오두산은 사진 칸 없음
   'tour-seoul-city': 4,
   'tour-gyeongju': 4,
 };
