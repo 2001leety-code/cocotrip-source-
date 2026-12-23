@@ -23,5 +23,5 @@
   { "source": "/city-thumbs/busan-landmark.jpg", "name": "busan-landmark" },
   { "source": "/city-thumbs/jeju-landmark.jpg", "name": "jeju-landmark" },
   { "source": "/city-thumbs/gyeongju-landmark.jpg", "name": "gyeongju-landmark" },
-  { "source": "/icons/icon-192.png", "name": "cocotrip-mark", "widths": [32, 64, 96] }
+  { "source": "/brand/flower-mark-512.png", "name": "cocotrip-mark", "widths": [32, 64, 96] }
 ]

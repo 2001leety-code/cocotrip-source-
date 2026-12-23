@@ -104,7 +104,6 @@ body.not-found-standalone {
 .not-found-standalone__brand img {
   width: 32px;
   height: 32px;
-  border-radius: 8px;
 }
 
 .not-found-standalone__header-label,
@@ -348,7 +347,7 @@ export function renderNotFoundHtml(languageValue) {
 <body class="not-found-standalone">
 <header class="not-found-standalone__header">
   <a class="not-found-standalone__brand" href="/" aria-label="CocoTrip — ${copy.home}">
-    <img src="/icons/icon-192.png" alt="" aria-hidden="true" width="32" height="32" />
+    <img src="/responsive-tour-images/cocotrip-mark-a85fa582370a-96.webp" alt="" aria-hidden="true" width="32" height="32" />
     <span>CocoTrip</span>
   </a>
   <span class="not-found-standalone__header-label">${copy.headerLabel}</span>

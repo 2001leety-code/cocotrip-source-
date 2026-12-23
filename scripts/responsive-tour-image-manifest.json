@@ -3574,32 +3574,32 @@
         ]
       }
     },
-    "/icons/icon-192.png": {
-      "width": 192,
-      "height": 192,
-      "bytes": 37825,
-      "sha256": "0824ce3131b99da2c7caa25343c3d11238cf5abf45fcc93233572e041ed0d26d",
+    "/brand/flower-mark-512.png": {
+      "width": 512,
+      "height": 512,
+      "bytes": 218822,
+      "sha256": "a3b2ee2f0bcef57b35d8533378b59a105dee5dc5011375edd4b30e72adf9c0fb",
       "variants": [
         {
           "width": 32,
           "height": 32,
-          "src": "/responsive-tour-images/cocotrip-mark-9ad75864a427-32.webp",
-          "bytes": 310,
-          "sha256": "7bdea373201b8d7717f0df87e10693ea4e50a287a0f7da0012e042f5dcf561f7"
+          "src": "/responsive-tour-images/cocotrip-mark-a85fa582370a-32.webp",
+          "bytes": 1172,
+          "sha256": "5c2c8facde0f6ff0634be89dd1b4f05a14e97b39e4a351f6ec91aaefed21e3aa"
         },
         {
           "width": 64,
           "height": 64,
-          "src": "/responsive-tour-images/cocotrip-mark-9ad75864a427-64.webp",
-          "bytes": 700,
-          "sha256": "2a04ff314ec0d5af2d71386dd3be5f820137e0ac97f328d9be9917d0ae610efe"
+          "src": "/responsive-tour-images/cocotrip-mark-a85fa582370a-64.webp",
+          "bytes": 2744,
+          "sha256": "b5db387aecf044a39b39a9f542c50d9fae58b58ab04cbf795706e63d343c6764"
         },
         {
           "width": 96,
           "height": 96,
-          "src": "/responsive-tour-images/cocotrip-mark-9ad75864a427-96.webp",
-          "bytes": 1006,
-          "sha256": "d6c08c74fdb61067331eac0c744f8792df863db4f14717e5d80fa5d670de1264"
+          "src": "/responsive-tour-images/cocotrip-mark-a85fa582370a-96.webp",
+          "bytes": 4514,
+          "sha256": "fccc6812654d9422f10874eb03806ad609c89f8dfdad5f12017144f988de259f"
         }
       ],
       "avif": {}
