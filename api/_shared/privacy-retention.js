@@ -154,7 +154,6 @@ export const BOOKING_TRIP_KEYS = Object.freeze([
   'customerPhone', 'pickupLocation', 'dropoffLocation', 'hotelAddress',
   'airport', 'terminal', 'flightNumber', 'luggage', 'luggageSmall', 'luggageMedium', 'luggageLarge', 'luggageTotal',
   'memo', 'notes', 'itineraryData',
-  'qrShown', // 송금 QR 을 여러 번 연 신고의 견적 목록(픽업 장소·메모가 들어 있다)
 ]);
 /**
  * 결제 기록 안 사본(used_paypal_orders.intent.body, payment_reviews.bookingPayload, cart_orders.lines[].booking).

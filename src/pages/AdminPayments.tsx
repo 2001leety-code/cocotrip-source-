@@ -40,7 +40,6 @@ interface PendingBooking {
   passengers: number;
   dateStart: string;
   dateEnd: string;
-  qrShown?: { date: string; dateEnd?: string; productType: string; priceKRW: number; priceUSD: string; passengers?: number; pickupLocation?: string; dropoffLocation?: string; memo?: string }[];
   priceKRW: number;
   priceUSD: string | null;
   customerEmail: string;
@@ -396,16 +395,6 @@ export default function AdminPayments() {
                 <div className="flex flex-wrap gap-2 sm:gap-3 mb-3 text-sm sm:text-xs text-white/55">
                   {b.passengers > 0 && (<span className="flex items-center gap-1"><Users className="w-3 h-3" /> {b.passengers}인</span>)}
                   {b.dateStart && (<span className="flex items-center gap-1"><Calendar className="w-3 h-3" /> {b.dateStart}{b.dateEnd && b.dateEnd !== b.dateStart ? ` ~ ${b.dateEnd}` : ''}</span>)}
-                  {b.qrShown && b.qrShown.length > 1 && (
-                    <div className="w-full text-amber-300 break-words">
-                      송금 QR을 여러 번 열었습니다. 입금액과 맞는 것을 찾고 손님께 확인해 주세요.
-                      <ul className="mt-1 list-disc pl-4">
-                        {b.qrShown.map((r, i) => (
-                          <li key={i}>{[`${r.date}${r.dateEnd && r.dateEnd !== r.date ? ` ~ ${r.dateEnd}` : ''}`, r.productType, `${r.passengers || 1}명`, `$${r.priceUSD}`, r.pickupLocation, r.dropoffLocation, r.memo].filter(Boolean).join(' · ')}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
                   {b.customerPhone && (<span className="flex items-center gap-1"><Phone className="w-3 h-3" /> {b.customerPhone}</span>)}
                   {b.pickupLocation && (<span className="flex items-center gap-1 break-all"><Tag className="w-3 h-3 shrink-0" /> {b.pickupLocation}</span>)}
                   {b.language && b.language !== 'ko' && (<span className="px-1.5 py-0.5 rounded bg-[#7C5CFC]/15 text-[#B9A4FF] uppercase">{b.language}</span>)}

@@ -21,11 +21,12 @@ import { charterCheckoutExpectedUsd, charterUsdFromKrw } from '@/lib/charterUsd'
 import { GuestSignupNudge } from '@/components/GuestSignupNudge';
 import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, shownOrderID, maskOrderID, readOrderRecovery, writePaymentRecovery, nextPointer, type CaptureOutcome, type PaymentRecovery } from '@/lib/paymentRecovery';
 import type { Language } from '@/i18n';
+import { bookingPickupTime, hhmm } from '../../api/_shared/pickup-time.js';
 import { snapshotPickup, pickupForOrder, type PickupSnapshot, type PickupRide } from '@/lib/confirmedPickup';
 import { ConfirmedPickupRows } from './ConfirmedPickupRows';
 import { customerThemeClass } from '@/lib/customerNight';
 import '@/styles/cream-booking.css';
-import { dayClosedCopy } from '@/lib/dayBlocks';
+import { dayClosedCopy, hasTripDay, QR_DAY_BUTTONS, qrGateCopy, readTripDay } from '@/lib/dayBlocks';
 import { resolvePrepayErrorMessage, resolveCaptureErrorMessage } from '@/pages/PlannerPage/hooks/errorMessages';
 import { auth as firebaseAuth } from '@/lib/firebase-auth';
 import { readEstimateConsentUpdate, type EstimateConsentUpdate } from '@/lib/estimateConsent';
@@ -34,7 +35,6 @@ import { readAiCheckoutScope, rememberAiCheckoutScope, newAiCheckoutAttemptId, t
 
 // SDK 차단·로드 실패 시 fallback — paypal.me QR (외부 redirect, paypalobjects.com 무관).
 // lazy import 로 첫 paint 영향 0.
-import type { QrSent } from './PayPalQrPanel';
 const PayPalQrPanel = lazy(() =>
   import('./PayPalQrPanel').then((m) => ({ default: m.PayPalQrPanel })),
 );
@@ -148,6 +148,8 @@ interface Props {
   /** 슬롯 정원을 세는 기준 일자 (YYYY-MM-DD). 보통 dateStart 와 같다. */
   bookingDate?: string;
   slotCapacity?: number;
+  /** 이 화면이 손님에게 보여 준 시간대의 시작 시각. 서버가 지금 시각과 견줘 다르면(또는 안 왔으면) 주문 전에 멈춘다. */
+  slotStartTime?: string;
   /** Full planner travel input for the server's prepayment coverage check. */
   plannerInput?: Record<string, unknown>;
   /** 공연 전용 밴(concert_van_*). 있으면 주문 요청에 이 상품의 칸만 보낸다(api/_shared/concert-van.js checkConcertVanOrder).
@@ -216,7 +218,7 @@ function FactRows({ facts, className = '' }: { facts: [string, string][]; classN
   ));
 }
 
-export function PayPalBookingButton({ productType, passengers, dateStart = '', dateEnd = '', priceKRW: rawPriceKRW, expectedUSD, disabled = false, estimateConsent, onEstimateConsentStale, p = {}, lang, pickupLocation = '', dropoffLocation = '', vehicleType = '', memo = '', itineraryData, onPaymentSuccess, onVerifiedPayPalFinal, canStartAiCheckout, onAiCheckoutStarted, aiCheckoutBlockedMessage, userEmail = '', bookerLastName = '', bookerFirstName = '', bookerEmail = '', airport, customAmountKRW, pickupTime = '', durationDays, originKey, destKey, tripType, vehicle, routeCoords, termsAgreed, marketingConsent, plannerInput, concertVan, onVanState, vanFacts, options, tourId, tourSlotId, bookingDate, slotCapacity }: Props) {
+export function PayPalBookingButton({ productType, passengers, dateStart = '', dateEnd = '', priceKRW: rawPriceKRW, expectedUSD, disabled = false, estimateConsent, onEstimateConsentStale, p = {}, lang, pickupLocation = '', dropoffLocation = '', vehicleType = '', memo = '', itineraryData, onPaymentSuccess, onVerifiedPayPalFinal, canStartAiCheckout, onAiCheckoutStarted, aiCheckoutBlockedMessage, userEmail = '', bookerLastName = '', bookerFirstName = '', bookerEmail = '', airport, customAmountKRW, pickupTime = '', durationDays, originKey, destKey, tripType, vehicle, routeCoords, termsAgreed, marketingConsent, plannerInput, concertVan, onVanState, vanFacts, slotStartTime, options, tourId, tourSlotId, bookingDate, slotCapacity }: Props) {
   // 슬롯 정원 4필드 — create/capture 두 요청에 **같은 값**이 실려야 pending → confirmed 가 이어진다.
   // 한 번만 계산해 두 곳에서 공유(한쪽만 고치는 사고 방지).
   const slotFields = tourSlotBody({ tourId, tourSlotId, bookingDate, slotCapacity });
@@ -301,9 +303,9 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   //   yellow panel only while the capture request is actually running — not for a pointer restored after reload.
   const [capturing, setCapturing] = useState(false);
   const [reconciling, setReconciling] = useState(false);
-  // 서버가 그 날짜로는 안 된다고 답한 날짜 — 같은 날짜에는 QR 송금도 권하지 않는다.
+  // 달력이 막힌 날짜 — 같은 날짜에는 QR 송금도 권하지 않는다.
   const [refusedDay, setRefusedDay] = useState('');
-  const dayKey = `${dateStart}|${dateEnd}|${bookingDate || ''}`;
+  const dayKey = `${dateStart}|${dateEnd}|${bookingDate || ''}|${durationDays || ''}`;
   // Unknown legacy scope or an observer failure is not permission for a second AI checkout.
   const [aiIssuanceHalted, setAiIssuanceHalted] = useState(false);
   const aiIssuanceHaltedRef = useRef(false);
@@ -456,11 +458,26 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   // SDK 차단/로드 실패 시 사용자가 paypal.me QR fallback 으로 전환 가능. error 발생 시
   // [QR 로 결제] 버튼 노출 → 클릭 시 PayPalQrPanel 렌더.
   const [useFallback, setUseFallback] = useState(false);
+  // QR 송금은 서버가 막지 못한다 → 열 때마다, 띄운 채 날짜를 바꿀 때도 달력을 새로 읽고 열린 날에만 보인다.
+  //   한 번 연 QR 화면은 가리기만 한다(예약 번호와 적던 내용이 남아, 열린 날로 돌아오면 이어진다). 신고를 마친 화면은 그대로 둔다.
+  const [qrDay, setQrDay] = useState<{ key: string; state: 'open' | 'blocked' | 'failed' } | null>(null);
+  const [qrReported, setQrReported] = useState(false);
+  const qrOpened = useRef(false);
+  const qrGate = qrReported || !hasTripDay({ dateStart, bookingDate }) ? 'open' : qrDay?.key === dayKey ? qrDay.state : 'checking';
+  if (qrGate === 'open' && useFallback) qrOpened.current = true;
+  useEffect(() => {
+    if (!useFallback || qrGate !== 'checking') return;
+    let cancelled = false;
+    void readTripDay({ dateStart, bookingDate, dateEnd, durationDays }).then((state) => {
+      if (cancelled) return;
+      if (state === 'blocked') setRefusedDay(dayKey);
+      setQrDay({ key: dayKey, state });
+    });
+    return () => { cancelled = true; };
+  }, [useFallback, qrGate, dayKey, dateStart, bookingDate, dateEnd, durationDays]);
   const [qrDiscountCleared, setQrDiscountCleared] = useState(false);
   // Keep the reporting reference after a QR link may already have been paid.
-  //   이 단추가 떠 있는 동안에만, 로그인한 같은 사람에게만 잇는다 — 다른 손님이 로그인하면 새 번호로 시작한다.
-  const [shownQr, setShownQr] = useState<{ bookingRef: string; product: string; uid?: string; sent?: QrSent } | null>(null);
-  const qrSession = shownQr && shownQr.uid && authUser?.uid && shownQr.uid !== authUser.uid ? null : shownQr;
+  const [qrSession, setQrSession] = useState<{ bookingRef: string } | null>(null);
 
   // 게스트 → 회원 전환 넛지 (2026-08-19): 결제 성공 오버레이에서 same-email 가입 유도.
   //   핸들러 = 공용 훅 useGuestSignup (CartCheckout 성공 화면과 공유, 2026-10-24). 결제 로직과 별개 상태.
@@ -989,6 +1006,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       }
       // Astra re-review #2: the request carries the sign-in of this moment — the member must still be the one who clicked.
       if ((currentUid() || '') !== orderedBy || authEpochRef.current !== epochAtClick) return;
+      const chosenStart = hhmm(slotStartTime) || bookingPickupTime({ itineraryData, memo });
       const res = await authFetch('/api/createPaypalOrder', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1008,6 +1026,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           ...(typeof expectedUSDForCheckout === 'number' ? { expectedUSD: expectedUSDForCheckout } : {}),
           // PR-R (2026-05-08): 마감 검증용 — pickupTime + durationDays
           ...(pickupTime ? { pickupTime } : {}),
+          // 2026-12-23: 손님이 실제로 고른 시각(메일·바우처와 같은 읽기) — 서버가 주문에 남겨 환불 기한이 이 시각을 따른다.
+          ...(chosenStart ? { startTime: chosenStart } : {}),
           ...(typeof durationDays === 'number' ? { durationDays } : {}),
           // 2026-06-02: transfer/multiday/tour_hourly backend 재계산용 (끊긴 고리 수정)
           ...(originKey ? { originKey } : {}),
@@ -1079,10 +1099,10 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       // 🔴 2026-08-08 슬롯 정원 거절 — 서버 문구는 진단용 영어("Slot full: requested=3, confirmed=6, …")
       //   라 그대로 보이면 손님이 무슨 일인지 모른다. BOOKING_CLOSED 와 같은 방식으로 언어별 안내.
       //   돈은 아직 안 움직였다(주문 미생성) — 다른 시간/날짜로 다시 고르면 된다.
-      if (!res.ok && (json.code === 'SLOT_FULL' || json.code === 'DATE_UNAVAILABLE')) {
+      if (!res.ok && (json.code === 'SLOT_FULL' || json.code === 'DATE_UNAVAILABLE' || json.code === 'SLOT_TIME_CHANGED')) {
         const sl = SLOT_REJECT_LABELS[lang] || SLOT_REJECT_LABELS.en;
         if (json.code === 'DATE_UNAVAILABLE') setRefusedDay(dayKey);
-        setError(json.code === 'SLOT_FULL' ? sl.SLOT_FULL : sl.DATE_UNAVAILABLE);
+        setError(sl[json.code as keyof typeof sl]);
         return;
       }
       // 🔴 2026-12-14 옛 동의 판(주문은 안 만들어졌다). 이전엔 "다시 시도" 가 PayPal SDK 만 다시 받아 같은 옛 판을 또 보냈다(무한 거절).
@@ -1409,6 +1429,16 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   if (useFallback) {
     return (
       <div className="space-y-3 customer-paypal-fallback">
+      {qrGate !== 'open' && (
+        <div role="status" data-testid={`qr-day-${qrGate}`} className="rounded-xl border border-white/20 px-4 py-3 space-y-2">
+          <p className="text-sm text-white/85">{qrGateCopy(qrGate, lang)}</p>
+          <div className="flex flex-wrap gap-2">
+            {qrGate === 'failed' && <button type="button" onClick={() => setQrDay(null)} className="min-h-[44px] text-xs text-white/85 border border-white/25 px-3 py-2 rounded-lg">{QR_DAY_BUTTONS[lang as 'en']?.again || QR_DAY_BUTTONS.en.again}</button>}
+            <button type="button" onClick={() => setUseFallback(false)} className="min-h-[44px] text-xs text-white/85 border border-white/25 px-3 py-2 rounded-lg">{QR_DAY_BUTTONS[lang as 'en']?.back || QR_DAY_BUTTONS.en.back}</button>
+          </div>
+        </div>
+      )}
+      {qrOpened.current && <div hidden={qrGate !== 'open'}>
       {qrDiscountCleared && <p role="status" className="text-xs text-amber-200">{pl.qrDiscount}</p>}
       <Suspense
         fallback={
@@ -1419,13 +1449,10 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         }
       >
         <PayPalQrPanel
-          key={authUser?.uid || 'guest'}
           productType={productType}
           passengers={passengers}
           dateStart={dateStart}
           dateEnd={dateEnd}
-          bookingDate={bookingDate}
-          durationDays={durationDays}
           priceKRW={priceKRW}
           priceUSD={typeof expectedUSD === 'number' && expectedUSD > 0 ? expectedUSD : charterUsdFromKrw(priceKRW)}
           pickupLocation={pickupLocation}
@@ -1437,11 +1464,11 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           customerEmail={bookerEmail || userEmail}
           plannerInput={plannerInput}
           bookingRef={qrSession?.bookingRef}
-          qrShown={qrSession?.product === productType}
-          qrSent={qrSession?.sent}
-          onQrShown={(bookingRef, sent) => setShownQr({ bookingRef, product: productType, uid: authUser?.uid, sent })}
+          qrShown={!!qrSession}
+          onQrShown={(bookingRef) => setQrSession({ bookingRef })}
           onBack={() => setUseFallback(false)}
           onPaymentReported={(bookingRef) => {
+            setQrReported(true);
             // paypal.me 흐름 = manual 결제. onPaymentSuccess 레거시 콜백 호환 위해 'MANUAL-' prefix
             // orderID 로 매핑 (paymentGate 가 인식).
             if (onPaymentSuccess) {
@@ -1450,6 +1477,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           }}
         />
       </Suspense>
+      </div>}
       </div>
     );
   }
@@ -1741,6 +1769,9 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
               setCouponUserId(null);
               setPickerOpen(false);
               setError(null);
+              setQrDay(null);
+              setQrReported(false);
+              qrOpened.current = false;
               setUseFallback(true);
             }}
             className="w-full text-xs text-white/85 border border-white/25 hover:border-white/40 hover:bg-white/[0.04] px-3 py-2 rounded-lg transition-colors"

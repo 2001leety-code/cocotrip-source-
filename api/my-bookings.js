@@ -17,8 +17,12 @@ import { verifyUserToken } from './_shared/user-auth.js';
 import { bookingShowsReconciliation } from './_shared/pricing.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { isNoRideBooking } from './_shared/booking-details.js';
+import { refundStartTime } from './_shared/refund-start-time.js';
 import { isConcertVanProduct } from './_shared/concert-van.js';
 import { emailRanges, isMemberBooking } from './_shared/booking-access.js';
+import { kstDatePlusDays } from './_shared/calendar-date.js';
+import { canMoveSeat, orderSlotBindingState, seatDayRef, withConfirmedSeat } from './_shared/slot-capacity.js';
+import { seatlessTourRef, withTourSeats } from './_shared/tour-closure.js';
 import { isCartChildBooking, loadOwnedCartBookings } from './_shared/owned-cart-bookings.js';
 
 export const config = { runtime: 'nodejs' };
@@ -146,20 +150,46 @@ export default async function handler(req, res) {
       console.warn('[my-bookings] planId lookup failed (non-fatal):', e && e.message);
     }
 
+    // 2026-12-23: 온라인 날짜 변경 = 좌석 기록이 있는 예약만(변경 API 와 같은 규칙). 아직 안 지난 확정 예약의 주문 스냅샷만 읽는다.
+    const seatByBookingId = new Map();
+    try {
+      const today = kstDatePlusDays(Date.now(), 0);
+      const open = snap.docs.filter(d => { const b = d.data() || {}; return b.status === 'CONFIRMED' && String(b.tourDate || '') >= today && !String(b.productType || '').startsWith('ai-planner'); });
+      if (open.length) {
+        const orders = await db.getAll(...open.map(d => db.collection('paypal_order_snapshots').doc(d.data().orderID || d.id)));
+        const seats = open.map((d, i) => ({ id: d.id, orderId: d.data().orderID || d.id, state: orderSlotBindingState(orders[i]) }));
+        seats.forEach((s) => seatByBookingId.set(s.id, s.state));
+        const held = seats.filter((s) => s.state.kind === 'ok');
+        held.forEach((s) => seatByBookingId.set(s.id, { kind: 'partial' })); // 원장을 못 읽으면 문의 안내
+        if (held.length) {
+          const days = await db.getAll(...held.map((s) => seatDayRef(db, s.state)));
+          held.forEach((s, i) => seatByBookingId.set(s.id, withConfirmedSeat(s.state, s.orderId, days[i])));
+        }
+        const seatless = open.map((d, i) => ({ s: seats[i], ref: seatlessTourRef(db, seats[i].state, d.data()) })).filter((x) => x.ref);
+        seatless.forEach(({ s }) => seatByBookingId.set(s.id, { kind: 'partial' })); // 투어 문서를 못 읽으면 문의 안내
+        if (seatless.length) {
+          const tours = await db.getAll(...seatless.map((x) => x.ref));
+          seatless.forEach(({ s }, i) => seatByBookingId.set(s.id, withTourSeats(s.state, tours[i])));
+        }
+      }
+    } catch (e) {
+      // 못 읽어도 목록은 뜬다 — 좌석 기록 없음으로 본다(전세차만 날짜 변경 단추, 나머지는 문의 안내).
+      console.warn('[my-bookings] seat lookup failed (non-fatal):', e && e.message);
+    }
+
     const now = new Date();
     const shape = (id, data, cartReadOnly) => {
       const tourDate = data.tourDate || '';
-      // PR #426 (Audit CY3 — 2026-05-14): pass tourTime so the refund-window
-      // calculation isn't always anchored at 00:00 KST. Pre-fix a 6 PM tour
-      // showed "refund window closed" 6+ hours earlier than the actual cutoff,
-      // and a 09:00 tour got an extra free-cancel window. Bookings written
-      // before this PR don't have tourTime — evaluateRefundPolicy falls back
-      // to '00:00' for those (legacy behaviour preserved).
-      const tourTime = data.tourTime || undefined;
       let policy = null;
       if (!cartReadOnly && tourDate && data.status === 'CONFIRMED') {
-        try { policy = evaluateRefundPolicy({ tourDate, tourTime, tier, now }); } catch { /* ignore */ }
+        try { policy = evaluateRefundPolicy({ tourDate, tourTime: refundStartTime(data), tier, now }); } catch { /* ignore */ }
       }
+      const windowOpen = Boolean(policy && (policy.canRefund || policy.canModify)) && !String(data.productType || '').startsWith('ai-planner');
+      // 온라인 환불은 PayPal 결제 번호가 있어야 된다. QR 송금을 사람이 확인한 예약은 captureID 자리에 예약번호가 들어 있다 → 문의로.
+      const refundable = Boolean(data.captureID) && data.captureID !== data.bookingRef && data.provider !== 'braintree';
+      let contactNote = '';
+      if (windowOpen && policy.canRefund && !refundable) contactNote = 'contact';
+      const closesIn = windowOpen ? Date.parse(policy.finalCancelUntil) - now.getTime() : NaN;
       return {
         id,
         bookingRef: data.bookingRef || id,
@@ -182,8 +212,14 @@ export default async function handler(req, res) {
         canceledAt: data.canceledAt || null,
         refundedAmount: data.refundedAmount || 0,
         // 실시간 정책 평가
-        canRefund: policy?.canRefund || false,
+        canRefund: (refundable && policy?.canRefund) || false,
         canModify: (policy?.canModify && !isConcertVanProduct(data.productType)) || false, // 공연 전용 밴 = 공연 날짜 고정
+        // false = 메모·공항은 바꿀 수 있지만 날짜는 문의로만(좌석 기록 없음).
+        canChangeDate: cartReadOnly || canMoveSeat(seatByBookingId.get(id) || { kind: 'none' }, data.productType),
+        // 'contact' = 기한 안인데 이 화면에서 취소할 수 없는 예약(문의 안내).
+        contactNote,
+        // 기한까지 남은 시간 — 열어 둔 화면이 기한 뒤에 환불을 약속하지 않게 화면이 이만큼 뒤에 닫는다.
+        windowClosesInMs: Number.isFinite(closesIn) ? closesIn : null,
         refundPercent: policy?.refundPercent || 0,
         hoursUntilTour: policy?.hoursUntilTour ?? null,
         // 2026-05-03 P1 fix: 공항 픽업 정보 (T1/편명/수하물) — UI airportSummary에서
