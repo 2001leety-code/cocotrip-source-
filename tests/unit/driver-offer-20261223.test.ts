@@ -98,9 +98,16 @@ async function setup(booking: any = BOOKING, names = ['김기사', '이기사', 
   const made = await createDriverOffers({ db, FieldValue, payKrw, orderID: 'ORD-1', drivers: names.map((name) => ({ name, phone: PHONE[name], vehicle: '스타리아' })), shown: okays(booking), ...extra, origin: 'https://x.test', nowMs: NOW });
   const tokens = (made.offers || []).map((o: any) => o.url.split('#t=')[1]);
   const own = (token: string) => PHONE[names[tokens.indexOf(token)]] || PHONE.김기사;
-  const call = (action: string, token: string, device: string, seen = '', nowMs = NOW + MIN, phone = own(token)) => handleDriverOffer({ db, FieldValue, action, token, device, seen, phone, nowMs });
+  const raw = (action: string, token: string, device: string, seen = '', nowMs = NOW + MIN, phone = own(token)) => handleDriverOffer({ db, FieldValue, action, token, device, seen, phone, nowMs });
+  /** 화면처럼: 수락된 답에는 손님 정보가 없어야 하고, guest 로 한 번 더 물어 채운다 */
+  const call = async (...args: Parameters<typeof raw>) => {
+    const first = await raw(...args);
+    if (first.result.state !== 'accepted' || args[0] === 'guest') return first;
+    expect(first.result).toEqual({ state: 'accepted', driverName: expect.any(String) });
+    return { ...first, result: (await raw('guest', args[1], args[2], '', args[4])).result };
+  };
   const accept = async (token: string, device: string, nowMs = NOW + MIN) => call('accept', token, device, (await call('view', token, device, '', nowMs)).result.seen, nowMs);
-  return { db, made, tokens, call, accept, booking: () => db.docs.get('bookings/ORD-1')!.data };
+  return { db, made, tokens, raw, call, accept, booking: () => db.docs.get('bookings/ORD-1')!.data };
 }
 
 describe('링크 만들기', () => {
@@ -618,6 +625,35 @@ describe('기사님께 가는 운행 정보', () => {
     expect((await w.call('view', w.tokens[0], phone, '', NOW + 15 * DAY)).result.state).toBe('ended');
   });
 
+  it('첫날이 바뀌어도 적어 둔 마지막 날보다 뒤로 늘어나지 않는다. 마지막 날이 어긋나면 물어보라고 한다', async () => {
+    const multi = { ...BOOKING, productType: 'charter_multiday', memo: 'Last day: 2027-01-17' };
+    const w = await setup(multi, ['김기사'], PAY, { lastDay: '2027-01-17' });
+    const phone = secret();
+    const move = (tourDate: string) => w.db.docs.set('bookings/ORD-1', { v: 50, data: { ...w.booking(), tourDate } });
+    move('2027-01-16'); // 15~17 을 16~17 로 줄였다
+    const open = (await w.call('view', w.tokens[0], phone)).result;
+    expect([open.summary.date, open.summary.lastDay, open.summary.ask]).toEqual(['2027-01-16', '2027-01-17', []]);
+    await w.accept(w.tokens[0], phone);
+    expect((await w.call('view', w.tokens[0], phone, '', Date.parse('2027-01-24T14:58:00Z'))).result.state).toBe('accepted');
+    expect((await w.call('view', w.tokens[0], phone, '', Date.parse('2027-01-24T15:00:00Z'))).result.state).toBe('ended'); // 17일 뒤 7일
+    move('2027-01-20');
+    const after = (await w.call('view', w.tokens[0], phone)).result;
+    expect([after.summary.lastDay, after.changedAfter]).toEqual(['', true]);
+    expect(after.summary.ask.join()).toContain('마지막 운행일을 운영자에게 확인');
+  });
+
+  it('손님 정보는 guest 로 물은 그 순간의 배차로만 나간다: 다시 배차하기 전의 수락 답에도 없고, 그 뒤에 물으면 바뀌었다고만 한다', async () => {
+    const w = await setup();
+    const phone = secret();
+    const { seen } = (await w.raw('view', w.tokens[0], phone)).result;
+    const answer = await w.raw('accept', w.tokens[0], phone, seen); // 이 답이 아무리 늦게 도착해도
+    expect(answer.result).toEqual({ state: 'accepted', driverName: '김기사' });
+    expect((await w.raw('guest', w.tokens[0], phone)).result.details.phone).toBeTruthy();
+    w.db.docs.set('bookings/ORD-1', { v: 50, data: { ...w.booking(), dispatchOfferId: 'other', driver: '이기사' } });
+    expect((await w.raw('guest', w.tokens[0], phone)).result).toEqual({ state: 'reassigned' });
+    expect((await w.raw('guest', w.tokens[1], phone)).result.details).toBeUndefined(); // 수락하지 않은 링크로는 물어도 없다
+  });
+
   it('수락한 뒤 같은 지역의 다른 호텔로 바뀌어도 알린다', async () => {
     const w = await setup();
     const phone = secret();
@@ -710,7 +746,7 @@ describe('화면', () => {
     expect(at('/driver/offer')).toBeLessThan(at('/((?!api/).*)'));
     expect(readFileSync('api/driver-offer.js', 'utf8')).toMatch(/VERCEL_ENV === 'preview'\) \{\s*const demo = demoOffer/);
     expect(demoOffer('demo-open', 'view').state).toBe('open');
-    expect(demoOffer('demo-open', 'accept').details.phone).toBe('+82 10-0000-0000');
+    expect(demoOffer('demo-open', 'guest').details.phone).toBe('+82 10-0000-0000');
     expect(demoOffer(secret(), 'view')).toBe(null);
   });
 });

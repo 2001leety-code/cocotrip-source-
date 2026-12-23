@@ -24,7 +24,8 @@ export function demoOffer(token, action) {
   const name = /^demo-([a-z_]+)$/.exec(String(token || ''));
   if (!name) return null;
   if (CLOSED.includes(name[1])) return { state: name[1] };
-  if (name[1] === 'accepted' || (name[1] === 'open' && action === 'accept')) {
+  if (name[1] === 'accepted' || (name[1] === 'open' && (action === 'accept' || action === 'guest'))) {
+    if (action !== 'guest') return { state: 'accepted', driverName: '김가짜' };
     return { state: 'accepted', driverName: '김가짜', payKrw, summary: offerSummary(BOOKING), details: offerDetails(BOOKING, offerGuestTexts(BOOKING).map((item) => item.key)), changedAfter: false, closesInMs: 7 * 24 * 60 * 60_000 };
   }
   if (name[1] !== 'open') return { state: 'invalid' };

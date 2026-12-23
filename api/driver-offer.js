@@ -2,7 +2,8 @@
  * 기사님 배차 링크 (2026-12-23) — 주소는 /driver/offer#t=<열쇠> (vercel.json rewrite).
  *
  * GET  = 화면 껍데기. 예약 정보도 열쇠도 없다. 몇 번을 열어도 아무것도 바뀌지 않는다.
- * POST = { action: 'view' | 'accept' | 'reject', token, device, seen, phone }   phone = 기사님 본인 휴대폰 번호(답할 때만) → { ok, data: { state, … } }
+ * POST = { action: 'view' | 'guest' | 'accept' | 'reject', token, device, seen, phone }   phone = 기사님 본인 휴대폰 번호(답할 때만) → { ok, data: { state, … } }
+ *        손님 정보는 guest 의 답에만 있다.
  *        열쇠(256비트)가 곧 권한이다. 규칙은 _shared/driver-offer.js.
  */
 import { randomBytes } from 'node:crypto';
@@ -25,7 +26,7 @@ const PRIVATE = {
   'X-Content-Type-Options': 'nosniff',
   'X-Robots-Tag': 'noindex, nofollow',
 };
-const ACTIONS = new Set(['view', 'accept', 'reject']);
+const ACTIONS = new Set(['view', 'guest', 'accept', 'reject']);
 
 function json(res, status, payload) {
   res.writeHead(status, { ...PRIVATE, 'Content-Type': 'application/json; charset=utf-8' });
