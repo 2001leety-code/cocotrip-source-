@@ -30,10 +30,10 @@
  *
  * 순수 함수 — 읽기만 한다.
  */
+import { tripEndYmd, kstYmd } from './privacy-retention.js';
 import { BOOKING_STEP_MARKERS, STEP_CLAIM_STALE_MS, STEP_ZOMBIE_POLICY, isStepCompleted, stepStateField } from './booking-idempotency.js';
 import { STEP, REQUIRED_STEPS, RETRY_DOC_STATUS } from './processor-outcome.js';
 import { hasExplicitTestSignal } from './booking-test-flags.js';
-import { tripEndYmd, kstYmd } from './privacy-retention.js';
 
 /** 이 시간 안의 예약은 근거가 없어도 "처리 중일 수 있다" 로 본다. */
 export const NOTIFICATION_PENDING_GRACE_MS = 24 * 60 * 60 * 1000;
