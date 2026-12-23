@@ -540,8 +540,8 @@ html[data-menu-open="true"] .early-bird-banner {
   }
 }
 
-/* 머리글 꽃 로고: 아주 천천히 돈다(한 바퀴 24초, 2026-12-23 운영자 요청). 글자는 그대로 선다. */
-.brand-bloom { animation: brand-bloom 24s linear infinite; }
+/* 머리글 꽃 로고: 아주 천천히 돈다(한 바퀴 12초, 2026-12-23 운영자 요청). 글자는 그대로 선다. */
+.brand-bloom { animation: brand-bloom 12s linear infinite; }
 @keyframes brand-bloom { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .brand-bloom { animation: none; } }
 

@@ -129,7 +129,7 @@ describe('responsive derivatives preserve existing source photographs', () => {
     expect(text('src/sections/Header.tsx')).toMatch(/RESPONSIVE_BRAND_MARK\}[^>]*className="brand-bloom h-8 w-8"/);
     expect(text('src/sections/Footer.tsx')).not.toContain('brand-bloom');
     const css = text('src/index.css');
-    expect(css).toContain('.brand-bloom { animation: brand-bloom 24s linear infinite; }');
+    expect(css).toContain('.brand-bloom { animation: brand-bloom 12s linear infinite; }');
     expect(css).toMatch(/prefers-reduced-motion: reduce\) \{ \.brand-bloom \{ animation: none; \} \}/);
   });
 

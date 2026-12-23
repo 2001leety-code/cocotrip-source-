@@ -125,7 +125,7 @@ value, recompute — `--ec-text-faint` is already at the floor and must not carr
 
 **Logo (2026-12-23, operator):** the guest site's mark is the navy/gold flower
 (`public/brand/flower-mark-512.png`, small sizes via `RESPONSIVE_BRAND_MARK`). In the header
-the flower turns once every 24s (`.brand-bloom`, still under reduced motion); the wordmark
+the flower turns once every 12s (`.brand-bloom`, still under reduced motion); the wordmark
 and the footer mark do not move. It is the one endless motion allowed in the chrome. The
 old gradient C remains only in `public/icons/icon-*.png` and `public/brand/`. The token layer is
 gradient-free, and `tests/unit/editorial-home-foundation.test.ts` asserts that.
