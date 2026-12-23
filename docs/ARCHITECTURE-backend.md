@@ -58,7 +58,7 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 | `api/refundPolicy.js` | Refund policy quote. |
 | `api/reviews.js` | Create / list / moderate reviews. |
 | `api/notify-claim.js` | "Already booked → free plan" claim notification. |
-| `api/chat.js` | One-shot AI chat (Gemini, FAQ/Charter/Special routing). |
+| `api/chat.js` | One-shot AI chat. Answers only from the guest manual (`_shared/support-manual.js` via `_shared/support-chat.js`): the model picks entry ids, code sends the exact sentences, anything else goes to the team. |
 | `api/chat-poll.js` | Customer ChatWidget poll (avoids exposing Firestore). |
 | `api/place-photo.js` | 과거 클라이언트 호환용 정적 SVG fallback. 외부 호출 없음. Vercel은 `/brand/icon.svg`로 먼저 redirect. |
 | `api/og-image.js` | OG image renderer. `maxDuration=30`, `memory=256`. |
