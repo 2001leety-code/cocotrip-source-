@@ -42,6 +42,7 @@ const TELEGRAM_API = 'https://api.telegram.org';
 
 import { isPreviewSuppressed, operatorSuppressedReceipt } from './preview-notification-policy.js';
 import { discordSafeText } from './discord-safe-text.js';
+import { ownerAlertKindForNotify, withOwnerAlert } from './owner-alerts.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -160,12 +161,13 @@ export async function deliverOperatorAlert({ discordText, telegramReady, telegra
   return backup && backup.ok === false && result.delivery === 'unknown' ? { ...backup, delivery: 'unknown' } : backup;
 }
 
-/** 기본 봇으로 가는 평문 한 통(예약 변경·크론 요약) — 결과를 보지 않는 호출처용. */
-export async function sendPlainOperatorAlert(text) {
+/** 기본 봇으로 가는 평문 한 통(예약 변경·크론 요약) — 결과를 보지 않는 호출처용. ownerAlert = 운영 앱에도 알릴 종류. */
+export async function sendPlainOperatorAlert(text, { ownerAlert = null } = {}) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   const chatId = process.env.TELEGRAM_CHAT_ID;
   const telegramReady = Boolean(token && chatId);
-  const result = await deliverOperatorAlert({
+  const once = ['text', text]; // 같은 글 = 같은 일 (해시로만 쓴다)
+  const result = await withOwnerAlert(ownerAlert, () => deliverOperatorAlert({
     discordText: text,
     telegramReady,
     telegram: async () => {
@@ -177,7 +179,7 @@ export async function sendPlainOperatorAlert(text) {
       });
       return { ok: res.ok, delivery: res.ok ? 'sent' : 'unknown' };
     },
-  });
+  }), { once });
   if (!result.ok && result.delivery !== 'skipped') console.error('[notify:plain] 운영자 알림 실패:', result.delivery);
 }
 
@@ -239,6 +241,7 @@ function resolveToken(channel) {
  * @param {keyof typeof CHANNEL_ENV} channel
  * @param {string} text — HTML parse_mode (기본)
  * @param {object} [options]
+ * @param {string|false|null} [options.ownerAlert] 운영 앱에도 알릴 종류(owner-alerts.js). 안 적으면 admin 채널만 결제 문제로 알린다.
  * @returns {Promise<{ ok: boolean, channel: string, delivery: 'sent'|'skipped'|'rejected'|'unknown', fallback?: boolean, error?: string }>}
  *   `delivery` (2026-10-23, 필드 추가만 — ok/channel/error 는 그대로): 재발송 판단용.
  *     sent     = Telegram 이 받았다(ok:true)
@@ -253,11 +256,11 @@ export async function notify(channel, text, options = {}) {
 }
 
 async function deliverNotify(channel, text, options, telegram) {
-  const result = await deliverOperatorAlert({
+  const result = await withOwnerAlert(ownerAlertKindForNotify(channel, options), () => deliverOperatorAlert({
     discordText: discordMirrorText(channel, text),
     telegramReady: Boolean(resolveToken(channel) && (options.chatId || process.env.TELEGRAM_CHAT_ID)),
     telegram,
-  });
+  }), { once: ['text', text] }); // PayPal 이 같은 일을 다시 알려 와도 앱에는 하루 한 번
   return { channel, ...result };
 }
 
