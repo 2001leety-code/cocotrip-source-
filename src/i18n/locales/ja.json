@@ -2669,6 +2669,8 @@
     "bdcNotePolicy": "無料キャンセルの期限は新しい日程が基準になります（新しいツアー開始の24時間前まで）。",
     "bdcNoteDeadline": "日程変更はツアーの24時間前まで可能です。",
     "bdcSubmit": "日程を変更",
+    "bdcNewStart": "新しい日程の出発時刻は{time}です。よろしければ、もう一度ボタンを押してください。まだ変更されていません。",
+    "bdcSubmitNewStart": "{time}出発に変更",
     "bdcSubmitting": "変更中…",
     "bdcErrSlotFull": "その日はこの時間帯が満席です。別の日付を選んでください。",
     "bdcErrDateUnavailable": "その日はご予約いただけません。別の日付を選んでください。",

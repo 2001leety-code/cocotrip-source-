@@ -19,7 +19,7 @@ import { bookingPickupTime } from './_shared/pickup-time.js';
 import { isNoRideBooking } from './_shared/booking-details.js';
 import { refundStartTime } from './_shared/refund-start-time.js';
 import { isConcertVanProduct } from './_shared/concert-van.js';
-import { emailPrefixes, isMemberBooking } from './_shared/booking-access.js';
+import { emailRanges, isMemberBooking } from './_shared/booking-access.js';
 import { kstDatePlusDays } from './_shared/calendar-date.js';
 import { canMoveSeat, orderSlotBindingState, seatDayRef, withConfirmedSeat } from './_shared/slot-capacity.js';
 import { seatlessTourRef, withTourSeats } from './_shared/tour-closure.js';
@@ -45,26 +45,28 @@ function getDb() {
 
 const PAGE = 300;
 
+/** 몇 건이든 끝까지 읽는다. */
+async function readAll(query) {
+  const paged = query.limit(PAGE);
+  let page = await paged.get();
+  const docs = [...page.docs];
+  while (page.docs.length === PAGE) {
+    page = await paged.startAfter(page.docs[PAGE - 1]).get();
+    docs.push(...page.docs);
+  }
+  return docs;
+}
+
 /**
- * 저장된 메일의 대소문자·빈칸이 로그인 메일과 다른 예약(PayPal 이 준 메일은 대문자가 아무 데나 있을 수 있다). 글자가 똑같은 것은 아래 조회가 맡는다.
+ * 저장된 메일의 대소문자·빈칸이 로그인 메일과 다른 예약까지(PayPal 이 준 메일은 대문자가 아무 데나 있을 수 있다).
  * 못 읽어도 나머지 목록은 뜬다.
  */
 async function loadOtherSpellings(db, auth) {
   if (auth.emailVerified !== true) return []; // 메일로 열리는 예약은 확인된 메일만
-  const read = async (field, head) => {
-    const docs = [];
-    const query = db.collection('bookings').where(field, '>=', head).where(field, '<', `${head}\uf8ff`).limit(PAGE);
-    let page = await query.get();
-    docs.push(...page.docs);
-    while (page.docs.length === PAGE) { // 같은 머리글자가 많아도 빠뜨리지 않는다
-      page = await query.startAfter(page.docs[PAGE - 1]).get();
-      docs.push(...page.docs);
-    }
-    return docs.filter((d) => d.data()[field] !== auth.email);
-  };
+  const read = (field, [from, before]) => readAll(db.collection('bookings').where(field, '>=', from).where(field, '<', before));
   try {
-    const heads = emailPrefixes(auth.email);
-    return (await Promise.all(['userEmail', 'payerEmail'].flatMap((field) => heads.map((h) => read(field, h))))).flat();
+    const ranges = emailRanges(auth.email);
+    return (await Promise.all(['userEmail', 'payerEmail'].flatMap((field) => ranges.map((r) => read(field, r))))).flat();
   } catch (e) {
     console.warn('[my-bookings] other spellings lookup failed (non-fatal):', e && e.message);
     return [];
@@ -105,14 +107,14 @@ export default async function handler(req, res) {
     //   인덱스, orderBy 없이) + dedup. 정상 userEmail 결과는 정렬 유지, 게스트분만 뒤에 추가.
     // 전화로 가입해 다른 메일의 PayPal 로 결제한 회원은 두 메일 조회 어디에도 안 걸린다 → 회원 번호로도 찾는다.
     // 🔴 2026-12-23: 어느 조회로 찾았든 isMemberBooking 을 지난 것만 보인다(다른 회원의 픽업 주소·항공편이 결제자에게 보였다).
-    const [snapByEmail, snapByPayer, snapByUid, otherSpellings] = await Promise.all([
+    const [snapByEmail, snapByPayer, byUid, otherSpellings] = await Promise.all([
       db.collection('bookings').where('userEmail', '==', userEmail).orderBy('createdAt', 'desc').limit(50).get(),
       db.collection('bookings').where('payerEmail', '==', userEmail).limit(50).get(),
-      auth.uid ? db.collection('bookings').where('uid', '==', auth.uid).limit(50).get() : { docs: [] },
+      auth.uid ? readAll(db.collection('bookings').where('uid', '==', auth.uid)) : [],
       loadOtherSpellings(db, auth),
     ]);
     const _byId = new Map();
-    for (const d of [...snapByEmail.docs, ...snapByPayer.docs, ...otherSpellings, ...snapByUid.docs]) {
+    for (const d of [...snapByEmail.docs, ...snapByPayer.docs, ...otherSpellings, ...byUid]) {
       if (!_byId.has(d.id) && isMemberBooking(d.data(), auth)) _byId.set(d.id, d);
     }
     // 2026-12-16: cart 자식은 이메일 경로로 따로 들어오지 못한다 — 아래 ownerUid 경로로만 읽기 전용 표시.

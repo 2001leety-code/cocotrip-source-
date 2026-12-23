@@ -2669,6 +2669,8 @@
     "bdcNotePolicy": "Free cancellation will follow the new date (up to 24 hours before the new tour start).",
     "bdcNoteDeadline": "Date changes are possible until 24 hours before the tour.",
     "bdcSubmit": "Change date",
+    "bdcNewStart": "On the new date the tour starts at {time}. If that works for you, press the button once more. Nothing has changed yet.",
+    "bdcSubmitNewStart": "Change to {time} start",
     "bdcSubmitting": "Changing…",
     "bdcErrSlotFull": "That date is full for your time slot. Please pick another date.",
     "bdcErrDateUnavailable": "That date is not available. Please pick another date.",

@@ -2669,6 +2669,8 @@
     "bdcNotePolicy": "무료 취소 기한은 새 날짜 기준(새 투어 시작 24시간 전까지)으로 바뀝니다.",
     "bdcNoteDeadline": "날짜 변경은 투어 24시간 전까지 가능합니다.",
     "bdcSubmit": "날짜 변경",
+    "bdcNewStart": "새 날짜에는 {time}에 출발합니다. 이 시각이 괜찮으시면 한 번 더 눌러 주세요. 아직 바뀌지 않았습니다.",
+    "bdcSubmitNewStart": "{time} 출발로 변경",
     "bdcSubmitting": "변경 중…",
     "bdcErrSlotFull": "그 날짜는 해당 시간대가 마감되었습니다. 다른 날짜를 선택해 주세요.",
     "bdcErrDateUnavailable": "그 날짜는 예약할 수 없습니다. 다른 날짜를 선택해 주세요.",

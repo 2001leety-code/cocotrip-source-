@@ -188,7 +188,14 @@ describe('the slot now starts at another time than when it was sold', () => {
   };
   it('the moved booking, its mail and its 24 hours follow the new time', async () => {
     seed('07:00');
-    expect((await call(memberChange(), BEARER)).statusCode).toBe(200);
+    // 손님이 새 시각을 보고 확인하기 전에는 아무것도 바뀌지 않는다.
+    const before = JSON.stringify(db.__dump());
+    for (const acceptStartTime of [undefined, '20:00', '7:00']) {
+      expect(await call(memberChange({ acceptStartTime }), BEARER)).toMatchObject({ statusCode: 409, json: { code: 'START_TIME_CHANGED', startTime: '07:00' } });
+    }
+    expect(JSON.stringify(db.__dump())).toBe(before);
+    expect(mailSpy).not.toHaveBeenCalled();
+    expect((await call(memberChange({ acceptStartTime: '07:00' }), BEARER)).statusCode).toBe(200);
     expect(db.__get(PATH)).toMatchObject({ tourDate: TO, refundStartTime: '07:00', pickupTime: '07:00' });
     expect(mailSpy.mock.calls[0][0].booking).toMatchObject({ tourDate: TO, pickupTime: '07:00' });
   });
@@ -215,7 +222,7 @@ it('the slot now starts later: a new date that is 24 hours away at the new time 
   db.__patch(PATH, { tourDate: later });
   db.__set(SNAP, { slotBooking: { tourId: TOUR, tourSlotId: SLOT, bookingDate: later, slotCapacity: 8, passengers: 2 } });
   db.__set(AV(later), db.__get(AV(FROM)));
-  const r = await call(memberChange(), BEARER);
+  const r = await call(memberChange({ acceptStartTime: '18:00' }), BEARER);
   expect(r.statusCode).toBe(200);
   expect(r.json.data.hoursUntilTour).toBeCloseTo(30, 0);
   expect(db.__get(PATH)).toMatchObject({ tourDate: TO, refundStartTime: '18:00' });

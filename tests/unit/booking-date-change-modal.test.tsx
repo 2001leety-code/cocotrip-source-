@@ -140,6 +140,30 @@ describe('BookingDateChangeModal', () => {
     expect(onSaved).not.toHaveBeenCalled();
   });
 
+  it('the tour starts at another time on the new date → the time is shown first, and only the second press moves the booking', async () => {
+    authFetchMock
+      .mockResolvedValueOnce(reply(409, { ok: false, code: 'START_TIME_CHANGED', startTime: '07:00' }))
+      .mockResolvedValueOnce(reply(200, { ok: true, data: { tourDate: NEW } }));
+    const { onSaved } = renderModal({ kind: 'member' });
+    fireEvent.change(dateInput(), { target: { value: NEW } });
+    fireEvent.click(submitBtn());
+    expect((await screen.findByRole('alert')).textContent).toBe(copy.bdcNewStart.replace('{time}', '07:00'));
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(JSON.parse(authFetchMock.mock.calls[0][1].body)).not.toHaveProperty('acceptStartTime');
+    // 다른 날짜를 고르면 확인도 처음부터
+    fireEvent.change(dateInput(), { target: { value: kstDatePlusDays(41) } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.change(dateInput(), { target: { value: NEW } });
+    authFetchMock.mockReset();
+    authFetchMock
+      .mockResolvedValueOnce(reply(409, { ok: false, code: 'START_TIME_CHANGED', startTime: '07:00' }))
+      .mockResolvedValueOnce(reply(200, { ok: true, data: { tourDate: NEW } }));
+    fireEvent.click(submitBtn());
+    fireEvent.click(await screen.findByRole('button', { name: copy.bdcSubmitNewStart.replace('{time}', '07:00') }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(JSON.parse(authFetchMock.mock.calls[1][1].body)).toMatchObject({ changes: { tourDate: NEW }, acceptStartTime: '07:00' });
+  });
+
   it('sends the screen language in the body (server uses it for the confirmation mail)', async () => {
     authFetchMock.mockResolvedValue(reply(200, { ok: true, data: { tourDate: NEW } }));
     const { onSaved } = renderModal({ kind: 'member' });

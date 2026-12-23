@@ -79,13 +79,15 @@ export function BookingDateChangeModal({
   const [requestId] = useState(newRequestId);
   const [submitting, setSubmitting] = useState(false);
   const [errorCode, setErrorCode] = useState('');
+  // 새 날짜의 출발 시각이 지금과 다르다고 서버가 알려 줬다 — 손님이 보고 한 번 더 눌러야 옮긴다.
+  const [newStart, setNewStart] = useState('');
   const min = kstDatePlusDays(1);
   const max = kstDatePlusDays(365);
   const unchanged = !date || date === currentDate;
 
   function post(): Promise<Response> {
     // language = 지금 화면 언어(손님이 읽는 언어) — 서버가 변경 확인 메일 언어로 쓴다.
-    const body = { bookingID, changes: { tourDate: date }, fromDate: currentDate, requestId, language };
+    const body = { bookingID, changes: { tourDate: date }, fromDate: currentDate, requestId, language, ...(newStart ? { acceptStartTime: newStart } : {}) };
     if (auth.kind === 'member') {
       return authFetch('/api/modifyBooking', {
         method: 'POST',
@@ -125,6 +127,10 @@ export function BookingDateChangeModal({
       //   → 성공으로 닫고 부모가 재조회한다. 게스트는 옛 토큰 → 401 → 서버 복구 경로라 여기서 성공 처리하지 않는다.
       if (auth.kind === 'member' && code === 'SAME_DATE') {
         await onSaved({ tourDate: date, emailSent: false, recovered: true, ignored: [] });
+        return;
+      }
+      if (code === 'START_TIME_CHANGED' && typeof json.startTime === 'string' && json.startTime) {
+        setNewStart(json.startTime);
         return;
       }
       setErrorCode(code || 'UNKNOWN');
@@ -169,7 +175,7 @@ export function BookingDateChangeModal({
               value={date}
               min={min}
               max={max}
-              onChange={(e) => { setDate(e.target.value); setErrorCode(''); }}
+              onChange={(e) => { setDate(e.target.value); setErrorCode(''); setNewStart(''); }}
               className="w-full px-3 py-2 rounded-lg border border-white/10 bg-white/[0.03] text-white/85 text-sm outline-none focus:border-[#B668FC]/50"
             />
           </label>
@@ -179,6 +185,9 @@ export function BookingDateChangeModal({
             <li>{copy.bdcNotePolicy}</li>
             <li>{copy.bdcNoteDeadline}</li>
           </ul>
+          {newStart && !errorCode && !closed && (
+            <p role="alert" className="text-amber-300 text-sm">{copy.bdcNewStart.replace('{time}', newStart)}</p>
+          )}
           {closed && !errorCode && <p role="alert" className="text-amber-300 text-xs">{copy.bdcErrWindowClosed}</p>}
           {errorCode && (
             <div role="alert" className="text-red-400 text-xs space-y-2">
@@ -200,7 +209,7 @@ export function BookingDateChangeModal({
             className="flex-1 py-2.5 rounded-xl text-white text-sm font-bold disabled:opacity-40"
             style={{ background: 'linear-gradient(135deg, #7C5CFC, #EA537E)' }}
           >
-            {submitting ? copy.bdcSubmitting : copy.bdcSubmit}
+            {submitting ? copy.bdcSubmitting : newStart ? copy.bdcSubmitNewStart.replace('{time}', newStart) : copy.bdcSubmit}
           </button>
         </DialogFooter>
       </DialogContent>

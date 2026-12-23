@@ -26,7 +26,7 @@ vi.mock('../../api/_shared/firebase-admin.js', () => ({
 }));
 
 const { default: handler } = await import('../../api/my-bookings.js');
-const { emailPrefixes, isMemberBooking } = await import('../../api/_shared/booking-access.js');
+const { emailRanges, isMemberBooking } = await import('../../api/_shared/booking-access.js');
 
 const { createFakeFirestore } = await import('../helpers/fake-firestore.js');
 
@@ -108,6 +108,8 @@ describe('PayPal 이 준 메일의 대문자 위치', () => {
     ['john.smith99@gmail.com', 'JOHN.smith99@GMail.com'],
     ['b2@example.com', 'B2@eXample.com'],
     ['johnsmith@gmail.com', ' JohnSmith@Gmail.com '],
+    ['johnsmith@gmail.com', '   johnsmith@gmail.com'],
+    ['johnsmith@gmail.com', '\t JohnSmith@gmail.com'],
     ['johnsmith@gmail.com', 'johnsmith@gmail.com'],
   ])('%s 로 가입한 손님이 %s 로 결제한 예약을 찾고, 앞 글자만 같은 남의 예약은 안 보인다', async (email, stored) => {
     expect(await ask(email, { payerEmail: stored })).toEqual(['B1']);
@@ -118,6 +120,14 @@ describe('PayPal 이 준 메일의 대문자 위치', () => {
     const crowd = Object.fromEntries(Array.from({ length: 650 }, (_, i) => [`bookings/A${1000 + i}`, booking({ payerEmail: `john${i}@x.com` })]));
     state.db = createFakeFirestore({ ...crowd, 'bookings/Z1': booking({ payerEmail: 'johnZZ@gmail.com' }) });
     expect((await list()).ids).toEqual(['Z1']);
+  });
+  it('글자가 똑같은 예약도 50건 제한·저장 시각 칸이 없다는 이유로 빠지지 않는다', async () => {
+    state.auth = VERIFIED;
+    const mine = (n: number, over: Doc) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`bookings/${over.payerEmail ? 'P' : 'U'}${100 + i}`, booking(over)]));
+    state.db = createFakeFirestore({ ...mine(60, { uid: 'uid-b', payerEmail: 'spouse@example.com' }) });
+    expect((await list()).ids).toHaveLength(60);
+    state.db = createFakeFirestore({ ...mine(60, { payerEmail: 'b@example.com' }), ...mine(60, { userEmail: 'b@example.com', payerEmail: '', uid: null }) });
+    expect(new Set((await list()).ids).size).toBe(120);
   });
   it('메일이 확인 안 됐으면 못 찾는다', async () => {
     state.auth = { ...VERIFIED, email: 'johnsmith@gmail.com', emailVerified: false };
@@ -169,9 +179,9 @@ describe('isMemberBooking / maySeeBooking', () => {
       expect(isMemberBooking(null, who)).toBe(false);
     }
   });
-  it('머리글자는 많아야 16개', () => {
-    expect(emailPrefixes(' John@Example.com')).toHaveLength(16);
-    expect(emailPrefixes('b2@x.com')).toEqual(['b2@', ' b2@', 'B2@', ' B2@']);
-    expect(emailPrefixes('')).toEqual([]);
+  it('찾는 구간은 많아야 9개', () => {
+    expect(emailRanges(' John@Example.com')).toHaveLength(9);
+    expect(emailRanges('b2@x.com').map(([from]: string[]) => from)).toEqual(['b2@', 'B2@', '\t']);
+    expect(emailRanges('')).toEqual([]);
   });
 });

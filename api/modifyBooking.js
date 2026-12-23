@@ -74,6 +74,7 @@ const REQUEST_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[
 
 // transferConfirmedSlot / 트랜잭션이 던지는 업무 거부 코드 → 409 (쓰기 0).
 const CONFLICT_CODES = new Set([
+  'START_TIME_CHANGED',
   'BOOKING_CHANGED', 'NEW_DATE_TOO_SOON', 'SLOT_BINDING_MISMATCH', 'DATE_UNAVAILABLE', 'SLOT_FULL',
   'SLOT_TOUR_NOT_FOUND', 'SLOT_NOT_IN_TOUR', 'SLOT_INACTIVE', 'SLOT_CAPACITY_UNSET', 'SLOT_PRICE_MODIFIER_INVALID',
 ]);
@@ -444,12 +445,19 @@ export default async function handler(req, res) {
     ) && verifyBooking(fresh, nowMs, bindingState.kind === 'ok' ? null : newDate, tx);
 
     // 운영자가 이 시간대의 시작 시각을 바꿨으면 옮긴 날은 새 시각에 출발한다 → 24시간도, 손님에게 보이는 시각도 그 시각으로.
+    //   손님이 그 새 시각을 보고 확인한 요청(acceptStartTime)일 때만 옮긴다 — 아니면 새 시각을 알려 주고 멈춘다(쓰기 0).
     const startPatch = (fresh, startTime, nowMs) => {
       const moved = startTime && startTime !== refundStartTime(fresh) ? { refundStartTime: startTime, pickupTime: startTime } : {};
       const after = { ...fresh, ...moved };
       if (!evaluateRefundPolicy({ tourDate: newDate, tourTime: refundStartTime(after), now: new Date(nowMs) }).canModify) {
         const e = changedError('NEW_DATE_TOO_SOON');
         e.message = 'The new date must be at least 24 hours away';
+        throw e;
+      }
+      if (moved.pickupTime && body.acceptStartTime !== startTime) {
+        const e = changedError('START_TIME_CHANGED');
+        e.message = `On the new date this tour starts at ${startTime}. Please confirm the new time.`;
+        e.startTime = startTime;
         throw e;
       }
       return moved;
@@ -493,7 +501,10 @@ export default async function handler(req, res) {
       }
       if (code === 'CART_ORDER_UNSUPPORTED') return send(res, 409, cartUnsupported());
       if (CONFLICT_CODES.has(code)) {
-        return send(res, 409, _err(code === 'BOOKING_CHANGED' ? 'Booking changed meanwhile — please reload' : txErr.message, code));
+        return send(res, 409, {
+          ..._err(code === 'BOOKING_CHANGED' ? 'Booking changed meanwhile — please reload' : txErr.message, code),
+          ...(code === 'START_TIME_CHANGED' ? { startTime: txErr.startTime } : {}),
+        });
       }
       throw txErr;
     }

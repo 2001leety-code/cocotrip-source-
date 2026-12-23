@@ -2669,6 +2669,8 @@
     "bdcNotePolicy": "免费取消期限将以新日期为准（新行程开始前24小时）。",
     "bdcNoteDeadline": "行程开始前24小时内无法更改日期。",
     "bdcSubmit": "更改日期",
+    "bdcNewStart": "新日期的出发时间为{time}。如果可以，请再按一次按钮。目前尚未更改。",
+    "bdcSubmitNewStart": "改为{time}出发",
     "bdcSubmitting": "正在更改…",
     "bdcErrSlotFull": "该日期此时段已满，请选择其他日期。",
     "bdcErrDateUnavailable": "该日期无法预订，请选择其他日期。",
