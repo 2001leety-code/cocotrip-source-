@@ -19,14 +19,14 @@ const buttonName = read('src/pages/PlannerPage/components/PurchaseSection.tsx').
 
 // 처리기의 ensurePaidAiBenefits 본문만 꺼내, 바깥으로 나가는 것(DB 연결·쿠폰)을 넣어 준 값으로 돌린다.
 type Benefits = (a: { ledger: Record<string, unknown>; orderID: string }) => Promise<{ ok: boolean; skipped?: boolean; reason?: string }>;
-function benefits(db: unknown): Benefits {
+function benefits(db: unknown, captureStatus: string | null = 'PENDING'): Benefits {
   const src = read('api/booking-processor.js');
   const start = src.indexOf('async function ensurePaidAiBenefits(');
   const end = src.indexOf('\n}\n', start);
   if (start < 0 || end < 0) throw new Error('ensurePaidAiBenefits not found');
   const body = src.slice(start, end + 2).replace("await import('firebase-admin/firestore')", 'firestoreModule');
-  return new Function('initAdminDb', 'firestoreModule', 'activateAiPlannerPurchase', 'isAiPlannerProduct', 'issuePurchaseCouponsForOrder', `return (${body});`)(
-    () => db, { FieldValue }, activateAiPlannerPurchase, isAiPlannerProduct, async () => ({ issued: 0 }),
+  return new Function('initAdminDb', 'firestoreModule', 'activateAiPlannerPurchase', 'isAiPlannerProduct', 'issuePurchaseCouponsForOrder', 'fetchAuthoritativeCaptureStatus', 'getPaypalAccessToken', 'resolveIsSandbox', `return (${body});`)(
+    () => db, { FieldValue }, activateAiPlannerPurchase, isAiPlannerProduct, async () => ({ issued: 0 }), async (id: string) => (id === CAPTURE ? captureStatus : null), async () => ({}), () => false,
   ) as Benefits;
 }
 
@@ -93,6 +93,20 @@ describe('PayPal 이 돈을 잡아 두면(정산 대기) 아직 혜택을 주지
       .toEqual({ ok: true, skipped: true, reason: 'payment-pending' });
     expect(db.__get(`users/${UID}/aiPlannerPurchases/${ORDER}`)).toBeFalsy();
     expect(db.__get(`users/${UID}`)).toMatchObject({ aiFeaturesUnlocked: false });
+  });
+
+  it('완료 알림이 예약 저장보다 먼저 왔어도, 처리할 때 PayPal 에 물어 정산됐으면 연다', async () => {
+    const db = held();
+    expect(await benefits(db, 'COMPLETED')({ ledger: ledger(buttonName), orderID: ORDER })).toMatchObject({ ok: true, activation: { activated: true } });
+    expect(db.__get(`users/${UID}/aiPlannerPurchases/${ORDER}`)).toMatchObject({ status: 'active' });
+    expect(db.__get(`bookings/${ORDER}`)).toMatchObject({ paymentPending: false });
+  });
+
+  it('PayPal 에 물어보지 못하면 끝난 것으로 치지 않고 다시 시도하게 남긴다. 거절됐으면 주지 않는다', async () => {
+    const db = held();
+    expect(await benefits(db, null)({ ledger: ledger(buttonName), orderID: ORDER })).toEqual({ ok: false, reason: 'capture-status-unavailable' });
+    expect(await benefits(db, 'DECLINED')({ ledger: ledger(buttonName), orderID: ORDER })).toMatchObject({ ok: true, skipped: true });
+    expect(db.__get(`users/${UID}/aiPlannerPurchases/${ORDER}`)).toBeFalsy();
   });
 
   it('다른 결제의 완료 알림으로는 열리지 않는다', async () => {
