@@ -2,28 +2,30 @@ import { useCallback, useEffect, useState } from 'react';
 import { authFetch } from '@/lib/authFetch';
 
 export interface CharterPlanPass { code: string; maxDays: number; expiresAt: number }
-type Check = { key: string; passes: CharterPlanPass[] | null };
+type Answer = { passes: CharterPlanPass[]; justUsed: string[] };
+type Check = { key: string; answer: Answer | null };
 
 const RECHECK_GAP_MS = 10_000;
 const TIMEOUT_MS = 20_000; // 답이 끝내 안 오면 '확인 중'에 갇히지 않게 실패로 본다
-const NO_PASSES: CharterPlanPass[] = [];
+const NOTHING: Answer = { passes: [], justUsed: [] };
 
 /** 서버가 내 차터 예약을 찾아 이용권을 넣고, 지금 쓸 수 있는 것만 돌려준다. null = 확인 실패(이용권이 없다는 뜻이 아니다). */
-async function askServer(uid: string): Promise<CharterPlanPass[] | null> {
+async function askServer(uid: string): Promise<Answer | null> {
   try {
     const res = await authFetch('/api/charter-plan-perk', { method: 'POST' });
     const body = await res.json();
     // 확인하는 사이에 계정이 바뀌면 서버가 답한 회원이 다르다 → 남의 이용권을 보이지 않는다.
-    return res.ok && body?.ok === true && body.uid === uid && Array.isArray(body.passes) ? body.passes : null;
+    return res.ok && body?.ok === true && body.uid === uid && Array.isArray(body.passes)
+      ? { passes: body.passes, justUsed: Array.isArray(body.justUsed) ? body.justUsed : [] } : null;
   } catch {
     return null;
   }
 }
 
-function requestPasses(uid: string): Promise<CharterPlanPass[] | null> {
+function requestPasses(uid: string): Promise<Answer | null> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => resolve(null), TIMEOUT_MS);
-    void askServer(uid).then((passes) => { clearTimeout(timer); resolve(passes); });
+    void askServer(uid).then((answer) => { clearTimeout(timer); resolve(answer); });
   });
 }
 
@@ -41,7 +43,7 @@ export function useCharterPlanPerk(uid: string, visit = '') {
   useEffect(() => {
     if (!uid) return;
     let cancelled = false;
-    void requestPasses(uid).then((passes) => { if (!cancelled) setCheck({ key, passes }); });
+    void requestPasses(uid).then((answer) => { if (!cancelled) setCheck({ key, answer }); });
     // 확인이 바뀌면(다시 보기·계정·로그아웃) 옛 답을 버린다 — 같은 열쇠로 돌아와도 새 답처럼 쓰지 않는다.
     return () => { cancelled = true; setCheck(null); };
   }, [uid, key]);
@@ -59,12 +61,12 @@ export function useCharterPlanPerk(uid: string, visit = '') {
   }, [uid, refresh]);
 
   const current = key && check?.key === key ? check : null;
-  const state: 'idle' | 'checking' | 'ready' | 'failed' = !key ? 'idle' : !current ? 'checking' : current.passes ? 'ready' : 'failed';
+  const state: 'idle' | 'checking' | 'ready' | 'failed' = !key ? 'idle' : !current ? 'checking' : current.answer ? 'ready' : 'failed';
   /** 쓰기 직전 확인: 지금 이 순간 서버가 이 이용권을 쓸 수 있다고 하나. 답은 화면에도 반영한다. */
   const confirmPass = async (code: string) => {
-    const passes = await requestPasses(uid);
-    setCheck((prev) => (prev?.key === key ? { key, passes } : prev));
-    return !!passes?.some((pass) => pass.code === code);
+    const answer = await requestPasses(uid);
+    setCheck((prev) => (prev?.key === key ? { key, answer } : prev));
+    return !!answer?.passes.some((pass) => pass.code === code);
   };
-  return { state, passes: current?.passes || NO_PASSES, refresh, confirmPass };
+  return { state, ...(current?.answer || NOTHING), refresh, confirmPass };
 }

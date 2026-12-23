@@ -132,10 +132,10 @@ describe('POST /api/charter-plan-perk', () => {
     vi.clearAllMocks();
     server.verify.mockResolvedValue({ ok: true, uid: 'u1', email: 'a@example.test', emailVerified: true });
     server.db.mockReturnValue({ fake: true });
-    server.sync.mockResolvedValue({ issued: 1, revoked: 0, passes: [{ code: 'C', maxDays: 5, expiresAt: 9 }] });
+    server.sync.mockResolvedValue({ issued: 1, revoked: 0, passes: [{ code: 'C', maxDays: 5, expiresAt: 9 }], justUsed: ['D'] });
   });
   it('토큰에서 확인한 신원만 넘긴다', async () => {
-    expect(await call()).toEqual({ status: 200, body: { ok: true, uid: 'u1', passes: [{ code: 'C', maxDays: 5, expiresAt: 9 }] } });
+    expect(await call()).toEqual({ status: 200, body: { ok: true, uid: 'u1', passes: [{ code: 'C', maxDays: 5, expiresAt: 9 }], justUsed: ['D'] } });
     expect(server.sync).toHaveBeenCalledWith({ fake: true }, { uid: 'u1', email: 'a@example.test', emailVerified: true });
   });
   it('로그인하지 않았거나 POST 가 아니면 아무것도 하지 않는다', async () => {

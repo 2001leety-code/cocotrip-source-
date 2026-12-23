@@ -95,7 +95,7 @@ describe('넣기', () => {
   });
   it('남이 예약자·화면 이메일 칸에 내 주소를 적은 비회원 결제로는 못 받고, 돈을 낸 사람이 받는다', async () => {
     const db = makeDb({ 'bookings/ORDER1': paid({ uid: null, userEmail: EMAIL, bookerEmail: EMAIL, payerEmail: 'payer@example.test' }) });
-    expect(await syncCharterPlanPerks(db, member, NOW)).toEqual({ issued: 0, revoked: 0, passes: [] });
+    expect(await syncCharterPlanPerks(db, member, NOW)).toEqual({ issued: 0, revoked: 0, passes: [], justUsed: [] });
     expect(couponsOf(db)).toEqual([]);
     expect((await syncCharterPlanPerks(db, { uid: 'payer', email: 'payer@example.test', emailVerified: true }, NOW)).issued).toBe(1);
   });
@@ -155,7 +155,7 @@ describe('PayPal 이 정산을 보류한 결제', () => {
   const settled = (extra = {}) => ({ eventType: 'PAYMENT.CAPTURE.COMPLETED', status: 'processed', paypalEnvironment: 'live', detail: { paypalTxId: 'CAP1' }, ...extra });
   it('단품: 보류 중에는 안 주고, 정산 웹훅이 온 뒤에 준다', async () => {
     const db = makeDb({ 'bookings/ORDER1': paid({ paymentPending: true }) });
-    expect(await syncCharterPlanPerks(db, member, NOW)).toEqual({ issued: 0, revoked: 0, passes: [] });
+    expect(await syncCharterPlanPerks(db, member, NOW)).toEqual({ issued: 0, revoked: 0, passes: [], justUsed: [] });
     db.__set('paypal_webhook_log/E1', settled());
     expect((await syncCharterPlanPerks(db, member, NOW)).passes).toHaveLength(1);
   });
@@ -195,8 +195,8 @@ describe('장바구니 환불', () => {
     db.__set('paypal_webhook_log/R2', refund(300, { paypalEnvironment: 'sandbox' }));
     expect((await syncCharterPlanPerks(db, member, NOW)).passes).toHaveLength(2);
     db.__set('paypal_webhook_log/R3', refund(300));
-    expect(await syncCharterPlanPerks(db, member, NOW)).toMatchObject({ revoked: 2, passes: [] });
-    expect(await syncCharterPlanPerks(db, member, NOW)).toMatchObject({ issued: 0, passes: [] });
+    expect(await syncCharterPlanPerks(db, member, NOW)).toMatchObject({ revoked: 2, passes: [], justUsed: [] });
+    expect(await syncCharterPlanPerks(db, member, NOW)).toMatchObject({ issued: 0, passes: [], justUsed: [] });
   });
   it('이미 전부 돌려준 장바구니에는 새로 주지 않는다', async () => {
     const db = seed();
@@ -231,7 +231,7 @@ describe('취소·환불', () => {
   };
   it('취소·환불된 예약의 안 쓴 이용권을 회수하고, 예약이 살아나면 되돌린다', async () => {
     const db = await issued({ status: 'REFUNDED' });
-    expect(await syncCharterPlanPerks(db, member, NOW)).toEqual({ issued: 0, revoked: 1, passes: [] });
+    expect(await syncCharterPlanPerks(db, member, NOW)).toEqual({ issued: 0, revoked: 1, passes: [], justUsed: [] });
     expect(couponsOf(db)[0]).toMatchObject({ isRevoked: true });
     db.__patch('bookings/ORDER1', { status: 'CONFIRMED' });
     expect((await syncCharterPlanPerks(db, member, NOW)).passes).toHaveLength(1);
@@ -249,6 +249,11 @@ describe('취소·환불', () => {
     used.__patch('users/member-a/coupons/charter-plan-ORDER1', { isUsed: true });
     await syncCharterPlanPerks(used, member, NOW);
     expect(couponsOf(used)[0].isRevoked).toBeUndefined();
+  });
+  it.each([[1, ['X']], [29, ['X']], [31, []]])('쓴 지 %i분 된 이용권: 방금 썼다고 알리는 것은 30분까지', async (minutes, expected) => {
+    const db = await issued();
+    db.__patch('users/member-a/coupons/charter-plan-ORDER1', { code: 'X', isUsed: true, usedAt: new Date(NOW - minutes * 60_000).toISOString() });
+    expect(await syncCharterPlanPerks(db, member, NOW)).toMatchObject({ passes: [], justUsed: expected });
   });
   it('운영자가 따로 회수한 이용권은 예약이 살아 있어도 되돌리지 않는다', async () => {
     const db = await issued();

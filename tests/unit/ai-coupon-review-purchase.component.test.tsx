@@ -102,7 +102,14 @@ describe('charter booking pass on the purchase screen', () => {
     expect(await screen.findByTestId('paypal-provider')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: copy.passUse })).toBeNull(); // 5일짜리라 이 일정에는 권하지 않는다
   });
+<<<<<<< HEAD
   it.each([['the pass reads as used', { ok: true, uid: 'owner-a', passes: [] }], ['the check fails too', { ok: false }]])('connection lost while the free plan is being made, %s: does not sell the same plan', async (_name, after) => {
+=======
+  it.each([
+    ['the server says the pass was just used', { ok: true, uid: 'owner-a', passes: [], justUsed: ['CHARTER-AIPLAN-A'] }, 'making'],
+    ['the check fails too', { ok: false }, 'unsure'],
+  ] as const)('connection lost while the free plan is being made, %s: does not sell the same plan, on Back either', async (_name, after, text) => {
+>>>>>>> f44bc648a972bc7351783a645bfd9b833f31eed0
     perkAnswer({ ok: true, uid: 'owner-a', passes: [pass] });
     fake.lookup.mockResolvedValue(available('CHARTER-AIPLAN-A'));
     const { props, rerender } = setup('/planner?coupon=CHARTER-AIPLAN-A');
@@ -111,6 +118,7 @@ describe('charter booking pass on the purchase screen', () => {
     props.isGeneratingPlan = true; rerender();
     perkAnswer(after);
     props.isGeneratingPlan = false; rerender();
+<<<<<<< HEAD
     expect(await screen.findByText(copy.making)).toBeVisible();
     expect(screen.queryByRole('button', { name: copy.payInstead })).toBeNull();
     act(() => { go('/planner'); });
@@ -120,6 +128,37 @@ describe('charter booking pass on the purchase screen', () => {
     act(() => { go('/planner?coupon=CHARTER-AIPLAN-A'); });
     expect(await screen.findByRole('button', { name: translations.en.planner.aiCouponProceed })).toBeVisible(); // 막 누른 뒤 3초는 두 번 눌림을 막아 잠겨 있다
     expect(screen.queryByText(copy.making)).toBeNull();
+=======
+    const other = text === 'making' ? copy.unsure : copy.making;
+    const notSold = async () => {
+      expect(await screen.findByText(copy[text])).toBeVisible();
+      expect(screen.queryByText(other)).toBeNull();
+      expect(screen.queryByTestId('paypal-provider')).toBeNull();
+      expect(screen.queryByRole('button', { name: copy.payInstead })).toBeNull();
+    };
+    await notSold();
+    act(() => { go('/planner'); });
+    expect(screen.queryByTestId('paypal-provider')).toBeNull(); // 다시 확인하는 동안에도
+    await notSold();
+    // 요청이 닿지 않았거나 만들기가 실패했으면 이용권이 그대로 있다 → 다시 확인하면 쓸 수 있다.
+    perkAnswer({ ok: true, uid: 'owner-a', passes: [pass] });
+    fireEvent.click(screen.getByRole('button', { name: copy.retry }));
+    expect(await screen.findByRole('button', { name: copy.passUse })).toBeEnabled();
+    expect(screen.queryByText(copy[text])).toBeNull();
+  });
+  it('the booking was cancelled after a lost request: says the pass cannot be used, not that a plan is coming, and lets the guest pay', async () => {
+    perkAnswer({ ok: true, uid: 'owner-a', passes: [pass] });
+    fake.lookup.mockResolvedValue(available('CHARTER-AIPLAN-A'));
+    const { props, rerender } = setup('/planner?coupon=CHARTER-AIPLAN-A');
+    fireEvent.click(await screen.findByRole('button', { name: translations.en.planner.aiCouponProceed }));
+    await waitFor(() => expect(props.onPaymentSuccess).toHaveBeenCalledTimes(1));
+    props.isGeneratingPlan = true; rerender();
+    perkAnswer({ ok: true, uid: 'owner-a', passes: [], justUsed: [] });
+    props.isGeneratingPlan = false; rerender();
+    expect(await screen.findByText(translations.en.planner.aiCouponUnavailable)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: copy.payInstead }));
+    expect(await screen.findByTestId('paypal-provider')).toBeInTheDocument();
+>>>>>>> f44bc648a972bc7351783a645bfd9b833f31eed0
   });
   it.each([['cancelled', []], ['check failed', null]])('a long trip with a pass that is %s: no promise of a free plan later', async (_name, passes) => {
     if (passes) perkAnswer({ ok: true, uid: 'owner-a', passes });
