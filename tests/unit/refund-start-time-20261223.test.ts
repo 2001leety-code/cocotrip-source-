@@ -14,7 +14,7 @@ const refundSpy = vi.fn<(args: any) => Promise<any>>();
 const memberDocs: { list: any[] } = { list: [] };
 
 vi.mock('../../api/_shared/user-auth.js', () => ({ verifyUserToken: vi.fn(async (req: any) => (req.headers?.authorization
-  ? { ok: true, email: 'm@example.com', uid: 'u1' } : { ok: false, status: 401, error: 'x' })) }));
+  ? { ok: true, email: 'm@example.com', uid: 'u1', emailVerified: true } : { ok: false, status: 401, error: 'x' })) }));
 vi.mock('../../api/_shared/paypal-refund.js', () => ({ refundPaypalCapture: (args: any) => refundSpy(args) }));
 vi.mock('../../api/_shared/telegram-throttle.js', () => ({ throttledTelegramAlert: vi.fn(async () => ({ ok: true })) }));
 vi.mock('../../api/_shared/notify.js', async (original) => ({ ...(await original() as object), notify: vi.fn(async () => ({ ok: true })), sendPlainOperatorAlert: vi.fn(async () => undefined) }));

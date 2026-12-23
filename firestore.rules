@@ -462,7 +462,8 @@ service cloud.firestore {
     // ─────────────────────────────────────────────────────────
     match /bookings/{bookingId} {
       allow read:   if isAdminEmail()
-                    || (isSignedIn() && resource.data.userEmail == request.auth.token.email);
+                    || (isSignedIn() && request.auth.token.email_verified == true
+                        && resource.data.userEmail == request.auth.token.email);
       allow create: if isAdminEmail()
                     && request.resource.data.createdBy == 'admin';
       allow update, delete: if isAdminEmail();

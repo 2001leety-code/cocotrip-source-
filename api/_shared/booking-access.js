@@ -12,8 +12,6 @@ import { verifyUserToken } from './user-auth.js';
 import { verifyBookingManageToken } from './booking-manage-token.js';
 import { resolveIsSandbox } from './paypal.js';
 
-const normEmail = (v) => String(v || '').trim().toLowerCase();
-
 export const AUTH_REQUIRED_MESSAGE = 'Authentication required';
 const AUTH_REQUIRED = Object.freeze({ ok: false, status: 401, code: 'AUTH_REQUIRED', error: AUTH_REQUIRED_MESSAGE });
 
@@ -27,27 +25,30 @@ export function isGuestManagedBooking(b) {
   return !d.uid && !d.userEmail && Boolean(d.payerEmail) && !d.parentOrderID;
 }
 
+const normEmail = (v) => String(v || '').trim().toLowerCase();
+
 /**
- * 회원 계정의 예약 = 로그인한 채 결제한 예약. 목록·취소·변경·바우처가 이 함수 하나를 쓴다.
- * 예약한 계정의 메일(userEmail)이 있으면 그 메일이 주인이다(가입을 다시 해 uid 가 바뀐 손님도 그대로).
- * 메일 없이 전화로 가입해 결제한 예약은 회원 번호(uid)가 주인이다. 결제자 메일(payerEmail)만 같은 것은 회원 예약이 아니다.
- * 장바구니 자식은 여기로 오지 않는다(형제와 결제 하나를 함께 쓴다).
+ * 이 로그인 계정의 예약인가 — 목록·취소·변경·바우처가 이 함수 하나를 쓴다 (2026-12-23).
+ *   1) 예약에 적힌 회원 번호(uid)가 같다. 장바구니 자식은 빼고(형제와 결제 하나를 함께 쓴다).
+ *   2) 예약한 계정의 메일(userEmail)이 같고, 그 메일이 로그인 토큰에서 **확인된** 메일이다.
+ * 번호가 달라도 2)를 인정하는 까닭: 확인된 메일 = 그 메일함의 주인. 가입을 다시 해 번호가 바뀐 손님의 예약이 사라지지 않는다.
+ * 확인 안 된 메일(LINE 등 남의 주소를 적을 수 있는 로그인)로는 아무 예약도 열리지 않는다.
+ * @param {object} b 예약 문서
+ * @param {{email?: string, uid?: string, emailVerified?: boolean}} account verifyUserToken 결과(또는 member actor)
  */
-export function isMemberBooking(b, { email, uid } = {}) {
+export function isMemberBooking(b, { email, uid, emailVerified } = {}) {
   const d = b || {};
-  const owner = normEmail(d.userEmail);
-  if (owner) return owner === normEmail(email);
-  return Boolean(d.uid) && d.uid === uid && !d.parentOrderID;
+  if (d.uid && d.uid === uid && !d.parentOrderID) return true;
+  return emailVerified === true && Boolean(normEmail(email)) && normEmail(d.userEmail) === normEmail(email);
 }
 
 /**
- * 결제자 메일(payerEmail)이 같아서 찾은 예약을 이 회원의 목록에 보여도 되는가 (2026-12-23).
- * 다른 회원이 이 사람의 PayPal 로 결제한 예약에는 그 회원의 주소·항공편·메모가 있다 → 보이지 않는다.
- * 보이는 것: 로그인 없이 결제한 예약, 그리고 같은 계정의 예약(전화로 가입해 결제한 뒤 메일을 연결한 회원 포함).
+ * 메일이나 회원 번호로 찾은 예약을 이 계정의 목록에 보여도 되는가 (2026-12-23).
+ * 결제자 메일(payerEmail)만 같은 예약은 로그인 없이 결제한 것일 때만 — 다른 회원이 이 사람의 PayPal 로 결제한 예약에는
+ * 그 회원의 주소·항공편·메모가 있다.
  */
-export function payerMaySeeBooking(b, { email, uid } = {}) {
-  // 회원 번호만 같은 예약(AI 플랜 결제 칸에 다른 메일을 적은 회원)은 보이기만 한다.
-  return isGuestManagedBooking(b) || isMemberBooking(b, { email, uid }) || Boolean(b && b.uid && b.uid === uid);
+export function maySeeBooking(b, account = {}) {
+  return isMemberBooking(b, account) || (account.emailVerified === true && isGuestManagedBooking(b));
 }
 
 export function currentDeployment() {
@@ -96,7 +97,7 @@ export function matchGuestEnvironment(booking, payload) {
 /**
  * @param {{ req: object, body: object, bookingID: string, loadBooking: () => Promise<object|null> }} args
  * @returns {Promise<
- *   {ok: true, actor: {type: 'member', email: string, uid: string} | {type: 'guest', email: string, tokenVersion: number}, booking: object}
+ *   {ok: true, actor: {type: 'member', email: string, uid: string, emailVerified: boolean} | {type: 'guest', email: string, tokenVersion: number}, booking: object}
  *   | {ok: false, status: number, code: string, error: string}>}
  */
 export async function resolveBookingAccess({ req, body, bookingID, loadBooking }) {
@@ -109,7 +110,7 @@ export async function resolveBookingAccess({ req, body, bookingID, loadBooking }
     if (!isMemberBooking(booking, auth)) {
       return { ok: false, status: 403, code: 'FORBIDDEN', error: 'Not your booking' };
     }
-    return { ok: true, actor: { type: 'member', email: auth.email, uid: auth.uid }, booking };
+    return { ok: true, actor: { type: 'member', email: auth.email, uid: auth.uid, emailVerified: auth.emailVerified === true }, booking };
   }
 
   const manageToken = body && body.manageToken;

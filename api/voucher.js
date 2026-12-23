@@ -56,7 +56,6 @@ export default async function handler(req, res) {
   if (!auth.ok) {
     return jsonErr(res, auth.status, auth.error, 'AUTH_REQUIRED');
   }
-  const userEmail = auth.email;
 
   // Vercel `req.query` is populated; fallback to URL parsing for safety.
   const q = req.query || {};
@@ -97,10 +96,8 @@ export default async function handler(req, res) {
     return jsonErr(res, 404, 'Booking not found', 'NOT_FOUND');
   }
 
-  // 보안: 이메일 매칭 — booking 에는 두 필드(`userEmail`, `customerEmail`)가
-  // 모두 저장됨 (booking-processor.js L97/L140). legacy 호환을 위해 둘 다 검사.
-  const stored = String(booking.userEmail || booking.customerEmail || '').toLowerCase();
-  if (stored !== userEmail && !isMemberBooking(booking, auth)) {
+  // 보안: 본인 예약만(목록·취소·변경과 같은 함수). legacy 문서는 customerEmail 만 있을 수 있다.
+  if (!isMemberBooking({ ...booking, userEmail: booking.userEmail || booking.customerEmail }, auth)) {
     return jsonErr(res, 403, 'Email mismatch', 'FORBIDDEN');
   }
 

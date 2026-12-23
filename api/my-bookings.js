@@ -19,7 +19,7 @@ import { bookingPickupTime } from './_shared/pickup-time.js';
 import { isNoRideBooking } from './_shared/booking-details.js';
 import { refundStartTime } from './_shared/refund-start-time.js';
 import { isConcertVanProduct } from './_shared/concert-van.js';
-import { isGuestManagedBooking, isMemberBooking, payerMaySeeBooking } from './_shared/booking-access.js';
+import { isGuestManagedBooking, isMemberBooking, maySeeBooking } from './_shared/booking-access.js';
 import { kstDatePlusDays } from './_shared/calendar-date.js';
 import { canMoveSeat, orderSlotBindingState } from './_shared/slot-capacity.js';
 import { isCartChildBooking, loadOwnedCartBookings } from './_shared/owned-cart-bookings.js';
@@ -74,16 +74,16 @@ export default async function handler(req, res) {
     // 🔴 #13 (버그헌트 2026-06-19): 게스트 차터 결제(#972)는 userEmail='' + payerEmail=실이메일 저장
     //   → userEmail 쿼리만으론 게스트가 같은 이메일로 가입해도 조회 단절. payerEmail 폴백(단일필드
     //   인덱스, orderBy 없이) + dedup. 정상 userEmail 결과는 정렬 유지, 게스트분만 뒤에 추가.
-    // 🔴 2026-12-23: 결제자 메일이 같아도 다른 회원의 예약이면 뺀다(그 회원의 픽업 주소·항공편이 결제자에게 보였다).
     // 전화로 가입해 다른 메일의 PayPal 로 결제한 회원은 두 메일 조회 어디에도 안 걸린다 → 회원 번호로도 찾는다.
+    // 🔴 2026-12-23: 어느 조회로 찾았든 maySeeBooking 을 지난 것만 보인다(다른 회원의 픽업 주소·항공편이 결제자에게 보였다).
     const [snapByEmail, snapByPayer, snapByUid] = await Promise.all([
       db.collection('bookings').where('userEmail', '==', userEmail).orderBy('createdAt', 'desc').limit(50).get(),
       db.collection('bookings').where('payerEmail', '==', userEmail).limit(50).get(),
       auth.uid ? db.collection('bookings').where('uid', '==', auth.uid).limit(50).get() : { docs: [] },
     ]);
-    const _byId = new Map(snapByEmail.docs.map(d => [d.id, d]));
-    for (const d of [...snapByPayer.docs, ...snapByUid.docs]) {
-      if (!_byId.has(d.id) && payerMaySeeBooking(d.data(), auth)) _byId.set(d.id, d);
+    const _byId = new Map();
+    for (const d of [...snapByEmail.docs, ...snapByPayer.docs, ...snapByUid.docs]) {
+      if (!_byId.has(d.id) && maySeeBooking(d.data(), auth)) _byId.set(d.id, d);
     }
     // 2026-12-16: cart 자식은 이메일 경로로 따로 들어오지 못한다 — 아래 ownerUid 경로로만 읽기 전용 표시.
     const snap = { docs: [..._byId.values()].filter(d => !isCartChildBooking(d.data())) };
