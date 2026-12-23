@@ -26,7 +26,7 @@ vi.mock('../../api/_shared/firebase-admin.js', () => ({
 }));
 
 const { default: handler } = await import('../../api/my-bookings.js');
-const { emailLookupForms, isMemberBooking } = await import('../../api/_shared/booking-access.js');
+const { emailPrefixes, isMemberBooking } = await import('../../api/_shared/booking-access.js');
 
 const { createFakeFirestore } = await import('../helpers/fake-firestore.js');
 
@@ -96,10 +96,10 @@ describe('GET /api/my-bookings — 회원 번호와 확인된 메일', () => {
 });
 
 describe('PayPal 이 준 메일의 대문자 위치', () => {
-  const ask = async (email: string, payerEmail: string) => {
+  const ask = async (email: string, over: Doc) => {
     state.auth = { ...VERIFIED, email };
     const near = `${email.slice(0, 3)}x-other@example.com`;
-    state.db = createFakeFirestore({ 'bookings/B1': booking({ payerEmail }), 'bookings/A1': booking({ payerEmail: near }) });
+    state.db = createFakeFirestore({ 'bookings/B1': booking(over), 'bookings/A1': booking({ payerEmail: near }), 'bookings/A2': booking({ userEmail: near }) });
     return (await list()).ids;
   };
   it.each([
@@ -107,8 +107,17 @@ describe('PayPal 이 준 메일의 대문자 위치', () => {
     ['johnsmith@gmail.com', 'jOHNsmith@gMAIL.com'],
     ['john.smith99@gmail.com', 'JOHN.smith99@GMail.com'],
     ['b2@example.com', 'B2@eXample.com'],
+    ['johnsmith@gmail.com', ' JohnSmith@Gmail.com '],
+    ['johnsmith@gmail.com', 'johnsmith@gmail.com'],
   ])('%s 로 가입한 손님이 %s 로 결제한 예약을 찾고, 앞 글자만 같은 남의 예약은 안 보인다', async (email, stored) => {
-    expect(await ask(email, stored)).toEqual(['B1']);
+    expect(await ask(email, { payerEmail: stored })).toEqual(['B1']);
+    expect(await ask(email, { userEmail: stored })).toEqual(['B1']); // 회원 번호를 저장하기 전의 예약
+  });
+  it('같은 머리글자의 결제자가 아주 많아도 빠뜨리지 않는다', async () => {
+    state.auth = { ...VERIFIED, email: 'johnzz@gmail.com' };
+    const crowd = Object.fromEntries(Array.from({ length: 650 }, (_, i) => [`bookings/A${1000 + i}`, booking({ payerEmail: `john${i}@x.com` })]));
+    state.db = createFakeFirestore({ ...crowd, 'bookings/Z1': booking({ payerEmail: 'johnZZ@gmail.com' }) });
+    expect((await list()).ids).toEqual(['Z1']);
   });
   it('메일이 확인 안 됐으면 못 찾는다', async () => {
     state.auth = { ...VERIFIED, email: 'johnsmith@gmail.com', emailVerified: false };
@@ -160,9 +169,9 @@ describe('isMemberBooking / maySeeBooking', () => {
       expect(isMemberBooking(null, who)).toBe(false);
     }
   });
-  it('조회는 저장된 대소문자·빈칸 꼴도 찾는다(30개 상한 안)', () => {
-    const forms = emailLookupForms('John.Smith@Example.com ');
-    for (const f of ['john.smith@example.com', 'John.Smith@example.com', 'JOHN.SMITH@EXAMPLE.COM', 'John.smith@example.com', 'john.smith@example.com ', ' John.Smith@Example.com ']) expect(forms).toContain(f);
-    expect(forms.length).toBeLessThanOrEqual(30);
+  it('머리글자는 많아야 16개', () => {
+    expect(emailPrefixes(' John@Example.com')).toHaveLength(16);
+    expect(emailPrefixes('b2@x.com')).toEqual(['b2@', ' b2@', 'B2@', ' B2@']);
+    expect(emailPrefixes('')).toEqual([]);
   });
 });
