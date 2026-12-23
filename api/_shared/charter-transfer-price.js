@@ -155,7 +155,7 @@ export function resolveTransferCheckoutKrw(spec, body, featureEnabled, opts = {}
   // 2026-06-06 어드민 조종석: 런타임 토글(opts.marginGuardEnabled) 우선, 미지정 시 spec 기본값.
   const guardEnabled = typeof opts.marginGuardEnabled === 'boolean' ? opts.marginGuardEnabled : (guard && guard.enabled);
   if (guard && guardEnabled) {
-    const km = hasRoute ? opts.routeKm : farRoadKm(spec, o, d) || lookupMatrixKm(spec, o, d); // 경유지 시 실제 경로 km 로 원가 추정
+    const km = hasRoute ? opts.routeKm : farRoadKm(o, d) || lookupMatrixKm(spec, o, d); // 경유지 시 실제 경로 km 로 원가 추정
     const cost = km != null ? estimateTransferCostKrw(spec, km, body.tripType) : null;
     if (cost != null && q.total < cost * (guard.margin_multiple || 1.2)) return null; // 마진 미달 → 협의
   }

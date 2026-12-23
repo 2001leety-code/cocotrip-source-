@@ -3,11 +3,10 @@
  *   견적 화면(useQuoteCalculator)·결제 판정(resolveProductType)·경유지 요금이 모두 여기를 쓴다 — 따로 풀면 값이 갈라진다.
  *   값 자체는 서버와 같이 쓰는 api/_shared/far-fare.js.
  */
-import { AIRPORTS_CATALOG, CITIES_CATALOG, DISTANCE_MATRIX } from '@/data/charterPricing';
-import spec from '@/data/pricing_spec.json';
+import { AIRPORTS_CATALOG, CITIES_CATALOG, DISTANCE_MATRIX, FARE_SPEC } from '@/data/charterPricing';
 import { normalizeDestinationToMatrixKey } from '@/components/charter/destinationKeyMap';
 import type { WizardState } from '@/components/charter/types';
-import { farKmKrw, inSeoul } from '../../api/_shared/far-fare.js';
+import { FAR_TRANSFER, farKmKrw, inSeoul } from '../../api/_shared/far-fare.js';
 import { routeCoordsFromState, type RouteCoord, type RouteCoords } from '@/lib/charterRouteKm';
 import { fourTierStariaKRW } from '@/lib/transferQuote';
 
@@ -70,8 +69,8 @@ export function roadKmRequest(state: WizardState): { needed: boolean; ends: Rout
 export function roadKmStariaKrw(state: WizardState, roadKm: number, guessKm: number | null): number | null {
   const farRule = !!state.origin && state.origin in AIRPORTS_CATALOG || inSeoul(originPoint(state)) || inSeoul(point(state.destLng, state.destLat));
   if (!farRule) return fourTierStariaKRW(roadKm);
-  const far = farKmKrw(spec, roadKm, state.origin);
+  const far = farKmKrw(FARE_SPEC, roadKm, state.origin);
   if (far != null) return far;
   const near = fourTierStariaKRW(guessKm || roadKm);
-  return near == null ? null : Math.min(near, spec.far_transfer.floor_krw);
+  return near == null ? null : Math.min(near, FAR_TRANSFER.floor_krw);
 }

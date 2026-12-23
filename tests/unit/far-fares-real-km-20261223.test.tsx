@@ -7,7 +7,7 @@ import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import web from '../../src/data/pricing_spec.json';
 import api from '../../api/_pricing_spec.json';
-import { airportRouteKrw, farKmKrw, farRoadKm, inSeoul } from '../../api/_shared/far-fare.js';
+import { FAR_TRANSFER, airportRouteKrw, farKmKrw, farRoadKm, inSeoul } from '../../api/_shared/far-fare.js';
 import { curatedStariaKRW as serverCurated, resolveTransferCheckoutKrw, transferListBaseKrw } from '../../api/_shared/charter-transfer-price.js';
 import { resolveMultiDayCheckoutKrw } from '../../api/_shared/charter-multiday-price.js';
 import { calculateQuote, useQuoteCalculator } from '../../src/hooks/useQuoteCalculator';
@@ -41,9 +41,8 @@ const moved = <T extends { destLat: number }>(p: T): T => ({ ...p, destLat: p.de
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe('요금표', () => {
-  it('화면과 서버의 먼 곳 표가 같다', () => {
-    expect(web.far_transfer).toEqual(api.far_transfer);
-    expect(web.far_transfer).toMatchObject({ min_km: 100, rate_per_km_krw: 1470, floor_krw: 220000, round_krw: 10000 });
+  it('운영자가 정한 숫자', () => {
+    expect(FAR_TRANSFER).toMatchObject({ min_km: 100, rate_per_km_krw: 1470, floor_krw: 220000, round_krw: 10000 });
   });
 
   it('인천·김포·김해와 서울 출발 값', () => {
@@ -63,14 +62,14 @@ describe('요금표', () => {
   });
 
   it('100km 를 넘는 공항 길은 모두 실제 도로 거리가 적혀 있다', () => {
-    const missing = rows.filter(([route, r]) => route.split('→')[0] in web.airports && r.km >= 100 && !farRoadKm(web, ...(route.split('→') as [string, string]))).map(([route]) => route);
+    const missing = rows.filter(([route, r]) => route.split('→')[0] in web.airports && r.km >= 100 && !farRoadKm(...(route.split('→') as [string, string]))).map(([route]) => route);
     expect(missing).toEqual([]);
   });
 });
 
 describe('더 먼 곳이 더 싸지 않다', () => {
   it.each([...Object.keys(web.airports).filter((o) => o !== 'CJU'), 'SEL_METRO'])('%s 출발', (origin) => {
-    const list = from(origin).map((d) => ({ d, km: farRoadKm(web, origin, d) || 0, krw: origin === 'SEL_METRO' ? curatedStariaKRW(origin, d)! : airportRouteKrw(web, origin, d)! }));
+    const list = from(origin).map((d) => ({ d, km: farRoadKm(origin, d) || 0, krw: origin === 'SEL_METRO' ? curatedStariaKRW(origin, d)! : airportRouteKrw(web, origin, d)! }));
     const far = list.filter((r) => r.km > 100).sort((a, b) => a.km - b.km);
     for (let i = 1; i < far.length; i += 1) expect(far[i].krw, `${far[i].d} vs ${far[i - 1].d}`).toBeGreaterThanOrEqual(far[i - 1].krw);
     for (const near of list.filter((r) => r.km <= 100)) for (const f of far) expect(f.krw, `${f.d} vs ${near.d}`).toBeGreaterThanOrEqual(near.krw);

@@ -21,6 +21,7 @@ import {
   ATTRACTION_FEES,
   AIRPORT_TRANSFER_PRICING_FORMULA,
   VEHICLE_INTERCITY,
+  FARE_SPEC,
   CAPTAIN_PREMIUM_KRW,
   dayTourVehicleKrw,
 } from '@/data/charterPricing';
@@ -34,8 +35,7 @@ import { calcSimpleByVehicle, tollEstimate } from '@/lib/calculator';
 import { calcTransferQuote, curatedStariaKRW, fourTierStariaKRW, stopsStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
 import { fareDestKey, fareOriginKey, roadKmRequest, roadKmStariaKrw } from '@/lib/charterFare';
 import { routeCoordsFromState, useRouteKm } from '@/lib/charterRouteKm';
-import spec from '@/data/pricing_spec.json';
-import { airportRouteKrw, farRoadKm } from '../../api/_shared/far-fare.js';
+import { FAR_TRANSFER, airportRouteKrw, farRoadKm } from '../../api/_shared/far-fare.js';
 import { discountV2Enabled } from '@/lib/discountFlags';
 import { DISCOUNT_V2_MULTIDAY_PCT } from '@/lib/multidayQuote';
 import { MAX_CHARTER_DAYS, charterExtrasKrw, charterTripDays, withDerivedNight } from '@/lib/charterExtras';
@@ -209,8 +209,8 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
           distanceKm = m.km; durationHours = m.hours; source = 'matrix';
           receiptIsPackage = true;
         } else if (m?.km) {
-          vehicleChargeKRW = Math.round((airportRouteKrw(spec, state.origin, resolvedDest) ?? calcIntercityFormula('staria', m.km)) * VEHICLE_MULTIPLIER[vehicle]);
-          distanceKm = farRoadKm(spec, state.origin, resolvedDest) ?? m.km; durationHours = m.hours; source = 'formula';
+          vehicleChargeKRW = Math.round((airportRouteKrw(FARE_SPEC, state.origin, resolvedDest) ?? calcIntercityFormula('staria', m.km)) * VEHICLE_MULTIPLIER[vehicle]);
+          distanceKm = farRoadKm(state.origin, resolvedDest) ?? m.km; durationHours = m.hours; source = 'formula';
           receiptIsPackage = true;
         }
       }
@@ -314,7 +314,7 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
       const fareOrigin = fareOriginKey(state);
       if (kmT == null && !stopsUnmeasured && fareOrigin && resolvedDest) {
         const m = matrixLookup(fareOrigin, resolvedDest);
-        if (m?.km) { kmT = farRoadKm(spec, fareOrigin, resolvedDest) ?? m.km; distanceKm = kmT; durationHours = m.hours; source = 'matrix'; }
+        if (m?.km) { kmT = farRoadKm(fareOrigin, resolvedDest) ?? m.km; distanceKm = kmT; durationHours = m.hours; source = 'matrix'; }
       }
       const listed = kmT != null;
       if (kmT == null && roadKm != null) { kmT = roadKm; distanceKm = roadKm; source = 'formula'; }
@@ -511,7 +511,7 @@ export function useQuoteCalculator(state: WizardState, routeKm?: number | null):
   const current = request && resolved?.request === request ? resolved : null;
   const roadKm = roadResult.routeKm;
   // 도로 거리를 못 잰 먼 길은 좌표 어림으로 값을 내지 않는다(문의로). 가까운 길은 전부터 쓰던 어림 그대로.
-  const guess = coords && (!road?.needed || roadKm != null || (!roadResult.loading && coords.km <= spec.far_transfer.min_km)) ? coords.km : null;
+  const guess = coords && (!road?.needed || roadKm != null || (!roadResult.loading && coords.km <= FAR_TRANSFER.min_km)) ? coords.km : null;
   const externalKm = guess ?? current?.km ?? null;
   const distanceSource: DistanceSourceLabel = matrixHit ? 'matrix' : roadKm != null ? 'road' : guess != null ? 'geocoding' : current?.source || null;
 

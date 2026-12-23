@@ -8,8 +8,7 @@
  *   편도: tripBase=vehicleBase 쿠폰5% / 왕복: tripBase=vehicleBase×2 쿠폰10% / total=tripBase×(1-쿠폰)
  *   ICN→강남(65km, priceKRW145,600) 편도 ₩138,320 / 왕복 ₩262,080.
  */
-import { AIRPORT_TRANSFER_PRICING_FORMULA, DISTANCE_MATRIX, CAPTAIN_PREMIUM_KRW } from '@/data/charterPricing';
-import spec from '@/data/pricing_spec.json';
+import { AIRPORT_TRANSFER_PRICING_FORMULA, DISTANCE_MATRIX, FARE_SPEC, CAPTAIN_PREMIUM_KRW } from '@/data/charterPricing';
 import { tollEstimate } from '@/lib/calculator';
 import { farRouteKrw, farStopsKrw } from '../../api/_shared/far-fare.js';
 
@@ -51,7 +50,7 @@ export function curatedStariaKRW(originKey: string, destKey: string): number | n
   const entry = m[`${o}→${d}`] || m[`${d}→${o}`];
   if (!entry) return null;
   if (typeof entry.priceKRW === 'number' && entry.priceKRW > 0) return entry.priceKRW;
-  const far = farRouteKrw(spec, o, d);
+  const far = farRouteKrw(FARE_SPEC, o, d);
   if (far != null) return far;
   if (typeof entry.km === 'number') return fourTierStariaKRW(entry.km);
   return null;
@@ -62,7 +61,7 @@ export interface RouteEnds { origin: { lng: number; lat: number }; dest: { lng: 
 
 /** 경유지가 있는 길 — 서울 출발·도착의 먼 길은 실제 도로 km 요금, 그 밖은 4-tier(경로 km). 백엔드 stopsStariaKRW 와 같다. */
 export function stopsStariaKRW(routeKm: number, routeEnds: RouteEnds | null, destKey: string | null): number | null {
-  return farStopsKrw(spec, routeKm, routeEnds, destKey) || fourTierStariaKRW(routeKm);
+  return farStopsKrw(FARE_SPEC, routeKm, routeEnds, destKey) || fourTierStariaKRW(routeKm);
 }
 
 export interface TransferQuote {

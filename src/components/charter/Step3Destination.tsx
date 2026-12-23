@@ -6,7 +6,6 @@ import {
   DAILY_TOUR_PRICES,
   DISTANCE_MATRIX,
 } from '@/data/charterPricing';
-import spec from '@/data/pricing_spec.json';
 import { farRoadKm } from '../../../api/_shared/far-fare.js';
 import type { WizardState } from './types';
 import { getWizardI18n } from './wizard-i18n';
@@ -112,7 +111,7 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
           list.push({
             key: destKey,
             title: matrixDestinationLabel(destKey, language),
-            sub: v.priceKRW ? `₩${v.priceKRW.toLocaleString('ko-KR')} · ${v.km}km` : `${farRoadKm(spec, state.origin, destKey) ?? v.km}km · ~${v.hours}h`,
+            sub: v.priceKRW ? `₩${v.priceKRW.toLocaleString('ko-KR')} · ${v.km}km` : `${farRoadKm(state.origin, destKey) ?? v.km}km · ~${v.hours}h`,
           });
         }
       }
@@ -145,7 +144,7 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
         if (!k.startsWith(`${state.origin ?? 'SEL_METRO'}→`)) continue;
         const v = matrix[k];
         const destKey = k.split('→')[1];
-        list.push({ key: destKey, title: matrixDestinationLabel(destKey, language), sub: `${farRoadKm(spec, state.origin ?? 'SEL_METRO', destKey) ?? v.km}km · ~${v.hours}h` });
+        list.push({ key: destKey, title: matrixDestinationLabel(destKey, language), sub: `${farRoadKm(state.origin ?? 'SEL_METRO', destKey) ?? v.km}km · ~${v.hours}h` });
       }
     }
     return list;
