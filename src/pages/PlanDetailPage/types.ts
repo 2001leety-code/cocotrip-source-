@@ -171,6 +171,9 @@ export interface PlanStop {
 }
 
 export interface TransitSegment {
+  /** lodging_to_first / last_to_lodging: 숙소 좌표 */
+  anchor_lat?: number;
+  anchor_lng?: number;
   method?: string;
   instruction?: string;
   est_min?: number;

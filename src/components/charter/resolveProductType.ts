@@ -9,7 +9,7 @@ import { hasStops, routeCoordsFromState } from '@/lib/charterRouteKm';
 import { discountV2Enabled } from '@/lib/discountFlags';
 import { MAX_CHARTER_DAYS, charterExtrasKrw, charterTripDays, withDerivedNight } from '@/lib/charterExtras';
 import { normalizeDestinationToMatrixKey } from './destinationKeyMap';
-import { dayTourCardKey, dayTourCityKey } from './dayTourCard';
+import { dayTourCardKey } from './dayTourCard';
 import type { WizardState } from './types';
 
 // 당일 투어 destinationKey → PayPal productType
@@ -44,7 +44,6 @@ const VEHICLE_MULTIPLIER: Record<string, number> = {
 // 매트릭스 도착 키 정규화 — destinationKey('CUSTOM' 제외) → destinationCustomMatched → 자유입력 정규화.
 function resolveDestMatrixKey(state: WizardState): string | null {
   if (state.service === 'transfer') return fareDestKey(state);
-  if (state.service === 'day_tour') return dayTourCityKey(state);
   if (state.destinationKey && state.destinationKey !== 'CUSTOM') return state.destinationKey;
   if (state.destinationCustomMatched) return state.destinationCustomMatched;
   if (state.destinationCustom) return normalizeDestinationToMatrixKey(state.destinationCustom);
@@ -121,7 +120,6 @@ function resolveProductTypeCore(state: WizardState, opts: { routeKm?: number | n
     if (vehicle === 'bus') {
       return { productType: null, priceKRW: null, passengers: pax, payable: false, reason: 'Bus 별도 견적 (협의)' };
     }
-    // 2026-12-24: 카드가 있는 곳은 카드를 누르든 주소로 적든 카드 값이다. 카드가 없는 곳만 아래 거리 공식으로 간다.
     const dest = dayTourCardKey(state);
     // 투어 시간제 즉시결제 (2026-06-02). VITE_FEATURE_TOUR_HOURLY(프론트) + FEATURE_TOUR_HOURLY(백엔드) 둘 다 ON.
     // 매트릭스 해석 가능한 목적지(km>0) + staria/staria_9/sprinter 만. 패키지(DAY_TOUR_PRODUCT_MAP, dmz 등)는 매트릭스 키가

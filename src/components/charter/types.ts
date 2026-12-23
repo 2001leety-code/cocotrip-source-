@@ -40,8 +40,6 @@ export interface WizardState {
   originAddress?: string;       // road address (확정 시)
   originName?: string;          // business name (확정 시)
   originCategory?: string;      // 카테고리 (호텔/식당/관광 등)
-  // 한글 원문 — 화면 언어가 영어·일본어·중국어면 위 이름·주소는 번역된 글이라 어느 도시인지 여기서 읽는다(dayTourCard).
-  originAddressKo?: string;
   service?: ServiceMode;
   // transfer(도시간 1회 이동) 전용 — 편도/왕복. 미설정 시 'oneway' (2026-06-02).
   tripType?: 'oneway' | 'roundtrip';
@@ -53,8 +51,6 @@ export interface WizardState {
   destAddress?: string;
   destName?: string;
   destCategory?: string;
-  destNameKo?: string;
-  destAddressKo?: string;
   paxCount?: number;             // = adultCount + childCount (자동 계산, 백엔드 호환용 유지)
   adultCount?: number;
   childCount?: number;

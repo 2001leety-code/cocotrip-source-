@@ -30,7 +30,7 @@ import {
   normalizeDestinationToMatrixKey,
   getMatrixKeyAlternatives,
 } from '@/components/charter/destinationKeyMap';
-import { dayTourCardKey, dayTourCityKey } from '@/components/charter/dayTourCard';
+import { dayTourCardKey } from '@/components/charter/dayTourCard';
 import { resolveKm, resolveKmFromCoords } from '@/lib/calculatorDistance';
 import { calcSimpleByVehicle, tollEstimate } from '@/lib/calculator';
 import { calcTransferQuote, curatedStariaKRW, fourTierStariaKRW, stopsStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
@@ -140,7 +140,6 @@ function matrixLookup(origin: string, destination: string): { km?: number; hours
 
 function tryResolveCustomDestination(state: WizardState): string | null {
   if (state.service === 'airport_transfer' || state.service === 'transfer') return fareDestKey(state);
-  if (state.service === 'day_tour') return dayTourCityKey(state);
   if (state.destinationKey) return state.destinationKey;
   if (!state.destinationCustom) return null;
   return normalizeDestinationToMatrixKey(state.destinationCustom);
@@ -242,7 +241,6 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
       }
     } else if (mode === 'day_tour') {
       // 1. 권역 정의 (DAILY_TOUR_PRICES) 우선
-      // 2026-12-24: 주소로 적어도 카드가 있는 곳이면 카드 값(dayTourCardKey — resolveProductType 과 같은 함수).
       if (tourCard) {
         // 차종 고정값(서울 시내 스프린터 ₩600,000) 우선, 없으면 기본가 × 배수 — resolveProductType 와 같은 함수.
         vehicleChargeKRW = dayTourVehicleKrw(tourCard, vehicle, VEHICLE_MULTIPLIER[vehicle]) ?? 0;

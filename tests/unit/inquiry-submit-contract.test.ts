@@ -76,7 +76,7 @@ beforeEach(() => {
     input: { startDate: '2026-09-10', adults: 3 },
     itinerary: {
       days: [
-        { day: 1, theme: 'Palaces', stops: [{ display_name: 'Gyeongbokgung Palace' }] },
+        { day: 1, theme: 'Palaces', stops: [{ display_name: 'Gyeongbokgung Palace', lat: 37.5796, lng: 126.977 }] },
         { day: 2, theme: 'Markets', stops: [{ name_ko: '광장시장' }] },
       ],
     },
@@ -265,7 +265,7 @@ describe('POST /api/inquiry-submit canonical contract', () => {
       uid: 'owner-1',
       accessToken: 'guest-secret',
       input: {},
-      itinerary: { days: [{ stops: [{ name: 'Seoul' }] }] },
+      itinerary: { days: [{ stops: [{ name: 'Seoul', lat: 37.5665, lng: 126.978 }] }] },
     });
     verifyIdentity.mockResolvedValue({ ok: true, uid: 'owner-1' });
     const owner = await call({
@@ -284,10 +284,10 @@ describe('POST /api/inquiry-submit canonical contract', () => {
     expect(JSON.stringify(writes[0].data)).not.toContain('guest-secret');
   });
 
-  it('rejects another user private plan and a plan without a charter recommendation', async () => {
+  it('rejects another user private plan', async () => {
     planDocs.set('private-plan', {
       uid: 'someone-else',
-      itinerary: { days: [{ stops: [{ name: 'Seoul' }] }] },
+      itinerary: { days: [{ stops: [{ name: 'Seoul', lat: 37.5665, lng: 126.978 }] }] },
     });
     const denied = await call({
       email: 'guest@example.com', vehicle: 'charter', planId: 'private-plan',
@@ -295,15 +295,34 @@ describe('POST /api/inquiry-submit canonical contract', () => {
     });
     expect(denied).toMatchObject({ status: 403, json: { code: 'PLAN_ACCESS_DENIED' } });
 
-    planDocs.set('public-no-match', {
-      isPublic: true,
-      itinerary: { days: [{ stops: [{ name: 'Unknown place' }] }] },
-    });
-    const noMatch = await call({
-      email: 'guest@example.com', vehicle: 'charter', planId: 'public-no-match',
-      expectedTourKey: 'seoul-city', expectedAmountKRW: SEOUL_CITY_INQUIRY_KRW, expectedHours: 8,
-    });
-    expect(noMatch).toMatchObject({ status: 422, json: { code: 'NO_CHARTER_RECOMMENDATION' } });
+    expect(writes).toHaveLength(0);
+  });
+
+  it('takes an inquiry without a price when no tour is certain, and tells staff what an older screen showed', async () => {
+    process.env.TELEGRAM_INQUIRY_BOT_TOKEN = 'test-bot-token';
+    process.env.TELEGRAM_INQUIRY_CHAT_ID = 'test-chat-id';
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ json: async () => ({ ok: true, result: { message_id: 1 } }) } as Response);
+    planDocs.set('public-no-match', { isPublic: true, input: { adults: 2 }, itinerary: { days: [{ stops: [{ name: 'Unknown place' }] }] } });
+    const body = { email: 'guest@example.com', vehicle: 'charter', planId: 'public-no-match' };
+
+    expect(await call(body)).toMatchObject({ status: 200, json: { success: true, quote: null } });
+    expect(await call({ ...body, expectedTourKey: 'seoul-city', expectedAmountKRW: SEOUL_CITY_INQUIRY_KRW, expectedHours: 8 })).toMatchObject({ status: 200, json: { quote: null } });
+    expect(writes).toHaveLength(2);
+    for (const write of writes) {
+      expect(write.data).toMatchObject({ planId: 'public-no-match', contractVersion: 'inquiry.v2', pax: 2 });
+      for (const field of ['quote', 'quotedKRW', 'hours', 'recommendedTour']) expect(write.data).not.toHaveProperty(field);
+    }
+    const texts = fetchSpy.mock.calls.map((args) => JSON.parse(String((args[1] as RequestInit).body)).text as string);
+    expect(texts[0]).toContain('개별 견적');
+    expect(texts[0]).not.toContain('₩');
+    expect(texts[1]).toContain('손님 화면에는 ₩350,000(seoul-city)로 보였습니다');
+  });
+
+  it('asks a guest who saw no price to confirm the server price, and refuses half a price', async () => {
+    const body = { email: 'guest@example.com', vehicle: 'charter', planId: 'public-seoul-plan' };
+    expect(await call(body)).toMatchObject({ status: 409, json: { code: 'QUOTE_CHANGED', quote: { tourKey: 'seoul-city', day: 1 } } });
+    expect(await call({ ...body, expectedTourKey: 'seoul-city' })).toMatchObject({ status: 400, json: { code: 'QUOTE_EXPECTATION_REQUIRED' } });
+    expect(await call({ ...body, expectedAmountKRW: 1 })).toMatchObject({ status: 400, json: { code: 'QUOTE_EXPECTATION_REQUIRED' } });
     expect(writes).toHaveLength(0);
   });
 

@@ -1,87 +1,90 @@
 /**
- * AI 일정 → 값을 말해도 되는 당일 투어 카드. 일정 화면(배너·추천·비교)과 문의 서버가 같이 읽는 단 한 곳 (2026-12-24).
+ * AI 일정 → 값을 말해도 되는 당일 투어 카드. 일정 화면(배너·추천·비교·문의)과 문의 서버가 같이 읽는 단 한 곳 (2026-12-24).
  *
- * 왜: 가게 이름 속 도시 이름("춘천닭갈비 명동점")만 보고 먼 투어 값을 말했다(Astra). 글자 규칙을 늘리는 대신
- *  - 주소가 있으면 주소의 시·군만 보고, 주소가 없으면 이름이 관광지·도시 이름과 똑같을 때만 먼 카드로 본다.
- *  - 먼 곳 같은데 확실하지 않거나, 카드가 없는 곳이 섞이거나, 먼 카드가 둘이면 값을 말하지 않는다(null = 개별 견적).
+ * 글(장소 이름·주소·도시 이름)은 보지 않는다 — 글자 규칙은 고칠 때마다 다른 곳에서 틀린 값을 냈다. 그날 들르는 곳의 좌표만 본다:
+ *  - 떠나는 곳이 출발 구역(서울 / 부산) 안이고, 들르는 곳이 모두 출발 구역이나 카드 하나의 구역 안이면 그 카드 값.
+ *  - 좌표 없는 곳, 구역 밖, 두 카드의 구역이 섞인 날은 null = 개별 견적. 값은 못 보여도 문의는 그대로 보낸다.
+ *  - 공항은 자기 자리(반지름 2km)만 출발 구역으로 친다. 인천·김포의 다른 곳은 구역 밖이다.
+ * 구역 = [위도, 경도, 반지름 km]. 카드에 적힌 곳들을 감싸는 원이다. 서로 다른 카드의 원과 서울은 겹치지 않는다(시험이 잠금).
  */
-import { addressPlaces, cityOf, dayTourCardFor, hasPlace, squash } from './day-tour-cards.js';
+import { inSeoul } from './seoul-area.js';
 
-/** @typedef {Record<string, { keywords?: string[], priceKRW: number }>} Tours daily_tour_prices */
+const AIRPORTS = [[37.459, 126.442, 2], [37.5587, 126.7945, 1.5]]; // 인천(1·2터미널), 김포
+/** 부산 안의 원들 — 통계청 2018 경계와 견주어 이웃 도시 땅이 들어가지 않게 그렸다. 김해공항은 부산 강서구라 그 안이다. */
+const BUSAN = [[35.12, 129.04, 11], [35.16, 129.16, 10], [35.235, 129.085, 5.5], [35.245, 129.215, 7], [35.1795, 128.945, 3.5], [35.315, 129.25, 3.5]];
 
-const NEAR = { seoul: ['seoul-city', 'seoul-suburb', 'dmz'], busan: ['busan-day'] };
-const isNear = (key) => NEAR.seoul.includes(key) || NEAR.busan.includes(key);
-const words = (tours, key) => ((tours[key] && tours[key].keywords) || []).map((word) => word.toLowerCase());
-const priciest = (keys, tours) => keys.filter(Boolean).sort((x, y) => tours[y].priceKRW - tours[x].priceKRW)[0] || null;
+const GYEONGJU = [[35.82, 129.27, 12]];
+const JEONJU = [[35.82, 127.14, 6]];
 
-/** 'seoul' | 'busan' | 'other'(카드가 출발하지 않는 도시) | null(안 적힘) */
-function homeOf(city) {
-  const text = squash(city);
-  if (!text) return null;
-  const seoul = /서울|seoul|ソウル|首尔|首爾/.test(text);
-  const busan = /부산|busan|釜山/.test(text);
-  return seoul === busan ? 'other' : seoul ? 'seoul' : 'busan';
+/** 출발 구역마다: 시내 카드와, 그곳에서 떠나는 카드의 구역. */
+export const TOUR_AREAS = {
+  seoul: {
+    city: 'seoul-city',
+    cards: {
+      'seoul-suburb': [[37.765, 127.445, 11], [37.8183, 127.7142, 1], [37.285, 127.014, 3.5]], // 가평·남이섬, 강촌레일파크, 수원화성
+      dmz: [[37.84, 126.715, 10]], // 임진각·도라전망대·오두산·파주 아울렛
+      'danyang-day': [[37.005, 128.4, 10]],
+      'chuncheon-day': [[37.8813, 127.7298, 6], [37.945, 127.815, 3]], // 시내, 소양강댐
+      'sokcho-day': [[38.17, 128.56, 10]], // 속초·설악산·낙산사
+      'gangneung-day': [[37.815, 128.88, 14], [37.691, 129.034, 4]], // 시내·경포·주문진, 정동진
+      'yongpyong-day': [[37.665, 128.7, 8], [37.731, 128.589, 4]], // 용평·알펜시아·대관령 목장, 월정사
+      'high1-day': [[37.207, 128.838, 5]],
+      'vivaldi-day': [[37.6453, 127.682, 4]],
+      'gyeongju-day': GYEONGJU,
+      'jeonju-day': JEONJU,
+    },
+  },
+  busan: { city: 'busan-day', cards: { 'gyeongju-jeonju': [...GYEONGJU, ...JEONJU] } },
+};
+
+function within(point, circles) {
+  return circles.some(([lat, lng, km]) => {
+    const north = (point.lat - lat) * 111.2;
+    const east = (point.lng - lng) * 111.2 * Math.cos((lat * Math.PI) / 180);
+    return north * north + east * east <= km * km;
+  });
 }
 
-/** 한 곳 → { near } | { far } | { vague: 비슷한 카드('' = 카드 없는 곳) } | {} */
-function readStop(stop, home, tours) {
-  const names = [stop.name, stop.display_name, stop['name_en'], stop['name_ko']].map((v) => String(v || '').trim().toLowerCase()).filter(Boolean);
-  const text = names.join(' ');
-  const near = priciest(NEAR[home].filter((key) => words(tours, key).some((word) => text.includes(word))), tours);
-  const places = addressPlaces(stop.address);
-  if (places.length) {
-    if (hasPlace(places, ['인천', '김포시', 'incheon', 'gimpo'])) return {}; // 공항 — 어느 투어인지 알려 주지 않는다
-    if (near === 'dmz' && hasPlace(places, ['파주시', '연천군', 'paju', 'yeoncheon'])) return { near };
-    const card = dayTourCardFor({
-      origin: home === 'seoul' ? 'SEL_METRO' : 'BUS_METRO', name: text, address: stop.address,
-      city: near === 'seoul-suburb' ? 'GAPYEONG' : cityOf(places), // 남이섬 주소는 춘천시다
-    });
-    return !card ? { vague: '' } : isNear(card) ? { near: card } : { far: card };
-  }
-  const own = (key) => (home === 'seoul' ? key : key === 'gyeongju-day' || key === 'jeonju-day' ? 'gyeongju-jeonju' : '');
-  const far = Object.keys(tours).filter((key) => !isNear(key));
-  const exact = far.find((key) => words(tours, key).some((word) => names.some((name) => squash(name) === squash(word))));
-  if (exact) return own(exact) ? { far: own(exact) } : { vague: '' };
-  const like = far.find((key) => words(tours, key).some((word) => text.includes(word)));
-  return like ? { vague: own(like) } : { near };
-}
+const START = {
+  seoul: (point) => inSeoul(point) || within(point, AIRPORTS),
+  busan: (point) => within(point, BUSAN),
+};
+const located = (point) => !!point && Number.isFinite(point.lat) && Number.isFinite(point.lng);
 
-/** 하루 → { key, vague }. vague = 먼 곳이 섞였는데 확실하지 않은 날. */
-function readDay(stops, home, tours) {
-  if (home === 'other') return { key: null, vague: false };
-  const list = (Array.isArray(stops) ? stops : []).filter((stop) => stop && typeof stop === 'object');
-  if (!home) {
-    // 도시를 모르는 옛 일정은 서울이나 부산 한쪽 시내로만 읽힐 때만 답한다.
-    const both = ['seoul', 'busan'].map((name) => readDay(list, name, tours).key).filter(Boolean);
-    return both.length === 1 && isNear(both[0]) ? { key: both[0], vague: false } : { key: null, vague: both.length > 0 };
-  }
-  const seen = list.map((stop) => readStop(stop, home, tours));
-  const far = [...new Set(seen.map((stop) => stop.far).filter(Boolean))];
-  if (far.length > 1 || seen.some((stop) => stop.vague !== undefined && (!stop.vague || stop.vague !== far[0]))) return { key: null, vague: true };
-  return { key: far[0] || priciest(seen.map((stop) => stop.near), tours), vague: false };
+/** 그날의 출발 구역. 숙소가 목록에 없는 일정은 경로 계산이 적어 둔 숙소 좌표가, 없으면 첫 곳이 떠나는 곳이다. 'seoul' | 'busan' | null */
+export function planDayStart(day) {
+  const hotel = day && day.lodging_to_first;
+  const anchor = hotel ? { lat: hotel.anchor_lat, lng: hotel.anchor_lng } : null;
+  const from = located(anchor) ? anchor : day && Array.isArray(day.stops) ? day.stops[0] : null;
+  if (!located(from)) return null;
+  return START.seoul(from) ? 'seoul' : START.busan(from) ? 'busan' : null;
 }
 
 /**
- * @param {Array<object>|undefined} stops
- * @param {string|null|undefined} city 그날의 도시(없으면 일정의 첫 도시)
- * @param {Tours} tours
- * @returns {string|null}
+ * @param {{ stops?: Array<{ lat?: number|null, lng?: number|null }>, lodging_to_first?: { anchor_lat?: number, anchor_lng?: number }|null }|undefined} day
+ * @returns {string|null} 카드 키. null = 개별 견적
  */
-export function planDayTourCard(stops, city, tours) {
-  return readDay(stops, homeOf(city), tours).key;
+export function planDayTourCard(day) {
+  const start = planDayStart(day);
+  const stops = day && Array.isArray(day.stops) ? day.stops : [];
+  if (!start || !stops.length || !stops.every(located)) return null;
+  const { city, cards } = TOUR_AREAS[start];
+  const away = stops.filter((stop) => !START[start](stop));
+  if (!away.length) return city;
+  return Object.keys(cards).find((key) => away.every((stop) => within(stop, cards[key]))) || null;
 }
 
 /**
- * 일정 전체의 참고 카드 = 첫 도시에서 보내는 날들 가운데 가장 비싼 카드. 그 가운데 하루라도 애매하면 null.
+ * 일정 전체의 참고 카드 = 카드가 확실한 날 가운데, 가장 먼저 나온 날과 같은 구역에서 떠나는 가장 비싼 하루.
+ * 화면은 어느 날의 어느 투어 값인지 같이 적는다 — 다른 날까지 그 값이라는 뜻이 아니다.
  * @param {Array<object>|undefined} days
- * @param {string|null|undefined} primaryCity
- * @param {Tours} tours
- * @returns {string|null}
+ * @param {Record<string, { priceKRW: number }>} tours daily_tour_prices
+ * @returns {{ key: string, day: number }|null}
  */
-export function planTourCard(days, primaryCity, tours) {
-  const home = homeOf(primaryCity);
+export function planTourCard(days, tours) {
   const seen = (Array.isArray(days) ? days : [])
-    .filter((day) => day && (!home || !day.city || homeOf(day.city) === home))
-    .map((day) => readDay(day.stops, home || homeOf(day.city), tours));
-  return seen.some((day) => day.vague) ? null : priciest(seen.map((day) => day.key), tours);
+    .map((day, i) => ({ key: planDayTourCard(day), start: planDayStart(day), day: Number(day && day.day) || i + 1 }))
+    .filter((day) => day.key && tours[day.key]);
+  const best = seen.filter((day) => day.start === seen[0].start).sort((a, b) => tours[b.key].priceKRW - tours[a.key].priceKRW)[0];
+  return best ? { key: best.key, day: best.day } : null;
 }

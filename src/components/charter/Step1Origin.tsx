@@ -109,7 +109,7 @@ export function Step1Origin({ state, patch, language = 'en' }: Props) {
           originCustom: undefined,
           // 미리 정의된 origin 코드 선택 시 자유입력 좌표 reset.
           originLat: undefined, originLng: undefined,
-          originAddress: undefined, originName: undefined, originCategory: undefined, originAddressKo: undefined,
+          originAddress: undefined, originName: undefined, originCategory: undefined,
         })}
         className={`charter-funnel-option group flex min-h-[48px] items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--coco-purple)] sm:min-h-[92px] sm:gap-3 sm:rounded-2xl sm:px-4 sm:py-4 ${
           selected
@@ -187,7 +187,7 @@ export function Step1Origin({ state, patch, language = 'en' }: Props) {
                 // 사용자가 "변경" 클릭 — 좌표 초기화. origin 도 풀어서 다시 카드 선택 가능하게.
                 patch({
                   originLat: undefined, originLng: undefined,
-                  originAddress: undefined, originName: undefined, originCategory: undefined, originAddressKo: undefined,
+                  originAddress: undefined, originName: undefined, originCategory: undefined,
                   origin: undefined, originCustom: undefined,
                 });
                 return;
@@ -200,7 +200,6 @@ export function Step1Origin({ state, patch, language = 'en' }: Props) {
                 originAddress: coord.address,
                 originName: coord.name,
                 originCategory: coord.category,
-                originAddressKo: coord.originalAddress,
               });
             }}
           />

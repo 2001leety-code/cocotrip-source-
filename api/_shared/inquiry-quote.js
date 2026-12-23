@@ -38,12 +38,9 @@ function planDays(plan) {
   return Array.isArray(plan && plan.days) ? plan.days : [];
 }
 
-/** 문의 화면(CharterBanner·CharterInlineAd)과 같은 함수로 고른다. 확실하지 않은 일정은 null = 개별 견적. */
-export function detectPlanTourKey(plan, spec = loadInquiryPricingSpec()) {
-  if (!spec || !spec.daily_tour_prices) return null;
-  const input = plan && plan.input && typeof plan.input === 'object' ? plan.input : {};
-  const regions = Array.isArray(input.regions) ? input.regions : [];
-  return planTourCard(planDays(plan), regions[0] || input.destination || input.area || input.region, spec.daily_tour_prices);
+/** 문의 화면(CharterBanner·CharterInlineAd)과 같은 함수로 고른다. 확실한 날이 없으면 null = 개별 견적. */
+export function detectPlanTour(plan, spec = loadInquiryPricingSpec()) {
+  return spec && spec.daily_tour_prices ? planTourCard(planDays(plan), spec.daily_tour_prices) : null;
 }
 
 export function resolveInquiryQuoteByTourKey(tourKey, spec = loadInquiryPricingSpec()) {
@@ -75,9 +72,10 @@ export function resolveInquiryQuoteByTourKey(tourKey, spec = loadInquiryPricingS
 
 export function resolvePlanInquiryQuote(plan, spec = loadInquiryPricingSpec()) {
   if (!spec) return { ok: false, code: 'PRICING_UNAVAILABLE' };
-  const tourKey = detectPlanTourKey(plan, spec);
-  if (!tourKey) return { ok: false, code: 'NO_CHARTER_RECOMMENDATION' };
-  return resolveInquiryQuoteByTourKey(tourKey, spec);
+  const tour = detectPlanTour(plan, spec);
+  if (!tour) return { ok: false, code: 'NO_CHARTER_RECOMMENDATION' };
+  const quote = resolveInquiryQuoteByTourKey(tour.key, spec);
+  return quote.ok ? { ...quote, day: tour.day } : quote;
 }
 
 export function buildPlanInquiryContext(plan) {

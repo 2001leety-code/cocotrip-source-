@@ -12,7 +12,8 @@
 import { useState } from 'react';
 import { Car } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
-import { planCharter } from '../../lib/planCharter';
+import { charterTourKeysForRegion } from '@/data/charterPricing';
+import { customQuoteText, planCharter, planPrimaryRegion } from '../../lib/planCharter';
 import type { PlanDay, PlanDocument } from '../../types';
 import { CharterInquireModal } from './CharterInquireModal';
 
@@ -29,7 +30,7 @@ function getPlanIdFromUrl(): string {
 function buildWhatsappPrefill(opts: {
   planId: string;
   tourLabel: string;
-  pricing: { priceKRW: number; hours: number };
+  pricing: { priceKRW: number; hours: number } | null;
   days: PlanDay[];
   plan?: PlanDocument;
 }): string {
@@ -59,8 +60,8 @@ function buildWhatsappPrefill(opts: {
     `Hi CocoTrip! I'd like to book a private charter.`,
     ``,
     `▸ Plan: ${planId || '(in-app)'}${startDate ? ` · Start ${startDate}` : ''}${pax ? ` · ${pax} pax` : ''}`,
-    `▸ Vehicle: to be confirmed — ${tourLabel}`,
-    `▸ Reference estimate: ₩${pricing.priceKRW.toLocaleString()} for ${pricing.hours}h`,
+    `▸ Vehicle: to be confirmed${pricing ? ` — ${tourLabel}` : ''}`,
+    pricing ? `▸ Reference estimate: ₩${pricing.priceKRW.toLocaleString()} for ${pricing.hours}h` : `▸ Reference estimate: please quote this route`,
     ``,
     `Itinerary (${dayCount} day${dayCount === 1 ? '' : 's'}):`,
     dayLines || '(see plan link)',
@@ -71,16 +72,19 @@ function buildWhatsappPrefill(opts: {
 }
 
 export function CharterBanner({ days, plan }: CharterBannerProps) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   // ⚠️ 훅은 아래 detection early-return 보다 위 (rules-of-hooks: return 아래 두면
   //    추천 여부에 따라 훅 개수 달라져 "더 많은 훅" 크래시).
   const [inquireOpen, setInquireOpen] = useState(false);
   const p = (t.planner as unknown as Record<string, string | undefined>) || {};
-  const charter = planCharter(days, plan);
-  if (!charter) return null;
-  const { pricing } = charter;
+  // 차터 상품이 없는 지역(제주)은 전처럼 안 보인다. 어느 투어인지 확실하지 않은 일정은 값 없이 문의만 받는다.
+  const regionKeys = charterTourKeysForRegion(planPrimaryRegion(plan));
+  if (regionKeys && !regionKeys.length) return null;
+  const charter = planCharter(days);
+  const pricing = charter ? charter.pricing : null;
 
-  const tourLabel = pricing.en || pricing.ko || charter.key;
+  const customQuote = customQuoteText(language);
+  const tourLabel = charter && pricing ? `Day ${charter.day} · ${pricing.en || pricing.ko || charter.key}` : customQuote;
   const planId = getPlanIdFromUrl();
   const prefillText = buildWhatsappPrefill({ planId, tourLabel, pricing, days, plan });
   const waUrl = `https://wa.me/821087140611?text=${encodeURIComponent(prefillText)}`;
@@ -97,8 +101,8 @@ export function CharterBanner({ days, plan }: CharterBannerProps) {
             </div>
           </div>
           <div className="text-right">
-            <p className="text-lg font-bold text-cyan-300">{'\u20A9'}{pricing.priceKRW.toLocaleString()}</p>
-            <p className="text-[14px] text-white/55">{pricing.hours}hrs</p>
+            <p className="text-lg font-bold text-cyan-300">{pricing ? `\u20A9${pricing.priceKRW.toLocaleString()}` : customQuote}</p>
+            {charter && pricing && <p className="text-[14px] text-white/55">Day {charter.day} {'\u00B7'} {pricing.hours}hrs</p>}
           </div>
         </div>
       </div>
@@ -128,9 +132,9 @@ export function CharterBanner({ days, plan }: CharterBannerProps) {
           open={inquireOpen} onClose={() => setInquireOpen(false)}
           plan={plan} days={days}
           recommendedTour={tourLabel}
-          quotedKRW={pricing.priceKRW}
-          hours={pricing.hours}
-          tourKey={charter.key}
+          quotedKRW={pricing ? pricing.priceKRW : 0}
+          hours={pricing ? pricing.hours : 0}
+          tourKey={charter ? charter.key : ''}
           planId={planId}
         />
       )}

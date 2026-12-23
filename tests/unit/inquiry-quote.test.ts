@@ -5,8 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildPlanInquiryContext,
   canAccessPlanForInquiry,
-  detectPlanTourKey,
-  loadInquiryPricingSpec,
+  detectPlanTour,
   resolveInquiryQuoteByTourKey,
 } from '../../api/_shared/inquiry-quote.js';
 
@@ -38,41 +37,13 @@ describe('PlanDetail charter inquiry server quote SSOT', () => {
     });
   });
 
-  it('detects all supported stop-name variants and rejects unknown keys', () => {
-    expect(detectPlanTourKey({
-      itinerary: { days: [{ stops: [{ display_name: 'Gyeongbokgung Palace' }] }] },
-    })).toBe('seoul-city');
-    expect(detectPlanTourKey({
-      itinerary: { days: [{ stops: [{ name_ko: '해운대 해수욕장' }] }] },
-    })).toBe('busan-day');
-    expect(resolveInquiryQuoteByTourKey('client-invented-key')).toEqual({
-      ok: false,
-      code: 'INVALID_QUOTE_KEY',
-    });
-  });
-
-  it('uses the plan primary region before mixed itinerary keywords', () => {
-    const mixedStops = [{ name_en: 'Gyeongbokgung Palace' }, { name_en: 'Haeundae Beach' }];
-    expect(detectPlanTourKey({
-      input: { regions: ['부산'] },
-      itinerary: { days: [{ stops: mixedStops }] },
-    })).toBe('busan-day');
-    expect(detectPlanTourKey({
-      input: { regions: ['済州'] },
-      itinerary: { days: [{ stops: mixedStops }] },
-    })).toBeNull();
-  });
-
-  it('chooses the highest relevant reference price inside the primary region', () => {
-    // Since 2026-12-07 seoul-city (₩350,000) is above seoul-suburb (₩343,200); the rule is price, not tour breadth.
-    const prices = loadInquiryPricingSpec().daily_tour_prices as Record<string, { priceKRW: number }>;
-    const highestOf = (keys: string[]) => keys.reduce((a, b) => (prices[b].priceKRW > prices[a].priceKRW ? b : a));
-    expect(detectPlanTourKey({
-      input: { regions: ['Seoul'] },
-      itinerary: {
-        days: [{ stops: [{ name_en: 'Gyeongbokgung Palace' }, { name_en: 'Nami Island' }] }],
-      },
-    })).toBe(highestOf(['seoul-city', 'seoul-suburb']));
+  it('picks the card by coordinates only and rejects unknown keys', () => {
+    // The full table of places is in day-tour-cards-20261224.test.ts.
+    const day = { stops: [{ name: 'Haeundae Beach', lat: 37.5636, lng: 126.985 }, { name: 'x', lat: 37.7915, lng: 127.5251 }] };
+    expect(detectPlanTour({ input: { regions: ['부산'] }, itinerary: { days: [day] } })).toEqual({ key: 'seoul-suburb', day: 1 });
+    expect(detectPlanTour({ days: [{ stops: [] }, { ...day, day: 4 }] })).toEqual({ key: 'seoul-suburb', day: 4 });
+    expect(detectPlanTour({ itinerary: { days: [{ stops: [{ name: 'Gyeongbokgung Palace' }] }] } })).toBeNull();
+    expect(resolveInquiryQuoteByTourKey('client-invented-key')).toEqual({ ok: false, code: 'INVALID_QUOTE_KEY' });
   });
 
   it('derives date, pax and bounded itinerary context only from the plan', () => {

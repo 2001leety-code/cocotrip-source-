@@ -44,8 +44,8 @@ describe('PlanDetail charter inquiry client contract', () => {
     expect(preTripSource).toMatch(/<CharterInlineAd[\s\S]*?plan=\{plan\}/);
     expect(outroSource).toMatch(/<CharterInlineAd[\s\S]*?plan=\{plan\}/);
     expect(inlineSource).toContain('<CharterInquireModal');
-    expect(bannerSource).toContain('planCharter(days, plan)');
-    expect(inlineSource).toContain('planCharter(days, plan)');
+    expect(bannerSource).toContain('planCharter(days)');
+    expect(inlineSource).toContain('planCharter(days)');
     expect(source).toContain('expectedTourKey: quoteView.tourKey');
   });
 

@@ -540,14 +540,14 @@ describe('night tour step 2 meeting point (2026-12-14)', () => {
   });
 
   // 2026-12-24: 값이 바뀌기 전에 열어 둔 화면. 코드도 달러도 옛 것끼리 맞아서 판 번호로만 알 수 있다.
-  it('refuses the old Danyang / Gyeongju codes sent by a window opened before the price change, without making an order', async () => {
+  it('refuses the old tour codes sent by a window opened before the price change, without making an order', async () => {
     vi.setSystemTime(new Date('2027-01-05T00:00:00+09:00'));
     const old = { passengers: 2, dateStart: '2027-01-12', dateEnd: '2027-01-12', pickupTime: '09:00', durationDays: 1, language: 'en', userEmail: 'guest@example.test' };
-    for (const [productType, krw] of [['charter_seoul_suburb', 343_200], ['charter-seoul-suburb', 343_200], ['charter_gyeongju', 600_000]] as const) {
+    for (const [productType, krw] of [['charter_seoul_suburb', 343_200], ['charter-seoul-suburb', 343_200], ['charter_gyeongju', 600_000], ['charter_gangwon', 436_800], ['charter_ski', 416_000]] as const) {
       const response = mockRes();
       await createPaypalOrder({ method: 'POST', headers: {}, body: { ...old, productType, expectedUSD: charterUsdFromKrw(krw) } }, response);
       expect(response.out.statusCode, productType).toBe(409);
-      expect(JSON.parse(response.out.body).code).toBe('ESTIMATE_CONSENT_STALE');
+      expect(JSON.parse(response.out.body).code).toBe('AMOUNT_MISMATCH');
     }
     expect(serverState.paypalOrderBodies).toHaveLength(0);
     expect(serverState.snapshotWrites).toHaveLength(0);

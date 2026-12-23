@@ -275,9 +275,16 @@ export const TOUR_ZONES = {
   'seoul-city': { regions: ['서울'], origins: ['서울'], words: ['서울시내', '서울도심'] },
   'seoul-suburb': { regions: ['서울', '경기', '강원'], origins: ['서울'], words: ['서울근교'] },
   dmz: { regions: ['경기', '파주'], origins: ['서울'], words: [] },
-  gangwon: { regions: ['강원'], origins: ['서울'], words: [] },
-  'ski-resort': { regions: ['강원'], origins: ['서울'], words: [] },
-  'gyeongju-jeonju': { regions: ['경북', '경상북', '전북', '전라북', '경주', '전주'], origins: ['서울', '부산'], words: ['동궁과', '월지'] },
+  'danyang-day': { regions: ['충북', '충청북'], origins: ['서울'], words: [] },
+  'chuncheon-day': { regions: ['강원'], origins: ['서울'], words: [] },
+  'sokcho-day': { regions: ['강원'], origins: ['서울'], words: [] },
+  'gangneung-day': { regions: ['강원'], origins: ['서울'], words: [] },
+  'yongpyong-day': { regions: ['강원'], origins: ['서울'], words: [] },
+  'high1-day': { regions: ['강원', '정선'], origins: ['서울'], words: [] },
+  'vivaldi-day': { regions: ['강원', '홍천'], origins: ['서울'], words: [] },
+  'gyeongju-day': { regions: ['경북', '경상북', '경주'], origins: ['서울'], words: ['동궁과', '월지'] },
+  'jeonju-day': { regions: ['전북', '전라북', '전주'], origins: ['서울'], words: [] },
+  'gyeongju-jeonju': { regions: ['경북', '경상북', '전북', '전라북', '경주', '전주'], origins: ['부산'], words: ['동궁과', '월지'] },
   'busan-day': { regions: ['부산'], origins: ['부산'], words: ['부산시내'] },
 };
 
@@ -406,6 +413,15 @@ function tourProduct(spec, data) {
     const tour = spec.daily_tour_prices[key];
     if (tour) all.push([key, { ...zone, words: [...zone.words, ...tour.spots, ...tour.keywords].map((w) => w.toLowerCase()) }]);
   }
+  if (!oneSpot(data.from)) return null;
+  // 어디서 출발하는지 글에 보여야 한다 — 모르는 곳("대구공항", 호텔 이름만)은 웹이 파는 출발지인지 알 수 없다.
+  const airports = airportsIn(data.from);
+  // 경주·전주는 서울 출발 카드와 부산 출발 카드가 따로다 → 어디서 떠나는지 먼저 정하고 그곳에서 파는 카드만 본다.
+  const from = airports.length ? [AIRPORT_REGION[airports[0]]] : onePickup(data.from, ['서울', '부산']);
+  if (airports.length > 1 || !from || !from.length) return null;
+  const zones = Object.fromEntries(all.filter(([, zone]) => from.every((r) => zone.origins.includes(r))));
+  if (airports.length && !oneAirportSpot(data.from, airports[0], data)) return null;
+  // 떠나는 곳에서 안 파는 곳이 적혀 있으면 값이 없다("서울 → 해운대").
   const key = onlyZone(data.to, zones);
   if (!key) return null;
   // 여러 곳을 적었으면 낱말 하나하나가 그 상품에 있는 곳이어야 한다("경복궁 + 모르는 곳", "서울 시내 국내선 국제선" = 값 없음).
@@ -413,16 +429,10 @@ function tourProduct(spec, data) {
   const spotListed = (spot) => listed.includes(squash(spot).replace(/_/g, ''))
     || (names(wordsOf(spot), zones[key].words) && wordsOf(spot).every((w) => names([w], zones[key].words) || PLACE_PARTS[0][1].test(w)));
   if (!data.to.split(JOIN).every(spotListed)) return null;
-  if (!oneSpot(data.from)) return null;
-  // 어디서 출발하는지 글에 보여야 한다 — 모르는 곳("대구공항", 호텔 이름만)은 웹이 파는 출발지인지 알 수 없다.
-  const airports = airportsIn(data.from);
-  if (airports.length ? airports.length > 1 || !oneAirportSpot(data.from, airports[0], data) : !onePickup(data.from, zones[key].origins)) return null;
   // 시내에서 태우는데 터미널·편명이 적혀 있거나 숙소가 다른 지역이면, 공항이나 그곳에도 들르는지 알 수 없다.
   if (!airports.length && (String(data.terminal || '').trim() || String(data.flightNumber || '').trim())) return null;
   const inside = KNOWN_PLACES.filter((p) => p.regions.every((r) => zones[key].origins.includes(r))).flatMap((p) => p.words);
   if (data.hotelAddress && !hotelFits(data.hotelAddress, { regions: zones[key].origins, words: inside })) return null;
-  const origins = airports.length ? [AIRPORT_REGION[airports[0]]] : onePickup(data.from, zones[key].origins);
-  if (!origins.length || !origins.every((r) => zones[key].origins.includes(r))) return null;
   const productType = Object.keys(CHARTER_MAP).find((code) => CHARTER_MAP[code] === key);
   const { name_ko, hours } = spec.daily_tour_prices[key];
   return productType ? { productType, label: `${name_ko} · ${hours}시간` } : null;

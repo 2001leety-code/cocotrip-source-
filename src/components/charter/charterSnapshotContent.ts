@@ -32,8 +32,8 @@ function withoutGuestDetails(state: WizardState): WizardState {
 /** 저장본의 values. stopsRemoved = 경유지를 뺐는데 손님이 아직 3단계에서 다시 보지 않았다 → 다시 넣으라고 알린다. */
 export interface CharterSnapshotValues { state: WizardState; stopsRemoved?: boolean }
 
-const TYPED_ORIGIN = ['originCustom', 'originLat', 'originLng', 'originAddress', 'originName', 'originCategory', 'originAddressKo'] as const;
-const TYPED_DEST = ['destinationCustom', 'destLat', 'destLng', 'destAddress', 'destName', 'destCategory', 'destNameKo', 'destAddressKo'] as const;
+const TYPED_ORIGIN = ['originCustom', 'originLat', 'originLng', 'originAddress', 'originName', 'originCategory'] as const;
+const TYPED_DEST = ['destinationCustom', 'destLat', 'destLng', 'destAddress', 'destName', 'destCategory'] as const;
 
 /**
  * 저장본에 남길 것. 옛 저장본을 읽을 때도 쓴다.

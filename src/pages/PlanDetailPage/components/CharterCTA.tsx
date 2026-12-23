@@ -1,7 +1,7 @@
 // Charter CTA card -- shown on days with complex transit (3+ subway/bus, or downgraded routes).
 // Price = dayCharter (lib/planCharter.ts, same rule as the inquiry server); no price when the tour is not certain.
 // PR-C2 (2026-06-01): when VITE_FEATURE_CHARTER_CTA_REALROUTE=true,
-//   prefills destinationKey from the day's actual region/city (not hardcoded Seoul).
+//   also prefills the guest count and the date.
 //   Flag OFF (unset) -> current hardcoded URL byte-identical.
 // PR-C3 (2026-06-01): TransitVsCharterCard 비교 카드 (flag: VITE_FEATURE_TRANSIT_VS_CHARTER).
 import { Car, Footprints, Timer, DoorOpen, Sparkles } from 'lucide-react';
@@ -10,12 +10,12 @@ import { formatKRW } from '../constants';
 import type { PlanDay, PlanStop, PlanDocument } from '../types';
 import { getPlanDetailDict } from '../types';
 import { buildCharterCTAUrl } from '../lib/charterCtaPrefill';
-import { dayCharter } from '../lib/planCharter';
+import { dayCharter, dayStart } from '../lib/planCharter';
 import { TransitVsCharterCard } from './TransitVsCharterCard';
 
 interface CharterCTAProps {
   day: PlanDay;
-  /** PR-C2: plan.input (area/adults) -> region extraction + pax prefill. undefined -> fallback. */
+  /** PR-C2: plan.input (adults) -> pax prefill. */
   plan?: PlanDocument;
 }
 
@@ -40,14 +40,15 @@ export function CharterCTA({ day, plan }: CharterCTAProps) {
 
   if (!shouldShowCharterCTA(day)) return null;
 
-  const charter = dayCharter(day, plan);
+  const charter = dayCharter(day);
   const pricing = charter?.pricing;
 
   // PR-C2: flag ON/OFF delegated to pure module (no firebase dependency)
   const { url: charterHref } = buildCharterCTAUrl({
     day,
-    planInput: plan?.input as { area?: string; adults?: number; pax?: number } | undefined,
+    planInput: plan?.input as { adults?: number; pax?: number } | undefined,
     detectedTourType: charter ? charter.key : null,
+    start: dayStart(day),
     pricingHours: pricing?.hours,
   });
 

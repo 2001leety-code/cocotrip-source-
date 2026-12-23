@@ -70,12 +70,9 @@ describe('같은 길의 공항 요금은 하나다', () => {
     expect(extra.sort()).toEqual(covered.sort());
   });
 
-  it('챗봇 글의 공항 요금이 요금표와 같다', () => {
+  it('챗봇은 공항 요금을 따로 적어 두지 않는다 — 상담 안내서가 요금표를 읽는다', () => {
     const chat = readFileSync('api/chat.js', 'utf8');
-    const said = { 'Seoul central': 'seoul-central', Gangnam: 'seoul-gangnam', 'Gapyeong/Nami': 'gapyeong-nami', 'Pyeongchang/Yongpyong': 'pyeongchang-yongpyong', Gangneung: 'gangneung' };
-    for (const [name, key] of Object.entries(said)) {
-      expect(chat, name).toContain(`- Airport ${name}: ₩${(web as unknown as Spec).airport_transfer_prices[key].priceKRW!.toLocaleString('en-US')}`);
-    }
-    expect(chat).toContain('- Sokcho, and any transfer from Gimpo or Jeju airport: never quote a number'); // 상담 안내서(HELD_PRICES)와 같다
+    expect(chat).not.toMatch(/Airport [A-Za-z/ ]+: ₩/);
+    expect(readFileSync('api/_shared/support-chat.js', 'utf8')).not.toMatch(/₩\d/);
   });
 });

@@ -9,6 +9,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useLanguage } from '@/hooks/useLanguage';
 import { charterTourKeysForRegion, DAILY_TOUR_PRICES } from '@/data/charterPricing';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
+import { customQuoteText, planCharter, planPrimaryRegion } from '../../lib/planCharter';
 import { STARIA_GUEST_CAP } from '@/lib/passengerCap.js';
 import type { PlanDay, PlanDocument } from '../../types';
 
@@ -55,6 +56,7 @@ const ALL_CHARTERS: CharterCatalogEntry[] = [
   { key: 'vivaldi-day', productType: 'charter_vivaldi', cities: ['seoul'], ko: '비발디파크 당일 투어', en: 'Vivaldi Park Day Tour', ja: 'ビバルディパーク日帰りツアー', zh: 'Vivaldi Park一日游' },
   { key: 'gyeongju-day', productType: 'charter_gyeongju_seoul', cities: ['gyeongju'], ko: '경주 당일 투어 (서울 출발)', en: 'Gyeongju Day Tour from Seoul', ja: '慶州日帰りツアー（ソウル発）', zh: '庆州一日游（首尔出发）' },
   { key: 'jeonju-day', productType: 'charter_jeonju', cities: ['jeonju'], ko: '전주 당일 투어 (서울 출발)', en: 'Jeonju Day Tour from Seoul', ja: '全州日帰りツアー（ソウル発）', zh: '全州一日游（首尔出发）' },
+  { key: 'gyeongju-jeonju', productType: 'charter_gyeongju', cities: ['busan'], ko: '경주·전주 당일 투어 (부산 출발)', en: 'Gyeongju or Jeonju Day Tour from Busan', ja: '慶州・全州日帰りツアー（釜山発）', zh: '庆州·全州一日游（釜山出发）' },
   { key: 'busan-day', productType: 'charter_busan', cities: ['busan'], ko: '부산 데이 투어', en: 'Busan Day Tour', ja: '釜山デーツアー', zh: '釜山一日游' },
 ];
 
@@ -200,6 +202,12 @@ const TOUR_DETAILS: Record<string, Record<CharterLang, string>> = {
     ja: '全州韓屋村 (サンプル)',
     zh: '全州韩屋村 (示例)',
   },
+  charter_gyeongju: {
+    ko: '경주 불국사와 첨성대, 또는 전주 한옥마을 (예시 코스)',
+    en: 'Gyeongju Bulguksa and Cheomseongdae, or Jeonju Hanok Village (sample)',
+    ja: '慶州の仏国寺と瞻星台、または全州韓屋村 (サンプル)',
+    zh: '庆州佛国寺与瞻星台，或全州韩屋村 (示例)',
+  },
   charter_busan: {
     ko: '해운대 → 광안대교 → 감천문화마을 → 자갈치시장 (예시)',
     en: 'Haeundae → Gwangan Bridge → Gamcheon Village → Jagalchi Market',
@@ -248,28 +256,19 @@ export function CharterInlineAd({ region, defaultDate, defaultPax, planId, plan 
   }));
 
   const days = ((plan && plan.itinerary && plan.itinerary.days) || []) as PlanDay[];
-  const allStops = days.flatMap((day) => (day.stops || []).map((stop) => ({
-    name: [stop.name, stop.display_name, stop['name_ko']]
-      .map((value) => String(value || '').trim())
-      .filter(Boolean)
-      .join(' '),
-    nameEn: String(stop['name_en'] || ''),
-  })));
-  const detection = detectCharterRecommendation(allStops, allowedTourKeys === null
-    ? { preferHighestPrice: true }
-    : { allowedTourKeys, preferHighestPrice: true });
-  const detectedCatalog = detection.tourType
-    ? RESOLVED_CHARTERS.find((entry) => entry.key === detection.tourType)
-    : undefined;
+  const detected = planCharter(days);
+  const detectedCatalog = detected ? RESOLVED_CHARTERS.find((entry) => entry.key === detected.key) : undefined;
+  const customQuote = customQuoteText(lang);
   // 스타리아 값이라 8명부터는 보이지 않는다(위 카드가 스프린터 값으로 보낸다, 2026-12-23).
-  const inquiryQuote = !(Number(defaultPax) > STARIA_GUEST_CAP) && detection.recommended && detection.pricing && detection.tourType && detectedCatalog
+  // 어느 투어인지 확실하지 않은 일정은 값 없이(개별 견적) 문의를 받는다.
+  const inquiryQuote = !plan || Number(defaultPax) > STARIA_GUEST_CAP ? null : detected
     ? {
         tourKey: detected.key,
-        label: detectedCatalog[lang] || detected.pricing.en || detected.pricing.ko || detected.key,
+        label: `Day ${detected.day} · ${(detectedCatalog && detectedCatalog[lang]) || detected.pricing.en || detected.key}`,
         priceKRW: detected.pricing.priceKRW,
         hours: detected.pricing.hours,
       }
-    : null;
+    : { tourKey: '', label: customQuote, priceKRW: null, hours: null };
 
   const h = HEADER[lang];
   const q = INQUIRY_COPY[lang];
@@ -302,7 +301,9 @@ export function CharterInlineAd({ region, defaultDate, defaultPax, planId, plan 
               <h3 className="text-sm font-bold text-white">{q.title}</h3>
               <p className="mt-1 text-[13px] leading-relaxed text-white/60">{q.body}</p>
               <p className="mt-2 text-[13px] font-semibold text-violet-200">
-                {q.estimate} · {inquiryQuote.label} · ₩{inquiryQuote.priceKRW.toLocaleString('ko-KR')} / {q.duration(inquiryQuote.hours)}
+                {inquiryQuote.priceKRW && inquiryQuote.hours
+                  ? `${q.estimate} · ${inquiryQuote.label} · ₩${inquiryQuote.priceKRW.toLocaleString('ko-KR')} / ${q.duration(inquiryQuote.hours)}`
+                  : customQuote}
               </p>
             </div>
           </div>
@@ -323,8 +324,8 @@ export function CharterInlineAd({ region, defaultDate, defaultPax, planId, plan 
           plan={plan}
           days={days}
           recommendedTour={inquiryQuote.label}
-          quotedKRW={inquiryQuote.priceKRW}
-          hours={inquiryQuote.hours}
+          quotedKRW={inquiryQuote.priceKRW || 0}
+          hours={inquiryQuote.hours || 0}
           tourKey={inquiryQuote.tourKey}
           planId={planId || ''}
         />

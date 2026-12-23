@@ -1,104 +1,23 @@
 // charterCtaPrefill.ts -- Charter CTA real-route prefill builder (firebase-free pure module)
-// PR-C2 (2026-06-01): day.city / plan.input.area -> region -> destinationKey mapping + URL builder
-// Flag OFF (unset) -> returns hardcoded URL (current behavior byte-identical)
 //
 // WARNING: this file must NOT import firebase / PayPal / React.
 // Pure helper used by CharterCTA component -- directly importable in vitest.
-
-/** Minimal stop shape -- no firebase type dependency */
-export interface StopLike {
-  name?: string;
-  name_ko?: string;
-  display_name?: string;
-  name_en?: string;
-}
 
 /** Minimal day shape */
 export interface DayLike {
   day?: number;
   date?: string;
-  city?: string;
-  stops?: StopLike[];
 }
 
 /** Minimal plan.input shape */
 export interface PlanInputLike {
-  area?: string;
   adults?: number;
   pax?: number;
 }
 
-// -- Region -> destinationKey mapping --
-// Based on RouteAgent.js REGION_TO_CHARTER_PRODUCT + pricing_spec.json daily_tour_prices keys.
-// Unmapped region -> undefined (caller applies fallback).
-// jeju: no charter product in operator spec -> undefined (fallback: Seoul).
-const REGION_TO_DESTINATION_KEY: Record<string, string> = {
-  // Seoul / Incheon metro
-  seoul: 'seoul-city',
-  seoul_city: 'seoul-city',
-  incheon: 'seoul-city',
-  // Seoul suburb
-  seoul_suburb: 'seoul-suburb',
-  suwon: 'seoul-suburb',
-  nami: 'seoul-suburb',
-  // DMZ
-  dmz: 'dmz',
-  // Gangwon: one card per place. 'gangwon' / 'ski' alone do not say which place, so the caller's fallback decides.
-  danyang: 'danyang-day',
-  gangneung: 'gangneung-day',
-  chuncheon: 'chuncheon-day',
-  sokcho: 'sokcho-day',
-  pyeongchang: 'yongpyong-day',
-  // Gyeongju / Jeonju from Seoul
-  gyeongju: 'gyeongju-day',
-  jeonju: 'jeonju-day',
-  // Busan area
-  busan: 'busan-day',
-  yeosu: 'busan-day',
-  daegu: 'busan-day',
-  // jeju: not registered -- no operator charter product
-};
-
-/** Hardcoded fallback origin (Seoul metro) */
-const FALLBACK_ORIGIN = 'SEL_METRO';
-
-/**
- * Origin that matches the bundle tour. The wizard shows `busan-day` and `gyeongju-jeonju` only for Busan origins
- * (components/charter/destinationOrigins.ts DAY_TOUR_ORIGINS), so a Seoul-origin link to it dead-ends
- * at step 3. One condition instead of a cross-feature import; update both when a Busan bundle is added.
- * tests/unit/charter-destination-options.component.test.tsx locks the two together.
- */
-function originForDestination(destinationKey: string | null | undefined): string {
-  return destinationKey === 'busan-day' || destinationKey === 'gyeongju-jeonju' ? 'BUS_METRO' : FALLBACK_ORIGIN;
-}
-
-// -- Region extraction --
-/**
- * Extracts region key from PlanDay or plan.input.area.
- * Priority: day.city > planInput.area > undefined
- */
-export function extractDayRegion(day: DayLike, planInput?: PlanInputLike): string | undefined {
-  const raw = day.city || planInput?.area;
-  if (!raw) return undefined;
-  // Normalize: lowercase + underscores (mirrors normalizeRegionKey pattern)
-  return String(raw).toLowerCase().trim().replace(/\s+/g, '_');
-}
-
-/**
- * Maps a region string to a daily_tour_prices key (destinationKey).
- * Returns undefined when no mapping exists (caller must handle fallback).
- */
-export function regionToDestinationKey(region: string | undefined): string | undefined {
-  if (!region) return undefined;
-  // Direct lookup
-  if (REGION_TO_DESTINATION_KEY[region]) return REGION_TO_DESTINATION_KEY[region];
-  // Prefix matching (e.g. busan_city -> busan)
-  for (const [key, dest] of Object.entries(REGION_TO_DESTINATION_KEY)) {
-    if (region.startsWith(key) || key.startsWith(region)) {
-      return dest;
-    }
-  }
-  return undefined;
+/** Where the wizard should start. The Busan cards are shown only for Busan origins (components/charter/destinationOrigins.ts). */
+function originFor(start: 'seoul' | 'busan' | null | undefined): string {
+  return start === 'busan' ? 'BUS_METRO' : 'SEL_METRO';
 }
 
 // -- Feature flag --
@@ -119,8 +38,10 @@ export function isRealRoutePrefillEnabled(): boolean {
 export interface CharterCTAUrlOptions {
   day: DayLike;
   planInput?: PlanInputLike;
-  /** tourType from dayCharter (planCharter.ts) -- used as fallback destinationKey */
+  /** The day's card from dayCharter (planCharter.ts, by coordinates). null = not certain, so no card is preselected. */
   detectedTourType?: string | null;
+  /** The day's start area from dayStart (planCharter.ts) */
+  start?: 'seoul' | 'busan' | null;
   /** pricing.hours from dayCharter (planCharter.ts) */
   pricingHours?: number;
   /** Flag override for testing */
@@ -136,49 +57,27 @@ export interface CharterCTAUrlResult {
 }
 
 /**
- * Pure function returning the charter CTA href.
+ * Pure function returning the charter CTA href. The preselected card is the one whose price this day shows --
+ * never guessed from a city name (2026-12-24). Without a certain card the guest picks one in the wizard.
  *
- * Flag OFF -> hardcoded URL (origin=SEL_METRO, service=day_tour); busan-day starts from BUS_METRO
- * Flag ON  -> day.city/plan.input.area -> destinationKey mapping
- *             -> falls back to detectedTourType on mapping miss
- *             -> falls back to no destinationKey (prevents wrong-region quote)
+ * Flag ON also fills in the guest count and the date.
  */
 export function buildCharterCTAUrl(opts: CharterCTAUrlOptions): CharterCTAUrlResult {
-  const { day, planInput, detectedTourType, pricingHours, featureEnabled } = opts;
-
+  const { day, planInput, detectedTourType, start, pricingHours, featureEnabled } = opts;
   const enabled = featureEnabled !== undefined ? featureEnabled : isRealRoutePrefillEnabled();
-
-  // Flag OFF: hardcoded behavior byte-identical
-  if (!enabled) {
-    const qs = new URLSearchParams({
-      from: 'planDetail',
-      day: String(day.day || 1),
-      origin: originForDestination(detectedTourType),
-      service: 'day_tour',
-    });
-    if (detectedTourType) qs.set('destinationKey', detectedTourType);
-    if (pricingHours != null) qs.set('hours', String(pricingHours));
-    return { url: `/charter?${qs.toString()}`, isRealRoute: false, destinationKey: detectedTourType || undefined };
-  }
-
-  // Flag ON: extract real region -> map -> build URL
-  const region = extractDayRegion(day, planInput);
-  const mappedKey = regionToDestinationKey(region);
-  // Fallback chain: mapped region key -> detectedTourType -> undefined (no destinationKey)
-  const destinationKey = mappedKey || detectedTourType || undefined;
-
-  const pax = planInput?.adults || planInput?.pax;
 
   const qs = new URLSearchParams({
     from: 'planDetail',
     day: String(day.day || 1),
-    origin: originForDestination(destinationKey),
+    origin: originFor(start),
     service: 'day_tour',
   });
-  if (destinationKey) qs.set('destinationKey', destinationKey);
+  if (detectedTourType) qs.set('destinationKey', detectedTourType);
   if (pricingHours != null) qs.set('hours', String(pricingHours));
-  if (pax) qs.set('pax', String(pax));
-  if (day.date) qs.set('date', day.date);
-
-  return { url: `/charter?${qs.toString()}`, isRealRoute: true, destinationKey };
+  if (enabled) {
+    const pax = planInput?.adults || planInput?.pax;
+    if (pax) qs.set('pax', String(pax));
+    if (day.date) qs.set('date', day.date);
+  }
+  return { url: `/charter?${qs.toString()}`, isRealRoute: enabled, destinationKey: detectedTourType || undefined };
 }

@@ -300,7 +300,9 @@ export default async function handler(req, res) {
         res.writeHead(400, JSON_HEADERS);
         return res.end(JSON.stringify(_err('valid planId required', 'INVALID_PLAN_ID')));
       }
-      if (!trimmedExpectedTourKey || !Number.isSafeInteger(expectedAmountNum) || expectedAmountNum <= 0 || expectedAmountNum > 100000000 || !Number.isFinite(expectedHoursNum) || expectedHoursNum <= 0 || expectedHoursNum > 24) {
+      // 값 없이 보인 일정(개별 견적)은 expectedTourKey 가 비어 온다. 값을 보였으면 그 값이 다 와야 한다.
+      if ((trimmedExpectedTourKey || expectedAmountKRW != null || expectedHours != null)
+        && (!trimmedExpectedTourKey || !Number.isSafeInteger(expectedAmountNum) || expectedAmountNum <= 0 || expectedAmountNum > 100000000 || !Number.isFinite(expectedHoursNum) || expectedHoursNum <= 0 || expectedHoursNum > 24)) {
         res.writeHead(400, JSON_HEADERS);
         return res.end(JSON.stringify(_err('displayed quote confirmation required', 'QUOTE_EXPECTATION_REQUIRED')));
       }
@@ -361,13 +363,15 @@ export default async function handler(req, res) {
         return res.end(JSON.stringify(_err('Plan access denied', 'PLAN_ACCESS_DENIED')));
       }
 
-      quote = resolvePlanInquiryQuote(plan);
-      if (!quote.ok) {
+      const found = resolvePlanInquiryQuote(plan);
+      // 어느 투어인지 확실하지 않은 일정은 값 없이 받는다(개별 견적) — 문의는 잃지 않는다.
+      quote = found.code === 'NO_CHARTER_RECOMMENDATION' ? null : found;
+      if (quote && !quote.ok) {
         const status = quote.code === 'PRICING_UNAVAILABLE' || quote.code === 'PRICING_INVALID' ? 503 : 422;
         res.writeHead(status, JSON_HEADERS);
         return res.end(JSON.stringify(_err('Server quote unavailable for this plan', quote.code)));
       }
-      if (quote.tourKey !== trimmedExpectedTourKey || quote.amountKRW !== expectedAmountNum || quote.hours !== expectedHoursNum) {
+      if (quote && (quote.tourKey !== trimmedExpectedTourKey || quote.amountKRW !== expectedAmountNum || quote.hours !== expectedHoursNum)) {
         res.writeHead(409, JSON_HEADERS);
         return res.end(JSON.stringify({
           ..._err('Displayed quote changed; confirm the current server quote', 'QUOTE_CHANGED'),
@@ -412,12 +416,13 @@ export default async function handler(req, res) {
       userId,
       ...(isPlanCharter ? {
         planId: trimmedPlanId,
-        recommendedTour: quote.recommendedTour,
-        quotedKRW: quote.amountKRW,
-        hours: quote.hours,
         startDate: planContext.startDate,
         dayCount: planContext.dayCount,
         itinerarySummary: planContext.itinerarySummary,
+        ...(quote ? {
+        recommendedTour: quote.recommendedTour,
+        quotedKRW: quote.amountKRW,
+        hours: quote.hours,
         quote: {
           currency: quote.currency,
           pricingKey: quote.tourKey,
@@ -429,6 +434,7 @@ export default async function handler(req, res) {
           kind: 'reference',
         },
         quoteCalculatedAt: FieldValue.serverTimestamp(),
+        } : {}),
       } : {}),
       status: 'NEW',
       createdAt: FieldValue.serverTimestamp(),
@@ -490,9 +496,13 @@ export default async function handler(req, res) {
       if (isPlanCharter) {
         lines.push(
           `<b>플랜:</b> <code>${esc(trimmedPlanId)}</code>`,
-          `<b>서버 계산 참고견적:</b> ₩${quote.amountKRW.toLocaleString('en-US')} / ${quote.hours}시간`,
-          `<b>추천 투어:</b> ${esc(quote.recommendedTour)}`,
-          `<b>가격 정본:</b> ${esc(quote.pricingVersion)} · ${quote.currency} · ${esc(quote.provenance)}`,
+          ...(quote ? [
+            `<b>서버 계산 참고견적:</b> ₩${quote.amountKRW.toLocaleString('en-US')} / ${quote.hours}시간`,
+            `<b>추천 투어:</b> Day ${quote.day} · ${esc(quote.recommendedTour)}`,
+            `<b>가격 정본:</b> ${esc(quote.pricingVersion)} · ${quote.currency} · ${esc(quote.provenance)}`,
+          ] : [
+            `<b>참고견적:</b> 개별 견적 (일정으로는 어느 투어인지 확실하지 않아 값을 안 냈습니다)${trimmedExpectedTourKey ? ` — 손님 화면에는 ₩${expectedAmountNum.toLocaleString('en-US')}(${esc(trimmedExpectedTourKey)})로 보였습니다` : ''}`,
+          ]),
         );
       }
       // 2026-12-23: 버스 문의 — 손님은 1~5단계에서 고른 길과 시각이 같이 간 줄 안다. 저장만 되고 알림에는 없었다.

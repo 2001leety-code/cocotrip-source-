@@ -25,7 +25,7 @@ interface TransitVsCharterCardProps {
   featureEnabled?: boolean;
 }
 
-export function TransitVsCharterCard({ day, plan, pax, featureEnabled }: TransitVsCharterCardProps) {
+export function TransitVsCharterCard({ day, pax, featureEnabled }: TransitVsCharterCardProps) {
   const { t } = useLanguage();
   const pd = getPlanDetailDict(t);
   // planDetail.transitVsCharter 섹션에서 텍스트 읽기
@@ -37,14 +37,14 @@ export function TransitVsCharterCard({ day, plan, pax, featureEnabled }: Transit
   const stops = (day.stops || []) as PlanStop[];
 
   // 어느 투어인지 확실한 날만 값을 견준다.
-  const charterCard = dayCharter(day, plan);
+  const charterCard = dayCharter(day);
   if (!charterCard) return null;
 
   const safePax = typeof pax === 'number' && pax > 0 ? pax : 1;
 
   if (safePax > STARIA_GUEST_CAP) return null; // 비교 값이 스타리아 값이다 — 8명부터는 스프린터(2026-12-23)
 
-  const comparison = computeTransitVsCharter(stops, detection.pricing, safePax);
+  const comparison = computeTransitVsCharter(stops, charterCard.pricing, safePax);
   // 데이터 부족 시 미노출
   if (!comparison) return null;
 

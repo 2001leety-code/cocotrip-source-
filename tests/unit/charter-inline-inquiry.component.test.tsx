@@ -121,9 +121,20 @@ describe('실제 노출 차터 카드 가격 정본', () => {
   });
 });
 
+// 값은 좌표로만 정한다(api/_shared/plan-tour-card.js).
+const at = (lat: number, lng: number) => ({ name: 'spot', lat, lng });
+const SEOUL_HOTEL = at(37.5636, 126.985);
+const PALACE = at(37.5796, 126.977);
+const NAMI = at(37.7915, 127.5251);
+const HAEUNDAE = at(35.1601, 129.1603);
+const BULGUKSA = at(35.7903, 129.3319);
+const planOf = (stops: unknown[], input: Record<string, unknown> = { regions: ['Seoul'] }) => (
+  { input, itinerary: { days: [{ day: 1, theme: 'day', stops }] } } as unknown as PlanDocument
+);
+
 describe('실제 노출 차터 카드 문의 연결', () => {
   it('플랜 추천을 보여주고 클릭하면 서버 검증용 키·가격으로 모달을 연다', () => {
-    const plan = planWithStop({ display_name: '경복궁', name_en: 'Gyeongbokgung Palace' });
+    const plan = planOf([SEOUL_HOTEL, PALACE]);
     render(<CharterInlineAd region="seoul" planId="plan-seoul" plan={plan} />);
 
     fireEvent.click(screen.getByRole('button', { name: '이 일정으로 견적 문의' }));
@@ -134,56 +145,27 @@ describe('실제 노출 차터 카드 문의 연결', () => {
     expect(modal.getAttribute('data-plan-id')).toBe('plan-seoul');
   });
 
-  it('부산 중심 복합 일정은 서울 장소가 함께 있어도 부산 정본 견적을 연다', () => {
-    const plan: PlanDocument = {
-      input: { regions: ['Busan'] },
-      itinerary: {
-        days: [{
-          day: 1,
-          theme: 'mixed',
-          stops: [
-            { name_en: 'Gyeongbokgung Palace' },
-            { display_name: '해운대 해수욕장', name_en: 'Haeundae Beach' },
-          ],
-        }],
-      },
-    };
-    render(<CharterInlineAd region="busan" planId="plan-busan-mixed" plan={plan} />);
+  it('부산에서 떠나는 경주 하루는 부산 출발 카드 값을 연다', () => {
+    render(<CharterInlineAd region="Seoul" planId="plan-busan" plan={planOf([HAEUNDAE, BULGUKSA], { area: 'busan' })} />);
 
     fireEvent.click(screen.getByRole('button', { name: '이 일정으로 견적 문의' }));
     const modal = screen.getByTestId('charter-inquiry-modal');
-    expect(modal.getAttribute('data-tour-key')).toBe('busan-day');
-    expect(modal.getAttribute('data-price')).toBe('450000');
-    expect(modal.getAttribute('data-hours')).toBe('10');
+    expect(modal.getAttribute('data-tour-key')).toBe('gyeongju-jeonju');
+    expect(modal.getAttribute('data-price')).toBe('600000');
+    // 위의 결제 카드에도 같은 상품이 같은 값으로 있다 (Astra a0a3ccba 2번)
+    expect(screen.getByTestId('option-charter_gyeongju').getAttribute('data-price')).toBe('600000');
   });
 
-  it('legacy area만 있는 플랜도 prop보다 플랜 원본을 우선해 서버와 같은 견적을 연다', () => {
-    const plan: PlanDocument = {
-      input: { area: 'busan' },
-      itinerary: {
-        days: [{ day: 1, theme: 'legacy', stops: [{ name_en: 'Haeundae Beach' }] }],
-      },
-    };
-    render(<CharterInlineAd region="Seoul" planId="legacy-area" plan={plan} />);
-
-    fireEvent.click(screen.getByRole('button', { name: '이 일정으로 견적 문의' }));
-    expect(screen.getByTestId('charter-inquiry-modal').getAttribute('data-tour-key')).toBe('busan-day');
-  });
-
-  it('미인식 주 지역에서 서울과 경주가 섞이면 서버처럼 값을 말하지 않는다', () => {
-    const plan: PlanDocument = {
-      input: { regions: ['Daegu'] },
-      itinerary: {
-        days: [{
-          day: 1,
-          theme: 'legacy mixed',
-          stops: [{ name_en: 'Gyeongbokgung Palace' }, { name_en: 'Bulguksa Temple' }],
-        }],
-      },
-    };
-    render(<CharterInlineAd region="Daegu" planId="unknown-region" plan={plan} />);
-
-    expect(screen.queryByRole('button', { name: '이 일정으로 견적 문의' })).toBeNull();
+  it.each([['ko', '개별 견적'], ['en', 'Custom quote'], ['ja', '個別見積もり'], ['zh', '单独报价']])('%s: 확실하지 않은 일정은 값 대신 "%s"라고 적고 문의를 받는다', (language, text) => {
+    languageState.value = language;
+    const { container } = render(<CharterInlineAd region="seoul" planId="plan-mixed" plan={planOf([SEOUL_HOTEL, HAEUNDAE])} />);
+    const section = container.querySelector('section')!;
+    expect(section.textContent).toContain(text);
+    expect(section.textContent).not.toContain('₩');
+    fireEvent.click(section.querySelector('button')!);
+    const modal = screen.getByTestId('charter-inquiry-modal');
+    expect(modal.getAttribute('data-tour-key')).toBe('');
+    expect(modal.getAttribute('data-price')).toBe('0');
   });
 
   it.each([
@@ -193,46 +175,47 @@ describe('실제 노출 차터 카드 문의 연결', () => {
     ['zh', '按此行程申请报价'],
   ])('%s 문의 버튼이 읽을 수 있는 문구와 44px 터치 높이를 가진다', (language, buttonLabel) => {
     languageState.value = language;
-    const plan = planWithStop({ name: '경복궁', name_en: 'Gyeongbokgung Palace' });
+    const plan = planOf([SEOUL_HOTEL, PALACE]);
     render(<CharterInlineAd region="seoul" planId="plan-lang" plan={plan} />);
     const button = screen.getByRole('button', { name: buttonLabel });
     expect(button.className).toContain('min-h-[44px]');
   });
 
-  it('추천 근거가 없는 플랜에는 임의 견적 문의를 만들지 않는다', () => {
-    const plan = planWithStop({ name: 'Unknown place without pricing keyword' });
-    render(<CharterInlineAd region="seoul" planId="plan-none" plan={plan} />);
+  it('플랜이 없거나 8명부터는 스타리아 문의 값을 보이지 않는다', () => {
+    const view = render(<CharterInlineAd region="seoul" planId="none" />);
+    expect(view.container.querySelector('section')).toBeNull();
+    view.unmount();
+    render(<CharterInlineAd region="seoul" planId="eight" defaultPax={8} plan={planOf([SEOUL_HOTEL, PALACE])} />);
     expect(screen.queryByRole('button', { name: '이 일정으로 견적 문의' })).toBeNull();
   });
 });
 
 describe('전체 차터 배너 문의 연결', () => {
-  it('부산 중심 복합 일정도 서버와 같은 부산 견적을 연다', () => {
-    const days = [{
-      day: 1,
-      theme: 'mixed',
-      stops: [{ name_en: 'Gyeongbokgung Palace' }, { name_en: 'Haeundae Beach' }],
-    }];
-    const plan = { input: { regions: ['釜山'] }, itinerary: { days } } as PlanDocument;
-    render(<CharterBanner days={days} plan={plan} />);
-
+  const open = (plan: PlanDocument) => {
+    const view = render(<CharterBanner days={plan.itinerary!.days!} plan={plan} />);
+    const text = view.container.textContent || '';
     fireEvent.click(screen.getByRole('button', { name: /Request quote in-app/ }));
-    const modal = screen.getByTestId('charter-inquiry-modal');
-    expect(modal.getAttribute('data-tour-key')).toBe('busan-day');
-    expect(modal.getAttribute('data-price')).toBe('450000');
-    expect(modal.getAttribute('data-hours')).toBe('10');
+    return { text, modal: screen.getByTestId('charter-inquiry-modal') };
+  };
+
+  it('서울 호텔에서 가는 남이섬은 근교 값을, 어느 날의 값인지와 함께 보인다', () => {
+    const { text, modal } = open(planOf([SEOUL_HOTEL, NAMI, SEOUL_HOTEL], { regions: ['ソウル'] }));
+    expect(text).toContain('₩343,200');
+    expect(text).toContain('Day 1');
+    expect(modal.getAttribute('data-tour-key')).toBe('seoul-suburb');
   });
 
-  it('서울 시내와 남이섬이 함께 있으면 서버처럼 더 높은 근교 견적을 연다', () => {
-    const days = [{
-      day: 1,
-      theme: 'mixed',
-      stops: [{ name: 'irrelevant', display_name: '경복궁' }, { name_en: 'Nami Island' }],
-    }];
-    const plan = { input: { regions: ['ソウル'] }, itinerary: { days } } as PlanDocument;
-    render(<CharterBanner days={days} plan={plan} />);
+  it('확실하지 않은 일정도 배너는 남고 값 없이 문의를 받는다', () => {
+    languageState.value = 'ko';
+    const { text, modal } = open(planOf([SEOUL_HOTEL, { name: '좌표 없는 곳' }]));
+    expect(text).toContain('개별 견적');
+    expect(text).not.toContain('₩');
+    expect(modal.getAttribute('data-tour-key')).toBe('');
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: /Request quote in-app/ }));
-    expect(screen.getByTestId('charter-inquiry-modal').getAttribute('data-tour-key')).toBe('seoul-suburb');
+  it('차터 상품이 없는 제주 일정에는 전처럼 배너가 없다', () => {
+    const plan = planOf([at(33.499, 126.531)], { regions: ['제주'] });
+    const { container } = render(<CharterBanner days={plan.itinerary!.days!} plan={plan} />);
+    expect(container.textContent).toBe('');
   });
 });

@@ -17,7 +17,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { Smartphone, Copy, Check, Loader2, AlertCircle, Mail, Phone, ExternalLink } from 'lucide-react';
 import QRCode from 'qrcode';
-import { TOUR_CARD_SET } from '../../api/_shared/day-tour-cards.js';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useAuth } from '@/hooks/useAuth';
 import { resolvePrepayErrorMessage } from '@/pages/PlannerPage/hooks/errorMessages';
@@ -336,7 +335,6 @@ export function PayPalQrPanel({
           paymentMethod: 'paypal-me-qr',
           paypalMeUrl: paypalUrl,
           language: lang,
-          tourCards: TOUR_CARD_SET,
           ...(needsPrepay && plannerInput ? { plannerInput } : {}),
         }),
       });

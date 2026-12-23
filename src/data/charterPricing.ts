@@ -215,7 +215,7 @@ export const CHARTER_BASE_PRICE = spec.charter_base_price;
 // ────────────────────────────────────────
 const CHARTER_TOUR_KEYS_BY_REGION: Record<string, string[]> = {
   seoul: ['seoul-city', 'seoul-suburb', 'dmz', 'danyang-day', 'chuncheon-day', 'sokcho-day', 'gangneung-day', 'yongpyong-day', 'high1-day', 'vivaldi-day'],
-  busan: ['busan-day'],
+  busan: ['busan-day', 'gyeongju-jeonju'],
   gyeongju: ['gyeongju-day'],
   jeonju: ['jeonju-day'],
   gangneung: ['gangneung-day', 'sokcho-day'],

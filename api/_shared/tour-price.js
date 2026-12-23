@@ -23,7 +23,7 @@ const TOUR_BASE_HOURS = 9;
 const VEHICLE_MULT = { staria: 1.0, staria_9: 1.0, sprinter: 2.0 };
 
 /** 추가 시간 시간당(차 1대). 현장결제 안내값이라 사전결제 금액에는 들어가지 않는다. */
-const overtimeHourlyKrw = (vehicle) => loadPricingSpec()?.vehicles?.[vehicle]?.metro_charter?.overtime_hourly ?? null;
+const overtimeHourlyKrw = (vehicle) => loadPricingSpec()?.vehicles?.[vehicle]?.metro_charter?.overtime_hourly || null;
 
 /**
  * 거리 추가요금 (편도 km 기준). 30km 이내 0, 초과 시 50km 구간마다 +5만. 차종 무관.
@@ -83,14 +83,6 @@ export function calcTourQuote({ km = 0, vehicle, couponPct = 5, captainPremiumKr
  */
 export function resolveTourCheckoutKrw(spec, body, featureEnabled) {
   if (!featureEnabled || !body) return null; // 플래그 OFF = 투어 시간제 비활성 (현행 권역 고정가 유지)
-  // 2026-12-24: 카드가 있는 곳은 어떻게 골라도 카드 값이다. 지금 화면은 카드 상품으로 보내므로 옛 화면이 보낸 주문만 여기 온다.
-  const card = dayTourCardForRoute(String(body.originKey || '').trim(), String(body.destKey || '').trim());
-  if (card) {
-    const tour = spec.daily_tour_prices[card];
-    const cardVehicle = String(body.vehicle || '').trim();
-    const krw = packageVehicleKrw(tour && tour.priceKRW, tour && tour.vehiclePriceKRW, cardVehicle);
-    return krw ? krw + captainPremiumKrw(spec, cardVehicle) : null;
-  }
   const km = lookupMatrixKm(spec, String(body.originKey || '').trim(), String(body.destKey || '').trim());
   const vehicle = String(body.vehicle || '').trim();
   // 7인승 캡틴시트 프리미엄 정액(SSOT) — body.vehicle 로 spec 조회 (프론트 CAPTAIN_PREMIUM_KRW 와 동일값 = P311).

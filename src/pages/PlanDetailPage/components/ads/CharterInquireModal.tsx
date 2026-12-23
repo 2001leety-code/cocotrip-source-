@@ -68,6 +68,7 @@ interface Props {
   plan: PlanDocument | undefined;
   days: PlanDay[];
   recommendedTour: string;
+  /** tourKey 가 비면 값 없는 문의(개별 견적) — quotedKRW·hours 는 0. */
   quotedKRW: number;
   hours: number;
   tourKey: string;
@@ -180,9 +181,11 @@ export function CharterInquireModal({ open, onClose, plan, days, recommendedTour
           details: notes.trim(),
           planId,
           accessToken: plan?.accessToken || queryToken,
-          expectedTourKey: quoteView.tourKey,
-          expectedAmountKRW: quoteView.amountKRW,
-          expectedHours: quoteView.hours,
+          ...(quoteView.tourKey ? {
+            expectedTourKey: quoteView.tourKey,
+            expectedAmountKRW: quoteView.amountKRW,
+            expectedHours: quoteView.hours,
+          } : {}),
           vehicle: 'charter',
           language,
           source: 'plan_detail_charter_inquiry',
@@ -192,7 +195,7 @@ export function CharterInquireModal({ open, onClose, plan, days, recommendedTour
       if (response.status === 409 && payload?.code === 'QUOTE_CHANGED' && payload?.quote) {
         const nextQuote: QuoteView = {
           tourKey: String(payload.quote.tourKey || quoteView.tourKey),
-          recommendedTour: String(payload.quote.recommendedTour || quoteView.recommendedTour),
+          recommendedTour: `${payload.quote.day ? `Day ${payload.quote.day} · ` : ''}${payload.quote.recommendedTour || quoteView.recommendedTour}`,
           amountKRW: Number(payload.quote.amountKRW || quoteView.amountKRW),
           hours: Number(payload.quote.hours || quoteView.hours),
         };
@@ -227,8 +230,8 @@ export function CharterInquireModal({ open, onClose, plan, days, recommendedTour
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.06] sticky top-0 bg-[#0f1117] z-10">
           <div>
             <p id="charter-inquiry-title" className="text-white font-bold">{M.title}</p>
-            <p className="text-[13px] text-white/55 mt-0.5">{quoteView.recommendedTour} · ₩{quoteView.amountKRW.toLocaleString()} / {M.duration(quoteView.hours)}</p>
-            <p className="text-[11px] text-cyan-300/70 mt-0.5">{M.estimate}</p>
+            <p className="text-[13px] text-white/55 mt-0.5">{quoteView.recommendedTour}{quoteView.tourKey && ` · ₩${quoteView.amountKRW.toLocaleString()} / ${M.duration(quoteView.hours)}`}</p>
+            {quoteView.tourKey && <p className="text-[11px] text-cyan-300/70 mt-0.5">{M.estimate}</p>}
           </div>
           <button type="button" aria-label={M.close} onClick={onClose} className="text-white/55 hover:text-white/80 min-h-[44px] min-w-[44px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"><X className="w-5 h-5" /></button>
         </div>
