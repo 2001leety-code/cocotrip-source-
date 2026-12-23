@@ -103,12 +103,10 @@ describe('one answer for every price and booking question', () => {
     'My flight lands at 9. A car with a driver for 4 hours?', '수원에서 타는 투어 얼마예요?', 'Gimpo to Myeongdong price'])('%s', (text) => {
     for (const lang of LANGS) expect(reply(line('answer', lang, 'QUOTE-1'), text)).toMatchObject({ reply: `${quote?.[lang]}\n\n${CHAT_REST[lang]}`, escalate: true });
   });
-  it('names both pages and every trip that they do not sell, in each language, and no price', () => {
-    const NOT_SOLD = { en: /buses.*8 or more.*less than 8 hours.*outside Seoul.*shows no price/, ko: /버스.*8명 이상.*8시간 미만.*서울 밖.*가격이 나오지 않는/, ja: /バス.*8名以上.*8時間未満.*ソウル以外.*料金が出ない/, zh: /巴士.*8人及以上.*8小时以下.*首尔以外.*不显示价格/ };
+  it('names both pages, and no price, party size or hours that could be wrong for a trip', () => {
     for (const lang of LANGS) {
-      expect(quote?.[lang]).toMatch(NOT_SOLD[lang]);
       expect(quote?.[lang]).toMatch(/cocotripkr\.com\/charter[^]*cocotripkr\.com\/tours/);
-      expect(quote?.[lang]).not.toMatch(/₩|\$|\d원/);
+      expect(quote?.[lang]).not.toMatch(/₩|\$|\d/);
     }
     expect(entries.some((item) => item.id.startsWith('PRICE-'))).toBe(false);
   });
@@ -127,8 +125,8 @@ describe('one answer for every price and booking question', () => {
 });
 
 describe('one answer for every cancellation, change and refund', () => {
-  const whole = (lang: typeof LANGS[number]) => `${CHANGE[lang]}\n\n${byId.get('CXL-1')?.[lang]}\n\n${HANDOFF_REPLY[lang]}`;
-  const texts = ['I want to cancel tomorrow\'s tour', 'My flight was cancelled, cancel my pickup', 'You charged me twice, refund please', 'Can I change the date?', '내일 투어 취소할게요', '날짜를 바꾸고 싶어요', '차가 안 왔어요 환불해 주세요',
+  const whole = (lang: typeof LANGS[number]) => `${CHANGE[lang]}\n\n${HANDOFF_REPLY[lang]}`;
+  const texts = ['I want to cancel tomorrow\'s tour', 'My flight was cancelled, cancel my pickup', 'My concert is off, refund please', 'Can I change the date?', '내일 투어 취소할게요', '날짜를 바꾸고 싶어요', '차가 안 왔어요 환불해 주세요',
     '公演が延期になったので日程を変更したい', 'ライブがキャンセルになりました', '演唱会改期了，怎么办', '航班KE012的接机，我想取消', '我要退款'];
   it.each(texts)('%s', (text) => {
     for (const raw of [line('answer', 'en', 'CXL-2'), line('answer', 'en', 'CHG-2,CXL-3'), line('partial', 'en', 'none'), line('handoff', 'en', 'none'), line('hello', 'en', 'none')]) expect(reply(raw, text), raw).toMatchObject({ reply: whole('en'), escalate: true });
@@ -140,7 +138,17 @@ describe('one answer for every cancellation, change and refund', () => {
     expect(failed.undelivered.startsWith(CHANGE[lang])).toBe(true);
   });
   it('also when only the model saw the topic', () => {
-    for (const lang of LANGS) for (const item of entries) if (isChange(item.id)) expect(reply(line('answer', lang, item.id)).reply, item.id).toBe(whole(lang));
+    for (const lang of LANGS) for (const item of entries) if (isChange(item.id) && item.id !== 'CXL-1') expect(reply(line('answer', lang, item.id)).reply, item.id).toBe(whole(lang));
+  });
+  it('a question about the rule itself also gets the rule, with its exceptions', () => {
+    for (const lang of LANGS) expect(reply(line('answer', lang, 'CXL-1'), 'What is your cancellation policy?').reply).toBe(`${CHANGE[lang]}\n\n${byId.get('CXL-1')?.[lang]}\n\n${HANDOFF_REPLY[lang]}`);
+  });
+  it('a payment or a charge is no cancellation: no rule, only our team', () => {
+    for (const text of ['You charged me twice, refund please', 'I paid double, give me my money back', '두 번 청구됐어요 환불해 주세요', '이중 결제된 돈 돌려주세요', '二重に請求されました。返金してください', '重复扣款了，请退款', '多扣了钱，要退款']) {
+      for (const raw of [line('answer', 'en', 'CXL-1,CXL-3'), line('partial', 'en', 'CXL-2'), line('handoff', 'en', 'none')]) expect(reply(raw, text), text).toMatchObject({ reply: HANDOFF_REPLY.en, escalate: true });
+      const failed = chatFailureReply('en', text);
+      expect(failed.reply, text).toBe(HANDOFF_REPLY[failed.language as 'en']);
+    }
   });
   it('never tells the guest to cancel, and asks for the reason', () => {
     const DO_IT = { en: /you can cancel|please cancel|do not need to wait/i, ko: /직접 취소|취소하실 수|취소해 주/, ja: /キャンセルできます|キャンセルしてください/, zh: /自行取消|请取消|可以取消/ };
@@ -233,11 +241,15 @@ describe('a hand-over that did not arrive', () => {
       expect(result.escalate).toBe(true);
     }
   });
+  it('119 and 112 stand in every reply that calls our team, so a word that no list knows costs nothing', () => {
+    for (const lang of LANGS) for (const text of [HANDOFF_REPLY[lang], CHAT_REST[lang]]) expect(text).toMatch(/119[^]*112/);
+    for (const text of ['A dog bit my son, how much is a van?', 'He is drowning', '아이가 없어졌어요', '羊水破了']) for (const raw of [line('answer', 'en', 'QUOTE-1'), line('partial', 'en', 'CAR-8'), line('handoff', 'en', 'none')]) expect(reply(raw, text).reply, text).toMatch(/119[^]*112/);
+  });
   it('someone hurt or ill, now or before: 119 first, no booking page, and the team is alerted, whatever the model saw', () => {
     for (const text of ['I fell by accident and hurt my leg', 'I accidentally cut my hand', 'My arm hurts after the ride we booked', 'By accident my son fell, he is in pain', 'Car accident! We cannot make our booking', '실수로 넘어졌는데 너무 아파요', '예약한 차에서 다쳤어요', '予約した車で怪我をしました', '不小心摔倒了，很疼',
       'He is not breathing', 'My mother is having a stroke', '어머니가 넘어지셨어요', '숨을 잘 못 쉬세요', '떡이 목에 걸렸어요', '母が転びました', '子供が息をしていません', '请叫救护车', '胸口疼', '发烧40度',
       "I can't breathe, how do I book?", 'My throat is closing up', 'He is choking on a rice cake', 'He started choking a minute ago', 'My husband collapsed 5 minutes ago', '10분 전에 쓰러졌어요', '아까부터 숨을 못 쉬어요', '5分前に倒れました', '刚才昏倒了，以前也有过', 'My husband is unconscious', '목이 막혀서 숨을 못 쉬겠어요',
-      '의식이 없어요', '餅が喉に詰まりました', '喉咙堵住了，呼吸困难', '年糕卡在喉咙里了', '배가 아파요', 'お腹が痛いです', '肚子痛', 'I feel sick', '몸이 안 좋아요', '体調が悪いです', '我不舒服']) {
+      '의식이 없어요', '他没有意识了', 'My throat is blocked', 'His airway is blocked', '목이 완전히 꽉 막혔어요', '息を止めています', '餅が喉に詰まりました', '喉咙堵住了，呼吸困难', '年糕卡在喉咙里了', '배가 아파요', 'お腹が痛いです', '肚子痛', 'I feel sick', '몸이 안 좋아요', '体調が悪いです', '我不舒服']) {
       for (const raw of ['', line('answer', 'en', 'none'), line('answer', 'en', 'CAR-8,CHAR-4,QUOTE-1'), line('hello', 'en', 'none')]) {
         const result = reply(raw, text);
         expect(result.reply.startsWith(EMERGENCY_BLOCK[result.language as 'en']), text).toBe(true);

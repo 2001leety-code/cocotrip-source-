@@ -12,7 +12,6 @@
 import { DIETARY, FOOD_ENTRY, cleanEntryIds, customerLanguage, loadDraftEntries } from './support-manual-draft.js';
 import { MANUAL_HANDOFF } from './support-manual.js';
 import { COCOTRIP_WHATSAPP_URL } from '../../src/lib/charterFirst.js';
-import { STARIA_GUEST_CAP } from '../../src/lib/passengerCap.js';
 
 export const CHAT_MAX_ENTRIES = 4;
 const STATUSES = ['answer', 'partial', 'handoff', 'hello', 'thanks'];
@@ -24,7 +23,7 @@ Rules:
 2. If anyone is hurt, ill after eating, short of breath, in danger or has had an accident, pick INFO-6 first, whatever else was asked. A mistake in a booking or a payment is not an accident.
    Pick only entries that directly answer something the customer asked, the most important first, at most ${CHAT_MAX_ENTRIES}. Do not add entries that are merely related.
 3. No entry holds the price of a day tour, a charter or a transfer. When the customer wants to book, asks for a price or asks whether a date is free, pick QUOTE-1 (after the entries that answer other questions).
-4. When the customer wants to cancel, change or get a refund, or asks about the rules for that, pick the CXL or CHG entry that fits.
+4. When the customer wants to cancel, change or get a refund, or asks about the rules for that, pick the CXL or CHG entry that fits. Pick CXL-1 only for a question about the cancellation rule itself, never for a wrong or double charge.
 5. If something the customer asked is not answered by an entry, or is on the HAND OVER list, use status=partial. Never pick an entry to cover for a missing answer. General questions about Korea, restaurants, sights or the weather that no entry answers are handed over too.
 6. Reply with exactly one line and nothing else: CHECK | status=<status> | lang=<lang> | entries=<ids>
    status: answer (everything is answered), partial (only a part), handoff (nothing), hello (only a greeting), thanks (only thanks or goodbye).
@@ -39,16 +38,15 @@ const CHAT_ENTRIES = [{
   ja: 'はい、AIアシスタントです。CocoTripの案内マニュアルをもとにお答えし、お答えできない内容は担当者が引き継ぎます。',
   zh: '是的，我是AI助手。我根据CocoTrip的服务手册回答，无法回答的内容会由工作人员接手。',
 }];
-// The one answer to every price and booking question. It names the trips that the page does not sell, so nobody has to read the
-// party, the hours or the route out of the message. It stands in for CHAR-5, which speaks of the charter page alone.
+// The one answer to every price and booking question. It names no party size and no hours, so it cannot be wrong for a trip, and
+// nobody has to read the party, the vehicle or the route out of the message. It stands in for CHAR-5, which speaks of charters alone.
 const QUOTE_ENTRY = 'QUOTE-1';
-const OVER_CAP = STARIA_GUEST_CAP + 1;
 const QUOTE = {
   id: QUOTE_ENTRY,
-  en: `👉 Prices and open dates: cocotripkr.com/charter (airport transfers, charters, concert van) and cocotripkr.com/tours (day tours, night tour). These are quoted individually: buses, a tour for ${OVER_CAP} or more guests, a charter of less than 8 hours, a tour pickup outside Seoul, and any route that shows no price. For a quote, please write the date, route, number of guests and bags here.`,
-  ko: `👉 가격과 가능한 날짜: cocotripkr.com/charter (공항 이동, 차터, 공연 밴), cocotripkr.com/tours (당일 투어, 야경 투어). 버스, ${OVER_CAP}명 이상 투어, 8시간 미만 차터, 서울 밖에서 타는 투어, 화면에 가격이 나오지 않는 경로는 따로 견적해 드립니다. 견적이 필요하시면 날짜, 경로, 인원, 짐 개수를 여기에 적어 주세요.`,
-  ja: `👉 料金と空いている日：cocotripkr.com/charter（空港送迎、チャーター、コンサート送迎）、cocotripkr.com/tours（日帰りツアー、ナイトツアー）。バス、${OVER_CAP}名以上のツアー、8時間未満のチャーター、ソウル以外からご乗車のツアー、画面に料金が出ないルートは個別にお見積もりします。お見積もりをご希望の場合は、日付、ルート、人数、荷物の数をこちらにお書きください。`,
-  zh: `👉 价格和可选日期：cocotripkr.com/charter（机场接送、包车、演唱会专车）、cocotripkr.com/tours（一日游、夜游）。巴士、${OVER_CAP}人及以上的行程、8小时以下的包车、从首尔以外上车的行程，以及页面不显示价格的路线，需要单独报价。如需报价，请在这里写下日期、路线、人数和行李件数。`,
+  en: '👉 Prices and open dates: cocotripkr.com/charter (airport transfers, charters, concert van) and cocotripkr.com/tours (day tours, night tour). If a page shows no price or does not fit your trip, please write the date, time, route, number of guests and bags here for a quote.',
+  ko: '👉 가격과 가능한 날짜: cocotripkr.com/charter (공항 이동, 차터, 공연 밴), cocotripkr.com/tours (당일 투어, 야경 투어). 화면에 가격이 나오지 않거나 여행에 맞지 않으면 날짜, 시간, 경로, 인원, 짐 개수를 여기에 적어 주세요. 따로 견적해 드립니다.',
+  ja: '👉 料金と空いている日：cocotripkr.com/charter（空港送迎、チャーター、コンサート送迎）、cocotripkr.com/tours（日帰りツアー、ナイトツアー）。画面に料金が出ない場合やご旅行に合わない場合は、日付、時間、ルート、人数、荷物の数をこちらにお書きください。個別にお見積もりします。',
+  zh: '👉 价格和可选日期：cocotripkr.com/charter（机场接送、包车、演唱会专车）、cocotripkr.com/tours（一日游、夜游）。如果页面不显示价格或不适合您的行程，请在这里写下日期、时间、路线、人数和行李件数，我们单独为您报价。',
 };
 
 const HELLO = {
@@ -63,12 +61,12 @@ const THANKS = {
   ja: 'ありがとうございます！😊 ご不明な点がありましたら、いつでもご連絡ください。',
   zh: '不客气！😊 如有其他问题，欢迎随时留言。',
 };
-/** Entries that send the guest to the booking page never stand without QUOTE-1, which names the trips it does not sell. */
+/** Entries that send the guest to the booking page never stand without QUOTE-1, which says what to do when the page does not fit. */
 const sellsOnline = item => /cocotripkr\.com\/(?:charter|tours)|booked online|you can book/i.test(item.en);
 
 // ── 담당자에게 넘길 때 ──
 // "곧"이라고 하지 않는다: 담당자는 INFO-1 의 시간에만 답한다.
-// 어떤 말이 응급인지 못 알아들어도 119 와 112 는 빠지지 않게, 통째로 넘기는 답에는 언제나 들어 있다.
+// 어떤 말이 응급인지 못 알아들어도 119 와 112 는 빠지지 않게, 담당자를 부르는 답에는 언제나 들어 있다.
 export const HANDOFF_REPLY = {
   ko: '담당자가 직접 확인한 뒤 답변드리겠습니다. 담당자는 한국 시각 평일 10:00~18:00에 답해 드립니다. 급한 사고나 질병이라면 먼저 119나 112에 전화해 주세요.',
   en: 'Our team will check this and get back to you. They reply on weekdays, 10:00 to 18:00 Korea time. In an emergency, please call 119 or 112 first.',
@@ -76,14 +74,16 @@ export const HANDOFF_REPLY = {
   zh: '我们的工作人员确认后会回复您。人工回复时间为工作日10:00至18:00（韩国时间）。如遇紧急情况，请先拨打119或112。',
 };
 export const CHAT_REST = {
-  ko: '나머지 내용은 담당자가 확인한 뒤 답변드리겠습니다. 담당자는 한국 시각 평일 10:00~18:00에 답해 드립니다.',
-  en: 'Our team will check the rest of your message and get back to you. They reply on weekdays, 10:00 to 18:00 Korea time.',
-  ja: 'そのほかの内容は、担当者が確認のうえご返信いたします。担当者の対応時間は、平日10:00～18:00（韓国時間）です。',
-  zh: '其余内容由我们的工作人员确认后回复您。人工回复时间为工作日10:00至18:00（韩国时间）。',
+  ko: '나머지 내용은 담당자가 확인한 뒤 답변드리겠습니다. 담당자는 한국 시각 평일 10:00~18:00에 답해 드립니다. 급한 사고나 질병이라면 먼저 119나 112에 전화해 주세요.',
+  en: 'Our team will check the rest of your message and get back to you. They reply on weekdays, 10:00 to 18:00 Korea time. In an emergency, please call 119 or 112 first.',
+  ja: 'そのほかの内容は、担当者が確認のうえご返信いたします。担当者の対応時間は、平日10:00～18:00（韓国時間）です。緊急の場合は、まず119または112にお電話ください。',
+  zh: '其余内容由我们的工作人员确认后回复您。人工回复时间为工作日10:00至18:00（韩国时间）。如遇紧急情况，请先拨打119或112。',
 };
-// Every cancellation, change and refund: where the guest sees the booking, then CXL-1 (the 24 hours, and the cases our team decides)
-// and the hand-over. It never says "cancel it yourself": the reason may be one that our team refunds.
+// Every cancellation, change and refund: where the guest sees the booking, and the hand-over. It never says "cancel it yourself": the
+// reason may be one that our team refunds. CXL-1 (the 24 hours, and the cases our team decides) joins only when the model saw a
+// question about the rule. A payment or a charge in the message is no cancellation: that goes to our team with no rule at all.
 const CHANGE_WORDS = /취소|환불|변경|바꾸|바꿀|바꿔|미루|미룰|연기|cancel|refund|money back|\bchang(?:e|ing)|resched|postpone|キャンセル|取り消|取消|返金|払い戻|変更|延期|退款|退钱|退錢|退订|退訂|改期|改签|更改|变更|變更|推迟/i;
+const MONEY_WORDS = /charg|\bbill|\bpaid\b|\bpay(?:ing|ment|pal)?\b|twice|double|duplicat|overpa|결제|청구|이중|두 ?번|중복|빠져나|입금|송금|카드|決済|請求|二重|二回|2回|引き落と|支払|カード|扣[了款费]|扣費|多扣|重复|重複|两次|兩次|付款|支付|刷卡|收费|收費/i;
 export const CHANGE = {
   ko: '예약 내용과 취소·변경 가능 여부는 마이페이지나 메일로 보내 드린 예약 관리 링크에서 보실 수 있습니다. 날씨, 항공편, 질병, 공연처럼 이유가 있으면 함께 적어 주세요.',
   en: 'You can see your booking, and whether it can be cancelled or changed, in My Page or with the booking management link we emailed you. If there is a reason such as the weather, a flight, an illness or a concert, please tell us.',
@@ -108,7 +108,7 @@ const KEEP_SAFETY = new Set(['INFO-6', FOOD_ENTRY]);
 
 // ── 119 와 112 ──
 // 말만 보고 응급인지 정확히 가릴 수는 없다. 그래서 가르지 않는다: 아프거나 다쳤다는 말이 있으면 언제 일이든 119·112 안내가 맨 앞이고,
-// 예약 화면은 빼고 담당자에게 알린다. 못 알아들은 말이어도 통째로 넘기는 답(HANDOFF_REPLY, CONTACT)에는 119 와 112 가 들어 있다.
+// 예약 화면은 빼고 담당자에게 알린다. 못 알아들은 말이어도 담당자를 부르는 답(HANDOFF_REPLY, CHAT_REST, CONTACT)에는 모두 119 와 112 가 들어 있다.
 const EMERGENCY_ENTRY = 'INFO-6';
 /** INFO-6 written out, so that 119 and 112 go out even when the manual cannot be read. A test keeps it equal to the manual. */
 export const EMERGENCY_BLOCK = {
@@ -130,6 +130,11 @@ const UNWELL = new RegExp([
   '怪我|ケガ|けが|骨折|転[んび]|転倒|落ちま|ひかれ|捻挫|頭を打|やけど|火傷|出血|血が|血を|(?<!遊び)倒れ(?!るまで)|(?<![休利消])(?<!ため)息(?:を|も)|(?<![休利消])(?<!ため)息が(?:でき|苦|止|荒)|息苦し|呼吸|アナフィラ|エピペン|(?:じん|蕁)(?:ましん|麻疹)|アレルギー(?:反応|症状|発作)|(?:喉|のど|顔|舌|唇).{0,6}(?:腫れ|詰ま|塞|締)|痛[いくみ]|体調|具合が|病気|発作|けいれん|痙攣|意識(?:が(?!高)|を)|気を失|胸が(?:痛|苦し)|脳卒中|食中毒|吐[いき]|高熱|頭痛|めまい|滑って|度の熱|熱が|陣痛|破水|病院|救急|火事|死にたい|迷子',
   // zh
   '受伤|受傷|摔|跌倒|流血|出血|血止不住|扭伤|扭傷|崴|烫伤|燙傷|烧伤|割伤|割傷|骨折|撞[了车車]|车祸|車禍|喘|呼吸|过敏(?:反应|性休克|发作)|過敏(?:反應|性休克|發作)|(?:喉咙|喉嚨|脸|臉|舌头|舌頭|嘴唇).{0,6}[肿腫堵卡紧緊]|卡在|荨麻疹|蕁麻疹|休克|昏迷|昏倒|失去意识|抽搐|抽筋|[痛疼]|胸(?:口|部)?[闷悶]|生病|病了|不舒服|心脏病|中风|哮喘|晕倒|暈倒|食物中毒|呕吐|发烧|高烧|头痛|头晕|滑倒|發燒|救护车|救護車|医院|醫院|急救|着火|自杀|自殺|走丢',
+  // life in danger, en ko ja zh
+  '(?:can(?:no|[\'’]?)t|cant|not|trouble|difficulty|struggling to|hard to) (?:breath|swallow)|not breathing|(?:throat|airway|chest) .{0,14}(?:clos|tight|swell|swollen|block)|swollen (?:throat|tongue|face)|(?:face|tongue|lips?) .{0,14}swell|chok(?:ing|ed)|anaphyla|severe allergic|unconscious|not responding|passed out|collapsed|won[\'’]?t wake|not waking|having a (?:stroke|seizure|heart attack)|(?:won[\'’]?t|not) stop bleeding|bleeding (?:badly|heavily|a lot)|call (?:an )?ambulance',
+  '(?<!한)숨(?:을|이|도)? ?(?:잘 ?)?(?:못|안 ?쉬|막혀|막혔|막힌다)|호흡 ?곤란|목(?:이|에|구멍이)? ?.{0,6}(?:막혀|막혔|막히[고는네]|걸렸|걸려|조여|부었|부어)|아나필락|의식(?:이|을)? ?(?:없|잃)|쓰러졌|쓰러지[셨시]|심장마비|뇌졸중|경련(?:을|이)|피가 ?.{0,4}(?:안 ?멈|멈추지)|구급차 ?(?:불|좀)|119 ?(?:불|좀)',
+  '息(?:が|を).{0,4}(?:でき|し(?:て|ま)|苦|止)|息苦し|呼吸(?:が|困難)|アナフィラ|(?:喉|のど).{0,6}(?:詰ま|塞|腫れ|締)|意識(?:が(?:な|も)|を失)|気を失|倒れ(?:ま|て)|血が止ま|救急車(?:を|お)',
+  '呼吸困难|呼吸困難|喘不|(?:喉咙|喉嚨).{0,6}(?:堵|卡|肿|腫|紧|緊)|卡在(?:喉|嗓)|无法呼吸|不能呼吸|没有呼吸|过敏性休克|過敏性休克|昏迷|昏倒了|失去意识|失去意識|没有意识|晕倒了|暈倒了|抽搐|血止不住|叫救护车|叫救護車',
 ].join('|'), 'i');
 const INCIDENT = /(?<!\bby )\baccidents?\b|\bemergency\b|사고(?:가|를)? ?(?:났|나면|발생|당했)|사고(?:예요|입니다)|事故/i;
 const ALLERGY = /allerg|알레르기|알러지|アレルギー|过敏|過敏/i;
@@ -209,7 +214,7 @@ const said = earlier => earlier.filter(text => typeof text === 'string' && text.
 
 /** The AI itself failed: hand the whole message over. */
 export function chatFailureReply(language, customerText = '', earlier = []) {
-  const blocks = [...(maybeUnwell(customerText, said(earlier)) ? [EMERGENCY_BLOCK] : []), ...(CHANGE_WORDS.test(String(customerText || '')) ? [CHANGE] : []), HANDOFF_REPLY];
+  const blocks = [...(maybeUnwell(customerText, said(earlier)) ? [EMERGENCY_BLOCK] : []), ...(CHANGE_WORDS.test(String(customerText || '')) && !MONEY_WORDS.test(String(customerText || '')) ? [CHANGE] : []), HANDOFF_REPLY];
   const own = String(customerText || '').trim() ? customerLanguage(String(customerText).slice(0, 4000)) : language;
   return answerFrom(blocks, LANGUAGES.includes(own) ? own : 'en', true, 'AI 오류로 답하지 못함');
 }
@@ -241,7 +246,7 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
 
   const blocks = [
     ...(danger ? [EMERGENCY_BLOCK] : []),
-    ...(changes ? [CHANGE, byId.get('CXL-1')].filter(Boolean) : []),
+    ...(changes && !MONEY_WORDS.test(text) ? [CHANGE, ...(ids.includes('CXL-1') ? [byId.get('CXL-1')] : [])] : []),
     ...kept.map(id => byId.get(id)),
     ...(quote ? [QUOTE] : []),
   ];
