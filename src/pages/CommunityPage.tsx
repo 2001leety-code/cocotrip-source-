@@ -336,10 +336,11 @@ function moveRadioSelection(
 }
 
 // ── 공통 셸 ──
+// 커뮤니티에는 사이트 공통 메뉴가 없다. 로고가 다시 커뮤니티로 가면 폰 손님은 첫 화면으로 돌아갈 길이 없었다(2026-12-23).
+//   커뮤니티 첫 화면은 아래(옆) 메뉴의 피드가 맡는다.
 function CommunityBrand({ compact = false }: { compact?: boolean }) {
-  const { language } = useLanguage();
   return (
-    <Link to="/community" className="community-brand" aria-label={`CocoTrip ${COPY[language].community}`}>
+    <Link to="/" className="community-brand" aria-label="CocoTrip">
       <img src="/icons/icon-192.png" alt="" className={compact ? 'h-8 w-8' : 'h-9 w-9'} />
       <span>CocoTrip</span>
     </Link>

@@ -42,10 +42,10 @@
       },
       "reservation_required": false,
       "tips_i18n": {
-        "ko": "수문장 교대식 (10:00 / 14:00) 시간 맞추면 좋아요.",
-        "en": "Time your visit to the Royal Guard Changing Ceremony (10:00 / 14:00).",
-        "ja": "守門将交代式 (10:00 / 14:00) の時間に合わせましょう。",
-        "zh": "建议配合守门将交接仪式 (10:00 / 14:00) 时间参观。"
+        "ko": "수문장 교대식 (10:00 / 14:00, 화요일 쉼) 시간 맞추면 좋아요.",
+        "en": "Time your visit to the Royal Guard Changing Ceremony (10:00 / 14:00, not on Tuesdays).",
+        "ja": "守門将交代式 (10:00 / 14:00、火曜休み) の時間に合わせましょう。",
+        "zh": "建议配合守门将交接仪式 (10:00 / 14:00，周二休息) 时间参观。"
       },
       "lat": 37.5788408,
       "lng": 126.9770162,

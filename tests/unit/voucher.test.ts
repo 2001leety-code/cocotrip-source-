@@ -325,7 +325,7 @@ describe('api/_generate-voucher — 서울 나이트투어 집합 장소 (2026-1
       expect(html, why).toContain([
         '        <li>Please arrive at the meeting point 10 minutes early</li>',
         '        <li>Contact CocoTrip via WhatsApp if needed</li>',
-        '        <li>Meet at 6 PM at the small park beside Myeongdong Station Exit 3 (Exit 3 faces Myeongdong Cathedral)</li>',
+        '        <li>Meet at 6 PM at the small park beside Myeongdong Station Exit 3 (Exit 3 is on the Namsan side, not the Myeongdong Cathedral side)</li>',
       ].join('\n'));
       expect(html, why).toContain("<div class=\"contact\">Your assigned driver's details will be sent to you before the tour via KakaoTalk/WhatsApp/LINE.</div>");
       for (const bad of ['>Pickup<', 'Hotel Lotte Myeongdong', 'Hotel Lobby', 'hotel lobby', 'sign with your name', 'before pickup']) expect(html, `${why} ${bad}`).not.toContain(bad);
@@ -336,7 +336,7 @@ describe('api/_generate-voucher — 서울 나이트투어 집합 장소 (2026-1
     const html = await htmlFor({ ...BASE_BOOKING, product: undefined, productType: 'tour-seoul-night', pickupTime: undefined, tourTime: undefined, memo: undefined });
     expect(html).not.toContain('Pickup / Start Time');
     expect(html).toContain('<tr><td class="label">Meeting Point</td><td class="value">Myeongdong Station Exit 3 Small Park</td></tr>');
-    expect(html).toContain('<li>Meet at 6 PM at the small park beside Myeongdong Station Exit 3 (Exit 3 faces Myeongdong Cathedral)</li>');
+    expect(html).toContain('<li>Meet at 6 PM at the small park beside Myeongdong Station Exit 3 (Exit 3 is on the Namsan side, not the Myeongdong Cathedral side)</li>');
     for (const bad of ['>Pickup<', 'Hotel Lotte Myeongdong', 'Hotel Lobby', 'sign with your name']) expect(html, bad).not.toContain(bad);
   });
 });
