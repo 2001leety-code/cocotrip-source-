@@ -31,6 +31,14 @@ describe('반포 분수 — 4~10월에만 돈다', () => {
 });
 
 describe('소개 글과 일정', () => {
+  it('서울 하루 투어(18~19시 한강)는 분수 공연도 일 년 내내 노을도 약속하지 않는다', () => {
+    const seoul = tour('tour-seoul-city');
+    const river = seoul.stops!.find((s) => s.time === '18:00')!;
+    const scene = getTourScenes('tour-seoul-city').slice(-1)[0];
+    const promises = [river.name, river.description, seoul.description, scene.title, ...seoul.highlights.map((h) => h.text)].flatMap((m) => Object.values(m)).join(' ');
+    expect(promises).not.toMatch(/분수|Fountain|噴水|喷泉|일몰|노을|sunset|夕日|日落/i);
+    expect(scene.body.en).toContain('start after this tour leaves');
+  });
   it('3일 투어 둘째 날은 안동과 불국사·석굴암이다', () => {
     const { description } = tour('tour-multicity-3d');
     expect(description.ko).toContain('안동 하회마을');
