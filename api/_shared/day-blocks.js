@@ -1,0 +1,48 @@
+/**
+ * 운영 달력(/admin/calendar)에서 막은 날 — 투어와 차터가 함께 쉬는 날 (2026-12-23).
+ *
+ * 왜: 달력의 "일정 마감"은 관리 화면에만 보이는 메모였다. 달력을 막아도 손님은 그 날을 살 수 있었고,
+ *     투어를 막으려면 /admin/availability 에서 투어마다 따로 막아야 했다(차터는 막을 곳이 없었다).
+ *
+ * 규칙: calendar_blocks 문서에 차량(vehicle)이 비어 있으면 그 날 전체 마감이다. 차량이 적힌 마감은 그 차 한 대의
+ *       일정이라 판매를 막지 않는다(다른 차로 갈 수 있다). 날짜·까닭 가운데 밖으로 나가는 것은 날짜뿐이다.
+ * MOOD 예약은 자기 규칙(mood-booking-availability.js)을 따로 쓴다.
+ */
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * from~to(둘 다 포함) 사이에서 전체 마감인 날.
+ * @param {FirebaseFirestore.Firestore} db
+ * @param {{ from: string, to: string }} range YYYY-MM-DD
+ * @returns {Promise<string[]>} 날짜순, 겹치지 않게
+ */
+export async function listBlockedDays(db, { from, to }) {
+  const snap = await db.collection('calendar_blocks').where('date', '>=', from).where('date', '<=', `${to}\uf8ff`).get();
+  const days = new Set();
+  snap.forEach((doc) => {
+    const block = doc.data() || {};
+    const day = String(block.date || '').slice(0, 10);
+    if (DATE_RE.test(day) && !String(block.vehicle || '').trim()) days.add(day);
+  });
+  return [...days].sort();
+}
+
+/**
+ * 이 여행 기간에 전체 마감인 날이 있는가. 달력을 읽지 못하면 false 로 두고 크게 남긴다 —
+ * 한 번 못 읽었다고 모든 판매를 멈추지 않는다(화면 달력이 먼저 막고, 예약은 운영자가 확인한다).
+ * @param {FirebaseFirestore.Firestore|null} db
+ * @param {string|null|undefined} start
+ * @param {string|null|undefined} [end]
+ * @returns {Promise<boolean>}
+ */
+export async function hasBlockedDay(db, start, end) {
+  if (typeof start !== 'string' || !DATE_RE.test(start)) return false;
+  const last = typeof end === 'string' && DATE_RE.test(end) && end > start ? end : start;
+  try {
+    if (!db) throw new Error('Firestore unavailable');
+    return (await listBlockedDays(db, { from: start, to: last })).length > 0;
+  } catch (err) {
+    console.error('[day-blocks] 운영 달력을 읽지 못해 마감 확인을 건너뜀:', err.message);
+    return false;
+  }
+}

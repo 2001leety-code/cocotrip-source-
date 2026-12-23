@@ -34,6 +34,7 @@ import {
 } from './_shared/booking-access.js';
 import { createBookingManageToken } from './_shared/booking-manage-token.js';
 import { isClosedDay } from './_shared/closed-days.js';
+import { hasBlockedDay } from './_shared/day-blocks.js';
 import { isCalendarDate, kstDatePlusDays } from './_shared/calendar-date.js';
 import { fetchOrderSlotBindingState, transferConfirmedSlot } from './_shared/slot-capacity.js';
 import { sendBookingChangeEmail } from './_shared/booking-change-emails.js';
@@ -363,7 +364,8 @@ export default async function handler(req, res) {
       return send(res, 400, _err('The new date is too far ahead (max 365 days)', 'NEW_DATE_TOO_FAR'));
     }
     // 핵심 코스가 쉬는 날로는 옮기지 않는다 — 새 예약과 같은 표(closed-days.js).
-    if (isClosedDay(productType, newDate)) {
+    //   운영 달력에서 전체 마감한 날도 같다.
+    if (isClosedDay(productType, newDate) || await hasBlockedDay(db, newDate)) {
       return send(res, 409, _err('This tour does not run on that date. Please pick another day.', 'DATE_UNAVAILABLE'));
     }
 

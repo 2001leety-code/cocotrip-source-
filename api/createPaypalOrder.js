@@ -12,6 +12,7 @@ import { fileURLToPath } from 'url';
 import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { isPastCutoff, getCutoffHours } from './_shared/booking-cutoff.js';
 import { isClosedDay } from './_shared/closed-days.js';
+import { hasBlockedDay } from './_shared/day-blocks.js';
 import { checkAiPlannerCouponPolicy, isAiPlannerProduct } from './_shared/ai-planner-policy.js';
 import { checkPlannerOrderInput, normalizePrepayInput, loadPrepayFoodIndex, prepaySnapshotFields, isPrepayCheckedProduct } from './_shared/prepay-coverage.js';
 import { acquireSlotLock, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
@@ -320,6 +321,13 @@ export default async function handler(req, res) {
       console.warn('[createPaypalOrder] closed day refused:', { productType, dateStart });
       res.writeHead(410, JSON_CORS);
       return res.end(JSON.stringify(_err('This tour does not run on that date. Please pick another day.', 'DATE_UNAVAILABLE')));
+    }
+
+    // 운영 달력에서 전체 마감한 날 — 투어와 차터 모두 팔지 않는다(디지털 상품은 날짜를 타지 않는다).
+    if (!isAiPlanner && await hasBlockedDay(initAdminDb('createPaypalOrder-day-blocks'), dateStart || body.bookingDate, dateEnd)) {
+      console.warn('[createPaypalOrder] blocked day refused:', { productType, dateStart, dateEnd });
+      res.writeHead(410, JSON_CORS);
+      return res.end(JSON.stringify(_err('We are not taking bookings for that date. Please pick another day.', 'DATE_UNAVAILABLE')));
     }
 
     // P314 (2026-05-30): sandbox e2e 토글. resolveIsSandbox 이중 가드 (VERCEL_ENV !==
