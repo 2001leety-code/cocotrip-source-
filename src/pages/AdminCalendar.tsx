@@ -229,6 +229,8 @@ const NEXT_STATUSES: Record<BookingStatus, { to: BookingStatus; label: string }[
  * 다시 연결되는 순간 그 사이에 되살린 예약에도 들어간다. 트랜잭션은 서버를 먼저 읽고, 연결이 없으면 실패한다.
  */
 class ChangedElsewhere extends Error {}
+// 화면에 나오는 값 전부를 견준다 (상태, 날짜, 기사, 메모, 금액). 화면에 안 쓰는 결제 원본은 뺀다.
+const shownAs = (item: Booking) => JSON.stringify(item, (key, value) => (key === 'rawCapturePayload' ? undefined : value));
 async function writeIfUnchanged(item: Booking, change: { adminStatus: BookingStatus } | 'delete') {
   const ref = doc(db, item.collectionName, item.id);
   await runTransaction(db, async (tx) => {
@@ -237,7 +239,7 @@ async function writeIfUnchanged(item: Booking, change: { adminStatus: BookingSta
     const now = item.collectionName === 'calendar_blocks'
       ? mapFirestoreToBlock(item.id, snap.data() as FirestoreBlock)
       : mapFirestoreToBooking(item.id, snap.data() as FirestoreBooking);
-    if (now.status !== item.status || now.date !== item.date) throw new ChangedElsewhere();
+    if (shownAs(now) !== shownAs(item)) throw new ChangedElsewhere();
     if (change === 'delete') tx.delete(ref);
     else tx.update(ref, { ...change, updatedAt: serverTimestamp() });
   });

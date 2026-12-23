@@ -43,6 +43,8 @@ describe('늦게 온 번역', () => {
     fireEvent.change(screen.getByDisplayValue('Exit 1'), { target: { value: 'Exit 3' } });
     await answer({ ko: '1번 출구', ja: '1番出口', zh: '1号出口' });
     expect(changes.at(-1)).toEqual({ ko: '', en: 'Exit 3', ja: '', zh: '' });
+    // 위쪽 'AI 번역' 은 한국어를 원문으로 쓴다. 고친 영어로 다시 번역하는 버튼을 가리켜야 한다.
+    expect(state.errors[0]).toContain('영어 칸 옆의 번역 버튼');
   });
 
   it('원문이 그대로면 번역을 넣는다', async () => {

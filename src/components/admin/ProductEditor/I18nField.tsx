@@ -139,7 +139,7 @@ function useAiTranslate(
       const now = latest.current.value;
       // 기다리는 동안 원문이 바뀌었으면 이 번역은 옛 글의 번역이다. 넣으면 손님 언어마다 다른 내용이 된다.
       if ((now[sourceLang] || '') !== sourceText) {
-        toast.error('번역하는 동안 원문이 바뀌어 번역을 넣지 않았습니다. AI 번역을 다시 눌러 주세요.');
+        toast.error(`번역하는 동안 원문이 바뀌어 번역을 넣지 않았습니다. ${LANG_NAMES[sourceLang]} 칸 옆의 번역 버튼을 다시 눌러 주세요.`);
         return;
       }
       const next = { ...now };

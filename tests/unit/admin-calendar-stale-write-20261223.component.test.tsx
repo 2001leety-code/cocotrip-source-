@@ -75,6 +75,15 @@ describe('캘린더에서 바꾸고 지우기', () => {
     expect(state.writes).toEqual([]);
   });
 
+  it('그 사이 기사가 정해진 예약도 옛 화면에서 지워지지 않는다', async () => {
+    state.server['bookings/A'] = booking({ adminStatus: 'pending' });
+    open();
+    state.server['bookings/A'] = booking({ adminStatus: 'pending', driverName: '가짜 기사', driverChatId: 7 });
+    press('일정 삭제');
+    await waitFor(() => expect(alerts).toHaveLength(1));
+    expect(state.writes).toEqual([]);
+  });
+
   it('연결이 끊긴 동안은 버튼이 잠기고 이유를 말한다', () => {
     state.server['bookings/A'] = booking({ adminStatus: 'cancelled' });
     open();
@@ -87,7 +96,7 @@ describe('캘린더에서 바꾸고 지우기', () => {
   });
 
   it('그대로인 예약과 막아 둔 날짜는 지금처럼 바뀌고 지워진다', async () => {
-    state.server['bookings/A'] = booking({});
+    state.server['bookings/A'] = booking({ driverName: '가짜 기사', rawCapturePayload: { a: 1 } });
     state.server['calendar_blocks/B'] = { date: '2027-02-03', reason: '차량 정비' };
     open();
     press('취소로 바꾸기');
