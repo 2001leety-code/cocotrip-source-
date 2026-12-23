@@ -40,6 +40,6 @@ export function OwnerNotificationSetup() {
 
   return <>
     <OwnerNotificationPanel key={adapter.key} adapter={adapter} language={language} />
-    {deviceTest && <OwnerDeviceTestPanel key={adapter.key} adapter={deviceTest} language={language} />}
+    {deviceTest && <OwnerDeviceTestPanel key={`device-test:${uid}`} adapter={deviceTest} language={language} />}
   </>;
 }

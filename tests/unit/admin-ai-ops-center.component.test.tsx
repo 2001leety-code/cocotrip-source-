@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-rou
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AdminAiOpsCenter, { type OpsCenterData } from '@/pages/AdminAiOpsCenter';
 import { adminAiOpsCopy } from '@/lib/adminAiOpsCopy';
+import { clearOpsCache } from '@/lib/adminOpsCache';
 import type { Language } from '@/i18n';
 
 void React;
@@ -139,6 +140,7 @@ function renderStrictPage(opts: { previewData?: OpsCenterData }) {
 
 beforeEach(() => {
   cleanup();
+  clearOpsCache();
   authUser.getIdToken.mockClear();
   languageChange.mockClear();
   vi.restoreAllMocks();
@@ -296,7 +298,7 @@ describe('AdminAiOpsCenter 헤더 접근성', () => {
     renderPage({ previewData: makeOpsData() });
     const refreshButton = screen.getByRole('button', { name: '새로고침' });
     expect(refreshButton).toHaveAttribute('aria-label', '새로고침');
-    expect(refreshButton).toHaveClass('min-h-[44px]', 'min-w-[44px]');
+    expect(refreshButton).toHaveClass('h-11', 'min-w-[44px]');
     // jsdom은 미디어쿼리 실제 너비를 재지 않으므로 브라우저 390px 검증을 대신하지 않는다.
   });
 });
@@ -389,7 +391,7 @@ describe('AdminAiOpsCenter 누락 없는 목록 더보기', () => {
 
   it('23개 긴급업무를 10개씩 펼쳐 마지막 3개까지 읽을 수 있다', () => {
     renderPage({ previewData: makeOpsData({ workItems: makeWorkItems(23) }) });
-    const queue = screen.getByRole('region', { name: '지금 해야 할 일' });
+    const queue = screen.getByRole('region', { name: '지금 할 일' });
     expect(within(queue).getAllByRole('link')).toHaveLength(10);
     expect(within(queue).queryByText('가짜 확인 업무 11')).not.toBeInTheDocument();
 
@@ -410,7 +412,7 @@ describe('AdminAiOpsCenter 누락 없는 목록 더보기', () => {
   it('65개 예약을 30개씩 펼쳐 마지막 5개와 원본 링크까지 표시한다', () => {
     const reservations = Array.from({ length: 65 }, (_, index) => makeReservation(0, `item-${index + 1}`));
     renderPage({ previewData: makeOpsData({ reservations }) });
-    const panel = screen.getByRole('region', { name: '통합 예약 흐름' });
+    const panel = screen.getByRole('region', { name: '예약' });
     expect(within(panel).getAllByRole('link')).toHaveLength(30);
     fireEvent.click(within(panel).getByRole('button', { name: '예약 30건 더 보기' }));
     expect(within(panel).getAllByRole('link')).toHaveLength(60);
@@ -427,7 +429,7 @@ describe('AdminAiOpsCenter 누락 없는 목록 더보기', () => {
 
   it('예약 행은 고정 폭 4열 대신 이름·날짜 두 칸과 상태 다음 줄 구조를 유지한다', () => {
     renderPage({ previewData: makeOpsData({ reservations: [makeReservation(0, 'layout')] }) });
-    const panel = screen.getByRole('region', { name: '통합 예약 흐름' });
+    const panel = screen.getByRole('region', { name: '예약' });
     const row = within(panel).getByRole('link', { name: /가짜 예약 layout/ });
     expect(row).toHaveClass('grid-cols-[minmax(0,1fr)_auto]');
     expect(row.className).not.toMatch(/minmax\((?:120|160)px/);
@@ -439,9 +441,9 @@ describe('AdminAiOpsCenter 누락 없는 목록 더보기', () => {
 
   it('빈 목록에는 가짜 행이나 더보기 버튼을 만들지 않는다', () => {
     renderPage({ previewData: makeOpsData() });
-    const queue = screen.getByRole('region', { name: '지금 해야 할 일' });
-    const panel = screen.getByRole('region', { name: '통합 예약 흐름' });
-    expect(within(queue).getByText('지금 급한 업무가 없습니다')).toBeInTheDocument();
+    const queue = screen.getByRole('region', { name: '지금 할 일' });
+    const panel = screen.getByRole('region', { name: '예약' });
+    expect(within(queue).getByText('지금 할 일이 없습니다')).toBeInTheDocument();
     expect(within(panel).getByText('선택한 기간에 표시할 예약이 없습니다.')).toBeInTheDocument();
     for (const section of [queue, panel]) {
       expect(within(section).queryByRole('link')).not.toBeInTheDocument();
@@ -458,7 +460,7 @@ describe('AdminAiOpsCenter 기간 경계와 복귀', () => {
   it('오늘은 한국 자정부터 다음 자정 직전까지이고 오늘 + 7일은 기존 8일 범위를 보존한다', () => {
     const reservations = [makeReservation(-1), makeReservation(0), makeReservation(1), makeReservation(7), makeReservation(8)];
     renderPage({ previewData: makeOpsData({ reservations }) });
-    const panel = screen.getByRole('region', { name: '통합 예약 흐름' });
+    const panel = screen.getByRole('region', { name: '예약' });
     expect(within(panel).getByRole('button', { name: '오늘 + 7일' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(panel).getAllByRole('link')).toHaveLength(3);
     expect(within(panel).getByText('가짜 예약 day-7')).toBeInTheDocument();
@@ -635,7 +637,7 @@ describe('AdminAiOpsCenter 화면 언어와 미리보기 자료 교체', () => {
     const data = makeOpsData({ workItems: [emailWork, unrelatedWork] });
     const original = JSON.stringify(data);
     renderPage({ previewData: data });
-    fireEvent.click(screen.getByText('앱 설치 및 설정'));
+    fireEvent.click(screen.getByText('알림과 앱 설정'));
     fireEvent.change(screen.getByRole('combobox', { name: '화면 언어' }), { target: { value: language } });
 
     const copy = adminAiOpsCopy[language];
@@ -687,7 +689,7 @@ describe('AdminAiOpsCenter 화면 언어와 미리보기 자료 교체', () => {
     const data = makeOpsData({ automation: [emailRetry, unrelated] });
     const original = JSON.stringify(data);
     renderPage({ previewData: data });
-    fireEvent.click(screen.getByText('앱 설치 및 설정'));
+    fireEvent.click(screen.getByText('알림과 앱 설정'));
     fireEvent.change(screen.getByRole('combobox', { name: '화면 언어' }), { target: { value: language } });
 
     const copy = adminAiOpsCopy[language];
@@ -711,12 +713,12 @@ describe('AdminAiOpsCenter 화면 언어와 미리보기 자료 교체', () => {
 
   it.each([
     { language: 'en', title: 'AI Operations Center', refresh: 'Refresh', workTitle: 'Tasks to handle now', languageLabel: 'Screen language' },
-    { language: 'ja', title: 'AI運営センター', refresh: '再読み込み', workTitle: '今すぐ対応する業務', languageLabel: '表示言語' },
+    { language: 'ja', title: 'AI運営センター', refresh: '更新', workTitle: '今すぐ対応する業務', languageLabel: '表示言語' },
     { language: 'zh', title: 'AI运营中心', refresh: '刷新', workTitle: '现在需要处理的事项', languageLabel: '界面语言' },
   ] as const)('설정에서 $language 선택 시 같은 화면의 제목·버튼·업무 영역이 바뀐다', async ({ language, title, refresh, workTitle, languageLabel }) => {
     renderPage({ previewData: makeOpsData() });
     expect(screen.getByRole('heading', { name: 'AI 운영센터' })).toBeInTheDocument();
-    fireEvent.click(screen.getByText('앱 설치 및 설정'));
+    fireEvent.click(screen.getByText('알림과 앱 설정'));
     const select = screen.getByRole('combobox', { name: '화면 언어' });
     expect(within(select).getAllByRole('option')).toHaveLength(4);
     fireEvent.change(select, { target: { value: language } });

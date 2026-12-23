@@ -1,19 +1,24 @@
 import { useState, useEffect, useMemo } from 'react';
-import { ChevronLeft, ChevronRight, AlertTriangle, Clock, User, Loader2 } from 'lucide-react';
-import { collection, query, where, onSnapshot, getDocs } from 'firebase/firestore';
+import { Link } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, AlertTriangle, User, Loader2 } from 'lucide-react';
+import { collection, query, where, getDocs } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { concertVanDriverLines, concertVanName } from '@/lib/concertVanAdmin';
+import { kstDatePlusDays } from '@/lib/bookingDateChange';
+import { adminErrorText } from '@/lib/adminErrorText';
+import { prettyProductLabel } from '@/lib/productLabel';
+import { assignLanes, bookingRange, clockLabel, type ScheduleBooking } from '@/lib/dispatchSchedule';
+import { StaleNote } from '@/components/admin/StaleNote';
+import { watchFresh, type LiveState } from '@/lib/watchFresh';
 
 interface DispatchEntry {
   id: string;
   driver: string;
   vehicle: string;
-  bookingId: string;
   tourName: string;
-  startTime: number;
-  endTime: number;
-  timeText?: string;
-  status: 'driving' | 'standby' | 'break' | 'off';
+  start: number;
+  end: number;
+  timeText: string;
   customer: string;
   pax: number;
 }
@@ -25,8 +30,7 @@ interface DriverDoc {
   active?: boolean;
 }
 
-interface BookingDoc {
-  productType?: string;
+interface BookingDoc extends ScheduleBooking {
   payerName?: string;
   /** 2026-12-11: 예약자(폼) 여권 영문 이름 — 기사가 여권 이름을 본다(운영자 결정 d). */
   bookerName?: string;
@@ -36,32 +40,7 @@ interface BookingDoc {
   vehicleType?: string;
   status?: string;
   adminStatus?: string;
-  tourTime?: string;
-  pickupTime?: string;
   concertVan?: Record<string, string>;
-}
-
-const HOURS = Array.from({ length: 17 }, (_, i) => i + 6); // 06:00 ~ 22:00
-
-const STATUS_STYLE: Record<string, { bg: string; label: string }> = {
-  driving: { bg: 'bg-emerald-500', label: '운행 중' },
-  standby: { bg: 'bg-yellow-500', label: '대기' },
-  break: { bg: 'bg-gray-500', label: '휴식' },
-  off: { bg: 'bg-red-500/40', label: '휴무' },
-};
-
-// productType으로 운행 시간대 추정 (예약 schema에 startHour 없는 경우)
-function inferTimeRange({ productType = '', tourTime }: BookingDoc): { start: number; end: number } {
-  if (!productType) return { start: 9, end: 18 };
-  // 공연 전용 밴: 시작은 예약에 적힌 호텔 픽업(왕복) 또는 공연 시작(귀가만)부터, 끝은 화면 끝(공연 뒤 귀가)까지 — 겹침 검사가 저녁을 비었다고 보지 않게.
-  if (concertVanName(productType)) return { start: Math.min(22, Math.max(6, Number((tourTime || '18').slice(0, 2)) || 18)), end: 23 };
-  if (productType.startsWith('airport')) return { start: 9, end: 11 };
-  if (productType.startsWith('kpop')) return { start: 18, end: 22 };
-  if (productType.startsWith('ai_planner')) return { start: 9, end: 21 };
-  if (['charter_ski', 'charter_yongpyong', 'charter_high1', 'charter_vivaldi'].includes(productType)) return { start: 7, end: 19 };
-  if (productType.startsWith('charter')) return { start: 9, end: 18 };
-  if (productType.startsWith('combo')) return { start: 8, end: 18 };
-  return { start: 9, end: 18 };
 }
 
 function detectConflicts(entries: DispatchEntry[]) {
@@ -69,7 +48,8 @@ function detectConflicts(entries: DispatchEntry[]) {
   for (let i = 0; i < entries.length; i++) {
     for (let j = i + 1; j < entries.length; j++) {
       const a = entries[i], b = entries[j];
-      if (a.vehicle === b.vehicle && a.vehicle !== '-' && a.startTime < b.endTime && b.startTime < a.endTime) {
+      const sameCar = a.vehicle === b.vehicle && a.vehicle !== '-';
+      if ((sameCar || a.driver === b.driver) && a.start < b.end && b.start < a.end) {
         conflicts.add(a.id);
         conflicts.add(b.id);
       }
@@ -86,19 +66,19 @@ function isCancelled(b: BookingDoc): boolean {
 export default function DispatchTimeline() {
   const [dateOffset, setDateOffset] = useState(0);
   const [drivers, setDrivers] = useState<DriverDoc[]>([]);
-  const [bookings, setBookings] = useState<Array<BookingDoc & { id: string }>>([]);
-  const [loadedDate, setLoadedDate] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // 어느 날짜의 예약인지 함께 둔다. 날짜를 넘겼을 때 앞 날짜 막대가 새 날짜 아래에 남지 않게 한다.
+  const [loaded, setLoaded] = useState<{ date: string; list: Array<BookingDoc & { id: string }>; error: string | null }>({ date: '', list: [], error: null });
+  const [live, setLive] = useState<LiveState>('checking');
+  const [driversError, setDriversError] = useState<string | null>(null);
+  const [driversLoaded, setDriversLoaded] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const today = new Date();
-  today.setDate(today.getDate() + dateOffset);
-  const dateStr = today.toISOString().split('T')[0];
-  const [requestedDate, setRequestedDate] = useState(dateStr);
-  if (requestedDate !== dateStr) {
-    setRequestedDate(dateStr);
-    setLoadedDate(null);
-  }
-  const loading = loadedDate !== dateStr;
+  // 한국 날짜 기준 (UTC 로 자르면 아침 9시 전에 어제 배차가 보인다)
+  const dateStr = kstDatePlusDays(dateOffset);
+  const loading = loaded.date !== dateStr;
+  const bookings = useMemo(() => (loaded.date === dateStr ? loaded.list : []), [loaded, dateStr]);
+  const error = (loading ? null : loaded.error) || driversError;
+  const changeDate = (step: number) => { setDateOffset((d) => d + step); setLoaded({ date: '', list: [], error: null }); setSelectedId(null); };
 
   // 기사 목록은 거의 안 바뀌므로 1회 fetch
   useEffect(() => {
@@ -110,172 +90,189 @@ export default function DispatchTimeline() {
           list.push({ chatId: d.id, ...data });
         });
         setDrivers(list.filter((d) => d.active !== false));
+        setDriversLoaded(true);
       })
       .catch((err) => {
         console.error('[DispatchTimeline] drivers load error:', err);
-        setError(err.message);
+        setDriversError(adminErrorText(err));
       });
   }, []);
 
   // 선택 날짜의 예약 실시간 구독
   useEffect(() => {
     const q = query(collection(db, 'bookings'), where('tourDate', '==', dateStr));
-    const unsub = onSnapshot(
+    const unsub = watchFresh(
       q,
       (snap) => {
         const list: Array<BookingDoc & { id: string }> = [];
         snap.forEach((d) => list.push({ id: d.id, ...(d.data() as BookingDoc) }));
-        setBookings(list.filter((b) => !isCancelled(b)));
-        setLoadedDate(dateStr);
+        setLoaded({ date: dateStr, list: list.filter((b) => !isCancelled(b)), error: null });
       },
+      setLive,
       (err) => {
         console.error('[DispatchTimeline] bookings listen error:', err);
-        setError(err.message);
-        setLoadedDate(dateStr);
+        setLoaded({ date: dateStr, list: [], error: adminErrorText(err) });
       },
     );
     return () => unsub();
   }, [dateStr]);
 
-  const grouped = useMemo(() => {
-    return drivers.map((d) => {
-      const driverBookings = bookings.filter((b) => b.driver === d.name);
-      const entries: DispatchEntry[] = driverBookings.map((b) => {
-        const range = inferTimeRange(b);
-        return {
+  const { rows, toCheck } = useMemo(() => {
+    const toCheck: { id: string; reason: string; text: string }[] = [];
+    const name = (b: BookingDoc) => concertVanName(b.productType) || prettyProductLabel(b.productType || '예약', 'ko');
+    const customer = (b: BookingDoc) => b.bookerName || b.payerName || '-';
+    const note = (b: BookingDoc & { id: string }, reason: string) => toCheck.push({ id: b.id, reason, text: `${name(b)} · ${customer(b)} ${b.paxCount || 0}명` });
+    const known = new Set(drivers.map((d) => d.name));
+    for (const b of bookings) {
+      if (!b.driver) note(b, '기사 미배정');
+      else if (driversError) note(b, `기사 ${b.driver}`);
+      else if (driversLoaded && !known.has(b.driver)) note(b, `기사 목록에 없는 이름: ${b.driver}`);
+    }
+    const rows = drivers.map((d) => {
+      const own = bookings.filter((b) => b.driver === d.name);
+      const entries: DispatchEntry[] = [];
+      for (const b of own) {
+        const range = bookingRange(b);
+        if (!range) { note(b, `픽업 시각 없음 · ${d.name}`); continue; }
+        entries.push({
           id: b.id,
           driver: d.name,
           vehicle: b.vehicleType || d.vehicle || '-',
-          bookingId: b.id,
-          tourName: concertVanName(b.productType) || b.productType || '예약',
-          startTime: range.start,
-          endTime: range.end,
-          timeText: concertVanDriverLines(b)[0], // 공연 전용 밴: "호텔 픽업: …" 또는 "공연 시작: …" — 귀가만의 시각이 픽업으로 읽히지 않게
-          status: 'driving',
-          customer: b.bookerName || b.payerName || '-',
+          tourName: name(b),
+          start: range.start,
+          end: range.end,
+          // 공연 전용 밴: "호텔 픽업: …" 또는 "공연 시작: …". 귀가만의 시각이 픽업으로 읽히지 않게.
+          timeText: concertVanDriverLines(b)[0] || (range.estimated ? '시각 미정 (보통 시간대로 표시)' : `${clockLabel(range.start)} 픽업`),
+          customer: customer(b),
           pax: b.paxCount || 0,
-        };
-      });
-      // 배정된 예약이 없으면 standby 행 1개 표시
-      if (entries.length === 0) {
-        entries.push({
-          id: `${d.chatId}-empty`,
-          driver: d.name,
-          vehicle: d.vehicle || '-',
-          bookingId: '-',
-          tourName: '대기',
-          startTime: 6,
-          endTime: 22,
-          status: 'standby',
-          customer: '-',
-          pax: 0,
         });
       }
-      return { driver: d.name, vehicle: d.vehicle, entries };
+      const lanes = assignLanes(entries);
+      return { key: d.chatId, driver: d.name, vehicle: d.vehicle, count: own.length, entries, lanes, laneCount: Math.max(1, ...lanes.map((lane) => lane + 1)) };
     });
-  }, [drivers, bookings]);
+    return { rows, toCheck };
+  }, [drivers, bookings, driversLoaded, driversError]);
 
-  const allEntries = useMemo(
-    () => grouped.flatMap((g) => g.entries.filter((e) => e.bookingId !== '-')),
-    [grouped],
-  );
+  const allEntries = useMemo(() => rows.flatMap((row) => row.entries), [rows]);
   const conflicts = useMemo(() => detectConflicts(allEntries), [allEntries]);
+  const selected = allEntries.find((entry) => entry.id === selectedId) || null;
+  // 새벽·심야 운행이 있으면 시간표를 그만큼 늘린다.
+  const firstHour = Math.min(6, ...allEntries.map((entry) => Math.floor(entry.start)));
+  const lastHour = Math.max(23, ...allEntries.map((entry) => Math.ceil(entry.end)));
+  const hours = Array.from({ length: lastHour - firstHour }, (_, i) => firstHour + i);
+  const position = (hour: number) => ((hour - firstHour) / (lastHour - firstHour)) * 100;
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3 bg-[#12131C] border border-gray-800 rounded-xl p-2">
-          <button onClick={() => setDateOffset((d) => d - 1)} className="p-1.5 hover:bg-gray-800 rounded-lg transition-colors"><ChevronLeft className="w-4 h-4" /></button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-3 bg-[#181b22] border border-white/[0.08] rounded-xl p-2">
+          <button onClick={() => changeDate(-1)} aria-label="전날" className="flex h-11 w-11 items-center justify-center hover:bg-gray-800 rounded-lg transition-colors"><ChevronLeft className="w-4 h-4" /></button>
           <span className="text-sm font-semibold min-w-[100px] text-center flex items-center gap-1.5 justify-center">
             {dateStr}
-            {loading && <Loader2 className="w-3.5 h-3.5 animate-spin text-gray-500" />}
+            {loading && <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" />}
           </span>
-          <button onClick={() => setDateOffset((d) => d + 1)} className="p-1.5 hover:bg-gray-800 rounded-lg transition-colors"><ChevronRight className="w-4 h-4" /></button>
+          <button onClick={() => changeDate(1)} aria-label="다음 날" className="flex h-11 w-11 items-center justify-center hover:bg-gray-800 rounded-lg transition-colors"><ChevronRight className="w-4 h-4" /></button>
         </div>
         {conflicts.size > 0 && (
           <div className="flex items-center gap-2 text-red-400 text-sm font-medium bg-red-500/10 border border-red-500/20 px-3 py-1.5 rounded-lg">
-            <AlertTriangle className="w-4 h-4" /> 차량 충돌 {conflicts.size / 2}건 감지
+            <AlertTriangle className="w-4 h-4" /> 시간이 겹친 예약 {conflicts.size}건
           </div>
         )}
       </div>
 
       {error && (
         <div className="bg-red-500/10 border border-red-500/30 text-red-300 text-sm px-3 py-2 rounded-lg">
-          ⚠ {error}
+          {error}
         </div>
       )}
 
-      {drivers.length === 0 && !loading && (
-        <div className="bg-[#12131C] border border-gray-800 rounded-xl p-8 text-center text-gray-400 text-sm">
+      <StaleNote state={error ? 'failed' : live} hasOld={!loading} />
+
+      {drivers.length === 0 && driversLoaded && (
+        <div className="bg-[#181b22] border border-white/[0.08] rounded-xl p-8 text-center text-gray-400 text-sm">
           등록된 기사가 없습니다.<br />
           텔레그램 관리자봇에서 <code className="bg-gray-800 px-1.5 py-0.5 rounded">/drivers</code> 입력해 등록 가이드를 확인하세요.
         </div>
       )}
 
-      <div className="flex gap-4 text-xs text-gray-400">
-        {Object.entries(STATUS_STYLE).map(([k, v]) => (
-          <div key={k} className="flex items-center gap-1.5">
-            <span className={`w-2.5 h-2.5 rounded-full ${v.bg}`} /> {v.label}
-          </div>
-        ))}
-      </div>
+      {toCheck.length > 0 && (
+        <section aria-label="따로 확인할 예약" className="rounded-xl border border-amber-300/25 bg-amber-300/[0.06] px-3 py-2">
+          <h3 className="text-sm font-semibold text-amber-100">시간표에 넣지 못한 예약 {toCheck.length}건</h3>
+          <ul className="divide-y divide-white/[0.08]">
+            {toCheck.map((item) => (
+              <li key={item.id}>
+                <Link to={`/admin/calendar?date=${dateStr}`} className="block min-h-[44px] py-2 text-[13px] leading-5 text-slate-200">
+                  <span className="block font-semibold">{item.reason}</span>
+                  <span className="block text-slate-300">{item.text}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
-      <div className="bg-[#12131C] border border-gray-800 rounded-2xl overflow-hidden shadow-xl">
-        <div className="flex border-b border-gray-800">
-          <div className="w-[140px] shrink-0 p-3 bg-[#1a1b26] text-xs text-gray-400 font-medium border-r border-gray-800">기사 / 차량</div>
+      {drivers.length > 0 && <div className="bg-[#181b22] border border-white/[0.08] overflow-x-auto rounded-xl [&>*]:min-w-[960px]">
+        <div className="flex border-b border-white/[0.08]">
+          <div className="sticky left-0 z-20 w-[112px] shrink-0 bg-[#181b22] p-3 text-xs text-gray-400 font-medium border-r border-white/[0.08]">기사 / 차량</div>
           <div className="flex-1 flex">
-            {HOURS.map((h) => (
-              <div key={h} className="flex-1 text-center text-[10px] text-gray-500 py-2 border-r border-gray-800/50 bg-[#1a1b26]">
-                {String(h).padStart(2, '0')}:00
+            {hours.map((h) => (
+              <div key={h} className="flex-1 whitespace-nowrap text-center text-xs text-slate-400 py-2 border-r border-white/[0.06] bg-[#181b22]">
+                {h}시
               </div>
             ))}
           </div>
         </div>
 
-        {grouped.map(({ driver, vehicle, entries }) => (
-          <div key={driver} className="flex border-b border-gray-800/50 hover:bg-gray-800/20 transition-colors">
-            <div className="w-[140px] shrink-0 p-3 border-r border-gray-800 flex flex-col justify-center">
+        {rows.map(({ key, driver, vehicle, count, entries, lanes, laneCount }) => (
+          <div key={key} className="flex border-b border-white/[0.06]">
+            <div className="sticky left-0 z-20 flex w-[112px] shrink-0 flex-col justify-center border-r border-white/[0.08] bg-[#181b22] p-3">
               <div className="flex items-center gap-1.5">
-                <User className="w-3.5 h-3.5 text-gray-500" />
+                <User className="w-3.5 h-3.5 text-slate-400" />
                 <span className="text-sm font-medium text-gray-200">{driver}</span>
               </div>
               {vehicle && vehicle !== '-' && (
-                <span className="text-[10px] text-gray-500 mt-0.5 ml-5">{vehicle}</span>
+                <span className="text-xs text-slate-400 mt-0.5 ml-5">{vehicle}</span>
               )}
             </div>
-            <div className="flex-1 relative h-[52px]">
+            <div className="flex-1 relative" style={{ height: `${laneCount * 48 + 8}px` }}>
               <div className="absolute inset-0 flex">
-                {HOURS.map((h) => (
-                  <div key={h} className="flex-1 border-r border-gray-800/30" />
+                {hours.map((h) => (
+                  <div key={h} className="flex-1 border-r border-white/[0.04]" />
                 ))}
               </div>
-              {entries.map((entry) => {
-                const left = ((entry.startTime - 6) / 17) * 100;
-                const width = ((entry.endTime - entry.startTime) / 17) * 100;
+              {!loading && !loaded.error && count === 0 && <span className="absolute left-3 top-4 text-[13px] text-slate-400">배정 없음</span>}
+              {entries.map((entry, index) => {
                 const hasConflict = conflicts.has(entry.id);
                 return (
-                  <div
+                  <button
+                    type="button"
                     key={entry.id}
-                    className={`absolute top-2 h-8 rounded-md flex items-center px-2 text-[10px] font-medium text-white overflow-hidden cursor-default group ${STATUS_STYLE[entry.status].bg} ${hasConflict ? 'ring-2 ring-red-500 ring-offset-1 ring-offset-[#12131C]' : ''}`}
-                    style={{ left: `${left}%`, width: `${width}%`, minWidth: '40px' }}
-                    title={`${entry.tourName} (${entry.customer}, ${entry.pax}명)`}
+                    onClick={() => setSelectedId(entry.id === selectedId ? null : entry.id)}
+                    aria-pressed={entry.id === selectedId}
+                    className={`absolute flex h-11 items-center gap-1 overflow-hidden rounded-md px-2 text-left text-xs font-medium text-white ${hasConflict ? 'bg-rose-700' : 'bg-emerald-700'} ${entry.id === selectedId ? 'ring-2 ring-white' : ''}`}
+                    style={{ left: `${position(entry.start)}%`, width: `${position(entry.end) - position(entry.start)}%`, minWidth: '88px', top: `${lanes[index] * 48 + 6}px` }}
                   >
-                    <span className="truncate">{entry.tourName}</span>
-                    {hasConflict && <AlertTriangle className="w-3 h-3 ml-1 shrink-0 text-red-200" />}
-                    <div className="absolute bottom-full left-0 mb-1 bg-gray-900 border border-gray-700 rounded-lg p-2 text-xs text-gray-200 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-30 shadow-xl">
-                      <div className="font-bold text-white mb-1">{entry.tourName}</div>
-                      <div>{entry.customer} ({entry.pax}명)</div>
-                      <div className="flex items-center gap-1 mt-0.5"><Clock className="w-3 h-3" />{entry.timeText || `${entry.startTime}:00 ~ ${entry.endTime}:00`}</div>
-                      <div className="text-gray-400">{entry.vehicle} | {entry.bookingId}</div>
-                      {hasConflict && <div className="text-red-400 mt-1 font-bold">차량 충돌 발생</div>}
-                    </div>
-                  </div>
+                    {hasConflict && <AlertTriangle className="h-3 w-3 shrink-0" aria-label="시간 겹침" />}
+                    <span className="line-clamp-2 leading-4">{entry.tourName}</span>
+                  </button>
                 );
               })}
             </div>
           </div>
         ))}
-      </div>
+      </div>}
+
+      {selected ? (
+        <div role="status" className="rounded-xl border border-white/[0.12] bg-[#181b22] p-3 text-sm leading-6 text-slate-200">
+          <p className="font-bold text-white">{selected.tourName}</p>
+          <p>{selected.timeText}</p>
+          <p>{selected.customer} {selected.pax}명 · {selected.vehicle}</p>
+          {conflicts.has(selected.id) && <p className="font-semibold text-rose-200">같은 기사나 차량의 다른 예약과 시간이 겹칩니다.</p>}
+          <Link to={`/admin/calendar?date=${dateStr}`} className="inline-flex min-h-[44px] items-center font-semibold text-violet-200">캘린더에서 열기</Link>
+        </div>
+      ) : allEntries.length > 0 ? (
+        <p className="text-[13px] text-slate-400">막대를 누르면 손님과 시각이 보입니다.</p>
+      ) : null}
     </div>
   );
 }
