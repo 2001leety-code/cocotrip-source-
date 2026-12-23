@@ -2073,10 +2073,6 @@
       "hidden": "Hidden",
       "deleted": "Deleted"
     },
-    "quickLinks": {
-      "moderationTitle": "Review Moderation",
-      "moderationDesc": "Manage reported reviews · Keep / Hide / Delete"
-    },
     "bookings": {
       "title": "Bookings",
       "count": "{n}",
@@ -2095,19 +2091,20 @@
       "submit": "Create Tour",
       "submitting": "Creating..."
     },
-    "intentClassifierTitle": "🧭 Intent Classifier Monitoring",
+    "intentClassifierTitle": "Edit request sorting",
     "intentDistribution": "Intent Distribution",
     "llmFallbackRate": "LLM Fallback Rate",
     "mutatorFailureRate": "Mutator Failure Rate",
     "trainingDataSuggestion": "Training data suggestions (add rule keywords)",
     "reviews": {
       "title": "Review Moderation",
+      "confirmDelete": "Delete the review by {name}?\n“{text}”\n\nThis cannot be undone. Use Hide to only take it off the site.",
       "refresh": "Refresh",
       "itemCount": "{n}",
       "filters": {
-        "reported": "🚩 Reported",
-        "hidden": "👁️ Hidden",
-        "all": "📋 All"
+        "reported": "Reported",
+        "hidden": "Hidden",
+        "all": "All"
       },
       "emptyReported": "No reported reviews",
       "emptyHidden": "No hidden reviews",
@@ -2122,7 +2119,8 @@
       "metaAuthor": "Author UID: {id}...",
       "viewPlan": "View Plan",
       "actions": {
-        "keep": "Keep",
+        "keep": "No problem",
+        "restore": "Show again",
         "hide": "Hide",
         "delete": "Delete"
       },
@@ -2518,110 +2516,6 @@
     "continue": "Continue",
     "restart": "Start over"
   },
-  "adminZoneCourses": {
-    "title": "Zone Course Management",
-    "subtitle": "AI planner day-blocks — operator-verified zone courses",
-    "empty": "No zone courses registered.",
-    "addNew": "Create New Course",
-    "publish": "Publish",
-    "rebuildTransit": "Rebuild Transit",
-    "trendHints": "Trend Hints",
-    "painpoints": "Painpoints",
-    "tabs": {
-      "basic": "Basic",
-      "stops": "Stops",
-      "transit": "Transit Matrix",
-      "bestfor": "Best / Unsuitable",
-      "dietary": "Dietary",
-      "booking": "Booking",
-      "trend": "Trend Hints",
-      "painpoints": "Painpoints",
-      "meta": "Meta·QA",
-      "trekkingMeta": "Trekking Meta",
-      "runningMeta": "Running Meta"
-    }
-  },
-  "adminZoneCoursesTrekkingMeta": {
-    "title": "Trekking Meta",
-    "subtitle": "Required when block_type === 'trekking'. Distance / difficulty / trailhead used for user matching + safety guidance.",
-    "totalDistanceKm": "Total Distance (km)",
-    "elevationGainM": "Elevation Gain (m)",
-    "estimatedDurationMin": "Estimated Duration (min)",
-    "startingElevationM": "Starting Elevation (m)",
-    "highestPointM": "Highest Point (m)",
-    "trailheadAccessSubway": "Subway Access",
-    "trailheadAccessBus": "Bus Access",
-    "trailheadAccessTaxi": "Taxi from city center (KRW)",
-    "trailheadAccessParking": "Parking Available",
-    "seasonsRecommended": "Recommended Seasons (optional)"
-  },
-  "adminZoneCoursesRunningMeta": {
-    "title": "Running Meta",
-    "subtitle": "Required when block_type === 'running_route'. Distance / surface / difficulty / time-of-day used for user matching + safety guidance.",
-    "totalKm": "Total Distance (km)",
-    "elevationGainM": "Elevation Gain (m)",
-    "easyPace": "Easy Pace (min/km)",
-    "tempoPace": "Tempo Pace (min/km)",
-    "recommendedTime": "Recommended Times",
-    "removePace": "Remove Pace"
-  },
-  "adminTrekkingDifficulty": {
-    "easy": "Easy (flat / short — 1-2h, elevation under 200m)",
-    "moderate": "Moderate (typical hike — 3-4h, 200-500m elevation)",
-    "hard": "Hard (5h+, 500m+ elevation)",
-    "expert": "Expert (rock / winter / long course)"
-  },
-  "adminTrailType": {
-    "forest": "Forest",
-    "ridge": "Ridge",
-    "coastal": "Coastal",
-    "urban": "Urban",
-    "mountain": "Mountain"
-  },
-  "adminRecommendedGear": {
-    "label": "Recommended Gear (recommended_gear)",
-    "hint": "Pre-hike preparation guidance for the user. snake_case English (UI translates to 4 langs).",
-    "addCustom": "Add Custom",
-    "empty": "None"
-  },
-  "adminHazards": {
-    "label": "Hazards",
-    "hint": "Safety warnings — block matching for at-risk users + prominently shown in plan prompt.",
-    "addCustom": "Add Custom",
-    "empty": "None"
-  },
-  "adminTrailheadAddress": {
-    "label": "Trailhead Address",
-    "placeholder": "264 Uidong, Gangbuk-gu, Seoul (Doseonsa entrance)",
-    "hint": "Naver Geocoding input. May differ from the first stop's address (e.g., entry gate)."
-  },
-  "adminRunningSurface": {
-    "label": "Surface Type",
-    "asphalt": "Asphalt — road / park walkway",
-    "dirt": "Dirt — riverside walkway / dirt trail",
-    "mixed": "Mixed — asphalt + dirt + sidewalk",
-    "track": "Track — school / official athletics track"
-  },
-  "adminLoopType": {
-    "label": "Course Shape",
-    "loop": "Loop — start = end, no repeated path",
-    "outAndBack": "Out & Back — turnaround then return",
-    "pointToPoint": "Point to Point — start != end"
-  },
-  "adminLightingQuality": {
-    "label": "Night Lighting Quality",
-    "wellLit": "Well-lit — night-safe / sufficient lamps",
-    "partial": "Partial — dark stretches / caution at dusk-night",
-    "dark": "Dark — not recommended at night, dawn/day only"
-  },
-  "adminWaterStations": {
-    "label": "Water Refill Points",
-    "hint": "Fountains + cafes combined."
-  },
-  "adminPaceTarget": {
-    "label": "Pace Target (optional)",
-    "hint": "Operator-suggested values for level labeling. Leave blank to use the runner's own pace."
-  },
   "bookingManage": {
     "bmTitle": "Manage your booking",
     "bmLoading": "Loading your booking…",
@@ -2665,12 +2559,16 @@
     "bdcNotePolicy": "Free cancellation will follow the new date (up to 24 hours before the new tour start).",
     "bdcNoteDeadline": "Date changes are possible until 24 hours before the tour.",
     "bdcSubmit": "Change date",
+    "bdcNewStart": "On the new date the tour starts at {time}. If that works for you, press the button once more. Nothing has changed yet.",
+    "bdcSubmitNewStart": "Change to {time} start",
     "bdcSubmitting": "Changing…",
     "bdcErrSlotFull": "That date is full for your time slot. Please pick another date.",
     "bdcErrDateUnavailable": "That date is not available. Please pick another date.",
     "bdcErrTooSoon": "The new date must be more than 24 hours away.",
+    "bdcErrTooSoonAt": "On the new date the tour starts at {time}, which is less than 24 hours from now. Please pick a later date.",
     "bdcErrTooFar": "Please pick a date within the next 365 days.",
     "bdcErrNoSeatRecord": "We cannot move this booking online. Please contact us and we will change it for you.",
+    "bdcCancelByContact": "This booking cannot be cancelled online. Please contact us and we will cancel or change it for you.",
     "bdcErrWindowClosed": "Changes are no longer possible — the tour is less than 24 hours away.",
     "bdcErrLinkUnavailable": "The date change is temporarily unavailable. Please try again later or contact us.",
     "bdcErrChanged": "This booking changed in the meantime. Please reload to see the latest status.",

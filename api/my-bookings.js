@@ -17,7 +17,12 @@ import { verifyUserToken } from './_shared/user-auth.js';
 import { bookingShowsReconciliation } from './_shared/pricing.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { isNoRideBooking } from './_shared/booking-details.js';
+import { refundStartTime } from './_shared/refund-start-time.js';
 import { isConcertVanProduct } from './_shared/concert-van.js';
+import { emailRanges, isMemberBooking } from './_shared/booking-access.js';
+import { kstDatePlusDays } from './_shared/calendar-date.js';
+import { canMoveSeat, orderSlotBindingState, seatDayRef, withConfirmedSeat } from './_shared/slot-capacity.js';
+import { seatlessTourRef, withTourSeats } from './_shared/tour-closure.js';
 import { isCartChildBooking, loadOwnedCartBookings } from './_shared/owned-cart-bookings.js';
 
 export const config = { runtime: 'nodejs' };
@@ -36,6 +41,36 @@ function getDb() {
   const db = initAdminDb('my-bookings');
   if (!db) throw new Error('Firestore unavailable — check FIREBASE_* env vars');
   return db;
+}
+
+const PAGE = 300;
+
+/** 몇 건이든 끝까지 읽는다. */
+async function readAll(query) {
+  const paged = query.limit(PAGE);
+  let page = await paged.get();
+  const docs = [...page.docs];
+  while (page.docs.length === PAGE) {
+    page = await paged.startAfter(page.docs[PAGE - 1]).get();
+    docs.push(...page.docs);
+  }
+  return docs;
+}
+
+/**
+ * 저장된 메일의 대소문자·빈칸이 로그인 메일과 다른 예약까지(PayPal 이 준 메일은 대문자가 아무 데나 있을 수 있다).
+ * 못 읽어도 나머지 목록은 뜬다.
+ */
+async function loadOtherSpellings(db, auth) {
+  if (auth.emailVerified !== true) return []; // 메일로 열리는 예약은 확인된 메일만
+  const read = (field, [from, before]) => readAll(db.collection('bookings').where(field, '>=', from).where(field, '<', before));
+  try {
+    const ranges = emailRanges(auth.email);
+    return (await Promise.all(['userEmail', 'payerEmail'].flatMap((field) => ranges.map((r) => read(field, r))))).flat();
+  } catch (e) {
+    console.warn('[my-bookings] other spellings lookup failed (non-fatal):', e && e.message);
+    return [];
+  }
 }
 
 export default async function handler(req, res) {
@@ -70,14 +105,20 @@ export default async function handler(req, res) {
     // 🔴 #13 (버그헌트 2026-06-19): 게스트 차터 결제(#972)는 userEmail='' + payerEmail=실이메일 저장
     //   → userEmail 쿼리만으론 게스트가 같은 이메일로 가입해도 조회 단절. payerEmail 폴백(단일필드
     //   인덱스, orderBy 없이) + dedup. 정상 userEmail 결과는 정렬 유지, 게스트분만 뒤에 추가.
-    const [snapByEmail, snapByPayer] = await Promise.all([
+    // 전화로 가입해 다른 메일의 PayPal 로 결제한 회원은 두 메일 조회 어디에도 안 걸린다 → 회원 번호로도 찾는다.
+    // 🔴 2026-12-23: 어느 조회로 찾았든 isMemberBooking 을 지난 것만 보인다(다른 회원의 픽업 주소·항공편이 결제자에게 보였다).
+    const [snapByEmail, snapByPayer, byUid, otherSpellings] = await Promise.all([
       db.collection('bookings').where('userEmail', '==', userEmail).orderBy('createdAt', 'desc').limit(50).get(),
       db.collection('bookings').where('payerEmail', '==', userEmail).limit(50).get(),
+      auth.uid ? readAll(db.collection('bookings').where('uid', '==', auth.uid)) : [],
+      loadOtherSpellings(db, auth),
     ]);
-    const _seenIds = new Set(snapByEmail.docs.map(d => d.id));
+    const _byId = new Map();
+    for (const d of [...snapByEmail.docs, ...snapByPayer.docs, ...otherSpellings, ...byUid]) {
+      if (!_byId.has(d.id) && isMemberBooking(d.data(), auth)) _byId.set(d.id, d);
+    }
     // 2026-12-16: cart 자식은 이메일 경로로 따로 들어오지 못한다 — 아래 ownerUid 경로로만 읽기 전용 표시.
-    const snap = { docs: [...snapByEmail.docs, ...snapByPayer.docs.filter(d => !_seenIds.has(d.id))]
-      .filter(d => !isCartChildBooking(d.data())) };
+    const snap = { docs: [..._byId.values()].filter(d => !isCartChildBooking(d.data())) };
 
     // 2026-12-16: 회원 cart 주문 자식 — 검증된 uid 의 cart_orders 만 근거. 조회 실패 = cart 줄만 빼고 일반 예약은 그대로.
     let cartDocs = [];
@@ -109,20 +150,46 @@ export default async function handler(req, res) {
       console.warn('[my-bookings] planId lookup failed (non-fatal):', e && e.message);
     }
 
+    // 2026-12-23: 온라인 날짜 변경 = 좌석 기록이 있는 예약만(변경 API 와 같은 규칙). 아직 안 지난 확정 예약의 주문 스냅샷만 읽는다.
+    const seatByBookingId = new Map();
+    try {
+      const today = kstDatePlusDays(Date.now(), 0);
+      const open = snap.docs.filter(d => { const b = d.data() || {}; return b.status === 'CONFIRMED' && String(b.tourDate || '') >= today && !String(b.productType || '').startsWith('ai-planner'); });
+      if (open.length) {
+        const orders = await db.getAll(...open.map(d => db.collection('paypal_order_snapshots').doc(d.data().orderID || d.id)));
+        const seats = open.map((d, i) => ({ id: d.id, orderId: d.data().orderID || d.id, state: orderSlotBindingState(orders[i]) }));
+        seats.forEach((s) => seatByBookingId.set(s.id, s.state));
+        const held = seats.filter((s) => s.state.kind === 'ok');
+        held.forEach((s) => seatByBookingId.set(s.id, { kind: 'partial' })); // 원장을 못 읽으면 문의 안내
+        if (held.length) {
+          const days = await db.getAll(...held.map((s) => seatDayRef(db, s.state)));
+          held.forEach((s, i) => seatByBookingId.set(s.id, withConfirmedSeat(s.state, s.orderId, days[i])));
+        }
+        const seatless = open.map((d, i) => ({ s: seats[i], ref: seatlessTourRef(db, seats[i].state, d.data()) })).filter((x) => x.ref);
+        seatless.forEach(({ s }) => seatByBookingId.set(s.id, { kind: 'partial' })); // 투어 문서를 못 읽으면 문의 안내
+        if (seatless.length) {
+          const tours = await db.getAll(...seatless.map((x) => x.ref));
+          seatless.forEach(({ s }, i) => seatByBookingId.set(s.id, withTourSeats(s.state, tours[i])));
+        }
+      }
+    } catch (e) {
+      // 못 읽어도 목록은 뜬다 — 좌석 기록 없음으로 본다(전세차만 날짜 변경 단추, 나머지는 문의 안내).
+      console.warn('[my-bookings] seat lookup failed (non-fatal):', e && e.message);
+    }
+
     const now = new Date();
     const shape = (id, data, cartReadOnly) => {
       const tourDate = data.tourDate || '';
-      // PR #426 (Audit CY3 — 2026-05-14): pass tourTime so the refund-window
-      // calculation isn't always anchored at 00:00 KST. Pre-fix a 6 PM tour
-      // showed "refund window closed" 6+ hours earlier than the actual cutoff,
-      // and a 09:00 tour got an extra free-cancel window. Bookings written
-      // before this PR don't have tourTime — evaluateRefundPolicy falls back
-      // to '00:00' for those (legacy behaviour preserved).
-      const tourTime = data.tourTime || undefined;
       let policy = null;
       if (!cartReadOnly && tourDate && data.status === 'CONFIRMED') {
-        try { policy = evaluateRefundPolicy({ tourDate, tourTime, tier, now }); } catch { /* ignore */ }
+        try { policy = evaluateRefundPolicy({ tourDate, tourTime: refundStartTime(data), tier, now }); } catch { /* ignore */ }
       }
+      const windowOpen = Boolean(policy && (policy.canRefund || policy.canModify)) && !String(data.productType || '').startsWith('ai-planner');
+      // 온라인 환불은 PayPal 결제 번호가 있어야 된다. QR 송금을 사람이 확인한 예약은 captureID 자리에 예약번호가 들어 있다 → 문의로.
+      const refundable = Boolean(data.captureID) && data.captureID !== data.bookingRef && data.provider !== 'braintree';
+      let contactNote = '';
+      if (windowOpen && policy.canRefund && !refundable) contactNote = 'contact';
+      const closesIn = windowOpen ? Date.parse(policy.finalCancelUntil) - now.getTime() : NaN;
       return {
         id,
         bookingRef: data.bookingRef || id,
@@ -145,8 +212,14 @@ export default async function handler(req, res) {
         canceledAt: data.canceledAt || null,
         refundedAmount: data.refundedAmount || 0,
         // 실시간 정책 평가
-        canRefund: policy?.canRefund || false,
+        canRefund: (refundable && policy?.canRefund) || false,
         canModify: (policy?.canModify && !isConcertVanProduct(data.productType)) || false, // 공연 전용 밴 = 공연 날짜 고정
+        // false = 메모·공항은 바꿀 수 있지만 날짜는 문의로만(좌석 기록 없음).
+        canChangeDate: cartReadOnly || canMoveSeat(seatByBookingId.get(id) || { kind: 'none' }, data.productType),
+        // 'contact' = 기한 안인데 이 화면에서 취소할 수 없는 예약(문의 안내).
+        contactNote,
+        // 기한까지 남은 시간 — 열어 둔 화면이 기한 뒤에 환불을 약속하지 않게 화면이 이만큼 뒤에 닫는다.
+        windowClosesInMs: Number.isFinite(closesIn) ? closesIn : null,
         refundPercent: policy?.refundPercent || 0,
         hoursUntilTour: policy?.hoursUntilTour ?? null,
         // 2026-05-03 P1 fix: 공항 픽업 정보 (T1/편명/수하물) — UI airportSummary에서

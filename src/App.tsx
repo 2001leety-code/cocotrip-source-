@@ -45,6 +45,7 @@ const TravelTerms = lazy(() => import('@/pages/TravelTerms'));
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
 const Admin = lazy(() => import('@/pages/Admin'));
 const AdminAiOpsCenter = lazy(() => import('@/pages/AdminAiOpsCenter'));
+const AdminOwnerApp = lazy(() => import('@/pages/AdminOwnerApp'));
 const AdminReviews = lazy(() => import('@/pages/AdminReviews'));
 const AdminClaims = lazy(() => import('@/pages/AdminClaims'));
 const AdminPayments = lazy(() => import('@/pages/AdminPayments'));
@@ -355,6 +356,16 @@ function AnimatedRoutes() {
               <AdminRoute>
                 <Suspense fallback={LEGACY_ROUTE_FALLBACK}>
                   <AdminAiOpsCenter />
+                </Suspense>
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="/admin/owner-app"
+            element={
+              <AdminRoute>
+                <Suspense fallback={LEGACY_ROUTE_FALLBACK}>
+                  <AdminOwnerApp />
                 </Suspense>
               </AdminRoute>
             }

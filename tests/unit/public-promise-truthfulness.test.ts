@@ -16,6 +16,7 @@
  * come back — mirrors the pattern in tests/unit/no-fake-tour-ratings.test.ts.
  */
 import { describe, it, expect } from 'vitest';
+import { SUPPORT_HOURS_SHORT } from '../../src/lib/supportHours';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { LOYALTY_TIERS } from '../../api/_shared/loyalty-policy.js';
@@ -76,8 +77,9 @@ describe('ToursPage — 투어 목록 신뢰 배지', () => {
   });
 
   it('영어 지원 배지가 실제 평일 시간으로 표기된다', () => {
-    expect(src).toMatch(/평일 10~18시/);
-    expect(src).toMatch(/Weekdays 10am–6pm/);
+    // 문구는 src/lib/supportHours.ts 한 곳에 있다(2026-12-23).
+    expect(src).toMatch(/label: SUPPORT_HOURS_SHORT\[language\]/);
+    expect(SUPPORT_HOURS_SHORT).toMatchObject({ ko: '평일 10~18시(한국 시각)', en: 'Weekdays 10am–6pm KST' });
   });
 });
 
@@ -181,10 +183,8 @@ describe('Header — 지원 배지', () => {
   });
 
   it('실제 평일 지원 시간을 4개 언어로 안내한다', () => {
-    expect(src).toMatch(/평일 10~18시/);
-    expect(src).toMatch(/Weekdays 10am–6pm/);
-    expect(src).toMatch(/平日10~18時/);
-    expect(src).toMatch(/工作日10-18点/);
+    expect(src).toMatch(/\{SUPPORT_HOURS_SHORT\[language\]\}/);
+    expect(SUPPORT_HOURS_SHORT).toEqual({ ko: '평일 10~18시(한국 시각)', en: 'Weekdays 10am–6pm KST', ja: '平日10~18時（韓国時間）', zh: '工作日10-18点（韩国时间）' });
   });
 });
 

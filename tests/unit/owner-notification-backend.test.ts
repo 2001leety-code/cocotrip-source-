@@ -382,10 +382,11 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
       alert(f, 'refund', at - 23 * HOUR); f.seed('bookings', 'waiting');
       f.setNow(at); await f.run();
       const options = () => f.send.mock.calls.map((call) => (call as unknown as unknown[])[3]);
-      expect(options()).toEqual([{ ttlSeconds: 3600 }, {}]);
+      const sendId = expect.stringMatching(/^[a-f0-9-]{36}$/);
+      expect(options()).toEqual([{ ttlSeconds: 3600, sendId }, { sendId }]);
       expect(f.urgent()[0][1]).toMatchObject({ status: 'retryable', occurredAtMs: at - 23 * HOUR, queuedAtMs: at });
       f.send.mockClear(); f.setNow(at + HOUR); await f.run();
-      expect(options()).toEqual([{}]); // only the booking is tried again
+      expect(options()).toEqual([{ sendId }]); // only the booking is tried again
       expect(f.urgent()[0][1].status).toBe('manual_required');
     });
 
@@ -831,6 +832,57 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
     f.auth.getUser.mockResolvedValue(userRecord()); f.records.delete(`push_subscriptions/${SUB_ID}`);
     expect((await f.run()).code).toBe('OWNER_DEVICE_REQUIRED'); expect(f.scans()).toEqual([]); expect(f.writes).toEqual([]);
   });
+  it('says that delivery was checked only after every due alert had its turn', async () => {
+    const f = fixture(); await f.run();
+    const checked = () => f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`).deliveryCheckedAtMs;
+    expect(checked()).toBeUndefined();
+    f.setNow(EPOCH + 300_000); await f.run();
+    expect(checked()).toBe(EPOCH + 300_000);
+    // Reading took 33 s: the alert waits for the next run, and this run must not look healthy.
+    f.seed('charter_inquiries', 'slow', { createdAt: timeAtMs(EPOCH + 400_000) }); f.setNow(EPOCH + 600_000);
+    const realRun = f.services.timestamp;
+    f.services.timestamp = (time: Row) => { f.setNow(EPOCH + 633_000); return realRun(time); };
+    await f.run();
+    expect(f.send).not.toHaveBeenCalled();
+    expect(checked()).toBe(EPOCH + 300_000);
+  });
+  it('counts alerts in a row that did not get through, and starts again after one that did', async () => {
+    const f = fixture(); await f.run();
+    const failures = () => f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`).deliveryFailures;
+    f.send.mockResolvedValue({ outcome: 'retryable' });
+    f.seed('charter_inquiries', 'a'); f.setNow(EPOCH + 60_000); await f.run();
+    expect(failures()).toBe(1);
+    f.setNow(EPOCH + 360_000 + 1); await f.run();
+    f.setNow(EPOCH + 960_000 + 2); await f.run();
+    expect(failures()).toBe(3);
+    f.setNow(EPOCH + 1_300_000); await f.run();
+    expect(failures()).toBe(3);
+    f.send.mockResolvedValue({ outcome: 'accepted' });
+    f.seed('charter_inquiries', 'b', { createdAt: timeAtMs(EPOCH + 1_299_000) }); f.setNow(EPOCH + 1_600_000); await f.run();
+    expect(failures()).toBe(0);
+  });
+  it('keeps going under the same binding without a Chrome registration while the app itself receives alerts', async () => {
+    const f = fixture(); await f.run();
+    f.records.delete(`push_subscriptions/${SUB_ID}`); f.seed('charter_inquiries', 'while-gone'); f.setNow(EPOCH + 60_000);
+    const native = { version: 1, uid: UID, installationId: 'dA1b2C3d4E5f6G7h8I9j0K', status: 'on', tested: true, testedAtMs: 1, updatedAtMs: 1 };
+    f.records.set(`${OWNER_CONTROL_COLLECTION}/native-v1`, native);
+    const binding = f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`).deviceHash;
+    expect(await f.run()).toMatchObject({ ok: true, code: 'CHECKED', accepted: 1 });
+    expect(f.send).toHaveBeenCalledTimes(1);
+    expect((f.send.mock.calls[0] as unknown[])[0]).toBeNull();
+    expect(f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`).deviceHash).toBe(binding);
+    f.records.set(`${OWNER_CONTROL_COLLECTION}/native-v1`, { ...native, status: 'off' });
+    // Nobody receives alerts now: they are still collected and wait, without using up their tries.
+    f.seed('charter_inquiries', 'nobody', { createdAt: timeAtMs(EPOCH + 100_000) });
+    for (const at of [200_000, 900_000, 1_800_000, 2_700_000]) { f.setNow(EPOCH + at); expect(await f.run()).toMatchObject({ ok: false, code: 'OWNER_DEVICE_REQUIRED' }); }
+    expect(f.send).toHaveBeenCalledTimes(1);
+    expect(f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`).deliveryCheckedAtMs).toBe(EPOCH + 2_700_000);
+    // Linked again: the one that waited arrives, once.
+    f.records.set(`${OWNER_CONTROL_COLLECTION}/native-v1`, native); f.setNow(EPOCH + 3_000_000);
+    expect(await f.run()).toMatchObject({ ok: true, code: 'CHECKED', accepted: 1 });
+    expect(await f.run()).toMatchObject({ ok: true, accepted: 0 });
+    expect(f.send).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('changing the phone (handover through the sweep)', () => {
@@ -951,10 +1003,12 @@ describe('changing the phone (handover through the sweep)', () => {
     if (reason === 'rotated secret') f.env.CRON_SECRET = 'fake-rotated-secret-with-at-least-32-bytes';
     const before = structuredClone(f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`));
     for (let run = 0; run < 2; run++) expect((await f.at(at + run * STEP)).ok).toBe(false);
-    expect(f.ledger()).toHaveLength(2); expect(f.urgent()).toHaveLength(2);
+    // Without any phone the sweep goes on collecting, so that the owner can link the app and get what waited.
+    const waits = reason === 'no phone';
+    expect(f.ledger()).toHaveLength(2); expect(f.urgent()).toHaveLength(waits ? 3 : 2);
     expect([...f.records.keys()].filter((name) => name.startsWith('owner_alerts/'))).toEqual(['owner_alerts/kept']);
-    expect(f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`)).toEqual(before);
-    expect(f.send).not.toHaveBeenCalled(); expect(f.scans()).toEqual([]);
+    if (!waits) { expect(f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`)).toEqual(before); expect(f.scans()).toEqual([]); }
+    expect(f.send).not.toHaveBeenCalled();
   });
 });
 
@@ -1092,7 +1146,8 @@ describe('transport adapter and schedule contracts, with no external calls', () 
   });
   it.each([400, 401, 403, 404, 410, 413])('permanent rejection HTTP %s does not delete shared subscription or retry forever', async (statusCode) => {
     transport.sendNotification.mockRejectedValue({ statusCode, body: PRIVATE });
-    expect(await sendSingleOwnerPush(subscription(), {}, readOwnerNotificationConfig(environment()))).toEqual({ outcome: 'rejected' });
+    expect(await sendSingleOwnerPush(subscription(), {}, readOwnerNotificationConfig(environment())))
+      .toEqual({ outcome: 'rejected', ...([404, 410].includes(statusCode) ? { ended: true } : {}) });
   });
   it('network reset/no status is unknown, and no raw exception escapes', async () => {
     transport.sendNotification.mockRejectedValue(new Error(PRIVATE));
