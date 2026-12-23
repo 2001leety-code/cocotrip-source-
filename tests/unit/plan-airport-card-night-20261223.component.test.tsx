@@ -84,12 +84,25 @@ describe('플랜 화면 공항 픽업 카드', () => {
   it.each([[7, '10:00', 'staria_9', 131000], [8, '10:00', 'sprinter', 262000], [10, '23:50', 'sprinter', 314400], [15, '10:00', 'sprinter', 262000]] as const)('%i명 %s = %s %i, 화면 = 결제 = 서버', async (pax, time, vehicle, krw) => {
     const { container } = render(<AirportPickupAd arrivalAirport="ICN" defaultDate="2027-01-21" defaultPax={pax} defaultTime={time} />);
     expect(container.textContent).toContain(`₩${krw.toLocaleString('ko-KR')}`);
-    expect(/Sprinter \(8–15 travelers\)/.test(container.textContent || '')).toBe(vehicle === 'sprinter');
+    expect(/Sprinter \(up to 15 travelers\)/.test(container.textContent || '')).toBe(vehicle === 'sprinter');
     fireEvent.click(screen.getAllByRole('button', { name: /Seoul City Center/ })[0]);
     fireEvent.click(screen.getByRole('button', { name: /Proceed to Payment/ }));
     await screen.findByTestId('pay');
     expect(paid.props).toMatchObject({ priceKRW: krw, vehicle, passengers: pax });
     expect(resolveLineItemKrw(SPEC, { productType: paid.props!.productType, passengers: pax, vehicle, pickupTime: time })).toBe(krw);
+  });
+  it('짐이 스타리아 한 대를 넘으면 스프린터 한 대 값(스타리아 두 대와 같다)이고, 더 많으면 개별 견적이다', async () => {
+    const { container } = render(<AirportPickupAd arrivalAirport="ICN" defaultDate="2027-01-21" defaultPax={4} defaultTime="10:00" defaultLuggage={{ small: 2, large: 5 }} />);
+    expect(container.textContent).toContain('₩131,000');
+    fireEvent.click(screen.getAllByRole('button', { name: /Seoul City Center/ })[0]);
+    fireEvent.click(screen.getByRole('button', { name: /Proceed to Payment/ }));
+    await screen.findByTestId('pay');
+    fireEvent.click(screen.getAllByRole('button', { name: '+' })[2]);
+    expect(paid.props).toMatchObject({ priceKRW: 262000, vehicle: 'sprinter', passengers: 4, disabled: false });
+    expect(container.textContent).toContain('₩262,000');
+    for (let i = 0; i < 6; i += 1) fireEvent.click(screen.getAllByRole('button', { name: '+' })[2]);
+    expect(paid.props).toMatchObject({ disabled: true });
+    expect(container.textContent).toContain('Custom quote');
   });
   it('16명부터는 값을 내지 않고 결제도 열지 않는다', () => {
     const { container } = render(<AirportPickupAd arrivalAirport="ICN" defaultDate="2027-01-21" defaultPax={16} />);

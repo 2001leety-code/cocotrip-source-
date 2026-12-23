@@ -33,7 +33,7 @@ import { Calendar, Users, Check, ChevronRight, Loader2 } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
 import { charterExtrasKrw, deriveNightFromPickup, charterAddonLabel } from '@/lib/charterExtras';
 import { toHHMM } from '@/lib/planArrivalTime';
-import { BUS_SUMMARY_HEAD, recommendVehicle, vehiclePassengerCap, VEHICLE_MULTIPLIER } from '@/components/charter/vehicleInfo';
+import { BUS_SUMMARY_HEAD, vehicleForGroup, vehiclePassengerCap, VEHICLE_MULTIPLIER } from '@/components/charter/vehicleInfo';
 import { PayConsentNote } from '@/components/booking/PayConsentNote';
 import '@/styles/cream-booking.css';
 
@@ -94,6 +94,8 @@ interface Props {
   options: InlineBookingOption[];
   defaultDate?: string;
   defaultPax?: number;
+  /** 플랜에 적힌 짐 — 짐이 많으면 차와 값이 달라진다. */
+  defaultLuggage?: { small?: number; medium?: number; large?: number };
   userEmail?: string;
   planId?: string;
   /**
@@ -164,7 +166,7 @@ const LABELS: Record<string, Record<string, string>> = {
     pickupLocation: '픽업 위치 / 호텔',
     pickupLocationPh: '예: 명동 롯데호텔, 종로구 ○○○',
     driverLang: '기사 언어',
-    sprinter: '스프린터(8~15명)',
+    sprinter: '스프린터(최대 15명)',
   },
   en: {
     chooseOption: 'Pick an option below',
@@ -186,7 +188,7 @@ const LABELS: Record<string, Record<string, string>> = {
     pickupLocation: 'Pickup hotel / address',
     pickupLocationPh: 'e.g. Lotte Hotel Myeongdong',
     driverLang: 'Driver language',
-    sprinter: 'Sprinter (8–15 travelers)',
+    sprinter: 'Sprinter (up to 15 travelers)',
   },
   ja: {
     chooseOption: '以下から選択',
@@ -208,7 +210,7 @@ const LABELS: Record<string, Record<string, string>> = {
     pickupLocation: 'ピックアップ場所 / ホテル',
     pickupLocationPh: '例: 明洞ロッテホテル',
     driverLang: 'ドライバー言語',
-    sprinter: 'スプリンター（8〜15名）',
+    sprinter: 'スプリンター（最大15名）',
   },
   zh: {
     chooseOption: '请选择以下选项',
@@ -230,14 +232,14 @@ const LABELS: Record<string, Record<string, string>> = {
     pickupLocation: '接送地点 / 酒店',
     pickupLocationPh: '例: 明洞乐天酒店',
     driverLang: '司机语言',
-    sprinter: 'Sprinter（8–15人）',
+    sprinter: 'Sprinter（最多15人）',
   },
 };
 
 export function InlineBookingCard({
   title, subtitle, icon, accent = 'amber', badge,
   options, defaultDate, defaultPax = 2, userEmail = '', planId, extraFields,
-  airportCode, defaultTime,
+  airportCode, defaultTime, defaultLuggage,
 }: Props) {
   const { language } = useLanguage();
   const lang = (['ko', 'en', 'ja', 'zh'].includes(language) ? language : 'en') as 'ko' | 'en' | 'ja' | 'zh';
@@ -260,17 +262,17 @@ export function InlineBookingCard({
   const terminalOptions = getTerminalOptions(airportCode || badge, L);
   const [terminal, setTerminal] = useState<string>('');
   const [flightNumber, setFlightNumber] = useState<string>('');
-  const [lugSmall, setLugSmall] = useState<number>(0);
-  const [lugMedium, setLugMedium] = useState<number>(0);
-  const [lugLarge, setLugLarge] = useState<number>(0);
+  const [lugSmall, setLugSmall] = useState<number>(defaultLuggage?.small || 0);
+  const [lugMedium, setLugMedium] = useState<number>(defaultLuggage?.medium || 0);
+  const [lugLarge, setLugLarge] = useState<number>(defaultLuggage?.large || 0);
   const [pickupAddress, setPickupAddress] = useState<string>('');
   const [driverLang, setDriverLang] = useState<'en' | 'ja' | 'zh'>('en');
   // 5/7 복구: PayPalBookingButton 이 PayPal Smart Buttons (live) + SDK 차단 시 paypal.me QR
   // fallback 통합. 위치 게이트 / 안내 모달 / 외부 토글 모두 제거 — 단순 button 렌더만.
 
   // 공항 차는 밤(18:00~05:59)에 20% 할증이 붙는다 — 차터 화면·서버(charter-extras)와 같은 규칙. 시각을 함께 보내 서버도 같은 값을 센다.
-  //   차는 인원으로 정한다: 7명까지 스타리아, 8~15명 스프린터(두 배), 그보다 많으면 개별 견적이라 여기서 값을 내지 않는다.
-  const car = recommendVehicle(pax);
+  //   차는 인원과 짐으로 정한다: 스타리아, 스프린터(8명 또는 짐 8개부터, 두 배), 그보다 많으면 개별 견적이라 여기서 값을 내지 않는다.
+  const car = vehicleForGroup(pax, lugSmall + lugMedium + lugLarge);
   const isAirport = (opt: InlineBookingOption) => /^airport_/.test(opt.productType);
   const baseOf = (opt: InlineBookingOption) => (isAirport(opt) ? Math.round(opt.priceKRW * VEHICLE_MULTIPLIER[car]) : opt.priceKRW);
   const nightOf = (opt: InlineBookingOption) => (isAirport(opt)

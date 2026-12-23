@@ -115,7 +115,14 @@ describe('airport → lodging guide', () => {
     expect(group(10)).toContain('Sprinter, up to 15 travelers');
     expect(group(10)).not.toContain('Staria');
     expect(group(16)).not.toMatch(/₩(131|157|262|314),/);
-    expect(group(16)).toContain('bus, quoted individually');
+    expect(group(16)).toContain('larger vehicles, quoted individually');
+    // 짐 8개 = 권하는 차 한 대와 그 차의 값이 같은 말을 한다.
+    const bags = (large: number) => { const view = wrap(<AirportToLodgingGuide plan={{ input: { ...base, luggage: { large }, arrival_time: '10:00' } } as never} />); const text = view.container.textContent || ''; view.unmount(); return text; };
+    expect(bags(7)).toContain('₩131,000');
+    expect(bags(8)).toContain('1 vehicle recommended (Sprinter, up to 15 travelers)');
+    expect(bags(8)).toContain('₩262,000');
+    expect(bags(14)).toContain('2 vehicles recommended (larger vehicles, quoted individually)');
+    expect(bags(14)).not.toMatch(/₩(131|262),/);
     for (const at of ['06:00', '14:00', '17:59']) { expect(show('ICN', at), at).toContain('₩131,000'); expect(show('ICN', at)).toContain('Night surcharge +20% (18:00–05:59)'); }
   });
   it('Korean at dawn → dawn line', () => {

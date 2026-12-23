@@ -169,6 +169,14 @@ describe('견적 = 웹 손님 화면 총액', () => {
     expect(n).toBeGreaterThan(100);
   });
 
+  it('공항 이동 메모에 다른 곳이 적혔으면 직행 값을 내지 않는다', () => {
+    const at = (도착: string, 메모: string) => krw({ 출발: '인천공항', 도착, 메모 });
+    expect(at('속초', '')).toBeGreaterThan(0);
+    for (const 메모 of ['땅콩 알레르기 있어요', '속초해수욕장 근처 호텔', '강원 속초 숙소']) expect(at('속초', 메모), 메모).toBe(at('속초', ''));
+    for (const 메모 of ['강릉 구경하고 가요', '중간에 강릉에서 점심', '양양 말고 춘천 닭갈비', '원주에서 1명 태움']) expect(at('속초', 메모), 메모).toBeNull();
+    expect(at('명동', '명동 롯데호텔')).toBe(at('명동', ''));
+    expect(at('명동', '강남역에서 1명 내림')).toBeNull();
+  });
   it('김포 ↔ 수원은 강남과 같은 값이고, 거리표 값과도 같다(차종·밤 포함)', () => {
     for (const [airport, zones] of Object.entries<any>(SAME_FARE_ZONES)) for (const [key, zone] of Object.entries<any>(zones)) {
       expect(spec.airport_transfer_prices[zone.fare].priceKRW).toBe(spec.distance_matrix[`${airport}→${key.toUpperCase()}`].priceKRW);

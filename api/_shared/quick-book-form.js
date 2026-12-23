@@ -314,6 +314,11 @@ function airportProduct(spec, data) {
   if (Object.values(AIRPORT_ZONES.ICN).filter((z) => names(wordsOf(other[0].place), z.words)).length > 1) return null;
   const zone = onlyZone(other[0].place, { ...AIRPORT_ZONES[code], ...SAME_FARE_ZONES[code] });
   const same = zone && SAME_FARE_ZONES[code] && SAME_FARE_ZONES[code][zone];
+  // 메모에 다른 곳 이름이 있으면("강릉 구경하고") 들르는 길일 수 있다 → 직행 값을 내지 않는다.
+  const memo = wordsOf(String(data.notes || ''));
+  const here = zone && { ...AIRPORT_ZONES[code], ...SAME_FARE_ZONES[code] }[zone];
+  if (here && (KNOWN_PLACES.some((p) => hints(memo.filter((w) => !hints([w], here.words)), p.words))
+    || !regionsOf(memo).every((r) => here.regions.includes(r) || here.words.includes(r)))) return null;
   // 요금표에 줄이 없는 길은 두 곳만 오갈 때의 값이다. 메모에 무엇이든 적혔으면(들르는 곳일 수 있다) 운영자가 정한다.
   if (same && String(data.notes || '').trim()) return null;
   const key = same ? same.fare : zone;
