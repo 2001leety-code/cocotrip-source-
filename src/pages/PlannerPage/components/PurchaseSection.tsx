@@ -478,10 +478,10 @@ export function PurchaseSection({
 
             {/* AI 플랜은 디지털 상품(즉시 다운로드)이라 환불 불가 — 소비자 사전 고지. */}
             {!aiCoupon && (
-            <p className="ec-body-sm text-ec-notice">
-              {(p as { aiPlanNoRefundNotice?: string }).aiPlanNoRefundNotice
-                || 'AI Plans are digital products delivered immediately and are non-refundable. Charter and tour bookings follow our standard refund policy.'}
-            </p>
+              <p className="ec-body-sm text-ec-notice">
+                {(p as { aiPlanNoRefundNotice?: string }).aiPlanNoRefundNotice
+                  || 'AI Plans are digital products delivered immediately and are non-refundable. Charter and tour bookings follow our standard refund policy.'}
+              </p>
             )}
           </>
         )}
