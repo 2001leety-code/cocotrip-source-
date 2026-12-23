@@ -244,23 +244,27 @@ const AIRPORTS = {
   PUS: /김해\s*(국제)?\s*공항|\bPUS\b/i,
   CJU: /제주\s*(국제)?\s*공항|\bCJU\b/i,
 };
-// 공항 칸은 "공항 + 터미널 하나 + 층 하나 + 출구 하나" 모양 그대로일 때만 한 곳이다. 이 모양이 아니면(터미널 둘, 공항 이름 두 번, 쉼표·빗금, 다른 말)
-// 무슨 말인지 풀어 보려 하지 않고 값을 내지 않는다 — 말을 하나씩 걸러 내는 방식은 새 표현이 나올 때마다 틀린 값을 냈다.
-const AIRPORT_PART = '(?:(?:제\\s*)?([12])\\s*(?:여객)?\\s*터미널|t\\s*([12])|터미널\\s*([12])|(국내선|국제선)(?:\\s*(?:청사|터미널))?)?\\s*'
-  + '(입국장|출국장|도착층|출발층|도착|출발)?\\s*(?:(\\d{1,2})\\s*층)?\\s*(?:(\\d{1,3})\\s*번\\s*(?:출구|게이트))?';
-/** 공항 칸·터미널 칸 → 자리 표시(터미널, 층 …). 한 곳 모양이 아니면 null. */
-function airportSpot(text, code, needName = true) {
-  const name = `(?:${AIRPORTS[code].source.replace(/\\b/g, '').replace('(국제)', '(?:국제)')})`;
-  const plain = text.normalize('NFC').replace(/[()]/g, ' ').trim();
-  const m = new RegExp(`^${name}${needName ? '' : '?'}\\s*${AIRPORT_PART}$`, 'i').exec(plain);
-  return m && [m[1] || m[2] || m[3] || m[4], m[5], m[6], m[7]].map((v) => v || '');
-}
-/** 공항 칸·터미널 칸·편명을 합쳐 자리가 하나인가. 층을 말(도착층)과 숫자(3층)로 둘 다 적으면 같은 층인지 알 수 없다. */
+// 공항 값은 공항 칸이 아래 짧은 목록 그대로일 때만 낸다: 공항, 또는 공항과 터미널 하나. 층·출구·이름 두 번·쉼표처럼 다른 글자가 하나라도 있으면
+// 무슨 말인지 풀어 보지 않고 운영자가 정한다("가격 확인 필요") — 적힌 말을 읽어 내는 방식은 새 표현이 나올 때마다 틀린 값을 냈다.
+const TERMINALS_ICN = { 1: ['t1', '1터미널', '제1터미널', '제1여객터미널', '터미널1'], 2: ['t2', '2터미널', '제2터미널', '제2여객터미널', '터미널2'] };
+const TERMINALS_KR = { 국내선: ['국내선', '국내선청사', '국내선터미널'], 국제선: ['국제선', '국제선청사', '국제선터미널'] };
+const AIRPORT_NAMES = {
+  ICN: { names: ['인천공항', '인천국제공항', 'icn'], terminals: TERMINALS_ICN },
+  GMP: { names: ['김포공항', '김포국제공항', 'gmp'], terminals: TERMINALS_KR },
+  PUS: { names: ['김해공항', '김해국제공항', 'pus'], terminals: TERMINALS_KR },
+  CJU: { names: ['제주공항', '제주국제공항', 'cju'], terminals: TERMINALS_KR },
+};
+const terminalIn = (text, terminals) => Object.keys(terminals).find((t) => terminals[t].includes(text)) || null;
+/** 공항 칸·터미널 칸·편명을 합쳐 자리가 하나인가. */
 function oneAirportSpot(place, code, { terminal, flightNumber }) {
-  const spot = airportSpot(place, code);
-  const desk = airportSpot(String(terminal || '').replace(/^\s*([12])\s*$/, 'T$1'), code, false);
-  if (!spot || !desk || spot.some((v, i) => v && desk[i] && v !== desk[i])) return false;
-  if ((spot[1] || desk[1]) && (spot[2] || desk[2])) return false;
+  const { names: list, terminals } = AIRPORT_NAMES[code];
+  const text = squash(place);
+  const name = list.find((n) => text.startsWith(n));
+  if (!name) return false;
+  const [there, desk] = [text.slice(name.length), squash(String(terminal || ''))];
+  if (there && !terminalIn(there, terminals)) return false;
+  if (desk && !terminalIn(desk, terminals)) return false;
+  if (there && desk && terminalIn(there, terminals) !== terminalIn(desk, terminals)) return false; // 출발 T1 + 터미널 칸 T2
   return /^([a-z\d]{2,3}[\s-]?\d{1,4}\s*편?)?$/i.test(String(flightNumber || '').trim()); // 편명이 둘이면 따로 태울 수 있다
 }
 const AIRPORT_REGION = { ICN: '서울', GMP: '서울', PUS: '부산', CJU: '제주' };
