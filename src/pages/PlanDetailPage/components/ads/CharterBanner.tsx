@@ -120,7 +120,6 @@ export function CharterBanner({ days, plan }: CharterBannerProps) {
           {[
             p.adCharterFeatEnglish || 'English driver',
             p.adCharterFeatDoor || 'Door-to-door',
-            p.adCharterFeatWifi || 'Free WiFi',
             p.adCharterFeatLuggage || 'Luggage space',
           ].map(f => (
             <span key={f} className="text-[13px] text-cyan-200/70 bg-cyan-500/10 border border-cyan-500/20 px-2.5 py-1 rounded-full">{'\u2713'} {f}</span>

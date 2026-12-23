@@ -466,10 +466,7 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
       for (const passengers of paxValues) {
         const uiKRW = priceUnit === 'per_person' ? clientUnitKRW * passengers : clientUnitKRW;
         const uiUSD = charterUsdFromKrw(uiKRW);
-        if (!productType) {
-          expect(item.id).toBe('tour-multicity-3d');
-          continue;
-        }
+        expect(productType, item.id).toBeTruthy();
         const response = mockRes();
         await createPaypalOrder({
           method: 'POST', headers: {}, body: {
@@ -493,7 +490,7 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
         mappedCases += 1;
       }
     }
-    expect(TOURS).toHaveLength(9);
+    expect(TOURS).toHaveLength(8);
     expect(mappedCases).toBe(24);
     expect(serverState.paypalOrderBodies).toHaveLength(24);
   });

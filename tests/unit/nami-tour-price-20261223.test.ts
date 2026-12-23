@@ -32,8 +32,7 @@ import { isCharterExtrasProduct } from '../../api/_shared/charter-extras.js';
 import { detectPlanTourKey, resolveInquiryQuoteByTourKey } from '../../api/_shared/inquiry-quote.js';
 import { quoteQuickBook } from '../../api/_shared/quick-book-form.js';
 import { loadDraftEntries } from '../../api/_shared/support-manual-draft.js';
-import { MANUAL_HANDOFF, SUPPORT_MANUAL } from '../../api/_shared/support-manual.js';
-import { MANUAL_JA_ZH } from '../../api/_shared/support-manual-ja-zh.js';
+import { MANUAL_HANDOFF } from '../../api/_shared/support-manual.js';
 import { evaluateRefundPolicy } from '../../api/_refund-policy.js';
 import { DAILY_TOUR_PRICES } from '../../src/data/charterPricing';
 import { getTourPriceKRW, getTourProductType, TOURS } from '../../src/data/tours';
@@ -99,7 +98,7 @@ describe('남이섬 투어: 보이는 값 = 청구하는 값 = ₩405,000 / US$3
 });
 
 describe('다른 상품은 그대로', () => {
-  it('다른 투어 8개', () => {
+  it('다른 투어 7개', () => {
     const before: Record<string, [number, number, string | null]> = {
       'tour-seoul-city': [350_000, 259, 'charter_seoul_city'],
       'tour-seoul-night': [66_150, 49, 'tour_seoul_night'],
@@ -108,7 +107,6 @@ describe('다른 상품은 그대로', () => {
       'tour-dmz': [343_200, 254, 'charter_dmz'],
       'tour-gyeongju': [600_000, 444, 'charter_gyeongju'],
       'tour-busan-day': [450_000, 333, 'charter_busan'],
-      'tour-multicity-3d': [783_000, 580, null],
     };
     expect(TOURS.map((tour) => tour.id).sort()).toEqual([...Object.keys(before), nami.id].sort());
     for (const [id, [krw, usd, product]] of Object.entries(before)) {
@@ -176,14 +174,14 @@ describe('글: 배표 불포함과 추가 시간', () => {
     for (const lang of LANGS) {
       expect(byId('PRICE-NAMI-CHUNCHEON')[lang]).toMatch(/₩405,000.*US\$300/);
       for (const amount of ['₩19,000', '₩33,000']) expect(byId('TOUR-11')[lang]).toContain(amount);
-      expect(byId('TOUR-2')[lang]).toContain('₩19,000');
+      expect(byId('TOUR-2')[lang]).toMatch(/투어 화면|tour page|ツアーのページ|行程页面/); // 금액은 TOUR-11 과 투어 화면에
     }
     expect(byId('PRICE-SEOUL-SUBURB').en).not.toContain('Nami');
     expect(byId('PRICE-SEOUL-SUBURB').en).toContain('₩343,200');
     // 배표 줄은 하나뿐: 배표 포함으로 이미 예약한 손님만 사람에게 넘긴다.
     expect(MANUAL_HANDOFF.filter((line) => line.includes('ferry'))).toHaveLength(1);
-    const line = read('api/chat.js').split('\n').find((row) => row.startsWith('- Nami Island & Chuncheon Tour')) || '';
-    for (const word of ['₩405,000', 'US$300', '10 hours', '₩33,000', '₩19,000', 'NOT included', 'tours/nami-island-chuncheon']) expect(line).toContain(word);
+    // 홈페이지 채팅은 이 매뉴얼만 읽는다(#1644). 옛 값이나 '배표 포함'을 따로 적은 곳이 없다.
+    expect(read('api/chat.js') + read('api/_shared/support-chat.js')).not.toMatch(/nami|남이섬/i);
   });
 });
 
@@ -261,7 +259,7 @@ describe('값이 바뀌기 전에 열어 둔 화면과 장바구니 (Astra 2026-
   it('"배표 포함"일 때 이미 예약한 손님에게는 그대로 포함이라고, 묻지 않아도 네 언어로 알린다', () => {
     const still = [/그대로 포함/, /still included/, /そのまま含まれます/, /仍然包含/];
     for (const id of ['TOUR-2', 'TOUR-11']) {
-      const text = JSON.stringify([SUPPORT_MANUAL.find((e: { id: string }) => e.id === id), (MANUAL_JA_ZH as Record<string, unknown>)[id]]);
+      const text = JSON.stringify((loadDraftEntries(spec) as Array<{ id: string }>).find((e) => e.id === id));
       for (const re of still) expect(text, id).toMatch(re);
     }
     // 투어 화면에서 배 삯을 말하는 글은 특징, 불포함, 일정 어디든 모두 이 말을 함께 한다.
@@ -277,6 +275,5 @@ describe('값이 바뀌기 전에 열어 둔 화면과 장바구니 (Astra 2026-
     expect(texts.length).toBeGreaterThanOrEqual(3);
     for (const text of texts) langs.forEach((lang, i) => expect(text[lang]).toMatch(still[i]));
     expect(MANUAL_HANDOFF.find((l) => l.includes('ferry'))).toMatch(/never tell them to pay for it themselves/);
-    expect(read('api/chat.js')).toMatch(/still have it included: whenever you mention paying for the ferry, say this too/);
   });
 });

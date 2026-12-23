@@ -9,6 +9,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { HOLIDAYS_THROUGH, PUBLIC_HOLIDAYS, accessNote, closedDayNote, isClosedDay } from '../../api/_shared/closed-days.js';
+import { composeChatReply, loadChatEntries } from '../../api/_shared/support-chat.js';
 import { checkAvailability, REASON_LABELS } from '../../src/data/tour-availability';
 import { TOURS } from '../../src/data/tours';
 import { Step5DateOptions } from '../../src/components/charter/Step5DateOptions';
@@ -198,11 +199,15 @@ describe('DMZ 파주 새 코스: 임진각, 곤돌라, 오두산, 점심, 아울
     }
   });
   it('챗봇도 날씨로 멈춘 날의 환불을 스스로 정하지 않고 사람에게 넘긴다 (상담 규칙 CXL-1 과 같게)', () => {
-    const chat = readFileSync('api/chat.js', 'utf8');
-    const refund = chat.slice(chat.indexOf('CANCELLATION & REFUND'), chat.indexOf('VEHICLES & DRIVERS'));
-    expect(refund).toMatch(/EXCEPTION: when the reason is the weather[^\n]*Peace Gondola[^\n]*\[ESCALATE\]/);
-    expect(chat).toContain('A cancellation, refund or date change because of the weather');
-    expect(chat).toContain('foreign visitors: their passport; Korean nationals: their ID card');
+    // 챗봇은 매뉴얼로만 답한다(2026-12-23): 취소·환불은 언제나 담당자에게 알리고, 규칙에는 날씨 예외가 함께 나간다.
+    const entries = loadChatEntries();
+    const ask = 'The Peace Gondola stopped because of strong wind. Can I get a refund for the DMZ tour?';
+    for (const picked of ['CXL-1', 'TOUR-9', 'TOUR-9,CXL-2', 'none']) {
+      const answer = composeChatReply({ raw: `CHECK | status=answer | lang=en | entries=${picked}`, entries, customerText: ask });
+      expect(answer.escalate, picked).toBe(true);
+      expect(answer.reply, picked).toMatch(/weather[^\n]*(?:our team|we)[^\n]*/i);
+    }
+    expect(entries.find((item) => item.id === 'TOUR-10')?.en).toContain('Korean nationals need their ID card');
     const manual = readFileSync('api/_shared/support-manual.js', 'utf8') + readFileSync('api/_shared/support-manual-ja-zh.js', 'utf8');
     for (const word of ['외국인은 여권을, 한국 국적이신 분은 신분증을', 'Korean nationals need their ID card', '韓国籍の方は身分証', '韩国籍游客请携带身份证']) expect(manual).toContain(word);
   });
