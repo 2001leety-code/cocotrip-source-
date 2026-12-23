@@ -7,6 +7,8 @@ const MANAGE_URL_KEY = 'android.support.customtabs.trusted.MANAGE_SPACE_URL';
 const POST_NOTIFICATIONS = 'android.permission.POST_NOTIFICATIONS';
 const NOTIFICATION_ACTIVITY = 'com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity';
 const DELEGATION_SERVICE = 'com.google.androidbrowserhelper.trusted.DelegationService';
+const MESSAGING_SERVICE = 'com.cocotrip.owner.OwnerMessagingService';
+const MESSAGING_ACTION = 'com.google.firebase.MESSAGING_EVENT';
 const DELEGATION_ACTION = 'android.support.customtabs.trusted.TRUSTED_WEB_ACTIVITY_SERVICE';
 
 // Parse aapt2's compiled XML tree, not the source Manifest. Attributes must belong
@@ -80,7 +82,17 @@ function verifyNotificationComponents(manifest, application) {
     || named(filters[0], 'category', 'android.intent.category.DEFAULT').length !== 1) {
     return { ok: false, reason: 'APK requires the exact trusted notification service intent filter' };
   }
-  return { ok: true, reason: 'APK includes notification permission, private request activity and verified-browser delegation service' };
+  // Alerts shown under the app's own name. Private: no other app may hand it a message.
+  const receivers = named(application, 'service', MESSAGING_SERVICE);
+  const messagingFilters = receivers.flatMap((node) => node.children.filter((child) => child.name === 'intent-filter'));
+  const installationIds = named(application, 'meta-data', 'firebase_messaging_installation_id_enabled');
+  if (receivers.length !== 1 || receivers[0].attributes.get(`${ANDROID}exported`) !== 'false' || !enabled(receivers[0])
+    || messagingFilters.length !== 1 || messagingFilters[0].children.length !== 1
+    || named(messagingFilters[0], 'action', MESSAGING_ACTION).length !== 1
+    || installationIds.length !== 1 || installationIds[0].attributes.get(`${ANDROID}value`) !== 'true') {
+    return { ok: false, reason: 'APK requires the private owner alert receiver with installation IDs' };
+  }
+  return { ok: true, reason: 'APK includes notification permission, private request activity, verified-browser delegation service and private owner alert receiver' };
 }
 
 export function verifyOwnerManifestDump(dump) {

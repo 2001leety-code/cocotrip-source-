@@ -124,6 +124,13 @@ export function validateOwnerAndroidSourceContract({ manifest, gradle, android =
   return findings;
 }
 
+// Public Firebase identifiers of the Android app; app/build.gradle writes them into the APK. Without them it receives no alerts itself.
+export function validateOwnerPushProperties(props = {}) {
+  const app = /^1:(\d{6,20}):android:[0-9a-f]{8,64}$/.exec(props.firebaseAppId || '');
+  return Boolean(app && app[1] === props.firebaseSenderId && /^AIza[A-Za-z0-9_-]{35}$/.test(props.firebaseApiKey || '')
+    && /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(props.firebaseProjectId || ''));
+}
+
 function parseProperties(content) {
   const out = {};
   for (const rawLine of String(content || '').split(/\r?\n/)) {
@@ -337,6 +344,9 @@ export function auditOwnerControllerReadiness({ root = process.cwd(), config, to
       findings.push(finding('ANDROID_SIGNING_KEY_ALIAS_MISSING', 'android', 'android-owner/local.properties에 keyAlias가 없습니다.'));
     } else {
       signingKeyAlias = props.keyAlias;
+    }
+    if (!validateOwnerPushProperties(props)) {
+      findings.push(finding('ANDROID_PUSH_CONFIG_INVALID', 'android', 'android-owner/local.properties의 firebaseAppId·firebaseApiKey·firebaseProjectId·firebaseSenderId가 없거나 서로 맞지 않습니다.'));
     }
     if (props.storePassword || props.keyPassword) {
       findings.push(finding('ANDROID_SIGNING_SECRET_IN_PROPERTIES', 'android', '서명 비밀번호는 local.properties가 아닌 OWNER_KEYSTORE_PASSWORD/OWNER_KEY_PASSWORD 환경 변수에만 둬야 합니다.'));

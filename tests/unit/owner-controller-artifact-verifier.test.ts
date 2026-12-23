@@ -36,6 +36,15 @@ const MANIFEST = `  E: manifest (line=2)
           E: activity (line=63)
             A: http://schemas.android.com/apk/res/android:name(0x01010003)="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity"
             A: http://schemas.android.com/apk/res/android:exported(0x01010010)=false
+          E: service (line=70)
+            A: http://schemas.android.com/apk/res/android:name(0x01010003)="com.cocotrip.owner.OwnerMessagingService"
+            A: http://schemas.android.com/apk/res/android:exported(0x01010010)=false
+              E: intent-filter (line=73)
+                E: action (line=74)
+                  A: http://schemas.android.com/apk/res/android:name(0x01010003)="com.google.firebase.MESSAGING_EVENT"
+          E: meta-data (line=78)
+            A: http://schemas.android.com/apk/res/android:name(0x01010003)="firebase_messaging_installation_id_enabled"
+            A: http://schemas.android.com/apk/res/android:value(0x01010024)=true
 `;
 
 describe('Owner Controller 실제 서명 검증기', () => {

@@ -47,6 +47,28 @@ jobs:
           test -x "$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner"
           test -x "$ANDROID_SDK_ROOT/build-tools/36.0.0/aapt2"
 
+      - name: Test the alerts the app shows itself
+        working-directory: android-owner
+        run: ./gradlew :app:testVerifyUnitTest --no-daemon
+
+      - name: Compile once with placeholder Firebase identifiers
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Made-up public values in the real format: proves that the build writes them into the APK.
+          cat > android-owner/local.properties <<'EOF'
+          firebaseAppId=1:123456789012:android:0123456789abcdef012345
+          firebaseApiKey=AIzaxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+          firebaseProjectId=example-project
+          firebaseSenderId=123456789012
+          EOF
+          (cd android-owner && ./gradlew :app:assembleVerify --no-daemon)
+          RESOURCES="$("$ANDROID_SDK_ROOT/build-tools/36.0.0/aapt2" dump resources android-owner/app/build/outputs/apk/verify/*.apk)"
+          for NAME in string/google_app_id string/google_api_key string/project_id string/gcm_defaultSenderId; do
+            grep -Fq "$NAME" <<< "$RESOURCES"
+          done
+          rm android-owner/local.properties
+
       - name: Compile unsigned owner APK
         working-directory: android-owner
         run: ./gradlew :app:assembleVerify --no-daemon

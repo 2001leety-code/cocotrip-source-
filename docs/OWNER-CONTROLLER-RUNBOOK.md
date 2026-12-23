@@ -43,6 +43,34 @@ Android Browser Helper 2.7.3이 시작 중 참조하는 보조 Activity가 앱 M
 - OS 실행 결과와 프로세스 생존은 화면 렌더·주소창 없는 실행·Google 로그인·알림 실수신의 증거가 아니다.
   휴대폰 실제 화면과 이후 단계는 별도 확인 전까지 미검증으로 둔다.
 
+## Control 앱이 급한 알림을 직접 받기 — 1.1.0 (2026-12-23, 초안)
+
+**왜.** 웹 푸시는 크롬이 받아서 설치된 CocoTrip 웹 앱 중 하나에 넘긴다. 폰에 CocoTrip(주소 범위 `/`)이 함께 있으면
+알림이 Control이 아니라 CocoTrip 이름으로 뜬다. 앱이 FCM으로 직접 받아 직접 띄우면 다른 앱과 상관없이 Control 이름이다.
+
+**동작.**
+- `OwnerMessagingService`(비공개)가 데이터 메시지를 받아 정해진 문구를 띄운다. 같은 일은 같은 tag라 한 번만 울린다. 누르면 앱 아이콘을 누른 것과 같다.
+- 연결 전 폰에서 앱 아이콘을 누르면 알림 허용을 묻고 `/admin/owner-app`을 연다. 거기서 `시험 알림 받아 보기` → `네, 떴어요`를 눌러야 켜진다.
+  설치 번호(Firebase installation ID)는 주소의 `#` 뒤로만 넘어가고 화면이 바로 지운다.
+- 켜짐 스위치는 환경변수가 아니라 Firestore `owner_notification_control/native-v1`의 `status: on` 하나다. 기록이 없으면 전부 지금처럼 웹 푸시다.
+- 보내는 쪽은 알림 하나에 한 길만 쓴다. 앱에 **확실히 안 갔을 때만**(구글이 거절, 보내기 전 실패) 그 자리에서 웹 푸시로 보낸다.
+  갔는지 모르면 겹치지 않게 다시 보내지 않는다(웹 푸시와 같은 규칙). 구글이 바쁘면 5분 뒤 같은 길로, 모두 세 번까지다.
+- 되돌리기: 같은 화면의 `예전 방식으로 되돌리기`. 이전 배포로 되돌려도 그 배포는 이 기록을 읽지 않으므로 웹 푸시로 돌아간다.
+- 텔레그램은 이 변경과 상관없이 그대로다.
+
+**켜는 순서.** 하나라도 빠지면 지금 방식이 그대로 유지된다.
+1. 이 변경을 합쳐 배포한다. 이때는 겉으로 달라지는 것이 없다.
+2. 사이트가 쓰는 **같은 Firebase 프로젝트**에 Android 앱 `com.cocotrip.owner`를 등록한다. SHA 지문은 필요 없다. Firebase Cloud Messaging API(V1)가 켜져 있는지 함께 본다.
+3. 등록 화면의 공개 값 네 개를 운영자 PC의 `android-owner/local.properties`에 적는다(저장소에 넣지 않는다):
+   `firebaseAppId`(mobilesdk_app_id), `firebaseApiKey`(current_key), `firebaseProjectId`(project_id), `firebaseSenderId`(project_number).
+   빠지거나 서로 다르면 `owner:preflight`가 `ANDROID_PUSH_CONFIG_INVALID`로 막는다.
+4. `config/owner-controller-release.v1.json`의 `toolchainCompatibilitySnapshot.checkedAt`이 30일을 넘었으면 공식 호환표를 다시 확인하고 날짜를 고친다.
+5. 기존 보호 실행기로 **같은 서명키**를 써서 1.1.0(versionCode 5)을 만든다. 키를 새로 만들지 않는다.
+6. 폰의 1.0.3 위에 덮어 설치하고 앱을 열어 알림 허용 → 시험 알림 → `네, 떴어요`.
+
+**CI가 확인하는 것 / 못 하는 것.** PR 검사는 모의 Android 14에서 실제 앱 코드를 돌려 이름·아이콘·탭·중복·연결 화면을 확인하고, 가짜 공개값이 APK에 들어가는지 본다.
+구글이 실제 폰까지 배달하는지, 삼성 절전에서 바로 오는지, 화면에 뜬 모습은 2~6번 뒤 폰에서만 확인된다.
+
 ## 웹 화면과 설치 파일의 업데이트 구분
 
 웹 화면과 기능은 Vercel 배포를 통해 갱신된다. 기존 PWA 업데이트 코드는 앱 진입 직후 새 버전을 확인하면

@@ -1,6 +1,7 @@
 import { verifyAdminToken } from './_shared/admin-auth.js';
 import { buildAdminCors, buildAdminJsonCors, isAdminCorsOriginAllowed } from './_shared/cors.js';
 import { readOwnerNotificationConfig } from './_shared/owner-notification-policy.js';
+import { OWNER_DELIVERY_TIMEOUT_MS, ownerPushSender } from './_shared/owner-native-push.js';
 import { ownerNotificationTestTask, parseOwnerNotificationTestBody } from './_shared/owner-notification-test.js';
 
 const METHODS = 'POST, OPTIONS';
@@ -44,7 +45,8 @@ export function createAdminOwnerNotificationTestHandler({ authenticate = verifyA
       } } };
       const db = services?.db;
       if (!db || !services.auth || typeof services.auth.getUser !== 'function') return json(req, res, 503, { ok: false, code: 'OWNER_TEST_UNAVAILABLE' });
-      const result = await ownerNotificationTestTask({ db, auth: services.auth, config, input, now, send });
+      const result = await ownerNotificationTestTask({ db, auth: services.auth, config, input, now,
+        send: send || ownerPushSender({ db }), timeoutMs: OWNER_DELIVERY_TIMEOUT_MS });
       return json(req, res, status(result), result);
     } catch { return json(req, res, 503, { ok: false, code: 'OWNER_TEST_UNAVAILABLE' }); }
   };

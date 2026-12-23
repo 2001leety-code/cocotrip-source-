@@ -1,0 +1,133 @@
+import { verifyAdminToken } from './_shared/admin-auth.js';
+import { buildAdminCors, buildAdminJsonCors, isAdminCorsOriginAllowed } from './_shared/cors.js';
+import { readOwnerNotificationConfig, ownerHash } from './_shared/owner-notification-policy.js';
+import { isOwnerInstallationId, ownerNativeRef, sendNativeOwnerPush, validOwnerNativeRecord } from './_shared/owner-native-push.js';
+
+/**
+ * Links CocoTrip Control to owner alerts in two presses by the signed-in owner on the phone:
+ *   register: remember this installation and send it one test alert. Real alerts still go the web push way.
+ *   confirm:  the owner saw the test alert under the app's own name, so real alerts go to the app from now on.
+ *   off:      back to web push. The installation is kept so that `confirm` can turn it on again.
+ */
+const METHODS = 'POST, OPTIONS';
+const HEADERS = 'Authorization, Content-Type';
+const TEST_INTERVAL_MS = 20_000;
+export const config = { runtime: 'nodejs' };
+export const maxDuration = 30;
+
+const COPY = {
+  ko: ['CocoTrip Control 알림 연결', '이 알림이 보이면 화면으로 돌아가 "네, 떴어요"를 눌러 주세요.', '연결이 끝났습니다. 이제 급한 알림이 이 이름으로 옵니다.'],
+  en: ['CocoTrip Control alerts', 'If you can see this, go back to the screen and press "Yes, it showed".', 'Connected. Urgent alerts now arrive under this name.'],
+  ja: ['CocoTrip Control 通知の接続', 'この通知が見えたら、画面に戻って「はい、出ました」を押してください。', '接続しました。緊急通知はこの名前で届きます。'],
+  zh: ['CocoTrip Control 通知连接', '看到此通知后，请返回页面点击“是，已显示”。', '连接完成。紧急通知今后以此名称送达。'],
+};
+
+function json(req, res, status, body) {
+  res.writeHead(status, { ...buildAdminJsonCors(req, { methods: METHODS, headers: HEADERS }),
+    'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+  return res.end(JSON.stringify(body));
+}
+
+const FIELDS = { status: [], register: ['installationId'], confirm: ['revision'], off: ['revision'] };
+export function parseOwnerAppPushBody(req) {
+  const type = String(req.headers?.['content-type'] || req.headers?.['Content-Type'] || '');
+  if (!/^application\/json(?:\s*;|$)/i.test(type)) return null;
+  try {
+    const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : req.body;
+    if (Buffer.byteLength(typeof raw === 'string' ? raw : JSON.stringify(raw), 'utf8') > 1024) return null;
+    const input = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!input || typeof input !== 'object' || Array.isArray(input) || !Object.hasOwn(FIELDS, input.action)) return null;
+    const allowed = ['action', ...FIELDS[input.action]];
+    if (Object.keys(input).length !== allowed.length || !allowed.every((key) => Object.hasOwn(input, key))) return null;
+    if (allowed.includes('installationId') && !isOwnerInstallationId(input.installationId)) return null;
+    if (allowed.includes('revision') && !(Number.isSafeInteger(input.revision) && input.revision > 0)) return null;
+    return input;
+  } catch { return null; }
+}
+
+/** The installation ID itself is never returned: the page only needs the state and which version of it was seen. */
+function view(row, config, extra = {}) {
+  const valid = validOwnerNativeRecord(row, config);
+  return { ok: true, data: { state: valid ? row.status : 'none', revision: valid ? row.updatedAtMs : 0, tested: valid && row.tested === true, ...extra } };
+}
+
+export async function ownerAppPushTask({ db, config, input, now = Date.now, send = sendNativeOwnerPush }) {
+  const ref = ownerNativeRef(db);
+  const read = async (tx) => { const snap = await tx.get(ref); return snap.exists ? snap.data() : null; };
+  const [title, testBody, doneBody] = COPY[config.language];
+  if (input.action === 'status') {
+    const snap = await ref.get();
+    return view(snap.exists ? snap.data() : null, config);
+  }
+  if (input.action === 'register') {
+    const claim = await db.runTransaction(async (tx) => {
+      const prior = await read(tx);
+      const valid = validOwnerNativeRecord(prior, config);
+      const at = Math.max(now(), valid ? prior.updatedAtMs + 1 : 1);
+      if (valid && Number.isSafeInteger(prior.testedAtMs) && now() - prior.testedAtMs < TEST_INTERVAL_MS) return { row: prior, limited: true };
+      // A working phone keeps working while it is tested again; another phone starts from its own test.
+      const keepOn = valid && prior.status === 'on' && prior.installationId === input.installationId;
+      const row = { version: 1, uid: config.uid, installationId: input.installationId, status: keepOn ? 'on' : 'testing',
+        tested: keepOn, testedAtMs: now(), updatedAtMs: at };
+      tx.set(ref, row);
+      return { row };
+    });
+    if (claim.limited) return view(claim.row, config, { test: 'RATE_LIMITED' });
+    const sent = await send(input.installationId, { title, body: testBody,
+      tag: `owner-link-${ownerHash('owner-app-link', claim.row.updatedAtMs)}` }, { ttlSeconds: 300 });
+    const row = await db.runTransaction(async (tx) => {
+      const latest = await read(tx);
+      if (latest?.updatedAtMs !== claim.row.updatedAtMs || latest.installationId !== claim.row.installationId) return latest;
+      const next = { ...latest, tested: latest.tested || ['accepted', 'unknown'].includes(sent.outcome) };
+      tx.set(ref, next);
+      return next;
+    });
+    return view(row, config, { test: sent.outcome === 'accepted' ? 'SENT' : sent.outcome === 'unknown' ? 'MAYBE_SENT' : sent.code });
+  }
+  const changed = await db.runTransaction(async (tx) => {
+    const row = await read(tx);
+    if (!validOwnerNativeRecord(row, config) || row.updatedAtMs !== input.revision) return { row, stale: true };
+    const target = input.action === 'confirm' ? 'on' : 'off';
+    if (row.status === target) return { row, same: true };
+    if (target === 'on' && !(row.tested === true && ['testing', 'off'].includes(row.status))) return { row, stale: true };
+    const next = { ...row, status: target, updatedAtMs: Math.max(now(), row.updatedAtMs + 1) };
+    tx.set(ref, next);
+    return { row: next };
+  });
+  if (changed.stale) return { ok: false, code: 'STATE_CHANGED' };
+  // Tells the app that it is linked, so it stops opening this page. Every real alert says the same, so a loss is harmless.
+  if (changed.row.status === 'on' && !changed.same) {
+    await send(changed.row.installationId, { title, body: doneBody, tag: 'owner-link-done', linked: true }, { ttlSeconds: 300 });
+  }
+  return view(changed.row, config);
+}
+
+async function defaultLoadDb() {
+  const { initAdminDb } = await import('./_shared/firebase-admin.js');
+  return initAdminDb('admin-owner-app-push');
+}
+
+export function createAdminOwnerAppPushHandler({ authenticate = verifyAdminToken, loadDb = defaultLoadDb, env = process.env, now = Date.now, send } = {}) {
+  return async (req, res) => {
+    const origin = req.headers?.origin || req.headers?.Origin || '';
+    if (origin && !isAdminCorsOriginAllowed(origin)) return json(req, res, 403, { ok: false, code: 'ORIGIN_NOT_ALLOWED' });
+    if (req.method === 'OPTIONS') { res.writeHead(200, buildAdminCors(req, { methods: METHODS, headers: HEADERS })); return res.end(); }
+    if (req.method !== 'POST') return json(req, res, 405, { ok: false, code: 'METHOD_NOT_ALLOWED' });
+    try {
+      const auth = await authenticate(req);
+      if (!auth?.ok || typeof auth.uid !== 'string' || !auth.uid.trim()) {
+        return auth?.status === 403 ? json(req, res, 403, { ok: false, code: 'ADMIN_REQUIRED' }) : json(req, res, 401, { ok: false, code: 'AUTH_REQUIRED' });
+      }
+      const input = parseOwnerAppPushBody(req);
+      if (!input) return json(req, res, 400, { ok: false, code: 'INVALID_REQUEST' });
+      const ownerConfig = readOwnerNotificationConfig(env);
+      if (!ownerConfig.enabled) return json(req, res, 503, { ok: false, code: ownerConfig.code });
+      if (auth.uid !== ownerConfig.uid) return json(req, res, 403, { ok: false, code: 'OWNER_MISMATCH' });
+      const db = await loadDb();
+      if (!db) return json(req, res, 503, { ok: false, code: 'OWNER_APP_PUSH_UNAVAILABLE' });
+      const result = await ownerAppPushTask({ db, config: ownerConfig, input, now, send });
+      return json(req, res, result.ok ? 200 : 409, result);
+    } catch { return json(req, res, 503, { ok: false, code: 'OWNER_APP_PUSH_UNAVAILABLE' }); }
+  };
+}
+export default createAdminOwnerAppPushHandler();

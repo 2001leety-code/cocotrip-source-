@@ -1,0 +1,314 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- serial Firestore and handler doubles. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import {
+  OWNER_DELIVERY_TIMEOUT_MS, OWNER_NATIVE_CONTROL, OWNER_NATIVE_DOC, isOwnerInstallationId, ownerPushSender, sendNativeOwnerPush,
+} from '../../api/_shared/owner-native-push.js';
+import { OWNER_LEASE_MS, deliverOwnerEvent, newOwnerEvent, ownerEventId } from '../../api/_shared/owner-notification-delivery.js';
+import { ownerHash, ownerPayload, validateOwnerSubscription } from '../../api/_shared/owner-notification-policy.js';
+import { createAdminOwnerAppPushHandler, ownerAppPushTask, parseOwnerAppPushBody } from '../../api/admin-owner-app-push.js';
+
+const NOW = Date.parse('2026-12-23T07:00:00.000Z');
+const UID = 'fake-owner';
+const ID = 'dA1b2C3d4E5f6G7h8I9j0K';
+const OTHER_ID = 'eZ9y8X7w6V5u4T3s2R1q0P';
+const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/fake-controller-endpoint';
+const SUB_ID = `${UID}_${Buffer.from(ENDPOINT).toString('base64').slice(-32)}`;
+const bytes = (size: number) => Buffer.alloc(size, 4).toString('base64url');
+const config = { enabled: true, uid: UID, subscriptionId: SUB_ID, adminEmail: 'fake-owner@example.invalid', language: 'ko', retentionDays: 7,
+  scope: ownerHash('owner-notifications-v1', UID, SUB_ID, 'ko', 7) };
+const NATIVE = `${OWNER_NATIVE_CONTROL}/${OWNER_NATIVE_DOC}`;
+const record = (extra = {}) => ({ version: 1, uid: UID, installationId: ID, status: 'on', tested: true, testedAtMs: NOW - 1000, updatedAtMs: NOW - 900, ...extra });
+
+function store(rows: Record<string, any> = {}) {
+  const records = new Map<string, any>(Object.entries(rows));
+  let unreadable = '';
+  let tail = Promise.resolve();
+  const ref = (path: string) => ({ path, get: async () => {
+    if (unreadable === path) throw new Error('private database detail');
+    return { id: path.split('/')[1], exists: records.has(path), data: () => structuredClone(records.get(path)) };
+  } });
+  const db = {
+    collection: (name: string) => ({ doc: (id: string) => ref(`${name}/${id}`) }),
+    runTransaction: async (work: any) => {
+      const before = tail; let release!: () => void;
+      tail = new Promise<void>((resolve) => { release = resolve; });
+      await before;
+      try {
+        return await work({ get: (target: any) => target.get(),
+          set: (target: any, value: any) => { records.set(target.path, structuredClone(value)); },
+          update: (target: any, value: any) => { records.set(target.path, { ...records.get(target.path), ...structuredClone(value) }); } });
+      } finally { release(); }
+    },
+  };
+  return { db, records, breakRead: (path: string) => { unreadable = path; } };
+}
+
+beforeEach(() => { vi.stubEnv('VERCEL_ENV', 'production'); });
+afterEach(() => { vi.unstubAllEnvs(); });
+
+describe('Control 앱으로 한 번 보내기 (FCM HTTP v1)', () => {
+  const access = async () => ({ projectId: 'example-project', accessToken: 'fake-access-token' });
+  const payload = ownerPayload('inquiry', 'a'.repeat(64), 'ko') as any;
+  const answer = (status: number, body: unknown = {}) => vi.fn(async () => ({ ok: status >= 200 && status < 300, status, json: async () => body }));
+  const send = (fetchImpl: any, options: any = undefined, deps: any = {}) => sendNativeOwnerPush(ID, payload, options, { access, fetchImpl, ...deps });
+
+  it('우리 앱 하나에만, 급하게, 남은 시간만큼만, 정해진 문구로 보낸다', async () => {
+    const fetchImpl = answer(200, { name: 'x' });
+    expect(await send(fetchImpl, { ttlSeconds: 3600 })).toEqual({ outcome: 'accepted', code: 'ACCEPTED' });
+    const [url, init] = fetchImpl.mock.calls[0] as any;
+    expect(url).toBe('https://fcm.googleapis.com/v1/projects/example-project/messages:send');
+    expect(init).toMatchObject({ method: 'POST', redirect: 'error', headers: { Authorization: 'Bearer fake-access-token' } });
+    expect(JSON.parse(init.body)).toEqual({ message: { fid: ID,
+      data: { title: 'CocoTrip 운영 알림', body: '새 문의가 접수되었습니다. 운영센터에서 확인하세요.', tag: `owner-${'a'.repeat(64)}` },
+      android: { priority: 'HIGH', ttl: '3600s', restricted_package_name: 'com.cocotrip.owner' } } });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['앱이 지워짐', 404, { error: { details: [{ errorCode: 'UNREGISTERED' }] } }, 'rejected', 'PHONE_GONE'],
+    ['다른 프로젝트의 앱', 403, { error: { details: [{ errorCode: 'SENDER_ID_MISMATCH' }] } }, 'rejected', 'PHONE_GONE'],
+    ['권한이나 API 가 꺼짐', 403, { error: { status: 'PERMISSION_DENIED' } }, 'rejected', 'PERMISSION_REQUIRED'],
+    ['없는 프로젝트', 404, { error: { status: 'NOT_FOUND' } }, 'rejected', 'REFUSED'],
+    ['잘못된 요청', 400, { error: { details: [{ errorCode: 'INVALID_ARGUMENT' }] } }, 'rejected', 'REFUSED'],
+    ['한도 초과', 429, {}, 'retryable', 'PROVIDER_BUSY'],
+    ['구글 과부하', 503, {}, 'retryable', 'PROVIDER_BUSY'],
+    ['구글 오류', 500, {}, 'retryable', 'PROVIDER_BUSY'],
+  ])('%s', async (_name, status, body, outcome, code) => {
+    const fetchImpl = answer(status as number, body);
+    expect(await send(fetchImpl)).toEqual({ outcome, code });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('답을 못 받으면 "모름", 아예 나가지 못했으면 "안 감"', async () => {
+    expect(await send(vi.fn(async () => { throw new TypeError('fetch failed'); }))).toMatchObject({ outcome: 'unknown' });
+    expect(await send(vi.fn(async () => { throw Object.assign(new TypeError('x'), { cause: { code: 'ECONNRESET' } }); }))).toMatchObject({ outcome: 'unknown' });
+    expect(await send(vi.fn(async () => { throw Object.assign(new TypeError('x'), { cause: { code: 'ENOTFOUND' } }); }))).toMatchObject({ outcome: 'rejected', code: 'NOT_SENT' });
+    const late = vi.fn((_url: string, init: any) => new Promise((_resolve, reject) => { init.signal.addEventListener('abort', () => reject(new Error('late'))); }));
+    expect(await send(late, undefined, { timeoutMs: 5 })).toMatchObject({ outcome: 'unknown' });
+  });
+
+  it('보낼 권한을 못 얻으면 보내지 않는다', async () => {
+    const fetchImpl = answer(200);
+    for (const broken of [async () => { throw new Error('private key detail'); }, async () => ({}), async () => ({ projectId: '../x', accessToken: 'a' }), () => new Promise(() => {})]) {
+      expect(await send(fetchImpl, undefined, { access: broken, accessTimeoutMs: 5 })).toEqual({ outcome: 'rejected', code: 'ACCESS_UNAVAILABLE' });
+    }
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('미리보기 배포에서는 어디로도 보내지 않는다', async () => {
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    const fetchImpl = answer(200);
+    expect(await send(fetchImpl)).toMatchObject({ outcome: 'suppressed' });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe('두 길 중 하나로만', () => {
+  const web = () => vi.fn(async () => ({ outcome: 'accepted' }));
+  const native = (outcome: string, code = 'X') => vi.fn(async () => ({ outcome, code }));
+  const alert = { title: 't', body: 'b', tag: 'owner-1' };
+  const ring = async (rows: any, sendNative: any, sendWeb = web()) => {
+    const s = store(rows);
+    const outcome = await ownerPushSender({ db: s.db } as any, { sendWeb, sendNative } as any)({ endpoint: ENDPOINT } as any, alert, config, { ttlSeconds: 60 });
+    return { outcome, sendWeb, sendNative, row: s.records.get(NATIVE) };
+  };
+
+  it.each([
+    ['연결한 적 없음', {}], ['시험 중', { [NATIVE]: record({ status: 'testing' }) }], ['직접 끔', { [NATIVE]: record({ status: 'off' }) }],
+    ['끊긴 폰', { [NATIVE]: record({ status: 'gone' }) }], ['다른 사람 기록', { [NATIVE]: record({ uid: 'other' }) }],
+    ['깨진 기록', { [NATIVE]: record({ installationId: '../x' }) }],
+  ])('%s → 지금처럼 웹 푸시로만', async (_name, rows) => {
+    const r = await ring(rows, native('accepted'));
+    expect(r.sendNative).not.toHaveBeenCalled();
+    expect(r.sendWeb.mock.calls).toEqual([[{ endpoint: ENDPOINT }, alert, config, { ttlSeconds: 60 }]]);
+  });
+
+  it('켜져 있으면 앱으로만', async () => {
+    const r = await ring({ [NATIVE]: record() }, native('accepted'));
+    expect(r.sendNative.mock.calls).toEqual([[ID, { ...alert, linked: true }, { ttlSeconds: 60 }]]);
+    expect(r.sendWeb).not.toHaveBeenCalled();
+  });
+
+  it.each(['unknown', 'retryable'])('앱에 갔는지 모르거나 다시 보낼 일(%s)이면 웹 푸시를 겹쳐 보내지 않는다', async (outcome) => {
+    const r = await ring({ [NATIVE]: record() }, native(outcome));
+    expect(r.outcome).toMatchObject({ outcome });
+    expect(r.sendWeb).not.toHaveBeenCalled();
+    expect(r.row.status).toBe('on');
+  });
+
+  it('확실히 안 갔으면 그 자리에서 웹 푸시로 보내고, 사라진 폰만 끊는다', async () => {
+    const gone = await ring({ [NATIVE]: record() }, native('rejected', 'PHONE_GONE'));
+    expect(gone.outcome).toEqual({ outcome: 'accepted' });
+    expect(gone.sendWeb).toHaveBeenCalledTimes(1);
+    expect(gone.row.status).toBe('gone');
+    const refused = await ring({ [NATIVE]: record() }, native('rejected', 'PERMISSION_REQUIRED'));
+    expect(refused.sendWeb).toHaveBeenCalledTimes(1);
+    expect(refused.row.status).toBe('on');
+  });
+
+  it('기록을 못 읽어도 웹 푸시로 간다', async () => {
+    const s = store({ [NATIVE]: record() });
+    s.breakRead(NATIVE);
+    const sendWeb = web();
+    expect(await ownerPushSender({ db: s.db } as any, { sendWeb, sendNative: native('accepted') } as any)({} as any, alert, config)).toEqual({ outcome: 'accepted' });
+    expect(sendWeb).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('실제 장부와 함께: 겹치거나 빠지지 않는다', () => {
+  const sub = { uid: UID, endpoint: ENDPOINT, keys: { p256dh: bytes(65), auth: bytes(16) } };
+  const auth = { getUser: async () => ({ uid: UID, email: 'fake-owner@example.invalid', emailVerified: true, disabled: false }) };
+  const device = validateOwnerSubscription(SUB_ID, sub, config) as any;
+
+  it('알림 2,000건을 앱·웹이 제멋대로 실패하는 상황에서 보내도 두 번 울리지 않는다', async () => {
+    let seed = 7;
+    const random = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+    const rings = new Map<string, string[]>();
+    const s = store({ [`push_subscriptions/${SUB_ID}`]: sub });
+    const hit = (tag: string, way: string) => { rings.set(tag, [...(rings.get(tag) || []), way]); };
+    const surelyFailed = new Set<string>();
+    const sendNative = async (_id: string, payload: any) => {
+      const roll = random();
+      if (roll < 0.7) { hit(payload.tag, 'app'); return { outcome: 'accepted' }; }
+      if (roll < 0.78) { if (random() < 0.5) hit(payload.tag, 'app'); return { outcome: 'unknown', code: 'NO_ANSWER' }; }
+      if (roll < 0.88) return { outcome: 'retryable', code: 'PROVIDER_BUSY' };
+      return { outcome: 'rejected', code: roll < 0.94 ? 'PHONE_GONE' : 'REFUSED' };
+    };
+    const sendWeb = async (_sub: any, payload: any) => {
+      if (random() < 0.9) { hit(payload.tag, 'web'); return { outcome: 'accepted' }; }
+      surelyFailed.add(payload.tag);
+      return { outcome: 'rejected' };
+    };
+    const send = ownerPushSender({ db: s.db } as any, { sendWeb, sendNative } as any);
+    let at = NOW;
+    let unknown = 0;
+    let gaveUp = 0;
+    for (let i = 0; i < 2000; i++) {
+      // The owner links, unlinks and changes phones along the way; a rolled-back deployment ignores the record altogether.
+      if (i % 25 === 0) s.records.set(NATIVE, record({ status: random() < 0.75 ? 'on' : 'off', updatedAtMs: at }));
+      const event = { kind: 'refund', eventKey: ownerHash('alert', i), occurredAtMs: at };
+      const id = ownerEventId(event, config, device);
+      s.records.set(`owner_alert_events/${id}`, newOwnerEvent(event, config, device, at));
+      const tag = `owner-${event.eventKey}`;
+      let code = '';
+      for (let turn = 0; turn < 6; turn++) {
+        const rolledBack = random() < 0.1;
+        const result = await deliverOwnerEvent({ db: s.db, auth } as any, config as any, device, id,
+          { now: () => at, send: rolledBack ? sendWeb : send, collection: 'owner_alert_events', timeoutMs: OWNER_DELIVERY_TIMEOUT_MS } as any);
+        if (!['ALREADY_HANDLED', 'NOT_DUE'].includes(result.code)) code = result.code;
+        at += 300_000;
+      }
+      const count = (rings.get(tag) || []).length;
+      expect(count).toBeLessThanOrEqual(1);
+      if (code === 'PROVIDER_ACCEPTED') expect(count).toBe(1);
+      else if (code === 'OUTCOME_UNKNOWN') unknown++;
+      else { expect(code).toBe('MANUAL_REQUIRED'); gaveUp++; }
+    }
+    expect(unknown).toBeGreaterThan(0);
+    expect(gaveUp).toBeLessThan(80); // Only when both ways refuse, or Google is busy three times in a row. Telegram still has these.
+    expect(surelyFailed.size).toBeGreaterThan(0);
+  });
+
+  it('두 길을 이어 써도 시간 안에 끝난다', () => {
+    const source = readFileSync(new URL('../../api/_crons/owner-notification-sweep.js', import.meta.url), 'utf8');
+    expect(source).toContain('const send = options.send || ownerPushSender(services);');
+    expect(source).toContain('timeoutMs: OWNER_DELIVERY_TIMEOUT_MS');
+    // access 2 s + app 4 s + web push 5 s fit in one delivery; a delivery that starts last ends before the 60 s limit.
+    expect(OWNER_DELIVERY_TIMEOUT_MS).toBeGreaterThan(11_000);
+    expect(32_000 + OWNER_DELIVERY_TIMEOUT_MS).toBeLessThan(55_000);
+    expect(OWNER_DELIVERY_TIMEOUT_MS).toBeLessThan(OWNER_LEASE_MS);
+  });
+});
+
+describe('폰 연결 화면의 API', () => {
+  const task = (db: any, input: any, send: any = vi.fn(async () => ({ outcome: 'accepted' })), at = NOW) =>
+    ownerAppPushTask({ db, config, input, now: () => at, send } as any) as Promise<any>;
+
+  it('시험 알림 → "떴어요" → 켜짐 → 되돌리기 → 다시 켜기', async () => {
+    const s = store();
+    const send = vi.fn(async () => ({ outcome: 'accepted' }));
+    expect(await task(s.db, { action: 'status' })).toEqual({ ok: true, data: { state: 'none', revision: 0, tested: false } });
+    const registered = await task(s.db, { action: 'register', installationId: ID }, send);
+    expect(registered.data).toMatchObject({ state: 'testing', tested: true, test: 'SENT' });
+    expect(s.records.get(NATIVE).status).toBe('testing');
+    expect((send.mock.calls[0] as any)[1].linked).toBeUndefined();
+    const on = await task(s.db, { action: 'confirm', revision: registered.data.revision }, send, NOW + 5000);
+    expect(on.data.state).toBe('on');
+    expect(send).toHaveBeenCalledTimes(2);
+    expect((send.mock.calls[1] as any)[1]).toMatchObject({ linked: true });
+    expect((await task(s.db, { action: 'confirm', revision: on.data.revision }, send, NOW + 6000)).data.state).toBe('on');
+    expect(send).toHaveBeenCalledTimes(2);
+    const off = await task(s.db, { action: 'off', revision: on.data.revision }, send, NOW + 7000);
+    expect(off.data.state).toBe('off');
+    expect((await task(s.db, { action: 'confirm', revision: off.data.revision }, send, NOW + 8000)).data.state).toBe('on');
+    expect(JSON.stringify([registered, on, off])).not.toContain(ID);
+  });
+
+  it('시험 알림이 거절되면 켤 수 없고 까닭을 정해진 말로만 알린다', async () => {
+    const s = store();
+    const r = await task(s.db, { action: 'register', installationId: ID }, async () => ({ outcome: 'rejected', code: 'PERMISSION_REQUIRED' }));
+    expect(r.data).toMatchObject({ state: 'testing', tested: false, test: 'PERMISSION_REQUIRED' });
+    expect(await task(s.db, { action: 'confirm', revision: r.data.revision })).toEqual({ ok: false, code: 'STATE_CHANGED' });
+    expect(s.records.get(NATIVE).status).toBe('testing');
+  });
+
+  it('쓰던 폰을 다시 시험하는 동안에는 켜진 채로, 새 폰은 확인 전까지 웹 푸시로 둔다', async () => {
+    const s = store({ [NATIVE]: record({ testedAtMs: NOW - 60_000 }) });
+    expect((await task(s.db, { action: 'register', installationId: ID })).data.state).toBe('on');
+    expect((await task(s.db, { action: 'register', installationId: OTHER_ID }, undefined, NOW + 60_000)).data.state).toBe('testing');
+    expect(s.records.get(NATIVE).installationId).toBe(OTHER_ID);
+  });
+
+  it('연달아 누르거나 낡은 화면에서 누르면 아무것도 바꾸지 않는다', async () => {
+    const s = store();
+    const send = vi.fn(async () => ({ outcome: 'accepted' }));
+    const first = await task(s.db, { action: 'register', installationId: ID }, send);
+    const second = await task(s.db, { action: 'register', installationId: OTHER_ID }, send, NOW + 1000);
+    expect(second.data.test).toBe('RATE_LIMITED');
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(s.records.get(NATIVE).installationId).toBe(ID);
+    expect(await task(s.db, { action: 'confirm', revision: first.data.revision - 1 }, send)).toEqual({ ok: false, code: 'STATE_CHANGED' });
+    expect(await task(s.db, { action: 'off', revision: first.data.revision + 9 }, send)).toEqual({ ok: false, code: 'STATE_CHANGED' });
+  });
+
+  it('요청 모양이 조금이라도 다르면 받지 않는다', () => {
+    const parse = (body: unknown, type = 'application/json') => parseOwnerAppPushBody({ headers: { 'content-type': type }, body } as any);
+    expect(parse({ action: 'status' })).toEqual({ action: 'status' });
+    expect(parse(JSON.stringify({ action: 'register', installationId: ID }))).toEqual({ action: 'register', installationId: ID });
+    for (const bad of [null, [], {}, { action: 'toString' }, { action: 'status', extra: 1 }, { action: 'register' }, { action: 'register', installationId: '../x' },
+      { action: 'confirm', revision: 0 }, { action: 'confirm', revision: '5' }, { action: 'off' }, '{', 'x'.repeat(2000)]) expect(parse(bad)).toBeNull();
+    expect(parse({ action: 'status' }, 'text/plain')).toBeNull();
+    expect(isOwnerInstallationId(`${ID}/`)).toBe(false);
+  });
+
+  it('지정된 운영자만, 우리 주소에서만 쓸 수 있다', async () => {
+    const env = { OWNER_EVENT_PUSH_ENABLED: 'true', VERCEL_ENV: 'production', OWNER_NOTIFICATION_UID: UID, OWNER_NOTIFICATION_SUBSCRIPTION_ID: SUB_ID,
+      OWNER_NOTIFICATION_LANGUAGE: 'ko', OWNER_NOTIFICATION_RETENTION_DAYS: '7', ADMIN_EMAIL: 'fake-owner@example.invalid', CRON_SECRET: 'x'.repeat(32),
+      VAPID_PUBLIC_KEY: bytes(65), VITE_VAPID_PUBLIC_KEY: bytes(65), VAPID_PRIVATE_KEY: bytes(32) };
+    const call = async (options: any, request: any = {}) => {
+      const res: any = { writeHead(status: number, headers: any) { res.status = status; res.headers = headers; }, end(body: string) { res.body = body && JSON.parse(body); } };
+      const loadDb = vi.fn(async () => store().db);
+      await createAdminOwnerAppPushHandler({ env, loadDb, authenticate: async () => ({ ok: true, uid: UID }), ...options } as any)(
+        { method: 'POST', headers: { 'content-type': 'application/json' }, body: { action: 'status' }, ...request }, res);
+      return { status: res.status, body: res.body, headers: res.headers, loadDb };
+    };
+    const ok = await call({});
+    expect([ok.status, ok.body.data.state, ok.headers['Cache-Control']]).toEqual([200, 'none', 'no-store']);
+    for (const [options, request, status, code] of [
+      [{ authenticate: async () => ({ ok: false, status: 401 }) }, {}, 401, 'AUTH_REQUIRED'],
+      [{ authenticate: async () => ({ ok: false, status: 403 }) }, {}, 403, 'ADMIN_REQUIRED'],
+      [{ authenticate: async () => ({ ok: true, uid: 'other-admin' }) }, {}, 403, 'OWNER_MISMATCH'],
+      [{}, { headers: { origin: 'https://example.com', 'content-type': 'application/json' } }, 403, 'ORIGIN_NOT_ALLOWED'],
+      [{}, { method: 'GET' }, 405, 'METHOD_NOT_ALLOWED'],
+      [{}, { body: { action: 'delete' } }, 400, 'INVALID_REQUEST'],
+      [{ env: { ...env, OWNER_EVENT_PUSH_ENABLED: 'false' } }, {}, 503, 'DISABLED'],
+      [{ env: { ...env, VERCEL_ENV: 'preview' } }, {}, 503, 'PRODUCTION_REQUIRED'],
+    ] as any[]) {
+      const r = await call(options, request);
+      expect([r.status, r.body.code]).toEqual([status, code]);
+      expect(r.loadDb).not.toHaveBeenCalled();
+    }
+    expect((await call({ loadDb: async () => { throw new Error('private'); } })).body).toEqual({ ok: false, code: 'OWNER_APP_PUSH_UNAVAILABLE' });
+  });
+});

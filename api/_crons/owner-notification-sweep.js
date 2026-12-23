@@ -16,6 +16,7 @@ import {
   newOwnerEvent, ownerEventCollection, ownerEventId, ownerEventIds, pruneExpiredOwnerAlerts, pruneExpiredOwnerEvents, readSelectedOwnerDevice,
 } from '../_shared/owner-notification-delivery.js';
 import { OWNER_ALERT_FRESH_MS } from '../_shared/owner-alerts.js';
+import { OWNER_DELIVERY_TIMEOUT_MS, ownerPushSender } from '../_shared/owner-native-push.js';
 
 const PAGE_SIZE = 10;
 const SEND_LIMIT = 3;
@@ -266,12 +267,13 @@ export async function ownerNotificationSweepTask(options = {}) {
     }
     if (now() - started < RUN_BUDGET_MS) {
       phase = 'DELIVERY';
+      const send = options.send || ownerPushSender(services);
       for (const collection of [OWNER_URGENT_EVENT_COLLECTION, OWNER_EVENT_COLLECTION]) {
         const due = await db.collection(collection).where('nextAttemptAtMs', '<=', now())
           .orderBy('nextAttemptAtMs', 'asc').limit(SEND_LIMIT).get();
         for (const doc of due.docs) {
-          if (now() - started >= RUN_BUDGET_MS - 8000) break;
-          const delivery = await deliverOwnerEvent(services, config, device, doc.id, { now, send: options.send, collection });
+          if (now() - started >= RUN_BUDGET_MS - 8000) break; // One delivery takes at most OWNER_DELIVERY_TIMEOUT_MS; the runner allows 60 s.
+          const delivery = await deliverOwnerEvent(services, config, device, doc.id, { now, send, collection, timeoutMs: OWNER_DELIVERY_TIMEOUT_MS });
           if (delivery.code === 'PROVIDER_ACCEPTED') result.accepted++;
           else if (delivery.code === 'RETRY_SCHEDULED') result.retryScheduled++;
           else if (['MANUAL_REQUIRED', 'OUTCOME_UNKNOWN', 'EVENT_INVALID'].includes(delivery.code)) result.needsOperator++;
