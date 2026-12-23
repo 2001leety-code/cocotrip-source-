@@ -37,7 +37,8 @@ const FOOD_ROWS = 'food-place';
 /** Everything already queued has run: the answers, then the screen. */
 const settle = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const comeBack = () => act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
-const buyer = (passUntil: string) => answer(200, free({ onSale: true, locked: { restaurant: 0, bakery: 0 }, passUntil, goodForMs: Date.parse(passUntil) - Date.now() }));
+/** Like the server, an answer never says it is good past midnight in Korea (NOW is noon there). */
+const buyer = (passUntil: string) => answer(200, free({ onSale: true, locked: { restaurant: 0, bakery: 0 }, passUntil, goodForMs: Math.min(Date.parse(passUntil) - Date.now(), 43_200_000) }));
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(NOW);
