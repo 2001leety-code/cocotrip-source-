@@ -151,6 +151,29 @@ describe('수락한 기사의 글', () => {
     expect(sentTexts('sendMessage')).toEqual([]);
   });
 
+  it('운영자의 배차 메모: 수락 전에는 있다는 것만, 수락하면 전문이 보인다', async () => {
+    const booking = { ...BOOKING, dispatchMemo: 'Fixture Hotel 정문 앞' };
+    db = createFakeFirestore({ 'bookings/ORD1': booking, 'drivers/42': { name: '기사', active: true } });
+    await sendDispatchToDriver({ orderID: 'ORD1', booking, driverChatId: '42', driver: { name: '기사', active: true }, driverBotToken: 'tkn' });
+    await handleDispatchCommand('admin-token', { chatId: 1, args: ['ORD1', '42'] });
+    expect(sentTexts('sendMessage')).toHaveLength(2);
+    for (const text of sentTexts('sendMessage')) {
+      expect(text).toContain('운영자 안내 있음 (수락하면 보입니다)');
+      expect(text).toContain('Luggage: S1 L2'); // 메모의 마지막 조각이 배차 메모와 붙어 사라지지 않는다
+      expect(text).not.toMatch(PRIVATE);
+    }
+    await accept(booking);
+    expect(sentTexts('editMessageText')[0]).toContain('운영자 안내: Fixture Hotel 정문 앞');
+    // 배차 화면은 손님 메모에 이어 붙이지 않고 제 칸으로 넘긴다
+    expect(readFileSync('api/admin-update-booking.js', 'utf8')).toContain('{ ...booking, dispatchMemo: String(dispatchMemo) }');
+  });
+
+  it('봇 빠른 등록 예약: 제 칸에 있는 이름·연락처·숙소·항공편도 보이고, 메모에 있는 값은 두 번 안 적는다', () => {
+    const quick = { tourDate: '2099-03-04', customerName: 'FIXTURE GUEST', customerPhone: '+82 1000000000', hotelAddress: 'Fixture Hotel', terminal: 'T1', flightNumber: 'ZZ001', memo: null };
+    expect(acceptedBookingLines(quick)).toEqual(['날짜: 2099-03-04', '손님: FIXTURE GUEST', '연락처: +82 1000000000', '숙소: Fixture Hotel', '터미널: T1', '편명: ZZ001']);
+    expect(acceptedBookingLines({ ...BOOKING, customerPhone: '+82 1000000000' }).join('\n').match(/1000000000/g)).toHaveLength(1);
+  });
+
   it('요청 글을 못 바꾸면 새 글로 보낸다', async () => {
     callBot.mockImplementation(async (_t: string, method: string) => {
       if (method === 'editMessageText') throw new Error('message to edit not found');

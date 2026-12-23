@@ -421,7 +421,7 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
   const [arrivalTimeFlight, setArrivalTimeFlight] = useState(f.arrivalTime ? f.flightNo.trim() : '');
   const settleFlightNo = () => {
     const flight = f.flightNo.trim();
-    if (!flight) return; // 다시 적으려고 비운 채 칸을 나간 것 — 새 편명이 적힐 때 견준다
+    if (!/\d/.test(flight)) return; // 비웠거나 항공사 코드만 적고 칸을 나간 것 — 숫자까지 적힐 때 견준다
     if (f.arrivalTime && arrivalTimeFlight && !sameFlight(arrivalTimeFlight, flight)) {
       set({ arrivalTime: '' });
       setArrivalTimeTouched(false);

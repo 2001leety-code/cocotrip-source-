@@ -239,6 +239,11 @@ describe('charterDraft — 주소로 찾은 곳을 빼고, 다시 고를 단계�
     expect(draft).toEqual({ state: trip({}), manualKm: 120, step: 5 });
   });
 
+  it('주소를 찾았다가 권역 카드로 바꿔 고른 도착지는 남는다', () => {
+    const draft = charterDraft(trip({ destinationCustomMatched: 'BUS_METRO' }), null, 5);
+    expect(draft).toMatchObject({ step: 5, state: { destinationKey: 'BUS_METRO' } });
+  });
+
   it('도착지를 주소로 찾았으면 3단계로, 넣은 거리도 버린다', () => {
     const draft = charterDraft(trip(typedDest), 120, 5);
     expect(draft.step).toBe(3);

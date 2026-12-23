@@ -76,6 +76,8 @@ describe('편명을 고치면 옛 도착 시각을 지운다', () => {
     expect(time().value).toBe('09:15');
     typeFlight('');
     expect(time().value).toBe('09:15');
+    typeFlight('ZZ');
+    expect(time().value).toBe('09:15');
     typeFlight('zz 0085');
     expect(time().value).toBe('09:15');
     typeFlight('');

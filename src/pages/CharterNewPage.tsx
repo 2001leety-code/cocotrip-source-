@@ -480,8 +480,8 @@ function PaymentPanel({
               setEstimateAgreed(false);
               if (next) setEstimateConsentUpdate(next);
               else {
-                const draft = charterDraft(state, null, 5);
-                saveWizardSnapshot('charter', { state: draft.state, manualKm: null }, draft.step);
+                const { step, ...values } = charterDraft(state, null, 5);
+                saveWizardSnapshot('charter', values, step);
                 // ?service= 같은 미리 채움 주소면 새로 고침 뒤 이어서 하기 창 대신 미리 채움이 저장분을 덮는다 → 주소를 비운다.
                 window.history.replaceState(null, '', window.location.pathname);
               }

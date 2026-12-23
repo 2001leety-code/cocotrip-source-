@@ -29,7 +29,7 @@ function withoutGuestDetails(state: WizardState): WizardState {
 export interface CharterSnapshotValues { state: WizardState; manualKm: number | null; stopsRemoved?: boolean }
 
 const TYPED_ORIGIN = ['originCustom', 'originLat', 'originLng', 'originAddress', 'originName', 'originCategory'] as const;
-const TYPED_DEST = ['destinationCustom', 'destinationCustomMatched', 'destLat', 'destLng', 'destAddress', 'destName', 'destCategory'] as const;
+const TYPED_DEST = ['destinationCustom', 'destLat', 'destLng', 'destAddress', 'destName', 'destCategory'] as const;
 
 /**
  * 저장본에 남길 것. 옛 저장본을 읽을 때도 쓴다.
@@ -46,7 +46,7 @@ export function charterDraft(state: WizardState, manualKm: number | null, step: 
   const askStops = (stopsRemoved || (!!kept.waypoints && kept.waypoints.length > 0)) && (kept.service === 'transfer' || kept.service === 'multi_day');
   if (typedOrigin) delete kept.origin;
   if (typedDest) delete kept.destinationKey;
-  for (const k of [...TYPED_ORIGIN, ...TYPED_DEST, 'waypoints'] as const) delete kept[k];
+  for (const k of [...TYPED_ORIGIN, ...TYPED_DEST, 'destinationCustomMatched', 'waypoints'] as const) delete kept[k];
   return {
     state: kept,
     manualKm: typedOrigin || typedDest ? null : manualKm,

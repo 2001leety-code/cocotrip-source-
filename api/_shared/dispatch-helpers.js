@@ -23,6 +23,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { computeExpiryDate } from './dispatch-sweep.js';
 import { bookingPickupTime } from './pickup-time.js';
 import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoForDriverOffer, memoWithoutPickup } from './booking-details.js';
+import { bookingGuestName } from './booking-contact.js';
 import { concertVanDriverLines } from './concert-van.js';
 import { dispatchAreaText } from './dispatch-area.js';
 
@@ -31,6 +32,9 @@ import { dispatchAreaText } from './dispatch-area.js';
  * 회사·기사 기기는 우리가 지울 수 없어 배차 글마다 부탁한다(자동 배차·수동 /dispatch·수락 뒤 글 공용).
  */
 export const DISPATCH_RETENTION_NOTICE = '운행이 끝나면 1개월 안에 이 예약 정보를 지워 주세요.';
+
+/** 운영자가 배차 화면에 적은 안내(대개 정확한 픽업 위치)가 있으면 수락 전 글에 넣는 줄. */
+export const OPERATOR_NOTE_HINT = '운영자 안내 있음 (수락하면 보입니다)';
 
 /**
  * 수락한 기사 한 명에게만 보이는 예약 정보. 수락하면 배차 요청 글이 이 글로 바뀌므로 날짜·장소·연락처를 다시 적는다
@@ -43,7 +47,12 @@ export function acceptedBookingLines(booking) {
   const pickupTime = bookingPickupTime(booking);
   const meeting = isMeetingPointBooking(booking);
   const van = concertVanDriverLines(booking); // 공연 전용 밴의 장소 줄은 부르는 쪽이 따로 붙인다
-  const memo = meeting ? memoWithoutPickup(booking.memo) : booking.memo;
+  const memo = String((meeting ? memoWithoutPickup(booking.memo) : booking.memo) || '');
+  // 봇 빠른 등록 예약은 연락처·숙소·항공편이 메모가 아니라 제 칸에 있다. 메모에 이미 적힌 값은 두 번 적지 않는다.
+  const extra = (label, value) => {
+    const text = typeof value === 'string' ? value.trim() : '';
+    return text && !memo.includes(text) ? `${label}: ${text}` : '';
+  };
   return [
     `날짜: ${booking.tourDate}`,
     pickupTime ? `시간: ${pickupTime}` : '',
@@ -51,6 +60,12 @@ export function acceptedBookingLines(booking) {
     meeting ? `집합: ${MEETING_POINT.ko.place} (${MEETING_POINT_TIME})` : !van.length && booking.pickupLocation ? `픽업: ${booking.pickupLocation}` : '',
     booking.dropoffLocation && !van.length ? `드롭오프: ${booking.dropoffLocation}` : '',
     memo ? `메모: ${memo}` : '',
+    extra('손님', bookingGuestName(booking)),
+    extra('연락처', booking.customerPhone),
+    meeting ? '' : extra('숙소', booking.hotelAddress),
+    extra('터미널', booking.terminal),
+    extra('편명', booking.flightNumber),
+    extra('운영자 안내', booking.dispatchMemo),
   ].filter(Boolean);
 }
 
@@ -79,6 +94,7 @@ function buildDispatchText(orderID, booking) {
       : van.length ? `${esc(van.join('\n'))}\n` : `픽업: ${esc(dispatchAreaText(booking.pickupLocation))}\n`) +
     (booking.dropoffLocation && !van.length ? `드롭오프: ${esc(dispatchAreaText(booking.dropoffLocation))}\n` : '') +
     (memo ? `\n메모: ${esc(memo)}\n` : '') +
+    (booking.dispatchMemo ? `${OPERATOR_NOTE_HINT}\n` : '') +
     `\n10분 내 응답 부탁드립니다.\n${DISPATCH_RETENTION_NOTICE}`
   );
 }

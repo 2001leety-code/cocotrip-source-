@@ -180,7 +180,7 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
               data-destination-key={opt.key}
               onClick={() => patch({
                 destinationKey: opt.key,
-                destinationCustom: undefined,
+                destinationCustom: undefined, destinationCustomMatched: undefined,
                 // 권역 카드 선택 시 자유입력 좌표 reset.
                 destLat: undefined, destLng: undefined,
                 destAddress: undefined, destName: undefined, destCategory: undefined,
@@ -211,7 +211,7 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
               patch({
                 destLat: undefined, destLng: undefined,
                 destAddress: undefined, destName: undefined, destCategory: undefined,
-                destinationKey: undefined, destinationCustom: undefined,
+                destinationKey: undefined, destinationCustom: undefined, destinationCustomMatched: undefined,
               });
               return;
             }

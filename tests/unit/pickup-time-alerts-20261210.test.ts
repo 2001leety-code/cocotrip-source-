@@ -94,7 +94,7 @@ describe('서울 나이트투어 — 기사 글 메모에서 손님 호텔 조�
   it('자동 배차 글: 손님 호텔·연락처·요청 글이 어느 상품에서도 안 보이고, 요청 글이 있다는 것만 알린다', async () => {
     const t = await driverText({ ...BOOKING, product: 'tour_seoul_night', pickupLocation: 'L7 Myeongdong', memo: MEMO });
     expect(t).not.toContain('L7 Myeongdong');
-    expect(t).toContain('메모: 2 pax | EN driver | 손님 요청 글 있음 (수락하면 보입니다)');
+    expect(t).toContain('메모: Tour: Seoul Night Tour | 2 pax | EN driver | 손님 요청 글 있음 (수락하면 보입니다)');
     expect(t).not.toContain('555 0100');
     expect(await driverText({ ...BOOKING, memo: MEMO })).not.toMatch(/L7 Myeongdong|late flight|555 0100/);
   });

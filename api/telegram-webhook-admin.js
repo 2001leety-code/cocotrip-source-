@@ -28,7 +28,7 @@ import { productDisplayLabel } from './_shared/pricing.js';
 import { relayAdminReply } from './_shared/chat-relay.js';
 import { sendEmail } from './_send-email.js';
 import { USD_TO_KRW } from './_shared/exchange-rate.js';
-import { sendDispatchToDriver, broadcastDispatchToDrivers, DISPATCH_RETENTION_NOTICE } from './_shared/dispatch-helpers.js';
+import { sendDispatchToDriver, broadcastDispatchToDrivers, DISPATCH_RETENTION_NOTICE, OPERATOR_NOTE_HINT } from './_shared/dispatch-helpers.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
 import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoForDriverOffer, memoWithoutPickup } from './_shared/booking-details.js';
 import { concertVanDriverLines, isConcertVanReturn } from './_shared/concert-van.js';
@@ -743,6 +743,7 @@ export async function handleDispatchCommand(botToken, p) {
       : van.length ? `${escapeHtmlLocal(van.join('\n'))}\n` : `픽업: ${escapeHtmlLocal(dispatchAreaText(booking.pickupLocation))}\n`) +
     (booking.dropoffLocation && !van.length ? `드롭오프: ${escapeHtmlLocal(dispatchAreaText(booking.dropoffLocation))}\n` : '') +
     (memo ? `\n메모: ${escapeHtmlLocal(memo)}\n` : '') +
+    (booking.dispatchMemo ? `${OPERATOR_NOTE_HINT}\n` : '') +
     `\n10분 내 응답 부탁드립니다.\n${DISPATCH_RETENTION_NOTICE}`;
 
   const sent = await callBot(driverBotToken, 'sendMessage', {
