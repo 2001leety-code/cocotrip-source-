@@ -47,7 +47,8 @@ const COPY = {
     wait: 'We are checking whether you have a free plan. Please try again in a moment.',
     tooLong: 'Your free plan covers trips of up to 5 days. Shorten the trip, or pay for this plan and keep the free one for later.',
     payInstead: 'Pay for this plan',
-    making: 'Your free pass was already used to start this plan, so it may still be on its way to your email. Please check your email and My Page before you pay, or message us on WhatsApp.',
+    making: 'Your free pass was just used to start a plan. It may still be on its way to your email. Please check your email and My Page before you pay, or message us on WhatsApp.',
+    unsure: 'We could not confirm whether your free plan was started. Your free pass may still be unused. Please check again before you pay.',
   },
   ko: {
     offer: '이 예약에는 최대 5일 일정의 AI 여행 플랜 1회 무료 이용권이 포함됩니다. 예약 후 마이페이지 > 쿠폰에서 사용하세요.',
@@ -66,7 +67,8 @@ const COPY = {
     wait: '무료 이용권이 있는지 확인하고 있습니다. 잠시 후 다시 눌러 주세요.',
     tooLong: '무료 이용권은 최대 5일 일정까지 쓸 수 있습니다. 일정을 줄이시거나, 이번 플랜은 결제하고 이용권은 다음에 쓰세요.',
     payInstead: '이번 플랜 결제하기',
-    making: '무료 이용권으로 이 플랜을 이미 만들기 시작했습니다. 이메일로 곧 도착할 수 있으니, 결제하기 전에 이메일과 마이페이지를 확인하시거나 WhatsApp으로 문의해 주세요.',
+    making: '방금 무료 이용권으로 플랜 만들기를 시작했습니다. 이메일로 곧 도착할 수 있으니, 결제하기 전에 이메일과 마이페이지를 확인하시거나 WhatsApp으로 문의해 주세요.',
+    unsure: '무료 플랜 만들기가 시작됐는지 확인하지 못했습니다. 이용권이 아직 남아 있을 수 있으니, 결제하기 전에 다시 확인해 주세요.',
   },
   ja: {
     offer: 'このご予約には、最大5日間のAI旅行プラン1回分の無料利用券が含まれます。ご予約後、マイページ > クーポンからご利用ください。',
@@ -85,7 +87,8 @@ const COPY = {
     wait: '無料利用券があるか確認しています。少し待ってからもう一度お試しください。',
     tooLong: '無料利用券は最大5日間の旅程でご利用いただけます。日数を減らすか、今回のプランはお支払いのうえ、利用券は次の機会にお使いください。',
     payInstead: 'このプランを購入する',
-    making: '無料利用券でこのプランの作成をすでに開始しています。まもなくメールで届く場合がありますので、お支払いの前にメールとマイページをご確認いただくか、WhatsAppでお問い合わせください。',
+    making: '先ほど無料利用券でプランの作成を開始しました。まもなくメールで届く場合がありますので、お支払いの前にメールとマイページをご確認いただくか、WhatsAppでお問い合わせください。',
+    unsure: '無料プランの作成が始まったか確認できませんでした。利用券がまだ残っている場合がありますので、お支払いの前にもう一度ご確認ください。',
   },
   zh: {
     offer: '本次预订包含一次最多5天的免费AI旅行计划。预订后请在“我的页面 > 优惠券”中使用。',
@@ -104,7 +107,8 @@ const COPY = {
     wait: '正在确认您是否有免费计划，请稍后再试。',
     tooLong: '免费使用券最多适用于5天的行程。请缩短行程，或为本次计划付款，将使用券留待下次使用。',
     payInstead: '为本次计划付款',
-    making: '已使用您的免费使用券开始制作此计划，稍后可能会发送到您的邮箱。付款前请先查看邮箱和我的页面，或通过WhatsApp联系我们。',
+    making: '刚刚已用您的免费使用券开始制作计划，稍后可能会发送到您的邮箱。付款前请先查看邮箱和我的页面，或通过WhatsApp联系我们。',
+    unsure: '无法确认免费计划是否已开始制作。您的使用券可能仍未使用，付款前请再次确认。',
   },
 };
 
