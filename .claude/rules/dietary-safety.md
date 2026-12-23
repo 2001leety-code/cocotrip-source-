@@ -58,6 +58,7 @@ src/components/WizardForm/WizardStep1Food.tsx   UI 입력
 - 요청·입력: `splitDiets(foodStyles, restrictions)`. 저장된 일정: `savedPlanDiets(plan.input)`. **칸을 직접 읽지 않는다.**
 - 저장된 일정을 손님에게 보여 주는 곳(화면, PDF 두 가지, 내보내기, 공개 보기)은 읽기 전에 `itineraryForGuest(plan, 언어)` 를 거친다. 일반 식당 목록, 모델이 쓴 추천 메뉴와 식당 글(팁·소개·고른 이유)은 식이 손님에게 보이지 않고, 서버가 확인한 등급 문구와 서버 안내만 남는다.
 - 할랄과 비건·채식을 함께 고른 손님: 추천 식당도 **같은 식당에서 두 근거가 모두** 있어야 한다. 추천 식당 줄은 확인한 식이를 `diets_checked` 에 적고, 표시가 없는 줄은 2026-07-12 뒤에 만든 한 가지 식이 일정에서만 믿는다. 확인할 수 없는 옛 목록은 비우고 "아직 없습니다"를 보인다.
+- 만들어지는 중인 문서(`savePlanSkeleton`, P231 stub)의 `input` 에 식이를 더하지 않는다. 마지막 저장의 `assertStreamingBinding` 이 칸을 하나씩 견주어, 더하면 식이 손님의 유료 일정 저장이 막힌다.
 - 식당 칸의 모델 글은 저장 전에 `keepCheckedFoodText`(revisitPolicy.js)가 등급 문구로 바꾼다. 식당과 시장은 금지 낱말로 가리지 말 것(손님 언어마다 샌다). 낱말 목록은 관광지 글의 두 번째 그물로만 쓴다.
 
 ## 절대 규칙
