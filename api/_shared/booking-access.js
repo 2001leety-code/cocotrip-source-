@@ -32,8 +32,11 @@ export function isGuestManagedBooking(b) {
  */
 export function payerMaySeeBooking(b, { email, uid } = {}) {
   const d = b || {};
+  const norm = (v) => String(v || '').trim().toLowerCase();
+  // 예약한 계정의 메일이 있으면 그 메일이 주인이다 — 취소·변경 서버와 같은 기준(가입을 다시 해 uid 가 바뀐 손님도 그대로 본다).
+  if (norm(d.userEmail)) return norm(d.userEmail) === norm(email);
   if (d.uid) return d.uid === uid;
-  return isGuestManagedBooking(d) || (Boolean(email) && String(d.userEmail || '').toLowerCase() === String(email).toLowerCase());
+  return isGuestManagedBooking(d);
 }
 
 export function currentDeployment() {

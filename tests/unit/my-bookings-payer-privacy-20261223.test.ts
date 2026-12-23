@@ -48,7 +48,6 @@ describe('GET /api/my-bookings — 결제자 메일만 같은 예약', () => {
     ['다른 회원(메일 있음)', { userEmail: 'a@example.com', uid: 'uid-a' }],
     ['다른 회원(uid 칸이 없던 때의 예약)', { userEmail: 'a@example.com', uid: undefined }],
     ['다른 회원(전화로 가입해 메일 없음)', { userEmail: '', uid: 'uid-a' }],
-    ['다른 회원 uid 인데 메일 칸만 같음', { userEmail: 'b@example.com', uid: 'uid-a' }],
   ])('%s의 예약은 목록에도 응답 어디에도 없다', async (_name, over) => {
     state.byPayer = [{ id: 'A1', data: booking(over) }];
     const r = await list();
@@ -59,7 +58,8 @@ describe('GET /api/my-bookings — 결제자 메일만 같은 예약', () => {
   it.each<[string, Doc]>([
     ['로그인 없이 결제한 예약', {}],
     ['같은 계정이 전화로 가입해 결제한 예약', { uid: 'uid-b' }],
-    ['대문자로 저장된 옛 예약', { userEmail: 'B@Example.com', uid: undefined }],
+    ['대문자·빈칸이 섞여 저장된 옛 예약', { userEmail: ' B@Example.com ', uid: undefined }],
+    ['같은 메일로 다시 가입한 회원의 예전 예약', { userEmail: 'b@example.com', uid: 'uid-b-before' }],
   ])('%s은 전처럼 보인다', async (_name, over) => {
     state.byPayer = [{ id: 'B1', data: booking(over) }];
     expect((await list()).ids).toEqual(['B1']);
