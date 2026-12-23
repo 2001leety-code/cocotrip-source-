@@ -61,6 +61,10 @@ const REGION_TO_DESTINATION_KEY: Record<string, string> = {
   // jeju: not registered -- no operator charter product
 };
 
+/** Bundles split into one card per place on 2026-12-24: no single card to preselect, so the guest picks in the wizard. */
+const SPLIT_KEYS = new Set(['gangwon', 'ski-resort', 'gyeongju-jeonju']);
+const oneCard = (key: string | null | undefined) => (key && !SPLIT_KEYS.has(key) ? key : undefined);
+
 /** Hardcoded fallback origin (Seoul metro) */
 const FALLBACK_ORIGIN = 'SEL_METRO';
 
@@ -158,16 +162,17 @@ export function buildCharterCTAUrl(opts: CharterCTAUrlOptions): CharterCTAUrlRes
       origin: originForDestination(detectedTourType),
       service: 'day_tour',
     });
-    if (detectedTourType) qs.set('destinationKey', detectedTourType);
+    const card = oneCard(detectedTourType);
+    if (card) qs.set('destinationKey', card);
     if (pricingHours != null) qs.set('hours', String(pricingHours));
-    return { url: `/charter?${qs.toString()}`, isRealRoute: false, destinationKey: detectedTourType || undefined };
+    return { url: `/charter?${qs.toString()}`, isRealRoute: false, destinationKey: card };
   }
 
   // Flag ON: extract real region -> map -> build URL
   const region = extractDayRegion(day, planInput);
   const mappedKey = regionToDestinationKey(region);
   // Fallback chain: mapped region key -> detectedTourType -> undefined (no destinationKey)
-  const destinationKey = mappedKey || detectedTourType || undefined;
+  const destinationKey = oneCard(mappedKey || detectedTourType);
 
   const pax = planInput?.adults || planInput?.pax;
 

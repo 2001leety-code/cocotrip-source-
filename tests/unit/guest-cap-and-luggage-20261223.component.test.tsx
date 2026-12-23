@@ -101,7 +101,9 @@ describe('plan page booking card sells Staria packages', () => {
     expect(screen.queryByTestId('inline-sprinter-note')).toBeNull();
   });
   it('8 guests are sent to the charter page with their number, and cannot pay the Staria price', () => {
-    card(8);
+    const view = card(8);
+    expect(view.container.textContent).not.toContain('₩'); // 고르기 전에도 스타리아 1대 값을 보이지 않는다
+    expect(screen.getByTestId('inline-sprinter-note')).toBeTruthy();
     fireEvent.click(screen.getByText('Seoul'));
     expect(screen.queryByText('Proceed to Payment')).toBeNull();
     expect(screen.getByText('See the Sprinter price').getAttribute('href')).toBe('/charter?pax=8');
@@ -146,7 +148,7 @@ describe('one Sprinter number and the 4-hour minimum (owner 2026-12-23, second a
   it('tour labels say the same 15 guests as the cap the server checks', () => {
     for (const l of LANGS) {
       const locale = JSON.parse(readFileSync(`src/i18n/locales/${l}.json`, 'utf8'));
-      const label = JSON.stringify(locale).match(/"sprinter":"([^"]*\d+[^"]*)"/)?.[1] ?? '';
+      const label = JSON.stringify(locale).match(/"sprinter":"([^"]*\d+[^"]*)"/)?.[1] || '';
       expect(label, l).toContain(String(GUEST_CAP.sprinter));
     }
     for (const file of ['src/components/tours/TourCard.tsx', 'src/pages/TourDetailPage.tsx']) expect(readFileSync(file, 'utf8')).toContain('GUEST_CAP.sprinter');

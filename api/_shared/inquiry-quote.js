@@ -84,7 +84,14 @@ export function detectPlanTourKey(plan, spec = loadInquiryPricingSpec()) {
 
   const allowedTourKeys = planPrimaryTourKeys(plan);
   const allowedSet = allowedTourKeys ? new Set(allowedTourKeys) : null;
-  const candidates = Object.entries(spec.daily_tour_prices)
+  // 곳마다 나눈 묶음(강원·스키·경주/전주)은 값이 하나가 아니다 → 묶음이 가장 비싼 후보면 견적을 내지 않는다(화면도 값 없이 보인다).
+  const groups = Object.entries(spec.plan_tour_groups || {})
+    .filter(([, group]) => group && Array.isArray(group.cards))
+    .map(([groupKey, group]) => [groupKey, {
+      keywords: group.keywords, severalPrices: true,
+      priceKRW: Math.max(...group.cards.map((card) => Number(spec.daily_tour_prices[card] && spec.daily_tour_prices[card].priceKRW) || 0)),
+    }]);
+  const candidates = [...Object.entries(spec.daily_tour_prices), ...groups]
     .filter(([tourKey, entry]) => (
       tourKey !== 'comment'
       && entry
@@ -97,7 +104,7 @@ export function detectPlanTourKey(plan, spec = loadInquiryPricingSpec()) {
     ))
     .sort(([, left], [, right]) => Number(right.priceKRW || 0) - Number(left.priceKRW || 0));
 
-  return candidates.length > 0 ? candidates[0][0] : null;
+  return candidates.length > 0 && !candidates[0][1].severalPrices ? candidates[0][0] : null;
 }
 
 export function resolveInquiryQuoteByTourKey(tourKey, spec = loadInquiryPricingSpec()) {

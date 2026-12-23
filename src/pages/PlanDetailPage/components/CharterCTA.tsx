@@ -11,6 +11,7 @@ import { formatKRW } from '../constants';
 import type { PlanDay, PlanStop, PlanDocument } from '../types';
 import { getPlanDetailDict } from '../types';
 import { buildCharterCTAUrl } from '../lib/charterCtaPrefill';
+import { STARIA_GUEST_CAP } from '@/lib/passengerCap.js';
 import { TransitVsCharterCard } from './TransitVsCharterCard';
 
 interface CharterCTAProps {
@@ -77,7 +78,8 @@ export function CharterCTA({ day, plan }: CharterCTAProps) {
           <p className="mt-1 text-[14px] text-ec-ink-2">
             {ch.suggestBody || 'Skip the hassle -- ride in comfort with a private driver'}
           </p>
-          {pricing && (
+          {/* 스타리아 1대 값이라 8명부터는 보이지 않는다. */}
+          {pricing && pax <= STARIA_GUEST_CAP && (
             <p className="mt-2 flex flex-wrap gap-1 text-[14px] font-medium text-ec-brand">
               {pricing.en} {'·'} {pricing.hours}{ch.hoursLabel || 'hours'} {'·'} {formatKRW(pricing.priceKRW)}
             </p>

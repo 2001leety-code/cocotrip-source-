@@ -18,7 +18,8 @@ const ICN_HIDDEN_AIRPORT_KEYS = ['busan-metro', 'gimpo-seoul-central', 'gimpo-se
 const AIRPORT_DESTINATION_COUNT = Object.keys(PRICING_SPEC.airport_transfer_prices)
   .filter((key) => key !== 'comment' && !ICN_HIDDEN_AIRPORT_KEYS.includes(key)).length;
 const DAY_TOUR_DESTINATION_COUNT = Object.keys(PRICING_SPEC.daily_tour_prices)
-  .filter((key) => key !== 'comment' && key !== 'busan-day').length;
+  // 부산 출발만 보이는 두 카드는 서울 출발 목록에 없다.
+  .filter((key) => key !== 'comment' && key !== 'busan-day' && key !== 'gyeongju-jeonju').length;
 
 const LANGUAGES = ['ko', 'en', 'ja', 'zh'] as const;
 type Language = (typeof LANGUAGES)[number];
@@ -60,9 +61,9 @@ const AIRPORT_ENGLISH_TITLES = [
 
 const SERVICE_EXPECTATIONS = {
   day_tour: {
-    count: 6,
-    ja: ['ソウル市内ツアー', '慶州・全州ツアー'],
-    zh: ['首尔市区一日游', '庆州·全州游'],
+    count: 12,
+    ja: ['ソウル市内ツアー', '全州日帰りツアー（ソウル発）'],
+    zh: ['首尔市区一日游', '全州一日游（首尔出发）'],
   },
   multi_day: {
     count: 10,

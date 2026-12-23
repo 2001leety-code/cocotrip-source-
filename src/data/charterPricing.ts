@@ -222,6 +222,26 @@ const CHARTER_TOUR_KEYS_BY_REGION: Record<string, string[]> = {
   jeju: [],
 };
 
+// 2026-12-24 에 곳마다 나눈 묶음(강원·스키·경주/전주). 이 낱말이 맞으면 값이 하나가 아니다 → 추천은 하되 값은 비운다(pricing null).
+//   서버 문의 견적(api/_shared/inquiry-quote.js)도 같은 표를 읽는다.
+const PLAN_TOUR_GROUPS = Object.entries(spec.plan_tour_groups)
+  .filter((entry): entry is [string, { cards: string[]; keywords: string[] }] => typeof entry[1] !== 'string');
+
+/** 묶음이면 나뉜 카드들, 아니면 그 카드 하나. */
+export function tourCardsForPlanKey(key: string): string[] {
+  const group = PLAN_TOUR_GROUPS.find(([groupKey]) => groupKey === key);
+  return group ? group[1].cards : [key];
+}
+
+// 나누기 전과 같은 순서 — 묶음은 gyeongju-jeonju 카드 자리에 들어간다(새 카드는 낱말이 없어 걸리지 않는다).
+type PlanCandidate = { key: string; keywords: string[]; pricing: DailyTourEntry | null; rank: number };
+const PLAN_CANDIDATES = Object.entries(DAILY_TOUR_PRICES).flatMap(([key, tour]): PlanCandidate[] => key === 'gyeongju-jeonju'
+  ? PLAN_TOUR_GROUPS.map(([groupKey, group]) => ({
+    key: groupKey, keywords: group.keywords, pricing: null,
+    rank: Math.max(...group.cards.map((card) => DAILY_TOUR_PRICES[card].priceKRW)),
+  }))
+  : [{ key, keywords: tour.keywords, pricing: tour, rank: tour.priceKRW }]);
+
 /** 화면과 문의 API가 같은 주 지역 상품군을 고르기 위한 4개 언어 지역 어댑터. */
 export function charterTourKeysForRegion(region: string | undefined): string[] | null {
   const normalized = String(region || '').trim().toLowerCase();
@@ -252,20 +272,20 @@ export function detectCharterRecommendation(
   const allowed = Array.isArray(options.allowedTourKeys)
     ? new Set(options.allowedTourKeys)
     : null;
-  const candidates = Object.entries(DAILY_TOUR_PRICES)
-    .filter(([key]) => !allowed || allowed.has(key));
+  const candidates = PLAN_CANDIDATES
+    .filter(({ key }) => !allowed || allowed.has(key));
   if (options.preferHighestPrice) {
-    candidates.sort(([, a], [, b]) => b.priceKRW - a.priceKRW);
+    candidates.sort((a, b) => b.rank - a.rank);
   }
 
-  for (const [key, tour] of candidates) {
-    const matched = tour.keywords.some((kw) => allText.includes(kw.toLowerCase()));
+  for (const { key, keywords, pricing } of candidates) {
+    const matched = keywords.some((kw) => allText.includes(kw.toLowerCase()));
     if (matched) {
       const isSeoulOnly = key === 'seoul-city';
       return {
         recommended: true,
         tourType: key,
-        pricing: tour,
+        pricing,
         reason: isSeoulOnly
           ? '짐이 많거나 이동이 불편한 경우 전세차량을 추천합니다.'
           : '이 코스는 대중교통으로 이동이 불편합니다. 전세차량을 강력 추천합니다.',

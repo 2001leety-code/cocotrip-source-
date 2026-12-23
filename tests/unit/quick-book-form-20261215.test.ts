@@ -169,10 +169,12 @@ describe('견적 = 웹 손님 화면 총액', () => {
     expect(n).toBeGreaterThan(100);
   });
 
-  it('당일 투어 7종 × 차종이 웹 화면 함수와 같다(서울 시내 스프린터 = 가격표 고정값)', () => {
+  it('당일 투어 전부 × 차종이 웹 화면 함수와 같다(서울 시내 스프린터 = 가격표 고정값)', () => {
     const place: Record<string, [string, string]> = {
-      'seoul-city': ['명동', '서울 시내'], 'seoul-suburb': ['명동', '남이섬'], dmz: ['홍대', 'DMZ'], gangwon: ['명동', '강원 속초'],
-      'ski-resort': ['인천공항', '용평'], 'gyeongju-jeonju': ['부산', '경주 불국사'], 'busan-day': ['부산 서면', '해운대'],
+      'seoul-city': ['명동', '서울 시내'], 'seoul-suburb': ['명동', '남이섬'], dmz: ['홍대', 'DMZ'],
+      'danyang-day': ['명동', '충북 단양'], 'chuncheon-day': ['명동', '춘천'], 'sokcho-day': ['명동', '강원 속초'], 'gangneung-day': ['홍대', '강릉'],
+      'yongpyong-day': ['인천공항', '용평'], 'high1-day': ['명동', '정선 하이원'], 'vivaldi-day': ['명동', '홍천 비발디파크'],
+      'gyeongju-day': ['명동', '경주 불국사'], 'jeonju-day': ['명동', '전주 한옥마을'], 'gyeongju-jeonju': ['부산', '경주 불국사'], 'busan-day': ['부산 서면', '해운대'],
     };
     expect(Object.keys(place).sort()).toEqual(Object.keys(spec.daily_tour_prices).filter((k) => k !== 'comment').sort());
     for (const [destinationKey, [from, to]] of Object.entries(place)) for (const vehicle of Object.keys(VEHICLE)) for (const pickupTime of ['09:00', '05:00']) {

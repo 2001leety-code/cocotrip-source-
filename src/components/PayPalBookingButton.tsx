@@ -11,6 +11,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { blockCouponForMissingEmail } from '@/lib/connectEmail';
 import { useGuestSignup } from '@/hooks/useGuestSignup';
 import { haptic } from '@/lib/haptic';
+import { TOUR_CARD_SET } from '../../api/_shared/day-tour-cards.js';
 import { authFetch } from '@/lib/authFetch';
 import { formatPrice } from '@/lib/exchange-rate';
 import { discountV2Enabled } from '@/lib/discountFlags';
@@ -1014,6 +1015,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           ...(destKey ? { destKey } : {}),
           ...(tripType ? { tripType } : {}),
           ...(vehicle ? { vehicle } : {}),
+          tourCards: TOUR_CARD_SET, // 2026-12-24: 지금 투어 카드 판 — 없으면 서버가 옛 화면으로 보고 새로고침을 안내한다
           // FEATURE_CHARTER_WAYPOINTS: 경유지 좌표 — 백엔드가 동일 좌표로 TMAP km 재조회해 청구(P311).
           ...(routeCoords ? { routeCoords } : {}),
           // 🔴 2026-07-18 차터 옵션 청구 fix — 옵션 flag 만 전달, 금액은 서버가 spec 으로 재계산(가산).

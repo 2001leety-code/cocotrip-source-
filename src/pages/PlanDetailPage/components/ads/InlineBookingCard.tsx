@@ -314,9 +314,10 @@ export function InlineBookingCard({
                 )}
               </div>
               <div className="flex items-center gap-2 shrink-0 ml-3">
-                <span className={`text-sm font-bold ${a.text}`}>
+                {/* 스타리아 1대 값 — 8명부터는 값 대신 아래 안내(스프린터 값은 차터 화면). */}
+                {!overStaria && <span className={`text-sm font-bold ${a.text}`}>
                   ₩{opt.priceKRW.toLocaleString('ko-KR')}
-                </span>
+                </span>}
                 {sel && <Check className={`w-4 h-4 ${a.text}`} />}
               </div>
             </button>
@@ -443,7 +444,7 @@ export function InlineBookingCard({
         </div>
       )}
 
-      {selected && overStaria && (
+      {overStaria && (
         <p role="status" data-testid="inline-sprinter-note" className="mb-4 text-[13px] leading-relaxed text-amber-200">
           {sprinterNote.text}{' '}
           <Link to={`/charter?pax=${pax}`} className="font-semibold underline">{sprinterNote.link}</Link>
