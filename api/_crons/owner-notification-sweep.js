@@ -168,6 +168,7 @@ export async function ownerNotificationSweepTask(options = {}) {
   const withinBudget = () => now() - started < RUN_BUDGET_MS;
   let cleaned = false;
   let delivered = false;
+  let undelivered = 0;
   let control;
   let services;
   let phase = 'SERVICES';
@@ -276,6 +277,7 @@ export async function ownerNotificationSweepTask(options = {}) {
         for (const doc of due.docs) {
           if (now() - started >= RUN_BUDGET_MS - 8000) { complete = false; break; } // One delivery takes at most OWNER_DELIVERY_TIMEOUT_MS; the runner allows 60 s.
           const delivery = await deliverOwnerEvent(services, config, device, doc.id, { now, send, collection, timeoutMs: OWNER_DELIVERY_TIMEOUT_MS, readDevice: readOwnerDevice });
+          if (['RETRY_SCHEDULED', 'MANUAL_REQUIRED', 'OUTCOME_UNKNOWN'].includes(delivery.code)) undelivered++;
           if (delivery.code === 'PROVIDER_ACCEPTED') result.accepted++;
           else if (delivery.code === 'RETRY_SCHEDULED') result.retryScheduled++;
           else if (['MANUAL_REQUIRED', 'OUTCOME_UNKNOWN', 'EVENT_INVALID'].includes(delivery.code)) result.needsOperator++;
@@ -300,7 +302,12 @@ export async function ownerNotificationSweepTask(options = {}) {
       try {
         await services.db.runTransaction(async (tx) => {
           const snap = await tx.get(control.ref);
-          if (snap.data()?.lockToken === token) tx.update(control.ref, { lockUntilMs: 0, ...(delivered ? { deliveryCheckedAtMs: now() } : {}) });
+          if (snap.data()?.lockToken === token) {
+            // Alerts in a row that did not get through; one that did starts the count again.
+            const failures = result.accepted ? 0 : Math.min(1_000_000, (snap.data().deliveryFailures || 0) + undelivered);
+            tx.update(control.ref, { lockUntilMs: 0, ...(delivered ? { deliveryCheckedAtMs: now() } : {}),
+              ...(result.accepted || undelivered ? { deliveryFailures: failures } : {}) });
+          }
         });
       } catch { /* Expiring lease remains recoverable; no raw error logging. */ }
     }

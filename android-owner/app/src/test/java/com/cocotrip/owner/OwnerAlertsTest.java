@@ -17,8 +17,14 @@ import android.net.Uri;
 import android.os.Looper;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseOptions;
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -175,6 +181,28 @@ public final class OwnerAlertsTest {
     manager.cancelAll();
     settingsChanged(OwnerAlertSettingsReceiver.CHANNEL);
     assertEquals(0, shadowOf(manager).size());
+  }
+
+  @Test
+  public void aHeldAlertIsReturnedToTheServerAndTriedAgainWhileItIsStillWriting() throws Exception {
+    service.onRegistered(ID);
+    List<String> bodies = new CopyOnWriteArrayList<>();
+    HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext("/held", exchange -> {
+      bodies.add(exchange.getRequestMethod() + " " + new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+      exchange.sendResponseHeaders(bodies.size() == 1 ? 409 : 200, -1);
+      exchange.close();
+    });
+    server.start();
+    try {
+      String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/held";
+      assertTrue(OwnerPush.returnHeldAlert(app, "owner-a", url, 1));
+      String expected = "POST {\"installationId\":\"" + ID + "\",\"tag\":\"owner-a\"}";
+      assertEquals(Arrays.asList(expected, expected), bodies);
+    } finally {
+      server.stop(0);
+    }
+    assertFalse(OwnerPush.returnHeldAlert(app, "owner-a", "http://127.0.0.1:1/held", 1));
   }
 
   @Test

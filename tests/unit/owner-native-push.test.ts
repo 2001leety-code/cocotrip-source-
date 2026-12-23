@@ -2,11 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
-  OWNER_DELIVERY_TIMEOUT_MS, OWNER_NATIVE_CONTROL, OWNER_NATIVE_DOC, isOwnerInstallationId, ownerPushSender, readOwnerDevice, sendNativeOwnerPush,
+  OWNER_DELIVERY_TIMEOUT_MS, OWNER_NATIVE_CONTROL, OWNER_NATIVE_DOC, isOwnerInstallationId, ownerPushSender, readOwnerDevice, returnHeldOwnerAlert, sendNativeOwnerPush,
 } from '../../api/_shared/owner-native-push.js';
 import { OWNER_LEASE_MS, deliverOwnerEvent, newOwnerEvent, ownerEventId } from '../../api/_shared/owner-notification-delivery.js';
 import { ownerHash, ownerPayload, validateOwnerSubscription } from '../../api/_shared/owner-notification-policy.js';
 import { createAdminOwnerAppPushHandler, ownerAppPushTask, parseOwnerAppPushBody } from '../../api/admin-owner-app-push.js';
+import { createOwnerAppHeldHandler } from '../../api/owner-app-held.js';
 
 const NOW = Date.parse('2026-12-23T07:00:00.000Z');
 const UID = 'fake-owner';
@@ -240,7 +241,10 @@ describe('실제 장부와 함께: 겹치거나 빠지지 않는다', () => {
       return codes;
     };
     expect(await deliver('a', { outcome: 'accepted' })).toEqual(['PROVIDER_ACCEPTED', 'ALREADY_HANDLED']);
-    expect(await deliver('b', { outcome: 'rejected', code: 'REFUSED' })).toEqual(['MANUAL_REQUIRED', 'ALREADY_HANDLED']);
+    // Neither way got it: a short trouble at Google is tried again, a phone that is gone for good is not.
+    expect(await deliver('b', { outcome: 'rejected', code: 'ACCESS_UNAVAILABLE' })).toEqual(['RETRY_SCHEDULED', 'NOT_DUE']);
+    expect(await deliver('c', { outcome: 'rejected', code: 'PHONE_GONE' })).toEqual(['MANUAL_REQUIRED', 'ALREADY_HANDLED']);
+    s.records.set(NATIVE, record());
     // Not linked, turned off, another account or no binding: as before, there is no phone to send to.
     for (const change of [{ status: 'off' }, { status: 'testing' }, { uid: 'other' }]) {
       s.records.set(NATIVE, record(change));
@@ -250,6 +254,63 @@ describe('실제 장부와 함께: 겹치거나 빠지지 않는다', () => {
     expect(await readOwnerDevice({ db: s.db, auth: { getUser: async () => ({ uid: UID, disabled: true }) } } as any, config)).toBeNull();
     s.records.set(CONTROL, { ...s.records.get(CONTROL), scope: 'c'.repeat(64) });
     expect(await readOwnerDevice(services, config)).toBeNull();
+  });
+
+  it('폰이 알림을 못 띄웠다고 알리면 그 알림을 되돌려 크롬으로 보내고, 번호를 모르면 아무 일도 없다', async () => {
+    const s = store({ ...running(), [NATIVE]: record() });
+    const services = { db: s.db, auth } as any;
+    const add = (key: string) => {
+      const event = { kind: 'refund', eventKey: ownerHash('alert', key), occurredAtMs: NOW };
+      const id = ownerEventId(event, config, device);
+      s.records.set(`owner_alert_events/${id}`, newOwnerEvent(event, config, device, NOW));
+      return { id, tag: `owner-${event.eventKey}`, path: `owner_alert_events/${id}` };
+    };
+    let at = NOW;
+    const sendWeb = vi.fn(async () => ({ outcome: 'accepted' }));
+    const sendNative = vi.fn(async () => ({ outcome: 'accepted' }));
+    const deliver = (id: string) => deliverOwnerEvent(services, config as any, device, id, { now: () => at, collection: 'owner_alert_events',
+      send: ownerPushSender(services, { sendWeb, sendNative } as any), readDevice: readOwnerDevice } as any);
+    const [one, two] = [add('one'), add('two')];
+    const held = (tag: string, installationId = ID) => returnHeldOwnerAlert({ db: s.db } as any, config as any, { installationId, tag }, at);
+    s.records.set(one.path, { ...s.records.get(one.path), status: 'sending' });
+    expect(await held(one.tag)).toBe('WAIT');
+    s.records.set(one.path, { ...s.records.get(one.path), status: 'pending' });
+    expect([(await deliver(one.id)).code, (await deliver(two.id)).code]).toEqual(['PROVIDER_ACCEPTED', 'PROVIDER_ACCEPTED']);
+    expect(await held(one.tag, OTHER_ID)).toBe('IGNORED');
+    expect(await held(one.tag, `${ID}x`)).toBe('IGNORED');
+    expect(s.records.get(NATIVE).status).toBe('on');
+    at += 5000;
+    expect([await held(one.tag), await held(two.tag), await held('owner-link-done')]).toEqual(['RETURNED', 'RETURNED', 'RETURNED']);
+    expect(s.records.get(NATIVE).status).toBe('gone');
+    expect([(await deliver(one.id)).code, (await deliver(two.id)).code]).toEqual(['PROVIDER_ACCEPTED', 'PROVIDER_ACCEPTED']);
+    expect(sendNative).toHaveBeenCalledTimes(2);
+    expect(sendWeb).toHaveBeenCalledTimes(2);
+    // Once the link is on again (another phone, or this one), an old number changes nothing.
+    s.records.set(NATIVE, record({ installationId: OTHER_ID }));
+    expect(await held(one.tag)).toBe('IGNORED');
+  });
+
+  it('폰이 부르는 주소는 모양이 맞는 요청만 받고, 번호가 맞는지는 알려 주지 않는다', async () => {
+    const env = { OWNER_EVENT_PUSH_ENABLED: 'true', VERCEL_ENV: 'production', OWNER_NOTIFICATION_UID: UID, OWNER_NOTIFICATION_SUBSCRIPTION_ID: SUB_ID,
+      OWNER_NOTIFICATION_LANGUAGE: 'ko', OWNER_NOTIFICATION_RETENTION_DAYS: '7', ADMIN_EMAIL: 'fake-owner@example.invalid', CRON_SECRET: 'x'.repeat(32),
+      VAPID_PUBLIC_KEY: bytes(65), VITE_VAPID_PUBLIC_KEY: bytes(65), VAPID_PRIVATE_KEY: bytes(32) };
+    const s = store({ ...running(), [NATIVE]: record() });
+    const loadDb = vi.fn(async () => s.db);
+    const call = async (body: unknown, request: any = {}, options: any = {}) => {
+      const res: any = { writeHead(status: number) { res.status = status; }, end(text: string) { res.body = JSON.parse(text); } };
+      await createOwnerAppHeldHandler({ env, loadDb, now: () => NOW, ...options } as any)({ method: 'POST', headers: { 'content-type': 'application/json' }, body, ...request }, res);
+      return [res.status, res.body];
+    };
+    for (const bad of [null, {}, '{', { installationId: ID }, { installationId: '../x', tag: 'owner-a' }, { installationId: ID, tag: 'x' }, { installationId: ID, tag: 'owner-a', extra: 1 }, 'x'.repeat(900)]) {
+      expect((await call(bad))[0]).toBe(400);
+    }
+    expect((await call({ installationId: ID, tag: 'owner-a' }, { method: 'GET' }))[0]).toBe(405);
+    expect(loadDb).not.toHaveBeenCalled();
+    expect(await call({ installationId: OTHER_ID, tag: 'owner-a' })).toEqual([200, { ok: true }]);
+    expect(s.records.get(NATIVE).status).toBe('on');
+    expect(await call({ installationId: ID, tag: 'owner-a' })).toEqual([200, { ok: true }]);
+    expect(s.records.get(NATIVE).status).toBe('gone');
+    expect(await call({ installationId: ID, tag: 'owner-a' }, {}, { loadDb: async () => { throw new Error('private'); } })).toEqual([503, { ok: false }]);
   });
 
   it('보내기 전 확인만 잠깐 실패하면 아무것도 안 간 것이므로 5분 뒤 다시 보낸다', async () => {
@@ -284,13 +345,14 @@ describe('실제 장부와 함께: 겹치거나 빠지지 않는다', () => {
 });
 
 describe('폰 연결 화면의 API', () => {
-  const task = (db: any, input: any, send: any = vi.fn(async () => ({ outcome: 'accepted' })), at = NOW) =>
-    ownerAppPushTask({ db, auth, config, input, now: () => at, send } as any) as Promise<any>;
+  const alertOf = (turn: number) => ({ title: 't', body: 'b', tag: `owner-${turn}` });
+  const task = (db: any, input: any, send: any = vi.fn(async () => ({ outcome: 'accepted' })), at = NOW, sendWeb: any = async () => ({ outcome: 'accepted' })) =>
+    ownerAppPushTask({ db, auth, config, input, now: () => at, send, sendWeb } as any) as Promise<any>;
 
   it('시험 알림 → "떴어요" → 켜짐 → 되돌리기 → 다시 켜기', async () => {
     const s = store(running());
     const send = vi.fn(async () => ({ outcome: 'accepted' }));
-    expect(await task(s.db, { action: 'status', installationId: ID })).toEqual({ ok: true, data: { state: 'none', revision: 0, tested: false, delivering: true } });
+    expect(await task(s.db, { action: 'status', installationId: ID })).toEqual({ ok: true, data: { state: 'none', revision: 0, tested: false, delivering: true, failing: false } });
     const registered = await task(s.db, { action: 'register', installationId: ID }, send);
     expect(registered.data).toMatchObject({ state: 'testing', tested: true, phone: 'this', test: 'SENT' });
     expect(s.records.get(NATIVE).status).toBe('testing');
@@ -389,6 +451,87 @@ describe('폰 연결 화면의 API', () => {
     expect(s.records.get(NATIVE).installationId).toBe(ID);
     expect(await task(s.db, { action: 'confirm', revision: first.data.revision - 1, installationId: ID }, send)).toEqual({ ok: false, code: 'STATE_CHANGED' });
     expect(await task(s.db, { action: 'off', revision: first.data.revision + 9 }, send)).toEqual({ ok: false, code: 'STATE_CHANGED' });
+  });
+
+  it('두 폰에서 5,000번 제멋대로 눌러도: 확인한 폰만 받고, 어떤 버튼도 받는 곳을 없애지 않는다', async () => {
+    let seed = 11;
+    const random = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+    const pick = <T,>(list: T[]) => list[Math.floor(random() * list.length)];
+    const s = store(running());
+    const chrome = `push_subscriptions/${SUB_ID}`;
+    let chromeWorks = true; // The registration can be there and long expired.
+    const sendWeb = async () => ({ outcome: chromeWorks ? 'accepted' : 'rejected' });
+    const phones = [ID, OTHER_ID];
+    const alive = new Map(phones.map((id) => [id, true]));
+    // What each phone's screen last showed, and on which phones the owner really saw a test since the last change there.
+    const screens = new Map<string, any>();
+    const seen = new Set<string>();
+    const everConfirmed = new Set<string>();
+    let at = NOW;
+    const sendNative = async (id: string, payload: any) => {
+      if (!alive.get(id)) return { outcome: 'rejected', code: 'PHONE_GONE' };
+      if (random() < 0.1) return { outcome: 'retryable', code: 'PROVIDER_BUSY' };
+      if (String(payload.tag).startsWith('owner-link-') && payload.tag !== 'owner-link-done') seen.add(id);
+      return { outcome: 'accepted' };
+    };
+    const target = () => { const row = s.records.get(NATIVE); return row?.status === 'on' ? row.installationId : s.records.has(chrome) ? 'chrome' : 'none'; };
+    const changes = new Set<string>();
+    for (let turn = 0; turn < 5000; turn++) {
+      at += pick([1_000, 25_000, 120_000]);
+      s.records.set(CONTROL, { ...s.records.get(CONTROL), deliveryCheckedAtMs: at });
+      const roll = random();
+      if (roll < 0.05) { if (s.records.has(chrome)) s.records.delete(chrome); else s.records.set(chrome, sub); continue; }
+      if (roll < 0.07) { chromeWorks = !chromeWorks; continue; }
+      if (roll < 0.1) { const id = pick(phones); alive.set(id, !alive.get(id)); continue; }
+      if (roll < 0.3) {
+        // A real alert goes to exactly one place, and it is the one the record names.
+        const before = target();
+        const web = vi.fn(async () => ({ outcome: 'accepted' }));
+        const app = vi.fn(sendNative);
+        const phone = await readOwnerDevice({ db: s.db, auth } as any, config);
+        expect(Boolean(phone)).toBe(before !== 'none');
+        if (!phone) continue;
+        const sent = await ownerPushSender({ db: s.db } as any, { sendWeb: web, sendNative: app } as any)(phone.subscription as any, alertOf(turn), config);
+        expect(app.mock.calls.map(([id]) => id)).toEqual(before === 'chrome' ? [] : [before]);
+        if (before === 'chrome') expect(web).toHaveBeenCalledTimes(1);
+        else if (!alive.get(before)) expect(web).toHaveBeenCalledTimes(s.records.has(chrome) ? 1 : 0);
+        else expect(web).not.toHaveBeenCalled();
+        if (sent?.outcome === 'accepted' && before !== 'chrome' && alive.get(before)) expect(everConfirmed.has(before)).toBe(true);
+        continue;
+      }
+      const id = pick(phones);
+      const screen = screens.get(id);
+      const action = pick(['status', 'register', 'confirm', 'confirm', 'off', 'resume']);
+      const before = target();
+      const usable = before === 'chrome' || (before !== 'none' && alive.get(before));
+      const input = action === 'status' || action === 'register' ? { action, installationId: id }
+        : action === 'confirm' ? { action, revision: screen?.revision || 1, installationId: id } : { action, revision: screen?.revision || 1 };
+      // The owner says yes only when the test showed on this very phone.
+      if (action === 'confirm' && !seen.has(id)) continue;
+      if (action === 'register') seen.delete(id);
+      const r = await task(s.db, input, sendNative, at, sendWeb);
+      if (r.ok) screens.set(id, r.data);
+      const after = target();
+      if (after !== before) changes.add(`${action}:${before === 'chrome' ? 'chrome' : 'app'}>${after === 'chrome' ? 'chrome' : 'app'}`);
+      if (action === 'confirm' && r.ok) { expect(after).toBe(id); everConfirmed.add(id); }
+      if (['status', 'register'].includes(action)) expect(after).toBe(before);
+      if (usable) expect(after).not.toBe('none');
+      if (action === 'off' && r.ok) expect(chromeWorks).toBe(true);
+      if (after !== 'chrome' && after !== 'none') expect(everConfirmed.has(after)).toBe(true);
+    }
+    expect([...changes].sort()).toEqual(['confirm:app>app', 'confirm:chrome>app', 'off:app>chrome', 'resume:chrome>app']);
+  });
+
+  it('크롬 등록이 만료됐으면 되돌리지 않고, 낡은 화면에서는 크롬으로 보내 보지도 않는다', async () => {
+    const s = store({ ...running(), [NATIVE]: record() });
+    const refused = vi.fn(async () => ({ outcome: 'rejected' }));
+    expect(await task(s.db, { action: 'off', revision: 5 }, undefined, NOW, refused)).toEqual({ ok: false, code: 'STATE_CHANGED' });
+    expect(refused).not.toHaveBeenCalled();
+    expect(await task(s.db, { action: 'off', revision: NOW - 900 }, undefined, NOW, refused)).toEqual({ ok: false, code: 'CHROME_NOT_REGISTERED' });
+    expect(s.records.get(NATIVE).status).toBe('on');
+    const taken = vi.fn(async () => ({ outcome: 'accepted' }));
+    expect((await task(s.db, { action: 'off', revision: NOW - 900 }, undefined, NOW, taken)).data.state).toBe('off');
+    expect((taken.mock.calls[0] as any)[1]).toMatchObject({ url: '/admin/ai-center', body: '이제 급한 알림이 다시 크롬으로 옵니다.' });
   });
 
   it('요청 모양이 조금이라도 다르면 받지 않는다', () => {

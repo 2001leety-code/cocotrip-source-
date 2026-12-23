@@ -845,6 +845,21 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
     expect(f.send).not.toHaveBeenCalled();
     expect(checked()).toBe(EPOCH + 300_000);
   });
+  it('counts alerts in a row that did not get through, and starts again after one that did', async () => {
+    const f = fixture(); await f.run();
+    const failures = () => f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`).deliveryFailures;
+    f.send.mockResolvedValue({ outcome: 'retryable' });
+    f.seed('charter_inquiries', 'a'); f.setNow(EPOCH + 60_000); await f.run();
+    expect(failures()).toBe(1);
+    f.setNow(EPOCH + 360_000 + 1); await f.run();
+    f.setNow(EPOCH + 960_000 + 2); await f.run();
+    expect(failures()).toBe(3);
+    f.setNow(EPOCH + 1_300_000); await f.run();
+    expect(failures()).toBe(3);
+    f.send.mockResolvedValue({ outcome: 'accepted' });
+    f.seed('charter_inquiries', 'b', { createdAt: timeAtMs(EPOCH + 1_299_000) }); f.setNow(EPOCH + 1_600_000); await f.run();
+    expect(failures()).toBe(0);
+  });
   it('keeps going under the same binding without a Chrome registration while the app itself receives alerts', async () => {
     const f = fixture(); await f.run();
     f.records.delete(`push_subscriptions/${SUB_ID}`); f.seed('charter_inquiries', 'while-gone'); f.setNow(EPOCH + 60_000);

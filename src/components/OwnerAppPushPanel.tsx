@@ -49,8 +49,8 @@ export function OwnerAppPushPanel({ adapter, installationId, alertsAllowed }: {
   const sent = result?.test === 'SENT' || result?.test === 'MAYBE_SENT';
   const other = result?.phone === 'other';
   const stopped = Boolean(result) && !result?.error && result?.delivering === false;
-  // Only the phone that got the test can say that it showed.
-  const waiting = state === 'testing' && result?.tested === true && result.phone === 'this';
+  // Only the phone that got the test, and can still show alerts, can say that it showed.
+  const waiting = state === 'testing' && result?.tested === true && result.phone === 'this' && alertsAllowed;
   const mine = state === 'on' && !other;
   const canTest = Boolean(installationId) && alertsAllowed && !stopped;
   const headline = !result ? '연결 상태를 확인하고 있어요.'
@@ -58,6 +58,7 @@ export function OwnerAppPushPanel({ adapter, installationId, alertsAllowed }: {
     : stopped ? '사이트가 급한 알림을 보내는 일이 멈춰 있어요.'
     : other && state === 'on' ? '다른 폰의 Control 앱이 급한 알림을 받고 있어요. 이 폰으로 바꿀까요?'
     : mine && !alertsAllowed ? '이 폰에서 Control 알림이 꺼져 있어요.'
+    : mine && result.failing ? '최근 급한 알림이 앱에 잘 닿지 않았어요.'
     : mine ? '급한 알림을 Control 앱이 직접 받고 있어요.'
     : waiting && !notSeen ? '방금 온 알림에 CocoTrip Control 이름이 보이나요?'
     : state === 'off' ? '지금은 예전 방식(크롬)으로 받고 있어요.'
@@ -70,10 +71,12 @@ export function OwnerAppPushPanel({ adapter, installationId, alertsAllowed }: {
       지금은 연결해도 예약과 문의 알림이 오지 않아요. Claude에게 "운영 알림 다시 연결해 줘"라고 말해 주세요. 텔레그램 알림은 그대로 와요.</p>}
     {!alertsAllowed && <p className="mt-3 text-sm leading-6 text-amber-200">
       폰 설정 → 애플리케이션 → CocoTrip Control → 알림에서 전체 알림과 "급한 운영 알림"을 켜고 앱을 다시 열어 주세요. 켤 때까지는 예전 방식(크롬)으로 보내요.</p>}
+    {mine && !stopped && alertsAllowed && result?.failing && <p className="mt-3 text-sm leading-6 text-amber-200">
+      시험 알림을 다시 보내 보세요. 오지 않으면 "예전 방식으로 되돌리기"를 눌러 주세요. 텔레그램 알림은 그대로 와요.</p>}
     {canTest && other && <p className="mt-3 text-sm leading-6 text-slate-200">
       이 폰에서 "네, 떴어요"를 누를 때까지는 지금 받는 곳이 그대로예요.</p>}
     {noChrome && <p className="mt-3 text-sm leading-6 text-amber-200">
-      크롬 쪽 알림 등록이 없어서 되돌리면 알림이 모두 끊겨요. 그래서 그대로 두었어요. AI 센터의 "이 기기 알림"에서 등록한 뒤 되돌려 주세요.</p>}
+      크롬으로 시험 알림을 보냈는데 받지 못했어요. 되돌리면 알림이 모두 끊겨요. 그래서 그대로 두었어요. AI 센터의 "이 기기 알림"에서 등록한 뒤 되돌려 주세요.</p>}
     {testProblem(result?.test) && <p className="mt-3 text-sm leading-6 text-amber-200">{testProblem(result?.test)}</p>}
     {notSeen && <p className="mt-3 text-sm leading-6 text-slate-200">
       괜찮아요. 지금 알림 방식은 그대로예요. 폰 설정에서 CocoTrip Control 알림이 켜져 있는지 보고 다시 보내 보세요.</p>}

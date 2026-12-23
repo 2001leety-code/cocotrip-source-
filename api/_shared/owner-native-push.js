@@ -1,5 +1,8 @@
 import { isPreviewSuppressed, pushSuppressedReceipt } from './preview-notification-policy.js';
-import { OWNER_CONTROL_COLLECTION, readSelectedOwnerDevice, sendSingleOwnerPush } from './owner-notification-delivery.js';
+import { timingSafeEqual } from 'node:crypto';
+import {
+  OWNER_ATTEMPT_LIMIT, OWNER_CONTROL_COLLECTION, OWNER_EVENT_COLLECTION, OWNER_URGENT_EVENT_COLLECTION, ownerEventId, readSelectedOwnerDevice, sendSingleOwnerPush,
+} from './owner-notification-delivery.js';
 import { isOwnerAdmin } from './owner-notification-policy.js';
 import { logger } from './log.js';
 
@@ -11,8 +14,9 @@ import { logger } from './log.js';
 export const OWNER_NATIVE_CONTROL = 'owner_notification_control';
 export const OWNER_NATIVE_DOC = 'native-v1';
 export const OWNER_NATIVE_STATUSES = Object.freeze(['testing', 'on', 'off', 'gone']);
-/** Lease is 120 s; one delivery may now try the app and then web push. */
-export const OWNER_DELIVERY_TIMEOUT_MS = 12_000;
+/** Lease is 120 s; one delivery may read the link (2 s), ask for access (2 s), try the app (4 s) and then web push (5 s). */
+export const OWNER_DELIVERY_TIMEOUT_MS = 14_000;
+const RECORD_TIMEOUT_MS = 2000;
 const PACKAGE_NAME = 'com.cocotrip.owner';
 const INSTALLATION_ID = /^[A-Za-z0-9_-]{20,64}$/;
 const PROJECT_ID = /^[a-z][a-z0-9-]{4,61}[a-z0-9]$/;
@@ -51,14 +55,18 @@ export async function readOwnerDevice(services, config) {
  * Without a recent one, or while a source keeps failing, real alerts do not go out, whatever a test shows.
  */
 const SWEEP_RECENT_MS = 20 * 60_000;
-const SOURCE_FAILURES = 3;
+const REPEATED_FAILURES = 3;
 export async function ownerAlertsDelivering(services, config, now) {
   const device = await readOwnerDevice(services, config);
   if (!device) return false;
   const control = (await ownerControlRef(services.db).get()).data();
   if (control?.version !== 1 || control.scope !== config.scope || control.deviceHash !== device.deviceHash) return false;
   return Number.isSafeInteger(control.deliveryCheckedAtMs) && now - control.deliveryCheckedAtMs <= SWEEP_RECENT_MS
-    && !Object.values(control.sourceHealth || {}).some((item) => item?.consecutiveFailures >= SOURCE_FAILURES);
+    && !Object.values(control.sourceHealth || {}).some((item) => item?.consecutiveFailures >= REPEATED_FAILURES);
+}
+/** The checks run, but the last alerts did not get through. A phone that is being linked proves its own way with the test. */
+export async function ownerAlertsFailing({ db }) {
+  return (await ownerControlRef(db).get()).data()?.deliveryFailures >= REPEATED_FAILURES;
 }
 
 async function defaultAccess() {
@@ -128,24 +136,64 @@ async function markGone(db, record) {
 }
 
 /**
+ * The app held an alert back because the owner had switched its alerts off, and Google did not know yet. The alert goes
+ * back into the queue and the link ends, so the next sweep sends it through Chrome. The installation ID is the proof:
+ * only the app and this record know it. 'WAIT' while the sender has not written its own result yet.
+ */
+export async function returnHeldOwnerAlert({ db }, config, { installationId, tag }, now) {
+  const eventKey = /^owner-([a-f0-9]{64})$/.exec(tag)?.[1];
+  return db.runTransaction(async (tx) => {
+    const ref = ownerNativeRef(db);
+    const record = (await tx.get(ref)).data();
+    // Also right after the link ended: several alerts can arrive before Google hears of it.
+    if (!['on', 'gone'].includes(record?.status) || !validOwnerNativeRecord(record, config) || record.installationId.length !== installationId.length
+      || !timingSafeEqual(Buffer.from(record.installationId), Buffer.from(installationId))) return 'IGNORED';
+    const control = (await tx.get(ownerControlRef(db))).data();
+    const rows = [];
+    if (eventKey && control?.version === 1 && control.scope === config.scope) {
+      const id = ownerEventId({ eventKey }, config, control);
+      for (const name of [OWNER_URGENT_EVENT_COLLECTION, OWNER_EVENT_COLLECTION]) {
+        const event = db.collection(name).doc(id);
+        rows.push([event, (await tx.get(event)).data()]);
+      }
+    }
+    if (rows.some(([, row]) => row?.status === 'sending')) return 'WAIT';
+    for (const [event, row] of rows) {
+      if (!['accepted', 'unknown'].includes(row?.status)) continue;
+      tx.update(event, { status: 'retryable', nextAttemptAtMs: now, leaseUntilMs: 0, outcomeCode: 'HELD_BY_PHONE',
+        attempts: Math.min(row.attempts, OWNER_ATTEMPT_LIMIT - 1) });
+    }
+    if (record.status === 'on') tx.set(ref, { ...record, status: 'gone', updatedAtMs: Math.max(now, record.updatedAtMs + 1) });
+    return 'RETURNED';
+  });
+}
+
+/**
  * The `send` of deliverOwnerEvent: the app when the owner turned it on, otherwise web push as before.
  * Exactly one of the two rings. Web push follows in the same attempt only when the app surely did not get the alert.
+ * When surely neither got it and the app is not gone for good, the same alert is tried again later.
  */
 export function ownerPushSender({ db }, { sendWeb = sendSingleOwnerPush, sendNative = sendNativeOwnerPush } = {}) {
   return async (subscription, payload, config, ...rest) => {
     let record = null;
-    let unreadable = false;
-    // No Chrome registration is left (readOwnerDevice): surely not sent, so say so, or try again when the link was unreadable.
-    const sendFallback = async () => subscription ? sendWeb(subscription, payload, config, ...rest)
-      : { outcome: unreadable ? 'retryable' : 'rejected' };
+    let again = false;
+    let timer;
+    // No Chrome registration may be left (readOwnerDevice).
+    const sendFallback = async () => {
+      const web = subscription ? await sendWeb(subscription, payload, config, ...rest) : { outcome: 'rejected' };
+      return again && web?.outcome === 'rejected' ? { outcome: 'retryable' } : web;
+    };
     try {
-      const snap = await ownerNativeRef(db).get();
+      const snap = await Promise.race([ownerNativeRef(db).get(),
+        new Promise((_resolve, reject) => { timer = setTimeout(() => reject(new Error('RECORD_TIMEOUT')), RECORD_TIMEOUT_MS); })]);
       const row = snap.exists ? snap.data() : null;
       if (row?.status === 'on' && validOwnerNativeRecord(row, config)) record = row;
-    } catch { unreadable = true; logger.warn('[owner-native-push]', { outcome: 'web', code: 'RECORD_UNREADABLE' }); }
+    } catch { again = true; logger.warn('[owner-native-push]', { outcome: 'web', code: 'RECORD_UNREADABLE' }); }
+    finally { clearTimeout(timer); }
     if (!record) return sendFallback();
     const native = await sendNative(record.installationId, { ...payload, linked: true }, ...rest);
     if (native?.outcome !== 'rejected') return native;
+    again = native.code !== 'PHONE_GONE';
     const web = await sendFallback();
     if (native.code === 'PHONE_GONE') {
       try { await markGone(db, record); } catch { /* The next alert is refused and falls back the same way. */ }

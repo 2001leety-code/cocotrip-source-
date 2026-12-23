@@ -12,6 +12,11 @@ import android.os.Build;
 import com.google.android.gms.tasks.Task;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.messaging.FirebaseMessaging;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 
 /**
  * Alerts that this app receives and shows itself, so Android files them under CocoTrip Control.
@@ -21,6 +26,8 @@ import com.google.firebase.messaging.FirebaseMessaging;
 final class OwnerPush {
   static final String CHANNEL_ID = "owner_urgent";
   static final String LINK_URL = "https://cocotripkr.com/admin/owner-app";
+  static final String HELD_ALERT_URL = "https://cocotripkr.com/api/owner-app-held";
+  static final long HELD_ALERT_WAIT_MS = 2000;
   private static final int NOTIFICATION_ID = 1;
   private static final int MAX_TEXT = 300;
 
@@ -83,10 +90,47 @@ final class OwnerPush {
     store(context).edit().putBoolean("missed", true).apply();
   }
 
+  static void clearMissed(Context context) {
+    store(context).edit().remove("missed").apply();
+  }
+
+  /**
+   * Tells the server that an alert came but could not show, so that it goes out through Chrome instead of counting as
+   * shown. Call off the main thread. Two tries, because the server may still be writing down that Google took it.
+   */
+  static boolean returnHeldAlert(Context context, String tag) {
+    return returnHeldAlert(context, tag, HELD_ALERT_URL, HELD_ALERT_WAIT_MS);
+  }
+
+  static boolean returnHeldAlert(Context context, String tag, String url, long waitMs) {
+    String body = "{\"installationId\":\"" + installation(context) + "\",\"tag\":\"" + tag + "\"}";
+    for (int attempt = 0; attempt < 2; attempt++) {
+      HttpURLConnection request = null;
+      try {
+        Thread.sleep(waitMs);
+        request = (HttpURLConnection) new URL(url).openConnection();
+        request.setConnectTimeout(4000);
+        request.setReadTimeout(4000);
+        request.setRequestMethod("POST");
+        request.setDoOutput(true);
+        request.setRequestProperty("Content-Type", "application/json");
+        try (OutputStream out = request.getOutputStream()) {
+          out.write(body.getBytes(StandardCharsets.UTF_8));
+        }
+        if (request.getResponseCode() == HttpURLConnection.HTTP_OK) return true;
+      } catch (IOException | InterruptedException ignored) {
+        // Tried once more; after that the missed-alert notice and Telegram remain.
+      } finally {
+        if (request != null) request.disconnect();
+      }
+    }
+    return false;
+  }
+
   /** The provider or this phone held back alerts. Say so once instead of losing them silently. */
   private static void showMissed(Context context) {
     if (!store(context).getBoolean("missed", false)) return;
-    store(context).edit().remove("missed").apply();
+    clearMissed(context);
     show(context, context.getString(R.string.app_name), context.getString(R.string.owner_missed_alerts), "owner-missed");
   }
 

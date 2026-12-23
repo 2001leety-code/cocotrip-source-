@@ -1,14 +1,14 @@
 import { verifyAdminToken } from './_shared/admin-auth.js';
 import { buildAdminCors, buildAdminJsonCors, isAdminCorsOriginAllowed } from './_shared/cors.js';
-import { readOwnerNotificationConfig, ownerHash } from './_shared/owner-notification-policy.js';
-import { readSelectedOwnerDevice } from './_shared/owner-notification-delivery.js';
-import { isOwnerInstallationId, ownerAlertsDelivering, ownerNativeRef, sendNativeOwnerPush, validOwnerNativeRecord } from './_shared/owner-native-push.js';
+import { OWNER_PUSH_URL, readOwnerNotificationConfig, ownerHash } from './_shared/owner-notification-policy.js';
+import { readSelectedOwnerDevice, sendSingleOwnerPush } from './_shared/owner-notification-delivery.js';
+import { isOwnerInstallationId, ownerAlertsDelivering, ownerAlertsFailing, ownerNativeRef, sendNativeOwnerPush, validOwnerNativeRecord } from './_shared/owner-native-push.js';
 
 /**
  * Links CocoTrip Control to owner alerts in two presses by the signed-in owner on the phone:
  *   register: remember this installation and send it one test alert. Real alerts still go the web push way.
  *   confirm:  the owner saw the test alert on this same phone, so real alerts go to its app from now on.
- *   off:      back to web push. The installation is kept, and `resume` turns on again only what was confirmed before.
+ *   off:      back to web push, once Chrome's push service took a message for this phone. The installation is kept, and `resume` turns on again only what was confirmed before.
  * Nothing is turned on while the sweep is not sending: a working test would hide that no real alert goes out.
  */
 const METHODS = 'POST, OPTIONS';
@@ -18,10 +18,10 @@ export const config = { runtime: 'nodejs' };
 export const maxDuration = 30;
 
 const COPY = {
-  ko: ['CocoTrip Control 알림 연결', '이 알림이 보이면 화면으로 돌아가 "네, 떴어요"를 눌러 주세요.', '연결이 끝났습니다. 이제 급한 알림이 이 이름으로 옵니다.'],
-  en: ['CocoTrip Control alerts', 'If you can see this, go back to the screen and press "Yes, it showed".', 'Connected. Urgent alerts now arrive under this name.'],
-  ja: ['CocoTrip Control 通知の接続', 'この通知が見えたら、画面に戻って「はい、出ました」を押してください。', '接続しました。緊急通知はこの名前で届きます。'],
-  zh: ['CocoTrip Control 通知连接', '看到此通知后，请返回页面点击“是，已显示”。', '连接完成。紧急通知今后以此名称送达。'],
+  ko: ['CocoTrip Control 알림 연결', '이 알림이 보이면 화면으로 돌아가 "네, 떴어요"를 눌러 주세요.', '연결이 끝났습니다. 이제 급한 알림이 이 이름으로 옵니다.', '이제 급한 알림이 다시 크롬으로 옵니다.'],
+  en: ['CocoTrip Control alerts', 'If you can see this, go back to the screen and press "Yes, it showed".', 'Connected. Urgent alerts now arrive under this name.', 'Urgent alerts now come through Chrome again.'],
+  ja: ['CocoTrip Control 通知の接続', 'この通知が見えたら、画面に戻って「はい、出ました」を押してください。', '接続しました。緊急通知はこの名前で届きます。', '緊急通知は再びChromeで届きます。'],
+  zh: ['CocoTrip Control 通知连接', '看到此通知后，请返回页面点击“是，已显示”。', '连接完成。紧急通知今后以此名称送达。', '紧急通知将再次通过 Chrome 送达。'],
 };
 
 function json(req, res, status, body) {
@@ -61,14 +61,14 @@ function view(row, config, installationId, extra = {}) {
     ...(installationId ? { phone: testing || row.installationId === installationId ? 'this' : 'other' } : {}), ...extra } };
 }
 
-export async function ownerAppPushTask({ db, auth, config, input, now = Date.now, send = sendNativeOwnerPush }) {
+export async function ownerAppPushTask({ db, auth, config, input, now = Date.now, send = sendNativeOwnerPush, sendWeb = sendSingleOwnerPush }) {
   const ref = ownerNativeRef(db);
   const read = async (tx) => { const snap = await tx.get(ref); return snap.exists ? snap.data() : null; };
   const delivering = () => ownerAlertsDelivering({ db, auth }, config, now());
-  const [title, testBody, doneBody] = COPY[config.language];
+  const [title, testBody, doneBody, backBody] = COPY[config.language];
   if (input.action === 'status') {
     const snap = await ref.get();
-    return view(snap.exists ? snap.data() : null, config, input.installationId, { delivering: await delivering() });
+    return view(snap.exists ? snap.data() : null, config, input.installationId, { delivering: await delivering(), failing: await ownerAlertsFailing({ db }) });
   }
   if (input.action === 'register') {
     const claim = await db.runTransaction(async (tx) => {
@@ -99,8 +99,12 @@ export async function ownerAppPushTask({ db, auth, config, input, now = Date.now
     return view(row, config, input.installationId, { test: sent.outcome === 'accepted' ? 'SENT' : sent.outcome === 'unknown' ? 'MAYBE_SENT' : sent.code });
   }
   if (input.action === 'off') {
-    // Without a Chrome registration there is nothing to go back to: turning the app off would stop every alert.
-    if (!await readSelectedOwnerDevice({ db, auth }, config)) return { ok: false, code: 'CHROME_NOT_REGISTERED' };
+    // The registration can be missing or long expired. Turning the app off then would stop every alert, so Chrome goes first.
+    const row = (await ref.get()).data();
+    if (!validOwnerNativeRecord(row, config) || row.status !== 'on' || row.updatedAtMs !== input.revision) return { ok: false, code: 'STATE_CHANGED' };
+    const chrome = await readSelectedOwnerDevice({ db, auth }, config);
+    const sent = chrome && await sendWeb(chrome.subscription, { title, body: backBody, url: OWNER_PUSH_URL, tag: 'owner-link-back' }, config, { ttlSeconds: 300 });
+    if (sent?.outcome !== 'accepted') return { ok: false, code: 'CHROME_NOT_REGISTERED' };
   } else if (!await delivering()) return { ok: false, code: 'DELIVERY_STOPPED' };
   const changed = await db.runTransaction(async (tx) => {
     const row = await read(tx);
@@ -135,7 +139,7 @@ async function defaultLoadServices() {
   return db ? { db, auth: getAuth() } : null;
 }
 
-export function createAdminOwnerAppPushHandler({ authenticate = verifyAdminToken, loadServices = defaultLoadServices, env = process.env, now = Date.now, send } = {}) {
+export function createAdminOwnerAppPushHandler({ authenticate = verifyAdminToken, loadServices = defaultLoadServices, env = process.env, now = Date.now, send, sendWeb } = {}) {
   return async (req, res) => {
     const origin = req.headers?.origin || req.headers?.Origin || '';
     if (origin && !isAdminCorsOriginAllowed(origin)) return json(req, res, 403, { ok: false, code: 'ORIGIN_NOT_ALLOWED' });
@@ -153,7 +157,7 @@ export function createAdminOwnerAppPushHandler({ authenticate = verifyAdminToken
       if (auth.uid !== ownerConfig.uid) return json(req, res, 403, { ok: false, code: 'OWNER_MISMATCH' });
       const services = await loadServices();
       if (!services?.db || !services.auth) return json(req, res, 503, { ok: false, code: 'OWNER_APP_PUSH_UNAVAILABLE' });
-      const result = await ownerAppPushTask({ ...services, config: ownerConfig, input, now, send });
+      const result = await ownerAppPushTask({ ...services, config: ownerConfig, input, now, send, sendWeb });
       return json(req, res, result.ok ? 200 : 409, result);
     } catch { return json(req, res, 503, { ok: false, code: 'OWNER_APP_PUSH_UNAVAILABLE' }); }
   };

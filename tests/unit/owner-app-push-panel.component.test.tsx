@@ -89,6 +89,22 @@ describe('Control 앱 알림 연결 화면', () => {
     expect(screen.queryByRole('button', { name: '네, 떴어요' })).toBeNull();
   });
 
+  it('시험을 받은 뒤 알림을 끄고 다시 열면 "네, 떴어요"로 옮길 수 없다', async () => {
+    const a = adapter({ status: vi.fn(async () => result({ state: 'testing', revision: 5, tested: true })) });
+    render(<OwnerAppPushPanel adapter={a} installationId={ID} alertsAllowed={false} />);
+    await screen.findByText(/급한 운영 알림/);
+    await waitFor(() => expect(a.status).toHaveBeenCalled());
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('알림이 앱에 계속 못 닿으면 정상이라고 하지 않는다', async () => {
+    const a = adapter({ status: vi.fn(async () => result({ state: 'on', revision: 6, tested: true, failing: true })) });
+    render(<OwnerAppPushPanel adapter={a} installationId={ID} alertsAllowed />);
+    await waitFor(() => expect(status()).toBe('최근 급한 알림이 앱에 잘 닿지 않았어요.'));
+    expect(screen.getByRole('button', { name: '시험 알림 다시 보내기' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '예전 방식으로 되돌리기' })).toBeTruthy();
+  });
+
   it('사이트가 알림을 못 보내는 상태면 알리고 연결을 막는다', async () => {
     const a = adapter({
       status: vi.fn().mockResolvedValueOnce(result({ state: 'testing', revision: 5, tested: true })).mockResolvedValue(result({ state: 'testing', revision: 5, tested: true, delivering: false })),

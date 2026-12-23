@@ -18,6 +18,7 @@ public final class OwnerMessagingService extends FirebaseMessagingService {
   public void onMessageReceived(RemoteMessage message) {
     Task<Void> stopping = receive(message.getData());
     if (stopping == null) return;
+    if (OwnerPush.returnHeldAlert(this, message.getData().get("tag"))) OwnerPush.clearMissed(this); // It goes out through Chrome.
     try {
       Tasks.await(stopping, 5, TimeUnit.SECONDS); // Android may end the app as soon as this method returns.
     } catch (Exception ignored) {
