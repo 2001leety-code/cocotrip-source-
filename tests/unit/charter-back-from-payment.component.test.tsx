@@ -98,7 +98,17 @@ describe('결제 화면에서 "수정"', () => {
     await screen.findByText('Step 6 quote');
     fireEvent.click(screen.getByRole('button', { name: 'Proceed to Pay' }));
 
-    expect(JSON.parse(screen.getByTestId('payment').textContent!)).toMatchObject({ state: TYPED, manualKm: 120, changedAt: CHANGED_AT }); // 아무것도 안 바꿨으면 24시간도 그대로 센다
+    expect(JSON.parse(screen.getByTestId('payment').textContent!)).toMatchObject({ state: TYPED, manualKm: 120 });
+  });
+
+  it('전화번호만 고쳐도 그때부터 다시 24시간을 센다', async () => {
+    render(<MemoryRouter><Suspense fallback={null}><Page start={TYPED} /></Suspense></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await screen.findByPlaceholderText('you@email.com');
+    const phone = document.querySelector<HTMLInputElement>('input[inputmode="tel"]')!;
+    const before = Date.now();
+    fireEvent.change(phone, { target: { value: '1099998888' } });
+    await waitFor(() => expect((JSON.parse(localStorage.getItem('cocotrip:wizard:charter') || '{}') as { ts?: number }).ts).toBeGreaterThanOrEqual(before), { timeout: 5000 });
   });
 
   it('돌아온 뒤 저장본에는 손님 정보가 없다', async () => {
@@ -130,10 +140,22 @@ describe('결제 화면에서 "수정"', () => {
     expect(stored().ts).toBe(CHANGED_AT);
   });
 
+  // Astra 1b585f8d: 오래된 탭이 단계만 옮겨도, 다른 탭에서 나중에 고른 일정을 덮어쓰고 지웠다.
+  it('다른 탭에서 나중에 고른 저장본은, 이 탭에서 단계를 옮겨도 그대로 있다', async () => {
+    render(<MemoryRouter><Suspense fallback={null}><Page start={TYPED} /></Suspense></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await screen.findByPlaceholderText('you@email.com');
+    const newer = JSON.stringify({ values: { state: { ...INITIAL_WIZARD_STATE, origin: 'GMP' }, manualKm: null }, step: 2, ts: Date.now() });
+    localStorage.setItem('cocotrip:wizard:charter', newer);
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await act(() => new Promise((resolve) => { setTimeout(resolve, 900); }));
+    expect(localStorage.getItem('cocotrip:wizard:charter')).toBe(newer);
+  });
+
   it('페이지 배선: "수정"은 적은 값을 위저드에 돌려준다', () => {
     const page = readFileSync('src/pages/CharterNewPage.tsx', 'utf8');
-    expect(page).toMatch(/returning=\{returning\}\s*onComplete=\{\(state, c, km, at\) => \{\s*setCompletedState\(state\);\s*setManualKm\(km \|\| null\);\s*setChangedAt\(at \|\| Date\.now\(\)\);/);
-    expect(page).toMatch(/useTripExpiry\(changedAt, onExpire, 30 \* 60_000\)/);
+    expect(page).toMatch(/returning=\{returning\}\s*onExpire=\{onExpire\}\s*onComplete=\{\(state, c, km, at\) => \{\s*setCompletedState\(state\);\s*setManualKm\(km \|\| null\);\s*setChangedAt\(at \|\| Date\.now\(\)\);/);
+    expect(page).toMatch(/useTripExpiry\(changedAt, onExpire\)/);
     expect(page).toMatch(/onBack=\{\(\) => \{ setReturning\(\{ state: completedState, manualKm, changedAt \}\); setCompletedState\(null\);/);
   });
 });

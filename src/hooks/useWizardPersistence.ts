@@ -128,7 +128,7 @@ function safeWizardSetItem(type: string, payload: string): { ok: boolean; reason
  * Wizard state 변경마다 debounced localStorage 저장.
  * - 500ms 동안 추가 변경이 없으면 그제서야 write.
  * - 컴포넌트 unmount 시 pending timer cleanup (write 안 됨 — 직전 저장이 가장 최신).
- * - changedAt = 손님이 마지막으로 값을 바꾼 때. 넘기면 그 시각으로 저장한다(안 넘기면 저장하는 때 — 플래너·투어).
+ * - changedAt = 손님이 마지막으로 손댄 때. 넘기면 그 시각으로 저장한다(안 넘기면 저장하는 때 — 플래너·투어).
  * - enabled=false 면 저장하지 않는다 (손님이 아직 아무것도 안 고른 화면 — 차터, 2026-12-23).
  */
 export function useWizardPersistence<T>(
@@ -146,10 +146,23 @@ export function useWizardPersistence<T>(
 }
 
 /**
+ * 다른 탭이 더 나중에 손댄 저장본이 있는가. 있으면 이 탭의 옛 값으로 덮거나 지우지 않는다(2026-12-23 차터: 두 탭).
+ * 지금보다 뒤로 찍힌 것은 시계가 앞서 있던 때의 것이라 나중 것으로 치지 않는다.
+ */
+function hasNewerSnapshot(type: string, ts: number): boolean {
+  try {
+    const raw = localStorage.getItem(STORAGE_PREFIX + type);
+    const stored = raw ? (JSON.parse(raw) as { ts?: number }).ts : undefined;
+    return typeof stored === 'number' && stored > ts && stored <= Date.now();
+  } catch { return false; }
+}
+
+/**
  * 바로 저장(디바운스 없음). 페이지를 곧 새로 불러야 할 때 입력을 남기는 용도(2026-12-14 추정가 동의 판 갱신).
- * ts = 저장 시각. 있던 저장본을 고쳐 쓸 때는 원래 시각을 넘긴다 — 24시간 보관이 늘어나지 않게.
+ * ts = 저장 시각. 있던 저장본을 고쳐 쓸 때는 원래 시각을 넘긴다 — 24시간 보관이 늘어나지 않게. 더 나중 저장본은 덮지 않는다.
  */
 export function saveWizardSnapshot<T>(type: string, values: T, step: number, ts: number = Date.now()): void {
+  if (hasNewerSnapshot(type, ts)) return;
   try {
     const snap: WizardSnapshot<T> = { values, step, ts };
     safeWizardSetItem(type, JSON.stringify(snap));
@@ -179,8 +192,9 @@ export function loadWizardSnapshot<T>(type: string): WizardSnapshot<T> | null {
   }
 }
 
-/** Wizard 완료 또는 사용자 "새로 시작" 선택 시 호출. */
-export function clearWizardSnapshot(type: string): void {
+/** Wizard 완료 또는 사용자 "새로 시작" 선택 시 호출. ts 를 넘기면 그보다 나중에 손댄 저장본(다른 탭)은 남긴다. */
+export function clearWizardSnapshot(type: string, ts?: number): void {
+  if (ts !== undefined && hasNewerSnapshot(type, ts)) return;
   try { localStorage.removeItem(STORAGE_PREFIX + type); } catch { /* silent */ }
 }
 

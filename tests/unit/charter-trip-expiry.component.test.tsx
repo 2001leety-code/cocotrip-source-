@@ -1,0 +1,111 @@
+// @vitest-environment jsdom
+// Astra 1b585f8d: 24시간이 지난 앞 손님의 여정이 결제 화면·수정 화면·페이지 메모리에 남았다.
+//   진짜 페이지(CharterNewPage)와 결제 화면을 띄우고, 위저드·결제 단추만 가짜로 둔다. 합성 값만 쓴다.
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import en from '../../src/i18n/locales/en.json';
+import { INITIAL_WIZARD_STATE } from '../../src/components/charter/types';
+import type { WizardState } from '../../src/components/charter/types';
+
+type Returning = { state: WizardState; manualKm: number | null; changedAt: number } | null;
+type WizardProps = { returning: Returning; onExpire: () => void; onComplete: (s: WizardState, c: undefined, km: number | null, at: number) => void };
+const wizard = vi.hoisted(() => ({ props: null as unknown }));
+const empty = vi.hoisted(() => () => null);
+
+vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ language: 'en', t: en, changeLanguage: () => {} }) }));
+vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
+vi.mock('@/hooks/usePageMeta', () => ({ usePageMeta: () => {} }));
+vi.mock('@/hooks/useQuoteCalculator', () => ({ useQuoteCalculator: () => ({ quote: null }) }));
+vi.mock('@/lib/charterRouteKm', () => ({ useCharterRouteKm: () => ({ routeKm: null, routeCoords: null }) }));
+vi.mock('@/sections/Header', () => ({ Header: empty }));
+vi.mock('@/sections/Footer', () => ({ Footer: empty }));
+vi.mock('@/components/CharterIntroModal', () => ({ CharterIntroModal: empty }));
+vi.mock('@/components/charter/CharterSeoInfo', () => ({ CharterSeoInfo: empty }));
+vi.mock('@/components/ConcertVanSection', () => ({ ConcertVanSection: empty }));
+vi.mock('@/components/CartButton', () => ({ CartAddButton: empty }));
+vi.mock('@/components/page-head/PageHead', () => ({ PageHead: empty }));
+vi.mock('@/components/charter/CharterWizard', () => ({
+  CharterWizard: (props: WizardProps) => { wizard.props = props; return <p>wizard for {props.returning ? props.returning.state.customerName : 'a new guest'}</p>; },
+}));
+vi.mock('@/components/PayPalBookingButton', () => ({
+  PayPalBookingButton: () => <div><button type="button">Pay</button><iframe title="PayPal" tabIndex={0} /></div>,
+}));
+vi.mock('@/components/tours/RefundPolicyModal', () => ({ RefundPolicyModal: ({ trigger }: { trigger: React.ReactNode }) => <>{trigger}</> }));
+
+const { default: CharterNewPage } = await import('../../src/pages/CharterNewPage');
+
+const MIN = 60_000;
+const TRIP: WizardState = {
+  ...INITIAL_WIZARD_STATE, origin: 'ICN', service: 'airport_transfer', destinationKey: 'seoul-central', vehicle: 'staria',
+  startDate: '2099-09-01', pickupTime: '10:30', airport: { terminal: 'T1' }, customerName: 'FIXTURE GUEST', customerPhone: '+821000000000',
+};
+const props = () => wizard.props as WizardProps;
+const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const pass = (minutes: number) => act(() => { vi.advanceTimersByTime(minutes * MIN); });
+const paying = () => screen.queryByRole('button', { name: 'Pay' }) !== null;
+
+/** 마지막으로 손댄 지 23시간 55분 된 여정으로 결제 화면을 연다. */
+async function openPayment() {
+  render(<MemoryRouter initialEntries={['/charter']}><CharterNewPage /></MemoryRouter>);
+  act(() => props().onComplete(TRIP, undefined, null, Date.now() - (24 * 60 - 5) * MIN));
+  await screen.findByRole('button', { name: 'Pay' });
+}
+
+// 결제 단추는 느리게 불러온다 → 불러오기에 쓰는 시계는 진짜로 둔다.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] }); });
+afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+describe('차터 여정은 마지막으로 손댄 때부터 24시간만 — 결제 화면과 페이지', () => {
+  it('취소 규정을 읽어도 늘어나지 않는다: 24시간이 되면 결제 화면이 치워지고 앞 손님 정보가 남지 않는다', async () => {
+    await openPayment();
+    press('Cancellation policy');
+    pass(10);
+    expect(paying()).toBe(false);
+    expect(screen.getByText('wizard for a new guest')).toBeTruthy();
+  });
+
+  it('컴퓨터가 잠든 사이 24시간이 지났으면, 깨자마자 "수정"을 눌러도 앞 손님 정보가 열리지 않는다', async () => {
+    await openPayment();
+    vi.setSystemTime(Date.now() + 10 * MIN);
+    press('Edit');
+    expect(screen.getByText('wizard for a new guest')).toBeTruthy();
+    expect(props().returning).toBeNull();
+  });
+
+  it('24시간 안에 "수정"을 누르면 그대로 돌아가고, 손댄 때도 그대로 이어진다', async () => {
+    await openPayment();
+    const before = Date.now();
+    press('Edit');
+    expect(screen.getByText('wizard for FIXTURE GUEST')).toBeTruthy();
+    expect(props().returning!.changedAt).toBe(before - (24 * 60 - 5) * MIN);
+  });
+
+  it('수정 화면이 만료되면 페이지가 들고 있던 원본도 버린다', async () => {
+    await openPayment();
+    press('Edit');
+    act(() => props().onExpire());
+    expect(props().returning).toBeNull();
+  });
+
+  it.each<[string, () => void]>([
+    ['결제 단추를 누르면', () => press('Pay')],
+    ['PayPal 틀 안을 누르면(이 페이지에는 누름이 오지 않는다)', () => { screen.getByTitle('PayPal').focus(); fireEvent(window, new Event('blur')); }],
+  ])('%s 그때부터 다시 센다 — 결제 도중에 화면이 치워지지 않는다', async (_name, act1) => {
+    await openPayment();
+    act(act1);
+    pass(60);
+    expect(paying()).toBe(true);
+    pass(24 * 60);
+    expect(paying()).toBe(false);
+  });
+
+  it('다른 창으로 옮겨 가기만 한 것은 손댄 것이 아니다', async () => {
+    await openPayment();
+    fireEvent(window, new Event('blur'));
+    pass(10);
+    expect(paying()).toBe(false);
+  });
+});

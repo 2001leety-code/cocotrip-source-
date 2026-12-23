@@ -271,10 +271,27 @@ describe('차터 이어하기 창 — 고른 것이 있을 때만', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Pick ICN' }));
       wait();
       vi.setSystemTime(Date.now() + 30 * 60 * MIN);
-      fireEvent.pointerDown(screen.getByRole('button', { name: 'Next' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
       wait();
       expect(screen.getByText('Origin: none / Guest: none')).toBeTruthy();
       expect(localStorage.getItem(KEY)).toBeNull();
+    });
+
+    it('만료되면 부모 페이지에도 알려, 같은 여정을 함께 버리게 한다', () => {
+      const onExpire = vi.fn();
+      const trip = { ...INITIAL_WIZARD_STATE, origin: 'ICN' as const, customerName: 'Fixture Guest' };
+      open({ onExpire, returning: { state: trip, manualKm: null, changedAt: Date.now() - 25 * 60 * MIN } });
+      expect(onExpire).toHaveBeenCalledTimes(1);
+      expect(screen.getByText('Origin: none / Guest: none')).toBeTruthy();
+    });
+
+    it('단계 안의 글을 누르거나 다른 곳을 눌러서는 늘어나지 않는다', () => {
+      const ts = almostExpired();
+      open();
+      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+      fireEvent.click(screen.getByText(/Origin: SEL_METRO/));
+      wait();
+      expect(storedTs()).toBe(ts);
     });
 
     it('앞선 시계로 찍힌 저장본은 나이를 알 수 없어 지운다', () => {

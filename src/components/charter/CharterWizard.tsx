@@ -33,7 +33,7 @@ import {
   useWizardPersistence,
   clearWizardSnapshot,
 } from '@/hooks/useWizardPersistence';
-import { useTripExpiry } from '@/lib/tripExpiry';
+import { isTripControl, useTripExpiry } from '@/lib/tripExpiry';
 import { ResumeWizardModal } from '@/components/ResumeWizardModal';
 import { VEHICLE_TYPES } from '@/data/charterPricing';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
@@ -59,6 +59,8 @@ type CharterWizardProps = {
   onComplete?: (state: WizardState, consent?: { termsAgreed: boolean; marketingConsent: boolean; guardian?: GuardianConsent | null }, manualKm?: number | null, changedAt?: number) => void;
   /** 결제 화면에서 "수정"으로 돌아온 손님이 적던 값. 페이지 메모리에만 있고 저장본에는 전처럼 손님 정보를 남기지 않는다. 5단계(약관 다시 동의)로 연다. */
   returning?: { state: WizardState; manualKm: number | null; changedAt: number } | null;
+  /** 24시간이 지나 처음 화면으로 돌아갈 때. 페이지가 들고 있는 같은 여정(returning)도 이때 버린다. */
+  onExpire?: () => void;
   language?: 'ko' | 'en' | 'ja' | 'zh';
 };
 
@@ -178,15 +180,6 @@ function clearInvalidEndDate(s: WizardState): WizardState {
 // 2026-12-23: 처음 값(2명)뿐인 저장본도 이어 갈 것이 없다 → 창을 띄우지 않는다.
 //   옛 저장본에 남은 손님 정보는 읽지 않을 뿐 아니라 기기에서도 지운다: 뺀 값으로 바로 고쳐 쓰고(저장 시각은 그대로 — 보관이 늘지 않게),
 //   이어 갈 것이 없으면 저장본째 지운다. 'charter_paused' 는 이제 안 쓰는 이름이라 남아 있으면 지운다.
-/**
- * 손님이 값을 바꿨는지 보는 글. 화면이 저절로 채우는 것은 뺀다: 이름·전화번호(가입 프로필, 이름은 성·이름 칸으로 본다),
- * 도착 시각에 딸린 표시와 조회가 채운 도착 시각(5단계를 열 때마다 다시 채운다).
- */
-const contentOf = (state: WizardState, manualKm: number | null) => JSON.stringify([{
-  ...state, customerName: undefined, customerPhone: undefined, flightArrivalFor: undefined, flightArrivalTyped: undefined,
-  flightArrivalTime: state.flightArrivalTyped === false ? undefined : state.flightArrivalTime,
-}, manualKm]);
-
 function loadCharterSnapshot() {
   clearWizardSnapshot('charter_paused');
   const snap = loadWizardSnapshot<CharterSnapshotValues>('charter');
@@ -208,10 +201,10 @@ function loadCharterSnapshot() {
 }
 
 /** 기한이 지나면 위저드를 통째로 새로 연다 — 고른 것·연락처·동의·이어하기 창이 모두 처음으로 돌아간다. */
-export function CharterWizard(props: CharterWizardProps) {
+export function CharterWizard({ onExpire, ...props }: CharterWizardProps) {
   const [visit, setVisit] = useState(0);
-  const onExpire = useCallback(() => setVisit((n) => n + 1), []);
-  return <WizardVisit key={visit} {...props} returning={visit ? null : props.returning} onExpire={onExpire} />;
+  const startOver = useCallback(() => { onExpire?.(); setVisit((n) => n + 1); }, [onExpire]);
+  return <WizardVisit key={visit} {...props} returning={visit ? null : props.returning} onExpire={startOver} />;
 }
 
 function WizardVisit({ initialState, onComplete, returning = null, language = 'en', onExpire }: CharterWizardProps & { onExpire: () => void }) {
@@ -292,12 +285,12 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
     const { step, ...values } = charterDraft(clearInvalidEndDate(state), manualKm, currentStep, stopsRemoved);
     return { step, values };
   }, [state, manualKm, currentStep, stopsRemoved]);
-  // 저장 시각 = 손님이 마지막으로 값을 바꾼 때. 이어서 하기, 단계 이동, 결제 화면에서 돌아오기로는 늘어나지 않는다. 바꾼 지 24시간이 지나면 열어 둔 화면도 처음으로 돌린다.
-  const contentKey = useMemo(() => contentOf(state, manualKm), [state, manualKm]);
-  const [changed, setChanged] = useState({ key: contentKey, at: returning ? returning.changedAt : resumable ? resumable.ts : Date.now() });
-  if (changed.key !== contentKey) setChanged({ key: contentKey, at: Date.now() });
-  useWizardPersistence<CharterSnapshotValues>('charter', draft.values, draft.step, started && !resumeOpen, changed.at);
-  useTripExpiry(changed.at, onExpire);
+  // 손님이 단계 안의 칸이나 단추를 마지막으로 손댄 때 — 저장 시각도 이것이다. 이어서 하기, 단계 이동, 결제 화면에서 돌아오기, 프로필·조회가 채운 값으로는
+  //   늘어나지 않는다. 24시간이 지나면 열어 둔 화면도 처음으로 돌린다.
+  const [touchedAt, setTouchedAt] = useState(() => (returning ? returning.changedAt : resumable ? resumable.ts : Date.now()));
+  const touch = () => setTouchedAt(Date.now());
+  useWizardPersistence<CharterSnapshotValues>('charter', draft.values, draft.step, started && !resumeOpen, touchedAt);
+  useTripExpiry(touchedAt, onExpire);
 
   // Resume modal summary — origin → service → destination · pax 압축. snapshot 의 핵심만.
   // Not memoized: non-EN locales load after first render (useLanguage re-renders the page
@@ -335,12 +328,12 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
     const initialSnapStep = snap.step || 1;
     const step = Math.max(1, Math.min(5, initialSnapStep));
     setCurrentStep(step);
-    setChanged({ key: contentOf(clearInvalidEndDate(saved), savedKm), at: snap.ts });
+    setTouchedAt(snap.ts);
     setResumeOpen(false);
   }
   function handleResumeRestart() {
-    clearWizardSnapshot('charter');
-    setChanged({ key: contentKey, at: Date.now() });
+    clearWizardSnapshot('charter', touchedAt);
+    touch();
     setResumeOpen(false);
   }
 
@@ -452,9 +445,9 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
   // 결제 진입 핸들러 — 인플로우 결제 버튼과 sticky 바가 동일 로직 공유(중복/게이트 복제 방지).
   //   clearWizardSnapshot + onComplete(state, consent) — canAdvance(case6)가 약관 동의 이미 보장.
   const handleProceedPayment = useCallback(() => {
-    clearWizardSnapshot('charter');
-    onComplete?.(state, { termsAgreed, marketingConsent, guardian }, manualKm, changed.at);
-  }, [state, termsAgreed, marketingConsent, guardian, manualKm, onComplete, changed.at]);
+    clearWizardSnapshot('charter', touchedAt);
+    onComplete?.(state, { termsAgreed, marketingConsent, guardian }, manualKm, touchedAt);
+  }, [state, termsAgreed, marketingConsent, guardian, manualKm, onComplete, touchedAt]);
   // sticky 바 가격 — quote.subtotalKRW 파생값 재사용(재계산 X). 결제가능 견적일 때만 노출,
   //   custom/미산출이면 null → 가격 숨김(formatPrice SSOT 포맷터, P311 표시가=청구가).
   const stickyAmountKRW = quote && !quote.needsCustomQuote && quote.subtotalKRW > 0 ? quote.subtotalKRW : null;
@@ -539,7 +532,8 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
           {/* relative z-10: backdrop-blur makes this panel a stacking context, so the address dropdown inside it
               cannot rise above later siblings by itself. The disabled Next button below (opacity < 1) painted over
               the dropdown rows. Colour, size and position stay the same. */}
-          <div className="charter-funnel-step-panel relative z-10 rounded-[16px] border border-white/10 bg-[#0B1020]/85 p-2.5 shadow-[0_12px_34px_rgba(0,0,0,0.26)] backdrop-blur-xl sm:rounded-[30px] sm:p-7 sm:shadow-[0_24px_90px_rgba(0,0,0,0.34)] lg:p-8">
+          <div onChangeCapture={touch} onClickCapture={(e) => { if (isTripControl(e.target)) touch(); }}
+            className="charter-funnel-step-panel relative z-10 rounded-[16px] border border-white/10 bg-[#0B1020]/85 p-2.5 shadow-[0_12px_34px_rgba(0,0,0,0.26)] backdrop-blur-xl sm:rounded-[30px] sm:p-7 sm:shadow-[0_24px_90px_rgba(0,0,0,0.34)] lg:p-8">
             <div className="mb-2.5 flex flex-col gap-1 sm:mb-7 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
               <div>
                 <h2 className="charter-funnel-step-heading text-[18px] font-black leading-tight text-white sm:text-[28px]">

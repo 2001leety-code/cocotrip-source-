@@ -38,7 +38,7 @@ import { charterUsdFromKrw, formatCharterKrwUsd } from '@/lib/charterUsd';
 import { EstimateConsentBox } from '@/components/charter/EstimateConsentBox';
 import { ESTIMATE_POLICY_VERSION, type EstimateConsentUpdate } from '@/lib/estimateConsent';
 import { saveWizardSnapshot } from '@/hooks/useWizardPersistence';
-import { useTripExpiry } from '@/lib/tripExpiry';
+import { isTripControl, useTripExpiry } from '@/lib/tripExpiry';
 import { guardianMemoLine, type GuardianConsent } from '@/lib/guardianConsent';
 import { originCodeLabel, resolveDestinationKeyLabel } from '@/components/charter/destinationDisplayLabels';
 import { customerThemeClass } from '@/lib/customerNight';
@@ -73,7 +73,7 @@ export default function CharterNewPage() {
   //   메모리에 들고 있다가 돌려준다. 연락처·주소가 들어 있어 기기 저장소에는 쓰지 않는다.
   const [manualKm, setManualKm] = useState<number | null>(null);
   const [returning, setReturning] = useState<{ state: WizardState; manualKm: number | null; changedAt: number } | null>(null);
-  // 손님이 마지막으로 값을 바꾼 때 — 위저드에서 결제 화면으로, 다시 위저드로 이어 간다.
+  // 손님이 마지막으로 손댄 때 — 위저드에서 결제 화면으로, 다시 위저드로 이어 간다.
   const [changedAt, setChangedAt] = useState(0);
   // 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자) — 위저드 Step 5 의 약관 동의 결과.
   //   WizardState(스냅샷)에 안 넣고 별도 보관(매 결제마다 재동의). 결제 패널 → PayPalBookingButton 전달.
@@ -85,11 +85,12 @@ export default function CharterNewPage() {
     ogImage: '/share-seoul-palace.jpg',
   });
 
-  // 결제 화면을 열어 둔 채 24시간이 지나면 여정·연락처를 치우고 위저드 첫 화면으로 돌아간다.
+  // 24시간이 지나면 어느 화면에 있든 이 페이지가 들고 있는 여정·연락처를 모두 버리고 위저드 첫 화면으로 돌아간다.
   const onExpire = useCallback(() => {
     setCompletedState(null); setReturning(null); setManualKm(null);
     setConsent({ termsAgreed: false, marketingConsent: false });
   }, []);
+  const onTouch = useCallback(() => setChangedAt(Date.now()), []);
 
   const i18n = getWizardI18n(language);
 
@@ -161,6 +162,7 @@ export default function CharterNewPage() {
             <CharterWizard
               initialState={initial}
               returning={returning}
+              onExpire={onExpire}
               onComplete={(state, c, km, at) => {
                 setCompletedState(state);
                 setManualKm(km || null);
@@ -179,9 +181,10 @@ export default function CharterNewPage() {
               language={language as 'ko' | 'en' | 'ja' | 'zh'}
               paypalRetryLabel={t.planner.paypalRetry}
               onBack={() => { setReturning({ state: completedState, manualKm, changedAt }); setCompletedState(null); setConsent({ termsAgreed: false, marketingConsent: false }); }}
-              onPatchState={(patch) => { setChangedAt(Date.now()); setCompletedState((prev) => (prev ? { ...prev, ...patch } : prev)); }}
+              onPatchState={(patch) => { onTouch(); setCompletedState((prev) => (prev ? { ...prev, ...patch } : prev)); }}
               changedAt={changedAt}
               onExpire={onExpire}
+              onTouch={onTouch}
             />
           </Suspense>
         )}
@@ -205,7 +208,7 @@ export default function CharterNewPage() {
 
 // ─────────────────────────────────────────────────────────
 function PaymentPanel({
-  state, consent, userEmail, language, paypalRetryLabel, onBack, onPatchState, changedAt, onExpire,
+  state, consent, userEmail, language, paypalRetryLabel, onBack, onPatchState, changedAt, onExpire, onTouch,
 }: {
   state: WizardState;
   /** 2026-06-30 트립닷컴식 예약정보 (SMS 인증 제거 운영자) — 위저드 Step 5 의 약관 동의 결과 (PayPalBookingButton 으로 전달). */
@@ -218,9 +221,21 @@ function PaymentPanel({
   onPatchState: (patch: Partial<WizardState>) => void;
   changedAt: number;
   onExpire: () => void;
+  onTouch: () => void;
 }) {
   const i18n = getWizardI18n(language);
-  useTripExpiry(changedAt, onExpire, 30 * 60_000); // 결제 중일 수 있어, 마지막으로 누른 지 30분이 지났을 때만 치운다
+  useTripExpiry(changedAt, onExpire);
+  // 결제 단추(동의 칸·쿠폰·QR 포함)를 손대면 그때부터 다시 24시간 — 결제하는 도중에 화면이 치워지지 않는다. PayPal 단추는 다른 사이트의 틀(iframe)이라
+  //   누름이 여기까지 오지 않는다 → 초점이 그 틀로 넘어간 것으로 안다.
+  const panelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onBlur = () => {
+      const el = document.activeElement;
+      if (el && el.tagName === 'IFRAME' && panelRef.current?.contains(el)) onTouch();
+    };
+    window.addEventListener('blur', onBlur);
+    return () => window.removeEventListener('blur', onBlur);
+  }, [onTouch]);
   // FEATURE_CHARTER_WAYPOINTS: 경유지 경로 km + 결제 body 좌표. 무경유/플래그OFF = null(무영향).
   //   resolveProductType/useQuoteCalculator 에 routeKm 주입 → 표시가==청구가. routeCoords 는 결제 body 로.
   const { routeKm, routeCoords } = useCharterRouteKm(state);
@@ -372,7 +387,8 @@ function PaymentPanel({
   const waUrl = `https://wa.me/821087140611?text=${waText}`;
 
   return (
-    <div className="charter-funnel-payment max-w-xl mx-auto py-4">
+    <div ref={panelRef} className="charter-funnel-payment max-w-xl mx-auto py-4"
+      onChangeCapture={onTouch} onClick={(e) => { if (isTripControl(e.target)) onTouch(); }}>
       <button onClick={onBack} className="charter-funnel-edit-back inline-flex items-center gap-1.5 text-xs text-white/50 hover:text-white mb-4">
         <Pencil className="w-3 h-3" /> {i18n.edit}
       </button>
@@ -567,7 +583,7 @@ function PaymentPanel({
       {/* 고단가 차터 결제 직전 환불정책 노출 — 투어상세와 동일 RefundPolicyModal 재사용(신뢰).
           "취소하면 어떻게 되지?" 확인 욕구 해소 = 결제 중단 방지. */}
       {(resolved.payable || isEstimateOnly) && (
-        <div className="mt-2 text-center">
+        <div className="mt-2 text-center" onClick={(e) => e.stopPropagation() /* 읽기만 하는 창 — 보관이 늘지 않게 */}>
           <RefundPolicyModal
             language={language}
             trigger={
