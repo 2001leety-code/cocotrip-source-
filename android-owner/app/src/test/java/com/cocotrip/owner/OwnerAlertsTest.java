@@ -125,7 +125,8 @@ public final class OwnerAlertsTest {
   }
 
   private static ActivityController<OwnerLauncherActivity> open(Context context, Uri data) {
-    Intent intent = new Intent(context, OwnerLauncherActivity.class).setAction(Intent.ACTION_MAIN);
+    Intent intent = new Intent(context, OwnerLauncherActivity.class).setAction(Intent.ACTION_MAIN)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); // As the home screen and our own notification do.
     if (data != null) intent.setData(data);
     return Robolectric.buildActivity(OwnerLauncherActivity.class, intent).create();
   }
