@@ -48,8 +48,8 @@ export const SUPPORT_MANUAL = [
     'The DMZ & Paju tour does not run on Mondays, weekday public holidays, January 1, over the Seollal and Chuseok holidays, or on the gondola inspection days (January 18 to 20, 2027), so please pick another day. The gondola can also stop at short notice in bad weather such as strong wind.', ['api/_shared/closed-days.js', 'dmzgondola.com']),
   entry('TOUR-10', 'tour', 'DMZ 에 여권이 필요한가요?', '외국인은 여권을, 한국 국적이신 분은 신분증을 가져와 주세요. 평화곤돌라로 민통선 안에 들어갈 때 보안서약서를 쓰고 신분증이나 여권을 보여야 합니다.',
     'Foreign visitors need their passport, and Korean nationals need their ID card. You sign a security pledge and show it to ride the Peace Gondola into the Civilian Control Zone.', ['dmzgondola.com', 'VisitKorea']),
-  entry('TOUR-11', 'tour', '남이섬 투어는 어디를 가나요?', '남이섬·춘천 투어는 남이섬, 쁘띠프랑스, 춘천(닭갈비)을 돌며 약 10시간 걸립니다.',
-    'Nami Island & Chuncheon Tour: Nami Island, Petite France and Chuncheon for dakgalbi (spicy chicken), about 10 hours.', ['src/data/tours.ts']),
+  entry('TOUR-11', 'tour', '남이섬 투어는 어디를 가나요?', '남이섬·춘천 투어는 남이섬, 쁘띠프랑스, 춘천(닭갈비)을 도는 10시간 투어입니다. 배표(왕복 1인 {krw:single_tour_prices.nami-chuncheon.onsite_ferry_per_person})는 포함되지 않으며 현장에서 내시면 됩니다. 가격이 바뀌기 전에 \'배표 포함\'으로 예약하신 분은 그대로 포함입니다. 10시간이 지난 추가 시간은 차량 1대당 1시간에 {krw:single_tour_prices.nami-chuncheon.onsite_overtime_per_hour}이고 역시 현장에서 내십니다.',
+    'Nami Island & Chuncheon Tour: Nami Island, Petite France and Chuncheon for dakgalbi (spicy chicken), 10 hours. The ferry ticket ({krw:single_tour_prices.nami-chuncheon.onsite_ferry_per_person} per person, round trip) is not included and is paid on site. If you booked before the price change, when the ferry was listed as included, it is still included in your booking. Extra time after 10 hours is {krw:single_tour_prices.nami-chuncheon.onsite_overtime_per_hour} per hour per vehicle, also paid on site.', ['src/data/tours.ts', 'api/_pricing_spec.json', '운영자 결정 2026-12-23']),
   entry('TOUR-12', 'tour', '단양, 강화, 경주 투어는 어디를 가나요?', '단양, 강화, 경주 투어는 모두 서울에서 출발해 서울로 돌아옵니다. 단양(약 11시간): 도담삼봉, 단양강 잔도, 만천하스카이워크, 고수동굴. 강화(약 9시간): 전등사, 광성보, 동막해변. 경주(서울에서 편도 약 4시간을 차로 가는 아주 긴 하루이며, 시간은 담당자가 확인해 드립니다): 불국사, 석굴암, 대릉원, 동궁과 월지.',
     'Round trips from Seoul. Danyang (about 11 hours): Dodamsambong, Danyang River cliff trail, Mancheonha Skywalk, Gosu Cave. Ganghwa (about 9 hours): Jeondeungsa Temple, Gwangseongbo Fortress, Dongmak Beach. Gyeongju (a very long day with about 4 hours of driving each way from Seoul; our team will confirm the times): Bulguksa, Seokguram, Daereungwon, Donggung Palace and Wolji Pond.', ['src/data/tours.ts']),
   entry('TOUR-13', 'tour', '부산 투어는 서울에서 출발하나요?', '부산 시티 투어는 부산 안에서 진행되며 서울에서 출발하지 않습니다. 감천문화마을, 자갈치시장, 용두산공원, 광안리, 해운대를 돌며 약 10시간 걸립니다. 자갈치시장은 매월 첫째·셋째·다섯째 화요일에 쉽니다.',
@@ -220,6 +220,7 @@ const HANDOFF_TODAY = [
   'the amounts and conditions of the vehicle insurance, and personal travel insurance',
   'hanbok sizes and styles, or a hanbok rental longer than 2 hours',
   'whether the Nami Island ferry ticket is included (do not use TOUR-2 for it)',
+  'how the ferry is paid on the day for a guest who booked the Nami Island tour while the ferry was still listed as included (never tell them to pay for it themselves)',
   'booking a hotel for the customer',
   'whether one Seoul Night Tour date already has 3 guests',
   'exact start and end times of a tour (except the start of the Seoul Night Tour)',
@@ -250,7 +251,7 @@ function readValue(path, spec) {
 /** 칸을 가격표 값으로 채운다. 값이 없으면 null: 그 항목은 통째로 빠지고, AI 는 모르는 일로 넘긴다. */
 export function fillManualText(text, spec) {
   let missing = false;
-  const filled = text.replace(/\{(krw|usd|num):([a-z0-9_.]+)\}/g, (_match, kind, path) => {
+  const filled = text.replace(/\{(krw|usd|num):([a-z0-9_.-]+)\}/g, (_match, kind, path) => {
     const value = readValue(path, spec);
     if (value === null) { missing = true; return ''; }
     return kind === 'krw' ? `₩${value.toLocaleString('en-US')}` : kind === 'usd' ? (Number.isInteger(value) ? String(value) : value.toFixed(2)) : value.toLocaleString('en-US');

@@ -32,15 +32,15 @@ export const MANUAL_NEXT = [
     ],
   },
   {
-    key: 'nami-ferry', live: false,
+    key: 'nami-ferry', live: true,
     screen: 'src/data/tours.ts: 남이섬 투어에서 "배편 포함"이 빠지고 배표를 현장에서 낸다고 적힐 때',
     handoff: ['whether the Nami Island ferry ticket is included (do not use TOUR-2 for it)'],
     entries: [
       { id: 'TOUR-2', topic: 'tour', q: '투어 가격에 무엇이 들어 있나요?', src: ['src/data/tours.ts', 'api/_pricing_spec.json', '운영자 결정 2026-12-23'],
-        ko: '당일 투어 요금(서울 나이트투어 제외)에는 전용 차량, 영어가 가능한 기사, 유류비, 통행료, 주차비가 포함됩니다. 식사, 관광지 입장권, 음료, 쇼핑은 포함되지 않습니다. 남이섬 배표도 포함되지 않으며, 1인당 요금을 현장에서 내십니다. 금액은 투어 화면에 있습니다.',
-        en: 'Day tour prices (not the Seoul Night Tour) include a private van, an English-speaking driver, fuel, tolls and parking. Meals, attraction tickets, drinks and shopping are not included. The Nami Island ferry ticket is not included either: you pay it on site, per person. The tour page shows the amount.',
-        ja: '日帰りツアーの料金（ソウルナイトツアーを除く）には、専用車、英語を話すドライバー、燃料費、通行料、駐車料金が含まれます。食事、入場料、飲み物、お買い物は含まれません。南怡島の船のチケットも含まれず、お一人様ごとに現地でお支払いいただきます。金額はツアーのページに記載しています。',
-        zh: '一日游费用（不含首尔夜游）包含：专车、会说英语的司机、油费、过路费和停车费。不包含：餐食、门票、饮料和购物。南怡岛船票也不包含，请按人数在现场支付。金额请见行程页面。' },
+        ko: '당일 투어 요금(서울 나이트투어 제외)에는 전용 차량, 영어가 가능한 기사, 유류비, 통행료, 주차비가 포함됩니다. 식사, 관광지 입장권, 음료, 쇼핑은 포함되지 않습니다. 남이섬 배표도 포함되지 않으며, 1인당 요금을 현장에서 내십니다. 금액은 투어 화면에 있습니다. 가격이 바뀌기 전에 \'배표 포함\'으로 예약하신 분은 그대로 포함입니다.',
+        en: 'Day tour prices (not the Seoul Night Tour) include a private van, an English-speaking driver, fuel, tolls and parking. Meals, attraction tickets, drinks and shopping are not included. The Nami Island ferry ticket is not included either: you pay it on site, per person. The tour page shows the amount. If you booked before the price change, when the ferry was listed as included, it is still included in your booking.',
+        ja: '日帰りツアーの料金（ソウルナイトツアーを除く）には、専用車、英語を話すドライバー、燃料費、通行料、駐車料金が含まれます。食事、入場料、飲み物、お買い物は含まれません。南怡島の船のチケットも含まれず、お一人様ごとに現地でお支払いいただきます。金額はツアーのページに記載しています。料金変更前に「船のチケット込み」でご予約済みの方は、そのまま含まれます。',
+        zh: '一日游费用（不含首尔夜游）包含：专车、会说英语的司机、油费、过路费和停车费。不包含：餐食、门票、饮料和购物。南怡岛船票也不包含，请按人数在现场支付。金额请见行程页面。如果您在价格调整前以“含船票”预订，船票仍然包含在内。' },
     ],
   },
   {
