@@ -25,7 +25,7 @@ const ATP = spec.airport_transfer_prices as unknown as Record<string, { priceKRW
 const won = (n: number) => `₩${n.toLocaleString('en-US')}`;
 const show = (input: Record<string, unknown>) => {
   render(<MemoryRouter><AirportToLodgingGuide plan={{ input: { arrival_time: '10:00', regions: ['Seoul'], ...input } } as never} /></MemoryRouter>);
-  return document.body.textContent ?? '';
+  return document.body.textContent || '';
 };
 const ICN = { arrival_airport: 'ICN_T1', hotel_address: '서울 중구 명동역' };
 

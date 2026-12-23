@@ -18,6 +18,7 @@
  *   (createdAt → epoch ms 변환은 handler 의 bookingDateMs() 책임 — 시계/Timestamp 의존이라 여기 미포함.)
  */
 import { isAdminBypassBooking } from './admin-bypass-detector.js';
+import { productDisplayLabel } from './pricing.js';
 
 // KST 자정 오프셋. KST 달력일(UTC 필드로 표현) → 실 UTC epoch 경계 = Date.UTC(Y,M,D,...) − 9h.
 // (morningBriefingAggregate.js 의 kstYesterdayWindow 와 동일 SSOT 로직 — off-by-9h trap 회피.)
@@ -159,6 +160,7 @@ export function aggregateAdminSales(rawAll, { now, days }) {
       bookingRef: b.bookingRef || b.id,
       tourDate: b.tourDate || '',
       productType: b.productType || '',
+      productLabel: b.productType ? productDisplayLabel(b.productType) : '',
       paxCount: b.paxCount || 0,
       amountUSD: parseFloat(b.amountUSD || '0') || 0,
       status: b.status || 'UNKNOWN',

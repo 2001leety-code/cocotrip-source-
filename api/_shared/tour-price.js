@@ -23,7 +23,10 @@ const TOUR_BASE_HOURS = 9;
 const VEHICLE_MULT = { staria: 1.0, staria_9: 1.0, sprinter: 2.0 };
 
 /** 추가 시간 시간당(차 1대). 현장결제 안내값이라 사전결제 금액에는 들어가지 않는다. */
-const overtimeHourlyKrw = (vehicle) => loadPricingSpec()?.vehicles?.[vehicle]?.metro_charter?.overtime_hourly ?? null;
+const overtimeHourlyKrw = (vehicle) => {
+  const krw = loadPricingSpec()?.vehicles?.[vehicle]?.metro_charter?.overtime_hourly;
+  return krw == null ? null : krw;
+};
 
 /**
  * 거리 추가요금 (편도 km 기준). 30km 이내 0, 초과 시 50km 구간마다 +5만. 차종 무관.

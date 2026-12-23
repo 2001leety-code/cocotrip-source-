@@ -35,7 +35,7 @@ export function buildChatTelegramMessage({
     ? `<b>📨 고객 (${safeLang}):</b> ${safeCustomerMessage}\n<b>🇰🇷 번역:</b> ${safeCustomerTranslation}`
     : `<b>고객${customerTranslationFailed ? ' ⚠️ 번역 실패' : ''}:</b> ${safeCustomerMessage}`;
   const aiSection = escalate
-    ? `<b>AI 판단:</b> 답변 불가 — 다음과 같이 자동 안내됨\n<i>${safeCustomerReply}</i>${internalReply ? `\n<b>AI 노트:</b> ${safeInternalReply}` : ''}`
+    ? `<b>AI 판단:</b> 담당자 답이 필요함 — 손님에게는 이렇게 나감\n<i>${safeCustomerReply}</i>${internalReply ? `\n<b>AI 노트:</b> ${safeInternalReply}` : ''}`
     : aiTranslation
       ? `<b>AI답변:</b> ${safeCustomerReply}\n<b>🇰🇷 번역:</b> ${safeAiTranslation}`
       : `<b>AI답변:</b> ${safeCustomerReply}`;

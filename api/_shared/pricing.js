@@ -40,6 +40,7 @@ const CHARTER_MAP = {
   charter_ski:          'ski-resort',
   charter_gyeongju:     'gyeongju-jeonju',
   charter_busan:        'busan-day',
+  charter_nami_chuncheon: 'nami-chuncheon', // 투어 한 개 값 = SPEC.single_tour_prices
 };
 
 // P1 #10 fix (2026-05-13): COMBO_MAP 하드코딩 제거 — SSOT pricing_spec.json combo_packages 단일 source.
@@ -131,6 +132,7 @@ export function productDisplayLabel(productType) {
     charter_ski:             '전세 투어 (스키 리조트)',
     charter_gyeongju:        '전세 투어 (경주/전주)',
     charter_busan:           '전세 투어 (부산)',
+    charter_nami_chuncheon:  '남이섬·춘천 투어',
     combo_airport_seoul:     '콤보 (공항 + 서울 시내)',
     combo_airport_nami:      '콤보 (공항 + 남이섬)',
     combo_airport_dmz:       '콤보 (공항 + DMZ)',
@@ -176,7 +178,8 @@ export function resolveKrwAmount(productType, passengers) {
 
   // 당일 전세 투어
   if (CHARTER_MAP[normalized]) {
-    return spec.daily_tour_prices[CHARTER_MAP[normalized]]?.priceKRW || null;
+    const key = CHARTER_MAP[normalized];
+    return (spec.daily_tour_prices[key] || (spec.single_tour_prices || {})[key])?.priceKRW || null;
   }
 
   // 공항 픽업 (airport_seoul_central → seoul-central 변환)

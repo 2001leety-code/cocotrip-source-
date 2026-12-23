@@ -35,3 +35,9 @@ export function planArrivalDate(input: Record<string, unknown> | null | undefine
   const text = inSeoul(toHHMM(input?.arrival_time) ? input?.arrival_time : input?.arrivalTime);
   return toHHMM(text) && /^\d{4}-\d{2}-\d{2}[T ]/.test(text) ? text.slice(0, 10) : startDate;
 }
+
+/** 플랜의 전체 인원. pax 는 아이까지 센 합계다 — 없을 때만 어른 + 아이. 못 읽으면 2명. */
+export function planPax(input: Record<string, unknown> | null | undefined): number {
+  const count = (value: unknown) => { const n = Math.floor(Number(value)); return n > 0 ? n : 0; };
+  return count(input?.pax) || (count(input?.adults) && count(input?.adults) + count(input?.children)) || 2;
+}
