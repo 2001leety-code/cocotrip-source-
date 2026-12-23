@@ -11,6 +11,7 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { isPastCutoff, getCutoffHours } from './_shared/booking-cutoff.js';
+import { isClosedDay } from './_shared/closed-days.js';
 import { checkAiPlannerCouponPolicy, isAiPlannerProduct } from './_shared/ai-planner-policy.js';
 import { checkPlannerOrderInput, normalizePrepayInput, loadPrepayFoodIndex, prepaySnapshotFields, isPrepayCheckedProduct } from './_shared/prepay-coverage.js';
 import { acquireSlotLock, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
@@ -313,6 +314,12 @@ export default async function handler(req, res) {
         res.writeHead(400, JSON_CORS);
         return res.end(JSON.stringify(_err(`Invalid date/time: ${cutoffErr.message}`, 'INVALID_DATE')));
       }
+    }
+    // 핵심 코스가 쉬는 날(DMZ 월요일·평일 공휴일 등)은 팔지 않는다 — 화면과 같은 표(closed-days.js).
+    if (isClosedDay(productType, dateStart) || isClosedDay(productType, body.bookingDate)) {
+      console.warn('[createPaypalOrder] closed day refused:', { productType, dateStart });
+      res.writeHead(410, JSON_CORS);
+      return res.end(JSON.stringify(_err('This tour does not run on that date. Please pick another day.', 'DATE_UNAVAILABLE')));
     }
 
     // P314 (2026-05-30): sandbox e2e 토글. resolveIsSandbox 이중 가드 (VERCEL_ENV !==

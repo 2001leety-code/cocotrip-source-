@@ -153,6 +153,6 @@ describe('3. 마이페이지 API 정산 표식', () => {
 describe('4. 새 /charter 마법사 memo', () => {
   it("손님 요청 글은 'Notes: ' 조각으로 간다(옛 /charter·장바구니와 같은 꼴)", () => {
     const src = readFileSync(resolve(__dirname, '../../src/pages/CharterNewPage.tsx'), 'utf8');
-    expect(src).toContain("const bookingMemo = [charterAddOnMemo(state.options), state.notes ? `Notes: ${state.notes}` : '', guardianMemoLine(consent.guardian)].filter(Boolean).join(' | ');");
+    expect(src).toContain("const bookingMemo = [charterAddOnMemo(state.options), charterGuestMemo(state), state.notes ? `Notes: ${state.notes}` : '', guardianMemoLine(consent.guardian)].filter(Boolean).join(' | ');");
   });
 });

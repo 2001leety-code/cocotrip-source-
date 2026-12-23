@@ -7,6 +7,7 @@
 import pricingSpec from './pricing_spec.json';
 import { fixedUsdAmountForProduct } from '@/lib/charterUsd';
 import { placeFeeKrw } from '../../api/_shared/place-facts.js';
+import { closedDayNote } from '../../api/_shared/closed-days.js';
 
 // Sales amounts use the same fixed conversion contract as checkout.
 const CHARTER_USD_FIX_RATE = (pricingSpec as { charter_usd_fix_rate?: number }).charter_usd_fix_rate || 1350;
@@ -788,12 +789,8 @@ const TOURS_RAW: Tour[] = [
     ],
     tags: ['History', 'Popular', 'AI-Curated'],
     highlights: [
-      // 2026-12-23: 손님이 못 들어가는 날을 예약 전에 알린다. 근거 = 파주시 DMZ 관광 안내, 한국관광공사 제3땅굴 안내.
-      { icon: 'CalendarX', text: {
-        ko: '제3땅굴과 도라산 전망대는 월요일, 평일 공휴일, 1월 1일, 설과 추석 연휴에 쉽니다. 다른 날을 골라 주세요',
-        en: 'The 3rd Tunnel and Dorasan Observatory are closed on Mondays, weekday public holidays, January 1, and over the Seollal and Chuseok holidays. Please pick another day',
-        ja: '第3トンネルと都羅山展望台は、月曜日、平日の祝日、1月1日、ソルラルと秋夕の連休は休みです。別の日をお選びください',
-        zh: '第三隧道和都罗山观景台在周一、工作日的公众假日、1月1日、春节和中秋假期休息，请选择其他日期' } },
+      // 손님이 못 들어가는 날을 예약 전에 알린다. 글과 달력이 같은 표를 본다(api/_shared/closed-days.js).
+      { icon: 'CalendarX', text: closedDayNote('charter_dmz') as I18nString },
       { icon: 'Flag', text: { ko: '임진각 평화공원', en: 'Imjingak Peace Park', ja: '臨津閣平和公園', zh: '临津阁和平公园' } },
       { icon: 'ArrowDown', text: { ko: '제3땅굴 내부 투어', en: '3rd Infiltration Tunnel interior tour', ja: '第3トンネル内部ツアー', zh: '第三地道内部参观' } },
       { icon: 'Train', text: { ko: '도라산 전망대·도라산역', en: 'Dorasan Observatory & Station', ja: '都羅山展望台・都羅山駅', zh: '都罗山观景台·都罗山站' } },
@@ -1147,7 +1144,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
     { time: '10:00', name: { ko: '제3땅굴', en: '3rd Tunnel', ja: '第3トンネル', zh: '第三隧道' }, stay_min: 75,
     lat: 37.9166, lng: 126.6991,
       description: { ko: '북한이 판 침투 땅굴. 73m 아래 모노레일 또는 도보 진입.', en: 'North Korean infiltration tunnel; descend 73m by monorail or walking.', ja: '北朝鮮の侵入トンネル。73m下までモノレールまたは徒歩。', zh: '朝鲜挖的渗透隧道，可乘单轨或步行下73m。' },
-      entry_fee_krw: 12000, tip: { ko: '입장료는 도라산·통일촌 통합권. 헬멧·카메라 보관 필수.', en: 'Combo ticket with Dorasan & Unification Village. Helmet required, no cameras inside.', ja: '都羅山·統一村との通票。ヘルメット必須、カメラ預け。', zh: '与都罗山·统一村通票。需戴头盔、相机寄存。' },
+      entry_fee_krw: 12000, tip: { ko: '걸어서 보는 요금은 2026년 12월 31일까지 ₩9,200, 2027년부터 ₩12,000. 입장료는 도라산·통일촌 통합권. 헬멧·카메라 보관 필수.', en: 'Walking ticket: ₩9,200 through December 31, 2026, ₩12,000 from 2027. Combo ticket with Dorasan & Unification Village. Helmet required, no cameras inside.', ja: '徒歩見学の料金は2026年12月31日まで₩9,200、2027年から₩12,000。都羅山·統一村との通票。ヘルメット必須、カメラ預け。', zh: '步行参观票价：2026年12月31日前₩9,200，2027年起₩12,000。与都罗山·统一村通票。需戴头盔、相机寄存。' },
       transit_from_prev: { method: 'car', minutes: 12, distance_km: 7 } },
     { time: '11:45', name: { ko: '도라산 전망대', en: 'Dorasan Observatory', ja: '都羅山展望台', zh: '都罗山观景台' }, stay_min: 45,
     lat: 37.9101, lng: 126.7055,
@@ -1170,7 +1167,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
     { time: '09:30', name: { ko: '남이섬', en: 'Nami Island', ja: '南怡島', zh: '南怡岛' }, stay_min: 180,
     lat: 37.7917, lng: 127.5251,
       description: { ko: '겨울연가 촬영지로 유명한 반달형 섬. 메타세쿼이아 길과 자전거 추천.', en: 'Half-moon island famous from Winter Sonata. Metasequoia path, rental bikes.', ja: '「冬のソナタ」ロケ地で有名な半月島。メタセコイア並木、自転車。', zh: '《冬季恋歌》取景地半月岛。水杉小道、可租自行车。' },
-      entry_fee_krw: 16000, tip: { ko: '도선료 ₩16,000 (왕복). 짚와이어 ₩44,000 옵션.', en: 'Ferry ₩16,000 round-trip. Zipwire option ₩44,000.', ja: 'フェリー往復₩16,000。ジップワイヤ₩44,000。', zh: '渡轮往返₩16,000。可选高空索道₩44,000。' } },
+      entry_fee_krw: 19000, tip: { ko: '도선료 ₩19,000 (왕복, 입장 포함). 짚와이어 ₩44,000 옵션.', en: 'Ferry ₩19,000 round-trip, island entry included. Zipwire option ₩44,000.', ja: 'フェリー往復₩19,000（入場込み）。ジップワイヤ₩44,000。', zh: '渡轮往返₩19,000（含入岛）。可选高空索道₩44,000。' } },
     { time: '13:00', name: { ko: '점심 — 가평 잣국수', en: 'Lunch — Gapyeong Pine Nut Noodles', ja: 'ランチ — 加平松の実麺', zh: '午餐 — 加平松子面' }, stay_min: 60,
     lat: 37.7767, lng: 127.4623,
       description: { ko: '가평 명물 잣 들어간 시원한 국수.', en: "Gapyeong's famous chilled noodles with pine nuts.", ja: '加平名物の冷たい松の実麺。', zh: '加平特色冷面，配松子。' },

@@ -3,7 +3,6 @@
 // ⚠️ 가격 값은 pricing_spec.json에서 단일 관리. 이 파일은 기존 TS 타입/모양을 유지하는 리시프(reshape) 어댑터.
 // 컴포넌트 측 import 경로(예: AIRPORT_TRANSFER_PRICES)는 그대로 유지되어 마이그레이션 충격 0.
 import spec from './pricing_spec.json';
-import { placeFees } from '../../api/_shared/place-facts.js';
 
 // 차터 전체 USD 청구·표시 고정환율. 백 createPaypalOrder SPEC.charter_usd_fix_rate 와 동일 SSOT.
 // priceUSD 표시(카드/영수증/위시리스트)도 이 rate 로 KRW÷rate 산출 → 표시가==청구가(P311). live 환율 변동 무관.
@@ -277,8 +276,6 @@ export const SERVICE_CONFIG = spec.service_config;
 export const AIRPORTS_CATALOG = spec.airports;
 export const CITIES_CATALOG = spec.cities;
 export const DISTANCE_MATRIX = spec.distance_matrix;
-// 입장료는 투어 화면과 같은 사실표에서 온다(2026-12-23). 가격표의 옛 attraction_fees 칸은 지웠다.
-export const ATTRACTION_FEES: Record<string, number> = placeFees();
 export const PRICING_SPEC_VERSION = spec.version;
 
 // ────────────────────────────────────────

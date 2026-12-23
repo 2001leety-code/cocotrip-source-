@@ -5,7 +5,8 @@
  *
  * - 열쇠 = 투어 일정의 한국어 이름(tours.ts stop.name.ko). 차터 견적이 쓰는 짧은 이름은 `also`.
  * - feeKRW = 한국인·외국인 구분 없는 어른 1인 요금(원). 현장에서 손님이 낸다. 온라인 청구 금액에는 들어가지 않는다.
- * - shut = [첫날, 끝날] 공사처럼 길게 닫는 기간. 이 동안은 요금을 0으로 돌려주고, 끝나면 저절로 돌아온다.
+ * - was = { until, feeKRW } 요금이 바뀔 때 옛 요금과 그 마지막 날. 어느 쪽인지는 **찾아가는 날**이 정한다.
+ *   공사로 닫는 기간은 요금으로 나타내지 않는다(0은 "무료"로 보인다). closed 와 투어 안내문에 적는다.
  * - checkedOn = 공식 안내를 직접 확인한 날. null 이면 아직 확인 못 한 곳이다(지어내지 않는다).
  * - 쉬는 날을 예약에서 막는 일은 closed-days.js 가 한다. 여기 closed 는 사람이 읽는 근거다.
  */
@@ -18,7 +19,7 @@ export const PLACE_FACTS = Object.freeze({
     source: '궁능유적본부 royal.khs.go.kr', checkedOn: C,
   },
   'N서울타워 (남산)': {
-    also: ['N서울타워'], feeKRW: 29000, shut: ['2027-01-01', '2027-03-31'], closed: '2027년 1~3월 전망대 공사로 휴관(아래 플라자는 영업)', hours: '평일 10:00~22:30, 주말 10:00~23:00', limits: '',
+    also: ['N서울타워'], feeKRW: 29000, closed: '2027년 1~3월 전망대 공사로 휴관(아래 플라자는 영업)', hours: '평일 10:00~22:30, 주말 10:00~23:00', limits: '',
     source: '한국관광공사 VisitKorea, YTN 2026-12-03 알림', checkedOn: C,
   },
   '만천하스카이워크': {
@@ -29,7 +30,7 @@ export const PLACE_FACTS = Object.freeze({
   '전등사': { feeKRW: 0, closed: '없음', hours: '09:00~17:30', limits: '2023-05-04부터 무료, 주차료 별도', source: '강화군 요금표 ganghwa.go.kr', checkedOn: C },
   '광성보': { feeKRW: 1500, closed: '없음', hours: '09:00~18:00, 마지막 입장 17:00', limits: '', source: '강화군 요금표(2024-01-01부터) ganghwa.go.kr', checkedOn: C },
   '제3땅굴': {
-    feeKRW: 12000, closed: '월요일, 평일 공휴일, 설과 추석 (closed-days.js)', hours: '매표 09:00~14:30, 일찍 끝날 수 있음',
+    feeKRW: 12000, was: { until: '2026-12-31', feeKRW: 9200 }, closed: '월요일, 평일 공휴일, 설과 추석 (closed-days.js)', hours: '매표 09:00~14:30, 일찍 끝날 수 있음',
     limits: '여권 원본이 꼭 필요하고 사진이나 사본은 안 됨. DMZ 평화관광 순환버스로만 들어감',
     // 12,000 = 2027-01-01 부터 걸어서 보는 개인 요금(순환버스 포함). 2026-12-31 까지는 9,200. 모노레일 새 요금은 확인 못 함.
     source: '파주시 DMZ 평화관광, 파주시 2026-12-14 요금 발표(언론 보도)', checkedOn: C,
@@ -74,16 +75,12 @@ const BY_NAME = new Map(Object.entries(PLACE_FACTS).flatMap(([name, fact]) => [n
 /**
  * 이 표에 있는 곳의 어른 1인 입장료(원). 표에 없으면 null.
  * @param {string} name
- * @param {string} [today] YYYY-MM-DD (한국 날짜)
+ * @param {string} [visitDate] 찾아가는 날 YYYY-MM-DD. 아직 안 골랐으면 오늘(한국 날짜)
  * @returns {number|null}
  */
-export function placeFeeKrw(name, today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10)) {
+export function placeFeeKrw(name, visitDate) {
   const fact = BY_NAME.get(name);
   if (!fact) return null;
-  return fact.shut && today >= fact.shut[0] && today <= fact.shut[1] ? 0 : fact.feeKRW;
-}
-
-/** 차터 견적처럼 이름으로 찾는 화면용 — { 이름: 입장료 }. */
-export function placeFees() {
-  return Object.fromEntries([...BY_NAME.keys()].map((name) => [name, placeFeeKrw(name)]));
+  const day = visitDate || new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+  return fact.was && day <= fact.was.until ? fact.was.feeKRW : fact.feeKRW;
 }

@@ -18,12 +18,12 @@ import {
   EXTRA_CHARGES,
   DISTANCE_MATRIX,
   SERVICE_CONFIG,
-  ATTRACTION_FEES,
   AIRPORT_TRANSFER_PRICING_FORMULA,
   VEHICLE_INTERCITY,
   CAPTAIN_PREMIUM_KRW,
   dayTourVehicleKrw,
 } from '@/data/charterPricing';
+import { placeFeeKrw } from '../../api/_shared/place-facts.js';
 import type { WizardState, QuoteBreakdown, QuoteAddon, VehicleType } from '@/components/charter/types';
 import {
   normalizeDestinationToMatrixKey,
@@ -389,7 +389,8 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
   if (showAttractions && state.destinationKey && DAILY_TOUR_PRICES[state.destinationKey]) {
     const spots = DAILY_TOUR_PRICES[state.destinationKey].spots ?? [];
     for (const spot of spots) {
-      const fee = ATTRACTION_FEES[spot];
+      // 투어 화면과 같은 사실표. 요금이 바뀌는 곳은 고른 여행 날짜로 정한다.
+      const fee = placeFeeKrw(spot, state.startDate);
       if (typeof fee === 'number') estimatedAttractionsKRW += fee * pax;
     }
   }
