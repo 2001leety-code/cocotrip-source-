@@ -311,7 +311,8 @@ describe('연락처가 있는 화면을 30분 넘게 비우면 처음부터 새�
     pass(29);
     expect(screen.getByText('Step 6 quote')).toBeTruthy();
     expect(onExpire).not.toHaveBeenCalled();
-    pass(2);
+    pass(1 + 1 / 60); // 30분을 넘긴 첫 1초
+    pass(5); // 새로 연 화면은 되풀이해 열지 않는다
     expect(screen.queryByText('Step 6 quote')).toBeNull();
     expect(onExpire).toHaveBeenCalledTimes(1);
     expect(document.body.textContent).not.toContain('Fixture');
