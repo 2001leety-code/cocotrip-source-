@@ -29,7 +29,7 @@ const wizard = async (s) => { const { page } = s; const stage = (n) => page.loca
   await page.locator('.wizard-res-row').first().waitFor({ timeout: 40000 }); await page.waitForTimeout(700);
   const intro = page.getByRole('dialog').filter({ has: page.locator('#ai-intro-title') }); if (await intro.count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); if (await intro.count()) await intro.locator('button').first().click(); }
   await page.locator('.wizard-res-row').first().click(); await page.locator('.wizard-res-cta').click();
-  await page.waitForTimeout(800); await stage('dest').locator('.ec-option-sm').first().click(); await next(); await stage('food').locator('.grid > .ec-option').first().click(); await next();
+  await page.waitForTimeout(800); const pre = stage('dest').locator('.ec-option-sm').first(); if (!await pre.isVisible()) await stage('dest').getByText(/Quick start|クイックスタート|快速/i).first().click(); await pre.click(); await next(); await stage('food').locator('.grid > .ec-option').first().click(); await next();
   const airport = stage('details').locator('[aria-haspopup="listbox"]').first(); await airport.click(); await page.locator('[role="option"]:visible').first().click(); await next();
   await stage('review').locator('.wizard-review-cta .ec-btn-primary').click(); await page.getByTestId('quick-preview-card').waitFor(); await page.waitForTimeout(1500); await page.locator('.customer-planner-purchase').scrollIntoViewIfNeeded(); };
 const groups = {
@@ -115,4 +115,4 @@ const groups = {
     });
   },
 };
-await groups[GROUP]().catch((e) => say(`GROUP CRASH ${e.stack}`)); fs.writeFileSync(`${OUT}/report-${GROUP}.txt`, report.join('\n')); console.log(`FAILS: ${report.filter((x) => x.startsWith('FAIL')).length}`);
+await (process.env.ONLY ? groups[GROUP]() : groups[GROUP]()).catch((e) => say(`GROUP CRASH ${e.stack}`)); fs.writeFileSync(`${OUT}/report-${GROUP}.txt`, report.join('\n')); console.log(`FAILS: ${report.filter((x) => x.startsWith('FAIL')).length}`);
