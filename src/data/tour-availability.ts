@@ -7,6 +7,9 @@
 // Firestore 는 "차단 추가"만 가능했고 이 mock 이 최종 거부권을 가져 운영자가 열 수 없었음.
 // 날짜별 만석/휴무는 운영자가 admin(AdminTourAvailability)에서 Firestore 로 지정한다.
 
+import { getTourProductType } from './tours';
+import { isClosedDay } from '../../api/_shared/closed-days.js';
+
 export type AvailabilityCheck = {
   available: boolean;
   reason?: 'past' | 'fully_booked' | 'blackout' | 'closed';
@@ -18,7 +21,7 @@ const SCHEDULED_BLACKOUTS: Record<string, string[]> = {
 };
 
 /**
- * 기본 가용성 검사 — 과거 날짜와 정적 blackout 만 차단한다.
+ * 기본 가용성 검사 — 과거 날짜, 정적 blackout, 핵심 코스가 쉬는 날(api/_shared/closed-days.js)을 차단한다.
  * 만석(fully_booked)·운영 휴무는 Firestore(tour_availability)가 결정하며
  * 호출처(TourBookingDialog.isDateBlocked)가 Firestore 우선으로 결합한다.
  * @param tourId  Tour ID (예: 'tour-seoul-city')
@@ -40,6 +43,11 @@ export function checkAvailability(tourId: string, dateISO: string): Availability
   const blackouts = SCHEDULED_BLACKOUTS[tourId] || [];
   if (blackouts.includes(dateISO)) {
     return { available: false, reason: 'blackout' };
+  }
+
+  // 3. 핵심 코스가 쉬는 날 — 서버(createPaypalOrder·modifyBooking)와 같은 표
+  if (isClosedDay(getTourProductType(tourId), dateISO)) {
+    return { available: false, reason: 'closed' };
   }
 
   return { available: true };
@@ -65,9 +73,9 @@ export const REASON_LABELS: Record<NonNullable<AvailabilityCheck['reason']>, Rec
     zh: '因定期维护停业。',
   },
   closed: {
-    ko: '휴업일입니다.',
-    en: 'Closed on this date.',
-    ja: '休業日です。',
-    zh: '当日休业。',
+    ko: '이 날은 투어의 주요 장소가 쉽니다. 다른 날짜를 선택하세요.',
+    en: 'The main stops of this tour are closed on this date. Please pick another date.',
+    ja: 'この日はツアーの主な見学場所が休みです。他の日付をお選びください。',
+    zh: '当天该行程的主要景点休息，请选择其他日期。',
   },
 };
