@@ -9,6 +9,7 @@ import { evaluateRefundPolicy } from '../../api/_refund-policy.js';
 import { CHARTER_VEHICLE_CUTOFF_HOURS, CONCERT_VAN_CUTOFF_HOURS, isPastCutoff, TOUR_CUTOFF_HOURS } from '../../api/_shared/booking-cutoff.js';
 import { fillManualText, loadSupportManual, MANUAL_HANDOFF, MANUAL_TOPICS, SUPPORT_MANUAL } from '../../api/_shared/support-manual.js';
 import { MANUAL_JA_ZH } from '../../api/_shared/support-manual-ja-zh.js';
+import { HELD_PRICES } from '../../api/_shared/support-manual-prices.js';
 import { buildManualInstruction, composeManualDraft, customerLanguage, finishedModelText, loadDraftEntries, MANUAL_DRAFT_WARNINGS, MANUAL_MAX_ENTRIES, parseManualChoice } from '../../api/_shared/support-manual-draft.js';
 import { buildWhatsAppDraftFacts } from '../../api/_shared/whatsapp-draft-facts.js';
 import { WHATSAPP_DRAFT_MAX_CHARS } from '../../api/_shared/whatsapp-draft-suggest.js';
@@ -45,8 +46,11 @@ describe('manual content', () => {
     expect(loadSupportManual(broken).map(item => item.id)).not.toContain('CAR-4');
   });
   it('matches the booking rules in code', () => {
-    expect(en('TOUR-5')).toContain(`${TOUR_CUTOFF_HOURS} hours`);
-    expect(en('CHAR-4')).toContain(`${CHARTER_VEHICLE_CUTOFF_HOURS} hour`);
+    for (const hours of [TOUR_CUTOFF_HOURS, CHARTER_VEHICLE_CUTOFF_HOURS, CONCERT_VAN_CUTOFF_HOURS]) expect(en('CHAR-4')).toMatch(new RegExp(`${hours} hours? or more`));
+    // The tour page counts from a 09:00 start for every tour, so a tour closes in the night before it.
+    expect(source('src/components/tours/TourBookingDialog.tsx')).toContain("TOUR_DEFAULT_PICKUP_TIME = '09:00'");
+    expect(TOUR_CUTOFF_HOURS).toBe(8);
+    expect(en('TOUR-5')).toContain('up to the day before the tour');
     expect(en('SHOW-4').match(new RegExp(`${CONCERT_VAN_CUTOFF_HOURS} hours`, 'g'))).toHaveLength(2);
     expect(en('CHAR-3')).toContain(`${spec.extra_charges.night_surcharge_percent}%`);
   });
@@ -60,7 +64,7 @@ describe('manual content', () => {
       expect(isPastCutoff('2027-03-10', '09:00', product, 1, at(hours, 1))).toBe(true);
     }
     const orMore = { en: /\d hours? or more/g, ko: /\d시간 이상/g, ja: /\d時間以上/g, zh: /\d小时或更[早久]/g };
-    for (const [id, count] of [['TOUR-5', 1], ['CHAR-4', 2], ['SHOW-4', 2], ['CXL-1', 1], ['CHG-1', 2]] as const) {
+    for (const [id, count] of [['CHAR-4', 3], ['SHOW-4', 2], ['CXL-1', 1], ['CHG-1', 2]] as const) {
       const item = manual.find(row => row.id === id);
       for (const lang of LANGUAGES) expect(item?.[lang].match(orMore[lang]), `${id} ${lang}`).toHaveLength(count);
     }
@@ -79,7 +83,10 @@ describe('manual content', () => {
       'CAR-4': { en: ['For charters and airport transfers', 'Concert Private Van'], ko: ['차터와 공항 이동은', '콘서트 전용 밴'], ja: ['チャーターと空港送迎では', 'コンサート専用バン'], zh: ['包车和机场接送', '演唱会专车'] },
       'CXL-2': { en: ['cancelled flight'], ko: ['항공편 취소'], ja: ['欠航'], zh: ['航班取消'] },
       'MEET-1': { en: ['If your booking includes hotel pickup', 'Seoul Night Tour has no hotel pickup'], ko: ['호텔 픽업이 포함된 예약은', '나이트투어는 호텔 픽업이 없습니다'],
-        ja: ['含まれるご予約では', 'ソウルナイトツアーにホテルへのお迎えはありません'], zh: ['如果您的预订包含酒店接送', '首尔夜游不提供酒店接送'] },
+        ja: ['含まれるご予約では', 'ソウルナイトツアーにホテルへのお迎えはありません'], zh: ['从酒店接您出发', '首尔夜游不到酒店接客'] },
+      'SHOW-5': { en: ['Concert Private Van only', 'airport transfer'], ko: ['콘서트 전용 밴에만', '공항 이동'], ja: ['コンサート専用バンのみ', '空港送迎'], zh: ['仅适用于演唱会专车', '机场接送'] },
+      'FOOD-1': { en: ['day tours', '3-day tour'], ko: ['당일 투어', '3일 투어'], ja: ['日帰りツアー', '3日間ツアー'], zh: ['一日游', '3日游'] },
+      'TOUR-8': { en: ['On Mondays', 'pick another day'], ko: ['월요일', '다른 날'], ja: ['月曜日', '別の日'], zh: ['周一', '其他日期'] },
       'TOUR-2': { en: ['Day tour prices', 'ferry'], ko: ['당일 투어', '배표'], ja: ['日帰りツアー', '船'], zh: ['一日游', '船票'] },
     };
     for (const [id, languages] of Object.entries(words)) for (const lang of LANGUAGES) {
@@ -106,7 +113,11 @@ describe('manual content', () => {
     }
   });
   it('names every price of the price list, and the tours that share a price (src/data/tours.ts)', () => {
-    expect(entries.filter(item => item.id.startsWith('PRICE-'))).toHaveLength(buildWhatsAppDraftFacts(spec).length);
+    expect(entries.filter(item => item.id.startsWith('PRICE-'))).toHaveLength(buildWhatsAppDraftFacts(spec).length - HELD_PRICES.length);
+    // Gimpo and Jeju: the charter page charges by distance, not by the price list, so staff answer until the two agree.
+    for (const key of HELD_PRICES) expect(entries.map(item => item.id)).not.toContain(`PRICE-${key.toUpperCase()}`);
+    expect(MANUAL_HANDOFF.join('\n')).toContain('Gimpo Airport or Jeju Airport');
+    expect(spec.distance_matrix['PUS→BUS_METRO'].priceKRW).toBe(spec.airport_transfer_prices['busan-metro'].priceKRW);
     const price = (key: string) => entries.find(item => item.id === key)?.en || '';
     const tours = source('src/data/tours.ts');
     for (const [slug, key, name] of [['tour-danyang', 'seoul-suburb', 'Danyang'], ['tour-ganghwa', 'seoul-suburb', 'Ganghwa'], ['tour-nami-chuncheon', 'seoul-suburb', 'Nami Island'],
@@ -136,8 +147,14 @@ describe('the draft is built from manual sentences only', () => {
       const [first, second] = ['CXL-1', 'CXL-2'].map(id => entries.find(item => item.id === id));
       expect(result.text.split('\n\n').slice(1)).toEqual([first?.[lang], second?.[lang], 'CocoTrip team']);
       expect(result.koreanGloss).toContain(first?.ko);
-      expect(result.warnings).toEqual([]);
+      expect(result.warnings).toEqual(['MANUAL_REFUND']);
     }
+    expect(draft('x', pick('answer', 'TOUR-1,PAY-1')).warnings).toEqual([]);
+  });
+  it('every draft with a refund, cancellation or date-change rule warns staff, whatever status the model gave', () => {
+    const about = manual.filter(item => /refund|cancel|settled|change the date|date of a/i.test(item.en)).map(item => item.id);
+    for (const id of ['CXL-1', 'CXL-2', 'CXL-3', 'CXL-4', 'CHG-1', 'CHG-2', 'SHOW-4', 'SHOW-5', 'CHAR-8', 'PAY-2', 'PLAN-2']) expect(about).toContain(id);
+    for (const id of about) for (const status of ['answer', 'partial']) expect(draft('My flight was cancelled', pick(status, id)).warnings, id).toContain('MANUAL_REFUND');
   });
   // The seven must-fix cases of the 2026-12-23 review: text the model writes itself never reaches the draft.
   it.each([

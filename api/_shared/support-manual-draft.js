@@ -11,7 +11,7 @@ import { priceEntries } from './support-manual-prices.js';
 import { loadSupportManual, MANUAL_HANDOFF } from './support-manual.js';
 import { buildWhatsAppDraftFacts } from './whatsapp-draft-facts.js';
 
-export const MANUAL_DRAFT_WARNINGS = ['MANUAL_REPLACED', 'MANUAL_HANDOFF', 'MANUAL_PARTIAL', 'DIETARY_ASSURANCE'];
+export const MANUAL_DRAFT_WARNINGS = ['MANUAL_REPLACED', 'MANUAL_HANDOFF', 'MANUAL_PARTIAL', 'MANUAL_REFUND', 'DIETARY_ASSURANCE'];
 export const MANUAL_MAX_ENTRIES = 6;
 const STATUSES = ['answer', 'partial', 'handoff', 'chat'];
 const LANGUAGES = ['en', 'ko', 'ja', 'zh'];
@@ -76,8 +76,10 @@ const CHAT = { en: 'Please write to us any time you have a question.', ko: '궁�
   ja: 'ご不明な点がありましたら、いつでもご連絡ください。', zh: '如有任何问题，欢迎随时给我们留言。' };
 
 // Food safety: a message that names a diet or an allergy always gets the entry that promises nothing.
-const DIETARY = /halal|vegan|vegetarian|allerg|alergi|gluten|c(?:o?e)liac|lactose|kosher|pork|할랄|비건|채식|알레르기|알러지|글루텐|유당|돼지고기|ハラール|ハラル|ヴィーガン|ビーガン|ベジタリアン|アレルギー|グルテン|乳糖|豚肉|清真|素食|纯素|純素|过敏|過敏|麸质|猪肉|豬肉/i;
+const DIETARY = /halal|vegan|peanut|shellfish|(?:can ?not|can['’]?t) eat|못 먹|食べられ|不能吃|vegetarian|allerg|alergi|gluten|c(?:o?e)liac|lactose|kosher|pork|할랄|비건|채식|알레르기|알러지|글루텐|유당|돼지고기|ハラール|ハラル|ヴィーガン|ビーガン|ベジタリアン|アレルギー|グルテン|乳糖|豚肉|清真|素食|纯素|純素|过敏|過敏|麸质|猪肉|豬肉/i;
 const FOOD_ENTRY = 'FOOD-2';
+// Money back and date changes: whatever the model picked, staff must check the product and the reason before sending.
+const REFUND_ENTRY = /^(?:CXL|CHG)-|^(?:SHOW-4|SHOW-5|CHAR-8|PAY-2|PLAN-2)$/;
 
 /**
  * @param {{ raw: string, entries: Array<{id: string, en: string, ko: string, ja: string, zh: string}>, customerText: string, channel?: string }} input
@@ -101,5 +103,5 @@ export function composeManualDraft({ raw, entries, customerText, channel = 'what
   if (!ids.length) return compose([HOLDING], [choice.status === 'handoff' || choice.status === 'partial' ? 'MANUAL_HANDOFF' : 'MANUAL_REPLACED']);
   const partial = choice.status !== 'answer' || ids.length < choice.ids.length || (dietary && !choice.ids.includes(FOOD_ENTRY));
   return compose([...ids.map(id => byId.get(id)), ...(partial ? [THE_REST] : [])],
-    [...(partial ? ['MANUAL_PARTIAL'] : []), ...(ids.includes(FOOD_ENTRY) ? ['DIETARY_ASSURANCE'] : [])]);
+    [...(partial ? ['MANUAL_PARTIAL'] : []), ...(ids.some(id => REFUND_ENTRY.test(id)) ? ['MANUAL_REFUND'] : []), ...(ids.includes(FOOD_ENTRY) ? ['DIETARY_ASSURANCE'] : [])]);
 }
