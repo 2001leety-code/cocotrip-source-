@@ -10,7 +10,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { useAuth } from '@/hooks/useAuth';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { CharterWizard } from '@/components/charter/CharterWizard';
-import { withoutGuestDetails } from '@/components/charter/charterSnapshotContent';
+import { charterDraft } from '@/components/charter/charterSnapshotContent';
 import { CharterIntroModal } from '@/components/CharterIntroModal';
 import { CharterSeoInfo } from '@/components/charter/CharterSeoInfo';
 import { ConcertVanSection } from '@/components/ConcertVanSection';
@@ -464,12 +464,13 @@ function PaymentPanel({
             estimateConsent={{ agreed: estimateAgreed, policyVersion: estimateConsentUpdate?.policyVersion ?? ESTIMATE_POLICY_VERSION }}
             // 2026-12-14 옛 동의 판 거절: 체크를 푼다(옛 글 동의로 다시 못 보내게). 서버가 지금 판·글을 주면 그 글을 상자에
             //   띄우고 그 판으로 보낸다(새로 고침·다시 입력 없음). 못 받으면 버튼이 "다시 시도" = 새로 고침 → 결제 단계로 갈 때
-            //   지운 위자드 입력을 다시 저장해 이어서 하기로 5단계(약관 다시 동의)부터 돌아온다.
+            //   지운 위자드 입력을 다시 저장해 이어서 하기로 5단계(약관 다시 동의, 주소로 찾은 곳이 있으면 그 단계)부터 돌아온다.
             onEstimateConsentStale={(next) => {
               setEstimateAgreed(false);
               if (next) setEstimateConsentUpdate(next);
               else {
-                saveWizardSnapshot('charter', { state: withoutGuestDetails(state), manualKm: null }, 5);
+                const draft = charterDraft(state, null, 5);
+                saveWizardSnapshot('charter', { state: draft.state, manualKm: null }, draft.step);
                 // ?service= 같은 미리 채움 주소면 새로 고침 뒤 이어서 하기 창 대신 미리 채움이 저장분을 덮는다 → 주소를 비운다.
                 window.history.replaceState(null, '', window.location.pathname);
               }

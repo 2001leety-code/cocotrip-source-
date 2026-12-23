@@ -40,12 +40,15 @@ vi.mock('../../src/components/charter/Step1Origin', () => ({
       <p>Origin: {state.origin || 'none'} / Guest: {state.customerName || 'none'}</p>
       <button type="button" onClick={() => patch({ origin: 'ICN' })}>Pick ICN</button>
       <button type="button" onClick={() => patch({ origin: undefined })}>Clear origin</button>
+      <button type="button" onClick={() => patch({ origin: 'CUSTOM', originCustom: 'Fixture Street 1', originName: 'Fixture Home', originLat: 37.1, originLng: 127.1 })}>
+        Search home address
+      </button>
     </div>
   ),
 }));
 
 const { CharterWizard } = await import('../../src/components/charter/CharterWizard');
-const { hasCharterChoices, withoutGuestDetails } = await import('../../src/components/charter/charterSnapshotContent');
+const { charterDraft, hasCharterChoices } = await import('../../src/components/charter/charterSnapshotContent');
 const { INITIAL_WIZARD_STATE } = await import('../../src/components/charter/types');
 
 const KEY = 'cocotrip:wizard:charter';
@@ -133,6 +136,34 @@ describe('차터 이어하기 창 — 고른 것이 있을 때만', () => {
     expect(JSON.stringify(state)).not.toMatch(/fixture|guest|\+8210|ZZ0000|10:00/i);
   });
 
+  it('주소로 찾은 출발지는 저장하지 않는다: 그것만 고른 손님에게는 다음에 창도 없다', () => {
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Search home address' }));
+    wait();
+    expect(localStorage.getItem(KEY) || '').not.toMatch(/fixture|37\.1|127\.1/i);
+    cleanup();
+
+    open();
+    expect(resumeAsked()).toBe(false);
+  });
+
+  it('옛 저장본에 앞 손님의 주소가 있으면: 창에도 화면에도 안 나오고, 출발지를 고르는 1단계부터 이어 간다', () => {
+    store({
+      ...INITIAL_WIZARD_STATE, service: 'transfer', startDate: '2099-09-01',
+      origin: 'CUSTOM', originCustom: 'Fixture Street 1', originName: 'Fixture Home', originAddress: 'Fixture Street 1', originLat: 37.1, originLng: 127.1,
+      destinationKey: 'BUS_METRO', destinationCustom: 'Fixture Road 2', destName: 'Fixture Office', destLat: 35.1, destLng: 129.1,
+      waypoints: [{ lat: 36.1, lng: 128.1, name: 'Fixture Cafe' }],
+    }, 5);
+    open();
+    expect(screen.getByTestId('resume-summary').textContent).not.toMatch(/fixture/i);
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(screen.getByText('Origin: none / Guest: none')).toBeTruthy(); // 1단계 화면
+    wait();
+    expect(saved()?.step).toBe(1);
+    expect(saved()?.values.state).toMatchObject({ service: 'transfer', startDate: '2099-09-01' });
+    expect(localStorage.getItem(KEY)).not.toMatch(/fixture|BUS_METRO|3[567]\.1/i);
+  });
+
   it('새로 시작을 누르고 나가면 다음에 다시 묻지 않는다', () => {
     store({ ...INITIAL_WIZARD_STATE, origin: 'ICN' });
     open();
@@ -162,6 +193,35 @@ describe('차터 이어하기 창 — 고른 것이 있을 때만', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pick ICN' }));
     wait();
     expect(saved()?.values.state).toMatchObject({ origin: 'ICN', service: 'airport_transfer' });
+  });
+});
+
+describe('charterDraft — 주소로 찾은 곳을 빼고, 다시 고를 단계로 당긴다', () => {
+  const trip = (p: Partial<WizardState>): WizardState => ({ ...INITIAL_WIZARD_STATE, service: 'transfer', origin: 'ICN', destinationKey: 'BUS_METRO', ...p });
+  const typedDest: Partial<WizardState> = { destinationKey: undefined, destinationCustom: 'Fixture Road 2', destName: 'Fixture Office', destAddress: 'Fixture Road 2', destLat: 35.1, destLng: 129.1 };
+
+  it('카드로 고른 곳은 그대로, 단계와 넣은 거리도 그대로', () => {
+    const draft = charterDraft(trip({}), 120, 5);
+    expect(draft).toEqual({ state: trip({}), manualKm: 120, step: 5 });
+  });
+
+  it('도착지를 주소로 찾았으면 3단계로, 넣은 거리도 버린다', () => {
+    const draft = charterDraft(trip(typedDest), 120, 5);
+    expect(draft.step).toBe(3);
+    expect(draft.manualKm).toBeNull();
+    expect(draft.state.origin).toBe('ICN');
+    expect(JSON.stringify(draft)).not.toMatch(/fixture|35\.1|129\.1/i);
+  });
+
+  it('경유지만 있어도 3단계로 — 경유지가 빠진 값으로 결제하지 않게', () => {
+    const draft = charterDraft(trip({ waypoints: [{ lat: 36.1, lng: 128.1, name: 'Fixture Cafe' }] }), null, 5);
+    expect(draft.step).toBe(3);
+    expect(draft.state.waypoints).toBeUndefined();
+    expect(draft.state.destinationKey).toBe('BUS_METRO');
+  });
+
+  it('아직 그 단계 전이면 앞으로 밀지 않는다', () => {
+    expect(charterDraft(trip(typedDest), null, 2).step).toBe(2);
   });
 });
 
@@ -204,7 +264,7 @@ describe('hasCharterChoices', () => {
 
   it('손님 정보를 빼도 화면이 들고 있는 값은 그대로다', () => {
     const state = withInitial({ origin: 'ICN', customerEmail: 'guest@example.test', airport: { flightNumber: 'ZZ0000' } });
-    expect(withoutGuestDetails(state).customerEmail).toBeUndefined();
+    expect(charterDraft(state, null, 1).state.customerEmail).toBeUndefined();
     expect(state.customerEmail).toBe('guest@example.test');
     expect(state.airport?.flightNumber).toBe('ZZ0000');
   });

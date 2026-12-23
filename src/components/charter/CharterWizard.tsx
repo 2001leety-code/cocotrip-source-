@@ -3,7 +3,7 @@
 // 2026-05-10 (B9-35 잔여): wizard 진행 자동 저장 + 24h 이내 재진입 시 ResumeWizardModal.
 import { lazy, useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { isOldConcertLink } from './charterQueryPrefill';
-import { hasCharterChoices, withoutGuestDetails } from './charterSnapshotContent';
+import { charterDraft, hasCharterChoices } from './charterSnapshotContent';
 import { ChevronLeft, ChevronRight, Clock3, CreditCard, Loader2, MapPin, ShieldCheck, Sparkles } from 'lucide-react';
 import { CocoStepper } from '@/components/coco/CocoUI';
 import { useQuoteCalculator } from '@/hooks/useQuoteCalculator';
@@ -178,9 +178,12 @@ function clearInvalidEndDate(s: WizardState): WizardState {
 // 2026-12-23: 처음 값(2명)뿐인 저장본도 이어 갈 것이 없다 → 창을 띄우지 않는다. 옛 저장본에 남은 손님 정보는 읽지 않는다.
 function loadCharterSnapshot() {
   const snap = loadWizardSnapshot<CharterSnapshotValues>('charter');
-  if (!snap || !hasCharterChoices(snap.values?.state, snap.values?.manualKm)) return null;
-  if ((snap.values.state.service as string | undefined) === 'kpop_shuttle') return null;
-  return { ...snap, values: { ...snap.values, state: withoutGuestDetails(snap.values.state) } };
+  if (!snap || !snap.values || !snap.values.state) return null;
+  // 손님 정보를 뺀 뒤에 본다 — 주소로 찾은 곳만 골랐던 저장본은 이어 갈 것이 남지 않는다.
+  const { step, ...values } = charterDraft(snap.values.state, snap.values.manualKm, snap.step);
+  if (!hasCharterChoices(values.state, values.manualKm)) return null;
+  if ((values.state.service as string | undefined) === 'kpop_shuttle') return null;
+  return { ...snap, step, values };
 }
 
 export function CharterWizard({ initialState, onComplete, language = 'en' }: CharterWizardProps) {
@@ -258,10 +261,11 @@ export function CharterWizard({ initialState, onComplete, language = 'en' }: Cha
 
   // Resume modal 활성 시 'charter_paused' namespace 로 저장 → 사용자가 '새로 시작'
   // 누르기 전까지 원본 snapshot 유지. WizardForm/index.tsx 와 동일 패턴.
+  const { step: draftStep, ...draftValues } = charterDraft(clearInvalidEndDate(state), manualKm, currentStep);
   useWizardPersistence<CharterSnapshotValues>(
     resumeOpen ? 'charter_paused' : 'charter',
-    { state: withoutGuestDetails(clearInvalidEndDate(state)), manualKm },
-    currentStep,
+    draftValues,
+    draftStep,
     started,
   );
 

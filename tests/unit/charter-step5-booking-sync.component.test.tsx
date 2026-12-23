@@ -283,6 +283,16 @@ describe('ICN arrival lookup → quote and confirmed pickup', () => {
     await waitFor(() => expect(airportOf().arrival?.lookedUp).toBe(true));
     expect(airportOf().terminal).toBe('T2');
   });
+  it('keeps the looked-up arrival when the guest only respaces the same flight number', () => {
+    render(<Harness start={{ ...initialState, airport: { ...initialState.airport, flightNumber: 'KE 123' } }} />);
+    const typeFlight = (value: string) => fireEvent.change(screen.getByPlaceholderText(/KE5760|OZ521/i), { target: { value } });
+    typeFlight('KE123');
+    expect(airportOf()).toEqual({ ...initialState.airport, flightNumber: 'KE123' });
+    typeFlight('KE124');
+    expect(airportOf()).toEqual(expect.objectContaining({ flightNumber: 'KE124' }));
+    expect(airportOf()?.arrival).toBeUndefined();
+  });
+
   it('ignores a late response to an edited flight number', async () => {
     let finish!: (r: Response) => void;
     vi.mocked(fetch).mockReturnValue(new Promise<Response>((resolve) => { finish = resolve; }));
