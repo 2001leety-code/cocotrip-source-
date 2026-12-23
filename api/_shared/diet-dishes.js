@@ -206,7 +206,7 @@ function isThisStay(label, stop, lodging) {
 function legForGuest(leg, { from, to, lodging }) {
   if (!leg || typeof leg !== 'object') return undefined;
   const moved = (label, stop) => Boolean(stop && label && !(isStay(stop) ? isThisStay(String(label), stop, lodging) : namesOf(stop).includes(label)));
-  if (leg._stale === true || moved(leg.from_label, from) || moved(leg.to_label, to)) return undefined;
+  if (leg._stale === true || leg._from_removed === true || moved(leg.from_label, from) || moved(leg.to_label, to)) return undefined;
   const out = { ...leg };
   if (!['odsay', 'cache'].includes(out.source) && out._bookend_fallback !== true) {
     for (const field of ['instruction', 'instruction_en', 'from_label', 'to_label']) delete out[field];

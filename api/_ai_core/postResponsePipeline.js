@@ -333,11 +333,32 @@ function cutLastDayForDeparture(itinerary, ctx, { homeMetroOnly = false } = {}) 
 }
 
 /**
+ * 길을 잰 뒤에 장소가 빠지면(출국 컷·종료 시각 컷) 그다음 칸의 이동 안내는 빠진 곳에서 출발하는 옛 길이다.
+ * 지금 순서를 기억해 두고, 돌려준 함수를 컷 뒤에 부르면 그런 길에 _from_removed 표시를 단다(식이 손님 화면만 읽는다 — diet-dishes).
+ * 편집기의 _stale 을 쓰지 않는 까닭: 그 표시는 다음 편집 때 뒤 시각까지 다시 계산하게 만든다.
+ * @param {any} itinerary @returns {() => void}
+ */
+export function trackRemovedStops(itinerary) {
+  const days = Array.isArray(itinerary?.days) ? itinerary.days : [];
+  const cameFrom = new Map();
+  for (const day of days) (day?.stops || []).forEach((stop, i, all) => { if (i > 0) cameFrom.set(stop, all[i - 1]); });
+  return () => {
+    for (const day of days) {
+      const now = new Set(day?.stops || []);
+      for (const stop of now) {
+        if (stop?.transit_from_prev && cameFrom.has(stop) && !now.has(cameFrom.get(stop))) stop.transit_from_prev._from_removed = true;
+      }
+    }
+  };
+}
+
+/**
  * end_time backfill + day.lodging backfill + 새벽 stops 검출 + T-money.
  * @param itinerary - in-place mutation
  * @param ctx - { hotelByCity, body }
  */
 export function applyBackfillsAndTmoney(itinerary, ctx) {
+  const markRoutesFromRemovedStops = trackRemovedStops(itinerary);
   // ── P112 (2026-05-20): end_time backfill ──────────────────────────────
   // Gemini/RouteAgent 가 일부 stop 에 end_time 안 채우면 UI 가 "15:45-undefined"
   // 류 표시 + PDF/email/voucher downstream 깨짐. start_time + stay_min 으로
@@ -412,6 +433,7 @@ export function applyBackfillsAndTmoney(itinerary, ctx) {
   //   최종 시각 기준이라 9f9f37a1(20:15 인사동) + f80d7219(20:00 경복궁) 모두 enforce. T-money 전 호출 = 정합.
   //   2026-10-26: 종료 시각 = constants.resolveTourEndTime(camel 우선 + snake) — 게이트·안내와 같은 값.
   applyTourEndCap(itinerary, resolveTourEndTime(ctx.body || {}));
+  markRoutesFromRemovedStops();
 
   // ── 2026-10-26 (운영자 승인): 도착 휴식일 안내 — cap "바로 뒤"(cap 으로 저녁이 빠진 경우 포함). Day1 food 0 일 때만.
   //   휴식일 판정 = arrivalRestDayFromCtx(요청 입력 — 게이트 tripTimes 와 같은 값).

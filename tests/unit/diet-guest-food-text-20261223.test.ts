@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { foodStopKeepsDiets, keepCheckedFoodText } from '../../api/_ai_core/revisitPolicy.js';
 import { selfHealDepartureGuide, selfHealLodgingBookend } from '../../api/_ai_core/planPersister.js';
+import { applyBackfillsAndTmoney } from '../../api/_ai_core/postResponsePipeline.js';
 import { PLAN_RESPONSE_SCHEMA } from '../../api/_ai_core/geminiPipeline.js';
 import { pass3Enrich } from '../../api/_ai_core/threePassPipeline.js';
 import { describeDietaryEvidence } from '../../api/_shared/dietary-trust.js';
@@ -247,6 +248,27 @@ describe('이미 저장된 일정 — 확인하지 않은 식당 글을 숨긴�
         expect(old({ ...stay, lat: 37.56, lng: 126.98 }, source), source).toMatchObject({ est_min: 12 });
       }
       expect(day('롯데 명동', '롯데 명동', { out: { anchor_label: '롯데 명동' } })[0]).toBe(true);
+    });
+
+    it('길을 잰 뒤 종료 시각이나 출국 컷으로 저녁 식당이 빠지면, 그다음 칸의 옛 길에 표시를 달아 숨긴다', () => {
+      const airport = { category: 'airport', name: '합성공항', start_time: '22:30', lat: 37.46, lng: 126.44, transit_from_prev: { ...odsay } };
+      const dinner = { category: 'food', name: '합성고깃집', start_time: '21:30', stay_min: 30, lat: 37.56, lng: 126.98, transit_from_prev: { ...odsay } };
+      const make = (stops: any[]) => {
+        const itinerary: any = { days: [{ day: 1, city: 'Seoul', stops: [{ ...palace, start_time: '15:00', stay_min: 60 }, { ...tower, start_time: '17:00', stay_min: 60, transit_from_prev: { ...odsay } }, ...stops] }] };
+        applyBackfillsAndTmoney(itinerary, { body: { tour_end_time: '21:00' }, language: 'ko' });
+        return itinerary.days[0];
+      };
+      const cut = make([dinner, { ...airport }]);
+      expect(JSON.stringify(cut)).not.toContain('합성고깃집');
+      const at = (day: any, name: string) => day.stops.find((stop: any) => stop.name === name);
+      expect(at(cut, '합성공항').transit_from_prev._from_removed).toBe(true);
+      expect(at(cut, '합성탑').transit_from_prev._from_removed).toBeUndefined();
+      expect(at(show(cut), '합성공항').transit_from_prev).toBeUndefined();
+      expect(at(show(cut), '합성탑').transit_from_prev).toMatchObject({ est_min: 12 });
+      // 아무것도 빠지지 않으면 표시도 없다.
+      const whole = make([{ ...airport }]);
+      expect(JSON.stringify(whole)).not.toContain('_from_removed');
+      expect(at(show(whole), '합성공항').transit_from_prev).toMatchObject({ est_min: 12 });
     });
 
     it('모델이 쓴 안내문은 빼고 시간과 요금, 서버가 만든 거리 안내는 남긴다. 번역한 뒤 다시 거쳐도 그대로다', () => {
