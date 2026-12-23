@@ -124,6 +124,9 @@ const STOP_CLOSED_RULES = Object.freeze({
   'gukje-market': { weekdays: [0] },
 });
 
+/** 날짜로 쉬는 날을 따질 수 있는 곳인가. */
+export const hasClosedRule = (stopId) => Object.prototype.hasOwnProperty.call(STOP_CLOSED_RULES, stopId);
+
 const dayAt = (dateISO) => (typeof dateISO === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateISO) ? new Date(`${dateISO}T00:00:00Z`) : new Date(NaN));
 const isWeekdayHoliday = (at) => !!PUBLIC_HOLIDAYS[at.toISOString().slice(0, 10)] && at.getUTCDay() >= 1 && at.getUTCDay() <= 5;
 
@@ -132,7 +135,7 @@ const isWeekdayHoliday = (at) => !!PUBLIC_HOLIDAYS[at.toISOString().slice(0, 10)
  * 공휴일을 확인한 날짜(HOLIDAYS_THROUGH) 뒤로는 요일과 해마다 쉬는 날만 안다.
  */
 export function isStopClosed(stopId, dateISO) {
-  const rule = Object.prototype.hasOwnProperty.call(STOP_CLOSED_RULES, stopId) ? STOP_CLOSED_RULES[stopId] : null;
+  const rule = hasClosedRule(stopId) ? STOP_CLOSED_RULES[stopId] : null;
   const at = dayAt(dateISO);
   if (!rule || Number.isNaN(at.getTime())) return false;
   const weekday = at.getUTCDay();

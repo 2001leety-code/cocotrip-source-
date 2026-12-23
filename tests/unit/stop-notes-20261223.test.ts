@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 텔레그램·Firestore 모킹 스캐폴딩. */
 /**
  * 배차 글에 들르는 곳 주의할 점 붙이기 (운영자 2026-12-23 "그런거 배차되면 다설명에 넣을수있게해줘").
- * 짐작한 줄이 나가지 않는 것, 그날 쉬는 곳이 있으면 먼저 멈추는 것, 운영자가 고친 말이 앞서는 것을 잠근다.
+ * 짐작한 줄이 나가지 않는 것, 안내가 배차나 알림을 막지도 늦추지도 않는 것, 운영자가 고친 말이 앞서는 것을 잠근다.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createFakeFirestore, FieldValue as FakeFieldValue } from '../helpers/fake-firestore.js';
@@ -30,7 +30,7 @@ vi.mock('firebase-admin/firestore', () => ({
   Timestamp: { now: () => ({ toMillis: () => 0 }), fromDate: (d: Date) => d, fromMillis: (n: number) => n },
 }));
 
-const { sendDispatchToDriver, broadcastDispatchToDrivers, stopNoteMessages } = await import('../../api/_shared/dispatch-helpers.js');
+const { buildDispatchText, sendDispatchToDriver, broadcastDispatchToDrivers, stopNoteMessages } = await import('../../api/_shared/dispatch-helpers.js');
 const { handleDispatchCommand } = await import('../../api/telegram-webhook-admin.js');
 const { handleAccept } = await import('../../api/telegram-webhook-driver.js');
 const { default: updateBooking } = await import('../../api/admin-update-booking.js');
@@ -113,12 +113,15 @@ describe('어디를 들르는지', () => {
   it('손님이 메모를 고쳐 적어도 처음 투어를 안다', () => {
     expect(ids({ ...wed, memo: '늦게 출발하고 싶어요', modifications: [{ changes: { memo: { from: CITY, to: '늦게' } } }] })).toContain('gyeongbokgung');
   });
-  it('여러 날 투어는 그날그날 쉬는 곳을 본다. 어느 날 가는지 모르면 막지 않고 알려만 준다', () => {
+  it('여러 날 투어는 그날그날 쉬는 곳을 본다. 어느 날 가는지 모르면 여행 날짜 가운데 쉬는 날을 알려 준다', () => {
     const multi = stopReport({ memo: 'Tour: Korea Multi-City 3D2N (Seoul · Gyeongju · Busan) | 4 pax', tourDate: '2027-01-03' }, notes); // 일·월·화
-    expect(multi.find((s: any) => s.id === 'jagalchi')).toMatchObject({ closed: true, offDays: ['2027-01-05'] });
-    expect(multi.find((s: any) => s.id === 'gyeongbokgung').closed).toBe(false);
+    expect(multi.find((s: any) => s.id === 'jagalchi')).toMatchObject({ offDays: ['2027-01-05'] });
+    expect(multi.find((s: any) => s.id === 'gyeongbokgung').why).toBe('');
     const loose = stopReport({ memo: 'Stops: 경복궁 | Last day: 2027-01-13', tourDate: '2027-01-11' }, notes)[0];
-    expect(loose).toMatchObject({ closed: false, why: '1/12(화) 쉬는 날' });
+    expect(loose).toMatchObject({ why: '1/12(화) 쉬는 날' });
+    // 하루 코스 상품이라도 여행이 여러 날이면 고른 곳은 끝 날까지 본다. 쉬는 날이 많으면 몇 날 더 있는지 적는다
+    const dmz = stopReport({ productType: 'charter_dmz', memo: 'Stops: 경복궁 | Last day: 2027-02-16', tourDate: '2027-01-12' }, notes);
+    expect(dmz.find((s: any) => s.id === 'gyeongbokgung').why).toContain('외 ');
   });
   it('차터 경유지 이름이 메모에 남는다', () => {
     expect(charterStopsMemo({ service: 'multi_day', waypoints: [{ lat: 1, lng: 2, name: '남이섬 | x, y' }, { lat: 1, lng: 2, address: 'Seorak-ro 1' }] })).toBe('Stops: 남이섬 x y, Seorak-ro 1');
@@ -138,8 +141,15 @@ describe('운영자가 고친 말', () => {
   });
   it('잠시 닫는 기간과 새 장소', () => {
     const mine: any = mergeStopNotes({ bukchon: { shut: { from: '2027-01-10', to: '2027-01-20' } }, 'own-1': { name: '비밀 카페', aliases: ['비밀 카페', 'secret cafe'], tell: '골목이 좁아요' } });
-    expect(stopReport(wed, mine).filter((s: any) => s.closed).map((s: any) => s.id)).toEqual(['bukchon']);
+    expect(stopReport(wed, mine).filter((s: any) => s.why).map((s: any) => s.id)).toEqual(['bukchon']);
     expect(ids({ memo: 'Notes: Secret Cafe please' }, mine)).toEqual(['own-1']);
+  });
+  it('쉬는 날을 직접 고치면 우리 요일 규칙이 틀린 말을 더하지 않는다', () => {
+    const same: any = mergeStopNotes({ gyeongbokgung: { closed: (STOP_NOTES as any).gyeongbokgung.closed } });
+    expect(stopReport(tue, same)[0].why).toContain('쉬는 날');
+    const mine: any = mergeStopNotes({ gyeongbokgung: { closed: '월요일' } });
+    expect(stopReport(tue, mine)[0].why).toBe('');
+    expect(stopFullBlocks(stopReport(tue, mine))[0]).toContain('쉬는 날·시간: 월요일');
   });
   it('이상한 값은 받지 않는다', () => {
     expect(stopNoteInput('gyeongbokgung', { van: 'huge' }).error).toBeTruthy();
@@ -147,6 +157,26 @@ describe('운영자가 고친 말', () => {
     expect(stopNoteInput('gyeongbokgung', { shut: { from: '2027-02-01', to: '2027-01-01' } }).error).toBeTruthy();
     expect(stopNoteInput('own-1', { tell: '이름 없음' }).error).toBeTruthy();
     expect(stopNoteInput('gyeongbokgung', { name: '바꾸기', evil: 1, tell: ' 좁아요 ' }).value).toEqual({ tell: '좁아요' });
+  });
+});
+
+describe('이름만 같은 다른 곳', () => {
+  it('다른 도시의 가게, 역, 지점은 들르는 곳이 아니다', () => {
+    for (const place of ['Gwangjang Market Busan', '자갈치 횟집 (서울 강남구)', 'Haeundae Beach Bar Seoul Gangnam', '경복궁역', 'Gyeongbokgung Station', '광장시장 부산점', 'Gyeongbokgung Restaurant', '남산타워 근처 식당', 'Bar near N Seoul Tower']) {
+      expect(ids({ dropoffLocation: place }), place).toEqual([]);
+      expect(ids({ memo: `Stops: ${place}` }), place).toEqual([]);
+    }
+    expect(ids({ dropoffLocation: 'Gyeongbokgung Palace (161 Sajik-ro, Jongno-gu, Seoul)' })).toEqual(['gyeongbokgung']);
+    expect(ids({ memo: 'Stops: 부산 자갈치시장, DMZ Third Tunnel' })).toEqual(['jagalchi', 'third-tunnel']);
+  });
+  it('적은 글의 숙소 이야기는 빼고, 나머지는 메모에서 봤다고 밝힌다', () => {
+    for (const note of ['경복궁 게스트하우스에 묵어요', '경복궁 근처 호텔이에요', 'our hotel is near Gyeongbokgung', 'Gyeongbokgung Grand Hotel']) expect(ids({ memo: `Notes: ${note}` }), note).toEqual([]);
+    expect(stopReport({ memo: 'Notes: 경복궁 보고 호텔로' }, notes)[0].name).toBe('경복궁 (메모에 나온 곳)');
+  });
+  it('봇 빠른 등록의 메모도 읽고, 자동 배차가 앞에 붙인 공항 줄은 건너뛴다', () => {
+    expect(ids({ memo: '경복궁 경유' })).toEqual(['gyeongbokgung']);
+    expect(ids({ memo: 'Phone: +82 1000000000 | Pickup: 경복궁 앞' })).toEqual([]);
+    expect(ids({ memo: `✈ 터미널 T1 · 편명 ZZ001 | ${CITY}` })).toEqual(ids({ memo: CITY }));
   });
 });
 
@@ -185,25 +215,40 @@ describe('기사님께 가는 글', () => {
     await sendDispatchToDriver({ orderID: 'ORD1', booking: b, driverChatId: '42' });
     expect(text(callBot.mock.calls[0])).not.toMatch(/가는 곳/);
   });
-  it('그날 쉬는 곳이 있으면 한 명에게도, 모두에게도 보내지 않고 기록도 남기지 않는다. 알고도 보내라면 보낸다', async () => {
+  it('그날 쉬는 곳이 있어도 배차는 나가고, 운영자에게 알릴 말이 돌아온다', async () => {
     seed(tue);
     const one = await sendDispatchToDriver({ orderID: 'ORD1', booking: tue, driverChatId: '42' });
     const all = await broadcastDispatchToDrivers({ orderID: 'ORD1', booking: tue });
-    expect([one.code, all.code, all.ok]).toEqual(['STOP_CLOSED', 'STOP_CLOSED', false]);
-    expect(one.error).toContain('경복궁(1/12(화) 쉬는 날)');
-    expect(callBot).not.toHaveBeenCalled();
-    expect((await db.collection('dispatch_messages').doc('ORD1_42').get()).exists).toBe(false);
-    expect((await sendDispatchToDriver({ orderID: 'ORD1', booking: tue, driverChatId: '42', closedOk: true })).ok).toBe(true);
+    expect([one.ok, all.ok, all.sent]).toEqual([true, true, 1]);
+    for (const r of [one, all]) expect(r.notice).toContain('• 경복궁: 1/12(화) 쉬는 날');
     expect(text(callBot.mock.calls[0])).toContain('• 경복궁: ⚠️ 1/12(화) 쉬는 날');
-  });
-  it('텔레그램 /dispatch 는 되묻고, 끝에 "확인"을 붙이면 보낸다', async () => {
-    seed(tue);
     await handleDispatchCommand('admin', { chatId: 1, args: ['ORD1', '42'] });
-    expect(callBot).not.toHaveBeenCalled();
-    expect(String(sendBotMessage.mock.calls[0][2])).toContain('<code>배차 ORD1 42 확인</code>');
-    await handleDispatchCommand('admin', { chatId: 1, args: ['ORD1', '42', '확인'] });
-    expect(callBot).toHaveBeenCalledTimes(1);
-    expect((await db.collection('bookings').doc('ORD1').get()).data().dispatchedTo.name).toBe('기사');
+    expect(String(sendBotMessage.mock.calls.at(-1)![2])).toMatch(/배차 발송 완료[^]*경복궁: 1\/12\(화\) 쉬는 날/);
+  });
+  it('고친 말을 못 읽거나 늦으면 안내 없이 바로 보내고, 못 붙였다고 알린다', async () => {
+    for (const get of [async () => { throw new Error('down'); }, () => new Promise(() => {})]) {
+      callBot.mockClear();
+      seed(tue);
+      const real = db.collection.bind(db);
+      db.collection = (name: string) => (name === 'stop_notes' ? { get } : real(name));
+      const started = Date.now();
+      const r = await sendDispatchToDriver({ orderID: 'ORD1', booking: tue, driverChatId: '42' });
+      expect(Date.now() - started).toBeLessThan(4000);
+      expect([r.ok, r.notice]).toEqual([true, expect.stringContaining('안내를 못 붙이고')]);
+      expect(text(callBot.mock.calls[0])).not.toMatch(/가는 곳/);
+    }
+  });
+  it('자동 배차가 넘긴 값이 달라도 저장된 예약으로 찾는다', async () => {
+    seed({ ...tue, memo: '늦게 출발', modifications: [{ changes: { memo: { from: CITY, to: '늦게 출발' } } }] });
+    const r = await sendDispatchToDriver({ orderID: 'ORD1', booking: { ...tue, memo: '늦게 출발' }, driverChatId: '42' });
+    expect(r.notice).toContain('경복궁');
+  });
+  it('들르는 곳이 아주 많아도 배차 글이 한 통을 넘지 않는다', () => {
+    const long: any = mergeStopNotes(Object.fromEntries(Object.keys(STOP_NOTES).map((id) => [id, { tell: '<'.repeat(300) }])));
+    const b = { memo: `Stops: ${Object.values(STOP_NOTES).map((n: any) => n.name).join(', ')}`, tourDate: '2027-01-13' };
+    const out = buildDispatchText('ORD1', b, stopReport(b, long));
+    expect(out.length).toBeLessThan(4096);
+    expect(out).toContain('나머지는 수락하시면');
   });
   it('수락하면 날짜·타는 곳·메모가 남고, 가는 곳 안내가 따로 간다', async () => {
     seed({ ...wed, dispatchMemo: '정문 앞에서 기다려 주세요' }, { 'dispatch_messages/ORD1_42': { status: 'sent' } });
@@ -222,7 +267,17 @@ describe('기사님께 가는 글', () => {
     await handleAccept('tok', { chatId: 42, callbackId: 'c' }, db.collection('dispatch_messages').doc('ORD1_42'), { driverName: '기사', driverChatId: 42 }, 'ORD1');
     callBot.mockImplementation(async () => ({ result: { message_id: 9 } }));
     expect((await db.collection('bookings').doc('ORD1').get()).data().dispatchStatus).toBe('accepted');
-    expect(String(notify.mock.calls.at(-1)![1])).toContain('못 보냈어요');
+    expect(String(notify.mock.calls.at(-1)![1])).toContain('다 보냈는지 모르겠어요');
+  });
+  it('안내가 끝나지 않아도 수락 알림은 먼저 나간다', async () => {
+    seed(wed, { 'dispatch_messages/ORD1_42': { status: 'sent' } });
+    const real = db.collection.bind(db);
+    db.collection = (name: string) => (name === 'stop_notes' ? { get: () => new Promise(() => {}) } : real(name));
+    const done = handleAccept('tok', { chatId: 42, callbackId: 'c' }, db.collection('dispatch_messages').doc('ORD1_42'), { driverName: '기사', driverChatId: 42 }, 'ORD1');
+    await vi.waitFor(() => expect(notify).toHaveBeenCalled());
+    expect(String(notify.mock.calls[0][1])).toContain('✓ 배차 수락');
+    await done;
+    expect(notify).toHaveBeenCalledTimes(2);
   });
   it('곳이 아주 많으면 여러 통으로 나눈다', () => {
     const memo = `Stops: ${Object.values(STOP_NOTES).map((n: any) => n.name).join(', ')}`;
@@ -234,17 +289,21 @@ describe('기사님께 가는 글', () => {
 
 describe('관리자 화면이 부르는 곳', () => {
   const post = (body: any) => ({ method: 'POST', body });
-  it('배차 저장: 쉬는 곳을 안 봤으면 저장도 발송도 안 하고, 본 곳만 넘어간다', async () => {
-    db = createFakeFirestore({ 'bookings/ORD1': { ...tue, dispatchMemo: '옛 메모' }, 'drivers/42': { name: '기사', active: true } });
-    const base = { orderID: 'ORD1', action: 'dispatch', driverChatId: '42', dispatchMemo: '' };
-    for (const closedOk of [undefined, true, ['jagalchi']]) {
-      const r = await http(updateBooking, post({ ...base, closedOk }));
-      expect([r.status, r.json.code]).toEqual([409, 'STOP_CLOSED']);
-    }
-    expect(callBot).not.toHaveBeenCalled();
-    expect((await db.collection('bookings').doc('ORD1').get()).data().driverChatId).toBeUndefined();
-    expect((await http(updateBooking, post({ ...base, closedOk: ['gyeongbokgung'] }))).status).toBe(200);
-    expect(text(callBot.mock.calls[0])).not.toContain('옛 메모');
+  it('배차 저장: 쉬는 곳이 있어도 보내고 알려 준다. 비운 배차 메모는 옛것이 다시 가지 않는다', async () => {
+    db = createFakeFirestore({ 'bookings/ORD1': { ...tue, dispatchMemo: '남이섬' }, 'drivers/42': { name: '기사', active: true } });
+    const r = await http(updateBooking, post({ orderID: 'ORD1', action: 'dispatch', driverChatId: '42', dispatchMemo: '' }));
+    expect(r.status).toBe(200);
+    expect(r.json.data.notice).toContain('경복궁');
+    expect(text(callBot.mock.calls[0])).not.toContain('남이섬');
+    expect(String(notify.mock.calls.at(-1)![1])).toContain('경복궁: 1/12(화) 쉬는 날');
+  });
+  it('잠시 닫는 기간에서 끝 날만 지우면 옛 끝 날이 남지 않는다', async () => {
+    db = createFakeFirestore({ 'bookings/ORD1': wed });
+    await http(stopNotesApi, post({ id: 'bukchon', fields: { shut: { from: '2027-01-01', to: '2027-01-05' } } }));
+    const r = await http(stopNotesApi, post({ id: 'bukchon', fields: { shut: { from: '2027-01-01', to: '' } } }));
+    expect(r.json.stop.shut.to).toBe('');
+    expect((await http(stopNotesApi, { method: 'GET', query: { orderID: 'ORD1' } })).json.closed.map((c: any) => c.id)).toEqual(['bukchon']);
+    expect((await http(stopNotesApi, post({ id: 'bukchon', fields: { shut: { from: '', to: '' } } }))).json.stop.shut).toBeNull();
   });
   it('안내 고치기: 저장, 미리 보기, 되돌리기, 새 장소', async () => {
     db = createFakeFirestore({ 'bookings/ORD1': tue });

@@ -3,12 +3,13 @@
  *
  * 한 예약이 들르는 곳을 찾아(투어 이름, 손님이 고르거나 적은 곳) 공용 표(stop-notes-data.js)와 운영자가 고친 말(Firestore stop_notes)을 붙인다.
  * 표에 없는 곳은 줄을 만들지 않는다. 짐작하지 않는다.
+ * 이 안내는 덤이다. 못 읽거나 늦어도, 가는 날 쉬는 곳이 있어도 배차와 알림은 그대로 나간다. 운영자에게 알리기만 한다(stopNotice).
  * 읽는 곳: dispatch-helpers.js(배차 글), telegram-webhook-driver.js(수락 뒤), admin-stop-notes.js(관리자 화면).
  */
 import { STOP_NOTES, CHECKED_ON } from './stop-notes-data.js';
-import { isStopClosed } from './closed-days.js';
+import { hasClosedRule, isStopClosed } from './closed-days.js';
 import { productCode } from './booking-details.js';
-import { LODGING } from './dispatch-area.js';
+import { dispatchArea, LODGING } from './dispatch-area.js';
 
 export const STOP_NOTES_COLLECTION = 'stop_notes';
 /** 운영자가 고칠 수 있는 글 칸 [열쇠, 이름, 기사님 글에 쓰는 머리]. 순서대로 보인다. */
@@ -58,7 +59,7 @@ const dayLabel = (day) => `${Number(day.slice(5, 7))}/${Number(day.slice(8))}(${
 /** 운영자가 고친 것을 표 위에 얹는다. 고친 칸만 바뀌고, 빈 글자는 "일부러 비움"이다. */
 export function mergeStopNotes(overrides = {}) {
   const merged = {};
-  for (const [id, note] of Object.entries(STOP_NOTES)) merged[id] = { ...note, id, tell: '', checkedOn: CHECKED_ON };
+  for (const [id, note] of Object.entries(STOP_NOTES)) merged[id] = { ...note, id, tell: '', checkedOn: CHECKED_ON, dated: hasClosedRule(id) };
   for (const [id, saved] of Object.entries(overrides || {})) {
     if (!saved || typeof saved !== 'object') continue;
     const base = own(merged, id) || { id, name: '', aliases: [], van: 'unknown', ask: [], src: [], tell: '', added: true };
@@ -66,6 +67,8 @@ export function mergeStopNotes(overrides = {}) {
     for (const [key] of NOTE_FIELDS) {
       if (typeof saved[key] === 'string') { next[key] = clean(saved[key]); next.edited.push(key); }
     }
+    // 쉬는 날을 직접 고쳤으면 우리 요일 규칙은 더 맞지 않는다. 틀린 "쉬는 날"이 나가지 않게 적은 말만 쓴다.
+    if (next.closed !== base.closed) next.dated = false;
     if (VAN_STATES.includes(saved.van)) { next.van = saved.van; next.edited.push('van'); }
     if (saved.shut !== undefined) { next.shut = saved.shut && (isDay(saved.shut.from) || isDay(saved.shut.to)) ? { ...saved.shut } : null; next.edited.push('shut'); }
     if (base.added) {
@@ -79,37 +82,78 @@ export function mergeStopNotes(overrides = {}) {
   return merged;
 }
 
-/** 저장된 고친 말을 읽는다. 못 읽으면 표만 쓰고 stale=true 로 알린다(배차를 막지는 않는다). */
+/** 저장된 고친 말을 읽는다. 못 읽으면 던진다: 고치기 전 말이 기사님께 나가느니 안내 없이 보내고 운영자에게 알린다. */
 export async function loadStopNotes(db) {
-  try {
-    const snap = await db.collection(STOP_NOTES_COLLECTION).get();
-    const overrides = {};
-    for (const doc of snap.docs || []) overrides[doc.id] = doc.data();
-    return { notes: mergeStopNotes(overrides), stale: false };
-  } catch (err) {
-    console.warn('[stop-notes] 고친 말을 읽지 못함(기본 표로 진행):', err.message);
-    return { notes: mergeStopNotes(), stale: true };
-  }
+  const snap = await db.collection(STOP_NOTES_COLLECTION).get();
+  const overrides = {};
+  for (const doc of snap.docs || []) overrides[doc.id] = doc.data();
+  return mergeStopNotes(overrides);
+}
+
+/** ms 안에 안 끝나면 late. 안내를 기다리느라 배차나 알림이 늦지 않게. */
+export function withTimeout(ms, promise, late) {
+  let timer;
+  return Promise.race([promise, new Promise((resolve) => { timer = setTimeout(() => resolve(late), ms); })]).finally(() => clearTimeout(timer));
 }
 
 const HAS_CJK = /[^\u0000-\u024f]/;
 const plain = (text) => String(text || '').toLowerCase().replace(/[-'’.·_]/g, ' ').replace(/\s+/g, ' ').trim();
 const joined = (text) => plain(text).replace(/ /g, '');
-/** 영어는 낱말 단위로, 한글·한자는 띄어쓰기를 무시하고 찾는다. */
+const escRe = (text) => text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
+/** 영어는 낱말 단위로, 한글·한자는 띄어쓰기를 무시하고 찾는다. 찾은 자리마다 [앞 글, 뒤 글]. */
 function mentions(text, alias) {
-  if (HAS_CJK.test(alias)) return joined(text).includes(joined(alias));
-  const word = plain(alias).replace(/[^a-z0-9 ]/g, '\\$&');
-  return !!word && new RegExp(`(?<![a-z0-9])${word}(?![a-z0-9])`).test(plain(text));
+  const where = plain(text);
+  const word = HAS_CJK.test(alias) ? [...joined(alias)].map(escRe).join('\\s*') : `(?<![a-z0-9])${escRe(plain(alias))}(?![a-z0-9])`;
+  return joined(alias) ? [...where.matchAll(new RegExp(word, 'g'))].map((m) => [where.slice(0, m.index), where.slice(m.index + m[0].length)]) : [];
 }
 
-/** 글 한 조각에서 아는 곳을 찾는다. 동네 이름(area)은 그 말만 적혔을 때만. */
+// 이름만 빌린 다른 곳: "경복궁역", "광장시장 부산점", "Gyeongbokgung Restaurant"
+const NAMESAKE = /^\s*(?:역(?![가-힣])|\S{0,8}점(?![가-힣])|\S{0,6}(?:식당|카페|커피)|(?:[a-z]+ )?(?:station|restaurant|cafe|coffee|branch)\b)/;
+const JOINER = /^(?:and|or|then|to|after|before|from|go|back|for|with)$/;
+/** 적은 글에서 "경복궁 게스트하우스", "경복궁 근처 호텔", "hotel near Gyeongbokgung" 은 숙소 이야기다. */
+function isLodgingTalk(before, after) {
+  const [first = '', second = ''] = after.trim().split(' ');
+  return LODGING.test(first)
+    || (/^(?:근처|부근|앞|옆)/.test(first) && LODGING.test(second))
+    || (/^[a-z]/.test(first) && !JOINER.test(first) && LODGING.test(`${first} ${second}`))
+    || /\b(?:hotel|hostel|motel|guest ?house|airbnb|staying)\b[^.,;]{0,12}\b(?:near|in|at|by|is)(?: the)? $/.test(before);
+}
+
+/** 들르는 곳이 있는 도시(dispatchArea 가 돌려주는 말의 앞부분). 같은 이름의 다른 도시 가게를 거른다. */
+const CITY_STOPS = Object.freeze({
+  서울: ['gyeongbokgung', 'bukchon', 'insadong', 'myeongdong', 'n-seoul-tower', 'gwangjang-market', 'banpo-hangang', 'palgakjeong', 'haebangchon'],
+  인천: ['jeondeungsa', 'gwangseongbo', 'dongmak-beach'],
+  파주: ['imjingak', 'third-tunnel', 'dora-observatory', 'dorasan-station', 'tongilchon'],
+  경주: ['bulguksa', 'seokguram', 'daereungwon', 'cheomseongdae', 'wolji', 'hwangridan', 'woljeonggyo'],
+  부산: ['gamcheon', 'jagalchi', 'yongdusan', 'gwangalli', 'haeundae', 'yonggungsa', 'gukje-market'],
+});
+const cityOf = (id) => Object.keys(CITY_STOPS).find((city) => CITY_STOPS[city].includes(id)) || '';
+
+/** 손님이 고른 장소 이름이나 주소 한 조각에서 아는 곳을 찾는다. 동네 이름(area)은 그 말만 적혔을 때만. */
+function stopsInPlace(text, notes) {
+  return Object.values(notes).filter((note) => (note.area || []).some((a) => joined(a) === joined(text))
+    || (note.aliases || []).some((a) => mentions(text, a).some(([before, after]) => {
+      if (NAMESAKE.test(after) || /^\s*(?:근처|부근)/.test(after) || /\bnear\b/.test(before) || LODGING.test(`${before} ${after}`)) return false;
+      const city = cityOf(note.id);
+      const area = city ? dispatchArea(`${before} ${after}`) : '';
+      return !area || area.includes(city) || (city === '파주' && /DMZ/i.test(area));
+    }))).map((note) => note.id);
+}
+
+/** 자유롭게 적은 글에 나온 아는 곳. */
 function stopsInText(text, notes) {
-  return Object.values(notes)
-    .filter((note) => (note.aliases || []).some((a) => mentions(text, a)) || (note.area || []).some((a) => joined(a) === joined(text)))
-    .map((note) => note.id);
+  return Object.values(notes).filter((note) => (note.area || []).some((a) => joined(a) === joined(text))
+    || (note.aliases || []).some((a) => mentions(text, a).some(([before, after]) => !NAMESAKE.test(after) && !isLodgingTalk(before, after)))).map((note) => note.id);
 }
 
-const memoParts = (memo) => String(memo || '').split(' | ').map((part) => part.trim());
+/** 예약 처리기가 앞에 붙이는 공항 줄(✈ …)은 뺀다. 자동 배차와 수동 배차가 같은 글을 보게. */
+const memoParts = (memo) => String(memo || '').split(' | ').map((part) => part.trim()).filter((part, i) => !(i === 0 && part.startsWith('✈ ')));
+/** 손님이나 운영자가 자유롭게 적은 글: 'Notes: …' 조각. 정해진 조각이 하나도 없는 메모(봇 빠른 등록, 손님이 고친 메모)는 전부. */
+function freeText(parts) {
+  const note = parts.find((part) => part.startsWith('Notes: '));
+  if (note) return note.slice(7);
+  return parts.some((part) => /^[A-Z][A-Za-z -]*:( |$)/.test(part)) ? '' : parts.join(' ');
+}
 const partValue = (parts, name) => { const p = parts.find((x) => x.startsWith(`${name}: `)); return p ? p.slice(name.length + 2).trim() : ''; };
 
 /** 손님이 내 예약에서 까닭을 적어 고치면 메모가 통째로 바뀐다(modifyBooking). 그때는 수정 이력에 남은 처음 메모도 본다. */
@@ -138,40 +182,40 @@ export function bookingStops(booking, notes) {
   // endDate inclusive: 메모의 Last day 는 마지막 날 자체다. 1박 2일이면 이틀, 2박 3일이면 사흘을 본다.
   const last = memos.map((parts) => partValue(parts, 'Last day')).find(isDay) || '';
   const span = start && last > start ? Math.min(30, Math.round((Date.parse(last) - Date.parse(start)) / 86400000)) : 0;
-  const days = start ? Array.from({ length: (byDay ? byDay.length - 1 : span) + 1 }, (_, i) => addDays(start, i)) : [];
+  const days = start ? Array.from({ length: Math.max(byDay ? byDay.length - 1 : 0, span) + 1 }, (_, i) => addDays(start, i)) : [];
   // 타는 곳(호텔)은 보지 않는다. 내리는 곳과 'Charter: 출발 → 도착' 의 도착, 경유지, 적은 글만 본다.
   const picked = [...memos.flatMap((parts) => [...partValue(parts, 'Stops').split(', '), partValue(parts, 'Charter').split(' → ')[1]]), booking.dropoffLocation];
-  // 숙소 이름에 든 관광지("경복궁 게스트하우스")는 들르는 곳이 아니다. 쉬는 날 되묻기도 잘못 걸린다.
-  for (const text of picked.filter((name) => !LODGING.test(name || ''))) for (const id of stopsInText(text, notes)) add(id, 'picked', days);
-  const typed = [...memos.map((parts) => { const at = parts.findIndex((p) => p.startsWith('Notes: ')); return at < 0 ? '' : parts[at].slice(7); }), booking.dispatchMemo];
-  for (const text of typed) for (const id of stopsInText(text, notes)) add(id, 'typed', days);
+  for (const text of picked) for (const id of stopsInPlace(text, notes)) add(id, 'picked', days);
+  for (const text of [...memos.map(freeText), booking.dispatchMemo]) for (const id of stopsInText(text, notes)) add(id, 'typed', days);
   return [...found.values()];
 }
 
 // 닫는 기간도 endDate inclusive: 적은 끝 날까지 닫혀 있다.
 const isShut = (note, day) => !!note.shut && (!note.shut.from || day >= note.shut.from) && (!note.shut.to || day <= note.shut.to);
 
-/** 배차 글과 관리자 화면이 같이 쓰는 한 벌. */
+/** 배차 글과 관리자 화면이 같이 쓰는 한 벌. offDays = 가는 날(어느 날인지 모르면 여행 날짜) 가운데 쉬는 날. */
 export function stopReport(booking, notes) {
   return bookingStops(booking, notes).map(({ id, from, days }) => {
     const note = notes[id];
-    const shutDays = days.filter((day) => isShut(note, day));
-    const offDays = days.filter((day) => isStopClosed(id, day) || shutDays.includes(day));
-    return {
-      id, from, name: note.name, note,
-      // 가는 날이 하나로 정해졌고 그 날 쉬면 closed. 여러 날 가운데 며칠만 쉬면 알려만 준다.
-      closed: days.length > 0 && offDays.length === days.length,
-      offDays,
-      why: !offDays.length ? '' : shutDays.length ? '지금 닫혀 있어요' : `${offDays.slice(0, 4).map(dayLabel).join(', ')} 쉬는 날`,
-    };
+    const offDays = days.filter((day) => (note.dated && isStopClosed(id, day)) || isShut(note, day));
+    const more = offDays.length > 4 ? ` 외 ${offDays.length - 4}일` : '';
+    // 적은 글에 나온 곳은 정말 들르는지 모른다. 그렇다고 이름에 밝힌다.
+    return { id, from, name: from === 'typed' ? `${note.name} (메모에 나온 곳)` : note.name, note, offDays, why: offDays.length ? `${offDays.slice(0, 4).map(dayLabel).join(', ')}${more} 쉬는 날` : '' };
   });
+}
+
+/** 배차를 보낸 운영자에게 덧붙일 말. report 가 null 이면 안내를 못 붙인 것. 알릴 것이 없으면 ''. */
+export function stopNotice(report) {
+  if (!report) return '⚠️ 가는 곳 안내를 못 붙이고 보냈어요. 주차나 쉬는 곳은 기사님께 직접 알려 주세요.';
+  const off = report.filter((stop) => stop.why);
+  return off.length ? `⚠️ 여행 날짜에 쉬는 곳이 있어요. 일정을 확인해 주세요.\n${off.map((stop) => `• ${stop.name}: ${stop.why}`).join('\n')}` : '';
 }
 
 /** 수락 전: 곳마다 많아야 한 줄. 별일 없는 곳은 적지 않는다. @returns {string[]} */
 export function stopBriefLines(report) {
-  return report.map(({ name, note, why, closed }) => {
+  return report.map(({ name, note, why }) => {
     const says = [
-      why ? `${closed ? '⚠️ ' : ''}${why}` : '',
+      why ? `⚠️ ${why}` : '',
       note.tell || (note.van === 'no' || note.van === 'tight' ? note.vanWhy : ''),
       note.tell ? '' : note.works,
     ].filter(Boolean);
@@ -207,7 +251,7 @@ export function stopNoteInput(id, input) {
   if (input.shut !== undefined) {
     const { from = '', to = '' } = input.shut || {};
     if ((from && !isDay(from)) || (to && !isDay(to)) || (from && to && from > to)) return { error: '닫혀 있는 날짜를 다시 봐 주세요.' };
-    out.shut = from || to ? { ...(from ? { from } : {}), ...(to ? { to } : {}) } : null;
+    out.shut = from || to ? { from, to } : null; // 저장이 칸을 합치므로(merge) 비운 쪽도 빈 글자로 적어야 옛 날짜가 지워진다
   }
   if (!known) {
     out.name = clean(input.name, 60);

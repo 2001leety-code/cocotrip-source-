@@ -2,7 +2,7 @@
 /** 배차 창의 "가는 곳 안내"와 안내 고치기 화면 (2026-12-23). */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 const user = { getIdToken: async () => 'token' };
@@ -18,21 +18,15 @@ beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal('fetch', fetchMock); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('배차 창', () => {
-  it('쉬는 곳이 있으면 막고, "그래도 보내기"를 켜면 본 곳만 넘긴다', async () => {
-    fetchMock.mockResolvedValue(answer({ ok: true, brief: [], full: ['1. 경복궁\n주차: 지상'], closed: [{ id: 'gyeongbokgung', name: '경복궁', why: '1/12(화) 쉬는 날' }] }));
-    const onChange = vi.fn();
-    render(<MemoryRouter><DispatchStopNotes orderID="ORD1" memo="" onChange={onChange} /></MemoryRouter>);
+  it('쉬는 곳을 보내기 전에 보여 준다', async () => {
+    fetchMock.mockResolvedValue(answer({ ok: true, full: ['1. 경복궁\n주차: 지상'], closed: [{ id: 'gyeongbokgung', name: '경복궁', why: '1/12(화) 쉬는 날' }] }));
+    render(<MemoryRouter><DispatchStopNotes orderID="ORD1" memo="" /></MemoryRouter>);
     expect(await screen.findByRole('alert')).toHaveTextContent('경복궁: 1/12(화) 쉬는 날');
-    expect(onChange).toHaveBeenLastCalledWith({ blocked: true, okIds: [] });
-    fireEvent.click(screen.getByRole('checkbox'));
-    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith({ blocked: false, okIds: ['gyeongbokgung'] }));
   });
-  it('못 읽으면 막지 않되, 확인한 것으로 치지 않는다(서버가 다시 묻는다)', async () => {
+  it('못 읽으면 그렇다고 말한다', async () => {
     fetchMock.mockResolvedValue(answer({ ok: false }, 500));
-    const onChange = vi.fn();
-    render(<MemoryRouter><DispatchStopNotes orderID="ORD1" memo="" onChange={onChange} /></MemoryRouter>);
+    render(<MemoryRouter><DispatchStopNotes orderID="ORD1" memo="" /></MemoryRouter>);
     expect(await screen.findByText(/못 읽었어요/)).toBeInTheDocument();
-    expect(onChange).toHaveBeenLastCalledWith({ blocked: false, okIds: [] });
   });
 });
 

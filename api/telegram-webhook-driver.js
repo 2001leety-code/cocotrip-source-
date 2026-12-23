@@ -23,7 +23,7 @@ import { dispatchRefusal, DISPATCH_REFUSAL_TEXT, DISPATCH_RETRY } from './_share
 import { notify } from './_shared/notify.js';
 import { escapeTelegram as esc } from './_shared/escape.js';
 import { acceptedBookingLines, DISPATCH_RETENTION_NOTICE, stopNoteMessages } from './_shared/dispatch-helpers.js';
-import { loadStopNotes, stopReport } from './_shared/stop-notes.js';
+import { loadStopNotes, stopReport, withTimeout } from './_shared/stop-notes.js';
 import { concertVanDriverLines } from './_shared/concert-van.js';
 
 export const maxDuration = 10;
@@ -318,23 +318,29 @@ export async function handleAccept(botToken, p, dispatchRef, dispatch, orderID) 
   const delivered = await sendAcceptedText(botToken, p, dispatch, orderID, details, van);
   await toast(botToken, p, delivered ? '배차 수락 완료' : NOT_DELIVERED, !delivered);
 
-  // 3.5 가는 곳마다 주차·내려 줄 곳·쉬는 날. 실패해도 수락은 그대로다. 운영자에게 알려 직접 전하게 한다.
-  const notesSent = await sendStopNotes(botToken, p, db, booking);
-
   // 4. 어드민에게 알림 — dispatch 채널로 라우팅
   try {
     await notify('dispatch', `✓ 배차 수락\n${esc(orderID)} → ${esc(dispatch.driverName)}`
-      + (delivered ? '' : '\n⚠️ 손님 연락처와 장소를 기사에게 보내지 못했습니다. 기사에게 직접 알려 주세요.')
-      + (notesSent ? '' : '\n⚠️ 가는 곳 안내(주차·내려 줄 곳)는 못 보냈어요. 직접 전해 주세요.'));
+      + (delivered ? '' : '\n⚠️ 손님 연락처와 장소를 기사에게 보내지 못했습니다. 기사에게 직접 알려 주세요.'));
   } catch (err) {
     console.warn('[driver-webhook] dispatch notify 실패:', err.message);
   }
+
+  // 5. 가는 곳마다 주차·내려 줄 곳·쉬는 날. 덤이라 수락 알림까지 다 나간 뒤에, 정해진 시간만 쓴다.
+  if (!(await withTimeout(NOTES_BUDGET_MS, sendStopNotes(botToken, p, db, booking), false))) {
+    try {
+      await notify('dispatch', `⚠️ 가는 곳 안내(주차·내려 줄 곳)를 기사에게 다 보냈는지 모르겠어요. 직접 확인해 주세요.\n${esc(orderID)} → ${esc(dispatch.driverName)}`);
+    } catch (err) {
+      console.warn('[driver-webhook] 안내 실패 알림 실패:', err.message);
+    }
+  }
 }
+const NOTES_BUDGET_MS = 3000;
 
 /** 가는 곳마다 알아 둘 것을 따로 보낸다. 들르는 곳을 모르면 보낼 것이 없다. @returns {Promise<boolean>} 빠진 것이 없는가 */
 async function sendStopNotes(botToken, p, db, booking) {
   try {
-    const { notes } = await loadStopNotes(db);
+    const notes = await loadStopNotes(db);
     for (const text of stopNoteMessages(stopReport(booking, notes))) {
       await callBot(botToken, 'sendMessage', { chat_id: p.chatId, text, parse_mode: 'HTML', disable_web_page_preview: true });
     }

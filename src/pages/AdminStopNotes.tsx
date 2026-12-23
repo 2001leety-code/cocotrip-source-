@@ -10,7 +10,7 @@ import { BackToAdminHome } from '@/components/admin/BackToAdminHome';
 
 type Van = 'ok' | 'tight' | 'no' | 'unknown';
 interface Stop {
-  id: string; name: string; van: Van; added?: boolean; edited?: string[]; savedOn?: string; checkedOn?: string;
+  id: string; name: string; van: Van; added?: boolean; dated?: boolean; edited?: string[]; savedOn?: string; checkedOn?: string;
   tell?: string; parking?: string; vanWhy?: string; dropoff?: string; closed?: string; works?: string; limits?: string;
   shut?: { from?: string; to?: string } | null; ask?: string[]; src?: string[]; aliases?: string[];
 }
@@ -58,7 +58,6 @@ export default function AdminStopNotes() {
   const { user } = useAuth();
   const [stops, setStops] = useState<Stop[] | null>(null);
   const [problem, setProblem] = useState('');
-  const [stale, setStale] = useState(false);
   const [query, setQuery] = useState('');
   const [hardOnly, setHardOnly] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -79,7 +78,7 @@ export default function AdminStopNotes() {
   useEffect(() => {
     if (!user) return;
     let gone = false;
-    call().then((json) => { if (!gone) { setStops(json.stops); setStale(!!json.stale); setProblem(''); } })
+    call().then((json) => { if (!gone) { setStops(json.stops); setProblem(''); } })
       .catch((err: Error) => { if (!gone) setProblem(err.message); });
     return () => { gone = true; };
   }, [user, call]);
@@ -134,6 +133,7 @@ export default function AdminStopNotes() {
         <label key={key} className="block text-sm font-medium text-gray-200">{label}
           {openStop?.edited?.includes(key) && <span className="ml-2 text-xs font-normal text-emerald-300">직접 고침</span>}
           <textarea className={`${input} mt-1.5 resize-y`} rows={2} maxLength={300} placeholder={hint} value={draft[key]} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })} />
+          {key === 'closed' && openStop?.dated && <span className="mt-1 block text-xs font-normal text-gray-400">지금은 가는 날이 쉬는 날이면 알려 드려요. 여기를 고치시면 적으신 말만 붙어요.</span>}
         </label>
       ))}
       <fieldset>
@@ -146,7 +146,7 @@ export default function AdminStopNotes() {
         </div>
       </fieldset>
       <fieldset>
-        <legend className="mb-1.5 text-sm font-medium text-gray-200">잠시 닫는 기간 <span className="text-xs font-normal text-gray-400">그 사이 날짜면 배차 전에 알려 드려요</span></legend>
+        <legend className="mb-1.5 text-sm font-medium text-gray-200">잠시 닫는 기간 <span className="text-xs font-normal text-gray-400">그 사이 날짜면 배차 창에서 알려 드려요</span></legend>
         <div className="flex flex-wrap items-center gap-2">
           <input type="date" aria-label="닫는 첫날" className={`${input} max-w-[180px]`} value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} />
           <span className="text-gray-400">부터</span>
@@ -193,7 +193,6 @@ export default function AdminStopNotes() {
         <label className="mt-3 inline-flex min-h-[44px] items-center gap-2 text-sm text-gray-200">
           <input type="checkbox" className="h-5 w-5 accent-emerald-500" checked={hardOnly} onChange={(e) => setHardOnly(e.target.checked)} />큰 차를 대기 어려운 곳만
         </label>
-        {stale && <p className="mt-2 rounded-lg border border-amber-500/30 p-3 text-sm text-amber-200">적어 두신 말을 지금 못 읽었어요. 아래는 처음 안내예요. 새로고침한 뒤 고쳐 주세요.</p>}
         {problem && <p role="alert" className="mt-4 rounded-lg border border-red-500/30 p-3 text-sm text-red-300">{problem}</p>}
         {!stops && !problem && <p className="mt-8 flex items-center justify-center gap-2 text-gray-400"><Loader2 className="h-4 w-4 animate-spin" />불러오는 중</p>}
         {openId === 'new' && <div className="mt-4 rounded-xl border border-emerald-500/40 bg-[#12131C]"><p className="p-4 font-bold">새 장소</p>{editor}</div>}

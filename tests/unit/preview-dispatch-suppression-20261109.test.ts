@@ -22,7 +22,7 @@ vi.mock('../../api/_shared/dispatch-sweep.js', () => ({ computeExpiryDate: m.com
 vi.mock('../../api/_shared/telegram-bot.js', () => ({ callBot: m.callBot }));
 vi.mock('../../api/_shared/escape.js', () => ({ escapeTelegram: m.esc }));
 
-import { sendDispatchToDriver, broadcastDispatchToDrivers } from '../../api/_shared/dispatch-helpers.js';
+import { sendDispatchToDriver, broadcastDispatchToDrivers, withTimeout } from '../../api/_shared/dispatch-helpers.js';
 import {
   isPreviewSuppressed,
   operatorSuppressedReceipt,
@@ -161,6 +161,8 @@ describe('booking-processor Step 3.5 (bounded real source)', () => {
       'isPreviewSuppressed',
       'operatorSuppressedReceipt',
       '__importDispatch',
+      'notify',
+      'escapeTelegram',
       body,
     );
   }
@@ -222,6 +224,19 @@ describe('booking-processor Step 3.5 (bounded real source)', () => {
     expect(broadcast).toHaveBeenCalledWith({ orderID: 'TEST-ORDER-2', booking });
     expect((results.steps as Record<string, string>).dispatchBroadcast).toBe('sent=1 failed=0');
     expect(Object.prototype.hasOwnProperty.call(results, 'notificationSuppression')).toBe(false);
+  });
+
+  it.each([
+    ['알림이 안 가면 실패 단계로 남는다', { ok: false }, true], ['알림이 가면 조용하다', { ok: true }, false],
+  ])('쉬는 곳이 있으면 배차한 뒤 운영자에게 알린다: %s', async (_name, told, failed) => {
+    setEnv('production');
+    const results = { steps: {} as Record<string, string> };
+    const notify = vi.fn<(...a: unknown[]) => Promise<{ ok: boolean }>>(async () => told);
+    const importer = async () => ({ withTimeout, broadcastDispatchToDrivers: async () => ({ ok: true, sent: 1, failed: 0, errors: [], notice: '경복궁 <쉼>' }) });
+    await buildStep35()({ env: { AUTO_DISPATCH_BROADCAST: '1' } }, 'TEST-ORDER-3', {}, results, { log: vi.fn(), error: vi.fn() }, isPreviewSuppressed, operatorSuppressedReceipt, importer, notify, (text: string) => text.replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+    expect(results.steps.dispatchBroadcast).toBe('sent=1 failed=0');
+    expect(String(notify.mock.calls[0][1])).toContain('경복궁 &lt;쉼&gt;');
+    expect(!!results.steps.dispatchNotice?.startsWith('error')).toBe(failed);
   });
 
   it('enabled + production + missing orderID: unchanged skip', async () => {

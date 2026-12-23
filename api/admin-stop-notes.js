@@ -38,17 +38,17 @@ export default async function handler(req, res) {
   try {
     if (req.method === 'GET') {
       const { orderID, memo } = req.query || {};
-      const { notes, stale } = await loadStopNotes(db);
-      if (!orderID) return send(200, { ok: true, stale, stops: Object.values(notes) });
+      const notes = await loadStopNotes(db);
+      if (!orderID) return send(200, { ok: true, stops: Object.values(notes) });
       const snap = await db.collection('bookings').doc(String(orderID)).get();
       if (!snap.exists) return send(404, { ok: false, error: '예약을 찾을 수 없어요.' });
       const booking = snap.data();
       const report = stopReport({ ...booking, ...(typeof memo === 'string' ? { dispatchMemo: memo } : {}) }, notes);
       return send(200, {
-        ok: true, stale,
+        ok: true,
         brief: stopBriefLines(report),
         full: stopFullBlocks(report),
-        closed: report.filter((s) => s.closed).map(({ id, name, why }) => ({ id, name, why })),
+        closed: report.filter((s) => s.why).map(({ id, name, why }) => ({ id, name, why })),
       });
     }
 
@@ -67,8 +67,8 @@ export default async function handler(req, res) {
       if (create !== true && !STOP_NOTES[id] && !(await ref.get()).exists) return send(404, { ok: false, error: '없어진 장소예요. 화면을 새로고침해 주세요.' });
       await ref.set({ ...value, savedOn: kstToday(), updatedAt: FieldValue.serverTimestamp(), updatedBy: auth.email || auth.uid || '' }, { merge: true });
     }
-    const { notes, stale } = await loadStopNotes(db);
-    return send(200, { ok: true, stale, id, stop: notes[id] || null });
+    const notes = await loadStopNotes(db);
+    return send(200, { ok: true, id, stop: notes[id] || null });
   } catch (err) {
     console.error('[admin-stop-notes] failed:', err.message);
     await captureError(err, { route: '/api/admin-stop-notes', method: req.method });

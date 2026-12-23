@@ -693,7 +693,7 @@ export async function handleDispatchCommand(botToken, p) {
     return;
   }
 
-  const [orderID, driverChatId, confirmWord] = p.args;
+  const [orderID, driverChatId] = p.args;
   const db = initAdminDb('telegram-admin');
   if (!db) throw new Error('Firestore unavailable');
 
@@ -721,11 +721,9 @@ export async function handleDispatchCommand(botToken, p) {
   }
 
   // 3. 기사봇으로 배차 메시지 발송. 글과 기록은 다른 배차 길과 같은 한 벌(dispatch-helpers)이다.
-  const result = await sendDispatchToDriver({
-    orderID, booking, driverChatId, driver, driverBotToken, closedOk: confirmWord === CLOSED_OK_WORD,
-  });
+  const result = await sendDispatchToDriver({ orderID, booking, driverChatId, driver, driverBotToken });
   if (!result.ok) {
-    await sendBotMessage(botToken, p.chatId, dispatchRefusalText(result, `배차 ${orderID} ${driverChatId}`, '배차 발송 실패'));
+    await sendBotMessage(botToken, p.chatId, `⚠️ 배차 발송 실패\n사유: ${escapeHtmlLocal(result.error || '알 수 없는 오류')}`);
     return;
   }
 
@@ -742,18 +740,12 @@ export async function handleDispatchCommand(botToken, p) {
     `기사: ${escapeHtmlLocal(driver.name || '-')} (${escapeHtmlLocal(driver.vehicle || '-')})\n` +
     `메시지ID: ${result.messageId || '-'}\n\n` +
     (result.areaUnknown ? '⚠️ 예약에서 지역 이름을 못 찾아 기사 글에 "지역 확인 필요"로 나갔습니다. 기사에게 지역을 알려 주세요.\n\n' : '') +
+    noticeLine(result) +
     `기사 응답을 기다리는 중...`);
 }
 
-/** 그날 쉬는 곳이 있어도 보내겠다고 명령 끝에 붙이는 말. */
-const CLOSED_OK_WORD = '확인';
-/** 배차를 못 보낸 까닭. 쉬는 곳 때문이면 그대로 보내는 방법도 알려 준다. */
-function dispatchRefusalText(result, command, failTitle) {
-  if (result.code !== 'STOP_CLOSED') return `⚠️ ${failTitle}\n사유: ${escapeHtmlLocal(result.error || '알 수 없는 오류')}`;
-  return `⚠️ <b>그날 쉬는 곳이 있어서 아직 안 보냈어요</b>\n` +
-    result.closed.map((c) => `• ${escapeHtmlLocal(c.name)}: ${escapeHtmlLocal(c.why)}`).join('\n') +
-    `\n\n일정을 바꾸지 않고 그대로 보내려면:\n<code>${escapeHtmlLocal(command)} ${CLOSED_OK_WORD}</code>`;
-}
+/** 배차를 보낸 뒤 덧붙이는 말(쉬는 곳, 안내 못 붙임). */
+const noticeLine = (result) => (result.notice ? `${escapeHtmlLocal(result.notice)}\n\n` : '');
 
 // /broadcast_dispatch <orderID> — 활성 기사 전원에게 동시 배차 (first-to-accept wins)
 async function handleBroadcastDispatchCommand(botToken, p) {
@@ -771,7 +763,7 @@ async function handleBroadcastDispatchCommand(botToken, p) {
     return;
   }
 
-  const [orderID, confirmWord] = p.args;
+  const [orderID] = p.args;
   const db = initAdminDb('telegram-admin');
   if (!db) throw new Error('Firestore unavailable');
 
@@ -788,12 +780,8 @@ async function handleBroadcastDispatchCommand(botToken, p) {
   await sendBotMessage(botToken, p.chatId,
     `⏳ 전체 기사 배차 발송 중...\n예약: <code>${orderID}</code>`);
 
-  const result = await broadcastDispatchToDrivers({ orderID, booking, driverBotToken, closedOk: confirmWord === CLOSED_OK_WORD });
+  const result = await broadcastDispatchToDrivers({ orderID, booking, driverBotToken });
 
-  if (result.code === 'STOP_CLOSED') {
-    await sendBotMessage(botToken, p.chatId, dispatchRefusalText(result, `전체배차 ${orderID}`, '전체배차 실패'));
-    return;
-  }
   if (!result.ok && result.sent === 0) {
     const errDetail = result.errors.length ? result.errors[0] : '알 수 없는 오류';
     await sendBotMessage(botToken, p.chatId,
@@ -808,7 +796,7 @@ async function handleBroadcastDispatchCommand(botToken, p) {
     `예약: <code>${orderID}</code>\n` +
     `발송: ${result.sent}명` +
     (result.failed > 0 ? ` · 실패: ${result.failed}명` : '') +
-    `\n\n먼저 수락하는 기사에게 배정됩니다.`);
+    `\n\n${noticeLine(result)}먼저 수락하는 기사에게 배정됩니다.`);
 }
 
 // /redispatch <orderID> <driverChatId> — 특정 기사에게 재발송
@@ -827,7 +815,7 @@ async function handleRedispatchCommand(botToken, p) {
     return;
   }
 
-  const [orderID, driverChatId, confirmWord] = p.args;
+  const [orderID, driverChatId] = p.args;
 
   if (!/^\d+$/.test(driverChatId)) {
     await sendBotMessage(botToken, p.chatId,
@@ -869,13 +857,8 @@ async function handleRedispatchCommand(botToken, p) {
     driverChatId,
     driver,
     driverBotToken,
-    closedOk: confirmWord === CLOSED_OK_WORD,
   });
 
-  if (result.code === 'STOP_CLOSED') {
-    await sendBotMessage(botToken, p.chatId, dispatchRefusalText(result, `재배차 ${orderID} ${driverChatId}`, '재배차 발송 실패'));
-    return;
-  }
   if (!result.ok) {
     await sendBotMessage(botToken, p.chatId,
       `⚠️ 재배차 발송 실패\n` +
@@ -890,6 +873,7 @@ async function handleRedispatchCommand(botToken, p) {
     `예약: <code>${escapeHtmlLocal(orderID)}</code>\n` +
     `기사: ${escapeHtmlLocal(driver.name || '-')} (${escapeHtmlLocal(driver.vehicle || '-')})\n` +
     `메시지ID: ${result.messageId || '-'}\n\n` +
+    noticeLine(result) +
     `기사 응답을 기다리는 중...`);
 }
 
@@ -2578,7 +2562,7 @@ async function handleQuickBookCallback(botToken, p) {
 
   // 배차 선택
   if (data.startsWith('qb_dispatch:')) {
-    const parts = data.split(':'); // qb_dispatch:{bookingId}:{driverChatId}[:ok]  (ok = 쉬는 곳이 있어도 보내기)
+    const parts = data.split(':'); // qb_dispatch:{bookingId}:{driverChatId}
     const bookingId = parts[1];
     const driverChatId = parts[2];
 
@@ -2610,20 +2594,7 @@ async function handleQuickBookCallback(botToken, p) {
       orderID: bookingId,
       booking: bookingSnap.data(),
       driverChatId,
-      closedOk: parts[3] === 'ok',
     });
-
-    if (result.code === 'STOP_CLOSED') {
-      await callBot(botToken, 'answerCallbackQuery', { callback_query_id: p.callbackId, text: '그날 쉬는 곳이 있어서 아직 안 보냈어요.' });
-      await callBot(botToken, 'sendMessage', {
-        chat_id: p.chatId,
-        parse_mode: 'HTML',
-        text: `⚠️ <b>그날 쉬는 곳이 있어서 아직 안 보냈어요</b>\n예약: <code>${escapeHtmlLocal(bookingId)}</code>\n` +
-          result.closed.map((c) => `• ${escapeHtmlLocal(c.name)}: ${escapeHtmlLocal(c.why)}`).join('\n'),
-        reply_markup: { inline_keyboard: [[{ text: '그대로 보내기', callback_data: `qb_dispatch:${bookingId}:${driverChatId}:ok` }]] },
-      });
-      return;
-    }
 
     if (result.ok) {
       await callBot(botToken, 'answerCallbackQuery', { callback_query_id: p.callbackId, text: '✅ 배차 발송 완료' });
@@ -2634,7 +2605,7 @@ async function handleQuickBookCallback(botToken, p) {
           await callBot(botToken, 'editMessageText', {
             chat_id: p.chatId,
             message_id: p.messageId,
-            text: `✅ 배차 발송 완료\n예약: <code>${bookingId}</code>\n기사: ${escapeHtmlLocal(driverName)}`,
+            text: `✅ 배차 발송 완료\n예약: <code>${bookingId}</code>\n기사: ${escapeHtmlLocal(driverName)}${result.notice ? `\n\n${escapeHtmlLocal(result.notice)}` : ''}`,
             parse_mode: 'HTML',
           });
         } catch {}

@@ -701,13 +701,15 @@ const originalHandler = async (event) => {
       if (!orderID) {
         results.steps.dispatchBroadcast = 'skip: no orderID';
       } else {
-        const { broadcastDispatchToDrivers } = await import('./_shared/dispatch-helpers.js');
+        const { broadcastDispatchToDrivers, withTimeout } = await import('./_shared/dispatch-helpers.js');
         const r = await broadcastDispatchToDrivers({ orderID, booking });
         results.steps.dispatchBroadcast =
           r.ok ? `sent=${r.sent} failed=${r.failed}` : `none: ${r.errors.join('; ')}`;
-        // 그날 쉬는 곳이 있으면 아무에게도 안 보냈다. 운영자가 일정을 정한 뒤 보내야 한다.
-        if (r.code === 'STOP_CLOSED') {
-          await notify('dispatch', `⚠️ 자동 배차를 멈췄어요\n${escapeTelegram(orderID)}\n${escapeTelegram(r.error)}\n\n그대로 보내려면: <code>전체배차 ${escapeTelegram(orderID)} 확인</code>`);
+        // 배차는 이미 나갔다. 쉬는 곳이 있거나 안내를 못 붙인 것은 운영자에게 알리고, 그 알림이 안 가면 아래 실패 알림에 싣는다.
+        if (r.ok && r.notice) {
+          const told = await withTimeout(4000, notify('dispatch', `${escapeTelegram(r.notice)}\n예약: <code>${escapeTelegram(orderID)}</code> (자동 배차)`), { ok: false, error: 'timeout' })
+            .catch((err) => ({ ok: false, error: err.message }));
+          if (told && told.ok === false && !told.suppressed) results.steps.dispatchNotice = `error: ${r.notice}`;
         }
         console.log('[booking-processor] driver broadcast:', results.steps.dispatchBroadcast);
       }

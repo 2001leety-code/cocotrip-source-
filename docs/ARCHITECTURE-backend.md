@@ -136,7 +136,7 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 | `pricing.js` | Charter / tour pricing. |
 | `notify.js` | Multi-bot Telegram dispatch (admin/driver/inquiry tokens). |
 | `telegram-bot.js` | Webhook secret verification + send helpers. |
-| `dispatch-helpers.js` | Driver lookup, dispatch send, message logging to `dispatch_messages`. One text for every dispatch path; stops with `STOP_CLOSED` when a stop is closed that day. |
+| `dispatch-helpers.js` | Driver lookup, dispatch send, message logging to `dispatch_messages`. One text for every dispatch path. Stop notes never block or delay a dispatch; closed stops come back as `notice` for the operator. |
 | `stop-notes.js` · `stop-notes-data.js` | 들르는 곳마다 주차·내려 줄 곳·쉬는 날(기사 배차 글). 기본 표 + `stop_notes` 에 운영자가 고친 말. 화면 `/admin/stop-notes`, API `admin-stop-notes.js`. |
 | `dispatch-sweep.js` | Stale dispatch re-broadcast logic (cron). |
 | `chat-relay.js` | Two-way bridge `chat_sessions` ↔ Telegram inquiry bot. |

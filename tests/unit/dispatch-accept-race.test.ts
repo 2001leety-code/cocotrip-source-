@@ -39,7 +39,7 @@ function makeWorld(initialBooking: any = null) {
   }
   const bookingRef = { __kind: 'booking' };
   const db: any = {
-    collection: (name: string) => ({ doc: (id?: string) => (name === 'bookings' ? bookingRef : { __kind: 'dispatch', __id: id }) }),
+    collection: (name: string) => ({ get: async () => ({ docs: [] }), doc: (id?: string) => (name === 'bookings' ? bookingRef : { __kind: 'dispatch', __id: id }) }),
     runTransaction: async (fn: any) => {
       const tx = {
         get: async (ref: any) => {

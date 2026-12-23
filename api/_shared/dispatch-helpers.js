@@ -16,7 +16,7 @@
  *   - api/admin-update-booking.js (예약 캘린더 배차 창) — sendDispatchToDriver
  *   - api/booking-processor.js (자동 배차 broadcast, 옵션) — broadcastDispatchToDrivers
  *
- * 가는 곳마다 주의할 점은 stop-notes.js 한 벌에서 온다. 그 날 쉬는 곳이 있으면 먼저 멈추고 STOP_CLOSED 를 돌려준다(closedOk 로 다시 부르면 보낸다).
+ * 가는 곳마다 주의할 점은 stop-notes.js 한 벌에서 온다. 안내는 배차를 막거나 늦추지 않는다. 쉬는 곳이 있거나 안내를 못 붙였으면 notice 로 돌려준다.
  */
 import { callBot } from './telegram-bot.js';
 import { escapeTelegram as esc } from './escape.js';
@@ -29,7 +29,7 @@ import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoForDriver
 import { bookingGuestName } from './booking-contact.js';
 import { concertVanDriverLines } from './concert-van.js';
 import { productDisplayLabel } from './pricing.js';
-import { loadStopNotes, stopBriefLines, stopFullBlocks, stopReport } from './stop-notes.js';
+import { loadStopNotes, stopBriefLines, stopFullBlocks, stopNotice, stopReport, withTimeout } from './stop-notes.js';
 import { DISPATCH_AREA_UNKNOWN, dispatchAreaText } from './dispatch-area.js';
 
 /**
@@ -81,7 +81,14 @@ export function acceptedBookingLines(booking) {
  * report = 이 예약이 들르는 곳(stopReport). 곳 이름은 우리 표의 글자만 나가고 손님이 적은 글은 나가지 않는다.
  */
 export function buildDispatchText(orderID, booking, report = []) {
-  const brief = stopBriefLines(report);
+  // 한 통 한도를 넘으면 배차 글이 아예 안 나간다. 넘치는 곳은 수락한 뒤 글에만 적는다.
+  const brief = [];
+  let room = 1500;
+  for (const line of stopBriefLines(report).map(esc)) {
+    room -= line.length;
+    if (room < 0) { brief.push('• 나머지는 수락하시면 보내 드려요'); break; }
+    brief.push(line);
+  }
   // 손님 바우처·메일에 찍히는 시각과 같은 값(처리기 예약·bookings 문서 둘 다). HH:MM 꼴만 통과, 없으면 줄 없음.
   const pickupTime = bookingPickupTime(booking);
   // 집합 장소 상품: 메모의 'Pickup: 손님 호텔' 조각은 기사 글에서 뺀다(저장 메모는 그대로).
@@ -103,7 +110,7 @@ export function buildDispatchText(orderID, booking, report = []) {
     (booking.dropoffLocation && !van.length ? `드롭오프: ${esc(dispatchAreaText(booking.dropoffLocation))}\n` : '') +
     (memo ? `\n메모: ${esc(memo)}\n` : '') +
     (booking.dispatchMemo ? `${OPERATOR_NOTE_HINT}\n` : '') +
-    (brief.length ? `\n<b>가는 곳 주의</b>\n${esc(brief.join('\n'))}\n` : '') +
+    (brief.length ? `\n<b>가는 곳 주의</b>\n${brief.join('\n')}\n` : '') +
     (report.length ? `\n수락하시면 가는 곳마다 주차와 내려 줄 곳을 보내 드려요.\n` : '') +
     `\n10분 내 응답 부탁드립니다.\n${DISPATCH_RETENTION_NOTICE}`
   );
@@ -121,11 +128,24 @@ export function stopNoteMessages(report) {
   return messages.map((text, i) => `<b>가는 곳마다 알아 둘 것</b>${messages.length > 1 ? ` (${i + 1}/${messages.length})` : ''}\n\n${esc(text).replace(/^(\d+\. .*)$/gm, '<b>$1</b>')}`);
 }
 
-/** 가는 날 쉬는 곳이 있으면 보내기 전에 운영자에게 되묻는 답. 없으면 null. okIds = 쉬는 것을 이미 보고 괜찮다고 한 곳. */
-export function closedStopRefusal(report, okIds = []) {
-  const closed = report.filter((stop) => stop.closed && !okIds.includes(stop.id)).map(({ id, name, why }) => ({ id, name, why }));
-  if (!closed.length) return null;
-  return { ok: false, code: 'STOP_CLOSED', closed, error: `그날 쉬는 곳이 있어요: ${closed.map((c) => `${c.name}(${c.why})`).join(', ')}` };
+export { withTimeout };
+const NOTES_BUDGET_MS = 2500;
+/**
+ * 이 배차에 붙일 가는 곳 안내. 못 읽거나 늦으면 null(안내 없이 보낸다). 절대 던지지 않는다.
+ * 늘 저장된 예약 문서로 찾는다: 자동 배차가 넘기는 값에는 수정 이력이 없어 수동 배차와 다르게 나온다.
+ */
+async function reportFor(db, orderID, booking) {
+  const find = async () => {
+    const [notes, snap] = await Promise.all([loadStopNotes(db), db.collection('bookings').doc(orderID).get()]);
+    const saved = snap.exists ? { ...snap.data(), ...(booking.dispatchMemo === undefined ? {} : { dispatchMemo: booking.dispatchMemo }) } : booking;
+    return stopReport(saved, notes);
+  };
+  try {
+    return await withTimeout(NOTES_BUDGET_MS, find(), null);
+  } catch (err) {
+    console.warn('[dispatch] 가는 곳 안내 없이 보냄:', err.message);
+    return null;
+  }
 }
 
 /**
@@ -137,9 +157,8 @@ export function closedStopRefusal(report, okIds = []) {
  * @param {string|number} opts.driverChatId — 기사 chat_id
  * @param {object} [opts.driver] — drivers/{chatId} 도큐먼트 데이터 (name/vehicle). 없으면 fetch.
  * @param {string} [opts.driverBotToken] — 기사봇 토큰 (없으면 env)
- * @param {boolean} [opts.closedOk] — 쉬는 곳이 있는 것을 운영자가 알고도 보내라고 했을 때만 true
- * @param {object[]} [opts.report] — 이미 만든 stopReport (여러 명에게 보낼 때 다시 읽지 않게)
- * @returns {Promise<{ ok: boolean, messageId?: number, error?: string, code?: string, closed?: object[] }>}
+ * @param {object[]|null} [opts.report] — 이미 찾은 가는 곳 (여러 명에게 보낼 때 다시 읽지 않게)
+ * @returns {Promise<{ ok: boolean, messageId?: number, error?: string, notice?: string }>} notice = 운영자에게 보여 줄 말(쉬는 곳, 안내 못 붙임). 없으면 ''
  */
 export async function sendDispatchToDriver(opts) {
   // Preview guard: runs before opts access, DB init, formatter or token lookup.
@@ -152,7 +171,6 @@ export async function sendDispatchToDriver(opts) {
     driverChatId,
     driver: driverHint,
     driverBotToken: tokenOverride,
-    closedOk = false,
   } = opts;
 
   if (!orderID || !booking || !driverChatId) {
@@ -178,12 +196,10 @@ export async function sendDispatchToDriver(opts) {
     return { ok: false, error: `driver inactive: ${driverChatId}` };
   }
 
-  const report = opts.report || stopReport(booking, (await loadStopNotes(db)).notes);
-  const refusal = closedOk ? null : closedStopRefusal(report);
-  if (refusal) return refusal;
+  const report = opts.report === undefined ? await reportFor(db, orderID, booking) : opts.report;
 
   // 1. 인라인 키보드 메시지 발송
-  const text = buildDispatchText(orderID, booking, report);
+  const text = buildDispatchText(orderID, booking, report || []);
   let sent;
   try {
     sent = await callBot(driverBotToken, 'sendMessage', {
@@ -215,7 +231,7 @@ export async function sendDispatchToDriver(opts) {
     expiresAt: computeExpiryDate(sentAt),
   });
 
-  return { ok: true, messageId: sent.result?.message_id || null, areaUnknown: text.includes(DISPATCH_AREA_UNKNOWN) };
+  return { ok: true, messageId: sent.result?.message_id || null, areaUnknown: text.includes(DISPATCH_AREA_UNKNOWN), notice: stopNotice(report) };
 }
 
 /**
@@ -243,13 +259,11 @@ export async function broadcastDispatchToDrivers(opts) {
       recipientLookup: 'skipped',
     };
   }
-  const { orderID, booking, driverBotToken, closedOk = false } = opts;
+  const { orderID, booking, driverBotToken } = opts;
   const db = initAdminDb('dispatch-helpers');
   if (!db) return { ok: false, sent: 0, failed: 0, errors: ['firestore unavailable'] };
 
-  const report = stopReport(booking, (await loadStopNotes(db)).notes);
-  const refusal = closedOk ? null : closedStopRefusal(report);
-  if (refusal) return { ...refusal, sent: 0, failed: 0, errors: [refusal.error] };
+  const report = await reportFor(db, orderID, booking);
 
   const driversSnap = await db.collection('drivers').where('active', '==', true).get();
   if (driversSnap.empty) {
@@ -278,7 +292,6 @@ async function broadcastToDocs({ orderID, booking, docs, driverBotToken, db, rep
       driver,
       driverBotToken,
       report,
-      closedOk: true, // 위에서 이미 확인했다
     });
     if (result.ok) sent++;
     else {
@@ -300,5 +313,5 @@ async function broadcastToDocs({ orderID, booking, docs, driverBotToken, db, rep
     }
   }
 
-  return { ok: sent > 0, sent, failed, errors };
+  return { ok: sent > 0, sent, failed, errors, notice: stopNotice(report) };
 }
