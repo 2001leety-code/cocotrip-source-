@@ -14,10 +14,12 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
  * from~to(둘 다 포함) 사이에서 전체 마감인 날.
  * @param {FirebaseFirestore.Firestore} db
  * @param {{ from: string, to: string }} range YYYY-MM-DD
+ * @param {FirebaseFirestore.Transaction} [tx] 저장하는 트랜잭션 안에서 다시 읽을 때
  * @returns {Promise<string[]>} 날짜순, 겹치지 않게
  */
-export async function listBlockedDays(db, { from, to }) {
-  const snap = await db.collection('calendar_blocks').where('date', '>=', from).where('date', '<=', `${to}\uf8ff`).get();
+export async function listBlockedDays(db, { from, to }, tx) {
+  const query = db.collection('calendar_blocks').where('date', '>=', from).where('date', '<=', `${to}\uf8ff`);
+  const snap = await (tx ? tx.get(query) : query.get());
   const days = new Set();
   snap.forEach((doc) => {
     const block = doc.data() || {};

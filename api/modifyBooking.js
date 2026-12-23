@@ -34,7 +34,7 @@ import {
 } from './_shared/booking-access.js';
 import { createBookingManageToken } from './_shared/booking-manage-token.js';
 import { isClosedDay } from './_shared/closed-days.js';
-import { hasBlockedDay } from './_shared/day-blocks.js';
+import { hasBlockedDay, listBlockedDays } from './_shared/day-blocks.js';
 import { isCalendarDate, kstDatePlusDays } from './_shared/calendar-date.js';
 import { fetchOrderSlotBindingState, transferConfirmedSlot } from './_shared/slot-capacity.js';
 import { sendBookingChangeEmail } from './_shared/booking-change-emails.js';
@@ -291,6 +291,8 @@ export default async function handler(req, res) {
       if (!evaluateRefundPolicy({ tourDate: fresh.tourDate, tourTime: fresh.tourTime || undefined, now }).canModify) return false;
       if (targetDate && !evaluateRefundPolicy({ tourDate: targetDate, tourTime: fresh.tourTime || undefined, now }).canModify) return false;
       if ((await tx.get(cartRef)).exists) throw changedError('CART_ORDER_UNSUPPORTED');
+      // 처리하는 사이 운영자가 새 날짜를 막았으면 저장하지 않는다. 여기서 못 읽으면 저장도 하지 않는다(트랜잭션이 스스로 다시 시도한다).
+      if (targetDate && (await listBlockedDays(db, { from: targetDate, to: targetDate }, tx)).length > 0) throw changedError('DATE_UNAVAILABLE');
       return true;
     };
 
