@@ -107,12 +107,12 @@ describe('charter booking pass on the purchase screen', () => {
   });
   it.each([
     ['the server says the pass was used', { ok: true, uid: 'owner-a', passes: [], used: ['CHARTER-AIPLAN-A'] }, copy.alreadyUsed, copy.payAnother],
-    ['the check fails too', { ok: false }, `${copy.failed} ${copy.unsure}`, copy.payInstead],
+    ['the check fails too', { ok: false }, `${copy.failed} ${copy.unsure}`, null],
   ])('connection lost while the free plan is being made, %s: no pay button by itself, and an earlier choice to pay is gone', async (_name, after, text, choose) => {
-    perkAnswer({ ok: false });
+    perkAnswer({ ok: true, uid: 'owner-a', passes: [], used: ['CHARTER-AIPLAN-A'] });
     fake.lookup.mockResolvedValue(available('CHARTER-AIPLAN-A'));
     const { props, rerender } = setup('/planner');
-    fireEvent.click(await screen.findByRole('button', { name: copy.payInstead })); // 확인이 안 돼 결제를 골랐다가
+    fireEvent.click(await screen.findByRole('button', { name: copy.payAnother })); // 결제를 골랐다가
     expect(await screen.findByTestId('paypal-provider')).toBeInTheDocument();
     perkAnswer({ ok: true, uid: 'owner-a', passes: [pass], used: [] });
     act(() => { go('/planner?coupon=CHARTER-AIPLAN-A'); }); // 이용권을 찾아 쓴다
@@ -121,11 +121,11 @@ describe('charter booking pass on the purchase screen', () => {
     props.isGeneratingPlan = true; rerender();
     perkAnswer(after);
     props.isGeneratingPlan = false; rerender();
-    if (choose === copy.payAnother) expect(await screen.findByRole('button', { name: choose })).toBeVisible(); // 쿠폰 화면에서도 '이번 플랜'이라고 하지 않는다
+    if (choose) expect(await screen.findByRole('button', { name: choose })).toBeVisible(); // 쿠폰 화면에서도 '이번 플랜'이라고 하지 않는다
     act(() => { go('/planner'); });
     expect(await screen.findByText(text)).toBeVisible();
     expect(screen.queryByTestId('paypal-provider')).toBeNull();
-    expect(screen.getByRole('button', { name: choose })).toBeEnabled();
+    expect(screen.queryAllByRole('button', { name: /^Pay for/ }).map((b) => b.textContent)).toEqual(choose ? [choose] : []); // 확인을 못 했으면 결제를 고를 수도 없다
     // 요청이 닿지 않았거나 만들기가 실패했으면 이용권이 그대로 있다 → 다시 확인하면 쓸 수 있다.
     perkAnswer({ ok: true, uid: 'owner-a', passes: [pass], used: [] });
     fireEvent.click(screen.getByRole('button', { name: copy.retry }));
@@ -149,19 +149,25 @@ describe('charter booking pass on the purchase screen', () => {
     expect(screen.queryByTestId('paypal-provider')).toBeNull();
     expect(screen.getByRole('button', { name: copy.payAnother })).toBeEnabled();
   });
-  it('choosing to pay when the check failed does not answer for a used pass found later; choosing another plan covers both', async () => {
-    perkAnswer({ ok: false });
+  it('a failed check never lets a payment start, even after choosing another plan; the next good answer does', async () => {
+    const used = { ok: true, uid: 'owner-a', passes: [], used: ['CHARTER-AIPLAN-A'] };
+    perkAnswer(used);
     setup('/planner');
-    fireEvent.click(await screen.findByRole('button', { name: copy.payInstead }));
-    expect(await screen.findByTestId('paypal-provider')).toBeInTheDocument();
-    perkAnswer({ ok: true, uid: 'owner-a', passes: [], used: ['CHARTER-AIPLAN-A'] });
+    fireEvent.click(await screen.findByRole('button', { name: copy.payAnother }));
+    await screen.findByTestId('paypal-provider');
+    const confirmStart = () => (fake.paymentProps.at(-1)!.confirmStart as () => Promise<boolean>)();
+    perkAnswer({ ok: false });
+    let started = true;
+    await act(async () => { started = await confirmStart(); }); // 새 이용권을 이미 썼는지 알 수 없다
+    expect(started).toBe(false);
+    expect(await screen.findByText(`${copy.failed} ${copy.unsure}`)).toBeVisible();
+    expect(screen.queryByTestId('paypal-provider')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Pay for/ })).toBeNull();
+    perkAnswer(used);
     fireEvent.click(screen.getByRole('button', { name: copy.retry }));
     fireEvent.click(await screen.findByRole('button', { name: copy.payAnother }));
-    expect(await screen.findByTestId('paypal-provider')).toBeInTheDocument();
-    perkAnswer({ ok: false });
-    fireEvent.click(screen.getByRole('button', { name: copy.retry }));
-    expect(await screen.findByText(`${copy.failed} ${copy.unsure}`)).toBeVisible();
-    expect(screen.getByTestId('paypal-provider')).toBeInTheDocument();
+    await screen.findByTestId('paypal-provider');
+    expect(await confirmStart()).toBe(true);
   });
   it.each([
     ['PayPal', (props: PaymentProps) => (props.onAiCheckoutStarted as (a: string, u: string) => void)('attempt-1', 'owner-a')],
@@ -193,19 +199,21 @@ describe('charter booking pass on the purchase screen', () => {
     await act(async () => { go = await confirmStart(); });
     expect(go).toBe(false);
     expect(await screen.findByText(text)).toBeVisible();
-    // 알린 뒤 손님이 고르면 시작된다.
-    const choose = screen.queryByRole('button', { name: copy.payAnother }) || screen.queryByRole('button', { name: copy.payInstead });
+    // 확인을 못 했으면 다시 확인될 때까지 시작하지 않는다. 그 밖에는 알린 뒤 손님이 고르면 시작된다.
+    if (!now.ok) {
+      expect(screen.queryByTestId('paypal-provider')).toBeNull();
+      perkAnswer({ ok: true, uid: 'owner-a', passes: [], used: [] });
+      fireEvent.click(screen.getByRole('button', { name: copy.retry }));
+    }
+    const choose = screen.queryByRole('button', { name: copy.payAnother });
     if (choose) fireEvent.click(choose);
     await screen.findByTestId('paypal-provider');
     expect(await confirmStart()).toBe(true);
   });
-  it.each([
-    ['used', { ok: true, uid: 'owner-a', passes: [], used: ['CHARTER-AIPLAN-A'] }, copy.payAnother],
-    ['failed', { ok: false }, copy.payInstead],
-  ])('told once (%s) and chose to pay: a PayPal try that fails does not ask again before the QR transfer', async (_name, answer, choose) => {
-    perkAnswer(answer);
+  it('told once and chose to pay: a PayPal try that fails does not ask again before the QR transfer', async () => {
+    perkAnswer({ ok: true, uid: 'owner-a', passes: [], used: ['CHARTER-AIPLAN-A'] });
     setup('/planner');
-    fireEvent.click(await screen.findByRole('button', { name: choose }));
+    fireEvent.click(await screen.findByRole('button', { name: copy.payAnother }));
     await screen.findByTestId('paypal-provider');
     const props = () => fake.paymentProps.at(-1)!; const mounted = fake.mounts;
     expect(await (props().confirmStart as () => Promise<boolean>)()).toBe(true);

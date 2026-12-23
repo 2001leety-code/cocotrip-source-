@@ -42,6 +42,7 @@ import { track as posthogTrack } from '@/lib/posthog';
 import { EcEmpty, EcError, EcLoading } from '@/components/ui/states';
 import { customerThemeClass } from '@/lib/customerNight';
 import { PageHead, type HeadPhoto } from '@/components/page-head/PageHead';
+import { RESPONSIVE_BRAND_MARK } from '@/lib/responsiveBrandMark';
 import '@/styles/editorial-community.css';
 import '@/lib/creamFonts';
 import '@/styles/cream-page.css';
@@ -340,7 +341,7 @@ function moveRadioSelection(
 function CommunityBrand({ compact = false }: { compact?: boolean }) {
   return (
     <Link to="/" className="community-brand" aria-label="CocoTrip">
-      <img src="/icons/icon-192.png" alt="" className={compact ? 'h-8 w-8' : 'h-9 w-9'} />
+      <img {...RESPONSIVE_BRAND_MARK} sizes="36px" alt="" className={`brand-bloom ${compact ? 'h-8 w-8' : 'h-9 w-9'}`} />
       <span>CocoTrip</span>
     </Link>
   );
