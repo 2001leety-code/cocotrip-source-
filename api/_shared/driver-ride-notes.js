@@ -59,7 +59,8 @@ export function rideNotes(booking) {
     booking.requireCarSeat === true ? 'childseat' : '', booking.requirePicket === true ? 'picket' : '',
   ];
   const extras = [...new Set(options.map((o) => pick(OPTIONS, String(o))).filter(Boolean))];
-  if (isMultiDay(booking) && cleanPickupText(booking.hotelAddress)) lines.push(`숙소: ${cleanPickupText(booking.hotelAddress)}`);
+  // 어느 쪽 주소인지 예약에 안 적혀 있다. 타는 곳이나 내리는 곳에 붙이면 틀릴 수 있어 따로 적는다.
+  if (cleanPickupText(booking.hotelAddress)) lines.push(`숙소: ${cleanPickupText(booking.hotelAddress)}`);
   if (extras.length) lines.push(`준비: ${extras.join(', ')}`);
   // 적혔는데 꼴이 달라 못 보여 주는 편명·메신저·옵션
   const typedFlight = airField(booking, 'flightNumber', 'Flight');
@@ -128,8 +129,12 @@ export function rideAsk(booking) {
   return [];
 }
 
-/** 표에 없는 공항(대구·청주…)도 적힌 글로 안다. */
-const isAirport = (value) => /공항|airport|空港|机场/i.test(`${typeof value === 'string' ? value : ''} ${dispatchArea(value)}`);
+/** 표에 없는 공항(대구·청주…)도 적힌 글로 안다. 공항대로·공항동 같은 길 이름과 공항 이름이 붙은 호텔은 공항이 아니다. */
+const isAirport = (value) => {
+  const typed = typeof value === 'string' ? value : '';
+  if (/호텔|hotel|hostel|호스텔|게스트하우스|guest ?house|리조트|resort|ホテル|酒店/i.test(typed)) return false;
+  return /공항(?!\s*(?:\d*\s*대로|동|철도|버스|로\s*\d))|airport(?!-)|空港|机场/i.test(`${typed} ${customerDropoffLabel(typed, 'ko')}`);
+};
 
 /** 비었거나 지역 이름·지역 코드뿐인 장소. 공항은 터미널로 따로 본다. */
 function regionOnly(value) {
@@ -167,11 +172,7 @@ const memoValue = (booking, name) => {
 export const rideGuest = (booking) => bookingGuestName(booking).replace(/^-+$/, '') || cleanContactName(memoValue(booking, 'Name'));
 /** 차터 바로 결제는 호텔 주소가 메모에만 있고 장소 칸은 지역 코드다. 장소 칸과 같은 정리를 거친 주소를 뒤에 붙인다. */
 export function rideAddress(booking, side) {
-  const typed = memoValue(booking, side === 'pickup' ? 'Pickup address' : 'Drop-off address');
-  // 빠른 예약의 숙소 칸: 공항에서 타면 내리는 곳, 아니면 태우러 갈 곳
-  const hotelSide = isAirport(booking.pickupLocation) ? 'dropoff' : 'pickup';
-  // 여러 날 일정의 숙소는 묵는 곳이라 타는 곳에 붙이지 않는다(rideNotes 가 따로 적는다)
-  return cleanPickupText(typed || (side === hotelSide && !isMultiDay(booking) ? booking.hotelAddress : ''));
+  return cleanPickupText(memoValue(booking, side === 'pickup' ? 'Pickup address' : 'Drop-off address'));
 }
 export const ridePhone = (booking) => phoneText(booking.customerPhone) || phoneText(memoValue(booking, 'Phone'));
 
