@@ -42,14 +42,14 @@ const BARE = /[\s,.()·・、，-]|south korea|korea|대한민국|한국|韓国|
 function areaOf(place) {
   const whole = place.toLowerCase().replace(BARE, '');
   const word = whole.replace(SEOUL, '').replace(/^(?:부산(?:광역시|시)?|busan|釜山(?:市)?)(?=.)|(?<=.)(?:busan|부산|釜山)$/, '');
-  const zone = Object.keys(AREAS).find((key) => AREAS[key].includes(word)) ?? null;
+  const zone = Object.keys(AREAS).find((key) => AREAS[key].includes(word)) || null;
   // "Busan Myeongdong" or "Seoul Haeundae" contradict themselves.
   if (zone === 'busan-metro') return SEOUL.test(whole) ? null : zone;
   return zone && OTHER_METRO.test(whole) ? null : zone;
 }
 
 const airportCode = (airport) => (/^[A-Za-z]{3}/.exec(String(airport || '').trim()) || [''])[0].toUpperCase();
-const inSeoul = (place) => (areaOf(place) ?? '').startsWith('seoul-') || SEOUL_DISTRICT.test(place)
+const inSeoul = (place) => (areaOf(place) || '').startsWith('seoul-') || SEOUL_DISTRICT.test(place)
   || (SEOUL_SHARED_DISTRICT.test(place) && !OTHER_METRO.test(place));
 
 /**
