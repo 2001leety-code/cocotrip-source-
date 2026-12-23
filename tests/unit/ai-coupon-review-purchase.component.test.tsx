@@ -78,7 +78,6 @@ describe('charter booking pass on the purchase screen', () => {
   });
   it.each([
     ['a trip longer than the pass', { ok: true, uid: 'owner-a', passes: [{ ...pass, maxDays: 2 }] }],
-    ['another member', { ok: true, uid: 'someone-else', passes: [pass] }],
   ])('keeps the paid path and the My Page hint for %s', async (_name, body) => {
     perkAnswer(body);
     setup('/planner');
@@ -87,11 +86,15 @@ describe('charter booking pass on the purchase screen', () => {
     expect(screen.queryByRole('button', { name: copy.passUse })).toBeNull();
     expect(screen.getByTestId('paypal-provider')).toBeVisible();
   });
-  it('says a failed check failed, and a retry finds the pass', async () => {
-    perkAnswer({ ok: false });
+  it.each([
+    ['a refused check', { ok: false }],
+    ['an answer for another member', { ok: true, uid: 'someone-else', passes: [pass] }],
+  ])('says %s failed, offers no pass, and a retry finds it', async (_name, body) => {
+    perkAnswer(body);
     setup('/planner');
     const retry = await screen.findByRole('button', { name: copy.retry });
     expect(screen.getByText(copy.failed, { exact: false })).toBeVisible();
+    expect(screen.queryByRole('button', { name: copy.passUse })).toBeNull();
     perkAnswer({ ok: true, uid: 'owner-a', passes: [pass] });
     fireEvent.click(retry);
     expect(await screen.findByRole('button', { name: copy.passUse })).toBeVisible();
