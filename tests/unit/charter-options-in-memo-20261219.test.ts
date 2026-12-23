@@ -37,6 +37,6 @@ describe('전세 선택 항목 → 예약 메모', () => {
   });
 
   it('바로 결제 메모도 같은 함수로 맨 앞에 붙인다', () => {
-    expect(readFileSync('src/pages/CharterNewPage.tsx', 'utf8')).toMatch(/const bookingMemo = \[charterAddOnMemo\(state\.options\), state\.notes/);
+    expect(readFileSync('src/pages/CharterNewPage.tsx', 'utf8')).toMatch(/const bookingMemo = \[charterAddOnMemo\(state\.options\), charterGuestMemo\(state\), state\.notes/);
   });
 });

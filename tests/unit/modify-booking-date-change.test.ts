@@ -134,6 +134,21 @@ describe('access', () => {
   });
 });
 
+describe('closed day (closed-days.js, 2026-12-23)', () => {
+  it('a DMZ booking cannot move to a Monday, another product can', async () => {
+    let monday = kstDatePlusDays(Date.now(), 40);
+    while (new Date(`${monday}T00:00:00Z`).getUTCDay() !== 1) monday = kstDatePlusDays(new Date(`${monday}T00:00:00Z`).getTime(), 1);
+    db = createFakeFirestore(tourDocs(member({ productType: 'charter_dmz' })));
+    const before = JSON.stringify(db.__dump());
+    const refused = await call(memberChange({ changes: { tourDate: monday } }), BEARER);
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json).toMatchObject({ ok: false, code: 'DATE_UNAVAILABLE' });
+    expect(JSON.stringify(db.__dump())).toBe(before);
+    db = createFakeFirestore(tourDocs(member()));
+    expect((await call(memberChange({ changes: { tourDate: monday } }), BEARER)).statusCode).toBe(200);
+  });
+});
+
 describe('pre-guards (read stage) — zero writes', () => {
   const cases: Array<[string, () => void, () => Record<string, any>, number, string]> = [
     ['not CONFIRMED', () => db.__patch(PATH, { status: 'CANCELING' }), () => guestChange(), 409, 'INVALID_STATE'],

@@ -92,15 +92,18 @@ export const AFFILIATE_CONFIG = {
   },
 };
 
-// Trip.com 도시 ID 매핑
+// Trip.com 도시 ID 매핑 — Trip.com 도시 화면 주소 끝의 숫자다(예: /hotels/danyang-gun-hotels-list-61294/).
+// 2026-12-23: 예전 숫자는 다른 나라 도시였다(부산 759=몬트리올, 단양 238=중국 단양, 춘천 3791=카우아이,
+//   인천 3701=푸에르토바야르타). 도시를 더할 때는 그 도시 화면을 열어 나라까지 보고 숫자를 옮긴다.
 const CITY_IDS: Record<string, number> = {
   Seoul: 274,
-  Busan: 759,
-  Jeju: 1649,
-  Gyeongju: 3786,
-  Chuncheon: 3791,
-  Danyang: 238,
-  Incheon: 3701,
+  Busan: 253,
+  Jeju: 737,
+  Gyeongju: 3675,
+  Jeonju: 61380,
+  Chuncheon: 35788,
+  Danyang: 61294,
+  Incheon: 410,
 };
 
 // Wizard cityKey (lowercase) → CITY_IDS key. Wizard sends 'seoul'/'busan'/etc.
@@ -109,6 +112,7 @@ const CITY_KEY_TO_REGION: Record<string, string> = {
   busan: 'Busan',
   jeju: 'Jeju',
   gyeongju: 'Gyeongju',
+  jeonju: 'Jeonju',
   incheon: 'Incheon',
   chuncheon: 'Chuncheon',
   danyang: 'Danyang',
@@ -135,7 +139,8 @@ const CITY_KEY_TO_KO: Record<string, string> = {
 
 /* ── Hotels ──────────────────────────────────────────── */
 export function buildAccommodationLinks(hotelName: string, region: string) {
-  const cityId = CITY_IDS[region] != null ? CITY_IDS[region] : CITY_IDS.Seoul;
+  // 'Busan' and 'busan' are the same city.
+  const cityId = CITY_IDS[CITY_KEY_TO_REGION[region.trim().toLowerCase()]] || CITY_IDS.Seoul;
   const keyword = encodeURIComponent(hotelName);
   return [
     {
@@ -152,8 +157,8 @@ export function buildAccommodationLinks(hotelName: string, region: string) {
  * Used by WizardForm/ZoneRecommender so users without a booked hotel can browse
  * deals in their selected zone before submitting the AI plan.
  *
- * For cities with a known numeric `city=` ID (Seoul/Busan/Jeju/Gyeongju/Incheon),
- * we narrow by city + keyword. For cities without an ID (Jeonju/Gangneung/Suwon/
+ * For cities with a known numeric `city=` ID (CITY_IDS),
+ * we narrow by city + keyword. For cities without an ID (Gangneung/Suwon/
  * Yeosu/Daegu), we fall back to a keyword-only search prefixed with the Korean
  * city name, which Trip.com resolves correctly to that city.
  *
@@ -170,7 +175,7 @@ export function buildZoneHotelLink(zoneKoName: string, cityKey: string): string 
     return `${AFFILIATE_CONFIG.tripcom.hotel}?city=${cityId}&keyword=${keyword}&${TRIP_AFF}`;
   }
   // Keyword-only fallback: prefix with Korean city name so Trip.com resolves
-  // the right city. e.g. "전주 한옥마을" → Jeonju Hanok Village hotels.
+  // the right city. e.g. "강릉 경포" → Gangneung hotels near Gyeongpo.
   const cityKo = CITY_KEY_TO_KO[cityKey] || '';
   const keyword = encodeURIComponent(`${cityKo} ${zoneKoName}`.trim());
   return `${AFFILIATE_CONFIG.tripcom.hotel}?keyword=${keyword}&${TRIP_AFF}`;

@@ -23,7 +23,11 @@ function resolveManifestState(pathname: string): ManifestState {
       : isOwnerController
       ? '/manifest-owner-controller.webmanifest'
       : '/manifest.webmanifest',
-    appleHref: isMood ? '/icons/mood-192.png' : '/icons/icon-192.png',
+    appleHref: isMood
+      ? '/icons/mood-192.png'
+      : isOwnerController
+      ? '/icons/icon-192.png' // Control 매니페스트가 쓰는 아이콘 그대로
+      : '/icons/app-icon-180.png',
   };
 }
 
@@ -41,7 +45,7 @@ export function ManifestSwitcher() {
 
     const apple = document.querySelector('link[rel="apple-touch-icon"]') as HTMLLinkElement | null;
     if (apple) {
-      if (!apple.dataset.defaultHref) apple.dataset.defaultHref = apple.getAttribute('href') || '/icons/icon-192.png';
+      if (!apple.dataset.defaultHref) apple.dataset.defaultHref = apple.getAttribute('href') || '/icons/app-icon-180.png';
       apple.setAttribute('href', appleHref);
     }
   }, [location.pathname]);
