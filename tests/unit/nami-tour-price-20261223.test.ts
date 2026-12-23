@@ -28,6 +28,7 @@ import { productDisplayLabel, resolveKrwAmount as pricingKrw } from '../../api/_
 import { isOldNamiCartLine } from '../../api/_shared/old-nami-page.js';
 import { customerServiceLabel } from '../../api/_shared/customer-labels.js';
 import { getCutoffHours } from '../../api/_shared/booking-cutoff.js';
+import { placeFeeKrw } from '../../api/_shared/place-facts.js';
 import { isCharterExtrasProduct } from '../../api/_shared/charter-extras.js';
 import { detectPlanTourKey, resolveInquiryQuoteByTourKey } from '../../api/_shared/inquiry-quote.js';
 import { tableFare } from '../../api/_shared/quick-book-form.js';
@@ -253,7 +254,7 @@ describe('값이 바뀌기 전에 열어 둔 화면과 장바구니 (Astra 2026-
     const stops = TOURS.find((t) => t.id === 'tour-nami-chuncheon')!.stops!;
     const fee = (name: string) => stops.find((s) => s.name.ko === name)!.entry_fee_krw;
     expect([fee('남이섬'), fee('쁘띠프랑스')]).toEqual([19_000, 12_000]);
-    expect([spec.attraction_fees['남이섬'], spec.attraction_fees['쁘띠프랑스']]).toEqual([19_000, 12_000]);
+    expect([placeFeeKrw('남이섬'), placeFeeKrw('쁘띠프랑스')]).toEqual([19_000, 12_000]);
     for (const tour of TOURS) expect(JSON.stringify(tour), tour.id).not.toMatch(/추가 비용 (제로|0)|no extra cost|zero extra/i);
   });
   it('"배표 포함"일 때 이미 예약한 손님에게는 그대로 포함이라고, 묻지 않아도 네 언어로 알린다', () => {
