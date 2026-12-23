@@ -195,7 +195,7 @@ export default function DispatchTimeline() {
       // 옮긴 날과 옛 날이 다른데 기사는 옛 날로 안다. 옮긴 뒤 취소했어도 알리기 전에는 나온다.
       const untold = bookingState(b, now).works.find((work) => ['driver_cancel', 'trip_changed', 'no_answer', 'send_failed'].includes(work) || (work === 'rejected' && b.earlierDriver));
       if (!driverKnownDates(b).includes(dateStr) || dateStr === String(b.tourDate || '').slice(0, 10) || !untold) continue;
-      toCheck.push({ id: b.id, date: b.tourDate || dateStr, reason: BOOKING_WORK[untold].note, text: `${name(b)} · ${customer(b)} ${b.paxCount || 0}명 · ${driversToTell(b, allDrivers) || assignedDriver(b).name} · 지금은 ${b.tourDate}` });
+      toCheck.push({ id: b.id, date: b.tourDate || dateStr, reason: BOOKING_WORK[untold === 'driver_cancel' ? untold : 'trip_changed'].note, text: `${name(b)} · ${customer(b)} ${b.paxCount || 0}명 · ${driversToTell(b, allDrivers) || assignedDriver(b).name} · 지금은 ${b.tourDate}` });
     }
     for (const b of trips) {
       // 운영센터, 캘린더, 배차 알림과 같은 판정(booking-state.js)을 그대로 적는다.

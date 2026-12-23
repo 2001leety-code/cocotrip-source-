@@ -270,7 +270,7 @@ function refundText({ state, raw }: Booking) {
 const statusLabel = (item: Booking) => (item.state ? bookingLabel(item.state) : STATUS_LABELS[item.status]);
 
 /** 기사를 비울 때 함께 지우는 칸. */
-const DRIVER_FIELDS = ['driver', 'driverName', 'driverVehicle', 'driverChatId', 'dispatchStatus', 'dispatchedAt', 'dispatchedTo', 'dispatchedDriverId', 'dispatchOfferId', 'acceptedAt', 'earlierDriver', 'driverCancelToldAt'];
+const DRIVER_FIELDS = ['driver', 'driverName', 'driverVehicle', 'driverChatId', 'dispatchStatus', 'dispatchedAt', 'dispatchedTo', 'dispatchedDriverId', 'dispatchOfferId', 'acceptedAt', 'driverAssigned', 'earlierDriver', 'driverCancelToldAt'];
 /** 이름 없이 번호만 적힌 기사도 있다. */
 const nameOrNumber = (name?: string, chatId?: unknown) => name || (chatId ? `번호 ${chatId}` : '');
 const NO_DRIVER = () => Object.fromEntries(DRIVER_FIELDS.map((key) => [key, deleteField()]));

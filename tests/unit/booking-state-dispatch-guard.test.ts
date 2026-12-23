@@ -484,6 +484,8 @@ describe('배차 저장', () => {
     expect(works('2026-12-28', { driverCancelToldAt: '2026-12-27T00:00:00Z' })).toEqual([]);
     expect(works('2026-12-31')).toEqual([]);
     expect(works('2026-12-28', { status: 'CANCELED' })).toEqual(['driver_cancel']);
+    const night = { tourDate: '2026-12-29', pickupTime: '22:00' }; // 밤을 넘겨 30일 새벽에 끝난다. 앞 기사는 30일 밤에 나온다
+    expect(works('2026-12-30', { ...night })).toEqual(['driver_cancel']);
   });
 
   it('여행을 앞당겼으면 앞서 맡은 기사가 나올 늦은 옛 날짜도 센다', () => {
@@ -492,9 +494,12 @@ describe('배차 저장', () => {
     expect([driverKnownDate(raw), driverKnownDate(raw, '2026-12-26')]).toEqual(['2026-12-24', '2026-12-30']);
   });
 
-  it('돈을 받은 적 없는 예약은 입금 목록이 취소여도 묻지 않아, 답 하나로 확정되지 않는다', () => {
-    const merged = withPendingRefund({ status: 'PENDING', tourDate: '2027-02-03' }, { status: 'CANCELED', canceledAt: '2026-12-23T00:00:00Z' });
-    expect(told(merged, { trip: 'on' }, bookingState)).toMatchObject({ status: 'pending', sale: 'unpaid', canDispatch: false });
+  it.each([['취소', { status: 'CANCELED' }], ['환불', { status: 'REFUNDED', refundStatus: 'PENDING', refundID: 'R' }]])('돈을 받은 적 없는 예약은 입금 목록의 %s 를 물어도, 여행은 그대로라는 답으로 확정되지 않는다', (_name, copy) => {
+    for (const unpaid of [{ status: 'PENDING', tourDate: '2027-02-03' }, { status: 'PENDING', adminStatus: 'cancelled', tourDate: '2027-02-03' }]) {
+      const merged = withPendingRefund(unpaid, { ...copy, canceledAt: '2026-12-23T00:00:00Z' });
+      const answered = withPendingRefund({ ...unpaid, ...refundAnswerFields(merged, { trip: 'on' }) }, { ...copy, canceledAt: '2026-12-23T00:00:00Z' });
+      expect(bookingState(answered)).toMatchObject({ original: 'pending', sale: 'unpaid', canDispatch: false });
+    }
   });
 
   it('일부 환불한 예약에 새 취소 요청이 오면 배차하지 않고 묻고, 앞선 취소에 한 답은 다음 취소에 쓰지 않는다', () => {
@@ -505,12 +510,22 @@ describe('배차 저장', () => {
     const again = (at: string) => bookingState(withPendingRefund(answered, { status: 'CANCEL_REQUESTED', cancelRequestedAt: at }));
     expect(again('2026-12-22T00:00:00Z')).toMatchObject({ check: '', canDispatch: true });
     expect(again('2026-12-23T00:00:00Z')).toMatchObject({ check: 'refund', canDispatch: false });
+    const reopened = withPendingRefund(answered, { status: 'CANCEL_REQUESTED', canceledAt: '2026-12-22T00:00:00Z', cancelRequestedAt: '2026-12-23T00:00:00Z' }); // 옛 취소 시각이 남아 있어도 마지막 것을 본다
+    expect(bookingState(reopened)).toMatchObject({ check: 'refund', canDispatch: false });
+  });
+
+  it('일부 환불한 뒤 그 번호의 환불이 실패했다고 입금 목록에만 적혀도 확인할 일로 남는다', () => {
+    const part = { status: 'PARTIALLY_REFUNDED', captureID: 'C', tourDate: '2027-02-03', productType: 'charter_day', amountUSD: 100, refundedUSDTotal: 20, refundEvents: { A: {} }, refundID: 'A', refundedAt: '2026-12-20T00:00:00Z' };
+    const copy = { status: 'REFUND_FAILED', refundStatus: 'FAILED', refundID: 'A', refundFailedAt: '2026-12-22T00:00:00Z' };
+    expect(bookingState(withPendingRefund(part, copy)).works).toContain('refund_check');
+    expect(bookingState(withPendingRefund({ ...part, refundedAt: '2026-12-23T00:00:00Z' }, copy)).works).not.toContain('refund_check');
   });
 
   it('결제 상태 칸에만 환불이 적힌 옛 예약도 답하면 끝난다', () => {
     const old = { status: 'CONFIRMED', paymentStatus: 'refund_pending', captureID: 'C', tourDate: '2027-02-03', productType: 'charter_day' };
     expect(bookingState(old)).toMatchObject({ check: 'refund', canDispatch: false });
-    expect(told(old, { trip: 'on' }, bookingState)).toMatchObject({ status: 'confirmed', check: '', canDispatch: true });
+    expect(told(old, { trip: 'on' }, bookingState)).toMatchObject({ status: 'confirmed', check: '', refund: 'due', canDispatch: true });
+    expect(told(old, { trip: 'on', money: 'done' }, bookingState)).toMatchObject({ status: 'confirmed', refund: '' });
     expect(told(old, { trip: 'off', money: 'done' }, bookingState)).toMatchObject({ closed: true, check: '' });
   });
 

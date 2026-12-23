@@ -243,7 +243,7 @@ describe('캘린더에서 예약 찾기와 알려 주기', () => {
     open();
     fireEvent.click(screen.getByRole('button', { name: '여행은 그대로' }));
     await waitFor(() => expect(state.saved).toHaveBeenCalled());
-    expect(Object.keys(state.saved.mock.lastCall![1])).toEqual(expect.arrayContaining(['tripCheck', 'driver', 'driverChatId', 'acceptedAt', 'driverCancelToldAt']));
+    expect(Object.keys(state.saved.mock.lastCall![1])).toEqual(expect.arrayContaining(['tripCheck', 'driver', 'driverChatId', 'acceptedAt', 'driverAssigned', 'driverCancelToldAt']));
     vi.unstubAllGlobals();
   });
 
@@ -692,7 +692,7 @@ describe('결제 화면', () => {
     state.rows.bookings = [['PAY3', { status: 'PENDING' }]];
     render(<MemoryRouter initialEntries={['/admin/payments?status=all']}><AdminPayments /></MemoryRouter>);
     const card = within(screen.getByText('NOPAY').closest('article') as HTMLElement);
-    expect(card.getByText('입금 전')).toBeInTheDocument();
+    expect(card.getByText('입금 전 · 확인 필요')).toBeInTheDocument();
     expect(card.queryByText('실결제')).not.toBeInTheDocument();
     expect(card.queryByRole('button', { name: '환불하기' })).not.toBeInTheDocument();
   });

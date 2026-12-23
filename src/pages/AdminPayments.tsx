@@ -93,7 +93,7 @@ function readRow(b: PendingBooking, bookings: Map<string, DocumentData>): Row {
   if (state.check || state.refund) return { ...b, state, shown: 'CHECK', group: refunded || state.check === 'refund' || state.refund ? 'REFUNDED' : 'CONFIRMED' };
   if (state.status === 'cancelled') return refunded ? { ...b, state, shown: 'REFUNDED', group: 'REFUNDED' } : { ...b, state, shown: 'CANCELED', group: 'CANCELED' };
   if (state.partial) return { ...b, state, shown: 'PARTIALLY_REFUNDED', group: 'REFUNDED' };
-  if (state.status === 'pending' && b.status === 'CONFIRMED') return { ...b, state, shown: 'UNPAID', group: 'all' };
+  if (state.status === 'pending' && b.status === 'CONFIRMED') return { ...b, state, shown: 'UNPAID', group: 'CONFIRMED' };
   if (state.status === 'pending') return { ...b, state, shown: b.status, group: STATUS_FILTERS.includes(b.status) ? b.status as StatusFilter : 'all' };
   return { ...b, state, shown: 'CONFIRMED', group: 'CONFIRMED' };
 }
@@ -104,7 +104,7 @@ function statusBadge({ shown, state }: Row) {
     CONFIRMED: { label: '결제완료', className: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
     REFUNDED: { label: '환불완료', className: 'bg-rose-500/15 text-rose-300 border-rose-500/40' },
     PARTIALLY_REFUNDED: { label: '일부 환불', className: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
-    UNPAID: { label: '입금 전', className: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
+    UNPAID: { label: '입금 전 · 확인 필요', className: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
     CHECK: { label: state ? bookingLabel(state) : '확인 필요', className: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
     CANCELED: { label: '취소', className: 'bg-white/[0.05] text-white/60 border-white/[0.15]' },
   };
