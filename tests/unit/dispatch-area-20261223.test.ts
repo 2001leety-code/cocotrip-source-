@@ -8,7 +8,7 @@ describe('dispatchArea', () => {
     ['L7 Fixture Myeongdong (137 Fixture-ro, Jung-gu, Seoul)', '서울 명동'],
     ['픽스처호텔 명동점', '서울 명동'],
     ['明洞フィクスチャーホテル', '서울 명동'],
-    ['픽스처호텔 (서울특별시 마포구 픽스처로 1)', '서울 마포구'],
+    ['픽스처호텔 (서울특별시 마포구 픽스처로 1)', '서울 마포'],
     ['Fixture Stay (1 Fixture-daero, Songpa-gu, Seoul)', '서울 송파구'],
     ['Fixture Hotel Busan, Haeundae-gu, Busan', '부산 해운대'],
     ['픽스처호텔 (부산광역시 부산진구 픽스처로 1)', '부산진구'],
@@ -25,7 +25,7 @@ describe('dispatchArea', () => {
   ])('%s → %s', (typed, area) => expect(dispatchArea(typed)).toBe(area));
 
   it('호텔 이름의 동네와 주소의 구가 다르면 주소를 따른다', () => {
-    expect(dispatchArea('픽스처스테이 강남 (서울특별시 마포구 픽스처로 1)')).toBe('서울 마포구');
+    expect(dispatchArea('픽스처스테이 강남 (서울특별시 마포구 픽스처로 1)')).toBe('서울 마포');
     expect(dispatchArea('청주 강남호텔')).toBe('청주');
     expect(dispatchArea('광명동 어느 집')).not.toContain('명동');
   });

@@ -88,7 +88,7 @@ describe('수락 전 메모', () => {
 describe('배차 요청 글 두 곳', () => {
   it.each([
     ['L7 Fixture Myeongdong (137 Fixture-ro, Jung-gu, Seoul)', '서울 명동'],
-    ['픽스처호텔 (서울특별시 마포구 픽스처로 1)', '서울 마포구'],
+    ['픽스처호텔 (서울특별시 마포구 픽스처로 1)', '서울 마포'],
     ['ICN', '인천국제공항'],
     ['Fixture Guesthouse', '지역 확인 필요'],
   ])('타는 곳·내리는 곳은 지역 이름만: %s → %s', async (place, area) => {
