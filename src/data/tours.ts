@@ -833,10 +833,10 @@ const TOURS_RAW: Tour[] = [
     // 2026-12-23 운영자: 두 금액의 원본 = pricing_spec single_tour_prices.nami-chuncheon (시험이 같은지 본다).
     excluded: [
       { icon: 'Boat', text: {
-        ko: '남이섬 왕복 배표: 1인 ₩19,000, 현장 결제',
-        en: 'Nami Island ferry (round trip): ₩19,000 per person, paid on site',
-        ja: 'ナミ島の往復フェリー：1人₩19,000、現地払い',
-        zh: '南怡岛往返渡轮：每人₩19,000，现场支付' } },
+        ko: '남이섬 왕복 배표: 1인 ₩19,000, 현장 결제 (가격이 바뀌기 전에 배표 포함으로 예약하신 분은 그대로 포함)',
+        en: 'Nami Island ferry (round trip): ₩19,000 per person, paid on site (still included if you booked before the price change)',
+        ja: 'ナミ島の往復フェリー：1人₩19,000、現地払い（料金変更前に込みでご予約済みの方はそのまま含まれます）',
+        zh: '南怡岛往返渡轮：每人₩19,000，现场支付（价格调整前已按含船票预订的，仍然包含）' } },
       { icon: 'Clock', text: {
         ko: '10시간 이후 추가 시간: 차량 1대당 1시간에 ₩33,000, 현장 결제',
         en: 'Extra time after 10 hours: ₩33,000 per hour per vehicle, paid on site',

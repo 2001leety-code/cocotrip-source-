@@ -32,7 +32,8 @@ import { isCharterExtrasProduct } from '../../api/_shared/charter-extras.js';
 import { detectPlanTourKey, resolveInquiryQuoteByTourKey } from '../../api/_shared/inquiry-quote.js';
 import { quoteQuickBook } from '../../api/_shared/quick-book-form.js';
 import { loadDraftEntries } from '../../api/_shared/support-manual-draft.js';
-import { MANUAL_HANDOFF } from '../../api/_shared/support-manual.js';
+import { MANUAL_HANDOFF, SUPPORT_MANUAL } from '../../api/_shared/support-manual.js';
+import { MANUAL_JA_ZH } from '../../api/_shared/support-manual-ja-zh.js';
 import { evaluateRefundPolicy } from '../../api/_refund-policy.js';
 import { DAILY_TOUR_PRICES } from '../../src/data/charterPricing';
 import { getTourPriceKRW, getTourProductType, TOURS } from '../../src/data/tours';
@@ -257,9 +258,15 @@ describe('값이 바뀌기 전에 열어 둔 화면과 장바구니 (Astra 2026-
     expect([spec.attraction_fees['남이섬'], spec.attraction_fees['쁘띠프랑스']]).toEqual([19_000, 12_000]);
     for (const tour of TOURS) expect(JSON.stringify(tour), tour.id).not.toMatch(/추가 비용 (제로|0)|no extra cost|zero extra/i);
   });
-  it('"배표 포함"일 때 이미 예약한 손님에게는 배표를 내라고 하지 않고 사람에게 넘긴다', () => {
-    const line = MANUAL_HANDOFF.find((l) => l.includes('ferry'))!;
-    expect(line).toMatch(/already paid.*included.*do not use TOUR-2 or TOUR-11.*do not tell them to pay/);
-    expect(read('api/chat.js')).toMatch(/ALREADY booked or paid for this tour.*do not tell them to pay for the ferry: use \[ESCALATE\]/);
+  it('"배표 포함"일 때 이미 예약한 손님에게는 그대로 포함이라고, 묻지 않아도 네 언어로 알린다', () => {
+    const still = [/그대로 포함/, /still included/, /そのまま含まれます/, /仍然包含/];
+    for (const id of ['TOUR-2', 'TOUR-11']) {
+      const text = JSON.stringify([SUPPORT_MANUAL.find((e: { id: string }) => e.id === id), (MANUAL_JA_ZH as Record<string, unknown>)[id]]);
+      for (const re of still) expect(text, id).toMatch(re);
+    }
+    const ferry = TOURS.find((t) => t.id === 'tour-nami-chuncheon')!.excluded!.find((e) => e.icon === 'Boat')!.text;
+    [ferry.ko, ferry.en, ferry.ja, ferry.zh].forEach((text, i) => expect(text).toMatch(still[i]));
+    expect(MANUAL_HANDOFF.find((l) => l.includes('ferry'))).toMatch(/never tell them to pay for it themselves/);
+    expect(read('api/chat.js')).toMatch(/still have it included: whenever you mention paying for the ferry, say this too/);
   });
 });
