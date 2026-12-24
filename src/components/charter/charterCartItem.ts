@@ -8,6 +8,7 @@
 import { isAiPlannerProduct, type CartItemBooking } from '@/lib/cart-types';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
 import type { ResolvedPayment } from './resolveProductType';
+import { dayTourCardKey } from './dayTourCard';
 import type { WizardState } from './types';
 import { guardianMemoLine, type GuardianConsent } from '@/lib/guardianConsent';
 import { TOUR_CARD_SET } from '../../../api/_shared/day-tour-cards.js';
@@ -61,7 +62,7 @@ export function buildCharterCartItem(state: WizardState, resolved: ResolvedPayme
       : 1);
   // 2026-12-17: id 에는 출발지 코드만(코드 없으면 빈 값) — 직접 입력 주소 원문은 id 에 넣지 않음.
   const origin = state.origin || '';
-  const dest = state.destinationKey || state.destinationCustom || '';
+  const dest = state.destinationKey || dayTourCardKey(state) || state.destinationCustom || '';
   //   id·originKey·destKey 는 그대로(주소를 키에 넣지 않음).
   const place = charterPickupPlace(state);
   const routeLabel = place && dest ? `${place} → ${dest}` : (place || dest || resolved.productType);

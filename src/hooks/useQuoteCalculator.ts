@@ -31,6 +31,7 @@ import {
   getMatrixKeyAlternatives,
 } from '@/components/charter/destinationKeyMap';
 import { tourHourlyPay } from '@/components/charter/resolveProductType';
+import { dayTourCardKey } from '@/components/charter/dayTourCard';
 import { resolveKm, resolveKmFromCoords } from '@/lib/calculatorDistance';
 import { calcSimpleByVehicle, tollEstimate } from '@/lib/calculator';
 import { calcTransferQuote, curatedStariaKRW, fourTierStariaKRW, stopsStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
@@ -198,6 +199,7 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
   let receiptDistance: number | undefined;
   let receiptToll: number | undefined;
   let receiptIsPackage = false;
+  const tourCard = dayTourCardKey(state); // 카드를 눌렀거나 주소로 적은 먼 곳 — resolveProductType 과 같은 함수
   const hourly = tourHourlyPay(state); // 시간제 투어로 바로 결제되는 여정 — 화면도 결제와 같은 값(캡틴시트 포함)
 
   if (!isInquiryOnly(vehicle)) {
@@ -248,9 +250,9 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
       }
     } else if (mode === 'day_tour') {
       // 1. 권역 정의 (DAILY_TOUR_PRICES) 우선
-      if (state.destinationKey && DAILY_TOUR_PRICES[state.destinationKey]) {
+      if (tourCard) {
         // 차종 고정값(서울 시내 스프린터 ₩600,000) 우선, 없으면 기본가 × 배수 — resolveProductType 와 같은 함수.
-        vehicleChargeKRW = dayTourVehicleKrw(state.destinationKey, vehicle, VEHICLE_MULTIPLIER[vehicle]) ?? 0;
+        vehicleChargeKRW = dayTourVehicleKrw(tourCard, vehicle, VEHICLE_MULTIPLIER[vehicle]) ?? 0;
         source = 'package';
         receiptIsPackage = true;
       } else if (hourly) {
@@ -478,7 +480,7 @@ function hasSpecOrMatrixPrice(state: WizardState): boolean {
   const vehicle = state.vehicle;
   if (!vehicle || isInquiryOnly(vehicle)) return false;
   if (state.service === 'airport_transfer' && state.destinationKey && AIRPORT_TRANSFER_PRICES[state.destinationKey]) return true;
-  if (state.service === 'day_tour' && state.destinationKey && DAILY_TOUR_PRICES[state.destinationKey]) return true;
+  if (dayTourCardKey(state)) return true;
   if (tourHourlyPay(state)) return true;
   const origin = state.service === 'transfer' ? fareOriginKey(state) : state.origin;
   const dest = origin ? tryResolveCustomDestination(state) : null;
