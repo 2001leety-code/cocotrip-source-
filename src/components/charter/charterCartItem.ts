@@ -8,8 +8,11 @@
 import { isAiPlannerProduct, type CartItemBooking } from '@/lib/cart-types';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
 import type { ResolvedPayment } from './resolveProductType';
+import { dayTourCardKey } from './dayTourCard';
 import type { WizardState } from './types';
+import { hasStops } from '@/lib/charterRouteKm';
 import { guardianMemoLine, type GuardianConsent } from '@/lib/guardianConsent';
+import { TOUR_CARD_SET } from '../../../api/_shared/day-tour-cards.js';
 import { hhmm } from '../../../api/_shared/pickup-time.js';
 import { charterAddOnMemo, deriveNightFromPickup } from '@/lib/charterExtras';
 import { cartAirportDetails, cartPickupText } from '../../../api/_shared/cart-ride-details.js';
@@ -60,7 +63,8 @@ export function buildCharterCartItem(state: WizardState, resolved: ResolvedPayme
       : 1);
   // 2026-12-17: id 에는 출발지 코드만(코드 없으면 빈 값) — 직접 입력 주소 원문은 id 에 넣지 않음.
   const origin = state.origin || '';
-  const dest = state.destinationKey || state.destinationCustom || '';
+  // 주소로 적은 먼 곳도 카드 키로 적는다 — 카드로 담고 주소로 또 담아 같은 투어를 두 번 내지 않게.
+  const dest = dayTourCardKey(state) || state.destinationKey || state.destinationCustom || '';
   //   id·originKey·destKey 는 그대로(주소를 키에 넣지 않음).
   const place = charterPickupPlace(state);
   const routeLabel = place && dest ? `${place} → ${dest}` : (place || dest || resolved.productType);
@@ -103,6 +107,8 @@ export function buildCharterCartItem(state: WizardState, resolved: ResolvedPayme
     destKey: resolved.destKey || undefined,
     vehicle,
     tripType: resolved.tripType,
+    ...(resolved.productType === 'charter_multiday' ? { stopCount: hasStops(state) ? (state.waypoints || []).length : 0 } : {}),
+    tourCards: TOUR_CARD_SET,
     pickupLocation: place,
     ...(pickupTime ? { pickupTime } : {}),
     ...(airport ? { airport } : {}),

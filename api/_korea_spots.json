@@ -2258,7 +2258,7 @@
         "tip": "Consider renting a hanbok nearby for free admission and stunning photos. The Royal Guard Changing Ceremony at Gwanghwamun Gate is a must-see, held daily at 10 AM and 2 PM (except Tuesdays). Entry fee is 3,000 KRW for adults.",
         "nearestStation": "경복궁역 5번 출구 도보 2분",
         "priceRange": "3000",
-        "hours": "매일 09:00-17:00 (화요일 휴무, 계절별 시간 변동)",
+        "hours": "매일 09:00-17:00 (화요일 휴무, 화요일이 공휴일이면 열고 공휴일이 끝난 첫날 휴무, 계절별 시간 변동)",
         "bestSeason": [
           "spring",
           "autumn"
@@ -2451,7 +2451,7 @@
         "tip": "Entry is 3,000 KRW for adults. Visit in the morning to avoid crowds and consider renting a hanbok nearby for free palace entry and stunning photos. Don't miss the Royal Guard Changing Ceremony.",
         "nearestStation": "경복궁역 5번 출구 도보 5분",
         "priceRange": "3000 (한복 착용 시 무료)",
-        "hours": "09:00-17:00 (화요일 휴무, 계절별 상이)",
+        "hours": "09:00-17:00 (화요일 휴무, 화요일이 공휴일이면 열고 공휴일이 끝난 첫날 휴무, 계절별 상이)",
         "bestSeason": [
           "spring",
           "autumn",
@@ -2640,7 +2640,7 @@
         "tip": "Witness the Royal Guard Changing Ceremony daily (except Tuesdays) at Gwanghwamun and Heungnyemun gates. Entry fee is 3,000 KRW (adults), but free if you wear a Hanbok.",
         "nearestStation": "경복궁역 5번 출구 도보 5분",
         "priceRange": "free-3000",
-        "hours": "수~월 09:00-17:00 (화 휴무)",
+        "hours": "수~월 09:00-17:00 (화 휴무, 화요일이 공휴일이면 열고 공휴일이 끝난 첫날 휴무)",
         "bestSeason": [
           "spring",
           "autumn"
@@ -5847,7 +5847,7 @@
         "tip": "Experience the vibrant market on the first floor, then choose fresh seafood to be cooked upstairs at one of the many restaurants. Prices are negotiable, so don't be afraid to haggle a bit.",
         "nearestStation": "자갈치역 10번 출구 도보 1분",
         "priceRange": "free (seafood dining 20000-50000+)",
-        "hours": "매일 08:00-22:00 (첫째, 셋째 화요일 휴무)",
+        "hours": "매일 05:00-22:00 (첫째, 셋째, 다섯째 화요일 휴무)",
         "bestSeason": [
           "all"
         ],
@@ -8999,9 +8999,9 @@
         "address": "강원 춘천시 남이섬길 1 (Gapyeong Wharf: 경기도 가평군 가평읍 북한강변로 1024)",
         "category": "culture",
         "stayDuration": 180,
-        "tip": "Famous for K-drama 'Winter Sonata', Nami Island requires a ferry ride from Gapyeong Wharf (round-trip ferry + entrance fee: 16,000 KRW for foreigners). Visit in autumn for stunning foliage or winter for a romantic snowy landscape. Take the Gapyeong City Tour Bus or a local taxi to the wharf.",
+        "tip": "Famous for K-drama 'Winter Sonata', Nami Island requires a ferry ride from Gapyeong Wharf (round-trip ferry + entrance fee: 19,000 KRW). Visit in autumn for stunning foliage or winter for a romantic snowy landscape. Take the Gapyeong City Tour Bus or a local taxi to the wharf.",
         "nearestStation": "가평역 (ITX 청춘) 버스/택시 10분",
-        "priceRange": "16000",
+        "priceRange": "19000",
         "hours": "매일 08:00-21:00 (페리 운행 시간)",
         "bestSeason": [
           "all"

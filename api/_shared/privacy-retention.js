@@ -156,6 +156,11 @@ export const BOOKING_TRIP_KEYS = Object.freeze([
   'memo', 'notes', 'itineraryData',
 ]);
 /**
+ * 예약 문서에서 지울 칸. 운영자가 달력에서 직접 넣은 예약(createdBy 'admin')의 픽업 시간은 여행 준비 정보라 함께 지운다.
+ * 사이트에서 결제한 예약의 pickupTime 은 환불 기한을 세는 시각(refund-start-time.js)이라 계약 기록으로 남긴다.
+ */
+export const bookingTripKeys = data => (data?.createdBy === 'admin' ? [...BOOKING_TRIP_KEYS, 'pickupTime'] : BOOKING_TRIP_KEYS);
+/**
  * 결제 기록 안 사본(used_paypal_orders.intent.body, payment_reviews.bookingPayload, cart_orders.lines[].booking).
  * 2026-12-11: 예약자(폼) 성·이름·이메일(booker*)도 전화처럼 사본에서는 지운다 — 결제한 예약은 예약 문서에 남고(계약 기록),
  *   결제를 안 끝낸 시도의 입력 연락처는 "예약 안 한 사람 연락처"라 오래 두지 않는다(capturePaypalOrder intent).

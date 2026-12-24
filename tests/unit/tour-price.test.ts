@@ -48,7 +48,7 @@ describe('calcTourKrw — 기본 9h + 오버타임 + 거리추가 (VAT·쿠폰 �
     expect(calcTourKrw({ km: 85, hours: 9, vehicle: 'staria' })).toBe(505_000);
   });
   it('서울 시내 12h staria → 40.5만 + 오버타임 3h×54,000 = 56.7만', () => {
-    expect(calcTourKrw({ km: 0, hours: 12, vehicle: 'staria' })).toBe(405_000 + 3 * 54_000);
+    expect(calcTourKrw({ km: 0, hours: 12, vehicle: 'staria' })).toBe(405_000 + 3 * 33_000);
   });
   it('스프린터: 기본/오버타임은 ×2.0, 거리추가는 정액(무관)', () => {
     // 춘천 85km 9h sprinter = 405,000×2 + 0 + 100,000(정액) = 910,000
@@ -80,14 +80,14 @@ describe('calcTourQuote — 영수증 breakdown (오버타임 현장결제 제�
   });
   it('오버타임은 total 제외 + overtimeHourly(현장결제 안내)만', () => {
     const q = calcTourQuote({ km: 0, vehicle: 'staria' })!;
-    expect(q.overtimeHourly).toBe(54_000);  // staria 현장 시간당(+20%)
+    expect(q.overtimeHourly).toBe(33_000);  // 스타리아 현장 시간당(운영자 2026-12-23)
     expect(q.total).toBe(423_225);          // 405,000 −20,250 +38,475 (오버타임 0)
   });
-  it('스프린터: 기본 ×2 / 거리추가 정액 / 오버타임 ×2 안내', () => {
+  it('스프린터: 기본 ×2 / 거리추가 정액 / 오버타임 55,000 안내', () => {
     const q = calcTourQuote({ km: 85, vehicle: 'sprinter' })!;
     expect(q.base).toBe(810_000);
     expect(q.distance).toBe(100_000);       // 정액(차종 무관)
-    expect(q.overtimeHourly).toBe(108_000); // 54,000 × 2
+    expect(q.overtimeHourly).toBe(55_000); // 스프린터 현장 시간당(운영자 2026-12-23) — 배수로 세지 않는다
   });
   it('bus → null (협의)', () => {
     expect(calcTourQuote({ km: 50, vehicle: 'bus' })).toBeNull();
@@ -95,15 +95,16 @@ describe('calcTourQuote — 영수증 breakdown (오버타임 현장결제 제�
 });
 
 describe('resolveTourCheckoutKrw — 결제 게이트 (플래그 + matrix backend + client 불신, 오버타임 현장결제 제외)', () => {
-  const body = { originKey: 'SEL_METRO', destKey: 'CHUNCHEON', hours: 9, vehicle: 'staria' };
+  // 카드가 없는 곳만 거리 공식으로 센다. 카드가 있는 곳(춘천 …)은 day-tour-cards-20261224.test.ts 가 본다.
+  const body = { originKey: 'SEL_METRO', destKey: 'ANDONG', hours: 9, vehicle: 'staria' };
 
   it('플래그 OFF → null (현행 권역 고정가 유지, prod 기본)', () => {
     expect(resolveTourCheckoutKrw(SPEC, body, false)).toBeNull();
   });
 
-  it('플래그 ON + 춘천 85km → 영수증 총액 562,210 (staria 7인 캡틴 +33,000, 오버타임 현장결제 제외)', () => {
-    // 기본 405,000 + 캡틴 33,000 + 거리 100,000 = 538,000 → 쿠폰5% −26,900 → VAT10% +51,110 = 562,210
-    expect(resolveTourCheckoutKrw(SPEC, body, true)).toBe(562_210);
+  it('플래그 ON + 안동 270km → 영수증 총액 771,210 (staria 7인 캡틴 +33,000, 오버타임 현장결제 제외)', () => {
+    // 기본 405,000 + 캡틴 33,000 + 거리 300,000 = 738,000 → 쿠폰5% −36,900 → VAT10% +70,110 = 771,210
+    expect(resolveTourCheckoutKrw(SPEC, body, true)).toBe(771_210);
   });
 
   it('플래그 ON + 시내/matrix 미존재 → 거리추가 0 총액 457,710 (staria 7인 캡틴 +33,000)', () => {
@@ -123,5 +124,17 @@ describe('resolveTourCheckoutKrw — 결제 게이트 (플래그 + matrix backen
 
   it('빈 body → null', () => {
     expect(resolveTourCheckoutKrw(SPEC, null, true)).toBeNull();
+  });
+});
+
+describe('추가 시간 시간당 금액은 가격표 한 칸만 읽는다 (운영자 2026-12-23)', () => {
+  it('스타리아 33,000 / 스프린터 55,000, 버스는 그대로 75,900, 매뉴얼 칸과도 같다', async () => {
+    const { default: spec } = await import('../../src/data/pricing_spec.json');
+    const v = spec.vehicles;
+    expect([v.staria, v.staria_9, v.sprinter, v.bus].map((x) => x.metro_charter.overtime_hourly)).toEqual([33_000, 33_000, 55_000, 75_900]);
+    expect(spec.extra_charges.overtime_per_hour).toBe(33_000);
+    for (const vehicle of ['staria', 'staria_9', 'sprinter'] as const) {
+      expect(calcTourQuote({ km: 0, vehicle })!.overtimeHourly).toBe(v[vehicle].metro_charter.overtime_hourly);
+    }
   });
 });

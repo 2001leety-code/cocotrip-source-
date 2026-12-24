@@ -4,12 +4,12 @@
  * /admin/reviews 경로에서 어드민만 접근 가능.
  * 신고된 리뷰(status='reported') 목록 조회 + Keep/Hide/Delete 액션.
  */
-import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Shield, ArrowLeft, CheckCircle, EyeOff, Trash2, RefreshCw, AlertTriangle, MessageSquare, Star, ExternalLink } from 'lucide-react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { CheckCircle, EyeOff, Trash2, AlertTriangle, MessageSquare, Star, ExternalLink } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
 import { authFetch } from '@/lib/authFetch';
 import { usePageMeta } from '@/hooks/usePageMeta';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 
 interface ReportedReview {
   id: string;
@@ -43,7 +43,6 @@ export default function AdminReviews() {
   const { t } = useLanguage();
   const ta = t.admin;
   const tr = ta.reviews;
-  const navigate = useNavigate();
   const [reviews, setReviews] = useState<ReportedReview[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
@@ -53,7 +52,12 @@ export default function AdminReviews() {
   // Before: catch {} + setReviews([]) → "신고 0건" 화면만 보고 fetch 실패 영영 모름.
   const [error, setError] = useState<string | null>(null);
 
+  // 느린 연결에서 탭을 바꾸면 앞 탭의 답이 늦게 와서 새 탭 목록을 덮었다. 마지막 요청의 답만 쓴다.
+  const requestRef = useRef(0);
+  const filterRef = useRef(filter);
+
   const fetchReviews = useCallback(async () => {
+    const request = ++requestRef.current;
     setLoading(true);
     setError(null); // A1-5: 재시도 시 이전 error 깨끗이 reset
     try {
@@ -80,6 +84,7 @@ export default function AdminReviews() {
         const serverMsg = typeof body?.error === 'string' ? body.error : res.statusText;
         throw new Error(`HTTP ${res.status}: ${serverMsg}`);
       }
+      if (request !== requestRef.current) return;
       const reviewList = body?.data?.reviews;
       // A1-5: array 가 아니면 명시적 error — undefined → [] silent fallback 차단.
       // (0건은 빈 배열로 정상 도달한다 = "신고 없음" 화면, 실패와 구분됨)
@@ -88,6 +93,7 @@ export default function AdminReviews() {
       }
       setReviews(reviewList as ReportedReview[]);
     } catch (err) {
+      if (request !== requestRef.current) return;
       // A1-5: catch (err) — error 변수 잡고 console.error + setError.
       // Before: catch {} → console 에 아무것도 안 찍히고 UI 알림 없음.
       const msg = err instanceof Error ? err.message : 'unknown error';
@@ -95,7 +101,7 @@ export default function AdminReviews() {
       setError(msg);
       setReviews([]);
     } finally {
-      setLoading(false);
+      if (request === requestRef.current) setLoading(false);
     }
   }, [filter]);
 
@@ -107,7 +113,20 @@ export default function AdminReviews() {
     void fetchReviews();
   }, [fetchReviews]);
 
-  const handleModerate = async (reviewId: string, decision: 'keep' | 'hide' | 'delete') => {
+  const changeFilter = (next: typeof filter) => {
+    if (next === filter) return;
+    filterRef.current = next;
+    setReviews([]); // 앞 탭의 후기가 새 탭 이름 아래에 남지 않게 한다
+    setLoading(true);
+    setFilter(next);
+  };
+
+  const handleModerate = async (review: ReportedReview, decision: 'keep' | 'hide' | 'delete') => {
+    const reviewId = review.id;
+    // 삭제는 서버에서 문서를 지우므로 되돌릴 수 없다 — 손가락이 스친 것과 구분한다.
+    if (decision === 'delete' && !window.confirm(tr.confirmDelete
+      .replace('{name}', () => review.authorName || tr.unknown)
+      .replace('{text}', () => (review.text || '').slice(0, 60)))) return;
     setActionLoading(reviewId);
     try {
       // PR #418 IDOR fix: Authorization Bearer — server uses verifyAdminToken.
@@ -120,9 +139,17 @@ export default function AdminReviews() {
           decision,
         }),
       });
-      const data = await res.json();
-      if (data.success) {
-        setReviews(prev => prev.filter(r => r.id !== reviewId));
+      const data = await res.json().catch(() => null);
+      // 서버 규격은 { ok: true, data } 다. 예전에는 없는 값(data.success)을 봐서,
+      // 서버에서는 처리됐는데 화면은 그대로이고 실패해도 아무 말이 없었다.
+      if (!res.ok || !data?.ok) {
+        showToast(ta.toasts.actionFailed);
+      } else {
+        const nextStatus = decision === 'keep' ? 'published' : 'hidden';
+        const staysInList = decision !== 'delete' && (filterRef.current === 'all' || filterRef.current === nextStatus);
+        setReviews(prev => staysInList
+          ? prev.map(r => (r.id === reviewId ? { ...r, status: nextStatus } : r))
+          : prev.filter(r => r.id !== reviewId));
         const statusLabel =
           decision === 'keep'
             ? ta.statusLabels.kept
@@ -162,29 +189,8 @@ export default function AdminReviews() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0a0b14] text-white">
-      {/* Header */}
-      <header className="sticky top-0 z-40 bg-[#0a0b14]/90 backdrop-blur-xl border-b border-white/5">
-        <div className="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <button onClick={() => navigate('/admin')} className="p-2 rounded-lg hover:bg-white/5 transition-colors">
-              <ArrowLeft size={18} className="text-white/50" />
-            </button>
-            <Shield size={20} className="text-[#7C5CFC]" />
-            <h1 className="text-lg font-bold">{tr.title}</h1>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={fetchReviews}
-              className="p-2 rounded-lg hover:bg-white/5 transition-colors"
-              title={tr.refresh}
-            >
-              <RefreshCw size={16} className={`text-white/50 ${loading ? 'animate-spin' : ''}`} />
-            </button>
-            <span className="text-white/55 text-xs">{tr.itemCount.replace('{n}', String(reviews.length))}</span>
-          </div>
-        </div>
-      </header>
+    <div className="min-h-screen bg-[#111318] pb-6 text-slate-100">
+      <AdminPageHeader title={tr.title} detail={tr.itemCount.replace('{n}', String(reviews.length))} onRefresh={fetchReviews} refreshing={loading} />
 
       {/* Filters */}
       <div className="max-w-5xl mx-auto px-4 py-4">
@@ -192,8 +198,8 @@ export default function AdminReviews() {
           {(['reported', 'hidden', 'all'] as const).map(f => (
             <button
               key={f}
-              onClick={() => setFilter(f)}
-              className={`px-4 py-2 rounded-xl text-xs font-medium transition-all ${
+              onClick={() => changeFilter(f)}
+              className={`min-h-[44px] px-4 rounded-xl text-[13px] font-semibold transition-all ${
                 filter === f
                   ? 'bg-[#7C5CFC] text-white'
                   : 'bg-white/5 text-white/50 hover:bg-white/10'
@@ -216,7 +222,7 @@ export default function AdminReviews() {
             </div>
             <button
               onClick={fetchReviews}
-              className="shrink-0 px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-200 text-xs font-medium transition-colors"
+              className="shrink-0 px-3 min-h-[44px] rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-200 text-xs font-medium transition-colors"
             >
               다시 시도
             </button>
@@ -262,7 +268,7 @@ export default function AdminReviews() {
                             <Star key={i} size={10} className={i < review.rating ? 'text-[#FFD700] fill-[#FFD700]' : 'text-white/10'} />
                           ))}
                         </div>
-                        <span className="text-white/55 text-[10px]">
+                        <span className="text-white/55 text-xs">
                           {new Date(review.createdAt).toLocaleDateString()}
                         </span>
                       </div>
@@ -270,7 +276,7 @@ export default function AdminReviews() {
                   </div>
 
                   {/* Status badge */}
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                  <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
                     review.status === 'reported' ? 'bg-red-500/20 text-red-400' :
                     review.status === 'hidden' ? 'bg-yellow-500/20 text-yellow-400' :
                     'bg-green-500/20 text-green-400'
@@ -281,7 +287,7 @@ export default function AdminReviews() {
 
                 {/* Content */}
                 {review.text && (
-                  <p className="text-white/70 text-sm mb-3 leading-relaxed">{review.text}</p>
+                  <p className="text-white/70 text-sm mb-3 leading-relaxed break-words">{review.text}</p>
                 )}
 
                 {/* Photos */}
@@ -293,8 +299,8 @@ export default function AdminReviews() {
                   </div>
                 )}
 
-                {/* Report info */}
-                <div className="bg-red-500/[0.05] border border-red-500/10 rounded-xl p-3 mb-4">
+                {/* Report info — 신고된 적 없는 후기에는 그리지 않는다("전체" 탭에서 모두 신고된 것처럼 보였다) */}
+                {(review.status === 'reported' || !!review.reports?.length || !!review.reportReason) && <div className="bg-red-500/[0.05] border border-red-500/10 rounded-xl p-3 mb-4">
                   <div className="flex items-center gap-2 mb-1">
                     <AlertTriangle size={12} className="text-red-400" />
                     <span className="text-red-400 text-xs font-medium">{tr.reportDetails}</span>
@@ -312,10 +318,10 @@ export default function AdminReviews() {
                       {review.reportReason || tr.noReason} — {tr.byReporter.replace('{name}', review.reportedBy || tr.unknown)}
                     </p>
                   )}
-                </div>
+                </div>}
 
                 {/* Meta */}
-                <div className="flex items-center gap-4 mb-4 text-white/55 text-[10px]">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-4 text-white/55 text-xs">
                   <span>{tr.metaType.replace('{type}', review.targetType)}</span>
                   <span>{tr.metaTarget.replace('{id}', review.targetId.slice(0, 12))}</span>
                   <span>{tr.metaAuthor.replace('{id}', review.authorUid.slice(0, 12))}</span>
@@ -333,24 +339,24 @@ export default function AdminReviews() {
 
                 {/* Actions */}
                 <div className="flex gap-2">
-                  <button
-                    onClick={() => handleModerate(review.id, 'keep')}
+                  {review.status !== 'published' && <button
+                    onClick={() => handleModerate(review, 'keep')}
                     disabled={actionLoading === review.id}
-                    className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-green-500/10 text-green-400 text-xs font-medium hover:bg-green-500/20 transition-colors disabled:opacity-50"
+                    className="flex-1 flex items-center justify-center gap-2 min-h-[44px] rounded-xl bg-green-500/10 text-green-400 text-xs font-medium hover:bg-green-500/20 transition-colors disabled:opacity-50"
                   >
-                    <CheckCircle size={14} /> {tr.actions.keep}
-                  </button>
-                  <button
-                    onClick={() => handleModerate(review.id, 'hide')}
+                    <CheckCircle size={14} /> {review.status === 'hidden' ? tr.actions.restore : tr.actions.keep}
+                  </button>}
+                  {review.status !== 'hidden' && <button
+                    onClick={() => handleModerate(review, 'hide')}
                     disabled={actionLoading === review.id}
-                    className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-yellow-500/10 text-yellow-400 text-xs font-medium hover:bg-yellow-500/20 transition-colors disabled:opacity-50"
+                    className="flex-1 flex items-center justify-center gap-2 min-h-[44px] rounded-xl bg-yellow-500/10 text-yellow-400 text-xs font-medium hover:bg-yellow-500/20 transition-colors disabled:opacity-50"
                   >
                     <EyeOff size={14} /> {tr.actions.hide}
-                  </button>
+                  </button>}
                   <button
-                    onClick={() => handleModerate(review.id, 'delete')}
+                    onClick={() => handleModerate(review, 'delete')}
                     disabled={actionLoading === review.id}
-                    className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-red-500/10 text-red-400 text-xs font-medium hover:bg-red-500/20 transition-colors disabled:opacity-50"
+                    className="flex-1 flex items-center justify-center gap-2 min-h-[44px] rounded-xl bg-red-500/10 text-red-400 text-xs font-medium hover:bg-red-500/20 transition-colors disabled:opacity-50"
                   >
                     <Trash2 size={14} /> {tr.actions.delete}
                   </button>

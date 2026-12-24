@@ -24,9 +24,10 @@
 import type { Translations } from '@/i18n';
 import { getToursByRegion, GLOBAL_INCLUDED, GLOBAL_EXCLUDED } from '@/data/tours';
 import type { Tour } from '@/data/tours';
-import { REGION_TOUR_SOURCE, MULTICITY_REGIONS } from '@/components/region/regionTourSource';
+import { REGION_TOUR_SOURCE } from '@/components/region/regionTourSource';
 import { CITY_CHIPS } from '@/components/WizardForm/data';
 import { TOUR_CUTOFF_HOURS } from '@/lib/bookingCutoff';
+import { isSharedTour } from '@/lib/sharedTour';
 import { formatAiPlannerUsd } from '@/lib/aiPlannerPrice';
 import { useJsonLd } from '@/hooks/useJsonLd';
 import { buildFaqJsonLd } from '@/lib/jsonLd';
@@ -37,6 +38,17 @@ type Lang = 'ko' | 'en' | 'ja' | 'zh';
 
 function pickLang(language: string | null | undefined): Lang {
   return language === 'ko' || language === 'ja' || language === 'zh' ? language : 'en';
+}
+
+/** 이 지역에 다른 손님과 같이 타는 투어가 있으면 '전용 차량' 옆에 그 투어 이름과 함께 밝힌다 — 상품 상세의 차량 안내와 같은 말. */
+const SHARED_CAR_NOTE: Record<Lang, (titles: string) => string> = {
+  ko: (titles) => ` (${titles}: 다른 손님과 함께 타는 차량)`,
+  en: (titles) => ` (${titles}: van shared with other guests)`,
+  ja: (titles) => `（${titles}：ほかのお客様と乗り合い）`,
+  zh: (titles) => `（${titles}：与其他客人同乘）`,
+};
+function includedText(lang: Lang, sharedTitles: string): string {
+  return GLOBAL_INCLUDED.map((h) => h.text[lang] + (sharedTitles && h.icon === 'Car' ? SHARED_CAR_NOTE[lang](sharedTitles) : '')).join(' · ');
 }
 
 /** 투어 1건을 한 줄로. 값은 전부 상품 데이터에서 온다. */
@@ -95,6 +107,8 @@ type Vars = {
   plannerCovered: boolean;
   plannerPrice: string;
   cutoffHours: number;
+  /** 같이 타는 투어 이름(없으면 빈 글). */
+  sharedTitles: string;
 };
 
 const COPY: Record<Lang, {
@@ -150,12 +164,12 @@ const COPY: Record<Lang, {
     includedLabel: '포함',
     excludedLabel: '불포함',
     faqTitle: '자주 묻는 질문',
-    faq: ({ region, tourCount, tourTitles, plannerCovered, plannerPrice, cutoffHours }) => {
+    faq: ({ region, tourCount, tourTitles, plannerCovered, plannerPrice, cutoffHours, sharedTitles }) => {
       const rows: Array<[string, string]> = [];
       rows.push([
         `${region} 투어는 어떤 게 있나요?`,
         tourCount > 0
-          ? `${tourCount}건입니다 — ${tourTitles}. 전용 차량과 기사가 포함되고, 기사는 영어로 안내합니다.`
+          ? `${tourCount}건입니다 — ${tourTitles}. 차량과 기사가 포함되고, 기사는 영어로 안내합니다.`
           : `정해진 투어 상품은 아직 없습니다. 전세 차량으로 방문하실 수 있고, 가고 싶은 곳을 알려 주시면 코스와 견적을 만들어 드립니다.`,
       ]);
       rows.push([
@@ -172,7 +186,7 @@ const COPY: Record<Lang, {
       ]);
       rows.push([
         '요금에 무엇이 포함되나요?',
-        `${GLOBAL_INCLUDED.map((h) => h.text.ko).join(' · ')} 가 포함됩니다. ${GLOBAL_EXCLUDED.map((h) => h.text.ko).join(' · ')} 는 포함되지 않습니다.`,
+        `${includedText('ko', sharedTitles)} 가 포함됩니다. ${GLOBAL_EXCLUDED.map((h) => h.text.ko).join(' · ')} 는 포함되지 않습니다.`,
       ]);
       rows.push([
         plannerCovered ? `${region} 일정을 직접 짜고 싶으면?` : `${withEulReul(region)} 자동 일정으로 짤 수 있나요?`,
@@ -201,7 +215,7 @@ const COPY: Record<Lang, {
     waysTitle: 'Ways to visit with CocoTrip',
     ways: ({ region, tourCount, tourTitles, plannerCovered, plannerPrice }) => [
       tourCount > 0
-        ? `Set tour — ${tourTitles}. Check the product page for the actual stops, pickup and return point. A private vehicle and driver are included.`
+        ? `Set tour — ${tourTitles}. Check the product page for the actual stops, pickup and return point. A vehicle and driver are included.`
         : `Private charter — ${region} has no set tour product yet, so you hire the vehicle and driver by the hour and go where you want.`,
       ...(tourCount > 0 ? ['Private charter — you decide the route and hire only the vehicle and driver. Airport pickups, full-day charters and multi-day trips are all available.'] : []),
       plannerCovered
@@ -215,12 +229,12 @@ const COPY: Record<Lang, {
     includedLabel: 'Included',
     excludedLabel: 'Not included',
     faqTitle: 'Frequently asked questions',
-    faq: ({ region, tourCount, tourTitles, plannerCovered, plannerPrice, cutoffHours }) => {
+    faq: ({ region, tourCount, tourTitles, plannerCovered, plannerPrice, cutoffHours, sharedTitles }) => {
       const rows: Array<[string, string]> = [];
       rows.push([
         `What tours are available in ${region}?`,
         tourCount > 0
-          ? `${tourCount} — ${tourTitles}. Each includes a private vehicle and driver, and the driver guides in English.`
+          ? `${tourCount} — ${tourTitles}. Each includes a vehicle and driver, and the driver guides in English.`
           : `None as a set product yet. You can visit by private charter — tell us where you want to go and we will build the route and quote it.`,
       ]);
       rows.push([
@@ -237,7 +251,7 @@ const COPY: Record<Lang, {
       ]);
       rows.push([
         'What does the price include?',
-        `${GLOBAL_INCLUDED.map((h) => h.text.en).join(' · ')} are included. ${GLOBAL_EXCLUDED.map((h) => h.text.en).join(' · ')} are not.`,
+        `${includedText('en', sharedTitles)} are included. ${GLOBAL_EXCLUDED.map((h) => h.text.en).join(' · ')} are not.`,
       ]);
       rows.push([
         plannerCovered ? `What if I want to plan ${region} myself?` : `Can the trip planner cover ${region}?`,
@@ -266,7 +280,7 @@ const COPY: Record<Lang, {
     waysTitle: 'ココトリップでの行き方',
     ways: ({ region, tourCount, tourTitles, plannerCovered, plannerPrice }) => [
       tourCount > 0
-        ? `既定ツアー — ${tourTitles}。実際の訪問先、送迎・帰着場所は商品詳細でご確認ください。専用車両とドライバーが含まれます。`
+        ? `既定ツアー — ${tourTitles}。実際の訪問先、送迎・帰着場所は商品詳細でご確認ください。車両とドライバーが含まれます。`
         : `貸切チャーター — ${region} はまだ既定のツアー商品がないため、車両とドライバーを時間単位で借りてご希望の場所へ向かいます。`,
       ...(tourCount > 0 ? ['貸切チャーター — 行程はお客様が決め、車両とドライバーだけを借ります。空港送迎、1日貸切、複数日の長距離すべて対応します。'] : []),
       plannerCovered
@@ -280,12 +294,12 @@ const COPY: Record<Lang, {
     includedLabel: '含まれる',
     excludedLabel: '含まれない',
     faqTitle: 'よくある質問',
-    faq: ({ region, tourCount, tourTitles, plannerCovered, plannerPrice, cutoffHours }) => {
+    faq: ({ region, tourCount, tourTitles, plannerCovered, plannerPrice, cutoffHours, sharedTitles }) => {
       const rows: Array<[string, string]> = [];
       rows.push([
         `${region} のツアーにはどんなものがありますか？`,
         tourCount > 0
-          ? `${tourCount} 件です — ${tourTitles}。専用車両とドライバーが含まれ、ドライバーは英語でご案内します。`
+          ? `${tourCount} 件です — ${tourTitles}。車両とドライバーが含まれ、ドライバーは英語でご案内します。`
           : `既定のツアー商品はまだありません。貸切チャーターで訪問でき、行きたい場所をお知らせいただければコースとお見積りをご用意します。`,
       ]);
       rows.push([
@@ -302,7 +316,7 @@ const COPY: Record<Lang, {
       ]);
       rows.push([
         '料金には何が含まれますか？',
-        `${GLOBAL_INCLUDED.map((h) => h.text.ja).join(' · ')} が含まれます。${GLOBAL_EXCLUDED.map((h) => h.text.ja).join(' · ')} は含まれません。`,
+        `${includedText('ja', sharedTitles)} が含まれます。${GLOBAL_EXCLUDED.map((h) => h.text.ja).join(' · ')} は含まれません。`,
       ]);
       rows.push([
         plannerCovered ? `${region} の旅程を自分で組みたい場合は？` : `${region} を自動旅程で作れますか？`,
@@ -331,7 +345,7 @@ const COPY: Record<Lang, {
     waysTitle: '用 CocoTrip 前往的方式',
     ways: ({ region, tourCount, tourTitles, plannerCovered, plannerPrice }) => [
       tourCount > 0
-        ? `固定行程 — ${tourTitles}。请在产品详情中查看实际景点、接送与返程地点，含专属车辆和司机。`
+        ? `固定行程 — ${tourTitles}。请在产品详情中查看实际景点、接送与返程地点，含车辆和司机。`
         : `包车 — ${region} 目前还没有固定行程产品，可按小时租用车辆和司机，去你想去的地方。`,
       ...(tourCount > 0 ? ['包车 — 行程由你决定，只租车辆和司机。机场接送、整日包车、多日长途都可以。'] : []),
       plannerCovered
@@ -345,12 +359,12 @@ const COPY: Record<Lang, {
     includedLabel: '包含',
     excludedLabel: '不包含',
     faqTitle: '常见问题',
-    faq: ({ region, tourCount, tourTitles, plannerCovered, plannerPrice, cutoffHours }) => {
+    faq: ({ region, tourCount, tourTitles, plannerCovered, plannerPrice, cutoffHours, sharedTitles }) => {
       const rows: Array<[string, string]> = [];
       rows.push([
         `${region} 有哪些行程？`,
         tourCount > 0
-          ? `${tourCount} 个 — ${tourTitles}。均含专属车辆和司机，司机用英语讲解。`
+          ? `${tourCount} 个 — ${tourTitles}。均含车辆和司机，司机用英语讲解。`
           : `暂时没有固定行程产品。你可以包车前往，告诉我们想去的地方，我们会安排路线并报价。`,
       ]);
       rows.push([
@@ -367,7 +381,7 @@ const COPY: Record<Lang, {
       ]);
       rows.push([
         '费用包含哪些？',
-        `包含 ${GLOBAL_INCLUDED.map((h) => h.text.zh).join(' · ')}。不包含 ${GLOBAL_EXCLUDED.map((h) => h.text.zh).join(' · ')}。`,
+        `包含 ${includedText('zh', sharedTitles)}。不包含 ${GLOBAL_EXCLUDED.map((h) => h.text.zh).join(' · ')}。`,
       ]);
       rows.push([
         plannerCovered ? `想自己安排 ${region} 的行程怎么办？` : `行程规划能覆盖 ${region} 吗？`,
@@ -397,9 +411,7 @@ export function RegionSeoInfo({
   // 투어 목록은 상품 데이터에서 뽑는다. 여기에 상품명을 손으로 적으면 상품이 바뀔 때
   // 이 페이지만 없는 투어를 광고한다.
   const source = REGION_TOUR_SOURCE[regionId] || null;
-  const regionTours = source ? getToursByRegion(source) : [];
-  const multicityTours = MULTICITY_REGIONS.has(regionId) ? getToursByRegion('Multi-City') : [];
-  const tours = [...regionTours, ...multicityTours];
+  const tours = source ? getToursByRegion(source) : [];
   const decisionGuide = getRegionDecisionGuide(regionId);
   const allTours = decisionGuide ? getToursByRegion('All') : [];
   const decisionFlow = decisionGuide?.flow;
@@ -422,6 +434,7 @@ export function RegionSeoInfo({
     plannerCovered,
     plannerPrice: formatAiPlannerUsd(),
     cutoffHours: TOUR_CUTOFF_HOURS,
+    sharedTitles: tours.filter(isSharedTour).map((tour) => tour.title[lang]).join(' · '),
   };
 
   // FAQ 마크업은 **아래 렌더가 쓰는 바로 그 배열**에서 만든다. 문구를 따로 적어두면
@@ -575,7 +588,7 @@ export function RegionSeoInfo({
           <p>
             <span className="font-semibold text-white/90">{c.includedLabel}</span>
             {' — '}
-            {GLOBAL_INCLUDED.map((h) => h.text[lang]).join(' · ')}
+            {includedText(lang, vars.sharedTitles)}
           </p>
           <p className="mt-1.5">
             <span className="font-semibold text-white/90">{c.excludedLabel}</span>

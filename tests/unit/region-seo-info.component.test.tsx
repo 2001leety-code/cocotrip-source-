@@ -8,7 +8,7 @@ import React from 'react';
 import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/react';
 import { RegionSeoInfo } from '../../src/components/region/RegionSeoInfo';
-import { REGION_TOUR_SOURCE, MULTICITY_REGIONS } from '../../src/components/region/regionTourSource';
+import { REGION_TOUR_SOURCE } from '../../src/components/region/regionTourSource';
 import { INDEXABLE_ROUTES } from '../../src/lib/seoRoutes';
 import { getToursByRegion } from '../../src/data/tours';
 import { CITY_CHIPS } from '../../src/components/WizardForm/data';
@@ -256,15 +256,6 @@ describe('RegionSeoInfo — 색인 거부를 막는 본문', () => {
     }
   });
 
-  it('멀티시티로 표시하는 지역은 멀티시티 상품이 실제로 들르는 곳이다', () => {
-    const multicity = getToursByRegion('Multi-City');
-    expect(multicity.length).toBeGreaterThan(0);
-    const title = multicity.map((t) => t.title.en.toLowerCase()).join(' ');
-    for (const id of MULTICITY_REGIONS) {
-      expect(title.includes(id), `멀티시티 상품명에 ${id} 없음 — 안 들르는 도시를 광고 중`).toBe(true);
-    }
-  });
-
   it('지역 9개 전부 본문이 1,500자 이상 나온다', () => {
     for (const id of REGION_IDS) {
       const text = textOf(id);
@@ -283,7 +274,7 @@ describe('RegionSeoInfo — 색인 거부를 막는 본문', () => {
   });
 
   it('투어 상품이 없는 지역은 투어가 있다고 쓰지 않는다', () => {
-    const noTourIds = REGION_IDS.filter((id) => !REGION_TOUR_SOURCE[id] && !MULTICITY_REGIONS.has(id));
+    const noTourIds = REGION_IDS.filter((id) => !REGION_TOUR_SOURCE[id]);
     expect(noTourIds.length, '투어 없는 지역이 하나도 없다면 이 검사는 무의미하다').toBeGreaterThan(0);
     for (const id of noTourIds) {
       const text = textOf(id);
@@ -345,5 +336,19 @@ describe('RegionSeoInfo — 색인 거부를 막는 본문', () => {
       expect(text, `질문이 화면에 없다: ${entry.name}`).toContain(entry.name);
       expect(text, `답이 화면에 없다: ${entry.name}`).toContain(entry.acceptedAnswer?.text || '');
     }
+  });
+});
+
+describe('같이 타는 투어가 있는 지역의 차량 안내', () => {
+  const words = { ko: '다른 손님과 함께 타는 차량', en: 'van shared with other guests', ja: 'ほかのお客様と乗り合い', zh: '与其他客人同乘' };
+  it.each(Object.entries(words))('서울은 포함 사항·질문·검색용 답 모두 나이트투어가 함께 타는 차량임을 밝힌다(%s)', (lang, word) => {
+    const night = getToursByRegion('Seoul').find((t) => t.id === 'tour-seoul-night')!;
+    const text = textOf('seoul', lang);
+    expect(text.split(`${night.title[lang as 'ko']}`).length).toBeGreaterThan(2);
+    expect(text.split(word).length - 1).toBeGreaterThanOrEqual(2);
+    expect(document.querySelector('script[type="application/ld+json"]')?.textContent || document.head.textContent).toContain(word);
+  });
+  it('같이 타는 투어가 없는 부산에는 그 말이 없다', () => {
+    expect(textOf('busan', 'en')).not.toContain(words.en);
   });
 });

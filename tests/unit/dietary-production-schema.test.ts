@@ -47,7 +47,8 @@ describe('shapeRequest — 식이제한 payload 손상 throw (CLAUDE.md J silent
   it('정상 배열(canonical dietaryRestrictions) → 통과', () => {
     const r = shapeRequest({ ...base, dietPrefs: ['Halal'], dietaryRestrictions: ['Vegan'] }, 'a@b.com');
     expect(r.dietPrefs).toEqual(['Halal']);
-    expect(r.dietaryRestrictions).toEqual(['Vegan']);
+    // 2026-12-23: 취향 칸으로 온 식이도 정식 칸에 모은다(어느 칸만 읽어도 제한이 빠지지 않게).
+    expect(r.dietaryRestrictions).toEqual(['Vegan', 'Halal']);
   });
   it('키 부재(미선택) → 빈배열 (정상, 현행 유지)', () => {
     const r = shapeRequest({ ...base }, 'a@b.com');

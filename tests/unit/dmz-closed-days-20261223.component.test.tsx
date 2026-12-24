@@ -9,6 +9,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { HOLIDAYS_THROUGH, PUBLIC_HOLIDAYS, accessNote, closedDayNote, isClosedDay } from '../../api/_shared/closed-days.js';
+import { composeChatReply, loadChatEntries } from '../../api/_shared/support-chat.js';
 import { checkAvailability, REASON_LABELS } from '../../src/data/tour-availability';
 import { TOURS } from '../../src/data/tours';
 import { Step5DateOptions } from '../../src/components/charter/Step5DateOptions';
@@ -111,21 +112,21 @@ describe('서버', () => {
   it.each([['2026-12-28'], ['2027-01-01']])('%s DMZ 주문은 PayPal 주문을 만들기 전에 거절한다', async (iso) => {
     for (const body of [order(iso), order('', { bookingDate: iso })]) {
       const out = await post(createPaypalOrder, body);
-      expect(out).toMatchObject({ status: 410, body: { ok: false, code: 'DATE_UNAVAILABLE' } });
+      expect(out).toMatchObject({ status: 410, body: { ok: false, code: 'DATE_CLOSED' } });
     }
     expect(global.fetch).not.toHaveBeenCalled();
     expect(state.snapshots).toBe(0);
   });
   it('여는 날과 다른 투어는 이 검사에 걸리지 않는다', async () => {
     for (const body of [order('2026-12-29'), order('2026-12-28', { productType: 'charter_seoul_city' })]) {
-      expect((await post(createPaypalOrder, body)).body.code).not.toBe('DATE_UNAVAILABLE');
+      expect((await post(createPaypalOrder, body)).body.code).not.toBe('DATE_CLOSED');
     }
   });
   it('장바구니도 같은 표로 거절하고 어느 항목인지 알려 준다', async () => {
     vi.stubEnv('FEATURE_CART', 'true');
     const item = (productType: string, dateStart: string) => ({ booking: { productType, passengers: 2, durationDays: 1, vehicle: 'staria', dateStart, pickupTime: '09:00' } });
     const out = await post(createCartOrder, { items: [item('charter_seoul_city', '2026-12-28'), item('charter_dmz', '2026-12-28')] });
-    expect(out).toMatchObject({ status: 410, body: { code: 'DATE_UNAVAILABLE', itemIndex: 1 } });
+    expect(out).toMatchObject({ status: 410, body: { code: 'DATE_CLOSED', itemIndex: 1 } });
     expect(global.fetch).not.toHaveBeenCalled();
   });
 });
@@ -198,11 +199,15 @@ describe('DMZ 파주 새 코스: 임진각, 곤돌라, 오두산, 점심, 아울
     }
   });
   it('챗봇도 날씨로 멈춘 날의 환불을 스스로 정하지 않고 사람에게 넘긴다 (상담 규칙 CXL-1 과 같게)', () => {
-    const chat = readFileSync('api/chat.js', 'utf8');
-    const refund = chat.slice(chat.indexOf('CANCELLATION & REFUND'), chat.indexOf('VEHICLES & DRIVERS'));
-    expect(refund).toMatch(/EXCEPTION: when the reason is the weather[^\n]*Peace Gondola[^\n]*\[ESCALATE\]/);
-    expect(chat).toContain('A cancellation, refund or date change because of the weather');
-    expect(chat).toContain('foreign visitors: their passport; Korean nationals: their ID card');
+    // 챗봇은 매뉴얼로만 답한다(2026-12-23): 취소·환불은 언제나 담당자에게 알리고, 규칙에는 날씨 예외가 함께 나간다.
+    const entries = loadChatEntries();
+    const ask = 'The Peace Gondola stopped because of strong wind. Can I get a refund for the DMZ tour?';
+    for (const picked of ['CXL-1', 'TOUR-9', 'TOUR-9,CXL-2', 'none']) {
+      const answer = composeChatReply({ raw: `CHECK | status=answer | lang=en | entries=${picked}`, entries, customerText: ask });
+      expect(answer.escalate, picked).toBe(true);
+      expect(answer.reply, picked).toMatch(/weather[^\n]*(?:our team|we)[^\n]*/i);
+    }
+    expect(entries.find((item) => item.id === 'TOUR-10')?.en).toContain('Korean nationals need their ID card');
     const manual = readFileSync('api/_shared/support-manual.js', 'utf8') + readFileSync('api/_shared/support-manual-ja-zh.js', 'utf8');
     for (const word of ['외국인은 여권을, 한국 국적이신 분은 신분증을', 'Korean nationals need their ID card', '韓国籍の方は身分証', '韩国籍游客请携带身份证']) expect(manual).toContain(word);
   });

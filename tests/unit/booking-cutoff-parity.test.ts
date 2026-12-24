@@ -35,8 +35,9 @@ const VEHICLE_PRODUCTS = [
   'charter_custom_estimate', 'kpop_shuttle_oneway', 'kpop_shuttle_roundtrip',
 ];
 const TOUR_PRODUCTS = [
-  'charter_seoul_city', 'charter_seoul_suburb', 'charter_dmz', 'charter_gangwon',
-  'charter_ski', 'charter_gyeongju', 'charter_busan',
+  'charter_seoul_city', 'charter_seoul_suburb', 'charter_dmz', 'charter_gyeongju',
+  'charter_danyang', 'charter_chuncheon', 'charter_sokcho', 'charter_gangneung', 'charter_yongpyong',
+  'charter_high1', 'charter_vivaldi', 'charter_gyeongju_seoul', 'charter_jeonju', 'charter_busan',
   'charter-seoul-city',            // 하이픈 표기
   'tour-seoul-city',               // 투어 카탈로그 id 가 그대로 흘러온 경우
 ];

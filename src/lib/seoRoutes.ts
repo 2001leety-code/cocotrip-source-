@@ -49,6 +49,8 @@ export const INDEXABLE_ROUTES: readonly string[] = [
   // 자체 마진 상품 — 공개 라우트다(로그인 없이 6단계 견적까지 진행 가능).
   '/charter',
   // 투어 상세 (src/data/tours.ts 의 slug — 잠금 테스트가 누락을 잡는다)
+  // 올인원 패스 — tours.ts 가 아니라 src/data/allInOnePass.ts 의 상품
+  '/tours/all-in-one-pass',
   '/tours/seoul-city-full-day',
   '/tours/seoul-night-tour',
   '/tours/danyang-day-tour',
@@ -57,7 +59,10 @@ export const INDEXABLE_ROUTES: readonly string[] = [
   '/tours/nami-island-chuncheon',
   '/tours/gyeongju-day-tour',
   '/tours/busan-day-tour',
-  '/tours/korea-multicity-3d2n',
+  '/tours/seoraksan-sokcho-day-tour',
+  '/tours/gyeongju-day-tour-from-busan',
+  '/tours/suwon-folk-village-day-tour',
+  '/tours/winter-snow-starlight-garden-tour',
   // 지역 (src/sections/Regions.tsx 의 id)
   '/region/seoul',
   '/region/chuncheon',

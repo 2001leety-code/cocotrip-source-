@@ -169,14 +169,14 @@ describe('🔴 createPaypalOrder — 스냅샷 실패 = fail-closed', () => {
   });
 });
 
-// 운영자 승인: 야간 20% 는 차량 요금(₩124,800)에만 붙고 옵션(가이드·피켓·카시트)에는 안 붙는다.
+// 운영자 승인: 야간 20% 는 차량 요금(₩131,000)에만 붙고 옵션(가이드·피켓·카시트)에는 안 붙는다.
 describe('createPaypalOrder — 야간할증은 차량 요금에만 (airport_seoul_central staria_9)', () => {
   const ALL = { licensedGuide: true, airportPicket: true, childSeat: true };
   it.each([
-    ['17:59', { childSeat: true }, 144_800, '107.00'],
-    ['18:00', { childSeat: true }, 169_760, '126.00'],
-    ['17:59', ALL, 464_800, '344.00'],
-    ['18:00', ALL, 489_760, '363.00'],
+    ['17:59', { childSeat: true }, 151_000, '112.00'],
+    ['18:00', { childSeat: true }, 177_200, '131.00'],
+    ['17:59', ALL, 471_000, '349.00'],
+    ['18:00', ALL, 497_200, '368.00'],
   ])('pickup %s %o → expectedKRW %i / $%s, PayPal 금액 = 스냅샷', async (pickupTime, options, krw, usd) => {
     const out = await callHandler({ method: 'POST', headers: {}, body: {
       productType: 'airport_seoul_central', vehicle: 'staria_9', passengers: 2, dateStart: FUTURE_START, pickupTime, options } });

@@ -51,6 +51,14 @@ beforeEach(() => {
 });
 
 describe('captureCartOrder — parent + every stable child + each intent commit together', () => {
+  // 2026-12-23: a guest finds the free charter plan by the payer's e-mail; PayPal may answer with capitals.
+  it('keeps the payer e-mail as PayPal gave it, plus a lower-case copy for look-ups', async () => {
+    const body = completedOrder(ORDER, '150.00');
+    body.payer.email_address = 'Payer@Example.Invalid';
+    provider.push({ method: 'POST', reply: { status: 201, body } });
+    expect((await call({ orderID: ORDER })).status).toBe(200);
+    expect(db.rows.get(`carts/${ORDER}`)).toMatchObject({ payerEmail: 'Payer@Example.Invalid', payerMatchEmail: 'payer@example.invalid' });
+  });
   it('mandatory batch failure => 202 finalized:false and zero fan-out; replay persists all children atomically and dispatches each line once', async () => {
     provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '150.00') } });
     db.failNext('carts/'); db.failNext('carts/'); db.failNext('carts/');
@@ -206,5 +214,45 @@ describe('captureCartOrder — an old cart order that comes back after a later c
     expect(check.status).toBe(202);
     expect(provider.calls.map((c) => c.method)).toEqual(['POST', 'GET']);
     expect(db.rows.has(`bookings/${ORDER}__L0`)).toBe(false);
+  });
+});
+
+describe('captureCartOrder — the operator closed a day after the cart was made (day-blocks.js, 2026-12-23)', () => {
+  it('one closed day among the lines → nothing is charged and no line is booked', async () => {
+    db.rows.set('calendar_blocks/b1', { date: '2026-12-02' });
+    provider.push({ method: 'GET', reply: { status: 200, body: { id: ORDER, status: 'APPROVED' } } });
+    const out = await call({ orderID: ORDER });
+    expect(out.status).toBe(409);
+    expect(out.body).toMatchObject({ code: 'PAYMENT_NOT_CAPTURED', preCaptureCode: 'DATE_UNAVAILABLE' });
+    expect(provider.calls.map((x) => x.method)).toEqual(['GET']);
+    expect(db.rows.has(`bookings/${ORDER}__L0`)).toBe(false);
+    expect(db.rows.has(`bookings/${ORDER}__L1`)).toBe(false);
+  });
+  it('a first try without an answer is never charged again and never called unpaid, however long ago it was; a late charge is booked', async () => {
+    provider.push({ method: 'POST', throwName: 'TimeoutError' });
+    expect((await call({ orderID: ORDER })).status).toBe(202);
+    db.rows.set('calendar_blocks/b1', { date: '2026-12-02' });
+    const approved = () => provider.push({ method: 'GET', reply: { status: 200, body: { id: ORDER, status: 'APPROVED' } } });
+    approved();
+    expect((await call({ orderID: ORDER, reconcile: true })).status).toBe(202);
+    db.rows.set(LOCK, { ...db.rows.get(LOCK), capturePostedAtMs: Date.now() - 11 * 60_000 });
+    approved();
+    const later = await call({ orderID: ORDER, reconcile: true });
+    expect(later.status).toBe(202);
+    expect(later.body).toMatchObject({ code: 'PAYMENT_RECOVERY_PENDING', paymentStatus: 'CAPTURE_UNKNOWN' });
+    expect(db.rows.has(`bookings/${ORDER}__L0`)).toBe(false);
+    provider.push({ method: 'GET', reply: { status: 200, body: completedOrder(ORDER, '150.00') } });
+    expect((await call({ orderID: ORDER, reconcile: true })).status).toBe(200);
+    expect(provider.calls.map((x) => x.method)).toEqual(['POST', 'GET', 'GET', 'GET']);
+    expect(db.rows.get(`bookings/${ORDER}__L0`)).toMatchObject({ status: 'CONFIRMED' });
+  });
+  it('already charged: every line stays booked and the operator is told', async () => {
+    provider.push({ method: 'POST', throwName: 'TimeoutError' });
+    expect((await call({ orderID: ORDER })).status).toBe(202);
+    db.rows.set('calendar_blocks/b1', { date: '2026-12-02' });
+    provider.push({ method: 'GET', reply: { status: 200, body: completedOrder(ORDER, '150.00') } });
+    expect((await call({ orderID: ORDER, reconcile: true })).status).toBe(200);
+    expect(db.rows.get(`bookings/${ORDER}__L1`)).toMatchObject({ status: 'CONFIRMED' });
+    expect(effects.alert).toHaveBeenCalledWith(expect.objectContaining({ key: `day-blocked-after-capture-${ORDER}` }));
   });
 });

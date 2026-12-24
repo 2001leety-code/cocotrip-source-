@@ -29,6 +29,8 @@ import { TourStopList } from '@/components/tours/TourStopList';
 import { TourStopMap } from '@/components/tours/TourStopMap';
 import { TourRouteSummary } from '@/components/tours/TourRouteSummary';
 import { hasReliableEditorialTiming } from '@/lib/tourTiming';
+import { isSharedTour, pick, sharedTourBadge, sharedTourNotes } from '@/lib/sharedTour';
+import { GUEST_CAP } from '@/lib/passengerCap.js';
 import { TourBookingDialog } from '@/components/tours/TourBookingDialog';
 import { RefundPolicyModal } from '@/components/tours/RefundPolicyModal';
 import { TourCancellationSection } from '@/components/tours/TourCancellationSection';
@@ -100,7 +102,7 @@ const VEHICLE_KEY: Record<string, 'staria' | 'sprinter' | 'sprinterMid' | 'bus'>
 
 const VEHICLE_FALLBACK: Record<string, string> = {
   Staria:     'Staria (max 7 pax)',
-  Sprinter:   'Sprinter (max 10 pax)',
+  Sprinter:   `Sprinter (max ${GUEST_CAP.sprinter} pax)`,
   SprinterMid:'Sprinter Mid (max 7 pax)',
   Bus:        'Bus (max 30 pax)',
 };
@@ -117,8 +119,10 @@ export default function TourDetailPage() {
 
   // Phase 1 (2026-05-19): Firestore 우선 + 정적 폴백. tour 가 있으면 즉시 paint.
   const { tour, loading, error, source, retry } = useTour(slug);
-  const hotels = tour ? getRecommendedHotels(tour.region, 3) : [];
+  // 부산 출발 경주 투어의 손님은 부산에 묵는다 — 숙소도 부산으로(2026-12-23).
+  const hotels = tour ? getRecommendedHotels(tour.id === 'tour-gyeongju-busan' ? 'Busan' : tour.region, 3) : [];
   const relatedTours = tour ? getRelatedTours(tour, 2) : [];
+  const hasPhotos = !!tour && buildGallerySlides(tour.images, tour.photos).length > 0;
 
   // 별점 소스 우선순위: Google(키 있으면) > 내부 실후기 집계(published) > static.
   // 내부 published 리뷰 집계(count>0)면 그걸 fallback 으로 → 실 고객 별점이 배지에 반영.
@@ -303,7 +307,9 @@ export default function TourDetailPage() {
   // freeCancelBadge/instantConfirmBadge 는 각각 api/_refund-policy.js(24h 바이너리)와
   // api/capturePaypalOrder.js(캡처 성공 시 status=CONFIRMED 동기 기록)에 근거한다.
   const freeCancelBadge    = language === 'ko' ? '24시간 전까지 무료 취소' : language === 'ja' ? '24時間前まで無料キャンセル' : language === 'zh' ? '24小时前免费取消' : 'Free cancellation until 24h before';
-  const instantConfirmBadge = language === 'ko' ? '결제 즉시 예약 확정' : language === 'ja' ? '決済完了と同時に予約確定' : language === 'zh' ? '支付后立即确认预订' : 'Instant confirmation on payment';
+  // 같이 타는 투어는 최소 인원이 모여야 떠나므로 '즉시 확정' 대신 그 조건을 쓴다.
+  const instantConfirmBadge = isSharedTour(tour) ? pick(sharedTourBadge(tour.minPax!), language)
+    : language === 'ko' ? '결제 즉시 예약 확정' : language === 'ja' ? '決済完了と同時に予約確定' : language === 'zh' ? '支付后立即确认预订' : 'Instant confirmation on payment';
 
   // Sticky anchor 탭 — 이 투어에 실제로 렌더되는 섹션만 (빈 섹션은 탭에도 안 올린다).
   const sectionTabs: TourSectionTab[] = [
@@ -328,7 +334,8 @@ export default function TourDetailPage() {
             <span className="tour-detail-breadcrumb-current">{title}</span>
           </nav>
 
-          <div className="tour-detail-stage">
+          {/* 사진이 없는 투어(겨울 눈썰매)는 빈 상자 대신 제목부터 보여 준다 */}
+          {hasPhotos ? <div className="tour-detail-stage">
             <ImageGallery
               key={tour.slug}
               images={tour.images}
@@ -344,7 +351,7 @@ export default function TourDetailPage() {
                 <KoglPhotoCredit language={language} />
               </div>
             )}
-          </div>
+          </div> : <div className="h-6" aria-hidden />}
 
           <header className="tour-detail-masthead" data-testid="tour-detail-ready">
             <div className="tour-detail-masthead-copy">
@@ -411,6 +418,11 @@ export default function TourDetailPage() {
               <section id="overview" className="tour-detail-section">
                 <h2 className="ec-h2 tour-detail-section-heading">{overviewTitle}</h2>
                 <p className="ec-body ec-measure">{description}</p>
+                {isSharedTour(tour) && (
+                  <ul data-testid="tour-detail-shared-notes" className="ec-body ec-measure mt-4 list-disc space-y-1 pl-5">
+                    {sharedTourNotes(tour.minPax!).map((note) => <li key={note.en}>{pick(note, language)}</li>)}
+                  </ul>
+                )}
               </section>
 
               {tour.video_embed_url && (
@@ -420,7 +432,7 @@ export default function TourDetailPage() {
               )}
 
               <section id="included" className="tour-detail-section">
-                <IncludedExcluded language={language} includedExtra={tour.included} excludedExtra={tour.excluded} excludedExtraKeys={tour.durationDays === 1 ? ['tourDetail.airportPickup'] : []} />
+                <IncludedExcluded language={language} sharedVehicle={isSharedTour(tour)} includedExtra={tour.included} excludedExtra={tour.excluded} excludedExtraKeys={tour.durationDays === 1 ? ['tourDetail.airportPickup'] : []} />
               </section>
 
               <section id="itinerary" className="tour-detail-section">

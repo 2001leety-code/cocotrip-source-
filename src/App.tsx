@@ -125,6 +125,7 @@ function lazyRetry(importFn: () => Promise<{ default: React.ComponentType }>) {
 const PlanDetailPage = lazyRetry(() => import('@/pages/PlanDetailPage'));
 const SharedCoursePage = lazy(() => import('@/pages/SharedCoursePage')); // 코스 빌더 공유 수신 /s/:id (2026-07-04)
 const ToursPage = lazy(page('/tours', () => import('@/pages/ToursPage')));
+const AllInOnePassPage = lazy(page('/tours/all-in-one-pass', () => import('@/pages/AllInOnePassPage')));
 const TourDetailPage = lazy(page('/tours/:slug', () => import('@/pages/TourDetailPage')));
 // SNS 프로필의 "link in bio" 목적지. 링크는 API 로 못 바꾸니 바이오엔 이 경로만 고정한다.
 const LinksPage = lazy(() => import('@/pages/LinksPage'));
@@ -649,6 +650,9 @@ function AnimatedRoutes() {
             }
           />
           <Route path="/tours" element={<Suspense fallback={LEGACY_ROUTE_FALLBACK}><ToursPage /></Suspense>} />
+          <Route path="/tours/all-in-one-pass" element={<Suspense fallback={LEGACY_ROUTE_FALLBACK}><AllInOnePassPage /></Suspense>} />
+          {/* 2026-12-23 내린 3일 투어의 옛 주소. vercel.json 도 같은 곳으로 보낸다. */}
+          <Route path="/tours/korea-multicity-3d2n" element={<Navigate to="/charter" replace />} />
           <Route path="/tours/:slug" element={<Suspense fallback={LEGACY_ROUTE_FALLBACK}><TourDetailPage /></Suspense>} />
           {/* SNS 링크 허브. seoRoutes 목록에 없으므로 noindex — 검색 노출 대상이 아니다. */}
           <Route path="/links" element={<Suspense fallback={LEGACY_ROUTE_FALLBACK}><LinksPage /></Suspense>} />

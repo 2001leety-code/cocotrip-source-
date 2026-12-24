@@ -5,6 +5,7 @@ import type { TourStop, TourTransit, I18nString } from '@/data/tours';
 import type { Language } from '@/i18n';
 import { resolvePhotoUrl } from '@/lib/tours-firestore';
 import { isKoglType1Photo } from '@/lib/koglPhotos';
+import { formatFeeRange } from '@/lib/tourFeeRange';
 import { KoglPhotoCredit } from './KoglPhotoCredit';
 
 function txt(field: I18nString | undefined, lang: Language): string {
@@ -33,11 +34,11 @@ function transitLabel(t: TourTransit, lang: Language): string {
 //   'meal' = 밥 먹는 곳(이름에 점심), 'visit+meal' = 구경하는 곳인데 점심도 먹는다(설명에 점심 — 3일 투어 첫날 북촌·인사동).
 type MealStop = 'meal' | 'visit+meal' | null;
 function mealStop(stop: TourStop): MealStop {
-  if (/lunch|dakgalbi|hanjeongsik/i.test((stop.name && stop.name.en) || '')) return 'meal';
+  if (/lunch|dinner|dakgalbi|hanjeongsik/i.test((stop.name && stop.name.en) || '')) return 'meal';
   return /\blunch\b/i.test((stop.description && stop.description.en) || '') ? 'visit+meal' : null;
 }
 
-function entryFeeLabel(krw: number | undefined, lang: Language, meal: MealStop): string {
+function entryFeeLabel(krw: number | undefined, maxKrw: number | undefined, lang: Language, meal: MealStop): string {
   if (!krw || krw === 0) {
     if (meal === 'visit+meal') {
       return lang === 'ko' ? '입장 무료 · 식사비 별도' : lang === 'ja' ? '入場無料・食事代は別途' : lang === 'zh' ? '免费入场 · 餐费另付' : 'Free entry · meal paid separately';
@@ -47,7 +48,7 @@ function entryFeeLabel(krw: number | undefined, lang: Language, meal: MealStop):
     }
     return lang === 'ko' ? '무료' : lang === 'ja' ? '無料' : lang === 'zh' ? '免费' : 'Free';
   }
-  return `₩${krw.toLocaleString()}`;
+  return formatFeeRange(krw, maxKrw);
 }
 
 function stayLabel(min: number, lang: Language): string {
@@ -130,7 +131,7 @@ function TourStopCard({ stop, language, timingIsReliable }: { stop: TourStop; la
           )}
           <span className="flex items-center gap-1">
             <MapPin className="w-3 h-3" />
-            {entryFeeLabel(stop.entry_fee_krw, language, mealStop(stop))}
+            {entryFeeLabel(stop.entry_fee_krw, stop.entry_fee_max_krw, language, mealStop(stop))}
           </span>
         </div>
 

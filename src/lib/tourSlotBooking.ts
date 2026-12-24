@@ -19,22 +19,42 @@
  * 손님에게 그대로 보이면 안 된다. PayPalBookingButton 이 BOOKING_CLOSED 와 같은 방식으로
  * (응답 code 분기 → 언어별 문구) 소비한다. 화면 문구를 여기 두는 이유는 위 firebase-free 주석과 같다.
  */
-export const SLOT_REJECT_LABELS: Record<string, { SLOT_FULL: string; DATE_UNAVAILABLE: string }> = {
+export const SLOT_REJECT_LABELS: Record<string, { SLOT_FULL: string; DATE_UNAVAILABLE: string; DATE_CLOSED: string; SEASON_ENDED: string; BOOKING_CLOSED: string; TOUR_DATE_CHECK_UNAVAILABLE: string; SLOT_TIME_CHANGED: string }> = {
   ko: {
     SLOT_FULL: '선택하신 시간대가 방금 마감되었습니다. 다른 시간대나 날짜를 선택해 주세요.',
     DATE_UNAVAILABLE: '선택하신 날짜는 예약이 마감되었습니다. 다른 날짜를 선택해 주세요.',
+    DATE_CLOSED: '선택하신 날짜에는 이 투어를 운행하지 않습니다. 다른 날짜를 선택해 주세요.',
+    SEASON_ENDED: '선택하신 날짜는 이 투어의 운행 기간이 끝난 뒤입니다. 더 이른 날짜를 선택해 주세요.',
+    BOOKING_CLOSED: '예약 마감 시간이 지났습니다. 다른 날짜로 다시 담아 주세요.',
+    TOUR_DATE_CHECK_UNAVAILABLE: '지금 이 날짜를 확인하지 못했습니다. 잠시 뒤 다시 시도해 주세요.',
+    SLOT_TIME_CHANGED: '이 시간대의 출발 시각이 바뀌었습니다. 결제는 되지 않았습니다. 화면을 새로 고친 뒤 시각을 확인하고 다시 골라 주세요.',
   },
   en: {
     SLOT_FULL: 'That time slot just sold out. Please choose another time or date.',
     DATE_UNAVAILABLE: 'That date is fully booked. Please choose another date.',
+    DATE_CLOSED: 'This tour does not run on that date. Please choose another date.',
+    SEASON_ENDED: 'This seasonal tour has ended by that date. Please choose an earlier date.',
+    BOOKING_CLOSED: 'Booking for this date has closed. Please add it again with another date.',
+    TOUR_DATE_CHECK_UNAVAILABLE: 'We could not check this date just now. Please try again in a moment.',
+    SLOT_TIME_CHANGED: 'The start time of this slot has changed. You have not been charged. Please refresh the page, check the new time and choose again.',
   },
   ja: {
     SLOT_FULL: 'ご希望の時間帯はただ今満席になりました。別の時間または日付をお選びください。',
     DATE_UNAVAILABLE: 'ご希望の日付は満席です。別の日付をお選びください。',
+    DATE_CLOSED: 'この日はツアーの運行がありません。別の日付をお選びください。',
+    SEASON_ENDED: 'この日は季節限定ツアーの運行期間が終わっています。もっと早い日付をお選びください。',
+    BOOKING_CLOSED: '予約の締切時間を過ぎました。別の日付で入れ直してください。',
+    TOUR_DATE_CHECK_UNAVAILABLE: 'ただ今この日付を確認できません。しばらくしてからもう一度お試しください。',
+    SLOT_TIME_CHANGED: 'この時間帯の出発時刻が変更されました。お支払いは行われていません。ページを再読み込みし、新しい時刻をご確認のうえ選び直してください。',
   },
   zh: {
     SLOT_FULL: '该时段刚刚已满。请选择其他时段或日期。',
     DATE_UNAVAILABLE: '该日期已订满。请选择其他日期。',
+    DATE_CLOSED: '该日期不运行此行程，请选择其他日期。',
+    SEASON_ENDED: '该季节性行程在此日期前已结束，请选择更早的日期。',
+    BOOKING_CLOSED: '该日期的预订已截止，请选择其他日期重新加入。',
+    TOUR_DATE_CHECK_UNAVAILABLE: '暂时无法确认该日期，请稍后重试。',
+    SLOT_TIME_CHANGED: '该时段的出发时间已更改。尚未扣款。请刷新页面，确认新时间后重新选择。',
   },
 };
 

@@ -10,6 +10,7 @@
  */
 import { STOP_NOTES } from './stop-notes-data.js';
 import { productCode } from './booking-details.js';
+import { STOP_REGION_UNKNOWN } from './dispatch-area.js';
 
 /** 수락 뒤 글에 적는 칸 [열쇠, 머리]. 이 순서로 보인다. */
 const NOTE_FIELDS = Object.freeze([['parking', '주차'], ['vanWhy', '큰 차'], ['dropoff', '내려 줄 곳'], ['closed', '쉬는 날·시간'], ['works', '공사'], ['limits', '그 밖에']]);
@@ -20,13 +21,18 @@ const NOTE_FIELDS = Object.freeze([['parking', '주차'], ['vanWhy', '큰 차'],
  */
 export const TOUR_STOPS = Object.freeze({
   'Seoul City Full-Day Tour': ['gyeongbokgung', 'bukchon', 'insadong', 'myeongdong', 'n-seoul-tower', 'gwangjang-market', 'banpo-hangang'],
-  'Seoul Night Tour': ['palgakjeong', 'banpo-hangang', 'haebangchon'],
+  'Seoul Night Tour': ['banpo-hangang', 'itaewon'],
   'Danyang Nature Day Tour': ['dodamsambong', 'danyang-jando', 'mancheonha', 'gosu-cave'],
   'Incheon & Ganghwa Island Tour': ['jeondeungsa', 'gwangseongbo', 'dongmak-beach'],
   'DMZ & Paju Day Tour': ['imjingak', 'peace-gondola', 'odusan-observatory', 'paju-outlet'],
   'Nami Island & Chuncheon Tour': ['nami-island', 'petite-france', 'chuncheon-dakgalbi'],
   'Gyeongju History Day Tour': ['bulguksa', 'seokguram', 'daereungwon', 'wolji'],
   'Busan City Day Tour': ['gamcheon', 'jagalchi', 'yongdusan', 'gwangalli', 'haeundae'],
+  'Seoraksan & Sokcho Day Tour': ['seoraksan', 'sokcho-market', 'naksansa'],
+  'Gyeongju Day Tour from Busan': ['bulguksa', 'hwangridan', 'daereungwon', 'cheomseongdae', 'woljeonggyo', 'wolji'],
+  'Suwon Hwaseong & Korean Folk Village Tour': ['korean-folk-village', 'suwon-hwaseong', 'starfield-suwon'],
+  'Winter Snow Park & Starlight Garden Tour': ['snowy-land', 'morning-calm'],
+  // 이제 안 판다. 그 전에 받은 예약을 위해 둔다.
   'Korea Multi-City 3D2N (Seoul · Gyeongju · Busan)': ['gyeongbokgung', 'bukchon', 'insadong', 'hahoe', 'bulguksa', 'seokguram', 'gamcheon', 'jagalchi', 'gwangalli'],
 });
 
@@ -40,11 +46,21 @@ const PRODUCT_STOPS = Object.freeze({
 const own = (table, key) => (Object.prototype.hasOwnProperty.call(table, key) ? table[key] : null);
 
 const same = (text) => String(text || '').normalize('NFKC').toLowerCase().replace(/\s/g, '');
-/** 장소 이름이 표의 이름과 똑같은 곳. 띄어쓰기와 대소문자만 봐준다. "경복궁역"이나 "남산"(N서울타워가 아니다)은 다른 이름이다. 두 곳이 맞으면 짐작하지 않는다. */
+/**
+ * 장소 이름이 표의 이름과 똑같은 곳. 띄어쓰기와 대소문자만 봐준다. "경복궁역"이나 "남산"(N서울타워가 아니다)은 다른 이름이다. 두 곳이 맞으면 짐작하지 않는다.
+ * 경유지에는 "명동 [춘천]"처럼 주소에서 읽은 지역이 붙는다(charterStopsMemo). 지역이 다르면 다른 곳이다. 지역을 모르면 동네 이름(area)으로는 찾지 않는다.
+ */
 function stopNamed(place) {
-  const wanted = same(place);
+  const [, name, region] = /^(.*?)(?: \[([^[\]]+)\])?$/.exec(String(place || '').trim()) || [];
+  const wanted = same(name);
   if (!wanted) return '';
-  const found = Object.entries(STOP_NOTES).filter(([, note]) => [note.name, ...note.aliases, ...(note.area || [])].some((name) => same(name) === wanted));
+  const unknown = region === STOP_REGION_UNKNOWN;
+  const found = Object.entries(STOP_NOTES).filter(([, note]) => {
+    if (region && !unknown && !note.city.split('·').some((city) => region.includes(city))) return false;
+    const area = note.area || [];
+    return unknown ? !area.includes(note.name) && [note.name, ...note.aliases].some((n) => same(n) === wanted)
+      : [note.name, ...note.aliases, ...area].some((n) => same(n) === wanted);
+  });
   return found.length === 1 ? found[0][0] : '';
 }
 
@@ -52,25 +68,31 @@ function stopNamed(place) {
 const memoParts = (memo) => String(memo || '').split(' | ').map((part) => part.trim()).filter((part, i) => !(i === 0 && part.startsWith('✈ ')));
 const partValue = (parts, name) => { const p = parts.find((x) => x.startsWith(`${name}: `)); return p ? p.slice(name.length + 2).trim() : ''; };
 
-/** 가는 곳이 적힌 메모. 손님이 내 예약에서 까닭을 적어 고치면 메모가 통째로 바뀐다(modifyBooking). 그때만 수정 이력에 남은 처음 메모를 본다. 둘을 섞지 않는다. */
-function routeParts(booking) {
-  const first = (Array.isArray(booking.modifications) ? booking.modifications : [])
-    .map((m) => m && m.changes && m.changes.memo && m.changes.memo.from).find((from) => typeof from === 'string' && from.trim());
-  return [booking.memo, first].map(memoParts).find((parts) => ['Tour', 'Stops', 'Charter'].some((name) => partValue(parts, name))) || [];
+/** 처음 예약 때 우리 화면이 만든 메모. 내 예약에서 고친 글은 손님 글이라 보지 않는다(modifyBooking 의 수정 이력에 처음 것이 있다). */
+function firstMemo(booking) {
+  const from = (Array.isArray(booking.modifications) ? booking.modifications : []).map((m) => m && m.changes && m.changes.memo && m.changes.memo.from).find((memo) => typeof memo === 'string');
+  return memoParts(from === undefined ? booking.memo : from);
+}
+/** 손님이 요청 글에 " | Stops: …"라고 적어도 경유지로 읽지 않는다: 첫 조각이 투어나 장바구니 차터면 그 조각만, 바로 결제 차터면 요청 글(Notes) 앞의 Stops 만 본다. */
+function pickedStops(booking) {
+  const parts = firstMemo(booking);
+  if (!parts.length || parts[0].startsWith('Tour: ')) return [];
+  if (parts[0].startsWith('Charter: ')) return [partValue(parts.slice(0, 1), 'Charter').split(' → ')[1]];
+  const typed = parts.findIndex((part) => /^(Notes|Change request): /.test(part));
+  return partValue(typed < 0 ? parts : parts.slice(0, typed), 'Stops').split(', ');
 }
 
 /** 투어나 상품으로 정해진 곳. 수락 전 글은 기사 모두가 보므로 여기 것만 쓴다: 손님이 고른 도착지와 경유지는 안 들어간다. @returns {object[]} STOP_NOTES 의 값 */
 export function tourStops(booking) {
   if (!booking) return [];
-  const ids = own(TOUR_STOPS, partValue(routeParts(booking).slice(0, 1), 'Tour')) || own(PRODUCT_STOPS, productCode(booking)) || [];
+  const ids = own(TOUR_STOPS, partValue(firstMemo(booking).slice(0, 1), 'Tour')) || own(PRODUCT_STOPS, productCode(booking)) || [];
   return ids.map((id) => STOP_NOTES[id]);
 }
 
 /** 이 예약이 들르는 곳 모두(수락한 기사에게만). 투어 일정이 먼저, 그다음 손님이 고른 경유지·도착지·내리는 곳. 타는 곳은 보지 않는다. @returns {object[]} STOP_NOTES 의 값 */
 export function bookingStops(booking) {
   if (!booking) return [];
-  const parts = routeParts(booking);
-  const picked = [...partValue(parts, 'Stops').split(', '), partValue(parts, 'Charter').split(' → ')[1], booking.dropoffLocation];
+  const picked = [...pickedStops(booking), booking.dropoffLocation];
   return [...new Set([...tourStops(booking), ...picked.map((place) => own(STOP_NOTES, stopNamed(place)))])].filter(Boolean);
 }
 

@@ -62,7 +62,7 @@ it('charter cart: two pickup times on the same day survive create → capture �
   const items = ['18:00', '18:30'].map((pickupTime, i) => ({
     id: `demo-${i}`,
     displayName: 'Test vehicle',
-    priceKRW: 169760,
+    priceKRW: 177200,
     booking: {
       productType: 'airport_seoul_central', passengers: 2, vehicle: 'staria_9',
       dateStart: '2099-06-15', dateEnd: '2099-06-15', pickupTime,
@@ -75,9 +75,9 @@ it('charter cart: two pickup times on the same day survive create → capture �
   const snapshot = state.db.__get('cart_orders/' + ORDER);
   expect(snapshot.lines[0].booking.pickupTime).toBe('18:00');
   expect(snapshot.lines[1].booking.pickupTime).toBe('18:30');
-  expect(snapshot.lines[0].amountKRW).toBe(169760);
-  expect(snapshot.lines[1].amountKRW).toBe(169760);
-  expect(snapshot.usdAmount).toBe('252.00');
+  expect(snapshot.lines[0].amountKRW).toBe(177200);
+  expect(snapshot.lines[1].amountKRW).toBe(177200);
+  expect(snapshot.usdAmount).toBe('262.00');
 
   const captured = await call(captureCartOrder, { orderID: ORDER });
   expect(captured.status).toBe(200);
@@ -141,13 +141,20 @@ it('derives private-charter night surcharge from pickup time even when the clien
 });
 
 it('charges a mixed private and two-person night cart using each product price', async () => {
-  const night = { ...item('night', 98), productType: 'tour_seoul_night', booking: { ...item('night').booking, productType: 'tour_seoul_night' } };
+  const night = { ...item('night', 118), productType: 'tour_seoul_night', booking: { ...item('night').booking, productType: 'tour_seoul_night' } };
   const created = await call(createCartOrder, { items: [item('private'), night] });
   expect(created.status, JSON.stringify(created.json)).toBe(200);
-  expect(created.json.data.usdAmount).toBe('357.00');
+  expect(created.json.data.usdAmount).toBe('377.00');
   expect((await call(captureCartOrder, { orderID: ORDER })).status).toBe(200);
   expect(state.db.__get(`bookings/${ORDER}__L0`).amountUSD).toBe('259.00');
-  expect(state.db.__get(`bookings/${ORDER}__L1`).amountUSD).toBe('98.00');
+  expect(state.db.__get(`bookings/${ORDER}__L1`).amountUSD).toBe('118.00');
+});
+
+it('a night tour put in the cart at US$49 a person is not charged at the new price before the guest has seen it', async () => {
+  const night = { ...item('night', 98), productType: 'tour_seoul_night', booking: { ...item('night').booking, productType: 'tour_seoul_night' } };
+  const created = await call(createCartOrder, { items: [night] });
+  expect([created.status, created.json.code, created.json.lineUSD]).toEqual([409, 'PRICE_CHANGED', ['118.00']]);
+  expect(state.db.__get(`cart_orders/${ORDER}`)).toBeFalsy();
 });
 
 it('includes the verified session modifier and preserves that amount after capture', async () => {
@@ -155,16 +162,16 @@ it('includes the verified session modifier and preserves that amount after captu
     maxPax: 8, slots: [{ id: 'evening', is_active: true, capacity: 8, price_modifier_krw: 13500 }],
   });
   const night = {
-    ...item('night', 108), productType: 'tour_seoul_night',
+    ...item('night', 128), productType: 'tour_seoul_night',
     booking: { ...item('night').booking, productType: 'tour_seoul_night', tourId: 'tour-seoul-night',
       tourSlotId: 'evening', bookingDate: '2030-01-05', slotCapacity: 999 },
   };
   const created = await call(createCartOrder, { items: [night] });
   expect(created.status, JSON.stringify(created.json)).toBe(200);
-  expect(created.json.data.usdAmount).toBe('108.00');
+  expect(created.json.data.usdAmount).toBe('128.00');
   expect(state.db.__get(`cart_orders/${ORDER}`).lines[0].booking.slotCapacity).toBe(8);
   expect((await call(captureCartOrder, { orderID: ORDER })).status).toBe(200);
-  expect(state.db.__get(`bookings/${ORDER}__L0`).amountUSD).toBe('108.00');
+  expect(state.db.__get(`bookings/${ORDER}__L0`).amountUSD).toBe('128.00');
 });
 
 it('applies a private session modifier before the pickup-time surcharge, like single checkout', async () => {
@@ -293,4 +300,32 @@ it('a failed processor call keeps the language for the retry', async () => {
     const retry = state.db.__get(`pending_processor_retries/${ORDER}__L${i}`);
     expect(retry).toMatchObject({ status: 'pending', lastFailureReason: 'http-500', payload: { language: 'ja' } });
   }
+});
+
+// 2026-12-23 겨울 눈썰매 코스: 눈썰매장이 닫은 뒤 날짜는 장바구니에서도 결제 주문을 만들지 않는다.
+it('refuses a cart holding a seasonal course after its last date, before any PayPal order', async () => {
+  const late = { id: 'late', productType: 'charter_winter_snow', priceKRW: 416000, displayName: 'Winter course', booking: { productType: 'charter_winter_snow', passengers: 2, dateStart: '2030-01-05', dateEnd: '2030-01-05', pickupTime: '10:00' } };
+  const result = await call(createCartOrder, { items: [item('a'), late] });
+  expect(result.status).toBe(410);
+  expect(result.json).toMatchObject({ ok: false, code: 'SEASON_ENDED', itemIndex: 1 });
+  expect(state.calls).toEqual([]);
+});
+
+// 2026-12-23 Astra: 장바구니에는 예약 마감 검사가 없어 이미 떠난 투어도 결제할 수 있었다. 기존 투어와 새 코스 둘 다 본다.
+it.each(['charter_seoul_city', 'charter_seoraksan'])('refuses a cart holding %s that has already left, before any PayPal order', async (productType) => {
+  const left = { id: 'left', productType, priceKRW: 1, displayName: 'Left tour', booking: { productType, passengers: 2, dateStart: '2026-01-05', dateEnd: '2026-01-05', pickupTime: '09:00' } };
+  const result = await call(createCartOrder, { items: [item('a'), left] });
+  expect(result.status).toBe(400);
+  expect(result.json).toMatchObject({ ok: false, code: 'BOOKING_CLOSED', itemIndex: 1 });
+  expect(state.calls).toEqual([]);
+});
+
+it('refuses a cart holding a new course on a day the operator closed, and takes the next open day', async () => {
+  const on = (date) => ({ id: date, productType: 'charter_suwon', priceKRW: 378000, displayName: 'Suwon', booking: { productType: 'charter_suwon', passengers: 2, dateStart: date, dateEnd: date, pickupTime: '09:00' } });
+  await state.db.collection('tour_availability').doc('tour-suwon-folk-village').collection('dates').doc('2030-01-05').set({ status: 'blackout' });
+  const refused = await call(createCartOrder, { items: [on('2030-01-05')] });
+  expect(refused.status).toBe(410);
+  expect(refused.json).toMatchObject({ code: 'DATE_CLOSED', itemIndex: 0 });
+  expect(state.calls).toEqual([]);
+  expect((await call(createCartOrder, { items: [on('2030-01-06')] })).status).toBe(200);
 });

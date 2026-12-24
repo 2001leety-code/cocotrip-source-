@@ -12,7 +12,9 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
+import { SUPPORT_HOURS_SHORT } from '@/lib/supportHours';
 import { AffiliateCard } from '@/components/AffiliateCard';
+import { AllInOnePassCard } from '@/components/tours/AllInOnePassCard';
 import { TourCard } from '@/components/tours/TourCard';
 import { TourInquireModal } from '@/components/tours/TourInquireModal';
 import { EcEmpty } from '@/components/ui/states';
@@ -231,7 +233,6 @@ const INTEREST_CHIPS: ReadonlyArray<{ key: TourTag; label: Record<Language, stri
   { key: 'Nature' as TourTag, label: { ko: '자연', en: 'Nature', ja: '自然', zh: '自然' } },
   { key: 'History' as TourTag, label: { ko: '역사·문화', en: 'History', ja: '歴史・文化', zh: '历史文化' } },
   { key: 'Night Tour' as TourTag, label: { ko: '야경', en: 'Night view', ja: '夜景', zh: '夜景' } },
-  { key: 'Multi-City' as TourTag, label: { ko: '다도시', en: 'Multi-city', ja: '複数都市', zh: '多城市' } },
 ]).filter(({ key }) => !isUngroundedBadgeTag(key));
 
 const REGION_IMAGE: Record<string, string> = {
@@ -241,12 +242,17 @@ const REGION_IMAGE: Record<string, string> = {
   Danyang: '/region-danyang.webp',
 };
 
-const DURATION_OPTIONS: ReadonlyArray<{ key: DurationKey; label: Record<Language, string> }> = [
+const matchesDuration = (days: number, key: DurationKey) =>
+  key === 'Day' ? days === 1 : key === 'Short' ? days === 2 || days === 3 : key === 'Long' ? days >= 4 : true;
+
+// 투어가 하나도 없는 기간은 고르는 칸에 넣지 않는다(2026-12-23 3일 투어를 내린 뒤로는 모두 당일이라 칸 자체가 안 나온다).
+const DURATION_OPTIONS = ([
   { key: 'All', label: { ko: '전체 기간', en: 'All', ja: '全期間', zh: '全部' } },
   { key: 'Day', label: { ko: '당일', en: 'Day', ja: '日帰り', zh: '当天' } },
   { key: 'Short', label: { ko: '2~3일', en: '2-3 Days', ja: '2~3日', zh: '2~3天' } },
   { key: 'Long', label: { ko: '4일 이상', en: '4+ Days', ja: '4日以上', zh: '4天+' } },
-];
+] as ReadonlyArray<{ key: DurationKey; label: Record<Language, string> }>)
+  .filter(({ key }) => key === 'All' || getToursByRegion('All').some((tour) => matchesDuration(tour.durationDays, key)));
 
 const DRIVER_OPTIONS: ReadonlyArray<{ key: DriverLanguage; label: Record<Language, string> }> = [
   { key: 'en', label: { ko: '영어 기사', en: 'English driver', ja: '英語ドライバー', zh: '英语司机' } },
@@ -445,9 +451,7 @@ export default function ToursPage() {
 
   const filteredTours = getToursByRegion(activeRegion).filter((tour) => {
     if (!matchesTourQuery(tour, searchQuery)) return false;
-    if (activeDuration === 'Day' && tour.durationDays !== 1) return false;
-    if (activeDuration === 'Short' && !(tour.durationDays === 2 || tour.durationDays === 3)) return false;
-    if (activeDuration === 'Long' && tour.durationDays < 4) return false;
+    if (!matchesDuration(tour.durationDays, activeDuration)) return false;
     if (activeLangs.size > 0) {
       const languages = tour.driverLanguages && tour.driverLanguages.length > 0
         ? tour.driverLanguages
@@ -509,7 +513,7 @@ export default function ToursPage() {
           </div>
         </fieldset>
 
-        <fieldset>
+        {DURATION_OPTIONS.length > 2 && <fieldset>
           <legend>{tl.durationLabel}</legend>
           <div className="tours-catalog-chip-row">
             {DURATION_OPTIONS.map(({ key, label }) => (
@@ -524,7 +528,7 @@ export default function ToursPage() {
               </button>
             ))}
           </div>
-        </fieldset>
+        </fieldset>}
 
         <fieldset>
           <legend>{tl.interestLabel}</legend>
@@ -606,7 +610,7 @@ export default function ToursPage() {
     {
       icon: ShieldCheck,
       label: language === 'ko' ? '톨비·주차비 포함' : language === 'ja' ? '通行料・駐車場込み' : language === 'zh' ? '含过路费·停车费' : 'Tolls & Parking Incl.',
-      sub: language === 'ko' ? '식사·입장료 별도' : language === 'ja' ? '食事・入場料は別' : language === 'zh' ? '餐费·门票另计' : 'Meals & Admission Extra',
+      sub: language === 'ko' ? '당일 투어는 식사·입장료 별도' : language === 'ja' ? '日帰りツアーは食事・入場料別' : language === 'zh' ? '一日游餐费·门票另计' : 'Day tours: Meals & Admission Extra',
     },
     {
       icon: CreditCard,
@@ -615,7 +619,7 @@ export default function ToursPage() {
     },
     {
       icon: Phone,
-      label: language === 'ko' ? '평일 10~18시' : language === 'ja' ? '平日10~18時' : language === 'zh' ? '工作日10-18点' : 'Weekdays 10am–6pm',
+      label: SUPPORT_HOURS_SHORT[language],
       sub: language === 'ko' ? '영어 지원' : language === 'ja' ? '英語サポート' : language === 'zh' ? '英语客服' : 'English Support',
     },
   ];
@@ -710,6 +714,8 @@ export default function ToursPage() {
             <p>{seasonTip[language] || seasonTip.en}</p>
           </div>
         </section>
+
+        <AllInOnePassCard language={language} />
 
         <section className="tours-catalog-filter-section" aria-labelledby="tours-filter-title">
           <div className="ec-container">

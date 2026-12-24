@@ -30,7 +30,7 @@ vi.mock('firebase/firestore', () => ({
   doc: vi.fn(), updateDoc: vi.fn(), deleteDoc: vi.fn(), addDoc: vi.fn(), setDoc: vi.fn(),
   serverTimestamp: vi.fn(),
   getDocs: vi.fn().mockResolvedValue({ forEach: () => {} }),
-  onSnapshot: (_query: unknown, receive: (snapshot: Snapshot) => void, fail: (error: Error) => void) => {
+  onSnapshot: (_query: unknown, _options: unknown, receive: (snapshot: Snapshot) => void, fail: (error: Error) => void) => {
     const unsubscribe = vi.fn();
     state.subscriptions.push({ receive, fail, unsubscribe });
     return unsubscribe;
@@ -64,9 +64,9 @@ describe('admin loading lifecycle', () => {
     expect(state.subscriptions).toHaveLength(6);
 
     await act(async () => { state.subscriptions[4].fail(new Error('synthetic period failure')); });
-    expect(screen.getByText('synthetic period failure')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('예약을 불러오지 못했습니다');
     fireEvent.click(screen.getByRole('button', { name: '다음 달' }));
-    expect(screen.queryByText('synthetic period failure')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(spinner()).not.toBeNull();
 
     view.unmount();

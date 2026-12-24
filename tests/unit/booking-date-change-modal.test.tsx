@@ -62,6 +62,15 @@ describe('BookingDateChangeModal', () => {
     expect(screen.getByText(copy.bdcNotePolicy)).toBeTruthy();
   });
 
+  it('shared tour date closed by the server → says why, in the guest language', async () => {
+    authFetchMock.mockResolvedValue(reply(409, { ok: false, code: 'SHARED_TOUR_NOT_ENOUGH', error: 'internal' }));
+    const { onSaved } = renderModal({ kind: 'member' });
+    fireEvent.change(dateInput(), { target: { value: NEW } });
+    fireEvent.click(submitBtn());
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('you can book only for a party of 3 or more, or on dates that already have 3 or more guests. Please choose a later date or message us.'));
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
   it('member → authFetch POST JSON { bookingID, changes:{tourDate}, requestId }', async () => {
     authFetchMock.mockResolvedValue(reply(200, { ok: true, data: { tourDate: NEW, emailSent: true, ignored: [] } }));
     const { onSaved } = renderModal({ kind: 'member' });
@@ -124,6 +133,9 @@ describe('BookingDateChangeModal', () => {
   it.each([
     ['SLOT_FULL', 'bdcErrSlotFull'],
     ['DATE_UNAVAILABLE', 'bdcErrDateUnavailable'],
+    ['DATE_CLOSED', 'bdcErrDateUnavailable'],
+    ['SEASON_ENDED', 'bdcErrDateUnavailable'],
+    ['BOOKING_CLOSED', 'bdcErrDateUnavailable'],
     ['NEW_DATE_TOO_SOON', 'bdcErrTooSoon'],
     ['NEW_DATE_TOO_FAR', 'bdcErrTooFar'],
     ['SLOT_BINDING_MISSING', 'bdcErrNoSeatRecord'],
@@ -138,6 +150,67 @@ describe('BookingDateChangeModal', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain((copy as Record<string, string>)[key]);
     expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it('the tour starts at another time on the new date → the time is shown first, and only the second press moves the booking', async () => {
+    authFetchMock
+      .mockResolvedValueOnce(reply(409, { ok: false, code: 'START_TIME_CHANGED', startTime: '07:00' }))
+      .mockResolvedValueOnce(reply(200, { ok: true, data: { tourDate: NEW } }));
+    const { onSaved } = renderModal({ kind: 'member' });
+    fireEvent.change(dateInput(), { target: { value: NEW } });
+    fireEvent.click(submitBtn());
+    expect((await screen.findByRole('alert')).textContent).toBe(copy.bdcNewStart.replace('{time}', '07:00'));
+    expect(screen.queryByText(copy.bdcNoteSame)).toBeNull(); // "시간대 그대로" 와 함께 보이지 않는다
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(JSON.parse(authFetchMock.mock.calls[0][1].body)).not.toHaveProperty('acceptStartTime');
+    // 다른 날짜를 고르면 확인도 처음부터
+    fireEvent.change(dateInput(), { target: { value: kstDatePlusDays(41) } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText(copy.bdcNoteSame)).toBeTruthy();
+    fireEvent.change(dateInput(), { target: { value: NEW } });
+    authFetchMock.mockReset();
+    authFetchMock
+      .mockResolvedValueOnce(reply(409, { ok: false, code: 'START_TIME_CHANGED', startTime: '07:00' }))
+      .mockResolvedValueOnce(reply(200, { ok: true, data: { tourDate: NEW } }));
+    fireEvent.click(submitBtn());
+    fireEvent.click(await screen.findByRole('button', { name: copy.bdcSubmitNewStart.replace('{time}', '07:00') }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(JSON.parse(authFetchMock.mock.calls[1][1].body)).toMatchObject({ changes: { tourDate: NEW }, acceptStartTime: '07:00' });
+  });
+
+  it('refused because the tour now leaves earlier → names the new time, never the old one or "same time slot"', async () => {
+    authFetchMock
+      .mockResolvedValueOnce(reply(409, { ok: false, code: 'START_TIME_CHANGED', startTime: '09:00' }))
+      .mockResolvedValueOnce(reply(409, { ok: false, code: 'NEW_DATE_TOO_SOON', startTime: '07:00' }));
+    renderModal({ kind: 'member' }, { tourTime: '20:00' });
+    fireEvent.change(dateInput(), { target: { value: NEW } });
+    fireEvent.click(submitBtn());
+    fireEvent.click(await screen.findByRole('button', { name: copy.bdcSubmitNewStart.replace('{time}', '09:00') }));
+    expect(await screen.findByText(`⚠ ${copy.bdcErrTooSoonAt.replace('{time}', '07:00')}`)).toBeTruthy();
+    expect(screen.queryByText(copy.bdcNoteSame)).toBeNull();
+    expect(submitBtn()).toBeTruthy(); // the 09:00 confirmation is gone
+    fireEvent.change(dateInput(), { target: { value: kstDatePlusDays(41) } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText(copy.bdcNoteSame)).toBeTruthy();
+  });
+
+  it.each([
+    ['NEW_DATE_TOO_SOON', () => screen.getByText(`⚠ ${copy.bdcErrTooSoonAt.replace('{time}', '07:00')}`)],
+    ['START_TIME_CHANGED', () => screen.getByText(copy.bdcNewStart.replace('{time}', '07:00'))],
+  ])('%s: the date cannot change while the answer is on its way, so the answer never lands on another date', async (code, shown) => {
+    let answer: (r: any) => void = () => undefined;
+    authFetchMock.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    renderModal({ kind: 'member' });
+    fireEvent.change(dateInput(), { target: { value: NEW } });
+    fireEvent.click(submitBtn());
+    expect(dateInput().disabled).toBe(true);
+    answer(reply(409, { ok: false, code, startTime: '07:00' }));
+    await waitFor(() => expect(dateInput().disabled).toBe(false));
+    expect(shown()).toBeTruthy();
+    expect(dateInput().value).toBe(NEW);
+    fireEvent.change(dateInput(), { target: { value: kstDatePlusDays(41) } });
+    expect(screen.queryByRole('alert')).toBeNull(); // another date starts clean
+    expect(submitBtn()).toBeTruthy();
   });
 
   it('sends the screen language in the body (server uses it for the confirmation mail)', async () => {

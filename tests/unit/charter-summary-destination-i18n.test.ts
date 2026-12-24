@@ -47,7 +47,7 @@ const ALL_DEST_KEYS = [...MATRIX_DEST_KEYS, ...AIRPORT_DEST_KEYS, ...DAY_TOUR_DE
 describe('resolveDestinationKeyLabel — pricing_spec 목적지 키 전수', () => {
   it('세 도메인 키가 서로 겹치지 않는다 (service 분기 없이 순서 조회가 안전한 전제)', () => {
     expect(new Set(ALL_DEST_KEYS).size).toBe(ALL_DEST_KEYS.length);
-    expect(ALL_DEST_KEYS.length).toBe(40);
+    expect(ALL_DEST_KEYS.length).toBe(48);
   });
 
   it.each(LANGS)('%s: 매트릭스 21개 목적지가 raw 코드로 노출되지 않는다', (lang) => {
@@ -56,7 +56,7 @@ describe('resolveDestinationKeyLabel — pricing_spec 목적지 키 전수', () 
     }
   });
 
-  it.each(LANGS)('%s: 공항픽업 12개 목적지가 raw 코드로 노출되지 않는다', (lang) => {
+  it.each(LANGS)('%s: 공항픽업 13개 목적지가 raw 코드로 노출되지 않는다', (lang) => {
     for (const key of AIRPORT_DEST_KEYS) {
       expect(resolveDestinationKeyLabel(key, lang), key).not.toBe(key);
     }
@@ -68,7 +68,7 @@ describe('resolveDestinationKeyLabel — pricing_spec 목적지 키 전수', () 
     }
   });
 
-  it.each(['ja', 'zh'] as const)('%s: 공항픽업 12개 목적지가 영어 원문(name_en)으로 새지 않는다', (lang) => {
+  it.each(['ja', 'zh'] as const)('%s: 공항픽업 13개 목적지가 영어 원문(name_en)으로 새지 않는다', (lang) => {
     for (const [key, entry] of Object.entries(AIRPORT_TRANSFER_PRICES)) {
       const label = resolveDestinationKeyLabel(key, lang);
       expect(label, `${key} → "${label}" 가 영어 원문이다`).not.toBe(entry.en);

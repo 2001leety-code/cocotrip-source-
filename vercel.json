@@ -169,6 +169,11 @@
       "permanent": true
     },
     {
+      "source": "/tours/korea-multicity-3d2n",
+      "destination": "https://cocotripkr.com/charter",
+      "permanent": true
+    },
+    {
       "source": "/:path(.*)",
       "has": [{ "type": "host", "value": "www.cocotripkr.com" }],
       "destination": "https://cocotripkr.com/:path",
@@ -270,6 +275,7 @@
       "destination": "/api/threads-oauth-callback"
     },
     { "source": "/planstest", "destination": "/api/planstest" },
+    { "source": "/driver/offer", "destination": "/api/driver-offer" },
     {
       "source": "/blog-images/:year/:name",
       "destination": "/api/blog-image?year=:year&name=:name"

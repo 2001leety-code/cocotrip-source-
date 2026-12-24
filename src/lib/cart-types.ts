@@ -28,11 +28,15 @@ export interface CartItemBooking {
   durationDays?: number;
   dateStart?: string;
   dateEnd?: string;
+  /** 여러 날 차터: 들르는 곳 수. 장바구니에는 없을 때(0)만 담긴다 — 서버가 수 없는 옛 줄을 가려낸다(multiday-stops.js). */
+  stopCount?: number;
   // 차터 transfer/multiday (distance_matrix 키)
   originKey?: string;
   destKey?: string;
   vehicle?: string;
   tripType?: string;
+  /** 담을 때의 투어 카드 판(TOUR_CARD_SET). 없으면 값이 바뀌기 전에 담은 줄 — 서버가 다시 담게 한다. */
+  tourCards?: number;
   // 투어 슬롯
   tourId?: string;
   tourSlotId?: string;

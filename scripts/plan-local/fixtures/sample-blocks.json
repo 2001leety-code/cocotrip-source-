@@ -652,10 +652,10 @@
         "entry_fee_krw": 0,
         "reservation_required": false,
         "tips_i18n": {
-          "ko": "세계 최장 분수다리. 4-10월 야간.",
-          "en": "World's longest bridge fountain. Apr-Oct nights.",
-          "ja": "世界最長橋噴水。4-10月夜。",
-          "zh": "世界最长桥喷泉。4-10月夜。"
+          "ko": "세계 최장 분수다리. 3월 중순~10월 야간.",
+          "en": "World's longest bridge fountain. mid-Mar–Oct nights.",
+          "ja": "世界最長橋噴水。3月中旬〜10月の夜。",
+          "zh": "世界最长桥喷泉。3月中旬至10月夜。"
         },
         "lat": 37.5172,
         "lng": 127.0094,

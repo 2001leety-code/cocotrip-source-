@@ -2,39 +2,49 @@
 // CocoTrip – Tour Product Data
 // 이미지: public/ 폴더 기준 경로 사용 (RegionDetail.tsx 방식 동일)
 // 가격: pricing_spec.json (SSOT) 의 daily_tour_prices 에서 자동 산출.
-// TOURS_RAW 의 priceFrom 은 spec 매핑 없을 때 (multicity 등) fallback.
+// TOURS_RAW 의 priceFrom 은 spec 매핑 없을 때 fallback.
+// 2026-12-23 운영자 결정("이건 내리자"): 서울·경주·부산 3일 투어를 내렸다. 여러 날 일정은 차터 견적으로 받는다.
+//   옛 주소 = App.tsx·vercel.json 이 /charter 로 보낸다. 지난 예약의 이름 = api/_shared/customer-labels.js·booking-details.js 에 남긴다.
 // ─────────────────────────────────────────────────────────────────────────────
 import pricingSpec from './pricing_spec.json';
 import { fixedUsdAmountForProduct } from '@/lib/charterUsd';
+import { placeFeeKrw, placeFeeMaxKrw } from '../../api/_shared/place-facts.js';
 import { accessNote, closedDayNote } from '../../api/_shared/closed-days.js';
 
 // Sales amounts use the same fixed conversion contract as checkout.
 const CHARTER_USD_FIX_RATE = (pricingSpec as { charter_usd_fix_rate?: number }).charter_usd_fix_rate || 1350;
 
-/** Tour ID → pricing_spec.daily_tour_prices key. null이면 spec에 없음 (fallback 사용). */
+/** Tour ID → pricing_spec.daily_tour_prices key (투어 하나만 쓰는 값은 single_tour_prices). null이면 spec에 없음 (fallback 사용). */
 const TOUR_TO_CHARTER_KEY: Record<string, string | null> = {
   'tour-seoul-city':     'seoul-city',
   'tour-seoul-night':    null,             // join-in 야간 투어는 그룹 차터와 다른 고정 1인 요금 SKU
-  'tour-danyang':        'seoul-suburb',   // 단양은 서울 근교 인터시티 기준
+  'tour-danyang':        'danyang-day',
   'tour-ganghwa':        'seoul-suburb',
   'tour-dmz':            'dmz',
-  'tour-nami-chuncheon': 'seoul-suburb',
-  'tour-gyeongju':       'gyeongju-jeonju',
+  'tour-nami-chuncheon': 'nami-chuncheon', // 2026-12-23 운영자: 이 투어만 10시간 ₩405,000
+  'tour-gyeongju':       'gyeongju-day',   // 서울 출발
   'tour-busan-day':      'busan-day',
-  'tour-multicity-3d':   null,             // 멀티데이는 spec daily 가격 없음 → priceFrom fallback
+  // 투어 상세에서만 파는 코스 — 값은 spec.course_tour_prices (차터 화면 목록에는 안 나온다)
+  'tour-seoraksan-sokcho':   'seoraksan-sokcho',
+  'tour-gyeongju-busan':     'gyeongju-from-busan',
+  'tour-suwon-folk-village': 'suwon-folk-village',
+  'tour-winter-snow':        'winter-snow',
 };
 
 /** Server charge SKU per public tour. The price-spec key above is intentionally independent. */
 const TOUR_TO_PRODUCT_TYPE: Record<string, string | null> = {
   'tour-seoul-city': 'charter_seoul_city',
   'tour-seoul-night': 'tour_seoul_night',
-  'tour-danyang': 'charter_seoul_suburb',
+  'tour-danyang': 'charter_danyang',
   'tour-ganghwa': 'charter_seoul_suburb',
   'tour-dmz': 'charter_dmz',
-  'tour-nami-chuncheon': 'charter_seoul_suburb',
-  'tour-gyeongju': 'charter_gyeongju',
+  'tour-nami-chuncheon': 'charter_nami_chuncheon',
+  'tour-gyeongju': 'charter_gyeongju_seoul',
   'tour-busan-day': 'charter_busan',
-  'tour-multicity-3d': null,
+  'tour-seoraksan-sokcho': 'charter_seoraksan',
+  'tour-gyeongju-busan': 'charter_gyeongju_busan',
+  'tour-suwon-folk-village': 'charter_suwon',
+  'tour-winter-snow': 'charter_winter_snow',
 };
 
 /** Tour 가격(KRW) — pricing_spec.json SSOT 우선, 없으면 priceFrom × fixed checkout rate.
@@ -46,8 +56,8 @@ export function getTourPriceKRW(tourId: string, fallbackPriceFromUSD = 0, priceU
   }
   const key = TOUR_TO_CHARTER_KEY[tourId];
   if (key) {
-    const spec = (pricingSpec as { daily_tour_prices?: Record<string, { priceKRW?: number }> }).daily_tour_prices;
-    const krw = spec?.[key]?.priceKRW;
+    const spec = pricingSpec as unknown as Record<'daily_tour_prices' | 'single_tour_prices' | 'course_tour_prices', Record<string, { priceKRW?: number } | undefined> | undefined>;
+    const krw = (spec.daily_tour_prices?.[key] || spec.single_tour_prices?.[key] || spec.course_tour_prices?.[key])?.priceKRW;
     if (typeof krw === 'number') return krw;
   }
   return fallbackPriceFromUSD * CHARTER_USD_FIX_RATE;
@@ -87,7 +97,7 @@ export function isUngroundedBadgeTag(tag: string): boolean {
 export function publicBadgeTag<T extends string>(tags: readonly T[] | null | undefined): T | undefined {
   return (tags || []).find((tag) => !isUngroundedBadgeTag(tag));
 }
-export type TourRegion = 'Seoul' | 'Busan' | 'Jeju' | 'Danyang' | 'Ganghwa' | 'DMZ' | 'Chuncheon' | 'Gyeongju' | 'Incheon' | 'Multi-City';
+export type TourRegion = 'Seoul' | 'Busan' | 'Jeju' | 'Danyang' | 'Ganghwa' | 'DMZ' | 'Chuncheon' | 'Gyeongju' | 'Incheon' | 'Multi-City' | 'Sokcho' | 'Suwon' | 'Gapyeong';
 
 export type I18nString = {
   ko: string;
@@ -134,6 +144,8 @@ export type TourStop = {
   description: I18nString;
   /** 입장료 (KRW). 0 또는 생략 시 무료. */
   entry_fee_krw?: number;
+  /** 주말·공휴일이 더 비싼 곳의 비싼 값 (KRW). 있으면 두 값을 다 보여 준다. */
+  entry_fee_max_krw?: number;
   /** 현지 팁 — 추천 메뉴, 포토 스팟, 시간대 주의 등 */
   tip?: I18nString;
   /** 네이버 지도 직링크 (없으면 PlanDetailPage 패턴으로 자동 생성 가능) */
@@ -267,6 +279,8 @@ export type Tour = {
   currency: 'USD';
   durationDays: number;
   durationHours?: number; // 당일 투어 시 시간 단위
+  /** 출발(픽업) 시각 "HH:mm" KST. 예약 마감 계산과 주문 pickupTime 이 이 값을 쓴다. 미설정 = 09:00. */
+  startTime?: string;
   isNightTour?: boolean;
   vehicleType: VehicleType;
   maxPax: number;
@@ -349,12 +363,11 @@ export const GLOBAL_INCLUDED: TourHighlight[] = [
   { icon: 'Car',    text: { ko: '전용 스타리아 차량', en: 'Private Staria van', ja: '専用スターリア車両', zh: '专属Staria面包车' } },
   { icon: 'User',   text: { ko: '영어 가능 기사', en: 'English-speaking driver', ja: '英語対応ドライバー', zh: '英语司机' } },
   { icon: 'Fuel',   text: { ko: '연료비·톨비·주차비', en: 'Fuel · Tolls · Parking', ja: '燃料・料金所・駐車場', zh: '燃油费·过路费·停车费' } },
-  { icon: 'Heart',  text: { ko: '톨비 포함 (현장 추가 비용 0)', en: 'Tolls included (no on-site extras)', ja: '通行料込み（現場追加費用なし）', zh: '含过路费（无现场额外费用）' } },
 ];
 
 export const GLOBAL_EXCLUDED: TourHighlight[] = [
   { icon: 'Utensils',  text: { ko: '식사 비용 (별도 결제)', en: 'Meals (pay-as-you-go)', ja: '食事代（別途）', zh: '餐费（另付）' } },
-  { icon: 'Ticket',    text: { ko: '입장료·액티비티 (옵션 패스로 통합 가능)', en: 'Attraction entry (optional pass available)', ja: '入場料・アクティビティ（オプションパスあり）', zh: '景点门票（可选通票）' } },
+  { icon: 'Ticket',    text: { ko: '입장료·액티비티 (현장 결제)', en: 'Attraction entry fees (paid on site)', ja: '入場料・アクティビティ（現地払い）', zh: '景点门票（现场支付）' } },
   { icon: 'Plane',     text: { ko: '호텔 픽업 외 지역은 추가 협의', en: 'Pickups outside metro hotels (custom quote)', ja: 'メトロ外送迎は別途見積', zh: '市区酒店外接送另议' } },
 ];
 
@@ -383,7 +396,7 @@ const TOURS_RAW: Tour[] = [
       zh: '景福宫·北村·明洞·汉江 — 含过路费',
     },
     description: {
-      ko: '전용 스타리아 차량과 영어 기사님과 함께 서울의 핵심 명소를 알차게 둘러봅니다. 경복궁의 고즈넉한 아침, 북촌한옥마을의 골목길, 명동 쇼핑, 저녁 무렵의 한강 공원까지. 톨비·주차비 전부 포함 — 현장 추가 비용 제로.',
+      ko: '전용 스타리아 차량과 영어 기사님과 함께 서울의 핵심 명소를 알차게 둘러봅니다. 경복궁의 고즈넉한 아침, 북촌한옥마을의 골목길, 명동 쇼핑, 저녁 무렵의 한강 공원까지. 톨비·주차비 전부 포함.',
       en: "Explore Seoul's top landmarks in a private Staria van with an English-speaking driver. Gyeongbokgung's morning calm, Bukchon Hanok Village alleyways, Myeongdong shopping, and early evening by the Han River. Tolls and parking all included.",
       ja: 'スタリア専用車両と英語対応ドライバーでソウルの名所を巡ります。景福宮の静かな朝、北村韓屋村の路地、明洞ショッピング、夕方の漢江まで。通行料・駐車場がすべて込み。',
       zh: '乘坐专属Staria面包车，配备英语司机，游览首尔主要景点。景福宫清晨、北村韩屋村小巷、明洞购物、傍晚的汉江。过路费·停车费全含。',
@@ -408,12 +421,17 @@ const TOURS_RAW: Tour[] = [
     tags: ['Popular', 'AI-Curated'],
     highlights: [
       { icon: 'Landmark', text: { ko: '경복궁·북촌한옥마을 포함', en: 'Gyeongbokgung · Bukchon Hanok Village', ja: '景福宮・北村韓屋村', zh: '景福宫·北村韩屋村' } },
-      // 2026-12-23: 화요일은 경복궁이 쉰다(한국관광공사 안내). 예약 전에 보이게 한다.
+      // 2026-12-23: 화요일은 경복궁이 쉰다. 공휴일과 겹치면 열고 그 뒤 첫 평일에 쉰다(궁능유적본부 안내, place-facts.js 와 같게). 예약 전에 보이게 한다.
       { icon: 'CalendarX', text: {
-        ko: '경복궁은 화요일에 쉽니다. 경복궁을 보시려면 다른 요일을 골라 주세요',
-        en: 'Gyeongbokgung is closed on Tuesdays. To see the palace, please pick another day',
-        ja: '景福宮は火曜日が休みです。ご覧になりたい方は別の曜日をお選びください',
-        zh: '景福宫周二休息。想参观请选择其他日期' } },
+        ko: '경복궁은 화요일에 쉽니다. 화요일이 공휴일이면 열고, 공휴일이 끝난 첫날에 쉽니다. 경복궁을 보시려면 궁이 여는 날을 골라 주세요',
+        en: 'Gyeongbokgung is closed on Tuesdays. If a Tuesday is a public holiday, it opens and closes on the first day after the holiday instead. To see the palace, please pick a day when it is open',
+        ja: '景福宮は火曜日が休みです。火曜日が祝日の場合は開き、祝日明けの最初の日に休みます。ご覧になりたい方は開いている日をお選びください',
+        zh: '景福宫周二休息。周二若为公众假日则开放，改在假日结束后的第一天休息。想参观请选择开放的日子' } },
+      { icon: 'CalendarX', text: {
+        ko: 'N서울타워 전망대는 2027년 1월부터 3월까지 공사로 쉽니다. 남산 산책과 아래 플라자는 이용할 수 있습니다',
+        en: 'The N Seoul Tower observatory is closed for renovation from January to March 2027. Namsan and the plaza at its base stay open',
+        ja: 'Nソウルタワーの展望台は2027年1月から3月まで改装のため休館します。南山の散策と下のプラザは利用できます',
+        zh: 'N首尔塔观景台2027年1月至3月因装修关闭。南山散步和塔下广场照常开放' } },
       { icon: 'ShoppingBag', text: { ko: '명동 쇼핑·먹거리 탐방', en: 'Myeongdong shopping & street food', ja: '明洞ショッピング＆屋台', zh: '明洞购物及街头美食' } },
       { icon: 'Sunset', text: { ko: '저녁 무렵 한강공원 산책', en: 'Early evening at a Han River park', ja: '夕方の漢江公園散歩', zh: '傍晚漫步汉江公园' } },
       { icon: 'Shield', text: { ko: '톨비·주차비 전부 포함', en: 'Tolls · Parking — all included', ja: '通行料・駐車場 全込み', zh: '过路费·停车费全含' } },
@@ -440,10 +458,10 @@ const TOURS_RAW: Tour[] = [
         },
         entry_fee_krw: 3000,
         tip: {
-          ko: '수문장 교대식 10:00, 14:00 (화요일 쉼). 한복 대여 ₩15,000부터 (Add-on 가능).',
-          en: 'Guard ceremonies at 10:00 and 14:00 (not on Tuesdays). Hanbok rental from ₩15,000 (available as add-on).',
-          ja: '守門将交代式は10:00と14:00（火曜休み）。韓服レンタル₩15,000～（オプション追加可）。',
-          zh: '守门将交代仪式 10:00、14:00（周二休息）。韩服租赁 ₩15,000 起（可作为附加选项）。',
+          ko: '수문장 교대식 10:00, 14:00 (화요일 쉼). 한복 대여 1인 ₩30,000 (2시간, Add-on 가능).',
+          en: 'Guard ceremonies at 10:00 and 14:00 (not on Tuesdays). Hanbok rental ₩30,000 per person for 2 hours (available as add-on).',
+          ja: '守門将交代式は10:00と14:00（火曜休み）。韓服レンタル1名₩30,000（2時間、オプション追加可）。',
+          zh: '守门将交代仪式 10:00、14:00（周二休息）。韩服租赁每人 ₩30,000（2小时，可作为附加选项）。',
         },
       },
       {
@@ -529,12 +547,12 @@ const TOURS_RAW: Tour[] = [
           ja: 'ソウル360°展望台。専用車は山頂まで入れないため、ケーブルカーか循環バスに乗り換えて上がります。愛のロックと街並みの撮影スポット。',
           zh: '首尔360°观景台。专车不能开到山顶，需换乘缆车或循环巴士上山。情侣锁和城市全景拍摄热点。',
         },
-        entry_fee_krw: 16000,
+        entry_fee_krw: 29000,
         tip: {
-          ko: '케이블카 왕복 ₩14,000 + 전망대 입장 ₩16,000. 차량은 정상 주차 불가, 도서관 환승 필요.',
-          en: 'Cable car round-trip ₩14,000 + observatory ₩16,000. Vehicle parking only at base — transfer to shuttle.',
-          ja: 'ケーブルカー往復₩14,000＋展望台入場₩16,000。車両は山頂駐車不可、図書館で乗り換え。',
-          zh: '缆车往返 ₩14,000 + 观景台入场 ₩16,000。车辆仅可停山下，需换乘班车。',
+          ko: '전망대는 2027년 1~3월 공사로 쉬고, 아래 플라자만 엽니다. 전망대 1인 ₩29,000. 케이블카 왕복 ₩14,000. 차량은 정상 주차 불가, 도서관 환승 필요.',
+          en: 'The observatory is closed for renovation January to March 2027; the plaza at its base stays open. Observatory ₩29,000 per adult. Cable car round-trip ₩14,000. Vehicle parking only at base, then transfer to the shuttle.',
+          ja: '展望台は2027年1〜3月、改装工事で休館します（下のプラザは営業）。展望台の入場は大人₩29,000。ケーブルカー往復₩14,000。車両は山頂駐車不可、図書館で乗り換え。',
+          zh: '观景台2027年1月至3月因装修关闭，塔下广场照常营业。观景台成人门票 ₩29,000。缆车往返 ₩14,000。车辆仅可停山下，需换乘班车。',
         },
         transit_from_prev: { method: 'car', minutes: 10, distance_km: 2.0 },
       },
@@ -575,10 +593,10 @@ const TOURS_RAW: Tour[] = [
         },
         entry_fee_krw: 0,
         tip: {
-          ko: '무지개분수 저녁 공연(4~10월)은 이 투어가 떠난 뒤에 시작합니다. 분수를 보시려면 서울 나이트투어가 맞습니다. 도시락이나 치맥 추천.',
-          en: 'Evening Rainbow Fountain shows (April to October) start after this tour leaves. For the fountain, choose the Seoul Night Tour. A picnic or chimaek goes well here.',
-          ja: '虹の噴水の夜の公演（4〜10月）は、このツアーの出発後に始まります。噴水をご覧になりたい方はソウルナイトツアーをどうぞ。お弁当やチメクがおすすめです。',
-          zh: '彩虹喷泉的晚间表演（4–10月）在本行程离开后才开始。想看喷泉，请选择首尔夜游。建议自备便当或炸鸡啤酒。',
+          ko: '무지개분수 저녁 공연(3월 중순~10월)은 이 투어가 떠난 뒤에 시작합니다. 분수를 보시려면 서울 나이트투어가 맞습니다. 도시락이나 치맥 추천.',
+          en: 'Evening Rainbow Fountain shows (mid-March to October) start after this tour leaves. For the fountain, choose the Seoul Night Tour. A picnic or chimaek goes well here.',
+          ja: '虹の噴水の夜の公演（3月中旬〜10月）は、このツアーの出発後に始まります。噴水をご覧になりたい方はソウルナイトツアーをどうぞ。お弁当やチメクがおすすめです。',
+          zh: '彩虹喷泉的晚间表演（3月中旬至10月）在本行程离开后才开始。想看喷泉，请选择首尔夜游。建议自备便当或炸鸡啤酒。',
         },
         transit_from_prev: { method: 'car', minutes: 25, distance_km: 9.0 },
       },
@@ -599,25 +617,29 @@ const TOURS_RAW: Tour[] = [
       ja: 'ソウル ナイトツアー',
       zh: '首尔夜游',
     },
+    // 2026-12-23 새 일정: 반포를 맨 먼저. 봄·여름에는 강에서 해가 지는 것을 보고, 겨울에는 세빛섬 카페(밤 9시 닫음)가 열려 있는 동안
+    //   몸을 녹인다. 저녁은 이태원(고기구이, 할랄·채식 식당이 걸어갈 거리), 야경은 그 언덕의 부군당역사공원.
+    //   북악 팔각정은 주차장 공사(2026-06-08부터, 다시 여는 날 안내 없음)로 뺐다. 이동 시간 = 카카오맵 금요일 저녁 예측(2027-01-08).
     summary: {
-      ko: '명동 집합 → 북악스카이웨이 → 반포대교 무지개분수(4~10월) → 해방촌 → 명동 드랍',
-      en: 'Myeongdong meet · Bukak Skyway · Banpo Rainbow Fountain (Apr–Oct) · Haebangchon · Myeongdong drop-off',
-      ja: '明洞集合・北岳スカイウェイ・盤浦大橋虹噴水（4〜10月）・解放村・明洞ドロップオフ',
-      zh: '明洞集合·北岳天路·盘浦大桥彩虹喷泉（4–10月）·解放村·明洞下车',
+      ko: '명동 집합 → 반포 한강(4~8월 노을, 3월 중순~10월 분수)과 잠수교 → 이태원에서 한국식 고기구이 저녁 → 언덕 위 서울 야경 → 명동 도착 · 같이 타는 투어',
+      en: 'Shared tour: Myeongdong meet · Banpo riverside (sunset Apr–Aug, fountain mid-Mar–Oct) and Jamsu Bridge · Korean BBQ dinner in Itaewon · hilltop city lights · Myeongdong drop-off',
+      ja: '乗り合いツアー：明洞集合・盤浦の漢江（夕日は4〜8月、噴水は3月中旬〜10月）と潜水橋・梨泰院で韓国式焼肉の夕食・丘の上の夜景・明洞ドロップオフ',
+      zh: '拼车游：明洞集合·盘浦汉江（4–8月日落，3月中旬至10月喷泉）与潜水桥·梨泰院韩式烤肉晚餐·山坡上的首尔夜景·明洞下车',
     },
     description: {
-      ko: '오후 6시 명동역 3번 출구 작은 공원에서 모임 → 북악스카이웨이 전망 드라이브 (40분) → 반포한강공원과 달빛무지개분수 (2시간, 분수는 4~10월만 가동) → 해방촌 골목 산책 (1시간) → 다시 명동 드랍. 약 5시간 코스.',
-      en: 'Meet 6 PM at the small park by Myeongdong Station Exit 3 → Bukak Skyway scenic drive (40 min) → Banpo Hangang Park and Rainbow Fountain (2 h; the fountain runs April–October only) → Haebangchon stroll (1 h) → drop-off back at Myeongdong. ~5-hour itinerary.',
-      ja: '18時に明洞駅3番出口の小さな公園に集合 → 北岳スカイウェイ展望ドライブ（40分）→ 盤浦漢江公園と月光虹噴水（2時間、噴水は4〜10月のみ）→ 解放村散策（1時間）→ 明洞ドロップオフ。約5時間コース。',
-      zh: '18:00在明洞站3号出口的小公园集合 → 北岳天路观景驾车（40分钟）→ 盘浦汉江公园和月光彩虹喷泉（2小时，喷泉仅4–10月运行）→ 解放村漫步（1小时）→ 返回明洞下车。约5小时行程。',
+      ko: '오후 6시 명동역 3번 출구 작은 공원에서 모임 → 반포한강공원과 잠수교 걷기 (1시간 15분, 4~8월 맑은 날에는 강에서 노을을 보고, 달빛무지개분수는 3월 중순~10월만 가동) → 이태원에서 저녁 (1시간 20분, 한국식 고기구이를 함께 먹고 밥값은 각자) → 걸어서 언덕 위 이태원부군당역사공원에서 N서울타워와 서울 야경 (25분) → 밤 10시 30분쯤 명동 도착. 약 4시간 30분 코스이고, 다른 손님과 함께 타는 투어입니다.',
+      en: 'Meet 6 PM at the small park by Myeongdong Station Exit 3 → Banpo Hangang Park and a walk on Jamsu Bridge (1 h 15 min; on clear days from April to August you see the sunset over the river, and the Rainbow Fountain runs mid-March–October only) → dinner in Itaewon (1 h 20 min; Korean BBQ together, and you pay for your own food) → a short walk uphill to Itaewon Bugundang History Park for N Seoul Tower and the city lights (25 min) → back in Myeongdong around 10:30 PM. About 4.5 hours, shared with other guests.',
+      ja: '18時に明洞駅3番出口の小さな公園に集合 → 盤浦漢江公園と潜水橋の散歩（1時間15分。4〜8月の晴れた日は川辺で夕日を見られ、月光虹噴水は3月中旬〜10月のみ）→ 梨泰院で夕食（1時間20分、韓国式焼肉をみんなで。食事代は各自）→ 歩いて丘の上の梨泰院府君堂歴史公園へ、Nソウルタワーとソウルの夜景（25分）→ 22時30分ごろ明洞着。約4時間30分、ほかのお客様と一緒のツアーです。',
+      zh: '18:00在明洞站3号出口的小公园集合 → 盘浦汉江公园和潜水桥漫步（1小时15分钟；4–8月晴天可在江边看日落，月光彩虹喷泉仅3月中旬至10月运行）→ 梨泰院晚餐（1小时20分钟，一起吃韩式烤肉，餐费自付）→ 步行上坡到梨泰院府君堂历史公园，看N首尔塔和首尔夜景（25分钟）→ 约22:30回到明洞。全程约4.5小时，与其他客人同乘。',
     },
-    priceFrom: 49,
+    priceFrom: 59, // 운영자 2026-12-24 통화: 1인 US$59 (이전 49). 결제 금액의 정본은 pricing_spec.json
     priceUnit: 'per_person',
     currency: 'USD',
     durationDays: 1,
-    durationHours: 5,
+    durationHours: 4.5,
     vehicleType: 'Staria',
     maxPax: 7,
+    minPax: 3, // 운영자 2026-12-23 통화: 다른 손님과 같이 타기, 최소 3명. 글은 src/lib/sharedTour.ts
     thumbnail: '/J7FqPa_서울 밤도깨비 야시장(1).webp',
     images: [
       '/J7FqPa_서울 밤도깨비 야시장(1).webp',
@@ -629,9 +651,9 @@ const TOURS_RAW: Tour[] = [
     ],
     tags: ['Popular', 'Night Tour'],
     highlights: [
-      { icon: 'Mountain', text: { ko: '북악스카이웨이 전망 드라이브 (40분)', en: 'Bukak Skyway scenic drive (40 min)', ja: '北岳スカイウェイ展望ドライブ（40分）', zh: '北岳天路观景驾车（40分钟）' } },
-      { icon: 'Sparkles', text: { ko: '반포대교 달빛무지개분수와 한강 야경 (2시간, 분수는 4~10월만 가동)', en: 'Banpo Rainbow Fountain and Han River night view (2 h; the fountain runs April–October only)', ja: '盤浦大橋月光虹噴水と漢江夜景（2時間、噴水は4〜10月のみ）', zh: '盘浦大桥月光彩虹喷泉与汉江夜景（2小时，喷泉仅4–10月开放）' } },
-      { icon: 'Utensils', text: { ko: '해방촌 골목 산책 (1시간)', en: 'Haebangchon alley stroll (1 h)', ja: '解放村路地散策（1時間）', zh: '解放村漫步（1小时）' } },
+      { icon: 'Sparkles', text: { ko: '반포 한강과 잠수교 걷기 (1시간 15분, 4~8월 맑은 날에는 노을, 분수는 3월 중순~10월만 가동)', en: 'Banpo riverside and a walk on Jamsu Bridge (1 h 15 min; sunset on clear days April–August, the fountain runs mid-March–October only)', ja: '盤浦の漢江と潜水橋の散歩（1時間15分、4〜8月の晴れた日は夕日、噴水は3月中旬〜10月のみ）', zh: '盘浦汉江与潜水桥漫步（1小时15分钟，4–8月晴天可看日落，喷泉仅3月中旬至10月开放）' } },
+      { icon: 'Utensils', text: { ko: '이태원에서 다 같이 한국식 고기구이 저녁 (1시간 20분, 밥값은 각자 냅니다)', en: 'Korean BBQ dinner together in Itaewon (1 h 20 min; you pay for your own food)', ja: '梨泰院でみんなで韓国式焼肉の夕食（1時間20分、食事代は各自）', zh: '在梨泰院一起吃韩式烤肉晚餐（1小时20分钟，餐费自付）' } },
+      { icon: 'Mountain', text: { ko: '이태원 언덕 공원에서 보는 N서울타워와 서울 야경 (25분)', en: 'N Seoul Tower and city lights from a hilltop park in Itaewon (25 min)', ja: '梨泰院の丘の公園から見るNソウルタワーとソウルの夜景（25分）', zh: '从梨泰院山坡公园看N首尔塔和首尔夜景（25分钟）' } },
       { icon: 'Shield', text: { ko: '톨비·주차비 전부 포함', en: 'Tolls · Parking — all included', ja: '通行料・駐車場 全込み', zh: '过路费·停车费全含' } },
     ],
   },
@@ -679,6 +701,12 @@ const TOURS_RAW: Tour[] = [
     ],
     tags: ['Nature', 'Popular'],
     highlights: [
+      // 2026-12-23: 화요일은 스카이워크가 쉰다(단양관광공사 안내). 예약 전에 보이게 한다.
+      { icon: 'CalendarX', text: {
+        ko: '만천하스카이워크는 화요일에 쉽니다(공휴일이면 엽니다). 스카이워크를 보시려면 여는 날을 골라 주세요',
+        en: 'Mancheonha Skywalk is closed on Tuesdays, except public holidays. To visit it, please pick a day when it is open',
+        ja: '万天下スカイウォークは火曜日が休みです（祝日は営業）。ご覧になりたい方は開いている日をお選びください',
+        zh: '万天河天空走廊周二休息（公众假日除外）。想参观请选择开放的日子' } },
       { icon: 'Mountain', text: { ko: '도담삼봉 — 단양 8경 1위', en: 'Dodamsambong — Danyang No.1 Scenic Spot', ja: '島潭三峯 — 丹陽八景1位', zh: '岛潭三峰 — 丹阳八景第一' } },
       { icon: 'Wind', text: { ko: '만천하스카이워크 (스릴 보장)', en: 'Mancheonha Skywalk (vertigo guaranteed)', ja: '万天下スカイウォーク（スリル保証）', zh: '万天河天空走廊（刺激保证）' } },
       { icon: 'Layers', text: { ko: '고수동굴 탐험', en: 'Gosu Cave exploration', ja: '高首洞窟探検', zh: '高首洞窟探险' } },
@@ -809,7 +837,7 @@ const TOURS_RAW: Tour[] = [
       ja: '冬のソナタで有名になったロマンチックなナミ島と、タッカルビ・マッコクスで有名な春川を合わせて楽しむコース。船でナミ島に渡りメタセコイア並木を散歩、プチフランスでドラマのロケ地を巡り、本場の春川タッカルビでしめくくり。',
       zh: '将因韩剧《冬季恋歌》而闻名的浪漫南怡岛与以辣炒鸡出名的春川完美结合。乘船登上南怡岛，漫步水杉小路，再逛小法兰西的韩剧取景地，最后品尝正宗春川辣炒鸡。',
     },
-    priceFrom: 220,
+    priceFrom: 300, // fallback only: pricing_spec single_tour_prices.nami-chuncheon (₩405,000) overrides
     currency: 'USD',
     durationDays: 1,
     durationHours: 10,
@@ -824,10 +852,23 @@ const TOURS_RAW: Tour[] = [
     ],
     tags: ['Popular', 'AI-Curated'],
     highlights: [
-      { icon: 'Boat', text: { ko: '남이섬 배편 포함 입도', en: 'Nami Island ferry tickets included', ja: 'ナミ島フェリー乗船券込み', zh: '含南怡岛渡轮票' } },
+      { icon: 'Boat', text: { ko: '배를 타고 남이섬으로 (배표는 불포함, 1인 ₩19,000 현장 결제. 가격이 바뀌기 전에 배표 포함으로 예약하신 분은 그대로 포함)', en: 'Ferry to Nami Island (ticket not included: ₩19,000 per person, paid on site; still included if you booked before the price change)', ja: 'フェリーでナミ島へ（乗船券は含まれません。1人₩19,000、現地払い。料金変更前に込みでご予約済みの方はそのまま含まれます）', zh: '乘渡轮前往南怡岛（不含船票，每人₩19,000，现场支付；价格调整前已按含船票预订的，仍然包含）' } },
       { icon: 'Trees', text: { ko: '메타세쿼이아 길 산책', en: 'Metasequoia-lined path walk', ja: 'メタセコイア並木の散歩', zh: '水杉小路漫步' } },
       { icon: 'Utensils', text: { ko: '춘천 정통 닭갈비 맛집 (선택)', en: 'Authentic Chuncheon Dakgalbi (optional)', ja: '本場春川タッカルビ（任意）', zh: '正宗春川辣炒鸡（可选）' } },
       { icon: 'Shield', text: { ko: '서울↔춘천 왕복 · 톨비 포함', en: 'Seoul↔Chuncheon round trip · Tolls incl.', ja: 'ソウル↔春川往復 · 通行料込み', zh: '首尔↔春川往返 · 含过路费' } },
+    ],
+    // 2026-12-23 운영자: 두 금액의 원본 = pricing_spec single_tour_prices.nami-chuncheon (시험이 같은지 본다).
+    excluded: [
+      { icon: 'Boat', text: {
+        ko: '남이섬 왕복 배표: 1인 ₩19,000, 현장 결제 (가격이 바뀌기 전에 배표 포함으로 예약하신 분은 그대로 포함)',
+        en: 'Nami Island ferry (round trip): ₩19,000 per person, paid on site (still included if you booked before the price change)',
+        ja: 'ナミ島の往復フェリー：1人₩19,000、現地払い（料金変更前に込みでご予約済みの方はそのまま含まれます）',
+        zh: '南怡岛往返渡轮：每人₩19,000，现场支付（价格调整前已按含船票预订的，仍然包含）' } },
+      { icon: 'Clock', text: {
+        ko: '10시간 이후 추가 시간: 차량 1대당 1시간에 ₩33,000, 현장 결제',
+        en: 'Extra time after 10 hours: ₩33,000 per hour per vehicle, paid on site',
+        ja: '10時間を超えた延長：車両1台につき1時間₩33,000、現地払い',
+        zh: '超过10小时的加时：每辆车每小时₩33,000，现场支付' } },
     ],
   },
 
@@ -928,6 +969,12 @@ const TOURS_RAW: Tour[] = [
     ],
     tags: ['Popular', 'Best Value'],
     highlights: [
+      // 2026-12-23: 한국관광공사·부산관광공사 안내(첫째·셋째·다섯째 화요일).
+      { icon: 'CalendarX', text: {
+        ko: '자갈치시장은 매월 첫째, 셋째, 다섯째 화요일에 쉽니다',
+        en: 'Jagalchi Market is closed on the first, third and fifth Tuesdays of the month',
+        ja: 'チャガルチ市場は毎月第1・第3・第5火曜日が休みです',
+        zh: '札嘎其市场每月第一、第三、第五个周二休息' } },
       { icon: 'Camera', text: { ko: '감천문화마을 포토스팟', en: 'Gamcheon Culture Village photo spots', ja: '甘川文化村フォトスポット', zh: '甘川文化村拍照打卡' } },
       { icon: 'Fish', text: { ko: '자갈치시장 해산물 (선택)', en: 'Jagalchi Market fresh seafood (optional)', ja: 'チャガルチ市場の鮮魚（任意）', zh: '札嘎其市场新鲜海鲜（可选）' } },
       { icon: 'Waves', text: { ko: '광안리·해운대 해변', en: 'Gwangalli & Haeundae beaches', ja: '広安里・海雲台ビーチ', zh: '广安里·海云台海滩' } },
@@ -937,49 +984,290 @@ const TOURS_RAW: Tour[] = [
   },
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  // 9. 서울·경주·부산 멀티시티 3일 2박
+  // 9~12. 새 코스 4개 (2026-12-23). 이동 시간은 카카오맵 자동차 길찾기로 구간마다 잰 값(평일 출발 시각 기준).
+  // 사진은 모두 한국관광공사 제1유형(운영자 2026-12-23). 근거표 = docs/TOUR-STOP-PHOTO-KOGL.md
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   {
-    id: 'tour-multicity-3d',
-    slug: 'korea-multicity-3d2n',
-    region: 'Multi-City',
+    id: 'tour-seoraksan-sokcho',
+    slug: 'seoraksan-sokcho-day-tour',
+    region: 'Sokcho',
     title: {
-      ko: '한국 멀티시티 3일 2박 (서울·경주·부산)',
-      en: 'Korea Multi-City 3D2N (Seoul · Gyeongju · Busan)',
-      ja: '韓国マルチシティ 3日2泊（ソウル・慶州・釜山）',
-      zh: '韩国多城市三天两夜（首尔·庆州·釜山）',
+      ko: '설악산·속초 투어 (1일)',
+      en: 'Seoraksan & Sokcho Day Tour',
+      ja: '雪岳山・束草 ツアー（1日）',
+      zh: '雪岳山·束草一日游',
     },
     summary: {
-      ko: '서울 명소 → 경주 천년고도 → 부산 해변 — 한국 핵심 3도시 완전정복',
-      en: 'Seoul highlights → Gyeongju ancient capital → Busan beaches — Korea\'s 3 must-see cities',
-      ja: 'ソウル名所 → 慶州千年古都 → 釜山ビーチ — 韓国3大都市完全制覇',
-      zh: '首尔名胜→庆州千年古都→釜山海滩 — 韩国三大必游城市完全攻略',
+      ko: '설악산 국립공원, 속초관광수산시장 점심, 바닷가 절 낙산사를 하루에 보는 서울 출발 코스',
+      en: 'Seoraksan National Park, lunch at Sokcho Tourist & Fishery Market and seaside Naksansa Temple, all in one day from Seoul',
+      ja: '雪岳山国立公園、束草観光水産市場でのランチ、海辺の洛山寺を1日で巡るソウル発コース',
+      zh: '从首尔出发，一天走遍雪岳山国立公园、束草观光水产市场午餐与海边的洛山寺',
     },
     description: {
-      ko: '한국 여행의 정수를 3일에 담은 최고 인기 코스. 1일차 서울 경복궁·북촌, 2일차 안동 하회마을과 경주 불국사·석굴암, 3일차 부산 해운대·감천문화마을·자갈치시장까지. 스프린터 전용 차량으로 이동하며 호텔 2박 포함.',
-      en: "Korea's ultimate 3-day itinerary. Day 1: Seoul's Gyeongbokgung & Bukchon. Day 2: Andong Hahoe Village, then Gyeongju's Bulguksa and Seokguram. Day 3: Busan's Haeundae, Gamcheon, and Jagalchi. Private Sprinter van throughout, 2 nights hotel included.",
-      ja: '韓国旅行の精髄を3日に詰め込んだ最人気コース。1日目ソウル景福宮・北村、2日目安東河回村と慶州仏国寺・石窟庵、3日目釜山海雲台・甘川文化村・チャガルチ市場まで。スプリンター専用車両で移動、ホテル2泊込み。',
-      zh: '韩国旅游精华三日行程。第1天：首尔景福宫·北村。第2天：安东河回村、庆州佛国寺·石窟庵。第3天：釜山海云台·甘川文化村·札嘎其市场。全程专属Sprinter面包车，含2晚酒店。',
+      ko: '아침 7시 30분에 서울 호텔에서 떠나 산과 바다를 하루에 봅니다. 설악산 소공원에서 신흥사까지 걷거나 케이블카로 권금성에 오르고, 속초관광수산시장에서 점심을 드신 뒤, 동해가 바로 내려다보이는 낙산사를 들러 저녁 7시쯤 서울로 돌아옵니다. 차 한 대를 일행만 씁니다.',
+      en: 'Leave your Seoul hotel at 7:30 AM and see both the mountains and the East Sea in one day. Walk from the Seoraksan park entrance to Sinheungsa Temple or ride the cable car up to Gwongeumseong, have lunch at Sokcho Tourist & Fishery Market, then visit Naksansa, a temple right above the sea. You are back in Seoul at about 7 PM. The van is only for your group.',
+      ja: '朝7時30分にソウルのホテルを出発し、山と海を1日で楽しみます。雪岳山の小公園から新興寺まで歩くか、ケーブルカーで権金城へ。束草観光水産市場でランチのあと、東海を見下ろす洛山寺に立ち寄り、19時ごろソウルに戻ります。お車はご一行様専用です。',
+      zh: '早上7:30从首尔酒店出发，一天看遍山与海。您可以从雪岳山小公园步行到新兴寺，或乘缆车登上权金城；在束草观光水产市场用午餐后，前往俯瞰东海的洛山寺，约19:00回到首尔。车辆仅供您一行使用。',
     },
-    priceFrom: 580,
+    priceFrom: 415, // fallback only — spec course_tour_prices.seoraksan-sokcho overrides
     currency: 'USD',
-    durationDays: 3,
-    vehicleType: 'Sprinter',
-    maxPax: 10,
-    thumbnail: '/hero-gyeongju.webp',
+    durationDays: 1,
+    durationHours: 11.5,
+    startTime: '07:30',
+    vehicleType: 'Staria',
+    maxPax: 7,
+    thumbnail: '/Type1_울산바위 추경_이진옥_3567272.webp',
     images: [
-      '/hero-gyeongju.webp',
-      '/JnR5Ie_경복궁(1).webp',
-      '/Type1_불국사_두드림_z0WAPa.jpg',
-      '/Type1_광안대교, 도시를 품다_최영근_XA2xTa(1).jpg',
-      '/Type1_황리단길_한국관광공사 김지호_p6JHdG.jpg',
+      '/Type1_울산바위 추경_이진옥_3567272.webp',
+      '/Type1_설악 케이블카_한국관광공사 이범수_2444206.webp',
+      '/Type1_의상대지킴소나무_김건수_2620251.webp',
     ],
-    tags: ['Popular', 'Multi-City', 'AI-Curated'],
+    tags: ['New', 'Nature'],
     highlights: [
-      { icon: 'MapPin', text: { ko: '서울·경주·부산 3도시', en: 'Seoul · Gyeongju · Busan — 3 cities', ja: 'ソウル・慶州・釜山 3都市', zh: '首尔·庆州·釜山三城市' } },
-      { icon: 'Hotel', text: { ko: '호텔 2박 포함', en: '2 nights hotel included', ja: 'ホテル2泊込み', zh: '含2晚酒店' } },
-      { icon: 'Car', text: { ko: '스프린터 전용 차량 (10인 이하)', en: 'Private Sprinter van (up to 10 pax)', ja: 'スプリンター専用車両（10名以下）', zh: '专属Sprinter面包车（最多10人）' } },
-      { icon: 'Shield', text: { ko: '톨비·주차비 전부 포함', en: 'Tolls · Parking — all included', ja: '通行料・駐車場 全込み', zh: '过路费·停车费全含' } },
+      { icon: 'Mountain', text: { ko: '설악산 국립공원 2시간 30분: 신흥사 산책 또는 케이블카', en: 'Two and a half hours in Seoraksan National Park: Sinheungsa Temple walk or cable car', ja: '雪岳山国立公園で2時間30分：新興寺の散策またはケーブルカー', zh: '雪岳山国立公园停留2小时30分钟：漫步新兴寺或乘坐缆车' } },
+      { icon: 'Utensils', text: { ko: '속초관광수산시장에서 점심', en: 'Lunch at Sokcho Tourist & Fishery Market', ja: '束草観光水産市場でランチ', zh: '在束草观光水产市场用午餐' } },
+      { icon: 'Waves', text: { ko: '동해를 내려다보는 절, 낙산사', en: 'Naksansa, a temple overlooking the East Sea', ja: '東海を見下ろす洛山寺', zh: '俯瞰东海的洛山寺' } },
+      { icon: 'Shield', text: { ko: '서울↔설악산 왕복 약 400km, 톨비 포함', en: 'About 400 km round trip from Seoul, tolls included', ja: 'ソウル往復約400km、通行料込み', zh: '首尔往返约400公里，含过路费' } },
+    ],
+    meeting_point: {
+      kind: 'hotel_pickup',
+      instructions: {
+        ko: '오전 7시 30분에 서울 시내 호텔 로비에서 만나 출발합니다. 저녁 7시쯤 같은 곳으로 모셔다 드립니다. 도착 시각은 도로 사정에 따라 달라집니다.',
+        en: 'We meet in the lobby of your Seoul hotel and leave at 7:30 AM. We bring you back to the same place at about 7 PM, depending on traffic.',
+        ja: '朝7時30分にソウル市内のホテルのロビーでお会いして出発します。19時ごろ同じ場所までお送りします。到着時刻は道路状況により変わります。',
+        zh: '早上7:30在首尔市内酒店大堂会合出发，约19:00送您回到同一地点。到达时间视路况而定。',
+      },
+    },
+    what_to_bring: {
+      ko: '걷기 편한 신발, 바람막이. 산은 서울보다 춥습니다. 겨울에는 장갑과 모자도 챙겨 주세요.',
+      en: 'Comfortable walking shoes and a windproof jacket. The mountain is colder than Seoul, so bring gloves and a hat in winter.',
+      ja: '歩きやすい靴と風を通さない上着。山はソウルより寒いので、冬は手袋と帽子もお持ちください。',
+      zh: '适合步行的鞋子和防风外套。山上比首尔冷，冬天请带手套和帽子。',
+    },
+    important_info: {
+      ko: '케이블카는 미리 예약할 수 없고, 바람이 세거나 점검이 있으면 멈춥니다. 그날은 신흥사와 계곡 길을 걷습니다. 눈이 많이 와서 산길이 막히면 바다 쪽 일정으로 바꿔 드립니다. 기사는 운전을 맡고, 관광지 안에서 설명하지 않습니다. 자격증이 있는 가이드는 추가로 신청하실 수 있습니다.',
+      en: 'The cable car cannot be reserved and stops in strong wind or for inspections; on those days you walk to Sinheungsa Temple and along the valley instead. If heavy snow closes the mountain road, we change the day to stops by the sea. Your driver does the driving and does not guide inside the sights. A licensed guide can be added.',
+      ja: 'ケーブルカーは事前予約ができず、風が強い日や点検の日は運休します。その場合は新興寺と渓谷沿いの道を歩きます。大雪で山道が通れないときは、海側の日程に変更します。ドライバーは運転を担当し、観光地内でのガイドは行いません。有資格ガイドは追加でお申し込みいただけます。',
+      zh: '缆车不能提前预约，大风或检修时会停运；当天则改为步行游览新兴寺和溪谷小路。如大雪导致山路封闭，行程将改为海边景点。司机负责驾驶，不在景点内讲解。如需持证导游，可另行加订。',
+    },
+    faqs: [
+      { id: 'cable-car', order: 1,
+        question: { ko: '케이블카 표는 포함인가요?', en: 'Is the cable car ticket included?', ja: 'ケーブルカーの料金は含まれますか？', zh: '包含缆车票吗？' },
+        answer: { ko: '아니요. 현장에서 직접 사시면 됩니다. 어른 16,000원, 어린이 12,000원입니다(2026년 12월 기준).', en: 'No, you buy it there: ₩16,000 for adults and ₩12,000 for children (December 2026).', ja: 'いいえ、現地でご購入ください。大人16,000ウォン、子ども12,000ウォンです（2026年12月時点）。', zh: '不包含，请在现场购买。成人16,000韩元，儿童12,000韩元（2026年12月）。' } },
+      { id: 'hiking', order: 2,
+        question: { ko: '등산을 해야 하나요?', en: 'Do we have to hike?', ja: '登山が必要ですか？', zh: '需要登山吗？' },
+        answer: { ko: '아니요. 신흥사까지는 평평한 길로 천천히 걸어도 됩니다. 케이블카로 올라가면 위에서 조금 걷습니다.', en: 'No. The path to Sinheungsa Temple is mostly flat and you can take it slowly. At the top of the cable car there is a short walk.', ja: 'いいえ。新興寺まではほぼ平らな道で、ゆっくり歩けます。ケーブルカーで上がった場合は、上で少し歩きます。', zh: '不需要。到新兴寺的路基本平坦，可以慢慢走。乘缆车上山后需要走一小段路。' } },
+    ],
+  },
+  {
+    id: 'tour-gyeongju-busan',
+    slug: 'gyeongju-day-tour-from-busan',
+    region: 'Gyeongju',
+    title: {
+      ko: '부산 출발 경주 투어 (1일)',
+      en: 'Gyeongju Day Tour from Busan',
+      ja: '釜山発 慶州ツアー（1日）',
+      zh: '釜山出发 庆州一日游',
+    },
+    summary: {
+      ko: '불국사, 황리단길 점심, 대릉원과 첨성대, 월정교, 동궁과 월지를 도는 부산 출발·부산 도착 코스',
+      en: 'Bulguksa, lunch on Hwangridan-gil, Daereungwon and Cheomseongdae, Woljeonggyo Bridge and Donggung Palace, starting and ending in Busan',
+      ja: '仏国寺、皇理団キルでのランチ、大陵苑と瞻星台、月精橋、東宮と月池を巡る釜山発着コース',
+      zh: '佛国寺、皇理团街午餐、大陵苑与瞻星台、月精桥、东宫与月池，釜山出发并返回釜山',
+    },
+    description: {
+      ko: '부산에 머무시는 분을 위한 경주 당일 코스입니다. 오전 9시에 부산 호텔에서 떠나 불국사를 보고, 한옥 골목 황리단길에서 점심을 드십니다. 오후에는 신라 왕들의 무덤이 모인 대릉원과 첨성대를 걷고, 월정교와 동궁과 월지를 들러 저녁 7시쯤 부산으로 돌아옵니다. 서울을 오가지 않아 경주에서 보내는 시간이 깁니다.',
+      en: 'A day in Gyeongju for travelers staying in Busan. Leave your Busan hotel at 9 AM, visit Bulguksa Temple and have lunch among the hanok houses of Hwangridan-gil. In the afternoon, walk through the royal tombs of Daereungwon to Cheomseongdae Observatory, then see Woljeonggyo Bridge and Donggung Palace and Wolji Pond. You are back in Busan at about 7 PM. With no drive to Seoul, you have more time in Gyeongju.',
+      ja: '釜山にご滞在の方のための慶州日帰りコースです。朝9時に釜山のホテルを出発して仏国寺を見学し、韓屋が並ぶ皇理団キルでランチ。午後は新羅の王たちが眠る大陵苑と瞻星台を歩き、月精橋、東宮と月池に立ち寄って19時ごろ釜山に戻ります。ソウルを往復しないので、慶州で過ごす時間が長くなります。',
+      zh: '为住在釜山的旅客准备的庆州一日行程。上午9:00从釜山酒店出发，参观佛国寺，在韩屋小巷皇理团街用午餐。下午漫步新罗王陵大陵苑和瞻星台，再到月精桥、东宫与月池，约19:00回到釜山。无需往返首尔，在庆州的时间更充裕。',
+    },
+    priceFrom: 360, // fallback only — spec course_tour_prices.gyeongju-from-busan overrides
+    currency: 'USD',
+    durationDays: 1,
+    durationHours: 10,
+    startTime: '09:00',
+    vehicleType: 'Staria',
+    maxPax: 7,
+    thumbnail: '/Type1_첨성대_한국관광공사 김지호_r4H57a.jpg',
+    images: [
+      '/Type1_첨성대_한국관광공사 김지호_r4H57a.jpg',
+      '/Type1_불국사_두드림_z0WAPa.jpg',
+      '/Type1_과거와 현재의 공존_표길영_spB4IZ(1).jpg',
+      '/Type1_대릉원(천마총)_한국관광공사, 엠엠피 김진규_651iea(1).jpg',
+      '/hero-gyeongju.webp',
+    ],
+    tags: ['New', 'History'],
+    highlights: [
+      { icon: 'Church', text: { ko: '유네스코 세계유산 불국사', en: 'Bulguksa Temple, a UNESCO World Heritage site', ja: 'ユネスコ世界遺産の仏国寺', zh: '联合国教科文组织世界遗产佛国寺' } },
+      { icon: 'Landmark', text: { ko: '대릉원의 왕릉과 첨성대', en: 'Royal tombs of Daereungwon and Cheomseongdae Observatory', ja: '大陵苑の王陵と瞻星台', zh: '大陵苑王陵与瞻星台' } },
+      { icon: 'Star', text: { ko: '월정교, 동궁과 월지', en: 'Woljeonggyo Bridge, Donggung Palace and Wolji Pond', ja: '月精橋、東宮と月池', zh: '月精桥、东宫与月池' } },
+      { icon: 'Shield', text: { ko: '부산 호텔에서 타고 부산으로 돌아옴, 톨비 포함', en: 'Pickup and return in Busan, tolls included', ja: '釜山のホテルから釜山へ戻る、通行料込み', zh: '釜山酒店接送，含过路费' } },
+    ],
+    meeting_point: {
+      kind: 'hotel_pickup',
+      instructions: {
+        ko: '오전 9시에 부산 시내 호텔 로비에서 만나 출발합니다. 저녁 7시쯤 같은 곳으로 모셔다 드립니다. 서울이 아니라 부산에서 출발하는 투어입니다.',
+        en: 'We meet in the lobby of your Busan hotel and leave at 9 AM. We bring you back to the same place at about 7 PM. This tour starts in Busan, not in Seoul.',
+        ja: '朝9時に釜山市内のホテルのロビーでお会いして出発します。19時ごろ同じ場所までお送りします。ソウルではなく釜山発のツアーです。',
+        zh: '上午9:00在釜山市内酒店大堂会合出发，约19:00送您回到同一地点。本行程从釜山出发，不是从首尔出发。',
+      },
+    },
+    what_to_bring: {
+      ko: '걷기 편한 신발. 유적지는 대부분 야외입니다. 여름에는 모자와 물, 겨울에는 따뜻한 겉옷을 챙겨 주세요.',
+      en: 'Comfortable walking shoes. Most of the sights are outdoors, so bring a hat and water in summer and a warm coat in winter.',
+      ja: '歩きやすい靴。見どころのほとんどが屋外です。夏は帽子と飲み物、冬は暖かい上着をお持ちください。',
+      zh: '适合步行的鞋子。景点大多在户外，夏天请带帽子和水，冬天请穿保暖外套。',
+    },
+    important_info: {
+      ko: '동궁과 월지에는 오후 4시 40분쯤 도착합니다. 해가 일찍 지는 11월 말부터 1월 초에는 떠나기 전에 불이 켜진 모습을 볼 수 있고, 다른 계절에는 낮 모습을 봅니다. 기사는 운전을 맡고, 관광지 안에서 설명하지 않습니다. 자격증이 있는 가이드는 추가로 신청하실 수 있습니다.',
+      en: 'We reach Donggung Palace at about 4:40 PM. From late November to early January the sun sets early enough to see it lit up before we leave; in other seasons you see it in daylight. Your driver does the driving and does not guide inside the sights. A licensed guide can be added.',
+      ja: '東宮と月池には16時40分ごろ到着します。日が早く沈む11月末から1月初めは、出発前にライトアップが見られます。ほかの季節は昼の景色になります。ドライバーは運転を担当し、観光地内でのガイドは行いません。有資格ガイドは追加でお申し込みいただけます。',
+      zh: '约16:40到达东宫与月池。11月底至1月初日落较早，离开前可看到亮灯后的景色；其他季节看到的是白天的景色。司机负责驾驶，不在景点内讲解。如需持证导游，可另行加订。',
+    },
+    faqs: [
+      { id: 'seokguram', order: 1,
+        question: { ko: '석굴암도 가나요?', en: 'Does the tour include Seokguram Grotto?', ja: '石窟庵にも行きますか？', zh: '会去石窟庵吗？' },
+        answer: { ko: '이 일정에는 없습니다. 가고 싶으시면 예약하실 때 메모에 적어 주세요. 다른 곳의 시간을 줄여 맞출 수 있는지 알려 드리겠습니다.', en: 'It is not on this schedule. If you would like to go, write it in the notes when you book and we will tell you whether we can fit it in by shortening another stop.', ja: 'この日程には含まれません。ご希望の場合は、ご予約時にメモにお書きください。ほかの場所の時間を短くして入れられるかお知らせします。', zh: '本行程不包含。如想前往，请在预订时写在备注中，我们会告诉您能否缩短其他景点的时间来安排。' } },
+    ],
+  },
+  {
+    id: 'tour-suwon-folk-village',
+    slug: 'suwon-folk-village-day-tour',
+    region: 'Suwon',
+    title: {
+      ko: '수원화성·한국민속촌 투어 (1일)',
+      en: 'Suwon Hwaseong & Korean Folk Village Tour',
+      ja: '水原華城・韓国民俗村 ツアー（1日）',
+      zh: '水原华城·韩国民俗村一日游',
+    },
+    summary: {
+      ko: '한국민속촌, 화성행궁과 수원화성, 스타필드 수원 별마당도서관을 천천히 도는 서울 근교 코스',
+      en: 'Korean Folk Village, Hwaseong Haenggung Palace with the Suwon fortress wall, and the Starfield Library in Suwon, an easy day close to Seoul',
+      ja: '韓国民俗村、華城行宮と水原華城、スターフィールド水原のピョルマダン図書館をゆっくり巡るソウル近郊コース',
+      zh: '韩国民俗村、华城行宫与水原华城、水原Starfield星空图书馆，首尔近郊的轻松一日行程',
+    },
+    description: {
+      ko: '차를 오래 타지 않는 서울 근교 코스입니다. 한국민속촌에서 옛집과 장터를 보고 점심을 드신 뒤, 정조가 머물던 화성행궁과 유네스코 세계유산 수원화성을 걷습니다. 마지막으로 천장까지 책이 쌓인 스타필드 수원의 별마당도서관에 들러 저녁 6시쯤 서울로 돌아옵니다. 어린이나 부모님과 함께 오시기 좋습니다.',
+      en: 'An easy day close to Seoul without long drives. See traditional houses and the market street at the Korean Folk Village and have lunch there, then walk around Hwaseong Haenggung, the palace where King Jeongjo stayed, and the UNESCO-listed walls of Suwon Hwaseong. The last stop is the Starfield Library in Suwon, with bookshelves that rise several floors. You are back in Seoul at about 6 PM. It suits families with children or older parents.',
+      ja: '長く車に乗らないソウル近郊コースです。韓国民俗村で昔の家や市場通りを見てランチをとり、正祖が滞在した華城行宮とユネスコ世界遺産の水原華城を歩きます。最後に、何階分もの高さに本が並ぶスターフィールド水原のピョルマダン図書館に立ち寄り、18時ごろソウルに戻ります。お子さまやご両親とのご旅行にも向いています。',
+      zh: '无需长时间乘车的首尔近郊行程。先在韩国民俗村参观传统房屋和集市并用午餐，再漫步正祖曾居住的华城行宫和联合国教科文组织世界遗产水原华城。最后到水原Starfield，欣赏数层楼高书墙的星空图书馆，约18:00回到首尔。适合带孩子或陪父母同行。',
+    },
+    priceFrom: 280, // fallback only — spec course_tour_prices.suwon-folk-village overrides
+    currency: 'USD',
+    durationDays: 1,
+    durationHours: 9,
+    startTime: '09:00',
+    vehicleType: 'Staria',
+    maxPax: 7,
+    thumbnail: '/Type1_방화수류정의 여름_최형욱_3415042.webp',
+    images: [
+      '/Type1_방화수류정의 여름_최형욱_3415042.webp',
+      '/Type1_한국민속촌 한국식 정원_한국관광공사 김지호_1569386.webp',
+      '/Type1_화성행궁_박아름_3553579.webp',
+    ],
+    tags: ['New', 'History'],
+    highlights: [
+      { icon: 'Home', text: { ko: '한국민속촌 3시간, 장터에서 점심', en: 'Three hours at the Korean Folk Village, with lunch at its market street', ja: '韓国民俗村で3時間、市場通りでランチ', zh: '韩国民俗村停留3小时，在集市用午餐' } },
+      { icon: 'Landmark', text: { ko: '화성행궁과 유네스코 세계유산 수원화성', en: 'Hwaseong Haenggung Palace and the UNESCO-listed Suwon Hwaseong', ja: '華城行宮とユネスコ世界遺産の水原華城', zh: '华城行宫与联合国教科文组织世界遗产水原华城' } },
+      { icon: 'BookOpen', text: { ko: '스타필드 수원 별마당도서관', en: 'Starfield Library in Suwon', ja: 'スターフィールド水原のピョルマダン図書館', zh: '水原Starfield星空图书馆' } },
+      { icon: 'Shield', text: { ko: '서울에서 1시간 안팎, 톨비 포함', en: 'About one hour from Seoul, tolls included', ja: 'ソウルから約1時間、通行料込み', zh: '距首尔约1小时车程，含过路费' } },
+    ],
+    meeting_point: {
+      kind: 'hotel_pickup',
+      instructions: {
+        ko: '오전 9시에 서울 시내 호텔 로비에서 만나 출발합니다. 저녁 6시쯤 같은 곳으로 모셔다 드립니다. 도착 시각은 도로 사정에 따라 달라집니다.',
+        en: 'We meet in the lobby of your Seoul hotel and leave at 9 AM. We bring you back to the same place at about 6 PM, depending on traffic.',
+        ja: '朝9時にソウル市内のホテルのロビーでお会いして出発します。18時ごろ同じ場所までお送りします。到着時刻は道路状況により変わります。',
+        zh: '上午9:00在首尔市内酒店大堂会合出发，约18:00送您回到同一地点。到达时间视路况而定。',
+      },
+    },
+    what_to_bring: {
+      ko: '걷기 편한 신발. 민속촌과 성곽은 야외라서 날씨에 맞는 겉옷이 필요합니다.',
+      en: 'Comfortable walking shoes. The Folk Village and the fortress wall are outdoors, so dress for the weather.',
+      ja: '歩きやすい靴。民俗村と城壁は屋外なので、天気に合った上着をお持ちください。',
+      zh: '适合步行的鞋子。民俗村和城墙都在户外，请根据天气准备外套。',
+    },
+    important_info: {
+      ko: '민속촌 공연은 날짜와 날씨에 따라 시간이 바뀌거나 쉽니다. 수원화성은 성벽 전체를 돌지 않고 행궁 가까운 구간을 걷습니다. 기사는 운전을 맡고, 관광지 안에서 설명하지 않습니다. 자격증이 있는 가이드는 추가로 신청하실 수 있습니다.',
+      en: 'Folk Village shows change or are cancelled depending on the date and the weather. At Suwon Hwaseong you walk the part of the wall near the palace, not the whole circuit. Your driver does the driving and does not guide inside the sights. A licensed guide can be added.',
+      ja: '民俗村の公演は日付や天気により時間が変わったり中止になることがあります。水原華城は城壁を一周せず、行宮に近い区間を歩きます。ドライバーは運転を担当し、観光地内でのガイドは行いません。有資格ガイドは追加でお申し込みいただけます。',
+      zh: '民俗村的演出会因日期和天气调整时间或取消。水原华城只走靠近行宫的一段城墙，不走完整圈。司机负责驾驶，不在景点内讲解。如需持证导游，可另行加订。',
+    },
+    faqs: [
+      { id: 'folk-ticket', order: 1,
+        question: { ko: '입장권은 얼마인가요?', en: 'How much are the entry tickets?', ja: '入場料はいくらですか？', zh: '门票多少钱？' },
+        answer: { ko: '한국민속촌은 외국인 할인 요금 22,000원(여권이나 외국인등록증 필요, 2026년까지로 안내)이고 2027년 외국인 요금은 아직 안내가 없습니다. 할인이 없으면 평일 37,000원, 주말 39,000원입니다. 화성행궁은 어른 2,000원입니다. 현장에서 직접 사시면 됩니다. 별마당도서관은 무료입니다.', en: 'The Korean Folk Village has a ₩22,000 price for foreign visitors (bring your passport or Korean residence card), announced through 2026. The 2027 price is not announced yet. Without the discount it is ₩37,000 on weekdays and ₩39,000 on weekends. Hwaseong Haenggung is ₩2,000 for adults. You buy them there. The Starfield Library is free.', ja: '韓国民俗村の外国人割引料金は22,000ウォン（パスポートまたは外国人登録証が必要、2026年までの案内）です。2027年の外国人料金はまだ発表がなく、割引がない場合は平日37,000ウォン、週末39,000ウォンです。華城行宮は大人2,000ウォンです。現地でご購入ください。ピョルマダン図書館は無料です。', zh: '韩国民俗村外国游客优惠价为22,000韩元（需出示护照或外国人登录证，公布至2026年）。2027年外国游客票价尚未公布，若无优惠则平日37,000韩元、周末39,000韩元。华城行宫成人2,000韩元。请在现场购买。星空图书馆免费。' } },
+    ],
+  },
+  {
+    id: 'tour-winter-snow',
+    slug: 'winter-snow-starlight-garden-tour',
+    region: 'Gapyeong',
+    title: {
+      ko: '겨울 눈썰매·별빛정원 투어 (1일)',
+      en: 'Winter Snow Park & Starlight Garden Tour',
+      ja: '冬の雪遊び・星明かり庭園ツアー（1日）',
+      zh: '冬季玩雪·星光庭园一日游',
+    },
+    summary: {
+      ko: '비발디파크 스노위랜드에서 눈썰매를 타고, 불이 켜진 아침고요수목원을 걷는 겨울 코스. 2027년 2월 14일까지',
+      en: 'Snow sledding at Vivaldi Park Snowyland, then an evening walk through the lights at the Garden of Morning Calm. Runs until February 14, 2027',
+      ja: 'ビバルディパークのスノーウィーランドで雪そりを楽しみ、光が灯る朝静樹木園を歩く冬限定コース。2027年2月14日まで',
+      zh: '在维瓦尔第公园Snowyland玩雪橇，傍晚漫步亮灯的晨静树木园。冬季限定，至2027年2月14日',
+    },
+    description: {
+      ko: '스키를 못 타도 즐길 수 있는 겨울 코스입니다. 오전 10시에 서울 호텔에서 떠나 홍천 비발디파크 스노위랜드에서 네 시간 머물며 눈썰매와 눈놀이를 즐기고, 그 사이에 점심도 드십니다. 오후 5시쯤 불이 켜지는 가평 아침고요수목원의 별빛정원을 걷고, 저녁 8시쯤 서울로 돌아옵니다. 눈을 처음 보는 가족에게 잘 맞습니다.',
+      en: 'A winter day you can enjoy without skiing. Leave your Seoul hotel at 10 AM and stay four hours at Vivaldi Park Snowyland in Hongcheon for sledding and snow play, with your lunch break within that time. At about 5 PM the lights come on at the Garden of Morning Calm in Gapyeong, and you walk through its light festival before returning to Seoul at about 8 PM. A good choice for families seeing snow for the first time.',
+      ja: 'スキーができなくても楽しめる冬のコースです。朝10時にソウルのホテルを出発し、洪川のビバルディパーク・スノーウィーランドに4時間滞在して雪そりと雪遊びを楽しみます（昼食の時間を含みます）。17時ごろ明かりが灯る加平の朝静樹木園でライトアップの中を歩き、20時ごろソウルに戻ります。初めて雪を見るご家族にもぴったりです。',
+      zh: '不会滑雪也能尽兴的冬季行程。上午10:00从首尔酒店出发，在洪川维瓦尔第公园Snowyland停留四小时，玩雪橇和雪地游戏（含午餐时间）。约17:00，加平晨静树木园亮灯，漫步灯光庭园后约20:00回到首尔。很适合第一次看雪的家庭。',
+    },
+    priceFrom: 308, // fallback only — spec course_tour_prices.winter-snow overrides
+    currency: 'USD',
+    durationDays: 1,
+    durationHours: 10,
+    startTime: '10:00',
+    vehicleType: 'Staria',
+    maxPax: 7,
+    thumbnail: '', // 맞는 진짜 사진이 없어 사진 없이 둔다(운영자 2026-12-23). 사진이 오면 images 첫 장과 같이 넣는다.
+    images: [],
+    tags: ['New', 'Nature'],
+    highlights: [
+      { icon: 'Snowflake', text: { ko: '스노위랜드에서 눈썰매와 눈놀이 (점심시간 포함, 4시간 머묾)', en: 'Sledding and snow play at Snowyland (a four-hour stop, lunch break included)', ja: 'スノーウィーランドで雪そりと雪遊び（昼食の時間を含めて4時間滞在）', zh: '在Snowyland玩雪橇和雪地游戏（含午餐时间，停留4小时）' } },
+      { icon: 'Star', text: { ko: '불이 켜진 아침고요수목원 별빛정원', en: 'Light festival at the Garden of Morning Calm', ja: '朝静樹木園のライトアップ', zh: '晨静树木园灯光庭园' } },
+      { icon: 'Calendar', text: { ko: '겨울에만 운영: 2027년 2월 14일까지', en: 'Winter only: until February 14, 2027', ja: '冬限定：2027年2月14日まで', zh: '仅限冬季：至2027年2月14日' } },
+      { icon: 'Shield', text: { ko: '서울 호텔에서 타고 서울로 돌아옴, 톨비 포함', en: 'Pickup and return in Seoul, tolls included', ja: 'ソウルのホテルから往復、通行料込み', zh: '首尔酒店接送，含过路费' } },
+    ],
+    meeting_point: {
+      kind: 'hotel_pickup',
+      instructions: {
+        ko: '오전 10시에 서울 시내 호텔 로비에서 만나 출발합니다. 저녁 8시쯤 같은 곳으로 모셔다 드립니다. 도착 시각은 도로 사정에 따라 달라집니다.',
+        en: 'We meet in the lobby of your Seoul hotel and leave at 10 AM. We bring you back to the same place at about 8 PM, depending on traffic.',
+        ja: '朝10時にソウル市内のホテルのロビーでお会いして出発します。20時ごろ同じ場所までお送りします。到着時刻は道路状況により変わります。',
+        zh: '上午10:00在首尔市内酒店大堂会合出发，约20:00送您回到同一地点。到达时间视路况而定。',
+      },
+    },
+    what_to_bring: {
+      ko: '방수 장갑, 두꺼운 양말, 갈아입을 양말, 따뜻한 겉옷. 눈에서 놀면 옷이 젖습니다.',
+      en: 'Waterproof gloves, thick socks, a spare pair of socks and a warm coat. Clothes get wet in the snow.',
+      ja: '防水手袋、厚手の靴下と替えの靴下、暖かい上着。雪で遊ぶと服がぬれます。',
+      zh: '防水手套、厚袜子和一双备用袜子、保暖外套。在雪地里玩衣服会湿。',
+    },
+    important_info: {
+      ko: '눈 상태와 날씨에 따라 스노위랜드가 일부 시설을 닫거나 시즌을 일찍 끝낼 수 있습니다. 그러면 투어 전에 알려 드립니다. 큰눈이 온 날은 이동 시간이 길어질 수 있습니다. 기사는 운전을 맡고, 관광지 안에서 설명하지 않습니다. 자격증이 있는 가이드는 추가로 신청하실 수 있습니다.',
+      en: 'Depending on the snow and the weather, Snowyland may close some areas or end its season early. If that happens we tell you before the tour. After heavy snow the drive can take longer. Your driver does the driving and does not guide inside the sights. A licensed guide can be added.',
+      ja: '雪の状態や天気により、スノーウィーランドが一部の施設を閉めたり、シーズンを早く終えることがあります。その場合はツアー前にお知らせします。大雪の日は移動時間が長くなることがあります。ドライバーは運転を担当し、観光地内でのガイドは行いません。有資格ガイドは追加でお申し込みいただけます。',
+      zh: '视雪况和天气，Snowyland可能关闭部分设施或提前结束季节。如有这种情况，我们会在行程前通知您。大雪天车程可能变长。司机负责驾驶，不在景点内讲解。如需持证导游，可另行加订。',
+    },
+    faqs: [
+      { id: 'snow-ticket', order: 1,
+        question: { ko: '입장권은 얼마인가요?', en: 'How much are the entry tickets?', ja: '入場料はいくらですか？', zh: '门票多少钱？' },
+        answer: { ko: '스노위랜드는 주중 43,000원, 주말과 공휴일 48,000원, 아침고요수목원은 어른 11,000원입니다(2026년 12월 기준). 현장에서 사시면 됩니다.', en: 'Snowyland is ₩43,000 on weekdays and ₩48,000 on weekends and holidays, and the Garden of Morning Calm is ₩11,000 for adults (December 2026). You can buy them there.', ja: 'スノーウィーランドは平日43,000ウォン、週末・祝日48,000ウォン、朝静樹木園は大人11,000ウォンです（2026年12月時点）。現地で購入できます。', zh: 'Snowyland平日43,000韩元、周末及节假日48,000韩元，晨静树木园成人11,000韩元（2026年12月）。可在现场购买。' } },
+      { id: 'snow-kids', order: 2,
+        question: { ko: '아이도 탈 수 있나요?', en: 'Can young children join in?', ja: '小さな子どもも遊べますか？', zh: '小朋友可以玩吗？' },
+        answer: { ko: '키가 110cm보다 작으면 튜브 썰매 같은 일부 썰매를 탈 수 없습니다. 24개월이 안 된 아기는 놀이 시설을 이용할 수 없습니다.', en: 'Children under 110 cm cannot use some rides, such as tube sledding, and babies under 24 months cannot use the rides.', ja: '身長110cm未満のお子さまは、チューブそりなど一部のそりに乗れません。24か月未満の赤ちゃんは遊具を利用できません。', zh: '身高不足110厘米的儿童不能玩雪圈等部分项目，未满24个月的婴儿不能使用游乐设施。' } },
+      { id: 'ski', order: 3,
+        question: { ko: '스키도 탈 수 있나요?', en: 'Can we ski on this tour?', ja: 'スキーもできますか？', zh: '可以滑雪吗？' },
+        answer: { ko: '이 코스는 눈썰매와 눈놀이만 합니다. 스키를 타고 싶으시면 메시지로 알려 주세요.', en: 'This tour is for sledding and snow play only. If you want to ski, send us a message.', ja: 'このコースは雪そりと雪遊びのみです。スキーをご希望の場合はメッセージでお知らせください。', zh: '本行程只有雪橇和雪地游戏。如想滑雪，请给我们留言。' } },
     ],
   },
 ];
@@ -1002,7 +1290,10 @@ const TOUR_META: Record<string, Partial<Tour>> = {
   'tour-nami-chuncheon': { driverLanguages: ['en', 'ja', 'zh'] },
   'tour-gyeongju':       { driverLanguages: ['en', 'ja', 'zh'] },
   'tour-busan-day':      { driverLanguages: ['en', 'ja', 'zh'] },
-  'tour-multicity-3d':   { driverLanguages: ['en', 'ja', 'zh'] },
+  'tour-seoraksan-sokcho': { driverLanguages: ['en', 'ja', 'zh'] },
+  'tour-gyeongju-busan': { driverLanguages: ['en', 'ja', 'zh'] },
+  'tour-suwon-folk-village': { driverLanguages: ['en', 'ja', 'zh'] },
+  'tour-winter-snow': { driverLanguages: ['en', 'ja', 'zh'] },
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1017,54 +1308,51 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
       lat: 37.5608, lng: 126.9867,
       stay_min: 10,
       description: {
-        ko: '저녁 6시 정각 명동역 3번 출구 옆 작은 공원에서 기사와 만나 출발. 전용 스타리아 차량 픽업.',
-        en: 'Meet your driver at 6 PM sharp at the small park beside Myeongdong Station Exit 3. Private Staria pickup.',
-        ja: '18時ちょうどに明洞駅3番出口横の小さな公園でドライバーと合流。専用スタリアでピックアップ。',
-        zh: '18:00在明洞站3号出口旁的小公园与司机会合，专属Staria车辆接送出发。',
+        ko: '저녁 6시 정각 명동역 3번 출구 옆 작은 공원에서 기사와 만나 스타리아로 출발합니다.',
+        en: 'Meet your driver at 6 PM sharp at the small park beside Myeongdong Station Exit 3, then set off in a Staria van.',
+        ja: '18時ちょうどに明洞駅3番出口横の小さな公園でドライバーと合流し、スタリアで出発します。',
+        zh: '18:00在明洞站3号出口旁的小公园与司机会合，乘坐Staria出发。',
       },
       entry_fee_krw: 0,
       tip: { ko: '시간 엄수 — 차량 정차 가능 시간 짧음. 명동성당 쪽(5·8번 출구)이 아니라 3번 출구입니다.', en: 'Be on time — limited vehicle wait window. Use Exit 3, not Exits 5 or 8 on the Myeongdong Cathedral side.', ja: '車の停車時間が短いため時間厳守。明洞聖堂側の5・8番出口ではなく3番出口です。', zh: '请准时—车辆停靠时间有限。请走3号出口，不是明洞圣堂一侧的5、8号出口。' },
     },
     {
-      time: '18:25', name: { ko: '북악스카이웨이', en: 'Bukak Skyway', ja: '北岳スカイウェイ', zh: '北岳天路' },
-      lat: 37.6089, lng: 126.9816,
-      // 2026-08-21 사진 전수 감사: 기존 '/서울/서울 (14).jpg' 는 가을 단풍 앞 한복 인물사진(주간)
-      // → 야간 드라이브 코스인 이 stop 과 무관. public/ 에 북악스카이웨이 사진이 없어 사진 없이 렌더.
-      stay_min: 40,
-      description: { ko: '북악산 능선을 따라 이어지는 드라이브 코스. 팔각정 전망대에서 서울 도심이 한눈에 보입니다. 해가 일찍 지는 10월부터 2월까지는 대체로 불 켜진 야경이고, 그 밖의 달에는 아직 밝은 저녁이거나 해 질 무렵입니다.', en: 'Scenic ridgeline drive on Bukak Mountain, with a stop at Palgakjeong Pavilion for a wide view over central Seoul. From October to February you usually see the city lights; in other months it is still daylight or around sunset at this hour, depending on the date.', ja: '北岳山の稜線をたどるドライブ。八角亭展望台からソウル都心を一望します。日が早く沈む10〜2月はおおむね夜景、それ以外の月は日付により、まだ明るい夕方か日没ごろの眺めです。', zh: '沿北岳山山脊的驾车路线，在八角亭观景台俯瞰首尔市区。日落较早的10月至2月通常可看到夜景，其他月份视日期而定，此时天还亮着或正值日落前后。' },
-      entry_fee_krw: 0,
-      tip: { ko: '팔각정 무료 전망. 차량에서 짧게 내려 사진 촬영 가능.', en: 'Palgakjeong viewpoint is free. Quick photo stops by car.', ja: '八角亭は無料展望。車を停めて短時間撮影可能。', zh: '八角亭免费观景，可短暂停车拍照。' },
-      transit_from_prev: { method: 'car', minutes: 15, distance_km: 8.0 },
-    },
-    {
-      time: '19:35', name: { ko: '반포대교 달빛무지개분수', en: 'Banpo Bridge Rainbow Fountain', ja: '盤浦大橋月光虹噴水', zh: '盘浦大桥月光彩虹喷泉' },
+      time: '18:40', name: { ko: '반포한강공원과 잠수교', en: 'Banpo Hangang Park & Jamsu Bridge', ja: '盤浦漢江公園と潜水橋', zh: '盘浦汉江公园与潜水桥' },
       lat: 37.51554, lng: 126.99594,
-      stay_min: 120, photo: '/1uA0qa_반포대교(1).webp',
-      description: { ko: '한강 야경과 한강공원 산책, 야식 포장마차까지 2시간 여유롭게. 야간 분수쇼는 4-10월에만 있고, 11-3월에는 없습니다.', en: '2 hours by the Han River: night views, a riverside stroll and street-food stalls. The night fountain show runs April-October only; there is no show November-March.', ja: '漢江の夜景、漢江公園の散策、屋台まで2時間ゆったり。夜の噴水ショーは4-10月のみで、11-3月はありません。', zh: '汉江夜景、江边漫步、夜宵摊位，共2小时。夜间喷泉表演仅4-10月举行，11-3月没有。' },
+      stay_min: 75, photo: '/1uA0qa_반포대교(1).webp',
+      description: { ko: '차가 다니지 않는 잠수교를 걸으며 한강을 봅니다. 4~8월 맑은 날에는 강 너머로 해가 지고, 3월 중순~10월에는 저녁 7시 30분 반포대교 달빛무지개분수를 봅니다. 분수가 쉬는 11월~3월 초에는 세빛섬 카페에서 몸을 녹입니다.', en: 'Walk on car-free Jamsu Bridge along the Han River. On clear days from April to August the sun sets over the water, and from mid-March to October you can see the 7:30 PM Banpo Bridge Rainbow Fountain show. From November to early March, when the fountain is off, we warm up at a café on Some Sevit.', ja: '車が通らない潜水橋を歩きながら漢江を眺めます。4〜8月の晴れた日は川の向こうに夕日が沈み、3月中旬〜10月は19時30分の盤浦大橋の月光虹噴水を楽しめます。噴水が休みの11月〜3月上旬はセビッソムのカフェで温まります。', zh: '在不通车的潜水桥上漫步，欣赏汉江。4–8月晴天可看江上日落，3月中旬至10月可看19:30的盘浦大桥月光彩虹喷泉。11月至3月上旬喷泉停运，改在汉江上的Some Sevit咖啡馆取暖。' },
       entry_fee_krw: 0,
-      tip: { ko: '쇼 시간표 시즌별 변동 (보통 20:00·20:30·21:00). 기사가 현장 안내. 11-3월은 분수 비운영.', en: 'Show times vary seasonally (typically 8/8:30/9 PM). Your driver will brief you on site. Fountain off Nov-Mar.', ja: 'ショー時間は季節変動（通常20:00·20:30·21:00）。11-3月は噴水休止。', zh: '表演时间随季节变化（通常20:00/20:30/21:00）。11-3月喷泉停运。' },
-      transit_from_prev: { method: 'car', minutes: 25, distance_km: 14.0 },
+      tip: { ko: '분수 기간은 2026년 기준이라 해마다 달라질 수 있고, 비나 센 바람에는 쉽니다. 저녁은 8시 10분쯤이라 카페에서 간단히 드셔도 좋습니다. 카페 음료는 각자 내고, 카페가 쉬는 날은 강변을 짧게 걷고 저녁을 조금 일찍 먹습니다. 2027년 5~8월 중 포장공사로 다리를 못 걷는 동안에는 강변을 걷습니다.', en: 'Fountain dates follow the 2026 season and can change each year; it stops in rain or strong wind. Dinner is around 8:10 PM, so a snack at the café is a good idea. Café orders are not included; on days the café is closed, we keep the walk short and have dinner a little earlier. While the bridge is closed for paving during May–August 2027, we walk along the riverside.', ja: '噴水の期間は2026年のもので、年により変わることがあります。雨や強風の日は休みます。夕食は20時10分ごろなので、カフェで軽く召し上がるのもおすすめです。カフェの代金は各自。カフェが休みの日は散歩を短めにして、夕食を少し早めます。2027年5〜8月の舗装工事で橋を歩けない間は、川沿いを歩きます。', zh: '喷泉日期以2026年为准，每年可能不同；遇雨或大风停演。晚餐约在20:10，可先在咖啡馆吃点东西。咖啡馆消费自付；咖啡馆休息时，缩短散步，晚餐稍微提前。2027年5–8月铺路施工、桥面封闭期间，改为沿江漫步。' },
+      transit_from_prev: { method: 'car', minutes: 30, distance_km: 8.0 },
     },
     {
-      time: '22:00', name: { ko: '해방촌', en: 'Haebangchon', ja: '解放村', zh: '解放村' },
-      lat: 37.54354, lng: 126.98559,
-      // 2026-08-22 후속 감사: 기존 '/서울/해방촌-남산야경.jpg' 는 좌하단에 "AI로 생성한 콘텐츠"
-      // 워터마크가 찍힌 AI 생성 이미지였다 → 실제 정류지 사진으로 쓸 수 없어 제거.
-      // public/ 에 해방촌 실사진이 없어 추측 대체 대신 사진 없이 렌더.
-      stay_min: 60,
-      description: { ko: '남산 자락 옛 달동네에 자리잡은 핫플 골목. 루프탑 바, 빈티지 카페, 외국인 친화 펍이 모인 야경 산책 코스.', en: "Trendy hillside neighborhood under Namsan — rooftop bars, vintage cafés, expat-friendly pubs lit up at night.", ja: '南山の麓、レトロな路地に若者文化が集う街。ルーフトップバーやヴィンテージカフェの夜景散策。', zh: '南山脚下的潮人街区，云集天台酒吧、复古咖啡馆、外国人友好酒馆的夜景漫步路线。' },
+      time: '20:10', name: { ko: '이태원에서 한국식 고기구이 저녁', en: 'Korean BBQ Dinner in Itaewon', ja: '梨泰院で韓国式焼肉の夕食', zh: '梨泰院韩式烤肉晚餐' },
+      lat: 37.5351, lng: 126.9941,
+      // public/ 에 이태원 식당 사진이 없어 사진 없이 렌더.
+      stay_min: 80,
+      description: { ko: '한 상에 둘러앉아 삼겹살 같은 고기를 구워 먹습니다. 이태원역 주변이라 다른 음식을 고르기도 쉽습니다.', en: 'We sit down together and grill pork belly and other cuts at the table. It is right by Itaewon Station, so it is easy to choose something else if you prefer.', ja: 'みんなで席を囲み、サムギョプサルなどを焼いて食べます。梨泰院駅の近くなので、ほかの料理を選ぶこともできます。', zh: '大家围坐一桌，烤五花肉等肉类。就在梨泰院站附近，也可以选择其他餐食。' },
       entry_fee_krw: 0,
-      tip: { ko: '신흥시장·해방촌 오거리 추천. 카페/바 1잔 별도 결제. 기사가 추천 코스 안내.', en: 'Sinheung Market and HBC 5-way junction recommended. Drinks paid separately. Your driver can suggest spots.', ja: '新興市場・解放村五差路がおすすめ。カフェ・バー代は別途。', zh: '推荐新兴市场和解放村五路口。饮品另付。司机可推荐路线。' },
-      transit_from_prev: { method: 'car', minutes: 20, distance_km: 7.5 },
+      tip: { ko: '밥값은 투어 값에 들어 있지 않고 각자 냅니다. 고기구이는 보통 1인 3만~4만 5천 원입니다. 돼지고기를 안 드시면 소고기를 고르거나, 걸어갈 거리에 있는 할랄·채식 식당에서 드신 뒤 다시 만납니다. 설날과 추석에는 저녁 장소가 바뀔 수 있습니다.', en: 'Food is not included; you pay for what you order. Korean BBQ usually costs about ₩30,000–45,000 per person. If you do not eat pork, choose beef, or eat at a halal or vegetarian restaurant within walking distance and meet us again afterwards. On Seollal and Chuseok, dinner may move elsewhere.', ja: '食事代はツアー料金に含まれず、各自のお支払いです。焼肉は通常1名様3万〜4万5千ウォンほど。豚肉を召し上がらない方は牛肉を選ぶか、歩いて行けるハラールやベジタリアンのお店で食事のあと合流できます。ソルラルと秋夕は夕食の場所が変わることがあります。', zh: '餐费不含在团费内，请自行支付。烤肉通常每人约3万–4.5万韩元。不吃猪肉的客人可选牛肉，或到步行可达的清真、素食餐厅用餐后再会合。春节和中秋晚餐地点可能更换。' },
+      transit_from_prev: { method: 'car', minutes: 15, distance_km: 5.3 },
     },
     {
-      time: '23:05', name: { ko: '명동 드랍오프', en: 'Drop-off at Myeongdong', ja: '明洞ドロップオフ', zh: '明洞下车' },
+      time: '21:40', name: { ko: '이태원부군당역사공원 야경', en: 'City Lights from Itaewon Bugundang History Park', ja: '梨泰院府君堂歴史公園の夜景', zh: '梨泰院府君堂历史公园夜景' },
+      lat: 37.5358, lng: 126.9898,
+      // public/ 에 이 공원 사진이 없어 사진 없이 렌더.
+      stay_min: 25,
+      description: { ko: '이태원 언덕 위 작은 공원에서 N서울타워와 용산 일대의 불빛을 봅니다. 남산보다 한적한 야경 자리이고, 이 시각에는 어느 계절에나 해가 진 뒤입니다.', en: 'From a small park on the Itaewon hillside you look out at N Seoul Tower and the lights of Yongsan. It is a quieter night-view spot than Namsan, and at this hour it is after dark in every season.', ja: '梨泰院の丘の上の小さな公園から、Nソウルタワーと龍山一帯の灯りを眺めます。南山より静かな夜景スポットで、この時間はどの季節も日没後です。', zh: '在梨泰院山坡上的小公园，眺望N首尔塔和龙山一带的灯火。这里比南山安静，此时无论哪个季节天都已黑。' },
+      entry_fee_krw: 0,
+      tip: { ko: '입장료는 없습니다. 골목길을 10분쯤 걸어 올라가니 편한 신발을 신어 주세요. 주택가라 조용히 해 주시고, 화장실은 저녁 식당에서 미리 다녀오세요. 걷기 어려우시면 미리 알려 주세요.', en: 'Free entry. It is about a 10-minute walk uphill through side streets, so wear comfortable shoes. Homes are close by, so please keep your voice down, and use the restroom at dinner first. Tell us in advance if walking is difficult for you.', ja: '入場無料。路地を10分ほど歩いて上るので、歩きやすい靴でお越しください。住宅街のためお静かに願います。お手洗いは夕食のお店で先にお済ませください。歩くのが難しい方は事前にお知らせください。', zh: '免费入场。需沿小巷上坡步行约10分钟，请穿舒适的鞋。周围是住宅区，请保持安静，并先在餐厅使用洗手间。如行走不便，请提前告诉我们。' },
+      transit_from_prev: { method: 'walk', minutes: 10 },
+    },
+    {
+      time: '22:30', name: { ko: '명동 드랍오프', en: 'Drop-off at Myeongdong', ja: '明洞ドロップオフ', zh: '明洞下车' },
       lat: 37.5636, lng: 126.9827,
       stay_min: 0,
       description: { ko: '명동역 3번 출구 인근 안전 지점에 도착 후 투어 종료. 호텔이 명동권이면 호텔 앞 추가 드랍 가능 (사전 협의).', en: 'Tour ends near Myeongdong Station Exit 3. Hotel drop-off available within Myeongdong area (request in advance).', ja: '明洞駅3番出口付近で解散。明洞圏のホテルは事前依頼で前まで送迎可。', zh: '在明洞站3号出口附近结束行程。明洞区酒店可提前申请送至门口。' },
       entry_fee_krw: 0,
-      tip: { ko: '늦은 시간이라 명동 식당가 일부 영업 종료. 야식 원하면 해방촌에서 미리.', en: 'Many Myeongdong restaurants closed at this hour — eat in Haebangchon if hungry.', ja: '明洞の飲食店は閉店多数。夜食は解放村で済ませて。', zh: '明洞餐厅此时多已打烊，宵夜请在解放村解决。' },
-      transit_from_prev: { method: 'car', minutes: 10, distance_km: 3.5 },
+      tip: { ko: '교통 상황에 따라 도착이 조금 늦어질 수 있습니다.', en: 'Arrival can be a little later depending on traffic.', ja: '交通状況により到着が少し遅れることがあります。', zh: '视交通情况，到达时间可能稍晚。' },
+      transit_from_prev: { method: 'car', minutes: 20, distance_km: 3.7, note: { ko: '차까지 걸어 내려가는 10분 포함', en: 'including the 10-minute walk down to the van', ja: '車まで歩いて下りる10分を含む', zh: '含步行下坡到车辆的10分钟' } },
     },
   ],
 
@@ -1098,7 +1386,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
     { time: '10:30', name: { ko: '전등사', en: 'Jeondeungsa Temple', ja: '伝燈寺', zh: '传灯寺' }, stay_min: 75,
     lat: 37.63194, lng: 126.48444,
       description: { ko: '천년 고찰. 산성 안의 사찰로 단군 유적과 이어진다.', en: 'Millennium-old temple within Samrangseong Fortress, tied to Dangun lore.', ja: '1000年の古刹。三郎城内、檀君伝説と関連。', zh: '千年古刹，位于三郎城内，与檀君传说相连。' },
-      entry_fee_krw: 4000, tip: { ko: '사찰 입장 시 모자 벗기. 사진 촬영 일부 제한.', en: 'Remove hats inside; photography limited in some halls.', ja: '入場時帽子を脱ぐ。一部撮影制限。', zh: '入殿请脱帽，部分殿堂禁拍照。' } },
+      entry_fee_krw: 0, tip: { ko: '사찰 입장 시 모자 벗기. 사진 촬영 일부 제한.', en: 'Remove hats inside; photography limited in some halls.', ja: '入場時帽子を脱ぐ。一部撮影制限。', zh: '入殿请脱帽，部分殿堂禁拍照。' } },
     { time: '12:15', name: { ko: '점심 — 강화 인삼한정식', en: 'Lunch — Ganghwa Ginseng Set', ja: 'ランチ — 江華人参定食', zh: '午餐 — 江华人参定食' }, stay_min: 75,
     lat: 37.6483, lng: 126.5075,
       description: { ko: '강화 인삼 명물. 인삼 닭백숙·전·튀김 코스.', en: "Ganghwa's signature ginseng course — chicken stew, pancake, fried set.", ja: '江華人参の定食。鶏湯、チヂミ、揚物コース。', zh: '江华人参定食。人参鸡汤、煎饼、炸物。' },
@@ -1107,7 +1395,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
     { time: '14:00', name: { ko: '광성보', en: 'Gwangseongbo Fortress', ja: '広城堡', zh: '广城堡' }, stay_min: 60,
     lat: 37.66393, lng: 126.52784,
       description: { ko: '신미양요 격전지 해안 요새. 바다와 어우러진 사적지.', en: 'Coastal fortress of the 1871 US-Korea Battle. Sea-side historic site.', ja: '辛未洋擾の戦跡。海辺の史跡。', zh: '辛未洋扰激战地，海边古迹。' },
-      entry_fee_krw: 1100, tip: { ko: '느린 산책 코스. 운동화 권장.', en: 'Easy walking course; sneakers recommended.', ja: 'ゆっくり散策コース。運動靴推奨。', zh: '慢步路线，建议运动鞋。' },
+      entry_fee_krw: 1500, tip: { ko: '느린 산책 코스. 운동화 권장.', en: 'Easy walking course; sneakers recommended.', ja: 'ゆっくり散策コース。運動靴推奨。', zh: '慢步路线，建议运动鞋。' },
       transit_from_prev: { method: 'car', minutes: 18, distance_km: 12 } },
     { time: '15:30', name: { ko: '동막해변', en: 'Dongmak Beach', ja: '東幕海辺', zh: '东幕海边' }, stay_min: 60,
     lat: 37.59213, lng: 126.459,
@@ -1151,7 +1439,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
     { time: '09:30', name: { ko: '남이섬', en: 'Nami Island', ja: '南怡島', zh: '南怡岛' }, stay_min: 180,
     lat: 37.7917, lng: 127.5251,
       description: { ko: '겨울연가 촬영지로 유명한 반달형 섬. 메타세쿼이아 길과 자전거 추천.', en: 'Half-moon island famous from Winter Sonata. Metasequoia path, rental bikes.', ja: '「冬のソナタ」ロケ地で有名な半月島。メタセコイア並木、自転車。', zh: '《冬季恋歌》取景地半月岛。水杉小道、可租自行车。' },
-      entry_fee_krw: 16000, tip: { ko: '도선료 ₩16,000 (왕복). 짚와이어 ₩44,000 옵션.', en: 'Ferry ₩16,000 round-trip. Zipwire option ₩44,000.', ja: 'フェリー往復₩16,000。ジップワイヤ₩44,000。', zh: '渡轮往返₩16,000。可选高空索道₩44,000。' } },
+      entry_fee_krw: 19000, tip: { ko: '배표는 1인 ₩19,000(왕복)이고 현장에서 냅니다. 가격이 바뀌기 전에 배표 포함으로 예약하신 분은 그대로 포함입니다. 짚와이어 ₩44,000 옵션.', en: 'The ferry is ₩19,000 per person, round trip, paid on site. It is still included if you booked before the price change. Zipwire option ₩44,000.', ja: 'フェリーは1人往復₩19,000、現地払い（料金変更前に込みでご予約済みの方はそのまま含まれます）。ジップワイヤ₩44,000。', zh: '渡轮往返每人₩19,000，现场支付（价格调整前已按含船票预订的，仍然包含）。可选高空索道₩44,000。' } },
     { time: '13:00', name: { ko: '점심 — 가평 잣국수', en: 'Lunch — Gapyeong Pine Nut Noodles', ja: 'ランチ — 加平松の実麺', zh: '午餐 — 加平松子面' }, stay_min: 60,
     lat: 37.7767, lng: 127.4623,
       description: { ko: '가평 명물 잣 들어간 시원한 국수.', en: "Gapyeong's famous chilled noodles with pine nuts.", ja: '加平名物の冷たい松の実麺。', zh: '加平特色冷面，配松子。' },
@@ -1228,35 +1516,89 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
       entry_fee_krw: 0, tip: { ko: '동백섬 산책로 (40분 round) 강추.', en: 'Dongbaekseom walking loop (40 min) highly recommended.', ja: '東柏島周遊コース(40分)推奨。', zh: '强烈推荐东柏岛环路(40分)。' },
       transit_from_prev: { method: 'car', minutes: 12, distance_km: 5 } },
   ],
+  'tour-seoraksan-sokcho': [
+    { time: '10:15', name: { ko: '설악산 국립공원 (소공원)', en: 'Seoraksan National Park', ja: '雪岳山国立公園', zh: '雪岳山国立公园' }, stay_min: 150,
+    lat: 38.1735, lng: 128.4889,
+      description: { ko: '공원 입구에서 신흥사까지 걷거나, 케이블카로 권금성에 올라 바위 봉우리와 속초 바다를 봅니다.', en: 'Walk from the park entrance to Sinheungsa Temple, or take the cable car up to Gwongeumseong for views of the rocky peaks and the sea at Sokcho.', ja: '公園入口から新興寺まで歩くか、ケーブルカーで権金城に上がり、岩峰と束草の海を眺めます。', zh: '从公园入口步行到新兴寺，或乘缆车登上权金城，眺望岩峰和束草的大海。' },
+      entry_fee_krw: 0, tip: { ko: '공원 입장은 무료입니다. 케이블카는 어른 16,000원이고 현장에서만 삽니다. 도착하면 표부터 사세요.', en: 'Park entry is free. The cable car is ₩16,000 for adults and sold only on site, so buy the ticket as soon as you arrive.', ja: '入園は無料。ケーブルカーは大人16,000ウォンで現地販売のみです。到着したら先に購入しましょう。', zh: '公园免费入场。缆车成人16,000韩元，仅在现场售票，到达后请先买票。' } },
+    { time: '13:15', name: { ko: '속초관광수산시장', en: 'Sokcho Tourist & Fishery Market', ja: '束草観光水産市場', zh: '束草观光水产市场' }, stay_min: 75,
+    lat: 38.2047, lng: 128.5903,
+      description: { ko: '닭강정, 오징어순대, 회로 이름난 시장에서 점심을 드십니다.', en: 'Lunch at a market known for sweet crispy chicken, stuffed squid and fresh raw fish.', ja: '甘辛チキンのタッカンジョン、イカのスンデ、刺身で知られる市場でランチ。', zh: '在以甜辣炸鸡块、鱿鱼米肠和生鱼片闻名的市场用午餐。' },
+      entry_fee_krw: 0, tip: { ko: '식사비는 따로입니다. 먹고 싶은 것을 조금씩 나눠 드시면 좋습니다.', en: 'Food is not included. Buying small portions to share is a good way to try more.', ja: '食事代は別です。少しずつ買って分けると、いろいろ楽しめます。', zh: '餐费另付。可以少量多买，一起分享。' },
+      transit_from_prev: { method: 'car', minutes: 27, distance_km: 12 } },
+    { time: '15:00', name: { ko: '낙산사', en: 'Naksansa Temple', ja: '洛山寺', zh: '洛山寺' }, stay_min: 60,
+    lat: 38.1246, lng: 128.6277,
+      description: { ko: '바닷가 절벽 위의 절입니다. 바다를 바라보는 큰 해수관음상과 정자 의상대를 봅니다.', en: 'A temple on a cliff above the sea, with a tall statue of the Goddess of Mercy facing the water and the Uisangdae pavilion.', ja: '海辺の崖の上に建つお寺。海を見つめる大きな海水観音像と、あずまやの義湘台を見ます。', zh: '建在海边悬崖上的寺庙，可看到面向大海的巨大海水观音像和义湘台凉亭。' },
+      entry_fee_krw: 0, tip: { ko: '입장은 무료입니다. 겨울에는 오후 5시에 문을 닫습니다.', en: 'Entry is free. In winter the temple closes at 5 PM.', ja: '入場無料。冬は17時に閉まります。', zh: '免费入场。冬季17:00关闭。' },
+      transit_from_prev: { method: 'car', minutes: 23, distance_km: 12 } },
+  ],
 
-  'tour-multicity-3d': [
-    { time: 'D1 09:30', name: { ko: '서울 — 경복궁', en: 'Day 1 — Gyeongbokgung', ja: 'D1 — 景福宮', zh: 'D1 — 景福宫' }, stay_min: 90,
-    lat: 37.57861, lng: 126.97722,
-      description: { ko: '조선 정궁. 수문장 교대식 10:00. 한복을 입으면 입장 무료. 화요일은 쉽니다.', en: 'Joseon main palace. Guard ceremony 10:00. Free entry in hanbok. Closed on Tuesdays.', ja: '朝鮮正宮。10:00守門将交代式。韓服着用で入場無料。火曜休み。', zh: '朝鲜正宫。10:00换岗仪式。穿韩服可免费入场。周二休息。' },
-      entry_fee_krw: 3000 },
-    { time: 'D1 12:00', name: { ko: '서울 — 북촌·인사동', en: 'Day 1 — Bukchon & Insadong', ja: 'D1 — 北村·仁寺洞', zh: 'D1 — 北村·仁寺洞' }, stay_min: 150,
-    lat: 37.5824, lng: 126.9859,
-      description: { ko: '한옥 골목과 전통 공예 거리. 점심 + 도보 산책.', en: 'Hanok alleys and traditional crafts street. Lunch + walking tour.', ja: '韓屋路地と伝統工芸街。ランチ+散歩。', zh: '韩屋小巷与传统工艺街。午餐+步行。' },
-      entry_fee_krw: 0, transit_from_prev: { method: 'car', minutes: 8, distance_km: 2 } },
-    { time: 'D2 08:30', name: { ko: '안동 — 하회마을', en: 'Day 2 — Andong Hahoe Folk Village', ja: 'D2 — 安東河回村', zh: 'D2 — 安东河回村' }, stay_min: 180,
-    lat: 36.53806, lng: 128.52056,
-      description: { ko: 'UNESCO 세계유산 전통마을. 양반 문화와 하회탈의 고장. 탈놀이 공연은 오후라 이 일정에서는 보지 않습니다.', en: 'UNESCO World Heritage village. Yangban culture and the home of the Hahoe masks. The mask dance show is in the afternoon and is not part of this schedule.', ja: 'ユネスコ伝統村。両班文化と河回仮面の里。仮面劇の公演は午後のため、この日程には含まれません。', zh: '联合国教科文遗产村。两班文化与河回面具之乡。面具舞演出在下午，不在本行程内。' },
-      entry_fee_krw: 5000, tip: { ko: '서울→안동 차량 2시간 30분. 출발 06:00.', en: 'Seoul→Andong 2.5h drive; depart 06:00.', ja: 'ソウル→安東2時間半。6:00出発。', zh: '首尔→安东车程2.5小时，6:00出发。' } },
-    { time: 'D2 14:00', name: { ko: '경주 — 불국사·석굴암', en: 'Day 2 — Bulguksa & Seokguram', ja: 'D2 — 仏国寺·石窟庵', zh: 'D2 — 佛国寺·石窟庵' }, stay_min: 180,
+  'tour-gyeongju-busan': [
+    { time: '10:20', name: { ko: '불국사', en: 'Bulguksa Temple', ja: '仏国寺', zh: '佛国寺' }, stay_min: 90,
     lat: 35.79028, lng: 129.33194,
-      description: { ko: '신라 불교 미술의 정수. UNESCO 세계유산 2곳.', en: 'Pinnacle of Silla Buddhist art. Two UNESCO World Heritage sites.', ja: '新羅仏教美術の精華。ユネスコ2件。', zh: '新罗佛教艺术精华。两处联合国教科文遗产。' },
-      entry_fee_krw: 12000, transit_from_prev: { method: 'car', minutes: 90, distance_km: 130 } },
-    // 2026-12-12: 위 tour-busan-day 감천과 같은 1유형 사진(4nYtmh). AI 사람 사진은 12/11 에 뺐다.
-    { time: 'D3 09:00', name: { ko: '부산 — 감천문화마을', en: 'Day 3 — Gamcheon Village', ja: 'D3 — 甘川文化村', zh: 'D3 — 甘川文化村' }, stay_min: 90, photo: '/Type1_부산 감천문화마을_신민정_4nYtmh.webp',
-    lat: 35.09634, lng: 129.00879,
-      description: { ko: '산비탈 알록달록 마을. 부산의 마추픽추.', en: 'Colorful hillside village — "Machu Picchu of Busan".', ja: '山肌のカラフル村。釜山のマチュピチュ。', zh: '山坡彩色村庄。釜山的马丘比丘。' },
-      entry_fee_krw: 0, tip: { ko: '경주에서 부산 차량 1시간. 호텔 체크아웃 후 출발.', en: 'Gyeongju→Busan 1h drive; depart after hotel check-out.', ja: '慶州→釜山1時間。ホテルチェックアウト後。', zh: '庆州→釜山1小时。酒店退房后出发。' } },
-    { time: 'D3 12:00', name: { ko: '부산 — 자갈치시장 + 광안리', en: 'Day 3 — Jagalchi & Gwangalli', ja: 'D3 — チャガルチ·広安里', zh: 'D3 — 札嘎其·广安里' }, stay_min: 240,
-    lat: 35.09667, lng: 129.03,
-      description: { ko: '점심(회) + 광안대교 전망 + 해운대까지 부산 정수 코스.', en: 'Sashimi lunch + Gwangan Bridge view + Haeundae — essential Busan.', ja: '刺身ランチ+広安大橋の眺め+海雲台の釜山エッセンス。', zh: '生鱼片午餐+广安大桥景观+海云台。釜山精华。' },
-      entry_fee_krw: 0, transit_from_prev: { method: 'car', minutes: 15, distance_km: 8 } },
+      description: { ko: '신라 때 세운 절로 유네스코 세계유산입니다. 돌계단 청운교·백운교와 마주 선 두 탑을 봅니다.', en: 'A temple from the Silla kingdom and a UNESCO World Heritage site. See the stone stairways and the two pagodas that face each other.', ja: '新羅時代に建てられたお寺で、ユネスコ世界遺産です。石段と、向かい合う二つの塔を見ます。', zh: '新罗时代的寺庙，联合国教科文组织世界遗产。可以看到石阶和相对而立的两座石塔。' },
+      entry_fee_krw: 0, tip: { ko: '입장은 무료입니다.', en: 'Entry is free.', ja: '入場無料。', zh: '免费入场。' } },
+    { time: '12:20', name: { ko: '황리단길', en: 'Hwangridan-gil', ja: '皇理団キル', zh: '皇理团街' }, stay_min: 90,
+    lat: 35.8375, lng: 129.2097,
+      description: { ko: '한옥을 고친 식당과 카페, 작은 가게가 모인 거리에서 점심을 드시고 산책합니다.', en: 'Lunch and a stroll on a street of restaurants, cafes and small shops in renovated hanok houses.', ja: '韓屋を改装した食堂やカフェ、小さな店が並ぶ通りでランチと散策。', zh: '在韩屋改造的餐厅、咖啡馆和小店林立的街道用午餐并散步。' },
+      entry_fee_krw: 0, tip: { ko: '식사비는 따로입니다. 주말에는 줄이 길어 일찍 들어가시는 편이 좋습니다.', en: 'Food is not included. Lines are long at weekends, so sit down early.', ja: '食事代は別です。週末は並ぶので、早めに入るのがおすすめです。', zh: '餐费另付。周末排队较长，建议早点入座。' },
+      transit_from_prev: { method: 'car', minutes: 27, distance_km: 15 } },
+    { time: '14:00', name: { ko: '대릉원·첨성대', en: 'Daereungwon Tombs & Cheomseongdae', ja: '大陵苑・瞻星台', zh: '大陵苑·瞻星台' }, stay_min: 90,
+    lat: 35.8380, lng: 129.2107,
+      description: { ko: '언덕처럼 솟은 신라 왕릉 사이를 걷고, 안을 볼 수 있는 천마총과 7세기 천문대 첨성대를 봅니다.', en: 'Walk between the grassy hills of the Silla royal tombs, step inside Cheonmachong, and see Cheomseongdae, a 7th-century observatory.', ja: '丘のような新羅の王陵の間を歩き、中に入れる天馬塚と、7世紀の天文台・瞻星台を見ます。', zh: '漫步在如小山般的新罗王陵之间，参观可入内的天马冢和7世纪的天文台瞻星台。' },
+      entry_fee_krw: 0, tip: { ko: '대릉원과 첨성대는 무료입니다. 천마총 안에 들어가실 때만 어른 3,000원입니다.', en: 'Daereungwon and Cheomseongdae are free. Only going inside Cheonmachong costs ₩3,000 for adults.', ja: '大陵苑と瞻星台は無料です。天馬塚の中に入る場合のみ大人3,000ウォンです。', zh: '大陵苑和瞻星台免费，只有进入天马冢内部才需成人3,000韩元。' },
+      transit_from_prev: { method: 'walk', minutes: 10 } },
+    { time: '15:40', name: { ko: '월정교·교촌마을', en: 'Woljeonggyo Bridge & Gyochon Village', ja: '月精橋・校村マウル', zh: '月精桥·校村' }, stay_min: 45,
+    lat: 35.8292, lng: 129.2180,
+      description: { ko: '지붕이 있는 신라 다리를 되살린 월정교와 옆 한옥 마을을 봅니다.', en: 'See Woljeonggyo, a roofed Silla bridge that has been rebuilt, and the hanok village beside it.', ja: '屋根のある新羅の橋を復元した月精橋と、隣の韓屋村を見ます。', zh: '参观复原的新罗廊桥月精桥和旁边的韩屋村。' },
+      entry_fee_krw: 0, tip: { ko: '강 가운데 징검다리에서 다리 전체를 찍을 수 있습니다.', en: 'The stepping stones in the stream give the best view of the whole bridge.', ja: '川の飛び石から橋全体を撮影できます。', zh: '站在河中的踏脚石上可以拍到整座桥。' },
+      transit_from_prev: { method: 'car', minutes: 6, distance_km: 1 } },
+    { time: '16:40', name: { ko: '동궁과 월지', en: 'Donggung Palace & Wolji Pond', ja: '東宮と月池', zh: '东宫与月池' }, stay_min: 50,
+    lat: 35.83481, lng: 129.22656,
+      description: { ko: '신라 왕자가 살던 궁터입니다. 연못에 비친 누각을 보며 한 바퀴 걷습니다.', en: 'The site of a Silla palace for the crown prince. Walk around the pond and see the pavilions mirrored in the water.', ja: '新羅の王子が暮らした宮殿の跡。池に映る楼閣を眺めながら一周します。', zh: '新罗王子居住的宫殿遗址。绕池塘漫步，欣赏倒映在水中的楼阁。' },
+      entry_fee_krw: 3000, tip: { ko: '11월 말부터 1월 초에는 떠나기 전에 불이 켜집니다. 다른 계절에는 낮 모습을 봅니다.', en: 'From late November to early January the lights come on before we leave. In other seasons you see it in daylight.', ja: '11月末から1月初めは、出発前に明かりが灯ります。ほかの季節は昼の景色になります。', zh: '11月底至1月初，离开前会亮灯。其他季节看到的是白天的景色。' },
+      transit_from_prev: { method: 'car', minutes: 10, distance_km: 4 } },
+  ],
+
+  'tour-suwon-folk-village': [
+    { time: '10:15', name: { ko: '한국민속촌', en: 'Korean Folk Village', ja: '韓国民俗村', zh: '韩国民俗村' }, stay_min: 180,
+    lat: 37.2594, lng: 127.1186,
+      description: { ko: '조선 시대 집과 관아를 옮겨 놓은 야외 마을입니다. 공연을 보고 장터에서 점심을 드십니다.', en: 'An open-air village of Joseon-era houses and offices. Watch a show and have lunch at the market street.', ja: '朝鮮時代の家や役所を移した野外の村。公演を見て、市場通りでランチをとります。', zh: '搬迁复原朝鲜时代民居和官衙的露天村落。可观看演出，并在集市用午餐。' },
+      entry_fee_krw: 22000, tip: { ko: '외국인 할인 요금 22,000원은 2026년까지로 안내되어 있습니다(여권이나 외국인등록증 필요). 2027년 외국인 요금은 아직 안내가 없고, 할인이 없으면 평일 37,000원, 주말 39,000원입니다. 들어가실 때 그날 공연 시간을 먼저 확인하세요.', en: 'The ₩22,000 foreign visitor price is announced through 2026 (bring your passport or Korean residence card). The 2027 price is not announced yet. Without the discount it is ₩37,000 on weekdays and ₩39,000 on weekends. Check the show times for the day when you enter.', ja: '外国人割引料金22,000ウォンは2026年までと案内されています（パスポートまたは外国人登録証が必要）。2027年の外国人料金はまだ発表がなく、割引がない場合は平日37,000ウォン、週末39,000ウォンです。入場時にその日の公演時間を確認しましょう。', zh: '外国游客优惠价22,000韩元公布至2026年（需出示护照或外国人登录证）。2027年外国游客票价尚未公布，若无优惠则平日37,000韩元、周末39,000韩元。入场时请先确认当天的演出时间。' } },
+    { time: '14:00', name: { ko: '화성행궁·수원화성', en: 'Hwaseong Haenggung & Suwon Hwaseong', ja: '華城行宮・水原華城', zh: '华城行宫·水原华城' }, stay_min: 100,
+    lat: 37.2818, lng: 127.0140,
+      description: { ko: '정조가 수원에 올 때 머물던 궁을 보고, 가까운 성벽 길을 걸으며 시내를 내려다봅니다.', en: 'See the palace where King Jeongjo stayed on his visits to Suwon, then walk the nearby wall for views over the city.', ja: '正祖が水原を訪れた際に滞在した宮殿を見て、近くの城壁を歩き街を見下ろします。', zh: '参观正祖到访水原时居住的行宫，再走一段附近的城墙俯瞰市区。' },
+      entry_fee_krw: 2000, tip: { ko: '화성행궁은 어른 2,000원이고, 한복을 입으면 무료입니다. 성벽 길은 무료입니다.', en: 'Hwaseong Haenggung is ₩2,000 for adults and free in hanbok. The wall walk is free.', ja: '華城行宮は大人2,000ウォン、韓服着用で入場無料。城壁の道は無料です。', zh: '华城行宫成人2,000韩元，穿韩服可免费入场。城墙步道免费。' },
+      transit_from_prev: { method: 'car', minutes: 45, distance_km: 13 } },
+    { time: '16:00', name: { ko: '스타필드 수원 별마당도서관', en: 'Starfield Library Suwon', ja: 'ピョルマダン図書館（スターフィールド水原）', zh: '星空图书馆（水原Starfield）' }, stay_min: 45,
+    lat: 37.2875, lng: 126.9914,
+      description: { ko: '여러 층 높이의 책장이 둘러싼 쇼핑몰 안 도서관에서 사진을 찍고 쉬어 갑니다.', en: 'Take photos and rest in a library inside a shopping mall, surrounded by bookshelves several floors high.', ja: '数階分の高さの本棚に囲まれた、ショッピングモール内の図書館で写真と休憩。', zh: '在商场内被数层高书架环绕的图书馆拍照、休息。' },
+      entry_fee_krw: 0, tip: { ko: '무료입니다. 같은 건물에서 간식을 사거나 쇼핑할 수 있습니다.', en: 'Free. You can buy snacks or shop in the same building.', ja: '無料。同じ建物で軽食や買い物もできます。', zh: '免费。可以在同一栋楼里买点心或购物。' },
+      transit_from_prev: { method: 'car', minutes: 17, distance_km: 5 } },
+  ],
+
+  'tour-winter-snow': [
+    { time: '11:40', name: { ko: '비발디파크 스노위랜드', en: 'Vivaldi Park Snowyland', ja: 'ビバルディパーク・スノーウィーランド', zh: '维瓦尔第公园Snowyland' }, stay_min: 240,
+    lat: 37.6450, lng: 127.6830,
+      description: { ko: '눈썰매장과 눈놀이터가 있는 눈 테마파크입니다. 이 시간 안에 점심도 여기서 드십니다.', en: 'A snow theme park with sledding slopes and snow play areas. You also have lunch here within this time.', ja: '雪そりのコースと雪遊び場がある雪のテーマパーク。この時間内にランチもここでとります。', zh: '有雪橇道和玩雪区的冰雪主题公园。午餐也在这段时间内在这里用。' },
+      entry_fee_krw: 43000, tip: { ko: '주중 43,000원, 주말과 공휴일 48,000원(2026년 12월 기준)입니다. 방수 장갑을 꼭 챙기세요.', en: '₩43,000 on weekdays and ₩48,000 on weekends and holidays (December 2026). Bring waterproof gloves.', ja: '平日43,000ウォン、週末・祝日48,000ウォン（2026年12月時点）。防水手袋をお忘れなく。', zh: '平日43,000韩元，周末及节假日48,000韩元（2026年12月）。请带好防水手套。' } },
+    { time: '17:00', name: { ko: '아침고요수목원 별빛정원', en: 'Garden of Morning Calm', ja: '朝静樹木園', zh: '晨静树木园' }, stay_min: 90,
+    lat: 37.7437, lng: 127.3526,
+      description: { ko: '오후 5시에 불이 켜지면 산속 정원 전체가 색색의 빛으로 바뀝니다.', en: 'The lights come on at 5 PM and the whole mountain garden fills with color.', ja: '17時に明かりが灯ると、山あいの庭園全体が色とりどりの光に包まれます。', zh: '17:00亮灯后，整座山间庭园被五彩灯光点亮。' },
+      entry_fee_krw: 11000, tip: { ko: '어른 11,000원입니다. 해가 지면 많이 추우니 겉옷을 단단히 입으세요.', en: '₩11,000 for adults. It gets very cold after sunset, so dress warmly.', ja: '大人11,000ウォン。日が沈むととても冷えるので、暖かくしてお越しください。', zh: '成人11,000韩元。日落后很冷，请注意保暖。' },
+      transit_from_prev: { method: 'car', minutes: 80, distance_km: 65 } },
   ],
 };
+
+/** 입장료는 사실표(api/_shared/place-facts.js)가 정한다. 아래 일정에 적힌 숫자는 표에 없는 곳에만 쓰인다. */
+function withPlaceFees(stops: TourStop[] | undefined): TourStop[] | undefined {
+  return stops?.map((stop) => {
+    const fee = placeFeeKrw(stop.name.ko);
+    const max = placeFeeMaxKrw(stop.name.ko);
+    if (max) return { ...stop, entry_fee_krw: fee === null ? stop.entry_fee_krw : fee, entry_fee_max_krw: max };
+    return fee === null || fee === stop.entry_fee_krw ? stop : { ...stop, entry_fee_krw: fee };
+  });
+}
 
 export const TOURS: Tour[] = TOURS_RAW.map((t) => {
   const priceKRW = getTourPriceKRW(t.id, t.priceFrom, t.priceUnit);
@@ -1269,7 +1611,7 @@ export const TOURS: Tour[] = TOURS_RAW.map((t) => {
     ...t,
     ...TOUR_META[t.id],
     // raw에 stops 있으면 우선, 없으면 ID 매핑 사용
-    stops: t.stops || TOUR_STOPS_BY_ID[t.id],
+    stops: withPlaceFees(t.stops || TOUR_STOPS_BY_ID[t.id]),
     priceFrom: priceFromUSD,
   };
 });
@@ -1339,7 +1681,9 @@ export const TOUR_REGIONS: Array<{ key: TourRegion | 'All'; label: I18nString }>
   { key: 'Danyang',    label: { ko: '단양',    en: 'Danyang',    ja: '丹陽',       zh: '丹阳'   } },
   { key: 'Gyeongju',   label: { ko: '경주',    en: 'Gyeongju',   ja: '慶州',       zh: '庆州'   } },
   { key: 'Busan',      label: { ko: '부산',    en: 'Busan',      ja: '釜山',       zh: '釜山'   } },
-  { key: 'Multi-City', label: { ko: '멀티시티', en: 'Multi-City', ja: 'マルチ',    zh: '多城市' } },
+  { key: 'Sokcho',     label: { ko: '설악산·속초', en: 'Seoraksan & Sokcho', ja: '雪岳山・束草', zh: '雪岳山·束草' } },
+  { key: 'Suwon',      label: { ko: '수원',    en: 'Suwon',      ja: '水原',       zh: '水原'   } },
+  { key: 'Gapyeong',   label: { ko: '가평',    en: 'Gapyeong',   ja: '加平',       zh: '加平'   } },
 ];
 
 // 상세 페이지 크로스셀 — 같은 지역 우선, 모자라면 카탈로그 순서로 채움. 집계·인기 산정 없음(결정적).

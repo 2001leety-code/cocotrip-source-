@@ -4,10 +4,10 @@
 // 엔드포인트를 UI 로 wrap. 어드민이 ① 알림 누락 의심 booking 일괄 복구, ② estimate
 // 결제 booking 정산 대상 리스트 확인 가능.
 import { useEffect, useState, useCallback } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowLeft, RefreshCw, AlertTriangle, Send, ExternalLink, Loader2 } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Send, Loader2 } from 'lucide-react';
 import { Toaster, toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 
 /** 서버 판정(api/_shared/booking-notification-state.js) — 후보는 이 둘뿐. */
 type CandidateState = 'failed' | 'unknown';
@@ -15,7 +15,7 @@ type CandidateState = 'failed' | 'unknown';
 /** 처리기 필수 단계(processor-outcome REQUIRED_STEPS). email = 확인메일(바우처) 발송. */
 const STEP_LABELS: Record<string, string> = { sheets: '시트', email: '확인메일', loyalty: '적립' };
 /** 텔레그램은 부가 알림 — 판정과 별도로 보여 준다. */
-const TELEGRAM_LABELS: Record<string, string> = { unknown: '결과 미상', inflight: '처리 중', missing: '기록 없음' };
+const TELEGRAM_LABELS: Record<string, string> = { unknown: '결과 모름', inflight: '처리 중', missing: '기록 없음' };
 
 interface SuspectBooking {
   state: CandidateState;
@@ -34,11 +34,28 @@ interface SuspectBooking {
   captureID: string | null;
   createdAt: string | null;
   requiresReconciliation: boolean;
+  /** 이용일이 지났고 다시 보내면 확인 메일이 나간다 — 서버가 거절한다. */
+  pastTrip?: boolean;
 }
 
+/** 결제 뒤 처리가 멈춰 자동으로 다시 하지 않는 예약. */
+interface StuckRetry {
+  bookingId: string;
+  updatedAt: string | null;
+  bookingFound: boolean;
+  bookingStatus: string | null;
+  productLabel: string | null;
+  tourDate: string | null;
+  isTest: boolean;
+}
+
+const BOOKING_STATUS_LABELS: Record<string, string> = { CONFIRMED: '확정', CANCELED: '취소', REFUNDED: '환불' };
+
 interface CandidateScanData {
+  /** null = 읽지 못함, 없음 = 구버전 응답. */
+  stuckRetries?: StuckRetry[] | null;
   candidates: SuspectBooking[];
-  /** 정산 필요 booking — 알림 상태와 무관(서버가 따로 돌려준다). 구버전 응답이면 없음. */
+  /** 정산할 예약 — 알림 상태와 무관(서버가 따로 돌려준다). 구버전 응답이면 없음. */
   reconciliation?: SuspectBooking[];
   scanned: number;
   rangeSince: string;
@@ -57,12 +74,52 @@ async function fetchCandidateScan(user: { getIdToken(): Promise<string> }): Prom
 
 function friendlyScanError(rawMsg: string): string {
   if (rawMsg.includes('FAILED_PRECONDITION') || rawMsg.includes('index is currently building')) {
-    return 'Firestore 인덱스 빌드 중입니다. 1~3분 후 새로고침 해주세요.';
+    return '자료를 정리하는 중입니다. 1~3분 뒤에 새로고침해 주세요.';
   }
   if (rawMsg.includes('requires an index')) {
     return 'Firestore 인덱스 미생성. firebase deploy --only firestore:indexes 실행 또는 에러 메시지의 URL 클릭으로 자동 생성.';
   }
   return rawMsg;
+}
+
+const kstDay = (iso: string) => new Date(iso).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' });
+
+/** 이용일이 없는 예약(AI 일정 등)은 만든 지 30일이 지나면 "지난 예약" 으로 접는다. 다시 보내기는 막지 않는다. */
+function isOldCandidate(b: SuspectBooking, scannedAt: string): boolean {
+  if (b.pastTrip) return true;
+  if (b.state !== 'unknown' || b.tourDate || !b.createdAt) return false;
+  return Date.parse(scannedAt) - Date.parse(b.createdAt) > 30 * 24 * 60 * 60 * 1000;
+}
+
+function CandidateCard({ b, onReplay }: { b: SuspectBooking; onReplay: () => void }) {
+  const missing = (b.missingSteps || []).map((s) => STEP_LABELS[s] || s).join(' · ');
+  return (
+    <li className="space-y-2 px-5 py-4 text-[13px] leading-5 text-slate-300 [word-break:keep-all]" title={b.lastFailureReason || undefined}>
+      <div className="flex items-start justify-between gap-3">
+        <p className="min-w-0 text-[15px] font-bold text-white">{b.productLabel}</p>
+        <p className="shrink-0 text-[15px] font-bold text-emerald-300">{b.amountKRW == null ? '금액 기록 없음' : `₩${b.amountKRW.toLocaleString('ko-KR')}`}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {b.state === 'unknown'
+          ? <span className="rounded-full bg-amber-300/15 px-2 py-0.5 text-xs font-bold text-amber-200">결과 모름</span>
+          : <span className="rounded-full bg-rose-400/15 px-2 py-0.5 text-xs font-bold text-rose-200">실패</span>}
+        {b.requiresReconciliation && <span className="rounded-full bg-amber-300/15 px-2 py-0.5 text-xs font-bold text-amber-200">정산 필요</span>}
+        {missing && <span>{b.state === 'unknown' ? '기록 없음' : '못 끝냄'}: {missing}</span>}
+      </div>
+      <p>이용일 {b.tourDate ? b.tourDate : '없음'}{b.createdAt ? ` · 예약한 날 ${kstDay(b.createdAt)}` : ''}</p>
+      <p className="[overflow-wrap:anywhere]">{b.userEmail ? b.userEmail : '손님 메일 없음'}</p>
+      <p className="font-mono text-xs text-slate-400 [overflow-wrap:anywhere]">{b.bookingRef || b.bookingId}</p>
+      {b.telegram && b.telegram !== 'complete' && <p className="text-xs text-slate-400">텔레그램: {TELEGRAM_LABELS[b.telegram] || b.telegram}</p>}
+      {!b.pastTrip && (
+        <div>
+          {b.state === 'unknown' && <p className="mb-2 text-amber-200">손님이 메일을 받았는지 먼저 확인하세요.</p>}
+          <button type="button" onClick={onReplay} className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-violet-300/30 text-sm font-bold text-violet-200 sm:w-auto sm:px-5">
+            <Send className="h-4 w-4" /> 알림 재전송
+          </button>
+        </div>
+      )}
+    </li>
+  );
 }
 
 export default function AdminReconciliation() {
@@ -71,6 +128,7 @@ export default function AdminReconciliation() {
   const [replayLoading, setReplayLoading] = useState(false);
   const [candidates, setCandidates] = useState<SuspectBooking[]>([]);
   const [reconciliation, setReconciliation] = useState<SuspectBooking[]>([]);
+  const [stuck, setStuck] = useState<StuckRetry[] | null | undefined>(undefined);
   const [scanned, setScanned] = useState(0);
   const [rangeSince, setRangeSince] = useState<string>('');
   const [rangeUntil, setRangeUntil] = useState<string>('');
@@ -97,6 +155,7 @@ export default function AdminReconciliation() {
       const data = await fetchCandidateScan(user);
       setCandidates(data.candidates || []);
       setReconciliation(data.reconciliation || []);
+      setStuck(data.stuckRetries);
       setScanned(data.scanned || 0);
       setRangeSince(data.rangeSince || '');
       setRangeUntil(data.rangeUntil || '');
@@ -120,6 +179,7 @@ export default function AdminReconciliation() {
         if (cancelled) return;
         setCandidates(data.candidates || []);
         setReconciliation(data.reconciliation || []);
+        setStuck(data.stuckRetries);
         setScanned(data.scanned || 0);
         setRangeSince(data.rangeSince || '');
         setRangeUntil(data.rangeUntil || '');
@@ -140,12 +200,14 @@ export default function AdminReconciliation() {
   }, [user, loading]);
 
   // 일괄 재전송은 "실패" 만 — "결과 미상" 은 다시 보내면 손님에게 두 번 갈 수 있어 자동 대상이 아니다(수신 확인 필요).
-  const failedCount = candidates.filter((c) => c.state === 'failed').length;
-  const unknownCount = candidates.filter((c) => c.state === 'unknown').length;
+  const old = candidates.filter((c) => isOldCandidate(c, rangeUntil));
+  const current = candidates.filter((c) => !old.includes(c));
+  const failedCount = candidates.filter((c) => c.state === 'failed' && !c.pastTrip).length;
+  const unknownCount = current.filter((c) => c.state === 'unknown').length;
 
   const handleReplayAll = async () => {
     if (!user || failedCount === 0) return;
-    if (!confirm(`실패 ${failedCount}건의 미완료 단계를 재처리합니다(이미 완료된 단계는 처리기가 건너뜀). 결과 미상 ${unknownCount}건은 제외됩니다(수신 확인 필요). 진행할까요?`)) {
+    if (!confirm(`실패 ${failedCount}건의 미완료 단계를 재처리합니다(이미 완료된 단계는 처리기가 건너뜀). 결과 모름 ${unknownCount}건은 제외됩니다(손님이 받았는지 확인 필요). 진행할까요?`)) {
       return;
     }
     setReplayLoading(true);
@@ -182,7 +244,7 @@ export default function AdminReconciliation() {
     // 결과 미상 = 보냈는지 모르거나 기록이 아예 없다. 격리 마커가 있는 단계만 처리기가 막고,
     //   기록이 없는 단계는 실제로 발송된다 → 고객 수신 여부를 확인한 뒤에만.
     if (b.state === 'unknown' && !confirm(
-      `${b.bookingRef || bookingId} 고객 수신 여부를 확인했나요?\n\n• 결과 미상 격리 단계는 다시 보내지 않습니다\n• 기록이 없는 단계(확인메일 등)는 실제로 발송되어 중복될 수 있습니다\n\n진행할까요?`,
+      `${b.bookingRef || bookingId} 고객 수신 여부를 확인했나요?\n\n기록이 없는 일(확인 메일 등)은 실제로 다시 나가서 손님이 두 번 받을 수 있습니다.\n\n진행할까요?`,
     )) {
       return;
     }
@@ -209,57 +271,40 @@ export default function AdminReconciliation() {
   };
 
   if (loading) {
-    return <div className="min-h-screen flex items-center justify-center">로딩...</div>;
+    return <div className="min-h-screen flex items-center justify-center bg-[#111318] text-slate-300">로딩...</div>;
   }
 
   return (
-    <div className="min-h-screen bg-[#faf9f6] p-4 sm:p-6">
+    <div className="min-h-screen bg-[#111318] pb-6 text-slate-100">
       <Toaster position="top-center" richColors />
-      <div className="max-w-5xl mx-auto space-y-6">
-        <div className="flex items-center gap-3">
-          <Link to="/admin" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 hover:border-amber-500/50 text-sm font-medium transition-all duration-200 min-h-[44px]">
-            <ArrowLeft className="w-4 h-4 shrink-0" />
-            <span>어드민 홈으로</span>
-          </Link>
-        </div>
-
-        <div>
-          <h1 className="text-2xl font-bold text-[#1a1a2e]">정산·복구 관리</h1>
-          <p className="text-sm text-gray-500 mt-1">
-            추정가 결제 booking 사후 정산 + 알림 누락 booking 복구
-          </p>
-        </div>
+      <AdminPageHeader title="정산과 복구" onRefresh={fetchCandidates} refreshing={scanLoading} />
+      <div className="mx-auto max-w-5xl space-y-6 px-4 py-4">
+        <p className="text-[13px] leading-5 text-slate-300">
+          확인 메일이나 적립이 빠진 예약을 찾아 다시 보내고, 예상 금액으로 받은 예약을 정산합니다.
+        </p>
 
         {/* 스캔 헤더 */}
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
+        <div className="bg-[#181b22] rounded-2xl  border border-white/[0.08] p-5">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
-              <AlertTriangle className="w-5 h-5 text-amber-500" />
-              <h2 className="text-lg font-bold text-[#1a1a2e]">의심 booking 스캔</h2>
+              <AlertTriangle className="w-5 h-5 text-amber-300" />
+              <h2 className="text-lg font-bold text-white">빠진 처리가 있는 예약</h2>
             </div>
-            <button
-              type="button"
-              onClick={fetchCandidates}
-              disabled={scanLoading}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#7C5CFC] bg-[#7C5CFC]/5 rounded-lg hover:bg-[#7C5CFC]/10 transition-colors disabled:opacity-50"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${scanLoading ? 'animate-spin' : ''}`} />
-              새로고침
-            </button>
           </div>
-          <div className="text-xs text-gray-500 mb-4 space-y-0.5">
+          {scanSucceeded && <div className="text-xs text-slate-300 mb-4 space-y-0.5">
             {/* 2026-10-23 (PR-4): 판정 = 처리기 필수 단계(시트·확인메일·적립) 기록 + 재시도 문서. 텔레그램은 따로 표시. provider 무관. */}
-            <p>대상: 기간 안 CONFIRMED 최신 {scanned}건 중 필수 단계(시트·확인메일·적립)가 <b>실패</b>했거나 <b>결과 미상</b>(근거 없음 포함)인 booking — 완료·정상 생략·생성 24시간 이내 처리 중·테스트 결제는 제외</p>
-            <p>범위: {rangeSince} ~ {rangeUntil}</p>
-            <p>스캔: {scanned}건 / 후보: <strong>{candidates.length}건</strong> (실패 {failedCount} · 결과 미상 {unknownCount})</p>
-          </div>
+            <p>확정된 최근 예약 {scanned}건 중 시트 기록·확인 메일·적립이 <b>실패</b>했거나 <b>결과를 알 수 없는</b> 예약입니다. 만든 지 24시간이 안 된 처리 중 예약과 시험 결제는 뺐습니다.</p>
+            <p>기간: {rangeSince ? kstDay(rangeSince) : '-'} ~ {rangeUntil ? kstDay(rangeUntil) : '-'}</p>
+            <p>지금 볼 예약 <strong>{current.length}건</strong> (실패 {failedCount} · 결과 모름 {unknownCount}){old.length > 0 && <> · 지난 예약 {old.length}건</>}</p>
+          </div>}
 
-          {failedCount > 0 && (
+          {/* 다시 읽지 못했으면 옛 후보로 일괄 재처리하지 않는다. */}
+          {scanSucceeded && !scanError && failedCount > 0 && (
             <button
               type="button"
               onClick={handleReplayAll}
-              disabled={replayLoading}
-              className="flex items-center gap-2 px-4 py-2 bg-[#B668FC] text-white text-sm font-bold rounded-lg hover:opacity-90 disabled:opacity-50"
+              disabled={replayLoading || scanLoading}
+              className="flex min-h-[44px] items-center gap-2 rounded-lg bg-violet-600 px-4 text-white text-sm font-bold rounded-lg hover:opacity-90 disabled:opacity-50"
             >
               {replayLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
               {replayLoading ? '재처리 중...' : `실패 ${failedCount}건 미완료 단계 재처리`}
@@ -268,107 +313,87 @@ export default function AdminReconciliation() {
         </div>
 
         {/* 후보 리스트 */}
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+        <div className="bg-[#181b22] rounded-2xl  border border-white/[0.08] overflow-hidden">
           {scanLoading ? (
-            <div className="p-12 text-center text-gray-400 text-sm">스캔 중...</div>
+            <div className="p-12 text-center text-slate-400 text-sm">스캔 중...</div>
           ) : scanError ? (
             // 2026-05-04: 쿼리 실패 — 빈 결과 메시지 대신 명시적 에러 + 새로고침 가이드.
             <div className="p-12 text-center">
-              <AlertTriangle className="w-10 h-10 text-amber-500 mx-auto mb-3" />
-              <p className="text-sm text-amber-700 font-bold mb-1">스캔 실패</p>
-              <p className="text-xs text-gray-500 max-w-md mx-auto leading-relaxed">{scanError}</p>
+              <AlertTriangle className="w-10 h-10 text-amber-300 mx-auto mb-3" />
+              <p className="text-sm text-amber-200 font-bold mb-1">스캔 실패</p>
+              <p className="text-xs text-slate-300 max-w-md mx-auto leading-relaxed">{scanError}</p>
             </div>
           ) : !scanSucceeded ? (
-            <div className="p-12 text-center text-gray-400 text-sm">
-              "새로고침" 버튼을 눌러 스캔을 시작하세요.
+            <div className="p-12 text-center text-slate-400 text-sm">
+              오른쪽 위 새로고침을 눌러 확인을 시작하세요.
             </div>
           ) : candidates.length === 0 ? (
             // 조회 한도 안의 결과일 뿐 — "모두 정상" 이라고 단정하지 않는다.
-            <div className="p-12 text-center text-gray-400 text-sm">
+            <div className="p-12 text-center text-slate-400 text-sm">
               조회 {scanned}건 중 재전송 후보 0건
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="bg-gray-50 text-gray-500 text-xs uppercase tracking-wider">
-                    <th className="text-left px-5 py-3 font-medium">상태</th>
-                    <th className="text-left px-5 py-3 font-medium">시각</th>
-                    <th className="text-left px-5 py-3 font-medium">예약번호</th>
-                    <th className="text-left px-5 py-3 font-medium">상품</th>
-                    <th className="text-left px-5 py-3 font-medium">투어일</th>
-                    <th className="text-right px-5 py-3 font-medium">금액</th>
-                    <th className="text-left px-5 py-3 font-medium">고객</th>
-                    <th className="text-center px-5 py-3 font-medium">정산</th>
-                    <th className="text-center px-5 py-3 font-medium">액션</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-50">
-                  {candidates.map((b) => (
-                    <tr key={b.bookingId} className="hover:bg-gray-50/50 transition-colors">
-                      <td className="px-5 py-3 text-xs" title={b.lastFailureReason || undefined}>
-                        {b.state === 'unknown' ? (
-                          <span className="inline-block px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[10px] font-bold">결과 미상</span>
-                        ) : (
-                          <span className="inline-block px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold">실패</span>
-                        )}
-                        {(b.missingSteps || []).length > 0 && (
-                          <p className="text-[10px] text-gray-500 mt-1">{b.missingSteps.map((s) => STEP_LABELS[s] || s).join(' · ')}</p>
-                        )}
-                        {b.state === 'unknown' && <p className="text-[10px] text-amber-700 mt-1">수신 확인 필요</p>}
-                        {b.telegram && b.telegram !== 'complete' && (
-                          <p className="text-[10px] text-gray-400 mt-1">텔레그램: {TELEGRAM_LABELS[b.telegram] || b.telegram}</p>
-                        )}
-                      </td>
-                      <td className="px-5 py-3 text-xs text-gray-500 font-mono">
-                        {b.createdAt ? new Date(b.createdAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '-'}
-                      </td>
-                      <td className="px-5 py-3 text-xs font-mono text-gray-600">{b.bookingRef || b.bookingId.slice(0, 12)}</td>
-                      <td className="px-5 py-3 text-sm">{b.productLabel}</td>
-                      <td className="px-5 py-3 text-xs text-gray-600">{b.tourDate || '-'}</td>
-                      <td className="px-5 py-3 text-right text-sm font-bold text-emerald-600">
-                        ₩{(b.amountKRW || 0).toLocaleString('ko-KR')}
-                      </td>
-                      <td className="px-5 py-3 text-xs text-gray-600 max-w-[160px] truncate">{b.userEmail || '-'}</td>
-                      <td className="px-5 py-3 text-center">
-                        {b.requiresReconciliation && (
-                          <span className="inline-block px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[10px] font-bold">
-                            정산 필요
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-5 py-3 text-center">
-                        <button
-                          type="button"
-                          onClick={() => handleReplayOne(b)}
-                          className="text-xs text-[#7C5CFC] hover:underline inline-flex items-center gap-1"
-                        >
-                          <ExternalLink className="w-3 h-3" /> 알림 재전송
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <>
+              {current.length === 0 ? (
+                <p className="p-5 text-sm text-slate-300">지금 다시 보낼 예약은 없습니다.</p>
+              ) : (
+                <ul className="divide-y divide-white/[0.08]" data-testid="current-candidates">
+                  {current.map((b) => <CandidateCard key={b.bookingId} b={b} onReplay={() => handleReplayOne(b)} />)}
+                </ul>
+              )}
+              {old.length > 0 && (
+                <details className="border-t border-white/[0.08]" data-testid="old-candidates">
+                  <summary className="flex min-h-[52px] cursor-pointer items-center px-5 text-sm font-bold text-slate-200">지난 예약 {old.length}건 보기 <ChevronDown className="ml-1 h-4 w-4 text-slate-400" /></summary>
+                  <p className="px-5 pb-3 text-[13px] leading-5 text-slate-300">
+                    2026년 7월 26일 전에는 결제 뒤 처리가 서버 문제로 돌지 않아 확인 메일·시트·적립 기록이 없습니다. 이용일이 지난 예약은 손님에게 메일이 가지 않게 다시 보내기를 막았습니다.
+                  </p>
+                  <ul className="divide-y divide-white/[0.08] border-t border-white/[0.08]">
+                    {old.map((b) => <CandidateCard key={b.bookingId} b={b} onReplay={() => handleReplayOne(b)} />)}
+                  </ul>
+                </details>
+              )}
+            </>
           )}
         </div>
 
+        {/* 운영센터의 "예약 후속처리 N건" 이 가리키는 예약. */}
+        {scanSucceeded && !scanError && stuck === null && (
+          <p className="text-[13px] text-amber-200">멈춘 후속처리를 확인하지 못했습니다. 0건이라는 뜻이 아닙니다.</p>
+        )}
+        {scanSucceeded && !scanError && stuck && stuck.length > 0 && (
+          <div className="rounded-2xl border border-white/[0.08] bg-[#181b22] p-5" data-testid="stuck-retries">
+            <h2 className="mb-1 text-lg font-bold text-white">멈춘 후속처리 {stuck.length}건</h2>
+            <p className="mb-3 text-[13px] leading-5 text-slate-300">결제 뒤 메일·시트·적립 처리가 여러 번 실패해 저절로 다시 하지 않는 예약입니다. 모든 예약 화면에서 예약 상태를 확인하세요.</p>
+            <ul className="divide-y divide-white/[0.08] text-[13px] leading-5 text-slate-300">
+              {stuck.map((s) => (
+                <li key={s.bookingId} className="py-3">
+                  <p className="text-[15px] font-bold text-white">
+                    {s.bookingFound ? (s.productLabel ? s.productLabel : '상품 기록 없음') : '예약 기록을 찾지 못했습니다'}
+                    {s.isTest && <span className="ml-2 text-xs font-bold text-amber-300">시험 결제</span>}
+                  </p>
+                  <p>{s.bookingStatus ? `${BOOKING_STATUS_LABELS[s.bookingStatus] ? BOOKING_STATUS_LABELS[s.bookingStatus] : s.bookingStatus} · ` : ''}이용일 {s.tourDate ? s.tourDate : '없음'}{s.updatedAt ? ` · 멈춘 날 ${kstDay(s.updatedAt)}` : ''}</p>
+                  <p className="font-mono text-xs text-slate-400 [overflow-wrap:anywhere]">{s.bookingId}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         {/* 정산 필요 — 알림 상태와 무관(알림이 정상이어도 여기 남는다). */}
         {scanSucceeded && !scanError && (
-          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5" data-testid="reconciliation-section">
-            <h2 className="text-lg font-bold text-[#1a1a2e] mb-1">정산 필요 booking</h2>
-            <p className="text-xs text-gray-500 mb-3">추정가 결제 등 사후 정산 대상 — 조회 {scanned}건 기준, 알림 상태와 무관</p>
+          <div className="bg-[#181b22] rounded-2xl  border border-white/[0.08] p-5" data-testid="reconciliation-section">
+            <h2 className="text-lg font-bold text-white mb-1">정산할 예약</h2>
+            <p className="text-xs text-slate-300 mb-3">추정가 결제 등 사후 정산 대상 — 조회 {scanned}건 기준, 알림 상태와 무관</p>
             {reconciliation.length === 0 ? (
-              <p className="text-sm text-gray-400">조회 {scanned}건 중 정산 대상 0건</p>
+              <p className="text-sm text-slate-400">조회 {scanned}건 중 정산 대상 0건</p>
             ) : (
-              <ul className="divide-y divide-gray-50 text-sm">
+              <ul className="divide-y divide-white/[0.08] text-sm">
                 {reconciliation.map((b) => (
                   <li key={b.bookingId} className="py-2 flex flex-wrap items-center gap-3">
-                    <span className="text-xs font-mono text-gray-600">{b.bookingRef || b.bookingId.slice(0, 12)}</span>
+                    <span className="text-xs font-mono text-slate-300">{b.bookingRef || b.bookingId.slice(0, 12)}</span>
                     <span>{b.productLabel}</span>
-                    <span className="text-xs text-gray-600">{b.tourDate || '-'}</span>
-                    <span className="font-bold text-emerald-600">₩{(b.amountKRW || 0).toLocaleString('ko-KR')}</span>
+                    <span className="text-xs text-slate-300">{b.tourDate || '-'}</span>
+                    <span className="font-bold text-emerald-300">₩{(b.amountKRW || 0).toLocaleString('ko-KR')}</span>
                   </li>
                 ))}
               </ul>
@@ -377,14 +402,13 @@ export default function AdminReconciliation() {
         )}
 
         {/* 가이드 */}
-        <div className="bg-blue-50 rounded-xl p-4 text-xs text-blue-900 space-y-1">
+        <div className="bg-white/[0.04] rounded-xl p-4 text-xs text-slate-200 space-y-1">
           <p className="font-bold">사용 방법</p>
           <ul className="list-disc pl-5 space-y-0.5">
-            <li>"미완료 단계 재처리" — <b>실패</b> 후보만 재처리(이미 완료된 단계는 처리기가 건너뜀, 1초 간격 rate-limit). 실행 직전 최신 상태로 다시 확인</li>
-            <li>"결과 미상" — 보냈는지 알 수 없거나 기록이 없는 단계가 있어 자동 대상에서 제외. <b>고객 수신 확인 필요</b> — 단건 재처리에서 <b>격리 마커가 있는 단계만</b> 재발송이 막히고, <b>기록이 없는 단계는 실제로 발송될 수 있음</b>(중복 주의, 실행 전 확인창)</li>
-            <li>"알림 재전송" — 단건 복구. 이미 완료된 예약은 재처리하지 않음. 처리기가 완료를 돌려준 booking 만 replayedAt 으로 표시되어 다음 스캔에서 제외</li>
-            <li>"정산 필요" 배지 — charter_custom_estimate (추정가) booking. 운행 후 거리 또는 운행 시간이 추정과 10% 초과 차이 날 때 admin 수동 정산(딱 10% = 정산 없음, 운행 뒤 1영업일 안, 내역서 먼저). 2026-12-14 동의문 개정 전 판으로 동의한 예약은 경계(10% 언저리)에서 손님에게 유리하게 정산</li>
-            <li>스캔 범위는 PR #221~#223 사이 (~24시간) 의심 구간. 필요 시 endpoint POST body 의 since/until 로 조정 가능</li>
+            <li><b>실패</b>: 끝나지 않은 일만 다시 합니다. 이미 끝난 일은 건너뜁니다.</li>
+            <li><b>결과 모름</b>: 보냈는지 기록이 없습니다. 다시 보내면 메일이 두 번 갈 수 있어, 손님이 받았는지 먼저 확인하세요. 한꺼번에 다시 하기에서는 빠집니다.</li>
+            <li><b>지난 예약</b>: 접어 둡니다. 이용일이 지난 예약은 다시 보내지지 않습니다.</li>
+            <li><b>정산 필요</b>: 예상 금액으로 받은 차터 예약입니다. 운행한 거리나 시간이 예상과 10% 넘게 다르면 직접 정산합니다(딱 10%는 정산 없음, 운행 뒤 1영업일 안, 내역서 먼저). 2026-12-14 동의문 개정 전 판으로 동의한 예약은 10% 언저리에서 손님에게 유리하게 정산합니다.</li>
           </ul>
         </div>
       </div>

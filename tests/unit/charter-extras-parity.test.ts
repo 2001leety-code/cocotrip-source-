@@ -32,8 +32,9 @@ describe('isCharterExtrasProduct — 적용 상품군', () => {
   it('차터 결제 상품 전부 포함', () => {
     for (const pt of [
       'airport_seoul_central', 'airport_busan_metro',
-      'charter_seoul_city', 'charter_seoul_suburb', 'charter_dmz', 'charter_gangwon',
-      'charter_ski', 'charter_gyeongju', 'charter_busan',
+      'charter_seoul_city', 'charter_seoul_suburb', 'charter_dmz', 'charter_gyeongju',
+      'charter_danyang', 'charter_chuncheon', 'charter_sokcho', 'charter_gangneung', 'charter_yongpyong',
+      'charter_high1', 'charter_vivaldi', 'charter_gyeongju_seoul', 'charter_jeonju', 'charter_busan',
       'tour_hourly', 'charter_transfer', 'charter_multiday',
       'kpop_shuttle_oneway', 'kpop_shuttle_roundtrip',
     ]) expect(isCharterExtrasProduct(pt), pt).toBe(true);

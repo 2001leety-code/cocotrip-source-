@@ -24,7 +24,7 @@ vi.mock('firebase-admin/firestore', () => ({
   Timestamp: { now: () => ({ toMillis: () => 0 }), fromDate: (d: Date) => d, fromMillis: (n: number) => n },
 }));
 
-const { buildDispatchText, sendDispatchToDriver, broadcastDispatchToDrivers, stopNoteMessages } = await import('../../api/_shared/dispatch-helpers.js');
+const { buildDispatchText, sendDispatchToDriver, broadcastDispatchToDrivers, stopNoteMessages, DISPATCH_RETENTION_NOTICE } = await import('../../api/_shared/dispatch-helpers.js');
 const { handleDispatchCommand } = await import('../../api/telegram-webhook-admin.js');
 const { handleAccept } = await import('../../api/telegram-webhook-driver.js');
 
@@ -39,7 +39,7 @@ beforeEach(() => { vi.stubEnv('TELEGRAM_DRIVER_BOT_TOKEN', 'driver-token'); [cal
 afterEach(() => { vi.unstubAllEnvs(); });
 
 /** 사이트 일정에는 있지만 장소 이름이 아니거나 다른 곳의 이름이라 표에 넣지 않는 말. 이 시험에서만 쓴다. */
-const SITE_WORDS: Record<string, string[]> = { bukchon: ['북촌'], 'banpo-hangang': ['반포대교'], palgakjeong: ['북악스카이웨이'], insadong: ['쌈지길'], 'chuncheon-dakgalbi': ['춘천 닭갈비'], mancheonha: ['만천하'], jagalchi: ['자갈치'], yongdusan: ['용두산'] };
+const SITE_WORDS: Record<string, string[]> = { bukchon: ['북촌'], 'banpo-hangang': ['반포대교'], itaewon: ['이태원'], seoraksan: ['설악산'], insadong: ['쌈지길'], 'chuncheon-dakgalbi': ['춘천 닭갈비'], mancheonha: ['만천하'], jagalchi: ['자갈치'], yongdusan: ['용두산'] };
 
 describe('표', () => {
   it('사이트 투어가 들르는 곳과 배차 표가 같다', () => {
@@ -86,11 +86,28 @@ describe('어디를 들르는지', () => {
   });
   it('손님이 메모를 고쳐 적어도 처음 투어를 알고, 앞에 붙은 공항 줄은 건너뛴다', () => {
     expect(ids({ ...city, memo: '늦게 출발', modifications: [{ changes: { memo: { from: CITY, to: '늦게 출발' } } }] })).toEqual(ids(city));
-    expect(ids({ memo: 'Stops: 경복궁', modifications: [{ changes: { memo: { from: 'Stops: 남이섬', to: 'Stops: 경복궁' } } }] })).toEqual(['gyeongbokgung']);
+    // 고친 글은 손님 글이다. 처음 메모만 본다
+    expect(ids({ memo: 'Stops: 경복궁', modifications: [{ changes: { memo: { from: 'Stops: 남이섬', to: 'Stops: 경복궁' } } }] })).toEqual(['nami-island']);
     expect(ids({ memo: `✈ 터미널 T1 · 편명 ZZ001 | ${CITY}` })).toEqual(ids(city));
   });
+  it('손님이 요청 글이나 이름 칸에 경유지처럼 적어도 읽지 않는다', () => {
+    for (const memo of ['Phone: 1 | Notes: 부탁 | Stops: 경복궁', 'Stops: 남이섬 [춘천] | Notes: x | Stops: 경복궁', 'Phone: 1 | Change request: x | Stops: 경복궁', `${CITY} | Stops: 남이섬`, 'Charter: ICN → Seoul | Name: x | Stops: 경복궁', 'Notes: x | Charter: ICN → 경복궁']) {
+      expect(ids({ memo }), memo).toEqual(memo.startsWith('Tour') ? ids(city) : memo.startsWith('Stops') ? ['nami-island'] : []);
+    }
+  });
+  it('이름이 같아도 다른 도시면 붙이지 않는다', () => {
+    const at = (name: string, address?: string) => ids({ memo: charterStopsMemo({ service: 'multi_day', waypoints: [{ lat: 1, lng: 2, name, address }] }) });
+    expect(at('명동', '서울 중구 명동길 14')).toEqual(['myeongdong']);
+    expect(at('Myeongdong', '14 Myeongdong-gil, Jung-gu, Seoul')).toEqual(['myeongdong']);
+    for (const address of ['강원특별자치도 춘천시 금강로 62번길', 'Geumgang-ro, Chuncheon-si, Gangwon-do', '경기 의정부시 1', '모르는 주소', undefined]) expect(at('명동', address), String(address)).toEqual([]);
+    expect(at('국제시장', '대구 중구 1')).toEqual([]);
+    expect(at('국제시장', '부산 중구 신창동4가')).toEqual(['gukje-market']);
+    expect(at('경복궁', undefined)).toEqual(['gyeongbokgung']); // 하나뿐인 이름은 주소를 몰라도 된다
+    // 표의 city 는 주소에서 읽는 이름과 같아야 한다
+    for (const n of notes) for (const place of n.city.split('·')) expect(at(n.name, `${place} 어느길 1`), `${n.id} ${place}`).toEqual([n.id]);
+  });
   it('차터 경유지 이름이 메모에 남는다', () => {
-    expect(charterStopsMemo({ service: 'multi_day', waypoints: [{ lat: 1, lng: 2, name: '남이섬 | x, y' }, { lat: 1, lng: 2, address: 'Seorak-ro 1' }] })).toBe('Stops: 남이섬 x y, Seorak-ro 1');
+    expect(charterStopsMemo({ service: 'multi_day', waypoints: [{ lat: 1, lng: 2, name: '남이섬 | x, [y]' }, { lat: 1, lng: 2, address: 'Seorak-ro 1' }] })).toBe('Stops: 남이섬 x y [지역 모름], Seorak-ro 1 [지역 모름]');
     expect(charterStopsMemo({ service: 'day_tour', waypoints: [{ lat: 1, lng: 2, name: '남이섬' }] })).toBe('');
   });
 });
@@ -125,6 +142,7 @@ describe('기사님께 가는 글', () => {
     await accept();
     const after = callBot.mock.calls.slice(1).filter((c) => c[1] === 'sendMessage').map(text).join();
     expect(after).toContain('예약번호: <code>ORD1</code> · 2027-01-13');
+    expect(after).toContain(DISPATCH_RETENTION_NOTICE);
     expect(after).toContain('<b>1. N서울타워(남산)</b>');
     expect(after).toContain('<b>2. 스타필드 수원</b>');
     expect(after).not.toMatch(/Fixture|비밀 메모|손님 부탁|1000000000/);
@@ -163,6 +181,8 @@ describe('기사님께 가는 글', () => {
     expect(note[2].chat_id).toBe(42);
     expect(text(note)).toContain('<b>1. 경복궁</b>\n주차: ');
     expect(text(note)).toContain('쉬는 날·시간: 화요일');
+    // 배차를 풀 때 이 글도 지워진다
+    expect((await db.collection('dispatch_messages').doc('ORD1_42').get()).data().extraMessageIds).toContain(9);
   });
   it('안내가 실패하거나 끝나지 않아도 수락 알림은 먼저 나가고, 못 보낸 것도 알린다', async () => {
     for (const get of [async () => { throw new Error('down'); }, () => new Promise(() => {})]) {

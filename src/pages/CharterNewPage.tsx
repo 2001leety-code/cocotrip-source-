@@ -26,9 +26,9 @@ import { CartAddButton } from '@/components/CartButton';
 import { isFeatureFlagOn } from '@/lib/featureFlag';
 import { EditFieldModal } from '@/components/charter/ReviewEditModals';
 import type { EditFieldSpec } from '@/components/charter/ReviewEditModals';
-import { getWizardI18n, paxWithUnit, serviceModeLabel } from '@/components/charter/wizard-i18n';
+import { getWizardI18n, paxWithUnit, serviceModeLabel, STOPS_QUOTE_NOTE } from '@/components/charter/wizard-i18n';
 import { useQuoteCalculator } from '@/hooks/useQuoteCalculator';
-import { useCharterRouteKm } from '@/lib/charterRouteKm';
+import { hasStops, useCharterRouteKm } from '@/lib/charterRouteKm';
 import type { WizardState } from '@/components/charter/types';
 import { buildCharterPrefill } from '@/components/charter/charterQueryPrefill';
 import { charterAddOnMemo, charterStopsMemo, deriveNightFromPickup } from '@/lib/charterExtras';
@@ -40,6 +40,7 @@ import { EstimateConsentBox } from '@/components/charter/EstimateConsentBox';
 import { ESTIMATE_POLICY_VERSION, type EstimateConsentUpdate } from '@/lib/estimateConsent';
 import { saveWizardSnapshot } from '@/hooks/useWizardPersistence';
 import { isTripButton, useTripExpiry } from '@/lib/tripExpiry';
+import { AwayCover } from '@/components/charter/AwayCover';
 import { guardianMemoLine, type GuardianConsent } from '@/lib/guardianConsent';
 import { originCodeLabel, resolveDestinationKeyLabel } from '@/components/charter/destinationDisplayLabels';
 import { customerThemeClass } from '@/lib/customerNight';
@@ -72,7 +73,6 @@ export default function CharterNewPage() {
   const [completedState, setCompletedState] = useState<WizardState | null>(null);
   // 2026-12-23: 결제 화면에서 "수정"을 누르면 위저드가 새로 열려 고른 것이 모두 사라졌다 → 여정은 돌려준다.
   //   이어하기 저장본과 똑같이 연락처·주소는 빼고(charterDraft) 다시 적게 한다 — 자리를 뜬 손님 다음에 온 손님에게 보이지 않게.
-  const [manualKm, setManualKm] = useState<number | null>(null);
   const [returning, setReturning] = useState<ComponentProps<typeof CharterWizard>['returning']>(null);
   // 손님이 마지막으로 손댄 때 — 위저드에서 결제 화면으로, 다시 위저드로 이어 간다.
   const [changedAt, setChangedAt] = useState(0);
@@ -88,7 +88,7 @@ export default function CharterNewPage() {
 
   // 24시간이 지나면 어느 화면에 있든 이 페이지가 들고 있는 여정·연락처를 모두 버리고 위저드 첫 화면으로 돌아간다.
   const onExpire = useCallback(() => {
-    setCompletedState(null); setReturning(null); setManualKm(null);
+    setCompletedState(null); setReturning(null);
     setConsent({ termsAgreed: false, marketingConsent: false });
   }, []);
 
@@ -163,9 +163,8 @@ export default function CharterNewPage() {
               initialState={initial}
               returning={returning}
               onExpire={onExpire}
-              onComplete={(state, c, km, at) => {
+              onComplete={(state, c, at) => {
                 setCompletedState(state);
-                setManualKm(km || null);
                 setChangedAt(at || Date.now());
                 setConsent(c ?? { termsAgreed: false, marketingConsent: false });
               }}
@@ -181,7 +180,7 @@ export default function CharterNewPage() {
               language={language as 'ko' | 'en' | 'ja' | 'zh'}
               paypalRetryLabel={t.planner.paypalRetry}
               onBack={() => {
-                const { step, ...values } = charterDraft(completedState, manualKm, 5);
+                const { step, ...values } = charterDraft(completedState, 5);
                 setReturning({ values, step, ts: changedAt });
                 setCompletedState(null); setConsent({ termsAgreed: false, marketingConsent: false });
               }}
@@ -190,6 +189,7 @@ export default function CharterNewPage() {
               onExpire={onExpire}
               onTouchedAt={setChangedAt}
             />
+            <AwayCover on language={language} onStartNew={onExpire} />
           </Suspense>
         )}
 
@@ -209,6 +209,14 @@ export default function CharterNewPage() {
     </div>
   );
 }
+
+// 요금표에 없는 곳 — 도로 거리로 센 금액은 보여 주되 바로 결제하지 않고 문의로 잇는다.
+const ASK_TO_BOOK: Record<'ko' | 'en' | 'ja' | 'zh', { label: string; note: string }> = {
+  ko: { label: '예상 요금', note: '요금표에 없는 곳이라 바로 결제하지 않습니다. WhatsApp으로 보내 주시면 요금을 확인해 예약을 도와드립니다.' },
+  en: { label: 'Estimated fare', note: 'This place is not on our fare list, so you cannot pay online yet. Send us a WhatsApp message and we will confirm the fare and help you book.' },
+  ja: { label: '概算料金', note: '料金表にない場所のため、オンライン決済はまだできません。WhatsAppでご連絡いただければ、料金を確認してご予約をお手伝いします。' },
+  zh: { label: '预估费用', note: '该地点不在价目表中，暂不能在线支付。请通过 WhatsApp 联系我们，我们会确认费用并协助您预订。' },
+};
 
 // ─────────────────────────────────────────────────────────
 function PaymentPanel({
@@ -235,6 +243,8 @@ function PaymentPanel({
   //   resolveProductType/useQuoteCalculator 에 routeKm 주입 → 표시가==청구가. routeCoords 는 결제 body 로.
   const { routeKm, routeCoords } = useCharterRouteKm(state);
   const resolved = resolveProductType(state, { routeKm });
+  // 도시 이동·여러 날에 들르는 곳을 넣었나(다른 서비스에 남은 경유지는 버린다).
+  const stops = (state.service === 'transfer' || state.service === 'multi_day') && hasStops(state) ? state.waypoints || [] : [];
 
   // ── #1 번역: raw 코드값 → 사람이 읽는 레이블 ──
   // 서비스 타입 레이블 (4언어) — 2026-10-24: 위저드 요약과 같은 serviceModeLabel(Step2 카드 라벨 SSOT).
@@ -278,11 +288,8 @@ function PaymentPanel({
       ? language === 'ko' ? '프리미엄 비즈니스' : language === 'ja' ? 'プレミアムビジネス' : language === 'zh' ? '高端商务' : 'Premium Business'
       : VEHICLE_TYPES[vehicleKey].name[language] ?? state.vehicle
     : state.vehicle ?? '-';
-  // 2026-05-07: useQuoteCalculator 반환 shape 변경 — { quote, loading, geocodingFailed, distanceSource }.
-  // CharterWizard 내부에서 manual km 보정한 결과는 이 페이지에서 다시 계산되지 않음 (Wizard onComplete
-  // 시점에 state 만 넘기므로). PaymentPanel 진입 시점에 권역/매트릭스 hit 인 경우만 doable — 그 외엔
-  // resolved.priceKRW 또는 quote.subtotalKRW 0 → estimateOnlyNote 분기로 빠져 WhatsApp 요청.
-  const { quote } = useQuoteCalculator(state, null, routeKm);
+  // 위저드와 같은 훅으로 다시 센다(거리 조회 결과는 캐시). 거리를 못 잰 곳은 값이 없어 문의로 빠진다.
+  const { quote } = useQuoteCalculator(state, routeKm);
   // 결제 패널 가격 — 언어와 무관하게 "₩정책가 ($실청구 USD)".
   // 🔴 2026-07-30: 이전에는 언어별 표시통화(ja=¥, zh=¥)로 환산했다. 실제 결제는 항상 PayPal
   //   USD 라서, 손님이 결제 직전에 본 숫자와 승인되는 숫자가 통화부터 달랐다. 두 숫자를
@@ -303,7 +310,9 @@ function PaymentPanel({
   //   (payable=false 지만 값 존재, 가이드비 미포함)가 이겨 헤더 표시 < 청구(2.2배) 사고.
   const estimateKRW = quote && !quote.needsCustomQuote && quote.subtotalKRW > 0 ? quote.subtotalKRW : null;
   const displayKRW = resolved.payable ? resolved.priceKRW : (estimateKRW != null ? estimateKRW : resolved.priceKRW);
-  const isEstimateOnly = !resolved.payable && estimateKRW != null;
+  // askToBook: 표에 없는 곳을 도로 거리로 잰 값 — 금액은 보여 주되 결제 단추 대신 문의로 잇는다.
+  const askToBook = !resolved.payable && estimateKRW != null && !!quote?.askToBook;
+  const isEstimateOnly = !resolved.payable && estimateKRW != null && !askToBook;
   // 2026-06-11 장바구니 담기 — 결제 가능 항목만(estimate/AI플래너/비결제=null). CartAddButton 은 플래그 OFF 시 자체 null.
   // 🔴 2026-07-18: 경유지(routeKm) 견적은 cart 담기 금지 — cart 재계산(resolve-line-item)이
   //   routeCoords 를 모른 채 matrix 직선가로 회귀해 표시≠청구가 되므로 단건 결제만 허용.
@@ -370,6 +379,7 @@ function PaymentPanel({
     `출발: ${quotePlace(charterPickupPlace(state), state.origin)}\n` +
     `서비스: ${state.service ?? '-'}\n` +
     `목적지: ${quotePlace(charterDropoffPlace(state), state.destinationKey)}\n` +
+    (stops.length > 0 ? `들르는 곳: ${stops.map((stop) => quotePlace(`${stop.name || ''} ${stop.address || ''}`.trim())).join(', ')}\n` : '') +
     `차종/인원: ${state.vehicle}/${paxStr}\n` +
     `날짜: ${state.startDate ?? '-'}${state.endDate ? ` ~ ${state.endDate}` : ''} ${state.pickupTime ?? state.startTime ?? ''}\n` +
     (state.service === 'multi_day' && state.lodgingLocation ? `숙소: ${lodgingMap[state.lodgingLocation] ?? state.lodgingLocation}\n` : '') +
@@ -377,7 +387,8 @@ function PaymentPanel({
       `터미널: ${state.airport.terminal ?? '-'}\n` +
       `수하물: S${state.airport.luggage?.small ?? 0} M${state.airport.luggage?.medium ?? 0} L${state.airport.luggage?.large ?? 0}\n`
     ) : '') +
-    charterAddOnMemo(state.options)
+    charterAddOnMemo(state.options) +
+    (askToBook ? `\n화면에 보인 예상 요금: ₩${estimateKRW!.toLocaleString('ko-KR')}` : '')
   );
   const waUrl = `https://wa.me/821087140611?text=${waText}`;
 
@@ -418,7 +429,7 @@ function PaymentPanel({
         </>
         )}
         <div className="charter-funnel-payment-total border-t border-white/10 pt-2 mt-2 flex items-center justify-between">
-          <span className="charter-funnel-total-label text-white/60">{i18n.payPrepayAmount}</span>
+          <span className="charter-funnel-total-label text-white/60">{askToBook ? ASK_TO_BOOK[language].label : i18n.payPrepayAmount}</span>
           {/* 🔴 2026-07-30 환율 이중장부 종결: 전 언어 동일 문자열 = 청구 공식 SSOT(charterUsd). */}
           <span className="text-lg font-bold text-white">
             {formatCharterKrwUsd(displayKRW) || '—'}
@@ -463,6 +474,8 @@ function PaymentPanel({
           // FEATURE_CHARTER_WAYPOINTS: 경유지 좌표 → 백엔드가 동일 좌표로 TMAP km 재조회해 청구(P311).
           //   null(무경유/플래그OFF)이면 미전달 → 기존 matrix 경로.
           routeCoords={routeCoords ?? undefined}
+          // 들르는 곳 수(없으면 0) — 서버가 이 수 없이 온 옛 화면의 여러 날 주문을 거절한다.
+          stopCount={stops.length}
           memo={bookingMemo}
           airport={airportDetails}
           itineraryData={{ wizard: state, airport: state.airport ?? null }}
@@ -525,7 +538,7 @@ function PaymentPanel({
               setEstimateAgreed(false);
               if (next) setEstimateConsentUpdate(next);
               else {
-                const { step, ...values } = charterDraft(state, null, 5);
+                const { step, ...values } = charterDraft(state, 5);
                 saveWizardSnapshot('charter', values, step); // 방금 결제를 눌렀다 — 손댄 때는 지금이다
                 // ?service= 같은 미리 채움 주소면 새로 고침 뒤 이어서 하기 창 대신 미리 채움이 저장분을 덮는다 → 주소를 비운다.
                 window.history.replaceState(null, '', window.location.pathname);
@@ -560,7 +573,7 @@ function PaymentPanel({
         // payable 도 아니고 estimate 도 없는 케이스 (custom destination 매트릭스/zone 모두 미매칭)
         <div className="charter-funnel-payment-custom rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
           <p className="charter-funnel-body text-sm text-amber-200 mb-2">
-            {resolved.reason ?? i18n.payCustomQuoteMsg}
+            {askToBook ? ASK_TO_BOOK[language].note : stops.length > 0 && !routeKm ? STOPS_QUOTE_NOTE[language as 'en'] : resolved.reason ?? i18n.payCustomQuoteMsg}
           </p>
           <a href={waUrl} target="_blank" rel="noopener noreferrer"
             className="charter-funnel-action inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#25D366] text-white text-sm font-bold hover:opacity-90">

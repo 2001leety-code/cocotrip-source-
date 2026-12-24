@@ -18,6 +18,7 @@ import { isMeetingPointProduct, meetingPointFor } from '@/lib/meetingPoint';
 import { BookingDateChangeModal, type DateChangeResult } from '@/components/BookingDateChangeModal';
 import { bookingPlace, bookingService } from '@/lib/bookingTravelLabel';
 import { bookingDisplayTime } from '@/lib/bookingDisplayTime';
+import { atDeadline, useDeadlineClock, useRefreshOnReturn, withDeadline } from '@/lib/bookingDeadline';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -52,6 +53,10 @@ type ManagedBooking = {
   status: string;
   canRefund: boolean;
   canModify?: boolean;
+  /** 아직 바꿀 수 있는 때지만 온라인으로는 날짜를 못 옮기는 예약 — 문의 안내. */
+  dateChangeByContact?: boolean;
+  windowClosesInMs?: number | null;
+  closesAt?: number | null;
   refundPercent: number;
   /** 추정가 예약 — 운행 뒤 정산 안내(내 예약과 같은 문구). */
   requiresReconciliation?: boolean;
@@ -72,10 +77,11 @@ function readHashToken(): string {
 
 /** 예약 조회(마운트·"다시 조회"·취소 거부 뒤 재조회 공용). 401 = 링크 무효, 그 외 실패 = 일시 오류. */
 async function loadBooking(manageToken: string): Promise<Lookup> {
+  const requestedAt = Date.now();
   try {
     const res = await manageFetch('/api/booking-manage', { manageToken });
     const json = await res.json().catch(() => null);
-    if (res.ok && json && json.ok && json.data) return { kind: 'ready', booking: json.data as ManagedBooking };
+    if (res.ok && json && json.ok && json.data) return { kind: 'ready', booking: withDeadline(json.data as ManagedBooking, requestedAt) };
     return { kind: res.status === 401 ? 'invalid' : 'error' };
   } catch {
     return { kind: 'error' };
@@ -88,7 +94,10 @@ export default function BookingManagePage() {
   // 렌더 중 1회 읽기 — 아래 effect 가 해시를 지운 뒤(StrictMode 재실행 포함)에도 state 가 토큰을 들고 있다.
   const [manageToken, setManageToken] = useState(readHashToken);
   const [phase, setPhase] = useState<Phase>(() => (manageToken ? 'loading' : 'invalid'));
-  const [booking, setBooking] = useState<ManagedBooking | null>(null);
+  const [loaded, setBooking] = useState<ManagedBooking | null>(null);
+  // 기한이 지나는 순간 단추·환불 약속을 닫는다(열어 둔 화면·열어 둔 확인 창 모두).
+  const now = useDeadlineClock([loaded ? loaded.closesAt : null]);
+  const booking = loaded ? atDeadline(loaded, now) : null;
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -103,6 +112,9 @@ export default function BookingManagePage() {
   const dateNoticeRef = useRef<HTMLParagraphElement>(null);
   const bookingAreaRef = useRef<HTMLDivElement>(null);
 
+  // 조용한 재조회가 늦게 와 더 새로운 상태(날짜 변경으로 바뀐 토큰 등)를 덮지 않게.
+  const loadSeq = useRef(0);
+
   usePageMeta({ title: copy.bmTitle, description: copy.bmTitle, robots: 'noindex, nofollow' });
 
   useEffect(() => {
@@ -111,6 +123,7 @@ export default function BookingManagePage() {
     }
     if (!manageToken) return undefined;
     let cancelled = false;
+    loadSeq.current += 1;
     loadBooking(manageToken).then((r) => {
       if (cancelled) return;
       if (r.kind === 'ready') setBooking(r.booking);
@@ -126,7 +139,20 @@ export default function BookingManagePage() {
     if (target) target.focus();
   }, [phase]);
 
+  /** 화면을 바꾸지 않고 최신 예약만 — 다른 기기에서 날짜를 바꿨으면 이 링크는 더 이상 통하지 않는다(401). */
+  async function refreshQuietly() {
+    if (phase !== 'ready' || submitting || dateChangeOpen) return;
+    const seq = loadSeq.current + 1;
+    loadSeq.current = seq;
+    const r = await loadBooking(manageToken);
+    if (loadSeq.current !== seq || r.kind === 'error') return;
+    if (r.kind === 'ready') setBooking(r.booking);
+    else { setConfirmOpen(false); setPhase('invalid'); }
+  }
+  useRefreshOnReturn(() => { void refreshQuietly(); });
+
   async function refreshBooking() {
+    loadSeq.current += 1;
     setPhase('loading');
     const r = await loadBooking(manageToken);
     if (r.kind === 'ready') setBooking(r.booking);
@@ -135,13 +161,14 @@ export default function BookingManagePage() {
 
   async function submitCancel() {
     if (!booking || submitting) return;
+    loadSeq.current += 1;
     setSubmitting(true);
     setConflictNotice(false);
     let refresh = false;
     try {
       const res = await manageFetch('/api/cancelBooking', {
         manageToken,
-        body: { bookingID: booking.bookingID, reason: reason.trim().slice(0, 500) },
+        body: { bookingID: booking.bookingID, tourDate: booking.tourDate, reason: reason.trim().slice(0, 500) },
       });
       const json = await res.json().catch(() => null);
       const code = json && typeof json.code === 'string' ? json.code : '';
@@ -163,6 +190,7 @@ export default function BookingManagePage() {
   }
 
   function onDateChanged(result: DateChangeResult) {
+    loadSeq.current += 1;
     pendingFocusRef.current = true;
     setDateChangeOpen(false);
     setConflictNotice(false);
@@ -205,7 +233,7 @@ export default function BookingManagePage() {
         <button
           type="button"
           className="ec-btn ec-btn-secondary mt-6 min-h-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ec-brand"
-          onClick={() => setConfirmOpen(true)}
+          onClick={() => { setConfirmOpen(true); void refreshQuietly(); }}
         >
           {copy.bmCancelCta}
         </button>
@@ -222,6 +250,7 @@ export default function BookingManagePage() {
           {t.bookingDateChange.bdcButton}
         </button>
       )}
+      {booking.dateChangeByContact && <p className="ec-body-sm mt-4 text-ec-ink-2">{t.bookingDateChange.bdcErrNoSeatRecord}</p>}
     </>
   );
 
@@ -299,7 +328,7 @@ export default function BookingManagePage() {
           <AlertDialogHeader>
             <AlertDialogTitle>{copy.bmConfirmTitle}</AlertDialogTitle>
             <AlertDialogDescription>
-              {copy.bmConfirmBody.replace('{percent}', String(booking ? booking.refundPercent : 0))}
+              {booking && booking.canRefund ? copy.bmConfirmBody.replace('{percent}', String(booking.refundPercent)) : copy.bmNoRefund}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <p className="ec-body-sm text-ec-ink-2">{copy.bmPolicy}</p>
@@ -317,7 +346,7 @@ export default function BookingManagePage() {
             <button
               type="button"
               className="ec-btn ec-btn-primary min-h-[44px]"
-              disabled={submitting}
+              disabled={submitting || !booking || !booking.canRefund}
               onClick={submitCancel}
             >
               {submitting ? copy.bmCanceling : copy.bmConfirmCta}
@@ -334,6 +363,7 @@ export default function BookingManagePage() {
           tourTime={bookingDisplayTime(booking.displayPickupTime, booking.tourTime)}
           language={language}
           auth={{ kind: 'guest', manageToken }}
+          closed={!booking.canModify}
           returnFocusTo={() => dateChangeBtnRef.current}
           onClose={() => setDateChangeOpen(false)}
           onSaved={onDateChanged}

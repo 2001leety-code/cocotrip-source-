@@ -1056,7 +1056,7 @@
     "bucketSundubu": "순두부찌개",
     "wizardBucketDisabledHalal": "할랄 선택 시 비활성화",
     "wizardBucketDisabledVegan": "비건 선택 시 비활성화",
-    "wizardSpiceDisabledNoFood": "음식 선호도를 먼저 선택해 주세요",
+    "wizardBucketDisabledVegetarian": "채식 선택 시 비활성화",
     "resTitle": "여행 준비 상황을 알려주세요",
     "resBookingQuestion": "어디까지 예약하셨나요?",
     "resSub": "이미 예약한 것에 따라 폼을 맞춰드립니다",
@@ -1140,7 +1140,6 @@
     "adCharterSub": "대중교통 없이 편안하게 이동",
     "adCharterFeatEnglish": "영어 가능 기사",
     "adCharterFeatDoor": "도어투도어",
-    "adCharterFeatWifi": "무료 WiFi",
     "adCharterFeatLuggage": "충분한 짐 공간",
     "adCharterCtaInApp": "앱에서 견적 요청",
     "adCharterCtaWa": "WhatsApp으로 보내기",
@@ -1267,9 +1266,6 @@
     "luggageMediumSub": "24인치 정도",
     "luggageLarge": "대형 캐리어",
     "luggageLargeSub": "28인치 이상",
-    "luggageMaxNote": "캐리어 최대 7개까지 실을 수 있습니다 (기내 + 중형 + 대형 합계)",
-    "luggageOver7Note": "캐리어 7개 이상 — 차량 2대 권장 (스타리아 추천)",
-    "luggageVehicleNote": "캐리어 {{count}}개 — 차량 {{vehicles}}대 권장 (스타리아)",
     "mobility_title": "이동 편의성",
     "icn_t1": "ICN 제1터미널",
     "icn_t2": "ICN 제2터미널",
@@ -1850,7 +1846,7 @@
       "recommended": "추천",
       "allOptions": "전체 옵션",
       "charterRecTitle": "코코트립 전용 차량",
-      "charterRecSub": "도어투도어 · 기사가 모든 짐 적재 · 영어 가능",
+      "charterRecSub": "도어투도어 · 기사가 짐 싣기를 도와 드림 · 영어 가능",
       "bookCharter": "차량 예약하기",
       "free": "무료",
       "tip": "팁",
@@ -2012,7 +2008,21 @@
       "charter_gangwon": "강원 차터",
       "charter_ski": "스키 리조트 차터",
       "charter_gyeongju": "경주·전주 차터",
+      "charter_danyang": "단양 차터",
+      "charter_chuncheon": "춘천 차터",
+      "charter_sokcho": "속초·설악산 차터",
+      "charter_gangneung": "강릉 차터",
+      "charter_yongpyong": "용평·알펜시아 차터",
+      "charter_high1": "하이원 차터",
+      "charter_vivaldi": "비발디파크 차터",
+      "charter_gyeongju_seoul": "경주 차터 (서울 출발)",
+      "charter_jeonju": "전주 차터 (서울 출발)",
       "charter_busan": "부산 데이 차터",
+      "charter_nami_chuncheon": "남이섬·춘천 투어 (1일)",
+      "charter_seoraksan": "설악산·속초 투어 (1일)",
+      "charter_gyeongju_busan": "부산 출발 경주 투어 (1일)",
+      "charter_suwon": "수원화성·한국민속촌 투어 (1일)",
+      "charter_winter_snow": "겨울 눈썰매·별빛정원 투어 (1일)",
       "kpop_shuttle_oneway": "K-pop 셔틀 (편도)",
       "kpop_shuttle_roundtrip": "K-pop 셔틀 (왕복)",
       "concert_van_return": "공연 전용 밴 (공연 뒤 귀가)",
@@ -2077,10 +2087,6 @@
       "hidden": "숨김 처리됨",
       "deleted": "삭제됨"
     },
-    "quickLinks": {
-      "moderationTitle": "리뷰 모더레이션",
-      "moderationDesc": "신고된 리뷰 관리 · 유지 / 숨김 / 삭제"
-    },
     "bookings": {
       "title": "예약 목록",
       "count": "{n}건",
@@ -2099,19 +2105,20 @@
       "submit": "상품 등록",
       "submitting": "등록 중..."
     },
-    "intentClassifierTitle": "🧭 Intent Classifier 모니터링",
+    "intentClassifierTitle": "수정 요청 분류",
     "intentDistribution": "Intent 분포",
     "llmFallbackRate": "LLM 폴백률",
     "mutatorFailureRate": "Mutator 실패율",
     "trainingDataSuggestion": "Training data 제안 (rule keyword 추가)",
     "reviews": {
-      "title": "리뷰 모더레이션",
+      "title": "후기 관리",
+      "confirmDelete": "{name} 님의 후기를 완전히 삭제할까요?\n“{text}”\n\n되돌릴 수 없습니다. 손님에게만 안 보이게 하려면 숨김을 누르세요.",
       "refresh": "새로고침",
       "itemCount": "{n}건",
       "filters": {
-        "reported": "🚩 신고됨",
-        "hidden": "👁️ 숨김",
-        "all": "📋 전체"
+        "reported": "신고됨",
+        "hidden": "숨김",
+        "all": "전체"
       },
       "emptyReported": "신고된 리뷰가 없습니다",
       "emptyHidden": "숨김 처리된 리뷰가 없습니다",
@@ -2126,7 +2133,8 @@
       "metaAuthor": "작성자 UID: {id}...",
       "viewPlan": "플랜 보기",
       "actions": {
-        "keep": "유지",
+        "keep": "문제 없음",
+        "restore": "다시 보이기",
         "hide": "숨김",
         "delete": "삭제"
       },
@@ -2274,7 +2282,7 @@
   },
   "vehicle": {
     "staria": "스타리아 (최대 7인)",
-    "sprinter": "스프린터 (최대 10인)",
+    "sprinter": "스프린터 (최대 15인)",
     "sprinterMid": "스프린터 미드 (최대 7인)",
     "bus": "버스 (최대 30인)"
   },
@@ -2522,110 +2530,6 @@
     "continue": "이어서 하기",
     "restart": "새로 시작"
   },
-  "adminZoneCourses": {
-    "title": "존 코스 관리",
-    "subtitle": "AI 플래너 day-block — 동선 검증된 zone 별 코스 사전 큐레이션",
-    "empty": "등록된 존 코스가 없습니다.",
-    "addNew": "새 코스 작성",
-    "publish": "발행",
-    "rebuildTransit": "Transit 재생성",
-    "trendHints": "Trend Hints",
-    "painpoints": "Painpoints",
-    "tabs": {
-      "basic": "기본정보",
-      "stops": "Stops",
-      "transit": "Transit Matrix",
-      "bestfor": "Best / Unsuitable",
-      "dietary": "Dietary",
-      "booking": "Booking",
-      "trend": "Trend Hints",
-      "painpoints": "Painpoints",
-      "meta": "Meta·QA",
-      "trekkingMeta": "Trekking Meta",
-      "runningMeta": "Running Meta"
-    }
-  },
-  "adminZoneCoursesTrekkingMeta": {
-    "title": "트레킹 메타",
-    "subtitle": "block_type === 'trekking' 일 때 필수. 거리·난이도·트레일헤드 등 사용자 매칭 + 안전 안내에 사용됨.",
-    "totalDistanceKm": "총 거리 (km)",
-    "elevationGainM": "누적 고도 (m)",
-    "estimatedDurationMin": "예상 소요 시간 (분)",
-    "startingElevationM": "출발 지점 고도 (m)",
-    "highestPointM": "최고 지점 고도 (m)",
-    "trailheadAccessSubway": "지하철 가이드",
-    "trailheadAccessBus": "버스 가이드",
-    "trailheadAccessTaxi": "도심 택시 비용 (KRW)",
-    "trailheadAccessParking": "주차 가능",
-    "seasonsRecommended": "권장 시즌 (선택)"
-  },
-  "adminZoneCoursesRunningMeta": {
-    "title": "러닝 메타",
-    "subtitle": "block_type === 'running_route' 일 때 필수. 거리·노면·난이도·시간대/조명은 사용자 매칭 + 안전 안내에 사용됨.",
-    "totalKm": "총 거리 (km)",
-    "elevationGainM": "누적 고도 (m)",
-    "easyPace": "Easy 페이스 (분/km)",
-    "tempoPace": "Tempo 페이스 (분/km)",
-    "recommendedTime": "권장 시간대",
-    "removePace": "페이스 제거"
-  },
-  "adminTrekkingDifficulty": {
-    "easy": "Easy (평탄·짧음, 1-2시간 / 고도 200m 이하)",
-    "moderate": "Moderate (일반 등산, 3-4시간 / 고도 200-500m)",
-    "hard": "Hard (난이도 높음, 5시간+ / 고도 500m+)",
-    "expert": "Expert (전문가 — 암벽·동계·롱코스)"
-  },
-  "adminTrailType": {
-    "forest": "Forest (숲길)",
-    "ridge": "Ridge (능선)",
-    "coastal": "Coastal (해안)",
-    "urban": "Urban (도심)",
-    "mountain": "Mountain (산악)"
-  },
-  "adminRecommendedGear": {
-    "label": "권장 장비 (recommended_gear)",
-    "hint": "사용자에게 사전 준비 안내. snake_case 영문 (UI 가 4-lang 으로 번역).",
-    "addCustom": "커스텀 추가",
-    "empty": "없음"
-  },
-  "adminHazards": {
-    "label": "위험 요소 (hazards)",
-    "hint": "안전 경고 — 사용자 매칭 차단 + buildPrompt 가 prominent 표시.",
-    "addCustom": "커스텀 추가",
-    "empty": "없음"
-  },
-  "adminTrailheadAddress": {
-    "label": "트레일헤드 주소",
-    "placeholder": "서울특별시 강북구 우이동 도선사 입구",
-    "hint": "Naver Geocoding 입력값. 시작 stop 의 주소와 다를 수 있음 (예: 진입 게이트)."
-  },
-  "adminRunningSurface": {
-    "label": "노면 종류 (surface_type)",
-    "asphalt": "Asphalt (아스팔트) — 도로 / 공원 보행로",
-    "dirt": "Dirt (흙길) — 하천 산책로 / 흙 트레일",
-    "mixed": "Mixed (혼합) — 아스팔트 + 흙 + 보도블럭",
-    "track": "Track (트랙) — 학교 / 공식 육상 트랙"
-  },
-  "adminLoopType": {
-    "label": "코스 형태 (loop_or_out_and_back)",
-    "loop": "Loop (순환) — 출발점 = 도착점, 동일 경로 X",
-    "outAndBack": "Out & Back (왕복) — turn-back 후 같은 길 복귀",
-    "pointToPoint": "Point to Point (편도) — 출발점 != 도착점"
-  },
-  "adminLightingQuality": {
-    "label": "야간 조명 품질 (lighting_quality)",
-    "wellLit": "Well-lit (밝음) — 야간 안전 / 가로등 충분",
-    "partial": "Partial (부분) — 구간별 어둠 / 저녁·밤 주의",
-    "dark": "Dark (어두움) — 야간 비추천, 새벽/낮 한정"
-  },
-  "adminWaterStations": {
-    "label": "물 보충 가능 지점 수",
-    "hint": "음수대 + 카페 합산."
-  },
-  "adminPaceTarget": {
-    "label": "페이스 목표 (선택)",
-    "hint": "운영자 권장치 — 사용자 수준 표기에 사용. 비워두면 사용자 본인 페이스 적용."
-  },
   "bookingManage": {
     "bmTitle": "예약 관리",
     "bmLoading": "예약 정보를 불러오는 중…",
@@ -2669,12 +2573,16 @@
     "bdcNotePolicy": "무료 취소 기한은 새 날짜 기준(새 투어 시작 24시간 전까지)으로 바뀝니다.",
     "bdcNoteDeadline": "날짜 변경은 투어 24시간 전까지 가능합니다.",
     "bdcSubmit": "날짜 변경",
+    "bdcNewStart": "새 날짜에는 {time}에 출발합니다. 이 시각이 괜찮으시면 한 번 더 눌러 주세요. 아직 바뀌지 않았습니다.",
+    "bdcSubmitNewStart": "{time} 출발로 변경",
     "bdcSubmitting": "변경 중…",
     "bdcErrSlotFull": "그 날짜는 해당 시간대가 마감되었습니다. 다른 날짜를 선택해 주세요.",
     "bdcErrDateUnavailable": "그 날짜는 예약할 수 없습니다. 다른 날짜를 선택해 주세요.",
     "bdcErrTooSoon": "새 날짜는 지금부터 24시간 이후여야 합니다.",
+    "bdcErrTooSoonAt": "새 날짜에는 {time}에 출발해서, 출발까지 24시간이 남지 않습니다. 더 뒤의 날짜를 선택해 주세요.",
     "bdcErrTooFar": "365일 이내의 날짜를 선택해 주세요.",
     "bdcErrNoSeatRecord": "이 예약은 온라인으로 날짜를 옮길 수 없습니다. 문의해 주시면 변경해 드리겠습니다.",
+    "bdcCancelByContact": "이 예약은 온라인으로 취소할 수 없습니다. 문의해 주시면 취소나 변경을 도와드리겠습니다.",
     "bdcErrWindowClosed": "투어 시작까지 24시간이 남지 않아 더 이상 변경할 수 없습니다.",
     "bdcErrLinkUnavailable": "날짜 변경을 잠시 사용할 수 없습니다. 잠시 후 다시 시도하거나 문의해 주세요.",
     "bdcErrChanged": "그 사이 예약 정보가 바뀌었습니다. 다시 불러와 최신 상태를 확인해 주세요.",

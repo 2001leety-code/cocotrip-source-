@@ -40,8 +40,14 @@ export const TOUR_SEASONS: Record<string, SeasonInfo> = {
   'tour-gyeongju': { best: ['spring', 'autumn'], summerCaution: true },
   // 부산(해안·해변·도심) — 봄·여름(해변)·가을.
   'tour-busan-day': { best: ['spring', 'summer', 'autumn'] },
-  // 멀티시티 — 연중 무난, 이동 쾌적한 봄·가을 권장.
-  'tour-multicity-3d': { best: ['spring', 'autumn'] },
+  // 설악산(산·바다) — 봄 신록, 가을 단풍. 겨울은 케이블카·산길이 바람과 눈에 막히는 날이 있어 추천 안 함.
+  'tour-seoraksan-sokcho': { best: ['spring', 'autumn'] },
+  // 부산 출발 경주 — tour-gyeongju 와 같은 까닭.
+  'tour-gyeongju-busan': { best: ['spring', 'autumn'], summerCaution: true },
+  // 민속촌·성곽 야외 도보 — 봄·가을.
+  'tour-suwon-folk-village': { best: ['spring', 'autumn'], summerCaution: true },
+  // 눈썰매·별빛정원 — 겨울에만 운영.
+  'tour-winter-snow': { best: ['winter'] },
 };
 
 const SEASON_EMOJI: Record<Season, string> = { spring: '🌸', summer: '☀️', autumn: '🍁', winter: '❄️' };

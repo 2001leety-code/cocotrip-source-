@@ -7,6 +7,9 @@
  */
 import { customerDropoffLabel } from './place-labels.js';
 
+/** 경유지 이름 뒤에 붙는 지역을 주소에서 못 읽었을 때(src/lib/charterExtras.ts charterStopsMemo → stop-notes.js). */
+export const STOP_REGION_UNKNOWN = '지역 모름';
+
 /** 지역을 못 찾은 예약. 기사가 거리를 물어볼 수 있게 까닭을 적는다. */
 export const DISPATCH_AREA_UNKNOWN = '지역 확인 필요 (운영자에게 물어봐 주세요)';
 

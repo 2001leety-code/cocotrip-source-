@@ -83,6 +83,7 @@ import type { ReservationStatus } from './WizardStep0Reservation';
 import type { TourPace } from './WizardStep2Details';
 
 import type { WizardDict } from './types';
+import { dishesForDiet, foodStylesForDiet, safetyDietName, splitDiets } from '../../../api/_shared/diet-dishes.js';
 import { revealStepTop } from '@/lib/motion';
 import { sanitizeMustVisitPlaces, type MustVisitPlace } from '@/pages/PlannerPage/lib/mustVisitPlaces';
 
@@ -437,12 +438,11 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
     if (typeof iv.freeText === 'string' && iv.freeText) {
       setFreeText(iv.freeText);
     }
-    if (iv.dietary && iv.dietary.length) {
-      setDietPrefs(iv.dietary);
-    }
-    if (iv.dietaryRestrictions && iv.dietaryRestrictions.length) {
-      setDietaryRestrictions(iv.dietaryRestrictions);
-    }
+    // 옛 일정·링크에는 못 먹는 음식이 함께 저장돼 있을 수 있다 — 되살릴 때도 같은 표로 뺀다(2026-12-23). 옛 링크는 식이가 dietary 쪽에 있다.
+    //   어느 칸에 있든 식이 제한은 정식 칸으로 옮긴다 → 단추에 보이고, 동의를 다시 받고(동의 기록은 넘어오지 않는다), "없음"으로 지울 수 있다.
+    const { foodStyles: ivStyles, dietaryRestrictions: ivDiets } = splitDiets(iv.dietary, iv.dietaryRestrictions);
+    if (ivStyles.length) setDietPrefs(ivStyles);
+    if (ivDiets.length) setDietaryRestrictions(ivDiets);
     if (iv.startDate) {
       // 2026-08-24 (planner-trust-course): `new Date('yyyy-MM-dd')` parses as
       // UTC midnight — renders as the PREVIOUS local calendar day in any
@@ -488,7 +488,7 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
     if (iv.accomBudget) setAccomBudget(iv.accomBudget);
     if (iv.priceRange) setPriceRange(iv.priceRange);
     if (iv.spiceLevel) setSpiceLevel(iv.spiceLevel);
-    if (iv.bucketDishes && iv.bucketDishes.length) setBucketDishes(iv.bucketDishes);
+    if (iv.bucketDishes && iv.bucketDishes.length) setBucketDishes(dishesForDiet(iv.bucketDishes, ivDiets));
     const ivMustVisit = sanitizeMustVisitPlaces(iv.mustVisitPlaces);
     if (ivMustVisit.length) setMustVisitPlaces(ivMustVisit);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -620,29 +620,31 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
     setExtraCities(Array.isArray(v.extraCities) ? v.extraCities : []);
     setSelectedActivities(Array.isArray(v.selectedActivities) ? v.selectedActivities : []);
     setFreeText(v.freeText ?? '');
-    setDietPrefs(Array.isArray(v.dietPrefs) ? v.dietPrefs : []);
     // 2026-08-24 (allergy removal): 옛 autosave snapshot 은 이 필드를 `allergies` 로 저장했다.
     // Halal/Vegan/Vegetarian 값만 dietaryRestrictions 로 승격 — 남아 있을 수 있는 의료
     // 알레르겐 값(Nuts/Shellfish/Gluten/Dairy)은 조용히 버린다(더 이상 UI 에 없는 개념).
     const legacySnapAllergies = Array.isArray((v as unknown as { allergies?: unknown }).allergies)
-      ? (v as unknown as { allergies: unknown[] }).allergies.filter(
-          (a): a is string => typeof a === 'string' && ['Halal', 'Vegan', 'Vegetarian'].includes(a),
-        )
+      ? (v as unknown as { allergies: unknown[] }).allergies.map(safetyDietName).filter(Boolean)
       : [];
-    const restoredDietaryRestrictions = Array.isArray(v.dietaryRestrictions) ? v.dietaryRestrictions : legacySnapAllergies;
+    const statedRestrictions = Array.isArray(v.dietaryRestrictions) ? v.dietaryRestrictions : legacySnapAllergies;
+    // 저장본의 못 먹는 음식은 되살리지 않고, 취향 칸에 섞인 식이 제한은 정식 칸으로 옮긴다(2026-12-23).
+    const { foodStyles: restoredDietPrefs, dietaryRestrictions: restoredDietaryRestrictions } = splitDiets(v.dietPrefs, statedRestrictions);
     setDietaryRestrictions(restoredDietaryRestrictions);
+    setDietPrefs(restoredDietPrefs);
     // Old snapshots don't carry the touched flag. A restored non-empty selection
     // proves the traveler answered; a restored empty one is left untouched
     // (Review shows "Not selected", never a fabricated "None").
     setDietaryRestrictionsTouched(restoredDietaryRestrictions.length > 0);
     // 동의는 같은 snapshot 에 식이 조건과 함께 저장된 경우만 되살린다. 옛 snapshot = 다시 동의.
-    const restoredDietaryConsentAt = restoredDietaryRestrictions.length > 0 && typeof v.dietaryConsentAt === 'string' && v.dietaryConsentAt
+    //   취향 칸에서 옮겨 온 식이는 동의할 때 화면에 안 보이던 값이라 다시 동의받는다.
+    const consentCoversAll = restoredDietaryRestrictions.every((d) => statedRestrictions.includes(d));
+    const restoredDietaryConsentAt = restoredDietaryRestrictions.length > 0 && consentCoversAll && typeof v.dietaryConsentAt === 'string' && v.dietaryConsentAt
       ? v.dietaryConsentAt
       : null;
     setDietaryConsentAt(restoredDietaryConsentAt);
     setPriceRange(v.priceRange ?? 'Any');
     setSpiceLevel(v.spiceLevel ?? 'medium');
-    setBucketDishes(Array.isArray(v.bucketDishes) ? v.bucketDishes : []);
+    setBucketDishes(dishesForDiet(Array.isArray(v.bucketDishes) ? v.bucketDishes : [], restoredDietaryRestrictions));
     setMustVisitPlaces(sanitizeMustVisitPlaces(v.mustVisitPlaces));
     // dateRange 복원: yyyy-MM-dd 문자열 → local calendar Date. 잘못된 값이면 undefined.
     // 2026-08-24 (planner-trust-course): parseDateOnly, not `new Date(string)` —
@@ -850,11 +852,11 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
       const to = parseDateOnly(s.dateRangeTo);
       if (from && to) {
         const nightsCount = Math.max(0, differenceInCalendarDays(to, from));
-        if (nightsCount > 0) parts.push(`${nightsCount}N${nightsCount + 1}D`);
+        if (nightsCount > 0) parts.push((p.wizardNightsTrip || '{n} nights, {m} days trip').replace('{n}', String(nightsCount)).replace('{m}', String(nightsCount + 1)));
       }
     }
     const paxNum = parseInt(s.paxInput || '0', 10);
-    if (paxNum > 0) parts.push(`${paxNum} pax`);
+    if (paxNum > 0) parts.push(`${paxNum} ${p.wizardPaxUnit || 'pax'}`);
     return parts.join(' · ');
   }
 
@@ -995,6 +997,10 @@ export function WizardForm({ onSubmit, isLoading, initialValues, isRevision = fa
       : dietaryRestrictions.includes(key) ? dietaryRestrictions.filter(k => k !== key)
       : [...dietaryRestrictions.filter(k => k !== 'None'), key];
     setDietaryRestrictions(next);
+    // 이미 고른 음식이 새 식이 조건과 부딪히면 뺀다 — 꺼진 단추만 남고 값은 그대로 보내지던 문제(2026-12-23).
+    //   취향 칸에는 식이 제한을 남기지 않는다 — "없음"을 고르면 어디에도 안 남아야 한다.
+    setDietPrefs(prev => foodStylesForDiet(prev.filter(k => !safetyDietName(k)), next));
+    setBucketDishes(prev => dishesForDiet(prev, next));
     // 식이 조건을 다 지우면 동의도 거둔다 — 다시 고르면 새로 동의받는다(처리방침 2026-11-21).
     if (next.length === 0) setDietaryConsentAt(null);
   }

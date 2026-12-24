@@ -1,0 +1,71 @@
+/* /tours/all-in-one-pass 와 /tours 의 입구 카드 (2026-12-23). 색은 역할 토큰만 쓴다. */
+.pass-badge { display: inline-block; padding: 4px 10px; border: 1px solid currentColor; border-radius: 999px; font-family: var(--ecp-font-sans, inherit); font-size: 14px; font-weight: 700; letter-spacing: 0; line-height: 1.3; vertical-align: middle; white-space: nowrap; }
+
+.pass-entry { padding-block: 20px; }
+.pass-entry__link { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding: 18px; border: 1px solid var(--ec-text-primary); border-radius: var(--ec-card-radius); background: var(--ec-card-bg); color: var(--ec-text-primary); }
+.pass-entry__copy { display: grid; gap: 6px; min-width: 0; font-size: 15px; line-height: 1.5; }
+.pass-entry__copy strong { font-size: 22px; line-height: 1.35; }
+.pass-entry__cta { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; font-weight: 700; }
+.pass-entry__cta svg { width: 18px; height: 18px; }
+
+.pass-body { display: grid; gap: 32px; padding-block: 24px 56px; }
+.pass-body h2, .pass-choice legend { margin: 0 0 14px; color: var(--ec-text-primary); font-size: 22px; font-weight: 700; line-height: 1.35; }
+.pass-body p { margin: 0; line-height: 1.6; }
+.pass-body .pass-small { color: var(--ec-text-muted); font-size: 13px; }
+.pass-bigger { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; color: var(--ec-text); text-decoration: underline; text-underline-offset: 3px; }
+
+.pass-choice { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.pass-choice label { display: flex; gap: 12px; padding: 18px; border: 1px solid var(--ec-line-strong, var(--ec-card-line)); border-radius: var(--ec-card-radius); background: var(--ec-card-bg); cursor: pointer; }
+.pass-choice label[data-on] { border-color: var(--ec-text-primary); box-shadow: inset 0 0 0 1px var(--ec-text-primary); }
+.pass-choice label:focus-within { outline: 2px solid var(--ec-text-primary); outline-offset: 2px; }
+.pass-choice input { flex: none; width: 20px; height: 20px; margin: 3px 0 0; accent-color: var(--ec-button-primary-bg); }
+.pass-choice label > span { display: grid; gap: 4px; min-width: 0; color: var(--ec-text-secondary); font-size: 15px; line-height: 1.55; }
+.pass-choice strong { color: var(--ec-text-primary); font-size: 18px; }
+
+.pass-price { display: grid; gap: 14px; padding: 20px 18px; border: 1px solid var(--ec-card-line); border-radius: var(--ec-card-radius); background: var(--ec-card-bg); color: var(--ec-text-primary); }
+.pass-price h2 { margin: 0; }
+.pass-price .ec-btn { justify-content: center; min-height: 48px; text-align: center; }
+.pass-stepper { display: grid; grid-template-columns: minmax(0, 1fr) 44px 36px 44px; align-items: center; font-size: 15px; font-weight: 700; }
+.pass-stepper output { text-align: center; font-variant-numeric: tabular-nums; }
+.pass-stepper button { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--ec-button-secondary-line); border-radius: var(--ec-button-radius); color: var(--ec-text-primary); }
+.pass-stepper button:disabled { opacity: 0.35; }
+.pass-stepper button:focus-visible, .pass-page summary:focus-visible { outline: 2px solid var(--ec-text-primary); outline-offset: 2px; }
+.pass-stepper svg { width: 18px; height: 18px; }
+.pass-price dl { display: grid; gap: 10px; margin: 0; padding-top: 14px; border-top: 1px solid var(--ec-line); }
+.pass-price dl > div { display: flex; justify-content: space-between; gap: 16px; font-size: 15px; }
+.pass-price dt, .pass-price dd { margin: 0; }
+.pass-price dd { flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+.pass-price small { display: block; color: var(--ec-text-muted); font-size: 13px; font-weight: 400; }
+.pass-price dl > .pass-price__total { padding-top: 12px; border-top: 1px solid var(--ec-line); font-size: 22px; font-weight: 700; }
+
+.pass-days details { border-top: 1px solid var(--ec-line); }
+.pass-days details:last-of-type { margin-bottom: 14px; border-bottom: 1px solid var(--ec-line); }
+.pass-days summary { display: flex; align-items: center; gap: 12px; min-height: 56px; color: var(--ec-text-primary); font-size: 17px; cursor: pointer; }
+.pass-days summary > span { min-width: 64px; color: var(--ec-text-muted); font-size: 14px; }
+.pass-days summary::after { content: '+'; margin-left: auto; font-size: 22px; }
+.pass-days details[open] summary::after { content: '−'; }
+.pass-days ol, .pass-lists ul, .pass-hotels ul { margin: 0; padding: 0; list-style: none; }
+.pass-days ol { display: grid; gap: 14px; padding-bottom: 20px; }
+.pass-days li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; color: var(--ec-text-primary); font-size: 15px; }
+.pass-days time { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.pass-lists { display: grid; gap: 24px; }
+.pass-lists ul { display: grid; gap: 10px; }
+.pass-lists li { display: flex; gap: 10px; color: var(--ec-text-secondary); font-size: 15px; line-height: 1.5; }
+.pass-lists svg { flex: none; width: 18px; height: 18px; margin-top: 3px; }
+
+.pass-steps { display: grid; gap: 10px; margin: 0; padding-left: 20px; list-style: decimal; font-size: 15px; line-height: 1.6; }
+
+.pass-hotels ul { display: grid; gap: 10px; margin: 16px 0 12px; }
+.pass-hotels li a, .pass-hotels li > p { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 56px; padding: 12px 16px; border: 1px solid var(--ec-card-line); border-radius: var(--ec-card-radius); background: var(--ec-card-bg); color: var(--ec-text-primary); }
+.pass-hotels small { display: block; color: var(--ec-text-muted); font-size: 13px; }
+.pass-hotels__go { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; }
+.pass-hotels__go svg { width: 16px; height: 16px; }
+
+@media (min-width: 768px) {
+  .pass-choice { grid-template-columns: 1fr 1fr; }
+  .pass-choice legend { grid-column: 1 / -1; }
+  .pass-lists { grid-template-columns: 1fr 1fr; }
+  .pass-price { max-width: 640px; padding: 28px; }
+  .pass-hotels ul { grid-template-columns: 1fr 1fr; }
+}

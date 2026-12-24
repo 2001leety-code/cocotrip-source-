@@ -17,7 +17,7 @@ for (const width of [390, 1280]) for (const language of ['ko', 'en', 'ja', 'zh']
       if (!['localhost', '127.0.0.1'].includes(url.hostname)) return route.abort();
       return route.continue();
     });
-    await page.addInitScript(lang => localStorage.setItem('cocotrip_lang', lang), language);
+    await page.addInitScript(lang => { localStorage.setItem('cocotrip_lang', lang); localStorage.setItem('cocotrip_admin_lang', lang); }, language);
     await page.goto('/admin/preview-ai-center?inbox=synthetic');
     const opsCopy = adminAiOpsCopy[language];
     const notice = page.getByRole('note', { name: opsCopy.queryRangeLabel });
@@ -26,7 +26,7 @@ for (const width of [390, 1280]) for (const language of ['ko', 'en', 'ja', 'zh']
     const panel = page.getByRole('region', { name: copy.title, exact: true });
     await expect(panel).toBeVisible();
     await panel.getByLabel(copy.channelLabel, { exact: true }).selectOption('whatsapp');
-    await expect(panel.getByRole('button', { name: copy.show, exact: true })).toHaveCount(3);
+    await expect(panel.getByRole('button', { name: copy.show, exact: true })).toHaveCount(2);
     await panel.getByLabel(copy.orderLabel, { exact: true }).selectOption('oldest');
     await expect(panel.locator('li').first()).toContainText('synthetic-6@example.invalid');
     await panel.getByLabel(copy.searchLabel, { exact: true }).fill('NO_MATCH');

@@ -14,10 +14,20 @@ import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { featureEnabled } from './_shared/feature-flag.js';
 import { getRuntimeFlags } from './_shared/runtime-flags.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
+import { MEETING_POINT_TIME } from './_shared/booking-details.js';
+import { checkSharedTourDate, isSharedTourProduct } from './_shared/shared-tour.js';
+import { isOldNamiCartLine, oldNamiCartText } from './_shared/old-nami-page.js';
+import { stopsNotPriced, stopsReaddText } from './_shared/multiday-stops.js';
 import { isClosedDay } from './_shared/closed-days.js';
+import { blockedTripStart } from './_shared/day-blocks.js';
 import { computeCartTotalKrw, resolveLineItemKrw } from './_shared/resolve-line-item.js';
 import { cartPriceChanged, storedLineUSD, REFRESH_FOR_NEW_PRICE } from './_shared/cart-price-check.js';
+import { READD_OLD_TOUR } from './_shared/day-tour-cards.js';
+import { checkCourseDate } from './_shared/course-season.js';
+import { isPastCutoff } from './_shared/booking-cutoff.js';
+import { isConcertVanProduct } from './_shared/concert-van.js';
 import { acquireSlotLock, releaseSlotLock, readSlotFields, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
+import { exceededGuestCap, OVER_CAPACITY_CODE, overCapacityText } from '../src/lib/passengerCap.js';
 import { toMinorUnits } from './_shared/paypal-capture-verify.js';
 import { findUnfinishedCheckout, newCheckoutCapability, checkoutCookie, verifyBearerUid } from './_shared/payment-fulfillment-recovery.js';
 
@@ -104,6 +114,14 @@ export default async function handler(req, res) {
       discountV2:        featureEnabled(process.env.FEATURE_DISCOUNT_V2),
     };
 
+    // 2026-12-23 운영자: 손님은 스타리아 7인승 6명, 9인승 7명까지, 8명부터 스프린터 (단건 createPaypalOrder 와 같은 검사).
+    //   새 주문만 본다 — 이미 받은 예약의 확정·변경·환불은 이 검사를 부르지 않는다.
+    const overIndex = Array.isArray(items) ? items.findIndex((item) => item && item.booking && exceededGuestCap(item.booking) !== null) : -1;
+    if (overIndex >= 0) {
+      res.writeHead(400, JSON_CORS);
+      return res.end(JSON.stringify({ ..._err(overCapacityText(body.language), OVER_CAPACITY_CODE), itemIndex: overIndex }));
+    }
+
     // P311 SSOT 합산 — client priceKRW 무시, productType+식별키만으로 재계산.
     const computed = computeCartTotalKrw(SPEC, items, opts);
     if (!computed.ok) {
@@ -111,15 +129,69 @@ export default async function handler(req, res) {
         ? 'AI 플래너는 장바구니 결제 불가 — 단독 결제해주세요.'
         : computed.code === 'EMPTY_CART'
           ? '장바구니가 비어 있습니다.'
+          : computed.code === 'OLD_TOUR_CARD'
+            ? READD_OLD_TOUR[body.language] || READD_OLD_TOUR.en
           : `결제 불가 상품: ${computed.productType || '(unknown)'}`;
       res.writeHead(400, JSON_CORS);
       return res.end(JSON.stringify(_err(msg, computed.code)));
+    }
+    // 남이섬이 자기 값을 갖기 전에 담아 둔 줄 — 옛 값으로 팔지 않는다(old-nami-page.js).
+    const oldNamiIndex = computed.lines.findIndex((l) => isOldNamiCartLine(l.booking));
+    if (oldNamiIndex >= 0) {
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify({ ..._err(oldNamiCartText(body.language), 'PRICE_CHANGED'), itemIndex: oldNamiIndex }));
+    }
+    // 여러 날 차터 줄은 들르는 곳이 없을 때만 담긴다. 수가 없는 줄은 들르는 곳을 알리지 않던 옛 화면이 담은 것이다(multiday-stops.js).
+    const stopsIndex = featureEnabled(process.env.FEATURE_CHARTER_WAYPOINTS) ? computed.lines.findIndex((l) => stopsNotPriced(l.booking, false)) : -1;
+    if (stopsIndex >= 0) {
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify({ ..._err(stopsReaddText(body.language), 'PRICE_CHANGED'), itemIndex: stopsIndex }));
     }
     // 핵심 코스가 쉬는 날은 팔지 않는다 — 단건(createPaypalOrder)과 같은 표.
     const closedIndex = computed.lines.findIndex((l) => isClosedDay(l.productType, l.booking.dateStart) || isClosedDay(l.productType, l.booking.bookingDate));
     if (closedIndex >= 0) {
       res.writeHead(410, JSON_CORS);
-      return res.end(JSON.stringify({ ..._err('This tour does not run on that date. Please pick another day.', 'DATE_UNAVAILABLE'), itemIndex: closedIndex }));
+      return res.end(JSON.stringify({ ..._err('This tour does not run on that date. Please pick another day.', 'DATE_CLOSED'), itemIndex: closedIndex }));
+    }
+
+    // 담아 둔 사이 출발했거나 예약 마감이 지난 상품, 정해진 코스가 쉬는 날은 결제하지 않는다 — 단건 createPaypalOrder 와 같은 검사.
+    for (let i = 0; i < computed.lines.length; i++) {
+      const { productType, booking: b } = computed.lines[i];
+      let refusal = await checkCourseDate({ getDb: () => initAdminDb('createCartOrder-course-date'), spec: SPEC, productType, date: b.dateStart });
+      if (refusal.ok && b.dateStart && !isConcertVanProduct(productType)) {
+        try {
+          if (isPastCutoff(b.dateStart, isSharedTourProduct(productType) ? MEETING_POINT_TIME : b.pickupTime, productType, b.durationDays)) {
+            refusal = { ok: false, status: 400, code: 'BOOKING_CLOSED', error: 'Booking for that date is closed.' };
+          }
+        } catch (cutoffErr) {
+          console.error('[createCartOrder] cutoff check failed:', cutoffErr.message, '| itemIndex:', i);
+          refusal = { ok: false, status: 400, code: 'INVALID_DATE', error: 'Invalid date/time' };
+        }
+      }
+      if (!refusal.ok) {
+        res.writeHead(refusal.status, JSON_CORS);
+        return res.end(JSON.stringify({ ..._err(refusal.error, refusal.code), itemIndex: i }));
+      }
+    }
+    // 운영 달력에서 전체 마감한 날 — 단건과 같은 달력(day-blocks.js).
+    const dayBlocksDb = initAdminDb('createCartOrder-day-blocks');
+    for (const [i, line] of computed.lines.entries()) {
+      if (!(await blockedTripStart(dayBlocksDb, line.booking))) continue;
+      res.writeHead(410, JSON_CORS);
+      return res.end(JSON.stringify({ ..._err('We are not taking bookings for that date. Please pick another day.', 'DATE_UNAVAILABLE'), itemIndex: i }));
+    }
+
+    // 같이 타는 투어: 이틀이 안 남은 날은 이미 3명이 확정된 날이거나 한 팀이 3명 이상일 때만 — 단건 createPaypalOrder 와 같은 검사(운영자 2026-12-23).
+    for (let i = 0; i < computed.lines.length; i++) {
+      const line = computed.lines[i];
+      const sharedTour = await checkSharedTourDate({
+        getDb: () => initAdminDb('createCartOrder-shared-tour'), productType: line.productType, date: line.booking && line.booking.dateStart,
+        passengers: line.booking && line.booking.passengers,
+      });
+      if (!sharedTour.ok) {
+        res.writeHead(sharedTour.status, JSON_CORS);
+        return res.end(JSON.stringify({ ..._err(sharedTour.error, sharedTour.code), itemIndex: i }));
+      }
     }
 
     // 🔴 2026-08-08 투어 슬롯 정원 pre-lock (단건 createPaypalOrder 의 형제 경로).

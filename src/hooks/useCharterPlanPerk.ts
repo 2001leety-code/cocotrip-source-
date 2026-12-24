@@ -1,0 +1,69 @@
+import { useCallback, useEffect, useState } from 'react';
+import { authFetch } from '@/lib/authFetch';
+
+export interface CharterPlanPass { code: string; maxDays: number; expiresAt: number }
+type Answer = { passes: CharterPlanPass[]; used: string[] };
+const NO_PASSES: CharterPlanPass[] = [];
+type Check = { key: string; answer: Answer | null };
+
+const RECHECK_GAP_MS = 10_000;
+const TIMEOUT_MS = 20_000; // 답이 끝내 안 오면 '확인 중'에 갇히지 않게 실패로 본다
+const NO_USED: string[] = [];
+
+/** 서버가 내 차터 예약을 찾아 이용권을 넣고, 지금 쓸 수 있는 것만 돌려준다. null = 확인 실패(이용권이 없다는 뜻이 아니다). */
+async function askServer(uid: string): Promise<Answer | null> {
+  try {
+    const res = await authFetch('/api/charter-plan-perk', { method: 'POST' });
+    const body = await res.json();
+    // 확인하는 사이에 계정이 바뀌면 서버가 답한 회원이 다르다 → 남의 이용권을 보이지 않는다.
+    return res.ok && body?.ok === true && body.uid === uid && Array.isArray(body.passes)
+      ? { passes: body.passes, used: Array.isArray(body.used) ? body.used : [] } : null;
+  } catch {
+    return null;
+  }
+}
+
+function requestPasses(uid: string): Promise<Answer | null> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), TIMEOUT_MS);
+    void askServer(uid).then((answer) => { clearTimeout(timer); resolve(answer); });
+  });
+}
+
+/**
+ * 차터 예약에 딸린 AI 플래너 무료 이용권 확인. uid 가 '' 이면 아무것도 하지 않는다.
+ * 다른 기기에서 결제했거나 입금 확인이 늦었을 수 있어, 이 화면으로 돌아올 때·refresh()·visit 이 바뀔 때 다시 본다.
+ * passes 는 마지막 확인이 성공했을 때만 채워진다 — 다시 보는 중이나 실패면 그 사이 예약이 취소됐을 수 있어 무료라고 보이지 않는다.
+ */
+export function useCharterPlanPerk(uid: string, visit = '') {
+  const [attempt, setAttempt] = useState(0);
+  const [check, setCheck] = useState<Check | null>(null);
+  const refresh = useCallback(() => setAttempt((n) => n + 1), []);
+  const key = uid ? `${uid}|${attempt}|${visit}` : '';
+
+  useEffect(() => {
+    if (!uid) return;
+    let cancelled = false;
+    void requestPasses(uid).then((answer) => { if (!cancelled) setCheck({ key, answer }); });
+    // 확인이 바뀌면(다시 보기·계정·로그아웃) 옛 답을 버린다 — 같은 열쇠로 돌아와도 새 답처럼 쓰지 않는다.
+    return () => { cancelled = true; setCheck(null); };
+  }, [uid, key]);
+
+  useEffect(() => {
+    if (!uid) return;
+    let last = Date.now();
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - last < RECHECK_GAP_MS) return;
+      last = Date.now();
+      refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [uid, refresh]);
+
+  const current = key && check?.key === key ? check : null;
+  const state: 'idle' | 'checking' | 'ready' | 'failed' = !key ? 'idle' : !current ? 'checking' : current.answer ? 'ready' : 'failed';
+  /** 결제나 이용권 사용을 시작하기 직전에 서버에 바로 묻는다. 답을 화면에 넣지 않는다(늦게 온 답이 새 답을 덮지 않게) — 뜻밖이면 부른 쪽이 refresh() 한다. */
+  const askNow = () => requestPasses(uid);
+  return { state, passes: current?.answer?.passes || NO_PASSES, used: current?.answer?.used || NO_USED, refresh, askNow };
+}
