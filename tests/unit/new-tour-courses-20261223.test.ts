@@ -182,3 +182,16 @@ it('배차 화면은 시각이 없는 옛 예약도 코스의 출발 시각과 �
     expect(bookingRange({ productType }), id).toEqual({ start: h + m / 60, end: h + m / 60 + tour.durationHours!, estimated: true });
   }
 });
+
+it('무료인 대릉원은 무료로 보이고, 돈 드는 천마총과 민속촌 2027년 요금은 네 언어로 말한다 (2026-12-24 확인)', () => {
+  const stop = (id: string, name: string) => TOURS.find((t) => t.id === id)!.stops!.find((s) => s.name.ko === name)!;
+  const tombs = stop('tour-gyeongju-busan', '대릉원·첨성대');
+  expect(tombs.entry_fee_krw).toBe(0);
+  expect(stop('tour-gyeongju', '대릉원·천마총').entry_fee_krw).toBe(3000);
+  const village = stop('tour-suwon-folk-village', '한국민속촌');
+  expect(village.entry_fee_krw).toBe(22000);
+  for (const l of LANGS) {
+    expect(tombs.tip![l]).toContain('3,000');
+    for (const word of ['22,000', '2026', '2027', '37,000', '39,000']) expect(village.tip![l], l).toContain(word);
+  }
+});
