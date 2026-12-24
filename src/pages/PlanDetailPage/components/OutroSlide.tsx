@@ -20,9 +20,11 @@ import { CarRentalAd } from './ads/CarRentalAd';
 import { FlightAd } from './ads/FlightAd';
 import { AccommodationRecommendation } from './AccommodationRecommendation';
 import { useLanguage } from '@/hooks/useLanguage';
+import { planPax } from '@/lib/planArrivalTime';
 import type { PlanDocument } from '../types';
 import { getPlanDetailDict } from '../types';
 import { getOutroExtras } from '../lib/buildSlides';
+import { itineraryForGuest } from '../../../../api/_shared/diet-dishes.js';
 
 type BudgetTableProps = ComponentProps<typeof BudgetTable>;
 
@@ -71,7 +73,8 @@ export function OutroSlide({ plan, planId, token, isPdfGenerating, isTranslating
     }
   };
 
-  const it = plan.itinerary || {};
+  // 식이 손님: 출국 쇼핑 안내에서도 음식 이야기를 뺀다(PDF·공개 보기와 같은 문).
+  const it = itineraryForGuest(plan, language) || {};
   const budget = it.daily_budget_summary || [];
   const departure = it.departure_guide;
   const input = plan.input || {};
@@ -93,7 +96,7 @@ export function OutroSlide({ plan, planId, token, isPdfGenerating, isTranslating
   const extras = getOutroExtras(plan);
   // B9-17: 차터 광고에 인라인 결제용 컨텍스트 — 시작일/인원/planId.
   const startDate = (input.startDate as string) || '';
-  const pax = (input.pax as number) || (input.adults as number) || 2;
+  const pax = planPax(input);
 
   return (
     <div data-testid="plan-outro-slide">
@@ -150,7 +153,7 @@ export function OutroSlide({ plan, planId, token, isPdfGenerating, isTranslating
           itinerary 분석 후 "이 플랜에 딱 맞는 한 채" 의 server-curated 추천. */}
       {(() => {
         const acc = (it.accommodation as Record<string, unknown> | undefined)
-          || (plan.accommodation as Record<string, unknown> | undefined);
+          || (itineraryForGuest({ input: plan.input, itinerary: { accommodation: plan.accommodation } }, language)?.accommodation as Record<string, unknown> | undefined);
         if (!acc || typeof acc !== 'object' || Object.keys(acc).length === 0) return null;
         return (
           <AccommodationRecommendation

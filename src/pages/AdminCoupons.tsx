@@ -5,9 +5,9 @@
 // 기능: 사용자 검색(이메일 또는 uid) + 쿠폰 종류 선택 + 발행 버튼 + 결과 표시
 // 백엔드: /api/admin-issue-coupon (verifyAdminToken)
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowLeft, Tag, CheckCircle, AlertCircle } from 'lucide-react';
+import { CheckCircle, AlertCircle } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 
 type CouponType = 'percent' | 'fixed';
 
@@ -45,7 +45,7 @@ function AdminCoupons() {
   const { user } = useAuth();
   const [target, setTarget] = useState('');  // email or uid
   const [presetKey, setPresetKey] = useState<string>('percent-5');
-  const [expiryDays, setExpiryDays] = useState<number>(90);
+  const [expiryDays, setExpiryDays] = useState('90'); // 글자로 둔다. 숫자로 바로 바꾸면 지우고 다시 적을 때 90이 끼어들어 30이 3650이 된다
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [issued, setIssued] = useState<IssuedCoupon[]>([]);
@@ -61,6 +61,11 @@ function AdminCoupons() {
       setError('admin 인증 필요 — 로그인 후 다시 시도하세요.');
       return;
     }
+    const days = Number(expiryDays);
+    if (!Number.isInteger(days) || days < 1 || days > 3650) {
+      setError('만료 기간을 1일에서 3650일 사이로 적어 주세요.');
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
@@ -69,7 +74,7 @@ function AdminCoupons() {
       const body: Record<string, unknown> = {
         type: selectedPreset.type,
         value: selectedPreset.value,
-        expiryDays,
+        expiryDays: days,
       };
       if (selectedPreset.type === 'fixed') {
         body.currency = selectedPreset.currency || 'USD';
@@ -100,41 +105,31 @@ function AdminCoupons() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0a0412] text-white pb-24">
-      <header className="sticky top-0 z-20 bg-[#0a0412]/95 backdrop-blur border-b border-white/[0.06]">
-        <div className="max-w-3xl mx-auto px-4 py-3 flex items-center gap-3">
-          <Link to="/admin" className="p-2 rounded-lg hover:bg-white/[0.05]" title="어드민으로">
-            <ArrowLeft className="w-4 h-4" />
-          </Link>
-          <h1 className="text-base font-bold flex items-center gap-2">
-            <Tag className="w-4 h-4 text-[#B668FC]" />
-            쿠폰 발행
-          </h1>
-        </div>
-      </header>
+    <div className="min-h-screen bg-[#111318] pb-6 text-slate-100">
+      <AdminPageHeader title="쿠폰 발행" />
 
       <div className="max-w-3xl mx-auto px-4 py-6 space-y-6">
         <div className="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-5 space-y-4">
           <div>
             <label className="text-xs uppercase tracking-wider text-white/55 font-semibold mb-1.5 block">
-              대상 사용자 (이메일 또는 UID)
+              받을 손님 (이메일 또는 회원 번호)
             </label>
             <input
               type="text"
               value={target}
               onChange={e => setTarget(e.target.value)}
-              placeholder="user@example.com 또는 abc123uid"
+              placeholder="guest@example.com"
               className="w-full px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-sm focus:border-[#B668FC]/50 focus:outline-none"
               disabled={submitting}
             />
-            <p className="text-[11px] text-white/45 mt-1">
-              이메일 입력 시 users 컬렉션에서 자동 검색. UID 직접 입력 시 즉시 발행.
+            <p className="text-xs text-slate-400 mt-1">
+              가입할 때 쓴 이메일을 적으면 회원을 찾아 발행합니다.
             </p>
           </div>
 
           <div>
             <label className="text-xs uppercase tracking-wider text-white/55 font-semibold mb-1.5 block">
-              쿠폰 종류 (프리셋)
+              쿠폰 종류
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {PRESETS.map(p => {
@@ -144,7 +139,7 @@ function AdminCoupons() {
                     key={p.key}
                     type="button"
                     onClick={() => setPresetKey(p.key)}
-                    className={`px-3 py-2 rounded-xl border text-sm font-bold transition-all ${
+                    className={`px-3 min-h-[44px] rounded-xl border text-sm font-bold transition-all ${
                       selected ? p.color : 'border-white/10 bg-white/[0.03] text-white/60 hover:border-white/25'
                     }`}
                   >
@@ -164,11 +159,12 @@ function AdminCoupons() {
               min={1}
               max={3650}
               value={expiryDays}
-              onChange={e => setExpiryDays(Math.max(1, Math.min(3650, Number(e.target.value) || 90)))}
+              aria-label="만료 기간 (일)"
+              onChange={e => setExpiryDays(e.target.value)}
               className="w-full px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-sm focus:border-[#B668FC]/50 focus:outline-none"
               disabled={submitting}
             />
-            <p className="text-[11px] text-white/45 mt-1">기본 90일. 최대 10년 (3650일).</p>
+            <p className="text-xs text-slate-400 mt-1">기본 90일. 최대 10년 (3650일).</p>
           </div>
 
           {error && (
@@ -205,7 +201,7 @@ function AdminCoupons() {
                         <span className="font-bold">{c.label}</span>
                         <span className="text-white/55"> → {c.targetEmail}</span>
                       </p>
-                      <p className="text-[10.5px] text-white/45 mt-0.5">
+                      <p className="text-xs text-slate-400 mt-0.5">
                         만료 {expDate} · couponId {c.couponId.slice(0, 12)}…
                       </p>
                     </div>
@@ -216,10 +212,8 @@ function AdminCoupons() {
           </div>
         )}
 
-        <p className="text-[11px] text-white/35 leading-snug">
-          ⓘ 모든 발행 이력은 Firestore <code className="text-white/55">admin_issued_coupons</code>{' '}
-          컬렉션에 자동 기록됨 (감사용). 어드민 본인 (운영자) 계정에 발행한 쿠폰은
-          isUsed 마킹 skip 정책으로 무제한 사용 가능.
+        <p className="text-xs text-slate-400 leading-snug">
+          발행한 쿠폰은 모두 기록으로 남습니다. 내 계정에 발행한 쿠폰은 써도 없어지지 않습니다.
         </p>
       </div>
     </div>

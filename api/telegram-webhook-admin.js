@@ -24,6 +24,7 @@ import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { aggregateAdminSales } from './_shared/adminSalesAggregate.js';
 import { sweepExpiredDispatches, computeExpiryDate } from './_shared/dispatch-sweep.js';
+import { recordDispatchSent } from './_shared/dispatch-wipe.js';
 import { productDisplayLabel } from './_shared/pricing.js';
 import { relayAdminReply } from './_shared/chat-relay.js';
 import { sendEmail } from './_send-email.js';
@@ -37,7 +38,7 @@ import { isUnassigned } from './_crons/dispatch-reminder.js';
 import { bookingGuestName } from './_shared/booking-contact.js';
 import { morningBriefingTask } from './_crons/morning-briefing.js';
 import { resolveDecision, DECISION_COLLECTION } from './_shared/decisionQueue.js';
-import { isQuickBookForm, mayHoldQuickBook, isCommandText, parseQuickBookForm, quoteQuickBook, QUICK_BOOK_GUIDE, QUICK_BOOK_TEMPLATE } from './_shared/quick-book-form.js';
+import { isQuickBookForm, mayHoldQuickBook, isCommandText, parseQuickBookForm, tableFareNote, quickBookGuide, QUICK_BOOK_TEMPLATE } from './_shared/quick-book-form.js';
 import { toMs } from './_shared/privacy-retention.js';
 import { hoursUntilDeparture } from './_shared/booking-cutoff.js';
 
@@ -53,8 +54,8 @@ const BRIEFING_THROTTLE_MS = 60 * 1000;
 
 // 빠른예약 확인 대기 문서(손님 이름·전화)를 두는 시간. 지나면 확정도 안 되고 다음 봇 사용 때 지운다.
 const QUICK_BOOK_TTL_MS = 30 * 60 * 1000;
-// 이 번호가 없는 문서 = 봇 안 요금으로 견적한 2026-12-15 전 문서 → 확정하지 않는다.
-const QUICK_BOOK_VERSION = 2;
+// 이 번호가 아닌 문서 = 운영자가 요금을 직접 적기 전(2026-12-24 전)의 문서 → 확정하지 않는다.
+const QUICK_BOOK_VERSION = 3;
 // 확정·취소하면 손님 정보를 바로 비우고 "끝남" 표시만 30분 남긴다 — 텔레그램이 같은 글을 다시 보내도 되살아나지 않게.
 const closeQuickBook = (tx, ref, createdAt) => tx.set(ref, { closed: true, createdAt: createdAt || new Date() });
 // 빠른예약은 웹에 값이 없으면 금액을 비워 둔다 — $0(무료)처럼 보이지 않게.
@@ -759,9 +760,8 @@ export async function handleDispatchCommand(botToken, p) {
   });
 
   // 4. dispatch_messages 로그 기록
-  const msgId = `${orderID}_${driverChatId}`;
   const sentAt = new Date();
-  await db.collection('dispatch_messages').doc(msgId).set({
+  await recordDispatchSent(db, { orderID, driverChatId, record: {
     orderID,
     driverChatId: Number(driverChatId),
     driverName: driver.name || '',
@@ -770,7 +770,7 @@ export async function handleDispatchCommand(botToken, p) {
     telegramMessageId: sent.result?.message_id || null,
     sentAt: FieldValue.serverTimestamp(),
     expiresAt: computeExpiryDate(sentAt),  // sentAt + 10분
-  });
+  } });
 
   // 5. bookings에 dispatch 기록 (아직 accepted는 아님)
   await db.collection('bookings').doc(orderID).update({
@@ -2391,7 +2391,7 @@ async function handleClaimCallback(botToken, p) {
  * Step 1: 안내 글 + 복사할 빈 양식(따로 한 글)
  */
 async function handleQuickBook(botToken, p) {
-  await sendBotMessage(botToken, p.chatId, QUICK_BOOK_GUIDE);
+  await sendBotMessage(botToken, p.chatId, quickBookGuide());
   await sendBotMessage(botToken, p.chatId, `<pre>${QUICK_BOOK_TEMPLATE}</pre>`);
 }
 
@@ -2431,8 +2431,7 @@ async function handleQuickBookInput(botToken, p) {
     return;
   }
 
-  const quote = quoteQuickBook(data);
-  const confirmText = buildConfirmText(data, quote, getDayOfWeek(data.date));
+  const confirmText = buildConfirmText(data, getDayOfWeek(data.date));
 
   // 확인 단추를 누를 때까지만 두는 문서. 친 글 원문은 저장하지 않는다.
   const db = initAdminDb('quick-book');
@@ -2448,7 +2447,7 @@ async function handleQuickBookInput(botToken, p) {
     v: QUICK_BOOK_VERSION,
     bookingRef: `ADMIN-QUICK-${sentAtMs + (p.messageId % 1000)}`,
     parsedData: data,
-    estimate: quote ? quote.krw : null,
+    estimate: data.fareKRW,
     createdAt: new Date(sentAtMs),
     chatId: p.chatId,
   }).then(() => true, (err) => { if (err.code === 6) return false; throw err; }); // 6 = ALREADY_EXISTS
@@ -2466,7 +2465,7 @@ async function handleQuickBookInput(botToken, p) {
     disable_web_page_preview: true,
     reply_markup: {
       inline_keyboard: [[
-        { text: '✅ 확인 + 배차', callback_data: `qb_confirm:${pendingId}` },
+        { text: `✅ ₩${data.fareKRW.toLocaleString('ko-KR')} 확인 + 배차`, callback_data: `qb_confirm:${pendingId}` },
         { text: '✏️ 수정', callback_data: `qb_cancel:edit:${pendingId}` },
         { text: '❌ 취소', callback_data: `qb_cancel:abort:${pendingId}` },
       ]],
@@ -2488,17 +2487,14 @@ function getDayOfWeek(dateStr) {
 /**
  * 확인 메시지 텍스트 조립
  */
-function buildConfirmText(data, quote, dayOfWeek) {
+function buildConfirmText(data, dayOfWeek) {
   const { small, medium, large } = data.luggage;
   const total = small + medium + large;
   const vehicleLabel = { staria: 'Staria 7인승', staria_9: 'Staria 9인승', sprinter: 'Sprinter', bus: '버스' }[data.vehicle];
   const serviceLabel = { airport_transfer: '공항이동', day_tour: '당일투어', multi_day: '다일투어' }[data.service]
     || productDisplayLabel(data.service);
   const route = [data.to, data.terminal, data.flightNumber].filter(Boolean).join(' ');
-  const estimateLine = quote
-    ? `₩${quote.krw.toLocaleString('ko-KR')} (${escapeHtmlLocal(quote.label)}${quote.night ? ' · 야간 할증 포함' : ''})\n` +
-      'ⓘ 적힌 두 곳만 가는 웹 기본 값입니다. 메모의 요청(들르는 곳·시간 연장 등)은 들어 있지 않습니다.'
-    : '<b>가격 확인 필요</b> (웹에 정해진 값이 없음 — 장소·인원·차종 확인)';
+  const note = tableFareNote(data);
 
   return (
     `📋 <b>예약 확인</b>\n\n` +
@@ -2510,7 +2506,7 @@ function buildConfirmText(data, quote, dayOfWeek) {
     `🚐 ${vehicleLabel} · ${serviceLabel}\n` +
     (data.options.length ? `✨ 옵션: ${data.options.join(', ')}\n` : '') +
     (data.hotelAddress ? `🏨 숙소: ${escapeHtmlLocal(data.hotelAddress)}\n` : '') +
-    `💰 견적: ${estimateLine}` +
+    `💰 요금: ₩${data.fareKRW.toLocaleString('ko-KR')} (직접 적은 값)` + (note ? `\nⓘ ${note}` : '') +
     (data.notes ? `\n📝 메모: ${escapeHtmlLocal(data.notes)}` : '') + `\n\n` +
     `<i>어드민 등록 시 자동 confirmed 처리됩니다. 30분 안에 눌러 주세요.</i>`
   );
@@ -2681,7 +2677,7 @@ async function handleQuickBookCallback(botToken, p) {
       const { v, bookingRef: ref, parsedData, estimate, createdAt } = snap.data();
       const createdMs = toMs(createdAt);
       hoursLeft = parsedData ? hoursUntilDeparture(parsedData.date, parsedData.time) : 0; // 확인을 누르는 사이 출발 시각이 지날 수 있다
-      const live = v === QUICK_BOOK_VERSION && createdMs && Date.now() - createdMs < QUICK_BOOK_TTL_MS && hoursLeft > 0;
+      const live = v === QUICK_BOOK_VERSION && estimate > 0 && createdMs && Date.now() - createdMs < QUICK_BOOK_TTL_MS && hoursLeft > 0;
       closeQuickBook(tx, pendingRef, createdAt);
       if (!live) return null;
       tx.create(db.collection('bookings').doc(ref), quickBookBooking(ref, parsedData, estimate));

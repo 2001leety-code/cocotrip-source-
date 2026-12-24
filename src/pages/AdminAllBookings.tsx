@@ -18,14 +18,15 @@
  */
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useAuth } from '@/hooks/useAuth';
-import { Link } from 'react-router-dom';
-import { ArrowLeft, RefreshCw, Calendar, Loader2 } from 'lucide-react';
+import { Calendar, Loader2 } from 'lucide-react';
 import { Toaster, toast } from 'sonner';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { concertVanName } from '@/lib/concertVanAdmin';
 import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { adminErrorText } from '@/lib/adminErrorText';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 
 type Source = 'cocotrip' | 'mood';
 type SourceFilter = Source | 'all';
@@ -93,15 +94,22 @@ function statusBadge(status: string) {
     CONFIRMED: { label: '결제완료', className: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
     confirmed: { label: '확정', className: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
     REFUNDED: { label: '환불완료', className: 'bg-rose-500/15 text-rose-300 border-rose-500/40' },
+    cancelled: { label: '취소', className: 'bg-white/[0.05] text-white/55 border-white/[0.15]' },
+    completed: { label: '이용 끝', className: 'bg-sky-500/15 text-sky-300 border-sky-500/40' },
     CANCELED: { label: '취소', className: 'bg-white/[0.05] text-white/55 border-white/[0.15]' },
   };
   if (!status) return null;
   const s = map[status] || { label: status, className: 'bg-white/[0.05] text-white/55 border-white/[0.15]' };
-  return <span className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-semibold border ${s.className}`}>{s.label}</span>;
+  return <span className={`inline-block px-2 py-0.5 rounded-md text-xs font-semibold border ${s.className}`}>{s.label}</span>;
 }
 
 function formatKRW(n: number): string {
   return `₩${(Number(n) || 0).toLocaleString('ko-KR')}`;
+}
+
+/** 서버는 원화 금액이 없는 PayPal·무드 예약도 0 으로 준다. 그것을 ₩0 이라고 말하지 않는다 (무료쿠폰 ₩0 은 pending 에만 있다). */
+function bookingKRW(b: { kind: string; amountKRW: number }): string {
+  return Number(b.amountKRW) || b.kind === 'pending' ? formatKRW(b.amountKRW) : '원화 금액 없음';
 }
 
 /** 배차 실패 취소 사유 분류 — 값은 백엔드 DISPATCH_CANCEL_CATEGORIES 와 1:1. */
@@ -168,7 +176,7 @@ export default function AdminAllBookings() {
       setCounts(data.counts);
       setPartialErrors(data.partialErrors || null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : '오류');
+      setError(adminErrorText(e));
     } finally {
       setLoading(false);
     }
@@ -185,7 +193,7 @@ export default function AdminAllBookings() {
         setPartialErrors(data.partialErrors || null);
       })
       .catch((e) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : '오류');
+        if (!cancelled) setError(adminErrorText(e));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -238,64 +246,25 @@ export default function AdminAllBookings() {
   };
 
   return (
-    <div className="min-h-screen overflow-x-hidden" style={{ background: '#080b14' }}>
+    <div className="min-h-screen bg-[#111318] text-slate-100">
       <Toaster position="top-center" richColors />
-      {/* Header */}
-      <div className="border-b border-white/[0.06] bg-[#0c1220]/95 backdrop-blur sticky top-0 z-10">
-        <div className="max-w-5xl mx-auto px-3 sm:px-5 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-2 sm:gap-4">
-          <Link to="/admin" className="flex items-center gap-2 text-white/60 hover:text-white text-sm min-h-[44px]">
-            <ArrowLeft className="w-4 h-4" />
-            관리자 홈
-          </Link>
-          <div className="flex items-center gap-2 order-3 sm:order-2 w-full sm:w-auto justify-center">
-            <Calendar className="w-5 h-5 text-[#B9A4FF]" />
-            <h1 className="text-sm sm:text-base font-bold text-white">통합 예약 (무드 + 코코트립)</h1>
-          </div>
-          <button
-            onClick={reload}
-            disabled={loading}
-            className="text-[11px] text-white/45 hover:text-white inline-flex items-center gap-1.5 order-2 sm:order-3 min-h-[36px]"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            갱신
-          </button>
-        </div>
-      </div>
+      <AdminPageHeader title="모든 예약" detail="코코트립과 MOOD" onRefresh={reload} refreshing={loading} />
 
       <div className="max-w-5xl mx-auto px-3 sm:px-5 py-4 sm:py-6 space-y-4 sm:space-y-5">
-        {/* 출처별 합계 */}
-        <div className="grid grid-cols-3 gap-2.5">
-          <div className="bg-white/[0.03] border border-white/[0.08] rounded-xl px-3 py-2.5 text-center">
-            <p className="text-[10px] text-white/45 uppercase tracking-wider mb-0.5">전체</p>
-            <p className="text-lg font-extrabold text-white">{(items || []).length}</p>
-          </div>
-          <div className="bg-[#7C5CFC]/[0.08] border border-[#7C5CFC]/25 rounded-xl px-3 py-2.5 text-center">
-            <p className="text-[10px] text-[#B9A4FF]/70 uppercase tracking-wider mb-0.5">코코트립</p>
-            <p className="text-lg font-extrabold text-[#B9A4FF]">{counts.cocotrip}</p>
-            {Number(counts.paypal) > 0 && (
-              <p className="text-[10px] text-[#B9A4FF]/60">PayPal {counts.paypal}</p>
-            )}
-          </div>
-          <div className="bg-pink-500/[0.08] border border-pink-500/25 rounded-xl px-3 py-2.5 text-center">
-            <p className="text-[10px] text-pink-300/70 uppercase tracking-wider mb-0.5">무드</p>
-            <p className="text-lg font-extrabold text-pink-300">{counts.mood}</p>
-          </div>
-        </div>
-
         {/* 필터 + 테스트 토글 */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex gap-2">
             {([
-              { key: 'all', label: '전체' },
-              { key: 'cocotrip', label: '코코트립' },
-              { key: 'mood', label: '무드' },
+              { key: 'all', label: `전체 ${items ? items.length : '…'}` },
+              { key: 'cocotrip', label: `코코트립 ${items ? counts.cocotrip : '…'}` },
+              { key: 'mood', label: `MOOD ${items ? counts.mood : '…'}` },
             ] as { key: SourceFilter; label: string }[]).map(({ key, label }) => {
               const sel = filter === key;
               return (
                 <button
                   key={key}
                   onClick={() => setFilter(key)}
-                  className={`px-3.5 py-2 rounded-xl text-[12px] font-semibold border transition-all min-h-[40px] ${
+                  className={`px-3.5 py-2 rounded-xl text-sm font-semibold border transition-all min-h-[44px] ${
                     sel
                       ? 'bg-[#7C5CFC]/20 border-[#7C5CFC]/50 text-white'
                       : 'bg-white/[0.04] border-white/[0.08] text-white/55 hover:border-white/20'
@@ -309,13 +278,13 @@ export default function AdminAllBookings() {
           {testCount > 0 && (
             <button
               onClick={() => setHideTest((v) => !v)}
-              className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition-all min-h-[36px] ${
+              className={`px-3 rounded-lg text-[13px] font-semibold border transition-all min-h-[44px] ${
                 hideTest
                   ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
                   : 'bg-white/[0.04] border-white/[0.08] text-white/55 hover:border-white/20'
               }`}
             >
-              {hideTest ? `✓ 실결제만 (테스트 ${testCount} 숨김)` : '테스트 숨기기'}
+              {hideTest ? `실결제만 (테스트 ${testCount} 숨김)` : '테스트 숨기기'}
             </button>
           )}
         </div>
@@ -323,7 +292,7 @@ export default function AdminAllBookings() {
         {/* 부분 오류 안내 (한쪽 컬렉션 읽기 실패해도 다른 쪽 표시) */}
         {partialErrors && (
           <div className="bg-amber-500/[0.08] border border-amber-500/25 rounded-xl px-3 py-2.5 text-[12px] text-amber-100/80">
-            ⚠ 일부 데이터를 불러오지 못했습니다: {Object.keys(partialErrors).join(', ')}
+            일부 자료를 불러오지 못했습니다: {Object.keys(partialErrors).join(', ')}
           </div>
         )}
 
@@ -338,7 +307,7 @@ export default function AdminAllBookings() {
           </div>
         ) : filtered.length === 0 ? (
           <div className="text-center py-16">
-            <p className="text-white/45 text-sm">표시할 예약이 없습니다.</p>
+            <p className="text-slate-400 text-sm">표시할 예약이 없습니다.</p>
           </div>
         ) : (
           <div className="space-y-2.5">
@@ -353,21 +322,21 @@ export default function AdminAllBookings() {
                   className="bg-white/[0.03] border border-white/[0.08] rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4"
                 >
                   {/* 출처 뱃지 + 라벨 */}
-                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <span className={`shrink-0 inline-block px-2 py-1 rounded-md text-[11px] font-bold border ${meta.badgeClass}`}>
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    <span className={`shrink-0 inline-block px-2 py-1 rounded-md text-xs font-bold border ${meta.badgeClass}`}>
                       {meta.label}
                     </span>
                     {isPaypal && (
-                      <span className="shrink-0 inline-block px-2 py-1 rounded-md text-[11px] font-bold border bg-sky-500/15 text-sky-300 border-sky-500/40">
+                      <span className="shrink-0 inline-block px-2 py-1 rounded-md text-xs font-bold border bg-sky-500/15 text-sky-300 border-sky-500/40">
                         PayPal
                       </span>
                     )}
                     <div className="min-w-0">
-                      <p className="text-white font-semibold text-sm truncate">
+                      <p className="break-words text-[15px] font-semibold leading-snug text-white">
                         {concertVanName(b.label) || b.label}
-                        {b.isTest && <span className="ml-1.5 text-[10px] font-bold text-amber-300">🧪</span>}
+                        {b.isTest && <span className="ml-1.5 text-xs font-bold text-amber-300">테스트</span>}
                       </p>
-                      {b.detail && <p className="text-[11px] text-white/45 truncate">{b.detail}</p>}
+                      {b.detail && <p className="mt-0.5 break-words text-[13px] leading-5 text-slate-400">{b.detail}</p>}
                     </div>
                   </div>
 
@@ -381,12 +350,12 @@ export default function AdminAllBookings() {
                     {isPaypal && usd ? (
                       <span className="text-sm font-bold text-white">
                         {usd}
-                        <span className="text-[10px] text-white/40 ml-1">{formatKRW(b.amountKRW)}</span>
+                        <span className="text-xs text-slate-400 ml-1">{bookingKRW(b)}</span>
                       </span>
                     ) : (
                       <span className="text-sm font-bold text-white">
-                        {formatKRW(b.amountKRW)}
-                        {usd && <span className="text-[10px] text-white/40 ml-1">{usd}</span>}
+                        {bookingKRW(b)}
+                        {usd && <span className="text-xs text-slate-400 ml-1">{usd}</span>}
                       </span>
                     )}
                     {statusBadge(b.status)}
@@ -394,7 +363,7 @@ export default function AdminAllBookings() {
                     {b.kind === 'pending' && b.status === 'CONFIRMED' && (
                       <button
                         onClick={() => setCancelTarget(b)}
-                        className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors min-h-[36px]"
+                        className="px-3.5 rounded-lg text-[13px] font-semibold border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors min-h-[44px]"
                       >
                         배차실패 취소
                       </button>
@@ -403,17 +372,17 @@ export default function AdminAllBookings() {
                     {isPaypal && b.refundable && (
                       <button
                         onClick={() => setCancelTarget(b)}
-                        className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors min-h-[36px]"
+                        className="px-3.5 rounded-lg text-[13px] font-semibold border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors min-h-[44px]"
                       >
                         취소 + 전액 환불
                       </button>
                     )}
-                    {blockReason && <span className="text-[10px] text-white/40">{blockReason}</span>}
+                    {blockReason && <span className="text-xs text-slate-400">{blockReason}</span>}
                     {/* 게스트 예약 — 관리 링크 재발송. pending = 날짜 변경 뒤 새 링크 메일 실패(또는 삭제 실패), 또는 첫 결제 뒤 PayPal 주소로 따로 보내는 링크가 아직 안 감(2026-12-11). */}
                     {b.guestManaged && b.status === 'CONFIRMED' && (
                       <>
                         {b.manageLinkPending && (
-                          <span className="inline-block px-2 py-0.5 rounded-md text-[10px] font-semibold border bg-amber-500/15 text-amber-300 border-amber-500/40">
+                          <span className="inline-block px-2 py-0.5 rounded-md text-xs font-semibold border bg-amber-500/15 text-amber-300 border-amber-500/40">
                             링크 전달 확인 필요
                           </span>
                         )}
@@ -421,7 +390,7 @@ export default function AdminAllBookings() {
                           ref={(el) => { if (el) resendBtnRefs.current.set(b.id, el); else resendBtnRefs.current.delete(b.id); }}
                           onClick={() => setResendTarget(b)}
                           disabled={resendingId !== null}
-                          className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-sky-500/40 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20 transition-colors min-h-[36px] disabled:opacity-50"
+                          className="px-3.5 rounded-lg text-[13px] font-semibold border border-sky-500/40 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20 transition-colors min-h-[44px] disabled:opacity-50"
                         >
                           {resendingId === b.id ? '보내는 중…' : '관리 링크 재발송'}
                         </button>
@@ -486,7 +455,7 @@ function ResendLinkConfirmModal({
       >
         <AlertDialogHeader className="gap-1 text-left">
           <AlertDialogTitle className="text-white font-bold text-[15px]">관리 링크 재발송</AlertDialogTitle>
-          <AlertDialogDescription className="text-[11px] text-white/45">{booking.label} · {booking.bookingRef}</AlertDialogDescription>
+          <AlertDialogDescription className="text-xs text-slate-400">{booking.label} · {booking.bookingRef}</AlertDialogDescription>
         </AlertDialogHeader>
 
         <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2.5 text-[12px] text-sky-100 space-y-1">
@@ -568,8 +537,8 @@ function DispatchCancelModal({
       <div className="w-full max-w-md rounded-2xl border border-white/[0.10] p-4 sm:p-5 space-y-3.5" style={{ background: '#0c1220' }}>
         <div>
           <h2 className="text-white font-bold text-[15px]">{isPaypal ? '취소 + 전액 환불 (PayPal)' : '배차 실패 취소'}</h2>
-          <p className="text-[11px] text-white/45 mt-1">
-            {booking.label} · {booking.bookingRef} · {isPaypal && usd ? `${usd} (${formatKRW(booking.amountKRW)})` : formatKRW(booking.amountKRW)}
+          <p className="text-xs text-slate-400 mt-1">
+            {booking.label} · {booking.bookingRef} · {isPaypal && usd ? `${usd} (${bookingKRW(booking)})` : bookingKRW(booking)}
           </p>
         </div>
 
@@ -585,13 +554,13 @@ function DispatchCancelModal({
         </div>
 
         <div>
-          <label className="block text-[11px] text-white/50 mb-1.5">사유 분류</label>
+          <label className="block text-xs text-white/50 mb-1.5">사유 분류</label>
           <div className={`grid ${isPaypal ? 'grid-cols-2' : 'grid-cols-3'} gap-2`}>
             {categoryOptions.map((opt) => (
               <button
                 key={opt.key}
                 onClick={() => setCategory(opt.key)}
-                className={`px-2 py-2 rounded-xl text-[12px] font-semibold border transition-all min-h-[40px] ${
+                className={`px-2 py-2 rounded-xl text-sm font-semibold border transition-all min-h-[44px] ${
                   category === opt.key
                     ? 'bg-[#7C5CFC]/20 border-[#7C5CFC]/50 text-white'
                     : 'bg-white/[0.04] border-white/[0.08] text-white/55 hover:border-white/20'
@@ -604,7 +573,7 @@ function DispatchCancelModal({
         </div>
 
         <div>
-          <label className="block text-[11px] text-white/50 mb-1.5">고객에게 전달할 사유 (필수)</label>
+          <label className="block text-xs text-white/50 mb-1.5">고객에게 전달할 사유 (필수)</label>
           <textarea
             value={reason}
             onChange={(e) => setReason(e.target.value)}

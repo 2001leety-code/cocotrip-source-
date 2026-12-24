@@ -43,6 +43,9 @@ import { blockCouponForMissingEmail } from '@/lib/connectEmail';
 import { wttrLangParam, pickWeatherDesc, pickWeatherIcon } from '@/lib/weatherDesc';
 import { describePointLog } from '@/lib/pointLogText';
 import { fillPrice } from '@/lib/aiPlannerPrice';
+import { useCharterPlanPerk } from '@/hooks/useCharterPlanPerk';
+import { CHARTER_PLAN_PERK_SOURCE, charterPlanPerkCopy } from '../../api/_shared/charter-plan-perk-policy.js';
+import { tripTitleForGuest } from '../../api/_shared/diet-dishes.js';
 
 const TIER_EMOJI: Record<TierType, string> = {
   Bronze: '🥉', Silver: '🥈', Gold: '🥇', Platinum: '💎',
@@ -182,6 +185,7 @@ export default function MyPage() {
   const wishlistState = useWishlist();
   // Deep-link 지원: ?tab=wishlist 등으로 특정 탭 직진입 (햄버거 메뉴와 sync).
   const [searchParams, setSearchParams] = useSearchParams();
+  const route = useLocation();
   const fixture = import.meta.env.DEV ? parseFixture(searchParams.get('__fixture')) : null;
   const fixtureCopy = FIXTURE_COPY[languageKey];
   const fixtureHasData = fixture === 'normal' || fixture === 'review-error';
@@ -189,29 +193,39 @@ export default function MyPage() {
   const loyalty = fixture
     ? (fixtureHasData ? FIXTURE_LOYALTY : { ...FIXTURE_LOYALTY, tier: 'Bronze' as TierType, tripCoins: 0, totalSpentUSD: 0, bookingCount: 0, earnRate: 0.01 })
     : loyaltyState.loyalty;
-  const coupons = fixture ? (fixtureHasData ? FIXTURE_COUPONS : []) : loyaltyState.coupons;
-  const activeCoupons = fixture ? (fixtureHasData ? FIXTURE_COUPONS : []) : loyaltyState.activeCoupons;
   const pointHistory = fixture ? (fixtureHasData ? FIXTURE_HISTORY : []) : loyaltyState.pointHistory;
   const wishlistItems = fixture
     ? (fixtureHasData ? FIXTURE_WISHLIST.map(item => ({ ...item, name: fixtureCopy.recentPlan })) : [])
     : wishlistState.items;
   const loading = fixture === 'loading' || (!fixture && loyaltyState.loading);
   const { coinsToUSD } = loyaltyState;
-  const initialTab = (() => {
+  // 탭은 주소(?tab=)가 정한다 — 이 화면이 열린 채로 메뉴나 안내의 링크를 눌러도 그 탭으로 간다(2026-12-23).
+  const tab: Tab = (() => {
     const q = searchParams.get('tab') as Tab | null;
     return q && VALID_TABS.includes(q) ? q : 'overview';
   })();
-  const [tab, setTabState] = useState<Tab>(initialTab);
+  // 2026-12-23: 내 차터 예약에 딸린 AI 플래너 무료 이용권을 쿠폰함에 넣는다(예약마다 한 번, 서버가 판단).
+  // 쿠폰 탭에 들어올 때마다 다시 본다(다른 기기 결제·늦은 입금 확인·방금 한 취소). 탭을 떠나는 것은 새 확인이 아니다.
+  const [couponVisit, setCouponVisit] = useState(tab === 'coupons' ? route.key : '');
+  if (tab === 'coupons' && couponVisit !== route.key) setCouponVisit(route.key);
+  const charterPerk = useCharterPlanPerk(fixture ? '' : user?.uid || '', couponVisit);
+  const charterPassUsable = (code: string) => charterPerk.state === 'ready' && charterPerk.passes.some((pass) => pass.code === code);
+  const charterPerkCopy = charterPlanPerkCopy(languageKey);
+  const [couponClock] = useState(Date.now);
+  // 안 쓴 차터 이용권은 예약이 살아 있다고 방금 확인된 것만 지갑에 올린다(확인 중·실패면 환불 처리 중인 예약일 수 있다).
+  const heldCharterPass = (c: Coupon) => c.source === CHARTER_PLAN_PERK_SOURCE && !c.isUsed && c.expiresAt > couponClock && !charterPassUsable(c.code);
+  // 회수된 쿠폰(환불·예약 취소)은 결제 경로가 모두 거절하므로 지갑에도 보이지 않는다.
+  const coupons = fixture ? (fixtureHasData ? FIXTURE_COUPONS : []) : loyaltyState.coupons.filter(c => c.isRevoked !== true && !heldCharterPass(c));
+  const activeCouponCount = fixture ? coupons.length
+    : loyaltyState.activeCoupons.length + coupons.filter(c => c.source === CHARTER_PLAN_PERK_SOURCE && !c.isUsed && c.expiresAt > couponClock).length;
   // 탭 변경 시 URL ?tab= 동기화 (브라우저 뒤로가기/공유 가능)
   const setTab = (next: Tab) => {
-    setTabState(next);
     const sp = new URLSearchParams(searchParams);
     if (next === 'overview') sp.delete('tab'); else sp.set('tab', next);
     setSearchParams(sp, { replace: true });
   };
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [redeeming, setRedeeming] = useState<number | null>(null);
-  const [couponClock] = useState(Date.now);
   const reviewCoupons = coupons.filter(c => c.isRevoked !== true && c.expiresAt > couponClock && needsAiCouponReview(c));
   const reviewCouponIds = new Set(reviewCoupons.map(c => c.id));
   // UIUX 가이드 P8 쿠폰 지갑 — Available/Used/Expired 탭 필터 (2026-07-13)
@@ -236,7 +250,7 @@ export default function MyPage() {
         snap.forEach((d) => {
           const data = d.data();
           const sd = data.input?.startDate || '';
-          const title = data.itinerary?.tour_title || 'Korea Trip';
+          const title = tripTitleForGuest(data, data.input?.language) || 'Korea Trip';
           const cover = data.itinerary?.cover_image || data.itinerary?.days?.[0]?.stops?.[0]?.photo_ref;
           plans.push({ id: d.id, title, date: sd, cover, sortKey: data.createdAt?.toMillis?.() || 0 });
           if (sd) {
@@ -336,7 +350,7 @@ export default function MyPage() {
     { id: 'overview', label: mp.tabOverview || 'Overview', icon: TrendingUp },
     { id: 'bookings', label: mp.tabBookings || 'My Bookings', icon: Package },
     { id: 'courses', label: COURSES_TAB_LABEL[language as 'ko'|'en'|'ja'|'zh'] || COURSES_TAB_LABEL.en, icon: MapIcon },
-    { id: 'coupons', label: (mp.tabCoupons || 'Coupons ({n})').replace('{n}', String(activeCoupons.length)), icon: Gift },
+    { id: 'coupons', label: (mp.tabCoupons || 'Coupons ({n})').replace('{n}', String(activeCouponCount)), icon: Gift },
     { id: 'wishlist', label: (mp.tabWishlist || 'Wishlist ({n})').replace('{n}', String(wishlistItems.length)), icon: Heart },
     { id: 'reviews', label: mp.tabReviews || 'Reviews', icon: Star },
     { id: 'history', label: mp.tabPoints || 'Points', icon: Clock },
@@ -372,7 +386,7 @@ export default function MyPage() {
     document.getElementById(`mypage-tab-${nextTab.id}`)?.focus();
   };
 
-  const cream = customerThemeClass(useLocation().pathname) === 'ec-cream';
+  const cream = customerThemeClass(route.pathname) === 'ec-cream';
   const homeLink = (
     <Link to="/" className="mypage-editorial-back">
       <ArrowLeft size={16} /> {mp.home || 'Home'}
@@ -670,6 +684,18 @@ export default function MyPage() {
               </p>
             </div>
 
+            <div>
+              <p className="mypage-editorial-redeem-note">{charterPerkCopy.wallet}</p>
+              <p role="status" className="mypage-editorial-redeem-note">
+                {charterPerk.state === 'checking' ? charterPerkCopy.checking : charterPerk.state === 'failed' ? charterPerkCopy.failed : ''}
+              </p>
+              {charterPerk.state === 'failed' && (
+                <button type="button" onClick={charterPerk.refresh} className="min-h-[44px] text-[14px] font-semibold text-ec-ink underline underline-offset-4">
+                  {charterPerkCopy.retry}
+                </button>
+              )}
+            </div>
+
             {/* Keep unresolved legacy restores visible, independently of the three wallet filters. */}
             {reviewCoupons.length > 0 && (
               <section aria-labelledby="ai-coupon-review-title" className="space-y-3 mb-4">
@@ -816,7 +842,8 @@ export default function MyPage() {
                 {wishlistItems.map(item => {
                   // 상세 링크: 저장된 href 우선(2026-07-05) → 없으면 투어 id→slug 매핑 폴백
                   // (기존 id-only 데이터 호환). id.replace('tour-','') 억지변환은 slug 와 달라 깨졌음.
-                  const href = item.href
+                  // 2026-12-23 내린 3일 투어는 저장된 옛 주소가 그대로여도 App.tsx 가 /charter 로 보낸다.
+                  const href = item.id === 'tour-multicity-3d' ? '/charter' : item.href
                     || (item.productType === 'tour'
                       ? (slugForTourId(item.id) ? `/tours/${slugForTourId(item.id)}` : '/tours')
                       : item.productType === 'charter' ? '/charter' : '/planner');

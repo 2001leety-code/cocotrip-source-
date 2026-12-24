@@ -1,0 +1,89 @@
+name: 예비 코드 검사 (PC의 Astra를 못 쓸 때)
+
+# 사람이 누를 때만 돈다. push·PR·댓글·시간으로는 절대 돌지 않는다. 한 번에 PR 하나, 돈 드는 호출도 한 번.
+# PR 의 코드는 내려받지 않는다. main 의 검사 프로그램이 GitHub API 로 바뀐 글자만 읽는다.
+# 저장소가 공개라 실행 기록도 공개다. 자세한 지적은 잠가서만 남긴다.
+# 쓰는 법: docs/SPARE-REVIEW.md
+#
+# 필요한 비밀 값: SPARE_REVIEW_OPENAI_KEY
+#   Settings → Environments → spare-review 에 넣고, 그 환경은 main 에서만 쓰게 한다.
+#   그러면 다른 가지에서 고친 워크플로가 키를 꺼낼 수 없다.
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: 'PR 번호 (숫자만)'
+        required: true
+        type: string
+      mode:
+        description: 'full 전체 검사 / recheck 고친 곳만 / price 값만 보기 / open 지난 답 다시 열기'
+        required: true
+        type: choice
+        options: [full, recheck, price, open]
+        default: full
+      cap:
+        description: '이번에 쓸 수 있는 가장 큰 돈 (달러)'
+        required: true
+        type: choice
+        options: ['1', '2', '3']
+        default: '1'
+      last_answer:
+        description: '지난 검사의 답 번호 (recheck, open 일 때만)'
+        required: false
+        type: string
+      look_at:
+        description: 'Claude가 넣는 칸: 함께 볼 파일 (띄어쓰기로 나눔). 비워 두면 알아서 골라요'
+        required: false
+        type: string
+      sha:
+        description: 'Claude가 넣는 칸: PR의 예전 커밋을 볼 때만. 비워 두면 맨 끝 커밋'
+        required: false
+        type: string
+      reader_key:
+        description: 'Claude가 넣는 칸. 비워 두셔도 돼요'
+        required: false
+        type: string
+
+run-name: '예비 검사 PR #${{ inputs.pr }} (${{ inputs.mode }})'
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: spare-review
+  cancel-in-progress: false
+
+jobs:
+  review:
+    # 다시 실행(Re-run)은 돈이 또 드는데 묻지 않으므로 막는다.
+    # 쓰기 권한이 있는 다른 사람도 이 단추를 볼 수 있으므로, 저장소 주인이 누른 것만 돈다.
+    if: >-
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    environment:
+      name: spare-review
+      deployment: false
+    steps:
+      - name: Checkout reviewer from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/spare-review
+
+      - name: Review
+        env:
+          OPENAI_API_KEY: ${{ secrets.SPARE_REVIEW_OPENAI_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+          MODE: ${{ inputs.mode }}
+          CAP: ${{ inputs.cap }}
+          LAST_ANSWER: ${{ inputs.last_answer }}
+          READER_KEY: ${{ inputs.reader_key }}
+          LOOK_AT: ${{ inputs.look_at }}
+          SHA: ${{ inputs.sha }}
+        run: exec node scripts/spare-review/review.mjs

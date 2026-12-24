@@ -360,6 +360,15 @@ img {
   }
 }
 
+/* 운영 앱의 입력칸: 따로 색을 정하지 않은 칸만 어두운 바탕으로 맞춘다. */
+@layer base {
+  :where(.admin-shell) :where(select, textarea, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'])) {
+    min-height: 44px;
+    background-color: #111318;
+    color: #f1f5f9;
+  }
+}
+
 @layer base {
   * {
     @apply border-border;
@@ -539,6 +548,11 @@ html[data-menu-open="true"] .early-bird-banner {
     white-space: pre-wrap !important;
   }
 }
+
+/* 머리글 꽃 로고: 아주 천천히 돈다(한 바퀴 12초, 2026-12-23 운영자 요청). 글자는 그대로 선다. */
+.brand-bloom { animation: brand-bloom 12s linear infinite; }
+@keyframes brand-bloom { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .brand-bloom { animation: none; } }
 
 /* ═══════════════════════════════════════════════════════
    접근성: 사용자가 OS 레벨에서 prefers-reduced-motion 활성화 시
@@ -1721,7 +1735,8 @@ html[data-menu-open="true"] .early-bird-banner {
     .cocotrip-mobile-tours,
     .cocotrip-mobile-tour-detail,
     .cocotrip-mobile-account,
-    .cocotrip-mobile-plans,    .planner-detail-mobile-ai,
+    .cocotrip-mobile-plans,
+    .planner-detail-mobile-ai,
     .cocotrip-mobile-auth
   ) :where(.m-btn, .m-cta, .m-cta-refined, .tour-chip, .mobile-home-tour-card, button[style*="linear-gradient"], a[style*="linear-gradient"], button[style*="#B668FC"], a[style*="#B668FC"], button[style*="#7C5CFC"], a[style*="#7C5CFC"], button[style*="#EA537E"], a[style*="#EA537E"]) {
     transition-property: transform, box-shadow, filter, background-color, border-color, color, opacity;
@@ -1737,7 +1752,8 @@ html[data-menu-open="true"] .early-bird-banner {
     .cocotrip-mobile-tours,
     .cocotrip-mobile-tour-detail,
     .cocotrip-mobile-account,
-    .cocotrip-mobile-plans,    .planner-detail-mobile-ai,
+    .cocotrip-mobile-plans,
+    .planner-detail-mobile-ai,
     .cocotrip-mobile-auth
   ) :where(.m-btn, .m-cta, .m-cta-refined, .tour-chip, .mobile-home-tour-card, button[style*="linear-gradient"], a[style*="linear-gradient"], button[style*="#B668FC"], a[style*="#B668FC"], button[style*="#7C5CFC"], a[style*="#7C5CFC"], button[style*="#EA537E"], a[style*="#EA537E"]):active {
     transform: translateY(1px) scale(0.98) !important;
@@ -1751,7 +1767,8 @@ html[data-menu-open="true"] .early-bird-banner {
     .cocotrip-mobile-tours,
     .cocotrip-mobile-tour-detail,
     .cocotrip-mobile-account,
-    .cocotrip-mobile-plans,    .planner-detail-mobile-ai
+    .cocotrip-mobile-plans,
+    .planner-detail-mobile-ai
   ) :where(.m-cta, .m-cta-refined, button[style*="linear-gradient"], a[style*="linear-gradient"]):active {
     box-shadow: 0 8px 18px rgba(124, 92, 255, 0.22) !important;
   }
@@ -2319,7 +2336,8 @@ html[data-menu-open="true"] .early-bird-banner {
       .cocotrip-mobile-tours,
       .cocotrip-mobile-tour-detail,
       .cocotrip-mobile-account,
-      .cocotrip-mobile-plans,      .planner-detail-mobile-ai,
+      .cocotrip-mobile-plans,
+      .planner-detail-mobile-ai,
       .cocotrip-mobile-auth
     ) :where(.m-btn, .m-cta, .m-cta-refined, .tour-chip, .mobile-home-tour-card, button, a):active,
     .mobile-bottom-nav a:active,
@@ -2394,5 +2412,31 @@ html[data-menu-open="true"] .early-bird-banner {
 
   .mood-route-drop-highlight {
     animation: none !important;
+  }
+}
+
+/* 관리자 표: 폰에서는 한 줄을 카드 하나로(칸 이름은 data-label). 768px 부터는 보통 표. */
+@media (max-width: 767.98px) {
+  .admin-phone-cards,
+  .admin-phone-cards :is(tbody, tfoot) { display: block; }
+  .admin-phone-cards thead { display: none; }
+  .admin-phone-cards :is(tbody, tfoot) tr { display: block; padding: 1rem; }
+  .admin-phone-cards td[data-label] {
+    display: flex;
+    max-width: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.1875rem 0;
+    font-size: 13px;
+    text-align: right;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .admin-phone-cards td[data-label]::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    color: rgb(148 163 184);
+    font-weight: 400;
   }
 }

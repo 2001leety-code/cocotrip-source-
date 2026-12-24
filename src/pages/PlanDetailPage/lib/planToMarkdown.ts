@@ -25,6 +25,7 @@ import { getLocaleSync, type Language } from '@/i18n';
 import { getPlanDetailDict } from '../types';
 import type { PlanDocument, RecommendedRestaurant } from '../types';
 import { formatBudgetDay } from './budgetDayLabel';
+import { itineraryForGuest } from '../../../../api/_shared/diet-dishes.js';
 
 const CATEGORY_ICON: Record<string, string> = {
   food: '🍽️',
@@ -91,6 +92,7 @@ function mdLabels(lang: string) {
     bucketGeneral: ui.recRestaurantsGeneral || 'General',
     bucketVegan: ui.recRestaurantsVegan || 'Vegan',
     bucketHalal: ui.recRestaurantsHalal || 'Halal',
+    bucketEmpty: ui.recRestaurantsEmpty || 'No verified restaurants for this diet in our database yet.',
   };
 }
 type MdLabels = ReturnType<typeof mdLabels>;
@@ -147,9 +149,9 @@ export function planToMarkdown(
   opts: { language?: string; planUrl?: string } = {},
 ): string {
   if (!plan) return '';
-  const it = plan.itinerary || {};
   const input = plan.input || {};
   const lang = opts.language || input.language || 'ko';
+  const it = itineraryForGuest(plan, lang) || {};
   const L = mdLabels(lang);
 
   const out: string[] = [];
@@ -182,7 +184,7 @@ export function planToMarkdown(
     out.push('');
     if (Array.isArray(ag.steps)) {
       for (const step of ag.steps) {
-        const stepLine = `${step.step ?? '?'}. **${escapeMd(step.title || '')}** (${dur(L, step.est_min)})`;
+        const stepLine = `${step.step ?? '?'}. **${escapeMd(step.title || '')}**${step.est_min == null ? '' : ` (${dur(L, step.est_min)})`}`;
         out.push(`- ${stepLine}`);
         if (step.description) out.push(`  - ${escapeMd(step.description)}`);
       }
@@ -307,12 +309,13 @@ export function planToMarkdown(
 
   // ── Recommended Restaurants (must-visit) ─────────────────────────────
   const rr = it.recommended_restaurants;
-  if (rr && typeof rr === 'object') {
+  if (rr && typeof rr === 'object' && Object.entries(rr).some(([bucket, list]) => (Array.isArray(list) ? list.length > 0 || bucket !== 'general' : Boolean(list)))) {
     out.push(`## 🍴 ${L.restaurants}`);
     out.push('');
     for (const [bucket, list] of Object.entries(rr as Record<string, unknown[]>)) {
-      if (!Array.isArray(list) || list.length === 0) continue;
+      if (!Array.isArray(list) || (list.length === 0 && bucket === 'general')) continue;
       out.push(`**${escapeMd(bucketLabel(L, bucket))}**`);
+      if (list.length === 0) out.push(`- ${escapeMd(L.bucketEmpty)}`);
       for (const r of list.slice(0, 10)) {
         const rr = r as RecommendedRestaurant & { display_name?: string };
         out.push(`- ${escapeMd(rr.name || rr.display_name)} · ${escapeMd(rr.cuisine || '')} · ⭐ ${rr.rating || '?'} · ${escapeMd(rr.address || '')}`);

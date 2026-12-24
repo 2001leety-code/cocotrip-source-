@@ -433,3 +433,11 @@ export function paxWithUnit(count: number | null | undefined, unit: string): str
   if (!count) return '-';
   return /^[A-Za-z]/.test(unit) ? `${count} ${unit}` : `${count}${unit}`;
 }
+
+/** 들르는 곳까지의 길을 못 재서 개별 견적으로 받는 때의 안내 — 견적 단계와 결제 칸이 같이 쓴다. */
+export const STOPS_QUOTE_NOTE = {
+  ko: '들르는 곳까지 넣은 거리로 요금을 계산해야 해요. WhatsApp으로 맞춤 견적을 보내 드려요.',
+  en: 'The fare has to include the distance to your stops. We will send you a custom quote on WhatsApp.',
+  ja: '立ち寄り先までの距離を含めて料金を計算します。WhatsAppで個別にお見積もりをお送りします。',
+  zh: '费用需要包含途经地点的距离，我们会通过WhatsApp为您单独报价。',
+};

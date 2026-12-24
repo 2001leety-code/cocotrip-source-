@@ -2,8 +2,8 @@
 // 정책 B (2026-05-07 사용자 확정):
 //   1. spec.daily_tour_prices key 매칭 → 기존 가격
 //   2. distance_matrix lookup → entry.priceKRW
-//   3. matrix miss → Geocoding API → calcSimpleByVehicle (km × 차량별 단순 공식)
-//   4. Geocoding 실패 → null (사용자 manual km 입력 toggle)
+//   3. matrix miss → 공항·서울 편도는 실제 도로 km(charterFare), 그 밖은 Geocoding km × 차량별 공식
+//   4. 거리를 못 재면 금액 없이 문의로 (2026-12-23: 손님이 km 를 적던 칸은 없앴다 — 3 만 적어도 3km 값이 나왔다)
 // zone fallback 폐기 — 충청권 평균 200km로 모든 도시 균일 가격이 비현실적.
 //
 // 옵션 C-FINAL (2026-05-12):
@@ -18,23 +18,28 @@ import {
   EXTRA_CHARGES,
   DISTANCE_MATRIX,
   SERVICE_CONFIG,
-  ATTRACTION_FEES,
   AIRPORT_TRANSFER_PRICING_FORMULA,
   VEHICLE_INTERCITY,
+  FARE_SPEC,
   CAPTAIN_PREMIUM_KRW,
   dayTourVehicleKrw,
 } from '@/data/charterPricing';
+import { placeFeeKrw } from '../../api/_shared/place-facts.js';
 import type { WizardState, QuoteBreakdown, QuoteAddon, VehicleType } from '@/components/charter/types';
 import {
   normalizeDestinationToMatrixKey,
   getMatrixKeyAlternatives,
 } from '@/components/charter/destinationKeyMap';
+import { tourHourlyPay } from '@/components/charter/resolveProductType';
 import { resolveKm, resolveKmFromCoords } from '@/lib/calculatorDistance';
 import { calcSimpleByVehicle, tollEstimate } from '@/lib/calculator';
-import { calcTransferQuote, curatedStariaKRW, fourTierStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
+import { calcTransferQuote, curatedStariaKRW, fourTierStariaKRW, stopsStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
+import { fareDestKey, fareOriginKey, roadKmRequest, roadKmStariaKrw } from '@/lib/charterFare';
+import { hasStops, routeCoordsFromState, useRouteKm } from '@/lib/charterRouteKm';
+import { airportRouteKrw, farRoadKm } from '../../api/_shared/far-fare.js';
 import { discountV2Enabled } from '@/lib/discountFlags';
 import { DISCOUNT_V2_MULTIDAY_PCT } from '@/lib/multidayQuote';
-import { charterExtrasKrw, withDerivedNight } from '@/lib/charterExtras';
+import { MAX_CHARTER_DAYS, charterExtrasKrw, charterTripDays, withDerivedNight } from '@/lib/charterExtras';
 
 // 차종별 배수 — 권역 정의 가격(daily_tour_prices / matrix.priceKRW)에 곱해서 적용.
 // 2026-05-03 사용자 정책: sprinter 1.45→2.0, bus 2.3→3.0. resolveProductType.ts와 동기화.
@@ -133,8 +138,16 @@ function matrixLookup(origin: string, destination: string): { km?: number; hours
   return null;
 }
 
+// 결제(lookupMatrixKm)는 거꾸로 적힌 구간도 읽는다 — 당일 투어·여러 날은 화면도 같이 읽어야 값이 같다.
+function matrixLookupBothWays(origin: string, destination: string) {
+  return matrixLookup(origin, destination) || matrixLookup(destination, origin);
+}
+
 function tryResolveCustomDestination(state: WizardState): string | null {
+  if (state.service === 'airport_transfer' || state.service === 'transfer') return fareDestKey(state);
   if (state.destinationKey) return state.destinationKey;
+  // 여러 날: 결제(resolveDestMatrixKey)는 주소를 고를 때 찾아 둔 도시를 먼저 읽는다 — 화면도 같이.
+  if (state.service === 'multi_day' && state.destinationCustomMatched) return state.destinationCustomMatched;
   if (!state.destinationCustom) return null;
   return normalizeDestinationToMatrixKey(state.destinationCustom);
 }
@@ -148,10 +161,11 @@ function calcIntercityFormula(vehicle: VehicleType, km: number): number {
 // (야간할증 계산은 2026-07-18 부터 src/lib/charterExtras.ts charterExtrasKrw 로 일원화 —
 //  청구 정본 api/_shared/charter-extras.js 미러.)
 
-// 외부 거리 입력 (Geocoding 결과 또는 manual km). 동기 함수 — useEffect에서 호출.
+// 외부 거리 입력 (Geocoding 결과). 동기 함수 — useEffect에서 호출.
+// roadKm: 표에 없는 곳까지 잰 실제 도로 km (공항·서울 편도).
 // routeKm (FEATURE_CHARTER_WAYPOINTS): 경유지 경로 km(서버 /api/charter-route-km). transfer/multi_day 에서
 //   matrix·externalKm 보다 **우선**(detour 반영). 결제(createPaypalOrder)도 동일 좌표로 재조회 → 표시가==청구가.
-function calculateQuoteWithKm(state: WizardState, externalKm: number | null, routeKm: number | null = null): QuoteBreakdown | null {
+function calculateQuoteWithKm(state: WizardState, externalKm: number | null, routeKm: number | null = null, roadKm: number | null = null): QuoteBreakdown | null {
   const warnings: string[] = [];
   if (!state.service || !state.vehicle) return null;
 
@@ -184,6 +198,7 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
   let receiptDistance: number | undefined;
   let receiptToll: number | undefined;
   let receiptIsPackage = false;
+  const hourly = tourHourlyPay(state); // 시간제 투어로 바로 결제되는 여정 — 화면도 결제와 같은 값(캡틴시트 포함)
 
   if (!isInquiryOnly(vehicle)) {
     if ((mode as string) === 'kpop_shuttle') {
@@ -203,14 +218,18 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
           distanceKm = m.km; durationHours = m.hours; source = 'matrix';
           receiptIsPackage = true;
         } else if (m?.km) {
-          vehicleChargeKRW = calcIntercityFormula(vehicle, m.km);
-          distanceKm = m.km; durationHours = m.hours; source = 'formula';
-          // calcIntercityFormula 는 base + km × perKm × 2 (왕복) 모델 — 톨비 별도 가산 안 됨.
-          // 영수증에는 근사 분해로 노출 (km*100~150 정도 자동 톨비 포함 안 됨; "패키지" 행으로 단순화).
+          vehicleChargeKRW = Math.round((airportRouteKrw(FARE_SPEC, state.origin, resolvedDest) ?? calcIntercityFormula('staria', m.km)) * VEHICLE_MULTIPLIER[vehicle]);
+          distanceKm = farRoadKm(state.origin, resolvedDest) ?? m.km; durationHours = m.hours; source = 'formula';
           receiptIsPackage = true;
         }
       }
-      // 3. matrix miss + externalKm (Geocoding 또는 manual) → Pickup/Transfer Formula 1 (4-tier)
+      // 표에 없는 곳 — 실제 도로 km. 차종 배수는 주소 요금이 쓰던 그대로.
+      const roadStaria = vehicleChargeKRW === 0 && roadKm != null ? roadKmStariaKrw(state, roadKm, null) : null;
+      if (roadStaria != null) {
+        vehicleChargeKRW = Math.round(roadStaria * (vehicle === 'sprinter' ? AIRPORT_TRANSFER_PRICING_FORMULA.sprinter.multiplier_vs_staria : 1));
+        distanceKm = roadKm!; source = 'formula'; receiptIsPackage = true;
+      }
+      // 3. matrix miss + externalKm (Geocoding) → Pickup/Transfer Formula 1 (4-tier)
       //    옵션 C-FINAL 2026-05-12: airport_transfer 는 단방향이므로 calcSimpleByVehicle (왕복식) 대신
       //    calcPickupTransferFormula 사용. SSOT airport_transfer_pricing_formula 기반.
       if (vehicleChargeKRW === 0 && externalKm != null && externalKm > 0) {
@@ -233,6 +252,10 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
         // 차종 고정값(서울 시내 스프린터 ₩600,000) 우선, 없으면 기본가 × 배수 — resolveProductType 와 같은 함수.
         vehicleChargeKRW = dayTourVehicleKrw(state.destinationKey, vehicle, VEHICLE_MULTIPLIER[vehicle]) ?? 0;
         source = 'package';
+        receiptIsPackage = true;
+      } else if (hourly) {
+        vehicleChargeKRW = hourly.total;
+        distanceKm = hourly.km; durationHours = matrixLookupBothWays(hourly.originKey, hourly.destKey)?.hours; source = 'formula';
         receiptIsPackage = true;
       } else if (state.origin && resolvedDest) {
         // 2. matrix lookup
@@ -266,31 +289,32 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
       const ic = VEHICLE_INTERCITY[vehicle as 'staria' | 'staria_9' | 'sprinter'] ?? VEHICLE_INTERCITY.staria;
       const daily = ic.daily_service_fee;
       const overnight = ic.overnight_driver_fee;
-      const dayDiff = state.startDate && state.endDate
-        ? Math.round((new Date(state.endDate).getTime() - new Date(state.startDate).getTime()) / 86_400_000)
-        : 0;
-      const tourDays = Math.max(1, dayDiff + 1);
+      const tourDays = charterTripDays(state);
       const nights = Math.max(0, tourDays - 1);
 
       let kmForFormula: number | null = null;
+      // 경유지가 있는데 그 길을 못 쟀으면 곧장 가는 값을 대신 보여 주지 않는다(문의로) — transfer 와 같은 규칙.
+      const stopsUnmeasured = !(routeKm != null && routeKm > 0) && hasStops(state);
       // 경유지 경로 km 우선 (matrix 직선 대신 detour 반영).
       if (routeKm != null && routeKm > 0) {
         kmForFormula = routeKm; distanceKm = routeKm; source = 'formula';
       }
-      if (kmForFormula == null && state.origin && resolvedDest) {
-        const m = matrixLookup(state.origin, resolvedDest);
+      if (kmForFormula == null && !stopsUnmeasured && state.origin && resolvedDest) {
+        const m = matrixLookupBothWays(state.origin, resolvedDest);
         if (m?.km) {
           kmForFormula = m.km; distanceKm = m.km; durationHours = m.hours; source = 'matrix';
         }
       }
-      if (kmForFormula == null && externalKm != null && externalKm > 0) {
+      if (kmForFormula == null && !stopsUnmeasured && externalKm != null && externalKm > 0) {
         kmForFormula = externalKm; distanceKm = externalKm; source = 'formula';
       }
-      if (kmForFormula != null) {
+      if (tourDays > MAX_CHARTER_DAYS) {
+        needsCustomQuote = true;
+      } else if (kmForFormula != null) {
         const intercity = calcIntercityFormula(vehicle, kmForFormula);
         vehicleChargeKRW = intercity + daily * tourDays + overnight * nights;
         receiptIsPackage = true;
-      } else if (state.destinationCustom) {
+      } else if (state.destinationCustom || stopsUnmeasured) {
         needsCustomQuote = true;
       }
     } else if (mode === 'transfer') {
@@ -298,24 +322,30 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
       // 결제가는 resolveProductType(charter_transfer)=calcTransferQuote 가 권위. 여기 vehicleChargeKRW 는
       // canAdvance(subtotalKRW>0) + displayKRW fallback 용. multiDayDiscount/lodging 미적용(transfer=숙박 없음).
       let kmT: number | null = null;
+      // 경유지가 있는데 그 길을 못 쟀다(카드로 고른 곳은 좌표가 없어 잴 수 없다) → 곧장 가는 값을 대신 보여 주지 않는다(문의로).
+      const stopsUnmeasured = !(routeKm != null && routeKm > 0) && hasStops(state);
       // 경유지 경로 km 우선 (matrix 직선 대신 detour 반영).
       if (routeKm != null && routeKm > 0) { kmT = routeKm; distanceKm = routeKm; source = 'formula'; }
-      if (kmT == null && state.origin && resolvedDest) {
-        const m = matrixLookup(state.origin, resolvedDest);
-        if (m?.km) { kmT = m.km; distanceKm = m.km; durationHours = m.hours; source = 'matrix'; }
+      const fareOrigin = fareOriginKey(state);
+      if (kmT == null && !stopsUnmeasured && fareOrigin && resolvedDest) {
+        const m = matrixLookup(fareOrigin, resolvedDest);
+        if (m?.km) { kmT = farRoadKm(fareOrigin, resolvedDest) ?? m.km; distanceKm = kmT; durationHours = m.hours; source = 'matrix'; }
       }
-      if (kmT == null && externalKm != null && externalKm > 0) { kmT = externalKm; distanceKm = externalKm; source = 'formula'; }
+      const listed = kmT != null;
+      if (kmT == null && roadKm != null) { kmT = roadKm; distanceKm = roadKm; source = 'formula'; }
+      if (kmT == null && !stopsUnmeasured && externalKm != null && externalKm > 0) { kmT = externalKm; distanceKm = externalKm; source = 'formula'; }
       if (kmT != null) {
         const tripType = state.tripType === 'roundtrip' ? 'roundtrip' : 'oneway';
         // 2026-06-05 통일: curatedKRW = 매트릭스 priceKRW ‖ 4-tier(km)+톨 (백 charter-transfer-price 와 동일).
-        // 경유지 시(routeKm): zone 직선 priceKRW 대신 4-tier(경로km) — 백 hasRoute 경로와 동일.
+        // 경유지 시(routeKm): zone 직선 priceKRW 대신 경로 km 요금 — 백 hasRoute 경로와 동일.
         const curatedKRW = routeKm != null
-          ? fourTierStariaKRW(routeKm)
-          : ((state.origin && resolvedDest ? curatedStariaKRW(state.origin, resolvedDest) : null) ?? fourTierStariaKRW(kmT));
+          ? stopsStariaKRW(routeKm, routeCoordsFromState(state), resolvedDest)
+          : ((fareOrigin && resolvedDest ? curatedStariaKRW(fareOrigin, resolvedDest) : null)
+            ?? (!listed && roadKm != null ? roadKmStariaKrw(state, roadKm, externalKm) : fourTierStariaKRW(kmT)));
         const tq = curatedKRW != null ? calcTransferQuote({ curatedKRW, tripType, vehicle }, { discountV2: discountV2Enabled(), captainPremiumKrw: captainPremiumKrwFor(vehicle) }) : null;
         if (tq) { vehicleChargeKRW = tq.total; receiptIsPackage = true; }
         else needsCustomQuote = true;
-      } else if (state.destinationCustom) {
+      } else if (state.destinationCustom || stopsUnmeasured) {
         needsCustomQuote = true;
       }
     }
@@ -325,8 +355,9 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
     // charter-multiday-price/tour-price)도 동일 SSOT 로 가산. 9인승(staria_9)=0.
     //   ⚠️ transfer 는 위 calcTransferQuote 가 자체적으로 프리미엄을 포함하므로 여기서 제외(중복 방지).
     const captainPremium = CAPTAIN_PREMIUM_KRW[vehicle] ?? 0;
-    if (captainPremium > 0 && vehicleChargeKRW > 0 && mode !== 'transfer') {
+    if (captainPremium > 0 && vehicleChargeKRW > 0 && mode !== 'transfer' && !hourly) {
       vehicleChargeKRW += captainPremium;
+      if (receiptBase != null) receiptBase += captainPremium; // 영수증 항목을 더하면 총액이 되게 — 좌석 값은 기본료에
     }
   }
 
@@ -365,7 +396,7 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
   const extras = isInquiryOnly(vehicle)
     ? { addons: [] as QuoteAddon[], addonsKRW: 0, surchargeKRW: 0, surchargePercent: 0, totalKRW: 0 }
     // night = pickupTime 재파생(withDerivedNight) — 서버 청구 override 와 동형 (2026-07-18 재점검).
-    : charterExtrasKrw(coreAfterDiscountKRW, vehicle, withDerivedNight(state.options, state.pickupTime));
+    : charterExtrasKrw(coreAfterDiscountKRW, vehicle, withDerivedNight(state.options, state.pickupTime), mode === 'multi_day' ? charterTripDays(state) : 1);
   const addons: QuoteAddon[] = extras.addons;
   const surchargeKRW = extras.surchargeKRW;
   const surchargePercent = extras.surchargePercent;
@@ -389,7 +420,8 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
   if (showAttractions && state.destinationKey && DAILY_TOUR_PRICES[state.destinationKey]) {
     const spots = DAILY_TOUR_PRICES[state.destinationKey].spots ?? [];
     for (const spot of spots) {
-      const fee = (ATTRACTION_FEES as unknown as Record<string, number>)[spot];
+      // 투어 화면과 같은 사실표.
+      const fee = placeFeeKrw(spot);
       if (typeof fee === 'number') estimatedAttractionsKRW += fee * pax;
     }
   }
@@ -431,12 +463,11 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
   };
 }
 
-export type DistanceSourceLabel = 'matrix' | 'geocoding' | 'manual' | null;
+export type DistanceSourceLabel = 'matrix' | 'geocoding' | 'road' | null;
 
 export interface QuoteCalculatorResult {
   quote: QuoteBreakdown | null;
   loading: boolean;
-  geocodingFailed: boolean;     // 자동 거리 계산 실패 — manual km 입력 toggle 노출
   distanceSource: DistanceSourceLabel;
 }
 
@@ -448,19 +479,20 @@ function hasSpecOrMatrixPrice(state: WizardState): boolean {
   if (!vehicle || isInquiryOnly(vehicle)) return false;
   if (state.service === 'airport_transfer' && state.destinationKey && AIRPORT_TRANSFER_PRICES[state.destinationKey]) return true;
   if (state.service === 'day_tour' && state.destinationKey && DAILY_TOUR_PRICES[state.destinationKey]) return true;
-  if (state.origin) {
-    const dest = tryResolveCustomDestination(state);
-    if (dest && matrixLookup(state.origin, dest)) return true;
-  }
-  return false;
+  if (tourHourlyPay(state)) return true;
+  const origin = state.service === 'transfer' ? fareOriginKey(state) : state.origin;
+  const dest = origin ? tryResolveCustomDestination(state) : null;
+  return !!origin && !!dest && !!(state.service === 'multi_day' ? matrixLookupBothWays : matrixLookup)(origin, dest);
 }
 
-// React 훅 — Geocoding 호출 캐시 + 로딩/실패 상태 노출. CharterWizard Step 6 에서 manual km override 가능.
+// React 훅 — 표에 없는 곳의 거리 조회 + 로딩 상태 노출.
 // routeKm (FEATURE_CHARTER_WAYPOINTS): 경유지 경로 km — CharterWizard/PaymentPanel 이 useCharterRouteKm 로
 //   조회해 주입. transfer/multi_day 에서 matrix 보다 우선. 미전달=현행 동작(무경유).
-export function useQuoteCalculator(state: WizardState, manualKm?: number | null, routeKm?: number | null): QuoteCalculatorResult {
+export function useQuoteCalculator(state: WizardState, routeKm?: number | null): QuoteCalculatorResult {
   const canResolve = !!state.service && !!state.vehicle && !isInquiryOnly(state.vehicle);
   const matrixHit = canResolve && hasSpecOrMatrixPrice(state);
+  const road = canResolve && !matrixHit ? roadKmRequest(state) : null;
+  const roadResult = useRouteKm(road ? road.ends : null);
   const coords = canResolve && !matrixHit &&
     typeof state.originLat === 'number' && typeof state.originLng === 'number' &&
     typeof state.destLat === 'number' && typeof state.destLng === 'number'
@@ -468,7 +500,7 @@ export function useQuoteCalculator(state: WizardState, manualKm?: number | null,
     : null;
   const originLabel = state.origin != null ? state.origin : state.originCustom;
   const destLabel = state.destinationKey != null ? state.destinationKey : state.destinationCustom;
-  const needsLookup = canResolve && !matrixHit && !coords && !!originLabel && !!destLabel;
+  const needsLookup = canResolve && !matrixHit && !coords && !road?.needed && !!originLabel && !!destLabel;
   const request = useMemo(() => needsLookup
     ? { origin: String(originLabel), destination: String(destLabel) }
     : null, [needsLookup, originLabel, destLabel]);
@@ -495,22 +527,16 @@ export function useQuoteCalculator(state: WizardState, manualKm?: number | null,
   }, [request]);
 
   const current = request && resolved?.request === request ? resolved : null;
-  const externalKm = coords?.km || current?.km || null;
-  const distanceSource: DistanceSourceLabel = matrixHit ? 'matrix' : coords ? 'geocoding' : current?.source || null;
-  const loading = !!request && !current;
-  const geocodingFailed = !!current && current.km == null;
+  const roadKm = roadResult.routeKm;
+  // 재야 하는 길을 못 쟀으면 좌표 어림으로 값을 내지 않는다(문의로).
+  const guess = coords && (!road?.needed || roadKm != null) ? coords.km : null;
+  const externalKm = guess ?? current?.km ?? null;
+  const distanceSource: DistanceSourceLabel = matrixHit ? 'matrix' : roadKm != null ? 'road' : guess != null ? 'geocoding' : current?.source || null;
 
-  // manualKm > geocoding km — 사용자가 직접 입력했으면 우선.
-  const effectiveKm = manualKm != null && manualKm > 0 ? manualKm : externalKm;
-  const effectiveSource: DistanceSourceLabel = manualKm != null && manualKm > 0 ? 'manual' : distanceSource;
-
-  const quote = calculateQuoteWithKm(state, effectiveKm, routeKm ?? null);
-  return {
-    quote,
-    loading,
-    geocodingFailed: geocodingFailed && (manualKm == null || manualKm <= 0),
-    distanceSource: effectiveSource,
-  };
+  const quote = calculateQuoteWithKm(state, externalKm, routeKm ?? null, roadKm);
+  // 카드로 고른 출발지에서 표에 없는 곳은 전에도 바로 결제가 없었다 — 값은 보여 주되 문의로 잇는다.
+  if (quote && roadKm != null && state.origin !== 'CUSTOM') quote.askToBook = true;
+  return { quote, loading: (!!request && !current) || roadResult.loading, distanceSource };
 }
 
 // 순수 동기 함수 — 매트릭스/권역 hit 케이스만 즉시 산출. 외부 km 없을 땐 호출 측에서 useQuoteCalculator 사용.

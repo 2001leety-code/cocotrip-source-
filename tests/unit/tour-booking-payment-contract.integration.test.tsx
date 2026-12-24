@@ -6,7 +6,6 @@ import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { isClosedDay } from '../../api/_shared/closed-days.js';
-import { kstDatePlusDays } from '../../api/_shared/calendar-date.js';
 
 const { firestore, authUser, serverState, couponFixture } = vi.hoisted(() => ({
   serverState: {
@@ -57,6 +56,8 @@ vi.mock('@/lib/analytics', () => ({
   trackPaidConversion: vi.fn(), trackBeginCheckout: vi.fn(), getAttributionSnapshot: vi.fn(() => null),
 }));
 vi.mock('@/lib/posthog', () => ({ track: vi.fn() }));
+// 운영 달력 마감일 조회는 결제 요청이 아니다 — 여기서는 막은 날이 없는 달력으로 둔다(day-blocks-20261223 이 따로 잠근다).
+vi.mock('@/lib/dayBlocks', async (original) => ({ ...(await original<typeof import('@/lib/dayBlocks')>()), useBlockedDays: () => new Set() }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({
   initAdminDb: () => ({ collection: (name: string) => ({ doc: (id: string) => ({
     set: async (data: Record<string, unknown>) => { serverState.snapshotWrites.push({ path: `${name}/${id}`, data }); },
@@ -317,7 +318,7 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
     const uiCall = vi.mocked(fetch).mock.calls.find(([url]) => String(url) === '/api/createPaypalOrder');
     expect(uiCall).toBeTruthy();
     const body = JSON.parse(String(uiCall![1]?.body));
-    expect(body).toMatchObject({ productType: 'charter_seoul_city', passengers: 2, pickupTime: '09:00' });
+    expect(body).toMatchObject({ productType: 'charter_seoul_city', passengers: 2, pickupTime: '09:00', tourPage: 'tour-seoul-city' });
     expect(body.expectedUSD).toBe(259);
     expect(serverState.snapshotWrites).toHaveLength(1);
     expect(serverState.snapshotWrites[0].data).toMatchObject({ expectedKRW: 350000, expectedUSD: '259.00' });
@@ -455,9 +456,11 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
   it('matches server snapshots and PayPal amounts for every mapped catalog SKU at pax 1/2/4', async () => {
     const paxValues = [1, 2, 4];
     let mappedCases = 0;
-    // DMZ 는 월요일·공휴일과 공휴일표 밖의 해를 열지 않는다(closed-days.js) — 한 주 뒤부터 모든 투어가 여는 첫 날.
-    let openDate = kstDatePlusDays(Date.now(), 7);
-    while (isClosedDay('charter_dmz', openDate)) openDate = kstDatePlusDays(new Date(`${openDate}T00:00:00Z`).getTime(), 1);
+    // DMZ 는 월요일·공휴일과 공휴일표 밖의 해를 열지 않는다(closed-days.js). 이 파일의 시계는 2030년이라
+    // 이 시험만 공휴일표 안의 화요일로 옮긴다.
+    vi.setSystemTime(new Date('2027-01-05T00:00:00+09:00'));
+    const openDate = '2027-01-12';
+    expect(isClosedDay('charter_dmz', openDate)).toBe(false);
     for (const item of TOURS) {
       const productType = getTourProductType(item.id);
       const priceUnit = item.priceUnit || 'group';
@@ -465,15 +468,12 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
       for (const passengers of paxValues) {
         const uiKRW = priceUnit === 'per_person' ? clientUnitKRW * passengers : clientUnitKRW;
         const uiUSD = charterUsdFromKrw(uiKRW);
-        if (!productType) {
-          expect(item.id).toBe('tour-multicity-3d');
-          continue;
-        }
+        expect(productType, item.id).toBeTruthy();
         const response = mockRes();
         await createPaypalOrder({
           method: 'POST', headers: {}, body: {
             productType, passengers, dateStart: openDate, dateEnd: openDate,
-            pickupTime: '09:00', durationDays: item.durationDays, language: 'en',
+            pickupTime: '09:00', durationDays: item.durationDays, tourPage: item.id, tourCards: 2, language: 'en',
             userEmail: 'guest@example.test', expectedUSD: uiUSD,
           },
         }, response);
@@ -492,7 +492,7 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
         mappedCases += 1;
       }
     }
-    expect(TOURS).toHaveLength(9);
+    expect(TOURS).toHaveLength(8);
     expect(mappedCases).toBe(24);
     expect(serverState.paypalOrderBodies).toHaveLength(24);
   });

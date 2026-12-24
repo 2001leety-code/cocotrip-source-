@@ -10,7 +10,7 @@
 //     icon={<Plane />}
 //     accent="amber"        // 카드 컬러 (amber/violet/teal)
 //     options={[
-//       { productType: 'airport_seoul_central', label: '서울 도심', priceKRW: 124800 },
+//       { productType: 'airport_seoul_central', label: '서울 도심', priceKRW: 131000 },
 //       ...
 //     ]}
 //     defaultDate={input.startDate}
@@ -30,7 +30,12 @@
 
 import { useState, lazy, Suspense } from 'react';
 import { Calendar, Users, Check, ChevronRight, Loader2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useLanguage } from '@/hooks/useLanguage';
+import { charterExtrasKrw, deriveNightFromPickup, charterAddonLabel } from '@/lib/charterExtras';
+import { luggageAdvice, needsSprinterForLuggage } from '@/lib/luggageAdvice.js';
+import { toHHMM } from '@/lib/planArrivalTime';
+import { STARIA_GUEST_CAP, SPRINTER_PARTY_NOTE } from '@/lib/passengerCap.js';
 import { PayConsentNote } from '@/components/booking/PayConsentNote';
 import '@/styles/cream-booking.css';
 
@@ -91,6 +96,8 @@ interface Props {
   options: InlineBookingOption[];
   defaultDate?: string;
   defaultPax?: number;
+  /** 플랜에 적힌 짐 — 7개부터 스프린터를 권하는 글이 바로 보인다(값은 그대로). */
+  defaultLuggage?: { small?: number; medium?: number; large?: number };
   userEmail?: string;
   planId?: string;
   /**
@@ -110,6 +117,8 @@ interface Props {
    * 미지정 시 기존 동작 (T1/T2 하드코딩) 유지 — fallback.
    */
   airportCode?: string;
+  /** 처음 채워 둘 픽업 시각(HH:mm). 없거나 틀린 글자면 10:00. */
+  defaultTime?: string;
 }
 
 /**
@@ -228,17 +237,21 @@ const LABELS: Record<string, Record<string, string>> = {
 export function InlineBookingCard({
   title, subtitle, icon, accent = 'amber', badge,
   options, defaultDate, defaultPax = 2, userEmail = '', planId, extraFields,
-  airportCode,
+  airportCode, defaultTime, defaultLuggage,
 }: Props) {
   const { language } = useLanguage();
   const lang = (['ko', 'en', 'ja', 'zh'].includes(language) ? language : 'en') as 'ko' | 'en' | 'ja' | 'zh';
   const L = LABELS[lang];
+  const sprinterNote = SPRINTER_PARTY_NOTE[lang];
   const a = ACCENTS[accent];
 
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [date, setDate] = useState<string>(defaultDate || '');
-  const [time, setTime] = useState<string>('10:00');
-  const [pax, setPax] = useState<number>(defaultPax);
+  const [time, setTime] = useState<string>(toHHMM(defaultTime) || '10:00');
+  // 값은 마지막으로 맞게 고른 시각으로 센다 — 시각 칸을 비워도 밤 할증이 빠진 값이 되지 않는다(비어 있으면 결제는 멈춘다).
+  const [rateTime, setRateTime] = useState<string>(time);
+  const pickTime = (value: string) => { setTime(value); if (toHHMM(value)) setRateTime(value); };
+  const [pax, setPax] = useState<number>(Number(defaultPax) || 2);
   const [showPayment, setShowPayment] = useState(false);
 
   // batch 9 (B9-11/12/13): 추가 입력 필드 — extraFields prop 따라 노출.
@@ -248,16 +261,25 @@ export function InlineBookingCard({
   const terminalOptions = getTerminalOptions(airportCode || badge, L);
   const [terminal, setTerminal] = useState<string>('');
   const [flightNumber, setFlightNumber] = useState<string>('');
-  const [lugSmall, setLugSmall] = useState<number>(0);
-  const [lugMedium, setLugMedium] = useState<number>(0);
-  const [lugLarge, setLugLarge] = useState<number>(0);
+  const [lugSmall, setLugSmall] = useState<number>(defaultLuggage?.small || 0);
+  const [lugMedium, setLugMedium] = useState<number>(defaultLuggage?.medium || 0);
+  const [lugLarge, setLugLarge] = useState<number>(defaultLuggage?.large || 0);
   const [pickupAddress, setPickupAddress] = useState<string>('');
   const [driverLang, setDriverLang] = useState<'en' | 'ja' | 'zh'>('en');
   // 5/7 복구: PayPalBookingButton 이 PayPal Smart Buttons (live) + SDK 차단 시 paypal.me QR
   // fallback 통합. 위치 게이트 / 안내 모달 / 외부 토글 모두 제거 — 단순 button 렌더만.
 
+  // 공항 차는 밤(18:00~05:59)에 20% 할증이 붙는다 — 차터 화면·서버(charter-extras)와 같은 규칙. 시각을 함께 보내 서버도 같은 값을 센다.
+  const isAirport = (opt: InlineBookingOption) => /^airport_/.test(opt.productType);
+  const nightOf = (opt: InlineBookingOption) => (isAirport(opt)
+    ? charterExtrasKrw(opt.priceKRW, 'staria_9', { night: deriveNightFromPickup(rateTime) === true }) : null);
+  const priceOf = (opt: InlineBookingOption) => opt.priceKRW + (nightOf(opt)?.surchargeKRW || 0);
+  const bags = lugSmall + lugMedium + lugLarge;
   const selected = options.find((o) => o.productType === selectedKey);
-  const canProceed = !!selected && !!date && !!userEmail;
+  // These cards sell Staria packages: 8 or more guests need the Sprinter, priced on the charter page (operator 2026-12-23).
+  const overStaria = pax > STARIA_GUEST_CAP;
+  const timed = !!selected && isAirport(selected);
+  const canProceed = !!selected && !!date && !!userEmail && !overStaria && (!timed || deriveNightFromPickup(time) !== null);
 
   if (!options.length) return null;
 
@@ -286,9 +308,9 @@ export function InlineBookingCard({
         )}
       </div>
 
-      {/* Options grid */}
-      <p className="text-[13px] text-white/55 mb-2">{L.chooseOption}</p>
-      <div className="space-y-2 mb-4">
+      {/* Options grid — 스타리아 한 대 값이라, 한 대에 못 타는 인원이면 값도 결제도 없이 차터 화면으로만 보낸다. */}
+      {!overStaria && <p className="text-[13px] text-white/55 mb-2">{L.chooseOption}</p>}
+      {!overStaria && <div className="space-y-2 mb-4">
         {options.map((opt) => {
           const sel = selectedKey === opt.productType;
           return (
@@ -307,22 +329,25 @@ export function InlineBookingCard({
                 {opt.detail && (
                   <p className="text-[13px] text-white/50 mt-0.5 truncate">{opt.detail}</p>
                 )}
+                {!!nightOf(opt)?.surchargeKRW && (
+                  <p className="text-[13px] text-white/65 mt-0.5">{charterAddonLabel('night', lang)} +{nightOf(opt)?.surchargePercent}% ({rateTime})</p>
+                )}
               </div>
               <div className="flex items-center gap-2 shrink-0 ml-3">
                 <span className={`text-sm font-bold ${a.text}`}>
-                  ₩{opt.priceKRW.toLocaleString('ko-KR')}
+                  ₩{priceOf(opt).toLocaleString('ko-KR')}
                 </span>
                 {sel && <Check className={`w-4 h-4 ${a.text}`} />}
               </div>
             </button>
           );
         })}
-      </div>
+      </div>}
 
       {/* Date + time + pax (only after option picked, to keep card compact when idle) */}
-      {selected && (
+      {(selected || overStaria) && (
         <div className="grid grid-cols-2 gap-2.5 mb-4">
-          <div>
+          {!overStaria && <div>
             <label className="block text-[13px] text-white/55 mb-1.5 font-medium">
               <Calendar className="w-3 h-3 inline mr-1" />
               {L.pickupTime}
@@ -337,11 +362,11 @@ export function InlineBookingCard({
               <input
                 type="time"
                 value={time}
-                onChange={(e) => setTime(e.target.value)}
+                onChange={(e) => pickTime(e.target.value)}
                 className="w-[80px] px-2.5 py-2 rounded-lg bg-white/[0.04] border border-white/[0.08] text-white text-xs outline-none focus:border-white/25 [color-scheme:dark]"
               />
             </div>
-          </div>
+          </div>}
           <div>
             <label className="block text-[13px] text-white/55 mb-1.5 font-medium">
               <Users className="w-3 h-3 inline mr-1" />
@@ -349,10 +374,10 @@ export function InlineBookingCard({
             </label>
             <select
               value={pax}
-              onChange={(e) => setPax(Number(e.target.value))}
+              onChange={(e) => { setPax(Number(e.target.value)); setShowPayment(false); }}
               className="w-full px-2.5 py-2 rounded-lg bg-white/[0.04] border border-white/[0.08] text-white text-xs outline-none focus:border-white/25 [color-scheme:dark]"
             >
-              {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
+              {Array.from({ length: Math.max(12, pax) }, (_, i) => i + 1).map((n) => (
                 <option key={n} value={n}>{n} {L.paxUnit}</option>
               ))}
             </select>
@@ -362,7 +387,7 @@ export function InlineBookingCard({
 
       {/* batch 9 (B9-11/12/13): 추가 입력 필드 — 공항 픽업 (캐리어/편명/터미널) */}
       {/* batch 9 (B9-21): 터미널 옵션 공항별 분기. PUS/CJU 는 단일 터미널 → 편명 single-column. */}
-      {selected && showAirport && (
+      {selected && !overStaria && showAirport && (
         <div className="space-y-3 mb-4 pt-3 border-t border-white/[0.06]">
           {/* 터미널 + 편명 */}
           <div className={terminalOptions.length > 0 ? 'grid grid-cols-2 gap-2.5' : ''}>
@@ -410,12 +435,15 @@ export function InlineBookingCard({
                 </div>
               ))}
             </div>
+            {needsSprinterForLuggage(bags) && (
+              <p role="status" className="mt-2 text-[13px] leading-relaxed text-amber-200">{luggageAdvice({ lang, total: bags, vehicle: 'staria_9' })}</p>
+            )}
           </div>
         </div>
       )}
 
       {/* batch 9 (B9-12/13): 추가 입력 필드 — 차터 (픽업 위치 + 기사 언어) */}
-      {selected && showCharter && (
+      {selected && !overStaria && showCharter && (
         <div className="space-y-3 mb-4 pt-3 border-t border-white/[0.06]">
           <div>
             <label className="block text-[13px] text-white/55 mb-1.5 font-medium">{L.pickupLocation}</label>
@@ -438,8 +466,15 @@ export function InlineBookingCard({
         </div>
       )}
 
+      {overStaria && (
+        <p role="status" data-testid="inline-sprinter-note" className="mb-4 text-[13px] leading-relaxed text-amber-200">
+          {sprinterNote.text}{' '}
+          <Link to={`/charter?pax=${pax}`} className="font-semibold underline">{sprinterNote.link}</Link>
+        </p>
+      )}
+
       {/* Action: show "Proceed" button until clicked, then mount payment route gate */}
-      {selected && !showPayment && (
+      {selected && !showPayment && !overStaria && (
         <button
           type="button"
           onClick={() => { setShowPayment(true); }}
@@ -465,7 +500,7 @@ export function InlineBookingCard({
 
       {/* 결제 진행 — paypal.me QR 단일 흐름 (PayPalBookingButton wrapper). 위치 게이트
           / Braintree↔QR 토글 모두 제거 (5/6 Braintree LIVE 한국 미가입 확정 후). */}
-      {selected && showPayment && (
+      {selected && showPayment && !overStaria && (
         <div className="mt-2 flex flex-col gap-2">
           <Suspense
             fallback={
@@ -480,14 +515,18 @@ export function InlineBookingCard({
               passengers={pax}
               dateStart={date}
               dateEnd={date}
-              priceKRW={selected.priceKRW}
+              priceKRW={priceOf(selected)}
+              pickupTime={timed ? rateTime : undefined}
+              vehicle={timed ? 'staria_9' : undefined}
+              vehicleType={timed ? 'staria_9' : undefined}
+              disabled={!canProceed}
               expectedUSD={selected.expectedUSD}
               lang={lang}
               pickupLocation={pickupAddress || selected.label}
               memo={(() => {
                 // batch 9 (B9-11/12/13): memo 에 추가 입력 정보 통합 — 운영자 어드민에서
                 // 한 줄로 모든 정보 확인 가능. extraFields 미설정 시 기존 동작과 동일.
-                const lines = [`Inline booking from plan ${planId || ''} — ${title}`, `Time: ${time}`];
+                const lines = [`Inline booking from plan ${planId || ''} — ${title}`, `Time: ${timed ? rateTime : time}`];
                 if (showAirport) {
                   if (terminal) lines.push(`Terminal: ${terminal}`);
                   if (flightNumber) lines.push(`Flight: ${flightNumber}`);

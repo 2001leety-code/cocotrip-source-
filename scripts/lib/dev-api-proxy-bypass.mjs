@@ -2,7 +2,7 @@
 // Local usage contract: onboarding-coupons and admin-promo-config return 404, not proxy through.
 // Read-only GET /api/promo-config still proxies (every local page reads it).
 // Returning false is Vite's documented local 404 path, before proxy.web().
-const BLOCKED_API = /^\/api\/(admin-coupon-fix|admin-issue-onboarding-coupons|admin-promo-config|onboarding-coupons)(?![a-z0-9-])/i;
+const BLOCKED_API = /^\/api\/(admin-coupon-fix|admin-issue-onboarding-coupons|admin-promo-config|charter-plan-perk|onboarding-coupons)(?![a-z0-9-])/i;
 
 export function devApiProxyBypass(req) {
   const raw = String(req.url || '');

@@ -9,11 +9,12 @@ import { useSameDayDispatch } from './useSameDayDispatch';
 import { TourReceipt } from './TourReceipt';
 import { TransferReceipt } from './TransferReceipt';
 import { MultiDayReceipt } from './MultiDayReceipt';
-import { resolveProductType } from './resolveProductType';
-import { getWizardI18n } from './wizard-i18n';
-import { charterAddonLabel, withDerivedNight } from '@/lib/charterExtras';
+import { resolveProductType, tourHourlyPay } from './resolveProductType';
+import { getWizardI18n, STOPS_QUOTE_NOTE } from './wizard-i18n';
+import { MAX_CHARTER_DAYS, charterAddonLabel, charterTripDays, withDerivedNight } from '@/lib/charterExtras';
 import { getCutoffHours } from '@/lib/bookingCutoff';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
+import { hasStops, routeCoordsFromState } from '@/lib/charterRouteKm';
 
 interface Props {
   quote: QuoteBreakdown | null;
@@ -44,6 +45,14 @@ function includeExcludeLabel(key: string, language: string): string {
   return INCLUDE_EXCLUDE_LABELS[key][language];
 }
 
+// 30일을 넘는 차터 — 온라인으로는 값을 내지 않는다(MAX_CHARTER_DAYS).
+const LONG_TRIP_NOTE = {
+  ko: '30일이 넘는 일정은 WhatsApp으로 맞춤 견적을 보내 드려요.',
+  en: 'For trips longer than 30 days, we will send you a custom quote on WhatsApp.',
+  ja: '30日を超えるご旅程は、WhatsAppで個別にお見積もりをお送りします。',
+  zh: '超过30天的行程，我们会通过WhatsApp为您单独报价。',
+};
+
 export function Step6Quote({ quote, state, routeKm, language = 'en' }: Props) {
   const i18n = getWizardI18n(language);
   const sameDayNotice = useSameDayDispatch(state?.startDate, language);
@@ -60,10 +69,11 @@ export function Step6Quote({ quote, state, routeKm, language = 'en' }: Props) {
 
   // 자유입력 + 매트릭스 미매칭 — 별도견적 안내로 분기
   if (quote.needsCustomQuote) {
+    const stopsQuote = (state?.service === 'transfer' || state?.service === 'multi_day') && !routeKm && hasStops(state);
     return (
       <div className="charter-funnel-quote-document rounded-xl p-4 sm:rounded-2xl sm:p-7 border border-amber-500/40 bg-amber-500/10 text-center">
         <p className="text-lg text-amber-100 font-bold mb-3">{i18n.customQuoteTitle}</p>
-        <p className="charter-funnel-body text-sm text-white/70 mb-4 leading-relaxed">{i18n.customQuoteBody}</p>
+        <p className="charter-funnel-body text-sm text-white/70 mb-4 leading-relaxed">{state?.service === 'multi_day' && charterTripDays(state) > MAX_CHARTER_DAYS ? LONG_TRIP_NOTE[language] : stopsQuote ? STOPS_QUOTE_NOTE[language] : i18n.customQuoteBody}</p>
         <p className="charter-funnel-note text-xs text-white/55">{i18n.customQuoteSub}</p>
       </div>
     );
@@ -81,11 +91,10 @@ export function Step6Quote({ quote, state, routeKm, language = 'en' }: Props) {
   const useFormulaRows = !!r && r.baseFeeKRW != null && r.distanceFeeKRW != null && !r.isPackage;
   const km = quote.distanceKm ?? 0;
 
-  // 투어 시간제 영수증 (2026-06-02, VITE_FEATURE_TOUR_HOURLY): day_tour + custom 목적지(km>0) +
-  // staria/sprinter. 플래그 OFF 기본 = 기존 견적 유지(prod 무영향). 권역(묶음, km 없음)은 미적용(별도 정책).
-  const tourHourlyOn = import.meta.env.VITE_FEATURE_TOUR_HOURLY === 'true';
+  // 투어 시간제 영수증 (2026-06-02, VITE_FEATURE_TOUR_HOURLY): 결제가 시간제 투어(tour_hourly)인 여정에만 — 9인승도 (2026-12-24).
+  // 직접 넣은 출발지는 시간제 결제가 아니라 견적 금액 그대로 받으므로 아래 견적을 보여 준다. 권역(묶음)도 미적용.
   const tourVehicle = state?.vehicle;
-  if (tourHourlyOn && quote.mode === 'day_tour' && km > 0 && (tourVehicle === 'staria' || tourVehicle === 'sprinter')) {
+  if (tourVehicle && state && tourHourlyPay(state)) {
     return <TourReceipt km={km} vehicle={tourVehicle} options={withDerivedNight(state?.options, state?.pickupTime)} language={language} />;
   }
 
@@ -104,7 +113,7 @@ export function Step6Quote({ quote, state, routeKm, language = 'en' }: Props) {
   if (state) {
     const tf = resolveProductType(state, { routeKm });
     if (tf.productType === 'charter_transfer' && tf.payable && tf.originKey && tf.destKey) {
-      return <TransferReceipt originKey={tf.originKey} destKey={tf.destKey} tripType={tf.tripType ?? 'oneway'} vehicle={tourVehicle ?? 'staria'} routeKm={routeKm} options={withDerivedNight(state.options, state.pickupTime)} sameDayNotice={sameDayNotice} language={language} />;
+      return <TransferReceipt originKey={tf.originKey} destKey={tf.destKey} tripType={tf.tripType ?? 'oneway'} vehicle={tourVehicle ?? 'staria'} routeKm={routeKm} routeEnds={routeCoordsFromState(state)} options={withDerivedNight(state.options, state.pickupTime)} sameDayNotice={sameDayNotice} language={language} />;
     }
   }
 
@@ -224,7 +233,7 @@ export function Step6Quote({ quote, state, routeKm, language = 'en' }: Props) {
 
       {quote.distanceKm && (
         <p className="text-xs text-white/55">
-          {i18n.onewayLabel}: {quote.distanceKm}km · ~{quote.durationHours}h · source: {quote.source}
+          {i18n.onewayLabel}: {quote.distanceKm}km{quote.durationHours ? ` · ~${quote.durationHours}h` : ''} · source: {quote.source}
         </p>
       )}
 

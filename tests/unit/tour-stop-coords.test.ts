@@ -1,11 +1,11 @@
 // 투어 stop 좌표 데이터 무결성 (2026-07-20).
-// 9개 정적 투어의 stop 좌표가 온전한지 — 한국 안, 인접 stop 과 합리적 거리, 채움률.
+// 8개 정적 투어의 stop 좌표가 온전한지 — 한국 안, 인접 stop 과 합리적 거리, 채움률.
 import { describe, it, expect } from 'vitest';
 import { TOURS } from '@/data/tours';
 
 const STATIC_IDS = [
   'tour-seoul-city', 'tour-seoul-night', 'tour-danyang', 'tour-ganghwa', 'tour-dmz',
-  'tour-nami-chuncheon', 'tour-gyeongju', 'tour-busan-day', 'tour-multicity-3d',
+  'tour-nami-chuncheon', 'tour-gyeongju', 'tour-busan-day',
 ];
 
 function haversineKm(aLat: number, aLng: number, bLat: number, bLng: number): number {
@@ -18,8 +18,8 @@ function haversineKm(aLat: number, aLng: number, bLat: number, bLng: number): nu
 describe('정적 투어 stop 좌표', () => {
   const staticTours = STATIC_IDS.map((id) => TOURS.find((t) => t.id === id)).filter(Boolean);
 
-  it('9개 정적 투어를 전부 찾는다', () => {
-    expect(staticTours.length).toBe(9);
+  it('8개 정적 투어를 전부 찾는다', () => {
+    expect(staticTours.length).toBe(8);
   });
 
   it('모든 stop 이 좌표를 갖는다 (지도 완전 커버)', () => {
@@ -44,12 +44,11 @@ describe('정적 투어 stop 좌표', () => {
   });
 
   it('단일 도시 투어는 인접 stop 이 25km 이내다 (엉뚱한 좌표 탐지)', () => {
-    // 멀티시티는 도시 간 이동이 있어 제외. 나머지는 도심/근교라 인접 stop 이 붙어 있어야 한다.
+    // 도심/근교 투어라 인접 stop 이 붙어 있어야 한다.
     // (가평→춘천 27.7km 같은 실제 장거리 구간이 있는 nami 투어는 상한을 넉넉히 둔다.)
     const LIMIT: Record<string, number> = { 'tour-nami-chuncheon': 30 };
     const flags: string[] = [];
     for (const t of staticTours) {
-      if (t!.id === 'tour-multicity-3d') continue;
       const limit = LIMIT[t!.id] || 25;
       const stops = (t!.stops || []).filter((s) => s.lat != null && s.lng != null);
       for (let i = 1; i < stops.length; i++) {

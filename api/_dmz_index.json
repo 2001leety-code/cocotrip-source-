@@ -156,7 +156,7 @@
     },
     "hours": "09:00-17:00",
     "entry_fee": {
-      "adult_krw": 3000,
+      "adult_krw": 0,
       "note": {
         "en": "No advance booking needed. Accessible by public transport.",
         "ja": "事前予約不要。公共交通機関でアクセス可能。",
@@ -166,10 +166,10 @@
     },
     "reservation_required": false,
     "foreigner_tips": {
-      "en": "Easier to visit than Dora Observatory — no tour required, just pay entry. North Korean villages visible on clear days.",
-      "ja": "都羅展望台より簡単に訪問可能 — ツアー不要、入場料を支払うだけ。晴れた日は北朝鮮の村が見える。",
-      "zh": "比都罗山观景台更容易参观——无需报团，只需买票入场。晴天可看到朝鲜村庄。",
-      "ko": "도라전망대보다 방문 쉬움 — 투어 불필요, 입장료만. 맑은 날 북한 마을 보임."
+      "en": "Easier to visit than Dora Observatory — no tour required, free entry (closed Mondays). North Korean villages visible on clear days.",
+      "ja": "都羅展望台より簡単に訪問可能 — ツアー不要、入場無料（月曜休館）。晴れた日は北朝鮮の村が見える。",
+      "zh": "比都罗山观景台更容易参观——无需报团，免费入场（周一闭馆）。晴天可看到朝鲜村庄。",
+      "ko": "도라전망대보다 방문 쉬움 — 투어 불필요, 입장 무료(월요일 휴관). 맑은 날 북한 마을 보임."
     },
     "tags": ["dmz", "historical", "north_korea_view", "no_reservation", "foreigner_popular"],
     "duration_min": 60,
@@ -179,8 +179,8 @@
       "zh": "从合井/新村乘坐2200路公交到临津阁，再换乘当地公交约20分钟",
       "ko": "합정/신촌에서 2200번 버스 → 임진각 하차, 이후 현지 버스 약 20분"
     },
-    "last_verified": "2026-05",
-    "lat": 37.8439,
-    "lng": 126.7162
+    "last_verified": "2026-12",
+    "lat": 37.7731,
+    "lng": 126.6772
   }
 ]

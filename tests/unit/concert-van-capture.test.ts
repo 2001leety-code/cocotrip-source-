@@ -71,7 +71,8 @@ beforeEach(() => {
 
 afterEach(() => { vi.useRealTimers(); });
 
-const expectedDoc = (code: VanCode) => ({ ...vanBooking(code), paxCount: 4, amountUSD: '74.00', amountKRW: 100_000 });
+// refundStartTime: free cancellation counts from the show start (return) or the hotel pickup (round trip) — first answer and retry alike.
+const expectedDoc = (code: VanCode) => ({ ...vanBooking(code), paxCount: 4, amountUSD: '74.00', amountKRW: 100_000, refundStartTime: code === RETURN ? '18:00' : '14:30' });
 
 describe.each([RETURN, ROUND] as const)('%s', (code) => {
   it('booking document = snapshot, not the capture request', async () => {
@@ -361,7 +362,8 @@ describe('orders made before the deploy', () => {
     provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '96.00') } });
     expect((await call({ ...LIES, vehicleType: 'staria', dropoffLocation: 'Hotel', airport: null, itineraryData: null })).status).toBe(200);
     const doc = db.rows.get(`bookings/${ORDER}`)!;
-    expect(doc).toMatchObject({ productType: 'kpop_shuttle_roundtrip', amountUSD: '96.00', amountKRW: 130_000, tourDate: '2027-01-02', paxCount: 2, pickupLocation: 'Wrong place', tourTime: '03:00' });
+    expect(doc).toMatchObject({ productType: 'kpop_shuttle_roundtrip', amountUSD: '96.00', amountKRW: 130_000, tourDate: '2027-01-02', paxCount: 2, pickupLocation: 'Wrong place' });
+    expect(doc.tourTime, 'the refund clock never comes from the request (no screen of ours sends it)').toBe('');
     expect(doc).not.toHaveProperty('concertVan');
     expect(doc).not.toHaveProperty('pickupTime');
   });

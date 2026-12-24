@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, lazy, Suspense, useSyncExternalStore, useId } from 'react';
+import { SUPPORT_HOURS_SHORT } from '@/lib/supportHours';
 import { customerThemeClass, isHomeChromePath } from '@/lib/customerNight';
 import { HOME_V3 } from '@/lib/homeV3Flag';
 import { Menu, X, MessageCircle, Globe, ChevronDown, ChevronRight, User, FileText, Headphones, Map, Package, LogOut, LogIn, Check, Search, ShieldCheck, Gift, Heart, Clock } from 'lucide-react';
@@ -326,10 +327,10 @@ export function Header({ language, t, onLanguageChange }: HeaderProps) {
         <div className="flex items-center h-14 md:h-16 gap-2">
 
           {/* ═══ Left: Logo ═══ */}
-          {/* The mark carries the brand gradient (logo identity). The wordmark is
-              set in ink — gradient text is out of the system everywhere else. */}
+          {/* The flower turns very slowly (.brand-bloom, still under reduced motion).
+              The wordmark stays put, set in ink. */}
           <Link to="/" className="flex min-h-[44px] items-center gap-2 shrink-0 rounded-ec-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ec-brand">
-            <img {...RESPONSIVE_BRAND_MARK} alt="" aria-hidden width={32} height={32} className="h-8 w-8 rounded-ec-md" />
+            <img {...RESPONSIVE_BRAND_MARK} alt="" aria-hidden width={32} height={32} className="brand-bloom h-8 w-8" />
             <span className="text-[19px] md:text-[20px] font-bold tracking-[-0.025em] text-ec-ink">
               CocoTrip
             </span>
@@ -732,7 +733,7 @@ export function Header({ language, t, onLanguageChange }: HeaderProps) {
                 <Headphones className="w-[18px] h-[18px]" aria-hidden />
                 <span className="text-[15px] font-medium">{t.nav.liveSupport || '1:1 Support'}</span>
                 <span className="ml-auto text-[12px] font-semibold text-ec-success">
-                  {({ en: 'Weekdays 10am–6pm', ko: '평일 10~18시', ja: '平日10~18時', zh: '工作日10-18点' } as Record<Language, string>)[language]}
+                  {SUPPORT_HOURS_SHORT[language]}
                 </span>
               </a>
               <a

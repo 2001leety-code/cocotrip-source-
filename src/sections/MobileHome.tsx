@@ -17,6 +17,7 @@ import type { Translations } from '@/i18n';
 import { ExampleItinerariesSection } from './ExampleItinerariesSection';
 import { formatAiPlannerUsd } from '@/lib/aiPlannerPrice';
 import { CONCERT_VAN_ON } from '@/lib/concertVanFlag';
+import { tripTitleForGuest } from '../../api/_shared/diet-dishes.js';
 
 interface MobileHomeProps {
   t: Translations;
@@ -64,7 +65,7 @@ export function MobileHome({ t: _t }: MobileHomeProps) {
         snap.forEach((d) => {
           const data = d.data(); const sd = data.input?.startDate; if (!sd) return;
           const diff = Math.ceil((new Date(sd).getTime() - now) / 86400000);
-          if (diff >= 0 && (!nearest || diff < nearest.dday)) nearest = { title: data.itinerary?.tour_title || 'Korea Trip', dday: diff, date: sd };
+          if (diff >= 0 && (!nearest || diff < nearest.dday)) nearest = { title: tripTitleForGuest(data, data.input?.language) || 'Korea Trip', dday: diff, date: sd };
         });
         setNextTrip(nearest);
       } catch { /* silent */ }

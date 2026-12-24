@@ -128,18 +128,18 @@ export default function ConversionFunnel() {
 
       {error?.kind === 'query_failed' && (
         <div className="bg-red-500/10 border border-red-500/30 text-red-300 text-sm px-3 py-2 rounded-lg" role="alert">
-          ⚠ PostHog 조회 실패: {error.message}
+          PostHog 조회 실패: {error.message}
         </div>
       )}
 
       {error?.kind === 'invalid' && (
         <div className="bg-red-500/10 border border-red-500/30 text-red-300 text-sm px-3 py-2 rounded-lg" role="alert">
-          ⚠ 퍼널 데이터가 순서·단조성 검증에 실패해 표시를 보류했습니다: {error.message}
+          퍼널 데이터가 순서·단조성 검증에 실패해 표시를 보류했습니다: {error.message}
         </div>
       )}
 
       {data && steps.length === 0 && !loading && (
-        <div className="bg-[#12131C] border border-gray-800 rounded-xl p-4 text-xs text-gray-500" role="status">
+        <div className="bg-[#181b22] border border-white/[0.08] rounded-xl p-4 text-xs text-slate-400" role="status">
           표시할 퍼널 단계가 없습니다.
         </div>
       )}
@@ -147,7 +147,7 @@ export default function ConversionFunnel() {
       {data && steps.length > 0 && (
         <>
           <div className="flex flex-wrap justify-between items-center gap-3">
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-gray-500">
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400">
               <span className="flex items-center gap-1">
                 <Clock className="w-3 h-3" />
                 조회 시각: {fmtDateTime(data.generatedAt)}
@@ -157,10 +157,9 @@ export default function ConversionFunnel() {
                 최근 이벤트:{' '}
                 {data.latestEventAt ? fmtDateTime(data.latestEventAt) : '선택한 기간 내 이벤트 없음'}
               </span>
-              <span className="text-gray-600">버전: {data.semanticsVersion}</span>
             </div>
-            <div className="bg-[#12131C] border border-gray-800 rounded-xl px-4 py-2 text-center">
-              <div className="text-xs text-gray-500">전체 전환율</div>
+            <div className="bg-[#181b22] border border-white/[0.08] rounded-xl px-4 py-2 text-center">
+              <div className="text-xs text-slate-400">전체 전환율</div>
               <div className="text-xl font-bold text-[#FBBF24]">{overallConversion}%</div>
             </div>
           </div>
@@ -168,27 +167,25 @@ export default function ConversionFunnel() {
           <div className="bg-emerald-500/5 border border-emerald-500/20 rounded-xl p-3 flex items-start gap-2">
             <Info className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
             <p className="text-xs text-gray-400">
-              같은 사람이 wizard_seen → preview_success → payment_started → payment_completed →
-              planner_complete 순서로 실제 도달한 단계만 집니다(AI 플래너 결제만, 순서를 건너뛰면 제외).
+              같은 사람이 위에서 아래 순서로 실제 도착한 단계만 셉니다. AI 플래너 결제만 세고, 순서를 건너뛰면 뺍니다.
             </p>
           </div>
 
-          <div className="bg-[#12131C] border border-gray-800 rounded-2xl p-6 shadow-xl">
+          <div className="bg-[#181b22] border border-white/[0.08] rounded-2xl p-6">
             <div className="max-w-2xl mx-auto space-y-0">
               {steps.map((step, idx) => {
                 const widthPct = Math.max((step.count / maxCount) * 100, 25);
                 const prevC = idx > 0 ? steps[idx - 1].count : step.count;
-                const convRate = idx > 0 && prevC > 0 ? ((step.count / prevC) * 100).toFixed(1) : '100';
-                const dropRate = idx > 0 ? (100 - parseFloat(convRate)).toFixed(1) : '0';
+                const convRate = prevC > 0 ? ((step.count / prevC) * 100).toFixed(1) : null;
                 const isWorstDrop = idx === worstDropIdx && idx > 0;
 
                 return (
                   <div key={step.id}>
                     {idx > 0 && (
                       <div className="flex items-center justify-center gap-2 py-2">
-                        <ArrowDown className={`w-4 h-4 ${isWorstDrop ? 'text-red-400' : 'text-gray-600'}`} />
-                        <span className={`text-xs font-medium ${isWorstDrop ? 'text-red-400' : 'text-gray-500'}`}>
-                          전환 {convRate}% | 이탈 {dropRate}%
+                        <ArrowDown className={`w-4 h-4 ${isWorstDrop ? 'text-red-400' : 'text-slate-400'}`} />
+                        <span className={`text-xs font-medium ${isWorstDrop ? 'text-red-400' : 'text-slate-400'}`}>
+                          {convRate === null ? '앞 단계가 0건이라 비율 없음' : `전환 ${convRate}% | 이탈 ${(100 - parseFloat(convRate)).toFixed(1)}%`}
                         </span>
                         {isWorstDrop && <AlertTriangle className="w-3.5 h-3.5 text-red-400" />}
                       </div>
@@ -242,7 +239,7 @@ export default function ConversionFunnel() {
               <div>
                 <h3 className="text-sm font-bold text-emerald-400 mb-1">데이터 소스</h3>
                 <p className="text-xs text-gray-400">
-                  PostHog 이벤트 기반 (최근 {data.days}일). Firestore 예약 총량은 이 퍼널에 섞지 않습니다.
+                  홈페이지 방문 기록(PostHog)으로 최근 {data.days}일을 셉니다. 전체 예약 수와는 다릅니다.
                 </p>
               </div>
             </div>

@@ -11,6 +11,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { resolveProductType } from '../../src/components/charter/resolveProductType';
+import { calculateQuote } from '../../src/hooks/useQuoteCalculator';
 import type { WizardState } from '../../src/components/charter/types';
 import { calcMultiDayCharterKrw as beMultiday, lookupMatrixKm } from '../../api/_shared/charter-multiday-price.js';
 import { charterExtrasKrw as beExtras } from '../../api/_shared/charter-extras.js';
@@ -80,9 +81,23 @@ describe('resolveProductType — VITE_FEATURE_MULTIDAY_CHECKOUT ON', () => {
     expect(r.priceKRW).toBe(core + extras.totalKRW);
 
     const rGuide = resolveProductType(multidayState({ vehicle: 'sprinter', options: { licensedGuide: true } }));
-    const extrasGuide = beExtras(SPEC, core, { vehicle: 'sprinter', options: { licensedGuide: true } });
-    expect(extrasGuide.addonsKRW).toBe(300_000); // 가이드 고름
+    const extrasGuide = beExtras(SPEC, core, { vehicle: 'sprinter', guideDays: 3, options: { licensedGuide: true } });
+    expect(extrasGuide.addonsKRW).toBe(900_000); // 가이드 고름 — 하루 300,000원 × 3일 (2026-12-23)
     expect(rGuide.priceKRW).toBe(core + extrasGuide.totalKRW);
+  });
+
+  it('30일까지만 온라인 값 — 단계 화면·결제 화면·서버가 같은 값, 31일부터는 둘 다 맞춤 견적', () => {
+    vi.stubEnv('VITE_FEATURE_MULTIDAY_CHECKOUT', 'true');
+    const km = lookupMatrixKm(SPEC, 'ICN', 'BUSAN')!;
+    const month = multidayState({ vehicle: 'staria_9', endDate: '2026-07-30', options: { licensedGuide: true } });
+    const core = beMultiday(SPEC, { vehicle: 'staria_9', km, durationDays: 30 })!;
+    const charged = core + beExtras(SPEC, core, { guideDays: 30, options: { licensedGuide: true } }).totalKRW;
+    expect(resolveProductType(month)).toMatchObject({ payable: true, durationDays: 30, priceKRW: charged });
+    expect(calculateQuote(month)).toMatchObject({ needsCustomQuote: false, subtotalKRW: charged });
+
+    const longer = { ...month, endDate: '2026-07-31' };
+    expect(resolveProductType(longer)).toMatchObject({ payable: false, priceKRW: null });
+    expect(calculateQuote(longer)).toMatchObject({ needsCustomQuote: true, subtotalKRW: 0 });
   });
 
   it('bus/vip → 결제 불가 (inquiry-only, fall-through)', () => {
@@ -124,9 +139,9 @@ describe('resolveProductType — VITE_FEATURE_MULTIDAY_CHECKOUT ON', () => {
 });
 
 describe('resolveProductType — 투어 시간제 (VITE_FEATURE_TOUR_HOURLY)', () => {
-  // 매트릭스 해석 가능한 day_tour 목적지 (SEL_METRO→GANGNEUNG, 강릉 당일투어)
+  // 카드가 없는 매트릭스 목적지 (SEL_METRO→ANDONG). 카드가 있는 곳은 day-tour-cards-20261224.test.ts 가 본다.
   const tourState = (over: Partial<WizardState> = {}): WizardState => base({
-    service: 'day_tour', origin: 'SEL_METRO', destinationKey: 'GANGNEUNG', ...over,
+    service: 'day_tour', origin: 'SEL_METRO', destinationKey: 'ANDONG', ...over,
   });
 
   it('플래그 OFF: 비패키지 day_tour → 패키지 미선택 (payable=false, 현행 byte-identical)', () => {
@@ -135,9 +150,9 @@ describe('resolveProductType — 투어 시간제 (VITE_FEATURE_TOUR_HOURLY)', (
     expect(r.productType).toBeNull();
   });
 
-  it('플래그 ON + 매트릭스 목적지(SEL_METRO→GANGNEUNG) + staria → tour_hourly, 가격 == 백엔드', () => {
+  it('플래그 ON + 매트릭스 목적지(SEL_METRO→ANDONG) + staria → tour_hourly, 가격 == 백엔드', () => {
     vi.stubEnv('VITE_FEATURE_TOUR_HOURLY', 'true');
-    const km = lookupMatrixKm(SPEC, 'SEL_METRO', 'GANGNEUNG')!;
+    const km = lookupMatrixKm(SPEC, 'SEL_METRO', 'ANDONG')!;
     expect(km).toBeGreaterThan(0);
     const r = resolveProductType(tourState());
     expect(r.productType).toBe('tour_hourly');
@@ -145,7 +160,7 @@ describe('resolveProductType — 투어 시간제 (VITE_FEATURE_TOUR_HOURLY)', (
     // 백엔드 pure 함수엔 캡틴프리미엄을 명시 전달(프론트 resolveProductType 는 내부 lookup). 둘 다 33,000 → 동일.
     expect(r.priceKRW).toBe(beTourQuote({ km, vehicle: 'staria', captainPremiumKrw: SPEC.vehicles.staria.captain_premium_krw })!.total);
     expect(r.originKey).toBe('SEL_METRO');
-    expect(r.destKey).toBe('GANGNEUNG');
+    expect(r.destKey).toBe('ANDONG');
   });
 
   it('플래그 ON + 패키지(dmz) → 기존 charter_dmz 유지 (tour_hourly 아님)', () => {

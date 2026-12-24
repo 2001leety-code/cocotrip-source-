@@ -4,6 +4,7 @@
 //   "Continue where you left off? You filled out: 2 pax" 창이 떴다. AI 플래너(WizardForm/snapshotContent.ts)와
 //   같은 생각으로 "처음 값과 실제로 다른 것"이 있을 때만 저장하고 창을 띄운다.
 //   필드 목록을 적어 두지 않고 처음 값과 비교한다 — 위저드에 칸이 늘어도 여기를 고칠 필요가 없다.
+import { dayTourSplit } from './destinationOrigins';
 import { INITIAL_WIZARD_STATE } from './types';
 import type { WizardState } from './types';
 import { deriveNightFromPickup } from '@/lib/charterExtras';
@@ -30,7 +31,7 @@ function withoutGuestDetails(state: WizardState): WizardState {
 }
 
 /** 저장본의 values. stopsRemoved = 경유지를 뺐는데 손님이 아직 3단계에서 다시 보지 않았다 → 다시 넣으라고 알린다. */
-export interface CharterSnapshotValues { state: WizardState; manualKm: number | null; stopsRemoved?: boolean }
+export interface CharterSnapshotValues { state: WizardState; stopsRemoved?: boolean }
 
 const TYPED_ORIGIN = ['originCustom', 'originLat', 'originLng', 'originAddress', 'originName', 'originCategory'] as const;
 const TYPED_DEST = ['destinationCustom', 'destLat', 'destLng', 'destAddress', 'destName', 'destCategory'] as const;
@@ -39,9 +40,9 @@ const TYPED_DEST = ['destinationCustom', 'destLat', 'destLng', 'destAddress', 'd
  * 저장본에 남길 것. 옛 저장본을 읽을 때도 쓴다.
  *   손님이 주소로 찾은 출발·도착지와 경유지는 집·호텔 주소라 손님 정보다 → 이름·주소·좌표를 함께 뺀다. 공항·권역 카드로 고른 곳은 남긴다.
  *   뺀 곳은 다시 골라야 하므로 이어 갈 단계를 그 앞으로 당긴다(출발지 1, 도착지·경유지 3). 당기지 않으면 출발지 없이,
- *   또는 경유지가 빠진 값으로 결제까지 간다. 손으로 넣은 거리도 그 두 곳 사이의 거리라 같이 버린다.
+ *   또는 경유지가 빠진 값으로 결제까지 간다.
  */
-export function charterDraft(state: WizardState, manualKm: number | null, step: number, stopsRemoved = false): CharterSnapshotValues & { step: number } {
+export function charterDraft(state: WizardState, step: number, stopsRemoved = false): CharterSnapshotValues & { step: number } {
   const kept = withoutGuestDetails(state);
   const filled = (k: keyof WizardState) => kept[k] === 0 || !!kept[k];
   const typedOrigin = kept.origin === 'CUSTOM' || TYPED_ORIGIN.some(filled);
@@ -58,14 +59,22 @@ export function charterDraft(state: WizardState, manualKm: number | null, step: 
   delete kept.startTime; // 남겨 두면 손님이 시각을 지워도 '적었다'고 본다
   // 옛 저장본의 직접 적은 숙소: 글은 손님 정보라 빠지고 화면에 그 단추도 없다 → 고르지 않은 것으로 두어 5단계에서 다시 묻는다.
   if (kept.lodgingLocation === 'custom') delete kept.lodgingLocation;
-  if (typedDest) delete kept.destinationKey;
+  // 저장한 뒤 나뉜 투어 카드(2026-12-24) → 3단계에서 지금 카드로 다시 고른다. 그대로 이어 가면 옛 카드로 결제까지 간다.
+  const goneCard = kept.service === 'day_tour' && dayTourSplit(kept.destinationKey, kept.origin);
+  if (typedDest || goneCard) delete kept.destinationKey;
   for (const k of [...TYPED_ORIGIN, ...TYPED_DEST, 'destinationCustomMatched', 'waypoints'] as const) delete kept[k];
   return {
     state: kept,
-    manualKm: typedOrigin || typedDest ? null : manualKm,
     ...(askStops ? { stopsRemoved: true } : {}),
-    step: typedOrigin ? 1 : typedDest || askStops ? Math.min(step, 3) : step,
+    step: typedOrigin ? 1 : typedDest || askStops || goneCard ? Math.min(step, 3) : step,
   };
+}
+
+/** 손님이 누구이고 어디에 묵는지 알 수 있는 값이 있는가 — charterDraft 가 빼는 것과 같다. */
+export function hasGuestDetails(state: WizardState): boolean {
+  const now = state as unknown as Record<string, unknown>;
+  return state.origin === 'CUSTOM' || !isBlank(state.airport?.flightNumber)
+    || [...GUEST_DETAILS, ...TYPED_ORIGIN, ...TYPED_DEST, 'waypoints'].some((k) => !isBlank(now[k]));
 }
 
 /** 고르지 않은 것과 같은 값 — 비움·꺼짐·0, 그리고 그런 값만 든 객체/배열 ({ night: false }). */
@@ -87,11 +96,9 @@ function sameValue(a: unknown, b: unknown): boolean {
  */
 export function hasCharterChoices(
   state: WizardState | null | undefined,
-  manualKm: number | null | undefined,
   start: WizardState = INITIAL_WIZARD_STATE,
 ): boolean {
   if (!state) return false;
-  if (manualKm) return true;
   const now = state as unknown as Record<string, unknown>;
   const before = start as unknown as Record<string, unknown>;
   // 빈 칸은 고른 것이 아니다 — 칸이 몇 개 없던 옛 저장본({ paxCount: 2 }뿐)도 창 없이 넘어간다.

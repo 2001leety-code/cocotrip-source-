@@ -21,11 +21,14 @@ const refreshMarker = '/* Community customer night refresh */';
 const refreshStart = communityCss.indexOf(refreshMarker);
 const touchMarker = '/* Community moderation touch targets';
 const touchStart = communityCss.indexOf(touchMarker);
+const darkMarker = '/* Community moderation dark shell';
+const darkStart = communityCss.indexOf(darkMarker);
 const baseCss = communityCss.slice(0, editorialStart);
 const editorialCss = communityCss.slice(editorialStart, refreshStart >= 0 ? refreshStart : compatibilityStart).replace(/\n$/, '');
 const refreshCss = refreshStart >= 0 ? communityCss.slice(refreshStart, compatibilityStart) : '';
 const compatibilityCss = communityCss.slice(compatibilityStart, touchStart);
-const touchCss = communityCss.slice(touchStart);
+const touchCss = communityCss.slice(touchStart, darkStart);
+const darkCss = communityCss.slice(darkStart);
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 
 function filesUnder(directory: string): string[] {
@@ -114,6 +117,16 @@ describe('community CSS belongs to its lazy route module', () => {
       ],
       declarations: ['min-width:44px', 'min-height:44px'],
     }]);
+    expect(css.nodes.filter((node) => node.type === 'atrule')).toEqual([]);
+  });
+
+  it('keeps the dark admin shell last and scoped to the moderation page', () => {
+    expect(darkStart).toBeGreaterThan(touchStart);
+    const css = postcss.parse(darkCss);
+    const selectors: string[] = [];
+    css.walkRules((rule) => { selectors.push(...rule.selectors); });
+    expect(selectors.length).toBeGreaterThan(0);
+    expect(selectors.filter((selector) => !selector.startsWith('.community-moderation-app'))).toEqual([]);
     expect(css.nodes.filter((node) => node.type === 'atrule')).toEqual([]);
   });
 

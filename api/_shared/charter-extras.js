@@ -12,6 +12,7 @@
  * 계산 규칙 (useQuoteCalculator 의 기존 표시 로직과 동일):
  *   - 모든 차종(staria/staria_9/sprinter): licensedGuide 옵션 선택 시에만 english_guide_per_day 가산.
  *     (2026-12-07 운영자: 스프린터 가이드도 선택. 예전 sprinter 자동 guide_required 가산은 없앰.)
+ *     여러 날 차터(charter_multiday)는 하루 값 × 일수 — 가이드 값은 어디서나 "하루 300,000원"으로 안내한다.
  *   - airportPicket / childSeat: 선택 시 정액 가산.
  *   - night: 코어(차량 운임)만 × night_surcharge_percent% 반올림. 옵션(가이드·픽켓·카시트)은
  *     할증 없이 정액으로 총액에 한 번만 더한다 (2026-12-15 운영자 결정).
@@ -26,7 +27,10 @@ export function isCharterExtrasProduct(productType) {
     pt.startsWith('airport_') ||
     pt.startsWith('charter_seoul_') ||
     pt === 'charter_dmz' || pt === 'charter_gangwon' || pt === 'charter_ski' ||
-    pt === 'charter_gyeongju' || pt === 'charter_busan' ||
+    pt === 'charter_gyeongju' || pt === 'charter_busan' || pt === 'charter_nami_chuncheon' ||
+    pt === 'charter_danyang' || pt === 'charter_chuncheon' || pt === 'charter_sokcho' || pt === 'charter_gangneung' ||
+    pt === 'charter_yongpyong' || pt === 'charter_high1' || pt === 'charter_vivaldi' ||
+    pt === 'charter_gyeongju_seoul' || pt === 'charter_jeonju' ||
     pt === 'tour_hourly' || pt === 'charter_transfer' || pt === 'charter_multiday' ||
     pt === 'kpop_shuttle_oneway' || pt === 'kpop_shuttle_roundtrip'
   );
@@ -83,11 +87,17 @@ export function sanitizeCharterOptions(raw) {
   };
 }
 
+/** 가이드 값을 세는 날 수 — 여러 날 차터만 1~30일(차량 값과 같은 범위), 그 밖은 하루. */
+export function charterGuideDays(productType, durationDays) {
+  if (String(productType || '').replace(/-/g, '_') !== 'charter_multiday') return 1;
+  return Math.min(30, Math.max(1, Math.floor(Number(durationDays) || 1)));
+}
+
 /**
  * 옵션·야간할증 KRW 산출.
  * @param {object} SPEC     pricing_spec.json
  * @param {number} coreKrw  코어 상품가 (야간할증 기준액 = 이 값만, 옵션 제외)
- * @param {{vehicle?:string, options?:object}} input
+ * @param {{vehicle?:string, options?:object, guideDays?:number}} input  guideDays = charterGuideDays(상품, 일수)
  * @returns {{addons:Array<{key:string, amountKRW:number}>, addonsKRW:number, surchargeKRW:number, totalKRW:number}}
  */
 export function charterExtrasKrw(SPEC, coreKrw, input) {
@@ -101,7 +111,7 @@ export function charterExtrasKrw(SPEC, coreKrw, input) {
 
   const addons = [];
   if (opt.licensedGuide) {
-    addons.push({ key: 'licensed_guide', amountKRW: ec.english_guide_per_day || 300000 });
+    addons.push({ key: 'licensed_guide', amountKRW: (ec.english_guide_per_day || 300000) * ((input && input.guideDays) || 1) });
   }
   if (opt.airportPicket) addons.push({ key: 'airport_picket', amountKRW: ec.airport_picket_service || 20000 });
   if (opt.childSeat) addons.push({ key: 'child_seat', amountKRW: ec.child_seat_per_trip || 20000 });

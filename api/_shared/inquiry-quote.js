@@ -9,6 +9,8 @@ import { readFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { CHARTER_MAP, resolveKrwAmount } from './resolve-line-item.js';
+import { STARIA_GUEST_CAP } from '../../src/lib/passengerCap.js';
+import { planPax } from '../../src/lib/planPax.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PRODUCT_TYPE_BY_TOUR_KEY = Object.fromEntries(
@@ -76,28 +78,38 @@ export function planPrimaryTourKeys(plan) {
 export function detectPlanTourKey(plan, spec = loadInquiryPricingSpec()) {
   if (!spec || !spec.daily_tour_prices) return null;
   const allText = planDays(plan)
-    .flatMap((day) => (day && Array.isArray(day.stops) ? day.stops : []))
+    .flatMap((day) => day && Array.isArray(day.stops) ? day.stops : [])
     .map(stopSearchText)
     .join(' ')
     .toLowerCase();
-  if (!allText) return null;
+  if (!allText.trim()) return null;
 
   const allowedTourKeys = planPrimaryTourKeys(plan);
   const allowedSet = allowedTourKeys ? new Set(allowedTourKeys) : null;
-  const candidates = Object.entries(spec.daily_tour_prices)
+  // 곳마다 나눈 묶음(강원·스키·경주/전주)은 값이 하나가 아니다 → 묶음이 가장 비싼 후보면 견적을 내지 않는다(화면도 값 없이 보인다).
+  const groups = Object.entries(spec.plan_tour_groups || {})
+    .filter(([, group]) => group && Array.isArray(group.cards))
+    .map(([groupKey, group]) => [groupKey, {
+      keywords: group.keywords, severalPrices: true,
+      priceKRW: Math.max(...group.cards.map((card) => Number(spec.daily_tour_prices[card] && spec.daily_tour_prices[card].priceKRW) || 0)),
+    }]);
+  const matched = [...Object.entries(spec.daily_tour_prices), ...groups]
     .filter(([tourKey, entry]) => (
       tourKey !== 'comment'
       && entry
       && Array.isArray(entry.keywords)
-      && (!allowedSet || allowedSet.has(tourKey))
       && entry.keywords.some((keyword) => {
         const normalized = String(keyword || '').trim().toLowerCase();
         return normalized && allText.includes(normalized);
       })
-    ))
+    ));
+  // 다른 투어가 둘 넘게 걸리면(주 지역 밖의 곳도 센다) 어느 한 투어의 값도 이 일정의 값이 아니다 — 화면(detectCharterRecommendation)도 값을 비운다.
+  if (matched.length > 1) return null;
+  const candidates = matched
+    .filter(([tourKey]) => !allowedSet || allowedSet.has(tourKey))
     .sort(([, left], [, right]) => Number(right.priceKRW || 0) - Number(left.priceKRW || 0));
 
-  return candidates.length > 0 ? candidates[0][0] : null;
+  return candidates.length > 0 && !candidates[0][1].severalPrices ? candidates[0][0] : null;
 }
 
 export function resolveInquiryQuoteByTourKey(tourKey, spec = loadInquiryPricingSpec()) {
@@ -129,6 +141,8 @@ export function resolveInquiryQuoteByTourKey(tourKey, spec = loadInquiryPricingS
 
 export function resolvePlanInquiryQuote(plan, spec = loadInquiryPricingSpec()) {
   if (!spec) return { ok: false, code: 'PRICING_UNAVAILABLE' };
+  // 견적은 스타리아 한 대 값이다. 8명부터는 화면이 값을 보이지 않으므로, 전에 열어 둔 문의 창에서 와도 그 값을 적지 않는다.
+  if (planPax(plan && plan.input) > STARIA_GUEST_CAP) return { ok: false, code: 'PARTY_NEEDS_SPRINTER' };
   const tourKey = detectPlanTourKey(plan, spec);
   if (!tourKey) return { ok: false, code: 'NO_CHARTER_RECOMMENDATION' };
   return resolveInquiryQuoteByTourKey(tourKey, spec);
@@ -139,7 +153,7 @@ export function buildPlanInquiryContext(plan) {
   const input = plan && plan.input && typeof plan.input === 'object' ? plan.input : {};
   const rawPax = Number(input.adults || input.pax);
   const pax = Number.isFinite(rawPax) && rawPax >= 1 && rawPax <= 999
-    ? Math.floor(rawPax)
+    ? Math.min(999, planPax(input)) // 아이까지 센 전체 인원
     : null;
   // startDate is a single point value; no inclusive/exclusive date-range calculation occurs here.
   const startDate = String(input.startDate || '').trim().slice(0, 40) || null;

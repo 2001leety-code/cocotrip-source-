@@ -8,11 +8,15 @@ import {
   formatOwnerControllerPreflight,
   validateOwnerAndroidSourceContract,
   validateOwnerControllerConfig,
+  validateOwnerPushProperties,
 } from '../../scripts/owner-controller-preflight.lib.mjs';
 
 const roots: string[] = [];
 const FINGERPRINT = Array.from({ length: 32 }, (_, index) => (index + 1).toString(16).padStart(2, '0').toUpperCase()).join(':');
 const RELEASE_FINGERPRINT = 'BC:BA:58:77:80:DD:01:3A:BD:EE:C4:66:C5:19:43:F0:44:DB:9B:00:0B:7E:4E:D6:5B:39:74:6E:F4:C1:07:FE';
+// Made-up values in the real format; no Firebase project uses them.
+const PUSH = { firebaseAppId: '1:123456789012:android:0123456789abcdef012345', firebaseApiKey: `AIza${'x'.repeat(35)}`, firebaseProjectId: 'example-project', firebaseSenderId: '123456789012' };
+const PUSH_LINES = Object.entries(PUSH).map(([key, value]) => `\n${key}=${value}`).join('');
 const START_URL = '/admin/ai-center';
 const MANAGE_DATA_ACTIVITY = `<activity android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity" android:exported="false">
   <meta-data android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL" android:value="https://cocotripkr.com" />
@@ -106,7 +110,7 @@ function readyRoot() {
   write(root, 'android-owner/app/src/main/java/com/cocotrip/owner/OwnerLauncherActivity.java',
     'package com.cocotrip.owner;\npublic final class OwnerLauncherActivity extends com.google.androidbrowserhelper.trusted.LauncherActivity {}');
   write(root, 'android-owner/app/build/outputs/apk/release/app-release.apk', Uint8Array.from([0x50, 0x4b, 0x03, 0x04]));
-  write(root, 'android-owner/local.properties', 'storeFile=upload.jks\nkeyAlias=test');
+  write(root, 'android-owner/local.properties', `storeFile=upload.jks\nkeyAlias=test${PUSH_LINES}`);
   write(root, 'android-owner/upload.jks', Uint8Array.from([0xfe, 0xed, 0xfe, 0xed]));
   write(root, 'public/.well-known/assetlinks.json', JSON.stringify([{
     relation: ['delegate_permission/common.handle_all_urls'],
@@ -272,6 +276,18 @@ describe('Owner Controller 설정 정본', () => {
     const codes = result.findings.map((item) => item.code);
     expect(codes).toContain('ANDROID_SIGNING_STOREFILE_NOT_FOUND');
     expect(codes).toContain('RELEASE_APK_INVALID_FORMAT');
+  });
+
+  it('앱이 직접 알림을 받을 공개 설정값이 없거나 서로 다르면 배포 검사를 통과시키지 않는다', () => {
+    expect(validateOwnerPushProperties(PUSH)).toBe(true);
+    for (const bad of [undefined, {}, { ...PUSH, firebaseApiKey: '' }, { ...PUSH, firebaseSenderId: '999999999999' },
+      { ...PUSH, firebaseAppId: PUSH.firebaseAppId.replace('android', 'web') }, { ...PUSH, firebaseProjectId: 'Example Project' }]) {
+      expect(validateOwnerPushProperties(bad)).toBe(false);
+    }
+    const root = readyRoot();
+    write(root, 'android-owner/local.properties', 'storeFile=upload.jks\nkeyAlias=test');
+    const result = auditOwnerControllerReadiness({ root, config: readyConfig(), today: '2026-09-01', artifactVerifier: verifiedArtifacts });
+    expect(result.findings.map((item) => item.code)).toEqual(['ANDROID_PUSH_CONFIG_INVALID']);
   });
 
   it('키와 APK가 있어도 외부 서명 검증기가 없으면 fail-closed다', () => {
