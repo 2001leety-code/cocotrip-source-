@@ -35,6 +35,10 @@ export const TOUR_NAMES = new Set([
   'Gyeongju History Day Tour',
   'Busan City Day Tour',
   'Korea Multi-City 3D2N (Seoul · Gyeongju · Busan)',
+  'Seoraksan & Sokcho Day Tour',
+  'Gyeongju Day Tour from Busan',
+  'Suwon Hwaseong & Korean Folk Village Tour',
+  'Winter Snow Park & Starlight Garden Tour',
 ]);
 
 // memo 에서 정해진 꼴 조각만 고른다(2026-12-10 총괄 검토: 투어 이름·추가 선택·한복·기사 언어가 memo 에만 있다. 시각은 pickupTime 칸).

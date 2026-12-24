@@ -59,7 +59,7 @@ describe('운영자가 정한 값', () => {
 
 describe('카드에 보이는 값을 서버가 청구한다', () => {
   it('모든 카드에 결제 상품이 있고, 차종·밤마다 화면 값 = 서버 값', () => {
-    const daily = Object.entries(CHARTER_MAP).filter(([, key]) => key !== 'nami-chuncheon'); // 남이섬은 투어 하나만 쓰는 값
+    const daily = Object.entries(CHARTER_MAP).filter(([, key]) => key !== 'nami-chuncheon' && !spec.course_tour_prices[key]); // 남이섬과 투어 상세에서만 파는 코스는 카드가 없다
     const byKey = Object.fromEntries(daily.map(([product, key]) => [key, product]));
     expect(Object.keys(byKey).sort()).toEqual(Object.keys(DAILY_TOUR_PRICES).sort());
     for (const [key, product] of Object.entries(byKey)) {

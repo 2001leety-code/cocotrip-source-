@@ -32,9 +32,13 @@ import { isKoglType1Photo, KOGL_TYPE1_CONFIRMED } from '../../src/lib/koglPhotos
 //
 // 2026-12-12 2차(web-10-14): 갤러리·대표 사진에도 같은 규칙을 건다(G3). AI 사람 사진(/tourists/)과
 //    출처 모르는 사진을 뺐다. 갤러리 첫 장 = 대표 사진, 갤러리는 1장 이상. 근거표 = docs/TOUR-STOP-PHOTO-KOGL.md.
+//    2026-12-23: 맞는 진짜 사진이 없는 투어는 PHOTOLESS_TOURS 에 적고 사진 없이 둔다(그림·다른 곳 사진으로 채우지 않는다).
 //    장면 사진은 그 투어 images[]·stops[].photo 안의 값만 쓰므로(tour-detail-mrt-p3) G·G3 를 따라 1유형이 된다.
 
 const PUBLIC_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../public');
+
+/** 맞는 1유형 사진을 아직 못 구한 투어. 사진이 오면 여기서 뺀다. */
+const PHOTOLESS_TOURS = ['tour-winter-snow'];
 
 const stopPhotoPath = (photo: unknown): string | null => {
   if (typeof photo === 'string') return photo;
@@ -353,7 +357,7 @@ describe('투어 stop 사진 내용 계약 (P0 2026-08-21 — 장소 오배선 �
     expect(checked.length, 'G3 가 본 사진이 0장 — 투어 자료 꼴이 바뀌었는지 볼 것').toBeGreaterThan(0);
     const notKogl = TOURS.flatMap((tour) =>
       [tour.thumbnail, ...(tour.images || [])]
-        .filter((p) => !isKoglType1Photo(p))
+        .filter((p) => p && !isKoglType1Photo(p))
         .map((p) => `${tour.slug} -> ${JSON.stringify(p)}`),
     );
     expect(
@@ -364,6 +368,10 @@ describe('투어 stop 사진 내용 계약 (P0 2026-08-21 — 장소 오배선 �
 
   it('갤러리는 1장 이상이고 첫 장이 대표 사진과 같다 (목록 카드와 상세 첫 화면이 같은 사진)', () => {
     for (const tour of TOURS) {
+      if (PHOTOLESS_TOURS.includes(tour.id)) {
+        expect([tour.thumbnail, ...tour.images], tour.slug).toEqual(['']);
+        continue;
+      }
       expect((tour.images || []).length, tour.slug).toBeGreaterThan(0);
       expect((tour.images || [])[0], tour.slug).toBe(tour.thumbnail);
     }

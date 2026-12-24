@@ -58,6 +58,9 @@ type Copy = Translations['bookingDateChange'];
 function errorText(copy: Copy, code: string): string {
   switch (code) {
     case 'SLOT_FULL': return copy.bdcErrSlotFull;
+    case 'DATE_CLOSED':
+    case 'SEASON_ENDED':
+    case 'BOOKING_CLOSED':
     case 'DATE_UNAVAILABLE': return copy.bdcErrDateUnavailable;
     case 'NEW_DATE_TOO_SOON': return copy.bdcErrTooSoon;
     case 'NEW_DATE_TOO_FAR': return copy.bdcErrTooFar;

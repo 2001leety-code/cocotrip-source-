@@ -358,6 +358,19 @@ describe('스위치 켬 = 지움', () => {
     for (const id of ['b-recent', 'b-noend', 'b-refund']) expect(fake.col('bookings').get(id)).toHaveProperty('memo', 'm');
   });
 
+  it('운영자가 직접 넣은 예약은 픽업 시간·내리는 곳·전화번호까지 비우고, 결제한 예약의 픽업 시각(환불 기한)은 남긴다', async () => {
+    const trip = { status: 'confirmed', tourDate: '2026-09-01', payerName: 'Test Guest', pickupTime: '08:30', dropoffLocation: 'Gangneung', customerPhone: '+1 202 555 0100' };
+    const fake = makeDb({ ...seed(), bookings: { 'MANUAL-1': { ...trip, createdBy: 'admin' }, 'MANUAL-2': { ...trip, createdBy: 'admin', tourDate: '2026-11-20' }, paid: { ...trip, ...PAYMENT } } } as never);
+    await run(fake, ENV);
+    const made = fake.col('bookings').get('MANUAL-1')!;
+    for (const key of ['pickupTime', 'dropoffLocation', 'customerPhone']) expect(made).not.toHaveProperty(key);
+    expect(made).toMatchObject({ tourDate: '2026-09-01', payerName: 'Test Guest', createdBy: 'admin' });
+    expect(fake.col('bookings').get('MANUAL-2')).toMatchObject({ pickupTime: '08:30', customerPhone: '+1 202 555 0100' }); // 아직 1개월 전
+    const paid = fake.col('bookings').get('paid')!;
+    expect(paid).toHaveProperty('pickupTime', '08:30');
+    expect(paid).not.toHaveProperty('customerPhone');
+  });
+
   it('결제 기록 사본: 칸만 비우고 문서·금액은 남김 (이중 결제 잠금 유지)', async () => {
     const fake = makeDb(seed());
     await run(fake, ENV);

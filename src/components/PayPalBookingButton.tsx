@@ -1116,6 +1116,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           : lang === 'ja' ? '予約締切時間を過ぎました。お急ぎの方はチャットでご相談ください。'
           : lang === 'zh' ? '预订已截止。如需紧急预订，请使用聊天咨询。'
           : 'Booking is closed. For urgent bookings, please contact us via chat.');
+        setRecheckOnly(true); // 마감된 날짜에 QR 로 돈부터 보내게 하지 않는다(다음 주문이 만들어지면 풀린다)
         setError(msg);
         // 글로벌 이벤트 dispatch — ChatWidget이 listen 후 자동 오픈.
         try {
@@ -1130,8 +1131,9 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       // 🔴 2026-08-08 슬롯 정원 거절 — 서버 문구는 진단용 영어("Slot full: requested=3, confirmed=6, …")
       //   라 그대로 보이면 손님이 무슨 일인지 모른다. BOOKING_CLOSED 와 같은 방식으로 언어별 안내.
       //   돈은 아직 안 움직였다(주문 미생성) — 다른 시간/날짜로 다시 고르면 된다.
-      if (!res.ok && (json.code === 'SLOT_FULL' || json.code === 'DATE_UNAVAILABLE' || json.code === 'SLOT_TIME_CHANGED')) {
+      if (!res.ok && (json.code === 'SLOT_FULL' || json.code === 'DATE_UNAVAILABLE' || json.code === 'DATE_CLOSED' || json.code === 'SEASON_ENDED' || json.code === 'TOUR_DATE_CHECK_UNAVAILABLE' || json.code === 'SLOT_TIME_CHANGED')) {
         const sl = SLOT_REJECT_LABELS[lang] || SLOT_REJECT_LABELS.en;
+        setRecheckOnly(true); // 받지 않는 날짜에 QR 로 돈부터 보내게 하지 않는다(다음 주문이 만들어지면 풀린다)
         setError(sl[json.code as keyof typeof sl]);
         return;
       }

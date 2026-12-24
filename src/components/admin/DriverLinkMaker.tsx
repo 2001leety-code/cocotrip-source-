@@ -15,7 +15,8 @@ const ERRORS: Record<string, string> = {
   INVALID_LAST_DAY: '마지막 날을 다시 확인해 주세요.',
   NOT_FOUND: '예약을 찾지 못했습니다. 창을 닫고 다시 열어 주세요.',
   NOT_DISPATCHABLE: '취소, 환불, 확인 중이거나 끝난 예약이라 링크를 만들 수 없습니다.',
-  ALREADY_ACCEPTED: '이미 수락한 기사님이 있어 링크를 만들 수 없습니다.',
+  ALREADY_ACCEPTED: '이미 수락한 기사님이 있습니다. 바꾸려면 아래 "기사를 바꿉니다"를 체크한 뒤 다시 눌러 주세요.',
+  DISPATCH_CHANGED: '그 사이 배차가 바뀌었습니다. 아래에서 지금 기사님을 확인한 뒤 다시 눌러 주세요.',
 };
 const INPUT = 'w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white text-base focus:outline-none focus:border-emerald-400';
 
@@ -23,6 +24,13 @@ const INPUT = 'w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 tex
 interface GuestText { label: string; text: string; key: string; price: boolean }
 /** 운영자가 끈 글. 기사를 바꾸거나 창을 닫았다 열어도 저절로 다시 켜지지 않게 이 화면을 쓰는 동안 기억한다. */
 const turnedOff = new Set<string>();
+/** 이미 수락한 기사님. key = 운영자가 본 그 배차만 풀게 하는 값(api/_shared/driver-offer.js dispatchKey) */
+interface Accepted { driverName: string; key: string }
+/** 예약에 적혀 있지 않아 기사님 화면에 "운영자에게 확인해 주세요"로 보이는 것 */
+interface Preview { summary: { time: string; from: string; to: string; afterShow: boolean }; details: { missing: string[] } }
+const blanksOf = ({ summary, details }: Preview) => [
+  summary.time || summary.afterShow ? '' : '시간', summary.from ? '' : '타는 지역', summary.to ? '' : '가는 지역', ...details.missing,
+].filter(Boolean);
 interface Made { id: string; name: string; text: string; url: string; until: string }
 
 /**
@@ -52,6 +60,9 @@ function LinkForm({ orderID, driver, disabled }: Props) {
   const [copied, setCopied] = useState('');
   const [guest, setGuest] = useState<{ texts: GuestText[]; okay: string[] } | 'loading' | 'failed'>('loading');
   const [again, setAgain] = useState(0);
+  const [blanks, setBlanks] = useState<string[]>([]);
+  const [accepted, setAccepted] = useState<Accepted | null>(null);
+  const [swap, setSwap] = useState(false); // 수락한 기사님을 풀고 새로 보내겠다고 운영자가 체크했다
   const open = useRef(true); // 창을 닫거나 다른 예약, 다른 기사로 넘어가면 늦게 온 답은 버린다
   useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
   // 기사님께 보일 손님 글을 불러온다. 금액이 섞인 것 같은 글은 처음부터 꺼 둔다.
@@ -62,10 +73,15 @@ function LinkForm({ orderID, driver, disabled }: Props) {
       const res = await fetch(`/api/admin-driver-offers?${new URLSearchParams({ orderID })}`, { headers: { Authorization: `Bearer ${await user.getIdToken()}` } });
       const json = await res.json();
       if (!res.ok || !json.ok) throw new Error('failed');
-      return json.data.guestTexts as GuestText[];
+      return json.data as { guestTexts: GuestText[]; preview?: Preview; accepted?: Accepted | null };
     })().then(
       // 한 번 불러온 뒤에는 다시 채우지 않는다 — 운영자가 끈 글이 저절로 켜지지 않게
-      (texts) => { if (live) setGuest((now) => (typeof now === 'object' ? now : { texts, okay: texts.filter((item) => !item.price && !turnedOff.has(item.key)).map((item) => item.key) })); },
+      ({ guestTexts: texts, preview, accepted: held }) => {
+        if (!live) return;
+        setGuest((now) => (typeof now === 'object' ? now : { texts, okay: texts.filter((item) => !item.price && !turnedOff.has(item.key)).map((item) => item.key) }));
+        setBlanks(preview ? blanksOf(preview) : []);
+        setAccepted(held || null); setSwap(false); // 다른 배차가 됐을 수 있어 다시 체크하게 한다
+      },
       () => { if (live) setGuest((now) => (typeof now === 'object' ? now : 'failed')); },
     );
     return () => { live = false; };
@@ -77,6 +93,7 @@ function LinkForm({ orderID, driver, disabled }: Props) {
   const make = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user || busy || disabled || typeof guest === 'string') return;
+    if (accepted && !swap) { setError(ERRORS.ALREADY_ACCEPTED); return; }
     setBusy(true); setError(''); setMade(null); setCopied('');
     try {
       const same = driver && driver.name === name.trim();
@@ -89,14 +106,17 @@ function LinkForm({ orderID, driver, disabled }: Props) {
           shown: guest.okay,
           payKrw: Number(pay.replace(/[,\s원]/g, '')),
           ...(lastDay && asked ? { lastDay, trip: asked.trip } : {}),
+          ...(accepted && swap ? { replace: accepted.key } : {}),
         }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.ok) {
         if (json.code === 'LAST_DAY_REQUIRED') { setAsked({ firstDay: json.firstDay || '', trip: json.trip || '' }); setLastDay(''); } // 그 사이 여행 날짜가 바뀌었으면 옛 마지막 날을 지운다
+        if (json.code === 'ALREADY_ACCEPTED' || json.code === 'DISPATCH_CHANGED') setAgain((n) => n + 1); // 지금 누가 맡고 있는지 다시 읽는다
         setError(ERRORS[json.code] || '링크를 만들지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
         return;
       }
+      setAccepted(null); setSwap(false); // 앞 배차는 풀렸다. 이제 이 링크를 수락하는 분이 맡는다
       if (asked) setAsked({ ...asked, trip: json.data.trip || '' }); // 방금 적은 마지막 날까지가 지금 예약의 날짜다
       setMade({
         id: json.data.offers[0].id,
@@ -165,7 +185,16 @@ function LinkForm({ orderID, driver, disabled }: Props) {
           ))}
         </fieldset>
       )}
+      {accepted && (
+        <div className="space-y-2 rounded-lg border border-amber-300/40 p-3 text-sm leading-6 text-amber-100">
+          <p>지금 {accepted.driverName ? `${accepted.driverName} 기사님` : '다른 기사님'}으로 정해져 있습니다. 링크를 새로 만들면 그 배차는 바로 풀리고, 새 기사님이 수락할 때까지 기사가 없습니다. 앞 기사님께는 자동으로 알리지 않으니 직접 말씀해 주세요.</p>
+          <label className="flex min-h-[44px] items-center gap-3 font-bold text-white">
+            <input type="checkbox" className="h-5 w-5 shrink-0 accent-emerald-500" checked={swap} onChange={(e) => { setSwap(e.target.checked); setError(''); }} />기사를 바꿉니다
+          </label>
+        </div>
+      )}
       </fieldset>
+      {blanks.length > 0 && <p className="text-sm leading-6 text-amber-200">예약에 없는 것: {blanks.join(', ')}. 기사님 화면에 "운영자에게 확인해 주세요"로 보입니다. 기사님께 따로 알려 주세요.</p>}
       {guest === 'loading' && <p className="text-sm text-slate-300">기사님께 보일 손님 글을 불러오는 중입니다.</p>}
       {guest === 'failed' && <p role="alert" className="text-sm leading-6 text-rose-200">손님 글을 불러오지 못했습니다. <button type="button" className="min-h-[44px] underline" onClick={() => { setGuest('loading'); setAgain(again + 1); }}>다시 불러오기</button></p>}
       {error && <p role="alert" className="text-sm leading-6 text-rose-200">{error}</p>}
