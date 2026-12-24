@@ -405,7 +405,8 @@ describe('purchase area — visual only, money semantics preserved', () => {
     expect(couponActions![1]).not.toMatch(/<PayPalBookingButton|onClick=\{handleCouponProceed\}/);
     expect(couponActions![2]).toMatch(/aiCouponApplied/);
     expect(couponActions![2]).toMatch(/onClick=\{handleCouponProceed\}/);
-    expect(PURCHASE).toMatch(/onPaymentSuccess\('', aiCoupon\.code\)/);
+    expect(PURCHASE).toMatch(/startPlan\.current = onPaymentSuccess;/);
+    expect(PURCHASE).toMatch(/startPlan\.current\('', aiCoupon\.code\)/);
     expect(PURCHASE).toMatch(/aiPlanNoRefundNotice/);
     expect(PURCHASE).toMatch(/isSending/);
   });

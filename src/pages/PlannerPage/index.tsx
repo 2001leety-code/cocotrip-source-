@@ -155,11 +155,19 @@ export default function PlannerPage() {
   // B-9 (2026-05-12): admin sign-in 후 /planner 진입 시 userEmail 자동 prefill.
   // Test Mode 버튼 UX + ADMIN-BYPASS- flow 안정성 — userEmail input 수동 입력 누락
   // 으로 isSandboxAccount=false 가 되어 버튼이 안 보이는 회귀 방지.
-  const { user: authUser } = useAuth();
+  const { user: authUser, loading: authLoading } = useAuth();
   const authEmail = authUser?.email || '';
   const [userEmail, setUserEmail] = useState<string>(() => authEmail);
   // 사용자가 직접 수정한 이메일은 그대로 두고, 비어 있을 때만 새 로그인 이메일을 prefill한다.
   if (authEmail && !userEmail) setUserEmail(authEmail);
+  // 2026-12-23: 계정이 바뀌면(비회원이 적고 다른 사람이 로그인한 것 포함) 앞 사람의 이메일을 다음 사람의 결제·신고에 남기지 않는다.
+  //   null = 로그인 확인 중. 확인이 끝나 처음 알게 된 계정은 바뀐 것이 아니다.
+  const emailUid = authLoading ? null : authUser?.uid || '';
+  const [emailOwner, setEmailOwner] = useState(emailUid);
+  if (emailUid !== null && emailOwner !== emailUid) {
+    setEmailOwner(emailUid);
+    if (emailOwner !== null) setUserEmail(authEmail);
+  }
 
   // The mobile bottom nav steps aside so the wizard owns the bottom of the
   // screen (index.css keys the rule off this class on <html>).

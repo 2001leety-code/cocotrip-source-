@@ -23,6 +23,7 @@ import { OVER_CAPACITY_CODE, overCapacityText } from '@/lib/passengerCap.js';
 import { authFetch } from '@/lib/authFetch';
 import { useGuestSignup } from '@/hooks/useGuestSignup';
 import { GuestSignupNudge } from '@/components/GuestSignupNudge';
+import { CharterPlanPerkDone } from '@/components/CharterPlanPerkNote';
 import type { Language } from '@/i18n';
 import { snapshotCartPickups, cartPickupsForOrder, type CartPickupSnapshot, type CartPickupRide } from '@/lib/confirmedPickup';
 import { CartConfirmedPickups } from '@/components/CartConfirmedPickups';
@@ -96,6 +97,8 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
   const c = (t as { cart?: Record<string, string> }).cart || {};
   const lng = pickLang(language);
   const [submittedItems, setSubmittedItems] = useState<CartItem[] | null>(null);
+  const [submittedBy, setSubmittedBy] = useState(''); // 이 장바구니를 낸 회원 uid('' = 비회원)
+  const [confirmedOrder, setConfirmedOrder] = useState<string | null>(null);
   const [orderID, setOrderID] = useState<string | null>(null);
   const cartPickupRef = useRef<CartPickupSnapshot | null>(null);
   const [confirmedRides, setConfirmedRides] = useState<CartPickupRide[]>([]);
@@ -123,6 +126,8 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
   // 2026-10-24: 결제 성공 화면 게스트 → 회원 전환 넛지 (PayPalBookingButton 과 같은 훅). 결제 상태와 별개.
   const { signupLoading, signupError, handleGuestSignup } = useGuestSignup();
   const [payerEmail, setPayerEmail] = useState<string | null>(null);
+  // 결제한 계정이 바뀌면 이 주문의 무료 이용권 안내를 버린다 — 다시 로그아웃해도 되살아나지 않는다.
+  if (confirmedOrder && submittedBy !== (user?.uid || '')) setConfirmedOrder(null);
   async function applyOutcome(outcome: CaptureOutcome, orderId: string, fresh: boolean, asGuest: boolean) {
     // C-1: a restored single order (another tab / create-409) is not this cart: never clear the cart for it.
     const held = pendingRef.current || recovery;
@@ -136,6 +141,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
       //   Only guests see it. An answer a member asked for can arrive after the sign-out: that address is not shown.
       setPayerEmail(asGuest && typeof outcome.data.payerEmail === 'string' && outcome.data.payerEmail ? outcome.data.payerEmail : null);
       setConfirmedRides(cartPickupsForOrder(cartPickupRef.current, orderId));
+      setConfirmedOrder(orderId);
       clearRecovery(orderId); setStatus('success'); await clear(); return;
     }
     if (outcome.kind === 'review') { remember({ orderID: orderId, flow: 'cart', paymentStatus: outcome.captured ? 'CAPTURED' : 'NOT_CAPTURED', review: true }); setStatus('review'); if (!foreign) await clear(); return; }
@@ -173,6 +179,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
     orderRequestInFlight.current = true;
     openOrderRef.current = null; // while the new order is being made, no earlier window may take money
     setSubmittedItems(items);
+    setSubmittedBy(user?.uid || '');
     setStatus('creating'); setError(null); setNotice(null);
     try {
       const res = await authFetch('/api/createCartOrder', {
@@ -345,6 +352,10 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
           <p className="text-white/55 text-sm mb-5">{c.checkoutDoneSub || 'Confirmation emails are on the way.'}</p>
         )}
         <CartConfirmedPickups rides={confirmedRides} lang={language} />
+        {/* 확정된 주문이 이 화면에서 낸 그 장바구니이고, 계정이 그대로일 때만(PayPalBookingButton 완료 화면과 같은 규칙). */}
+        <div className="mb-5 empty:hidden">
+          <CharterPlanPerkDone productTypes={submittedItems && confirmedOrder && confirmedOrder === orderID ? submittedItems.map((item) => item.booking.productType) : []} language={language} guest={!user} onNavigate={onClose} />
+        </div>
         {/* 비회원 장바구니는 로그인 없이 확인 메일로 예약 내역을 본다. */}
         {!user && (
           <div className="mb-5 text-left">

@@ -177,7 +177,6 @@ export const SUPPORT_MANUAL = [
     'Our team will check options for your dietary needs with you. We cannot promise that a restaurant is certified or suitable, so please confirm directly with the restaurant.', ['src/sections/home/homeCopy.ts', '.claude/rules/dietary-safety.md']),
 
   // ── AI 플래너 ──
-  // 정했지만 아직 안내하지 않는 것(2026-12-23): 차터를 예약하면 플래너 최대 5일 무료. 사이트에 올라간 뒤 항목으로 넣고 MANUAL_HANDOFF 의 줄을 지운다.
   entry('PLAN-1', 'planner', 'AI 플래너는 무엇인가요?', 'cocotripkr.com/planner 의 여행 플래너는 날짜, 도시, 취향에 맞춰 하루하루 한국 여행 일정을 써 드립니다. 짧은 무료 미리보기가 있습니다. 가격은 US${usd:planner.price}이고, 무료 수정 2번과 PDF 내려받기가 포함됩니다.',
     'The trip planner at cocotripkr.com/planner writes a day-by-day Korea itinerary from your dates, cities and preferences. There is a free short preview. It costs US${usd:planner.price}, including 2 free revisions and a PDF download.', ['src/i18n/locales/en.json', 'api/_shared/pricing.js']),
   entry('PLAN-2', 'planner', '플래너도 환불되나요?', '플래너 일정은 바로 받으시는 디지털 상품이라 환불되지 않습니다. 일정을 받지 못하셨거나 문제가 있으면 알려 주세요. 담당자가 확인하겠습니다.',

@@ -390,7 +390,7 @@ export function usePlannerHandlers({ language, userEmail, setUserEmail }: UsePla
           aiCouponCode,  // P1-②: AI 무료 쿠폰 코드 (있으면 paymentGate 가 0원 통과 — paypalOrderId 없이도)
           guestName: 'Guest',
           email: userEmail,
-          uid: values.uid || null,
+          uid: readCurrentUid(), // 미리보기 뒤에 로그인했어도 지금 회원의 플랜으로 저장된다(서버가 토큰과 견준다).
           language,
           // area 는 client-only 라우팅 그룹 키 — plannerIntent.ts 의 intent 필드가
           // 아니라 이 호출부에서만 파생(첫 도시 기준).

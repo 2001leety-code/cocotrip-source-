@@ -23,6 +23,7 @@ import { shapeRequest } from './requestShaper.js';
 import { isAutomatedCheckOrderId, isAdminBypassOrderId } from '../_shared/admin-bypass-detector.js';
 import { claimHealthCheckQuota, quotaRejection } from '../_shared/health-check-quota.js';
 import { enforceDietaryCoverage, hasSafetyDiet } from './dietaryCoverageGate.js';
+import { CHARTER_PLAN_PERK_SOURCE, charterPlanPerkBookingState } from '../_shared/charter-plan-perk-policy.js';
 import { normalizePrepayInput, prepayFingerprint, prepayInputSummary, loadPrepayFoodIndex } from '../_shared/prepay-coverage.js';
 
 // Audit P0-#2 (2026-05-04): TEST_ACCOUNTS hardcoded admin email 제거.
@@ -82,24 +83,31 @@ async function consumeAiPlanCoupon(adminDb, uid, code, durationDays, body, coupo
   const nowMs = Date.now(), nowIso = new Date(nowMs).toISOString();
   const binding = createBinding({ consumerUid: uid, couponDocId: couponRef.id, consumptionId,
     ...couponContext, requestProjection: { body, owner: couponContext } });
-  const isEligible = coupon => {
+  // 2026-12-23: 차터 예약으로 받은 이용권은 그 예약이 지금도 살아 있어야 쓴다. 취소·환불 길이 여러 개라 쓰는 순간 예약을 직접 읽는다.
+  const evidenceRefFor = coupon => (coupon.source === CHARTER_PLAN_PERK_SOURCE && typeof coupon.sourceOrderID === 'string' && coupon.sourceOrderID
+    ? adminDb.collection('bookings').doc(coupon.sourceOrderID) : null);
+  const isEligible = (coupon, sourceBooking) => {
   if (coupon.productScope !== 'ai-plan' || coupon.type !== 'free') {
     return reject(400, 'COUPON_WRONG_TYPE', 'Not a free AI-plan coupon', '이 쿠폰은 AI 플랜 무료 쿠폰이 아닙니다.');
   }
   if (coupon.isRevoked === true) {
     return reject(403, 'COUPON_REVOKED', 'Coupon revoked', '환불로 회수된 쿠폰입니다.');
   }
+  if (coupon.source === CHARTER_PLAN_PERK_SOURCE && charterPlanPerkBookingState(sourceBooking) !== 'live') {
+    return reject(403, 'COUPON_REVOKED', 'Charter booking for this pass is not active', '이 이용권을 준 차터 예약이 취소·환불되었거나 처리 중이라 지금은 쓸 수 없습니다.');
+  }
   if (coupon.expiresAt && coupon.expiresAt < nowMs) {
     return reject(403, 'COUPON_EXPIRED', 'Coupon expired', '만료된 쿠폰입니다.');
   }
   const maxDays = coupon.maxDays || 3;
-  if (durationDays > maxDays) {
+  // 숫자가 아닌 일수도 여기서 막는다(비교가 언제나 거짓이라 상한을 지나가던 틈).
+  if (!(Number(durationDays) <= maxDays)) {
     return reject(400, 'COUPON_DAYS_EXCEEDED', `Free coupon covers up to ${maxDays} days`,
       `무료 쿠폰은 최대 ${maxDays}일 일정까지 사용 가능합니다 (현재 ${durationDays}일).`);
   }
     return null;
   };
-  const args = { db: adminDb, couponRef, binding, isEligible, nowIso };
+  const args = { db: adminDb, couponRef, binding, isEligible, evidenceRefFor, nowIso };
   let result = await consumeOrRecover(args);
   // One same-ID resolution after uncertain acknowledgement; never mint a second attempt.
   if (result.outcome === 'unknown') result = await consumeOrRecover(args);
