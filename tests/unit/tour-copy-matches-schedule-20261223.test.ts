@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { TOURS } from '../../src/data/tours';
 import { getTourScenes } from '../../src/components/tours/tourSceneData';
+import { PLACE_FACTS } from '../../api/_shared/place-facts.js';
+import { loadSupportManual } from '../../api/_shared/support-manual.js';
 
 const LANGS = ['ko', 'en', 'ja', 'zh'] as const;
 const tour = (id: string) => TOURS.find((t) => t.id === id)!;
@@ -16,8 +18,26 @@ describe('나이트투어 만나는 곳 — 3번 출구는 남산 쪽이다', ()
   });
 });
 
-describe('반포 분수 — 4~10월에만 돈다', () => {
-  const season = /4\s*[~–〜-]\s*10|April–October|Apr[–-]Oct|April to October|April-October/;
+describe('반포 분수 — 3월 중순부터 10월까지만 돈다', () => {
+  const season = /3월 중순(~|부터 )10월|mid-Mar(ch)?(–| to )Oct(ober)?|3月中旬(〜|から|至|到)10月/;
+  it('확인한 공식 기간은 3월 15일과 31일을 담고, 3월 14일과 11월은 담지 않는다', () => {
+    const [, m, d, end] = PLACE_FACTS['반포한강공원과 잠수교'].hours.match(/분수 (\d+)월 (\d+)일~(\d+)월/)!.map(Number);
+    const runs = (month: number, day: number) => (month > m || (month === m && day >= d)) && month <= end;
+    expect([runs(3, 14), runs(3, 15), runs(3, 31), runs(10, 31), runs(11, 1)]).toEqual([false, true, true, true, false]);
+  });
+  it('손님이 읽는 글과 자료 어디에도 4월에 시작한다는 옛 기간이 없다', () => {
+    const files = ['src/data/tours.ts', 'src/components/tours/tourSceneData.ts', 'api/_shared/support-manual.js', 'api/_shared/support-manual-next.js', 'api/_shared/support-manual-ja-zh.js', 'api/_hangang_bike_index.json',
+      ...['seoul_hangang_bike_banpo_standard', 'seoul_night_experience_standard', 'seoul_packed_action'].map((id) => `src/data/zone_courses/${id}.json`)];
+    for (const file of files) {
+      const lines = readFileSync(file, 'utf8').split('\n').filter((line) => /분수|fountain|噴水|喷泉/i.test(line));
+      expect(lines.length, file).toBeGreaterThan(0);
+      expect(lines.join('\n'), file).not.toMatch(/4월?\s*[~-]\s*10월|4월부터 10월|Apr(il)?( to |[–-])Oct|4月?\s*[〜~–-]\s*10月|4月(から|到)10月/);
+    }
+  });
+  it.each(LANGS)('나이트투어 일정의 반포 칸과 상담 안내(%s)', (lang) => {
+    expect(tour('tour-seoul-night').stops!.find((s) => s.name.en.includes('Banpo'))!.description[lang]).toMatch(season);
+    expect(loadSupportManual(JSON.parse(readFileSync('api/_pricing_spec.json', 'utf8'))).find((item) => item.id === 'TOUR-14')![lang]).toMatch(season);
+  });
   it.each(LANGS)('나이트투어 요약과 소개(%s)', (lang) => {
     for (const text of [tour('tour-seoul-night').summary[lang], tour('tour-seoul-night').description[lang]]) expect(text).toMatch(season);
   });
@@ -77,7 +97,7 @@ describe('소개 글과 일정', () => {
     const promises = [river.name, river.description, seoul.description, scene.title, ...seoul.highlights.map((h) => h.text)].flatMap((m) => Object.values(m)).join(' ');
     expect(promises).not.toMatch(/분수|Fountain|噴水|喷泉|일몰|노을|sunset|夕日|日落/i);
     expect(scene.body.en).toContain('start after this tour leaves');
-    for (const lang of LANGS) expect(scene.body[lang], lang).toMatch(/4월부터 10월|April to October|4〜10月|4–10月/);
+    for (const lang of LANGS) expect(scene.body[lang], lang).toMatch(/3월 중순부터 10월|mid-March to October|3月中旬〜10月|3月中旬至10月/);
   });
   it('DMZ 표를 현장에서만 판다고 하지 않는다', () => {
     const tips = Object.values(tour('tour-dmz').stops![0].tip!).join(' ');

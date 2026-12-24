@@ -24,7 +24,6 @@ const { default: modifyBooking } = await import('../../api/modifyBooking.js');
 const { default: manualPayment } = await import('../../api/manual-payment-request.js');
 const { default: sharedTourDates } = await import('../../api/shared-tour-dates.js');
 const server = await import('../../api/_shared/shared-tour.js');
-const slotCapacity = await import('../../api/_shared/slot-capacity.js');
 const screen = await import('../../src/lib/sharedTour');
 
 const NOW = '2027-01-10T12:00:00+09:00';
@@ -206,14 +205,12 @@ describe('날짜 바꾸기 — 막힌 날로는 못 옮긴다', () => {
     expect([r.status, r.json.code]).toEqual([409, 'SHARED_TOUR_NOT_ENOUGH']);
     expect(JSON.stringify(state.db.__dump())).toBe(before);
   });
-  // 이 예약에는 좌석 기록이 없다. 그런 야경 투어를 옮기게 하는 고침은 #1639(slot-capacity 의 canMoveSeat)에 있고 그쪽이 먼저 나간다.
-  //   #1639 가 들어오면 200 과 옮겨진 날짜, 그 전에는 '좌석 기록 없음' 하나만 — 다른 오류는 어느 쪽에서도 통과하지 못한다.
-  const canMoveSeat = (slotCapacity as { canMoveSeat?: (state: { kind: string }, productType: string) => boolean }).canMoveSeat;
+  // 이 예약에는 좌석 기록이 없다. 야경 투어는 그래도 옮겨져야 한다(slot-capacity 의 canMoveSeat, #1639).
   const outcome = async () => {
     const r = await move();
     return [r.status, r.json.code ?? 'ok', state.db.__dump()['bookings/MINE'].tourDate];
   };
-  const moved = canMoveSeat?.({ kind: 'none' }, 'tour_seoul_night') ? [200, 'ok', TO] : [409, 'SLOT_BINDING_MISSING', '2027-01-20'];
+  const moved = [200, 'ok', TO];
   it('이미 3명이 모인 날이면 옮겨진다', async () => {
     state.db = createFakeFirestore({ ...mine, ...night('A', TO, 3) });
     expect(await outcome()).toEqual(moved);

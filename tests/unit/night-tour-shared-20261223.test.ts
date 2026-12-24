@@ -32,7 +32,7 @@ describe('일정 — 문 닫는 시간과 맞는다', () => {
   it('세빛섬 카페(21:00 닫음)에 두 시간 넘게 앞서 닿는다', () => {
     expect(min(at('Banpo').time)).toBeLessThanOrEqual(min('19:00'));
   });
-  it('4~10월 저녁 분수 19:30 공연(20분) 동안 반포에 있다', () => {
+  it('3월 중순~10월 저녁 분수 19:30 공연(20분) 동안 반포에 있다', () => {
     expect(min(at('Banpo').time)).toBeLessThanOrEqual(min('19:30'));
     expect(min(at('Banpo').time) + at('Banpo').stay_min).toBeGreaterThanOrEqual(min('19:50'));
   });

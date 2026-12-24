@@ -593,10 +593,10 @@ const TOURS_RAW: Tour[] = [
         },
         entry_fee_krw: 0,
         tip: {
-          ko: '무지개분수 저녁 공연(4~10월)은 이 투어가 떠난 뒤에 시작합니다. 분수를 보시려면 서울 나이트투어가 맞습니다. 도시락이나 치맥 추천.',
-          en: 'Evening Rainbow Fountain shows (April to October) start after this tour leaves. For the fountain, choose the Seoul Night Tour. A picnic or chimaek goes well here.',
-          ja: '虹の噴水の夜の公演（4〜10月）は、このツアーの出発後に始まります。噴水をご覧になりたい方はソウルナイトツアーをどうぞ。お弁当やチメクがおすすめです。',
-          zh: '彩虹喷泉的晚间表演（4–10月）在本行程离开后才开始。想看喷泉，请选择首尔夜游。建议自备便当或炸鸡啤酒。',
+          ko: '무지개분수 저녁 공연(3월 중순~10월)은 이 투어가 떠난 뒤에 시작합니다. 분수를 보시려면 서울 나이트투어가 맞습니다. 도시락이나 치맥 추천.',
+          en: 'Evening Rainbow Fountain shows (mid-March to October) start after this tour leaves. For the fountain, choose the Seoul Night Tour. A picnic or chimaek goes well here.',
+          ja: '虹の噴水の夜の公演（3月中旬〜10月）は、このツアーの出発後に始まります。噴水をご覧になりたい方はソウルナイトツアーをどうぞ。お弁当やチメクがおすすめです。',
+          zh: '彩虹喷泉的晚间表演（3月中旬至10月）在本行程离开后才开始。想看喷泉，请选择首尔夜游。建议自备便当或炸鸡啤酒。',
         },
         transit_from_prev: { method: 'car', minutes: 25, distance_km: 9.0 },
       },
@@ -621,16 +621,16 @@ const TOURS_RAW: Tour[] = [
     //   몸을 녹인다. 저녁은 이태원(고기구이, 할랄·채식 식당이 걸어갈 거리), 야경은 그 언덕의 부군당역사공원.
     //   북악 팔각정은 주차장 공사(2026-06-08부터, 다시 여는 날 안내 없음)로 뺐다. 이동 시간 = 카카오맵 금요일 저녁 예측(2027-01-08).
     summary: {
-      ko: '명동 집합 → 반포 한강(4~8월 노을, 4~10월 분수)과 잠수교 → 이태원에서 한국식 고기구이 저녁 → 언덕 위 서울 야경 → 명동 도착 · 같이 타는 투어',
-      en: 'Shared tour: Myeongdong meet · Banpo riverside (sunset Apr–Aug, fountain Apr–Oct) and Jamsu Bridge · Korean BBQ dinner in Itaewon · hilltop city lights · Myeongdong drop-off',
-      ja: '乗り合いツアー：明洞集合・盤浦の漢江（夕日は4〜8月、噴水は4〜10月）と潜水橋・梨泰院で韓国式焼肉の夕食・丘の上の夜景・明洞ドロップオフ',
-      zh: '拼车游：明洞集合·盘浦汉江（4–8月日落，4–10月喷泉）与潜水桥·梨泰院韩式烤肉晚餐·山坡上的首尔夜景·明洞下车',
+      ko: '명동 집합 → 반포 한강(4~8월 노을, 3월 중순~10월 분수)과 잠수교 → 이태원에서 한국식 고기구이 저녁 → 언덕 위 서울 야경 → 명동 도착 · 같이 타는 투어',
+      en: 'Shared tour: Myeongdong meet · Banpo riverside (sunset Apr–Aug, fountain mid-Mar–Oct) and Jamsu Bridge · Korean BBQ dinner in Itaewon · hilltop city lights · Myeongdong drop-off',
+      ja: '乗り合いツアー：明洞集合・盤浦の漢江（夕日は4〜8月、噴水は3月中旬〜10月）と潜水橋・梨泰院で韓国式焼肉の夕食・丘の上の夜景・明洞ドロップオフ',
+      zh: '拼车游：明洞集合·盘浦汉江（4–8月日落，3月中旬至10月喷泉）与潜水桥·梨泰院韩式烤肉晚餐·山坡上的首尔夜景·明洞下车',
     },
     description: {
-      ko: '오후 6시 명동역 3번 출구 작은 공원에서 모임 → 반포한강공원과 잠수교 걷기 (1시간 15분, 4~8월 맑은 날에는 강에서 노을을 보고, 달빛무지개분수는 4~10월만 가동) → 이태원에서 저녁 (1시간 20분, 한국식 고기구이를 함께 먹고 밥값은 각자) → 걸어서 언덕 위 이태원부군당역사공원에서 N서울타워와 서울 야경 (25분) → 밤 10시 30분쯤 명동 도착. 약 4시간 30분 코스이고, 다른 손님과 함께 타는 투어입니다.',
-      en: 'Meet 6 PM at the small park by Myeongdong Station Exit 3 → Banpo Hangang Park and a walk on Jamsu Bridge (1 h 15 min; on clear days from April to August you see the sunset over the river, and the Rainbow Fountain runs April–October only) → dinner in Itaewon (1 h 20 min; Korean BBQ together, and you pay for your own food) → a short walk uphill to Itaewon Bugundang History Park for N Seoul Tower and the city lights (25 min) → back in Myeongdong around 10:30 PM. About 4.5 hours, shared with other guests.',
-      ja: '18時に明洞駅3番出口の小さな公園に集合 → 盤浦漢江公園と潜水橋の散歩（1時間15分。4〜8月の晴れた日は川辺で夕日を見られ、月光虹噴水は4〜10月のみ）→ 梨泰院で夕食（1時間20分、韓国式焼肉をみんなで。食事代は各自）→ 歩いて丘の上の梨泰院府君堂歴史公園へ、Nソウルタワーとソウルの夜景（25分）→ 22時30分ごろ明洞着。約4時間30分、ほかのお客様と一緒のツアーです。',
-      zh: '18:00在明洞站3号出口的小公园集合 → 盘浦汉江公园和潜水桥漫步（1小时15分钟；4–8月晴天可在江边看日落，月光彩虹喷泉仅4–10月运行）→ 梨泰院晚餐（1小时20分钟，一起吃韩式烤肉，餐费自付）→ 步行上坡到梨泰院府君堂历史公园，看N首尔塔和首尔夜景（25分钟）→ 约22:30回到明洞。全程约4.5小时，与其他客人同乘。',
+      ko: '오후 6시 명동역 3번 출구 작은 공원에서 모임 → 반포한강공원과 잠수교 걷기 (1시간 15분, 4~8월 맑은 날에는 강에서 노을을 보고, 달빛무지개분수는 3월 중순~10월만 가동) → 이태원에서 저녁 (1시간 20분, 한국식 고기구이를 함께 먹고 밥값은 각자) → 걸어서 언덕 위 이태원부군당역사공원에서 N서울타워와 서울 야경 (25분) → 밤 10시 30분쯤 명동 도착. 약 4시간 30분 코스이고, 다른 손님과 함께 타는 투어입니다.',
+      en: 'Meet 6 PM at the small park by Myeongdong Station Exit 3 → Banpo Hangang Park and a walk on Jamsu Bridge (1 h 15 min; on clear days from April to August you see the sunset over the river, and the Rainbow Fountain runs mid-March–October only) → dinner in Itaewon (1 h 20 min; Korean BBQ together, and you pay for your own food) → a short walk uphill to Itaewon Bugundang History Park for N Seoul Tower and the city lights (25 min) → back in Myeongdong around 10:30 PM. About 4.5 hours, shared with other guests.',
+      ja: '18時に明洞駅3番出口の小さな公園に集合 → 盤浦漢江公園と潜水橋の散歩（1時間15分。4〜8月の晴れた日は川辺で夕日を見られ、月光虹噴水は3月中旬〜10月のみ）→ 梨泰院で夕食（1時間20分、韓国式焼肉をみんなで。食事代は各自）→ 歩いて丘の上の梨泰院府君堂歴史公園へ、Nソウルタワーとソウルの夜景（25分）→ 22時30分ごろ明洞着。約4時間30分、ほかのお客様と一緒のツアーです。',
+      zh: '18:00在明洞站3号出口的小公园集合 → 盘浦汉江公园和潜水桥漫步（1小时15分钟；4–8月晴天可在江边看日落，月光彩虹喷泉仅3月中旬至10月运行）→ 梨泰院晚餐（1小时20分钟，一起吃韩式烤肉，餐费自付）→ 步行上坡到梨泰院府君堂历史公园，看N首尔塔和首尔夜景（25分钟）→ 约22:30回到明洞。全程约4.5小时，与其他客人同乘。',
     },
     priceFrom: 59, // 운영자 2026-12-24 통화: 1인 US$59 (이전 49). 결제 금액의 정본은 pricing_spec.json
     priceUnit: 'per_person',
@@ -651,7 +651,7 @@ const TOURS_RAW: Tour[] = [
     ],
     tags: ['Popular', 'Night Tour'],
     highlights: [
-      { icon: 'Sparkles', text: { ko: '반포 한강과 잠수교 걷기 (1시간 15분, 4~8월 맑은 날에는 노을, 분수는 4~10월만 가동)', en: 'Banpo riverside and a walk on Jamsu Bridge (1 h 15 min; sunset on clear days April–August, the fountain runs April–October only)', ja: '盤浦の漢江と潜水橋の散歩（1時間15分、4〜8月の晴れた日は夕日、噴水は4〜10月のみ）', zh: '盘浦汉江与潜水桥漫步（1小时15分钟，4–8月晴天可看日落，喷泉仅4–10月开放）' } },
+      { icon: 'Sparkles', text: { ko: '반포 한강과 잠수교 걷기 (1시간 15분, 4~8월 맑은 날에는 노을, 분수는 3월 중순~10월만 가동)', en: 'Banpo riverside and a walk on Jamsu Bridge (1 h 15 min; sunset on clear days April–August, the fountain runs mid-March–October only)', ja: '盤浦の漢江と潜水橋の散歩（1時間15分、4〜8月の晴れた日は夕日、噴水は3月中旬〜10月のみ）', zh: '盘浦汉江与潜水桥漫步（1小时15分钟，4–8月晴天可看日落，喷泉仅3月中旬至10月开放）' } },
       { icon: 'Utensils', text: { ko: '이태원에서 다 같이 한국식 고기구이 저녁 (1시간 20분, 밥값은 각자 냅니다)', en: 'Korean BBQ dinner together in Itaewon (1 h 20 min; you pay for your own food)', ja: '梨泰院でみんなで韓国式焼肉の夕食（1時間20分、食事代は各自）', zh: '在梨泰院一起吃韩式烤肉晚餐（1小时20分钟，餐费自付）' } },
       { icon: 'Mountain', text: { ko: '이태원 언덕 공원에서 보는 N서울타워와 서울 야경 (25분)', en: 'N Seoul Tower and city lights from a hilltop park in Itaewon (25 min)', ja: '梨泰院の丘の公園から見るNソウルタワーとソウルの夜景（25分）', zh: '从梨泰院山坡公园看N首尔塔和首尔夜景（25分钟）' } },
       { icon: 'Shield', text: { ko: '톨비·주차비 전부 포함', en: 'Tolls · Parking — all included', ja: '通行料・駐車場 全込み', zh: '过路费·停车费全含' } },
@@ -1320,9 +1320,9 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
       time: '18:40', name: { ko: '반포한강공원과 잠수교', en: 'Banpo Hangang Park & Jamsu Bridge', ja: '盤浦漢江公園と潜水橋', zh: '盘浦汉江公园与潜水桥' },
       lat: 37.51554, lng: 126.99594,
       stay_min: 75, photo: '/1uA0qa_반포대교(1).webp',
-      description: { ko: '차가 다니지 않는 잠수교를 걸으며 한강을 봅니다. 4~8월 맑은 날에는 강 너머로 해가 지고, 4~10월에는 저녁 7시 30분 반포대교 달빛무지개분수를 봅니다. 분수가 쉬는 11~3월에는 세빛섬 카페에서 몸을 녹입니다.', en: 'Walk on car-free Jamsu Bridge along the Han River. On clear days from April to August the sun sets over the water, and from April to October you can see the 7:30 PM Banpo Bridge Rainbow Fountain show. From November to March, when the fountain is off, we warm up at a café on Some Sevit.', ja: '車が通らない潜水橋を歩きながら漢江を眺めます。4〜8月の晴れた日は川の向こうに夕日が沈み、4〜10月は19時30分の盤浦大橋の月光虹噴水を楽しめます。噴水が休みの11〜3月はセビッソムのカフェで温まります。', zh: '在不通车的潜水桥上漫步，欣赏汉江。4–8月晴天可看江上日落，4–10月可看19:30的盘浦大桥月光彩虹喷泉。11–3月喷泉停运，改在汉江上的Some Sevit咖啡馆取暖。' },
+      description: { ko: '차가 다니지 않는 잠수교를 걸으며 한강을 봅니다. 4~8월 맑은 날에는 강 너머로 해가 지고, 3월 중순~10월에는 저녁 7시 30분 반포대교 달빛무지개분수를 봅니다. 분수가 쉬는 11월~3월 초에는 세빛섬 카페에서 몸을 녹입니다.', en: 'Walk on car-free Jamsu Bridge along the Han River. On clear days from April to August the sun sets over the water, and from mid-March to October you can see the 7:30 PM Banpo Bridge Rainbow Fountain show. From November to early March, when the fountain is off, we warm up at a café on Some Sevit.', ja: '車が通らない潜水橋を歩きながら漢江を眺めます。4〜8月の晴れた日は川の向こうに夕日が沈み、3月中旬〜10月は19時30分の盤浦大橋の月光虹噴水を楽しめます。噴水が休みの11月〜3月上旬はセビッソムのカフェで温まります。', zh: '在不通车的潜水桥上漫步，欣赏汉江。4–8月晴天可看江上日落，3月中旬至10月可看19:30的盘浦大桥月光彩虹喷泉。11月至3月上旬喷泉停运，改在汉江上的Some Sevit咖啡馆取暖。' },
       entry_fee_krw: 0,
-      tip: { ko: '분수는 비나 센 바람에 쉽니다. 저녁은 8시 10분쯤이라 카페에서 간단히 드셔도 좋습니다. 카페 음료는 각자 내고, 카페가 쉬는 날은 강변을 짧게 걷고 저녁을 조금 일찍 먹습니다. 2027년 5~8월 중 포장공사로 다리를 못 걷는 동안에는 강변을 걷습니다.', en: 'The fountain stops in rain or strong wind. Dinner is around 8:10 PM, so a snack at the café is a good idea. Café orders are not included; on days the café is closed, we keep the walk short and have dinner a little earlier. While the bridge is closed for paving during May–August 2027, we walk along the riverside.', ja: '噴水は雨や強風で休みます。夕食は20時10分ごろなので、カフェで軽く召し上がるのもおすすめです。カフェの代金は各自。カフェが休みの日は散歩を短めにして、夕食を少し早めます。2027年5〜8月の舗装工事で橋を歩けない間は、川沿いを歩きます。', zh: '喷泉遇雨或大风停演。晚餐约在20:10，可先在咖啡馆吃点东西。咖啡馆消费自付；咖啡馆休息时，缩短散步，晚餐稍微提前。2027年5–8月铺路施工、桥面封闭期间，改为沿江漫步。' },
+      tip: { ko: '분수 기간은 2026년 기준이라 해마다 달라질 수 있고, 비나 센 바람에는 쉽니다. 저녁은 8시 10분쯤이라 카페에서 간단히 드셔도 좋습니다. 카페 음료는 각자 내고, 카페가 쉬는 날은 강변을 짧게 걷고 저녁을 조금 일찍 먹습니다. 2027년 5~8월 중 포장공사로 다리를 못 걷는 동안에는 강변을 걷습니다.', en: 'Fountain dates follow the 2026 season and can change each year; it stops in rain or strong wind. Dinner is around 8:10 PM, so a snack at the café is a good idea. Café orders are not included; on days the café is closed, we keep the walk short and have dinner a little earlier. While the bridge is closed for paving during May–August 2027, we walk along the riverside.', ja: '噴水の期間は2026年のもので、年により変わることがあります。雨や強風の日は休みます。夕食は20時10分ごろなので、カフェで軽く召し上がるのもおすすめです。カフェの代金は各自。カフェが休みの日は散歩を短めにして、夕食を少し早めます。2027年5〜8月の舗装工事で橋を歩けない間は、川沿いを歩きます。', zh: '喷泉日期以2026年为准，每年可能不同；遇雨或大风停演。晚餐约在20:10，可先在咖啡馆吃点东西。咖啡馆消费自付；咖啡馆休息时，缩短散步，晚餐稍微提前。2027年5–8月铺路施工、桥面封闭期间，改为沿江漫步。' },
       transit_from_prev: { method: 'car', minutes: 30, distance_km: 8.0 },
     },
     {
