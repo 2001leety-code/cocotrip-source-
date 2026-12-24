@@ -137,7 +137,8 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 | `pricing.js` | Charter / tour pricing. |
 | `notify.js` | Multi-bot Telegram dispatch (admin/driver/inquiry tokens). |
 | `telegram-bot.js` | Webhook secret verification + send helpers. |
-| `dispatch-helpers.js` | Driver lookup, dispatch send, message logging to `dispatch_messages`. |
+| `dispatch-helpers.js` | Driver lookup, dispatch send, message logging to `dispatch_messages`. One text for every dispatch path. Stop notes come from a fixed table, so they never block or delay a dispatch. |
+| `stop-notes.js` · `stop-notes-data.js` | 들르는 곳마다 주차·내려 줄 곳·쉬는 날(기사 배차 글). 정해진 표의 글자만 나간다. |
 | `dispatch-sweep.js` | Closes unanswered dispatch requests after 10 minutes, then retries `dispatch-wipe.js` (cron + webhooks). |
 | `driver-guest-text.js` | Text a guest typed (name, phone, messenger, places, lodging) reaches the driver only when the operator ticked it while making the link: `guestTexts` lists it with a hash, the ticked hashes are stored on the offer (`shown`), and a text edited later no longer matches, so it is hidden. Nothing is filtered by pattern, because the guest's price must not leak. |
 | `dispatch-wipe.js` | Removes guest details from drivers' Telegram messages (`wipePending`), retried until Telegram confirms; stale-button check. |
