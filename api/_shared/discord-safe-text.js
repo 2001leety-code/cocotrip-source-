@@ -69,7 +69,7 @@ const PRODUCT_CODE = /^(?:ai_planner|charter|tour|planner|cart|코코트립 서�
 const PRODUCT_KEYS = [
   'ai_planner_full', 'charter_custom_estimate', 'charter_multiday', 'charter_transfer', 'tour_hourly', 'cart',
   'kpop_shuttle_oneway', 'kpop_shuttle_roundtrip', 'concert_van_return', 'concert_van_roundtrip', 'charter_seoul_city', 'charter_seoul_suburb', 'charter_dmz',
-  'charter_gangwon', 'charter_ski', 'charter_gyeongju', 'charter_busan', 'charter_nami_chuncheon', 'charter_danyang', 'charter_chuncheon', 'charter_sokcho',
+  'charter_gangwon', 'charter_ski', 'charter_gyeongju', 'charter_busan', 'charter_nami_chuncheon', 'charter_seoraksan', 'charter_gyeongju_busan', 'charter_suwon', 'charter_winter_snow', 'charter_danyang', 'charter_chuncheon', 'charter_sokcho',
   'charter_gangneung', 'charter_yongpyong', 'charter_high1', 'charter_vivaldi', 'charter_gyeongju_seoul', 'charter_jeonju', 'combo_airport_seoul', 'combo_airport_nami',
   'combo_airport_dmz', 'combo_airport_gangwon', 'combo_airport_busan', 'airport_', 'combo_', 'charter_', 'kpop_',
 ];

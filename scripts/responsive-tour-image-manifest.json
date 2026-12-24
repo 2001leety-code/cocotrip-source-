@@ -3895,6 +3895,594 @@
         "webp": "1.6.0",
         "avif": "1.4.2"
       }
+    },
+    "/Type1_울산바위 추경_이진옥_3567272.webp": {
+      "width": 1280,
+      "height": 853,
+      "bytes": 276556,
+      "sha256": "7afa24ebb729f02cbdec2e68bac73ee7515d45be20145bf2fd919c2af75af370",
+      "variants": [
+        {
+          "width": 128,
+          "height": 85,
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-128.webp",
+          "bytes": 3936,
+          "sha256": "d2d0e3a73f4f9e1f1cafba217875587abfc770da55ec1d8dd3aa1c8cbfac0529"
+        },
+        {
+          "width": 192,
+          "height": 128,
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-192.webp",
+          "bytes": 7578,
+          "sha256": "1e76582933b98e4c0c9079af42a5401abca13388c8c5222bac6c1fbde83c6aa8"
+        },
+        {
+          "width": 256,
+          "height": 171,
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-256.webp",
+          "bytes": 13168,
+          "sha256": "227a1d4a85b36136826804db8fdd39aafa221cba1bd731e99e539ac019d32362"
+        },
+        {
+          "width": 384,
+          "height": 256,
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-384.webp",
+          "bytes": 26818,
+          "sha256": "06d8adaee4ba189cdf67a640aa4d5cb531d222e3a5531e78a2ef0a9e33e245c8"
+        },
+        {
+          "width": 512,
+          "height": 341,
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-512.webp",
+          "bytes": 46292,
+          "sha256": "839e3471a22dc140c83a15128655efbd91182707edee2b15925b84e285e67b96"
+        },
+        {
+          "width": 768,
+          "height": 512,
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-768.webp",
+          "bytes": 91582,
+          "sha256": "3ebe161e1875a54df83cea0cda434894418bdc8713e529d720abdcfe11d110a7"
+        },
+        {
+          "width": 1024,
+          "height": 682,
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-1024.webp",
+          "bytes": 148930,
+          "sha256": "38a5f9a99939111d3e29f15551220273f407ec329445301e84a444970daeb896"
+        },
+        {
+          "width": 1280,
+          "height": 853,
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-1280.webp",
+          "bytes": 272910,
+          "sha256": "9a87076f784a85e86d70875b66e1c221e8dbcbcc4ed40ae60c1ee7b6b0a55d6c"
+        }
+      ],
+      "avif": {
+        "original": [
+          {
+            "width": 128,
+            "height": 85,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-128.avif",
+            "bytes": 2542,
+            "sha256": "4951e0e07515483abc62d9c1aa979f255c0d496fb1b17915afc50dfdc2933b97"
+          },
+          {
+            "width": 192,
+            "height": 128,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-192.avif",
+            "bytes": 4805,
+            "sha256": "f7722335fb3642c5f003fa9bb811601033a1c32aab508b9af0d67880b75acd73"
+          },
+          {
+            "width": 256,
+            "height": 171,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-256.avif",
+            "bytes": 8101,
+            "sha256": "59aee83b71a9c46071d2ce5722bb212660754d5a3140416a4ed2ab4678c70285"
+          },
+          {
+            "width": 360,
+            "height": 240,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-360.avif",
+            "bytes": 14018,
+            "sha256": "4276e7c0b5043594fb0c2f8fc38ad296113a4461139451096411894ed9aaebe9"
+          },
+          {
+            "width": 480,
+            "height": 320,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-480.avif",
+            "bytes": 23552,
+            "sha256": "bae9ac6250cfa2452757bddd40807636d27c76e889913aadc5b46c8ed544e859"
+          },
+          {
+            "width": 512,
+            "height": 341,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-512.avif",
+            "bytes": 27357,
+            "sha256": "b25a2d7c17ec17204aa9d3524ef600c5577f61e453e9c1de6056dd58ec3d0160"
+          },
+          {
+            "width": 768,
+            "height": 512,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-768.avif",
+            "bytes": 54599,
+            "sha256": "c02c3a11813f2fe1e43caa6c899a1272a597169ce5cfec545d4e5577e6c445df"
+          },
+          {
+            "width": 1024,
+            "height": 682,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-1024.avif",
+            "bytes": 89009,
+            "sha256": "f1034634ad0389e2a4650bac456aa3ede4c22d31633097a4846ddd1a6b18a2da"
+          },
+          {
+            "width": 1280,
+            "height": 853,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-1280.avif",
+            "bytes": 167492,
+            "sha256": "b3e2a02885081df9441118a29b1863b2d4c3dd38900ec39400983e68f59647c0"
+          }
+        ],
+        "wide": [
+          {
+            "width": 128,
+            "height": 64,
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-128.avif",
+            "bytes": 1944,
+            "sha256": "fd606960386896b5c48fb1f310340bc8b4bb49f4d3680792a39b98a8def242f0"
+          },
+          {
+            "width": 192,
+            "height": 96,
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-192.avif",
+            "bytes": 3711,
+            "sha256": "df96f845c682a0d6769e94d9dc019e6e33a1a41c1dc827ee4c61aafc9151ddb2"
+          },
+          {
+            "width": 256,
+            "height": 128,
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-256.avif",
+            "bytes": 6084,
+            "sha256": "83a4989dcf5c7e2017c1d8baf7a7aafd1be82b9020f6f9c207a183a5a909a1b4"
+          },
+          {
+            "width": 360,
+            "height": 180,
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-360.avif",
+            "bytes": 11226,
+            "sha256": "c497a5b98f555613dd8ade40db653782745d0ef7a0c8f8f167efe7edea50da83"
+          },
+          {
+            "width": 480,
+            "height": 240,
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-480.avif",
+            "bytes": 17925,
+            "sha256": "d9bcfdfb37ac795329c38a271f31354a69c5b0622f5bb057a66ff4479475b74f"
+          },
+          {
+            "width": 512,
+            "height": 256,
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-512.avif",
+            "bytes": 21023,
+            "sha256": "9b9401f89b27cdef2dd0805947ad99fd3eab823fe87d3fa53344d1f6ee5bdac6"
+          },
+          {
+            "width": 768,
+            "height": 384,
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-768.avif",
+            "bytes": 41310,
+            "sha256": "2ca6956c2a74bde53a332e50e9c6873b87810ac4ecb7a7b3de50316a24481e99"
+          },
+          {
+            "width": 1024,
+            "height": 512,
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-1024.avif",
+            "bytes": 66151,
+            "sha256": "ffd182addc2004ce34ca0647a2fae8eb148adbf5c9feffee36bcdd0ec3641f29"
+          },
+          {
+            "width": 1280,
+            "height": 640,
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-1280.avif",
+            "bytes": 121886,
+            "sha256": "8a487e2ec823235cf38ee8efd9021fa00e0ecbc1c52ba9a765cd1e1ff817fb35"
+          }
+        ]
+      }
+    },
+    "/Type1_첨성대_한국관광공사 김지호_r4H57a.jpg": {
+      "width": 5472,
+      "height": 3648,
+      "bytes": 1692181,
+      "sha256": "a89c71f5be31409e39712492203277aee7022c7dbb060abe16dc5a291a63c9f5",
+      "variants": [
+        {
+          "width": 128,
+          "height": 85,
+          "src": "/responsive-tour-images/cheomseongdae-ef48ada1f760-128.webp",
+          "bytes": 2458,
+          "sha256": "a49521ba5acabb19ad9a1fdf669ddcb4dd3dfb2b710a9407c1f727c59f594cb1"
+        },
+        {
+          "width": 192,
+          "height": 128,
+          "src": "/responsive-tour-images/cheomseongdae-ef48ada1f760-192.webp",
+          "bytes": 5158,
+          "sha256": "9b15c7a32ffc663d0064d97e1bae99e46278b716ef13a9869451c996e633c6f6"
+        },
+        {
+          "width": 256,
+          "height": 171,
+          "src": "/responsive-tour-images/cheomseongdae-ef48ada1f760-256.webp",
+          "bytes": 8114,
+          "sha256": "df54f6b76f4a64584a83050646ac4435b7fe769bcd97e0a3aaf045f5f8bffce4"
+        },
+        {
+          "width": 384,
+          "height": 256,
+          "src": "/responsive-tour-images/cheomseongdae-ef48ada1f760-384.webp",
+          "bytes": 15738,
+          "sha256": "78e359226f27e8edcb3690fde6c33c550dfd7fc26ac5871bc8caa846c05372cb"
+        },
+        {
+          "width": 512,
+          "height": 341,
+          "src": "/responsive-tour-images/cheomseongdae-ef48ada1f760-512.webp",
+          "bytes": 25270,
+          "sha256": "36b29fee252f0bcdfb6d086a23b6d8a0d7ea83ac8c4e3ba56dd01f1babab1ba0"
+        },
+        {
+          "width": 768,
+          "height": 512,
+          "src": "/responsive-tour-images/cheomseongdae-ef48ada1f760-768.webp",
+          "bytes": 51758,
+          "sha256": "a1ad7932c9d6d9060ce34384f4b0b4e74bf48ea0004a8e4c9a639e7cb9114539"
+        },
+        {
+          "width": 1024,
+          "height": 683,
+          "src": "/responsive-tour-images/cheomseongdae-ef48ada1f760-1024.webp",
+          "bytes": 85772,
+          "sha256": "3a5f2ed503e73420a9672e707fe23fc0179818bc32da1ccf9a996ba803d6540e"
+        },
+        {
+          "width": 1280,
+          "height": 853,
+          "src": "/responsive-tour-images/cheomseongdae-ef48ada1f760-1280.webp",
+          "bytes": 133962,
+          "sha256": "3030fe257f6f2ca4040bbdf6f97a10b6f4d70ffd72d265c0d49cfbfa1d8e16cd"
+        }
+      ],
+      "avif": {
+        "original": [
+          {
+            "width": 128,
+            "height": 85,
+            "src": "/responsive-tour-images/cheomseongdae-d0838f00425d-original-128.avif",
+            "bytes": 2102,
+            "sha256": "01ec14cda86c5013b3998c823c9c49a225bdc0382878a24bddc363a50e5c5a13"
+          },
+          {
+            "width": 192,
+            "height": 128,
+            "src": "/responsive-tour-images/cheomseongdae-d0838f00425d-original-192.avif",
+            "bytes": 3216,
+            "sha256": "86244d76aeb352541669515b81d01b68b38d43b1f22bb9e1dfc1ed8c4626d9bd"
+          },
+          {
+            "width": 256,
+            "height": 171,
+            "src": "/responsive-tour-images/cheomseongdae-d0838f00425d-original-256.avif",
+            "bytes": 5063,
+            "sha256": "6573946f2958ffb31a41caf443eaf119ea867b97ab97dfbfeb1d7f38e5dff473"
+          },
+          {
+            "width": 360,
+            "height": 240,
+            "src": "/responsive-tour-images/cheomseongdae-d0838f00425d-original-360.avif",
+            "bytes": 8694,
+            "sha256": "842f006725a6de68e42e32d56d7dc8016751cfa98c75668badd6a8d335be33a9"
+          },
+          {
+            "width": 480,
+            "height": 320,
+            "src": "/responsive-tour-images/cheomseongdae-d0838f00425d-original-480.avif",
+            "bytes": 13291,
+            "sha256": "c2aadafe48acf140de1f864c26124fa950a3567d8739f46cba9723b990decbc1"
+          },
+          {
+            "width": 512,
+            "height": 341,
+            "src": "/responsive-tour-images/cheomseongdae-d0838f00425d-original-512.avif",
+            "bytes": 15030,
+            "sha256": "ddcd0c29d18ab6dd103e14dd891fe11fe3417d03d2df0742bc91cd98640468a5"
+          },
+          {
+            "width": 768,
+            "height": 512,
+            "src": "/responsive-tour-images/cheomseongdae-d0838f00425d-original-768.avif",
+            "bytes": 31452,
+            "sha256": "a04d87d5ad4e230fc6e99215b917d94e758db581e5af51499ecf8304d6aa99bf"
+          },
+          {
+            "width": 1024,
+            "height": 683,
+            "src": "/responsive-tour-images/cheomseongdae-d0838f00425d-original-1024.avif",
+            "bytes": 50129,
+            "sha256": "c0406f511b6b4e989268f5892fd46d90a0ad015ec0fbed0f81e21d1c42543255"
+          },
+          {
+            "width": 1280,
+            "height": 853,
+            "src": "/responsive-tour-images/cheomseongdae-d0838f00425d-original-1280.avif",
+            "bytes": 78205,
+            "sha256": "aba0e65eb0cd1a25d1366405f83456c36c720a8203e679b09c1f05d72edb55a5"
+          }
+        ],
+        "wide": [
+          {
+            "width": 128,
+            "height": 64,
+            "src": "/responsive-tour-images/cheomseongdae-7643e62828d6-wide-128.avif",
+            "bytes": 1465,
+            "sha256": "86d41e274fb29b253012e5d62781e4c255bb640d44e7964d7b3e08ec174edabc"
+          },
+          {
+            "width": 192,
+            "height": 96,
+            "src": "/responsive-tour-images/cheomseongdae-7643e62828d6-wide-192.avif",
+            "bytes": 2775,
+            "sha256": "2107c3ffbc5632fc85d34bc8a6e46f6744597309ecc00d1f02f7f8012bc794eb"
+          },
+          {
+            "width": 256,
+            "height": 128,
+            "src": "/responsive-tour-images/cheomseongdae-7643e62828d6-wide-256.avif",
+            "bytes": 4559,
+            "sha256": "30542910705d3ac93fdb3d8a54483c0db616752575eef5334be4c8c2ab9b359a"
+          },
+          {
+            "width": 360,
+            "height": 180,
+            "src": "/responsive-tour-images/cheomseongdae-7643e62828d6-wide-360.avif",
+            "bytes": 7853,
+            "sha256": "3bb73e2819aa2061329547741a5dea3b20f9ebdc0277c2639147302150fdee3b"
+          },
+          {
+            "width": 480,
+            "height": 240,
+            "src": "/responsive-tour-images/cheomseongdae-7643e62828d6-wide-480.avif",
+            "bytes": 12139,
+            "sha256": "e8de575bf486ff39bad78e72d0d2c7de81f20acbc2ce744b24e58e6b620f7436"
+          },
+          {
+            "width": 512,
+            "height": 256,
+            "src": "/responsive-tour-images/cheomseongdae-7643e62828d6-wide-512.avif",
+            "bytes": 13753,
+            "sha256": "5b2bc3bb0c71710939d9a8b2ad512820972a037eac2b7ddb91f988a8de784cd7"
+          },
+          {
+            "width": 768,
+            "height": 384,
+            "src": "/responsive-tour-images/cheomseongdae-7643e62828d6-wide-768.avif",
+            "bytes": 27688,
+            "sha256": "8196dc8177c0c565c0550b2a81c0eff232f90c9ee537f4c369e64889c3b79fc1"
+          },
+          {
+            "width": 1024,
+            "height": 512,
+            "src": "/responsive-tour-images/cheomseongdae-7643e62828d6-wide-1024.avif",
+            "bytes": 45003,
+            "sha256": "8586bff1d8fbc4c094f98e1029abd76513e6f68d0cb6cc9d98e002adadad15ee"
+          },
+          {
+            "width": 1280,
+            "height": 640,
+            "src": "/responsive-tour-images/cheomseongdae-7643e62828d6-wide-1280.avif",
+            "bytes": 69404,
+            "sha256": "5a59ec9248867ec143be5c66ab6c6fd517ae7eed9dabe6bc59e3fa5c5b196973"
+          }
+        ]
+      }
+    },
+    "/Type1_방화수류정의 여름_최형욱_3415042.webp": {
+      "width": 1280,
+      "height": 852,
+      "bytes": 228268,
+      "sha256": "5e472270278860b5cb241f10c1530671ea7403c72f3129f51bf2c0de0a2f19cc",
+      "variants": [
+        {
+          "width": 128,
+          "height": 85,
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-128.webp",
+          "bytes": 3404,
+          "sha256": "5091adff2dcd3c4b7aac29a4be668c8086ef3a06ff1c9ff9742793933131e046"
+        },
+        {
+          "width": 192,
+          "height": 128,
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-192.webp",
+          "bytes": 6662,
+          "sha256": "e45efcfd611579923940069b3bc4ce50cb4e2173b9a3f018e5d8ec1089643803"
+        },
+        {
+          "width": 256,
+          "height": 170,
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-256.webp",
+          "bytes": 11646,
+          "sha256": "4cdb30bb0796cdbe8e9ba1af91840a49065de36ae8969b01425b3c10936fd23d"
+        },
+        {
+          "width": 384,
+          "height": 256,
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-384.webp",
+          "bytes": 23778,
+          "sha256": "e1485949c984cf35c2d9e7c57287a87ce4e54c9fe092f17a5e2f96f98dd8991e"
+        },
+        {
+          "width": 512,
+          "height": 341,
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-512.webp",
+          "bytes": 39804,
+          "sha256": "f06876908ffdf71a1dbbd8285dcb7e0c80df25f09cabe3922bb8eb0b9d46dca8"
+        },
+        {
+          "width": 768,
+          "height": 511,
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-768.webp",
+          "bytes": 78890,
+          "sha256": "54e1e7f04a3c03d747d0eda8a9a8821bdcba63130a51fb3b7dc4afac55d0958f"
+        },
+        {
+          "width": 1024,
+          "height": 682,
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-1024.webp",
+          "bytes": 124672,
+          "sha256": "e919725dcc48ca1e786b3c3f7f46b5fc94b689fd0f7ff468dc0e741a74d26edb"
+        },
+        {
+          "width": 1280,
+          "height": 852,
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-1280.webp",
+          "bytes": 223706,
+          "sha256": "49b0f41fd90f8e4394fe57535997b875488089256ee11d240ac368a221d50715"
+        }
+      ],
+      "avif": {
+        "original": [
+          {
+            "width": 128,
+            "height": 85,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-128.avif",
+            "bytes": 2326,
+            "sha256": "2f4080d371b2465ff8bded97a7c0bdb36b685587cd158b05ebaa6c9ee77ace91"
+          },
+          {
+            "width": 192,
+            "height": 128,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-192.avif",
+            "bytes": 4378,
+            "sha256": "23319f2c53cb54f4ab685e9af6332d50323509f84c2f3bbf71809a00f02a68fd"
+          },
+          {
+            "width": 256,
+            "height": 170,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-256.avif",
+            "bytes": 7185,
+            "sha256": "b6e0d4b01c4c62712a6e4d6bb0b97fa7853f68fe845f9ddb53d325dbb3e1b738"
+          },
+          {
+            "width": 360,
+            "height": 240,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-360.avif",
+            "bytes": 12894,
+            "sha256": "6b320e1c26ffe0eb0521d67b34251909c8c5db532fc098d97a79c6ce13d01670"
+          },
+          {
+            "width": 480,
+            "height": 320,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-480.avif",
+            "bytes": 21008,
+            "sha256": "db81f6656c679f4ddacac8ce1be9d7507f3076d539c97083655ccfa79fc70856"
+          },
+          {
+            "width": 512,
+            "height": 341,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-512.avif",
+            "bytes": 24145,
+            "sha256": "8e022905c1bda63efb7874c3a7dbc79330a2de7110b06fe1eead9f23ff89efcd"
+          },
+          {
+            "width": 768,
+            "height": 511,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-768.avif",
+            "bytes": 47206,
+            "sha256": "327d49260ff1d1d522ef74631b177f39a9c832737a120d1697e72a4a2dc488aa"
+          },
+          {
+            "width": 1024,
+            "height": 682,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-1024.avif",
+            "bytes": 74981,
+            "sha256": "975bec294a7e4b957aec65a015e87c4803bd73e0788e4bf18ca462969e00252c"
+          },
+          {
+            "width": 1280,
+            "height": 852,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-1280.avif",
+            "bytes": 132910,
+            "sha256": "a0524a4d634cb7a0e45b14902da7c66faa8834d51c4e6b0eab4fe5efebca9a20"
+          }
+        ],
+        "wide": [
+          {
+            "width": 128,
+            "height": 64,
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-128.avif",
+            "bytes": 1869,
+            "sha256": "f3a7b63a8f9a84ae3d70dce23df1ffc42b9698a3e89229c7a09d1afdb9459da0"
+          },
+          {
+            "width": 192,
+            "height": 96,
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-192.avif",
+            "bytes": 3554,
+            "sha256": "f1b4b4bb6d8662edf1ce24bddcc1a8d8d56fb3488260100f0e400b87d05ce5e6"
+          },
+          {
+            "width": 256,
+            "height": 128,
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-256.avif",
+            "bytes": 5848,
+            "sha256": "e04c60d4abe0327f54a6490198492250ff76810a3eca1dc4c827acb8e56dfc49"
+          },
+          {
+            "width": 360,
+            "height": 180,
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-360.avif",
+            "bytes": 10621,
+            "sha256": "5523d4b08893e92f69f17c8aeb890d2101d332a10b0532b3b0c5094340c2a5a9"
+          },
+          {
+            "width": 480,
+            "height": 240,
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-480.avif",
+            "bytes": 17244,
+            "sha256": "5977eed6b9c727636433479e0ed0b0b8b7f6640979879fe7063ca8288b765321"
+          },
+          {
+            "width": 512,
+            "height": 256,
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-512.avif",
+            "bytes": 19716,
+            "sha256": "c992aae2a33c52f79ffb1387acd82b9bfe4cb9da78b305181f64cbf41edc1b13"
+          },
+          {
+            "width": 768,
+            "height": 384,
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-768.avif",
+            "bytes": 39593,
+            "sha256": "55ad1959997590559f8426d694972b8b21d90d843a8162164cb2b56c99140c65"
+          },
+          {
+            "width": 1024,
+            "height": 512,
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-1024.avif",
+            "bytes": 62578,
+            "sha256": "71b1c0ae04742c22d3b423c3edeb58171bbdb280a243dd135d9c8b2a23d99c70"
+          },
+          {
+            "width": 1280,
+            "height": 640,
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-1280.avif",
+            "bytes": 107731,
+            "sha256": "ca1b125c1d2a68b113994a3aef16e5d28f7b6262b3124c5574132e71867018b1"
+          }
+        ]
+      }
     }
   }
 }
