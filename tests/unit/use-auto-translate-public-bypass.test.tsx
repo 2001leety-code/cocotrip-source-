@@ -70,6 +70,20 @@ describe('translation access and request boundaries', () => {
     await waitFor(() => expect(placeOf(plan)).toBe('After edit'));
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+  // 원문을 번역하면 한국어에서 걸러질 음식 이름이 일본어에서 모르는 이름으로 살아난다 → 거른 글만 번역에 보낸다.
+  it('식이 손님의 일정은 거른 글만 번역에 보낸다', async () => {
+    const source: PlanDocument = { ...fixture('diet'), input: { language: 'en', dietaryRestrictions: ['Vegan'] }, itinerary: { days: [{ day: 1, stops: [
+      { category: 'culture', name: 'Palace', tip: 'Try dakhanmari nearby.', lat: 37.58, lng: 126.98 },
+    ] }] } } as unknown as PlanDocument;
+    for (const kind of ['public', 'owner'] as const) {
+      const fetchMock = vi.fn().mockResolvedValue(response({ days: [] }));
+      vi.stubGlobal('fetch', fetchMock);
+      renderHook(() => useAutoTranslate(source, () => {}, 'ja', access('diet', kind)));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      expect(fetchMock.mock.calls[0][1].body).toContain('Palace');
+      expect(fetchMock.mock.calls[0][1].body).not.toContain('dakhanmari');
+    }
+  });
   it('forces public cache bypass even with contradictory allowCache=true and reprojects the response', async () => {
     let plan = fixture('public');
     const fetchMock = vi.fn().mockResolvedValue(response({

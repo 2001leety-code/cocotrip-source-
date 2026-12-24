@@ -148,7 +148,7 @@ describe('coupon dispatch to actual worker persistence (versioned fake DB, netwo
     expect(result.planId).toBe(data.planId);
     expect(withoutWorkerTelemetry(db.__get(`plans/${data.planId}`))).toEqual(withoutWorkerTelemetry(root));
     expect(db.__get(`users/${uid}/plans/${data.planId}`)).toEqual({
-      planId: root.planId, status: root.status, createdAt: root.createdAt, tourTitle: 'Owner saved title',
+      planId: root.planId, status: root.status, createdAt: root.createdAt, tourTitle: 'Owner saved title', titleChecked: true,
       startDate: root.input.startDate, area: root.input.area, pax: root.input.pax,
     }); // Listing is intentionally only the canonical whitelist, not copied itinerary/token.
     couponUnchanged(before); expect(Object.keys(db.__dump()).filter(path => path.startsWith('plans/'))).toEqual([`plans/${data.planId}`]);

@@ -20,6 +20,7 @@ import { todayKstISO } from '@/lib/bookingCutoff';
 import { prettyProductLabel } from '@/lib/productLabel';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { StaleNote } from '@/components/admin/StaleNote';
+import { DriverLinkMaker } from '@/components/admin/DriverLinkMaker';
 import { joinLive, watchFresh, type LiveState } from '@/lib/watchFresh';
 import { adminErrorText } from '@/lib/adminErrorText';
 
@@ -1194,6 +1195,7 @@ export default function AdminCalendar() {
                     </button>
                   </div>
                 </form>
+                <DriverLinkMaker orderID={dispatchBooking.id} driver={drivers.find((d) => d.chatId === dispatchForm.driverChatId)} disabled={dispatchSubmitting} />
               </motion.div>
             </motion.div>
           </>

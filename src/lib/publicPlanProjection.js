@@ -8,6 +8,7 @@
  */
 import { defaultArrivalSteps } from '../../api/_shared/arrival-default-steps.js';
 import { canonicalCityDisplayName, resolveUiCityKey } from '../../api/_shared/cityResolver.js';
+import { hiddenEatingPlace, itineraryForGuest } from '../../api/_shared/diet-dishes.js';
 import { departureBreakfastNote, hasBreakfastNote, stripBreakfastNoteText } from './departureBreakfastNote.js';
 import { departureMealNote, hasDepartureMealNote, stripDepartureMealNoteText } from './departureMealNote.js';
 import { arrivalRestNote, hasArrivalRestNote, stripArrivalRestText } from './arrivalRestNote.js';
@@ -67,7 +68,7 @@ const stopSchema = {
   lat: N, lng: N, naverMapUrl: S, googleMapsUrl: S,
   entry_fee_krw: N,
   reservation_required: B, reservation_url: S, reservation_phone: S,
-  verified: B,
+  verified: B, _no_place: B,
   revisit: B, // 2026-10-24 검증 식당 재방문 정책 — 안내 문구(revisit_note)는 projectStop 이 보는 사람 언어로
 };
 const genericStay = { ko: '숙소', en: 'Stay', ja: '宿泊先', zh: '住宿' };
@@ -191,7 +192,7 @@ function projectStop(stop, privateEndpoint, language, terms) {
     if (notes.length) result.tip = notes.join(' ');
     return result;
   }
-  const result = project(stop, stopSchema, terms);
+  const result = project(stop._no_place === true ? hiddenEatingPlace(stop, language, { publicCopy: true }) : stop, stopSchema, terms);
   // 2026-10-24 재방문 안내: 보는 사람 언어 고정 문장만(저장된 팁은 싣지 않는다).
   if (stop.revisit === true && stop.category === 'food') {
     const note = revisitNote(language);
@@ -229,7 +230,7 @@ function intercityLine(transit, day, previousDay, language) {
 
 function projectDay(day, language, terms, previousDay) {
   if (!isRecord(day)) return undefined;
-  const result = project(day, { day: N, date: S, city: S, activity_meta: activityMeta }, terms);
+  const result = project(day, { day: N, date: S, city: S, activity_meta: activityMeta, _routes_checked: B }, terms);
   if (Array.isArray(day.stops)) {
     result.stops = day.stops.map((stop, index) => projectStop(stop,
       index === 0 || isStay(day.stops[index - 1]), language, terms)).filter((stop) => stop !== undefined);
@@ -295,7 +296,9 @@ export function projectPublicPlan(plan, options = {}) {
   const title = neutralTitle(source, language);
   for (const key of ['title', 'tourTitle']) if (source[key]) result[key] = title;
   if (!isRecord(source.itinerary)) return result;
-  const itinerary = project(source.itinerary, {
+  // 화면은 공개 사본에서 식이를 알 수 없다 → 식이 손님에게 안 맞는 식당을 여기서 먼저 뺀다(번역본은 이미 뺀 일정이라 그대로).
+  const shown = options.privateSource ? source.itinerary : itineraryForGuest(source, language, { publicCopy: true });
+  const itinerary = project(shown, {
     t_money_recommended_load: N, _truncated_days: N, _streaming_skeleton: B,
     daily_budget_summary: [{ day: N, transport_krw: N, entry_fees_krw: N, meals_krw: N,
       total_krw: N, food_krw: N, transit_krw: N, entry_krw: N, activities_krw: N, shopping_estimate_krw: N }],
@@ -310,14 +313,12 @@ export function projectPublicPlan(plan, options = {}) {
       tax_refund: { eligible: B, min_purchase_krw: N, threshold_krw: N, location: S },
     },
   }, terms);
-  if (Array.isArray(source.itinerary.days)) {
-    itinerary.days = source.itinerary.days.map((day, index, all) => projectDay(day, language, terms, all[index - 1])).filter((day) => day !== undefined);
+  if (Array.isArray(shown.days)) {
+    itinerary.days = shown.days.map((day, index, all) => projectDay(day, language, terms, all[index - 1])).filter((day) => day !== undefined);
   }
   // 도착 단계의 글도 모델이 쓴다 → 정해진 다섯 단계. 단계마다의 시간은 적지 않는다: 저장된 시간은 이동 칸(route_to_hotel)에 그대로 있다.
   if (Array.isArray(itinerary.arrival_guide?.steps) && itinerary.arrival_guide.steps.length > 0) {
-    const steps = defaultArrivalSteps([], language, { airport: itinerary.arrival_guide.airport });
-    for (const step of steps) delete step.est_min;
-    itinerary.arrival_guide.steps = steps;
+    itinerary.arrival_guide.steps = defaultArrivalSteps([], language, { airport: itinerary.arrival_guide.airport });
   }
   if (source.itinerary.tour_title) itinerary.tour_title = title;
   result.itinerary = itinerary;

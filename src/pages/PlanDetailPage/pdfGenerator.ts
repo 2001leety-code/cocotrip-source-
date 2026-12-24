@@ -15,6 +15,7 @@
 import { toast } from 'sonner';
 import { formatKRW } from './constants';
 import { normalizeRecommendedItem } from '@/types/plan';
+import { itineraryForGuest, tripTitleForGuest } from '../../../api/_shared/diet-dishes.js';
 import { track as posthogTrack } from '@/lib/posthog';
 import { openBlobSafely } from '@/lib/openBlobSafely';
 import { formatBudgetDay } from './lib/budgetDayLabel';
@@ -146,8 +147,8 @@ export function buildRecommendedRestaurantsSection(
     }
   }
 
-  // Return '' if all buckets empty
-  const hasAny = buckets.some((b) => b.list.length > 0);
+  // Return '' if there is nothing to say — an empty dietary bucket still prints its "none yet" line.
+  const hasAny = buckets.some((b) => b.list.length > 0 || b.style !== 'general');
   if (!hasAny) return '';
 
   // 4-lang labels
@@ -433,7 +434,7 @@ export async function generatePDF(
     // blocker that silently killed window.open(blob:) on iOS Safari).
     // Falls back to window.open + popup-blocker detection so failures
     // surface to the user instead of being silent.
-    const titleSlug = ((plan.itinerary?.tour_title as string) || 'korea-trip')
+    const titleSlug = (tripTitleForGuest(plan, 'en') || 'korea-trip')
       .replace(/[^a-zA-Z0-9\s-]/g, '').replace(/\s+/g, '-').slice(0, 40) || 'korea-trip';
     const filename = `cocotrip-${titleSlug}-${plan.input?.startDate || 'undated'}.pdf`;
     const openResult = openBlobSafely({ blob: serverPdf, filename });
@@ -448,6 +449,9 @@ export async function generatePDF(
     });
     return;
   }
+
+  // 할랄·비건·채식 손님: 확인하지 않은 식당 글과 목록을 먼저 뺀다(아래 글자 정리가 등급 문구를 바꾸기 전에).
+  plan = { ...plan, itinerary: itineraryForGuest(plan, lang) };
 
   // 다국어 concat sanitization — 백엔드 누락 시 display-time 안전망.
   // 사용자 PDF 보고: "Pig Co... 강남 돼지상회 ... 明洞..." 같은 3+ language 누수.
@@ -1479,7 +1483,7 @@ export async function generatePDF(
     const serverPdfRecovery = await tryServerPdf(plan, { force: true });
     let recoveredViaServer = false;
     if (serverPdfRecovery) {
-      const titleSlugRec = ((plan.itinerary?.tour_title as string) || 'korea-trip')
+      const titleSlugRec = (tripTitleForGuest(plan, 'en') || 'korea-trip')
         .replace(/[^a-zA-Z0-9\s-]/g, '').replace(/\s+/g, '-').slice(0, 40) || 'korea-trip';
       const filenameRec = `cocotrip-${titleSlugRec}-${plan.input?.startDate || 'undated'}.pdf`;
       const openResult = openBlobSafely({ blob: serverPdfRecovery, filename: filenameRec });

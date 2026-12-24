@@ -13,6 +13,7 @@ import { planHeadPhoto } from '../lib/planHeadPhoto';
 import type { PlanDocument, PlanDay } from '../types';
 import { countVisibleStops } from '../lib/planStats';
 import type { PlanDocumentStatus } from '../lib/planStats';
+import { tripTitleForGuest } from '../../../../api/_shared/diet-dishes.js';
 
 interface PlanDocumentMastheadProps {
   plan: PlanDocument;
@@ -94,7 +95,7 @@ export function PlanDocumentMasthead({ plan, status, ui, regionNames = {} }: Pla
   const travelers = hasAdults
     ? adults + (Number.isFinite(children) && children > 0 ? children : 0)
     : hasPax ? pax : 0;
-  const title = plan.itinerary?.tour_title || ui.pdfDefaultTitle || '';
+  const title = tripTitleForGuest(plan, language) || ui.pdfDefaultTitle || '';
   const statusLabel = status === 'building'
     ? ui.documentBuilding
     : status === 'partial'
