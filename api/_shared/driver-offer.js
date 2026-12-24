@@ -29,6 +29,7 @@ import { needsRelease, releasePatch } from './dispatch-wipe.js';
 import { DRIVER_PAY_RECORDS, payText, validPayKrw } from './driver-pay.js';
 import { guestTexts, shownTexts, telOf } from './driver-guest-text.js';
 import { isMultiDay, rideAsk, rideFlight, rideMissing, rideNotes, rideProduct, rideView, tripArea } from './driver-ride-notes.js';
+import { stopCards, tourStops } from './stop-notes.js';
 import { isCalendarDate, tourDateEndKstMs } from './calendar-date.js';
 
 export const DRIVER_OFFERS = 'driver_offers';
@@ -149,6 +150,9 @@ export function offerDetails(raw, shown = []) {
     notes: [...van, ...rideNotes(booking, texts)],
   };
 }
+
+/** 가는 곳마다 주차·내려 줄 곳·쉬는 날. 투어로 정해진 곳만, 우리 표의 글자로만 나간다 — 손님이 고른 곳은 운영자가 확인하지 않았을 수 있어 넣지 않는다. */
+export const offerStops = (booking) => stopCards(tourStops(booking));
 
 /** 날짜가 앞당겨져도 보관 기한을 넘기지 않게 하루에 한 번은 예약을 다시 본다. */
 const nextCheckMs = (booking, nowMs) => Math.min(nowMs + DAY_MS, recordDueMs(booking));
@@ -291,7 +295,7 @@ function describe({ offer, offerId, booking, deviceHash, nowMs, full }) {
     if (!mine) return { state: 'reassigned' };
     if (!deviceHash || deviceHash !== offer.deviceHash) return { state: 'other_device' };
     if (!full) return { state: 'accepted', driverName };
-    return { state: 'accepted', driverName, payKrw, summary: offerSummary(booking), details: offerDetails(booking, offer.shown), changedAfter: offer.acceptedKey !== acceptedKeyOf(booking, offerId), closesInMs: deleteDueMs(booking) - nowMs };
+    return { state: 'accepted', driverName, payKrw, summary: offerSummary(booking), details: offerDetails(booking, offer.shown), stops: offerStops(booking), changedAfter: offer.acceptedKey !== acceptedKeyOf(booking, offerId), closesInMs: deleteDueMs(booking) - nowMs };
   }
   if (offer.status === 'rejected' || offer.status === 'locked') return { state: offer.status };
   if (gate !== 'open') return { state: gate };

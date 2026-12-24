@@ -6,7 +6,7 @@
  * - 손님이 고른 곳의 안내는 수락한 기사에게만 간다. 수락 전 글에는 투어로 정해진 곳만 나온다.
  * - 덤이다. 배차 때 새로 읽는 것이 없어 배차를 막거나 늦추지 않는다. 모르는 곳이면 아무것도 안 붙는다.
  * - 정한 동작(2026-12-23): 쉬는 요일은 글로만 보인다. 가는 날짜와 견주지 않고, 쉬는 날이어도 배차를 막거나 되묻지 않는다.
- * 읽는 곳: dispatch-helpers.js(배차 글), telegram-webhook-driver.js(수락 뒤).
+ * 읽는 곳: dispatch-helpers.js(배차 글), telegram-webhook-driver.js(수락 뒤), driver-offer.js(기사님 링크 화면, 수락 뒤).
  */
 import { STOP_NOTES } from './stop-notes-data.js';
 import { productCode } from './booking-details.js';
@@ -104,14 +104,17 @@ export function stopBriefLines(stops) {
   }).filter(Boolean);
 }
 
-/** 수락 뒤: 곳마다 아는 것을 모두. @returns {string[]} 곳마다 한 덩어리 */
-export function stopFullBlocks(stops) {
-  return stops.map((note, i) => {
-    const lines = [`${i + 1}. ${note.name}`];
-    for (const [key, head] of NOTE_FIELDS) {
-      const says = note[key] || (key === 'vanWhy' && note.van === 'unknown' ? '댈 수 있는지 확인 못 했어요. 스프린터는 먼저 알아봐 주세요' : '');
-      if (says) lines.push(`${head}: ${says}`);
-    }
-    return lines.join('\n');
-  });
+/** 안내 맨 앞에 적는 말. 텔레그램 글과 기사님 링크 화면이 같이 쓴다. */
+export const STOP_NOTES_CHECKED = '2026년 12월에 알아본 내용이에요. 가시기 전에 한 번 더 확인해 주세요.';
+
+/** 수락 뒤: 곳마다 아는 것을 모두. warn = 접힌 채로도 보일 한마디. @returns {{ name: string, warn: string, lines: [string, string][] }[]} */
+export function stopCards(stops) {
+  return stops.map((note) => ({
+    name: note.name,
+    warn: note.van === 'no' || note.van === 'tight' ? '큰 차 주의' : note.works ? '공사' : '',
+    lines: NOTE_FIELDS.map(([key, head]) => [head, note[key] || (key === 'vanWhy' && note.van === 'unknown' ? '댈 수 있는지 확인 못 했어요. 스프린터는 먼저 알아봐 주세요' : '')]).filter(([, says]) => says),
+  }));
 }
+
+/** 텔레그램 글로. @returns {string[]} 곳마다 한 덩어리 */
+export const stopFullBlocks = (stops) => stopCards(stops).map(({ name, lines }, i) => [`${i + 1}. ${name}`, ...lines.map(([head, says]) => `${head}: ${says}`)].join('\n'));

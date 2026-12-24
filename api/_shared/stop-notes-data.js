@@ -51,6 +51,14 @@ export const STOP_NOTES = Object.freeze({
     ask: ['남산예장은 관광버스 전용, 승용차 불가. 15인승·스타리아가 되는지 안 적힘', '명동역 3번 출구 옆 공원 앞 정차가 되는지, 공원 이름도 못 찾음', '남산예장 자리 수가 39, 34로 안내마다 다름'],
     src: ['https://news.seoul.go.kr/traffic/archives/1881?listPage=2', 'https://www.sisul.or.kr/open_content/parking/bbs/bbsMsgDetail.do?msg_seq=72&bcd=parking&pgno=2', 'https://mediahub.seoul.go.kr/archives/2019241', 'https://news.seoul.go.kr/traffic/archives/317'],
   },
+  'naksan-park': {
+    city: '서울', name: '낙산공원', aliases: ['낙산공원', 'naksan park', '駱山公園', '骆山公园'], van: 'tight', vanWhy: '주차장이 아주 좁아요. 스프린터는 세울 곳을 먼저 정해 두기',
+    parking: '공원 주차장 29면뿐, 중앙광장 바로 아래. 10분 300원',
+    closed: '공원은 늘 엶. 낙산전시관은 월요일에 쉼(09~17시)',
+    limits: '낙산길 41. 관리사무소 02-743-7985',
+    ask: ['주차장이 좁다는 것은 운영자가 직접 겪은 말(2026-12-23). 높이 제한과 버스 자리는 공식 안내에 없음', '주차 면수가 안내마다 다름(공원 안내 29면, 리플릿 25면과 장애인 1면)', '내려 줄 곳은 확인 못 함. 관광버스 자리 "낙산성곽 9대"가 공원에서 얼마나 떨어졌는지 모름'],
+    src: ['https://parks.seoul.go.kr/content.do?key=2604300011', 'https://mediahub.seoul.go.kr/archives/2019768', 'https://news.seoul.go.kr/traffic/archives/1881?listPage=2'],
+  },
   'n-seoul-tower': {
     city: '서울', name: 'N서울타워(남산)', aliases: ['서울타워', '남산타워', 'seoul tower', 'namsan tower', 'ソウルタワー', '首尔塔', '南山塔', '남산서울타워', 'n서울타워', 'n seoul tower', 'namsan seoul tower', 'namsan tower seoul'], van: 'no', vanWhy: '승용차, 택시, 관광버스 모두 위쪽 길로 못 올라감. 남산예장에서 순환버스',
     parking: '남산예장(버스 전용, 높이 3.6m) 06~24시',

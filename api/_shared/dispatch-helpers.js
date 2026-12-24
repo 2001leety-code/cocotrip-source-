@@ -30,7 +30,7 @@ import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoForDriver
 import { bookingGuestName } from './booking-contact.js';
 import { concertVanDriverLines } from './concert-van.js';
 import { productDisplayLabel } from './pricing.js';
-import { stopBriefLines, stopFullBlocks, tourStops } from './stop-notes.js';
+import { STOP_NOTES_CHECKED, stopBriefLines, stopFullBlocks, tourStops } from './stop-notes.js';
 import { DISPATCH_AREA_UNKNOWN, dispatchAreaText } from './dispatch-area.js';
 
 /**
@@ -127,7 +127,7 @@ export function stopNoteMessages(stops, orderID, tourDate) {
     if (last >= 0 && messages[last].length + block.length < TELEGRAM_MAX) messages[last] += `\n\n${block}`;
     else messages.push(block);
   }
-  return messages.map((text, i) => `<b>가는 곳마다 알아 둘 것</b>${messages.length > 1 ? ` (${i + 1}/${messages.length})` : ''}\n예약번호: <code>${esc(orderID)}</code> · ${esc(tourDate || '-')}\n2026년 12월 23일에 알아본 내용이에요. 가시기 전에 한 번 더 확인해 주세요.\n\n${esc(text).replace(/^(\d+\. .*)$/gm, '<b>$1</b>')}\n\n${DISPATCH_RETENTION_NOTICE}`);
+  return messages.map((text, i) => `<b>가는 곳마다 알아 둘 것</b>${messages.length > 1 ? ` (${i + 1}/${messages.length})` : ''}\n예약번호: <code>${esc(orderID)}</code> · ${esc(tourDate || '-')}\n${STOP_NOTES_CHECKED}\n\n${esc(text).replace(/^(\d+\. .*)$/gm, '<b>$1</b>')}\n\n${DISPATCH_RETENTION_NOTICE}`);
 }
 
 /**
