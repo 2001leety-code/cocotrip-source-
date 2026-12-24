@@ -76,7 +76,7 @@ describe('공항·도시 카드에서 떠나 카드에 없는 곳으로 가는 �
 
   it.each([
     ['서울 시내 → 제주', 'SEL_METRO', JEJU],
-    ['제주공항 → 우도 천진항', 'CJU', at('천진항', 33.4953, 126.9527)],
+    ['제주공항 → 비양도', 'CJU', at('비양도', 33.408, 126.228)],
     ['제주공항 → 울릉도', 'CJU', at('도동항', 37.4836, 130.9104)],
     ['제주공항 → 마라도', 'CJU', at('마라도', 33.117, 126.2677)],
     ['무안공항 → 흑산도', 'MWX', at('흑산도', 34.684, 125.435)],
@@ -92,6 +92,30 @@ describe('공항·도시 카드에서 떠나 카드에 없는 곳으로 가는 �
       expect(result.current).toMatchObject({ loading: false, quote: { subtotalKRW: 0, needsCustomQuote: true } });
     }
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('배로만 가는 읍·면은 어디서 떠나도, 섬끼리도, 실제 주소로 찾아도 값이 없다', () => {
+    const ferry: Array<[string, number, number]> = [
+      ['인천광역시 옹진군 백령면', 37.957, 124.665], ['인천광역시 옹진군 대청면', 37.826, 124.717], ['인천광역시 옹진군 연평면', 37.666, 125.695], ['인천광역시 옹진군 덕적면', 37.226, 126.144], ['인천광역시 옹진군 자월면', 37.252, 126.31], ['인천광역시 강화군 서도면', 37.652, 126.232],
+      ['경상북도 울릉군 울릉읍', 37.4836, 130.9104], ['경상북도 울릉군 서면', 37.462, 130.82], ['경상북도 울릉군 북면', 37.535, 130.872], ['제주특별자치도 제주시 우도면', 33.5056, 126.9535], ['제주특별자치도 제주시 추자면', 33.963, 126.297],
+      ['전북특별자치도 부안군 위도면', 35.597, 126.285], ['전라남도 영광군 낙월면', 35.2, 126.14],
+      ['전라남도 신안군 흑산면', 34.684, 125.435], ['전라남도 신안군 비금면', 34.757, 125.935], ['전라남도 신안군 도초면', 34.71, 125.955], ['전라남도 신안군 하의면', 34.602, 126.04], ['전라남도 신안군 신의면', 34.567, 126.07], ['전라남도 신안군 장산면', 34.644, 126.155],
+      ['전라남도 진도군 조도면', 34.303, 126.045], ['전라남도 완도군 금일읍', 34.345, 127.045], ['전라남도 완도군 생일면', 34.325, 126.99], ['전라남도 완도군 금당면', 34.43, 127.06], ['전라남도 완도군 노화읍', 34.2, 126.57], ['전라남도 완도군 보길면', 34.15, 126.56], ['전라남도 완도군 소안면', 34.17, 126.65], ['전라남도 완도군 청산면', 34.18, 126.86],
+      ['전라남도 여수시 삼산면', 34.028, 127.309], ['전라남도 여수시 남면', 34.517, 127.76], ['경상남도 통영시 욕지면', 34.634, 128.264], ['경상남도 통영시 한산면', 34.785, 128.49], ['경상남도 통영시 사량면', 34.84, 128.225],
+    ];
+    const wando = { origin: 'CUSTOM', originCustom: '전라남도 완도군 완도읍', originLat: 34.3166, originLng: 126.7594 } as const;
+    const saengil = { origin: 'CUSTOM', originCustom: '전라남도 완도군 생일면', originLat: 34.325, originLng: 126.99 } as const;
+    for (const [name, lat, lng] of ferry) for (const from of [{ origin: 'SEL_METRO' }, { origin: 'MWX' }, wando, saengil] as Partial<WizardState>[]) {
+      const state = trip({ ...from, ...to(name, lat, lng) }); // "여수시", "제주시"처럼 거리표에 있는 도시로 읽히는 주소도 있다
+      const label = `${from.originCustom || from.origin} → ${name}`;
+      expect(read(state).quote, label).toMatchObject({ subtotalKRW: 0, needsCustomQuote: true });
+      expect(resolveProductType(state).payable, label).toBe(false);
+    }
+    const udo = trip({ origin: 'CJU', ...to('제주특별자치도 제주시 우도면', 33.5056, 126.9535) }); // 전에는 제주 시내까지 15km 로 세어 ₩423,225 에 팔았다
+    expect([read(udo).quote!.needsCustomQuote, resolveProductType(udo).payable]).toEqual([true, false]);
+    const seongsan = trip({ origin: 'CJU', ...to('제주특별자치도 서귀포시 성산읍', 33.4581, 126.9425) });
+    expect([read(seongsan).quote!.subtotalKRW, resolveProductType(seongsan).priceKRW]).toEqual([423_225, 423_225]); // 차로 가는 곳은 전과 같다
+    expect(read(trip({ ...wando, ...to('전라남도 완도군 약산면', 34.383, 126.905) })).quote!.subtotalKRW).toBe(343_200); // 다리로 간다
   });
 
   it('다리로 이어진 곳과 카드에 적힌 곳의 자리는 육지다', () => {

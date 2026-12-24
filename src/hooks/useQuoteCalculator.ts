@@ -35,7 +35,7 @@ import { dayTourCardKey, dayTourFloorKrw } from '@/components/charter/dayTourCar
 import { resolveKm, resolveKmFromCoords } from '@/lib/calculatorDistance';
 import { calcSimpleByVehicle, tollEstimate } from '@/lib/calculator';
 import { calcTransferQuote, curatedStariaKRW, fourTierStariaKRW, stopsStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
-import { dayTourEnds, fareDestKey, fareOriginKey, roadKmRequest, roadKmStariaKrw } from '@/lib/charterFare';
+import { dayTourEnds, fareDestKey, fareOriginKey, ferryDayTour, roadKmRequest, roadKmStariaKrw } from '@/lib/charterFare';
 import { hasStops, routeCoordsFromState, useRouteKm } from '@/lib/charterRouteKm';
 import { airportRouteKrw, farRoadKm } from '../../api/_shared/far-fare.js';
 import { discountV2Enabled } from '@/lib/discountFlags';
@@ -260,7 +260,7 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
         vehicleChargeKRW = hourly.total;
         distanceKm = hourly.km; durationHours = matrixLookupBothWays(hourly.originKey, hourly.destKey)?.hours; source = 'formula';
         receiptIsPackage = true;
-      } else if (state.origin && resolvedDest) {
+      } else if (state.origin && resolvedDest && !ferryDayTour(state)) {
         // 2. matrix lookup
         const m = matrixLookup(state.origin, resolvedDest);
         if (m?.km) {
