@@ -537,6 +537,7 @@ const originalHandler = async (event) => {
   const booking = {
     bookingRef,
     transactionId: orderID,
+    bookedAt: storedBooking && storedBooking.createdAt, // 확인 메일의 무료 이용권 안내가 시행일을 본다
     customerName: bookingGuestName({ bookerName, payerName }) || 'Guest',
     customerEmail: bookerEmail || payerEmail,
     customerPhone: customerPhone || '',

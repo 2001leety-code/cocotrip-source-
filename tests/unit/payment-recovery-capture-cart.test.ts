@@ -51,6 +51,14 @@ beforeEach(() => {
 });
 
 describe('captureCartOrder — parent + every stable child + each intent commit together', () => {
+  // 2026-12-23: a guest finds the free charter plan by the payer's e-mail; PayPal may answer with capitals.
+  it('keeps the payer e-mail as PayPal gave it, plus a lower-case copy for look-ups', async () => {
+    const body = completedOrder(ORDER, '150.00');
+    body.payer.email_address = 'Payer@Example.Invalid';
+    provider.push({ method: 'POST', reply: { status: 201, body } });
+    expect((await call({ orderID: ORDER })).status).toBe(200);
+    expect(db.rows.get(`carts/${ORDER}`)).toMatchObject({ payerEmail: 'Payer@Example.Invalid', payerMatchEmail: 'payer@example.invalid' });
+  });
   it('mandatory batch failure => 202 finalized:false and zero fan-out; replay persists all children atomically and dispatches each line once', async () => {
     provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(ORDER, '150.00') } });
     db.failNext('carts/'); db.failNext('carts/'); db.failNext('carts/');

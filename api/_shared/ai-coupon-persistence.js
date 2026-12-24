@@ -137,7 +137,8 @@ function retainedValid(c, binding) {
 }
 const activeEvidence = (c, b) => c.aiPlanBindingState === STATE.ACTIVE && c.consumptionId === b.consumptionId && typeof c.isUsed === 'boolean';
 const acceptableIncomplete = kind => kind === ROOT.ABSENT || kind === ROOT.INCOMPLETE;
-export function consumeOrRecover({ db, couponRef, rootRefFor, binding, isEligible, nowIso }) {
+// evidenceRefFor(coupon) → 쿠폰을 준 근거 문서(예: 차터 예약)의 ref 또는 null. 같은 트랜잭션에서 읽어 isEligible 의 둘째 인자로 준다.
+export function consumeOrRecover({ db, couponRef, rootRefFor, binding, isEligible, evidenceRefFor, nowIso }) {
   let proposed;
   try { proposed = refs(db, binding, couponRef, rootRefFor); } catch { return Promise.resolve(conflict('BAD_BINDING_OR_REF')); }
   return run(db, async tx => {
@@ -167,7 +168,8 @@ export function consumeOrRecover({ db, couponRef, rootRefFor, binding, isEligibl
       return conflict(c.isUsed ? 'COUPON_USED' : 'LEGACY_CONSUMPTION');
     }
     if (c.isUsed !== false) return conflict('COUPON_STATE_AMBIGUOUS');
-    const eligibility = isEligible(c);
+    const evidenceRef = evidenceRefFor ? evidenceRefFor(c) : null;
+    const eligibility = isEligible(c, evidenceRef ? await getData(tx, evidenceRef) : null);
     if (eligibility) return conflict(eligibility.rejection?.code || 'COUPON_INELIGIBLE', { rejection: eligibility.rejection });
     if (await getData(tx, proposed.root)) return conflict('PLAN_ID_COLLISION');
     tx.update(proposed.coupon, { isUsed: true, usedAt: nowIso, consumptionId: binding.consumptionId,

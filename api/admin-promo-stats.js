@@ -16,6 +16,9 @@ import { captureError } from './_shared/sentry.js';
 import { buildAdminJsonCors } from './_shared/cors.js';
 import { computeFreeToPaidConversion } from './_shared/funnel-conversion.js';
 
+// 차터 예약 이용권으로 만든 플랜(이미 결제한 손님) — 쿠폰 문서 id 앞글자는 _shared/charter-plan-perk.js 가 정한다.
+const isCharterPerkPlan = (plan) => String(plan?.aiCouponBinding?.couponDocId || '').startsWith('charter-plan-');
+
 export const maxDuration = 15;
 export const config = { runtime: 'nodejs' };
 
@@ -84,7 +87,9 @@ export default async function handler(req, res) {
     const freePlansSnap = await db.collection('plans')
       .where('isFreeCoupon', '==', true)
       .get();
-    const freePlanCount = freePlansSnap.size;
+    // 2026-12-23: 차터 예약 이용권으로 만든 플랜은 가입 쿠폰 사용률에 섞지 않는다(발급 수에도 없는 쿠폰이다).
+    const signupFreePlans = freePlansSnap.docs.filter(d => !isCharterPerkPlan(d.data()));
+    const freePlanCount = signupFreePlans.length;
 
     // ── 4. 무료쿠폰 사용률 (가입자 중 무료 플랜을 실제 생성한 비율) ──
     // 버그헌트 E fix (2026-06-27): 이전 이름 conversionRate + "무료→유료 전환율" 주석은 오해 소지였음.
@@ -129,7 +134,7 @@ export default async function handler(req, res) {
     // 상품 = productType. 최근 90일 bookings 만 조회(읽기 비용 cap).
     let conversion;
     try {
-      const freePlans = freePlansSnap.docs.map((doc) => doc.data());
+      const freePlans = signupFreePlans.map((doc) => doc.data());
       let bookings = [];
       if (freePlans.length > 0) {
         const since = new Date(Date.now() - 90 * 24 * 3600 * 1000);
@@ -165,7 +170,7 @@ export default async function handler(req, res) {
       kpi: {
         promoSignups,      // onboarding 쿠폰 발급된 가입자 수
         aiCouponUsed: aiUsed,    // AI 무료쿠폰 실제 사용 수
-        freePlanCount,     // isFreeCoupon==true 플랜 수
+        freePlanCount,     // isFreeCoupon==true 플랜 수(차터 예약 이용권 제외)
         freePlanUsageRate, // 프로모션 가입자 중 무료플랜 생성률(%) — '유료 전환율' 아님(버그헌트 E)
       },
       recentFreePlans,

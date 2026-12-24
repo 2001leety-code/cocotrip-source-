@@ -34,11 +34,11 @@ function expectedChildren(uid, parentSnap) {
   return out;
 }
 
-function childMatches(snap, exp) {
+function childMatches(snap, exp, statuses) {
   if (!snap || !snap.exists || snap.id !== exp.id) return false;
   const d = snap.data() || {};
   return d.orderID === exp.id && d.parentOrderID === exp.parentOrderID && d.lineId === exp.lineId
-    && d.productType === exp.productType && d.captureID === exp.captureID && d.status === 'CONFIRMED'
+    && d.productType === exp.productType && d.captureID === exp.captureID && statuses.has(d.status)
     && d.paymentVerified === true;
 }
 
@@ -51,8 +51,8 @@ function proofMatches(snap, order) {
     && d.finalOutcome === 'confirmed' && !('reviewQuarantined' in d);
 }
 
-/** @returns {Promise<Array<{id: string, data: object}>>} 검증된 자식 예약만. */
-export async function loadOwnedCartBookings(db, uid) {
+/** @param {Set<string>} [statuses] 받을 예약 상태. @returns {Promise<Array<{id: string, data: object}>>} 검증된 자식 예약만. */
+export async function loadOwnedCartBookings(db, uid, statuses = new Set(['CONFIRMED'])) {
   if (!nonEmpty(uid)) return [];
   // 쿼리 조건은 범위를 좁힐 뿐 — ownerUid·status·captureID 는 expectedChildren 이 다시 본다.
   const parents = await db.collection('cart_orders')
@@ -80,7 +80,7 @@ export async function loadOwnedCartBookings(db, uid) {
   if (exps.length === 0) return [];
   const snaps = await db.getAll(...exps.map(e => db.collection('bookings').doc(e.id)));
   const out = [];
-  snaps.forEach((snap, i) => { if (childMatches(snap, exps[i])) out.push({ id: snap.id, data: snap.data() }); });
+  snaps.forEach((snap, i) => { if (childMatches(snap, exps[i], statuses)) out.push({ id: snap.id, data: snap.data() }); });
   return out;
 }
 

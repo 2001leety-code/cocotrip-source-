@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import en from '../../src/i18n/locales/en.json';
 
-vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
+const auth = vi.hoisted(() => ({ user: null as null | { uid: string; email: string }, loading: false }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: auth.user, loading: auth.loading }) }));
 vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ language: 'en', t: en }) }));
 vi.mock('qrcode', () => ({ default: { toDataURL: vi.fn(async () => 'data:image/png;base64,test') } }));
 import { PayPalQrPanel } from '../../src/components/PayPalQrPanel';
@@ -13,6 +14,8 @@ const fetchMock = vi.fn();
 const props = { productType: 'ai-planner-full', passengers: 1, priceKRW: 13000, priceUSD: 9.90 };
 const ok = { ok: true, json: async () => ({ ok: true }) };
 beforeEach(() => {
+  auth.user = null;
+  auth.loading = false;
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
   vi.stubEnv('VITE_PAYPAL_ME_USERNAME', 'offline-test');
@@ -54,6 +57,48 @@ it('retains the report path after QR exposure and accepts the same reference on 
   expect(screen.getByText(bookingRef)).toBeVisible();
   expect(screen.getByRole('link')).toBeVisible();
   expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it('the account found when the page finishes signing in is not a change: the typed e-mail and reference stay', () => {
+  auth.loading = true;
+  const panel = () => <PayPalQrPanel {...props} customerEmail="typed@example.invalid" bookingRef="CT-20261223-112" qrShown />;
+  const view = render(panel());
+  auth.user = { uid: 'A', email: 'a@example.invalid' }; auth.loading = false; view.rerender(panel());
+  expect(screen.getByDisplayValue('typed@example.invalid')).toBeVisible();
+  expect(screen.getByText('CT-20261223-112')).toBeVisible();
+});
+
+it('another account, or a guest who signs in: the first person\'s reference and contacts are gone', () => {
+  const panel = () => <PayPalQrPanel {...props} bookingRef="CT-20261223-111" qrShown />;
+  auth.user = { uid: 'A', email: 'a@example.invalid' };
+  const view = render(panel());
+  fireEvent.change(screen.getByPlaceholderText('+1 555 0123'), { target: { value: '+1 555 7777' } });
+  auth.user = { uid: 'B', email: 'b@example.invalid' }; view.rerender(panel());
+  expect(screen.queryByText('CT-20261223-111')).toBeNull();
+  expect(screen.queryByDisplayValue('a@example.invalid')).toBeNull();
+  expect(screen.queryByDisplayValue('+1 555 7777')).toBeNull();
+  expect(screen.getByDisplayValue('b@example.invalid')).toBeVisible();
+  view.unmount();
+  auth.user = null;
+  const guest = render(panel());
+  fireEvent.change(screen.getByPlaceholderText('+1 555 0123'), { target: { value: '+1 555 7777' } });
+  auth.user = { uid: 'B', email: 'b@example.invalid' }; guest.rerender(panel());
+  expect(screen.queryByText('CT-20261223-111')).toBeNull();
+  expect(screen.queryByDisplayValue('+1 555 7777')).toBeNull();
+});
+
+it('a pause hides only the QR and the link: the reference and the report form stay (money may already be sent)', async () => {
+  fetchMock.mockResolvedValue(ok);
+  const view = render(<PayPalQrPanel {...props} bookingRef="CT-20261223-111" qrShown />);
+  expect(await screen.findByAltText('PayPal QR')).toBeVisible();
+  view.rerender(<PayPalQrPanel {...props} bookingRef="CT-20261223-111" qrShown pausedMessage="Please wait" />);
+  expect(screen.getByText('Please wait')).toBeVisible();
+  expect(screen.queryByAltText('PayPal QR')).toBeNull();
+  expect(screen.queryByRole('link')).toBeNull();
+  expect(screen.getByText('CT-20261223-111')).toBeVisible();
+  expect(screen.getByText('Report payment complete')).toBeVisible();
+  view.rerender(<PayPalQrPanel {...props} bookingRef="CT-20261223-111" qrShown />);
+  expect(screen.getByRole('link')).toBeVisible();
 });
 
 it('leaves charter QR available without a planner preflight', async () => {

@@ -25,6 +25,7 @@ import { MAIL_COLOR as C, MAIL_FONT, MAIL_FONT_MONO } from './_shared/mail-theme
 import { memoWithoutAirportNote, memoHasCustomerRequest, productCode, isNoRideBooking, isAirportBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_NOTES } from './_shared/booking-details.js';
 import { concertVanGuestRows, isConcertVanReturn } from './_shared/concert-van.js';
 import { RECONCILIATION_NOTICE } from './_shared/estimate-consent.js';
+import { CHARTER_PLAN_PERK_PATH, charterPlanPerkCopy, isCharterPlanPerkPeriod, isCharterPlanPerkProduct } from './_shared/charter-plan-perk-policy.js';
 import { checkGmailQuota, incrementGmailSentCount, GMAIL_QUOTA_EXCEEDED } from './_shared/gmail-quota.js';
 import { isPreviewSuppressed, isPreviewEmailSuppressedFor, emailSuppressedReceipt } from './_shared/preview-notification-policy.js';
 import { SMTP_NOT_SENT_CODES } from './_shared/processor-outcome.js';
@@ -277,6 +278,7 @@ const WHATSAPP_URL = 'https://wa.me/821087140611';
 const WHATSAPP_TEXT = 'WhatsApp +82-10-8714-0611';
 const SUPPORT_EMAIL = 'cocotripkr@gmail.com';
 const SITE_URL = 'https://cocotripkr.com/?utm_source=email&utm_medium=footer&utm_campaign=transactional';
+const PERK_URL = `https://cocotripkr.com${CHARTER_PLAN_PERK_PATH}`;
 // 관리 버튼 자리. 링크는 메일 글을 만든 뒤에 정해지고 PayPal 로 다시 보낼 때는 같은 글을 링크 없이 쓴다
 // → 틀은 자리만 두고 sendBookingConfirmation 이 채우거나 지운다.
 const MANAGE_SLOT = '<!--ct-manage-row-->';
@@ -616,6 +618,16 @@ ${cell('32px 20px 0 20px')}
 <p style="margin:4px 0 0 0;font-size:16px;line-height:24px;">${esc(R.body)}</p>
 </td></tr>` : '';
 
+  // 2026-12-23: 차터 예약 = AI 플랜 무료 이용권. 대상 상품·시행일 판정과 글은 화면·발급과 같은 파일(못 받을 손님에게 약속하지 않는다).
+  const P = isCharterPlanPerkProduct(productCode(booking)) && isCharterPlanPerkPeriod(booking.bookingRef, booking.bookedAt) ? charterPlanPerkCopy(lang) : null;
+  const perk = P ? `
+${cell('32px 20px 0 20px')}
+<p style="margin:0 0 8px 0;font-size:18px;line-height:24px;font-weight:700;">${esc(P.title)}</p>
+<p style="margin:0;font-size:16px;line-height:24px;">${esc(P.how)}</p>
+<p style="margin:8px 0 12px 0;font-size:14px;line-height:20px;color:${C.ink600};">${esc(P.terms)}</p>
+${outlineButton(PERK_URL, esc(P.cta), F)}
+</td></tr>` : '';
+
   const wallet = walletUrl ? `
 ${cell('24px 20px 0 20px')}
 ${outlineButton(walletUrl, 'Add to Google Wallet', F)}
@@ -651,7 +663,7 @@ ${outlineButton(walletUrl, 'Add to Google Wallet', F)}
 ${cell('24px 20px 0 20px')}
 <h1 style="margin:0;font-size:26px;line-height:32px;font-weight:700;color:${C.ink900};">${esc(L.headline(f.name))}</h1>${f.noRide ? '' : `
 <p style="margin:8px 0 0 0;font-size:16px;line-height:24px;color:${C.ink600};">${L.keep}</p>`}
-</td></tr>${ticket}${contact}${detailSection}${before}${recon}${itineraryHtml}${wallet}
+</td></tr>${ticket}${contact}${detailSection}${before}${recon}${perk}${itineraryHtml}${wallet}
 ${MANAGE_SLOT}${footer}
 </table>
 </td></tr>
@@ -675,6 +687,11 @@ ${booking.requiresReconciliation ? `\n${R.title}\n${R.body}\n` : ''}
 ${notes.length ? `${L.beforeTitle}:\n${notes.map((n) => `- ${n}`).join('\n')}\n` : ''}${walletUrl ? `
 Google Wallet: ${walletUrl}
 ${walletNotice(lang)}
+` : ''}${P ? `
+${P.title}
+${P.how}
+${P.terms}
+${P.cta}: ${PERK_URL}
 ` : ''}${safeRender(() => renderItineraryText(itineraryData))}
 ${L.why('cocotripkr.com')}
 ${L.company.join('\n')}
