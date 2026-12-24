@@ -66,12 +66,11 @@ export function dayTourCardKey(state: WizardState): string | null {
 
 /**
  * 카드에 없는 곳으로 가는 하루 투어의 가장 낮은 차량 값(캡틴시트·옵션 전). 운영자 2026-12-24 "다 추천대로 해":
- * 서울 쪽은 근교 카드, 부산 쪽은 부산 카드보다 싸게 팔지 않는다. 그 전에는 서울 호텔 → 인천이 하루 ₩136,600 이었다.
- * 다른 차종은 카드와 같은 배수(스프린터 2배). 거리 값이 더 비싸면 그 값 그대로다. 어느 쪽도 아닌 출발지(대전 등)는 0.
+ * 부산 쪽은 부산 카드, 그 밖(서울 쪽과 대전·대구·광주·울산·제주 등, "다른 도시도 넣어 올려")은 서울 근교 카드보다 싸게 팔지 않는다.
+ * 그 전에는 서울 호텔 → 인천이 하루 ₩136,600 이었다. 다른 차종은 카드와 같은 배수(스프린터 2배). 거리 값이 더 비싸면 그 값 그대로다.
  */
 export function dayTourFloorKrw(state: WizardState, vehicleMultiplier: number): number {
-  if (state.service !== 'day_tour' || !state.vehicle) return 0;
-  const from = dayTourOrigin(state) || '';
-  const card = ['seoul-suburb', 'busan-day'].find((key) => DAY_TOUR_ORIGINS[key].includes(from));
-  return (card && dayTourVehicleKrw(card, state.vehicle, vehicleMultiplier)) || 0;
+  if (state.service !== 'day_tour' || !state.vehicle || !state.origin) return 0;
+  const card = DAY_TOUR_ORIGINS['busan-day'].includes(dayTourOrigin(state)!) ? 'busan-day' : 'seoul-suburb';
+  return dayTourVehicleKrw(card, state.vehicle, vehicleMultiplier) || 0;
 }

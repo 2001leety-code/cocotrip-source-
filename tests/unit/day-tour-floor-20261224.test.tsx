@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * 카드에 없는 곳으로 가는 하루 투어의 가장 낮은 값 (운영자 2026-12-24 "다 추천대로 해"):
- * 서울 쪽 ₩343,200(근교 카드), 부산 쪽 ₩450,000(부산 카드). 전에는 서울 호텔 → 인천 ₩136,600, 부산 호텔 → 울산 ₩171,170.
+ * 부산 쪽 ₩450,000(부산 카드), 그 밖은 모두 ₩343,200(근교 카드). 전에는 서울 호텔 → 인천 ₩136,600, 부산 호텔 → 울산 ₩171,170.
  * 금액은 일부러 손으로 적었다.
  */
 import { readFileSync } from 'node:fs';
@@ -19,6 +19,8 @@ vi.mock('../../api/_shared/paypal.js', () => ({
 }));
 
 import createPaypalOrder from '../../api/createPaypalOrder.js';
+import { SUPPORT_MANUAL } from '../../api/_shared/support-manual.js';
+import { ESTIMATE_CONSENT_TEXT, RECONCILIATION_NOTICE } from '../../api/_shared/estimate-consent.js';
 import { ESTIMATE_POLICY_VERSION } from '@/lib/estimateConsent';
 import { useQuoteCalculator } from '@/hooks/useQuoteCalculator';
 import { calcSimpleByVehicle } from '@/lib/calculator';
@@ -58,6 +60,21 @@ describe('카드에 없는 곳의 하루 값', () => {
     expect([krw('staria_9'), krw('staria'), krw('sprinter')]).toEqual([floor, floor + 33_000, floor * 2]);
   });
 
+  it('대전·대구·광주·울산·제주에서 떠나도 343,200원보다 싸지 않다 (운영자 "다른 도시도 넣어 올려") — 울산·대구 출발은 부산 쪽이 아니다', () => {
+    const starts: Array<[string, number, number, Partial<WizardState>]> = [
+      ['대전', 36.3504, 127.3845, to('공주', 36.4465, 127.119)], ['대구', 35.8694, 128.606, to('경주', 35.7903, 129.3319)], ['광주', 35.1547, 126.915, to('담양', 35.3211, 126.9882)],
+      ['울산', 35.5384, 129.3114, to('부산 해운대', 35.1587, 129.1604)], ['제주', 33.4996, 126.5312, to('서귀포', 33.2541, 126.5601)],
+    ];
+    for (const [name, originLat, originLng, dest] of starts) {
+      const at = { origin: 'CUSTOM', originCustom: name, originLat, originLng, ...dest } as Partial<WizardState>;
+      expect(quote(trip(at)).subtotalKRW, name).toBe(343_200);
+      expect(quote(trip({ ...at, vehicle: 'sprinter' })).subtotalKRW, name).toBe(686_400);
+    }
+    const far = quote(trip({ ...DAEJEON_HOTEL, ...to('강릉시', 37.7519, 128.8761) }));
+    expect(far.subtotalKRW).toBe(calcSimpleByVehicle('staria_9', far.distanceKm!)!.krw);
+    expect(far.subtotalKRW).toBeGreaterThan(343_200);
+  });
+
   it('거리 값이 더 비싸면 그 값 그대로이고 거리 영수증도 그대로다', () => {
     const q = quote(trip({ ...SEOUL_HOTEL, ...ANDONG }));
     expect(q.subtotalKRW).toBe(calcSimpleByVehicle('staria_9', q.distanceKm!)!.krw);
@@ -88,12 +105,6 @@ describe('카드에 없는 곳의 하루 값', () => {
 });
 
 describe('바뀌지 않는 것', () => {
-  it('대전처럼 서울 쪽도 부산 쪽도 아닌 출발지는 거리 값 그대로다', () => {
-    const q = quote(trip({ ...DAEJEON_HOTEL, ...to('공주', 36.4465, 127.119) }));
-    expect(q.subtotalKRW).toBe(calcSimpleByVehicle('staria_9', q.distanceKm!)!.krw);
-    expect(q.subtotalKRW).toBeLessThan(343_200);
-  });
-
   it('도시 간 이동, 공항 픽업, 여러 날은 안 올라간다', () => {
     for (const service of ['transfer', 'airport_transfer', 'multi_day'] as const) {
       const q = quote(trip({ ...SEOUL_HOTEL, ...INCHEON, service, endDate: '2030-01-09' }));
@@ -107,6 +118,25 @@ describe('바뀌지 않는 것', () => {
     const hourly = trip({ origin: 'CJU', ...to('제주시', 33.4996, 126.5312) });
     expect(resolveProductType(hourly)).toMatchObject({ productType: 'tour_hourly', priceKRW: 423_225 });
     expect(quote(hourly).subtotalKRW).toBe(423_225);
+  });
+});
+
+describe('최저 요금은 하루 정액이라는 안내', () => {
+  const FLAT = { ko: '차액을 돌려드리지 않', en: 'gives no money back', ja: '差額の返金は', zh: '也不退差价' } as const;
+  it('결제 전 동의, 결제 뒤 메일·바우처·지갑, 차터 안내, 챗봇 글에 네 언어로 있고 영수증 줄 이름과 같은 말을 쓴다', () => {
+    const page = readFileSync('src/components/charter/CharterSeoInfo.tsx', 'utf-8');
+    const manual = JSON.stringify(SUPPORT_MANUAL.find((entry) => entry.id === 'CHAR-8')) + readFileSync('api/_shared/support-manual-ja-zh.js', 'utf-8');
+    for (const lang of ['ko', 'en', 'ja', 'zh'] as const) {
+      const wizard = JSON.parse(readFileSync(`src/i18n/locales/${lang}.json`, 'utf-8')).charterWizard;
+      const label = wizard.dayMinimumRowLabel.split(/\s*[（(]/)[0];
+      for (const text of [wizard.estimatePayDisclaimer, ESTIMATE_CONSENT_TEXT[lang], RECONCILIATION_NOTICE[lang].body]) {
+        expect(text).toContain(FLAT[lang]);
+        expect(text).toContain(label);
+        expect(text).not.toContain('${');
+      }
+      expect(page).toContain(FLAT[lang]);
+      expect(manual).toContain(FLAT[lang]);
+    }
   });
 });
 
