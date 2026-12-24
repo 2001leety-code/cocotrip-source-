@@ -47,7 +47,7 @@ const PRODUCTS = {
   combo_airport_seoul: n('서울 콤보 패키지', 'Seoul Combo Package', 'ソウルコンボパッケージ', '首尔组合套餐'),
   combo_airport_nami: n('서울 + 남이섬 콤보', 'Seoul + Nami Combo', 'ソウル + 南怡島コンボ', '首尔 + 南怡岛组合'),
   combo_airport_dmz: n('DMZ 콤보', 'DMZ Combo', 'DMZコンボ', 'DMZ 套餐'),
-  combo_airport_gangwon: n('강원 콤보', 'Gangwon Combo', '江原コンボ', '江原套餐'),
+  combo_airport_gangwon: n('춘천 콤보', 'Chuncheon Combo', '春川コンボ', '春川套餐'), // 값이 춘천 투어 값이다(2026-12-24 강원 카드가 곳마다 나뉨)
   combo_airport_busan: n('부산 콤보', 'Busan Combo', '釜山コンボ', '釜山套餐'),
   charter_multiday: n('멀티데이 차터', 'Multi-day Charter', '複数日チャーター', '多日包车'),
   charter_transfer: n('도시 간 이동 (전용 차량)', 'Private Intercity Transfer', '都市間送迎（専用車）', '城际接送（专车）'),

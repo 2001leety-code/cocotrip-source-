@@ -86,7 +86,7 @@ const PRODUCT_LABELS: Record<string, string> = {
   combo_airport_seoul:    '콤보 (공항+서울 시내)',
   combo_airport_nami:     '콤보 (공항+남이섬)',
   combo_airport_dmz:      '콤보 (공항+DMZ)',
-  combo_airport_gangwon:  '콤보 (공항+강원)',
+  combo_airport_gangwon:  '콤보 (공항+춘천)',
   combo_airport_busan:    '콤보 (공항+부산)',
   ...CONCERT_VAN_NAMES,
   kpop_shuttle_oneway:    'K-pop 셔틀 (편도)',

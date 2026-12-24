@@ -38,8 +38,8 @@ const COMBO_LABELS: Record<string, ComboLabel> = {
     subKo: '공항 픽업 + DMZ 투어 (10% 할인)', subEn: 'Pickup + DMZ tour (10% off)', subJa: '空港送迎 + DMZ (10%OFF)', subZh: '机场接送 + DMZ (10%折扣)',
   },
   combo_airport_gangwon: {
-    ko: '강원 콤보', en: 'Gangwon Combo', ja: '江原コンボ', zh: '江原套餐',
-    subKo: '공항 픽업 + 강원 투어 (10% 할인)', subEn: 'Pickup + Gangwon tour (10% off)', subJa: '空港送迎 + 江原 (10%OFF)', subZh: '机场接送 + 江原 (10%折扣)',
+    ko: '춘천 콤보', en: 'Chuncheon Combo', ja: '春川コンボ', zh: '春川套餐',
+    subKo: '공항 픽업 + 춘천 투어 (10% 할인)', subEn: 'Pickup + Chuncheon tour (10% off)', subJa: '空港送迎 + 春川 (10%OFF)', subZh: '机场接送 + 春川 (10%折扣)',
   },
   combo_airport_busan: {
     ko: '부산 콤보', en: 'Busan Combo', ja: '釜山コンボ', zh: '釜山套餐',
