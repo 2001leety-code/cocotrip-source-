@@ -32,6 +32,14 @@ on:
         description: '지난 검사의 답 번호 (recheck, open 일 때만)'
         required: false
         type: string
+      look_at:
+        description: 'Claude가 넣는 칸: 함께 볼 파일 (띄어쓰기로 나눔). 비워 두면 알아서 골라요'
+        required: false
+        type: string
+      sha:
+        description: 'Claude가 넣는 칸: PR의 예전 커밋을 볼 때만. 비워 두면 맨 끝 커밋'
+        required: false
+        type: string
       reader_key:
         description: 'Claude가 넣는 칸. 비워 두셔도 돼요'
         required: false
@@ -76,4 +84,6 @@ jobs:
           CAP: ${{ inputs.cap }}
           LAST_ANSWER: ${{ inputs.last_answer }}
           READER_KEY: ${{ inputs.reader_key }}
+          LOOK_AT: ${{ inputs.look_at }}
+          SHA: ${{ inputs.sha }}
         run: exec node scripts/spare-review/review.mjs
