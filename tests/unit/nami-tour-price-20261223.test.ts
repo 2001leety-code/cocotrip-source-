@@ -102,7 +102,7 @@ describe('다른 상품은 그대로', () => {
   it('다른 투어 11개', () => {
     const before: Record<string, [number, number, string | null]> = {
       'tour-seoul-city': [350_000, 259, 'charter_seoul_city'],
-      'tour-seoul-night': [66_150, 49, 'tour_seoul_night'],
+      'tour-seoul-night': [79_650, 59, 'tour_seoul_night'], // 2026-12-24 운영자가 정한 값
       'tour-danyang': [480_000, 356, 'charter_danyang'], // 2026-12-24 운영자가 정한 값
       'tour-ganghwa': [343_200, 254, 'charter_seoul_suburb'],
       'tour-dmz': [343_200, 254, 'charter_dmz'],

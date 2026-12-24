@@ -17,6 +17,7 @@ import { formatPrice } from '@/lib/exchange-rate';
 import { discountV2Enabled } from '@/lib/discountFlags';
 import { charterOptionsBody } from '@/lib/charterExtras';
 import { tourSlotBody, SLOT_REJECT_LABELS } from '@/lib/tourSlotBooking';
+import { sharedTourRejectText } from '@/lib/sharedTour';
 import { OVER_CAPACITY_CODE, overCapacityText } from '@/lib/passengerCap.js';
 import { fillPrice } from '@/lib/aiPlannerPrice';
 import { charterCheckoutExpectedUsd, charterUsdFromKrw } from '@/lib/charterUsd';
@@ -1137,6 +1138,10 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
         setError(sl[json.code as keyof typeof sl]);
         return;
       }
+      // 같이 타는 투어: 이틀 안의 날짜인데 최소 인원이 아직 안 모였다(또는 확인 못 함). 주문 미생성 = 돈 안 움직임.
+      //   QR 송금 길도 숨긴다(recheckOnly) — 받지 않는 날짜에 돈부터 보내게 하지 않는다.
+      const sharedTourText = res.ok ? null : sharedTourRejectText(json.code, lang);
+      if (sharedTourText) { setRecheckOnly(true); setError(sharedTourText); return; }
       // 2026-12-23: the party is larger than the vehicle takes. No order was made.
       if (!res.ok && json.code === OVER_CAPACITY_CODE) { setError(overCapacityText(lang)); return; }
       // 🔴 2026-12-14 옛 동의 판(주문은 안 만들어졌다). 이전엔 "다시 시도" 가 PayPal SDK 만 다시 받아 같은 옛 판을 또 보냈다(무한 거절).

@@ -22,6 +22,7 @@ import { aggregateApiUsage } from '../_shared/apiPricing.js';
 import { mergeOpsV1IntoBriefing } from '../_shared/opsBriefingBridge.js';
 import { verifyCronRequest } from '../_shared/cron-auth.js';
 import { hasExplicitTestSignal } from '../_shared/booking-test-flags.js';
+import { SHARED_TOUR, isSharedTourGuest, isSharedTourProduct } from '../_shared/shared-tour.js';
 import { bookingPickupTime } from '../_shared/pickup-time.js';
 import { productDisplayLabel } from '../_shared/pricing.js';
 import { isUnassigned } from './dispatch-reminder.js';
@@ -76,13 +77,41 @@ export function buildTodayTrips(bookingDocs = [], moodDocs = []) {
   return trips.sort((x, y) => (x.time || '99:99').localeCompare(y.time || '99:99'));
 }
 
+// 서울 나이트투어 = 다른 손님과 같이 타는 투어(운영자 2026-12-23). 숫자는 src/data/tours.ts minPax·maxPax 와 같아야 한다(시험이 잠근다).
+
+/**
+ * 오늘·내일·모레 나이트투어 중 인원이 모자라거나 넘친 날만 한 줄씩. 순수 함수 — 손님에게 보내거나 환불하는 일은 하지 않는다.
+ * 이틀 전에 손님께 알리기로 했으므로 모레 줄이 "오늘 알릴 것"이다. 확정 전(PENDING)은 따로 센다.
+ */
+export function buildSharedTourLines(bookingDocs = [], dayISOs = []) {
+  const byDay = new Map();
+  for (const b of bookingDocs) {
+    if (!isSharedTourProduct(b.productType) || !dayISOs.includes(b.tourDate)) continue;
+    const confirmed = isSharedTourGuest(b.id, b); // 예약 검사와 같은 판정 — 환불 중인 손님을 세면 모자란 날을 놓친다
+    const pending = String(b.status || '').toUpperCase() === 'PENDING' && !hasExplicitTestSignal(b.id, b);
+    if (!confirmed && !pending) continue;
+    const day = byDay.get(b.tourDate) || { pax: 0, pending: 0 };
+    day[confirmed ? 'pax' : 'pending'] += Number(b.paxCount) || 0;
+    byDay.set(b.tourDate, day);
+  }
+  const lines = [];
+  dayISOs.forEach((iso, i) => {
+    const day = byDay.get(iso);
+    if (!day) return;
+    const label = `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))} 야경 투어 <b>${day.pax}명</b>${day.pending ? ` (확정 전 ${day.pending}명 따로)` : ''}`;
+    if (day.pax < SHARED_TOUR.min) lines.push(`${label} · 최소 ${SHARED_TOUR.min}명에서 ${SHARED_TOUR.min - day.pax}명 모자람${i === 2 ? ' → 오늘 손님께 날짜 변경이나 전액 환불을 안내해 주세요' : ''}`);
+    else if (day.pax > SHARED_TOUR.max) lines.push(`${label} · 한 차 ${SHARED_TOUR.max}명을 넘음`);
+  });
+  return lines;
+}
+
 /**
  * 아침 한 통. 0건인 줄은 쓰지 않는다.
- * @param {object} extra { trips, todoGroups, draftCount }
+ * @param {object} extra { trips, sharedTourLines, todoGroups, draftCount }
  */
 export function buildMessage(agg, rate, marketing, decisions, apiCost, failedSections, ops, extra) {
   const { revenue, trends, byProduct, aiPlanner, newUsers, errors, customer, window } = agg;
-  const { trips = [], todoGroups = [], draftCount = 0 } = extra || {};
+  const { trips = [], sharedTourLines = [], todoGroups = [], draftCount = 0 } = extra || {};
   const failed = [...(failedSections || [])];
   // 방문자 통계: 키를 아예 안 넣은 상태(not_configured)는 매일 알릴 일이 아니다. 그 밖의 실패만 알린다.
   if (!marketing || (marketing.skipped && marketing.reason !== 'not_configured')) failed.push('방문자 통계');
@@ -94,6 +123,7 @@ export function buildMessage(agg, rate, marketing, decisions, apiCost, failedSec
     today.push(...trips.slice(0, 10).map((t) => `  · ${esc(t.time || '시간 미정')} ${esc(t.text)}${t.unassigned ? ' · <b>기사 미배정</b>' : ''}`));
     if (trips.length > 10) today.push(`  · 그 밖에 ${trips.length - 10}건`);
   }
+  if (sharedTourLines.length) today.push('🌙 야경 투어 인원 확인', ...sharedTourLines.map((line) => `  · ${line}`));
 
   // 어제
   const yesterday = [];
@@ -185,8 +215,9 @@ export async function morningBriefingTask(options = {}) {
   const untilY = Timestamp.fromMillis(todayStartMs);
 
   const todayISO = isoKST(todayStartMs);
+  const nextDays = [0, 1, 2].map((d) => isoKST(todayStartMs + d * 24 * 3600 * 1000));
 
-  const [bk, pl, us, er, cs, dq, au, tb, tm, td] = await Promise.allSettled([
+  const [bk, pl, us, er, cs, dq, au, tb, tm, td, st] = await Promise.allSettled([
     db.collection('bookings').where('createdAt', '>=', sinceTrend).get(),                                  // 추세용 ~한달치
     db.collection('plans').where('createdAtMs', '>=', yStartMs).where('createdAtMs', '<', todayStartMs).get(),
     db.collection('users').where('createdAt', '>=', sinceY).where('createdAt', '<', untilY).get(),
@@ -197,6 +228,7 @@ export async function morningBriefingTask(options = {}) {
     db.collection('bookings').where('tourDate', '==', todayISO).get(),                                      // 🚐 오늘 출발(단일 필드 = 색인 불필요)
     db.collection('mood_bookings').where('date', '==', todayISO).get(),                                     // 🚐 MOOD 오늘
     collectOperatorTodo(db),                                                                               // 📌 챙길 일
+    db.collection('bookings').where('tourDate', 'in', nextDays).get(),                                      // 🌙 같이 타는 투어 인원(단일 필드 = 색인 불필요)
   ]);
 
   const failed = [];
@@ -224,6 +256,7 @@ export async function morningBriefingTask(options = {}) {
 
   const extra = {
     trips: buildTodayTrips(docs(tb, '오늘 출발'), docs(tm, 'MOOD 오늘 예약')),
+    sharedTourLines: buildSharedTourLines(docs(st, '야경 투어 인원'), nextDays),
     todoGroups: [],
     draftCount: pendingDocs.length - decisionDocs.length,
   };

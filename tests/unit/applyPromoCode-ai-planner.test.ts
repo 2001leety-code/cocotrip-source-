@@ -171,7 +171,7 @@ describe('applyPromoCode AI planner coupon policy', () => {
     process.env.FEATURE_DISCOUNT_V2 = 'true';
     try {
       const promoRes = makeResponse();
-      const listPriceKRW = 49 * 1350;
+      const listPriceKRW = 59 * 1350;
       await handler({
         method: 'POST', headers: {},
         body: { productType: 'tour_seoul_night', code: 'WELCOME5', originalPrice: listPriceKRW },

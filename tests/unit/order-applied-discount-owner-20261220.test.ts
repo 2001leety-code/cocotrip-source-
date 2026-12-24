@@ -177,10 +177,10 @@ describe('createPaypalOrder stores what it really took off the price', () => {
     expect((await create(night)).status).toBe(200);
     const fullKrw = row(SNAP).expectedKRW;
     expect((await create({ ...night, ...ids }, bearer(A))).status).toBe(200);
-    expect(row(SNAP)).toMatchObject({ expectedUSD: '49.00', expectedKRW: fullKrw, appliedDiscount: null });
+    expect(row(SNAP)).toMatchObject({ expectedUSD: '59.00', expectedKRW: fullKrw, appliedDiscount: null });
     db.rows.set(COUPON, { type: 'percent', value: 5, isUsed: false });
     expect((await create({ ...night, ...ids }, bearer(A))).status).toBe(200);
-    expect(row(SNAP)).toMatchObject({ expectedUSD: '47.00', appliedDiscount: APPLIED });
+    expect(row(SNAP)).toMatchObject({ expectedUSD: '56.00', appliedDiscount: APPLIED });
   });
   it('switch off: EARLY50 is the discount that was applied', async () => {
     vi.stubEnv('FEATURE_DISCOUNT_V2', 'false');

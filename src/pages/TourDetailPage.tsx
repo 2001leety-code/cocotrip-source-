@@ -29,6 +29,7 @@ import { TourStopList } from '@/components/tours/TourStopList';
 import { TourStopMap } from '@/components/tours/TourStopMap';
 import { TourRouteSummary } from '@/components/tours/TourRouteSummary';
 import { hasReliableEditorialTiming } from '@/lib/tourTiming';
+import { isSharedTour, pick, sharedTourBadge, sharedTourNotes } from '@/lib/sharedTour';
 import { GUEST_CAP } from '@/lib/passengerCap.js';
 import { TourBookingDialog } from '@/components/tours/TourBookingDialog';
 import { RefundPolicyModal } from '@/components/tours/RefundPolicyModal';
@@ -306,7 +307,9 @@ export default function TourDetailPage() {
   // freeCancelBadge/instantConfirmBadge 는 각각 api/_refund-policy.js(24h 바이너리)와
   // api/capturePaypalOrder.js(캡처 성공 시 status=CONFIRMED 동기 기록)에 근거한다.
   const freeCancelBadge    = language === 'ko' ? '24시간 전까지 무료 취소' : language === 'ja' ? '24時間前まで無料キャンセル' : language === 'zh' ? '24小时前免费取消' : 'Free cancellation until 24h before';
-  const instantConfirmBadge = language === 'ko' ? '결제 즉시 예약 확정' : language === 'ja' ? '決済完了と同時に予約確定' : language === 'zh' ? '支付后立即确认预订' : 'Instant confirmation on payment';
+  // 같이 타는 투어는 최소 인원이 모여야 떠나므로 '즉시 확정' 대신 그 조건을 쓴다.
+  const instantConfirmBadge = isSharedTour(tour) ? pick(sharedTourBadge(tour.minPax!), language)
+    : language === 'ko' ? '결제 즉시 예약 확정' : language === 'ja' ? '決済完了と同時に予約確定' : language === 'zh' ? '支付后立即确认预订' : 'Instant confirmation on payment';
 
   // Sticky anchor 탭 — 이 투어에 실제로 렌더되는 섹션만 (빈 섹션은 탭에도 안 올린다).
   const sectionTabs: TourSectionTab[] = [
@@ -415,6 +418,11 @@ export default function TourDetailPage() {
               <section id="overview" className="tour-detail-section">
                 <h2 className="ec-h2 tour-detail-section-heading">{overviewTitle}</h2>
                 <p className="ec-body ec-measure">{description}</p>
+                {isSharedTour(tour) && (
+                  <ul data-testid="tour-detail-shared-notes" className="ec-body ec-measure mt-4 list-disc space-y-1 pl-5">
+                    {sharedTourNotes(tour.minPax!).map((note) => <li key={note.en}>{pick(note, language)}</li>)}
+                  </ul>
+                )}
               </section>
 
               {tour.video_embed_url && (
@@ -424,7 +432,7 @@ export default function TourDetailPage() {
               )}
 
               <section id="included" className="tour-detail-section">
-                <IncludedExcluded language={language} includedExtra={tour.included} excludedExtra={tour.excluded} excludedExtraKeys={tour.durationDays === 1 ? ['tourDetail.airportPickup'] : []} />
+                <IncludedExcluded language={language} sharedVehicle={isSharedTour(tour)} includedExtra={tour.included} excludedExtra={tour.excluded} excludedExtraKeys={tour.durationDays === 1 ? ['tourDetail.airportPickup'] : []} />
               </section>
 
               <section id="itinerary" className="tour-detail-section">

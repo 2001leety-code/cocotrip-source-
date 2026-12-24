@@ -30,14 +30,14 @@
         "child": 500,
         "senior": 500,
         "toddler": 0,
-        "notes": "따릉이 앱 1시간 ₩1,000. 반포대교 달빛 무지개분수는 4~10월만 가동(겨울에는 멈춤)."
+        "notes": "따릉이 앱 1시간 ₩1,000. 반포대교 달빛 무지개분수는 3월 중순~10월만 가동(겨울에는 멈춤)."
       },
       "reservation_required": false,
       "tips_i18n": {
-        "ko": "반포 최고 라이딩 — 달빛 무지개분수(4~10월만 가동) + 이촌한강공원까지 왕복 약 12km. 황혼 시 장관.",
-        "en": "Best Banpo ride — Moonlight Rainbow Fountain (Apr–Oct only) + Ichon Hangang Park. ~12km roundtrip. Spectacular at dusk.",
-        "ja": "最高の盤浦ライド — 月光虹の噴水（4〜10月のみ）+ 二村漢江公園。往復約12km。夕暮れ時に圧巻。",
-        "zh": "最佳盘浦骑行——月光彩虹喷泉（仅4–10月）+ 二村汉江公园。约12公里往返。黄昏时分蔚为壮观。"
+        "ko": "반포 최고 라이딩 — 달빛 무지개분수(3월 중순~10월만 가동) + 이촌한강공원까지 왕복 약 12km. 황혼 시 장관.",
+        "en": "Best Banpo ride — Moonlight Rainbow Fountain (mid-Mar–Oct only) + Ichon Hangang Park. ~12km roundtrip. Spectacular at dusk.",
+        "ja": "最高の盤浦ライド — 月光虹の噴水（3月中旬〜10月のみ）+ 二村漢江公園。往復約12km。夕暮れ時に圧巻。",
+        "zh": "最佳盘浦骑行——月光彩虹喷泉（仅3月中旬至10月）+ 二村汉江公园。约12公里往返。黄昏时分蔚为壮观。"
       },
       "lat": 37.5097,
       "lng": 126.9981,
@@ -58,10 +58,10 @@
       "entry_fee_krw": 0,
       "reservation_required": false,
       "tips_i18n": {
-        "ko": "세계 최장 다리 분수 — 기네스 기록. 4~10월만 가동하며 시간은 달마다 다릅니다. 겨울에는 분수 대신 다리와 한강 야경을 봅니다.",
-        "en": "World's longest bridge fountain — Guinness record. It runs April to October only, and show times vary by month. In winter you see the bridge and the river lights instead.",
-        "ja": "世界最長の橋の噴水 — ギネス記録。4〜10月のみ稼働し、時間は月によって異なります。冬は噴水の代わりに橋と漢江の夜景を楽しみます。",
-        "zh": "世界最长桥梁喷泉——吉尼斯记录。仅4–10月运行，时间按月份不同。冬季可欣赏大桥和汉江夜景。"
+        "ko": "세계 최장 다리 분수 — 기네스 기록. 3월 중순~10월만 가동하며 시간은 달마다 다릅니다. 겨울에는 분수 대신 다리와 한강 야경을 봅니다.",
+        "en": "World's longest bridge fountain — Guinness record. It runs mid-March to October only, and show times vary by month. In winter you see the bridge and the river lights instead.",
+        "ja": "世界最長の橋の噴水 — ギネス記録。3月中旬〜10月のみ稼働し、時間は月によって異なります。冬は噴水の代わりに橋と漢江の夜景を楽しみます。",
+        "zh": "世界最长桥梁喷泉——吉尼斯记录。仅3月中旬至10月运行，时间按月份不同。冬季可欣赏大桥和汉江夜景。"
       },
       "lat": 37.5100,
       "lng": 126.9942,
