@@ -49,6 +49,18 @@ export function fareDestKey(state: WizardState): string | null {
 const offMainland = (p: RouteCoord) => p.lat < 33.8 || p.lng > 130.5 || p.lng < 125.7;
 
 /**
+ * 공항·도시 카드에서 떠나 주소로 적은 곳에 가는 하루 투어의 두 끝. 그 밖의 여정은 null.
+ * 2026-12-25: 호텔 주소를 적으면 값이 나오는 곳도 "서울 시내" 카드로 고르면 값 없이 문의로 빠졌다. 카드의 자리(요금표에 적힌 좌표)에서
+ * 호텔 주소와 똑같이 어림한다. 배를 타야 하는 길은 자동차 값이 없으므로 전처럼 문의로 둔다.
+ */
+export function cardDayTourEnds(state: WizardState): { origin: RouteCoord; dest: RouteCoord } | null {
+  if (state.service !== 'day_tour' || state.origin === 'CUSTOM') return null;
+  const origin = originPoint(state);
+  const dest = point(state.destLng, state.destLat);
+  return origin && dest && offMainland(origin) === offMainland(dest) ? { origin, dest } : null;
+}
+
+/**
  * 표에 없는 곳까지의 실제 도로 거리를 재야 하는 편도인가.
  *   needed = 재야 값을 말할 수 있다(못 재면 금액 대신 문의로). ends = 잴 두 끝, 잴 수 없는 곳(섬)이면 null.
  *   서울과 상관없는 주소끼리의 이동은 전처럼 좌표로 어림한다.

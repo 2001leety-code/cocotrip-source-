@@ -450,6 +450,8 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
   // sticky 바 가격 — quote.subtotalKRW 파생값 재사용(재계산 X). 결제가능 견적일 때만 노출,
   //   custom/미산출이면 null → 가격 숨김(formatPrice SSOT 포맷터, P311 표시가=청구가).
   const stickyAmountKRW = quote && !quote.needsCustomQuote && quote.subtotalKRW > 0 ? quote.subtotalKRW : null;
+  // 3단계의 주소 아래 안내 — 이 화면에 나오는 금액과 같은 견적을 본다.
+  const destinationPrice = loading ? 'loading' : stickyAmountKRW != null ? (quote?.askToBook ? 'ask' : 'ready') : quote?.needsCustomQuote ? 'none' : undefined;
 
   const i18n = getWizardI18n(language);
   const STEP_LABELS = [i18n.step1, i18n.step2, i18n.step3, i18n.step4, i18n.step5, i18n.step6];
@@ -554,7 +556,7 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
 
             {currentStep === 1 && <Step1Origin      state={state} patch={patch} language={language} />}
             {currentStep === 2 && <Step2Service     state={state} patch={patch} language={language} />}
-            {currentStep === 3 && <Step3Destination state={state} patch={patch} language={language} stopsRemoved={stopsRemoved} />}
+            {currentStep === 3 && <Step3Destination state={state} patch={patch} language={language} stopsRemoved={stopsRemoved} price={destinationPrice} />}
             {currentStep === 4 && <Step4PaxVehicle  state={state} patch={patch} language={language} />}
             {currentStep === 5 && (
               /* 2026-06-29 (방법 A): Step 5 고객정보 UI 를 BookingInfoForm 으로 통합 (Step5DateOptions 내부).
