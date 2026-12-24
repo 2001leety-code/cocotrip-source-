@@ -75,7 +75,7 @@ test.describe('SPA Link navigation', () => {
     // 데스크톱 전용 추천 카드가 DOM 앞쪽에 있지만 모바일에서는 숨겨진다.
     // 실제 사용자가 누를 수 있는 첫 카드만 골라 세 뷰포트에서 같은 계약을 검사한다.
     // 목록 맨 위의 올인원 패스는 투어 상세가 아니라 자기 화면이라 아래에서 따로 검사한다.
-    const detail = page.locator('a[href^="/tours/"]:not([href="/tours/all-in-one-pass"]):visible').first();
+    const detail = page.locator('a[href^="/tours/"]:visible:not([href="/tours/all-in-one-pass"])').first();
     await detail.waitFor({ timeout: 10000 });
     const href = await detail.getAttribute('href');
     await detail.click();
