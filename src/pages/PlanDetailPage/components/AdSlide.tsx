@@ -13,6 +13,7 @@ import { FlightAd } from './ads/FlightAd';
 import type { AdCategory } from '@/config/promotionRules';
 import type { PlanDocument } from '../types';
 import { getPlanDetailDict } from '../types';
+import { itineraryForGuest } from '../../../../api/_shared/diet-dishes.js';
 import { planArrivalDate, planArrivalTime, planPax } from '@/lib/planArrivalTime';
 
 interface AdSlideProps {
@@ -21,11 +22,11 @@ interface AdSlideProps {
 }
 
 export function AdSlide({ adType, plan }: AdSlideProps) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const pd = getPlanDetailDict(t);
   const sw = pd.swipe || {};
   const input = plan.input || {};
-  const days = (plan.itinerary && plan.itinerary.days) || [];
+  const days = itineraryForGuest(plan, language)?.days || [];
   const region = (input.destination as string) || ((input.regions as string[])?.[0]) || 'Seoul';
 
   // ── GA4 Impression tracking (IntersectionObserver) ──

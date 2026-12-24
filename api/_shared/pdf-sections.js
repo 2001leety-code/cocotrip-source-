@@ -130,7 +130,8 @@ export function buildRecommendedRestaurantsSection(itinerary, lang, C) {
       buckets.push({ style, list });
     }
   }
-  if (!buckets.some((b) => b.list.length > 0)) return '';
+  // 식이 묶음은 비어 있어도 "아직 없습니다"를 적는다 — 식이 손님에게는 일반 목록이 없어 섹션째 사라지면 안 된다.
+  if (!buckets.some((b) => b.list.length > 0 || b.style !== 'general')) return '';
 
   const ll = REC_L4[String(lang || 'en')] || REC_L4.en;
   const isKo = lang === 'ko';

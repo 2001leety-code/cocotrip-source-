@@ -15,7 +15,7 @@ export interface ScheduleRange { start: number; end: number; estimated: boolean 
 
 // 시각이 없을 때 쓰는 [시작, 길이]. 공항 이동은 하루 중 언제든 있어 어림하지 않는다.
 const USUAL: [string, number, number][] = [
-  ['kpop', 18, 4], ['ai_planner', 9, 12], ['charter_ski', 7, 12], ['charter', 9, 9], ['combo', 8, 10],
+  ['kpop', 18, 4], ['ai_planner', 9, 12], ['charter_ski', 7, 12], ['charter_yongpyong', 7, 12], ['charter_high1', 7, 12], ['charter_vivaldi', 7, 12], ['charter', 9, 9], ['combo', 8, 10],
 ];
 
 /** 예약이 차지하는 시간. 공항 이동인데 시각이 없으면 null (아무 시간에나 그리지 않는다). */

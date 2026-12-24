@@ -16,8 +16,15 @@ const DAY_TOUR_PRODUCT_MAP: Record<string, string> = {
   'seoul-city':      'charter_seoul_city',
   'seoul-suburb':    'charter_seoul_suburb',
   'dmz':             'charter_dmz',
-  'gangwon':         'charter_gangwon',
-  'ski-resort':      'charter_ski',
+  'danyang-day':   'charter_danyang',
+  'chuncheon-day': 'charter_chuncheon',
+  'sokcho-day':    'charter_sokcho',
+  'gangneung-day': 'charter_gangneung',
+  'yongpyong-day': 'charter_yongpyong',
+  'high1-day':     'charter_high1',
+  'vivaldi-day':   'charter_vivaldi',
+  'gyeongju-day':  'charter_gyeongju_seoul',
+  'jeonju-day':    'charter_jeonju',
   'gyeongju-jeonju': 'charter_gyeongju',
   'busan-day':       'charter_busan',
 };
@@ -97,6 +104,8 @@ function resolveProductTypeCore(state: WizardState, opts: { routeKm?: number | n
   // 차터 즉시결제 플래그 (빌드타임, 기본 OFF). ON 일 때만 새 productType 활성 → OFF=현행 byte-identical.
   const MULTIDAY_CHECKOUT_ON = import.meta.env.VITE_FEATURE_MULTIDAY_CHECKOUT === 'true';
   const TRANSFER_CHECKOUT_ON = import.meta.env.VITE_FEATURE_TRANSFER_CHECKOUT === 'true';
+  // 경유지가 있는데 그 길을 못 쟀으면 결제하지 않는다 — 곧장 가는 값으로 결제됐다.
+  const stopsUnmeasured = routeKm == null && hasStops(state);
 
   // 공항 픽업 — 운영자 P0-Q2 (2026-05-12) 결정: ICN/PUS/GMP/CJU/TAE 4 공항 모두 PayPal 허용.
   //   조건: AIRPORT_TRANSFER_PRICES SSOT 에 등재된 destinationKey 만 결제 가능.
@@ -157,8 +166,6 @@ function resolveProductTypeCore(state: WizardState, opts: { routeKm?: number | n
     if (vehicle === 'bus') {
       return { productType: null, priceKRW: null, passengers: pax, payable: false, reason: 'Bus 별도 견적 (협의)' };
     }
-    // 경유지가 있는데 그 길을 못 쟀으면 결제하지 않는다 — 곧장 가는 값으로 결제됐다.
-    const stopsUnmeasured = routeKm == null && hasStops(state);
     if (TRANSFER_CHECKOUT_ON && !stopsUnmeasured && (vehicle === 'staria' || vehicle === 'staria_9' || vehicle === 'sprinter')) {
       const originKey = state.origin && state.origin !== 'CUSTOM' ? state.origin : null;
       const destKey = resolveDestMatrixKey(state);
@@ -181,7 +188,7 @@ function resolveProductTypeCore(state: WizardState, opts: { routeKm?: number | n
   // 멀티데이(1박+) 차터 즉시결제 (2026-06-02). VITE_FEATURE_MULTIDAY_CHECKOUT(프론트) + FEATURE_MULTIDAY_CHECKOUT(백엔드)
   // 둘 다 ON 이어야 실제 결제 통과. 매트릭스 매칭 + staria/staria_9/sprinter + 1박+ 만 결제 가능. 그 외 = 아래 WhatsApp.
   // 가격 = calcMultiDayCharterKrw (= backend SSOT, 캡틴프리미엄 + 3일+ durationDays>=3 시 10% 할인 반영) → 표시가==청구가 (P311). matrix km 으로 산출.
-  if (MULTIDAY_CHECKOUT_ON && state.service === 'multi_day' && (vehicle === 'staria' || vehicle === 'staria_9' || vehicle === 'sprinter')) {
+  if (MULTIDAY_CHECKOUT_ON && !stopsUnmeasured && state.service === 'multi_day' && (vehicle === 'staria' || vehicle === 'staria_9' || vehicle === 'sprinter')) {
     const originKey = state.origin && state.origin !== 'CUSTOM' ? state.origin : null;
     const destKey = resolveDestMatrixKey(state);
     const durationDays = charterTripDays(state);

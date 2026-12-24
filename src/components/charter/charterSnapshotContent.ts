@@ -4,6 +4,7 @@
 //   "Continue where you left off? You filled out: 2 pax" 창이 떴다. AI 플래너(WizardForm/snapshotContent.ts)와
 //   같은 생각으로 "처음 값과 실제로 다른 것"이 있을 때만 저장하고 창을 띄운다.
 //   필드 목록을 적어 두지 않고 처음 값과 비교한다 — 위저드에 칸이 늘어도 여기를 고칠 필요가 없다.
+import { dayTourSplit } from './destinationOrigins';
 import { INITIAL_WIZARD_STATE } from './types';
 import type { WizardState } from './types';
 import { deriveNightFromPickup } from '@/lib/charterExtras';
@@ -58,12 +59,14 @@ export function charterDraft(state: WizardState, step: number, stopsRemoved = fa
   delete kept.startTime; // 남겨 두면 손님이 시각을 지워도 '적었다'고 본다
   // 옛 저장본의 직접 적은 숙소: 글은 손님 정보라 빠지고 화면에 그 단추도 없다 → 고르지 않은 것으로 두어 5단계에서 다시 묻는다.
   if (kept.lodgingLocation === 'custom') delete kept.lodgingLocation;
-  if (typedDest) delete kept.destinationKey;
+  // 저장한 뒤 나뉜 투어 카드(2026-12-24) → 3단계에서 지금 카드로 다시 고른다. 그대로 이어 가면 옛 카드로 결제까지 간다.
+  const goneCard = kept.service === 'day_tour' && dayTourSplit(kept.destinationKey, kept.origin);
+  if (typedDest || goneCard) delete kept.destinationKey;
   for (const k of [...TYPED_ORIGIN, ...TYPED_DEST, 'destinationCustomMatched', 'waypoints'] as const) delete kept[k];
   return {
     state: kept,
     ...(askStops ? { stopsRemoved: true } : {}),
-    step: typedOrigin ? 1 : typedDest || askStops ? Math.min(step, 3) : step,
+    step: typedOrigin ? 1 : typedDest || askStops || goneCard ? Math.min(step, 3) : step,
   };
 }
 

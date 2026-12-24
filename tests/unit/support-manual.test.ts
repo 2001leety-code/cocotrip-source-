@@ -119,18 +119,22 @@ describe('manual content', () => {
     }
   });
   it('names every price of the price list, and the tours that share a price (src/data/tours.ts)', () => {
-    expect(entries.filter(item => item.id.startsWith('PRICE-'))).toHaveLength(buildWhatsAppDraftFacts(spec).length - HELD_PRICES.length);
+    expect(entries.filter(item => item.id.startsWith('PRICE-'))).toHaveLength(buildWhatsAppDraftFacts(spec).length - HELD_PRICES.length - 1);
+    // Gyeongju / Jeonju from Busan has no wording yet: a person answers.
+    expect(entries.map(item => item.id)).not.toContain('PRICE-GYEONGJU-JEONJU');
     // Gimpo and Jeju: the charter page charges by distance, not by the price list, so staff answer until the two agree.
     for (const key of HELD_PRICES) expect(entries.map(item => item.id)).not.toContain(`PRICE-${key.toUpperCase()}`);
     expect(MANUAL_HANDOFF.join('\n')).toContain('Gimpo Airport or Jeju Airport');
     expect(spec.distance_matrix['PUS→BUS_METRO'].priceKRW).toBe(spec.airport_transfer_prices['busan-metro'].priceKRW);
     const price = (key: string) => entries.find(item => item.id === key)?.en || '';
     const tours = source('src/data/tours.ts');
-    for (const [slug, key, name] of [['tour-danyang', 'seoul-suburb', 'Danyang'], ['tour-ganghwa', 'seoul-suburb', 'Ganghwa'], ['tour-nami-chuncheon', 'nami-chuncheon', 'Nami Island'],
-      ['tour-dmz', 'dmz', 'DMZ'], ['tour-gyeongju', 'gyeongju-jeonju', 'Gyeongju'], ['tour-busan-day', 'busan-day', 'Busan']]) {
+    for (const [slug, key, name] of [['tour-danyang', 'danyang-day', 'Danyang'], ['tour-ganghwa', 'seoul-suburb', 'Ganghwa'], ['tour-nami-chuncheon', 'nami-chuncheon', 'Nami Island'],
+      ['tour-dmz', 'dmz', 'DMZ'], ['tour-gyeongju', 'gyeongju-day', 'Gyeongju'], ['tour-busan-day', 'busan-day', 'Busan']]) {
       expect(tours).toMatch(new RegExp(`'${slug}':\\s+'${key}'`));
       expect(price(`PRICE-${key.toUpperCase()}`)).toContain(name);
     }
+    expect(price('PRICE-SEOUL-SUBURB')).not.toContain('Danyang');
+    expect(price('PRICE-SOKCHO-DAY')).toContain('₩560,000');
     expect(price('PRICE-SEOUL-CENTRAL')).toContain('Incheon Airport');
     expect(price('PRICE-BUSAN-METRO')).toContain('Gimhae Airport');
   });

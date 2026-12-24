@@ -15,6 +15,7 @@
 import { resolveMultiDayCheckoutKrw, captainPremiumKrw, packageVehicleKrw } from './charter-multiday-price.js';
 import { isCharterExtrasProduct, charterExtrasKrw, charterGuideDays, sanitizeCharterOptions, deriveNightFromPickup, isBasePriceVehicle } from './charter-extras.js';
 import { resolveTourCheckoutKrw } from './tour-price.js';
+import { isOldTourCardOrder } from './day-tour-cards.js';
 import { resolveTransferCheckoutKrw } from './charter-transfer-price.js';
 import { isAiPlannerProduct } from './ai-planner-policy.js';
 import { fixedUsdPriceFor } from './usd-rate-policy.js';
@@ -25,8 +26,15 @@ export const CHARTER_MAP = {
   charter_seoul_city:   'seoul-city',
   charter_seoul_suburb: 'seoul-suburb',
   charter_dmz:          'dmz',
-  charter_gangwon:      'gangwon',
-  charter_ski:          'ski-resort',
+  charter_danyang:      'danyang-day',
+  charter_chuncheon:    'chuncheon-day',
+  charter_sokcho:       'sokcho-day',
+  charter_gangneung:    'gangneung-day',
+  charter_yongpyong:    'yongpyong-day',
+  charter_high1:        'high1-day',
+  charter_vivaldi:      'vivaldi-day',
+  charter_gyeongju_seoul: 'gyeongju-day',
+  charter_jeonju:       'jeonju-day',
   charter_gyeongju:     'gyeongju-jeonju',
   charter_busan:        'busan-day',
   charter_nami_chuncheon: 'nami-chuncheon', // 투어 한 개 값 = SPEC.single_tour_prices
@@ -35,7 +43,7 @@ export const COMBO_PACKAGES_FALLBACK = {
   combo_airport_seoul:   { airport_key: 'seoul-central', tour_key: 'seoul-city' },
   combo_airport_nami:    { airport_key: 'seoul-central', tour_key: 'seoul-suburb' },
   combo_airport_dmz:     { airport_key: 'seoul-central', tour_key: 'dmz' },
-  combo_airport_gangwon: { airport_key: 'seoul-central', tour_key: 'gangwon' },
+  combo_airport_gangwon: { airport_key: 'seoul-central', tour_key: 'chuncheon-day' },
   combo_airport_busan:   { airport_key: 'seoul-central', tour_key: 'busan-day' },
 };
 export const COMBO_DISCOUNT_PERCENT_FALLBACK = 10;
@@ -161,6 +169,7 @@ export function computeCartTotalKrw(SPEC, items, opts = {}) {
     if (isAiPlannerProduct(booking.productType)) {
       return { ok: false, code: 'MIXED_DIGITAL_PHYSICAL', productType: booking.productType };
     }
+    if (isOldTourCardOrder(booking)) return { ok: false, code: 'OLD_TOUR_CARD', productType: booking.productType };
     const krw = resolveLineItemKrw(SPEC, booking, opts);
     if (krw == null || !(krw > 0)) {
       return { ok: false, code: 'INVALID_LINE', productType: booking.productType };

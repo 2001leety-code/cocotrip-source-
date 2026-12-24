@@ -28,6 +28,7 @@ import { productDisplayLabel, resolveKrwAmount as pricingKrw } from '../../api/_
 import { isOldNamiCartLine } from '../../api/_shared/old-nami-page.js';
 import { customerServiceLabel } from '../../api/_shared/customer-labels.js';
 import { getCutoffHours } from '../../api/_shared/booking-cutoff.js';
+import { placeFeeKrw } from '../../api/_shared/place-facts.js';
 import { isCharterExtrasProduct } from '../../api/_shared/charter-extras.js';
 import { detectPlanTourKey, resolveInquiryQuoteByTourKey } from '../../api/_shared/inquiry-quote.js';
 import { tableFare } from '../../api/_shared/quick-book-form.js';
@@ -102,10 +103,10 @@ describe('다른 상품은 그대로', () => {
     const before: Record<string, [number, number, string | null]> = {
       'tour-seoul-city': [350_000, 259, 'charter_seoul_city'],
       'tour-seoul-night': [66_150, 49, 'tour_seoul_night'],
-      'tour-danyang': [343_200, 254, 'charter_seoul_suburb'],
+      'tour-danyang': [480_000, 356, 'charter_danyang'], // 2026-12-24 운영자가 정한 값
       'tour-ganghwa': [343_200, 254, 'charter_seoul_suburb'],
       'tour-dmz': [343_200, 254, 'charter_dmz'],
-      'tour-gyeongju': [600_000, 444, 'charter_gyeongju'],
+      'tour-gyeongju': [630_000, 467, 'charter_gyeongju_seoul'],
       'tour-busan-day': [450_000, 333, 'charter_busan'],
     };
     expect(TOURS.map((tour) => tour.id).sort()).toEqual([...Object.keys(before), nami.id].sort());
@@ -115,10 +116,12 @@ describe('다른 상품은 그대로', () => {
       expect(tour.excluded, id).toBeUndefined();
     }
   });
-  it('차터 목적지 7곳(값·시간)과 서버 청구, 새 목적지 없음', () => {
+  it('차터 목적지(값·시간)와 서버 청구 — 2026-12-24 에 곳마다 나눈 뒤', () => {
     const before: Record<string, [string, number, number]> = {
       'seoul-city': ['charter_seoul_city', 350_000, 8], 'seoul-suburb': ['charter_seoul_suburb', 343_200, 8], dmz: ['charter_dmz', 343_200, 9],
-      gangwon: ['charter_gangwon', 436_800, 10], 'ski-resort': ['charter_ski', 416_000, 10],
+      'danyang-day': ['charter_danyang', 480_000, 11], 'chuncheon-day': ['charter_chuncheon', 436_800, 10], 'sokcho-day': ['charter_sokcho', 560_000, 10],
+      'gangneung-day': ['charter_gangneung', 630_000, 10], 'yongpyong-day': ['charter_yongpyong', 520_000, 10], 'high1-day': ['charter_high1', 610_000, 10],
+      'vivaldi-day': ['charter_vivaldi', 416_000, 10], 'gyeongju-day': ['charter_gyeongju_seoul', 630_000, 10], 'jeonju-day': ['charter_jeonju', 600_000, 10],
       'gyeongju-jeonju': ['charter_gyeongju', 600_000, 10], 'busan-day': ['charter_busan', 450_000, 10],
     };
     expect(Object.keys(DAILY_TOUR_PRICES).sort()).toEqual(Object.keys(before).sort());
@@ -127,7 +130,7 @@ describe('다른 상품은 그대로', () => {
       expect(resolveKrwAmount(spec, product, 2, 1), product).toBe(krw);
       expect(resolveInquiryQuoteByTourKey(key, spec), key).toMatchObject({ ok: true, amountKRW: krw, hours });
     }
-    expect(Object.keys(CHARTER_MAP)).toHaveLength(8);
+    expect(Object.keys(CHARTER_MAP)).toHaveLength(15);
   });
   it('공항 이동과 콤보', () => {
     const before: Record<string, number> = {
@@ -230,10 +233,11 @@ describe('값이 바뀌기 전에 열어 둔 화면과 장바구니 (Astra 2026-
     }
     expect((await order({ ...OLD_PAGE, tourPage: 'tour-nami-chuncheon' })).status).toBe(409);
   });
-  it('새 단양 화면, 차터, 플래너 카드는 전처럼 254달러 주문이 만들어진다', async () => {
+  it('새 강화 화면, 차터, 플래너 카드는 전처럼 254달러 주문이 만들어지고, 값이 바뀌기 전 화면(카드 번호 없음)은 거절한다', async () => {
     const card = { productType: 'charter_seoul_suburb' }; // 플래너 카드: 시각도 차량도 안 보낸다
-    for (const body of [{ ...OLD_PAGE, tourPage: 'tour-danyang' }, { ...OLD_PAGE, vehicle: 'staria_9' }, card]) {
-      expect(await order(body), JSON.stringify(body)).toMatchObject({ status: 200, made: 1 });
+    for (const body of [{ ...OLD_PAGE, tourPage: 'tour-ganghwa' }, { ...OLD_PAGE, vehicle: 'staria_9' }, card]) {
+      expect(await order({ ...body, tourCards: 2 }), JSON.stringify(body)).toMatchObject({ status: 200, made: 1 });
+      expect(await order(body), JSON.stringify(body)).toMatchObject({ status: 409, made: 0, json: { code: 'PRICE_CHANGED' } });
     }
   });
   it('장바구니는 옛 남이섬 줄만 가려낸다. 투어 창은 어느 투어인지 함께 보낸다', () => {
@@ -253,7 +257,7 @@ describe('값이 바뀌기 전에 열어 둔 화면과 장바구니 (Astra 2026-
     const stops = TOURS.find((t) => t.id === 'tour-nami-chuncheon')!.stops!;
     const fee = (name: string) => stops.find((s) => s.name.ko === name)!.entry_fee_krw;
     expect([fee('남이섬'), fee('쁘띠프랑스')]).toEqual([19_000, 12_000]);
-    expect([spec.attraction_fees['남이섬'], spec.attraction_fees['쁘띠프랑스']]).toEqual([19_000, 12_000]);
+    expect([placeFeeKrw('남이섬'), placeFeeKrw('쁘띠프랑스')]).toEqual([19_000, 12_000]);
     for (const tour of TOURS) expect(JSON.stringify(tour), tour.id).not.toMatch(/추가 비용 (제로|0)|no extra cost|zero extra/i);
   });
   it('"배표 포함"일 때 이미 예약한 손님에게는 그대로 포함이라고, 묻지 않아도 네 언어로 알린다', () => {

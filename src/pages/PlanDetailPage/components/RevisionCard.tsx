@@ -172,7 +172,7 @@ export function RevisionCard({ plan, planId, token }: RevisionCardProps) {
     const allStopNames: string[] = [];
     for (const day of (plan.itinerary?.days || [])) {
       for (const stop of (day.stops || [])) {
-        if (stop.name) allStopNames.push(stop.name);
+        if (stop.name && !stop._no_place) allStopNames.push(stop.name);
       }
     }
     const avoidListStr = allStopNames.slice(0, 30).join(',');

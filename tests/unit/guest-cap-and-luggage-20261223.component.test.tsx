@@ -101,7 +101,8 @@ describe('plan page booking card sells Staria packages', () => {
     expect(screen.queryByTestId('inline-sprinter-note')).toBeNull();
   });
   it('8 guests are sent to the charter page with their number, and cannot pay the Staria price', () => {
-    card(8);
+    const view = card(8);
+    expect(view.container.textContent).not.toContain('₩'); // 스타리아 1대 값을 보이지 않는다
     expect(screen.queryByText('Seoul')).toBeNull();
     expect(screen.queryByText('Proceed to Payment')).toBeNull();
     expect(screen.getByText('See the Sprinter price').getAttribute('href')).toBe('/charter?pax=8');
