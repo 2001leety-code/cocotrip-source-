@@ -290,6 +290,17 @@ describe('손님 글', () => {
       expect(entry[lang]).toContain(from);
       expect(entry[lang]).toContain('PayPal');
     }
+    // 2026-12-24 Astra: QR 비회원은 예약할 때 적은 이메일(ownsBooking), 일부 환불 예약은 이용권이 살아 있다(CHARTER_PLAN_PERK_LIVE).
+    const words: Record<string, [string, string, string]> = {
+      en: ['for a QR transfer, the email you entered for the booking', 'fully refunded', 'A partial refund does not affect the pass'],
+      ko: ['QR 송금은 예약할 때 적은 이메일', '전액 환불', '일부만 환불된 예약의 이용권은 그대로'],
+      ja: ['QR送金の場合はご予約時に入力したメールアドレス', '全額返金', '一部返金の場合、利用券はそのまま'],
+      zh: ['QR转账请使用预订时填写的邮箱', '全额退款', '仅部分退款时，使用券仍可使用'],
+    };
+    for (const [lang, [qr, full, partial]] of Object.entries(words)) {
+      expect(entry[lang]).toContain(qr);
+      for (const text of [entry[lang], charterPlanPerkCopy(lang).terms]) { expect(text).toContain(full); expect(text).toContain(partial); }
+    }
     expect(entry.en).toContain('charter or private day tour');
     expect(isCharterPlanPerkProduct(getTourProductType('tour-seoul-city'))).toBe(true);
     expect(entry.en).toContain('It does not come with an airport transfer on its own, the Seoul Night Tour or the Concert Private Van');
