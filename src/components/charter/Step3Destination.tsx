@@ -56,8 +56,8 @@ const WP_TEXT: Record<'ko' | 'en' | 'ja' | 'zh', { title: string; hint: string; 
   zh: { title: '经停 (可选)', hint: '按顺序添加途中要去的地方。按实际道路路线计费。', add: '+ 添加经停', stop: '经停', remove: '删除', needCoords: '通过自动填充确定出发地和目的地后，将按经停计费。' },
 };
 
-/** loading = 거리를 재는 중, ready = 값이 나왔다, ask = 값은 나왔지만 예약은 문의로, none = 값을 말할 수 없다. */
-export type DestinationPrice = 'loading' | 'ready' | 'ask' | 'none';
+/** unknown = 거리를 재는 중이거나 아직 고를 것이 남았다, ready = 값이 나왔다, ask = 값은 나왔지만 예약은 문의로, none = 값을 말할 수 없다. */
+export type DestinationPrice = 'unknown' | 'ready' | 'ask' | 'none';
 
 interface DestinationOption {
   key: string;

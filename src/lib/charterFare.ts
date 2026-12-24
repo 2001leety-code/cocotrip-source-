@@ -48,16 +48,34 @@ export function fareDestKey(state: WizardState): string | null {
 // 배를 타야 하는 섬(제주·울릉·흑산) — 자동차 길찾기가 뱃길을 거리로 돌려줄 수 있다.
 const offMainland = (p: RouteCoord) => p.lat < 33.8 || p.lng > 130.5 || p.lng < 125.7;
 
+/** 배를 타야 하는 섬 [남, 북, 서, 동]. 다리로 이어진 섬(강화·교동·안면·거제·남해·완도·진도·압해·안좌 등)은 육지다. 남이섬·외도처럼 선착장에 차를 두고 다녀오는 곳은 넣지 않는다. */
+const FERRY_ISLANDS: ReadonlyArray<readonly [south: number, north: number, west: number, east: number]> = [
+  [33.485, 33.55, 126.935, 127], [30, 33.19, 124, 132], // 우도, 가파도·마라도
+  [33.8, 34.24, 124, 127.6], // 추자·보길·노화·소안·청산·거문도
+  [36.9, 39, 130.5, 132], [30, 39, 124, 125.7], // 울릉·독도, 백령·대청·흑산·홍도
+  [37.4, 38, 124, 126.05], [37.6, 37.7, 126.05, 126.27], [37.5, 37.57, 126.2, 126.385], [37.06, 37.32, 124, 126.4], // 연평, 볼음·주문, 장봉, 덕적·자월·승봉
+  [36, 36.37, 124, 126.39], [35.3, 35.75, 124, 126.33], // 외연·삽시, 위도·안마
+  [34.55, 34.8, 124, 126.03], [34.55, 34.665, 126.03, 126.2], [34.24, 34.36, 124, 126.13], // 비금·도초, 하의·장산, 조도
+  [34.4, 34.57, 127.7, 127.85], [34.5, 34.68, 128.12, 128.75], [34.68, 34.76, 128.12, 128.55], [34.76, 34.81, 128.45, 128.53], [34.81, 34.87, 128.15, 128.27], // 금오도, 욕지·매물, 비진·연화, 한산, 사량
+];
+const JEJU_NORTH = 33.8;
+
+/** 하루 투어의 두 끝을 차로 이을 수 있는가 — 둘 다 육지이거나 둘 다 제주 본섬. */
+function byRoad(a: RouteCoord, b: RouteCoord): boolean {
+  const ferry = (p: RouteCoord) => FERRY_ISLANDS.some(([south, north, west, east]) => p.lat >= south && p.lat < north && p.lng >= west && p.lng < east);
+  return !ferry(a) && !ferry(b) && a.lat < JEJU_NORTH === b.lat < JEJU_NORTH;
+}
+
 /**
- * 공항·도시 카드에서 떠나 주소로 적은 곳에 가는 하루 투어의 두 끝. 그 밖의 여정은 null.
- * 2026-12-25: 호텔 주소를 적으면 값이 나오는 곳도 "서울 시내" 카드로 고르면 값 없이 문의로 빠졌다. 카드의 자리(요금표에 적힌 좌표)에서
- * 호텔 주소와 똑같이 어림한다. 배를 타야 하는 길은 자동차 값이 없으므로 전처럼 문의로 둔다.
+ * 하루 투어에서 거리를 어림할 두 끝. 자리를 모르거나 하루 투어가 아니면 null.
+ * 2026-12-25: 호텔 주소를 적으면 값이 나오는 곳도 "서울 시내" 카드로 고르면 값 없이 문의로 빠졌다 → 카드도 요금표에 적힌 자리에서 똑같이 어림한다.
+ * byRoad 가 아니면(서울 → 제주) 차로 가는 값을 말하지 않고 문의로 둔다. 전에는 서울 호텔 → 성산일출봉이 하루 ₩1,326,025 이었다.
  */
-export function cardDayTourEnds(state: WizardState): { origin: RouteCoord; dest: RouteCoord } | null {
-  if (state.service !== 'day_tour' || state.origin === 'CUSTOM') return null;
+export function dayTourEnds(state: WizardState): { origin: RouteCoord; dest: RouteCoord; byRoad: boolean } | null {
+  if (state.service !== 'day_tour') return null;
   const origin = originPoint(state);
   const dest = point(state.destLng, state.destLat);
-  return origin && dest && offMainland(origin) === offMainland(dest) ? { origin, dest } : null;
+  return origin && dest ? { origin, dest, byRoad: byRoad(origin, dest) } : null;
 }
 
 /**

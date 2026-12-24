@@ -451,7 +451,7 @@ function WizardVisit({ initialState, onComplete, returning = null, language = 'e
   //   custom/미산출이면 null → 가격 숨김(formatPrice SSOT 포맷터, P311 표시가=청구가).
   const stickyAmountKRW = quote && !quote.needsCustomQuote && quote.subtotalKRW > 0 ? quote.subtotalKRW : null;
   // 3단계의 주소 아래 안내 — 이 화면에 나오는 금액과 같은 견적을 본다.
-  const destinationPrice = loading ? 'loading' : stickyAmountKRW != null ? (quote?.askToBook ? 'ask' : 'ready') : quote?.needsCustomQuote ? 'none' : undefined;
+  const destinationPrice = stickyAmountKRW != null ? (quote?.askToBook ? 'ask' : 'ready') : !loading && quote?.needsCustomQuote ? 'none' : 'unknown';
 
   const i18n = getWizardI18n(language);
   const STEP_LABELS = [i18n.step1, i18n.step2, i18n.step3, i18n.step4, i18n.step5, i18n.step6];

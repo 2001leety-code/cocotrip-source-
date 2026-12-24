@@ -5,7 +5,7 @@
  */
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, renderHook, screen } from '@testing-library/react';
 
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
 vi.mock('@/lib/firebase-auth', () => ({ signInWithGoogle: vi.fn() }));
@@ -17,6 +17,7 @@ vi.mock('../../src/components/charter/useCharterFunnelTracking', () => ({ useCha
 import { translations, loadLocale } from '@/i18n';
 import { useQuoteCalculator } from '@/hooks/useQuoteCalculator';
 import { resolveProductType } from '@/components/charter/resolveProductType';
+import { buildCharterCartItem } from '@/components/charter/charterCartItem';
 import { Step3Destination, type DestinationPrice } from '@/components/charter/Step3Destination';
 import { CharterWizard } from '@/components/charter/CharterWizard';
 import { normalizeDestinationToMatrixKey } from '@/components/charter/destinationKeyMap';
@@ -26,18 +27,20 @@ const to = (name: string, destLat: number, destLng: number): Partial<WizardState
   const matched = normalizeDestinationToMatrixKey(name) || undefined;
   return { destinationKey: matched, destinationCustom: name, destinationCustomMatched: matched, destName: name, destAddress: name, destLat, destLng };
 };
-const WOLMIDO = to('월미도', 37.4753, 126.5966);
+const WOLMIDO = { ...to('인천광역시 중구 월미문화로 36', 37.4753, 126.5966), destName: '월미도' }; // 실제 검색처럼 이름과 주소가 다르다
 const ULSAN = to('태화강 국가정원', 35.5478, 129.2965);
 const DAEJEON = to('대전광역시 서구', 36.3504, 127.3845);
 const JEJU = to('성산일출봉', 33.4581, 126.9425);
 const HALLIM = to('한림공원', 33.3895, 126.2391);
+/** 어느 도시 이름으로도 읽히지 않은 자리 — 거리표를 거치지 않는다. */
+const at = (destName: string, destLat: number, destLng: number): Partial<WizardState> => ({ destName, destAddress: destName, destinationCustom: destName, destLat, destLng });
 const trip = (over: Partial<WizardState>): WizardState => ({ service: 'day_tour', vehicle: 'staria_9', paxCount: 2, startDate: '2030-01-08', pickupTime: '09:00', options: {}, ...over }) as WizardState;
 const read = (state: WizardState) => renderHook(() => useQuoteCalculator(state)).result.current;
-const fetchMock = vi.fn(async () => ({ ok: false, json: async () => ({}) }));
+const fetchMock = vi.fn(async (): Promise<{ ok: boolean; json: () => Promise<object> }> => ({ ok: false, json: async () => ({}) }));
 
 beforeEach(() => {
   for (const flag of ['TOUR_HOURLY', 'TRANSFER_CHECKOUT', 'MULTIDAY_CHECKOUT', 'DISCOUNT_V2']) vi.stubEnv(`VITE_FEATURE_${flag}`, 'true');
-  fetchMock.mockClear(); vi.stubGlobal('fetch', fetchMock); window.localStorage.clear();
+  fetchMock.mockReset(); fetchMock.mockImplementation(async () => ({ ok: false, json: async () => ({}) })); vi.stubGlobal('fetch', fetchMock); window.localStorage.clear();
 });
 afterEach(() => { cleanup(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
@@ -65,10 +68,42 @@ describe('공항·도시 카드에서 떠나 카드에 없는 곳으로 가는 �
     expect(read(trip({ origin: 'SEL_METRO', ...DAEJEON })).quote!.subtotalKRW).toBeGreaterThan(343_200);
   });
 
-  it('배를 타야 하는 길은 자동차 값을 지어내지 않는다: 서울 → 제주는 전처럼 문의', async () => {
-    const { result } = renderHook(() => useQuoteCalculator(trip({ origin: 'SEL_METRO', ...JEJU })));
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.quote).toMatchObject({ subtotalKRW: 0, needsCustomQuote: true });
+  it('추정가로 결제하는 길이다: 카드 상품도 장바구니 줄도 아니다', () => {
+    const state = trip({ origin: 'SEL_METRO', ...WOLMIDO });
+    expect(resolveProductType(state)).toMatchObject({ productType: null, payable: false });
+    expect(buildCharterCartItem(state, resolveProductType(state))).toBeNull();
+  });
+
+  it.each([
+    ['서울 시내 → 제주', 'SEL_METRO', JEJU],
+    ['제주공항 → 우도 천진항', 'CJU', at('천진항', 33.4953, 126.9527)],
+    ['제주공항 → 울릉도', 'CJU', at('도동항', 37.4836, 130.9104)],
+    ['제주공항 → 마라도', 'CJU', at('마라도', 33.117, 126.2677)],
+    ['무안공항 → 흑산도', 'MWX', at('흑산도', 34.684, 125.435)],
+    ['인천공항 → 덕적도', 'ICN', at('덕적도', 37.226, 126.144)],
+    ['인천공항 → 백령도', 'ICN', at('백령도', 37.957, 124.665)],
+    ['부산 시내 → 욕지도', 'BUS_METRO', at('욕지도', 34.634, 128.264)],
+  ])('%s: 배를 타야 하는 곳은 차 값을 지어내지 않는다 — 주소로 거리를 다시 찾지도 않고, 호텔 주소도 같다', async (_name, origin, dest) => {
+    fetchMock.mockImplementation(async () => ({ ok: true, json: async () => ({ km: 100 }) }));
+    const hotel = { SEL_METRO: [37.566, 126.978], CJU: [33.51, 126.493], MWX: [34.991, 126.383], ICN: [37.46, 126.44], BUS_METRO: [35.18, 129.075] }[origin]!;
+    for (const from of [{ origin }, { origin: 'CUSTOM', originCustom: '호텔', originLat: hotel[0], originLng: hotel[1] }] as Partial<WizardState>[]) {
+      const { result } = renderHook(() => useQuoteCalculator(trip({ ...from, ...dest })));
+      await act(async () => {});
+      expect(result.current).toMatchObject({ loading: false, quote: { subtotalKRW: 0, needsCustomQuote: true } });
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('다리로 이어진 곳과 카드에 적힌 곳의 자리는 육지다', () => {
+    const land: Array<[string, number, number]> = [
+      ['남이섬', 37.7914, 127.5255], ['석모도', 37.6898, 126.3215], ['교동도', 37.7795, 126.2787], ['영종도', 37.4917, 126.4875], ['무의도', 37.3862, 126.4152], ['영흥도', 37.2561, 126.4696],
+      ['안면도 영목항', 36.3985, 126.4275], ['태안 만대항', 36.9627, 126.3021], ['선유도', 35.8112, 126.4095], ['자은도', 34.8936, 126.0337], ['안좌도 퍼플섬', 34.6937, 126.1016], ['진도 세방낙조', 34.4671, 126.0851],
+      ['진도항', 34.3777, 126.1337], ['땅끝', 34.2987, 126.5257], ['완도항', 34.3166, 126.7594], ['여수 향일암', 34.5935, 127.8041], ['남해 미조항', 34.7117, 128.0467], ['통영 달아공원', 34.7736, 128.4051], ['거제 바람의언덕', 34.7441, 128.6636],
+    ];
+    for (const [name, lat, lng] of land) expect(read(trip({ origin: 'SEL_METRO', ...at(name, lat, lng) })).quote!.subtotalKRW, name).toBeGreaterThanOrEqual(343_200);
+    for (const [name, lat, lng] of [['성산항', 33.4735, 126.9334], ['섭지코지', 33.4239, 126.9293], ['송악산', 33.1996, 126.2901], ['차귀도 포구', 33.3083, 126.1659]] as const) {
+      expect(read(trip({ origin: 'CJU', ...at(name, lat, lng) })).quote!.subtotalKRW, name).toBeGreaterThanOrEqual(343_200);
+    }
   });
 });
 
@@ -86,7 +121,7 @@ describe('주소 아래 안내는 값과 다른 말을 하지 않는다', () => 
       const text = (translations[language] as unknown as { charterWizard: Record<string, string> }).charterWizard;
       expect(show(language, 'ready')).toContain(`✓ ${text.destCustomPriced}`);
       expect(show(language, 'ready')).not.toContain('WhatsApp');
-      expect(show(language, 'loading')).not.toMatch(/WhatsApp|✓|⚠/);
+      expect(show(language, 'unknown')).not.toMatch(/WhatsApp|✓|⚠/);
       expect(show(language, 'ask')).toContain(`✓ ${text.destCustomAskToBook}`);
       expect(show(language, 'none')).toContain(`⚠ ${text.destCustomUnmatched}`);
       for (const key of ['destCustomAskToBook', 'destCustomUnmatched']) expect(text[key]).toContain('WhatsApp');
@@ -97,6 +132,12 @@ describe('주소 아래 안내는 값과 다른 말을 하지 않는다', () => 
   it('이름을 아는 도시라도 값이 없으면 견적이 된다고 하지 않는다', () => {
     expect(show('en', 'ready', DAEJEON)).toContain('Matrix matched');
     expect(show('en', 'none', DAEJEON)).not.toContain('Matrix matched');
+  });
+
+  it('위저드: 차종을 아직 안 골랐으면 값도 문의도 말하지 않는다', async () => {
+    render(<CharterWizard language="en" returning={{ step: 3, ts: Date.now(), values: { state: trip({ origin: 'SEL_METRO', ...WOLMIDO, vehicle: undefined }) } } as never} />);
+    expect((await screen.findAllByText('월미도')).length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toMatch(/ask us on WhatsApp|Price available/);
   });
 
   it('위저드: 서울 시내에서 월미도를 고르면 값과 함께 "값이 나온다"고 한다', async () => {

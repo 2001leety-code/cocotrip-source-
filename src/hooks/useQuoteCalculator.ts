@@ -35,7 +35,7 @@ import { dayTourCardKey, dayTourFloorKrw } from '@/components/charter/dayTourCar
 import { resolveKm, resolveKmFromCoords } from '@/lib/calculatorDistance';
 import { calcSimpleByVehicle, tollEstimate } from '@/lib/calculator';
 import { calcTransferQuote, curatedStariaKRW, fourTierStariaKRW, stopsStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
-import { cardDayTourEnds, fareDestKey, fareOriginKey, roadKmRequest, roadKmStariaKrw } from '@/lib/charterFare';
+import { dayTourEnds, fareDestKey, fareOriginKey, roadKmRequest, roadKmStariaKrw } from '@/lib/charterFare';
 import { hasStops, routeCoordsFromState, useRouteKm } from '@/lib/charterRouteKm';
 import { airportRouteKrw, farRoadKm } from '../../api/_shared/far-fare.js';
 import { discountV2Enabled } from '@/lib/discountFlags';
@@ -505,15 +505,16 @@ export function useQuoteCalculator(state: WizardState, routeKm?: number | null):
   const matrixHit = canResolve && hasSpecOrMatrixPrice(state);
   const road = canResolve && !matrixHit ? roadKmRequest(state) : null;
   const roadResult = useRouteKm(road ? road.ends : null);
-  const cardEnds = canResolve && !matrixHit ? cardDayTourEnds(state) : null;
-  const coords = canResolve && !matrixHit &&
+  const tour = canResolve && !matrixHit ? dayTourEnds(state) : null;
+  const coords = tour ? (tour.byRoad ? resolveKmFromCoords(tour.origin.lat, tour.origin.lng, tour.dest.lat, tour.dest.lng) : null)
+    : canResolve && !matrixHit &&
     typeof state.originLat === 'number' && typeof state.originLng === 'number' &&
     typeof state.destLat === 'number' && typeof state.destLng === 'number'
     ? resolveKmFromCoords(state.originLat, state.originLng, state.destLat, state.destLng)
-    : cardEnds ? resolveKmFromCoords(cardEnds.origin.lat, cardEnds.origin.lng, cardEnds.dest.lat, cardEnds.dest.lng) : null;
+    : null;
   const originLabel = state.origin != null ? state.origin : state.originCustom;
   const destLabel = state.destinationKey != null ? state.destinationKey : state.destinationCustom;
-  const needsLookup = canResolve && !matrixHit && !coords && !road?.needed && !!originLabel && !!destLabel;
+  const needsLookup = canResolve && !matrixHit && !coords && !tour && !road?.needed && !!originLabel && !!destLabel;
   const request = useMemo(() => needsLookup
     ? { origin: String(originLabel), destination: String(destLabel) }
     : null, [needsLookup, originLabel, destLabel]);
