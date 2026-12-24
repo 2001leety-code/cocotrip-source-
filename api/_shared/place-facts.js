@@ -53,6 +53,14 @@ export const PLACE_FACTS = Object.freeze({
   // 천마총 안에 들어갈지는 손님이 고른다. 대릉원과 첨성대는 무료라서 0(무료)으로 보이고, 천마총 3,000원은 투어 화면 도움말이 말한다.
   '대릉원·첨성대': { feeKRW: 0, closed: '없음', hours: '09:00~22:00, 마지막 입장 21:30', limits: '천마총 안만 3,000원', source: '경주시 gyeongju.go.kr', checkedOn: C },
   '동궁과 월지 (안압지)': { also: ['동궁과 월지'], feeKRW: 3000, closed: '없음', hours: '09:00~22:00, 마지막 입장 21:30', limits: '', source: '경주시 gyeongju.go.kr', checkedOn: C },
+  // 올인원 패스가 들르는 곳.
+  '경기전': { feeKRW: 3000, closed: '1월 1일', hours: '11~2월 09:00~18:00, 문 닫기 1시간 전까지 입장', limits: '정전 구역은 2026-03-26부터 2027년까지 공사로 닫음(끝나는 날 추후 안내)', source: '전주시 어진박물관 jeonju.go.kr/eojinmuseum', checkedOn: C },
+  '전동성당': { feeKRW: 0, closed: '없음(미사 때는 안을 볼 수 없음)', hours: '09:00~17:00', limits: '미사 화~금 11:00, 토 16:00·18:00, 일 여러 번', source: '전주한옥마을 hanok.jeonju.go.kr', checkedOn: C },
+  '전주한옥마을': { feeKRW: 0, closed: '없음', hours: '', limits: '', source: '전주한옥마을 hanok.jeonju.go.kr', checkedOn: C },
+  '첨성대': { feeKRW: 0, closed: '없음', hours: '겨울 21:00까지, 여름 22:00까지', limits: '', source: '경주시 gyeongju.go.kr', checkedOn: C },
+  '해동용궁사': { feeKRW: 0, closed: '없음', hours: '04:30~19:20, 입장 18:50까지', limits: '', source: '한국관광공사, 부산관광공사 visitbusan.net', checkedOn: C },
+  '국제시장': { feeKRW: 0, closed: '일요일', hours: '09:00~20:00', limits: '', source: '한국관광공사, 부산관광공사 visitbusan.net', checkedOn: C },
+  '서울숲': { feeKRW: 0, closed: '없음', hours: '', limits: '', source: '서울의 공원 parks.seoul.go.kr', checkedOn: C },
   '용두산공원·부산타워': { feeKRW: 12000, closed: '없음', hours: '10:00~22:00, 매표 21:30까지', limits: '공원은 무료, 타워만 12,000원', source: '부산관광공사 visitbusan.net', checkedOn: C },
   '감천문화마을': { feeKRW: 0, closed: '없음', hours: '겨울 09:00~17:00 방문 권장', limits: '주민이 사는 마을이라 조용히', source: '부산관광공사 visitbusan.net', checkedOn: C },
   '자갈치시장 + 점심': { feeKRW: 0, closed: '첫째, 셋째, 다섯째 화요일', hours: '05:00~22:00', limits: '', source: '한국관광공사 2026-12-18, 부산관광공사', checkedOn: C },

@@ -14,6 +14,20 @@
       "pricing_unit": "passenger"
     }
   },
+  "all_in_one_pass": {
+    "comment": "올인원 패스 짜여진 코스 6일 (운영자 2026-12-24 확정: 6명이면 한 사람 US$790, 모두 US$4,740, 6일 내내 차 포함). 차터 계산식과 별개의 값이다. 합계 = vehicle_usd + 면허 가이드 6일(extra_charges.licensed_guide_per_day) + tickets_usd_per_guest x 인원. 큰 차는 쏠라티 리무진 11인승(기사 포함 11석, 가이드가 한 자리라 손님 9명까지)이고 8명이면 한 사람 US$999, 모두 US$7,992. solati_max_* 를 넘으면 견적 문의. 온라인 결제 없음(WhatsApp 문의만). example_* 는 안내문용이고 계산과 같은지 테스트가 본다.",
+    "days": 6,
+    "vehicle_usd": {
+      "staria_9": 3287,
+      "solati": 6499
+    },
+    "solati_max_guests": 9,
+    "solati_max_large_suitcases": 8,
+    "tickets_usd_per_guest": 20,
+    "example_guests": 6,
+    "example_total_usd": 4740,
+    "example_per_guest_usd": 790
+  },
   "transfer_margin_guard": {
     "enabled": false,
     "margin_multiple": 1.2,
