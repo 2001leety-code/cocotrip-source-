@@ -1703,6 +1703,26 @@ describe('배차 메모 (2026-12-24) — 스위치가 하나 더 있다', () => 
     expect(fake.col('bookings').get('a')).not.toHaveProperty('pickupLocation');
   });
 
+  it.each([['두 스위치', ON, { due: 3, applied: 3 }, []], ['다른 칸 지우기만', DEL, { dueCountOnly: 3 }, ['a', 'b', 'c']]])(
+    '메모를 보다 시간 몫에 걸려 멈춰도, 예약 정리가 고친 예약의 메모가 다음 날로 밀리지 않는다 (%s)', async (_name, env, counts, left) => {
+      const fake = makeDb({ bookings: Object.fromEntries(['a', 'b', 'c'].map(id => [id, old({ pickupLocation: 'Test Hotel' })])) as never });
+      let t = 0;
+      const db = during(fake, 'cs_tickets', () => { t += 5_000; }); // 첫 예약의 문의를 찾는 데 5초 → 메모 정리가 멈춘다
+      const result = await run(fake, env, { db, clock: () => t });
+      expect(result.counts[T]).toEqual(counts);
+      expect(result.counts.bookings).toEqual({ due: 3, applied: 3 });
+      expect(memos(fake)).toEqual(left);
+      expect(result.timedOut).toBe(false);
+    });
+
+  it('메모 쪽 오류가 나도 예약의 다른 칸은 그대로 비운다', async () => {
+    const fake = makeDb({ bookings: { a: old({ pickupLocation: 'Test Hotel' }) } }, { failOn: 'cs_tickets' });
+    const result = await run(fake, ON);
+    expect(result.counts.bookings).toEqual({ due: 1, applied: 1 });
+    expect(memos(fake)).toEqual(['a']);
+    expect(result.ok).toBe(false);
+  });
+
   it.each([
     ['문의', 'cs_tickets', 1, (f: ReturnType<typeof makeDb>) => f.col('cs_tickets').set('t', { bookingId: 'a', status: 'open' })],
     ['지우기 직전(트랜잭션 안) 문의', 'cs_tickets', 2, (f: ReturnType<typeof makeDb>) => f.col('cs_tickets').set('t', { bookingId: 'a', status: 'open' })],

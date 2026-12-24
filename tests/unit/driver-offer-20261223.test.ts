@@ -32,9 +32,9 @@ const BOOKING = {
   status: 'CONFIRMED', productType: 'charter_day', tourDate: '2027-01-15', tourTime: '09:30', paxCount: 4,
   pickupLocation: 'Secret Hotel Myeongdong, 77 Toegye-ro, Jung-gu, Seoul', dropoffLocation: 'Hidden Resort, Pyeongchang',
   bookerName: 'HONG GILDONG', customerPhone: '+82 10-0000-0000', payerEmail: 'guest@example.com', amountKRW: 654321, amountUSD: 451.26, priceUSD: 451.26,
-  memo: 'Vehicle: staria | Messenger: KakaoTalk: hong_id | Notes: wheelchair, room 1203, 결제금액 654,321 | Slot: am @ 09:00 (+₩20,000) | Terms agreed: 2027-01-01',
+  memo: 'Vehicle: staria | Messenger: KakaoTalk: hong_id | Notes: wheelchair, Room-1203Z, 결제금액 654,321 | Slot: am @ 09:00 (+₩20,000) | Terms agreed: 2027-01-01',
 };
-const PRIVATE_WORDS = ['Secret Hotel', 'Toegye', 'Hidden Resort', 'HONG', '10-0000', 'hong_id', 'wheelchair', '1203', 'example.com'];
+const PRIVATE_WORDS = ['Secret Hotel', 'Toegye', 'Hidden Resort', 'HONG', '10-0000', 'hong_id', 'wheelchair', 'Room-1203Z', 'example.com'];
 const GUEST_PRICE = ['654321', '654,321', '451.26', '20,000'];
 const PAY = 77_000;
 // 김기사와 이기사는 뒤 4자리가 같다
