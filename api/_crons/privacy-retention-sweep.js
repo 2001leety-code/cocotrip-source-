@@ -53,6 +53,8 @@ function makeRun({ db, nowMs, mode, clock }) {
     shares: {},
     /** 정산·변경 다툼이 열린 협력사 예약의 날짜 — 그 날 일정 메모도 남긴다. */
     heldMoodDates: new Set(),
+    /** 지우기 직전에 바뀐 것이 보인 배차 메모의 예약 번호 — 이번 실행에서는 다시 보지 않는다. */
+    changedMemos: new Set(),
     deadline: clock() + TIME_BUDGET_MS,
     /** 지금 대상의 몫(runTargets 가 정함). 한 대상이 시간을 다 써서 뒤 대상이 세지도 못하는 일을 막는다. */
     targetDeadline: clock() + TIME_BUDGET_MS,
@@ -205,16 +207,17 @@ const PREPAY_INPUT_KEY = 'prepayInput';
 const topLevelPaths = (data, keys) => keys.filter(key => data && data[key] !== undefined).map(key => [key]);
 const alreadyMarked = d => Number(d?.privacyRetention?.version) >= R.RETENTION_VERSION;
 
-async function snapshotEnd(db, orderId) {
+const plainRead = target => target.get();
+async function snapshotEnd(db, orderId, read = plainRead) {
   if (!orderId) return null;
-  const snap = await db.collection('paypal_order_snapshots').doc(String(orderId)).get();
+  const snap = await read(db.collection('paypal_order_snapshots').doc(String(orderId)));
   return snap.exists ? (snap.data() || {}).dateEnd || null : null;
 }
 
 // ── 예약 (결제·계약 칸 남김) ─────────────────────────────────────────────────
 /** 예약 끝날. 결제 스냅샷은 tourEndDate 가 없을 때만 읽는다(읽기 줄이기). */
-async function bookingEndYmd(run, id, d) {
-  const snapshot = R.validYmd(d.tourEndDate) ? null : await snapshotEnd(run.db, d.orderID || String(id).split('__')[0]);
+async function bookingEndYmd(run, id, d, read = plainRead) {
+  const snapshot = R.validYmd(d.tourEndDate) ? null : await snapshotEnd(run.db, d.orderID || String(id).split('__')[0], read);
   return R.tripEndYmd(d.tourDate, [d.tourEndDate, snapshot]);
 }
 
@@ -236,49 +239,61 @@ async function sweepBookings(run) {
   });
 }
 
-/** 이 예약에 처리 안 끝난 다툼이 있는가 → 남길 이유 또는 null. 번호 = 문서 번호와 orderID(장바구니 자식은 둘이 다르다). */
-async function openBookingDispute(run, ctx, id, d) {
-  if (d.planId) {
-    if (!ctx.complainedPlanIds) return 'heldComplaintUnknown';
-    if (ctx.complainedPlanIds.has(String(d.planId))) return 'heldDispute';
-  }
-  for (const key of new Set([id, d.orderID, d.bookingRef, d.parentOrderID].filter(v => typeof v === 'string' && v && !v.includes('/')))) {
-    const tickets = (await run.db.collection('cs_tickets').where('bookingId', '==', key).get()).docs;
-    if (tickets.some(ticket => !R.disputeClosed((ticket.data() || {}).status))) return 'heldDispute';
-    const review = await run.db.collection('payment_reviews').doc(key).get();
+/** 이 예약과 결제를 잇는 번호 — 문서 번호, 장바구니 부모(부모__줄), 예약 번호, PayPal 주문 번호. */
+const bookingKeys = (id, d) => [...new Set([id, String(id).split('__')[0], d.orderID, d.bookingRef, d.parentOrderID, d.paypalOrderId])]
+  .filter(v => typeof v === 'string' && v && !v.includes('/'));
+
+/**
+ * 이 예약의 배차 메모를 지금 남길 이유 또는 null(지워도 됨). 싼 판정 먼저(상태·날짜), 문의·신고·결제 검토 읽기는 그 뒤.
+ * read = 읽는 방법. 지우기 직전에는 트랜잭션으로 읽어, 그 사이 새로 열린 문의·신고·검토나 바뀐 예약이 있으면 지우기가 무효가 된다.
+ */
+async function memoHold(run, id, d, read) {
+  const db = run.db;
+  if (!R.bookingSettled(d.status)) return 'heldStatus';
+  const end = await bookingEndYmd(run, id, { ...d, orderID: d.orderID || d.paypalOrderId }, read);
+  const state = R.bookingRetentionState(end, d, run.nowMs);
+  if (state !== 'due') return state;
+  if (R.bookingRefundOpen(d)) return 'heldRefund';
+  const open = snap => snap.docs.some(doc => !R.disputeClosed((doc.data() || {}).status));
+  if (d.planId && open(await read(db.collection('plan_complaints').where('planId', '==', String(d.planId))))) return 'heldDispute';
+  for (const key of bookingKeys(id, d)) {
+    if (open(await read(db.collection('cs_tickets').where('bookingId', '==', key)))) return 'heldDispute';
+    const review = await read(db.collection('payment_reviews').doc(key));
     if (review.exists && (review.data() || {}).resolvedAt == null) return 'heldDispute';
   }
   return null;
 }
 
 /**
- * 배차 메모 = 그 예약의 다른 여행 준비 정보와 같은 때(여행 끝 + 1개월). 메모가 있는 예약만 읽는다.
+ * 배차 메모 = 그 예약의 다른 여행 준비 정보와 같은 때(여행 끝 + 1개월).
  * - 다른 칸을 이미 비운 예약(privacyRetention 표시)의 메모도 본다 — 그 전까지 한 번도 지운 적이 없는 칸이라.
- * - 다른 칸보다 더 남긴다: 환불이 안 끝났거나(상태가 CANCELED 여도) 문의·신고·결제 검토가 열려 있으면 건너뛴다.
+ * - 다른 칸보다 더 남긴다: 환불이 안 끝났거나(상태가 CANCELED 여도) 문의·신고·결제 검토가 열려 있으면 건너뛴다(못 읽으면 오류로 세고 남김).
  * - 예약 표시(privacyRetention)는 붙이지 않는다. 붙이면 sweepBookings 가 다 비운 예약으로 보고 배차 기록(dispatch_messages)을 안 지운다.
- * - 읽은 뒤 예약이 바뀌었으면(날짜를 옮김, 다시 배차) 쓰지 않고 다음 날 다시 본다.
- * carry: false = 멈춘 자리를 상태 문서에 남기지 않는다. 남기면 그 자리 값이 메모 글(손님 주소)이다.
+ * - 읽은 뒤 예약이 바뀌었으면(날짜를 옮김, 다시 배차) 쓰지 않는다. 그 예약은 오늘 다시 만나도 건너뛰고 다음 날 본다.
+ * - 여행 날짜 순으로 본다(예약 정리와 같은 범위). 메모 글 순으로 보면 멈춘 자리에 손님 주소가 남아 다음 날 이어 볼 수 없다.
+ * ponytail: 지난 예약을 sweepBookings 와 따로 한 번 더 읽는다 — 예약이 수만 건이 되면 한 훑기로 합칠 것.
  */
-async function sweepDispatchMemos(run, ctx, erase) {
+async function sweepDispatchMemos(run, erase) {
   const T = DISPATCH_MEMO_TARGET;
   const key = R.DISPATCH_MEMO_KEY;
-  await scan(run, T, run.db.collection('bookings').where(key, '>', ''), key, async (doc, d) => {
-    if (!R.bookingSettled(d.status)) return run.tally(T, 'heldStatus');
-    const state = R.bookingRetentionState(await bookingEndYmd(run, doc.id, d), d, run.nowMs);
-    if (state !== 'due') return run.tally(T, state);
-    if (R.bookingRefundOpen(d)) return run.tally(T, 'heldRefund');
-    const dispute = await openBookingDispute(run, ctx, doc.id, d);
-    if (dispute) return run.tally(T, dispute);
+  await scan(run, T, run.db.collection('bookings').where('tourDate', '<=', cutoffYmd(run, MONTH)), 'tourDate', async (doc, d) => {
+    if (!d[key] || run.changedMemos.has(doc.id)) return;
+    const hold = await memoHold(run, doc.id, d, plainRead);
+    if (hold) return run.tally(T, hold);
     if (!erase) return run.tally(T, 'dueCountOnly');
     if (!run.claim(T)) return;
-    try {
-      await doc.ref.update(new FieldPath(key), FieldValue.delete(), { lastUpdateTime: doc.updateTime });
-    } catch (error) {
-      if (error?.code !== 9) throw error; // 9 = FAILED_PRECONDITION
-      return run.tally(T, 'heldChanged');
-    }
-    run.tally(T, 'applied');
-  }, { carry: false });
+    const outcome = await run.db.runTransaction(async tx => {
+      const fresh = await tx.get(doc.ref);
+      if (!fresh.exists || !fresh.updateTime.isEqual(doc.updateTime)) return 'heldChanged';
+      const late = await memoHold(run, doc.id, d, target => tx.get(target));
+      if (!late) tx.update(doc.ref, new FieldPath(key), FieldValue.delete());
+      return late || 'applied';
+    });
+    run.tally(T, outcome);
+    if (outcome === 'applied') return;
+    run.writes -= 1; // 안 지웠으니 하루 상한에서 뺀다
+    run.changedMemos.add(doc.id);
+  });
 }
 
 async function sweepPendingBookings(run) {
@@ -907,8 +922,7 @@ export async function privacyRetentionSweepTask({ env = process.env, now = Date.
       ...['mood_booking_change_events', 'mood_notification_outbox'].map(name => [`${name}_emails`, () => sweepMoodChangeEmails(run, name)]),
       ['pending_free_claims', () => sweepFreeClaims(run, storage || adminStorage(env), receiptBuckets(env, database))],
       ['plan_complaints_open', async () => { ctx.complainedPlanIds = await openComplaintPlanIds(run); }],
-      // 열린 신고 목록(바로 위)을 읽으므로 그 뒤에.
-      [DISPATCH_MEMO_TARGET, () => sweepDispatchMemos(run, ctx, dispatchMemoDelete(env))],
+      [DISPATCH_MEMO_TARGET, () => sweepDispatchMemos(run, dispatchMemoDelete(env))],
       ...wholeDocTargets(run, ctx).map(([target, options]) => [target, async () => {
         // 신고 목록을 못 읽었으면 비회원 일정은 건너뛴다(신고 걸린 일정을 지울 수 있어서).
         if (target === 'plans_guest' && !ctx.complainedPlanIds) return run.tally(target, 'heldComplaintUnknown');

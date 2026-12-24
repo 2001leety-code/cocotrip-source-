@@ -38,17 +38,13 @@ function makeDb(seed: Record<string, Record<string, Data>> = {}, { failOn = '', 
 
   // 문서 내용이 곧 판 번호 — 내용이 바뀌면 updateTime 이 달라진다.
   const versionOf = (d: Data | undefined) => { try { return JSON.stringify(d); } catch { return 'unreadable'; } };
+  const timeOf = (d: Data | undefined) => { const v = versionOf(d); return { v, isEqual: (other: { v?: string }) => other?.v === v }; };
   const ref = (path: string, id: string): any => ({
     id, path: `${path}/${id}`,
-    async get() { const d = col(path).get(id); return { exists: !!d, id, data: () => d }; },
+    async get() { const d = col(path).get(id); return { exists: !!d, id, data: () => d, updateTime: timeOf(d) }; },
     async set(data: Data) { writes.push(`set ${path}/${id}`); col(path).set(id, data); },
     async delete() { writes.push(`delete ${path}/${id}`); col(path).delete(id); },
     async update(...args: unknown[]) {
-      // 끝에 붙은 조건(읽은 뒤 바뀌었으면 쓰지 않음) — 진짜처럼 코드 9.
-      if (args.length % 2) {
-        const { lastUpdateTime } = args.pop() as { lastUpdateTime?: unknown };
-        if (lastUpdateTime !== versionOf(col(path).get(id))) throw Object.assign(new Error('changed'), { code: 9 });
-      }
       writes.push(`update ${path}/${id}`);
       const d = col(path).get(id); if (!d) throw new Error('NOT_FOUND');
       for (let i = 0; i < args.length; i += 2) {
@@ -62,7 +58,7 @@ function makeDb(seed: Record<string, Record<string, Data>> = {}, { failOn = '', 
     collection: (sub: string) => query(`${path}/${id}/${sub}`),
   });
   const snapOf = (path: string, entries: [string, Data][]) => {
-    const docs = entries.map(([id, data]) => ({ id, ref: ref(path, id), data: () => data, updateTime: versionOf(data) }));
+    const docs = entries.map(([id, data]) => ({ id, ref: ref(path, id), data: () => data, updateTime: timeOf(data) }));
     return { docs, size: docs.length, empty: docs.length === 0 };
   };
   // Bounds like Firestore cursors: startAfter(snapshot) = after the snapshot's (order value, id), also when that document is gone (Astra 31);
@@ -88,7 +84,6 @@ function makeDb(seed: Record<string, Record<string, Data>> = {}, { failOn = '', 
         const have = String(f).split('.').reduce((o: any, k) => (o == null ? undefined : o[k]), d);
         if (op === '==') return have === v;
         if (op === 'in') return (v as unknown[]).includes(have);
-        if (op === '>') return kind(have) === kind(v) && num(have) > num(v);
         return kind(have) === kind(v) && num(have) <= num(v);
       }));
       if (order) rows.sort((a, b) => { const x = order === DOC_ID ? a[0] : num(a[1][order]); const y = order === DOC_ID ? b[0] : num(b[1][order]); return x < y ? -1 : x > y ? 1 : a[0] < b[0] ? -1 : 1; });
@@ -125,7 +120,24 @@ function makeDb(seed: Record<string, Record<string, Data>> = {}, { failOn = '', 
     const refs: { delete(): Promise<void> }[] = [];
     return { delete: (r: { delete(): Promise<void> }) => { refs.push(r); }, async commit() { if (failBatch) throw new Error('batch boom secret@example.test'); for (const r of refs) await r.delete(); } };
   };
-  return { db: { collection: (name: string) => query(name), batch }, store, writes, col, storage };
+  // 트랜잭션 — 진짜처럼 읽은 문서·찾은 결과가 끝날 때까지 그대로일 때만 쓰고, 바뀌었으면 처음부터 다시(5번까지).
+  const stamp = (snap: any) => JSON.stringify(snap.docs ? snap.docs.map((d: any) => [d.id, d.updateTime.v]) : [snap.exists, snap.updateTime.v]);
+  const runTransaction = async (fn: (tx: any) => Promise<unknown>) => {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const reads: [any, string][] = []; const updates: [any, unknown[]][] = [];
+      const result = await fn({
+        async get(target: any) { if (updates.length) throw new Error('read after write'); const snap = await target.get(); reads.push([target, stamp(snap)]); return snap; },
+        update(target: any, ...args: unknown[]) { updates.push([target, args]); },
+      });
+      let same = true;
+      for (const [target, before] of reads) if (stamp(await target.get()) !== before) same = false;
+      if (!same) continue;
+      for (const [target, args] of updates) await target.update(...args);
+      return result;
+    }
+    throw Object.assign(new Error('contention'), { code: 10 });
+  };
+  return { db: { collection: (name: string) => query(name), batch, runTransaction }, store, writes, col, storage };
 }
 
 const BUCKET = 'proj.firebasestorage.app';
@@ -1553,10 +1565,10 @@ describe('배차 메모 (2026-12-24) — 스위치가 하나 더 있다', () => 
     ['메모 스위치만 켬', { PRIVACY_RETENTION_DISPATCH_MEMO_ENABLED: 'true' }],
     ["정확히 'true' 가 아님", { ...DEL, PRIVACY_RETENTION_DISPATCH_MEMO_ENABLED: '1' }],
   ])('%s = 세기만 하고 메모를 하나도 바꾸지 않는다', async (_name, env) => {
-    const fake = makeDb({ bookings: { a: old(), b: old({ tourDate: '2026-12-30', tourEndDate: '2026-12-31' }) } });
+    const fake = makeDb({ bookings: { a: old(), b: old({ tourDate: '2026-12-30', tourEndDate: '2026-12-31' }), c: old({ tourDate: '2026-10-19', tourEndDate: '2026-10-25' }) } });
     const result = await run(fake, env);
-    expect(result.counts[T]).toEqual({ dueCountOnly: 1, notYet: 1 });
-    expect(memos(fake)).toEqual(['a', 'b']);
+    expect(result.counts[T]).toEqual({ dueCountOnly: 1, notYet: 1 }); // 앞으로 갈 예약(b)은 읽지도 않는다
+    expect(memos(fake)).toEqual(['a', 'b', 'c']);
     expect(fake.col('bookings').get('a')!.dispatchMemo).toBe(MEMO);
   });
 
@@ -1579,7 +1591,7 @@ describe('배차 메모 (2026-12-24) — 스위치가 하나 더 있다', () => 
       noDate: old({ tourDate: '', tourEndDate: '' }),
     } });
     const result = await run(fake, ON);
-    expect(result.counts[T]).toEqual({ due: 1, applied: 1, notYet: 4, noDate: 1 });
+    expect(result.counts[T]).toEqual({ due: 1, applied: 1, notYet: 2, noDate: 1 }); // 출발일이 아직 1개월이 안 지난 둘은 읽지도 않는다
     expect(memos(fake)).toEqual(['ahead', 'moved', 'noDate', 'noEnd', 'tomorrow']);
   });
 
@@ -1608,9 +1620,11 @@ describe('배차 메모 (2026-12-24) — 스위치가 하나 더 있다', () => 
     expect(memos(fake)).toEqual(['child', 'complaint', 'review', 'ticket']);
   });
 
-  it('신고 목록을 못 읽으면 일정이 붙은 예약은 남긴다', async () => {
+  it('신고를 못 읽으면 일정이 붙은 예약은 남긴다(오류로 셈)', async () => {
     const fake = makeDb({ bookings: { a: old({ planId: 'plan-1' }), b: old() } }, { failOn: 'plan_complaints' });
-    expect((await run(fake, ON)).counts[T]).toEqual({ heldComplaintUnknown: 1, due: 1, applied: 1 });
+    const result = await run(fake, ON);
+    expect(result.counts[T]).toEqual({ docError: 1, due: 1, applied: 1 });
+    expect(result.ok).toBe(false);
     expect(memos(fake)).toEqual(['a']);
   });
 
@@ -1627,28 +1641,102 @@ describe('배차 메모 (2026-12-24) — 스위치가 하나 더 있다', () => 
     expect(seeded.col('dispatch_messages').size).toBe(0);
   });
 
+  /** name 표를 처음 뒤질 때(또는 nth 번째) 한 번 끼어드는 일. */
+  const during = (fake: ReturnType<typeof makeDb>, name: string, change: () => void, nth = 1) => {
+    let seen = 0;
+    return { ...fake.db, collection: (n: string) => {
+      const c = fake.db.collection(n);
+      if (n !== name) return c;
+      return { ...c, where: (...args: [string, string, unknown]) => { const q = c.where(...args); return { ...q, get: async () => { const snap = await q.get(); seen += 1; if (seen === nth) change(); return snap; } }; } };
+    } };
+  };
+
   it('읽은 뒤 예약이 바뀌었으면(날짜를 뒤로 옮김) 지우지 않고 다음 날 다시 본다', async () => {
     const fake = makeDb({ bookings: { a: old() } });
-    const db = { ...fake.db, collection: (name: string) => {
-      const c = fake.db.collection(name);
-      if (name !== 'cs_tickets') return c;
-      return { ...c, where: (field: string, ...rest: [string, unknown]) => {
-        // 문의를 찾아보는 사이 운영자가 날짜를 옮긴다
-        if (field === 'bookingId') Object.assign(fake.col('bookings').get('a')!, { tourDate: '2026-12-30', tourEndDate: '2026-12-31' });
-        return c.where(field, ...rest);
-      } };
-    } };
+    const db = during(fake, 'cs_tickets', () => Object.assign(fake.col('bookings').get('a')!, { tourDate: '2026-12-30', tourEndDate: '2026-12-31' }));
     const result = await run(fake, ON, { db });
     expect(result.counts[T]).toEqual({ due: 1, heldChanged: 1 });
-    expect(result.ok).toBe(true);
+    expect(result).toMatchObject({ ok: true, writes: 0 }); // 안 지웠으니 하루 상한도 안 쓴다
     expect(memos(fake)).toEqual(['a']);
   });
 
-  it('상태 문서에 메모 글이 남지 않는다 — 시간 몫에 걸려 멈춰도', async () => {
+  it('바뀌어 건너뛴 예약은 같은 실행에서 뒤로 옮겨 다시 만나도 지우지 않고, 두 번 세지도 않는다', async () => {
+    // 첫 장(300건)의 맨 앞 예약을 보는 사이 운영자가 메모와 날짜를 고쳐 둘째 장에 다시 나온다.
+    const others = Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`n${i}`, { status: 'CONFIRMED', tourDate: '2026-10-05', privacyRetention: { version: 1 } }]));
+    const fake = makeDb({ bookings: { a: old(), ...others } as never });
+    const db = during(fake, 'cs_tickets', () => fake.col('bookings').set('a', old({ tourDate: '2026-10-10', tourEndDate: '2026-10-10', dispatchMemo: '새 만남 장소' })));
+    const result = await run(fake, ON, { db });
+    expect(result.counts[T]).toEqual({ due: 1, heldChanged: 1 });
+    expect(fake.col('bookings').get('a')!.dispatchMemo).toBe('새 만남 장소');
+    expect((await run(fake, ON)).counts[T]).toEqual({ due: 1, applied: 1 }); // 다음 날
+  });
+
+  it.each([
+    ['문의', 'cs_tickets', 1, (f: ReturnType<typeof makeDb>) => f.col('cs_tickets').set('t', { bookingId: 'a', status: 'open' })],
+    ['지우기 직전(트랜잭션 안) 문의', 'cs_tickets', 2, (f: ReturnType<typeof makeDb>) => f.col('cs_tickets').set('t', { bookingId: 'a', status: 'open' })],
+    ['일정 신고', 'plan_complaints', 3, (f: ReturnType<typeof makeDb>) => f.col('plan_complaints').set('c', { planId: 'plan-1', status: 'open' })],
+    ['결제 검토', 'cs_tickets', 2, (f: ReturnType<typeof makeDb>) => f.col('payment_reviews').set('a', { createdAt: ts('2026-11-21T00:00:00'), resolvedAt: null })],
+  ] as const)('정리하는 사이 새로 열린 %s = 지우지 않는다', async (_name, table, nth, open) => {
+    const fake = makeDb({ bookings: { a: old({ planId: 'plan-1' }) } });
+    const result = await run(fake, ON, { db: during(fake, table, () => { open(fake); }, nth) });
+    expect(result.counts[T]).toEqual({ due: 1, heldDispute: 1 });
+    expect(memos(fake)).toEqual(['a']);
+  });
+
+  it('PayPal 주문 번호가 따로 적힌 예약·장바구니 줄도 그 번호의 결제 검토와 끝날을 찾는다', async () => {
+    const fake = makeDb({
+      bookings: { x: old({ bookingRef: 'CT-1', paypalOrderId: 'P1' }), CART__L1: old(), end: old({ bookingRef: 'CT-2', paypalOrderId: 'P2', tourDate: '2026-10-15', tourEndDate: '' }) },
+      payment_reviews: { P1: { createdAt: ts('2026-10-05T00:00:00'), resolvedAt: null }, CART: { createdAt: ts('2026-10-05T00:00:00'), resolvedAt: null } },
+      paypal_order_snapshots: { P2: { dateEnd: '2026-10-16' } }, // 사본을 못 찾으면 10/29 로 봐서 아직
+    });
+    expect((await run(fake, ON)).counts[T]).toEqual({ heldDispute: 2, due: 1, applied: 1 });
+    expect(memos(fake)).toEqual(['CART__L1', 'x']);
+  });
+
+  it('손으로 환불해야 하는 예약은 남기고, PENDING 이던 환불이 완료 웹훅으로 끝났으면 지운다', async () => {
+    const fake = makeDb({ bookings: {
+      manual: old({ status: 'CANCELED', refundSource: 'manual-pending' }), manualDone: old({ status: 'REFUNDED', refundSource: 'manual', refundedAt: ts('2026-10-05T00:00:00') }),
+      settled: old({ status: 'REFUNDED', refundStatus: 'PENDING', refundID: 'R1', lastRefundId: 'R1' }), other: old({ status: 'REFUNDED', refundStatus: 'PENDING', refundID: 'R2', lastRefundId: 'R1' }),
+    } });
+    expect((await run(fake, ON)).counts[T]).toEqual({ heldRefund: 2, due: 2, applied: 2 });
+    expect(memos(fake)).toEqual(['manual', 'other']);
+  });
+
+  it.each([['세기만', {}, { dueCountOnly: 1 }], ['지우기', ON, { due: 1, applied: 1 }]])('앞쪽 예약이 하루 몫보다 많아도 다음 날 이어서 뒤쪽 메모까지 간다 (%s)', async (_name, env, last) => {
+    const front = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`A${String(i).padStart(2, '0')}`,
+      { status: 'CONFIRMED', tourDate: '2026-10-15', tourEndDate: '', dispatchMemo: MEMO, privacyRetention: { version: 1 } }])); // 끝날 모름 → 10/29 → 아직
+    const fake = makeDb({ bookings: { ...front, Z: old({ tourDate: '2026-10-16', tourEndDate: '2026-10-16', privacyRetention: { version: 1 } }) } as never });
+    const clock = { t: 0 };
+    const db = { ...fake.db, collection: (name: string) => {
+      const c = fake.db.collection(name);
+      if (name !== 'paypal_order_snapshots') return c;
+      return { ...c, doc: (id: string) => { const d = c.doc(id); return { ...d, get: async () => { clock.t += 1_000; return d.get(); } }; } };
+    } };
+    const extra = { db, clock: () => clock.t };
+    const day1 = await run(fake, env, extra);
+    expect(day1.timedOut).toBe(true);
+    expect(day1.counts[T]).not.toHaveProperty(Object.keys(last)[0]);
+    const cursors = (fake.col('privacy_retention_state').get('last') as { cursors: Record<string, unknown> }).cursors;
+    expect(cursors[T]).toEqual({ after: ['2026-10-15', expect.stringMatching(/^A\d\d$/)] }); // 날짜와 예약 번호만
+    let seen: Data = {};
+    for (let day = 1; day <= 4 && !(Object.keys(last)[0] in seen); day += 1) {
+      clock.t = 0;
+      seen = ((await run(fake, env, { ...extra, now: () => NOW + day * 86_400_000 })).counts[T] || {}) as Data;
+    }
+    expect(seen).toMatchObject(last);
+    expect(memos(fake).includes('Z')).toBe(env !== ON);
+  });
+
+  it('상태 문서에 메모 글이 남지 않는다 — 메모를 보다 시간 몫에 걸려 멈춰도', async () => {
     const fake = makeDb({ bookings: Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`b${i}`, old()])) });
-    let tick = 0;
-    const result = await run(fake, ON, { clock: () => (tick += 400) });
-    expect(result.timedOut).toBe(true);
+    let t = 0;
+    const db = { ...fake.db, collection: (name: string) => {
+      const c = fake.db.collection(name);
+      if (name !== 'cs_tickets') return c;
+      return { ...c, where: (...args: [string, string, unknown]) => { const q = c.where(...args); return { ...q, get: async () => { t += 20_000; return q.get(); } }; } };
+    } };
+    const result = await run(fake, ON, { clock: () => t, db });
+    expect(result.counts[T]).toHaveProperty('timedOut');
     expect(JSON.stringify([...fake.col('privacy_retention_state').values()])).not.toContain('Test Hotel');
   });
 });
