@@ -10,6 +10,7 @@ import { farRoadKm } from '../../../api/_shared/far-fare.js';
 import type { WizardState } from './types';
 import { getWizardI18n } from './wizard-i18n';
 import { normalizeDestinationToMatrixKey } from './destinationKeyMap';
+import { dayTourCardKey } from './dayTourCard';
 import { AddressAutocomplete, type AddressResult } from './AddressAutocomplete';
 import { charterWaypointsEnabled } from '@/lib/charterRouteKm';
 import { translations } from '@/i18n';
@@ -164,6 +165,10 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
     if (staleCardKey) patch({ destinationKey: undefined });
   }, [staleCardKey, patch]);
 
+  // 주소로 적은 곳이 카드에 있는 먼 곳이면 그 카드 이름을 알린다 — 거리표에 없는 단양도 값이 나온다.
+  const typedCard = state.destinationCustom ? dayTourCardKey(state) : null;
+  const typedCardName = options.find((o) => o.key === typedCard)?.title;
+
   return (
     <div className="charter-funnel-step-body space-y-2.5 sm:space-y-5">
       {options.length === 0 && !(state.service === 'day_tour' && state.origin) && (
@@ -233,12 +238,12 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
           }}
         />
         {/* 자동완성 매칭 시 — 권역 가격 적용 안내 */}
-        {confirmedDest && state.destinationCustomMatched && (
+        {confirmedDest && (typedCardName || state.destinationCustomMatched) && (
           <p className="charter-funnel-note text-xs text-emerald-300">
-            ✓ {i18n.destCustomMatched(state.destinationCustomMatched)}
+            ✓ {i18n.destCustomMatched(typedCardName || state.destinationCustomMatched || '')}
           </p>
         )}
-        {confirmedDest && !state.destinationCustomMatched && (
+        {confirmedDest && !typedCardName && !state.destinationCustomMatched && (
           <p className="charter-funnel-note text-xs text-amber-300">
             ⚠ {i18n.destCustomUnmatched}
           </p>

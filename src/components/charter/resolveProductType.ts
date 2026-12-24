@@ -9,6 +9,7 @@ import { hasStops, routeCoordsFromState } from '@/lib/charterRouteKm';
 import { discountV2Enabled } from '@/lib/discountFlags';
 import { MAX_CHARTER_DAYS, charterExtrasKrw, charterTripDays, withDerivedNight } from '@/lib/charterExtras';
 import { normalizeDestinationToMatrixKey } from './destinationKeyMap';
+import { dayTourCardKey } from './dayTourCard';
 import type { WizardState } from './types';
 
 // 당일 투어 destinationKey → PayPal productType
@@ -88,7 +89,7 @@ export function tourHourlyPay(state: WizardState): { km: number; total: number; 
   const TOUR_HOURLY_ON = import.meta.env.VITE_FEATURE_TOUR_HOURLY === 'true';
   const vehicle = state.vehicle ?? 'staria';
   if (!TOUR_HOURLY_ON || state.service !== 'day_tour') return null;
-  if (!['staria', 'staria_9', 'sprinter'].includes(vehicle) || DAY_TOUR_PRODUCT_MAP[state.destinationKey ?? '']) return null;
+  if (!['staria', 'staria_9', 'sprinter'].includes(vehicle) || dayTourCardKey(state)) return null; // 카드 값으로 파는 곳
   const originKey = state.origin && state.origin !== 'CUSTOM' ? state.origin : null;
   const destKey = resolveDestMatrixKey(state);
   const km = originKey && destKey ? lookupMatrixKm(originKey, destKey) : null;
@@ -143,7 +144,7 @@ function resolveProductTypeCore(state: WizardState, opts: { routeKm?: number | n
     if (hourly) {
       return { productType: 'tour_hourly', priceKRW: hourly.total, passengers: pax, payable: true, originKey: hourly.originKey, destKey: hourly.destKey };
     }
-    const dest = state.destinationKey;
+    const dest = dayTourCardKey(state); // 카드를 눌렀거나, 주소로 적은 곳이 카드에 있는 먼 곳이거나
     if (!dest || !DAY_TOUR_PRODUCT_MAP[dest] || !DAILY_TOUR_PRICES[dest]) {
       return { productType: null, priceKRW: null, passengers: pax, payable: false, reason: '패키지 미선택' };
     }
