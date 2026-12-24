@@ -7,11 +7,18 @@ import { fillManualText } from './support-manual.js';
 
 const TOURS = {
   'seoul-city': ['Seoul City Full-Day Tour', '서울 시티 종일 투어', 'ソウル1日ツアー', '首尔全天游'],
-  'seoul-suburb': ['Nami Island & Chuncheon Tour, Danyang Day Tour or Ganghwa Tour (each)', '남이섬·춘천 투어, 단양 투어, 강화 투어(각각)', '南怡島・春川ツアー、丹陽ツアー、江華ツアー（それぞれ）', '南怡岛春川游、丹阳游或江华游（每个行程）'],
+  'seoul-suburb': ['Ganghwa Tour', '강화 투어', '江華ツアー', '江华游'],
+  'nami-chuncheon': ['Nami Island & Chuncheon Tour (10 hours, ferry ticket not included)', '남이섬·춘천 투어(10시간, 배표 불포함)', '南怡島・春川ツアー（10時間、船のチケットは別途）', '南怡岛春川游（10小时，不含船票）'],
   dmz: ['DMZ & Paju Day Tour (the main sites have closing days, so please ask us before you choose a date)', 'DMZ·파주 투어(주요 장소가 쉬는 날이 있으니 날짜를 정하기 전에 물어봐 주세요)', 'DMZ・坡州1日ツアー（主な見学先に休みの日がありますので、日付を決める前にお問い合わせください）', 'DMZ坡州一日游（主要景点有关闭日，请在确定日期前咨询我们）'],
-  gangwon: ['Gangneung and Sokcho day trip', '강릉·속초 당일 투어', '江陵・束草1日ツアー', '江陵束草一日游'],
-  'ski-resort': ['Ski resort day trip (Yongpyong, Alpensia or High1)', '스키 리조트 당일 투어(용평, 알펜시아, 하이원)', 'スキーリゾート1日ツアー（龍平、アルペンシア、High1）', '滑雪场一日游（龙平、阿尔卑西亚或High1）'],
-  'gyeongju-jeonju': ['Gyeongju Day Tour from Seoul (round trip from Seoul, not the tour from Busan)', '서울 출발 경주 투어(서울 왕복, 부산 출발 경주 투어와 다른 상품)', 'ソウル発 慶州ツアー（ソウル往復。釜山発の慶州ツアーとは別の商品）', '首尔出发的庆州一日游（首尔往返，与釜山出发的庆州一日游是不同商品）'],
+  'danyang-day': ['Danyang Day Tour from Seoul', '단양 투어(서울 출발)', '丹陽ツアー（ソウル発）', '丹阳一日游（首尔出发）'],
+  'chuncheon-day': ['Chuncheon day trip by private van, without Nami Island', '춘천 당일 투어(남이섬 없이 춘천만)', '春川1日ツアー（南怡島なし）', '春川一日游（不含南怡岛）'],
+  'sokcho-day': ['Sokcho and Seoraksan day trip from Seoul', '속초·설악산 당일 투어(서울 출발)', '束草・雪岳山1日ツアー（ソウル発）', '束草雪岳山一日游（首尔出发）'],
+  'gangneung-day': ['Gangneung day trip from Seoul', '강릉 당일 투어(서울 출발)', '江陵1日ツアー（ソウル発）', '江陵一日游（首尔出发）'],
+  'yongpyong-day': ['Yongpyong or Alpensia ski resort day trip from Seoul', '용평, 알펜시아 스키장 당일 투어(서울 출발)', '龍平・アルペンシアのスキー場1日ツアー（ソウル発）', '龙平或阿尔卑西亚滑雪场一日游（首尔出发）'],
+  'high1-day': ['High1 ski resort day trip from Seoul', '하이원 스키장 당일 투어(서울 출발)', 'High1スキー場1日ツアー（ソウル発）', 'High1滑雪场一日游（首尔出发）'],
+  'vivaldi-day': ['Vivaldi Park ski resort day trip from Seoul', '비발디파크 스키장 당일 투어(서울 출발)', 'ビバルディパークスキー場1日ツアー（ソウル発）', 'Vivaldi Park滑雪场一日游（首尔出发）'],
+  'gyeongju-day': ['Gyeongju Day Tour from Seoul', '경주 투어(서울 출발)', '慶州ツアー（ソウル発）', '庆州一日游（首尔出发）'],
+  'jeonju-day': ['Jeonju day trip from Seoul', '전주 당일 투어(서울 출발)', '全州1日ツアー（ソウル発）', '全州一日游（首尔出发）'],
   'busan-day': ['Busan City Day Tour (starts and ends in Busan, not Seoul)', '부산 시티 투어(서울이 아니라 부산에서 출발하고 끝남)', '釜山1日ツアー（ソウルではなく釜山発着）', '釜山一日游（从釜山出发并在釜山结束，不是首尔）'],
   'seoraksan-sokcho': ['Seoraksan & Sokcho Day Tour (from Seoul)', '설악산·속초 투어(서울 출발)', '雪岳山・束草ツアー（ソウル発）', '雪岳山束草一日游（首尔出发）'],
   'gyeongju-from-busan': ['Gyeongju Day Tour from Busan (starts and ends in Busan, not Seoul)', '부산 출발 경주 투어(서울이 아니라 부산에서 출발하고 끝남)', '釜山発 慶州ツアー（ソウルではなく釜山発着）', '釜山出发的庆州一日游（从釜山出发并在釜山结束，不是首尔）'],
@@ -32,7 +39,8 @@ const AREAS = {
   'gapyeong-nami': ['ICN', ['Gapyeong or Nami Island', '가평, 남이섬', '加平、南怡島', '加平或南怡岛']],
   chuncheon: ['ICN', ['Chuncheon', '춘천', '春川', '春川']],
   'pyeongchang-yongpyong': ['ICN', ['Pyeongchang, Yongpyong or Alpensia', '평창, 용평, 알펜시아', '平昌、龍平、アルペンシア', '平昌、龙平或阿尔卑西亚']],
-  'gangneung-sokcho': ['ICN', ['Gangneung', '강릉', '江陵', '江陵']],
+  sokcho: ['ICN', ['Sokcho', '속초', '束草', '束草']],
+  gangneung: ['ICN', ['Gangneung', '강릉', '江陵', '江陵']],
   busan: ['ICN', ['Busan', '부산', '釜山', '釜山']],
   'busan-metro': ['PUS', ['the city of Busan', '부산 시내', '釜山市内', '釜山市内']],
   'gimpo-seoul-central': ['GMP', SEOUL_CENTER],
@@ -40,7 +48,7 @@ const AREAS = {
   'jeju-metro': ['CJU', ['the city of Jeju', '제주 시내', '済州市内', '济州市区']],
 };
 // 가격표의 값과 손님이 /charter 에서 보는 값이 다르다(화면은 거리 공식으로 센다. 속초도 같은 까닭으로 뺐다). 맞출 때까지 안내하지 않고 사람에게 넘긴다(MANUAL_HANDOFF).
-export const HELD_PRICES = ['gimpo-seoul-central', 'gimpo-seoul-gangnam', 'jeju-metro'];
+export const HELD_PRICES = ['sokcho', 'gimpo-seoul-central', 'gimpo-seoul-gangnam', 'jeju-metro'];
 const NIGHT = '{num:extra_charges.night_surcharge_percent}';
 
 /** @param {Array<{key: string, kind: 'tour'|'airport', amountKRW: number, amountUSD: number}>} rows */

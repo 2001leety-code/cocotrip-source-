@@ -44,6 +44,8 @@ interface Props {
   onSaved: (result: DateChangeResult) => void | Promise<void>;
   /** BOOKING_CHANGED(그 사이 예약이 바뀜) 때 "다시 불러오기" — 없으면 닫기만 한다. */
   onReload?: () => void;
+  /** 창을 열어 둔 사이 변경 기한이 지났다 — 단추를 닫고 까닭을 보여 준다. */
+  closed?: boolean;
   /**
    * 닫힌 뒤 초점을 돌려줄 요소(보통 이 모달을 연 버튼). DialogTrigger 없이 열기 때문에 Radix 기본 복귀가 없다 —
    * 주지 않으면 초점 복귀를 하지 않을 뿐 오류는 없다.
@@ -73,20 +75,24 @@ function errorText(copy: Copy, code: string): string {
 }
 
 export function BookingDateChangeModal({
-  bookingID, bookingRef, currentDate, tourTime, language, auth, onClose, onSaved, onReload, returnFocusTo,
+  bookingID, bookingRef, currentDate, tourTime, language, auth, onClose, onSaved, onReload, closed = false, returnFocusTo,
 }: Props) {
   const copy = translations[language].bookingDateChange;
   const [date, setDate] = useState('');
   const [requestId] = useState(newRequestId);
   const [submitting, setSubmitting] = useState(false);
   const [errorCode, setErrorCode] = useState('');
+  // 새 날짜의 출발 시각이 지금과 다르다고 서버가 알려 줬다 — 손님이 보고 한 번 더 눌러야 옮긴다.
+  const [newStart, setNewStart] = useState('');
+  // 새 날짜의 바뀐 출발 시각까지 24시간이 안 남아 거절됐다 — 그 시각을 까닭으로 보여 준다.
+  const [tooSoonAt, setTooSoonAt] = useState('');
   const min = kstDatePlusDays(1);
   const max = kstDatePlusDays(365);
   const unchanged = !date || date === currentDate;
 
   function post(): Promise<Response> {
     // language = 지금 화면 언어(손님이 읽는 언어) — 서버가 변경 확인 메일 언어로 쓴다.
-    const body = { bookingID, changes: { tourDate: date }, requestId, language };
+    const body = { bookingID, changes: { tourDate: date }, fromDate: currentDate, requestId, language, ...(newStart ? { acceptStartTime: newStart } : {}) };
     if (auth.kind === 'member') {
       return authFetch('/api/modifyBooking', {
         method: 'POST',
@@ -101,6 +107,7 @@ export function BookingDateChangeModal({
     if (unchanged || submitting) return;
     setSubmitting(true);
     setErrorCode('');
+    setTooSoonAt('');
     try {
       let res: Response;
       try {
@@ -127,6 +134,14 @@ export function BookingDateChangeModal({
       if (auth.kind === 'member' && code === 'SAME_DATE') {
         await onSaved({ tourDate: date, emailSent: false, recovered: true, ignored: [] });
         return;
+      }
+      if (code === 'START_TIME_CHANGED' && typeof json.startTime === 'string' && json.startTime) {
+        setNewStart(json.startTime);
+        return;
+      }
+      if (code === 'NEW_DATE_TOO_SOON') {
+        setNewStart(''); // 앞서 확인하던 시각은 더 쓰지 않는다
+        setTooSoonAt(typeof json.startTime === 'string' ? json.startTime : '');
       }
       setErrorCode(code || 'UNKNOWN');
     } catch {
@@ -170,19 +185,25 @@ export function BookingDateChangeModal({
               value={date}
               min={min}
               max={max}
-              onChange={(e) => { setDate(e.target.value); setErrorCode(''); }}
-              className="w-full px-3 py-2 rounded-lg border border-white/10 bg-white/[0.03] text-white/85 text-sm outline-none focus:border-[#B668FC]/50"
+              disabled={submitting} // 답이 오기 전에 날짜를 바꾸면 앞 날짜의 답(안내·확인 시각)이 새 날짜에 붙는다
+              onChange={(e) => { setDate(e.target.value); setErrorCode(''); setNewStart(''); setTooSoonAt(''); }}
+              className="w-full px-3 py-2 rounded-lg border border-white/10 bg-white/[0.03] text-white/85 text-sm outline-none focus:border-[#B668FC]/50 disabled:opacity-40"
             />
           </label>
           {date && date === currentDate && <p className="text-amber-300 text-xs">{copy.bdcSameDate}</p>}
           <ul className="list-disc pl-5 text-white/60 text-xs space-y-1">
-            <li>{copy.bdcNoteSame}</li>
+            {/* 출발 시각이 달라진다고 알리는 동안엔 "시간대 그대로" 줄을 함께 보이지 않는다 */}
+            {!newStart && !tooSoonAt && <li>{copy.bdcNoteSame}</li>}
             <li>{copy.bdcNotePolicy}</li>
             <li>{copy.bdcNoteDeadline}</li>
           </ul>
+          {newStart && !errorCode && !closed && (
+            <p role="alert" className="text-amber-300 text-sm">{copy.bdcNewStart.replace('{time}', newStart)}</p>
+          )}
+          {closed && !errorCode && <p role="alert" className="text-amber-300 text-xs">{copy.bdcErrWindowClosed}</p>}
           {errorCode && (
             <div role="alert" className="text-red-400 text-xs space-y-2">
-              <p>⚠ {errorText(copy, errorCode)}</p>
+              <p>⚠ {tooSoonAt ? copy.bdcErrTooSoonAt.replace('{time}', tooSoonAt) : errorText(copy, errorCode)}</p>
               {errorCode === 'BOOKING_CHANGED' && (
                 <button type="button" onClick={() => { (onReload || onClose)(); }} className="underline text-white/80">
                   {copy.bdcReload}
@@ -196,11 +217,11 @@ export function BookingDateChangeModal({
           <button
             type="button"
             onClick={() => { void submit(); }}
-            disabled={unchanged || submitting}
+            disabled={unchanged || submitting || closed}
             className="flex-1 py-2.5 rounded-xl text-white text-sm font-bold disabled:opacity-40"
             style={{ background: 'linear-gradient(135deg, #7C5CFC, #EA537E)' }}
           >
-            {submitting ? copy.bdcSubmitting : copy.bdcSubmit}
+            {submitting ? copy.bdcSubmitting : newStart ? copy.bdcSubmitNewStart.replace('{time}', newStart) : copy.bdcSubmit}
           </button>
         </DialogFooter>
       </DialogContent>

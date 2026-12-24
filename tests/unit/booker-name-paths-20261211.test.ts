@@ -29,7 +29,7 @@ vi.mock('../../api/_send-email.js', () => ({ sendEmail: vi.fn(async () => ({ ok:
 vi.mock('../../api/_generate-voucher.js', () => ({
   generateVoucherPDF: vi.fn(async (b: any) => { h.pdfInputs.push({ ...b }); return Buffer.from('%PDF-1.4'); }),
 }));
-vi.mock('../../api/_shared/user-auth.js', () => ({ verifyUserToken: async () => ({ ok: true, uid: 'u1', email: 'member@example.invalid' }) }));
+vi.mock('../../api/_shared/user-auth.js', () => ({ verifyUserToken: async () => ({ ok: true, uid: 'u1', email: 'member@example.invalid', emailVerified: true }) }));
 vi.mock('../../api/_ai_core/firestoreAdmin.js', () => ({
   initAdminDb: () => ({ collection: () => ({ doc: () => ({ get: async () => ({ exists: !!h.voucherDoc, data: () => h.voucherDoc }) }) }) }),
 }));

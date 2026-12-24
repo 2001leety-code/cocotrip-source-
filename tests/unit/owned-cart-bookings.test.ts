@@ -85,14 +85,14 @@ function fakeDb(data: Data, opts: { failWhere?: boolean; failGetAll?: boolean; i
             where(f: string, o: string, v: unknown) {
               calls.queries.push(`${name}.${f}`);
               if (opts.failWhere && name === 'cart_orders') throw new Error('synthetic lookup failure');
-              if (o !== '==') throw new Error(`unsupported op ${o}`);
+              if (o !== '==' && o !== 'in') throw new Error(`unsupported op ${o}`);
               filters.push([f, v]);
               return q;
             },
             orderBy(f: string, dir = 'asc') { calls.orders.push(`${name}.${f}.${dir}`); order = { field: f, desc: dir === 'desc' }; return q; },
             limit: (n: number) => { calls.limits.push(n); lim = n; return q; },
             get: async () => {
-              let rowsOut = Object.entries(rows).filter(([, d]) => opts.ignoreWhere || filters.every(([f, v]) => d[f] === v));
+              let rowsOut = Object.entries(rows).filter(([, d]) => opts.ignoreWhere || filters.every(([f, v]) => (Array.isArray(v) ? v.includes(d[f]) : d[f] === v)));
               const o = order as { field: string; desc: boolean } | null;
               if (o) {
                 rowsOut = rowsOut.filter(([, d]) => d[o.field] !== undefined)
@@ -129,7 +129,7 @@ async function call() {
   return { ...out, json: out.body ? JSON.parse(out.body) : null };
 }
 
-beforeEach(() => { state.auth = { ok: true, uid: UID, email: EMAIL }; });
+beforeEach(() => { state.auth = { ok: true, uid: UID, email: EMAIL, emailVerified: true }; });
 
 describe('my-bookings cart read-only retrieval', () => {
   it('shows ordinary single booking plus both verified cart lines, view-only and minimal', async () => {
@@ -147,8 +147,9 @@ describe('my-bookings cart read-only retrieval', () => {
     expect(calls.queries).toContain('cart_orders.status');
     expect(calls.orders).toEqual(['bookings.createdAt.desc', 'cart_orders.capturedAt.desc']);
     expect(calls.limits).toContain(MAX_OWNED_CART_ORDERS);
-    // 최종 증거 한 번 + 자식 한 번.
-    expect(calls.getAll).toBe(2);
+    // 최종 증거 한 번 + 자식 한 번 + 단건 예약의 좌석 기록 한 번(cart 자식은 묻지 않는다).
+    expect(calls.getAll).toBe(3);
+    expect(calls.refs.filter(r => r.startsWith('paypal_order_snapshots/'))).toHaveLength(1);
     for (const leak of ['synthetic secret memo', UID, 'SYNCAP1', 'parentOrderID', 'ownerUid', 'captureID', 'lineId', '"lines"', EMAIL, 'payerEmail', 'paymentVerified', 'finalOutcome']) {
       expect(r.body).not.toContain(leak);
     }
@@ -166,7 +167,7 @@ describe('my-bookings cart read-only retrieval', () => {
   it('no uid: no cart lookup, and cart children reached by email are not shown independently', async () => {
     const { db, calls } = fakeDb(fixtures());
     state.db = db;
-    state.auth = { ok: true, uid: '', email: EMAIL };
+    state.auth = { ok: true, uid: '', email: EMAIL, emailVerified: true };
     const r = await call();
     expect(r.status).toBe(200);
     expect(r.json.data.bookings.map((b: Listed) => b.id)).toEqual(['SYNSINGLE1']);
@@ -176,7 +177,7 @@ describe('my-bookings cart read-only retrieval', () => {
   it('different owner sees nothing from the cart', async () => {
     const { db } = fakeDb(fixtures());
     state.db = db;
-    state.auth = { ok: true, uid: 'uid-synthetic-other', email: EMAIL };
+    state.auth = { ok: true, uid: 'uid-synthetic-other', email: EMAIL, emailVerified: true };
     const r = await call();
     expect(r.json.data.bookings.map((b: Listed) => b.id)).toEqual(['SYNSINGLE1']);
     // 쿼리가 거르지 못해도 부모 ownerUid 를 다시 본다.

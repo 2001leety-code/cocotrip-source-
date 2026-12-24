@@ -31,7 +31,7 @@ import { verifyCronRequest } from '../_shared/cron-auth.js';
 import { isNotificationSuppressed } from '../_shared/preview-notification-policy.js';
 import { notifyOperatorLong } from '../_shared/operator-alerts.js';
 import { captureError } from '../_shared/sentry.js';
-import { hasExplicitTestSignal } from '../_shared/booking-test-flags.js';
+import { isKnownTestBooking } from '../_shared/booking-test-flags.js';
 import { isOnboardingPromoOpen } from '../onboarding-coupons.js';
 
 export const maxDuration = 30;
@@ -224,7 +224,7 @@ export async function fetchUnprocessedBookings(db) {
         const b = doc.data();
         const createdMs = tsToMs(b.createdAt);
         if (!createdMs || createdMs > cutoffMs) return;
-        if (hasExplicitTestSignal(doc.id, b)) return;
+        if (isKnownTestBooking(doc.id, b)) return;
         // 1차: voucherSentAt 가 채워져 있으면 정상 처리된 booking
         const hasVoucherSent = !!b.voucherSentAt;
         if (hasVoucherSent) return;

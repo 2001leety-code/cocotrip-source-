@@ -14,6 +14,7 @@ import { PageHead, type HeadPhoto } from '@/components/page-head/PageHead';
 import { customerThemeClass } from '@/lib/customerNight';
 import { DayRouteMap } from '@/pages/PlanDetailPage/components/DayRouteMap';
 import type { PlanDay, PlanStop } from '@/pages/PlanDetailPage/types';
+import { itineraryForGuest, listedTripTitle, tripTitleForGuest } from '../../api/_shared/diet-dishes.js';
 import '@/styles/editorial-map.css';
 import '@/lib/creamFonts';
 import '@/styles/cream-page.css';
@@ -36,6 +37,7 @@ interface PlanRef {
   createdAt: string;
   status: 'ready' | 'generating';
   tourTitle?: string;
+  titleChecked?: boolean;
   startDate?: string;
 }
 
@@ -202,6 +204,7 @@ function getFixtureRefs(language: MapLanguage): PlanRef[] {
       createdAt: '2026-10-01T09:00:00.000Z',
       status: 'ready',
       tourTitle: FIXTURE_PLAN_TITLES[language][0],
+      titleChecked: true,
     },
     {
       id: 'map-fixture-ref-two',
@@ -209,6 +212,7 @@ function getFixtureRefs(language: MapLanguage): PlanRef[] {
       createdAt: '2026-09-30T09:00:00.000Z',
       status: 'ready',
       tourTitle: FIXTURE_PLAN_TITLES[language][1],
+      titleChecked: true,
     },
   ];
 }
@@ -342,11 +346,10 @@ export default function MapPage() {
           return;
         }
         const data = snapshot.data() as Record<string, unknown>;
-        const itinerary = data.itinerary as { days?: unknown; tour_title?: unknown } | undefined;
+        const itinerary = itineraryForGuest(data, (data.input as { language?: string } | undefined)?.language) as { days?: unknown } | undefined;
         const rawDays = itinerary && itinerary.days;
-        const tourTitle = itinerary && itinerary.tour_title;
         setDays(Array.isArray(rawDays) ? rawDays as PlanDay[] : []);
-        setPlanTitle(typeof tourTitle === 'string' ? tourTitle : '');
+        setPlanTitle(tripTitleForGuest(data, (data.input as { language?: string } | undefined)?.language));
         setDayIdx(0);
       } catch (error) {
         if (!cancelled) {
@@ -555,7 +558,7 @@ export default function MapPage() {
                             className="map-editorial-plan-button"
                             onClick={() => selectPlan(planRef.planId)}
                           >
-                            {planRef.tourTitle || `${copy.untitledPlan} ${planRef.planId.slice(0, 6)}`}
+                            {[listedTripTitle(planRef, mapLanguage), planRef.titleChecked ? '' : planRef.startDate].filter(Boolean).join(' · ') || `${copy.untitledPlan} ${planRef.planId.slice(0, 6)}`}
                           </button>
                         ))}
                       </div>

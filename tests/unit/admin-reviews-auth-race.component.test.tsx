@@ -12,7 +12,7 @@
 //    수집 단계가 통째로 죽는다(선례 PR #1172).
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, cleanup } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 void React;
@@ -30,13 +30,13 @@ vi.mock('../../src/hooks/useLanguage', () => ({
         statusLabels: { kept: '유지', hidden: '숨김', deleted: '삭제' },
         toasts: { reviewAction: '{status} {id}', actionFailed: '실패' },
         reviews: {
-          title: '리뷰 관리', refresh: '새로고침', itemCount: '{n}건',
+          confirmDelete: '{name} 후기를 삭제할까요? {text}', title: '리뷰 관리', refresh: '새로고침', itemCount: '{n}건',
           filters: { reported: '신고', hidden: '숨김', all: '전체' },
           emptyReported: '신고된 리뷰가 없습니다',
           emptyHidden: '숨긴 리뷰가 없습니다',
           emptyAll: '리뷰가 없습니다',
           statusBadge: { reported: '신고', hidden: '숨김', published: '공개' },
-          actions: { keep: '유지', hide: '숨기기', delete: '삭제' },
+          actions: { keep: '유지', restore: '다시 보이기', hide: '숨기기', delete: '삭제' },
           reportDetails: '신고 내역',
           noReason: '사유 없음',
           noReasonGiven: '사유 미기재',
@@ -130,5 +130,65 @@ describe('/admin/reviews — 응답 규격', () => {
     renderPage();
     await waitFor(() => expect(screen.getByText(/HTTP 500/)).toBeTruthy());
     expect(screen.queryByText('신고된 리뷰가 없습니다')).toBeNull();
+  });
+});
+
+// 2026-12-23 — 화면이 서버 답을 data.success 로 확인했다. 서버는 { ok: true, data } 를 주므로
+// 처리가 끝나도 목록이 그대로였고, 실패해도 아무 안내가 없었다.
+describe('AdminReviews — 처리 버튼', () => {
+  const review = (status: string) => ({ id: 'review-1', authorUid: 'u1', authorName: 'Guest', targetType: 'tour', targetId: 't1', rating: 5, text: 'nice ride', status, createdAt: 1 });
+  const answer = (ok: boolean, body: unknown) => ({ ok, status: ok ? 200 : 500, statusText: '', json: async () => body });
+  const list = (status = 'reported') => answer(true, { ok: true, data: { reviews: [review(status)], count: 1 } });
+
+  it('서버가 처리했다고 답하면 목록에서 빠진다', async () => {
+    authFetchMock.mockResolvedValueOnce(list()).mockResolvedValueOnce(answer(true, { ok: true, data: { reviewId: 'review-1', decision: 'keep' } }));
+    renderPage();
+    await screen.findByText('nice ride');
+    fireEvent.click(screen.getByRole('button', { name: '유지' }));
+    await waitFor(() => expect(screen.queryByText('nice ride')).toBeNull());
+  });
+
+  it('서버가 거절하면 실패를 알리고 목록에 남긴다', async () => {
+    authFetchMock.mockResolvedValueOnce(list()).mockResolvedValueOnce(answer(false, { ok: false, error: 'x' }));
+    renderPage();
+    await screen.findByText('nice ride');
+    fireEvent.click(screen.getByRole('button', { name: '숨기기' }));
+    expect(await screen.findByText('실패')).toBeTruthy();
+    expect(screen.getByText('nice ride')).toBeTruthy();
+  });
+
+  it('삭제는 확인 창에서 취소하면 서버를 부르지 않는다', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    authFetchMock.mockResolvedValueOnce(list());
+    renderPage();
+    await screen.findByText('nice ride');
+    fireEvent.click(screen.getByRole('button', { name: '삭제' }));
+    expect(confirm).toHaveBeenCalledWith('Guest 후기를 삭제할까요? nice ride');
+    expect(authFetchMock).toHaveBeenCalledTimes(1);
+    confirm.mockRestore();
+  });
+
+  it('신고된 적 없는 후기에는 신고 상자를 그리지 않는다', async () => {
+    authFetchMock.mockResolvedValueOnce(list('published'));
+    renderPage();
+    await screen.findByText('nice ride');
+    expect(screen.queryByText('신고 내역')).toBeNull();
+  });
+
+  it('탭을 빨리 바꾸면 늦게 온 앞 탭의 답을 새 탭에 섞지 않는다', async () => {
+    let answerAll: (value: unknown) => void = () => undefined;
+    authFetchMock
+      .mockResolvedValueOnce(answer(true, { ok: true, data: { reviews: [], count: 0 } }))
+      .mockImplementationOnce(() => new Promise((resolve) => { answerAll = resolve; }))
+      .mockResolvedValueOnce(answer(true, { ok: true, data: { reviews: [], count: 0 } }));
+    renderPage();
+    await screen.findByText('신고된 리뷰가 없습니다');
+    fireEvent.click(screen.getByRole('button', { name: '전체' }));
+    fireEvent.click(screen.getByRole('button', { name: '숨김' }));
+    await screen.findByText('숨긴 리뷰가 없습니다');
+    answerAll(list('published'));
+    await Promise.resolve();
+    await waitFor(() => expect(screen.getByText('숨긴 리뷰가 없습니다')).toBeTruthy());
+    expect(screen.queryByText('nice ride')).toBeNull();
   });
 });

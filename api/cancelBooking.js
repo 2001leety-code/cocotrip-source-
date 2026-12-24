@@ -2,7 +2,7 @@
  * Vercel API Route: Cancel Booking + PayPal Refund
  * POST /api/cancelBooking
  * Headers: Authorization: Bearer <Firebase ID token>
- * body: { bookingID, reason?, tier? }
+ * body: { bookingID, tourDate?, reason?, tier? } — tourDate = 손님이 본 날짜(다르면 409)
  *
  * 플로우:
  *   1. bookings/{bookingID} 조회 + 소유자 검증 (verified auth.email)
@@ -19,6 +19,7 @@
  */
 import { captureError } from './_shared/sentry.js';
 import { evaluateRefundPolicy } from './_refund-policy.js';
+import { refundStartTime } from './_shared/refund-start-time.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { notify } from './_shared/notify.js';
@@ -219,6 +220,11 @@ export default async function handler(req, res) {
       res.writeHead(409, JSON_CORS);
       return res.end(JSON.stringify(_err(`Cannot cancel: status=${booking.status}`, 'INVALID_STATE')));
     }
+    // 손님이 본 날짜와 지금 날짜가 다르면(다른 기기에서 옮김) 취소하지 않고 최신 예약을 다시 보게 한다. 옛 화면은 이 칸을 안 보낸다.
+    if (typeof body.tourDate === 'string' && body.tourDate && body.tourDate !== (booking.tourDate || '')) {
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify(_err('Booking changed meanwhile — please reload', 'BOOKING_CHANGED')));
+    }
     if (!booking.captureID) {
       res.writeHead(500, JSON_CORS);
       return res.end(JSON.stringify(_err('captureID missing — PayPal refund impossible', 'NO_CAPTURE_ID')));
@@ -265,12 +271,10 @@ export default async function handler(req, res) {
     }
 
     // 2. 환불 정책 평가
-    // PR #426 (Audit CY3 — 2026-05-14): pass tourTime so the cutoff isn't
-    // anchored at 00:00 KST. Legacy bookings without tourTime fall back to
-    // '00:00' inside evaluateRefundPolicy (no regression for existing data).
+    // 시작 시각 = 예약 하나에 대한 공용 규칙(refund-start-time.js) — 00:00 으로 세지 않는다.
     const policy = evaluateRefundPolicy({
       tourDate: booking.tourDate,
-      tourTime: booking.tourTime || undefined,
+      tourTime: refundStartTime(booking),
       tier,
     });
     if (!policy.canRefund) {
@@ -301,7 +305,7 @@ export default async function handler(req, res) {
       await db.runTransaction(async (tx) => {
         const fresh = await tx.get(ref);
         const f = fresh.exists ? fresh.data() : null;
-        if (!f || f.status !== 'CONFIRMED') {
+        if (!f || f.status !== 'CONFIRMED' || f.tourDate !== booking.tourDate) { // 기한을 센 날짜 그대로일 때만
           throw new Error('ALREADY_CLAIMED'); // 동시/중복 취소 — 다른 요청이 이미 선점
         }
         // 게스트(②a): 검증 시점 이후 회원 귀속·토큰 버전이 바뀌었으면 같은 409 — 환불·쓰기 0.

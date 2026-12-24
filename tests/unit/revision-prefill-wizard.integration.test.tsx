@@ -61,7 +61,7 @@ async function submitRevision(input: Record<string, unknown>): Promise<PlannerFo
   const iv = mergeLikePlannerPage(planId, input);
   const onSubmit = vi.fn<(values: PlannerFormValues) => Promise<{ ok: boolean }>>(async () => ({ ok: true }));
   render(<MemoryRouter><WizardForm initialValues={iv} isLoading={false} onSubmit={onSubmit} /></MemoryRouter>);
-  if ((iv.dietaryRestrictions || []).length) {
+  if ((iv.dietaryRestrictions || []).length || (iv.dietary || []).some((v) => ['Halal', 'Vegan', 'Vegetarian'].includes(v))) {
     // 식이 안전 값이 있으면 손님이 음식 단계에서 동의를 다시 체크해야 넘어간다(동의 시각은 저장하지 않는다).
     const stepButtons = await screen.findAllByRole('button', { name: /^Step \d+:/ });
     const food = stepButtons.find((b) => /food|dining|meal|eat/i.test(b.getAttribute('aria-label') || ''));
@@ -118,10 +118,10 @@ describe('다시 만들기 — 저장 문서에서 위자드가 보내는 값까
     expect(sent.dietPrefs).toEqual(['Nuts']);
   });
 
-  it('(나): 식이 안전 칸이 없는 옛 문서 → 보내는 식이 값이 고치기 전과 같다(할랄이 빠지지 않는다)', async () => {
+  it('(나): 식이 안전 칸이 없는 옛 문서 → 할랄은 식이 안전 칸으로 옮겨 동의를 받고 보낸다(2026-12-23)', async () => {
     const sent = await submitRevision({ dietary: ['Seafood', 'Halal'] });
-    expect(sent.dietPrefs).toEqual(['Seafood', 'Halal']);
-    expect(sent.dietaryRestrictions).toBeUndefined();
+    expect(sent.dietPrefs).toEqual(['Seafood']);
+    expect(sent.dietaryRestrictions).toEqual(['Halal']);
   });
 });
 

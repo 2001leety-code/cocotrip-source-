@@ -11,6 +11,7 @@ import { SLOT_REJECT_LABELS } from '../../src/lib/tourSlotBooking';
 import { TOURS, getTourPriceKRW, getTourProductType } from '../../src/data/tours';
 import { checkAvailability } from '../../src/data/tour-availability';
 import { isKoglType1Photo } from '../../src/lib/koglPhotos';
+import { bookingRange } from '../../src/lib/dispatchSchedule';
 import { formatFeeRange } from '../../src/lib/tourFeeRange';
 import { SUPPORT_MANUAL } from '../../api/_shared/support-manual.js';
 import { MANUAL_JA_ZH } from '../../api/_shared/support-manual-ja-zh.js';
@@ -160,7 +161,7 @@ it('AI 응대 매뉴얼이 서울 출발 경주와 부산 출발 경주를 섞�
   expect(koEn).toContain('Gyeongju from Seoul (a different tour');
   expect(ja).toContain('釜山発の慶州ツアーとは別の商品');
   expect(zh).toContain('与釜山出发的庆州一日游是不同商品');
-  const [koEn16, ja16, zh16] = manual('TOUR-16');
+  const [koEn16, ja16, zh16] = manual('TOUR-18');
   expect(koEn16).toContain('석굴암은 가지 않으며');
   expect(koEn16).toContain('does not go to Seokguram');
   expect(ja16).toContain('石窟庵には行きません');
@@ -172,4 +173,12 @@ it('주말이 더 비싼 눈썰매장은 두 요금을 다 보여 준다 (소노
   expect(formatFeeRange(snow.entry_fee_krw!, snow.entry_fee_max_krw)).toBe('₩43,000~48,000');
   expect(snow.tip!.ko).toContain('48,000원');
   expect(formatFeeRange(3000)).toBe('₩3,000');
+});
+
+it('배차 화면은 시각이 없는 옛 예약도 코스의 출발 시각과 길이로 그린다', () => {
+  for (const [productType, id] of [['charter_seoraksan', 'tour-seoraksan-sokcho'], ['charter_gyeongju_busan', 'tour-gyeongju-busan'], ['charter_suwon', 'tour-suwon-folk-village'], ['charter_winter_snow', 'tour-winter-snow']]) {
+    const tour = TOURS.find((t) => t.id === id)!;
+    const [h, m] = tour.startTime!.split(':').map(Number);
+    expect(bookingRange({ productType }), id).toEqual({ start: h + m / 60, end: h + m / 60 + tour.durationHours!, estimated: true });
+  }
 });

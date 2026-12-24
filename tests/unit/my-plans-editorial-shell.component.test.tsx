@@ -57,6 +57,7 @@ vi.mock('../../src/hooks/usePageMeta', () => ({ usePageMeta: vi.fn() }));
 vi.mock('../../src/sections/Header', () => ({ Header: () => <header data-testid="header" /> }));
 vi.mock('../../src/sections/Footer', () => ({ Footer: () => <footer data-testid="footer" /> }));
 vi.mock('../../src/components/MyBookingsTab', () => ({ MyBookingsTab: () => <div data-testid="bookings-boundary" /> }));
+vi.mock('../../src/components/FoodMapNote', () => ({ FoodMapNote: () => null }));
 vi.mock('../../src/lib/firebase', () => ({ db: {} }));
 vi.mock('firebase/firestore', () => ({
   collection: vi.fn(() => ({ kind: 'collection' })),
@@ -87,6 +88,7 @@ function snapshotDoc(index: number, status: 'ready' | 'generating' = 'ready'): S
       createdAt: '2026-08-13T00:00:00.000Z',
       status,
       tourTitle: index === 1 ? 'Seoul field notes' : `Korea plan ${index}`,
+      titleChecked: true,
       area: index === 1 ? 'Seoul' : 'Busan',
       startDate: '2026-09-10',
       pax: 2,
@@ -190,6 +192,7 @@ describe('/my-plans editorial state contract', () => {
         createdAt: 'not-a-date',
         status: 'ready',
         tourTitle: 'Undated field notes',
+        titleChecked: true,
       }),
     };
     renderPage();
@@ -208,6 +211,7 @@ describe('/my-plans editorial state contract', () => {
         startDate: '2026-09-10',
         status: 'ready',
         tourTitle: 'Solo field notes',
+        titleChecked: true,
         pax: 0,
       }),
     };

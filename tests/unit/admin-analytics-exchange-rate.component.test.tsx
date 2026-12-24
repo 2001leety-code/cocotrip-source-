@@ -30,7 +30,7 @@ vi.mock('../../src/components/admin/AffiliatePerformance', () => ({ AffiliatePer
 vi.mock('../../src/lib/firebase', () => ({ db: {} }));
 vi.mock('firebase/firestore', () => ({
   collection: vi.fn(), query: vi.fn(), where: vi.fn(),
-  getDocs: vi.fn(async () => ({ forEach: (fn: (d: { data: () => unknown }) => void) => docsHolder.docs.forEach((d) => fn({ data: () => d })) })),
+  getDocs: vi.fn(async () => ({ forEach: (fn: (d: { id: string; data: () => unknown }) => void) => docsHolder.docs.forEach((d, i) => fn({ id: `B${i}`, data: () => d })) })),
 }));
 
 const { default: AdminAnalytics } = await import('../../src/pages/AdminAnalytics');
@@ -62,11 +62,30 @@ describe('AdminAnalytics — reference KRW from admin-sales exchangeRate', () =>
     renderAnalytics();
     expect(await screen.findByText(KRW)).toBeInTheDocument();
     expect(screen.getByText('이번 달 총 매출 (참고 환산)')).toBeInTheDocument();
-    expect(screen.getByText(/참고 환산 · 적용 환율 1,480원\/USD/)).toBeInTheDocument();
+    expect(screen.getByText(/1달러 1,480원으로 바꾼 참고 금액/)).toBeInTheDocument();
     expect(screen.queryByText(/실시간|\(고정\)/)).toBeNull();
     expect(fetchMock.mock.calls[0][0]).toContain('/api/admin-sales');
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer synthetic-token');
     expect(screen.queryByText(`₩${Math.round(MONTH_USD * 1350).toLocaleString('ko-KR')}`)).toBeNull();
+  });
+
+  // 2026-12-24 실제 자료: AI 플래너는 이용일이 없고 상품 코드가 ai-planner-full(하이픈)이라 통계에서 통째로 빠졌다.
+  it('a planner purchase without a trip date counts in the month it was bought, once, as an AI planner', async () => {
+    docsHolder.docs = [{ productType: 'ai-planner-full', amountUSD: '9.00', status: 'CONFIRMED', createdAt: { toMillis: () => now.getTime() } }];
+    fetchMock.mockResolvedValueOnce(reply({}));
+    renderAnalytics();
+    expect(await screen.findByText('$9.00')).toBeInTheDocument();
+    expect(screen.getByText('1건', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByText('100.0%')).toBeInTheDocument();
+    expect(screen.queryByText(/ai.planner.full/)).toBeNull();
+  });
+
+  it('a test payment is not counted', async () => {
+    docsHolder.docs.push({ tourDate: `${ym}-15`, productType: 'charter_dmz', amountUSD: 900, status: 'CONFIRMED', createdAt: { toMillis: () => Date.parse('2026-05-20T03:00:00Z') } });
+    fetchMock.mockResolvedValueOnce(reply({}));
+    renderAnalytics();
+    expect(await screen.findByText('$350.50')).toBeInTheDocument();
+    expect(screen.getByText('2건', { selector: 'p' })).toBeInTheDocument();
   });
 
   it('rate arriving after the statistics → USD first, then the KRW reference (KPI re-computes)', async () => {
@@ -93,7 +112,7 @@ describe('AdminAnalytics — reference KRW from admin-sales exchangeRate', () =>
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     await act(async () => { await Promise.resolve(); });
     expect(screen.queryByText(/₩/)).toBeNull();
-    expect(screen.getByText(/원화 환산 생략/)).toBeInTheDocument();
+    expect(screen.getByText(/환율을 받지 못해 달러 금액만/)).toBeInTheDocument();
     expect(screen.queryByText(/⚠/)).toBeNull(); // 환율 실패 ≠ 통계 조회 실패
   });
 });

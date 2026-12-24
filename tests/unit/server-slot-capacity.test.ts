@@ -53,23 +53,23 @@ function call(tour: Record<string, unknown> | undefined, slotId: string) {
 
 describe('fetchServerSlotCapacity — 정원 원본 조회', () => {
   it('슬롯에 capacity 가 있으면 그 값 (body 가 뭐라 했든 무관)', async () => {
-    await expect(call(baseTour, 'slot_am')).resolves.toEqual({ ok: true, capacity: 8, priceModifierKrw: 0 });
+    await expect(call(baseTour, 'slot_am')).resolves.toEqual({ ok: true, capacity: 8, priceModifierKrw: 0, startTime: '09:00' });
   });
 
   it('슬롯 capacity 미설정이면 tour.maxPax 폴백 (문서화된 기존 규칙 유지)', async () => {
-    await expect(call(baseTour, 'slot_pm')).resolves.toEqual({ ok: true, capacity: 7, priceModifierKrw: 0 });
+    await expect(call(baseTour, 'slot_pm')).resolves.toEqual({ ok: true, capacity: 7, priceModifierKrw: 0, startTime: '14:00' });
   });
 
   it('capacity 0·음수는 값이 아니다 → maxPax 폴백 (0 = 전원 차단 사고 방지)', async () => {
     const tour = { ...baseTour, slots: [{ id: 'slot_am', start_time: '09:00', capacity: 0, is_active: true }] };
-    await expect(call(tour, 'slot_am')).resolves.toEqual({ ok: true, capacity: 7, priceModifierKrw: 0 });
+    await expect(call(tour, 'slot_am')).resolves.toEqual({ ok: true, capacity: 7, priceModifierKrw: 0, startTime: '09:00' });
     const tour2 = { ...baseTour, slots: [{ id: 'slot_am', start_time: '09:00', capacity: -3, is_active: true }] };
-    await expect(call(tour2, 'slot_am')).resolves.toEqual({ ok: true, capacity: 7, priceModifierKrw: 0 });
+    await expect(call(tour2, 'slot_am')).resolves.toEqual({ ok: true, capacity: 7, priceModifierKrw: 0, startTime: '09:00' });
   });
 
   it('문자열 숫자도 받는다 (Firestore 왕복 형 변화 방어 — readSlotFields 와 같은 이유)', async () => {
     const tour = { maxPax: '7', slots: [{ id: 'slot_am', start_time: '09:00', capacity: '6', is_active: true }] };
-    await expect(call(tour, 'slot_am')).resolves.toEqual({ ok: true, capacity: 6, priceModifierKrw: 0 });
+    await expect(call(tour, 'slot_am')).resolves.toEqual({ ok: true, capacity: 6, priceModifierKrw: 0, startTime: '09:00' });
   });
 
   it('returns only the integer modifier stored on the selected trusted slot', async () => {

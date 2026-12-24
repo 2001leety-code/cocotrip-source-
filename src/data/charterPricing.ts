@@ -49,7 +49,7 @@ export const AIRPORT_TRANSFER_PRICES: Record<string, AirportTransferEntry> = Obj
 // ────────────────────────────────────────
 // 일일 전세 투어 요금 (서울 출발, 차량 1대)
 // ────────────────────────────────────────
-type DailyTourEntry = {
+export type DailyTourEntry = {
   ko: string;
   en: string;
   priceKRW: number;
@@ -113,6 +113,13 @@ const _bus      = spec.vehicles.bus;
 export const CAPTAIN_PREMIUM_KRW: Record<string, number> = {
   staria:   (_staria   as { captain_premium_krw?: number }).captain_premium_krw ?? 0,
   staria_9: (_staria9  as { captain_premium_krw?: number }).captain_premium_krw ?? 0,
+};
+
+// 추가 시간 시간당(차 1대, 현장결제 안내). 운영자 2026-12-23: 스타리아 33,000 / 스프린터 55,000. 서버 tour-price.js 도 같은 칸을 읽는다.
+export const OVERTIME_HOURLY_KRW: Record<string, number> = {
+  staria:   _staria.metro_charter.overtime_hourly,
+  staria_9: _staria9.metro_charter.overtime_hourly,
+  sprinter: _sprinter.metro_charter.overtime_hourly,
 };
 
 export const VEHICLE_TYPES = {
@@ -204,79 +211,14 @@ export const EXTRA_CHARGES = {
 export const CHARTER_BASE_PRICE = spec.charter_base_price;
 
 // ────────────────────────────────────────
-// AI 플래너 코스 자동 감지 함수
-// ────────────────────────────────────────
-const CHARTER_TOUR_KEYS_BY_REGION: Record<string, string[]> = {
-  seoul: ['seoul-city', 'seoul-suburb', 'dmz', 'gangwon', 'ski-resort'],
-  busan: ['busan-day'],
-  gyeongju: ['gyeongju-jeonju'],
-  jeonju: ['gyeongju-jeonju'],
-  gangneung: ['gangwon'],
-  jeju: [],
-};
-
-/** 화면과 문의 API가 같은 주 지역 상품군을 고르기 위한 4개 언어 지역 어댑터. */
-export function charterTourKeysForRegion(region: string | undefined): string[] | null {
-  const normalized = String(region || '').trim().toLowerCase();
-  let regionKey = '';
-  if (normalized.includes('busan') || normalized.includes('부산') || normalized.includes('釜山')) regionKey = 'busan';
-  else if (normalized.includes('gyeongju') || normalized.includes('경주') || normalized.includes('慶州') || normalized.includes('庆州')) regionKey = 'gyeongju';
-  else if (normalized.includes('jeonju') || normalized.includes('전주') || normalized.includes('全州')) regionKey = 'jeonju';
-  else if (normalized.includes('gangneung') || normalized.includes('강릉') || normalized.includes('江陵')) regionKey = 'gangneung';
-  else if (normalized.includes('jeju') || normalized.includes('제주') || normalized.includes('済州') || normalized.includes('濟州') || normalized.includes('济州')) regionKey = 'jeju';
-  else if (normalized.includes('seoul') || normalized.includes('서울') || normalized.includes('ソウル') || normalized.includes('首尔') || normalized.includes('首爾')) regionKey = 'seoul';
-  return regionKey ? CHARTER_TOUR_KEYS_BY_REGION[regionKey] || null : null;
-}
-
-export function detectCharterRecommendation(
-  places: { name: string; nameEn?: string }[],
-  options: { allowedTourKeys?: string[]; preferHighestPrice?: boolean } = {},
-): {
-  recommended: boolean;
-  tourType: string | null;
-  pricing: typeof DAILY_TOUR_PRICES[string] | null;
-  reason: string;
-} {
-  const allText = places
-    .map((p) => `${p.name} ${p.nameEn || ''}`)
-    .join(' ')
-    .toLowerCase();
-
-  const allowed = Array.isArray(options.allowedTourKeys)
-    ? new Set(options.allowedTourKeys)
-    : null;
-  const candidates = Object.entries(DAILY_TOUR_PRICES)
-    .filter(([key]) => !allowed || allowed.has(key));
-  if (options.preferHighestPrice) {
-    candidates.sort(([, a], [, b]) => b.priceKRW - a.priceKRW);
-  }
-
-  for (const [key, tour] of candidates) {
-    const matched = tour.keywords.some((kw) => allText.includes(kw.toLowerCase()));
-    if (matched) {
-      const isSeoulOnly = key === 'seoul-city';
-      return {
-        recommended: true,
-        tourType: key,
-        pricing: tour,
-        reason: isSeoulOnly
-          ? '짐이 많거나 이동이 불편한 경우 전세차량을 추천합니다.'
-          : '이 코스는 대중교통으로 이동이 불편합니다. 전세차량을 강력 추천합니다.',
-      };
-    }
-  }
-
-  return { recommended: false, tourType: null, pricing: null, reason: '' };
-}
-
-// ────────────────────────────────────────
 // 신규 공개: Phase B·C에서 사용할 확장 데이터
 // ────────────────────────────────────────
 export const SERVICE_CONFIG = spec.service_config;
 export const AIRPORTS_CATALOG = spec.airports;
 export const CITIES_CATALOG = spec.cities;
 export const DISTANCE_MATRIX = spec.distance_matrix;
-export const ATTRACTION_FEES = spec.attraction_fees;
+/** api/_shared/far-fare.js 에 넘길 부분만 — spec 을 통째로 넘기면 안 쓰는 표까지 첫 화면 묶음에 들어간다. */
+export const FARE_SPEC = { distance_matrix: spec.distance_matrix };
 export const PRICING_SPEC_VERSION = spec.version;
 
 // ────────────────────────────────────────

@@ -4,14 +4,15 @@
  * 운영자 결정 2026-12-15:
  *  - "양식만 받기": 손님 이름·전화·메모가 AI(Claude·Gemini)로 가지 않는다. 이 파일과 부르는 쪽은
  *    LLM·번역을 부르지 않는다(tests/unit/quick-book-form-20261215.test.ts 가 잠금).
- *  - "웹 가격 그대로": 금액을 여기 적지 않는다. 손님 결제와 같은 resolveLineItemKrw 가 가격표로 센다.
- *    웹에 고정 가격이 없거나 어느 상품인지 하나로 정해지지 않으면 null → 봇이 "가격 확인 필요"를 보인다.
+ * 2026-12-24: 요금은 운영자가 요금 칸에 직접 적는다(비면 등록 안 됨). 요금표 값은 참고로만 보인다 — 금액은 여기 적지 않고
+ *    손님 결제와 같은 resolveLineItemKrw 가 가격표로 센다.
  */
 import { loadPricingSpec } from './pricing.js';
 import { resolveLineItemKrw, CHARTER_MAP } from './resolve-line-item.js';
 import { deriveNightFromPickup } from './charter-extras.js';
 import { hoursUntilDeparture } from './booking-cutoff.js';
 import { validYmd } from './privacy-retention.js';
+import { GUEST_CAP } from '../../src/lib/passengerCap.js';
 
 const MAX_LUGGAGE = 7;
 // 확인 글·오류 글이 텔레그램 한도(4096자)를 넘지 않게
@@ -29,29 +30,30 @@ const SERVICES = new Map([
 ]);
 // "스타리아"만 적으면 받지 않는다 — 7인승과 9인승은 웹 값이 다르다.
 const VEHICLE_HINT = '스타리아 7인승 / 스타리아 9인승 / 스프린터 / 버스 중 하나';
-// 손님이 탈 수 있는 인원 — 웹 src/components/charter/vehicleInfo.ts vehiclePassengerCap 과 같다(시험이 잠금). 넘으면 웹이 안 파는 예약.
-export const PASSENGER_CAP = { staria: 6, staria_9: 7, sprinter: 15 };
+// 손님이 탈 수 있는 인원 — 웹과 같은 값(src/lib/passengerCap.js). 넘으면 웹이 안 파는 예약.
+export const PASSENGER_CAP = GUEST_CAP;
 const VEHICLES = new Map([
   ['스타리아7인승', 'staria'], ['스타리아9인승', 'staria_9'], ['스프린터', 'sprinter'], ['버스', 'bus'],
 ]);
 const OPTIONS = new Map([['가이드', 'guide'], ['피켓', 'picket'], ['카시트', 'childseat']]);
 
-const REQUIRED = ['서비스', '차종', '출발', '도착', '날짜', '시각', '성인', '손님'];
+const REQUIRED = ['서비스', '차종', '출발', '도착', '날짜', '시각', '성인', '손님', '요금'];
 const OPTIONAL = ['아동', '연락처', '터미널', '편명', '짐', '옵션', '숙소', '메모'];
 const LABELS = new Set([...REQUIRED, ...OPTIONAL]);
 
 export const QUICK_BOOK_TEMPLATE = ['예약:', ...[...REQUIRED, ...OPTIONAL].map((label) => `${label}: `)].join('\n');
 
-export const QUICK_BOOK_GUIDE =
+export const quickBookGuide = () =>
   `📋 <b>빠른 예약</b> — 아래 양식을 복사해 채운 뒤 <b>새 글</b>로 보내 주세요.\n\n` +
   `<b>꼭 적을 칸</b>: ${REQUIRED.join(' · ')}\n` +
   `<b>있을 때만</b>: ${OPTIONAL.join(' · ')}\n\n` +
   `• 서비스 = ${SERVICE_HINT}\n` +
   `• 차종 = ${VEHICLE_HINT}\n` +
-  `• 출발·도착 = <code>명동 롯데호텔</code>, <code>인천공항</code> 처럼 동네 이름을 띄어 쓰기\n` +
+  `• 출발·도착 = <code>명동 롯데호텔</code>, <code>인천공항 T1</code> 처럼 자유롭게\n` +
   `• 날짜 = <code>2027-01-03</code> (연도까지) · 시각 = <code>18:00</code>\n` +
-  `• 짐 = <code>S2 M1 L0</code> · 옵션 = 가이드 / 피켓 / 카시트 (야간은 시각으로 자동 계산)\n\n` +
-  `견적은 웹 가격표 값입니다. 웹에 정해진 값이 없으면 "가격 확인 필요"로 나옵니다.`;
+  `• 짐 = <code>S2 M1 L0</code> · 옵션 = 가이드 / 피켓 / 카시트\n` +
+  `• 요금 = <code>150000</code> (손님이 낼 전체 금액, 원). 비우면 등록되지 않습니다\n\n` +
+  `출발·도착이 아래 이름 그대로면 요금표 값을 참고로 보여 드립니다. 요금은 늘 직접 적은 값으로 등록됩니다.\n${fareNames()}`;
 
 // 찾기용으로만 다듬는다(전각 기호·보이지 않는 글자·풀어쓴 한글). 손님 이름 같은 값은 친 그대로 둔다.
 const clean = (v) => String(v || '').normalize('NFKC').replace(/\p{Cf}/gu, '');
@@ -66,7 +68,8 @@ export const isQuickBookForm = (text) => /^\s*예약\s*:/.test(clean(text));
 export const isCommandText = (text) => /^\s*(?:\/|(?:검색|찾기|(?:이슈|cs)\s*추가)[\s:])/i.test(clean(text));
 // 답장 막기용. 뒤의 칸들은 봇의 "예약 상세" 글에 나오는 칸(공연 전용 밴 = 공연장·호텔·호텔 픽업, concert-van.js).
 // '공연 시작'은 넣지 않는다 — 공연장과 시작 시각만 알려 주는 답장은 손님 정보가 아니다.
-const FIELD = new RegExp(`(${[...LABELS, '고객', '이메일', '전화번호', '픽업', '드롭', '투어일', '공연장', '호텔', '호텔픽업'].join('|')}):`, 'g');
+// '요금'은 손님 정보가 아니라 뺀다 — 요금을 알려 주는 보통 답장이 막히지 않게.
+const FIELD = new RegExp(`(${[...LABELS].filter((label) => label !== '요금').concat(['고객', '이메일', '전화번호', '픽업', '드롭', '투어일', '공연장', '호텔', '호텔픽업']).join('|')}):`, 'g');
 // 줄 맨 앞의 손님 정보 칸은 하나만 있어도 막는다("기사 연락처: …"처럼 줄 안에 있으면 괜찮다).
 const PERSONAL = /(손님|고객|예약자)(님|명)?(이름|성함|연락처|전화|전화번호|번호|이메일|메일|메모|정보)?:|(^|\n)[^\p{L}\n]*(성함|이름|연락처|전화|전화번호|이메일|숙소|호텔|호텔픽업|메모):/u;
 // 봇이 운영자에게만 보여 주는 글(예약 확인·상세·검색·운행 목록)에 나오는 말.
@@ -93,6 +96,13 @@ function readCount(min) {
     const m = /^(\d{1,2})\s*명?$/.exec(v);
     return m && Number(m[1]) >= min ? Number(m[1]) : null;
   };
+}
+
+/** '150000'·'150,000원' → 150000. 천 원보다 적거나 1억 원이 넘으면 잘못 친 것으로 본다. */
+function readFare(v) {
+  const m = /^(\d+|\d{1,3}(?:,\d{3})+)\s*원?$/.exec(v);
+  const krw = m ? Number(m[1].replace(/,/g, '')) : 0;
+  return krw >= 1000 && krw <= 1e8 ? krw : null;
 }
 
 /** 'S2 M1 L0' → {small, medium, large}. 같은 크기를 두 번 적거나 모르는 글자가 남으면 null. */
@@ -179,13 +189,13 @@ export function parseQuickBookForm(text, now = new Date()) {
   const customerName = read('손님', `손님 이름, ${MAX_TEXT}자까지`, short);
   const childCount = read('아동', '숫자', readCount(0));
   const luggage = read('짐', 'S2 M1 L0 처럼', readLuggage) || { small: 0, medium: 0, large: 0 };
-  const options = read('옵션', '가이드 / 피켓 / 카시트 중에서 하나씩 (야간은 시각으로 자동 계산, 카시트 2개는 메모에)', readOptions) || [];
+  const options = read('옵션', '가이드 / 피켓 / 카시트 중에서 하나씩 (카시트 2개는 메모에)', readOptions) || [];
   const [customerPhone, terminal, flightNumber, hotelAddress] = ['연락처', '터미널', '편명', '숙소']
     .map((label) => read(label, `${MAX_TEXT}자까지`, short) || '');
   const notes = read('메모', `${MAX_MEMO}자까지`, (v) => (v.length <= MAX_MEMO ? v : null));
 
   // 나이가 끼어도 센다 — "아동(6세) 1명". 나이만 있으면("아동 10세 이하 없음") 아니다.
-  const child = !raw['아동'] && /(아동|소아|어린이|유아|아이)(?:[^\n\d]{0,3}\d+\s*(?:세|살|개월)[^\n\d]{0,6})?\s*\d+(?!\s*(?:\d|세|살|개월))/.exec(clean(Object.values(raw).join('\n')));
+  const child = !raw['아동'] && /(아동|소아|어린이|유아|아이)(?:[^\n\d]{0,3}\d+\s*(?:세|살|개월)[^\n\d]{0,6})?\s*\d+(?!\s*(?:\d|세|살|개월))/.exec(clean(Object.values(raw).join('\n/\n')));
   if (child) problems.push(`아동: 비어 있는데 다른 칸에 "${child[0]}"이(가) 있습니다. 아동 칸에 숫자로 적어 주세요 (없으면 0)`);
 
   const cap = PASSENGER_CAP[vehicle]; // 버스는 정원을 따로 정한다
@@ -198,6 +208,10 @@ export function parseQuickBookForm(text, now = new Date()) {
   const hours = date && time ? hoursUntilDeparture(date, time, now) : Infinity;
   if (hours <= 0) problems.push('날짜·시각: 이미 지난 때입니다 (한국 시각)');
 
+  // 요금은 운영자가 적은 값뿐이다. 비었으면 등록하지 않고, 요금표 값은 참고로만 알려 준다.
+  const note = tableFareNote({ service, vehicle, from: from || '', to: to || '', time: time || '', adultCount: adultCount || 1, childCount: childCount || 0 });
+  const fareKRW = read('요금', `전체 금액을 원으로, 150000 처럼 숫자로${note ? `. ${note}` : ''}`, readFare);
+
   if (problems.length > MAX_PROBLEMS) problems.splice(MAX_PROBLEMS, Infinity, `그 밖에 ${problems.length - MAX_PROBLEMS}개 더`);
   if (problems.length) return { problems, data: null, soon: false };
   return {
@@ -205,158 +219,124 @@ export function parseQuickBookForm(text, now = new Date()) {
     soon: hours < 12,
     data: {
       service, vehicle, from, to, date, time, adultCount, childCount: childCount || 0, customerName,
-      customerPhone, terminal, flightNumber, luggage, options, hotelAddress, notes: notes || '',
+      customerPhone, terminal, flightNumber, luggage, options, hotelAddress, notes: notes || '', fareKRW,
     },
   };
 }
 
-// ── 견적: 장소 글 → 웹 상품 하나 ─────────────────────────────────────────────
+// ── 요금표 참고 값 ───────────────────────────────────────────────────────────
+// 이 양식의 요금은 운영자가 요금 칸에 적은 값뿐이다(2026-12-24). 여기서 센 값은 화면에 "참고"로만 보이고 채우거나 저장하지 않는다.
+// 전에는 글을 읽어 값을 냈는데, 들르는 곳·나눠 태우기·카시트 수를 글로 적는 방식이 끝이 없어 틀린 값이 저장됐다.
 // 금액은 없다. 어느 공항의 어느 구역 이름인지만 적는다(이름 = 가격표 name_ko 에 있는 동네).
 // 공항 구분은 웹 표(src/components/charter/destinationOrigins.ts AIRPORT_PRODUCT_ORIGIN)와 같다 — 시험이 잠근다.
-const SEOUL_CENTRAL = { regions: ['서울'], words: ['명동', '홍대', '종로', '용산', '서울도심'] };
+const SEOUL_CENTRAL = ['명동', '홍대', '종로', '용산', '서울도심'];
 export const AIRPORT_ZONES = {
   ICN: {
     'seoul-central': SEOUL_CENTRAL,
-    'seoul-gangnam': { regions: ['서울'], words: ['강남', '잠실', '송파'] },
-    'suwon-yongin': { regions: ['경기'], words: ['수원', '용인', '에버랜드', '민속촌', '한국민속촌'] },
-    'gapyeong-nami': { regions: ['경기', '강원'], words: ['가평', '남이섬'] },
-    chuncheon: { regions: ['강원'], words: ['춘천'] },
-    'pyeongchang-yongpyong': { regions: ['강원'], words: ['평창', '용평', '알펜시아'] },
-    'gangneung-sokcho': { regions: ['강원'], words: ['강릉', '속초'] },
-    busan: { regions: ['부산'], words: ['부산', '부산시내'] },
+    'seoul-gangnam': ['강남', '잠실', '송파'],
+    'suwon-yongin': ['수원', '용인', '에버랜드', '민속촌'],
+    'gapyeong-nami': ['가평', '남이섬'],
+    chuncheon: ['춘천'],
+    'pyeongchang-yongpyong': ['평창', '용평', '알펜시아'],
+    sokcho: ['속초'],
+    gangneung: ['강릉'],
+    busan: ['부산', '부산시내'],
   },
   GMP: {
     'gimpo-seoul-central': SEOUL_CENTRAL,
-    'gimpo-seoul-gangnam': { regions: ['서울'], words: ['강남', '잠실'] },
+    'gimpo-seoul-gangnam': ['강남', '잠실'],
   },
   // 시내 값이라 "부산"·"제주"만 적으면 시내인지 알 수 없다 → "시내"까지 적어야 값이 나온다.
-  PUS: { 'busan-metro': { regions: ['부산'], words: ['부산시내'] } },
-  CJU: { 'jeju-metro': { regions: ['제주'], words: ['제주시내'] } },
+  PUS: { 'busan-metro': ['부산시내'] },
+  CJU: { 'jeju-metro': ['제주시내'] },
 };
+// 요금표에 따로 줄이 없고 다른 줄과 값이 같다고 정한 곳(운영자 2026-12-23: 김포→수원 = 김포→강남). 거리표 값과 같은지 시험이 잠근다.
+export const SAME_FARE_ZONES = {
+  GMP: { suwon: { names: ['수원'], fare: 'gimpo-seoul-gangnam' } },
+};
+
 const AIRPORTS = {
-  ICN: /인천\s*(국제)?\s*공항|\bICN\b/i,
-  GMP: /김포\s*(국제)?\s*공항|\bGMP\b/i,
-  PUS: /김해\s*(국제)?\s*공항|\bPUS\b/i,
-  CJU: /제주\s*(국제)?\s*공항|\bCJU\b/i,
+  ICN: { names: ['인천공항', '인천국제공항', '인천공항t1', '인천공항t2'], city: '서울' },
+  GMP: { names: ['김포공항', '김포국제공항'], city: '서울' },
+  PUS: { names: ['김해공항', '김해국제공항'], city: '부산' },
+  CJU: { names: ['제주공항', '제주국제공항'], city: '제주' },
 };
-// 공항 칸에 공항·터미널 말고 다른 말("경유 수원")이 있으면 웹의 공항 ↔ 한 곳 값이 아니다.
-const AIRPORT_EXTRA = /^(제?[12](여객)?(터미널|청사)?|t[12]|여객터미널|터미널|국내선|국제선|청사|입국장|출국장|도착|출발|도착층|출발층|\d{1,2}층|\d{1,3}번|게이트|출구|\d{1,3}번(게이트|출구))$/;
-const airportOnly = (place, code) => wordsOf(place.replace(AIRPORTS[code], ' ')).every((w) => AIRPORT_EXTRA.test(w));
-const AIRPORT_REGION = { ICN: '서울', GMP: '서울', PUS: '부산', CJU: '제주' };
+const airportAt = (place) => Object.keys(AIRPORTS).find((code) => AIRPORTS[code].names.includes(place)) || null;
 
-// 당일 투어 = 가격표의 spots·keywords 로 찾는다. 출발지 제한은 웹 표(DAY_TOUR_ORIGINS, 운영자 2026-12-09)와 같다.
+// 당일 투어 = 가격표의 spots·keywords 이름 하나. 출발지 제한은 웹 표(DAY_TOUR_ORIGINS, 운영자 2026-12-09)와 같다.
 export const TOUR_ZONES = {
-  'seoul-city': { regions: ['서울'], origins: ['서울'], words: ['서울시내', '서울도심'] },
-  'seoul-suburb': { regions: ['서울', '경기', '강원'], origins: ['서울'], words: ['서울근교'] },
-  dmz: { regions: ['경기', '파주'], origins: ['서울'], words: [] },
-  gangwon: { regions: ['강원'], origins: ['서울'], words: [] },
-  'ski-resort': { regions: ['강원'], origins: ['서울'], words: [] },
-  'gyeongju-jeonju': { regions: ['경북', '경상북', '전북', '전라북', '경주', '전주'], origins: ['서울', '부산'], words: [] },
-  'busan-day': { regions: ['부산'], origins: ['부산'], words: ['부산시내'] },
+  'seoul-city': { origins: ['서울'], names: ['서울시내', '서울도심'] },
+  'seoul-suburb': { origins: ['서울'], names: ['서울근교'] },
+  dmz: { origins: ['서울'], names: [] },
+  // 2026-12-24 곳마다 나눔 — "강원도"·"스키장"만 적으면 어느 카드인지 알 수 없어 참고 값이 없다.
+  'danyang-day': { origins: ['서울'], names: ['danyang'] },
+  'chuncheon-day': { origins: ['서울'], names: ['chuncheon'] },
+  'sokcho-day': { origins: ['서울'], names: ['sokcho', 'seoraksan'] },
+  'gangneung-day': { origins: ['서울'], names: ['gangneung'] },
+  'yongpyong-day': { origins: ['서울'], names: ['yongpyong', 'alpensia'] },
+  'high1-day': { origins: ['서울'], names: ['high1'] },
+  'vivaldi-day': { origins: ['서울'], names: ['vivaldi'] },
+  'gyeongju-day': { origins: ['서울'], names: ['gyeongju', 'bulguksa'] },
+  'jeonju-day': { origins: ['서울'], names: ['jeonju'] },
+  'gyeongju-jeonju': { origins: ['부산'], names: ['gyeongju', 'bulguksa', 'jeonju'] },
+  'busan-day': { origins: ['부산'], names: ['부산시내'] },
+};
+const TOUR_PICKUPS = {
+  서울: ['서울', '서울역', ...SEOUL_CENTRAL, ...AIRPORT_ZONES.ICN['seoul-gangnam'], '이태원', '여의도', '동대문', '인사동', '신촌'],
+  부산: ['부산', '부산시내', '부산역', '서면', '남포동', '광안리', '해운대'],
 };
 
-// 들르는 곳이 더 있거나 "…아님"이라고 쓴 칸은 한 곳으로 정할 수 없다.
-const DETOUR = /경유|들[러렀렸르리]|거쳐|거치|왕복|아님|아니|말고|각각|하차|픽업.*픽업|\s후\s|곳|\d\s*(?:차|시간|명(?!동))|→|>/;
-// 메모에는 다른 말도 많으니 들르는 말만 본다.
-const MEMO_DETOUR = /경유|들[러렀렸르리]|거쳐|하차|왕복|추가|[2-9두세]\s*곳/;
-// 공항이동·셔틀의 웹 값은 한 곳 ↔ 한 곳이다 — "명동 / 여의도", "강릉 속초"는 두 곳.
-const SPOTS = /^(명동|홍대|종로|용산|강남|잠실|강릉|속초|수원|용인)/;
-// "과"는 받침 뒤에만 두 곳을 잇는다 — "성형외과 앞"·"피부과"·"치과"·"내과"와 "동궁과 월지"는 한 곳이다.
-const JOIN = /[/,&+·]|(?:^|\s)(?:및|그리고)(?=\s)|(?<=\S)(?:(?<!동궁|[외부치내])과|와|이랑|랑|하고)\s+|(?<=[가-힣)]\s*)[-–—~](?=\s*[가-힣(])|(?<=\s)[-–—~](?=\s)/;
-const oneSpot = (place) => !JOIN.test(place)
-  && new Set(wordsOf(place).map((w) => SPOTS.exec(w)).filter(Boolean).map((m) => m[1])).size <= 1;
-// 시·도와 시 이름(뒤쪽 = 대부분 어느 구역에도 없는 도시). "청주 강남"·"춘천시청 앞 명동"이 서울 값이 되지 않게 한다.
-// ponytail: 시와 자주 가는 군만 적었다. 빠진 곳은 확인 글의 구역 이름을 보고 운영자가 거른다.
-const REGION = /^(서울|인천|경기|부산|대구|대전|광주|울산|세종|강원|충[북남]|전[북남]|경[북남]|제주|충청[북남]|전라[북남]|경상[북남]|성남|고양|안양|부천|안산|평택|의정부|시흥|파주|김포|광명|군포|하남|오산|이천|안성|구리|양주|포천|의왕|여주|동두천|과천|남양주|양평|청주|천안|아산|충주|제천|서산|당진|공주|보령|논산|계룡|전주|군산|익산|정읍|남원|김제|목포|여수|순천|나주|광양|포항|경주|안동|구미|김천|영주|영천|상주|문경|경산|창원|진주|김해|양산|통영|거제|사천|밀양|원주|동해|태백|삼척|정선|홍천|영월|서귀포)/;
-const PLACE_TAIL = /^(시|군|구|역|입구|입구역|시내|도심)?$/;
-
-const wordsOf = (place) => place.normalize('NFC').toLowerCase()
-  .replace(/(서울|부산|제주)\s+(시내|도심|근교)/g, '$1$2')
-  .split(/[\s,./·()[\]{}<>"'~→-]+/).filter(Boolean);
-const regionsOf = (words) => words.map((w) => REGION.exec(w)).filter(Boolean).map((m) => m[1]);
-// 값을 줄 때 = 낱말이 통째로 같을 때만(+시·군·구·역·시내). "평창동"·"광명동"이 평창·명동으로 읽히지 않는다.
-const names = (words, list) => words.some((w) => list.some((n) => w.startsWith(n) && PLACE_TAIL.test(w.slice(n.length))));
-// 값을 막을 때 = 그 이름으로 시작하기만 해도. 틀린 값보다 "가격 확인 필요"가 낫다.
-const hints = (words, list) => words.some((w) => list.some((n) => w.startsWith(n)));
-const airportsIn = (place) => Object.keys(AIRPORTS).filter((code) => AIRPORTS[code].test(place));
-
-const KNOWN_PLACES = Object.values(AIRPORT_ZONES).flatMap((zones) => Object.values(zones));
-
-/** 딱 한 구역에만 맞고, 남은 낱말에 다른 구역·다른 지역 이름이 없을 때만 그 키. */
-function onlyZone(place, zones) {
-  const words = wordsOf(place);
-  const hits = Object.keys(zones).filter((key) => names(words, zones[key].words));
-  if (hits.length !== 1) return null;
-  const zone = zones[hits[0]];
-  const rest = words.filter((w) => !names([w], zone.words));
-  const far = (p) => !p.regions.some((r) => zone.regions.includes(r));
-  if (Object.values(zones).some((z) => z !== zone && hints(rest, z.words))) return null;
-  if (KNOWN_PLACES.some((p) => far(p) && hints(rest, p.words))) return null;
-  return regionsOf(words).every((r) => zone.regions.includes(r)) ? hits[0] : null;
+/** 안내 글에 붙는 이름 목록. */
+function fareNames() {
+  const airports = Object.entries(AIRPORT_ZONES).map(([code, zones]) => `• ${AIRPORTS[code].names[0]} ↔ ${
+    [...Object.values(zones), ...Object.values(SAME_FARE_ZONES[code] || {}).map((same) => same.names)].flat().join(' · ')}`);
+  return [...airports,
+    `• 투어 출발 = ${Object.values(TOUR_PICKUPS).flat().join(' · ')} 또는 공항`,
+    '• 투어 도착 = 가격표에 있는 곳 하나 (서울시내 · 서울근교 · DMZ · 단양 · 춘천 · 속초 · 강릉 · 용평 · 하이원 · 비발디파크 · 경주 · 전주 · 부산시내 · 경복궁 · 남이섬 …)'].join('\n');
 }
 
-function airportProduct(spec, data) {
-  const ends = [data.from, data.to].map((place) => ({ place, codes: airportsIn(place) }));
-  const airport = ends.filter((e) => e.codes.length === 1);
-  const other = ends.filter((e) => !/공항|airport/i.test(e.place) && !e.codes.length);
-  if (airport.length !== 1 || other.length !== 1) return null;
-  if (!oneSpot(other[0].place)) return null;
-  const [code] = airport[0].codes;
-  if (!airportOnly(airport[0].place, code)) return null;
-  // 김포 표에는 없는 동네(송파·수원 …)가 같이 적혔으면 한 곳이 아니다 → 가장 넓은 인천 표로도 센다.
-  if (Object.values(AIRPORT_ZONES.ICN).filter((z) => names(wordsOf(other[0].place), z.words)).length > 1) return null;
-  const key = onlyZone(other[0].place, AIRPORT_ZONES[code]);
-  const price = key && spec.airport_transfer_prices[key];
-  return price ? { productType: `airport_${key.replace(/-/g, '_')}`, label: price.name_ko } : null;
+function airportKey(ends) {
+  const at = ends.findIndex(airportAt);
+  if (at < 0) return null;
+  const code = airportAt(ends[at]);
+  const city = ends[1 - at];
+  const same = Object.values(SAME_FARE_ZONES[code] || {}).find((zone) => zone.names.includes(city));
+  return same ? same.fare : Object.keys(AIRPORT_ZONES[code]).find((zone) => AIRPORT_ZONES[code][zone].includes(city)) || null;
 }
 
-function tourProduct(spec, data) {
-  const zones = {};
-  for (const [key, zone] of Object.entries(TOUR_ZONES)) {
+function tourKey(spec, [from, place]) {
+  const plain = (name) => squash(name).replace(/_/g, '');
+  const airport = airportAt(from);
+  const origin = airport ? AIRPORTS[airport].city : Object.keys(TOUR_PICKUPS).find((city) => TOUR_PICKUPS[city].includes(from));
+  // 경주·전주는 서울 출발 카드와 부산 출발 카드가 따로다 → 이 출발지에서 파는 카드만 센다.
+  const keys = Object.keys(TOUR_ZONES).filter((key) => {
     const tour = spec.daily_tour_prices[key];
-    if (tour) zones[key] = { ...zone, words: [...zone.words, ...tour.spots, ...tour.keywords].map((w) => w.toLowerCase()) };
-  }
-  const key = onlyZone(data.to, zones);
-  if (!key) return null;
-  // 여러 곳을 적었으면 하나하나가 그 상품에 있는 곳이어야 한다("경복궁 + 모르는 곳" = 값 없음).
-  if (!data.to.split(JOIN).every((spot) => names(wordsOf(spot), zones[key].words))) return null;
-  if (!oneSpot(data.from)) return null;
-  // 어디서 출발하는지 글에 보여야 한다 — 모르는 곳("대구공항", 호텔 이름만)은 웹이 파는 출발지인지 알 수 없다.
-  const fromWords = wordsOf(data.from);
-  const airports = airportsIn(data.from);
-  if (airports.length ? airports.length > 1 || !airportOnly(data.from, airports[0]) : /공항|airport/i.test(data.from)) return null;
-  const places = [...KNOWN_PLACES, ...Object.values(zones)].filter((p) => hints(fromWords, p.words));
-  const origins = airports.length ? [AIRPORT_REGION[airports[0]]] : [...regionsOf(fromWords), ...places.flatMap((p) => p.regions)];
-  if (!origins.length || !origins.every((r) => zones[key].origins.includes(r))) return null;
-  const productType = Object.keys(CHARTER_MAP).find((code) => CHARTER_MAP[code] === key);
-  const { name_ko, hours } = spec.daily_tour_prices[key];
-  return productType ? { productType, label: `${name_ko} · ${hours}시간` } : null;
+    return tour && TOUR_ZONES[key].origins.includes(origin) && [...TOUR_ZONES[key].names, ...tour.spots, ...tour.keywords].some((name) => plain(name) === plain(place));
+  });
+  return keys.length === 1 ? keys[0] : null;
 }
 
-/**
- * 웹 손님 총액과 같은 견적(옵션·야간 20% 포함). 웹에 고정 가격이 없으면 null — 추측하지 않는다.
- * @returns {{krw: number, label: string, night: boolean}|null}
- */
-export function quoteQuickBook(data, spec = loadPricingSpec()) {
-  if (!spec || data.vehicle === 'bus') return null; // 버스는 웹도 협의
-  if (DETOUR.test(data.from) || DETOUR.test(data.to) || MEMO_DETOUR.test(data.notes || '')) return null;
-  if (data.service === 'day_tour' && /\d\s*시간/.test(data.notes || '')) return null; // 정해진 시간과 다를 수 있다
-  const pax = data.adultCount + data.childCount;
-  const product = data.service === 'airport_transfer' ? airportProduct(spec, data)
-    : data.service === 'day_tour' ? tourProduct(spec, data)
-      : null; // 다일투어는 웹도 거리로 따로 견적. K팝 공연은 웹이 공연·날짜로 파는 전용 밴이라(2026-12-20) 이 양식으로 값이 정해지지 않는다.
-  if (!product) return null;
-  const night = deriveNightFromPickup(data.time) === true;
-  const krw = resolveLineItemKrw(spec, {
-    productType: product.productType,
-    vehicle: data.vehicle,
-    passengers: pax,
-    pickupTime: data.time,
-    options: {
-      licensedGuide: data.options.includes('guide'),
-      airportPicket: data.options.includes('picket'),
-      childSeat: data.options.includes('childseat'),
-    },
-  });
-  return krw > 0 ? { krw, label: product.label, night } : null;
+/** 요금표 값(옵션 빼고, 밤이면 할증 포함). 목록에 있는 이름이 아니거나 웹에 고정 값이 없으면 null. */
+export function tableFare({ service, vehicle, from, to, time, adultCount, childCount }, spec = loadPricingSpec()) {
+  if (!spec || !vehicle || vehicle === 'bus') return null; // 버스는 웹도 협의
+  const ends = [squash(from), squash(to)];
+  let productType = null;
+  let hours = 0;
+  if (service === 'airport_transfer') {
+    const key = airportKey(ends);
+    productType = key && `airport_${key.replace(/-/g, '_')}`;
+  } else if (service === 'day_tour') {
+    const key = tourKey(spec, ends);
+    productType = key && Object.keys(CHARTER_MAP).find((code) => CHARTER_MAP[code] === key);
+    hours = key ? spec.daily_tour_prices[key].hours : 0;
+  }
+  if (!productType) return null; // 다일투어·K팝 공연은 이 양식의 정보로 값이 정해지지 않는다
+  const krw = resolveLineItemKrw(spec, { productType, vehicle, passengers: adultCount + childCount, pickupTime: time, options: {} });
+  return krw > 0 ? { krw, night: deriveNightFromPickup(time) === true, hours } : null;
+}
+
+/** 요금 칸 옆에 붙는 참고 한 줄. 값이 없으면 빈 글자. */
+export function tableFareNote(data) {
+  const fare = tableFare(data);
+  return fare ? `참고: 요금표 ${fare.krw.toLocaleString('ko-KR')}원 (${fare.hours ? `${fare.hours}시간 투어` : '한 곳에서 한 곳'}, ${fare.night ? '밤 할증 포함, ' : ''}가이드·피켓·카시트 별도)` : '';
 }

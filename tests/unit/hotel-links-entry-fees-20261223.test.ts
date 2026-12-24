@@ -9,8 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { buildAccommodationLinks, buildHotelListLink, buildZoneHotelLink } from '@/config/affiliateLinks';
 import { HOTELS } from '@/data/hotels';
 import { TOURS } from '@/data/tours';
-import web from '../../src/data/pricing_spec.json';
-import api from '../../api/_pricing_spec.json';
+import { PLACE_FACTS, placeFeeKrw } from '../../api/_shared/place-facts.js';
 import spots from '../../api/_korea_spots.json';
 
 const cityOf = (url: string) => new URL(url).searchParams.get('city');
@@ -42,12 +41,9 @@ describe('입장료는 공식 안내와 같다', () => {
     expect(fee('tour-gyeongju', '불국사')).toBe(0);
     expect(fee('tour-gyeongju', '석굴암')).toBe(0);
   });
-  it('값 표 두 벌', () => {
-    for (const spec of [web, api]) {
-      const text = JSON.stringify(spec);
-      expect(text).toContain('"불국사":0');
-      expect(text).toContain('"석굴암":0');
-    }
+  it('차터 견적 — 값은 사실표(api/_shared/place-facts.js)에서 온다', () => {
+    expect(placeFeeKrw('불국사')).toBe(0);
+    expect(placeFeeKrw('석굴암')).toBe(0);
   });
   it('AI 플랜이 읽는 장소 표', () => {
     const text = JSON.stringify(spots);
@@ -55,4 +51,10 @@ describe('입장료는 공식 안내와 같다', () => {
       expect(text).toMatch(new RegExp(`"name":"${name}",[^{}]*?"priceRange":"free"`));
     }
   });
+});
+
+it('경복궁은 화요일이 공휴일이면 연다는 말을 투어 안내가 네 언어로 한다 (사실표와 같게)', () => {
+  expect(PLACE_FACTS['경복궁'].closed).toContain('공휴일이면 열고');
+  const note = TOURS.find((t) => t.id === 'tour-seoul-city')!.highlights.map((h) => h.text).find((t) => t.ko.startsWith('경복궁은 화요일'))!;
+  for (const [lang, word] of [['ko', '공휴일이면 열고'], ['en', 'public holiday, it opens'], ['ja', '祝日の場合は開き'], ['zh', '公众假日则开放']] as const) expect(note[lang], lang).toContain(word);
 });

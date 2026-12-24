@@ -10,6 +10,7 @@ import { CALCULATOR_KRW_PER_USD } from '@/lib/calculator';
 import { formatPrice } from '@/lib/exchange-rate';
 import { TOUR_CARD_IMAGE_SIZES } from '@/lib/responsiveTourImage';
 import { ResponsiveTourImage } from '@/components/ResponsiveTourImage';
+import { GUEST_CAP } from '@/lib/passengerCap.js';
 // 카드 스타일은 카드가 들고 다닌다 — ToursPage 를 안 거친 직진입(투어 상세 크로스셀)에서도 스타일 보장.
 import '@/styles/editorial-tours-catalog.css';
 
@@ -28,7 +29,7 @@ function txt(field: I18nString, language: Language): string {
 
 const VEHICLE_LABEL: Record<Tour['vehicleType'], { label: string; pax: number }> = {
   Staria: { label: 'Staria', pax: 7 },
-  Sprinter: { label: 'Sprinter', pax: 10 },
+  Sprinter: { label: 'Sprinter', pax: GUEST_CAP.sprinter },
   SprinterMid: { label: 'Sprinter Mid', pax: 7 },
   Bus: { label: 'Bus', pax: 30 },
 };

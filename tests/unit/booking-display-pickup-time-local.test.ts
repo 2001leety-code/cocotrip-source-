@@ -10,12 +10,15 @@ const h = vi.hoisted(() => ({
 vi.mock('../../api/_refund-policy.js', () => ({ evaluateRefundPolicy: h.evaluateRefundPolicy }));
 vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn() }));
 vi.mock('../../api/_shared/user-auth.js', () => ({
-  verifyUserToken: vi.fn(async () => ({ ok: true, email: 'member@example.invalid' })),
+  verifyUserToken: vi.fn(async () => ({ ok: true, email: 'member@example.invalid', emailVerified: true })),
 }));
-vi.mock('../../api/_shared/booking-access.js', () => ({
+vi.mock('../../api/_shared/booking-access.js', async (original) => ({
+  ...(await original() as object),
   AUTH_REQUIRED_MESSAGE: 'DEMO auth required',
   verifyGuestManageToken: vi.fn(() => ({ ok: true, payload: { oid: 'DEMO-ORDER-1' } })),
   matchGuestBooking: vi.fn(() => ({ ok: true })),
+  emailRanges: () => [],
+  isMemberBooking: () => true,
 }));
 vi.mock('../../api/_shared/firebase-admin.js', () => {
   const snap = (docs: unknown[]) => ({ docs });
@@ -68,15 +71,17 @@ async function call(handler: (req: unknown, res: unknown) => Promise<unknown>, r
 const memberReq = { method: 'GET', url: '/api/my-bookings', headers: { host: 'example.invalid' } };
 const guestReq = { method: 'POST', body: { manageToken: 'DEMO-TOKEN' } };
 
-const cases: Array<[string, Fixture, string]> = [
-  ['pickupTime 00:05 beats tourTime', { pickupTime: '00:05', tourTime: '14:00' }, '00:05'],
-  ['pickupTime 00:00 beats tourTime', { pickupTime: '00:00', tourTime: '14:00' }, '00:00'],
-  ['pickupTime 23:55 beats tourTime', { pickupTime: '23:55', tourTime: '09:30' }, '23:55'],
-  ['explicit empty pickupTime ignores stale tourTime', { pickupTime: '', tourTime: '14:00' }, ''],
-  ['invalid 24:01 pickupTime ignores stale tourTime', { pickupTime: '24:01', tourTime: '14:00' }, ''],
-  ['tourTime-only is normalized', { tourTime: '9:05' }, '09:05'],
-  ['no time at all', {}, ''],
-  ['ai-planner shows no ride time', { productType: 'ai-planner-demo', pickupTime: '10:00', tourTime: '11:00' }, ''],
+// [name, booking, time the guest sees, start the refund counts from (refund-start-time.js)]
+// When the guest sees a time, the refund counts from that same time (Astra 2026-12-23).
+const cases: Array<[string, Fixture, string, string]> = [
+  ['pickupTime 00:05 beats tourTime', { pickupTime: '00:05', tourTime: '14:00' }, '00:05', '00:05'],
+  ['pickupTime 00:00 beats tourTime', { pickupTime: '00:00', tourTime: '14:00' }, '00:00', '00:00'],
+  ['pickupTime 23:55 beats tourTime', { pickupTime: '23:55', tourTime: '09:30' }, '23:55', '23:55'],
+  ['explicit empty pickupTime ignores stale tourTime', { pickupTime: '', tourTime: '14:00' }, '', '14:00'],
+  ['invalid 24:01 pickupTime ignores stale tourTime', { pickupTime: '24:01', tourTime: '14:00' }, '', '14:00'],
+  ['tourTime-only is normalized', { tourTime: '9:05' }, '09:05', '09:05'],
+  ['no time at all: the guest sees none, the refund counts from the standard departure', {}, '', '09:00'],
+  ['ai-planner shows no ride time', { productType: 'ai-planner-demo', pickupTime: '10:00', tourTime: '11:00' }, '', '10:00'],
 ];
 
 describe('displayPickupTime on member and guest booking responses', () => {
@@ -85,10 +90,9 @@ describe('displayPickupTime on member and guest booking responses', () => {
     h.evaluateRefundPolicy.mockReturnValue({ canRefund: true, canModify: true, refundPercent: 100, hoursUntilTour: 99 });
   });
 
-  it.each(cases)('%s', async (_name, extra, expected) => {
+  it.each(cases)('%s', async (_name, extra, expected, policyTime) => {
     h.doc.current = booking(extra);
     const stored = extra.tourTime;
-    const policyTime = stored || undefined;
 
     const member = await call(memberHandler, memberReq);
     expect(member.status).toBe(200);

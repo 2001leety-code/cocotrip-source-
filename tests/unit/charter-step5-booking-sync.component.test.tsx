@@ -108,9 +108,9 @@ function counter(size: keyof typeof LUG_LABELS) {
 }
 const shownCounts = () => [counter('small').value(), counter('medium').value(), counter('large').value()];
 const airportOf = () => JSON.parse(screen.getByTestId('airport-state').textContent || '{}') as NonNullable<WizardState['airport']>;
-// 차량 안내 문구(fixture vehicle = bus): 합계 7 이상이면 ⚠ 접두. 8+ 는 대수 권장, 7 은 버스 협의, 그 아래는 ⚠ 없는 버스 협의.
-const advisory = () => screen.getByText(/vehicles recommended|luggage count negotiable/).textContent;
-const EIGHT_BAGS = '⚠ 8 suitcases — 2 vehicles recommended (Staria). Separate quote after operator review.';
+// 차량 안내 문구(fixture vehicle = bus): 합계 7 이상이면 ⚠ 접두. 버스는 늘 협의 문구다.
+const advisory = () => screen.getByText(/we recommend the Sprinter|luggage count negotiable/).textContent;
+const MANY_BAGS = '⚠ Bus: luggage count negotiable.';
 const withLuggage = (luggage: NonNullable<WizardState['airport']>['luggage']): WizardState =>
   ({ ...initialState, airport: { ...initialState.airport, luggage } });
 const airportPatches = (spy: ReturnType<typeof vi.fn>) => spy.mock.calls.filter(([p]) => 'airport' in (p as object));
@@ -144,7 +144,7 @@ describe('Step 5 luggage hand-off (resume · clear · mixed)', () => {
     const onPatch = vi.fn();
     render(<Harness start={withLuggage({ large: 8 })} onPatch={onPatch} />);
     expect(shownCounts()).toEqual([0, 0, 8]);
-    expect(advisory()).toBe(EIGHT_BAGS);
+    expect(advisory()).toBe(MANY_BAGS);
 
     fireEvent.click(counter('large').minus);
     expect(airportOf().luggage).toEqual({ small: 0, medium: 0, large: 7 });
@@ -185,7 +185,7 @@ describe('Step 5 luggage hand-off (resume · clear · mixed)', () => {
 
     fireEvent.click(counter('small').plus);
     expect(airportOf().luggage).toEqual({ small: 1, medium: 2, large: 5 });
-    expect(advisory()).toBe(EIGHT_BAGS);
+    expect(advisory()).toBe(MANY_BAGS);
 
     for (let i = 0; i < 5; i++) fireEvent.click(counter('large').minus);
     fireEvent.click(counter('medium').minus);
@@ -208,7 +208,7 @@ describe('Step 5 luggage hand-off (resume · clear · mixed)', () => {
     expect(n).toHaveAttribute('role', 'status');
     expect(n).toHaveAttribute('aria-live', 'polite');
     expect(n).toHaveAttribute('aria-atomic', 'true');
-    expect(screen.getAllByText(/vehicles recommended|luggage count negotiable/)).toHaveLength(1);
+    expect(screen.getAllByText(/we recommend the Sprinter|luggage count negotiable/)).toHaveLength(1);
     // 바로 앞 형제 = 카운터 3개 묶음(Large 가 마지막) → 같은 수하물 칸 안, 카운터 바로 뒤.
     const counters = n.previousElementSibling as HTMLElement;
     expect(counters.contains(counter('large').plus)).toBe(true);
@@ -221,7 +221,7 @@ describe('Step 5 luggage hand-off (resume · clear · mixed)', () => {
 
     fireEvent.click(counter('large').plus);
     expect(note()).toBe(n);
-    expect(note().textContent).toBe(EIGHT_BAGS);
+    expect(note().textContent).toBe(MANY_BAGS);
     fireEvent.click(counter('large').minus);
     expect(note().textContent).toBe('⚠ Bus: luggage count negotiable.');
   });

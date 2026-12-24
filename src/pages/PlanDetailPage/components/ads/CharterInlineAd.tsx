@@ -7,8 +7,10 @@ import { InlineBookingCard, type InlineBookingOption } from './InlineBookingCard
 import { CharterInquireModal } from './CharterInquireModal';
 import { useAuth } from '@/hooks/useAuth';
 import { useLanguage } from '@/hooks/useLanguage';
-import { charterTourKeysForRegion, DAILY_TOUR_PRICES, detectCharterRecommendation } from '@/data/charterPricing';
+import { DAILY_TOUR_PRICES } from '@/data/charterPricing';
+import { charterTourKeysForRegion, detectCharterRecommendation, tourCardsForPlanKey } from '@/data/planTourMatch';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
+import { STARIA_GUEST_CAP } from '@/lib/passengerCap.js';
 import type { PlanDay, PlanDocument } from '../../types';
 
 type CharterLang = 'ko' | 'en' | 'ja' | 'zh';
@@ -45,9 +47,15 @@ const ALL_CHARTERS: CharterCatalogEntry[] = [
   { key: 'seoul-city', productType: 'charter_seoul_city', cities: ['seoul'], ko: '서울 시내 투어', en: 'Seoul City Tour', ja: 'ソウル市内ツアー', zh: '首尔市区一日游' },
   { key: 'seoul-suburb', productType: 'charter_seoul_suburb', cities: ['seoul'], ko: '서울 근교 (남이섬·가평·수원)', en: 'Seoul Suburb (Nami Island, Gapyeong, Suwon)', ja: 'ソウル近郊 (南怡島·加平·水原)', zh: '首尔近郊 (南怡岛·加平·水原)' },
   { key: 'dmz', productType: 'charter_dmz', cities: ['seoul'], ko: 'DMZ 투어', en: 'DMZ Tour', ja: 'DMZツアー', zh: 'DMZ 一日游' },
-  { key: 'gangwon', productType: 'charter_gangwon', cities: ['seoul', 'gangneung'], ko: '강원 (춘천·강릉·속초)', en: 'Gangwon (Chuncheon, Gangneung, Sokcho)', ja: '江原 (春川·江陵·束草)', zh: '江原 (春川·江陵·束草)' },
-  { key: 'ski-resort', productType: 'charter_ski', cities: ['seoul'], ko: '스키 리조트 (용평·알펜시아)', en: 'Ski Resort (Yongpyong, Alpensia)', ja: 'スキーリゾート', zh: '滑雪度假村' },
-  { key: 'gyeongju-jeonju', productType: 'charter_gyeongju', cities: ['gyeongju', 'jeonju'], ko: '경주·전주 투어', en: 'Gyeongju / Jeonju Tour', ja: '慶州·全州ツアー', zh: '庆州·全州游' },
+  { key: 'chuncheon-day', productType: 'charter_chuncheon', cities: ['seoul', 'gangneung'], ko: '춘천 당일 투어', en: 'Chuncheon Day Tour', ja: '春川日帰りツアー', zh: '春川一日游' },
+  { key: 'sokcho-day', productType: 'charter_sokcho', cities: ['seoul', 'gangneung'], ko: '속초·설악산 당일 투어', en: 'Sokcho & Seoraksan Day Tour', ja: '束草・雪岳山日帰りツアー', zh: '束草·雪岳山一日游' },
+  { key: 'gangneung-day', productType: 'charter_gangneung', cities: ['seoul', 'gangneung'], ko: '강릉 당일 투어', en: 'Gangneung Day Tour', ja: '江陵日帰りツアー', zh: '江陵一日游' },
+  { key: 'yongpyong-day', productType: 'charter_yongpyong', cities: ['seoul'], ko: '용평·알펜시아 당일 투어', en: 'Yongpyong & Alpensia Day Tour', ja: '龍平・アルペンシア日帰りツアー', zh: '龙平·阿尔卑西亚一日游' },
+  { key: 'high1-day', productType: 'charter_high1', cities: ['seoul'], ko: '하이원 당일 투어', en: 'High1 Resort Day Tour', ja: 'ハイワンリゾート日帰りツアー', zh: 'High1度假村一日游' },
+  { key: 'vivaldi-day', productType: 'charter_vivaldi', cities: ['seoul'], ko: '비발디파크 당일 투어', en: 'Vivaldi Park Day Tour', ja: 'ビバルディパーク日帰りツアー', zh: 'Vivaldi Park一日游' },
+  { key: 'gyeongju-day', productType: 'charter_gyeongju_seoul', cities: ['gyeongju'], ko: '경주 당일 투어 (서울 출발)', en: 'Gyeongju Day Tour from Seoul', ja: '慶州日帰りツアー（ソウル発）', zh: '庆州一日游（首尔出发）' },
+  { key: 'jeonju-day', productType: 'charter_jeonju', cities: ['jeonju'], ko: '전주 당일 투어 (서울 출발)', en: 'Jeonju Day Tour from Seoul', ja: '全州日帰りツアー（ソウル発）', zh: '全州一日游（首尔出发）' },
+  { key: 'gyeongju-jeonju', productType: 'charter_gyeongju', cities: ['gyeongju', 'jeonju'], ko: '경주·전주 당일 투어 (부산 출발)', en: 'Gyeongju or Jeonju Day Tour from Busan', ja: '慶州・全州日帰りツアー（釜山発）', zh: '庆州·全州一日游（釜山出发）' },
   { key: 'busan-day', productType: 'charter_busan', cities: ['busan'], ko: '부산 데이 투어', en: 'Busan Day Tour', ja: '釜山デーツアー', zh: '釜山一日游' },
 ];
 
@@ -134,28 +142,64 @@ const TOUR_DETAILS: Record<string, Record<CharterLang, string>> = {
     zh: '南怡岛 → 加平 (小法国村 / 意大利村) → 水原华城',
   },
   charter_dmz: {
-    ko: '제3땅굴 → 도라전망대 → 임진각 → 통일촌 (DMZ 공식 코스)',
-    en: '3rd Tunnel → Dora Observatory → Imjingak → Tongil Village',
-    ja: '第3トンネル → 都羅展望台 → 臨津閣 → 統一村',
-    zh: '第三隧道 → 都罗山展望台 → 临津阁 → 统一村',
+    ko: '임진각 → 평화곤돌라 → 오두산 통일전망대 → 파주 프리미엄 아울렛 (예시 코스)',
+    en: 'Imjingak → Peace Gondola → Odusan Observatory → Paju Premium Outlets (sample)',
+    ja: '臨津閣 → 平和ゴンドラ → 烏頭山統一展望台 → 坡州プレミアムアウトレット (サンプル)',
+    zh: '临津阁 → 和平缆车 → 乌头山统一展望台 → 坡州名牌折扣购物中心 (示例)',
   },
-  charter_gangwon: {
-    ko: '춘천 닭갈비 → 강릉 안목해변 → 속초 중앙시장 (선택 1~2곳)',
-    en: 'Chuncheon dakgalbi → Gangneung Anmok Beach → Sokcho Central Market',
-    ja: '春川タッカルビ → 江陵アンモック海岸 → 束草中央市場',
-    zh: '春川鸡排 → 江陵安木海边 → 束草中央市场',
+  charter_chuncheon: {
+    ko: '춘천 닭갈비와 시내 (예시 코스)',
+    en: 'Chuncheon dakgalbi and the city (sample)',
+    ja: '春川タッカルビと市内 (サンプル)',
+    zh: '春川鸡排与市区 (示例)',
   },
-  charter_ski: {
+  charter_sokcho: {
+    ko: '설악산 → 속초 중앙시장 (예시 코스)',
+    en: 'Seoraksan → Sokcho Central Market (sample)',
+    ja: '雪岳山 → 束草中央市場 (サンプル)',
+    zh: '雪岳山 → 束草中央市场 (示例)',
+  },
+  charter_gangneung: {
+    ko: '강릉 안목해변 → 경포대 (예시 코스)',
+    en: 'Gangneung Anmok Beach → Gyeongpodae (sample)',
+    ja: '江陵アンモック海岸 → 鏡浦台 (サンプル)',
+    zh: '江陵安木海边 → 镜浦台 (示例)',
+  },
+  charter_yongpyong: {
     ko: '용평 또는 알펜시아 리조트 (장비 대여 별도)',
     en: 'Yongpyong or Alpensia Resort (gear rental separate)',
     ja: '龍平またはアルペンシアリゾート (装備レンタル別)',
     zh: '龙平或阿尔卑西亚度假村 (装备租赁另计)',
   },
+  charter_high1: {
+    ko: '하이원 리조트 (장비 대여 별도)',
+    en: 'High1 Resort (gear rental separate)',
+    ja: 'ハイワンリゾート (装備レンタル別)',
+    zh: 'High1度假村 (装备租赁另计)',
+  },
+  charter_vivaldi: {
+    ko: '비발디파크 (장비 대여 별도)',
+    en: 'Vivaldi Park (gear rental separate)',
+    ja: 'ビバルディパーク (装備レンタル別)',
+    zh: 'Vivaldi Park (装备租赁另计)',
+  },
+  charter_gyeongju_seoul: {
+    ko: '경주 불국사 → 석굴암 → 첨성대 (예시 코스)',
+    en: 'Gyeongju Bulguksa → Seokguram → Cheomseongdae (sample)',
+    ja: '慶州佛国寺 → 石窟庵 → 瞻星台 (サンプル)',
+    zh: '庆州佛国寺 → 石窟庵 → 瞻星台 (示例)',
+  },
+  charter_jeonju: {
+    ko: '전주 한옥마을 (예시 코스)',
+    en: 'Jeonju Hanok Village (sample)',
+    ja: '全州韓屋村 (サンプル)',
+    zh: '全州韩屋村 (示例)',
+  },
   charter_gyeongju: {
-    ko: '경주 불국사 → 석굴암 → 첨성대 / 전주 한옥마을 (선택)',
-    en: 'Gyeongju Bulguksa → Seokguram → Cheomseongdae / Jeonju Hanok Village',
-    ja: '慶州佛国寺 → 石窟庵 → 瞻星台 / 全州韓屋村',
-    zh: '庆州佛国寺 → 石窟庵 → 瞻星台 / 全州韩屋村',
+    ko: '경주 불국사와 첨성대, 또는 전주 한옥마을 (예시 코스)',
+    en: 'Gyeongju Bulguksa and Cheomseongdae, or Jeonju Hanok Village (sample)',
+    ja: '慶州の仏国寺と瞻星台、または全州韓屋村 (サンプル)',
+    zh: '庆州佛国寺与瞻星台，或全州韩屋村 (示例)',
   },
   charter_busan: {
     ko: '해운대 → 광안대교 → 감천문화마을 → 자갈치시장 (예시)',
@@ -195,7 +239,7 @@ export function CharterInlineAd({ region, defaultDate, defaultPax, planId, plan 
     planRegions[0] || planInput.destination || planInput.area || planInput.region || '',
   );
   const allowedTourKeys = charterTourKeysForRegion(plan ? planPrimaryRegion : region || 'Seoul');
-  const optionTourKeys = allowedTourKeys || charterTourKeysForRegion(region || 'Seoul');
+  const optionTourKeys = (allowedTourKeys || charterTourKeysForRegion(region || 'Seoul'))?.flatMap(tourCardsForPlanKey);
   const filtered = RESOLVED_CHARTERS.filter((entry) => (
     optionTourKeys ? optionTourKeys.includes(entry.key) : entry.cities.includes('seoul')
   ));
@@ -223,7 +267,8 @@ export function CharterInlineAd({ region, defaultDate, defaultPax, planId, plan 
   const detectedCatalog = detection.tourType
     ? RESOLVED_CHARTERS.find((entry) => entry.key === detection.tourType)
     : undefined;
-  const inquiryQuote = detection.recommended && detection.pricing && detection.tourType && detectedCatalog
+  // 스타리아 값이라 8명부터는 보이지 않는다(위 카드가 스프린터 값으로 보낸다, 2026-12-23).
+  const inquiryQuote = !(Number(defaultPax) > STARIA_GUEST_CAP) && detection.recommended && detection.pricing && detection.tourType && detectedCatalog
     ? {
         tourKey: detection.tourType,
         label: (detectedCatalog && detectedCatalog[lang]) || detection.pricing.en || detection.pricing.ko || detection.tourType,

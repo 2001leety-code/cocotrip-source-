@@ -13,8 +13,9 @@
  * client items[].priceKRW 완전 불신 — productType + 식별 키만으로 재계산 (변조 차단).
  */
 import { resolveMultiDayCheckoutKrw, captainPremiumKrw, packageVehicleKrw } from './charter-multiday-price.js';
-import { isCharterExtrasProduct, charterExtrasKrw, sanitizeCharterOptions, deriveNightFromPickup, isBasePriceVehicle } from './charter-extras.js';
+import { isCharterExtrasProduct, charterExtrasKrw, charterGuideDays, sanitizeCharterOptions, deriveNightFromPickup, isBasePriceVehicle } from './charter-extras.js';
 import { resolveTourCheckoutKrw } from './tour-price.js';
+import { isOldTourCardOrder } from './day-tour-cards.js';
 import { resolveTransferCheckoutKrw } from './charter-transfer-price.js';
 import { isAiPlannerProduct } from './ai-planner-policy.js';
 import { fixedUsdPriceFor } from './usd-rate-policy.js';
@@ -25,10 +26,18 @@ export const CHARTER_MAP = {
   charter_seoul_city:   'seoul-city',
   charter_seoul_suburb: 'seoul-suburb',
   charter_dmz:          'dmz',
-  charter_gangwon:      'gangwon',
-  charter_ski:          'ski-resort',
+  charter_danyang:      'danyang-day',
+  charter_chuncheon:    'chuncheon-day',
+  charter_sokcho:       'sokcho-day',
+  charter_gangneung:    'gangneung-day',
+  charter_yongpyong:    'yongpyong-day',
+  charter_high1:        'high1-day',
+  charter_vivaldi:      'vivaldi-day',
+  charter_gyeongju_seoul: 'gyeongju-day',
+  charter_jeonju:       'jeonju-day',
   charter_gyeongju:     'gyeongju-jeonju',
   charter_busan:        'busan-day',
+  charter_nami_chuncheon: 'nami-chuncheon', // 투어 한 개 값 = SPEC.single_tour_prices
   charter_seoraksan:      'seoraksan-sokcho',
   charter_gyeongju_busan: 'gyeongju-from-busan',
   charter_suwon:          'suwon-folk-village',
@@ -38,7 +47,7 @@ export const COMBO_PACKAGES_FALLBACK = {
   combo_airport_seoul:   { airport_key: 'seoul-central', tour_key: 'seoul-city' },
   combo_airport_nami:    { airport_key: 'seoul-central', tour_key: 'seoul-suburb' },
   combo_airport_dmz:     { airport_key: 'seoul-central', tour_key: 'dmz' },
-  combo_airport_gangwon: { airport_key: 'seoul-central', tour_key: 'gangwon' },
+  combo_airport_gangwon: { airport_key: 'seoul-central', tour_key: 'chuncheon-day' },
   combo_airport_busan:   { airport_key: 'seoul-central', tour_key: 'busan-day' },
 };
 export const COMBO_DISCOUNT_PERCENT_FALLBACK = 10;
@@ -67,7 +76,8 @@ export function resolveKrwAmount(SPEC, productType, passengers, durationDays, ve
 
   // 차터/투어 — daily price × 일수 (P100: ×durationDays 필수).
   if (CHARTER_MAP[normalized]) {
-    const dp = SPEC.daily_tour_prices[CHARTER_MAP[normalized]] || (SPEC.course_tour_prices || {})[CHARTER_MAP[normalized]];
+    const dpKey = CHARTER_MAP[normalized];
+    const dp = SPEC.daily_tour_prices[dpKey] || (SPEC.single_tour_prices || {})[dpKey] || (SPEC.course_tour_prices || {})[dpKey];
     // 2026-12-07: 차종 반영 — createPaypalOrder.js 정본과 같은 packageVehicleKrw (bus·모르는 차종 = null).
     const dailyPrice = packageVehicleKrw(dp ? dp.priceKRW : null, dp ? dp.vehiclePriceKRW : null, vehicle);
     if (!dailyPrice) return null;
@@ -141,7 +151,7 @@ export function resolveLineItemKrw(SPEC, booking, opts = {}) {
     const options = sanitizeCharterOptions(booking.options);
     const night = deriveNightFromPickup(booking.pickupTime);
     if (night !== null) options.night = night;
-    const extras = charterExtrasKrw(SPEC, core, { vehicle: booking.vehicle, options });
+    const extras = charterExtrasKrw(SPEC, core, { vehicle: booking.vehicle, options, guideDays: charterGuideDays(productType, booking.durationDays) });
     if (extras.totalKRW > 0) return core + extras.totalKRW;
   }
   return core;
@@ -163,6 +173,7 @@ export function computeCartTotalKrw(SPEC, items, opts = {}) {
     if (isAiPlannerProduct(booking.productType)) {
       return { ok: false, code: 'MIXED_DIGITAL_PHYSICAL', productType: booking.productType };
     }
+    if (isOldTourCardOrder(booking)) return { ok: false, code: 'OLD_TOUR_CARD', productType: booking.productType };
     const krw = resolveLineItemKrw(SPEC, booking, opts);
     if (krw == null || !(krw > 0)) {
       return { ok: false, code: 'INVALID_LINE', productType: booking.productType };

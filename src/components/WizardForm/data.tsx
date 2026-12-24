@@ -66,36 +66,44 @@ export const AIRPORT_OPTIONS: Record<string, AirportOption[]> = {
   busan: [
     { value: 'PUS',    label: 'Gimhae Airport (PUS)' },
     { value: 'ICN_T1', label: 'ICN Terminal 1' },
+    { value: 'ICN_T2', label: 'ICN Terminal 2' },
     { value: 'ALREADY', label: 'Already in Busan' },
   ],
   gyeongju: [
     { value: 'PUS',    label: 'Gimhae Airport (PUS)' },
     { value: 'ICN_T1', label: 'ICN Terminal 1' },
+    { value: 'ICN_T2', label: 'ICN Terminal 2' },
     { value: 'ALREADY', label: 'Already in Korea' },
   ],
   daegu: [
     { value: 'TAE',    label: 'Daegu Airport (TAE)' },
     { value: 'PUS',    label: 'Gimhae Airport (PUS)' },
+    { value: 'ICN_T1', label: 'ICN Terminal 1' },
+    { value: 'ICN_T2', label: 'ICN Terminal 2' },
     { value: 'ALREADY', label: 'Already in Daegu' },
   ],
   jeju: [
     { value: 'CJU',    label: 'Jeju Airport (CJU)' },
     { value: 'ICN_T1', label: 'ICN Terminal 1' },
+    { value: 'ICN_T2', label: 'ICN Terminal 2' },
     { value: 'ALREADY', label: 'Already in Jeju' },
   ],
   jeonju: [
     { value: 'MWX',    label: 'Muan Airport (MWX)' },
     { value: 'ICN_T1', label: 'ICN Terminal 1' },
+    { value: 'ICN_T2', label: 'ICN Terminal 2' },
     { value: 'ALREADY', label: 'Already in Korea' },
   ],
   gangneung: [
     { value: 'YNY',    label: 'Yangyang Airport (YNY)' },
     { value: 'ICN_T1', label: 'ICN Terminal 1' },
+    { value: 'ICN_T2', label: 'ICN Terminal 2' },
     { value: 'ALREADY', label: 'Already in Korea' },
   ],
   yeosu: [
     { value: 'RSU',    label: 'Yeosu Airport (RSU)' },
     { value: 'ICN_T1', label: 'ICN Terminal 1' },
+    { value: 'ICN_T2', label: 'ICN Terminal 2' },
     { value: 'ALREADY', label: 'Already in Korea' },
   ],
   suwon: [

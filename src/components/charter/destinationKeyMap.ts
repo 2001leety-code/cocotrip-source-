@@ -336,8 +336,6 @@ const DAY_TOUR_KEYWORD_MAP: Record<string, string> = {
   '서울시내': 'seoul-city', 'seoulcity': 'seoul-city',
   '서울근교': 'seoul-suburb', 'seoulsuburb': 'seoul-suburb',
   '경주전주': 'gyeongju-jeonju', 'gyeongjujeonju': 'gyeongju-jeonju',
-  '강원도': 'gangwon', 'gangwon': 'gangwon',
-  '스키': 'ski-resort', 'ski': 'ski-resort',
   '부산투어': 'busan-day', 'busanday': 'busan-day',
 };
 
