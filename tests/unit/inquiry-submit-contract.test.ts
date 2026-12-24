@@ -304,6 +304,18 @@ describe('POST /api/inquiry-submit canonical contract', () => {
       expectedTourKey: 'seoul-city', expectedAmountKRW: SEOUL_CITY_INQUIRY_KRW, expectedHours: 8,
     });
     expect(noMatch).toMatchObject({ status: 422, json: { code: 'NO_CHARTER_RECOMMENDATION' } });
+
+    // 8 guests, sent from a form opened before the price was hidden: no one-Staria quote is stored.
+    planDocs.set('public-large-party', {
+      isPublic: true,
+      input: { regions: ['Seoul'], adults: 6, children: 2 },
+      itinerary: { days: [{ stops: [{ name: 'Seoul' }] }] },
+    });
+    const largeParty = await call({
+      email: 'guest@example.com', vehicle: 'charter', planId: 'public-large-party',
+      expectedTourKey: 'seoul-city', expectedAmountKRW: SEOUL_CITY_INQUIRY_KRW, expectedHours: 8,
+    });
+    expect(largeParty).toMatchObject({ status: 422, json: { code: 'PARTY_NEEDS_SPRINTER' } });
     expect(writes).toHaveLength(0);
   });
 

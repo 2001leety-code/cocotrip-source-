@@ -136,6 +136,7 @@ describe('실제 노출 차터 카드 문의 연결', () => {
 
   it('부산 중심 복합 일정은 서울 장소가 함께 있어도 부산 정본 견적을 연다', () => {
     const plan: PlanDocument = {
+      input: { regions: ['Busan'] },
       itinerary: {
         days: [{
           day: 1,
@@ -154,6 +155,10 @@ describe('실제 노출 차터 카드 문의 연결', () => {
     expect(modal.getAttribute('data-tour-key')).toBe('busan-day');
     expect(modal.getAttribute('data-price')).toBe('450000');
     expect(modal.getAttribute('data-hours')).toBe('10');
+    cleanup();
+    // 어느 지역 여행인지 모르면 하루에 두 도시 투어가 걸린 일정이라 값을 내지 않는다.
+    render(<CharterInlineAd region="busan" planId="plan-busan-mixed" plan={{ itinerary: plan.itinerary }} />);
+    expect(screen.queryByRole('button', { name: '이 일정으로 견적 문의' })).toBeNull();
   });
 
   it('legacy area만 있는 플랜도 prop보다 플랜 원본을 우선해 서버와 같은 견적을 연다', () => {
@@ -216,6 +221,17 @@ describe('전체 차터 배너 문의 연결', () => {
     expect(box.textContent).not.toContain('₩');
     expect(screen.queryByRole('button')).toBeNull();
     expect([...box.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/charter?from=planDetail&service=day_tour&pax=2']);
+  });
+  it('하루에 값이 다른 투어 둘이 걸리면 값 없이 예약 화면으로 보내고, 다른 날이면 전과 같다', () => {
+    const at = (...perDay: string[][]) => {
+      const days = perDay.map((stops, i) => ({ day: i + 1, theme: 't', stops: stops.map((name) => ({ name })) }));
+      return render(<CharterBanner days={days} plan={{ input: { regions: ['Seoul'], adults: 2 }, itinerary: { days } } as PlanDocument} />).container;
+    };
+    const mixed = at(['N서울타워', '임진각']);
+    expect(mixed.textContent).not.toContain('₩');
+    expect([...mixed.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/charter?from=planDetail&service=day_tour&pax=2']);
+    cleanup();
+    expect(at(['N서울타워'], ['임진각']).textContent).toContain('350,000');
   });
   it('스타리아 1대 값은 7명까지만 보인다', () => {
     expect(banner('Busan', '해운대', 7).textContent).toContain('₩450,000');

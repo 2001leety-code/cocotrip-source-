@@ -129,6 +129,10 @@ export interface CharterCTAUrlOptions {
   detectedTourType?: string | null;
   /** pricing.hours from detectCharterRecommendation */
   pricingHours?: number;
+  /** The day fits no single card (split bundle, or two tours in one day): the guest picks, nothing is preselected. */
+  chooseCard?: boolean;
+  /** Guest count when one Staria is too small, so the wizard opens with the Sprinter price. */
+  largeParty?: number;
   /** Flag override for testing */
   featureEnabled?: boolean;
 }
@@ -150,7 +154,7 @@ export interface CharterCTAUrlResult {
  *             -> falls back to no destinationKey (prevents wrong-region quote)
  */
 export function buildCharterCTAUrl(opts: CharterCTAUrlOptions): CharterCTAUrlResult {
-  const { day, planInput, detectedTourType, pricingHours, featureEnabled } = opts;
+  const { day, planInput, detectedTourType, pricingHours, chooseCard, largeParty, featureEnabled } = opts;
 
   const enabled = featureEnabled !== undefined ? featureEnabled : isRealRoutePrefillEnabled();
 
@@ -162,9 +166,10 @@ export function buildCharterCTAUrl(opts: CharterCTAUrlOptions): CharterCTAUrlRes
       origin: originForDestination(detectedTourType),
       service: 'day_tour',
     });
-    const card = oneCard(detectedTourType);
+    const card = chooseCard ? undefined : oneCard(detectedTourType);
     if (card) qs.set('destinationKey', card);
     if (pricingHours != null) qs.set('hours', String(pricingHours));
+    if (largeParty) qs.set('pax', String(largeParty));
     return { url: `/charter?${qs.toString()}`, isRealRoute: false, destinationKey: card };
   }
 
@@ -172,9 +177,9 @@ export function buildCharterCTAUrl(opts: CharterCTAUrlOptions): CharterCTAUrlRes
   const region = extractDayRegion(day, planInput);
   const mappedKey = regionToDestinationKey(region);
   // Fallback chain: mapped region key -> detectedTourType -> undefined (no destinationKey)
-  const destinationKey = oneCard(mappedKey || detectedTourType);
+  const destinationKey = chooseCard ? undefined : oneCard(mappedKey || detectedTourType);
 
-  const pax = planInput?.adults || planInput?.pax;
+  const pax = largeParty || planInput?.adults || planInput?.pax;
 
   const qs = new URLSearchParams({
     from: 'planDetail',

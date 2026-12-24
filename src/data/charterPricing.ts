@@ -255,8 +255,9 @@ export function charterTourKeysForRegion(region: string | undefined): string[] |
   return regionKey ? CHARTER_TOUR_KEYS_BY_REGION[regionKey] || null : null;
 }
 
+/** day = 몇째 날(없으면 모두 같은 날). 하루에 투어가 둘 넘게 걸리면 값이 하나가 아니라 pricing 이 null 이다 — 서버(inquiry-quote.js)와 같은 규칙. */
 export function detectCharterRecommendation(
-  places: { name: string; nameEn?: string }[],
+  places: { name: string; nameEn?: string; day?: number }[],
   options: { allowedTourKeys?: string[]; preferHighestPrice?: boolean } = {},
 ): {
   recommended: boolean;
@@ -264,10 +265,11 @@ export function detectCharterRecommendation(
   pricing: typeof DAILY_TOUR_PRICES[string] | null;
   reason: string;
 } {
-  const allText = places
-    .map((p) => `${p.name} ${p.nameEn || ''}`)
-    .join(' ')
-    .toLowerCase();
+  const textByDay = new Map<number, string>();
+  for (const { name, nameEn = '', day = 0 } of places) {
+    textByDay.set(day, `${textByDay.get(day) || ''} ${name} ${nameEn}`.toLowerCase());
+  }
+  const dayTexts = [...textByDay.values()];
 
   const allowed = Array.isArray(options.allowedTourKeys)
     ? new Set(options.allowedTourKeys)
@@ -278,14 +280,16 @@ export function detectCharterRecommendation(
     candidates.sort((a, b) => b.rank - a.rank);
   }
 
+  const found = (keywords: string[], text: string) => keywords.some((kw) => text.includes(kw.toLowerCase()));
+  const severalInOneDay = dayTexts.some((text) => candidates.filter(({ keywords }) => found(keywords, text)).length > 1);
+
   for (const { key, keywords, pricing } of candidates) {
-    const matched = keywords.some((kw) => allText.includes(kw.toLowerCase()));
-    if (matched) {
+    if (dayTexts.some((text) => found(keywords, text))) {
       const isSeoulOnly = key === 'seoul-city';
       return {
         recommended: true,
         tourType: key,
-        pricing,
+        pricing: severalInOneDay ? null : pricing,
         reason: isSeoulOnly
           ? '짐이 많거나 이동이 불편한 경우 전세차량을 추천합니다.'
           : '이 코스는 대중교통으로 이동이 불편합니다. 전세차량을 강력 추천합니다.',

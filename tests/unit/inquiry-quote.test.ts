@@ -70,12 +70,10 @@ describe('PlanDetail charter inquiry server quote SSOT', () => {
     // Since 2026-12-07 seoul-city (₩350,000) is above seoul-suburb (₩343,200); the rule is price, not tour breadth.
     const prices = loadInquiryPricingSpec().daily_tour_prices as Record<string, { priceKRW: number }>;
     const highestOf = (keys: string[]) => keys.reduce((a, b) => (prices[b].priceKRW > prices[a].priceKRW ? b : a));
-    expect(detectPlanTourKey({
-      input: { regions: ['Seoul'] },
-      itinerary: {
-        days: [{ stops: [{ name_en: 'Gyeongbokgung Palace' }, { name_en: 'Nami Island' }] }],
-      },
-    })).toBe(highestOf(['seoul-city', 'seoul-suburb']));
+    const plan = (...days: string[][]) => ({ input: { regions: ['Seoul'] }, itinerary: { days: days.map((stops) => ({ stops: stops.map((name_en) => ({ name_en })) })) } });
+    expect(detectPlanTourKey(plan(['Gyeongbokgung Palace'], ['Nami Island']))).toBe(highestOf(['seoul-city', 'seoul-suburb']));
+    // Both on one day: neither card's price is the price of that day (2026-12-24), so there is no quote.
+    expect(detectPlanTourKey(plan(['Gyeongbokgung Palace', 'Nami Island']))).toBeNull();
   });
 
   it('derives date, pax and bounded itinerary context only from the plan', () => {

@@ -148,6 +148,28 @@ describe('일정 화면: 값이 하나가 아니면 값을 보이지 않고 예�
     }
   });
 
+  it('하루에 투어 둘이 걸리면 화면도 서버도 값을 내지 않고, 예약 화면은 카드를 미리 고르지 않는다', () => {
+    const allowedTourKeys = charterTourKeysForRegion('Seoul')!;
+    const names = ['N서울타워', '임진각'];
+    expect(detectCharterRecommendation(names.map((name) => ({ name })), { preferHighestPrice: true, allowedTourKeys })).toMatchObject({ recommended: true, pricing: null });
+    expect(resolvePlanInquiryQuote(plan('Seoul', ...names))).toMatchObject({ ok: false });
+    const twoDays = { input: { regions: ['Seoul'] }, itinerary: { days: names.map((name_ko) => ({ stops: [{ name_ko }] })) } };
+    expect(detectCharterRecommendation(names.map((name, day) => ({ name, day })), { preferHighestPrice: true, allowedTourKeys }).pricing!.priceKRW).toBe(350_000);
+    expect(resolvePlanInquiryQuote(twoDays)).toMatchObject({ ok: true, tourKey: 'seoul-city', amountKRW: 350_000 });
+    for (const featureEnabled of [true, false]) {
+      const cta = buildCharterCTAUrl({ day: { day: 1 }, planInput: { area: 'Seoul' }, detectedTourType: 'seoul-city', chooseCard: true, largeParty: 8, featureEnabled });
+      expect(cta.destinationKey).toBeUndefined();
+      expect(cta.url).not.toContain('destinationKey');
+      expect(cta.url).toMatch(/[?&]pax=8(&|$)/);
+    }
+  });
+
+  it('8명부터는 전에 열어 둔 문의 창에서 와도 스타리아 한 대 값을 적지 않는다', () => {
+    const quote = (input: object) => { const p = plan('Seoul', 'N서울타워'); return resolvePlanInquiryQuote({ ...p, input: { ...p.input, ...input } }); };
+    for (const input of [{}, { adults: 7 }, { pax: 7 }, { adults: 5, children: 2 }]) expect(quote(input), JSON.stringify(input)).toMatchObject({ ok: true, amountKRW: 350_000 });
+    for (const input of [{ adults: 8 }, { pax: 8 }, { adults: 6, children: 2 }]) expect(quote(input), JSON.stringify(input)).toEqual({ ok: false, code: 'PARTY_NEEDS_SPRINTER' });
+  });
+
   it('값이 하나인 곳은 전과 같다', () => {
     for (const [region, stop, key] of [['Seoul', 'N서울타워', 'seoul-city'], ['Seoul', '남이섬', 'seoul-suburb'], ['Seoul', '임진각', 'dmz'], ['Busan', '해운대', 'busan-day']]) {
       const found = detectCharterRecommendation([{ name: stop }], { preferHighestPrice: true, allowedTourKeys: charterTourKeysForRegion(region)! });

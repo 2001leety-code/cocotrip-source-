@@ -55,6 +55,8 @@ export function CharterCTA({ day, plan }: CharterCTAProps) {
     planInput: plan?.input as { area?: string; adults?: number; pax?: number } | undefined,
     detectedTourType: detection.tourType,
     pricingHours: pricing?.hours,
+    chooseCard: detection.recommended && !pricing,
+    largeParty: planPax(plan?.input) > STARIA_GUEST_CAP ? planPax(plan?.input) : undefined,
   });
 
   // PR-C3: pax from plan.input (adults || pax)
