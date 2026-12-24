@@ -9,7 +9,8 @@ import { readFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { CHARTER_MAP, resolveKrwAmount } from './resolve-line-item.js';
-import { STARIA_GUEST_CAP, planPax } from '../../src/lib/passengerCap.js';
+import { STARIA_GUEST_CAP } from '../../src/lib/passengerCap.js';
+import { planPax } from '../../src/lib/planPax.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PRODUCT_TYPE_BY_TOUR_KEY = Object.fromEntries(

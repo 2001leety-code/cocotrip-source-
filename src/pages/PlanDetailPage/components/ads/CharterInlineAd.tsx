@@ -7,7 +7,8 @@ import { InlineBookingCard, type InlineBookingOption } from './InlineBookingCard
 import { CharterInquireModal } from './CharterInquireModal';
 import { useAuth } from '@/hooks/useAuth';
 import { useLanguage } from '@/hooks/useLanguage';
-import { charterTourKeysForRegion, DAILY_TOUR_PRICES, detectCharterRecommendation, tourCardsForPlanKey } from '@/data/charterPricing';
+import { DAILY_TOUR_PRICES } from '@/data/charterPricing';
+import { charterTourKeysForRegion, detectCharterRecommendation, tourCardsForPlanKey } from '@/data/planTourMatch';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
 import { STARIA_GUEST_CAP } from '@/lib/passengerCap.js';
 import type { PlanDay, PlanDocument } from '../../types';

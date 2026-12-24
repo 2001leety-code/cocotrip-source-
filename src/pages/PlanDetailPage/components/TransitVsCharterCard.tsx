@@ -13,7 +13,7 @@ import {
   isTransitVsCharterEnabled,
 } from '../lib/transitVsCharter';
 import type { PlanDay, PlanStop } from '../types';
-import { detectCharterRecommendation } from '@/data/charterPricing';
+import { detectCharterRecommendation } from '@/data/planTourMatch';
 import { getPlanDetailDict } from '../types';
 
 interface TransitVsCharterCardProps {

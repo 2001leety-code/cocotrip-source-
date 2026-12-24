@@ -8,17 +8,6 @@ export const GUEST_CAP = Object.freeze({ staria: 6, staria_9: 7, sprinter: 15 })
 /** Most guests one Staria takes, whichever seat layout. A larger party needs the Sprinter. */
 export const STARIA_GUEST_CAP = GUEST_CAP.staria_9;
 
-/**
- * Guests in an AI plan: pax, or adults plus children, or 2 when the plan does not say.
- * The plan page and the inquiry API both count with this, so a party of 8 is over the Staria cap on both.
- * @param {Record<string, unknown>|null|undefined} input
- * @returns {number}
- */
-export function planPax(input) {
-  const count = (value) => { const n = Math.floor(Number(value)); return n > 0 ? n : 0; };
-  return count(input?.pax) || (count(input?.adults) && count(input?.adults) + count(input?.children)) || 2;
-}
-
 /** Error code of the order APIs when a new order has more guests than its vehicle takes. */
 export const OVER_CAPACITY_CODE = 'PASSENGERS_OVER_CAPACITY';
 

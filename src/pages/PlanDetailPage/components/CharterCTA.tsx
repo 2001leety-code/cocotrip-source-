@@ -1,12 +1,12 @@
 // Charter CTA card -- shown on days with complex transit (3+ subway/bus, or downgraded routes).
-// Reuses detectCharterRecommendation from charterPricing.ts (no duplicate logic).
+// Reuses detectCharterRecommendation from planTourMatch.ts (no duplicate logic).
 // PR-C2 (2026-06-01): when VITE_FEATURE_CHARTER_CTA_REALROUTE=true,
 //   prefills destinationKey from the day's actual region/city (not hardcoded Seoul).
 //   Flag OFF (unset) -> current hardcoded URL byte-identical.
 // PR-C3 (2026-06-01): TransitVsCharterCard 비교 카드 (flag: VITE_FEATURE_TRANSIT_VS_CHARTER).
 import { Car, Footprints, Timer, DoorOpen, Sparkles } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
-import { detectCharterRecommendation } from '@/data/charterPricing';
+import { detectCharterRecommendation } from '@/data/planTourMatch';
 import { STARIA_GUEST_CAP } from '@/lib/passengerCap.js';
 import { planPax } from '@/lib/planArrivalTime';
 import { formatKRW } from '../constants';

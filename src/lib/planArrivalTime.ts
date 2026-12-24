@@ -37,4 +37,4 @@ export function planArrivalDate(input: Record<string, unknown> | null | undefine
 }
 
 /** 플랜의 전체 인원. pax 는 아이까지 센 합계다 — 없을 때만 어른 + 아이. 못 읽으면 2명. */
-export { planPax } from './passengerCap.js';
+export { planPax } from './planPax.js';

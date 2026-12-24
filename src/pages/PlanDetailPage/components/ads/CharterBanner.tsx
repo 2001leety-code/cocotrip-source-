@@ -11,7 +11,7 @@
 // the context to quote without having to ask back.
 import { useState } from 'react';
 import { Car } from 'lucide-react';
-import { charterTourKeysForRegion, detectCharterRecommendation } from '@/data/charterPricing';
+import { charterTourKeysForRegion, detectCharterRecommendation } from '@/data/planTourMatch';
 import { useLanguage } from '@/hooks/useLanguage';
 import { STARIA_GUEST_CAP } from '@/lib/passengerCap.js';
 import { planPax } from '@/lib/planArrivalTime';
