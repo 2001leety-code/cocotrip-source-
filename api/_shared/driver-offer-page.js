@@ -115,7 +115,7 @@ h1,.lead,.note,.scene,.brand,.wait{position:relative;z-index:3}
 'use strict';
 var view=document.getElementById('view'),busy=false,timer=0,last=null,turn=0,leftText=null,typed='';
 var road=null; // 달리는 길 그림. 손님 정보와 상관없는 꾸밈이다
-var closeAt=0,okAt=0,wonAt=0,scrolled=0,moved=0,slow=0,soon=false,STALE=600000,KEEP=30*86400000;
+var closeAt=0,okAt=0,wonAt=0,scrolled=0,moved=0,soon=false,STALE=600000,KEEP=30*86400000;
 // 본인 휴대폰 번호. 한 번 맞으면 이 폰에 이름과 함께 적어 두고, 같은 기사님 링크에서만 저절로 채운다(다른 분의 링크에는 채우지 않는다). 30일 동안 안 쓰면 지운다.
 function myPhone(name,value){
   try{
@@ -339,10 +339,8 @@ function send(what,quiet){
     // 손님 정보(details)는 guest 로 물은 답에만 있다. 답은 물어본 뒤의 일을 모르므로, 묻고 나서 화면을 덮었다 열었거나 5초 넘게 걸린 답은 버리고 다시 묻는다.
     // 보던 화면은 느린 확인만으로 가리지 않는다(운행 중에 주소가 사라지지 않게).
     // due = 마지막으로 확인된 때에서 10분. 그 앞에 물은 답이 그 뒤에 오면, 이미 가려진 화면에서도 버리고 다시 묻는다.
-    // slow = 5초 넘게 걸린 답이 이어진 수. 통신이 늘 느린 곳에서는 영영 못 보게 되므로 네 번째부터는 15초(요청 한도)까지 받는다. 빠른 답이 오면 다시 5초.
-    var due=Math.max(okAt,wonAt)+STALE,age=Date.now()-asked,most=shown?20000:slow>2?15000:5000;
-    if(r.details)slow=age>5000?slow+1:0;
-    if(r.state==='accepted'&&(!r.details||stay!==moved||document.hidden||age>most||asked<due&&Date.now()>=due)){
+    var due=Math.max(okAt,wonAt)+STALE;
+    if(r.state==='accepted'&&(!r.details||stay!==moved||document.hidden||Date.now()-asked>(shown?20000:5000)||asked<due&&Date.now()>=due)){
       if(shown)cover();else if(!quiet||!last||last.state!=='covered'){render({state:'covered',just:just||!!last&&last.just,driverName:r.driverName});if(just)view.firstChild.focus();}
       if(document.hidden)again();else ask();
       return;
@@ -367,7 +365,7 @@ function send(what,quiet){
   })
   .then(function(){clearTimeout(limit);});
 }
-window.addEventListener('hashchange',function(){token=read();memory='';last=null;okAt=wonAt=0;busy=false;typed='';turn++;stopRoad();put('불러오는 중이에요');send('view');}); // 앞 배차의 손님 정보를 먼저 지운다
+window.addEventListener('hashchange',function(){token=read();memory='';last=null;okAt=wonAt=scrolled=0;busy=false;typed='';turn++;stopRoad();put('불러오는 중이에요');send('view');}); // 앞 배차의 손님 정보를 먼저 지우고, 10분도 보던 자리도 새로 센다
 document.addEventListener('visibilitychange',resume);
 window.addEventListener('online',ask);
 window.addEventListener('pageshow',function(e){if(e.persisted)resume();});
