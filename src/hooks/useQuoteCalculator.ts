@@ -419,8 +419,8 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
   const estimatedMealsKRW = showMeals ? pax * mealPerMeal * mealsCount * days : 0;
 
   let estimatedAttractionsKRW = 0;
-  if (showAttractions && state.destinationKey && DAILY_TOUR_PRICES[state.destinationKey]) {
-    const spots = DAILY_TOUR_PRICES[state.destinationKey].spots ?? [];
+  if (showAttractions && tourCard) {
+    const spots = DAILY_TOUR_PRICES[tourCard].spots ?? [];
     for (const spot of spots) {
       // 투어 화면과 같은 사실표.
       const fee = placeFeeKrw(spot);

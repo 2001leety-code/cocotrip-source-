@@ -111,6 +111,20 @@ describe('주소로 적은 먼 곳 = 카드', () => {
   });
 });
 
+describe('자리로 정한다', () => {
+  it('같은 알펜시아는 이름이나 주소에 어느 도시가 읽히든 용평 카드다', () => {
+    for (const destinationCustomMatched of ['PYEONGCHANG', 'GANGNEUNG', 'SOKCHO', undefined]) {
+      const state = trip({ destinationCustom: 'Alpensia', destName: 'Alpensia', destinationKey: destinationCustomMatched, destinationCustomMatched, destLat: 37.6573, destLng: 128.673 });
+      expect(dayTourCardKey(state)).toBe('yongpyong-day');
+      expect(resolveProductType(state).priceKRW).toBe(520_000);
+    }
+  });
+
+  it('입장료 어림도 카드와 같은 기준이다', () => {
+    for (const [card, place] of PLACES) expect(shown(trip(place))!.estimatedAttractionsKRW, card).toBe(shown(trip({ destinationKey: card }))!.estimatedAttractionsKRW);
+  });
+});
+
 describe('바뀌지 않는 것', () => {
   it.each([
     ['서울의 속초식당', typed('속초식당', '서울 중구 명동길 1', 37.5636, 126.985)],

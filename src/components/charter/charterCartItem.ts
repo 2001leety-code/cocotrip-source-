@@ -62,7 +62,8 @@ export function buildCharterCartItem(state: WizardState, resolved: ResolvedPayme
       : 1);
   // 2026-12-17: id 에는 출발지 코드만(코드 없으면 빈 값) — 직접 입력 주소 원문은 id 에 넣지 않음.
   const origin = state.origin || '';
-  const dest = state.destinationKey || dayTourCardKey(state) || state.destinationCustom || '';
+  // 주소로 적은 먼 곳도 카드 키로 적는다 — 카드로 담고 주소로 또 담아 같은 투어를 두 번 내지 않게.
+  const dest = dayTourCardKey(state) || state.destinationKey || state.destinationCustom || '';
   //   id·originKey·destKey 는 그대로(주소를 키에 넣지 않음).
   const place = charterPickupPlace(state);
   const routeLabel = place && dest ? `${place} → ${dest}` : (place || dest || resolved.productType);

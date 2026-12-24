@@ -8,13 +8,13 @@ import type { WizardState } from './types';
 
 type Circle = readonly [lat: number, lng: number, km: number];
 
-/** 주소에서 알아낸 도시(거리표 키)가 이 원 안에 있으면 그 도시의 카드. 시 끝의 마을까지 들어오게 넉넉하다. */
+/** 아래 카드 원 밖이어도, 주소에서 알아낸 도시(거리표 키)이고 이 원 안이면 그 도시의 카드. 시 끝의 마을까지 들어오게 넉넉하다. */
 const CITY: Record<string, { card: string; area: Circle }> = {
   SOKCHO: { card: 'sokcho-day', area: [38.17, 128.56, 20] },
   GANGNEUNG: { card: 'gangneung-day', area: [37.75, 128.88, 30] },
   GYEONGJU: { card: 'gyeongju-day', area: [35.85, 129.25, 30] },
 };
-/** 거리표에 없거나 도시 이름이 다르게 읽힌 곳은 카드에 적힌 곳들을 감싸는 원으로만 본다. 원끼리 겹치지 않는다(시험이 잠금). */
+/** 카드에 적힌 곳들을 감싸는 원. 원끼리 겹치지 않는다(시험이 잠금). */
 export const FAR_TOUR_AREAS: Record<string, readonly Circle[]> = {
   'danyang-day': [[36.97, 128.39, 15]],
   'yongpyong-day': [[37.665, 128.7, 8], [37.731, 128.589, 4]], // 용평·알펜시아·대관령 목장, 월정사
@@ -39,7 +39,8 @@ export function dayTourCardKey(state: WizardState): string | null {
   if (!to || !state.origin) return null;
   const from = point(state.originLat, state.originLng);
   if (state.origin === 'CUSTOM' ? !from || !within(from, SEOUL) : !DAY_TOUR_ORIGINS['sokcho-day'].includes(state.origin)) return null;
+  // 자리가 먼저다: 원끼리 겹치지 않아, 같은 리조트는 이름이 어떻게 적혔든 늘 같은 카드다. 도시 이름은 원 밖의 끝 마을에만 쓴다.
+  const card = Object.keys(FAR_TOUR_AREAS).find((key) => FAR_TOUR_AREAS[key].some((area) => within(to, area)));
   const city = CITY[state.destinationCustomMatched || ''];
-  if (city && within(to, city.area)) return city.card;
-  return Object.keys(FAR_TOUR_AREAS).find((card) => FAR_TOUR_AREAS[card].some((area) => within(to, area))) || null;
+  return card || (city && within(to, city.area) ? city.card : null);
 }

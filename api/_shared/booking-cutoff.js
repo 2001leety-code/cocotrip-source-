@@ -122,6 +122,15 @@ export function isPastCutoff(tourDate, pickupTime, productType, durationDays, no
   return current.getTime() > cutoff.getTime();
 }
 
+const CLOSED_TEXT = {
+  ko: '예약 마감 시간이 지났습니다. 결제되지 않았습니다. 장바구니에서 빼 주세요. 빠른 예약은 챗 상담을 이용해주세요.',
+  en: 'Booking is closed for this item. You have not been charged. Please remove it from your cart. For urgent bookings, please contact us via chat.',
+  ja: 'この商品は予約締切時間を過ぎました。お支払いは行われていません。カートから外してください。お急ぎの方はチャットでご相談ください。',
+  zh: '该项目预订已截止。您尚未被扣款。请将其从购物车中移除。如需紧急预订，请使用聊天咨询。',
+};
+/** 장바구니에서 마감이 지난 줄을 알리는 말. */
+export const cartClosedText = (language) => CLOSED_TEXT[String(language || '').slice(0, 2).toLowerCase()] || CLOSED_TEXT.en;
+
 /**
  * 출발까지 남은 시간 (시간 단위, 양수). 마감 안내용.
  * @returns {number} 시간 (소수점 포함). 음수면 출발 지남.

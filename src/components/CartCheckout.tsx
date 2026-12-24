@@ -212,6 +212,11 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
         const blocked = typeof json.itemIndex === 'number' ? items[json.itemIndex] : undefined;
         setError(blocked ? `${bookingRoute(blocked.displayName, language)} — ${msg}` : msg);
         setStatus('error');
+      } else if (json.code === 'BOOKING_CLOSED') {
+        // 담아 둔 뒤 예약 마감이 지난 줄 — 서버가 손님 말로 준 글 앞에 그 상품 이름을 붙인다.
+        const late = typeof json.itemIndex === 'number' ? items[json.itemIndex] : undefined;
+        setError(late ? `${bookingRoute(late.displayName, language)} — ${json.error}` : json.error);
+        setStatus('error');
       } else if (json.code === OVER_CAPACITY_CODE) {
         const over = typeof json.itemIndex === 'number' ? items[json.itemIndex] : undefined;
         const msg = overCapacityText(lng);
