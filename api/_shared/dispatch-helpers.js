@@ -21,6 +21,7 @@ import { isPreviewSuppressed, operatorSuppressedReceipt } from './preview-notifi
 import { initAdminDb } from './firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { computeExpiryDate } from './dispatch-sweep.js';
+import { recordDispatchSent } from './dispatch-wipe.js';
 import { bookingPickupTime } from './pickup-time.js';
 import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoForDriverOffer, memoWithoutPickup } from './booking-details.js';
 import { bookingGuestName } from './booking-contact.js';
@@ -48,7 +49,8 @@ export function acceptedBookingLines(booking) {
   const meeting = isMeetingPointBooking(booking);
   const van = concertVanDriverLines(booking); // 공연 전용 밴의 장소 줄은 부르는 쪽이 따로 붙인다
   // 텔레그램 글은 4096자까지다. 요청 글이 아주 길면 수락 글이 아예 안 나가 연락처까지 못 받으므로 뒤를 줄인다(연락처·장소 조각은 요청 글보다 앞에 있다).
-  const fullMemo = String((meeting ? memoWithoutPickup(booking.memo) : booking.memo) || '');
+  const fullMemo = String((meeting ? memoWithoutPickup(booking.memo) : booking.memo) || '')
+    .replace(/(^| \| )(Slot: [^|]*?) \([+-]₩[\d,]+\)(?= \| |$)/g, '$1$2'); // 예약 창이 적는 시간대 추가 요금은 손님이 낸 금액의 일부다
   const memo = fullMemo.length > 2500 ? `${Array.from(fullMemo).slice(0, 2500).join('')}… (글이 길어 줄였습니다. 나머지는 운영자에게 확인해 주세요)` : fullMemo;
   // 봇 빠른 등록 예약은 연락처·숙소·항공편이 메모가 아니라 제 칸에 있다. 메모에 이미 적힌 값은 두 번 적지 않는다.
   const extra = (label, value) => {
@@ -168,9 +170,8 @@ export async function sendDispatchToDriver(opts) {
   }
 
   // 2. dispatch_messages 로그
-  const msgKey = `${orderID}_${driverChatId}`;
   const sentAt = new Date();
-  await db.collection('dispatch_messages').doc(msgKey).set({
+  await recordDispatchSent(db, { orderID, driverChatId, record: {
     orderID,
     driverChatId: Number(driverChatId),
     driverName: driver.name || '',
@@ -179,7 +180,7 @@ export async function sendDispatchToDriver(opts) {
     telegramMessageId: sent.result?.message_id || null,
     sentAt: FieldValue.serverTimestamp(),
     expiresAt: computeExpiryDate(sentAt),
-  });
+  } });
 
   return { ok: true, messageId: sent.result?.message_id || null };
 }
