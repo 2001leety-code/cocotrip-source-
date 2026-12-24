@@ -35,6 +35,7 @@
  * so the browser-side builder lives in src/pages/PlannerPage/lib/plannerIntent.ts
  * and `tests/unit/planner-intent-v1-parity.test.ts` keeps the pair honest.
  */
+import { dishesForDiet, foodStylesForDiet, safetyDietName, splitDiets } from './diet-dishes.js';
 import { sanitizeMustVisitPlaces } from './mustVisitPlaces.js';
 
 export const PLANNER_INTENT_VERSION = 1;
@@ -268,8 +269,8 @@ function readDietaryRestrictions(v1) {
   const out = [];
   for (const el of legacyAllergies) {
     if (typeof el !== 'string') continue;
-    const t = el.trim();
-    if (DIETARY_RESTRICTION_VALUES.includes(t) && !out.includes(t)) out.push(t);
+    const t = safetyDietName(el); // 'vegan' 소문자도 미리보기와 같게 읽는다
+    if (t && !out.includes(t)) out.push(t);
   }
   return out.slice(0, INTENT_LIMITS.dietaryRestrictions);
 }
@@ -422,6 +423,13 @@ export function normalizePlannerIntentV1(body, legacyShaped = null) {
 
     revision: v1.revision !== undefined ? readExplicitRevision(v1.revision) : legacyRevision(ls),
   };
+
+  // What the traveller cannot eat never reaches a prompt, whichever field an old page or link sent it in (2026-12-23).
+  const diets = [...intent.foodStyles, ...intent.dietaryRestrictions];
+  intent.foodStyles = foodStylesForDiet(intent.foodStyles, diets);
+  intent.bucketDishes = dishesForDiet(intent.bucketDishes, diets);
+  // A diet that only sat among the food styles is stated in its own field too (same union, so the prepay fingerprint is unchanged).
+  intent.dietaryRestrictions = splitDiets(intent.foodStyles, intent.dietaryRestrictions).dietaryRestrictions;
 
   // Bookends must be cities the traveller actually picked — a bookend naming a
   // city that isn't in cityKeys would silently reorder somebody else's trip.

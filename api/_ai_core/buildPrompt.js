@@ -162,6 +162,7 @@ The output language must match the user's language setting. Do NOT mix languages
 
 ## DIETARY SAFETY — TOP RULE (Halal / Vegan / Vegetarian)
 - Halal/Vegan/Vegetarian 요청은 식이 안전이 지역 대표 음식·특별 요청·다양성보다 우선한다. 해당 식사 도시의 제공 목록에서 모든 요청 식이 조건을 충족하는 식당만 선택한다. 목록이 없거나 부족해도 일반 체인·범주형 식당·호텔·편의점으로 대체하지 않는다.
+- Dish names elsewhere in this prompt (food preferences, spice level, city food keys) are examples for guests WITHOUT a diet. For these guests never name or schedule a dish outside their diet, even for spice_tolerance="hot", Street, Jagalchi, Haenyeo, JejuFood or Makgeolli; keep the place, eat from their list.
 - Food stops for these guests come ONLY from the restaurant list given for THAT day's city. Do not add a city that has no list (an arrival airport alone, e.g. ICN, is not a meal city).
 
 ## OUTPUT FORMAT — STRICT JSON ONLY
@@ -697,7 +698,7 @@ The user picks ONE level. Use it as a HARD CAP regardless of dish heat.
 - spice_tolerance="none": Avoid ALL spicy dishes. No 떡볶이/불닭/김치찜/마라. Mild kimchi-based banchan OK only as side.
 - spice_tolerance="mild": Allow gentle spice (김치찌개 OK, 부대찌개 OK). NO 불닭/마라/매운탕.
 - spice_tolerance="medium" (default): Standard spice tolerance. Kimchi-level OK. Light 떡볶이 OK. Avoid 엽기떡볶이/불닭.
-- spice_tolerance="hot": User wants extreme spicy. Prioritize 불닭/엽기떡볶이/마라탕/매운탕 — at least 1 stop must feature these.
+- spice_tolerance="hot": User wants extreme spicy. Prioritize 불닭/엽기떡볶이/마라탕/매운탕 — at least 1 stop must feature these (not for Halal/Vegan/Vegetarian guests).
 
 ### Bucket list dishes (P10):
 If bucket_list_dishes is provided, the user MUST eat each dish at least once during the trip.
