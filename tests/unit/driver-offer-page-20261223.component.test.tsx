@@ -400,6 +400,51 @@ it('다시 물은 답까지 늦어도 믿지 않는다. 수락을 누른 답도 
   expect(view().textContent).toContain('배차가 바뀌었어요');
 });
 
+it('답이 매번 5초 넘게 걸리면 몇 번째 답이든 보이지 않고, 통신이 좋은 곳에서 열라고 안내한다', async () => {
+  const asked = timed([ACCEPTED, 1], [ACCEPTED, 8_000]); // 24초에 물은 답은 30초에 다시 배차돼도 32초에 온다
+  start();
+  for (let i = 0; i < 60; i++) { await vi.advanceTimersByTimeAsync(1_000); expect(document.body.textContent).not.toContain('가짜호텔'); }
+  expect(asked.length).toBeGreaterThan(6);
+  expect(view().textContent).toContain('통신이 잘 되는 곳에서 다시 열거나');
+});
+
+it('같은 창에서 다른 배차 링크를 열면 앞 배차의 10분도 보던 자리도 이어지지 않고, 늦은 답은 똑같이 버린다', async () => {
+  const other = { ...ACCEPTED, details: { ...ACCEPTED.details, dropoff: '다른호텔 2층', phone: '+82 10-1111-1111', tel: '+821011111111' } };
+  const openB = (...waits: number[]) => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: { body: string }) => {
+      const { action } = JSON.parse(init.body);
+      asked.push(action);
+      if (action === 'guest') await new Promise((done) => { setTimeout(done, waits.length > 1 ? waits.shift() : waits[0]); });
+      return { json: async () => ({ ok: true, data: structuredClone(bare(other, action)) }) };
+    }));
+    history.replaceState(null, '', `#t=${'B'.repeat(43)}`); // location.hash 는 진짜 hashchange 도 늦게 따로 보내 두 번 열린다
+    window.dispatchEvent(new Event('hashchange'));
+    return () => asked.filter((action) => action === 'guest').length;
+  };
+  await open(ACCEPTED);
+  Object.defineProperty(window, 'scrollY', { value: 300, configurable: true });
+  hide(true); hide(false); // 앞 배차에서 300 만큼 내려 보던 자리가 남는다
+  await settle();
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
+  await vi.advanceTimersByTimeAsync(599_000);
+  let guests = openB(2_000); // 앞 배차의 10분을 1초 앞두고
+  await vi.advanceTimersByTimeAsync(2_010);
+  expect(view().textContent).toContain('다른호텔 2층');
+  expect(guests()).toBe(1); // 버리고 다시 묻지 않았다
+  expect(window.scrollTo).toHaveBeenLastCalledWith(0, 0);
+
+  timed([ACCEPTED, 1], [ACCEPTED, 8_000]);
+  start();
+  await vi.advanceTimersByTimeAsync(24_100); // 앞 배차에서 늦은 답이 세 번 이어진 뒤
+  guests = openB(8_000, 60_000);
+  await vi.advanceTimersByTimeAsync(8_010);
+  expect(document.body.textContent).not.toContain('다른호텔');
+  expect(document.body.textContent).not.toContain('가짜호텔');
+  history.replaceState(null, '', `#t=${'A'.repeat(43)}`);
+  delete (window as unknown as { scrollY?: number }).scrollY;
+});
+
 it('막 보인 손님 정보는 5초 뒤 한 번 더 확인하고, 보던 화면은 느린 확인 때문에 가려지지 않는다', async () => {
   const asked = timed([ACCEPTED, 1], [ACCEPTED, 1_000], [ACCEPTED, 9_000]);
   start();
