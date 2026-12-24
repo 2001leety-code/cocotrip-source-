@@ -46,6 +46,8 @@ import { throttledTelegramAlert } from './_shared/telegram-throttle.js';
 import { publicSiteOrigin } from './_shared/internal-base-url.js';
 import { customerServiceLabel } from './_shared/customer-labels.js';
 import { isConcertVanProduct } from './_shared/concert-van.js';
+import { checkCourseDate } from './_shared/course-season.js';
+import { loadPricingSpec } from './_shared/pricing.js';
 import { appendMemoChange } from './_shared/booking-memo-append.js';
 
 export const config = { runtime: 'nodejs' };
@@ -76,7 +78,7 @@ const REQUEST_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[
 // transferConfirmedSlot / 트랜잭션이 던지는 업무 거부 코드 → 409 (쓰기 0).
 const CONFLICT_CODES = new Set([
   'START_TIME_CHANGED',
-  'BOOKING_CHANGED', 'NEW_DATE_TOO_SOON', 'SLOT_BINDING_MISMATCH', 'DATE_UNAVAILABLE', 'SLOT_FULL',
+  'BOOKING_CHANGED', 'NEW_DATE_TOO_SOON', 'SLOT_BINDING_MISMATCH', 'DATE_UNAVAILABLE', 'DATE_CLOSED', 'SEASON_ENDED', 'BOOKING_CLOSED', 'SLOT_FULL',
   'SLOT_TOUR_NOT_FOUND', 'SLOT_NOT_IN_TOUR', 'SLOT_INACTIVE', 'SLOT_CAPACITY_UNSET', 'SLOT_PRICE_MODIFIER_INVALID',
 ]);
 
@@ -378,8 +380,17 @@ export default async function handler(req, res) {
     //   운영 달력에서 전체 마감한 날도 같다.
     //   여러 날 여행은 옮긴 뒤의 모든 날을 본다(마지막 날 inclusive, 며칠짜리인지는 주문 기록에 있다).
     extraDays = tripExtraDays((await db.collection('paypal_order_snapshots').doc(booking.orderID || bookingID).get()).data() || {});
-    if (isClosedDay(productType, newDate) || await hasBlockedDay(db, newDate, addDays(newDate, extraDays))) {
+    if (isClosedDay(productType, newDate)) {
+      return send(res, 409, _err('This tour does not run on that date. Please pick another day.', 'DATE_CLOSED'));
+    }
+    if (await hasBlockedDay(db, newDate, addDays(newDate, extraDays))) {
       return send(res, 409, _err('This tour does not run on that date. Please pick another day.', 'DATE_UNAVAILABLE'));
+    }
+
+    // 정해진 코스: 새로 예약할 수 없는 날(마지막 날 뒤·운영자가 닫거나 마감한 날)로는 옮길 수도 없다.
+    const courseDate = await checkCourseDate({ getDb: () => db, spec: loadPricingSpec(), productType, date: newDate });
+    if (!courseDate.ok) {
+      return send(res, courseDate.status === 503 ? 503 : 409, _err(courseDate.error, courseDate.code));
     }
 
     // 좌석 근거 분류 — SSOT = paypal_order_snapshots/{orderID}.slotBooking (차터·나이트투어는 null 저장).
@@ -453,11 +464,15 @@ export default async function handler(req, res) {
     };
     // 2026-12-23: 메모는 "읽은 메모 + 새 글"을 통째로 쓴다. 읽은 뒤 다른 요청이 메모를 바꿨으면 그 글이 지워지므로 멈추고 다시 읽게 한다.
     //   마지막 날도 읽은 값에서 옮긴 것이라 그 사이 바뀌었으면(기사님 링크를 만들며 적음) 멈춘다.
-    const verifyForDate = async (fresh, nowMs, tx) => (
-      !fresh || (fresh.tourEndDate || '') === (booking.tourEndDate || '')
-    ) && (
-      cleanChanges.memo === undefined || (fresh && (fresh.memo || '') === (booking.memo || ''))
-    ) && verifyBooking(fresh, nowMs, bindingState.kind === 'ok' ? null : newDate, tx, newDate);
+    const verifyForDate = async (fresh, nowMs, tx) => {
+      if (fresh && (fresh.tourEndDate || '') !== (booking.tourEndDate || '')) return false;
+      if (cleanChanges.memo !== undefined && !(fresh && (fresh.memo || '') === (booking.memo || ''))) return false;
+      if (!(await verifyBooking(fresh, nowMs, bindingState.kind === 'ok' ? null : newDate, tx, newDate))) return false;
+      // 위에서 본 뒤 저장하는 사이에 운영자가 그 날을 닫을 수 있다 — 저장하는 트랜잭션 안에서 한 번 더 읽는다.
+      const stillOpen = await checkCourseDate({ getDb: () => db, spec: loadPricingSpec(), productType, date: newDate, now: new Date(nowMs), tx });
+      if (!stillOpen.ok) throw Object.assign(new Error(stillOpen.error), { code: stillOpen.code });
+      return true;
+    };
 
     // 운영자가 이 시간대의 시작 시각을 바꿨으면 옮긴 날은 새 시각에 출발한다 → 24시간도, 손님에게 보이는 시각도 그 시각으로.
     //   손님이 그 새 시각을 보고 확인한 요청(acceptStartTime)일 때만 옮긴다 — 아니면 새 시각을 알려 주고 멈춘다(쓰기 0).

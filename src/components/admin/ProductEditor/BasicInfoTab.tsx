@@ -3,7 +3,7 @@ import type { Tour, TourTag, TourRegion, VehicleType, DriverLanguage, GuideType 
 import { I18nField, I18nTextarea } from './I18nField';
 
 const TAG_OPTIONS: TourTag[] = ['Popular', 'AI-Curated', 'Best Value', 'New', 'Multi-City', 'Night Tour', 'Nature', 'History'];
-const REGION_OPTIONS: TourRegion[] = ['Seoul', 'Busan', 'Jeju', 'Danyang', 'Ganghwa', 'DMZ', 'Chuncheon', 'Gyeongju', 'Incheon', 'Multi-City'];
+const REGION_OPTIONS: TourRegion[] = ['Seoul', 'Busan', 'Jeju', 'Danyang', 'Ganghwa', 'DMZ', 'Chuncheon', 'Gyeongju', 'Incheon', 'Sokcho', 'Suwon', 'Gapyeong', 'Multi-City'];
 const VEHICLE_OPTIONS: VehicleType[] = ['Staria', 'Sprinter', 'SprinterMid', 'Bus'];
 const DRIVER_LANG_OPTIONS: DriverLanguage[] = ['en', 'ja', 'zh'];
 const GUIDE_TYPE_OPTIONS: { value: GuideType; label: string }[] = [

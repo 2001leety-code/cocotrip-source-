@@ -328,14 +328,14 @@ describe('locale — 다른 언어로 폴백하지 않는다', () => {
 describe('사진 출처 파서 (KTO 파일명 규칙)', () => {
   // 아래 문자열 케이스는 public/ 의 실제 파일명 형식을 본뜬 것이다. 특정 파일의 존재에는 기대지 않고
   // (사진 교체·삭제로 깨지지 않게), 대신 지금 public/ 에 있는 Type*_ 파일 전부가 파싱되는지를 성질로 잠근다.
-  it('public/ 루트의 Type[1-4]_ 파일은 전부 KOGL 로 파싱된다(제목·크레딧·6자리 id)', () => {
+  it('public/ 루트의 Type[1-4]_ 파일은 전부 KOGL 로 파싱된다(제목·크레딧·사진번호)', () => {
     const typeFiles = readdirSync(PUBLIC_DIR).filter((f) => /^Type[1-4]_.*\.(?:jpe?g|png|webp)$/i.test(f));
     for (const f of typeFiles) {
       const c = parsePhotoCredit(`/${f}`);
       expect(c.provenance, f).toBe('kogl');
       expect(c.title, f).toBeTruthy();
       expect(c.credit, f).toBeTruthy();
-      expect(c.kto_id, f).toMatch(/^[A-Za-z0-9]{6}$/);
+      expect(c.kto_id, f).toMatch(/^([A-Za-z0-9]{6}|\d{7})$/);
     }
   });
 
