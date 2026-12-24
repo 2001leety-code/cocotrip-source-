@@ -2367,6 +2367,7 @@
     "receiptToll": "톨비 (약)",
     "receiptTotal": "합계 (부가세 포함)",
     "packageRowLabel": "패키지 요금 (톨비/주차 포함)",
+    "dayMinimumRowLabel": "하루 투어 최저 요금 (톨비/주차 포함)",
     "driverDispatchNote": "예약 후 출발 3일 전에 전담 기사가 배차됩니다",
     "paySubtotal": "선결제 소계",
     "separateBlock": "별도 (현장 또는 고객 부담)",

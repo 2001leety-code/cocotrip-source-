@@ -2367,6 +2367,7 @@
     "receiptToll": "通行料（概算）",
     "receiptTotal": "合計（税込）",
     "packageRowLabel": "パッケージ料金（通行料・駐車込み）",
+    "dayMinimumRowLabel": "日帰りツアー最低料金（通行料・駐車込み）",
     "driverDispatchNote": "予約後、出発3日前に専属ドライバーが配車されます",
     "paySubtotal": "事前決済小計",
     "separateBlock": "別途（現地またはお客様負担）",

@@ -2367,6 +2367,7 @@
     "receiptToll": "通行费（约）",
     "receiptTotal": "合计（含税）",
     "packageRowLabel": "套餐费（含通行费/停车）",
+    "dayMinimumRowLabel": "一日游最低费用（含通行费/停车）",
     "driverDispatchNote": "预订后将于出发前3天派遣专属司机",
     "paySubtotal": "预付小计",
     "separateBlock": "另付（现场或客户承担）",

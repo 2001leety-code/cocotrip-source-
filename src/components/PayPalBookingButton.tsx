@@ -11,7 +11,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { blockCouponForMissingEmail } from '@/lib/connectEmail';
 import { useGuestSignup } from '@/hooks/useGuestSignup';
 import { haptic } from '@/lib/haptic';
-import { TOUR_CARD_SET } from '../../api/_shared/day-tour-cards.js';
+import { ESTIMATE_SET, TOUR_CARD_SET } from '../../api/_shared/day-tour-cards.js';
 import { authFetch } from '@/lib/authFetch';
 import { formatPrice } from '@/lib/exchange-rate';
 import { discountV2Enabled } from '@/lib/discountFlags';
@@ -1082,6 +1082,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           //   backend 가 pricing.js SSOT range(30,000~10,000,000)로 sanity 검증 후 PayPal order 금액 확정.
           //   charter_custom_estimate 가 아니면 미전달(다른 상품 무영향).
           ...(productType === 'charter_custom_estimate' && customAmountKRW != null && customAmountKRW > 0 ? { customAmountKRW } : {}),
+          ...(productType === 'charter_custom_estimate' ? { estimateSet: ESTIMATE_SET } : {}), // 없으면 서버가 옛 값 화면으로 보고 새로고침을 안내한다
           // 2026-06-30 트립닷컴식 예약정보 — 약관동의 메타(컴플라이언스). SMS 본인인증 제거 운영자.
           //   additive 전달만 — createPaypalOrder 는 금액을 productType/날짜/쿠폰으로만 산정,
           //   이 값은 무시(알 수 없는 필드). 멱등성/금액/환율/락 로직 무관.
