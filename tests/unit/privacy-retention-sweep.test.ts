@@ -1747,6 +1747,36 @@ describe('배차 메모 (2026-12-24) — 스위치가 하나 더 있다', () => 
     }
   });
 
+  it.each([['메모를 지우려는 순간', 2], ['그 예약을 확인하는 사이', 1]])('메모 정리가 %s 운영자가 픽업 장소만 바꾸면, 뒤에 도는 예약 정리도 새 장소와 배차 기록을 남긴다', async (_name, nth) => {
+    const fake = makeDb({ bookings: { a: old({ pickupLocation: 'Old Hotel' }) }, dispatch_messages: { d1: { orderID: 'a', text: 'x' } } });
+    const db = during(fake, 'cs_tickets', () => Object.assign(fake.col('bookings').get('a')!, { pickupLocation: 'New Hotel' }), nth);
+    const result = await run(fake, ON, { db });
+    expect(result.counts[T]).toEqual({ due: 1, heldChanged: 1 });
+    expect(result.counts.bookings).toEqual({ heldChanged: 1 });
+    expect(fake.col('bookings').get('a')).toMatchObject({ pickupLocation: 'New Hotel', dispatchMemo: MEMO });
+    expect(fake.col('dispatch_messages').size).toBe(1);
+    // 다음 날은 둘 다 지운다
+    await run(fake, ON, { now: () => NOW + 86_400_000 });
+    expect(fake.col('bookings').get('a')).not.toHaveProperty('pickupLocation');
+    expect(memos(fake)).toEqual([]);
+    expect(fake.col('dispatch_messages').size).toBe(0);
+  });
+
+  it('지우기 직전에 결제 사본의 끝날이 뒤로 바뀌었거나 운영자가 메모를 비웠으면 다른 칸을 남긴다', async () => {
+    const booking = { status: 'CONFIRMED', tourDate: '2026-10-01', orderID: 'P9', pickupLocation: 'Old Hotel' };
+    for (const [extra, change] of [
+      [{}, (f: ReturnType<typeof makeDb>) => { f.col('paypal_order_snapshots').set('P9', { dateEnd: '2026-11-15' }); }],
+      [{ dispatchMemo: MEMO }, (f: ReturnType<typeof makeDb>) => { delete f.col('bookings').get('a')!.dispatchMemo; }],
+    ] as const) {
+      const fake = makeDb({ bookings: { a: { ...booking, ...extra } }, paypal_order_snapshots: { P9: { dateEnd: '2026-10-02' } } });
+      // 메모는 세기만(스위치 하나) → 첫 트랜잭션 = 예약 정리
+      const db = { ...fake.db, runTransaction: async (fn: (tx: any) => Promise<unknown>) => { change(fake); return fake.db.runTransaction(fn); } };
+      const result = await run(fake, DEL, { db });
+      expect(result.counts.bookings).toEqual({ due: 1, heldChanged: 1 });
+      expect(fake.col('bookings').get('a')).toMatchObject({ pickupLocation: 'Old Hotel' });
+    }
+  });
+
   it('메모 정리가 멈춘 사이 메모를 다시 보다가 날짜가 옮겨지면, 메모·픽업 장소·배차 기록을 모두 남긴다', async () => {
     const fake = makeDb({ bookings: { a: old({ pickupLocation: 'Old Hotel' }) }, dispatch_messages: { d1: { orderID: 'a', text: 'x' } } });
     let t = 0; let seen = 0;
@@ -1762,7 +1792,7 @@ describe('배차 메모 (2026-12-24) — 스위치가 하나 더 있다', () => 
     } };
     const result = await run(fake, ON, { db, clock: () => t });
     expect(result.counts[T]).toEqual({ due: 1, heldChanged: 1 });
-    expect(result.counts.bookings).toEqual({ due: 1, heldChanged: 1 });
+    expect(result.counts.bookings).toEqual({ heldChanged: 1 });
     expect(fake.col('bookings').get('a')).toMatchObject({ pickupLocation: 'New Hotel', dispatchMemo: MEMO });
     expect(fake.col('dispatch_messages').size).toBe(1);
   });

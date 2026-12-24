@@ -56,8 +56,8 @@ function makeRun({ db, nowMs, mode, clock }) {
     shares: {},
     /** 정산·변경 다툼이 열린 협력사 예약의 날짜 — 그 날 일정 메모도 남긴다. */
     heldMoodDates: new Set(),
-    /** 배차 메모를 이번 실행에서 다 본 예약 번호 — 다시 만나도 두 번 보거나 세지 않게. */
-    memoDone: new Set(),
+    /** 배차 메모를 이번 실행에서 본 예약 번호 → 결과. 다시 만나도 두 번 보거나 세지 않고, 예약 정리가 결과를 읽는다(applied = 우리가 지움, heldChanged = 방금 바뀐 예약). */
+    memoDone: new Map(),
     /** 배차 메모까지 지우는가(dispatchMemoDelete). 아니면 세기만. */
     eraseMemo: false,
     deadline: clock() + TIME_BUDGET_MS,
@@ -226,12 +226,12 @@ async function bookingEndYmd(run, id, d, read = plainRead) {
   return R.tripEndYmd(d.tourDate, [d.tourEndDate, snapshot]);
 }
 
-/** 다시 읽은 예약이 처음 읽은 것과 같은가. 우리가 방금 지운 배차 메모(memoBeforeScrub)만 없어도 된다 — 그 쓰기로 수정 시각은 달라지니 내용으로 견준다. */
-function sameButErasedMemo(fresh, first) {
+/** 다시 읽은 예약이 처음 읽은 것과 같은가. 이번 실행이 배차 메모를 지웠으면 그 칸만 없어도 된다 — 그 쓰기로 수정 시각은 달라지니 내용으로 견준다. */
+function sameBooking(fresh, first, memoErased) {
   if (!fresh) return false;
   const { [R.DISPATCH_MEMO_KEY]: memo, ...rest } = fresh;
   const { [R.DISPATCH_MEMO_KEY]: firstMemo, ...firstRest } = first;
-  return (memo === undefined || memo === firstMemo) && isDeepStrictEqual(rest, firstRest);
+  return (memo === firstMemo || (memoErased && memo === undefined)) && isDeepStrictEqual(rest, firstRest);
 }
 
 async function sweepBookings(run) {
@@ -246,11 +246,15 @@ async function sweepBookings(run) {
     const texts = run.db.collection('dispatch_messages').where('orderID', '==', doc.id);
     if (!paths.length && !(await texts.get()).docs.length) return run.tally(T, 'alreadyClean');
     if (run.mode === 'delete') await memoBeforeScrub(run, doc, d);
+    // 메모 정리가 방금 바뀐 예약으로 보고 남겼으면 다른 칸도 배차 기록도 오늘은 두고 다음 날 본다 — 여기서 새로 읽은 값에 새 픽업 장소가 들어 있다.
+    if (run.memoDone.get(doc.id) === 'heldChanged') return run.tally(T, 'heldChanged');
     if (!run.claim(T)) return;
     // 지우기 직전에 다시 읽는다: 그 사이 밖에서 무엇이든 바뀌었으면(날짜, 픽업 장소, 메모) 배차 기록까지 그대로 두고 다음 날 본다.
     // 배차 기록과 예약은 한 번에 — 예약에 표시(privacyRetention)가 붙은 뒤엔 배차 기록을 다시 찾지 않는다.
     const deleted = await run.db.runTransaction(async tx => {
-      if (!sameButErasedMemo((await tx.get(doc.ref)).data(), d)) return null;
+      if (!sameBooking((await tx.get(doc.ref)).data(), d, run.memoDone.get(doc.id) === 'applied')) return null;
+      const end = await bookingEndYmd(run, doc.id, d, target => tx.get(target)); // 결제 사본의 끝날도 다시 읽는다
+      if (R.bookingRetentionState(end, d, run.nowMs) !== 'due') return null;
       const dispatches = (await tx.get(texts)).docs;
       for (const dispatch of dispatches) tx.delete(dispatch.ref);
       tx.update(doc.ref, ...scrubArgs(run, paths));
@@ -309,8 +313,8 @@ async function sweepMemo(run, doc, d) {
   const T = DISPATCH_MEMO_TARGET;
   const key = R.DISPATCH_MEMO_KEY;
   if (!d[key] || run.memoDone.has(doc.id)) return;
-  const done = outcome => run.tally(T, outcome);
-  run.memoDone.add(doc.id); // 오류가 나도 이번 실행에서는 다시 보지 않는다(오류를 두 번 세지 않게)
+  const done = outcome => { run.memoDone.set(doc.id, outcome); run.tally(T, outcome); };
+  run.memoDone.set(doc.id, ''); // 오류가 나도 이번 실행에서는 다시 보지 않는다(오류를 두 번 세지 않게)
   if (doc.updateTime.toMillis() > run.nowMs - MEMO_QUIET_MS) return done('heldChanged');
   const hold = await memoHold(run, doc.id, d, plainRead);
   if (hold) return done(hold);
