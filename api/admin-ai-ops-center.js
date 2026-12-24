@@ -13,7 +13,9 @@ import { buildAdminCors, buildAdminJsonCors } from './_shared/cors.js';
 import { loadRecordedAiUsage } from './_shared/adminRecordedAiUsage.js';
 import { readOwnerDispatchReadiness } from './_shared/ownerDispatchReadiness.js';
 import { readChannelResponseReadiness } from './_shared/channel-response-readiness.js';
+import { DECISION_FETCH_LIMIT, isContentDraft, isObsoleteDecision } from './_shared/decisionQueue.js';
 import {
+  compareReservations,
   dedupeConfirmedPendingMirrors,
   normalizeCsTicket,
   normalizeDecision,
@@ -39,8 +41,8 @@ const SOURCE_LABELS = Object.freeze({
   mood_bookings: 'MOOD 예약',
   charter_inquiries: '차터·맞춤 문의',
   pending_free_claims: '무료 플랜 신청',
-  cs_tickets: 'CS 문의',
-  payment_reviews: '결제 격리',
+  cs_tickets: '예약 손님 문의',
+  payment_reviews: '금액이 안 맞는 결제',
   decision_queue: '결정 대기',
   runtime_flags: '자동응대 설정',
   pending_processor_retries: '예약 후속처리 재시도',
@@ -104,14 +106,6 @@ function activeRetries(db, collectionName, limit) {
     .get();
 }
 
-function compareReservations(a, b) {
-  const aFuture = a.tripAtMs > Date.now();
-  const bFuture = b.tripAtMs > Date.now();
-  if (aFuture && bFuture && a.tripAtMs !== b.tripAtMs) return a.tripAtMs - b.tripAtMs;
-  if (aFuture !== bFuture) return aFuture ? -1 : 1;
-  return b.updatedAtMs - a.updatedAtMs;
-}
-
 export default async function handler(req, res) {
   if (req.method === 'OPTIONS') {
     res.writeHead(200, buildAdminCors(req, { methods: CORS_METHODS }));
@@ -139,6 +133,8 @@ export default async function handler(req, res) {
     : Number.isFinite(requestedLimit) && requestedLimit > 0
       ? Math.min(requestedLimit, MAX_LIMIT)
       : DEFAULT_LIMIT;
+  // 글 초안이 매일 쌓여 최근 180건 한도를 채우면 결제 점검 같은 카드가 안 읽힌다 → 결정할 일 화면과 같은 한도.
+  const decisionLimit = auth.scoped ? 1 : DECISION_FETCH_LIMIT;
   const nowMs = Date.now();
   // Independent source: a usage read failure must not turn reservation counts unknown.
   // Uses existing admin authorization; no new permissions, customer reads or writes.
@@ -152,7 +148,7 @@ export default async function handler(req, res) {
     ['pending_free_claims', recent(db, 'pending_free_claims', limit)],
     ['cs_tickets', recent(db, 'cs_tickets', limit)],
     ['payment_reviews', db.collection('payment_reviews').where('resolvedAt', '==', null).limit(limit).get()],
-    ['decision_queue', db.collection('decision_queue').where('status', '==', 'pending').limit(limit).get()],
+    ['decision_queue', db.collection('decision_queue').where('status', '==', 'pending').limit(decisionLimit).get()],
     ['runtime_flags', db.collection('admin_config').doc('runtime_flags').get()],
     ['pending_processor_retries', activeRetries(db, 'pending_processor_retries', limit)],
     ['pending_email_retries', activeRetries(db, 'pending_email_retries', limit)],
@@ -174,7 +170,7 @@ export default async function handler(req, res) {
       ...moodDocs.map((row) => normalizeReservation('mood_bookings', row.id, row.data, nowMs)),
     ];
     const deduped = dedupeConfirmedPendingMirrors(reservationsRaw);
-    const reservations = deduped.items.sort(compareReservations);
+    const reservations = deduped.items.sort((a, b) => compareReservations(a, b, nowMs));
 
     const inquiryItems = [
       ...resultDocs('charter_inquiries', byKey.charter_inquiries, failures)
@@ -189,6 +185,7 @@ export default async function handler(req, res) {
     const paymentReviews = resultDocs('payment_reviews', byKey.payment_reviews, failures)
       .map((row) => normalizePaymentReview(row.id, row.data, nowMs));
     const decisions = resultDocs('decision_queue', byKey.decision_queue, failures)
+      .filter((row) => !isContentDraft(row.data) && !isObsoleteDecision(row.data))
       .map((row) => normalizeDecision(row.id, row.data, nowMs));
 
     const processorRetryDocs = retryDocs('pending_processor_retries', byKey.pending_processor_retries, failures);
@@ -224,7 +221,7 @@ export default async function handler(req, res) {
         detail: !autoAckKnown ? '상태 확인 실패'
           : autoAckReadiness.ready ? '켜짐 · 발송 성공은 별도 확인 · 최종 답변은 사람 승인'
             : autoAckEnabled ? '켜기 요청됨 · 서버 설정 미완료 · 발송 검증 전' : '꺼짐',
-        deepLink: '/admin/claims',
+        deepLink: '/admin/claims?tab=inquiries',
       },
       retryQueueHealth(
         'processor_retry',
@@ -265,7 +262,7 @@ export default async function handler(req, res) {
       sourceFailures: failures,
     }, nowMs);
 
-    const sources = reads.map((entry) => sourceState(entry[0], byKey[entry[0]], limit));
+    const sources = reads.map((entry) => sourceState(entry[0], byKey[entry[0]], entry[0] === 'decision_queue' ? decisionLimit : limit));
     if (auth.scoped) {
       // 집계는 위에서 끝까지 돌려 고장을 잡되, 예약·문의 내용은 돌려주지 않는다.
       return json(req, res, 200, {

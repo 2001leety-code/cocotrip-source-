@@ -518,7 +518,7 @@ export function StopCard({ stop, lodgingRole, isOwner }: { stop: PlanStop; lodgi
           })()}
 
           {/* 길찾기 · 네이버 · 구글 지도 — 한 줄 반응형 행. 보이는 라벨은 짧게, aria-label 은 전체 문구. */}
-          <div className="plan-stop-map-row" data-testid="plan-stop-map-row">
+          {!stop._no_place && <div className="plan-stop-map-row" data-testid="plan-stop-map-row">
           <button
             type="button"
             onClick={handleDirections}
@@ -575,7 +575,7 @@ export function StopCard({ stop, lodgingRole, isOwner }: { stop: PlanStop; lodgi
               </a>
             );
           })()}
-          </div>
+          </div>}
         </div>
       </div>
     </div>

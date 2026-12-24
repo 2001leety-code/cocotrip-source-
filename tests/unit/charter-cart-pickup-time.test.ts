@@ -15,8 +15,8 @@ import { buildCartChildBookings } from '../../api/_shared/cart-capture.js';
 import { bookingPickupTime } from '../../api/_shared/pickup-time.js';
 
 const SPEC = JSON.parse(readFileSync(join(process.cwd(), 'api/_pricing_spec.json'), 'utf8'));
-const DAY = 144800;   // 기본차량 124800 + 카시트 20000
-const NIGHT = 169760; // 차량요금에만 24960 할증 + 카시트 20000
+const DAY = 151000;   // 기본차량 131000 + 카시트 20000
+const NIGHT = 177200; // 차량요금에만 26200 할증 + 카시트 20000
 
 const BASE = {
   ...INITIAL_WIZARD_STATE,

@@ -169,6 +169,11 @@
       "permanent": true
     },
     {
+      "source": "/tours/korea-multicity-3d2n",
+      "destination": "https://cocotripkr.com/charter",
+      "permanent": true
+    },
+    {
       "source": "/:path(.*)",
       "has": [{ "type": "host", "value": "www.cocotripkr.com" }],
       "destination": "https://cocotripkr.com/:path",
@@ -247,7 +252,7 @@
       ]
     },
     {
-      "source": "/(mypage|my-plans|mood|admin|map|assistant|s|cart|charter-new|charter-legacy|booking|preview|dev|community|links|whatsapp-support|account-deletion)(/.*)?",
+      "source": "/(mypage|my-plans|mood|admin|map|assistant|s|cart|charter-new|charter-legacy|booking|preview|dev|community|links|whatsapp-support|account-deletion|food-map)(/.*)?",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -270,6 +275,7 @@
       "destination": "/api/threads-oauth-callback"
     },
     { "source": "/planstest", "destination": "/api/planstest" },
+    { "source": "/driver/offer", "destination": "/api/driver-offer" },
     {
       "source": "/blog-images/:year/:name",
       "destination": "/api/blog-image?year=:year&name=:name"
@@ -284,7 +290,7 @@
     },
     { "source": "/", "destination": "/index.html" },
     {
-      "source": "/(about|terms|privacy|account-deletion|travel-terms|tours|planner|charter|charter-new|charter-legacy|booking|map|assistant|cart|mypage|links|whatsapp-support)",
+      "source": "/(about|terms|privacy|account-deletion|travel-terms|tours|planner|charter|charter-new|charter-legacy|booking|map|assistant|cart|mypage|links|whatsapp-support|food-map)",
       "destination": "/index.html"
     },
     {

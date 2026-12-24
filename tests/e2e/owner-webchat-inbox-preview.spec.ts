@@ -15,7 +15,7 @@ for (const width of [390, 1280]) for (const language of ['ko', 'en', 'ja', 'zh']
       if (!['localhost', '127.0.0.1'].includes(url.hostname)) return route.abort();
       return route.continue();
     });
-    await page.addInitScript(lang => localStorage.setItem('cocotrip_lang', lang), language);
+    await page.addInitScript(lang => { localStorage.setItem('cocotrip_lang', lang); localStorage.setItem('cocotrip_admin_lang', lang); }, language);
     await page.goto('/admin/preview-ai-center');
     const panel = page.getByRole('region', { name: copy.title, exact: true });
     await expect(panel).toBeVisible();
@@ -38,6 +38,7 @@ for (const width of [390, 1280]) for (const language of ['ko', 'en', 'ja', 'zh']
     await expect(confirm).toHaveCount(0);
     if (language === 'ko') await panel.screenshot({ path: testInfo.outputPath(`webchat-${width}.png`) });
     const checksCopy = adminOperationalChecksCopy[language];
+    await page.locator('#ops-system > summary').click();
     const checks = page.getByRole('region', { name: checksCopy.title, exact: true });
     await expect(checks.getByRole('button', { name: new RegExp(checksCopy.expand) })).toHaveAttribute('aria-expanded', 'false');
     await checks.getByRole('button', { name: new RegExp(checksCopy.expand) }).click();

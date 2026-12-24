@@ -11,21 +11,26 @@ import { useAuth } from '@/hooks/useAuth';
 import { blockCouponForMissingEmail } from '@/lib/connectEmail';
 import { useGuestSignup } from '@/hooks/useGuestSignup';
 import { haptic } from '@/lib/haptic';
+import { TOUR_CARD_SET } from '../../api/_shared/day-tour-cards.js';
 import { authFetch } from '@/lib/authFetch';
 import { formatPrice } from '@/lib/exchange-rate';
 import { discountV2Enabled } from '@/lib/discountFlags';
 import { charterOptionsBody } from '@/lib/charterExtras';
 import { tourSlotBody, SLOT_REJECT_LABELS } from '@/lib/tourSlotBooking';
 import { sharedTourRejectText } from '@/lib/sharedTour';
+import { OVER_CAPACITY_CODE, overCapacityText } from '@/lib/passengerCap.js';
 import { fillPrice } from '@/lib/aiPlannerPrice';
 import { charterCheckoutExpectedUsd, charterUsdFromKrw } from '@/lib/charterUsd';
 import { GuestSignupNudge } from '@/components/GuestSignupNudge';
+import { CharterPlanPerkDone, CharterPlanPerkOffer } from '@/components/CharterPlanPerkNote';
 import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, shownOrderID, maskOrderID, readOrderRecovery, writePaymentRecovery, nextPointer, type CaptureOutcome, type PaymentRecovery } from '@/lib/paymentRecovery';
 import type { Language } from '@/i18n';
+import { bookingPickupTime, hhmm } from '../../api/_shared/pickup-time.js';
 import { snapshotPickup, pickupForOrder, type PickupSnapshot, type PickupRide } from '@/lib/confirmedPickup';
 import { ConfirmedPickupRows } from './ConfirmedPickupRows';
 import { customerThemeClass } from '@/lib/customerNight';
 import '@/styles/cream-booking.css';
+import { dayClosedCopy } from '@/lib/dayBlocks';
 import { resolvePrepayErrorMessage, resolveCaptureErrorMessage } from '@/pages/PlannerPage/hooks/errorMessages';
 import { auth as firebaseAuth } from '@/lib/firebase-auth';
 import { readEstimateConsentUpdate, type EstimateConsentUpdate } from '@/lib/estimateConsent';
@@ -34,6 +39,13 @@ import { readAiCheckoutScope, rememberAiCheckoutScope, newAiCheckoutAttemptId, t
 
 // SDK 차단·로드 실패 시 fallback — paypal.me QR (외부 redirect, paypalobjects.com 무관).
 // lazy import 로 첫 paint 영향 0.
+/** 날짜 예약에서 PayPal 창이 열리지 않을 때 — 결제할 다른 길은 없으니 연락할 곳을 알려 준다. */
+const PAY_HELP = {
+  ko: '결제 창이 열리지 않으면 WhatsApp으로 문의해 주세요',
+  en: 'Payment not opening? Contact us on WhatsApp',
+  ja: '決済画面が開かない場合は、WhatsAppでお問い合わせください',
+  zh: '如果付款窗口无法打开，请通过 WhatsApp 联系我们',
+} as const;
 const PayPalQrPanel = lazy(() =>
   import('./PayPalQrPanel').then((m) => ({ default: m.PayPalQrPanel })),
 );
@@ -101,6 +113,12 @@ interface Props {
   canStartAiCheckout?: () => boolean;
   onAiCheckoutStarted?: (attemptId: string, uid: string | null) => void;
   aiCheckoutBlockedMessage?: string;
+  /** 2026-12-23: 새 결제를 잠깐 막는 동안(무료 이용권 확인 중)의 안내. 확인이 끝나면 비고, 그때 이 안내도 화면에서 지운다. */
+  checkoutWaitMessage?: string;
+  /** 송금(QR) 안내를 열었다 — 여기부터는 손님이 이미 보냈을 수 있어, 부르는 화면이 이 칸을 치우면 안 된다. */
+  onQrOpened?: () => void;
+  /** 새 결제(PayPal·QR)를 시작하기 직전에 묻는다. false = 시작하지 않는다(까닭은 부르는 화면이 보인다). */
+  confirmStart?: () => Promise<boolean>;
   /** 현재 사용자 이메일 — 테스트 계정 감지용 */
   userEmail?: string;
   /** 2026-12-11 ①: 예약자(폼) 성·이름·이메일 — 예약 문서에 남고 확인 메일·확정 화면에 쓰인다. 비면 PayPal 값.
@@ -143,10 +161,14 @@ interface Props {
    *  스킵) → tourSlotBody 로 all-or-nothing 전송. 슬롯 없는 상품(AI 플래너·차터)은 미전달 = 기존 동작.
    *  금액과 무관 — 정원 검증에만 쓰인다. */
   tourId?: string;
+  /** 투어 창에서 온 주문이라는 표시(투어 id). 서버가 가격이 바뀌기 전에 열어 둔 옛 화면을 가려낸다(api/_shared/old-nami-page.js). */
+  tourPage?: string;
   tourSlotId?: string;
   /** 슬롯 정원을 세는 기준 일자 (YYYY-MM-DD). 보통 dateStart 와 같다. */
   bookingDate?: string;
   slotCapacity?: number;
+  /** 이 화면이 손님에게 보여 준 시간대의 시작 시각. 서버가 지금 시각과 견줘 다르면(또는 안 왔으면) 주문 전에 멈춘다. */
+  slotStartTime?: string;
   /** Full planner travel input for the server's prepayment coverage check. */
   plannerInput?: Record<string, unknown>;
   /** 공연 전용 밴(concert_van_*). 있으면 주문 요청에 이 상품의 칸만 보낸다(api/_shared/concert-van.js checkConcertVanOrder).
@@ -157,6 +179,13 @@ interface Props {
   /** Concert van: this order as [name, value] rows, for the notice of an unfinished payment and the confirmation (the form may show another concert by then). */
   vanFacts?: [string, string][];
 }
+
+const QR_ACCOUNT_CHANGED: Record<Language, string> = {
+  en: 'The account changed, so the QR transfer screen was closed. If you already sent the money, do not pay again. Message us on WhatsApp with your PayPal receipt.',
+  ko: '계정이 바뀌어 QR 송금 화면을 닫았습니다. 이미 송금하셨다면 다시 결제하지 마시고, PayPal 영수증과 함께 WhatsApp으로 문의해 주세요.',
+  ja: 'アカウントが変わったため、QR送金の画面を閉じました。すでに送金済みの場合は再度お支払いせず、PayPalの領収書を添えてWhatsAppでお問い合わせください。',
+  zh: '账户已更改，因此QR转账页面已关闭。如果您已经转账，请勿重复付款，请附上PayPal收据通过WhatsApp联系我们。',
+};
 
 interface RateInfo {
   usdAmount: string;
@@ -215,13 +244,13 @@ function FactRows({ facts, className = '' }: { facts: [string, string][]; classN
   ));
 }
 
-export function PayPalBookingButton({ productType, passengers, dateStart = '', dateEnd = '', priceKRW: rawPriceKRW, expectedUSD, disabled = false, estimateConsent, onEstimateConsentStale, p = {}, lang, pickupLocation = '', dropoffLocation = '', vehicleType = '', memo = '', itineraryData, onPaymentSuccess, onVerifiedPayPalFinal, canStartAiCheckout, onAiCheckoutStarted, aiCheckoutBlockedMessage, userEmail = '', bookerLastName = '', bookerFirstName = '', bookerEmail = '', airport, customAmountKRW, pickupTime = '', durationDays, originKey, destKey, tripType, vehicle, routeCoords, termsAgreed, marketingConsent, plannerInput, concertVan, onVanState, vanFacts, options, tourId, tourSlotId, bookingDate, slotCapacity }: Props) {
+export function PayPalBookingButton({ productType, passengers, dateStart = '', dateEnd = '', priceKRW: rawPriceKRW, expectedUSD, disabled = false, estimateConsent, onEstimateConsentStale, p = {}, lang, pickupLocation = '', dropoffLocation = '', vehicleType = '', memo = '', itineraryData, onPaymentSuccess, onVerifiedPayPalFinal, canStartAiCheckout, onAiCheckoutStarted, aiCheckoutBlockedMessage, checkoutWaitMessage, onQrOpened, confirmStart, userEmail = '', bookerLastName = '', bookerFirstName = '', bookerEmail = '', airport, customAmountKRW, pickupTime = '', durationDays, originKey, destKey, tripType, vehicle, routeCoords, termsAgreed, marketingConsent, plannerInput, concertVan, onVanState, vanFacts, tourPage, slotStartTime, options, tourId, tourSlotId, bookingDate, slotCapacity }: Props) {
   // 슬롯 정원 4필드 — create/capture 두 요청에 **같은 값**이 실려야 pending → confirmed 가 이어진다.
   // 한 번만 계산해 두 곳에서 공유(한쪽만 고치는 사고 방지).
   const slotFields = tourSlotBody({ tourId, tourSlotId, bookingDate, slotCapacity });
   // 이슈 18: userId 필요 — Firestore 개인 쿠폰 검증 시 backend에 전달.
   // B-9 (2026-05-12): authUser 를 isSandboxAccount 계산에도 재사용. hook 호출 1회로 통합.
-  const { user: authUser } = useAuth();
+  const { user: authUser, loading: authLoading } = useAuth();
   const authUserId = authUser?.uid ?? null;
   // B-9 (2026-05-12): Test Mode 버튼은 Firebase auth + email input 둘 다 admin email 매칭
   // 시에만 노출. ADMIN-BYPASS- 흐름은 server-side 가 Firebase ID token 으로 admin 검증
@@ -307,12 +336,17 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   const verifiedFinalRef = useRef(onVerifiedPayPalFinal);
   const canStartRef = useRef(canStartAiCheckout);
   const aiCreatedAttempts = useRef(new Map<string, string>());
-  const blockedMsgRef = useRef(aiCheckoutBlockedMessage);
+  const blockedMsgRef = useRef(checkoutWaitMessage || aiCheckoutBlockedMessage);
   useLayoutEffect(() => {
     verifiedFinalRef.current = onVerifiedPayPalFinal;
     canStartRef.current = canStartAiCheckout;
-    blockedMsgRef.current = aiCheckoutBlockedMessage;
-  }, [onVerifiedPayPalFinal, canStartAiCheckout, aiCheckoutBlockedMessage]);
+    blockedMsgRef.current = checkoutWaitMessage || aiCheckoutBlockedMessage;
+  }, [onVerifiedPayPalFinal, canStartAiCheckout, aiCheckoutBlockedMessage, checkoutWaitMessage]);
+  const [shownWait, setShownWait] = useState(checkoutWaitMessage);
+  if (shownWait !== checkoutWaitMessage) {
+    setShownWait(checkoutWaitMessage);
+    if (shownWait && error === shownWait) setError(null);
+  }
   function aiBlockedMessage(): string {
     return blockedMsgRef.current || 'Please check your existing AI order before starting another payment.';
   }
@@ -396,7 +430,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       remember({ orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, authRequired: true, productType }); setShowPaypal(false); setRateInfo(null); return;
     }
     // A fresh answer was put into the guest's language by onApprove already; a later check brings the reason along.
-    const refusal = outcome.kind === 'not_captured' && !fresh && !qrSession && resolvePrepayErrorMessage(outcome.code, p.prepayErrors as Record<string, string> | undefined);
+    const refusal = outcome.kind === 'not_captured' && !fresh && !qrSession
+      && (outcome.code === 'DATE_UNAVAILABLE' ? dayClosedCopy(lang) : resolvePrepayErrorMessage(outcome.code, p.prepayErrors as Record<string, string> | undefined));
     if (outcome.kind === 'not_captured') {
       clearRecovery(orderID); setShowPaypal(false); buttonsRendered.current = false;
       const own = (p.vanErrors as Record<string, string> | undefined)?.[outcome.code || ''];
@@ -450,6 +485,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   // SDK 차단/로드 실패 시 사용자가 paypal.me QR fallback 으로 전환 가능. error 발생 시
   // [QR 로 결제] 버튼 노출 → 클릭 시 PayPalQrPanel 렌더.
   const [useFallback, setUseFallback] = useState(false);
+  // 날짜가 있는 예약(투어·차터·공항)은 QR 송금을 내지 않는다(운영자 2026-12-24): QR 은 서버를 거치지 않아 막은 날에도 송금이 된다. 날짜 없는 AI 플래너만 낸다.
+  const qrOffered = /^ai[-_]planner/.test(productType);
   const [qrDiscountCleared, setQrDiscountCleared] = useState(false);
   // Keep the reporting reference after a QR link may already have been paid.
   const [qrSession, setQrSession] = useState<{ bookingRef: string } | null>(null);
@@ -616,6 +653,17 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
 
   // 2026-12-22: a paid-same question belongs to the inputs and the member it was asked for — any change drops it.
   const askerUid = authUserId || '';
+  // 2026-12-23: QR 송금 화면(예약 번호·연락처)은 그 화면을 연 사람 것이다. 계정이 바뀌면(비회원 → 회원 포함) 닫고 번호도 버린다.
+  //   같은 손님이 송금한 뒤 로그인했을 수도 있다 → 번호는 보이지 않고, 다시 보내지 말고 문의하라고 알린다. null = 로그인 확인 중.
+  const qrUid = authLoading ? null : askerUid;
+  const [qrOwner, setQrOwner] = useState(qrUid);
+  if (qrUid !== null && qrOwner !== qrUid) {
+    setQrOwner(qrUid);
+    if (qrOwner !== null) {
+      if (useFallback || qrSession) setNotice(QR_ACCOUNT_CHANGED[lang as Language] || QR_ACCOUNT_CHANGED.en);
+      setUseFallback(false); setQrSession(null);
+    }
+  }
   // Latest inputs and member, read when a paid-same answer arrives (Astra #2).
   const checkoutKeyRef = useRef(checkoutKey);
   const authUidRef = useRef(askerUid);
@@ -770,7 +818,9 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     if (!rateInfo || recovery || captureInFlight.current || orderKeyRef.current === checkoutKey) return;
     orderKeyRef.current = null;
     buttonsRendered.current = false;
-    setShowPaypal(false); setRateInfo(null); setNotice(rc.inputChanged);
+    setShowPaypal(false); setRateInfo(null);
+    // 계정이 바뀌면 이메일도 같이 바뀌어 여기로 온다. QR 로 이미 송금했을 수 있는 손님에게 '청구되지 않았다'고 덮어쓰지 않는다.
+    setNotice((shown) => (shown && Object.values(QR_ACCOUNT_CHANGED).includes(shown) ? shown : rc.inputChanged));
   }, [checkoutKey, rateInfo, recovery, rc.inputChanged]);
 
   // ── PayPal Buttons 렌더링 ────────────────────────────────────────
@@ -865,7 +915,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           //   conversions for an unconfirmed booking, failure would invite a second payment (double charge).
           //   Only a durable finalized answer for THIS orderID is success; fetch/JSON exceptions stay pending.
           if (json.code === 'PAYMENT_NOT_CAPTURED' && json.paymentStatus === 'NOT_CAPTURED' && json.orderID === data.orderID) {
-            const hint = resolvePrepayErrorMessage(json.preCaptureCode, p.prepayErrors as Record<string, string> | undefined);
+            const hint = json.preCaptureCode === 'DATE_UNAVAILABLE' ? dayClosedCopy(lang) : resolvePrepayErrorMessage(json.preCaptureCode, p.prepayErrors as Record<string, string> | undefined);
             if (hint) json.error = qrSession ? recoveryCopy(lang).warn : hint;
           }
           await applyOutcomeRef.current(classifyCaptureResponse(json, data.orderID), data.orderID, true, askedAs);
@@ -931,6 +981,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   }
 
   // ── 버튼 클릭 핸들러 — SDK 대기 + 주문 생성 + PayPal 버튼 표시 ──
+  const qrAsking = useRef(false);
   async function handleBookClick(paidSameAck?: string) {
     if (aiIssuanceHaltedRef.current) return;
     // 🔴 P0-2: 게이트는 **여기**에도 있어야 한다. CTA 의 disabled 속성만 믿으면 프로그램적 호출
@@ -963,6 +1014,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       currency: 'KRW',
     });
     try {
+      if (confirmStart && !await confirmStart()) return;
       if (aiScoped) {
         attemptId = newAiCheckoutAttemptId();
         onAiCheckoutStarted?.(attemptId, checkoutStartUid);
@@ -981,6 +1033,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       }
       // Astra re-review #2: the request carries the sign-in of this moment — the member must still be the one who clicked.
       if ((currentUid() || '') !== orderedBy || authEpochRef.current !== epochAtClick) return;
+      const chosenStart = hhmm(slotStartTime) || bookingPickupTime({ itineraryData, memo });
       const res = await authFetch('/api/createPaypalOrder', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1000,12 +1053,15 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           ...(typeof expectedUSDForCheckout === 'number' ? { expectedUSD: expectedUSDForCheckout } : {}),
           // PR-R (2026-05-08): 마감 검증용 — pickupTime + durationDays
           ...(pickupTime ? { pickupTime } : {}),
+          // 2026-12-23: 손님이 실제로 고른 시각(메일·바우처와 같은 읽기) — 서버가 주문에 남겨 환불 기한이 이 시각을 따른다.
+          ...(chosenStart ? { startTime: chosenStart } : {}),
           ...(typeof durationDays === 'number' ? { durationDays } : {}),
           // 2026-06-02: transfer/multiday/tour_hourly backend 재계산용 (끊긴 고리 수정)
           ...(originKey ? { originKey } : {}),
           ...(destKey ? { destKey } : {}),
           ...(tripType ? { tripType } : {}),
           ...(vehicle ? { vehicle } : {}),
+          tourCards: TOUR_CARD_SET, // 2026-12-24: 지금 투어 카드 판 — 없으면 서버가 옛 화면으로 보고 새로고침을 안내한다
           // FEATURE_CHARTER_WAYPOINTS: 경유지 좌표 — 백엔드가 동일 좌표로 TMAP km 재조회해 청구(P311).
           ...(routeCoords ? { routeCoords } : {}),
           // 🔴 2026-07-18 차터 옵션 청구 fix — 옵션 flag 만 전달, 금액은 서버가 spec 으로 재계산(가산).
@@ -1013,6 +1069,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           // 🔴 2026-08-08 슬롯 정원 pre-lock — 서버가 acquireSlotLock 으로 pending +pax,
           //   초과면 409 SLOT_FULL 로 주문을 만들지 않는다. 금액 로직과 무관.
           ...slotFields,
+          ...(tourPage ? { tourPage } : {}),
           ...(promoApplied ? { promoCode, discountedPrice: effectiveKRW } : {}),
           // v2(2026-06-07): 개인 쿠폰을 createOrder 에도 전달 → 백엔드가 실제 청구가에 적용(표시=청구).
           // OFF 시 백엔드가 무시 → 현행 동작. capture 의 couponDocId 전달(소진)과 별개.
@@ -1072,15 +1129,17 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       // 🔴 2026-08-08 슬롯 정원 거절 — 서버 문구는 진단용 영어("Slot full: requested=3, confirmed=6, …")
       //   라 그대로 보이면 손님이 무슨 일인지 모른다. BOOKING_CLOSED 와 같은 방식으로 언어별 안내.
       //   돈은 아직 안 움직였다(주문 미생성) — 다른 시간/날짜로 다시 고르면 된다.
-      if (!res.ok && (json.code === 'SLOT_FULL' || json.code === 'DATE_UNAVAILABLE')) {
+      if (!res.ok && (json.code === 'SLOT_FULL' || json.code === 'DATE_UNAVAILABLE' || json.code === 'SLOT_TIME_CHANGED')) {
         const sl = SLOT_REJECT_LABELS[lang] || SLOT_REJECT_LABELS.en;
-        setError(json.code === 'SLOT_FULL' ? sl.SLOT_FULL : sl.DATE_UNAVAILABLE);
+        setError(sl[json.code as keyof typeof sl]);
         return;
       }
       // 같이 타는 투어: 이틀 안의 날짜인데 최소 인원이 아직 안 모였다(또는 확인 못 함). 주문 미생성 = 돈 안 움직임.
       //   QR 송금 길도 숨긴다(recheckOnly) — 받지 않는 날짜에 돈부터 보내게 하지 않는다.
       const sharedTourText = res.ok ? null : sharedTourRejectText(json.code, lang);
       if (sharedTourText) { setRecheckOnly(true); setError(sharedTourText); return; }
+      // 2026-12-23: the party is larger than the vehicle takes. No order was made.
+      if (!res.ok && json.code === OVER_CAPACITY_CODE) { setError(overCapacityText(lang)); return; }
       // 🔴 2026-12-14 옛 동의 판(주문은 안 만들어졌다). 이전엔 "다시 시도" 가 PayPal SDK 만 다시 받아 같은 옛 판을 또 보냈다(무한 거절).
       //   서버가 지금 판·글을 같이 주면 부른 쪽이 그 자리에서 새 글로 다시 동의받는다(새로 고침·다시 입력 없음).
       //   못 받으면 결제를 잠그고(다시 체크해도 같은 옛 판) "다시 시도" = 새로 고침.
@@ -1315,6 +1374,11 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
             </div>
           </div>
           
+          {/* 2026-12-23: 차터 예약 = AI 플랜 무료 이용권. 대상 상품이 아니거나, 결제한 뒤 계정이 한 번이라도 바뀌면 그리지 않는다(위 금액·번호와 같은 규칙, 메일에 같은 안내가 있다). */}
+          <div className="px-6 pb-4 empty:hidden">
+            <CharterPlanPerkDone productTypes={details ? [successData.productType || ''] : []} language={lang} guest={!authUser} onNavigate={closeSuccess} />
+          </div>
+
           {/* 게스트 → 회원 전환 넛지 (2026-08-19) — 로그인 사용자에겐 렌더 안 함(!authUser 가드).
               아래 View Booking CTA 가 로그인 게이트(/my-plans)라 게스트가 이유 없이 벽을 만나던 지점. */}
           {!authUser && (
@@ -1402,7 +1466,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     </div>;
   }
 
-  if (useFallback) {
+  if (useFallback && qrOffered) {
     return (
       <div className="space-y-3 customer-paypal-fallback">
       {qrDiscountCleared && <p role="status" className="text-xs text-amber-200">{pl.qrDiscount}</p>}
@@ -1427,10 +1491,11 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           memo={memo}
           itineraryData={itineraryData}
           airport={airport}
-          customerEmail={userEmail}
+          customerEmail={bookerEmail || userEmail}
           plannerInput={plannerInput}
           bookingRef={qrSession?.bookingRef}
           qrShown={!!qrSession}
+          pausedMessage={checkoutWaitMessage}
           onQrShown={(bookingRef) => setQrSession({ bookingRef })}
           onBack={() => setUseFallback(false)}
           onPaymentReported={(bookingRef) => {
@@ -1562,6 +1627,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       )}
 
       {notice && <p role="status" className="text-xs text-amber-200">{notice}</p>}
+
+      <CharterPlanPerkOffer productType={productType} language={lang} />
 
       {/* PayPal 버튼 패널 */}
       {showPaypal ? (
@@ -1718,10 +1785,22 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           </div>
           {/* QR(paypal.me) 길은 추정가 동의를 검사·기록하지 않는다 → 추정가는 QR 을 내지 않는다(동의 없이·옛 글로 송금 방지). 막힌 손님은 결제 화면의 WhatsApp 길. */}
           {(concertVan || recheckOnly) && <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-sm text-white/85 underline">{concertVan ? String(p.vanContact || 'WhatsApp') : rc.contact}</a>}
-          {!consentStale && !concertVan && !recheckOnly && !shownPaidQuestion && productType !== 'charter_custom_estimate' && <button
+          {!qrOffered && !concertVan && !recheckOnly && productType !== 'charter_custom_estimate' && <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-sm text-white/85 underline">{PAY_HELP[lang as 'en'] || PAY_HELP.en}</a>}
+          {qrOffered && !consentStale && !recheckOnly && !shownPaidQuestion && !(checkoutWaitMessage && error === checkoutWaitMessage) && <button
             type="button"
             disabled={promoLoading}
-            onClick={() => {
+            onClick={async () => {
+              // 2026-12-23: 송금 안내도 새 결제의 시작이다 — PayPal 버튼과 같은 검사를 지난다(무료 이용권 확인 중 등).
+              const refused = () => !!canStartRef.current && !safeCanStart(canStartRef.current);
+              if (refused()) { setError(aiBlockedMessage()); return; }
+              if (confirmStart) {
+                const askedAs = currentUid();
+                if (qrAsking.current) return;
+                qrAsking.current = true;
+                const go = await confirmStart().finally(() => { qrAsking.current = false; });
+                if (!go || currentUid() !== askedAs) return;
+                if (refused()) { setError(aiBlockedMessage()); return; }
+              }
               setQrDiscountCleared(promoApplied);
               setPromoCode('');
               setPromoApplied(false);
@@ -1734,6 +1813,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
               setPickerOpen(false);
               setError(null);
               setUseFallback(true);
+              onQrOpened?.();
             }}
             className="w-full text-xs text-white/85 border border-white/25 hover:border-white/40 hover:bg-white/[0.04] px-3 py-2 rounded-lg transition-colors"
           >

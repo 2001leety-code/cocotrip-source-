@@ -56,6 +56,9 @@ import {
   stepFromLedgerReason, stepFromLoyaltyHttp, isAmbiguousSendError,
 } from './_shared/processor-outcome.js';
 import { activateAiPlannerPurchase } from './_shared/ai-purchase-benefits.js';
+import { isAiPlannerProduct } from './_shared/ai-planner-policy.js';
+import { fetchAuthoritativeCaptureStatus } from './_shared/refund-ledger.js';
+import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { issuePurchaseCouponsForOrder } from './onboarding-coupons.js';
 
 
@@ -116,20 +119,27 @@ async function readVerifiedLedgerBasis(orderID) {
   };
 }
 
+// 결제 버튼은 'ai-planner-full'(하이픈)을 보내고 예약에도 그대로 저장된다 — 상품 이름은 공용 판별로만 읽는다.
 async function ensurePaidAiBenefits({ ledger, orderID }) {
-  if (!ledger || !ledger.ok || !/^ai_planner/.test(ledger.productType)) {
+  if (!ledger || !ledger.ok || !isAiPlannerProduct(ledger.productType)) {
     return { ok: true, skipped: true };
   }
   const db = initAdminDb('booking-processor:ai-benefits');
   if (!db) return { ok: false, reason: 'firestore-unavailable' };
   try {
     const { FieldValue } = await import('firebase-admin/firestore');
-    const activation = await activateAiPlannerPurchase({
-      db,
-      FieldValue,
-      uid: ledger.uid,
-      orderID,
-    });
+    const purchase = { db, FieldValue, uid: ledger.uid, orderID };
+    let activation = await activateAiPlannerPurchase(purchase);
+    // 정산 대기(PayPal 보류) — 아직 아무것도 주지 않는다. 정산 완료 알림(paypal-webhook)이 그때 지급한다.
+    //   그 알림이 예약 저장보다 먼저 왔으면 다시 오지 않으므로, 예약이 저장된 지금 PayPal 에 한 번 직접 묻는다.
+    //   이 조회 뒤에 정산되면 알림이 저장된 예약을 찾는다. 조회가 실패하면 재시도로 남긴다.
+    if (activation.reason === 'payment-pending') {
+      const captureStatus = await fetchAuthoritativeCaptureStatus(ledger.captureID, { getPaypalAccessToken, isSandbox: resolveIsSandbox() });
+      if (!captureStatus) return { ok: false, reason: 'capture-status-unavailable' };
+      // 부분 환불(PARTIALLY_REFUNDED)도 돈이 들어온 뒤의 상태다 — 구매는 그대로 유효하다(refund-ledger 와 같은 기준).
+      if (captureStatus !== 'COMPLETED' && captureStatus !== 'PARTIALLY_REFUNDED') return { ok: true, skipped: true, reason: 'payment-pending' };
+      activation = await activateAiPlannerPurchase({ ...purchase, settledCaptureID: ledger.captureID });
+    }
     let coupons = { issued: 0, skipped: true };
     if (ledger.purchaseCouponsEnabled) {
       coupons = await issuePurchaseCouponsForOrder(db, ledger.uid, orderID);
@@ -527,6 +537,7 @@ const originalHandler = async (event) => {
   const booking = {
     bookingRef,
     transactionId: orderID,
+    bookedAt: storedBooking && storedBooking.createdAt, // 확인 메일의 무료 이용권 안내가 시행일을 본다
     customerName: bookingGuestName({ bookerName, payerName }) || 'Guest',
     customerEmail: bookerEmail || payerEmail,
     customerPhone: customerPhone || '',

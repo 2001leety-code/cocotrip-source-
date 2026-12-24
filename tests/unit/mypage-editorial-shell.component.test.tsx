@@ -2,8 +2,8 @@
 import React from 'react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { Link, MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Coupon } from '../../src/hooks/useLoyalty';
 import { translations } from '../../src/i18n';
@@ -162,7 +162,8 @@ describe('/mypage editorial shell', () => {
       expect(screen.getAllByText('LEGACY')).toHaveLength(1);
       expect(screen.getByRole('link', { name: copy.aiCouponSupport })).toBeVisible();
     }
-    expect(testState.authFetch).not.toHaveBeenCalled();
+    // 2026-12-23: 마이페이지가 열리면 차터 예약 이용권 확인 한 번만 부른다(쿠폰을 고치는 호출은 없다).
+    expect(testState.authFetch.mock.calls).toEqual([['/api/charter-plan-perk', { method: 'POST' }]]);
   });
 
   it('preserves normal, binding-backed, used, expired and other-product wallet categories', () => {
@@ -183,6 +184,58 @@ describe('/mypage editorial shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Used (1)' })); expect(screen.getByText('USED')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Expired (1)' })); expect(screen.getByText('EXPIRED')).toBeVisible();
     expect(view.container.querySelector('a[href^="/planner?coupon="]')).toBeNull();
+  });
+
+  it('hides revoked coupons from every wallet tab and shows the charter gift with its conditions', async () => {
+    testState.authFetch.mockResolvedValue({ ok: true, json: async () => ({ ok: true, uid: 'editorial-owner', passes: [{ code: 'CHARTER-AIPLAN-A', maxDays: 5, expiresAt: Date.UTC(2099, 0, 1) }] }) });
+    const gift = { id: 'charter-plan-A', code: 'CHARTER-AIPLAN-A', source: 'charter-booking', productScope: 'ai-plan', maxDays: 5, label: 'raw', type: 'free',
+      value: 100, currency: 'USD', minOrderUSD: 0, isUsed: false, createdAt: 0, expiresAt: Date.UTC(2099, 0, 1) } as Coupon;
+    testState.coupons = [gift, { ...gift, id: 'charter-plan-B', code: 'CHARTER-AIPLAN-B', isRevoked: true }];
+    renderPage('/mypage?tab=coupons');
+    expect(await screen.findByText('Charter booking gift — Free AI Plan (1~5 days)')).toBeVisible();
+    expect(screen.queryByText('CHARTER-AIPLAN-B')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Available (1)' })).toBeVisible();
+    expect(screen.getByText(/One free AI plan of up to 5 days per booking/)).toBeVisible();
+  });
+
+  it('checks again when the coupons tab opens and offers a retry when the check fails', async () => {
+    testState.authFetch.mockResolvedValue({ ok: true, json: async () => ({ ok: true, uid: 'editorial-owner', passes: [] }) });
+    renderPage();
+    fireEvent.click(screen.getByRole('tab', { name: 'Coupons (0)' }));
+    await waitFor(() => expect(testState.authFetch).toHaveBeenCalledTimes(2));
+    testState.authFetch.mockRejectedValue(new Error('offline'));
+    fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Coupons (0)' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Check again' }));
+    await waitFor(() => expect(testState.authFetch).toHaveBeenCalledTimes(4));
+  });
+
+  it('follows a coupons link pressed while the page is open, and checks again', async () => {
+    testState.authFetch.mockResolvedValue({ ok: true, json: async () => ({ ok: true, uid: 'editorial-owner', passes: [] }) });
+    render(<MemoryRouter initialEntries={['/mypage']}><Link to="/mypage?tab=coupons">menu coupons</Link><MyPage /></MemoryRouter>);
+    fireEvent.click(screen.getByText('menu coupons'));
+    expect(screen.getByRole('tab', { name: 'Coupons (0)' })).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => expect(testState.authFetch).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByText('menu coupons'));
+    await waitFor(() => expect(testState.authFetch).toHaveBeenCalledTimes(3));
+  });
+
+  it('lets a charter pass be used only when the check just confirmed it', async () => {
+    testState.coupons = [{
+      id: 'charter', code: 'CHARTER-A', source: 'charter-booking', productScope: 'ai-plan', maxDays: 5, label: 'Charter booking free AI plan', type: 'free', value: 100,
+      currency: 'USD', minOrderUSD: 0, isUsed: false, createdAt: 0, expiresAt: Date.UTC(2099, 0, 1),
+    } as Coupon];
+    testState.authFetch.mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ ok: true, json: async () => ({ ok: true, uid: 'editorial-owner', passes: [{ code: 'CHARTER-A', maxDays: 5, expiresAt: Date.now() + 86_400_000 }] }) });
+    const { container } = renderPage('/mypage?tab=coupons');
+    const useLink = () => container.querySelector('a[href="/planner?coupon=CHARTER-A"]');
+    const retry = await screen.findByRole('button', { name: 'Check again' });
+    expect(useLink()).toBeNull();
+    expect(screen.queryByText('CHARTER-A')).toBeNull(); // not in the wallet or its counts either
+    expect(screen.queryByText('Available (1)')).toBeNull();
+    fireEvent.click(retry);
+    await waitFor(() => expect(useLink()).not.toBeNull());
+    expect(screen.getByText('Available (1)')).toBeVisible();
   });
 
   it('announces the loyalty fetch as a named loading region', () => {

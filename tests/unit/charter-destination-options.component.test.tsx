@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * 당일 투어 목록을 출발지에 맞게 거른다 (2026-12-09 묶음 2 — "나", 운영자 답 05).
- *  - busan-day = 부산 권역(PUS·BUS_METRO) / 서울 권역 5개(ICN·GMP·SEL_METRO) / gyeongju-jeonju = 둘 다
+ *  - busan-day = 부산 권역(PUS·BUS_METRO) / 서울 권역 5개(ICN·GMP·SEL_METRO) / gyeongju-jeonju = 부산 권역(2026-12-24 서울 출발은 경주·전주 카드로 나눔)
  *  - 그 밖의 공항 = 묶음 카드 없음 · CUSTOM·빈 출발 = 전부 + 카드 아랫줄에 출발 권역
  *  - 고른 뒤 출발지를 바꿔 목록에서 사라진 카드는 선택을 지운다(주소 검색으로 정한 것은 그대로).
  * 결제 서버는 출발지를 안 본다 → 이 화면 걸러내기가 유일한 막이다. 가격 파일·결제 파일은 안 건드렸다.
@@ -16,7 +16,7 @@ import { DAILY_TOUR_PRICES } from '../../src/data/charterPricing';
 import { buildCharterCTAUrl } from '../../src/pages/PlanDetailPage/lib/charterCtaPrefill';
 
 const ALL_TOURS = Object.keys(DAILY_TOUR_PRICES);
-const SEOUL_ONLY = ['seoul-city', 'seoul-suburb', 'dmz', 'gangwon', 'ski-resort'];
+const SEOUL_ONLY = ['seoul-city', 'seoul-suburb', 'dmz', 'danyang-day', 'chuncheon-day', 'sokcho-day', 'gangneung-day', 'yongpyong-day', 'high1-day', 'vivaldi-day', 'gyeongju-day', 'jeonju-day'];
 
 function renderTours(state: Partial<WizardState>, patch = vi.fn()) {
   const view = render(
@@ -33,11 +33,11 @@ function renderTours(state: Partial<WizardState>, patch = vi.fn()) {
 }
 
 describe('dayTourVisibleForOrigin (순수 함수)', () => {
-  it('서울 권역 출발: busan-day 숨김, 서울 투어 5개·경주전주 보임', () => {
+  it('서울 권역 출발: 부산 출발 투어 둘은 숨김, 서울 투어는 전부 보임', () => {
     for (const origin of ['SEL_METRO', 'ICN', 'GMP']) {
       expect(dayTourVisibleForOrigin('busan-day', origin), origin).toBe(false);
       for (const k of SEOUL_ONLY) expect(dayTourVisibleForOrigin(k, origin), `${origin} ${k}`).toBe(true);
-      expect(dayTourVisibleForOrigin('gyeongju-jeonju', origin), origin).toBe(true);
+      expect(dayTourVisibleForOrigin('gyeongju-jeonju', origin), origin).toBe(false);
     }
   });
 
@@ -76,7 +76,7 @@ describe('Step3 당일 투어 카드', () => {
     expect(keys).not.toContain('busan-day');
     expect(keys).toContain('seoul-city');
     expect(keys).toContain('dmz');
-    expect(keys).toHaveLength(6);
+    expect(keys).toHaveLength(SEOUL_ONLY.length);
     unmount();
   });
 
@@ -93,13 +93,14 @@ describe('Step3 당일 투어 카드', () => {
     unmount();
   });
 
-  it('CUSTOM 출발: 7개 다 보이고 카드 아랫줄에 출발 권역이 적힌다, SEL_METRO 에는 안 적힌다', () => {
+  it('CUSTOM 출발: 전부 보이고 카드 아랫줄에 출발 권역이 적힌다, SEL_METRO 에는 안 적힌다', () => {
     const custom = renderTours({ origin: 'CUSTOM' });
     expect(custom.keys).toHaveLength(ALL_TOURS.length);
     const sub = (key: string) => custom.subs[custom.keys.indexOf(key)];
     expect(sub('busan-day')).toContain('Departs from Busan');
     expect(sub('seoul-city')).toContain('Departs from Seoul');
-    expect(sub('gyeongju-jeonju')).toContain('Seoul or Busan');
+    expect(sub('gyeongju-jeonju')).toContain('Departs from Busan');
+    expect(sub('gyeongju-day')).toContain('Departs from Seoul');
     custom.unmount();
 
     const seoul = renderTours({ origin: 'SEL_METRO' });
@@ -114,11 +115,17 @@ describe('일정 상세 → 차량 예약 연결(buildCharterCTAUrl)', () => {
     const read = (url: string) => new URLSearchParams(url.slice(url.indexOf('?') + 1));
     for (const tour of ALL_TOURS) {
       const off = read(buildCharterCTAUrl({ day: { day: 1 }, detectedTourType: tour, featureEnabled: false }).url);
+      // 부산 출발 경주·전주 묶음은 연결이 미리 고르지 않는다(값이 여럿인 묶음 키와 같은 이름) → 3단계에서 고른다.
+      if (tour === 'gyeongju-jeonju') { expect(off.get('destinationKey')).toBeNull(); continue; }
       expect(dayTourVisibleForOrigin(tour, off.get('origin') || undefined), `OFF ${tour}`).toBe(true);
       const on = read(buildCharterCTAUrl({ day: { day: 1, city: 'unmapped-city' }, detectedTourType: tour, featureEnabled: true }).url);
       expect(dayTourVisibleForOrigin(tour, on.get('origin') || undefined), `ON ${tour}`).toBe(true);
     }
-    for (const city of ['seoul', 'suwon', 'dmz', 'gangneung', 'pyeongchang', 'gyeongju', 'jeonju', 'busan', 'yeosu', 'daegu']) {
+    for (const city of ['gangneung', 'sokcho', 'pyeongchang', 'gyeongju', 'jeonju']) { // 2026-12-24 에 나뉜 곳: 값이 여럿이라 고르지 않은 채 연다
+      const on = read(buildCharterCTAUrl({ day: { day: 1, city }, featureEnabled: true }).url);
+      expect([on.get('service'), on.get('origin'), on.get('destinationKey')], city).toEqual(['day_tour', 'SEL_METRO', null]);
+    }
+    for (const city of ['seoul', 'suwon', 'dmz', 'busan', 'yeosu', 'daegu']) {
       const on = read(buildCharterCTAUrl({ day: { day: 1, city }, featureEnabled: true }).url);
       const key = on.get('destinationKey') || '';
       expect(key, city).not.toBe('');

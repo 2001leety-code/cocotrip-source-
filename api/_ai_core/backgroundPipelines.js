@@ -64,13 +64,13 @@ import { normalizeRevisits, applyRevisitNotes } from './revisitPolicy.js';
  *   - push 는 동적 import (버그헌트 #12: unhandled rejection 차단용 .catch 유지).
  */
 export function sendPlanReadyNotifications({
-  adminDb, email, guestName, itinerary, area, styles, pax, durationDays, uid, planId, planUrl, language, orderId, isAdminBypass,
+  adminDb, email, guestName, itinerary, area, styles, pax, durationDays, uid, planId, planUrl, language, orderId, isAdminBypass, paidOrderId,
 }) {
   if (email) {
     sendNotificationEmail({
       email, guestName,
       tourTitle: itinerary.tour_title || `${guestName}'s Korea Itinerary`,
-      planId, planUrl, orderId, isAdminBypass,
+      planId, planUrl, orderId, isAdminBypass, db: adminDb, uid, paidOrderId,
     }).catch((e) => console.warn('[planner] Email error:', e.message));
     recordLeadToSheets({ email, guestName, area, styles, pax, planId })
       .catch((e) => console.warn('[planner] Sheets error:', e.message));
@@ -118,7 +118,7 @@ export function triggerPass3BackgroundIfPending({ adminDb, planId, language, api
       // P172 (2026-05-24): identifierForBucketing propagate — background Pass3 도 일관성
       // (사용자가 Flash bucket 이면 main + Pass3 tip 둘 다 Flash).
       const bgModel = buildModel(apiKey, undefined, { isAdminBypass, identifierForBucketing });
-      const enriched = await pass3Enrich(bgModel, itinerary, language);
+      const enriched = await pass3Enrich(bgModel, itinerary, language, dietary);
 
       // 종단 검증 — 실패 시 Firestore overwrite 자체를 건너뛴다 (경고 주입으로 때우지 않는다).
       const bgFoodIndex = await Promise.resolve(loadFoodIndex()).catch(() => []);

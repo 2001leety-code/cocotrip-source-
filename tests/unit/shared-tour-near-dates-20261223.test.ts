@@ -178,7 +178,7 @@ describe('QR 송금 안내 전 확인 — 결제창이 안 떠도 받지 않는 
     expect((await check('2027-01-11', 1)).json.code).toBe('SHARED_TOUR_CHECK_UNAVAILABLE');
   });
   it('이미 보낸 돈의 신고는 날짜가 지났어도 받는다', async () => {
-    const r = await call(manualPayment, { method: 'POST', body: { bookingRef: 'CT-20270110-123', productType: 'tour_seoul_night', dateStart: '2027-01-10', dateEnd: '2027-01-10', passengers: 1, priceKRW: 66150, priceUSD: '49.00', customerEmail: 'g@example.com' } });
+    const r = await call(manualPayment, { method: 'POST', body: { bookingRef: 'CT-20270110-123', productType: 'tour_seoul_night', dateStart: '2027-01-10', dateEnd: '2027-01-10', passengers: 1, priceKRW: 79650, priceUSD: '59.00', customerEmail: 'g@example.com' } });
     expect([r.status, r.json.ok]).toEqual([200, true]);
   });
 });

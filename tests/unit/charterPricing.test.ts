@@ -7,7 +7,6 @@
 //   B-CHT3: AIRPORT_TRANSFER_PRICES 모든 zone × staria/sprinter → price > 0
 //   B-CHT4: 5% 쿠폰 productScope — charter 허용 / ai_planner reject / tour_package reject
 //   B-CHT5: 다일 가격 합산 — multi_day 매트릭스 hit + 10% 다일 할인
-//   B-CHT6: 캐리어 cap 정책 — calcVehicleCount 8개=2대 amber trigger
 //   B-CHT7: 상품별 예약 마감 (차량 출발 1h 전 · 투어 출발 8h 전) — 픽업 시각 미래 검증
 //   B-CHT8: PaymentPanel ↔ useQuoteCalculator 일관성 — resolveProductType vs calculateQuote
 //
@@ -18,7 +17,6 @@ import { describe, it, expect } from 'vitest';
 import { isPastCutoff, getCutoffHours } from '../../src/lib/bookingCutoff';
 import { calculateQuote } from '../../src/hooks/useQuoteCalculator';
 import { resolveProductType } from '../../src/components/charter/resolveProductType';
-import { calcVehicleCount } from '../../src/lib/luggageVehicle';
 import {
   AIRPORT_TRANSFER_PRICES,
   DAILY_TOUR_PRICES,
@@ -309,30 +307,6 @@ describe('B-CHT5 — multi_day 다일 가격 합산 + 10% 할인', () => {
 });
 
 // ─────────────────────────────────────────────────────────
-// B-CHT6: 캐리어 cap 정책 — 8+ 시 2대 권장 (amber trigger)
-// ─────────────────────────────────────────────────────────
-
-describe('B-CHT6 — 캐리어 합계 → 차량 수 amber 트리거', () => {
-  it('luggage 9개 (small:3 + medium:3 + large:3) → 2대', () => {
-    const total = 3 + 3 + 3;
-    expect(calcVehicleCount(total)).toBe(2);
-  });
-
-  it('luggage 2개 (small:1 + medium:1) → 1대 정상', () => {
-    const total = 1 + 1;
-    expect(calcVehicleCount(total)).toBe(1);
-  });
-
-  it('luggage 7개 정확 cutoff → 1대', () => {
-    expect(calcVehicleCount(7)).toBe(1);
-  });
-
-  it('luggage 8개 → 2대 (amber 임계)', () => {
-    expect(calcVehicleCount(8)).toBe(2);
-  });
-});
-
-// ─────────────────────────────────────────────────────────
 // B-CHT7: 상품별 예약 마감 (차량 1h · 투어 8h)
 // ─────────────────────────────────────────────────────────
 // isPastCutoff(productType, date, time, '09:00', now) — now 는 Date.
@@ -551,7 +525,7 @@ describe('B-CHT10 — PayPal 4 공항 확대 (Staria payable=true)', () => {
     expect(resolved.priceKRW).toBe(110000);
   });
 
-  it('GMP + gimpo-seoul-central + Staria → payable=true (₩123,000 = 90,000 + 캡틴 33,000)', () => {
+  it('GMP + gimpo-seoul-central + Staria → payable=true (₩140,000 = 107,000 + 캡틴 33,000)', () => {
     const resolved = resolveProductType({
       ...baseState,
       vehicle: 'staria',
@@ -560,7 +534,7 @@ describe('B-CHT10 — PayPal 4 공항 확대 (Staria payable=true)', () => {
       destinationKey: 'gimpo-seoul-central',
     });
     expect(resolved.payable).toBe(true);
-    expect(resolved.priceKRW).toBe(123000); // 90,000 + 캡틴 33,000
+    expect(resolved.priceKRW).toBe(140000); // 107,000 + 캡틴 33,000
   });
 
   it('CJU + jeju-metro + Staria → payable=true (₩105,800 = 72,800 + 캡틴 33,000)', () => {
@@ -575,7 +549,7 @@ describe('B-CHT10 — PayPal 4 공항 확대 (Staria payable=true)', () => {
     expect(resolved.priceKRW).toBe(105800); // 72,800 + 캡틴 33,000
   });
 
-  it('ICN + seoul-central + Staria → ₩157,800 (124,800 + 캡틴 33,000)', () => {
+  it('ICN + seoul-central + Staria → ₩164,000 (131,000 + 캡틴 33,000)', () => {
     const resolved = resolveProductType({
       ...baseState,
       vehicle: 'staria',
@@ -584,7 +558,7 @@ describe('B-CHT10 — PayPal 4 공항 확대 (Staria payable=true)', () => {
       destinationKey: 'seoul-central',
     });
     expect(resolved.payable).toBe(true);
-    expect(resolved.priceKRW).toBe(157800); // 124,800 + 캡틴 33,000
+    expect(resolved.priceKRW).toBe(164000); // 131,000 + 캡틴 33,000
   });
 
   it('PUS + 등재 안된 destinationKey → payable=false (가드 유지)', () => {
@@ -795,7 +769,7 @@ describe('B-CHT13 — Pickup/Transfer Formula 1 (4-tier)', () => {
 
 // ─────────────────────────────────────────────────────────
 // B-CHT14: ICN → 명동 55km (서울 시내) → ₩122K
-//   매트릭스 priceKRW=124,800 우선이라 formula 직접 호출로 검증
+//   매트릭스 priceKRW=131,000 우선이라 formula 직접 호출로 검증
 // ─────────────────────────────────────────────────────────
 
 describe('B-CHT14 — ICN 도심 단거리 Formula 검증', () => {

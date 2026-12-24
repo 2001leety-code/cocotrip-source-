@@ -14,15 +14,15 @@ describe('tour checkout price contract', () => {
     }
   });
 
-  it('maps the join-in night tour to its $49-per-person SKU and keeps displayed totals aligned', () => {
+  it('maps the join-in night tour to its $59-per-person SKU and keeps displayed totals aligned', () => {
     const night = TOURS.find((tour) => tour.id === 'tour-seoul-night');
     expect(night).toBeTruthy();
     expect(getTourProductType('tour-seoul-night')).toBe('tour_seoul_night');
-    expect(getTourPriceKRW('tour-seoul-night', night!.priceFrom, night!.priceUnit)).toBe(66_150);
+    expect(getTourPriceKRW('tour-seoul-night', night!.priceFrom, night!.priceUnit)).toBe(79_650);
     for (const passengers of [1, 2, 4]) {
       const totalKRW = getTourPriceKRW('tour-seoul-night', night!.priceFrom, night!.priceUnit) * passengers;
       const fixedUsd = fixedUsdAmountForProduct('tour_seoul_night', passengers);
-      expect(fixedUsd).toBe(49 * passengers);
+      expect(fixedUsd).toBe(59 * passengers);
       expect(charterUsdFromKrw(totalKRW)).toBe(fixedUsd);
     }
   });
@@ -39,10 +39,12 @@ describe('tour checkout price contract', () => {
     }
   });
 
-  it('maps Gyeongju and Busan to server-supported tour SKUs without changing their price-spec keys', () => {
-    expect(getTourProductType('tour-gyeongju')).toBe('charter_gyeongju');
+  it('maps Gyeongju, Danyang and Busan to server-supported tour SKUs at the final operator prices', () => {
+    expect(getTourProductType('tour-gyeongju')).toBe('charter_gyeongju_seoul');
+    expect(getTourProductType('tour-danyang')).toBe('charter_danyang');
+    expect(getTourPriceKRW('tour-danyang', 254)).toBe(480_000);
     expect(getTourProductType('tour-busan-day')).toBe('charter_busan');
-    expect(getTourPriceKRW('tour-gyeongju', 444)).toBe(600_000);
+    expect(getTourPriceKRW('tour-gyeongju', 444)).toBe(630_000);
     expect(getTourPriceKRW('tour-busan-day', 333)).toBe(450_000);
   });
 });

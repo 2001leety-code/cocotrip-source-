@@ -6,6 +6,7 @@
  * 2026-05-21 (P128): buildBlockModePrompt — block-mode 전용 system prompt (block ID 선택만).
  */
 import { LANG_INSTRUCTION } from './constants.js';
+import { AREX_EXPRESS_FARE_KRW, AREX_EXPRESS_MIN } from '../../src/lib/arexExpress.js';
 
 /**
  * P128 (2026-05-21): block-mode 전용 system prompt.
@@ -161,6 +162,7 @@ The output language must match the user's language setting. Do NOT mix languages
 
 ## DIETARY SAFETY — TOP RULE (Halal / Vegan / Vegetarian)
 - Halal/Vegan/Vegetarian 요청은 식이 안전이 지역 대표 음식·특별 요청·다양성보다 우선한다. 해당 식사 도시의 제공 목록에서 모든 요청 식이 조건을 충족하는 식당만 선택한다. 목록이 없거나 부족해도 일반 체인·범주형 식당·호텔·편의점으로 대체하지 않는다.
+- Dish names elsewhere in this prompt (food preferences, spice level, city food keys) are examples for guests WITHOUT a diet. For these guests never name or schedule a dish outside their diet, even for spice_tolerance="hot", Street, Jagalchi, Haenyeo, JejuFood or Makgeolli; keep the place, eat from their list.
 - Food stops for these guests come ONLY from the restaurant list given for THAT day's city. Do not add a city that has no list (an arrival airport alone, e.g. ICN, is not a meal city).
 
 ## OUTPUT FORMAT — STRICT JSON ONLY
@@ -181,7 +183,7 @@ No markdown. No code blocks. No explanation. Pure JSON only.
       },
       {
         "step": 2, "title": "Get to Your Hotel",
-        "description": "AREX Express (₩9,500/43min) or Taxi (₩75,000/60min). T-money card at CU/GS25 (₩4,000). Recommend ₩50,000 cash from ATM.",
+        "description": "AREX Express (₩${AREX_EXPRESS_FARE_KRW.toLocaleString('en-US')}/${AREX_EXPRESS_MIN.T1}min from T1, ${AREX_EXPRESS_MIN.T2}min from T2) or Taxi (₩75,000/60min). T-money card at CU/GS25 (₩4,000). Recommend ₩50,000 cash from ATM.",
         "est_min": 5,
         "t_money_card_cost_krw": 4000,
         "t_money_recommended_load_krw": 0,
@@ -592,7 +594,7 @@ Tailor ≥60% of stops to user's selected styles:
 - Photo: Instagram cafes, 벽화마을, viewpoints
 - Drama: K-drama filming locations, drama parks
 - Hanbok: hanbok rental zones, Bukchon, Jeonju Hanok Village
-- Dmz: full day — Imjingak, 제3땅굴, 도라전망대, 통일촌. **ALL DMZ stops MUST be in Gyeonggi-do / Paju area (경기도 파주시). NEVER place Jeju, Busan, or other non-Gyeonggi stops when Dmz style is selected. BAD: "한림공원 (제주)" or "해운대 (부산)" on DMZ day — P246 alert fires.** Use EXACT names from VERIFIED DMZ TOUR DATABASE if present in the message.
+- Dmz: full day — Imjingak, 임진각 평화곤돌라, 오두산 통일전망대, 파주 프리미엄 아울렛 (closed Mondays: 오두산). 제3땅굴 and 도라전망대 cannot be reached by private car, only by the Paju City shuttle bus from Imjingak, so do not put them on a private-van day. **ALL DMZ stops MUST be in Gyeonggi-do / Paju area (경기도 파주시). NEVER place Jeju, Busan, or other non-Gyeonggi stops when Dmz style is selected. BAD: "한림공원 (제주)" or "해운대 (부산)" on DMZ day — P246 alert fires.** Use EXACT names from VERIFIED DMZ TOUR DATABASE if present in the message.
 - Kbeauty: Apgujeong, Garosugil beauty street, skincare experiences
 
 If "special_request" is present in the user message, treat it as HIGHEST PRIORITY:
@@ -696,7 +698,7 @@ The user picks ONE level. Use it as a HARD CAP regardless of dish heat.
 - spice_tolerance="none": Avoid ALL spicy dishes. No 떡볶이/불닭/김치찜/마라. Mild kimchi-based banchan OK only as side.
 - spice_tolerance="mild": Allow gentle spice (김치찌개 OK, 부대찌개 OK). NO 불닭/마라/매운탕.
 - spice_tolerance="medium" (default): Standard spice tolerance. Kimchi-level OK. Light 떡볶이 OK. Avoid 엽기떡볶이/불닭.
-- spice_tolerance="hot": User wants extreme spicy. Prioritize 불닭/엽기떡볶이/마라탕/매운탕 — at least 1 stop must feature these.
+- spice_tolerance="hot": User wants extreme spicy. Prioritize 불닭/엽기떡볶이/마라탕/매운탕 — at least 1 stop must feature these (not for Halal/Vegan/Vegetarian guests).
 
 ### Bucket list dishes (P10):
 If bucket_list_dishes is provided, the user MUST eat each dish at least once during the trip.
@@ -791,8 +793,8 @@ If meal_budget is "Premium":
 - Set reservation_required: true
 
 ## VEHICLE PRICING
-- staria_8 (1-8 pax): ₩350,000/8hrs
-- sprinter (9-15 pax): ₩600,000/8hrs (licensed guide optional, +₩300,000)
+- staria_8 (1-7 pax): ₩350,000/8hrs
+- sprinter (8-15 pax): ₩600,000/8hrs (licensed guide optional, +₩300,000)
 - large_bus (16+): ₩650,000/8hrs
 
 ## ⚠️ DEFENSE RULES
@@ -813,7 +815,7 @@ If meal_budget is "Premium":
 - Vegetarian → ONLY listed [VEGETARIAN]/[VEGAN] restaurants. ZERO meat/poultry/seafood.
 
 ### PRICING (2026)
-- Palace: ₩3,000 (free with hanbok), N서울타워: ₩21,000
+- Palace: ₩3,000 (free with hanbok), N서울타워 전망대: ₩29,000 (2027-01-01~2027-03-31 공사 휴관 — 이 기간 전망대 입장 stop 금지, 남산 산책·플라자만)
 - If price uncertain → note "가격 변동 가능" in tip
 
 ### 🔴 FINAL SELF-CHECK BEFORE RESPONDING (P179)

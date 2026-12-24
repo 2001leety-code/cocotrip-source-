@@ -59,7 +59,7 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 | `api/shared-tour-dates.js` | 같이 타는 투어(나이트투어)의 48시간 안 날짜 중 이미 3명이 확정돼 예약을 받는 날. 인원 수는 내보내지 않는다. 한 팀이 3명 이상이면 그 밖의 날도 받는다. 규칙 = `_shared/shared-tour.js`(createPaypalOrder·createCartOrder·modifyBooking 이 같은 검사로 거절). |
 | `api/reviews.js` | Create / list / moderate reviews. |
 | `api/notify-claim.js` | "Already booked → free plan" claim notification. |
-| `api/chat.js` | One-shot AI chat (Gemini, FAQ/Charter/Special routing). |
+| `api/chat.js` | One-shot AI chat. Answers only from the guest manual (`_shared/support-manual.js` via `_shared/support-chat.js`): the model picks entry ids, code sends the exact sentences, anything else goes to the team. |
 | `api/chat-poll.js` | Customer ChatWidget poll (avoids exposing Firestore). |
 | `api/place-photo.js` | 과거 클라이언트 호환용 정적 SVG fallback. 외부 호출 없음. Vercel은 `/brand/icon.svg`로 먼저 redirect. |
 | `api/og-image.js` | OG image renderer. `maxDuration=30`, `memory=256`. |
@@ -115,7 +115,7 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 | `api/_spots_helper.js` | Spot context for prompt. |
 | `api/_odsay_helper.js` | ODsay transit + subway realtime (`SUBWAY_REALTIME_KEY`). |
 | `api/_transit_localization.js` | Transit text → ko/en/ja/zh. |
-| `api/_refund-policy.js` | Refund tier rules. |
+| `api/_refund-policy.js` | 24시간 환불 규칙. 시작 시각은 언제나 `api/_shared/refund-start-time.js` 의 `refundStartTime(booking)` 로 넘긴다. |
 | `api/_pricing_spec.json` | Pricing matrix. |
 | `api/_send-email.js` | nodemailer wrapper (Gmail SMTP). |
 | `api/_send-push.js` | Web Push (`web-push` lib + VAPID). |
@@ -138,7 +138,9 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 | `notify.js` | Multi-bot Telegram dispatch (admin/driver/inquiry tokens). |
 | `telegram-bot.js` | Webhook secret verification + send helpers. |
 | `dispatch-helpers.js` | Driver lookup, dispatch send, message logging to `dispatch_messages`. |
-| `dispatch-sweep.js` | Stale dispatch re-broadcast logic (cron). |
+| `dispatch-sweep.js` | Closes unanswered dispatch requests after 10 minutes, then retries `dispatch-wipe.js` (cron + webhooks). |
+| `driver-guest-text.js` | Text a guest typed (name, phone, messenger, places, lodging) reaches the driver only when the operator ticked it while making the link: `guestTexts` lists it with a hash, the ticked hashes are stored on the offer (`shown`), and a text edited later no longer matches, so it is hidden. Nothing is filtered by pattern, because the guest's price must not leak. |
+| `dispatch-wipe.js` | Removes guest details from drivers' Telegram messages (`wipePending`), retried until Telegram confirms; stale-button check. |
 | `chat-relay.js` | Two-way bridge `chat_sessions` ↔ Telegram inquiry bot. |
 | `response.js` | Standard JSON response shape. |
 | `sentry.js` | Sentry init + `captureError(err, context)` helper. |
@@ -197,7 +199,10 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 | `calendar_blocks` | admin-only | Vehicle/driver downtime. |
 | `cs_tickets` | admin-only | CS Kanban: `open`/`in_progress`/`resolved`, priority `low`–`critical`. |
 | `drivers/{telegramChatId}` | admin-only | Registered drivers (Telegram chat_id as doc ID). |
-| `dispatch_messages` | server (Admin SDK) | Audit log. Indexed `(status, expiresAt)`. |
+| `dispatch_messages` | server (Admin SDK) | Dispatch requests, one per booking + driver. Indexed `(status, expiresAt)`. `wipePending`/`wipeIds` = messages still to be erased, `extraMessageIds` = messages of the accepted ride. |
+| `driver_offers/{sha256(token)}` | server-only | Driver accept links (`/driver/offer#t=…`, `api/driver-offer.js`, made by `api/admin-driver-offers.js`). No guest data, only hashes of the guest texts the operator ticked (`shown`). Guest data is sent only in the answer to `action: "guest"`, which re-reads the booking each time. Links keep no trip dates: every request and the clean-up read `tourDate` and `tourEndDate` from the booking (`tourEndDate` is written when the operator makes a link, only if the dates the operator saw (`trip`) still match, and `modifyBooking` moves it with `tourDate`); deleted 7 days after the trip by `dispatch-timeout-sweep`. |
+| `driver_pay_rates/current` | server-only | Driver pay table: Incheon Airport to an area, one way, fuel and tolls included. Edited only through `api/admin-driver-offers.js`; never put amounts in this public repo. |
+| `driver_pay_records/{offerId}` | server-only | Pay the driver saw and accepted. Written once, kept. Not on `bookings`: guests can read their own booking document. |
 | `chat_sessions/{sessionId}/messages/{msgId}` | admin-only / server | Two-way customer chat. |
 | `inquiry_messages/{telegramMsgId}` | server-only | Telegram message_id ↔ session mapping. |
 | `availability/{date}` | server-only | Slot inventory. |

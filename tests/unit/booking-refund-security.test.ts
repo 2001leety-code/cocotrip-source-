@@ -76,7 +76,7 @@ describe('modifyBooking — 행동 (가격필드 거부 / 상태 유지)', () =>
   });
 
   it('paxCount 변경 시도 → 400 NO_CHANGES (가격필드 필터됨)', async () => {
-    verifyUserTokenMock.mockResolvedValueOnce({ ok: true, email: 'a@b.com', uid: 'u1' });
+    verifyUserTokenMock.mockResolvedValueOnce({ ok: true, email: 'a@b.com', uid: 'u1', emailVerified: true });
     const handler = (await import('../../api/modifyBooking.js')).default;
     const res = makeRes();
     await handler(req({ bookingID: 'b1', changes: { paxCount: 7 } }) as any, res as any);
@@ -86,7 +86,7 @@ describe('modifyBooking — 행동 (가격필드 거부 / 상태 유지)', () =>
   });
 
   it('memo 변경 → 적용 + status CONFIRMED 유지 (MODIFIED 로 안 덮음)', async () => {
-    verifyUserTokenMock.mockResolvedValueOnce({ ok: true, email: 'a@b.com', uid: 'u1' });
+    verifyUserTokenMock.mockResolvedValueOnce({ ok: true, email: 'a@b.com', uid: 'u1', emailVerified: true });
     const handler = (await import('../../api/modifyBooking.js')).default;
     const res = makeRes();
     await handler(req({ bookingID: 'b1', changes: { memo: 'new note' } }) as any, res as any);

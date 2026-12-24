@@ -52,7 +52,8 @@ describe('place labels match the website', () => {
     expect(keys.length).toBeGreaterThan(45);
     expect(new Set(keys).size).toBe(keys.length);
     // SEL_GANGNAM 등 매트릭스 목적지까지 모두 DROPOFFS 에 있다.
-    expect(keys.filter((k) => !DROPOFFS.includes(k))).toEqual([]);
+    // 나누기 전 예약의 이름: 'gangneung-sokcho'(2026-12-23), 'gangwon'·'ski-resort'(2026-12-24 당일 투어).
+    expect(keys.filter((k) => !DROPOFFS.includes(k)).sort()).toEqual(['gangneung-sokcho', 'gangwon', 'ski-resort']);
   });
 
   it('keeps what the guest typed', () => {

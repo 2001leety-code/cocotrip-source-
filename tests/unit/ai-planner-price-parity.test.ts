@@ -43,15 +43,15 @@ describe('AI 플래너 가격 — 서버 ↔ 프론트 패리티', () => {
     expect(isFixedUsdPriceProduct('ai-planner-full')).toBe(true);
   });
 
-  it('night tour 의 USD 정찰가는 $49/인 base 이고 인원에 따라 늘어난다', () => {
-    expect(fixedUsdPriceFor('tour_seoul_night')).toBe(49);
-    expect(fixedUsdPriceFor('tour-seoul-night', 2)).toBe(98);
+  it('night tour 의 USD 정찰가는 $59/인 base 이고 인원에 따라 늘어난다', () => {
+    expect(fixedUsdPriceFor('tour_seoul_night')).toBe(59);
+    expect(fixedUsdPriceFor('tour-seoul-night', 2)).toBe(118);
     expect(isFixedUsdPriceProduct('tour-seoul-night')).toBe(true);
     expect(usesFixedUsdRate('tour_seoul_night')).toBe(true);
-    expect(resolveKrwAmount('tour_seoul_night', 1)).toBe(66_150);
-    expect(resolveKrwAmount('tour_seoul_night', 2)).toBe(132_300);
+    expect(resolveKrwAmount('tour_seoul_night', 1)).toBe(79_650);
+    expect(resolveKrwAmount('tour_seoul_night', 2)).toBe(159_300);
     expect(resolveKrwAmount('tour_seoul_night', 1.5)).toBeNull();
-    expect(loadPricingSpec()?.fixed_usd_products.tour_seoul_night.unit_price_usd).toBe(49);
+    expect(loadPricingSpec()?.fixed_usd_products.tour_seoul_night.unit_price_usd).toBe(59);
   });
 
   it('표시 문자열을 한 곳에서만 만든다', () => {

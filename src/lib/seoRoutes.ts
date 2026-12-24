@@ -57,7 +57,6 @@ export const INDEXABLE_ROUTES: readonly string[] = [
   '/tours/nami-island-chuncheon',
   '/tours/gyeongju-day-tour',
   '/tours/busan-day-tour',
-  '/tours/korea-multicity-3d2n',
   // 지역 (src/sections/Regions.tsx 의 id)
   '/region/seoul',
   '/region/chuncheon',
@@ -112,6 +111,8 @@ export const NOINDEX_ROUTES: readonly string[] = [
   '/links',
   '/whatsapp-support',
   '/account-deletion',
+  // 맛집·카페 지도 — 맛보기만 공개하는 화면. 팔기 시작할 때 색인할지 다시 정한다
+  '/food-map',
 ];
 
 /** 끝 슬래시 차이로 판정이 갈리지 않게 정규화. 빈 값은 '/'. */

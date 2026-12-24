@@ -84,6 +84,8 @@ export function buildTopPagesSQL(days, excludeEmail) {
   const d = Math.max(1, Math.min(366, Number(days) || 7));
   return `SELECT properties.$pathname AS path, count() AS views FROM events `
     + `WHERE event = '$pageview' AND timestamp >= now() - INTERVAL ${d} DAY`
+    // 관리자 화면은 손님이 보는 페이지가 아니다(로그인 전 잠깐은 이메일로 못 거른다).
+    + ` AND NOT startsWith(coalesce(properties.$pathname, ''), '/admin')`
     + emailExcludeClause(excludeEmail)
     + ` GROUP BY path ORDER BY views DESC LIMIT 5`;
 }

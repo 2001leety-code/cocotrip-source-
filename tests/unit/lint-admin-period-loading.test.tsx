@@ -17,7 +17,8 @@ vi.mock('firebase/firestore', () => ({
   query: (...parts: unknown[]) => parts, where: (...parts: unknown[]) => parts,
   doc: vi.fn(), setDoc: state.write, serverTimestamp: vi.fn(),
   getDocs: vi.fn().mockResolvedValue({ forEach: () => {}, docs: [] }),
-  onSnapshot: (_query: unknown, receive: (snapshot: Snapshot) => void, fail: (error: Error) => void) => {
+  onSnapshot: (_query: unknown, ...rest: unknown[]) => {
+    const [receive, fail] = rest.filter((arg) => typeof arg === 'function') as [(snapshot: Snapshot) => void, (error: Error) => void];
     state.subscriptions.push({ receive, fail }); return state.unsubscribe;
   },
 }));

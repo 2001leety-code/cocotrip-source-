@@ -40,6 +40,8 @@ interface Props {
   /** 결제 신고 후 호출 — 호출자가 후속 UI 처리 (모달 close + 안내 토스트). bookingRef 전달. */
   onPaymentReported?: (bookingRef: string) => void | Promise<void>;
   onBack?: () => void;
+  /** 2026-12-23: 있으면 QR·링크만 가리고 이 안내를 보인다(무료 이용권 확인 중). 예약 번호와 신고 칸은 그대로 — 이미 송금했을 수 있다. */
+  pausedMessage?: string;
   customerEmail?: string;
   customerPhone?: string;
   /** 🔴 2026-10-26 B6-1 r2: AI 플래너(풀) — 송금 안내 전에 서버 결제 전 확인(createPaypalOrder 와 같은 검사)에 쓰는 위자드 입력. */
@@ -222,16 +224,16 @@ export function PayPalQrPanel({
   productType, passengers, dateStart = '', dateEnd = '',
   priceKRW, priceUSD, pickupLocation = '', dropoffLocation = '', vehicleType = '', memo = '',
   itineraryData, airport,
-  onPaymentReported, onBack,
+  onPaymentReported, onBack, pausedMessage,
   customerEmail = '', customerPhone = '', plannerInput,
   bookingRef: sessionBookingRef, qrShown = false, onQrShown,
 }: Props) {
   const { language, t } = useLanguage();
   const lang = (['ko', 'en', 'ja', 'zh'].includes(language) ? language : 'en') as 'ko' | 'en' | 'ja' | 'zh';
   const L = LABELS[lang];
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
 
-  const [bookingRef] = useState(() => sessionBookingRef || generateBookingRef());
+  const [bookingRef, setBookingRef] = useState(() => sessionBookingRef || generateBookingRef());
   const [email, setEmail] = useState(customerEmail || user?.email || '');
   const [phone, setPhone] = useState(customerPhone);
   const [submitting, setSubmitting] = useState(false);
@@ -239,6 +241,19 @@ export function PayPalQrPanel({
   const [error, setError] = useState<string | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [memoCopied, setMemoCopied] = useState(false);
+  // 2026-12-23: 계정이 바뀌면(비회원 → 회원 포함) 앞 사람의 연락처·예약 번호·신고 결과를 남기지 않는다.
+  //   null = 로그인 확인 중. 확인이 끝나 처음 알게 된 계정은 바뀐 것이 아니다 → 손님이 적어 온 연락처를 그대로 둔다.
+  const uid = authLoading ? null : user?.uid || '';
+  const [owner, setOwner] = useState(uid);
+  if (uid !== null && owner === null) setOwner(uid);
+  else if (uid !== null && owner !== uid) {
+    setOwner(uid);
+    setEmail(user?.email || '');
+    setPhone('');
+    setError(null);
+    setBookingRef(generateBookingRef());
+    setReported(false);
+  }
 
   const username = (import.meta.env.VITE_PAYPAL_ME_USERNAME as string | undefined)?.trim() || '';
 
@@ -501,7 +516,9 @@ export function PayPalQrPanel({
         <p className="text-sm font-bold text-white customer-paypal-qr-step">{L.step1Title}</p>
 
         {/* QR 코드 */}
-        {qrDataUrl ? (
+        {pausedMessage ? (
+          <p role="status" className="text-sm text-white/80 bg-white/[0.04] border border-white/[0.08] rounded-2xl p-6 text-center customer-paypal-qr-copy">{pausedMessage}</p>
+        ) : qrDataUrl ? (
           <div className="flex flex-col items-center bg-white rounded-2xl p-4">
             <img src={qrDataUrl} alt="PayPal QR" className="w-56 h-56" />
             <p className="text-[11px] text-gray-600 mt-2 text-center">{L.scanHint}</p>
@@ -540,7 +557,7 @@ export function PayPalQrPanel({
         </div>
 
         {/* QR 안 되면 직접 링크 */}
-        <a
+        {!pausedMessage && <a
           href={paypalUrl}
           target="_blank"
           rel="noopener noreferrer"
@@ -548,7 +565,7 @@ export function PayPalQrPanel({
         >
           <ExternalLink className="w-3 h-3" />
           {L.openLink}
-        </a>
+        </a>}
       </div>}
 
       {/* Step 2: 결제 완료 신고 */}

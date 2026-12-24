@@ -39,7 +39,7 @@ describe('P273 userMessage cache-friendly 순서 (prefix determinism)', () => {
   });
 
   it('source — variationAngle (Math.random) 가 가장 끝 (RANDOM TAIL, cache 영향 X)', () => {
-    expect(src).toMatch(/const\s+variationTail\s*=\s*buildVariationAngleBlock\(\)/);
+    expect(src).toMatch(/const\s+variationTail\s*=\s*buildVariationAngleBlock\(/);
     expect(src).toMatch(/userInputJson\s*\+\s*variationTail\s*;/);
   });
 

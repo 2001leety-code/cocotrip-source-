@@ -79,18 +79,6 @@ describe('소개 글과 일정', () => {
     expect(scene.body.en).toContain('start after this tour leaves');
     for (const lang of LANGS) expect(scene.body[lang], lang).toMatch(/4월부터 10월|April to October|4〜10月|4–10月/);
   });
-  it('3일 투어 둘째 날은 안동과 불국사·석굴암이다', () => {
-    const { description } = tour('tour-multicity-3d');
-    expect(description.ko).toContain('안동 하회마을');
-    expect(description.en).toContain('Andong Hahoe Village');
-    expect(description.ja).toContain('安東河回村');
-    expect(description.zh).toContain('安东河回村');
-    expect(Object.values(description).join(' ')).not.toMatch(/첨성대|황리단길|Cheomseongdae|Hwangridangil|瞻星台|黄理団|皇理团/);
-  });
-  it('16시에 끝나는 부산 일정에 다리 야경을 약속하지 않는다', () => {
-    const stop = tour('tour-multicity-3d').stops!.find((s) => s.time === 'D3 12:00')!;
-    expect(Object.values(stop.description).join(' ')).not.toMatch(/야경|夜景|night/i);
-  });
   it('DMZ 표를 현장에서만 판다고 하지 않는다', () => {
     const tips = Object.values(tour('tour-dmz').stops![0].tip!).join(' ');
     expect(tips).not.toMatch(/현장에서만|on site only|現地販売のみ|仅当天现场/);

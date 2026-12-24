@@ -260,6 +260,9 @@ export default async function handler(req, res) {
             source: 'naver_fallback',
           };
         }
+      } else {
+        // 좌표가 없어 새로 계산하지 못했다 — 옛 길은 지우거나 옮긴 앞 장소에서 출발하므로 남기지 않는다(예전엔 표시만 지워 맞는 길처럼 보였다).
+        curr.transit_from_prev = null;
       }
 
       // Clear stale flag

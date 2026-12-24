@@ -6,6 +6,7 @@ import {
   DAILY_TOUR_PRICES,
   DISTANCE_MATRIX,
 } from '@/data/charterPricing';
+import { farRoadKm } from '../../../api/_shared/far-fare.js';
 import type { WizardState } from './types';
 import { getWizardI18n } from './wizard-i18n';
 import { normalizeDestinationToMatrixKey } from './destinationKeyMap';
@@ -110,7 +111,7 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
           list.push({
             key: destKey,
             title: matrixDestinationLabel(destKey, language),
-            sub: v.priceKRW ? `₩${v.priceKRW.toLocaleString('ko-KR')} · ${v.km}km` : `${v.km}km · ~${v.hours}h`,
+            sub: v.priceKRW ? `₩${v.priceKRW.toLocaleString('ko-KR')} · ${v.km}km` : `${farRoadKm(state.origin, destKey) ?? v.km}km · ~${v.hours}h`,
           });
         }
       }
@@ -143,7 +144,7 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
         if (!k.startsWith(`${state.origin ?? 'SEL_METRO'}→`)) continue;
         const v = matrix[k];
         const destKey = k.split('→')[1];
-        list.push({ key: destKey, title: matrixDestinationLabel(destKey, language), sub: `${v.km}km · ~${v.hours}h` });
+        list.push({ key: destKey, title: matrixDestinationLabel(destKey, language), sub: `${farRoadKm(state.origin ?? 'SEL_METRO', destKey) ?? v.km}km · ~${v.hours}h` });
       }
     }
     return list;
@@ -217,7 +218,8 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
             }
             // 매트릭스 매핑 시도 — 좌표는 유지하되 destinationKey 도 채워서 권역 가격 적용 가능.
             const matched = normalizeDestinationToMatrixKey(coord.name) ||
-              normalizeDestinationToMatrixKey(coord.address);
+              normalizeDestinationToMatrixKey(coord.address) ||
+              normalizeDestinationToMatrixKey(coord.originalAddress || ''); // 일본어·중국어 주소는 한글 원문으로
             patch({
               destinationKey: matched ?? undefined,
               destinationCustom: coord.address || coord.name,

@@ -9,6 +9,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 import type { PlanDocument } from '../types';
 import { getPlanDetailDict } from '../types';
 import { noMealStopsInfo } from '../lib/userPlanNotices';
+import { itineraryForGuest } from '../../../../api/_shared/diet-dishes.js';
 
 // 차량 내부키 → 고객용 라벨 (vehicleLabel[백엔드 humanize] 없을 때만 폴백 — staria_8 같은 raw 키 노출 방지).
 const VEHICLE_LABELS: Record<string, string> = {
@@ -27,11 +28,11 @@ interface IntroSlideProps {
 }
 
 export function IntroSlide({ plan, planId, isTranslating, translationError, isOwner }: IntroSlideProps) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const pd = getPlanDetailDict(t);
   const sw = pd.swipe || {};
 
-  const it = plan.itinerary || {};
+  const it = itineraryForGuest(plan, language) || {};
   // B9-29 (2026-05-09): arrival_guide 누락/빈 객체 시 통계 카드 아래 빈 placeholder
   // 노출 버그. ArrivalGuide 컴포넌트는 guide.steps / guide.route_to_hotel 둘 다
   // 비어 있어도 헤더 + 빈 토글 영역을 항상 렌더 → 사용자에게 의미 없는 빈 박스.
