@@ -62,6 +62,15 @@ describe('BookingDateChangeModal', () => {
     expect(screen.getByText(copy.bdcNotePolicy)).toBeTruthy();
   });
 
+  it('shared tour date closed by the server → says why, in the guest language', async () => {
+    authFetchMock.mockResolvedValue(reply(409, { ok: false, code: 'SHARED_TOUR_NOT_ENOUGH', error: 'internal' }));
+    const { onSaved } = renderModal({ kind: 'member' });
+    fireEvent.change(dateInput(), { target: { value: NEW } });
+    fireEvent.click(submitBtn());
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('you can book only for a party of 3 or more, or on dates that already have 3 or more guests. Please choose a later date or message us.'));
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
   it('member → authFetch POST JSON { bookingID, changes:{tourDate}, requestId }', async () => {
     authFetchMock.mockResolvedValue(reply(200, { ok: true, data: { tourDate: NEW, emailSent: true, ignored: [] } }));
     const { onSaved } = renderModal({ kind: 'member' });

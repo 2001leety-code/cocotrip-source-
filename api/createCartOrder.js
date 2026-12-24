@@ -14,6 +14,8 @@ import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { featureEnabled } from './_shared/feature-flag.js';
 import { getRuntimeFlags } from './_shared/runtime-flags.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
+import { MEETING_POINT_TIME } from './_shared/booking-details.js';
+import { checkSharedTourDate, isSharedTourProduct } from './_shared/shared-tour.js';
 import { isOldNamiCartLine, oldNamiCartText } from './_shared/old-nami-page.js';
 import { stopsNotPriced, stopsReaddText } from './_shared/multiday-stops.js';
 import { isClosedDay } from './_shared/closed-days.js';
@@ -158,7 +160,7 @@ export default async function handler(req, res) {
       let refusal = await checkCourseDate({ getDb: () => initAdminDb('createCartOrder-course-date'), spec: SPEC, productType, date: b.dateStart });
       if (refusal.ok && b.dateStart && !isConcertVanProduct(productType)) {
         try {
-          if (isPastCutoff(b.dateStart, b.pickupTime, productType, b.durationDays)) {
+          if (isPastCutoff(b.dateStart, isSharedTourProduct(productType) ? MEETING_POINT_TIME : b.pickupTime, productType, b.durationDays)) {
             refusal = { ok: false, status: 400, code: 'BOOKING_CLOSED', error: 'Booking for that date is closed.' };
           }
         } catch (cutoffErr) {
@@ -177,6 +179,19 @@ export default async function handler(req, res) {
       if (!(await blockedTripStart(dayBlocksDb, line.booking))) continue;
       res.writeHead(410, JSON_CORS);
       return res.end(JSON.stringify({ ..._err('We are not taking bookings for that date. Please pick another day.', 'DATE_UNAVAILABLE'), itemIndex: i }));
+    }
+
+    // 같이 타는 투어: 이틀이 안 남은 날은 이미 3명이 확정된 날이거나 한 팀이 3명 이상일 때만 — 단건 createPaypalOrder 와 같은 검사(운영자 2026-12-23).
+    for (let i = 0; i < computed.lines.length; i++) {
+      const line = computed.lines[i];
+      const sharedTour = await checkSharedTourDate({
+        getDb: () => initAdminDb('createCartOrder-shared-tour'), productType: line.productType, date: line.booking && line.booking.dateStart,
+        passengers: line.booking && line.booking.passengers,
+      });
+      if (!sharedTour.ok) {
+        res.writeHead(sharedTour.status, JSON_CORS);
+        return res.end(JSON.stringify({ ..._err(sharedTour.error, sharedTour.code), itemIndex: i }));
+      }
     }
 
     // 🔴 2026-08-08 투어 슬롯 정원 pre-lock (단건 createPaypalOrder 의 형제 경로).

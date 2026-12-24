@@ -14,6 +14,7 @@ import { translations, type Language, type Translations } from '@/i18n';
 import { authFetch } from '@/lib/authFetch';
 import { manageFetch } from '@/lib/manageFetch';
 import { kstDatePlusDays, newRequestId } from '@/lib/bookingDateChange';
+import { sharedTourRejectText } from '@/lib/sharedTour';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
@@ -203,7 +204,7 @@ export function BookingDateChangeModal({
           {closed && !errorCode && <p role="alert" className="text-amber-300 text-xs">{copy.bdcErrWindowClosed}</p>}
           {errorCode && (
             <div role="alert" className="text-red-400 text-xs space-y-2">
-              <p>⚠ {tooSoonAt ? copy.bdcErrTooSoonAt.replace('{time}', tooSoonAt) : errorText(copy, errorCode)}</p>
+              <p>⚠ {errorCode !== 'BOOKING_CLOSED' && sharedTourRejectText(errorCode, language) || (tooSoonAt ? copy.bdcErrTooSoonAt.replace('{time}', tooSoonAt) : errorText(copy, errorCode))}</p>
               {errorCode === 'BOOKING_CHANGED' && (
                 <button type="button" onClick={() => { (onReload || onClose)(); }} className="underline text-white/80">
                   {copy.bdcReload}

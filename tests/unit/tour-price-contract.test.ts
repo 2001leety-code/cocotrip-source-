@@ -14,15 +14,15 @@ describe('tour checkout price contract', () => {
     }
   });
 
-  it('maps the join-in night tour to its $49-per-person SKU and keeps displayed totals aligned', () => {
+  it('maps the join-in night tour to its $59-per-person SKU and keeps displayed totals aligned', () => {
     const night = TOURS.find((tour) => tour.id === 'tour-seoul-night');
     expect(night).toBeTruthy();
     expect(getTourProductType('tour-seoul-night')).toBe('tour_seoul_night');
-    expect(getTourPriceKRW('tour-seoul-night', night!.priceFrom, night!.priceUnit)).toBe(66_150);
+    expect(getTourPriceKRW('tour-seoul-night', night!.priceFrom, night!.priceUnit)).toBe(79_650);
     for (const passengers of [1, 2, 4]) {
       const totalKRW = getTourPriceKRW('tour-seoul-night', night!.priceFrom, night!.priceUnit) * passengers;
       const fixedUsd = fixedUsdAmountForProduct('tour_seoul_night', passengers);
-      expect(fixedUsd).toBe(49 * passengers);
+      expect(fixedUsd).toBe(59 * passengers);
       expect(charterUsdFromKrw(totalKRW)).toBe(fixedUsd);
     }
   });

@@ -20,6 +20,8 @@ import QRCode from 'qrcode';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useAuth } from '@/hooks/useAuth';
 import { resolvePrepayErrorMessage } from '@/pages/PlannerPage/hooks/errorMessages';
+import { isMeetingPointProduct } from '@/lib/meetingPoint';
+import { isSharedTourNearDate, sharedTourRejectText } from '@/lib/sharedTour';
 
 interface Props {
   productType: string;
@@ -80,6 +82,8 @@ const LABELS: Record<string, {
   notConfigured: string;
   prepayChecking: string;
   prepayBlocked: string;
+  recheckFailed: string;
+  alreadySent: string;
 }> = {
   ko: {
     title: 'PayPal QR 결제',
@@ -109,6 +113,8 @@ const LABELS: Record<string, {
     notConfigured: 'PayPal 결제 설정 중입니다. 카카오톡 @cocotripkr 로 직접 문의해 주세요.',
     prepayChecking: '결제 전에 여행 조건을 확인하고 있어요…',
     prepayBlocked: '이 여행 조건으로는 지금 결제할 수 없어요(식이 조건에 맞는 검증 식당·출발일·입력 확인). 결제는 진행되지 않았어요 — 조건을 바꾸시거나 문의해 주세요.',
+    recheckFailed: '지금은 이 날짜를 예약할 수 있는지 확인하지 못했습니다. 잠시 뒤 다시 열어 주세요.',
+    alreadySent: '새로 송금하지 말아 주세요. 이미 보내셨다면 아래에서 신고해 주세요. 확인해서 연락드리겠습니다.',
   },
   en: {
     title: 'PayPal QR Payment',
@@ -138,6 +144,8 @@ const LABELS: Record<string, {
     notConfigured: 'PayPal payment is being configured. Please contact us via KakaoTalk @cocotripkr.',
     prepayChecking: 'Checking your trip details before payment…',
     prepayBlocked: 'This trip can\'t be paid for right now (verified restaurants for your dietary choice, start date or trip details). You have not been charged — please change the trip or contact us.',
+    recheckFailed: "We can't check right now whether this date can still be booked. Please open this again in a moment.",
+    alreadySent: "Please don't send a new payment. If you have already sent one, report it below and we will check it and contact you.",
   },
   ja: {
     title: 'PayPal QR 決済',
@@ -167,6 +175,8 @@ const LABELS: Record<string, {
     notConfigured: 'PayPal決済を設定中です。KakaoTalk @cocotripkrまでお問い合わせください。',
     prepayChecking: 'お支払い前に旅程条件を確認しています…',
     prepayBlocked: 'この旅程条件では現在お支払いできません（食事条件に合う確認済みレストラン・出発日・入力内容）。お支払いは行われていません — 条件を変更するか、お問い合わせください。',
+    recheckFailed: 'この日付をまだご予約いただけるか、現在確認できません。しばらくしてからもう一度開いてください。',
+    alreadySent: '新たに送金しないでください。すでに送金された場合は、下からご報告ください。確認してご連絡いたします。',
   },
   zh: {
     title: 'PayPal 二维码支付',
@@ -196,6 +206,8 @@ const LABELS: Record<string, {
     notConfigured: 'PayPal 支付正在设置中。请通过 KakaoTalk @cocotripkr 联系我们。',
     prepayChecking: '正在付款前核实行程条件…',
     prepayBlocked: '此行程条件目前无法付款（符合饮食需求的已验证餐厅、出发日期或行程信息）。您尚未被扣款 — 请更改行程或联系我们。',
+    recheckFailed: '目前无法确认该日期是否仍可预订。请稍后重新打开。',
+    alreadySent: '请不要再付款。如果您已经付款，请在下方提交，我们核实后会与您联系。',
   },
 };
 
@@ -253,48 +265,92 @@ export function PayPalQrPanel({
 
   // 🔴 B6-1 r2: AI 플래너(풀)는 서버 결제 전 확인(checkOnly — 정규화·출발일·식이 커버리지)을 통과해야만 송금 안내
   //   (QR·paypal.me 링크)를 만든다. 입력 없음·거부·통신 실패 = 안내 없음(fail-closed).
-  const needsPrepay = isAiPlannerFull(productType);
-  const plannerInputKey = plannerInput ? JSON.stringify(plannerInput) : '';
+  const isPlanner = isAiPlannerFull(productType);
+  const isShared = isMeetingPointProduct(productType);
+  const needsPrepay = isPlanner || isShared;
+  const checkInput = isShared ? { dateStart, passengers } : plannerInput ? { plannerInput } : null;
+  const checkInputKey = checkInput ? JSON.stringify(checkInput) : '';
   const [prepayState, setPrepayState] = useState<'checking' | 'ok' | 'blocked'>(
-    () => (!needsPrepay || qrShown ? 'ok' : plannerInput ? 'checking' : 'blocked'),
+    () => (!needsPrepay || qrShown ? 'ok' : checkInputKey ? 'checking' : 'blocked'),
   );
   // r3: 한 번 통과해 QR·링크를 보여 준 뒤에는 다시 검사하지 않는다 — 손님이 이미 송금했을 수 있다. 언어 변경 등으로 입력이 바뀌어
   //   재검사가 실패·통신 실패해도 신고 경로를 없애거나 '결제 안 됨' 으로 단정하지 않는다(신고 시 서버가 결과를 기록한다).
   const qrShownRef = useRef(qrShown);
-  const currentInputKey = useRef(plannerInputKey);
-  currentInputKey.current = plannerInputKey;
-  const [prepayCode, setPrepayCode] = useState<string | undefined>(plannerInput ? undefined : 'PREPAY_INPUT_MISSING');
+  const currentInputKey = useRef(checkInputKey);
+  currentInputKey.current = checkInputKey;
+  const [prepayCode, setPrepayCode] = useState<string | undefined>(checkInputKey ? undefined : 'PREPAY_INPUT_MISSING');
   useEffect(() => {
-    if (!needsPrepay || qrShownRef.current) return;
-    if (!plannerInputKey) { setPrepayCode('PREPAY_INPUT_MISSING'); setPrepayState('blocked'); return; }
+    if (!isPlanner || qrShownRef.current) return;
+    if (!checkInputKey) { setPrepayCode('PREPAY_INPUT_MISSING'); setPrepayState('blocked'); return; }
     setPrepayState('checking');
     setPrepayCode(undefined);
     let cancelled = false;
     fetch('/api/manual-payment-request', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ checkOnly: true, productType, plannerInput: JSON.parse(plannerInputKey), language: lang }),
+      body: JSON.stringify({ checkOnly: true, productType, ...JSON.parse(checkInputKey), language: lang }),
     })
       .then(async (res) => {
         const json = await res.json();
-        if (cancelled || qrShownRef.current || currentInputKey.current !== plannerInputKey) return;
+        if (cancelled || qrShownRef.current || currentInputKey.current !== checkInputKey) return;
         const ok = res.ok && json.ok;
         if (ok) qrShownRef.current = true;
         setPrepayCode(json.code);
         setPrepayState(ok ? 'ok' : 'blocked');
       })
-      .catch(() => { if (!cancelled && !qrShownRef.current && currentInputKey.current === plannerInputKey) setPrepayState('blocked'); });
+      .catch(() => { if (!cancelled && !qrShownRef.current && currentInputKey.current === checkInputKey) setPrepayState('blocked'); });
     return () => { cancelled = true; };
-  }, [needsPrepay, plannerInputKey, productType, lang]);
-  // r4: 통과(QR 노출)를 결제 버튼에 알려 같은 흐름 동안 유지 — 부모가 qrShown 을 넘기면 멈춘다.
+  }, [isPlanner, checkInputKey, productType, lang]);
+
+  // 같이 타는 투어(2026-12-23): 마감(당일 오전)과 이틀 전 인원 규칙이 있어 어제·방금 통과한 답이 지금도 맞지 않을 수 있다.
+  //   열 때마다(다시 연 때 포함) 서버에 묻고, 열어 둔 동안에도 가까운 날이면 1분마다·화면으로 돌아올 때 다시 묻는다.
+  //   닫힌 날이면 QR·링크만 거두고, 전에 보여 준 적이 있으면 신고 칸은 남긴다(이미 보낸 손님).
+  const [dateCheck, setDateCheck] = useState<{ key: string; ok: boolean; code?: string } | null>(null);
+  const [dateShown, setDateShown] = useState(qrShown); // 이 결제 흐름에서 QR 을 보여 준 적이 있다
+  const dateAnswer = dateCheck?.key === checkInputKey ? dateCheck : null;
   useEffect(() => {
-    if (prepayState === 'ok' && qrShownRef.current && needsPrepay && !qrShown && onQrShown) onQrShown(bookingRef);
-  }, [prepayState, needsPrepay, qrShown, onQrShown, bookingRef]);
+    if (!isShared) return;
+    let cancelled = false;
+    let latest = 0;
+    let answered = false;
+    const ask = async () => {
+      const mine = ++latest;
+      let ok = false;
+      let code: string | undefined;
+      try {
+        const res = await fetch('/api/manual-payment-request', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ checkOnly: true, productType, ...JSON.parse(checkInputKey), language: lang }),
+        });
+        const json = await res.json();
+        ok = !!(res.ok && json.ok);
+        code = json.code;
+      } catch { /* 못 물어봄: 열 때면 안내 없음(fail-closed), 열어 둔 동안이면 1분 전 답을 둔다 */ }
+      if (cancelled || mine !== latest) return;
+      if (answered && !ok && code !== 'BOOKING_CLOSED' && code !== 'SHARED_TOUR_NOT_ENOUGH') return;
+      answered = true;
+      if (ok) setDateShown(true);
+      setDateCheck({ key: checkInputKey, ok, code });
+    };
+    void ask();
+    const again = () => { if (!document.hidden && isSharedTourNearDate(productType, dateStart)) void ask(); };
+    const timer = setInterval(again, 60_000);
+    document.addEventListener('visibilitychange', again);
+    return () => { cancelled = true; clearInterval(timer); document.removeEventListener('visibilitychange', again); };
+  }, [isShared, checkInputKey, productType, dateStart, lang]);
+  // r4: 통과(QR 노출)를 결제 버튼에 알려 같은 흐름 동안 유지 — 부모가 qrShown 을 넘기면 멈춘다.
+  const dateOk = !!dateAnswer?.ok;
+  useEffect(() => {
+    const passed = isShared ? dateOk : isPlanner && prepayState === 'ok' && qrShownRef.current;
+    if (passed && !qrShown && onQrShown) onQrShown(bookingRef);
+  }, [isShared, isPlanner, dateOk, prepayState, qrShown, onQrShown, bookingRef]);
 
   // 결제 버튼의 USD를 그대로 사용 — 참고 KRW를 다시 환산하면 청구액과 달라진다.
   const usdAmount = priceUSD.toFixed(2);
-  const prepayReady = !needsPrepay || qrShownRef.current;
-  const paypalUrl = username && prepayReady ? `https://paypal.me/${username}/${usdAmount}USD` : '';
+  const prepayReady = !needsPrepay || (isShared ? dateOk : qrShownRef.current);
+  const transferUrl = username ? `https://paypal.me/${username}/${usdAmount}USD` : '';
+  const paypalUrl = prepayReady ? transferUrl : '';
 
   // QR 코드 생성
   useEffect(() => {
@@ -348,9 +404,9 @@ export function PayPalQrPanel({
           itineraryData: itineraryData || null,
           airport,
           paymentMethod: 'paypal-me-qr',
-          paypalMeUrl: paypalUrl,
+          paypalMeUrl: transferUrl,
           language: lang,
-          ...(needsPrepay && plannerInput ? { plannerInput } : {}),
+          ...(isPlanner && plannerInput ? { plannerInput } : {}),
         }),
       });
       const json = await res.json();
@@ -376,13 +432,23 @@ export function PayPalQrPanel({
     );
   }
 
-  if (!prepayReady) {
+  const prepayChecking = isShared ? !dateAnswer : prepayState === 'checking';
+  // 전에 QR 을 본 손님은 이미 보냈을 수 있다 → '결제된 것은 없습니다'라고 쓰지 않고 신고 칸을 남긴다.
+  const keepReport = isShared && dateShown;
+  const showTransfer = !isShared || dateOk;
+  const closedByRule = dateAnswer?.code === 'BOOKING_CLOSED' || dateAnswer?.code === 'SHARED_TOUR_NOT_ENOUGH';
+  const blockedText = !isShared
+    ? resolvePrepayErrorMessage(prepayCode, t.planner.prepayErrors) || L.prepayBlocked
+    : closedByRule ? sharedTourRejectText(dateAnswer?.code, lang)
+      : keepReport ? L.recheckFailed : sharedTourRejectText('SHARED_TOUR_CHECK_UNAVAILABLE', lang);
+
+  if (!prepayReady && !keepReport) {
     return (
       <div className="bg-white/[0.04] border border-amber-500/30 rounded-xl p-5 text-center customer-paypal-qr customer-paypal-qr-prepay" role="status" aria-live="polite">
-        {prepayState === 'checking'
+        {prepayChecking
           ? <Loader2 className="w-6 h-6 mx-auto mb-2 animate-spin text-white/70" />
           : <AlertCircle className="w-6 h-6 mx-auto mb-2 text-amber-300" />}
-        <p className="text-sm text-white/80">{prepayState === 'checking' ? L.prepayChecking : resolvePrepayErrorMessage(prepayCode, t.planner.prepayErrors) || L.prepayBlocked}</p>
+        <p className="text-sm text-white/80">{prepayChecking ? L.prepayChecking : blockedText}</p>
         {onBack && (
           <button type="button" onClick={onBack} className="mt-3 text-xs text-white/70 underline underline-offset-2">{L.back}</button>
         )}
@@ -433,8 +499,20 @@ export function PayPalQrPanel({
         </div>
       </div>
 
+      {/* 닫힌 날이 된 뒤 다시 연 화면: QR·링크·금액 없이 까닭과 '이미 보내셨다면' 안내만 */}
+      {!showTransfer && (
+        <div className="bg-white/[0.04] border border-amber-500/30 rounded-xl p-5 text-center customer-paypal-qr-prepay" role="status" aria-live="polite">
+          {prepayChecking
+            ? <Loader2 className="w-6 h-6 mx-auto mb-2 animate-spin text-white/70" />
+            : <AlertCircle className="w-6 h-6 mx-auto mb-2 text-amber-300" />}
+          <p className="text-sm text-white/80">{prepayChecking ? L.prepayChecking : blockedText}</p>
+          {!prepayChecking && <p className="text-sm text-white/80 mt-2">{L.alreadySent}</p>}
+          <p className="text-sm font-mono font-bold text-white mt-2">{bookingRef}</p>
+        </div>
+      )}
+
       {/* Step 1: QR + 금액 + 메모 */}
-      <div className="space-y-3">
+      {showTransfer && <div className="space-y-3">
         <p className="text-sm font-bold text-white customer-paypal-qr-step">{L.step1Title}</p>
 
         {/* QR 코드 */}
@@ -488,7 +566,7 @@ export function PayPalQrPanel({
           <ExternalLink className="w-3 h-3" />
           {L.openLink}
         </a>}
-      </div>
+      </div>}
 
       {/* Step 2: 결제 완료 신고 */}
       <div className="space-y-2.5 border-t border-white/[0.06] pt-4">

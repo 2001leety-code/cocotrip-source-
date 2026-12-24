@@ -49,6 +49,7 @@ import { isConcertVanProduct } from './_shared/concert-van.js';
 import { checkCourseDate } from './_shared/course-season.js';
 import { loadPricingSpec } from './_shared/pricing.js';
 import { appendMemoChange } from './_shared/booking-memo-append.js';
+import { checkSharedTourDate } from './_shared/shared-tour.js';
 
 export const config = { runtime: 'nodejs' };
 
@@ -386,6 +387,9 @@ export default async function handler(req, res) {
     if (await hasBlockedDay(db, newDate, addDays(newDate, extraDays))) {
       return send(res, 409, _err('This tour does not run on that date. Please pick another day.', 'DATE_UNAVAILABLE'));
     }
+    // 같이 타는 투어: 새로 예약할 수 없는 날(이틀 안 · 확정 3명 미만 · 이 예약도 3명 미만)로는 옮길 수도 없다. 이 예약은 지금 다른 날이라 새 날짜 인원에 안 들어간다.
+    const sharedTour = await checkSharedTourDate({ getDb: () => db, productType, date: newDate, passengers: booking.paxCount });
+    if (!sharedTour.ok) return send(res, sharedTour.status, _err(sharedTour.error, sharedTour.code));
 
     // 정해진 코스: 새로 예약할 수 없는 날(마지막 날 뒤·운영자가 닫거나 마감한 날)로는 옮길 수도 없다.
     const courseDate = await checkCourseDate({ getDb: () => db, spec: loadPricingSpec(), productType, date: newDate });

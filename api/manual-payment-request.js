@@ -22,7 +22,7 @@
  *     paypalMeUrl,
  *     language,              // 'ko' | 'en' | 'ja' | 'zh'
  *     plannerInput,          // ai_planner_full 필수 — 결제 전 확인(createPaypalOrder 와 같은 검사)
- *     checkOnly              // true = 송금 안내 전 확인만(쓰기 0)
+ *     checkOnly              // true = 송금 안내 전 확인만(쓰기 0). AI 플래너와 같이 타는 투어(dateStart·passengers)
  *   }
  *
  * Auth: optional (Bearer Firebase token). 비로그인 사용자도 신청 가능 — admin 이
@@ -37,6 +37,7 @@ import { cleanPickupText } from './_shared/booking-contact.js';
 import { isConcertVanProduct } from './_shared/concert-van.js';
 import { checkIpRateLimit, getClientIp } from './_shared/ip-rate-limit.js';
 import { USD_TO_KRW } from './_shared/exchange-rate.js';
+import { checkSharedTourDate, isSharedTourProduct } from './_shared/shared-tour.js';
 import { isPrepayCheckedProduct, checkPlannerOrderInput, normalizePrepayInput, checkPrepayCoverage, loadPrepayFoodIndex, prepaySnapshotFields } from './_shared/prepay-coverage.js';
 
 // ── 어드민 bypass 허용 이메일 목록 ──────────────────────────────────────
@@ -132,10 +133,17 @@ export default async function handler(req, res) {
         prepayCheck = { ok: false, status: 503, code: 'PREPAY_CHECK_UNAVAILABLE', message: 'Travel checks are temporarily unavailable. Please try again later.' };
       }
     }
+    // 같이 타는 투어: 결제창이 안 떠도 받지 않는 날짜(마감·이틀 안 인원 부족)로 송금 안내를 하지 않는다 — createPaypalOrder 와 같은 검사.
+    //   이미 보낸 돈의 신고(checkOnly 아님)는 날짜로 막지 않는다(2026-12-23).
+    if (body.checkOnly === true && isSharedTourProduct(productType)) {
+      const sharedTour = await checkSharedTourDate({ getDb: () => initAdminDb('manual-payment-shared-tour'), productType, date: dateStart, passengers });
+      res.writeHead(sharedTour.ok ? 200 : sharedTour.status, JSON_HEADERS);
+      return res.end(JSON.stringify(sharedTour.ok ? { ok: true, data: { checked: true } } : _err(sharedTour.error, sharedTour.code)));
+    }
     if (body.checkOnly === true) {
       if (!prepayChecked) {
         res.writeHead(400, JSON_HEADERS);
-        return res.end(JSON.stringify(_err('checkOnly is for AI planner orders', 'CHECK_NOT_APPLICABLE')));
+        return res.end(JSON.stringify(_err('checkOnly is for AI planner and shared tour orders', 'CHECK_NOT_APPLICABLE')));
       }
       if (!prepayCheck.ok) {
         res.writeHead(prepayCheck.status, JSON_HEADERS);

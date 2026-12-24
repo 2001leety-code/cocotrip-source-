@@ -11,6 +11,8 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { isPastCutoff, getCutoffHours } from './_shared/booking-cutoff.js';
+import { MEETING_POINT_TIME } from './_shared/booking-details.js';
+import { checkSharedTourDate, isSharedTourProduct } from './_shared/shared-tour.js';
 import { isOldNamiOrder, oldNamiPageText } from './_shared/old-nami-page.js';
 import { stopsNotPriced, stopsRefreshText } from './_shared/multiday-stops.js';
 import { isClosedDay } from './_shared/closed-days.js';
@@ -126,7 +128,7 @@ function resolveKrwAmount(productType, passengers, durationDays, vehicle) {
   // AI 플래너 — 디지털 상품, fixed price (durationDays 무관)
   if (normalized === 'ai_planner_full') return AI_PLANNER_FULL_KRW;
 
-  // Seoul night tour: native USD base is $49/passenger. Convert its base to KRW at the
+  // Seoul night tour: native USD base is $59/passenger. Convert its base to KRW at the
   // fixed policy rate so existing eligible discounts and trusted slot modifiers still apply.
   if (normalized === 'tour_seoul_night') {
     const product = SPEC.fixed_usd_products?.tour_seoul_night;
@@ -335,7 +337,8 @@ export default async function handler(req, res) {
     // - 공연 전용 밴: 위에서 공연 시작 시각으로 이미 검증
     if (!isAiPlanner && !van && dateStart) {
       try {
-        if (isPastCutoff(dateStart, pickupTime, productType, durationDays)) {
+        // 나이트투어는 집합 시각이 정해져 있다 — 화면이 보낸 시각으로 마감을 늦출 수 없게 서버 값을 쓴다.
+        if (isPastCutoff(dateStart, isSharedTourProduct(productType) ? MEETING_POINT_TIME : pickupTime, productType, durationDays)) {
           const cutoffHours = getCutoffHours(productType, durationDays);
           console.warn('[createPaypalOrder] Booking past cutoff:', { productType, dateStart, pickupTime, durationDays, cutoffHours });
           res.writeHead(400, JSON_CORS);
@@ -370,6 +373,12 @@ export default async function handler(req, res) {
       console.warn('[createPaypalOrder] closed day refused:', { productType, dateStart });
       res.writeHead(410, JSON_CORS);
       return res.end(JSON.stringify(_err('This tour does not run on that date. Please pick another day.', 'DATE_CLOSED')));
+    }
+    // 같이 타는 투어: 이틀이 안 남은 날은 이미 3명이 확정된 날이거나 한 팀이 3명 이상일 때만(운영자 2026-12-23). 주문을 만들기 전 = 돈이 안 움직인 때.
+    const sharedTour = await checkSharedTourDate({ getDb: () => initAdminDb('createPaypalOrder-shared-tour'), productType, date: dateStart, passengers });
+    if (!sharedTour.ok) {
+      res.writeHead(sharedTour.status, JSON_CORS);
+      return res.end(JSON.stringify(_err(sharedTour.error, sharedTour.code)));
     }
 
     // 운영 달력에서 전체 마감한 날 — 투어와 차터 모두 팔지 않는다(디지털 상품은 날짜를 타지 않는다).
@@ -677,7 +686,7 @@ export default async function handler(req, res) {
     //   (이전: ₩13,300 / live 환율 → 1,468 환율에서 $9.06. 화면 $9.90 과 불일치.)
     //   krwAmount 는 이 상품에서 **참고 표시용**으로만 남는다(영수증·리포트).
     //   다른 지원 상품은 정책 고정환율 1350으로 계산한다.
-    // AI planner remains an exact native-USD exception. Night tour starts from $49/person KRW
+    // AI planner remains an exact native-USD exception. Night tour starts from $59/person KRW
     // base above so slot modifiers and eligible discounts affect its final whole-dollar amount.
     const fixedUsd = isAiPlanner ? fixedUsdPriceFor(productType) : null;
     const _usdRaw = fixedUsd != null ? fixedUsd : krwAmount / usdToKrw;
@@ -686,7 +695,7 @@ export default async function handler(req, res) {
       : (roundUsdWhole ? Math.round(_usdRaw) : _usdRaw).toFixed(2);
 
     // 2026-12-20: 할인 상한·달러 반올림 뒤 청구액(USD)이 할인 전과 같으면 깎은 것이 없다 → 쿠폰을 쓰지 않은 주문으로 남긴다
-    //   (₩66,150 에 ₩500 쿠폰 = 전후 모두 $49 → 쿠폰만 사라지던 길).
+    //   (₩79,650 에 ₩500 쿠폰 = 전후 모두 $59 → 쿠폰만 사라지던 길).
     if (appliedDiscount) {
       const _krwBefore = discountV2 ? applyTotalDiscountCap(krwBeforeDiscount, listBaseKrw, TOTAL_DISCOUNT_CAP_PCT) : krwBeforeDiscount;
       if (fixedUsd != null || Math.round(_krwBefore / usdToKrw) === Number(usdAmount)) {
@@ -702,7 +711,9 @@ export default async function handler(req, res) {
       if (!Number.isFinite(clientUsd) || Math.abs(clientUsd - Number(usdAmount)) > 0.005) {
         console.warn('[createPaypalOrder] client/server amount mismatch:', { productType, clientUsd: expectedUSD, serverUsd: usdAmount });
         res.writeHead(409, JSON_CORS);
+        // 나이트투어 값이 바뀌기 전(1인 $49, 2026-12-24)에 열어 둔 화면이 오는 길이다. 그 화면은 이 글을 그대로 보여 주므로 손님 언어로 답한다.
         return res.end(JSON.stringify(_err(
+          isSharedTourProduct(productType) ? oldNamiPageText(language) :
           `표시 금액과 청구 금액이 다릅니다 (화면 $${expectedUSD} / 서버 $${usdAmount}). 새로고침 후 다시 시도해주세요.`,
           'AMOUNT_MISMATCH')));
       }

@@ -338,3 +338,17 @@ describe('RegionSeoInfo — 색인 거부를 막는 본문', () => {
     }
   });
 });
+
+describe('같이 타는 투어가 있는 지역의 차량 안내', () => {
+  const words = { ko: '다른 손님과 함께 타는 차량', en: 'van shared with other guests', ja: 'ほかのお客様と乗り合い', zh: '与其他客人同乘' };
+  it.each(Object.entries(words))('서울은 포함 사항·질문·검색용 답 모두 나이트투어가 함께 타는 차량임을 밝힌다(%s)', (lang, word) => {
+    const night = getToursByRegion('Seoul').find((t) => t.id === 'tour-seoul-night')!;
+    const text = textOf('seoul', lang);
+    expect(text.split(`${night.title[lang as 'ko']}`).length).toBeGreaterThan(2);
+    expect(text.split(word).length - 1).toBeGreaterThanOrEqual(2);
+    expect(document.querySelector('script[type="application/ld+json"]')?.textContent || document.head.textContent).toContain(word);
+  });
+  it('같이 타는 투어가 없는 부산에는 그 말이 없다', () => {
+    expect(textOf('busan', 'en')).not.toContain(words.en);
+  });
+});

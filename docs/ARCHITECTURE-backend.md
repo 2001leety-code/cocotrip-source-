@@ -56,6 +56,7 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 | `api/modifyBooking.js` | User edit booking. |
 | `api/voucher.js` | Booking voucher data. |
 | `api/refundPolicy.js` | Refund policy quote. |
+| `api/shared-tour-dates.js` | 같이 타는 투어(나이트투어)의 48시간 안 날짜 중 이미 3명이 확정돼 예약을 받는 날. 인원 수는 내보내지 않는다. 한 팀이 3명 이상이면 그 밖의 날도 받는다. 규칙 = `_shared/shared-tour.js`(createPaypalOrder·createCartOrder·modifyBooking 이 같은 검사로 거절). |
 | `api/reviews.js` | Create / list / moderate reviews. |
 | `api/notify-claim.js` | "Already booked → free plan" claim notification. |
 | `api/chat.js` | One-shot AI chat. Answers only from the guest manual (`_shared/support-manual.js` via `_shared/support-chat.js`): the model picks entry ids, code sends the exact sentences, anything else goes to the team. |

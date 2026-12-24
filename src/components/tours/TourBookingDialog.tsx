@@ -20,6 +20,8 @@ import { Calendar, Users, Languages, Plus, Minus, Check, ChevronLeft, ChevronRig
 import pricingSpec from '@/data/pricing_spec.json';
 import { getTourProductType, getTourPriceKRW } from '@/data/tours';
 import { isPastCutoff } from '@/lib/bookingCutoff';
+import { isMeetingPointProduct, MEETING_POINT_UI_TIME } from '@/lib/meetingPoint';
+import { isSharedTour, isSharedTourNearDate, pick, sharedTourNearDateText, sharedTourNotes } from '@/lib/sharedTour';
 import { trackDateSelect, trackTourBookingStart, trackTourStep } from '@/lib/analytics';
 import { checkAvailability, REASON_LABELS } from '@/data/tour-availability';
 import { TOUR_CARD_SET } from '../../../api/_shared/day-tour-cards.js';
@@ -82,7 +84,7 @@ function isoFromDate(d: Date | undefined): string {
 const TOUR_DEFAULT_PICKUP_TIME = '09:00';
 
 /**
- * 투어 날짜가 마감(출발 8시간 전, 09:00 KST 기준) 이내인지 검사.
+ * 투어 날짜가 마감(출발 8시간 전, KST 기준) 이내인지 검사.
  * 마감 이내 출발은 서버(createPaypalOrder)가 차단하므로 달력에서도 비활성한다.
  * 값은 서버 미러(lib/bookingCutoff)에서만 온다 — 12h 하드코딩 제거 (2026-07-28).
  */
@@ -364,7 +366,8 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
   }
 
   const days = Math.max(1, tour.durationDays);
-  const startTime = tour.startTime || TOUR_DEFAULT_PICKUP_TIME;
+  // 나이트투어는 집합 18:00 으로 센다(그날 오전 10시 마감).
+  const startTime = tour.startTime || (isMeetingPointProduct(getTourProductType(tour.id)) ? MEETING_POINT_UI_TIME : TOUR_DEFAULT_PICKUP_TIME);
 
   // 비-영어 기사는 자동으로 해당 addon 추가
   // 2026-06-30: hanbok_rental 은 인원 카운터(hanbokCount)로 분리됐으므로 애드온 집합에서 제외
@@ -378,7 +381,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
   }, [selectedAddons, driverLang]);
 
   // SSOT 기반 가격 — pricing_spec.json daily_tour_prices 우선, 없으면 priceFrom × KRW
-  // priceUnit='per_person' 투어는 인당 가격 × pax (예: 나이트 투어 $49/인)
+  // priceUnit='per_person' 투어는 인당 가격 × pax (예: 나이트 투어 $59/인)
   const unitPriceKRW = useMemo(() => getTourPriceKRW(tour.id, tour.priceFrom, tour.priceUnit), [tour.id, tour.priceFrom, tour.priceUnit]);
   const baseKRW = tour.priceUnit === 'per_person' ? unitPriceKRW * pax : unitPriceKRW;
 
@@ -446,6 +449,13 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
   // 서울 나이트투어 = 명동역 3번 출구 작은 공원 집합(메일·바우처 api/_shared/booking-details.js isMeetingPointBooking 과 같은 판정).
   //   보이는 글자만 바뀐다 — 호텔 칸 값(pickupAddress)·memo·결제/장바구니 값은 그대로.
   const meetsAtPoint = productType === 'tour_seoul_night';
+  // 같이 타는 투어: 이틀이 안 남은 날은 서버가 "이미 최소 인원이 모였다"고 답한 날이거나, 고른 인원이 최소 인원 이상일 때만 고를 수 있다.
+  //   아직 못 받았거나 실패 = 닫힘. 마지막 거절은 서버(createPaypalOrder)가 한다.
+  const isShared = isSharedTour(tour);
+  const [openNearDates, setOpenNearDates] = useState<string[]>([]);
+  const [calendarOpened, setCalendarOpened] = useState(0);
+  const sharedTourClosed = (iso: string) => isSharedTourNearDate(productType, iso) && pax < (tour.minPax ?? 1) && !openNearDates.includes(iso);
+  const sharedDateBlocked = sharedTourClosed(date);
   const availability = useMemo(() => {
     if (!date) return { available: true } as const;
     const fsEntry = firestoreCache.get(date);
@@ -462,7 +472,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
   //   activeSlots.length === 1 이면 SlotPicker 가 자동 선택 → 항상 truthy.
   //   activeSlots.length > 1 이면 사용자가 직접 선택 필요.
   const slotRequirementMet = activeSlots.length === 0 || !!selectedSlotId;
-  const canAdvanceStep1 = productType !== null && totalKRW > 0 && !!date && availability.available && slotRequirementMet;
+  const canAdvanceStep1 = productType !== null && totalKRW > 0 && !!date && availability.available && !sharedDateBlocked && slotRequirementMet;
   // Step 2 → checkout gate. isTourStep2Complete 헬퍼에 위임 (테스트 가능).
   // PR-F: minimal=true = 전화 1개만 필수. minimal=false = 5개 전부 필수 (기본).
   const step2Complete = isTourStep2Complete(
@@ -540,6 +550,15 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
   // dialogEverOpened 는 state 다 — snapshot 복원으로 step=2 인 채 마운트돼도 열리기
   // 전엔 아무것도 안 쏘고, 열리는 순간 effect 가 다시 돌아 현재 단계까지 채워 쏜다.
   const [dialogEverOpened, setDialogEverOpened] = useState(false);
+  useEffect(() => {
+    if (!dialogEverOpened || !isShared) return;
+    let cancelled = false;
+    fetch('/api/shared-tour-dates')
+      .then((res) => res.json())
+      .then((json) => { if (!cancelled && json?.ok && Array.isArray(json.data?.open)) setOpenNearDates(json.data.open); })
+      .catch((err) => console.warn('[TourBookingDialog] near dates stay closed:', err));
+    return () => { cancelled = true; };
+  }, [dialogEverOpened, isShared, calendarOpened]); // 달력을 열 때마다 다시 묻는다 — 창을 열어 둔 사이 3명이 모였을 수 있다
   const startTracked = useRef(false);
   const maxTrackedStep = useRef(1);
   useEffect(() => {
@@ -589,6 +608,14 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
           </div>
         </DialogHeader>
 
+        {/* 같이 타는 투어: 최소 인원과 안 모일 때를 날짜 고르기 전에도, 결제 단계에서도 보여 준다. */}
+        {isShared && (
+          <ul data-testid="tour-shared-notes" className="mt-2 space-y-1 rounded-lg px-3 py-2 text-[12px] leading-snug text-white/70"
+              style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.10)' }}>
+            {sharedTourNotes(tour.minPax!).map((note) => <li key={note.en}>{pick(note, language)}</li>)}
+          </ul>
+        )}
+
         {step === 1 && (
         <div className="space-y-4 mt-2 customer-booking-body">
           {/* Pax stepper */}
@@ -625,7 +652,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
             <p id={`${step1LabelId}-date`} className="flex items-center gap-1.5 text-[11px] text-white/55 uppercase tracking-wider mb-1.5">
               <Calendar className="w-3.5 h-3.5" />{labels.date}
             </p>
-            <Popover>
+            <Popover onOpenChange={(open) => { if (open) setCalendarOpened((n) => n + 1); }}>
               <PopoverTrigger asChild>
                 <button
                   type="button"
@@ -633,7 +660,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                   className="w-full px-3 py-2 rounded-xl text-[13px] text-left focus:outline-none flex items-center justify-between customer-booking-choice"
                   style={{
                     background: 'rgba(255,255,255,0.04)',
-                    border: date && !availability.available
+                    border: date && (!availability.available || sharedDateBlocked)
                       ? '1px solid rgba(248,113,113,0.45)'
                       : '1px solid rgba(255,255,255,0.10)',
                     color: date ? 'white' : 'rgba(255,255,255,0.40)',
@@ -656,7 +683,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                   disabled={(d) => {
                     const iso = isoFromDate(d);
                     // 마감(lib/bookingCutoff: 투어 8h · 전세차량 1h) 이내 날짜는 선택 불가 — 서버와 동일 판정.
-                    if (isTourDateClosed(iso, productType, startTime)) return true;
+                    if (isTourDateClosed(iso, productType, startTime) || sharedTourClosed(iso)) return true;
                     return isDateBlocked(iso);
                   }}
                   fromDate={new Date()}
@@ -674,11 +701,17 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                     outside: 'text-white/30',
                   }}
                 />
+                {/* 흐린 날짜 바로 밑에서 왜 못 고르는지 말한다(누를 수 없는 날은 스스로 설명하지 못한다). */}
+                {isShared && (
+                  <p data-testid="tour-shared-near-dates" className="max-w-[280px] px-3 pb-3 text-[12px] leading-snug text-white/70">
+                    {pick(sharedTourNearDateText(tour.minPax!), language)}
+                  </p>
+                )}
               </PopoverContent>
             </Popover>
-            {date && !availability.available && (
-              <p className="text-[10px] mt-1.5" style={{ color: '#FCA5A5' }}>
-                {availabilityMsg}
+            {date && (!availability.available || sharedDateBlocked) && (
+              <p role="alert" className="text-[12px] mt-1.5" style={{ color: '#FCA5A5' }}>
+                {availability.available ? pick(sharedTourNearDateText(tour.minPax!), language) : availabilityMsg}
               </p>
             )}
             {tour.startTime && (
@@ -994,7 +1027,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                     //   백엔드 booking 레코드에 동의 증거를 남기도록 capture body 로 전달 (SMS 인증 제거).
                     termsAgreed={termsAgreed}
                     marketingConsent={marketingConsent}
-                    // PR-R (2026-05-08): 마감 검증 — 투어는 별도 시간 입력 X, tour.startTime 또는 09:00 기본
+                    // PR-R (2026-05-08): 마감 검증 — 투어는 별도 시간 입력 X, tour.startTime 또는 09:00 기본(나이트투어 = 집합 18:00)
                     // 2026-07-28 이후 durationDays 는 마감 계산에 쓰이지 않는다 — multi_day
                     // 전용 cutoff(48h)는 폐기됐고, 마감은 상품군만으로 결정된다(투어=8h 고정).
                     // 참고: api/_shared/booking-cutoff.js

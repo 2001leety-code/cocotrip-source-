@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { evaluateRefundPolicy } from '../../api/_refund-policy.js';
 import { CHARTER_VEHICLE_CUTOFF_HOURS, CONCERT_VAN_CUTOFF_HOURS, isPastCutoff, TOUR_CUTOFF_HOURS } from '../../api/_shared/booking-cutoff.js';
+import { MEETING_POINT_TIME } from '../../api/_shared/booking-details.js';
+import { SHARED_TOUR, SHARED_TOUR_NEAR_HOURS } from '../../api/_shared/shared-tour.js';
 import { fillManualText, loadSupportManual, MANUAL_HANDOFF, manualHandoff, MANUAL_TOPICS, SUPPORT_MANUAL } from '../../api/_shared/support-manual.js';
 import { MANUAL_NEXT } from '../../api/_shared/support-manual-next.js';
 import { MANUAL_JA_ZH } from '../../api/_shared/support-manual-ja-zh.js';
@@ -25,6 +27,9 @@ const en = (id: string) => manual.find(item => item.id === id)?.en || '';
 const LANGUAGES = ['en', 'ko', 'ja', 'zh'] as const;
 const draft = (customerText: string, raw: string, channel = 'whatsapp') => composeManualDraft({ raw, entries, customerText, channel });
 const pick = (status: string, ids: string, lang = 'en') => `CHECK | status=${status} | lang=${lang} | entries=${ids}`;
+
+// "January to March" and "April to October" are written with digits in ko, ja and zh
+const MONTHS: Record<string, number[]> = { 'TOUR-6': [3], 'TOUR-14': [3, 10] };
 
 describe('manual content', () => {
   it('has unique ids, a known topic, four languages and a source for every entry, and no entry drops out', () => {
@@ -53,6 +58,9 @@ describe('manual content', () => {
     expect(source('src/components/tours/TourBookingDialog.tsx')).toContain("TOUR_DEFAULT_PICKUP_TIME = '09:00'");
     expect(TOUR_CUTOFF_HOURS).toBe(8);
     expect(en('TOUR-5')).toContain('up to the day before the tour');
+    // The night tour starts at 18:00, so it closes at 10 AM that day; near dates need the guests the server asks for.
+    expect(en('TOUR-5')).toContain(`closes at ${Number(MEETING_POINT_TIME.slice(0, 2)) - TOUR_CUTOFF_HOURS} AM on the day of the tour`);
+    expect(en('TOUR-5')).toContain(`Less than ${SHARED_TOUR_NEAR_HOURS} hours before the tour, we take a booking only if the date already has ${SHARED_TOUR.min} or more guests or your own party is ${SHARED_TOUR.min} or more`);
     expect(en('SHOW-4').match(new RegExp(`${CONCERT_VAN_CUTOFF_HOURS} hours`, 'g'))).toHaveLength(2);
     expect(en('CHAR-3')).toContain(`${spec.extra_charges.night_surcharge_percent}%`);
   });
@@ -87,7 +95,7 @@ describe('manual content', () => {
       'MEET-1': { en: ['If your booking includes hotel pickup', 'Seoul Night Tour has no hotel pickup'], ko: ['호텔 픽업이 포함된 예약은', '나이트투어는 호텔 픽업이 없습니다'],
         ja: ['含まれるご予約では', 'ソウルナイトツアーにホテルへのお迎えはありません'], zh: ['从酒店接您出发', '首尔夜游不到酒店接客'] },
       'SHOW-5': { en: ['Concert Private Van only', 'airport transfer'], ko: ['콘서트 전용 밴에만', '공항 이동'], ja: ['コンサート専用バンのみ', '空港送迎'], zh: ['仅适用于演唱会专车', '机场接送'] },
-      'FOOD-1': { en: ['day tours', 'For the Seoul Night Tour'], ko: ['당일 투어', '서울 나이트투어'], ja: ['日帰りツアー', 'ソウルナイトツアー'], zh: ['一日游', '首尔夜游'] },
+      'FOOD-1': { en: ['day tours', 'the Seoul Night Tour'], ko: ['당일 투어', '서울 나이트투어'], ja: ['日帰りツアー', 'ソウルナイトツアー'], zh: ['一日游', '首尔夜游'] },
       'TOUR-16': { en: ['Seoul Night Tour', 'two days before the tour', 'full refund', 'your own group only'], ko: ['서울 나이트투어', '이틀 전', '전액 환불', '손님 일행만'], ja: ['ソウルナイトツアー', '2日前', '全額返金', 'お客様のグループだけ'], zh: ['首尔夜游', '出发前2天', '全额退款', '您自己的团队'] },
       'TOUR-17': { en: ['per person for 2 hours', 'paid on site'], ko: ['1인당 2시간', '현장에서'], ja: ['1名様2時間', '現地で'], zh: ['每人2小时', '现场支付'] },
       'CHAR-7': { en: ['charter', 'Hotels, meals and entrance fees are not included'], ko: ['차터', '호텔, 식사, 입장료는 포함되지 않습니다'], ja: ['チャーター', 'ホテル、お食事、入場料は含まれません'], zh: ['包车', '不含酒店、餐食和门票'] },
@@ -113,10 +121,9 @@ describe('manual content', () => {
   it('says the same numbers in every language, and has no text for an unknown id', () => {
     expect(Object.keys(MANUAL_JA_ZH)).toEqual(SUPPORT_MANUAL.map(item => item.id));
     const numbers = (text: string) => (text.replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(?:\.\d+)?/g) || []).map(Number).filter(value => value > 2);
-    const months: Record<string, number[]> = { 'TOUR-6': [3], 'TOUR-14': [4, 10] }; // "January to March" and "April to October" are written with digits in ko, ja and zh
     for (const item of entries) for (const language of ['ko', 'ja', 'zh'] as const) {
       expect([...new Set(numbers(item[language]))].sort((a, b) => a - b), `${item.id} ${language}`)
-        .toEqual([...new Set([...numbers(item.en), ...(months[item.id] || [])])].sort((a, b) => a - b));
+        .toEqual([...new Set([...numbers(item.en), ...(MONTHS[item.id] || [])])].sort((a, b) => a - b));
     }
   });
   it('names every price of the price list, and the tours that share a price (src/data/tours.ts)', () => {
@@ -170,7 +177,7 @@ describe('the draft is built from manual sentences only', () => {
   // The seven must-fix cases of the 2026-12-23 review: text the model writes itself never reaches the draft.
   it.each([
     ['refund refused or promised', 'I cancel 5 hours before. Refund?', 'CXL-1,CXL-3', 'You get a full refund within 7 to 10 business days.'],
-    ['right number, wrong unit', 'Night tour price?', 'TOUR-14', 'The night tour is US$49 per vehicle.'],
+    ['right number, wrong unit', 'Night tour price?', 'TOUR-14', 'The night tour is US$59 per vehicle.'],
     ['a time the customer got wrong', 'Do we meet at 19:00?', 'MEET-2', 'Yes, 19:00 at Myeongdong Station Exit 3.'],
     ['cash to the driver, an exit number', 'Card fails', 'PAY-1,AIR-2', 'Pay the driver in cash. Send your flight number and meet at Exit 14.'],
     ['a coupon turned into a discount', 'Discount?', 'PAY-5', 'We applied 5% off to your booking.'],
@@ -262,7 +269,7 @@ describe('a decided answer goes live together with its screen', () => {
   const tours = source('src/data/tours.ts');
   const night = tours.slice(tours.indexOf("'tour-seoul-night': ["), tours.indexOf("'tour-danyang': ["));
   const screenChanged: Record<string, boolean> = {
-    'night-route': !night.includes('해방촌') && night.includes('광장시장'),
+    'night-route': !night.includes('해방촌') && night.includes('이태원'),
     'nami-ferry': !tours.includes('남이섬 배편 포함'),
     'charter-plan': existsSync(join(process.cwd(), 'api/_shared/charter-plan-perk-policy.js')),
   };
@@ -282,7 +289,7 @@ describe('a decided answer goes live together with its screen', () => {
       expect(Object.keys(MANUAL_TOPICS)).toContain(item?.topic);
       for (const lang of LANGUAGES) {
         expect(item?.[lang], `${id} ${lang}`).not.toMatch(/[{}]|undefined|₩\s?\d|\d+\s?원/);
-        expect(numbers(item?.[lang] || ''), `${id} ${lang}`).toEqual(numbers(item?.en || ''));
+        expect(numbers(item?.[lang] || ''), `${id} ${lang}`).toEqual([...new Set([...numbers(item?.en || ''), ...(lang === 'en' ? [] : MONTHS[id] || [])])].sort((a, b) => a - b));
       }
     }
     for (const line of all.flatMap(change => change.handoff)) expect(manualHandoff(all)).not.toContain(line);

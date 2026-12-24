@@ -49,23 +49,29 @@ export const PLACE_FACTS = Object.freeze({
   },
   '불국사': { feeKRW: 0, closed: '없음', hours: '09:00부터, 겨울 마지막 입장 17:00', limits: '2023-05-04부터 무료, 주차료 별도', source: '불국사 bulguksa.or.kr', checkedOn: C },
   '석굴암': { feeKRW: 0, closed: '없음(비·눈 특보 때 제한)', hours: '불국사와 같음', limits: '2023-05-04부터 무료, 주차료 별도', source: '석굴암 seokguram.org', checkedOn: C },
-  '대릉원·천마총': { also: ['대릉원·첨성대'], feeKRW: 3000, closed: '없음', hours: '09:00~22:00, 마지막 입장 21:30', limits: '대릉원은 무료, 천마총만 3,000원', source: '경주시 gyeongju.go.kr', checkedOn: C },
+  '대릉원·천마총': { feeKRW: 3000, closed: '없음', hours: '09:00~22:00, 마지막 입장 21:30', limits: '대릉원은 무료, 천마총만 3,000원', source: '경주시 gyeongju.go.kr', checkedOn: C },
+  // 천마총 안에 들어갈지는 손님이 고른다. 대릉원과 첨성대는 무료라서 0(무료)으로 보이고, 천마총 3,000원은 투어 화면 도움말이 말한다.
+  '대릉원·첨성대': { feeKRW: 0, closed: '없음', hours: '09:00~22:00, 마지막 입장 21:30', limits: '천마총 안만 3,000원', source: '경주시 gyeongju.go.kr', checkedOn: C },
   '동궁과 월지 (안압지)': { also: ['동궁과 월지'], feeKRW: 3000, closed: '없음', hours: '09:00~22:00, 마지막 입장 21:30', limits: '', source: '경주시 gyeongju.go.kr', checkedOn: C },
   '용두산공원·부산타워': { feeKRW: 12000, closed: '없음', hours: '10:00~22:00, 매표 21:30까지', limits: '공원은 무료, 타워만 12,000원', source: '부산관광공사 visitbusan.net', checkedOn: C },
   '감천문화마을': { feeKRW: 0, closed: '없음', hours: '겨울 09:00~17:00 방문 권장', limits: '주민이 사는 마을이라 조용히', source: '부산관광공사 visitbusan.net', checkedOn: C },
   '자갈치시장 + 점심': { feeKRW: 0, closed: '첫째, 셋째, 다섯째 화요일', hours: '05:00~22:00', limits: '', source: '한국관광공사 2026-12-18, 부산관광공사', checkedOn: C },
+  '반포한강공원과 잠수교': {
+    feeKRW: 0, closed: '없음. 잠수교는 2027년 5~8월 중 포장공사 동안과 강물이 불 때 막힘', hours: '분수 3월 15일~10월(2026년 공식 기간, 2027년은 아직 발표 전) 저녁 19:30~21:00(6~9월은 21:30까지) 30분마다 시작, 한 번에 20분',
+    limits: '분수는 비·센 바람·흐린 강물에 쉼. 새해 기간은 3월 전에 다시 확인. 세빛섬 카페는 11~3월 21:00에 닫고 12~2월 월요일에 쉼', source: '서울시 미래한강본부 2026-09-14, 세빛섬 공식 사이트', checkedOn: C,
+  },
   // ── 2026-12-23 새 코스 4개가 들르는 곳
   '설악산 국립공원 (소공원)': {
     feeKRW: 0, closed: '없음. 큰눈·산불 조심 기간에도 낮은 길은 열림', hours: '', limits: '케이블카는 따로 어른 16,000, 어린이 12,000(왕복, 당일 현장 발권만, 강풍과 점검 때 멈춤)',
     source: '국립공원공단 예약통합 res.knps.or.kr, 설악케이블카 sorakcablecar.co.kr', checkedOn: '2026-12-24',
   },
   '속초관광수산시장': { feeKRW: 0, closed: '가게마다 다름', hours: '가게마다 다름', limits: '', source: '한국관광공사 VisitKorea', checkedOn: C },
-  // 무료라는 말은 언론에서만 봤다(양양군 쪽에는 옛 4,000원이 남아 있음). 절에 확인하기 전까지 checkedOn 을 비워 둔다.
-  '낙산사': { feeKRW: 0, closed: '없음', hours: '겨울 06:00~17:00', limits: '2023-05-04부터 무료, 주차료 별도', source: '한국관광공사 VisitKorea, 언론', checkedOn: null },
+  // 양양군 관광 화면에는 옛 4,000원이 남아 있고, 절의 공식 안내는 못 봤다. 절에 확인하기 전까지 checkedOn 을 비워 둔다.
+  '낙산사': { feeKRW: 0, closed: '없음', hours: '겨울 06:00~17:00', limits: '2023-05-04부터 무료, 주차료 별도', source: '조계종·문화재청 발표(2023-05-04 감면 사찰 65곳, 뉴시스 보도에 낙산사 있음)', checkedOn: null },
   '황리단길': { feeKRW: 0, closed: '가게마다 다름', hours: '가게마다 다름', limits: '', source: '한국관광공사 VisitKorea', checkedOn: C },
   '월정교·교촌마을': { feeKRW: 0, closed: '없음', hours: '월정교 09:00~22:00', limits: '', source: '경주시 gyeongju.go.kr', checkedOn: C },
   '한국민속촌': {
-    feeKRW: 22000, closed: '정해진 휴무 안내 없음', hours: '10:00부터, 닫는 시각은 날짜마다 다름', limits: '외국인 요금(여권이나 외국인등록증 필요, 2026년까지로 안내). 정가 주중 37,000, 주말 39,000. 재입장 불가',
+    feeKRW: 22000, closed: '정해진 휴무 안내 없음', hours: '10:00부터, 닫는 시각은 날짜마다 다름', limits: '외국인 할인 요금(여권이나 외국인등록증 필요, 요금 화면에 "외국인 : 2026년까지"). 2027년 요금은 아직 안내 없음. 정가 주중 37,000, 주말 39,000. 재입장 불가',
     source: '한국민속촌 koreanfolk.co.kr', checkedOn: C,
   },
   '화성행궁·수원화성': { feeKRW: 2000, closed: '없음', hours: '행궁 09:00~18:00, 마지막 입장 17:00', limits: '한복을 입으면 무료, 성벽 길은 무료', source: '수원시 suwon.go.kr', checkedOn: '2026-12-24' },
@@ -81,9 +87,8 @@ export const PLACE_FACTS = Object.freeze({
   '광장시장': unchecked,
   '한강공원 (반포)': unchecked,
   '명동역 3번출구 작은 공원 (집합)': unchecked,
-  '북악스카이웨이': unchecked,
-  '반포대교 달빛무지개분수': unchecked,
-  '해방촌': unchecked,
+  '이태원에서 한국식 고기구이 저녁': unchecked,
+  '이태원부군당역사공원 야경': unchecked, // 용산구소식 2025-07 이 야경 자리로 소개. 여닫는 시각은 공식 안내에서 못 찾았다
   '명동 드랍오프': unchecked,
   '도담삼봉': unchecked,
   '동막해변': unchecked,

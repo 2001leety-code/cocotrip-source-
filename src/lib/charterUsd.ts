@@ -56,7 +56,7 @@ export function charterUsdFromKrw(krwAmount: number | null | undefined): number 
 
 /**
  * SSOT 에 USD 정찰가가 있는 SKU 금액. passenger 상품은 정수 인원수만 반영한다.
- * Night tour 는 1인 $49 정본이며 charter night surcharge 를 별도로 붙이지 않는다.
+ * Night tour 는 1인 $59 정본이며 charter night surcharge 를 별도로 붙이지 않는다.
  */
 export function fixedUsdAmountForProduct(productType: string, passengers = 1): number | null {
   const key = String(productType || '').trim().toLowerCase().replace(/-/g, '_');
