@@ -21,7 +21,7 @@ const NOTE_FIELDS = Object.freeze([['parking', '주차'], ['vanWhy', '큰 차'],
  */
 export const TOUR_STOPS = Object.freeze({
   'Seoul City Full-Day Tour': ['gyeongbokgung', 'bukchon', 'insadong', 'myeongdong', 'n-seoul-tower', 'gwangjang-market', 'banpo-hangang'],
-  'Seoul Night Tour': ['banpo-hangang', 'itaewon'],
+  'Seoul Night Tour': ['banpo-hangang', 'itaewon-night'],
   'Danyang Nature Day Tour': ['dodamsambong', 'danyang-jando', 'mancheonha', 'gosu-cave'],
   'Incheon & Ganghwa Island Tour': ['jeondeungsa', 'gwangseongbo', 'dongmak-beach'],
   'DMZ & Paju Day Tour': ['imjingak', 'peace-gondola', 'odusan-observatory', 'paju-outlet'],

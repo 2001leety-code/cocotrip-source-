@@ -39,7 +39,7 @@ beforeEach(() => { vi.stubEnv('TELEGRAM_DRIVER_BOT_TOKEN', 'driver-token'); [cal
 afterEach(() => { vi.unstubAllEnvs(); });
 
 /** 사이트 일정에는 있지만 장소 이름이 아니거나 다른 곳의 이름이라 표에 넣지 않는 말. 이 시험에서만 쓴다. */
-const SITE_WORDS: Record<string, string[]> = { bukchon: ['북촌'], 'banpo-hangang': ['반포대교'], itaewon: ['이태원'], seoraksan: ['설악산'], insadong: ['쌈지길'], 'chuncheon-dakgalbi': ['춘천 닭갈비'], mancheonha: ['만천하'], jagalchi: ['자갈치'], yongdusan: ['용두산'] };
+const SITE_WORDS: Record<string, string[]> = { bukchon: ['북촌'], 'banpo-hangang': ['반포대교'], 'itaewon-night': ['이태원'], seoraksan: ['설악산'], insadong: ['쌈지길'], 'chuncheon-dakgalbi': ['춘천 닭갈비'], mancheonha: ['만천하'], jagalchi: ['자갈치'], yongdusan: ['용두산'] };
 
 describe('표', () => {
   it('사이트 투어가 들르는 곳과 배차 표가 같다', () => {
@@ -72,6 +72,12 @@ describe('표', () => {
 });
 
 describe('어디를 들르는지', () => {
+  it('차터로 이태원에 들르면 이태원 안내만, 야경 투어면 저녁과 공원 안내가 붙는다', () => {
+    const charter = ids({ memo: 'Stops: Itaewon [서울]' });
+    expect(charter).toEqual(['itaewon']);
+    expect(JSON.stringify({ ...(STOP_NOTES as any).itaewon, ask: [] })).not.toMatch(/저녁|야경|공원/);
+    expect(ids({ memo: 'Tour: Seoul Night Tour | 2 pax' })).toEqual(['banpo-hangang', 'itaewon-night']);
+  });
   it('고른 이름이 표의 이름과 똑같을 때만 찾는다', () => {
     expect(ids({ memo: 'Stops: 해동 용궁사, Haeundae Beach, Gyeongbokgung Palace, 자갈치시장' })).toEqual(['yonggungsa', 'haeundae', 'gyeongbokgung', 'jagalchi']);
     expect(ids({ memo: 'Charter: ICN → Nami Island | 3 pax' })).toEqual(['nami-island']);

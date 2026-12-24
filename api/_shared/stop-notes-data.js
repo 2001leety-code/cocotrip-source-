@@ -86,11 +86,19 @@ export const STOP_NOTES = Object.freeze({
     src: ['https://www.ijongno.co.kr/www/139?action=read&action-value=03c466b9a93a003efb3a8145c4ff83cf', 'https://english.visitseoul.net/attractions/BugakSkywayPavilion/ENP011117'],
   },
   itaewon: {
-    city: '서울', name: '이태원(저녁·부군당역사공원 야경)', aliases: ['이태원부군당역사공원'], area: ['이태원', 'itaewon', '梨泰院'], van: 'unknown',
+    city: '서울', name: '이태원', aliases: [], area: ['이태원', 'itaewon', '梨泰院'], van: 'unknown',
+    parking: '용산구청 주차장이 가깝지만 밤 시간과 높이는 확인 못 함',
+    dropoff: '이태원 입구 승하차장 2대 자리. 5분만',
+    ask: ['용산구청 주차장: 지하 4~5층 24시간은 2021년 기사, 높이 제한은 못 찾음'],
+    src: ['https://news.seoul.go.kr/traffic/archives/1881?listPage=2'],
+  },
+  // 야경 투어에만 붙는다. 차터로 이태원에 들르는 손님은 저녁이나 공원 일정이 없다
+  'itaewon-night': {
+    city: '서울', name: '이태원(저녁·부군당역사공원 야경)', aliases: ['이태원부군당역사공원'], van: 'unknown',
     parking: '용산구청 주차장이 가깝지만 밤 시간과 높이는 확인 못 함',
     dropoff: '이태원 입구 승하차장 2대 자리. 5분만',
     limits: '공원은 저녁 식당에서 골목을 10분쯤 걸어 올라감. 주택가라 조용히',
-    ask: ['용산구청 주차장: 지하 4~5층 24시간은 2021년 기사, 높이 제한은 못 찾음', '공원 골목의 밤 밝기와 비탈', '식당 앞 정차 자리'],
+    ask: ['공원 골목의 밤 밝기와 비탈', '식당 앞 정차 자리'],
     src: ['https://news.seoul.go.kr/traffic/archives/1881?listPage=2'],
   },
   haebangchon: {
