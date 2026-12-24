@@ -214,7 +214,7 @@ async function bookingEndYmd(run, id, d) {
 async function sweepBookings(run) {
   const T = 'bookings';
   await scan(run, T, run.db.collection(T).where('tourDate', '<=', cutoffYmd(run, MONTH)), 'tourDate', async (doc, d) => {
-    const paths = topLevelPaths(d, R.BOOKING_TRIP_KEYS);
+    const paths = topLevelPaths(d, R.bookingTripKeys(d));
     if (!paths.length && alreadyMarked(d)) return run.tally(T, 'alreadyClean');
     // 싼 판정 먼저(상태·날짜), 읽기(스냅샷·배차 기록)는 그 뒤 — 쌓인 예약이 많아도 시간 예산 안에 들게.
     if (!R.bookingSettled(d.status)) return run.tally(T, 'heldStatus');

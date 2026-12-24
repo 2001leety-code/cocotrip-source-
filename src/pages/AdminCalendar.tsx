@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Users, MapPin, X, Plus, Info, Car, Contact, Loader2, Send } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Users, MapPin, X, Plus, Info, Car, Clock, Contact, Loader2, Phone, Send } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import {
   collection,
@@ -54,6 +54,9 @@ interface Booking {
   extraCost?: number;
   memo?: string;
   pickup?: string;
+  pickupTime?: string;
+  dropoff?: string;
+  phone?: string;
   /** 공연 전용 밴만: 기사 배차 글과 같은 줄(호텔 픽업 · 공연 시작 · 공연장 · 호텔). 귀가만은 픽업 시각이 없다. */
   vanLines?: string[];
   requireCarSeat?: boolean;
@@ -104,6 +107,7 @@ interface FirestoreBooking {
   pickupLocation?: string;
   dropoffLocation?: string;
   pickupTime?: string;
+  customerPhone?: string;
   concertVan?: Record<string, string>;
   vehicleType?: string;
   driver?: string;
@@ -147,6 +151,9 @@ function mapFirestoreToBooking(id: string, data: FirestoreBooking): Booking {
     vanLines: concertVanDriverLines(data),
     status,
     pickup: data.pickupLocation || '',
+    pickupTime: data.pickupTime || '',
+    dropoff: data.dropoffLocation || '',
+    phone: data.customerPhone || '',
     price: priceUSD || 0,
     vehicle: data.driverVehicle || data.vehicleType || '',
     driver: data.driverName || data.driver || '',
@@ -215,6 +222,9 @@ const STATUS_LABELS: Record<BookingStatus, string> = {
 };
 
 const HEADER_BUTTON = 'inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl px-3 text-sm font-semibold text-slate-100 hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300';
+
+/** 전화번호는 끝 네 자리만 보인다. 예약 둘을 가려내는 데는 그것으로 된다. */
+const phoneEnd = (phone?: string) => { const digits = String(phone || '').replace(/\D/g, ''); return digits.length > 4 ? `끝자리 ${digits.slice(-4)}` : digits ? '번호 있음' : ''; };
 
 /** 지금 상태에서 바로 갈 수 있는 상태. 예전에는 한 줄로만 돌아가 취소하려면 운행종료를 거쳐야 했다. */
 const NEXT_STATUSES: Record<BookingStatus, { to: BookingStatus; label: string }[]> = {
@@ -472,6 +482,10 @@ export default function AdminCalendar() {
           status: 'confirmed',
           adminStatus: 'confirmed',
           pickupLocation: formData.pickup || '',
+          // 안 적은 칸은 만들지 않는다. 기사님 배차 링크가 이 칸들을 읽는다(api/_shared/driver-offer.js).
+          ...(formData.pickupTime ? { pickupTime: formData.pickupTime } : {}),
+          ...(formData.dropoff ? { dropoffLocation: formData.dropoff } : {}),
+          ...(formData.phone ? { customerPhone: formData.phone } : {}),
           vehicleType: formData.vehicle || '',
           driver: formData.driver || '',
           memo: formData.memo || '',
@@ -493,9 +507,14 @@ export default function AdminCalendar() {
   };
 
   const handleDelete = async (item: Booking) => {
+    // 날짜, 손님, 상품이 같은 예약이 둘일 수 있다. 무엇을 지우는지 시간과 장소까지 보인다.
+    const which = [
+      ...(item.vanLines?.length ? item.vanLines : [item.pickupTime && `픽업 시간: ${item.pickupTime}`, item.pickup && `타는 곳: ${item.pickup}`, item.dropoff && `내리는 곳: ${item.dropoff}`]),
+      phoneEnd(item.phone) && `전화번호: ${phoneEnd(item.phone)}`,
+    ].filter(Boolean).join('\n');
     const question = item.collectionName === 'calendar_blocks'
       ? `${item.date} 일정 막기를 지울까요?`
-      : `${item.date} ${item.tourName} (${item.customer}) 예약 기록을 완전히 지울까요?\n\n되돌릴 수 없고, 환불이나 손님 안내는 되지 않습니다. 달력에서 취소로만 표시하려면 [취소로 바꾸기]를 누르세요.`;
+      : `${item.date} ${item.tourName} (${item.customer}) 예약 기록을 완전히 지울까요?\n\n${which ? `${which}\n\n` : ''}되돌릴 수 없고, 환불이나 손님 안내는 되지 않습니다. 달력에서 취소로만 표시하려면 [취소로 바꾸기]를 누르세요.`;
     if (!confirm(question)) return;
     try {
       await writeIfUnchanged(item, 'delete');
@@ -798,12 +817,24 @@ export default function AdminCalendar() {
                               <Users className="w-4 h-4 text-slate-400" />
                               <span>{booking.customer} ({booking.pax}명)</span>
                             </div>
+                            {!booking.vanLines?.length && booking.pickupTime && (
+                              <div className="flex items-center gap-2">
+                                <Clock className="w-4 h-4 text-slate-400" />
+                                <span>{booking.pickupTime}</span>
+                              </div>
+                            )}
                             <div className="flex items-center gap-2">
-                              <MapPin className="w-4 h-4 text-slate-400" />
+                              <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
                               {booking.vanLines?.length
                                 ? <span className="min-w-0 break-words">{booking.vanLines.map((line) => <span key={line} className="block">{line}</span>)}</span>
-                                : <span>{booking.pickup || '미지정'}</span>}
+                                : <span className="min-w-0 break-words">{booking.pickup || '미지정'}{booking.dropoff ? ` → ${booking.dropoff}` : ''}</span>}
                             </div>
+                            {phoneEnd(booking.phone) && (
+                              <div className="flex items-center gap-2">
+                                <Phone className="w-4 h-4 text-slate-400" />
+                                <span>{phoneEnd(booking.phone)}</span>
+                              </div>
+                            )}
                             {(booking.tourDuration || booking.extraCharge) && (
                               <div className="flex items-center gap-2 text-gray-400 mt-1 bg-[#111318] p-2 rounded-lg">
                                 <Info className="w-4 h-4 text-indigo-400 shrink-0" />
@@ -1016,6 +1047,22 @@ export default function AdminCalendar() {
                       <div>
                         <label className="block text-sm font-medium text-gray-400 mb-1">픽업 장소</label>
                         <input type="text" placeholder="예: 인천공항 T1 / 명동 L7 호텔" value={formData.pickup || ''} onChange={e => setFormData({...formData, pickup: e.target.value})} className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white focus:outline-none focus:border-violet-300 min-h-[44px]" />
+                      </div>
+
+                      <div>
+                        <label htmlFor="add-dropoff" className="block text-sm font-medium text-gray-400 mb-1">내리는 곳</label>
+                        <input id="add-dropoff" type="text" placeholder="예: 강릉 / 인천공항 T1" value={formData.dropoff || ''} onChange={e => setFormData({...formData, dropoff: e.target.value})} className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white focus:outline-none focus:border-violet-300 min-h-[44px]" />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                        <div>
+                          <label htmlFor="add-time" className="block text-sm font-medium text-gray-400 mb-1">픽업 시간</label>
+                          <input id="add-time" type="time" value={formData.pickupTime || ''} onChange={e => setFormData({...formData, pickupTime: e.target.value})} className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white focus:outline-none focus:border-violet-300 min-h-[44px]" />
+                        </div>
+                        <div>
+                          <label htmlFor="add-phone" className="block text-sm font-medium text-gray-400 mb-1">손님 전화번호</label>
+                          <input id="add-phone" type="tel" autoComplete="off" placeholder="예: +1 202 555 0100" value={formData.phone || ''} onChange={e => setFormData({...formData, phone: e.target.value})} className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white focus:outline-none focus:border-violet-300 min-h-[44px]" />
+                        </div>
                       </div>
 
                       <div className="flex flex-col sm:flex-row gap-3 sm:gap-6 p-3 bg-[#111318] border border-white/[0.08] rounded-lg">

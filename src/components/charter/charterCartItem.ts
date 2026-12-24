@@ -10,6 +10,7 @@ import { charterUsdFromKrw } from '@/lib/charterUsd';
 import type { ResolvedPayment } from './resolveProductType';
 import { dayTourCardKey } from './dayTourCard';
 import type { WizardState } from './types';
+import { hasStops } from '@/lib/charterRouteKm';
 import { guardianMemoLine, type GuardianConsent } from '@/lib/guardianConsent';
 import { TOUR_CARD_SET } from '../../../api/_shared/day-tour-cards.js';
 import { hhmm } from '../../../api/_shared/pickup-time.js';
@@ -106,6 +107,7 @@ export function buildCharterCartItem(state: WizardState, resolved: ResolvedPayme
     destKey: resolved.destKey || undefined,
     vehicle,
     tripType: resolved.tripType,
+    ...(resolved.productType === 'charter_multiday' ? { stopCount: hasStops(state) ? (state.waypoints || []).length : 0 } : {}),
     tourCards: TOUR_CARD_SET,
     pickupLocation: place,
     ...(pickupTime ? { pickupTime } : {}),

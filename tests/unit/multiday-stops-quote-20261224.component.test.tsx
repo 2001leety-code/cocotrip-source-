@@ -10,6 +10,7 @@ import { MemoryRouter } from 'react-router-dom';
 import en from '../../src/i18n/locales/en.json';
 import spec from '../../api/_pricing_spec.json';
 import { resolveMultiDayCheckoutKrw } from '../../api/_shared/charter-multiday-price.js';
+import { buildCharterCartItem } from '../../src/components/charter/charterCartItem';
 import { resolveProductType } from '../../src/components/charter/resolveProductType';
 import { INITIAL_WIZARD_STATE, type WizardState } from '../../src/components/charter/types';
 
@@ -133,6 +134,8 @@ describe('결제 화면', () => {
   it('들르는 곳이 없으면 전처럼 바로 결제한다', async () => {
     await openPayment(trip());
     expect(await screen.findByRole('button', { name: 'Pay charter_multiday 1290000' })).toBeTruthy();
+    expect(wizard.pay).toMatchObject({ stopCount: 0, routeCoords: undefined });
+    expect(buildCharterCartItem(trip(), resolveProductType(trip()))!.booking.stopCount).toBe(0);
     expect(document.body.innerHTML).not.toContain(encodeURIComponent('들르는 곳'));
   });
 
@@ -147,7 +150,7 @@ describe('결제 화면', () => {
     const [url, init] = vi.mocked(fetch).mock.calls[0];
     expect(url).toBe('/api/charter-route-km');
     expect(JSON.parse(String(init!.body)).routeCoords).toMatchObject({ waypoints });
-    expect(wizard.pay).toMatchObject({ routeCoords: { waypoints } });
+    expect(wizard.pay).toMatchObject({ stopCount: 1, routeCoords: { waypoints } });
   });
 
   it('여러 날 바로 결제가 꺼져 있으면 들르는 곳과 상관없이 결제 단추가 없다', async () => {

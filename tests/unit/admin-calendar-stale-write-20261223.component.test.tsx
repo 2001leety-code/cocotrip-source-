@@ -19,7 +19,7 @@ vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { getIdToken: async 
 vi.mock('@/lib/firebase', () => ({ db: {} }));
 vi.mock('firebase/firestore', () => ({
   collection: (_db: unknown, name: string) => ({ name }),
-  query: (c: unknown) => c, where: () => null, addDoc: vi.fn(), setDoc: vi.fn(), serverTimestamp: () => 'now',
+  query: (c: unknown) => c, where: () => null, addDoc: vi.fn(), setDoc: async (path: string, data: unknown) => { state.writes.push(['set', path, data]); }, serverTimestamp: () => 'now',
   doc: (_db: unknown, name: string, id: string) => `${name}/${id}`,
   getDocs: async () => ({ forEach: () => undefined }),
   onSnapshot: (q: { name: string }, _options: unknown, ok: (snap: unknown) => void) => {
@@ -105,5 +105,53 @@ describe('캘린더에서 바꾸고 지우기', () => {
     fireEvent.click(first); fireEvent.click(second);
     await waitFor(() => expect(state.writes.filter(([kind]) => kind === 'delete').map(([, path]) => path).sort()).toEqual(['bookings/A', 'calendar_blocks/B']));
     expect(alerts).toEqual([]);
+  });
+
+  it('직접 넣은 예약의 시간, 내리는 곳, 전화번호를 적은 만큼만 남긴다(기사님 링크가 읽는다)', async () => {
+    const add = async (more: Record<string, string>) => {
+      open();
+      press('예약 추가');
+      const form = (await screen.findByLabelText('내리는 곳')).closest('form')!;
+      const [tour, name] = form.querySelectorAll('input[type=text]');
+      fireEvent.change(tour, { target: { value: '가짜 투어' } }); fireEvent.change(name, { target: { value: '가짜 손님' } });
+      for (const [label, value] of Object.entries(more)) fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      const before = state.writes.length;
+      fireEvent.submit(form);
+      await waitFor(() => expect(state.writes.length).toBe(before + 1));
+      cleanup();
+      return state.writes[before][2] as Data;
+    };
+    expect(await add({ '내리는 곳': 'Gangneung', '픽업 시간': '08:30', '손님 전화번호': '+1 202 555 0100' }))
+      .toMatchObject({ dropoffLocation: 'Gangneung', pickupTime: '08:30', customerPhone: '+1 202 555 0100' });
+    expect(Object.keys(await add({}))).not.toEqual(expect.arrayContaining(['pickupTime']));
+  });
+
+  it('같은 날 같은 손님의 예약 둘은 시간과 장소로 가려지고, 지울 때도 그것을 묻는다. 전화번호는 끝자리만 보인다', async () => {
+    const twin = (pickupTime: string) => booking({ createdBy: 'admin', pickupLocation: '가짜호텔', dropoffLocation: 'Gangneung', customerPhone: '+1 202 555 0100', pickupTime });
+    state.server['bookings/A'] = twin('08:30');
+    state.server['bookings/B'] = twin('18:30');
+    const asked: string[] = [];
+    vi.stubGlobal('confirm', (text: string) => { asked.push(text); return true; });
+    open();
+    expect(screen.getByText('08:30')).toBeInTheDocument();
+    expect(screen.getByText('18:30')).toBeInTheDocument();
+    expect(screen.getAllByText('가짜호텔 → Gangneung')).toHaveLength(2);
+    expect(document.body.textContent).not.toContain('555');
+    fireEvent.click(screen.getAllByRole('button', { name: '일정 삭제' })[1]);
+    await waitFor(() => expect(state.writes).toHaveLength(1));
+    const evening = asked[0].includes('18:30');
+    expect(asked[0]).toContain(`픽업 시간: ${evening ? '18:30' : '08:30'}\n타는 곳: 가짜호텔\n내리는 곳: Gangneung\n전화번호: 끝자리 0100`);
+    expect(asked[0]).not.toContain('555');
+    expect(state.writes[0]).toEqual(['delete', evening ? 'bookings/B' : 'bookings/A']);
+  });
+
+  it.each([['pickupTime', '18:30'], ['dropoffLocation', 'Sokcho'], ['customerPhone', '+1 202 555 0199']])('그 사이 %s 칸이 바뀐 예약도 옛 화면에서 지워지지 않는다', async (key, value) => {
+    const before = booking({ pickupTime: '08:30', dropoffLocation: 'Gangneung', customerPhone: '+1 202 555 0100' });
+    state.server['bookings/A'] = before;
+    open();
+    state.server['bookings/A'] = { ...before, [key]: value };
+    press('일정 삭제');
+    await waitFor(() => expect(alerts).toHaveLength(1));
+    expect(state.writes).toEqual([]);
   });
 });
