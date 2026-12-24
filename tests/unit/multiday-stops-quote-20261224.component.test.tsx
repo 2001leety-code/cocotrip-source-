@@ -13,7 +13,7 @@ import { resolveMultiDayCheckoutKrw } from '../../api/_shared/charter-multiday-p
 import { resolveProductType } from '../../src/components/charter/resolveProductType';
 import { INITIAL_WIZARD_STATE, type WizardState } from '../../src/components/charter/types';
 
-const wizard = vi.hoisted(() => ({ complete: null as unknown }));
+const wizard = vi.hoisted(() => ({ complete: null as unknown, pay: null as unknown }));
 const empty = vi.hoisted(() => () => null);
 vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ language: 'en', t: en, changeLanguage: () => {} }) }));
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
@@ -29,7 +29,7 @@ vi.mock('@/components/CartButton', () => ({ CartAddButton: empty }));
 vi.mock('@/components/page-head/PageHead', () => ({ PageHead: empty }));
 vi.mock('@/components/charter/CharterWizard', () => ({ CharterWizard: (props: { onComplete: unknown }) => { wizard.complete = props.onComplete; return null; } }));
 vi.mock('@/components/PayPalBookingButton', () => ({
-  PayPalBookingButton: (p: { productType: string; priceKRW: number }) => <button type="button">{`Pay ${p.productType} ${p.priceKRW}`}</button>,
+  PayPalBookingButton: (p: { productType: string; priceKRW: number }) => { wizard.pay = p; return <button type="button">{`Pay ${p.productType} ${p.priceKRW}`}</button>; },
 }));
 vi.mock('@/components/tours/RefundPolicyModal', () => ({ RefundPolicyModal: empty }));
 
@@ -142,5 +142,20 @@ describe('결제 화면', () => {
     await openPayment(state);
     const { priceKRW } = resolveProductType(state, { routeKm: 610 });
     expect(await screen.findByRole('button', { name: `Pay charter_multiday ${priceKRW}` })).toBeTruthy();
+    // 여수의 좌표가 거리 계산과 결제 단추에 그대로 닿는다
+    const waypoints = [{ lng: YEOSU.lng, lat: YEOSU.lat }];
+    const [url, init] = vi.mocked(fetch).mock.calls[0];
+    expect(url).toBe('/api/charter-route-km');
+    expect(JSON.parse(String(init!.body)).routeCoords).toMatchObject({ waypoints });
+    expect(wizard.pay).toMatchObject({ routeCoords: { waypoints } });
+  });
+
+  it('여러 날 바로 결제가 꺼져 있으면 들르는 곳과 상관없이 결제 단추가 없다', async () => {
+    vi.stubEnv('VITE_FEATURE_MULTIDAY_CHECKOUT', 'false');
+    for (const waypoints of [[], [YEOSU]]) {
+      await openPayment(trip({ waypoints }));
+      expect(screen.queryByRole('button', { name: /^Pay charter_multiday/ })).toBeNull();
+      cleanup();
+    }
   });
 });
