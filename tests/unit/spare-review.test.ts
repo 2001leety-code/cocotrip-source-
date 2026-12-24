@@ -199,7 +199,7 @@ describe('예비 검사: 무엇을 막나', () => {
   it.each([
     ['못 본 파일', stored(answer({ findings: [finding()] }), { unseen: '3' }), '앞선 검사 때 못 본 파일이 3개'],
     ['속이려는 글', stored(answer({ findings: [finding()], manipulation: true })), '사람이 봐야 해요'],
-    ['다 못 봤다는 말', stored(answer({ findings: [finding()], complete: false })), '다 보지 못했다고 했어요'],
+    ['다 못 봤다는 말', stored(answer({ findings: [finding()], complete: false })), '바뀐 코드를 다 보지 못했거나'],
   ])('앞선 검사가 온전하지 않았으면(%s) 다 고쳐도 통과로 치지 않는다', async (_name, before, words) => {
     const w = world({
       env: { MODE: 'recheck', LAST_ANSWER: 'resp_lastanswer' }, stored: { resp_lastanswer: before }, since: { status: 'ahead', files: [file()] },
@@ -528,11 +528,41 @@ describe('예비 검사: 온전하지 않으면 "검사 못 함"으로 끝난다
     }
   });
 
+  it('알아서 넣은 파일이 넘치면 그것만 빼고, 고른 파일은 남긴다', async () => {
+    const sources = Object.fromEntries(['pay', 'a', 'b', 'c', 'd', 'e'].map((n) => [`api/${n}.js`, `글 ${n}`]));
+    sources['api/pay.js'] = "import './d.js'; import './e.js';";
+    const count = (body: any) => (body.input[1].content.match(/참고할 파일 전체/g) || []).length;
+    const w = world({ env: { LOOK_AT: './api/a.js api/a.js api/b.js api/c.js' }, sources, tokens: (body: any) => (count(body) > 3 ? 900_000 : 10_000) });
+    await w.finish();
+    const names = [...w.paid()[0].body.input[1].content.matchAll(/참고할 파일 전체: (.*)/g)].map((m: string[]) => m[1]);
+    expect(names).toEqual(['api/a.js', 'api/b.js', 'api/c.js']);
+  });
+
+  it('못 본 주변 코드가 있다는 말은 다시 열 때와 다시 검사할 때도 나온다', async () => {
+    const stored = (over: any, meta = {}) => ({ ...completed(answer(over)), metadata: { tool: 'spare-review', pr: '7', sha: OLD, model: MODELS[0].id, unseen: '0', ...meta } });
+    const reader = newReaderKey().readerKey;
+    const open = (over: any, meta = {}) => world({ env: { MODE: 'open', LAST_ANSWER: 'resp_lastanswer', READER_KEY: reader }, stored: { resp_lastanswer: stored(over, meta) } }).finish();
+    const opened = await open({ limits: 'api/x.js' }, { old: '1' });
+    expect(opened.summary).toContain('직접 못 본 주변 코드가 있다고');
+    expect(opened.summary).toContain('예전 커밋까지만 봤어요');
+    expect((await open({})).summary).not.toContain('⚠️');
+    const again = await world({
+      env: { MODE: 'recheck', LAST_ANSWER: 'resp_lastanswer' }, stored: { resp_lastanswer: stored({ findings: [finding()], limits: 'api/x.js' }) },
+      since: { status: 'ahead', files: [file()] }, response: completed(answer({ previous: [{ number: 1, state: 'solved', reason: '막음' }] })),
+    }).finish();
+    expect(again.line).toContain('꼭 고칠 것 0건');
+    expect(again.summary).toContain('직접 못 본 주변 코드가 있다고');
+  });
+
   it('PR 의 예전 커밋을 골라 볼 수 있고, 다른 커밋은 거절한다', async () => {
-    const sha = 'a'.repeat(40);
+    const sha = 'c'.repeat(40);
     const good = world({ env: { SHA: sha } });
-    const { summary } = await good.finish();
-    expect(summary).toContain('aaaaaaaa');
+    const { summary, line } = await good.finish();
+    expect(summary).toContain('cccccccc');
+    expect(summary).toContain('예전 커밋까지만 봤어요');
+    expect(summary).not.toContain('PR 전체');
+    expect(line).toContain('예전 커밋까지만 봄');
+    expect(good.paid()[0].body.metadata.old).toBe('1');
     expect(good.calls.some((c) => c.url.endsWith(`/compare/main...${sha}`))).toBe(true);
     for (const env of [{ SHA: 'abc' }, { SHA: OLD.padEnd(40, 'x') }]) {
       const w = world({ env });

@@ -210,6 +210,8 @@ export function readAnswer(response) {
   throw new Stop('답이 약속한 모양이 아니라 판정할 수 없어요. 통과가 아니에요.');
 }
 
+const blank = (words) => /^\s*(없음\.?)?\s*$/.test(String(words || ''));
+
 /** 건수를 센다. previous = 지난 검사에서 남은 "꼭 고칠 것". 풀렸다는 말이 없으면 남은 것으로 친다. */
 export function judge(answer, previous) {
   const left = previous.filter((_, i) => {
@@ -222,7 +224,8 @@ export function judge(answer, previous) {
     rest: answer.findings.filter((f) => !counts(f)),
     manipulation: answer.manipulation !== false,
     // 다 봤다고 하면서 못 본 것을 적었으면 못 본 쪽을 믿는다.
-    incomplete: answer.complete !== true || !/^\s*(없음\.?)?\s*$/.test(String(answer.not_checked || '')),
+    incomplete: answer.complete !== true || !blank(answer.not_checked),
+    limits: !blank(answer.limits),
   };
 }
 
@@ -233,7 +236,12 @@ const carry = (verdict, before) => ({
   ...verdict,
   manipulation: verdict.manipulation || before.manipulation,
   incomplete: verdict.incomplete || before.incomplete,
+  limits: verdict.limits || before.limits,
 });
+
+// 0건이어도 덧붙이는 말. 어떤 길로 끝나든(처음, 다시 검사, 다시 열기) 똑같이 나온다.
+const LIMITS = '⚠️ 직접 못 본 주변 코드가 있다고 했어요(의심되는 곳은 없다고 함). 무엇인지는 자세한 글에 있어요.';
+const OLD_COMMIT = '⚠️ 이 PR의 예전 커밋까지만 봤어요. 그 뒤에 바뀐 것은 보지 않았어요.';
 
 const short = (sha) => sha.slice(0, 8);
 /** 온전하지 않은 검사는 "0건"이라고 쓰지 않는다. */
@@ -247,13 +255,13 @@ export function privateReport({ pr, sha, model, verdict, answer, unseen, recheck
   return [
     `# 예비 검사 결과: PR #${pr} · ${short(sha)} · ${headline(isWhole(verdict, unseen.length), verdict.must.length)}`,
     `모델 ${model}${recheck ? ', 고친 곳만 다시 봄' : ''}`,
-    verdict.incomplete ? '⚠️ 이번이나 앞선 검사가 바뀐 코드를 다 보지 못했어요. 통과가 아니에요.' : '',
+    verdict.incomplete ? '⚠️ 이번이나 앞선 검사가 바뀐 코드를 다 보지 못했거나, 가리지 못한 의심이 남았어요. 통과가 아니에요.' : '',
     verdict.manipulation ? '⚠️ 자료 안에 검사기를 속이려는 글이 있다고 답했어요. 사람이 확인해야 해요.' : '',
     '## 꼭 고칠 것', ...(verdict.must.length ? verdict.must.map(one) : ['없음']),
     ...(recheck ? ['## 지난 지적', ...answer.previous.map((p) => `- ${p.number}번: ${{ solved: '풀림', partly: '일부', not_solved: '안 풀림' }[p.state]}. ${p.reason}`)] : []),
     '## 그 밖의 목록 (안 막음)', ...(verdict.rest.length ? verdict.rest.map(one) : ['없음']),
     '## 못 본 것', ...unseen.map((f) => `- ${f}`), answer.not_checked || '없음',
-    '## 직접 못 본 주변 코드 (의심은 없음)', answer.limits || '없음',
+    '## 직접 못 본 주변 코드 (의심은 없음)', blank(answer.limits) ? (verdict.limits ? '앞선 검사에 적혀 있어요.' : '적은 것 없음') : answer.limits,
   ].filter(Boolean).join('\n\n');
 }
 
@@ -262,12 +270,14 @@ const before = (n) => `앞선 검사 때 못 본 파일 ${n}개`;
 const safeName = (name) => name.replace(/[^\p{L}\p{N} ._/()[\]-]/gu, '_');
 
 /** 공개되는 글. 모델이 쓴 문장은 하나도 넣지 않는다. 파일 이름도 실제로 보낸 것과 같을 때만 적는다. */
-export function publicReport({ pr, sha, verdict, seen, unseen, unseenBefore, model, cost, cap, answerId, sealed, recheck, aside = 0, limits = false }) {
+export function publicReport({ pr, sha, verdict, seen, unseen, unseenBefore, model, cost, cap, answerId, sealed, recheck, old, aside = 0 }) {
   const files = [...new Set(verdict.must.map((f) => (seen.includes(f.file) ? `\`${safeName(f.file)}\`` : '파일 이름 확인 못 함')))];
   const n = verdict.must.length;
   const note = [];
   if (verdict.manipulation) note.push('⚠️ 검사기를 속이려는 글이 있다고 나왔어요. 이 결과는 믿지 말고 사람이 봐야 해요.');
-  if (verdict.incomplete) note.push('⚠️ 검사기가 바뀐 코드를 다 보지 못했다고 했어요. 통과로 치지 않아요.');
+  if (verdict.incomplete) note.push('⚠️ 검사기가 바뀐 코드를 다 보지 못했거나, 가리지 못한 의심이 남았다고 했어요. 통과로 치지 않아요. 무엇인지는 자세한 글에 있어요.');
+  if (verdict.limits) note.push(LIMITS);
+  if (old) note.push(OLD_COMMIT);
   if (unseen.length) note.push(`⚠️ 못 본 파일이 ${unseen.length}개 있어요. 통과로 치지 않아요: ${unseen.map((f) => `\`${safeName(f)}\``).join(', ')}`);
   if (unseenBefore) note.push(`⚠️ 앞선 검사 때 못 본 파일이 ${unseenBefore}개 있었어요. 통과로 치지 않아요.`);
   return [
@@ -275,9 +285,8 @@ export function publicReport({ pr, sha, verdict, seen, unseen, unseenBefore, mod
     ...note,
     n ? `**고칠 곳이 있는 파일:** ${files.join(', ')}` : '',
     `- 그 밖의 목록: ${verdict.rest.length ? `${verdict.rest.length}건` : '없음'}${verdict.rest.some((f) => f.alert) ? ' (🚨 먼저 볼 것 있음)' : ''}`,
-    `- 범위: ${recheck ? '지난 검사 뒤 고친 곳만' : 'PR 전체'}`,
+    `- 범위: ${recheck ? '지난 검사 뒤 고친 곳만' : old ? 'PR의 예전 커밋까지' : 'PR 전체'}`,
     aside ? `- 시험과 문서 ${aside}개는 보지 않았어요.` : '',
-    limits ? '- 바뀐 코드는 다 봤지만, 직접 못 본 주변 코드가 있다고 했어요. 무엇인지는 자세한 글에 있어요.' : '',
     `- 모델: ${model}`,
     `- 실제로 쓴 돈: ${dollars(cost)} (상한 $${cap})`,
     `- 답 번호: \`${answerId}\``,
@@ -420,7 +429,8 @@ async function choose({ ai, gh, cap, pr, files, sha, previous, chosen }) {
         [input, tokens] = [fuller, fullerTokens];
         break;
       }
-      context = context.slice(0, Math.floor(context.length / 2));
+      if (context.length <= chosen.length) context = []; // 고른 파일만으로도 넘친다
+      else context = context.slice(0, Math.max(chosen.length, Math.floor(context.length / 2)));
     }
     if (context.length < chosen.length) throw new Stop(`함께 볼 파일이 많아 $${cap} 안에 다 못 넣어요. 파일을 줄이거나 상한을 올려 주세요. 돈은 들지 않았어요.`);
     const output = outputRoom(model, cap, tokens);
@@ -465,8 +475,8 @@ export async function run(env, tools = {}) {
     try { if (!isReaderKey(readerKey)) throw new Error(); seal('x', readerKey); } catch { throw new Stop('여는 열쇠가 맞지 않아요.'); }
   }
   // 함께 볼 파일은 저장소 안 코드만. 시험과 문서는 심은 글을 살피는 곳을 지나지 않으므로 받지 않는다.
-  const lookAt = [...new Set(String(env.LOOK_AT || '').split(/[\s,]+/).filter(Boolean))];
-  const allowed = (path) => /^[A-Za-z0-9_@()[\]./-]+$/.test(path) && !path.startsWith('/') && !path.split('/').includes('..') && CODE.test(path) && !isAside(path);
+  const lookAt = [...new Set(String(env.LOOK_AT || '').split(/[\s,]+/).filter(Boolean).map((path) => path.replace(/^(\.\/)+/, '')))];
+  const allowed = (path) => /^[A-Za-z0-9_@()[\]./-]+$/.test(path) && path.split('/').every((part) => !['', '.', '..'].includes(part)) && (CODE.test(path) || path.endsWith('.json')) && !isAside(path);
   if (lookAt.length > 40 || !lookAt.every(allowed)) throw new Stop('함께 볼 파일은 저장소 안 코드 파일 40개까지예요. 시험과 문서는 넣을 수 없어요. 돈은 들지 않았어요.');
   const wantedSha = String(env.SHA || '').trim();
   if (wantedSha && !/^[0-9a-f]{40}$/.test(wantedSha)) throw new Stop('커밋 번호는 40글자를 다 넣어 주세요.');
@@ -485,8 +495,8 @@ export async function run(env, tools = {}) {
     const model = MODELS.find((m) => m.id === last.meta.model);
     const ok = isWhole(last.verdict, last.unseen);
     return {
-      summary: `## 예비 검사 답을 다시 열었어요: PR #${prNumber} · ${short(last.meta.sha)} · ${headline(ok, last.verdict.must.length)}\n\n${ok ? '' : '⚠️ 온전한 검사가 아니라 통과로 치지 않아요. '}여는 데 돈은 들지 않았어요. 그 검사에 쓴 돈은 ${dollars(model ? realCost(model, last.response.usage) : null)}이에요. 글은 기록에 잠가 뒀어요.`,
-      notice: headline(ok, last.verdict.must.length),
+      summary: `## 예비 검사 답을 다시 열었어요: PR #${prNumber} · ${short(last.meta.sha)} · ${headline(ok, last.verdict.must.length)}\n\n${last.verdict.limits ? `${LIMITS}\n\n` : ''}${last.meta.old ? `${OLD_COMMIT}\n\n` : ''}${ok ? '' : '⚠️ 온전한 검사가 아니라 통과로 치지 않아요. '}여는 데 돈은 들지 않았어요. 그 검사에 쓴 돈은 ${dollars(model ? realCost(model, last.response.usage) : null)}이에요. 글은 기록에 잠가 뒀어요.`,
+      notice: headline(ok, last.verdict.must.length) + (last.meta.old ? ' (예전 커밋까지만 봄)' : ''),
       failed: !ok,
     };
   }
@@ -497,6 +507,7 @@ export async function run(env, tools = {}) {
     throw new Stop('다른 사람의 저장소에서 온 PR은 검사하지 않아요.');
   }
   const sha = wantedSha || pr.head.sha;
+  const old = sha !== pr.head.sha;
   if (wantedSha && !['ahead', 'identical'].includes((await gh.json(`/compare/${wantedSha}...${pr.head.sha}`)).status)) throw new Stop('그 커밋은 이 PR의 것이 아니에요.');
   // 갈라진 자리부터의 차이만 본다. 이미 합친 PR 은 합치기 바로 전 main 과 비교해야 차이가 남는다.
   const from = pr.merged ? (await gh.json(`/commits/${pr.merge_commit_sha}`)).parents[0].sha : pr.base.ref;
@@ -543,7 +554,7 @@ export async function run(env, tools = {}) {
     store: true, // 30일 동안 다시 열고, 다음 검사에서 지난 지적을 읽으려고
     metadata: {
       tool: 'spare-review', pr: prNumber, sha, model: plan.model.id, unseen: String(unseen.length),
-      ...(mode === 'recheck' ? { last: lastId } : {}),
+      ...(mode === 'recheck' ? { last: lastId } : {}), ...(old ? { old: '1' } : {}),
     },
   }).catch((error) => {
     if (error instanceof Stop && error.status < 500) throw error;
@@ -564,13 +575,13 @@ export async function run(env, tools = {}) {
   const own = judge(answer, previous);
   const verdict = last ? carry(own, last.verdict) : own;
   const unseenBefore = last ? last.unseen : 0;
-  const base = { pr: prNumber, sha, verdict, unseen, recheck: mode === 'recheck' };
+  const base = { pr: prNumber, sha, verdict, unseen, recheck: mode === 'recheck', old };
   const sealed = lock(privateReport({ ...base, unseen: unseenBefore ? [...unseen, before(unseenBefore)] : unseen, model: plan.model.id, answer }));
   const seen = [...files, ...whole.files].map((f) => f.filename);
   const ok = isWhole(verdict, unseen.length + unseenBefore);
   return {
-    summary: publicReport({ ...base, seen, unseenBefore, aside: aside.length, limits: !/^\s*(없음\.?)?\s*$/.test(String(answer.limits || '')), model: plan.model.name, cost: realCost(plan.model, response.usage), cap: env.CAP, answerId: started.id, sealed }),
-    notice: headline(ok, verdict.must.length),
+    summary: publicReport({ ...base, seen, unseenBefore, aside: aside.length, model: plan.model.name, cost: realCost(plan.model, response.usage), cap: env.CAP, answerId: started.id, sealed }),
+    notice: headline(ok, verdict.must.length) + (old ? ' (예전 커밋까지만 봄)' : ''),
     failed: !ok,
   };
 }
