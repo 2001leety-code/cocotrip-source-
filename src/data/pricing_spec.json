@@ -683,7 +683,7 @@
     "comment": "투어 상세에서만 파는 코스의 차 1대 값. 설명 = api/_shared/course-season.js",
     "seoraksan-sokcho": { "product_type": "charter_seoraksan", "tour_id": "tour-seoraksan-sokcho", "start_time": "07:30", "priceKRW": 560000, "priceUSD": 415, "hours": 11.5 },
     "gyeongju-from-busan": { "product_type": "charter_gyeongju_busan", "tour_id": "tour-gyeongju-busan", "start_time": "09:00", "priceKRW": 486000, "priceUSD": 360, "hours": 10 },
-    "suwon-folk-village": { "product_type": "charter_suwon", "tour_id": "tour-suwon-folk-village", "start_time": "09:00", "priceKRW": 378000, "priceUSD": 280, "hours": 9 },
+    "suwon-folk-village": { "product_type": "charter_suwon", "tour_id": "tour-suwon-folk-village", "start_time": "09:00", "priceKRW": 405000, "priceUSD": 300, "hours": 9 },
     "winter-snow": { "product_type": "charter_winter_snow", "tour_id": "tour-winter-snow", "start_time": "10:00", "priceKRW": 416000, "priceUSD": 308, "hours": 10, "last_date": "2027-02-14" }
   },
   "kpop_shuttle": {
