@@ -381,10 +381,10 @@ export function WizardStep2Details(props: Step2Props) {
         )}
         {/* AI 플래너: 내일 이후만 가능 안내 (달력 아래 항상 노출) */}
         <p className="ec-help mt-1.5">
-          {lang === 'ko' ? '📅 AI 플래너는 내일 이후 출발만 예약 가능합니다.' :
-           lang === 'ja' ? '📅 AIプランナーは明日以降の出発のみ予約可能です。' :
-           lang === 'zh' ? '📅 AI规划师仅支持明天以后出发的行程。' :
-           '📅 AI Planner only accepts trips starting tomorrow or later.'}
+          {lang === 'ko' ? '📅 플래너는 내일 이후 출발하는 여행만 만듭니다.' :
+           lang === 'ja' ? '📅 プランナーは明日以降に始まる旅行のみ作成します。' :
+           lang === 'zh' ? '📅 规划仅支持明天及以后出发的行程。' :
+           '📅 The planner only accepts trips starting tomorrow or later.'}
         </p>
       </div>
 

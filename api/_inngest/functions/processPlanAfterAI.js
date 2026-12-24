@@ -52,6 +52,8 @@ import {
   arrivalRestDayFromCtx,
 } from '../../_ai_core/postResponsePipeline.js';
 import { triggerPass3BackgroundIfPending } from '../../_ai_core/backgroundPipelines.js';
+import { keepCheckedFoodText, applyRevisitNotes } from '../../_ai_core/revisitPolicy.js';
+import { tripTitleForGuest } from '../../_shared/diet-dishes.js';
 import { savePlanSkeleton } from '../../_ai_core/planPersister.js'; // P231: stub → full skeleton 업그레이드
 import { rootFieldsFor } from '../../_shared/ai-coupon-persistence.js';
 import { guardGenerationPatch } from '../../_shared/plan-persistence-guard.js';
@@ -383,6 +385,9 @@ export const processPlanAfterAI = inngest.createFunction(
     // P181 alert "Plan save failed (4)" = DEADLINE_EXCEEDED 가 본 step 에서 발생.
     // Inngest retry 정책으로 5분 후 재시도 → 거의 항상 성공.
     const { planId, planUrl } = await step.run('persistPlan', async () => {
+      // 이 step 만 다시 돌면 앞 step 이 고친 값이 없을 수 있다 → 식이 손님의 식당 글을 한 번 더 정리한다(여러 번 해도 같다).
+      keepCheckedFoodText(itinAfterBackfill, { foodIndex: foodIndexForQuality, dietary: ctx.dietPrefs, language: ctx.language });
+      applyRevisitNotes(itinAfterBackfill, { language: ctx.language });
       return savePlan(adminDb, {
         body: ctx.body,
         itinerary: itinAfterBackfill,
@@ -465,11 +470,13 @@ export const processPlanAfterAI = inngest.createFunction(
       avoidStopNames: Array.isArray(ctx.avoidStopNames) ? ctx.avoidStopNames : [], // 2026-10-24 재방문 정책: 같은 적격 집합
     });
 
+    // step 안에서 고친 제목은 다시 돌 때 사라질 수 있다 → 메일과 알림에 쓰는 제목은 여기서 한 번 더 거른다.
+    const guestTitle = tripTitleForGuest({ input: { dietaryRestrictions: ctx.dietPrefs }, itinerary: itinAfterBackfill }, ctx.language);
     if (ctx.email) {
       sendNotificationEmail({
         email: ctx.email,
         guestName: ctx.guestName,
-        tourTitle: itinAfterBackfill.tour_title || `${ctx.guestName}'s Korea Itinerary`,
+        tourTitle: guestTitle || `${ctx.guestName}'s Korea Itinerary`,
         planId,
         planUrl,
         orderId: ctx.body?.paypalOrderId,
@@ -504,7 +511,7 @@ export const processPlanAfterAI = inngest.createFunction(
         sendPlanReadyPush(adminDb, ctx.uid, {
           planId,
           planUrl,
-          tourTitle: itinAfterBackfill.tour_title,
+          tourTitle: guestTitle,
           language: ctx.language,
         });
       }

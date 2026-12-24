@@ -1056,7 +1056,7 @@
     "bucketSundubu": "スンドゥブチゲ",
     "wizardBucketDisabledHalal": "ハラルを選択中は利用できません",
     "wizardBucketDisabledVegan": "ビーガンを選択中は利用できません",
-    "wizardSpiceDisabledNoFood": "先に食の好みを選択してください",
+    "wizardBucketDisabledVegetarian": "ベジタリアンを選択中は利用できません",
     "resTitle": "旅行の準備状況を教えてください",
     "resBookingQuestion": "何を予約しましたか？",
     "resSub": "予約済みの内容に合わせてフォームを調整します",
