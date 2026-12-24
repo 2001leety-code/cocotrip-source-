@@ -50,10 +50,19 @@ describe('운영자가 정한 값', () => {
     }
   });
 
-  it('공항 + 강원 콤보 값은 안 바뀐다', () => {
+  it('공항 + 춘천 콤보(옛 이름 강원 콤보) 값은 안 바뀐다', () => {
     const airport = spec.airport_transfer_prices['seoul-central'].priceKRW;
     expect(computeComboPriceKRW('combo_airport_gangwon')).toBe(Math.round((airport + 436_800) * 0.9));
     expect(server({ productType: 'combo_airport_gangwon' })).toBe(computeComboPriceKRW('combo_airport_gangwon'));
+  });
+
+  it('콤보 값이 춘천 값이라 이름도 네 언어 모두 춘천이다 — 속초·강릉을 기대하고 사지 않게', () => {
+    expect(['ko', 'en', 'ja', 'zh'].map((lang) => customerServiceLabel({ productType: 'combo_airport_gangwon' }, lang))).toEqual(['춘천 콤보', 'Chuncheon Combo', '春川コンボ', '春川套餐']);
+    expect(productDisplayLabel('combo_airport_gangwon')).toBe('콤보 (공항 + 춘천)');
+    const ad = readFileSync('src/pages/PlanDetailPage/components/ads/TourPackageInlineAd.tsx', 'utf-8');
+    const line = ad.split('combo_airport_gangwon: {')[1].split('}')[0];
+    for (const name of ['춘천 콤보', 'Chuncheon Combo', '春川コンボ', '春川套餐']) expect(line).toContain(name);
+    expect(ad).not.toMatch(/강원|Gangwon|江原/);
   });
 });
 
