@@ -168,9 +168,13 @@ describe('일정 화면: 값이 하나가 아니면 값을 보이지 않고 예�
   it('날짜별 카드: 그날이 딱 한 투어와 맞을 때만 값·카드·출발지를 고르고, 아니면 셋 다 비운 채 예약 화면을 연다', () => {
     const link = (day: object, input: object, featureEnabled: boolean) => {
       const tour = dayTourPick(day, input as never);
-      const url = buildCharterCTAUrl({ day: { day: 1, ...day }, planInput: input, tourKey: tour ? tour.key : null, largeParty: 8, featureEnabled }).url;
+      const url = buildCharterCTAUrl({ day: { day: 1, ...day }, planInput: { ...input, adults: 6, children: 2 }, tourKey: tour ? tour.key : null, featureEnabled }).url;
       const q = new URL(url, 'https://x').searchParams;
-      expect([q.get('service'), q.get('pax')]).toEqual(['day_tour', '8']);
+      expect([q.get('service'), q.get('pax')]).toEqual(['day_tour', '8']); // 어른 6 + 아이 2
+      // 예약 화면까지 따라간다: 고르지 않은 것은 화면에서도 비어 있고, 8명이면 스프린터로 열린다
+      const opened = buildCharterPrefill(q);
+      expect(opened).toMatchObject({ service: 'day_tour', paxCount: 8, vehicle: 'sprinter' });
+      expect([opened.destinationKey, opened.origin]).toEqual(tour ? [q.get('destinationKey'), q.get('origin')] : [undefined, undefined]);
       return [tour && tour.pricing.priceKRW, q.get('destinationKey'), q.get('origin')];
     };
     const none = [null, null, null];
@@ -187,6 +191,7 @@ describe('일정 화면: 값이 하나가 아니면 값을 보이지 않고 예�
       [{ stops: [{ name: '해운대' }] }, seoul, none],
       [{ city: 'Busan', stops: [{ name: '이름 모를 곳' }] }, busan, none],
       [{ city: 'Busan' }, busan, none],
+      [{ stops: [{ name: '해운대' }] }, {}, none], // 도시도 주 지역도 모른다
       [{ city: 'Busan', stops: [{ name: '해운대' }] }, busan, [450_000, 'busan-day', 'BUS_METRO']],
       [{ city: 'Busan', stops: [{ name: '해운대' }] }, seoul, [450_000, 'busan-day', 'BUS_METRO']], // 서울·부산을 함께 가는 일정의 부산 날
       [{ city: 'Seoul', stops: [{ name: 'N서울타워' }] }, busan, [350_000, 'seoul-city', 'SEL_METRO']],

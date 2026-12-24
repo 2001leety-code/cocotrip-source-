@@ -57,14 +57,14 @@ export function stopMatchNames(stop: object): { name: string } {
 }
 
 /**
- * 날짜별 카드가 미리 고를 수 있는 단 하나의 투어. 그날 곳이 딱 한 투어와 맞고, 그 투어가 그날 도시(없거나 모르는 도시면 일정의 주 지역)에서 파는 것일 때만 준다.
+ * 날짜별 카드가 미리 고를 수 있는 단 하나의 투어. 그날 곳이 딱 한 투어와 맞고, 그 투어가 그날 도시(없거나 모르는 도시면 일정의 주 지역)에서 파는 것일 때만 준다. 둘 다 모르면 고르지 않는다.
  * 아니면 null — 값도 카드도 출발지도 고르지 않고 예약 화면으로 보낸다(2026-12-24).
  */
 export function dayTourPick(day: { city?: string; stops?: object[] }, input?: Record<string, unknown> | null): { key: string; pricing: DailyTourEntry } | null {
   const { tourType, pricing } = detectCharterRecommendation((day.stops || []).map(stopMatchNames));
   if (!tourType || !pricing) return null;
   const sold = charterTourKeysForRegion(day.city) || charterTourKeysForRegion(planPrimaryRegion(input));
-  return !sold || sold.includes(tourType) ? { key: tourType, pricing } : null;
+  return sold?.includes(tourType) ? { key: tourType, pricing } : null;
 }
 
 /** 일정에 다른 투어가 둘 넘게 걸리면(주 지역 밖의 곳도 센다) 값이 하나가 아니라 pricing 이 null 이다 — 서버(inquiry-quote.js)와 같은 규칙. */

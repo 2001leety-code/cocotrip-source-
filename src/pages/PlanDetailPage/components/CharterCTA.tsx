@@ -48,17 +48,12 @@ export function CharterCTA({ day, plan }: CharterCTAProps) {
   // PR-C2: flag ON/OFF delegated to pure module (no firebase dependency)
   const { url: charterHref } = buildCharterCTAUrl({
     day,
-    planInput: plan?.input as { area?: string; adults?: number; pax?: number } | undefined,
+    planInput: plan?.input,
     tourKey: tour ? tour.key : null,
     pricingHours: pricing?.hours,
-    largeParty: planPax(plan?.input) > STARIA_GUEST_CAP ? planPax(plan?.input) : undefined,
   });
 
-  // PR-C3: pax from plan.input (adults || pax)
-  const planInput = plan?.input as { adults?: number; pax?: number } | undefined;
-  const pax = (typeof planInput?.adults === 'number' && planInput.adults > 0 ? planInput.adults : 0)
-    || (typeof planInput?.pax === 'number' && planInput.pax > 0 ? planInput.pax : 0)
-    || 1;
+  const pax = planPax(plan?.input); // 아이까지 센 전체 인원
 
   return (
     <>
@@ -76,7 +71,7 @@ export function CharterCTA({ day, plan }: CharterCTAProps) {
           <p className="mt-1 text-[14px] text-ec-ink-2">
             {ch.suggestBody || 'Skip the hassle -- ride in comfort with a private driver'}
           </p>
-          {pricing && planPax(plan?.input) <= STARIA_GUEST_CAP && ( // 스타리아 한 대 값
+          {pricing && pax <= STARIA_GUEST_CAP && ( // 스타리아 한 대 값
             <p className="mt-2 flex flex-wrap gap-1 text-[14px] font-medium text-ec-brand">
               {pricing.en} {'·'} {pricing.hours}{ch.hoursLabel || 'hours'} {'·'} {formatKRW(pricing.priceKRW)}
             </p>

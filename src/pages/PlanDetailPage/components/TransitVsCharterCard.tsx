@@ -18,7 +18,7 @@ import { getPlanDetailDict } from '../types';
 
 interface TransitVsCharterCardProps {
   day: PlanDay;
-  /** 인원수 (pax/adults). 인당가 계산용. */
+  /** 아이까지 센 전체 인원(planPax). 인당가 계산용. */
   pax?: number;
   /** 일정의 주 지역을 읽는다 — 날짜별 카드(CharterCTA)와 같은 투어일 때만 값을 견준다. */
   planInput?: Record<string, unknown>;

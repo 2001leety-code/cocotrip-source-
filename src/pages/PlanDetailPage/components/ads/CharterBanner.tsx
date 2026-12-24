@@ -38,7 +38,7 @@ function buildWhatsappPrefill(opts: {
   const { planId, tourLabel, pricing, days, plan } = opts;
   const input = plan?.input || {};
   const startDate = input.startDate || '';
-  const pax = input.adults || input.pax || '';
+  const pax = input.adults || input.pax ? planPax(input) : '';
   const dayCount = days.length;
 
   // Per-day theme summary keeps it short — operator sees what trip looks like

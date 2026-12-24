@@ -5,6 +5,9 @@
 // WARNING: this file must NOT import firebase / PayPal / React.
 // Pure helper used by CharterCTA component -- directly importable in vitest.
 
+import { STARIA_GUEST_CAP } from '@/lib/passengerCap.js';
+import { planPax } from '@/lib/planPax.js';
+
 /** Minimal stop shape -- no firebase type dependency */
 export interface StopLike {
   name?: string;
@@ -25,6 +28,7 @@ export interface DayLike {
 export interface PlanInputLike {
   area?: string;
   adults?: number;
+  children?: number;
   pax?: number;
 }
 
@@ -131,8 +135,6 @@ export interface CharterCTAUrlOptions {
   pricingHours?: number;
   /** The one card the day fits (dayTourPick). null = no single card: the wizard opens with neither a card nor an origin. Unset = region mapping below. */
   tourKey?: string | null;
-  /** Guest count when one Staria is too small, so the wizard opens with the Sprinter price. */
-  largeParty?: number;
   /** Flag override for testing */
   featureEnabled?: boolean;
 }
@@ -154,9 +156,12 @@ export interface CharterCTAUrlResult {
  *             -> falls back to no destinationKey (prevents wrong-region quote)
  */
 export function buildCharterCTAUrl(opts: CharterCTAUrlOptions): CharterCTAUrlResult {
-  const { day, planInput, detectedTourType, pricingHours, tourKey, largeParty, featureEnabled } = opts;
+  const { day, planInput, detectedTourType, pricingHours, tourKey, featureEnabled } = opts;
 
   const enabled = featureEnabled !== undefined ? featureEnabled : isRealRoutePrefillEnabled();
+
+  // Everyone in the plan, children included, so a party too large for one Staria opens with the Sprinter.
+  const guests = planInput && (planInput.pax || planInput.adults) ? planPax({ ...planInput }) : undefined;
 
   const originParam = (key: string | null | undefined) => (tourKey === null ? undefined : { origin: originForDestination(key) });
 
@@ -171,7 +176,7 @@ export function buildCharterCTAUrl(opts: CharterCTAUrlOptions): CharterCTAUrlRes
     const card = tourKey === undefined ? oneCard(detectedTourType) : tourKey || undefined;
     if (card) qs.set('destinationKey', card);
     if (pricingHours != null) qs.set('hours', String(pricingHours));
-    if (largeParty) qs.set('pax', String(largeParty));
+    if (guests && guests > STARIA_GUEST_CAP) qs.set('pax', String(guests));
     return { url: `/charter?${qs.toString()}`, isRealRoute: false, destinationKey: card };
   }
 
@@ -181,8 +186,6 @@ export function buildCharterCTAUrl(opts: CharterCTAUrlOptions): CharterCTAUrlRes
   // Fallback chain: mapped region key -> detectedTourType -> undefined (no destinationKey)
   const destinationKey = tourKey === undefined ? oneCard(mappedKey || detectedTourType) : tourKey || undefined;
 
-  const pax = largeParty || planInput?.adults || planInput?.pax;
-
   const qs = new URLSearchParams({
     from: 'planDetail',
     day: String(day.day || 1),
@@ -191,7 +194,7 @@ export function buildCharterCTAUrl(opts: CharterCTAUrlOptions): CharterCTAUrlRes
   });
   if (destinationKey) qs.set('destinationKey', destinationKey);
   if (pricingHours != null) qs.set('hours', String(pricingHours));
-  if (pax) qs.set('pax', String(pax));
+  if (guests) qs.set('pax', String(guests));
   if (day.date) qs.set('date', day.date);
 
   return { url: `/charter?${qs.toString()}`, isRealRoute: true, destinationKey };

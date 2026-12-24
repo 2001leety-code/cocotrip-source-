@@ -153,7 +153,7 @@ export function buildPlanInquiryContext(plan) {
   const input = plan && plan.input && typeof plan.input === 'object' ? plan.input : {};
   const rawPax = Number(input.adults || input.pax);
   const pax = Number.isFinite(rawPax) && rawPax >= 1 && rawPax <= 999
-    ? Math.floor(rawPax)
+    ? Math.min(999, planPax(input)) // 아이까지 센 전체 인원
     : null;
   // startDate is a single point value; no inclusive/exclusive date-range calculation occurs here.
   const startDate = String(input.startDate || '').trim().slice(0, 40) || null;
