@@ -40,9 +40,11 @@ function makeDb(seed: Record<string, Record<string, Data>> = {}, { failOn = '', 
   const versionOf = (d: Data | undefined) => { try { return JSON.stringify(d); } catch { return 'unreadable'; } };
   const first = new Map(Object.entries(seed).flatMap(([name, docs]) => Object.entries(docs).map(([id, d]) => [`${name}/${id}`, versionOf(d)] as const)));
   const timeOf = (d: Data | undefined, key = '') => { const v = versionOf(d); return { v, isEqual: (other: { v?: string }) => other?.v === v, toMillis: () => (first.get(key) === v ? NOW - 30 * 86_400_000 : NOW + 1_000) }; };
+  // 진짜처럼 읽은 순간의 사본 — 뒤에 문서가 바뀌어도 이미 읽은 값은 그대로(읽으면 오류 나는 문서는 그대로 돌려준다).
+  const copyOf = (d: Data) => { try { return { ...d }; } catch { return d; } };
   const ref = (path: string, id: string): any => ({
     id, path: `${path}/${id}`,
-    async get() { const d = col(path).get(id); return { exists: !!d, id, data: () => d, updateTime: timeOf(d, `${path}/${id}`) }; },
+    async get() { const d = col(path).get(id); const read = d && copyOf(d); return { exists: !!d, id, data: () => read, updateTime: timeOf(d, `${path}/${id}`) }; },
     async set(data: Data) { writes.push(`set ${path}/${id}`); col(path).set(id, data); },
     async delete() { writes.push(`delete ${path}/${id}`); col(path).delete(id); },
     async update(...args: unknown[]) {
@@ -59,7 +61,7 @@ function makeDb(seed: Record<string, Record<string, Data>> = {}, { failOn = '', 
     collection: (sub: string) => query(`${path}/${id}/${sub}`),
   });
   const snapOf = (path: string, entries: [string, Data][]) => {
-    const docs = entries.map(([id, data]) => ({ id, ref: ref(path, id), data: () => data, updateTime: timeOf(data, `${path}/${id}`) }));
+    const docs = entries.map(([id, data]) => { const read = copyOf(data); return { id, ref: ref(path, id), data: () => read, updateTime: timeOf(data, `${path}/${id}`) }; });
     return { docs, size: docs.length, empty: docs.length === 0 };
   };
   // Bounds like Firestore cursors: startAfter(snapshot) = after the snapshot's (order value, id), also when that document is gone (Astra 31);
@@ -556,7 +558,7 @@ describe('스위치 켬 = 지움', () => {
     // 2026-11-22 검토: 오류가 아니라 시간 몫으로 멈추면 다툼 날짜(m3 = 10/03)를 못 보고 메모를 지웠다.
     let t = 0;
     const fake = makeDb(seed());
-    const db = { collection: (name: string) => {
+    const db = { ...fake.db, collection: (name: string) => {
       const c = fake.db.collection(name);
       if (name !== 'mood_booking_change_events') return c;
       return { ...c, where: (f: string, op: string, v: unknown) => {
@@ -806,7 +808,7 @@ describe('실패·시간·인증', () => {
     let t = 0;
     const fake = makeDb(seed());
     // 예약 훑기의 결제 스냅샷 읽기 한 번 = 20초(느린 읽기). 첫 읽기 뒤 자기 몫을 넘기고, 남은 시간으로 다시 봐도 또 넘김.
-    const db = { collection: (name: string) => {
+    const db = { ...fake.db, collection: (name: string) => {
       const c = fake.db.collection(name);
       if (name !== 'paypal_order_snapshots') return c;
       return { ...c, doc: (id: string) => { const r = c.doc(id); return { ...r, get: async () => { if (['b-noend', 'P-snap'].includes(id)) t += 20_000; return r.get(); } }; } };
@@ -1716,17 +1718,34 @@ describe('배차 메모 (2026-12-24) — 스위치가 하나 더 있다', () => 
       expect(result.timedOut).toBe(false);
     });
 
-  it.each([['메모가 있는', old({ pickupLocation: 'Old Hotel' })], ['메모가 없는', { status: 'CONFIRMED', tourDate: '2026-10-01', tourEndDate: '2026-10-03', pickupLocation: 'Old Hotel' }]])(
-    '정리하는 사이 날짜를 뒤로 옮긴 %s 예약은 새 픽업 장소도 배차 기록도 지우지 않는다', async (_name, booking) => {
-      const fake = makeDb({ bookings: { a: booking as Data }, dispatch_messages: { d1: { orderID: 'a', text: 'x' } } });
-      const db = during(fake, 'dispatch_messages', () => Object.assign(fake.col('bookings').get('a')!, { tourDate: '2026-12-30', tourEndDate: '2026-12-30', pickupLocation: 'New Hotel', dispatchMemo: '새 메모' }));
-      const result = await run(fake, { ...ON }, { db });
+  const AHEAD = { tourDate: '2026-12-30', tourEndDate: '2026-12-30' };
+  it.each([
+    ['날짜를 뒤로 옮기고 픽업 장소를 바꿈', { ...AHEAD, pickupLocation: 'New Hotel' }],
+    ['시작일만 뒤로 옮김', { tourDate: '2026-12-30' }],
+    ['이미 기한이 지난 날짜로 옮기며 없던 칸을 넣음', { tourDate: '2026-10-10', tourEndDate: '2026-10-10', dropoffLocation: 'New Hotel' }],
+    ['픽업 장소만 고침', { pickupLocation: 'New Hotel' }],
+    ['메모만 고침', { dispatchMemo: '새 메모' }],
+  ])('정리하는 사이 바뀐 예약(%s)은 메모가 있든 없든 아무 칸도 배차 기록도 지우지 않고, 다음 날 본다', async (_name, change) => {
+    for (const memo of [{}, { dispatchMemo: MEMO }]) {
+      const { dispatchMemo: _none, ...plain } = old({ pickupLocation: 'Old Hotel', createdAt: ts('2026-09-20T10:00:00') });
+      const fake = makeDb({ bookings: { a: { ...plain, ...memo } }, dispatch_messages: { d1: { orderID: 'a', text: 'x' } } });
+      const now = { ...plain, ...memo, ...change };
+      // 메모가 있으면 메모를 지운 바로 뒤, 예약 정리가 예약을 읽은 다음에 바뀐다.
+      let armed = true;
+      const db = { ...fake.db, runTransaction: async (fn: (tx: any) => Promise<unknown>) => fake.db.runTransaction(async tx => fn({ ...tx, get: async (target: any) => {
+        const scrub = !fake.col('bookings').get('a')!.dispatchMemo;
+        if (armed && scrub && target.path === 'bookings/a') { armed = false; Object.assign(fake.col('bookings').get('a')!, change); }
+        return tx.get(target);
+      } })) };
+      const result = await run(fake, ON, { db });
       expect(result.counts.bookings).toEqual({ due: 1, heldChanged: 1 });
-      expect(fake.col('bookings').get('a')).toMatchObject({ pickupLocation: 'New Hotel', dispatchMemo: '새 메모' });
-      expect(fake.col('bookings').get('a')).not.toHaveProperty('privacyRetention');
+      const left = fake.col('bookings').get('a')!;
+      expect(left).toMatchObject({ pickupLocation: now.pickupLocation, ...change });
+      expect(left).not.toHaveProperty('privacyRetention');
       expect(fake.col('dispatch_messages').size).toBe(1);
-      expect(result.ok).toBe(true);
-    });
+      expect(result).toMatchObject({ ok: true, writes: 'dispatchMemo' in memo ? 1 : 0 });
+    }
+  });
 
   it('메모 정리가 멈춘 사이 메모를 다시 보다가 날짜가 옮겨지면, 메모·픽업 장소·배차 기록을 모두 남긴다', async () => {
     const fake = makeDb({ bookings: { a: old({ pickupLocation: 'Old Hotel' }) }, dispatch_messages: { d1: { orderID: 'a', text: 'x' } } });

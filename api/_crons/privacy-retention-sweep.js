@@ -14,6 +14,7 @@
  * - 시트 `Leads` 탭은 동향용으로 남기되(운영자 11/21) 1개월 지난 줄의 이메일·이름·일정 번호를 비우고 시각을 달로 줄인다.
  * - 무료 플랜 신청 영수증(Storage `free_claims/`)도 스위치가 켜졌을 때만 지운다. 꺼져 있으면 개수(receiptFilesDue)만.
  */
+import { isDeepStrictEqual } from 'node:util';
 import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import * as R from '../_shared/privacy-retention.js';
 import { isAiPlannerProduct } from '../_shared/ai-planner-policy.js';
@@ -225,6 +226,14 @@ async function bookingEndYmd(run, id, d, read = plainRead) {
   return R.tripEndYmd(d.tourDate, [d.tourEndDate, snapshot]);
 }
 
+/** 다시 읽은 예약이 처음 읽은 것과 같은가. 우리가 방금 지운 배차 메모(memoBeforeScrub)만 없어도 된다 — 그 쓰기로 수정 시각은 달라지니 내용으로 견준다. */
+function sameButErasedMemo(fresh, first) {
+  if (!fresh) return false;
+  const { [R.DISPATCH_MEMO_KEY]: memo, ...rest } = fresh;
+  const { [R.DISPATCH_MEMO_KEY]: firstMemo, ...firstRest } = first;
+  return (memo === undefined || memo === firstMemo) && isDeepStrictEqual(rest, firstRest);
+}
+
 async function sweepBookings(run) {
   const T = 'bookings';
   await scan(run, T, run.db.collection(T).where('tourDate', '<=', cutoffYmd(run, MONTH)), 'tourDate', async (doc, d) => {
@@ -238,16 +247,13 @@ async function sweepBookings(run) {
     if (!paths.length && !(await texts.get()).docs.length) return run.tally(T, 'alreadyClean');
     if (run.mode === 'delete') await memoBeforeScrub(run, doc, d);
     if (!run.claim(T)) return;
-    // 지우기 직전에 다시 읽어 판단한다: 그 사이 운영자가 날짜를 뒤로 옮겼으면 새 픽업 장소도 배차 기록도 건드리지 않는다.
+    // 지우기 직전에 다시 읽는다: 그 사이 밖에서 무엇이든 바뀌었으면(날짜, 픽업 장소, 메모) 배차 기록까지 그대로 두고 다음 날 본다.
     // 배차 기록과 예약은 한 번에 — 예약에 표시(privacyRetention)가 붙은 뒤엔 배차 기록을 다시 찾지 않는다.
     const deleted = await run.db.runTransaction(async tx => {
-      const read = target => tx.get(target);
-      const fresh = (await tx.get(doc.ref)).data();
-      if (!fresh || !R.bookingSettled(fresh.status)) return null;
-      if (R.bookingRetentionState(await bookingEndYmd(run, doc.id, fresh, read), fresh, run.nowMs) !== 'due') return null;
+      if (!sameButErasedMemo((await tx.get(doc.ref)).data(), d)) return null;
       const dispatches = (await tx.get(texts)).docs;
       for (const dispatch of dispatches) tx.delete(dispatch.ref);
-      tx.update(doc.ref, ...scrubArgs(run, topLevelPaths(fresh, R.bookingTripKeys(fresh))));
+      tx.update(doc.ref, ...scrubArgs(run, paths));
       return dispatches.length;
     });
     if (deleted === null) { run.writes -= 1; return run.tally(T, 'heldChanged'); } // 안 지웠으니 하루 상한에서 뺀다
