@@ -686,7 +686,7 @@ describe('예비 검사: 함께 볼 파일을 스스로 고른다', () => {
   });
 
   it('지난 지적이 있던 파일은 고친 곳이 아니어도 본다', () => {
-    const found = pick({ 'api/a.js': '1', 'api/b.js': '2' }, [change('api/a.js', '1')], { previous: [{ file: 'api/b.js', lines: '1-3' }, { file: '없는 파일', lines: '' }] });
+    const found = pick({ 'api/a.js': '1', 'api/b.js': '2' }, [change('api/a.js', '1')], { previous: [{ file: 'api/b.js', lines: '0, 1-3' }, { file: '없는 파일', lines: '' }] });
     expect(paths(found)).toEqual(['api/a.js', 'api/b.js']);
   });
 
@@ -705,6 +705,16 @@ describe('예비 검사: 함께 볼 파일을 스스로 고른다', () => {
     expect(Buffer.byteLength(many)).toBeLessThanOrEqual(3_000);
     expect(many).toContain('1|');
     expect(Buffer.byteLength(cut('가'.repeat(50_000), [[1, 1]], 5_000))).toBeLessThanOrEqual(5_000);
+  });
+
+  it('아주 큰 파일의 지난 지적에 0번째 줄이 섞여 있어도 멈추지 않고, 자리가 남으면 더 넓게 잘라 보낸다', () => {
+    const big = Array.from({ length: 2000 }, (_, i) => `  const value${i + 1} = compute(${i + 1}, 'some words here');`).join('\n');
+    const lines = Array.from({ length: 200 }, (_, i) => i * 10).join(', ');
+    const { picks } = pick({ 'api/a.js': '1', 'api/big.js': big }, [change('api/a.js', '1')], { previous: [{ file: 'api/big.js', lines }] });
+    const sizes = picks[1].forms.map((words: string) => Buffer.byteLength(words));
+    expect(sizes).toHaveLength(3);
+    [5_000, 14_000, 40_000].forEach((most, i) => expect(sizes[i]).toBeLessThanOrEqual(most));
+    expect(sizes[2]).toBeGreaterThan(20_000);
   });
 
   it('바뀐 자리가 여럿이면 앞뒤를 줄여서라도 모두 보여 주고, 불러오는 줄은 맨 뒤로 미룬다', () => {

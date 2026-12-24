@@ -19,7 +19,8 @@ const size = (text) => Buffer.byteLength(text);
 const WHOLE = { changed: 24_000, used: 20_000, near: 8_000, data: 40_000 };
 const PART = 14_000; // 잘라 보낼 때의 넉넉한 크기
 const SMALL = { must: 5_000, other: 3_500 }; // 자리가 모자랄 때의 크기. 먼저 모두 이만큼씩 넣고, 남는 자리로 키운다
-const SPARE = 60_000; // 그러고도 자리가 남으면 이 크기까지는 통째로
+const SPARE = 60_000; // 그러고도 자리가 남으면 이 크기까지는 통째로, 더 큰 파일은
+const WIDE = 40_000; // 이만큼 넓게 잘라서
 const HUB = 30; // 이보다 많은 파일이 부르면 어디서나 쓰는 도구라 이웃으로 치지 않는다
 const MOST = { callers: 30, twins: 6, alike: 8 };
 const RARE = 12; // 이보다 적은 파일에만 나오는 이름이면 서로 이어진 것으로 본다
@@ -183,7 +184,7 @@ export function pickFiles({ files, tree, big = [], isAside, chosen = [], previou
     const text = tree.get(path);
     const json = path.endsWith('.json');
     const small = must ? SMALL.must : SMALL.other;
-    const forms = size(text) <= limit ? [text] : [cut(text, ranges, PART, json), ...(size(text) <= SPARE ? [text] : [])];
+    const forms = size(text) <= limit ? [text] : [cut(text, ranges, PART, json), size(text) <= SPARE ? text : cut(text, ranges, WIDE, json)];
     if (size(forms[0]) > small) forms.unshift(cut(text, ranges, small, json));
     picks.set(path, { path, must, text, forms });
     return true;
@@ -217,7 +218,7 @@ export function pickFiles({ files, tree, big = [], isAside, chosen = [], previou
     put(one.path, { must: true, limit: rewritten ? Infinity : WHOLE.changed, ranges: one.hunks });
   }
   for (const { file, lines } of previous) {
-    const at = (String(lines).match(/\d+/g) || []).map(Number);
+    const at = (String(lines).match(/\d+/g) || []).map(Number).filter((n) => n > 0);
     if (!changed.some((one) => one.added && one.path === file)) put(file, { must: true, limit: WHOLE.changed, ranges: at.map((n) => [n, n]) });
   }
 

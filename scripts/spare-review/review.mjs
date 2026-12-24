@@ -191,7 +191,7 @@ export function buildInput({ pr, files, context, previous, others = [] }) {
   }
   for (const file of context) if (file.source) parts.push(`참고할 파일 ${file.whole ? '전체' : '일부'}: ${file.path}\n${file.source}`);
   const unsent = [...context.filter((f) => !f.source).map((f) => f.path), ...others.slice(0, 100)];
-  if (unsent.length) parts.push(`주변 파일 목록 (바뀐 코드와 이어져 있지만 보내지 않은 파일)\n${unsent.join('\n')}`);
+  if (unsent.length) parts.push(`주변 파일 목록 (바뀐 코드와 이어져 있지만 보내지 않은 파일)\n${unsent.join('\n')}${others.length > 100 ? `\n그 밖에 ${others.length - 100}개` : ''}`);
   return [
     { role: 'developer', content: RULES + (previous.length ? RECHECK_RULES : '') },
     {
