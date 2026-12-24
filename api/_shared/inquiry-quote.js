@@ -77,10 +77,12 @@ export function planPrimaryTourKeys(plan) {
 
 export function detectPlanTourKey(plan, spec = loadInquiryPricingSpec()) {
   if (!spec || !spec.daily_tour_prices) return null;
-  const dayTexts = planDays(plan)
-    .map((day) => (day && Array.isArray(day.stops) ? day.stops : []).map(stopSearchText).join(' ').toLowerCase())
-    .filter((text) => text.trim());
-  if (!dayTexts.length) return null;
+  const allText = planDays(plan)
+    .flatMap((day) => day && Array.isArray(day.stops) ? day.stops : [])
+    .map(stopSearchText)
+    .join(' ')
+    .toLowerCase();
+  if (!allText.trim()) return null;
 
   const allowedTourKeys = planPrimaryTourKeys(plan);
   const allowedSet = allowedTourKeys ? new Set(allowedTourKeys) : null;
@@ -91,22 +93,22 @@ export function detectPlanTourKey(plan, spec = loadInquiryPricingSpec()) {
       keywords: group.keywords, severalPrices: true,
       priceKRW: Math.max(...group.cards.map((card) => Number(spec.daily_tour_prices[card] && spec.daily_tour_prices[card].priceKRW) || 0)),
     }]);
-  const matches = (entry, text) => entry.keywords.some((keyword) => {
-    const normalized = String(keyword || '').trim().toLowerCase();
-    return normalized && text.includes(normalized);
-  });
-  const candidates = [...Object.entries(spec.daily_tour_prices), ...groups]
+  const matched = [...Object.entries(spec.daily_tour_prices), ...groups]
     .filter(([tourKey, entry]) => (
       tourKey !== 'comment'
       && entry
       && Array.isArray(entry.keywords)
-      && (!allowedSet || allowedSet.has(tourKey))
-      && dayTexts.some((text) => matches(entry, text))
-    ))
+      && entry.keywords.some((keyword) => {
+        const normalized = String(keyword || '').trim().toLowerCase();
+        return normalized && allText.includes(normalized);
+      })
+    ));
+  // 다른 투어가 둘 넘게 걸리면(주 지역 밖의 곳도 센다) 어느 한 투어의 값도 이 일정의 값이 아니다 — 화면(detectCharterRecommendation)도 값을 비운다.
+  if (matched.length > 1) return null;
+  const candidates = matched
+    .filter(([tourKey]) => !allowedSet || allowedSet.has(tourKey))
     .sort(([, left], [, right]) => Number(right.priceKRW || 0) - Number(left.priceKRW || 0));
 
-  // 하루에 투어가 둘 넘게 걸리면 어느 한 투어의 값도 그날 값이 아니다 — 화면(detectCharterRecommendation)도 값을 비운다.
-  if (dayTexts.some((text) => candidates.filter(([, entry]) => matches(entry, text)).length > 1)) return null;
   return candidates.length > 0 && !candidates[0][1].severalPrices ? candidates[0][0] : null;
 }
 

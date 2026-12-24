@@ -9,7 +9,7 @@ import { DAY_TOUR_ORIGINS, dayTourVisibleForOrigin } from '@/components/charter/
 import { resolveProductType } from '@/components/charter/resolveProductType';
 import type { WizardState } from '@/components/charter/types';
 import { computeComboPriceKRW, DAILY_TOUR_PRICES } from '@/data/charterPricing';
-import { charterTourKeysForRegion, detectCharterRecommendation } from '@/data/planTourMatch';
+import { charterTourKeysForRegion, detectCharterRecommendation, planPrimaryRegion } from '@/data/planTourMatch';
 import { calculateQuote } from '@/hooks/useQuoteCalculator';
 import { bookingRange } from '@/lib/dispatchSchedule';
 import { buildCharterCTAUrl } from '@/pages/PlanDetailPage/lib/charterCtaPrefill';
@@ -149,20 +149,43 @@ describe('일정 화면: 값이 하나가 아니면 값을 보이지 않고 예�
     }
   });
 
-  it('하루에 투어 둘이 걸리면 화면도 서버도 값을 내지 않고, 예약 화면은 카드를 미리 고르지 않는다', () => {
+  it('다른 투어 둘이 걸리면(같은 날이든 다른 날이든) 화면도 서버도 값을 내지 않고, 예약 화면은 카드를 미리 고르지 않는다', () => {
     const allowedTourKeys = charterTourKeysForRegion('Seoul')!;
     const names = ['N서울타워', '임진각'];
     expect(detectCharterRecommendation(names.map((name) => ({ name })), { preferHighestPrice: true, allowedTourKeys })).toMatchObject({ recommended: true, pricing: null });
     expect(resolvePlanInquiryQuote(plan('Seoul', ...names))).toMatchObject({ ok: false });
     const twoDays = { input: { regions: ['Seoul'] }, itinerary: { days: names.map((name_ko) => ({ stops: [{ name_ko }] })) } };
-    expect(detectCharterRecommendation(names.map((name, day) => ({ name, day })), { preferHighestPrice: true, allowedTourKeys }).pricing!.priceKRW).toBe(350_000);
-    expect(resolvePlanInquiryQuote(twoDays)).toMatchObject({ ok: true, tourKey: 'seoul-city', amountKRW: 350_000 });
+    expect(resolvePlanInquiryQuote(twoDays)).toMatchObject({ ok: false, code: 'NO_CHARTER_RECOMMENDATION' });
+    // 주 지역 밖의 곳도 센다: 부산 일정의 해운대 + 경주 불국사
+    const busan = ['해운대', '불국사'];
+    expect(detectCharterRecommendation(busan.map((name) => ({ name })), { preferHighestPrice: true, allowedTourKeys: charterTourKeysForRegion('Busan')! })).toMatchObject({ recommended: true, tourType: 'busan-day', pricing: null });
+    expect(resolvePlanInquiryQuote(plan('Busan', ...busan))).toMatchObject({ ok: false });
+    // 같은 투어의 곳만 여러 날 걸리면 값은 하나다
+    const sameTour = { input: { regions: ['Seoul'] }, itinerary: { days: ['N서울타워', '경복궁 서울'].map((name_ko) => ({ stops: [{ name_ko }] })) } };
+    expect(resolvePlanInquiryQuote(sameTour)).toMatchObject({ ok: true, tourKey: 'seoul-city', amountKRW: 350_000 });
     for (const featureEnabled of [true, false]) {
       const cta = buildCharterCTAUrl({ day: { day: 1 }, planInput: { area: 'Seoul' }, detectedTourType: 'seoul-city', chooseCard: true, largeParty: 8, featureEnabled });
       expect(cta.destinationKey).toBeUndefined();
       expect(cta.url).not.toContain('destinationKey');
       expect(cta.url).toMatch(/[?&]pax=8(&|$)/);
     }
+  });
+
+  it('카드를 미리 고르지 않아도 부산 일정은 부산에서 떠난다 — 경주에 서울 출발 값이 나오지 않게', () => {
+    const origin = (day: object, over: object = {}) => {
+      const got = [true, false].map((featureEnabled) => new URL(buildCharterCTAUrl({ day: { day: 1, ...day }, detectedTourType: 'gyeongju-jeonju', chooseCard: true, planInBusan: true, featureEnabled, ...over }).url, 'https://x').searchParams.get('origin'));
+      expect(got[0]).toBe(got[1]);
+      return got[0];
+    };
+    expect(origin({})).toBe('BUS_METRO');
+    expect(origin({ city: 'Busan' })).toBe('BUS_METRO');
+    expect(origin({ city: 'Gyeongju' })).toBe('BUS_METRO');
+    expect(origin({ city: 'Seoul' })).toBe('SEL_METRO'); // 그날은 서울에 있다
+    expect(origin({ city: 'Gyeongju' }, { planInBusan: false })).toBe('SEL_METRO');
+    expect(origin({}, { planInBusan: false })).toBe('SEL_METRO');
+    expect(dayTourVisibleForOrigin('gyeongju-jeonju', origin({})!)).toBe(true);
+    expect(dayTourVisibleForOrigin('gyeongju-day', origin({})!)).toBe(false);
+    expect([{ regions: ['Busan', 'Gyeongju'] }, { area: '부산' }, { destination: 'Seoul', area: 'Busan' }, {}, null].map((input) => planPrimaryRegion(input as never))).toEqual(['Busan', '부산', 'Seoul', '', '']);
   });
 
   it('8명부터는 전에 열어 둔 문의 창에서 와도 스타리아 한 대 값을 적지 않는다', () => {

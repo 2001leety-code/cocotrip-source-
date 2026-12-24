@@ -254,8 +254,7 @@ export function CharterInlineAd({ region, defaultDate, defaultPax, planId, plan 
   }));
 
   const days = ((plan && plan.itinerary && plan.itinerary.days) || []) as PlanDay[];
-  const allStops = days.flatMap((planDay, day) => (planDay.stops || []).map((stop) => ({
-    day,
+  const allStops = days.flatMap((day) => (day.stops || []).map((stop) => ({
     name: [stop.name, stop.display_name, stop['name_ko']]
       .map((value) => String(value || '').trim())
       .filter(Boolean)

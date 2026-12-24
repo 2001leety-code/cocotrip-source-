@@ -6,7 +6,7 @@
 // PR-C3 (2026-06-01): TransitVsCharterCard 비교 카드 (flag: VITE_FEATURE_TRANSIT_VS_CHARTER).
 import { Car, Footprints, Timer, DoorOpen, Sparkles } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
-import { detectCharterRecommendation } from '@/data/planTourMatch';
+import { charterTourKeysForRegion, detectCharterRecommendation, planPrimaryRegion } from '@/data/planTourMatch';
 import { STARIA_GUEST_CAP } from '@/lib/passengerCap.js';
 import { planPax } from '@/lib/planArrivalTime';
 import { formatKRW } from '../constants';
@@ -56,6 +56,7 @@ export function CharterCTA({ day, plan }: CharterCTAProps) {
     detectedTourType: detection.tourType,
     pricingHours: pricing?.hours,
     chooseCard: detection.recommended && !pricing,
+    planInBusan: charterTourKeysForRegion(planPrimaryRegion(plan?.input))?.includes('busan-day'),
     largeParty: planPax(plan?.input) > STARIA_GUEST_CAP ? planPax(plan?.input) : undefined,
   });
 

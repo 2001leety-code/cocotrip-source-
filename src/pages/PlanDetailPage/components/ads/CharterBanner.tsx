@@ -78,13 +78,13 @@ export function CharterBanner({ days, plan }: CharterBannerProps) {
   //    추천 여부에 따라 훅 개수 달라져 "더 많은 훅" 크래시).
   const [inquireOpen, setInquireOpen] = useState(false);
   const p = (t.planner as unknown as Record<string, string | undefined>) || {};
-  const allStops = days.flatMap((d: PlanDay, day) => (d.stops || []).map((stop) => ({ day,
+  const allStops = days.flatMap((d: PlanDay) => d.stops || []).map((stop) => ({
     name: [stop.name, stop.display_name, stop['name_ko']]
       .map((value) => String(value || '').trim())
       .filter(Boolean)
       .join(' '),
     nameEn: String(stop['name_en'] || ''),
-  })));
+  }));
   const input = plan?.input || {};
   const regions = Array.isArray(input.regions) ? input.regions : [];
   const primaryRegion = String(regions[0] || input.destination || input.area || input.region || '');
@@ -94,7 +94,7 @@ export function CharterBanner({ days, plan }: CharterBannerProps) {
     : { allowedTourKeys, preferHighestPrice: true });
   if (!detection.recommended) return null;
   const pax = planPax(input);
-  // 값이 하나일 때만 값을 보인다. 곳마다 나뉜 투어(강원·스키·경주/전주), 하루에 투어 둘이 걸린 일정, 스타리아 1대에 못 타는 8명부터는 예약 화면에서 고른다(2026-12-24).
+  // 값이 하나일 때만 값을 보인다. 곳마다 나뉜 투어(강원·스키·경주/전주), 다른 투어가 둘 걸린 일정, 스타리아 1대에 못 타는 8명부터는 예약 화면에서 고른다(2026-12-24).
   const pricing = pax > STARIA_GUEST_CAP ? null : detection.pricing;
 
   const tourLabel = pricing ? pricing.en || pricing.ko || detection.tourType || 'private charter' : 'private charter';

@@ -31,6 +31,12 @@ const PLAN_CANDIDATES = Object.entries(DAILY_TOUR_PRICES).flatMap(([key, tour]):
   }))
   : [{ key, keywords: tour.keywords, pricing: tour, rank: tour.priceKRW }]);
 
+/** 일정의 주 지역 — 서버(inquiry-quote.js planPrimaryTourKeys)와 같은 순서. */
+export function planPrimaryRegion(input: Record<string, unknown> | null | undefined): string {
+  const { regions, destination, area, region } = input || {};
+  return String((Array.isArray(regions) && regions[0]) || destination || area || region || '');
+}
+
 /** 화면과 문의 API가 같은 주 지역 상품군을 고르기 위한 4개 언어 지역 어댑터. */
 export function charterTourKeysForRegion(region: string | undefined): string[] | null {
   const normalized = String(region || '').trim().toLowerCase();
@@ -44,9 +50,9 @@ export function charterTourKeysForRegion(region: string | undefined): string[] |
   return regionKey ? CHARTER_TOUR_KEYS_BY_REGION[regionKey] || null : null;
 }
 
-/** day = 몇째 날(없으면 모두 같은 날). 하루에 투어가 둘 넘게 걸리면 값이 하나가 아니라 pricing 이 null 이다 — 서버(inquiry-quote.js)와 같은 규칙. */
+/** 일정에 다른 투어가 둘 넘게 걸리면(주 지역 밖의 곳도 센다) 값이 하나가 아니라 pricing 이 null 이다 — 서버(inquiry-quote.js)와 같은 규칙. */
 export function detectCharterRecommendation(
-  places: { name: string; nameEn?: string; day?: number }[],
+  places: { name: string; nameEn?: string }[],
   options: { allowedTourKeys?: string[]; preferHighestPrice?: boolean } = {},
 ): {
   recommended: boolean;
@@ -54,36 +60,32 @@ export function detectCharterRecommendation(
   pricing: typeof DAILY_TOUR_PRICES[string] | null;
   reason: string;
 } {
-  const textByDay = new Map<number, string>();
-  for (const { name, nameEn = '', day = 0 } of places) {
-    textByDay.set(day, `${textByDay.get(day) || ''} ${name} ${nameEn}`.toLowerCase());
-  }
-  const dayTexts = [...textByDay.values()];
+  const allText = places
+    .map((p) => `${p.name} ${p.nameEn || ''}`)
+    .join(' ')
+    .toLowerCase();
 
   const allowed = Array.isArray(options.allowedTourKeys)
     ? new Set(options.allowedTourKeys)
     : null;
-  const candidates = PLAN_CANDIDATES
+  const matched = PLAN_CANDIDATES
+    .filter(({ keywords }) => keywords.some((kw) => allText.includes(kw.toLowerCase())));
+  const candidates = matched
     .filter(({ key }) => !allowed || allowed.has(key));
   if (options.preferHighestPrice) {
     candidates.sort((a, b) => b.rank - a.rank);
   }
 
-  const found = (keywords: string[], text: string) => keywords.some((kw) => text.includes(kw.toLowerCase()));
-  const severalInOneDay = dayTexts.some((text) => candidates.filter(({ keywords }) => found(keywords, text)).length > 1);
-
-  for (const { key, keywords, pricing } of candidates) {
-    if (dayTexts.some((text) => found(keywords, text))) {
-      const isSeoulOnly = key === 'seoul-city';
-      return {
-        recommended: true,
-        tourType: key,
-        pricing: severalInOneDay ? null : pricing,
-        reason: isSeoulOnly
-          ? '짐이 많거나 이동이 불편한 경우 전세차량을 추천합니다.'
-          : '이 코스는 대중교통으로 이동이 불편합니다. 전세차량을 강력 추천합니다.',
-      };
-    }
+  if (candidates.length > 0) {
+    const { key, pricing } = candidates[0];
+    return {
+      recommended: true,
+      tourType: key,
+      pricing: matched.length > 1 ? null : pricing,
+      reason: key === 'seoul-city'
+        ? '짐이 많거나 이동이 불편한 경우 전세차량을 추천합니다.'
+        : '이 코스는 대중교통으로 이동이 불편합니다. 전세차량을 강력 추천합니다.',
+    };
   }
 
   return { recommended: false, tourType: null, pricing: null, reason: '' };

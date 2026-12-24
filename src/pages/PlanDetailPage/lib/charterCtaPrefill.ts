@@ -131,6 +131,8 @@ export interface CharterCTAUrlOptions {
   pricingHours?: number;
   /** The day fits no single card (split bundle, or two tours in one day): the guest picks, nothing is preselected. */
   chooseCard?: boolean;
+  /** The plan's main region is Busan. With chooseCard no card tells where the car starts, so this does (Busan sells other cards than Seoul). */
+  planInBusan?: boolean;
   /** Guest count when one Staria is too small, so the wizard opens with the Sprinter price. */
   largeParty?: number;
   /** Flag override for testing */
@@ -154,16 +156,23 @@ export interface CharterCTAUrlResult {
  *             -> falls back to no destinationKey (prevents wrong-region quote)
  */
 export function buildCharterCTAUrl(opts: CharterCTAUrlOptions): CharterCTAUrlResult {
-  const { day, planInput, detectedTourType, pricingHours, chooseCard, largeParty, featureEnabled } = opts;
+  const { day, planInput, detectedTourType, pricingHours, chooseCard, planInBusan, largeParty, featureEnabled } = opts;
 
   const enabled = featureEnabled !== undefined ? featureEnabled : isRealRoutePrefillEnabled();
+
+  // Where the car starts when no card is preselected: the day's own city, then the plan's main region, then the detected tour.
+  // Gyeongju and Jeonju are day trips from either side, so there the plan's main region decides.
+  const cityKey = regionToDestinationKey(extractDayRegion({ city: day.city }));
+  const startKey = planInBusan && (!cityKey || cityKey === 'gyeongju-jeonju')
+    ? 'busan-day'
+    : regionToDestinationKey(extractDayRegion(day, planInput)) || detectedTourType;
 
   // Flag OFF: hardcoded behavior byte-identical
   if (!enabled) {
     const qs = new URLSearchParams({
       from: 'planDetail',
       day: String(day.day || 1),
-      origin: originForDestination(detectedTourType),
+      origin: originForDestination(chooseCard ? startKey : detectedTourType),
       service: 'day_tour',
     });
     const card = chooseCard ? undefined : oneCard(detectedTourType);
@@ -184,7 +193,7 @@ export function buildCharterCTAUrl(opts: CharterCTAUrlOptions): CharterCTAUrlRes
   const qs = new URLSearchParams({
     from: 'planDetail',
     day: String(day.day || 1),
-    origin: originForDestination(destinationKey),
+    origin: originForDestination(destinationKey || startKey),
     service: 'day_tour',
   });
   if (destinationKey) qs.set('destinationKey', destinationKey);

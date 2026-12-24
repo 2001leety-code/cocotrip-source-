@@ -52,11 +52,15 @@ describe('PlanDetail charter inquiry server quote SSOT', () => {
     });
   });
 
-  it('uses the plan primary region before mixed itinerary keywords', () => {
+  it('gives no quote when the plan holds two tours, whatever its primary region', () => {
     const mixedStops = [{ name_en: 'Gyeongbokgung Palace' }, { name_en: 'Haeundae Beach' }];
     expect(detectPlanTourKey({
       input: { regions: ['부산'] },
       itinerary: { days: [{ stops: mixedStops }] },
+    })).toBeNull(); // Busan's price is not the price of the Seoul day (2026-12-24)
+    expect(detectPlanTourKey({
+      input: { regions: ['부산'] },
+      itinerary: { days: [{ stops: [mixedStops[1]] }] },
     })).toBe('busan-day');
     expect(planPrimaryTourKeys({ input: { regions: ['부산'] } })).toEqual(['busan-day']);
     expect(planPrimaryTourKeys({ input: { regions: ['済州'] } })).toEqual([]);
@@ -66,14 +70,13 @@ describe('PlanDetail charter inquiry server quote SSOT', () => {
     })).toBeNull();
   });
 
-  it('chooses the highest relevant reference price inside the primary region', () => {
-    // Since 2026-12-07 seoul-city (₩350,000) is above seoul-suburb (₩343,200); the rule is price, not tour breadth.
-    const prices = loadInquiryPricingSpec().daily_tour_prices as Record<string, { priceKRW: number }>;
-    const highestOf = (keys: string[]) => keys.reduce((a, b) => (prices[b].priceKRW > prices[a].priceKRW ? b : a));
+  it('gives no quote for two tours in the primary region, on one day or on two', () => {
     const plan = (...days: string[][]) => ({ input: { regions: ['Seoul'] }, itinerary: { days: days.map((stops) => ({ stops: stops.map((name_en) => ({ name_en })) })) } });
-    expect(detectPlanTourKey(plan(['Gyeongbokgung Palace'], ['Nami Island']))).toBe(highestOf(['seoul-city', 'seoul-suburb']));
-    // Both on one day: neither card's price is the price of that day (2026-12-24), so there is no quote.
+    expect(detectPlanTourKey(plan(['Gyeongbokgung Palace'], ['Nami Island']))).toBeNull();
     expect(detectPlanTourKey(plan(['Gyeongbokgung Palace', 'Nami Island']))).toBeNull();
+    // One tour over several days keeps its price.
+    expect(detectPlanTourKey(plan(['Gyeongbokgung Palace'], ['Myeongdong'], ['Bukchon']))).toBe('seoul-city');
+    expect(detectPlanTourKey(plan(['Nami Island'], ['Suwon Hwaseong']))).toBe('seoul-suburb');
   });
 
   it('derives date, pax and bounded itinerary context only from the plan', () => {
