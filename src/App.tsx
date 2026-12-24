@@ -636,8 +636,8 @@ function AnimatedRoutes() {
               </Suspense>
             }
           />
-          <Route path="/tours" element={<Suspense fallback={LEGACY_ROUTE_FALLBACK}><ToursPage /></Suspense>} />
           <Route path="/tours/all-in-one-pass" element={<Suspense fallback={LEGACY_ROUTE_FALLBACK}><AllInOnePassPage /></Suspense>} />
+          <Route path="/tours" element={<Suspense fallback={LEGACY_ROUTE_FALLBACK}><ToursPage /></Suspense>} />
           <Route path="/tours/:slug" element={<Suspense fallback={LEGACY_ROUTE_FALLBACK}><TourDetailPage /></Suspense>} />
           {/* SNS 링크 허브. seoRoutes 목록에 없으므로 noindex — 검색 노출 대상이 아니다. */}
           <Route path="/links" element={<Suspense fallback={LEGACY_ROUTE_FALLBACK}><LinksPage /></Suspense>} />
