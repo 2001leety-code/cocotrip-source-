@@ -4,7 +4,7 @@ export interface PassCopy {
   eyebrow: string; title: string; hotelBadge: string; lead: string; freeLead: string; route: string;
   chooseTitle: string; planned: string; plannedLine: string; free: string; freeLine: string;
   priceTitle: string; guests: string; suitcases: string; less: string; more: string;
-  car: string; van: string; sprinter: string; guide: string; tickets: string; total: string; perGuest: string; whole: string;
+  car: string; van: string; sprinter: string; guide: string; tickets: string; total: string; perGuest: string; whole: string; exampleNote: string;
   seatNote: string; ask: string; askNote: string;
   daysTitle: string; day: string; minutes: string; ticketIn: string; mealOwn: string; orderNote: string;
   includedTitle: string; included: string[]; separateTitle: string; separate: string[];
@@ -26,6 +26,7 @@ export const passCopy: Record<Language, PassCopy> = {
     priceTitle: 'Price for your group', guests: 'Guests', suitcases: 'Large suitcases (28 in)', less: 'Fewer', more: 'More',
     car: 'Car and driver, 6 days', van: 'Staria, 9 seats', sprinter: 'Sprinter van', guide: 'Licensed guide, 6 days', tickets: 'Entrance tickets',
     total: 'Total', perGuest: 'about ${n} per guest', whole: 'for the whole group',
+    exampleNote: 'US${n} per person is the price when {g} guests travel together in the Staria. The car and guide cost the same for a smaller group, so each person then pays more.',
     seatNote: 'Your guide rides with you, so the Staria takes up to 6 guests and 6 large suitcases. Above that you travel in a Sprinter.',
     ask: 'Ask about dates on WhatsApp', askNote: 'Nothing is charged on this page. We confirm your dates, car and guide first.',
     daysTitle: 'Day by day', day: 'Day {n}', minutes: '{n} min', ticketIn: 'Ticket included', mealOwn: 'Meal paid separately',
@@ -58,6 +59,7 @@ export const passCopy: Record<Language, PassCopy> = {
     priceTitle: '우리 일행의 값', guests: '인원', suitcases: '큰 캐리어 (28인치)', less: '줄이기', more: '늘리기',
     car: '차와 기사님 6일', van: '스타리아 9인승', sprinter: '스프린터', guide: '면허 가이드 6일', tickets: '입장권',
     total: '합계', perGuest: '한 사람 약 ${n}', whole: '일행 전체',
+    exampleNote: '한 사람 ${n}는 {g}명이 스타리아로 함께 갈 때의 값이에요. 차와 가이드 값은 그대로라서 인원이 적으면 한 사람이 내는 값이 올라가요.',
     seatNote: '가이드가 함께 타서 스타리아는 손님 6명, 큰 캐리어 6개까지예요. 넘으면 스프린터로 모십니다.',
     ask: '왓츠앱으로 날짜 물어보기', askNote: '이 화면에서는 결제되지 않아요. 날짜, 차, 가이드를 먼저 확인해 드립니다.',
     daysTitle: '날짜별 일정', day: '{n}일차', minutes: '{n}분', ticketIn: '입장권 포함', mealOwn: '식사비 별도',
@@ -90,6 +92,7 @@ export const passCopy: Record<Language, PassCopy> = {
     priceTitle: 'グループの料金', guests: '人数', suitcases: '大型スーツケース（28インチ）', less: '減らす', more: '増やす',
     car: '車とドライバー 6日間', van: 'スターリア 9人乗り', sprinter: 'スプリンター', guide: '公認ガイド 6日間', tickets: '入場券',
     total: '合計', perGuest: '1名あたり約${n}', whole: 'グループ全体',
+    exampleNote: '1名あたり${n}は、{g}名様でスターリアにご一緒に乗る場合の料金です。車とガイドの料金は変わらないため、人数が少ないと1名あたりの料金は上がります。',
     seatNote: 'ガイドも同乗するため、スターリアは6名様、大型スーツケース6個までです。それを超える場合はスプリンターでご案内します。',
     ask: 'WhatsAppで日程を相談する', askNote: 'このページでは決済されません。まず日程、車、ガイドを確認します。',
     daysTitle: '日ごとの予定', day: '{n}日目', minutes: '{n}分', ticketIn: '入場券込み', mealOwn: '食事代は別途',
@@ -122,6 +125,7 @@ export const passCopy: Record<Language, PassCopy> = {
     priceTitle: '您这一行的价格', guests: '人数', suitcases: '大行李箱（28寸）', less: '减少', more: '增加',
     car: '专车与司机 6天', van: 'Staria 9座', sprinter: 'Sprinter 商务车', guide: '持证导游 6天', tickets: '门票',
     total: '合计', perGuest: '每人约${n}', whole: '整个团队',
+    exampleNote: '每人${n}是{g}人同乘Staria时的价格。车辆和导游费用不变，人数较少时每人费用会更高。',
     seatNote: '导游与您同车，因此Staria最多可坐6位客人、放6个大行李箱。超出时改用Sprinter。',
     ask: '通过WhatsApp咨询日期', askNote: '本页面不会扣款。我们会先确认日期、车辆和导游。',
     daysTitle: '每日行程', day: '第{n}天', minutes: '{n}分钟', ticketIn: '含门票', mealOwn: '餐费另付',

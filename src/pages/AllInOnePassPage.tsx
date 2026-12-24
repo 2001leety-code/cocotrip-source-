@@ -9,7 +9,7 @@ import { Footer } from '@/sections/Footer';
 import { AffiliateCard } from '@/components/AffiliateCard';
 import { PageHead, type HeadPhoto } from '@/components/page-head/PageHead';
 import { buildHotelListLink, isAffiliateConfigured } from '@/config/affiliateLinks';
-import { FREE_HOTEL_CITIES, PASS_CITIES, PASS_DAYS, PASS_MAX_GUESTS, PASS_NIGHTS, PASS_PATH, passQuote, type PassCity } from '@/data/allInOnePass';
+import { FREE_HOTEL_CITIES, PASS_CITIES, PASS_DAYS, PASS_MAX_GUESTS, PASS_NIGHTS, PASS_PATH, PASS_PRICING, passQuote, type PassCity } from '@/data/allInOnePass';
 import { useLanguage } from '@/hooks/useLanguage';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { trackAffiliateClick } from '@/lib/affiliateTracking';
@@ -33,6 +33,8 @@ const HEAD_PHOTO: HeadPhoto = {
   kogl: false,
 };
 
+/** 6명이 스타리아로 갈 때. 이 화면에서 "한 사람 790달러"라고 말하는 기준이다. */
+const EXAMPLE = passQuote(PASS_PRICING.exampleGuests, PASS_PRICING.vanSuitcases);
 const fill = (text: string, values: Record<string, string | number>) =>
   Object.entries(values).reduce((out, [key, value]) => out.replace(`{${key}}`, String(value)), text);
 const usd = (amount: number) => `$${amount.toLocaleString('en-US')}`;
@@ -78,6 +80,7 @@ function PlannedCourse({ copy, language, group, onGroup }: { copy: PassCopy; lan
             <dd><span data-testid="pass-total">{usd(q.totalUsd)}</span><small>{fill(copy.perGuest, { n: q.perGuestUsd.toLocaleString('en-US') })}</small></dd>
           </div>
         </dl>
+        <p className="pass-small" data-testid="pass-example">{fill(copy.exampleNote, { n: EXAMPLE.perGuestUsd.toLocaleString('en-US'), g: PASS_PRICING.exampleGuests })}</p>
         <p className="pass-small">{copy.seatNote}</p>
         <a className="ec-btn ec-btn-primary" data-testid="pass-ask" target="_blank" rel="noopener noreferrer"
           href={whatsapp(fill(copy.waPlanned, { guests, bags, total: q.totalUsd.toLocaleString('en-US') }))}>{copy.ask}</a>

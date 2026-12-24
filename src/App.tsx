@@ -649,8 +649,8 @@ function AnimatedRoutes() {
               </Suspense>
             }
           />
-          <Route path="/tours/all-in-one-pass" element={<Suspense fallback={LEGACY_ROUTE_FALLBACK}><AllInOnePassPage /></Suspense>} />
           <Route path="/tours" element={<Suspense fallback={LEGACY_ROUTE_FALLBACK}><ToursPage /></Suspense>} />
+          <Route path="/tours/all-in-one-pass" element={<Suspense fallback={LEGACY_ROUTE_FALLBACK}><AllInOnePassPage /></Suspense>} />
           {/* 2026-12-23 내린 3일 투어의 옛 주소. vercel.json 도 같은 곳으로 보낸다. */}
           <Route path="/tours/korea-multicity-3d2n" element={<Navigate to="/charter" replace />} />
           <Route path="/tours/:slug" element={<Suspense fallback={LEGACY_ROUTE_FALLBACK}><TourDetailPage /></Suspense>} />

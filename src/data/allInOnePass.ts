@@ -1,22 +1,24 @@
 // 올인원 패스 6일 — 짜여진 코스의 일정과 값(운영자 2026-12-23).
-// 값의 규칙은 PASS_PRICING 한 곳에서만 바꾼다: 찻값(여러 날 차터 계산식) + 가이드 하루 값 × 6일 + 입장료 한 사람 20달러.
+// 값은 pricing_spec.json 의 all_in_one_pass 에서만 바꾼다(운영자 2026-12-24: 6명이면 한 사람 790달러).
+// 합계 = 이 코스의 찻값(차터 계산식과 별개) + 가이드 하루 값 × 6일 + 입장권 한 사람 20달러.
 // 자유 코스는 여기 값이 없다 — 손님이 고른 거리로 /charter 가 계산한다.
 import spec from './pricing_spec.json';
 import type { I18nString } from './tours';
 import type { VehicleType } from '@/components/charter/types';
 import { vehiclePassengerCap } from '@/components/charter/vehicleInfo';
-import { calcMultiDayCharterKrw } from '@/lib/multidayQuote';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
-import { discountV2Enabled } from '@/lib/discountFlags';
+import { placeFeeKrw } from '../../api/_shared/place-facts.js';
 
 export const PASS_PATH = '/tours/all-in-one-pass';
 
 export const PASS_PRICING = {
-  days: 6,
-  /** 명동 → 단양 → 전주 → 경주 → 부산을 한 번에 이은 길(카카오맵 2026-12-23). */
-  routeKm: 755.3,
+  days: spec.all_in_one_pass.days,
+  /** 6일 동안의 차와 기사님, 기름값, 통행료, 주차비(달러). */
+  vehicleUsd: spec.all_in_one_pass.vehicle_usd,
   guideKrwPerDay: spec.extra_charges.licensed_guide_per_day,
-  ticketsUsdPerGuest: 20,
+  ticketsUsdPerGuest: spec.all_in_one_pass.tickets_usd_per_guest,
+  /** 한 사람 값을 말할 때의 기준 인원. */
+  exampleGuests: spec.all_in_one_pass.example_guests,
   /** 가이드가 차에서 쓰는 자리. */
   guideSeats: 1,
   /** 9인승에 싣는 28인치 캐리어. 넘으면 스프린터. */
@@ -37,15 +39,15 @@ export interface PassQuote {
 export function passQuote(guests: number, suitcases: number): PassQuote {
   const van = guests + PASS_PRICING.guideSeats <= vehiclePassengerCap('staria_9') && suitcases <= PASS_PRICING.vanSuitcases;
   const vehicle = van ? 'staria_9' : 'sprinter';
-  const carUsd = charterUsdFromKrw(calcMultiDayCharterKrw(
-    { vehicle, km: PASS_PRICING.routeKm, durationDays: PASS_PRICING.days },
-    { discountV2: discountV2Enabled() },
-  ));
+  const carUsd = PASS_PRICING.vehicleUsd[vehicle];
   const guideUsd = charterUsdFromKrw(PASS_PRICING.guideKrwPerDay * PASS_PRICING.days);
   const ticketsUsd = PASS_PRICING.ticketsUsdPerGuest * guests;
   const totalUsd = carUsd + guideUsd + ticketsUsd;
   return { vehicle, carUsd, guideUsd, ticketsUsd, totalUsd, perGuestUsd: Math.ceil(totalUsd / guests) };
 }
+
+/** 입장권 값은 입장료 한 목록(place-facts.js)에서 읽는다. 목록에 없으면 0 이 되고 테스트가 잡는다. */
+const ticket = (place: string): number => placeFeeKrw(place) || 0;
 
 export interface PassStop {
   time: string;
@@ -98,7 +100,7 @@ export const PASS_DAYS: readonly PassDay[] = [
   {
     city: PASS_CITIES.seoul, stay: 'seoul',
     stops: [
-      { time: '09:30', stay: 90, ticketKrw: 3000, name: n('경복궁과 수문장 교대식', 'Gyeongbokgung Palace and the guard-changing ceremony', '景福宮と守門将交代式', '景福宫与守门将换岗仪式') },
+      { time: '09:30', stay: 90, ticketKrw: ticket('경복궁'), name: n('경복궁과 수문장 교대식', 'Gyeongbokgung Palace and the guard-changing ceremony', '景福宮と守門将交代式', '景福宫与守门将换岗仪式') },
       { time: '11:15', stay: 60, name: n('북촌한옥마을', 'Bukchon Hanok Village', '北村韓屋村', '北村韩屋村') },
       { time: '12:30', stay: 120, meal: true, name: n('인사동에서 점심', 'Lunch in Insadong', '仁寺洞でランチ', '仁寺洞午餐') },
       { time: '15:00', stay: 120, name: n('명동 쇼핑', 'Myeongdong shopping', '明洞ショッピング', '明洞购物') },
@@ -122,8 +124,8 @@ export const PASS_DAYS: readonly PassDay[] = [
       { time: '08:30', name: n('서울 출발', 'Leave Seoul', 'ソウルを出発', '从首尔出发') },
       { time: '11:45', stay: 45, name: n('도담삼봉', 'Dodamsambong Peaks', '島潭三峰', '岛潭三峰') },
       { time: '12:45', stay: 60, meal: true, name: n('단양 마늘정식 점심', 'Lunch: Danyang garlic set meal', '丹陽名物にんにく定食のランチ', '丹阳大蒜套餐午餐') },
-      { time: '14:00', stay: 80, ticketKrw: 4000, name: n('만천하스카이워크', 'Mancheonha Skywalk', '満天下スカイウォーク', '满天下天空步道') },
-      { time: '15:45', stay: 60, ticketKrw: 11000, name: n('고수동굴', 'Gosu Cave', '古藪洞窟', '古薮洞窟') },
+      { time: '14:00', stay: 80, ticketKrw: ticket('만천하스카이워크'), name: n('만천하스카이워크', 'Mancheonha Skywalk', '満天下スカイウォーク', '满天下天空步道') },
+      { time: '15:45', stay: 60, ticketKrw: ticket('고수동굴'), name: n('고수동굴', 'Gosu Cave', '古藪洞窟', '古薮洞窟') },
       hotel('17:00', 'danyang'),
     ],
   },
@@ -132,7 +134,7 @@ export const PASS_DAYS: readonly PassDay[] = [
     stops: [
       { time: '09:00', name: n('단양 출발', 'Leave Danyang', '丹陽を出発', '从丹阳出发') },
       { time: '12:30', stay: 75, meal: true, name: n('전주비빔밥 점심', 'Lunch: Jeonju bibimbap', '全州ビビンバのランチ', '全州拌饭午餐') },
-      { time: '14:00', stay: 75, ticketKrw: 3000, name: n('경기전과 전동성당', 'Gyeonggijeon Shrine and Jeondong Cathedral', '慶基殿と殿洞聖堂', '庆基殿与殿洞圣堂'),
+      { time: '14:00', stay: 75, ticketKrw: ticket('경기전'), name: n('경기전과 전동성당', 'Gyeonggijeon Shrine and Jeondong Cathedral', '慶基殿と殿洞聖堂', '庆基殿与殿洞圣堂'),
         // 전주시 어진박물관 공지(2026-12-23 확인): 정전 공사 "26.03.26. ~ 27년(세부일정 추후 안내)".
         note: n('본전은 2027년까지 공사 중이고 나머지는 볼 수 있어요', 'The main hall is under repair into 2027; the rest is open', '本殿は2027年まで補修中、ほかは見学できます', '正殿维修至2027年，其他区域开放') },
       { time: '15:25', stay: 80, name: n('전주한옥마을', 'Jeonju Hanok Village', '全州韓屋村', '全州韩屋村') },
@@ -146,9 +148,9 @@ export const PASS_DAYS: readonly PassDay[] = [
       { time: '09:00', name: n('전주 출발', 'Leave Jeonju', '全州を出発', '从全州出发') },
       { time: '12:30', stay: 50, meal: true, name: n('불국사 근처에서 점심', 'Lunch near Bulguksa Temple', '仏国寺の近くでランチ', '佛国寺附近午餐') },
       { time: '13:30', stay: 90, name: n('불국사', 'Bulguksa Temple', '仏国寺', '佛国寺') },
-      { time: '15:30', stay: 80, ticketKrw: 3000, name: n('대릉원 천마총과 첨성대', 'Daereungwon, Cheonmachong Tomb and Cheomseongdae', '大陵苑の天馬塚と瞻星台', '大陵苑天马冢与瞻星台') },
+      { time: '15:30', stay: 80, ticketKrw: ticket('대릉원·천마총'), name: n('대릉원 천마총과 첨성대', 'Daereungwon, Cheonmachong Tomb and Cheomseongdae', '大陵苑の天馬塚と瞻星台', '大陵苑天马冢与瞻星台') },
       { time: '17:00', stay: 45, name: n('황리단길', 'Hwangnidan-gil street', '皇理団キル', '皇理团街') },
-      { time: '18:00', stay: 45, ticketKrw: 3000, name: n('동궁과 월지', 'Donggung Palace and Wolji Pond', '東宮と月池', '东宫与月池') },
+      { time: '18:00', stay: 45, ticketKrw: ticket('동궁과 월지 (안압지)'), name: n('동궁과 월지', 'Donggung Palace and Wolji Pond', '東宮と月池', '东宫与月池') },
       hotel('19:00', 'gyeongju'),
     ],
   },
