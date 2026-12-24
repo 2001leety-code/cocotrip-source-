@@ -38,8 +38,10 @@ describe('배차 글 — 운행 끝나면 1개월 안에 지워 달라는 한 �
   });
 
   it('수동 /dispatch 글과 수락 뒤 글도 같은 상수를 쓴다', () => {
+    // 2026-12-23: 수동 /dispatch 는 자기 글을 만들지 않고 자동 배차와 같은 한 벌을 보낸다.
     const admin = read('api/telegram-webhook-admin.js');
-    expect(admin).toContain('`\\n10분 내 응답 부탁드립니다.\\n${DISPATCH_RETENTION_NOTICE}`');
+    expect(admin).not.toContain('10분 내 응답 부탁드립니다');
+    expect(admin.slice(admin.indexOf('async function handleDispatchCommand'), admin.indexOf('async function handleBroadcastDispatchCommand'))).toContain('sendDispatchToDriver({');
     const driver = read('api/telegram-webhook-driver.js');
     expect(driver).toContain("'당일 정시에 픽업 장소에서 대기해 주세요.'}\\n${DISPATCH_RETENTION_NOTICE}`"); // a concert van has its own lines there, the notice follows either way
   });

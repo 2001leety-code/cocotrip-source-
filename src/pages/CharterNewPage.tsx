@@ -31,7 +31,7 @@ import { useQuoteCalculator } from '@/hooks/useQuoteCalculator';
 import { hasStops, useCharterRouteKm } from '@/lib/charterRouteKm';
 import type { WizardState } from '@/components/charter/types';
 import { buildCharterPrefill } from '@/components/charter/charterQueryPrefill';
-import { charterAddOnMemo, deriveNightFromPickup } from '@/lib/charterExtras';
+import { charterAddOnMemo, charterStopsMemo, deriveNightFromPickup } from '@/lib/charterExtras';
 import { AIRPORTS_CATALOG, CITIES_CATALOG, VEHICLE_TYPES } from '@/data/charterPricing';
 // 🔴 2026-07-30: 결제 패널 금액에서 `formatPrice`(표시환율 1430)를 걷어냈다. 같은 화면에
 //   표시환율과 청구환율이 섞여 있으면 이번 사고($87 vs $89)가 그대로 재발한다.
@@ -322,7 +322,7 @@ function PaymentPanel({
   //   손님 글을 알아보고(글은 안 실음), 첫 조각이 손님 글이 되어 다른 꼴로 읽히는 일도 막는다. 가격·결제 값과 무관.
   // 2026-12-19: 돈을 낸 선택 항목(가이드·팻말·카시트)을 맨 앞에 — 없으면 운영자·기사가 손님이 산 것을 모른다.
   // 2026-12-23: 손님 연락처·만나는 곳·항공편도 — itineraryData 는 예약에 저장되지 않아 운영자·기사가 볼 수 없었다. 긴 요청 글보다 앞에 둔다.
-  const bookingMemo = [charterAddOnMemo(state.options), charterGuestMemo(state), state.notes ? `Notes: ${state.notes}` : '', guardianMemoLine(consent.guardian)].filter(Boolean).join(' | ');
+  const bookingMemo = [charterAddOnMemo(state.options), charterGuestMemo(state), charterStopsMemo(state), state.notes ? `Notes: ${state.notes}` : '', guardianMemoLine(consent.guardian)].filter(Boolean).join(' | ');
 
   const airportDetails = charterAirportDetails(state);
   // 아래에서 편명·날짜를 고치면 조회가 고른 터미널이 비워진다 → 다시 고를 때까지 결제를 막는다(5단계와 같은 조건). 단추는 그대로 두고 끄기만 한다 — 치우면 진행 중인 결제의 결과 화면을 잃는다.
