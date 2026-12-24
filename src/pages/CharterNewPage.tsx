@@ -573,7 +573,7 @@ function PaymentPanel({
         // payable 도 아니고 estimate 도 없는 케이스 (custom destination 매트릭스/zone 모두 미매칭)
         <div className="charter-funnel-payment-custom rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
           <p className="charter-funnel-body text-sm text-amber-200 mb-2">
-            {askToBook ? ASK_TO_BOOK[language].note : stops.length > 0 && !routeKm ? STOPS_QUOTE_NOTE[language as 'en'] : resolved.reason ?? i18n.payCustomQuoteMsg}
+            {askToBook ? ASK_TO_BOOK[language].note : stops.length > 0 && !routeKm ? STOPS_QUOTE_NOTE[language as 'en'] : i18n.payCustomQuoteMsg}
           </p>
           <a href={waUrl} target="_blank" rel="noopener noreferrer"
             className="charter-funnel-action inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#25D366] text-white text-sm font-bold hover:opacity-90">

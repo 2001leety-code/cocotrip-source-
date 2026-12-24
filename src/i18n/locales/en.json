@@ -2398,7 +2398,7 @@
     "payField_terminal": "Terminal",
     "payField_flight": "Flight",
     "payPrepayAmount": "Pre-pay amount",
-    "payCustomQuoteMsg": "This combination needs a custom quote.",
+    "payCustomQuoteMsg": "We cannot show a price for this trip here. Please ask us on WhatsApp and we will send you a quote.",
     "estimateOnlyNote": "Regional estimate — pay now or confirm via WhatsApp",
     "estimateConfirmMsg": "Regional average estimate. You may pay this amount now or get an exact quote via WhatsApp.",
     "estimatePayBtn": "Pay estimate now",

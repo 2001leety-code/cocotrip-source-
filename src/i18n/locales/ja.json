@@ -2398,7 +2398,7 @@
     "payField_terminal": "ターミナル",
     "payField_flight": "便名",
     "payPrepayAmount": "事前決済金額",
-    "payCustomQuoteMsg": "この組み合わせはカスタム見積もりが必要です。",
+    "payCustomQuoteMsg": "このご旅程の料金はここでは表示できません。WhatsAppでお問い合わせいただければ、お見積りをお送りします。",
     "estimateOnlyNote": "広域平均の概算 — そのまま決済 / WhatsAppで確定",
     "estimateConfirmMsg": "広域平均ベースの概算です。このまま決済するか、WhatsAppで正確な見積もりを受け取れます。",
     "estimatePayBtn": "概算でそのまま決済",

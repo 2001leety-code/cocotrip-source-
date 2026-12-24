@@ -2398,7 +2398,7 @@
     "payField_terminal": "航站楼",
     "payField_flight": "航班号",
     "payPrepayAmount": "预付金额",
-    "payCustomQuoteMsg": "此组合需要定制报价。",
+    "payCustomQuoteMsg": "此处无法显示该行程的价格。请通过 WhatsApp 咨询，我们会把报价发给您。",
     "estimateOnlyNote": "区域平均估算 — 直接付款或通过WhatsApp确认",
     "estimateConfirmMsg": "区域平均估算价格。您可以按此金额直接付款，或通过WhatsApp获取准确报价。",
     "estimatePayBtn": "按估算价付款",
