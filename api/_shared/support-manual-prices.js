@@ -20,6 +20,10 @@ const TOURS = {
   'gyeongju-day': ['Gyeongju Day Tour from Seoul', '경주 투어(서울 출발)', '慶州ツアー（ソウル発）', '庆州一日游（首尔出发）'],
   'jeonju-day': ['Jeonju day trip from Seoul', '전주 당일 투어(서울 출발)', '全州1日ツアー（ソウル発）', '全州一日游（首尔出发）'],
   'busan-day': ['Busan City Day Tour (starts and ends in Busan, not Seoul)', '부산 시티 투어(서울이 아니라 부산에서 출발하고 끝남)', '釜山1日ツアー（ソウルではなく釜山発着）', '釜山一日游（从釜山出发并在釜山结束，不是首尔）'],
+  'seoraksan-sokcho': ['Seoraksan & Sokcho Day Tour (from Seoul)', '설악산·속초 투어(서울 출발)', '雪岳山・束草ツアー（ソウル発）', '雪岳山束草一日游（首尔出发）'],
+  'gyeongju-from-busan': ['Gyeongju Day Tour from Busan (starts and ends in Busan, not Seoul)', '부산 출발 경주 투어(서울이 아니라 부산에서 출발하고 끝남)', '釜山発 慶州ツアー（ソウルではなく釜山発着）', '釜山出发的庆州一日游（从釜山出发并在釜山结束，不是首尔）'],
+  'suwon-folk-village': ['Suwon Hwaseong & Korean Folk Village Tour', '수원화성·한국민속촌 투어', '水原華城・韓国民俗村ツアー', '水原华城韩国民俗村一日游'],
+  'winter-snow': ['Winter Snow Park & Starlight Garden Tour (winter only)', '겨울 눈썰매·별빛정원 투어(겨울에만 운영)', '冬の雪遊び・星明かり庭園ツアー（冬のみ）', '冬季玩雪星光庭园一日游（仅限冬季）'],
 };
 const AIRPORTS = {
   ICN: ['Incheon Airport', '인천공항', '仁川空港', '仁川机场'],

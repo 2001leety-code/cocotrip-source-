@@ -34,8 +34,8 @@ describe('투어가 들르는 곳은 모두 표에 있다', () => {
       expect(fact.closed, `${name} 쉬는 날`).not.toBe('');
       expect(fact.source, `${name} 출처`).not.toBe('');
     }
-    // 거리·공원·해변·식당가 16, 쁘띠프랑스 1(두 안내가 서로 다름). 확인하면 이 수를 줄인다.
-    expect(facts.filter(([, fact]) => !fact.checkedOn).length).toBeLessThanOrEqual(17);
+    // 거리·공원·해변·식당가 16, 쁘띠프랑스 1(두 안내가 서로 다름), 낙산사 1(무료라는 공식 안내를 못 봄). 확인하면 이 수를 줄인다.
+    expect(facts.filter(([, fact]) => !fact.checkedOn).length).toBeLessThanOrEqual(18);
   });
 });
 

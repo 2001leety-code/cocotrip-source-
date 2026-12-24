@@ -59,10 +59,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function openDialog() {
+function openDialog(tour: Tour = TOUR) {
   render(
     <MemoryRouter>
-      <TourBookingDialog tour={TOUR} language="en" trigger={<button type="button">Open booking</button>} />
+      <TourBookingDialog tour={tour} language="en" trigger={<button type="button">Open booking</button>} />
     </MemoryRouter>,
   );
   fireEvent.click(screen.getByRole('button', { name: 'Open booking' }));
@@ -133,5 +133,16 @@ describe('TourBookingDialog add-on toggle accessibility', () => {
     expect((dialog.querySelector('.customer-booking-total')?.textContent || '').trim()).toBe(before);
     for (const a of VISIBLE_ADDONS) fireEvent.click(addonButton(dialog, a.labels.en));
     expect((dialog.querySelector('.customer-booking-total')?.textContent || '').trim()).toBe(before);
+  });
+});
+
+describe('입장료는 예약 창에서 팔지도 더하지도 않는다 (2026-12-24)', () => {
+  // 입장권 옵션은 가격표에 없다. 총액은 차 값뿐이고, 입장료(주말 값 포함)는 상세 화면 코스 순서에서 말한다.
+  it.each(['tour-seoraksan-sokcho', 'tour-gyeongju-busan', 'tour-suwon-folk-village', 'tour-winter-snow'])('%s', (id) => {
+    const tour = TOURS.find((t) => t.id === id)!;
+    const text = openDialog({ ...tour, driverLanguages: ['en'] } as Tour).textContent!;
+    expect(text).toContain(`$${tour.priceFrom} USD`);
+    expect(text).not.toMatch(/admission|entry fee|entrance/i);
+    for (const stop of tour.stops!) if (stop.entry_fee_krw) expect(text).not.toContain(stop.entry_fee_krw.toLocaleString('en-US'));
   });
 });
