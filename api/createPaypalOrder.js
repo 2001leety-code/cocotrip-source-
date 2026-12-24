@@ -12,6 +12,7 @@ import { fileURLToPath } from 'url';
 import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { isPastCutoff, getCutoffHours } from './_shared/booking-cutoff.js';
 import { isOldNamiOrder, oldNamiPageText } from './_shared/old-nami-page.js';
+import { stopsNotPriced, stopsRefreshText } from './_shared/multiday-stops.js';
 import { isClosedDay } from './_shared/closed-days.js';
 import { blockedTripStart } from './_shared/day-blocks.js';
 import { checkAiPlannerCouponPolicy, isAiPlannerProduct } from './_shared/ai-planner-policy.js';
@@ -337,6 +338,12 @@ export default async function handler(req, res) {
       console.warn('[createPaypalOrder] old tour page refused:', { productType, dateStart });
       res.writeHead(409, JSON_CORS);
       return res.end(JSON.stringify(_err(oldNamiPageText(language), 'PRICE_CHANGED')));
+    }
+    // 여러 날 차터: 들르는 곳이 있는지 모르거나, 있는데 길을 못 재면 곧장 가는 값으로 팔지 않는다(multiday-stops.js).
+    if (featureEnabled(process.env.FEATURE_CHARTER_WAYPOINTS) && stopsNotPriced(body, !!extractRouteCoords(body)?.waypoints.length)) {
+      console.warn('[createPaypalOrder] multi-day stops unknown, refused:', { productType, dateStart });
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify(_err(stopsRefreshText(language), 'PRICE_CHANGED')));
     }
     // 핵심 코스가 쉬는 날(DMZ 월요일·평일 공휴일 등)은 팔지 않는다 — 화면과 같은 표(closed-days.js).
     if (isClosedDay(productType, dateStart) || isClosedDay(productType, body.bookingDate)) {
