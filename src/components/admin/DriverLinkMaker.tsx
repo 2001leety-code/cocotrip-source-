@@ -187,7 +187,7 @@ function LinkForm({ orderID, driver, disabled }: Props) {
       )}
       {accepted && (
         <div className="space-y-2 rounded-lg border border-amber-300/40 p-3 text-sm leading-6 text-amber-100">
-          <p>지금 {accepted.driverName || '다른'} 기사님으로 정해져 있습니다. 링크를 새로 만들면 그 배차는 바로 풀리고, 새 기사님이 수락할 때까지 기사가 없습니다. 앞 기사님께는 자동으로 알리지 않으니 직접 말씀해 주세요.</p>
+          <p>지금 {accepted.driverName ? `${accepted.driverName} 기사님` : '다른 기사님'}으로 정해져 있습니다. 링크를 새로 만들면 그 배차는 바로 풀리고, 새 기사님이 수락할 때까지 기사가 없습니다. 앞 기사님께는 자동으로 알리지 않으니 직접 말씀해 주세요.</p>
           <label className="flex min-h-[44px] items-center gap-3 font-bold text-white">
             <input type="checkbox" className="h-5 w-5 shrink-0 accent-emerald-500" checked={swap} onChange={(e) => { setSwap(e.target.checked); setError(''); }} />기사를 바꿉니다
           </label>
