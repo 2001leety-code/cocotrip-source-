@@ -247,12 +247,12 @@ function live(){return !!last&&(last.state==='open'||last.state==='accepted'||la
 // 손님 정보를 언제까지 보일지는 통신이 끊겨도 이 화면이 지킨다: 열람 기한이 지나면 닫고, 10분 넘게 서버에 확인하지 못하면 가린다.
 function guard(){
   // 수락한 뒤 10분 동안 한 번도 다시 확인하지 못했으면 확정됐다고 말하지 않는다 — 그 사이 배차가 바뀌었을 수 있다
-  if(last&&last.state==='covered'&&last.just&&Date.now()-wonAt>=STALE)render({state:'covered',driverName:last.driverName});
+  if(last&&last.state==='covered'&&last.just&&Date.now()-wonAt>=STALE){moved++;render({state:'covered',driverName:last.driverName});}
   if(!last||last.state!=='accepted')return;
   if(Date.now()>=closeAt){turn++;render({state:'ended'});} // 기다리던 답이 뒤늦게 와도 다시 보이지 않는다
   else if(Date.now()-okAt>=STALE)cover();
 }
-// moved++ = 가리기 전에 물은 답은 늦게 와도 보이지 않고 다시 묻는다
+// moved++ = 가리기 전(10분이 지나기 전)에 물은 답은 늦게 와도 보이지 않고 다시 묻는다
 function cover(){if(last&&last.state==='accepted'){moved++;scrolled=window.scrollY;render({state:'covered',driverName:last.driverName});}}
 function again(){
   clearTimeout(timer);guard();if(!live())return;
@@ -331,6 +331,7 @@ function send(what,quiet){
     body:JSON.stringify({action:what,token:token,device:device(),seen:last&&last.seen||'',phone:what==='accept'||what==='reject'?typed:''})})
   .then(function(res){return res.json();})
   .then(function(body){
+    guard(); // 10분을 새 답으로 고쳐 세기 전에 먼저 본다 — 1초마다 도는 확인 사이에 온 답도 가린 뒤에 온 답으로 다룬다
     if(mine!==turn)return; // 그 사이 다른 단추를 눌렀거나 다른 링크를 열었다
     if(!body.ok)throw new Error('failed');
     var r=body.data,press=what==='accept'||what==='reject',just=what==='accept'&&r.state==='accepted';busy=false;if(just)wonAt=asked;
