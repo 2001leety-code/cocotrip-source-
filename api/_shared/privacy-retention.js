@@ -167,13 +167,13 @@ export const bookingTripKeys = data => (data?.createdBy === 'admin' ? [...BOOKIN
 export const DISPATCH_MEMO_KEY = 'dispatchMemo';
 /**
  * 예약 상태는 끝났어도 환불이 아직 열려 있는가. PENDING 은 상태가 CANCELED·REFUNDED 인 채로 남고(cancelBooking.js·admin-booking-action.js)
- * 나중에 실패로 뒤집힐 수 있다. 'COMPLETED' 말고는 열린 것으로 본다.
- * - 완료 웹훅은 refundStatus 를 고치지 않고 lastRefundId 만 남긴다(refund-ledger.js) → 그 환불 번호가 예약의 refundID 와 같으면 끝난 것.
- * - refundSource 'manual-pending' = 우리가 취소했지만 PayPal 에서 손으로 환불해야 하는 예약.
+ * 나중에 실패로 뒤집힐 수 있다. 'COMPLETED' 말고는 모두 열린 것으로 본다.
+ * ponytail: 환불 웹훅은 refundStatus 를 고치지 않아 PENDING 이던 예약은 돈이 다 나간 뒤에도 남는다. 웹훅 자체도 PENDING 으로 올 수 있어
+ *   (paypal-webhook.js releaseSeatsAfterRefundWebhook) 환불 번호만으로는 끝났다고 못 본다 — 개수(heldRefund)로 보이니 쌓이면 웹훅이 상태를 적게 할 것.
+ * refundSource 'manual-pending' = 우리가 취소했지만 PayPal 에서 손으로 환불해야 하는 예약.
  */
 export function bookingRefundOpen(d) {
   const state = lower(d?.refundStatus);
-  if (state === 'pending') return !(cellText(d.refundID) && d.refundID === d.lastRefundId);
   if (state) return state !== 'completed';
   return (Boolean(d?.refundRequestedAt) || lower(d?.refundSource) === 'manual-pending')
     && !d?.refundedAt && lower(d?.status) !== 'refunded';

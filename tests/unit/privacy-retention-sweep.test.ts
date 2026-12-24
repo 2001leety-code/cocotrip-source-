@@ -1668,7 +1668,19 @@ describe('배차 메모 (2026-12-24) — 스위치가 하나 더 있다', () => 
     const result = await run(fake, ON, { db });
     expect(result.counts[T]).toEqual({ due: 1, heldChanged: 1 });
     expect(fake.col('bookings').get('a')!.dispatchMemo).toBe('새 만남 장소');
-    expect((await run(fake, ON)).counts[T]).toEqual({ due: 1, applied: 1 }); // 다음 날
+    expect((await run(fake, ON, { now: () => NOW + 86_400_000 })).counts[T]).toEqual({ due: 1, applied: 1 }); // 다음 날
+  });
+
+  it('메모를 읽은 뒤 바뀌었는데 시간 몫에 걸려 멈췄다가 같은 실행에서 다시 읽어도 지우지 않는다', async () => {
+    const fake = makeDb({ bookings: { a: old() } });
+    let t = 0;
+    // 문의를 찾는 데 5초(몫을 넘김) — 그 사이 운영자가 메모를 고친다. 쓰기 직전에 멈추고, 남은 시간에 새 메모를 처음부터 다시 읽는다.
+    const db = during(fake, 'cs_tickets', () => { t += 5_000; Object.assign(fake.col('bookings').get('a')!, { dispatchMemo: '새 만남 장소' }); });
+    const result = await run(fake, ON, { db, clock: () => t });
+    expect(result.counts[T]).toEqual({ heldChanged: 1 });
+    expect(result).toMatchObject({ ok: true, timedOut: false, writes: 0 });
+    expect(fake.col('bookings').get('a')!.dispatchMemo).toBe('새 만남 장소');
+    expect((await run(fake, ON, { now: () => NOW + 86_400_000 })).counts[T]).toEqual({ due: 1, applied: 1 });
   });
 
   it.each([
@@ -1693,13 +1705,13 @@ describe('배차 메모 (2026-12-24) — 스위치가 하나 더 있다', () => 
     expect(memos(fake)).toEqual(['CART__L1', 'x']);
   });
 
-  it('손으로 환불해야 하는 예약은 남기고, PENDING 이던 환불이 완료 웹훅으로 끝났으면 지운다', async () => {
+  it('손으로 환불해야 하는 예약과, 환불 웹훅이 왔어도 PENDING 으로 남은 예약은 남긴다', async () => {
     const fake = makeDb({ bookings: {
       manual: old({ status: 'CANCELED', refundSource: 'manual-pending' }), manualDone: old({ status: 'REFUNDED', refundSource: 'manual', refundedAt: ts('2026-10-05T00:00:00') }),
-      settled: old({ status: 'REFUNDED', refundStatus: 'PENDING', refundID: 'R1', lastRefundId: 'R1' }), other: old({ status: 'REFUNDED', refundStatus: 'PENDING', refundID: 'R2', lastRefundId: 'R1' }),
+      pending: old({ status: 'REFUNDED', refundStatus: 'PENDING', refundID: 'R1', lastRefundId: 'R1' }),
     } });
-    expect((await run(fake, ON)).counts[T]).toEqual({ heldRefund: 2, due: 2, applied: 2 });
-    expect(memos(fake)).toEqual(['manual', 'other']);
+    expect((await run(fake, ON)).counts[T]).toEqual({ heldRefund: 2, due: 1, applied: 1 });
+    expect(memos(fake)).toEqual(['manual', 'pending']);
   });
 
   it.each([['세기만', {}, { dueCountOnly: 1 }], ['지우기', ON, { due: 1, applied: 1 }]])('앞쪽 예약이 하루 몫보다 많아도 다음 날 이어서 뒤쪽 메모까지 간다 (%s)', async (_name, env, last) => {

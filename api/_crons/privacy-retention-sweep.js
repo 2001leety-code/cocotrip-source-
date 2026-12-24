@@ -53,8 +53,10 @@ function makeRun({ db, nowMs, mode, clock }) {
     shares: {},
     /** 정산·변경 다툼이 열린 협력사 예약의 날짜 — 그 날 일정 메모도 남긴다. */
     heldMoodDates: new Set(),
-    /** 지우기 직전에 바뀐 것이 보인 배차 메모의 예약 번호 — 이번 실행에서는 다시 보지 않는다. */
-    changedMemos: new Set(),
+    /** 배차 메모를 본 예약 → 이번 실행에서 처음 읽었을 때의 수정 시각. 다시 만났을 때 이것과 다르면 정리 중에 바뀐 예약이다(시간 몫에 걸려 다시 볼 때도). */
+    memoSeen: new Map(),
+    /** 그렇게 바뀐 것으로 이미 센 예약 번호. */
+    memoChanged: new Set(),
     deadline: clock() + TIME_BUDGET_MS,
     /** 지금 대상의 몫(runTargets 가 정함). 한 대상이 시간을 다 써서 뒤 대상이 세지도 못하는 일을 막는다. */
     targetDeadline: clock() + TIME_BUDGET_MS,
@@ -269,7 +271,7 @@ async function memoHold(run, id, d, read) {
  * - 다른 칸을 이미 비운 예약(privacyRetention 표시)의 메모도 본다 — 그 전까지 한 번도 지운 적이 없는 칸이라.
  * - 다른 칸보다 더 남긴다: 환불이 안 끝났거나(상태가 CANCELED 여도) 문의·신고·결제 검토가 열려 있으면 건너뛴다(못 읽으면 오류로 세고 남김).
  * - 예약 표시(privacyRetention)는 붙이지 않는다. 붙이면 sweepBookings 가 다 비운 예약으로 보고 배차 기록(dispatch_messages)을 안 지운다.
- * - 읽은 뒤 예약이 바뀌었으면(날짜를 옮김, 다시 배차) 쓰지 않는다. 그 예약은 오늘 다시 만나도 건너뛰고 다음 날 본다.
+ * - 처음 읽은 뒤 예약이 바뀌었으면(날짜를 옮김, 다시 배차, 메모 고침) 쓰지 않는다. 같은 실행에서 다시 만나도 건너뛰고 다음 날 본다.
  * - 여행 날짜 순으로 본다(예약 정리와 같은 범위). 메모 글 순으로 보면 멈춘 자리에 손님 주소가 남아 다음 날 이어 볼 수 없다.
  * ponytail: 지난 예약을 sweepBookings 와 따로 한 번 더 읽는다 — 예약이 수만 건이 되면 한 훑기로 합칠 것.
  */
@@ -277,7 +279,10 @@ async function sweepDispatchMemos(run, erase) {
   const T = DISPATCH_MEMO_TARGET;
   const key = R.DISPATCH_MEMO_KEY;
   await scan(run, T, run.db.collection('bookings').where('tourDate', '<=', cutoffYmd(run, MONTH)), 'tourDate', async (doc, d) => {
-    if (!d[key] || run.changedMemos.has(doc.id)) return;
+    if (!d[key] || run.memoChanged.has(doc.id)) return;
+    const changed = () => { run.memoChanged.add(doc.id); run.tally(T, 'heldChanged'); };
+    if (!run.memoSeen.has(doc.id)) run.memoSeen.set(doc.id, doc.updateTime);
+    if (!doc.updateTime.isEqual(run.memoSeen.get(doc.id))) return changed();
     const hold = await memoHold(run, doc.id, d, plainRead);
     if (hold) return run.tally(T, hold);
     if (!erase) return run.tally(T, 'dueCountOnly');
@@ -289,10 +294,9 @@ async function sweepDispatchMemos(run, erase) {
       if (!late) tx.update(doc.ref, new FieldPath(key), FieldValue.delete());
       return late || 'applied';
     });
+    if (outcome !== 'applied') run.writes -= 1; // 안 지웠으니 하루 상한에서 뺀다
+    if (outcome === 'heldChanged') return changed();
     run.tally(T, outcome);
-    if (outcome === 'applied') return;
-    run.writes -= 1; // 안 지웠으니 하루 상한에서 뺀다
-    run.changedMemos.add(doc.id);
   });
 }
 
