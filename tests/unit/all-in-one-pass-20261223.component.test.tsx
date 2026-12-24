@@ -55,7 +55,11 @@ describe('값', () => {
     const q = passQuote(pass.example_guests, PASS_PRICING.vanSuitcases);
     expect([pass.example_total_usd, pass.example_per_guest_usd]).toEqual([q.totalUsd, q.perGuestUsd]);
     const manual = loadSupportManual().find((item) => item.id === 'PASS-1')!;
-    for (const lang of ['en', 'ko', 'ja', 'zh'] as const) for (const usd of ['US$4,740', 'US$790']) expect(manual[lang], lang).toContain(usd);
+    for (const lang of ['en', 'ko', 'ja', 'zh'] as const) {
+      for (const usd of ['US$4,740', 'US$790']) expect(manual[lang], lang).toContain(usd);
+      // 큰 캐리어가 6개를 넘으면 쏠라티 값이라, 안내문도 그 조건을 말한다.
+      expect(manual[lang], lang).toMatch(new RegExp(`${PASS_PRICING.vanSuitcases}( large|개까지|個まで|个大行李箱)`));
+    }
   });
 
   it('할인 설정이 바뀌어도 이 코스 값은 그대로다', () => {
