@@ -50,7 +50,10 @@ concurrency:
 jobs:
   review:
     # 다시 실행(Re-run)은 돈이 또 드는데 묻지 않으므로 막는다.
-    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    # 쓰기 권한이 있는 다른 사람도 이 단추를 볼 수 있으므로, 저장소 주인이 누른 것만 돈다.
+    if: >-
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     environment:

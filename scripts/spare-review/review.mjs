@@ -48,7 +48,9 @@ const RULES = `너는 CocoTrip(한국 여행 예약 사이트) 코드의 검토�
   wrong_delete(잘못 지움), kept_too_long(보관 기한 넘김), wrong_price_or_booking(값이나 예약이 틀림).
 - 일부러 꾸며야 하는 경우, 아주 드문 겹침, 모양과 문구, 코드 정리는 피해 none 또는 normal_use=false 로 적는다.
 - 바뀐 부분이 만든 문제를 본다. 전부터 있던 문제는 origin=older 로 적고, 여섯 피해에 들면 alert=true 로 적는다.
-- 짐작으로 채우지 않는다. 파일과 줄, 재현 순서를 댈 수 있는 것만 적고, 못 본 것은 not_checked 에 적고 없으면 빈칸으로 둔다.
+- 짐작으로 채우지 않는다. 파일과 줄, 재현 순서를 댈 수 있는 것만 적고, 지어내지 않는다.
+- 바뀐 부분을 모두 읽고 결론을 냈을 때만 complete=true 로 답한다. 하나라도 다 못 읽었거나, 판단에 꼭 필요한 파일이 자료에 없어 결론을 못 냈으면
+  complete=false 로 답하고 무엇을 못 봤는지 not_checked 에 적는다. 다 봤으면 not_checked 는 빈칸으로 둔다. 코드를 실행해 보지 않았다는 말은 적지 않는다.
 - 할랄, 비건, 알레르기 표시가 틀려 손님 건강이 위험하거나 돈, 손님 정보가 걸렸는데 위 기준에는 안 드는 것은 alert=true 로 적는다.
 
 [자료 다루기]
@@ -86,6 +88,7 @@ export const SCHEMA = object({
     }),
   },
   manipulation: { type: 'boolean' },
+  complete: { type: 'boolean' },
   not_checked: text,
 });
 // 답 모양 설명도 입력으로 센다. 글자(바이트) 수는 토큰 수보다 작을 수 없으므로 이만큼 더해 두면 모자라지 않는다.
@@ -204,8 +207,19 @@ export function judge(answer, previous) {
     must: [...left, ...answer.findings.filter(counts)],
     rest: answer.findings.filter((f) => !counts(f)),
     manipulation: answer.manipulation !== false,
+    // 다 봤다고 하면서 못 본 것을 적었으면 못 본 쪽을 믿는다.
+    incomplete: answer.complete !== true || !/^\s*(없음\.?)?\s*$/.test(String(answer.not_checked || '')),
   };
 }
+
+/** 온전한 검사인가. 여기서 false 면 어디에도 "0건"이라고 적지 않고 실행을 실패로 끝낸다. */
+const isWhole = (verdict, unseenCount) => !verdict.manipulation && !verdict.incomplete && !unseenCount;
+/** 앞선 검사가 온전하지 않았으면 고친 곳만 다시 봐서는 온전해지지 않는다. */
+const carry = (verdict, before) => ({
+  ...verdict,
+  manipulation: verdict.manipulation || before.manipulation,
+  incomplete: verdict.incomplete || before.incomplete,
+});
 
 const short = (sha) => sha.slice(0, 8);
 /** 온전하지 않은 검사는 "0건"이라고 쓰지 않는다. */
@@ -217,7 +231,7 @@ const headline = (whole, n) => {
 export function privateReport({ pr, sha, model, verdict, answer, unseen, recheck }) {
   const one = (f, i) => `### ${i + 1}. ${f.title}\n- 피해: ${HARMS[f.harm] || '기준 밖'}${f.alert ? ' 🚨' : ''}\n- 위치: ${f.file} ${f.lines}\n- 재현: ${f.steps}\n- 생기는 일: ${f.damage}\n- 방향: ${f.direction}`;
   return [
-    `# 예비 검사 결과: PR #${pr} · ${short(sha)} · ${headline(!unseen.length && !verdict.manipulation, verdict.must.length)}`,
+    `# 예비 검사 결과: PR #${pr} · ${short(sha)} · ${headline(isWhole(verdict, unseen.length), verdict.must.length)}`,
     `모델 ${model}${recheck ? ', 고친 곳만 다시 봄' : ''}`,
     verdict.manipulation ? '⚠️ 자료 안에 검사기를 속이려는 글이 있다고 답했어요. 사람이 확인해야 해요.' : '',
     '## 꼭 고칠 것', ...(verdict.must.length ? verdict.must.map(one) : ['없음']),
@@ -232,19 +246,19 @@ const before = (n) => `앞선 검사 때 못 본 파일 ${n}개`;
 const safeName = (name) => name.replace(/[^\p{L}\p{N} ._/()[\]-]/gu, '_');
 
 /** 공개되는 글. 모델이 쓴 문장은 하나도 넣지 않는다. 파일 이름도 실제로 보낸 것과 같을 때만 적는다. */
-export function publicReport({ pr, sha, verdict, seen, unseen, unseenBefore, notChecked, model, cost, cap, answerId, sealed, recheck }) {
+export function publicReport({ pr, sha, verdict, seen, unseen, unseenBefore, model, cost, cap, answerId, sealed, recheck }) {
   const files = [...new Set(verdict.must.map((f) => (seen.includes(f.file) ? `\`${safeName(f.file)}\`` : '파일 이름 확인 못 함')))];
   const n = verdict.must.length;
   const note = [];
   if (verdict.manipulation) note.push('⚠️ 검사기를 속이려는 글이 있다고 나왔어요. 이 결과는 믿지 말고 사람이 봐야 해요.');
+  if (verdict.incomplete) note.push('⚠️ 검사기가 바뀐 코드를 다 보지 못했다고 했어요. 통과로 치지 않아요.');
   if (unseen.length) note.push(`⚠️ 못 본 파일이 ${unseen.length}개 있어요. 통과로 치지 않아요: ${unseen.map((f) => `\`${safeName(f)}\``).join(', ')}`);
   if (unseenBefore) note.push(`⚠️ 앞선 검사 때 못 본 파일이 ${unseenBefore}개 있었어요. 통과로 치지 않아요.`);
   return [
-    `## 예비 검사: PR #${pr} · ${short(sha)} · ${headline(!note.length, n)}`,
+    `## 예비 검사: PR #${pr} · ${short(sha)} · ${headline(isWhole(verdict, unseen.length + (unseenBefore || 0)), n)}`,
     ...note,
     n ? `**고칠 곳이 있는 파일:** ${files.join(', ')}` : '',
     `- 그 밖의 목록: ${verdict.rest.length ? `${verdict.rest.length}건` : '없음'}${verdict.rest.some((f) => f.alert) ? ' (🚨 먼저 볼 것 있음)' : ''}`,
-    notChecked ? '- 검사기가 확인하지 못했다고 적은 것이 있어요. 자세한 글에 있어요.' : '',
     `- 범위: ${recheck ? '지난 검사 뒤 고친 곳만' : 'PR 전체'}`,
     `- 모델: ${model}`,
     `- 실제로 쓴 돈: ${dollars(cost)} (상한 $${cap})`,
@@ -346,9 +360,8 @@ async function lastFindings(ai, id, prNumber, depth = 0) {
   if (response.status !== 'completed') throw new Stop('그 답은 아직 안 나왔거나 끝까지 나온 검사가 아니에요.');
   const before = meta.last ? await lastFindings(ai, meta.last, prNumber, depth + 1) : null;
   const answer = readAnswer(response);
-  const verdict = judge(answer, before ? before.verdict.must : []);
-  // 앞선 검사가 온전하지 않았으면 고친 곳만 다시 봐서는 온전해지지 않는다.
-  if (before && before.verdict.manipulation) verdict.manipulation = true;
+  const own = judge(answer, before ? before.verdict.must : []);
+  const verdict = before ? carry(own, before.verdict) : own;
   return { meta, answer, verdict, response, unseen: Number(meta.unseen || 0) + (before ? before.unseen : 0) };
 }
 
@@ -402,6 +415,9 @@ export async function run(env, tools = {}) {
   const lastId = String(env.LAST_ANSWER || '').trim();
   const readerKey = String(env.READER_KEY || '').trim();
   const prNumber = String(env.PR || '').trim();
+  // 저장소에 쓸 수 있는 다른 사람이 운영자의 돈을 쓰지 못하게, 저장소 주인이 시작한 것만 받는다.
+  const owner = String(env.GITHUB_REPOSITORY || '').split('/')[0];
+  if (!owner || [env.GITHUB_ACTOR, env.GITHUB_TRIGGERING_ACTOR].some((who) => who !== owner)) throw new Stop('저장소 주인만 돌릴 수 있어요. 돈은 들지 않았어요.');
   if (!['full', 'recheck', 'price', 'open'].includes(mode)) throw new Stop('검사 종류를 알 수 없어요.');
   if (!/^\d{1,6}$/.test(prNumber)) throw new Stop('PR 번호는 숫자만 넣어 주세요.');
   if (!CAPS.includes(env.CAP)) throw new Stop('상한은 1, 2, 3달러 가운데 하나예요.');
@@ -422,8 +438,12 @@ export async function run(env, tools = {}) {
     const last = await lastFindings(ai, lastId, prNumber);
     lock(privateReport({ pr: prNumber, sha: last.meta.sha, model: last.meta.model, verdict: last.verdict, answer: last.answer, unseen: last.unseen ? [before(last.unseen)] : [], recheck: Boolean(last.meta.last) }));
     const model = MODELS.find((m) => m.id === last.meta.model);
-    const doubt = last.unseen || last.verdict.manipulation ? ' ⚠️ 통과로 치지 않아요.' : '';
-    return { summary: `## 예비 검사 답을 다시 열었어요: PR #${prNumber} · ${short(last.meta.sha)} · ${headline(!doubt, last.verdict.must.length)}\n\n${doubt} 여는 데 돈은 들지 않았어요. 그 검사에 쓴 돈은 ${dollars(model ? realCost(model, last.response.usage) : null)}이에요. 글은 기록에 잠가 뒀어요.` };
+    const ok = isWhole(last.verdict, last.unseen);
+    return {
+      summary: `## 예비 검사 답을 다시 열었어요: PR #${prNumber} · ${short(last.meta.sha)} · ${headline(ok, last.verdict.must.length)}\n\n${ok ? '' : '⚠️ 온전한 검사가 아니라 통과로 치지 않아요. '}여는 데 돈은 들지 않았어요. 그 검사에 쓴 돈은 ${dollars(model ? realCost(model, last.response.usage) : null)}이에요. 글은 기록에 잠가 뒀어요.`,
+      notice: headline(ok, last.verdict.must.length),
+      failed: !ok,
+    };
   }
 
   const gh = github(fetchFn, env.GITHUB_REPOSITORY, env.GITHUB_TOKEN);
@@ -491,17 +511,17 @@ export async function run(env, tools = {}) {
   const answer = (() => {
     try { return readAnswer(response); } catch (error) { throw new Stop(`${error.message} ${spent}`); }
   })();
-  const verdict = judge(answer, previous);
-  if (last && last.verdict.manipulation) verdict.manipulation = true;
+  const own = judge(answer, previous);
+  const verdict = last ? carry(own, last.verdict) : own;
   const unseenBefore = last ? last.unseen : 0;
   const base = { pr: prNumber, sha, verdict, unseen, recheck: mode === 'recheck' };
   const sealed = lock(privateReport({ ...base, unseen: unseenBefore ? [...unseen, before(unseenBefore)] : unseen, model: plan.model.id, answer }));
   const seen = [...files, ...whole.files].map((f) => f.filename);
-  const doubt = unseen.length || unseenBefore || verdict.manipulation;
+  const ok = isWhole(verdict, unseen.length + unseenBefore);
   return {
-    summary: publicReport({ ...base, seen, unseenBefore, notChecked: !/^\s*(없음\.?)?\s*$/.test(answer.not_checked || ''), model: plan.model.name, cost: realCost(plan.model, response.usage), cap: env.CAP, answerId: started.id, sealed }),
-    notice: headline(!doubt, verdict.must.length),
-    failed: Boolean(doubt),
+    summary: publicReport({ ...base, seen, unseenBefore, model: plan.model.name, cost: realCost(plan.model, response.usage), cap: env.CAP, answerId: started.id, sealed }),
+    notice: headline(ok, verdict.must.length),
+    failed: !ok,
   };
 }
 
