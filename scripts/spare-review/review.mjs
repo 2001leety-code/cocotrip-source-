@@ -18,13 +18,17 @@ import { isReaderKey, seal } from './reader.mjs';
 // 100만 토큰당 달러. 2026-12-24 확인: https://developers.openai.com/api/docs/pricing
 // 센 모델부터 적는다. 상한 안에 들어가는 첫 모델을 쓴다.
 // minOutput: 생각하는 글자까지 합친 답의 최소 자리. 이보다 좁으면 돈만 쓰고 답이 끊기기 쉽다.
+// deepest: 답할 자리가 DEEP_OUTPUT 이상일 때 쓰는 생각 깊이. 좁으면 high (생각만 하다 끊기지 않게).
+//   Astra 6.3 은 Responses API 에서 max 까지 받는다: https://developers.openai.com/api/docs/guides/reasoning
 export const MODELS = [
-  { id: 'gpt-6.3-astra', name: 'Astra 6.3', input: 8, cached: 0.4, write: 10, output: 40, minOutput: 16_000 },
-  { id: 'gpt-6.2-sol', name: 'Sol 6.2 (Astra보다 약한 모델)', input: 2, cached: 0.1, write: 2.5, output: 10, minOutput: 25_000 },
+  { id: 'gpt-6.3-astra', name: 'Astra 6.3', input: 8, cached: 0.4, write: 10, output: 40, minOutput: 16_000, deepest: 'max' },
+  { id: 'gpt-6.2-sol', name: 'Sol 6.2 (Astra보다 약한 모델)', input: 2, cached: 0.1, write: 2.5, output: 10, minOutput: 25_000, deepest: 'high' },
 ];
 export const CAPS = ['1', '2', '3'];
 const MAX_INPUT = 260_000; // 27만 2천을 넘으면 값이 두 배가 되므로 그 아래에서 멈춘다
 const MAX_OUTPUT = 100_000;
+const DEEP_OUTPUT = 25_000; // OpenAI 가 생각과 답에 남겨 두라고 권하는 자리
+const ANSWER_SHARE = 0.6; // 참고 자료를 채우더라도 상한의 60%는 생각과 답 몫으로 남긴다
 const MAX_WAIT_MS = 40 * 60_000;
 const POLL_MS = 10_000;
 const MAX_CONTEXT_BYTES = 200_000;
@@ -105,6 +109,9 @@ export const inputRoom = (model, cap) =>
   Math.min(MAX_INPUT, Math.floor(((cap - (model.minOutput * model.output) / M) * M) / model.write));
 export const outputRoom = (model, cap, input) =>
   Math.min(MAX_OUTPUT, Math.floor(((cap - (input * model.write) / M) * M) / model.output));
+/** 참고 자료를 채울 때의 입력 최대치. 생각할 자리를 먼저 떼어 둔다. */
+export const contextRoom = (model, cap) => Math.min(inputRoom(model, cap), Math.floor((cap * (1 - ANSWER_SHARE) * M) / model.write));
+export const effortFor = (model, output) => (output >= DEEP_OUTPUT ? model.deepest : 'high');
 export const highestCost = (model, input, output) => (input * model.write + output * model.output) / M;
 
 export function realCost(model, usage) {
@@ -385,19 +392,21 @@ async function choose({ ai, gh, cap, pr, files, sha, previous }) {
     let input = buildInput({ pr, files, context: [], previous });
     let tokens = await count(model, input);
     if (tokens > room) continue;
-    // 남은 자리를 참고 자료로 채운다 (바이트 3개를 토큰 하나로 넉넉히 잡음). 답할 자리(minOutput)는 room 이 이미 빼 뒀다.
+    // 남은 자리를 참고 자료로 채운다 (바이트 3개를 토큰 하나로 넉넉히 잡음). 생각하고 답할 자리는 contextRoom 이 이미 빼 뒀다.
     // 재 보고 넘치면 뒤쪽 절반을 빼고 다시 잰다.
-    let context = await readContext(gh, files, sha, (room - tokens) * 0.9 * 3);
+    const fill = contextRoom(model, cap);
+    let context = fill > tokens ? await readContext(gh, files, sha, (fill - tokens) * 0.9 * 3) : [];
     while (context.length) {
       const fuller = buildInput({ pr, files, context, previous });
       const fullerTokens = await count(model, fuller);
-      if (fullerTokens <= room) {
+      if (fullerTokens <= fill) {
         [input, tokens] = [fuller, fullerTokens];
         break;
       }
       context = context.slice(0, Math.floor(context.length / 2));
     }
-    return { model, input, tokens, output: outputRoom(model, cap, tokens) };
+    const output = outputRoom(model, cap, tokens);
+    return { model, input, tokens, output, effort: effortFor(model, output) };
   }
   throw new Stop(`바뀐 곳이 많아서 $${cap} 안에서는 볼 수 없어요. 검사하지 않았고 돈도 들지 않았어요.`);
 }
@@ -491,14 +500,14 @@ export async function run(env, tools = {}) {
   const most = highestCost(plan.model, plan.tokens, plan.output);
   // 위 계산이 틀렸더라도 여기서 한 번 더 막는다.
   if (!(most <= cap) || plan.output < plan.model.minOutput) throw new Stop('값을 계산해 보니 상한을 넘어 부르지 않았어요.');
-  log(`모델 ${plan.model.id}, 입력 ${plan.tokens} 토큰, 답은 최대 ${plan.output} 토큰, 가장 비싸도 ${dollars(most)}`);
+  log(`모델 ${plan.model.id}, 입력 ${plan.tokens} 토큰, 답은 최대 ${plan.output} 토큰, 생각 깊이 ${plan.effort}, 가장 비싸도 ${dollars(most)}`);
   if (mode === 'price') {
     return { summary: `## 값만 봤어요: PR #${prNumber} · ${short(sha)}\n\n검사하면 ${plan.model.name}(으)로 돌고, 가장 비싸도 ${dollars(most)}예요. 검사는 하지 않았어요.` };
   }
 
   const started = await ai('/responses', {
     ...configFor(plan.model, plan.input),
-    reasoning: { effort: 'high' }, // medium 은 첫 시험에서 거의 생각하지 않고 답했다
+    reasoning: { effort: plan.effort },
     max_output_tokens: plan.output,
     text: { format: { type: 'json_schema', name: 'review', strict: true, schema: SCHEMA } },
     prompt_cache_options: { mode: 'explicit' }, // 표시를 안 붙이면 캐시 쓰기 값이 붙지 않는다

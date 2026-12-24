@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 // @ts-expect-error 타입 없는 스크립트
 import { newReaderKey, seal, unseal } from '../../scripts/spare-review/reader.mjs';
 import {
-  MODELS, SCHEMA, Stop, buildInput, highestCost, importedPaths, inputRoom, isAside, isUnseen, judge, outputRoom, realCost, report, run, talksToReviewer,
+  MODELS, SCHEMA, Stop, buildInput, highestCost, contextRoom, effortFor, importedPaths, inputRoom, isAside, isUnseen, judge, outputRoom, realCost, report, run, talksToReviewer,
   // @ts-expect-error 타입 없는 스크립트
 } from '../../scripts/spare-review/review.mjs';
 
@@ -461,7 +461,23 @@ describe('예비 검사: 온전하지 않으면 "검사 못 함"으로 끝난다
     const w = world();
     await w.finish();
     expect(w.logs.join('\n')).toContain('쓴 돈 $0.280');
-    expect(w.paid()[0].body.reasoning.effort).toBe('high');
+    expect(w.paid()[0].body.reasoning.effort).toBe('high'); // 1달러는 답할 자리가 좁다
+  });
+
+  it('Astra 는 답할 자리가 넉넉하면 max 로 생각하고, 2달러면 늘 넉넉하다', async () => {
+    const [astra, sol] = MODELS;
+    for (const cap of [2, 3]) {
+      const room = contextRoom(astra, cap);
+      expect(effortFor(astra, outputRoom(astra, cap, room))).toBe('max');
+      expect(highestCost(astra, room, outputRoom(astra, cap, room))).toBeLessThanOrEqual(cap);
+    }
+    expect(contextRoom(astra, 1)).toBe(inputRoom(astra, 1));
+    expect(effortFor(astra, astra.minOutput)).toBe('high');
+    expect(effortFor(sol, 100_000)).toBe('high');
+    const w = world({ env: { CAP: '2' } });
+    await w.finish();
+    expect(w.paid()[0].body.reasoning.effort).toBe('max');
+    expect(w.logs.join('\n')).toContain('생각 깊이 max');
   });
 
   it('심은 글은 돈을 쓰기 전에 멈추고, 온전한 0건만 0건으로 끝난다', async () => {
