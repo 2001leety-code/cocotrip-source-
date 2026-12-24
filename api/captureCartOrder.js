@@ -421,6 +421,7 @@ export default async function handler(req, res) {
           orderID, captureID, status: 'CONFIRMED',
           totalKRW: snapshot.totalKRW, usdAmount: snapshot.usdAmount, usdRate: snapshot.usdRate,
           lineCount: children.length, payerEmail, userEmail: savedEmail,
+          payerMatchEmail: typeof payerEmail === 'string' ? payerEmail.trim().toLowerCase() : '', // 2026-12-23: 찾기 전용 소문자 사본(capturePaypalOrder 와 같은 칸)
           createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
         } },
         { ref: db.collection('cart_orders').doc(orderID), data: { status: 'captured', captureID, capturedAt: FieldValue.serverTimestamp() } },

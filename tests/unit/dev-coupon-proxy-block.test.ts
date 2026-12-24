@@ -9,7 +9,7 @@ import { devApiProxyBypass } from '../../scripts/lib/dev-api-proxy-bypass.mjs';
 // Positive pure-only selector: --testNamePattern '^local Vite coupon proxy pure policy '
 // The middleware group below is deliberately outside this selector.
 describe('local Vite coupon proxy pure policy', () => {
-  const endpointCases = ['onboarding-coupons', 'admin-promo-config'].flatMap(endpoint => {
+  const endpointCases = ['onboarding-coupons', 'admin-promo-config', 'charter-plan-perk'].flatMap(endpoint => {
     const encodedInitial = `%${endpoint.charCodeAt(0).toString(16)}${endpoint.slice(1)}`;
     return [
       `/api/${endpoint}`, `/api/${endpoint}?fixture=true`, `/api/${endpoint}/`,

@@ -29,7 +29,8 @@ const pick = (status: string, ids: string, lang = 'en') => `CHECK | status=${sta
 describe('manual content', () => {
   it('has unique ids, a known topic, four languages and a source for every entry, and no entry drops out', () => {
     expect(new Set(SUPPORT_MANUAL.map(item => item.id)).size).toBe(SUPPORT_MANUAL.length);
-    expect(manual).toHaveLength(SUPPORT_MANUAL.length);
+    const ids = new Set([...SUPPORT_MANUAL, ...MANUAL_NEXT.filter(change => change.live).flatMap(change => change.entries)].map(item => item.id));
+    expect(manual.map(item => item.id).sort()).toEqual([...ids].sort());
     for (const item of manual) {
       expect(Object.keys(MANUAL_TOPICS)).toContain(item.topic);
       expect(item.id).toMatch(/^[A-Z]{3,5}-\d+$/);

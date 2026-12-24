@@ -231,7 +231,7 @@ describe('/mypage in cream', () => {
       check();
     }
     fireEvent.click(screen.getByRole('tab', { name: 'Reviews' }));
-    await waitFor(() => expect(s.authFetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(s.authFetch.mock.calls.filter(([url]) => String(url).startsWith('/api/reviews'))).toHaveLength(1));
   });
 
   it('never shows a wrong tier while the account loads', async () => {

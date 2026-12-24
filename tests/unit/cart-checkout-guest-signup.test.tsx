@@ -6,11 +6,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
+import { MemoryRouter } from 'react-router-dom';
 
-const mocks = vi.hoisted(() => ({ language: 'en', authFetch: vi.fn(), clear: vi.fn(async () => {}), user: null as null | { uid: string; email: string }, signIn: vi.fn(async () => {}) }));
+const mocks = vi.hoisted(() => ({ language: 'en', productType: 'tour_test', authFetch: vi.fn(), clear: vi.fn(async () => {}), user: null as null | { uid: string; email: string }, signIn: vi.fn(async () => {}) }));
 vi.mock('@/lib/authFetch', () => ({ authFetch: mocks.authFetch }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: mocks.user }) }));
-vi.mock('@/hooks/useCart', () => ({ useCart: () => ({ items: [{ id: 'item-1', displayName: 'Airport pickup', priceUSD: '100', priceKRW: 135000, booking: { dateStart: '2026-12-01', passengers: 2, productType: 'tour_test', pickupLocation: 'Sample Park', memo: 'Tour: X | 2 pax | EN driver | Slot: AB @ 8:30' } }], clear: mocks.clear }) }));
+vi.mock('@/hooks/useCart', () => ({ useCart: () => ({ items: [{ id: 'item-1', displayName: 'Airport pickup', priceUSD: '100', priceKRW: 135000, booking: { dateStart: '2026-12-01', passengers: 2, productType: mocks.productType, pickupLocation: 'Sample Park', memo: 'Tour: X | 2 pax | EN driver | Slot: AB @ 8:30' } }], clear: mocks.clear }) }));
 vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ t: {}, language: mocks.language }) }));
 vi.mock('@/lib/firebase-auth', () => ({ signInWithGoogle: mocks.signIn, auth: { currentUser: null } }));
 vi.mock('@/lib/firebase', () => ({ auth: {}, db: {} }));
@@ -28,7 +29,7 @@ beforeEach(() => {
   localStorage.clear();
   buttons.length = 0;
   mocks.user = null;
-  mocks.language = 'en';
+  mocks.language = 'en'; mocks.productType = 'tour_test';
   vi.stubEnv('VITE_PAYPAL_CLIENT_ID', 'offline-client');
   (window as unknown as { paypal: unknown }).paypal = { Buttons: (cfg: ButtonsConfig) => { buttons.push(cfg); return { render: () => {}, isEligible: () => true }; }, FUNDING: {} };
   mocks.authFetch.mockImplementation(async (url: string) => {
@@ -73,6 +74,21 @@ describe('CartCheckout success — guest signup nudge', () => {
     await payCart();
     fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
     await waitFor(() => expect(mocks.signIn).toHaveBeenCalledTimes(1));
+  });
+
+  // 2026-12-23: 차터에 딸린 무료 이용권 안내는 이 결제를 한 계정에게만 보인다.
+  it('charter: the free-plan note goes when the account changes and does not come back after a sign-out', async () => {
+    mocks.productType = 'charter_dmz';
+    const cart = () => <MemoryRouter><CartCheckout onClose={() => {}} /></MemoryRouter>;
+    const view = render(cart());
+    fireEvent.click(screen.getByText('Confirm & pay'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    await act(async () => { await buttons[0].onApprove({ orderID: 'CART-1' }); });
+    expect(await screen.findByTestId('charter-plan-perk-done')).toBeInTheDocument();
+    mocks.user = { uid: 'B', email: 'b@example.invalid' }; view.rerender(cart());
+    expect(screen.queryByTestId('charter-plan-perk-done')).toBeNull();
+    mocks.user = null; view.rerender(cart());
+    expect(screen.queryByTestId('charter-plan-perk-done')).toBeNull();
   });
 
   it('signed-in user: retains confirmation status without a guest invitation', async () => {
