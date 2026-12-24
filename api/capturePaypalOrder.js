@@ -1050,6 +1050,8 @@ export default async function handler(req, res) {
       // 검증된 Firebase 토큰 uid (게스트 결제는 null). 포인트 원장의 유일한 uid 출처.
       uid: verifiedBuyerUid || null,
       payerEmail,
+      // 2026-12-23: 찾기 전용 소문자 사본(PayPal 이 대문자로 준 주소는 원문 조회에 안 걸린다). 이름이 …Email 로 끝나야 보관 기한 정리가 이메일 칸으로 본다.
+      payerMatchEmail: typeof payerEmail === 'string' ? payerEmail.trim().toLowerCase() : '',
       payerName,
       // 2026-12-11 (운영자 결정 ①·c): 예약자(폼) 여권 영문 성·이름·이메일 — 새 칸(정리된 값, 없으면 '').
       //   booking-processor 가 확인 메일·바우처·시트·알림·지갑에 쓰고(없으면 PayPal 값), 어드민이 먼저 보여 준다.

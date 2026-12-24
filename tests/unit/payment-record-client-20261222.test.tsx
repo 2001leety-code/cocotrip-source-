@@ -607,6 +607,22 @@ describe('Astra extra review #1: a guest\'s result and someone who signs in on t
     const text = screen.getByRole('dialog').textContent || '';
     expect(text).not.toMatch(/Pay Er|payer@example\.invalid|ORD-NEW|\$100\.00/);
   });
+  // 2026-12-23: the free AI plan that comes with a charter belongs to that payment, so its note follows the same rule.
+  it('charter: the free-plan note goes when the account changes and does not come back after a sign-out', async () => {
+    const Charter = () => <PayPalBookingButton productType="charter_dmz" passengers={2} priceKRW={135000} lang="en" p={{ paypalBookBtn: 'Book now', paypalRetry: 'Retry' }} />;
+    route(() => createOk, () => ({ ok: true, finalized: true, data: { orderID: 'ORD-NEW', amount: '100.00', productType: 'charter_dmz', payerName: 'Pay Er', payerEmail: 'payer@example.invalid' } }));
+    const view = render(<Charter />);
+    fireEvent.click(screen.getByText('Book now'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    await act(() => buttons[0].onApprove({ orderID: 'ORD-NEW' }));
+    expect(screen.getByTestId('charter-plan-perk-done')).toBeTruthy();
+    mocks.user = { uid: 'B' }; mocks.auth.currentUser = { uid: 'B' };
+    view.rerender(<Charter />);
+    expect(screen.queryByTestId('charter-plan-perk-done')).toBeNull();
+    mocks.user = null; mocks.auth.currentUser = null;
+    view.rerender(<Charter />);
+    expect(screen.queryByTestId('charter-plan-perk-done')).toBeNull();
+  });
   // Astra check of 6ac3833 #1: the sign-up button used to lift the hiding without proving the new account is the guest's.
   it('the guest signs up from this confirmation screen: the details go, and do not come back for the next person or a sign-out', async () => {
     const view = await guestPays();

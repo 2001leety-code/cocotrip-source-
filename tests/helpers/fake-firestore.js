@@ -231,7 +231,7 @@ export function createFakeFirestore(seed = {}, options = {}) {
         // Firestore equality 쿼리는 명시 정렬이 없으면 __name__ ASC 로 나온다.
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
         .filter(([, rec]) => filters.every((f) => {
-          const v = rec.data?.[f.field];
+          const v = f.field.split('.').reduce((o, k) => o?.[k], rec.data); // 'a.b' = 중첩 칸(실제 Firestore 와 같다)
           // 실제 Firestore 처럼 칸이 없는 문서는 범위 쿼리에 안 잡힌다.
           if (f.op === 'in') return f.value.includes(v);
           if (f.op === '==') return v === f.value;

@@ -28,7 +28,7 @@ vi.mock('@/lib/charterUsd', () => ({ charterCheckoutExpectedUsd: () => undefined
 vi.mock('@/components/GuestSignupNudge', () => ({ GuestSignupNudge: () => null }));
 vi.mock('../../src/components/PayPalQrPanel', async () => {
   const R = await import('react');
-  return { PayPalQrPanel: () => R.createElement('div', null, 'QR PANEL') };
+  return { PayPalQrPanel: ({ onQrShown }: { onQrShown?: (ref: string) => void }) => R.createElement('button', { onClick: () => onQrShown?.('CT-20261223-111') }, 'QR PANEL') };
 });
 vi.mock('react-router-dom', async () => {
   const R = await import('react');
@@ -93,6 +93,77 @@ describe('AI-only verified-final source and checkout boundary', () => {
     fireEvent.click(screen.getByText('Book now'));
     expect(mocks.authFetch).not.toHaveBeenCalled();
     expect(screen.getByText('Check existing order')).toBeVisible();
+    fireEvent.click(screen.getByText(/^Pay via QR/)); // the QR transfer is a new payment too
+    expect(screen.queryByText('QR PANEL')).toBeNull();
+    expect(screen.getByText('Check existing order')).toBeVisible();
+  });
+  it('tells the screen when the QR transfer opens, and not when it was refused', async () => {
+    const opened = vi.fn(); let allowed = false;
+    route({ '/api/createPaypalOrder': () => ({ ok: false, error: 'synthetic' }) });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(<PayPalBookingButton productType="ai-planner-full" passengers={1} priceKRW={1} lang="en" canStartAiCheckout={()=>allowed} onVerifiedPayPalFinal={()=>true} onQrOpened={opened} aiCheckoutBlockedMessage="Check existing order" p={{paypalBookBtn:'Book now'}}/>);
+    fireEvent.click(screen.getByText('Book now'));
+    fireEvent.click(screen.getByText(/^Pay via QR/));
+    expect(opened).not.toHaveBeenCalled();
+    allowed = true;
+    fireEvent.click(screen.getByText(/^Pay via QR/));
+    expect(await screen.findByText('QR PANEL')).toBeInTheDocument();
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+  it('asks right before a payment starts: refused = no order and no QR, allowed = goes on', async () => {
+    let answer = false; const started = vi.fn(); const opened = vi.fn(); const confirmStart = vi.fn(async () => answer);
+    route({ '/api/createPaypalOrder': () => ({ ok: false, error: 'synthetic' }) });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(<PayPalBookingButton productType="ai-planner-full" passengers={1} priceKRW={1} lang="en" canStartAiCheckout={()=>true} onVerifiedPayPalFinal={()=>true} confirmStart={confirmStart} onAiCheckoutStarted={started} onQrOpened={opened} p={{paypalBookBtn:'Book now'}}/>);
+    fireEvent.click(screen.getByText('Book now'));
+    await waitFor(() => expect(confirmStart).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('Book now')).toBeEnabled();
+    expect(mocks.authFetch).not.toHaveBeenCalled(); expect(started).not.toHaveBeenCalled();
+    answer = true;
+    fireEvent.click(screen.getByText('Book now'));
+    await waitFor(() => expect(mocks.authFetch).toHaveBeenCalledTimes(1));
+    expect(started).toHaveBeenCalledTimes(1);
+    answer = false;
+    fireEvent.click(await screen.findByText(/^Pay via QR/));
+    await waitFor(() => expect(confirmStart).toHaveBeenCalledTimes(3));
+    expect(opened).not.toHaveBeenCalled(); expect(screen.queryByText('QR PANEL')).toBeNull();
+    answer = true;
+    fireEvent.click(screen.getByText(/^Pay via QR/));
+    expect(await screen.findByText('QR PANEL')).toBeInTheDocument();
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+  it('a short wait offers no QR transfer and its message goes when the wait ends', () => {
+    const view = (wait?: string) => <PayPalBookingButton productType="ai-planner-full" passengers={1} priceKRW={1} lang="en" canStartAiCheckout={()=>!wait} onVerifiedPayPalFinal={()=>true} aiCheckoutBlockedMessage="Check existing order" checkoutWaitMessage={wait} p={{paypalBookBtn:'Book now'}}/>;
+    const mounted = render(view('Please wait'));
+    fireEvent.click(screen.getByText('Book now'));
+    expect(mocks.authFetch).not.toHaveBeenCalled();
+    expect(screen.getByText('Please wait')).toBeVisible();
+    expect(screen.queryByText(/^Pay via QR/)).toBeNull();
+    mounted.rerender(view());
+    expect(screen.queryByText('Please wait')).toBeNull();
+  });
+  it.each([
+    // 2026-12-24: 날짜 예약(차터 등)은 QR 을 내지 않는다(qrOffered) → 플래너로 같은 경우를 본다.
+    ['a member changes', 'ai-planner-full', { uid: 'first', email: 'first@example.invalid' }, false],
+    ['a guest signs in (order never made)', 'ai-planner-full', null, false],
+    ['a guest signs in (PayPal window closed first)', 'ai-planner-full', null, true],
+    ['a member signs out (PayPal window closed first)', 'ai-planner-full', { uid: 'first', email: 'first@example.invalid' }, true],
+  ])('closes an open QR transfer and warns against paying twice when %s', async (_name, productType, before, cancelled) => {
+    mocks.user = before;
+    route({ '/api/createPaypalOrder': () => (cancelled ? { ...createOk, data: { ...createOk.data, orderID: `QR-SWITCH-${before?.uid || 'guest'}` } } : { ok: false, error: 'synthetic' }) }); // 주문 번호는 경우마다 다르게(앞 경우의 기록과 섞이지 않게)
+    const planner = productType === 'ai-planner-full';
+    const view = () => <PayPalBookingButton productType={productType} passengers={1} priceKRW={1} lang="en" userEmail={mocks.user?.email || ''} {...(planner ? { canStartAiCheckout: () => true, onVerifiedPayPalFinal: () => true } : {})} p={{paypalBookBtn:'Book now',paypalCancel:'Cancelled'}}/>;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const mounted = render(view());
+    fireEvent.click(screen.getByText('Book now'));
+    if (cancelled) { await waitFor(() => expect(buttons).toHaveLength(1)); act(() => (buttons[0] as unknown as { onCancel: () => void }).onCancel()); }
+    fireEvent.click(await screen.findByText(/^Pay via QR/));
+    const panel = await screen.findByText('QR PANEL');
+    if (planner) fireEvent.click(panel); // the real panel reports a shown QR for the planner only
+    mocks.user = before && cancelled ? null : { uid: 'someone-else', email: 'else@example.invalid' };
+    mounted.rerender(view());
+    expect(screen.queryByText('QR PANEL')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('If you already sent the money, do not pay again.');
   });
   it('pins original create scope across latest callback/account switch and blocks stale SDK start', async () => {
     const order='SCOPE-ACCOUNT-SWITCH';
