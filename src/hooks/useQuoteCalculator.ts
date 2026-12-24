@@ -35,7 +35,7 @@ import { dayTourCardKey, dayTourFloorKrw } from '@/components/charter/dayTourCar
 import { resolveKm, resolveKmFromCoords } from '@/lib/calculatorDistance';
 import { calcSimpleByVehicle, tollEstimate } from '@/lib/calculator';
 import { calcTransferQuote, curatedStariaKRW, fourTierStariaKRW, stopsStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
-import { fareDestKey, fareOriginKey, roadKmRequest, roadKmStariaKrw } from '@/lib/charterFare';
+import { dayTourEnds, fareDestKey, fareOriginKey, ferryDayTour, roadKmRequest, roadKmStariaKrw } from '@/lib/charterFare';
 import { hasStops, routeCoordsFromState, useRouteKm } from '@/lib/charterRouteKm';
 import { airportRouteKrw, farRoadKm } from '../../api/_shared/far-fare.js';
 import { discountV2Enabled } from '@/lib/discountFlags';
@@ -260,7 +260,7 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
         vehicleChargeKRW = hourly.total;
         distanceKm = hourly.km; durationHours = matrixLookupBothWays(hourly.originKey, hourly.destKey)?.hours; source = 'formula';
         receiptIsPackage = true;
-      } else if (state.origin && resolvedDest) {
+      } else if (state.origin && resolvedDest && !ferryDayTour(state)) {
         // 2. matrix lookup
         const m = matrixLookup(state.origin, resolvedDest);
         if (m?.km) {
@@ -505,14 +505,16 @@ export function useQuoteCalculator(state: WizardState, routeKm?: number | null):
   const matrixHit = canResolve && hasSpecOrMatrixPrice(state);
   const road = canResolve && !matrixHit ? roadKmRequest(state) : null;
   const roadResult = useRouteKm(road ? road.ends : null);
-  const coords = canResolve && !matrixHit &&
+  const tour = canResolve && !matrixHit ? dayTourEnds(state) : null;
+  const coords = tour ? (tour.byRoad ? resolveKmFromCoords(tour.origin.lat, tour.origin.lng, tour.dest.lat, tour.dest.lng) : null)
+    : canResolve && !matrixHit &&
     typeof state.originLat === 'number' && typeof state.originLng === 'number' &&
     typeof state.destLat === 'number' && typeof state.destLng === 'number'
     ? resolveKmFromCoords(state.originLat, state.originLng, state.destLat, state.destLng)
     : null;
   const originLabel = state.origin != null ? state.origin : state.originCustom;
   const destLabel = state.destinationKey != null ? state.destinationKey : state.destinationCustom;
-  const needsLookup = canResolve && !matrixHit && !coords && !road?.needed && !!originLabel && !!destLabel;
+  const needsLookup = canResolve && !matrixHit && !coords && !tour && !road?.needed && !!originLabel && !!destLabel;
   const request = useMemo(() => needsLookup
     ? { origin: String(originLabel), destination: String(destLabel) }
     : null, [needsLookup, originLabel, destLabel]);
