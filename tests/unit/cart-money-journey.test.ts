@@ -14,6 +14,7 @@ vi.mock('../../api/_shared/notify.js', () => ({ notify: async () => {} }));
 import { createFakeFirestore } from '../../tests/helpers/fake-firestore.js';
 import createCartOrder from '../../api/createCartOrder.js';
 import captureCartOrder from '../../api/captureCartOrder.js';
+import createPaypalOrder from '../../api/createPaypalOrder.js';
 
 const ORDER = 'SYNTHETICCART001';
 function response() {
@@ -155,6 +156,26 @@ it('a night tour put in the cart at US$49 a person is not charged at the new pri
   const created = await call(createCartOrder, { items: [night] });
   expect([created.status, created.json.code, created.json.lineUSD]).toEqual([409, 'PRICE_CHANGED', ['118.00']]);
   expect(state.db.__get(`cart_orders/${ORDER}`)).toBeFalsy();
+});
+
+it('a Suwon tour put in the cart at US$280 is not charged at the new price before the guest has seen it', async () => {
+  const suwon = { ...item('suwon', 280), productType: 'charter_suwon', booking: { ...item('suwon').booking, productType: 'charter_suwon' } };
+  expect((await call(createCartOrder, { items: [suwon] })).json).toMatchObject({ ok: false, code: 'PRICE_CHANGED', lineUSD: ['300.00'] });
+  expect((await call(createCartOrder, { items: [suwon], shownLineUSD: [280] })).json).toMatchObject({ code: 'PRICE_CHANGED', lineUSD: ['300.00'] });
+  expect(state.calls).toEqual([]);
+  expect((await call(createCartOrder, { items: [suwon], shownLineUSD: [300] })).json.data.usdAmount).toBe('300.00');
+});
+
+it('a Suwon tour page still showing US$280 gets no order and a refresh message in the guest language; US$300 sells', async () => {
+  const order = (expectedUSD, language) => call(createPaypalOrder, { productType: 'charter_suwon', passengers: 2, dateStart: '2030-01-05', dateEnd: '2030-01-05', pickupTime: '09:00', durationDays: 1, tourPage: 'tour-suwon-folk-village', expectedUSD, language });
+  for (const [language, text] of [['en', /refresh this page/], ['ja', /再読み込み/], ['zh', /刷新页面/], ['ko', /새로 고친/]]) {
+    const stopped = await order(280, language);
+    expect([stopped.status, stopped.json.code], language).toEqual([409, 'AMOUNT_MISMATCH']);
+    expect(stopped.json.error).toMatch(text);
+  }
+  expect(state.calls).toEqual([]);
+  expect((await order(300, 'en')).status).toBe(200);
+  expect(state.charged).toBe('300.00');
 });
 
 it('includes the verified session modifier and preserves that amount after capture', async () => {
@@ -321,7 +342,7 @@ it.each(['charter_seoul_city', 'charter_seoraksan'])('refuses a cart holding %s 
 });
 
 it('refuses a cart holding a new course on a day the operator closed, and takes the next open day', async () => {
-  const on = (date) => ({ id: date, productType: 'charter_suwon', priceKRW: 378000, displayName: 'Suwon', booking: { productType: 'charter_suwon', passengers: 2, dateStart: date, dateEnd: date, pickupTime: '09:00' } });
+  const on = (date) => ({ id: date, productType: 'charter_suwon', priceKRW: 405000, displayName: 'Suwon', booking: { productType: 'charter_suwon', passengers: 2, dateStart: date, dateEnd: date, pickupTime: '09:00' } });
   await state.db.collection('tour_availability').doc('tour-suwon-folk-village').collection('dates').doc('2030-01-05').set({ status: 'blackout' });
   const refused = await call(createCartOrder, { items: [on('2030-01-05')] });
   expect(refused.status).toBe(410);

@@ -711,9 +711,9 @@ export default async function handler(req, res) {
       if (!Number.isFinite(clientUsd) || Math.abs(clientUsd - Number(usdAmount)) > 0.005) {
         console.warn('[createPaypalOrder] client/server amount mismatch:', { productType, clientUsd: expectedUSD, serverUsd: usdAmount });
         res.writeHead(409, JSON_CORS);
-        // 나이트투어 값이 바뀌기 전(1인 $49, 2026-12-24)에 열어 둔 화면이 오는 길이다. 그 화면은 이 글을 그대로 보여 주므로 손님 언어로 답한다.
+        // 투어 값이 바뀌기 전(나이트투어 1인 $49, 수원 $280, 2026-12-24)에 열어 둔 화면이 오는 길이다. 그 화면은 이 글을 그대로 보여 주므로 손님 언어로 답한다.
         return res.end(JSON.stringify(_err(
-          isSharedTourProduct(productType) ? oldNamiPageText(language) :
+          isSharedTourProduct(productType) || body.tourPage ? oldNamiPageText(language) :
           `표시 금액과 청구 금액이 다릅니다 (화면 $${expectedUSD} / 서버 $${usdAmount}). 새로고침 후 다시 시도해주세요.`,
           'AMOUNT_MISMATCH')));
       }

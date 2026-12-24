@@ -1152,7 +1152,7 @@ const TOURS_RAW: Tour[] = [
       ja: '長く車に乗らないソウル近郊コースです。韓国民俗村で昔の家や市場通りを見てランチをとり、正祖が滞在した華城行宮とユネスコ世界遺産の水原華城を歩きます。最後に、何階分もの高さに本が並ぶスターフィールド水原のピョルマダン図書館に立ち寄り、18時ごろソウルに戻ります。お子さまやご両親とのご旅行にも向いています。',
       zh: '无需长时间乘车的首尔近郊行程。先在韩国民俗村参观传统房屋和集市并用午餐，再漫步正祖曾居住的华城行宫和联合国教科文组织世界遗产水原华城。最后到水原Starfield，欣赏数层楼高书墙的星空图书馆，约18:00回到首尔。适合带孩子或陪父母同行。',
     },
-    priceFrom: 280, // fallback only — spec course_tour_prices.suwon-folk-village overrides
+    priceFrom: 300, // fallback only — spec course_tour_prices.suwon-folk-village overrides
     currency: 'USD',
     durationDays: 1,
     durationHours: 9,
