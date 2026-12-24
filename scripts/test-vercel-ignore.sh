@@ -338,6 +338,15 @@ smoke_case "tsconfig.app.json" preview 'tsconfig.app.json\n'
 smoke_case "script that runs only in the Vercel build" preview 'scripts/bundle-sentry-for-vercel.mjs\n'
 smoke_case "a package.json in another folder" github 'android-owner/package.json\n'
 smoke_case "empty list (fail-safe)" preview ''
+# [preview] 로 부른 PR 은 그 미리보기의 결과가 필수 검사를 맡는다.
+export SMOKE_HEAD_MESSAGE="fix: payment
+
+[astra-ready] [preview]"
+smoke_case "server code, last commit asks for a preview" preview 'api/capturePaypalOrder.js\n'
+smoke_case "docs only, last commit asks for a preview" none 'docs/a.md\n'
+export SMOKE_HEAD_MESSAGE="fix: page [preview] [skip vercel]"
+smoke_case "preview word next to a skip word (no preview is built)" github 'src/a.ts\n'
+unset SMOKE_HEAD_MESSAGE
 
 # Summary
 echo

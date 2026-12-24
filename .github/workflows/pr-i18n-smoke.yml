@@ -7,7 +7,8 @@ name: PR i18n Smoke
 #   none    문서·시험·스크립트만 바뀜 → 볼 화면이 없으니 바로 통과
 #   github  화면·서버 코드가 바뀜 → 러너에서 빌드해 127.0.0.1 로 열고 검사 (scripts/ci/smoke-site.sh)
 #   preview 빌드 설정·패키지 목록이 바뀜 → Vercel 에서 빌드해 봐야 안다. 마지막 커밋에 [preview] 를 넣는다
-# 미리보기를 부르면(deployment_status) 예전처럼 그 주소에서 같은 검사가 돈다.
+# 마지막 커밋에 [preview] 를 넣으면 어떤 PR 이든 예전처럼 그 주소에서(deployment_status) 같은 검사가 돌고,
+# 그 결과만 필수 검사 `smoke` 가 된다.
 #
 # 비밀값: GitHub 에서 빌드하는 길은 비밀을 하나도 받지 않는다. 미리보기 문을 여는 값은 deployment_status 에서만 쓴다.
 # 못 보는 것: 서버(/api)는 503 으로 막혀 있고, Vercel 이 서버 기능을 묶는 단계도 여기서는 돌지 않는다.
@@ -52,22 +53,27 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           COUNT: ${{ github.event.pull_request.changed_files }}
           DRAFT: ${{ github.event.pull_request.draft }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           mode=preview
           run=false
           self=false
           if [ "$COUNT" -lt 3000 ] && files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" \
-              --jq '.[] | .filename, (.previous_filename // empty)'); then
-            mode=$(printf '%s\n' "$files" | bash scripts/vercel-ignore.sh --smoke-mode)
+              --jq '.[] | .filename, (.previous_filename // empty)') \
+             && message=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA" --jq .commit.message); then
+            mode=$(printf '%s\n' "$files" | SMOKE_HEAD_MESSAGE="$message" bash scripts/vercel-ignore.sh --smoke-mode)
             if printf '%s\n' "$files" | bash scripts/vercel-ignore.sh --smoke-self; then self=true; fi
           fi
-          # 초안은 돌리지 않는다(합칠 수 없으니 시간만 쓴다). 검사 자신을 바꾼 초안만 바로 돌려 본다.
-          if [ "$mode" = "github" ] && { [ "$DRAFT" = "false" ] || [ "$self" = "true" ]; }; then run=true; fi
+          # 초안은 돌리지 않는다(합칠 수 없으니 시간만 쓴다).
+          if [ "$mode" = "github" ] && [ "$DRAFT" = "false" ]; then run=true; fi
+          # 검사 자신을 바꾼 PR 은 초안이어도, 미리보기가 필요한 PR 이어도 돌려서 망가진 화면을 잡는지 본다.
+          if [ "$self" = "true" ]; then run=true; fi
           printf 'mode=%s\nrun=%s\nself=%s\n' "$mode" "$run" "$self" | tee -a "$GITHUB_OUTPUT"
 
   smoke:
     # 필수 검사 이름 `smoke` 는 (1) 화면을 진짜로 열어 봤거나 (2) 볼 화면이 없는 PR 일 때만 쓴다.
-    name: ${{ (github.event.deployment_status.state == 'success' || needs.scope.outputs.mode == 'none' || needs.scope.outputs.run == 'true') && 'smoke' || (needs.scope.outputs.mode == 'github' && 'smoke-after-ready' || 'smoke-needs-preview') }}
+    # 건너뛴 실행도 필수 검사 통과로 세어지므로, 아래 if 와 같은 배포 조건을 이름에도 건다.
+    name: ${{ ((github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Preview' && github.event.deployment.creator.login == 'vercel[bot]') || needs.scope.outputs.mode == 'none' || (needs.scope.outputs.mode == 'github' && needs.scope.outputs.run == 'true')) && 'smoke' || (needs.scope.outputs.mode == 'github' && 'smoke-after-ready' || 'smoke-needs-preview') }}
     needs: scope
     if: |
       !cancelled() &&
@@ -107,7 +113,7 @@ jobs:
           case "$MODE" in
             none) echo "::notice::문서·시험·스크립트만 바뀐 PR 이라 볼 화면이 없습니다. 통과로 둡니다." ;;
             github) echo "::notice::초안이라 화면 검사를 미룹니다. 'Ready for review' 로 바꾸면 필수 검사 smoke 가 돕니다." ;;
-            *) echo "::notice::빌드 설정이나 패키지 목록이 바뀐 PR 입니다. 합치기 전 마지막 커밋 메시지에 [preview] 를 넣어 push 하면 필수 검사 smoke 가 돕니다." ;;
+            *) echo "::notice::빌드 설정이나 패키지 목록이 바뀌었거나 [preview] 로 미리보기를 부른 PR 입니다. 합치기 전 마지막 커밋 메시지에 [preview] 를 넣어 push 하면 필수 검사 smoke 가 돕니다." ;;
           esac
 
       # 미리보기 = 그 배포의 커밋. PR = 지금 main 에 합친 모습(GitHub 이 만드는 merge 커밋).

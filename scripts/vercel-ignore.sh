@@ -22,6 +22,7 @@
 #
 # `--classify`: 파일 목록을 stdin 으로 받아 "사이트와 무관한 파일뿐인가"만 답한다 (0 = 무관, 1 = 관련 있음).
 # `--smoke-mode`: 같은 목록으로 smoke 를 어디서 돌릴지 한 단어로 답한다 (언제나 exit 0). pr-i18n-smoke.yml 이 쓴다.
+#   마지막 커밋 메시지는 SMOKE_HEAD_MESSAGE 로 받는다.
 #   none = 볼 화면이 없다 / github = GitHub 에서 빌드해 본다 / preview = Vercel 미리보기에서 봐야 한다
 #   목록을 두 곳에 두면 어긋나므로 판단은 전부 이 파일에 둔다.
 #
@@ -66,6 +67,10 @@ needs_build() {
   return 1
 }
 
+# 미리보기를 달라는(preview_asked) / 만들지 말라는(build_unwanted) 커밋 메시지인가. 둘 다 있으면 만들지 않는다.
+build_unwanted() { echo "$1" | grep -qiE '\[skip ci\]|\[skip vercel\]|\[no deploy\]|^WIP'; }
+preview_asked() { echo "$1" | grep -qiF '[preview]'; }
+
 if [ "${1:-}" = "--classify" ]; then
   FILES=$(cat)
   # 빈 목록은 "모른다" 이므로 미리보기 필요로 답한다 (fail-safe).
@@ -77,7 +82,10 @@ if [ "${1:-}" = "--smoke-mode" ]; then
   FILES=$(cat)
   # 빈 목록은 "모른다" 이므로 가장 엄한 쪽(미리보기)으로 답한다.
   if [ -z "$FILES" ] || echo "$FILES" | grep -qE "$PREVIEW_ONLY_RE"; then echo "preview"
-  elif echo "$FILES" | grep -qE "$SMOKE_SELF_RE" || needs_build "$FILES" >/dev/null; then echo "github"
+  elif echo "$FILES" | grep -qE "$SMOKE_SELF_RE" || needs_build "$FILES" >/dev/null; then
+    # 미리보기를 달라고 한 PR 은 그 미리보기의 결과가 필수 검사를 맡는다. GitHub 결과가 먼저 `smoke` 로 통과하면
+    # Vercel 빌드가 실패해도 합칠 수 있게 된다 (Astra #1691).
+    if preview_asked "${SMOKE_HEAD_MESSAGE:-}" && ! build_unwanted "${SMOKE_HEAD_MESSAGE:-}"; then echo "preview"; else echo "github"; fi
   else echo "none"
   fi
   exit 0
@@ -95,7 +103,7 @@ COMMIT_MSG=$(git log -1 --pretty=%B 2>/dev/null || true)
 if [ "${VERCEL_ENV:-}" = "production" ] || { [ -z "${VERCEL_ENV:-}" ] && [ "${VERCEL_GIT_COMMIT_REF:-}" = "main" ]; }; then
   echo "[ignore] production deploy → commit message keywords are not read"
 else
-  if echo "$COMMIT_MSG" | grep -qiE '\[skip ci\]|\[skip vercel\]|\[no deploy\]|^WIP'; then
+  if build_unwanted "$COMMIT_MSG"; then
     echo "[ignore] commit message has skip keyword → skip build"
     exit 0
   fi
@@ -104,7 +112,7 @@ else
       echo "[ignore] preview: commit message unreadable → build (fail-safe)"
       exit 1
     fi
-    if echo "$COMMIT_MSG" | grep -qiF '[preview]'; then
+    if preview_asked "$COMMIT_MSG"; then
       echo "[ignore] preview: requested with [preview] → build"
       exit 1
     fi

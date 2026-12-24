@@ -48,12 +48,18 @@ describe('PR i18n smoke artifact isolation', () => {
 
   it('uses the required check name only after pages were opened or when there is no page to look at', () => {
     expect(smoke).toContain('needs: scope');
+    const preview = "github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Preview' && github.event.deployment.creator.login == 'vercel[bot]'";
+    const onGithub = "needs.scope.outputs.mode == 'github' && needs.scope.outputs.run == 'true'";
     expect(smoke.match(/^ {4}name: (.+)$/m)?.[1]).toBe(
-      "${{ (github.event.deployment_status.state == 'success' || needs.scope.outputs.mode == 'none' || needs.scope.outputs.run == 'true') && 'smoke' || (needs.scope.outputs.mode == 'github' && 'smoke-after-ready' || 'smoke-needs-preview') }}",
+      `\${{ ((${preview}) || needs.scope.outputs.mode == 'none' || (${onGithub})) && 'smoke' || (needs.scope.outputs.mode == 'github' && 'smoke-after-ready' || 'smoke-needs-preview') }}`,
     );
-    // 이름이 `smoke` 가 되는 run == 'true' 와 화면을 여는 조건이 같은 값이어야 한다.
+    // 이름이 `smoke` 인데 job 이 건너뛰어지면 GitHub 가 통과로 센다 → 실행 조건도 같은 배포만 받는다.
+    expect(smoke.split('\n    runs-on:')[0].replace(/\s+/g, ' ')).toContain(
+      `(github.event_name == 'deployment_status' && ${preview}))`,
+    );
+    // run == 'true' 면 반드시 화면을 연다.
     expect(smoke).toContain("(needs.scope.outputs.run == 'true' && 'github')");
-    expect(scope).toContain('bash scripts/vercel-ignore.sh --smoke-mode');
+    expect(scope).toContain('SMOKE_HEAD_MESSAGE="$message" bash scripts/vercel-ignore.sh --smoke-mode');
     // 목록을 못 읽으면 가장 엄한 쪽.
     expect(scope).toMatch(/^ {10}mode=preview\n {10}run=false$/m);
   });
@@ -101,6 +107,7 @@ describe('PR i18n smoke artifact isolation', () => {
 
   it('proves on a broken copy that the check can fail, when the check itself changes', () => {
     expect(step('Prove the check fails on a broken page')).toContain("needs.scope.outputs.self == 'true'");
+    expect(scope).toContain('if [ "$self" = "true" ]; then run=true; fi');
     const proof = readFileSync(resolve(process.cwd(), 'scripts/ci/smoke-proof.sh'), 'utf8');
     // 멀쩡한 쪽 통과 → 망가진 쪽 실패를 짝으로 본다. 한쪽만 보면 "검사 0개"도 실패라 가짜 증거가 된다.
     expect(proof).toMatch(/expect_result pass "\$GOOD"[^\n]*\n\s*expect_result fail "\$BAD"/);
