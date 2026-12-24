@@ -115,7 +115,7 @@ h1,.lead,.note,.scene,.brand,.wait{position:relative;z-index:3}
 'use strict';
 var view=document.getElementById('view'),busy=false,timer=0,last=null,turn=0,leftText=null,typed='';
 var road=null; // 달리는 길 그림. 손님 정보와 상관없는 꾸밈이다
-var closeAt=0,okAt=0,scrolled=0,moved=0,soon=false,STALE=600000,KEEP=30*86400000;
+var closeAt=0,okAt=0,wonAt=0,scrolled=0,moved=0,soon=false,STALE=600000,KEEP=30*86400000;
 // 본인 휴대폰 번호. 한 번 맞으면 이 폰에 이름과 함께 적어 두고, 같은 기사님 링크에서만 저절로 채운다(다른 분의 링크에는 채우지 않는다). 30일 동안 안 쓰면 지운다.
 function myPhone(name,value){
   try{
@@ -246,11 +246,14 @@ function phoneBox(name){
 function live(){return !!last&&(last.state==='open'||last.state==='accepted'||last.state==='covered');}
 // 손님 정보를 언제까지 보일지는 통신이 끊겨도 이 화면이 지킨다: 열람 기한이 지나면 닫고, 10분 넘게 서버에 확인하지 못하면 가린다.
 function guard(){
+  // 수락한 뒤 10분 동안 한 번도 다시 확인하지 못했으면 확정됐다고 말하지 않는다 — 그 사이 배차가 바뀌었을 수 있다
+  if(last&&last.state==='covered'&&last.just&&Date.now()-wonAt>=STALE){moved++;render({state:'covered',driverName:last.driverName});}
   if(!last||last.state!=='accepted')return;
   if(Date.now()>=closeAt){turn++;render({state:'ended'});} // 기다리던 답이 뒤늦게 와도 다시 보이지 않는다
   else if(Date.now()-okAt>=STALE)cover();
 }
-function cover(){if(last&&last.state==='accepted'){scrolled=window.scrollY;render({state:'covered',driverName:last.driverName});}}
+// moved++ = 가리기 전(10분이 지나기 전)에 물은 답은 늦게 와도 보이지 않고 다시 묻는다
+function cover(){if(last&&last.state==='accepted'){moved++;scrolled=window.scrollY;render({state:'covered',driverName:last.driverName});}}
 function again(){
   clearTimeout(timer);guard();if(!live())return;
   var wait=last.state==='open'?Math.min(last.msLeft+500,60000):soon?5000:60000;soon=false;
@@ -328,13 +331,16 @@ function send(what,quiet){
     body:JSON.stringify({action:what,token:token,device:device(),seen:last&&last.seen||'',phone:what==='accept'||what==='reject'?typed:''})})
   .then(function(res){return res.json();})
   .then(function(body){
+    guard(); // 10분을 새 답으로 고쳐 세기 전에 먼저 본다 — 1초마다 도는 확인 사이에 온 답도 가린 뒤에 온 답으로 다룬다
     if(mine!==turn)return; // 그 사이 다른 단추를 눌렀거나 다른 링크를 열었다
     if(!body.ok)throw new Error('failed');
-    var r=body.data,press=what==='accept'||what==='reject',just=what==='accept'&&r.state==='accepted';busy=false;
+    var r=body.data,press=what==='accept'||what==='reject',just=what==='accept'&&r.state==='accepted';busy=false;if(just)wonAt=asked;
     if(press&&(r.state==='accepted'||r.state==='rejected'))myPhone(last&&last.driverName||r.driverName,typed);
     // 손님 정보(details)는 guest 로 물은 답에만 있다. 답은 물어본 뒤의 일을 모르므로, 묻고 나서 화면을 덮었다 열었거나 5초 넘게 걸린 답은 버리고 다시 묻는다.
     // 보던 화면은 느린 확인만으로 가리지 않는다(운행 중에 주소가 사라지지 않게).
-    if(r.state==='accepted'&&(!r.details||stay!==moved||document.hidden||Date.now()-asked>(shown?20000:5000))){
+    // due = 마지막으로 확인된 때에서 10분. 그 앞에 물은 답이 그 뒤에 오면, 이미 가려진 화면에서도 버리고 다시 묻는다.
+    var due=Math.max(okAt,wonAt)+STALE;
+    if(r.state==='accepted'&&(!r.details||stay!==moved||document.hidden||Date.now()-asked>(shown?20000:5000)||asked<due&&Date.now()>=due)){
       if(shown)cover();else if(!quiet||!last||last.state!=='covered'){render({state:'covered',just:just||!!last&&last.just,driverName:r.driverName});if(just)view.firstChild.focus();}
       if(document.hidden)again();else ask();
       return;
