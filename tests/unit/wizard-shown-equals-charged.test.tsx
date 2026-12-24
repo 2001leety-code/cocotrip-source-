@@ -53,30 +53,30 @@ describe('바로 결제되는 여정은 화면 값과 결제 값이 같다', () 
   }
 });
 
-describe('주소로 적은 속초 당일 투어 (2026-12-24 실제 사이트에서 본 여정)', () => {
-  const sokcho = trip({ destinationCustom: '강원특별자치도 속초시 중앙로147번길 12', destinationCustomMatched: 'SOKCHO', destName: '속초관광수산시장', destLat: 38.2049, destLng: 128.5905 });
+describe('카드가 없는 곳을 주소로 적은 당일 투어 — 안동 (2026-12-24 에는 속초로 봤다. 속초는 이제 카드 값: typed-far-tour-price-20261224)', () => {
+  const andong = trip({ destinationCustom: '경상북도 안동시 풍천면 하회종가길 2-1', destinationCustomMatched: 'ANDONG', destName: '하회마을', destLat: 36.5389, destLng: 128.518 });
 
   it('화면 값 = 결제 값 = 서버가 다시 센 값, 세 차종 모두', () => {
     for (const vehicle of VEHICLES) {
-      const state = { ...sokcho, vehicle };
+      const state = { ...andong, vehicle };
       const { shown, charged } = pair(state);
       expect(charged.productType).toBe('tour_hourly');
       expect(shown).toBe(charged.priceKRW);
-      expect(shown).toBe(resolveTourCheckoutKrw(SPEC, { originKey: 'SEL_METRO', destKey: 'SOKCHO', vehicle }, true));
+      expect(shown).toBe(resolveTourCheckoutKrw(SPEC, { originKey: 'SEL_METRO', destKey: 'ANDONG', vehicle }, true));
     }
   });
 
   it('6단계: 9인승도 결제 값과 같은 영수증 총액이 보인다', () => {
-    const { charged } = pair(sokcho);
-    render(<Step6Quote quote={calculateQuote(sokcho)} state={sokcho} language="ko" />);
+    const { charged } = pair(andong);
+    render(<Step6Quote quote={calculateQuote(andong)} state={andong} language="ko" />);
     expect(screen.getByText('견적 영수증')).toBeTruthy();
     expect(screen.getByText(`₩${charged.priceKRW!.toLocaleString('ko-KR')}`)).toBeTruthy();
   });
 
   it('6단계: 직접 넣은 출발지는 견적 금액 그대로 결제되므로 시간제 영수증 대신 그 견적이 보인다', () => {
-    const state = { ...sokcho, origin: 'CUSTOM', vehicle: 'staria' } as WizardState;
+    const state = { ...andong, origin: 'CUSTOM', vehicle: 'staria' } as WizardState;
     expect(resolveProductType(state).payable).toBe(false);
-    const quote = { ...calculateQuote(sokcho)!, vehicleChargeKRW: 503_000, subtotalKRW: 503_000, distanceKm: 210 };
+    const quote = { ...calculateQuote(andong)!, vehicleChargeKRW: 503_000, subtotalKRW: 503_000, distanceKm: 210 };
     render(<Step6Quote quote={quote} state={state} language="ko" />);
     expect(screen.queryByText('견적 영수증')).toBeNull();
     expect(screen.getAllByText('₩503,000').length).toBeGreaterThan(0);
@@ -85,7 +85,7 @@ describe('주소로 적은 속초 당일 투어 (2026-12-24 실제 사이트에�
   it('6단계: 직접 넣은 출발지의 거리 견적은 영수증 항목을 더하면 총액이다 (세 차종, 7인승 좌석 값 포함)', () => {
     const won = (text: string | null | undefined) => Number((text || '').replace(/[^\d]/g, ''));
     for (const vehicle of VEHICLES) {
-      const state = { ...sokcho, vehicle, origin: 'CUSTOM', originCustom: '경기도 남양주시 테스트로 1', originLat: 37.636, originLng: 127.2165 } as WizardState;
+      const state = { ...andong, vehicle, origin: 'CUSTOM', originCustom: '경기도 남양주시 테스트로 1', originLat: 37.636, originLng: 127.2165 } as WizardState;
       const quote = renderHook(() => useQuoteCalculator(state)).result.current.quote!;
       expect(quote.receipt?.isPackage, vehicle).toBe(false);
       const { container, unmount } = render(<Step6Quote quote={quote} state={state} language="ko" />);
@@ -98,7 +98,7 @@ describe('주소로 적은 속초 당일 투어 (2026-12-24 실제 사이트에�
   });
 
   it('여러 날: 주소로 찾은 도시도 화면과 결제가 같은 거리로 센다', () => {
-    const state = { ...sokcho, service: 'multi_day', destinationCustom: '이름만으로는 도시를 알 수 없는 주소', endDate: '2027-01-17' } as WizardState;
+    const state = { ...andong, service: 'multi_day', destinationCustom: '이름만으로는 도시를 알 수 없는 주소', endDate: '2027-01-17' } as WizardState;
     const { shown, charged } = pair(state);
     expect(charged.payable).toBe(true);
     expect(shown).toBe(charged.priceKRW);
@@ -106,8 +106,8 @@ describe('주소로 적은 속초 당일 투어 (2026-12-24 실제 사이트에�
 
   it('시간제 결제가 꺼져 있으면 전처럼 견적 금액을 보여 주고 그대로 받는다', () => {
     vi.stubEnv('VITE_FEATURE_TOUR_HOURLY', 'false');
-    const { shown, charged } = pair(sokcho);
+    const { shown, charged } = pair(andong);
     expect(charged.payable).toBe(false);
-    expect(shown).toBe(470_000);
+    expect(shown).toBe(590_000); // 270km 왕복 공식
   });
 });

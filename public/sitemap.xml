@@ -48,6 +48,10 @@
   <url><loc>https://cocotripkr.com/tours/nami-island-chuncheon</loc></url>
   <url><loc>https://cocotripkr.com/tours/gyeongju-day-tour</loc><lastmod>2026-10-05</lastmod></url>
   <url><loc>https://cocotripkr.com/tours/busan-day-tour</loc><lastmod>2026-08-29</lastmod></url>
+  <url><loc>https://cocotripkr.com/tours/seoraksan-sokcho-day-tour</loc></url>
+  <url><loc>https://cocotripkr.com/tours/gyeongju-day-tour-from-busan</loc></url>
+  <url><loc>https://cocotripkr.com/tours/suwon-folk-village-day-tour</loc></url>
+  <url><loc>https://cocotripkr.com/tours/winter-snow-starlight-garden-tour</loc></url>
 
   <!-- 지역 (src/sections/Regions.tsx) -->
   <url><loc>https://cocotripkr.com/region/seoul</loc></url>

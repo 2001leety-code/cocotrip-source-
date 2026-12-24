@@ -7,17 +7,23 @@
 // Firestore 는 "차단 추가"만 가능했고 이 mock 이 최종 거부권을 가져 운영자가 열 수 없었음.
 // 날짜별 만석/휴무는 운영자가 admin(AdminTourAvailability)에서 Firestore 로 지정한다.
 
+import pricingSpec from './pricing_spec.json';
 import { getTourProductType } from './tours';
 import { isClosedDay } from '../../api/_shared/closed-days.js';
 
 export type AvailabilityCheck = {
   available: boolean;
-  reason?: 'past' | 'fully_booked' | 'blackout' | 'closed';
+  reason?: 'past' | 'fully_booked' | 'blackout' | 'closed' | 'season_ended';
 };
 
 const SCHEDULED_BLACKOUTS: Record<string, string[]> = {
   // 예시: 설/추석 등 정비일. 운영 정책에 맞춰 갱신.
   // 'tour-seoul-city': ['2026-09-30', '2026-10-01', '2026-10-02'],
+};
+
+// 계절 코스의 마지막 날 — 서버(api/_shared/course-season.js)와 같은 칸을 읽는다.
+const COURSE_LAST_DATE: Record<string, string> = {
+  'tour-winter-snow': pricingSpec.course_tour_prices['winter-snow'].last_date,
 };
 
 /**
@@ -45,7 +51,12 @@ export function checkAvailability(tourId: string, dateISO: string): Availability
     return { available: false, reason: 'blackout' };
   }
 
-  // 3. 핵심 코스가 쉬는 날 — 서버(createPaypalOrder·modifyBooking)와 같은 표
+  // 3. 계절 코스가 끝난 뒤
+  if (COURSE_LAST_DATE[tourId] && dateISO > COURSE_LAST_DATE[tourId]) {
+    return { available: false, reason: 'season_ended' };
+  }
+
+  // 4. 핵심 코스가 쉬는 날 — 서버(createPaypalOrder·modifyBooking)와 같은 표
   if (isClosedDay(getTourProductType(tourId), dateISO)) {
     return { available: false, reason: 'closed' };
   }
@@ -77,5 +88,11 @@ export const REASON_LABELS: Record<NonNullable<AvailabilityCheck['reason']>, Rec
     en: 'The main stops of this tour are closed on this date. Please pick another date.',
     ja: 'この日はツアーの主な見学場所が休みです。他の日付をお選びください。',
     zh: '当天该行程的主要景点休息，请选择其他日期。',
+  },
+  season_ended: {
+    ko: '이 투어는 이 날짜에 운행하지 않습니다. 운행 기간이 끝난 뒤입니다. 더 이른 날짜를 선택하세요.',
+    en: 'This seasonal tour has ended by this date. Please pick an earlier date.',
+    ja: 'この日は季節限定ツアーの運行期間が終わっています。もっと早い日付をお選びください。',
+    zh: '该季节性行程在此日期前已结束，请选择更早的日期。',
   },
 };

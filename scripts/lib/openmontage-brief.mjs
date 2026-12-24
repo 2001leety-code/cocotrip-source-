@@ -270,7 +270,7 @@ export function filterClaimText(text) {
  *   예) /Type1_대릉원(천마총)_한국관광공사, 엠엠피 김진규_651iea(1).jpg
  * 제목은 첫 `_` 까지(lazy), 크레딧은 마지막 `_{id}` 직전까지(greedy) — 크레딧 안의 쉼표·공백 허용.
  */
-const KOGL_FILE_RE = /^Type([1-4])_(.+?)_(.+)_([A-Za-z0-9]{6})(?:\(\d+\))?\.([A-Za-z0-9]+)$/u;
+const KOGL_FILE_RE = /^Type([1-4])_(.+?)_(.+)_([A-Za-z0-9]{6}|\d{7})(?:\(\d+\))?\.([A-Za-z0-9]+)$/u; // 6자리 = 콘텐츠랩, 숫자 7자리 = 관광사진 API
 /** `{6자리 id}_{제목}[(n)].{ext}` — KTO 원본을 재인코딩한 것으로 보이나 크레딧이 파일명에 없음. */
 const KTO_ID_PREFIX_RE = /^([A-Za-z0-9]{6})_(.+?)(?:\(\d+\))?\.([A-Za-z0-9]+)$/u;
 

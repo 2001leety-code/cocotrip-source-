@@ -59,6 +59,10 @@ export const INDEXABLE_ROUTES: readonly string[] = [
   '/tours/nami-island-chuncheon',
   '/tours/gyeongju-day-tour',
   '/tours/busan-day-tour',
+  '/tours/seoraksan-sokcho-day-tour',
+  '/tours/gyeongju-day-tour-from-busan',
+  '/tours/suwon-folk-village-day-tour',
+  '/tours/winter-snow-starlight-garden-tour',
   // 지역 (src/sections/Regions.tsx 의 id)
   '/region/seoul',
   '/region/chuncheon',

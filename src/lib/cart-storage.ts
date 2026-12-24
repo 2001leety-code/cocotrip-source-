@@ -58,6 +58,7 @@ export function charterRideDetailsChanged(
   const la = (a.airport && a.airport.luggage) || {};
   const lb = (b.airport && b.airport.luggage) || {};
   return a.pickupLocation !== b.pickupLocation
+    || a.stopCount !== b.stopCount // 들르는 곳 수가 없던 옛 줄은 다시 담으면 새 줄로 바뀐다 — 안 바뀌면 결제가 계속 거절된다
     || (a.airport && a.airport.terminal) !== (b.airport && b.airport.terminal)
     || la.small !== lb.small || la.medium !== lb.medium || la.large !== lb.large;
 }

@@ -474,6 +474,8 @@ function PaymentPanel({
           // FEATURE_CHARTER_WAYPOINTS: 경유지 좌표 → 백엔드가 동일 좌표로 TMAP km 재조회해 청구(P311).
           //   null(무경유/플래그OFF)이면 미전달 → 기존 matrix 경로.
           routeCoords={routeCoords ?? undefined}
+          // 들르는 곳 수(없으면 0) — 서버가 이 수 없이 온 옛 화면의 여러 날 주문을 거절한다.
+          stopCount={stops.length}
           memo={bookingMemo}
           airport={airportDetails}
           itineraryData={{ wizard: state, airport: state.airport ?? null }}
