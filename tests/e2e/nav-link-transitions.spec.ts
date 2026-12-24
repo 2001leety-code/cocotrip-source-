@@ -74,7 +74,8 @@ test.describe('SPA Link navigation', () => {
     await expect(page.getByTestId('tours-editorial-shell')).toBeVisible({ timeout: 10000 });
     // 데스크톱 전용 추천 카드가 DOM 앞쪽에 있지만 모바일에서는 숨겨진다.
     // 실제 사용자가 누를 수 있는 첫 카드만 골라 세 뷰포트에서 같은 계약을 검사한다.
-    const detail = page.locator('a[href^="/tours/"]:visible').first();
+    // 목록 맨 위의 올인원 패스는 투어 상세가 아니라 자기 화면이라 아래에서 따로 검사한다.
+    const detail = page.locator('a[href^="/tours/"]:visible:not([href="/tours/all-in-one-pass"])').first();
     await detail.waitFor({ timeout: 10000 });
     const href = await detail.getAttribute('href');
     await detail.click();
@@ -83,6 +84,17 @@ test.describe('SPA Link navigation', () => {
     await expect(page.getByTestId('tour-detail-heading')).toBeVisible({ timeout: 8000 });
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 8000 });
     // 목록 셸이 언마운트돼야 전환이 실제로 일어난 것(URL 만 바뀐 게 아니다).
+    await expect(page.getByTestId('tours-editorial-shell')).toHaveCount(0, { timeout: 8000 });
+  });
+
+  test('/tours → all-in-one pass via entry Link', async ({ page }) => {
+    await page.goto('/tours');
+    await expect(page.getByTestId('tours-editorial-shell')).toBeVisible({ timeout: 10000 });
+    await page.getByTestId('all-in-one-pass-entry').click();
+    await expect(page).toHaveURL(/\/tours\/all-in-one-pass$/);
+    await expect(page.getByTestId('all-in-one-pass')).toBeVisible({ timeout: 8000 });
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 8000 });
+    await expect(page.getByTestId('pass-total')).toBeVisible({ timeout: 8000 });
     await expect(page.getByTestId('tours-editorial-shell')).toHaveCount(0, { timeout: 8000 });
   });
 

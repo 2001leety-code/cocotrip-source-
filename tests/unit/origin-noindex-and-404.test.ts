@@ -129,9 +129,9 @@ describe('SPA 깊은 링크 — 앱에 있는 라우트는 전부 index.html', (
   }
 
   it('색인 허용 경로 전부 index.html (프리렌더·sitemap 유지)', () => {
-    // 기본 29(2026-12-23 새 코스 4개) + 가이드(/guide + 글 수, 2026-08-01 blogspot 이식). 글 목록에서 파생 —
+    // 기본 30(올인원 패스와 2026-12-23 새 코스 4개) + 가이드(/guide + 글 수, 2026-08-01 blogspot 이식). 글 목록에서 파생 —
     // 새 글 동기화 때 이 숫자를 손으로 고치는 함정 방지.
-    expect(INDEXABLE_ROUTES.length).toBe(29 + 1 + guidesIndex.length);
+    expect(INDEXABLE_ROUTES.length).toBe(30 + 1 + guidesIndex.length);
     for (const route of INDEXABLE_ROUTES) {
       expect(firstMatchingRewrite(route).destination, `${route}`).toBe('/index.html');
     }
