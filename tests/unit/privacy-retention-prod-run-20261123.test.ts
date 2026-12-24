@@ -4,7 +4,7 @@
  * - 일정 기록(Leads) 줄이 저장되지 않음: google-auth-library 10 의 JWT 는 옵션 객체만 받는다.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { google } from 'googleapis';
+import { google } from '../../api/_shared/google-sheets-client.js';
 import { readRetentionSheetRows, writeRetentionSheetCells } from '../../api/_google-sheets.js';
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
