@@ -125,15 +125,16 @@ function makeDb(seed: Record<string, Record<string, Data>> = {}, { failOn = '', 
   const stamp = (snap: any) => JSON.stringify(snap.docs ? snap.docs.map((d: any) => [d.id, d.updateTime.v]) : [snap.exists, snap.updateTime.v]);
   const runTransaction = async (fn: (tx: any) => Promise<unknown>) => {
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      const reads: [any, string][] = []; const updates: [any, unknown[]][] = [];
+      const reads: [any, string][] = []; const updates: (() => Promise<void>)[] = [];
       const result = await fn({
         async get(target: any) { if (updates.length) throw new Error('read after write'); const snap = await target.get(); reads.push([target, stamp(snap)]); return snap; },
-        update(target: any, ...args: unknown[]) { updates.push([target, args]); },
+        update(target: any, ...args: unknown[]) { updates.push(() => target.update(...args)); },
+        delete(target: any) { updates.push(() => target.delete()); },
       });
       let same = true;
       for (const [target, before] of reads) if (stamp(await target.get()) !== before) same = false;
       if (!same) continue;
-      for (const [target, args] of updates) await target.update(...args);
+      for (const write of updates) await write();
       return result;
     }
     throw Object.assign(new Error('contention'), { code: 10 });
@@ -1715,10 +1716,43 @@ describe('배차 메모 (2026-12-24) — 스위치가 하나 더 있다', () => 
       expect(result.timedOut).toBe(false);
     });
 
+  it.each([['메모가 있는', old({ pickupLocation: 'Old Hotel' })], ['메모가 없는', { status: 'CONFIRMED', tourDate: '2026-10-01', tourEndDate: '2026-10-03', pickupLocation: 'Old Hotel' }]])(
+    '정리하는 사이 날짜를 뒤로 옮긴 %s 예약은 새 픽업 장소도 배차 기록도 지우지 않는다', async (_name, booking) => {
+      const fake = makeDb({ bookings: { a: booking as Data }, dispatch_messages: { d1: { orderID: 'a', text: 'x' } } });
+      const db = during(fake, 'dispatch_messages', () => Object.assign(fake.col('bookings').get('a')!, { tourDate: '2026-12-30', tourEndDate: '2026-12-30', pickupLocation: 'New Hotel', dispatchMemo: '새 메모' }));
+      const result = await run(fake, { ...ON }, { db });
+      expect(result.counts.bookings).toEqual({ due: 1, heldChanged: 1 });
+      expect(fake.col('bookings').get('a')).toMatchObject({ pickupLocation: 'New Hotel', dispatchMemo: '새 메모' });
+      expect(fake.col('bookings').get('a')).not.toHaveProperty('privacyRetention');
+      expect(fake.col('dispatch_messages').size).toBe(1);
+      expect(result.ok).toBe(true);
+    });
+
+  it('메모 정리가 멈춘 사이 메모를 다시 보다가 날짜가 옮겨지면, 메모·픽업 장소·배차 기록을 모두 남긴다', async () => {
+    const fake = makeDb({ bookings: { a: old({ pickupLocation: 'Old Hotel' }) }, dispatch_messages: { d1: { orderID: 'a', text: 'x' } } });
+    let t = 0; let seen = 0;
+    const db = { ...fake.db, collection: (name: string) => {
+      const c = fake.db.collection(name);
+      if (name !== 'cs_tickets') return c;
+      return { ...c, where: (...args: [string, string, unknown]) => { const q = c.where(...args); return { ...q, get: async () => {
+        seen += 1;
+        if (seen === 1) t += 5_000; // 첫 번째: 느려서 메모 정리가 멈춘다
+        if (seen === 2) Object.assign(fake.col('bookings').get('a')!, { tourDate: '2026-12-30', tourEndDate: '2026-12-30', pickupLocation: 'New Hotel' }); // 예약 정리 앞에서 다시 볼 때
+        return q.get();
+      } }; } };
+    } };
+    const result = await run(fake, ON, { db, clock: () => t });
+    expect(result.counts[T]).toEqual({ due: 1, heldChanged: 1 });
+    expect(result.counts.bookings).toEqual({ due: 1, heldChanged: 1 });
+    expect(fake.col('bookings').get('a')).toMatchObject({ pickupLocation: 'New Hotel', dispatchMemo: MEMO });
+    expect(fake.col('dispatch_messages').size).toBe(1);
+  });
+
   it('메모 쪽 오류가 나도 예약의 다른 칸은 그대로 비운다', async () => {
     const fake = makeDb({ bookings: { a: old({ pickupLocation: 'Test Hotel' }) } }, { failOn: 'cs_tickets' });
     const result = await run(fake, ON);
     expect(result.counts.bookings).toEqual({ due: 1, applied: 1 });
+    expect(result.counts[T]).toEqual({ docError: 1 }); // 한 번만
     expect(memos(fake)).toEqual(['a']);
     expect(result.ok).toBe(false);
   });

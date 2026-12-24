@@ -104,9 +104,9 @@ const cutoffDate = (run, period) => new Date(cutoffMs(run, period));
 const cutoffYmd = (run, period) => R.kstYmd(cutoffMs(run, period));
 const marker = run => ({ version: R.RETENTION_VERSION, scrubbedAtMs: run.nowMs });
 
+const scrubArgs = (run, paths) => [...paths.flatMap(path => [new FieldPath(...path), FieldValue.delete()]), 'privacyRetention', marker(run)];
 async function scrubPaths(run, target, ref, paths) {
-  const args = paths.flatMap(path => [new FieldPath(...path), FieldValue.delete()]);
-  await ref.update(...args, 'privacyRetention', marker(run));
+  await ref.update(...scrubArgs(run, paths));
   run.tally(target, 'applied');
 }
 
@@ -234,13 +234,25 @@ async function sweepBookings(run) {
     if (!R.bookingSettled(d.status)) return run.tally(T, 'heldStatus');
     const state = R.bookingRetentionState(await bookingEndYmd(run, doc.id, d), d, run.nowMs);
     if (state !== 'due') return run.tally(T, state);
-    const dispatches = (await run.db.collection('dispatch_messages').where('orderID', '==', doc.id).get()).docs;
-    if (!paths.length && !dispatches.length) return run.tally(T, 'alreadyClean');
+    const texts = run.db.collection('dispatch_messages').where('orderID', '==', doc.id);
+    if (!paths.length && !(await texts.get()).docs.length) return run.tally(T, 'alreadyClean');
     if (run.mode === 'delete') await memoBeforeScrub(run, doc, d);
     if (!run.claim(T)) return;
-    // 배차 기록 먼저 — 예약에 표시(privacyRetention)가 붙은 뒤엔 배차 기록을 다시 찾지 않는다.
-    for (const dispatch of dispatches) { await dispatch.ref.delete(); run.tally('dispatch_messages', 'applied'); }
-    await scrubPaths(run, T, doc.ref, paths);
+    // 지우기 직전에 다시 읽어 판단한다: 그 사이 운영자가 날짜를 뒤로 옮겼으면 새 픽업 장소도 배차 기록도 건드리지 않는다.
+    // 배차 기록과 예약은 한 번에 — 예약에 표시(privacyRetention)가 붙은 뒤엔 배차 기록을 다시 찾지 않는다.
+    const deleted = await run.db.runTransaction(async tx => {
+      const read = target => tx.get(target);
+      const fresh = (await tx.get(doc.ref)).data();
+      if (!fresh || !R.bookingSettled(fresh.status)) return null;
+      if (R.bookingRetentionState(await bookingEndYmd(run, doc.id, fresh, read), fresh, run.nowMs) !== 'due') return null;
+      const dispatches = (await tx.get(texts)).docs;
+      for (const dispatch of dispatches) tx.delete(dispatch.ref);
+      tx.update(doc.ref, ...scrubArgs(run, topLevelPaths(fresh, R.bookingTripKeys(fresh))));
+      return dispatches.length;
+    });
+    if (deleted === null) { run.writes -= 1; return run.tally(T, 'heldChanged'); } // 안 지웠으니 하루 상한에서 뺀다
+    if (deleted) run.tally('dispatch_messages', 'applied', deleted);
+    run.tally(T, 'applied');
   });
 }
 
@@ -291,12 +303,13 @@ async function sweepMemo(run, doc, d) {
   const T = DISPATCH_MEMO_TARGET;
   const key = R.DISPATCH_MEMO_KEY;
   if (!d[key] || run.memoDone.has(doc.id)) return;
-  const done = outcome => { run.memoDone.add(doc.id); run.tally(T, outcome); };
+  const done = outcome => run.tally(T, outcome);
+  run.memoDone.add(doc.id); // 오류가 나도 이번 실행에서는 다시 보지 않는다(오류를 두 번 세지 않게)
   if (doc.updateTime.toMillis() > run.nowMs - MEMO_QUIET_MS) return done('heldChanged');
   const hold = await memoHold(run, doc.id, d, plainRead);
   if (hold) return done(hold);
   if (!run.eraseMemo) return done('dueCountOnly');
-  if (!run.claim(T)) return;
+  if (!run.claim(T)) { run.memoDone.delete(doc.id); return; }
   const outcome = await run.db.runTransaction(async tx => {
     const fresh = await tx.get(doc.ref);
     if (!fresh.exists || !fresh.updateTime.isEqual(doc.updateTime)) return 'heldChanged';
@@ -311,10 +324,14 @@ async function sweepMemo(run, doc, d) {
 /** 예약 정리가 이 예약을 고치기 전에, 아직 못 본 메모를 먼저 본다. 메모 쪽 오류로 예약 정리가 막히지는 않는다. */
 async function memoBeforeScrub(run, doc, d) {
   const T = DISPATCH_MEMO_TARGET;
+  if (!d[R.DISPATCH_MEMO_KEY] || run.memoDone.has(doc.id)) return;
   const before = countsOf(run, T);
   try { await sweepMemo(run, doc, d); } catch (error) { return docFailed(run, T, error); }
   // 상한·시간에 걸려 못 끝냈으면 센 것을 되돌린다 — 예약 정리도 곧 같은 이유로 멈추고, 다시 볼 때 센다.
-  if (d[R.DISPATCH_MEMO_KEY] && !run.memoDone.has(doc.id)) dropCounts(run, T, addedCounts(before, countsOf(run, T)));
+  if (!run.memoDone.has(doc.id)) return dropCounts(run, T, addedCounts(before, countsOf(run, T)));
+  // 메모 정리가 이 예약을 보다 멈췄던 것이면 그때 센 것(due·deferred)은 뺀다 — 방금 다시 셌다.
+  const { redo } = run.resume[T] || {};
+  if (redo?.[doc.id]) { dropCounts(run, T, redo[doc.id]); delete redo[doc.id]; }
 }
 
 async function sweepPendingBookings(run) {
