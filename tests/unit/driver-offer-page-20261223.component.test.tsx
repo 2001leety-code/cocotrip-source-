@@ -119,6 +119,51 @@ it('10분 넘게 확인하지 못하면 손님 정보를 가리고, 연결되면
   expect(view().textContent).toContain('가짜호텔 1층');
 });
 
+it('10분이 지나 가린 뒤에 온, 가리기 전에 물은 답은 보이지 않고 다시 묻는다', async () => {
+  await open(ACCEPTED);
+  await vi.advanceTimersByTimeAsync(9 * 60_000 + 50_000); // 통신이 끊긴 채 가리기 직전까지
+  const online = globalThis.fetch;
+  let late: (() => void) | undefined;
+  let asked = 0;
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: { body: string }) => {
+    asked += 1;
+    if (asked === 1) { await new Promise<void>((done) => { late = done; }); return { json: async () => ({ ok: true, data: structuredClone(ACCEPTED) }) }; }
+    return online(url, init as never);
+  }));
+  window.dispatchEvent(new Event('online')); // 가리기 직전에 물은 것
+  await vi.advanceTimersByTimeAsync(12_000);
+  expect(document.body.textContent).not.toContain('가짜호텔');
+  answers = [{ state: 'reassigned' }]; // 그 사이 다른 기사님께 넘어갔다
+  const seen: string[] = [];
+  const watch = new MutationObserver(() => { seen.push(document.body.textContent || ''); });
+  watch.observe(document.body, { childList: true, subtree: true });
+  late!();
+  await settle();
+  watch.disconnect();
+  expect(seen.join()).not.toContain('가짜호텔');
+  expect(view().textContent).toContain('배차가 바뀌었어요');
+});
+
+it('수락한 뒤 10분 동안 다시 확인하지 못하면 확정됐다고 말하지 않는다', async () => {
+  await open(OPEN, { state: 'accepted', driverName: '김가짜' });
+  type('01000001111');
+  const online = globalThis.fetch;
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: { body: string }) => {
+    if (JSON.parse(init.body).action === 'guest') throw new Error('offline');
+    return online(url, init as never);
+  }));
+  await press('수락하기');
+  await vi.advanceTimersByTimeAsync(9 * 60_000);
+  expect(view().textContent).toContain('배차가 확정됐어요');
+  await vi.advanceTimersByTimeAsync(61_000);
+  expect(view().textContent).toContain('배차를 확인하고 있어요');
+  expect(view().textContent).not.toContain('확정됐어요');
+  vi.stubGlobal('fetch', online);
+  answers = [ACCEPTED];
+  await press('다시 확인하기');
+  expect(view().textContent).toContain('가짜호텔 1층');
+});
+
 it('서버의 답을 기다리는 동안에도 제때 가린다', async () => {
   await open(ACCEPTED);
   await vi.advanceTimersByTimeAsync(9 * 60_000 - 5_000);
