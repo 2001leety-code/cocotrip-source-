@@ -171,6 +171,56 @@ describe('closed day (closed-days.js, 2026-12-23)', () => {
   });
 });
 
+describe('day closed on the operator calendar (day-blocks.js, 2026-12-23)', () => {
+  const charter = () => ({ [PATH]: member({ productType: 'charter_hourly' }), [SNAP]: { slotBooking: null, amountUSD: '200.00' } });
+  const PATHS: Array<[string, () => Record<string, any>]> = [['charter', charter], ['tour', () => tourDocs(member())]];
+  const BLOCK = 'calendar_blocks/b1';
+
+  it.each(PATHS)('%s: already closed → 409, nothing written; one car closed → allowed', async (_label, docs) => {
+    db = createFakeFirestore({ ...docs(), [BLOCK]: { date: TO, vehicle: '' } });
+    const before = JSON.stringify(db.__dump());
+    const r = await call(memberChange(), BEARER);
+    expect([r.statusCode, r.json.code]).toEqual([409, 'DATE_UNAVAILABLE']);
+    expect(JSON.stringify(db.__dump())).toBe(before);
+    db = createFakeFirestore({ ...docs(), [BLOCK]: { date: TO, vehicle: 'staria' } });
+    expect((await call(memberChange(), BEARER)).statusCode).toBe(200);
+  });
+
+  it.each(PATHS)('%s: closed after the first check, before the save → 409, booking and seats untouched, no mail', async (_label, docs) => {
+    db = createFakeFirestore(docs());
+    const before = db.__dump();
+    const run = db.runTransaction.bind(db);
+    db.runTransaction = async (fn: any, opts: any) => { db.__set(BLOCK, { date: TO, vehicle: '' }); return run(fn, opts); };
+    const r = await call(memberChange(), BEARER);
+    expect([r.statusCode, r.json.code]).toEqual([409, 'DATE_UNAVAILABLE']);
+    const after = db.__dump();
+    delete after[BLOCK];
+    expect(after).toEqual(before);
+    expect(mailSpy).not.toHaveBeenCalled();
+  });
+
+  it('several days: a closed day in the middle or at the end of the moved trip → 409, the day after it → allowed', async () => {
+    const trip = (snap: Record<string, any>, blocked: number) => createFakeFirestore({
+      [PATH]: member({ productType: 'charter_multi_day' }), [SNAP]: { slotBooking: null, dateStart: FROM, ...snap },
+      [BLOCK]: { date: kstDatePlusDays(Date.now(), 40 + blocked), vehicle: '' },
+    });
+    for (const snap of [{ durationDays: 3 }, { dateEnd: kstDatePlusDays(Date.now(), 32) }]) {
+      for (const [offset, status] of [[1, 409], [2, 409], [3, 200]] as const) {
+        db = trip(snap, offset);
+        expect((await call(memberChange(), BEARER)).statusCode, `${JSON.stringify(snap)} +${offset}`).toBe(status);
+      }
+    }
+  });
+  it('several days: closed in the middle after the first check, before the save → 409, booking untouched', async () => {
+    db = createFakeFirestore({ [PATH]: member({ productType: 'charter_multi_day' }), [SNAP]: { slotBooking: null, dateStart: FROM, durationDays: 3 } });
+    const run = db.runTransaction.bind(db);
+    db.runTransaction = async (fn: any, opts: any) => { db.__set(BLOCK, { date: kstDatePlusDays(Date.now(), 41), vehicle: '' }); return run(fn, opts); };
+    const r = await call(memberChange(), BEARER);
+    expect([r.statusCode, r.json.code]).toEqual([409, 'DATE_UNAVAILABLE']);
+    expect(db.__dump()[PATH].tourDate).toBe(FROM);
+  });
+});
+
 it('the date was already changed on another device: the old screen does not overwrite it', async () => {
   db = createFakeFirestore(tourDocs(member()));
   const before = JSON.stringify(db.__dump());
@@ -772,6 +822,27 @@ describe('date change — charter (slotBooking: null)', () => {
     expect(db.__get(PATH)!.tourDate).toBe(TO);
     expect(db.__get(SNAP)).toEqual({ slotBooking: null, amountUSD: '200.00' });
     expect(Object.keys(db.__dump()).filter((p) => p.startsWith('tour_availability/'))).toEqual([]);
+  });
+
+  it('여러 날 여행은 통째로 옮긴다: 마지막 날도 같은 만큼. 칸이 없으면 그대로, 첫날과 어긋난 옛 날이면 비운다(되살아나지 않게)', async () => {
+    const day = (n: number) => kstDatePlusDays(Date.now(), n);
+    for (const [end, moved] of [[day(32), day(42)], [FROM, TO], [undefined, undefined], ['', ''], [day(29), '']]) {
+      for (const docs of [{ [PATH]: member({ productType: 'charter_multiday' }) }, tourDocs(member())]) { // 차터 길과 좌석을 옮기는 길
+        db = createFakeFirestore(docs);
+        if (end !== undefined) db.__patch(PATH, { tourEndDate: end });
+        expect((await call(memberChange(), BEARER)).statusCode).toBe(200);
+        expect([db.__get(PATH)!.tourDate, db.__get(PATH)!.tourEndDate]).toEqual([TO, moved]);
+      }
+    }
+  });
+
+  it('날짜를 바꾸는 사이 마지막 날이 적히면(기사님 링크를 만듦) → 409, 쓰지 않는다', async () => {
+    db = createFakeFirestore({ [PATH]: member({ productType: 'charter_multiday' }) });
+    const end = kstDatePlusDays(Date.now(), 32);
+    let patched = false;
+    db.__beforeCommit = async () => { if (!patched) { patched = true; db.__patch(PATH, { tourEndDate: end }); } };
+    expect((await call(memberChange(), BEARER)).json.code).toBe('BOOKING_CHANGED');
+    expect(db.__get(PATH)).toMatchObject({ tourDate: FROM, tourEndDate: end });
   });
 
   it('charter without any snapshot is also booking-only', async () => {

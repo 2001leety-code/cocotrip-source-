@@ -11,9 +11,9 @@ const fixture = vi.hoisted(() => ({
 }));
 
 vi.mock('@/hooks/useQuoteCalculator', () => ({
-  useQuoteCalculator: () => ({ quote: null, loading: false, geocodingFailed: false, distanceSource: null }),
+  useQuoteCalculator: () => ({ quote: null, loading: false, distanceSource: null }),
 }));
-vi.mock('@/lib/charterRouteKm', () => ({ useCharterRouteKm: () => ({ routeKm: null, routeCoords: null }) }));
+vi.mock('@/lib/charterRouteKm', async (original) => ({ ...(await original<object>()), useCharterRouteKm: () => ({ routeKm: null, routeCoords: null }) }));
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
 vi.mock('@/hooks/useUserProfile', () => ({ useUserProfile: () => ({ profile: fixture.profile }) }));
 vi.mock('@/hooks/useProfileContactSync', () => ({ useProfileContactSync: vi.fn() }));
@@ -55,10 +55,10 @@ const { clearExpiredWizardSnapshots } = await import('../../src/hooks/useWizardP
 const KEY = 'cocotrip:wizard:charter';
 const saved = () => {
   const raw = localStorage.getItem(KEY);
-  return raw ? (JSON.parse(raw) as { values: { state: WizardState; manualKm: number | null }; step: number }) : null;
+  return raw ? (JSON.parse(raw) as { values: { state: WizardState }; step: number }) : null;
 };
 const store = (state: unknown, step = 1) =>
-  localStorage.setItem(KEY, JSON.stringify({ values: { state, manualKm: null }, step, ts: Date.now() }));
+  localStorage.setItem(KEY, JSON.stringify({ values: { state }, step, ts: Date.now() }));
 const everything = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i)!)).join('\n');
 const wait = () => act(() => { vi.advanceTimersByTime(1000); });
 const open = (props: React.ComponentProps<typeof CharterWizard> = {}) =>
@@ -175,7 +175,7 @@ describe('차터 이어하기 창 — 고른 것이 있을 때만', () => {
     };
     const put = () => {
       localStorage.setItem(KEY, JSON.stringify({ values: { state: old, manualKm: 120 }, step: 5, ts }));
-      localStorage.setItem(`${KEY}_paused`, JSON.stringify({ values: { state: old, manualKm: null }, step: 5, ts }));
+      localStorage.setItem(`${KEY}_paused`, JSON.stringify({ values: { state: old }, step: 5, ts }));
     };
     const props: Array<React.ComponentProps<typeof CharterWizard>> = [{}, { initialState: { service: 'airport_transfer' } }]; // 링크로 열어도 지운다
     for (const p of props) {
@@ -183,7 +183,8 @@ describe('차터 이어하기 창 — 고른 것이 있을 때만', () => {
       open(p); // 아무것도 누르지 않는다
       expect(everything()).not.toMatch(/fixture|36\.1|128\.1/i);
       const kept = JSON.parse(localStorage.getItem(KEY)!);
-      expect(kept).toMatchObject({ ts, step: 3, values: { manualKm: null, stopsRemoved: true, state: { origin: 'ICN', service: 'transfer' } } });
+      expect(kept.values).not.toHaveProperty('manualKm'); // 손님이 적던 거리 칸은 없앴다 — 옛 저장본의 값도 버린다
+      expect(kept).toMatchObject({ ts, step: 3, values: { stopsRemoved: true, state: { origin: 'ICN', service: 'transfer' } } });
       expect(localStorage.getItem(`${KEY}_paused`)).toBeNull();
       cleanup();
     }
@@ -205,7 +206,7 @@ describe('차터 이어하기 창 — 고른 것이 있을 때만', () => {
     const MIN = 60_000;
     const almostExpired = () => {
       const ts = Date.now() - (24 * 60 - 10) * MIN;
-      localStorage.setItem(KEY, JSON.stringify({ values: { state: { ...INITIAL_WIZARD_STATE, origin: 'SEL_METRO', service: 'day_tour' }, manualKm: null }, step: 1, ts }));
+      localStorage.setItem(KEY, JSON.stringify({ values: { state: { ...INITIAL_WIZARD_STATE, origin: 'SEL_METRO', service: 'day_tour' } }, step: 1, ts }));
       return ts;
     };
     const storedTs = () => (JSON.parse(localStorage.getItem(KEY)!) as { ts: number }).ts;
@@ -298,7 +299,7 @@ describe('차터 이어하기 창 — 고른 것이 있을 때만', () => {
     });
 
     it('앞선 시계로 찍힌 저장본은 나이를 알 수 없어 지운다', () => {
-      localStorage.setItem(KEY, JSON.stringify({ values: { state: { ...INITIAL_WIZARD_STATE, origin: 'ICN' }, manualKm: null }, step: 1, ts: Date.now() + 48 * 60 * MIN }));
+      localStorage.setItem(KEY, JSON.stringify({ values: { state: { ...INITIAL_WIZARD_STATE, origin: 'ICN' } }, step: 1, ts: Date.now() + 48 * 60 * MIN }));
       open();
       expect(resumeAsked()).toBe(false);
       expect(localStorage.getItem(KEY)).toBeNull();
@@ -350,39 +351,38 @@ describe('charterDraft — 주소로 찾은 곳을 빼고, 다시 고를 단계�
   const trip = (p: Partial<WizardState>): WizardState => ({ ...INITIAL_WIZARD_STATE, service: 'transfer', origin: 'ICN', destinationKey: 'BUS_METRO', ...p });
   const typedDest: Partial<WizardState> = { destinationKey: undefined, destinationCustom: 'Fixture Road 2', destName: 'Fixture Office', destAddress: 'Fixture Road 2', destLat: 35.1, destLng: 129.1 };
 
-  it('카드로 고른 곳은 그대로, 단계와 넣은 거리도 그대로', () => {
-    const draft = charterDraft(trip({}), 120, 5);
-    expect(draft).toEqual({ state: trip({}), manualKm: 120, step: 5 });
+  it('카드로 고른 곳은 그대로, 단계도 그대로', () => {
+    const draft = charterDraft(trip({}), 5);
+    expect(draft).toEqual({ state: trip({}), step: 5 });
   });
 
   it('주소를 찾았다가 권역 카드로 바꿔 고른 도착지는 남는다', () => {
-    const draft = charterDraft(trip({ destinationCustomMatched: 'BUS_METRO' }), null, 5);
+    const draft = charterDraft(trip({ destinationCustomMatched: 'BUS_METRO' }), 5);
     expect(draft).toMatchObject({ step: 5, state: { destinationKey: 'BUS_METRO' } });
   });
 
-  it('도착지를 주소로 찾았으면 3단계로, 넣은 거리도 버린다', () => {
-    const draft = charterDraft(trip(typedDest), 120, 5);
+  it('도착지를 주소로 찾았으면 3단계로', () => {
+    const draft = charterDraft(trip(typedDest), 5);
     expect(draft.step).toBe(3);
-    expect(draft.manualKm).toBeNull();
     expect(draft.state.origin).toBe('ICN');
     expect(JSON.stringify(draft)).not.toMatch(/fixture|35\.1|129\.1/i);
   });
 
   it('경유지만 있어도 3단계로 — 경유지가 빠진 값으로 결제하지 않게', () => {
-    const draft = charterDraft(trip({ waypoints: [{ lat: 36.1, lng: 128.1, name: 'Fixture Cafe' }] }), null, 5);
+    const draft = charterDraft(trip({ waypoints: [{ lat: 36.1, lng: 128.1, name: 'Fixture Cafe' }] }), 5);
     expect(draft.step).toBe(3);
     expect(draft.state.waypoints).toBeUndefined();
     expect(draft.state.destinationKey).toBe('BUS_METRO');
     // 다시 저장해도 "경유지를 다시 넣어 달라"는 표시와 단계가 남는다
     expect(draft.stopsRemoved).toBe(true);
-    expect(charterDraft(draft.state, null, 5, draft.stopsRemoved)).toEqual(draft);
+    expect(charterDraft(draft.state, 5, draft.stopsRemoved)).toEqual(draft);
     // 경유지를 안 쓰는 서비스로 바꿨으면 다시 넣을 것이 없다
-    expect(charterDraft({ ...draft.state, service: 'day_tour' }, null, 5, true)).toMatchObject({ step: 5 });
-    expect(charterDraft({ ...draft.state, service: 'day_tour' }, null, 5, true).stopsRemoved).toBeUndefined();
+    expect(charterDraft({ ...draft.state, service: 'day_tour' }, 5, true)).toMatchObject({ step: 5 });
+    expect(charterDraft({ ...draft.state, service: 'day_tour' }, 5, true).stopsRemoved).toBeUndefined();
   });
 
   it('아직 그 단계 전이면 앞으로 밀지 않는다', () => {
-    expect(charterDraft(trip(typedDest), null, 2).step).toBe(2);
+    expect(charterDraft(trip(typedDest), 2).step).toBe(2);
   });
 });
 
@@ -401,11 +401,7 @@ describe('hasCharterChoices', () => {
     ['옵션', { options: { childSeat: true } }],
     ['공항 정보', { airport: { terminal: 'T1' } }],
   ])('%s 를 바꾸면 고른 것이다', (_name, p) => {
-    expect(hasCharterChoices(withInitial(p), null)).toBe(true);
-  });
-
-  it('직접 넣은 거리도 고른 것이다', () => {
-    expect(hasCharterChoices(INITIAL_WIZARD_STATE, 120)).toBe(true);
+    expect(hasCharterChoices(withInitial(p))).toBe(true);
   });
 
   it.each<[string, Partial<WizardState>]>([
@@ -415,23 +411,23 @@ describe('hasCharterChoices', () => {
     ['손님 정보만', { customerEmail: 'guest@example.test', meetingPlace: 'Fixture Hotel', notes: 'Fixture note' }],
     ['프로필이 채운 이름·전화번호', { customerName: 'Fixture Guest', customerPhone: '+821000000000' }],
   ])('%s 는 고른 것이 아니다', (_name, p) => {
-    expect(hasCharterChoices(withInitial(p), null)).toBe(false);
+    expect(hasCharterChoices(withInitial(p))).toBe(false);
   });
 
   it('칸이 몇 개 없는 옛 저장본도 인원 2명뿐이면 고른 것이 아니다', () => {
-    expect(hasCharterChoices({ paxCount: 2 } as WizardState, null)).toBe(false);
-    expect(hasCharterChoices({ paxCount: 3 } as WizardState, null)).toBe(true);
+    expect(hasCharterChoices({ paxCount: 2 } as WizardState)).toBe(false);
+    expect(hasCharterChoices({ paxCount: 3 } as WizardState)).toBe(true);
   });
 
   it('손님 정보를 빼도 화면이 들고 있는 값은 그대로다', () => {
     const state = withInitial({ origin: 'ICN', customerEmail: 'guest@example.test', airport: { flightNumber: 'ZZ0000' } });
-    expect(charterDraft(state, null, 1).state.customerEmail).toBeUndefined();
+    expect(charterDraft(state, 1).state.customerEmail).toBeUndefined();
     expect(state.customerEmail).toBe('guest@example.test');
     expect(state.airport?.flightNumber).toBe('ZZ0000');
   });
 
   it('저장본이 없거나 깨졌으면 고른 것이 없다', () => {
-    expect(hasCharterChoices(null, null)).toBe(false);
-    expect(hasCharterChoices(undefined, undefined)).toBe(false);
+    expect(hasCharterChoices(null)).toBe(false);
+    expect(hasCharterChoices(undefined)).toBe(false);
   });
 });
