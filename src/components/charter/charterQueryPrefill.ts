@@ -7,6 +7,7 @@
 //    => query prefill 이 실제로 있을 때만 키를 채워서 hasContent 판단이 살아있게 한다.
 import type { WizardState, OriginCode, ServiceMode } from './types';
 import { recommendVehicle } from './vehicleInfo';
+import { dayTourSplit } from './destinationOrigins';
 
 export const VALID_ORIGINS: OriginCode[] = ['ICN','GMP','PUS','CJU','TAE','CJJ','MWX','KWJ','RSU','USN','SEL_METRO','BUS_METRO','CUSTOM'];
 export const VALID_SERVICES: ServiceMode[] = ['airport_transfer','day_tour','multi_day','transfer'];
@@ -53,7 +54,8 @@ export function buildCharterPrefill(params: ParamSource): Partial<WizardState> {
   const prefill: Partial<WizardState> = {};
   if (validOrigin) prefill.origin = validOrigin;
   if (service) prefill.service = service;
-  if (destinationKey) prefill.destinationKey = destinationKey;
+  // 옛 링크의 나뉜 투어 카드는 고르지 않은 것으로 둔다 — 3단계에서 지금 카드 가운데 고른다(2026-12-24).
+  if (destinationKey && !(service === 'day_tour' && dayTourSplit(destinationKey, validOrigin))) prefill.destinationKey = destinationKey;
   if (paxNum !== undefined && !Number.isNaN(paxNum)) prefill.paxCount = paxNum;
   // 인원 단계는 어른 수와 차를 보여 준다 — 합계만 채우면 화면은 어른 2명인데 예약은 링크의 인원으로 갔다(2026-12-23).
   if (paxNum && paxNum > 0) Object.assign(prefill, { adultCount: paxNum, childCount: 0, vehicle: recommendVehicle(paxNum) });

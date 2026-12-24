@@ -268,9 +268,17 @@ export const TOUR_ZONES = {
   'seoul-city': { origins: ['서울'], names: ['서울시내', '서울도심'] },
   'seoul-suburb': { origins: ['서울'], names: ['서울근교'] },
   dmz: { origins: ['서울'], names: [] },
-  gangwon: { origins: ['서울'], names: ['강원도'] },
-  'ski-resort': { origins: ['서울'], names: ['스키장'] },
-  'gyeongju-jeonju': { origins: ['서울', '부산'], names: [] },
+  // 2026-12-24 곳마다 나눔 — "강원도"·"스키장"만 적으면 어느 카드인지 알 수 없어 참고 값이 없다.
+  'danyang-day': { origins: ['서울'], names: ['danyang'] },
+  'chuncheon-day': { origins: ['서울'], names: ['chuncheon'] },
+  'sokcho-day': { origins: ['서울'], names: ['sokcho', 'seoraksan'] },
+  'gangneung-day': { origins: ['서울'], names: ['gangneung'] },
+  'yongpyong-day': { origins: ['서울'], names: ['yongpyong', 'alpensia'] },
+  'high1-day': { origins: ['서울'], names: ['high1'] },
+  'vivaldi-day': { origins: ['서울'], names: ['vivaldi'] },
+  'gyeongju-day': { origins: ['서울'], names: ['gyeongju', 'bulguksa'] },
+  'jeonju-day': { origins: ['서울'], names: ['jeonju'] },
+  'gyeongju-jeonju': { origins: ['부산'], names: ['gyeongju', 'bulguksa', 'jeonju'] },
   'busan-day': { origins: ['부산'], names: ['부산시내'] },
 };
 const TOUR_PICKUPS = {
@@ -284,7 +292,7 @@ function fareNames() {
     [...Object.values(zones), ...Object.values(SAME_FARE_ZONES[code] || {}).map((same) => same.names)].flat().join(' · ')}`);
   return [...airports,
     `• 투어 출발 = ${Object.values(TOUR_PICKUPS).flat().join(' · ')} 또는 공항`,
-    '• 투어 도착 = 가격표에 있는 곳 하나 (서울시내 · 서울근교 · DMZ · 강원도 · 스키장 · 경주 · 전주 · 부산시내 · 경복궁 · 남이섬 …)'].join('\n');
+    '• 투어 도착 = 가격표에 있는 곳 하나 (서울시내 · 서울근교 · DMZ · 단양 · 춘천 · 속초 · 강릉 · 용평 · 하이원 · 비발디파크 · 경주 · 전주 · 부산시내 · 경복궁 · 남이섬 …)'].join('\n');
 }
 
 function airportKey(ends) {
@@ -298,13 +306,14 @@ function airportKey(ends) {
 
 function tourKey(spec, [from, place]) {
   const plain = (name) => squash(name).replace(/_/g, '');
-  const keys = Object.keys(TOUR_ZONES).filter((key) => {
-    const tour = spec.daily_tour_prices[key];
-    return tour && [...TOUR_ZONES[key].names, ...tour.spots, ...tour.keywords].some((name) => plain(name) === plain(place));
-  });
   const airport = airportAt(from);
   const origin = airport ? AIRPORTS[airport].city : Object.keys(TOUR_PICKUPS).find((city) => TOUR_PICKUPS[city].includes(from));
-  return keys.length === 1 && TOUR_ZONES[keys[0]].origins.includes(origin) ? keys[0] : null;
+  // 경주·전주는 서울 출발 카드와 부산 출발 카드가 따로다 → 이 출발지에서 파는 카드만 센다.
+  const keys = Object.keys(TOUR_ZONES).filter((key) => {
+    const tour = spec.daily_tour_prices[key];
+    return tour && TOUR_ZONES[key].origins.includes(origin) && [...TOUR_ZONES[key].names, ...tour.spots, ...tour.keywords].some((name) => plain(name) === plain(place));
+  });
+  return keys.length === 1 ? keys[0] : null;
 }
 
 /** 요금표 값(옵션 빼고, 밤이면 할증 포함). 목록에 있는 이름이 아니거나 웹에 고정 값이 없으면 null. */

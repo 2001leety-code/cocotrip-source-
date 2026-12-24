@@ -28,6 +28,9 @@ export function isCharterExtrasProduct(productType) {
     pt.startsWith('charter_seoul_') ||
     pt === 'charter_dmz' || pt === 'charter_gangwon' || pt === 'charter_ski' ||
     pt === 'charter_gyeongju' || pt === 'charter_busan' || pt === 'charter_nami_chuncheon' ||
+    pt === 'charter_danyang' || pt === 'charter_chuncheon' || pt === 'charter_sokcho' || pt === 'charter_gangneung' ||
+    pt === 'charter_yongpyong' || pt === 'charter_high1' || pt === 'charter_vivaldi' ||
+    pt === 'charter_gyeongju_seoul' || pt === 'charter_jeonju' ||
     pt === 'tour_hourly' || pt === 'charter_transfer' || pt === 'charter_multiday' ||
     pt === 'kpop_shuttle_oneway' || pt === 'kpop_shuttle_roundtrip'
   );

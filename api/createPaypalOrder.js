@@ -23,6 +23,7 @@ import { resolveMultiDayCheckoutKrw, multiDayListBaseKrw, captainPremiumKrw, pac
 import { verifyCouponForCharge } from './_shared/coupon-charge.js';
 import { featureEnabled } from './_shared/feature-flag.js';
 import { resolveTourCheckoutKrw } from './_shared/tour-price.js';
+import { isOldTourCardOrder } from './_shared/day-tour-cards.js';
 import { resolveTransferCheckoutKrw, transferListBaseKrw } from './_shared/charter-transfer-price.js';
 import { fetchTmapCarRouteKm, extractRouteCoords } from './_tmap_car_route.js';
 import { applyTotalDiscountCap, TOTAL_DISCOUNT_CAP_PCT } from './_shared/total-discount-cap.js';
@@ -73,8 +74,15 @@ const CHARTER_MAP = {
   charter_seoul_city:   'seoul-city',
   charter_seoul_suburb: 'seoul-suburb',
   charter_dmz:          'dmz',
-  charter_gangwon:      'gangwon',
-  charter_ski:          'ski-resort',
+  charter_danyang:      'danyang-day',
+  charter_chuncheon:    'chuncheon-day',
+  charter_sokcho:       'sokcho-day',
+  charter_gangneung:    'gangneung-day',
+  charter_yongpyong:    'yongpyong-day',
+  charter_high1:        'high1-day',
+  charter_vivaldi:      'vivaldi-day',
+  charter_gyeongju_seoul: 'gyeongju-day',
+  charter_jeonju:       'jeonju-day',
   charter_gyeongju:     'gyeongju-jeonju',
   charter_busan:        'busan-day',
   charter_nami_chuncheon: 'nami-chuncheon', // 투어 한 개 값 = SPEC.single_tour_prices
@@ -90,7 +98,7 @@ const COMBO_PACKAGES_FALLBACK = {
   combo_airport_seoul:   { airport_key: 'seoul-central', tour_key: 'seoul-city' },
   combo_airport_nami:    { airport_key: 'seoul-central', tour_key: 'seoul-suburb' },
   combo_airport_dmz:     { airport_key: 'seoul-central', tour_key: 'dmz' },
-  combo_airport_gangwon: { airport_key: 'seoul-central', tour_key: 'gangwon' },
+  combo_airport_gangwon: { airport_key: 'seoul-central', tour_key: 'chuncheon-day' },
   combo_airport_busan:   { airport_key: 'seoul-central', tour_key: 'busan-day' },
 };
 const COMBO_DISCOUNT_PERCENT_FALLBACK = 10;
@@ -332,8 +340,8 @@ export default async function handler(req, res) {
         return res.end(JSON.stringify(_err(`Invalid date/time: ${cutoffErr.message}`, 'INVALID_DATE')));
       }
     }
-    // 남이섬이 자기 값을 갖기 전에 열어 둔 투어 화면 — 옛 값으로 팔지 않는다(old-nami-page.js).
-    if (isOldNamiOrder(body)) {
+    // 남이섬이 자기 값을 갖기 전(old-nami-page.js), 먼 곳 투어를 나누기 전(day-tour-cards.js)에 열어 둔 화면 — 옛 값으로 팔지 않는다.
+    if (isOldNamiOrder(body) || isOldTourCardOrder(body)) {
       console.warn('[createPaypalOrder] old tour page refused:', { productType, dateStart });
       res.writeHead(409, JSON_CORS);
       return res.end(JSON.stringify(_err(oldNamiPageText(language), 'PRICE_CHANGED')));

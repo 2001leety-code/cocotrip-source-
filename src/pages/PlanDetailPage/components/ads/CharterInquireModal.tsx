@@ -13,6 +13,7 @@ import { authFetch } from '@/lib/authFetch';
 import { useLanguage } from '@/hooks/useLanguage';
 import type { PlanDay, PlanDocument } from '../../types';
 import { customerThemeClass } from '@/lib/customerNight';
+import { planPax } from '@/lib/planArrivalTime';
 
 // 2026-07-17: 전체 영어 하드코딩이던 모달 4언어화 (컴포넌트 로컬 사전 — 레포 관례).
 const INQUIRE_STR = {
@@ -276,7 +277,7 @@ export function CharterInquireModal({ open, onClose, plan, days, recommendedTour
               />
             </div>
             <div className="text-[13px] text-white/55 bg-white/[0.03] border border-white/[0.06] rounded-lg p-3">
-              {M.context(dayCount, String(input.startDate || '—'), String(input.adults || input.pax || '?'))}
+              {M.context(dayCount, String(input.startDate || '—'), input.adults || input.pax ? String(planPax(input)) : '?')}
             </div>
             {error && (
               <div role="alert" aria-live="assertive" className="flex items-start gap-2 text-rose-300 text-xs bg-rose-500/10 border border-rose-500/30 rounded-lg p-3">
