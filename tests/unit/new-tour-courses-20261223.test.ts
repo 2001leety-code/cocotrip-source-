@@ -8,7 +8,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import spec from '../../src/data/pricing_spec.json';
 import { SLOT_REJECT_LABELS } from '../../src/lib/tourSlotBooking';
-import { TOURS, getTourPriceKRW, getTourProductType } from '../../src/data/tours';
+import { TOURS, GLOBAL_EXCLUDED, getTourPriceKRW, getTourProductType } from '../../src/data/tours';
 import { checkAvailability } from '../../src/data/tour-availability';
 import { isKoglType1Photo } from '../../src/lib/koglPhotos';
 import { bookingRange } from '../../src/lib/dispatchSchedule';
@@ -194,4 +194,10 @@ it('무료인 대릉원은 무료로 보이고, 돈 드는 천마총과 민속�
     expect(tombs.tip![l]).toContain('3,000');
     for (const word of ['22,000', '2026', '2027', '37,000', '39,000']) expect(village.tip![l], l).toContain(word);
   }
+});
+
+it('팔지 않는 입장권 묶음을 있다고 하지 않는다 (가격표에 그런 옵션이 없다)', () => {
+  expect(spec.addons.items.map((a: { id: string }) => a.id)).not.toContain('attraction_pass');
+  const ticket = GLOBAL_EXCLUDED.find((item) => item.icon === 'Ticket')!.text;
+  expect(ticket).toEqual({ ko: '입장료·액티비티 (현장 결제)', en: 'Attraction entry fees (paid on site)', ja: '入場料・アクティビティ（現地払い）', zh: '景点门票（现场支付）' });
 });
