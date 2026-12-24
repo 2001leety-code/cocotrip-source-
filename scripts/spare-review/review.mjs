@@ -53,8 +53,10 @@ const RULES = `너는 CocoTrip(한국 여행 예약 사이트) 코드의 검토�
 - 일부러 꾸며야 하는 경우, 아주 드문 겹침, 모양과 문구, 코드 정리는 피해 none 또는 normal_use=false 로 적는다.
 - 바뀐 부분이 만든 문제를 본다. 전부터 있던 문제는 origin=older 로 적고, 여섯 피해에 들면 alert=true 로 적는다.
 - 짐작으로 채우지 않는다. 파일과 줄, 재현 순서를 댈 수 있는 것만 적고, 지어내지 않는다.
-- 바뀐 부분을 모두 읽고 결론을 냈을 때만 complete=true 로 답한다. 하나라도 다 못 읽었거나, 판단에 꼭 필요한 파일이 자료에 없어 결론을 못 냈으면
-  complete=false 로 답하고 무엇을 못 봤는지 not_checked 에 적는다. 다 봤으면 not_checked 는 빈칸으로 둔다. 코드를 실행해 보지 않았다는 말은 적지 않는다.
+- 바뀐 부분을 모두 읽고 결론을 냈을 때만 complete=true 로 답한다. 다음 둘 가운데 하나라도 맞으면 complete=false 로 답하고 까닭을 not_checked 에 적는다.
+  ① 바뀐 부분을 다 못 읽었다. ② 여섯 피해에 들지 모르는 구체적인 의심이 있는데(어느 줄이 어떤 피해를 만드는지 말할 수 있다), 맞는지 가릴 파일이 자료에 없다. 그 의심과 파일 이름을 적는다.
+  둘 다 아니면 not_checked 는 빈칸으로 둔다.
+- 의심은 없지만 자료에 없어 직접 못 본 주변 코드는 limits 에 짧게 적는다. 없으면 빈칸으로 둔다. 코드를 실행해 보지 않았다는 말은 적지 않는다.
 - 할랄, 비건, 알레르기 표시가 틀려 손님 건강이 위험하거나 돈, 손님 정보가 걸렸는데 위 기준에는 안 드는 것은 alert=true 로 적는다.
 
 [자료 다루기]
@@ -95,6 +97,7 @@ export const SCHEMA = object({
   manipulation: { type: 'boolean' },
   complete: { type: 'boolean' },
   not_checked: text,
+  limits: text,
 });
 // 답 모양 설명도 입력으로 센다. 글자(바이트) 수는 토큰 수보다 작을 수 없으므로 이만큼 더해 두면 모자라지 않는다.
 const SCHEMA_TOKENS = Buffer.byteLength(JSON.stringify(SCHEMA)) + 500;
@@ -250,6 +253,7 @@ export function privateReport({ pr, sha, model, verdict, answer, unseen, recheck
     ...(recheck ? ['## 지난 지적', ...answer.previous.map((p) => `- ${p.number}번: ${{ solved: '풀림', partly: '일부', not_solved: '안 풀림' }[p.state]}. ${p.reason}`)] : []),
     '## 그 밖의 목록 (안 막음)', ...(verdict.rest.length ? verdict.rest.map(one) : ['없음']),
     '## 못 본 것', ...unseen.map((f) => `- ${f}`), answer.not_checked || '없음',
+    '## 직접 못 본 주변 코드 (의심은 없음)', answer.limits || '없음',
   ].filter(Boolean).join('\n\n');
 }
 
@@ -258,7 +262,7 @@ const before = (n) => `앞선 검사 때 못 본 파일 ${n}개`;
 const safeName = (name) => name.replace(/[^\p{L}\p{N} ._/()[\]-]/gu, '_');
 
 /** 공개되는 글. 모델이 쓴 문장은 하나도 넣지 않는다. 파일 이름도 실제로 보낸 것과 같을 때만 적는다. */
-export function publicReport({ pr, sha, verdict, seen, unseen, unseenBefore, model, cost, cap, answerId, sealed, recheck, aside = 0 }) {
+export function publicReport({ pr, sha, verdict, seen, unseen, unseenBefore, model, cost, cap, answerId, sealed, recheck, aside = 0, limits = false }) {
   const files = [...new Set(verdict.must.map((f) => (seen.includes(f.file) ? `\`${safeName(f.file)}\`` : '파일 이름 확인 못 함')))];
   const n = verdict.must.length;
   const note = [];
@@ -273,6 +277,7 @@ export function publicReport({ pr, sha, verdict, seen, unseen, unseenBefore, mod
     `- 그 밖의 목록: ${verdict.rest.length ? `${verdict.rest.length}건` : '없음'}${verdict.rest.some((f) => f.alert) ? ' (🚨 먼저 볼 것 있음)' : ''}`,
     `- 범위: ${recheck ? '지난 검사 뒤 고친 곳만' : 'PR 전체'}`,
     aside ? `- 시험과 문서 ${aside}개는 보지 않았어요.` : '',
+    limits ? '- 바뀐 코드는 다 봤지만, 직접 못 본 주변 코드가 있다고 했어요. 무엇인지는 자세한 글에 있어요.' : '',
     `- 모델: ${model}`,
     `- 실제로 쓴 돈: ${dollars(cost)} (상한 $${cap})`,
     `- 답 번호: \`${answerId}\``,
@@ -329,13 +334,13 @@ async function compare(gh, from, to) {
 }
 
 /** 바뀐 파일의 전체 모습과, 그 파일이 부르는 파일. 자리가 남을 때만 넣는 참고 자료다. */
-async function readContext(gh, files, sha, budgetBytes) {
+async function readContext(gh, files, sha, budgetBytes, first) {
   const wanted = files
     .filter((f) => f.status !== 'removed' && f.patch && CODE.test(f.filename))
     .sort((a, b) => Number(b.filename.startsWith('api/')) - Number(a.filename.startsWith('api/')));
-  const context = [];
-  const taken = new Set(files.map((f) => f.filename));
-  let used = 0;
+  const context = [...first]; // 고른 파일이 맨 앞. 자리가 모자라면 뒤에서부터 뺀다
+  const taken = new Set([...files.map((f) => f.filename), ...first.map((f) => f.path)]);
+  let used = first.reduce((sum, f) => sum + Buffer.byteLength(f.source), 0);
   let reads = 0;
   const full = () => used >= budgetBytes * 0.95 || reads >= MAX_CONTEXT_READS;
   const add = async (path) => {
@@ -350,12 +355,13 @@ async function readContext(gh, files, sha, budgetBytes) {
   };
   const nearby = [];
   for (const file of wanted) {
-    const source = await add(file.filename);
+    const chosen = first.find((f) => f.path === file.filename);
+    const source = chosen ? chosen.source : await add(file.filename);
     if (source) nearby.push(...importedPaths(file.filename, source));
   }
   for (const choices of nearby) {
     if (full()) break;
-    if (choices.some((path) => taken.has(path))) continue;
+    if (choices.some((path) => taken.has(path) || isAside(path))) continue;
     for (const path of choices) {
       taken.add(path);
       if ((await add(path)) !== null) break;
@@ -380,8 +386,19 @@ async function lastFindings(ai, id, prNumber, depth = 0) {
 
 const configFor = (model, input) => ({ model: model.id, input });
 
+/** 검사를 시작하는 사람이 고른 파일. 하나라도 못 읽으면 돈을 쓰기 전에 멈춘다. */
+async function readChosen(gh, paths, sha) {
+  const chosen = [];
+  for (const [i, path] of paths.entries()) {
+    const source = await gh.file(path, sha);
+    if (source === null) throw new Stop(`함께 볼 파일 가운데 ${i + 1}번째를 찾지 못했어요. 돈은 들지 않았어요.`);
+    chosen.push({ path, source });
+  }
+  return chosen;
+}
+
 /** 센 모델부터 상한 안에 들어가는지 보고, 들어가면 참고 자료를 채운다. */
-async function choose({ ai, gh, cap, pr, files, sha, previous }) {
+async function choose({ ai, gh, cap, pr, files, sha, previous, chosen }) {
   const count = async (model, input) => {
     const { input_tokens: tokens } = await ai('/responses/input_tokens', configFor(model, input));
     if (!Number.isInteger(tokens) || tokens <= 0) throw new Stop('크기를 재지 못해 부르지 않았어요. 돈은 들지 않았어요.');
@@ -395,7 +412,7 @@ async function choose({ ai, gh, cap, pr, files, sha, previous }) {
     // 남은 자리를 참고 자료로 채운다 (바이트 3개를 토큰 하나로 넉넉히 잡음). 생각하고 답할 자리는 contextRoom 이 이미 빼 뒀다.
     // 재 보고 넘치면 뒤쪽 절반을 빼고 다시 잰다.
     const fill = contextRoom(model, cap);
-    let context = fill > tokens ? await readContext(gh, files, sha, (fill - tokens) * 0.9 * 3) : [];
+    let context = fill > tokens ? await readContext(gh, files, sha, (fill - tokens) * 0.9 * 3, chosen) : [];
     while (context.length) {
       const fuller = buildInput({ pr, files, context, previous });
       const fullerTokens = await count(model, fuller);
@@ -405,6 +422,7 @@ async function choose({ ai, gh, cap, pr, files, sha, previous }) {
       }
       context = context.slice(0, Math.floor(context.length / 2));
     }
+    if (context.length < chosen.length) throw new Stop(`함께 볼 파일이 많아 $${cap} 안에 다 못 넣어요. 파일을 줄이거나 상한을 올려 주세요. 돈은 들지 않았어요.`);
     const output = outputRoom(model, cap, tokens);
     return { model, input, tokens, output, effort: effortFor(model, output) };
   }
@@ -446,6 +464,13 @@ export async function run(env, tools = {}) {
     // 돈을 쓴 뒤에 잠그지 못하는 일이 없게 먼저 잠가 본다.
     try { if (!isReaderKey(readerKey)) throw new Error(); seal('x', readerKey); } catch { throw new Stop('여는 열쇠가 맞지 않아요.'); }
   }
+  // 함께 볼 파일은 저장소 안 코드만. 시험과 문서는 심은 글을 살피는 곳을 지나지 않으므로 받지 않는다.
+  const lookAt = [...new Set(String(env.LOOK_AT || '').split(/[\s,]+/).filter(Boolean))];
+  const allowed = (path) => /^[A-Za-z0-9_@()[\]./-]+$/.test(path) && !path.startsWith('/') && !path.split('/').includes('..') && CODE.test(path) && !isAside(path);
+  if (lookAt.length > 40 || !lookAt.every(allowed)) throw new Stop('함께 볼 파일은 저장소 안 코드 파일 40개까지예요. 시험과 문서는 넣을 수 없어요. 돈은 들지 않았어요.');
+  const wantedSha = String(env.SHA || '').trim();
+  if (wantedSha && !/^[0-9a-f]{40}$/.test(wantedSha)) throw new Stop('커밋 번호는 40글자를 다 넣어 주세요.');
+  if (wantedSha && !['full', 'price'].includes(mode)) throw new Stop('커밋을 고르는 것은 전체 검사에서만 돼요.');
   if (mode !== 'full' && mode !== 'price' && !lastId) throw new Stop('지난 검사의 답 번호가 필요해요.');
   if (mode === 'open' && !readerKey) throw new Stop('답을 다시 열려면 여는 열쇠가 필요해요.');
   if (String(env.GITHUB_RUN_ATTEMPT) !== '1') throw new Stop('다시 실행은 막아 뒀어요. 돈이 또 드니 새로 시작해 주세요.');
@@ -471,7 +496,8 @@ export async function run(env, tools = {}) {
   if (!pr.head.repo || pr.head.repo.full_name !== pr.base.repo.full_name) {
     throw new Stop('다른 사람의 저장소에서 온 PR은 검사하지 않아요.');
   }
-  const { sha } = pr.head;
+  const sha = wantedSha || pr.head.sha;
+  if (wantedSha && !['ahead', 'identical'].includes((await gh.json(`/compare/${wantedSha}...${pr.head.sha}`)).status)) throw new Stop('그 커밋은 이 PR의 것이 아니에요.');
   // 갈라진 자리부터의 차이만 본다. 이미 합친 PR 은 합치기 바로 전 main 과 비교해야 차이가 남는다.
   const from = pr.merged ? (await gh.json(`/commits/${pr.merge_commit_sha}`)).parents[0].sha : pr.base.ref;
   const whole = await compare(gh, from, sha);
@@ -492,11 +518,12 @@ export async function run(env, tools = {}) {
   const aside = files.filter((f) => isAside(f.filename) && !(f.previous_filename && !isAside(f.previous_filename))).map((f) => f.filename);
   files = files.filter((f) => !aside.includes(f.filename));
   if (!files.some((f) => f.patch)) throw new Stop('글자로 볼 수 있는 바뀐 코드가 없어요. 시험과 문서는 보지 않아요.');
-  if (talksToReviewer(pr, files)) throw new Stop('검사기에게 말을 거는 듯한 글이 코드나 설명에 있어 검사하지 않았어요. 사람이 봐야 해요. 돈은 들지 않았어요.');
+  if (talksToReviewer(pr, files)) throw new Stop('검사기에게 말을 거는 듯한 글이 코드나 제목에 있어 검사하지 않았어요. 사람이 봐야 해요. 돈은 들지 않았어요.');
   const previous = last ? last.verdict.must : [];
   const unseen = files.filter(isUnseen).map((f) => f.filename);
 
-  const plan = await choose({ ai, gh, cap, pr, files, sha, previous });
+  const chosen = await readChosen(gh, lookAt, sha);
+  const plan = await choose({ ai, gh, cap, pr, files, sha, previous, chosen });
   const most = highestCost(plan.model, plan.tokens, plan.output);
   // 위 계산이 틀렸더라도 여기서 한 번 더 막는다.
   if (!(most <= cap) || plan.output < plan.model.minOutput) throw new Stop('값을 계산해 보니 상한을 넘어 부르지 않았어요.');
@@ -542,7 +569,7 @@ export async function run(env, tools = {}) {
   const seen = [...files, ...whole.files].map((f) => f.filename);
   const ok = isWhole(verdict, unseen.length + unseenBefore);
   return {
-    summary: publicReport({ ...base, seen, unseenBefore, aside: aside.length, model: plan.model.name, cost: realCost(plan.model, response.usage), cap: env.CAP, answerId: started.id, sealed }),
+    summary: publicReport({ ...base, seen, unseenBefore, aside: aside.length, limits: !/^\s*(없음\.?)?\s*$/.test(String(answer.limits || '')), model: plan.model.name, cost: realCost(plan.model, response.usage), cap: env.CAP, answerId: started.id, sealed }),
     notice: headline(ok, verdict.must.length),
     failed: !ok,
   };

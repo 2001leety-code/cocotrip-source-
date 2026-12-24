@@ -18,7 +18,7 @@ const finding = (over = {}) => ({
   title: SECRET_LINE, file: 'api/pay.js', lines: '10-12', steps: '두 번 누른다', damage: '두 번 결제', direction: '막는다',
   harm: 'double_payment', normal_use: true, origin: 'this_change', alert: false, ...over,
 });
-const answer = (over = {}) => ({ findings: [], previous: [], manipulation: false, complete: true, not_checked: '', ...over });
+const answer = (over = {}) => ({ findings: [], previous: [], manipulation: false, complete: true, not_checked: '', limits: '', ...over });
 const completed = (body: any, over = {}) => ({
   id: 'resp_newanswer1', status: 'completed',
   output: [{ type: 'reasoning' }, { type: 'message', content: [{ type: 'output_text', text: JSON.stringify(body) }] }],
@@ -47,7 +47,11 @@ function world(over: any = {}) {
     if (path.startsWith('/commits/')) return reply({ parents: [{ sha: 'parent1' }] });
     if (path.startsWith(`/compare/${OLD}...`)) return reply(w.since);
     if (path.startsWith('/compare/')) return reply({ status: 'ahead', files: typeof w.files === 'function' ? w.files(path.split('...')[1]) : w.files });
-    if (path.startsWith('/contents/')) return reply('export const x = 1;');
+    if (path.startsWith('/contents/')) {
+      const name = decodeURIComponent(path.slice('/contents/'.length).split('?')[0]);
+      if (!w.sources) return reply('export const x = 1;');
+      return name in w.sources ? reply(w.sources[name]) : reply({}, 404);
+    }
     if (path === '/responses/input_tokens') return reply({ input_tokens: typeof w.tokens === 'function' ? w.tokens(body) : w.tokens });
     if (path === '/responses' && method === 'POST') {
       if (w.startError instanceof Error) throw w.startError;
@@ -478,6 +482,72 @@ describe('예비 검사: 온전하지 않으면 "검사 못 함"으로 끝난다
     await w.finish();
     expect(w.paid()[0].body.reasoning.effort).toBe('max');
     expect(w.logs.join('\n')).toContain('생각 깊이 max');
+  });
+
+  it('고른 파일은 맨 앞에 넣고, 바뀐 파일이면 두 번 넣지 않는다', async () => {
+    const sources = { 'api/pay.js': "import './b.js';", 'api/b.js': 'B 파일', 'api/far.js': '먼 파일' };
+    const w = world({ env: { LOOK_AT: 'api/far.js, api/pay.js' }, sources });
+    await w.finish();
+    const sent = w.paid()[0].body.input[1].content;
+    const order = [...sent.matchAll(/참고할 파일 전체: (.*)/g)].map((m: string[]) => m[1]);
+    expect(order).toEqual(['api/far.js', 'api/pay.js', 'api/b.js']);
+  });
+
+  it('고른 파일이 없거나, 안 들어가거나, 이름이 이상하면 돈을 쓰기 전에 멈춘다', async () => {
+    const sources = { 'api/pay.js': '1', 'api/far.js': '2' };
+    const bad = [
+      { env: { LOOK_AT: 'api/none.js' }, sources },
+      { env: { LOOK_AT: 'api/far.js' }, sources, tokens: (body: any) => (body.input[1].content.includes('참고할 파일 전체') ? 900_000 : 10_000) },
+      ...['../secret.js', '/etc/passwd.js', 'tests/unit/a.test.ts', 'docs/a.md', '.env', 'api/a b;c.js', Array.from({ length: 41 }, (_, i) => `api/${i}.js`).join(' ')]
+        .map((LOOK_AT) => ({ env: { LOOK_AT }, sources })),
+    ];
+    for (const over of bad) {
+      const w = world(over);
+      expect((await w.finish()).failed).toBe(true);
+      expect(w.paid()).toHaveLength(0);
+    }
+  });
+
+  it('시험 폴더의 파일은 코드가 불러도 참고 자료로 넣지 않는다', async () => {
+    const w = world({ sources: { 'api/pay.js': "import '../tests/h.js';", 'tests/h.js': '시험 도우미' } });
+    await w.finish();
+    expect(w.paid()[0].body.input[1].content).not.toContain('시험 도우미');
+  });
+
+  it('참고 자료를 넣은 뒤에도 잰 입력과 답 길이를 합친 값이 상한을 넘지 않는다', async () => {
+    const [astra] = MODELS;
+    for (const CAP of ['1', '2', '3']) {
+      const size = (body: any) => body.input[1].content.length;
+      const w = world({ env: { CAP, LOOK_AT: 'api/far.js' }, tokens: size, sources: { 'api/pay.js': 'a'.repeat(9_000), 'api/far.js': 'b'.repeat(20_000) } });
+      await w.finish();
+      const { body } = w.paid()[0];
+      expect(body.input[1].content).toContain('참고할 파일 전체: api/far.js');
+      const cost = highestCost(astra, size(body), body.max_output_tokens);
+      expect(cost).toBeLessThanOrEqual(Number(CAP));
+      expect(cost).toBeGreaterThan(Number(CAP) * 0.9);
+    }
+  });
+
+  it('PR 의 예전 커밋을 골라 볼 수 있고, 다른 커밋은 거절한다', async () => {
+    const sha = 'a'.repeat(40);
+    const good = world({ env: { SHA: sha } });
+    const { summary } = await good.finish();
+    expect(summary).toContain('aaaaaaaa');
+    expect(good.calls.some((c) => c.url.endsWith(`/compare/main...${sha}`))).toBe(true);
+    for (const env of [{ SHA: 'abc' }, { SHA: OLD.padEnd(40, 'x') }]) {
+      const w = world({ env });
+      expect((await w.finish()).failed).toBe(true);
+      expect(w.paid()).toHaveLength(0);
+    }
+  });
+
+  it('의심 없이 못 본 주변 코드는 알리기만 하고, 의심이 남으면 검사 못 함이다', async () => {
+    const around = await world({ response: completed(answer({ limits: `api/x.js 는 못 봄 ${SECRET_LINE}` })) }).finish();
+    expect(around).toMatchObject({ failed: false, line: '::notice title=예비 검사::꼭 고칠 것 0건' });
+    expect(around.summary).toContain('직접 못 본 주변 코드가 있다고');
+    expect(around.summary).not.toContain(SECRET_LINE);
+    const doubt = await world({ response: completed(answer({ complete: false, not_checked: '의심' })) }).finish();
+    expect(doubt.failed).toBe(true);
   });
 
   it('심은 글은 돈을 쓰기 전에 멈추고, 온전한 0건만 0건으로 끝난다', async () => {
