@@ -10,11 +10,11 @@ import { TourReceipt } from './TourReceipt';
 import { TransferReceipt } from './TransferReceipt';
 import { MultiDayReceipt } from './MultiDayReceipt';
 import { resolveProductType, tourHourlyPay } from './resolveProductType';
-import { getWizardI18n } from './wizard-i18n';
+import { getWizardI18n, STOPS_QUOTE_NOTE } from './wizard-i18n';
 import { MAX_CHARTER_DAYS, charterAddonLabel, charterTripDays, withDerivedNight } from '@/lib/charterExtras';
 import { getCutoffHours } from '@/lib/bookingCutoff';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
-import { routeCoordsFromState } from '@/lib/charterRouteKm';
+import { hasStops, routeCoordsFromState } from '@/lib/charterRouteKm';
 
 interface Props {
   quote: QuoteBreakdown | null;
@@ -69,10 +69,11 @@ export function Step6Quote({ quote, state, routeKm, language = 'en' }: Props) {
 
   // 자유입력 + 매트릭스 미매칭 — 별도견적 안내로 분기
   if (quote.needsCustomQuote) {
+    const stopsQuote = (state?.service === 'transfer' || state?.service === 'multi_day') && !routeKm && hasStops(state);
     return (
       <div className="charter-funnel-quote-document rounded-xl p-4 sm:rounded-2xl sm:p-7 border border-amber-500/40 bg-amber-500/10 text-center">
         <p className="text-lg text-amber-100 font-bold mb-3">{i18n.customQuoteTitle}</p>
-        <p className="charter-funnel-body text-sm text-white/70 mb-4 leading-relaxed">{state?.service === 'multi_day' && charterTripDays(state) > MAX_CHARTER_DAYS ? LONG_TRIP_NOTE[language] : i18n.customQuoteBody}</p>
+        <p className="charter-funnel-body text-sm text-white/70 mb-4 leading-relaxed">{state?.service === 'multi_day' && charterTripDays(state) > MAX_CHARTER_DAYS ? LONG_TRIP_NOTE[language] : stopsQuote ? STOPS_QUOTE_NOTE[language] : i18n.customQuoteBody}</p>
         <p className="charter-funnel-note text-xs text-white/55">{i18n.customQuoteSub}</p>
       </div>
     );
