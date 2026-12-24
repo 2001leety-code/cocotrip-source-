@@ -75,6 +75,7 @@ describe('어디를 들르는지', () => {
   it('차터로 이태원에 들르면 이태원 안내만, 야경 투어면 저녁과 공원 안내가 붙는다', () => {
     const charter = ids({ memo: 'Stops: Itaewon [서울]' });
     expect(charter).toEqual(['itaewon']);
+    expect(ids({ memo: 'Stops: 이태원부군당역사공원 [서울]' })).toEqual([]);
     expect(JSON.stringify({ ...(STOP_NOTES as any).itaewon, ask: [] })).not.toMatch(/저녁|야경|공원/);
     expect(ids({ memo: 'Tour: Seoul Night Tour | 2 pax' })).toEqual(['banpo-hangang', 'itaewon-night']);
   });

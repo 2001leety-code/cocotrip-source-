@@ -94,7 +94,7 @@ export const STOP_NOTES = Object.freeze({
   },
   // 야경 투어에만 붙는다. 차터로 이태원에 들르는 손님은 저녁이나 공원 일정이 없다
   'itaewon-night': {
-    city: '서울', name: '이태원(저녁·부군당역사공원 야경)', aliases: ['이태원부군당역사공원'], van: 'unknown',
+    city: '서울', name: '이태원(저녁·부군당역사공원 야경)', aliases: [], van: 'unknown',
     parking: '용산구청 주차장이 가깝지만 밤 시간과 높이는 확인 못 함',
     dropoff: '이태원 입구 승하차장 2대 자리. 5분만',
     limits: '공원은 저녁 식당에서 골목을 10분쯤 걸어 올라감. 주택가라 조용히',
