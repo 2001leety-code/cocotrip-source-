@@ -18,6 +18,10 @@ export const TOUR_ID_BY_EN_TITLE = Object.freeze({
   'Nami Island & Chuncheon Tour': 'tour-nami-chuncheon',
   'Gyeongju History Day Tour': 'tour-gyeongju',
   'Busan City Day Tour': 'tour-busan-day',
+  'Seoraksan & Sokcho Day Tour': 'tour-seoraksan-sokcho',
+  'Gyeongju Day Tour from Busan': 'tour-gyeongju-busan',
+  'Suwon Hwaseong & Korean Folk Village Tour': 'tour-suwon-folk-village',
+  'Winter Snow Park & Starlight Garden Tour': 'tour-winter-snow',
 });
 
 /** @returns {string} 투어 id, 투어 예약이 아니면 '' */

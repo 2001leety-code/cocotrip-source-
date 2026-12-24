@@ -99,7 +99,7 @@ describe('남이섬 투어: 보이는 값 = 청구하는 값 = ₩405,000 / US$3
 });
 
 describe('다른 상품은 그대로', () => {
-  it('다른 투어 7개', () => {
+  it('다른 투어 11개', () => {
     const before: Record<string, [number, number, string | null]> = {
       'tour-seoul-city': [350_000, 259, 'charter_seoul_city'],
       'tour-seoul-night': [79_650, 59, 'tour_seoul_night'], // 2026-12-24 운영자가 정한 값
@@ -108,6 +108,11 @@ describe('다른 상품은 그대로', () => {
       'tour-dmz': [343_200, 254, 'charter_dmz'],
       'tour-gyeongju': [630_000, 467, 'charter_gyeongju_seoul'],
       'tour-busan-day': [450_000, 333, 'charter_busan'],
+      // 2026-12-23 새 코스 (값은 운영자가 정함)
+      'tour-seoraksan-sokcho': [560_000, 415, 'charter_seoraksan'],
+      'tour-gyeongju-busan': [486_000, 360, 'charter_gyeongju_busan'],
+      'tour-suwon-folk-village': [378_000, 280, 'charter_suwon'],
+      'tour-winter-snow': [416_000, 308, 'charter_winter_snow'],
     };
     expect(TOURS.map((tour) => tour.id).sort()).toEqual([...Object.keys(before), nami.id].sort());
     for (const [id, [krw, usd, product]] of Object.entries(before)) {
@@ -130,7 +135,7 @@ describe('다른 상품은 그대로', () => {
       expect(resolveKrwAmount(spec, product, 2, 1), product).toBe(krw);
       expect(resolveInquiryQuoteByTourKey(key, spec), key).toMatchObject({ ok: true, amountKRW: krw, hours });
     }
-    expect(Object.keys(CHARTER_MAP)).toHaveLength(15);
+    expect(Object.keys(CHARTER_MAP)).toHaveLength(19); // 투어 상세에서만 파는 코스 4개 포함
   });
   it('공항 이동과 콤보', () => {
     const before: Record<string, number> = {

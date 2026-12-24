@@ -17,6 +17,10 @@ export const TOUR_PACE: Record<string, TripPace> = {
   'tour-nami-chuncheon': 'active', // 10h 남이섬·레일바이크 등 야외 활동
   'tour-gyeongju': 'active',       // 11h 유적 광범위 도보, 긴 일정
   'tour-busan-day': 'balanced',    // 10h 해안·도심, 표준 관광
+  'tour-seoraksan-sokcho': 'active',     // 11.5h 산길 도보 + 왕복 400km
+  'tour-gyeongju-busan': 'balanced',     // 10h 유적 도보, 이동 짧음
+  'tour-suwon-folk-village': 'relaxed',  // 9h 서울 근교, 한 곳에 오래 머묾
+  'tour-winter-snow': 'active',          // 10h 눈썰매 4시간
 };
 
 export const PACE_ORDER: TripPace[] = ['relaxed', 'balanced', 'active'];

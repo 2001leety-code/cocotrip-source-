@@ -112,21 +112,21 @@ describe('서버', () => {
   it.each([['2026-12-28'], ['2027-01-01']])('%s DMZ 주문은 PayPal 주문을 만들기 전에 거절한다', async (iso) => {
     for (const body of [order(iso), order('', { bookingDate: iso })]) {
       const out = await post(createPaypalOrder, body);
-      expect(out).toMatchObject({ status: 410, body: { ok: false, code: 'DATE_UNAVAILABLE' } });
+      expect(out).toMatchObject({ status: 410, body: { ok: false, code: 'DATE_CLOSED' } });
     }
     expect(global.fetch).not.toHaveBeenCalled();
     expect(state.snapshots).toBe(0);
   });
   it('여는 날과 다른 투어는 이 검사에 걸리지 않는다', async () => {
     for (const body of [order('2026-12-29'), order('2026-12-28', { productType: 'charter_seoul_city' })]) {
-      expect((await post(createPaypalOrder, body)).body.code).not.toBe('DATE_UNAVAILABLE');
+      expect((await post(createPaypalOrder, body)).body.code).not.toBe('DATE_CLOSED');
     }
   });
   it('장바구니도 같은 표로 거절하고 어느 항목인지 알려 준다', async () => {
     vi.stubEnv('FEATURE_CART', 'true');
     const item = (productType: string, dateStart: string) => ({ booking: { productType, passengers: 2, durationDays: 1, vehicle: 'staria', dateStart, pickupTime: '09:00' } });
     const out = await post(createCartOrder, { items: [item('charter_seoul_city', '2026-12-28'), item('charter_dmz', '2026-12-28')] });
-    expect(out).toMatchObject({ status: 410, body: { code: 'DATE_UNAVAILABLE', itemIndex: 1 } });
+    expect(out).toMatchObject({ status: 410, body: { code: 'DATE_CLOSED', itemIndex: 1 } });
     expect(global.fetch).not.toHaveBeenCalled();
   });
 });

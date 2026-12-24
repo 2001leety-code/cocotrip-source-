@@ -80,23 +80,17 @@ function isoFromDate(d: Date | undefined): string {
   return `${y}-${m}-${day}`;
 }
 
-/** 투어는 별도 시각 입력이 없다 — 마감 계산의 기준 출발 시각 (서버 fallback 과 동일). */
+/** 투어는 별도 시각 입력이 없다 — 마감 계산의 기준 출발 시각 (서버 fallback 과 동일). tour.startTime 이 있으면 그 시각. */
 const TOUR_DEFAULT_PICKUP_TIME = '09:00';
-
-/** 마감 계산의 출발 시각 — 나이트투어는 집합 18:00(그날 오전 10시 마감), 그 밖의 투어는 09:00 기본. */
-function cutoffStartTime(productType: string | null): string {
-  return isMeetingPointProduct(productType) ? MEETING_POINT_UI_TIME : TOUR_DEFAULT_PICKUP_TIME;
-}
 
 /**
  * 투어 날짜가 마감(출발 8시간 전, KST 기준) 이내인지 검사.
  * 마감 이내 출발은 서버(createPaypalOrder)가 차단하므로 달력에서도 비활성한다.
  * 값은 서버 미러(lib/bookingCutoff)에서만 온다 — 12h 하드코딩 제거 (2026-07-28).
  */
-function isTourDateClosed(iso: string, productType: string | null): boolean {
+function isTourDateClosed(iso: string, productType: string | null, startTime: string): boolean {
   if (!iso) return false;
-  const start = cutoffStartTime(productType);
-  return isPastCutoff(productType, iso, start, start);
+  return isPastCutoff(productType, iso, startTime, TOUR_DEFAULT_PICKUP_TIME);
 }
 
 function dateFromIso(iso: string): Date | undefined {
@@ -142,6 +136,8 @@ const I18N: Record<Language, {
   addonOnsite: string;
   /** 한복 인원 카운터 라벨 (가격 미반영 — 운영자 준비 수량용) */
   hanbokCount: string;
+  /** tour.startTime 이 있는 투어만 — 날짜 칸 아래 출발 시각 한 줄. */
+  startsAt: string;
   /** 배차 실패 시 자동취소 고지 (운영자 2026-07-28) — 결제 전 항상 노출. */
   autoCancelNote: string;
 }> = {
@@ -160,6 +156,7 @@ const I18N: Record<Language, {
         optional: '선택',
         addonOnsite: '선택 옵션 · 현장 결제 (총액 미포함)',
         hanbokCount: '한복 대여 2시간 (인원)',
+        startsAt: '호텔에서 {time}에 출발합니다 (한국 시각)',
         autoCancelNote: '차량 또는 기사를 배정하지 못할 경우 예약은 자동 취소되며 전액 환불됩니다. 취소 사유는 예약 내역과 이메일로 안내드립니다.' },
   en: { title: 'Book This Tour', pax: 'Passengers', date: 'Tour date', lang: 'Driver language', addons: 'Add-ons',
         priceBase: 'Base', priceAddons: 'Add-ons', priceTotal: 'Estimated total',
@@ -176,6 +173,7 @@ const I18N: Record<Language, {
         optional: 'optional',
         addonOnsite: 'Optional · pay on-site (not included in total)',
         hanbokCount: 'Hanbok rental, 2 hours (count)',
+        startsAt: 'Leaves your hotel at {time} (Korea time)',
         autoCancelNote: 'If we cannot assign a vehicle or driver, your booking is cancelled automatically and refunded in full. The reason is sent to you by email and shown in your bookings.' },
   ja: { title: 'ツアー予約', pax: '人数', date: 'ツアー日', lang: 'ドライバー言語', addons: '追加オプション',
         priceBase: '基本', priceAddons: 'オプション', priceTotal: '合計（予想）',
@@ -192,6 +190,7 @@ const I18N: Record<Language, {
         optional: '任意',
         addonOnsite: '任意オプション · 現地払い（合計に含まれません）',
         hanbokCount: '韓服レンタル 2時間（人数）',
+        startsAt: 'ホテルを{time}に出発します（韓国時間）',
         autoCancelNote: '車両またはドライバーを手配できない場合、ご予約は自動的にキャンセルされ全額返金されます。理由はメールと予約履歴でお知らせします。' },
   zh: { title: '预订旅游', pax: '人数', date: '旅游日期', lang: '司机语言', addons: '附加选项',
         priceBase: '基本', priceAddons: '附加选项', priceTotal: '估计总额',
@@ -208,6 +207,7 @@ const I18N: Record<Language, {
         optional: '选填',
         addonOnsite: '可选项 · 现场支付（不含在总额内）',
         hanbokCount: '韩服租赁 2小时（人数）',
+        startsAt: '{time}从酒店出发（韩国时间）',
         autoCancelNote: '如无法安排车辆或司机，订单将自动取消并全额退款。取消原因将通过邮件和订单记录告知您。' },
 };
 
@@ -366,6 +366,8 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
   }
 
   const days = Math.max(1, tour.durationDays);
+  // 나이트투어는 집합 18:00 으로 센다(그날 오전 10시 마감).
+  const startTime = tour.startTime || (isMeetingPointProduct(getTourProductType(tour.id)) ? MEETING_POINT_UI_TIME : TOUR_DEFAULT_PICKUP_TIME);
 
   // 비-영어 기사는 자동으로 해당 addon 추가
   // 2026-06-30: hanbok_rental 은 인원 카운터(hanbokCount)로 분리됐으므로 애드온 집합에서 제외
@@ -386,7 +388,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
   // batch 9 fix (B9-5): 투어별 stops 입장료 합산 → attraction_pass addon 가격 동적 override.
   // 마진 0 정책: tour.stops[].entry_fee_krw 합계를 그대로 사용. 합계가 0 이면 옵션 미노출.
   const tourAdmissionTotal = useMemo(() => {
-    return tour.stops?.reduce((sum, s) => sum + (s.entry_fee_krw ?? 0), 0) ?? 0;
+    return tour.stops?.reduce((sum, s) => sum + (s.entry_fee_krw || 0), 0) || 0;
   }, [tour.stops]);
   const dynamicAddons: AddonItem[] = useMemo(() => {
     return ADDONS.map(a =>
@@ -681,7 +683,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                   disabled={(d) => {
                     const iso = isoFromDate(d);
                     // 마감(lib/bookingCutoff: 투어 8h · 전세차량 1h) 이내 날짜는 선택 불가 — 서버와 동일 판정.
-                    if (isTourDateClosed(iso, productType) || sharedTourClosed(iso)) return true;
+                    if (isTourDateClosed(iso, productType, startTime) || sharedTourClosed(iso)) return true;
                     return isDateBlocked(iso);
                   }}
                   fromDate={new Date()}
@@ -710,6 +712,11 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
             {date && (!availability.available || sharedDateBlocked) && (
               <p role="alert" className="text-[12px] mt-1.5" style={{ color: '#FCA5A5' }}>
                 {availability.available ? pick(sharedTourNearDateText(tour.minPax!), language) : availabilityMsg}
+              </p>
+            )}
+            {tour.startTime && (
+              <p className="text-[12px] leading-5 mt-1.5 text-white/65" data-testid="tour-start-time">
+                {labels.startsAt.replace('{time}', tour.startTime)}
               </p>
             )}
           </div>
@@ -1020,11 +1027,11 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                     //   백엔드 booking 레코드에 동의 증거를 남기도록 capture body 로 전달 (SMS 인증 제거).
                     termsAgreed={termsAgreed}
                     marketingConsent={marketingConsent}
-                    // PR-R (2026-05-08): 마감 검증 — 투어는 별도 시간 입력 X, 09:00 기본(나이트투어 = 집합 18:00)
+                    // PR-R (2026-05-08): 마감 검증 — 투어는 별도 시간 입력 X, tour.startTime 또는 09:00 기본(나이트투어 = 집합 18:00)
                     // 2026-07-28 이후 durationDays 는 마감 계산에 쓰이지 않는다 — multi_day
                     // 전용 cutoff(48h)는 폐기됐고, 마감은 상품군만으로 결정된다(투어=8h 고정).
                     // 참고: api/_shared/booking-cutoff.js
-                    pickupTime={cutoffStartTime(productType)}
+                    pickupTime={startTime}
                     durationDays={days}
                     tourPage={tour.id}
                     // 🔴 슬롯 정원 강제 — 슬롯을 실제로 고른 예약만 4필드를 넘긴다.
@@ -1055,6 +1062,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                       pickupLocation: pickupAddress,
                       vehicleType: tour.vehicleType.toLowerCase(),
                       memo: fullMemo,
+                      ...(tour.startTime ? { pickupTime: tour.startTime } : {}),
                       // 🔴 슬롯 정원 — 4필드 전부이거나 전무(tourSlotBody). 백엔드가 이 값들로 잠근다.
                       ...cartSlotFields,
                     }}

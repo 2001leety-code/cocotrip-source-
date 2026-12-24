@@ -133,6 +133,9 @@ describe('BookingDateChangeModal', () => {
   it.each([
     ['SLOT_FULL', 'bdcErrSlotFull'],
     ['DATE_UNAVAILABLE', 'bdcErrDateUnavailable'],
+    ['DATE_CLOSED', 'bdcErrDateUnavailable'],
+    ['SEASON_ENDED', 'bdcErrDateUnavailable'],
+    ['BOOKING_CLOSED', 'bdcErrDateUnavailable'],
     ['NEW_DATE_TOO_SOON', 'bdcErrTooSoon'],
     ['NEW_DATE_TOO_FAR', 'bdcErrTooFar'],
     ['SLOT_BINDING_MISSING', 'bdcErrNoSeatRecord'],

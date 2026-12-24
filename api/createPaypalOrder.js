@@ -16,6 +16,7 @@ import { checkSharedTourDate, isSharedTourProduct } from './_shared/shared-tour.
 import { isOldNamiOrder, oldNamiPageText } from './_shared/old-nami-page.js';
 import { isClosedDay } from './_shared/closed-days.js';
 import { blockedTripStart } from './_shared/day-blocks.js';
+import { checkCourseDate } from './_shared/course-season.js';
 import { checkAiPlannerCouponPolicy, isAiPlannerProduct } from './_shared/ai-planner-policy.js';
 import { checkPlannerOrderInput, normalizePrepayInput, loadPrepayFoodIndex, prepaySnapshotFields, isPrepayCheckedProduct } from './_shared/prepay-coverage.js';
 import { acquireSlotLock, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
@@ -88,6 +89,10 @@ const CHARTER_MAP = {
   charter_gyeongju:     'gyeongju-jeonju',
   charter_busan:        'busan-day',
   charter_nami_chuncheon: 'nami-chuncheon', // 투어 한 개 값 = SPEC.single_tour_prices
+  charter_seoraksan:      'seoraksan-sokcho',
+  charter_gyeongju_busan: 'gyeongju-from-busan',
+  charter_suwon:          'suwon-folk-village',
+  charter_winter_snow:    'winter-snow',
 };
 
 // airport_<key>: underscore → hyphen 변환 (예: airport_seoul_central → seoul-central, airport_gapyeong_nami → gapyeong-nami)
@@ -142,7 +147,7 @@ function resolveKrwAmount(productType, passengers, durationDays, vehicle) {
     // 2026-12-07: 차량값 = 차종 고정값(서울 시내 스프린터 600,000) 우선, 없으면 기본가 × 차종 배수(sprinter 2.0).
     //   bus·모르는 차종 = null → 아래 null 검사가 400. vehicle 미전달 = 기본가(옛 호출 호환).
     const _key = CHARTER_MAP[normalized];
-    const _tour = SPEC.daily_tour_prices[_key] || (SPEC.single_tour_prices || {})[_key];
+    const _tour = SPEC.daily_tour_prices[_key] || (SPEC.single_tour_prices || {})[_key] || (SPEC.course_tour_prices || {})[_key];
     const dailyPrice = packageVehicleKrw(_tour ? _tour.priceKRW : null, _tour ? _tour.vehiclePriceKRW : null, vehicle);
     if (!dailyPrice) return null;
     // durationDays sanity: 1~30 cap (음수/0/거대 값 차단). undefined 면 1-day.
@@ -317,6 +322,13 @@ export default async function handler(req, res) {
       prepayFields = prepaySnapshotFields(checked.input, foodIndex);
     }
 
+    // 정해진 코스: 마지막 날 뒤·예약 마감 뒤·운영자가 닫은 날은 받지 않는다 — 달력도 막지만 옛 화면·직접 호출이 남는다.
+    const courseDate = await checkCourseDate({ getDb: () => initAdminDb('createPaypalOrder-course-date'), spec: SPEC, productType, date: dateStart });
+    if (!courseDate.ok) {
+      res.writeHead(courseDate.status, JSON_CORS);
+      return res.end(JSON.stringify(_err(courseDate.error, courseDate.code)));
+    }
+
     // PR-R (2026-05-08): 예약 마감 정책 검증 — 값의 SSOT = _shared/booking-cutoff.js
     // (2026-07-28 운영자: 상품군 분리 — 전세차량 1h / 투어 8h. 옛 "전 상품 12h 통일"은 폐기)
     // - AI 플래너 = 디지털 상품 — 마감 검증 X (즉시 생성, 출발 일정 무관)
@@ -353,7 +365,7 @@ export default async function handler(req, res) {
     if (isClosedDay(productType, dateStart) || isClosedDay(productType, body.bookingDate)) {
       console.warn('[createPaypalOrder] closed day refused:', { productType, dateStart });
       res.writeHead(410, JSON_CORS);
-      return res.end(JSON.stringify(_err('This tour does not run on that date. Please pick another day.', 'DATE_UNAVAILABLE')));
+      return res.end(JSON.stringify(_err('This tour does not run on that date. Please pick another day.', 'DATE_CLOSED')));
     }
     // 같이 타는 투어: 이틀이 안 남은 날은 이미 3명이 확정된 날이거나 한 팀이 3명 이상일 때만(운영자 2026-12-23). 주문을 만들기 전 = 돈이 안 움직인 때.
     const sharedTour = await checkSharedTourDate({ getDb: () => initAdminDb('createPaypalOrder-shared-tour'), productType, date: dateStart, passengers });

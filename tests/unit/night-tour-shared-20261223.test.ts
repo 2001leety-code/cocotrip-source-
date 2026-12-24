@@ -84,9 +84,11 @@ describe('예약 마감 — 집합 18:00 의 8시간 전(그날 오전 10시)', 
       expect(serverIsPastCutoff('2027-01-10', MEETING_POINT_UI_TIME, 'tour_seoul_night', 1, new Date(now)), now).toBe(closed);
     }
   });
-  it('예약 창이 서버에 보내는 시각도 같은 함수에서 나온다', () => {
+  it('예약 창이 서버에 보내는 시각도 달력 마감과 같은 값이다', () => {
     const dialog = readFileSync('src/components/tours/TourBookingDialog.tsx', 'utf8');
-    expect(dialog).toContain('pickupTime={cutoffStartTime(productType)}');
+    expect(dialog).toContain('isMeetingPointProduct(getTourProductType(tour.id)) ? MEETING_POINT_UI_TIME : TOUR_DEFAULT_PICKUP_TIME');
+    expect(dialog).toContain('pickupTime={startTime}');
+    expect(dialog).toContain('isTourDateClosed(iso, productType, startTime)');
     expect(dialog).not.toContain('pickupTime="09:00"');
   });
 });

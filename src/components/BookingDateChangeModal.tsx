@@ -59,6 +59,9 @@ type Copy = Translations['bookingDateChange'];
 function errorText(copy: Copy, code: string): string {
   switch (code) {
     case 'SLOT_FULL': return copy.bdcErrSlotFull;
+    case 'DATE_CLOSED':
+    case 'SEASON_ENDED':
+    case 'BOOKING_CLOSED':
     case 'DATE_UNAVAILABLE': return copy.bdcErrDateUnavailable;
     case 'NEW_DATE_TOO_SOON': return copy.bdcErrTooSoon;
     case 'NEW_DATE_TOO_FAR': return copy.bdcErrTooFar;
@@ -201,7 +204,7 @@ export function BookingDateChangeModal({
           {closed && !errorCode && <p role="alert" className="text-amber-300 text-xs">{copy.bdcErrWindowClosed}</p>}
           {errorCode && (
             <div role="alert" className="text-red-400 text-xs space-y-2">
-              <p>⚠ {sharedTourRejectText(errorCode, language) || (tooSoonAt ? copy.bdcErrTooSoonAt.replace('{time}', tooSoonAt) : errorText(copy, errorCode))}</p>
+              <p>⚠ {errorCode !== 'BOOKING_CLOSED' && sharedTourRejectText(errorCode, language) || (tooSoonAt ? copy.bdcErrTooSoonAt.replace('{time}', tooSoonAt) : errorText(copy, errorCode))}</p>
               {errorCode === 'BOOKING_CHANGED' && (
                 <button type="button" onClick={() => { (onReload || onClose)(); }} className="underline text-white/80">
                   {copy.bdcReload}

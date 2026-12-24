@@ -31,6 +31,7 @@ export function isCharterExtrasProduct(productType) {
     pt === 'charter_danyang' || pt === 'charter_chuncheon' || pt === 'charter_sokcho' || pt === 'charter_gangneung' ||
     pt === 'charter_yongpyong' || pt === 'charter_high1' || pt === 'charter_vivaldi' ||
     pt === 'charter_gyeongju_seoul' || pt === 'charter_jeonju' ||
+    pt === 'charter_seoraksan' || pt === 'charter_gyeongju_busan' || pt === 'charter_suwon' || pt === 'charter_winter_snow' ||
     pt === 'tour_hourly' || pt === 'charter_transfer' || pt === 'charter_multiday' ||
     pt === 'kpop_shuttle_oneway' || pt === 'kpop_shuttle_roundtrip'
   );

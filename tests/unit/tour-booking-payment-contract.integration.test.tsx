@@ -479,6 +479,19 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
         const uiKRW = priceUnit === 'per_person' ? clientUnitKRW * passengers : clientUnitKRW;
         const uiUSD = charterUsdFromKrw(uiKRW);
         expect(productType, item.id).toBeTruthy();
+        // 겨울 코스는 마지막 날(가격표 last_date) 뒤면 거절되고 PayPal 주문도 안 생긴다.
+        if (productType === 'charter_winter_snow') {
+          const closed = mockRes();
+          const ordersBefore = serverState.paypalOrderBodies.length;
+          await createPaypalOrder({
+            method: 'POST', headers: {}, body: {
+              productType, passengers, dateStart: '2027-02-15', dateEnd: '2027-02-15',
+              pickupTime: '10:00', language: 'en', userEmail: 'guest@example.test', expectedUSD: uiUSD,
+            },
+          }, closed);
+          expect(closed.out.statusCode).toBe(410);
+          expect(serverState.paypalOrderBodies).toHaveLength(ordersBefore);
+        }
         const response = mockRes();
         await createPaypalOrder({
           method: 'POST', headers: {}, body: {
@@ -502,9 +515,9 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
         mappedCases += 1;
       }
     }
-    expect(TOURS).toHaveLength(8);
-    expect(mappedCases).toBe(24);
-    expect(serverState.paypalOrderBodies).toHaveLength(24);
+    expect(TOURS).toHaveLength(12);
+    expect(mappedCases).toBe(36);
+    expect(serverState.paypalOrderBodies).toHaveLength(36);
   });
 });
 

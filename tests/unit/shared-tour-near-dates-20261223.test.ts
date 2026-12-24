@@ -158,6 +158,14 @@ describe('장바구니 — 같은 규칙, 막힌 상품의 자리를 알려 준�
     const r = await cart('2027-01-10');
     expect([r.status, r.json.code, r.json.itemIndex, state.paypalOrders]).toEqual([400, 'BOOKING_CLOSED', 1, 0]);
   });
+  it('그날 오전 10시 전이면 담긴 줄에 픽업 시각이 없거나 09:00 이어도 받는다 — 마감은 집합 18:00 으로 센다', async () => {
+    vi.setSystemTime(new Date('2027-01-11T09:30:00+09:00'));
+    for (const pickupTime of [undefined, '09:00']) {
+      const line = item('tour_seoul_night', '2027-01-11', 3);
+      const r = await call(createCartOrder, { method: 'POST', body: { items: [{ ...line, booking: { ...line.booking, pickupTime } }] } });
+      expect([r.status, r.json.code], String(pickupTime)).toEqual([200, undefined]);
+    }
+  });
   it('3명이 모인 날은 받는다', async () => {
     state.db = createFakeFirestore(night('A', '2027-01-11', 3));
     const r = await cart('2027-01-11');

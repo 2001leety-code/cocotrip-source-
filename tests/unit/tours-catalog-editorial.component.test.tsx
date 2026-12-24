@@ -481,7 +481,7 @@ describe('목록 전체 — Korea Editorial Concierge 문서형 셸', () => {
       expect(chips.filter((button) => button.getAttribute('aria-pressed') === 'true')).toEqual([allChip]);
       expect((container.querySelector('select') as HTMLSelectElement).value).toBe('default');
       expect(cardCount(container)).toBeGreaterThan(1);
-      expect(container.querySelector('[data-testid="tours-results-count"] strong')?.textContent).toBe('8');
+      expect(container.querySelector('[data-testid="tours-results-count"] strong')?.textContent).toBe('12');
     });
 
     it('검색 입력은 history 를 쌓지 않고(replace) 다른 parameter 를 유지한다', () => {
