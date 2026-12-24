@@ -9,7 +9,7 @@ import { useSameDayDispatch } from './useSameDayDispatch';
 import { TourReceipt } from './TourReceipt';
 import { TransferReceipt } from './TransferReceipt';
 import { MultiDayReceipt } from './MultiDayReceipt';
-import { resolveProductType } from './resolveProductType';
+import { resolveProductType, tourHourlyPay } from './resolveProductType';
 import { getWizardI18n, STOPS_QUOTE_NOTE } from './wizard-i18n';
 import { MAX_CHARTER_DAYS, charterAddonLabel, charterTripDays, withDerivedNight } from '@/lib/charterExtras';
 import { getCutoffHours } from '@/lib/bookingCutoff';
@@ -91,11 +91,10 @@ export function Step6Quote({ quote, state, routeKm, language = 'en' }: Props) {
   const useFormulaRows = !!r && r.baseFeeKRW != null && r.distanceFeeKRW != null && !r.isPackage;
   const km = quote.distanceKm ?? 0;
 
-  // 투어 시간제 영수증 (2026-06-02, VITE_FEATURE_TOUR_HOURLY): day_tour + custom 목적지(km>0) +
-  // staria/sprinter. 플래그 OFF 기본 = 기존 견적 유지(prod 무영향). 권역(묶음, km 없음)은 미적용(별도 정책).
-  const tourHourlyOn = import.meta.env.VITE_FEATURE_TOUR_HOURLY === 'true';
+  // 투어 시간제 영수증 (2026-06-02, VITE_FEATURE_TOUR_HOURLY): 결제가 시간제 투어(tour_hourly)인 여정에만 — 9인승도 (2026-12-24).
+  // 직접 넣은 출발지는 시간제 결제가 아니라 견적 금액 그대로 받으므로 아래 견적을 보여 준다. 권역(묶음)도 미적용.
   const tourVehicle = state?.vehicle;
-  if (tourHourlyOn && quote.mode === 'day_tour' && km > 0 && (tourVehicle === 'staria' || tourVehicle === 'sprinter')) {
+  if (tourVehicle && state && tourHourlyPay(state)) {
     return <TourReceipt km={km} vehicle={tourVehicle} options={withDerivedNight(state?.options, state?.pickupTime)} language={language} />;
   }
 
