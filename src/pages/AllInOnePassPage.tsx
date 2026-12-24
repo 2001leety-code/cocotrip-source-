@@ -9,12 +9,12 @@ import { Footer } from '@/sections/Footer';
 import { AffiliateCard } from '@/components/AffiliateCard';
 import { PageHead, type HeadPhoto } from '@/components/page-head/PageHead';
 import { buildHotelListLink, isAffiliateConfigured } from '@/config/affiliateLinks';
-import { FREE_HOTEL_CITIES, PASS_CITIES, PASS_DAYS, PASS_MAX_GUESTS, PASS_NIGHTS, PASS_PATH, PASS_PRICING, passQuote, type PassCity } from '@/data/allInOnePass';
+import { FREE_HOTEL_CITIES, PASS_CITIES, PASS_DAYS, PASS_MAX_BAGS, PASS_MAX_GUESTS, PASS_NIGHTS, PASS_PATH, PASS_PRICING, passQuote, type PassCity } from '@/data/allInOnePass';
 import { useLanguage } from '@/hooks/useLanguage';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { trackAffiliateClick } from '@/lib/affiliateTracking';
 import { customerThemeClass } from '@/lib/customerNight';
-import { PASS_MAX_BAGS, readPassGroup, savePassGroup, type PassGroup } from '@/lib/passGroup';
+import { readPassGroup, savePassGroup, type PassGroup } from '@/lib/passGroup';
 import { SITE_ORIGIN } from '@/lib/seoRoutes';
 import type { Language } from '@/i18n';
 import { passCopy, type PassCopy } from './allInOnePassCopy';
@@ -72,7 +72,7 @@ function PlannedCourse({ copy, language, group, onGroup }: { copy: PassCopy; lan
         <Stepper id="pass-guests" label={copy.guests} value={guests} min={1} max={PASS_MAX_GUESTS} onChange={(next) => onGroup({ ...group, guests: next })} copy={copy} />
         <Stepper id="pass-suitcases" label={copy.suitcases} value={bags} min={0} max={PASS_MAX_BAGS} onChange={(next) => onGroup({ ...group, bags: next })} copy={copy} />
         <dl aria-live="polite">
-          <div><dt>{copy.car}<small data-testid="pass-vehicle">{q.vehicle === 'sprinter' ? copy.sprinter : copy.van}</small></dt><dd>{usd(q.carUsd)}</dd></div>
+          <div><dt>{copy.car}<small data-testid="pass-vehicle">{q.vehicle === 'solati' ? copy.solati : copy.van}</small></dt><dd>{usd(q.carUsd)}</dd></div>
           <div><dt>{copy.guide}</dt><dd>{usd(q.guideUsd)}</dd></div>
           <div><dt>{copy.tickets}</dt><dd>{usd(q.ticketsUsd)}</dd></div>
           <div className="pass-price__total">
@@ -85,6 +85,9 @@ function PlannedCourse({ copy, language, group, onGroup }: { copy: PassCopy; lan
         <a className="ec-btn ec-btn-primary" data-testid="pass-ask" target="_blank" rel="noopener noreferrer"
           href={whatsapp(fill(copy.waPlanned, { guests, bags, total: q.totalUsd.toLocaleString('en-US') }))}>{copy.ask}</a>
         <p className="pass-small">{copy.askNote}</p>
+        <p className="pass-small">{fill(copy.biggerNote, { guests: PASS_MAX_GUESTS, bags: PASS_MAX_BAGS })}{' '}
+          <a className="pass-bigger" data-testid="pass-bigger" target="_blank" rel="noopener noreferrer" href={whatsapp(copy.waBigger)}>{copy.biggerAsk}</a>
+        </p>
       </section>
 
       <section className="pass-days">

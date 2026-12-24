@@ -4,16 +4,16 @@ export interface PassCopy {
   eyebrow: string; title: string; hotelBadge: string; lead: string; freeLead: string; route: string;
   chooseTitle: string; planned: string; plannedLine: string; free: string; freeLine: string;
   priceTitle: string; guests: string; suitcases: string; less: string; more: string;
-  car: string; van: string; sprinter: string; guide: string; tickets: string; total: string; perGuest: string; whole: string; exampleNote: string;
-  seatNote: string; ask: string; askNote: string;
+  car: string; van: string; solati: string; guide: string; tickets: string; total: string; perGuest: string; whole: string; exampleNote: string;
+  seatNote: string; ask: string; askNote: string; biggerNote: string; biggerAsk: string;
   daysTitle: string; day: string; minutes: string; ticketIn: string; mealOwn: string; orderNote: string;
   includedTitle: string; included: string[]; separateTitle: string; separate: string[];
   hotelTitle: string; hotelBody: string; freeHotelBody: string; nights: string; extraNight: string; hotelLink: string; ad: string;
   freeTitle: string; freeSteps: string[]; freeIncluded: string[]; freeSeparate: string[]; freeCta: string; guideAsk: string; guideSeat: string;
-  cardCta: string; cardLine: string; waPlanned: string; waGuide: string;
+  cardCta: string; cardLine: string; waPlanned: string; waBigger: string; waGuide: string;
 }
 
-/** `{n}` 은 숫자, `{city}` 는 도시. 한국어는 운영자 화면에서만 보인다(CLAUDE.md 새 문구 규칙). */
+/** 큰 차는 이 코스에서만 쏠라티 리무진이다(운영자 2026-12-24). `{n}` 은 숫자, `{city}` 는 도시. 한국어는 운영자 화면에서만 보인다(CLAUDE.md 새 문구 규칙). */
 export const passCopy: Record<Language, PassCopy> = {
   en: {
     eyebrow: '6 days · Private car and driver', title: 'All-in-One Pass', hotelBadge: 'Hotel not included',
@@ -24,11 +24,11 @@ export const passCopy: Record<Language, PassCopy> = {
     planned: 'Our planned course', plannedLine: 'We plan all 6 days. A licensed guide and entrance tickets are included.',
     free: 'Your own course', freeLine: 'You choose the places. The car and driver stay with you every day.',
     priceTitle: 'Price for your group', guests: 'Guests', suitcases: 'Large suitcases (28 in)', less: 'Fewer', more: 'More',
-    car: 'Car and driver, 6 days', van: 'Staria, 9 seats', sprinter: 'Sprinter van', guide: 'Licensed guide, 6 days', tickets: 'Entrance tickets',
+    car: 'Car and driver, 6 days', van: 'Staria, 9 seats', solati: 'Solati limousine', guide: 'Licensed guide, 6 days', tickets: 'Entrance tickets',
     total: 'Total', perGuest: 'about ${n} per guest', whole: 'for the whole group',
     exampleNote: 'US${n} per person is the price when {g} guests travel together in the Staria. The car and guide cost the same for a smaller group, so each person then pays more.',
-    seatNote: 'Your guide rides with you, so the Staria takes up to 6 guests and 6 large suitcases. Above that you travel in a Sprinter.',
-    ask: 'Ask about dates on WhatsApp', askNote: 'Nothing is charged on this page. We confirm your dates, car and guide first.',
+    seatNote: 'Your guide rides with you, so the Staria takes up to 6 guests and 6 large suitcases. Above that you travel in a Solati limousine.',
+    ask: 'Ask about dates on WhatsApp', askNote: 'Nothing is charged on this page. We confirm your dates, car and guide first.', biggerNote: 'More than {guests} guests or {bags} large suitcases?', biggerAsk: 'Ask us for a quote',
     daysTitle: 'Day by day', day: 'Day {n}', minutes: '{n} min', ticketIn: 'Ticket included', mealOwn: 'Meal paid separately',
     orderNote: 'Some places close on certain weekdays, so the order of days can change with your start date. Times can shift with traffic.',
     includedTitle: 'Included', included: ['Private car and driver for 6 days', 'Fuel, tolls and parking', 'Licensed guide for 6 days', 'Entrance tickets marked in the schedule'],
@@ -46,6 +46,7 @@ export const passCopy: Record<Language, PassCopy> = {
     cardCta: 'See the pass',
     cardLine: 'Our planned course includes a licensed guide and entrance tickets. On your own course the guide is optional and you pay entrance fees.',
     waPlanned: 'Hello, I would like the All-in-One Pass (planned course, 6 days).\nGuests: {guests}\nLarge suitcases: {bags}\nPrice shown: US${total}\nStart date: ',
+    waBigger: 'Hello, I would like a quote for the All-in-One Pass (planned course, 6 days) for a larger group.\nGuests: \nLarge suitcases: \nStart date: ',
     waGuide: 'Hello, I would like the All-in-One Pass (my own course) with a guide.\nGuests: \nStart date: \nPlaces: ',
   },
   ko: {
@@ -57,11 +58,11 @@ export const passCopy: Record<Language, PassCopy> = {
     planned: '짜여진 코스', plannedLine: '6일 일정을 저희가 짭니다. 면허 가이드와 입장권이 들어 있어요.',
     free: '자유 코스', freeLine: '가고 싶은 곳을 직접 정하세요. 차와 기사님이 날마다 함께합니다.',
     priceTitle: '우리 일행의 값', guests: '인원', suitcases: '큰 캐리어 (28인치)', less: '줄이기', more: '늘리기',
-    car: '차와 기사님 6일', van: '스타리아 9인승', sprinter: '스프린터', guide: '면허 가이드 6일', tickets: '입장권',
+    car: '차와 기사님 6일', van: '스타리아 9인승', solati: '쏠라티 리무진', guide: '면허 가이드 6일', tickets: '입장권',
     total: '합계', perGuest: '한 사람 약 ${n}', whole: '일행 전체',
     exampleNote: '한 사람 ${n}는 {g}명이 스타리아로 함께 갈 때의 값이에요. 차와 가이드 값은 그대로라서 인원이 적으면 한 사람이 내는 값이 올라가요.',
-    seatNote: '가이드가 함께 타서 스타리아는 손님 6명, 큰 캐리어 6개까지예요. 넘으면 스프린터로 모십니다.',
-    ask: '왓츠앱으로 날짜 물어보기', askNote: '이 화면에서는 결제되지 않아요. 날짜, 차, 가이드를 먼저 확인해 드립니다.',
+    seatNote: '가이드가 함께 타서 스타리아는 손님 6명, 큰 캐리어 6개까지예요. 넘으면 쏠라티 리무진으로 모십니다.',
+    ask: '왓츠앱으로 날짜 물어보기', askNote: '이 화면에서는 결제되지 않아요. 날짜, 차, 가이드를 먼저 확인해 드립니다.', biggerNote: '손님이 {guests}명보다 많거나 큰 캐리어가 {bags}개보다 많으면', biggerAsk: '견적을 물어보세요',
     daysTitle: '날짜별 일정', day: '{n}일차', minutes: '{n}분', ticketIn: '입장권 포함', mealOwn: '식사비 별도',
     orderNote: '요일에 따라 쉬는 곳이 있어 출발 요일에 따라 날짜 순서가 바뀔 수 있어요. 시간은 길 상황에 따라 달라질 수 있어요.',
     includedTitle: '포함', included: ['6일 전용 차와 기사님', '기름값, 통행료, 주차비', '6일 면허 가이드', '일정에 표시된 입장권'],
@@ -79,6 +80,7 @@ export const passCopy: Record<Language, PassCopy> = {
     cardCta: '패스 보기',
     cardLine: '짜여진 코스는 면허 가이드와 입장권이 들어 있어요. 자유 코스는 가이드가 선택이고 입장료는 따로예요.',
     waPlanned: '안녕하세요, 올인원 패스(짜여진 코스, 6일)를 원해요.\n인원: {guests}\n큰 캐리어: {bags}\n화면에 나온 값: US${total}\n출발 날짜: ',
+    waBigger: '안녕하세요, 올인원 패스(짜여진 코스, 6일) 큰 일행 견적을 부탁드립니다.\n인원: \n큰 캐리어: \n시작 날짜: ',
     waGuide: '안녕하세요, 올인원 패스(자유 코스)에 가이드를 더하고 싶어요.\n인원: \n출발 날짜: \n가고 싶은 곳: ',
   },
   ja: {
@@ -90,11 +92,11 @@ export const passCopy: Record<Language, PassCopy> = {
     planned: 'おまかせコース', plannedLine: '6日間の日程は私たちが組みます。公認ガイドと入場券込みです。',
     free: '自由コース', freeLine: '行きたい場所を自分で決められます。車とドライバーは毎日ご一緒します。',
     priceTitle: 'グループの料金', guests: '人数', suitcases: '大型スーツケース（28インチ）', less: '減らす', more: '増やす',
-    car: '車とドライバー 6日間', van: 'スターリア 9人乗り', sprinter: 'スプリンター', guide: '公認ガイド 6日間', tickets: '入場券',
+    car: '車とドライバー 6日間', van: 'スターリア 9人乗り', solati: 'ソラティ リムジン', guide: '公認ガイド 6日間', tickets: '入場券',
     total: '合計', perGuest: '1名あたり約${n}', whole: 'グループ全体',
     exampleNote: '1名あたり${n}は、{g}名様でスターリアにご一緒に乗る場合の料金です。車とガイドの料金は変わらないため、人数が少ないと1名あたりの料金は上がります。',
-    seatNote: 'ガイドも同乗するため、スターリアは6名様、大型スーツケース6個までです。それを超える場合はスプリンターでご案内します。',
-    ask: 'WhatsAppで日程を相談する', askNote: 'このページでは決済されません。まず日程、車、ガイドを確認します。',
+    seatNote: 'ガイドも同乗するため、スターリアは6名様、大型スーツケース6個までです。それを超える場合はソラティ リムジンでご案内します。',
+    ask: 'WhatsAppで日程を相談する', askNote: 'このページでは決済されません。まず日程、車、ガイドを確認します。', biggerNote: '{guests}名様または大型スーツケース{bags}個を超える場合は、', biggerAsk: 'お見積もりをご依頼ください',
     daysTitle: '日ごとの予定', day: '{n}日目', minutes: '{n}分', ticketIn: '入場券込み', mealOwn: '食事代は別途',
     orderNote: '曜日によって休む場所があるため、出発する曜日によって日程の順番が変わることがあります。時間は交通状況で前後します。',
     includedTitle: '含まれるもの', included: ['6日間の専用車とドライバー', '燃料費、通行料、駐車代', '6日間の公認ガイド', '日程に表示した入場券'],
@@ -112,6 +114,7 @@ export const passCopy: Record<Language, PassCopy> = {
     cardCta: 'パスを見る',
     cardLine: 'おまかせコースは公認ガイドと入場券込みです。自由コースはガイドが任意で、入場料は別途です。',
     waPlanned: 'こんにちは。オールインワンパス（おまかせコース、6日間）を希望します。\n人数: {guests}\n大型スーツケース: {bags}\n表示料金: US${total}\n出発日: ',
+    waBigger: 'こんにちは。オールインワンパス（おまかせコース、6日間）の大人数でのお見積もりをお願いします。\n人数: \n大型スーツケース: \n開始日: ',
     waGuide: 'こんにちは。オールインワンパス（自由コース）にガイドを追加したいです。\n人数: \n出発日: \n行きたい場所: ',
   },
   zh: {
@@ -123,11 +126,11 @@ export const passCopy: Record<Language, PassCopy> = {
     planned: '安排好的行程', plannedLine: '6天行程由我们安排，含持证导游和门票。',
     free: '自由行程', freeLine: '想去哪里由您决定，车和司机每天陪同。',
     priceTitle: '您这一行的价格', guests: '人数', suitcases: '大行李箱（28寸）', less: '减少', more: '增加',
-    car: '专车与司机 6天', van: 'Staria 9座', sprinter: 'Sprinter 商务车', guide: '持证导游 6天', tickets: '门票',
+    car: '专车与司机 6天', van: 'Staria 9座', solati: 'Solati Limousine', guide: '持证导游 6天', tickets: '门票',
     total: '合计', perGuest: '每人约${n}', whole: '整个团队',
     exampleNote: '每人${n}是{g}人同乘Staria时的价格。车辆和导游费用不变，人数较少时每人费用会更高。',
-    seatNote: '导游与您同车，因此Staria最多可坐6位客人、放6个大行李箱。超出时改用Sprinter。',
-    ask: '通过WhatsApp咨询日期', askNote: '本页面不会扣款。我们会先确认日期、车辆和导游。',
+    seatNote: '导游与您同车，因此Staria最多可坐6位客人、放6个大行李箱。超出时改用Solati Limousine。',
+    ask: '通过WhatsApp咨询日期', askNote: '本页面不会扣款。我们会先确认日期、车辆和导游。', biggerNote: '超过{guests}位客人或{bags}个大行李箱时，', biggerAsk: '请联系我们报价',
     daysTitle: '每日行程', day: '第{n}天', minutes: '{n}分钟', ticketIn: '含门票', mealOwn: '餐费另付',
     orderNote: '部分景点在特定星期休息，因此行程顺序可能随出发日调整。时间会因路况有所变化。',
     includedTitle: '包含', included: ['6天专车与司机', '燃油费、过路费、停车费', '6天持证导游', '行程中标明的门票'],
@@ -145,6 +148,7 @@ export const passCopy: Record<Language, PassCopy> = {
     cardCta: '查看通票',
     cardLine: '“安排好的行程”已含持证导游和门票；“自由行程”可选导游，门票自付。',
     waPlanned: '您好，我想预订一站式通票（安排好的行程，6天）。\n人数: {guests}\n大行李箱: {bags}\n页面价格: US${total}\n出发日期: ',
+    waBigger: '您好，我想咨询一站式通票（安排好的行程，6天）较多人数的报价。\n人数: \n大行李箱: \n开始日期: ',
     waGuide: '您好，我想在一站式通票（自由行程）中加导游。\n人数: \n出发日期: \n想去的地方: ',
   },
 };

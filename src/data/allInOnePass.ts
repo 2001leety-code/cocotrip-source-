@@ -4,7 +4,6 @@
 // 자유 코스는 여기 값이 없다 — 손님이 고른 거리로 /charter 가 계산한다.
 import spec from './pricing_spec.json';
 import type { I18nString } from './tours';
-import type { VehicleType } from '@/components/charter/types';
 import { vehiclePassengerCap } from '@/components/charter/vehicleInfo';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
 import { placeFeeKrw } from '../../api/_shared/place-facts.js';
@@ -21,14 +20,17 @@ export const PASS_PRICING = {
   exampleGuests: spec.all_in_one_pass.example_guests,
   /** 가이드가 차에서 쓰는 자리. */
   guideSeats: 1,
-  /** 9인승에 싣는 28인치 캐리어. 넘으면 스프린터. */
+  /** 9인승에 싣는 28인치 캐리어. 넘으면 쏠라티 리무진. */
   vanSuitcases: 6,
 } as const;
 
-export const PASS_MAX_GUESTS = vehiclePassengerCap('sprinter') - PASS_PRICING.guideSeats;
+/** 쏠라티 리무진 11인승: 기사와 가이드를 빼면 손님 9명. 이보다 많은 손님이나 캐리어는 견적으로 보낸다. */
+export const PASS_MAX_GUESTS = spec.all_in_one_pass.solati_max_guests;
+export const PASS_MAX_BAGS = spec.all_in_one_pass.solati_max_large_suitcases;
 
 export interface PassQuote {
-  vehicle: Extract<VehicleType, 'staria_9' | 'sprinter'>;
+  /** 쏠라티 리무진은 이 코스에만 있다. 차터의 차 목록(스프린터)과 섞지 않는다. */
+  vehicle: 'staria_9' | 'solati';
   carUsd: number;
   guideUsd: number;
   ticketsUsd: number;
@@ -38,7 +40,7 @@ export interface PassQuote {
 
 export function passQuote(guests: number, suitcases: number): PassQuote {
   const van = guests + PASS_PRICING.guideSeats <= vehiclePassengerCap('staria_9') && suitcases <= PASS_PRICING.vanSuitcases;
-  const vehicle = van ? 'staria_9' : 'sprinter';
+  const vehicle = van ? 'staria_9' : 'solati';
   const carUsd = PASS_PRICING.vehicleUsd[vehicle];
   const guideUsd = charterUsdFromKrw(PASS_PRICING.guideKrwPerDay * PASS_PRICING.days);
   const ticketsUsd = PASS_PRICING.ticketsUsdPerGuest * guests;

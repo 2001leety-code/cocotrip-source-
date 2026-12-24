@@ -1,10 +1,9 @@
 // 올인원 패스에서 고른 인원과 큰 캐리어 수. 차터 화면에 다녀오면 페이지가 새로 그려지므로 페이지 밖(이 탭)에 둔다.
-// 처음 값으로 돌아가면 스프린터가 스타리아 값으로 작아져 그대로 문의에 들어간다.
-import { PASS_MAX_GUESTS } from '@/data/allInOnePass';
+// 처음 값으로 돌아가면 쏠라티 리무진이 스타리아 값으로 작아져 그대로 문의에 들어간다.
+import { PASS_MAX_BAGS, PASS_MAX_GUESTS } from '@/data/allInOnePass';
 
 export interface PassGroup { guests: number; bags: number }
 
-export const PASS_MAX_BAGS = 20;
 const KEY = 'cocotrip_pass_group';
 const START: PassGroup = { guests: 6, bags: 6 };
 /** 저장이 막힌 브라우저에서만 쓴다. */

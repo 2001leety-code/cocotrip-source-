@@ -17,7 +17,7 @@ vi.mock('@/sections/Footer', () => ({ Footer: () => null }));
 import AllInOnePassPage from '@/pages/AllInOnePassPage';
 import { passCopy } from '@/pages/allInOnePassCopy';
 import { AllInOnePassCard } from '@/components/tours/AllInOnePassCard';
-import { FREE_HOTEL_CITIES, PASS_DAYS, PASS_MAX_GUESTS, PASS_NIGHTS, PASS_PRICING, passQuote } from '@/data/allInOnePass';
+import { FREE_HOTEL_CITIES, PASS_DAYS, PASS_MAX_BAGS, PASS_MAX_GUESTS, PASS_NIGHTS, PASS_PRICING, passQuote } from '@/data/allInOnePass';
 import { savePassGroup } from '@/lib/passGroup';
 import spec from '@/data/pricing_spec.json';
 import apiSpec from '../../api/_pricing_spec.json';
@@ -36,8 +36,8 @@ describe('값', () => {
     expect(passQuote(6, 6)).toEqual({ vehicle: 'staria_9', carUsd: 3287, guideUsd: 1333, ticketsUsd: 120, totalUsd: 4740, perGuestUsd: 790 });
   });
 
-  it('8명 스프린터 = 찻값 6,499 + 가이드 1,333 + 입장권 160 = 7,992달러, 한 사람 999달러', () => {
-    expect(passQuote(8, 8)).toEqual({ vehicle: 'sprinter', carUsd: 6499, guideUsd: 1333, ticketsUsd: 160, totalUsd: 7992, perGuestUsd: 999 });
+  it('8명 쏠라티 리무진 = 찻값 6,499 + 가이드 1,333 + 입장권 160 = 7,992달러, 한 사람 999달러', () => {
+    expect(passQuote(8, 8)).toEqual({ vehicle: 'solati', carUsd: 6499, guideUsd: 1333, ticketsUsd: 160, totalUsd: 7992, perGuestUsd: 999 });
   });
 
   it('8명을 고르면 화면에 7,992와 999가 그대로 보이고 문의 글에도 7,992가 들어간다', () => {
@@ -51,7 +51,7 @@ describe('값', () => {
   it('찻값은 가격표 한 곳에만 있고, 안내문이 말하는 값은 계산한 값과 같다', () => {
     const pass = spec.all_in_one_pass;
     expect(apiSpec.all_in_one_pass).toEqual(pass);
-    expect(passQuote(8, 0).carUsd).toBe(pass.vehicle_usd.sprinter);
+    expect(passQuote(8, 0).carUsd).toBe(pass.vehicle_usd.solati);
     const q = passQuote(pass.example_guests, PASS_PRICING.vanSuitcases);
     expect([pass.example_total_usd, pass.example_per_guest_usd]).toEqual([q.totalUsd, q.perGuestUsd]);
     const manual = loadSupportManual().find((item) => item.id === 'PASS-1')!;
@@ -63,11 +63,11 @@ describe('값', () => {
     expect(passQuote(6, 6).totalUsd).toBe(4740);
   });
 
-  it('7명부터, 또는 큰 캐리어 7개부터 스프린터', () => {
+  it('7명부터, 또는 큰 캐리어 7개부터 쏠라티 리무진. 11석에서 기사와 가이드를 빼면 손님 9명까지', () => {
     expect(passQuote(6, 6).vehicle).toBe('staria_9');
-    expect(passQuote(7, 0).vehicle).toBe('sprinter');
-    expect(passQuote(1, 7).vehicle).toBe('sprinter');
-    expect(PASS_MAX_GUESTS).toBe(14);
+    expect(passQuote(7, 0).vehicle).toBe('solati');
+    expect(passQuote(1, 7).vehicle).toBe('solati');
+    expect([PASS_MAX_GUESTS, PASS_MAX_BAGS]).toEqual([11 - 1 - PASS_PRICING.guideSeats, 8]);
   });
 
   it('일정에 표시된 입장권을 다 더하면 한 사람에게 받는 20달러와 같다', () => {
@@ -115,11 +115,28 @@ describe('화면', () => {
     expect(screen.getByTestId('pass-price').textContent).toContain(c.perGuest.replace('{n}', '2,330'));
   });
 
+  it.each(['en', 'ko', 'ja', 'zh'] as const)('%s: 큰 차는 화면과 안내문 어디서나 쏠라티 리무진이고, 9명이나 큰 캐리어 8개를 넘으면 견적으로 보낸다', (lang) => {
+    language = lang;
+    savePassGroup({ guests: PASS_MAX_GUESTS, bags: PASS_MAX_BAGS });
+    show();
+    const c = passCopy[lang];
+    const page = screen.getByTestId('all-in-one-pass').textContent!;
+    const manual = loadSupportManual().find((item) => item.id === 'PASS-1')![lang];
+    expect(screen.getByTestId('pass-vehicle').textContent).toBe(c.solati);
+    for (const text of [page, manual]) {
+      expect(text).toContain(c.solati);
+      expect(text).not.toMatch(/sprinter|스프린터|スプリンター/i);
+    }
+    for (const label of [c.guests, c.suitcases]) expect((screen.getByRole('button', { name: `${label}: ${c.more}` }) as HTMLButtonElement).disabled).toBe(true);
+    expect(page).toContain(c.biggerNote.replace('{guests}', '9').replace('{bags}', '8'));
+    expect(new URL(screen.getByTestId('pass-bigger').getAttribute('href')!).searchParams.get('text')).toBe(c.waBigger);
+  });
+
   it('인원을 늘리면 값과 차가 바뀌고 문의 글에도 그 값이 들어간다', () => {
     show();
     expect(screen.getByTestId('pass-total').textContent).toBe('$4,740');
     fireEvent.click(screen.getByRole('button', { name: 'Guests: More' }));
-    expect(screen.getByTestId('pass-vehicle').textContent).toBe('Sprinter van');
+    expect(screen.getByTestId('pass-vehicle').textContent).toBe('Solati limousine');
     const total = passQuote(7, 6).totalUsd.toLocaleString('en-US');
     expect(screen.getByTestId('pass-total').textContent).toBe(`$${total}`);
     const text = new URL(screen.getByTestId('pass-ask').getAttribute('href')!).searchParams.get('text')!;
@@ -154,7 +171,7 @@ describe('화면', () => {
       </MemoryRouter>,
     );
     fireEvent.click(screen.getByRole('button', { name: /^Large suitcases.*: More$/ }));
-    expect(screen.getByTestId('pass-vehicle').textContent).toBe('Sprinter van');
+    expect(screen.getByTestId('pass-vehicle').textContent).toBe('Solati limousine');
     fireEvent.click(screen.getByRole('radio', { name: /Your own course/ }));
     fireEvent.click(screen.getByTestId('pass-build'));
     expect(screen.queryByTestId('all-in-one-pass')).toBeNull();
@@ -162,12 +179,12 @@ describe('화면', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Our planned course/ }));
     const total = passQuote(6, 7).totalUsd.toLocaleString('en-US');
     expect(screen.getByTestId('pass-suitcases').textContent).toBe('7');
-    expect(screen.getByTestId('pass-vehicle').textContent).toBe('Sprinter van');
+    expect(screen.getByTestId('pass-vehicle').textContent).toBe('Solati limousine');
     expect(screen.getByTestId('pass-total').textContent).toBe(`$${total}`);
     expect(new URL(screen.getByTestId('pass-ask').getAttribute('href')!).searchParams.get('text')).toContain(`US$${total}`);
   };
 
-  it('차터 화면에 다녀와도 6명, 캐리어 7개와 스프린터 값, 문의 글이 남는다', goToCharterAndBack);
+  it('차터 화면에 다녀와도 6명, 캐리어 7개와 쏠라티 리무진 값, 문의 글이 남는다', goToCharterAndBack);
 
   it('저장이 막힌 브라우저에서도 남는다', () => {
     const blocked = () => { throw new Error('blocked'); };
@@ -176,7 +193,7 @@ describe('화면', () => {
     goToCharterAndBack();
   });
 
-  it.each(['{', '{"guests":99,"bags":6}', '{"guests":6,"bags":-1}', '{"guests":"7","bags":6}', '{"guests":2.5,"bags":6}'])('저장된 값이 이상하면(%s) 쓰지 않는다', (raw) => {
+  it.each(['{', '{"guests":10,"bags":6}', '{"guests":6,"bags":9}', '{"guests":6,"bags":-1}', '{"guests":"7","bags":6}', '{"guests":2.5,"bags":6}'])('저장된 값이 이상하면(%s) 쓰지 않는다', (raw) => {
     sessionStorage.setItem('cocotrip_pass_group', raw);
     show();
     expect(screen.getByTestId('pass-total').textContent).toBe('$4,740');
