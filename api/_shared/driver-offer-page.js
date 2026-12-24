@@ -338,7 +338,9 @@ function send(what,quiet){
     if(press&&(r.state==='accepted'||r.state==='rejected'))myPhone(last&&last.driverName||r.driverName,typed);
     // 손님 정보(details)는 guest 로 물은 답에만 있다. 답은 물어본 뒤의 일을 모르므로, 묻고 나서 화면을 덮었다 열었거나 5초 넘게 걸린 답은 버리고 다시 묻는다.
     // 보던 화면은 느린 확인만으로 가리지 않는다(운행 중에 주소가 사라지지 않게).
-    if(r.state==='accepted'&&(!r.details||stay!==moved||document.hidden||Date.now()-asked>(shown?20000:5000))){
+    // due = 마지막으로 확인된 때에서 10분. 그 앞에 물은 답이 그 뒤에 오면, 이미 가려진 화면에서도 버리고 다시 묻는다.
+    var due=Math.max(okAt,wonAt)+STALE;
+    if(r.state==='accepted'&&(!r.details||stay!==moved||document.hidden||Date.now()-asked>(shown?20000:5000)||asked<due&&Date.now()>=due)){
       if(shown)cover();else if(!quiet||!last||last.state!=='covered'){render({state:'covered',just:just||!!last&&last.just,driverName:r.driverName});if(just)view.firstChild.focus();}
       if(document.hidden)again();else ask();
       return;

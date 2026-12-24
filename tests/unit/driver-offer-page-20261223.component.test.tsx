@@ -226,6 +226,36 @@ it('수락한 뒤 10분이 지난 순간과 다음 확인 사이에 처음 온 �
   expect(view().textContent).toContain('가짜호텔 1층');
 });
 
+it.each(['저절로', '저절로 묻고 또 눌러서'])('이미 가려진 화면에서도, 마지막 확인에서 10분이 지나기 전에 %s 물은 답은 10분이 지난 뒤에 오면 버린다', async (how) => {
+  await open(ACCEPTED);
+  const hide = (hidden: boolean) => { Object.defineProperty(document, 'hidden', { value: hidden, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); };
+  const hotel = (dropoff: string) => ({ json: async () => ({ ok: true, data: { ...structuredClone(ACCEPTED), details: { ...ACCEPTED.details, dropoff } } }) });
+  hide(true); // 지도 앱으로
+  offline();
+  await vi.advanceTimersByTimeAsync(599_000 - 5);
+  const held: (() => void)[] = [];
+  let asked = 0;
+  vi.stubGlobal('fetch', vi.fn(async () => {
+    asked += 1;
+    if (asked > (how === '저절로' ? 1 : 2)) return hotel('새 가짜여관');
+    await new Promise<void>((done) => { held.push(done); });
+    return hotel('옛 가짜호텔');
+  }));
+  hide(false); // 9분 59초에 돌아와 저절로 묻는다
+  await settle();
+  if (how !== '저절로') await press('다시 확인하기');
+  expect(asked).toBe(held.length);
+  await vi.advanceTimersByTimeAsync(2_000); // 10분 1초
+  const seen: string[] = [];
+  const watch = new MutationObserver(() => { seen.push(document.body.textContent!); });
+  watch.observe(document.body, { childList: true, subtree: true });
+  held.forEach((answer) => answer());
+  await settle();
+  watch.disconnect();
+  expect(seen.join()).not.toContain('옛 가짜호텔');
+  expect(view().textContent).toContain('새 가짜여관');
+});
+
 it('서버의 답을 기다리는 동안에도 제때 가린다', async () => {
   await open(ACCEPTED);
   await vi.advanceTimersByTimeAsync(9 * 60_000 - 5_000);
