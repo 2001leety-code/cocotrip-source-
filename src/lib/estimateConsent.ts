@@ -20,7 +20,8 @@ export const ESTIMATE_RECONCILE_TOLERANCE_PCT = 10;
  * 동의는 서버에서 거부되고 사용자는 새 문구를 다시 읽는다.
  */
 // 2026-12-14: 동의 글 4개 언어 통일(둘 다 10% 이내면 그대로 · 10% 넘게 차이 나면 운행 뒤 1영업일 안 정산) → 옛 글 동의는 다시 받는다.
-export const ESTIMATE_POLICY_VERSION = '2026-12-14.reconcile-over-10pct';
+// 2026-12-24: 하루 투어 최저 요금은 정액이라는 문장을 더함.
+export const ESTIMATE_POLICY_VERSION = '2026-12-24.day-minimum-flat';
 
 /** 서버가 옛 판을 거절하며 같이 주는 지금 판·글·안내(`api/_shared/estimate-consent.js` STALE 의 `consent`). */
 export interface EstimateConsentUpdate { policyVersion: string; text: string; notice: string }

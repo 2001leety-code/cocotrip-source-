@@ -27,7 +27,7 @@ import { resolveMultiDayCheckoutKrw, multiDayListBaseKrw, captainPremiumKrw, pac
 import { verifyCouponForCharge } from './_shared/coupon-charge.js';
 import { featureEnabled } from './_shared/feature-flag.js';
 import { resolveTourCheckoutKrw } from './_shared/tour-price.js';
-import { isOldTourCardOrder } from './_shared/day-tour-cards.js';
+import { isOldEstimateOrder, isOldTourCardOrder } from './_shared/day-tour-cards.js';
 import { resolveTransferCheckoutKrw, transferListBaseKrw } from './_shared/charter-transfer-price.js';
 import { fetchTmapCarRouteKm, extractRouteCoords } from './_tmap_car_route.js';
 import { applyTotalDiscountCap, TOTAL_DISCOUNT_CAP_PCT } from './_shared/total-discount-cap.js';
@@ -357,7 +357,7 @@ export default async function handler(req, res) {
       }
     }
     // 남이섬이 자기 값을 갖기 전(old-nami-page.js), 먼 곳 투어를 나누기 전(day-tour-cards.js)에 열어 둔 화면 — 옛 값으로 팔지 않는다.
-    if (isOldNamiOrder(body) || isOldTourCardOrder(body)) {
+    if (isOldNamiOrder(body) || isOldTourCardOrder(body) || isOldEstimateOrder(body)) {
       console.warn('[createPaypalOrder] old tour page refused:', { productType, dateStart });
       res.writeHead(409, JSON_CORS);
       return res.end(JSON.stringify(_err(oldNamiPageText(language), 'PRICE_CHANGED')));

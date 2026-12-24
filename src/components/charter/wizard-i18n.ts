@@ -81,6 +81,7 @@ export interface WizardI18n {
   receiptToll: string;
   receiptTotal: string;
   packageRowLabel: string;
+  dayMinimumRowLabel: string;
   driverDispatchNote: string;
   separateBlock: string; estMeals: string; estAttractions: string;
   nightSurcharge: (pct: number) => string;
@@ -301,6 +302,7 @@ export function getWizardI18n(language: string): WizardI18n {
     receiptToll: get('receiptToll'),
     receiptTotal: get('receiptTotal'),
     packageRowLabel: get('packageRowLabel'),
+    dayMinimumRowLabel: get('dayMinimumRowLabel'),
     driverDispatchNote: get('driverDispatchNote'),
     separateBlock: get('separateBlock'),
     estMeals: get('estMeals'),
