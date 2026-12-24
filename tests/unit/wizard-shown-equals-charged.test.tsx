@@ -7,10 +7,10 @@
  */
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, renderHook, screen } from '@testing-library/react';
 import React from 'react';
-import { DISTANCE_MATRIX } from '@/data/charterPricing';
-import { calculateQuote } from '@/hooks/useQuoteCalculator';
+import { AIRPORT_TRANSFER_PRICES, DISTANCE_MATRIX } from '@/data/charterPricing';
+import { calculateQuote, useQuoteCalculator } from '@/hooks/useQuoteCalculator';
 import { resolveProductType } from '@/components/charter/resolveProductType';
 import { Step6Quote } from '@/components/charter/Step6Quote';
 import type { WizardState } from '@/components/charter/types';
@@ -36,7 +36,9 @@ describe('바로 결제되는 여정은 화면 값과 결제 값이 같다', () 
       const wrong: string[] = [];
       let payable = 0;
       // 거꾸로 적힌 구간도 본다. 도시 간 이동은 거꾸로면 거리를 잰 다음 같은 요금표를 읽으므로 여기서는 바로만.
-      for (const [from, to] of KEYS) for (const [origin, destinationKey] of service === 'transfer' ? [[from, to]] : [[from, to], [to, from]]) for (const vehicle of VEHICLES) {
+      // 공항은 요금표 구역 이름으로 결제한다.
+      const pairs = service === 'airport_transfer' ? Object.keys(AIRPORT_TRANSFER_PRICES).map((zone) => ['ICN', zone]) : KEYS;
+      for (const [from, to] of pairs) for (const [origin, destinationKey] of service === 'transfer' || service === 'airport_transfer' ? [[from, to]] : [[from, to], [to, from]]) for (const vehicle of VEHICLES) {
         for (const extra of [{}, { pickupTime: '19:00', options: { licensedGuide: true } }] as Partial<WizardState>[]) {
           const state = trip({ service, origin, destinationKey, vehicle, ...(service === 'multi_day' ? { endDate: '2027-01-17' } : {}), ...extra } as Partial<WizardState>);
           const { shown, charged } = pair(state);
@@ -45,7 +47,7 @@ describe('바로 결제되는 여정은 화면 값과 결제 값이 같다', () 
           if (shown !== charged.priceKRW) wrong.push(`${origin}→${destinationKey} ${vehicle}: ${shown} / ${charged.priceKRW}`);
         }
       }
-      if (service !== 'airport_transfer') expect(payable).toBeGreaterThan(100);
+      expect(payable).toBeGreaterThan(service === 'airport_transfer' ? 60 : 100);
       expect(wrong.length, wrong.slice(0, 8).join('\n')).toBe(0);
     });
   }
@@ -78,6 +80,28 @@ describe('주소로 적은 속초 당일 투어 (2026-12-24 실제 사이트에�
     render(<Step6Quote quote={quote} state={state} language="ko" />);
     expect(screen.queryByText('견적 영수증')).toBeNull();
     expect(screen.getAllByText('₩503,000').length).toBeGreaterThan(0);
+  });
+
+  it('6단계: 직접 넣은 출발지의 거리 견적은 영수증 항목을 더하면 총액이다 (세 차종, 7인승 좌석 값 포함)', () => {
+    const won = (text: string | null | undefined) => Number((text || '').replace(/[^\d]/g, ''));
+    for (const vehicle of VEHICLES) {
+      const state = { ...sokcho, vehicle, origin: 'CUSTOM', originCustom: '경기도 남양주시 테스트로 1', originLat: 37.636, originLng: 127.2165 } as WizardState;
+      const quote = renderHook(() => useQuoteCalculator(state)).result.current.quote!;
+      expect(quote.receipt?.isPackage, vehicle).toBe(false);
+      const { container, unmount } = render(<Step6Quote quote={quote} state={state} language="ko" />);
+      const rows = [...container.querySelectorAll('.charter-funnel-receipt-rows > *')].map((row) => won(row.lastElementChild?.textContent));
+      expect(rows.length, vehicle).toBeGreaterThanOrEqual(3);
+      expect(rows.reduce((a, b) => a + b, 0), vehicle).toBe(quote.subtotalKRW);
+      expect(won(container.querySelector('.charter-funnel-receipt-total .text-3xl')?.textContent), vehicle).toBe(quote.subtotalKRW);
+      unmount();
+    }
+  });
+
+  it('여러 날: 주소로 찾은 도시도 화면과 결제가 같은 거리로 센다', () => {
+    const state = { ...sokcho, service: 'multi_day', destinationCustom: '이름만으로는 도시를 알 수 없는 주소', endDate: '2027-01-17' } as WizardState;
+    const { shown, charged } = pair(state);
+    expect(charged.payable).toBe(true);
+    expect(shown).toBe(charged.priceKRW);
   });
 
   it('시간제 결제가 꺼져 있으면 전처럼 견적 금액을 보여 주고 그대로 받는다', () => {

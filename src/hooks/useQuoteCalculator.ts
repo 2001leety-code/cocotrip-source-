@@ -146,6 +146,8 @@ function matrixLookupBothWays(origin: string, destination: string) {
 function tryResolveCustomDestination(state: WizardState): string | null {
   if (state.service === 'airport_transfer' || state.service === 'transfer') return fareDestKey(state);
   if (state.destinationKey) return state.destinationKey;
+  // 여러 날: 결제(resolveDestMatrixKey)는 주소를 고를 때 찾아 둔 도시를 먼저 읽는다 — 화면도 같이.
+  if (state.service === 'multi_day' && state.destinationCustomMatched) return state.destinationCustomMatched;
   if (!state.destinationCustom) return null;
   return normalizeDestinationToMatrixKey(state.destinationCustom);
 }
@@ -353,6 +355,7 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
     const captainPremium = CAPTAIN_PREMIUM_KRW[vehicle] ?? 0;
     if (captainPremium > 0 && vehicleChargeKRW > 0 && mode !== 'transfer' && !hourly) {
       vehicleChargeKRW += captainPremium;
+      if (receiptBase != null) receiptBase += captainPremium; // 영수증 항목을 더하면 총액이 되게 — 좌석 값은 기본료에
     }
   }
 
