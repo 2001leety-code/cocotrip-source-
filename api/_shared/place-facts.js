@@ -56,6 +56,10 @@ export const PLACE_FACTS = Object.freeze({
   '용두산공원·부산타워': { feeKRW: 12000, closed: '없음', hours: '10:00~22:00, 매표 21:30까지', limits: '공원은 무료, 타워만 12,000원', source: '부산관광공사 visitbusan.net', checkedOn: C },
   '감천문화마을': { feeKRW: 0, closed: '없음', hours: '겨울 09:00~17:00 방문 권장', limits: '주민이 사는 마을이라 조용히', source: '부산관광공사 visitbusan.net', checkedOn: C },
   '자갈치시장 + 점심': { feeKRW: 0, closed: '첫째, 셋째, 다섯째 화요일', hours: '05:00~22:00', limits: '', source: '한국관광공사 2026-12-18, 부산관광공사', checkedOn: C },
+  '반포한강공원과 잠수교': {
+    feeKRW: 0, closed: '없음. 잠수교는 2027년 5~8월 중 포장공사 동안과 강물이 불 때 막힘', hours: '분수 3월 15일~10월(2026년 공식 기간, 2027년은 아직 발표 전) 저녁 19:30~21:00(6~9월은 21:30까지) 30분마다 시작, 한 번에 20분',
+    limits: '분수는 비·센 바람·흐린 강물에 쉼. 새해 기간은 3월 전에 다시 확인. 세빛섬 카페는 11~3월 21:00에 닫고 12~2월 월요일에 쉼', source: '서울시 미래한강본부 2026-09-14, 세빛섬 공식 사이트', checkedOn: C,
+  },
   // ── 2026-12-23 새 코스 4개가 들르는 곳
   '설악산 국립공원 (소공원)': {
     feeKRW: 0, closed: '없음. 큰눈·산불 조심 기간에도 낮은 길은 열림', hours: '', limits: '케이블카는 따로 어른 16,000, 어린이 12,000(왕복, 당일 현장 발권만, 강풍과 점검 때 멈춤)',
@@ -83,9 +87,8 @@ export const PLACE_FACTS = Object.freeze({
   '광장시장': unchecked,
   '한강공원 (반포)': unchecked,
   '명동역 3번출구 작은 공원 (집합)': unchecked,
-  '북악스카이웨이': unchecked,
-  '반포대교 달빛무지개분수': unchecked,
-  '해방촌': unchecked,
+  '이태원에서 한국식 고기구이 저녁': unchecked,
+  '이태원부군당역사공원 야경': unchecked, // 용산구소식 2025-07 이 야경 자리로 소개. 여닫는 시각은 공식 안내에서 못 찾았다
   '명동 드랍오프': unchecked,
   '도담삼봉': unchecked,
   '동막해변': unchecked,

@@ -66,23 +66,23 @@
     "rental_fee": {
       "1h_krw": 1000,
       "note": {
-        "en": "Same as Yeouido. Use 따릉이 app. Banpo Bridge Rainbow Fountain visible while riding (Apr–Oct).",
-        "ja": "汝矣島と同料金。따릉이アプリ使用。乗りながら盤浦橋虹の噴水が見える（4〜10月）。",
-        "zh": "与汝矣岛相同。使用따릉이 APP。骑行时可看到盘浦桥彩虹喷泉（4–10月）。",
-        "ko": "여의도와 동일. 따릉이 앱 사용. 라이딩 중 반포대교 달빛 무지개분수 관람 가능(4~10월)."
+        "en": "Same as Yeouido. Use 따릉이 app. Banpo Bridge Rainbow Fountain visible while riding (mid-Mar–Oct).",
+        "ja": "汝矣島と同料金。따릉이アプリ使用。乗りながら盤浦橋虹の噴水が見える（3月中旬〜10月）。",
+        "zh": "与汝矣岛相同。使用따릉이 APP。骑行时可看到盘浦桥彩虹喷泉（3月中旬至10月）。",
+        "ko": "여의도와 동일. 따릉이 앱 사용. 라이딩 중 반포대교 달빛 무지개분수 관람 가능(3월 중순~10월)."
       }
     },
     "route_highlights": {
-      "en": "Banpo Bridge → Moonlight Rainbow Fountain (runs April-October only; do not schedule it in other months) → Ichon Hangang Park. ~12km round trip.",
-      "ja": "盤浦橋→月光虹の噴水（4〜10月のみ稼働、他の月は日程に入れない）→二村漢江公園。往復約12km。",
-      "zh": "盘浦桥→月光彩虹喷泉（仅4–10月运行，其他月份不安排）→二村汉江公园。约12公里往返。",
-      "ko": "반포대교 → 달빛 무지개분수 (4~10월만 가동, 다른 달에는 일정에 넣지 않기) → 이촌한강공원. 왕복 약 12km."
+      "en": "Banpo Bridge → Moonlight Rainbow Fountain (runs mid-March–October only; do not schedule it in other months) → Ichon Hangang Park. ~12km round trip.",
+      "ja": "盤浦橋→月光虹の噴水（3月中旬〜10月のみ稼働、他の月は日程に入れない）→二村漢江公園。往復約12km。",
+      "zh": "盘浦桥→月光彩虹喷泉（仅3月中旬至10月运行，其他月份不安排）→二村汉江公园。约12公里往返。",
+      "ko": "반포대교 → 달빛 무지개분수 (3월 중순~10월만 가동, 다른 달에는 일정에 넣지 않기) → 이촌한강공원. 왕복 약 12km."
     },
     "foreigner_tips": {
-      "en": "Best evening ride in Seoul — Moonlight Rainbow Fountain (Apr–Oct) is spectacular at dusk. Combine with Han River picnic.",
-      "ja": "ソウルで最高の夜の自転車ライド — 月光虹の噴水（4〜10月）は夕暮れ時に圧巻。漢江ピクニックとの組み合わせも最高。",
-      "zh": "首尔最美的夜间骑行——月光彩虹喷泉（4–10月）在黄昏时分蔚为壮观。可结合汉江野餐。",
-      "ko": "서울 최고 야간 라이딩 — 달빛 무지개분수(4~10월) 황혼 시 장관. 한강 피크닉과 조합 최적."
+      "en": "Best evening ride in Seoul — Moonlight Rainbow Fountain (mid-Mar–Oct) is spectacular at dusk. Combine with Han River picnic.",
+      "ja": "ソウルで最高の夜の自転車ライド — 月光虹の噴水（3月中旬〜10月）は夕暮れ時に圧巻。漢江ピクニックとの組み合わせも最高。",
+      "zh": "首尔最美的夜间骑行——月光彩虹喷泉（3月中旬至10月）在黄昏时分蔚为壮观。可结合汉江野餐。",
+      "ko": "서울 최고 야간 라이딩 — 달빛 무지개분수(3월 중순~10월) 황혼 시 장관. 한강 피크닉과 조합 최적."
     },
     "tags": ["hangang", "bike_rental", "outdoor", "sunset_ride", "foreigner_popular", "banpo"],
     "distance_km": 12,

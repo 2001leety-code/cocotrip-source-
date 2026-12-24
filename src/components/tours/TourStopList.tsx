@@ -34,7 +34,7 @@ function transitLabel(t: TourTransit, lang: Language): string {
 //   'meal' = 밥 먹는 곳(이름에 점심), 'visit+meal' = 구경하는 곳인데 점심도 먹는다(설명에 점심 — 3일 투어 첫날 북촌·인사동).
 type MealStop = 'meal' | 'visit+meal' | null;
 function mealStop(stop: TourStop): MealStop {
-  if (/lunch|dakgalbi|hanjeongsik/i.test((stop.name && stop.name.en) || '')) return 'meal';
+  if (/lunch|dinner|dakgalbi|hanjeongsik/i.test((stop.name && stop.name.en) || '')) return 'meal';
   return /\blunch\b/i.test((stop.description && stop.description.en) || '') ? 'visit+meal' : null;
 }
 

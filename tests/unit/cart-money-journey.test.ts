@@ -141,13 +141,20 @@ it('derives private-charter night surcharge from pickup time even when the clien
 });
 
 it('charges a mixed private and two-person night cart using each product price', async () => {
-  const night = { ...item('night', 98), productType: 'tour_seoul_night', booking: { ...item('night').booking, productType: 'tour_seoul_night' } };
+  const night = { ...item('night', 118), productType: 'tour_seoul_night', booking: { ...item('night').booking, productType: 'tour_seoul_night' } };
   const created = await call(createCartOrder, { items: [item('private'), night] });
   expect(created.status, JSON.stringify(created.json)).toBe(200);
-  expect(created.json.data.usdAmount).toBe('357.00');
+  expect(created.json.data.usdAmount).toBe('377.00');
   expect((await call(captureCartOrder, { orderID: ORDER })).status).toBe(200);
   expect(state.db.__get(`bookings/${ORDER}__L0`).amountUSD).toBe('259.00');
-  expect(state.db.__get(`bookings/${ORDER}__L1`).amountUSD).toBe('98.00');
+  expect(state.db.__get(`bookings/${ORDER}__L1`).amountUSD).toBe('118.00');
+});
+
+it('a night tour put in the cart at US$49 a person is not charged at the new price before the guest has seen it', async () => {
+  const night = { ...item('night', 98), productType: 'tour_seoul_night', booking: { ...item('night').booking, productType: 'tour_seoul_night' } };
+  const created = await call(createCartOrder, { items: [night] });
+  expect([created.status, created.json.code, created.json.lineUSD]).toEqual([409, 'PRICE_CHANGED', ['118.00']]);
+  expect(state.db.__get(`cart_orders/${ORDER}`)).toBeFalsy();
 });
 
 it('includes the verified session modifier and preserves that amount after capture', async () => {
@@ -155,16 +162,16 @@ it('includes the verified session modifier and preserves that amount after captu
     maxPax: 8, slots: [{ id: 'evening', is_active: true, capacity: 8, price_modifier_krw: 13500 }],
   });
   const night = {
-    ...item('night', 108), productType: 'tour_seoul_night',
+    ...item('night', 128), productType: 'tour_seoul_night',
     booking: { ...item('night').booking, productType: 'tour_seoul_night', tourId: 'tour-seoul-night',
       tourSlotId: 'evening', bookingDate: '2030-01-05', slotCapacity: 999 },
   };
   const created = await call(createCartOrder, { items: [night] });
   expect(created.status, JSON.stringify(created.json)).toBe(200);
-  expect(created.json.data.usdAmount).toBe('108.00');
+  expect(created.json.data.usdAmount).toBe('128.00');
   expect(state.db.__get(`cart_orders/${ORDER}`).lines[0].booking.slotCapacity).toBe(8);
   expect((await call(captureCartOrder, { orderID: ORDER })).status).toBe(200);
-  expect(state.db.__get(`bookings/${ORDER}__L0`).amountUSD).toBe('108.00');
+  expect(state.db.__get(`bookings/${ORDER}__L0`).amountUSD).toBe('128.00');
 });
 
 it('applies a private session modifier before the pickup-time surcharge, like single checkout', async () => {

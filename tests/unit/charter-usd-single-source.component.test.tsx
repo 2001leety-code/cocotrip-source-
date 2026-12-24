@@ -66,11 +66,11 @@ describe('charterUsdFromKrw — 서버 청구 공식과 동일한 순수 함수'
     expect(charterCheckoutExpectedUsd(undefined, 570_000, true)).toBeUndefined();
   });
 
-  it('Seoul night 는 $49/인 base를 유지하고 쿠폰 후에는 최종 KRW에서 expectedUSD를 다시 만든다', () => {
-    expect(fixedUsdAmountForProduct('tour_seoul_night', 2)).toBe(98);
+  it('Seoul night 는 $59/인 base를 유지하고 쿠폰 후에는 최종 KRW에서 expectedUSD를 다시 만든다', () => {
+    expect(fixedUsdAmountForProduct('tour_seoul_night', 2)).toBe(118);
     expect(fixedUsdAmountForProduct('tour_seoul_night', 1.5)).toBeNull();
     expect(isPlanDetailDailyCharterProduct('tour_seoul_night')).toBe(true);
-    expect(charterCheckoutExpectedUsd(98, 119_070, true)).toBe(88);
+    expect(charterCheckoutExpectedUsd(118, 143_370, true)).toBe(106);
   });
 
   it('이번 PlanDetail 일일 차터 상품만 할인 후 예상 USD 갱신 대상이다', () => {
