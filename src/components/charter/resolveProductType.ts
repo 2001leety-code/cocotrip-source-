@@ -16,8 +16,15 @@ const DAY_TOUR_PRODUCT_MAP: Record<string, string> = {
   'seoul-city':      'charter_seoul_city',
   'seoul-suburb':    'charter_seoul_suburb',
   'dmz':             'charter_dmz',
-  'gangwon':         'charter_gangwon',
-  'ski-resort':      'charter_ski',
+  'danyang-day':   'charter_danyang',
+  'chuncheon-day': 'charter_chuncheon',
+  'sokcho-day':    'charter_sokcho',
+  'gangneung-day': 'charter_gangneung',
+  'yongpyong-day': 'charter_yongpyong',
+  'high1-day':     'charter_high1',
+  'vivaldi-day':   'charter_vivaldi',
+  'gyeongju-day':  'charter_gyeongju_seoul',
+  'jeonju-day':    'charter_jeonju',
   'gyeongju-jeonju': 'charter_gyeongju',
   'busan-day':       'charter_busan',
 };
@@ -73,6 +80,22 @@ export function resolveProductType(state: WizardState, opts: { routeKm?: number 
   return { ...core, priceKRW: core.priceKRW + extras.totalKRW };
 }
 
+/**
+ * 시간제 투어로 바로 결제되는 여정의 차량 값(옵션·야간 전). 화면 값(useQuoteCalculator)과 결제 값이 이 함수 하나를 같이 쓴다 —
+ * 따로 세던 2026-12-24 까지 주소로 적은 속초가 화면 ₩470,000, 결제 ₩684,475 였다.
+ */
+export function tourHourlyPay(state: WizardState): { km: number; total: number; originKey: string; destKey: string } | null {
+  const TOUR_HOURLY_ON = import.meta.env.VITE_FEATURE_TOUR_HOURLY === 'true';
+  const vehicle = state.vehicle ?? 'staria';
+  if (!TOUR_HOURLY_ON || state.service !== 'day_tour') return null;
+  if (!['staria', 'staria_9', 'sprinter'].includes(vehicle) || DAY_TOUR_PRODUCT_MAP[state.destinationKey ?? '']) return null;
+  const originKey = state.origin && state.origin !== 'CUSTOM' ? state.origin : null;
+  const destKey = resolveDestMatrixKey(state);
+  const km = originKey && destKey ? lookupMatrixKm(originKey, destKey) : null;
+  const q = km != null && km > 0 ? calcTourQuote({ km, vehicle, captainPremiumKrw: tourCaptainPremiumKrwFor(vehicle) }) : null;
+  return q && originKey && destKey ? { km: km!, total: q.total, originKey, destKey } : null;
+}
+
 function resolveProductTypeCore(state: WizardState, opts: { routeKm?: number | null } = {}): ResolvedPayment {
   const routeKm = typeof opts.routeKm === 'number' && opts.routeKm > 0 ? opts.routeKm : null;
   const pax = state.paxCount ?? 1;
@@ -80,8 +103,9 @@ function resolveProductTypeCore(state: WizardState, opts: { routeKm?: number | n
   const mult = VEHICLE_MULTIPLIER[vehicle] ?? 1.0;
   // 차터 즉시결제 플래그 (빌드타임, 기본 OFF). ON 일 때만 새 productType 활성 → OFF=현행 byte-identical.
   const MULTIDAY_CHECKOUT_ON = import.meta.env.VITE_FEATURE_MULTIDAY_CHECKOUT === 'true';
-  const TOUR_HOURLY_ON = import.meta.env.VITE_FEATURE_TOUR_HOURLY === 'true';
   const TRANSFER_CHECKOUT_ON = import.meta.env.VITE_FEATURE_TRANSFER_CHECKOUT === 'true';
+  // 경유지가 있는데 그 길을 못 쟀으면 결제하지 않는다 — 곧장 가는 값으로 결제됐다.
+  const stopsUnmeasured = routeKm == null && hasStops(state);
 
   // 공항 픽업 — 운영자 P0-Q2 (2026-05-12) 결정: ICN/PUS/GMP/CJU/TAE 4 공항 모두 PayPal 허용.
   //   조건: AIRPORT_TRANSFER_PRICES SSOT 에 등재된 destinationKey 만 결제 가능.
@@ -115,16 +139,9 @@ function resolveProductTypeCore(state: WizardState, opts: { routeKm?: number | n
     // 투어 시간제 즉시결제 (2026-06-02). VITE_FEATURE_TOUR_HOURLY(프론트) + FEATURE_TOUR_HOURLY(백엔드) 둘 다 ON.
     // 매트릭스 해석 가능한 목적지(km>0) + staria/staria_9/sprinter 만. 패키지(DAY_TOUR_PRODUCT_MAP, dmz 등)는 매트릭스 키가
     // 아니므로 아래 패키지 경로 유지(자동 fall-through). 가격 = calcTourQuote(캡틴프리미엄+쿠폰5%+VAT 포함) = backend SSOT (P311).
-    if (TOUR_HOURLY_ON && (vehicle === 'staria' || vehicle === 'staria_9' || vehicle === 'sprinter') && !DAY_TOUR_PRODUCT_MAP[state.destinationKey ?? '']) {
-      const originKey = state.origin && state.origin !== 'CUSTOM' ? state.origin : null;
-      const destKey = resolveDestMatrixKey(state);
-      const km = originKey && destKey ? lookupMatrixKm(originKey, destKey) : null;
-      if (km != null && km > 0) {
-        const q = calcTourQuote({ km, vehicle, captainPremiumKrw: tourCaptainPremiumKrwFor(vehicle) });
-        if (q) {
-          return { productType: 'tour_hourly', priceKRW: q.total, passengers: pax, payable: true, originKey, destKey };
-        }
-      }
+    const hourly = tourHourlyPay(state);
+    if (hourly) {
+      return { productType: 'tour_hourly', priceKRW: hourly.total, passengers: pax, payable: true, originKey: hourly.originKey, destKey: hourly.destKey };
     }
     const dest = state.destinationKey;
     if (!dest || !DAY_TOUR_PRODUCT_MAP[dest] || !DAILY_TOUR_PRICES[dest]) {
@@ -149,8 +166,6 @@ function resolveProductTypeCore(state: WizardState, opts: { routeKm?: number | n
     if (vehicle === 'bus') {
       return { productType: null, priceKRW: null, passengers: pax, payable: false, reason: 'Bus 별도 견적 (협의)' };
     }
-    // 경유지가 있는데 그 길을 못 쟀으면 결제하지 않는다 — 곧장 가는 값으로 결제됐다.
-    const stopsUnmeasured = routeKm == null && hasStops(state);
     if (TRANSFER_CHECKOUT_ON && !stopsUnmeasured && (vehicle === 'staria' || vehicle === 'staria_9' || vehicle === 'sprinter')) {
       const originKey = state.origin && state.origin !== 'CUSTOM' ? state.origin : null;
       const destKey = resolveDestMatrixKey(state);
@@ -173,7 +188,7 @@ function resolveProductTypeCore(state: WizardState, opts: { routeKm?: number | n
   // 멀티데이(1박+) 차터 즉시결제 (2026-06-02). VITE_FEATURE_MULTIDAY_CHECKOUT(프론트) + FEATURE_MULTIDAY_CHECKOUT(백엔드)
   // 둘 다 ON 이어야 실제 결제 통과. 매트릭스 매칭 + staria/staria_9/sprinter + 1박+ 만 결제 가능. 그 외 = 아래 WhatsApp.
   // 가격 = calcMultiDayCharterKrw (= backend SSOT, 캡틴프리미엄 + 3일+ durationDays>=3 시 10% 할인 반영) → 표시가==청구가 (P311). matrix km 으로 산출.
-  if (MULTIDAY_CHECKOUT_ON && state.service === 'multi_day' && (vehicle === 'staria' || vehicle === 'staria_9' || vehicle === 'sprinter')) {
+  if (MULTIDAY_CHECKOUT_ON && !stopsUnmeasured && state.service === 'multi_day' && (vehicle === 'staria' || vehicle === 'staria_9' || vehicle === 'sprinter')) {
     const originKey = state.origin && state.origin !== 'CUSTOM' ? state.origin : null;
     const destKey = resolveDestMatrixKey(state);
     const durationDays = charterTripDays(state);

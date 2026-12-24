@@ -22,9 +22,16 @@ export const DAY_TOUR_ORIGINS: Record<string, readonly string[]> = {
   'seoul-city': SEOUL_ORIGINS,
   'seoul-suburb': SEOUL_ORIGINS,
   'dmz': SEOUL_ORIGINS,
-  'gangwon': SEOUL_ORIGINS,
-  'ski-resort': SEOUL_ORIGINS,
-  'gyeongju-jeonju': [...SEOUL_ORIGINS, ...BUSAN_ORIGINS],
+  'danyang-day': SEOUL_ORIGINS,
+  'chuncheon-day': SEOUL_ORIGINS,
+  'sokcho-day': SEOUL_ORIGINS,
+  'gangneung-day': SEOUL_ORIGINS,
+  'yongpyong-day': SEOUL_ORIGINS,
+  'high1-day': SEOUL_ORIGINS,
+  'vivaldi-day': SEOUL_ORIGINS,
+  'gyeongju-day': SEOUL_ORIGINS,
+  'jeonju-day': SEOUL_ORIGINS,
+  'gyeongju-jeonju': BUSAN_ORIGINS, // 서울 출발 경주·전주는 gyeongju-day, jeonju-day (2026-12-24)
   'busan-day': BUSAN_ORIGINS,
 };
 
@@ -35,4 +42,9 @@ export function dayTourVisibleForOrigin(tourKey: string, origin: string | undefi
   if (!allowed) return true;
   if (!origin || origin === 'CUSTOM') return true;
   return allowed.includes(origin);
+}
+
+/** 링크나 저장본에 든 당일 투어 카드가 2026-12-24 에 나뉘어 그 출발지에서 더 안 팔리는가: 강원, 스키, 서울 출발 경주·전주. */
+export function dayTourSplit(tourKey: string | undefined, origin: string | undefined): boolean {
+  return tourKey === 'gangwon' || tourKey === 'ski-resort' || (tourKey === 'gyeongju-jeonju' && !dayTourVisibleForOrigin(tourKey, origin));
 }

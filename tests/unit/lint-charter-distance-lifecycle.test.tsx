@@ -22,7 +22,7 @@ it('clears pending geocoding when switching to a known package and ignores the o
   const { replies, fetchMock } = deferredFetch();
   const { result, rerender } = renderHook(state => useQuoteCalculator(state), { initialProps: base });
   expect(result.current.loading).toBe(true);
-  const known = { ...base, destinationKey: 'gyeongju-jeonju' };
+  const known = { ...base, destinationKey: 'gyeongju-day' };
   rerender(known);
   expect(result.current.loading).toBe(false);
   expect(result.current.quote).toEqual(calculateQuote(known));

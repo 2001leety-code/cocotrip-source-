@@ -48,6 +48,9 @@ describe('공유한 일정은 손님의 식이와 요청을 알려 주지 않는
     ['고치는 까닭에 적은 글', {}, { revisionReasons: [{ reason: 'food', freeText: 'No pork please' }] }],
   ] as [string, Record<string, unknown>, Record<string, unknown>?][]);
 
+  const HIDES_PLACES = ['식이 칸', '정리된 의도'];
+  const CONFIRMED = '정리된 의도'; // 비건 손님에게 비건 메뉴를 확인한 식당은 이름을 숨기지 않는다
+
   it.each(copies)('%s', (_name, input, more) => {
     const plan = makePlan(input, more);
     const before = JSON.stringify(plan);
@@ -56,6 +59,16 @@ describe('공유한 일정은 손님의 식이와 요청을 알려 주지 않는
     expect([out.title, out.tourTitle, out.itinerary.tour_title]).toEqual(Array(3).fill('Seoul, Busan trip (2027-01-03 ~ 2027-01-04)'));
     expect(out.itinerary).not.toHaveProperty('recommended_restaurants');
     const [food, mosque] = out.itinerary.days[0].stops;
+    // 식이를 고른 손님에게 확인하지 않은 식당은 사본에서도 이름을 숨기고, 이동 글은 손님 화면과 같은 정해진 안내다(diet-dishes.js).
+    if (HIDES_PLACES.includes(_name)) {
+      expect(food).toEqual(_name === CONFIRMED ? { category: 'food', name: 'Green Table', start_time: '12:00', reservation_required: true }
+        : { category: 'food', name: 'Meal (place not set)', display_name: 'Meal (place not set)', start_time: '12:00', _no_place: true });
+      expect(mosque).toMatchObject({ name: 'Seoul Central Mosque', address: 'Halal Street 1', start_time: '14:00' });
+      expect((out.itinerary.arrival_guide as { steps: object[] }).steps).toHaveLength(5);
+      expect(out.itinerary).toMatchObject({ arrival_guide: { route_to_hotel: { method: 'taxi', est_min: 50 } }, departure_guide: { latest_leave_hotel: '09:00' } });
+      expect(out.itinerary.days[1].intercity_transit).toMatchObject({ method: 'KTX', from_city: 'Seoul', to_city: 'Busan', est_min: 165 });
+      return;
+    }
     expect(food).toEqual({ category: 'food', name: 'Green Table', start_time: '12:00', reservation_required: true });
     // 장소 이름·주소·이동·시각은 칸 하나도 바뀌지 않는다.
     expect(mosque).toEqual({ category: 'culture', name: 'Seoul Central Mosque', address: 'Halal Street 1', start_time: '14:00',
@@ -71,8 +84,8 @@ describe('공유한 일정은 손님의 식이와 요청을 알려 주지 않는
     expect(JSON.stringify(plan)).toBe(before);
   });
 
-  it('식이가 있는 손님과 없는 손님의 사본이 똑같다', () => {
-    const [plain, ...others] = copies.map(([, input, more]) => JSON.stringify(projectPublicPlan(makePlan(input, more))));
+  it('숨길 식당이 없으면 적은 말이 무엇이든 사본이 똑같다', () => {
+    const [plain, ...others] = copies.filter(([name]) => !HIDES_PLACES.includes(name)).map(([, input, more]) => JSON.stringify(projectPublicPlan(makePlan(input, more))));
     for (const other of others) expect(other).toBe(plain);
   });
 

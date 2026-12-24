@@ -24,6 +24,7 @@ import {
   buildRecommendedRestaurantsSection, buildBudgetTableHtml, pdfCategoryBar, pdfLabels,
 } from '../_shared/pdf-sections.js';
 import { pdfFontFamily, pdfLang } from '../_shared/pdf-fonts.js';
+import { itineraryForGuest } from '../_shared/diet-dishes.js';
 
 // 일반 사용자 ID token 검증 (admin 비교 X — 본인 plan 소유자만 통과)
 // firebase-admin.js의 initAdminDb를 재사용해 multi-source env credential 지원:
@@ -198,7 +199,7 @@ export default async function handler(req, res) {
 // (2026-07-28 완료) 식당·예산·라벨 섹션은 api/_shared/pdf-sections.js 로 분리됨.
 // export: 테스트가 실제 렌더 결과를 검사할 수 있게 (핸들러는 그대로 이 함수를 쓴다).
 export function buildPlanHtml(plan) {
-  const it = plan.itinerary || {};
+  const it = itineraryForGuest(plan, pdfLang((plan.input || {}).language || plan.language)) || {};
   const days = it.days || [];
   const input = plan.input || {};
   const arrival = it.arrival_guide || null;
@@ -345,7 +346,7 @@ export function buildPlanHtml(plan) {
   // ── Days loop ────────────────────────────────────────────────────────────────
   for (let di = 0; di < days.length; di++) {
     const day = days[di];
-    body += `<div class="day"><div class="day-title">${escapeHtml(L.day)} ${day.day || di + 1}: ${escapeHtml(day.theme || '')}</div>`;
+    body += `<div class="day"><div class="day-title">${escapeHtml(L.day)} ${day.day || di + 1}${day.theme ? `: ${escapeHtml(day.theme)}` : ''}</div>`;
     const stops = day.stops || [];
     for (const stop of stops) {
       const name = stop.display_name || stop.name || stop.name_ko || stop.name_en || '';

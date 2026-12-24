@@ -8,6 +8,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import pricingSpec from './pricing_spec.json';
 import { fixedUsdAmountForProduct } from '@/lib/charterUsd';
+import { placeFeeKrw } from '../../api/_shared/place-facts.js';
 import { accessNote, closedDayNote } from '../../api/_shared/closed-days.js';
 
 // Sales amounts use the same fixed conversion contract as checkout.
@@ -17,11 +18,11 @@ const CHARTER_USD_FIX_RATE = (pricingSpec as { charter_usd_fix_rate?: number }).
 const TOUR_TO_CHARTER_KEY: Record<string, string | null> = {
   'tour-seoul-city':     'seoul-city',
   'tour-seoul-night':    null,             // join-in 야간 투어는 그룹 차터와 다른 고정 1인 요금 SKU
-  'tour-danyang':        'seoul-suburb',   // 단양은 서울 근교 인터시티 기준
+  'tour-danyang':        'danyang-day',
   'tour-ganghwa':        'seoul-suburb',
   'tour-dmz':            'dmz',
   'tour-nami-chuncheon': 'nami-chuncheon', // 2026-12-23 운영자: 이 투어만 10시간 ₩405,000
-  'tour-gyeongju':       'gyeongju-jeonju',
+  'tour-gyeongju':       'gyeongju-day',   // 서울 출발
   'tour-busan-day':      'busan-day',
 };
 
@@ -29,11 +30,11 @@ const TOUR_TO_CHARTER_KEY: Record<string, string | null> = {
 const TOUR_TO_PRODUCT_TYPE: Record<string, string | null> = {
   'tour-seoul-city': 'charter_seoul_city',
   'tour-seoul-night': 'tour_seoul_night',
-  'tour-danyang': 'charter_seoul_suburb',
+  'tour-danyang': 'charter_danyang',
   'tour-ganghwa': 'charter_seoul_suburb',
   'tour-dmz': 'charter_dmz',
   'tour-nami-chuncheon': 'charter_nami_chuncheon',
-  'tour-gyeongju': 'charter_gyeongju',
+  'tour-gyeongju': 'charter_gyeongju_seoul',
   'tour-busan-day': 'charter_busan',
 };
 
@@ -407,12 +408,17 @@ const TOURS_RAW: Tour[] = [
     tags: ['Popular', 'AI-Curated'],
     highlights: [
       { icon: 'Landmark', text: { ko: '경복궁·북촌한옥마을 포함', en: 'Gyeongbokgung · Bukchon Hanok Village', ja: '景福宮・北村韓屋村', zh: '景福宫·北村韩屋村' } },
-      // 2026-12-23: 화요일은 경복궁이 쉰다(한국관광공사 안내). 예약 전에 보이게 한다.
+      // 2026-12-23: 화요일은 경복궁이 쉰다. 공휴일과 겹치면 열고 그 뒤 첫 평일에 쉰다(궁능유적본부 안내, place-facts.js 와 같게). 예약 전에 보이게 한다.
       { icon: 'CalendarX', text: {
-        ko: '경복궁은 화요일에 쉽니다. 경복궁을 보시려면 다른 요일을 골라 주세요',
-        en: 'Gyeongbokgung is closed on Tuesdays. To see the palace, please pick another day',
-        ja: '景福宮は火曜日が休みです。ご覧になりたい方は別の曜日をお選びください',
-        zh: '景福宫周二休息。想参观请选择其他日期' } },
+        ko: '경복궁은 화요일에 쉽니다. 화요일이 공휴일이면 열고, 공휴일이 끝난 첫날에 쉽니다. 경복궁을 보시려면 궁이 여는 날을 골라 주세요',
+        en: 'Gyeongbokgung is closed on Tuesdays. If a Tuesday is a public holiday, it opens and closes on the first day after the holiday instead. To see the palace, please pick a day when it is open',
+        ja: '景福宮は火曜日が休みです。火曜日が祝日の場合は開き、祝日明けの最初の日に休みます。ご覧になりたい方は開いている日をお選びください',
+        zh: '景福宫周二休息。周二若为公众假日则开放，改在假日结束后的第一天休息。想参观请选择开放的日子' } },
+      { icon: 'CalendarX', text: {
+        ko: 'N서울타워 전망대는 2027년 1월부터 3월까지 공사로 쉽니다. 남산 산책과 아래 플라자는 이용할 수 있습니다',
+        en: 'The N Seoul Tower observatory is closed for renovation from January to March 2027. Namsan and the plaza at its base stay open',
+        ja: 'Nソウルタワーの展望台は2027年1月から3月まで改装のため休館します。南山の散策と下のプラザは利用できます',
+        zh: 'N首尔塔观景台2027年1月至3月因装修关闭。南山散步和塔下广场照常开放' } },
       { icon: 'ShoppingBag', text: { ko: '명동 쇼핑·먹거리 탐방', en: 'Myeongdong shopping & street food', ja: '明洞ショッピング＆屋台', zh: '明洞购物及街头美食' } },
       { icon: 'Sunset', text: { ko: '저녁 무렵 한강공원 산책', en: 'Early evening at a Han River park', ja: '夕方の漢江公園散歩', zh: '傍晚漫步汉江公园' } },
       { icon: 'Shield', text: { ko: '톨비·주차비 전부 포함', en: 'Tolls · Parking — all included', ja: '通行料・駐車場 全込み', zh: '过路费·停车费全含' } },
@@ -528,12 +534,12 @@ const TOURS_RAW: Tour[] = [
           ja: 'ソウル360°展望台。専用車は山頂まで入れないため、ケーブルカーか循環バスに乗り換えて上がります。愛のロックと街並みの撮影スポット。',
           zh: '首尔360°观景台。专车不能开到山顶，需换乘缆车或循环巴士上山。情侣锁和城市全景拍摄热点。',
         },
-        entry_fee_krw: 16000,
+        entry_fee_krw: 29000,
         tip: {
-          ko: '케이블카 왕복 ₩14,000 + 전망대 입장 ₩16,000. 차량은 정상 주차 불가, 도서관 환승 필요.',
-          en: 'Cable car round-trip ₩14,000 + observatory ₩16,000. Vehicle parking only at base — transfer to shuttle.',
-          ja: 'ケーブルカー往復₩14,000＋展望台入場₩16,000。車両は山頂駐車不可、図書館で乗り換え。',
-          zh: '缆车往返 ₩14,000 + 观景台入场 ₩16,000。车辆仅可停山下，需换乘班车。',
+          ko: '전망대는 2027년 1~3월 공사로 쉬고, 아래 플라자만 엽니다. 전망대 1인 ₩29,000. 케이블카 왕복 ₩14,000. 차량은 정상 주차 불가, 도서관 환승 필요.',
+          en: 'The observatory is closed for renovation January to March 2027; the plaza at its base stays open. Observatory ₩29,000 per adult. Cable car round-trip ₩14,000. Vehicle parking only at base, then transfer to the shuttle.',
+          ja: '展望台は2027年1〜3月、改装工事で休館します（下のプラザは営業）。展望台の入場は大人₩29,000。ケーブルカー往復₩14,000。車両は山頂駐車不可、図書館で乗り換え。',
+          zh: '观景台2027年1月至3月因装修关闭，塔下广场照常营业。观景台成人门票 ₩29,000。缆车往返 ₩14,000。车辆仅可停山下，需换乘班车。',
         },
         transit_from_prev: { method: 'car', minutes: 10, distance_km: 2.0 },
       },
@@ -678,6 +684,12 @@ const TOURS_RAW: Tour[] = [
     ],
     tags: ['Nature', 'Popular'],
     highlights: [
+      // 2026-12-23: 화요일은 스카이워크가 쉰다(단양관광공사 안내). 예약 전에 보이게 한다.
+      { icon: 'CalendarX', text: {
+        ko: '만천하스카이워크는 화요일에 쉽니다(공휴일이면 엽니다). 스카이워크를 보시려면 여는 날을 골라 주세요',
+        en: 'Mancheonha Skywalk is closed on Tuesdays, except public holidays. To visit it, please pick a day when it is open',
+        ja: '万天下スカイウォークは火曜日が休みです（祝日は営業）。ご覧になりたい方は開いている日をお選びください',
+        zh: '万天河天空走廊周二休息（公众假日除外）。想参观请选择开放的日子' } },
       { icon: 'Mountain', text: { ko: '도담삼봉 — 단양 8경 1위', en: 'Dodamsambong — Danyang No.1 Scenic Spot', ja: '島潭三峯 — 丹陽八景1位', zh: '岛潭三峰 — 丹阳八景第一' } },
       { icon: 'Wind', text: { ko: '만천하스카이워크 (스릴 보장)', en: 'Mancheonha Skywalk (vertigo guaranteed)', ja: '万天下スカイウォーク（スリル保証）', zh: '万天河天空走廊（刺激保证）' } },
       { icon: 'Layers', text: { ko: '고수동굴 탐험', en: 'Gosu Cave exploration', ja: '高首洞窟探検', zh: '高首洞窟探险' } },
@@ -940,6 +952,12 @@ const TOURS_RAW: Tour[] = [
     ],
     tags: ['Popular', 'Best Value'],
     highlights: [
+      // 2026-12-23: 한국관광공사·부산관광공사 안내(첫째·셋째·다섯째 화요일).
+      { icon: 'CalendarX', text: {
+        ko: '자갈치시장은 매월 첫째, 셋째, 다섯째 화요일에 쉽니다',
+        en: 'Jagalchi Market is closed on the first, third and fifth Tuesdays of the month',
+        ja: 'チャガルチ市場は毎月第1・第3・第5火曜日が休みです',
+        zh: '札嘎其市场每月第一、第三、第五个周二休息' } },
       { icon: 'Camera', text: { ko: '감천문화마을 포토스팟', en: 'Gamcheon Culture Village photo spots', ja: '甘川文化村フォトスポット', zh: '甘川文化村拍照打卡' } },
       { icon: 'Fish', text: { ko: '자갈치시장 해산물 (선택)', en: 'Jagalchi Market fresh seafood (optional)', ja: 'チャガルチ市場の鮮魚（任意）', zh: '札嘎其市场新鲜海鲜（可选）' } },
       { icon: 'Waves', text: { ko: '광안리·해운대 해변', en: 'Gwangalli & Haeundae beaches', ja: '広安里・海雲台ビーチ', zh: '广安里·海云台海滩' } },
@@ -1063,7 +1081,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
     { time: '10:30', name: { ko: '전등사', en: 'Jeondeungsa Temple', ja: '伝燈寺', zh: '传灯寺' }, stay_min: 75,
     lat: 37.63194, lng: 126.48444,
       description: { ko: '천년 고찰. 산성 안의 사찰로 단군 유적과 이어진다.', en: 'Millennium-old temple within Samrangseong Fortress, tied to Dangun lore.', ja: '1000年の古刹。三郎城内、檀君伝説と関連。', zh: '千年古刹，位于三郎城内，与檀君传说相连。' },
-      entry_fee_krw: 4000, tip: { ko: '사찰 입장 시 모자 벗기. 사진 촬영 일부 제한.', en: 'Remove hats inside; photography limited in some halls.', ja: '入場時帽子を脱ぐ。一部撮影制限。', zh: '入殿请脱帽，部分殿堂禁拍照。' } },
+      entry_fee_krw: 0, tip: { ko: '사찰 입장 시 모자 벗기. 사진 촬영 일부 제한.', en: 'Remove hats inside; photography limited in some halls.', ja: '入場時帽子を脱ぐ。一部撮影制限。', zh: '入殿请脱帽，部分殿堂禁拍照。' } },
     { time: '12:15', name: { ko: '점심 — 강화 인삼한정식', en: 'Lunch — Ganghwa Ginseng Set', ja: 'ランチ — 江華人参定食', zh: '午餐 — 江华人参定食' }, stay_min: 75,
     lat: 37.6483, lng: 126.5075,
       description: { ko: '강화 인삼 명물. 인삼 닭백숙·전·튀김 코스.', en: "Ganghwa's signature ginseng course — chicken stew, pancake, fried set.", ja: '江華人参の定食。鶏湯、チヂミ、揚物コース。', zh: '江华人参定食。人参鸡汤、煎饼、炸物。' },
@@ -1072,7 +1090,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
     { time: '14:00', name: { ko: '광성보', en: 'Gwangseongbo Fortress', ja: '広城堡', zh: '广城堡' }, stay_min: 60,
     lat: 37.66393, lng: 126.52784,
       description: { ko: '신미양요 격전지 해안 요새. 바다와 어우러진 사적지.', en: 'Coastal fortress of the 1871 US-Korea Battle. Sea-side historic site.', ja: '辛未洋擾の戦跡。海辺の史跡。', zh: '辛未洋扰激战地，海边古迹。' },
-      entry_fee_krw: 1100, tip: { ko: '느린 산책 코스. 운동화 권장.', en: 'Easy walking course; sneakers recommended.', ja: 'ゆっくり散策コース。運動靴推奨。', zh: '慢步路线，建议运动鞋。' },
+      entry_fee_krw: 1500, tip: { ko: '느린 산책 코스. 운동화 권장.', en: 'Easy walking course; sneakers recommended.', ja: 'ゆっくり散策コース。運動靴推奨。', zh: '慢步路线，建议运动鞋。' },
       transit_from_prev: { method: 'car', minutes: 18, distance_km: 12 } },
     { time: '15:30', name: { ko: '동막해변', en: 'Dongmak Beach', ja: '東幕海辺', zh: '东幕海边' }, stay_min: 60,
     lat: 37.59213, lng: 126.459,
@@ -1195,6 +1213,14 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
   ],
 };
 
+/** 입장료는 사실표(api/_shared/place-facts.js)가 정한다. 아래 일정에 적힌 숫자는 표에 없는 곳에만 쓰인다. */
+function withPlaceFees(stops: TourStop[] | undefined): TourStop[] | undefined {
+  return stops?.map((stop) => {
+    const fee = placeFeeKrw(stop.name.ko);
+    return fee === null || fee === stop.entry_fee_krw ? stop : { ...stop, entry_fee_krw: fee };
+  });
+}
+
 export const TOURS: Tour[] = TOURS_RAW.map((t) => {
   const priceKRW = getTourPriceKRW(t.id, t.priceFrom, t.priceUnit);
   // priceFrom (USD) 도 spec 기반으로 자동 갱신. spec 없으면 raw priceFrom 유지.
@@ -1206,7 +1232,7 @@ export const TOURS: Tour[] = TOURS_RAW.map((t) => {
     ...t,
     ...TOUR_META[t.id],
     // raw에 stops 있으면 우선, 없으면 ID 매핑 사용
-    stops: t.stops || TOUR_STOPS_BY_ID[t.id],
+    stops: withPlaceFees(t.stops || TOUR_STOPS_BY_ID[t.id]),
     priceFrom: priceFromUSD,
   };
 });

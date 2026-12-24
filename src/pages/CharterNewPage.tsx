@@ -26,9 +26,9 @@ import { CartAddButton } from '@/components/CartButton';
 import { isFeatureFlagOn } from '@/lib/featureFlag';
 import { EditFieldModal } from '@/components/charter/ReviewEditModals';
 import type { EditFieldSpec } from '@/components/charter/ReviewEditModals';
-import { getWizardI18n, paxWithUnit, serviceModeLabel } from '@/components/charter/wizard-i18n';
+import { getWizardI18n, paxWithUnit, serviceModeLabel, STOPS_QUOTE_NOTE } from '@/components/charter/wizard-i18n';
 import { useQuoteCalculator } from '@/hooks/useQuoteCalculator';
-import { useCharterRouteKm } from '@/lib/charterRouteKm';
+import { hasStops, useCharterRouteKm } from '@/lib/charterRouteKm';
 import type { WizardState } from '@/components/charter/types';
 import { buildCharterPrefill } from '@/components/charter/charterQueryPrefill';
 import { charterAddOnMemo, deriveNightFromPickup } from '@/lib/charterExtras';
@@ -243,6 +243,8 @@ function PaymentPanel({
   //   resolveProductType/useQuoteCalculator 에 routeKm 주입 → 표시가==청구가. routeCoords 는 결제 body 로.
   const { routeKm, routeCoords } = useCharterRouteKm(state);
   const resolved = resolveProductType(state, { routeKm });
+  // 도시 이동·여러 날에 들르는 곳을 넣었나(다른 서비스에 남은 경유지는 버린다).
+  const stops = (state.service === 'transfer' || state.service === 'multi_day') && hasStops(state) ? state.waypoints || [] : [];
 
   // ── #1 번역: raw 코드값 → 사람이 읽는 레이블 ──
   // 서비스 타입 레이블 (4언어) — 2026-10-24: 위저드 요약과 같은 serviceModeLabel(Step2 카드 라벨 SSOT).
@@ -377,6 +379,7 @@ function PaymentPanel({
     `출발: ${quotePlace(charterPickupPlace(state), state.origin)}\n` +
     `서비스: ${state.service ?? '-'}\n` +
     `목적지: ${quotePlace(charterDropoffPlace(state), state.destinationKey)}\n` +
+    (stops.length > 0 ? `들르는 곳: ${stops.map((stop) => quotePlace(`${stop.name || ''} ${stop.address || ''}`.trim())).join(', ')}\n` : '') +
     `차종/인원: ${state.vehicle}/${paxStr}\n` +
     `날짜: ${state.startDate ?? '-'}${state.endDate ? ` ~ ${state.endDate}` : ''} ${state.pickupTime ?? state.startTime ?? ''}\n` +
     (state.service === 'multi_day' && state.lodgingLocation ? `숙소: ${lodgingMap[state.lodgingLocation] ?? state.lodgingLocation}\n` : '') +
@@ -568,7 +571,7 @@ function PaymentPanel({
         // payable 도 아니고 estimate 도 없는 케이스 (custom destination 매트릭스/zone 모두 미매칭)
         <div className="charter-funnel-payment-custom rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
           <p className="charter-funnel-body text-sm text-amber-200 mb-2">
-            {askToBook ? ASK_TO_BOOK[language].note : resolved.reason ?? i18n.payCustomQuoteMsg}
+            {askToBook ? ASK_TO_BOOK[language].note : stops.length > 0 && !routeKm ? STOPS_QUOTE_NOTE[language as 'en'] : resolved.reason ?? i18n.payCustomQuoteMsg}
           </p>
           <a href={waUrl} target="_blank" rel="noopener noreferrer"
             className="charter-funnel-action inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#25D366] text-white text-sm font-bold hover:opacity-90">

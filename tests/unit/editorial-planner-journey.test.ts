@@ -586,21 +586,21 @@ describe('Food stage polish', () => {
     expect(laterCss).toMatch(/\.wizard-stage--food \.wizard-safety-note \.text-\\\[12px\\\] \{ font-size: 14px; \}/);
   });
 
-  it('spice levels wrap content-fit with 44px controls, keeping levels, examples and the disabled reason', () => {
+  it('spice levels wrap content-fit with 44px controls, keeping levels and examples, open without a cuisine pick', () => {
     expect(FOOD).toMatch(/wizard-spice-options flex flex-wrap/);
     expect(FOOD).not.toMatch(/grid-cols-4/);
     expect(FOOD).toMatch(/SPICE_LEVEL_KEYS\.map/);
     expect(FOOD).toMatch(/\{sub\}/);
-    expect(FOOD).toMatch(/disabled=\{!hasAnyFoodPref\}/);
+    // 2026-12-23: 매운 것을 못 먹는 손님이 음식 취향을 먼저 골라야만 말할 수 있던 잠금을 풀었다.
+    expect(FOOD).not.toMatch(/hasAnyFoodPref/);
     expect(FOOD).toMatch(/setSpiceLevel\(key\)/);
-    expect(FOOD).toMatch(/wizardSpiceDisabledNoFood/);
     expect(laterCss).toMatch(/\.wizard-spice-options > \.ec-option \{[^}]*min-height: 44px/);
     expect(laterCss).toMatch(/\.wizard-spice-options > \.ec-option \{[^}]*width: auto;\s*max-width: 100%;/);
   });
 
   it('picked food styles keep the unpicked footprint; vegan exclusions stay', () => {
     expect(laterCss).toMatch(/\.wizard-stage--food \.wizard-pick-grid > \.ec-option\[aria-pressed='true'\] \{\s*border-color: transparent;/);
-    expect(FOOD).toMatch(/disabled=\{veganDisabled\}/);
-    expect(FOOD).toMatch(/VEGAN_INCOMPATIBLE_FOOD_STYLES\.has\(key\)/);
+    expect(FOOD).toMatch(/disabled=\{dietDisabled\}/);
+    expect(FOOD).toMatch(/foodStyleBlockedByDiet\(key, dietaryRestrictions\)/);
   });
 });
