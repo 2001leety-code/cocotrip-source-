@@ -19,7 +19,7 @@ vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { getIdToken: async 
 vi.mock('@/lib/firebase', () => ({ db: {} }));
 vi.mock('firebase/firestore', () => ({
   collection: (_db: unknown, name: string) => ({ name }),
-  query: (c: unknown) => c, where: () => null, addDoc: vi.fn(), setDoc: vi.fn(), serverTimestamp: () => 'now',
+  query: (c: unknown) => c, where: () => null, addDoc: vi.fn(), setDoc: async (path: string, data: unknown) => { state.writes.push(['set', path, data]); }, serverTimestamp: () => 'now',
   doc: (_db: unknown, name: string, id: string) => `${name}/${id}`,
   getDocs: async () => ({ forEach: () => undefined }),
   onSnapshot: (q: { name: string }, _options: unknown, ok: (snap: unknown) => void) => {
@@ -105,5 +105,24 @@ describe('캘린더에서 바꾸고 지우기', () => {
     fireEvent.click(first); fireEvent.click(second);
     await waitFor(() => expect(state.writes.filter(([kind]) => kind === 'delete').map(([, path]) => path).sort()).toEqual(['bookings/A', 'calendar_blocks/B']));
     expect(alerts).toEqual([]);
+  });
+
+  it('직접 넣은 예약의 시간, 내리는 곳, 전화번호를 적은 만큼만 남긴다(기사님 링크가 읽는다)', async () => {
+    const add = async (more: Record<string, string>) => {
+      open();
+      press('예약 추가');
+      const form = (await screen.findByLabelText('내리는 곳')).closest('form')!;
+      const [tour, name] = form.querySelectorAll('input[type=text]');
+      fireEvent.change(tour, { target: { value: '가짜 투어' } }); fireEvent.change(name, { target: { value: '가짜 손님' } });
+      for (const [label, value] of Object.entries(more)) fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      const before = state.writes.length;
+      fireEvent.submit(form);
+      await waitFor(() => expect(state.writes.length).toBe(before + 1));
+      cleanup();
+      return state.writes[before][2] as Data;
+    };
+    expect(await add({ '내리는 곳': 'Gangneung', '픽업 시간': '08:30', '손님 전화번호': '+1 202 555 0100' }))
+      .toMatchObject({ dropoffLocation: 'Gangneung', pickupTime: '08:30', customerPhone: '+1 202 555 0100' });
+    expect(Object.keys(await add({}))).not.toEqual(expect.arrayContaining(['pickupTime']));
   });
 });

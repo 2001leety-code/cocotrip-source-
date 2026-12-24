@@ -274,7 +274,7 @@ export default function AdminCalendar() {
   // Modal States
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<'booking' | 'block'>('booking');
-  const [formData, setFormData] = useState<Partial<Booking>>({ status: 'confirmed' });
+  const [formData, setFormData] = useState<Partial<Booking> & { pickupTime?: string; dropoff?: string; phone?: string }>({ status: 'confirmed' });
   const [submitting, setSubmitting] = useState(false);
 
   // Dispatch Modal States — 예약 카드 → 배차 상세 입력
@@ -472,6 +472,10 @@ export default function AdminCalendar() {
           status: 'confirmed',
           adminStatus: 'confirmed',
           pickupLocation: formData.pickup || '',
+          // 안 적은 칸은 만들지 않는다. 기사님 배차 링크가 이 칸들을 읽는다(api/_shared/driver-offer.js).
+          ...(formData.pickupTime ? { pickupTime: formData.pickupTime } : {}),
+          ...(formData.dropoff ? { dropoffLocation: formData.dropoff } : {}),
+          ...(formData.phone ? { customerPhone: formData.phone } : {}),
           vehicleType: formData.vehicle || '',
           driver: formData.driver || '',
           memo: formData.memo || '',
@@ -1016,6 +1020,22 @@ export default function AdminCalendar() {
                       <div>
                         <label className="block text-sm font-medium text-gray-400 mb-1">픽업 장소</label>
                         <input type="text" placeholder="예: 인천공항 T1 / 명동 L7 호텔" value={formData.pickup || ''} onChange={e => setFormData({...formData, pickup: e.target.value})} className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white focus:outline-none focus:border-violet-300 min-h-[44px]" />
+                      </div>
+
+                      <div>
+                        <label htmlFor="add-dropoff" className="block text-sm font-medium text-gray-400 mb-1">내리는 곳</label>
+                        <input id="add-dropoff" type="text" placeholder="예: 강릉 / 인천공항 T1" value={formData.dropoff || ''} onChange={e => setFormData({...formData, dropoff: e.target.value})} className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white focus:outline-none focus:border-violet-300 min-h-[44px]" />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                        <div>
+                          <label htmlFor="add-time" className="block text-sm font-medium text-gray-400 mb-1">픽업 시간</label>
+                          <input id="add-time" type="time" value={formData.pickupTime || ''} onChange={e => setFormData({...formData, pickupTime: e.target.value})} className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white focus:outline-none focus:border-violet-300 min-h-[44px]" />
+                        </div>
+                        <div>
+                          <label htmlFor="add-phone" className="block text-sm font-medium text-gray-400 mb-1">손님 전화번호</label>
+                          <input id="add-phone" type="tel" autoComplete="off" placeholder="예: +1 202 555 0100" value={formData.phone || ''} onChange={e => setFormData({...formData, phone: e.target.value})} className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white focus:outline-none focus:border-violet-300 min-h-[44px]" />
+                        </div>
                       </div>
 
                       <div className="flex flex-col sm:flex-row gap-3 sm:gap-6 p-3 bg-[#111318] border border-white/[0.08] rounded-lg">
