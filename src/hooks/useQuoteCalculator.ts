@@ -31,7 +31,7 @@ import {
   getMatrixKeyAlternatives,
 } from '@/components/charter/destinationKeyMap';
 import { tourHourlyPay } from '@/components/charter/resolveProductType';
-import { dayTourCardKey } from '@/components/charter/dayTourCard';
+import { dayTourCardKey, dayTourFloorKrw } from '@/components/charter/dayTourCard';
 import { resolveKm, resolveKmFromCoords } from '@/lib/calculatorDistance';
 import { calcSimpleByVehicle, tollEstimate } from '@/lib/calculator';
 import { calcTransferQuote, curatedStariaKRW, fourTierStariaKRW, stopsStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
@@ -199,6 +199,7 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
   let receiptDistance: number | undefined;
   let receiptToll: number | undefined;
   let receiptIsPackage = false;
+  let receiptIsDayMinimum = false;
   const tourCard = dayTourCardKey(state); // 카드를 눌렀거나 주소로 적은 먼 곳 — resolveProductType 과 같은 함수
   const hourly = tourHourlyPay(state); // 시간제 투어로 바로 결제되는 여정 — 화면도 결제와 같은 값(캡틴시트 포함)
 
@@ -278,6 +279,14 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
           receiptDistance = simple.breakdown.perKm;
           receiptToll = simple.toll;
         }
+      }
+      // 4. 카드에도 시간제에도 없는 곳: 거리 값이 근교(부산 쪽은 부산) 카드보다 싸면 그 카드 값까지 올린다.
+      const floor = tourCard || hourly || vehicleChargeKRW === 0 ? 0 : dayTourFloorKrw(state, VEHICLE_MULTIPLIER[vehicle]);
+      if (vehicleChargeKRW < floor) {
+        vehicleChargeKRW = floor;
+        receiptBase = receiptDistance = receiptToll = undefined; // 거리 항목을 더해도 총액이 안 된다 → 한 줄로
+        receiptIsPackage = true;
+        receiptIsDayMinimum = true;
       }
       if (vehicleChargeKRW === 0 && state.destinationCustom) {
         needsCustomQuote = true;
@@ -435,6 +444,7 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
         distanceFeeKRW: receiptDistance,
         tollFeeKRW: receiptToll,
         isPackage: receiptIsPackage,
+        ...(receiptIsDayMinimum ? { isDayMinimum: true } : {}),
       }
     : undefined;
 
