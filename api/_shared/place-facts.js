@@ -49,7 +49,9 @@ export const PLACE_FACTS = Object.freeze({
   },
   '불국사': { feeKRW: 0, closed: '없음', hours: '09:00부터, 겨울 마지막 입장 17:00', limits: '2023-05-04부터 무료, 주차료 별도', source: '불국사 bulguksa.or.kr', checkedOn: C },
   '석굴암': { feeKRW: 0, closed: '없음(비·눈 특보 때 제한)', hours: '불국사와 같음', limits: '2023-05-04부터 무료, 주차료 별도', source: '석굴암 seokguram.org', checkedOn: C },
-  '대릉원·천마총': { also: ['대릉원·첨성대'], feeKRW: 3000, closed: '없음', hours: '09:00~22:00, 마지막 입장 21:30', limits: '대릉원은 무료, 천마총만 3,000원', source: '경주시 gyeongju.go.kr', checkedOn: C },
+  '대릉원·천마총': { feeKRW: 3000, closed: '없음', hours: '09:00~22:00, 마지막 입장 21:30', limits: '대릉원은 무료, 천마총만 3,000원', source: '경주시 gyeongju.go.kr', checkedOn: C },
+  // 천마총 안에 들어갈지는 손님이 고른다. 대릉원과 첨성대는 무료라서 0(무료)으로 보이고, 천마총 3,000원은 투어 화면 도움말이 말한다.
+  '대릉원·첨성대': { feeKRW: 0, closed: '없음', hours: '09:00~22:00, 마지막 입장 21:30', limits: '천마총 안만 3,000원', source: '경주시 gyeongju.go.kr', checkedOn: C },
   '동궁과 월지 (안압지)': { also: ['동궁과 월지'], feeKRW: 3000, closed: '없음', hours: '09:00~22:00, 마지막 입장 21:30', limits: '', source: '경주시 gyeongju.go.kr', checkedOn: C },
   '용두산공원·부산타워': { feeKRW: 12000, closed: '없음', hours: '10:00~22:00, 매표 21:30까지', limits: '공원은 무료, 타워만 12,000원', source: '부산관광공사 visitbusan.net', checkedOn: C },
   '감천문화마을': { feeKRW: 0, closed: '없음', hours: '겨울 09:00~17:00 방문 권장', limits: '주민이 사는 마을이라 조용히', source: '부산관광공사 visitbusan.net', checkedOn: C },
@@ -64,12 +66,12 @@ export const PLACE_FACTS = Object.freeze({
     source: '국립공원공단 예약통합 res.knps.or.kr, 설악케이블카 sorakcablecar.co.kr', checkedOn: '2026-12-24',
   },
   '속초관광수산시장': { feeKRW: 0, closed: '가게마다 다름', hours: '가게마다 다름', limits: '', source: '한국관광공사 VisitKorea', checkedOn: C },
-  // 무료라는 말은 언론에서만 봤다(양양군 쪽에는 옛 4,000원이 남아 있음). 절에 확인하기 전까지 checkedOn 을 비워 둔다.
-  '낙산사': { feeKRW: 0, closed: '없음', hours: '겨울 06:00~17:00', limits: '2023-05-04부터 무료, 주차료 별도', source: '한국관광공사 VisitKorea, 언론', checkedOn: null },
+  // 양양군 관광 화면에는 옛 4,000원이 남아 있고, 절의 공식 안내는 못 봤다. 절에 확인하기 전까지 checkedOn 을 비워 둔다.
+  '낙산사': { feeKRW: 0, closed: '없음', hours: '겨울 06:00~17:00', limits: '2023-05-04부터 무료, 주차료 별도', source: '조계종·문화재청 발표(2023-05-04 감면 사찰 65곳, 뉴시스 보도에 낙산사 있음)', checkedOn: null },
   '황리단길': { feeKRW: 0, closed: '가게마다 다름', hours: '가게마다 다름', limits: '', source: '한국관광공사 VisitKorea', checkedOn: C },
   '월정교·교촌마을': { feeKRW: 0, closed: '없음', hours: '월정교 09:00~22:00', limits: '', source: '경주시 gyeongju.go.kr', checkedOn: C },
   '한국민속촌': {
-    feeKRW: 22000, closed: '정해진 휴무 안내 없음', hours: '10:00부터, 닫는 시각은 날짜마다 다름', limits: '외국인 요금(여권이나 외국인등록증 필요, 2026년까지로 안내). 정가 주중 37,000, 주말 39,000. 재입장 불가',
+    feeKRW: 22000, closed: '정해진 휴무 안내 없음', hours: '10:00부터, 닫는 시각은 날짜마다 다름', limits: '외국인 할인 요금(여권이나 외국인등록증 필요, 요금 화면에 "외국인 : 2026년까지"). 2027년 요금은 아직 안내 없음. 정가 주중 37,000, 주말 39,000. 재입장 불가',
     source: '한국민속촌 koreanfolk.co.kr', checkedOn: C,
   },
   '화성행궁·수원화성': { feeKRW: 2000, closed: '없음', hours: '행궁 09:00~18:00, 마지막 입장 17:00', limits: '한복을 입으면 무료, 성벽 길은 무료', source: '수원시 suwon.go.kr', checkedOn: '2026-12-24' },
