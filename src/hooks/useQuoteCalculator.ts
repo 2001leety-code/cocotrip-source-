@@ -293,17 +293,19 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
       const nights = Math.max(0, tourDays - 1);
 
       let kmForFormula: number | null = null;
+      // 경유지가 있는데 그 길을 못 쟀으면 곧장 가는 값을 대신 보여 주지 않는다(문의로) — transfer 와 같은 규칙.
+      const stopsUnmeasured = !(routeKm != null && routeKm > 0) && hasStops(state);
       // 경유지 경로 km 우선 (matrix 직선 대신 detour 반영).
       if (routeKm != null && routeKm > 0) {
         kmForFormula = routeKm; distanceKm = routeKm; source = 'formula';
       }
-      if (kmForFormula == null && state.origin && resolvedDest) {
+      if (kmForFormula == null && !stopsUnmeasured && state.origin && resolvedDest) {
         const m = matrixLookupBothWays(state.origin, resolvedDest);
         if (m?.km) {
           kmForFormula = m.km; distanceKm = m.km; durationHours = m.hours; source = 'matrix';
         }
       }
-      if (kmForFormula == null && externalKm != null && externalKm > 0) {
+      if (kmForFormula == null && !stopsUnmeasured && externalKm != null && externalKm > 0) {
         kmForFormula = externalKm; distanceKm = externalKm; source = 'formula';
       }
       if (tourDays > MAX_CHARTER_DAYS) {
@@ -312,7 +314,7 @@ function calculateQuoteWithKm(state: WizardState, externalKm: number | null, rou
         const intercity = calcIntercityFormula(vehicle, kmForFormula);
         vehicleChargeKRW = intercity + daily * tourDays + overnight * nights;
         receiptIsPackage = true;
-      } else if (state.destinationCustom) {
+      } else if (state.destinationCustom || stopsUnmeasured) {
         needsCustomQuote = true;
       }
     } else if (mode === 'transfer') {
