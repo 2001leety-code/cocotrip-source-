@@ -100,7 +100,7 @@ h1,.lead,.note,.scene,.brand,.wait{position:relative;z-index:3}
 @keyframes climb{from{transform:translateY(var(--up,90px))}}
 @keyframes over{to{transform:translateY(-75vh) scale(3.2)}}
 @keyframes arrive{0%{transform:scale(.07)}20%{transform:scale(.1)}40%{transform:scale(.18)}60%{transform:scale(.38)}75%{transform:scale(.66)}88%{transform:scale(.91)}100%{transform:none}}
-@keyframes wait{0%,75%{opacity:0}}
+@keyframes wait{0%,75%{opacity:0;visibility:hidden}}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -197,10 +197,10 @@ function pass(old){
   old.className='scene';over.appendChild(old);document.body.appendChild(over);
   setTimeout(function(){over.remove();},440);
 }
-function stopRoad(){if(road){road.node.remove();road=null;}}
+function stopRoad(){var over=document.querySelector('.over');if(over)over.remove();if(road){road.node.remove();road=null;}}
 /** 밤길이 이쪽으로 흘러온다. 확정된 내용이 오면(road.end) 1초 동안 멈춰 서고 걷힌다. */
 function drive(){
-  var node=el('canvas','drive'),ink=node.getContext&&node.getContext('2d'),me,before=0,gone=0;
+  var node=el('canvas','drive'),ink=node.getContext&&node.getContext('2d'),me,before=0,gone=0,born=0;
   if(!ink)return;
   node.setAttribute('aria-hidden','true');document.body.appendChild(node);
   me=road={node:node,top:0,end:0};
@@ -208,7 +208,7 @@ function drive(){
   function frame(now){
     if(road!==me)return;
     var k=Math.min(window.devicePixelRatio||1,2),w=innerWidth,h=innerHeight,step=before?Math.min(now-before,50)/1000:0,rest=1;
-    before=now;
+    before=now;born=born||now;if(!me.end&&now-born>8000)me.end=now+1000; // 통신이 끊겨 답이 없으면 그림만 걷고 다시 확인하기를 남긴다
     if(me.end){rest=Math.max(0,(me.end-now)/1000);if(!rest){stopRoad();return;}}
     var want=Math.min(Math.max(290,view.firstChild.getBoundingClientRect().top+150),h*.6);me.top=me.top||want;
     gone+=step*8*Math.min(1,rest*1.6);node.style.opacity=me.end?Math.min(1,rest*4):1;

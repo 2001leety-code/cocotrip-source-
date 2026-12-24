@@ -359,8 +359,24 @@ it('길을 달리다 화면을 덮거나 배차가 취소되면 길 그림이 �
   document.dispatchEvent(new Event('visibilitychange'));
   await settle();
   expect(view().textContent).toContain('취소된 배차예요');
-  expect(document.querySelector('.drive')).toBe(null);
+  expect(document.querySelector('.drive, .over')).toBe(null);
   expect(document.body.textContent).not.toContain('가짜호텔');
+});
+
+it('수락한 직후 통신이 끊기면 길 그림은 9초 뒤 걷히고 다시 확인하기가 남는다', async () => {
+  phoneWithMotion(false);
+  await open(OPEN, { state: 'accepted', driverName: '김가짜' });
+  type('01000001111');
+  const online = globalThis.fetch;
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: { body: string }) => {
+    if (JSON.parse(init.body).action === 'guest') throw new Error('offline');
+    return online(url, init as never);
+  }));
+  await press('수락하기');
+  expect(document.querySelector('.drive')).not.toBe(null);
+  await vi.advanceTimersByTimeAsync(9_500);
+  expect(document.querySelector('.drive')).toBe(null);
+  expect(view().textContent).toContain('다시 확인하기');
 });
 
 it('움직임 줄이기를 켠 폰과 움직임을 모르는 창에서는 길도 지나가는 표지판도 없다', async () => {
