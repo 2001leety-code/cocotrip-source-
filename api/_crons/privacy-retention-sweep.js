@@ -4,6 +4,9 @@
  * 🔒 기본은 "개수만 셈". 실제로 지우려면 운영자가 PRIVACY_RETENTION_DELETE_ENABLED='true' 를 따로 켠다.
  * 결과는 개수만 `privacy_retention_state/last` 에 남긴다(이름·이메일·문서 내용 없음).
  *
+ * 🔒 배차 메모(bookings.dispatchMemo)는 스위치가 하나 더 있다: PRIVACY_RETENTION_DISPATCH_MEMO_ENABLED='true' 까지 켜야 지운다.
+ *   그 전에는 위 스위치가 켜져 있어도 세기만 한다(dueCountOnly).
+ *
  * - 예약·결제 문서는 통째로 지우지 않는다: 여행 준비 칸만 "칸 삭제"(FieldValue.delete)로 비운다.
  *   빈 값 덮어쓰기·문서 통째 다시 쓰기 금지(undefined 쓰기 거부, Timestamp 뭉개짐 — src/lib/firestore-safe.ts 참고).
  *   배열 칸(cart_orders.lines)만 다시 쓰며, 그때도 평범한 객체만 복사한다(withoutKeysDeep).
@@ -24,6 +27,7 @@ const TWO_DAYS = Object.freeze({ days: 2 });
 const lower = value => String(value || '').trim().toLowerCase();
 const PAGE = 300;
 const TIME_BUDGET_MS = 45_000;
+const DISPATCH_MEMO_TARGET = 'bookings_dispatch_memo';
 /** 켠 뒤에도 하루 이만큼만 바꾼다(문서 하나 또는 예약 하나와 그 사본 묶음 = 1). 남은 것은 다음 날. */
 export const DAILY_WRITE_CAP = 200;
 /**
@@ -37,6 +41,9 @@ export const RATE_LIMIT_DAILY_CAP = 3000;
 const RATE_LIMIT_TIME_MS = 10_000;
 
 export const retentionMode = env => (env.PRIVACY_RETENTION_DELETE_ENABLED === 'true' ? 'delete' : 'count');
+
+/** 배차 메모까지 지우는가 — 두 스위치가 모두 정확히 'true' 일 때만. */
+export const dispatchMemoDelete = env => retentionMode(env) === 'delete' && env.PRIVACY_RETENTION_DISPATCH_MEMO_ENABLED === 'true';
 
 function makeRun({ db, nowMs, mode, clock }) {
   const counts = {};
@@ -227,6 +234,51 @@ async function sweepBookings(run) {
     for (const dispatch of dispatches) { await dispatch.ref.delete(); run.tally('dispatch_messages', 'applied'); }
     await scrubPaths(run, T, doc.ref, paths);
   });
+}
+
+/** 이 예약에 처리 안 끝난 다툼이 있는가 → 남길 이유 또는 null. 번호 = 문서 번호와 orderID(장바구니 자식은 둘이 다르다). */
+async function openBookingDispute(run, ctx, id, d) {
+  if (d.planId) {
+    if (!ctx.complainedPlanIds) return 'heldComplaintUnknown';
+    if (ctx.complainedPlanIds.has(String(d.planId))) return 'heldDispute';
+  }
+  for (const key of new Set([id, d.orderID, d.bookingRef, d.parentOrderID].filter(v => typeof v === 'string' && v && !v.includes('/')))) {
+    const tickets = (await run.db.collection('cs_tickets').where('bookingId', '==', key).get()).docs;
+    if (tickets.some(ticket => !R.disputeClosed((ticket.data() || {}).status))) return 'heldDispute';
+    const review = await run.db.collection('payment_reviews').doc(key).get();
+    if (review.exists && (review.data() || {}).resolvedAt == null) return 'heldDispute';
+  }
+  return null;
+}
+
+/**
+ * 배차 메모 = 그 예약의 다른 여행 준비 정보와 같은 때(여행 끝 + 1개월). 메모가 있는 예약만 읽는다.
+ * - 다른 칸을 이미 비운 예약(privacyRetention 표시)의 메모도 본다 — 그 전까지 한 번도 지운 적이 없는 칸이라.
+ * - 다른 칸보다 더 남긴다: 환불이 안 끝났거나(상태가 CANCELED 여도) 문의·신고·결제 검토가 열려 있으면 건너뛴다.
+ * - 예약 표시(privacyRetention)는 붙이지 않는다. 붙이면 sweepBookings 가 다 비운 예약으로 보고 배차 기록(dispatch_messages)을 안 지운다.
+ * - 읽은 뒤 예약이 바뀌었으면(날짜를 옮김, 다시 배차) 쓰지 않고 다음 날 다시 본다.
+ * carry: false = 멈춘 자리를 상태 문서에 남기지 않는다. 남기면 그 자리 값이 메모 글(손님 주소)이다.
+ */
+async function sweepDispatchMemos(run, ctx, erase) {
+  const T = DISPATCH_MEMO_TARGET;
+  const key = R.DISPATCH_MEMO_KEY;
+  await scan(run, T, run.db.collection('bookings').where(key, '>', ''), key, async (doc, d) => {
+    if (!R.bookingSettled(d.status)) return run.tally(T, 'heldStatus');
+    const state = R.bookingRetentionState(await bookingEndYmd(run, doc.id, d), d, run.nowMs);
+    if (state !== 'due') return run.tally(T, state);
+    if (R.bookingRefundOpen(d)) return run.tally(T, 'heldRefund');
+    const dispute = await openBookingDispute(run, ctx, doc.id, d);
+    if (dispute) return run.tally(T, dispute);
+    if (!erase) return run.tally(T, 'dueCountOnly');
+    if (!run.claim(T)) return;
+    try {
+      await doc.ref.update(new FieldPath(key), FieldValue.delete(), { lastUpdateTime: doc.updateTime });
+    } catch (error) {
+      if (error?.code !== 9) throw error; // 9 = FAILED_PRECONDITION
+      return run.tally(T, 'heldChanged');
+    }
+    run.tally(T, 'applied');
+  }, { carry: false });
 }
 
 async function sweepPendingBookings(run) {
@@ -855,6 +907,8 @@ export async function privacyRetentionSweepTask({ env = process.env, now = Date.
       ...['mood_booking_change_events', 'mood_notification_outbox'].map(name => [`${name}_emails`, () => sweepMoodChangeEmails(run, name)]),
       ['pending_free_claims', () => sweepFreeClaims(run, storage || adminStorage(env), receiptBuckets(env, database))],
       ['plan_complaints_open', async () => { ctx.complainedPlanIds = await openComplaintPlanIds(run); }],
+      // 열린 신고 목록(바로 위)을 읽으므로 그 뒤에.
+      [DISPATCH_MEMO_TARGET, () => sweepDispatchMemos(run, ctx, dispatchMemoDelete(env))],
       ...wholeDocTargets(run, ctx).map(([target, options]) => [target, async () => {
         // 신고 목록을 못 읽었으면 비회원 일정은 건너뛴다(신고 걸린 일정을 지울 수 있어서).
         if (target === 'plans_guest' && !ctx.complainedPlanIds) return run.tally(target, 'heldComplaintUnknown');
