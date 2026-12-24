@@ -367,7 +367,7 @@ export const GLOBAL_INCLUDED: TourHighlight[] = [
 
 export const GLOBAL_EXCLUDED: TourHighlight[] = [
   { icon: 'Utensils',  text: { ko: '식사 비용 (별도 결제)', en: 'Meals (pay-as-you-go)', ja: '食事代（別途）', zh: '餐费（另付）' } },
-  { icon: 'Ticket',    text: { ko: '입장료·액티비티 (옵션 패스로 통합 가능)', en: 'Attraction entry (optional pass available)', ja: '入場料・アクティビティ（オプションパスあり）', zh: '景点门票（可选通票）' } },
+  { icon: 'Ticket',    text: { ko: '입장료·액티비티 (현장 결제)', en: 'Attraction entry fees (paid on site)', ja: '入場料・アクティビティ（現地払い）', zh: '景点门票（现场支付）' } },
   { icon: 'Plane',     text: { ko: '호텔 픽업 외 지역은 추가 협의', en: 'Pickups outside metro hotels (custom quote)', ja: 'メトロ外送迎は別途見積', zh: '市区酒店外接送另议' } },
 ];
 
@@ -1192,7 +1192,7 @@ const TOURS_RAW: Tour[] = [
     faqs: [
       { id: 'folk-ticket', order: 1,
         question: { ko: '입장권은 얼마인가요?', en: 'How much are the entry tickets?', ja: '入場料はいくらですか？', zh: '门票多少钱？' },
-        answer: { ko: '한국민속촌은 외국인 22,000원(여권이나 외국인등록증 필요), 화성행궁은 어른 2,000원입니다(2026년 12월 기준). 현장에서 직접 사시면 됩니다. 별마당도서관은 무료입니다.', en: 'The Korean Folk Village is ₩22,000 for foreign visitors (bring your passport or Korean residence card) and Hwaseong Haenggung is ₩2,000 for adults (December 2026). You buy them there. The Starfield Library is free.', ja: '韓国民俗村は外国人22,000ウォン（パスポートまたは外国人登録証が必要）、華城行宮は大人2,000ウォンです（2026年12月時点）。現地でご購入ください。ピョルマダン図書館は無料です。', zh: '韩国民俗村外国游客22,000韩元（需出示护照或外国人登录证），华城行宫成人2,000韩元（2026年12月）。请在现场购买。星空图书馆免费。' } },
+        answer: { ko: '한국민속촌은 외국인 할인 요금 22,000원(여권이나 외국인등록증 필요, 2026년까지로 안내)이고 2027년 외국인 요금은 아직 안내가 없습니다. 할인이 없으면 평일 37,000원, 주말 39,000원입니다. 화성행궁은 어른 2,000원입니다. 현장에서 직접 사시면 됩니다. 별마당도서관은 무료입니다.', en: 'The Korean Folk Village has a ₩22,000 price for foreign visitors (bring your passport or Korean residence card), announced through 2026. The 2027 price is not announced yet. Without the discount it is ₩37,000 on weekdays and ₩39,000 on weekends. Hwaseong Haenggung is ₩2,000 for adults. You buy them there. The Starfield Library is free.', ja: '韓国民俗村の外国人割引料金は22,000ウォン（パスポートまたは外国人登録証が必要、2026年までの案内）です。2027年の外国人料金はまだ発表がなく、割引がない場合は平日37,000ウォン、週末39,000ウォンです。華城行宮は大人2,000ウォンです。現地でご購入ください。ピョルマダン図書館は無料です。', zh: '韩国民俗村外国游客优惠价为22,000韩元（需出示护照或外国人登录证，公布至2026年）。2027年外国游客票价尚未公布，若无优惠则平日37,000韩元、周末39,000韩元。华城行宫成人2,000韩元。请在现场购买。星空图书馆免费。' } },
     ],
   },
   {
@@ -1545,7 +1545,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
     { time: '14:00', name: { ko: '대릉원·첨성대', en: 'Daereungwon Tombs & Cheomseongdae', ja: '大陵苑・瞻星台', zh: '大陵苑·瞻星台' }, stay_min: 90,
     lat: 35.8380, lng: 129.2107,
       description: { ko: '언덕처럼 솟은 신라 왕릉 사이를 걷고, 안을 볼 수 있는 천마총과 7세기 천문대 첨성대를 봅니다.', en: 'Walk between the grassy hills of the Silla royal tombs, step inside Cheonmachong, and see Cheomseongdae, a 7th-century observatory.', ja: '丘のような新羅の王陵の間を歩き、中に入れる天馬塚と、7世紀の天文台・瞻星台を見ます。', zh: '漫步在如小山般的新罗王陵之间，参观可入内的天马冢和7世纪的天文台瞻星台。' },
-      entry_fee_krw: 3000, tip: { ko: '대릉원은 무료이고, 천마총 안은 어른 3,000원입니다.', en: 'Daereungwon is free. Going inside Cheonmachong is ₩3,000 for adults.', ja: '大陵苑は無料、天馬塚の内部は大人3,000ウォンです。', zh: '大陵苑免费，天马冢内部成人3,000韩元。' },
+      entry_fee_krw: 0, tip: { ko: '대릉원과 첨성대는 무료입니다. 천마총 안에 들어가실 때만 어른 3,000원입니다.', en: 'Daereungwon and Cheomseongdae are free. Only going inside Cheonmachong costs ₩3,000 for adults.', ja: '大陵苑と瞻星台は無料です。天馬塚の中に入る場合のみ大人3,000ウォンです。', zh: '大陵苑和瞻星台免费，只有进入天马冢内部才需成人3,000韩元。' },
       transit_from_prev: { method: 'walk', minutes: 10 } },
     { time: '15:40', name: { ko: '월정교·교촌마을', en: 'Woljeonggyo Bridge & Gyochon Village', ja: '月精橋・校村マウル', zh: '月精桥·校村' }, stay_min: 45,
     lat: 35.8292, lng: 129.2180,
@@ -1563,7 +1563,7 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
     { time: '10:15', name: { ko: '한국민속촌', en: 'Korean Folk Village', ja: '韓国民俗村', zh: '韩国民俗村' }, stay_min: 180,
     lat: 37.2594, lng: 127.1186,
       description: { ko: '조선 시대 집과 관아를 옮겨 놓은 야외 마을입니다. 공연을 보고 장터에서 점심을 드십니다.', en: 'An open-air village of Joseon-era houses and offices. Watch a show and have lunch at the market street.', ja: '朝鮮時代の家や役所を移した野外の村。公演を見て、市場通りでランチをとります。', zh: '搬迁复原朝鲜时代民居和官衙的露天村落。可观看演出，并在集市用午餐。' },
-      entry_fee_krw: 22000, tip: { ko: '외국인 22,000원(2026년 12월 기준, 여권이나 외국인등록증 필요)입니다. 들어가실 때 그날 공연 시간을 먼저 확인하세요.', en: '₩22,000 for foreign visitors with a passport or Korean residence card (December 2026). Check the show times for the day when you enter.', ja: '外国人22,000ウォン（2026年12月時点、パスポートまたは外国人登録証が必要）。入場時にその日の公演時間を確認しましょう。', zh: '外国游客22,000韩元（2026年12月，需出示护照或外国人登录证）。入场时请先确认当天的演出时间。' } },
+      entry_fee_krw: 22000, tip: { ko: '외국인 할인 요금 22,000원은 2026년까지로 안내되어 있습니다(여권이나 외국인등록증 필요). 2027년 외국인 요금은 아직 안내가 없고, 할인이 없으면 평일 37,000원, 주말 39,000원입니다. 들어가실 때 그날 공연 시간을 먼저 확인하세요.', en: 'The ₩22,000 foreign visitor price is announced through 2026 (bring your passport or Korean residence card). The 2027 price is not announced yet. Without the discount it is ₩37,000 on weekdays and ₩39,000 on weekends. Check the show times for the day when you enter.', ja: '外国人割引料金22,000ウォンは2026年までと案内されています（パスポートまたは外国人登録証が必要）。2027年の外国人料金はまだ発表がなく、割引がない場合は平日37,000ウォン、週末39,000ウォンです。入場時にその日の公演時間を確認しましょう。', zh: '外国游客优惠价22,000韩元公布至2026年（需出示护照或外国人登录证）。2027年外国游客票价尚未公布，若无优惠则平日37,000韩元、周末39,000韩元。入场时请先确认当天的演出时间。' } },
     { time: '14:00', name: { ko: '화성행궁·수원화성', en: 'Hwaseong Haenggung & Suwon Hwaseong', ja: '華城行宮・水原華城', zh: '华城行宫·水原华城' }, stay_min: 100,
     lat: 37.2818, lng: 127.0140,
       description: { ko: '정조가 수원에 올 때 머물던 궁을 보고, 가까운 성벽 길을 걸으며 시내를 내려다봅니다.', en: 'See the palace where King Jeongjo stayed on his visits to Suwon, then walk the nearby wall for views over the city.', ja: '正祖が水原を訪れた際に滞在した宮殿を見て、近くの城壁を歩き街を見下ろします。', zh: '参观正祖到访水原时居住的行宫，再走一段附近的城墙俯瞰市区。' },
