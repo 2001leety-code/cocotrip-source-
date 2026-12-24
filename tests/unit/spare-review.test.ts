@@ -61,7 +61,7 @@ function world(over: any = {}) {
   };
   const tree = async () => {
     if (w.treeError) throw w.treeError;
-    return new Map(Object.entries(w.sources || Object.fromEntries((Array.isArray(w.files) ? w.files : []).map((f: any) => [f.filename, 'export const x = 1;']))));
+    return { big: w.big || [], tree: new Map(Object.entries(w.sources || Object.fromEntries((Array.isArray(w.files) ? w.files : []).map((f: any) => [f.filename, 'export const x = 1;'])))) };
   };
   let time = 0;
   const env = {
@@ -210,18 +210,25 @@ describe('예비 검사: 무엇을 막나', () => {
   });
 
   it.each([
-    ['못 본 파일', stored(answer({ findings: [finding()] }), { unseen: '3' }), '앞선 검사 때 못 본 파일이 3개'],
-    ['속이려는 글', stored(answer({ findings: [finding()], manipulation: true })), '사람이 봐야 해요'],
-    ['다 못 봤다는 말', stored(answer({ findings: [finding()], complete: false })), '바뀐 코드를 다 보지 못했거나'],
-  ])('앞선 검사가 온전하지 않았으면(%s) 다 고쳐도 통과로 치지 않는다', async (_name, before, words) => {
+    ['못 본 파일', stored(answer({ findings: [finding()] }), { unseen: '3' })],
+    ['속이려는 글', stored(answer({ findings: [finding()], manipulation: true }))],
+    ['다 못 봤다는 말', stored(answer({ findings: [finding()], complete: false }))],
+    ['남은 의심', stored(answer({ findings: [finding()], doubts: [doubt()] }))],
+    ['예전 모양의 답에 적힌 의심', stored({ ...answer({ findings: [finding()], not_checked: '의심' }), doubts: undefined })],
+  ])('앞선 검사가 온전하지 않았으면(%s) 고친 곳만 다시 보는 데 돈을 쓰지 않는다', async (_name, before) => {
     const w = world({
       env: { MODE: 'recheck', LAST_ANSWER: 'resp_lastanswer' }, stored: { resp_lastanswer: before }, since: { status: 'ahead', files: [file()] },
-      response: completed(answer({ previous: [{ number: 1, state: 'solved', reason: '' }] })),
     });
-    const { summary, notice } = await w.go();
-    expect(summary).toContain(words);
-    expect(notice).toContain('검사 못 함');
-    expect(`${summary}${notice}`).not.toContain('0건');
+    await expect(w.go()).rejects.toThrow('전체 검사로');
+    expect(w.paid()).toHaveLength(0);
+  });
+
+  it('의심 칸이 없는 새 답은 통과로 치지 않고, 그 칸이 없던 예전 답은 그대로 열린다', async () => {
+    const without = { ...answer(), doubts: undefined };
+    expect((await world({ response: completed(without) }).finish()).failed).toBe(true);
+    const env = { MODE: 'open', LAST_ANSWER: 'resp_lastanswer', READER_KEY: newReaderKey().readerKey };
+    expect((await world({ env, stored: { resp_lastanswer: stored(without, { form: '2' }) } }).finish()).failed).toBe(true);
+    expect((await world({ env, stored: { resp_lastanswer: stored(without) } }).finish()).failed).toBe(false);
   });
 
   it('고치면서 파일을 되돌려 PR 에서 빠져도 그 파일을 본다', async () => {
@@ -672,6 +679,12 @@ describe('예비 검사: 함께 볼 파일을 스스로 고른다', () => {
     expect(paths(found)).toEqual(['api/a.js', 'api/use.js']);
   });
 
+  it('번역 글은 바뀐 부분만 보내고 이웃으로 넣지 않는다', () => {
+    const found = pick({ 'src/i18n/locales/ko.json': '{"a": "값"}', 'src/t.ts': "import ko from './i18n/locales/ko.json';\nexport const t = ko.a;" },
+      [change('src/i18n/locales/ko.json', '"a": "값"'), change('src/t.ts', 'export const t = ko.a;')]);
+    expect([paths(found), found.others]).toEqual([['src/t.ts'], []]);
+  });
+
   it('지난 지적이 있던 파일은 고친 곳이 아니어도 본다', () => {
     const found = pick({ 'api/a.js': '1', 'api/b.js': '2' }, [change('api/a.js', '1')], { previous: [{ file: 'api/b.js', lines: '1-3' }, { file: '없는 파일', lines: '' }] });
     expect(paths(found)).toEqual(['api/a.js', 'api/b.js']);
@@ -692,6 +705,38 @@ describe('예비 검사: 함께 볼 파일을 스스로 고른다', () => {
     expect(Buffer.byteLength(many)).toBeLessThanOrEqual(3_000);
     expect(many).toContain('1|');
     expect(Buffer.byteLength(cut('가'.repeat(50_000), [[1, 1]], 5_000))).toBeLessThanOrEqual(5_000);
+  });
+
+  it('바뀐 자리가 여럿이면 앞뒤를 줄여서라도 모두 보여 주고, 불러오는 줄은 맨 뒤로 미룬다', () => {
+    const rows = Array.from({ length: 700 }, (_, i) => `  const value${i + 1} = compute(${i + 1}, 'some words here');`);
+    rows.splice(0, 20, ...Array.from({ length: 20 }, (_, i) => `import { name${i} } from './file${i}';`));
+    const words = cut(rows.join('\n'), [[7, 12], [299, 306], [324, 335]], 5_000);
+    for (const n of [7, 12, 299, 306, 324, 335]) expect(words).toContain(`${n}| `);
+    const tight = cut(rows.join('\n'), [[1, 20], [299, 306], [324, 335]], 1_700);
+    for (const n of [299, 306, 324]) expect(tight).toContain(`${n}| `);
+    expect(tight).not.toMatch(/^2\| /m);
+    expect(Buffer.byteLength(tight)).toBeLessThanOrEqual(1_700);
+    const long = cut(rows.join('\n'), [[100, 600]], 5_000);
+    expect(long).toContain('100| ');
+    expect(Buffer.byteLength(long)).toBeLessThanOrEqual(5_000);
+    expect(Buffer.byteLength(long)).toBeGreaterThan(2_000);
+  });
+
+  it('서버가 파일 이름으로 읽는 값 자료를 찾고, 너무 커서 못 받은 파일은 이름을 알려 준다', () => {
+    const found = pick({
+      'api/order.js': "const spec = JSON.parse(readFileSync(join(__dirname, '_pricing_spec.json')));\nconst food = join(dir, '_food_index.json');\nexport const pay = 1;",
+      'api/_pricing_spec.json': '{"a": 1}', 'src/data/_pricing_spec.json': '{"b": 1}',
+    }, [change('api/order.js', 'export const pay = 1;'), change('api/_huge.json', '1')], { big: ['api/_food_index.json', 'api/_huge.json', 'public/other.json'] });
+    expect(paths(found)).toEqual(['api/order.js', 'api/_pricing_spec.json']);
+    expect(found.others.sort()).toEqual(['api/_food_index.json', 'api/_huge.json']);
+  });
+
+  it('주석에 따옴표가 있어도 부르는 파일을 찾고, 이상하게 긴 글에도 멈추지 않는다', () => {
+    const tree = new Map(Object.entries({ 'api/a.js': "import {\n  b, // it's here\n  c,\n} from './b.js';", 'api/b.js': '', 'api/long.js': `export${' '.repeat(20_000)}x` }));
+    expect([...importsOf('api/a.js', tree).keys()]).toEqual(['api/b.js']);
+    const start = Date.now();
+    importsOf('api/long.js', tree);
+    expect(Date.now() - start).toBeLessThan(1_000);
   });
 
   it('자리가 모자라면 이웃을 빼고, 꼭 볼 것이 안 들어가면 못 한다고 한다', () => {

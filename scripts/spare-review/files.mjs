@@ -11,6 +11,7 @@ import { join } from 'node:path';
 const SCRIPT = /\.(js|jsx|mjs|cjs|ts|tsx)$/i;
 const READABLE = /\.(js|jsx|mjs|cjs|ts|tsx|kt|rules|sh|ya?ml|json)$/i;
 const NOT_OURS = /^(node_modules|dist|public|tmp|fonts)\/|(^|\/)package-lock\.json$/;
+const PHRASES = /(^|\/)locales\//; // 번역 글. 바뀐 줄만 보면 되고, 이웃으로 넣으면 자리만 차지한다
 const TEST = /(^|\/)(tests?|__tests__)\/|\.(test|spec)\./;
 const size = (text) => Buffer.byteLength(text);
 
@@ -24,7 +25,7 @@ const MOST = { callers: 30, twins: 6, alike: 8 };
 const RARE = 12; // 이보다 적은 파일에만 나오는 이름이면 서로 이어진 것으로 본다
 
 // ── 저장소를 글자로 읽기 ─────────────────────────────────────────────────────
-/** 그 커밋의 코드 글자. 40만 바이트가 넘는 파일은 받지 않는다. */
+/** 그 커밋의 코드 글자(tree). 40만 바이트가 넘는 파일은 받지 않고 이름만 남긴다(big). */
 export async function readTree(repo, sha) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !/^[0-9a-f]{40}$/.test(sha)) throw new Error('bad repo or commit');
   const { OPENAI_API_KEY: _key, GITHUB_TOKEN: _token, ...env } = process.env; // git 은 키를 모르게
@@ -36,9 +37,10 @@ export async function readTree(repo, sha) {
     git(['init', '--bare', '--quiet']);
     git(['fetch', '--quiet', '--depth=1', '--no-tags', '--filter=blob:limit=400k', `https://github.com/${repo}`, sha]);
     const here = new Set(git(['cat-file', '--batch-all-objects', '--batch-check=%(objectname)']).toString().split('\n'));
-    const wanted = git(['ls-tree', '-r', '-z', sha]).toString().split('\0')
+    const rows = git(['ls-tree', '-r', '-z', sha]).toString().split('\0')
       .map((row) => row.match(/^100\d{3} blob ([0-9a-f]+)\t([^\p{Cc}]+)$/u)) // 보통 파일만. 바로 가기(symlink)는 뺀다
-      .filter((m) => m && here.has(m[1]) && READABLE.test(m[2]) && !NOT_OURS.test(m[2]));
+      .filter((m) => m && READABLE.test(m[2]) && !NOT_OURS.test(m[2]));
+    const wanted = rows.filter((m) => here.has(m[1]));
     const all = git(['cat-file', '--batch'], `${wanted.map((m) => m[1]).join('\n')}\n`);
     const tree = new Map();
     let at = 0;
@@ -48,7 +50,7 @@ export async function readTree(repo, sha) {
       tree.set(path, all.subarray(end + 1, end + 1 + length).toString('utf8'));
       at = end + length + 2;
     }
-    return tree;
+    return { tree, big: rows.filter((m) => !here.has(m[1])).map((m) => m[2]) };
   } finally {
     rmSync(store, { recursive: true, force: true });
   }
@@ -69,22 +71,34 @@ function locate(from, spec, tree) {
   return tries.find((name) => tree.has(name));
 }
 
+/** 값 자료(json)를 파일 이름으로 찾는다. 서버 코드는 import 대신 readFileSync 로 이름을 적어 읽는다. */
+export function dataByName(paths) {
+  const all = new Map();
+  for (const path of paths) if (path.endsWith('.json')) all.set(path.split('/').pop(), [...(all.get(path.split('/').pop()) || []), path]);
+  return (from, name) => {
+    const same = all.get(name) || [];
+    const near = same.filter((path) => path.split('/')[0] === from.split('/')[0]);
+    if (near.length === 1) return near[0];
+    return same.length === 1 ? same[0] : undefined;
+  };
+}
+
 /** 한 파일이 부르는 저장소 안 파일: 경로 → 가져다 쓰는 이름들과 적힌 그대로의 경로. */
-export function importsOf(path, tree) {
+export function importsOf(path, tree, dataNamed = dataByName(tree.keys())) {
   const found = new Map();
-  const add = (spec, names) => {
-    const to = /^(\.{1,2}|@)\//.test(spec) && locate(path, spec, tree);
+  const add = (spec, names, to = /^(\.{1,2}|@)\//.test(spec) && locate(path, spec, tree)) => {
     if (!to || to === path) return;
     const one = found.get(to) || { names: new Set([lastName(to)]), specs: new Set() };
     names.forEach((name) => one.names.add(name));
     one.specs.add(spec);
     found.set(to, one);
   };
-  const source = tree.get(path);
-  for (const [, clause, spec] of source.matchAll(/\b(?:import|export)\s+([^'";]*?)\s*from\s*['"]([^'"]+)['"]/g)) {
+  const source = tree.get(path).replace(/(^|\s)\/\/.*$/gm, '$1');
+  for (const [, clause, spec] of source.matchAll(/\b(?:import|export)\b([^'";]*?)\bfrom\s*['"]([^'"]+)['"]/g)) {
     add(spec, (clause.match(/[A-Za-z_$][\w$]*/g) || []).filter((name) => !['type', 'as', 'default'].includes(name)));
   }
   for (const [, spec] of source.matchAll(/\b(?:import|require)\s*\(?\s*['"]([^'"]+)['"]/g)) add(spec, []);
+  for (const [, spec] of source.matchAll(/['"`]([^'"`\s]{1,200}\.json)['"`]/g)) add(spec, [], dataNamed(path, spec.split('/').pop()));
   return found;
 }
 
@@ -119,16 +133,21 @@ export function cut(text, ranges, most, json = false) {
     }
     return out.join('\n');
   };
-  for (const [pad, bones] of [[60, true], [30, true], [15, true], [6, true], [15, false], [6, false]]) {
+  for (const [pad, bones] of [[60, true], [30, true], [15, true], [15, false], [8, false], [4, false]]) {
     const words = draw(ranges, pad, bones);
     if ((ranges.length || bones) && size(words) <= most) return words;
   }
-  // 그래도 크면 앞쪽 자리부터 들어가는 만큼만
-  for (let n = Math.floor(ranges.length / 2); n; n = Math.floor(n / 2)) {
-    const words = draw(ranges.slice(0, n), 4, false);
-    if (size(words) <= most) return words;
+  // 그래도 크면 들어가는 자리만 하나씩. 불러오는 줄만 바뀐 자리는 맨 뒤로 미루고, 한 자리가 너무 길면 앞부분만.
+  const onlyImports = ([from, to]) => rows.slice(from - 1, to).every((row) => !row.trim() || /^(import\b|\} from )/.test(row));
+  const some = [];
+  for (const [from, to] of [...ranges].sort((a, b) => Number(onlyImports(a)) - Number(onlyImports(b))).slice(0, 200)) {
+    for (let end = to; end >= from; end = end === from ? 0 : Math.floor((from + end) / 2)) {
+      if (size(draw([...some, [from, end]], 4, false)) > most) continue;
+      some.push([from, end]);
+      break;
+    }
   }
-  return draw([[1, 10]], 0, false);
+  return draw(some, 4, false);
 }
 
 // ── 고르기 ───────────────────────────────────────────────────────────────────
@@ -155,8 +174,9 @@ function calledHere(source, touched) {
  * must = 이것까지는 꼭 보여야 하는 것(사람이 고른 것, 바뀐 파일, 바뀐 줄이 쓰는 것).
  * forms 는 보낼 글을 작은 것부터 적은 것이다. 앞은 필요한 줄만, 자리가 있으면 뒤의 것(대개 파일 전체)을 보낸다.
  */
-export function pickFiles({ files, tree, isAside, chosen = [], previous = [] }) {
-  const usable = (path) => tree.has(path) && !isAside(path);
+export function pickFiles({ files, tree, big = [], isAside, chosen = [], previous = [] }) {
+  const tooBig = new Set(big);
+  const usable = (path) => tree.has(path) && !isAside(path) && !PHRASES.test(path);
   const picks = new Map();
   const put = (path, { must = false, limit, ranges = [] }) => {
     if (picks.has(path) || !usable(path)) return false;
@@ -171,7 +191,8 @@ export function pickFiles({ files, tree, isAside, chosen = [], previous = [] }) 
 
   for (const path of chosen) picks.set(path, { path, must: true, text: tree.get(path), forms: [tree.get(path)] });
 
-  const graph = new Map([...tree.keys()].filter((path) => SCRIPT.test(path)).map((path) => [path, importsOf(path, tree)]));
+  const dataNamed = dataByName([...tree.keys(), ...big]);
+  const graph = new Map([...tree.keys()].filter((path) => SCRIPT.test(path)).map((path) => [path, importsOf(path, tree, dataNamed)]));
   const callers = new Map();
   for (const [from, uses] of graph) for (const [to, use] of uses) callers.set(to, [...(callers.get(to) || []), { from, names: use.names }]);
   const fan = (path) => (callers.get(path) || []).length;
@@ -202,7 +223,8 @@ export function pickFiles({ files, tree, isAside, chosen = [], previous = [] }) 
 
   // 2. 바뀐 줄, 또는 바뀐 줄이 부르는 함수가 쓰는 것. 그것이 읽는 값 자료(json)도 함께.
   const used = new Map();
-  const unused = [];
+  const unused = files.map((f) => f.filename).filter((path) => tooBig.has(path));
+  const dataOf = (path) => [...(graph.get(path) || new Map()).keys()].filter((to) => to.endsWith('.json'));
   for (const one of changed) for (const [to, { names, specs }] of graph.get(one.path) || []) {
     if (mine.has(to)) continue;
     const direct = [...names].filter((name) => one.touched.has(name));
@@ -215,13 +237,14 @@ export function pickFiles({ files, tree, isAside, chosen = [], previous = [] }) 
     [...direct, ...near, ...(isData ? allMarks : [])].forEach((name) => kept.names.add(name));
     used.set(to, kept);
   }
+  const putData = (path, must) => usable(path) && put(path, { must, limit: WHOLE.data, ranges: linesWith(tree.get(path), allMarks) });
   for (const [to, { names }] of [...used].sort((a, b) => Number(b[1].now) - Number(a[1].now))) {
     const json = to.endsWith('.json');
-    if (!put(to, { must: true, limit: json ? WHOLE.data : WHOLE.used, ranges: linesWith(tree.get(to), names) })) continue;
-    for (const data of (graph.get(to) || new Map()).keys()) {
-      if (data.endsWith('.json')) put(data, { must: true, limit: WHOLE.data, ranges: linesWith(tree.get(data), allMarks) });
-    }
+    if (tooBig.has(to)) unused.push(to);
+    if (!usable(to) || !put(to, { must: true, limit: json ? WHOLE.data : WHOLE.used, ranges: linesWith(tree.get(to), names) })) continue;
+    for (const data of dataOf(to)) if (!putData(data, true)) unused.push(data);
   }
+  for (const one of changed) for (const data of dataOf(one.path)) if (!mine.has(data)) putData(data, false);
 
   // 3. 서로 부르지 않아도 짝인 파일. 화면(src)과 서버(api)에 같은 이름으로 있거나, 새로 넣은 줄에 이름이 적혔거나, 둘이 같은지 보는 시험에 함께 나온다.
   const plain = (path) => lastName(path).replace(/[^a-z0-9]/gi, '').toLowerCase();
@@ -229,7 +252,7 @@ export function pickFiles({ files, tree, isAside, chosen = [], previous = [] }) 
   const pair = (path, names) => !mine.has(path) && put(path, { limit: WHOLE.used, ranges: linesWith(tree.get(path), names) });
   for (const one of changed) {
     for (const path of ours) if (plain(path) === plain(one.path) && path.split('/')[0] !== one.path.split('/')[0]) pair(path, one.marks);
-    for (const [name] of one.plus.matchAll(/[\w./@()[\]-]+\.(?:js|ts|tsx|json)\b/g)) {
+    for (const [name] of one.plus.matchAll(/[\w./@()[\]-]{1,200}\.(?:js|ts|tsx|json)\b/g)) {
       const same = ours.filter((path) => path === name || path.endsWith(`/${name.replace(/^[./@]+/, '')}`));
       if (same.length === 1) pair(same[0], one.marks);
     }
@@ -274,7 +297,8 @@ export function pickFiles({ files, tree, isAside, chosen = [], previous = [] }) 
   }).filter((one) => one.shared.length >= 2).sort((a, b) => b.score - a.score);
   for (const { path, shared } of alike.slice(0, MOST.alike)) put(path, { limit: WHOLE.near, ranges: linesWith(tree.get(path), shared) });
 
-  const others = [...new Set([...ranked.slice(MOST.callers).map(([path]) => path), ...unused])].filter((path) => !picks.has(path) && usable(path));
+  const others = [...new Set([...unused.filter((path) => tooBig.has(path)), ...ranked.slice(MOST.callers).map(([path]) => path), ...unused])]
+    .filter((path) => !picks.has(path) && !isAside(path) && !PHRASES.test(path));
   return { picks: [...picks.values()], others };
 }
 

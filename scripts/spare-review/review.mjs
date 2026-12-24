@@ -201,14 +201,16 @@ export function buildInput({ pr, files, context, previous, others = [] }) {
   ];
 }
 
+const FORM = '2'; // 답 모양의 번호. 2부터 의심(doubts)을 따로 적는다
+
 // ── 판정 ─────────────────────────────────────────────────────────────────────
-export function readAnswer(response) {
+export function readAnswer(response, form) {
   const good = (f) => [f.title, f.file, f.harm, f.origin].every((v) => typeof v === 'string') && typeof f.normal_use === 'boolean';
   const last = (response.output || []).filter((o) => o.type === 'message').pop();
   const words = ((last && last.content) || []).filter((c) => c.type === 'output_text').map((c) => c.text).join('');
   try {
     const answer = JSON.parse(words);
-    if (Array.isArray(answer.previous) && Array.isArray(answer.findings) && answer.findings.every(good)) return answer;
+    if (Array.isArray(answer.previous) && Array.isArray(answer.findings) && answer.findings.every(good) && (form !== FORM || Array.isArray(answer.doubts))) return answer;
   } catch { /* 아래에서 멈춘다 */ }
   throw new Stop('답이 약속한 모양이 아니라 판정할 수 없어요. 통과가 아니에요.');
 }
@@ -224,7 +226,7 @@ export function judge(answer, previous) {
     return !said.length || said.some((p) => p.state !== 'solved');
   });
   const counts = (f) => Boolean(HARMS[f.harm]) && f.normal_use === true && f.origin === 'this_change';
-  const doubts = answer.doubts || []; // 2026-12-24 전의 답에는 이 칸이 없다
+  const doubts = answer.doubts || []; // 1번 모양의 답에는 이 칸이 없고, 의심이 not_checked 에 적혀 있다
   return {
     must: [...left, ...answer.findings.filter(counts)],
     rest: answer.findings.filter((f) => !counts(f)),
@@ -244,6 +246,7 @@ const carry = (verdict, before) => ({
   manipulation: verdict.manipulation || before.manipulation,
   incomplete: verdict.incomplete || before.incomplete,
   limits: verdict.limits || before.limits,
+  doubts: [...before.doubts, ...verdict.doubts],
 });
 
 // 0건이어도 덧붙이는 말. 어떤 길로 끝나든(처음, 다시 검사, 다시 열기) 똑같이 나온다.
@@ -355,7 +358,7 @@ async function lastFindings(ai, id, prNumber, depth = 0) {
   if (meta.tool !== 'spare-review' || meta.pr !== String(prNumber)) throw new Stop('그 답 번호는 이 PR의 예비 검사가 아니에요.');
   if (response.status !== 'completed') throw new Stop('그 답은 아직 안 나왔거나 끝까지 나온 검사가 아니에요.');
   const before = meta.last ? await lastFindings(ai, meta.last, prNumber, depth + 1) : null;
-  const answer = readAnswer(response);
+  const answer = readAnswer(response, meta.form);
   const own = judge(answer, before ? before.verdict.must : []);
   const verdict = before ? carry(own, before.verdict) : own;
   return { meta, answer, verdict, response, unseen: Number(meta.unseen || 0) + (before ? before.unseen : 0) };
@@ -482,6 +485,7 @@ export async function run(env, tools = {}) {
   let last = null;
   if (mode === 'recheck') {
     last = await lastFindings(ai, lastId, prNumber);
+    if (!isWhole(last.verdict, last.unseen)) throw new Stop('지난 검사가 온전하지 않아서 고친 곳만 봐서는 통과가 될 수 없어요. 전체 검사로 해 주세요. 돈은 들지 않았어요.');
     const since = await compare(gh, last.meta.sha, sha);
     if (since.status === 'identical') throw new Stop('지난 검사 뒤로 바뀐 것이 없어요.');
     if (since.status !== 'ahead') throw new Stop('지난 검사 뒤에 기록이 새로 쓰여 고친 곳만 가려낼 수 없어요. 전체 검사로 해 주세요.');
@@ -499,10 +503,10 @@ export async function run(env, tools = {}) {
   const previous = last ? last.verdict.must : [];
   const unseen = files.filter(isUnseen).map((f) => f.filename);
 
-  const tree = await (tools.tree || readTree)(env.GITHUB_REPOSITORY, sha).catch(() => { throw new Stop('저장소의 코드를 받아 오지 못했어요. 돈은 들지 않았어요.'); });
+  const { tree, big } = await (tools.tree || readTree)(env.GITHUB_REPOSITORY, sha).catch(() => { throw new Stop('저장소의 코드를 받아 오지 못했어요. 돈은 들지 않았어요.'); });
   const missing = lookAt.findIndex((path) => !tree.has(path));
   if (missing >= 0) throw new Stop(`함께 볼 파일 가운데 ${missing + 1}번째를 찾지 못했어요. 돈은 들지 않았어요.`);
-  const { picks, others } = pickFiles({ files, tree, isAside, chosen: lookAt, previous });
+  const { picks, others } = pickFiles({ files, tree, big, isAside, chosen: lookAt, previous });
   const plan = await choose({ ai, cap, pr, files, previous, picks, others });
   const most = highestCost(plan.model, plan.tokens, plan.output);
   // 위 계산이 틀렸더라도 여기서 한 번 더 막는다.
@@ -525,7 +529,7 @@ export async function run(env, tools = {}) {
     background: true, // 오래 걸려도 연결이 끊겨 답을 잃지 않게
     store: true, // 30일 동안 다시 열고, 다음 검사에서 지난 지적을 읽으려고
     metadata: {
-      tool: 'spare-review', pr: prNumber, sha, model: plan.model.id, unseen: String(unseen.length),
+      tool: 'spare-review', form: FORM, pr: prNumber, sha, model: plan.model.id, unseen: String(unseen.length),
       ...(mode === 'recheck' ? { last: lastId } : {}), ...(old ? { old: '1' } : {}),
     },
   }).catch((error) => {
@@ -542,7 +546,7 @@ export async function run(env, tools = {}) {
   if (response.status !== 'completed') throw new Stop(`검사가 끝까지 가지 못했어요. 통과가 아니에요. ${spent}`);
   log(spent);
   const answer = (() => {
-    try { return readAnswer(response); } catch (error) { throw new Stop(`${error.message} ${spent}`); }
+    try { return readAnswer(response, FORM); } catch (error) { throw new Stop(`${error.message} ${spent}`); }
   })();
   const own = judge(answer, previous);
   const verdict = last ? carry(own, last.verdict) : own;
