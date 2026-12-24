@@ -20,6 +20,10 @@ vi.mock('../../api/_shared/paypal.js', () => ({
 
 import createPaypalOrder from '../../api/createPaypalOrder.js';
 import createCartOrder from '../../api/createCartOrder.js';
+import { computeCartTotalKrw } from '../../api/_shared/resolve-line-item.js';
+import { buildCharterCartItem } from '@/components/charter/charterCartItem';
+import { resolveProductType } from '@/components/charter/resolveProductType';
+import { charterRideDetailsChanged } from '@/lib/cart-storage';
 
 const LANGS = [['ko', '결제되지 않았습니다', '새로 고친', '다시 담아'], ['en', 'not been charged', 'refresh', 'add it again'], ['ja', 'お支払いは行われていません', '再読み込み', 'もう一度追加'], ['zh', '尚未被扣款', '刷新', '重新添加']] as const;
 const YEOSU = { lng: 127.7486, lat: 34.7528 };
@@ -102,6 +106,32 @@ describe('장바구니', () => {
     expect(await cart({ stopCount: 0 })).toMatchObject({ status: 200 });
     expect(await cart({ productType: 'charter_seoul_city', durationDays: 1, dateEnd: DATES.dateStart })).toMatchObject({ status: 200 });
     expect(made).toHaveLength(2);
+  });
+});
+
+describe('화면이 담은 줄 그대로', () => {
+  beforeEach(() => { for (const flag of ['MULTIDAY_CHECKOUT', 'DISCOUNT_V2']) vi.stubEnv(`VITE_FEATURE_${flag}`, 'true'); });
+  /** 위저드 → 장바구니 줄 → 저장(JSON) → 서버. */
+  const line = () => {
+    const state = { service: 'multi_day', origin: 'SEL_METRO', destinationKey: 'GYEONGJU', vehicle: 'staria_9', paxCount: 2, startDate: DATES.dateStart, endDate: DATES.dateEnd, pickupTime: '10:00', options: {} } as never;
+    return JSON.parse(JSON.stringify(buildCharterCartItem(state, resolveProductType(state))));
+  };
+
+  it('들르는 곳이 없는 0 은 저장과 서버의 다시 계산을 지나도 남아 결제된다', async () => {
+    const item = line();
+    expect(item.booking).toMatchObject({ productType: 'charter_multiday', stopCount: 0 });
+    const spec = JSON.parse(readFileSync(join(process.cwd(), 'api/_pricing_spec.json'), 'utf8'));
+    const total = computeCartTotalKrw(spec, [item], { multidayEnabled: true, discountV2: true }) as { ok: boolean; lines: Array<{ booking: { stopCount?: number } }> };
+    expect(total.ok).toBe(true);
+    expect(total.lines[0].booking.stopCount).toBe(0);
+    expect(await call(createCartOrder, { items: [item], language: 'en' })).toMatchObject({ status: 200 });
+  });
+
+  it('수가 없던 옛 줄이 남아 있어도 같은 여정을 다시 담으면 새 줄로 바뀐다', () => {
+    const now = line();
+    const { stopCount: _gone, ...booking } = now.booking;
+    expect(charterRideDetailsChanged({ ...now, booking }, now)).toBe(true);
+    expect(charterRideDetailsChanged(now, now)).toBe(false);
   });
 });
 
