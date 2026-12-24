@@ -17,6 +17,7 @@ import { initAdminDb } from './_shared/firebase-admin.js';
 import { MEETING_POINT_TIME } from './_shared/booking-details.js';
 import { checkSharedTourDate, isSharedTourProduct } from './_shared/shared-tour.js';
 import { isOldNamiCartLine, oldNamiCartText } from './_shared/old-nami-page.js';
+import { stopsNotPriced, stopsReaddText } from './_shared/multiday-stops.js';
 import { isClosedDay } from './_shared/closed-days.js';
 import { blockedTripStart } from './_shared/day-blocks.js';
 import { computeCartTotalKrw, resolveLineItemKrw } from './_shared/resolve-line-item.js';
@@ -139,6 +140,12 @@ export default async function handler(req, res) {
     if (oldNamiIndex >= 0) {
       res.writeHead(409, JSON_CORS);
       return res.end(JSON.stringify({ ..._err(oldNamiCartText(body.language), 'PRICE_CHANGED'), itemIndex: oldNamiIndex }));
+    }
+    // 여러 날 차터 줄은 들르는 곳이 없을 때만 담긴다. 수가 없는 줄은 들르는 곳을 알리지 않던 옛 화면이 담은 것이다(multiday-stops.js).
+    const stopsIndex = featureEnabled(process.env.FEATURE_CHARTER_WAYPOINTS) ? computed.lines.findIndex((l) => stopsNotPriced(l.booking, false)) : -1;
+    if (stopsIndex >= 0) {
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify({ ..._err(stopsReaddText(body.language), 'PRICE_CHANGED'), itemIndex: stopsIndex }));
     }
     // 핵심 코스가 쉬는 날은 팔지 않는다 — 단건(createPaypalOrder)과 같은 표.
     const closedIndex = computed.lines.findIndex((l) => isClosedDay(l.productType, l.booking.dateStart) || isClosedDay(l.productType, l.booking.bookingDate));

@@ -233,6 +233,50 @@ describe('링크 만들기', () => {
     expect(sentDays(second)).toEqual(['2027-01-05~2027-01-07', '2027-01-07']);
   });
 
+  it('이미 수락한 기사가 있으면 체크해야 바꾸는 링크를 만든다. 그 사이 배차가 바뀌었으면 다시 체크하게 한다', async () => {
+    let held: { driverName: string; key: string } | null = { driverName: '박기사', key: 'held1' };
+    const open = (mock: ReturnType<typeof reply>) => vi.stubGlobal('fetch', (url: string, init: RequestInit) => (init.method === 'POST' ? mock(url, init)
+      : Promise.resolve({ ok: true, json: async () => ({ ok: true, data: { guestTexts: TEXTS, accepted: held } }) })));
+    const changed = reply(409, { ok: false, code: 'DISPATCH_CHANGED' }); open(changed);
+    render(<DriverLinkMaker orderID="ORD1" driver={KIM} disabled={false} />);
+    await ready(); fill(); press();
+    expect(screen.getByRole('alert').textContent).toContain('이미 수락한 기사님');
+    expect(changed).not.toHaveBeenCalled();
+    expect(screen.getByText(/지금 박기사 기사님으로 정해져/).textContent).toContain('자동으로 알리지 않으니');
+    held = { driverName: '최기사', key: 'held2' };
+    fireEvent.click(screen.getByLabelText('기사를 바꿉니다')); press();
+    await screen.findByText(/지금 최기사 기사님으로 정해져/);
+    expect(JSON.parse(String(changed.mock.calls[0][1].body)).replace).toBe('held1');
+    expect((screen.getByLabelText('기사를 바꿉니다') as HTMLInputElement).checked).toBe(false);
+    const swapped = made(); open(swapped);
+    fireEvent.click(screen.getByLabelText('기사를 바꿉니다')); press();
+    await screen.findByLabelText('기사님께 보낼 글');
+    expect(JSON.parse(String(swapped.mock.calls[0][1].body)).replace).toBe('held2');
+    expect(screen.queryByLabelText('기사를 바꿉니다')).toBeNull();
+  });
+
+  it('창을 연 사이 기사님이 수락했으면 그때 바꿀지 묻는다', async () => {
+    let held: { driverName: string; key: string } | null = null;
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      if (init.method !== 'POST') return { ok: true, json: async () => ({ ok: true, data: { guestTexts: TEXTS, accepted: held } }) };
+      held = { driverName: '박기사', key: 'held1' };
+      return { ok: false, status: 409, json: async () => ({ ok: false, code: 'ALREADY_ACCEPTED' }) };
+    });
+    render(<DriverLinkMaker orderID="ORD1" driver={KIM} disabled={false} />);
+    await ready(); fill();
+    expect(screen.queryByLabelText('기사를 바꿉니다')).toBeNull();
+    press();
+    await screen.findByText(/지금 박기사 기사님으로 정해져/);
+    expect(screen.getByRole('alert').textContent).toContain('기사를 바꿉니다');
+  });
+
+  it('예약에 시간이나 가는 곳이 없으면 보내기 전에 알린다', async () => {
+    const preview = { summary: { time: '', from: '서울 명동', to: '', afterShow: false }, details: { missing: ['손님 전화번호'] } };
+    vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => ({ ok: true, data: { guestTexts: TEXTS, preview, accepted: null } }) }));
+    render(<DriverLinkMaker orderID="ORD1" driver={KIM} disabled={false} />);
+    expect((await screen.findByText(/예약에 없는 것/)).textContent).toContain('시간, 가는 지역, 손님 전화번호.');
+  });
+
   it('막힌 예약에서는 누를 수 없고, 서버가 거절하면 까닭을 보인다', async () => {
     const fetchMock = reply(409, { ok: false, code: 'ALREADY_ACCEPTED' }); serve(fetchMock);
     const { rerender } = render(<DriverLinkMaker orderID="ORD1" driver={KIM} disabled />);

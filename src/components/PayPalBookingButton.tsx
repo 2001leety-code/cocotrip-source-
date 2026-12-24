@@ -146,6 +146,8 @@ interface Props {
   /** FEATURE_CHARTER_WAYPOINTS: 경유지 경로 좌표(출발/경유/도착 lng·lat). 있으면 createPaypalOrder 가
    *  동일 좌표로 TMAP 경로 km 를 재조회해 청구(P311, 클라 가격 불신). 미전달=기존 matrix 경로. */
   routeCoords?: { origin: { lng: number; lat: number }; dest: { lng: number; lat: number }; waypoints: { lng: number; lat: number }[] };
+  /** 들르는 곳 수(차터 화면, 없으면 0). 여러 날 차터는 이 수 없이 온 주문을 서버가 거절한다(multiday-stops.js). */
+  stopCount?: number;
   /** 2026-06-28 트립닷컴식 예약정보 — 개인정보/이용약관 동의 여부. (금액 로직 무관, 추적용 보존.)
    *  ⚠️ 결제 금액·capture·멱등성 로직 무관. createPaypalOrder/capturePaypalOrder body 에
    *  additive 로 전달만 → 백엔드가 booking 레코드에 컴플라이언스 메타로 보존. 미전달 시 false. */
@@ -244,7 +246,7 @@ function FactRows({ facts, className = '' }: { facts: [string, string][]; classN
   ));
 }
 
-export function PayPalBookingButton({ productType, passengers, dateStart = '', dateEnd = '', priceKRW: rawPriceKRW, expectedUSD, disabled = false, estimateConsent, onEstimateConsentStale, p = {}, lang, pickupLocation = '', dropoffLocation = '', vehicleType = '', memo = '', itineraryData, onPaymentSuccess, onVerifiedPayPalFinal, canStartAiCheckout, onAiCheckoutStarted, aiCheckoutBlockedMessage, checkoutWaitMessage, onQrOpened, confirmStart, userEmail = '', bookerLastName = '', bookerFirstName = '', bookerEmail = '', airport, customAmountKRW, pickupTime = '', durationDays, originKey, destKey, tripType, vehicle, routeCoords, termsAgreed, marketingConsent, plannerInput, concertVan, onVanState, vanFacts, tourPage, slotStartTime, options, tourId, tourSlotId, bookingDate, slotCapacity }: Props) {
+export function PayPalBookingButton({ productType, passengers, dateStart = '', dateEnd = '', priceKRW: rawPriceKRW, expectedUSD, disabled = false, estimateConsent, onEstimateConsentStale, p = {}, lang, pickupLocation = '', dropoffLocation = '', vehicleType = '', memo = '', itineraryData, onPaymentSuccess, onVerifiedPayPalFinal, canStartAiCheckout, onAiCheckoutStarted, aiCheckoutBlockedMessage, checkoutWaitMessage, onQrOpened, confirmStart, userEmail = '', bookerLastName = '', bookerFirstName = '', bookerEmail = '', airport, customAmountKRW, pickupTime = '', durationDays, originKey, destKey, tripType, vehicle, routeCoords, stopCount, termsAgreed, marketingConsent, plannerInput, concertVan, onVanState, vanFacts, tourPage, slotStartTime, options, tourId, tourSlotId, bookingDate, slotCapacity }: Props) {
   // 슬롯 정원 4필드 — create/capture 두 요청에 **같은 값**이 실려야 pending → confirmed 가 이어진다.
   // 한 번만 계산해 두 곳에서 공유(한쪽만 고치는 사고 방지).
   const slotFields = tourSlotBody({ tourId, tourSlotId, bookingDate, slotCapacity });
@@ -645,7 +647,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       // (undefined inside an array serialises as null, so optional values need no default)
       productType, passengers, dateStart, dateEnd, lang, plannerInput, userEmail, expectedUSDForCheckout,
       pickupTime, durationDays, originKey, destKey, tripType, vehicle,
-      routeCoords, options, slotFields, promoApplied, promoCode, effectiveKRW, couponDocId, couponUserId,
+      routeCoords, stopCount, options, slotFields, promoApplied, promoCode, effectiveKRW, couponDocId, couponUserId,
       customAmountKRW, termsAgreed === true, estimateConsent, disabled,
       pickupLocation, dropoffLocation, vehicleType, memo, itineraryData, airport, marketingConsent === true, concertVan,
     ]);
@@ -1064,6 +1066,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           tourCards: TOUR_CARD_SET, // 2026-12-24: 지금 투어 카드 판 — 없으면 서버가 옛 화면으로 보고 새로고침을 안내한다
           // FEATURE_CHARTER_WAYPOINTS: 경유지 좌표 — 백엔드가 동일 좌표로 TMAP km 재조회해 청구(P311).
           ...(routeCoords ? { routeCoords } : {}),
+          ...(typeof stopCount === 'number' ? { stopCount } : {}),
           // 🔴 2026-07-18 차터 옵션 청구 fix — 옵션 flag 만 전달, 금액은 서버가 spec 으로 재계산(가산).
           ...(options ? { options: charterOptionsBody(options) } : {}),
           // 🔴 2026-08-08 슬롯 정원 pre-lock — 서버가 acquireSlotLock 으로 pending +pax,
