@@ -48,6 +48,10 @@ const CHARTER_MAP = {
   charter_gyeongju:     'gyeongju-jeonju',
   charter_busan:        'busan-day',
   charter_nami_chuncheon: 'nami-chuncheon', // 투어 한 개 값 = SPEC.single_tour_prices
+  charter_seoraksan:      'seoraksan-sokcho',
+  charter_gyeongju_busan: 'gyeongju-from-busan',
+  charter_suwon:          'suwon-folk-village',
+  charter_winter_snow:    'winter-snow',
 };
 
 // P1 #10 fix (2026-05-13): COMBO_MAP 하드코딩 제거 — SSOT pricing_spec.json combo_packages 단일 source.
@@ -149,6 +153,10 @@ export function productDisplayLabel(productType) {
     charter_jeonju:          '전세 투어 (전주, 서울 출발)',
     charter_busan:           '전세 투어 (부산)',
     charter_nami_chuncheon:  '남이섬·춘천 투어',
+    charter_seoraksan:       '설악산·속초 투어 (서울 출발)',
+    charter_gyeongju_busan:  '경주 투어 (부산 출발)',
+    charter_suwon:           '수원화성·한국민속촌 투어',
+    charter_winter_snow:     '겨울 눈썰매·별빛정원 투어',
     combo_airport_seoul:     '콤보 (공항 + 서울 시내)',
     combo_airport_nami:      '콤보 (공항 + 남이섬)',
     combo_airport_dmz:       '콤보 (공항 + DMZ)',
@@ -195,7 +203,7 @@ export function resolveKrwAmount(productType, passengers) {
   // 당일 전세 투어
   if (CHARTER_MAP[normalized]) {
     const key = CHARTER_MAP[normalized];
-    return (spec.daily_tour_prices[key] || (spec.single_tour_prices || {})[key])?.priceKRW || null;
+    return (spec.daily_tour_prices[key] || (spec.single_tour_prices || {})[key] || (spec.course_tour_prices || {})[key])?.priceKRW || null;
   }
 
   // 공항 픽업 (airport_seoul_central → seoul-central 변환)

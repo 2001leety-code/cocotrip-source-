@@ -118,8 +118,10 @@ export default function TourDetailPage() {
 
   // Phase 1 (2026-05-19): Firestore 우선 + 정적 폴백. tour 가 있으면 즉시 paint.
   const { tour, loading, error, source, retry } = useTour(slug);
-  const hotels = tour ? getRecommendedHotels(tour.region, 3) : [];
+  // 부산 출발 경주 투어의 손님은 부산에 묵는다 — 숙소도 부산으로(2026-12-23).
+  const hotels = tour ? getRecommendedHotels(tour.id === 'tour-gyeongju-busan' ? 'Busan' : tour.region, 3) : [];
   const relatedTours = tour ? getRelatedTours(tour, 2) : [];
+  const hasPhotos = !!tour && buildGallerySlides(tour.images, tour.photos).length > 0;
 
   // 별점 소스 우선순위: Google(키 있으면) > 내부 실후기 집계(published) > static.
   // 내부 published 리뷰 집계(count>0)면 그걸 fallback 으로 → 실 고객 별점이 배지에 반영.
@@ -329,7 +331,8 @@ export default function TourDetailPage() {
             <span className="tour-detail-breadcrumb-current">{title}</span>
           </nav>
 
-          <div className="tour-detail-stage">
+          {/* 사진이 없는 투어(겨울 눈썰매)는 빈 상자 대신 제목부터 보여 준다 */}
+          {hasPhotos ? <div className="tour-detail-stage">
             <ImageGallery
               key={tour.slug}
               images={tour.images}
@@ -345,7 +348,7 @@ export default function TourDetailPage() {
                 <KoglPhotoCredit language={language} />
               </div>
             )}
-          </div>
+          </div> : <div className="h-6" aria-hidden />}
 
           <header className="tour-detail-masthead" data-testid="tour-detail-ready">
             <div className="tour-detail-masthead-copy">

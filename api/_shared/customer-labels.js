@@ -36,6 +36,10 @@ const PRODUCTS = {
   charter_jeonju: n('전주 차터 (서울 출발)', 'Jeonju Charter (from Seoul)', '全州チャーター（ソウル発）', '全州包车（首尔出发）'),
   charter_busan: n('부산 데이 차터', 'Busan Day Charter', '釜山デイチャーター', '釜山一日包车'),
   charter_nami_chuncheon: n('남이섬·춘천 투어 (1일)', 'Nami Island & Chuncheon Tour', 'ナミ島・春川 ツアー（1日）', '南怡岛·春川一日游'),
+  charter_seoraksan: n('설악산·속초 투어 (1일)', 'Seoraksan & Sokcho Day Tour', '雪岳山・束草 ツアー（1日）', '雪岳山·束草一日游'),
+  charter_gyeongju_busan: n('부산 출발 경주 투어 (1일)', 'Gyeongju Day Tour from Busan', '釜山発 慶州ツアー（1日）', '釜山出发 庆州一日游'),
+  charter_suwon: n('수원화성·한국민속촌 투어 (1일)', 'Suwon Hwaseong & Korean Folk Village Tour', '水原華城・韓国民俗村 ツアー（1日）', '水原华城·韩国民俗村一日游'),
+  charter_winter_snow: n('겨울 눈썰매·별빛정원 투어 (1일)', 'Winter Snow Park & Starlight Garden Tour', '冬の雪遊び・星明かり庭園ツアー（1日）', '冬季玩雪·星光庭园一日游'),
   kpop_shuttle_oneway: n('K-pop 셔틀 (편도)', 'K-pop Shuttle (One-way)', 'K-popシャトル(片道)', 'K-pop班车 (单程)'),
   kpop_shuttle_roundtrip: n('K-pop 셔틀 (왕복)', 'K-pop Shuttle (Round-trip)', 'K-popシャトル(往復)', 'K-pop班车 (往返)'),
   concert_van_return: n('공연 전용 밴 (공연 뒤 귀가)', 'Concert Private Van (Return after the show)', 'コンサート貸切バン（帰りのみ）', '演唱会专车（散场返程）'),
@@ -74,6 +78,10 @@ const TOURS_BY_EN_TITLE = {
   'Nami Island & Chuncheon Tour': t(['charter_nami_chuncheon', 'charter_seoul_suburb'], PRODUCTS.charter_nami_chuncheon),
   'Gyeongju History Day Tour': t(['charter_gyeongju_seoul', 'charter_gyeongju'], n('경주 역사 투어 (1일)', 'Gyeongju History Day Tour', '慶州 歴史ツアー（1日）', '庆州历史一日游')),
   'Busan City Day Tour': t('charter_busan', n('부산 시티투어 (1일)', 'Busan City Day Tour', '釜山 シティツアー（1日）', '釜山城市一日游')),
+  'Seoraksan & Sokcho Day Tour': t('charter_seoraksan', PRODUCTS.charter_seoraksan),
+  'Gyeongju Day Tour from Busan': t('charter_gyeongju_busan', PRODUCTS.charter_gyeongju_busan),
+  'Suwon Hwaseong & Korean Folk Village Tour': t('charter_suwon', PRODUCTS.charter_suwon),
+  'Winter Snow Park & Starlight Garden Tour': t('charter_winter_snow', PRODUCTS.charter_winter_snow),
   'Korea Multi-City 3D2N (Seoul · Gyeongju · Busan)': t(null, n('한국 멀티시티 3일 2박 (서울·경주·부산)', 'Korea Multi-City 3D2N (Seoul · Gyeongju · Busan)', '韓国マルチシティ 3日2泊（ソウル・慶州・釜山）', '韩国多城市三天两夜（首尔·庆州·釜山）')),
 };
 
