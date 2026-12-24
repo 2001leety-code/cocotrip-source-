@@ -129,10 +129,8 @@ export interface CharterCTAUrlOptions {
   detectedTourType?: string | null;
   /** pricing.hours from detectCharterRecommendation */
   pricingHours?: number;
-  /** The day fits no single card (split bundle, or two tours in one day): the guest picks, nothing is preselected. */
-  chooseCard?: boolean;
-  /** The plan's main region is Busan. With chooseCard no card tells where the car starts, so this does (Busan sells other cards than Seoul). */
-  planInBusan?: boolean;
+  /** The one card the day fits (dayTourPick). null = no single card: the wizard opens with neither a card nor an origin. Unset = region mapping below. */
+  tourKey?: string | null;
   /** Guest count when one Staria is too small, so the wizard opens with the Sprinter price. */
   largeParty?: number;
   /** Flag override for testing */
@@ -156,26 +154,21 @@ export interface CharterCTAUrlResult {
  *             -> falls back to no destinationKey (prevents wrong-region quote)
  */
 export function buildCharterCTAUrl(opts: CharterCTAUrlOptions): CharterCTAUrlResult {
-  const { day, planInput, detectedTourType, pricingHours, chooseCard, planInBusan, largeParty, featureEnabled } = opts;
+  const { day, planInput, detectedTourType, pricingHours, tourKey, largeParty, featureEnabled } = opts;
 
   const enabled = featureEnabled !== undefined ? featureEnabled : isRealRoutePrefillEnabled();
 
-  // Where the car starts when no card is preselected: the day's own city, then the plan's main region, then the detected tour.
-  // Gyeongju and Jeonju are day trips from either side, so there the plan's main region decides.
-  const cityKey = regionToDestinationKey(extractDayRegion({ city: day.city }));
-  const startKey = planInBusan && (!cityKey || cityKey === 'gyeongju-jeonju')
-    ? 'busan-day'
-    : regionToDestinationKey(extractDayRegion(day, planInput)) || detectedTourType;
+  const originParam = (key: string | null | undefined) => (tourKey === null ? undefined : { origin: originForDestination(key) });
 
   // Flag OFF: hardcoded behavior byte-identical
   if (!enabled) {
     const qs = new URLSearchParams({
       from: 'planDetail',
       day: String(day.day || 1),
-      origin: originForDestination(chooseCard ? startKey : detectedTourType),
+      ...originParam(tourKey || detectedTourType),
       service: 'day_tour',
     });
-    const card = chooseCard ? undefined : oneCard(detectedTourType);
+    const card = tourKey === undefined ? oneCard(detectedTourType) : tourKey || undefined;
     if (card) qs.set('destinationKey', card);
     if (pricingHours != null) qs.set('hours', String(pricingHours));
     if (largeParty) qs.set('pax', String(largeParty));
@@ -186,14 +179,14 @@ export function buildCharterCTAUrl(opts: CharterCTAUrlOptions): CharterCTAUrlRes
   const region = extractDayRegion(day, planInput);
   const mappedKey = regionToDestinationKey(region);
   // Fallback chain: mapped region key -> detectedTourType -> undefined (no destinationKey)
-  const destinationKey = chooseCard ? undefined : oneCard(mappedKey || detectedTourType);
+  const destinationKey = tourKey === undefined ? oneCard(mappedKey || detectedTourType) : tourKey || undefined;
 
   const pax = largeParty || planInput?.adults || planInput?.pax;
 
   const qs = new URLSearchParams({
     from: 'planDetail',
     day: String(day.day || 1),
-    origin: originForDestination(destinationKey || startKey),
+    ...originParam(destinationKey),
     service: 'day_tour',
   });
   if (destinationKey) qs.set('destinationKey', destinationKey);

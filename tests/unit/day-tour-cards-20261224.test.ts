@@ -9,7 +9,7 @@ import { DAY_TOUR_ORIGINS, dayTourVisibleForOrigin } from '@/components/charter/
 import { resolveProductType } from '@/components/charter/resolveProductType';
 import type { WizardState } from '@/components/charter/types';
 import { computeComboPriceKRW, DAILY_TOUR_PRICES } from '@/data/charterPricing';
-import { charterTourKeysForRegion, detectCharterRecommendation, planPrimaryRegion } from '@/data/planTourMatch';
+import { charterTourKeysForRegion, dayTourPick, detectCharterRecommendation, planPrimaryRegion } from '@/data/planTourMatch';
 import { calculateQuote } from '@/hooks/useQuoteCalculator';
 import { bookingRange } from '@/lib/dispatchSchedule';
 import { buildCharterCTAUrl } from '@/pages/PlanDetailPage/lib/charterCtaPrefill';
@@ -163,28 +163,37 @@ describe('일정 화면: 값이 하나가 아니면 값을 보이지 않고 예�
     // 같은 투어의 곳만 여러 날 걸리면 값은 하나다
     const sameTour = { input: { regions: ['Seoul'] }, itinerary: { days: ['N서울타워', '경복궁 서울'].map((name_ko) => ({ stops: [{ name_ko }] })) } };
     expect(resolvePlanInquiryQuote(sameTour)).toMatchObject({ ok: true, tourKey: 'seoul-city', amountKRW: 350_000 });
-    for (const featureEnabled of [true, false]) {
-      const cta = buildCharterCTAUrl({ day: { day: 1 }, planInput: { area: 'Seoul' }, detectedTourType: 'seoul-city', chooseCard: true, largeParty: 8, featureEnabled });
-      expect(cta.destinationKey).toBeUndefined();
-      expect(cta.url).not.toContain('destinationKey');
-      expect(cta.url).toMatch(/[?&]pax=8(&|$)/);
-    }
   });
 
-  it('카드를 미리 고르지 않아도 부산 일정은 부산에서 떠난다 — 경주에 서울 출발 값이 나오지 않게', () => {
-    const origin = (day: object, over: object = {}) => {
-      const got = [true, false].map((featureEnabled) => new URL(buildCharterCTAUrl({ day: { day: 1, ...day }, detectedTourType: 'gyeongju-jeonju', chooseCard: true, planInBusan: true, featureEnabled, ...over }).url, 'https://x').searchParams.get('origin'));
-      expect(got[0]).toBe(got[1]);
-      return got[0];
+  it('날짜별 카드: 그날이 딱 한 투어와 맞을 때만 값·카드·출발지를 고르고, 아니면 셋 다 비운 채 예약 화면을 연다', () => {
+    const link = (day: object, input: object, featureEnabled: boolean) => {
+      const tour = dayTourPick(day, input as never);
+      const url = buildCharterCTAUrl({ day: { day: 1, ...day }, planInput: input, tourKey: tour ? tour.key : null, largeParty: 8, featureEnabled }).url;
+      const q = new URL(url, 'https://x').searchParams;
+      expect([q.get('service'), q.get('pax')]).toEqual(['day_tour', '8']);
+      return [tour && tour.pricing.priceKRW, q.get('destinationKey'), q.get('origin')];
     };
-    expect(origin({})).toBe('BUS_METRO');
-    expect(origin({ city: 'Busan' })).toBe('BUS_METRO');
-    expect(origin({ city: 'Gyeongju' })).toBe('BUS_METRO');
-    expect(origin({ city: 'Seoul' })).toBe('SEL_METRO'); // 그날은 서울에 있다
-    expect(origin({ city: 'Gyeongju' }, { planInBusan: false })).toBe('SEL_METRO');
-    expect(origin({}, { planInBusan: false })).toBe('SEL_METRO');
-    expect(dayTourVisibleForOrigin('gyeongju-jeonju', origin({})!)).toBe(true);
-    expect(dayTourVisibleForOrigin('gyeongju-day', origin({})!)).toBe(false);
+    const none = [null, null, null];
+    const busan = { regions: ['Busan'], area: 'Busan' };
+    const seoul = { regions: ['Seoul'], area: 'Seoul' };
+    const cases: [object, object, unknown[]][] = [
+      // 이름이 언어마다 다른 곳을 가리켜도 모든 이름을 본다(Astra 3회차 1·2번)
+      [{ stops: [{ name: '해운대', name_ko: '불국사' }] }, busan, none],
+      [{ city: 'Busan', stops: [{ name_en: 'Haeundae Beach', name_ko: '불국사' }] }, busan, none],
+      [{ city: 'Seoul', stops: [{ name: 'N서울타워' }, { name: '임진각' }] }, busan, none], // 3번
+      [{ city: 'Gyeongju', stops: [{ name: '불국사' }] }, busan, none],
+      [{ city: 'Seoul', stops: [{ name: '속초중앙시장' }] }, seoul, none],
+      [{ city: 'Busan', stops: [{ name: 'N서울타워' }] }, seoul, none], // 도시와 투어가 어긋난다
+      [{ stops: [{ name: '해운대' }] }, seoul, none],
+      [{ city: 'Busan', stops: [{ name: '이름 모를 곳' }] }, busan, none],
+      [{ city: 'Busan' }, busan, none],
+      [{ city: 'Busan', stops: [{ name: '해운대' }] }, busan, [450_000, 'busan-day', 'BUS_METRO']],
+      [{ city: 'Busan', stops: [{ name: '해운대' }] }, seoul, [450_000, 'busan-day', 'BUS_METRO']], // 서울·부산을 함께 가는 일정의 부산 날
+      [{ city: 'Seoul', stops: [{ name: 'N서울타워' }] }, busan, [350_000, 'seoul-city', 'SEL_METRO']],
+      [{ city: 'Seoul', stops: [{ name: '임진각' }] }, seoul, [343_200, 'dmz', 'SEL_METRO']], // 보인 값과 같은 카드가 열린다
+      [{ stops: [{ name: '남이섬' }] }, seoul, [343_200, 'seoul-suburb', 'SEL_METRO']],
+    ];
+    for (const [day, input, want] of cases) for (const on of [true, false]) expect(link(day, input, on), JSON.stringify([day, input, on])).toEqual(want);
     expect([{ regions: ['Busan', 'Gyeongju'] }, { area: '부산' }, { destination: 'Seoul', area: 'Busan' }, {}, null].map((input) => planPrimaryRegion(input as never))).toEqual(['Busan', '부산', 'Seoul', '', '']);
   });
 

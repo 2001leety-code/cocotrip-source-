@@ -1,12 +1,12 @@
 // Charter CTA card -- shown on days with complex transit (3+ subway/bus, or downgraded routes).
-// Reuses detectCharterRecommendation from planTourMatch.ts (no duplicate logic).
+// Reuses dayTourPick from planTourMatch.ts (no duplicate logic).
 // PR-C2 (2026-06-01): when VITE_FEATURE_CHARTER_CTA_REALROUTE=true,
 //   prefills destinationKey from the day's actual region/city (not hardcoded Seoul).
 //   Flag OFF (unset) -> current hardcoded URL byte-identical.
 // PR-C3 (2026-06-01): TransitVsCharterCard 비교 카드 (flag: VITE_FEATURE_TRANSIT_VS_CHARTER).
 import { Car, Footprints, Timer, DoorOpen, Sparkles } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
-import { charterTourKeysForRegion, detectCharterRecommendation, planPrimaryRegion } from '@/data/planTourMatch';
+import { dayTourPick } from '@/data/planTourMatch';
 import { STARIA_GUEST_CAP } from '@/lib/passengerCap.js';
 import { planPax } from '@/lib/planArrivalTime';
 import { formatKRW } from '../constants';
@@ -42,21 +42,15 @@ export function CharterCTA({ day, plan }: CharterCTAProps) {
 
   if (!shouldShowCharterCTA(day)) return null;
 
-  const stops = (day.stops || []).map((s: PlanStop) => ({
-    name: s.name || s.display_name || '',
-    nameEn: s.display_name || s.name || '',
-  }));
-  const detection = detectCharterRecommendation(stops);
-  const pricing = detection.pricing;
+  const tour = dayTourPick(day, plan?.input);
+  const pricing = tour?.pricing;
 
   // PR-C2: flag ON/OFF delegated to pure module (no firebase dependency)
   const { url: charterHref } = buildCharterCTAUrl({
     day,
     planInput: plan?.input as { area?: string; adults?: number; pax?: number } | undefined,
-    detectedTourType: detection.tourType,
+    tourKey: tour ? tour.key : null,
     pricingHours: pricing?.hours,
-    chooseCard: detection.recommended && !pricing,
-    planInBusan: charterTourKeysForRegion(planPrimaryRegion(plan?.input))?.includes('busan-day'),
     largeParty: planPax(plan?.input) > STARIA_GUEST_CAP ? planPax(plan?.input) : undefined,
   });
 
@@ -69,7 +63,7 @@ export function CharterCTA({ day, plan }: CharterCTAProps) {
   return (
     <>
     {/* PR-C3: 비교 카드 (flag ON 시만 노출, OFF = 현재 동작 byte-identical) */}
-    <TransitVsCharterCard day={day} pax={pax} />
+    <TransitVsCharterCard day={day} pax={pax} planInput={plan?.input} />
     <aside className="mb-4 rounded-ec-md border border-ec-line bg-ec-raised p-4">
       <div className="flex items-start gap-3">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ec-brand-wash">
