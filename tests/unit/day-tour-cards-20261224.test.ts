@@ -34,6 +34,8 @@ const CAPTAIN: Record<string, number> = { staria: 33_000, staria_9: 0, sprinter:
 const state = (over: Partial<WizardState>): WizardState => ({
   service: 'day_tour', origin: 'SEL_METRO', vehicle: 'staria', paxCount: 2, startDate: '2027-03-10', pickupTime: '09:00', options: {}, ...over,
 } as WizardState);
+/** 그 카드를 파는 출발지. */
+const from = (key: string) => DAY_TOUR_ORIGINS[key][0] as WizardState['origin'];
 const server = (body: Record<string, unknown>) => resolveLineItemKrw(spec, { passengers: 2, durationDays: 1, options: {}, pickupTime: '09:00', ...body }, { tourHourlyEnabled: true });
 
 describe('운영자가 정한 값', () => {
@@ -46,7 +48,7 @@ describe('운영자가 정한 값', () => {
 
   it('스프린터는 두 배(서울 시내만 고정 60만 원)', () => {
     for (const [key, krw] of Object.entries({ ...FINAL, ...SAME })) {
-      expect(resolveProductType(state({ destinationKey: key, vehicle: 'sprinter' })).priceKRW, key).toBe(key === 'seoul-city' ? 600_000 : krw * 2);
+      expect(resolveProductType(state({ origin: from(key), destinationKey: key, vehicle: 'sprinter' })).priceKRW, key).toBe(key === 'seoul-city' ? 600_000 : krw * 2);
     }
   });
 
@@ -76,7 +78,7 @@ describe('카드에 보이는 값을 서버가 청구한다', () => {
       expect(productDisplayLabel(product), product).not.toBe('전세 차터');
       expect(customerServiceLabel({ productType: product }, 'en'), product).not.toBe('Private Charter');
       for (const vehicle of VEHICLES) for (const pickupTime of ['09:00', '19:00']) {
-        const card = state({ destinationKey: key, vehicle, pickupTime, options: { night: pickupTime === '19:00' } });
+        const card = state({ origin: from(key), destinationKey: key, vehicle, pickupTime, options: { night: pickupTime === '19:00' } });
         const paid = resolveProductType(card);
         expect(paid, key).toMatchObject({ productType: product, payable: true });
         expect(server({ productType: product, vehicle, pickupTime }), `${key} ${vehicle} ${pickupTime}`).toBe(paid.priceKRW);

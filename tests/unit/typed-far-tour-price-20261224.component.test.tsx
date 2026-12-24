@@ -11,7 +11,7 @@ import { DAILY_TOUR_PRICES } from '@/data/charterPricing';
 import { useQuoteCalculator } from '@/hooks/useQuoteCalculator';
 import { resolveProductType } from '@/components/charter/resolveProductType';
 import { TOUR_AREAS, dayTourCardKey } from '@/components/charter/dayTourCard';
-import { DAY_TOUR_ORIGINS } from '@/components/charter/destinationOrigins';
+import { DAY_TOUR_ORIGINS, dayTourOrigin } from '@/components/charter/destinationOrigins';
 import { isClosedDay } from '../../api/_shared/closed-days.js';
 import { normalizeDestinationToMatrixKey } from '@/components/charter/destinationKeyMap';
 import { buildCharterCartItem } from '@/components/charter/charterCartItem';
@@ -158,8 +158,58 @@ describe('자리로 정한다', () => {
     }
   });
 
+  it('가평과 춘천 사이는 이름이 어느 도시로 읽히든 가까운 쪽 한 값이다', () => {
+    const at = (destinationCustomMatched: string) => dayTourCardKey(trip({ destinationCustom: 'x', destinationCustomMatched, destLat: 37.805, destLng: 127.63 }));
+    expect([at('CHUNCHEON'), at('GAPYEONG')]).toEqual(['chuncheon-day', 'chuncheon-day']);
+  });
+
   it('입장료 어림도 카드와 같은 기준이다', () => {
     for (const [card, place] of PLACES) for (const origin of Object.values(sideOf(card))) expect(shown(trip({ ...place, ...origin }))!.estimatedAttractionsKRW, card).toBe(shown(trip({ ...origin, destinationKey: card }))!.estimatedAttractionsKRW);
+  });
+});
+
+describe('주소로 넣은 출발지에서 고르는 카드 (Astra 2026-12-24: 해운대 호텔에서 서울 출발 경주 카드 63만 원이 골라졌다)', () => {
+  const cards = (origin: Partial<WizardState>) => {
+    const { container, unmount } = render(<Step3Destination state={trip(origin)} patch={() => {}} language="ko" />);
+    const keys = [...container.querySelectorAll('[data-testid="charter-destination-card"]')].map((el) => el.getAttribute('data-destination-key')!);
+    unmount();
+    return keys.sort();
+  };
+
+  it('호텔 주소에서도 공항·시내 출발과 같은 카드만 보인다', () => {
+    for (const origin of Object.values(BUSAN_SIDE)) expect(cards(origin)).toEqual(['busan-day', 'gyeongju-jeonju']);
+    for (const origin of Object.values(ORIGINS)) expect(cards(origin)).toEqual(cards({ origin: 'ICN' }));
+  });
+
+  it('보이는 카드와 주소로 적은 곳이 같은 상품, 같은 값이다', () => {
+    for (const [card, place] of PLACES) for (const origin of [...Object.values(ORIGINS), ...Object.values(BUSAN_SIDE)]) {
+      const typedKey = dayTourCardKey(trip({ ...place, ...origin }));
+      if (typedKey) expect(cards(origin), `${card} ${place.destName}`).toContain(typedKey);
+    }
+    const hotel = BUSAN_SIDE.해운대호텔;
+    const bulguksa = PLACES.find(([card]) => card === 'gyeongju-jeonju')![1];
+    expect(resolveProductType(trip({ ...bulguksa, ...hotel }))).toEqual(resolveProductType(trip({ destinationKey: 'gyeongju-jeonju', ...hotel })));
+  });
+
+  it('출발지를 바꿔 그쪽에서 안 파는 카드가 남으면 값도 결제도 없고, 3단계가 지워 다시 고르게 한다', () => {
+    for (const [destinationKey, origin] of [['gyeongju-day', BUSAN_SIDE.해운대호텔], ['gyeongju-day', BUSAN_SIDE.김해공항], ['busan-day', ORIGINS.명동호텔]] as const) {
+      const state = trip({ destinationKey, ...origin });
+      expect(resolveProductType(state)).toMatchObject({ payable: false, productType: null });
+      expect(shown(state)?.subtotalKRW || 0).toBe(0);
+      const patch = vi.fn();
+      render(<Step3Destination state={state} patch={patch} language="ko" />);
+      expect(patch).toHaveBeenCalledWith({ destinationKey: undefined });
+      cleanup();
+    }
+  });
+
+  it('서울 쪽도 부산 쪽도 아닌 주소(대전, 울산)는 지금처럼 출발 권역을 적은 카드가 모두 보이고 고를 수 있다', () => {
+    for (const [originLat, originLng] of [[36.3504, 127.3845], [35.5384, 129.3114]]) {
+      const origin = { origin: 'CUSTOM', originLat, originLng } as Partial<WizardState>;
+      expect(dayTourOrigin(trip(origin))).toBe('CUSTOM');
+      expect(cards(origin)).toEqual(Object.keys(DAILY_TOUR_PRICES).sort());
+      expect(resolveProductType(trip({ destinationKey: 'gyeongju-day', ...origin })).priceKRW).toBe(630_000);
+    }
   });
 });
 

@@ -4,10 +4,8 @@
 //   카드 상품으로 팔므로 서버 계산, 예약 마감, 쉬는 날은 카드 그대로다.
 // 이름만으로는 정하지 않는다 — 서울의 "속초식당"은 속초가 아니다. 고른 곳의 지도 위치를 본다.
 import { DAILY_TOUR_PRICES } from '@/data/charterPricing';
-import { DAY_TOUR_ORIGINS } from './destinationOrigins';
+import { DAY_TOUR_ORIGINS, dayTourOrigin, dayTourVisibleForOrigin, kmFrom, type Circle } from './destinationOrigins';
 import type { WizardState } from './types';
-
-type Circle = readonly [lat: number, lng: number, km: number];
 
 const GYEONGJU: readonly Circle[] = [[35.82, 129.27, 12]];
 const JEONJU: readonly Circle[] = [[35.8147, 127.1526, 8]];
@@ -43,29 +41,25 @@ const CITY: Record<string, { cards: readonly string[]; area: Circle }> = {
   JEONJU: { cards: ['jeonju-day', 'gyeongju-jeonju'], area: [35.82, 127.12, 14] },
   BUSAN: { cards: ['busan-day'], area: [35.18, 129.07, 26] },
 };
-/** 주소로 넣은 출발지: 이 원 안이면 그 도시 카드로 고른 출발지와 같은 카드가 보인다. */
-const FROM: ReadonlyArray<readonly [origin: string, area: Circle]> = [
-  ['SEL_METRO', [37.5665, 126.978, 70]],
-  ['BUS_METRO', [35.16, 129.06, 30]], // 김해공항·김해·양산까지, 울산은 아니다
-];
-
-function within(at: { lat: number; lng: number }, [lat, lng, km]: Circle): boolean {
-  return Math.hypot((at.lat - lat) * 111.2, (at.lng - lng) * 111.2 * Math.cos((lat * Math.PI) / 180)) <= km;
-}
 const point = (lat?: number, lng?: number) => (typeof lat === 'number' && typeof lng === 'number' ? { lat, lng } : null);
 
 /** 카드를 눌렀으면 그 카드, 주소로 적었으면 그 출발지에서 파는 카드 가운데 그 자리의 카드. 카드 값이 아닌 여정은 null. */
 export function dayTourCardKey(state: WizardState): string | null {
   if (state.service !== 'day_tour') return null;
+  const from = dayTourOrigin(state);
   const picked = state.destinationKey;
-  if (picked && DAILY_TOUR_PRICES[picked]) return picked;
+  // 출발지를 바꿔 그쪽에서 안 파는 카드가 남아 있으면 카드가 아니다 — 3단계가 지우고 다시 고르게 한다.
+  if (picked && DAILY_TOUR_PRICES[picked]) return dayTourVisibleForOrigin(picked, from) ? picked : null;
   const to = point(state.destLat, state.destLng);
-  if (!to || !state.origin) return null;
-  const at = point(state.originLat, state.originLng);
-  const from = state.origin === 'CUSTOM' ? at && FROM.find(([, area]) => within(at, area))?.[0] : state.origin;
-  const sold = (card: string) => !!from && (DAY_TOUR_ORIGINS[card] ?? []).includes(from);
-  // 자리가 먼저다: 원끼리 겹치지 않아, 같은 리조트는 이름이 어떻게 적혔든 늘 같은 카드다. 도시 이름은 원 밖의 끝 마을에만 쓴다.
-  const card = Object.keys(TOUR_AREAS).find((key) => sold(key) && TOUR_AREAS[key].some((area) => within(to, area)));
-  const city = CITY[state.destinationCustomMatched || ''];
-  return card || (city && within(to, city.area) && city.cards.find(sold)) || null;
+  if (!to || !from) return null;
+  const sold = (card: string) => (DAY_TOUR_ORIGINS[card] ?? []).includes(from);
+  const inside = (area: Circle) => kmFrom(to, area) <= area[2];
+  // 자리가 먼저다: 원끼리 겹치지 않아, 같은 리조트는 이름이 어떻게 적혔든 늘 같은 카드다.
+  const card = Object.keys(TOUR_AREAS).find((key) => sold(key) && TOUR_AREAS[key].some(inside));
+  if (card) return card;
+  // 도시 이름은 원 밖의 끝 마을에만 쓴다. 가평과 춘천 사이처럼 두 도시에 다 들면 적힌 이름이 아니라 가까운 쪽이다.
+  const named = CITY[state.destinationCustomMatched || ''];
+  if (!named || !inside(named.area)) return null;
+  const near = Object.values(CITY).filter((city) => inside(city.area)).sort((a, b) => kmFrom(to, a.area) - kmFrom(to, b.area))[0];
+  return near.cards.find(sold) ?? null;
 }
