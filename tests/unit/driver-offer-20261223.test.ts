@@ -253,6 +253,30 @@ describe('수락', () => {
     expect('driverChatId' in w.booking()).toBe(false); // 앞 기사에게 글이 가지 않는다
   });
 
+  it('가는 곳 안내는 수락한 폰이 손님 정보를 물은 답에만 있고, 투어로 정해진 곳을 우리 표의 글자로만 보인다', async () => {
+    const memo = 'Tour: Seoul City Full-Day Tour | Notes: 나만아는식당 room 1203 | Stops: 남이섬 [춘천]';
+    const w = await setup({ ...BOOKING, productType: 'tour_seoul_city', memo });
+    const phone = secret();
+    const open = (await w.raw('view', w.tokens[0], phone)).result;
+    const accepted = (await w.raw('accept', w.tokens[0], phone, open.seen)).result;
+    expect([open.state, accepted.state]).toEqual(['open', 'accepted']);
+    const again = (await w.raw('view', w.tokens[0], phone)).result;
+    const otherPhone = (await w.raw('guest', w.tokens[0], secret())).result;
+    for (const result of [open, accepted, again, otherPhone]) expect(result).not.toHaveProperty('stops');
+    const { stops } = (await w.call('guest', w.tokens[0], phone)).result;
+    expect(stops.map((stop: any) => stop.name)).toContain('경복궁');
+    expect(stops.map((stop: any) => stop.name)).not.toContain('남이섬');
+    expect(stops.every((stop: any) => stop.lines.length && stop.lines.every(([head, says]: string[]) => head && says))).toBe(true);
+    for (const word of [...PRIVATE_WORDS, '나만아는식당', String(PAY)]) expect(JSON.stringify(stops)).not.toContain(word);
+  });
+
+  it('투어가 아니면 가는 곳 안내가 비어 있다', async () => {
+    const w = await setup();
+    const phone = secret();
+    await w.accept(w.tokens[0], phone);
+    expect((await w.call('guest', w.tokens[0], phone)).result.stops).toEqual([]);
+  });
+
   it('응답이 끊겨 다시 눌러도 같은 폰이면 그대로 확정 화면이다', async () => {
     const w = await setup();
     const phone = secret();
@@ -937,6 +961,8 @@ describe('화면', () => {
     expect(readFileSync('api/driver-offer.js', 'utf8')).toMatch(/VERCEL_ENV === 'preview'\) \{\s*const demo = demoOffer/);
     expect(demoOffer('demo-open', 'view').state).toBe('open');
     expect(demoOffer('demo-open', 'guest').details.phone).toBe('+82 10-0000-0000');
+    expect(demoOffer('demo-open', 'guest').stops.length).toBeGreaterThan(3);
+    expect(demoOffer('demo-open', 'accept')).not.toHaveProperty('stops');
     expect(demoOffer(secret(), 'view')).toBe(null);
   });
 });

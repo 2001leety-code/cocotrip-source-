@@ -22,7 +22,8 @@ import { sweepExpiredDispatches } from './_shared/dispatch-sweep.js';
 import { dispatchRefusal, DISPATCH_REFUSAL_TEXT, DISPATCH_RETRY } from './_shared/dispatch-eligibility.js';
 import { notify } from './_shared/notify.js';
 import { escapeTelegram as esc } from './_shared/escape.js';
-import { acceptedBookingLines, DISPATCH_RETENTION_NOTICE } from './_shared/dispatch-helpers.js';
+import { acceptedBookingLines, DISPATCH_RETENTION_NOTICE, stopNoteMessages } from './_shared/dispatch-helpers.js';
+import { bookingStops } from './_shared/stop-notes.js';
 import { concertVanDriverLines } from './_shared/concert-van.js';
 import { isStaleButton, recordAcceptedDelivery, wipeLater } from './_shared/dispatch-wipe.js';
 
@@ -265,6 +266,7 @@ export async function handleAccept(botToken, p, dispatchRef, dispatch, orderID) 
   let details = []; // 수락한 기사만 보는 날짜·장소·연락처 — 수락 전 글에는 연락처와 정확한 주소가 없다
   let refusal = ''; // 수락할 수 없는 까닭(취소·환불·만료·예약 없음)
   let van = []; // 공연 전용 밴: 수락한 뒤에도 공연장·탑승 안내가 기사 글에 남아야 한다
+  let booking = null; // 가는 곳 안내를 만들 예약 값
   try {
     await db.runTransaction(async (tx) => {
       const freshDispatch = await tx.get(dispatchRef);
@@ -285,8 +287,9 @@ export async function handleAccept(botToken, p, dispatchRef, dispatch, orderID) 
         if (!DISPATCH_RETRY.has(refusal)) tx.update(dispatchRef, { status: 'expired', closedReason: refusal, respondedAt: FieldValue.serverTimestamp() });
         return;
       }
-      van = concertVanDriverLines(bookingSnap.data());
-      details = acceptedBookingLines(bookingSnap.data());
+      booking = bookingSnap.data();
+      van = concertVanDriverLines(booking);
+      details = acceptedBookingLines(booking);
       // 1. dispatch_messages 상태 갱신
       tx.update(dispatchRef, {
         status: 'accepted',
@@ -338,6 +341,35 @@ export async function handleAccept(botToken, p, dispatchRef, dispatch, orderID) 
       + (delivered ? '' : '\n⚠️ 손님 연락처와 장소를 기사에게 보내지 못했습니다. 기사에게 직접 알려 주세요.'));
   } catch (err) {
     console.warn('[driver-webhook] dispatch notify 실패:', err.message);
+  }
+
+  // 5. 가는 곳마다 주차·내려 줄 곳·쉬는 날. 덤이라 수락 알림까지 다 나간 뒤에, 정해진 시간만 쓴다.
+  if (!(await withTimeout(NOTES_BUDGET_MS, sendStopNotes(botToken, p, db, dispatchRef, orderID, booking), false))) {
+    try {
+      await notify('dispatch', `⚠️ 가는 곳 안내(주차·내려 줄 곳)를 기사에게 다 보냈는지 모르겠어요. 직접 확인해 주세요.\n${esc(orderID)} → ${esc(dispatch.driverName)}`);
+    } catch (err) {
+      console.warn('[driver-webhook] 안내 실패 알림 실패:', err.message);
+    }
+  }
+}
+const NOTES_BUDGET_MS = 3000;
+/** ms 안에 안 끝나면 late. 덤을 기다리느라 봇 응답이 늦지 않게. */
+function withTimeout(ms, promise, late) {
+  let timer;
+  return Promise.race([promise, new Promise((resolve) => { timer = setTimeout(() => resolve(late), ms); })]).finally(() => clearTimeout(timer));
+}
+
+/** 가는 곳마다 알아 둘 것을 따로 보낸다. 손님이 고른 곳이 적히므로 배차를 풀 때 함께 지워지게 글 번호를 남긴다. 들르는 곳을 모르면 보낼 것이 없다. @returns {Promise<boolean>} 빠진 것이 없는가 */
+async function sendStopNotes(botToken, p, db, dispatchRef, orderID, booking) {
+  try {
+    for (const text of stopNoteMessages(bookingStops(booking), orderID, booking && booking.tourDate)) {
+      const sent = await callBot(botToken, 'sendMessage', { chat_id: p.chatId, text, parse_mode: 'HTML', disable_web_page_preview: true });
+      await recordAcceptedDelivery(db, dispatchRef, sent?.result?.message_id).catch((err) => console.error('[driver-webhook] 보낸 안내 기록 실패:', err.message));
+    }
+    return true;
+  } catch (err) {
+    console.warn('[driver-webhook] 가는 곳 안내 발송 실패:', err.message);
+    return false;
   }
 }
 

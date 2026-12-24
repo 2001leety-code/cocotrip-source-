@@ -129,10 +129,9 @@ describe('D4 — 나머지 4곳은 동적 값을 escapeTelegram 으로 감싼다
   });
   it('수동 배차 명령(기사 거절 알림이 안내하는 경로)도 같은 값을 escape', () => {
     const s = read('api/telegram-webhook-admin.js');
-    expect(s).toContain('예약번호: <code>${escapeHtmlLocal(orderID)}</code>');
-    expect(s).toContain('픽업: ${escapeHtmlLocal(dispatchAreaText(booking.pickupLocation))}');
-    // 2026-12-14 PR 3: 나이트투어는 메모의 Pickup 조각을 뺀 memo 를 쓴다 — escape 는 그대로.
-    expect(s).toContain('메모: ${escapeHtmlLocal(memo)}');
+    // 2026-12-23: 기사 글은 위에서 잰 dispatch-helpers 한 벌만 쓴다. 이 파일은 따로 만들지 않는다.
+    expect(s).not.toContain('<b>새 배차 요청</b>');
+    expect(s).toContain('예약: <code>${escapeHtmlLocal(orderID)}</code>');
     expect(s).not.toContain('메모: ${memo}');
   });
   it('같은 파일의 나머지 HTML 알림도 escape (형제 경로)', () => {

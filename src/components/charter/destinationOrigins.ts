@@ -35,7 +35,27 @@ export const DAY_TOUR_ORIGINS: Record<string, readonly string[]> = {
   'busan-day': BUSAN_ORIGINS,
 };
 
-// 출발지를 모르거나(비어 있음) 주소로 직접 넣었으면(CUSTOM) 권역을 알 수 없어 전부 보인다.
+export type Circle = readonly [lat: number, lng: number, km: number];
+export function kmFrom(at: { lat: number; lng: number }, [lat, lng]: Circle): number {
+  return Math.hypot((at.lat - lat) * 111.2, (at.lng - lng) * 111.2 * Math.cos((lat * Math.PI) / 180));
+}
+/** 주소로 넣은 출발지: 이 원 안이면 그 도시 카드로 고른 출발지와 같게 본다. */
+const TYPED_ORIGIN_SIDE: ReadonlyArray<readonly [origin: string, area: Circle]> = [
+  ['SEL_METRO', [37.5665, 126.978, 70]],
+  ['BUS_METRO', [35.16, 129.06, 30]], // 김해공항·김해·양산까지, 울산은 아니다
+];
+/**
+ * 당일 투어에서 이 손님이 서울 쪽인지 부산 쪽인지 정하는 유일한 함수(2026-12-24).
+ * 보이는 카드, 주소로 적은 곳의 카드, 결제할 상품이 모두 이것을 쓴다 — 따로 정하면 부산 호텔에서 서울 출발 경주 카드를 살 수 있다.
+ * 두 원 밖의 주소는 'CUSTOM' 그대로다(권역 모름).
+ */
+export function dayTourOrigin(state: { origin?: string; originLat?: number; originLng?: number }): string | undefined {
+  const { origin, originLat: lat, originLng: lng } = state;
+  if (origin !== 'CUSTOM' || typeof lat !== 'number' || typeof lng !== 'number') return origin;
+  return TYPED_ORIGIN_SIDE.find(([, area]) => kmFrom({ lat, lng }, area) <= area[2])?.[0] ?? origin;
+}
+
+// 출발지를 모르거나(비어 있음) 주소로 넣은 곳이 서울 쪽도 부산 쪽도 아니면(CUSTOM) 권역을 알 수 없어 전부 보인다.
 // 그 밖의 공항(제주·대구 등)은 표의 어느 권역에도 없어서 전부 숨는다.
 export function dayTourVisibleForOrigin(tourKey: string, origin: string | undefined): boolean {
   const allowed = DAY_TOUR_ORIGINS[tourKey];

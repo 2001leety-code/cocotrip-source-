@@ -84,7 +84,7 @@ export async function recordLeadToSheets({ email, area, styles, pax }) {
   if (isPreviewSuppressed('sheets')) return sheetsSuppressedReceipt('lead_append');
   if (!email) return;
   try {
-    const { google } = await import('googleapis');
+    const { google } = await import('../_shared/google-sheets-client.js');
     // 2026-12-04: _google-sheets.js 와 같은 {이메일, 키} 한 짝 — 키가 base64 JSON 이면 이메일도 그 JSON 것.
     const { email: sheetClientEmail, key: sheetKey } = sheetsCredentials();
     const sheetPrivateKey = sheetKey.trim();

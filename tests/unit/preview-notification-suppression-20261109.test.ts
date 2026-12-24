@@ -29,7 +29,7 @@ const m = vi.hoisted(() => {
 
 vi.mock('nodemailer', () => ({ default: { createTransport: m.createTransport } }));
 vi.mock('web-push', () => ({ default: { setVapidDetails: m.setVapidDetails, sendNotification: m.sendNotification } }));
-vi.mock('googleapis', () => ({ google: { auth: { JWT: m.JWT }, sheets: m.sheets } }));
+vi.mock('../../api/_shared/google-sheets-client.js', () => ({ google: { auth: { JWT: m.JWT }, sheets: m.sheets } }));
 vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () => 'ts' } }));
 vi.mock('../../api/_shared/gmail-quota.js', () => ({ checkGmailQuota: m.checkGmailQuota, incrementGmailSentCount: m.increment, GMAIL_QUOTA_EXCEEDED: 'GMAIL_QUOTA_EXCEEDED' }));
 vi.mock('../../api/_shared/telegram-throttle.js', () => ({ throttledTelegramAlert: m.alert }));

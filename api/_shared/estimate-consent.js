@@ -15,9 +15,18 @@ export const ESTIMATE_RECONCILE_TOLERANCE_PCT = 10;
 
 /** 현재 유효한 동의 문구 버전. 프론트가 이 값과 다른 버전을 보내면 거부한다. */
 // 2026-12-14: 동의 글 4개 언어 통일(둘 다 10% 이내면 그대로 · 10% 넘게 차이 나면 운행 뒤 1영업일 안 정산) → 옛 글 동의는 다시 받는다.
-export const ESTIMATE_POLICY_VERSION = '2026-12-14.reconcile-over-10pct';
+// 2026-12-24: 하루 투어 최저 요금은 정액이라는 문장을 더함.
+export const ESTIMATE_POLICY_VERSION = '2026-12-24.day-minimum-flat';
 
 const PCT = ESTIMATE_RECONCILE_TOLERANCE_PCT;
+
+/** 하루 투어 최저 요금(dayTourFloorKrw)은 하루 정액 (운영자 2026-12-24): 짧아도 환불 없음, 길면 지금 규칙. 따옴표 안 = 영수증 줄 이름(locales dayMinimumRowLabel)의 앞부분. */
+const DAY_MINIMUM_FLAT = {
+  ko: ` 견적에 "하루 투어 최저 요금"으로 나온 투어는 하루 정액입니다. 예상보다 짧게 운행해도 차액을 돌려드리지 않고, ${PCT}% 넘게 길어지면 위와 같이 정산합니다.`,
+  en: ` A tour shown as "Day tour minimum" in your quote is a flat day price: a shorter drive gives no money back, and a drive more than ${PCT}% longer is settled as above.`,
+  ja: `お見積りに「日帰りツアー最低料金」と表示されたツアーは1日定額です。予定より短い運行でも差額の返金はなく、${PCT}%を超えて長くなった場合は上記のとおり精算します。`,
+  zh: `报价中显示为“一日游最低费用”的行程为一日定额：实际行驶比预估短也不退差价，比预估长出超过${PCT}%时按上述方式结算。`,
+};
 
 /**
  * 결제 뒤 정산 안내(추정가 예약) 4개 언어 — 확인 메일·PDF 바우처·구글 지갑이 같이 쓴다(2026-12-14 운영자 문구 B).
@@ -32,28 +41,28 @@ export const RECONCILIATION_NOTICE = {
     body: 'Your destination is outside our fixed price list, so this booking was priced using a regional-average estimate. '
       + `If the actual distance and driving time are both within ${PCT}% of the estimate, your price stays as paid. `
       + `If either differs by more than ${PCT}%, we'll settle the difference — a partial refund or an additional charge — `
-      + 'within 1 business day after the trip, and send you an itemized statement first.',
+      + 'within 1 business day after the trip, and send you an itemized statement first.' + DAY_MINIMUM_FLAT.en,
   },
   ko: {
     title: `추정 요금 정산 안내 (±${PCT}%)`,
     body: '이 예약은 목적지가 정해진 요금표 밖이라 지역 평균 추정 요금으로 결제되었습니다. '
       + `실제 거리와 운행 시간이 모두 추정의 ${PCT}% 이내면 결제하신 금액 그대로입니다. `
       + `어느 하나라도 ${PCT}% 넘게 차이 나면 운행이 끝난 뒤 1영업일 안에 일부 환불 또는 추가 청구로 정산하며, `
-      + '정산 전에 내역서를 먼저 보내 드립니다.',
+      + '정산 전에 내역서를 먼저 보내 드립니다.' + DAY_MINIMUM_FLAT.ko,
   },
   ja: {
     title: `概算料金の精算のご案内(±${PCT}%)`,
     body: 'このご予約は、目的地が料金表の対象外のため、地域平均の概算料金でお支払いいただいています。'
       + `実際の距離と運行時間がどちらも概算の${PCT}%以内であれば、お支払い金額のままです。`
       + `どちらか一方でも${PCT}%を超えて異なる場合は、運行終了後1営業日以内に一部返金または追加請求で精算し、`
-      + '精算の前に明細をお送りします。',
+      + '精算の前に明細をお送りします。' + DAY_MINIMUM_FLAT.ja,
   },
   zh: {
     title: `预估价格结算说明（±${PCT}%）`,
     body: '由于目的地不在我们的固定价目表内，本预订按地区平均预估价格付款。'
       + `若实际距离和行驶时间均在预估的${PCT}%以内，则按已付金额不变。`
       + `若其中任何一项相差超过${PCT}%，我们将在行程结束后1个工作日内以部分退款或补收差价的方式结算，`
-      + '并在结算前先发送明细给您。',
+      + '并在结算前先发送明细给您。' + DAY_MINIMUM_FLAT.zh,
   },
 };
 
@@ -133,8 +142,8 @@ const ESTIMATE_CONSENT_ERRORS = {
  * 새로 고침 없이 새 글을 보고 동의하게. 판을 올릴 때 = 판 번호 · locale 4개 · 이 표를 같이 바꾼다.
  */
 export const ESTIMATE_CONSENT_TEXT = {
-  ko: "추정 요금입니다. 실제 거리와 운행 시간이 모두 추정의 10% 이내면 결제하신 금액 그대로입니다. 어느 하나라도 10% 넘게 차이 나면 운행이 끝난 뒤 1영업일 안에 일부 환불 또는 추가 청구로 정산하며, 정산 전에 내역서를 먼저 보내 드립니다.",
-  en: "This is an estimate. If the actual distance and driving time are both within 10% of the estimate, your price stays as paid. If either differs by more than 10%, we'll settle the difference — a partial refund or an additional charge — within 1 business day after the trip, and send you an itemized statement first.",
-  ja: "概算料金です。実際の距離と運行時間がどちらも概算の10%以内であれば、お支払い金額のままです。どちらか一方でも10%を超えて異なる場合は、運行終了後1営業日以内に一部返金または追加請求で精算し、精算の前に明細をお送りします。",
-  zh: "此为预估价格。若实际距离和行驶时间均在预估的10%以内，则按已付金额不变。若其中任何一项相差超过10%，我们将在行程结束后1个工作日内以部分退款或补收差价的方式结算，并在结算前先发送明细给您。",
+  ko: "추정 요금입니다. 실제 거리와 운행 시간이 모두 추정의 10% 이내면 결제하신 금액 그대로입니다. 어느 하나라도 10% 넘게 차이 나면 운행이 끝난 뒤 1영업일 안에 일부 환불 또는 추가 청구로 정산하며, 정산 전에 내역서를 먼저 보내 드립니다. 견적에 \"하루 투어 최저 요금\"으로 나온 투어는 하루 정액입니다. 예상보다 짧게 운행해도 차액을 돌려드리지 않고, 10% 넘게 길어지면 위와 같이 정산합니다.",
+  en: "This is an estimate. If the actual distance and driving time are both within 10% of the estimate, your price stays as paid. If either differs by more than 10%, we'll settle the difference — a partial refund or an additional charge — within 1 business day after the trip, and send you an itemized statement first. A tour shown as \"Day tour minimum\" in your quote is a flat day price: a shorter drive gives no money back, and a drive more than 10% longer is settled as above.",
+  ja: "概算料金です。実際の距離と運行時間がどちらも概算の10%以内であれば、お支払い金額のままです。どちらか一方でも10%を超えて異なる場合は、運行終了後1営業日以内に一部返金または追加請求で精算し、精算の前に明細をお送りします。お見積りに「日帰りツアー最低料金」と表示されたツアーは1日定額です。予定より短い運行でも差額の返金はなく、10%を超えて長くなった場合は上記のとおり精算します。",
+  zh: "此为预估价格。若实际距离和行驶时间均在预估的10%以内，则按已付金额不变。若其中任何一项相差超过10%，我们将在行程结束后1个工作日内以部分退款或补收差价的方式结算，并在结算前先发送明细给您。报价中显示为“一日游最低费用”的行程为一日定额：实际行驶比预估短也不退差价，比预估长出超过10%时按上述方式结算。",
 };

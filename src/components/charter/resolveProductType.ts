@@ -4,7 +4,7 @@ import { AIRPORT_TRANSFER_PRICES, DAILY_TOUR_PRICES, CAPTAIN_PREMIUM_KRW, dayTou
 import { calcMultiDayCharterKrw, lookupMatrixKm } from '@/lib/multidayQuote';
 import { calcTourQuote, captainPremiumKrwFor as tourCaptainPremiumKrwFor } from '@/lib/tourQuote';
 import { calcTransferQuote, curatedStariaKRW, stopsStariaKRW, captainPremiumKrwFor } from '@/lib/transferQuote';
-import { fareDestKey } from '@/lib/charterFare';
+import { fareDestKey, ferryDayTour } from '@/lib/charterFare';
 import { hasStops, routeCoordsFromState } from '@/lib/charterRouteKm';
 import { discountV2Enabled } from '@/lib/discountFlags';
 import { MAX_CHARTER_DAYS, charterExtrasKrw, charterTripDays, withDerivedNight } from '@/lib/charterExtras';
@@ -89,7 +89,7 @@ export function tourHourlyPay(state: WizardState): { km: number; total: number; 
   const TOUR_HOURLY_ON = import.meta.env.VITE_FEATURE_TOUR_HOURLY === 'true';
   const vehicle = state.vehicle ?? 'staria';
   if (!TOUR_HOURLY_ON || state.service !== 'day_tour') return null;
-  if (!['staria', 'staria_9', 'sprinter'].includes(vehicle) || dayTourCardKey(state)) return null; // 카드 값으로 파는 곳
+  if (!['staria', 'staria_9', 'sprinter'].includes(vehicle) || dayTourCardKey(state) || ferryDayTour(state)) return null; // 카드 값으로 파는 곳, 배로 가는 곳
   const originKey = state.origin && state.origin !== 'CUSTOM' ? state.origin : null;
   const destKey = resolveDestMatrixKey(state);
   const km = originKey && destKey ? lookupMatrixKm(originKey, destKey) : null;

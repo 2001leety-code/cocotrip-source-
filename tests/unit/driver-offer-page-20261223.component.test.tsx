@@ -576,3 +576,29 @@ it('움직임 줄이기를 켠 폰과 움직임을 모르는 창에서는 길도
   const inside = /@media \(prefers-reduced-motion:no-preference\)\{([\s\S]*?)\n\}/.exec(css)![1];
   expect(css.split('animation:').length).toBe(inside.split('animation:').length);
 });
+
+it('가는 곳 안내는 곳마다 접혀 있고, 펼친 곳은 화면을 가렸다 다시 그려도 펼쳐 있으며, 다른 링크에는 이어지지 않는다', async () => {
+  const stops = [{ name: '경복궁', warn: '', lines: [['주차', '경복궁 주차장']] }, { name: '북촌한옥마을', warn: '큰 차 주의', lines: [['큰 차', '전세버스는 못 들어감']] }];
+  const boxes = () => [...view().querySelectorAll('details')];
+  await open(OPEN);
+  expect(view().textContent).not.toContain('가는 곳 주차와 주의할 점');
+  await open({ ...ACCEPTED, stops }, { ...ACCEPTED, stops });
+  expect(view().textContent).toContain('가는 곳 주차와 주의할 점');
+  expect(boxes().map((box) => [box.querySelector('summary')!.textContent, box.open])).toEqual([['경복궁', false], ['북촌한옥마을큰 차 주의', false]]);
+  boxes()[1].open = true;
+  boxes()[1].dispatchEvent(new Event('toggle'));
+  Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+  document.dispatchEvent(new Event('visibilitychange'));
+  expect(boxes()).toEqual([]);
+  Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+  document.dispatchEvent(new Event('visibilitychange'));
+  await settle();
+  expect(boxes().map((box) => box.open)).toEqual([false, true]);
+  answers = Array.from({ length: 4 }, () => ({ ...ACCEPTED, stops }));
+  location.hash = `#t=${'B'.repeat(43)}`;
+  await settle(); await settle();
+  expect(boxes().map((box) => box.open)).toEqual([false, false]);
+  answers = Array.from({ length: 4 }, () => ({ ...ACCEPTED, stops: [] }));
+  await vi.advanceTimersByTimeAsync(5_100);
+  expect(view().textContent).not.toContain('가는 곳 주차와 주의할 점');
+});

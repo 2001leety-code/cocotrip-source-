@@ -20,7 +20,7 @@ import {
   matrixDestinationLabel,
 } from './destinationDisplayLabels';
 // 어느 출발지에서 어떤 카드가 보이는지 정하는 표(순수 파일 — 화면 파일은 부품만 내보낸다).
-import { AIRPORT_PRODUCT_ORIGIN, DAY_TOUR_ORIGINS, ICN_HIDDEN_AIRPORT_KEYS, dayTourVisibleForOrigin } from './destinationOrigins';
+import { AIRPORT_PRODUCT_ORIGIN, DAY_TOUR_ORIGINS, ICN_HIDDEN_AIRPORT_KEYS, dayTourOrigin, dayTourVisibleForOrigin } from './destinationOrigins';
 
 const MAX_WAYPOINTS = 5; // TMAP passList 제한
 
@@ -56,6 +56,9 @@ const WP_TEXT: Record<'ko' | 'en' | 'ja' | 'zh', { title: string; hint: string; 
   zh: { title: '经停 (可选)', hint: '按顺序添加途中要去的地方。按实际道路路线计费。', add: '+ 添加经停', stop: '经停', remove: '删除', needCoords: '通过自动填充确定出发地和目的地后，将按经停计费。' },
 };
 
+/** unknown = 거리를 재는 중이거나 아직 고를 것이 남았다, ready = 값이 나왔다, ask = 값은 나왔지만 예약은 문의로, none = 값을 말할 수 없다. */
+export type DestinationPrice = 'unknown' | 'ready' | 'ask' | 'none';
+
 interface DestinationOption {
   key: string;
   title: string;
@@ -68,9 +71,11 @@ interface Props {
   language?: 'ko' | 'en' | 'ja' | 'zh';
   /** 저장본에서 경유지를 뺐다 → 다시 넣으라고 알린다. */
   stopsRemoved?: boolean;
+  /** 같은 화면에 나오는 견적의 상태 — 주소로 고른 곳 아래 안내가 값과 다른 말을 하지 않게 한다. 없으면 아직 모른다. */
+  price?: DestinationPrice;
 }
 
-export function Step3Destination({ state, patch, language = 'en', stopsRemoved = false }: Props) {
+export function Step3Destination({ state, patch, language = 'en', stopsRemoved = false, price }: Props) {
   const i18n = getWizardI18n(language);
   // PR-H: AddressAutocomplete i18n
   const aacText = (translations[language] as unknown as {
@@ -88,6 +93,7 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
         }
       : undefined;
 
+  const tourOrigin = dayTourOrigin(state); // 주소로 넣은 출발지도 서울 쪽인지 부산 쪽인지 정한다 — 값과 같은 함수
   const options: DestinationOption[] = useMemo(() => {
     const list: DestinationOption[] = [];
 
@@ -118,7 +124,7 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
       }
     } else if (state.service === 'day_tour') {
       for (const [key, tour] of Object.entries(DAILY_TOUR_PRICES)) {
-        if (!dayTourVisibleForOrigin(key, state.origin)) continue;
+        if (!dayTourVisibleForOrigin(key, tourOrigin)) continue;
         const t = tour as { ko: string; en: string; priceKRW: number; hours: number };
         const region = state.origin === 'CUSTOM' ? tourRegionLabel(key, language) : '';
         list.push({
@@ -149,7 +155,7 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
       }
     }
     return list;
-  }, [state.service, state.origin, language, i18n.minutesUnit]);
+  }, [state.service, state.origin, tourOrigin, language, i18n.minutesUnit]);
 
   // 고른 뒤 1단계에서 출발지를 바꾸면 고른 카드가 지금 목록에서 사라질 수 있다 → 선택을 지운다(결제까지 안 가게).
   // 공항 픽업은 어느 방향이든 지운다: 결제 서버는 키로만 값을 정해서, 인천 상품을 고르고 김포로 바꾸면
@@ -168,6 +174,9 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
   // 주소로 적은 곳이 카드에 있는 먼 곳이면 그 카드 이름을 알린다 — 거리표에 없는 단양도 값이 나온다.
   const typedCard = state.destinationCustom ? dayTourCardKey(state) : null;
   const typedCardName = options.find((o) => o.key === typedCard)?.title;
+  // 2026-12-25: 거리표에 없는 곳이면 값이 바로 아래에 나와도 "WhatsApp 으로 문의"라고 했다 → 안내는 표가 아니라 값을 따른다.
+  const typedName = typedCardName || state.destinationCustomMatched;
+  const typedPrice = price ?? (typedName ? 'ready' : 'none');
 
   return (
     <div className="charter-funnel-step-body space-y-2.5 sm:space-y-5">
@@ -237,13 +246,12 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
             });
           }}
         />
-        {/* 자동완성 매칭 시 — 권역 가격 적용 안내 */}
-        {confirmedDest && (typedCardName || state.destinationCustomMatched) && (
+        {confirmedDest && (typedPrice === 'ready' || typedPrice === 'ask') && (
           <p className="charter-funnel-note text-xs text-emerald-300">
-            ✓ {i18n.destCustomMatched(typedCardName || state.destinationCustomMatched || '')}
+            ✓ {typedPrice === 'ask' ? i18n.destCustomAskToBook : typedName ? i18n.destCustomMatched(typedName) : i18n.destCustomPriced}
           </p>
         )}
-        {confirmedDest && !typedCardName && !state.destinationCustomMatched && (
+        {confirmedDest && typedPrice === 'none' && (
           <p className="charter-funnel-note text-xs text-amber-300">
             ⚠ {i18n.destCustomUnmatched}
           </p>

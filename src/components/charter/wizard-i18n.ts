@@ -32,6 +32,8 @@ export interface WizardI18n {
   destCustomPlaceholder: string;
   destCustomMatched: (matched: string) => string;
   destCustomUnmatched: string;
+  destCustomPriced: string;
+  destCustomAskToBook: string;
   selectOriginFirst: string;
   minutesUnit: string;     // "분" / "min" / "分" / "分钟"
 
@@ -81,6 +83,7 @@ export interface WizardI18n {
   receiptToll: string;
   receiptTotal: string;
   packageRowLabel: string;
+  dayMinimumRowLabel: string;
   driverDispatchNote: string;
   separateBlock: string; estMeals: string; estAttractions: string;
   nightSurcharge: (pct: number) => string;
@@ -244,6 +247,8 @@ export function getWizardI18n(language: string): WizardI18n {
     destCustomPlaceholder: get('destCustomPlaceholder'),
     destCustomMatched: (m) => fmt(get('destCustomMatched'), { m }),
     destCustomUnmatched: get('destCustomUnmatched'),
+    destCustomPriced: get('destCustomPriced'),
+    destCustomAskToBook: get('destCustomAskToBook'),
     selectOriginFirst: get('selectOriginFirst'),
     minutesUnit: get('minutesUnit'),
 
@@ -301,6 +306,7 @@ export function getWizardI18n(language: string): WizardI18n {
     receiptToll: get('receiptToll'),
     receiptTotal: get('receiptTotal'),
     packageRowLabel: get('packageRowLabel'),
+    dayMinimumRowLabel: get('dayMinimumRowLabel'),
     driverDispatchNote: get('driverDispatchNote'),
     separateBlock: get('separateBlock'),
     estMeals: get('estMeals'),

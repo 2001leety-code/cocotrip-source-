@@ -27,7 +27,7 @@ import { resolveMultiDayCheckoutKrw, multiDayListBaseKrw, captainPremiumKrw, pac
 import { verifyCouponForCharge } from './_shared/coupon-charge.js';
 import { featureEnabled } from './_shared/feature-flag.js';
 import { resolveTourCheckoutKrw } from './_shared/tour-price.js';
-import { isOldTourCardOrder } from './_shared/day-tour-cards.js';
+import { isOldEstimateOrder, isOldTourCardOrder } from './_shared/day-tour-cards.js';
 import { resolveTransferCheckoutKrw, transferListBaseKrw } from './_shared/charter-transfer-price.js';
 import { fetchTmapCarRouteKm, extractRouteCoords } from './_tmap_car_route.js';
 import { applyTotalDiscountCap, TOTAL_DISCOUNT_CAP_PCT } from './_shared/total-discount-cap.js';
@@ -357,7 +357,7 @@ export default async function handler(req, res) {
       }
     }
     // 남이섬이 자기 값을 갖기 전(old-nami-page.js), 먼 곳 투어를 나누기 전(day-tour-cards.js)에 열어 둔 화면 — 옛 값으로 팔지 않는다.
-    if (isOldNamiOrder(body) || isOldTourCardOrder(body)) {
+    if (isOldNamiOrder(body) || isOldTourCardOrder(body) || isOldEstimateOrder(body)) {
       console.warn('[createPaypalOrder] old tour page refused:', { productType, dateStart });
       res.writeHead(409, JSON_CORS);
       return res.end(JSON.stringify(_err(oldNamiPageText(language), 'PRICE_CHANGED')));
@@ -711,9 +711,9 @@ export default async function handler(req, res) {
       if (!Number.isFinite(clientUsd) || Math.abs(clientUsd - Number(usdAmount)) > 0.005) {
         console.warn('[createPaypalOrder] client/server amount mismatch:', { productType, clientUsd: expectedUSD, serverUsd: usdAmount });
         res.writeHead(409, JSON_CORS);
-        // 나이트투어 값이 바뀌기 전(1인 $49, 2026-12-24)에 열어 둔 화면이 오는 길이다. 그 화면은 이 글을 그대로 보여 주므로 손님 언어로 답한다.
+        // 투어 값이 바뀌기 전(나이트투어 1인 $49, 수원 $280, 2026-12-24)에 열어 둔 화면이 오는 길이다. 그 화면은 이 글을 그대로 보여 주므로 손님 언어로 답한다.
         return res.end(JSON.stringify(_err(
-          isSharedTourProduct(productType) ? oldNamiPageText(language) :
+          isSharedTourProduct(productType) || body.tourPage ? oldNamiPageText(language) :
           `표시 금액과 청구 금액이 다릅니다 (화면 $${expectedUSD} / 서버 $${usdAmount}). 새로고침 후 다시 시도해주세요.`,
           'AMOUNT_MISMATCH')));
       }

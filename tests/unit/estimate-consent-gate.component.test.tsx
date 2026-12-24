@@ -261,11 +261,11 @@ describe('2026-12-14 동의 글 — 4개 언어가 같은 규칙(딱 10% = 정�
   });
 
   it('동의 판을 올렸다 — 옛 글(12-07 판)에 한 동의는 거절', () => {
-    expect(SERVER_VERSION).toBe('2026-12-14.reconcile-over-10pct');
+    expect(SERVER_VERSION).toBe('2026-12-24.day-minimum-flat');
     expect(FRONT_VERSION).toBe(SERVER_VERSION);
     expect(buildEstimateConsentRecord({ agreed: true, policyVersion: '2026-12-07.reconcile-10pct' }).code).toBe('ESTIMATE_CONSENT_STALE');
     // 새 예약은 서버가 만든 기록(새 판)만 저장한다 — capture 는 그 스냅샷을 옮긴다(위 '소스 잠금').
-    expect(buildEstimateConsentRecord({ agreed: true, policyVersion: SERVER_VERSION }).record?.policyVersion).toBe('2026-12-14.reconcile-over-10pct');
+    expect(buildEstimateConsentRecord({ agreed: true, policyVersion: SERVER_VERSION }).record?.policyVersion).toBe('2026-12-24.day-minimum-flat');
   });
 });
 
