@@ -14,7 +14,7 @@ const publicRoot = resolve(__dirname, '../../public');
 const regionSource = readFileSync(resolve(__dirname, '../../src/pages/RegionDetail.tsx'), 'utf8').replace(/^\s*\/\/.*$/gm, '');
 const regionBlock = regionSource.slice(regionSource.indexOf('const regionImages'), regionSource.indexOf('type RegionLanguage'));
 const regionPhotos = [...regionBlock.matchAll(/'(\/[^']+)'/g)].map((match) => match[1]);
-const shown = [...new Set([...TOURS.flatMap((tour) => [tour.thumbnail, ...tour.images]), ...regionPhotos])];
+const shown = [...new Set([...TOURS.flatMap((tour) => [tour.thumbnail, ...tour.images].filter(Boolean)), ...regionPhotos])];
 
 describe('gallery image copies', () => {
   it('lists exactly the photos the two pages show, except gif', () => {

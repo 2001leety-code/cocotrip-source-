@@ -2234,6 +2234,348 @@
           }
         ]
       }
+    },
+    "/Type1_울산바위 추경_이진옥_3567272.webp": {
+      "variants": [
+        {
+          "width": 128,
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-128.webp"
+        },
+        {
+          "width": 192,
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-192.webp"
+        },
+        {
+          "width": 256,
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-256.webp"
+        },
+        {
+          "width": 384,
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-384.webp"
+        },
+        {
+          "width": 512,
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-512.webp"
+        },
+        {
+          "width": 768,
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-768.webp"
+        },
+        {
+          "width": 1024,
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-1024.webp"
+        },
+        {
+          "width": 1280,
+          "src": "/responsive-tour-images/ulsanbawi-636ae374fcb7-1280.webp"
+        }
+      ],
+      "avif": {
+        "original": [
+          {
+            "width": 128,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-128.avif"
+          },
+          {
+            "width": 192,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-192.avif"
+          },
+          {
+            "width": 256,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-256.avif"
+          },
+          {
+            "width": 360,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-360.avif"
+          },
+          {
+            "width": 480,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-480.avif"
+          },
+          {
+            "width": 512,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-512.avif"
+          },
+          {
+            "width": 768,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-768.avif"
+          },
+          {
+            "width": 1024,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-1024.avif"
+          },
+          {
+            "width": 1280,
+            "src": "/responsive-tour-images/ulsanbawi-bc8b08dacd5b-original-1280.avif"
+          }
+        ],
+        "wide": [
+          {
+            "width": 128,
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-128.avif"
+          },
+          {
+            "width": 192,
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-192.avif"
+          },
+          {
+            "width": 256,
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-256.avif"
+          },
+          {
+            "width": 360,
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-360.avif"
+          },
+          {
+            "width": 480,
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-480.avif"
+          },
+          {
+            "width": 512,
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-512.avif"
+          },
+          {
+            "width": 768,
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-768.avif"
+          },
+          {
+            "width": 1024,
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-1024.avif"
+          },
+          {
+            "width": 1280,
+            "src": "/responsive-tour-images/ulsanbawi-c14ede7b2ef5-wide-1280.avif"
+          }
+        ]
+      }
+    },
+    "/Type1_첨성대_한국관광공사 김지호_r4H57a.jpg": {
+      "variants": [
+        {
+          "width": 128,
+          "src": "/responsive-tour-images/cheomseongdae-ef48ada1f760-128.webp"
+        },
+        {
+          "width": 192,
+          "src": "/responsive-tour-images/cheomseongdae-ef48ada1f760-192.webp"
+        },
+        {
+          "width": 256,
+          "src": "/responsive-tour-images/cheomseongdae-ef48ada1f760-256.webp"
+        },
+        {
+          "width": 384,
+          "src": "/responsive-tour-images/cheomseongdae-ef48ada1f760-384.webp"
+        },
+        {
+          "width": 512,
+          "src": "/responsive-tour-images/cheomseongdae-ef48ada1f760-512.webp"
+        },
+        {
+          "width": 768,
+          "src": "/responsive-tour-images/cheomseongdae-ef48ada1f760-768.webp"
+        },
+        {
+          "width": 1024,
+          "src": "/responsive-tour-images/cheomseongdae-ef48ada1f760-1024.webp"
+        },
+        {
+          "width": 1280,
+          "src": "/responsive-tour-images/cheomseongdae-ef48ada1f760-1280.webp"
+        }
+      ],
+      "avif": {
+        "original": [
+          {
+            "width": 128,
+            "src": "/responsive-tour-images/cheomseongdae-d0838f00425d-original-128.avif"
+          },
+          {
+            "width": 192,
+            "src": "/responsive-tour-images/cheomseongdae-d0838f00425d-original-192.avif"
+          },
+          {
+            "width": 256,
+            "src": "/responsive-tour-images/cheomseongdae-d0838f00425d-original-256.avif"
+          },
+          {
+            "width": 360,
+            "src": "/responsive-tour-images/cheomseongdae-d0838f00425d-original-360.avif"
+          },
+          {
+            "width": 480,
+            "src": "/responsive-tour-images/cheomseongdae-d0838f00425d-original-480.avif"
+          },
+          {
+            "width": 512,
+            "src": "/responsive-tour-images/cheomseongdae-d0838f00425d-original-512.avif"
+          },
+          {
+            "width": 768,
+            "src": "/responsive-tour-images/cheomseongdae-d0838f00425d-original-768.avif"
+          },
+          {
+            "width": 1024,
+            "src": "/responsive-tour-images/cheomseongdae-d0838f00425d-original-1024.avif"
+          },
+          {
+            "width": 1280,
+            "src": "/responsive-tour-images/cheomseongdae-d0838f00425d-original-1280.avif"
+          }
+        ],
+        "wide": [
+          {
+            "width": 128,
+            "src": "/responsive-tour-images/cheomseongdae-7643e62828d6-wide-128.avif"
+          },
+          {
+            "width": 192,
+            "src": "/responsive-tour-images/cheomseongdae-7643e62828d6-wide-192.avif"
+          },
+          {
+            "width": 256,
+            "src": "/responsive-tour-images/cheomseongdae-7643e62828d6-wide-256.avif"
+          },
+          {
+            "width": 360,
+            "src": "/responsive-tour-images/cheomseongdae-7643e62828d6-wide-360.avif"
+          },
+          {
+            "width": 480,
+            "src": "/responsive-tour-images/cheomseongdae-7643e62828d6-wide-480.avif"
+          },
+          {
+            "width": 512,
+            "src": "/responsive-tour-images/cheomseongdae-7643e62828d6-wide-512.avif"
+          },
+          {
+            "width": 768,
+            "src": "/responsive-tour-images/cheomseongdae-7643e62828d6-wide-768.avif"
+          },
+          {
+            "width": 1024,
+            "src": "/responsive-tour-images/cheomseongdae-7643e62828d6-wide-1024.avif"
+          },
+          {
+            "width": 1280,
+            "src": "/responsive-tour-images/cheomseongdae-7643e62828d6-wide-1280.avif"
+          }
+        ]
+      }
+    },
+    "/Type1_방화수류정의 여름_최형욱_3415042.webp": {
+      "variants": [
+        {
+          "width": 128,
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-128.webp"
+        },
+        {
+          "width": 192,
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-192.webp"
+        },
+        {
+          "width": 256,
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-256.webp"
+        },
+        {
+          "width": 384,
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-384.webp"
+        },
+        {
+          "width": 512,
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-512.webp"
+        },
+        {
+          "width": 768,
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-768.webp"
+        },
+        {
+          "width": 1024,
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-1024.webp"
+        },
+        {
+          "width": 1280,
+          "src": "/responsive-tour-images/suwon-hwahongmun-6935da919540-1280.webp"
+        }
+      ],
+      "avif": {
+        "original": [
+          {
+            "width": 128,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-128.avif"
+          },
+          {
+            "width": 192,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-192.avif"
+          },
+          {
+            "width": 256,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-256.avif"
+          },
+          {
+            "width": 360,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-360.avif"
+          },
+          {
+            "width": 480,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-480.avif"
+          },
+          {
+            "width": 512,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-512.avif"
+          },
+          {
+            "width": 768,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-768.avif"
+          },
+          {
+            "width": 1024,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-1024.avif"
+          },
+          {
+            "width": 1280,
+            "src": "/responsive-tour-images/suwon-hwahongmun-9bbff6590044-original-1280.avif"
+          }
+        ],
+        "wide": [
+          {
+            "width": 128,
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-128.avif"
+          },
+          {
+            "width": 192,
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-192.avif"
+          },
+          {
+            "width": 256,
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-256.avif"
+          },
+          {
+            "width": 360,
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-360.avif"
+          },
+          {
+            "width": 480,
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-480.avif"
+          },
+          {
+            "width": 512,
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-512.avif"
+          },
+          {
+            "width": 768,
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-768.avif"
+          },
+          {
+            "width": 1024,
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-1024.avif"
+          },
+          {
+            "width": 1280,
+            "src": "/responsive-tour-images/suwon-hwahongmun-6585512e1f33-wide-1280.avif"
+          }
+        ]
+      }
     }
   }
 }
