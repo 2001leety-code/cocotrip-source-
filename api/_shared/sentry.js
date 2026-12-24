@@ -37,7 +37,7 @@ async function ensureInit() {
   }
 
   try {
-    const mod = await import('@sentry/node');
+    const mod = await import('./sentry-sdk.js');
     mod.init({
       dsn,
       environment: process.env.VERCEL_ENV || process.env.NODE_ENV || 'development',

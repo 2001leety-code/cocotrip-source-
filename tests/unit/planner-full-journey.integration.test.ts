@@ -51,7 +51,7 @@ vi.mock('@google/generative-ai', () => ({
 vi.mock('nodemailer', () => ({
   default: { createTransport: boundary.createTransport },
 }));
-vi.mock('googleapis', () => ({
+vi.mock('../../api/_shared/google-sheets-client.js', () => ({
   google: {
     auth: { JWT: class { constructor(...args: unknown[]) { boundary.jwt(...args); } } },
     sheets: boundary.sheets,
