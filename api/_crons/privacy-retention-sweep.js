@@ -28,6 +28,8 @@ const lower = value => String(value || '').trim().toLowerCase();
 const PAGE = 300;
 const TIME_BUDGET_MS = 45_000;
 const DISPATCH_MEMO_TARGET = 'bookings_dispatch_memo';
+/** 이 시간 안에 바뀐 예약의 배차 메모는 지우지 않고 다음 날 본다. 하루보다 짧아야 어제 정리가 고친 예약이 또 밀리지 않는다. */
+const MEMO_QUIET_MS = 12 * 60 * 60 * 1000;
 /** 켠 뒤에도 하루 이만큼만 바꾼다(문서 하나 또는 예약 하나와 그 사본 묶음 = 1). 남은 것은 다음 날. */
 export const DAILY_WRITE_CAP = 200;
 /**
@@ -53,9 +55,7 @@ function makeRun({ db, nowMs, mode, clock }) {
     shares: {},
     /** 정산·변경 다툼이 열린 협력사 예약의 날짜 — 그 날 일정 메모도 남긴다. */
     heldMoodDates: new Set(),
-    /** 배차 메모를 본 예약 → 이번 실행에서 처음 읽었을 때의 수정 시각. 다시 만났을 때 이것과 다르면 정리 중에 바뀐 예약이다(시간 몫에 걸려 다시 볼 때도). */
-    memoSeen: new Map(),
-    /** 그렇게 바뀐 것으로 이미 센 예약 번호. */
+    /** 방금 바뀌어 메모를 남긴 것으로 이미 센 예약 번호 — 날짜가 옮겨져 다시 만나도 두 번 세지 않게. */
     memoChanged: new Set(),
     deadline: clock() + TIME_BUDGET_MS,
     /** 지금 대상의 몫(runTargets 가 정함). 한 대상이 시간을 다 써서 뒤 대상이 세지도 못하는 일을 막는다. */
@@ -271,7 +271,9 @@ async function memoHold(run, id, d, read) {
  * - 다른 칸을 이미 비운 예약(privacyRetention 표시)의 메모도 본다 — 그 전까지 한 번도 지운 적이 없는 칸이라.
  * - 다른 칸보다 더 남긴다: 환불이 안 끝났거나(상태가 CANCELED 여도) 문의·신고·결제 검토가 열려 있으면 건너뛴다(못 읽으면 오류로 세고 남김).
  * - 예약 표시(privacyRetention)는 붙이지 않는다. 붙이면 sweepBookings 가 다 비운 예약으로 보고 배차 기록(dispatch_messages)을 안 지운다.
- * - 처음 읽은 뒤 예약이 바뀌었으면(날짜를 옮김, 다시 배차, 메모 고침) 쓰지 않는다. 같은 실행에서 다시 만나도 건너뛰고 다음 날 본다.
+ * - 정리 시작 12시간 전부터 지금까지 바뀐 예약(날짜를 옮김, 다시 배차, 메모 고침)은 지우지 않고 다음 날 본다. 언제 다시 읽어도
+ *   (다음 장, 시간 몫에 걸려 다시 보기, 같은 날 또 돌림) 방금 고친 메모를 지우지 않는다. 읽고 쓰는 사이는 트랜잭션이 막는다.
+ * - 예약 정리(sweepBookings)보다 먼저 돈다 — 그 정리가 예약을 고치면 위 규칙에 걸려 메모가 하루 늦게 지워진다.
  * - 여행 날짜 순으로 본다(예약 정리와 같은 범위). 메모 글 순으로 보면 멈춘 자리에 손님 주소가 남아 다음 날 이어 볼 수 없다.
  * ponytail: 지난 예약을 sweepBookings 와 따로 한 번 더 읽는다 — 예약이 수만 건이 되면 한 훑기로 합칠 것.
  */
@@ -281,8 +283,7 @@ async function sweepDispatchMemos(run, erase) {
   await scan(run, T, run.db.collection('bookings').where('tourDate', '<=', cutoffYmd(run, MONTH)), 'tourDate', async (doc, d) => {
     if (!d[key] || run.memoChanged.has(doc.id)) return;
     const changed = () => { run.memoChanged.add(doc.id); run.tally(T, 'heldChanged'); };
-    if (!run.memoSeen.has(doc.id)) run.memoSeen.set(doc.id, doc.updateTime);
-    if (!doc.updateTime.isEqual(run.memoSeen.get(doc.id))) return changed();
+    if (doc.updateTime.toMillis() > run.nowMs - MEMO_QUIET_MS) return changed();
     const hold = await memoHold(run, doc.id, d, plainRead);
     if (hold) return run.tally(T, hold);
     if (!erase) return run.tally(T, 'dueCountOnly');
@@ -902,6 +903,7 @@ export async function privacyRetentionSweepTask({ env = process.env, now = Date.
     };
 
     const privacyJobs = [
+      [DISPATCH_MEMO_TARGET, () => sweepDispatchMemos(run, dispatchMemoDelete(env))], // 예약 정리보다 먼저
       ['bookings', () => sweepBookings(run)],
       ['pending_bookings', () => sweepPendingBookings(run)],
       ['used_paypal_orders', () => sweepPaymentCopy(run, 'used_paypal_orders',
@@ -926,7 +928,6 @@ export async function privacyRetentionSweepTask({ env = process.env, now = Date.
       ...['mood_booking_change_events', 'mood_notification_outbox'].map(name => [`${name}_emails`, () => sweepMoodChangeEmails(run, name)]),
       ['pending_free_claims', () => sweepFreeClaims(run, storage || adminStorage(env), receiptBuckets(env, database))],
       ['plan_complaints_open', async () => { ctx.complainedPlanIds = await openComplaintPlanIds(run); }],
-      [DISPATCH_MEMO_TARGET, () => sweepDispatchMemos(run, dispatchMemoDelete(env))],
       ...wholeDocTargets(run, ctx).map(([target, options]) => [target, async () => {
         // 신고 목록을 못 읽었으면 비회원 일정은 건너뛴다(신고 걸린 일정을 지울 수 있어서).
         if (target === 'plans_guest' && !ctx.complainedPlanIds) return run.tally(target, 'heldComplaintUnknown');

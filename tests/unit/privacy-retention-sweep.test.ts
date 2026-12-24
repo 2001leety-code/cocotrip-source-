@@ -36,12 +36,13 @@ function makeDb(seed: Record<string, Record<string, Data>> = {}, { failOn = '', 
   for (const [name, docs] of Object.entries(seed)) for (const [id, data] of Object.entries(docs)) col(name).set(id, data);
   const writes: string[] = [];
 
-  // 문서 내용이 곧 판 번호 — 내용이 바뀌면 updateTime 이 달라진다.
+  // 문서 내용이 곧 판 번호 — 내용이 바뀌면 updateTime 이 달라진다. 처음 넣은 그대로면 한 달 전, 바뀌었으면 정리 시작 1초 뒤.
   const versionOf = (d: Data | undefined) => { try { return JSON.stringify(d); } catch { return 'unreadable'; } };
-  const timeOf = (d: Data | undefined) => { const v = versionOf(d); return { v, isEqual: (other: { v?: string }) => other?.v === v }; };
+  const first = new Map(Object.entries(seed).flatMap(([name, docs]) => Object.entries(docs).map(([id, d]) => [`${name}/${id}`, versionOf(d)] as const)));
+  const timeOf = (d: Data | undefined, key = '') => { const v = versionOf(d); return { v, isEqual: (other: { v?: string }) => other?.v === v, toMillis: () => (first.get(key) === v ? NOW - 30 * 86_400_000 : NOW + 1_000) }; };
   const ref = (path: string, id: string): any => ({
     id, path: `${path}/${id}`,
-    async get() { const d = col(path).get(id); return { exists: !!d, id, data: () => d, updateTime: timeOf(d) }; },
+    async get() { const d = col(path).get(id); return { exists: !!d, id, data: () => d, updateTime: timeOf(d, `${path}/${id}`) }; },
     async set(data: Data) { writes.push(`set ${path}/${id}`); col(path).set(id, data); },
     async delete() { writes.push(`delete ${path}/${id}`); col(path).delete(id); },
     async update(...args: unknown[]) {
@@ -58,7 +59,7 @@ function makeDb(seed: Record<string, Record<string, Data>> = {}, { failOn = '', 
     collection: (sub: string) => query(`${path}/${id}/${sub}`),
   });
   const snapOf = (path: string, entries: [string, Data][]) => {
-    const docs = entries.map(([id, data]) => ({ id, ref: ref(path, id), data: () => data, updateTime: timeOf(data) }));
+    const docs = entries.map(([id, data]) => ({ id, ref: ref(path, id), data: () => data, updateTime: timeOf(data, `${path}/${id}`) }));
     return { docs, size: docs.length, empty: docs.length === 0 };
   };
   // Bounds like Firestore cursors: startAfter(snapshot) = after the snapshot's (order value, id), also when that document is gone (Astra 31);
@@ -884,7 +885,7 @@ describe('실패·시간·인증', () => {
       get: async () => { onGet(); return q.get(); } });
     const db = { ...fake.db, collection: (name: string) => {
       const c = fake.db.collection(name);
-      // 협력사 예약: 첫 변경 이력 읽기 5초 → 첫 몫(35 ÷ 23 ≈ 1.5초)에서 멈춤. 일정 메모는 그 뒤 30 ÷ 9 ≈ 3.3초 몫을 받음(대상 29개 기준 — 대상을 늘리면 다시 셀 것).
+      // 협력사 예약: 첫 변경 이력 읽기 5초 → 첫 몫(35 ÷ 22 ≈ 1.6초)에서 멈춤. 일정 메모는 그 뒤 30 ÷ 9 ≈ 3.3초 몫을 받음(대상 29개 기준 — 대상을 늘리면 다시 셀 것).
       if (name === 'mood_booking_change_events') return slowChain(c, () => { if (moodSlow) { moodSlow = false; t += 5_000; } });
       // 맨 뒤 오류 기록 읽기 24초 → 다시 볼 몫 = (35 − 29) ÷ 2 = 3초: 협력사 예약 첫 몫보다 길고 일정 메모 첫 몫보다 짧음
       if (name === 'error_log') return slowChain(c, () => { if (lateSlow) { lateSlow = false; t += 24_000; } });
@@ -1683,10 +1684,29 @@ describe('배차 메모 (2026-12-24) — 스위치가 하나 더 있다', () => 
     expect((await run(fake, ON, { now: () => NOW + 86_400_000 })).counts[T]).toEqual({ due: 1, applied: 1 });
   });
 
+  it('함께 읽은 뒤쪽 예약의 메모를 그 사이 고쳐도, 시간 몫에 걸려 다시 읽을 때 지우지 않는다', async () => {
+    const fake = makeDb({ bookings: { a: old(), b: old() } });
+    let t = 0;
+    const db = during(fake, 'cs_tickets', () => { t += 5_000; Object.assign(fake.col('bookings').get('b')!, { dispatchMemo: '새 만남 장소' }); });
+    const result = await run(fake, ON, { db, clock: () => t });
+    expect(result.counts[T]).toEqual({ due: 1, applied: 1, heldChanged: 1 });
+    expect(fake.col('bookings').get('b')!.dispatchMemo).toBe('새 만남 장소');
+    // 같은 날 정리를 한 번 더 돌려도 남고, 다음 날 지운다
+    expect((await run(fake, ON)).counts[T]).toEqual({ heldChanged: 1 });
+    expect((await run(fake, ON, { now: () => NOW + 86_400_000 })).counts[T]).toEqual({ due: 1, applied: 1 });
+  });
+
+  it('같은 날 다른 칸도 비울 예약이면 메모와 다른 칸을 같은 날 함께 비운다(하루 밀리지 않음)', async () => {
+    const fake = makeDb({ bookings: { a: old({ memo: 'Messenger: x', pickupLocation: 'Test Hotel' }) } });
+    await run(fake, ON);
+    expect(fake.col('bookings').get('a')).not.toHaveProperty('dispatchMemo');
+    expect(fake.col('bookings').get('a')).not.toHaveProperty('pickupLocation');
+  });
+
   it.each([
     ['문의', 'cs_tickets', 1, (f: ReturnType<typeof makeDb>) => f.col('cs_tickets').set('t', { bookingId: 'a', status: 'open' })],
     ['지우기 직전(트랜잭션 안) 문의', 'cs_tickets', 2, (f: ReturnType<typeof makeDb>) => f.col('cs_tickets').set('t', { bookingId: 'a', status: 'open' })],
-    ['일정 신고', 'plan_complaints', 3, (f: ReturnType<typeof makeDb>) => f.col('plan_complaints').set('c', { planId: 'plan-1', status: 'open' })],
+    ['일정 신고', 'plan_complaints', 1, (f: ReturnType<typeof makeDb>) => f.col('plan_complaints').set('c', { planId: 'plan-1', status: 'open' })],
     ['결제 검토', 'cs_tickets', 2, (f: ReturnType<typeof makeDb>) => f.col('payment_reviews').set('a', { createdAt: ts('2026-11-21T00:00:00'), resolvedAt: null })],
   ] as const)('정리하는 사이 새로 열린 %s = 지우지 않는다', async (_name, table, nth, open) => {
     const fake = makeDb({ bookings: { a: old({ planId: 'plan-1' }) } });
