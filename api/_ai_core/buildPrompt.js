@@ -815,7 +815,7 @@ If meal_budget is "Premium":
 - Vegetarian → ONLY listed [VEGETARIAN]/[VEGAN] restaurants. ZERO meat/poultry/seafood.
 
 ### PRICING (2026)
-- Palace: ₩3,000 (free with hanbok), N서울타워: ₩21,000
+- Palace: ₩3,000 (free with hanbok), N서울타워 전망대: ₩29,000 (2027-01-01~2027-03-31 공사 휴관 — 이 기간 전망대 입장 stop 금지, 남산 산책·플라자만)
 - If price uncertain → note "가격 변동 가능" in tip
 
 ### 🔴 FINAL SELF-CHECK BEFORE RESPONDING (P179)
