@@ -1,7 +1,7 @@
 name: 예비 코드 검사 (PC의 Astra를 못 쓸 때)
 
 # 사람이 누를 때만 돈다. push·PR·댓글·시간으로는 절대 돌지 않는다. 한 번에 PR 하나, 돈 드는 호출도 한 번.
-# PR 의 코드는 내려받지 않는다. main 의 검사 프로그램이 GitHub API 로 바뀐 글자만 읽는다.
+# PR 의 코드는 풀거나 실행하지 않는다. main 의 검사 프로그램이 git 창고(bare)에 받아 글자로만 읽는다.
 # 저장소가 공개라 실행 기록도 공개다. 자세한 지적은 잠가서만 남긴다.
 # 쓰는 법: docs/SPARE-REVIEW.md
 #
@@ -33,7 +33,7 @@ on:
         required: false
         type: string
       look_at:
-        description: 'Claude가 넣는 칸: 함께 볼 파일 (띄어쓰기로 나눔). 비워 두면 알아서 골라요'
+        description: '비워 두면 함께 볼 파일을 알아서 골라요. 더 넣을 것이 있을 때만 (띄어쓰기로 나눔)'
         required: false
         type: string
       sha:
