@@ -61,7 +61,7 @@ export function arrivalRestDayFromCtx(ctx = {}) {
   }).rest;
 }
 import { assertNoAvoidedStopsRemain, filterAvoidedRestaurantBuckets } from './avoidStops.js';
-import { normalizeRevisits, applyRevisitNotes } from './revisitPolicy.js';
+import { normalizeRevisits, applyRevisitNotes, keepCheckedFoodText } from './revisitPolicy.js';
 
 // P203 (2026-05-26): routeEnrich 180s wall-clock cap.
 // 배경: 5/25 prod alert step elapsed 27분 (1.67M ms) — Vercel 600s cap 도달 전
@@ -333,11 +333,33 @@ function cutLastDayForDeparture(itinerary, ctx, { homeMetroOnly = false } = {}) 
 }
 
 /**
+ * 길을 잰 뒤에 장소가 빠지면(출국 컷·종료 시각 컷) 그다음 칸의 이동 안내는 빠진 곳에서 출발하는 옛 길이다.
+ * 지금 순서를 기억해 두고, 돌려준 함수를 컷 뒤에 부르면 그런 길에 _from_removed 표시를 단다(식이 손님 화면만 읽는다 — diet-dishes).
+ * 편집기의 _stale 을 쓰지 않는 까닭: 그 표시는 다음 편집 때 뒤 시각까지 다시 계산하게 만든다.
+ * @param {any} itinerary @returns {() => void}
+ */
+export function trackRemovedStops(itinerary) {
+  const days = Array.isArray(itinerary?.days) ? itinerary.days : [];
+  const cameFrom = new Map();
+  for (const day of days) (day?.stops || []).forEach((stop, i, all) => { if (i > 0) cameFrom.set(stop, all[i - 1]); });
+  return () => {
+    for (const day of days) {
+      const now = new Set(day?.stops || []);
+      if (day) day._routes_checked = true; // 이 표시가 없는 날은 고치기 전에 저장된 일정이다
+      for (const stop of now) {
+        if (stop?.transit_from_prev && cameFrom.has(stop) && !now.has(cameFrom.get(stop))) stop.transit_from_prev = { ...stop.transit_from_prev, _from_removed: true };
+      }
+    }
+  };
+}
+
+/**
  * end_time backfill + day.lodging backfill + 새벽 stops 검출 + T-money.
  * @param itinerary - in-place mutation
  * @param ctx - { hotelByCity, body }
  */
 export function applyBackfillsAndTmoney(itinerary, ctx) {
+  const markRoutesFromRemovedStops = trackRemovedStops(itinerary);
   // ── P112 (2026-05-20): end_time backfill ──────────────────────────────
   // Gemini/RouteAgent 가 일부 stop 에 end_time 안 채우면 UI 가 "15:45-undefined"
   // 류 표시 + PDF/email/voucher downstream 깨짐. start_time + stay_min 으로
@@ -412,6 +434,7 @@ export function applyBackfillsAndTmoney(itinerary, ctx) {
   //   최종 시각 기준이라 9f9f37a1(20:15 인사동) + f80d7219(20:00 경복궁) 모두 enforce. T-money 전 호출 = 정합.
   //   2026-10-26: 종료 시각 = constants.resolveTourEndTime(camel 우선 + snake) — 게이트·안내와 같은 값.
   applyTourEndCap(itinerary, resolveTourEndTime(ctx.body || {}));
+  markRoutesFromRemovedStops();
 
   // ── 2026-10-26 (운영자 승인): 도착 휴식일 안내 — cap "바로 뒤"(cap 으로 저녁이 빠진 경우 포함). Day1 food 0 일 때만.
   //   휴식일 판정 = arrivalRestDayFromCtx(요청 입력 — 게이트 tripTimes 와 같은 값).
@@ -492,6 +515,8 @@ export async function applyRecommendedRestaurants(itinerary, ctx) {
   //   실제로 됐는지 재확인만 하고, 남아있으면(배선 버그) 조용히 통과시키지 않고 throw.
   //   식이 게이트 "앞" 에 둔다 — 필터로 바뀐 최종 일정이 식이 검증을 받아야 한다.
   assertNoAvoidedStopsRemain(itinerary, avoidStopNames, blockModeUsed ? 'block_mode' : 'post_response');
+  // 식이 손님: 모델이 쓴 추천 메뉴·팁 대신 식당 행의 등급 문구만 남긴다(재방문 안내는 아래에서 다시 붙는다).
+  keepCheckedFoodText(itinerary, { foodIndex: foodIndexForQuality, dietary: dietPrefs, language });
 
   assertFinalItineraryValid(
     itinerary,

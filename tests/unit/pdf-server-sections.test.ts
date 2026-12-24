@@ -70,7 +70,11 @@ describe('서버 PDF — 추천 식당 (P193 SAFETY)', () => {
   it('데이터가 없으면 빈 섹션을 그리지 않는다', () => {
     expect(buildRecommendedRestaurantsSection({}, 'en', C)).toBe('');
     expect(buildRecommendedRestaurantsSection({ recommended_restaurants: {} }, 'en', C)).toBe('');
-    expect(buildRecommendedRestaurantsSection({ recommended_restaurants: { halal: [] } }, 'en', C)).toBe('');
+    expect(buildRecommendedRestaurantsSection({ recommended_restaurants: { general: [] } }, 'en', C)).toBe('');
+  });
+
+  it('식이 손님은 일반 목록이 없다 — 식이 묶음이 비면 섹션째 사라지지 않고 없다고 적는다 (2026-12-23)', () => {
+    expect(buildRecommendedRestaurantsSection({ recommended_restaurants: { halal: [] } }, 'en', C)).toContain('No verified restaurants');
   });
 
   it('식당명·주소가 HTML 이스케이프된다', () => {

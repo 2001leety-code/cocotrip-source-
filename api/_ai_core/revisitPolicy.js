@@ -19,6 +19,7 @@
  */
 import { findSelectedFoodRow } from '../_shared/food-name-match.js';
 import { dietaryEvidenceFor, dietaryTagsOfRow, describeDietaryEvidence } from '../_shared/dietary-trust.js';
+import { REPLACED_REASON, plainTripTitle } from '../_shared/diet-dishes.js';
 import { isRowCityConsistent } from '../_shared/food-row-provenance.js';
 import { resolveUiCityKey } from '../_shared/cityResolver.js';
 import { avoidKey } from '../_shared/plannerIntentV1.js';
@@ -223,12 +224,6 @@ const RESTAURANT_ONLY_FIELDS = [
   // 2026-10-24 r6: StopCard 가 그리는 식당 종속 필드 대조 — 접근성 메모·입장료(index 행에 같은 키 없음 → 삭제만).
   'accessibility_note', 'entry_fee_krw',
 ];
-const REPLACED_REASON = {
-  ko: '검증 식당 대안으로 교체했습니다.',
-  en: 'Replaced with a verified alternative restaurant.',
-  ja: '確認済みの代替レストランに差し替えました。',
-  zh: '已替换为经核实的替代餐厅。',
-};
 
 /**
  * stop 을 식당 DB 행으로 교체(정규화기·dietaryStopReplacer 공용). 행에 있는 값은 행 값으로, 옛 식당 종속 필드는 삭제.
@@ -255,6 +250,45 @@ export function applyFoodRowToStop(stop, row, { diets = [], language = 'en' } = 
     ? describeDietaryEvidence(evidence[0].verification_status, language)
     : `Listed in our ${String(row.tag || 'restaurant')} database. Please confirm with the restaurant and check opening hours before visiting.`;
   stop.personalization_reasoning = REPLACED_REASON[language] || REPLACED_REASON.en;
+}
+
+/**
+ * 식이 손님(할랄·비건·채식)의 식당 글은 서버가 확인한 말만 남긴다(2026-12-23). 식당은 DB 증거로 고르지만 그 아래 추천 메뉴와
+ * 팁은 모델이 자유롭게 쓴다 — 비건 메뉴도 파는 국숫집에 "소고기 비빔국수"가 추천으로 붙어 나왔고, 글 검사는 영어·한국어
+ * 낱말만 본다. 낱말 목록을 늘리는 대신 추천 메뉴는 지우고 팁은 식당 행의 등급 문구로 바꾼다.
+ * 증거를 못 찾은 식당의 팁은 그대로 둔다 — 바로 뒤 종단 게이트가 그 식당을 거부하고, 보여 줄 때도 stopForDiets 가 숨긴다.
+ * @param {object} itinerary — in place
+ * @param {{foodIndex?: object[], dietary?: string[], language?: string}} [ctx]
+ */
+export function keepCheckedFoodText(itinerary, { foodIndex, dietary, language = 'en' } = {}) {
+  const diets = safetyDiets(dietary);
+  if (diets.length === 0) return;
+  if (itinerary && itinerary.tour_title) itinerary.tour_title = plainTripTitle(language); // 일정 목록·알림·공유에도 그대로 쓰인다
+  const ownReasons = Object.values(REPLACED_REASON);
+  for (const { stop, day } of orderedStops(itinerary)) {
+    delete stop.recommended_items;
+    if (stop.category !== 'food') continue;
+    delete stop.description;
+    if (!ownReasons.includes(stop.personalization_reasoning)) delete stop.personalization_reasoning;
+    const row = Array.isArray(foodIndex) && foodIndex.length > 0 ? resolveRow(stop, foodIndex, day && day.city) : null;
+    const evidence = diets.map((d) => dietaryEvidenceFor(row, d)).filter(Boolean);
+    const notes = evidence.map((e) => describeDietaryEvidence(e.verification_status, language)).filter(Boolean);
+    if (notes.length === 0) continue;
+    stop.dietary_evidence = evidence; // 화면은 이 칸으로만 식당을 보일지 정한다(diet-dishes eatingPlaceConfirmed)
+    stop.dietary_tags = [...dietaryTagsOfRow(row)];
+    stop.tip = [...new Set(notes)].join(' ');
+  }
+}
+
+/**
+ * 이 식당이 손님의 식이를 **모두** 지키는가 — 식당에 붙은 표시(dietary_tags)가 아니라 식당 DB 행의 근거로만 본다.
+ * @param {object} stop @param {{foodIndex?: object[], dietary?: string[], city?: string}} [ctx] @returns {boolean}
+ */
+export function foodStopKeepsDiets(stop, { foodIndex, dietary, city } = {}) {
+  const diets = safetyDiets(dietary);
+  if (diets.length === 0) return true;
+  const row = Array.isArray(foodIndex) && foodIndex.length > 0 ? resolveRow(stop, foodIndex, city) : null;
+  return diets.every((d) => Boolean(dietaryEvidenceFor(row, d)));
 }
 
 function applyRow(stop, row, diets, language) {
