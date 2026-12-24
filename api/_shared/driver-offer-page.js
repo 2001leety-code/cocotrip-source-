@@ -365,7 +365,7 @@ function send(what,quiet){
   })
   .then(function(){clearTimeout(limit);});
 }
-window.addEventListener('hashchange',function(){token=read();memory='';last=null;busy=false;typed='';turn++;stopRoad();put('불러오는 중이에요');send('view');}); // 앞 배차의 손님 정보를 먼저 지운다
+window.addEventListener('hashchange',function(){token=read();memory='';last=null;okAt=wonAt=scrolled=0;busy=false;typed='';turn++;stopRoad();put('불러오는 중이에요');send('view');}); // 앞 배차의 손님 정보를 먼저 지우고, 10분도 보던 자리도 새로 센다
 document.addEventListener('visibilitychange',resume);
 window.addEventListener('online',ask);
 window.addEventListener('pageshow',function(e){if(e.persisted)resume();});
