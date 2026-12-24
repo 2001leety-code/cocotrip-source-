@@ -20,7 +20,7 @@ import {
   matrixDestinationLabel,
 } from './destinationDisplayLabels';
 // 어느 출발지에서 어떤 카드가 보이는지 정하는 표(순수 파일 — 화면 파일은 부품만 내보낸다).
-import { AIRPORT_PRODUCT_ORIGIN, DAY_TOUR_ORIGINS, ICN_HIDDEN_AIRPORT_KEYS, dayTourVisibleForOrigin } from './destinationOrigins';
+import { AIRPORT_PRODUCT_ORIGIN, DAY_TOUR_ORIGINS, ICN_HIDDEN_AIRPORT_KEYS, dayTourOrigin, dayTourVisibleForOrigin } from './destinationOrigins';
 
 const MAX_WAYPOINTS = 5; // TMAP passList 제한
 
@@ -88,6 +88,7 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
         }
       : undefined;
 
+  const tourOrigin = dayTourOrigin(state); // 주소로 넣은 출발지도 서울 쪽인지 부산 쪽인지 정한다 — 값과 같은 함수
   const options: DestinationOption[] = useMemo(() => {
     const list: DestinationOption[] = [];
 
@@ -118,7 +119,7 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
       }
     } else if (state.service === 'day_tour') {
       for (const [key, tour] of Object.entries(DAILY_TOUR_PRICES)) {
-        if (!dayTourVisibleForOrigin(key, state.origin)) continue;
+        if (!dayTourVisibleForOrigin(key, tourOrigin)) continue;
         const t = tour as { ko: string; en: string; priceKRW: number; hours: number };
         const region = state.origin === 'CUSTOM' ? tourRegionLabel(key, language) : '';
         list.push({
@@ -149,7 +150,7 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
       }
     }
     return list;
-  }, [state.service, state.origin, language, i18n.minutesUnit]);
+  }, [state.service, state.origin, tourOrigin, language, i18n.minutesUnit]);
 
   // 고른 뒤 1단계에서 출발지를 바꾸면 고른 카드가 지금 목록에서 사라질 수 있다 → 선택을 지운다(결제까지 안 가게).
   // 공항 픽업은 어느 방향이든 지운다: 결제 서버는 키로만 값을 정해서, 인천 상품을 고르고 김포로 바꾸면

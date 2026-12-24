@@ -14,7 +14,7 @@ import { cleanPickupText } from '../../api/_shared/booking-contact.js';
 // iso-customer-flow 진단과 같은 위저드 모양.
 const make = (service: string, pickupTime = '12:00', more: Record<string, unknown> = {}) => {
   const airport = service === 'airport_transfer';
-  return { ...INITIAL_WIZARD_STATE, service, origin: airport ? 'ICN' : 'SEOUL', destinationKey: airport ? 'seoul-central' : 'seoul-city', vehicle: 'staria_9',
+  return { ...INITIAL_WIZARD_STATE, service, origin: airport ? 'ICN' : 'SEL_METRO', destinationKey: airport ? 'seoul-central' : 'seoul-city', vehicle: 'staria_9',
     paxCount: 2, adultCount: 2, childCount: 0, startDate: '2099-06-15', pickupTime,
     airport: airport ? { terminal: 'T2', luggage: { small: 2, medium: 0, large: 5 } } : undefined,
     options: {}, ...more } as unknown as WizardState;
@@ -145,7 +145,7 @@ describe('custom pickup place', () => {
 
   it('known preset ignores stale direct entry', () => {
     const item = build(make('day_tour', '12:00', { originCustom: 'Old Hotel', originName: 'Old Hotel' }));
-    expect(item.booking.pickupLocation).toBe('SEOUL');
+    expect(item.booking.pickupLocation).toBe('SEL_METRO');
     expect(JSON.stringify(item)).not.toMatch(/Old Hotel/);
   });
 
