@@ -10,6 +10,7 @@
 // 할랄은 돼지고기 음식만 막는다(이전과 같다). 닭 요리는 할랄 식당이 있어 식당 고르기 단계에서 거른다.
 import { describeDietaryEvidence, evidenceStatusesInText } from './dietary-evidence-notes.js';
 import { defaultArrivalSteps } from './arrival-default-steps.js';
+import { rowNotesIn } from './food-row-hours.js';
 
 const MEAT_OR_BROTH_DISHES = ['kbbq', 'kfc', 'tteokbokki', 'samgyetang', 'naengmyeon', 'jokbal', 'sundubu'];
 
@@ -333,7 +334,7 @@ export function stopForDiets(stop, diets, language = 'en', { publicCopy = false 
     statuses = [...new Set(out.dietary_evidence.map((e) => e?.verification_status))].filter((s) => s === 'muslim_friendly' || s === 'vegan_options');
   }
   if (publicCopy) statuses = [];
-  const tip = [...statuses.map((status) => describeDietaryEvidence(status, language)), ...notesIn(written)].join(' ');
+  const tip = [...statuses.map((status) => describeDietaryEvidence(status, language)), ...rowNotesIn(written), ...notesIn(written)].join(' ');
   if (tip) out.tip = tip; else delete out.tip;
   for (const field of ['tip_en', 'description', 'reason', 'entry_fee_note', 'reservation_note', 'accessibility_note']) delete out[field];
   if (!Object.values(REPLACED_REASON).includes(out.personalization_reasoning)) delete out.personalization_reasoning;

@@ -11,15 +11,32 @@
   },
   "intensity": "standard",
   "block_type": "city_day",
-  "duration_min": 480,
-  "best_for": ["Photo", "Culture", "Local", "Nature", "Couple", "Solo"],
-  "dietary_options": ["standard", "vegetarian"],
+  "duration_min": 550,
+  "best_for": [
+    "Photo",
+    "Culture",
+    "Local",
+    "Nature",
+    "Couple",
+    "Solo"
+  ],
+  "dietary_options": [
+    "standard",
+    "halal",
+    "vegetarian",
+    "vegan"
+  ],
   "stops": [
     {
       "order": 1,
       "category": "culture",
       "name": "흰여울문화마을",
-      "name_i18n": { "ko": "흰여울문화마을", "en": "Huinnyeoul Culture Village", "ja": "フィニョウル文化村", "zh": "白浅滩文化村" },
+      "name_i18n": {
+        "ko": "흰여울문화마을",
+        "en": "Huinnyeoul Culture Village",
+        "ja": "フィニョウル文化村",
+        "zh": "白浅滩文化村"
+      },
       "address": "부산광역시 영도구 절영로 194",
       "stay_min": 50,
       "entry_fee_krw": 0,
@@ -39,7 +56,12 @@
       "order": 2,
       "category": "photo",
       "name": "피아노계단·무지개계단",
-      "name_i18n": { "ko": "피아노계단·무지개계단", "en": "Piano Stairs & Rainbow Stairs", "ja": "ピアノ階段・虹の階段", "zh": "钢琴阶梯·彩虹阶梯" },
+      "name_i18n": {
+        "ko": "피아노계단·무지개계단",
+        "en": "Piano Stairs & Rainbow Stairs",
+        "ja": "ピアノ階段・虹の階段",
+        "zh": "钢琴阶梯·彩虹阶梯"
+      },
       "address": "부산광역시 영도구 흰여울길 379-1",
       "stay_min": 20,
       "entry_fee_krw": 0,
@@ -59,7 +81,12 @@
       "order": 3,
       "category": "photo",
       "name": "흰여울 해안터널",
-      "name_i18n": { "ko": "흰여울 해안터널", "en": "Huinnyeoul Coastal Tunnel", "ja": "フィニョウル海岸トンネル", "zh": "白浅滩海岸隧道" },
+      "name_i18n": {
+        "ko": "흰여울 해안터널",
+        "en": "Huinnyeoul Coastal Tunnel",
+        "ja": "フィニョウル海岸トンネル",
+        "zh": "白浅滩海岸隧道"
+      },
       "address": "부산광역시 영도구 흰여울길 379",
       "stay_min": 15,
       "entry_fee_krw": 0,
@@ -79,24 +106,34 @@
       "order": 4,
       "category": "food",
       "name": "",
-      "name_i18n": { "ko": "", "en": "", "ja": "", "zh": "" },
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
       "address": "영도 흰여울 점심",
       "stay_min": 60,
       "placeholder": "verified_lunch",
-      "start_time_offset_min": 125
+      "start_time_offset_min": 130
     },
     {
       "order": 5,
       "category": "nature",
       "name": "절영해안산책로",
-      "name_i18n": { "ko": "절영해안산책로", "en": "Jeoryeong Coastal Walk", "ja": "絶影海岸散策路", "zh": "绝影海岸步道" },
+      "name_i18n": {
+        "ko": "절영해안산책로",
+        "en": "Jeoryeong Coastal Walk",
+        "ja": "絶影海岸散策路",
+        "zh": "绝影海岸步道"
+      },
       "address": "부산광역시 영도구 해안산책길 52",
       "stay_min": 45,
       "entry_fee_krw": 0,
       "reservation_required": false,
       "lat": 35.0748,
       "lng": 129.0445,
-      "start_time_offset_min": 200,
+      "start_time_offset_min": 210,
       "tips_i18n": {
         "ko": "흰여울 절벽 아래로 이어지는 해안 데크길. 2014년 대한민국 5대 해안누리길로 선정, 바위·파도·남항 전망을 끼고 걷습니다. 무료·24시간 개방이지만 그늘이 적으니 여름엔 물·모자 필수. 끝까지 갈 필요 없이 중간에서 돌아와도 충분합니다.",
         "en": "A wooden coastal deck path along the base of the Huinnyeoul cliff — named one of Korea's top-5 coastal trails in 2014. You walk past rocks, waves and Namhang harbor views. Free and open 24h, but little shade, so bring water and a hat in summer. No need to finish it — turn back midway.",
@@ -109,11 +146,16 @@
       "order": 6,
       "category": "food",
       "name": "",
-      "name_i18n": { "ko": "", "en": "", "ja": "", "zh": "" },
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
       "address": "영도 저녁",
       "stay_min": 60,
       "placeholder": "verified_dinner",
-      "start_time_offset_min": 320
+      "start_time_offset_min": 490
     }
   ],
   "transit_matrix": {}

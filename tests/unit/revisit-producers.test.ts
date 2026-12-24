@@ -92,7 +92,7 @@ describe('F — dietaryStopReplacer: all requested diets on one row, staged fall
     const s = p.days[1].stops[1];
     expect(s).toMatchObject({ name: '식당A', googleMapsUrl: 'https://maps.google.com/?cid=A', verified: true });
     for (const f of ['recommended_items', 'reservation_required', 'reservation_url', 'naverMapUrl', 'accessibility_note']) expect(s, f).not.toHaveProperty(f);
-    expect(read('api/_ai_core/dietaryStopReplacer.js')).toMatch(/applyFoodRowToStop\(target, pick, \{ diets, language \}\)/);
+    expect(read('api/_ai_core/dietaryStopReplacer.js')).toMatch(/applyFoodRowToStop\(target, pick, \{ diets, language, when \}\)/);
   });
   it('unverified rows stay out of every stage', () => {
     const p = plan([{ category: 'food', name: '식당A', start_time: '12:00' }], bad());

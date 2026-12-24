@@ -27,10 +27,10 @@
       "entry_fee_krw": 0,
       "reservation_required": false,
       "tips_i18n": {
-        "ko": "제주 대표 시장. 흑돼지 / 해산물 / 한라봉 / 야시장 (저녁).",
-        "en": "Jeju's iconic market. Black pork / seafood / hallabong / night market (evening).",
-        "ja": "済州を代表する市場。黒豚 / 海産物 / ハルラボン / 夜市 (夕方)。",
-        "zh": "济州代表市场。黑猪肉 / 海鲜 / 汉拿峰 / 夜市 (傍晚)。"
+        "ko": "제주 대표 시장. 한라봉 같은 제철 과일과 간식, 저녁에는 야시장.",
+        "en": "Jeju's iconic market. Hallabong and other seasonal fruit, snacks, and a night market in the evening.",
+        "ja": "済州を代表する市場。ハルラボンなど旬の果物や軽食、夕方からは夜市。",
+        "zh": "济州代表市场。汉拿峰等时令水果和小吃，傍晚有夜市。"
       },
       "lat": 33.5115903,
       "lng": 126.5260182,

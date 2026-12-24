@@ -1,0 +1,174 @@
+{
+  "id": "JEJU_DAY_OLDTOWN_COAST_STANDARD",
+  "city": "jeju",
+  "zone": "Jeju Old Town & Airport Coast",
+  "theme": "제주 원도심과 공항 옆 바다",
+  "theme_i18n": {
+    "ko": "제주 원도심과 공항 옆 바다",
+    "en": "Jeju old town and the coast by the airport",
+    "ja": "済州旧市街と空港そばの海",
+    "zh": "济州老城与机场旁的海岸"
+  },
+  "intensity": "standard",
+  "block_type": "city_day",
+  "duration_min": 550,
+  "best_for": [
+    "Culture",
+    "History",
+    "Nature",
+    "FirstTime"
+  ],
+  "unsuitable_for": [],
+  "dietary_options": [
+    "standard",
+    "halal"
+  ],
+  "passport_required": false,
+  "requires_advance_booking": false,
+  "source": "cocotrip_curated",
+  "verified_by": "operator_pending",
+  "verified_at": "2026-12-23",
+  "last_review_date": "2026-12-23",
+  "notes": "식당 칸은 식이 근거가 있는 식당만 들어간다. 영업일과 시간은 방문 전에 전화로 확인. 아살람은 수요일, 바그다드는 월요일에 쉰다. 출처: visitjeju.net(CONT_500551, 500057, 500469, 500143, CNTS_200000000007344), 입장료는 jeju.com 2026-12-09. 할랄 후보: 아살람 레스토랑, 마운트 에베레스트, 바그다드(모두 인증 식당 아님).",
+  "stops": [
+    {
+      "order": 1,
+      "category": "culture",
+      "name": "제주목 관아와 관덕정",
+      "name_i18n": {
+        "ko": "제주목 관아와 관덕정",
+        "en": "Jejumok Government Office & Gwandeokjeong Pavilion",
+        "ja": "済州牧官衙と観徳亭",
+        "zh": "济州牧官衙和观德亭"
+      },
+      "address": "제주특별자치도 제주시 관덕로 25",
+      "stay_min": 90,
+      "entry_fee_krw": 1500,
+      "reservation_required": false,
+      "lat": 33.5141,
+      "lng": 126.5219,
+      "start_time_offset_min": 0,
+      "tips_i18n": {
+        "ko": "조선 시대 제주를 다스리던 관청 터입니다. 옆의 관덕정은 제주에 남은 가장 오래된 건물입니다. 관아는 09:00~18:00에 엽니다.",
+        "en": "The site of Jeju's Joseon-era government office. Gwandeokjeong next door is the oldest surviving building on the island. The office site is open 09:00-18:00.",
+        "ja": "朝鮮時代に済州を治めた役所の跡です。隣の観徳亭は済州に残る最も古い建物です。官衙は9:00〜18:00に開いています。",
+        "zh": "朝鲜时代治理济州的官署遗址。旁边的观德亭是济州现存最古老的建筑。官衙开放时间为09:00~18:00。"
+      },
+      "local_tag": "joseon_office | oldest_building",
+      "entry_fee": {
+        "adult": 1500,
+        "notes": "어른 1,500원"
+      }
+    },
+    {
+      "order": 2,
+      "category": "nature",
+      "name": "용두암",
+      "name_i18n": {
+        "ko": "용두암",
+        "en": "Yongduam Rock",
+        "ja": "龍頭岩",
+        "zh": "龙头岩"
+      },
+      "address": "제주특별자치도 제주시 용두암길 15",
+      "stay_min": 50,
+      "entry_fee_krw": 0,
+      "reservation_required": false,
+      "lat": 33.515,
+      "lng": 126.5117,
+      "start_time_offset_min": 110,
+      "tips_i18n": {
+        "ko": "용머리를 닮은 검은 용암 바위입니다. 언제나 무료이고, 내려가는 계단이 가파릅니다.",
+        "en": "A black lava rock shaped like a dragon head. Free at any time; the steps down are steep.",
+        "ja": "竜の頭に似た黒い溶岩の岩です。いつでも無料で、下りる階段は急です。",
+        "zh": "形似龙头的黑色熔岩石。全天免费，下去的台阶较陡。"
+      },
+      "local_tag": "lava_rock | free"
+    },
+    {
+      "order": 3,
+      "category": "food",
+      "name": "",
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
+      "address": "제주특별자치도 제주시 중앙로2길",
+      "stay_min": 60,
+      "placeholder": "verified_lunch",
+      "lat": 33.5141,
+      "lng": 126.5219,
+      "start_time_offset_min": 190
+    },
+    {
+      "order": 4,
+      "category": "nature",
+      "name": "도두봉",
+      "name_i18n": {
+        "ko": "도두봉",
+        "en": "Dodubong Peak",
+        "ja": "道頭峰",
+        "zh": "道头峰"
+      },
+      "address": "제주특별자치도 제주시 도두항길 4-17",
+      "stay_min": 55,
+      "entry_fee_krw": 0,
+      "reservation_required": false,
+      "lat": 33.5071,
+      "lng": 126.4685,
+      "start_time_offset_min": 280,
+      "tips_i18n": {
+        "ko": "공항 바로 옆의 낮은 오름입니다. 꼭대기에서 바다와 비행기가 뜨고 내리는 모습이 보입니다.",
+        "en": "A low volcanic hill right beside the airport. From the top you see the sea and planes taking off and landing.",
+        "ja": "空港のすぐそばにある低いオルムです。頂上から海と飛行機の離着陸が見えます。",
+        "zh": "紧邻机场的低矮火山丘。山顶可以看到大海和飞机起降。"
+      },
+      "local_tag": "volcanic_hill | plane_view"
+    },
+    {
+      "order": 5,
+      "category": "nature",
+      "name": "이호테우해수욕장",
+      "name_i18n": {
+        "ko": "이호테우해수욕장",
+        "en": "Iho Tewoo Beach",
+        "ja": "梨湖テウ海水浴場",
+        "zh": "梨湖海水浴场"
+      },
+      "address": "제주특별자치도 제주시 도리로 20",
+      "stay_min": 95,
+      "entry_fee_krw": 0,
+      "reservation_required": false,
+      "lat": 33.4962,
+      "lng": 126.456,
+      "start_time_offset_min": 355,
+      "tips_i18n": {
+        "ko": "말 모양 등대로 알려진 해변입니다. 해 질 무렵 풍경이 좋습니다.",
+        "en": "A beach known for its horse-shaped lighthouses. It is lovely around sunset.",
+        "ja": "馬の形の灯台で知られるビーチです。夕暮れの景色がきれいです。",
+        "zh": "以马形灯塔闻名的海滩，日落时分景色很美。"
+      },
+      "local_tag": "horse_lighthouse | sunset"
+    },
+    {
+      "order": 6,
+      "category": "food",
+      "name": "",
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
+      "address": "제주특별자치도 제주시 중앙로7길",
+      "stay_min": 60,
+      "placeholder": "verified_dinner",
+      "lat": 33.515,
+      "lng": 126.5257,
+      "start_time_offset_min": 490
+    }
+  ],
+  "transit_matrix": {}
+}

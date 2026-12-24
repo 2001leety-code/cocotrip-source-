@@ -12,8 +12,16 @@
   "intensity": "standard",
   "block_type": "city_day",
   "duration_min": 360,
-  "best_for": ["Night", "Romance", "Instagram", "Couple", "Friends"],
-  "dietary_options": ["standard", "halal", "vegetarian"],
+  "best_for": [
+    "Night",
+    "Romance",
+    "Instagram",
+    "Couple",
+    "Friends"
+  ],
+  "dietary_options": [
+    "standard"
+  ],
   "stops": [
     {
       "order": 1,
@@ -44,7 +52,12 @@
       "order": 2,
       "category": "food",
       "name": "",
-      "name_i18n": { "ko": "", "en": "", "ja": "", "zh": "" },
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
       "address": "이태원 저녁",
       "stay_min": 75,
       "placeholder": "verified_dinner",
@@ -79,7 +92,12 @@
       "order": 4,
       "category": "food",
       "name": "",
-      "name_i18n": { "ko": "", "en": "", "ja": "", "zh": "" },
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
       "address": "한강 야식",
       "stay_min": 45,
       "placeholder": "verified_cafe",

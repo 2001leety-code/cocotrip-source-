@@ -1,0 +1,170 @@
+{
+  "id": "BUSAN_DAY_HAEUNDAE_COASTWALK_STANDARD",
+  "city": "busan",
+  "zone": "Haeundae Coast Walk",
+  "theme": "해운대 바닷길 산책",
+  "theme_i18n": {
+    "ko": "해운대 바닷길 산책",
+    "en": "Haeundae seaside walks",
+    "ja": "海雲台 海辺の散歩道",
+    "zh": "海云台海边漫步"
+  },
+  "intensity": "standard",
+  "block_type": "city_day",
+  "duration_min": 540,
+  "best_for": [
+    "Nature",
+    "Photo",
+    "Family",
+    "Couple"
+  ],
+  "unsuitable_for": [],
+  "dietary_options": [
+    "standard",
+    "halal"
+  ],
+  "passport_required": false,
+  "requires_advance_booking": false,
+  "source": "cocotrip_curated",
+  "verified_by": "operator_pending",
+  "verified_at": "2026-12-23",
+  "last_review_date": "2026-12-23",
+  "notes": "식당 칸은 식이 근거가 있는 식당만 들어간다. 영업일과 시간은 방문 전에 전화로 확인. 출처: visitbusan.net(uc_seq 373, 2274, 282, 1169), busan.go.kr/nurimaru. 할랄 후보: 나마스테 해운대점, 하이아시아(모두 인증 아님).",
+  "stops": [
+    {
+      "order": 1,
+      "category": "nature",
+      "name": "해운대 해수욕장",
+      "name_i18n": {
+        "ko": "해운대 해수욕장",
+        "en": "Haeundae Beach",
+        "ja": "海雲台海水浴場",
+        "zh": "海云台海水浴场"
+      },
+      "address": "부산광역시 해운대구 해운대해변로 264",
+      "stay_min": 90,
+      "entry_fee_krw": 0,
+      "reservation_required": false,
+      "lat": 35.1591,
+      "lng": 129.1603,
+      "start_time_offset_min": 0,
+      "tips_i18n": {
+        "ko": "부산을 대표하는 넓은 백사장입니다. 7~8월에는 아주 붐비니 아침 일찍 걷는 것이 좋습니다.",
+        "en": "Busan's best-known wide sandy beach. It gets very crowded in July and August, so walk it early in the morning.",
+        "ja": "釜山を代表する広い砂浜です。7〜8月はとても混み合うので、朝早く歩くのがおすすめです。",
+        "zh": "釜山最具代表性的宽阔沙滩。7~8月非常拥挤，建议清晨来散步。"
+      },
+      "local_tag": "beach | morning_walk"
+    },
+    {
+      "order": 2,
+      "category": "nature",
+      "name": "동백섬과 누리마루 APEC하우스",
+      "name_i18n": {
+        "ko": "동백섬과 누리마루 APEC하우스",
+        "en": "Dongbaekseom Island & Nurimaru APEC House",
+        "ja": "冬柏島とヌリマルAPECハウス",
+        "zh": "冬柏岛和世峰楼APEC会议厅"
+      },
+      "address": "부산광역시 해운대구 동백로 116",
+      "stay_min": 80,
+      "entry_fee_krw": 0,
+      "reservation_required": false,
+      "lat": 35.1524,
+      "lng": 129.1513,
+      "start_time_offset_min": 110,
+      "tips_i18n": {
+        "ko": "바다를 따라 도는 약 950m 산책로입니다. 누리마루는 09:00~18:00(입장 17:00까지)이고 매월 첫째 월요일에 쉽니다.",
+        "en": "A seaside path of about 950 m. Nurimaru is open 09:00-18:00 (last entry 17:00) and closed on the first Monday of each month.",
+        "ja": "海沿いを回る約950mの散歩道です。ヌリマルは9:00〜18:00（入場は17:00まで）、毎月第1月曜日は休館です。",
+        "zh": "沿海环岛步道约950米。世峰楼开放时间为09:00~18:00（17:00停止入场），每月第一个星期一闭馆。"
+      },
+      "local_tag": "seaside_path | apec_house"
+    },
+    {
+      "order": 3,
+      "category": "food",
+      "name": "",
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
+      "address": "부산광역시 해운대구 구남로",
+      "stay_min": 60,
+      "placeholder": "verified_lunch",
+      "lat": 35.1613,
+      "lng": 129.1609,
+      "start_time_offset_min": 205
+    },
+    {
+      "order": 4,
+      "category": "photo",
+      "name": "청사포 다릿돌전망대",
+      "name_i18n": {
+        "ko": "청사포 다릿돌전망대",
+        "en": "Cheongsapo Daritdol Observatory",
+        "ja": "青沙浦タリッドル展望台",
+        "zh": "青沙浦踏石瞭望台"
+      },
+      "address": "부산광역시 해운대구 청사포로 167",
+      "stay_min": 60,
+      "entry_fee_krw": 0,
+      "reservation_required": false,
+      "lat": 35.1633,
+      "lng": 129.1954,
+      "start_time_offset_min": 290,
+      "tips_i18n": {
+        "ko": "바다 위로 뻗은 191m 전망대입니다. 입구에서 덧신을 신고, 비바람이 강한 날에는 문을 닫습니다.",
+        "en": "A 191 m observatory reaching out over the sea. You put on overshoes at the entrance, and it closes in bad weather.",
+        "ja": "海の上に伸びる191mの展望台です。入口で靴カバーを履きます。悪天候の日は閉まります。",
+        "zh": "伸向海面的191米瞭望台。入口处需穿鞋套，天气恶劣时关闭。"
+      },
+      "local_tag": "sea_view | glass_floor"
+    },
+    {
+      "order": 5,
+      "category": "nature",
+      "name": "달맞이길 문탠로드",
+      "name_i18n": {
+        "ko": "달맞이길 문탠로드",
+        "en": "Dalmaji-gil & Moontan Road",
+        "ja": "タルマジギル ムーンタンロード",
+        "zh": "迎月路 月光步道"
+      },
+      "address": "부산광역시 해운대구 달맞이길 190",
+      "stay_min": 90,
+      "entry_fee_krw": 0,
+      "reservation_required": false,
+      "lat": 35.1577,
+      "lng": 129.1825,
+      "start_time_offset_min": 370,
+      "tips_i18n": {
+        "ko": "소나무 숲 사이로 바다를 보며 걷는 약 2.2km 길로, 한 바퀴에 한 시간쯤 걸립니다.",
+        "en": "A walk of about 2.2 km through pine woods with sea views; the loop takes around an hour.",
+        "ja": "松林の間から海を眺めて歩く約2.2kmの道で、一周1時間ほどです。",
+        "zh": "穿行松林、眺望大海的步道，全长约2.2公里，走一圈约一小时。"
+      },
+      "local_tag": "pine_forest | sea_view"
+    },
+    {
+      "order": 6,
+      "category": "food",
+      "name": "",
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
+      "address": "부산광역시 해운대구 구남로",
+      "stay_min": 60,
+      "placeholder": "verified_dinner",
+      "lat": 35.1613,
+      "lng": 129.1609,
+      "start_time_offset_min": 490
+    }
+  ],
+  "transit_matrix": {}
+}

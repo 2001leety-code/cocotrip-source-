@@ -11,9 +11,20 @@
   },
   "intensity": "standard",
   "block_type": "city_day",
-  "duration_min": 420,
-  "best_for": ["Temple", "Culture", "Night", "Relaxation", "Solo", "Couple"],
-  "dietary_options": ["standard", "vegetarian", "vegan"],
+  "duration_min": 630,
+  "best_for": [
+    "Temple",
+    "Culture",
+    "Night",
+    "Relaxation",
+    "Solo",
+    "Couple"
+  ],
+  "dietary_options": [
+    "standard",
+    "vegetarian",
+    "vegan"
+  ],
   "stops": [
     {
       "order": 1,
@@ -44,14 +55,59 @@
       "order": 2,
       "category": "food",
       "name": "",
-      "name_i18n": { "ko": "", "en": "", "ja": "", "zh": "" },
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
       "address": "서귀포 점심",
       "stay_min": 60,
       "placeholder": "verified_lunch",
-      "start_time_offset_min": 85
+      "start_time_offset_min": 130
     },
     {
       "order": 3,
+      "category": "nature",
+      "name": "천지연폭포",
+      "name_i18n": {
+        "ko": "천지연폭포",
+        "en": "Cheonjiyeon Falls",
+        "ja": "天地淵瀑布",
+        "zh": "天地渊瀑布"
+      },
+      "address": "제주특별자치도 서귀포시 남성중로 2-15",
+      "stay_min": 90,
+      "entry_fee_krw": 2000,
+      "reservation_required": false,
+      "lat": 33.2469,
+      "lng": 126.5544,
+      "start_time_offset_min": 220,
+      "tips_i18n": {
+        "ko": "숲길을 따라 폭포까지 걷는 짧은 산책로입니다. 09:00~22:00(입장 21:20까지), 어른 2,000원입니다.",
+        "en": "A short forest path leads to the waterfall. 09:00-22:00 (last entry 21:20), 2,000 won for adults.",
+        "ja": "森の小道を歩いて滝まで行く短い散策路です。9:00〜22:00（入場は21:20まで）、大人2,000ウォン。",
+        "zh": "沿林间小路步行即可到达瀑布。09:00~22:00（21:20停止入场），成人2,000韩元。"
+      },
+      "local_tag": "waterfall | forest_walk"
+    },
+    {
+      "order": 4,
+      "category": "food",
+      "name": "",
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
+      "address": "제주 저녁",
+      "stay_min": 60,
+      "placeholder": "verified_dinner",
+      "start_time_offset_min": 490
+    },
+    {
+      "order": 5,
       "category": "culture",
       "name": "제주 연동 야경",
       "name_i18n": {
@@ -64,27 +120,86 @@
       "stay_min": 60,
       "entry_fee_krw": 0,
       "reservation_required": false,
-      "lat": 33.4992,
-      "lng": 126.5283,
-      "start_time_offset_min": 200,
+      "lat": 33.489,
+      "lng": 126.4925,
+      "start_time_offset_min": 570,
       "tips_i18n": {
-        "ko": "제주 최대 번화가. 젊음의 거리, 카페, 음식점 밀집. 제주 흑돼지 골목 인근.",
-        "en": "Jeju's main downtown. Cafes and restaurants. Near the famous black pork alley.",
-        "ja": "済州最大の繁華街。カフェや飲食店が密集。黒豚通り近く。",
-        "zh": "济州最大繁华街区。咖啡馆和餐厅云集。毗邻著名的黑猪肉街。"
+        "ko": "제주 시내에서 가장 번화한 거리. 저녁에 불빛이 켜진 거리를 가볍게 걷기 좋습니다.",
+        "en": "Jeju City's busiest downtown streets, good for an easy evening walk when the lights are on.",
+        "ja": "済州市でいちばんにぎやかな通り。明かりがともる夕方の軽い散歩に向いています。",
+        "zh": "济州市最热闹的街区，傍晚亮灯后适合轻松散步。"
       },
-      "local_tag": "bars | clubs | downtown"
-    },
-    {
-      "order": 4,
-      "category": "food",
-      "name": "",
-      "name_i18n": { "ko": "", "en": "", "ja": "", "zh": "" },
-      "address": "제주 저녁",
-      "stay_min": 60,
-      "placeholder": "verified_dinner",
-      "start_time_offset_min": 275
+      "local_tag": "night_lights | downtown"
     }
   ],
-  "transit_matrix": {}
+  "transit_matrix": {
+    "1->2": {
+      "from_order": 1,
+      "to_order": 2,
+      "mode": "mixed",
+      "duration_min": 12,
+      "distance_m": 1000,
+      "cost_krw": 1500,
+      "source": "mock",
+      "fetched_at": "2026-12-23",
+      "notes": "API call skipped, manual verification needed",
+      "base": {
+        "mode": "mixed",
+        "duration_min": 12,
+        "distance_m": 1000,
+        "cost_krw": 1500
+      }
+    },
+    "2->3": {
+      "from_order": 2,
+      "to_order": 3,
+      "mode": "mixed",
+      "duration_min": 12,
+      "distance_m": 1000,
+      "cost_krw": 1500,
+      "source": "mock",
+      "fetched_at": "2026-12-23",
+      "notes": "API call skipped, manual verification needed",
+      "base": {
+        "mode": "mixed",
+        "duration_min": 12,
+        "distance_m": 1000,
+        "cost_krw": 1500
+      }
+    },
+    "3->4": {
+      "from_order": 3,
+      "to_order": 4,
+      "mode": "mixed",
+      "duration_min": 12,
+      "distance_m": 1000,
+      "cost_krw": 1500,
+      "source": "mock",
+      "fetched_at": "2026-12-23",
+      "notes": "API call skipped, manual verification needed",
+      "base": {
+        "mode": "mixed",
+        "duration_min": 12,
+        "distance_m": 1000,
+        "cost_krw": 1500
+      }
+    },
+    "4->5": {
+      "from_order": 4,
+      "to_order": 5,
+      "mode": "mixed",
+      "duration_min": 12,
+      "distance_m": 1000,
+      "cost_krw": 1500,
+      "source": "mock",
+      "fetched_at": "2026-12-23",
+      "notes": "API call skipped, manual verification needed",
+      "base": {
+        "mode": "mixed",
+        "duration_min": 12,
+        "distance_m": 1000,
+        "cost_krw": 1500
+      }
+    }
+  }
 }

@@ -11,16 +11,27 @@
   },
   "intensity": "standard",
   "block_type": "city_day",
-  "duration_min": 480,
-  "best_for": ["Culture", "FreeMuseum", "History", "Family", "Rainy Day"],
-  "dietary_options": ["standard", "vegetarian", "vegan"],
+  "duration_min": 550,
+  "best_for": [
+    "Culture",
+    "FreeMuseum",
+    "History",
+    "Family",
+    "Rainy Day"
+  ],
+  "dietary_options": [
+    "standard",
+    "halal",
+    "vegetarian",
+    "vegan"
+  ],
   "stops": [
     {
       "order": 1,
       "category": "culture",
-      "name": "제주국립박물관",
+      "name": "국립제주박물관",
       "name_i18n": {
-        "ko": "제주국립박물관",
+        "ko": "국립제주박물관",
         "en": "Jeju National Museum",
         "ja": "済州国立博物館",
         "zh": "济州国立博物馆"
@@ -29,8 +40,8 @@
       "stay_min": 90,
       "entry_fee_krw": 0,
       "reservation_required": false,
-      "lat": 33.5078,
-      "lng": 126.5222,
+      "lat": 33.514,
+      "lng": 126.549,
       "start_time_offset_min": 0,
       "tips_i18n": {
         "ko": "탐라 문화 전문 박물관. 제주 선사시대부터 현대까지. 무료 오디오 가이드.",
@@ -38,17 +49,23 @@
         "ja": "耽羅文化専門の博物館。済州の先史時代から現代まで。無料音声ガイドあり。",
         "zh": "专注于耽罗文化的博物馆。从史前到现代全面展示济州历史。提供免费语音导览。"
       },
-      "local_tag": "jeju_history | tamna_culture"
+      "local_tag": "jeju_history | tamna_culture",
+      "open_until": "18:00"
     },
     {
       "order": 2,
       "category": "food",
       "name": "",
-      "name_i18n": { "ko": "", "en": "", "ja": "", "zh": "" },
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
       "address": "제주 점심",
       "stay_min": 60,
       "placeholder": "verified_lunch",
-      "start_time_offset_min": 100
+      "start_time_offset_min": 120
     },
     {
       "order": 3,
@@ -64,51 +81,61 @@
       "stay_min": 75,
       "entry_fee_krw": 2000,
       "reservation_required": false,
-      "lat": 33.5111,
-      "lng": 126.5331,
-      "start_time_offset_min": 175,
+      "lat": 33.506392,
+      "lng": 126.5313379,
+      "start_time_offset_min": 200,
       "tips_i18n": {
         "ko": "해양 표본과 민속 생활 자료 풍부. 제주 돌고래·고래상어 실물 표본 전시.",
         "en": "Rich marine specimens and folk life displays. Life-size dolphin and whale shark specimens.",
         "ja": "海洋標本と民俗生活資料が豊富。実物大のイルカとジンベイザメの標本を展示。",
         "zh": "丰富的海洋标本和民俗生活资料。展有真实大小的海豚和鲸鲨标本。"
       },
-      "local_tag": "jeju_nature | folk_life | marine_specimens"
+      "local_tag": "jeju_nature | folk_life | marine_specimens",
+      "open_until": "18:00"
     },
     {
       "order": 4,
       "category": "culture",
-      "name": "넥슨컴퓨터박물관",
+      "name": "넥슨뮤지엄",
       "name_i18n": {
-        "ko": "넥슨컴퓨터박물관",
-        "en": "Nexon Computer Museum",
-        "ja": "ネクソンコンピューターミュージアム",
-        "zh": "Nexon计算机博物馆"
+        "ko": "넥슨뮤지엄",
+        "en": "Nexon Museum",
+        "ja": "ネクソンミュージアム",
+        "zh": "Nexon博物馆"
       },
       "address": "제주특별자치도 제주시 1100로 3198-8",
       "stay_min": 75,
-      "entry_fee_krw": 9000,
+      "entry_fee_krw": 14000,
       "reservation_required": false,
-      "lat": 33.4903,
-      "lng": 126.4861,
-      "start_time_offset_min": 265,
+      "lat": 33.4721,
+      "lng": 126.4858,
+      "start_time_offset_min": 300,
       "tips_i18n": {
-        "ko": "레트로 컴퓨터 500여 대 전시. 어른들의 추억 여행, 아이들 신세계. 체험형 전시.",
-        "en": "Over 500 retro computers on display. Nostalgia for adults, wonder for kids. Interactive exhibits.",
-        "ja": "レトロコンピューター500台以上を展示。大人の懐かし旅、子どもには新世界。体験型展示。",
-        "zh": "展出500余台复古电脑。唤起成人回忆，带给孩子全新体验。互动式展览。"
+        "ko": "옛 PC 게임을 직접 해 볼 수 있는 게임 박물관입니다. 월요일은 쉽니다. 매표는 17:30까지.",
+        "en": "A hands-on museum of video games and classic PC titles. Closed on Mondays. Tickets are sold until 17:30.",
+        "ja": "懐かしいPCゲームなどを体験できるゲームの博物館です。月曜休館。チケット販売は17:30まで。",
+        "zh": "可以亲手体验经典电脑游戏的游戏博物馆。周一闭馆，售票至17:30。"
       },
-      "local_tag": "gaming_history | retro_computers | interactive"
+      "local_tag": "gaming_history | retro_computers | interactive",
+      "closed_weekdays": [
+        1
+      ],
+      "open_until": "18:00"
     },
     {
       "order": 5,
       "category": "food",
       "name": "",
-      "name_i18n": { "ko": "", "en": "", "ja": "", "zh": "" },
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
       "address": "제주 저녁",
       "stay_min": 60,
       "placeholder": "verified_dinner",
-      "start_time_offset_min": 355
+      "start_time_offset_min": 490
     }
   ],
   "transit_matrix": {}

@@ -2,51 +2,78 @@
   "id": "SEOUL_DAY_YONGSAN_STANDARD",
   "city": "seoul",
   "zone": "Yongsan",
-  "theme": "K-pop + 외국인 거리",
+  "theme": "한남동 미술관 + 이태원 국제 거리",
   "theme_i18n": {
-    "ko": "K-pop + 외국인 거리",
-    "en": "K-pop + International District",
-    "ja": "K-pop + 国際的な街",
-    "zh": "K-pop + 国际街区"
+    "ko": "한남동 미술관 + 이태원 국제 거리",
+    "en": "Hannam art museum + Itaewon international district",
+    "ja": "漢南洞の美術館 + 梨泰院の国際的な街",
+    "zh": "汉南洞美术馆 + 梨泰院国际街区"
   },
   "intensity": "standard",
-  "duration_min": 450,
+  "duration_min": 550,
   "stops": [
     {
       "order": 1,
       "category": "culture",
-      "name": "HYBE Insight",
+      "name": "서울중앙성원",
       "name_i18n": {
-        "ko": "HYBE Insight",
-        "en": "HYBE Insight",
-        "ja": "HYBE Insight",
-        "zh": "HYBE Insight"
+        "ko": "서울중앙성원 (이슬람 사원)",
+        "en": "Seoul Central Mosque",
+        "ja": "ソウル中央モスク",
+        "zh": "首尔中央清真寺"
       },
-      "address": "서울특별시 용산구 한강대로 42 HYBE",
-      "stay_min": 90,
-      "entry_fee_krw": 22000,
+      "address": "서울특별시 용산구 우사단로10길 39",
+      "stay_min": 60,
+      "entry_fee_krw": 0,
       "entry_fee": {
-        "adult": 22000,
-        "child": 16000,
-        "senior": 22000,
+        "adult": 0,
+        "child": 0,
+        "senior": 0,
         "toddler": 0,
         "free_with": [],
-        "reservation_required_for_group": true,
-        "notes": "사전 예약 필수. 만 7세 이상 입장."
+        "notes": "무료. 예배 시간 외 관람 가능. 노출 없는 복장 권장."
       },
-      "reservation_required": true,
+      "reservation_required": false,
       "tips_i18n": {
-        "ko": "HYBE 본사 전시관 — BTS / 세븐틴 / 르세라핌. 사전 예약 필수.",
-        "en": "HYBE HQ exhibition — BTS / SEVENTEEN / LE SSERAFIM. Advance booking required.",
-        "ja": "HYBE 本社展示館 — BTS / SEVENTEEN / LE SSERAFIM。事前予約必須。",
-        "zh": "HYBE 总部展览馆 — BTS / SEVENTEEN / LE SSERAFIM。需提前预约。"
+        "ko": "1976년에 문을 연 한국의 첫 이슬람 사원. 이태원 모스크 거리 산책 추천.",
+        "en": "Korea's first mosque, opened in 1976. Walk through Itaewon mosque street.",
+        "ja": "1976年に開かれた韓国初のモスク。梨泰院モスク通り散策推奨。",
+        "zh": "1976年开放的韩国第一座清真寺。推荐梨泰院清真寺街散步。"
       },
-      "lat": 37.5245526,
-      "lng": 126.96419,
+      "lat": 37.5334158,
+      "lng": 126.9975304,
       "start_time_offset_min": 0
     },
     {
       "order": 2,
+      "category": "culture",
+      "name": "리움미술관",
+      "name_i18n": {
+        "ko": "리움미술관",
+        "en": "Leeum Museum of Art",
+        "ja": "リウム美術館",
+        "zh": "Leeum美术馆"
+      },
+      "address": "서울특별시 용산구 이태원로55길 60-16",
+      "stay_min": 90,
+      "entry_fee_krw": 0,
+      "reservation_required": false,
+      "tips_i18n": {
+        "ko": "한국 고미술과 현대미술을 함께 볼 수 있는 미술관입니다. 월요일은 쉽니다. 전시에 따라 입장료가 다르니 가기 전에 확인하세요.",
+        "en": "A museum showing both traditional Korean art and contemporary art. Closed on Mondays. Admission depends on the exhibition, so check before you go.",
+        "ja": "韓国の古美術と現代美術をどちらも楽しめる美術館です。月曜休館。入場料は展示によって異なるので、行く前にご確認ください。",
+        "zh": "可同时欣赏韩国古代美术与现代美术的美术馆。周一闭馆。门票因展览而异，请出发前确认。"
+      },
+      "lat": 37.5383,
+      "lng": 126.9994,
+      "start_time_offset_min": 75,
+      "closed_weekdays": [
+        1
+      ],
+      "open_until": "18:00"
+    },
+    {
+      "order": 3,
       "category": "food",
       "name": "",
       "name_i18n": {
@@ -72,38 +99,6 @@
       },
       "lat": 37.532523,
       "lng": 126.995038,
-      "start_time_offset_min": 105
-    },
-    {
-      "order": 3,
-      "category": "culture",
-      "name": "서울중앙성원",
-      "name_i18n": {
-        "ko": "서울중앙성원 (이슬람 사원)",
-        "en": "Seoul Central Mosque",
-        "ja": "ソウル中央モスク",
-        "zh": "首尔中央清真寺"
-      },
-      "address": "서울특별시 용산구 우사단로10길 39",
-      "stay_min": 60,
-      "entry_fee_krw": 0,
-      "entry_fee": {
-        "adult": 0,
-        "child": 0,
-        "senior": 0,
-        "toddler": 0,
-        "free_with": [],
-        "notes": "무료. 예배 시간 외 관람 가능. 노출 없는 복장 권장."
-      },
-      "reservation_required": false,
-      "tips_i18n": {
-        "ko": "한국 유일 모스크. 이태원 모스크 거리 산책 추천.",
-        "en": "Korea's only mosque. Walk through Itaewon mosque street.",
-        "ja": "韓国唯一のモスク。梨泰院モスク通り散策推奨。",
-        "zh": "韩国唯一清真寺。推荐梨泰院清真寺街散步。"
-      },
-      "lat": 37.5334158,
-      "lng": 126.9975304,
       "start_time_offset_min": 180
     },
     {
@@ -130,10 +125,39 @@
       },
       "lat": 37.53455,
       "lng": 127.0005,
-      "start_time_offset_min": 255
+      "start_time_offset_min": 265
     },
     {
       "order": 5,
+      "category": "culture",
+      "name": "용산공원 장교숙소 5단지",
+      "name_i18n": {
+        "ko": "용산공원 장교숙소 5단지",
+        "en": "Yongsan Park Officers’ Quarters Complex 5",
+        "ja": "龍山公園 将校宿舎5団地",
+        "zh": "龙山公园 军官宿舍5团地"
+      },
+      "address": "서울특별시 용산구 서빙고동 235-5",
+      "stay_min": 90,
+      "entry_fee_krw": 0,
+      "reservation_required": false,
+      "lat": 37.5213,
+      "lng": 126.9889,
+      "start_time_offset_min": 340,
+      "tips_i18n": {
+        "ko": "미군 장교 가족이 살던 붉은 벽돌 집들을 공원으로 연 곳입니다. 09:00~18:00(입장 17:30까지)이고 월요일은 쉽니다.",
+        "en": "Red-brick homes once used by US Army officers’ families, now open as a park. 09:00-18:00 (last entry 17:30), closed on Mondays.",
+        "ja": "米軍将校の家族が暮らした赤れんがの家々を公園として公開しています。9:00〜18:00（入場は17:30まで）、月曜休み。",
+        "zh": "曾是美军军官家属居住的红砖住宅，现作为公园开放。09:00~18:00（17:30停止入场），周一闭园。"
+      },
+      "local_tag": "red_brick_village | park",
+      "closed_weekdays": [
+        1
+      ],
+      "open_until": "18:00"
+    },
+    {
+      "order": 6,
       "category": "food",
       "name": "",
       "name_i18n": {
@@ -143,7 +167,7 @@
         "zh": ""
       },
       "address": "서울특별시 용산구 이태원로",
-      "stay_min": 120,
+      "stay_min": 60,
       "entry_fee_krw": 0,
       "reservation_required": false,
       "placeholder": "verified_dinner",
@@ -152,14 +176,14 @@
         "vegan"
       ],
       "tips_i18n": {
-        "ko": "이태원 펍 / 외국 음식 / 한식 모두 선택지. halal / vegan 추천.",
-        "en": "Itaewon pubs / international cuisine / Korean. Halal / vegan recommended.",
-        "ja": "梨泰院パブ / 各国料理 / 韓食 全部選べる。ハラル / ヴィーガン推奨。",
-        "zh": "梨泰院酒吧 / 异国料理 / 韩食 都有。推荐清真 / 素食。"
+        "ko": "이태원 저녁. 할랄과 비건 식당을 찾기 쉬운 동네입니다.",
+        "en": "Dinner in Itaewon, an area where halal and vegan places are easy to find.",
+        "ja": "梨泰院での夕食。ハラールやヴィーガンの店を見つけやすい街です。",
+        "zh": "在梨泰院用晚餐，这一带容易找到清真和纯素餐厅。"
       },
       "lat": 37.5354891,
       "lng": 126.9902791,
-      "start_time_offset_min": 330,
+      "start_time_offset_min": 490,
       "_geocode_source": "google_places"
     }
   ],
@@ -167,34 +191,34 @@
     "1->2": {
       "from_order": 1,
       "to_order": 2,
+      "mode": "mixed",
+      "duration_min": 10,
+      "distance_m": 737,
       "cost_krw": 1500,
-      "duration_min": 24,
-      "fetched_at": "2026-05-27",
+      "source": "mock",
+      "fetched_at": "2026-12-23",
+      "notes": "API call skipped, manual verification needed",
       "base": {
         "mode": "mixed",
-        "duration_min": 24,
-        "distance_m": 5190,
+        "duration_min": 10,
+        "distance_m": 737,
         "cost_krw": 1500
-      },
-      "distance_m": 5190,
-      "source": "odsay_api",
-      "naver_route_url": "https://map.naver.com/p/directions/126.96419,37.5245526,HYBE%20Insight,,/126.995038,37.532523,%EC%84%9C%EC%9A%B8%ED%8A%B9%EB%B3%84%EC%8B%9C%20%EC%9A%A9%EC%82%B0%EA%B5%AC%20%EC%9D%B4%ED%83%9C%EC%9B%90%EB%8F%99,,/-/transit",
-      "mode": "mixed"
+      }
     },
     "2->3": {
       "from_order": 2,
       "to_order": 3,
       "mode": "mixed",
-      "duration_min": 15,
-      "distance_m": 1000,
+      "duration_min": 11,
+      "distance_m": 973,
       "cost_krw": 1500,
       "source": "mock",
-      "fetched_at": "2026-05-21",
+      "fetched_at": "2026-12-23",
       "notes": "API call skipped, manual verification needed",
       "base": {
         "mode": "mixed",
-        "duration_min": 15,
-        "distance_m": 1000,
+        "duration_min": 11,
+        "distance_m": 973,
         "cost_krw": 1500
       }
     },
@@ -202,39 +226,56 @@
       "from_order": 3,
       "to_order": 4,
       "mode": "mixed",
-      "duration_min": 15,
-      "distance_m": 1000,
+      "duration_min": 10,
+      "distance_m": 691,
       "cost_krw": 1500,
       "source": "mock",
-      "fetched_at": "2026-05-21",
+      "fetched_at": "2026-12-23",
       "notes": "API call skipped, manual verification needed",
       "base": {
         "mode": "mixed",
-        "duration_min": 15,
-        "distance_m": 1000,
+        "duration_min": 10,
+        "distance_m": 691,
         "cost_krw": 1500
       }
     },
     "4->5": {
-      "fetched_at": "2026-05-28",
-      "duration_min": 14,
-      "cost_krw": 1500,
-      "to_order": 5,
       "from_order": 4,
-      "mode": "bus",
-      "naver_route_url": "https://map.naver.com/p/directions/127.0005,37.53455,%EC%84%9C%EC%9A%B8%ED%8A%B9%EB%B3%84%EC%8B%9C%20%EC%9A%A9%EC%82%B0%EA%B5%AC%20%ED%95%9C%EB%82%A8%EB%8F%99,,/126.9902791,37.5354891,%EC%84%9C%EC%9A%B8%ED%8A%B9%EB%B3%84%EC%8B%9C%20%EC%9A%A9%EC%82%B0%EA%B5%AC%20%EC%9D%B4%ED%83%9C%EC%9B%90%EB%A1%9C,,/-/transit",
-      "source": "odsay_api",
-      "distance_m": 1370,
+      "to_order": 5,
+      "mode": "mixed",
+      "duration_min": 17,
+      "distance_m": 2331,
+      "cost_krw": 1500,
+      "source": "mock",
+      "fetched_at": "2026-12-23",
+      "notes": "API call skipped, manual verification needed",
       "base": {
-        "duration_min": 14,
-        "mode": "bus",
-        "cost_krw": 1500,
-        "distance_m": 1370
+        "mode": "mixed",
+        "duration_min": 17,
+        "distance_m": 2331,
+        "cost_krw": 1500
+      }
+    },
+    "5->6": {
+      "from_order": 5,
+      "to_order": 6,
+      "mode": "mixed",
+      "duration_min": 16,
+      "distance_m": 2057,
+      "cost_krw": 1500,
+      "source": "mock",
+      "fetched_at": "2026-12-23",
+      "notes": "API call skipped, manual verification needed",
+      "base": {
+        "mode": "mixed",
+        "duration_min": 16,
+        "distance_m": 2057,
+        "cost_krw": 1500
       }
     }
   },
   "best_for": [
-    "k_pop_fan",
+    "art",
     "foreigner_friendly",
     "foodie"
   ],
@@ -251,5 +292,5 @@
   "verified_by": "operator",
   "last_review_date": "2026-05-21",
   "block_type": "city_day",
-  "notes": "Yongsan/Itaewon — halal/vegan 풍부. HYBE 인접. ODsay/Naver API key 없을 시 mock transit, 운영자 재실행 의무. | NCP_CLIENT_ID/SECRET not set — lat/lng will be 0 placeholders. Re-run in prod env. | ODSAY_API_KEY not set — transit_matrix entries will use mock data. Re-run in prod env."
+  "notes": "2026-12-23: 문을 닫은 HYBE INSIGHT 를 리움미술관으로 바꿈. 이태원·한남 — 할랄·비건 식당이 많은 동네. Yongsan/Itaewon — halal/vegan 풍부. ODsay/Naver API key 없을 시 mock transit, 운영자 재실행 의무. | NCP_CLIENT_ID/SECRET not set — lat/lng will be 0 placeholders. Re-run in prod env. | ODSAY_API_KEY not set — transit_matrix entries will use mock data. Re-run in prod env."
 }

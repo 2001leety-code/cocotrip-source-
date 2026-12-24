@@ -12,7 +12,7 @@
  *   - isRowCityConsistent (주소가 city 필드와 모순되는 행 제외)
  *   - 위반 stop 좌표가 있으면 반경 MAX_KM 내 (동선 보존), 없으면 도시 전체에서 최고 평점
  *   - 플랜에 이미 등장한 식당 제외 (중복 방지)
- *   ⚠️ 영업시간: DB 에 영업시간 데이터가 없어 검사 불가 — 정직하게 한계 명시.
+ *   ⚠️ 영업시간: 식당 행에 쉬는 날·식사 시간이 적힌 곳만 확인한다(food-row-hours). 나머지는 모른다 — 정직하게 한계 명시.
  *     (후보의 tip 에 시간 확언을 넣지 않는다)
  *
  * 절대 규칙 (CLAUDE.md J):
@@ -25,6 +25,8 @@ import { applyFoodRowToStop } from './revisitPolicy.js';
 import { resolveCityCode } from '../_food_helper.js';
 import { isRowCityConsistent } from '../_shared/food-row-provenance.js';
 import { resolveUiCityKey } from '../_shared/cityResolver.js';
+import { foodRowOpenAt } from '../_shared/food-row-hours.js';
+import { hhmmToMin } from './constants.js';
 
 const MAX_KM = 8; // 위반 stop 좌표 기준 교체 후보 최대 거리 (동선 보존)
 
@@ -121,7 +123,7 @@ export function replaceViolatingFoodStops(itinerary, issues, foodIndex, dietaryA
     const diets = safety.length > 0 ? safety : [String(v.diet || '').toLowerCase()];
     const hasCoord = Number.isFinite(target.lat) && Number.isFinite(target.lng);
     // 공통 자격: 요청 식이 전부(신뢰 등급 포함 — unverified 절대 금지) + 주소-도시 정합 + 그 날 도시.
-    const eligible = foodIndex.filter((r) => {
+    const eligibleAll = foodIndex.filter((r) => {
       if (!r || typeof r !== 'object') return false;
       if (!diets.every((d) => dietaryEvidenceFor(r, d))) return false;
       if (!isDietaryTrusted(r)) return false; // unverified 절대 금지
@@ -131,6 +133,11 @@ export function replaceViolatingFoodStops(itinerary, issues, foodIndex, dietaryA
       if (dayCity) return String(r.city || '').toLowerCase() === dayCity;
       return r.city === fallbackCity;
     });
+    // 그날 그 시각에 여는 집이 있으면 그 안에서만 고른다. 하나도 없을 때만 쉬는 집을 쓰고 안내에 분명히 적는다.
+    const when = { date: targetDay?.date, minute: hhmmToMin(target.start_time) };
+    const openNow = eligibleAll.filter((r) => foodRowOpenAt(r, when));
+    const todayTaken = new Set((targetDay?.stops || []).filter((s) => s !== target).flatMap((s) => stopIdentityKeys(s)));
+    const eligible = openNow.some((r) => !rowIdentityKeys(r).some((k) => todayTaken.has(k))) ? openNow : eligibleAll;
     const unused = eligible.filter((r) => !rowIdentityKeys(r).some((k) => usedNames.has(k)));
     const todayNames = new Set((targetDay?.stops || []).filter((s) => s !== target).flatMap((s) => stopIdentityKeys(s)));
     const byRating = (a, b) => (b.rating || 0) - (a.rating || 0) || (b.reviewCount || 0) - (a.reviewCount || 0);
@@ -146,7 +153,7 @@ export function replaceViolatingFoodStops(itinerary, issues, foodIndex, dietaryA
     let stage = 'near-8km';
     let pick = near[0];
     if (!pick) { stage = 'city-unused'; pick = unused.slice().sort(byNearest)[0]; }
-    if (!pick) { stage = 'revisit-other-day'; pick = eligible.filter((r) => !rowIdentityKeys(r).some((k) => todayNames.has(k))).sort(byNearest)[0]; }
+    if (!pick) { stage = 'revisit-other-day'; pick = eligible.filter((r) => !rowIdentityKeys(r).some((k) => todayTaken.has(k))).sort(byNearest)[0]; }
 
     if (!pick) {
       result.failed++;
@@ -158,7 +165,7 @@ export function replaceViolatingFoodStops(itinerary, issues, foodIndex, dietaryA
     // stop 교체 — 검증된 DB 값으로 (스키마: name=한국어, display_name=표시). 2026-10-24: 정규화기와 같은 공용 헬퍼 —
     //   행 값으로 덮고 옛 식당 종속 필드(메뉴·예약·지도 링크 등)는 지운다. 증거 = 요청 식이 전부(행에서만).
     //   tip: 시간·메뉴 확언 없이 **등급을 숨기지 않는** 문구(dietary-trust SSOT — "친화" 를 "인증" 으로 읽히게 하지 않음).
-    applyFoodRowToStop(target, pick, { diets, language });
+    applyFoodRowToStop(target, pick, { diets, language, when });
     if (stage === 'revisit-other-day') target.revisit = true; else delete target.revisit;
     target._replaced_for_dietary = v.diet; // 감사 추적
 

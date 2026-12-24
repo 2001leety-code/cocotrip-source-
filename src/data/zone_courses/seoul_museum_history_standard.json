@@ -11,9 +11,20 @@
   },
   "intensity": "standard",
   "block_type": "city_day",
-  "duration_min": 510,
-  "best_for": ["History", "Culture", "FreeMuseum", "Family", "Solo"],
-  "dietary_options": ["standard", "halal", "vegetarian", "vegan"],
+  "duration_min": 550,
+  "best_for": [
+    "History",
+    "Culture",
+    "FreeMuseum",
+    "Family",
+    "Solo"
+  ],
+  "dietary_options": [
+    "standard",
+    "halal",
+    "vegetarian",
+    "vegan"
+  ],
   "stops": [
     {
       "order": 1,
@@ -39,13 +50,19 @@
         "ja": "英語オーディオガイド無料貸出あり。1Fの常設展示からスタート推奨。",
         "zh": "可免费租借英文语音导览。建议从1楼常设展开始参观。"
       },
-      "local_tag": "foreigner_popular | world_class_collection"
+      "local_tag": "foreigner_popular | world_class_collection",
+      "open_until": "18:00"
     },
     {
       "order": 2,
       "category": "food",
       "name": "",
-      "name_i18n": { "ko": "", "en": "", "ja": "", "zh": "" },
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
       "address": "용산구 점심",
       "stay_min": 60,
       "placeholder": "verified_lunch",
@@ -74,43 +91,119 @@
         "ja": "屋外には戦車や戦闘機も展示。戦争史パネルは英語併記。",
         "zh": "室外展有坦克和战斗机。战争史展板附英文说明。"
       },
-      "local_tag": "history | outdoor_exhibits | korean_war"
+      "local_tag": "history | outdoor_exhibits | korean_war",
+      "open_until": "18:00"
     },
     {
       "order": 4,
-      "category": "culture",
-      "name": "국립한글박물관",
+      "category": "nature",
+      "name": "용산가족공원",
       "name_i18n": {
-        "ko": "국립한글박물관",
-        "en": "National Hangeul Museum",
-        "ja": "国立ハングル博物館",
-        "zh": "国立韩文博物馆"
+        "ko": "용산가족공원",
+        "en": "Yongsan Family Park",
+        "ja": "龍山家族公園",
+        "zh": "龙山家庭公园"
       },
-      "address": "서울특별시 용산구 서빙고로 139",
+      "address": "서울특별시 용산구 서빙고로 185",
       "stay_min": 60,
       "entry_fee_krw": 0,
       "reservation_required": false,
-      "lat": 37.524,
-      "lng": 126.9821,
+      "lat": 37.5222,
+      "lng": 126.9834,
       "start_time_offset_min": 300,
       "tips_i18n": {
-        "ko": "국립중앙박물관 바로 옆. 한국어의 창제 원리 체험 가능.",
-        "en": "Right next to National Museum. Interactive exhibits on Hangul creation.",
-        "ja": "国立中央博物館のすぐ隣。ハングル創制の原理が体験できます。",
-        "zh": "紧邻国立中央博物馆。可互动体验韩文创制原理。"
+        "ko": "국립중앙박물관 옆의 넓은 잔디 공원입니다. 연못과 산책로가 있어 박물관을 본 뒤 쉬어 가기 좋습니다.",
+        "en": "A wide lawn park next to the National Museum, with a pond and walking paths. A good place to rest after the museums.",
+        "ja": "国立中央博物館の隣にある広い芝生の公園です。池と散策路があり、博物館のあとのひと休みに向いています。",
+        "zh": "位于国立中央博物馆旁的宽阔草坪公园，有池塘和步道，适合参观博物馆后休息。"
       },
-      "local_tag": "korean_language | korean_writing_history"
+      "local_tag": "park | walk"
     },
     {
       "order": 5,
       "category": "food",
       "name": "",
-      "name_i18n": { "ko": "", "en": "", "ja": "", "zh": "" },
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
       "address": "용산구 저녁",
       "stay_min": 60,
       "placeholder": "verified_dinner",
-      "start_time_offset_min": 375
+      "start_time_offset_min": 490
     }
   ],
-  "transit_matrix": {}
+  "transit_matrix": {
+    "1->2": {
+      "from_order": 1,
+      "to_order": 2,
+      "mode": "mixed",
+      "duration_min": 12,
+      "distance_m": 1000,
+      "cost_krw": 1500,
+      "source": "mock",
+      "fetched_at": "2026-12-23",
+      "notes": "API call skipped, manual verification needed",
+      "base": {
+        "mode": "mixed",
+        "duration_min": 12,
+        "distance_m": 1000,
+        "cost_krw": 1500
+      }
+    },
+    "2->3": {
+      "from_order": 2,
+      "to_order": 3,
+      "mode": "mixed",
+      "duration_min": 12,
+      "distance_m": 1000,
+      "cost_krw": 1500,
+      "source": "mock",
+      "fetched_at": "2026-12-23",
+      "notes": "API call skipped, manual verification needed",
+      "base": {
+        "mode": "mixed",
+        "duration_min": 12,
+        "distance_m": 1000,
+        "cost_krw": 1500
+      }
+    },
+    "3->4": {
+      "from_order": 3,
+      "to_order": 4,
+      "mode": "mixed",
+      "duration_min": 16,
+      "distance_m": 2178,
+      "cost_krw": 1500,
+      "source": "mock",
+      "fetched_at": "2026-12-23",
+      "notes": "API call skipped, manual verification needed",
+      "base": {
+        "mode": "mixed",
+        "duration_min": 16,
+        "distance_m": 2178,
+        "cost_krw": 1500
+      }
+    },
+    "4->5": {
+      "from_order": 4,
+      "to_order": 5,
+      "mode": "mixed",
+      "duration_min": 12,
+      "distance_m": 1000,
+      "cost_krw": 1500,
+      "source": "mock",
+      "fetched_at": "2026-12-23",
+      "notes": "API call skipped, manual verification needed",
+      "base": {
+        "mode": "mixed",
+        "duration_min": 12,
+        "distance_m": 1000,
+        "cost_krw": 1500
+      }
+    }
+  },
+  "notes": "2026-12-23: 화재로 2028년 10월까지 닫은 국립한글박물관을 용산가족공원으로 바꿈."
 }

@@ -1,0 +1,170 @@
+{
+  "id": "BUSAN_DAY_NAMPO_HILLVIEW_STANDARD",
+  "city": "busan",
+  "zone": "Nampo & Gamcheon Hillside",
+  "theme": "남포동 언덕과 감천 골목",
+  "theme_i18n": {
+    "ko": "남포동 언덕과 감천 골목",
+    "en": "Nampo hillside and Gamcheon alleys",
+    "ja": "南浦洞の丘と甘川の路地",
+    "zh": "南浦洞山丘与甘川小巷"
+  },
+  "intensity": "standard",
+  "block_type": "city_day",
+  "duration_min": 540,
+  "best_for": [
+    "Culture",
+    "Photo",
+    "History",
+    "FirstTime"
+  ],
+  "unsuitable_for": [],
+  "dietary_options": [
+    "standard",
+    "halal"
+  ],
+  "passport_required": false,
+  "requires_advance_booking": false,
+  "source": "cocotrip_curated",
+  "verified_by": "operator_pending",
+  "verified_at": "2026-12-23",
+  "last_review_date": "2026-12-23",
+  "notes": "식당 칸은 식이 근거가 있는 식당만 들어간다. 영업일과 시간은 방문 전에 전화로 확인. 출처: visitbusan.net(uc_seq 550, 365, 833). 할랄 후보: 루마라사, 뉴리틀인디아(모두 인증 아님).",
+  "stops": [
+    {
+      "order": 1,
+      "category": "culture",
+      "name": "용두산공원",
+      "name_i18n": {
+        "ko": "용두산공원",
+        "en": "Yongdusan Park",
+        "ja": "龍頭山公園",
+        "zh": "龙头山公园"
+      },
+      "address": "부산광역시 중구 용두산길 37-55",
+      "stay_min": 80,
+      "entry_fee_krw": 0,
+      "reservation_required": false,
+      "lat": 35.1004,
+      "lng": 129.0327,
+      "start_time_offset_min": 0,
+      "tips_i18n": {
+        "ko": "부산항이 내려다보이는 언덕 공원입니다. 공원은 무료이고, 부산타워 전망대는 어른 12,000원이며 10시에 엽니다.",
+        "en": "A hilltop park overlooking Busan Port. The park is free; the Busan Tower observatory costs 12,000 won for adults and opens at 10:00.",
+        "ja": "釜山港を見下ろす丘の公園です。公園は無料、釜山タワー展望台は大人12,000ウォンで10時に開きます。",
+        "zh": "俯瞰釜山港的山丘公园。公园免费，釜山塔观景台成人12,000韩元，10点开门。"
+      },
+      "local_tag": "hilltop_park | port_view"
+    },
+    {
+      "order": 2,
+      "category": "culture",
+      "name": "보수동 책방골목",
+      "name_i18n": {
+        "ko": "보수동 책방골목",
+        "en": "Bosu-dong Book Street",
+        "ja": "宝水洞 本屋通り",
+        "zh": "宝水洞书店街"
+      },
+      "address": "부산광역시 중구 대청로 67-1",
+      "stay_min": 70,
+      "entry_fee_krw": 0,
+      "reservation_required": false,
+      "lat": 35.1034,
+      "lng": 129.0269,
+      "start_time_offset_min": 95,
+      "tips_i18n": {
+        "ko": "작은 헌책방들이 모인 골목입니다. 책방마다 여는 시간과 쉬는 날이 다릅니다.",
+        "en": "A lane of small secondhand bookshops. Opening hours and days off differ from shop to shop.",
+        "ja": "小さな古本屋が集まる路地です。営業時間と休みは店ごとに異なります。",
+        "zh": "小型旧书店聚集的小巷。各书店营业时间和休息日不同。"
+      },
+      "local_tag": "book_alley | walk"
+    },
+    {
+      "order": 3,
+      "category": "food",
+      "name": "",
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
+      "address": "부산광역시 중구 남포길",
+      "stay_min": 60,
+      "placeholder": "verified_lunch",
+      "lat": 35.0981,
+      "lng": 129.033,
+      "start_time_offset_min": 185
+    },
+    {
+      "order": 4,
+      "category": "culture",
+      "name": "감천문화마을",
+      "name_i18n": {
+        "ko": "감천문화마을",
+        "en": "Gamcheon Culture Village",
+        "ja": "甘川文化村",
+        "zh": "甘川文化村"
+      },
+      "address": "부산광역시 사하구 감내2로 203",
+      "stay_min": 95,
+      "entry_fee_krw": 0,
+      "reservation_required": false,
+      "lat": 35.0975,
+      "lng": 129.0106,
+      "start_time_offset_min": 275,
+      "tips_i18n": {
+        "ko": "산비탈에 알록달록한 집이 층층이 선 마을입니다. 주민이 사는 곳이니 조용히 걷고, 드론은 띄우지 마세요.",
+        "en": "Colorful houses stacked up a hillside. People live here, so please keep quiet and do not fly drones.",
+        "ja": "山の斜面にカラフルな家が段々に並ぶ村です。住民が暮らしているので静かに歩き、ドローンは飛ばさないでください。",
+        "zh": "色彩缤纷的房屋层层叠叠建在山坡上。这里有居民居住，请保持安静，不要放飞无人机。"
+      },
+      "local_tag": "hillside_village | photo_spot"
+    },
+    {
+      "order": 5,
+      "category": "nature",
+      "name": "송도구름산책로",
+      "name_i18n": {
+        "ko": "송도구름산책로",
+        "en": "Songdo Cloud Walk",
+        "ja": "松島雲の散歩道",
+        "zh": "松岛云步道"
+      },
+      "address": "부산광역시 서구 암남동 129-4",
+      "stay_min": 80,
+      "entry_fee_krw": 0,
+      "reservation_required": false,
+      "lat": 35.0754,
+      "lng": 129.0225,
+      "start_time_offset_min": 390,
+      "tips_i18n": {
+        "ko": "송도해수욕장 앞바다 위를 걷는 365m 무료 산책로입니다. 파도와 바람이 강한 날에는 닫습니다.",
+        "en": "A free 365 m walkway over the sea off Songdo Beach. It closes when wind and waves are strong.",
+        "ja": "松島海水浴場の沖を歩く365mの無料の散歩道です。波や風が強い日は閉まります。",
+        "zh": "建在松岛海水浴场海面上的365米免费步道。风浪大时关闭。"
+      },
+      "local_tag": "sea_walkway | free"
+    },
+    {
+      "order": 6,
+      "category": "food",
+      "name": "",
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
+      "address": "부산광역시 중구 남포길",
+      "stay_min": 60,
+      "placeholder": "verified_dinner",
+      "lat": 35.0981,
+      "lng": 129.033,
+      "start_time_offset_min": 490
+    }
+  ],
+  "transit_matrix": {}
+}

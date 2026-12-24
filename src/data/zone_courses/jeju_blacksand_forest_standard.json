@@ -1,0 +1,145 @@
+{
+  "id": "JEJU_DAY_BLACKSAND_FOREST_STANDARD",
+  "city": "jeju",
+  "zone": "Samyang, Hamdeok & Halla Arboretum",
+  "theme": "검은 모래와 에메랄드 바다, 숲길",
+  "theme_i18n": {
+    "ko": "검은 모래와 에메랄드 바다, 숲길",
+    "en": "Black sand, emerald sea and a forest trail",
+    "ja": "黒い砂とエメラルドの海、森の道",
+    "zh": "黑沙、翡翠色大海与林间小路"
+  },
+  "intensity": "standard",
+  "block_type": "city_day",
+  "duration_min": 550,
+  "best_for": [
+    "Nature",
+    "Photo",
+    "Family",
+    "Couple"
+  ],
+  "unsuitable_for": [],
+  "dietary_options": [
+    "standard",
+    "halal"
+  ],
+  "passport_required": false,
+  "requires_advance_booking": false,
+  "source": "cocotrip_curated",
+  "verified_by": "operator_pending",
+  "verified_at": "2026-12-23",
+  "last_review_date": "2026-12-23",
+  "notes": "식당 칸은 식이 근거가 있는 식당만 들어간다. 영업일과 시간은 방문 전에 전화로 확인. 점심은 제주 시내로 돌아와서 먹는다(함덕 근처에서는 할랄 근거가 있는 식당을 찾지 못함). 출처: visitjeju.net(CONT_500301, 500693, 500689). 할랄 후보: 아살람 레스토랑(수 휴무), 마운트 에베레스트, 바그다드(월 휴무).",
+  "stops": [
+    {
+      "order": 1,
+      "category": "nature",
+      "name": "삼양해수욕장",
+      "name_i18n": {
+        "ko": "삼양해수욕장",
+        "en": "Samyang Black Sand Beach",
+        "ja": "三陽海水浴場（黒砂）",
+        "zh": "三阳黑沙海水浴场"
+      },
+      "address": "제주특별자치도 제주시 삼양동",
+      "stay_min": 60,
+      "entry_fee_krw": 0,
+      "reservation_required": false,
+      "lat": 33.5258,
+      "lng": 126.5863,
+      "start_time_offset_min": 0,
+      "tips_i18n": {
+        "ko": "화산이 만든 검은 모래 해변입니다. 여름에는 따뜻한 모래로 찜질을 합니다.",
+        "en": "A black sand beach made by volcanoes. In summer people bury themselves in the warm sand.",
+        "ja": "火山が生んだ黒い砂浜です。夏は温かい砂で砂浴をします。",
+        "zh": "火山形成的黑沙滩。夏天人们会在温热的沙子里做沙浴。"
+      },
+      "local_tag": "black_sand | volcanic"
+    },
+    {
+      "order": 2,
+      "category": "nature",
+      "name": "함덕해수욕장",
+      "name_i18n": {
+        "ko": "함덕해수욕장",
+        "en": "Hamdeok Beach",
+        "ja": "咸徳海水浴場",
+        "zh": "咸德海水浴场"
+      },
+      "address": "제주특별자치도 제주시 조천읍 조함해안로 525",
+      "stay_min": 90,
+      "entry_fee_krw": 0,
+      "reservation_required": false,
+      "lat": 33.5427,
+      "lng": 126.6691,
+      "start_time_offset_min": 85,
+      "tips_i18n": {
+        "ko": "물이 얕고 맑은 에메랄드빛 해변입니다. 옆의 서우봉에 오르면 바다가 한눈에 보입니다.",
+        "en": "A shallow, clear emerald beach. Climb Seoubong hill beside it to see the whole bay.",
+        "ja": "遠浅で澄んだエメラルド色のビーチです。隣の犀牛峰に登ると海が一望できます。",
+        "zh": "水浅而清澈的翡翠色海滩。登上旁边的犀牛峰可将海景尽收眼底。"
+      },
+      "local_tag": "emerald_sea | hill_view"
+    },
+    {
+      "order": 3,
+      "category": "food",
+      "name": "",
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
+      "address": "제주특별자치도 제주시 중앙로2길",
+      "stay_min": 60,
+      "placeholder": "verified_lunch",
+      "lat": 33.5141,
+      "lng": 126.5219,
+      "start_time_offset_min": 215
+    },
+    {
+      "order": 4,
+      "category": "nature",
+      "name": "한라수목원",
+      "name_i18n": {
+        "ko": "한라수목원",
+        "en": "Halla Arboretum",
+        "ja": "漢拏樹木園",
+        "zh": "汉拿树木园"
+      },
+      "address": "제주특별자치도 제주시 수목원길 72",
+      "stay_min": 120,
+      "entry_fee_krw": 0,
+      "reservation_required": false,
+      "lat": 33.4696,
+      "lng": 126.4918,
+      "start_time_offset_min": 305,
+      "tips_i18n": {
+        "ko": "제주 나무와 풀이 모인 수목원입니다. 숲길은 약 1.7km이고 바깥은 언제나 걸을 수 있습니다.",
+        "en": "An arboretum of Jeju trees and plants. The forest trail is about 1.7 km, and the outdoor area is always open.",
+        "ja": "済州の木や草花を集めた樹木園です。森の道は約1.7kmで、屋外はいつでも歩けます。",
+        "zh": "汇集济州树木花草的树木园。林间小路约1.7公里，室外区域全天开放。"
+      },
+      "local_tag": "forest_trail | jeju_plants"
+    },
+    {
+      "order": 5,
+      "category": "food",
+      "name": "",
+      "name_i18n": {
+        "ko": "",
+        "en": "",
+        "ja": "",
+        "zh": ""
+      },
+      "address": "제주특별자치도 제주시 중앙로7길",
+      "stay_min": 60,
+      "placeholder": "verified_dinner",
+      "lat": 33.515,
+      "lng": 126.5257,
+      "start_time_offset_min": 490
+    }
+  ],
+  "transit_matrix": {}
+}

@@ -18,6 +18,7 @@
  *   unverified 행은 dietaryEvidenceFor 가 null 이라 절대 적격이 아니다. 순수 모듈(I/O 없음).
  */
 import { findSelectedFoodRow } from '../_shared/food-name-match.js';
+import { foodRowOpenAt, withRowNotes } from '../_shared/food-row-hours.js';
 import { dietaryEvidenceFor, dietaryTagsOfRow, describeDietaryEvidence } from '../_shared/dietary-trust.js';
 import { REPLACED_REASON, plainTripTitle } from '../_shared/diet-dishes.js';
 import { isRowCityConsistent } from '../_shared/food-row-provenance.js';
@@ -145,12 +146,17 @@ function makeWalker(c, keyFn = stopDuplicateKey) {
   return { eligibleFor, keyFor };
 }
 
+/** 그날 그 시각에 여는 집만 — 쉬는 집으로 바꾸거나, 쉬는 집이 남았다고 재방문을 막지 않는다. */
+const openRows = (rows, entry) => rows.filter((r) => foodRowOpenAt(r, { date: entry.day && entry.day.date, minute: entry.minute }));
+
 /** 허용 재방문 판정(반복 지점에서) — judge 와 normalize 가 공유. */
 function isApprovedRevisit(entry, row, state, eligible) {
+  // 다 썼는지는 그때 여는 집만으로 보고, 그 집 자체는 전체 적격 목록에서 확인한다(쉬는 시각이라고 허용된 재방문을 중복으로 막지 않는다).
+  const open = openRows(eligible, entry);
   const s = entry.stop;
   return s.revisit === true && s.category === 'food' && s.verified === true && entry.minute !== null
     && !!row && eligible.includes(row) && !state.visitedToday.has(row)
-    && eligible.every((r) => state.visitedBefore.has(r));
+    && open.every((r) => state.visitedBefore.has(r));
 }
 
 /**
@@ -231,9 +237,9 @@ const RESTAURANT_ONLY_FIELDS = [
  * 식이 근거는 행에서만(요청 식이 전부의 증거) — 모델·옛 stop 값을 신뢰하지 않는다.
  * @param {object} stop — in place
  * @param {object} row — 적격 판정된 DB 행
- * @param {{diets?: string[], language?: string}} [opts]
+ * @param {{diets?: string[], language?: string, when?: {date?: string|null, minute?: number|null}}} [opts]
  */
-export function applyFoodRowToStop(stop, row, { diets = [], language = 'en' } = {}) {
+export function applyFoodRowToStop(stop, row, { diets = [], language = 'en', when = {} } = {}) {
   const name = rowName(row);
   stop.name = name;
   stop.display_name = row.nameEn || name;
@@ -249,6 +255,9 @@ export function applyFoodRowToStop(stop, row, { diets = [], language = 'en' } = 
   stop.tip = evidence[0]
     ? describeDietaryEvidence(evidence[0].verification_status, language)
     : `Listed in our ${String(row.tag || 'restaurant')} database. Please confirm with the restaurant and check opening hours before visiting.`;
+  // 예약이 필요하거나 그 시각에 쉬는 집이면 손님에게 말한다.
+  stop.tip = withRowNotes(stop.tip, row, when, language);
+  if (row.reservation_required === true) stop.reservation_required = true;
   stop.personalization_reasoning = REPLACED_REASON[language] || REPLACED_REASON.en;
 }
 
@@ -276,7 +285,8 @@ export function keepCheckedFoodText(itinerary, { foodIndex, dietary, language = 
     if (notes.length === 0) continue;
     stop.dietary_evidence = evidence; // 화면은 이 칸으로만 식당을 보일지 정한다(diet-dishes eatingPlaceConfirmed)
     stop.dietary_tags = [...dietaryTagsOfRow(row)];
-    stop.tip = [...new Set(notes)].join(' ');
+    // 예약이 필요하거나 그 시각에 쉬는 식당이라는 안내는 식당 행에서 다시 붙인다 — 등급 문구로 바꾸면서 지우지 않는다.
+    stop.tip = withRowNotes([...new Set(notes)].join(' '), row, { date: day && day.date, minute: parseStrictHHMM(stop.start_time) }, language);
   }
 }
 
@@ -291,8 +301,9 @@ export function foodStopKeepsDiets(stop, { foodIndex, dietary, city } = {}) {
   return diets.every((d) => Boolean(dietaryEvidenceFor(row, d)));
 }
 
-function applyRow(stop, row, diets, language) {
-  applyFoodRowToStop(stop, row, { diets, language });
+const whenOf = (entry) => ({ date: entry.day && entry.day.date, minute: entry.minute });
+function applyRow(entry, row, diets, language) {
+  applyFoodRowToStop(entry.stop, row, { diets, language, when: whenOf(entry) });
 }
 
 /**
@@ -336,13 +347,16 @@ export function normalizeRevisits(itinerary, ctx, { mode = 'replace' } = {}) {
     if (isFood && !repeat) {
       if (clearRevisit(stop)) changes.push({ day: dayNo, action: 'unmark', from: rowName(row) || nameKey, to: rowName(row) || nameKey });
     } else if (isFood && repeat && c && row) {
-      const eligible = eligibleFor(entry.dayCity);
+      const cityRows = eligibleFor(entry.dayCity);
+      // 같은 날 두 번 가게 됐는데 그 시각에 문 연 다른 집이 없으면, 쉬는 시각인 집이라도 다른 집으로 바꾼다(그대로 두면 일정이 통째로 거부된다).
+      const open = openRows(cityRows, entry);
+      const eligible = state.visitedToday.has(row) && open.every((r) => state.visitedToday.has(r)) ? cityRows : open;
       const anchor = prevWithCoord || dayAnchor;
       const unused = eligible.filter((r) => !state.visitedBefore.has(r) && !state.visitedToday.has(r) && !seenRows.has(r));
       if (unused.length > 0 && mode === 'replace') {
         const pick = nearest(unused, anchor);
         const from = rowName(row);
-        applyRow(stop, pick, c.diets, language);
+        applyRow(entry, pick, c.diets, language);
         clearRevisit(stop);
         stop._replaced_for_revisit = from;
         finalRow = pick;
@@ -350,16 +364,17 @@ export function normalizeRevisits(itinerary, ctx, { mode = 'replace' } = {}) {
       } else if (unused.length === 0 && entry.minute !== null) {
         const todayFree = eligible.filter((r) => !state.visitedToday.has(r));
         const exhausted = eligible.every((r) => state.visitedBefore.has(r));
-        if (exhausted && eligible.includes(row) && !state.visitedToday.has(row)) {
+        if (exhausted && cityRows.includes(row) && !state.visitedToday.has(row)) {
           if (stop.revisit !== true || stop.verified !== true) {
             stop.revisit = true;
             stop.verified = true;
+            stop.tip = withRowNotes(stop.tip, row, whenOf(entry), language);
             changes.push({ day: dayNo, action: 'mark', from: rowName(row), to: rowName(row) });
           }
         } else if (exhausted && todayFree.length > 0 && mode === 'replace') {
           const pick = nearest(todayFree, anchor);
           const from = rowName(row);
-          applyRow(stop, pick, c.diets, language);
+          applyRow(entry, pick, c.diets, language);
           stop.revisit = true;
           stop._replaced_for_revisit = from;
           finalRow = pick;
