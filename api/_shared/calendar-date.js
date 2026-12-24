@@ -34,3 +34,9 @@ export function tourDateEndKstMs(tourDate) {
 export function kstDatePlusDays(nowMs, days = 0) {
   return new Date(Number(nowMs) + KST_OFFSET_MS + days * DAY_MS).toISOString().slice(0, 10);
 }
+
+/** 첫날을 newDate 로 옮길 때 같은 만큼 옮긴 마지막 날. 마지막 날이 없거나 첫날과 어긋나 있으면 ''(마지막 날을 모른다). */
+export function shiftedTourEnd({ tourDate, tourEndDate } = {}, newDate) {
+  if (![tourDate, tourEndDate, newDate].every(isCalendarDate) || tourEndDate < tourDate) return '';
+  return new Date(Date.parse(newDate) + Date.parse(tourEndDate) - Date.parse(tourDate)).toISOString().slice(0, 10);
+}
