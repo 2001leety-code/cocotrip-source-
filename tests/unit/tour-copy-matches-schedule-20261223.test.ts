@@ -25,6 +25,17 @@ describe('반포 분수 — 3월 중순부터 10월까지만 돈다', () => {
     const runs = (month: number, day: number) => (month > m || (month === m && day >= d)) && month <= end;
     expect([runs(3, 14), runs(3, 15), runs(3, 31), runs(10, 31), runs(11, 1)]).toEqual([false, true, true, true, false]);
   });
+  it('마지막 공연은 21:00, 6~9월만 21:30 — 야경 추천 일정과 명소 자료가 공식 시간표와 같다', () => {
+    expect(PLACE_FACTS['반포한강공원과 잠수교'].hours).toContain('19:30~21:00(6~9월은 21:30까지)');
+    for (const file of ['src/data/attractions/night_spots.json', 'api/_attractions_index.json']) expect(readFileSync(file, 'utf8'), file).toContain('19:30-21:20 (mid-Mar-Oct), until 21:50 Jun-Sep');
+    const course = JSON.parse(readFileSync('src/data/zone_courses/seoul_night_experience_standard.json', 'utf8'));
+    const tips = course.stops.find((s: { name: string }) => s.name.includes('무지개분수')).tips_i18n;
+    const summerOnly = { ko: /21:30은 6~9월만/, en: /21:30 show runs June–September only/, ja: /21:30は6〜9月のみ/, zh: /21:30场仅6–9月/ };
+    for (const lang of LANGS) {
+      expect(tips[lang], lang).toMatch(summerOnly[lang]);
+      expect(tips[lang], lang).toContain('19:30');
+    }
+  });
   it('손님이 읽는 글과 자료 어디에도 4월에 시작한다는 옛 기간이 없다', () => {
     const files = ['src/data/tours.ts', 'src/components/tours/tourSceneData.ts', 'api/_shared/support-manual.js', 'api/_shared/support-manual-next.js', 'api/_shared/support-manual-ja-zh.js', 'api/_hangang_bike_index.json',
       ...['seoul_hangang_bike_banpo_standard', 'seoul_night_experience_standard', 'seoul_packed_action'].map((id) => `src/data/zone_courses/${id}.json`)];
