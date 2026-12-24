@@ -34,6 +34,8 @@ const CAPTAIN: Record<string, number> = { staria: 33_000, staria_9: 0, sprinter:
 const state = (over: Partial<WizardState>): WizardState => ({
   service: 'day_tour', origin: 'SEL_METRO', vehicle: 'staria', paxCount: 2, startDate: '2027-03-10', pickupTime: '09:00', options: {}, ...over,
 } as WizardState);
+/** 그 카드를 파는 출발지. */
+const from = (key: string) => DAY_TOUR_ORIGINS[key][0] as WizardState['origin'];
 const server = (body: Record<string, unknown>) => resolveLineItemKrw(spec, { passengers: 2, durationDays: 1, options: {}, pickupTime: '09:00', ...body }, { tourHourlyEnabled: true });
 
 describe('운영자가 정한 값', () => {
@@ -46,14 +48,23 @@ describe('운영자가 정한 값', () => {
 
   it('스프린터는 두 배(서울 시내만 고정 60만 원)', () => {
     for (const [key, krw] of Object.entries({ ...FINAL, ...SAME })) {
-      expect(resolveProductType(state({ destinationKey: key, vehicle: 'sprinter' })).priceKRW, key).toBe(key === 'seoul-city' ? 600_000 : krw * 2);
+      expect(resolveProductType(state({ origin: from(key), destinationKey: key, vehicle: 'sprinter' })).priceKRW, key).toBe(key === 'seoul-city' ? 600_000 : krw * 2);
     }
   });
 
-  it('공항 + 강원 콤보 값은 안 바뀐다', () => {
+  it('공항 + 춘천 콤보(옛 이름 강원 콤보) 값은 안 바뀐다', () => {
     const airport = spec.airport_transfer_prices['seoul-central'].priceKRW;
     expect(computeComboPriceKRW('combo_airport_gangwon')).toBe(Math.round((airport + 436_800) * 0.9));
     expect(server({ productType: 'combo_airport_gangwon' })).toBe(computeComboPriceKRW('combo_airport_gangwon'));
+  });
+
+  it('콤보 값이 춘천 값이라 이름도 네 언어 모두 춘천이다 — 속초·강릉을 기대하고 사지 않게', () => {
+    expect(['ko', 'en', 'ja', 'zh'].map((lang) => customerServiceLabel({ productType: 'combo_airport_gangwon' }, lang))).toEqual(['춘천 콤보', 'Chuncheon Combo', '春川コンボ', '春川套餐']);
+    expect(productDisplayLabel('combo_airport_gangwon')).toBe('콤보 (공항 + 춘천)');
+    const ad = readFileSync('src/pages/PlanDetailPage/components/ads/TourPackageInlineAd.tsx', 'utf-8');
+    const line = ad.split('combo_airport_gangwon: {')[1].split('}')[0];
+    for (const name of ['춘천 콤보', 'Chuncheon Combo', '春川コンボ', '春川套餐']) expect(line).toContain(name);
+    expect(ad).not.toMatch(/강원|Gangwon|江原/);
   });
 });
 
@@ -67,7 +78,7 @@ describe('카드에 보이는 값을 서버가 청구한다', () => {
       expect(productDisplayLabel(product), product).not.toBe('전세 차터');
       expect(customerServiceLabel({ productType: product }, 'en'), product).not.toBe('Private Charter');
       for (const vehicle of VEHICLES) for (const pickupTime of ['09:00', '19:00']) {
-        const card = state({ destinationKey: key, vehicle, pickupTime, options: { night: pickupTime === '19:00' } });
+        const card = state({ origin: from(key), destinationKey: key, vehicle, pickupTime, options: { night: pickupTime === '19:00' } });
         const paid = resolveProductType(card);
         expect(paid, key).toMatchObject({ productType: product, payable: true });
         expect(server({ productType: product, vehicle, pickupTime }), `${key} ${vehicle} ${pickupTime}`).toBe(paid.priceKRW);
