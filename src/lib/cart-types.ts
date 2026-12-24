@@ -35,6 +35,8 @@ export interface CartItemBooking {
   destKey?: string;
   vehicle?: string;
   tripType?: string;
+  /** 담을 때의 투어 카드 판(TOUR_CARD_SET). 없으면 값이 바뀌기 전에 담은 줄 — 서버가 다시 담게 한다. */
+  tourCards?: number;
   // 투어 슬롯
   tourId?: string;
   tourSlotId?: string;

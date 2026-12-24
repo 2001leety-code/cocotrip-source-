@@ -47,7 +47,7 @@ const ALL_DEST_KEYS = [...MATRIX_DEST_KEYS, ...AIRPORT_DEST_KEYS, ...DAY_TOUR_DE
 describe('resolveDestinationKeyLabel — pricing_spec 목적지 키 전수', () => {
   it('세 도메인 키가 서로 겹치지 않는다 (service 분기 없이 순서 조회가 안전한 전제)', () => {
     expect(new Set(ALL_DEST_KEYS).size).toBe(ALL_DEST_KEYS.length);
-    expect(ALL_DEST_KEYS.length).toBe(41);
+    expect(ALL_DEST_KEYS.length).toBe(48);
   });
 
   it.each(LANGS)('%s: 매트릭스 21개 목적지가 raw 코드로 노출되지 않는다', (lang) => {

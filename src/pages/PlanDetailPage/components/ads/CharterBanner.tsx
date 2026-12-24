@@ -11,9 +11,11 @@
 // the context to quote without having to ask back.
 import { useState } from 'react';
 import { Car } from 'lucide-react';
-import { charterTourKeysForRegion, detectCharterRecommendation } from '@/data/charterPricing';
+import { charterTourKeysForRegion, detectCharterRecommendation } from '@/data/planTourMatch';
 import { useLanguage } from '@/hooks/useLanguage';
-import type { PlanDay, PlanDocument } from '../../types';
+import { STARIA_GUEST_CAP } from '@/lib/passengerCap.js';
+import { planPax } from '@/lib/planArrivalTime';
+import { getPlanDetailDict, type PlanDay, type PlanDocument } from '../../types';
 import { CharterInquireModal } from './CharterInquireModal';
 
 interface CharterBannerProps {
@@ -36,7 +38,7 @@ function buildWhatsappPrefill(opts: {
   const { planId, tourLabel, pricing, days, plan } = opts;
   const input = plan?.input || {};
   const startDate = input.startDate || '';
-  const pax = input.adults || input.pax || '';
+  const pax = input.adults || input.pax ? planPax(input) : '';
   const dayCount = days.length;
 
   // Per-day theme summary keeps it short — operator sees what trip looks like
@@ -90,13 +92,17 @@ export function CharterBanner({ days, plan }: CharterBannerProps) {
   const detection = detectCharterRecommendation(allStops, allowedTourKeys === null
     ? { preferHighestPrice: true }
     : { allowedTourKeys, preferHighestPrice: true });
-  if (!detection.recommended || !detection.pricing) return null;
-  const { pricing } = detection;
+  if (!detection.recommended) return null;
+  const pax = planPax(input);
+  // 값이 하나일 때만 값을 보인다. 곳마다 나뉜 투어(강원·스키·경주/전주), 다른 투어가 둘 걸린 일정, 스타리아 1대에 못 타는 8명부터는 예약 화면에서 고른다(2026-12-24).
+  const pricing = pax > STARIA_GUEST_CAP ? null : detection.pricing;
 
-  const tourLabel = detection.tourType ? pricing.en || pricing.ko || detection.tourType : 'private charter';
+  const tourLabel = pricing ? pricing.en || pricing.ko || detection.tourType || 'private charter' : 'private charter';
   const planId = getPlanIdFromUrl();
-  const prefillText = buildWhatsappPrefill({ planId, tourLabel, pricing, days, plan });
-  const waUrl = `https://wa.me/821087140611?text=${encodeURIComponent(prefillText)}`;
+  const waUrl = pricing
+    ? `https://wa.me/821087140611?text=${encodeURIComponent(buildWhatsappPrefill({ planId, tourLabel, pricing, days, plan }))}`
+    : '';
+  const chooseUrl = `/charter?from=planDetail&service=day_tour&pax=${pax}`;
 
   return (
     <div className="mb-6 rounded-2xl overflow-hidden border border-cyan-500/25 plan-part" style={{ background: 'var(--plan-part-card, linear-gradient(135deg, rgba(6,182,212,0.08), rgba(59,130,246,0.05)))' }}>
@@ -109,10 +115,10 @@ export function CharterBanner({ days, plan }: CharterBannerProps) {
               <p className="text-[14px] text-cyan-300/70 mt-0.5">{p.adCharterSub || 'Skip public transit \u2014 ride in comfort'}</p>
             </div>
           </div>
-          <div className="text-right">
+          {pricing && <div className="text-right">
             <p className="text-lg font-bold text-cyan-300">{'\u20A9'}{pricing.priceKRW.toLocaleString()}</p>
             <p className="text-[14px] text-white/55">{pricing.hours}hrs</p>
-          </div>
+          </div>}
         </div>
       </div>
       <div className="px-5 py-4">
@@ -125,6 +131,7 @@ export function CharterBanner({ days, plan }: CharterBannerProps) {
             <span key={f} className="text-[13px] text-cyan-200/70 bg-cyan-500/10 border border-cyan-500/20 px-2.5 py-1 rounded-full">{'\u2713'} {f}</span>
           ))}
         </div>
+        {pricing ? <>
         <button
           type="button" onClick={() => setInquireOpen(true)}
           className="block w-full py-3.5 rounded-xl text-center text-sm font-bold text-white transition-all hover:opacity-90 min-h-[44px] plan-part-go"
@@ -135,8 +142,15 @@ export function CharterBanner({ days, plan }: CharterBannerProps) {
           className="block w-full mt-2 py-2 text-center text-[13px] text-cyan-300/70 hover:text-cyan-200 underline min-h-[44px] flex items-center justify-center">
           {p.adCharterCtaWa || 'Or send via WhatsApp instead'}
         </a>
+        </> : (
+          <a href={chooseUrl}
+            className="block w-full py-3.5 rounded-xl text-center text-sm font-bold text-white transition-all hover:opacity-90 min-h-[44px] plan-part-go"
+            style={{ background: 'var(--plan-part-go, linear-gradient(135deg, #06b6d4, #3b82f6))', boxShadow: 'var(--plan-part-go-shadow, 0 4px 20px rgba(6,182,212,0.3))' }}>
+            {getPlanDetailDict(t).charter?.viewCharterCTA || 'View Charter Options'} {'\u2192'}
+          </a>
+        )}
       </div>
-      {inquireOpen && (
+      {inquireOpen && pricing && (
         <CharterInquireModal
           open={inquireOpen} onClose={() => setInquireOpen(false)}
           plan={plan} days={days}

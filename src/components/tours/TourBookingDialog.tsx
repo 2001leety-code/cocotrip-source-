@@ -22,6 +22,7 @@ import { getTourProductType, getTourPriceKRW } from '@/data/tours';
 import { isPastCutoff } from '@/lib/bookingCutoff';
 import { trackDateSelect, trackTourBookingStart, trackTourStep } from '@/lib/analytics';
 import { checkAvailability, REASON_LABELS } from '@/data/tour-availability';
+import { TOUR_CARD_SET } from '../../../api/_shared/day-tour-cards.js';
 import { accessNote } from '../../../api/_shared/closed-days.js';
 import { fetchMonthAvailability, type AvailabilityEntry } from '@/lib/tour-availability-store';
 import { rangeHasBlockedDay, useBlockedDays } from '@/lib/dayBlocks';
@@ -1008,6 +1009,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                     id={`${tour.id}-${date}-${pax}${cartSlotSuffix}`}
                     booking={{
                       productType,
+                      tourCards: TOUR_CARD_SET,
                       passengers: pax,
                       dateStart: date,
                       dateEnd: date,

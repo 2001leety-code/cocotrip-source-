@@ -18,11 +18,11 @@ const CHARTER_USD_FIX_RATE = (pricingSpec as { charter_usd_fix_rate?: number }).
 const TOUR_TO_CHARTER_KEY: Record<string, string | null> = {
   'tour-seoul-city':     'seoul-city',
   'tour-seoul-night':    null,             // join-in 야간 투어는 그룹 차터와 다른 고정 1인 요금 SKU
-  'tour-danyang':        'seoul-suburb',   // 단양은 서울 근교 인터시티 기준
+  'tour-danyang':        'danyang-day',
   'tour-ganghwa':        'seoul-suburb',
   'tour-dmz':            'dmz',
   'tour-nami-chuncheon': 'nami-chuncheon', // 2026-12-23 운영자: 이 투어만 10시간 ₩405,000
-  'tour-gyeongju':       'gyeongju-jeonju',
+  'tour-gyeongju':       'gyeongju-day',   // 서울 출발
   'tour-busan-day':      'busan-day',
 };
 
@@ -30,11 +30,11 @@ const TOUR_TO_CHARTER_KEY: Record<string, string | null> = {
 const TOUR_TO_PRODUCT_TYPE: Record<string, string | null> = {
   'tour-seoul-city': 'charter_seoul_city',
   'tour-seoul-night': 'tour_seoul_night',
-  'tour-danyang': 'charter_seoul_suburb',
+  'tour-danyang': 'charter_danyang',
   'tour-ganghwa': 'charter_seoul_suburb',
   'tour-dmz': 'charter_dmz',
   'tour-nami-chuncheon': 'charter_nami_chuncheon',
-  'tour-gyeongju': 'charter_gyeongju',
+  'tour-gyeongju': 'charter_gyeongju_seoul',
   'tour-busan-day': 'charter_busan',
 };
 

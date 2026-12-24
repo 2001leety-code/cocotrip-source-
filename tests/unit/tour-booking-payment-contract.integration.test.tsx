@@ -473,7 +473,7 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
         await createPaypalOrder({
           method: 'POST', headers: {}, body: {
             productType, passengers, dateStart: openDate, dateEnd: openDate,
-            pickupTime: '09:00', durationDays: item.durationDays, tourPage: item.id, language: 'en',
+            pickupTime: '09:00', durationDays: item.durationDays, tourPage: item.id, tourCards: 2, language: 'en',
             userEmail: 'guest@example.test', expectedUSD: uiUSD,
           },
         }, response);

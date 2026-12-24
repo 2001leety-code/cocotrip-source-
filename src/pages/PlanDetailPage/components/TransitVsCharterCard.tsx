@@ -13,18 +13,20 @@ import {
   isTransitVsCharterEnabled,
 } from '../lib/transitVsCharter';
 import type { PlanDay, PlanStop } from '../types';
-import { detectCharterRecommendation } from '@/data/charterPricing';
+import { dayTourPick } from '@/data/planTourMatch';
 import { getPlanDetailDict } from '../types';
 
 interface TransitVsCharterCardProps {
   day: PlanDay;
-  /** 인원수 (pax/adults). 인당가 계산용. */
+  /** 아이까지 센 전체 인원(planPax). 인당가 계산용. */
   pax?: number;
+  /** 일정의 주 지역을 읽는다 — 날짜별 카드(CharterCTA)와 같은 투어일 때만 값을 견준다. */
+  planInput?: Record<string, unknown>;
   /** 플래그 override — 테스트에서 직접 주입 가능. undefined = 환경변수 읽기. */
   featureEnabled?: boolean;
 }
 
-export function TransitVsCharterCard({ day, pax, featureEnabled }: TransitVsCharterCardProps) {
+export function TransitVsCharterCard({ day, pax, planInput, featureEnabled }: TransitVsCharterCardProps) {
   const { t } = useLanguage();
   const pd = getPlanDetailDict(t);
   // planDetail.transitVsCharter 섹션에서 텍스트 읽기
@@ -35,19 +37,14 @@ export function TransitVsCharterCard({ day, pax, featureEnabled }: TransitVsChar
 
   const stops = (day.stops || []) as PlanStop[];
 
-  // 차터 감지 (기존 detectCharterRecommendation 재사용)
-  const stopNames = stops.map((s) => ({
-    name: s.name || s.display_name || '',
-    nameEn: s.display_name || s.name || '',
-  }));
-  const detection = detectCharterRecommendation(stopNames);
-  if (!detection.recommended || !detection.pricing) return null;
+  const tour = dayTourPick(day, planInput);
+  if (!tour) return null;
 
   const safePax = typeof pax === 'number' && pax > 0 ? pax : 1;
 
   if (safePax > STARIA_GUEST_CAP) return null; // 비교 값이 스타리아 값이다 — 8명부터는 스프린터(2026-12-23)
 
-  const comparison = computeTransitVsCharter(stops, detection.pricing, safePax);
+  const comparison = computeTransitVsCharter(stops, tour.pricing, safePax);
   // 데이터 부족 시 미노출
   if (!comparison) return null;
 

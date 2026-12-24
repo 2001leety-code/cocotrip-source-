@@ -20,6 +20,7 @@ import { isClosedDay } from './_shared/closed-days.js';
 import { blockedTripStart } from './_shared/day-blocks.js';
 import { computeCartTotalKrw, resolveLineItemKrw } from './_shared/resolve-line-item.js';
 import { cartPriceChanged, storedLineUSD, REFRESH_FOR_NEW_PRICE } from './_shared/cart-price-check.js';
+import { READD_OLD_TOUR } from './_shared/day-tour-cards.js';
 import { acquireSlotLock, releaseSlotLock, readSlotFields, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
 import { exceededGuestCap, OVER_CAPACITY_CODE, overCapacityText } from '../src/lib/passengerCap.js';
 import { toMinorUnits } from './_shared/paypal-capture-verify.js';
@@ -123,6 +124,8 @@ export default async function handler(req, res) {
         ? 'AI 플래너는 장바구니 결제 불가 — 단독 결제해주세요.'
         : computed.code === 'EMPTY_CART'
           ? '장바구니가 비어 있습니다.'
+          : computed.code === 'OLD_TOUR_CARD'
+            ? READD_OLD_TOUR[body.language] || READD_OLD_TOUR.en
           : `결제 불가 상품: ${computed.productType || '(unknown)'}`;
       res.writeHead(400, JSON_CORS);
       return res.end(JSON.stringify(_err(msg, computed.code)));
