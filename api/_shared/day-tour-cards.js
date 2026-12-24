@@ -32,3 +32,14 @@ export const READD_OLD_TOUR = {
   ja: 'カート内のツアーの料金が変わりました。お支払いは発生していません。そのツアーを削除して、もう一度追加すると新しい料金が表示されます。',
   zh: '购物车中的旅游产品价格已变化。您尚未被扣款。请移除该产品后重新加入，即可看到新价格。',
 };
+
+/**
+ * 추정가(charter_custom_estimate)는 화면이 센 금액을 그대로 받는다. 2026-12-24 에 카드가 있는 곳은 카드 값으로, 카드에 없는 곳은
+ * 가장 낮은 값(dayTourFloorKrw)으로 바뀌었는데, 그 전에 열어 둔 화면은 김해공항 → 해운대 ₩110,000 같은 옛 값을 그대로 보낸다.
+ * 서버는 그 금액이 어느 여정인지 모른다 → 지금 화면만 판 번호를 보내고, 없으면 주문을 만들지 않고 새로고침을 부탁한다.
+ */
+export const ESTIMATE_SET = 1;
+/** @param {{ productType?: string, estimateSet?: unknown }} order */
+export function isOldEstimateOrder({ productType, estimateSet }) {
+  return String(productType || '').toLowerCase().replace(/-/g, '_') === 'charter_custom_estimate' && estimateSet !== ESTIMATE_SET;
+}

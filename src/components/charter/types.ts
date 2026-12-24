@@ -155,6 +155,7 @@ export interface QuoteBreakdown {
     distanceFeeKRW?: number; // km × perKmRate (단가 표기 X — km 만 노출)
     tollFeeKRW?: number;     // 톨비 추정 (≈)
     isPackage?: boolean;     // package/matrix priceKRW 단일 행 — 영수증에 단일 패키지로 노출
+    isDayMinimum?: boolean;  // 거리 값이 하루 투어의 가장 낮은 값보다 싸서 올린 값 (dayTourFloorKrw)
   };
 }
 

@@ -111,7 +111,7 @@ describe('다른 상품은 그대로', () => {
       // 2026-12-23 새 코스 (값은 운영자가 정함)
       'tour-seoraksan-sokcho': [560_000, 415, 'charter_seoraksan'],
       'tour-gyeongju-busan': [486_000, 360, 'charter_gyeongju_busan'],
-      'tour-suwon-folk-village': [378_000, 280, 'charter_suwon'],
+      'tour-suwon-folk-village': [405_000, 300, 'charter_suwon'], // 2026-12-24 운영자가 정한 값
       'tour-winter-snow': [416_000, 308, 'charter_winter_snow'],
     };
     expect(TOURS.map((tour) => tour.id).sort()).toEqual([...Object.keys(before), nami.id].sort());

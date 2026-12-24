@@ -149,7 +149,7 @@ export function Step6Quote({ quote, state, routeKm, language = 'en' }: Props) {
               )}
             </>
           ) : (
-            <Row label={i18n.packageRowLabel} value={KRW(quote.vehicleChargeKRW)} />
+            <Row label={r?.isDayMinimum ? i18n.dayMinimumRowLabel : i18n.packageRowLabel} value={KRW(quote.vehicleChargeKRW)} />
           )}
 
           {/* 옵션/할증/할인 — 라벨은 4언어 사전(charterAddonLabel). 이전 a.label(한국어 하드코딩)은
