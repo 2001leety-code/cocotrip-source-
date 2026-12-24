@@ -32,6 +32,8 @@ export interface WizardI18n {
   destCustomPlaceholder: string;
   destCustomMatched: (matched: string) => string;
   destCustomUnmatched: string;
+  destCustomPriced: string;
+  destCustomAskToBook: string;
   selectOriginFirst: string;
   minutesUnit: string;     // "분" / "min" / "分" / "分钟"
 
@@ -245,6 +247,8 @@ export function getWizardI18n(language: string): WizardI18n {
     destCustomPlaceholder: get('destCustomPlaceholder'),
     destCustomMatched: (m) => fmt(get('destCustomMatched'), { m }),
     destCustomUnmatched: get('destCustomUnmatched'),
+    destCustomPriced: get('destCustomPriced'),
+    destCustomAskToBook: get('destCustomAskToBook'),
     selectOriginFirst: get('selectOriginFirst'),
     minutesUnit: get('minutesUnit'),
 

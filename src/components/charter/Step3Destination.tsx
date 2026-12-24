@@ -56,6 +56,9 @@ const WP_TEXT: Record<'ko' | 'en' | 'ja' | 'zh', { title: string; hint: string; 
   zh: { title: '经停 (可选)', hint: '按顺序添加途中要去的地方。按实际道路路线计费。', add: '+ 添加经停', stop: '经停', remove: '删除', needCoords: '通过自动填充确定出发地和目的地后，将按经停计费。' },
 };
 
+/** unknown = 거리를 재는 중이거나 아직 고를 것이 남았다, ready = 값이 나왔다, ask = 값은 나왔지만 예약은 문의로, none = 값을 말할 수 없다. */
+export type DestinationPrice = 'unknown' | 'ready' | 'ask' | 'none';
+
 interface DestinationOption {
   key: string;
   title: string;
@@ -68,9 +71,11 @@ interface Props {
   language?: 'ko' | 'en' | 'ja' | 'zh';
   /** 저장본에서 경유지를 뺐다 → 다시 넣으라고 알린다. */
   stopsRemoved?: boolean;
+  /** 같은 화면에 나오는 견적의 상태 — 주소로 고른 곳 아래 안내가 값과 다른 말을 하지 않게 한다. 없으면 아직 모른다. */
+  price?: DestinationPrice;
 }
 
-export function Step3Destination({ state, patch, language = 'en', stopsRemoved = false }: Props) {
+export function Step3Destination({ state, patch, language = 'en', stopsRemoved = false, price }: Props) {
   const i18n = getWizardI18n(language);
   // PR-H: AddressAutocomplete i18n
   const aacText = (translations[language] as unknown as {
@@ -169,6 +174,9 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
   // 주소로 적은 곳이 카드에 있는 먼 곳이면 그 카드 이름을 알린다 — 거리표에 없는 단양도 값이 나온다.
   const typedCard = state.destinationCustom ? dayTourCardKey(state) : null;
   const typedCardName = options.find((o) => o.key === typedCard)?.title;
+  // 2026-12-25: 거리표에 없는 곳이면 값이 바로 아래에 나와도 "WhatsApp 으로 문의"라고 했다 → 안내는 표가 아니라 값을 따른다.
+  const typedName = typedCardName || state.destinationCustomMatched;
+  const typedPrice = price ?? (typedName ? 'ready' : 'none');
 
   return (
     <div className="charter-funnel-step-body space-y-2.5 sm:space-y-5">
@@ -238,13 +246,12 @@ export function Step3Destination({ state, patch, language = 'en', stopsRemoved =
             });
           }}
         />
-        {/* 자동완성 매칭 시 — 권역 가격 적용 안내 */}
-        {confirmedDest && (typedCardName || state.destinationCustomMatched) && (
+        {confirmedDest && (typedPrice === 'ready' || typedPrice === 'ask') && (
           <p className="charter-funnel-note text-xs text-emerald-300">
-            ✓ {i18n.destCustomMatched(typedCardName || state.destinationCustomMatched || '')}
+            ✓ {typedPrice === 'ask' ? i18n.destCustomAskToBook : typedName ? i18n.destCustomMatched(typedName) : i18n.destCustomPriced}
           </p>
         )}
-        {confirmedDest && !typedCardName && !state.destinationCustomMatched && (
+        {confirmedDest && typedPrice === 'none' && (
           <p className="charter-funnel-note text-xs text-amber-300">
             ⚠ {i18n.destCustomUnmatched}
           </p>
