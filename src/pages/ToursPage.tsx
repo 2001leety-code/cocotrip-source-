@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { SUPPORT_HOURS_SHORT } from '@/lib/supportHours';
 import { AffiliateCard } from '@/components/AffiliateCard';
+import { AllInOnePassCard } from '@/components/tours/AllInOnePassCard';
 import { TourCard } from '@/components/tours/TourCard';
 import { TourInquireModal } from '@/components/tours/TourInquireModal';
 import { EcEmpty } from '@/components/ui/states';
@@ -609,7 +610,7 @@ export default function ToursPage() {
     {
       icon: ShieldCheck,
       label: language === 'ko' ? '톨비·주차비 포함' : language === 'ja' ? '通行料・駐車場込み' : language === 'zh' ? '含过路费·停车费' : 'Tolls & Parking Incl.',
-      sub: language === 'ko' ? '식사·입장료 별도' : language === 'ja' ? '食事・入場料は別' : language === 'zh' ? '餐费·门票另计' : 'Meals & Admission Extra',
+      sub: language === 'ko' ? '당일 투어는 식사·입장료 별도' : language === 'ja' ? '日帰りツアーは食事・入場料別' : language === 'zh' ? '一日游餐费·门票另计' : 'Day tours: Meals & Admission Extra',
     },
     {
       icon: CreditCard,
@@ -713,6 +714,8 @@ export default function ToursPage() {
             <p>{seasonTip[language] || seasonTip.en}</p>
           </div>
         </section>
+
+        <AllInOnePassCard language={language} />
 
         <section className="tours-catalog-filter-section" aria-labelledby="tours-filter-title">
           <div className="ec-container">
