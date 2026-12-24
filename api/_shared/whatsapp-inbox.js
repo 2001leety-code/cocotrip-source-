@@ -30,10 +30,22 @@ function usernameGate(switchedOn, nowMs) {
   return { usernameSenders: switchedOn && nowMs >= USERNAME_SENDERS_OPEN_MS, usernameTest: switchedOn && nowMs < USERNAME_SENDERS_OPEN_MS };
 }
 
-/** The text after the test word, or null when the message does not begin with it. The word itself is never stored or logged. */
+/**
+ * Who may test and where the word may go are kept apart. Returns null when the word is nowhere in the text, the text after it
+ * when the message is exactly "<word> <text>", and '' for every other form (twice, glued, lower case, nothing after it): the
+ * caller stores nothing then, whoever sent it and whenever, so the word itself never reaches storage or a log.
+ */
 export function textAfterTestWord(text, wordSha256 = TEST_WORD_SHA256) {
-  const [, word, rest] = (typeof text === 'string' && /^([A-Z0-9]{26}) ([\s\S]+)$/.exec(text)) || [];
-  return word && createHash('sha256').update(word).digest('hex') === wordSha256 ? rest : null;
+  const places = [];
+  for (const run of (typeof text === 'string' ? text : '').matchAll(/[A-Za-z0-9]{26,}/g)) {
+    for (let at = 0; at + 26 <= run[0].length; at += 1) {
+      const part = run[0].slice(at, at + 26).toUpperCase();
+      if (createHash('sha256').update(part).digest('hex') === wordSha256) places.push(run.index + at);
+    }
+  }
+  if (!places.length) return null;
+  const exact = places.length === 1 && places[0] === 0 && /^[A-Z0-9]{26} (\S[\s\S]*)$/.exec(text);
+  return exact ? exact[1] : '';
 }
 
 function isoTime(value) {
@@ -154,6 +166,7 @@ export function extractWhatsAppInboxMessages(payload, { config, wabaId, nowMs, t
   let ignored = 0;
   let inspected = 0;
   let nonPhoneSender = 0;
+  let testWordRefused = 0;
   for (const entry of payload.entry) {
     if (!entry || entry.id !== wabaId || !Array.isArray(entry.changes)) continue;
     for (const change of entry.changes) {
@@ -166,8 +179,12 @@ export function extractWhatsAppInboxMessages(payload, { config, wabaId, nowMs, t
         if (inspected > MAX_BATCH_MESSAGES) throw inputError('BATCH_TOO_LARGE');
         // The phone number stays the key whenever Meta sends one. Username-only guests are keyed by their user ID once
         // that is switched on; until then they are dropped and counted so the operator hears of it. Never log text or ids.
-        const testText = config.usernameTest === true && incoming && !incoming.from && incoming.type === 'text'
-          ? textAfterTestWord(incoming.text?.body, testWordSha256) : null;
+        const testText = incoming && incoming.type === 'text' ? textAfterTestWord(incoming.text?.body, testWordSha256) : null;
+        if (testText !== null && (!testText || config.usernameTest !== true || incoming.from)) {
+          ignored += 1;
+          testWordRefused += 1;
+          continue;
+        }
         const sender = incoming && (!incoming.from && (config.usernameSenders === true || testText !== null) && isWhatsAppUserId(incoming.from_user_id)
           ? incoming.from_user_id : isWhatsAppUserId(incoming.from) ? '' : incoming.from);
         if (incoming && !validSupportSender(sender) && !['system', 'reaction'].includes(incoming.type)
@@ -188,7 +205,7 @@ export function extractWhatsAppInboxMessages(payload, { config, wabaId, nowMs, t
           text,
           kind, truncated: false,
           // Same guest, other key: lets an earlier STOP target or exclusion under the user ID still count. Never stored.
-          ...(config.usernameSenders === true && sender !== incoming.from_user_id && isWhatsAppUserId(incoming.from_user_id)
+          ...((config.usernameSenders === true || config.usernameTest === true) && sender !== incoming.from_user_id && isWhatsAppUserId(incoming.from_user_id)
             ? { aliasSender: incoming.from_user_id } : {}),
         };
         if (seen.has(incoming.id)) { ignored += 1; continue; }
@@ -198,5 +215,6 @@ export function extractWhatsAppInboxMessages(payload, { config, wabaId, nowMs, t
     }
   }
   if (nonPhoneSender) console.log(`[WA_INBOX] non_phone_sender=${nonPhoneSender}`);
+  if (testWordRefused) console.log(`[WA_INBOX] test_word_refused=${testWordRefused}`);
   return { messages, ignored, nonPhoneSender };
 }

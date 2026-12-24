@@ -322,10 +322,49 @@ describe('guests who hide the phone number behind a username', () => {
       expect(await after.receive(incoming('wamid.q', 'question', 2), 2)).toMatchObject({ created: 0 });
       expect(after.db.__dump()).toEqual({});
     });
-    it('changes nothing for a guest whose phone number Meta sends', async () => {
+    it('never stores a message with the word in any other form or place, whoever sent it and whenever', async () => {
+      const forms = [WORD, `${WORD} `, `${WORD}  `, `${WORD}  hi`, `${WORD}\nhi`, `${WORD} ${WORD} hi`, `${WORD}${WORD} hi`, `x${WORD} hi`,
+        `hi ${WORD}`, `${WORD} hi ${WORD.toLowerCase()}`, `${WORD.toLowerCase()} hi`];
+      const phone = { from: MESSAGE.from };
+      for (const [from, sender, start, bodies] of [
+        [BEFORE, phone, 'COCOTRIP SUPPORT START', [...forms, `${WORD} hi`]], // Meta sent the phone number as well
+        [BEFORE, {}, `${WORD} COCOTRIP SUPPORT START`, forms],
+        [OPEN, {}, 'COCOTRIP SUPPORT START', [...forms, `${WORD} hi`]], // sent before midnight, delivered after it
+        [OPEN, phone, 'COCOTRIP SUPPORT START', [...forms, `${WORD} hi`]],
+      ] as const) {
+        const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+        const context = run(ENV, from, HASH);
+        await context.receive(incoming('wamid.s', start, 0, sender, from), 0);
+        const open = JSON.stringify(context.db.__dump());
+        expect(open).toContain('active');
+        for (const [index, body] of bodies.entries()) {
+          expect(await context.receive(incoming(`wamid.f${index}`, body, 2 + index, sender, from), 2 + index), body).toMatchObject({ created: 0, ignored: 1 });
+        }
+        expect(JSON.stringify(context.db.__dump())).toBe(open);
+        expect(log.mock.calls.flat().join().toUpperCase()).not.toContain(WORD);
+        log.mockRestore();
+        // The session itself still works for an ordinary message, or for the allowed form.
+        expect(await context.receive(incoming('wamid.ok', from === BEFORE && !('from' in sender) ? `${WORD} fine` : 'fine', 40, sender, from), 40)).toMatchObject({ created: 1 });
+      }
+    });
+    it('judges each message of one delivery by itself', async () => {
+      const db = createFakeFirestore({});
+      const handler = createWhatsAppInboxHandler({ getEnv: () => ENV, now: () => BEFORE + 10_000, loadDb: async () => db, notify: vi.fn(async () => ({ ok: true })), testWordSha256: HASH });
+      const guest = { from_user_id: 'US.99999999999999' };
+      const batch = [incoming('wamid.s', `${WORD} COCOTRIP SUPPORT START`, 0, {}, BEFORE), incoming('wamid.g', 'COCOTRIP SUPPORT START', 1, guest, BEFORE),
+        incoming('wamid.t', `${WORD} my test`, 2, {}, BEFORE), incoming('wamid.h', 'guest question', 3, guest, BEFORE), incoming('wamid.p', 'no word', 4, {}, BEFORE),
+        incoming('wamid.i', '', 5, { type: 'image', text: undefined, image: { id: '1', caption: `${WORD} photo` } }, BEFORE)];
+      await handler(signedRequest(JSON.stringify(payload(batch))));
+      const dump = db.__dump() as Record<string, Record<string, unknown>>;
+      expect(Object.entries(dump).filter(([path]) => path.startsWith('external_inbox_messages/')).map(([, data]) => data)).toMatchObject([{ sender: USER_ID, text: 'my test' }]);
+      expect(JSON.stringify(dump)).not.toMatch(new RegExp(`${WORD}|${guest.from_user_id}|guest question|no word`));
+    });
+    it('ends the test consultation too when STOP comes with the phone number', async () => {
       const context = run(ENV, BEFORE, HASH);
-      await context.receive(incoming('wamid.s', `${WORD} COCOTRIP SUPPORT START`, 0, { from: MESSAGE.from }, BEFORE), 0);
-      expect(context.db.__dump()).toEqual({});
+      await context.receive(incoming('wamid.s', `${WORD} COCOTRIP SUPPORT START`, 0, {}, BEFORE), 0);
+      await context.receive(incoming('wamid.stop', 'STOP', 5, { from: MESSAGE.from }, BEFORE), 5);
+      expect(await context.receive(incoming('wamid.after', `${WORD} after stop`, 7, {}, BEFORE), 7)).toMatchObject({ created: 0 });
+      expect(context.stored()).toEqual([]);
     });
   });
   it('needs the same START, keeps the user ID but not the username or name, and STOP ends it', async () => {
