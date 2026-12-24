@@ -5,6 +5,8 @@
  * 2026-12-24 도로 표지판 모양: 초록 표지판에 어디로 가는지, 흰 판에 언제, 도로 위에 금액. 수락하면 길을 달려 다음 표지판(확정)에 닿는다.
  *   움직임은 꾸밈일 뿐이다 — 금액과 단추는 첫 순간부터 보이고 눌리며, 서버에 묻고 답을 다루는 차례는 움직임을 기다리지 않는다. 움직임 줄이기를 켠 폰에서는 없다.
  */
+import { STOP_NOTES_CHECKED } from './stop-notes.js';
+
 /** 꽃무늬 표시(public/brand/flower-mark-512.png 를 56px 로 줄인 것) */
 const MARK = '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';
 export function driverOfferPage(nonce) {
@@ -77,11 +79,22 @@ button,a.call{display:flex;align-items:center;justify-content:center;width:100%;
 .no{background:none;color:#fff;font-size:19px;font-weight:600;min-height:54px;text-decoration:underline;text-underline-offset:4px}
 .copy{width:auto;min-height:44px;margin:9px 0 0;padding:0 14px;font-size:16px;font-weight:600;background:none;color:#fff;border:1.5px solid #fff;border-radius:0}
 button:disabled{opacity:.55}
-button:focus-visible,a:focus-visible,.phone:focus-visible{outline:3px solid #fff;outline-offset:3px}
+button:focus-visible,a:focus-visible,summary:focus-visible,.phone:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .who{display:block;font-weight:700;margin:16px 0 7px}
 .phone{display:block;width:100%;min-height:58px;border:0;border-radius:4px;background:#fff;color:var(--ink);font:inherit;font-size:25px;font-weight:700;letter-spacing:.05em;text-align:center;margin:0 0 12px}
 .phone::placeholder{color:#66635e;opacity:1;font-weight:500}
 .note{background:var(--gold);color:var(--ink);padding:11px 13px;margin:0 0 14px;font-size:17px;font-weight:700;line-height:1.45}
+.stops{padding:0 8px;margin:14px 0 16px}
+.stops h2{font-size:21px;line-height:1.35;margin:0 0 2px}
+.stops details{border-top:1px solid #5d5a55}
+.stops summary{display:flex;align-items:center;min-height:56px;font-size:20px;font-weight:700;cursor:pointer;list-style:none}
+.stops summary::-webkit-details-marker{display:none}
+.stops summary span{flex:1}
+.stops summary b{padding-left:10px;flex:none;font-size:16px;color:var(--gold)}
+.stops summary::after{content:"";flex:none;width:9px;height:9px;margin:0 4px 4px 12px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.stops [open] summary::after{margin-bottom:-5px;transform:rotate(-135deg)}
+.stops dt{font-size:16px;color:#d5cec2}
+.stops dd{font-size:18px;line-height:1.45;margin:0 0 10px}
 .fine{font-size:16px;color:var(--soft);margin:4px 0 8px}
 /* 길 위에 떠 있어야 하는 것: 제목, 알림, 표지판. 나머지는 길이 걷히면 드러난다 */
 h1,.lead,.note,.scene,.brand,.wait{position:relative;z-index:3}
@@ -115,7 +128,7 @@ h1,.lead,.note,.scene,.brand,.wait{position:relative;z-index:3}
 'use strict';
 var view=document.getElementById('view'),busy=false,timer=0,last=null,turn=0,leftText=null,typed='';
 var road=null; // 달리는 길 그림. 손님 정보와 상관없는 꾸밈이다
-var closeAt=0,okAt=0,wonAt=0,scrolled=0,moved=0,soon=false,STALE=600000,KEEP=30*86400000;
+var closeAt=0,okAt=0,wonAt=0,scrolled=0,moved=0,soon=false,STALE=600000,KEEP=30*86400000,CHECKED=${JSON.stringify(STOP_NOTES_CHECKED)};
 // 본인 휴대폰 번호. 한 번 맞으면 이 폰에 이름과 함께 적어 두고, 같은 기사님 링크에서만 저절로 채운다(다른 분의 링크에는 채우지 않는다). 30일 동안 안 쓰면 지운다.
 function myPhone(name,value){
   try{
@@ -186,6 +199,19 @@ function scene(s,rows,full){
   row(plate,'시간',s.afterShow?'공연이 끝난 뒤':s.time?clock(s.time):'시간은 '+ask);
   row(plate,'인원',s.pax?s.pax+'명':'인원은 '+ask).parentNode.className='pax';
   box.appendChild(plate);view.appendChild(box);return box;
+}
+var opened={}; // 펼쳐 둔 곳. 지도에 다녀와 화면을 다시 그려도 그대로 둔다
+/** 가는 곳마다 접어 둔 안내. 우리 표의 글자뿐이고 손님 정보는 없다. */
+function stops(list){
+  if(!list||!list.length)return;
+  var box=el('section','stops');box.appendChild(el('h2','','가는 곳 주차와 주의할 점'));box.appendChild(el('p','fine',CHECKED));
+  list.forEach(function(one){
+    var item=el('details'),head=el('summary'),lines=el('dl');head.appendChild(el('span','',one.name));if(one.warn)head.appendChild(el('b','',one.warn));
+    one.lines.forEach(function(line){lines.appendChild(el('dt','',line[0]));lines.appendChild(el('dd','',line[1]));});
+    item.open=!!opened[one.name];item.addEventListener('toggle',function(){opened[one.name]=item.open;});
+    item.appendChild(head);item.appendChild(lines);box.appendChild(item);
+  });
+  view.appendChild(box);
 }
 function asks(s){s.ask.forEach(function(t){note(t);});}
 // ── 움직임 ── 창이 움직임을 모르거나 움직임 줄이기를 켰으면 아무것도 하지 않는다. 여기서 무엇이 잘못돼도 배차에는 영향이 없다.
@@ -296,6 +322,7 @@ function render(r){
     if(d.notes.length){dd=row(list,'메모',' ',true);dd.textContent='';d.notes.forEach(function(t){dd.appendChild(el('p','',t));});}
     dd=row(list,'받는 금액',won(r.payKrw));dd.appendChild(el('small','','기름값·통행료 포함'));dd.parentNode.className='won';
     if(d.tel){var a=el('a','call','손님께 전화하기');a.href='tel:'+d.tel;view.appendChild(a);}
+    stops(r.stops);
     view.appendChild(el('p','fine','못 가게 되면 운영자에게 바로 연락해 주세요. 손님 정보는 운행에만 쓰고 다른 곳에 옮기지 말아 주세요.'));
   }else if(s==='covered'){
     head=put(r.just?'배차가 확정됐어요':'배차를 확인하고 있어요','손님 정보를 불러오고 있어요. 오래 걸리면 통신이 잘 되는 곳에서 다시 열거나 운영자에게 연락해 주세요.');
@@ -365,7 +392,7 @@ function send(what,quiet){
   })
   .then(function(){clearTimeout(limit);});
 }
-window.addEventListener('hashchange',function(){token=read();memory='';last=null;okAt=wonAt=scrolled=0;busy=false;typed='';turn++;stopRoad();put('불러오는 중이에요');send('view');}); // 앞 배차의 손님 정보를 먼저 지우고, 10분도 보던 자리도 새로 센다
+window.addEventListener('hashchange',function(){token=read();memory='';opened={};last=null;okAt=wonAt=scrolled=0;busy=false;typed='';turn++;stopRoad();put('불러오는 중이에요');send('view');}); // 앞 배차의 손님 정보를 먼저 지우고, 10분도 보던 자리도 새로 센다
 document.addEventListener('visibilitychange',resume);
 window.addEventListener('online',ask);
 window.addEventListener('pageshow',function(e){if(e.persisted)resume();});

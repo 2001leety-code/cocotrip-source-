@@ -11,9 +11,12 @@
  *
  * 콜백 처리는 telegram-webhook-driver.js 의 handleAccept / handleReject 가 담당.
  *
- * 호출처:
- *   - api/telegram-webhook-admin.js (/dispatch 명령) — 직접 인라인 (legacy)
+ * 호출처(모두 같은 글을 쓴다):
+ *   - api/telegram-webhook-admin.js (/dispatch·/redispatch·빠른 예약) — sendDispatchToDriver
+ *   - api/admin-update-booking.js (예약 캘린더 배차 창) — sendDispatchToDriver
  *   - api/booking-processor.js (자동 배차 broadcast, 옵션) — broadcastDispatchToDrivers
+ *
+ * 가는 곳마다 주의할 점은 stop-notes.js 한 벌에서 온다. 우리 표의 글자만 붙이고, 배차 때 새로 읽는 것이 없어 배차를 막거나 늦추지 않는다.
  */
 import { callBot } from './telegram-bot.js';
 import { escapeTelegram as esc } from './escape.js';
@@ -26,7 +29,9 @@ import { bookingPickupTime } from './pickup-time.js';
 import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoForDriverOffer, memoWithoutPickup } from './booking-details.js';
 import { bookingGuestName } from './booking-contact.js';
 import { concertVanDriverLines } from './concert-van.js';
-import { dispatchAreaText } from './dispatch-area.js';
+import { productDisplayLabel } from './pricing.js';
+import { STOP_NOTES_CHECKED, stopBriefLines, stopFullBlocks, tourStops } from './stop-notes.js';
+import { DISPATCH_AREA_UNKNOWN, dispatchAreaText } from './dispatch-area.js';
 
 /**
  * 처리방침 제3·7조 "렌터카 회사·기사에게 준 정보 = 운행 끝난 뒤 1개월".
@@ -74,10 +79,18 @@ export function acceptedBookingLines(booking) {
 }
 
 /**
- * 배차 메시지 텍스트 빌드 — admin /dispatch 와 동일한 포맷.
+ * 배차 요청 글. 자동 배차, 관리자 화면, 봇의 /dispatch 가 모두 이 한 벌을 쓴다.
+ * 이 글은 모든 기사가 본다. 가는 곳 줄에는 투어로 정해진 곳만, 우리 표의 글자로 나간다. 손님이 고른 도착지는 안 나간다(tourStops).
  */
-function buildDispatchText(orderID, booking) {
-  const productLabel = booking.product || booking.productType || '-';
+export function buildDispatchText(orderID, booking, stops = tourStops(booking)) {
+  // 한 통 한도를 넘으면 배차 글이 아예 안 나간다. 넘치는 곳은 수락한 뒤 글에만 적는다.
+  const brief = [];
+  let room = 1500;
+  for (const line of stopBriefLines(stops).map(esc)) {
+    room -= line.length;
+    if (room < 0) { brief.push('• 나머지는 수락하시면 보내 드려요'); break; }
+    brief.push(line);
+  }
   // 손님 바우처·메일에 찍히는 시각과 같은 값(처리기 예약·bookings 문서 둘 다). HH:MM 꼴만 통과, 없으면 줄 없음.
   const pickupTime = bookingPickupTime(booking);
   // 집합 장소 상품: 메모의 'Pickup: 손님 호텔' 조각은 기사 글에서 뺀다(저장 메모는 그대로).
@@ -88,7 +101,7 @@ function buildDispatchText(orderID, booking) {
   return (
     `<b>새 배차 요청</b>\n` +
     `예약번호: <code>${esc(orderID)}</code>\n` +
-    `상품: ${esc(productLabel)}\n` +
+    `상품: ${esc(booking.product || booking.productType ? productDisplayLabel(booking.product || booking.productType) : '-')}\n` +
     `날짜: ${esc(booking.tourDate || '-')}\n` +
     (pickupTime ? `시간: ${pickupTime}\n` : '') +
     `인원: ${esc(booking.paxCount || '?')}명\n` +
@@ -99,8 +112,22 @@ function buildDispatchText(orderID, booking) {
     (booking.dropoffLocation && !van.length ? `드롭오프: ${esc(dispatchAreaText(booking.dropoffLocation))}\n` : '') +
     (memo ? `\n메모: ${esc(memo)}\n` : '') +
     (booking.dispatchMemo ? `${OPERATOR_NOTE_HINT}\n` : '') +
+    (brief.length ? `\n<b>가는 곳 주의</b>\n${brief.join('\n')}\n` : '') +
+    (stops.length ? `\n수락하시면 가는 곳마다 주차와 내려 줄 곳을 보내 드려요.\n` : '') +
     `\n10분 내 응답 부탁드립니다.\n${DISPATCH_RETENTION_NOTICE}`
   );
+}
+
+const TELEGRAM_MAX = 3500; // 한 통 한도(4096)보다 넉넉히 작게
+/** 수락한 기사에게 따로 보내는 "가는 곳마다 알아 둘 것". 여러 배차를 받은 기사가 헷갈리지 않게 예약번호와 날짜를 적는다. 길면 여러 통. 들르는 곳을 모르면 빈 배열. */
+export function stopNoteMessages(stops, orderID, tourDate) {
+  const messages = [];
+  for (const block of stopFullBlocks(stops)) {
+    const last = messages.length - 1;
+    if (last >= 0 && messages[last].length + block.length < TELEGRAM_MAX) messages[last] += `\n\n${block}`;
+    else messages.push(block);
+  }
+  return messages.map((text, i) => `<b>가는 곳마다 알아 둘 것</b>${messages.length > 1 ? ` (${i + 1}/${messages.length})` : ''}\n예약번호: <code>${esc(orderID)}</code> · ${esc(tourDate || '-')}\n${STOP_NOTES_CHECKED}\n\n${esc(text).replace(/^(\d+\. .*)$/gm, '<b>$1</b>')}\n\n${DISPATCH_RETENTION_NOTICE}`);
 }
 
 /**
@@ -182,7 +209,7 @@ export async function sendDispatchToDriver(opts) {
     expiresAt: computeExpiryDate(sentAt),
   } });
 
-  return { ok: true, messageId: sent.result?.message_id || null };
+  return { ok: true, messageId: sent.result?.message_id || null, areaUnknown: text.includes(DISPATCH_AREA_UNKNOWN) };
 }
 
 /**

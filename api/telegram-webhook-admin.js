@@ -23,17 +23,13 @@ import { callBot, sendBotMessage, verifyWebhookSecret, parseUpdate } from './_sh
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { aggregateAdminSales } from './_shared/adminSalesAggregate.js';
-import { sweepExpiredDispatches, computeExpiryDate } from './_shared/dispatch-sweep.js';
-import { recordDispatchSent } from './_shared/dispatch-wipe.js';
+import { sweepExpiredDispatches } from './_shared/dispatch-sweep.js';
 import { productDisplayLabel } from './_shared/pricing.js';
 import { relayAdminReply } from './_shared/chat-relay.js';
 import { sendEmail } from './_send-email.js';
 import { USD_TO_KRW } from './_shared/exchange-rate.js';
-import { sendDispatchToDriver, broadcastDispatchToDrivers, DISPATCH_RETENTION_NOTICE, OPERATOR_NOTE_HINT } from './_shared/dispatch-helpers.js';
-import { bookingPickupTime } from './_shared/pickup-time.js';
-import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoForDriverOffer, memoWithoutPickup } from './_shared/booking-details.js';
+import { sendDispatchToDriver, broadcastDispatchToDrivers } from './_shared/dispatch-helpers.js';
 import { concertVanDriverLines, isConcertVanReturn } from './_shared/concert-van.js';
-import { DISPATCH_AREA_UNKNOWN, dispatchAreaText } from './_shared/dispatch-area.js';
 import { isUnassigned } from './_crons/dispatch-reminder.js';
 import { bookingGuestName } from './_shared/booking-contact.js';
 import { morningBriefingTask } from './_crons/morning-briefing.js';
@@ -724,55 +720,14 @@ export async function handleDispatchCommand(botToken, p) {
     return;
   }
 
-  // 3. 기사봇으로 배차 메시지 발송 (인라인 키보드)
-  // 손님 바우처·메일과 같은 시각(HH:MM 꼴만 통과, 없으면 줄 없음) — 자동 배차 글(dispatch-helpers)과 같은 줄.
-  const pickupTime = bookingPickupTime(booking);
-  // 집합 장소 상품: 메모의 'Pickup: 손님 호텔' 조각은 기사 글에서 뺀다(자동 배차 글과 같게, 저장 메모는 그대로).
-  // 수락 전 글이라 손님이 적은 글·연락처를 빼고, 타는 곳·내리는 곳은 지역 이름만 보인다(자동 배차 글과 같게).
-  const memo = memoForDriverOffer(isMeetingPointBooking(booking) ? memoWithoutPickup(booking.memo) : booking.memo);
-  const van = concertVanDriverLines(booking, dispatchAreaText); // 공연 전용 밴 — 자동 배차 글(dispatch-helpers)과 같은 줄
-  const dispatchText =
-    `<b>새 배차 요청</b>\n` +
-    `예약번호: <code>${escapeHtmlLocal(orderID)}</code>\n` +
-    `상품: ${escapeHtmlLocal(productDisplayLabel(booking.productType))}\n` +
-    `날짜: ${escapeHtmlLocal(booking.tourDate || '-')}\n` +
-    (pickupTime ? `시간: ${pickupTime}\n` : '') +
-    `인원: ${escapeHtmlLocal(booking.paxCount || '?')}명\n` +
-    // 집합 장소 상품(서울 나이트투어): 자동 배차 글(dispatch-helpers)과 같은 집합 줄 — 손님 호텔로 가지 않게.
-    (isMeetingPointBooking(booking)
-      ? `집합: ${MEETING_POINT.ko.place} (${MEETING_POINT_TIME})\n`
-      : van.length ? `${escapeHtmlLocal(van.join('\n'))}\n` : `픽업: ${escapeHtmlLocal(dispatchAreaText(booking.pickupLocation))}\n`) +
-    (booking.dropoffLocation && !van.length ? `드롭오프: ${escapeHtmlLocal(dispatchAreaText(booking.dropoffLocation))}\n` : '') +
-    (memo ? `\n메모: ${escapeHtmlLocal(memo)}\n` : '') +
-    (booking.dispatchMemo ? `${OPERATOR_NOTE_HINT}\n` : '') +
-    `\n10분 내 응답 부탁드립니다.\n${DISPATCH_RETENTION_NOTICE}`;
+  // 3. 기사봇으로 배차 메시지 발송. 글과 기록은 다른 배차 길과 같은 한 벌(dispatch-helpers)이다.
+  const result = await sendDispatchToDriver({ orderID, booking, driverChatId, driver, driverBotToken });
+  if (!result.ok) {
+    await sendBotMessage(botToken, p.chatId, `⚠️ 배차 발송 실패\n사유: ${escapeHtmlLocal(result.error || '알 수 없는 오류')}`);
+    return;
+  }
 
-  const sent = await callBot(driverBotToken, 'sendMessage', {
-    chat_id: Number(driverChatId),
-    text: dispatchText,
-    parse_mode: 'HTML',
-    reply_markup: {
-      inline_keyboard: [[
-        { text: '✓ 수락', callback_data: `accept:${orderID}` },
-        { text: '✗ 거절', callback_data: `reject:${orderID}` },
-      ]],
-    },
-  });
-
-  // 4. dispatch_messages 로그 기록
-  const sentAt = new Date();
-  await recordDispatchSent(db, { orderID, driverChatId, record: {
-    orderID,
-    driverChatId: Number(driverChatId),
-    driverName: driver.name || '',
-    driverVehicle: driver.vehicle || '',
-    status: 'sent',
-    telegramMessageId: sent.result?.message_id || null,
-    sentAt: FieldValue.serverTimestamp(),
-    expiresAt: computeExpiryDate(sentAt),  // sentAt + 10분
-  } });
-
-  // 5. bookings에 dispatch 기록 (아직 accepted는 아님)
+  // 4. bookings에 dispatch 기록 (아직 accepted는 아님)
   await db.collection('bookings').doc(orderID).update({
     dispatchedAt: FieldValue.serverTimestamp(),
     dispatchedTo: { chatId: Number(driverChatId), name: driver.name || '' },
@@ -783,8 +738,8 @@ export async function handleDispatchCommand(botToken, p) {
     `✓ 배차 발송 완료\n` +
     `예약: <code>${escapeHtmlLocal(orderID)}</code>\n` +
     `기사: ${escapeHtmlLocal(driver.name || '-')} (${escapeHtmlLocal(driver.vehicle || '-')})\n` +
-    `메시지ID: ${sent.result?.message_id || '-'}\n\n` +
-    (dispatchText.includes(DISPATCH_AREA_UNKNOWN) ? '⚠️ 예약에서 지역 이름을 못 찾아 기사 글에 "지역 확인 필요"로 나갔습니다. 기사에게 지역을 알려 주세요.\n\n' : '') +
+    `메시지ID: ${result.messageId || '-'}\n\n` +
+    (result.areaUnknown ? '⚠️ 예약에서 지역 이름을 못 찾아 기사 글에 "지역 확인 필요"로 나갔습니다. 기사에게 지역을 알려 주세요.\n\n' : '') +
     `기사 응답을 기다리는 중...`);
 }
 
