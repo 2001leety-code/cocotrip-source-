@@ -32,7 +32,7 @@ beforeEach(() => {
     return { json: async () => ({ ok: true, data: structuredClone(bare(next, action)) }) };
   }));
 });
-afterEach(() => { ears.splice(0).forEach((off) => off()); Object.defineProperty(document, 'hidden', { value: false, configurable: true }); vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => { ears.splice(0).forEach((off) => off()); Object.defineProperty(document, 'hidden', { value: false, configurable: true }); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const settle = () => vi.advanceTimersByTimeAsync(5);
 const view = () => document.getElementById('view')!;
@@ -306,4 +306,91 @@ it('수락 도중 끊기면 됐다고 하지 않고 다시 확인하게 한다',
   answers = [ACCEPTED];
   await press('다시 확인하기');
   expect(view().textContent).toContain('배차가 확정됐어요');
+});
+
+/** 움직임을 아는 폰 흉내. reduce = 움직임 줄이기를 켠 폰 */
+function phoneWithMotion(reduce: boolean) {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: reduce })));
+  const ink = new Proxy({}, { get: () => () => undefined, set: () => true });
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ink as never);
+}
+
+it('금액과 단추는 움직임을 기다리지 않고 처음부터 있다', async () => {
+  phoneWithMotion(false);
+  await open(OPEN);
+  expect(view().querySelector('.scene')!.className).toContain('near-by');
+  expect(view().querySelector('.pay')!.textContent).toContain('80,000원');
+  expect([...view().querySelectorAll('button')].map((b) => b.disabled)).toEqual([false, false]);
+  expect(view().querySelector('.near-by button, .near-by .pay')).toBe(null);
+});
+
+it('수락하면 길을 달리는 동안에도 다시 확인할 수 있고, 지나가는 표지판에는 손님 정보가 없으며, 확정되면 길이 걷힌다', async () => {
+  phoneWithMotion(false);
+  await open(OPEN, ACCEPTED);
+  type('01000001111');
+  let answer: (() => void) | undefined;
+  const now = globalThis.fetch;
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: { body: string }) => {
+    if (JSON.parse(init.body).action === 'guest') await new Promise<void>((done) => { answer = done; });
+    return now(url, init as never);
+  }));
+  await press('수락하기');
+  expect(document.querySelector('.drive')!.getAttribute('aria-hidden')).toBe('true');
+  expect(document.querySelector('.over')!.textContent).toContain('서울 명동');
+  expect(document.body.textContent).not.toContain('가짜호텔');
+  expect(view().textContent).toContain('다시 확인하기');
+  await vi.advanceTimersByTimeAsync(500);
+  expect(document.querySelector('.over')).toBe(null);
+  answer!();
+  await settle();
+  expect(view().textContent).toContain('가짜호텔 1층');
+  expect(view().querySelector('.scene')!.className).toContain('arrive');
+  await vi.advanceTimersByTimeAsync(1_200);
+  expect(document.querySelector('.drive')).toBe(null);
+});
+
+it('길을 달리다 화면을 덮거나 배차가 취소되면 길 그림이 남지 않는다', async () => {
+  phoneWithMotion(false);
+  await open(OPEN, ACCEPTED);
+  type('01000001111');
+  await press('수락하기');
+  expect(document.querySelector('.drive')).not.toBe(null);
+  answers = [{ state: 'cancelled' }];
+  document.dispatchEvent(new Event('visibilitychange'));
+  await settle();
+  expect(view().textContent).toContain('취소된 배차예요');
+  expect(document.querySelector('.drive, .over')).toBe(null);
+  expect(document.body.textContent).not.toContain('가짜호텔');
+});
+
+it('수락한 직후 통신이 끊기면 길 그림은 9초 뒤 걷히고 다시 확인하기가 남는다', async () => {
+  phoneWithMotion(false);
+  await open(OPEN, { state: 'accepted', driverName: '김가짜' });
+  type('01000001111');
+  const online = globalThis.fetch;
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: { body: string }) => {
+    if (JSON.parse(init.body).action === 'guest') throw new Error('offline');
+    return online(url, init as never);
+  }));
+  await press('수락하기');
+  expect(document.querySelector('.drive')).not.toBe(null);
+  await vi.advanceTimersByTimeAsync(9_500);
+  expect(document.querySelector('.drive')).toBe(null);
+  expect(view().textContent).toContain('다시 확인하기');
+});
+
+it('움직임 줄이기를 켠 폰과 움직임을 모르는 창에서는 길도 지나가는 표지판도 없다', async () => {
+  for (const reduce of [true, null]) {
+    if (reduce) phoneWithMotion(true); else vi.stubGlobal('matchMedia', undefined);
+    await open(OPEN, ACCEPTED);
+    type('01000001111');
+    await press('수락하기');
+    expect(document.querySelector('.drive, .over')).toBe(null);
+    expect(view().textContent).toContain('배차가 확정됐어요');
+    expect(view().querySelector('.scene')!.className).not.toContain('arrive');
+  }
+  // 저절로 도는 움직임은 전부 '움직임 줄이기를 켜지 않은 폰' 안에만 적는다
+  const css = /<style[^>]*>([\s\S]*?)<\/style>/.exec(driverOfferPage('n'))![1];
+  const inside = /@media \(prefers-reduced-motion:no-preference\)\{([\s\S]*?)\n\}/.exec(css)![1];
+  expect(css.split('animation:').length).toBe(inside.split('animation:').length);
 });
