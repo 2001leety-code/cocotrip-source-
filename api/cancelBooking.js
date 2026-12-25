@@ -469,9 +469,9 @@ export default async function handler(req, res) {
       });
       return false;
     });
-    if (failedMeanwhile) { // 운영자 알림은 웹훅이 보냈다
-      res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(_err('환불 처리를 확인 중입니다. 운영자가 확인 후 연락드립니다.', 'REFUND_PENDING_VERIFICATION')));
+    if (failedMeanwhile) { // 운영자 알림은 웹훅이 보냈다. 손님께 "확인 중"이라고 하면 저절로 끝날 줄 안다.
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify(_err('Your refund did not go through. We are arranging it again and will contact you.', 'REFUND_DELAYED')));
     }
 
     // 4-1. 🔴 좌석 해제 (2026-08-09) — 환불이 **확정 성공**하고 예약이 CANCELED 로 확정된 뒤에만.
@@ -555,12 +555,13 @@ export default async function handler(req, res) {
         console.log('[cancelBooking] refund email sent');
       } catch (e) {
         console.error('[cancelBooking] refund email failed (non-fatal):', e.message);
-        mailed = mailStarted && e.preSend !== true; // 보내기 전에 실패한 것만 다시 보낸다(갔는지 모르면 두 번 보내지 않는다)
+        mailed = false;
+        mailStarted = mailStarted && e.preSend !== true; // 보내기 전에 실패한 것만 스윕이 다시 보낸다. 갔는지 모르면 두 번 보내지 않고 알린다.
       }
       await ref.update({
         refundOpen: !(refundFinal && seatDone && mailed && noticed),
         'refundRequest.noticed': noticed, 'refundRequest.seatDone': seatDone, 'refundRequest.mailed': mailed, 'refundRequest.finalSeen': refundFinal,
-        ...(refundFinal && !mailed ? { 'refundRequest.mailStarted': false } : {}),
+        ...(refundFinal && !mailed ? { 'refundRequest.mailStarted': mailStarted } : {}),
       });
     })()).catch((e) => console.error('[cancelBooking] refund close mark failed (sweep will finish):', e.message));
 

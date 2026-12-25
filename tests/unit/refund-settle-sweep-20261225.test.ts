@@ -592,8 +592,9 @@ describe('환불 뒤에 남은 일', () => {
     paypal.reset(); h.mail.mockClear();
     h.mail.mockRejectedValueOnce(new Error('smtp socket closed'));
     await askCancel();
-    expect(await runSweep(20)).toEqual({});
+    expect(await runSweep(20)).toEqual({ finished: 1 });
     expect(h.mail).toHaveBeenCalledTimes(1);
+    expect(alertNames()).toEqual([`refund-outcome-unknown-mail-${ID}`]); // 갔는지 모르니 한 번 알린다
   });
 });
 
@@ -883,6 +884,15 @@ describe('범위를 좁힌 뒤 검사에서 나온 것', () => {
     await askCancel();
     expect(await runSweep(5)).toEqual({ finished: 1 });
     expect(h.mail).not.toHaveBeenCalled();
+    expect(h.alert.mock.calls.at(-1)![0].message).toContain('확인된 메일 주소가 없어요');
+  });
+
+  it('예약에 적힌 메일이 회원의 확인된 메일과 다르면 확인된 메일로 보낸다', async () => {
+    h.db.__patch(PATH, { uid: 'u1', userEmail: 'typo@example.invalid' });
+    paypal.replies = ['timeout-after'];
+    await askCancel();
+    expect(await runSweep(5)).toEqual({ finished: 1 });
+    expect(h.mail.mock.calls.map(([m]: any) => m.to)).toEqual(['member@example.invalid']);
   });
 
   it('취소를 적었는데 그 답만 끊겼으면 "실패"라고 하지 않고 이어서 끝낸다', async () => {
@@ -910,7 +920,7 @@ describe('범위를 좁힌 뒤 검사에서 나온 것', () => {
       if (String(url).endsWith('/refund')) h.db.__patch(PATH, { status: 'REFUND_FAILED', refundStatus: 'FAILED' });
       return out;
     }));
-    expect((await askCancel()).status).toBe(202);
+    expect(await askCancel()).toMatchObject({ status: 409, body: { code: 'REFUND_DELAYED' } }); // "확인 중"이라고 하면 저절로 끝날 줄 안다
     expect(booking().status).toBe('REFUND_FAILED');
     expect(h.mail).not.toHaveBeenCalled();
   });

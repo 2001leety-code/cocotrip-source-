@@ -42,6 +42,7 @@ it.each<[string, Doc, Doc]>([
   ['완료라고 왔지만 금액을 못 본 환불', { status: 'CANCELED', refundedAmount: 350000, refundStatus: 'COMPLETED', refundOpen: true, refundRequest: { finalSeen: false } }, { refundPending: true }],
   ['끝난 것은 봤고 메일만 남은 환불', { status: 'CANCELED', refundedAmount: 350000, refundStatus: 'COMPLETED', refundOpen: true, refundRequest: { finalSeen: true } }, { refundPending: false }],
   ['달러 기록이 없는 옛 전액 환불(원화가 1%보다 덜 모자람)', { status: 'REFUNDED', refundedKRWTotal: 347000, lastRefundId: 'RF-1' }, { refundPartial: false, refundedAmount: 350000 }],
+  ['관리자가 99%만 환불하고 웹훅은 아직(원화만 적힘)', { status: 'REFUNDED', refundedKRW: 346500, refundStatus: 'COMPLETED', lastRefundId: 'RF-1' }, { refundPartial: true, refundedAmount: 346500 }],
   ['처리 중인 환불', { status: 'CANCELED', refundedAmount: 350000, refundStatus: 'PENDING', refundOpen: true }, { refundPending: true }],
   ['스윕이 안 보는 환불이 처리 중이었다가 웹훅이 끝을 알림', { status: 'REFUNDED', refundedUSDTotal: 259, refundStatus: 'PENDING', lastRefundId: 'RF-1' }, { refundPending: false }],
 ])('%s', async (_name, over, shown) => {

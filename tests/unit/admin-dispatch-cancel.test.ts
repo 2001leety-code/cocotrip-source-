@@ -51,6 +51,12 @@ function makeDb() {
         set: (...a: any[]) => bookingsSet(...a),
       }),
     }),
+    // 선점(manualRefundKey)은 저장과 따로 센다.
+    runTransaction: async (fn: any) => fn({
+      get: (ref: any) => ref.get(),
+      update: (ref: any, patch: any) => (patch.manualRefundKey ? undefined : ref.update(patch)),
+      set: (ref: any, patch: any, options: any) => ref.set(patch, options),
+    }),
   };
 }
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => makeDb() }));

@@ -102,7 +102,7 @@ export default function BookingManagePage() {
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   // 취소가 업무 사유(이미 처리됨·취소 가능 시간 경과 등)로 거부돼 최신 상태를 다시 불러왔다는 안내.
-  const [conflictNotice, setConflictNotice] = useState(false);
+  const [conflictNotice, setConflictNotice] = useState('');
   const [dateChangeOpen, setDateChangeOpen] = useState(false);
   const [dateNotice, setDateNotice] = useState('');
   // 날짜 변경 모달이 닫힌 뒤 초점을 돌려줄 버튼(DialogTrigger 없이 열기 때문에 Radix 기본 복귀가 없다).
@@ -163,7 +163,7 @@ export default function BookingManagePage() {
     if (!booking || submitting) return;
     loadSeq.current += 1;
     setSubmitting(true);
-    setConflictNotice(false);
+    setConflictNotice('');
     let refresh = false;
     try {
       const res = await manageFetch('/api/cancelBooking', {
@@ -177,7 +177,7 @@ export default function BookingManagePage() {
       else if (res.status === 401) setPhase('invalid');
       else if (res.status === 409 || code === 'NO_REFUND_DIGITAL') {
         // 업무 거부(CANCEL_IN_PROGRESS·INVALID_STATE·NO_REFUND …) — 오류로 끝내지 않고 최신 상태를 다시 보여 준다.
-        setConflictNotice(true);
+        setConflictNotice(code === 'REFUND_DELAYED' ? copy.bmRefundDelayedNote : copy.bmCancelConflict);
         refresh = true;
       } else setPhase('error');
     } catch {
@@ -193,7 +193,7 @@ export default function BookingManagePage() {
     loadSeq.current += 1;
     pendingFocusRef.current = true;
     setDateChangeOpen(false);
-    setConflictNotice(false);
+    setConflictNotice('');
     setPhase('loading'); // 재조회가 끝날 때까지(토큰 교체 경로 포함) — 끝나면 초점 effect 가 복귀시킨다.
     const dc = t.bookingDateChange;
     // recovered = 서버 복구 응답(앞선 요청이 이미 반영) — 메일 결과를 모르므로 성공/실패 어느 쪽도 단정하지 않는다.
@@ -293,7 +293,7 @@ export default function BookingManagePage() {
                 </>
               )}
               {phase === 'ready' && conflictNotice && (
-                <p className="ec-body-sm mb-4 text-ec-ink-2" role="status">{copy.bmCancelConflict}</p>
+                <p className="ec-body-sm mb-4 text-ec-ink-2" role="status">{conflictNotice}</p>
               )}
               {phase === 'ready' && dateNotice && (
                 <p ref={dateNoticeRef} tabIndex={-1} className="ec-body-sm mb-4 text-ec-ink-2 focus:outline-none" role="status">{dateNotice}</p>

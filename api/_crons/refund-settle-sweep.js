@@ -210,7 +210,8 @@ function fullProof({ booking, request, refund, amountMinor }) {
 }
 
 /** CANCELING · REFUND_UNKNOWN — 환불이 나갔는지 모르는 예약. */
-async function settleUnknown({ db, ref, id, booking, request, nowMs }) {
+async function settleUnknown({ db, ref, id, booking, request: opened, nowMs }) {
+  let request = opened;
   const age = nowMs - Number(request.requestedAtMs || 0);
   // 번호를 아는 환불은 번호로 본다. 결제 답만으로는 처리 중인 환불이 안 보인다.
   let look = OPEN.includes(booking.status) && !request.refundID ? await lookUpRefund({ orderID: booking.orderID || id, booking, request }) : await lookUpRecorded({ booking, request, id });
@@ -227,7 +228,10 @@ async function settleUnknown({ db, ref, id, booking, request, nowMs }) {
         : { state: 'unknown', reason: 'receipt-without-id' };
       refund = look.state === 'refunded' ? look.refund : null;
       reason = look.reason || look.state;
-      if (refundID && look.state === 'unknown') await ref.update({ 'refundRequest.refundID': refundID }); // 다음엔 이 번호만 본다. 또 보내지 않는다.
+      if (refundID && look.state === 'unknown') { // 다음엔 이 번호만 본다. 또 보내지 않는다.
+        await ref.update({ 'refundRequest.refundID': refundID });
+        request = { ...request, refundID };
+      }
     }
     else {
       reason = result.code;
@@ -433,7 +437,9 @@ async function sendCanceledNotice({ id, booking, request, pending }) {
 async function sendRefundMail({ ref, id, booking, request }) {
   let to;
   try { to = await refundMailTo(booking); } catch (error) { console.error('[cron:refund-settle-sweep] member lookup failed:', id, error.code || error.name); return false; }
-  if (!to) return true;
+  if (!to) { // 회원의 확인된 메일이 없다 — 남에게 보내지 않고 운영자가 다른 길로 알리게 한다
+    return alert({ key: 'refund-outcome-unknown-mail', name: 'refundAlertMissed', id, booking, request, facts: [['안 간 것', '손님 환불 메일 (확인된 메일 주소가 없어요)']], severity: 'high' });
+  }
   // 지난번에 보내다 끊겼다 = 갔는지 모른다. 두 번 보내지 않고 운영자에게 알린다(알림이 갈 때까지 열어 둔다).
   if (request.mailStarted === true) return alert({ key: 'refund-outcome-unknown-mail', name: 'refundAlertMissed', id, booking, request, facts: [['갔는지 모르는 것', '손님 환불 메일']], severity: 'high' });
   await ref.update({ 'refundRequest.mailStarted': true });
@@ -446,7 +452,7 @@ async function sendRefundMail({ ref, id, booking, request }) {
     return true;
   } catch (error) {
     console.error('[cron:refund-settle-sweep] refund mail failed:', id, error.code || error.name);
-    if (error.preSend !== true) return true;
+    if (error.preSend !== true) return false; // 갔는지 모른다 → 표시를 두고, 다음 실행에서 한 번 알린다
     await ref.update({ 'refundRequest.mailStarted': false });
     return false;
   }
@@ -501,7 +507,9 @@ async function tellOldLocks(db, nowMs) {
     const since = booking.cancelClaimedAt || booking.refundUnknownAt;
     if (since && typeof since.toMillis === 'function' && nowMs - since.toMillis() < ALERT_AFTER_MS) continue;
     const request = { captureID: booking.captureID, refundUSD: null };
-    if (await alert({ key: 'refund-outcome-unknown-lock', name: 'refundUnknown', id: doc.id, booking, request, tech: [booking.status] })) await doc.ref.update({ refundLockToldAtMs: nowMs });
+    try { // 한 건의 오류가 다른 예약의 알림을 막지 않는다
+      if (await alert({ key: 'refund-outcome-unknown-lock', name: 'refundUnknown', id: doc.id, booking, request, tech: [booking.status] })) await doc.ref.update({ refundLockToldAtMs: nowMs });
+    } catch (error) { console.error('[cron:refund-settle-sweep] old lock alert failed:', doc.id, error && error.message); }
   }
 }
 
