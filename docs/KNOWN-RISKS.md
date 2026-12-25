@@ -372,5 +372,17 @@ wheelchair/severe → 제외). prod 동작 byte-identical(항상 'ok').
 
 ---
 
+## 15. PayPal 이 심사하던 결제를 예약 확정 뒤에 거절하면 — 원래 있던 위험 (2026-12-25 발견, 다음 PR)
+
+### 위치
+- `api/capturePaypalOrder.js`·`api/captureCartOrder.js`(PENDING 이면 예약을 진행), `api/paypal-webhook.js`(거절 소식 `PAYMENT.CAPTURE.DENIED` 를 읽지 않음)
+
+### 현상
+- PayPal 이 결제를 심사 중(PENDING)이라고 하면 예약은 평소처럼 확정되고 운영자에게 "PayPal 이 결제를 잡아 뒀다"는 알림이 한 번 간다. 그 뒤 PayPal 이 거절해도 사이트는 모른다. 돈을 받지 않은 예약이 확정으로 남는다.
+- 결제 스윕(`payment-settle-sweep`)은 **아직 안 끝난** 결제만 본다. 확정까지 끝난 예약은 보지 않는다.
+
+### 고칠 방향
+- `paymentPending: true` 인 확정 예약을 한 시간마다 PayPal 에서 조회해, 거절됐으면 한 번 알린다. 예약을 스스로 취소하지 않는다.
+
 ## 변경 시 이 문서도 갱신
 새 risk/compromise 추가하거나 기존 사항 해소되면 이 문서 갱신 필수. CLAUDE.md 와 함께 코드베이스 메타 룰의 source of truth.
