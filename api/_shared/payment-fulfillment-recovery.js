@@ -236,7 +236,7 @@ export async function verifyBearerMember(authHeader) {
 }
 
 // ── Response shapes ──────────────────────────────────────────────────────────
-/** `review`: the order was handed to the operator (promo code over its limit): "our team is checking", never "your booking is being recorded". The browser reads bookingStatus PAYMENT_REVIEW that way.
+/** `review`: the order was handed to the operator (promo code over its limit, no seat left): "our team is checking", never "your booking is being recorded". The browser reads bookingStatus PAYMENT_REVIEW that way.
  *  `moneyMoved`: PayPal answered that the money seen before is not there now — the screen may then lower "paid" to "checking". */
 export function pendingPaymentResponse({ orderID, flow, paymentStatus, inProgress = false, productType = '', moneyMoved = false, review = false }) {
   const captured = paymentStatus === 'CAPTURED';
@@ -348,8 +348,19 @@ export function lockPaymentStatus(lock) {
   return lock.captureVerified || lock.status === 'captured' ? 'CAPTURED' : 'CAPTURE_UNKNOWN';
 }
 
+/**
+ * The order waits for the operator: its promo stage did not end (code over its limit, or the count is not known). Read from every trace, because the note
+ *   itself may not have been stored: the note, the alert that went out, or a stage that was started more than half a minute ago and never ended.
+ *   `promoStageUnknown: false` = the operator took the booking.
+ */
+export function waitsForOperator(lock, nowMs = Date.now()) {
+  if (!lock || lock.promoStageUnknown === false) return false;
+  const promo = (lock.stages || {}).promo;
+  return lock.promoStageUnknown === true || !!lock.promoToldAtMs || (!!promo && promo.state === 'started' && nowMs - (Number(promo.atMs) || 0) > 30_000);
+}
+
 /** For pendingPaymentResponse: the status, and whether a browser that still remembers "received" must lower it (PayPal refused the payment or still holds it). */
-export const paymentState = (lock) => ({ paymentStatus: lockPaymentStatus(lock), moneyMoved: !!lock && !!(lock.moneyMovedAs || (lock.captureVerified || {}).pending), review: !!lock && lock.promoStageUnknown === true });
+export const paymentState = (lock) => ({ paymentStatus: lockPaymentStatus(lock), moneyMoved: !!lock && !!(lock.moneyMovedAs || (lock.captureVerified || {}).pending), review: waitsForOperator(lock) });
 
 /** True when this attempt still needs the customer to stay on the same order before paying anything else. */
 export function isCheckoutUnresolved(lock, review) {

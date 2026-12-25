@@ -614,7 +614,7 @@ export default async function handler(req, res) {
 
     if (children.some((child) => retryStatus[child.retryDocId] === SEAT_FULL)) {
       // 자리가 없는 줄이 있다 — 장바구니 전체를 "확정"이라고 하지 않는다(단건과 같다). 자리가 있는 줄의 확인 메일은 위에서 나갔다.
-      const seatBody = { ...pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified }) }), reviewReason: SEAT_FULL };
+      const seatBody = { ...pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified }), review: true }), reviewReason: SEAT_FULL };
       await finalizeAttempt(attempt, { ...(attempt.recovering ? watchForSecondPayment() : {}), ...followSeatAlert(), finalOutcome: SEAT_FULL, finalResponse: { status: 202, body: seatBody } }).catch(() => {});
       res.writeHead(202, JSON_CORS);
       return res.end(JSON.stringify(seatBody));

@@ -37,7 +37,7 @@ const { reportHeldOrphans } = await import('../../api/_crons/processor-retry-swe
 const { acquireSlotLock, confirmSlotLock, releaseConfirmedSlot } = await import('../../api/_shared/slot-capacity.js') as any;
 vi.mock('@/lib/authFetch', () => ({ authFetch: vi.fn() })); // 화면 글만 본다 — Firebase 를 켜지 않는다
 const { recoveryHeadline, classifyCaptureResponse, nextPointer } = await import('../../src/lib/paymentRecovery') as any;
-const { lockPaymentStatus, closedAsOf, resolveAbsentAttempt, answerFromBooking, newCheckoutCapability, checkoutCookie, notePaidEvidence } = await import('../../api/_shared/payment-fulfillment-recovery.js') as any;
+const { lockPaymentStatus, paymentState, closedAsOf, resolveAbsentAttempt, answerFromBooking, newCheckoutCapability, checkoutCookie, notePaidEvidence } = await import('../../api/_shared/payment-fulfillment-recovery.js') as any;
 const { settleWillFollow, isStuckPayment } = await import('../../api/_shared/payment-settle.js') as any;
 
 const ID = 'ORDER-SETTLE-1';
@@ -526,7 +526,7 @@ describe('Astra 첫 검사에서 나온 것', () => {
   it('늦게 끝난 결제 때문에 자리가 모자라면, 나중에 낸 손님에게 "확정"이라고 하지 않고 메일도 멈춘다. 운영자가 받으면 확정이 된다', async () => {
     h.db.__set(SEATS, { slot_bookings: { s1: 9 }, slot_pending: {} });
     const out = await pay();
-    expect(out).toMatchObject({ status: 202, body: { code: 'PAYMENT_RECOVERY_PENDING', paymentStatus: 'CAPTURED', reviewReason: 'seat_full' } });
+    expect(out).toMatchObject({ status: 202, body: { code: 'PAYMENT_RECOVERY_PENDING', paymentStatus: 'CAPTURED', reviewReason: 'seat_full', bookingStatus: 'PAYMENT_REVIEW' } });
     expect(get(`bookings/${ID}`)).toMatchObject({ status: 'CONFIRMED', seatUnconfirmed: true });
     expect(get(`pending_processor_retries/${ID}`)).toMatchObject({ status: 'held', heldReason: 'seat_full' });
     expect(h.processor).not.toHaveBeenCalled();
@@ -1336,6 +1336,19 @@ describe('기다리는 자리와 받기 (따로 한 검사에서 나온 것)', (
     expect((await pay({ body: { reconcile: true } })).status).toBe(409);
     expect(get(LOCK).finalResponse.body).toMatchObject({ code: 'ORDER_CLOSED', closedAs: 'refunding' });
     expect(h.alert).toHaveBeenCalledTimes(1);
+  });
+
+  it('"담당자에게 넘김" 표시를 저장하지 못했어도, 다른 답이 "예약을 저장하는 중"이라고 하지 않는다', () => {
+    const lock = { captureVerified: { captureID: 'C' }, bookingDurable: true };
+    const started = (atMs: number) => ({ ...lock, stages: { promo: { state: 'started', atMs } } });
+    const review = (one: Record<string, unknown>) => (paymentState as any)(one).review;
+    expect(review({ ...lock, promoStageUnknown: true })).toBe(true);
+    expect(review({ ...lock, promoToldAtMs: START })).toBe(true); // 알림이 갔다는 것만 남음
+    expect(review(started(START - MINUTE))).toBe(true); // 할인 단계를 시작한 흔적만 남음
+    expect(review(started(START))).toBe(false); // 지금 세는 중
+    expect(review({ ...lock, stages: { promo: { state: 'completed', atMs: 1 } } })).toBe(false);
+    expect(review({ ...started(1), promoToldAtMs: START, promoStageUnknown: false })).toBe(false); // 운영자가 받았다
+    expect(review(lock)).toBe(false);
   });
 
   it('할인 한도 때문에 멈춘 예약을 운영자가 받으면, 손님이 다시 확인할 때 확정이라고 한다', async () => {

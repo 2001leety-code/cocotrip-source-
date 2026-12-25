@@ -585,6 +585,7 @@ export default async function handler(req, res) {
     const attempt = acquired.attempt;
     preCapture.attempt = attempt; preCapture.proven = _sameOrderProven;
     const stages = (attempt.lock && attempt.lock.stages) || {};
+    const promoTrace = { promoStageUnknown: (attempt.lock || {}).promoStageUnknown, promoToldAtMs: (attempt.lock || {}).promoToldAtMs, stages }; // for paymentState: was the order handed to the operator?
     // r21: 아직 PayPal 에 capture POST 를 보낸 적 없는 기록(captureState 'none')을 이어받은 요청 = 새 시도 — 쿠폰 거절은 종결,
     //   (전체 capture 요청이면) intent 는 지금 요청 것. "복구 중엔 쿠폰 실패여도 계속"은 posted/unknown(돈이 잡혔을 수 있음)에만.
     const beforePost = !!attempt.recovering && (attempt.lock || {}).captureState === 'none';
@@ -1189,7 +1190,7 @@ export default async function handler(req, res) {
         context: { orderID, captureID, amountUSD: amount, amountKRW, source: 'capturePaypalOrder' },
       }));
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ captureVerified, promoStageUnknown: attempt.lock.promoStageUnknown }) })));
+      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ ...promoTrace, captureVerified }) })));
     }
     // 청구와 거의 같은 때에 그 날이 막혔거나 이미 청구된 주문이면 돈을 받은 예약이다 → 예약은 그대로 두고 운영자에게 알린다.
     const paidOnBlocked = await blockedTripStart(_db, _snapTrip || {});
@@ -1295,13 +1296,13 @@ export default async function handler(req, res) {
           await updateAttempt(attempt, seatWaitPatch(attempt.lock)).catch(() => {});
           await releaseAttemptClaim(attempt);
           res.writeHead(202, JSON_CORS);
-          return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ captureVerified, promoStageUnknown: attempt.lock.promoStageUnknown }) }), reviewReason: 'seat_wait' }));
+          return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ ...promoTrace, captureVerified }) }), reviewReason: 'seat_wait' }));
         }
         // 잠깐의 저장 오류로 자리를 확정하지 못했다 → "확정"이라고 하지 않고 스윕이 5분 안에 다시 한다. 스윕이 멈춰 있으면 전처럼 알린다.
         if (seatCheckBroke(code) && (_settling || await settleWillFollow(dbForLock, orderID))) {
           await releaseAttemptClaim(attempt);
           res.writeHead(202, JSON_CORS);
-          return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ captureVerified, promoStageUnknown: attempt.lock.promoStageUnknown }) }), reviewReason: 'seat_check' }));
+          return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ ...promoTrace, captureVerified }) }), reviewReason: 'seat_check' }));
         }
         // 첫 결제에서 운영자가 막 닫은 시간대는 전처럼 확정하고 알린다. 끊겼다가 늦게 끝나는 결제는 받을지 운영자가 정한다.
         const noSeat = code === 'SLOT_FULL_AT_CAPTURE' || ((_settling || attempt.recovering) && hasNoSeat(code));
@@ -1375,7 +1376,7 @@ export default async function handler(req, res) {
       console.warn('[capturePaypalOrder] promo stage waits — booking not readable:', orderID);
       await releaseAttemptClaim(attempt);
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ captureVerified, promoStageUnknown: attempt.lock.promoStageUnknown }) }), reviewReason: 'intent_release_failed' }));
+      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ ...promoTrace, captureVerified }) }), reviewReason: 'intent_release_failed' }));
     };
     /** Opens the held intent, or closes it when the booking is stopped. null = could not; the answer (202) is sent. */
     const releaseIntent = async (holdForSeat = []) => {
@@ -1387,7 +1388,7 @@ export default async function handler(req, res) {
         if (releaseErr.code === 'BOOKING_CHANGING') { await answerCancelling(); return null; }
         if (releaseErr.code !== 'CLAIM_LOST') await releaseAttemptClaim(attempt);
         res.writeHead(202, JSON_CORS);
-        res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ captureVerified, promoStageUnknown: attempt.lock.promoStageUnknown }) }), reviewReason: releaseErr.code === 'CLAIM_LOST' ? 'claim_lost' : 'intent_release_failed' }));
+        res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ ...promoTrace, captureVerified }) }), reviewReason: releaseErr.code === 'CLAIM_LOST' ? 'claim_lost' : 'intent_release_failed' }));
         return null;
       }
     };
@@ -1414,12 +1415,13 @@ export default async function handler(req, res) {
     const _promoQuarantine = async (why, alert = 'promoCountUnknown') => {
       console.error('[capturePaypalOrder] promo stage unresolved — fail closed (no processor, 202):', orderID, why);
       const told = !!(attempt.lock || {}).promoToldAtMs;
-      await updateAttempt(attempt, told ? { claimUntil: 0, settleOpen: false } : { promoStageUnknown: true, promoStageUnknownReason: why, promoAlert: alert }).catch(() => {});
+      const note = { promoStageUnknown: true, promoStageUnknownReason: why, promoAlert: alert };
+      await withBackoff(() => updateAttempt(attempt, told ? { ...note, promoAlert: attempt.lock.promoAlert || alert, claimUntil: 0, settleOpen: false } : note));
       if (!told) {
         // 알림이 실제로 간 뒤에만 스윕이 손을 뗀다 — 못 갔으면 다음 실행이 다시 알린다.
         const telling = throttledTelegramAlert({ key: `promo-stage-AMBIGUOUS-${orderID}`, channel: 'admin', severity: 'high', message: paymentAlertText(alert, { ref: orderID, trip: _snapTrip, facts: [['할인 코드', _promoUpper]], tech: ['PROMO_STAGE', why, 'global_promo_usage → used_paypal_orders.stages.promo'] }), context: { orderID, why } })
           .catch(() => null)
-          .then((sent) => updateAttempt(attempt, { claimUntil: 0, ...(sent && sent.ok && sent.alerted ? { settleOpen: false, promoToldAtMs: Date.now() } : {}) })).catch(() => {});
+          .then((sent) => withBackoff(() => updateAttempt(attempt, { ...note, claimUntil: 0, ...(sent && sent.ok && sent.alerted ? { settleOpen: false, promoToldAtMs: Date.now() } : {}) })));
         await (_settling ? telling : settleAlert(telling));
       }
       res.writeHead(202, JSON_CORS);
@@ -1629,7 +1631,7 @@ export default async function handler(req, res) {
     if (retryStatusNow === 'stopped') return answerStopped();
     if (retryStatusNow === SEAT_FULL) {
       // 자리가 없다. 돈과 예약은 두되 "확정"이라고 하지 않고 확인 메일도 보내지 않는다 — 받을지 돌려줄지는 운영자가 정한다(위에서 알렸다).
-      const seatBody = { ...pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ captureVerified, promoStageUnknown: attempt.lock.promoStageUnknown }) }), reviewReason: SEAT_FULL };
+      const seatBody = { ...pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ captureVerified }), review: true }), reviewReason: SEAT_FULL };
       await finalizeAttempt(attempt, { ...(attempt.recovering ? watchForSecondPayment() : {}), ...followSeatAlert(), finalOutcome: SEAT_FULL, finalResponse: { status: 202, body: seatBody } }).catch(() => {});
       res.writeHead(202, JSON_CORS);
       return res.end(JSON.stringify(seatBody));

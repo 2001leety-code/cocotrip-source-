@@ -118,10 +118,10 @@ const ALERTS = {
   promoOverRefundUnsure: { icon: '🚨', what: '할인 코드가 다 쓰여서 예약을 멈췄는데 환불이 끝나지 않았어요', money: PAID, guest: '할인 코드가 다 쓰였다고 나와요',
     todo: [SEE_PAYPAL_REFUND, '안 나갔으면 환불해 주세요.'] },
   // ── 좌석 ──
-  seatFull: { icon: '🚨', what: '자리가 다 찬 시간에 결제가 하나 더 들어와서 예약을 멈춰 뒀어요', money: PAID, guest: SEES_SAVING,
+  seatFull: { icon: '🚨', what: '자리가 다 찬 시간에 결제가 하나 더 들어와서 예약을 멈춰 뒀어요', money: PAID, guest: SEES_REVIEW,
     note: '확인 메일은 보내지 않았어요. 두 가지 가운데 하나를 해 주세요.',
     todo: [`받을 수 있으면: ${RECOVERY}의 "멈춘 후속처리"에서 이 예약 받기를 눌러 주세요. 확인 메일이 나가요.`, `받을 수 없으면: 손님께 다른 시간을 권하거나 ${BOOKINGS}에서 환불해 주세요.`] },
-  seatClosed: { icon: '🚨', what: '닫았거나 지운 시간대에 결제가 끝나서 예약을 멈춰 뒀어요', money: PAID, guest: SEES_SAVING,
+  seatClosed: { icon: '🚨', what: '닫았거나 지운 시간대에 결제가 끝나서 예약을 멈춰 뒀어요', money: PAID, guest: SEES_REVIEW,
     note: '확인 메일은 보내지 않았어요. 두 가지 가운데 하나를 해 주세요.',
     todo: [`받을 수 있으면: ${RECOVERY}의 "멈춘 후속처리"에서 이 예약 받기를 눌러 주세요. 확인 메일이 나가요.`, `받을 수 없으면: 손님께 다른 시간을 권하거나 ${BOOKINGS}에서 환불해 주세요.`] },
   seatNotConfirmed: { icon: '⚠️', what: '예약은 됐는데 자리를 확정하지 못했어요', money: PAID, guest: SEES_CONFIRMED,
