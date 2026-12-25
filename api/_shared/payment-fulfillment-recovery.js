@@ -183,7 +183,7 @@ export function withoutOrderDetails(body) {
   //   The order number stays (the browser sent it and matches the answer by it), and so does `closed` (it says a new payment may start).
   delete out.captureID;
   if (out.data && typeof out.data === 'object') delete out.data.captureID;
-  if (out.reviewReason === 'cancel_running') { delete out.reviewReason; out.paymentStatus = 'CAPTURE_UNKNOWN'; } // that the payer is cancelling is the payer's own matter
+  if (out.reviewReason === 'cancel_running') return { ...pendingPaymentResponse({ orderID: out.orderID, flow: out.flow, paymentStatus: 'CAPTURE_UNKNOWN' }), ...(out.replayed ? { replayed: true } : {}) }; // that the payer is cancelling is the payer's own matter
   if (out.code === 'ORDER_CLOSED') { // whether and how money went back is the payer's own matter
     delete out.paymentStatus;
     out.closedAs = 'closed';
@@ -327,6 +327,12 @@ export function orderVoidedResponse({ orderID, flow, reason }) {
     ...notCapturedResponse({ orderID, flow, reason }), retryable: false, evidence: 'order_voided',
     error: 'Payment was not completed. You can start a new payment.',
   };
+}
+
+/** The capture under review took no money (declined / failed): its status, kept on the record so no later answer says "payment received". */
+export function notTaken(capture) {
+  const status = (captureNodes(capture)[0] || {}).status;
+  return status && !['COMPLETED', 'PENDING', 'PARTIALLY_REFUNDED'].includes(status) ? status : null;
 }
 
 export function lockPaymentStatus(lock) {
@@ -1093,7 +1099,7 @@ export async function releaseHeldIntents({ db, attempt, intents, timestamp, hold
       if (isCancelRunning(booking)) throw codedError('The booking is being cancelled right now', 'BOOKING_CHANGING'); // nothing is written; asked again later
       // 2026-12-25: a cancelled / refunded booking is never answered as confirmed, also when its mail had already gone out.
       const closed = !!retry && CLOSED_RETRY_STATES.includes(current);
-      const checked = () => { if (booking.checksPending === true) tx.set(bookingRefs[index], { checksPending: false }, { merge: true }); };
+      const checked = () => { if (booking.checksPending === true || booking.seatUnconfirmed === true) tx.set(bookingRefs[index], { checksPending: false, seatUnconfirmed: false }, { merge: true }); };
       if (closed && !isStoppedBookingStatus(booking.status)) { checked(); status[item.retryDocId] = current; return; }
       if (isStoppedBookingStatus(booking.status)) {
         if (retry && !closed) {

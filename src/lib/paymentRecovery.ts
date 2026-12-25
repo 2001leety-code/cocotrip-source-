@@ -357,6 +357,6 @@ export function recoveryCopy(language: string) {
 export function recoveryHeadline(recovery: PaymentRecovery, language: string): string {
   const copy = recoveryCopy(language);
   if (recovery.authRequired) return copy.authRequired;
-  if (recovery.review) return copy.review;
+  if (recovery.review) return recovery.paymentStatus === 'NOT_CAPTURED' ? copy.unknown : copy.review; // 거절된 결제를 "받았다"고 하지 않는다
   return recovery.paymentStatus === 'CAPTURED' ? copy.captured : copy.unknown;
 }

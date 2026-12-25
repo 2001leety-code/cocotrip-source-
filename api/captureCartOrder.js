@@ -34,7 +34,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import {
   closeOver, closedAsOf, answerFromBooking, SEAT_FULL, refundedInFull, mayShowOrderDetails, withoutOrderDetails,
   isSameOrderProven, isOtherMember, mustHideContact, isGuestOrder, findLaterPaidOrder, lockPaymentStatus, isLegacyOpenSnapshot, verifyBearerUid, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
-  persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, holdUnpaidBookings, makeRetryPersister, recordProcessorResult, updateAttempt,
+  persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, holdUnpaidBookings, notTaken, makeRetryPersister, recordProcessorResult, updateAttempt,
   releaseAttemptClaim, discardAttempt, finalizeAttempt, pendingPaymentResponse, notCapturedResponse, withBackoff,
   resolveAbsentAttempt, orderVoidedResponse, fetchPaypalOrder, replaceAttemptIntent,
 } from './_shared/payment-fulfillment-recovery.js';
@@ -136,7 +136,7 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify(_err(intentErr.message, intentErr.code || 'RECOVERY_INTENT_INVALID')));
     }
     /** 끝난 주문의 환불 사실은 그 주문의 손님에게만 말한다(같은 브라우저를 다른 사람이 쓸 수 있다). */
-    const hideClosed = (answer, whose, later) => (answer.code !== 'ORDER_CLOSED' || mayShowOrderDetails({ snapshot, intent: whose, askerUid: verifiedUid, later }) ? answer : withoutOrderDetails(answer));
+    const hideClosed = (answer, whose, later) => ((answer.code !== 'ORDER_CLOSED' && answer.reviewReason !== 'cancel_running') || mayShowOrderDetails({ snapshot, intent: whose, askerUid: verifiedUid, later }) ? answer : withoutOrderDetails(answer));
     const acquired = await acquirePaymentAttempt({
       db, orderID, flow: 'cart', environment: isSandbox ? 'sandbox' : 'live', requestKey: `${orderID}-cart-cap`, intent, userEmail, product: 'cart',
       createIfMissing: !reconcileOnly, allowRecovery: sameOrderProven, intentProven: sameOrderProven, // r22 S1
@@ -403,7 +403,7 @@ export default async function handler(req, res) {
         }),
         context: { orderID, captureID, code: verdict.code, reviewRecorded },
       }).catch((e) => { console.error('[captureCartOrder] mismatch 알림 실패:', e?.message); });
-      await updateAttempt(attempt, { status: 'captured', captureState: 'captured', reviewQuarantined: true, captureID, claimUntil: 0, settleOpen: false }).catch(() => {});
+      await updateAttempt(attempt, { status: 'captured', captureState: 'captured', reviewQuarantined: true, captureID, claimUntil: 0, settleOpen: false, moneyMovedAs: notTaken(capture) }).catch(() => {});
 
       // 202 Accepted — 예약 미확정. retryable:false (재결제 = 이중청구).
       // paymentCaptured 는 실제 capture status 파생 (돈 안 움직인 verdict 에 "결제됨" 이라 하지 않음).

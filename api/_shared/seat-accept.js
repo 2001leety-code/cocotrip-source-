@@ -45,7 +45,7 @@ async function readSeat(db, bookingId) {
 }
 
 /**
- * 자리가 없다고 이미 알린 예약(seatUnconfirmed)은 정원을 넘겨서도 받는다 — 운영자가 알고 누른다.
+ * 자리가 없다고 이미 알린 예약(seatUnconfirmed)은 자리가 다 찼어도 정원을 넘겨 받는다 — 운영자가 알고 누른다. 남은 자리를 다른 손님이 결제하는 중이면 기다린다.
  * 아직 확인이 안 끝난 예약(checksPending)은 남는 자리가 있을 때만 받는다.
  * @returns {Promise<'accepted'|'stopped'|'held'|'full'>} stopped = 그 사이 취소·환불됨 · held = 남은 자리를 다른 손님이 결제하는 중 ·
  *   full = 자리가 다 찼다(자리 없음으로 적었다 — 한 번 더 누르면 넘겨서 받는다)
@@ -55,11 +55,12 @@ export async function acceptFullSeat({ db, bookingId, timestamp }) {
   const before = (await bookingRef.get()).data() || {};
   if (before.status !== 'CONFIRMED') return 'stopped';
   const { orderId, lineKey, slot } = await readSeat(db, bookingId);
-  const refused = !slot ? '' : await confirmSlotLock({
-    adminDb: db, tourId: slot.tourId, date: slot.date, slotId: slot.slotId, pax: slot.pax,
-    capacity: before.seatUnconfirmed === true ? Infinity : slot.capacity,
+  const take = (capacity) => confirmSlotLock({
+    adminDb: db, tourId: slot.tourId, date: slot.date, slotId: slot.slotId, pax: slot.pax, capacity,
     orderId, lineKey, bookingId, lockKey: slot.lockKey, late: true,
   }).then(() => '', (error) => { if (['SLOT_HELD_BY_OTHER', 'SLOT_FULL_AT_CAPTURE'].includes(error.code)) return error.code; throw error; });
+  let refused = slot ? await take(slot.capacity) : '';
+  if (refused === 'SLOT_FULL_AT_CAPTURE' && before.seatUnconfirmed === true) refused = await take(Infinity);
   if (refused === 'SLOT_HELD_BY_OTHER') return 'held';
   const retryRef = db.collection('pending_processor_retries').doc(bookingId);
   return db.runTransaction(async (tx) => {

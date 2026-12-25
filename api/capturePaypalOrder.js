@@ -33,7 +33,7 @@ import { hhmm } from './_shared/pickup-time.js';
 import {
   closeOver, closedAsOf, answerFromBooking, SEAT_FULL, refundedInFull,
   isSameOrderProven, isOtherMember, mustHideContact, mayShowOrderDetails, withoutOrderDetails, findLaterPaidOrder, lockPaymentStatus, isLegacyOpenSnapshot, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
-  persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, holdUnpaidBookings, recordTerminalBeforeRefund, markRefundCompleted, provenFullRefundID,
+  persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, holdUnpaidBookings, notTaken, recordTerminalBeforeRefund, markRefundCompleted, provenFullRefundID,
   makeRetryPersister, recordProcessorResult, updateAttempt,
   releaseAttemptClaim, discardAttempt, finalizeAttempt, pendingPaymentResponse, notCapturedResponse, withBackoff,
   buildFullRefundProof, readFullRefundProof, fullRefundProofMatchesCapture, fetchPaypalOrder,
@@ -1018,7 +1018,7 @@ export default async function handler(req, res) {
         context: { orderID, captureID, code: _verdict.code, reviewRecorded: _reviewRecorded },
       }).catch((e) => { console.error('[capturePaypalOrder] mismatch 알림 실패:', e?.message); });
       // Quarantined attempt: not finalized, never re-captured; new orders stay blocked until the review resolves.
-      await updateAttempt(attempt, { status: 'captured', captureState: 'captured', reviewQuarantined: true, captureID, claimUntil: 0, settleOpen: false }).catch(() => {});
+      await updateAttempt(attempt, { status: 'captured', captureState: 'captured', reviewQuarantined: true, captureID, claimUntil: 0, settleOpen: false, moneyMovedAs: notTaken(capture) }).catch(() => {});
 
       // 202 Accepted — 예약 미확정. retryable:false (재결제 = 이중청구).
       // paymentCaptured 는 실제 capture status 에서 파생 (돈이 안 움직인 verdict 에 "결제됨" 이라 하지 않음).

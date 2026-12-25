@@ -35,7 +35,8 @@ const { default: sweep, settlePayment } = await import('../../api/_crons/payment
 const { default: replay } = await import('../../api/admin-replay-booking-notifications.js') as any;
 const { reportHeldOrphans } = await import('../../api/_crons/processor-retry-sweep.js') as any;
 const { acquireSlotLock, confirmSlotLock, releaseConfirmedSlot } = await import('../../api/_shared/slot-capacity.js') as any;
-const { answerFromBooking, newCheckoutCapability, checkoutCookie, notePaidEvidence } = await import('../../api/_shared/payment-fulfillment-recovery.js') as any;
+const { recoveryHeadline } = await import('../../src/lib/paymentRecovery') as any;
+const { lockPaymentStatus, answerFromBooking, newCheckoutCapability, checkoutCookie, notePaidEvidence } = await import('../../api/_shared/payment-fulfillment-recovery.js') as any;
 const { settleWillFollow, isStuckPayment } = await import('../../api/_shared/payment-settle.js') as any;
 
 const ID = 'ORDER-SETTLE-1';
@@ -1145,6 +1146,31 @@ describe('기다리는 자리와 받기 (따로 한 검사에서 나온 것)', (
     h.db.__patch(`bookings/${ID}`, { status: 'REFUNDED', refundID: 'RF-1' });
     const told = { ...get(LOCK), finalResponse: { status: 409, body: { code: 'PROMO_LIMIT_EXCEEDED', paymentStatus: 'REFUNDED', refundID: 'RF-1' } } };
     expect(await answerFromBooking({ db: h.db, orderID: ID, flow: 'single', lock: told })).toBeNull();
+  });
+
+  it('자리가 없어 멈춘 예약을 받을 때도, 그 사이 난 자리를 다른 손님이 결제하는 중이면 가져가지 않는다', async () => {
+    h.db.__set(SEATS, { slot_bookings: { s1: 9 }, slot_pending: {} });
+    await pay();
+    h.db.__set(SEATS, { ...get(SEATS), slot_bookings: { s1: 8 }, slot_pending: { s1: { 'PRELOCK-B': { count: 2, expiresAt: until(9) } } } });
+    expect(await accept()).toMatchObject({ status: 409, body: { code: 'SEAT_HELD' } });
+    expect(seats()).toBe(8);
+    at(10);
+    expect((await accept()).status).toBe(200);
+    expect(seats()).toBe(10);
+  });
+
+  it('"자리 없음"으로 적은 뒤 자리가 나서 스윕이 끝내면 그 표시도 지운다(손님 화면이 처리 중에 남지 않는다)', async () => {
+    await waitForB();
+    h.db.__patch(`bookings/${ID}`, { seatUnconfirmed: true, checksPending: false });
+    expect(await runSweep(10)).toEqual({ confirmed: 1 });
+    expect(get(`bookings/${ID}`)).toMatchObject({ seatUnconfirmed: false, checksPending: false });
+  });
+
+  it('PayPal 이 거절한 결제는 다시 물어도 "결제 받음"이라고 하지 않는다', async () => {
+    paypal.captureStatus = 'DECLINED';
+    expect(await pay()).toMatchObject({ status: 202, body: { paymentStatus: 'NOT_CAPTURED' } });
+    expect(lockPaymentStatus(get(LOCK))).toBe('CAPTURE_UNKNOWN');
+    expect(recoveryHeadline({ orderID: ID, flow: 'single', paymentStatus: 'NOT_CAPTURED', review: true } as any, 'ko')).toBe(recoveryHeadline({ orderID: ID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN' } as any, 'ko'));
   });
 
   it('장바구니: 앞줄이 자리를 기다려도 뒷줄은 바로 확정한다', async () => {
