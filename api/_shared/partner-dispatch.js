@@ -74,12 +74,8 @@ function readForm(form, nowMs) {
 const startMs = ({ date, time }) => Date.parse(`${date}T${time}:00+09:00`);
 const endMs = (one) => tourDateEndKstMs(one.date);
 
-/** 이름이 같은가('same'), 비슷한가('near'), 다른가(''). "김가짜 기사님"은 "김가짜"와 같고, "김가짜 인천"은 비슷하다. */
+/** 띄어쓰기와 "기사님" 같은 말을 뺀 이름. "김가짜 기사님"은 "김가짜"와 같다. */
 const coreName = (text) => { const name = text.normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase(); return name.replace(/(?<=..)(?:기사|사장|실장|부장|대표|선생)?님?$/, '') || name; };
-function likeName(a, b) {
-  const [short, long] = [coreName(a), coreName(b)].sort((x, y) => x.length - y.length);
-  return short === long ? 'same' : short.length > 1 && long.includes(short) ? 'near' : '';
-}
 
 /** 답을 기다리거나 확정된 배차. 이런 배차가 있는 운행은 또 올리지 않는다. */
 const liveUntil = (one) => Math.max(endMs(one), startMs(one) + 12 * 60 * MINUTE); // 밤늦은 운행은 자정이 지나도 아직 하는 중이다
@@ -97,8 +93,8 @@ const shareText = (one, url) => `[${one.company}] 새 배차예요.\n${dayText(o
 /**
  * 사장님이 배차 하나를 올린다. 부르는 쪽이 스위치와 사장님(owner.company)을 확인한 뒤에만 부른다.
  * driver = { memberId } 이 사장님의 배차를 받기로 한 초대 기사님(아니면 MEMBER_CHANGED), 또는 { name, phone, other } 링크로 답할 기사님
- *   링크로 보낼 분의 이름이 초대된 분과 같으면 USE_MEMBER, 초대가 지워진 분과 같으면 REMOVED_DRIVER, 비슷하면 SIMILAR_DRIVER, 비슷하지 않아도 초대가 지워진 분이 있으면 CHECK_REMOVED.
- *   뒤의 둘은 사장님이 "다른 분"이라고 확인하면(other) 보낸다
+ *   이름이 초대된 분과 같으면 USE_MEMBER, 초대가 지워진 분과 같으면 REMOVED_DRIVER. 별명으로 적으면 이름으로는 알 수 없어서,
+ *   링크로 보낼 때마다 초대가 지워진 분이 아니라는 사장님의 확인(other)을 받는다. 없으면 CHECK_DRIVER
  * key = 화면이 만든 256비트 값. 같은 key 는 같은 배차다: 답을 못 받아 다시 보내도 하나만 생긴다. 적은 것이 다르면 ALREADY_SENT
  * againOf = 다시 올리는 앞 배차. 그 배차나, 그 배차에서 이어 올린 다른 배차가 아직 살아 있으면 STILL_LIVE. 날짜를 바꿔도 같은 운행으로 본다(자정을 넘겨 늦어진 픽업)
  * 이어 올린 것이 아니어도 날짜와 시간, 두 주소가 모두 같은 배차가 살아 있으면 SAME_RIDE
@@ -115,12 +111,9 @@ export async function sendPartnerDispatch({ db, owner, form, driver, key, againO
   const mobile = member ? '' : mobileOf(driver && driver.phone);
   if (!name || name.length > 40 || /\d{3,}|@/.test(name.normalize('NFKC'))) return { ok: false, code: 'INVALID_DRIVER' };
   if (!member && !mobile) return { ok: false, code: 'DRIVER_PHONE_REQUIRED' };
-  const clash = (names, code) => {
-    const found = member ? [] : names.map((one) => likeName(one, name));
-    return found.includes('same') ? code : found.includes('near') && !(driver && driver.other === true) ? 'SIMILAR_DRIVER' : '';
-  };
-  const taken = clash(invited.map((one) => one.name), 'USE_MEMBER');
-  if (taken) return { ok: false, code: taken };
+  const sameName = (one) => coreName(one) === coreName(name);
+  if (!member && invited.some((one) => sameName(one.name))) return { ok: false, code: 'USE_MEMBER' };
+  if (!member && driver.other !== true) return { ok: false, code: 'CHECK_DRIVER' };
   const all = db.collection(PARTNER_DISPATCHES);
   const ownerRef = db.collection(DISPATCH_MEMBERS).doc(owner.id);
   const token = createHash('sha256').update(`${owner.id}:${key}`).digest('base64url');
@@ -150,11 +143,7 @@ export async function sendPartnerDispatch({ db, owner, form, driver, key, againO
     const ride = chain && mine.some((item) => (item.ride || item.id) === chain && liveUntil(item) >= nowMs) ? chain : id;
     if (live.some((item) => rideKey(item) === rideKey(one))) return { ok: false, code: 'SAME_RIDE' };
     // 바로가기로 보냈던 분인데 지금은 명단에 없다(초대를 지웠거나 이 사장님과 끊었다)
-    const byApp = mine.filter((item) => item.memberId);
-    const removed = clash(byApp.map((item) => item.driverName), 'REMOVED_DRIVER');
-    if (removed) return { ok: false, code: removed };
-    // 별명으로 적으면 이름으로는 알 수 없다. 초대가 지워진 분이 있는 동안에는 링크로 보낼 때마다 그분이 아니라고 사장님이 확인한다
-    if (!member && !(driver && driver.other === true) && byApp.some((item) => !invited.some((now) => now.id === item.memberId))) return { ok: false, code: 'CHECK_REMOVED' };
+    if (!member && mine.some((item) => item.memberId && sameName(item.driverName))) return { ok: false, code: 'REMOVED_DRIVER' };
     if (last && last.status === 'sent') tx.update(last.ref, { status: 'expired', nextAtMs: keepUntil(last).address }); // 정리 작업보다 먼저 닫는다
     tx.update(ownerRef, { postedAtMs: nowMs });
     tx.set(all.doc(id), { ...one, ride });
