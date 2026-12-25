@@ -91,13 +91,10 @@ const TAX_REFUND = /(?:tax|vat|duty)(?:[- ]?free)?[- ]*(?:cash )?refunds?|refund
 const TAX_ENTRY = 'INFO-12';
 const TAX_WORDS = /\btax(?!i)|\bvat\b|\bgst\b|\btva\b|\biva\b|duty[- ]free|세금|부가(?:가치)?세|면세|택스|텍스 ?리|免税|免稅|タックス|消費税|付加価値税|增值税|增值稅|税金|退税|退稅/i;
 const CHANGE_WORDS = /취소|환불|환급|반환|돌려 ?(?:받|주|줘|줄|달)|변경|바꾸|바꿀|바꿔|미루|미룰|연기|cancel|refund|\b(?:money|deposit)\b.{0,12}\bback\b|\b(?:give|get|pay|send)(?: me)? back\b.{0,20}\b(?:money|deposit|payment|paid)\b|\breturn(?:ed|ing)? (?:me )?(?:my|the|our) (?:money|deposit|payment|fee)|\breimburs|\bchang(?:e|ing)|resched|postpone|キャンセル|取り消|取消|返金|払い戻|還付|(?:お金|代金|料金|予約金|内金).{0,8}(?:返し|返って|戻し|戻って)|変更|延期|退款|退还|退還|退回|退给|退給|还给我|還給我|还我(?!们)|還我(?!們)|退钱|退錢|退订|退訂|改期|改签|更改|变更|變更|推迟/i;
-// "Give me back my umbrella" is a lost thing, not a refund: only when nothing in the message can be about money. The team sees it either way.
+// "Give me back my umbrella", or money back in words that look like it: which one cannot be told for certain. So both answers go, each with
+// a sentence that says what it is about, as for the tax refund, and the team sees it.
 const LOST_THING = /(?<![가-힣])(?:우산|가방|짐|휴대폰|핸드폰|물건|여권|옷|카메라|안경|이어폰|충전기|유모차|캐리어)(?:을|를|은|는|도|이|가)? ?(?:(?:좀|꼭|다시|빨리) ?)*돌려 ?(?:받|주|줘|줄|달)|(?:伞|傘|包|行李|手机|手機|护照|護照|东西|東西|相机|相機|外套|衣服)(?:请|請|快)?(?:还给我|還給我|退还|退還|退回|还我|還我)/g;
-const ANY_MONEY = /돈|금액|요금|비용|지갑|페이|카드|계좌|통장|원\b|환불|환급|취소|반환|钱|錢|款|费|費|支付|付|账|賬|帐|帳|卡|元|退(?!还|還|回)|money|refund|wallet|pay|paid|card|account|cancel/i;
-const asksChange = text => {
-  const rest = text.replace(TAX_REFUND, ' ');
-  return CHANGE_WORDS.test(!ANY_MONEY.test(rest) ? rest.replace(LOST_THING, ' ') : rest);
-};
+const asksChange = text => CHANGE_WORDS.test(text.replace(TAX_REFUND, ' '));
 // Money the guest has already given, or a deposit, and any tax: how somebody asks for it back has no end of wordings, and the model can
 // miss that half of the message. So the word alone brings the team, whatever the model picked.
 const GAVE_MONEY = /예약금|청구|초과|차액|과금|보증금|계약금|선금|환급|입금|송금|(?:낸|냈|보낸|보냈|지불한|지불했|결제한|결제했|결제된) ?(?:던 ?)?(?:돈|금액|거|것|건|는데|어|습)|내 돈|제 돈|\bovercharg|\bdeposits?\b|\bpaid\b|\b(?:was|were|been|got|already) charged\b|\bcharged (?:me|us|my|twice)\b|\b(?:my|our) money\b|\bmoney (?:i|we)\b|予約金|内金|前金|手付|預り金|入金|振り?込|(?:払|支払)(?:った|いました|い済)|订金|訂金|定金|押金|付的钱|付的錢|付了|付过|付過|已付|已支付|支付了|交的钱|交的錢|交了|我的钱|我的錢|转账|轉賬|轉帳/i;
@@ -128,6 +125,14 @@ export const NOT_BOOKING = {
   en: 'The part above is about the tax refund for things you buy in Korean shops. Cancelling or refunding a tour or vehicle booking with us has its own rule: if you need that, please send "booking refund".',
   ja: '上の内容は、韓国のお店で買った品物の税金の還付についてです。当社のツアーや車のご予約のキャンセルと返金は規定が異なります。そちらをお知りになりたい場合は「予約の返金」と送ってください。',
   zh: '以上是在韩国商店购物的退税说明。我们的行程或用车预订的取消和退款另有规则，如需了解，请发送“预订退款”。',
+};
+const LOST_ENTRY = 'CAR-12';
+/** Below the answer about a thing left in our vehicle, above our own rule. */
+export const LOST_OR_BOOKING = {
+  ko: '위 내용은 저희 차에 두고 내린 물건에 관한 것입니다. 투어나 차량 예약을 취소하거나 환불받으시려는 것이면 아래 규칙을 봐 주세요.',
+  en: 'The part above is about something you left in our vehicle. If you want to cancel or get a refund for a tour or vehicle booking, please see the rule below.',
+  ja: '上の内容は、当社の車にお忘れになった物についてです。ツアーや車のご予約のキャンセルや返金をご希望の場合は、以下の規定をご覧ください。',
+  zh: '以上是关于遗落在我们车上的物品。如果您想取消行程或用车预订，或申请退款，请看以下规则。',
 };
 /** Stands between the tax refund of a shop and our own rule, so that neither is read as the other. */
 export const TAX_OR_BOOKING = {
@@ -324,12 +329,15 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
   const asksTax = pickedTax || text.search(TAX_REFUND) !== -1;
   const changes = asksChange(text) || ids.some(id => /^(?:CXL|CHG)-/.test(id)) || (asksTax && !onlyShopTax(text));
   const bothRefunds = changes && (pickedTax || TAX_WORDS.test(text)) && byId.has(TAX_ENTRY) ? [byId.get(TAX_ENTRY), TAX_OR_BOOKING] : [];
+  const lost = changes && text.search(LOST_THING) !== -1 && byId.has(LOST_ENTRY) ? [byId.get(LOST_ENTRY), LOST_OR_BOOKING] : [];
+  // Nothing but the thing: then our rule alone stands below it, and the operator reads that it needs a look, not that it is a refund.
+  const onlyLost = lost.length > 0 && !bothRefunds.length && !asksChange(text.replace(LOST_THING, ' ')) && !GAVE_MONEY.test(text) && !ids.some(id => /^(?:CXL|CHG)-/.test(id));
   const dietary = DIETARY.test(text);
   const givenMoney = namesGivenMoney(text, choice);
   if (known && ['hello', 'thanks'].includes(choice.status) && !ids.length && !danger && !changes && !dietary && !givenMoney) return answerFrom([choice.status === 'hello' ? HELLO : THANKS], language, false);
 
   const answers = known && ['answer', 'partial'].includes(choice.status);
-  const picked = answers ? ids.filter(id => !(id === TAX_ENTRY && changes) && ![EMERGENCY_ENTRY, QUOTE_ENTRY].includes(id) && !/^(?:CXL|CHG)-/.test(id)) : [];
+  const picked = answers ? ids.filter(id => !(id === TAX_ENTRY && changes) && !(id === LOST_ENTRY && lost.length) && ![EMERGENCY_ENTRY, QUOTE_ENTRY].includes(id) && !/^(?:CXL|CHG)-/.test(id)) : [];
   const kept = picked.slice(0, CHAT_MAX_ENTRIES).filter(id => !(danger && sellsOnline(byId.get(id))));
   // Food safety: a message that names a diet or an allergy always gets the entry that promises nothing.
   if (known && dietary && !kept.includes(FOOD_ENTRY) && byId.has(FOOD_ENTRY)) kept.push(FOOD_ENTRY);
@@ -338,7 +346,7 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
   const blocks = [
     // The hand-over goes first when a booking page follows: 119 and 112 stand above every link, also for a word no list knows.
     ...(danger ? [EMERGENCY_BLOCK] : []),
-    ...(changes ? [HANDOFF_REPLY, ...bothRefunds, ...changeAnswer().slice(1).filter(block => !(bothRefunds.length && block === NOT_SHOP_TAX))] : quote && !danger ? [HANDOFF_REPLY] : []),
+    ...(changes ? [HANDOFF_REPLY, ...lost, ...bothRefunds, ...changeAnswer().slice(1).filter(block => (onlyLost ? block.id === 'CXL-1' : !(bothRefunds.length && block === NOT_SHOP_TAX)))] : quote && !danger ? [HANDOFF_REPLY] : []),
     ...kept.flatMap(id => (id === TAX_ENTRY ? [byId.get(id), NOT_BOOKING] : [byId.get(id)])),
     ...(quote ? [QUOTE] : []),
   ];
@@ -348,6 +356,6 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
   if (whole) blocks.push(HANDOFF_REPLY); else if (partial && !quote && !changes) blocks.push(CHAT_REST);
   const staff = whole || changes || partial || danger || givenMoney || kept.some(id => NEEDS_STAFF.has(id));
   const why = !choice ? 'AI 답 형식이 맞지 않아 넘김' : !known ? '매뉴얼에 없는 번호를 골라 넘김' : danger ? '아프거나 다쳤을 수 있음'
-    : changes ? '취소·변경·환불 문의' : quote ? '가격·예약 문의' : whole ? '매뉴얼에 답이 없음' : '담당자 확인이 필요한 답';
+    : onlyLost ? '담당자 확인이 필요한 답' : changes ? '취소·변경·환불 문의' : quote ? '가격·예약 문의' : whole ? '매뉴얼에 답이 없음' : '담당자 확인이 필요한 답';
   return answerFrom(blocks, language, staff, staff ? `${why}${kept.length ? `: ${kept.join(', ')}` : ''}` : '', known ? ids : []);
 }
