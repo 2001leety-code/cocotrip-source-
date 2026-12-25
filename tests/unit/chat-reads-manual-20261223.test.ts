@@ -172,7 +172,7 @@ describe('one answer for every price and booking question', () => {
     }
     expect(reply(line('answer', 'en', 'INFO-12'), 'At the airport, where do I get a tax refund?').reply).toBe(`${own?.en}\n\n${NOT_BOOKING.en}`);
     // A thing or money: not guessed. The lost thing first, then our rule with a sentence that says what it is for.
-    for (const text of ['우산 좀 돌려주세요', '请把包还给我', '카드가 든 가방을 돌려주세요']) for (const id of ['CAR-12', 'CAR-1', 'none']) {
+    for (const text of ['우산 좀 돌려주세요', '请把包还给我', '카드가 든 가방을 돌려주세요', '카드가 든 가방을 오늘 돌려받을 수 있나요?']) for (const id of ['CAR-12', 'CAR-1', 'none']) {
       const result = reply(line('answer', 'en', id), text);
       expect(result.reply, text).toContain(`${byId.get('CAR-12')?.en}\n\n${LOST_OR_BOOKING.en}\n\n${byId.get('CXL-1')?.en}`);
       expect(result.reply, text).not.toContain(WRONG_PAYMENT.en);
@@ -189,6 +189,11 @@ describe('one answer for every price and booking question', () => {
     expect(buildChatInstruction(entries)).toMatch(/money: judge this on its own.*Also yes when you are not sure/);
     for (const text of ['세금 환급과 예약금 반환을 같이 부탁해요', '더 낸 돈은 전자지갑으로 돌려주세요', '초과 청구된 금액 반환해 주세요', '免稅在哪裡辦，昨天的費用請退給我', '쿠폰 돌려주세요', '우산 좀 돌려주세요']) expect(reply(line('answer', 'en', 'CAR-1'), text).escalate, text).toBe(true);
     // A word for a thing beside a refund never hides the refund.
+    for (const raw of ['CHECK | status=handoff | lang=zh | money=yes | entries=none', 'CHECK | status=answer | lang=zh | money=no | entries=CAR-12', 'CHECK | status=answer | lang=zh | entries=CAR-12', '']) {
+      const result = reply(raw, '重复扣款了，请用微信钱包退还多扣的那一笔。');
+      for (const block of [WRONG_PAYMENT.zh, byId.get('CXL-1')?.zh]) expect(result.reply, raw).toContain(block);
+      expect(result.note, raw).toContain('취소·변경·환불');
+    }
     for (const text of ['订金什么时候前可以用手机退还', '多收的钱请用手机退还', '请把多付的部分退回手机钱包', '많이 받은 금액은 핸드폰으로 돌려주세요', '请退还到手机，我多付了']) expect(reply(line('answer', 'en', 'CAR-1'), text).reply, text).toContain(byId.get('CXL-1')?.en);
     for (const text of ['Is a taxi cheaper?', '택시로 가도 되나요']) expect(reply(line('answer', 'en', 'CAR-1'), text).escalate, text).toBe(false);
     // Money back in plain words, without "refund" or "cancel", whatever the model picked.
