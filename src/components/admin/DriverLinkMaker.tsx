@@ -16,6 +16,7 @@ const ERRORS: Record<string, string> = {
   NOT_FOUND: '예약을 찾지 못했습니다. 창을 닫고 다시 열어 주세요.',
   NOT_DISPATCHABLE: '취소, 환불, 확인 중이거나 끝난 예약이라 링크를 만들 수 없습니다.',
   ALREADY_ACCEPTED: '이미 수락한 기사님이 있습니다. 바꾸려면 아래 "기사를 바꿉니다"를 체크한 뒤 다시 눌러 주세요.',
+  MEMBER_CHANGED: '그 사이 초대 명단이 바뀌었습니다. 창을 닫고 다시 열어 알림 받을 기사님을 다시 골라 주세요.',
   DISPATCH_CHANGED: '그 사이 배차가 바뀌었습니다. 아래에서 지금 기사님을 확인한 뒤 다시 눌러 주세요.',
 };
 const INPUT = 'w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white text-base focus:outline-none focus:border-emerald-400';
@@ -31,7 +32,10 @@ interface Preview { summary: { time: string; from: string; to: string; afterShow
 const blanksOf = ({ summary, details }: Preview) => [
   summary.time || summary.afterShow ? '' : '시간', summary.from ? '' : '타는 지역', summary.to ? '' : '가는 지역', ...details.missing,
 ].filter(Boolean);
-interface Made { id: string; name: string; text: string; url: string; until: string }
+/** 배차 바로가기에 초대한 기사님(api/admin-dispatch-members.js). joined = 구글로 로그인한 적이 있다. 스위치가 꺼져 있으면 빈 목록이다. */
+interface Member { id: string; name: string; email: string; joined: boolean }
+/** alerted: 알림이 간 폰이 있다. undefined = 알림 받을 기사님을 고르지 않았다 */
+interface Made { alerted?: boolean; id: string; name: string; text: string; url: string; until: string }
 
 /**
  * 답을 받은 뒤 복사한다. 아이폰은 누른 바로 그때 복사를 시작해야 해서 답(약속)을 통째로 넘긴다.
@@ -63,6 +67,8 @@ function LinkForm({ orderID, driver, disabled }: Props) {
   const [blanks, setBlanks] = useState<string[]>([]);
   const [accepted, setAccepted] = useState<Accepted | null>(null);
   const [swap, setSwap] = useState(false); // 수락한 기사님을 풀고 새로 보내겠다고 운영자가 체크했다
+  const [members, setMembers] = useState<Member[]>([]);
+  const [memberId, setMemberId] = useState('');
   const open = useRef(true); // 창을 닫거나 다른 예약, 다른 기사로 넘어가면 늦게 온 답은 버린다
   useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
   // 기사님께 보일 손님 글을 불러온다. 금액이 섞인 것 같은 글은 처음부터 꺼 둔다.
@@ -73,20 +79,22 @@ function LinkForm({ orderID, driver, disabled }: Props) {
       const res = await fetch(`/api/admin-driver-offers?${new URLSearchParams({ orderID })}`, { headers: { Authorization: `Bearer ${await user.getIdToken()}` } });
       const json = await res.json();
       if (!res.ok || !json.ok) throw new Error('failed');
-      return json.data as { guestTexts: GuestText[]; preview?: Preview; accepted?: Accepted | null };
+      return json.data as { guestTexts: GuestText[]; preview?: Preview; accepted?: Accepted | null; members?: Member[] };
     })().then(
       // 한 번 불러온 뒤에는 다시 채우지 않는다 — 운영자가 끈 글이 저절로 켜지지 않게
-      ({ guestTexts: texts, preview, accepted: held }) => {
+      ({ guestTexts: texts, preview, accepted: held, members: invited }) => {
         if (!live) return;
         setGuest((now) => (typeof now === 'object' ? now : { texts, okay: texts.filter((item) => !item.price && !turnedOff.has(item.key)).map((item) => item.key) }));
         setBlanks(preview ? blanksOf(preview) : []);
+        setMembers(invited || []);
         setAccepted(held || null); setSwap(false); // 다른 배차가 됐을 수 있어 다시 체크하게 한다
       },
       () => { if (live) setGuest((now) => (typeof now === 'object' ? now : 'failed')); },
     );
     return () => { live = false; };
   }, [user, orderID, again]);
-  const name = typedName === null ? driver?.name || '' : typedName;
+  const member = members.find((one) => one.id === memberId);
+  const name = member ? member.name : typedName === null ? driver?.name || '' : typedName;
   /** 칸을 고치면 앞에 만든 글은 치운다 — 다른 기사님이나 옛 금액의 글을 잘못 보내지 않게. */
   const edit = (set: (value: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => { set(e.target.value); setMade(null); setError(''); setCopied(''); };
 
@@ -96,13 +104,13 @@ function LinkForm({ orderID, driver, disabled }: Props) {
     if (accepted && !swap) { setError(ERRORS.ALREADY_ACCEPTED); return; }
     setBusy(true); setError(''); setMade(null); setCopied('');
     try {
-      const same = driver && driver.name === name.trim();
+      const same = !member && driver && driver.name === name.trim();
       const res = await fetch('/api/admin-driver-offers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await user.getIdToken()}` },
         body: JSON.stringify({
           orderID,
-          drivers: [{ name: name.trim(), phone, ...(same ? { vehicle: driver.vehicle || '', chatId: driver.chatId } : {}) }],
+          drivers: [{ name: name.trim(), phone, ...(same ? { vehicle: driver.vehicle || '', chatId: driver.chatId } : {}), ...(member ? { memberId: member.id } : {}) }],
           shown: guest.okay,
           payKrw: Number(pay.replace(/[,\s원]/g, '')),
           ...(lastDay && asked ? { lastDay, trip: asked.trip } : {}),
@@ -120,6 +128,7 @@ function LinkForm({ orderID, driver, disabled }: Props) {
       if (asked) setAsked({ ...asked, trip: json.data.trip || '' }); // 방금 적은 마지막 날까지가 지금 예약의 날짜다
       setMade({
         id: json.data.offers[0].id,
+        alerted: json.data.offers[0].alerted,
         name,
         text: json.data.offers[0].message.replace(json.data.offers[0].url, '').trim(),
         url: json.data.offers[0].url,
@@ -168,7 +177,16 @@ function LinkForm({ orderID, driver, disabled }: Props) {
     <form onSubmit={make} className="mt-6 space-y-3 border-t border-white/[0.08] pt-5">
       <h3 className="text-base font-bold text-white">카카오톡으로 보낼 링크</h3>
       <fieldset disabled={busy} className="space-y-3">
-      <label className="block text-sm text-gray-300">기사 이름<input className={`${INPUT} mt-1.5`} value={name} onChange={edit(setTypedName)} maxLength={40} /></label>
+      {members.length > 0 && (
+        <label className="block text-sm text-gray-300">알림 받을 기사님
+          <select className={`${INPUT} mt-1.5 min-h-[50px]`} value={member ? memberId : ''} onChange={(e) => { setMemberId(e.target.value); setPhone(''); setMade(null); setError(''); setCopied(''); }}>
+            <option value="">알림 없이 카카오톡으로만</option>
+            {members.map((one) => <option key={one.id} value={one.id}>{one.name}, {one.email}{one.joined ? '' : ' (아직 로그인 전)'}</option>)}
+          </select>
+        </label>
+      )}
+      {member && <p className="text-sm leading-6 text-amber-200">알림을 누른 분은 번호 없이 수락하고 손님 정보를 봅니다. {member.email} 계정이 이 배차를 맡길 분이 맞는지 확인해 주세요.{driver && driver.name === member.name ? ' 텔레그램에 등록된 같은 이름의 기사님과 다른 분일 수 있습니다.' : ''}</p>}
+      <label className="block text-sm text-gray-300">기사 이름<input className={`${INPUT} mt-1.5`} value={name} onChange={edit(setTypedName)} maxLength={40} readOnly={!!member} /></label>
       <label className="block text-sm text-gray-300">기사 휴대폰 번호<input className={`${INPUT} mt-1.5`} type="tel" autoComplete="off" value={phone} onChange={edit(setPhone)} maxLength={20} /></label>
       <label className="block text-sm text-gray-300">기사님이 받는 금액 (원, 기름값과 통행료 포함)<input className={`${INPUT} mt-1.5`} inputMode="numeric" autoComplete="off" value={pay} onChange={edit(setPay)} maxLength={12} /></label>
       {asked && <label className="block text-sm text-gray-300">마지막 운행일{asked.firstDay && ` (첫날 ${asked.firstDay})`}<input className={`${INPUT} mt-1.5`} type="date" value={lastDay} onChange={edit(setLastDay)} /></label>}
@@ -199,12 +217,12 @@ function LinkForm({ orderID, driver, disabled }: Props) {
       {guest === 'failed' && <p role="alert" className="text-sm leading-6 text-rose-200">손님 글을 불러오지 못했습니다. <button type="button" className="min-h-[44px] underline" onClick={() => { setGuest('loading'); setAgain(again + 1); }}>다시 불러오기</button></p>}
       {error && <p role="alert" className="text-sm leading-6 text-rose-200">{error}</p>}
       <button type="submit" disabled={busy || disabled || typeof guest === 'string'} className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-emerald-400/50 py-3 font-bold text-emerald-200 disabled:cursor-not-allowed disabled:opacity-50">
-        {busy && <Loader2 className="h-4 w-4 animate-spin" />}링크 만들기
+        {busy && <Loader2 className="h-4 w-4 animate-spin" />}{member ? '링크 만들고 알림 보내기' : '링크 만들기'}
       </button>
       {made && (
         <div className="space-y-2">
           <textarea readOnly rows={6} aria-label="기사님께 보낼 글" value={`${made.text}\n(링크는 복사할 때 들어갑니다)`} className={`${INPUT} text-sm`} />
-          <p className="text-[13px] leading-5 text-slate-300">아직 아무에게도 보내지 않았습니다. {made.name.trim()} 기사님께만 보내 주세요. {made.until}까지 수락할 수 있습니다.</p>
+          <p className="text-[13px] leading-5 text-slate-300">{made.alerted ? `${made.name.trim()} 기사님 폰에 알림을 보냈습니다. 답이 없으면 이 글을 카카오톡으로도 보내 주세요.` : `${made.alerted === false ? '알림이 가지 않았습니다. 카카오톡으로 보내 주세요.' : '아직 아무에게도 보내지 않았습니다.'} ${made.name.trim()} 기사님께만 보내 주세요.`} {made.until}까지 수락할 수 있습니다.</p>
           <button type="button" onClick={copy} disabled={busy || disabled} className="min-h-[44px] w-full rounded-lg bg-emerald-500 py-3 font-bold text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50">글 복사</button>
           {copied && <p role="status" className="text-[13px] leading-5 text-emerald-200">{copied}</p>}
         </div>

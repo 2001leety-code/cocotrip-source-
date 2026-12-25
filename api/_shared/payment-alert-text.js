@@ -286,6 +286,9 @@ function fixedLines(alert) {
 /** 디스코드 사본에 그대로 남길 줄(태그를 뺀 글). */
 export const PAYMENT_ALERT_LINES = new Set(Object.values(ALERTS).flatMap(fixedLines).filter(Boolean).map((line) => line.replace(/<[^>]+>/g, '')));
 
+/** 첫 줄(무슨 일인지). 운영 앱 알림의 제목은 이 문장과 글자가 같을 때만 쓴다(owner-alert-view.js). */
+export const PAYMENT_ALERT_TITLES = new Set(Object.values(ALERTS).map((alert) => alert.what));
+
 const day = (value) => (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : '');
 const money = (value) => { const n = typeof value === 'string' ? parseFloat(value) : value; return Number.isFinite(n) && n > 0 ? n : 0; };
 export const usdText = (value) => (money(value) ? `$${money(value).toFixed(2)}` : '');
