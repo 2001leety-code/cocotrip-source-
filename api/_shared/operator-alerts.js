@@ -75,7 +75,7 @@ async function deliver(category, text, telegram) {
     discordText: text,
     telegramReady: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID),
     telegram,
-  }), { once: ['text', text] });
+  }), { once: ['text', text], text });
   return { category, ...result };
 }
 

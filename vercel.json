@@ -100,6 +100,10 @@
     {
       "path": "/api/cron-runner?job=privacy-retention-sweep",
       "schedule": "41 19 * * *"
+    },
+    {
+      "path": "/api/cron-runner?job=owner-alert-retention-sweep",
+      "schedule": "11 19 * * *"
     }
   ],
   "functions": {

@@ -32,6 +32,7 @@
 | 플래그 | 종류 | 기본 | 설명 |
 |---|---|---|---|
 | `dispatch_app_enabled` | 런타임 플래그(어드민 조종석, 🌐Firestore `admin_config/runtime_flags`) | false | 켜면 초대한 구글 계정의 기사님이 `/driver` 에 로그인해 배차 알림을 받고 번호 없이 수락한다. 끄면 화면, 알림, 이미 보낸 알림의 링크가 모두 닫힌다. 카카오톡 링크는 그대로 |
+| `partner_dispatch_enabled` | 런타임 플래그(어드민 조종석) | false | 위 플래그와 둘 다 켜면, 초대할 때 회사 이름을 적은 사장님이 자기 배차를 올린다. 끄면 올린 배차의 링크도 닫힌다. 켜기 전에 국토교통부 답변, 이용 약속, 개인정보 맡기는 문서 |
 
 - 꺼진 채로 올린다. 꺼져 있는지는 `/driver` 가 "아직 열지 않았어요"를, `GET /api/driver-home` 이 404 `OFF` 를 주는지로 본다. 문제가 생기면 먼저 스위치를 끄고, 그래도 남으면 앞 배포로 되돌린다.
 - 켜기 전에: 처리방침에 기사님 구글 계정(이메일, 이름)과 알림 항목 넣기, 진짜 갤럭시와 아이폰에서 로그인·알림 소리·바로가기 확인.
@@ -108,7 +109,7 @@
 | `OWNER_EVENT_PUSH_ENABLED` | OFF | 모든 필수 설정/본인 관리자/선택 기기 검증 뒤 5분마다 신규 예약과 아직 열린 신규문의 확인 | 과거 자료 소급 시작, 원본 수정, 전체 기기 발송, 메일·WhatsApp·비용 알림, 결과 불명 전송 재시도 | **Vercel → Production 환경변수** |
 | `OWNER_NOTIFICATION_UID`, `OWNER_NOTIFICATION_SUBSCRIPTION_ID` | 없음(OFF) | 본인 계정의 확인한 휴대폰 구독 한 대에만 연결 | 기기 자동 선택·변경 | **Vercel → Production 환경변수** |
 | `OWNER_NOTIFICATION_LANGUAGE` | 없음(OFF) | `ko`/`en`/`ja`/`zh` 중 선택한 고정 알림 문구 | 언어 추정 | **Vercel → Production 환경변수** |
-| `OWNER_NOTIFICATION_RETENTION_DAYS` | 없음(OFF) | 1~90 정수. 정상 실행 때 만료 전송 장부를 최대 25건씩 정리 | 비활성/장애 중 정리, 정각 삭제 보장, 암호화 제어 상태 자동 삭제 | **Vercel → Production 환경변수** |
+| `OWNER_NOTIFICATION_RETENTION_DAYS` | 없음(OFF) | 1~90 정수. 정상 실행 때 만료 전송 장부를 최대 25건씩 정리. 꺼져 있거나 장애일 때도 하루 한 번 `owner-alert-retention-sweep` 이 정리 | 정각 삭제 보장, 암호화 제어 상태 자동 삭제 | **Vercel → Production 환경변수** |
 
 이번에는 기본 OFF 코드와 일정만 연결했다. 환경변수 등록·실제 발송·실기기 수신 확인은 하지 않았다. OFF는 신규 worker의 SDK 초기화/DB 조회/푸시 발송 0회이며, 예약된 HTTP 함수 호출 자체가 0회라는 뜻은 아니다. Preview는 강제로 비활성이다. 활성화·보관·재개 계약과 기존 키 조건은 [전용 확인서](OWNER-NOTIFICATION-RUNBOOK-2026-09-07.md)를 먼저 확인한다.
 
