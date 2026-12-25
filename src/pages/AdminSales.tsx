@@ -333,11 +333,6 @@ export default function AdminSales() {
               <ProductDistribution byProduct={data.byProduct} rate={data.exchangeRate} />
             </div>
 
-            {/* 제휴 노출→클릭 성과 (PostHog 실데이터) */}
-            <div className="mb-5">
-              <AffiliatePerformance days={days} />
-            </div>
-
             {/* 최근 예약 */}
             <RecentBookingsTable recent={data.recent} />
 
@@ -348,6 +343,11 @@ export default function AdminSales() {
             </p>
           </>
         ) : null}
+
+        {/* 제휴 노출→클릭 성과 (PostHog 실데이터). 매출과 따로 받는다: 매출을 다 읽은 뒤에야 묻기 시작하면 두 시간이 더해진다. */}
+        <div className="mt-6">
+          <AffiliatePerformance days={days} />
+        </div>
       </div>
     </div>
   );
