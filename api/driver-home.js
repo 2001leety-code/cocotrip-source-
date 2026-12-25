@@ -2,7 +2,8 @@
  * /api/driver-home (2026-12-25) — 배차 바로가기(/driver). 초대한 구글 계정의 기사님만.
  *
  * Auth: Authorization: Bearer <Firebase ID token> + dispatch_members 명단 + 스위치 dispatch_app_enabled(꺼져 있으면 404 OFF)
- * GET                               → { name, offers: [{ id, state: 'open' | 'accepted', msLeft, summary }] }   손님 정보와 금액은 없다
+ * GET                               → { name, company?, offers: [{ id, state: 'open' | 'accepted', msLeft, summary, sender? }] }   손님 정보와 금액은 없다
+ *                                     company = 배차를 올리는 사장님(스위치 partner_dispatch_enabled), sender = 다른 회사가 보낸 배차
  * POST { action: 'open', offerId }  → { url }   이 기사님의 배차만. url 의 임시 열쇠는 이 답에만 있다
  * POST { action: 'leave' }           → {}        이 브라우저의 로그인 표시를 지운다. 로그아웃하기 바로 전에 부른다
  * 들어온 답은 로그인 표시(쿠키)를 심고, 들어오지 못한 답은 지운다. 임시 열쇠는 이 표시가 있는 브라우저에서만 열린다(dispatch-member-keys.js)
@@ -16,6 +17,7 @@ import { getFailClosedRuntimeFlag } from './_shared/runtime-flags.js';
 import { DISPATCH_APP_FLAG, sessionCookie, sessionOf } from './_shared/dispatch-member-keys.js';
 import { endSession, keepSession, memberOfLogin } from './_shared/dispatch-members.js';
 import { makeOfferPass, memberOffers } from './_shared/driver-offer.js';
+import { memberPartnerOffers, partnerOn } from './_shared/partner-dispatch.js';
 import { sendPushToUser } from './_send-push.js';
 
 export const maxDuration = 15;
@@ -49,16 +51,21 @@ export default async function handler(req, res) {
     const fresh = await keepSession(db, member, session, auth.loginAt);
     if (fresh) headers['Set-Cookie'] = sessionCookie(fresh);
 
-    if (req.method === 'GET') return send(200, { ok: true, data: { name: member.name, offers: await memberOffers({ db, memberId: member.id }) } });
+    const partner = await partnerOn(db);
+    const [ours, theirs] = await Promise.all([memberOffers({ db, memberId: member.id }), partner ? memberPartnerOffers({ db, memberId: member.id }) : []]);
+    if (req.method === 'GET') {
+      const offers = [...ours, ...theirs].sort((a, b) => (a.state === b.state ? 0 : a.state === 'open' ? -1 : 1));
+      return send(200, { ok: true, data: { name: member.name, offers, ...(partner && member.company ? { company: member.company } : {}) } });
+    }
 
     if (action === 'test') {
       const { sent } = await sendPushToUser(db, member.uid, { title: '시험 알림이에요', body: '새 배차도 이렇게 와요.', url: '/driver', tag: 'dispatch-test' });
       return send(200, { ok: true, data: { sent } });
     }
     if (action !== 'open') return send(400, { ok: false, code: 'INVALID_ACTION' });
-    const mine = (await memberOffers({ db, memberId: member.id })).some((one) => one.id === offerId);
-    if (!mine) return send(404, { ok: false, code: 'NOT_FOUND' });
-    return send(200, { ok: true, data: { url: `/driver/offer#t=${await makeOfferPass({ db, offerId, memberId: member.id })}` } });
+    const isPartner = theirs.some((one) => one.id === offerId);
+    if (!isPartner && !ours.some((one) => one.id === offerId)) return send(404, { ok: false, code: 'NOT_FOUND' });
+    return send(200, { ok: true, data: { url: `/driver/offer#t=${await makeOfferPass({ db, offerId, memberId: member.id, partner: isPartner })}` } });
   } catch (err) {
     console.error('[driver-home] failed:', err.message);
     await captureError(err, { route: '/api/driver-home', method: req.method });

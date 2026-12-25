@@ -631,3 +631,14 @@ it('카카오톡 링크로 연 화면에는 바로가기 이야기가 없다', a
   await open(OPEN);
   expect(view().innerHTML).not.toMatch(/바로가기|\/driver"/);
 });
+
+it('다른 회사가 보낸 배차는 누가 보냈고 누가 돈을 주는지 보이고, 운영자 대신 그 회사에 물어보라고 한다', async () => {
+  const from = { sender: '가짜관광$&', payNote: '기름값·통행료 포함. 운행한 날 가짜관광$&에서 드려요.' };
+  await open({ ...OPEN, ...from }, { ...ACCEPTED, ...from, stops: [] });
+  expect(view().querySelector('.from')!.textContent).toBe('가짜관광$&에서 보낸 배차');
+  expect(view().textContent).toContain('운행한 날 가짜관광$&에서 드려요.');
+  expect(view().textContent).not.toMatch(/운영자|먼저 수락한/);
+  type('01000000000'); await press('수락하기');
+  expect(view().textContent).toContain('가짜호텔');
+  expect(view().textContent).not.toContain('운영자');
+});
