@@ -181,6 +181,8 @@ export function privacySweepLine(last, nowMs) {
   const checkedAt = Number(last && last.checkedAtMs);
   if (!Number.isFinite(checkedAt) || checkedAt <= 0) return '🔒 손님 정보 정리가 돌았다는 기록이 없어요. Claude에게 확인해 달라고 말해 주세요.';
   if (nowMs - checkedAt > 48 * 3_600_000) return '🔒 손님 정보 정리가 이틀 넘게 돌지 않았어요. Claude에게 확인해 달라고 말해 주세요.';
+  // 정리는 새벽 4시 41분, 아침 요약은 8시 30분. 하룻밤이라도 빠졌으면 마지막 기록이 하루보다 오래됐다.
+  if (nowMs - checkedAt > 24 * 3_600_000) return '🔒 어젯밤 손님 정보 정리가 돌지 않았어요. 내일도 이 글이 보이면 Claude에게 확인해 달라고 말해 주세요.';
   if (last.ok !== true) return '🔒 지난번 손님 정보 정리에서 오류가 났어요. Claude에게 확인해 달라고 말해 주세요.';
   if (last.timedOut) return '🔒 지난번 손님 정보 정리가 다 끝나지 않았어요. 남은 것은 다음 새벽에 이어서 해요.';
   return null;

@@ -84,6 +84,7 @@ describe('손님 정보 정리 줄', () => {
     ['오류', last({ ok: false }), /오류가 났어요/],
     ['덜 끝남', last({ timedOut: true }), /다 끝나지 않았어요/],
     ['48시간 넘음', last({ checkedAtMs: NOW - 49 * 3_600_000 }), /이틀 넘게/],
+    ['하룻밤 빠짐', last({ checkedAtMs: NOW - 28 * 3_600_000 }), /어젯밤/],
     ['기록 없음', null, /기록이 없어요/],
     ['깨진 기록', {}, /기록이 없어요/],
   ])('%s 이면 말한다', (_name, value, text) => expect(privacySweepLine(value, NOW)).toMatch(text));
