@@ -208,7 +208,7 @@ describe('누구에게, 언제', () => {
 
   it('손으로 넣은 예약은 두 스위치가 모두 켜지고, 직접 연락한 손님이고, 메일이 있을 때만', async () => {
     const hand = (more: Data) => site({ createdBy: 'admin', captureID: undefined, payerEmail: undefined, status: 'confirmed', guestEmail: 'hand@example.com', salesChannel: 'direct', ...more });
-    setup({ A: hand({}), B: hand({ salesChannel: 'klook' }), C: hand({ salesChannel: undefined }), D: hand({ guestEmail: '' }), E: hand({ guestEmail: 'x@guest.booking.com' }) }, { ...ON, manual_booking_mails_enabled: true });
+    setup({ A: hand({}), B: hand({ salesChannel: 'klook' }), C: hand({ salesChannel: undefined }), D: hand({ guestEmail: '' }), E: hand({ guestEmail: 'x@guest.booking.com' }) }, { ...ON, manual_booking_mails_enabled: true }, { charter_inquiries: { I: { name: 'MADE UP', email: 'hand@example.com' } } });
     await run();
     expect(h.mails.map((m) => m.to)).toEqual(['hand@example.com']);
   });
