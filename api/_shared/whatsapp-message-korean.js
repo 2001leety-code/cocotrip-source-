@@ -59,8 +59,8 @@ const CONTACT_SIGN = new RegExp([
   // The shape of an address, an account name or a long number.
   '@|https?:|\\bwww\\.|_|[a-z0-9]\\.[a-z]{2,}|[a-z][._-]?\\p{Nd}{2,}|(?:\\b[a-z]\\b[ .-]*){4,}|\\+ ?\\(?\\p{Nd}|\\p{Nd}(?:[^\\p{L}\\p{Nd}]{0,4}\\p{Nd}){6,}',
   '(?:(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple)\\b[ ,-]*){4,}|[공영일이삼사오육륙칠팔구](?:[ -]?[공영일이삼사오육륙칠팔구]){5,}|[零〇一二三四五六七八九幺](?:[ -]?[零〇一二三四五六七八九幺]){3,}',
-  // "X is <Latin word>" in a Korean, Japanese or Chinese sentence.
-  '(?:은|는|は|是|叫|=) ?[a-z][a-z\\d -]*(?:$|[\\n.,!])|[a-z\\d] ?(?:이에요|예요|이예요|이요|입니다|です|だよ)',
+  // A Latin word named in a Korean, Japanese or Chinese sentence ("X is ...", "I am called ..."), whatever marks stand around it.
+  '(?:은|는|は|是|叫|=)[^\\p{L}\\p{Nd}]*[a-z]|[a-z\\d][^\\p{L}\\p{Nd}]*(?:이에요|예요|이예요|이요|입니다|이?라고|です|だよ|って|と(?:言|い[いう]|申|呼)|という)',
   // "my X: ...", and Korean letters alone ("ㅋㅌ" is a messenger), but for laughing and crying. NFKC has made them the letters of U+1100.
   '[:](?!\\p{Nd})|(?![\\u110f\\u1112\\u1172\\u116e\\u1173])[\\u1100-\\u11ff\\u3131-\\u318e]',
 ].join('|'), 'iu');
