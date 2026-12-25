@@ -1,11 +1,11 @@
-import { useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Info, TriangleAlert } from 'lucide-react';
 import { ReadSheet } from '@/components/glance/Sheet';
 import '@/styles/control-glance.css';
 import '@/styles/control-short.css';
 
-export interface ShortTab<K extends string> { key: K; label: string; /** null = 못 셌다 */ count?: number | null }
+export interface ShortTab<K extends string> { key: K; label: string; /** null = 못 셌다 */ count?: number | string | null }
 
 /** 갈래 고르기. 수가 있으면 수가 먼저, 이름이 아래. */
 export function ShortTabs<K extends string>({ tabs, value, onChange, label }: { tabs: ShortTab<K>[]; value: K; onChange: (key: K) => void; label: string }) {
@@ -83,6 +83,8 @@ export function PagedRows<T>({ items, keyOf, render, rowHeight = 62, empty, labe
   const id = useId();
   const [room, setRoom] = useState({ rows: 6, columns: 1 });
   const [page, setPage] = useState(0);
+  // 목록이 비었다가 다시 차면 새 상자는 첫 쪽에서 시작한다. 쪽 번호가 그대로면 보이는 쪽을 누를 수 없다.
+  const attach = useCallback((el: HTMLDivElement | null) => { setBox(el); setPage(0); }, []);
   useEffect(() => {
     const el = box;
     if (!el || typeof ResizeObserver !== 'function') return;
@@ -104,7 +106,7 @@ export function PagedRows<T>({ items, keyOf, render, rowHeight = 62, empty, labe
   if (!items.length) return <div className="cs-empty">{empty}</div>;
   return (
     <div className="cs-paged">
-      <div ref={setBox} id={id} className="cs-pages" role="group" aria-label={label} style={{ minHeight: Math.min(LEAST, items.length) * rowHeight }}
+      <div ref={attach} id={id} className="cs-pages" role="group" aria-label={label} style={{ minHeight: Math.min(LEAST, items.length) * rowHeight }}
         onScroll={(event) => { const el = event.currentTarget; if (el.clientWidth) setPage(Math.round(el.scrollLeft / el.clientWidth)); }}>
         {Array.from({ length: pages }, (_, i) => (
           <ul key={i} aria-hidden={i !== now} inert={i !== now} style={{ gridAutoRows: `minmax(${rowHeight}px, auto)`, gridTemplateColumns: `repeat(${room.columns}, minmax(0, 1fr))` }}>

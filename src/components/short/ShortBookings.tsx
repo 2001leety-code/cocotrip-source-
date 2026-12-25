@@ -5,7 +5,7 @@ import { ReadSheet } from '@/components/glance/Sheet';
 import { PagedRows, ShortFacts, ShortRow, ShortTabs, ShortWarn, type ShortTone } from '@/components/short/ShortParts';
 import { concertVanName } from '@/lib/concertVanAdmin';
 import { bookingGroup, type BookingGroup as Group } from '@/lib/bookingGroup';
-import { kstDate } from '@/lib/controlGlance';
+import { useKstToday } from '@/lib/shortView';
 
 const EMPTY: Record<Group, string> = { next: '앞으로 떠날 예약이 없어요.', wait: '입금을 기다리는 예약이 없어요.', past: '지난 예약이 없어요.', off: '취소하거나 환불한 예약이 없어요.' };
 const DAY_MS = 86_400_000;
@@ -41,15 +41,19 @@ function WeekStrip({ rows, today, value, onChange }: { rows: BookingItem[]; toda
   );
 }
 
-export function ShortBookings({ items, priceOf, statusOf, actionsOf, bar }: {
+export function ShortBookings({ items, partial, listKey, priceOf, statusOf, actionsOf, bar }: {
   items: BookingItem[];
+  /** 일부 예약을 못 읽었다. 0건이나 "없어요"라고 하지 않는다. */
+  partial: boolean;
+  /** 고른 출처가 바뀌면 첫 쪽부터 다시 보인다. */
+  listKey: string;
   priceOf: (b: BookingItem) => { main: string; other: string };
   statusOf: (status: string) => string;
   /** 환불, 취소, 링크 재발송 단추와 막힌 까닭. 눌리면 창을 닫고 지금까지의 확인 창이 뜬다. */
   actionsOf: (b: BookingItem, onPress: () => void) => ReactNode;
   bar: ReactNode;
 }) {
-  const [today] = useState(() => kstDate(Date.now()));
+  const today = useKstToday();
   const [tab, setTab] = useState<Group>('next');
   const [day, setDay] = useState('');
   const [open, setOpen] = useState<string | null>(null);
@@ -65,15 +69,16 @@ export function ShortBookings({ items, priceOf, statusOf, actionsOf, bar }: {
   const list = tab === 'next' && day ? groups.next.filter((b) => b.date.slice(0, 10) === day) : groups[tab];
   const keyOf = (b: BookingItem) => `${b.kind}:${b.id}`;
   const chosen = open ? items.find((b) => keyOf(b) === open) : undefined;
+  const count = (key: Group) => (!partial ? groups[key].length : groups[key].length ? `${groups[key].length}+` : null);
   const wordTone = (b: BookingItem): ShortTone => ({ next: 'plain', wait: 'warn', past: 'quiet', off: 'quiet' } as const)[bookingGroup(b, today)];
 
   return (
     <>
       <ShortTabs label="예약 갈래" value={tab} onChange={(key) => { setTab(key); setDay(''); }}
-        tabs={[{ key: 'next', label: '떠날 예약', count: groups.next.length }, { key: 'wait', label: '입금 대기', count: groups.wait.length }, { key: 'past', label: '지난 예약', count: groups.past.length }, { key: 'off', label: '취소·환불', count: groups.off.length }]} />
+        tabs={[{ key: 'next', label: '떠날 예약', count: count('next') }, { key: 'wait', label: '입금 대기', count: count('wait') }, { key: 'past', label: '지난 예약', count: count('past') }, { key: 'off', label: '취소·환불', count: count('off') }]} />
       {look.length > 0 && <ShortWarn onOpen={() => setLooking(true)}>확인해 주실 예약이 {look.length}건 있어요</ShortWarn>}
       {tab === 'next' && groups.next.length > 0 && <WeekStrip rows={groups.next} today={today} value={day} onChange={setDay} />}
-      <PagedRows key={`${tab}:${day}`} label="예약 목록" items={list} keyOf={keyOf} empty={EMPTY[tab]} render={(b) => (
+      <PagedRows key={`${listKey}:${tab}:${day}`} label="예약 목록" items={list} keyOf={keyOf} empty={partial ? <>읽은 것 가운데에는 없어요.<br />못 읽은 예약이 있어 없다고 할 수 없어요.</> : EMPTY[tab]} render={(b) => (
         <ShortRow when={shortDay(b.date, today)} title={concertVanName(b.label) || b.label} sub={b.detail ? b.detail : undefined} value={priceOf(b).main} word={statusOf(b.status)} tone={wordTone(b)} flag={needsLook(b)} onOpen={() => setOpen(keyOf(b))} />
       )} />
       {bar}

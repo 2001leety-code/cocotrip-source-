@@ -232,6 +232,10 @@ export default function AdminAllBookings() {
   const [resendingId, setResendingId] = useState<string | null>(null);
   // 확인창이 닫히면 초점을 그 행의 재발송 버튼으로 돌려준다(트리거 없이 여므로 Radix 기본 복귀가 없다).
   const resendBtnRefs = useRef(new Map<string, HTMLButtonElement>());
+  // 다시 읽는 중이거나 새로 읽지 못했으면 화면의 상태가 옛것일 수 있다. 그동안 돈과 손님 메일이 나가는 단추를 잠근다.
+  const hold = loading || Boolean(error && items);
+  // 방금 취소·환불을 마친 예약. 새로 읽지 못해 목록에 옛 상태가 남아 있어도 같은 예약을 두 번 환불하지 않는다.
+  const [settled, setSettled] = useState<ReadonlySet<string>>(new Set());
   const resendManageLink = async (b: BookingItem) => {
     if (!user || resendingId !== null) return;
     setResendingId(b.id);
@@ -265,13 +269,18 @@ export default function AdminAllBookings() {
   const rowActions = (b: BookingItem, onPress: () => void = () => {}) => {
     const isPaypal = b.kind === 'paypal';
     const blockReason = isPaypal && !b.refundable ? paypalRefundBlockReason(b) : '';
+    if (settled.has(`${b.kind}:${b.id}`) && b.status === 'CONFIRMED') {
+      return <span className="text-[13px] font-semibold text-amber-200">방금 취소와 환불을 마쳤어요. 목록을 새로 읽으면 상태가 바뀌어요.</span>;
+    }
     return (
       <>
+        {hold && b.status === 'CONFIRMED' && <span className="text-[13px] text-amber-200">{loading ? '새로 읽는 중이라 잠시 잠갔어요.' : '새로 읽지 못해 잠갔어요. 위의 새로고침을 눌러 주세요.'}</span>}
         {/* 배차 실패 취소 — 수동·QR 흐름(pending) 결제완료 건에만. 무드는 별도 정산 체계라 제외. */}
         {b.kind === 'pending' && b.status === 'CONFIRMED' && (
           <button
             onClick={() => { onPress(); setCancelTarget(b); }}
-            className="px-3.5 rounded-lg text-[13px] font-semibold border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors min-h-[44px]"
+            disabled={hold}
+            className="px-3.5 rounded-lg text-[13px] font-semibold border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors min-h-[44px] disabled:opacity-50"
           >
             배차실패 취소
           </button>
@@ -280,7 +289,8 @@ export default function AdminAllBookings() {
         {isPaypal && b.refundable && (
           <button
             onClick={() => { onPress(); setCancelTarget(b); }}
-            className="px-3.5 rounded-lg text-[13px] font-semibold border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors min-h-[44px]"
+            disabled={hold}
+            className="px-3.5 rounded-lg text-[13px] font-semibold border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors min-h-[44px] disabled:opacity-50"
           >
             취소 + 전액 환불
           </button>
@@ -296,9 +306,10 @@ export default function AdminAllBookings() {
             )}
             <button
               ref={(el) => { if (el) resendBtnRefs.current.set(b.id, el); else resendBtnRefs.current.delete(b.id); }}
-              onClick={() => { onPress(); setResendTarget(b); }}
+              onClick={() => { if (hold) return; onPress(); setResendTarget(b); }}
               disabled={resendingId !== null}
-              className="px-3.5 rounded-lg text-[13px] font-semibold border border-sky-500/40 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20 transition-colors min-h-[44px] disabled:opacity-50"
+              aria-disabled={hold}
+              className="px-3.5 rounded-lg text-[13px] font-semibold border border-sky-500/40 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20 transition-colors min-h-[44px] disabled:opacity-50 aria-disabled:opacity-50"
             >
               {resendingId === b.id ? '보내는 중…' : '관리 링크 재발송'}
             </button>
@@ -318,7 +329,7 @@ export default function AdminAllBookings() {
           {partialErrors && <ShortWarn>못 읽은 예약이 있어요: {Object.keys(partialErrors).map((key) => SOURCE_WORDS[key] || key).join(', ')}</ShortWarn>}
           {error && <ShortWarn>{items ? `새로 읽지 못했어요. 앞서 읽은 것을 보여 드려요. ${error}` : error}</ShortWarn>}
           {!items ? <div className="cs-empty">{error ? '위의 새로고침을 눌러 다시 읽어 주세요.' : '예약을 읽는 중이에요.'}</div> : (
-            <ShortBookings items={filtered} priceOf={priceOf} statusOf={(status) => (STATUS_META[status] ? STATUS_META[status].label : status)} actionsOf={rowActions}
+            <ShortBookings items={filtered} partial={Boolean(partialErrors)} listKey={`${filter}:${hideTest}`} priceOf={priceOf} statusOf={(status) => (STATUS_META[status] ? STATUS_META[status].label : status)} actionsOf={rowActions}
               bar={(
                 <div className="cs-bar border-t border-white/[0.09]">
                   <select aria-label="어디서 온 예약" className="cs-pickbox" value={filter} onChange={(event) => setFilter(event.target.value as SourceFilter)}>
@@ -452,7 +463,11 @@ export default function AdminAllBookings() {
         <DispatchCancelModal
           booking={cancelTarget}
           onClose={() => setCancelTarget(null)}
-          onDone={() => { setCancelTarget(null); void reload(); }}
+          onDone={() => {
+            setSettled((now) => new Set(now).add(`${cancelTarget.kind}:${cancelTarget.id}`));
+            setCancelTarget(null);
+            void reload();
+          }}
           getIdToken={() => user!.getIdToken()}
         />
       )}

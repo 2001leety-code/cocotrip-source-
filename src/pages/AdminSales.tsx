@@ -222,6 +222,8 @@ export default function AdminSales() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [days, setDays] = useState(30);
+  /** 지금 들고 있는 숫자가 며칠 치인지. 고른 기간과 다르면 그 금액을 새 기간의 것처럼 보이지 않는다. */
+  const [dataDays, setDataDays] = useState(30);
 
   /** 매출 응답만 가져온다 — 화면 상태는 건드리지 않는다(자동 조회·갱신 버튼이 함께 쓴다). */
   const fetchSales = useMemo(() => async (): Promise<SalesResponse> => {
@@ -246,10 +248,10 @@ export default function AdminSales() {
     setLoading(true);
     setError(null);
     return fetchSales()
-      .then((json) => { if (mine === asked.current) setData(json); })
+      .then((json) => { if (mine === asked.current) { setData(json); setDataDays(days); } })
       .catch((err) => { if (mine === asked.current) setError(adminErrorText(err)); })
       .finally(() => { if (mine === asked.current) setLoading(false); });
-  }, [fetchSales]);
+  }, [fetchSales, days]);
 
   // user·days 가 바뀌면 자동 조회.
   // 🔴 setState 는 전부 promise 콜백 안에서만 한다 — effect 본문에서 동기로 setState 하면
@@ -258,11 +260,11 @@ export default function AdminSales() {
   useEffect(() => {
     const mine = ++asked.current;
     fetchSales()
-      .then((json) => { if (mine === asked.current) { setData(json); setError(null); } })
+      .then((json) => { if (mine === asked.current) { setData(json); setDataDays(days); setError(null); } })
       .catch((err) => { if (mine === asked.current) setError(adminErrorText(err)); })
       .finally(() => { if (mine === asked.current) setLoading(false); });
     return () => { if (mine === asked.current) asked.current += 1; };
-  }, [fetchSales]);
+  }, [fetchSales, days]);
 
   const header = (
     <AdminPageHeader
@@ -280,7 +282,7 @@ export default function AdminSales() {
         <main className="cs-main">
           {error && <ShortWarn>{data ? `새로 읽지 못했어요. 앞서 읽은 것을 보여 드려요. ${error}` : `매출을 못 읽었어요. 0원이라는 뜻이 아니에요. ${error}`}</ShortWarn>}
           {data ? (
-            <ShortSales data={data} days={days}
+            <ShortSales data={data} days={days} late={dataDays !== days ? (error ? 'failed' : 'reading') : undefined}
               labels={[t.adminSales?.kpi?.today ||'오늘', t.adminSales?.kpi?.week ||'이번 주', t.adminSales?.kpi?.month ||'이번 달', t.adminSales?.kpi?.ytd ||'연 누적']}
               period={(
                 <select aria-label="기간" className="cs-pickbox shrink-0" value={days} onChange={(event) => setDays(parseInt(event.target.value, 10))}>
