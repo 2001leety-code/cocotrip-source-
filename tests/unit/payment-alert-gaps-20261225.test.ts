@@ -311,7 +311,7 @@ describe('예약 취소·환불', () => {
 
 describe('Sentry 로 가는 요청 정보', () => {
   // 오류 이벤트와 추적(5% 표본, 여기선 100%)을 둘 다 가짜 Sentry 로 받아 본다. 비밀 글자는 돌릴 때 만든다 — 소스 줄이 함께 실리므로.
-  it('쿠키·로그인 토큰·접속 IP·본문·서버 기록 줄·텔레그램 봇 열쇠가 실리지 않고, 맡긴 약속은 실제로 보낸 뒤 끝난다', async () => {
+  it('쿠키·로그인 토큰·접속 IP·본문·서버 기록 줄·텔레그램·디스코드 열쇠가 실리지 않고, 맡긴 약속은 실제로 보낸 뒤 끝난다', async () => {
     const script = `
       import { createServer } from 'node:http';
       import { gunzipSync } from 'node:zlib';
@@ -329,19 +329,20 @@ describe('Sentry 로 가는 요청 정보', () => {
         for await (const c of q) void c;
         console.error(s('CONSOLE'));
         await (await fetch('http://' + base + '/bot123456:' + s('BOT') + '/sendMessage', { method: 'POST', body: s('OUT') })).text();
+        await (await fetch('http://' + base + '/api/webhooks/9876/' + s('HOOK') + '?wait=true', { method: 'POST' })).text();
         await captureError(new Error('x'), { route: '/api/capturePaypalOrder', orderID: 'O1' }); r.end('ok'); });
       await new Promise((r) => app.listen(0, '127.0.0.1', r));
       const events = () => got.filter((x) => x.includes('"type":"event"')).length;
       const seen = [];
       for (let i = 0; i < 2; i++) {
-        await (await fetch('http://127.0.0.1:' + app.address().port + '/api/capturePaypalOrder', { method: 'POST', headers: { cookie: 'cocotrip_checkout_single=O1.' + s('COOKIE'), authorization: 'Bearer ' + s('TOKEN'), 'x-forwarded-for': '203.0.113.9' }, body: s('BODY') })).text();
+        await (await fetch('http://127.0.0.1:' + app.address().port + '/api/capturePaypalOrder?email=' + s('QUERY'), { method: 'POST', headers: { cookie: 'cocotrip_checkout_single=O1.' + s('COOKIE'), authorization: 'Bearer ' + s('TOKEN'), 'x-forwarded-for': '203.0.113.9' }, body: s('BODY') })).text();
         await Promise.all(handed);
         seen.push(events());
       }
       const { flush } = await import(${JSON.stringify(`file://${path.join(process.cwd(), 'api/_shared/sentry-sdk.js')}`)});
       await flush(3000);
-      // 가짜 텔레그램도 이 프로세스의 서버라 '받은 쪽' 추적이 생긴다 — 운영에는 없는 것이라 뺀다.
-      const all = got.filter((x) => !x.includes('"transaction":"POST /bot')).join('\\n');
+      // 가짜 텔레그램·디스코드도 이 프로세스의 서버라 '받은 쪽' 추적이 생긴다 — 운영에는 없는 것이라 뺀다.
+      const all = got.filter((x) => !/"transaction":"POST \\/(bot|api\\/webhooks)/.test(x)).join('\\n');
       process.stdout.write('\\n' + JSON.stringify({ seen, traced: all.includes('"type":"transaction"') && all.includes('bot***'), order: all.includes('"orderID":"O1"'), leaks: [...new Set(all.match(/LEAK_[A-Z]+|203\\.0\\.113\\.9/g) || [])] }));
       process.exit(0);`;
     const child = spawn(process.execPath, ['--input-type=module', '-e', script], { env: { PATH: process.env.PATH, SENTRY_TRACES_SAMPLE_RATE: '1' } });

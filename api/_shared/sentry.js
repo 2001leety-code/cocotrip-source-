@@ -31,9 +31,9 @@ let SentryRef = null;
 /** 본문에 게스트 예약 관리 토큰이 실리는 경로 — http 통합이 본문을 수집하지 않는다. */
 const SENSITIVE_BODY_ROUTES = /\/api\/(booking-manage|cancelBooking|modifyBooking)\b/;
 
-/** 추적 한 칸에서 텔레그램 요청 주소(…/bot<열쇠>/sendMessage)의 열쇠와 접속 IP 를 가린다. */
+/** 추적 한 칸에서 텔레그램(…/bot<열쇠>/sendMessage)·디스코드(…/webhooks/<번호>/<열쇠>) 주소의 열쇠와 접속 IP 를 가린다. */
 function cleanSpan(span) {
-  const hide = (value) => (typeof value === 'string' ? value.replace(/bot\d+(?::|%3A)[\w-]+/gi, 'bot***') : value);
+  const hide = (value) => (typeof value === 'string' ? value.replace(/bot\d+(?::|%3A)[\w-]+/gi, 'bot***').replace(/(\/webhooks\/)[\w-]+\/[\w-]+/g, '$1***') : value);
   span.description = hide(span.description);
   for (const [key, value] of Object.entries(span.data || {})) span.data[key] = /client_ip|client\.address|user_agent\.ip/.test(key) ? '' : hide(value);
   return span;
@@ -62,8 +62,8 @@ async function ensureInit() {
       sendDefaultPii: false,
       // 2026-12-25: 결제 처리기도 여기로 오류를 보낸다 → 오류뿐 아니라 추적(5%)에도 아래를 싣지 않는다.
       //   쿠키(주문을 이어받는 열쇠)·요청 머리글(로그인 토큰)·접속 IP·본문·조회 값.
-      dataCollection: { userInfo: false, cookies: false, httpHeaders: false, httpBodies: [], databaseQueryData: false, genAI: { inputs: false, outputs: false } },
-      //   그 전의 서버 기록 줄과 바깥 요청 주소(텔레그램 주소에는 봇 열쇠가 들어 있다).
+      dataCollection: { userInfo: false, cookies: false, httpHeaders: false, urlQueryParams: false, httpBodies: [], databaseQueryData: false, genAI: { inputs: false, outputs: false } },
+      //   그 전의 서버 기록 줄과 바깥 요청 주소(텔레그램·디스코드 주소에는 열쇠가 들어 있다).
       maxBreadcrumbs: 0,
       beforeSendSpan: cleanSpan,
       // 2026-10-23 (②a): 요청 본문을 이벤트에 붙이지 않는다 — 게스트 예약 관리 토큰(body.manageToken)이
