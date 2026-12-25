@@ -17,9 +17,20 @@ const RULES = `You translate one customer message for the Korean staff of a tour
 Rules:
 1. Output only the Korean translation, complete, sentence by sentence. Never summarize, shorten, explain, answer or soften anything.
 2. Keep numbers, prices, dates, times, addresses, flight numbers, links and names exactly as written. Keep the line breaks.
-3. When a word can mean two things, translate the likelier one and put the original word in parentheses after it.`;
+3. Marks like ⟦1⟧ stand for a phone number or a mail address: keep each of them exactly, once, where it belongs.
+4. When a word can mean two things, translate the likelier one and put the original word in parentheses after it.`;
 
 export const needsKorean = text => typeof text === 'string' && text.trim() !== '' && customerLanguage(text) !== 'ko';
+
+/** Phone numbers, other long numbers and mail addresses. NFKC first, so that full-width digits count too. */
+const CONTACT = /[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}|\+?\(?\d(?:[^\p{L}\d\n]{0,3}\d){6,}/giu;
+/** The AI only picks a manual number: it needs none of them. */
+export const withoutContacts = text => text.normalize('NFKC').replace(CONTACT, found => (found.includes('@') ? '[email]' : '[number]'));
+/** For the translation they are put back afterwards. */
+function maskContacts(text) {
+  const found = [];
+  return { found, masked: text.normalize('NFKC').replace(/[⟦⟧]/g, ' ').replace(CONTACT, value => `⟦${found.push(value)}⟧`) };
+}
 
 /** @returns {Promise<boolean>} true when a complete translation was stored */
 export async function storeKoreanTranslation({ db, messageId, text, createModel, now = Date.now, recordUsage = () => {} }) {
@@ -27,9 +38,13 @@ export async function storeKoreanTranslation({ db, messageId, text, createModel,
   try {
     const model = await createModel({ model: 'gemini-2.5-flash', systemInstruction: RULES,
       generationConfig: { temperature: 0, maxOutputTokens: 8192, thinkingConfig: { thinkingBudget: 0 } } });
-    const result = await model.generateContent(`<message>\n${text.replace(/<\/?message>/gi, ' ')}\n</message>`);
+    const { masked, found } = maskContacts(text.replace(/<\/?message>/gi, ' '));
+    const result = await model.generateContent(`<message>\n${masked}\n</message>`);
     recordUsage(model, result);
-    const korean = finishedModelText(result).trim();
+    const raw = finishedModelText(result).trim();
+    // A mark that is lost or doubled would show a wrong or missing number: no translation then.
+    if ((raw.match(/⟦\d+⟧/g) || []).sort().join() !== found.map((_, index) => `⟦${index + 1}⟧`).sort().join()) return false;
+    const korean = raw.replace(/⟦(\d+)⟧/g, (_, index) => found[index - 1]);
     if (!korean || korean.length > MAX_TEXT) return false;
     return await db.runTransaction(async tx => {
       const source = await tx.get(db.collection(EXTERNAL_INBOX_MESSAGES_COLLECTION).doc(messageId));
