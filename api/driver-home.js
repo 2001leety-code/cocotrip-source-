@@ -1,0 +1,67 @@
+/**
+ * /api/driver-home (2026-12-25) — 배차 바로가기(/driver). 초대한 구글 계정의 기사님만.
+ *
+ * Auth: Authorization: Bearer <Firebase ID token> + dispatch_members 명단 + 스위치 dispatch_app_enabled(꺼져 있으면 404 OFF)
+ * GET                               → { name, offers: [{ id, state: 'open' | 'accepted', msLeft, summary }] }   손님 정보와 금액은 없다
+ * POST { action: 'open', offerId }  → { url }   이 기사님의 배차만. url 의 임시 열쇠는 이 답에만 있다
+ * POST { action: 'leave' }           → {}        이 브라우저의 로그인 표시를 지운다. 로그아웃하기 바로 전에 부른다
+ * 들어온 답은 로그인 표시(쿠키)를 심고, 들어오지 못한 답은 지운다. 임시 열쇠는 이 표시가 있는 브라우저에서만 열린다(dispatch-member-keys.js)
+ * POST { action: 'test' }           → { sent }  본인 폰에 시험 알림을 보낸다. 0 이면 켠 폰이 없다
+ */
+import { initAdminDb } from './_shared/firebase-admin.js';
+import { verifyUserToken } from './_shared/user-auth.js';
+import { buildAdminJsonCors } from './_shared/cors.js';
+import { captureError } from './_shared/sentry.js';
+import { getFailClosedRuntimeFlag } from './_shared/runtime-flags.js';
+import { DISPATCH_APP_FLAG, sessionCookie, sessionOf } from './_shared/dispatch-member-keys.js';
+import { endSession, keepSession, memberOfLogin } from './_shared/dispatch-members.js';
+import { makeOfferPass, memberOffers } from './_shared/driver-offer.js';
+import { sendPushToUser } from './_send-push.js';
+
+export const maxDuration = 15;
+export const config = { runtime: 'nodejs' };
+
+export default async function handler(req, res) {
+  const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...buildAdminJsonCors(req, { methods: 'GET, POST, OPTIONS' }) };
+  const send = (status, payload) => { res.writeHead(status, headers); return res.end(payload ? JSON.stringify(payload) : undefined); };
+  if (req.method === 'OPTIONS') return send(200);
+  if (req.method !== 'GET' && req.method !== 'POST') return send(405, { ok: false, code: 'METHOD_NOT_ALLOWED' });
+
+  try {
+    const db = initAdminDb('driver-home');
+    if (!db) throw new Error('Firestore unavailable');
+    let body = req.body;
+    if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
+    const { action, offerId } = body || {};
+    const leaving = req.method === 'POST' && action === 'leave'; // 스위치를 끈 뒤에도 로그아웃은 된다
+    if (!leaving && !(await getFailClosedRuntimeFlag(db, DISPATCH_APP_FLAG))) return send(404, { ok: false, code: 'OFF' });
+    const session = sessionOf(req);
+    const forget = () => { headers['Set-Cookie'] = sessionCookie(''); };
+    const auth = await verifyUserToken(req);
+    if (!auth.ok) { forget(); return send(auth.status, { ok: false, code: 'AUTH_FAILED' }); }
+    const member = await memberOfLogin(db, auth);
+    if (!member) { forget(); return send(403, { ok: false, code: 'NOT_INVITED' }); }
+    if (leaving) {
+      await endSession(db, member, session, auth.loginAt);
+      forget();
+      return send(200, { ok: true, data: {} });
+    }
+    const fresh = await keepSession(db, member, session, auth.loginAt);
+    if (fresh) headers['Set-Cookie'] = sessionCookie(fresh);
+
+    if (req.method === 'GET') return send(200, { ok: true, data: { name: member.name, offers: await memberOffers({ db, memberId: member.id }) } });
+
+    if (action === 'test') {
+      const { sent } = await sendPushToUser(db, member.uid, { title: '시험 알림이에요', body: '새 배차도 이렇게 와요.', url: '/driver', tag: 'dispatch-test' });
+      return send(200, { ok: true, data: { sent } });
+    }
+    if (action !== 'open') return send(400, { ok: false, code: 'INVALID_ACTION' });
+    const mine = (await memberOffers({ db, memberId: member.id })).some((one) => one.id === offerId);
+    if (!mine) return send(404, { ok: false, code: 'NOT_FOUND' });
+    return send(200, { ok: true, data: { url: `/driver/offer#t=${await makeOfferPass({ db, offerId, memberId: member.id })}` } });
+  } catch (err) {
+    console.error('[driver-home] failed:', err.message);
+    await captureError(err, { route: '/api/driver-home', method: req.method });
+    return send(500, { ok: false, code: 'INTERNAL_ERROR' });
+  }
+}
