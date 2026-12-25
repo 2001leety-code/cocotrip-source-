@@ -39,6 +39,7 @@ const bookingHolder: { d: any } = { d: {} };
 
 function makeDb() {
   return {
+    runTransaction: async (fn: (tx: any) => Promise<unknown>) => fn({ get: (ref: any) => ref.get(), update: () => undefined }), // 환불 맡기(claim)
     collection: (name: string) => ({
       add: (...a: any[]) => auditAdd(...a),
       doc: () => ({
@@ -142,7 +143,7 @@ describe('dispatch-cancel — 환불 집행', () => {
     refundSpy.mockResolvedValue({ ok: false, status: 502, code: 'PAYPAL_ERROR', error: 'boom' } as any);
     const r = await call(OK_BODY);
     expect(r.statusCode).toBe(502);
-    expect(pendingUpdate).not.toHaveBeenCalled();
+    expect(pendingUpdate.mock.calls.filter(([patch]: any[]) => 'status' in patch)).toEqual([]); // 맡았던 표시만 푼다
     expect(bookingsSet).not.toHaveBeenCalled();
   });
 });

@@ -827,6 +827,7 @@ export default async function handler(req, res) {
         bookingRef,
         paypalTransactionId: paypalTxId,
         source: 'webhook',
+        receivedUSD: String(currency).toUpperCase() === 'USD' ? amountUSD : null,
       });
       if (!result.ok) {
         await logWebhookEvent({

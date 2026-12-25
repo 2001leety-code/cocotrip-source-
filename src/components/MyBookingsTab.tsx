@@ -39,6 +39,8 @@ interface Booking {
   refundedAmount: number;
   /** PayPal 이 아직 처리 중 — "환불됨"으로 보이지 않는다. 옛 응답엔 없음. */
   refundPending?: boolean;
+  /** 일부만 돌려드린 예약. 옛 응답엔 없음. */
+  refundPartial?: boolean;
   canRefund: boolean;
   canModify: boolean;
   /** false = 날짜는 온라인으로 못 옮긴다(좌석 기록 없음) — 문의 안내. 옛 응답엔 없음 = 단추. */
@@ -284,7 +286,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
           <div className="flex items-start justify-between gap-3 mb-2">
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 mb-1">
-                <StatusBadge status={b.status} i18n={i18n} copy={translations[language].bookingManage} />
+                <StatusBadge status={b.status} partial={b.refundPartial} i18n={i18n} copy={translations[language].bookingManage} />
                 <span className="text-[11px] text-white/55 font-mono">{b.bookingRef}</span>
               </div>
               <p className="text-white text-sm font-medium customer-booking-card-title">{bookingService(b.productType, language, prettyProductLabel(b.productType, language))}</p>
@@ -323,7 +325,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
                   {b.canRefund && <span className="text-emerald-400/70 ml-1">{i18n.mbRefundBadge(b.refundPercent)}</span>}
                 </p>
               )}
-              {b.status === 'CANCELED' && b.refundedAmount > 0 && (
+              {['CANCELED', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(b.status) && b.refundedAmount > 0 && (
                 <p className="text-white/55 text-[11px] mt-1.5">
                   {b.refundPending ? translations[language].bookingManage.bmRefundProcessing : `${i18n.mbRefundedAmount} ₩${b.refundedAmount.toLocaleString('ko-KR')}`}
                 </p>
@@ -732,7 +734,7 @@ function BookingDetailModal({
 
         <div className="p-5 space-y-2.5 text-sm overflow-y-auto">
           <DetailRow label={fallback.bookingRef} value={<code className="text-[#C4956A] font-mono text-xs">{booking.bookingRef}</code>} />
-          <DetailRow label={translations[language].bookingManage.bmStatus} value={<StatusBadge status={booking.status} i18n={i18n} copy={translations[language].bookingManage} />} />
+          <DetailRow label={translations[language].bookingManage.bmStatus} value={<StatusBadge status={booking.status} partial={booking.refundPartial} i18n={i18n} copy={translations[language].bookingManage} />} />
           {/* 예약 진행 타임라인 (가이드 P10) — b.status 실값 기반. 조작된 시각·단계 없음. */}
           <div className="pt-0.5 pb-1">
             <BookingStatusTimeline
@@ -763,8 +765,8 @@ function BookingDetailModal({
           {booking.airport?.terminal && <DetailRow label={fallback.terminal} value={booking.airport.terminal} />}
           {booking.airport?.flightNumber && <DetailRow label={fallback.flight} value={booking.airport.flightNumber} />}
           {booking.airport && Boolean(lug.small || lug.medium || lug.large) && <DetailRow label={fallback.luggage} value={luggageStr} />}
-          {booking.status === 'CANCELED' && booking.refundedAmount > 0 && (
-            <DetailRow label={i18n.mbRefundedAmount} value={booking.refundPending ? translations[language].bookingManage.bmRefundProcessing : `₩${booking.refundedAmount.toLocaleString('ko-KR')}`} />
+          {['CANCELED', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(booking.status) && booking.refundedAmount > 0 && (
+            <DetailRow label={booking.refundPending ? translations[language].bookingManage.bmRefund : i18n.mbRefundedAmount} value={booking.refundPending ? translations[language].bookingManage.bmRefundProcessing : `₩${booking.refundedAmount.toLocaleString('ko-KR')}`} />
           )}
 
           {/* 환불 정책 메시지 */}
@@ -879,12 +881,15 @@ function DetailRow({ label, value }: { label: string; value: React.ReactNode }) 
   );
 }
 
-function StatusBadge({ status, i18n, copy }: { status: string; i18n: ReturnType<typeof getWizardI18n>; copy: { bmStatusProcessing: string; bmStatusRefundDelayed: string } }) {
+function StatusBadge({ status, partial, i18n, copy }: { status: string; partial?: boolean; i18n: ReturnType<typeof getWizardI18n>; copy: { bmStatusProcessing: string; bmStatusRefundDelayed: string; bmStatusPartlyRefunded: string } }) {
   const waiting = { label: copy.bmStatusProcessing, color: 'text-amber-300', bg: 'bg-amber-500/10 border-amber-500/25' };
   const map: Record<string, { label: string; color: string; bg: string }> = {
     CONFIRMED: { label: i18n.statusConfirmed, color: 'text-emerald-300', bg: 'bg-emerald-500/10 border-emerald-500/25' },
     MODIFIED:  { label: i18n.statusModified,  color: 'text-amber-300',   bg: 'bg-amber-500/10 border-amber-500/25' },
     CANCELED:  { label: i18n.statusCanceled,  color: 'text-red-300',     bg: 'bg-red-500/10 border-red-500/25' },
+    // 관리자·PayPal 쪽에서 환불한 예약. 일부만 돌려드렸으면 "취소됨"이 아니다.
+    PARTIALLY_REFUNDED: { label: copy.bmStatusPartlyRefunded, color: 'text-amber-300', bg: 'bg-amber-500/10 border-amber-500/25' },
+    REFUNDED: { label: partial ? copy.bmStatusPartlyRefunded : i18n.statusCanceled, color: 'text-red-300', bg: 'bg-red-500/10 border-red-500/25' },
     COMPLETED: { label: i18n.statusCompleted, color: 'text-white/60',    bg: 'bg-white/5 border-white/10' },
     // 환불 결과를 확인하는 중 — 영어 코드 이름을 손님에게 보이지 않는다.
     CANCELING: waiting, REFUND_UNKNOWN: waiting,

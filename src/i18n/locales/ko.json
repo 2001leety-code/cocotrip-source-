@@ -2560,6 +2560,8 @@
     "bmCanceling": "취소 중…",
     "bmResultCanceled": "예약이 취소되었습니다. 환불 안내가 이메일로 발송됩니다.",
     "bmResultPending": "환불 처리를 확인 중입니다. 곧 연락드리겠습니다.",
+    "bmRefund": "환불",
+    "bmStatusPartlyRefunded": "일부 환불됨",
     "bmRefundProcessing": "환불 처리 중입니다. 은행에 따라 며칠 걸릴 수 있습니다.",
     "bmStatusRefundDelayed": "환불 지연",
     "bmRefundDelayedNote": "환불이 아직 되지 않았습니다. 다시 처리하고 연락드리겠습니다.",

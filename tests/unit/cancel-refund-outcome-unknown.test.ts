@@ -181,12 +181,22 @@ describe('cancelBooking — strict full-refund proof on the bookings update', ()
     });
   });
 
-  it('partial receipt amount ⇒ no proof (refund itself unchanged)', async () => {
+  it('영수증 금액이 예약 금액과 다르면 "취소·환불 완료"가 아니다 ⇒ 202, 증명 없음, 다시 보내지 않음', async () => {
     refundHolder.r = receipt('50.00');
     const r = await cancel();
-    expect(r.statusCode).toBe(200);
-    expect(bookingState.status).toBe('CANCELED');
-    expect(plainUpdates[0]).not.toHaveProperty('fullRefundProof');
+    expect(r.statusCode).toBe(202);
+    expect(bookingState.status).toBe('REFUND_UNKNOWN');
+    expect(bookingState['refundRequest.noResend']).toBe(true);
+    expect(plainUpdates).toEqual([]);
+  });
+
+  it('PayPal 이 거절했는데 그사이 웹훅이 REFUNDED 로 적었으면 "취소 실패"라고 하지 않는다 ⇒ 202', async () => {
+    refundHolder.r = { ok: false, code: 'PAYPAL_REFUND_FAILED', error: 'already refunded', status: 422 };
+    refundHolder.onCall = () => { bookingState.status = 'REFUNDED'; };
+    const r = await cancel();
+    refundHolder.onCall = undefined;
+    expect(r.statusCode).toBe(202);
+    expect(bookingState.status).toBe('REFUNDED');
   });
 
   it('pending refund ⇒ no proof', async () => {

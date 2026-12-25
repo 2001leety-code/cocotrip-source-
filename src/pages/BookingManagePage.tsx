@@ -208,6 +208,7 @@ export default function BookingManagePage() {
   const statusLabel = (status: string) => {
     if (status === 'CONFIRMED') return copy.bmStatusConfirmed;
     if (status === 'CANCELED' || status === 'REFUNDED') return copy.bmStatusCanceled;
+    if (status === 'PARTIALLY_REFUNDED') return copy.bmStatusPartlyRefunded;
     if (status === 'REFUND_FAILED') return copy.bmStatusRefundDelayed;
     return copy.bmStatusProcessing;
   };
