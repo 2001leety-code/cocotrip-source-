@@ -160,7 +160,7 @@ function mapFirestoreToBooking(id: string, data: FirestoreBooking): Booking {
     phone: data.customerPhone || '',
     price: priceUSD || 0,
     vehicle: data.driverVehicle || data.vehicleType || '',
-    driver: data.driverName || data.driver || '',
+    driver: dispatchState(data).driver || data.driverName || data.driver || '',
     dispatch: data as Record<string, unknown>,
     driverChatId: data.driverChatId,
     driverName: data.driverName || '',

@@ -127,7 +127,12 @@ export default function DispatchTimeline() {
     const toCheck: { id: string; reason: string; text: string }[] = [];
     const name = (b: BookingDoc) => concertVanName(b.productType) || prettyProductLabel(b.productType || '예약', 'ko');
     const customer = (b: BookingDoc) => b.bookerName || b.payerName || '-';
-    const note = (b: BookingDoc & { id: string }, reason: string) => toCheck.push({ id: b.id, reason, text: `${name(b)} · ${customer(b)} ${b.paxCount || 0}명` });
+    // 한 예약에 까닭이 둘이면 한 줄에 같이 적는다. 두 줄이면 건수가 부풀어 보인다.
+    const note = (b: BookingDoc & { id: string }, reason: string) => {
+      const same = toCheck.find((item) => item.id === b.id);
+      if (same) same.reason += ` · ${reason}`;
+      else toCheck.push({ id: b.id, reason, text: `${name(b)} · ${customer(b)} ${b.paxCount || 0}명` });
+    };
     const known = new Set(drivers.map((d) => d.name));
     for (const b of bookings) {
       const dispatch = dispatchState(b, now);

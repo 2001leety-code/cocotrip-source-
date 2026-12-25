@@ -44,9 +44,12 @@ describe('dispatchState', () => {
     ['nobody asked', {}, 'none', false, '기사 미배정'],
     ['just sent', sent(3), 'waiting', false, '가기사 답 기다리는 중'],
     ['no answer for 10 minutes, or the message never went out', sent(10), 'no_answer', false, '기사 미배정 · 가기사 답 없음'],
-    ['refused', sent(30, { dispatchStatus: 'rejected', updatedAt: ts(NOW - 28 * MIN) }), 'rejected', false, '기사 미배정 · 가기사 거절'],
+    ['refused', sent(30, { dispatchStatus: 'rejected', updatedAt: ts(NOW - 28 * MIN) }), 'rejected', false, '기사 미배정 · 거절한 기사 있음'],
     ['refused, then sent again', sent(2, { dispatchStatus: 'rejected' }), 'waiting', false, '가기사 답 기다리는 중'],
     ['accepted on Telegram', sent(30, { dispatchStatus: 'accepted', dispatchedDriverId: 7, acceptedAt: ts(NOW - 25 * MIN) }), 'accepted', true, '가기사'],
+    ['written for one, accepted by another on Telegram, which changes only one of the two name fields', sent(30, { driver: '나기사', driverChatId: 8, dispatchStatus: 'accepted', dispatchedDriverId: 8, acceptedAt: ts(NOW - 5 * MIN) }), 'accepted', true, '나기사'],
+    ['written for one, then the bot asked another', sent(60, { dispatchedAt: ts(NOW - 2 * MIN), dispatchedTo: { chatId: 8, name: '나기사' } }), 'waiting', false, '나기사 답 기다리는 중'],
+    ['written for one, then sent to every driver', sent(60, { dispatchedAt: ts(NOW - 2 * MIN), dispatchBroadcast: { attemptedAt: ts(NOW - 2 * MIN) } }), 'waiting', false, '기사들 답 기다리는 중'],
     ['accepted, then the same driver was written again', sent(1, { dispatchStatus: 'accepted', dispatchedDriverId: 7, acceptedAt: ts(NOW - 25 * MIN) }), 'accepted', true, '가기사'],
     ['accepted by one, then sent to another who cannot accept', sent(1, { driver: '나기사', driverName: '나기사', driverChatId: 8, dispatchStatus: 'accepted', dispatchedDriverId: 7, acceptedAt: ts(NOW - 60 * MIN) }), 'mismatch', false, '확인 필요 · 다른 기사가 이미 수락했는데 나기사에게 다시 보냄'],
     ['accepted by a link without Telegram, then sent to another', sent(1, { dispatchStatus: 'accepted', dispatchOfferId: 'x', acceptedAt: ts(NOW - 60 * MIN) }), 'mismatch', false, '확인 필요 · 다른 기사가 이미 수락했는데 가기사에게 다시 보냄'],
@@ -101,6 +104,14 @@ describe('screens', () => {
     expect(screen.getAllByText(/기사 미배정 · 가기사 답 없음/).length).toBeGreaterThanOrEqual(2);
   });
 
+  it('one booking with two reasons is one row', async () => {
+    h.bookings = { A: booking(sent(20, { pickupTime: '' })) };
+    const { default: DispatchTimeline } = await import('../../src/components/admin/DispatchTimeline');
+    render(<MemoryRouter><DispatchTimeline /></MemoryRouter>);
+    expect(await screen.findByText('기사 미배정 · 가기사 답 없음 · 픽업 시각 없음 · 가기사')).toBeInTheDocument();
+    expect(screen.getByText('확인할 예약 1건')).toBeInTheDocument();
+  });
+
   it('the dispatch timeline does not draw a refused trip like a confirmed one', async () => {
     h.bookings = {
       NO: booking(sent(30, { dispatchStatus: 'rejected', updatedAt: ts(NOW - 20 * MIN) })),
@@ -108,7 +119,7 @@ describe('screens', () => {
     };
     const { default: DispatchTimeline } = await import('../../src/components/admin/DispatchTimeline');
     render(<MemoryRouter><DispatchTimeline /></MemoryRouter>);
-    expect(await screen.findByText('기사 미배정 · 가기사 거절')).toBeInTheDocument();
+    expect(await screen.findByText('기사 미배정 · 거절한 기사 있음')).toBeInTheDocument();
     expect(screen.getByText('확인할 예약 1건')).toBeInTheDocument();
     const bars = screen.getAllByRole('button', { pressed: false });
     expect(bars.map((bar) => bar.className.includes('bg-emerald-700')).sort()).toEqual([false, true]);

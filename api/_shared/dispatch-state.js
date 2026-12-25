@@ -29,7 +29,7 @@ function millis(at) {
  *  - by_hand: 운영자가 이름을 직접 적었다(손으로 넣은 예약). 보낸 요청이 없어 답을 기다릴 일도 없다.
  *  - waiting: 요청을 보냈고 아직 10분이 안 됐다.
  *  - no_answer: 10분이 지났는데 수락이 없다. 글이 안 나간 경우도 여기로 온다.
- *  - rejected: 기사가 거절했다.
+ *  - rejected: 거절한 기사가 있고 수락한 기사는 없다. 누가 거절했는지는 예약에 안 적혀서 이름을 대지 않는다(다른 기사가 아직 답할 수도 있다).
  *  - mismatch: 앞 기사가 수락한 뒤에 다른 기사에게 다시 보냈다. 새 기사는 수락할 수 없어 적힌 이름과 수락한 사람이 다르다.
  *  - accepted: 적힌 기사가 수락했다.
  */
@@ -43,6 +43,9 @@ export function dispatchState(booking, nowMs = Date.now()) {
   const b = booking || {};
   const asked = b.dispatchedTo && typeof b.dispatchedTo === 'object' ? text(b.dispatchedTo.name) : '';
   const driver = text(b.driverName) || text(b.driver);
+  // 전 기사에게 한꺼번에 보낸 요청은 이름이 없다. 이때 예약에 남은 이름은 앞 배차의 것이다.
+  const toAll = b.dispatchBroadcast && typeof b.dispatchBroadcast === 'object' && millis(b.dispatchBroadcast.attemptedAt) > 0
+    && millis(b.dispatchBroadcast.attemptedAt) >= millis(b.dispatchedAt);
   const askedMs = millis(b.dispatchedAt);
   const releasedMs = Number(b.dispatchReleasedAtMs) || 0;
   const status = text(b.dispatchStatus).toLowerCase();
@@ -55,16 +58,17 @@ export function dispatchState(booking, nowMs = Date.now()) {
     // 링크로 수락한 기사는 텔레그램 번호가 없을 수 있다. 그때는 수락한 뒤에 새로 보낸 요청이 있는지로 가린다.
     const askedAgain = askedMs > 0 && millis(b.acceptedAt) > 0 && askedMs > millis(b.acceptedAt);
     if (wrote && wrote !== took && (took || askedAgain)) return say('mismatch');
-    return say('accepted');
+    // 텔레그램 수락은 driver 칸만 고친다(telegram-webhook-driver.js). driverName 에는 앞서 보낸 다른 기사가 남을 수 있다.
+    return say('accepted', text(b.driver) || driver);
   }
   // 배차를 푼 뒤에 남은 옛 요청 시각은 지금 배차가 아니다.
   const open = askedMs > 0 && askedMs > releasedMs;
   if (status === 'rejected') {
     // 거절한 뒤 다시 보내면 요청 시각과 고친 시각이 같은 순간에 적힌다. 그러면 새 요청의 답을 기다리는 중이다.
     const askedAfter = open && askedMs >= millis(b.updatedAt);
-    if (!askedAfter) return say('rejected', driver || asked);
+    if (!askedAfter) return say('rejected', '');
   }
-  if (open) return say(nowMs - askedMs < DISPATCH_ANSWER_MS ? 'waiting' : 'no_answer', driver || asked);
+  if (open) return say(nowMs - askedMs < DISPATCH_ANSWER_MS ? 'waiting' : 'no_answer', toAll ? '' : asked || driver);
   if (driver || b.driverChatId || b.driverAssigned === true || b.acceptedAt) return say('by_hand');
   return say('none');
 }
@@ -72,11 +76,11 @@ export function dispatchState(booking, nowMs = Date.now()) {
 /** 관리 화면에 보일 한 줄. 배정으로 봐도 되면 이름만, 아니면 왜 아닌지까지. */
 export function dispatchLine(booking, nowMs = Date.now()) {
   const { state, driver } = dispatchState(booking, nowMs);
-  const who = driver || '기사';
+  const who = driver || '기사들';
   switch (state) {
     case 'waiting': return `${who} 답 기다리는 중`;
     case 'no_answer': return `기사 미배정 · ${who} 답 없음`;
-    case 'rejected': return `기사 미배정 · ${driver ? `${driver} 거절` : '거절함'}`;
+    case 'rejected': return '기사 미배정 · 거절한 기사 있음';
     case 'mismatch': return `확인 필요 · 다른 기사가 이미 수락했는데 ${who}에게 다시 보냄`;
     case 'none': return '기사 미배정';
     default: return driver || '기사 배정됨';
