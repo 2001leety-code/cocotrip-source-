@@ -20,10 +20,10 @@ import { todayKstISO } from '@/lib/bookingCutoff';
 import { prettyProductLabel } from '@/lib/productLabel';
 import { useNow } from '@/hooks/useNow';
 import { dispatchLine, dispatchState } from '../../api/_shared/dispatch-state.js';
-import { SALES_CHANNELS } from '../../api/_shared/manual-booking.js';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { DriverLinkMaker } from '@/components/admin/DriverLinkMaker';
+import { SALES_CHANNELS } from '../../api/_shared/manual-booking.js';
 import { joinLive, watchFresh, type LiveState } from '@/lib/watchFresh';
 import { adminErrorText } from '@/lib/adminErrorText';
 
