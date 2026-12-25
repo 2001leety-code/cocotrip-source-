@@ -140,10 +140,10 @@ export const WRONG_CHARGE = {
  * true for everybody, also when nobody was reached.
  */
 const DEADLINE = {
-  ko: '시작 24시간 이상 전(한국 시각)에 취소하시면 전액 환불되고, 그보다 늦으면 환불되지 않습니다. 예약 내용과 취소 가능 여부는 마이페이지나 예약 확인 메일의 예약 관리 링크에서 보실 수 있습니다. 날씨, 항공편 취소, 질병, 공연 취소나 날짜 변경, 저희 쪽 문제가 이유라면 이 규칙으로 정하지 않으니 이유를 적어 주세요.',
-  en: 'you get a full refund if you cancel 24 hours or more before the start (Korea time), and no refund after that. You can see your booking, and whether it can be cancelled, in My Page or with the booking management link in the confirmation email. This rule does not decide cases caused by the weather, a cancelled flight, an illness, a show or concert that is cancelled or moved, or a problem on our side: please tell us the reason.',
-  ja: '開始の24時間以上前（韓国時間）のキャンセルで全額返金し、それ以降は返金できません。ご予約の内容とキャンセルの可否は、マイページまたは予約確認メールの予約管理リンクでご覧いただけます。天候、飛行機の欠航、病気、公演の中止や日程変更、当社側の問題が理由の場合は、この規定では決めませんので、理由をお書きください。',
-  zh: '在开始前24小时或更早（韩国时间）取消，可全额退款；晚于此时间则不予退款。预订内容以及能否取消，可在我的页面或预订确认邮件中的预订管理链接查看。如果原因是天气、航班取消、生病、演出取消或改期，或我们方面的问题，则不按此规则决定，请写明原因。',
+  ko: '시작 24시간 이상 전(한국 시각)에 취소하시면 전액 환불되고, 그보다 늦으면 환불되지 않습니다. 예약이 있으시면 예약 내용과 취소 가능 여부를 마이페이지나 예약 확인 메일의 예약 관리 링크에서 보실 수 있습니다. 날씨, 항공편 취소, 파업, 재해, 질병 같은 긴급한 사정, 공연 취소나 날짜 변경, 저희 쪽 문제가 이유라면 이 규칙으로 정하지 않으니 이유를 적어 주세요.',
+  en: 'you get a full refund if you cancel 24 hours or more before the start (Korea time), and no refund after that. If you have a booking, you can see it, and whether it can be cancelled, in My Page or with the booking management link in the confirmation email. This rule does not decide cases caused by the weather, a cancelled flight, a strike, a disaster, an emergency such as illness, a show or concert that is cancelled or moved, or a problem on our side: please tell us the reason.',
+  ja: '開始の24時間以上前（韓国時間）のキャンセルで全額返金し、それ以降は返金できません。ご予約がある場合、その内容とキャンセルの可否は、マイページまたは予約確認メールの予約管理リンクでご覧いただけます。天候、飛行機の欠航、ストライキ、災害、病気などの緊急の事情、公演の中止や日程変更、当社側の問題が理由の場合は、この規定では決めませんので、理由をお書きください。',
+  zh: '在开始前24小时或更早（韩国时间）取消，可全额退款；晚于此时间则不予退款。如果您已有预订，预订内容以及能否取消可在我的页面或预订确认邮件中的预订管理链接查看。如果原因是天气、航班取消、罢工、灾害、生病等紧急情况、演出取消或改期，或我们方面的问题，则不按此规则决定，请写明原因。',
 };
 export const OWN_CANCEL = {
   ko: `- 투어나 차량 예약의 취소: ${DEADLINE.ko}`,
@@ -158,6 +158,13 @@ export const WHILE_WAITING = {
   ja: `お待ちの間にツアーや車のご予約のキャンセルをお考えの場合：${DEADLINE.ja}`,
   zh: `等待期间如果您考虑取消行程或用车预订：${DEADLINE.zh}`,
 };
+/** Where the shop's tax is paid back: one of the cases of GIVE_BACK, and above the two lines about our money when a message names a tax and nothing answers it. */
+export const SHOP_TAX = {
+  ko: '- 한국 가게에서 산 물건의 세금: 저희가 처리하지 않습니다. 공항이나 시내의 환급 창구, 또는 영수증에 적힌 환급 회사에 확인해 주세요.',
+  en: '- The tax on things you bought in Korean shops: we do not handle it. Please ask a refund counter at the airport or in the city, or the refund company named on your receipt.',
+  ja: '- 韓国のお店で買った品物の税金：当社では扱っておりません。空港や市内の還付カウンター、またはレシートに書かれた還付会社にご確認ください。',
+  zh: '- 在韩国商店购物的税款：不由我们办理。请向机场或市内的退税柜台，或收据上注明的退税公司确认。',
+};
 const LOST_ENTRY = 'CAR-12';
 /**
  * The one answer to every "give it back" whose tax nobody named for certain: it asks which of three cases it is and gives each its own line. A design
@@ -165,10 +172,10 @@ const LOST_ENTRY = 'CAR-12';
  * OWN_CANCEL stands below it unless the whole rule does. Without the team only the lines that need nobody stay.
  */
 export const GIVE_BACK = {
-  ko: '무엇을 돌려받고 싶으신지 알려 주세요. 아래에서 해당하는 것 하나만 보시면 됩니다.\n- 한국 가게에서 산 물건의 세금: 저희가 처리하지 않습니다. 공항이나 시내의 환급 창구, 또는 영수증에 적힌 환급 회사에 확인해 주세요.\n- 차에 두고 내린 물건: 이용하신 날짜와 물건의 모양을 알려 주세요. 담당자가 기사에게 확인합니다.\n- 저희에게 내신 돈: 결제하신 날짜와 금액을 알려 주세요. 잘못 결제되었거나, 두 번 결제되었거나, 결제만 되고 예약이 없는 돈은 취소 규칙과 상관없이 담당자가 따로 확인합니다.',
-  en: 'What would you like to get back? Only the line that fits is for you:\n- The tax on things you bought in Korean shops: we do not handle it. Please ask a refund counter at the airport or in the city, or the refund company named on your receipt.\n- Something you left in our vehicle: please tell us the date of the ride and what it looks like. Our team will check with the driver.\n- Money you paid us: please tell us the date and the amount of the payment. If you were charged by mistake or twice, or were charged but have no booking, our team checks that payment separately, whatever the cancellation rule says.',
-  ja: '何の返却をご希望か、お知らせください。以下のうち、当てはまる項目だけをご覧ください。\n- 韓国のお店で買った品物の税金：当社では扱っておりません。空港や市内の還付カウンター、またはレシートに書かれた還付会社にご確認ください。\n- 当社の車へのお忘れ物：ご利用日と品物の特徴をお知らせください。担当者がドライバーに確認します。\n- 当社にお支払いのお金：お支払いの日付と金額をお知らせください。誤った決済や二重の決済、決済だけが行われてご予約がないお金は、キャンセル規定とは関係なく、担当者が個別に確認します。',
-  zh: '请告诉我们您想要回什么。以下内容只需看符合您情况的一项：\n- 在韩国商店购物的税款：不由我们办理。请向机场或市内的退税柜台，或收据上注明的退税公司确认。\n- 落在我们车上的物品：请告诉我们乘车日期和物品特征。工作人员会向司机确认。\n- 付给我们的钱款：请告诉我们付款日期和金额。错误扣款、重复扣款，或已扣款却没有预订的款项，无论取消规则如何，工作人员都会单独核实。',
+  ko: `무엇을 돌려받고 싶으신지 알려 주세요. 아래에서 해당하는 것 하나만 보시면 됩니다.\n${SHOP_TAX.ko}\n- 차에 두고 내린 물건: 이용하신 날짜와 물건의 모양을 알려 주세요. 담당자가 기사에게 확인합니다.\n- 저희에게 내신 돈: 결제하신 날짜와 금액을 알려 주세요. 잘못 결제되었거나, 두 번 결제되었거나, 결제만 되고 예약이 없는 돈은 취소 규칙과 상관없이 담당자가 따로 확인합니다.`,
+  en: `What would you like to get back? Only the line that fits is for you:\n${SHOP_TAX.en}\n- Something you left in our vehicle: please tell us the date of the ride and what it looks like. Our team will check with the driver.\n- Money you paid us: please tell us the date and the amount of the payment. If you were charged by mistake or twice, or were charged but have no booking, our team checks that payment separately, whatever the cancellation rule says.`,
+  ja: `何の返却をご希望か、お知らせください。以下のうち、当てはまる項目だけをご覧ください。\n${SHOP_TAX.ja}\n- 当社の車へのお忘れ物：ご利用日と品物の特徴をお知らせください。担当者がドライバーに確認します。\n- 当社にお支払いのお金：お支払いの日付と金額をお知らせください。誤った決済や二重の決済、決済だけが行われてご予約がないお金は、キャンセル規定とは関係なく、担当者が個別に確認します。`,
+  zh: `请告诉我们您想要回什么。以下内容只需看符合您情况的一项：\n${SHOP_TAX.zh}\n- 落在我们车上的物品：请告诉我们乘车日期和物品特征。工作人员会向司机确认。\n- 付给我们的钱款：请告诉我们付款日期和金额。错误扣款、重复扣款，或已扣款却没有预订的款项，无论取消规则如何，工作人员都会单独核实。`,
 };
 /** Stands between the tax refund of a shop and our own rule, so that neither is read as the other. */
 export const TAX_OR_BOOKING = {
@@ -399,7 +406,7 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
     || (givenMoney && !tax) || (tax && (asksBack(text) || asksRefundOrChange(text) || GAVE_MONEY.test(text.replace(TAX_REFUND, ' '))));
   const whole = !(changes || back || tax || kept.length || quote);
   if (whole) blocks.push(HANDOFF_REPLY);
-  if (givenMoney && !tax && !changes && !back) blocks.push(WRONG_CHARGE, OWN_CANCEL);
+  if (givenMoney && !tax && !changes && !back) blocks.push(...(whole && TAX_WORDS.test(text) ? [SHOP_TAX] : []), WRONG_CHARGE, OWN_CANCEL);
   if (!whole && partial && !quote && !changes && !back) blocks.push(CHAT_REST);
   const staff = whole || changes || back || tax || partial || danger || givenMoney || kept.some(id => NEEDS_STAFF.has(id));
   const shown = [...(tax && !changes ? [TAX_ENTRY] : []), ...kept];
