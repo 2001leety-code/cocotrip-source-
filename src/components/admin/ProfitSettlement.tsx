@@ -9,6 +9,7 @@ import { adminErrorText } from '@/lib/adminErrorText';
 import { LoadFailed } from '@/components/admin/LoadFailed';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { joinLive, readConfirmed, watchFresh, type LiveState } from '@/lib/watchFresh';
+import { isClosedBooking, shownStatus } from '../../../api/_shared/admin-cancelled.js';
 
 interface BookingRow {
   bookingId: string;
@@ -110,8 +111,7 @@ export default function ProfitSettlement() {
         const list: BookingRow[] = [];
         snap.forEach((d) => {
           const data = d.data();
-          const status = (data.adminStatus || data.status || '').toLowerCase();
-          if (status === 'canceled' || status === 'cancelled') return;
+          if (isClosedBooking(data)) return;
           list.push({
             bookingId: d.id,
             tourName: data.productType || '예약',
@@ -121,7 +121,7 @@ export default function ProfitSettlement() {
             // 회계 엑셀용 거래일 환율/원화 (capturePaypalOrder.js 저장값, PR #425). 없으면 export 가 현재 환율로 추정.
             capturedExchangeRate: Number(data.capturedExchangeRate) || undefined,
             amountKRW: Number(data.amountKRW) || undefined,
-            status: data.adminStatus || data.status || '',
+            status: shownStatus(data),
             paymentMethod: data.paymentMethod || 'PayPal',
           });
         });
