@@ -25,6 +25,7 @@ import { escapeHtml } from '../_shared/escape.js';
 import { customerServiceLabel } from '../_shared/customer-labels.js';
 import { customerPickupLabel } from '../_shared/place-labels.js';
 import { isMeetingPointBooking, MEETING_POINT } from '../_shared/booking-details.js';
+import { asGuestSees } from '../_shared/refund-request.js';
 
 // ── Firebase Admin 초기화 (daily-report.js 패턴 — FIREBASE_* / GOOGLE_SERVICE_ACCOUNT_KEY fallback) ──
 async function getDb() {
@@ -321,7 +322,7 @@ const refundReminderTask = async (dryRun = false) => {
     const b = doc.data();
     matched.push({ id: doc.id, ref: b.bookingRef, email: b.payerEmail, sent: !!b.freeCancelReminderSent });
 
-    if (b.freeCancelReminderSent) {
+    if (b.freeCancelReminderSent || asGuestSees(b).status !== 'CONFIRMED') { // 취소를 눌러 두고 기다리는 손님에게 "아직 취소할 수 있다"고 하지 않는다
       skippedCount++;
       continue;
     }

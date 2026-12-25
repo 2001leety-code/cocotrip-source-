@@ -88,9 +88,19 @@ describe('다른 금액으로 두 번 나가지 않는다', () => {
     h.db.__patch(BOOKING, { lastRefundId: 'RF-9' });
     expect((await partial(50000)).body.error).toContain('PayPal에서 환불 소식이 온 예약');
     h.db.__patch(BOOKING, { lastRefundId: null });
-    vi.setSystemTime(Date.now() + 25 * 3600_000);
+    vi.setSystemTime(Date.now() + 23 * 3600_000);
+    h.refund.mockResolvedValueOnce({ ok: false, code: 'PAYPAL_TIMEOUT', error: 'timeout', status: 504, outcomeUnknown: true });
+    expect((await partial(50000)).status).toBe(504);
+    vi.setSystemTime(Date.now() + 2 * 3600_000); // 처음부터는 하루가 넘었지만 마지막으로 보낸 지는 2시간 — 직접 환불하라고 하지 않는다
+    expect((await partial(60000)).body.error).toContain('PayPal에서 따로 환불하지 마세요');
+    vi.setSystemTime(Date.now() + 21 * 3600_000);
+    h.refund.mockResolvedValueOnce({ ok: false, code: 'PAYPAL_REFUND_FAILED', error: 'no', status: 502, outcomeUnknown: false });
+    expect((await partial(50000)).body.code).toBe('REFUND_RESULT_UNKNOWN'); // 거절된 것은 늦게 나갈 수 없다 → 하루를 다시 세지 않는다
+    vi.setSystemTime(Date.now() + 2 * 3600_000);
     expect((await partial(50000)).body.error).toContain('하루가 지나');
-    expect(h.refund).toHaveBeenCalledTimes(1);
+    expect(h.refund).toHaveBeenCalledTimes(3);
+    h.db.__patch(PENDING, { manualRefundCall: null, manualRefundLastMs: null }); // 요청 내용이 안 남은 기록도 오류로 끝나지 않는다
+    expect(await partial(50000)).toMatchObject({ status: 409, body: { code: 'REFUND_ALREADY_SENT' } });
   });
 
   it('PayPal 이 분명히 거절했으면(돈이 안 나감) 다른 금액으로 다시 할 수 있다', async () => {
@@ -220,6 +230,12 @@ describe('막혔을 때 운영자가 다음 할 일을 안다', () => {
     expect((await call({ action: 'mark-refunded', handRefundDone: true })).status).toBe(409);
     expect(h.refund).not.toHaveBeenCalled();
     expect(h.mail).toHaveBeenCalledTimes(2);
+  });
+
+  it('운영자 환불이 거절돼도, 그 사이 손님이 취소를 누른 기록은 남고 운영자가 안다', async () => {
+    h.refund.mockImplementationOnce(async () => { h.db.__patch(BOOKING, { cancelAskedMs: 1 }); return { ok: false, code: 'PAYPAL_REFUND_FAILED', error: 'no', status: 502, outcomeUnknown: false }; });
+    expect((await partial(50000)).body.error).toContain('손님이 취소를 눌러 둔 예약');
+    expect(h.db.__get(BOOKING).cancelAskedMs).toBe(1);
   });
 
   it('보낸 환불의 결과를 모르는 동안 예약에도 표시가 남고, 안 나간 것이 분명하면 지운다', async () => {

@@ -345,7 +345,7 @@ export default async function handler(req, res) {
           throw new Error('ALREADY_CLAIMED');
         }
         if (f.manualRefundSent) { // 운영자가 이 결제에 환불을 보냈고 결과를 아직 모른다 — 또 보내면 겹친다. 취소하려던 것은 남긴다.
-          tx.update(ref, { cancelAskedAt: FieldValue.serverTimestamp(), cancelAskedReason: reason || null });
+          tx.update(ref, { cancelAskedMs: Date.now(), cancelAskedReason: reason || null });
           return true;
         }
         tx.update(ref, { status: 'CANCELING', cancelClaimedAt: FieldValue.serverTimestamp(), canceledReason: reason, ...refundRecord });
@@ -354,7 +354,7 @@ export default async function handler(req, res) {
       if (held) {
         await settleAlert(throttledTelegramAlert({
           key: `guest-cancel-held-${bookingID}`, channel: 'admin', severity: 'high',
-          message: paymentAlertText('guestCancelHeld', { ref: booking.bookingRef || bookingID, trip: booking, tech: ['OPERATOR_REFUND_SENT'] }),
+          message: paymentAlertText('guestCancelHeld', { ref: booking.bookingRef || '', trip: booking, tech: ['OPERATOR_REFUND_SENT'] }),
           context: { bookingID },
         }));
         res.writeHead(202, JSON_CORS);

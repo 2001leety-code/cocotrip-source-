@@ -197,7 +197,7 @@ const refundUnderway = (booking) => ['CANCELING', 'REFUND_UNKNOWN'].includes(boo
 const REFUND_BUSY = _err('이 예약은 이미 환불을 처리하는 중이에요. 끝난 뒤에 다시 봐 주세요.', 'CANCEL_IN_PROGRESS');
 
 const RETRY_AFTER_MS = 10 * 60 * 1000;
-const RETRY_UNTIL_MS = 24 * 60 * 60 * 1000; // 스윕과 같은 한도. 이 뒤로는 첫 요청이 살아 있을 수 없다
+const RETRY_UNTIL_MS = 24 * 60 * 60 * 1000; // 마지막으로 보낸 지 이만큼 지나면 그 요청이 살아 있을 수 없다
 const SENT_ONCE = 'PayPal에서 따로 환불하지 마세요. 늦게 나간 환불과 겹칠 수 있어요. 10분 뒤에 PayPal 거래 내역을 봐 주세요. 환불이 있으면 그대로 두고 손님께만 직접 알려 주세요. 없으면 이 화면에서 똑같이(같은 금액으로) 다시 눌러 주세요. 같은 요청으로 보내서 두 번 나가지 않고, 되면 손님 메일도 나가요.';
 /** 결과를 모르는 수동 환불에 대한 답. 영어 오류 대신 다음에 할 일을 말한다. */
 const manualRefundUnknown = (what, answer = '') => _err(`"${what}"을 보냈는데 결과를 확인하지 못했어요. ${SENT_ONCE}${answer && ` (PayPal 답: ${answer})`}`, 'REFUND_RESULT_UNKNOWN');
@@ -205,7 +205,7 @@ const manualRefundUnknown = (what, answer = '') => _err(`"${what}"을 보냈는�
 /**
  * 수동 입금 예약의 환불을 PayPal 에 보내기 직전에 잡는다 (2026-12-25). 한 예약에 요청 하나만 보낸다.
  *   답이 끊긴 뒤 금액을 바꾸거나 두 사람이 함께 누르면 두 번 나갈 수 있어서다.
- *   돈이 안 나간 것이 분명한 답을 받았을 때만 푼다. 모르면 10분 뒤부터 하루까지, 처음과 똑같은 요청(같은 키·같은 본문)만 다시 보낼 수 있다 — PayPal 이 한 번으로 친다.
+ *   돈이 안 나간 것이 분명한 답을 받았을 때만 푼다. 모르면 마지막으로 보낸 지 10분 뒤부터 하루까지, 처음과 똑같은 요청(같은 키·같은 본문)만 다시 보낼 수 있다 — PayPal 이 한 번으로 친다.
  *
  * 🔴 이중환불 방어 키 (2026-07-15). bookingRef(pending_bookings 문서 id) + 금액.
  *   금액을 포함하는 이유: 운영자가 AdminPayments 의 window.prompt 로 **임의 금액**을
@@ -216,7 +216,7 @@ const manualRefundUnknown = (what, answer = '') => _err(`"${what}"을 보냈는�
  *   ⚠️ 영구 중복 방어는 이 키가 아니라 위 status!=='CONFIRMED' 가드와 manualRefundSent 선점이 담당한다.
  *      (PayPal 은 PayPal-Request-Id 보존 기간을 공식화하지 않는다.)
  * @param {{key: string, refundUSD: string|null, currency?: string, note: string}} call 보낼 요청
- * @returns {Promise<{refused?: string, message?: string, call?: object, again?: boolean}>} refused 없음 = call 을 보낸다 · again = 다시 보내는 것
+ * @returns {Promise<{refused?: string, message?: string, call?: object, again?: boolean, before?: number}>} refused 없음 = call 을 보낸다 · again = 다시 보내는 것 · before = 그 앞에 보낸 때
  */
 async function claimManualRefund({ adminDb, pendingRef, bookingDocRef, what, call }) {
   return adminDb.runTransaction(async (tx) => {
@@ -231,25 +231,27 @@ async function claimManualRefund({ adminDb, pendingRef, bookingDocRef, what, cal
     if (pending.manualRefundSent) {
       const sent = `이미 "${pending.manualRefundSent}"을 보냈고 결과를 아직 몰라요.`;
       if (bookingSnap.exists && booking.lastRefundId) return { refused: 'REFUND_ALREADY_SENT', message: `${sent} PayPal에서 환불 소식이 온 예약이라 다시 보내지 않아요. PayPal 거래 내역을 봐 주세요.` };
-      if (now - pending.manualRefundLastMs >= RETRY_AFTER_MS && now - pending.manualRefundFirstMs >= RETRY_UNTIL_MS) return { refused: 'REFUND_ALREADY_SENT', message: `${sent} 하루가 지나 여기서는 다시 보내지 않아요. PayPal 거래 내역에 환불이 없으면 PayPal에서 직접 환불하고 손님께 알려 주세요.` };
-      if (pending.manualRefundCall.key !== call.key || now - pending.manualRefundLastMs < RETRY_AFTER_MS) return { refused: 'REFUND_ALREADY_SENT', message: `${sent} ${SENT_ONCE}` };
+      const sinceLast = now - (pending.manualRefundLastMs || 0);
+      if (!pending.manualRefundCall || sinceLast >= RETRY_UNTIL_MS) return { refused: 'REFUND_ALREADY_SENT', message: `${sent} 마지막으로 보낸 지 하루가 지나 여기서는 다시 보내지 않아요. PayPal 거래 내역에 환불이 없으면 PayPal에서 직접 환불하고 손님께 알려 주세요.` };
+      if (pending.manualRefundCall.key !== call.key || sinceLast < RETRY_AFTER_MS) return { refused: 'REFUND_ALREADY_SENT', message: `${sent} ${SENT_ONCE}` };
       tx.update(pendingRef, { manualRefundLastMs: now });
-      return { call: pending.manualRefundCall, again: true };
+      return { call: pending.manualRefundCall, again: true, before: pending.manualRefundLastMs };
     }
     const saved = { key: call.key, refundUSD: call.refundUSD || null, currency: call.currency || null, note: call.note };
-    tx.update(pendingRef, { manualRefundSent: what, manualRefundCall: saved, manualRefundFirstMs: now, manualRefundLastMs: now });
+    tx.update(pendingRef, { manualRefundSent: what, manualRefundCall: saved, manualRefundLastMs: now });
     if (bookingSnap.exists) tx.update(bookingDocRef, { manualRefundSent: what }); // 손님 취소(cancelBooking)가 같은 결제를 또 환불하지 않게
     return { call: saved };
   });
 }
 
-/** 돈이 안 나간 것이 분명할 때만 푼다. */
+/** 돈이 안 나간 것이 분명할 때만 푼다. 그 사이 손님이 취소를 눌렀으면 그 기록(cancelAskedMs)은 두고 운영자에게 할 말을 돌려준다. */
 async function freeManualRefund({ adminDb, pendingRef, bookingDocRef }) {
-  await adminDb.runTransaction(async (tx) => {
+  return adminDb.runTransaction(async (tx) => {
     const bookingSnap = await tx.get(bookingDocRef);
     tx.update(pendingRef, { manualRefundSent: FieldValue.delete() });
-    if (bookingSnap.exists) tx.update(bookingDocRef, { manualRefundSent: FieldValue.delete(), cancelAskedAt: FieldValue.delete() });
-  }).catch((e) => console.error('[admin-booking-action] manual refund mark not cleared:', e.message));
+    if (bookingSnap.exists) tx.update(bookingDocRef, { manualRefundSent: FieldValue.delete() });
+    return (bookingSnap.data() || {}).cancelAskedMs ? ' 그 사이 손님이 취소를 눌러 둔 예약이에요. 전액을 환불할지 정해서 다시 눌러 주세요.' : '';
+  }).catch((e) => { console.error('[admin-booking-action] manual refund mark not cleared:', e.message); return ''; });
 }
 
 /**
@@ -956,11 +958,12 @@ export default async function handler(req, res) {
         if (!result.ok) {
           console.error('[admin-booking-action] PayPal refund failed:', result.code, result.error);
           const refused = result.outcomeUnknown === false && !claim.again; // 다시 보낸 것이 거절돼도 첫 요청의 결과는 모른다
-          if (refused) await freeManualRefund({ adminDb, pendingRef, bookingDocRef: adminDb.collection('bookings').doc(bookingId) }); // 돈이 안 나갔다
+          if (result.outcomeUnknown === false && claim.again) await pendingRef.update({ manualRefundLastMs: claim.before }).catch(() => {}); // 거절된 요청은 늦게 나갈 수 없다 → 하루를 다시 세지 않는다
+          const asked = refused ? await freeManualRefund({ adminDb, pendingRef, bookingDocRef: adminDb.collection('bookings').doc(bookingId) }) : ''; // 돈이 안 나갔다
           // PayPal 실패 시 Firestore 도 업데이트 하지 않음 — 운영자가 정확한
           // 사유 보고 수동 처리하도록 status code 그대로 반환.
           res.writeHead(result.status, JSON_HEADERS);
-          return res.end(JSON.stringify(refused ? _err(result.error, result.code) : manualRefundUnknown(what, result.outcomeUnknown === false ? result.error : '')));
+          return res.end(JSON.stringify(refused ? _err(result.error + asked, result.code) : manualRefundUnknown(what, result.outcomeUnknown === false ? result.error : '')));
         }
         paypalRefund = result.refund;
         refundFinal = result.final === true;
@@ -1094,10 +1097,11 @@ export default async function handler(req, res) {
         if (!result.ok) {
           console.error('[admin-booking-action] dispatch-cancel refund failed:', result.code, result.error);
           const refused = result.outcomeUnknown === false && !claim.again; // 다시 보낸 것이 거절돼도 첫 요청의 결과는 모른다
-          if (refused) await freeManualRefund({ adminDb, pendingRef, bookingDocRef: adminDb.collection('bookings').doc(bookingId) }); // 돈이 안 나갔다
+          if (result.outcomeUnknown === false && claim.again) await pendingRef.update({ manualRefundLastMs: claim.before }).catch(() => {}); // 거절된 요청은 늦게 나갈 수 없다 → 하루를 다시 세지 않는다
+          const asked = refused ? await freeManualRefund({ adminDb, pendingRef, bookingDocRef: adminDb.collection('bookings').doc(bookingId) }) : ''; // 돈이 안 나갔다
           // 환불이 안 됐는데 CANCELED 로 적으면 "취소됐는데 돈은 안 온" 상태가 된다 → 상태 미변경.
           res.writeHead(result.status, JSON_HEADERS);
-          return res.end(JSON.stringify(refused ? _err(result.error, result.code) : manualRefundUnknown(what, result.outcomeUnknown === false ? result.error : '')));
+          return res.end(JSON.stringify(refused ? _err(result.error + asked, result.code) : manualRefundUnknown(what, result.outcomeUnknown === false ? result.error : '')));
         }
         paypalRefund = result.refund;
         refundFinal = result.final === true;
