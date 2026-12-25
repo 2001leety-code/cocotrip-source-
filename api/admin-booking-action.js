@@ -45,7 +45,8 @@ import { sendEmail, maskEmailForLog } from './_send-email.js';
 import { isNotificationSuppressed } from './_shared/preview-notification-policy.js';
 import { confirmBookingAsPaid } from './_shared/booking-confirm.js';
 import { refundPaypalCapture } from './_shared/paypal-refund.js';
-import { openRefundRequest, paidMinor, refundCallArgs } from './_shared/refund-request.js';
+import { claimWritten, openRefundRequest, paidMinor, refundCallArgs } from './_shared/refund-request.js';
+import { refundMailTo } from './_shared/refund-mail-to.js';
 import { releaseSlotForCanceledOrder } from './_shared/slot-capacity.js';
 import { buildAdminJsonCors } from './_shared/cors.js';
 import { resolveIsSandbox } from './_shared/paypal.js';
@@ -298,6 +299,9 @@ async function handleRefundBooking({ res, JSON_HEADERS, adminDb, adminUid, admin
     if (!f || f.status !== 'CONFIRMED') return false;
     tx.update(ref, { status: 'CANCELING', cancelClaimedAt: FieldValue.serverTimestamp(), canceledReason: reasonText, ...refundRecord });
     return true;
+  }).catch(async (claimErr) => {
+    if (await claimWritten(ref, refundRecord) === true) return true; // 적혔는데 답만 끊겼다 → 이어서 한다
+    throw claimErr;
   });
   if (!claimed) return send(409, _err('Cancellation already in progress or completed', 'CANCEL_IN_PROGRESS'));
 
@@ -411,9 +415,10 @@ async function handleRefundBooking({ res, JSON_HEADERS, adminDb, adminUid, admin
   keepAlive((async () => {
     const noticed = await notice.then((sent) => !(sent && sent.ok === false), () => false);
     if (refundFinal) await ref.update({ 'refundRequest.mailStarted': true }); // 보낸 뒤 기록하기 전에 죽어도 스윕이 또 보내지 않는다
-    const mailed = refundFinal && await sendCustomerNotification('refunded', {
+    const to = refundFinal ? await refundMailTo(booking).catch(() => null) : null; // null = 회원 조회가 막혔다 → 스윕이 다시 보낸다
+    const mailed = refundFinal && to !== null && await sendCustomerNotification('refunded', {
       ...booking,
-      customerEmail: booking.userEmail || booking.payerEmail,
+      customerEmail: to,
       refundedKRW,
       refundReason: reasonText,
       language: lang,

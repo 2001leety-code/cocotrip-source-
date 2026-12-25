@@ -10,13 +10,13 @@
  *   - 요청 뒤 하루가 지났거나 운영자에게 알린 뒤에는 보내지 않고 보기만 한다(운영자가 손으로 환불했을 수 있다).
  *   - 상태는 CANCELING·REFUND_UNKNOWN 일 때만 바꾼다(CAS). 웹훅이 먼저 적었으면 그 기록을 둔다.
  */
-import { getAuth } from 'firebase-admin/auth';
 import { FieldValue } from 'firebase-admin/firestore';
 import { initAdminDb } from '../_shared/firebase-admin.js';
 import { verifyCronRequest } from '../_shared/cron-auth.js';
 import { getPaypalAccessToken, resolveIsSandbox } from '../_shared/paypal.js';
 import { refundPaypalCapture } from '../_shared/paypal-refund.js';
 import { paidMinor, refundCallArgs } from '../_shared/refund-request.js';
+import { refundMailTo } from '../_shared/refund-mail-to.js';
 import { toMinorUnits } from '../_shared/paypal-capture-verify.js';
 import { buildFullRefundProof, mergeFullRefundProof, provenFullRefundID } from '../_shared/payment-fulfillment-recovery.js';
 import { releaseSlotForCanceledOrder } from '../_shared/slot-capacity.js';
@@ -213,14 +213,22 @@ function fullProof({ booking, request, refund, amountMinor }) {
 async function settleUnknown({ db, ref, id, booking, request, nowMs }) {
   const age = nowMs - Number(request.requestedAtMs || 0);
   // 번호를 아는 환불은 번호로 본다. 결제 답만으로는 처리 중인 환불이 안 보인다.
-  const look = OPEN.includes(booking.status) && !request.refundID ? await lookUpRefund({ orderID: booking.orderID || id, booking, request }) : await lookUpRecorded({ booking, request, id });
+  let look = OPEN.includes(booking.status) && !request.refundID ? await lookUpRefund({ orderID: booking.orderID || id, booking, request }) : await lookUpRecorded({ booking, request, id });
   let refund = look.state === 'refunded' ? look.refund : null;
   let reason = look.reason || look.state;
   let refused = false;
-  let resent = false;
   if (look.state === 'none' && age < RESEND_WINDOW_MS && !request.alertedAtMs && request.noResend !== true && OPEN.includes(booking.status)) {
     const result = await refundPaypalCapture(refundCallArgs(request));
-    if (result.ok) { refund = result.refund; resent = true; }
+    if (result.ok) {
+      // 다시 보낸 답의 금액을 그대로 믿지 않는다 — 그 번호의 환불과 실제 결제 금액을 PayPal 에서 다시 본다(적힌 환불을 볼 때와 같은 한 길).
+      const refundID = (result.refund || {}).id || '';
+      look = refundID
+        ? await lookUpRecorded({ booking: { ...booking, lastRefundId: '', refundID: '' }, request: { ...request, refundID }, id })
+        : { state: 'unknown', reason: 'receipt-without-id' };
+      refund = look.state === 'refunded' ? look.refund : null;
+      reason = look.reason || look.state;
+      if (refundID && look.state === 'unknown') await ref.update({ 'refundRequest.refundID': refundID }); // 다음엔 이 번호만 본다. 또 보내지 않는다.
+    }
     else {
       reason = result.code;
       // 거절 = PayPal 이 환불 자체를 안 된다고 한 답(422, 또는 상태 FAILED). 401·429 처럼 잠깐 막힌 것은 거절이 아니다.
@@ -234,19 +242,15 @@ async function settleUnknown({ db, ref, id, booking, request, nowMs }) {
     if (!isWritten(latest)) return 'changed-meanwhile';
     return afterRefund({ db, ref, id, booking: latest, nowMs });
   };
-  if (refund) {
-    // 다시 보낸 답도 요청한 금액이어야 한다. 금액이 안 적힌 답은 적지 않고 다음에 PayPal 에서 다시 본다.
-    if (resent && (!refund.id || !refund.amount)) reason = 'receipt-without-amount';
-    else if (!sameAmount({ refund, booking, request })) look.state = 'odd';
-    else return writeRefund(refund);
-  }
+  if (refund) return writeRefund(refund);
   if (look.state === 'failed') { // 번호를 알던 환불이 실패했다 = 돈이 안 갔다
-    if (!await park({ db, ref, refundID: look.refund.id, patch: { status: 'REFUND_FAILED', refundStatus: 'FAILED', refundFailedSource: SWEEP_FAILED } })) return 'changed-meanwhile';
+    if (!await park({ db, ref, request, refundID: look.refund.id, patch: { status: 'REFUND_FAILED', refundStatus: 'FAILED', refundFailedSource: SWEEP_FAILED } })) return 'changed-meanwhile';
     return tellFailed({ db, ref, id, booking, request, tech: [look.refund.id, look.refund.status] });
   }
   if (look.state === 'odd') {
     // 먼저 "다시 보내지 않음"을 적는다 — 알림이 못 가 다음에 다시 볼 때 PayPal 답이 달라져도 환불을 더 보내지 않게.
-    await park({ db, ref, patch: { status: 'REFUND_UNKNOWN', refundUnknownCode: 'REFUND_AMOUNT_MISMATCH', 'refundRequest.noResend': true } });
+    const parked = await park({ db, ref, request, patch: { status: 'REFUND_UNKNOWN', refundUnknownCode: 'REFUND_AMOUNT_MISMATCH', 'refundRequest.noResend': true } });
+    if (!parked && OPEN.includes(booking.status)) return 'changed-meanwhile';
     if (!await alert({ key: 'refund-outcome-unknown-odd', name: 'refundAmountOdd', id, booking, request, facts: notToldYet(request), tech: [reason] })) return 'alert-not-sent';
     await ref.update({ refundOpen: false });
     return 'odd';
@@ -256,16 +260,18 @@ async function settleUnknown({ db, ref, id, booking, request, nowMs }) {
     if (again && again.state === 'refunded') return writeRefund(again.refund); // 거절한 까닭이 "이미 환불됨"이었다
     if (again && again.state === 'none') {
       // PayPal 이 여러 번 거절했고 환불이 없는 것도 봤다 → 돈이 안 갔다. 웹훅의 환불 실패와 같은 상태로 둔다.
-      if (!await park({ db, ref, patch: { status: 'REFUND_FAILED', refundStatus: 'FAILED', refundFailedSource: SWEEP_FAILED } })) return 'changed-meanwhile';
+      if (!await park({ db, ref, request, patch: { status: 'REFUND_FAILED', refundStatus: 'FAILED', refundFailedSource: SWEEP_FAILED } })) return 'changed-meanwhile';
       return tellFailed({ db, ref, id, booking, request, tech: [reason] });
     }
+    // 알리기 전에 "다시 보내지 않음"을 적는다 — 알림을 본 운영자가 손으로 환불하는 사이 우리가 또 보내지 않게.
+    if (OPEN.includes(booking.status)
+      && !await park({ db, ref, request, patch: { status: 'REFUND_UNKNOWN', refundUnknownCode: String(reason).slice(0, 80), 'refundRequest.noResend': true } })) return 'changed-meanwhile';
     const told = await alert({
       key: 'refund-outcome-unknown', name: request.source !== 'guest' ? 'refundUnknownByAdmin' : 'refundUnknown', id, booking, request,
       facts: [['사이트가 한 일', '20분 동안 PayPal에 다시 물어봤어요']], tech: [reason],
     });
     if (!told) return 'alert-not-sent';
-    if (!OPEN.includes(booking.status)) await ref.update({ 'refundRequest.alertedAtMs': nowMs });
-    else await park({ db, ref, patch: { status: 'REFUND_UNKNOWN', refundUnknownCode: String(reason).slice(0, 80), 'refundRequest.alertedAtMs': nowMs } });
+    await ref.update({ 'refundRequest.alertedAtMs': nowMs });
     return 'alerted';
   }
   if (request.alertedAtMs) await ref.update({ 'refundRequest.nextLookMs': nowMs + SLOW_LOOK_MS });
@@ -285,13 +291,15 @@ async function tellFailed({ db, ref, id, booking, request, tech }) {
 
 /**
  * 아직 CANCELING·REFUND_UNKNOWN 일 때만 적는다. false = 그사이 웹훅 등이 먼저 적었다.
+ *   그사이 PayPal 이 우리가 못 본 환불 번호를 알려 왔을 때도 false — 그 번호의 결과를 먼저 봐야 한다.
  *   refundID = 웹훅이 PARTIALLY_REFUNDED 로 먼저 적어 둔 바로 그 환불이 실패했을 때는 그것도 고친다.
  */
-async function park({ db, ref, patch, refundID = '' }) {
+async function park({ db, ref, request, patch, refundID = '' }) {
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const latest = snap.exists ? snap.data() || {} : {};
     if (!OPEN.includes(latest.status) && !(refundID && latest.status === 'PARTIALLY_REFUNDED' && latest.lastRefundId === refundID)) return false;
+    if (((latest.refundRequest || {}).refundID || '') !== (request.refundID || '')) return false;
     tx.update(ref, { ...patch, updatedAt: FieldValue.serverTimestamp() });
     return true;
   });
@@ -423,10 +431,8 @@ async function sendCanceledNotice({ id, booking, request, pending }) {
 
 /** 다시 보내도 되는 때(보내기 전에 실패)만 false. 갔는지 모르면 true — 손님께 두 번 보내지 않는다. */
 async function sendRefundMail({ ref, id, booking, request }) {
-  let to = booking.userEmail;
-  if (!to && booking.uid) { // 회원 예약인데 메일이 안 적혔다 — 대신 결제한 사람이 아니라 그 회원에게 보낸다(취소 화면과 같게)
-    try { to = (await getAuth().getUser(booking.uid)).email; } catch (error) { console.error('[cron:refund-settle-sweep] member lookup failed:', id, error.code || error.name); return false; }
-  } else if (!to) to = booking.payerEmail;
+  let to;
+  try { to = await refundMailTo(booking); } catch (error) { console.error('[cron:refund-settle-sweep] member lookup failed:', id, error.code || error.name); return false; }
   if (!to || request.mailStarted === true) return true; // 지난번에 보내다 끊겼다 = 갔는지 모른다
   await ref.update({ 'refundRequest.mailStarted': true });
   try {
@@ -476,8 +482,25 @@ async function alertStuck(doc) {
   const booking = (await doc.ref.get()).data() || {};
   const request = booking.refundRequest || {};
   if (booking.refundOpen !== true || request.alertedAtMs || Date.now() - Number(request.requestedAtMs || 0) < ALERT_AFTER_MS) return;
+  if (OPEN.includes(booking.status)) await doc.ref.update({ 'refundRequest.noResend': true }); // 알린 뒤에는 다시 보내지 않는다
   const name = booking.status === 'REFUND_FAILED' ? 'refundFailed' : !OPEN.includes(booking.status) ? 'refundAlertMissed' : request.source !== 'guest' ? 'refundUnknownByAdmin' : 'refundUnknown';
   if (await alert({ key: 'refund-outcome-unknown', name, id: doc.id, booking, request, tech: ['SETTLE_ERROR'] })) await doc.ref.update({ 'refundRequest.alertedAtMs': Date.now() });
+}
+
+/**
+ * 이 스윕이 생기기 전 방식으로 잠긴 예약(refundRequest 없음) — 무엇을 요청했는지 적힌 것이 없어 스스로 끝낼 수 없다.
+ *   손님도 관리자도 취소를 못 하는 채로 묻히지 않게 한 번 알린다. 돈도 상태도 건드리지 않는다.
+ */
+async function tellOldLocks(db, nowMs) {
+  const snap = await db.collection('bookings').where('status', 'in', OPEN).get();
+  for (const doc of snap.docs) {
+    const booking = doc.data() || {};
+    if (booking.refundRequest || booking.refundLockToldAtMs || (booking.paypalEnvironment === 'sandbox') !== resolveIsSandbox()) continue;
+    const since = booking.cancelClaimedAt || booking.refundUnknownAt;
+    if (since && typeof since.toMillis === 'function' && nowMs - since.toMillis() < ALERT_AFTER_MS) continue;
+    const request = { captureID: booking.captureID, refundUSD: null };
+    if (await alert({ key: 'refund-outcome-unknown-lock', name: 'refundUnknown', id: doc.id, booking, request, tech: [booking.status] })) await doc.ref.update({ refundLockToldAtMs: nowMs });
+  }
 }
 
 export default async function handler(req, res) {
@@ -508,6 +531,7 @@ export default async function handler(req, res) {
       }
       outcomes[outcome] = (outcomes[outcome] || 0) + 1;
     }
+    await tellOldLocks(db, startedAt).catch((error) => console.error('[cron:refund-settle-sweep] old lock check failed:', error && error.message));
     if (due.length) console.log('[cron:refund-settle-sweep]', JSON.stringify({ open: snap.size, ...outcomes }));
     return res.status(200).json({ ok: true, open: snap.size, outcomes });
   } catch (error) {
