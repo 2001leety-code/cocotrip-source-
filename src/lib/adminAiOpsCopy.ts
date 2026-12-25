@@ -28,6 +28,9 @@ export interface AdminAiOpsCopy {
   dispatchNotRequired: string;
   dispatchRejected: string;
   dispatchUnknown: string;
+  dispatchWaiting: string;
+  dispatchNoAnswer: string;
+  dispatchMismatch: string;
   inquiries: string;
   language: string;
   setupTitle: string;
@@ -140,6 +143,9 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     dispatchNotRequired: '배차 불필요',
     dispatchRejected: '재배차 필요',
     dispatchUnknown: '배차 미확인',
+    dispatchWaiting: '기사 답 기다리는 중',
+    dispatchNoAnswer: '기사 답 없음',
+    dispatchMismatch: '수락한 기사와 다름',
     inquiries: '문의',
     language: '화면 언어',
     setupTitle: '알림과 앱 설정',
@@ -249,6 +255,9 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     dispatchNotRequired: 'No vehicle assignment needed',
     dispatchRejected: 'Reassignment needed',
     dispatchUnknown: 'Assignment not verified',
+    dispatchWaiting: 'Waiting for the driver',
+    dispatchNoAnswer: 'No answer from the driver',
+    dispatchMismatch: 'Not the driver who accepted',
     inquiries: 'Inquiries',
     language: 'Screen language',
     setupTitle: 'Notifications and app settings',
@@ -358,6 +367,9 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     dispatchNotRequired: '配車不要',
     dispatchRejected: '再配車が必要',
     dispatchUnknown: '配車未確認',
+    dispatchWaiting: 'ドライバーの返事待ち',
+    dispatchNoAnswer: 'ドライバーから返事なし',
+    dispatchMismatch: '承諾したドライバーと違う',
     inquiries: 'お問い合わせ',
     language: '表示言語',
     setupTitle: '通知とアプリの設定',
@@ -467,6 +479,9 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     dispatchNotRequired: '无需派车',
     dispatchRejected: '需要重新派车',
     dispatchUnknown: '派车状态未确认',
+    dispatchWaiting: '等待司机回复',
+    dispatchNoAnswer: '司机未回复',
+    dispatchMismatch: '与已接单的司机不同',
     inquiries: '咨询',
     language: '界面语言',
     setupTitle: '通知与应用设置',
