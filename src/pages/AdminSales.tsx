@@ -1,5 +1,5 @@
 // /admin/sales — 매출 대시보드. KPI + 일별 추이 + 상품별 분포 + 최근 예약 리스트.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { useLanguage } from '@/hooks/useLanguage';
 import { usePageMeta } from '@/hooks/usePageMeta';
@@ -233,14 +233,18 @@ export default function AdminSales() {
     return (await res.json()) as SalesResponse;
   }, [user, days]);
 
+  // 가장 나중에 물은 것의 답만 쓴다. 30일을 다시 읽는 중에 7일로 바꾸면 늦게 온 30일 숫자가 7일 아래에 뜬다.
+  const asked = useRef(0);
+
   /** ↻ 갱신 버튼 — 이벤트 핸들러라 상태를 바로 바꿔도 연쇄 렌더가 아니다. */
   const reload = useMemo(() => () => {
+    const mine = ++asked.current;
     setLoading(true);
     setError(null);
     return fetchSales()
-      .then(setData)
-      .catch((err) => setError(adminErrorText(err)))
-      .finally(() => setLoading(false));
+      .then((json) => { if (mine === asked.current) setData(json); })
+      .catch((err) => { if (mine === asked.current) setError(adminErrorText(err)); })
+      .finally(() => { if (mine === asked.current) setLoading(false); });
   }, [fetchSales]);
 
   // user·days 가 바뀌면 자동 조회.
@@ -248,12 +252,12 @@ export default function AdminSales() {
   //   연쇄 렌더가 난다(react-hooks/set-state-in-effect). 그래서 `reload()` 를 그대로
   //   부르지 않고, 상태를 건드리지 않는 `fetchSales()` 의 결과 콜백에서만 반영한다.
   useEffect(() => {
-    let cancelled = false;
+    const mine = ++asked.current;
     fetchSales()
-      .then((json) => { if (!cancelled) { setData(json); setError(null); } })
-      .catch((err) => { if (!cancelled) setError(adminErrorText(err)); })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
+      .then((json) => { if (mine === asked.current) { setData(json); setError(null); } })
+      .catch((err) => { if (mine === asked.current) setError(adminErrorText(err)); })
+      .finally(() => { if (mine === asked.current) setLoading(false); });
+    return () => { if (mine === asked.current) asked.current += 1; };
   }, [fetchSales]);
 
   return (
@@ -333,11 +337,6 @@ export default function AdminSales() {
               <ProductDistribution byProduct={data.byProduct} rate={data.exchangeRate} />
             </div>
 
-            {/* 제휴 노출→클릭 성과 (PostHog 실데이터) */}
-            <div className="mb-5">
-              <AffiliatePerformance days={days} />
-            </div>
-
             {/* 최근 예약 */}
             <RecentBookingsTable recent={data.recent} />
 
@@ -348,6 +347,11 @@ export default function AdminSales() {
             </p>
           </>
         ) : null}
+
+        {/* 제휴 노출→클릭 성과 (PostHog 실데이터). 매출과 따로 받는다: 매출을 다 읽은 뒤에야 묻기 시작하면 두 시간이 더해진다. */}
+        <div className="mt-6">
+          <AffiliatePerformance days={days} />
+        </div>
       </div>
     </div>
   );

@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion';
 import { useSearchParams } from 'react-router-dom';
 import DispatchTimeline from '@/components/admin/DispatchTimeline';
 import TelegramLogs from '@/components/admin/TelegramLogs';
@@ -50,18 +49,13 @@ export default function AdminOpsHub() {
         </div>
 
         {/* Tab Content */}
-        <motion.div
-          key={activeTab}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.2 }}
-        >
+        <div key={activeTab}>
           {activeTab === 'dispatch' && <DispatchTimeline />}
           {activeTab === 'telegram' && <TelegramLogs />}
           {activeTab === 'profit' && <ProfitSettlement />}
           {activeTab === 'funnel' && <ConversionFunnel />}
           {activeTab === 'review' && <ReviewManagement />}
-        </motion.div>
+        </div>
       </div>
     </div>
   );
