@@ -11,7 +11,7 @@ import { discordSafeText } from './discord-safe-text.js';
 import { dispatchArea } from './dispatch-area.js';
 import { customerServiceLabel } from './customer-labels.js';
 import { bookingPickupTime } from './pickup-time.js';
-import { openOwnerRef, sealOwnerRef } from './owner-alert-ref.js';
+import { openOwnerRef, openOwnerText, sealOwnerRef, sealOwnerText } from './owner-alert-ref.js';
 import { ADMIN_SCREENS, PAYMENT_ALERT_TITLES, usdText, krwText } from './payment-alert-text.js';
 
 export const OWNER_VIEW_TIMEOUT_MS = 2500;
@@ -110,23 +110,28 @@ const OPENS = /^(\/admin\/[a-z-]+)\?((?:focus|inbox|chat)=[\w.%-]{1,200})$/;
 /** 장부에 남길 꼴: 어느 예약·문의인지는 잠가서 ref 에 둔다. */
 export function sealOwnerView(view, secret) {
   const safe = safeOwnerView(view);
-  const target = safe && OPENS.exec(safe.path);
-  if (!target) return safe;
+  if (!safe) return null;
+  const detail = str(view.detail) ? { detail: view.detail } : {}; // 이미 잠근 글이다(sealOwnerNote)
+  const target = OPENS.exec(safe.path);
+  if (!target) return { ...safe, ...detail };
   const ref = sealOwnerRef(target[2], secret);
-  return { ...safe, path: target[1], ...(ref ? { ref } : {}) };
+  return { ...safe, path: target[1], ...(ref ? { ref } : {}), ...detail };
 }
 /** 관리자가 목록을 열 때만 쓴다. */
 export function openOwnerView(view, secret) {
   const safe = safeOwnerView(view);
-  const target = safe && view.ref ? openOwnerRef(view.ref, secret) : '';
-  return target ? safeOwnerView({ ...safe, path: `${safe.path}?${target}` }) || safe : safe;
+  if (!safe) return null;
+  const target = view.ref ? openOwnerRef(view.ref, secret) : '';
+  const detail = openOwnerText(view.detail, secret);
+  return { ...(target ? safeOwnerView({ ...safe, path: `${safe.path}?${target}` }) || safe : safe), ...(detail ? { detail } : {}) };
 }
-/** 급한 일 쪽지에서도 예약번호는 잠근다. */
+/** 급한 일 쪽지에서도 예약번호와 전체 글은 잠근다. */
 export function sealOwnerNote(note, secret) {
   if (!note) return null;
-  const { ref, ...rest } = note;
+  const { ref, detail, ...rest } = note;
   const sealed = ref ? sealOwnerRef(ref, secret) : '';
-  const kept = { ...rest, ...(sealed ? { ref: sealed } : {}) };
+  const whole = detail ? sealOwnerText(detail, secret) : '';
+  const kept = { ...rest, ...(sealed ? { ref: sealed } : {}), ...(whole ? { detail: whole } : {}) };
   return Object.keys(kept).length ? kept : null;
 }
 const cut = (value, max) => (value.length > max ? `${value.slice(0, max - 1)}…` : value);
@@ -218,8 +223,16 @@ export function ownerAlertNote(html) {
       screen: link && Object.values(ADMIN_SCREENS).includes(link[1]) ? link[1] : '',
     };
     const kept = Object.fromEntries(Object.entries(note).filter(([, v]) => v).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 160) : v]));
+    if (note.what) kept.detail = wholeText(out, html);
     return Object.keys(kept).length ? kept : null;
   } catch { return null; }
+}
+
+/** 결제 알림은 할 일이 여럿이고 "이 알림을 클로드에게 보내 주세요"가 있다 → 앱 목록에서 펼쳐 볼 전체 글. 손님 정보가 빠진 줄과 맨 끝 "우리용" 줄(오류 코드·결제 번호)만. */
+function wholeText(out, html) {
+  const tech = /<i>(우리용: [^<]{1,1500})<\/i>\s*(?:\n|$)/.exec(html);
+  const code = tech ? tech[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(new RegExp(EMAIL, 'g'), '[가림]').replace(/(?<![\w-])\+?\d[\d\s().-]{7,}\d(?!\w)/g, '[가림]') : '';
+  return [...out, code].filter(Boolean).join('\n').replace(/\*\*/g, '').slice(0, 3000);
 }
 
 /** booking = 예약번호로 찾은 우리 예약(못 찾으면 null). */
@@ -280,7 +293,8 @@ async function build(services, source, id, data, now, secret) {
     const opened = note ? openOwnerRef(note.ref, secret) : '';
     const ref = /^[\w-]{1,80}$/.test(opened) ? opened : '';
     const booking = ref ? await readOne(services, 'bookings', ref) || await readOne(services, 'pending_bookings', ref) : null;
-    return alertView(data.kind, note && { ...note, ref }, booking, now);
+    const view = alertView(data.kind, note && { ...note, ref }, booking, now);
+    return view && note && str(note.detail) ? { ...view, detail: note.detail } : view;
   }
   if (source === 'chat_sessions') return chatView(id, await lastGuestText(services, id));
   const row = await readOne(services, source, id);
