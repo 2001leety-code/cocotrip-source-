@@ -174,7 +174,11 @@ describe('one answer for every price and booking question', () => {
     for (const raw of ['', 'CHECK | status=handoff | lang=en | money=yes | entries=none']) expect(reply(raw, 'Where do I collect the duty I paid while shopping in Seoul?').undelivered).toContain(SHOP_TAX.en);
     // A charge at a shop is not a charge of ours.
     for (const block of [WRONG_CHARGE, WRONG_PAYMENT]) for (const lang of LANGS) expect(block[lang]).toMatch({ en: /CocoTrip/, ko: /코코트립에/, ja: /当社（CocoTrip）への/, zh: /我们（CocoTrip）/ }[lang]);
-    expect(reply(line('answer', 'en', 'PAY-6'), 'Is VAT included?').reply).not.toContain(SHOP_TAX.en);
+    // The model answered another part of the message, or its line cannot be read: the tax is not lost.
+    for (const raw of ['', ...['CAR-1', 'PAY-6', 'none'].map((id) => line('answer', 'en', id))]) for (const text of ['차는 몇 인승인가요? 명동에서 산 물건의 부가세는 인천공항 어디서 받나요?', 'Can I claim the duty on things I bought in Seoul at Incheon Airport?', 'Can I get back the tax on things I bought in Seoul at Incheon Airport?']) {
+      const lang = reply(raw, text).language as 'en';
+      for (const sent of [reply(raw, text).reply, reply(raw, text).undelivered]) expect(sent, raw + text).toContain(SHOP_TAX[lang]);
+    }
     // Every case that CXL-1 leaves to a person, a strike too. And nobody is sent to a booking that they may not have.
     for (const block of [OWN_CANCEL, WHILE_WAITING, byId.get('CXL-1')]) for (const lang of LANGS) expect(block?.[lang]).toMatch({ en: /weather, a cancelled flight, a strike, a disaster, an emergency such as illness/, ko: /날씨, 항공편 취소, 파업, 재해, 질병 같은 긴급한 사정/, ja: /ストライキ、災害、病気などの緊急の事情/, zh: /罢工、灾害、生病等紧急情况/ }[lang]);
     for (const block of [OWN_CANCEL, WHILE_WAITING]) for (const lang of LANGS) expect(block[lang]).toMatch({ en: /If you have a booking, you can see it/, ko: /예약이 있으시면/, ja: /ご予約がある場合/, zh: /如果您已有预订/ }[lang]);

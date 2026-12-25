@@ -89,7 +89,7 @@ export const CHAT_REST = {
 // A shop's tax refund is not a booking refund. The phrase is taken out before the words above are looked for, so "I want a refund" beside it still counts.
 const TAX_REFUND = /(?:tax|vat)(?: money)? back\b|(?:tax|vat|duty)(?:[- ]?free)?[- ]*(?:cash )?refunds?|refund(?:s|ed)? (?:of |for |on |from )?(?:the |my |any )?(?:shopping |sales )?(?:tax|vat)\b|(?:택스|텍스) ?(?:리펀드|리펀|환급|환불)|(?:세금|부가(?:가치)?세|면세) ?(?:은|는|을|를|도)? ?(?:환급|환불|돌려 ?(?=받))|タックス ?リファンド|(?:税金|消費税|付加価値税|免税)(?:の|は|を)?(?:還付|返金|払い戻)|退税|退稅/gi;
 const TAX_ENTRY = 'INFO-12';
-const TAX_WORDS = /\btax(?!i)|\bvat\b|\bgst\b|\btva\b|\biva\b|duty[- ]free|세금|부가(?:가치)?세|면세|택스|텍스 ?리|タックス|税|稅/i;
+const TAX_WORDS = /\btax(?!i)|\bvat\b|\bgst\b|\btva\b|\biva\b|\bdut(?:y|ies)\b|세금|부가(?:가치)?세|면세|택스|텍스 ?리|タックス|税|稅/i;
 // Only words that can mean nothing but a booking: then the whole rule goes out. "Refund" and "change" can be the shop's when a tax refund stands beside them ("to a card").
 const REFUND_WORDS = /환불|refund|返金|払い戻|退款|退钱|退錢/i;
 const CANCEL_WORDS = /취소|cancel|キャンセル|取り消|取消|退订|退訂/i;
@@ -158,8 +158,8 @@ export const WHILE_WAITING = {
   ja: `お待ちの間にツアーや車のご予約のキャンセルをお考えの場合：${DEADLINE.ja}`,
   zh: `等待期间如果您考虑取消行程或用车预订：${DEADLINE.zh}`,
 };
-/** Where the shop's tax is paid back: one of the cases of GIVE_BACK, and beside the two lines about our money whenever nothing in the manual answers a message about money,
- * first when it names a tax. "Duty" and the like need no list then. */
+/** Where the shop's tax is paid back: one of the cases of GIVE_BACK, and beside the two lines about our money: first whenever a message names a tax and the
+ * tax answer was not picked, whatever else was answered, and last when nothing in the manual answers a message about money. */
 export const SHOP_TAX = {
   ko: '- 한국 가게에서 산 물건의 세금: 저희가 처리하지 않습니다. 공항이나 시내의 환급 창구, 또는 영수증에 적힌 환급 회사에 확인해 주세요.',
   en: '- The tax on things you bought in Korean shops: we do not handle it. Please ask a refund counter at the airport or in the city, or the refund company named on your receipt.',
@@ -407,7 +407,7 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
     || (givenMoney && !tax) || (tax && (asksBack(text) || asksRefundOrChange(text) || GAVE_MONEY.test(text.replace(TAX_REFUND, ' '))));
   const whole = !(changes || back || tax || kept.length || quote);
   if (whole) blocks.push(HANDOFF_REPLY);
-  if (givenMoney && !tax && !changes && !back) blocks.push(...(whole && TAX_WORDS.test(text) ? [SHOP_TAX, WRONG_CHARGE, OWN_CANCEL] : [WRONG_CHARGE, OWN_CANCEL, ...(whole ? [SHOP_TAX] : [])]));
+  if (givenMoney && !tax && !changes && !back) blocks.push(...(TAX_WORDS.test(text) ? [SHOP_TAX, WRONG_CHARGE, OWN_CANCEL] : [WRONG_CHARGE, OWN_CANCEL, ...(whole ? [SHOP_TAX] : [])]));
   if (!whole && partial && !quote && !changes && !back) blocks.push(CHAT_REST);
   const staff = whole || changes || back || tax || partial || danger || givenMoney || kept.some(id => NEEDS_STAFF.has(id));
   const shown = [...(tax && !changes ? [TAX_ENTRY] : []), ...kept];
