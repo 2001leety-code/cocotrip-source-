@@ -223,7 +223,8 @@ export async function sendBookingPaymentAlert(booking) {
 
 ⏰ ${kst}`;
 
-  return notify('booking', msg);
+  // appRow = 운영 앱이 새 예약으로 알리는 예약 문서(booking-processor.js). 앱이 알리면 이 영수증은 텔레그램으로 가지 않는다.
+  return notify('booking', msg, { app: booking.appRow });
 }
 
 /**

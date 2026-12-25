@@ -566,7 +566,9 @@ export default async function handler(req, res) {
       `잔액 ${fmt(txResult.newBalance)}원${overdraftLine}\n` +
       `예약자: ${email}${noteLine}`;
     try {
-      await notify('booking', msg);
+      // 운영 앱도 새 MOOD 예약을 알린다. 외상과 손님 메모는 앱 알림에 안 나오므로 그때는 텔레그램도 보낸다.
+      const app = overdraftLine || noteLine || stopLines ? null : { source: 'mood_bookings', id: bookingRef.id, data: { status: 'confirmed' } };
+      await notify('booking', msg, { app });
     } catch (notifyErr) {
       // 알림 실패는 비치명적 — 로그만.
       console.warn('[mood-book] notify failed:', notifyErr?.message);

@@ -42,7 +42,7 @@ const TELEGRAM_API = 'https://api.telegram.org';
 
 import { isPreviewSuppressed, operatorSuppressedReceipt } from './preview-notification-policy.js';
 import { discordSafeText } from './discord-safe-text.js';
-import { ownerAlertKindForNotify, withOwnerAlert } from './owner-alerts.js';
+import { HELD_RECEIPT, heldForApp, ownerAlertKindForNotify, withOwnerAlert } from './owner-alerts.js';
 
 /** 텔레그램이 답이 없을 때 끊는 시간 — 기다리는 결제·환불 응답이 알림 하나 때문에 함수 한도까지 붙잡히지 않게. 끊긴 글은 갔는지 모른다(unknown). */
 export const TELEGRAM_TIMEOUT_MS = 10_000;
@@ -144,13 +144,15 @@ export function operatorAlertPrimary(envSource = process.env) {
  *   telegram: 디스코드 사본을 병렬로 시작(텔레그램 지연 0), 끝날 때 완료 보장(서버리스 drop 방지). 텔레그램 결과를 그대로 돌려준다.
  *   discord : 텔레그램을 부르지 않고 디스코드 결과를 돌려준다. 안 갔거나 모르면 텔레그램 설정이 살아 있는 동안 대신 보낸다.
  *             둘 다 실패했는데 디스코드가 unknown 이었으면 끝까지 unknown 이다 — 텔레그램이 거절했다고 "안 갔다"가 되면 같은 알림이 또 간다.
- * @param {{ discordText: string|null, telegramReady: boolean, telegram: () => Promise<any> }} args
+ * hold = 운영 앱이 같은 일을 알리면 텔레그램 대신 맡겨 두는 문(owner-alerts.js heldForApp). 텔레그램이 주 길일 때만 본다. 디스코드 사본은 그대로 간다.
+ * @param {{ discordText: string|null, telegramReady: boolean, telegram: () => Promise<any>, hold?: () => Promise<boolean> }} args
  */
-export async function deliverOperatorAlert({ discordText, telegramReady, telegram }) {
+export async function deliverOperatorAlert({ discordText, telegramReady, telegram, hold }) {
   if (isPreviewSuppressed('telegram')) return operatorSuppressedReceipt('telegram');
   if (operatorAlertPrimary() !== 'discord') {
     const mirror = discordText ? sendDiscord(discordText) : Promise.resolve();
     try {
+      if (hold && await hold()) return { ...HELD_RECEIPT };
       return await telegram();
     } finally {
       await mirror.catch(() => {});
@@ -170,9 +172,10 @@ export async function sendPlainOperatorAlert(text, { ownerAlert = null } = {}) {
   const chatId = process.env.TELEGRAM_CHAT_ID;
   const telegramReady = Boolean(token && chatId);
   const once = ['text', text]; // 같은 글 = 같은 일 (해시로만 쓴다)
-  const result = await withOwnerAlert(ownerAlert, () => deliverOperatorAlert({
+  const result = await withOwnerAlert(ownerAlert, (app) => deliverOperatorAlert({
     discordText: text,
     telegramReady,
+    hold: () => heldForApp(app, { via: 'main', text }),
     telegram: async () => {
       if (!telegramReady) return { ok: false, delivery: 'skipped' };
       const res = await fetch(`${TELEGRAM_API}/bot${token}/sendMessage`, {
@@ -246,7 +249,8 @@ function resolveToken(channel) {
  * @param {string} text — HTML parse_mode (기본)
  * @param {object} [options]
  * @param {string|false|null} [options.ownerAlert] 운영 앱에도 알릴 종류(owner-alerts.js). 안 적으면 admin 채널만 결제 문제로 알린다.
- * @returns {Promise<{ ok: boolean, channel: string, delivery: 'sent'|'skipped'|'rejected'|'unknown', fallback?: boolean, error?: string }>}
+ * @param {object|Promise<object|null>|null} [options.app] 운영 앱이 이 일을 알리는 줄 { source, id, data }(owner-alerts.js heldForApp). 앱이 알리면 텔레그램은 가지 않고 held:true 로 돌아온다(delivery 는 sent).
+ * @returns {Promise<{ ok: boolean, channel: string, delivery: 'sent'|'skipped'|'rejected'|'unknown', held?: boolean, fallback?: boolean, error?: string }>}
  *   `delivery` (2026-10-23, 필드 추가만 — ok/channel/error 는 그대로): 재발송 판단용.
  *     sent     = Telegram 이 받았다(ok:true)
  *     skipped  = 토큰/chat_id 미설정 — 아무것도 보내지 않았다
@@ -260,10 +264,13 @@ export async function notify(channel, text, options = {}) {
 }
 
 async function deliverNotify(channel, text, options, telegram) {
-  const result = await withOwnerAlert(ownerAlertKindForNotify(channel, options), () => deliverOperatorAlert({
+  // 배차 봇(dispatch)·시험 채팅방·단추가 달린 글은 맡기지 않는다.
+  const holdable = channel !== 'dispatch' && !options.chatId && !options.replyMarkup;
+  const result = await withOwnerAlert(ownerAlertKindForNotify(channel, options), (recorded) => deliverOperatorAlert({
     discordText: discordMirrorText(channel, text),
     telegramReady: Boolean(resolveToken(channel) && (options.chatId || process.env.TELEGRAM_CHAT_ID)),
     telegram,
+    hold: holdable ? () => heldForApp(options.app || recorded, { via: channel, text }) : undefined,
   }), { once: ['text', text], text }); // PayPal 이 같은 일을 다시 알려 와도 앱에는 하루 한 번
   return { channel, ...result };
 }
@@ -353,16 +360,29 @@ export async function notifyLong(channel, text, options = {}) {
   const MAX = 4096;
   if (text.length <= MAX) return notify(channel, text, options);
 
-  return deliverNotify(channel, text, options, async () => {
-    // 2026-10-23: 첫 조각의 결과(delivery 포함)를 돌려준다 — 재발송 판단은 첫 조각 기준.
-    let first = null;
-    for (let i = 0; i < text.length; i += MAX) {
-      const partResult = await sendTelegram(channel, text.slice(i, i + MAX), options);
-      if (!first) first = partResult;
-      if (i + MAX < text.length) await sleep(300);
-    }
-    return first;
-  });
+  return deliverNotify(channel, text, options, () => sendChunks(channel, text, options));
+}
+
+async function sendChunks(channel, text, options) {
+  const MAX = 4096;
+  // 2026-10-23: 첫 조각의 결과(delivery 포함)를 돌려준다 — 재발송 판단은 첫 조각 기준.
+  let first = null;
+  for (let i = 0; i < text.length; i += MAX) {
+    const partResult = await sendTelegram(channel, text.slice(i, i + MAX), options);
+    if (!first) first = partResult;
+    if (i + MAX < text.length) await sleep(300);
+  }
+  return first;
+}
+
+/**
+ * 앱에 맡겨 뒀던 글을 텔레그램으로 보낸다(owner-telegram-fallback 전용). 앱에 다시 기록하지도, 디스코드에 또 보내지도 않는다.
+ * @returns {Promise<{ ok: boolean, delivery: string }>} 첫 조각의 결과
+ */
+export async function sendHeldTelegram(via, text) {
+  if (isPreviewSuppressed('telegram')) return operatorSuppressedReceipt('telegram', via);
+  const charterChat = via === 'charter' ? process.env.TELEGRAM_INQUIRY_CHAT_ID || process.env.INQUIRY_CHAT_ID : '';
+  return sendChunks(via === 'charter' ? 'inquiry' : via, text, charterChat ? { chatId: charterChat } : {});
 }
 
 /**

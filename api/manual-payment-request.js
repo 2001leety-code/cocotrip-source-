@@ -356,7 +356,9 @@ export default async function handler(req, res) {
         '✅ <i>admin UI 에서 [입금 확인] 클릭하세요</i>',
       ].filter(Boolean).join('\n');
 
-      await notify('booking', text);
+      // 운영 앱도 "입금 확인 필요"로 알린다. 덧붙인 경고(⚠️)가 있으면 앱에는 안 나오므로 텔레그램도 보낸다.
+      const app = text.includes('⚠️') ? null : { source: 'pending_bookings', id: bookingRef, data: { status: 'AWAITING_VERIFICATION', bookingRef } };
+      await notify('booking', text, { app });
     } catch (notifyErr) {
       // 알림 실패해도 booking 저장은 성공 — silent log
       console.warn('[manual-payment-request] telegram notify failed:', notifyErr.message);
