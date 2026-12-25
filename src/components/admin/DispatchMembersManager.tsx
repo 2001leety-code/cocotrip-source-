@@ -67,6 +67,7 @@ export function DispatchMembersManager({ onClose }: { onClose: () => void }) {
                 <button type="button" disabled={busy} onClick={() => { if (removing !== one.id) { setRemoving(one.id); return; } setRemoving(''); void send({ action: 'remove', id: one.id }); }}
                   aria-label={`${one.name} ${removing === one.id ? '정말 지우기' : '지우기'}`}
                   className={`min-h-[44px] shrink-0 px-2 text-sm font-bold disabled:opacity-50 ${removing === one.id ? 'text-rose-200 underline' : 'text-slate-200'}`}>{removing === one.id ? '정말 지우기' : '지우기'}</button>
+                {removing === one.id && !one.company && data.partnerOn && <p className="w-full text-sm leading-6 text-amber-200">지우면 배차 바로가기에 들어오지 못합니다. 다른 회사 사장님이 번호를 직접 적어 카톡 링크로 보내는 것까지 막지는 못합니다.</p>}
                 {!one.company && owners.length > 0 && (
                   <fieldset disabled={busy} className="w-full"><legend className="sr-only">{one.name} 기사님이 배차를 받을 사장님</legend>
                     {owners.map((owner) => (

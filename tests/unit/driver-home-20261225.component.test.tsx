@@ -125,6 +125,14 @@ describe('들어온 뒤', () => {
     expect(screen.getByText('가짜관광')).toBeTruthy();
   });
 
+  it('보낸 사장님이 취소한 배차는 취소됐다고 따로 보인다', async () => {
+    home([{ ...OFFER, state: 'cancelled', msLeft: 0 }]);
+    render(<DriverHome />);
+    expect(await screen.findByText('취소된 배차')).toBeTruthy();
+    expect(screen.getByText('취소됐어요').className).toBe('no');
+    expect(screen.queryByText('내 일정')).toBeNull();
+  });
+
   it('알림을 켜고, 시험 알림을 보내고, 로그아웃할 때 그 폰의 알림을 먼저 끈다', async () => {
     home();
     render(<DriverHome />);

@@ -58,12 +58,17 @@ describe('미리 알림', () => {
 
 describe('지도에 넘길 주소', () => {
   it.each([
-    ['서울 중구 퇴계로 77, 101동 703호 (공동현관 #1234)', '서울 중구 퇴계로 77'], ['서울 중구 봉래동2가 122-11 가짜빌딩', '서울 중구 봉래동2가 122-11'],
-    ['서울 강남구 테헤란로12길 34-5 가짜빌딩 3층', '서울 강남구 테헤란로12길 34-5'], ['가짜아파트 101동 703호 비번 1234*', '가짜아파트'], ['가짜빌라 공동현관 1234', '가짜빌라'],
-    ['가짜아파트 101동 703', '가짜아파트'], ['가짜아파트 101-703', '가짜아파트'], ['가짜아파트 가동 101', '가짜아파트'], ['가짜오피스텔 A동 1502호', '가짜오피스텔'], ['가짜오피스텔 1502', '가짜오피스텔'], ['경기 양평군 양서면 가짜리 12-3 101호', '경기 양평군 양서면 가짜리 12-3'], ['부산 해운대구 우동 123', '부산 해운대구 우동 123'],
-    ['가짜빌라 302호, 서울 중구 퇴계로 77', '서울 중구 퇴계로 77'], ['공동현관 1234* 서울 중구 퇴계로 77', '서울 중구 퇴계로 77'], ['302호 가짜빌라', '가짜빌라'], ['703호', ''], ['Room 302, Fake Hotel, 30 Eulji-ro', 'Fake Hotel, 30 Eulji-ro'], ['Fake Residence B-302', 'Fake Residence'], ['가짜 게스트하우스 B1', '가짜 게스트하우스'], ['김포공항 국내선 2번 게이트', '김포공항 국내선 2번 게이트'], ['명동역 6번 출구', '명동역 6번 출구'],
-    ['Fake Hotel Room 1203', 'Fake Hotel'], ['Fake Residence #1203', 'Fake Residence'], ['인천공항 제2터미널 3층 도착장', '인천공항 제2터미널 도착장'], ['서울역 1번 출구 앞', '서울역 1번 출구 앞'],
-    ['Lotte Fake Hotel, 30 Eulji-ro, Jung-gu, Seoul 04533', 'Lotte Fake Hotel, 30 Eulji-ro, Jung-gu, Seoul 04533'], ['', ''],
+    ['101동 703 가짜아파트', ''], ['가짜아파트 101동 703 비번 1234', '가짜아파트'], ['가짜빌라 302호 도어락 123456', '가짜빌라'],
+    ['가짜아파트101동 703', ''], ['3·15대로 210', '3·15대로 210'], ['가짜아파트 오른쪽으로 703', '가짜아파트 오른쪽으로'],
+    ['서울 강남구 가동 101', '서울 강남구'], ['가짜호텔 B302', '가짜호텔'], ['가짜빌라 302호, 서울 중구 퇴계로 77', '서울 중구 퇴계로 77'],
+    ['공동현관 1234* 서울 중구 퇴계로 77', '서울 중구 퇴계로 77'], ['서울 중구 퇴계로 77, 101동 703호 (공동현관 #1234)', '서울 중구 퇴계로 77'], ['서울 강남구 테헤란로12길 34-5 가짜빌딩 3층', '서울 강남구 테헤란로12길 34-5'],
+    ['서울 중구 봉래동2가 122-11 가짜빌딩', '서울 중구 봉래동2가 122-11'], ['경기 양평군 양서면 가짜리 12-3 101호', '경기 양평군 양서면 가짜리 12-3'], ['부산 해운대구 우동 123', '부산 해운대구 우동 123'],
+    ['제주 서귀포시 가짜로 95번길 12', '제주 서귀포시 가짜로 95번길 12'], ['가짜아파트 101-703', '가짜아파트'], ['가짜아파트 가동 101', '가짜아파트'],
+    ['가짜오피스텔 A동 1502호', '가짜오피스텔'], ['가짜오피스텔 1502', '가짜오피스텔'], ['302호 가짜빌라', ''],
+    ['703호', ''], ['가짜로 1203호', '가짜로'], ['Room 302, Fake Hotel', ''],
+    ['Fake Hotel Room 1203', 'Fake Hotel'], ['Fake Hotel, 30 Eulji-ro, Seoul 04533', 'Fake Hotel'], ['인천공항 제2터미널 3층 도착장', '인천공항 제2터미널'],
+    ['서울역 1번 출구 앞', '서울역 1번 출구 앞'], ['종로3가역 5번 출구', '종로3가역 5번 출구'], ['강릉 가짜호텔 정문', '강릉 가짜호텔 정문'],
+    ['', ''],
   ])('%s', (address, query) => { expect(mapQuery(address)).toBe(query); });
 });
 
@@ -168,7 +173,7 @@ describe('사장님 배차', () => {
     const owner = { id: 'd'.repeat(64), company: '가짜관광' };
     const db = fakeDb({ ...ON, [`dispatch_members/${owner.id}`]: { company: '가짜관광', name: '나사장' }, [`dispatch_members/${MEMBER}`]: { name: '김가짜', from: [owner.id], uid: 'u', ...SIGNED_IN } });
     const made = await sendPartnerDispatch({ db, owner, key: 'k'.repeat(43), origin: 'https://x.test', nowMs: NOW, driver: { memberId: MEMBER },
-      form: { to: '강릉 안목', from: '서울역', pickup: '서울역 앞', dropoff: '가짜호텔', date: '2027-01-15', time: '09:00', pax: 4, payKrw: 77_000, payWhen: 'day', carrier: 'taxi', confirmed: 'taxi' } });
+      form: { to: '강릉 가짜호텔 1203호', from: '서울역', pickup: '서울역 앞', dropoff: '가짜호텔', date: '2027-01-15', time: '09:00', pax: 4, payKrw: 77_000, payWhen: 'day', carrier: 'taxi', confirmed: 'taxi' } });
     const pass = await makeOfferPass({ db, offerId: made.id, memberId: MEMBER, partner: true, nowMs: NOW });
     const later = await makeOfferPass({ db, offerId: made.id, memberId: MEMBER, partner: true, nowMs: DAY });
     const ask = (action: string, nowMs: number, extra: any = {}) => handlePartnerOffer({ db, action, token: nowMs < DAY ? pass : later, device: DEVICE, session: PHONE, nowMs, ...extra });
@@ -176,6 +181,7 @@ describe('사장님 배차', () => {
     const remind = vi.fn(async () => {});
     for (let now = NOW + 5 * MIN; now < DAY; now += 5 * MIN) await sweepPartnerReminders({ db, remind, nowMs: now });
     expect(remind.mock.calls.map((args: any) => [args[0], args[1].title, args[1].partner])).toEqual([[MEMBER, '내일 운행이 있어요', true], [MEMBER, '2시간 안에 운행이에요', true]]);
+    expect(remind.mock.calls.map((args: any) => args[1].body.split('\n')[1])).toEqual(['서울역에서 강릉까지', '서울역에서 강릉까지']); // 호텔 이름과 호수는 나가지 않는다
     const step = await ask('step', DAY, { step: 'go' });
     expect([step.changed, step.result.day.steps]).toEqual(['go', { go: DAY }]);
     expect((await listPartnerDispatches({ db, ownerId: owner.id, nowMs: DAY }))[0].steps).toEqual({ go: DAY });

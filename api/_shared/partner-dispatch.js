@@ -6,6 +6,8 @@
  *   - 손님 이름과 연락처는 받지 않는다. 칸이 없고, 적는 글에 번호나 메일이 있으면 거절한다.
  *   - 지역 칸에 적은 글은 그대로 쓰지 않는다. 그 글에서 알아본 시, 군, 동네 이름(표의 글자)만 적고 보낸다(areaOf).
  *   - 초대한 기사님(memberId)께는 링크를 만들지 않는다. 구글로 로그인한 배차 바로가기에서만 답한다. 그 밖의 기사님은 이름과 번호를 적어 링크로 보낸다.
+ *   - 초대는 알림과 바로가기를 쓰는 자격이다. 초대하지 않은 기사님께 링크로 보내는 것은 사장님이 정한다. 다만 초대된(초대가 지워진) 기사님과 같은 이름은
+ *     링크로 받지 않는다(USE_MEMBER, REMOVED_DRIVER): 바로가기로 답할 분이 모르는 사이에 링크로 바뀌지 않게. 서버는 번호로 사람을 알아볼 수 없다.
  *   - 기사님 한 분께 링크 하나. 문서 이름은 열쇠의 해시다. 기사님 번호는 열쇠와 섞은 해시로만 둔다(driver-offer.js 와 같다).
  *   - 수락 전에는 지역까지만, 정확한 주소는 수락한 기사님께만. 주소는 운행 7일 뒤, 기록은 30일 뒤 지운다.
  *   - 한 운행에 두 분이 확정되지 않게: 앞 배차가 살아 있으면 다시 올릴 수 없고, 통신이 끊겨 다시 누른 같은 요청은 새 배차를 만들지 않는다(key).
@@ -74,7 +76,7 @@ const startMs = ({ date, time }) => Date.parse(`${date}T${time}:00+09:00`);
 const endMs = (one) => tourDateEndKstMs(one.date);
 
 /** 답을 기다리거나 확정된 배차. 이런 배차가 있는 운행은 또 올리지 않는다. */
-const liveUntil = (one) => Math.max(endMs(one), startMs(one) + 6 * 60 * MINUTE); // 밤늦은 운행은 자정이 지나도 아직 하는 중이다
+const liveUntil = (one) => Math.max(endMs(one), startMs(one) + 12 * 60 * MINUTE); // 밤늦은 운행은 자정이 지나도 아직 하는 중이다
 const isLive = (one, nowMs) => (one.status === 'accepted' ? liveUntil(one) >= nowMs : one.status === 'sent' && one.expiresAtMs > nowMs);
 const rideKey = (one) => JSON.stringify([one.date, one.time, one.pickup, one.dropoff].map((text) => text.replace(/[\s,.]/g, '').toLowerCase()));
 
@@ -98,12 +100,15 @@ export async function sendPartnerDispatch({ db, owner, form, driver, key, againO
   const { trip, code } = readForm(form, nowMs);
   if (code) return { ok: false, code };
   const memberId = String((driver && driver.memberId) || '');
-  const member = memberId ? (await driversOf(db, owner.id)).find((one) => one.id === memberId) : null;
+  const invited = await driversOf(db, owner.id);
+  const member = memberId ? invited.find((one) => one.id === memberId) : null;
   if (memberId && !member) return { ok: false, code: 'MEMBER_CHANGED' };
   const name = member ? member.name : clean(driver && driver.name, 40);
   const mobile = member ? '' : mobileOf(driver && driver.phone);
   if (!name || name.length > 40 || /\d{3,}|@/.test(name.normalize('NFKC'))) return { ok: false, code: 'INVALID_DRIVER' };
   if (!member && !mobile) return { ok: false, code: 'DRIVER_PHONE_REQUIRED' };
+  const sameName = (one) => one.replace(/\s/g, '') === name.replace(/\s/g, '');
+  if (!member && invited.some((one) => sameName(one.name))) return { ok: false, code: 'USE_MEMBER' };
   const all = db.collection(PARTNER_DISPATCHES);
   const ownerRef = db.collection(DISPATCH_MEMBERS).doc(owner.id);
   const token = createHash('sha256').update(`${owner.id}:${key}`).digest('base64url');
@@ -127,13 +132,13 @@ export async function sendPartnerDispatch({ db, owner, form, driver, key, againO
     const live = mine.filter((item) => isLive(item, nowMs));
     if (live.filter((item) => item.status === 'sent').length >= MAX_OPEN) return { ok: false, code: 'TOO_MANY' };
     const last = mine.find((item) => item.id === againOf);
-    // 이어 올린 배차들은 날짜를 바꿔도 한 운행이고, 그 가운데 하나라도 살아 있으면 더 올리지 않는다. 끝난 운행을 본으로 올리면 새 운행이다
+    // 이어 올린 배차들은 날짜를 바꿔도 한 운행이고, 그 가운데 하나라도 살아 있으면 더 올리지 않는다. 그 날짜가 모두 지났을 때만 본으로 쓴 새 운행이다
     const chain = last ? last.ride || last.id : '';
     if (live.some((item) => item.id === againOf || (chain && (item.ride || item.id) === chain))) return { ok: false, code: 'STILL_LIVE' };
-    const ride = last && liveUntil(last) >= nowMs ? chain : id;
+    const ride = chain && mine.some((item) => (item.ride || item.id) === chain && liveUntil(item) >= nowMs) ? chain : id;
     if (live.some((item) => rideKey(item) === rideKey(one))) return { ok: false, code: 'SAME_RIDE' };
-    // 고른 기사님의 초대가 지워졌는데 이름을 그대로 두고 링크로 바꿔 올리지 못하게
-    if (last && last.memberId && !memberId && last.driverName === name && !(await tx.get(db.collection(DISPATCH_MEMBERS).doc(last.memberId))).exists) return { ok: false, code: 'MEMBER_CHANGED' };
+    // 바로가기로 보냈던 분인데 지금은 명단에 없다(초대를 지웠거나 이 사장님과 끊었다)
+    if (!member && mine.some((item) => item.memberId && sameName(item.driverName))) return { ok: false, code: 'REMOVED_DRIVER' };
     if (last && last.status === 'sent') tx.update(last.ref, { status: 'expired', nextAtMs: keepUntil(last).address }); // 정리 작업보다 먼저 닫는다
     tx.update(ownerRef, { postedAtMs: nowMs });
     tx.set(all.doc(id), { ...one, ride });
@@ -266,8 +271,9 @@ export async function handlePartnerOffer({ db, action, token, device, seen, phon
 export async function memberPartnerOffers({ db, memberId, nowMs = Date.now() }) {
   const snap = await db.collection(PARTNER_DISPATCHES).where('memberId', '==', memberId).get();
   return snap.docs.map((doc) => ({ id: doc.id, one: doc.data() }))
-    .filter(({ one }) => (one.status === 'sent' && one.expiresAtMs > nowMs) || (one.status === 'accepted' && endMs(one) >= nowMs))
-    .map(({ id, one }) => ({ id, state: one.status === 'sent' ? 'open' : 'accepted', msLeft: one.status === 'sent' ? one.expiresAtMs - nowMs : 0, summary: areaSummary(one), sender: one.company }));
+    // 이 목록이 배차를 여는 유일한 길이다. 자정을 넘긴 운행도 끝날 때까지, 취소된 배차도 그 운행이 지날 때까지 보인다
+    .filter(({ one }) => isLive(one, nowMs) || (one.status === 'cancelled' && liveUntil(one) >= nowMs))
+    .map(({ id, one }) => ({ id, state: one.status === 'sent' ? 'open' : one.status, msLeft: one.status === 'sent' ? one.expiresAtMs - nowMs : 0, summary: areaSummary(one), sender: one.company }));
 }
 
 /**

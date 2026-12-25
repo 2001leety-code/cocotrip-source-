@@ -20,7 +20,7 @@ import { PartnerBoard } from '@/pages/driver/PartnerBoard';
 import '@/styles/driver-home.css';
 
 interface Summary { date: string; lastDay: string; time: string; afterShow: boolean; pax: number; from: string; to: string }
-interface Offer { id: string; state: 'open' | 'accepted'; msLeft: number; summary: Summary; sender?: string }
+interface Offer { id: string; state: 'open' | 'accepted' | 'cancelled'; msLeft: number; summary: Summary; sender?: string }
 type Gate = 'loading' | 'failed' | 'off' | 'login' | 'stranger' | { name: string; offers: Offer[]; company?: string };
 interface InstallPrompt extends Event { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
 
@@ -227,7 +227,7 @@ function Home({ name, offers, company, onReload }: { name: string; offers: Offer
           <SmallSign to={summary.to || '가는 곳 확인'} from={summary.from} />
           <span className="dh-when">
             <b>{summary.date ? day(summary.date) : '날짜 확인'}{summary.lastDay && ` ~ ${day(summary.lastDay)}`}<br />{timeOf(summary)}</b>{sender && <small>{sender}</small>}
-            <em className={state}>{state === 'open' ? `${minutesLeft(msLeft)} 안에 답하기` : '수락했어요'}</em>
+            <em className={state === 'cancelled' ? 'no' : state}>{state === 'open' ? `${minutesLeft(msLeft)} 안에 답하기` : state === 'cancelled' ? '취소됐어요' : '수락했어요'}</em>
           </span>
         </button>
         {same.map((ride) => <p key={ride.id} className="dh-same">같은 날 운행이 있어요: {timeOf(ride.summary)}, {ride.summary.to}</p>)}
@@ -242,6 +242,7 @@ function Home({ name, offers, company, onReload }: { name: string; offers: Offer
       {!waiting && !company && <p className="dh-note">{alarm === 'on' ? '새 배차가 오면 알림이 울려요.' : '알림을 켜 두면 새 배차가 올 때 폰이 울려요.'}</p>}
       {say && <p className="dh-err" role="status">{say}</p>}
       {waiting > 0 && <ul className="dh-list">{offers.filter((one) => one.state === 'open').map(row)}</ul>}
+      {offers.some((one) => one.state === 'cancelled') && <><h2>취소된 배차</h2><ul className="dh-list">{offers.filter((one) => one.state === 'cancelled').map(row)}</ul></>}
       {rides.length > 0 && (
         <>
           <h2>내 일정</h2>
