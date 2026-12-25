@@ -1381,14 +1381,14 @@ const MODERATION_COPY: Record<Language, {
   title: string; subtitle: string; pending: string; openReports: string; queue: string; reportsTitle: string;
   post: string; images: string; approve: string; hide: string; resolve: string;
   empty: string; loadFailed: string; retry: string; done: string; reasonLabels: Record<string, string>;
-  autoHidden: string; autoHiddenDetail: string; restore: string; reply: string;
+  autoHidden: string; autoHiddenDetail: string; restore: string; reply: string; more: string; deleted: string;
 }> = {
   en: {
     title: 'Community moderation', subtitle: 'Review held posts and reports, then approve or hide.',
     pending: 'Pending review', openReports: 'Open reports', queue: 'Held for review', reportsTitle: 'Reports',
     post: 'Post', images: 'photos', approve: 'Approve', hide: 'Hide', resolve: 'Mark resolved',
     empty: 'Nothing needs review right now.', loadFailed: 'Could not load the moderation queue.', retry: 'Try again', done: 'Done',
-    autoHidden: 'Hidden after a report', autoHiddenDetail: 'Not deleted. Restore a post and it stays up even if reported again.', restore: 'Restore', reply: 'Comment',
+    autoHidden: 'Hidden after a report', autoHiddenDetail: 'Not deleted. Restore a post and it stays up even if reported again.', restore: 'Restore', reply: 'Comment', more: 'Show more', deleted: 'The author has deleted this, so it was not restored.',
     reasonLabels: { spam: 'Spam / advertising', harassment: 'Harassment', unsafe: 'Unsafe content', scam: 'Scam / fraud' },
   },
   ko: {
@@ -1396,7 +1396,7 @@ const MODERATION_COPY: Record<Language, {
     pending: '검토 대기', openReports: '열린 신고', queue: '검토 대기 글', reportsTitle: '신고',
     post: '게시글', images: '사진', approve: '승인', hide: '숨김', resolve: '처리 완료',
     empty: '지금 검토할 항목이 없어요.', loadFailed: '검토 목록을 불러오지 못했어요.', retry: '다시 시도', done: '완료',
-    autoHidden: '신고로 숨긴 글', autoHiddenDetail: '지우지 않았어요. 되돌리면 다시 신고돼도 그대로 보여요.', restore: '되돌리기', reply: '댓글',
+    autoHidden: '신고로 숨긴 글', autoHiddenDetail: '지우지 않았어요. 되돌리면 다시 신고돼도 그대로 보여요.', restore: '되돌리기', reply: '댓글', more: '더 보기', deleted: '작성자가 지운 글이라 되돌리지 않았어요.',
     reasonLabels: { spam: '도배·광고', harassment: '괴롭힘', unsafe: '위험한 내용', scam: '사기·허위' },
   },
   ja: {
@@ -1404,7 +1404,7 @@ const MODERATION_COPY: Record<Language, {
     pending: '確認待ち', openReports: '未対応の報告', queue: '確認待ち投稿', reportsTitle: '報告',
     post: '投稿', images: '写真', approve: '承認', hide: '非表示', resolve: '対応済み',
     empty: '現在確認が必要な項目はありません。', loadFailed: 'リストを読み込めませんでした。', retry: '再試行', done: '完了',
-    autoHidden: '報告で非表示にした投稿', autoHiddenDetail: '削除はしていません。元に戻すと、再び報告されても表示されたままになります。', restore: '元に戻す', reply: 'コメント',
+    autoHidden: '報告で非表示にした投稿', autoHiddenDetail: '削除はしていません。元に戻すと、再び報告されても表示されたままになります。', restore: '元に戻す', reply: 'コメント', more: 'もっと見る', deleted: '投稿者が削除したため、元に戻しませんでした。',
     reasonLabels: { spam: 'スパム・広告', harassment: '嫌がらせ', unsafe: '危険な内容', scam: '詐欺・虚偽' },
   },
   zh: {
@@ -1412,7 +1412,7 @@ const MODERATION_COPY: Record<Language, {
     pending: '待审核', openReports: '未处理举报', queue: '待审帖子', reportsTitle: '举报',
     post: '帖子', images: '照片', approve: '通过', hide: '隐藏', resolve: '标记已处理',
     empty: '目前没有需要审核的内容。', loadFailed: '无法加载审核列表。', retry: '重试', done: '完成',
-    autoHidden: '因举报而隐藏的帖子', autoHiddenDetail: '并未删除。恢复后即使再次被举报也会继续显示。', restore: '恢复', reply: '评论',
+    autoHidden: '因举报而隐藏的帖子', autoHiddenDetail: '并未删除。恢复后即使再次被举报也会继续显示。', restore: '恢复', reply: '评论', more: '查看更多', deleted: '作者已删除，因此没有恢复。',
     reasonLabels: { spam: '垃圾·广告', harassment: '骚扰', unsafe: '危险内容', scam: '诈骗·虚假' },
   },
 };
@@ -1436,6 +1436,8 @@ export function CommunityModerationPage() {
   const [queue, setQueue] = useState<ModQueueItem[]>([]);
   const [reports, setReports] = useState<ModReport[]>([]);
   const [autoHidden, setAutoHidden] = useState<ModAutoHidden[]>([]);
+  const [hiddenNext, setHiddenNext] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
   const [stats, setStats] = useState<{ pendingReview: number; openReports: number }>({ pendingReview: 0, openReports: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -1453,6 +1455,7 @@ export function CommunityModerationPage() {
       setQueue(data.data.queue || []);
       setReports(data.data.reports || []);
       setAutoHidden(data.data.autoHidden || []);
+      setHiddenNext(data.data.autoHiddenNext || null);
       setStats(data.data.stats || { pendingReview: 0, openReports: 0 });
     } catch {
       setError(true);
@@ -1468,6 +1471,7 @@ export function CommunityModerationPage() {
 
   const act = async (body: Record<string, unknown>, key: string) => {
     setBusyId(key);
+    setNotice('');
     try {
       const res = await authFetch('/api/community-admin', {
         method: 'POST',
@@ -1475,9 +1479,24 @@ export function CommunityModerationPage() {
         body: JSON.stringify(body),
       });
       const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      if (data.code === 'DELETED_BY_AUTHOR') setNotice(copy.deleted);
+      else if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
       await load();
     } catch { /* keep item — 재시도 가능 */ } finally {
+      setBusyId(null);
+    }
+  };
+
+  const moreHidden = async () => {
+    if (!hiddenNext) return;
+    setBusyId('more-hidden');
+    try {
+      const res = await authFetch(`/api/community-admin?hiddenAfter=${encodeURIComponent(hiddenNext)}`);
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      setAutoHidden((before) => [...before, ...data.data.autoHidden]);
+      setHiddenNext(data.data.autoHiddenNext);
+    } catch { /* 단추가 남아 있어 다시 누를 수 있다 */ } finally {
       setBusyId(null);
     }
   };
@@ -1494,6 +1513,7 @@ export function CommunityModerationPage() {
           <article><span className="is-urgent"><Flag size={19} /></span><div><strong>{known ? stats.openReports : '–'}</strong><small>{copy.openReports}</small></div></article>
         </section>
 
+        {notice && <p role="alert" className="community-mod-body">{notice}</p>}
         {loading ? (
           <div className="community-moderation-empty"><Loader2 size={22} className="animate-spin" /></div>
         ) : error ? (
@@ -1501,7 +1521,7 @@ export function CommunityModerationPage() {
             <p>{copy.loadFailed}</p>
             <button type="button" className="community-secondary-button" onClick={load}>{copy.retry}</button>
           </div>
-        ) : queue.length === 0 && reports.length === 0 && autoHidden.length === 0 ? (
+        ) : queue.length === 0 && reports.length === 0 && autoHidden.length === 0 && !hiddenNext ? (
           <div className="community-moderation-empty"><ShieldCheck size={26} /><p>{copy.empty}</p></div>
         ) : (
           <section className="community-moderation-list">
@@ -1543,7 +1563,7 @@ export function CommunityModerationPage() {
                 ))}
               </div>
             )}
-            {autoHidden.length > 0 && (
+            {(autoHidden.length > 0 || hiddenNext) && (
               <div className="community-mod-group">
                 <div className="community-section-title"><span>{copy.autoHidden}</span><ShieldCheck size={17} /></div>
                 <p className="community-mod-body">{copy.autoHiddenDetail}</p>
@@ -1560,6 +1580,7 @@ export function CommunityModerationPage() {
                     </footer>
                   </article>
                 ))}
+                {hiddenNext && <button type="button" className="community-secondary-button" disabled={busyId === 'more-hidden'} onClick={() => void moreHidden()}>{copy.more}</button>}
               </div>
             )}
           </section>

@@ -91,6 +91,42 @@ describe('runWithHeartbeat', () => {
     expect(JSON.stringify(db.stored)).not.toContain('guest@');
   });
 
+  it('응답이 나가기를 기다리는 작업도 멈추지 않는다', async () => {
+    const db = fakeDb(true);
+    const res = fakeRes();
+    let gone = () => {};
+    const left = new Promise<void>((resolve) => { gone = resolve; });
+    const end = res.end;
+    res.end = (body: string) => { gone(); return end(body); };
+    await run(db, async (_req, r) => { r.json({ ok: true, succeeded: 1 }); await left; }, res).done;
+    expect(res.sent).toHaveLength(1);
+    expect(db.stored['email-retry-sweep']).toMatchObject({ failStreak: 0, workCount: 1 });
+  });
+
+  it('응답한 뒤에 던져도 응답은 한 번 나가고 실패로 남는다', async () => {
+    const db = fakeDb(true);
+    const { res, done } = run(db, (_req, r) => { r.json({ ok: true }); throw new Error('late'); });
+    await expect(done).rejects.toThrow('late');
+    expect(res.sent).toHaveLength(1);
+    expect(db.stored['email-retry-sweep']).toMatchObject({ failStreak: 1 });
+  });
+
+  it('스위치를 끄면 기억해 둔 값이 아니라 지금 값을 본다. 스위치를 못 읽어도 작업을 오래 붙잡지 않는다', async () => {
+    const db = fakeDb(true);
+    await run(db, (_req, r) => { r.json({ ok: true }); }).done;
+    const off = fakeDb(false);
+    await run(off, (_req, r) => { r.json({ ok: true }); }).done;
+    expect(off.stored).toEqual({});
+
+    vi.useFakeTimers();
+    const hung = { stored: {}, collection: () => ({ doc: () => ({ get: () => new Promise(() => {}), set: async () => {} }) }) } as never;
+    const job = run(hung, (_req, r) => { r.json({ ok: true }); });
+    await vi.advanceTimersByTimeAsync(500);
+    await job.done;
+    vi.useRealTimers();
+    expect(job.res.sent).toHaveLength(1);
+  });
+
   it('작업이 던지면 실패로 적고 그대로 던진다', async () => {
     const db = fakeDb(true);
     await expect(run(db, () => { throw new Error('boom'); }).done).rejects.toThrow('boom');
@@ -159,6 +195,9 @@ describe('cronHealth', () => {
     expect(health(all({ 'email-retry-sweep': { failStreak: 2 } })).status).toBe('ok');
     expect(health(all({ 'email-retry-sweep': { failStreak: 3 } })).status).toBe('trouble');
     expect(health(all({ 'refund-reminder': { failStreak: 1 } })).status).toBe('trouble');
+  });
+  it('처음부터 실패만 한 작업은 잘 끝난 수에 넣지 않는다', () => {
+    expect(health(all({ 'email-retry-sweep': { lastOkAtMs: 0, failStreak: 1 } }))).toMatchObject({ status: 'ok', checked: 23, waiting: 1 });
   });
   it('막 켠 뒤 아직 차례가 안 온 작업은 기다림, 차례를 넘기면 늦음', () => {
     const only = (sinceMs: number) => [{ id: 'email-retry-sweep', data: { ...fresh, sinceMs } }];
