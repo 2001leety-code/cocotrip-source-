@@ -16,7 +16,7 @@ import { isCalendarDate, kstDatePlusDays, tourDateEndKstMs } from './calendar-da
 import { DISPATCH_APP_FLAG, DISPATCH_MEMBERS, PARTNER_FLAG, sessionLeftMs } from './dispatch-member-keys.js';
 import { DRIVER_OFFER_PASSES, isOfferSecret, mobileOf, phoneHashOf, sha256 } from './driver-offer.js';
 import { validPayKrw } from './driver-pay.js';
-import { reminderText, rideReminder, stepNews, stepsOpen, takeStep } from './ride-day.js';
+import { mapQuery, reminderText, rideReminder, stepNews, stepsOpen, takeStep } from './ride-day.js';
 import { getFailClosedRuntimeFlag } from './runtime-flags.js';
 
 const ID_RE = /^[0-9a-f]{64}$/;
@@ -147,7 +147,7 @@ export async function countPartnerDispatches({ db, ownerId }) {
 
 const NEVER = Number.MAX_SAFE_INTEGER; // 미리 알릴 것이 없다
 const keepUntil = (one) => ({ address: endMs(one) + 7 * DAY_MS, record: endMs(one) + RECORD_DAYS * DAY_MS });
-const closed = (one, status, nowMs) => ({ status, respondedAtMs: nowMs, nextAtMs: keepUntil(one).address, remindAtMs: status === 'accepted' && one.memberId ? nowMs : NEVER });
+const closed = (one, status, nowMs) => ({ status, respondedAtMs: nowMs, nextAtMs: keepUntil(one).address, remindAtMs: NEVER });
 
 /** 사장님이 거둔다. 기사님 화면은 바로 "취소된 배차예요"가 된다. wasAccepted 면 전화로도 알려야 한다. */
 export async function cancelPartnerDispatch({ db, ownerId, id, nowMs = Date.now() }) {
@@ -171,7 +171,7 @@ function describe({ one, id, deviceHash, nowMs, full, known }) {
     if (known ? !one.viaApp : !deviceHash || deviceHash !== one.deviceHash) return say('other_device');
     if (!full) return say('accepted');
     return say('accepted', {
-      payKrw: one.payKrw, payNote: payNote(one), summary: areaSummary(one), changedAfter: false, closesInMs: keepUntil(one).address - nowMs, stops: [], day: { open: stepsOpen(areaSummary(one), nowMs), steps: one.steps || {} },
+      payKrw: one.payKrw, payNote: payNote(one), summary: areaSummary(one), changedAfter: false, closesInMs: keepUntil(one).address - nowMs, stops: [], day: { open: stepsOpen(areaSummary(one), nowMs), steps: one.steps || {}, map: { pickup: mapQuery(one.pickup), dropoff: mapQuery(one.dropoff) } },
       details: { product: '', missing: [], guest: '', phone: '', tel: '', messenger: '', pickup: one.pickup, dropoff: one.dropoff, van: false, flight: '', notes: [] },
     });
   }
@@ -213,9 +213,10 @@ export async function handlePartnerOffer({ db, action, token, device, seen, phon
     const now = describe({ one, id, deviceHash, nowMs, full: action === 'guest' || action === 'step', known });
     if (action === 'step' && now.state === 'accepted' && now.day.open) {
       const steps = takeStep(one.steps, step, nowMs);
-      if (!steps) return { result: now, changed: '', known };
+      const said = { state: 'accepted', driverName: one.driverName, sender: one.company, day: { open: true, steps: steps || now.day.steps } }; // 주소는 guest 로 물은 답에만
+      if (!steps) return { result: said, changed: '', known };
       tx.update(ref, { steps });
-      return { result: { ...now, day: { ...now.day, steps } }, changed: step, one, id, known };
+      return { result: said, changed: step, one, id, known };
     }
     if (now.state !== 'open') return { result: now, changed: '', known };
     if (action !== 'accept' && action !== 'reject') {
@@ -235,7 +236,7 @@ export async function handlePartnerOffer({ db, action, token, device, seen, phon
       if (seen !== now.seen) return { result: { ...now, notice: 'changed' }, changed: '', known };
     }
     const status = action === 'accept' ? 'accepted' : 'rejected';
-    const patch = { ...closed(one, status, nowMs), ...(status === 'accepted' ? { deviceHash, ...(known ? { viaApp: true } : {}) } : {}) };
+    const patch = { ...closed(one, status, nowMs), ...(status === 'accepted' ? { deviceHash, ...(known ? { viaApp: true, remindAtMs: nowMs } : {}) } : {}) };
     tx.update(ref, patch);
     return { result: describe({ one: { ...one, ...patch }, id, deviceHash, nowMs, known }), changed: status, one, id, known };
   });
@@ -287,13 +288,18 @@ export async function sweepPartnerReminders({ db, remind, nowMs = Date.now() }) 
   const due = await db.collection(PARTNER_DISPATCHES).where('remindAtMs', '<=', nowMs).limit(100).get();
   let sent = 0;
   for (const doc of due.docs) {
-    const one = doc.data();
-    if (one.status !== 'accepted') { await doc.ref.update({ remindAtMs: NEVER }); continue; }
-    const next = rideReminder({ summary: areaSummary(one), acceptedAtMs: one.respondedAtMs, sent: one.reminded, nowMs });
-    await doc.ref.update({ remindAtMs: next.nextAtMs === null ? NEVER : next.nextAtMs, ...(next.due ? { reminded: [...(one.reminded || []), next.key] } : {}) });
-    if (!next.due) continue;
+    const go = await db.runTransaction(async (tx) => { // 보내기 바로 전에 다시 읽고, 보내기 전에 적는다(driver-offer.js 와 같다)
+      const fresh = await tx.get(doc.ref);
+      if (!fresh.exists || !(fresh.data().remindAtMs <= nowMs)) return null;
+      const one = fresh.data();
+      if (one.status !== 'accepted' || !one.viaApp) { tx.update(doc.ref, { remindAtMs: NEVER }); return null; }
+      const next = rideReminder({ summary: areaSummary(one), acceptedAtMs: one.respondedAtMs, sent: one.reminded, nowMs });
+      tx.update(doc.ref, { remindAtMs: next.nextAtMs === null ? NEVER : next.nextAtMs, ...(next.due ? { reminded: [...(one.reminded || []), next.key] } : {}) });
+      return next.due ? { due: next.due, one } : null;
+    });
+    if (!go) continue;
     sent++;
-    await Promise.resolve(remind(one.memberId, { ...reminderText(next.due, areaSummary(one)), offerId: doc.id, partner: true })).catch((err) => console.error('[partner-dispatch] 미리 알림 실패:', err.message));
+    await Promise.resolve(remind(go.one.memberId, { ...reminderText(go.due, areaSummary(go.one), nowMs), offerId: doc.id, partner: true })).catch((err) => console.error('[partner-dispatch] 미리 알림 실패:', err.message));
   }
   return { sent };
 }

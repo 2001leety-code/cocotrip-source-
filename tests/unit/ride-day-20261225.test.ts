@@ -7,7 +7,7 @@ import { FieldValue, fakeDb } from './helpers/fake-firestore';
 // @ts-expect-error — ESM .js (Vercel serverless 모듈)
 import { sessionHash } from '../../api/_shared/dispatch-member-keys.js';
 // @ts-expect-error — ESM .js
-import { reminderText, rideReminder, stepsOpen, takeStep } from '../../api/_shared/ride-day.js';
+import { mapQuery, reminderText, rideReminder, stepsOpen, takeStep } from '../../api/_shared/ride-day.js';
 // @ts-expect-error — ESM .js
 import { createDriverOffers, handleDriverOffer, makeOfferPass, sweepRideReminders } from '../../api/_shared/driver-offer.js';
 // @ts-expect-error — ESM .js
@@ -50,9 +50,19 @@ describe('미리 알림', () => {
     expect(rideReminder({ summary: RIDE, acceptedAtMs: 0, nowMs: kst('2027-01-15T08:45') }).due).toBe('');
   });
   it('잠금 화면 글에는 지역까지만 있다', () => {
-    expect(reminderText('eve', RIDE)).toEqual({ title: '내일 운행이 있어요', body: '1월 15일 오전 9시\n서울역에서 강릉 안목까지' });
-    expect(reminderText('soon', RIDE).body).toBe('오늘 오전 9시\n서울역에서 강릉 안목까지');
+    expect(reminderText('eve', RIDE, kst('2027-01-14T20:00'))).toEqual({ title: '내일 운행이 있어요', body: '1월 15일 오전 9시\n서울역에서 강릉 안목까지' });
+    expect(reminderText('soon', RIDE, kst('2027-01-15T07:00')).body).toBe('오늘 오전 9시\n서울역에서 강릉 안목까지');
+    expect(reminderText('soon', { ...RIDE, time: '01:00' }, kst('2027-01-14T23:00')).body).toBe('1월 15일 오전 1시\n서울역에서 강릉 안목까지'); // 아직 전날이다
   });
+});
+
+describe('지도에 넘길 주소', () => {
+  it.each([
+    ['서울 중구 퇴계로 77, 101동 703호 (공동현관 #1234)', '서울 중구 퇴계로 77'], ['서울 중구 봉래동2가 122-11 가짜빌딩', '서울 중구 봉래동2가 122-11'],
+    ['서울 강남구 테헤란로12길 34-5 가짜빌딩 3층', '서울 강남구 테헤란로12길 34-5'], ['가짜아파트 101동 703호 비번 1234*', '가짜아파트'], ['가짜빌라 공동현관 1234', '가짜빌라'],
+    ['Fake Hotel Room 1203', 'Fake Hotel'], ['Fake Residence #1203', 'Fake Residence'], ['인천공항 제2터미널 3층 도착장', '인천공항 제2터미널'], ['서울역 1번 출구 앞', '서울역 1번 출구 앞'],
+    ['Lotte Fake Hotel, 30 Eulji-ro, Jung-gu, Seoul 04533', 'Lotte Fake Hotel, 30 Eulji-ro, Jung-gu, Seoul 04533'], ['', ''],
+  ])('%s', (address, query) => { expect(mapQuery(address)).toBe(query); });
 });
 
 describe('상황 단추', () => {
@@ -100,15 +110,21 @@ describe('우리 예약의 배차', () => {
     const pass = await makeOfferPass({ db: w.db, offerId: w.id, memberId: MEMBER, nowMs: DAY });
     expect((await w.ask('step', pass, NOW + MIN, { step: 'go' })).changed).toBe(''); // 닷새 전에는 누를 수 없다
     const done = await w.ask('step', pass, DAY, { step: 'go' });
-    expect([done.changed, done.result.day, !!done.result.details]).toEqual(['step', { open: true, steps: { go: DAY } }, true]);
+    expect([done.changed, done.result]).toEqual(['step', { state: 'accepted', driverName: '김가짜', known: true, day: { open: true, steps: { go: DAY } } }]); // 손님 정보는 없다
+    expect((await w.ask('guest', pass, DAY)).result.day).toEqual({ open: true, steps: { go: DAY }, map: { pickup: '서울역', dropoff: '강릉' } });
     expect((await w.ask('step', pass, DAY + MIN, { step: 'go' })).changed).toBe('');
     expect(w.offer().steps).toEqual({ go: DAY });
+    // 여행 날짜가 바뀌면 처음부터 다시 누른다
+    await w.db.collection('bookings').doc('O1').update({ tourDate: '2027-01-16', tourEndDate: '2027-01-16' });
+    const next = DAY + 86_400_000; const again = await makeOfferPass({ db: w.db, offerId: w.id, memberId: MEMBER, nowMs: next });
+    expect((await w.ask('step', again, next, { step: 'go' })).result.day.steps).toEqual({ go: next });
   });
 
-  it('카톡 링크로 수락한 배차도 미리 알리지만, 바로가기에서는 손님 정보도 단추도 나오지 않는다', async () => {
+  it('카톡 링크로 수락한 배차는 명단의 기사님께 미리 알리지 않고, 바로가기에서 손님 정보도 단추도 나오지 않는다', async () => {
     const w = await setup(MEMBER, 'link'); const remind = vi.fn(async () => {});
     await sweepRideReminders({ db: w.db, FieldValue, remind, nowMs: kst('2027-01-14T20:00') });
-    expect(remind).toHaveBeenCalledTimes(1);
+    expect(remind).not.toHaveBeenCalled();
+    expect(w.offer()).not.toHaveProperty('remindAtMs');
     const pass = await makeOfferPass({ db: w.db, offerId: w.id, memberId: MEMBER, nowMs: DAY });
     for (const action of ['guest', 'step']) expect(await w.ask(action, pass, DAY, { step: 'go' })).toMatchObject({ changed: '', result: { state: 'other_device', known: true } });
     expect(w.offer()).not.toHaveProperty('steps');
@@ -131,6 +147,12 @@ describe('우리 예약의 배차', () => {
     expect((remind.mock.calls as any)[0].slice(0, 1)).toEqual(['eve']);
   });
 
+  it('점검 두 개가 겹쳐도 알림은 한 번만 간다', async () => {
+    const w = await setup(); const remind = vi.fn(async () => {}); const nowMs = kst('2027-01-14T20:00');
+    await Promise.all([1, 2].map(() => sweepRideReminders({ db: w.db, FieldValue, remind, nowMs })));
+    expect(remind).toHaveBeenCalledTimes(1);
+  });
+
   it('바로가기를 쓰지 않는 기사님의 배차에는 알림 자리를 두지 않는다', async () => {
     expect((await setup('')).offer()).not.toHaveProperty('remindAtMs');
   });
@@ -139,11 +161,14 @@ describe('우리 예약의 배차', () => {
 describe('사장님 배차', () => {
   it('누른 단추가 사장님 목록에 시각으로 보이고, 받은 기사님께만 미리 알린다', async () => {
     const owner = { id: 'd'.repeat(64), company: '가짜관광' };
-    const db = fakeDb({ ...ON, [`dispatch_members/${owner.id}`]: { company: '가짜관광', name: '나사장' }, [`dispatch_members/${MEMBER}`]: { name: '김가짜', from: [owner.id], uid: 'u' } });
+    const db = fakeDb({ ...ON, [`dispatch_members/${owner.id}`]: { company: '가짜관광', name: '나사장' }, [`dispatch_members/${MEMBER}`]: { name: '김가짜', from: [owner.id], uid: 'u', ...SIGNED_IN } });
     const made = await sendPartnerDispatch({ db, owner, key: 'k'.repeat(43), origin: 'https://x.test', nowMs: NOW, driver: { name: '김가짜', phone: '01000001111', memberId: MEMBER },
       form: { to: '강릉 안목', from: '서울역', pickup: '서울역 앞', dropoff: '가짜호텔', date: '2027-01-15', time: '09:00', pax: 4, payKrw: 77_000, payWhen: 'day', carrier: 'taxi', confirmed: 'taxi' } });
     const token = made.text.split('#t=')[1];
-    const ask = (action: string, nowMs: number, extra: any = {}) => handlePartnerOffer({ db, action, token, device: DEVICE, nowMs, ...extra });
+    const pass = await makeOfferPass({ db, offerId: made.id, memberId: MEMBER, partner: true, nowMs: NOW });
+    const later = await makeOfferPass({ db, offerId: made.id, memberId: MEMBER, partner: true, nowMs: DAY });
+    const ask = (action: string, nowMs: number, extra: any = {}) => handlePartnerOffer({ db, action, token: nowMs < DAY ? pass : later, device: DEVICE, session: PHONE, nowMs, ...extra });
+    expect((await handlePartnerOffer({ db, action: 'view', token, device: DEVICE, nowMs: NOW })).result.state).toBe('open');
     await ask('accept', NOW + MIN, { seen: (await ask('view', NOW)).result.seen, phone: '01000001111' });
     const remind = vi.fn(async () => {});
     for (let now = NOW + 5 * MIN; now < DAY; now += 5 * MIN) await sweepPartnerReminders({ db, remind, nowMs: now });

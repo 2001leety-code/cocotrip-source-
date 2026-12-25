@@ -7,8 +7,8 @@ import { driverOfferPage } from '../../api/_shared/driver-offer-page.js';
 const OPEN = { state: 'open', driverName: '김가짜', payKrw: 80000, seen: 's1', msLeft: 1_700_000, summary: { date: '2027-01-15', lastDay: '', ask: [], time: '14:30', pax: 4, from: '인천국제공항', to: '서울 명동' } };
 const ACCEPTED = { state: 'accepted', driverName: '김가짜', payKrw: 80000, changedAfter: false, closesInMs: 5 * 86_400_000, summary: OPEN.summary, details: { product: 'DMZ 파주 투어 (1일)', van: false, missing: [], guest: 'TEST', phone: '+82 10-0000-0000', tel: '+821000000000', messenger: '', pickup: '가짜공항', dropoff: '가짜호텔 1층', flight: '', notes: [] } };
 type Json = Record<string, unknown>;
-/** 서버처럼: 손님 정보는 guest 로 물은 답에만 있다 */
-const bare = (data: Json, action: unknown): Json => (data && data.state === 'accepted' && action !== 'guest' ? { state: 'accepted', driverName: data.driverName } : data);
+/** 서버처럼: 손님 정보는 guest 로 물은 답에만 있다. 단추(step)의 답은 시험이 적은 그대로다 */
+const bare = (data: Json, action: unknown): Json => (data && data.state === 'accepted' && action !== 'guest' && action !== 'step' ? { state: 'accepted', driverName: data.driverName } : data);
 let answers: Json[] = [];
 let sent: Json[] = [];
 
@@ -644,12 +644,15 @@ it('다른 회사가 보낸 배차는 누가 보냈고 누가 돈을 주는지 �
 });
 
 it('운행하는 날: 길찾기가 타는 곳에서 내리는 곳으로 바뀌고, 누른 단추가 서버로 간다. 통신이 끊겨도 주소는 남는다', async () => {
-  const ride = (steps: Json, more = {}) => ({ ...ACCEPTED, known: true, day: { open: true, steps }, ...more });
+  const ride = (steps: Json, more = {}) => ({ ...ACCEPTED, known: true, day: { open: true, steps, map: { pickup: '가짜공항', dropoff: '가짜호텔' } }, ...more });
+  /** 단추의 답: 손님 정보도 주소도 없다 */
+  const pressed = (steps: Json) => ({ state: 'accepted', driverName: ACCEPTED.driverName, known: true, day: { open: true, steps } });
   await open(ride({}));
   const map = () => [...view().querySelectorAll('.map a')].map((a) => decodeURIComponent(a.getAttribute('href')!));
   expect(map()).toEqual(['https://map.kakao.com/link/search/가짜공항', 'https://map.naver.com/p/search/가짜공항']);
-  answers = [ride({ go: Date.parse('2027-01-15T04:05:00Z') })]; sent = [];
+  answers = [pressed({ go: Date.parse('2027-01-15T04:05:00Z') })]; sent = [];
   await press('출발했어요');
+  expect(view().textContent).toContain('가짜호텔 1층'); // 보던 주소는 그대로다
   expect(sent[0]).toMatchObject({ action: 'step', step: 'go' });
   const buttons = () => [...view().querySelectorAll('.steps button')] as HTMLButtonElement[];
   expect(buttons().map((b) => [b.textContent, b.className, b.disabled])).toEqual([['출발했어요오후 1시 5분', 'done', true], ['타는 곳에 왔어요', 'next', false], ['손님 태웠어요', '', false], ['끝났어요', '', false]]);
@@ -657,9 +660,9 @@ it('운행하는 날: 길찾기가 타는 곳에서 내리는 곳으로 바뀌�
   await press('타는 곳에 왔어요');
   expect(view().textContent).toContain('알리지 못했어요');
   expect(view().textContent).toContain('가짜호텔');
-  answers = [ride({ aboard: 1 })];
+  answers = [pressed({ aboard: 1 })];
   await press('손님 태웠어요');
-  expect(map()[0]).toBe('https://map.kakao.com/link/search/가짜호텔 1층');
+  expect(map()[0]).toBe('https://map.kakao.com/link/search/가짜호텔'); // 층과 호수는 넘기지 않는다
 });
 
 it('카카오톡 링크로 연 확정 화면에는 길찾기와 상황 단추가 없다', async () => {

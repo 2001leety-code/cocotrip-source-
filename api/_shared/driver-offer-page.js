@@ -266,8 +266,8 @@ function drive(){
 /** 운행하는 날: 타는 곳과 내리는 곳 길찾기, 그리고 상황 단추. 위치는 묻지 않는다 — 누른 때만 알린다. */
 var STEPS=[['go','출발했어요'],['here','타는 곳에 왔어요'],['aboard','손님 태웠어요'],['done','끝났어요']];
 function at(ms){var d=new Date(ms+324e5);return clock(('0'+d.getUTCHours()).slice(-2)+':'+('0'+d.getUTCMinutes()).slice(-2));}
-function rideDay(day,d){
-  var steps=day.steps,place=steps.aboard?d.dropoff:d.pickup;
+function rideDay(day){
+  var steps=day.steps,place=steps.aboard?day.map.dropoff:day.map.pickup; // 지도에는 호수와 출입 정보를 뺀 주소만 넘긴다
   if(place&&!steps.done){
     var map=el('div','map');
     [['카카오맵으로 길찾기','call','https://map.kakao.com/link/search/'],['네이버 지도','call no','https://map.naver.com/p/search/']].forEach(function(one,i){
@@ -355,7 +355,7 @@ function render(r){
     box=scene(r.summary,[d.dropoff?['내리는 곳',d.dropoff,d.dropoff]:['가는 지역',d.van?'':r.summary.to||'운영자에게 확인해 주세요'],
       ['타는 곳',d.pickup||(d.van?'':'운영자에게 확인해 주세요'),d.pickup]],true);
     if(came)arrive(box);
-    if(r.day)rideDay(r.day,d);if(r.missed)note('통신이 끊겨 알리지 못했어요. 다시 눌러 주세요.',true);
+    if(r.day)rideDay(r.day);if(r.missed)note('통신이 끊겨 알리지 못했어요. 다시 눌러 주세요.',true);
     var list=el('dl','rows'),dd;view.appendChild(list);
     row(list,'손님',d.guest);row(list,'전화',d.phone);row(list,'메신저',d.messenger,true);
     row(list,'상품',d.product,true);row(list,'항공편',d.flight,true);
@@ -404,6 +404,8 @@ function send(what,quiet){
     guard(); // 10분을 새 답으로 고쳐 세기 전에 먼저 본다 — 1초마다 도는 확인 사이에 온 답도 가린 뒤에 온 답으로 다룬다
     if(mine!==turn)return; // 그 사이 다른 단추를 눌렀거나 다른 링크를 열었다
     if(!body.ok)throw new Error('failed');
+    // 단추의 답에는 누른 때만 있다. 보던 손님 정보는 그대로 두고 단추만 바꾼다
+    if(what==='step'&&body.data.state==='accepted'&&last&&last.state==='accepted'){busy=false;body.data.day.map=last.day.map;last.day=body.data.day;last.missed=false;render(last);again();return;}
     var r=body.data,press=what==='accept'||what==='reject',just=what==='accept'&&r.state==='accepted';busy=false;if(just)wonAt=asked;
     if(press&&typed&&(r.state==='accepted'||r.state==='rejected'))myPhone(last&&last.driverName||r.driverName,typed);
     // 손님 정보(details)는 guest 로 물은 답에만 있다. 답은 물어본 뒤의 일을 모르므로, 묻고 나서 화면을 덮었다 열었거나 5초 넘게 걸린 답은 버리고 다시 묻는다.

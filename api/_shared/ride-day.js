@@ -5,7 +5,7 @@
 const HOUR = 3_600_000;
 const DAY_MS = 24 * HOUR;
 /** 다음에 볼 때를 이보다 멀리 두지 않는다 — 그 사이 예약 날짜가 바뀌었을 수 있다. */
-const LOOK_AGAIN_MS = 6 * HOUR;
+const LOOK_AGAIN_MS = HOUR;
 
 /** 누르는 차례. 건너뛸 수는 있어도 거꾸로 갈 수는 없다. */
 export const RIDE_STEPS = ['go', 'here', 'aboard', 'done'];
@@ -52,12 +52,23 @@ export function rideReminder({ summary, acceptedAtMs, sent = [], nowMs }) {
   return { due: now ? now.what : '', key: now ? now.key : '', nextAtMs: over ? null : Math.min(next ? next.from : Infinity, nowMs + LOOK_AGAIN_MS) };
 }
 
+/**
+ * 지도에 넘길 주소. 집 호수와 공동현관 번호는 지도 회사로 보내지 않는다: 도로명이나 지번이 있으면 거기까지만, 없으면 층, 호수, 출입 정보 앞까지만.
+ * 나머지는 기사님 화면의 주소에 그대로 있다.
+ */
+export function mapQuery(address) {
+  const text = String(address || '').split('\n')[0].replace(/[([{][^)\]}]*[)\]}]?/g, ' ').replace(/\s+/g, ' ').trim();
+  const street = /^.*?(?:[로길]\s?\d+(?:-\d+)?(?:번?길\s?\d+(?:-\d+)?)?|[동리가]\s?\d+(?:-\d+)?(?:번지)?)(?=[\s,]|$)/.exec(text);
+  const kept = street ? street[0] : text.split(/[\s,]*(?:(?:지하\s*|[Bb])?\d+\s*(?:동|층|호실?|[Ff])(?![가-힣A-Za-z])|공동|현관|출입|비밀번호|비번|[#*]|(?:room|rm|apt|apartment|unit|suite|floor|door|code|password|pin)\b)/i)[0];
+  return kept.replace(/[\s,]+$/, '').slice(0, 80);
+}
+
 const clock = (time) => { const [h, m] = time.split(':').map(Number); return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}시${m ? ` ${m}분` : ''}`; };
-/** 잠금 화면에 뜨는 글. 지역까지만 적는다. */
-export function reminderText(due, { date, time, afterShow, from, to }) {
+/** 잠금 화면에 뜨는 글. 지역까지만 적는다. 새벽 운행의 2시간 전은 아직 전날이라 "오늘"이라고 하지 않는다. */
+export function reminderText(due, { date, time, afterShow, from, to }, nowMs) {
   const when = afterShow ? '공연이 끝난 뒤' : /^\d{2}:\d{2}$/.test(time) ? clock(time) : '';
   return {
     title: due === 'eve' ? '내일 운행이 있어요' : '2시간 안에 운행이에요',
-    body: [[due === 'eve' ? `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일` : '오늘', when].filter(Boolean).join(' '), from && to ? `${from}에서 ${to}까지` : from || to].filter(Boolean).join('\n'),
+    body: [[nowMs < dayStartMs(date) ? `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일` : '오늘', when].filter(Boolean).join(' '), from && to ? `${from}에서 ${to}까지` : from || to].filter(Boolean).join('\n'),
   };
 }

@@ -60,7 +60,7 @@ async function sendReminders() {
   try {
     const db = initAdminDb('ride-reminders');
     if (!db || !(await getFailClosedRuntimeFlag(db, DISPATCH_APP_FLAG))) return { skipped: 'off' };
-    const ours = await sweepRideReminders({ db, FieldValue, remind: (due, offer, offerId, summary) => remindMember({ db, memberId: offer.memberId, offerId, ...reminderText(due, summary) }) });
+    const ours = await sweepRideReminders({ db, FieldValue, remind: (due, offer, offerId, summary) => remindMember({ db, memberId: offer.memberId, offerId, ...reminderText(due, summary, Date.now()) }) });
     const partners = (await partnerOn(db)) ? await sweepPartnerReminders({ db, remind: (memberId, news) => remindMember({ db, memberId, ...news }) }) : { sent: 0 };
     return { ours: ours.sent, partners: partners.sent };
   } catch (err) {
