@@ -97,6 +97,13 @@ export const WRONG_PAYMENT = {
   ja: '誤った決済や二重の決済、決済だけが行われてご予約がない場合は、担当者が個別に確認いたします。以下のキャンセル規定は、その金額には適用されません。',
   zh: '如果是错误扣款、重复扣款，或已扣款却没有预订，由工作人员单独核实。以下取消规则不适用于该款项。',
 };
+/** Stands between the tax refund of a shop and our own rule, so that neither is read as the other. */
+export const TAX_OR_BOOKING = {
+  ko: '위 내용은 한국 가게에서 산 물건의 세금 환급입니다. 아래 내용은 저희 투어나 차량 예약의 취소와 환불에만 해당합니다.',
+  en: 'The part above is about the tax refund for things you buy in Korean shops. The part below is only for cancelling or refunding a tour or vehicle booking with us.',
+  ja: '上の内容は、韓国のお店で買った品物の税金の還付についてです。下の内容は、当社のツアーや車のご予約のキャンセルと返金だけに当てはまります。',
+  zh: '以上是在韩国商店购物的退税说明。以下内容只适用于我们的行程或用车预订的取消和退款。',
+};
 export const CHANGE = {
   ko: '예약이 있으시면, 예약 내용과 취소·변경 가능 여부를 마이페이지나 예약 확인 메일의 예약 관리 링크에서 보실 수 있습니다. 날씨, 항공편, 질병, 공연처럼 이유가 있으면 함께 적어 주세요.',
   en: 'If you have a booking, you can see it, and whether it can be cancelled or changed, in My Page or with the booking management link in the confirmation email. If there is a reason such as the weather, a flight, an illness or a concert, please tell us.',
@@ -160,9 +167,9 @@ const NEEDS_STAFF = new Set(['TOUR-2', 'TOUR-3', 'TOUR-12', 'SHOW-5', 'CHAR-9', 
 const CHAT_PRICES = new Set(CHAT_PRICE_TOURS.map(key => `PRICE-${key.toUpperCase()}`));
 
 /** 챗봇과 WhatsApp 봇이 쓸 수 있는 모든 문장 = 매뉴얼 + 위의 정해진 투어 값 + INFO-5 와 QUOTE-1. 다른 가격표 항목은 사람이 읽는 초안에만 있다. */
-export function loadChatEntries() {
+export function loadChatEntries(day = undefined) {
   const own = new Map(CHAT_ENTRIES.map(item => [item.id, item]));
-  return [...loadDraftEntries().filter(item => (!item.id.startsWith('PRICE-') || CHAT_PRICES.has(item.id)) && item.id !== 'CHAR-5').map(item => own.get(item.id) || item), QUOTE];
+  return [...loadDraftEntries(undefined, day).filter(item => (!item.id.startsWith('PRICE-') || CHAT_PRICES.has(item.id)) && item.id !== 'CHAR-5').map(item => own.get(item.id) || item), QUOTE];
 }
 
 // 날짜와 가격은 예약 화면이 답하므로 챗봇에서는 사람에게 넘기지 않는다. 예약·결제 확정은 그대로 넘긴다.
@@ -255,14 +262,14 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
   const known = Boolean(choice) && choice.ids.every(id => byId.has(id));
   const ids = known ? choice.ids : [];
   const danger = Boolean(choice?.ids.includes(EMERGENCY_ENTRY)) || maybeUnwell(text, said(earlier));
-  const tax = TAX_WORDS.test(text);
-  const changes = asksChange(text) || (!tax && ids.some(id => /^(?:CXL|CHG)-/.test(id)));
+  const changes = asksChange(text) || ids.some(id => /^(?:CXL|CHG)-/.test(id));
+  // A shop's tax and a booking in one message, or one that could be either: both answers go, with a sentence that says which is which.
+  const shopTax = changes && TAX_WORDS.test(text) && byId.has(TAX_ENTRY) && (ids.includes(TAX_ENTRY) || asksChange(text)) ? [byId.get(TAX_ENTRY), TAX_OR_BOOKING] : [];
   const dietary = DIETARY.test(text);
   if (known && ['hello', 'thanks'].includes(choice.status) && !ids.length && !danger && !changes && !dietary) return answerFrom([choice.status === 'hello' ? HELLO : THANKS], language, false);
 
   const answers = known && ['answer', 'partial'].includes(choice.status);
-  // The two refunds never stand in one reply unless the guest named both: the shop's minimum is no rule of ours.
-  const picked = answers ? ids.filter(id => (id !== TAX_ENTRY || tax) && ![EMERGENCY_ENTRY, QUOTE_ENTRY].includes(id) && !/^(?:CXL|CHG)-/.test(id)) : [];
+  const picked = answers ? ids.filter(id => !(changes && id === TAX_ENTRY) && ![EMERGENCY_ENTRY, QUOTE_ENTRY].includes(id) && !/^(?:CXL|CHG)-/.test(id)) : [];
   const kept = picked.slice(0, CHAT_MAX_ENTRIES).filter(id => !(danger && sellsOnline(byId.get(id))));
   // Food safety: a message that names a diet or an allergy always gets the entry that promises nothing.
   if (known && dietary && !kept.includes(FOOD_ENTRY) && byId.has(FOOD_ENTRY)) kept.push(FOOD_ENTRY);
@@ -271,7 +278,7 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
   const blocks = [
     // The hand-over goes first when a booking page follows: 119 and 112 stand above every link, also for a word no list knows.
     ...(danger ? [EMERGENCY_BLOCK] : []),
-    ...(changes ? changeAnswer() : quote && !danger ? [HANDOFF_REPLY] : []),
+    ...(changes ? [HANDOFF_REPLY, ...shopTax, ...changeAnswer().slice(1)] : quote && !danger ? [HANDOFF_REPLY] : []),
     ...kept.map(id => byId.get(id)),
     ...(quote ? [QUOTE] : []),
   ];
