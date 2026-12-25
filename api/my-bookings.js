@@ -24,6 +24,7 @@ import { kstDatePlusDays } from './_shared/calendar-date.js';
 import { canMoveSeat, orderSlotBindingState, seatDayRef, withConfirmedSeat } from './_shared/slot-capacity.js';
 import { seatlessTourRef, withTourSeats } from './_shared/tour-closure.js';
 import { isCartChildBooking, loadOwnedCartBookings } from './_shared/owned-cart-bookings.js';
+import { asGuestSees } from './_shared/refund-request.js';
 
 export const config = { runtime: 'nodejs' };
 
@@ -215,7 +216,8 @@ export default async function handler(req, res) {
     }
 
     const now = new Date();
-    const shape = (id, data, cartReadOnly) => {
+    const shape = (id, stored, cartReadOnly) => {
+      const data = asGuestSees(stored);
       const tourDate = data.tourDate || '';
       let policy = null;
       if (!cartReadOnly && tourDate && data.status === 'CONFIRMED') {

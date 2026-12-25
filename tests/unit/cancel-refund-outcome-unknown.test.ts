@@ -56,6 +56,7 @@ function makeDb() {
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => makeDb() }));
 
 const { default: handler } = await import('../../api/cancelBooking.js');
+const { asGuestSees } = await import('../../api/_shared/refund-request.js') as any;
 
 function mockRes() {
   const out = { statusCode: 0, body: '' };
@@ -157,13 +158,14 @@ describe('F2 — 미상 결과는 CONFIRMED 로 단정하지 않는다', () => {
     const r = await cancel();
     expect(r.statusCode).toBe(202);
     expect(refundHolder.lastArgs).toBeUndefined();
-    expect(bookingState.status).toBe('CONFIRMED');
+    expect(bookingState).toMatchObject({ status: 'CONFIRMED', cancelAskedAt: 'TS', cancelAskedReason: 'change of plans' });
+    expect(asGuestSees(bookingState).status).toBe('REFUND_UNKNOWN'); // 손님 화면은 처리 중, 취소 단추가 다시 나오지 않는다
     expect(JSON.stringify(alertSpy.mock.calls)).toContain('먼저 보낸 환불이 있어 멈췄어요');
   });
 
-  it('끝났다는 소식이 먼저 왔으면 늦게 온 "처리 중" 답이 되돌리지 않는다', async () => {
-    refundHolder.r = { ok: true, pending: true, final: false, refund: { id: 'RF-1', status: 'PENDING', amount: { value: '100.00', currency_code: 'USD' } } };
-    refundHolder.onCall = () => { Object.assign(bookingState, { status: 'REFUNDED', lastRefundId: 'RF-1', lastRefundStatus: 'COMPLETED' }); };
+  it.each([['금액이 적힌', { value: '100.00', currency_code: 'USD' }], ['금액이 빠진', undefined]])('끝났다는 소식이 먼저 왔으면 늦게 온 "처리 중" 답(%s)이 되돌리지 않는다', async (_name, amount) => {
+    refundHolder.r = { ok: true, pending: true, final: false, refund: { id: 'RF-1', status: 'PENDING', amount } };
+    refundHolder.onCall = () => { Object.assign(bookingState, { status: 'REFUNDED', lastRefundId: 'RF-1', lastRefundStatus: 'COMPLETED', refundedUSD: 100 }); };
     const r = await cancel();
     expect(r.json.data.refundPending).toBe(false);
     expect(bookingState).toMatchObject({ status: 'CANCELED', refundStatus: 'COMPLETED', 'refundRequest.finalSeen': true });
