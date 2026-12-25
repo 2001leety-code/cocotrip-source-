@@ -1395,6 +1395,24 @@ describe('기다리는 자리와 받기 (따로 한 검사에서 나온 것)', (
     expect((await accept()).status).toBe(200);
   });
 
+  it('예전에 확인 메일까지 열어 둔 채 끊긴 만석 결제도 확정하지 않고 메일을 다시 멈춘다. 운영자가 받은 예약은 그대로 간다', async () => {
+    h.db.__set(SEATS, { slot_bookings: { s1: 10 }, slot_pending: {} });
+    await pay();
+    const cut = () => {
+      h.db.__patch(LOCK, { finalized: false, settleOpen: true, finalOutcome: null, finalResponse: null, claimToken: null, claimUntilMs: 0 });
+      h.db.__patch(`pending_processor_retries/${ID}`, { status: 'pending', heldReason: null });
+    };
+    cut();
+    h.db.__patch(`bookings/${ID}`, { seatUnconfirmed: false, checksPending: false });
+    expect((await pay({ body: { reconcile: true } })).body).toMatchObject({ bookingStatus: 'PAYMENT_REVIEW' });
+    expect(get(`bookings/${ID}`)).toMatchObject({ seatUnconfirmed: true });
+    expect(get(`pending_processor_retries/${ID}`)).toMatchObject({ status: 'held', heldReason: 'seat_full' });
+    expect((await accept()).status).toBe(200);
+    cut();
+    expect((await pay({ body: { reconcile: true } })).status).toBe(200);
+    expect(get(`bookings/${ID}`)).toMatchObject({ seatUnconfirmed: false });
+  });
+
   it.each([true, false])('"자리 없음"을 적지 못하면 아직 알리지 않고, 그 요청은 "담당자가 확인 중"이다. 스윕이 다시 해서 알린다. 스윕이 멈췄으면 바로 알린다 (스윕 %s)', async (sweeping) => {
     if (!sweeping) h.db.__patch('ops_heartbeats/payment-settle-sweep', { atMs: START - 60 * MINUTE });
     h.db.__set(SEATS, { slot_bookings: { s1: 9 }, slot_pending: {} });

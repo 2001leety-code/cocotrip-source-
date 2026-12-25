@@ -377,10 +377,10 @@ export default function AdminReconciliation() {
                   <p className="font-mono text-xs text-slate-400 [overflow-wrap:anywhere]">{s.bookingId}</p>
                   {s.seatFull && (
                     <div className="mt-2">
-                      <p className="mb-2 text-amber-200">그 시간 자리가 다 차서 멈춰 둔 예약입니다. 손님은 결제했고 확인 메일은 아직 안 나갔습니다. 받을 수 없으면 모든 예약 화면에서 환불하세요.</p>
+                      <p className="mb-2 text-amber-200">그 시간 자리가 찼거나, 결제하는 사이 시간대를 닫아서 멈춰 둔 예약입니다. 손님은 결제했고 확인 메일은 아직 안 나갔습니다. 받을 수 없으면 모든 예약 화면에서 환불하세요.</p>
                       <button
                         type="button"
-                        onClick={() => { if (confirm('자리가 다 찬 시간의 예약입니다. 받으면 손님에게 확인 메일이 나갑니다.\n\n이 예약을 받을까요?')) void handleReplayOne({ bookingId: s.bookingId, bookingRef: null, state: 'failed' }); }}
+                        onClick={() => { if (confirm('자리가 찼거나 닫은 시간의 예약입니다. 받으면 손님에게 확인 메일이 나갑니다.\n\n이 예약을 받을까요?')) void handleReplayOne({ bookingId: s.bookingId, bookingRef: null, state: 'failed' }); }}
                         className="flex min-h-[44px] items-center gap-2 rounded-lg bg-violet-600 px-4 text-sm font-bold text-white hover:opacity-90"
                       >
                         <Send className="h-4 w-4" /> 이 예약 받기

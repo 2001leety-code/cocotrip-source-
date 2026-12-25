@@ -1174,8 +1174,10 @@ export async function releaseHeldIntents({ db, attempt, intents, timestamp, hold
         status[item.retryDocId] = 'stopped';
         return;
       }
-      if (current === HELD_RETRY_STATUS && holdForSeat.includes(item.retryDocId)) {
-        tx.set(retryRefs[index], { heldReason: SEAT_FULL, updatedAt: timestamp }, { merge: true });
+      // An open mail that did not go out yet is held again too, unless the operator took the booking ("이 예약 받기").
+      const accepted = !!booking.seatAcceptedAt && booking.seatUnconfirmed !== true;
+      if ((current === HELD_RETRY_STATUS || (current === RUNNABLE_RETRY_STATUS && !accepted)) && holdForSeat.includes(item.retryDocId)) {
+        tx.set(retryRefs[index], { status: HELD_RETRY_STATUS, heldReason: SEAT_FULL, updatedAt: timestamp }, { merge: true });
         tx.set(bookingRefs[index], { seatUnconfirmed: true, checksPending: false, updatedAt: timestamp }, { merge: true });
         status[item.retryDocId] = SEAT_FULL;
         return;

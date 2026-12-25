@@ -521,7 +521,7 @@ export default async function handler(req, res) {
         // 바인딩은 있는데 확정 원장이 없다/이미 해제됐다 = 슬롯 상품인데 좌석 회계가 어긋난 상태.
         // (NO_SNAPSHOT_BINDING 은 비슬롯 상품의 정상 상태라 알리지 않는다 — 알림 홍수 방지.)
         console.warn('[cancelBooking] slot release skipped:', release.reason, { bookingID });
-        if (release.reason === 'NO_CONFIRMED_RECORD') {
+        if (release.reason === 'NO_CONFIRMED_RECORD' && booking.seatUnconfirmed !== true) { // 자리를 못 받아 멈춰 둔 예약은 비울 자리가 없다: 알릴 것도 없다
           await settleAlert(throttledTelegramAlert({
             key: `slot-release-unproven-${bookingID}`,
             channel: 'admin',

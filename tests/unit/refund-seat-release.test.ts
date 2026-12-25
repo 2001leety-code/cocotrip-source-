@@ -420,6 +420,19 @@ describe('cancelBooking — 환불 성공 후 좌석을 정확히 한 번 해제
     expect(db._peek(AVAIL)!.slot_bookings[SLOT]).toBe(5); // 남의 좌석을 깎지 않는다
     expect(alertSpy).toHaveBeenCalled();
   });
+
+  it('자리가 없어 멈춰 둔 예약(seatUnconfirmed)의 환불은 "자리를 비우지 않았다"고 알리지 않는다 — 비울 자리가 없었다', async () => {
+    const db = makeStore({
+      'users/u1': { tier: 'Bronze' },
+      [`paypal_order_snapshots/${ORDER_ID}`]: { slotBooking: SLOT_BOOKING },
+      [`bookings/${ORDER_ID}`]: { ...CONFIRMED_BOOKING, seatUnconfirmed: true },
+      [AVAIL]: { tourId: TOUR, date: DATE, status: 'available', slot_bookings: { [SLOT]: 5 } },
+    });
+    dbHolder.db = db;
+    expect((await cancel()).statusCode).toBe(200);
+    expect(db._peek(AVAIL)!.slot_bookings[SLOT]).toBe(5);
+    expect(alertSpy).not.toHaveBeenCalled();
+  });
 });
 
 // ═════════════════ 3. admin-booking-action 배선 ═════════════════
@@ -458,6 +471,14 @@ describe('admin-booking-action — 환불/배차취소 성공 후 좌석 해제'
 
     expect(r.statusCode).toBe(200);
     expect(db._peek(AVAIL)!.slot_bookings[SLOT]).toBe(0);
+  });
+
+  it.each([[true, 0], [false, 1]])('자리를 못 받은 예약을 운영자가 환불하면 자리 알림이 없다 (자리를 못 받음 %s → 알림 %i)', async (seatUnconfirmed, told) => {
+    const db = await seedAdmin({ seatUnconfirmed });
+    (db as any)._store.set(AVAIL, { tourId: TOUR, date: DATE, status: 'available', slot_bookings: { [SLOT]: 5 } });
+    adminNotify.mockClear();
+    expect((await adminCall({ bookingRef: PENDING_REF, action: 'mark-refunded' })).statusCode).toBe(200);
+    expect(adminNotify.mock.calls.filter((call: any[]) => JSON.stringify(call).includes('자리는 비우지 않았어요'))).toHaveLength(told);
   });
 
   it('🔴 mark-refunded PayPal 실패 → 좌석 미해제', async () => {

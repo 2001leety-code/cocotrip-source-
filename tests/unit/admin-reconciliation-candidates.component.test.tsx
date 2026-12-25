@@ -58,7 +58,7 @@ describe('AdminReconciliation — stuck post-payment steps', () => {
   it('a booking stopped because the time is full can be taken from the list', async () => {
     await renderPage({ ok: true, data: { ...EMPTY.data, stuckRetries: [{ ...stuck, bookingId: 'ORD-FULL', isTest: false, seatFull: true }] } });
     const box = await screen.findByTestId('stuck-retries');
-    expect(box.textContent).toContain('자리가 다 차서');
+    expect(box.textContent).toContain('자리가 찼거나');
     fetchMock.mockResolvedValue(json({ ok: true, data: { replayed: true } }));
     fireEvent.click(within(box).getByRole('button', { name: '이 예약 받기' }));
     await waitFor(() => expect(fetchMock.mock.calls[1][0]).toBe('/api/admin-replay-booking-notifications'));

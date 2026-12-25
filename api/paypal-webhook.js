@@ -373,7 +373,7 @@ async function releaseSeatsAfterRefundWebhook({
     // NO_SNAPSHOT_BINDING = 비슬롯 상품(AI 플래너·수동입금 등)의 정상 상태 → 조용히 통과(알림 홍수 방지).
     // ALREADY_RELEASED = cancelBooking·admin 이 먼저 풀고 웹훅이 뒤따라온 정상 경로.
     console.warn('[paypal-webhook] slot release skipped:', release.reason, { bookingRef });
-    if (release.reason === 'NO_CONFIRMED_RECORD') {
+    if (release.reason === 'NO_CONFIRMED_RECORD' && !(bookingData && bookingData.seatUnconfirmed === true)) { // 자리를 못 받아 멈춰 둔 예약은 비울 자리가 없다: 알릴 것도 없다
       await alertAdmin(paymentAlertText('seatKept', { ref: bookingRef, trip: bookingData, tech: [captureId, release.reason, [release.slot?.tourId, release.slot?.date, release.slot?.slotId].filter(Boolean).join(' / ')] }));
     }
     return false;

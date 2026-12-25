@@ -361,7 +361,7 @@ async function afterRefund({ db, ref, id, booking, nowMs }) {
   if (!pending && !done.seatDone) {
     try {
       const release = await releaseSlotForCanceledOrder({ adminDb: db, orderId: booking.orderID || id });
-      if (release.reason === 'NO_CONFIRMED_RECORD' && !await alert({ key: 'slot-release-unproven', name: 'seatKept', id, booking, request, tech: [release.reason], severity: 'high' })) return 'alert-not-sent';
+      if (release.reason === 'NO_CONFIRMED_RECORD' && booking.seatUnconfirmed !== true && !await alert({ key: 'slot-release-unproven', name: 'seatKept', id, booking, request, tech: [release.reason], severity: 'high' })) return 'alert-not-sent';
       await mark('seatDone');
     } catch (error) {
       console.error('[cron:refund-settle-sweep] seat release failed:', id, error.message);
