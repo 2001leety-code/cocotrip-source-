@@ -6,8 +6,10 @@
  *
  * 규칙
  *   - 기사님께: 취소·날짜·지역 이름·예약번호, 바뀐 항공편과 짐 개수만. 취소 까닭, 환불, 금액, 손님 연락처와 손님이 적은 글은 넣지 않는다.
+ *     항공편 칸도 손님이 적는 글이다. 편명·터미널·개수 꼴일 때만 적고(driver-ride-notes.js rideFlight), 아니면 바뀐 것이 있다고만 하고 운영자에게 맡긴다.
  *   - 배차 상태(dispatchStatus)는 바꾸지 않는다. 날짜가 바뀌면 확정이 아니라고 말하고, 다시 확인하는 일은 운영자에게 남긴다.
  *   - 아직 답하지 않은 요청은 거둔다(취소·날짜 변경). 안 거두면 옛 날짜가 적힌 글의 [수락] 이 새 날짜로 수락된다.
+ *     날짜 변경이면 옛 날짜로 보낸 것만 거둔다. 그 사이 운영자가 새 날짜로 보낸 요청은 그대로 둔다.
  *   - 보내기 전에 예약에 적고(driverNotice) 끝나면 openAtMs 를 지운다. 다시 보내지 않는다. 못 보냈거나 모르면 운영자에게 "직접 알려 주세요".
  */
 import { FieldValue } from 'firebase-admin/firestore';
@@ -17,6 +19,7 @@ import { isKnownTestBooking } from './booking-test-flags.js';
 import { dispatchArea } from './dispatch-area.js';
 import { dispatchRefusal } from './dispatch-eligibility.js';
 import { dispatchState } from './dispatch-state.js';
+import { rideFlight } from './driver-ride-notes.js';
 import { recordAcceptedDelivery, requestMessageIds, wipePatch } from './dispatch-wipe.js';
 import { escapeTelegram as esc } from './escape.js';
 import { notify, within } from './notify.js';
@@ -34,15 +37,24 @@ const MAX_ASKED = 20;
 const text = (value) => (typeof value === 'string' ? value.trim() : '');
 const millis = (at) => (at && typeof at.toMillis === 'function' ? at.toMillis() : Number(at) || 0);
 const same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
-/** 손님이 고칠 수 있는 공항 칸을 한 줄로. "T1 KE123 · 짐 3개" */
-function airportText(b) {
+/** 손님이 고칠 수 있는 공항 칸: 적힌 그대로의 값. 바뀌었는지 견줄 때만 쓰고 글에는 넣지 않는다. */
+function airportTyped(b) {
   const { terminal, flightNumber, luggage } = b.airport && typeof b.airport === 'object' ? b.airport : {};
   const bags = ['small', 'medium', 'large'].reduce((sum, size) => sum + (Number(luggage && luggage[size]) || 0), 0);
-  return [[terminal, flightNumber].map(text).filter(Boolean).join(' ').slice(0, 60), bags ? `짐 ${bags}개` : ''].filter(Boolean).join(' · ');
+  return { terminal: String(terminal || '').trim(), flightNumber: String(flightNumber || '').trim(), bags: bags || '' };
+}
+/** 기사님께 보일 한 줄: "1터미널 · KE123 · 짐 3개". 정해진 꼴이 아닌 칸은 빠진다. */
+const airportText = (b) => rideFlight({ airport: b.airport });
+/** 적혀 있는데 꼴이 달라 airportText 에서 빠진 칸이 있는가(편명 칸에 적은 전화번호·금액 …). */
+function airportHidden(b) {
+  const typed = airportTyped(b);
+  const { luggage } = b.airport || {};
+  return Object.entries({ terminal: typed.terminal, flightNumber: typed.flightNumber, luggage: typed.bags && luggage })
+    .some(([key, value]) => value && !rideFlight({ airport: { [key]: value } }));
 }
 
 /** 정말 끝난 예약인가. 환불이 실패했거나 결과를 모르는 예약은 운영자가 정할 일이라 기사님께 "취소" 라고 하지 않는다. */
-const isOver = (b) => dispatchRefusal(null, b) === 'STOPPED' && !['REFUND_UNKNOWN', 'REFUND_FAILED'].includes(b.status);
+export const isOver = (b) => dispatchRefusal(null, b) === 'STOPPED' && !['REFUND_UNKNOWN', 'REFUND_FAILED'].includes(b.status);
 
 /** 가기로 한 기사님. 운영자가 이름만 적은 예약은 chatId 가 없다. 없으면 null. */
 function goingDriver(booking, rows) {
@@ -69,8 +81,12 @@ export function driverChangeTexts(orderID, booking, change) {
       asked: `<b>이 배차 요청은 취소됐어요. 답하지 않으셔도 돼요.</b>\n${facts(orderID, [date])}`,
     };
   }
+  const shown = airportText(booking);
   const extra = [
-    change.airport && `바뀐 항공편과 짐: ${esc(airportText(booking)) || '없음'}`,
+    change.airport && [
+      (shown || !change.airportHidden) && `바뀐 항공편과 짐: ${esc(shown) || '없음'}`,
+      change.airportHidden && '여기 적지 못한 항공편이나 짐 내용이 있어요. 운영자가 알려 드릴게요.',
+    ].filter(Boolean).join('\n'),
     change.memo && '손님이 요청 글도 바꿨어요. 내용은 운영자가 알려 드릴게요.',
   ];
   if (change.fromDate) {
@@ -106,9 +122,11 @@ export function ownerLine(booking, change, going, delivered, asked) {
   const dates = `${esc(change.fromDate)} → ${esc(booking.tourDate)}`;
   const what = change.cancelled ? '예약이 취소됐어요.' : change.fromDate ? `손님이 날짜를 바꿨어요(${dates}).` : `손님이 ${change.airport ? '항공편이나 짐을' : '요청 글을'} 바꿨어요.`;
   if (going && !delivered) return `<b>⚠️ 기사님께 직접 알려 주세요.</b> ${what} ${called(going.name)}께는 글을 못 보냈어요.`;
-  if (going && change.fromDate) return `<b>기사님께 알렸어요. 갈 수 있는지 다시 확인해 주세요.</b> ${what} ${called(going.name)}`;
-  if (going && change.memo) return `<b>기사님께 요청 글이 바뀌었다고만 알렸어요. 내용은 직접 전해 주세요.</b> ${called(going.name)}`;
-  if (asked.length && change.fromDate) return `<b>⚠️ 새 날짜로 다시 배차해 주세요.</b> ${what} ${asked.map((a) => called(a.name)).join(', ')}께 보낸 요청은 거뒀어요.`;
+  const also = change.airportHidden ? ' 바뀐 항공편이나 짐도 직접 전해 주세요.' : '';
+  if (going && change.fromDate) return `<b>기사님께 알렸어요. 갈 수 있는지 다시 확인해 주세요.</b> ${what} ${called(going.name)}${also}`;
+  if (going && change.memo) return `<b>기사님께 요청 글이 바뀌었다고만 알렸어요. 내용은 직접 전해 주세요.</b> ${called(going.name)}${also}`;
+  if (going && also) return `<b>기사님께 항공편이나 짐이 바뀌었다고만 알렸어요. 내용은 직접 전해 주세요.</b> ${called(going.name)}`;
+  if (asked.length && change.fromDate && !change.reasked) return `<b>⚠️ 새 날짜로 다시 배차해 주세요.</b> ${what} ${asked.map((a) => called(a.name)).join(', ')}께 보낸 요청은 거뒀어요.`;
   return '';
 }
 
@@ -126,14 +144,22 @@ export async function tellDriverOfChange({ db, bookingID, before = null, changeI
       const booking = snap.exists ? snap.data() : null;
       if (!booking || isKnownTestBooking(bookingID, booking) || isAdminBypassBooking({ ...booking, id: bookingID })) return null;
       const change = before
-        ? { fromDate: before.tourDate !== booking.tourDate ? before.tourDate : '', airport: airportText(before) !== airportText(booking), memo: !same(before.memo, booking.memo) }
+        ? { fromDate: before.tourDate !== booking.tourDate ? before.tourDate : '', airport: !same(airportTyped(before), airportTyped(booking)), memo: !same(before.memo, booking.memo) }
         : { cancelled: true };
       if (before ? isOver(booking) || !(change.fromDate || change.airport || change.memo) : !isOver(booking)) return null;
+      change.airportHidden = Boolean(change.airport) && airportHidden(booking);
 
       const docs = (await tx.get(db.collection('dispatch_messages').where('orderID', '==', bookingID))).docs;
-      const waiting = change.cancelled || change.fromDate ? docs.filter((doc) => doc.data().status === 'sent').slice(0, MAX_ASKED) : [];
+      // 요청 글에 적힌 날짜(dispatch-helpers.js)가 지금 예약 날짜면 바꾼 뒤에 새로 보낸 것이다. 날짜 칸이 없는 옛 기록은 옛 날짜로 본다(10분이면 만료된다).
+      const forNow = (row) => Boolean(change.fromDate && row.tourDate) && row.tourDate === booking.tourDate;
+      const open = change.cancelled || change.fromDate ? docs.filter((doc) => doc.data().status === 'sent') : [];
+      const waiting = open.filter((doc) => !forNow(doc.data())).slice(0, MAX_ASKED);
+      // 그 요청을 벌써 수락한 기사님은 새 날짜로 가기로 한 분이다 → 날짜가 바뀌었다고 알리지 않는다.
+      const agreed = booking.dispatchStatus === 'accepted' && docs.map((doc) => doc.data())
+        .some((row) => forNow(row) && String(row.driverChatId) === String(booking.dispatchedDriverId) && millis(row.sentAt) > millis(booking.lastModifiedAt));
+      change.reasked = agreed || open.some((doc) => forNow(doc.data()));
       const key = before ? `change:${changeId}` : `cancelled:${millis(booking.acceptedAt)}`;
-      const going = booking.driverNotice && booking.driverNotice.key === key ? null : goingDriver(booking, docs.map((doc) => doc.data()));
+      const going = agreed || (booking.driverNotice && booking.driverNotice.key === key) ? null : goingDriver(booking, docs.map((doc) => doc.data()));
       for (const doc of waiting) {
         tx.update(doc.ref, { status: 'expired', closedReason: change.cancelled ? 'STOPPED' : 'DATE_CHANGED', respondedAt: FieldValue.serverTimestamp(), ...wipePatch(requestMessageIds(doc.data())) });
       }

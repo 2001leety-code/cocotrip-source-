@@ -16,6 +16,7 @@ import { isCancelledByAdmin } from './admin-cancelled.js';
 import { isCalendarDate, kstDatePlusDays } from './calendar-date.js';
 import { dispatchRefusal } from './dispatch-eligibility.js';
 import { dispatchState } from './dispatch-state.js';
+import { isOver } from './driver-change-notice.js';
 import { escapeTelegram as esc } from './escape.js';
 import { notify, within } from './notify.js';
 import { isPreviewSuppressed } from './preview-notification-policy.js';
@@ -47,11 +48,19 @@ export function askTimeMs(booking, nowMs) {
   return Date.parse(`${kstDatePlusDays(nowMs, hour >= NIGHT_FROM ? 1 : 0)}T0${NIGHT_UNTIL}:00:00+09:00`);
 }
 
-/** 아직 기사님을 찾아야 하는 예약인가. 취소·환불·운행 끝·지난 날짜·시험 예약·차가 없는 상품은 아니다(배차 알림과 같은 판정). */
+/**
+ * 아직 기사님을 찾아야 하는 예약인가. 취소·전액 환불·운행 끝·지난 날짜·시험 예약·차가 없는 상품은 아니다(배차 알림과 같은 판정).
+ * 일부만 환불한 예약은 운행한다. 상태가 REFUNDED 로 적히기도 해서 상태 글자가 아니라 기사님 수락과 같은 판정(dispatchRefusal)으로 가른다.
+ */
 async function stillNeedsDriver(orderID, booking, nowMs) {
   const { needsRide } = await import('../_crons/dispatch-reminder.js');
-  return booking.dispatchStatus !== 'accepted' && !dispatchRefusal(null, booking, nowMs) && needsRide(orderID, booking, kstDatePlusDays(nowMs));
+  if (booking.dispatchStatus === 'accepted' || dispatchRefusal(null, booking, nowMs)) return false;
+  const partlyRefunded = /^(PARTIALLY_)?REFUNDED$/i.test(String(booking.status || '').trim()); // 전액 환불은 윗줄에서 걸렀다
+  return needsRide(orderID, partlyRefunded ? { ...booking, status: 'CONFIRMED' } : booking, kstDatePlusDays(nowMs));
 }
+
+/** 환불이 실패했거나 결과를 몰라 운행할 수도 있는 예약. 저절로 묻지는 않지만 말없이 거두지도 않는다. */
+const maybeRuns = (b) => b.dispatchStatus !== 'accepted' && !isCancelledByAdmin(b) && dispatchRefusal(null, b) === 'STOPPED' && !isOver(b);
 
 /** 전 기사에게 한꺼번에 보낸 배차인가(dispatch-state.js 와 같은 판정). */
 const askedEveryone = (b) => millis(b.dispatchBroadcast && b.dispatchBroadcast.attemptedAt) > 0 && millis(b.dispatchBroadcast.attemptedAt) >= millis(b.dispatchedAt);
@@ -104,6 +113,7 @@ const skipped = (missed) => (missed.length ? ` ${missed.map(called).join(', ')}�
 const tellHeld = (name, why, orderID) => tell(`<b>아침 7시에 다음 기사님께 물을게요.</b> ${called(name)}이 ${REASON[why]} 이어서 물어야 하는데 지금은 밤이에요.`, orderID);
 const tellAsked = (from, why, to, orderID, missed) => tell(`<b>다음 기사님께 물었어요.</b> ${called(from)}이 ${REASON[why]} ${called(to)}께 물었어요.${skipped(missed)}`, orderID);
 const tellUnsure = (name, orderID) => tell(`<b>⚠️ 배차 요청이 갔는지 기사님께 직접 확인해 주세요.</b> ${called(name)}께 보냈는데 답을 못 받았어요.`, orderID, true);
+const tellMaybeRuns = (orderID) => tell('<b>⚠️ 다음 기사님께 묻기를 멈췄어요. 운행하는 예약이면 다시 배차해 주세요.</b> 환불이 끝났는지 알 수 없는 예약이에요.', orderID, true);
 const tellNobody = (missed, orderID) => tell(`<b>⚠️ 다시 배차해 주세요.</b> 저절로 물어볼 기사님이 더 없어요.${skipped(missed)}`, orderID, true);
 
 /**
@@ -181,9 +191,9 @@ async function askOnce({ db, ref, orderID, on, nowMs }) {
   const nameOf = (id) => (drivers.find((d) => d.id === String(id)) || {}).name || '';
   const missed = (wait.missed || []).map(nameOf);
 
-  // 그 사이 수락했거나 취소됐거나 운행할 일이 없어졌다 → 조용히 거둔다.
+  // 그 사이 수락했거나 취소됐거나 운행할 일이 없어졌다 → 조용히 거둔다. 운행할 수도 있으면 운영자에게 알린다.
   if (!(await stillNeedsDriver(orderID, booking, nowMs))) {
-    await moveQueue(db, ref, wait, null);
+    if (await moveQueue(db, ref, wait, null) && maybeRuns(booking)) await tellMaybeRuns(orderID);
     return false;
   }
 

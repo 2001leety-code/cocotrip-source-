@@ -205,6 +205,7 @@ export async function sendDispatchToDriver(opts) {
     driverName: driver.name || '',
     driverVehicle: driver.vehicle || '',
     status: 'sent',
+    tourDate: String(booking.tourDate || ''), // 이 글에 적힌 날짜. 손님이 날짜를 바꾸면 옛 날짜로 보낸 요청만 거둔다(driver-change-notice.js)
     telegramMessageId: sent.result?.message_id || null,
     sentAt: FieldValue.serverTimestamp(),
     expiresAt: computeExpiryDate(sentAt),
