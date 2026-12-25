@@ -849,7 +849,7 @@ async function stillPaid({ attempt, orderID, baseUrl, accessToken, bookingIDs = 
   if (node && node.status === (lock.captureVerified.pending ? 'PENDING' : 'COMPLETED')) return stored;
   // A hold that was released since, or part of the money given back (one line of a cart, or by the operator): each booking's own status decides.
   if (node && ['COMPLETED', 'PARTIALLY_REFUNDED'].includes(node.status) && lock.bookingDurable === true) return stored;
-  // The booking is stored but the money moved: PayPal's own news stops the booking. Until then nothing more goes out.
+  // The booking is stored but the money moved: nothing more goes out. A refund's own news stops the booking; for a refused payment the operator is told and decides.
   if (lock.bookingDurable === true) {
     const moneyMovedAs = (node && node.status) || 'no-capture';
     return { state: 'unknown', reason: `paid-before-now-${moneyMovedAs}`, moneyMovedAs, sent: true, source: 'get' };
@@ -934,7 +934,7 @@ export async function answerFromBooking({ db, orderID, flow, lock, childIDs = []
   return null;
 }
 /** The cancel has not ended: PayPal may still refuse the refund and the booking stays. Neither "confirmed" nor "cancelled"; the screen keeps the order. */
-const stillCancelling = ({ orderID, flow }) => ({ status: 202, body: { ...pendingPaymentResponse({ orderID, flow, paymentStatus: 'CAPTURED' }), reviewReason: 'cancel_running' } });
+const stillCancelling = ({ orderID, flow }) => ({ status: 202, body: { ...pendingPaymentResponse({ orderID, flow, paymentStatus: 'CAPTURE_UNKNOWN', moneyMoved: true }), reviewReason: 'cancel_running' } });
 const seatAccepted = (orderID, message) => ({ status: 200, body: { ok: true, finalized: true, data: { orderID, currency: 'USD', message } } });
 
 async function lookUpOrCharge({ attempt, orderID, baseUrl, accessToken, postCapture, forbidPost = false, lookup: priorLookup = null, refuseCharge = null, settling = false }) {
@@ -1131,8 +1131,8 @@ export async function releaseHeldIntents({ db, attempt, intents, timestamp, hold
 }
 
 /**
- * 2026-12-25: the booking is stored (its mail may even be open to be sent), but PayPal now says the money is gone. Until PayPal's own news stops the
- *   booking, the guest's screens say "processing", no voucher is given and no mail goes out. releaseHeldIntents opens it again if the money is back.
+ * 2026-12-25: the booking is stored (its mail may even be open to be sent), but PayPal now says the money is gone. Until a refund's news or the
+ *   operator stops the booking (PayPal sends us nothing we read for a refused payment), the guest's screens say "processing", no voucher is given and no mail goes out. releaseHeldIntents opens it again if the money is back.
  */
 export async function holdUnpaidBookings({ db, attempt, bookingIDs, timestamp }) {
   return db.runTransaction(async (tx) => {

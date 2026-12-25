@@ -578,6 +578,7 @@ describe('Astra 첫 검사에서 나온 것', () => {
     // 취소가 아직 끝나지 않았다(거절되면 예약이 살아난다) → "취소됐다"고도 "확정"이라고도 하지 않는다.
     const cancelling = await pay({ body: { reconcile: true } });
     expect(cancelling).toMatchObject({ status: 202, body: { code: 'PAYMENT_RECOVERY_PENDING', finalized: false, paymentStatus: 'CAPTURE_UNKNOWN' } });
+    expect(cancelling.body.error).not.toContain('Payment was received'); // 취소하는 중인 손님에게 "받았고 예약을 저장하는 중"이라고 하지 않는다
     expect(cancelling.body.reviewReason).toBeUndefined(); // 같은 브라우저를 쓰는 다른 사람일 수 있다 — 취소 중이라는 것도 결제한 사람의 일이다
     h.db.__patch(`bookings/${ID}`, { status: 'CONFIRMED' });
     expect((await pay({ body: { reconcile: true } })).status).toBe(200);
