@@ -26,7 +26,7 @@ const { default: offerApi } = await import('../../api/driver-offer.js');
 // @ts-expect-error — ESM .js
 const { default: adminMembers } = await import('../../api/admin-dispatch-members.js');
 // @ts-expect-error — ESM .js
-const { sendPartnerDispatch, sweepPartnerDispatches, PARTNER_DISPATCHES } = await import('../../api/_shared/partner-dispatch.js');
+const { memberPartnerOffers, sendPartnerDispatch, sweepPartnerDispatches, PARTNER_DISPATCHES } = await import('../../api/_shared/partner-dispatch.js');
 // @ts-expect-error — ESM .js
 const { RUNTIME_FLAG_KEYS } = await import('../../api/_shared/runtime-flags.js');
 
@@ -235,7 +235,7 @@ describe('Astra 1회차 (2026-12-25)', () => {
 
   it('같은 이메일을 다른 회사로 다시 초대해도 앞 회사의 배차와 기사님이 보이지 않는다', async () => {
     await join(await invite('김가짜'));
-    const { id } = (await send()).json.data;
+    const { id } = (await send({}, { name: '이가짜', phone: DRIVER.phone })).json.data;
     await call(adminMembers, 'POST', { action: 'remove', id: boss.id });
     await call(adminMembers, 'POST', { action: 'add', email: boss.email, name: '나사장', company: '견본여행' });
     const { account, ...rest } = (await call(partner, 'GET')).json.data;
@@ -290,23 +290,49 @@ describe('Astra 1회차 (2026-12-25)', () => {
     expect((await send({}, PARK, { againOf: first.id })).status).toBe(200);
   });
 
-  it('밤늦은 운행은 자정이 지나도 여섯 시간 동안은 살아 있는 배차다', async () => {
+  it('밤늦은 운행은 자정이 지나도 열두 시간 동안은 살아 있는 배차다', async () => {
     const made = (await send({ time: '23:50' })).json.data;
     await acceptBy(tokenOf(made.text), { phone: DRIVER.phone });
     const { data } = world.db.docs.get(`${PARTNER_DISPATCHES}/${made.id}`);
     const start = Date.parse(`${data.date}T23:50:00+09:00`);
-    const again = (nowMs: number) => sendPartnerDispatch({ db: world.db, owner: { ...boss, company: '가짜관광' }, form: { ...FORM(), date: soon(6), time: '08:00' }, driver: DRIVER, key: newKey(), againOf: made.id, origin: 'https://x.test', nowMs });
+    const again = (nowMs: number) => sendPartnerDispatch({ db: world.db, owner: { ...boss, company: '가짜관광' }, form: { ...FORM(), date: soon(8), time: '08:00' }, driver: DRIVER, key: newKey(), againOf: made.id, origin: 'https://x.test', nowMs });
     expect((await again(start + 3_600_000)).code).toBe('STILL_LIVE');
-    expect((await again(start + 7 * 3_600_000)).ok).toBe(true);
+    expect((await again(start + 13 * 3_600_000)).ok).toBe(true);
   });
 
   it('초대가 지워진 기사님을 이름 그대로 링크로 바꿔 다시 올리지 못한다', async () => {
     const kim = await join(await invite('김가짜'));
+    expect((await send()).json.code).toBe('USE_MEMBER'); // 초대된 분의 이름은 링크로 보내지 않는다
     const { id } = (await send({}, { memberId: kim.id })).json.data;
     expect((await call(partner, 'POST', { action: 'cancel', id })).status).toBe(200);
     await call(adminMembers, 'POST', { action: 'remove', id: kim.id });
-    expect((await send({}, DRIVER, { againOf: id })).json.code).toBe('MEMBER_CHANGED');
+    expect((await send({}, DRIVER, { againOf: id })).json.code).toBe('REMOVED_DRIVER');
+    await call(adminMembers, 'POST', { action: 'add', email: 'again@example.com', name: '김가짜' }); // 다시 초대했어도 이 사장님과 잇기 전에는
+    expect((await send({}, { name: '김 가짜', phone: DRIVER.phone })).json.code).toBe('REMOVED_DRIVER'); // 새 배차로 적어도
     expect((await send({}, { name: '이가짜', phone: '010-0000-2222' }, { againOf: id })).status).toBe(200);
+  });
+
+  it('이어 올린 배차 가운데 날짜가 남은 것이 있으면, 지난 배차에서 올려도 같은 운행이다', async () => {
+    const first = (await send()).json.data; await call(partner, 'POST', { action: 'cancel', id: first.id });
+    const second = (await send({ date: soon(6) }, DRIVER, { againOf: first.id })).json.data; await call(partner, 'POST', { action: 'cancel', id: second.id });
+    await world.db.collection(PARTNER_DISPATCHES).doc(first.id).update({ date: soon(-2) });
+    expect((await send({ date: soon(6) }, DRIVER, { againOf: first.id })).status).toBe(200);
+    expect((await send({ date: soon(6), time: '10:00' }, { name: '박가짜', phone: '010-0000-3333' }, { againOf: second.id })).json.code).toBe('STILL_LIVE');
+  });
+
+  it('초대한 기사님의 목록에는 자정을 넘긴 운행도, 취소된 배차도 그 운행이 지날 때까지 보인다', async () => {
+    const kim = await join(await invite('김가짜'));
+    const { id } = (await send({ time: '23:50' }, { memberId: kim.id })).json.data;
+    const row = world.db.collection(PARTNER_DISPATCHES).doc(id);
+    const start = Date.parse(`${FORM().date}T23:50:00+09:00`);
+    const seen = async (nowMs: number) => (await memberPartnerOffers({ db: world.db, memberId: kim.id, nowMs })).map((one: any) => one.state);
+    await row.update({ status: 'accepted', viaApp: true });
+    expect([await seen(start + 3_600_000), await seen(start + 13 * 3_600_000)]).toEqual([['accepted'], []]);
+    await call(partner, 'POST', { action: 'cancel', id });
+    expect([await seen(start - 3_600_000), await seen(start + 13 * 3_600_000)]).toEqual([['cancelled'], []]);
+    as(kim);
+    const { url } = (await call(home, 'POST', { action: 'open', offerId: id })).json.data;
+    expect((await answer('view', tokenOf(url))).state).toBe('cancelled');
   });
 
   it('두 화면에서 같이 눌러도 한 운행에 배차 하나만 생긴다', async () => {

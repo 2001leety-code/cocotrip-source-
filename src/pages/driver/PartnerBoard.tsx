@@ -29,6 +29,8 @@ const ERRORS: Record<string, string> = {
   STILL_LIVE: '이 운행으로 올린 배차가 아직 살아 있어요. 목록에서 그 배차를 먼저 취소해 주세요. 다른 운행이면 새 배차로 올려 주세요.',
   ACCOUNT_CHANGED: '초대가 바뀌었어요. 화면을 다시 열어 주세요.',
   ALREADY_SENT: '앞에 누른 배차가 이미 올라갔어요. 목록에서 확인해 주세요.',
+  USE_MEMBER: '초대된 기사님은 위의 단추에서 골라 주세요. 이름만 같은 다른 분이면 이름 뒤에 구분을 붙여 주세요.',
+  REMOVED_DRIVER: '초대가 지워진 기사님이에요. 운영자에게 물어봐 주세요. 이름만 같은 다른 분이면 이름 뒤에 구분을 붙여 주세요.',
   MEMBER_CHANGED: '그 사이 기사님 명단이 바뀌었어요. 기사님을 다시 골라 주세요.',
   TOO_MANY: '답을 기다리는 배차가 너무 많아요. 답이 온 뒤에 올려 주세요.',
   ALREADY_CLOSED: '이미 닫힌 배차예요.',
@@ -44,7 +46,7 @@ export function PartnerBoard({ onFull, onGone }: { onFull: (full: boolean) => vo
   const [board, setBoard] = useState<Board | null>(null);
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState<{ form: Partial<Dispatch> } | { id: string } | null>(null);
-  const [sent, setSent] = useState<Record<string, { text: string; phone: string }>>({}); // 이 화면에서 올린 것만. 화면을 닫으면 없어진다
+  const [sent, setSent] = useState<Record<string, { text: string; phone: string; untilMs: number }>>({}); // 이 화면에서 올린 것만. 화면을 닫으면, 열어 두어도 운행 다음 날이면 없어진다
   const account = useRef(''); // 지금 화면의 초대
   const turn = useRef({ asked: 0, shown: 0 }); // 늦게 온 앞 목록이 나중 상태를 덮지 않게
   const here = useRef(true);
@@ -60,6 +62,7 @@ export function PartnerBoard({ onFull, onGone }: { onFull: (full: boolean) => vo
       if (account.current && next.account !== account.current) { setView(null); setSent({}); onFull(false); }
       account.current = next.account;
       setBoard(next); setFailed(false);
+      setSent((now) => Object.fromEntries(Object.entries(now).filter(([, one]) => one.untilMs > Date.now())));
     } catch (err) {
       if (!here.current || mine < turn.current.shown) return;
       if (['OFF', 'NOT_INVITED', 'AUTH_FAILED'].includes((err as Error).message)) { setSent({}); onGone(); return; }
@@ -80,9 +83,9 @@ export function PartnerBoard({ onFull, onGone }: { onFull: (full: boolean) => vo
   const stale = failed && <p className="dh-err" role="status">지금 상태를 확인하지 못했어요. 아래는 마지막으로 본 내용이에요.</p>;
   if (view && 'form' in view) {
     return (
-      <PartnerForm account={board.account} start={view.form} drivers={board.drivers} recent={board.dispatches.filter((one) => !one.memberId).map((one) => one.driverName)} onStale={load} onBack={() => go(null)} onSent={async (made, phone) => {
+      <PartnerForm account={board.account} start={view.form} drivers={board.drivers} recent={board.dispatches.filter((one) => !one.memberId).map((one) => one.driverName)} onStale={load} onBack={() => go(null)} onSent={async (made, phone, date) => {
         if (!here.current || account.current !== board.account) return; // 답을 기다리는 사이 로그아웃했거나 다른 회사로 바뀌었다
-        setSent((now) => ({ ...now, [made.id]: { text: made.text, phone } }));
+        setSent((now) => ({ ...now, [made.id]: { text: made.text, phone, untilMs: Date.parse(`${date}T00:00:00+09:00`) + 2 * 86_400_000 } }));
         await load();
         go({ id: made.id });
       }} />
@@ -188,7 +191,7 @@ function PartnerDetail({ one, text, phone, onBack, onAgain, onChanged, onCancell
         </>
       )}
       {one.state === 'accepted' && <p className="dh-note">손님 이름과 연락처는 기사님께 직접 알려 주세요. 여기에는 적지 않아요.</p>}
-      {one.state === 'cancelled' && <p className="dh-note">기사님이 링크를 열면 취소됐다고 보여요. 못 봤을 수 있으니 전화로도 알려 주세요.</p>}
+      {one.state === 'cancelled' && <p className="dh-note">{one.memberId ? '기사님의 배차 바로가기에 취소됐다고 나와요.' : '기사님이 링크를 열면 취소됐다고 보여요.'} 못 봤을 수 있으니 전화로도 알려 주세요.</p>}
       {one.state === 'locked' && <p className="dh-note">휴대폰 번호가 다섯 번 틀렸어요. 맞는 기사님께 보냈는지 확인해 주세요.</p>}
       {say && <p className="dh-err" role="status">{say}</p>}
       {one.state !== 'accepted' && !waiting && <button type="button" className={one.state === 'cancelled' && phone ? 'dh-line' : 'dh-go'} onClick={onAgain}>다시 올리기</button>}
@@ -213,7 +216,7 @@ const contacts = () => (navigator as Navigator & { contacts?: Contacts }).contac
 /** drivers = 초대된 기사님(알림이 가고 바로가기에서 답한다). recent = 링크로 보냈던 기사님의 이름 */
 function PartnerForm({ account, start, drivers, recent, onStale, onBack, onSent }: {
   account: string; start: Partial<Dispatch>; drivers: Driver[]; recent: string[]; onStale: () => Promise<void>; onBack: () => void;
-  onSent: (made: { id: string; text: string }, phone: string) => Promise<void>;
+  onSent: (made: { id: string; text: string }, phone: string, date: string) => Promise<void>;
 }) {
   const again = !!start.to;
   const [trip, setTrip] = useState({
@@ -233,7 +236,7 @@ function PartnerForm({ account, start, drivers, recent, onStale, onBack, onSent 
   const alarm = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (error && alarm.current && alarm.current.scrollIntoView) alarm.current.scrollIntoView({ block: 'center' }); }, [error]);
   const set = (key: keyof typeof trip) => (value: string) => { setTrip((now) => ({ ...now, [key]: value })); setError(''); };
-  const names = [...new Set(recent)].slice(0, 9);
+  const names = [...new Set(recent)].filter((name) => !drivers.some((one) => one.name === name)).slice(0, 9);
   const member = drivers.find((one) => one.id === driver.memberId);
 
   const choose = (next: typeof driver) => { setDriver(next); setError(''); };
@@ -258,7 +261,7 @@ function PartnerForm({ account, start, drivers, recent, onStale, onBack, onSent 
       const made = await askServer<{ id: string; text: string }>('/api/partner-dispatch', {
         action: 'send', account, key, ...(start.id ? { againOf: start.id } : {}), form: { ...rest, pax: count, payKrw: money, confirmed: confirmed ? trip.carrier : '' }, driver: person,
       });
-      await onSent(made, person.phone || '');
+      await onSent(made, person.phone || '', trip.date);
     } catch (err) { setError(errorText(err)); setBusy(false); void onStale(); }
   };
   const text = (key: 'to' | 'from' | 'pickup' | 'dropoff', max: number, hint: string) => (
@@ -295,7 +298,7 @@ function PartnerForm({ account, start, drivers, recent, onStale, onBack, onSent 
       {drivers.length + names.length > 0 && (
         <div className="dh-pick" role="group" aria-label="자주 부르는 기사님"><p>자주 부르는 기사님</p><div>
           {drivers.map((one) => <button key={one.id} type="button" className={driver.memberId === one.id ? 'on' : ''} aria-pressed={driver.memberId === one.id} onClick={() => choose({ name: '', phone: '', memberId: driver.memberId === one.id ? '' : one.id })}>{one.name}</button>)}
-          {names.map((name) => <button key={`이름 ${name}`} type="button" className={!driver.memberId && driver.name === name ? 'on' : ''} aria-pressed={!driver.memberId && driver.name === name} onClick={() => choose({ name, phone: '', memberId: '' })}>{drivers.some((one) => one.name === name) ? `${name} (링크)` : name}</button>)}
+          {names.map((name) => <button key={`이름 ${name}`} type="button" className={!driver.memberId && driver.name === name ? 'on' : ''} aria-pressed={!driver.memberId && driver.name === name} onClick={() => choose({ name, phone: '', memberId: '' })}>{name}</button>)}
         </div></div>
       )}
       {driver.memberId ? <p className="dh-note" role="status">{member ? `${member.name} 기사님은 배차 바로가기에서 답해요. 번호는 적지 않아도 돼요.` : '이 기사님은 명단에서 빠졌어요. 다시 골라 주세요.'}</p> : (

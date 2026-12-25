@@ -70,14 +70,14 @@ it('지난 배차를 다시 올리면 날짜, 기사님 번호, 회사 확인만
   expect((screen.getByLabelText(RENTAL) as HTMLInputElement).checked).toBe(false);
 });
 
-it('초대된 기사님을 고르면 이름과 번호를 적지 않고 알림으로 보낸다. 이름만 같은 분은 따로 보인다', async () => {
+it('초대된 기사님을 고르면 이름과 번호를 적지 않고 알림으로 보낸다', async () => {
   board([one({ state: 'expired', driverName: '박가짜' })], [{ id: 'm1', name: '박가짜', joined: true }]); show();
   fireEvent.click(await screen.findByRole('button', { name: '새 배차 올리기' }));
   press('박가짜');
   expect(screen.queryByLabelText('기사님 이름')).toBeNull();
   expect(screen.getByRole('button', { name: '기사님께 알림 보내기' })).toBeTruthy();
-  press('박가짜 (링크)');
-  expect((screen.getByLabelText('기사님 이름') as HTMLInputElement).value).toBe('박가짜');
+  expect(screen.getAllByRole('button', { name: /박가짜/ })).toHaveLength(1); // 앞에 링크로 보냈어도 같은 이름은 초대된 분 하나만 보인다
+  press('박가짜');
   expect(screen.getByRole('button', { name: '배차 올리기' })).toBeTruthy();
 });
 
@@ -216,4 +216,17 @@ it('초대가 없어지면 바깥에 알린다. 인터넷이 끊긴 것과 다�
   expect(gone).not.toHaveBeenCalled();
   world.down = false; world.gone = 'NOT_INVITED'; document.dispatchEvent(new Event('visibilitychange'));
   await waitFor(() => expect(gone).toHaveBeenCalled());
+});
+
+it('화면을 열어 두어도 운행 다음 날이 지나면 번호와 글을 버린다', async () => {
+  board(); show(); fireEvent.click(await screen.findByRole('button', { name: '새 배차 올리기' }));
+  type('가는 지역', '강릉'); type('타는 지역', '서울역'); type('날짜', '2099-01-15'); type('시간', '09:00'); type('인원', '4'); type(/받는 금액/, '123000');
+  type(/^타는 곳/, '가짜로 1'); type(/^내리는 곳/, '가짜호텔'); type('기사님 이름', '이가짜'); type(PHONE, '01000002222');
+  fireEvent.click(screen.getByLabelText('택시')); fireEvent.click(screen.getByLabelText(SAME));
+  board([one({ state: 'accepted' })]); press('배차 올리기');
+  await screen.findByRole('link', { name: '기사님께 전화하기' });
+  const later = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2099-01-17T00:00:01+09:00'));
+  document.dispatchEvent(new Event('visibilitychange'));
+  await waitFor(() => expect(screen.queryByRole('link', { name: '기사님께 전화하기' })).toBeNull());
+  later.mockRestore();
 });

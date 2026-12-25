@@ -19,7 +19,7 @@ import { PartnerBoard } from '@/pages/driver/PartnerBoard';
 import '@/styles/driver-home.css';
 
 interface Summary { date: string; lastDay: string; time: string; afterShow: boolean; pax: number; from: string; to: string }
-interface Offer { id: string; state: 'open' | 'accepted'; msLeft: number; summary: Summary; sender?: string }
+interface Offer { id: string; state: 'open' | 'accepted' | 'cancelled'; msLeft: number; summary: Summary; sender?: string }
 type Gate = 'loading' | 'failed' | 'off' | 'login' | 'stranger' | { name: string; offers: Offer[]; company?: string };
 interface InstallPrompt extends Event { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
 
@@ -232,7 +232,7 @@ function Home({ name, offers, company, onReload }: { name: string; offers: Offer
                 <SmallSign to={summary.to || '가는 곳 확인'} from={summary.from} />
                 <span className="dh-when">
                   <b>{summary.date ? day(summary.date) : '날짜 확인'}{summary.lastDay && ` ~ ${day(summary.lastDay)}`}<br />{timeOf(summary)}</b>{sender && <small>{sender}</small>}
-                  <em className={state}>{state === 'open' ? `${minutesLeft(msLeft)} 안에 답하기` : '수락했어요'}</em>
+                  <em className={state === 'cancelled' ? 'no' : state}>{state === 'open' ? `${minutesLeft(msLeft)} 안에 답하기` : state === 'cancelled' ? '취소됐어요' : '수락했어요'}</em>
                 </span>
               </button>
             </li>
