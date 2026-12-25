@@ -89,7 +89,8 @@ export const CHAT_REST = {
 // A shop's tax refund is not a booking refund. The phrase is taken out before the words above are looked for, so "I want a refund" beside it still counts.
 const TAX_REFUND = /(?:tax|vat)(?: money)? back\b|(?:tax|vat|duty)(?:[- ]?free)?[- ]*(?:cash )?refunds?|refund(?:s|ed)? (?:of |for |on |from )?(?:the |my |any )?(?:shopping |sales )?(?:tax|vat)\b|(?:택스|텍스) ?(?:리펀드|리펀|환급|환불)|(?:세금|부가(?:가치)?세|면세) ?(?:은|는|을|를|도)? ?(?:환급|환불|돌려 ?(?=받))|タックス ?リファンド|(?:税金|消費税|付加価値税|免税)(?:の|は|を)?(?:還付|返金|払い戻)|退税|退稅/gi;
 const TAX_ENTRY = 'INFO-12';
-const TAX_WORDS = /\btax(?!i)|\bv\.? ?a\.? ?t\b|\bgst\b|\btva\b|\biva\b|(?<!\b(?:on|off) )\bdut(?:y|ies)\b|세 ?금|부가 ?(?:가치)? ?세|면세|택스|텍스 ?리|タックス|税|稅/i;
+// These only add lines and the team, so there are no exceptions: "on duty" gets them too, because "information on duty rebates" must.
+const TAX_WORDS = /\btax(?!i)|\bv\.? ?a\.? ?t\b|\bgst\b|\btva\b|\biva\b|\bdut(?:y|ies)\b|\brebates?\b|세 ?금|부가 ?(?:가치)? ?세|면세|택스|텍스 ?리|タックス|税|稅/i;
 // Only words that can mean nothing but a booking: then the whole rule goes out. "Refund" and "change" can be the shop's when a tax refund stands beside them ("to a card").
 const REFUND_WORDS = /환불|refund|返金|払い戻|退款|退钱|退錢/i;
 const CANCEL_WORDS = /취소|cancel|キャンセル|取り消|取消|退订|退訂/i;
