@@ -1381,12 +1381,14 @@ const MODERATION_COPY: Record<Language, {
   title: string; subtitle: string; pending: string; openReports: string; queue: string; reportsTitle: string;
   post: string; images: string; approve: string; hide: string; resolve: string;
   empty: string; loadFailed: string; retry: string; done: string; reasonLabels: Record<string, string>;
+  autoHidden: string; autoHiddenDetail: string; restore: string; reply: string;
 }> = {
   en: {
     title: 'Community moderation', subtitle: 'Review held posts and reports, then approve or hide.',
     pending: 'Pending review', openReports: 'Open reports', queue: 'Held for review', reportsTitle: 'Reports',
     post: 'Post', images: 'photos', approve: 'Approve', hide: 'Hide', resolve: 'Mark resolved',
     empty: 'Nothing needs review right now.', loadFailed: 'Could not load the moderation queue.', retry: 'Try again', done: 'Done',
+    autoHidden: 'Hidden after a report', autoHiddenDetail: 'Not deleted. Restore a post and it stays up even if reported again.', restore: 'Restore', reply: 'Comment',
     reasonLabels: { spam: 'Spam / advertising', harassment: 'Harassment', unsafe: 'Unsafe content', scam: 'Scam / fraud' },
   },
   ko: {
@@ -1394,6 +1396,7 @@ const MODERATION_COPY: Record<Language, {
     pending: '검토 대기', openReports: '열린 신고', queue: '검토 대기 글', reportsTitle: '신고',
     post: '게시글', images: '사진', approve: '승인', hide: '숨김', resolve: '처리 완료',
     empty: '지금 검토할 항목이 없어요.', loadFailed: '검토 목록을 불러오지 못했어요.', retry: '다시 시도', done: '완료',
+    autoHidden: '신고로 숨긴 글', autoHiddenDetail: '지우지 않았어요. 되돌리면 다시 신고돼도 그대로 보여요.', restore: '되돌리기', reply: '댓글',
     reasonLabels: { spam: '도배·광고', harassment: '괴롭힘', unsafe: '위험한 내용', scam: '사기·허위' },
   },
   ja: {
@@ -1401,6 +1404,7 @@ const MODERATION_COPY: Record<Language, {
     pending: '確認待ち', openReports: '未対応の報告', queue: '確認待ち投稿', reportsTitle: '報告',
     post: '投稿', images: '写真', approve: '承認', hide: '非表示', resolve: '対応済み',
     empty: '現在確認が必要な項目はありません。', loadFailed: 'リストを読み込めませんでした。', retry: '再試行', done: '完了',
+    autoHidden: '報告で非表示にした投稿', autoHiddenDetail: '削除はしていません。元に戻すと、再び報告されても表示されたままになります。', restore: '元に戻す', reply: 'コメント',
     reasonLabels: { spam: 'スパム・広告', harassment: '嫌がらせ', unsafe: '危険な内容', scam: '詐欺・虚偽' },
   },
   zh: {
@@ -1408,6 +1412,7 @@ const MODERATION_COPY: Record<Language, {
     pending: '待审核', openReports: '未处理举报', queue: '待审帖子', reportsTitle: '举报',
     post: '帖子', images: '照片', approve: '通过', hide: '隐藏', resolve: '标记已处理',
     empty: '目前没有需要审核的内容。', loadFailed: '无法加载审核列表。', retry: '重试', done: '完成',
+    autoHidden: '因举报而隐藏的帖子', autoHiddenDetail: '并未删除。恢复后即使再次被举报也会继续显示。', restore: '恢复', reply: '评论',
     reasonLabels: { spam: '垃圾·广告', harassment: '骚扰', unsafe: '危险内容', scam: '诈骗·虚假' },
   },
 };
@@ -1420,6 +1425,9 @@ type ModReport = {
   reportId: string; postId: string; replyId: string | null; reason: string; createdAt: number | null;
   post: { title: string; body: string; status: string; authorName: string } | null;
 };
+type ModAutoHidden = {
+  reportId: string; postId: string; replyId: string | null; reason: string; createdAt: number | null; title: string; body: string;
+};
 
 export function CommunityModerationPage() {
   const { language } = useLanguage();
@@ -1427,6 +1435,7 @@ export function CommunityModerationPage() {
   const copy = MODERATION_COPY[language];
   const [queue, setQueue] = useState<ModQueueItem[]>([]);
   const [reports, setReports] = useState<ModReport[]>([]);
+  const [autoHidden, setAutoHidden] = useState<ModAutoHidden[]>([]);
   const [stats, setStats] = useState<{ pendingReview: number; openReports: number }>({ pendingReview: 0, openReports: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -1443,6 +1452,7 @@ export function CommunityModerationPage() {
       if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
       setQueue(data.data.queue || []);
       setReports(data.data.reports || []);
+      setAutoHidden(data.data.autoHidden || []);
       setStats(data.data.stats || { pendingReview: 0, openReports: 0 });
     } catch {
       setError(true);
@@ -1491,7 +1501,7 @@ export function CommunityModerationPage() {
             <p>{copy.loadFailed}</p>
             <button type="button" className="community-secondary-button" onClick={load}>{copy.retry}</button>
           </div>
-        ) : queue.length === 0 && reports.length === 0 ? (
+        ) : queue.length === 0 && reports.length === 0 && autoHidden.length === 0 ? (
           <div className="community-moderation-empty"><ShieldCheck size={26} /><p>{copy.empty}</p></div>
         ) : (
           <section className="community-moderation-list">
@@ -1528,6 +1538,25 @@ export function CommunityModerationPage() {
                         <button type="button" className="community-danger-button" disabled={busyId === r.reportId} onClick={() => act({ action: 'hide', postId: r.postId }, r.reportId)}><Trash2 size={16} />{copy.hide}</button>
                       )}
                       <button type="button" className="community-secondary-button" disabled={busyId === r.reportId} onClick={() => act({ action: 'resolve_report', reportId: r.reportId }, r.reportId)}><Check size={16} />{copy.resolve}</button>
+                    </footer>
+                  </article>
+                ))}
+              </div>
+            )}
+            {autoHidden.length > 0 && (
+              <div className="community-mod-group">
+                <div className="community-section-title"><span>{copy.autoHidden}</span><ShieldCheck size={17} /></div>
+                <p className="community-mod-body">{copy.autoHiddenDetail}</p>
+                {autoHidden.map((item) => (
+                  <article key={item.reportId} className="community-mod-card">
+                    <header>
+                      <div><strong>{item.replyId ? `${copy.reply}: ${item.title}` : item.title}</strong><small>{timeAgo(item.createdAt, COPY[language] as unknown as Copy)}</small></div>
+                      <span className="community-risk-badge is-medium">{copy.reasonLabels[item.reason] || item.reason}</span>
+                    </header>
+                    <p className="community-mod-body">{item.body}</p>
+                    <footer>
+                      <button type="button" className="community-secondary-button" disabled={busyId === item.reportId}
+                        onClick={() => act({ action: 'approve', postId: item.postId, ...(item.replyId ? { replyId: item.replyId } : {}), reportId: item.reportId }, item.reportId)}><Check size={16} />{copy.restore}</button>
                     </footer>
                   </article>
                 ))}
