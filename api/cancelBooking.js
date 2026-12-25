@@ -400,7 +400,10 @@ export default async function handler(req, res) {
       } catch (e) { restored = false; console.error('[cancelBooking] post-refund state write failed:', e.message); }
 
       if (!restored && !outcomeUnknown) { // 되돌리기는 됐는데 그 답만 못 받았을 수 있다
-        const now = (await ref.get().catch(() => null))?.data() || {};
+        const snap = await ref.get().catch(() => null);
+        // 확정으로 되돌렸는지도 못 봤다 → 되돌렸다면 스윕은 안 본다. 손님은 "확인 중"이라고 듣게 되니 운영자에게 알린다.
+        if (!snap) await alertPaymentError(Object.assign(new Error('RESTORE_UNSEEN'), { code: refundResult.code }), { source: 'cancelBooking', alert: 'errorWhileRefunding', ref: bookingID, trip: booking });
+        const now = snap?.data() || {};
         restored = now.status === 'CONFIRMED' && now.refundOpen === false;
       }
       // 확정으로 되돌리지 못했으면 요청이 열린 채라 스윕이 환불을 다시 보낸다 → "실패"라고 하지 않고 확인 중이라고 한다.

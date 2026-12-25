@@ -280,7 +280,7 @@ async function settleUnknown({ db, ref, id, booking, request, nowMs }) {
 
 /** 환불 실패는 예약에 먼저 적고(손님 화면이 "처리 중"으로 남지 않게) 알린다. 알림이 못 갔으면 열어 두고 다음 실행에서 알림만 다시 보낸다. */
 async function tellFailed({ db, ref, id, booking, request, tech }) {
-  if (!await alert({ key: 'refund-outcome-unknown-failed', name: 'refundFailed', id, booking, request, tech })) return 'alert-not-sent';
+  if (!await alert({ key: 'refund-outcome-unknown-failed', name: 'refundFailed', id, booking, request, facts: request.source === 'guest' ? notToldYet(request) : [], tech })) return 'alert-not-sent';
   // 알리는 사이 운영자가 다시 환불해 웹훅이 새로 적었으면 열어 둔다 — 새 환불의 확인·메일·배차 알림이 남아 있다.
   await db.runTransaction(async (tx) => {
     const latest = (await tx.get(ref)).data() || {};
@@ -433,7 +433,9 @@ async function sendCanceledNotice({ id, booking, request, pending }) {
 async function sendRefundMail({ ref, id, booking, request }) {
   let to;
   try { to = await refundMailTo(booking); } catch (error) { console.error('[cron:refund-settle-sweep] member lookup failed:', id, error.code || error.name); return false; }
-  if (!to || request.mailStarted === true) return true; // 지난번에 보내다 끊겼다 = 갔는지 모른다
+  if (!to) return true;
+  // 지난번에 보내다 끊겼다 = 갔는지 모른다. 두 번 보내지 않고 운영자에게 알린다(알림이 갈 때까지 열어 둔다).
+  if (request.mailStarted === true) return alert({ key: 'refund-outcome-unknown-mail', name: 'refundAlertMissed', id, booking, request, facts: [['갔는지 모르는 것', '손님 환불 메일']], severity: 'high' });
   await ref.update({ 'refundRequest.mailStarted': true });
   try {
     const { subject, html, text } = buildManualPaymentEmail('refunded', {

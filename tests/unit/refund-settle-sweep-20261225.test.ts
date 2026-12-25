@@ -651,6 +651,7 @@ describe('스윕이 보내는 소식', () => {
     h.db.__patch(PATH, { status: 'REFUNDED', refundRequest: { ...booking().refundRequest, finalSeen: true, mailStarted: true } });
     expect(await runSweep(5)).toEqual({ finished: 1 });
     expect(h.mail).not.toHaveBeenCalled();
+    expect(alertNames()).toEqual([`refund-outcome-unknown-mail-${ID}`]); // 안 갔을 수도 있으니 한 번 알린다
   });
 
   it('메일을 20분 넘게 못 보내면 한 번 알린다', async () => {
@@ -923,5 +924,31 @@ describe('범위를 좁힌 뒤 검사에서 나온 것', () => {
     expect(alertNames()).toEqual([`refund-outcome-unknown-lock-${ID}`, `refund-outcome-unknown-lock-${ID}`]); // 첫 번은 못 갔다
     expect(booking().status).toBe('REFUND_UNKNOWN');
     expect(paypal.posts).toHaveLength(0);
+  });
+
+  it('손님 취소가 환불 실패로 끝나면 배차 취소 알림이 안 간 것도 알린다', async () => {
+    paypal.replies = ['timeout-before', 'refused'];
+    await askCancel();
+    expect(await runSweep(25)).toEqual({ 'refund-failed': 1 });
+    expect(h.alert.mock.calls.at(-1)![0].message).toContain('배차 취소 알림이 안 갔어요');
+  });
+
+  it('거절 뒤 확정으로 되돌렸는지도 못 보면 손님께 "확인 중"이라고 하고 운영자에게 알린다', async () => {
+    paypal.replies = ['refused'];
+    const run = h.db.runTransaction.bind(h.db);
+    const real = h.db.collection;
+    let count = 0;
+    h.db.runTransaction = async (...args: any[]) => {
+      const out = await run(...args);
+      if ((count += 1) !== 2) return out;
+      h.db.collection = real; blind = true;
+      throw new Error('ack lost');
+    };
+    let blind = false;
+    h.db.collection = (name: string) => { const c = real.call(h.db, name); const doc = c.doc.bind(c);
+      return Object.assign(Object.create(c), c, { doc: (id: string) => { const r = doc(id); const get = r.get.bind(r); r.get = async () => { if (blind) throw new Error('down'); return get(); }; return r; } }); };
+    expect((await askCancel()).status).toBe(202);
+    expect(booking()).toMatchObject({ status: 'CONFIRMED', refundOpen: false });
+    expect(h.alert).toHaveBeenCalledTimes(1);
   });
 });
