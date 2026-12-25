@@ -7,7 +7,7 @@
  * 맡기는 것은 앱이 지금 살아 있을 때뿐이다(ownerAppReady). 하나라도 확인되지 않거나 2초 안에 못 정하면 텔레그램이 바로 간다.
  * 둘 다 갈 수는 있어도 둘 다 안 가는 일은 없게 만든다.
  *
- * 맡아 둔 글에는 손님 정보가 있을 수 있다(새 예약·견적 문의). 서버 열쇠로 잠가 두고 보통 15분 안에 지운다. 텔레그램까지 멈춰 있어도 하루가 되면 보내지 않고 지운다.
+ * 맡아 둔 글에는 손님 정보가 있을 수 있다(새 예약·견적 문의). 서버 열쇠로 잠가 두고 보통 15분 안에 지운다. 텔레그램까지 멈춰 있어도 22시간이 되면(HELD_KEEP_MS) 보내지 않고 지운다. 하루를 넘기지 않는다.
  */
 import { randomUUID } from 'node:crypto';
 import { logger } from './log.js';
@@ -25,10 +25,15 @@ export const HELD_DUE_MS = 12 * 60_000;
 const READY_MS = 12 * 60_000;
 /** 이 알림보다 먼저 울린 것은 다른 일이다. 예약을 저장하고 알림까지 걸리는 시간만큼만 봐준다. */
 const EARLIER_MS = 10 * 60_000;
-export const HELD_KEEP_MS = 86_400_000;
+/**
+ * 이때부터는 보내지 않고 지운다. 약속은 하루(24시간)다. 지우는 일은 5분마다(settleHeldTelegrams), 그 일이 멈추면 한 시간마다
+ * (owner-alert-retention-sweep) 도니, 맡긴 시각이 그 사이 어디여도 하루 안에 지워지게 두 시간을 남긴다.
+ */
+export const HELD_KEEP_MS = 22 * 3_600_000;
 const LEASE_MS = 90_000;
-/** 갔는지 모르는 글을 다시 보내기까지. 그때마다 두 배로 늘려, 겹치는 글을 줄이면서 하루가 될 때까지 포기하지 않는다. 5분 점검과 어긋나지 않게 조금 짧다. */
+/** 갔는지 모르는 글을 다시 보내기까지. 그때마다 두 배로, 한 시간까지 늘려 겹치는 글을 줄인다. 통신이 돌아오면 늦어도 한 시간 안에 간다. 5분 점검과 어긋나지 않게 조금 짧다. */
 const UNKNOWN_WAIT_MS = 4.5 * 60_000;
+const UNKNOWN_WAIT_MAX_MS = 59 * 60_000;
 const PART_MAX = 4000;
 const PREFIX = '📵 <b>폰에 앱 알림이 뜬 것을 확인하지 못해 텔레그램으로 보내요</b>\n\n';
 const UNREADABLE = `${PREFIX}알림 글을 읽지 못했어요. 운영센터에서 새 예약과 결제를 확인해 주세요. 읽을 수 있게 되면 원래 글도 보내요.`;
@@ -128,7 +133,7 @@ export async function settleHeldTelegrams({ db, send, secret, now = Date.now, bu
     try { if (!row.partsSent) verdict = await appResult(db, row); } catch { result.ok = false; result.code = 'LEDGER_UNAVAILABLE'; }
     if (verdict === 'covered') { await doc.ref.delete(); return 'covered'; }
     const age = now() - row.heldAtMs;
-    // 하루가 된 글은 보내지 않고 지운다: 손님 정보를 하루 넘게 두지 않고, 어제 일을 새 일처럼 울리지 않는다.
+    // 기한이 된 글은 보내지 않고 지운다: 손님 정보를 하루 넘게 두지 않고, 어제 일을 새 일처럼 울리지 않는다.
     if (age >= HELD_KEEP_MS) { await doc.ref.delete(); return 'dropped'; }
     if ((verdict !== 'failed' && age < HELD_DUE_MS) || row.nextTryAtMs > now()) return 'waiting';
 
@@ -136,7 +141,7 @@ export async function settleHeldTelegrams({ db, send, secret, now = Date.now, bu
     if (!message && row.noticed) return 'retry'; // 열쇠가 돌아오면 원래 글이 간다
     const claimed = await db.runTransaction(async (tx) => {
       const current = (await tx.get(doc.ref)).data();
-      if (!current || current.leaseUntilMs > now()) return null;
+      if (!current || current.leaseUntilMs > now() || current.nextTryAtMs > now()) return null;
       tx.update(doc.ref, { leaseUntilMs: now() + LEASE_MS });
       return current;
     });
@@ -149,11 +154,12 @@ export async function settleHeldTelegrams({ db, send, secret, now = Date.now, bu
     }
     const parts = telegramParts(`${PREFIX}${message.text}`);
     for (let i = claimed.partsSent || 0; i < parts.length; i++) {
+      if (now() - row.heldAtMs >= HELD_KEEP_MS) { await doc.ref.delete(); return 'dropped'; } // 보내는 사이에 기한이 됐다
       const delivery = await sendPart(send, message.via, parts[i]);
       if (delivery !== 'sent') {
         // rejected·skipped = 가지 않았다 → 다음 점검 때 다시. unknown = 갔을 수도 있다 → 점점 띄엄띄엄 다시(겹치는 쪽이 안 가는 쪽보다 낫다).
         const unknowns = (claimed.unknowns || 0) + 1;
-        await doc.ref.update({ leaseUntilMs: 0, partsSent: i, ...(delivery === 'unknown' ? { unknowns, nextTryAtMs: now() + UNKNOWN_WAIT_MS * 2 ** (unknowns - 1) } : {}) });
+        await doc.ref.update({ leaseUntilMs: 0, partsSent: i, ...(delivery === 'unknown' ? { unknowns, nextTryAtMs: now() + Math.min(UNKNOWN_WAIT_MS * 2 ** (unknowns - 1), UNKNOWN_WAIT_MAX_MS) } : {}) });
         return 'retry';
       }
       if (i + 1 < parts.length) await doc.ref.update({ partsSent: i + 1, leaseUntilMs: now() + LEASE_MS });
@@ -177,7 +183,7 @@ async function sendPart(send, via, text) {
   } catch { return 'unknown'; }
 }
 
-/** 보관 기간 지키기(owner-alert-retention-sweep): 위의 일이 멈춰 있어도 하루가 된 글은 지운다. */
+/** 보관 기간 지키기(owner-alert-retention-sweep): 위의 일이 멈춰 있어도 기한(HELD_KEEP_MS)이 된 글은 지운다. */
 export async function pruneHeldTelegrams(db, beforeMs, limit, shouldContinue = () => true) {
   const snap = await db.collection(OWNER_HELD_COLLECTION).where('heldAtMs', '<=', beforeMs).orderBy('heldAtMs', 'asc').limit(limit).get();
   let removed = 0;

@@ -271,7 +271,7 @@ describe('앱이 못 알리면 텔레그램으로 간다', () => {
     await pass(4);
     cameOnce();
   });
-  it('텔레그램이 거절하면 다음 번에 다시 보낸다. 하루가 지나면 지우고 서버 오류로 남긴다', async () => {
+  it('텔레그램이 거절하면 다음 번에 다시 보낸다. 기한이 되면 지우고 서버 오류로 남긴다', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     await start();
     push.mockResolvedValue({ outcome: 'rejected' });
@@ -285,23 +285,25 @@ describe('앱이 못 알리면 텔레그램으로 간다', () => {
     store.rows.set(`${OWNER_HELD_COLLECTION}/old`, { version: 1, eventKey: 'x', urgent: false, heldAtMs: world.now - HELD_KEEP_MS, leaseUntilMs: 0, sealed: 'broken' });
     expect(await fallback()).toMatchObject({ ok: false, code: 'ALERT_DROPPED' });
     expect(held()).toBe(0);
-    expect(telegram).toHaveLength(before); // 하루가 된 글은 보내지도 않는다
+    expect(telegram).toHaveLength(before); // 기한이 된 글은 보내지도 않는다
     expect(error.mock.calls.some(([line]) => String(line).includes('neither the app nor Telegram'))).toBe(true);
   });
   it('거절 두 번 뒤 통신 오류가 나도 지우지 않고, 통신 오류가 이어지면 점점 띄엄띄엄 다시 보낸다', async () => {
     await start();
     push.mockResolvedValue({ outcome: 'rejected' });
     telegramAnswer = () => ({ ok: false, status: 400, json: async () => ({ ok: false, description: 'no' }) });
-    await pass(2);
+    await pass(4);
+    expect(telegram.length).toBeGreaterThanOrEqual(2); // 정말 두 번 넘게 거절됐다
+    expect(held()).toBe(1);
     telegramAnswer = () => { throw new Error('down'); };
     let tries = 0;
     const down = telegramAnswer; telegramAnswer = () => { tries++; return down(); };
     await pass(24); // 두 시간
     expect(held()).toBe(1);
-    expect(tries).toBeGreaterThanOrEqual(4); expect(tries).toBeLessThanOrEqual(6);
+    expect(tries).toBeGreaterThanOrEqual(4); expect(tries).toBeLessThanOrEqual(7);
     telegramAnswer = () => ({ ok: true, status: 200, json: async () => ({ ok: true, result: { message_id: 1 } }) });
     const refused = telegram.length;
-    await pass(40);
+    await pass(12); // 통신이 돌아오면 한 시간 안에 간다
     expect(telegram).toHaveLength(refused + 1);
     expect(held()).toBe(0);
   });
@@ -348,15 +350,35 @@ describe('앱이 못 알리면 텔레그램으로 간다', () => {
     const db = { ...store.db, runTransaction: vi.fn(store.db.runTransaction).mockRejectedValueOnce(new Error('down')) };
     expect(await settleHeldTelegrams(any({ db, send, secret: ENV.CRON_SECRET, now }))).toMatchObject({ ok: false, code: 'STORE_UNAVAILABLE', sent: 1 });
   });
-  it('이 일이 통째로 멈춰도 하루가 된 글은 한 시간마다 도는 정리가 지운다', async () => {
-    await start();
-    world.now += HELD_KEEP_MS - MIN;
+  it('맡긴 시각과 정리하는 시각이 어긋나도 하루(24시간)를 넘기지 않는다: 이 일이 통째로 멈춰 한 시간마다 도는 정리만 남아도', async () => {
+    const HOUR = 60 * MIN;
     const tidy = () => ownerAlertRetentionSweepTask(any({ env: ENV, now, loadDb: async () => store.db }));
-    await tidy(); expect(held()).toBe(1);
-    world.now += MIN;
-    await tidy(); expect(held()).toBe(0);
+    const begun = world.now;
+    for (const offset of [0, 1, 11, 30, 59]) {
+      world.now = begun; await start();
+      let at = begun + offset * MIN;
+      for (; held(); at += HOUR) { world.now = at; await tidy(); expect(at - begun).toBeLessThan(24 * HOUR); }
+      expect(at - begun).toBeGreaterThan(HELD_KEEP_MS); // 너무 일찍 지우지도 않는다
+      store.rows.delete('bookings/ORDER1');
+    }
     const crons = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8')).crons;
     expect(crons).toContainEqual({ path: '/api/cron-runner?job=owner-alert-retention-sweep', schedule: '11 * * * *' });
+  });
+  it('여러 조각을 보내는 사이에 기한이 되면 나머지는 보내지 않고 지운다', async () => {
+    const text = '가'.repeat(9000);
+    await holdTelegram(receipt().appRow, { via: 'booking', text }, any({ env: ENV, now, loadServices: async () => services() }));
+    world.now += HELD_KEEP_MS - 5000;
+    const send = vi.fn(async () => { world.now += 6000; return { ok: true, delivery: 'sent' }; });
+    expect(await settleHeldTelegrams(any({ db: store.db, send, secret: ENV.CRON_SECRET, now }))).toMatchObject({ code: 'ALERT_DROPPED', dropped: 1 });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(held()).toBe(0);
+  });
+  it('겹쳐 돌아도 다시 보낼 때까지 기다리는 시간을 건너뛰지 않는다', async () => {
+    await start();
+    world.now += HELD_DUE_MS;
+    const send = vi.fn(async () => ({ ok: false, delivery: 'unknown' }));
+    await Promise.all([1, 2].map(() => settleHeldTelegrams(any({ db: store.db, send, secret: ENV.CRON_SECRET, now }))));
+    expect(send).toHaveBeenCalledTimes(1);
   });
   it('겹쳐 돌아도 한 통만 간다', async () => {
     await start();

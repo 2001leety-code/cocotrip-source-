@@ -198,9 +198,10 @@ export async function answerFromOwnerApp({ db }, config, { installationId, tag, 
       return rows;
     };
     if (shown && eventKey) {
-      const rows = known ? await alertRows() : [];
+      // Only the phone that receives alerts now: a late answer of an earlier phone says nothing about what was sent since.
+      const rows = linked ? await alertRows() : [];
       if (!rows) return { linked, later: true };
-      for (const [event, row] of rows) if (row && row.shownAtMs === undefined) tx.update(event, { shownAtMs: now });
+      for (const [event, row] of rows) if (['sending', 'accepted', 'unknown'].includes(row?.status) && row.shownAtMs === undefined) tx.update(event, { shownAtMs: now });
       return { linked };
     }
     if (shown) {
