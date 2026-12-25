@@ -28,7 +28,7 @@ body{margin:0;background:var(--road);color:#fff;font:18px/1.5 Pretendard,-apple-
 main{max-width:480px;margin:0 auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom));position:relative}
 .brand{display:flex;align-items:center;min-height:26px;font-size:17px;font-weight:700;margin:0 0 14px}
 .brand i{width:26px;height:26px;margin-right:7px;background:url(data:image/png;base64,${MARK}) center/contain no-repeat}
-h1{font-size:32px;line-height:1.25;margin:0 0 4px;letter-spacing:-.02em}
+h1{font-size:32px;line-height:1.25;margin:0 0 4px}
 h1:focus{outline:none}
 .lead{margin:0 0 14px;color:var(--soft);font-size:17px}
 .quiet{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -39,8 +39,8 @@ dl,dd,dt,p{margin:0}
 .sign dl{position:relative;border:4px solid #fff;border-radius:9px;padding:15px 14px 15px 78px}
 .sign .near{margin-top:12px}
 .sign dt{font-size:17px;line-height:1.4;color:#d9ebe2}
-.sign dd{font-size:22px;font-weight:700;line-height:1.3;letter-spacing:-.01em}
-.sign .far dd{font-size:clamp(36px,12.4vw,50px);font-weight:800;line-height:1.14;letter-spacing:-.02em}
+.sign dd{font-size:22px;font-weight:700;line-height:1.3}
+.sign .far dd{font-size:clamp(36px,12.4vw,50px);font-weight:800;line-height:1.18}
 .sign .far.long dd{font-size:29px;line-height:1.22}
 .arrow{position:absolute;left:24px;top:26px;bottom:26px;width:46px}
 .arrow i{position:absolute;left:17px;width:12px;top:26px;bottom:0;background:#fff;transform-origin:50% 100%}
@@ -63,7 +63,7 @@ dl,dd,dt,p{margin:0}
 .plate .pax dd{display:block}
 .pay{padding:0 8px;margin:0 0 4px}
 .pay span{display:block;font-size:17px;color:var(--soft)}
-.pay b{display:block;font-size:clamp(44px,14vw,54px);line-height:1.12;font-weight:800;letter-spacing:-.03em}
+.pay b{display:block;font-size:clamp(44px,14vw,54px);line-height:1.2;font-weight:800;letter-spacing:.01em;margin:0 0 10px}
 .pay+.lead{padding:0 8px}
 .rows{margin:0 0 16px;padding:0 8px}
 .rows div{display:flex;padding:12px 0;border-top:1px solid #5d5a55}
@@ -72,7 +72,7 @@ dl,dd,dt,p{margin:0}
 .rows dd{flex:1;min-width:0;font-size:21px;font-weight:700;line-height:1.4}
 .rows dd.small{font-size:18px;font-weight:500;line-height:1.5}
 .rows .won dd{font-size:27px}
-.rows .won small{display:block;font-size:16px;font-weight:500}
+.rows .won small{display:block;margin-top:5px;font-size:16px;font-weight:500}
 button,a.call{display:flex;align-items:center;justify-content:center;width:100%;min-height:66px;border-radius:4px;border:0;font:inherit;font-size:24px;font-weight:800;text-decoration:none;cursor:pointer;margin:0 0 10px}
 .go,a.call{background:var(--gold);color:var(--ink)}
 .go:active,a.call:active{background:#dba700}
