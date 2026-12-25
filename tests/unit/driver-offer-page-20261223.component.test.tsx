@@ -690,6 +690,20 @@ it('지도 앱에는 칸에 보이는 글만 넘어간다. 모르는 주소면 �
   expect([view().querySelector('label[for=find]')!.textContent, box().value]).toEqual(['내리는 곳, 지도에서 찾을 말', '']); // 주소가 바뀌면 고친 말도 새로
 });
 
+it('주소를 통째로 붙이거나 호수, 비밀번호, 전화번호가 보이면 지도 앱을 열지 않는다. 고친 말은 다른 배차로 넘어가지 않는다', async () => {
+  const address = '가짜빌라 703 비번 1234';
+  const ride = (state = 'accepted') => ({ ...ACCEPTED, state, known: true, details: { ...ACCEPTED.details, pickup: address }, day: { open: true, steps: {}, map: { pickup: '', dropoff: '' } } });
+  await open(ride());
+  const box = () => view().querySelector('.find') as HTMLInputElement;
+  const go = (text: string) => { box().value = text; box().dispatchEvent(new Event('input')); const click = new MouseEvent('click', { bubbles: true, cancelable: true }); click.preventDefault = vi.fn(click.preventDefault.bind(click)); view().querySelector('.map a')!.dispatchEvent(click); return !click.defaultPrevented; };
+  expect([address, '가짜빌라 302호', '가짜아파트 101동', '김가짜 01000001111', '공동현관 #12'].map(go)).toEqual([false, false, false, false, false]);
+  expect(view().querySelector('.tip')!.textContent).toContain('도로명이나 건물 이름만 남겨 주세요');
+  expect(['가짜빌라', '서울 중구 퇴계로 77', '2호선 강남역', '역삼1동 가짜빌딩'].map(go)).toEqual([true, true, true, true]);
+  answers = [ride(), ride(), ride()]; history.replaceState(null, '', `#t=${'B'.repeat(43)}`); window.dispatchEvent(new Event('hashchange'));
+  await vi.advanceTimersByTimeAsync(50);
+  expect(box().value).toBe('');
+});
+
 it('카카오톡 링크로 연 확정 화면에는 길찾기와 상황 단추가 없다', async () => {
   await open(ACCEPTED);
   expect(view().querySelector('.map, .steps')).toBeNull();

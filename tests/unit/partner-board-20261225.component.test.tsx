@@ -25,6 +25,7 @@ const show = () => render(<PartnerBoard onFull={full} onGone={gone} />);
 
 beforeEach(() => { localStorage.clear(); world.down = false; world.gone = ''; full.mockClear(); gone.mockClear(); window.scrollTo = vi.fn() as unknown as typeof window.scrollTo; world.post = vi.fn(async () => ({ ok: true, data: { id: 'p1', text: '[가짜관광] 새 배차예요.\nhttps://x.test/driver/offer#t=x', expiresAtMs: Date.now() + 1_800_000, alerted: false } })); });
 const PHONE = /^기사님 휴대폰 번호/;
+const OTHER = '운영자가 초대를 지운 기사님이 아니에요';
 const RENTAL = '외국인 손님 이름으로 차를 빌렸고, 기사님도 그 회사에서 나와요';
 afterEach(() => { expect(localStorage.length).toBe(0); /* 폰에는 아무것도 적지 않는다 */ cleanup(); vi.unstubAllGlobals(); });
 
@@ -39,6 +40,9 @@ it('표지판을 채워 올리고, 글을 카톡으로 보낸다. 번호와 글�
   expect(world.post).not.toHaveBeenCalled();
   expect(screen.queryByText(/자가용$/)).toBeNull();
   fireEvent.click(screen.getByLabelText('렌터카'));
+  press('배차 올리기'); await screen.findByText('초대가 지워진 기사님이 아닌지 확인하고 체크해 주세요.');
+  expect(world.post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByLabelText(OTHER));
   world.post.mockResolvedValueOnce({ ok: false, code: 'RENTAL_NOT_GUEST' });
   press('배차 올리기');
   await screen.findByText('외국인 손님 이름으로 빌린 렌터카인지 확인하고 체크해 주세요.');
@@ -49,7 +53,7 @@ it('표지판을 채워 올리고, 글을 카톡으로 보낸다. 번호와 글�
   expect(world.post.mock.calls[0][0].key).toBe(world.post.mock.calls[1][0].key); // 다시 눌러도 같은 배차다
   expect(world.post.mock.calls[1][0]).toEqual({
     action: 'send', account: 'a1', key: expect.stringMatching(/^[\w-]{43}$/), form: { to: '강릉 안목', from: '서울역', pickup: '가짜로 1', dropoff: '가짜호텔', date: '2099-01-15', time: '09:00', payWhen: 'day', carrier: 'rental', pax: 4, payKrw: 123_000, confirmed: 'rental' },
-    driver: { name: '김가짜', phone: '01000001111' },
+    driver: { name: '김가짜', phone: '01000001111', other: true },
   });
   const share = vi.fn(async () => {}); vi.stubGlobal('navigator', Object.create(window.navigator, { share: { value: share } }));
   press('카톡으로 보내기');
@@ -120,7 +124,7 @@ it('숫자를 다르게 읽을 수 있으면 보내지 않고 다시 묻는다',
   press('배차 올리기');
   expect((await screen.findByRole('alert')).textContent).toContain('점은 빼');
   expect(world.post).not.toHaveBeenCalled();
-  type('인원', '3'); type(/받는 금액/, '50000'); press('배차 올리기');
+  type('인원', '3'); type(/받는 금액/, '50000'); fireEvent.click(screen.getByLabelText(OTHER)); press('배차 올리기');
   await waitFor(() => expect(world.post).toHaveBeenCalled());
   expect(world.post.mock.calls[0][0]).toMatchObject({ againOf: 'p1', form: { pax: 3, payKrw: 50_000, confirmed: 'bus' } });
 });
@@ -188,7 +192,7 @@ it('답을 기다리는 사이 다른 회사로 다시 초대되면, 늦게 온 
   board(); show(); fireEvent.click(await screen.findByRole('button', { name: '새 배차 올리기' }));
   type('가는 지역', '강릉'); type('타는 지역', '서울역'); type('날짜', '2099-01-15'); type('시간', '09:00'); type('인원', '4'); type(/받는 금액/, '123000');
   type(/^타는 곳/, '가짜로 1'); type(/^내리는 곳/, '가짜호텔'); type('기사님 이름', '이가짜'); type(PHONE, '01000002222');
-  fireEvent.click(screen.getByLabelText('택시')); fireEvent.click(screen.getByLabelText(SAME));
+  fireEvent.click(screen.getByLabelText('택시')); fireEvent.click(screen.getByLabelText(OTHER)); fireEvent.click(screen.getByLabelText(SAME));
   let done: (value: unknown) => void = () => {};
   world.post.mockImplementationOnce(() => new Promise((resolve) => { done = resolve; }));
   press('배차 올리기'); await waitFor(() => expect(world.post).toHaveBeenCalled());
@@ -232,7 +236,7 @@ it('화면을 열어 두면 운행 다음 날이 지났을 때, 인터넷이 끊
   board(); show(); fireEvent.click(await screen.findByRole('button', { name: '새 배차 올리기' }));
   type('가는 지역', '강릉'); type('타는 지역', '서울역'); type('날짜', '2099-01-15'); type('시간', '09:00'); type('인원', '4'); type(/받는 금액/, '123000');
   type(/^타는 곳/, '가짜로 1'); type(/^내리는 곳/, '가짜호텔'); type('기사님 이름', '이가짜'); type(PHONE, '01000002222');
-  fireEvent.click(screen.getByLabelText('택시')); fireEvent.click(screen.getByLabelText(SAME));
+  fireEvent.click(screen.getByLabelText('택시')); fireEvent.click(screen.getByLabelText(OTHER)); fireEvent.click(screen.getByLabelText(SAME));
   board([one({ state: 'accepted' })]); press('배차 올리기');
   await screen.findByRole('link', { name: '기사님께 전화하기' });
   world.down = true;
@@ -242,22 +246,12 @@ it('화면을 열어 두면 운행 다음 날이 지났을 때, 인터넷이 끊
   later.mockRestore();
 });
 
-it('초대한 기사님과 이름이 비슷하면 다른 분인지 확인받고, 이름이나 번호를 바꾸면 확인이 풀린다', async () => {
+it('초대가 지워진 분이 아니라는 확인은 그 이름과 번호에 대한 것이라, 하나라도 바꾸면 풀린다. 초대된 분을 고르면 묻지 않는다', async () => {
   board([], [{ id: 'm1', name: '박가짜', joined: true }]); show(); fireEvent.click(await screen.findByRole('button', { name: '새 배차 올리기' }));
-  type('가는 지역', '강릉'); type('타는 지역', '서울역'); type('날짜', '2099-01-15'); type('시간', '09:00'); type('인원', '4'); type(/받는 금액/, '123000');
-  type(/^타는 곳/, '가짜로 1'); type(/^내리는 곳/, '가짜호텔'); type('기사님 이름', '박가짜 인천'); type(PHONE, '01000002222');
-  fireEvent.click(screen.getByLabelText('택시')); fireEvent.click(screen.getByLabelText(SAME));
-  expect(screen.queryByLabelText(/다른 분이에요/)).toBeNull();
-  world.post.mockResolvedValueOnce({ ok: false, code: 'SIMILAR_DRIVER' });
-  press('배차 올리기');
-  fireEvent.click(await screen.findByLabelText('박가짜 인천 님은 초대했던 기사님이 아니라 다른 분이에요'));
-  type('기사님 이름', '박가짜 부산');
-  expect(screen.queryByLabelText(/다른 분이에요/)).toBeNull();
-  type('기사님 이름', '박가짜 인천');
-  type(PHONE, '01000003333'); // 번호만 바꿔도
-  expect(screen.queryByLabelText(/다른 분이에요/)).toBeNull();
-  type(PHONE, '01000002222'); fireEvent.click(screen.getByLabelText(SAME));
-  press('배차 올리기');
-  await waitFor(() => expect(world.post).toHaveBeenCalledTimes(2));
-  expect(world.post.mock.calls[1][0].driver).toEqual({ name: '박가짜 인천', phone: '01000002222', other: true });
+  type('기사님 이름', '인천 형님'); type(PHONE, '01000002222');
+  const checked = () => (screen.getByLabelText(OTHER) as HTMLInputElement).checked;
+  fireEvent.click(screen.getByLabelText(OTHER)); expect(checked()).toBe(true);
+  type(PHONE, '01000003333'); expect(checked()).toBe(false);
+  fireEvent.click(screen.getByLabelText(OTHER)); type('기사님 이름', '부산 형님'); expect(checked()).toBe(false);
+  press('박가짜'); expect(screen.queryByLabelText(OTHER)).toBeNull();
 });

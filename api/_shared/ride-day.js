@@ -55,10 +55,10 @@ export function rideReminder({ summary, acceptedAtMs, sent = [], nowMs }) {
 }
 
 /**
- * 길찾기 칸에 미리 적어 둘 말. 기사님이 그 칸을 보고 고친 뒤 누를 때만 지도 앱으로 넘어간다. 확실히 알아본 것만 적고, 모르면 '' 로 비워 둔다.
- *   1) 시, 군, 구(표에 있는 이름) 뒤에 이어진 도로명과 번호 — "서울 중구 퇴계로 77". 그 사이의 읍, 면, 동은 표에 없어 빼고 적는다
- *   2) 호텔 이름 한 낱말(지역은 우리 표의 이름을 붙인다), 또는 역, 공항, 터미널만 적은 글 — "강릉 가짜호텔", "서울역 1번 출구"
- * 지번은 적지 않는다: "정자동 703"이 땅 번호인지 집 호수인지 글만 보고는 알 수 없다.
+ * 길찾기 칸에 미리 적어 둘 말. 기사님이 그 칸을 보고 고친 뒤 누를 때만 지도 앱으로 넘어간다.
+ * 적은 글 전체가 아래 한 가지 꼴일 때만 적고, 다른 말이 하나라도 섞이면 '' 로 비워 둔다. 긴 글에서 골라내지 않는다:
+ * 호수, 출입 번호, 손님 이름, 바뀌기 전 주소를 글만 보고 가려낼 방법이 없다.
+ *   1) 표에 있는 시, 군, 구와 도로명, 번호 — "서울 중구 퇴계로 77"   2) 호텔 이름 — "강릉 가짜호텔"   3) 역, 공항, 터미널 — "서울역 1번 출구"
  */
 const PROVINCE = /^(?:경기|강원|충북|충남|전북|전남|경북|경남|충청[남북]|전라[남북]|경상[남북])(?:특별자치)?도?$/;
 const METRO_GUN = /^(?:기장|달성|울주|강화|옹진|군위)군$/;
@@ -76,32 +76,23 @@ function isGu(word, city) {
   const [, area = ''] = /^[가-힣]{1,5}구$/.test(word) ? dispatchArea(`${city.replace(TAIL, '')} ${word}`).split(' ') : [];
   return area === word || area === word.slice(0, -1);
 }
-/** 낱말들이 모두 "경기 수원시 팔달구 (읍면동)" 꼴이면 아는 이름만, 아니면 null */
-function regionsOf(words) {
-  const known = words.filter((word, n) => isRegion(word) || (n > 0 && isRegion(words[n - 1]) && isGu(word, words[n - 1])));
-  const rest = words.slice(known.length);
-  return known.length && known.every((word, n) => word === words[n]) && rest.length <= 2 && rest.every((word) => /^[가-힣]{1,5}\d?[읍면동리가]$/.test(word)) ? known : null;
-}
-const STREET = /(?<=[\s,])(?!\S*(?:비밀|번호|비번|암호|현관|출입|도어))(?:\d[·.]\d+)?[가-힣][가-힣\d·.]*(?:(?<!으)로|길)\s?\d+(?:-\d+)?(?:번?길\s?\d+(?:-\d+)?)?(?=[\s,(]|$)(?!\s*(?:호|동|층))/g;
-const HOTEL = /(?<=^|[\s,])[가-힣A-Za-z&]{1,15}(?:호텔|리조트)(?=[\s,(]|$)/;
-const STOP = /^(?:(\S+) )?((?:[가-힣]{1,8}(?:(?<![구지영])역|\d가역|터미널)|(?:인천|김포|김해|제주|[가-힣]{2})(?:국제)?공항))(?: ?((?:제 ?)?[12] ?(?:여객 ?)?터미널|T[12]|\d{1,2}번 ?출구))?(?: (?:앞|입구|정문|로비|도착장|출발장|\d층|(?:\d층 )?(?:도착장|출발장)))?$/i;
-const GUEST = /님|고객|손님/;
+/** "경기 수원시 팔달구"처럼 표에 있는 이름만인가 */
+const areRegions = (words) => words.every((word, n) => isRegion(word) || (n > 0 && isRegion(words[n - 1]) && isGu(word, words[n - 1])));
+const STREET = /^(?:\d[·.]\d{1,3})?[가-힣]{1,12}(?:(?<!으)로|(?:대로|로)\d{1,3}(?:번|[가-다])?길) ?\d{1,4}(?:-\d{1,3})?(?:번길 ?\d{1,4}(?:-\d{1,3})?)?$/;
+const HOTEL = /^[가-힣A-Za-z&]{1,15}(?:호텔|리조트)$/;
+const STOP = /^(?:[가-힣]{1,8}(?:(?<![구지영])역|\d가역|터미널)|[가-힣]{2}(?:국제)?공항)(?: ?(?:(?:제 ?)?[12] ?(?:여객 ?)?터미널|T[12]|\d{1,2}번 ?출구))?$/;
+const NOT_PLACE = /님|고객|손님|비밀|번호|비번|암호|현관|출입|도어/;
+const AT = / (?:앞|입구|정문|로비|(?:\d층 )?(?:도착장|출발장))$/; // 끝에 붙은 이 말은 빼고 적는다
 export function mapQuery(address) {
-  const text = String(address || '').normalize('NFKC').split('\n')[0].replace(/\s+/g, ' ').trim();
-  for (const found of text.matchAll(STREET)) {
-    const words = /(?:[가-힣]+\d?가?[\s,]+)*$/.exec(text.slice(0, found.index))[0].split(/[\s,]+/).filter(Boolean);
-    for (let from = 0; from < words.length; from += 1) {
-      const known = regionsOf(words.slice(from));
-      if (known) return [...known, found[0]].join(' ').slice(0, 80);
-    }
+  const text = String(address || '').normalize('NFKC').replace(/[ \t]*,[ \t]*|[ \t]+/g, ' ').trim().replace(AT, '');
+  const words = text.split(' ');
+  // 앞의 지역 이름을 하나씩 떼어 보며, 남은 글 전체가 한 가지 꼴인지 본다
+  for (let n = 0; n < words.length && areRegions(words.slice(0, n)); n += 1) {
+    const rest = words.slice(n).join(' ');
+    if (NOT_PLACE.test(rest)) return '';
+    if (HOTEL.test(rest) || STOP.test(rest) || (STREET.test(rest) && words.slice(0, n).some((word) => !PROVINCE.test(word)))) return text;
   }
-  const stop = STOP.exec(text);
-  const near = stop && stop[1] && isRegion(stop[1]) ? stop[1] : ''; // "속초 고속버스터미널"
-  if (stop && !GUEST.test(stop[2]) && (!stop[1] || near || /^\d호선$|님$/.test(stop[1]))) return [near, stop[2], stop[3]].filter(Boolean).join(' ');
-  const [hotel] = HOTEL.exec(text) || [];
-  if (!hotel || GUEST.test(hotel)) return '';
-  const area = dispatchArea(text);
-  return area && !area.includes('공항') ? `${area} ${hotel}` : hotel;
+  return '';
 }
 
 const clock = (time) => { const [h, m] = time.split(':').map(Number); return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}시${m ? ` ${m}분` : ''}`; };
