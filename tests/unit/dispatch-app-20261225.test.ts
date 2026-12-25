@@ -109,7 +109,7 @@ describe('들어올 수 있는 분', () => {
     expect((await add({ email: 'not-mail', name: '김기사' })).json.code).toBe('INVALID_EMAIL');
     expect((await add({ email: MAIL, name: ' ' })).json.code).toBe('INVALID_NAME');
     const made = await add({ email: ` ${MAIL.toUpperCase()} `, name: '김기사' });
-    expect(made.json.data).toEqual({ on: true, members: [{ id: expect.stringMatching(/^[0-9a-f]{64}$/), email: MAIL, name: '김기사', joined: false }] });
+    expect(made.json.data).toEqual({ on: true, partnerOn: false, members: [{ id: expect.stringMatching(/^[0-9a-f]{64}$/), email: MAIL, name: '김기사', joined: false, company: '', from: [] }] });
     expect((await add({ email: MAIL, name: '다른이름' })).status).toBe(409);
     login(); expect((await call(home, 'GET')).status).toBe(200);
     expect((await call(adminMembers, 'POST', { admin: true, body: { action: 'remove', id: made.json.data.members[0].id } })).json.data.members).toEqual([]);

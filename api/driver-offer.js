@@ -12,6 +12,8 @@ import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
 import { notify } from './_shared/notify.js';
 import { escapeTelegram as esc } from './_shared/escape.js';
+import { memberById, tellMember } from './_shared/dispatch-members.js';
+import { handlePartnerOffer, partnerNews } from './_shared/partner-dispatch.js';
 import { handleDriverOffer } from './_shared/driver-offer.js';
 import { payText } from './_shared/driver-pay.js';
 import { driverOfferPage } from './_shared/driver-offer-page.js';
@@ -31,6 +33,12 @@ const ACTIONS = new Set(['view', 'guest', 'accept', 'reject']);
 function json(res, status, payload) {
   res.writeHead(status, { ...PRIVATE, 'Content-Type': 'application/json; charset=utf-8' });
   return res.end(JSON.stringify(payload));
+}
+
+/** 사장님 배차의 답은 태윤 님이 아니라 올린 사장님께 알린다. */
+async function tellOwner(db, { changed, one, id }) {
+  const member = await memberById(db, one.ownerId).catch(() => null);
+  await tellMember({ db, member, ...partnerNews(changed, one), tag: `partner-${id.slice(0, 16)}` });
 }
 
 export default async function handler(req, res) {
@@ -59,6 +67,11 @@ export default async function handler(req, res) {
     const db = initAdminDb('driver-offer');
     if (!db) throw new Error('Firestore unavailable');
     const { result, changed, nobody, offer } = await handleDriverOffer({ db, FieldValue, action, token, device, seen, phone });
+    if (result.state === 'invalid') { // 우리 예약의 링크가 아니면 초대한 사장님이 올린 배차인지 본다
+      const partner = await handlePartnerOffer({ db, action, token, device, seen, phone });
+      if (partner.changed) await tellOwner(db, partner);
+      return json(res, 200, { ok: true, data: partner.result });
+    }
     // 저장이 끝난 뒤에만 알린다. 알림이 실패해도 수락은 그대로다.
     if (changed) {
       const text = changed === 'accepted'

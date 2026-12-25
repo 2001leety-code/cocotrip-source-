@@ -83,6 +83,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible,.phone:focus-visible{
 .who{display:block;font-weight:700;margin:16px 0 7px}
 .phone{display:block;width:100%;min-height:58px;border:0;border-radius:4px;background:#fff;color:var(--ink);font:inherit;font-size:25px;font-weight:700;letter-spacing:.05em;text-align:center;margin:0 0 12px}
 .phone::placeholder{color:#66635e;opacity:1;font-weight:500}
+.from{margin:0 28px 8px;border:3px solid var(--ink);outline:3px solid #fff;background:#fff;color:var(--ink);padding:6px 8px;text-align:center;font-size:19px;font-weight:700}
 .note{background:var(--gold);color:var(--ink);padding:11px 13px;margin:0 0 14px;font-size:17px;font-weight:700;line-height:1.45}
 .stops{padding:0 8px;margin:14px 0 16px}
 .stops h2{font-size:21px;line-height:1.35;margin:0 0 2px}
@@ -153,8 +154,11 @@ function device(){
   return value;
 }
 function el(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;}
-function put(title,lead){view.textContent='';var h=el('h1','',title);h.tabIndex=-1;view.appendChild(h);if(lead)view.appendChild(el('p','lead',lead));return h;}
-function note(text,bad){view.appendChild(el('p',bad?'note bad':'note',text));}
+// 다른 회사 사장님이 보낸 배차면(sender) "운영자에게"를 그 회사 이름으로 바꿔 말한다
+var sender='';
+function say(t){return sender&&t?t.replace(/운영자에게/g,function(){return sender+'에';}):t;}
+function put(title,lead){title=say(title);lead=say(lead);view.textContent='';var h=el('h1','',title);h.tabIndex=-1;view.appendChild(h);if(lead)view.appendChild(el('p','lead',lead));return h;}
+function note(text,bad){view.appendChild(el('p',bad?'note bad':'note',say(text)));}
 function day(date){
   var p=date.split('-').map(Number),w='일월화수목금토'.charAt(new Date(Date.UTC(p[0],p[1]-1,p[2])).getUTCDay());
   return p[1]+'월 '+p[2]+'일 ('+w+')';
@@ -176,11 +180,11 @@ function copyButton(dd,text){
   };
   dd.appendChild(document.createElement('br'));dd.appendChild(b);
 }
-function pay(krw){
+function pay(krw,how){
   var box=el('div','pay');
   box.appendChild(el('span','','기사님이 받는 금액'));
   box.appendChild(el('b','',won(krw)));
-  box.appendChild(el('span','','기름값·통행료 포함'));
+  box.appendChild(el('span','',how||'기름값·통행료 포함'));
   view.appendChild(box);
 }
 function won(krw){return krw.toLocaleString('ko-KR')+'원';}
@@ -294,7 +298,7 @@ function render(r){
   var prev=last,old=view.querySelector('.scene'),go=!!r.just&&r.state==='covered',came=r.state==='accepted'&&!!prev&&!!prev.just,box;
   if(!go&&!came)stopRoad();
   if(go&&!road&&!calm()){if(old)pass(old);drive();}
-  last=r;leftText=null;inApp=inApp||!!r.known;var s=r.state,head;
+  last=r;leftText=null;inApp=inApp||!!r.known;sender=r.sender||sender;var s=r.state,head;
   if(s==='open'){
     head=put('새 배차 요청');head.className='quiet';
     leftText=el('p','top',left(r.msLeft));view.appendChild(leftText);
@@ -305,9 +309,10 @@ function render(r){
     asks(r.summary);
     box=scene(r.summary,[['가는 지역',r.summary.to||'운영자에게 확인해 주세요'],['타는 지역',r.summary.from||'운영자에게 확인해 주세요']]);
     if(!prev)box.className+=' near-by';
-    pay(r.payKrw);view.appendChild(el('p','lead',r.driverName+' 기사님께 온 배차예요. 먼저 수락한 한 분으로 정해져요.'));if(!r.known)phoneBox(r.driverName);
+    if(sender){var from=el('p','from');from.appendChild(el('b','',sender));from.appendChild(document.createTextNode('에서 보낸 배차'));view.insertBefore(from,box);}
+    pay(r.payKrw,r.payNote);view.appendChild(el('p','lead',r.driverName+' 기사님께 온 배차예요.'+(sender?'':' 먼저 수락한 한 분으로 정해져요.')));if(!r.known)phoneBox(r.driverName);
     action('수락하기','go','accept');action('이번엔 어려워요','no','reject');
-    view.appendChild(el('p','fine','호텔 이름과 손님 연락처는 수락하면 보여요.'));
+    view.appendChild(el('p','fine',sender?'정확한 주소는 수락하면 보여요. 궁금한 것은 '+sender+'에 물어보세요.':'호텔 이름과 손님 연락처는 수락하면 보여요.'));
   }else if(s==='accepted'){
     head=put('배차가 확정됐어요','기사님으로 정해졌어요. 이 화면은 '+(inApp?'배차 바로가기에서':'같은 링크로')+' 다시 볼 수 있어요.');
     if(r.changedAfter)note('수락한 뒤에 예약 내용이 바뀌었어요. 아래 내용이 지금 예약이에요.',true);
@@ -320,10 +325,10 @@ function render(r){
     row(list,'손님',d.guest);row(list,'전화',d.phone);row(list,'메신저',d.messenger,true);
     row(list,'상품',d.product,true);row(list,'항공편',d.flight,true);
     if(d.notes.length){dd=row(list,'메모',' ',true);dd.textContent='';d.notes.forEach(function(t){dd.appendChild(el('p','',t));});}
-    dd=row(list,'받는 금액',won(r.payKrw));dd.appendChild(el('small','','기름값·통행료 포함'));dd.parentNode.className='won';
+    dd=row(list,'받는 금액',won(r.payKrw));dd.appendChild(el('small','',r.payNote||'기름값·통행료 포함'));dd.parentNode.className='won';
     if(d.tel){var a=el('a','call','손님께 전화하기');a.href='tel:'+d.tel;view.appendChild(a);}
     stops(r.stops);
-    view.appendChild(el('p','fine','못 가게 되면 운영자에게 바로 연락해 주세요. 손님 정보는 운행에만 쓰고 다른 곳에 옮기지 말아 주세요.'));
+    view.appendChild(el('p','fine',sender?'손님 이름과 연락처는 '+sender+'에서 따로 알려 드려요. 못 가게 되면 '+sender+'에 바로 연락해 주세요.':'못 가게 되면 운영자에게 바로 연락해 주세요. 손님 정보는 운행에만 쓰고 다른 곳에 옮기지 말아 주세요.'));
   }else if(s==='covered'){
     head=put(r.just?'배차가 확정됐어요':'배차를 확인하고 있어요','손님 정보를 불러오고 있어요. 오래 걸리면 통신이 잘 되는 곳에서 다시 열거나 운영자에게 연락해 주세요.');
     action('다시 확인하기',r.just?'go wait':'go','guest');
@@ -394,7 +399,7 @@ function send(what,quiet){
   })
   .then(function(){clearTimeout(limit);});
 }
-window.addEventListener('hashchange',function(){token=read();memory='';opened={};last=null;okAt=wonAt=scrolled=0;busy=false;typed='';inApp=false;turn++;stopRoad();put('불러오는 중이에요');send('view');}); // 앞 배차의 손님 정보를 먼저 지우고, 10분도 보던 자리도 새로 센다
+window.addEventListener('hashchange',function(){token=read();memory='';opened={};last=null;okAt=wonAt=scrolled=0;busy=false;typed='';inApp=false;sender='';turn++;stopRoad();put('불러오는 중이에요');send('view');}); // 앞 배차의 손님 정보를 먼저 지우고, 10분도 보던 자리도 새로 센다
 document.addEventListener('visibilitychange',resume);
 window.addEventListener('online',ask);
 window.addEventListener('pageshow',function(e){if(e.persisted)resume();});

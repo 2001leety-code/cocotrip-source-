@@ -53,16 +53,16 @@ const MAX_TRIP_DAYS = 30;
 const OFFER_VERSION = 2;
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 
-const sha256 = (value) => createHash('sha256').update(value).digest('hex');
+export const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 const str = (value) => (typeof value === 'string' ? value.trim() : '');
 const lower = (value) => str(value).toLowerCase();
 /** 국내 휴대폰 번호를 숫자만으로 맞춘다: "+82 10-…"·"010-…"·"10…" → "010…". 아니면 ''. */
-const mobileOf = (value) => {
+export const mobileOf = (value) => {
   const digits = String(value || '').replace(/\D/g, '').replace(/^82(?=0?1)/, '').replace(/^(?=1\d{8,9}$)/, '0');
   return /^01\d{8,9}$/.test(digits) ? digits : '';
 };
 /** 기사님 번호를 이 링크 열쇠와 섞은 값 */
-const phoneHashOf = (token, mobile) => sha256(`${token}:${mobile}`);
+export const phoneHashOf = (token, mobile) => sha256(`${token}:${mobile}`);
 export const isOfferSecret = (value) => typeof value === 'string' && TOKEN_RE.test(value);
 
 /** 'open' = 기사님께 보내도 되는 예약. 모르는 상태는 보내지 않는다. ponytail: #1629 의 bookingState().canDispatch 가 들어오면 그걸 쓴다. */
@@ -322,17 +322,17 @@ function describe({ offer, offerId, booking, deviceHash, nowMs, full, known }) {
   return { state: 'open', driverName, payKrw, summary: offerSummary(booking), seen: seenKey(booking, offer, offerId), msLeft: offer.expiresAtMs - nowMs };
 }
 
-/** 이 기사님의 이 링크를 여는 임시 열쇠를 만든다. 부르는 쪽이 본인(구글 로그인 + 초대 명단)과 링크의 주인을 확인한 뒤에만 부른다. */
-export async function makeOfferPass({ db, offerId, memberId, nowMs = Date.now() }) {
+/** 이 기사님의 이 링크를 여는 임시 열쇠를 만든다. partner = 우리 예약이 아니라 사장님이 올린 배차(partner_dispatches). 부르는 쪽이 본인(구글 로그인 + 초대 명단)과 링크의 주인을 확인한 뒤에만 부른다. */
+export async function makeOfferPass({ db, offerId, memberId, partner = false, nowMs = Date.now() }) {
   const pass = randomBytes(32).toString('base64url');
-  await db.collection(DRIVER_OFFER_PASSES).doc(sha256(pass)).set({ offerId, memberId, expiresAtMs: nowMs + PASS_MS });
+  await db.collection(DRIVER_OFFER_PASSES).doc(sha256(pass)).set({ offerId, memberId, expiresAtMs: nowMs + PASS_MS, ...(partner ? { partner: true } : {}) });
   return pass;
 }
 
 /** 임시 열쇠가 가리키는 링크. 없는 열쇠면 null. 스위치가 꺼졌거나, 초대가 지워졌거나, 시간이 지났거나, 링크의 주인이 아니면 reopen */
 async function offerByPass({ db, tx, passId, nowMs }) {
   const pass = await tx.get(db.collection(DRIVER_OFFER_PASSES).doc(passId));
-  if (!pass.exists) return null;
+  if (!pass.exists || pass.data().partner) return null; // 사장님 배차의 열쇠는 partner-dispatch.js 가 본다
   const { offerId, memberId, expiresAtMs } = pass.data();
   if (!(expiresAtMs > nowMs) || !(await getFailClosedRuntimeFlag(db, DISPATCH_APP_FLAG))) return { state: 'reopen' };
   const [member, offer] = [await tx.get(db.collection(DISPATCH_MEMBERS).doc(memberId)), await tx.get(db.collection(DRIVER_OFFERS).doc(offerId))];

@@ -13,18 +13,16 @@ import { usePageMeta } from '@/hooks/usePageMeta';
 import { usePushSubscription } from '@/hooks/usePushSubscription';
 import { authFetch } from '@/lib/authFetch';
 import { signInWithGoogle, signOutUser } from '@/lib/firebase-auth';
+import { askServer, clock, day, forgetPartnerNotes, minutesLeft } from '@/pages/driver/driverText';
+import { SmallSign, Step } from '@/pages/driver/driverUi';
+import { PartnerBoard } from '@/pages/driver/PartnerBoard';
 import '@/styles/driver-home.css';
 
 interface Summary { date: string; lastDay: string; time: string; afterShow: boolean; pax: number; from: string; to: string }
-interface Offer { id: string; state: 'open' | 'accepted'; msLeft: number; summary: Summary }
-type Gate = 'loading' | 'failed' | 'off' | 'login' | 'stranger' | { name: string; offers: Offer[] };
+interface Offer { id: string; state: 'open' | 'accepted'; msLeft: number; summary: Summary; sender?: string }
+type Gate = 'loading' | 'failed' | 'off' | 'login' | 'stranger' | { name: string; offers: Offer[]; company?: string };
 interface InstallPrompt extends Event { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
 
-const day = (iso: string) => `${Number(iso.slice(5, 7))}월 ${Number(iso.slice(8, 10))}일`;
-const clock = (time: string) => {
-  const [hour, minute] = time.split(':').map(Number);
-  return `${hour < 12 ? '오전' : '오후'} ${hour % 12 || 12}시${minute ? ` ${minute}분` : ''}`;
-};
 const timeOf = ({ time, afterShow }: Summary) => (afterShow ? '공연이 끝난 뒤' : /^\d{2}:\d{2}$/.test(time) ? clock(time) : '시간은 운영자에게');
 
 const ua = () => navigator.userAgent;
@@ -38,15 +36,6 @@ const outsideUrl = () => {
   if (isKakao()) return `kakaotalk://web/openExternal?url=${encodeURIComponent(here)}`;
   return isIPhone() ? '' : `intent://${here.replace(/^https?:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;end`;
 };
-
-const Step = ({ mark, title, children }: { mark: 'done' | number; title: string; children?: ReactNode }) => (
-  <li className="dh-step">
-    <span className={mark === 'done' ? 'dh-mark dh-done' : 'dh-mark'}>
-      {mark === 'done' ? <svg viewBox="0 0 30 30" role="img" aria-label="끝났어요"><path d="M8 15.5 L13 20.5 L22 9.5" /></svg> : mark}
-    </span>
-    <div><b>{title}</b>{children}</div>
-  </li>
-);
 
 const Shell = ({ side, children }: { side?: string; children: ReactNode }) => (
   <main className="dh" lang="ko" translate="no">
@@ -103,7 +92,7 @@ export default function DriverHome() {
     );
   }
   if (gate === 'login') return <Login busy={busy} error={error} onLogin={login} />;
-  return <Home name={gate.name} offers={gate.offers} onReload={load} />;
+  return <Home name={gate.name} offers={gate.offers} company={gate.company} onReload={load} />;
 }
 
 function Login({ busy, error, onLogin }: { busy: boolean; error: string; onLogin: () => void }) {
@@ -153,7 +142,7 @@ function Login({ busy, error, onLogin }: { busy: boolean; error: string; onLogin
   );
 }
 
-function Home({ name, offers, onReload }: { name: string; offers: Offer[]; onReload: () => Promise<void> }) {
+function Home({ name, offers, company, onReload }: { name: string; offers: Offer[]; company?: string; onReload: () => Promise<void> }) {
   const push = usePushSubscription();
   const { isEnabled } = push;
   const [alarm, setAlarm] = useState<'loading' | 'on' | 'off'>('loading');
@@ -161,6 +150,7 @@ function Home({ name, offers, onReload }: { name: string; offers: Offer[]; onRel
   const [prompt, setPrompt] = useState<InstallPrompt | null>(null);
   const [say, setSay] = useState('');
   const [busy, setBusy] = useState('');
+  const [full, setFull] = useState(false); // 사장님이 올리거나 자세히 보는 중
   const canAlarm = push.state !== 'unsupported';
 
   useEffect(() => {
@@ -177,19 +167,13 @@ function Home({ name, offers, onReload }: { name: string; offers: Offer[]; onRel
     return () => { window.removeEventListener('beforeinstallprompt', ready); window.removeEventListener('appinstalled', done); };
   }, []);
 
-  const ask = async (body: object) => {
-    const res = await authFetch('/api/driver-home', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok || !json.ok) throw new Error(json.code || 'failed');
-    return json.data;
-  };
   const run = async (what: string, work: () => Promise<void>, failed: string) => {
     if (busy) return;
     setBusy(what); setSay('');
     try { await work(); } catch { setSay(failed); } finally { setBusy(''); }
   };
   const open = (id: string) => run(id, async () => {
-    try { window.location.assign((await ask({ action: 'open', offerId: id })).url); } catch (err) { await onReload(); throw err; }
+    try { window.location.assign((await askServer<{ url: string }>('/api/driver-home', { action: 'open', offerId: id })).url); } catch (err) { await onReload(); throw err; }
   }, '배차를 열지 못했어요. 그 사이 닫혔을 수 있어요.');
   const turnOn = () => run('alarm', async () => {
     if (!(await push.enable())) throw new Error('blocked');
@@ -200,11 +184,12 @@ function Home({ name, offers, onReload }: { name: string; offers: Offer[]; onRel
     setAlarm('off');
   }, '알림을 끄지 못했어요. 다시 눌러 주세요.');
   const test = () => run('test', async () => {
-    const { sent } = await ask({ action: 'test' });
+    const { sent } = await askServer<{ sent: number }>('/api/driver-home', { action: 'test' });
     setSay(sent ? '시험 알림을 보냈어요. 안 보이면 폰의 방해 금지와 소리를 확인해 주세요.' : '알림이 가지 않았어요. 알림을 껐다가 다시 켜 주세요.');
   }, '시험 알림을 보내지 못했어요. 다시 눌러 주세요.');
   const leave = () => run('leave', async () => {
     if (alarm === 'on' && !(await push.disable())) throw new Error('failed'); // 로그아웃한 폰에 배차가 계속 뜨지 않게 먼저 끈다
+    forgetPartnerNotes(); // 이 폰에 적어 둔 기사님 번호와 링크
     await signOutUser();
   }, '로그아웃하지 못했어요. 다시 눌러 주세요.');
   const install = () => run('install', async () => {
@@ -218,22 +203,21 @@ function Home({ name, offers, onReload }: { name: string; offers: Offer[]; onRel
   const waiting = offers.filter((one) => one.state === 'open').length;
   const setup = alarm === 'off' || !shortcut;
   return (
-    <Shell side={`${name} 기사님`}>
-      <h1>{waiting ? `답을 기다리는 배차 ${waiting}건` : '새 배차가 없어요'}</h1>
-      {!waiting && <p className="dh-note">{alarm === 'on' ? '새 배차가 오면 알림이 울려요.' : '알림을 켜 두면 새 배차가 올 때 폰이 울려요.'}</p>}
+    <Shell side={company || `${name} 기사님`}>
+      {company && <PartnerBoard onFull={setFull} />}
+      {!full && <>
+      {(!company || offers.length > 0) && (company ? <h2>나에게 온 배차</h2> : <h1>{waiting ? `답을 기다리는 배차 ${waiting}건` : '새 배차가 없어요'}</h1>)}
+      {!waiting && !company && <p className="dh-note">{alarm === 'on' ? '새 배차가 오면 알림이 울려요.' : '알림을 켜 두면 새 배차가 올 때 폰이 울려요.'}</p>}
       {say && <p className="dh-err" role="status">{say}</p>}
       {offers.length > 0 && (
         <ul className="dh-list">
-          {offers.map(({ id, state, msLeft, summary }) => (
+          {offers.map(({ id, state, msLeft, summary, sender }) => (
             <li key={id}>
               <button type="button" disabled={!!busy} onClick={() => void open(id)}>
-                <span className="dh-sign"><span>
-                  <svg viewBox="0 0 15 50" aria-hidden="true"><path d="M7.5 50 V12" /><path className="tip" d="M7.5 0 L15 13 L7.5 10 L0 13 Z" /></svg>
-                  <span><b>{summary.to || '가는 곳 확인'}</b>{summary.from && `${summary.from}에서`}</span>
-                </span></span>
+                <SmallSign to={summary.to || '가는 곳 확인'} from={summary.from} />
                 <span className="dh-when">
-                  <b>{summary.date ? day(summary.date) : '날짜 확인'}{summary.lastDay && ` ~ ${day(summary.lastDay)}`}<br />{timeOf(summary)}</b>
-                  <em className={state}>{state === 'open' ? `${Math.max(1, Math.ceil(msLeft / 60_000))}분 안에 답하기` : '수락했어요'}</em>
+                  <b>{summary.date ? day(summary.date) : '날짜 확인'}{summary.lastDay && ` ~ ${day(summary.lastDay)}`}<br />{timeOf(summary)}</b>{sender && <small>{sender}</small>}
+                  <em className={state}>{state === 'open' ? `${minutesLeft(msLeft)} 안에 답하기` : '수락했어요'}</em>
                 </span>
               </button>
             </li>
@@ -258,12 +242,13 @@ function Home({ name, offers, onReload }: { name: string; offers: Offer[]; onRel
           )}
         </ol>
       )}
-      {alarm !== 'on' && alarm !== 'loading' && <p className="dh-note">알림을 안 켜도 배차는 카카오톡으로 보내 드려요.</p>}
+      {alarm !== 'on' && alarm !== 'loading' && <p className="dh-note">{company ? '알림을 켜면 기사님이 답할 때 폰이 울려요.' : '알림을 안 켜도 배차는 카카오톡으로 보내 드려요.'}</p>}
       <div className="dh-foot">
         {alarm === 'on' && <button type="button" className="dh-text" disabled={!!busy} onClick={() => void test()}>시험 알림 보내기</button>}
         {alarm === 'on' && <button type="button" className="dh-text" disabled={!!busy} onClick={() => void turnOff()}>알림 끄기</button>}
         <button type="button" className="dh-text" disabled={!!busy} onClick={() => void leave()}>로그아웃</button>
       </div>
+      </>}
     </Shell>
   );
 }
