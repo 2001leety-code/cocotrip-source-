@@ -22,7 +22,7 @@ import { cancelPartnerDispatch, driversOf, listPartnerDispatches, PARTNER_DISPAT
 export const maxDuration = 15;
 export const config = { runtime: 'nodejs' };
 
-const STATUS = { NOT_FOUND: 404, ALREADY_CLOSED: 409, MEMBER_CHANGED: 409, TOO_MANY: 429, STILL_LIVE: 409, SAME_RIDE: 409, ACCOUNT_CHANGED: 409, USE_MEMBER: 409, REMOVED_DRIVER: 409, SIMILAR_DRIVER: 409, NOT_INVITED: 403, ALREADY_SENT: 409 };
+const STATUS = { NOT_FOUND: 404, ALREADY_CLOSED: 409, MEMBER_CHANGED: 409, TOO_MANY: 429, STILL_LIVE: 409, SAME_RIDE: 409, ACCOUNT_CHANGED: 409, USE_MEMBER: 409, REMOVED_DRIVER: 409, SIMILAR_DRIVER: 409, CHECK_REMOVED: 409, NOT_INVITED: 403, ALREADY_SENT: 409 };
 
 export default async function handler(req, res) {
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...buildAdminJsonCors(req, { methods: 'GET, POST, OPTIONS' }) };
