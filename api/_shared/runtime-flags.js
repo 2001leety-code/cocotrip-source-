@@ -63,8 +63,8 @@ export const RUNTIME_FLAG_KEYS = {
     default: false,
   },
   sheet_date_sync_enabled: {
-    label: '날짜가 바뀌면 시트 고치기',
-    desc: '켜면 손님이 날짜를 바꿨을 때 구글 시트의 같은 예약 줄도 고칩니다. 예약번호가 딱 한 줄일 때만 고칩니다.',
+    label: '날짜가 바뀌면 시트에 적을 날짜 알리기',
+    desc: '켜면 손님이 날짜를 바꿨을 때 구글 시트를 읽어 보고, 어느 날짜를 무엇으로 고치면 되는지 운영자 알림에 적습니다. 시트는 직접 고치셔야 합니다.',
     default: false,
   },
   auto_complete_rides_enabled: {

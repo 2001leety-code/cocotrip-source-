@@ -53,7 +53,7 @@ import { loadPricingSpec } from './_shared/pricing.js';
 import { appendMemoChange } from './_shared/booking-memo-append.js';
 import { checkSharedTourDate } from './_shared/shared-tour.js';
 import { SHEET_MANUAL_LINE } from './_shared/sheet-date-lines.js';
-import { SHEET_DATE_BUDGET_MS, sheetDateSyncOn, syncSheetDate } from './_shared/sheet-date-sync.js';
+import { SHEET_DATE_BUDGET_MS, sheetDateNotice, sheetDateSyncOn } from './_shared/sheet-date-sync.js';
 
 export const config = { runtime: 'nodejs' };
 
@@ -561,7 +561,7 @@ export default async function handler(req, res) {
     );
     const sheetSync = await sheetDateSyncOn(db); // 꺼짐·읽기 실패 = 지금처럼 직접 고쳐 달라는 줄
     const operatorAlerts = [sheetSync // 메일과 나란히 보내고 응답 전에 기다린다
-      ? syncSheetDate({ bookingID, booking, orderID: orderId, newDate }).then(alertDateChange)
+      ? sheetDateNotice({ ref, bookingID, booking, orderID: orderId, newDate }).then(alertDateChange)
       : alertDateChange(SHEET_MANUAL_LINE)];
 
     const manageUrl = isGuest ? `${publicSiteOrigin()}/booking/manage#t=${newToken}` : null;
@@ -607,7 +607,7 @@ export default async function handler(req, res) {
     } else if (!mail.sent && !isNotificationSuppressed(mail)) {
       console.warn('[modifyBooking] change email failed (member):', mail.error);
     }
-    await within(8000 + (sheetSync ? SHEET_DATE_BUDGET_MS : 0), Promise.all(operatorAlerts)); // 응답 뒤에는 함수가 얼어 못 나갈 수 있다 · 알림이 늦어도 손님 답은 8초 안에(시트까지 고치면 14초)
+    await within(8000 + (sheetSync ? SHEET_DATE_BUDGET_MS : 0), Promise.all(operatorAlerts)); // 응답 뒤에는 함수가 얼어 못 나갈 수 있다 · 알림이 늦어도 손님 답은 8초 안에(시트까지 읽으면 14초)
     await settleAlert(tellDriverOfChange({ db, bookingID, before: booking, changeId: requestId })); // 가기로 한 기사님께(driver_change_notice_enabled)
 
     const after = { ...booking, ...started };

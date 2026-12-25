@@ -8,7 +8,7 @@
  */
 import { PAYMENT_ALERT_LINES } from './payment-alert-text.js';
 import { loadPricingSpec, productDisplayLabel } from './pricing.js';
-import { SHEET_DATE_LINES } from './sheet-date-lines.js';
+import { SHEET_DATE_LABEL, SHEET_DATE_LINES } from './sheet-date-lines.js';
 
 // 예약 번호는 주소에 넣지 않는다. owner-notification-policy.js OWNER_PUSH_URL 과 같은 화면.
 const ADMIN_LINE = '자세히: https://cocotripkr.com/admin/ai-center';
@@ -33,6 +33,7 @@ const STAT_LABELS = [
   // 2026-12-22 아침 요약 한 통 — 모두 '이름표 N건' 꼴.
   '오늘 출발', '미답변 문의', '미응답 일정 신고', '가입 쿠폰 못 받은 회원', '바우처 처리 누락', '오래된 미처리 예약', 'SNS 글 초안', '이번달 AI 사용료',
   '남은 공연', '마지막 공연까지', '지난 공연',
+  SHEET_DATE_LABEL, // 날짜 변경 뒤 시트에 적을 날짜(sheet-date-sync.js)
   '공연 시작', '호텔 픽업', // 공연 전용 밴 배차 글 — 날짜·시각만. 호텔·공연 이름 줄은 목록에 없어 빠진다.
 ];
 const STAT_LABEL_SET = new Set(STAT_LABELS);
