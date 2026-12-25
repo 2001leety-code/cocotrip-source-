@@ -23,7 +23,7 @@ export function fakeDb(seed: Record<string, any> = {}) {
   });
   const query = (name: string, tests: ((d: any) => boolean)[] = [], max = Infinity): any => ({
     doc: (id: string) => ref(`${name}/${id}`),
-    where: (field: string, op: string, value: any) => query(name, [...tests, (d) => (op === '==' ? d[field] === value : field in d && d[field] <= value)], max),
+    where: (field: string, op: string, value: any) => query(name, [...tests, (d) => (op === '==' ? d[field] === value : op === 'array-contains' ? (d[field] || []).includes(value) : field in d && d[field] <= value)], max),
     limit: (n: number) => query(name, tests, n),
     get: async () => ({ docs: [...docs.keys()].filter((p) => p.startsWith(`${name}/`) && tests.every((t) => t(docs.get(p)!.data))).slice(0, max).map(snap) }),
   });
@@ -46,6 +46,7 @@ export function fakeDb(seed: Record<string, any> = {}) {
             if (Object.values(patch).includes(undefined)) throw new Error('undefined value'); // Firestore 도 거절한다
             queued.push(() => write(r.path, patch, true));
           },
+          delete: (r: any) => queued.push(() => { docs.delete(r.path); writes++; }),
         });
         if ([...read].every(([path, v]) => (docs.get(path)?.v || 0) === v)) { queued.forEach((w) => w()); return result; }
       }
