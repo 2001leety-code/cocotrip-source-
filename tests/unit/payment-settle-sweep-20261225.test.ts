@@ -1289,6 +1289,19 @@ describe('기다리는 자리와 받기 (따로 한 검사에서 나온 것)', (
     if (refundedMeanwhile) expect(get(LOCK).finalResponse.body).toMatchObject({ code: 'ORDER_CLOSED', closedAs: 'refunded' }); // "손으로 환불해 드린다"고 하지 않는다
   });
 
+  it('PayPal 접속이 안 돼 결제를 보내지도 못한 주문을 손님이 다시 결제했다: 이번에 돈을 받았으니 할인 한도를 넘겼으면 바로 돌려준다', async () => {
+    h.db.__patch(`paypal_order_snapshots/${ID}`, { appliedDiscount: { promoCode: 'EARLY50' } });
+    h.promo.mockResolvedValue({ ok: false, code: 'PROMO_LIMIT_EXCEEDED', usedCount: 50, maxUses: 50 });
+    h.refund.mockResolvedValue({ ok: false });
+    paypal.tokenDown = true;
+    await pay();
+    expect(get(LOCK)).toMatchObject({ captureState: 'none' });
+    paypal.tokenDown = false;
+    expect((await pay()).status).toBe(409);
+    expect(paypal.posts).toHaveLength(1);
+    expect(h.refund).toHaveBeenCalledTimes(1);
+  });
+
   it('끊겼던 결제를 손님이 다시 확인만 했는데 할인 한도가 넘었으면, 스스로 환불하지 않고 운영자에게 알린다', async () => {
     h.db.__patch(`paypal_order_snapshots/${ID}`, { appliedDiscount: { promoCode: 'EARLY50' } });
     h.promo.mockResolvedValue({ ok: false, code: 'PROMO_LIMIT_EXCEEDED', usedCount: 50, maxUses: 50 });

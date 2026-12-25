@@ -1370,6 +1370,13 @@ export default async function handler(req, res) {
       res.writeHead(status, JSON_CORS);
       return res.end(JSON.stringify(mayShowOrderDetails({ snapshot: _recoverySnapshot, intent, askerUid: _askerUid, later: attempt.recovering }) ? body : withoutOrderDetails(body)));
     };
+    /** 예약을 못 읽어 할인 단계를 정할 수 없다: 아무것도 하지 않고 다음 확인 때 다시 본다. */
+    const answerUnreadable = async () => {
+      console.warn('[capturePaypalOrder] promo stage waits — booking not readable:', orderID);
+      await releaseAttemptClaim(attempt);
+      res.writeHead(202, JSON_CORS);
+      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ captureVerified }) }), reviewReason: 'intent_release_failed' }));
+    };
     /** Opens the held intent, or closes it when the booking is stopped. null = could not; the answer (202) is sent. */
     const releaseIntent = async (holdForSeat = []) => {
       try {
@@ -1420,7 +1427,8 @@ export default async function handler(req, res) {
     };
     if (_promoKnown && stages.promo && stages.promo.state !== 'completed') {
       // 운영자가 환불했거나 취소된 예약이면 끝난 일이다 — 손님에게 "예약을 저장하는 중"이라고 계속 말하지 않는다.
-      const _own = (await dbForLock.collection('bookings').doc(orderID).get().catch(() => null))?.data() || {};
+      const _own = await bookingNow().catch(() => null);
+      if (!_own) return answerUnreadable();
       const _closedAs = closedAsOf(_own, { ...attempt.lock, captureVerified });
       const _ownProven = _closedAs === 'refunded';
       // 환불이 끝난 증거가 없으면 "환불됐다, 다시 예약해라"라고 하지 않는다. 증거가 생기면 다음 확인 때 답이 바뀐다.
@@ -1442,12 +1450,7 @@ export default async function handler(req, res) {
       const _nowBooking = await bookingNow().catch(() => null);
       _bookingOver = isStoppedBookingStatus((_nowBooking || {}).status);
       if (_nowBooking && !_bookingOver && (isCancelRunning(_nowBooking) || _nowBooking.refundOpen === true)) return answerCancelling();
-      if (!_nowBooking) {
-        console.warn('[capturePaypalOrder] promo not counted yet — booking not readable:', orderID);
-        await releaseAttemptClaim(attempt);
-        res.writeHead(202, JSON_CORS);
-        return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ captureVerified }) }), reviewReason: 'intent_release_failed' }));
-      }
+      if (!_nowBooking) return answerUnreadable();
     }
     if (_promoKnown && !stages.promo && !_bookingOver) {
       const upper = _promoUpper;
@@ -1474,7 +1477,7 @@ export default async function handler(req, res) {
               { orderID, promoCode: upper, usedCount: promoResult.usedCount, maxUses: promoResult.maxUses });
             // A resumed payment never starts a refund (the settle sweep, or a guest who only checks the order): nobody asked for this one yet, so the operator decides.
             //   Only the run that has just charged gives the money back by itself.
-            if (_settling || attempt.recovering) {
+            if (reconciled.source !== 'post') {
               const _nowBooking = await bookingNow().catch(() => null);
               const over = isStoppedBookingStatus((_nowBooking || {}).status);
               if (!_nowBooking || over || isCancelRunning(_nowBooking) || _nowBooking.refundOpen === true) return leavePromo(over); // 못 읽었으면 "환불해 주세요"라고 하지 않고 다음에 다시 본다
