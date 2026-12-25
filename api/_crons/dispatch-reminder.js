@@ -61,7 +61,7 @@ export function isUnassigned(booking, nowMs = Date.now()) {
 }
 
 /** 배차를 챙겨야 하는 예약인지(기사가 정해졌는지는 보지 않는다). */
-function needsRide(id, b, today) {
+export function needsRide(id, b, today) {
   const status = (value) => String(value || '').trim().toLowerCase();
   return status(b.status) === 'confirmed' // 손으로 넣은 예약은 소문자로 저장된다
     && !isCancelledByAdmin(b)
