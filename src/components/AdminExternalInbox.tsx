@@ -146,6 +146,7 @@ function InboxContent({
         retention?: ExternalInboxRetention;
         autoReply?: ExternalInboxBotReply;
         textKo?: string;
+        notForAi?: boolean;
       })
     | null
   >(null);
@@ -681,7 +682,7 @@ function InboxContent({
                               </p>
                               {detail.channel === "whatsapp" && isForeignText(detail.text) && (
                                 <p className="mt-1 text-[13px] leading-5 text-slate-300">
-                                  {copy.noTranslation}
+                                  {detail.notForAi ? copy.notForAi : copy.noTranslation}
                                 </p>
                               )}
                             </>

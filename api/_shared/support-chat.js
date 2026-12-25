@@ -231,6 +231,25 @@ const maybeUnwell = (value, earlier) => {
   return UNWELL.test(text) || INCIDENT.test(text) || (ALLERGY.test(recent) && CONSUMED.test(recent));
 };
 
+// Health, disability, diet, belief: sensitive information, for which the policy promises a separate consent. The WhatsApp consent has none.
+const BELIEF_OR_CARE = new RegExp([
+  '\\bwheel ?chair|\\bdisab(?:led|ility)|\\bpregnan|\\bdiabet|\\binsulin|\\bmedic(?:ine|ation|al)|\\bepilep|\\bautis|\\bdementia|\\bcancer\\b|\\bdisease|\\bsurgery|\\bhospital|\\bdoctor|\\bblind\\b|\\bdeaf\\b|\\bdialysis|\\bintoleran|\\bdiet(?:s|ary)?\\b|\\bmuslim|\\bislam|\\bjewish|\\bchristian|\\bcatholic|\\bbuddhist|\\bhindu|\\bpray(?:er|ing)?\\b|\\bmosque|\\breligio|\\bramadan',
+  '휠체어|장애(?!물)|임신|임산부|당뇨|인슐린|복용|(?<![예계])약(?:을|이) ?(?:먹|있|필요)|의료|지병|질병|질환|수술|병원|의사 ?선생|투석|암 ?환자|못 ?드시|식이|무슬림|이슬람|기독교|천주교|불교 ?신자|기도|예배|종교|라마단',
+  '車椅子|車いす|障害|障がい|妊娠|妊婦|糖尿|インスリン|薬を|服薬|持病|病気|手術|病院|透析|ムスリム|イスラム|礼拝|お祈り|宗教|キリスト教|ラマダン',
+  '轮椅|輪椅|残疾|殘疾|残障|怀孕|懷孕|孕妇|孕婦|糖尿|胰岛素|吃药|吃藥|服药|疾病|手术|手術|医院|醫院|透析|忌口|穆斯林|伊斯兰|伊斯蘭|礼拜|禮拜|祷告|禱告|宗教|基督|斋月',
+].join('|'), 'i');
+/** Words about health, a disability, a diet or a belief, in the guest's own message. By a list, not by an AI: such a message must not reach one. */
+export const namesPersonalMatter = value => {
+  const text = String(value || '');
+  return DIETARY.test(text) || UNWELL.test(text) || INCIDENT.test(text) || BELIEF_OR_CARE.test(text);
+};
+/** The answer to such a message without an AI: the entry about food or wheelchairs when its word is there, the hand-over, and 119 and 112 first. */
+export function personalMatterReply({ customerText, earlier = [] }) {
+  const text = String(customerText || '');
+  const ids = /wheel ?chair|휠체어|車椅子|車いす|轮椅|輪椅/i.test(text) ? 'CAR-6' : 'none';
+  return composeChatReply({ raw: `CHECK | status=partial | lang=${customerLanguage(text.slice(0, 4000))} | entries=${ids}`, entries: loadChatEntries(), customerText: text, earlier });
+}
+
 /** The customer's former messages: the page sends them, so anything that is not text is dropped. */
 const said = earlier => earlier.filter(text => typeof text === 'string' && text.trim());
 

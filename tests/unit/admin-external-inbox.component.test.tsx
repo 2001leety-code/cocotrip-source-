@@ -493,6 +493,14 @@ describe("company inbox read-only interaction", () => {
     expect(screen.getByText(adminExternalInboxCopy.ko.botReplyStatus.handed)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/UNSENT/);
   });
+  it("says why a message about health or a diet has no translation", async () => {
+    render(<AdminExternalInbox language="ko" />);
+    await screen.findByText("SYNTHETIC inquiry");
+    network.mockResolvedValueOnce(ok({ ...messageTwo, text: "I have a peanut allergy", notForAi: true }));
+    fireEvent.click(screen.getAllByRole("button", { name: "내용 보기" })[1]);
+    await screen.findByText(adminExternalInboxCopy.ko.notForAi);
+    expect(screen.queryByText(adminExternalInboxCopy.ko.noTranslation)).toBeNull();
+  });
   it("uses a fixed error for expired details and keeps the summary available", async () => {
     render(<AdminExternalInbox language="ko" />);
     await screen.findByText("SYNTHETIC inquiry");
