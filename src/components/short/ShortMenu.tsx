@@ -7,11 +7,11 @@ import { ShortTabs, ShortWarn } from '@/components/short/ShortParts';
 type Tab = 'guest' | 'money' | 'mood' | 'goods' | 'look';
 type Panel = 'visitors' | 'sheet' | 'tour';
 const CARD: Record<string, string> = { '입금 확인 대기': '입금 대기', '오늘 실결제': '오늘 결제', '이번 달 매출': '이번 달' };
-interface Item { name: string; note: string; href?: string; press?: () => void }
+interface Item { name: string; note: string; href?: string; press?: () => void; busy?: boolean }
 
 /** 전체 메뉴 짧게 보기: 네 숫자, 갈래 다섯, 고른 갈래의 이름만. 이름 아래 말은 한 줄로 줄이고 지우지 않는다. */
 export function ShortMenu({ cards, failed, visitors, open, visitorsView, sheetView, tourForm, onTestPush, pushTesting }: {
-  cards: { label: string; value: string; meta: string; href: string; strong: boolean }[]; failed: boolean; visitors: number | null;
+  cards: { label: string; value: string; meta: string; href: string; strong: boolean }[]; failed: boolean; visitors: number | null | 'failed';
   open: Record<'drivers' | 'topup' | 'access' | 'places', () => void>;
   visitorsView: ReactNode; sheetView: ReactNode; tourForm: ReactNode; onTestPush: () => void; pushTesting: boolean;
 }) {
@@ -42,9 +42,9 @@ export function ShortMenu({ cards, failed, visitors, open, visitorsView, sheetVi
     look: [
       { name: '어제 한 장', note: '매출, 오류, 손님', href: '/admin/briefing' }, { name: '결정할 일', note: '승인하거나 거절', href: '/admin/decisions' },
       { name: '통계', note: '어디서 왔는지', href: '/admin/analytics' }, { name: '방문과 결제', note: '어디서 떠나는지', href: '/admin/ops?tab=funnel' },
-      { name: '방문자', note: visitors === null ? '홈페이지 방문자' : `오늘 ${visitors.toLocaleString()}명`, press: () => setPanel('visitors') }, { name: '플랜 찾기', note: '이메일이나 번호로', href: '/admin/plans' },
+      { name: '방문자', note: visitors === null ? '홈페이지 방문자' : visitors === 'failed' ? '못 읽었어요' : `오늘 ${visitors.toLocaleString()}명`, press: () => setPanel('visitors') }, { name: '플랜 찾기', note: '이메일이나 번호로', href: '/admin/plans' },
       { name: 'AI 플랜 품질', note: '약한 지역', href: '/admin/quality' }, { name: '수정 요청 분류', note: 'AI가 알아들었는지', href: '/admin/intent-classifier' },
-      { name: '시트 원본', note: '구글 시트 예약', press: () => setPanel('sheet') }, { name: '알림 시험', note: pushTesting ? '보내는 중' : '내 기기 모두에', press: onTestPush },
+      { name: '시트 원본', note: '구글 시트 예약', press: () => setPanel('sheet') }, { name: '알림 시험', note: pushTesting ? '보내는 중' : '내 기기 모두에', press: onTestPush, busy: pushTesting },
     ],
   };
   const inner = (item: Item) => <><strong>{item.name}</strong><span>{item.note}</span></>;
@@ -57,7 +57,7 @@ export function ShortMenu({ cards, failed, visitors, open, visitorsView, sheetVi
       <ShortTabs label="메뉴 갈래" value={tab} onChange={setTab} tabs={[{ key: 'guest', label: '손님' }, { key: 'money', label: '돈' }, { key: 'mood', label: '무드' }, { key: 'goods', label: '상품' }, { key: 'look', label: '살펴보기' }]} />
       <ul className="cs-menu">
         {groups[tab].map((item) => (
-          <li key={item.name}>{item.href ? <Link to={item.href}>{inner(item)}</Link> : <button type="button" onClick={item.press}>{inner(item)}</button>}</li>
+          <li key={item.name}>{item.href ? <Link to={item.href}>{inner(item)}</Link> : <button type="button" disabled={item.busy} onClick={item.press}>{inner(item)}</button>}</li>
         ))}
       </ul>
       {panel && <ReadSheet title={panel === 'visitors' ? '홈페이지 방문자' : panel === 'sheet' ? '구글 시트 예약 원본' : '간단 상품 등록'} onClose={() => setPanel(null)}>{panel === 'visitors' ? visitorsView : panel === 'sheet' ? sheetView : tourForm}</ReadSheet>}

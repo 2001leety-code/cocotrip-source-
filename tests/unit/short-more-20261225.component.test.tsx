@@ -2,7 +2,7 @@
 // 짧게 보기 둘째 묶음: 정산, 신청과 문의, 전체 메뉴, 리뷰와 문의, 기사 연락. 숨기는 것 없이 나누기만 했는지, 못 읽은 것을 0 으로 말하지 않는지.
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 void React;
@@ -63,6 +63,25 @@ describe('전체 메뉴', () => {
     for (const tab of ['dispatch', 'telegram', 'profit', 'funnel', 'review']) expect(after).toContain(`/admin/ops?tab=${tab}`);
   });
 
+  it('누르면 바로 열리는 메뉴(무드, 배차 바로가기, 방문자, 시트 원본, 상품 등록)도 모두 있다', () => {
+    show(<Admin />, '/admin?view=short');
+    const names = new Set<string>();
+    for (const tab of screen.getAllByRole('tab')) { fireEvent.click(tab); document.querySelectorAll('.cs-menu strong').forEach((node) => names.add(node.textContent || '')); }
+    for (const name of ['배차 바로가기', '잔액 충전', '접근 관리', '주소록', '방문자', '시트 원본', '간단 상품 등록', '알림 시험']) expect(names).toContain(name);
+  });
+
+  it('시험 알림은 보내는 중에 한 번 더 누를 수 없고, 방문자를 못 읽으면 그렇게 말한다', async () => {
+    vi.mocked(confirm).mockReturnValue(true);
+    show(<Admin />, '/admin?view=short');
+    fireEvent.click(screen.getByRole('tab', { name: '살펴보기' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /방문자/ }).textContent).toContain('못 읽었어요'));
+    const pushes = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('admin-test-push'));
+    const button = screen.getByRole('button', { name: /알림 시험/ });
+    act(() => { button.click(); button.click(); });
+    expect(confirm).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(pushes()).toHaveLength(1));
+  });
+
   it('입금 대기를 못 읽으면 0건이라고 하지 않고, 알림 시험은 물어보고 보낸다', async () => {
     store.lists.pending_bookings = null;
     show(<Admin />, '/admin?view=short');
@@ -87,6 +106,46 @@ describe('신청과 문의', () => {
     expect(screen.getAllByRole('tab').map((node) => node.textContent)).toEqual(['2새 문의', '1지난 문의', '1무료 신청', '0지난 신청']);
     fireEvent.click(screen.getByRole('button', { name: /답장이 갔는지 모르는 문의가 1건/ }));
     expect(within(sheet()).getByRole('button', { name: '실제 발송 안 됨' })).toBeVisible();
+  });
+
+  it('갔는지 모르는 문의가 여럿이면 모두 고를 수 있고, 다른 갈래를 보고 있어도 경고가 남는다', async () => {
+    const lost = { deliveryStatus: 'outcome_unknown', draftRevision: 1, draftSubject: 's', draftBody: 'b' };
+    put('charter_inquiries', [ask({ email: 'one@example.invalid', responseWorkflow: lost }), ask({ email: 'two@example.invalid', responseWorkflow: lost })]);
+    put('pending_free_claims', []);
+    show(<AdminClaims />, '/admin/claims?view=short');
+    await screen.findByText('one@example.invalid');
+    fireEvent.click(screen.getByRole('tab', { name: /무료 신청/ }));
+    fireEvent.click(screen.getByRole('button', { name: /답장이 갔는지 모르는 문의가 2건/ }));
+    expect(within(sheet()).getAllByRole('button', { name: /example.invalid/ })).toHaveLength(2);
+    fireEvent.click(within(sheet()).getByRole('button', { name: /two@example.invalid/ }));
+    expect(await screen.findByRole('dialog', { name: 'two@example.invalid' })).toBeTruthy();
+    expect(within(sheet()).getByRole('button', { name: '실제 발송 안 됨' })).toBeVisible();
+  });
+
+  it('새 문의에서 고른 종류가 지난 문의에 숨어 남지 않는다', async () => {
+    put('charter_inquiries', [ask({ vehicle: 'bus' }), ask({ email: 'old@example.invalid', status: 'responded' })]);
+    show(<AdminClaims />, '/admin/claims?view=short');
+    await screen.findByText('g@example.invalid');
+    fireEvent.change(screen.getByRole('combobox', { name: '문의 종류' }), { target: { value: 'bus' } });
+    fireEvent.click(screen.getByRole('tab', { name: /지난 문의/ }));
+    expect(screen.getByText('old@example.invalid')).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: '문의 종류' })).toHaveValue('all');
+  });
+
+  it('화면이 열린 채 다른 알림을 누르면 그 문의로 바뀌고, 앞 문의의 답장이 남지 않는다. 거절은 보이는 문의에만 적힌다', async () => {
+    const draft = (subject: string) => ({ draftRevision: 1, draftSubject: subject, draftBody: 'b', deliveryStatus: 'not_sent' });
+    put('charter_inquiries', [ask({ email: 'one@example.invalid', responseWorkflow: draft('첫째 답장') }), ask({ email: 'two@example.invalid', responseWorkflow: draft('둘째 답장') })]);
+    const Next = () => { const go = useNavigate(); return <button type="button" onClick={() => go('/admin/claims?view=short&tab=inquiries&focus=charter_inquiries-1')}>둘째 알림</button>; };
+    show(<><Next /><AdminClaims /></>, '/admin/claims?view=short&tab=inquiries&focus=charter_inquiries-0');
+    await screen.findByRole('dialog', { name: 'one@example.invalid' });
+    fireEvent.change(within(sheet()).getByLabelText('이메일 제목'), { target: { value: '고친 첫째' } });
+    fireEvent.click(screen.getByRole('button', { name: '둘째 알림', hidden: true }));
+    const now = await screen.findByRole('dialog', { name: 'two@example.invalid' });
+    expect(within(now).getByLabelText('이메일 제목')).toHaveValue('둘째 답장');
+    vi.mocked(prompt).mockReturnValue('시험');
+    fireEvent.click(within(now).getByRole('button', { name: '거절', hidden: true }));
+    await waitFor(() => expect(store.updates).toHaveLength(1));
+    expect(store.updates[0][0]).toEqual({ name: 'charter_inquiries', id: 'charter_inquiries-1' });
   });
 
   it('고치던 답장은 문의 내용을 보고 와도 남아 있고, 거절은 이유를 묻고 나서만 된다', async () => {
@@ -145,6 +204,40 @@ describe('배차와 정산', () => {
     fireEvent.click(within(sheet()).getByRole('button', { name: '비용 저장' }));
     await waitFor(() => expect(store.writes).toHaveLength(1));
     expect(store.writes[0][1]).toEqual({ driverFee: 120000, updatedAt: 'now' });
+  });
+
+  it('정산: 예약을 못 읽으면 비용 합계도 0원이라고 하지 않는다', async () => {
+    store.lists.bookings = null;
+    show(<AdminOpsHub />, '/admin/ops?tab=profit&view=short');
+    await screen.findByRole('alert');
+    fireEvent.click(screen.getByRole('tab', { name: '비용 합계' }));
+    expect(screen.queryByText('₩0')).toBeNull();
+    expect(screen.getByRole('button', { name: '회계 엑셀' })).toBeDisabled();
+  });
+
+  it('정산: 비용을 저장하는 동안 회계 엑셀을 잠그고, 고른 예약에만 저장한다', async () => {
+    put('bookings', [trip, { ...trip, productType: 'charter_nami', tourDate: `${month}-11` }]);
+    store.lists.booking_costs = [{ id: 'bookings-0', data: { driverFee: 100000 } }, { id: 'bookings-1', data: { driverFee: 100000 } }];
+    show(<AdminOpsHub />, '/admin/ops?tab=profit&view=short');
+    await waitFor(() => expect(screen.getByRole('button', { name: '회계 엑셀' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: /DMZ/ }));
+    fireEvent.click(within(sheet()).getByRole('button', { name: '비용 고치기' }));
+    fireEvent.change(within(sheet()).getByLabelText('기사비'), { target: { value: '120000' } });
+    fireEvent.click(within(sheet()).getByRole('button', { name: '비용 저장' }));
+    expect(screen.getByRole('button', { name: '회계 엑셀', hidden: true })).toBeDisabled();
+    await waitFor(() => expect(store.writes).toHaveLength(1));
+    expect(store.writes[0][0]).toEqual({ name: 'booking_costs', id: 'bookings-0' });
+    await waitFor(() => expect(screen.getByRole('button', { name: '회계 엑셀', hidden: true })).toBeEnabled());
+  });
+
+  it('후기: 기사님 후기를 상품 후기처럼 보이지 않고, 평점에서 두 번 세지 않는다', async () => {
+    const now = Date.parse('2026-12-25T01:00:00Z');
+    put('reviews', [{ targetType: 'driver', targetId: 'drv-7', driverChatId: 7, driverName: '김기사', rating: 5, text: '친절해요', createdAt: now, status: 'published' }, { targetType: 'tour', targetId: 'charter_dmz', rating: 4, text: '좋아요', createdAt: now, status: 'published' }]);
+    show(<AdminOpsHub />, '/admin/ops?tab=review&view=short');
+    fireEvent.click(await screen.findByRole('tab', { name: /후기/ }));
+    expect((await screen.findByRole('button', { name: /친절해요/ })).textContent).toContain('기사님 김기사');
+    fireEvent.click(screen.getByRole('tab', { name: /평점/ }));
+    expect(screen.getAllByText(/^(기사님|상품) · /).map((node) => node.textContent)).toEqual(['기사님 · 김기사', expect.stringContaining('상품 · ')]);
   });
 
   it('리뷰와 문의: 상태를 한 칸씩 옮기고, 못 읽으면 0 이라고 하지 않는다', async () => {

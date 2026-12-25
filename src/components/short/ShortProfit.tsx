@@ -54,7 +54,7 @@ export function ShortProfit({ month, onMonth, loading, rows, bookingState, costS
       )}
       {tab === 'costs' && (
         <PagedRows label="비용 합계" items={sums} keyOf={(item) => item.key} rowHeight={48} empty="" render={(item) => (
-          <div className="cs-share"><span><strong>{item.name}</strong><span className="shrink-0 tabular-nums">{known(costState, won(item.sum))}</span></span><i style={{ width: costState === 'live' ? `${(item.sum / most) * 100}%` : 0 }} /></div>
+          <div className="cs-share"><span><strong>{item.name}</strong><span className="shrink-0 tabular-nums">{known(allState, won(item.sum))}</span></span><i style={{ width: allState === 'live' ? `${(item.sum / most) * 100}%` : 0 }} /></div>
         )} />
       )}
       <div className="cs-bar border-t border-white/[0.09]">

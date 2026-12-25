@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect, useEffectEvent } from 'react';
+import { useMemo, useState, useEffect, useEffectEvent, useRef } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -92,6 +92,7 @@ export default function Admin() {
   const [bookingsFailed, setBookingsFailed] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [pushTesting, setPushTesting] = useState(false);
+  const pushSending = useRef(false); // 화면이 다시 그려지기 전의 두 번째 누름까지 막는다
 
   // ── 방문자 통계 (PostHog, 본인 제외) ──
   const [visitors, setVisitors] = useState<VisitorData | null>(null);
@@ -133,7 +134,8 @@ export default function Admin() {
   }, [user]);
 
   const handleTestPush = async () => {
-    if (!user) return;
+    if (!user || pushSending.current) return;
+    pushSending.current = true;
     setPushTesting(true);
     try {
       const idToken = await user.getIdToken();
@@ -149,6 +151,7 @@ export default function Admin() {
     } catch (err) {
       toast.error(`시험 알림을 보내지 못했습니다. ${adminErrorText(err)}`);
     } finally {
+      pushSending.current = false;
       setPushTesting(false);
     }
   };
@@ -392,6 +395,7 @@ export default function Admin() {
   ];
 
   const handleTestPushClick = () => {
+    if (pushSending.current) return;
     if (!window.confirm('알림을 등록해 둔 내 기기 모두에 시험 알림을 보냅니다. 보낼까요?')) return;
     void handleTestPush();
   };
@@ -552,7 +556,7 @@ export default function Admin() {
         <AdminPageHeader title="전체 메뉴" showBack={false} />
         <main className="cs-main">
           {error ? <ShortWarn>{error}</ShortWarn> : null}
-          <ShortMenu cards={statusCards} failed={pendingState === 'failed'} visitors={visitors ? visitors.today.uniqueVisitors : null}
+          <ShortMenu cards={statusCards} failed={pendingState === 'failed'} visitors={visitorsError ? 'failed' : visitors ? visitors.today.uniqueVisitors : null}
             open={{ drivers: () => setDriversOpen(true), topup: () => setMoodTopupOpen(true), access: () => setMoodAccessOpen(true), places: () => setMoodPlacesOpen(true) }}
             visitorsView={<>{visitorsView}<button type="button" onClick={loadVisitors} disabled={visitorsLoading} className="cg-button mt-3 w-full">{visitorsLoading ? '읽는 중' : '다시 읽기'}</button></>} sheetView={sheetView} tourForm={tourForm} onTestPush={handleTestPushClick} pushTesting={pushTesting} />
         </main>
