@@ -122,6 +122,7 @@
             (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
             window.navigator.standalone === true;
           if (!standalone && intro !== '1' && intro !== 'mood') return;
+          if (/^\/driver(\/|$)/.test(location.pathname)) return; // 배차 바로가기도 손님용 오프닝 없이 바로 연다
           if (/^\/admin(\/|$)/.test(location.pathname)) return; // 운영자용 Control 앱(scope /admin/)은 손님용 오프닝 없이 바로 연다
           window.__splash = location.pathname.indexOf('/mood') === 0 || intro === 'mood' ? 'mood' : 'cocotrip';
           if (window.__splash === 'mood') return;
@@ -326,7 +327,7 @@
           document.documentElement.removeAttribute('data-hero-inview');
           var style = document.createElement('style');
           style.id = 'cc-route-mismatch';
-          var bare = /^\/(mood|admin|community)/.test(path) || path === '/links' || path === '/whatsapp-support' ||
+          var bare = /^\/(mood|admin|community)/.test(path) || path === '/links' || path === '/whatsapp-support' || path === '/driver' ||
             (path.indexOf('/my-plans/') === 0 && /[?&]shared=1(&|$)/.test(location.search));
           style.textContent = (bare ? '#root' : '#root main') + '{visibility:hidden}';
           document.head.appendChild(style);

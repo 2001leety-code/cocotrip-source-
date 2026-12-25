@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { MoodTopupModal } from '@/components/admin/MoodTopupModal';
 import { MoodAccessManager } from '@/components/admin/MoodAccessManager';
+import { DispatchMembersManager } from '@/components/admin/DispatchMembersManager';
 import { MoodPlacesManager } from '@/components/admin/MoodPlacesManager';
 import { useLanguage } from '@/hooks/useLanguage';
 import { db } from '@/lib/firebase';
@@ -69,6 +70,7 @@ export default function Admin() {
   const [moodTopupOpen, setMoodTopupOpen] = useState(false);
   // ── MOOD 접근 관리 · 주소록 모달 (어드민 인라인) ──
   const [moodAccessOpen, setMoodAccessOpen] = useState(false);
+  const [driversOpen, setDriversOpen] = useState(false);
   const [moodPlacesOpen, setMoodPlacesOpen] = useState(false);
 
   // ── Tour creation form ──
@@ -342,6 +344,7 @@ export default function Admin() {
         { href: '/admin/reviews', title: '후기 관리', desc: '후기 확인과 공개 여부' },
         { href: '/admin/community', title: '커뮤니티 관리', desc: '신고된 글과 확인할 글' },
         { href: '/admin/ops', title: '배차와 정산', desc: '기사 배정, 기사 연락, 후기와 문의' },
+        { onOpen: () => setDriversOpen(true), title: '배차 바로가기', desc: '알림 받을 기사님 초대' },
       ],
     },
     {
@@ -648,6 +651,7 @@ export default function Admin() {
 
       <MoodTopupModal open={moodTopupOpen} onClose={() => setMoodTopupOpen(false)} />
       <MoodAccessManager open={moodAccessOpen} onClose={() => setMoodAccessOpen(false)} />
+      {driversOpen && <DispatchMembersManager onClose={() => setDriversOpen(false)} />}
       <MoodPlacesManager open={moodPlacesOpen} onClose={() => setMoodPlacesOpen(false)} />
     </div>
   );

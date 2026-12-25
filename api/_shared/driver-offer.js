@@ -18,6 +18,10 @@
  *     예약 문서에는 적지 않는다 — 손님이 자기 예약 문서를 읽을 수 있다(firestore.rules). 손님이 낸 금액은 어떤 응답에도 없다.
  *   - driver_offers 에는 손님 정보를 저장하지 않는다. 화면은 늘 예약 문서를 새로 읽는다.
  *
+ *   - 배차 바로가기(2026-12-25, /driver): 운영자가 초대한 구글 계정으로 들어온 기사님께는 임시 열쇠(pass)를 준다. 임시 열쇠는 구글 로그인과
+ *     초대 명단이 이미 본인임을 확인한 것이라 번호를 묻지 않고, 수락한 폰이 아니어도 본인 배차를 다시 볼 수 있다. 쓸 때마다 스위치와 명단을 다시 본다 —
+ *     스위치를 끄거나 초대를 지우면 그 순간부터 열리지 않는다. 카톡 링크의 규칙은 그대로다.
+ *
  * db·FieldValue·지금 시각을 밖에서 받는다 — 시험이 진짜 Firestore 없이 돈다.
  */
 import { createHash, randomBytes } from 'node:crypto';
@@ -31,12 +35,18 @@ import { guestTexts, shownTexts, telOf } from './driver-guest-text.js';
 import { isMultiDay, rideAsk, rideFlight, rideMissing, rideNotes, rideProduct, rideView, tripArea } from './driver-ride-notes.js';
 import { stopCards, tourStops } from './stop-notes.js';
 import { isCalendarDate, tourDateEndKstMs } from './calendar-date.js';
+import { DISPATCH_APP_FLAG, DISPATCH_MEMBERS } from './dispatch-member-keys.js';
+import { getFailClosedRuntimeFlag } from './runtime-flags.js';
 
 export const DRIVER_OFFERS = 'driver_offers';
 export const OFFER_MINUTES = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** 운행이 끝난 뒤 이만큼 지나면 화면에서 손님 정보가 사라지고 링크 기록도 지운다(처리방침의 1개월보다 짧다). */
 const KEEP_AFTER_TOUR_MS = 7 * DAY_MS;
+/** 배차 바로가기가 만드는 임시 열쇠. 문서에는 열쇠의 해시와 어느 링크의 누구 것인지만 있다. 지나면 바로가기에서 다시 열면 된다. */
+export const DRIVER_OFFER_PASSES = 'driver_offer_passes';
+const PASS_MS = 12 * 60 * 60 * 1000;
+const ID_RE = /^[0-9a-f]{64}$/;
 const MAX_WRONG_PHONES = 5;
 const MAX_TRIP_DAYS = 30;
 /** 링크 기록의 꼴. 이 값이 없는 기록은 닫힌 링크로 본다(여행 날짜를 링크에 적던 개발 중의 꼴, 사이트에 올라간 적 없음). */
@@ -174,7 +184,7 @@ function offerText(booking, payKrw) {
  * 기사님마다 링크 하나. 아무에게도 보내지 않는다. 예약 문서에는 운영자가 확인한 마지막 날(tourEndDate)만 적는다.
  * 다만 replace = 풀려는 배차의 dispatchKey 면 그 배차를 풀고 새로 보낸다(기사님이 못 가게 됐거나 폰을 바꿨을 때). 앞 기사님 화면은 바로 닫힌다.
  * 그 사이 배차가 바뀌었거나 같은 요청이 두 번 오면 DISPATCH_CHANGED — 새로 확정된 기사님을 지우지 않는다.
- * @param {{ db: any, FieldValue: any, orderID: string, drivers: { name: string, phone: string, vehicle?: string, chatId?: string }[], payKrw: number, shown?: string[], lastDay?: string, trip?: string, replace?: string, minutes?: number, origin: string, nowMs?: number }} args
+ * @param {{ db: any, FieldValue: any, orderID: string, drivers: { name: string, phone: string, vehicle?: string, chatId?: string, memberId?: string }[], payKrw: number, shown?: string[], lastDay?: string, trip?: string, replace?: string, minutes?: number, origin: string, nowMs?: number }} args
  */
 export async function createDriverOffers({ db, FieldValue, orderID, drivers, payKrw, shown = [], lastDay = '', trip = '', replace = '', minutes = OFFER_MINUTES, origin, nowMs = Date.now() }) {
   const people = (Array.isArray(drivers) ? drivers : []).map((d) => ({
@@ -182,6 +192,7 @@ export async function createDriverOffers({ db, FieldValue, orderID, drivers, pay
     mobile: mobileOf(d && d.phone),
     vehicle: str(d && d.vehicle).slice(0, 60),
     chatId: /^\d{1,20}$/.test(String((d && d.chatId) || '')) ? String(d.chatId) : '',
+    memberId: ID_RE.test(str(d && d.memberId)) ? d.memberId : '', // 부르는 쪽이 초대 명단과 맞춰 본 것만 보낸다
   }));
   if (!str(orderID) || String(orderID).includes('/')) return { ok: false, code: 'MISSING_ORDER_ID' };
   if (!people.length || people.length > 20 || people.some((d) => !d.name)) return { ok: false, code: 'INVALID_DRIVERS' };
@@ -241,6 +252,7 @@ export async function createDriverOffers({ db, FieldValue, orderID, drivers, pay
         driverVehicle: driver.vehicle,
         driverChatId: driver.chatId ? Number(driver.chatId) : null,
         phoneHash: phoneHashOf(token, driver.mobile),
+        ...(driver.memberId ? { memberId: driver.memberId } : {}),
         payKrw,
         shown: okay,
         status: 'sent',
@@ -250,7 +262,7 @@ export async function createDriverOffers({ db, FieldValue, orderID, drivers, pay
         checkAtMs: nextCheckMs(dated, nowMs), // 이때마다 예약 날짜를 다시 읽어 지울지 정한다
       });
       const url = `${origin}/driver/offer#t=${token}`;
-      return { id: sha256(token), driverName: driver.name, url, message: `${offerText(dated, payKrw)}\n${url}` };
+      return { id: sha256(token), driverName: driver.name, ...(driver.memberId ? { memberId: driver.memberId } : {}), url, message: `${offerText(dated, payKrw)}\n${url}` };
     });
     return { ok: true, expiresAtMs, offers, trip: tripKey(dated) };
   });
@@ -281,10 +293,11 @@ export async function offerTextNow({ db, orderID, offerId, nowMs = Date.now() })
  * 남는 틈 하나: 다시 배차하기 바로 전에 떠난 답은 서버가 거둘 수 없다(인터넷으로 보내는 어떤 화면도 같다).
  * 그 답도 화면이 물은 지 5초 안에 받은 것만 쓰고, 5초 뒤 한 번 더 확인해 닫는다(driver-offer-page.js). 새로 보인 화면은 통신이 되면 약 10초(확인이 느리면 20초까지),
  * 답이 늘 5초 넘게 걸리는 곳에서는 보여 주지 않고 통신이 좋은 곳에서 열라고 안내한다 — 더 늦은 답까지 받으면 그 사이 다시 배차된 손님 정보가 보인다.
+ * known = 배차 바로가기의 임시 열쇠로 열었다(본인 확인이 끝났다). 화면은 번호 칸을 두지 않는다.
  * 이미 보던 화면은 1분마다의 확인에서 닫힌다. 그 순간 폰의 통신이 끊기면 10분 뒤 화면이 스스로 가린다.
  * 그 답은 아직 배차가 이 기사님 것일 때, 이미 수락해 볼 수 있던 분께 나간 것이다. 새로 알게 되는 사람은 없다.
  */
-function describe({ offer, offerId, booking, deviceHash, nowMs, full }) {
+function describe({ offer, offerId, booking, deviceHash, nowMs, full, known }) {
   if (offer.v !== OFFER_VERSION) return { state: 'check' };
   const { payKrw, driverName } = offer;
   const gate = bookingGate(booking, nowMs);
@@ -293,7 +306,7 @@ function describe({ offer, offerId, booking, deviceHash, nowMs, full }) {
     if (nowMs >= deleteDueMs(booking)) return { state: 'ended' };
     const mine = booking.dispatchStatus === 'accepted' && booking.dispatchOfferId === offerId && booking.driver === driverName;
     if (!mine) return { state: 'reassigned' };
-    if (!deviceHash || deviceHash !== offer.deviceHash) return { state: 'other_device' };
+    if (!known && (!deviceHash || deviceHash !== offer.deviceHash)) return { state: 'other_device' };
     if (!full) return { state: 'accepted', driverName };
     return { state: 'accepted', driverName, payKrw, summary: offerSummary(booking), details: offerDetails(booking, offer.shown), stops: offerStops(booking), changedAfter: offer.acceptedKey !== acceptedKeyOf(booking, offerId), closesInMs: deleteDueMs(booking) - nowMs };
   }
@@ -309,6 +322,43 @@ function describe({ offer, offerId, booking, deviceHash, nowMs, full }) {
   return { state: 'open', driverName, payKrw, summary: offerSummary(booking), seen: seenKey(booking, offer, offerId), msLeft: offer.expiresAtMs - nowMs };
 }
 
+/** 이 기사님의 이 링크를 여는 임시 열쇠를 만든다. 부르는 쪽이 본인(구글 로그인 + 초대 명단)과 링크의 주인을 확인한 뒤에만 부른다. */
+export async function makeOfferPass({ db, offerId, memberId, nowMs = Date.now() }) {
+  const pass = randomBytes(32).toString('base64url');
+  await db.collection(DRIVER_OFFER_PASSES).doc(sha256(pass)).set({ offerId, memberId, expiresAtMs: nowMs + PASS_MS });
+  return pass;
+}
+
+/** 임시 열쇠가 가리키는 링크. 없는 열쇠면 null. 스위치가 꺼졌거나, 초대가 지워졌거나, 시간이 지났거나, 링크의 주인이 아니면 reopen */
+async function offerByPass({ db, tx, passId, nowMs }) {
+  const pass = await tx.get(db.collection(DRIVER_OFFER_PASSES).doc(passId));
+  if (!pass.exists) return null;
+  const { offerId, memberId, expiresAtMs } = pass.data();
+  if (!(expiresAtMs > nowMs) || !(await getFailClosedRuntimeFlag(db, DISPATCH_APP_FLAG))) return { state: 'reopen' };
+  const [member, offer] = [await tx.get(db.collection(DISPATCH_MEMBERS).doc(memberId)), await tx.get(db.collection(DRIVER_OFFERS).doc(offerId))];
+  if (!member.exists || !offer.exists || offer.data().memberId !== memberId) return { state: 'reopen' };
+  return { offerId, offer };
+}
+
+/**
+ * 배차 바로가기에 보일 이 기사님의 배차: 답을 기다리는 것과 수락한 앞으로의 운행. 읽기만 한다. 손님 정보와 열쇠는 없다.
+ * @returns {Promise<{ id: string, state: 'open' | 'accepted', msLeft: number, summary: object }[]>}
+ */
+export async function memberOffers({ db, memberId, nowMs = Date.now() }) {
+  const sent = await db.collection(DRIVER_OFFERS).where('memberId', '==', memberId).get();
+  const live = sent.docs.filter((doc) => doc.data().status === 'accepted' || (doc.data().status === 'sent' && doc.data().expiresAtMs > nowMs));
+  const list = await Promise.all(live.map(async (doc) => {
+    const offer = doc.data();
+    const snap = await db.collection('bookings').doc(offer.orderID).get();
+    const booking = snap.exists ? snap.data() : null;
+    const { state } = describe({ offer, offerId: doc.id, booking, deviceHash: '', nowMs, known: true });
+    if (!(state === 'open' || state === 'accepted') || bookingGate(booking, nowMs) !== 'open') return null;
+    return { id: doc.id, state, msLeft: state === 'open' ? offer.expiresAtMs - nowMs : 0, summary: offerSummary(booking) };
+  }));
+  const when = (one) => `${one.summary.date} ${one.summary.time}`;
+  return list.filter(Boolean).sort((a, b) => (a.state === b.state ? (a.state === 'open' ? a.msLeft - b.msLeft : when(a).localeCompare(when(b))) : a.state === 'open' ? -1 : 1));
+}
+
 /**
  * 기사님 화면의 요청 하나(view | guest | accept | reject). guest = 수락한 기사님이 손님 정보를 불러온다. 읽기만 한다.
  * @returns {Promise<{ result: object, changed: '' | 'accepted' | 'rejected' | 'locked', nobody?: boolean, offer?: object }>}
@@ -316,28 +366,34 @@ function describe({ offer, offerId, booking, deviceHash, nowMs, full }) {
  */
 export async function handleDriverOffer({ db, FieldValue, action, token, device, seen, phone, nowMs = Date.now() }) {
   if (!isOfferSecret(token)) return { result: { state: 'invalid' }, changed: '' };
-  const offerId = sha256(token);
+  const tokenId = sha256(token);
   const offers = db.collection(DRIVER_OFFERS);
-  const offerRef = offers.doc(offerId);
   const deviceHash = isOfferSecret(device) ? sha256(device) : '';
 
-  return db.runTransaction(async (tx) => {
-    const offerSnap = await tx.get(offerRef);
-    if (!offerSnap.exists) return { result: { state: 'invalid' }, changed: '' };
+  const answered = await db.runTransaction(async (tx) => {
+    let offerId = tokenId;
+    let offerSnap = await tx.get(offers.doc(tokenId));
+    const known = !offerSnap.exists; // 링크의 열쇠가 아니면 배차 바로가기의 임시 열쇠인지 본다
+    if (known) {
+      const via = await offerByPass({ db, tx, passId: tokenId, nowMs });
+      if (!via || via.state) return { result: via || { state: 'invalid' }, changed: '' };
+      ({ offerId, offer: offerSnap } = via);
+    }
+    const offerRef = offers.doc(offerId);
     const offer = offerSnap.data();
     const bookingRef = db.collection('bookings').doc(offer.orderID);
     const bookingSnap = await tx.get(bookingRef);
     const booking = bookingSnap.exists ? bookingSnap.data() : null;
-    const now = describe({ offer, offerId, booking, deviceHash, nowMs, full: action === 'guest' });
-    if (now.state !== 'open' || (action !== 'accept' && action !== 'reject')) return { result: now, changed: '' };
+    const now = describe({ offer, offerId, booking, deviceHash, nowMs, full: action === 'guest', known });
+    if (now.state !== 'open' || (action !== 'accept' && action !== 'reject')) return { result: now, changed: '', known };
 
     const mobile = mobileOf(phone);
-    if (!mobile) return { result: { ...now, notice: 'phone' }, changed: '' };
+    if (!known && !mobile) return { result: { ...now, notice: 'phone' }, changed: '' };
     const others = (await tx.get(offers.where('orderID', '==', offer.orderID))).docs.filter((doc) => doc.id !== offerId && doc.data().status === 'sent');
     const nobody = !others.some((doc) => doc.data().expiresAtMs > nowMs);
     const close = (status) => ({ status, respondedAtMs: nowMs, openUntilMs: FieldValue.delete() });
 
-    if (phoneHashOf(token, mobile) !== offer.phoneHash) {
+    if (!known && phoneHashOf(token, mobile) !== offer.phoneHash) {
       const wrongPhones = (offer.wrongPhones || 0) + 1;
       if (wrongPhones < MAX_WRONG_PHONES) {
         tx.update(offerRef, { wrongPhones });
@@ -348,10 +404,10 @@ export async function handleDriverOffer({ db, FieldValue, action, token, device,
     }
     if (action === 'reject') {
       tx.update(offerRef, close('rejected'));
-      return { result: { state: 'rejected' }, changed: 'rejected', nobody, offer };
+      return { result: { state: 'rejected' }, changed: 'rejected', nobody, offer, known };
     }
-    if (!deviceHash) return { result: { ...now, notice: 'device' }, changed: '' };
-    if (seen !== now.seen) return { result: { ...now, notice: 'changed' }, changed: '' };
+    if (!deviceHash) return { result: { ...now, notice: 'device' }, changed: '', known };
+    if (seen !== now.seen) return { result: { ...now, notice: 'changed' }, changed: '', known };
 
     const answer = { deviceHash, acceptedKey: acceptedKeyOf(booking, offerId) };
     tx.update(offerRef, { ...close('accepted'), ...answer });
@@ -376,8 +432,10 @@ export async function handleDriverOffer({ db, FieldValue, action, token, device,
     tx.set(db.collection(DRIVER_PAY_RECORDS).doc(offerId), {
       orderID: offer.orderID, driverName: offer.driverName, tourDate: str(booking.tourDate), payKrw: offer.payKrw, acceptedAtMs: nowMs,
     });
-    return { result: describe({ offer: { ...offer, ...answer, status: 'accepted' }, offerId, booking: { ...booking, ...assigned }, deviceHash, nowMs }), changed: 'accepted', offer };
+    return { result: describe({ offer: { ...offer, ...answer, status: 'accepted' }, offerId, booking: { ...booking, ...assigned }, deviceHash, nowMs, known }), changed: 'accepted', offer, known };
   });
+  const { known: viaApp, ...answer } = answered;
+  return viaApp ? { ...answer, result: { ...answer.result, known: true } } : answer;
 }
 
 /**
@@ -418,5 +476,8 @@ export async function sweepDriverOffers({ db, FieldValue, onNobody, nowMs = Date
     if (recordDueMs(data) > nowMs) await doc.ref.update({ checkAtMs: nextCheckMs(data, nowMs) });
     else { await doc.ref.delete(); deleted++; }
   }
+  // 지난 임시 열쇠. 열리지는 않지만 남겨 둘 까닭이 없다
+  const passes = await db.collection(DRIVER_OFFER_PASSES).where('expiresAtMs', '<=', nowMs).limit(100).get();
+  for (const doc of passes.docs) await doc.ref.delete();
   return { expired, unanswered, deleted };
 }

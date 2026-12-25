@@ -95,6 +95,7 @@ const MapPage = lazy(() => import('@/pages/MapPage'));
 const FoodMapPage = lazy(() => import('@/pages/FoodMapPage')); // 맛집·카페 지도 (2026-12-23, 런타임 플래그 food_map_enabled)
 // /assistant AI 어시스턴트 전면 화면 — ChatWidget 과 useChatSession 코어 공유.
 const AssistantPage = lazy(() => import('@/pages/AssistantPage'));
+const DriverHome = lazy(() => import('@/pages/DriverHome')); // 배차 바로가기 (2026-12-25, 런타임 플래그 dispatch_app_enabled)
 // MOOD B2B 선불 예약 포털 — 숨은 내부 모듈. 공개 네비/프리렌더에 절대 추가 금지.
 // 접근은 로그인 + mood_config/allowlist 게이트로만 (페이지 자체가 권한 검증).
 const MoodPortal = lazy(() => import('@/pages/MoodPortal'));
@@ -209,6 +210,7 @@ function GlobalWidgets() {
   // 위 리다이렉트 로그인 useEffect 는 hooks 라 early-return 이어도 계속 실행됨.
   if (location.pathname.startsWith('/mood')) return null;
   if (location.pathname.startsWith('/admin')) return null;
+  if (location.pathname === '/driver') return null; // 기사님 화면
 
   // 2026-06-16: 공유 플랜(고객 제안서, /my-plans/{id}?shared=1)에서는 앱/마케팅 chrome
   //   (하단탭·채팅버튼·K-pop 팝업·가입쿠폰)을 숨겨 "프리미엄 여행 제안서"처럼 보이게.
@@ -736,6 +738,15 @@ function AnimatedRoutes() {
               </Suspense>
             }
           />
+          {/* 배차 바로가기 — 초대한 기사님만. 사이트맵/프리렌더/네비 미노출. 권한은 서버가 본다. */}
+          <Route
+            path="/driver"
+            element={
+              <Suspense fallback={LEGACY_ROUTE_FALLBACK}>
+                <DriverHome />
+              </Suspense>
+            }
+          />
           {import.meta.env.DEV && DevTransitTest && (
             <Route
               path="/dev/transit-test"
@@ -852,6 +863,7 @@ function NonMoodChrome() {
   if (
     location.pathname.startsWith('/mood') ||
     location.pathname.startsWith('/admin') ||
+    location.pathname === '/driver' ||
     location.pathname.startsWith('/community') ||
     location.pathname === '/whatsapp-support' ||
     isLinkHubPath(location.pathname)

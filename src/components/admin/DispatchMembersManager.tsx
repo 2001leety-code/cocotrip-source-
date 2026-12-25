@@ -1,0 +1,78 @@
+/**
+ * DispatchMembersManager — 배차 바로가기(/driver)에 들어올 기사님을 초대하고 지우는 창 (2026-12-25).
+ * 초대해도 메일이나 문자가 가지 않는다. 주소는 운영자가 직접 알려 드린다. 운영자만 보는 화면이라 한국어만 쓴다.
+ */
+import { useCallback, useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import { X } from 'lucide-react';
+import { authFetch } from '@/lib/authFetch';
+
+interface Member { id: string; email: string; name: string; joined: boolean }
+const ERRORS: Record<string, string> = {
+  INVALID_EMAIL: '구글 이메일을 다시 확인해 주세요.',
+  INVALID_NAME: '기사님 이름을 적어 주세요.',
+  ALREADY_INVITED: '이미 초대한 이메일입니다.',
+};
+const INPUT = 'mt-1.5 w-full rounded-lg border border-white/[0.12] bg-[#111318] p-3 text-base text-white focus:border-emerald-400 focus:outline-none';
+
+export function DispatchMembersManager({ onClose }: { onClose: () => void }) {
+  const [data, setData] = useState<{ on: boolean; members: Member[] } | null>(null);
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [removing, setRemoving] = useState(''); // 한 번 더 물어본다
+
+  const send = useCallback(async (body?: object) => {
+    setBusy(true); setError('');
+    try {
+      const res = await authFetch('/api/admin-dispatch-members', body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.ok) { setError(ERRORS[json.code] || '처리하지 못했습니다. 잠시 뒤 다시 눌러 주세요.'); return false; }
+      setData(json.data);
+      return true;
+    } catch {
+      setError('인터넷 연결을 확인하고 다시 눌러 주세요.');
+      return false;
+    } finally { setBusy(false); }
+  }, []);
+  useEffect(() => { const timer = window.setTimeout(() => { void send(); }, 0); return () => window.clearTimeout(timer); }, [send]);
+
+  const add = async (event: FormEvent) => {
+    event.preventDefault();
+    if (await send({ action: 'add', email, name })) { setName(''); setEmail(''); }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/70 p-3 sm:items-center" onClick={onClose} role="dialog" aria-modal="true" aria-labelledby="dispatch-members-title" translate="no">
+      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-white/[0.12] bg-[#181b22] p-5 text-gray-200" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between">
+          <h2 id="dispatch-members-title" className="text-base font-bold text-white">배차 바로가기 기사님</h2>
+          <button type="button" onClick={onClose} aria-label="닫기" className="flex h-11 w-11 items-center justify-center text-slate-300 hover:text-white"><X className="h-5 w-5" /></button>
+        </div>
+        <p className="mt-1 text-sm leading-6 text-slate-300">초대한 구글 계정만 cocotripkr.com/driver 에 들어옵니다. 초대해도 기사님께 자동으로 알리지 않으니 주소를 직접 보내 주세요.</p>
+        {data && !data.on && <p className="mt-3 text-sm leading-6 text-amber-200">지금은 꺼져 있습니다. 초대해 두어도 켜기 전에는 기사님이 들어오지 못합니다.</p>}
+        {data && (
+          <ul className="mt-4">
+            {data.members.length === 0 && <li className="border-t border-white/[0.08] py-3 text-sm text-slate-300">아직 초대한 분이 없습니다.</li>}
+            {data.members.map((one) => (
+              <li key={one.id} className="flex items-center gap-3 border-t border-white/[0.08] py-2">
+                <span className="min-w-0 flex-1 text-sm leading-6"><b className="text-white">{one.name}</b> {one.joined ? '로그인함' : '아직 로그인 전'}<span className="block truncate text-slate-300">{one.email}</span></span>
+                <button type="button" disabled={busy} onClick={() => { if (removing !== one.id) { setRemoving(one.id); return; } setRemoving(''); void send({ action: 'remove', id: one.id }); }}
+                  aria-label={`${one.name} ${removing === one.id ? '정말 지우기' : '지우기'}`}
+                  className={`min-h-[44px] shrink-0 px-2 text-sm font-bold disabled:opacity-50 ${removing === one.id ? 'text-rose-200 underline' : 'text-slate-200'}`}>{removing === one.id ? '정말 지우기' : '지우기'}</button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {!data && !error && <p role="status" className="mt-4 text-sm text-slate-300">불러오는 중입니다.</p>}
+        {error && <p role="alert" className="mt-3 text-sm leading-6 text-rose-200">{error}</p>}
+        <form onSubmit={add} className="mt-4 space-y-3 border-t border-white/[0.08] pt-4">
+          <label className="block text-sm">기사님 이름<input className={INPUT} value={name} onChange={(e) => setName(e.target.value)} maxLength={40} /></label>
+          <label className="block text-sm">구글 이메일<input className={INPUT} type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} /></label>
+          <button type="submit" disabled={busy || !name.trim() || !email.trim()} className="min-h-[48px] w-full rounded-lg bg-emerald-600 font-bold text-white hover:bg-emerald-700 disabled:opacity-50">초대하기</button>
+        </form>
+      </div>
+    </div>
+  );
+}

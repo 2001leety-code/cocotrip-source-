@@ -288,3 +288,38 @@ describe('링크 만들기', () => {
     expect(screen.queryByLabelText('기사님께 보낼 글')).toBeNull();
   });
 });
+
+describe('알림 받을 기사님 (2026-12-25)', () => {
+  const PARK = { id: 'a'.repeat(64), name: '박기사', joined: true };
+  const serveWith = (members: unknown, mock: (url: string, init: RequestInit) => Promise<unknown>) => vi.stubGlobal('fetch', (url: string, init: RequestInit) => (init.method === 'POST'
+    ? mock(url, init) : Promise.resolve({ ok: true, json: async () => ({ ok: true, data: { guestTexts: TEXTS, members } }) })));
+  const alerted = (value: boolean) => reply(200, { ok: true, data: { expiresAtMs: Date.parse('2027-01-01T01:30:00Z'), offers: [{ id: 'offer1', driverName: '박기사', url: URL_, message: MESSAGE, alerted: value }] } });
+
+  it('초대한 분이 없으면(스위치가 꺼져 있으면) 고르는 칸이 없다', async () => {
+    serveWith([], made());
+    render(<DriverLinkMaker orderID="ORD1" driver={KIM} disabled={false} />);
+    await ready();
+    expect(screen.queryByLabelText('알림 받을 기사님')).toBeNull();
+  });
+
+  it('고르면 이름이 그분으로 정해지고, 앞 기사의 차와 등록 번호는 보내지 않는다', async () => {
+    const mock = alerted(true); serveWith([PARK], mock);
+    render(<DriverLinkMaker orderID="ORD1" driver={KIM} disabled={false} />);
+    await ready();
+    fireEvent.change(screen.getByLabelText('알림 받을 기사님'), { target: { value: PARK.id } });
+    fill();
+    fireEvent.click(screen.getByRole('button', { name: '링크 만들고 알림 보내기' }));
+    expect(await screen.findByText(/박기사 기사님 폰에 알림을 보냈습니다/)).toBeTruthy();
+    expect(JSON.parse(String(mock.mock.calls[0][1].body)).drivers).toEqual([{ name: '박기사', phone: '010-0000-0000', memberId: PARK.id }]);
+  });
+
+  it('켠 폰이 없으면 카카오톡으로 보내라고 한다', async () => {
+    serveWith([PARK], alerted(false));
+    render(<DriverLinkMaker orderID="ORD1" disabled={false} />);
+    await ready();
+    fireEvent.change(screen.getByLabelText('알림 받을 기사님'), { target: { value: PARK.id } });
+    fill();
+    fireEvent.click(screen.getByRole('button', { name: '링크 만들고 알림 보내기' }));
+    expect((await screen.findByText(/알림이 가지 않았습니다/)).textContent).not.toContain('아직 아무에게도');
+  });
+});
