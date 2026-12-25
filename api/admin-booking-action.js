@@ -194,6 +194,7 @@ async function casFromCanceling(adminDb, ref, patch) {
 
 /** 같은 결제의 환불이 이미 진행 중인가(손님 취소·관리자 환불). 다른 키로 또 환불하면 두 번 나가거나 금액이 섞인다. */
 const refundUnderway = (booking) => ['CANCELING', 'REFUND_UNKNOWN'].includes(booking.status) || booking.refundOpen === true;
+const REFUND_BUSY = _err('이 예약은 이미 환불을 처리하는 중이에요. 끝난 뒤에 다시 봐 주세요.', 'CANCEL_IN_PROGRESS');
 
 const RETRY_AFTER_MS = 10 * 60 * 1000;
 const RETRY_UNTIL_MS = 24 * 60 * 60 * 1000; // 스윕과 같은 한도. 이 뒤로는 첫 요청이 살아 있을 수 없다
@@ -205,6 +206,15 @@ const manualRefundUnknown = (what, answer = '') => _err(`"${what}"을 보냈는�
  * 수동 입금 예약의 환불을 PayPal 에 보내기 직전에 잡는다 (2026-12-25). 한 예약에 요청 하나만 보낸다.
  *   답이 끊긴 뒤 금액을 바꾸거나 두 사람이 함께 누르면 두 번 나갈 수 있어서다.
  *   돈이 안 나간 것이 분명한 답을 받았을 때만 푼다. 모르면 10분 뒤부터 하루까지, 처음과 똑같은 요청(같은 키·같은 본문)만 다시 보낼 수 있다 — PayPal 이 한 번으로 친다.
+ *
+ * 🔴 이중환불 방어 키 (2026-07-15). bookingRef(pending_bookings 문서 id) + 금액.
+ *   금액을 포함하는 이유: 운영자가 AdminPayments 의 window.prompt 로 **임의 금액**을
+ *   넣는다. bookingRef 단독 키면 "실패 후 다른 금액으로 재시도" 가 첫 요청의 캐시된
+ *   응답을 받아 원하는 금액이 환불되지 않는다. 금액을 넣으면 같은 금액 재시도만
+ *   멱등이 되고, 다른 금액은 별개 환불로 취급된다(결과를 모르는 동안에는 claimManualRefund 가 막는다).
+ *   ⚠️ captureID 단독 금지 — cart 자식들이 captureID 를 공유한다(helper 주석 참조).
+ *   ⚠️ 영구 중복 방어는 이 키가 아니라 위 status!=='CONFIRMED' 가드와 manualRefundSent 선점이 담당한다.
+ *      (PayPal 은 PayPal-Request-Id 보존 기간을 공식화하지 않는다.)
  * @param {{key: string, refundUSD: string|null, currency?: string, note: string}} call 보낼 요청
  * @returns {Promise<{refused?: string, message?: string, call?: object, again?: boolean}>} refused 없음 = call 을 보낸다 · again = 다시 보내는 것
  */
@@ -885,10 +895,9 @@ export default async function handler(req, res) {
       const bookingSnap = await adminDb.collection('bookings').doc(bookingId).get();
       const bookingData = bookingSnap.exists ? (bookingSnap.data() || {}) : {};
       const captureID = realCaptureID(bookingData.captureID, bookingRef) || pending.paypalCaptureId || null;
-      // 2026-12-25: 손님 취소나 관리자 전액 환불을 사이트가 확인하는 중이면 또 환불하지 않는다.
       if (refundUnderway(bookingData)) {
         res.writeHead(409, JSON_HEADERS);
-        return res.end(JSON.stringify(_err('이 예약은 이미 환불을 처리하는 중이에요. 끝난 뒤에 다시 봐 주세요.', 'CANCEL_IN_PROGRESS')));
+        return res.end(JSON.stringify(REFUND_BUSY));
       }
 
       // 🔴 money 가드: 입력 환불액이 결제 원금을 초과하면 차단.
@@ -912,8 +921,7 @@ export default async function handler(req, res) {
           'REFUND_ORIGINAL_UNKNOWN')));
       }
 
-      // PayPal API 호출 — captureID 가 있을 때만. 없으면 manual booking
-      // (paypal.me QR 수동 입금 등) 으로 간주하고 운영자가 별도 환불 진행.
+      // captureID 가 있을 때만 PayPal 에 보낸다. 없으면(QR 송금 등) 운영자가 따로 환불한다.
       let what = '환불';
       let paypalRefund = null;
       let refundFinal = false;   // 좌석 해제 게이트 — COMPLETED(final)만 종단 성공
@@ -931,21 +939,11 @@ export default async function handler(req, res) {
             refundUSD = (refundKrw / usdToKrw).toFixed(2);
           }
         }
-        // 🔴 이중환불 방어 키 (2026-07-15). bookingRef(pending_bookings 문서 id) + 금액.
-        //   금액을 포함하는 이유: 운영자가 AdminPayments 의 window.prompt 로 **임의 금액**을
-        //   넣는다. bookingRef 단독 키면 "실패 후 다른 금액으로 재시도" 가 첫 요청의 캐시된
-        //   응답을 받아 원하는 금액이 환불되지 않는다. 금액을 넣으면 같은 금액 재시도만
-        //   멱등이 되고, 다른 금액은 별개 환불로 취급된다(결과를 모르는 동안에는 claimManualRefund 가 막는다).
-        //   ⚠️ captureID 단독 금지 — cart 자식들이 captureID 를 공유한다(helper 주석 참조).
-        //   ⚠️ 영구 중복 방어는 이 키가 아니라 위 status!=='CONFIRMED' 가드와 manualRefundSent 선점이 담당한다.
-        //      (PayPal 은 PayPal-Request-Id 보존 기간을 공식화하지 않는다.)
         const refundCall = {
           key: `${bookingRef}:${refundUSD || 'full'}`,
           refundUSD,
-          currency: bookingData.currency, // capture 통화 우선. bookings 문서가 없으면 helper 가 USD 폴백.
-          note: reason
-            ? `CocoTrip admin refund: ${String(reason).slice(0, 80)}`
-            : 'CocoTrip admin refund',
+          currency: bookingData.currency, // 없으면 helper 가 USD
+          note: `CocoTrip admin refund${reason ? `: ${String(reason).slice(0, 80)}` : ''}`,
         };
         what = refundKrw ? `환불 ${Number(refundKrw).toLocaleString('en-US')}원` : '전액 환불';
         const claim = await claimManualRefund({ adminDb, pendingRef, bookingDocRef: adminDb.collection('bookings').doc(bookingId), what, call: refundCall });
@@ -1065,10 +1063,9 @@ export default async function handler(req, res) {
       const bookingSnap = await adminDb.collection('bookings').doc(bookingId).get();
       const bookingData = bookingSnap.exists ? (bookingSnap.data() || {}) : {};
       const captureID = realCaptureID(bookingData.captureID, bookingRef) || pending.paypalCaptureId || null;
-      // 2026-12-25: 손님 취소나 관리자 전액 환불을 사이트가 확인하는 중이면 또 환불하지 않는다.
       if (refundUnderway(bookingData)) {
         res.writeHead(409, JSON_HEADERS);
-        return res.end(JSON.stringify(_err('이 예약은 이미 환불을 처리하는 중이에요. 끝난 뒤에 다시 봐 주세요.', 'CANCEL_IN_PROGRESS')));
+        return res.end(JSON.stringify(REFUND_BUSY));
       }
       const refundKrw = Number(bookingData.amountKRW || pending.priceKRW || 0) || 0;
       const lang = pending.language || bookingData.language || 'en';
