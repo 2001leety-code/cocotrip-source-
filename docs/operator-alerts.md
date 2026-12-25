@@ -167,4 +167,6 @@ throw 발생시키지 않음 — booking-processor 같은 핵심 흐름이 알�
 - 앱 알림을 꺼 두어도 이미 남은 기록은 하루 한 번 `owner-alert-retention-sweep` 이 보관 기간(`OWNER_NOTIFICATION_RETENTION_DAYS`, 없으면 30일) 뒤에 지운다. 시간이 모자라 남으면 `RETENTION_INCOMPLETE` 로 남기고 다음 날 이어서 지운다.
 - 자세한 것을 2.5초 안에 못 읽으면 예전 고정 문구로 제때 보낸다. 모르는 칸은 빼고 지어내지 않는다.
 - 설치된 앱 1.1.0 은 어느 알림을 눌러도 운영센터 첫 화면을 연다. 그래서 그 화면 맨 위의 "방금 온 알림"(`src/components/OwnerRecentAlerts.tsx`)에서 누르면 그 건이 열린다.
+- 잘 가는지 보는 법: Vercel 로그에서 `owner-notification-sweep` 이 5분마다 200, `owner-alert-retention-sweep` 이 하루 한 번(한국 새벽 4시 11분) 200 인지 본다. 본문은 개수와 코드뿐이다.
+- 되돌리기: 이 고침 앞의 배포로 돌리면 예전 고정 문구로 간다. 옛 코드는 `note`·`view` 칸을 읽지 않으므로 알림은 멈추지 않는다. 이미 남은 기록은 그때도 5분 점검이 보관 기간 뒤에 지운다.
 - 시험: `tests/unit/owner-alert-view-20261225.test.ts`, `tests/unit/owner-recent-alerts-20261225.component.test.tsx`
