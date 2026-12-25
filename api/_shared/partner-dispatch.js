@@ -90,7 +90,8 @@ const goneAt = (one) => {
   return done >= startMs(one) ? Math.min(done, liveUntil(one)) : liveUntil(one);
 };
 /**
- * 열어 둔 화면이 서버에 다시 묻지 않고 주소를 보여도 되는 동안. 운행이 끝나는 때에 한 번 닫고, 끝난 뒤에는 2분마다 다시 확인된 때만 보인다(화면은 1분마다 묻는다):
+ * 열어 둔 화면이 "끝난 운행"으로 닫히는 때까지. 그 전에도 화면은 1분마다 다시 묻고, 10분 동안 확인받지 못하면 스스로 주소를 가린다(driver-offer-page.js 의 STALE):
+ * 다른 폰에서 운행을 끝냈으면 앞서 열어 둔 화면의 주소는 통신이 되면 1분 안에, 끊겼으면 10분 안에 사라진다. 여기서 더 줄이면 긴 터널에서 운행 중인 주소가 닫힌다. 운행이 끝나는 때에 한 번 닫고, 끝난 뒤에는 2분마다 다시 확인된 때만 보인다(화면은 1분마다 묻는다):
  * 그 사이 사장님의 초대가 끝났으면 통신이 끊긴 화면에도 끝난 운행의 주소가 남지 않는다. 링크를 다시 열면 기한(7일) 안에는 볼 수 있다.
  */
 const openMs = (one, nowMs) => (nowMs < goneAt(one) ? goneAt(one) - nowMs : Math.min(keepUntil(one).address - nowMs, 2 * MINUTE));

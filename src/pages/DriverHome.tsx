@@ -60,6 +60,7 @@ function Account({ email, loading }: { email: string; loading: boolean }) {
   const [gate, setGate] = useState<Gate>('loading');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const { phoneId } = usePushSubscription();
 
   const load = useCallback(async () => {
     try {
@@ -86,11 +87,11 @@ function Account({ email, loading }: { email: string; loading: boolean }) {
     try { await signInWithGoogle(); } catch { setError('로그인하지 못했어요. 다시 눌러 주세요.'); } finally { setBusy(false); }
   };
 
-  /** 들어온 화면이 없을 때의 로그아웃(꺼진 뒤). 이 브라우저의 로그인 표시도 함께 지운다 */
+  /** 들어온 화면이 없을 때의 로그아웃(꺼진 뒤). 이 브라우저의 로그인 표시와, 앞서 이 폰에서 켠 배차 알림도 함께 지운다 */
   const signOff = async () => {
     setBusy(true); setError('');
     try {
-      const res = await authFetch('/api/driver-home', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'leave' }) });
+      const res = await authFetch('/api/driver-home', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'leave', phone: await phoneId().catch(() => '') }) });
       if (!res.ok && res.status !== 403) throw new Error('failed');
       await signOutUser();
     } catch { setError('로그아웃하지 못했어요. 다시 눌러 주세요.'); } finally { setBusy(false); }

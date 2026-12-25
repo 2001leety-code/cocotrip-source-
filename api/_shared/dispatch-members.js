@@ -13,7 +13,7 @@
  */
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { sendPushToPhones } from '../_send-push.js';
-import { DISPATCH_APP_FLAG, DISPATCH_MEMBERS, SESSION_MS, sessionHash, sessionLeftMs } from './dispatch-member-keys.js';
+import { DISPATCH_APP_FLAG, DISPATCH_MEMBERS, SESSION_MS, sessionHash, sessionLeftMs, VISIT_GAP_MS } from './dispatch-member-keys.js';
 import { getFailClosedRuntimeFlag } from './runtime-flags.js';
 import { DRIVER_OFFER_PASSES, makeOfferPass } from './driver-offer.js';
 import { ridesWithoutOwner } from './partner-dispatch.js';
@@ -23,7 +23,7 @@ const ID_RE = /^[0-9a-f]{64}$/;
 const DAY_MS = 86_400_000;
 /** 이만큼 들어오지 않은 초대는 지운다. endsAtMs = 그때. 초대한 때, 카카오톡 링크를 고른 때, 동의한 분이 마지막으로 들어온 때부터 센다(동의하지 않은 분의 방문은 본인인지 모르니 세지 않는다). 화면을 켜 두면 1분마다 묻기 때문에 방문은 10분에 한 번만 적고, 적지 않은 방문보다 먼저 지우지 않게 그 10분을 더 둔다 */
 const UNUSED_MS = 365 * DAY_MS;
-const afterVisit = (nowMs) => nowMs + UNUSED_MS + 10 * 60_000;
+const afterVisit = (nowMs) => nowMs + UNUSED_MS + VISIT_GAP_MS;
 const MAX_WRONG_CODES = 5;
 const newCode = () => String(randomInt(0, 1_000_000)).padStart(6, '0');
 const codeHashOf = (id, code) => createHash('sha256').update(`${id}:${String(code || '').replace(/\D/g, '')}`).digest('hex');
@@ -117,13 +117,13 @@ export async function addPhone(db, { id, uid, loginAt, phone, browser = '', nowM
 /** 알림을 켠 폰 가운데 로그인이 아직 통하는 것. */
 export const livePhones = ({ phones = [], sessions = [] }, nowMs = Date.now()) => phones.filter((phone) => sessions.some((one) => one.loginAt === phone.loginAt && one.untilMs > nowMs));
 
-/** 이 폰들의 배차 알림을 끈다. 본인 초대의 것만. */
-export async function dropPhones(db, id, ids) {
+/** 이 폰들의 배차 알림을 끄고, 로그인이 끝난 폰의 주소도 지운다. 지우는 순간의 기록으로 가려, 그 사이 다시 켠 폰은 남는다. 본인 초대의 것만. */
+export async function dropPhones(db, id, ids, nowMs = Date.now()) {
   await db.runTransaction(async (tx) => {
     const ref = members(db).doc(id);
     const snap = await tx.get(ref);
     const phones = (snap.exists && snap.data().phones) || [];
-    const left = phones.filter((one) => !ids.includes(one.id));
+    const left = livePhones(snap.exists ? snap.data() : {}, nowMs).filter((one) => !ids.includes(one.id));
     if (left.length < phones.length) tx.update(ref, { phones: left });
   });
 }
@@ -251,25 +251,29 @@ async function signOffMember(db, id, uid) {
 }
 
 /**
- * 이 브라우저가 로그인한 것을 적는다. 새로 심을 쿠키 값을 준다. 이미 넉넉히 남았거나, 이 로그인(loginAt)이 이미 로그아웃했으면 ''.
+ * 이 브라우저가 로그인한 것을 적고, 쓸 때마다 그 자리에서 늘린다: 로그인은 마지막으로 쓴 때부터 30일, 초대는 1년(1분마다 묻기 때문에 10분에 한 번만 적고 그 10분을 더 둔다).
+ * 심을 쿠키 값을 준다. 방금 적었거나, 이 로그인(loginAt)이 이미 로그아웃했으면 ''. 늘릴 때는 값이 그대로라 함께 열린 화면이 끊기지 않는다.
  * loginAt = 구글로 로그인한 때(토큰의 auth_time). 로그아웃과 엇갈려 늦게 온 물음이 로그인 표시를 되살리지 못하게 로그인마다 가린다.
  * 같은 브라우저(session)에서 다시 로그인했으면 앞 로그인은 끝난 것으로 적고, 앞 로그인으로 켠 폰은 새 로그인의 것으로 옮긴다. 앞 로그인의 늦은 요청이 로그아웃한 뒤에 되살리지 못한다.
+ * 로그인이 끝난 폰의 알림 주소도 이때 지운다.
  */
 export async function keepSession(db, member, session, loginAt, nowMs = Date.now()) {
-  const mine = (one) => !!session && one.hash === sessionHash(session);
-  if (sessionLeftMs(member, session, nowMs) > SESSION_MS * 0.75 && !((member.sessions || []).find(mine).loginAt < loginAt)) return '';
-  const fresh = randomBytes(32).toString('base64url');
+  const mine = (one) => !!session && one.hash === sessionHash(session) && one.untilMs > nowMs;
+  const known = (member.sessions || []).find(mine);
+  if (known && known.loginAt === loginAt && known.untilMs >= nowMs + SESSION_MS && member.endsAtMs >= nowMs + UNUSED_MS) return '';
   const ref = members(db).doc(member.id);
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    if (!snap.exists) return '';
-    const { sessions = [], ended = [], phones = [] } = snap.data();
+    if (!snap.exists || snap.data().uid !== member.uid) return ''; // 그 사이 초대가 끝났거나 카카오톡 링크로 바꿨다
+    const { sessions: old = [], ended = [], phones = [] } = snap.data();
     if (ended.includes(loginAt)) return '';
-    const others = sessions.filter((one) => one.untilMs > nowMs && !mine(one));
-    const before = (sessions.find(mine) || {}).loginAt;
-    const again = before < loginAt ? { ended: [before, ...ended].slice(0, 20), phones: phones.map((one) => (one.loginAt === before ? { ...one, loginAt } : one)) } : {};
-    tx.update(ref, { ...again, sessions: [{ hash: sessionHash(fresh), untilMs: nowMs + SESSION_MS, loginAt }, ...others].slice(0, 10) });
-    return fresh;
+    const before = old.find(mine);
+    const value = before && before.loginAt === loginAt ? session : randomBytes(32).toString('base64url');
+    const again = !!before && before.loginAt < loginAt;
+    const sessions = [{ hash: sessionHash(value), untilMs: nowMs + SESSION_MS + VISIT_GAP_MS, loginAt }, ...old.filter((one) => one.untilMs > nowMs && !mine(one))].slice(0, 10);
+    const moved = again ? phones.map((one) => (one.loginAt === before.loginAt ? { ...one, loginAt } : one)) : phones;
+    tx.update(ref, { sessions, phones: livePhones({ phones: moved, sessions }, nowMs), endsAtMs: afterVisit(nowMs), ...(again ? { ended: [before.loginAt, ...ended].slice(0, 20) } : {}) });
+    return value;
   });
 }
 /** 알림을 눌러 배차를 연 것도 쓴 것으로 본다. 배차 목록을 열지 않고 알림으로만 답하는 분의 로그인과 알림이 30일 만에 끝나지 않게 늘린다. 새 쿠키 값이나 ''. */
@@ -280,8 +284,8 @@ export async function renewSession(db, token, session, nowMs = Date.now()) {
   return keepSession(db, member, session, member.sessions.find((one) => one.hash === sessionHash(session)).loginAt, nowMs);
 }
 
-/** 이 로그인으로 심은 표시와 이 폰(phone, 이 로그인으로 켠 폰)의 배차 알림을 한 번에 지우고, 같은 로그인으로는 다시 심지도 켜지도 않는다. */
-export async function endSession(db, member, session, loginAt, phone = '') {
+/** 이 로그인으로 심은 표시와 이 폰(phone, 이 로그인으로 켠 폰)의 배차 알림을 한 번에 지우고, 같은 로그인으로는 다시 심지도 켜지도 않는다. 앞서 로그인이 끝난 폰의 주소도 함께 지운다. */
+export async function endSession(db, member, session, loginAt, phone = '', nowMs = Date.now()) {
   const ref = members(db).doc(member.id);
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -289,8 +293,8 @@ export async function endSession(db, member, session, loginAt, phone = '') {
     const { sessions = [], ended = [], phones = [] } = snap.data();
     // 이 브라우저의 표시가 앞 로그인의 것이면(다시 로그인한 뒤 바로 로그아웃) 그 로그인도 끝낸다
     const over = [...new Set([loginAt, ...sessions.filter((one) => session && one.hash === sessionHash(session)).map((one) => one.loginAt)])];
-    const left = (one) => !over.includes(one.loginAt);
-    tx.update(ref, { phones: phones.filter((one) => one.id !== phone && left(one)), sessions: sessions.filter(left), ended: [...over, ...ended.filter((one) => !over.includes(one))].slice(0, 20) });
+    const left = sessions.filter((one) => !over.includes(one.loginAt));
+    tx.update(ref, { phones: livePhones({ phones, sessions: left }, nowMs).filter((one) => one.id !== phone), sessions: left, ended: [...over, ...ended.filter((one) => !over.includes(one))].slice(0, 20) });
   });
 }
 
@@ -300,8 +304,7 @@ export async function pushDispatch(db, member, payload) {
   if (!now || !now.uid || now.uid !== member.uid) return { sent: 0 };
   const live = livePhones(now);
   const { sent, gone } = await sendPushToPhones(live, payload);
-  const over = [...gone, ...(now.phones || []).filter((one) => !live.includes(one)).map((one) => one.id)];
-  if (over.length) await dropPhones(db, member.id, over).catch((err) => console.error('[dispatch-members] 지난 알림 주소를 지우지 못함:', err.message));
+  if (gone.length || live.length < (now.phones || []).length) await dropPhones(db, member.id, gone).catch((err) => console.error('[dispatch-members] 지난 알림 주소를 지우지 못함:', err.message));
   return { sent };
 }
 

@@ -125,6 +125,15 @@ it('10분 넘게 확인하지 못하면 손님 정보를 가리고, 연결되면
   expect(view().textContent).toContain('가짜호텔 1층');
 });
 
+it.each([false, true])('다른 폰에서 운행을 끝냈으면 앞서 열어 둔 폰의 주소는 1분 안에, 통신이 끊겼으면 10분 안에 사라진다 (끊김: %s)', async (cut) => {
+  await open({ ...ACCEPTED, closesInMs: 11 * 3_600_000 }); // 그 폰이 받은 기한은 그날 밤까지였다
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(view().textContent).toContain('가짜호텔 1층');
+  if (!cut) answers = [{ state: 'ended' }];
+  await vi.advanceTimersByTimeAsync((cut ? 10 : 1) * 60_000 + 1_000);
+  expect(document.body.textContent).not.toContain('가짜호텔');
+});
+
 /** 다음에 나가는 물음 하나를 붙잡아 두고, 부르면 "아직 이 기사님 배차"라는 옛 답을 준다. 그 뒤로 묻는 것은 다시 배차됐다고 답한다. */
 function holdNext() {
   const held: { answer?: () => void; asked: number } = { asked: 0 };
