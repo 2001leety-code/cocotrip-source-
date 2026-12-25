@@ -298,18 +298,18 @@ describe('privacy policy page', () => {
     zh: { who: ['受邀司机', '通过链接回复的司机', '发布派车的合作公司负责人'], year: '1年未访问', pay: '报税期限起5年', partner: '行驶日结束后30日', page: '本公司的派车页面', cookie: 'Cookie 30日', law: '第85条之3' },
   };
   // Astra 2026-12-26: what the text promised and the code did not do (or did and the text did not say).
-  const DISPATCH_FACTS: Record<PolicyLang, { invited: string; before: string; invitedOnly: string; opened: string; session: string; accepted: string; guest: string; venue: string; push: string }> = {
-    en: { invited: 'the company name of partner company staff, when it sends an invitation', before: 'even before the driver answers', invitedOnly: 'only the name is stored', opened: 'that partner company can also see this', session: 'extended to 30 days again', accepted: 'time of acceptance', guest: "the customer's name and contact details (phone number, messenger ID), given only to the driver who accepts", venue: 'the name of the venue', push: 'delivery of dispatch alerts received in Chrome' },
-    ko: { invited: "협력 회사 담당자의 회사 이름은 '회사'가 초대할 때", before: '답하기 전에도', invitedOnly: '번호를 넣지 않아 이름만 저장됩니다', opened: '그 협력 회사도 볼 수 있습니다', session: '다시 30일로 늘어납니다', accepted: '수락한 때와', guest: '배차를 수락한 기사에게만 손님 이름과 연락처(전화번호, 메신저 아이디)', venue: '공연장 이름도 보입니다', push: '크롬 등에서 받는 배차 알림 전달' },
-    ja: { invited: '協力会社の担当者の会社名は当社が招待する際', before: '回答する前でも', invitedOnly: '氏名のみ保存されます', opened: 'その協力会社も見ることができます', session: '再び30日に延長されます', accepted: '承諾した時刻と', guest: '配車を承諾したドライバーにのみ、お客様のお名前と連絡先（電話番号、メッセンジャーID）', venue: '会場名も表示します', push: 'Chromeなどで受け取る配車通知の配信' },
-    zh: { invited: '合作公司负责人的公司名称由本公司在邀请时填写', before: '在司机回复之前也会保存', invitedOnly: '仅保存姓名', opened: '该合作公司也可以看到', session: '重新延长至30日', accepted: '接受时间及', guest: '仅向接受派车的司机提供客人的姓名及联系方式（电话号码、即时通讯软件账号）', venue: '还会显示场馆名称', push: '在Chrome等浏览器中接收的派车通知的传送' },
+  const DISPATCH_FACTS: Record<PolicyLang, { invited: string; before: string; invitedOnly: string; opened: string; session: string; accepted: string; choice: string; hour: string; guest: string; venue: string; push: string }> = {
+    en: { invited: 'the company name of partner company staff, when it sends an invitation', before: 'even before the driver answers', invitedOnly: 'only the name is stored', opened: 'that partner company can also see this', session: 'extended to 30 days again', accepted: 'time of acceptance', choice: '1 year after that choice', hour: 'about 1 hour after the driver presses', guest: "the customer's name and contact details (phone number, messenger ID), given only to the driver who accepts", venue: 'the name of the venue', push: 'delivery of dispatch alerts received in Chrome' },
+    ko: { invited: "협력 회사 담당자의 회사 이름은 '회사'가 초대할 때", before: '답하기 전에도', invitedOnly: '번호를 넣지 않아 이름만 저장됩니다', opened: '그 협력 회사도 볼 수 있습니다', session: '다시 30일로 늘어납니다', accepted: '수락한 때와', choice: '그렇게 고른 때부터 1년', hour: '끝났다고 누르고 약 1시간 뒤', guest: '배차를 수락한 기사에게만 손님 이름과 연락처(전화번호, 메신저 아이디)', venue: '공연장 이름도 보입니다', push: '크롬 등에서 받는 배차 알림 전달' },
+    ja: { invited: '協力会社の担当者の会社名は当社が招待する際', before: '回答する前でも', invitedOnly: '氏名のみ保存されます', opened: 'その協力会社も見ることができます', session: '再び30日に延長されます', accepted: '承諾した時刻と', choice: '選んだ時から1年', hour: '押してから約1時間後', guest: '配車を承諾したドライバーにのみ、お客様のお名前と連絡先（電話番号、メッセンジャーID）', venue: '会場名も表示します', push: 'Chromeなどで受け取る配車通知の配信' },
+    zh: { invited: '合作公司负责人的公司名称由本公司在邀请时填写', before: '在司机回复之前也会保存', invitedOnly: '仅保存姓名', opened: '该合作公司也可以看到', session: '重新延长至30日', accepted: '接受时间及', choice: '自选择之时起1年', hour: '结束按钮约1小时后', guest: '仅向接受派车的司机提供客人的姓名及联系方式（电话号码、即时通讯软件账号）', venue: '还会显示场馆名称', push: '在Chrome等浏览器中接收的派车通知的传送' },
   };
   it.each(LANGS)('%s: the dispatch text says what the code really does', (lang) => {
     show(lang);
     const t = DISPATCH_FACTS[lang];
     const text = (id: string) => document.getElementById(id)!.textContent!;
     for (const word of [t.invited, t.before, t.invitedOnly, t.opened]) expect(text('article-1')).toContain(word);
-    for (const word of [t.session, t.accepted]) expect(text('article-3')).toContain(word);
+    for (const word of [t.session, t.accepted, t.choice, t.hour]) expect(text('article-3')).toContain(word);
     for (const word of [t.guest, t.venue]) expect(text('article-7')).toContain(word);
     expect(text('article-10')).toContain(t.session);
     const google = [...document.querySelectorAll('#article-6 tbody tr')].filter((tr) => /^Google LLC ?[(（]/.test(tr.textContent!));
