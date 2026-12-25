@@ -642,3 +642,27 @@ it('다른 회사가 보낸 배차는 누가 보냈고 누가 돈을 주는지 �
   expect(view().textContent).toContain('가짜호텔');
   expect(view().textContent).not.toContain('운영자');
 });
+
+it('운행하는 날: 길찾기가 타는 곳에서 내리는 곳으로 바뀌고, 누른 단추가 서버로 간다. 통신이 끊겨도 주소는 남는다', async () => {
+  const ride = (steps: Json, more = {}) => ({ ...ACCEPTED, known: true, day: { open: true, steps }, ...more });
+  await open(ride({}));
+  const map = () => [...view().querySelectorAll('.map a')].map((a) => decodeURIComponent(a.getAttribute('href')!));
+  expect(map()).toEqual(['https://map.kakao.com/link/search/가짜공항', 'https://map.naver.com/p/search/가짜공항']);
+  answers = [ride({ go: Date.parse('2027-01-15T04:05:00Z') })]; sent = [];
+  await press('출발했어요');
+  expect(sent[0]).toMatchObject({ action: 'step', step: 'go' });
+  const buttons = () => [...view().querySelectorAll('.steps button')] as HTMLButtonElement[];
+  expect(buttons().map((b) => [b.textContent, b.className, b.disabled])).toEqual([['출발했어요오후 1시 5분', 'done', true], ['타는 곳에 왔어요', 'next', false], ['손님 태웠어요', '', false], ['끝났어요', '', false]]);
+  answers = [];
+  await press('타는 곳에 왔어요');
+  expect(view().textContent).toContain('알리지 못했어요');
+  expect(view().textContent).toContain('가짜호텔');
+  answers = [ride({ aboard: 1 })];
+  await press('손님 태웠어요');
+  expect(map()[0]).toBe('https://map.kakao.com/link/search/가짜호텔 1층');
+});
+
+it('카카오톡 링크로 연 확정 화면에는 길찾기와 상황 단추가 없다', async () => {
+  await open(ACCEPTED);
+  expect(view().querySelector('.map, .steps')).toBeNull();
+});

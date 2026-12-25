@@ -84,3 +84,13 @@ it('10분 동안 답이 없으면 알려 주고, 취소는 한 번 더 묻는다
   press('목록으로');
   await waitFor(() => expect(screen.getByText('올린 배차가 없어요')).toBeTruthy());
 });
+
+it('기사님이 누른 단추가 시각과 함께 보인다', async () => {
+  board([one({ state: 'accepted', steps: { go: Date.parse('2099-01-14T23:05:00Z'), aboard: Date.parse('2099-01-15T00:03:00Z') } })]); show();
+  expect(await screen.findByText(/손님을 태웠어요/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /강릉 안목/ }));
+  expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('김가짜 기사님이손님을 태웠어요');
+  expect(screen.getByText('오전 8시 5분')).toBeTruthy();
+  expect(screen.getByText('오전 9시 3분')).toBeTruthy();
+  expect(screen.getByText(/위치는 모으지 않아요/)).toBeTruthy();
+});

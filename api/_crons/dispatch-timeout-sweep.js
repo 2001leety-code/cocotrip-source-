@@ -13,9 +13,12 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { verifyCronRequest } from '../_shared/cron-auth.js';
 import { sweepExpiredDispatches } from '../_shared/dispatch-sweep.js';
-import { sweepDriverOffers } from '../_shared/driver-offer.js';
-import { memberById, tellMember } from '../_shared/dispatch-members.js';
-import { partnerNews, partnerOn, sweepPartnerDispatches } from '../_shared/partner-dispatch.js';
+import { DISPATCH_APP_FLAG } from '../_shared/dispatch-member-keys.js';
+import { getFailClosedRuntimeFlag } from '../_shared/runtime-flags.js';
+import { reminderText } from '../_shared/ride-day.js';
+import { sweepDriverOffers, sweepRideReminders } from '../_shared/driver-offer.js';
+import { memberById, remindMember, tellMember } from '../_shared/dispatch-members.js';
+import { partnerNews, partnerOn, sweepPartnerDispatches, sweepPartnerReminders } from '../_shared/partner-dispatch.js';
 import { initAdminDb } from '../_shared/firebase-admin.js';
 import { escapeTelegram as esc } from '../_shared/escape.js';
 import { notify } from '../_shared/notify.js';
@@ -52,6 +55,20 @@ async function sweepPartners() {
   }
 }
 
+/** 바로가기로 수락한 기사님께 운행 전날 저녁과 2시간 전에 알린다. 꺼져 있으면 아무것도 하지 않는다. */
+async function sendReminders() {
+  try {
+    const db = initAdminDb('ride-reminders');
+    if (!db || !(await getFailClosedRuntimeFlag(db, DISPATCH_APP_FLAG))) return { skipped: 'off' };
+    const ours = await sweepRideReminders({ db, FieldValue, remind: (due, offer, offerId, summary) => remindMember({ db, memberId: offer.memberId, offerId, ...reminderText(due, summary) }) });
+    const partners = (await partnerOn(db)) ? await sweepPartnerReminders({ db, remind: (memberId, news) => remindMember({ db, memberId, ...news }) }) : { sent: 0 };
+    return { ours: ours.sent, partners: partners.sent };
+  } catch (err) {
+    console.error('[cron:dispatch-timeout-sweep] reminders:', err.message);
+    return { error: err.message };
+  }
+}
+
 export default async function handler(req, res) {
   const auth = await verifyCronRequest(req);
   if (!auth.ok) return res.status(auth.status).json({ ok: false, code: 'AUTH_REQUIRED', error: auth.error });
@@ -66,8 +83,9 @@ export default async function handler(req, res) {
     });
     const offers = await sweepOffers();
     const partners = await sweepPartners();
-    console.log('[cron:dispatch-timeout-sweep] result:', result, 'offers:', offers, 'partners:', partners);
-    res.status(200).json({ ok: true, result, offers, partners });
+    const reminders = await sendReminders();
+    console.log('[cron:dispatch-timeout-sweep] result:', result, 'offers:', offers, 'partners:', partners, 'reminders:', reminders);
+    res.status(200).json({ ok: true, result, offers, partners, reminders });
   } catch (err) {
     console.error('[cron:dispatch-timeout-sweep] error:', err);
     res.status(500).json({ ok: false, error: err.message });

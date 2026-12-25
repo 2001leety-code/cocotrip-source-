@@ -13,8 +13,9 @@ import { usePageMeta } from '@/hooks/usePageMeta';
 import { usePushSubscription } from '@/hooks/usePushSubscription';
 import { authFetch } from '@/lib/authFetch';
 import { signInWithGoogle, signOutUser } from '@/lib/firebase-auth';
-import { askServer, clock, day, forgetPartnerNotes, minutesLeft } from '@/pages/driver/driverText';
+import { askServer, clock, day, forgetPartnerNotes, koreanDate, minutesLeft } from '@/pages/driver/driverText';
 import { SmallSign, Step } from '@/pages/driver/driverUi';
+import { RideCalendar } from '@/pages/driver/RideCalendar';
 import { PartnerBoard } from '@/pages/driver/PartnerBoard';
 import '@/styles/driver-home.css';
 
@@ -202,6 +203,22 @@ function Home({ name, offers, company, onReload }: { name: string; offers: Offer
 
   const waiting = offers.filter((one) => one.state === 'open').length;
   const setup = alarm === 'off' || !shortcut;
+  const rides = offers.filter((one) => one.state === 'accepted').sort((a, b) => `${a.summary.date} ${a.summary.time}`.localeCompare(`${b.summary.date} ${b.summary.time}`));
+  const row = ({ id, state, msLeft, summary, sender }: Offer) => {
+    const same = state === 'open' ? rides.filter((ride) => summary.date && ride.summary.date <= (summary.lastDay || summary.date) && (ride.summary.lastDay || ride.summary.date) >= summary.date) : [];
+    return (
+      <li key={id}>
+        <button type="button" disabled={!!busy} onClick={() => void open(id)}>
+          <SmallSign to={summary.to || '가는 곳 확인'} from={summary.from} />
+          <span className="dh-when">
+            <b>{summary.date ? day(summary.date) : '날짜 확인'}{summary.lastDay && ` ~ ${day(summary.lastDay)}`}<br />{timeOf(summary)}</b>{sender && <small>{sender}</small>}
+            <em className={state}>{state === 'open' ? `${minutesLeft(msLeft)} 안에 답하기` : '수락했어요'}</em>
+          </span>
+        </button>
+        {same.map((ride) => <p key={ride.id} className="dh-same">같은 날 운행이 있어요: {timeOf(ride.summary)}, {ride.summary.to}</p>)}
+      </li>
+    );
+  };
   return (
     <Shell side={company || `${name} 기사님`}>
       {company && <PartnerBoard onFull={setFull} />}
@@ -209,20 +226,13 @@ function Home({ name, offers, company, onReload }: { name: string; offers: Offer
       {(!company || offers.length > 0) && (company ? <h2>나에게 온 배차</h2> : <h1>{waiting ? `답을 기다리는 배차 ${waiting}건` : '새 배차가 없어요'}</h1>)}
       {!waiting && !company && <p className="dh-note">{alarm === 'on' ? '새 배차가 오면 알림이 울려요.' : '알림을 켜 두면 새 배차가 올 때 폰이 울려요.'}</p>}
       {say && <p className="dh-err" role="status">{say}</p>}
-      {offers.length > 0 && (
-        <ul className="dh-list">
-          {offers.map(({ id, state, msLeft, summary, sender }) => (
-            <li key={id}>
-              <button type="button" disabled={!!busy} onClick={() => void open(id)}>
-                <SmallSign to={summary.to || '가는 곳 확인'} from={summary.from} />
-                <span className="dh-when">
-                  <b>{summary.date ? day(summary.date) : '날짜 확인'}{summary.lastDay && ` ~ ${day(summary.lastDay)}`}<br />{timeOf(summary)}</b>{sender && <small>{sender}</small>}
-                  <em className={state}>{state === 'open' ? `${minutesLeft(msLeft)} 안에 답하기` : '수락했어요'}</em>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+      {waiting > 0 && <ul className="dh-list">{offers.filter((one) => one.state === 'open').map(row)}</ul>}
+      {rides.length > 0 && (
+        <>
+          <h2>내 일정</h2>
+          <RideCalendar rides={rides.map((one) => one.summary)} today={koreanDate()} />
+          <ul className="dh-list">{rides.map(row)}</ul>
+        </>
       )}
       {setup && alarm !== 'loading' && (
         <ol className="dh-steps">

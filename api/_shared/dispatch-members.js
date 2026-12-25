@@ -103,6 +103,14 @@ export async function alertMember({ db, member, offerId, summary, expiresAtMs, c
   }
 }
 
+/** 운행 미리 알림. 눌러서 그 배차를 바로 연다. */
+export async function remindMember({ db, memberId, title, body, offerId, partner = false, nowMs = Date.now(), push = sendPushToUser }) {
+  const member = await memberById(db, memberId);
+  if (!member || !member.uid) return false;
+  const pass = await makeOfferPass({ db, offerId, memberId, partner, nowMs });
+  return (await push(db, member.uid, { title, body, url: `/driver/offer#t=${pass}`, tag: `ride-${offerId.slice(0, 16)}` })).sent > 0;
+}
+
 /** 짧은 소식(답이 왔다, 취소됐다). 가지 않아도 화면에는 그대로 보인다. */
 export async function tellMember({ db, member, title, body, tag, push = sendPushToUser }) {
   if (!member || !member.uid) return false;

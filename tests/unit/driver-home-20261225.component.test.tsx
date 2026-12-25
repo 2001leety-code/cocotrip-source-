@@ -103,6 +103,17 @@ describe('들어온 뒤', () => {
     expect(JSON.parse(world.fetch.mock.calls[0][1].body)).toEqual({ action: 'open', offerId: 'o1' });
   });
 
+  it('수락한 운행은 내 일정 달력에 초록으로 보이고, 같은 날 새 배차가 오면 알려 준다', async () => {
+    const date = new Date(Date.now() + 9 * 3_600_000 + 86_400_000).toISOString().slice(0, 10);
+    const ride = { ...OFFER, id: 'o2', state: 'accepted', msLeft: 0, sender: '가짜관광', summary: { ...OFFER.summary, date, time: '13:00', to: '수원 화성' } };
+    home([{ ...OFFER, summary: { ...OFFER.summary, date } }, ride]);
+    render(<DriverHome />);
+    await screen.findByText('내 일정');
+    expect(screen.getByLabelText(new RegExp(`^${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일, 운행$`)).className).toContain('ride');
+    expect(screen.getByText('같은 날 운행이 있어요: 오후 1시, 수원 화성')).toBeTruthy();
+    expect(screen.getByText('가짜관광')).toBeTruthy();
+  });
+
   it('알림을 켜고, 시험 알림을 보내고, 로그아웃할 때 그 폰의 알림을 먼저 끈다', async () => {
     home();
     render(<DriverHome />);

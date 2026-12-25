@@ -2,7 +2,7 @@
  * 기사님 배차 링크 (2026-12-23) — 주소는 /driver/offer#t=<열쇠> (vercel.json rewrite).
  *
  * GET  = 화면 껍데기. 예약 정보도 열쇠도 없다. 몇 번을 열어도 아무것도 바뀌지 않는다.
- * POST = { action: 'view' | 'guest' | 'accept' | 'reject', token, device, seen, phone }   phone = 기사님 본인 휴대폰 번호(답할 때만) → { ok, data: { state, … } }
+ * POST = { action: 'view' | 'guest' | 'accept' | 'reject' | 'step', token, device, seen, phone, step? }   phone = 기사님 본인 휴대폰 번호(답할 때만) → { ok, data: { state, … } }
  *        손님 정보는 guest 의 답에만 있다.
  *        열쇠(256비트)가 곧 권한이다. 규칙은 _shared/driver-offer.js.
  */
@@ -15,6 +15,7 @@ import { escapeTelegram as esc } from './_shared/escape.js';
 import { memberById, tellMember } from './_shared/dispatch-members.js';
 import { handlePartnerOffer, partnerNews } from './_shared/partner-dispatch.js';
 import { handleDriverOffer } from './_shared/driver-offer.js';
+import { stepNews } from './_shared/ride-day.js';
 import { payText } from './_shared/driver-pay.js';
 import { driverOfferPage } from './_shared/driver-offer-page.js';
 import { demoOffer } from './_shared/driver-offer-demo.js';
@@ -28,7 +29,7 @@ const PRIVATE = {
   'X-Content-Type-Options': 'nosniff',
   'X-Robots-Tag': 'noindex, nofollow',
 };
-const ACTIONS = new Set(['view', 'guest', 'accept', 'reject']);
+const ACTIONS = new Set(['view', 'guest', 'accept', 'reject', 'step']);
 
 function json(res, status, payload) {
   res.writeHead(status, { ...PRIVATE, 'Content-Type': 'application/json; charset=utf-8' });
@@ -55,7 +56,7 @@ export default async function handler(req, res) {
 
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
-  const { action, token, device, seen, phone } = body || {};
+  const { action, token, device, seen, phone, step } = body || {};
   if (!ACTIONS.has(action)) return json(res, 400, { ok: false, code: 'INVALID_ACTION' });
 
   if (process.env.VERCEL_ENV === 'preview') {
@@ -66,14 +67,15 @@ export default async function handler(req, res) {
   try {
     const db = initAdminDb('driver-offer');
     if (!db) throw new Error('Firestore unavailable');
-    const { result, changed, nobody, offer } = await handleDriverOffer({ db, FieldValue, action, token, device, seen, phone });
+    const { result, changed, nobody, offer } = await handleDriverOffer({ db, FieldValue, action, token, device, seen, phone, step });
     if (result.state === 'invalid') { // 우리 예약의 링크가 아니면 초대한 사장님이 올린 배차인지 본다
-      const partner = await handlePartnerOffer({ db, action, token, device, seen, phone });
+      const partner = await handlePartnerOffer({ db, action, token, device, seen, phone, step });
       if (partner.changed) await tellOwner(db, partner);
       return json(res, 200, { ok: true, data: partner.result });
     }
     // 저장이 끝난 뒤에만 알린다. 알림이 실패해도 수락은 그대로다.
-    if (changed) {
+    if (changed === 'step') await notify('dispatch', `🚗 ${esc(offer.driverName)} 기사님이 ${stepNews(step)}\n${esc(offer.orderID)}`).catch((err) => console.warn('[driver-offer] notify 실패:', err.message));
+    else if (changed) {
       const text = changed === 'accepted'
         ? `✓ 배차 수락 (링크)\n${esc(offer.orderID)} → ${esc(offer.driverName)}\n기사님 금액 ${payText(offer.payKrw)}`
         : changed === 'locked'

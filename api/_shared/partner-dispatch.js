@@ -15,6 +15,7 @@ import { isCalendarDate, kstDatePlusDays, tourDateEndKstMs } from './calendar-da
 import { DISPATCH_APP_FLAG, DISPATCH_MEMBERS, PARTNER_FLAG } from './dispatch-member-keys.js';
 import { DRIVER_OFFER_PASSES, isOfferSecret, mobileOf, phoneHashOf, sha256 } from './driver-offer.js';
 import { validPayKrw } from './driver-pay.js';
+import { reminderText, rideReminder, stepNews, stepsOpen, takeStep } from './ride-day.js';
 import { getFailClosedRuntimeFlag } from './runtime-flags.js';
 
 export const PARTNER_DISPATCHES = 'partner_dispatches';
@@ -111,8 +112,8 @@ export async function listPartnerDispatches({ db, ownerId, nowMs = Date.now() })
   return snap.docs.map((doc) => {
     const one = doc.data();
     const state = one.status === 'sent' && one.expiresAtMs <= nowMs ? 'expired' : one.status;
-    const { to, from, pickup, dropoff, date, time, pax, payKrw, payWhen, carrier, driverName, memberId, sentAtMs, expiresAtMs, openedAtMs = 0, alerted = false } = one;
-    return { id: doc.id, state, to, from, pickup: pickup || '', dropoff: dropoff || '', date, time, pax, payKrw, payWhen, carrier, driverName, memberId, sentAtMs, expiresAtMs, openedAtMs, alerted, over: endMs(one) < nowMs };
+    const { to, from, pickup, dropoff, date, time, pax, payKrw, payWhen, carrier, driverName, memberId, sentAtMs, expiresAtMs, openedAtMs = 0, alerted = false, steps = {} } = one;
+    return { id: doc.id, state, to, from, pickup: pickup || '', dropoff: dropoff || '', date, time, pax, payKrw, payWhen, carrier, driverName, memberId, sentAtMs, expiresAtMs, openedAtMs, alerted, steps, over: endMs(one) < nowMs };
   }).sort((a, b) => b.sentAtMs - a.sentAtMs);
 }
 
@@ -121,8 +122,9 @@ export async function countPartnerDispatches({ db, ownerId }) {
   return (await db.collection(PARTNER_DISPATCHES).where('ownerId', '==', ownerId).get()).docs.length;
 }
 
+const NEVER = Number.MAX_SAFE_INTEGER; // 미리 알릴 것이 없다
 const keepUntil = (one) => ({ address: endMs(one) + 7 * DAY_MS, record: endMs(one) + 30 * DAY_MS });
-const closed = (one, status, nowMs) => ({ status, respondedAtMs: nowMs, nextAtMs: keepUntil(one).address });
+const closed = (one, status, nowMs) => ({ status, respondedAtMs: nowMs, nextAtMs: keepUntil(one).address, remindAtMs: status === 'accepted' && one.memberId ? nowMs : NEVER });
 
 /** 사장님이 거둔다. 기사님 화면은 바로 "취소된 배차예요"가 된다. wasAccepted 면 전화로도 알려야 한다. */
 export async function cancelPartnerDispatch({ db, ownerId, id, nowMs = Date.now() }) {
@@ -146,7 +148,7 @@ function describe({ one, id, deviceHash, nowMs, full, known }) {
     if (!known && (!deviceHash || deviceHash !== one.deviceHash)) return say('other_device');
     if (!full) return say('accepted');
     return say('accepted', {
-      payKrw: one.payKrw, payNote: payNote(one), summary: areaSummary(one), changedAfter: false, closesInMs: keepUntil(one).address - nowMs, stops: [],
+      payKrw: one.payKrw, payNote: payNote(one), summary: areaSummary(one), changedAfter: false, closesInMs: keepUntil(one).address - nowMs, stops: [], day: { open: stepsOpen(areaSummary(one), nowMs), steps: one.steps || {} },
       details: { product: '', missing: [], guest: '', phone: '', tel: '', messenger: '', pickup: one.pickup, dropoff: one.dropoff, van: false, flight: '', notes: [] },
     });
   }
@@ -158,9 +160,9 @@ const payNote = (one) => `기름값·통행료 포함. ${PAY_WHEN[one.payWhen]} 
 
 /**
  * 기사님 화면의 요청 하나. 답의 꼴은 handleDriverOffer 와 같고 sender(보낸 회사)가 더 있다. 모르는 열쇠면 invalid.
- * @returns {Promise<{ result: object, changed: '' | 'opened' | 'accepted' | 'rejected' | 'locked', one?: object, id?: string }>}
+ * @returns {Promise<{ result: object, changed: '' | 'accepted' | 'rejected' | 'locked' | 'go' | 'here' | 'aboard' | 'done', one?: object, id?: string }>}
  */
-export async function handlePartnerOffer({ db, action, token, device, seen, phone, nowMs = Date.now() }) {
+export async function handlePartnerOffer({ db, action, token, device, seen, phone, step, nowMs = Date.now() }) {
   if (!isOfferSecret(token)) return { result: { state: 'invalid' }, changed: '' };
   const all = db.collection(PARTNER_DISPATCHES);
   const deviceHash = isOfferSecret(device) ? sha256(device) : '';
@@ -183,7 +185,13 @@ export async function handlePartnerOffer({ db, action, token, device, seen, phon
     const owner = await tx.get(db.collection(DISPATCH_MEMBERS).doc(one.ownerId));
     if (one.status === 'sent' && (!owner.exists || !owner.data().company)) return { result: { state: 'check', sender: one.company }, changed: '', known };
     const ref = all.doc(id);
-    const now = describe({ one, id, deviceHash, nowMs, full: action === 'guest', known });
+    const now = describe({ one, id, deviceHash, nowMs, full: action === 'guest' || action === 'step', known });
+    if (action === 'step' && now.state === 'accepted' && now.day.open) {
+      const steps = takeStep(one.steps, step, nowMs);
+      if (!steps) return { result: now, changed: '', known };
+      tx.update(ref, { steps });
+      return { result: { ...now, day: { ...now.day, steps } }, changed: step, one, id, known };
+    }
     if (now.state !== 'open') return { result: now, changed: '', known };
     if (action !== 'accept' && action !== 'reject') {
       if (!one.openedAtMs) tx.update(ref, { openedAtMs: nowMs });
@@ -245,10 +253,27 @@ export async function sweepPartnerDispatches({ db, tell, nowMs = Date.now() }) {
   return count;
 }
 
+/** 5분마다: 바로가기로 받은 기사님께 운행 전날 저녁과 2시간 전에 알린다. 부르는 쪽이 스위치를 본다. */
+export async function sweepPartnerReminders({ db, remind, nowMs = Date.now() }) {
+  const due = await db.collection(PARTNER_DISPATCHES).where('remindAtMs', '<=', nowMs).limit(100).get();
+  let sent = 0;
+  for (const doc of due.docs) {
+    const one = doc.data();
+    if (one.status !== 'accepted') { await doc.ref.update({ remindAtMs: NEVER }); continue; }
+    const next = rideReminder({ summary: areaSummary(one), acceptedAtMs: one.respondedAtMs, sent: one.reminded, nowMs });
+    await doc.ref.update({ remindAtMs: next.nextAtMs === null ? NEVER : next.nextAtMs, ...(next.due ? { reminded: [...(one.reminded || []), next.key] } : {}) });
+    if (!next.due) continue;
+    sent++;
+    await Promise.resolve(remind(one.memberId, { ...reminderText(next.due, areaSummary(one)), offerId: doc.id, partner: true })).catch((err) => console.error('[partner-dispatch] 미리 알림 실패:', err.message));
+  }
+  return { sent };
+}
+
 /** 올린 사장님께 보내는 소식. 정확한 주소와 금액은 적지 않는다. */
 export function partnerNews(what, one) {
   const trip = `${dayText(one.date)} ${one.to} 배차`;
   const who = `${one.driverName} 기사님`;
+  if (stepNews(what)) return { title: `${who}이 ${stepNews(what)}`, body: `${trip}예요.` };
   return {
     accepted: { title: '배차가 확정됐어요', body: `${who}이 ${trip}를 수락했어요.` },
     rejected: { title: '이번엔 어렵대요', body: `${who}이 ${trip}를 못 간다고 했어요. 다른 기사님께 다시 올려 주세요.` },

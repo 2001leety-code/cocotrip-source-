@@ -84,6 +84,16 @@ button:focus-visible,a:focus-visible,summary:focus-visible,.phone:focus-visible{
 .phone{display:block;width:100%;min-height:58px;border:0;border-radius:4px;background:#fff;color:var(--ink);font:inherit;font-size:25px;font-weight:700;letter-spacing:.05em;text-align:center;margin:0 0 12px}
 .phone::placeholder{color:#66635e;opacity:1;font-weight:500}
 .from{margin:0 28px 8px;border:3px solid var(--ink);outline:3px solid #fff;background:#fff;color:var(--ink);padding:6px 8px;text-align:center;font-size:19px;font-weight:700}
+.map{display:flex;gap:9px;margin:12px 0 4px}
+.map a.call{flex:1;min-width:0;margin:0;font-size:21px}
+.map a.no{flex:0 1 38%}
+.steps{margin:16px 0 14px}
+.steps p{margin:0 0 9px;font-size:18px;font-weight:700}
+.steps div{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.steps button{flex-direction:column;min-height:74px;margin:0;border:2.5px solid #8d8a85;background:none;color:#d5cec2;font-size:20px;font-weight:700;line-height:1.3}
+.steps button.next{border-color:#fff;background:#fff;color:var(--ink);font-weight:800}
+.steps button.done{border-color:#fff;background:var(--sign);color:#fff;opacity:1}
+.steps small{font-size:16px;font-weight:500}
 .note{background:var(--gold);color:var(--ink);padding:11px 13px;margin:0 0 14px;font-size:17px;font-weight:700;line-height:1.45}
 .stops{padding:0 8px;margin:14px 0 16px}
 .stops h2{font-size:21px;line-height:1.35;margin:0 0 2px}
@@ -127,7 +137,7 @@ h1,.lead,.note,.scene,.brand,.wait{position:relative;z-index:3}
 <script nonce="${nonce}">
 (function(){
 'use strict';
-var view=document.getElementById('view'),busy=false,timer=0,last=null,turn=0,leftText=null,typed='',inApp=false; // inApp = 배차 바로가기에서 열었다. 주소 줄도 뒤로 단추도 없는 창이라 목록으로 돌아가는 길을 둔다
+var view=document.getElementById('view'),busy=false,timer=0,last=null,turn=0,leftText=null,typed='',pressed='',inApp=false; // inApp = 배차 바로가기에서 열었다. 주소 줄도 뒤로 단추도 없는 창이라 목록으로 돌아가는 길을 둔다
 var road=null; // 달리는 길 그림. 손님 정보와 상관없는 꾸밈이다
 var closeAt=0,okAt=0,wonAt=0,scrolled=0,moved=0,soon=false,STALE=600000,KEEP=30*86400000,CHECKED=${JSON.stringify(STOP_NOTES_CHECKED)};
 // 본인 휴대폰 번호. 한 번 맞으면 이 폰에 이름과 함께 적어 두고, 같은 기사님 링크에서만 저절로 채운다(다른 분의 링크에는 채우지 않는다). 30일 동안 안 쓰면 지운다.
@@ -253,6 +263,30 @@ function drive(){
   }
   requestAnimationFrame(frame);
 }
+/** 운행하는 날: 타는 곳과 내리는 곳 길찾기, 그리고 상황 단추. 위치는 묻지 않는다 — 누른 때만 알린다. */
+var STEPS=[['go','출발했어요'],['here','타는 곳에 왔어요'],['aboard','손님 태웠어요'],['done','끝났어요']];
+function at(ms){var d=new Date(ms+324e5);return clock(('0'+d.getUTCHours()).slice(-2)+':'+('0'+d.getUTCMinutes()).slice(-2));}
+function rideDay(day,d){
+  var steps=day.steps,place=steps.aboard?d.dropoff:d.pickup;
+  if(place&&!steps.done){
+    var map=el('div','map');
+    [['카카오맵으로 길찾기','call','https://map.kakao.com/link/search/'],['네이버 지도','call no','https://map.naver.com/p/search/']].forEach(function(one,i){
+      var a=el('a',one[1],i?one[0]:(steps.aboard?'내리는 곳 길찾기':'타는 곳 길찾기'));a.href=one[2]+encodeURIComponent(place);a.target='_blank';a.rel='noopener noreferrer';
+      if(!i)a.setAttribute('aria-label',(steps.aboard?'내리는 곳':'타는 곳')+' '+one[0]);map.appendChild(a);
+    });
+    view.appendChild(map);
+  }
+  if(!day.open&&!steps.go&&!steps.here&&!steps.aboard&&!steps.done)return;
+  var box=el('section','steps'),grid=el('div'),last=-1;
+  STEPS.forEach(function(one,i){if(steps[one[0]])last=i;});
+  box.appendChild(el('p','',say(last===3?'운행을 끝냈어요. 고생하셨어요.':'누르면 운영자에게 알려 드려요')));
+  STEPS.forEach(function(one,i){
+    var ms=steps[one[0]],b=el('button',ms?'done':i===last+1?'next':'',one[1]);b.type='button';b.disabled=!!ms||i<last||!day.open;
+    if(ms)b.appendChild(el('small','',at(ms)));
+    b.onclick=function(){pressed=one[0];send('step');};grid.appendChild(b);
+  });
+  box.appendChild(grid);view.appendChild(box);
+}
 /** 확정 표지판이 멀리서 다가와 제자리에 선다. */
 function arrive(box){
   if(!road)return;
@@ -321,6 +355,7 @@ function render(r){
     box=scene(r.summary,[d.dropoff?['내리는 곳',d.dropoff,d.dropoff]:['가는 지역',d.van?'':r.summary.to||'운영자에게 확인해 주세요'],
       ['타는 곳',d.pickup||(d.van?'':'운영자에게 확인해 주세요'),d.pickup]],true);
     if(came)arrive(box);
+    if(r.day)rideDay(r.day,d);if(r.missed)note('통신이 끊겨 알리지 못했어요. 다시 눌러 주세요.',true);
     var list=el('dl','rows'),dd;view.appendChild(list);
     row(list,'손님',d.guest);row(list,'전화',d.phone);row(list,'메신저',d.messenger,true);
     row(list,'상품',d.product,true);row(list,'항공편',d.flight,true);
@@ -362,7 +397,7 @@ function send(what,quiet){
   var mine=++turn,asked=Date.now(),stay=moved,shown=!!last&&last.state==='accepted';clearTimeout(timer);
   var stop=new AbortController(),limit=setTimeout(function(){stop.abort();},15000);
   fetch('/api/driver-offer',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',signal:stop.signal,
-    body:JSON.stringify({action:what,token:token,device:device(),seen:last&&last.seen||'',phone:what==='accept'||what==='reject'?typed:''})})
+    body:JSON.stringify({action:what,token:token,device:device(),seen:last&&last.seen||'',phone:what==='accept'||what==='reject'?typed:'',step:what==='step'?pressed:undefined})})
   .then(function(res){return res.json();})
   .then(function(body){
     guard(); // 10분을 새 답으로 고쳐 세기 전에 먼저 본다 — 1초마다 도는 확인 사이에 온 답도 가린 뒤에 온 답으로 다룬다
@@ -392,6 +427,7 @@ function send(what,quiet){
     if(quiet){again();return;}
     busy=false;
     if(last&&last.state==='covered'){render(last).focus();again();return;}
+    if(what==='step'&&last&&last.state==='accepted'){last.missed=true;render(last);again();return;} // 운행 중에 주소를 거두지 않는다
     last=null;stopRoad();
     // 수락이 저장됐는지 모른다 — 됐다고도 안 됐다고도 하지 않고 다시 확인하게 한다.
     put('연결이 끊겼어요',what==='accept'?'수락이 됐는지 아직 몰라요. 아래를 눌러 확인해 주세요.':'통신 상태를 보고 다시 눌러 주세요.').focus();
