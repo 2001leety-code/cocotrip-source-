@@ -69,6 +69,16 @@ describe('결제', () => {
     expect(vi.mocked(fetch).mock.calls).toHaveLength(before);
   });
 
+  it('환불 창은 돈이 저절로 돌아가는 예약과 직접 돌려줘야 하는 예약을 둘 다 말한다', async () => {
+    put('pending_bookings', [pay({ status: 'CONFIRMED' })]);
+    show(<AdminPayments />, '/admin/payments?view=short');
+    fireEvent.click(await screen.findByRole('tab', { name: /결제 완료/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /g@example.invalid/ }));
+    expect(within(sheet()).getByRole('button', { name: '환불하기' })).toBeTruthy();
+    expect(sheet().textContent).toMatch(/결제 번호가 있으면: 환불하기를 누르는 즉시 돈이 실제로 돌아가요/);
+    expect(sheet().textContent).toMatch(/결제 번호가 없으면: 기록과 손님 메일만 나가요. 돈은 PayPal에서 직접 돌려주셔야 해요/);
+  });
+
   it('못 읽으면 0 이 아니라 물음표와 다시 읽기', async () => {
     store.lists.pending_bookings = null;
     show(<AdminPayments />, '/admin/payments?view=short');

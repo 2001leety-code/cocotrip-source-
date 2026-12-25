@@ -44,7 +44,7 @@ export function ShortPayments({ rows, counts, filter, onFilter, state, onRetry, 
           <button type="button" className="min-h-[44px] min-w-[44px] shrink-0 text-right text-[14px] font-semibold text-violet-200" aria-haspopup="dialog" onClick={() => setMore(true)}>설정</button>
         </div>
       </main>
-      {open && <ReadSheet title={productName(open.productType)} onClose={() => setOpenId(null)}>{open.status === 'AWAITING_VERIFICATION' && <p className="pb-3 text-sm font-semibold text-amber-200">입금 확인을 누르면 예약이 확정되고 손님께 영수증과 플랜 메일이 바로 나가요.</p>}{open.status === 'CONFIRMED' && <p className="pb-3 text-sm font-semibold text-amber-200">환불하기는 PayPal에서 돈이 실제로 돌아가요. PayPal에서 따로 환불하지 마세요.</p>}<div className="-mx-2">{card(open)}</div></ReadSheet>}
+      {open && <ReadSheet title={productName(open.productType)} onClose={() => setOpenId(null)}>{open.status === 'AWAITING_VERIFICATION' && <p className="pb-3 text-sm font-semibold text-amber-200">입금 확인을 누르면 예약이 확정되고 손님께 영수증과 플랜 메일이 바로 나가요.</p>}{open.status === 'CONFIRMED' && <div className="space-y-1 pb-3 text-sm font-semibold text-amber-200"><p>PayPal 결제 번호가 있으면: 환불하기를 누르는 즉시 돈이 실제로 돌아가요. PayPal에서 따로 환불하지 마세요.</p><p>결제 번호가 없으면: 기록과 손님 메일만 나가요. 돈은 PayPal에서 직접 돌려주셔야 해요.</p></div>}<div className="-mx-2">{card(open)}</div></ReadSheet>}
       {more && <ReadSheet title="설정" onClose={() => setMore(false)}>{settings}</ReadSheet>}
     </div>
   );
