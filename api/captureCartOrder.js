@@ -24,7 +24,7 @@ import { notify } from './_shared/notify.js';
 import { settleAlert } from './_shared/after-response.js';
 import { alertPaymentError } from './_shared/payment-error-alert.js';
 import { paymentAlertText, usdText } from './_shared/payment-alert-text.js';
-import { followSeatAlert, isSettleRun, seatAlertName, seatCheckBroke, seatWaitPatch, settleWillFollow, watchForSecondPayment } from './_shared/payment-settle.js';
+import { followSeatAlert, hasNoSeat, isSettleRun, seatAlertName, seatCheckBroke, seatWaitPatch, settleWillFollow, watchForSecondPayment } from './_shared/payment-settle.js';
 import { buildCartChildBookings, cartLineUsdAmounts } from './_shared/cart-capture.js';
 import { confirmSlotLock, readSlotFields } from './_shared/slot-capacity.js';
 import { toMinorUnits, verifyCaptureIntegrity } from './_shared/paypal-capture-verify.js';
@@ -493,7 +493,7 @@ export default async function handler(req, res) {
         const slot = readSlotFields(line && line.booking);
         if (!slot) continue;
         const stageKey = `slot_${line.lineId || 'L0'}`;
-        if (stages[stageKey] && stages[stageKey].state === 'failed' && stages[stageKey].code === 'SLOT_FULL_AT_CAPTURE') fullLines.push(`${orderID}__${line.lineId || `L${index}`}`);
+        if (stages[stageKey] && stages[stageKey].state === 'failed' && seatStageHeld(stages[stageKey])) fullLines.push(`${orderID}__${line.lineId || `L${index}`}`);
         // 2026-12-25: an unfinished line is run again — confirmSlotLock(lineKey) counts one order's line once.
         if (stages[stageKey] && stages[stageKey].state !== 'started') continue;
         const marked = await withBackoff(() => markStage(stageKey, { state: 'started' }));
@@ -523,7 +523,7 @@ export default async function handler(req, res) {
           if (!confirmedSeat.ok) throw confirmedSeat.error;
           if (confirmedSeat.value?.refused) throw confirmedSeat.value.refused;
           console.log('[captureCartOrder] slot confirmed:', { orderID, tourId: slot.tourId, date: slot.date, slot: slot.slotId, pax: slot.pax });
-          await markStage(stageKey, { state: 'completed', code: '', held: false }).catch(() => {});
+          await markStage(stageKey, { state: 'completed', code: '' }).catch(() => {});
         } catch (slotErr) {
           let code = slotErr.code || 'SLOT_CONFIRM_FAILED';
           console.error('[captureCartOrder] slot confirm failed:', code, slotErr.message);
@@ -538,7 +538,10 @@ export default async function handler(req, res) {
           if (seatCheckBroke(code) && (settling || await settleWillFollow(db, orderID))) { seatBroke = true; continue; } // 단건과 같다: 저장 오류는 스윕이 다시 한다
           if (seatCheckBroke(code) && seatStageHeld(stages[stageKey])) code = stages[stageKey].code; // as in the single flow: "no seat" never turns into "confirmed"
           // Before the alert, as in the single flow. This line's alert is not out yet, also when another line's was (seatToldAtMs).
-          if (code === 'SLOT_FULL_AT_CAPTURE') await withBackoff(() => updateAttempt(attempt, { stages: { [stageKey]: { state: 'started', code, held: true, atMs: Date.now() } }, seatToldAtMs: null }));
+          const noSeat = hasNoSeat(code);
+          const noted = noSeat ? await withBackoff(() => updateAttempt(attempt, { stages: { [stageKey]: { state: 'started', code, atMs: Date.now() } }, seatToldAtMs: null })) : { ok: true };
+          if (noSeat) fullLines.push(`${orderID}__${line.lineId || `L${index}`}`);
+          if (!noted.ok && (settling || await settleWillFollow(db, orderID))) { seatBroke = true; continue; } // 표시를 못 적었으면 아직 알리지 않는다: 스윕이 다시 하고 그때 알린다
           const telling = throttledTelegramAlert({
             key: `cart-slot-confirm-${code}-${orderID}-${stageKey}`,
             channel: 'admin',
@@ -549,10 +552,9 @@ export default async function handler(req, res) {
             }),
             context: { orderID, lineId: line.lineId || null, tourId: slot.tourId, date: slot.date, slotId: slot.slotId, pax: slot.pax, capacity: slot.capacity, code },
           });
-          if (code === 'SLOT_FULL_AT_CAPTURE') seatTold.push(telling);
+          if (noSeat) seatTold.push(telling);
           await settleAlert(telling);
-          await markStage(stageKey, { state: 'failed', code, held: code === 'SLOT_FULL_AT_CAPTURE' }).catch(() => {}); // after the alert, as in the single flow
-          if (code === 'SLOT_FULL_AT_CAPTURE') fullLines.push(`${orderID}__${line.lineId || `L${index}`}`);
+          await markStage(stageKey, { state: 'failed', code }).catch(() => {}); // after the alert, as in the single flow
         }
       }
     }

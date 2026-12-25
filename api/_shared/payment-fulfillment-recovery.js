@@ -19,7 +19,7 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { toMinorUnits } from './paypal-capture-verify.js';
 import { retryQueuePayload } from './retry-payload.js';
-import { chargeNeverLanded, isSettleRun } from './payment-settle.js';
+import { chargeNeverLanded, hasNoSeat, isSettleRun } from './payment-settle.js';
 import { refundStage } from './refund-view.js';
 
 export const USED_ORDERS_COLLECTION = 'used_paypal_orders';
@@ -348,8 +348,8 @@ export function lockPaymentStatus(lock) {
   return lock.captureVerified || lock.status === 'captured' ? 'CAPTURED' : 'CAPTURE_UNKNOWN';
 }
 
-/** The seat was refused and the operator decides. Other refusals of a first payment (a slot closed meanwhile) confirm the booking and only tell. */
-export const seatStageHeld = (stage) => !!stage && stage.state !== 'completed' && (stage.held === true || stage.code === 'SLOT_FULL_AT_CAPTURE');
+/** There was no seat for this payment (full, or the slot was closed meanwhile): the booking is not confirmed, the operator decides. */
+export const seatStageHeld = (stage) => !!stage && stage.state !== 'completed' && hasNoSeat(stage.code);
 /**
  * The order waits for the operator: the amount is under review, a seat was refused, or its promo stage did not end (code over its limit, or the count is not known). The promo part is read from every trace, because the note
  *   itself may not have been stored: the note, the alert that went out, or a stage that was started more than half a minute ago and never ended.

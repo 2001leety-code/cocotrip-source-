@@ -1219,13 +1219,7 @@ export default async function handler(req, res) {
     // Stage markers: a completed/failed slot stage is never re-run on replay. 2026-12-25: a started-but-unfinished one is run again —
     //   confirmSlotLock(lineKey) counts one order's line once, so an interrupted confirm neither loses nor doubles the seats.
     let slotStageClaimed = false;
-    let seatFull = !!stages.slot && stages.slot.state === 'failed' && hasNoSeat(stages.slot.code);
-    if (seatFull && !seatStageHeld(stages.slot)) {
-      // The first run would have confirmed (a slot closed meanwhile) but stopped before it did: too late now, the operator decides.
-      const heldStage = { ...stages.slot, held: true };
-      await withBackoff(() => markStage('slot', heldStage));
-      promoTrace.stages = { ...stages, slot: heldStage };
-    }
+    let seatFull = seatStageHeld(stages.slot) && stages.slot.state === 'failed';
     if (bookingWriteOk && _snapSlot && (!stages.slot || stages.slot.state === 'started')) {
       const marked = await withBackoff(() => markStage('slot', { state: 'started' }));
       // Without the marker the confirm still counts once. A lost claim = another worker owns this order and confirms its seats.
@@ -1288,7 +1282,7 @@ export default async function handler(req, res) {
           if (!confirmedSeat.ok) throw confirmedSeat.error;
           if (confirmedSeat.value?.refused) throw confirmedSeat.value.refused;
           console.log('[capturePaypalOrder] slot confirmed:', { tourId: _snapSlot.tourId, date: _snapSlot.date, slot: _snapSlot.slotId, pax: _snapSlot.pax });
-          await updateAttempt(attempt, { stages: { slot: { state: 'completed', code: '', held: false, atMs: Date.now() } }, ...((attempt.lock || {}).seatToldAtMs ? { seatToldAtMs: null } : {}) }).catch(() => {});
+          await updateAttempt(attempt, { stages: { slot: { state: 'completed', code: '', atMs: Date.now() } }, ...((attempt.lock || {}).seatToldAtMs ? { seatToldAtMs: null } : {}) }).catch(() => {});
           Object.assign(promoTrace, { seatToldAtMs: null, stages: { ...stages, slot: { state: 'completed' } } });
         }
       } catch (slotErr) {
@@ -1313,12 +1307,18 @@ export default async function handler(req, res) {
         }
         // An earlier run already found no seat: a storage failure now never turns that into "confirmed".
         if (seatCheckBroke(code) && seatStageHeld(stages.slot)) code = stages.slot.code;
-        // 첫 결제에서 운영자가 막 닫은 시간대는 전처럼 확정하고 알린다. 끊겼다가 늦게 끝나는 결제는 받을지 운영자가 정한다.
-        const noSeat = code === 'SLOT_FULL_AT_CAPTURE' || ((_settling || attempt.recovering) && hasNoSeat(code));
+        // 자리가 찼거나 결제하는 사이 운영자가 그 시간대를 닫았다: 자리를 세지 못했으니 확정하지 않는다. 받을지 돌려줄지는 운영자가 정한다("이 예약 받기").
+        const noSeat = hasNoSeat(code);
         // Written before the alert goes out, still 'started': another tab asking right now hears "our team is checking", and a function that dies here
         //   asks for the seat again and tells the operator then.
-        const refusedStage = { state: 'failed', code, held: noSeat };
-        if (noSeat) await withBackoff(() => markStage('slot', { ...refusedStage, state: 'started' }));
+        const refusedStage = { state: 'failed', code };
+        const noted = noSeat ? await withBackoff(() => markStage('slot', { state: 'started', code })) : { ok: true };
+        // Not stored: the operator is not told yet either. The settle sweep asks for the seat again and tells then.
+        if (!noted.ok && (_settling || await settleWillFollow(dbForLock, orderID))) {
+          await releaseAttemptClaim(attempt);
+          res.writeHead(202, JSON_CORS);
+          return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ captureVerified }), review: true }), reviewReason: 'seat_check' }));
+        }
         // SLOT_FULL_AT_CAPTURE = overbooking risk — operator 즉시 인지 필요.
         const severity = noSeat ? 'critical' : 'high';
         // ⚠️ await 필수 — 서버리스는 res.end() 뒤 실행을 중단할 수 있다(fire-and-forget = 알림 유실).

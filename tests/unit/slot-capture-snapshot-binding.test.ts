@@ -378,12 +378,13 @@ describe('🔴 capturePaypalOrder — 위조된 capture body 는 슬롯 확정�
     expect(confirmCalls[0].capacity).toBe(PAID_SLOT.slotCapacity);
   });
 
-  it('결정적 거부(위조 투어/슬롯·꺼짐·정원 미설정) → confirm 안 함 + 운영자 알림 (응답은 200)', async () => {
+  it('결정적 거부(위조 투어/슬롯·꺼짐·정원 미설정) → confirm 안 함 + 운영자 알림. 돈과 예약은 남고, 자리를 못 셌으니 확정이라고 하지 않는다', async () => {
     verifyHolder.result = { ok: false, code: 'SLOT_NOT_IN_TOUR' };
     const out = await runCapture(forgedBody, snapshotDoc({ slotBooking: PAID_SLOT }));
     expect(confirmCalls).toHaveLength(0);
     expect(alerts.some((a) => JSON.stringify(a).includes('SLOT_NOT_IN_TOUR'))).toBe(true);
-    expect(out.status).toBe(200);
+    expect(out).toMatchObject({ status: 202, body: { bookingStatus: 'PAYMENT_REVIEW', paymentCaptured: true } }); // 2026-12-26: 전에는 200 확정이었다
+    expect((dbHolder.db as ReturnType<typeof captureDb>)._store.get(`bookings/${ORDER_ID}`)).toMatchObject({ status: 'CONFIRMED', captureID: 'CAP-1', seatUnconfirmed: true });
   });
 
   it('돈이 이미 빠졌으므로 응답은 깨지 않는다 — 위조 요청도 200 + 예약 확정', async () => {
@@ -559,7 +560,7 @@ describe('🔴 capturePaypalOrder — 슬롯 복구 알림 전달 보증 (await 
     expect(settled, '알림이 미완인데 handler 가 끝났다 — res.end() 뒤 알림이 잘린다').toBe(false);
 
     releaseAlerts();
-    expect((await done).status).toBe(200);
+    expect((await done).status).toBe(202);
   });
 
   it('바인딩 없음 — 서로 다른 두 주문의 throttle key 가 다르다 (뒤 주문이 억제되면 안 됨)', async () => {
@@ -600,14 +601,14 @@ describe('🔴 capturePaypalOrder — 슬롯 복구 알림 전달 보증 (await 
     expect(keyOf('SLOT_NOT_IN_TOUR')).toBe(first);
   });
 
-  it('알림 자체가 실패해도 결제 성공 응답은 200 그대로 (알림 실패가 500 을 만들면 안 된다)', async () => {
+  it('알림 자체가 실패해도 응답은 그대로 (알림 실패가 500 을 만들면 안 된다)', async () => {
     alertGate.rejectWith = new Error('telegram down');
     const missing = await runCapture({ ...FORGED_SLOT, paxCount: 7 }, snapshotDoc());
     expect(missing.status).toBe(200);
 
     verifyHolder.result = { ok: false, code: 'SLOT_NOT_IN_TOUR' };
     const confirmFail = await runCapture(forgedBody, snapshotDoc({ slotBooking: PAID_SLOT }));
-    expect(confirmFail.status).toBe(200);
+    expect(confirmFail.status).toBe(202);
   });
 });
 
