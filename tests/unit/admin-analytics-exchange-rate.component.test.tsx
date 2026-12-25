@@ -2,7 +2,8 @@
 /**
  * 관리자 통계·매출 화면 환율 표시 통일 (2026-10-23, PR-4 + Astra 명세 검토 r1).
  * 잠그는 것:
- *   - 통계(AdminAnalytics)는 관리자 인증을 붙여 /api/admin-sales 를 새로 호출하고 응답 최상위 exchangeRate 로 원화 참고 환산.
+ *   - 통계(AdminAnalytics)는 관리자 인증을 붙여 /api/exchange-rate 를 새로 호출하고 응답 krwPerUsd 로 원화 참고 환산.
+ *     (2026-12-25: 전에는 /api/admin-sales. 두 API 는 같은 getExchangeRate + applyRatePolicy 라 값이 같다 — 아래에서 잠근다.)
  *   - 문구 "참고 환산 · 적용 환율 N원/USD" — "실시간"·"(고정)" 표기 없음(6시간 캐시·하한 정책이 적용될 수 있다).
  *   - 통계 데이터보다 늦게 온 환율도 반영(KPI 의존 목록), 환율 실패는 통계 오류와 분리,
  *     로딩·실패·0·음수·NaN·문자열 환율은 USD 만(가짜 원화 금지).
@@ -37,7 +38,7 @@ const { default: AdminAnalytics } = await import('../../src/pages/AdminAnalytics
 const { default: AdminSales } = await import('../../src/pages/AdminSales');
 
 const now = new Date();
-const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+const ym = new Date(now.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 7); // 화면과 같이 한국 날짜의 달
 const MONTH_USD = 350.5;
 const RATE = 1480;
 const KRW = `₩${Math.round(MONTH_USD * RATE).toLocaleString('ko-KR')}`;
@@ -56,15 +57,15 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const renderAnalytics = () => render(<MemoryRouter><AdminAnalytics /></MemoryRouter>);
 
-describe('AdminAnalytics — reference KRW from admin-sales exchangeRate', () => {
-  it('converts the same USD total with the admin-sales rate; label "참고 환산 · 적용 환율 N원/USD", no "실시간"/"(고정)"', async () => {
-    fetchMock.mockResolvedValueOnce(reply({ exchangeRate: RATE }));
+describe('AdminAnalytics — reference KRW from the shared exchange rate', () => {
+  it('converts the same USD total with the shared rate; label "참고 환산 · 적용 환율 N원/USD", no "실시간"/"(고정)"', async () => {
+    fetchMock.mockResolvedValueOnce(reply({ krwPerUsd: RATE }));
     renderAnalytics();
     expect(await screen.findByText(KRW)).toBeInTheDocument();
     expect(screen.getByText('이번 달 총 매출 (참고 환산)')).toBeInTheDocument();
     expect(screen.getByText(/1달러 1,480원으로 바꾼 참고 금액/)).toBeInTheDocument();
     expect(screen.queryByText(/실시간|\(고정\)/)).toBeNull();
-    expect(fetchMock.mock.calls[0][0]).toContain('/api/admin-sales');
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/exchange-rate');
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer synthetic-token');
     expect(screen.queryByText(`₩${Math.round(MONTH_USD * 1350).toLocaleString('ko-KR')}`)).toBeNull();
   });
@@ -94,17 +95,17 @@ describe('AdminAnalytics — reference KRW from admin-sales exchangeRate', () =>
     renderAnalytics();
     expect(await screen.findByText('$350.50')).toBeInTheDocument();
     expect(screen.getByText('이번 달 총 매출 (USD)')).toBeInTheDocument();
-    await act(async () => { resolveRate(reply({ exchangeRate: RATE })); });
+    await act(async () => { resolveRate(reply({ krwPerUsd: RATE })); });
     expect(await screen.findByText(KRW)).toBeInTheDocument();
   });
 
   it.each([
-    ['admin-sales 500', () => fetchMock.mockResolvedValueOnce(reply({ error: 'x' }, false))],
+    ['exchange-rate 500', () => fetchMock.mockResolvedValueOnce(reply({ error: 'x' }, false))],
     ['network error', () => fetchMock.mockRejectedValueOnce(new Error('offline'))],
     ['rate missing', () => fetchMock.mockResolvedValueOnce(reply({ kpi: {} }))],
-    ['rate 0', () => fetchMock.mockResolvedValueOnce(reply({ exchangeRate: 0 }))],
-    ['rate negative', () => fetchMock.mockResolvedValueOnce(reply({ exchangeRate: -5 }))],
-    ['rate NaN string', () => fetchMock.mockResolvedValueOnce(reply({ exchangeRate: 'abc' }))],
+    ['rate 0', () => fetchMock.mockResolvedValueOnce(reply({ krwPerUsd: 0 }))],
+    ['rate negative', () => fetchMock.mockResolvedValueOnce(reply({ krwPerUsd: -5 }))],
+    ['rate NaN string', () => fetchMock.mockResolvedValueOnce(reply({ krwPerUsd: 'abc' }))],
   ])('%s → USD only, no invented KRW, and the statistics are not shown as an error', async (_label, arrange) => {
     arrange();
     renderAnalytics();
@@ -130,7 +131,7 @@ describe('AdminSales — same wording and the same KRW for the same USD', () => 
     expect(screen.queryByText(/실시간/)).toBeNull();
 
     cleanup();
-    fetchMock.mockResolvedValueOnce(reply({ exchangeRate: RATE }));
+    fetchMock.mockResolvedValueOnce(reply({ krwPerUsd: RATE }));
     renderAnalytics();
     expect(await screen.findByText(KRW)).toBeInTheDocument(); // 같은 USD → 같은 원화
   });
@@ -138,6 +139,12 @@ describe('AdminSales — same wording and the same KRW for the same USD', () => 
 
 describe('constants other callers rely on', () => {
   const read = (p: string) => readFileSync(resolve(process.cwd(), p), 'utf8');
+
+  it('the statistics rate and the sales rate come from the same function and the same floor', () => {
+    expect(read('api/exchange-rate.js')).toMatch(/applyRatePolicy\(krwPerUsd\)/);
+    expect(read('api/admin-sales.js')).toMatch(/const exchangeRate = await getUsdToKrwRaw\(\)/);
+    expect(read('api/_exchange-rate.js')).toMatch(/export async function getUsdToKrwRaw\(\) \{[\s\S]{0,160}getExchangeRate\(\);[\s\S]{0,120}applyRatePolicy\(krwPerUsd\)/);
+  });
 
   it('AdminAnalytics no longer imports the fixed USD_TO_KRW', () => {
     expect(read('src/pages/AdminAnalytics.tsx')).not.toMatch(/import[^\n]*USD_TO_KRW/);

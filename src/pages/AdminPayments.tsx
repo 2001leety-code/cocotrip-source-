@@ -141,7 +141,7 @@ export default function AdminPayments() {
   const [previousIsAdmin, setPreviousIsAdmin] = useState(isAdmin);
   if (previousIsAdmin !== isAdmin) {
     setPreviousIsAdmin(isAdmin);
-    if (!isAdmin) setLoading(false);
+    setLoading(isAdmin); // 관리자로 확인되면 다시 '불러오는 중'. 안 그러면 첫 답이 올 때까지 '총 0건' 으로 보인다.
   }
 
   // Firestore 실시간 구독
@@ -250,7 +250,7 @@ export default function AdminPayments() {
     void navigator.clipboard.writeText(b.bookingRef).then(() => {
       setCopiedId(b.id);
       setTimeout(() => setCopiedId(null), 1500);
-    });
+    }, () => alert(`복사하지 못했습니다. 길게 눌러 복사해 주세요.\n\n${b.bookingRef}`));
   }
 
   if (!isAdmin) {
@@ -301,7 +301,7 @@ export default function AdminPayments() {
         {/* 테스트/실결제 구분 토글 (2026-06-05: 어드민 테스트 예약 vs 실결제 나누기) */}
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-slate-400">
-            {loadFailed ? '건수를 확인하지 못했습니다' : <>손님 예약 <b className="text-emerald-300">{rows.filter((b) => !isTestBooking(b)).length}</b>건 · 테스트 <b className="text-amber-300">{rows.filter(isTestBooking).length}</b>건</>}
+            {loadFailed ? '건수를 확인하지 못했습니다' : loading ? '건수를 확인하는 중입니다' : <>손님 예약 <b className="text-emerald-300">{rows.filter((b) => !isTestBooking(b)).length}</b>건 · 테스트 <b className="text-amber-300">{rows.filter(isTestBooking).length}</b>건</>}
           </p>
           <button
             onClick={() => setHideTest((v) => !v)}
