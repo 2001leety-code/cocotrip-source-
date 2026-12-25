@@ -47,11 +47,11 @@ const call = async (handler: any, method: string, { body, query = {}, admin = fa
   return { status, json: text ? JSON.parse(text) : null, set };
 };
 const login = (email = MAIL, uid = 'uid-kim', emailVerified = true, loginAt = 100) => { world.user = { ok: true, email, uid, emailVerified, loginAt }; };
-const member = async (name = '김기사', email = MAIL) => { await addMember(world.db, { email, name }); return (await listMembers(world.db)).find((one: any) => one.email === email); };
+const member = async (name = '김기사', email = MAIL) => { const { code } = await addMember(world.db, { email, name }); return { ...(await listMembers(world.db)).find((one: any) => one.email === email), code }; };
 /** 초대하고, 개인정보 글에 동의한 기사님. 로그인 표시는 아직 없다 */
 const agreed = async (name?: string, email = MAIL) => {
   const one = await member(name, email);
-  await agreeMember(world.db, { id: one.id, auth: { uid: email === MAIL ? 'uid-kim' : 'uid-lee' }, text: 'driver-20261225' });
+  await agreeMember(world.db, { id: one.id, auth: { uid: email === MAIL ? 'uid-kim' : 'uid-lee' }, text: 'driver-20261225', code: one.code });
   return one;
 };
 /** 자기 폰에서 로그인까지 한 기사님. session = 그 폰의 로그인 표시 */
@@ -126,7 +126,7 @@ describe('들어올 수 있는 분', () => {
     expect((await add({ email: 'not-mail', name: '김기사' })).json.code).toBe('INVALID_EMAIL');
     expect((await add({ email: MAIL, name: ' ' })).json.code).toBe('INVALID_NAME');
     const made = await add({ email: ` ${MAIL.toUpperCase()} `, name: '김기사' });
-    expect(made.json.data).toEqual({ on: true, partnerOn: false, members: [{ id: expect.stringMatching(/^[0-9a-f]{64}$/), email: MAIL, name: '김기사', joined: false, declined: false, company: '', from: [] }] });
+    expect(made.json.data).toEqual({ on: true, partnerOn: false, code: { id: made.json.data.members[0].id, number: expect.stringMatching(/^\d{6}$/) }, members: [{ id: expect.stringMatching(/^[0-9a-f]{64}$/), email: MAIL, name: '김기사', joined: false, known: false, declined: false, company: '', from: [] }] });
     expect((await add({ email: MAIL, name: '다른이름' })).status).toBe(409);
     login(); expect((await call(home, 'GET')).status).toBe(200);
     expect((await call(adminMembers, 'POST', { admin: true, body: { action: 'remove', id: made.json.data.members[0].id } })).json.data.members).toEqual([]);

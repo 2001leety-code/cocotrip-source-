@@ -91,7 +91,12 @@ describe('기존 구독 계약의 서버 확인 옵션', () => {
     expect(await enable({ dispatchOnly: true })).toMatchObject({ uid: 'test-owner', dispatchOnly: true });
     fake.getDoc.mockResolvedValue(marked);
     expect(await enable({ dispatchOnly: true })).toMatchObject({ dispatchOnly: true });
-    expect(await enable()).not.toHaveProperty('dispatchOnly'); // 다른 화면에서 켜면 초대가 끝나도 남는다
+    const site = await enable(); // 다른 화면에서도 켜면 초대가 끝나도 주소는 남고, 받던 배차 알림도 그대로 온다
+    expect(site).not.toHaveProperty('dispatchOnly'); expect(site).toMatchObject({ dispatchToo: true });
+    fake.getDoc.mockResolvedValue({ exists: () => true, data: () => ({ dispatchToo: true }) });
+    expect(await enable()).toMatchObject({ dispatchToo: true });
+    for (const none of [{ exists: () => false, data: () => undefined }, { exists: () => true, data: () => ({ dispatchToo: false }) }]) { fake.getDoc.mockResolvedValue(none); expect(await enable()).not.toHaveProperty('dispatchToo'); }
+    fake.getDoc.mockResolvedValue(marked);
     const seen: boolean[] = [];
     await act(async () => { seen.push(await result.current.isEnabled(), await result.current.isEnabled({ forDispatch: true })); });
     expect(seen).toEqual([false, true]);
