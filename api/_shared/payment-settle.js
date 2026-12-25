@@ -25,13 +25,22 @@ export function isSettleRun(req) {
   return !!req && req[SETTLE_RUN] === true;
 }
 
+const beatRef = (db) => db.collection('ops_heartbeats').doc('payment-settle-sweep');
+/** 스윕이 돌 때마다 남기는 시각. */
+export const beat = (db, nowMs = Date.now()) => beatRef(db).set({ atMs: nowMs });
+async function sweepIsRunning(db) {
+  const snap = await beatRef(db).get();
+  return snap.exists && Date.now() - Number((snap.data() || {}).atMs || 0) < 20 * MINUTE;
+}
+
 /** 이 주문을 스윕이 이어서 볼 것인가. true 면 지금 알리지 않는다(못 끝내면 스윕이 알린다). 못 읽었으면 false = 바로 알린다. */
 export async function settleWillFollow(db, orderID) {
   if (!db || !orderID) return false;
   try {
     const snap = await db.collection('used_paypal_orders').doc(String(orderID)).get();
     const lock = snap.exists ? snap.data() || {} : {};
-    return lock.settleOpen === true && lock.finalized !== true;
+    if (lock.settleOpen !== true || lock.finalized === true) return false;
+    return await sweepIsRunning(db); // 스윕이 멈춰 있으면 미루지 않고 바로 알린다
   } catch {
     return false;
   }
@@ -41,7 +50,7 @@ export async function settleWillFollow(db, orderID) {
 export async function heldIsHandled(db, orderID) {
   if (await settleWillFollow(db, orderID)) return true;
   try {
-    return ((await db.collection('used_paypal_orders').doc(orderID).get()).data() || {}).promoStageUnknown === true;
+    return ((await db.collection('used_paypal_orders').doc(orderID).get()).data() || {}).promoToldAtMs > 0;
   } catch {
     return false;
   }
@@ -62,6 +71,7 @@ export function watchForSecondPayment(nowMs = Date.now()) {
  */
 export function chargeNeverLanded(lock, lookup, nowMs = Date.now()) {
   const postedAt = Number(lock && lock.capturePostedAtMs) || 0;
+  if (lock && lock.paidEvidenceAtMs) return false; // 웹훅이 "돈이 들어왔다"고 했다
   if (!postedAt || nowMs - postedAt < APPROVAL_LAPSED_MS || !lookup) return false;
   if (lookup.state === 'approved' || lookup.state === 'not_captured') return true;
   return lookup.reason === 'lookup-http-404' && Number(lock.unpaidSeenAtMs) - postedAt >= LATE_ANSWER_MS;
@@ -70,5 +80,5 @@ export function chargeNeverLanded(lock, lookup, nowMs = Date.now()) {
 /** 아침 요약에 셀 결제인가: 20분 넘게 결과를 모르거나 예약을 못 끝낸 것. PayPal 이 방금 "안 냈다"고 한 주문은 닫히기를 기다리는 중이라 빼고, 끝난 것도 뺀다. */
 export function isStuckPayment(lock, nowMs = Date.now()) {
   if (lock.finalized === true || nowMs - Number(lock.settleSinceMs || 0) < SETTLE_ALERT_AFTER_MS) return false;
-  return Boolean(lock.captureVerified) || nowMs - Number(lock.unpaidSeenAtMs || 0) > 60 * MINUTE;
+  return Boolean(lock.captureVerified || lock.paidEvidenceAtMs) || nowMs - Number(lock.unpaidSeenAtMs || 0) > 60 * MINUTE;
 }

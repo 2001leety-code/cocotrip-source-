@@ -176,7 +176,7 @@ describe('capture state machine after a pre-capture refusal (adversarial seq + A
   };
   /** 첫 capture: 커버리지 통과 → POST timeout → 202, 시도 기록 captureState='unknown'. */
   async function unknownAttempt() {
-    dbHolder.db = memDb({ [`paypal_order_snapshots/${ORDER}`]: snapshot() });
+    dbHolder.db = memDb({ [`paypal_order_snapshots/${ORDER}`]: snapshot(), 'ops_heartbeats/payment-settle-sweep': { atMs: Date.now() } });
     const calls = paypal({ post: 'timeout' });
     const out = await call({ orderID: ORDER });
     expect(out.status).toBe(202);

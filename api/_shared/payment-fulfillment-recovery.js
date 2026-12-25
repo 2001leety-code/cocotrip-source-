@@ -589,6 +589,24 @@ export async function markVoidConflictAlerted({ db, orderID, nowMs = Date.now() 
   await db.collection(USED_ORDERS_COLLECTION).doc(orderID).set({ voidConflict: { alertedAtMs: nowMs } }, { merge: true });
 }
 
+/**
+ * 2026-12-25: PayPal told us (verified webhook) that this order was paid, before our own record knew it. Kept on the record in the
+ *   same place that closes an order as unpaid, so a paid order can never be closed: either this is written first (discardAttempt
+ *   refuses), or the order is already closed (false — quarantineVoidedCapture takes it from there). The settle sweep looks at once.
+ * @returns {Promise<boolean>} true = noted (or nothing left to protect: the order is finished)
+ */
+export async function notePaidEvidence({ db, orderID, captureID, environment, nowMs = Date.now() }) {
+  const ref = db.collection(USED_ORDERS_COLLECTION).doc(orderID);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const lock = snap.exists ? snap.data() || {} : null;
+    if (!lock || isVoidTombstone(lock) || lock.voidConflict || (lock.environment && environment && lock.environment !== environment)) return false;
+    if (lock.finalized === true || lock.paidEvidenceAtMs) return true;
+    tx.set(ref, { paidEvidenceAtMs: nowMs, paidEvidenceCaptureID: captureID || '', unpaidSeenAtMs: 0, ...(lock.settleOpen === true ? { settleNextLookMs: 0 } : {}) }, { merge: true });
+    return true;
+  });
+}
+
 export async function updateAttempt(attempt, patch) {
   await attempt.db.runTransaction(async (tx) => {
     const snap = await tx.get(attempt.ref);
@@ -641,7 +659,7 @@ export async function discardAttempt(attempt, reason = 'not_captured', { voidOrd
     const snap = await tx.get(attempt.ref);
     const coupon = releaseCoupon ? await tx.get(releaseCoupon) : null;
     const lock = snap.exists ? snap.data() || {} : null;
-    if (!lock || lock.claimToken !== attempt.claimToken || lock.captureVerified || lock.bookingDurable || lock.finalized === true || lock.reviewQuarantined === true) {
+    if (!lock || lock.claimToken !== attempt.claimToken || lock.captureVerified || lock.paidEvidenceAtMs || lock.bookingDurable || lock.finalized === true || lock.reviewQuarantined === true) {
       throw codedError('Attempt cannot be discarded', 'CLAIM_LOST');
     }
     if (voidOrder) {
@@ -785,7 +803,7 @@ export async function fetchPaypalOrder({ baseUrl, accessToken, orderID, timeoutM
  */
 export async function reconcileCapture({ attempt, ...request }) {
   const lock = attempt.lock || {};
-  if (lock.captureVerified) return { state: 'captured', verified: lock.captureVerified, source: 'store' };
+  if (lock.captureVerified) return stillPaid({ attempt, ...request });
   const result = { sent: lock.captureState !== 'none', ...(await lookUpOrCharge({ attempt, ...request })) };
   if (result.state === 'unknown' && !result.sent) {
     await updateAttempt(attempt, { captureState: 'none', settleOpen: false })
@@ -793,6 +811,48 @@ export async function reconcileCapture({ attempt, ...request }) {
   }
   return result;
 }
+
+const JUST_VERIFIED_MS = 3 * 60_000; // the same visit trying again
+const STORED_CAPTURE_TRUSTED_MS = 20 * 60_000;
+/**
+ * 2026-12-25: the money was verified earlier but the booking was never stored. Before it is booked late, PayPal is asked whether the
+ *   money is still here (the operator may have refunded it by hand meanwhile). Refunded / declined = the fresh answer, which the
+ *   handler checks like a first one. No answer from PayPal: a payment verified minutes ago is booked, an older one waits.
+ */
+async function stillPaid({ attempt, orderID, baseUrl, accessToken }) {
+  const lock = attempt.lock;
+  const stored = { state: 'captured', verified: lock.captureVerified, source: 'store' };
+  const age = Date.now() - Number(lock.captureVerified.verifiedAtMs || 0);
+  if (!attempt.recovering || lock.bookingDurable === true || age < JUST_VERIFIED_MS) return stored;
+  const lookup = await fetchPaypalOrder({ baseUrl, accessToken, orderID });
+  if (lookup.state === 'captured') {
+    const node = captureNodes(lookup.capture)[0];
+    return node && node.status === (lock.captureVerified.pending ? 'PENDING' : 'COMPLETED') ? stored : { ...lookup, source: 'get' };
+  }
+  if (age < STORED_CAPTURE_TRUSTED_MS) return stored;
+  return { state: 'unknown', reason: `paid-before-now-${lookup.reason || lookup.state}`, sent: true, source: 'get' };
+}
+
+/** The money of this order went back in full before a booking was made: nothing to book, nothing to alert. */
+export function refundedInFull(reconciled, expectedMinor) {
+  const nodes = captureNodes(reconciled.capture);
+  return nodes.length === 1 && nodes[0].status === 'REFUNDED' && !!nodes[0].amount && nodes[0].amount.currency_code === 'USD'
+    && toMinorUnits(nodes[0].amount.value, 'USD') === expectedMinor;
+}
+/** Ends an order whose booking is over (refunded or cancelled): the guest's screen lets go and may start a new payment. The coupon it was paid with becomes free again, in the same write. */
+export async function closeOver(attempt, { orderID, flow, finalOutcome, error, couponRef = null }) {
+  const body = { ...notCapturedResponse({ orderID, flow, reason: finalOutcome }), error };
+  await attempt.db.runTransaction(async (tx) => {
+    const snap = await tx.get(attempt.ref);
+    const coupon = couponRef ? await tx.get(couponRef) : null;
+    if (!snap.exists || (snap.data() || {}).claimToken !== attempt.claimToken) throw codedError('Payment claim changed', 'CLAIM_LOST');
+    tx.set(attempt.ref, { settleOpen: false, finalized: true, finalizedAtMs: Date.now(), claimUntil: 0, finalOutcome, finalResponse: { status: 409, body } }, { merge: true });
+    if (coupon && coupon.exists && (coupon.data() || {}).usedOrderID === orderID) tx.update(couponRef, { isUsed: false, usedAt: null, usedOrderID: null, pendingCapture: false });
+  });
+  return body;
+}
+export const REFUNDED_BEFORE_BOOKING = { finalOutcome: 'refunded_before_booking', error: 'This payment was refunded and no booking was made. You can start a new payment.' };
+export const BOOKING_CANCELLED = { finalOutcome: 'booking_stopped', error: 'This booking was cancelled. Please check your e-mail or contact us. You can make a new booking.' };
 
 async function lookUpOrCharge({ attempt, orderID, baseUrl, accessToken, postCapture, forbidPost = false, lookup: priorLookup = null, refuseCharge = null, settling = false }) {
   const lock = attempt.lock || {};
@@ -802,7 +862,7 @@ async function lookUpOrCharge({ attempt, orderID, baseUrl, accessToken, postCapt
     const lookup = priorLookup || await fetchPaypalOrder({ baseUrl, accessToken, orderID });
     // 2026-12-25 settle sweep only: the guest's approval has lapsed (PayPal keeps it 3 hours), so a charge sent before can no longer
     //   land. PayPal says nothing was charged = the order is closed. Any earlier "not charged" answer is only noted (`unpaidSeenAtMs`).
-    if (settling && mayHavePosted && lock.reviewQuarantined !== true) {
+    if (settling && mayHavePosted && lock.reviewQuarantined !== true && !lock.paidEvidenceAtMs) {
       if (chargeNeverLanded(lock, lookup)) return { state: 'not_captured', reason: 'approval-lapsed-never-charged', source: 'get' };
       if (lookup.state === 'approved' || lookup.state === 'not_captured') {
         await updateAttempt(attempt, { unpaidSeenAtMs: Date.now() })
@@ -945,9 +1005,11 @@ export async function releaseHeldIntents({ db, attempt, intents, timestamp }) {
       const retry = retrySnaps[index].exists ? retrySnaps[index].data() || {} : null;
       const booking = bookingSnaps[index].exists ? bookingSnaps[index].data() || {} : {};
       const current = retry ? retry.status || RUNNABLE_RETRY_STATUS : 'missing';
-      if (retry && CLOSED_RETRY_STATES.includes(current)) { status[item.retryDocId] = current; return; }
+      // 2026-12-25: a cancelled / refunded booking is never answered as confirmed, also when its mail had already gone out.
+      const closed = !!retry && CLOSED_RETRY_STATES.includes(current);
+      if (closed && !isStoppedBookingStatus(booking.status)) { status[item.retryDocId] = current; return; }
       if (isStoppedBookingStatus(booking.status)) {
-        if (retry) {
+        if (retry && !closed) {
           tx.set(retryRefs[index], {
             status: 'permanent-failure', outcome: 'failed_permanent', heldReason: null,
             lastFailureReason: `booking_stopped:${String(booking.status).toUpperCase()}`, closedAt: timestamp, updatedAt: timestamp,

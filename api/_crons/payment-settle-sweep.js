@@ -16,7 +16,7 @@ import { initAdminDb } from '../_shared/firebase-admin.js';
 import { verifyCronRequest } from '../_shared/cron-auth.js';
 import { resolveIsSandbox } from '../_shared/paypal.js';
 import { isVoidTombstone } from '../_shared/payment-fulfillment-recovery.js';
-import { SETTLE_ALERT_AFTER_MS, SETTLE_LOOK_AFTER_MS, settleRequest } from '../_shared/payment-settle.js';
+import { SETTLE_ALERT_AFTER_MS, SETTLE_LOOK_AFTER_MS, beat, settleRequest } from '../_shared/payment-settle.js';
 import { throttledTelegramAlert } from '../_shared/telegram-throttle.js';
 import { paymentAlertText } from '../_shared/payment-alert-text.js';
 import { captureError } from '../_shared/sentry.js';
@@ -69,7 +69,7 @@ async function findSameBooking(db, orderID, flow) {
   const mine = snap.exists ? snap.data() || {} : {};
   if (!mine.payerMatchEmail || !mine.captureID || (!cart && !mine.tourDate)) return null;
   const others = await db.collection(name).where('payerMatchEmail', '==', mine.payerMatchEmail).get();
-  const same = cart ? ['totalKRW', 'lineCount'] : ['productType', 'tourDate'];
+  const same = cart ? ['totalKRW', 'lineCount'] : ['productType', 'tourDate', 'paxCount'];
   const twin = others.docs.find((doc) => {
     const other = doc.data() || {};
     return doc.id !== orderID && same.every((key) => other[key] === mine[key])
@@ -99,7 +99,7 @@ export async function settlePayment({ db, doc, nowMs = Date.now(), handlers = { 
   if ((seen.environment === 'sandbox') !== resolveIsSandbox()) return 'other-environment';
   if (seen.finalized === true && seen.settleTwinUntilMs) return watchTwin({ db, ref, orderID, lock: seen, nowMs });
   // 결제 검토는 처리기가 알린 뒤 captured 로 적는다. 표시만 있고 captured 가 아니면 알리기 전에 끊긴 것이라 다시 한다.
-  if (seen.finalized === true || (seen.reviewQuarantined === true && seen.captureState === 'captured') || seen.promoStageUnknown === true
+  if (seen.finalized === true || (seen.reviewQuarantined === true && seen.captureState === 'captured') || (seen.promoStageUnknown === true && seen.promoToldAtMs)
     || (seen.captureState === 'none' && !seen.captureVerified)) {
     // 끝났거나, 사람이 보기로 이미 알렸거나, 청구를 보낸 적이 없다.
     await patchOpen(db, ref, { settleOpen: false });
@@ -123,13 +123,13 @@ export async function settlePayment({ db, doc, nowMs = Date.now(), handlers = { 
   const patch = { settleUnknownSinceMs: unknownSince };
   let outcome = 'waiting';
   // 무엇을 알렸는지 적는다: "결제를 모름"을 알린 뒤에 "돈은 받았는데 예약이 없음"이 되면 그것도 알린다.
-  const name = lock.bookingDurable ? 'afterPaymentStuck' : lock.captureVerified ? 'bookingNotSaved' : 'paymentUnknown';
+  const name = lock.bookingDurable ? 'afterPaymentStuck' : lock.captureVerified || lock.paidEvidenceAtMs ? 'bookingNotSaved' : 'paymentUnknown';
   let alerted = lock.settleAlerted;
   if (nowMs - unknownSince >= SETTLE_ALERT_AFTER_MS && alerted !== name) {
     const told = await alert({
       db, orderID, lock, key: `payment-settle-stuck-${name}`, name,
       facts: [['사이트가 한 일', '20분 동안 다시 해 봤어요. 앞으로도 한 시간마다 다시 해 봐요']],
-      tech: ['SETTLE_STUCK', lock.captureVerified ? lock.captureVerified.captureID : lock.lastUnknownReason],
+      tech: ['SETTLE_STUCK', lock.captureVerified || lock.paidEvidenceAtMs ? 'CAPTURED' : lock.lastUnknownReason],
     });
     outcome = told ? 'alerted' : 'alert-not-sent';
     if (told) { alerted = name; patch.settleAlerted = name; }
@@ -147,6 +147,7 @@ export default async function handler(req, res) {
     if (!db) throw new Error('Firestore unavailable');
     const startedAt = Date.now();
     const snap = await db.collection('used_paypal_orders').where('settleOpen', '==', true).get();
+    await beat(db, startedAt); // 열린 결제를 읽을 수 있을 때만 "돌고 있다"
     // 오래 못 본 것부터 — 늘 앞의 몇 건만 보다가 뒤가 밀리지 않게.
     const looked = (doc) => Number((doc.data() || {}).settleLookedAtMs) || 0;
     const due = snap.docs

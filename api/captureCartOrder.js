@@ -32,6 +32,7 @@ import { recordPaymentReview, buildPaymentReviewResponse } from './_shared/payme
 import { internalApiBase } from './_shared/internal-base-url.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import {
+  closeOver, refundedInFull, REFUNDED_BEFORE_BOOKING,
   isSameOrderProven, isOtherMember, mustHideContact, isGuestOrder, findLaterPaidOrder, lockPaymentStatus, isLegacyOpenSnapshot, verifyBearerUid, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
   persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, makeRetryPersister, recordProcessorResult, updateAttempt,
   releaseAttemptClaim, discardAttempt, finalizeAttempt, pendingPaymentResponse, notCapturedResponse, withBackoff,
@@ -337,6 +338,13 @@ export default async function handler(req, res) {
     //      돈은 이미 캡처됐으므로 일반 실패로 버리지 않는다(사용자 재결제 = 이중청구).
     //      자동환불도 하지 않는다 — 운영자 판단(cocotrip-money-safety).
     const expectedMinor = toMinorUnits(snapshot.usdAmount, 'USD');
+    if (!stored && attempt.recovering && refundedInFull(reconciled, expectedMinor)) {
+      // 예약을 저장하기 전에 이미 전액 돌려드린 결제 — 예약도 알림도 없다(단건과 같음).
+      console.warn('[captureCartOrder] refunded before a booking was made — closed:', orderID);
+      const closedBody = await closeOver(attempt, { ...REFUNDED_BEFORE_BOOKING, orderID, flow: 'cart' });
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify(closedBody));
+    }
     const verdict = stored
       ? { ok: !stored.pending, pending: stored.pending, code: stored.pending ? 'CAPTURE_PENDING' : undefined, detail: 'replayed verified capture', captureID, amountMinor: stored.amountMinor, currency: stored.currency }
       : verifyCaptureIntegrity({ capture, expectedAmountMinor: expectedMinor, expectedCurrency: 'USD' });
@@ -479,6 +487,8 @@ export default async function handler(req, res) {
             orderId: orderID,
             lineKey: stageKey,
             bookingId: `${orderID}__${line.lineId || `L${index}`}`,
+            lockKey: slot.lockKey,
+            late: settling,
           });
           console.log('[captureCartOrder] slot confirmed:', { orderID, tourId: slot.tourId, date: slot.date, slot: slot.slotId, pax: slot.pax });
           await markStage(stageKey, { state: 'completed' }).catch(() => {});
@@ -558,7 +568,7 @@ export default async function handler(req, res) {
     });
     successBody.finalized = true;
     await finalizeAttempt(attempt, {
-      ...(settling ? watchForSecondPayment() : {}),
+      ...(attempt.recovering ? watchForSecondPayment() : {}),
       finalOutcome: 'confirmed',
       finalResponse: { status: 200, body: { ok: true, finalized: true, data: { orderID, lineCount: children.length, amount: capturedUsd, currency: 'USD', message: 'Cart booking confirmed.' } } },
     }).catch((e) => { console.error('[captureCartOrder] finalize marker failed (bookings durable; replay-safe):', e.message); });

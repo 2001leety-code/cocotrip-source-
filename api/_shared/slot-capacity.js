@@ -259,10 +259,14 @@ export async function acquireSlotLock({ adminDb, tourId, date, slotId, pax, capa
  *   줄 표시가 없는 옛 원장에 이미 좌석이 있으면 어느 줄의 것인지 알 수 없어 SLOT_AMBIGUOUS 로 멈춘다.
  *
  * @param {object} args  same shape as acquireSlotLock + paxConfirmed
+ * 🔑 lockKey (2026-12-25) — 주문을 만들 때 자리를 잡아 둔 이름(PRELOCK-…). 주면 그 자리만 확정으로 바꾸고
+ *   남이 잡아 둔 자리는 건드리지 않는다(10분이 지나 내 것이 풀렸어도). 정원을 넘기는 두 번째 확정은 SLOT_FULL_AT_CAPTURE 로 알린다. 이전엔 누구의 것이든 오래된 것부터
+ *   써 버려서, 늦게 끝난 결제가 지금 결제 중인 손님의 자리를 가져갔다. late = 이름을 모르는 옛 주문을 늦게 끝낼 때도 같은 규칙.
+ *
  * @returns {Promise<{ ok: true, confirmed: number }>}
  * @throws  Error { code: 'SLOT_FULL_AT_CAPTURE' } (드물지만 lock 만료 + 다른 confirmed 가 채워졌을 때)
  */
-export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capacity, orderId, now, lineKey = '', bookingId = '' }) {
+export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capacity, orderId, now, lineKey = '', bookingId = '', lockKey = '', late = false }) {
   if (!Number.isFinite(pax) || pax <= 0) {
     const e = new Error(`Invalid pax: ${pax}`);
     e.code = 'SLOT_INVALID_PAX';
@@ -291,16 +295,17 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
       e.code = 'SLOT_AMBIGUOUS';
       throw e;
     }
-    const myEntry = entries[myKey];
+    const heldKey = lockKey && entries[lockKey] ? lockKey : myKey;
+    const ownOnly = !!lockKey || late;
+    const myEntry = entries[heldKey];
     // 우리 lock = 같은 orderId 키의 유효 pending. 이 경로면 우리 pax 가 이미
     // pending 에 포함돼 있어 capacity check 무조건 통과 — confirmed += pax 하고
     // 우리 엔트리만 -pax(주문별 격리 → 다른 주문 pending 잔류 누수 방지).
     const ourPending = !!myEntry && !isPendingExpired(myEntry, nowMs);
 
-    if (!ourPending) {
-      // lock 잃었음(만료/sweep) 또는 orderId 키 불일치(정상 PRELOCK 흐름:
-      // acquire 는 PRELOCK-* 키, capture 는 실제 PayPal orderId) — 재검증.
-      // 기존 동작 보존: confirmed + pax 만으로 capacity 판정.
+    // 확정된 자리만으로 판정한다. 잡아 두기만 한 자리(pending)는 세지 않는다 — 돈을 낸 손님이 먼저고, 안 낼 수도 있는 손님 때문에
+    //   낸 손님의 자리를 못 세면 나중에 넘친다. 자기 자리를 잡아 둔 손님도 본다: 늦게 끝난 다른 결제가 그 사이 먼저 확정됐을 수 있다.
+    if (!ourPending || ownOnly) {
       if (confirmed + pax > capacity) {
         const e = new Error(
           `Slot full at capture: confirmed=${confirmed}, pax=${pax}, capacity=${capacity}`,
@@ -343,10 +348,10 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
       if (!isPendingExpired(entry, nowMs)) nextEntries[eid] = { ...entry };
     }
     if (ourPending) {
-      const remaining = Math.max(0, Number(nextEntries[myKey].count || 0) - pax);
-      if (remaining > 0) nextEntries[myKey].count = remaining;
-      else delete nextEntries[myKey];
-    } else {
+      const remaining = Math.max(0, Number(nextEntries[heldKey].count || 0) - pax);
+      if (remaining > 0) nextEntries[heldKey].count = remaining;
+      else delete nextEntries[heldKey];
+    } else if (!ownOnly) {
       // 활성 pending 을 만료 임박 순(가장 오래된 lock 먼저)으로 pax 소비.
       let toConsume = pax;
       const ordered = Object.entries(nextEntries).sort(
@@ -418,7 +423,8 @@ export function readSlotFields(booking) {
   const capacity = pos(booking.slotCapacity);
   const pax = pos(booking.passengers);
   if (!tourId || !slotId || !date || !capacity || !pax) return null;
-  return { tourId, date, slotId, capacity, pax };
+  const lockKey = str(booking.slotLockKey);
+  return { tourId, date, slotId, capacity, pax, ...(lockKey ? { lockKey } : {}) };
 }
 
 /**

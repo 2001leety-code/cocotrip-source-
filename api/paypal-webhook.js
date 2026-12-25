@@ -47,7 +47,7 @@ import {
   ensureFullRefundProof,
 } from './_shared/refund-ledger.js';
 import { releaseSlotForCanceledOrder } from './_shared/slot-capacity.js';
-import { quarantineVoidedCapture, markVoidConflictAlerted } from './_shared/payment-fulfillment-recovery.js';
+import { notePaidEvidence, quarantineVoidedCapture, markVoidConflictAlerted } from './_shared/payment-fulfillment-recovery.js';
 import { recordPaymentReview } from './_shared/payment-review.js';
 import { activateAiPlannerPurchase } from './_shared/ai-purchase-benefits.js';
 import { isAiPlannerProduct } from './_shared/ai-planner-policy.js';
@@ -699,9 +699,11 @@ export default async function handler(req, res) {
           }
           // r19: verified CAPTURED for an order we voided (tombstone) — keep the payment evidence, quarantine for review,
           //   alert. No booking, no refund (the operator decides). Store failure => PayPal retries the event.
+          // 2026-12-25: first keep "PayPal says it was paid" on the payment record — from then on nothing can close the order as unpaid.
           let conflict = null;
           try {
-            conflict = await quarantineVoidedCapture({ db: adminDb, orderID: paypalOrderId, captureID: paypalTxId, amountValue: amountUSD, currency, eventId, environment: verifiedEnvironment });
+            const noted = await notePaidEvidence({ db: adminDb, orderID: paypalOrderId, captureID: paypalTxId, environment: verifiedEnvironment });
+            if (!noted) conflict = await quarantineVoidedCapture({ db: adminDb, orderID: paypalOrderId, captureID: paypalTxId, amountValue: amountUSD, currency, eventId, environment: verifiedEnvironment });
             if (conflict) {
               await recordPaymentReview({
                 db: adminDb, serverTimestamp: FieldValue.serverTimestamp(), flow: conflict.flow, orderID: paypalOrderId,

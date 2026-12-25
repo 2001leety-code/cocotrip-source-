@@ -336,7 +336,7 @@ describe('held retry intent — helper contract', () => {
     rows.set(`${RETRIES}/H5`, { status: HELD_RETRY_STATUS, attempts: 0 }); rows.set('bookings/H5', { status: 'REFUND_PENDING', memo: 'KEEP' });
     rows.set(`${RETRIES}/H6`, { status: 'pending', attempts: 4 }); rows.set('bookings/H6', { status: 'CANCELLED' });
     rows.set(`${RETRIES}/H7`, { status: 'done', attempts: 1, sweptAt: 'OLD' }); rows.set('bookings/H7', { status: 'REFUNDED' });
-    expect(await release(acquired.attempt, ['H5', 'H6', 'H7'])).toEqual({ H5: 'stopped', H6: 'stopped', H7: 'done' });
+    expect(await release(acquired.attempt, ['H5', 'H6', 'H7'])).toEqual({ H5: 'stopped', H6: 'stopped', H7: 'stopped' }); // 메일까지 끝난 기록이어도 취소된 예약을 "확정"이라고 답하지 않는다
     expect(rows.get(`${RETRIES}/H5`)).toMatchObject({ status: 'permanent-failure', attempts: 0, lastFailureReason: 'booking_stopped:REFUND_PENDING' });
     expect(rows.get(`${RETRIES}/H6`)).toMatchObject({ status: 'permanent-failure', attempts: 4, lastFailureReason: 'booking_stopped:CANCELLED' });
     expect(rows.get(`${RETRIES}/H7`)).toEqual({ status: 'done', attempts: 1, sweptAt: 'OLD' });
@@ -349,7 +349,7 @@ describe('held retry intent — helper contract', () => {
     expect(rows.get(`${RETRIES}/H1`)).toMatchObject({ status: 'permanent-failure', attempts: 5 });
     expect(rows.get(`${RETRIES}/H2`)).toEqual({ status: 'done', attempts: 2 });
     expect(rows.get('used_paypal_orders/H1')).toMatchObject({ finalized: true, finalOutcome: 'promo_refund_required' });
-    expect(await release(acquired.attempt, ['H1'])).toEqual({ H1: 'permanent-failure' });
+    expect(await release(acquired.attempt, ['H1'])).toEqual({ H1: 'stopped' });
     expect(cronRunnable(rows)).toEqual([`${RETRIES}/H3`]);
 
     rows.set('bookings/H1', { status: 'REFUNDED', memo: 'KEEP' });
