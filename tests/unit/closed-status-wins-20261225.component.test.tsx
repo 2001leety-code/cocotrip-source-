@@ -3,13 +3,13 @@
  * 관리 화면 네 곳: 운행종료로 바꾼 뒤 환불·취소한 예약은 매출과 운행에서 빠진다 (2026-12-25). 손님 값은 모두 지어낸 것이다.
  */
 import React from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 void React;
 type Row = Record<string, unknown> & { id: string };
-const h = vi.hoisted(() => ({ rows: [] as unknown[], user: { getIdToken: async () => 'synthetic-token' } }));
+const h = vi.hoisted(() => ({ rows: [] as unknown[], costs: [] as unknown[], exportXlsx: vi.fn(), user: { getIdToken: async () => 'synthetic-token' } }));
 const snap = (rows: Row[]) => {
   const docs = rows.map(({ id, ...data }) => ({ id, data: () => data }));
   return { docs, empty: !docs.length, metadata: { fromCache: false }, forEach: (fn: (d: unknown) => void) => docs.forEach(fn) };
@@ -17,8 +17,9 @@ const snap = (rows: Row[]) => {
 vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ krwPerUsd: 1000 }) })));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: h.user, loading: false }) }));
 vi.mock('@/lib/firebase', () => ({ db: {} }));
+vi.mock('@/components/admin/accountingExport', () => ({ exportAccountingXlsx: h.exportXlsx }));
 vi.mock('firebase/firestore', () => {
-  const read = (q: { name: string; field?: string }) => snap(q.name === 'drivers' ? [{ id: '1', name: '가기사' }] : q.name === 'bookings' && q.field !== 'createdAt' ? h.rows as Row[] : []);
+  const read = (q: { name: string; field?: string }) => snap(q.name === 'drivers' ? [{ id: '1', name: '가기사' }] : q.name === 'bookings' && q.field !== 'createdAt' ? h.rows as Row[] : q.name === 'booking_costs' ? h.costs as Row[] : []);
   return {
     collection: (_db: unknown, name: string) => ({ name }), where: (field: string) => ({ field }),
     query: (c: object, w: object) => ({ ...c, ...w }), doc: vi.fn(), runTransaction: vi.fn(), serverTimestamp: vi.fn(),
@@ -43,7 +44,7 @@ const CLOSED = [
 ];
 const show = (page: React.ReactNode, at = '/') => render(<MemoryRouter initialEntries={[at]}>{page}</MemoryRouter>);
 
-beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${DAY}T03:00:00Z`) }); h.rows = [...LIVE, ...CLOSED]; });
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${DAY}T03:00:00Z`) }); h.rows = [...LIVE, ...CLOSED]; h.costs = []; h.exportXlsx.mockClear(); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('운행종료로 바꾼 뒤 환불·취소한 예약', () => {
@@ -58,6 +59,36 @@ describe('운행종료로 바꾼 뒤 환불·취소한 예약', () => {
     for (const name of ['손님-plain', '손님-done', '손님-part']) expect(await screen.findByText(name)).toBeInTheDocument();
     for (const name of ['손님-refunded', '손님-canceled', '손님-calendar']) expect(screen.queryByText(name)).toBeNull();
     expect(await screen.findAllByText('123,000원')).toHaveLength(2); // 총 매출과, 비용이 없는 순이익
+  });
+
+  it('손익 정산: 환불·취소 전에 적은 기사비는 화면과 회계 엑셀에 비용으로 남고, 매출은 0원이다', async () => {
+    const { computeAccountingData } = await vi.importActual<typeof import('@/components/admin/accountingExport')>('@/components/admin/accountingExport');
+    // 거래일 원화가 저장된 예약도 매출이 되살아나지 않는다
+    h.rows = [...LIVE, { ...CLOSED[0], amountKRW: 5_000_000, capturedExchangeRate: 1000 }, ...CLOSED.slice(1)];
+    h.costs = [{ id: 'plain', driverFee: 10_000 }, { id: 'refunded', driverFee: 8_000, tollCost: 500 }, { id: 'canceled', driverFee: 0 }];
+    show(<ProfitSettlement />);
+    const line = (await screen.findByText('손님-refunded')).closest('tr')!;
+    expect(within(line).getByText('$0')).toBeInTheDocument();
+    expect(within(line).getByText('취소·환불: 매출 0원, 적어 둔 금액만')).toBeInTheDocument();
+    for (const name of ['손님-canceled', '손님-calendar']) expect(screen.queryByText(name)).toBeNull(); // 적은 금액이 없으면 지어내지 않는다
+    const card = (label: string) => screen.getByText(label, { selector: 'p' }).parentElement!;
+    await waitFor(() => expect(card('총 매출')).toHaveTextContent('123,000원')); // 환율을 받은 뒤
+    expect(card('총 비용')).toHaveTextContent('18,500원');
+    expect(card('순이익')).toHaveTextContent('104,500원');
+
+    fireEvent.click(screen.getByRole('button', { name: '회계 엑셀' }));
+    await waitFor(() => expect(h.exportXlsx).toHaveBeenCalledTimes(1));
+    const [bookings, costs, { period, fallbackRate }] = h.exportXlsx.mock.calls[0];
+    const { summary, sales } = computeAccountingData(bookings, costs, fallbackRate, period);
+    expect(summary).toMatchObject({ count: 3, totalRevenueKRW: 123_000, totalCostKRW: 18_500, netProfitKRW: 104_500 });
+    expect(sales.find((row) => row.orderId === 'refunded')).toMatchObject({ amountUSD: 0, revenueKRW: 0, status: 'REFUNDED' });
+  });
+
+  it('손익 정산: 환불된 예약뿐인 달은 비용까지 읽은 뒤에야 예약 없음이라고 한다', async () => {
+    h.rows = [CLOSED[0]];
+    show(<ProfitSettlement />);
+    expect(screen.queryByText(/예약 없음/)).toBeNull();
+    expect(await screen.findByText(/예약 없음/)).toBeInTheDocument();
   });
 
   it('배차 시간표: 막대가 없다', async () => {

@@ -38,6 +38,7 @@ export interface AccountingInputBooking {
   capturedExchangeRate?: number; // 거래일 환율 (capture 시점 저장). 없으면 fallback.
   status?: string;          // CONFIRMED / CANCELED ...
   paymentMethod?: string;   // 결제수단 (기본 PayPal)
+  closed?: boolean;         // 취소·전액 환불 — 매출 0원으로 넘어오고, 이미 쓴 비용만 싣는다
 }
 
 export interface AccountingSalesRow {
@@ -116,7 +117,7 @@ export function computeAccountingData(
 
   return {
     sales, costs, fx,
-    summary: { period, count: bookings.length, totalRevenueKRW, totalCostKRW, netProfitKRW, marginPct },
+    summary: { period, count: bookings.filter((b) => !b.closed).length, totalRevenueKRW, totalCostKRW, netProfitKRW, marginPct },
   };
 }
 
@@ -169,7 +170,7 @@ export function buildAccountingSheets(data: AccountingData): XlsxSheet[] {
     [txt('총 비용 (KRW)'), won(summary.totalCostKRW)],
     [txt('순이익 (KRW)'), won(summary.netProfitKRW)],
     [txt('평균 마진율'), { value: summary.marginPct, type: Number, format: '0"%"' }],
-    [txt('비고'), txt('확정 예약만(취소 제외) · 거래일 환율 기준 · 부가세/매출유형/계정과목은 세무사 확정 필요')],
+    [txt('비고'), txt('확정 예약만(취소·환불 예약은 매출 0원, 이미 쓴 비용만 포함하고 건수에서 제외) · 거래일 환율 기준 · 부가세/매출유형/계정과목은 세무사 확정 필요')],
   ];
   const summaryCols = [{ width: 30 }, { width: 60 }];
 
