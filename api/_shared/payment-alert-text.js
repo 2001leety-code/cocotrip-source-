@@ -168,9 +168,12 @@ const ALERTS = {
   adminRefundSent: { icon: '🧾', what: '관리자 화면에서 전액 환불을 보냈어요', money: refund('아직 끝나지 않았어요'),
     note: '환불이 끝나면 사이트가 손님께 메일을 보내고 자리를 비워요.',
     todo: '끝날 때까지 기다리시면 돼요. 7일이 지나도 안 끝나면 다시 알려 드려요.' },
+  guestCancelHeld: { icon: '🟠', what: '손님이 취소를 눌렀는데, 먼저 보낸 환불이 있어 멈췄어요', money: REFUND_UNKNOWN, guest: '"환불 처리를 확인 중"이라고 나와요',
+    note: `우리가 보낸 환불의 결과를 아직 몰라요. ${NO_DOUBLE_REFUND}`,
+    todo: [SEE_PAYPAL_REFUND, '예약을 취소할지, 얼마를 더 돌려드릴지 정해서 손님께 직접 알려 주세요.'] },
   dispatchCanceled: { icon: '🚐', what: '차나 기사를 구하지 못해 예약을 취소하고 전액 환불했어요', money: refund('PayPal에 보냈어요'), todo: ['PayPal 거래 내역에서 환불이 끝났는지 봐 주세요.'] },
   dispatchCanceledNoRefund: { icon: '🚐', what: '차나 기사를 구하지 못해 예약을 취소했어요. 환불은 아직 안 나갔어요', money: refund('안 나갔어요. PayPal 결제 번호가 없어요'),
-    todo: ['손님이 돈을 낸 곳에서 직접 전액 환불해 주세요.'] },
+    todo: ['손님이 돈을 낸 곳에서 직접 전액 환불해 주세요.', `보낸 뒤 관리자 ${PAYMENTS} 화면의 이 예약에서 "직접 송금했어요"를 눌러 주세요. 손님께 메일이 가요.`] },
   // ── PayPal 이 보내 온 소식 ──
   refundDone: { icon: '💸', what: 'PayPal에서 환불이 끝나서 예약을 환불로 바꿨어요', money: refund('모두 돌려드렸어요'), todo: '하실 일 없어요. 환불까지 끝났어요.' },
   refundPartDone: { icon: '💸', what: 'PayPal에서 일부 환불이 나갔어요', money: refund('일부만 돌려드렸어요'),

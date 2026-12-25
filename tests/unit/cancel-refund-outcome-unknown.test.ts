@@ -152,6 +152,23 @@ describe('F2 — 미상 결과는 CONFIRMED 로 단정하지 않는다', () => {
   // F3c-lite (옵션 B, 2026-07-16): PENDING 은 종단 유지(CANCELED) + 관측 알럿.
   //   비종단 REFUND_PENDING 상태로 바꾸는 strict 버전은 eCheck 가 API 에서 영구 PENDING 으로 남으면
   //   정상 경로가 퇴행하는 리스크 → 샌드박스 실측 전엔 관측만. FAILED 뒤집힘은 F4 webhook 이 치유.
+  it('운영자가 먼저 보낸 환불의 결과를 모르면 손님 취소로 또 환불하지 않는다', async () => {
+    bookingState.manualRefundSent = '환불 50,000원';
+    const r = await cancel();
+    expect(r.statusCode).toBe(202);
+    expect(refundHolder.lastArgs).toBeUndefined();
+    expect(bookingState.status).toBe('CONFIRMED');
+    expect(JSON.stringify(alertSpy.mock.calls)).toContain('먼저 보낸 환불이 있어 멈췄어요');
+  });
+
+  it('끝났다는 소식이 먼저 왔으면 늦게 온 "처리 중" 답이 되돌리지 않는다', async () => {
+    refundHolder.r = { ok: true, pending: true, final: false, refund: { id: 'RF-1', status: 'PENDING', amount: { value: '100.00', currency_code: 'USD' } } };
+    refundHolder.onCall = () => { Object.assign(bookingState, { status: 'REFUNDED', lastRefundId: 'RF-1', lastRefundStatus: 'COMPLETED' }); };
+    const r = await cancel();
+    expect(r.json.data.refundPending).toBe(false);
+    expect(bookingState).toMatchObject({ status: 'CANCELED', refundStatus: 'COMPLETED', 'refundRequest.finalSeen': true });
+  });
+
   it('성공이지만 PENDING(eCheck) → CANCELED 유지 + 끝날 때까지 열어 둠', async () => {
     refundHolder.r = { ok: true, final: false, pending: true, refund: { id: 'RF-1', status: 'PENDING' } };
     const r = await cancel();

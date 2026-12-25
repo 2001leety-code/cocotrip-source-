@@ -30,6 +30,7 @@ const lessBack = (data) => data.status === 'PARTIALLY_REFUNDED'
 export function refundWaiting(data) {
   if (!['CANCELED', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(data.status)) return false;
   if (seenDone(data) || (data.refundRequest || {}).finalSeen === true) return false;
+  if (data.refundSource === 'manual-pending') return true; // 운영자가 직접 송금할 환불 — 보냈다고 적기 전
   if (data.lastRefundStatus === 'PENDING') return true; // PayPal 이 마지막으로 알려 온 환불이 아직 처리 중이다
   if (isOdd(data)) return !lessBack(data);
   if (data.refundOpen === true && data.refundRequest) return true;

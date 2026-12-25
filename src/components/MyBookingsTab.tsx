@@ -327,7 +327,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
                   {b.canRefund && <span className="text-emerald-400/70 ml-1">{i18n.mbRefundBadge(b.refundPercent)}</span>}
                 </p>
               )}
-              {['CANCELED', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(b.status) && b.refundedAmount > 0 && (
+              {['CANCELED', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(b.status) && (b.refundPending || b.refundedAmount > 0) && (
                 <p className="text-white/55 text-[11px] mt-1.5">
                   {b.refundPending ? translations[language].bookingManage.bmRefundProcessing : `${i18n.mbRefundedAmount} ₩${b.refundedAmount.toLocaleString('ko-KR')}`}
                 </p>
@@ -767,7 +767,7 @@ function BookingDetailModal({
           {booking.airport?.terminal && <DetailRow label={fallback.terminal} value={booking.airport.terminal} />}
           {booking.airport?.flightNumber && <DetailRow label={fallback.flight} value={booking.airport.flightNumber} />}
           {booking.airport && Boolean(lug.small || lug.medium || lug.large) && <DetailRow label={fallback.luggage} value={luggageStr} />}
-          {['CANCELED', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(booking.status) && booking.refundedAmount > 0 && (
+          {['CANCELED', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(booking.status) && (booking.refundPending || booking.refundedAmount > 0) && (
             <DetailRow label={booking.refundPending ? translations[language].bookingManage.bmRefund : i18n.mbRefundedAmount} value={booking.refundPending ? translations[language].bookingManage.bmRefundProcessing : `₩${booking.refundedAmount.toLocaleString('ko-KR')}`} />
           )}
 
