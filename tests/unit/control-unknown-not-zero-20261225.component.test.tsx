@@ -1,0 +1,232 @@
+// @vitest-environment jsdom
+/**
+ * 관리 화면이 '못 읽음' 과 '읽는 중' 을 0·없음 으로 보이지 않는다 (2026-12-25).
+ * 정산에서는 돈이 걸려 있다: 비용을 못 읽었는데 0 으로 계산하면 순이익이 부풀고 회계 엑셀까지 그대로 나간다.
+ * 상품·코스 고치기에서는 빈 양식이 자동 저장으로 원래 내용을 덮는다.
+ */
+import React from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+void React;
+
+type Doc = { id: string; data: () => Record<string, unknown> };
+type Sub = { next: (snap: unknown) => void; fail: (error: Error) => void };
+const h = vi.hoisted(() => ({
+  user: { uid: 'admin', email: '2001leety@gmail.com', getIdToken: async () => 'synthetic-token' } as unknown,
+  subs: [] as unknown[],
+  costs: vi.fn(),
+  exportXlsx: vi.fn(),
+  productDraft: vi.fn(), productPublished: vi.fn(), productSave: vi.fn(),
+  zoneDraft: vi.fn(), zonePublished: vi.fn(), zoneSave: vi.fn(),
+  currentUser: null as unknown,
+  authFetch: vi.fn(),
+}));
+const sub = (i = -1) => h.subs.at(i) as Sub;
+
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: h.user, loading: false }) }));
+vi.mock('@/lib/firebase', () => ({ auth: {}, db: {}, storage: {} }));
+vi.mock('@/lib/authFetch', () => ({ authFetch: h.authFetch }));
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() }, Toaster: () => null }));
+vi.mock('../../src/components/admin/accountingExport', () => ({ exportAccountingXlsx: h.exportXlsx }));
+vi.mock('@/lib/tours-firestore', () => ({ fetchDraft: h.productDraft, fetchTourById: h.productPublished, saveDraft: h.productSave, publishDraft: vi.fn() }));
+vi.mock('@/lib/zone-courses-firestore', () => ({ fetchDraft: h.zoneDraft, fetchZoneCourseById: h.zonePublished, saveDraft: h.zoneSave, publishDraft: vi.fn() }));
+vi.mock('firebase/firestore', () => ({
+  collection: () => ({}), query: () => ({}), where: () => ({}), orderBy: () => ({}), doc: () => ({}), setDoc: vi.fn(), serverTimestamp: vi.fn(),
+  getDocs: h.costs,
+  onSnapshot: (_q: unknown, _o: unknown, next: Sub['next'], fail: Sub['fail']) => { h.subs.push({ next, fail }); return () => {}; },
+}));
+
+const snap = (docs: Doc[], fromCache = false) => ({ docs, empty: docs.length === 0, metadata: { fromCache }, forEach: (fn: (d: Doc) => void) => docs.forEach(fn) });
+const month = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+const booking = (id: string): Doc => ({ id, data: () => ({ productType: 'charter_dmz', tourDate: `${month()}-10`, amountUSD: 100, amountKRW: 145000, status: 'CONFIRMED', bookerName: 'Guest' }) });
+const cost = (id: string, driverFee: number): Doc => ({ id, data: () => ({ driverFee }) });
+const reply = (body: unknown, ok = true) => ({ ok, status: ok ? 200 : 500, json: async () => body });
+
+beforeEach(() => {
+  h.subs.length = 0;
+  vi.clearAllMocks();
+  vi.stubGlobal('fetch', vi.fn(async () => reply({ krwPerUsd: 1450 })));
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
+
+describe('monthly settlement', () => {
+  const open = async () => {
+    const { default: ProfitSettlement } = await import('../../src/components/admin/ProfitSettlement');
+    return render(<ProfitSettlement />);
+  };
+  const card = (label: string) => screen.getByText(label, { selector: 'p' }).parentElement!;
+
+  it('says it is checking until the server answers, never 0 won', async () => {
+    await open();
+    for (const label of ['총 매출', '총 비용', '순이익', '평균 마진율']) expect(card(label)).toHaveTextContent('확인 중');
+    expect(screen.queryByText(/예약 없음/)).toBeNull();
+    await act(async () => sub().next(snap([], true))); // 연결이 끊긴 폰이 주는 빈 답
+    expect(card('총 매출')).toHaveTextContent('확인 중');
+    await act(async () => sub().next(snap([])));
+    expect(card('총 매출')).toHaveTextContent('0원');
+    expect(screen.getByText(new RegExp(`${month()} 예약 없음`))).toBeInTheDocument();
+  });
+
+  it('a failed booking read is not an empty month, and can be read again', async () => {
+    await open();
+    await act(async () => sub().fail(new Error('Missing or insufficient permissions.')));
+    expect(card('순이익')).toHaveTextContent('확인 실패');
+    expect(screen.queryByText(/예약 없음/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '다시 읽기' }));
+    expect(h.subs).toHaveLength(2);
+    h.costs.mockResolvedValue(snap([cost('B1', 45000)]));
+    await act(async () => sub().next(snap([booking('B1')])));
+    expect(card('순이익')).toHaveTextContent('100,000원');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('unknown costs are never counted as zero: no profit, no Excel, no editing over them', async () => {
+    h.costs.mockRejectedValue(new Error('unavailable'));
+    await open();
+    await act(async () => sub().next(snap([booking('B1')])));
+    expect(card('총 매출')).toHaveTextContent('145,000원'); // 매출은 확인됐다
+    expect(card('총 비용')).toHaveTextContent('확인 실패');
+    expect(card('순이익')).toHaveTextContent('확인 실패');
+    expect(screen.getByRole('table')).not.toHaveTextContent('+145,000');
+    expect(screen.getByRole('button', { name: '회계 엑셀' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '비용 고치기' })).toBeDisabled();
+
+    h.costs.mockResolvedValue(snap([cost('B1', 45000)]));
+    fireEvent.click(screen.getByRole('button', { name: '다시 읽기' }));
+    await act(async () => sub().next(snap([booking('B1')])));
+    expect(card('순이익')).toHaveTextContent('100,000원');
+    expect(screen.getByRole('button', { name: '회계 엑셀' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '비용 고치기' })).toBeEnabled();
+  });
+
+  it('a booking that arrives later waits for its own costs', async () => {
+    h.costs.mockResolvedValueOnce(snap([cost('B1', 45000)]));
+    await open();
+    await act(async () => sub().next(snap([booking('B1')])));
+    expect(card('순이익')).toHaveTextContent('100,000원');
+    h.costs.mockReturnValueOnce(new Promise(() => {}));
+    await act(async () => sub().next(snap([booking('B1'), booking('B2')])));
+    expect(card('순이익')).toHaveTextContent('확인 중');
+    expect(screen.getByRole('button', { name: '회계 엑셀' })).toBeDisabled();
+  });
+
+  it('the bookings of the month before do not stay under the name of the new month', async () => {
+    h.costs.mockResolvedValue(snap([]));
+    await open();
+    await act(async () => sub().next(snap([booking('B1')])));
+    expect(screen.getByRole('table')).toHaveTextContent('Guest');
+    fireEvent.click(screen.getByRole('button', { name: '다음 달' }));
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(card('총 매출')).toHaveTextContent('확인 중');
+  });
+});
+
+describe('morning briefing', () => {
+  const aggregate = {
+    revenue: { usd: 0, count: 0 }, trends: { week: { usd: 0, count: 0 }, month: { usd: 0, count: 0 } }, byProduct: {},
+    aiPlanner: { paidCount: 0, feeUsd: 0 }, newUsers: 3, errors: { total: 0, bySeverity: {}, top: [] },
+    customer: { newTickets: 0, reviewsSent: 0 }, meta: { excludedBypass: 0, excludedCanceled: 0 },
+    marketing: { skipped: true }, exchangeRate: 1450, generatedAt: '2026-12-25T00:00:00Z',
+  };
+  const open = async (body: unknown) => {
+    vi.stubGlobal('fetch', vi.fn(async () => reply(body)));
+    const { default: AdminBriefing } = await import('../../src/pages/AdminBriefing');
+    render(<MemoryRouter><AdminBriefing /></MemoryRouter>);
+    await screen.findByText('매출');
+  };
+
+  it('names what could not be read instead of showing 0', async () => {
+    await open({ ...aggregate, unread: ['bookings', 'errors', 'tickets'] });
+    expect(screen.getByRole('alert')).toHaveTextContent('0 이라는 뜻이 아닙니다');
+    expect(screen.queryByText('$0.00')).toBeNull();
+    expect(screen.queryByText('어제 예약 없음')).toBeNull();
+    expect(screen.getByText('어제 오류를 확인하지 못했습니다')).toBeInTheDocument();
+    expect(screen.getByText('3명')).toBeInTheDocument(); // 읽은 것은 그대로
+  });
+
+  it('when everything was read, zero is zero (also with a server that does not send the list yet)', async () => {
+    await open(aggregate);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getAllByText('$0.00')).toHaveLength(3);
+    expect(screen.getByText('어제 예약 없음')).toBeInTheDocument();
+  });
+
+  it('the server says which reads failed', async () => {
+    vi.resetModules();
+    const good = { get: async () => ({ docs: [] }) };
+    const chain = (name: string) => { const c: Record<string, unknown> = { where: () => c, get: async () => { if (name === 'bookings' || name === 'cs_tickets') throw new Error('down'); return good.get(); } }; return c; };
+    vi.doMock('../../api/_shared/admin-auth.js', () => ({ verifyAdminToken: async () => ({ ok: true }) }));
+    vi.doMock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => ({ collection: chain }) }));
+    vi.doMock('../../api/_exchange-rate.js', () => ({ getUsdToKrwRaw: async () => 1450 }));
+    vi.doMock('../../api/_shared/morningBriefingMarketing.js', () => ({ fetchMarketingMetrics: async () => ({ skipped: true }) }));
+    const { default: handler } = await import('../../api/admin-briefing.js') as { default: (req: unknown, res: unknown) => Promise<void> };
+    let text = '';
+    await handler({ method: 'GET', headers: {} }, { writeHead: () => {}, end: (b: string) => { text = b; } });
+    expect(JSON.parse(text).unread).toEqual(['bookings', 'tickets']);
+  });
+});
+
+describe('product and course editors', () => {
+  const cases = [
+    ['product', '/admin/products/edit/x', '/admin/products/edit/:tourId', h.productDraft, h.productPublished, h.productSave, () => import('../../src/pages/AdminProductEditor'), { slug: 'x', title: { ko: '원래 상품' } }],
+    ['course', '/admin/zone-courses/edit/x', '/admin/zone-courses/edit/:blockId', h.zoneDraft, h.zonePublished, h.zoneSave, () => import('../../src/pages/AdminZoneCourseEditor'), { id: 'x', title: { ko: '원래 코스' }, stops: [] }],
+  ] as const;
+
+  it.each(cases)('%s: a failed read opens no empty form that autosave could write over the original', async (_n, url, path, draft, published, save, load, doc) => {
+    draft.mockRejectedValueOnce(new Error('unavailable'));
+    published.mockResolvedValue(null);
+    const { default: Editor } = await load();
+    const view = render(<MemoryRouter initialEntries={[url]}><Routes><Route path={path} element={<Editor />} /></Routes></MemoryRouter>);
+    expect(await screen.findByRole('alert')).toHaveTextContent('불러오지 못했습니다');
+    expect(view.container.querySelector('input, select, textarea')).toBeNull();
+    expect(screen.queryByRole('button', { name: /저장|공개/ })).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+
+    draft.mockResolvedValueOnce(doc);
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: '다시 읽기' }));
+    await waitFor(() => expect(view.container.querySelector('input, select, textarea')).not.toBeNull());
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each(cases)('%s: an address that does not exist is not a new draft', async (_n, url, path, draft, published, _s, load) => {
+    draft.mockResolvedValueOnce(null);
+    published.mockResolvedValue(null);
+    const { default: Editor } = await load();
+    const view = render(<MemoryRouter initialEntries={[url]}><Routes><Route path={path} element={<Editor />} /></Routes></MemoryRouter>);
+    expect(await screen.findByRole('alert')).toHaveTextContent('찾지 못했습니다');
+    expect(view.container.querySelector('input, select, textarea')).toBeNull();
+  });
+});
+
+describe('payments', () => {
+  it('an administrator who is confirmed a moment later sees "loading", not an empty list', async () => {
+    const admin = h.user;
+    h.user = null;
+    const { default: AdminPayments } = await import('../../src/pages/AdminPayments');
+    const view = render(<MemoryRouter><AdminPayments /></MemoryRouter>);
+    h.user = admin;
+    view.rerender(<MemoryRouter><AdminPayments /></MemoryRouter>);
+    expect(screen.getByText('불러오는 중')).toBeInTheDocument();
+    expect(view.container).not.toHaveTextContent(/총 0건|예약이 없습니다|손님 예약 0/);
+    await act(async () => sub().next(snap([])));
+    expect(screen.getByText('총 0건')).toBeInTheDocument();
+  });
+});
+
+describe('sign-in state of a screen opened after the sign-in is known', () => {
+  it('starts signed in instead of flashing "signed out"', async () => {
+    vi.resetModules();
+    const user = { uid: 'u1', email: 'a@example.test' };
+    vi.doMock('@/lib/firebase-auth', () => ({ auth: { currentUser: user } }));
+    vi.doMock('firebase/auth', () => ({ onAuthStateChanged: () => () => {} }));
+    vi.doUnmock('@/hooks/useAuth');
+    const { useAuth } = await vi.importActual<typeof import('../../src/hooks/useAuth')>('../../src/hooks/useAuth');
+    const seen: unknown[] = [];
+    const Probe = () => { const s = useAuth(); seen.push([s.user, s.loading]); return null; };
+    render(<Probe />);
+    expect(seen[0]).toEqual([user, false]);
+  });
+});

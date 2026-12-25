@@ -1,11 +1,14 @@
 import { useState, useEffect, useMemo } from 'react';
 import { TrendingUp, TrendingDown, DollarSign, Receipt, Edit3, Check, Loader2, ChevronLeft, ChevronRight, FileSpreadsheet } from 'lucide-react';
-import { collection, query, where, onSnapshot, doc, setDoc, getDocs, serverTimestamp } from 'firebase/firestore';
+import { collection, query, where, doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
 // 손익 산수(매출/비용/순이익/마진/환율)는 순수 함수로 추출 — byte-identical (test/admin-financial-coverage).
 import { type CostRow, EMPTY_COST, enrichBooking, summarizeSettlement, DEFAULT_KRW_PER_USD } from '@/lib/profitSettlement';
 import { adminErrorText } from '@/lib/adminErrorText';
+import { LoadFailed } from '@/components/admin/LoadFailed';
+import { StaleNote } from '@/components/admin/StaleNote';
+import { joinLive, readConfirmed, watchFresh, type LiveState } from '@/lib/watchFresh';
 
 interface BookingRow {
   bookingId: string;
@@ -40,7 +43,12 @@ export default function ProfitSettlement() {
   const [editDraft, setEditDraft] = useState<CostRow>(EMPTY_COST);
   const [saving, setSaving] = useState(false);
   const [bookings, setBookings] = useState<BookingRow[]>([]);
+  const [bookingState, setBookingState] = useState<LiveState>('checking');
   const [costs, setCosts] = useState<Map<string, CostRow>>(new Map());
+  // 비용을 서버에서 확인한 예약 번호. 비용을 못 읽은 예약을 '비용 0' 으로 계산하면 순이익이 부풀고, 그대로 회계 엑셀에 들어간다.
+  const [costIds, setCostIds] = useState<ReadonlySet<string>>(new Set());
+  const [costsFailed, setCostsFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [loadedMonth, setLoadedMonth] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [month, setMonth] = useState(() => formatYM(new Date()));
@@ -48,6 +56,9 @@ export default function ProfitSettlement() {
   if (requestedMonth !== month) {
     setRequestedMonth(month);
     setLoadedMonth(null);
+    setBookings([]); // 지난번에 보던 달의 예약이 새 달 이름 아래에 남지 않게 한다
+    setBookingState('checking');
+    setEditingId(null);
   }
   const loading = loadedMonth !== month;
 
@@ -84,7 +95,7 @@ export default function ProfitSettlement() {
       where('tourDate', '>=', monthStart),
       where('tourDate', '<', monthEnd),
     );
-    const unsub = onSnapshot(
+    const unsub = watchFresh(
       q,
       (snap) => {
         const list: BookingRow[] = [];
@@ -107,8 +118,10 @@ export default function ProfitSettlement() {
         });
         list.sort((a, b) => (a.date < b.date ? 1 : -1));
         setBookings(list);
+        setError(null);
         setLoadedMonth(month);
       },
+      setBookingState,
       (err) => {
         console.error('[ProfitSettlement] bookings listen error:', err);
         setError(adminErrorText(err));
@@ -116,7 +129,7 @@ export default function ProfitSettlement() {
       },
     );
     return () => unsub();
-  }, [month]);
+  }, [month, reloadKey]);
 
   // booking_costs 1회 fetch (편집 시 별도 쓰기로 갱신)
   useEffect(() => {
@@ -127,11 +140,13 @@ export default function ProfitSettlement() {
     const chunks: string[][] = [];
     for (let i = 0; i < ids.length; i += 30) chunks.push(ids.slice(i, i + 30));
 
+    let cancelled = false;
     Promise.all(
       chunks.map((chunk) =>
-        getDocs(query(collection(db, 'booking_costs'), where('__name__', 'in', chunk)))
+        readConfirmed(query(collection(db, 'booking_costs'), where('__name__', 'in', chunk)))
       ),
     ).then((snaps) => {
+      if (cancelled) return;
       const next = new Map<string, CostRow>();
       snaps.forEach((snap) => {
         snap.forEach((d) => {
@@ -148,10 +163,19 @@ export default function ProfitSettlement() {
         });
       });
       setCosts(next);
+      setCostIds(new Set(ids));
+      setCostsFailed(false);
     }).catch((err) => {
       console.error('[ProfitSettlement] costs load error:', err);
+      if (!cancelled) setCostsFailed(true);
     });
-  }, [bookings]);
+    return () => { cancelled = true; };
+  }, [bookings, reloadKey]);
+
+  const costState: LiveState = bookings.every((b) => costIds.has(b.bookingId)) ? 'live' : costsFailed ? 'failed' : 'checking';
+  const allState = joinLive(bookingState, costState);
+  const shown = (state: LiveState, value: string) => (state === 'live' ? value : state === 'failed' ? '확인 실패' : '확인 중');
+  const retry = () => { setError(null); setCostsFailed(false); if (bookingState === 'failed') { setBookingState('checking'); setLoadedMonth(null); } setReloadKey((key) => key + 1); };
 
   const enriched = useMemo(() => {
     return bookings.map((b) => {
@@ -189,30 +213,32 @@ export default function ProfitSettlement() {
   }
 
   const kpis = [
-    { label: '총 매출', value: `${totalRev.toLocaleString()}원`, icon: DollarSign, color: 'text-blue-400', bg: 'bg-blue-400/10' },
-    { label: '총 비용', value: `${totalCost.toLocaleString()}원`, icon: Receipt, color: 'text-orange-400', bg: 'bg-orange-400/10' },
-    { label: '순이익', value: `${totalProfit.toLocaleString()}원`, icon: totalProfit >= 0 ? TrendingUp : TrendingDown, color: totalProfit >= 0 ? 'text-emerald-400' : 'text-red-400', bg: totalProfit >= 0 ? 'bg-emerald-400/10' : 'bg-red-400/10' },
-    { label: '평균 마진율', value: `${avgMargin}%`, icon: TrendingUp, color: 'text-purple-400', bg: 'bg-purple-400/10' },
+    { label: '총 매출', value: shown(bookingState, `${totalRev.toLocaleString()}원`), icon: DollarSign, color: 'text-blue-400', bg: 'bg-blue-400/10' },
+    { label: '총 비용', value: shown(allState, `${totalCost.toLocaleString()}원`), icon: Receipt, color: 'text-orange-400', bg: 'bg-orange-400/10' },
+    { label: '순이익', value: shown(allState, `${totalProfit.toLocaleString()}원`), icon: totalProfit >= 0 ? TrendingUp : TrendingDown, color: totalProfit >= 0 ? 'text-emerald-400' : 'text-red-400', bg: totalProfit >= 0 ? 'bg-emerald-400/10' : 'bg-red-400/10' },
+    { label: '평균 마진율', value: shown(allState, `${avgMargin}%`), icon: TrendingUp, color: 'text-purple-400', bg: 'bg-purple-400/10' },
   ];
 
   return (
     <div className="space-y-4">
       {error && (
-        <div className="bg-red-500/10 border border-red-500/30 text-red-300 text-sm px-3 py-2 rounded-lg">
-          {error}
-        </div>
+        <LoadFailed title="예약을 읽지 못했습니다." detail={`이 달에 예약이 없다는 뜻이 아닙니다. ${error}`} onRetry={retry} />
       )}
+      {!error && costState === 'failed' && (
+        <LoadFailed title="비용을 읽지 못했습니다." detail="비용과 순이익, 회계 엑셀은 비용을 확인할 때까지 잠가 둡니다." onRetry={retry} />
+      )}
+      <StaleNote state={error || costState === 'failed' ? 'failed' : bookingState} hasOld={!loading} />
 
       <div className="flex flex-wrap items-center gap-3">
         {/* Month nav */}
-        <div className="flex items-center gap-2 bg-[#181b22] border border-white/[0.08] rounded-xl p-2">
-          <button onClick={() => setMonth(shiftMonth(month, -1))} className="p-1 hover:bg-gray-800 rounded">
+        <div className="flex items-center gap-2 bg-[#181b22] border border-white/[0.08] rounded-xl p-1">
+          <button onClick={() => setMonth(shiftMonth(month, -1))} aria-label="지난달" className="flex h-11 w-11 items-center justify-center hover:bg-gray-800 rounded">
             <ChevronLeft className="w-4 h-4 text-gray-400" />
           </button>
           <span className="text-sm font-semibold min-w-[80px] text-center">
             {month} {loading && <Loader2 className="w-3 h-3 inline animate-spin ml-1" />}
           </span>
-          <button onClick={() => setMonth(shiftMonth(month, 1))} className="p-1 hover:bg-gray-800 rounded">
+          <button onClick={() => setMonth(shiftMonth(month, 1))} aria-label="다음 달" className="flex h-11 w-11 items-center justify-center hover:bg-gray-800 rounded">
             <ChevronRight className="w-4 h-4 text-gray-400" />
           </button>
         </div>
@@ -238,7 +264,7 @@ export default function ProfitSettlement() {
         {/* 회계자료 엑셀 내보내기 (법인 세무사 제출용) — 거래일 환율 기준, 세무 판단은 잠정+세무사확인 */}
         <button
           onClick={async () => {
-            if (bookings.length === 0 || exporting) return;
+            if (bookings.length === 0 || exporting || allState !== 'live') return;
             setExporting(true);
             try {
               const { exportAccountingXlsx } = await import('./accountingExport');
@@ -264,7 +290,7 @@ export default function ProfitSettlement() {
               setExporting(false);
             }
           }}
-          disabled={exporting || bookings.length === 0}
+          disabled={exporting || bookings.length === 0 || allState !== 'live'}
           title="법인 세무사 제출용 회계자료 (매출장/비용장/월별손익/환율) — 거래일 환율 기준"
           className="flex items-center gap-2 bg-emerald-600/90 hover:bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-xl px-3 min-h-[44px] transition-colors"
         >
@@ -287,7 +313,9 @@ export default function ProfitSettlement() {
       </div>
 
       {/* Settlement Table */}
-      {bookings.length === 0 && !loading ? (
+      {bookings.length === 0 && bookingState !== 'live' ? (
+        bookingState === 'checking' && <p className="py-8 text-center text-sm text-slate-400">예약을 확인하는 중입니다.</p>
+      ) : bookings.length === 0 ? (
         <div className="bg-[#181b22] border border-white/[0.08] rounded-2xl p-12 text-center text-slate-400 text-sm">
           {month} 예약 없음.
         </div>
@@ -332,12 +360,12 @@ export default function ProfitSettlement() {
                     <td data-label="추가 요금" className="p-3 text-right text-orange-300">
                       {isEditing ? (
                         <input type="number" value={draft!.overtimeKRW} onChange={(e) => setEditDraft({ ...editDraft, overtimeKRW: Number(e.target.value) })} className="w-20 bg-[#111318] border border-white/15 rounded px-1 py-0.5 text-xs text-right" />
-                      ) : (row.overtimeKRW > 0 ? `+${row.overtimeKRW.toLocaleString()}` : '-')}
+                      ) : shown(costState, row.overtimeKRW > 0 ? `+${row.overtimeKRW.toLocaleString()}` : '-')}
                     </td>
                     <td data-label="기사비" className="p-3 text-right text-red-300">
                       {isEditing ? (
                         <input type="number" value={draft!.driverFee} onChange={(e) => setEditDraft({ ...editDraft, driverFee: Number(e.target.value) })} className="w-20 bg-[#111318] border border-white/15 rounded px-1 py-0.5 text-xs text-right" />
-                      ) : `-${row.driverFee.toLocaleString()}`}
+                      ) : shown(costState, `-${row.driverFee.toLocaleString()}`)}
                     </td>
                     <td data-label="유류·톨·주차" className="p-3 text-right text-red-300/70 text-xs">
                       {isEditing ? (
@@ -346,7 +374,7 @@ export default function ProfitSettlement() {
                           <label className="max-md:flex max-md:items-center max-md:justify-end max-md:gap-2"><span className="text-xs text-slate-300 md:hidden">톨</span><input type="number" placeholder="톨" value={draft!.tollCost} onChange={(e) => setEditDraft({ ...editDraft, tollCost: Number(e.target.value) })} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" /></label>
                           <label className="max-md:flex max-md:items-center max-md:justify-end max-md:gap-2"><span className="text-xs text-slate-300 md:hidden">주차</span><input type="number" placeholder="주차" value={draft!.parkingCost} onChange={(e) => setEditDraft({ ...editDraft, parkingCost: Number(e.target.value) })} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" /></label>
                         </div>
-                      ) : `-${(row.fuelCost + row.tollCost + row.parkingCost).toLocaleString()}`}
+                      ) : shown(costState, `-${(row.fuelCost + row.tollCost + row.parkingCost).toLocaleString()}`)}
                     </td>
                     <td data-label="식비·기타" className="p-3 text-right text-red-300/50">
                       {isEditing ? (
@@ -354,13 +382,13 @@ export default function ProfitSettlement() {
                           <label className="max-md:flex max-md:items-center max-md:justify-end max-md:gap-2"><span className="text-xs text-slate-300 md:hidden">식비</span><input type="number" placeholder="식비" value={draft!.mealCost} onChange={(e) => setEditDraft({ ...editDraft, mealCost: Number(e.target.value) })} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" /></label>
                           <label className="max-md:flex max-md:items-center max-md:justify-end max-md:gap-2"><span className="text-xs text-slate-300 md:hidden">기타</span><input type="number" placeholder="기타" value={draft!.otherCost} onChange={(e) => setEditDraft({ ...editDraft, otherCost: Number(e.target.value) })} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" /></label>
                         </div>
-                      ) : ((row.mealCost + row.otherCost) > 0 ? `-${(row.mealCost + row.otherCost).toLocaleString()}` : '-')}
+                      ) : shown(costState, (row.mealCost + row.otherCost) > 0 ? `-${(row.mealCost + row.otherCost).toLocaleString()}` : '-')}
                     </td>
                     <td data-label="순이익" className={`p-3 text-right font-bold ${row.netProfit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                      {row.netProfit >= 0 ? '+' : ''}{row.netProfit.toLocaleString()}
+                      {shown(costState, `${row.netProfit >= 0 ? '+' : ''}${row.netProfit.toLocaleString()}`)}
                     </td>
                     <td data-label="마진" className={`p-3 text-right font-medium text-xs ${row.margin >= 40 ? 'text-emerald-400' : row.margin >= 20 ? 'text-yellow-400' : 'text-red-400'}`}>
-                      {row.margin}%
+                      {shown(costState, `${row.margin}%`)}
                     </td>
                     <td className="p-3 max-md:block max-md:px-0 max-md:pb-0 max-md:pt-2">
                       {isEditing ? (
@@ -376,8 +404,9 @@ export default function ProfitSettlement() {
                       ) : (
                         <button
                           onClick={() => startEdit(row.bookingId)}
+                          disabled={costState !== 'live'}
                           aria-label="비용 고치기"
-                          className="p-1.5 hover:bg-gray-800 rounded transition-colors text-slate-400 hover:text-white max-md:flex max-md:min-h-[44px] max-md:w-full max-md:items-center max-md:justify-center max-md:gap-2 max-md:border max-md:border-white/15"
+                          className="p-1.5 hover:bg-gray-800 rounded transition-colors text-slate-400 hover:text-white disabled:opacity-40 max-md:flex max-md:min-h-[44px] max-md:w-full max-md:items-center max-md:justify-center max-md:gap-2 max-md:border max-md:border-white/15"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                           <span className="text-sm font-bold md:hidden">비용 고치기</span>
@@ -392,14 +421,14 @@ export default function ProfitSettlement() {
               <tr className="bg-[#181b22] border-t border-white/15">
                 <td colSpan={3} className="p-3 text-xs text-gray-400 font-bold">합계</td>
                 <td data-label="매출(원)" className="p-3 text-right text-blue-400 font-bold">{enriched.reduce((s, r) => s + r.revenueKRW, 0).toLocaleString()}</td>
-                <td data-label="추가 요금" className="p-3 text-right text-orange-300 font-bold">+{enriched.reduce((s, r) => s + r.overtimeKRW, 0).toLocaleString()}</td>
-                <td data-label="기사비" className="p-3 text-right text-red-300 font-bold">-{enriched.reduce((s, r) => s + r.driverFee, 0).toLocaleString()}</td>
-                <td data-label="유류·톨·주차" className="p-3 text-right text-red-300/70 font-bold">-{enriched.reduce((s, r) => s + r.fuelCost + r.tollCost + r.parkingCost, 0).toLocaleString()}</td>
-                <td data-label="식비·기타" className="p-3 text-right text-red-300/50 font-bold">-{enriched.reduce((s, r) => s + r.mealCost + r.otherCost, 0).toLocaleString()}</td>
+                <td data-label="추가 요금" className="p-3 text-right text-orange-300 font-bold">{shown(costState, `+${enriched.reduce((s, r) => s + r.overtimeKRW, 0).toLocaleString()}`)}</td>
+                <td data-label="기사비" className="p-3 text-right text-red-300 font-bold">{shown(costState, `-${enriched.reduce((s, r) => s + r.driverFee, 0).toLocaleString()}`)}</td>
+                <td data-label="유류·톨·주차" className="p-3 text-right text-red-300/70 font-bold">{shown(costState, `-${enriched.reduce((s, r) => s + r.fuelCost + r.tollCost + r.parkingCost, 0).toLocaleString()}`)}</td>
+                <td data-label="식비·기타" className="p-3 text-right text-red-300/50 font-bold">{shown(costState, `-${enriched.reduce((s, r) => s + r.mealCost + r.otherCost, 0).toLocaleString()}`)}</td>
                 <td data-label="순이익" className={`p-3 text-right font-bold text-lg ${totalProfit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                  {totalProfit >= 0 ? '+' : ''}{totalProfit.toLocaleString()}
+                  {shown(costState, `${totalProfit >= 0 ? '+' : ''}${totalProfit.toLocaleString()}`)}
                 </td>
-                <td data-label="마진" className="p-3 text-right text-purple-400 font-bold">{avgMargin}%</td>
+                <td data-label="마진" className="p-3 text-right text-purple-400 font-bold">{shown(costState, `${avgMargin}%`)}</td>
                 <td className="p-3 max-md:hidden"></td>
               </tr>
             </tfoot>

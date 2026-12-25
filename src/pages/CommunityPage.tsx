@@ -1458,13 +1458,16 @@ export function CommunityModerationPage() {
     }
   };
 
+  // 못 읽었거나 아직 읽는 중이면 0 이라고 말하지 않는다.
+  const known = !loading && !error;
+
   return (
     <div className="community-moderation-app">
       <AdminPageHeader title={copy.title} detail={copy.subtitle} onRefresh={() => void load()} refreshing={loading} />
       <main>
         <section className="community-moderation-stats">
-          <article><span><MessageCircle size={19} /></span><div><strong>{stats.pendingReview}</strong><small>{copy.pending}</small></div></article>
-          <article><span className="is-urgent"><Flag size={19} /></span><div><strong>{stats.openReports}</strong><small>{copy.openReports}</small></div></article>
+          <article><span><MessageCircle size={19} /></span><div><strong>{known ? stats.pendingReview : '–'}</strong><small>{copy.pending}</small></div></article>
+          <article><span className="is-urgent"><Flag size={19} /></span><div><strong>{known ? stats.openReports : '–'}</strong><small>{copy.openReports}</small></div></article>
         </section>
 
         {loading ? (
