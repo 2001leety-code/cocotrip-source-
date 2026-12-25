@@ -45,19 +45,26 @@ const CONTACT = new RegExp([
  * Do not add an exception here. Every one we tried let somebody's account name through.
  */
 const CONTACT_SIGN = new RegExp([
-  // Messengers and networks, also inside another word.
-  'whats ?app|kakao|we ?chat|weixin|telegram|insta|face ?book|messenger|skype|viber|zalo|snap ?chat|twitter|discord|tik ?tok|google ?(?:chat|talk)|\\bline|\\b(?:ig|fb|qq|x\\.com|signal|threads|wa|tg|kkt)(?![a-z])',
-  '카카오|카톡|왓츠|와츠|위챗|라인|텔레그램|텔레|인스타|페이스북|페북|디스코드|시그널|カカオ|ライン|インスタ|ワッツ|テレグラム|フェイスブック|微信|威信|小红书|小紅書|抖音|脸书|臉書',
+  // Messengers and networks, also inside another word. A short one counts wherever a word begins with it: a name can be written against it.
+  "what'?s[ -]?app|kakao|ka(?:kao)?[ -]?(?:talk|tok)|k-?talk|we[ -]?chat|wei ?(?:xin|bo)|insta|face ?book|messenger|skype|viber|zalo|snap ?chat|twitter|discord|tik[ -]?tok|linked ?in|reddit|google ?(?:chat|talk)|naver|\\btele(?!v)",
+  '(?<![a-z])(?:line|id|ig|fb|qq|wx|vx|tg|kkt|signal|threads|dm(?!z)|(?:wa|x)(?![a-z])|(?:wa|x|my|user|login) ?id)',
+  '카카오|카톡|왓츠|와츠|위챗|라인|텔레|인스타|인별|페이스북|페북|디스코드|시그널|트위터|스레드|스카이프|바이버|밴드|カカオ|ライン|インスタ|ワッツ|テレグラム|フェイスブック|ツイッター|スカイプ|ディスコード|ウィーチャット',
+  '微信|威信|薇信|微博|小红书|小紅書|抖音|脸书|臉書|推特|v信|加 ?v|q号|q號|绿泡泡',
   // Accounts and ways to reach somebody.
-  '\\b(?:my ?)?ids?(?![a-z])|account|handle|user ?name|nick|profile|follow|friend|\\badd|\\bdms?\\b|\\bpms?\\b|\\bcall|\\btext|\\bmessag|\\bmsg|\\bping\\b|\\bring\\b|\\breach|contact|phone|mobile|\\bcell|\\btel\\b|number|\\bno\\.|mail|\\bsms\\b|find (?:me|us|him|her|them)|search (?:for )?(?:me|us|him|her|them)|look (?:me|us|him|her|them) up',
-  '연락|전화|번호|아이디|계정|닉네임|닉은|프로필|메일|문자|톡|친구|친추|팔로|핸드폰|휴대폰|폰 ?번|디엠|검색해',
-  '連絡|電話|番号|メール|アカウント|ユーザー|ニックネーム|プロフィール|フォロー|友達|友だち|アドレス|携帯|スマホ|メッセージ|検索',
-  '联系|联络|聯繫|聯絡|电话|手机|手機|号码|號碼|邮箱|郵箱|邮件|郵件|账号|帐号|帳號|账户|帳戶|用户|用戶|昵称|暱稱|加我|加一下|加个|好友|朋友|关注|關注|短信|简讯|簡訊|搜索|搜我|打给|打給|发给|發給|私信',
+  'account|handle|nick|profile|follow|friend|contact|phone|mobile|number|mail|\\badd|\\bpm (?:me|us)|\\bcall|\\btext|\\bmessag|\\bmsg|\\bping|\\bring|\\breach|\\bcell|\\btel(?!l)|\\bno\\.|\\bsms|\\bsns|\\buser|(?:find|search|look|write|reply|respond|talk|speak)(?:ing)?(?: (?:for|to|up|me|us|him|her|them))+\\b',
+  '연락|전화|번호|아이디|계정|닉네임|닉은|프로필|메일|문자|톡|친구|친추|팔로|핸드폰|휴대폰|폰 ?번|디엠|쪽지|검색해',
+  '連絡|電話|番号|メール|アカウント|ユーザー|ニックネーム|プロフィール|フォロー|友達|友だち|アドレス|携帯|スマホ|メッセージ|検索|アイディー|アイデー',
+  '联系|联络|聯繫|聯絡|电话|手机|手機|号码|號碼|邮箱|郵箱|邮件|郵件|账号|帐号|帳號|账户|帳戶|用户|用戶|昵称|暱稱|加我|加一下|加个|好友|朋友|关注|關注|短信|简讯|簡訊|搜索|搜我|打给|打給|发给|發給|私信|私聊',
   // The shape of an address, an account name or a long number.
-  '@|＠|https?:|\\bwww\\.|_|[a-z0-9]\\.[a-z]{2,}|[a-z][.-]?\\p{Nd}{2,}|\\+ ?\\(?\\p{Nd}|\\p{Nd}(?:[^\\p{L}\\p{Nd}]{0,4}\\p{Nd}){6,}',
+  '@|https?:|\\bwww\\.|_|[a-z0-9]\\.[a-z]{2,}|[a-z][.-]?\\p{Nd}{2,}|\\+ ?\\(?\\p{Nd}|\\p{Nd}(?:[^\\p{L}\\p{Nd}]{0,4}\\p{Nd}){6,}',
   '(?:(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple)\\b[ ,-]*){4,}|[공영일이삼사오육륙칠팔구](?:[ -]?[공영일이삼사오육륙칠팔구]){5,}|[零〇一二三四五六七八九幺](?:[ -]?[零〇一二三四五六七八九幺]){3,}',
 ].join('|'), 'iu');
-export const leavesContact = value => CONTACT_SIGN.test(String(value || '').normalize('NFKC'));
+/** In capitals wherever they stand: "IGID", "私のIDharuka", "LINEのIDは". */
+const CONTACT_CAPITALS = /ID|IG|FB|QQ|WX|TG|LINE|SNS|TEL|DM(?!Z)/;
+export const leavesContact = value => {
+  const text = String(value || '').normalize('NFKC');
+  return CONTACT_SIGN.test(text) || CONTACT_CAPITALS.test(text);
+};
 /** Nothing of such a message goes to an AI: not to the one that picks an answer, not to the one that translates. */
 export const keepFromAi = value => namesPersonalMatter(value) || leavesContact(value);
 /** The AI only picks a manual number: it needs none of them. */
