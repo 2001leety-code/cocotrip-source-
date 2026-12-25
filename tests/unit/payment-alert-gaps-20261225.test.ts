@@ -146,7 +146,18 @@ describe('뜻밖의 결제 오류 알림', () => {
     expect(texts()[1]).not.toMatch(/script/);
     // 이상한 번호는 처리기 하나로 묶인다 — 번호를 바꿔 가며 알림을 쏟아 내지 못한다.
     await alertPaymentError(err, { source: 'capturePaypalOrder', step: '결제 받기 (단건)', ref: 'a/b', next: '확인' });
+    await alertPaymentError(err, { source: 'capturePaypalOrder', step: '결제 받기 (단건)', ref: '__aaaaaaaa__', next: '확인' });
     expect(texts()).toHaveLength(2);
+  });
+
+  it('돈이 움직이기 전의 알림은 처리기 하나로 묶이고, 뒤이은 같은 주문의 돈 문제 알림을 가리지 않는다', async () => {
+    const send = (ref: string, beforeMoney: boolean) => alertPaymentError(new Error('x'), { source: 'capturePaypalOrder', step: 's', ref, beforeMoney, next: beforeMoney ? '전' : '뒤' });
+    await send('OFFLINE-SINGLE-1', true);
+    await send('OFFLINE-SINGLE-2', true);
+    expect(texts()).toHaveLength(1);
+    await send('OFFLINE-SINGLE-1', false);
+    await send('OFFLINE-SINGLE-2', false);
+    expect(texts()).toHaveLength(3);
   });
 
   it('Sentry 나 텔레그램이 실패해도 던지지 않는다', async () => {
@@ -280,43 +291,63 @@ describe('예약 취소·환불', () => {
     expect(mem.rows.get(`bookings/${ID}`)!.status).toBe('CANCELED');
   });
 
+  it('환불을 요청하기 전에 난 오류는 환불이 나갔다고 적지 않는다', async () => {
+    mem.failNextMatching((_p, v) => !!v && v.status === 'CANCELING');
+    expect((await run(cancel, req)).status).toBe(500);
+    expect(h.refund).not.toHaveBeenCalled();
+    expect(texts().join()).toContain('환불을 요청하기 전');
+  });
+
   it('환불 뒤 예약 기록이 실패하면 500 과 함께 운영자가 안다 — 환불은 되풀이되지 않는다', async () => {
     h.refund.mockResolvedValue({ ok: true, final: true, refund: { id: 'RF-1', status: 'COMPLETED' } });
     mem.failNextMatching((_p, v) => !!v && v.status === 'CANCELED');
     expect((await run(cancel, req)).status).toBe(500);
     expect(texts().join()).toContain(ID);
+    expect(texts().join()).toContain('환불이 나갔는데');
     expect((await run(cancel, req)).status).toBe(409); // 선점 상태(CANCELING)라 다시 환불하지 않는다
     expect(h.refund).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('Sentry 로 가는 요청 정보', () => {
-  it('결제 주문 쿠키·로그인 토큰·본문은 실리지 않고, 맡긴 약속은 실제로 보낸 뒤 끝난다', async () => {
+  // 오류 이벤트와 추적(5% 표본, 여기선 100%)을 둘 다 가짜 Sentry 로 받아 본다. 비밀 글자는 돌릴 때 만든다 — 소스 줄이 함께 실리므로.
+  it('쿠키·로그인 토큰·접속 IP·본문·서버 기록 줄·텔레그램 봇 열쇠가 실리지 않고, 맡긴 약속은 실제로 보낸 뒤 끝난다', async () => {
     const script = `
       import { createServer } from 'node:http';
       import { gunzipSync } from 'node:zlib';
-      const events = [];
-      const sink = createServer((q, s) => { const c = []; q.on('data', (d) => c.push(d)); q.on('end', () => { let r = Buffer.concat(c); if (r[0] === 0x1f) r = gunzipSync(r);
-        const l = r.toString().split('\\n'); l.forEach((x, i) => { if (x.includes('"type":"event"')) events.push(l[i + 1]); }); setTimeout(() => s.end('{}'), 100); }); });
+      const s = (name) => ['LEAK', name].join('_');
+      const got = [];
+      const sink = createServer((q, r) => { const c = []; q.on('data', (d) => c.push(d)); q.on('end', () => { let b = Buffer.concat(c); if (b[0] === 0x1f) b = gunzipSync(b);
+        if (q.url.startsWith('/api/1/')) got.push(b.toString()); setTimeout(() => r.end('{}'), q.url.startsWith('/api/1/') ? 100 : 0); }); });
       await new Promise((r) => sink.listen(0, '127.0.0.1', r));
-      process.env.SENTRY_DSN = 'http://public@127.0.0.1:' + sink.address().port + '/1';
+      const base = '127.0.0.1:' + sink.address().port;
+      process.env.SENTRY_DSN = 'http://public@' + base + '/1';
       const { captureError } = await import(${JSON.stringify(`file://${path.join(process.cwd(), 'api/_shared/sentry.js')}`)});
       let handed = [];
       globalThis[Symbol.for('@vercel/request-context')] = { get: () => ({ waitUntil: (p) => handed.push(p) }) };
-      const app = createServer(async (q, s) => { for await (const c of q) void c; await captureError(new Error('x'), { route: '/api/capturePaypalOrder' }); s.end('ok'); });
+      const app = createServer(async (q, r) => {
+        for await (const c of q) void c;
+        console.error(s('CONSOLE'));
+        await (await fetch('http://' + base + '/bot123456:' + s('BOT') + '/sendMessage', { method: 'POST', body: s('OUT') })).text();
+        await captureError(new Error('x'), { route: '/api/capturePaypalOrder', orderID: 'O1' }); r.end('ok'); });
       await new Promise((r) => app.listen(0, '127.0.0.1', r));
+      const events = () => got.filter((x) => x.includes('"type":"event"')).length;
       const seen = [];
       for (let i = 0; i < 2; i++) {
-        await (await fetch('http://127.0.0.1:' + app.address().port + '/api/capturePaypalOrder', { method: 'POST', headers: { cookie: 'k=SECRETCOOKIE', authorization: 'Bearer SECRETTOKEN' }, body: 'SECRETBODY' })).text();
+        await (await fetch('http://127.0.0.1:' + app.address().port + '/api/capturePaypalOrder', { method: 'POST', headers: { cookie: 'cocotrip_checkout_single=O1.' + s('COOKIE'), authorization: 'Bearer ' + s('TOKEN'), 'x-forwarded-for': '203.0.113.9' }, body: s('BODY') })).text();
         await Promise.all(handed);
-        seen.push(events.length);
+        seen.push(events());
       }
-      console.log(JSON.stringify({ seen, leak: events.some((e) => /SECRET/.test(e)), url: /capturePaypalOrder/.test(events[1] || '') }));
+      const { flush } = await import(${JSON.stringify(`file://${path.join(process.cwd(), 'api/_shared/sentry-sdk.js')}`)});
+      await flush(3000);
+      // 가짜 텔레그램도 이 프로세스의 서버라 '받은 쪽' 추적이 생긴다 — 운영에는 없는 것이라 뺀다.
+      const all = got.filter((x) => !x.includes('"transaction":"POST /bot')).join('\\n');
+      process.stdout.write('\\n' + JSON.stringify({ seen, traced: all.includes('"type":"transaction"') && all.includes('bot***'), order: all.includes('"orderID":"O1"'), leaks: [...new Set(all.match(/LEAK_[A-Z]+|203\\.0\\.113\\.9/g) || [])] }));
       process.exit(0);`;
-    const child = spawn(process.execPath, ['--input-type=module', '-e', script], { env: { PATH: process.env.PATH, SENTRY_TRACES_SAMPLE_RATE: '0' } });
+    const child = spawn(process.execPath, ['--input-type=module', '-e', script], { env: { PATH: process.env.PATH, SENTRY_TRACES_SAMPLE_RATE: '1' } });
     let out = '';
-    child.stdout.on('data', (d) => { out += d; }); child.stderr.on('data', (d) => { out += d; });
+    child.stdout.on('data', (d) => { out += d; });
     await new Promise((resolve) => { child.on('close', resolve); });
-    expect(JSON.parse(out.trim().split('\n').pop()!)).toEqual({ seen: [1, 2], leak: false, url: true });
+    expect(JSON.parse(out.trim().split('\n').pop()!)).toEqual({ seen: [1, 2], traced: true, order: true, leaks: [] });
   }, 60_000);
 });

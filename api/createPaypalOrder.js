@@ -65,7 +65,7 @@ const JSON_CORS = { ...CORS, 'Content-Type': 'application/json' };
 
 /** 주문을 만들다 난 뜻밖의 오류 → 운영자. 아직 청구 전이라 처리기마다 5분에 한 번으로 묶는다. */
 const reportError = (err) => alertPaymentError(err, {
-  source: 'createPaypalOrder', step: '결제 주문 만들기 (단건)',
+  source: 'createPaypalOrder', step: '결제 주문 만들기 (단건)', beforeMoney: true,
   next: '아직 청구 전 — 손님이 결제 창을 열지 못함. PayPal·Firestore 상태 확인. 자세한 오류는 Sentry.',
 });
 
@@ -499,6 +499,7 @@ export default async function handler(req, res) {
     if (tourSlotId && tourId && bookingDate && Number.isFinite(slotCapacity) && slotCapacity > 0) {
       const slotPricingDb = initAdminDb('createPaypalOrder-slot-pricing');
       if (!slotPricingDb) {
+        await reportError(new Error('Firestore unavailable'));
         res.writeHead(503, JSON_CORS);
         return res.end(JSON.stringify(_err('선택하신 시간대를 확인할 수 없습니다. 잠시 후 다시 시도해주세요.', 'SLOT_VERIFY_UNAVAILABLE')));
       }
@@ -643,6 +644,7 @@ export default async function handler(req, res) {
     if (verifiedSlotPricing && tourSlotId && tourId && bookingDate && Number.isFinite(slotCapacity) && slotCapacity > 0) {
       const adminDb = initAdminDb('createPaypalOrder');
       if (!adminDb) {
+        await reportError(new Error('Firestore unavailable'));
         res.writeHead(503, JSON_CORS);
         return res.end(JSON.stringify(_err('선택하신 시간대를 확인할 수 없습니다. 잠시 후 다시 시도해주세요.', 'SLOT_VERIFY_UNAVAILABLE')));
       } else {
@@ -672,7 +674,7 @@ export default async function handler(req, res) {
                        : code === 'DATE_UNAVAILABLE' ? 410
                        : 400;
           console.warn('[createPaypalOrder] slot lock rejected:', code, slotErr.message);
-          if (typeof slotErr.code !== 'string') await reportError(slotErr); // 우리 거절 코드가 아니면 뜻밖의 오류
+          if (!/^(SLOT_(?!LOCK_FAILED)|DATE_)/.test(code)) await reportError(slotErr); // 우리 거절 코드가 아니면 뜻밖의 오류
           res.writeHead(status, JSON_CORS);
           return res.end(JSON.stringify(_err(slotErr.message, code)));
         }

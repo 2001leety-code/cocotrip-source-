@@ -176,7 +176,7 @@ export default async function handler(req, res) {
     return res.end(JSON.stringify(_err('Method not allowed', 'METHOD_NOT_ALLOWED')));
   }
 
-  const seen = { bookingID: null }; // 맨 아래 catch 의 알림용
+  const seen = { bookingID: null, refundAsked: false }; // 맨 아래 catch 의 알림용
   try {
     let body = req.body;
     if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
@@ -329,6 +329,7 @@ export default async function handler(req, res) {
     // PR #425 (Audit CY5 prep): shared paypal-refund helper. Same flow as
     // admin-booking-action.js mark-refunded path, so both surfaces stay in
     // sync if PayPal's API ever shifts.
+    seen.refundAsked = true;
     const refundResult = await refundPaypalCapture({
       captureID: booking.captureID,
       // 🔴 이중환불 방어 키 (2026-07-15). **captureID 가 아니라 bookingID 다.**
@@ -551,8 +552,9 @@ export default async function handler(req, res) {
   } catch (err) {
     console.error('[cancelBooking] Error:', err);
     await alertPaymentError(err, {
-      source: 'cancelBooking', step: '예약 취소·환불', ref: seen.bookingID,
-      next: '환불이 나갔는데 예약이 그대로일 수 있음 — PayPal 거래내역과 예약 상태를 함께 확인. 자세한 오류는 Sentry.',
+      source: 'cancelBooking', step: '예약 취소·환불', ref: seen.bookingID, beforeMoney: !seen.refundAsked,
+      next: seen.refundAsked ? '환불이 나갔는데 예약이 그대로일 수 있음 — PayPal 거래내역과 예약 상태를 함께 확인. 자세한 오류는 Sentry.'
+        : '환불을 요청하기 전에 멈춤 — 손님이 취소하지 못함. 예약 상태 확인. 자세한 오류는 Sentry.',
     });
     res.writeHead(500, JSON_CORS);
     return res.end(JSON.stringify(_err(err.message, 'INTERNAL_ERROR')));

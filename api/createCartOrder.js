@@ -46,7 +46,7 @@ const JSON_CORS = { ...CORS, 'Content-Type': 'application/json' };
 
 /** 주문을 만들다 난 뜻밖의 오류 → 운영자. 아직 청구 전이라 처리기마다 5분에 한 번으로 묶는다. */
 const reportError = (err) => alertPaymentError(err, {
-  source: 'createCartOrder', step: '결제 주문 만들기 (장바구니)',
+  source: 'createCartOrder', step: '결제 주문 만들기 (장바구니)', beforeMoney: true,
   next: '아직 청구 전 — 손님이 결제 창을 열지 못함. PayPal·Firestore 상태 확인. 자세한 오류는 Sentry.',
 });
 
@@ -216,6 +216,7 @@ export default async function handler(req, res) {
       if (!slot) continue;
       if (!slotDb) {
         await releaseAcquiredSlotLocks('SLOT_VERIFY_FAILED');
+        await reportError(new Error('Firestore unavailable'));
         res.writeHead(503, JSON_CORS);
         return res.end(JSON.stringify(_err('Could not verify the selected session — please retry', 'SLOT_VERIFY_FAILED')));
       }
@@ -279,7 +280,7 @@ export default async function handler(req, res) {
         const code = slotErr.code || 'SLOT_LOCK_FAILED';
         // 앞 라인이 잡아둔 좌석부터 돌려놓는다 (이 주문은 성립하지 않는다).
         await releaseAcquiredSlotLocks(code);
-        if (typeof slotErr.code !== 'string') await reportError(slotErr); // 우리 거절 코드가 아니면 뜻밖의 오류
+        if (!/^(SLOT_(?!LOCK_FAILED)|DATE_)/.test(code)) await reportError(slotErr); // 우리 거절 코드가 아니면 뜻밖의 오류
         const status = code === 'SLOT_FULL' ? 409
                      : code === 'DATE_UNAVAILABLE' ? 410
                      : 400;

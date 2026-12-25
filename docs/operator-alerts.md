@@ -27,7 +27,7 @@
 | 5 | 뜻밖의 결제·환불 오류 (2026-12-25) | 결제 만들기·받기(단건, 장바구니)와 `cancelBooking.js` 의 예상 못 한 오류 — `_shared/payment-error-alert.js` 가 Sentry 와 함께 보낸다 | 즉시 (같은 주문은 5분에 1번) | `🚨 뜻밖의 오류 — …` |
 
 2026-12-22: 모닝 리포트(07:00)·콘텐츠 초안(08:00)·일일 to-do(10:00)를 따로 보내지 않고 2번 한 통에 모았다.
-응답 뒤에 끊기지 않게: 모든 알림은 `_shared/owner-alerts.js` 의 `withOwnerAlert()` 에서 Vercel `waitUntil` 에 맡긴다. 결제·환불 응답 바로 앞에서는 `settleAlert()` 로 감싼다(맡겼으면 안 기다리고, 못 맡기면 3초까지).
+응답 뒤에 끊기지 않게: `notify`·`notifyOperator`·`throttledTelegramAlert` 로 보내는 알림은 `_shared/owner-alerts.js` 의 `withOwnerAlert()` 에서 Vercel `waitUntil` 에 맡긴다(`_telegram.js`·`telegram-bot.js`·`inquiry-submit.js` 는 텔레그램을 직접 부르므로 아니다). 결제·환불 응답 바로 앞에서는 `settleAlert()` 로 감싼다(맡겼으면 안 기다리고, 못 맡기면 3초까지).
 건별 목록과 초안 글 전체는 `/admin/decisions` 에서 본다. **예약·결제·취소/환불·오류·손님 문의 즉시 알림은 이 요약으로 옮기지 않는다**
 (`tests/unit/telegram-one-morning-digest.test.ts` 가 잠근다).
 

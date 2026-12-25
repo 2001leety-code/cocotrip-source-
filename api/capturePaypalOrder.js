@@ -114,9 +114,10 @@ export default async function handler(req, res) {
   // r22: the attempt this request claimed and has not yet handed to the capture POST (+ the coupon it pre-locked). An unexpected
   //   exception in that window deletes an UNPROVEN request's record (and releases its coupon) — no stranger's input is left.
   const preCapture = { attempt: null, coupon: null, proven: false, orderID: null };
-  const reportError = (err) => alertPaymentError(err, {
-    source: 'capturePaypalOrder', step: '결제 받기 (단건)', ref: preCapture.orderID,
-    next: '손님 화면은 결제 실패나 "다시 시도"로 보임 — PayPal 에서 결제 여부, 예약 기록이 있는지 확인. 자세한 오류는 Sentry.',
+  const reportError = (err, beforeMoney = false) => alertPaymentError(err, {
+    source: 'capturePaypalOrder', step: '결제 받기 (단건)', ref: preCapture.orderID, beforeMoney,
+    next: beforeMoney ? '이번 요청은 청구하지 않음 — 손님 화면은 "다시 시도". Firestore 상태 확인. 자세한 오류는 Sentry.'
+      : '손님 화면은 결제 실패로 보임 — PayPal 에서 결제 여부, 예약 기록이 있는지 확인. 자세한 오류는 Sentry.',
   });
   try {
     let body = req.body;
@@ -186,7 +187,7 @@ export default async function handler(req, res) {
     } catch (_cfErr) {
       // fail-closed — 돈이 움직이기 전이라 재시도가 안전하다.
       console.error('[capturePaypalOrder] cross-flow 조회 실패 → capture 미호출 (fail-closed):', _cfErr.message);
-      await reportError(_cfErr);
+      await reportError(_cfErr, true);
       res.writeHead(503, JSON_CORS);
       return res.end(JSON.stringify(_err('Could not verify the order right now — please retry', 'ORDER_CHECK_UNAVAILABLE')));
     }
@@ -282,7 +283,7 @@ export default async function handler(req, res) {
       }
     } catch (_snapErr) {
       console.warn('[capturePaypalOrder] order snapshot read failed before capture:', _snapErr.message);
-      await reportError(_snapErr);
+      await reportError(_snapErr, true);
       res.writeHead(503, JSON_CORS);
       return res.end(JSON.stringify(_err('Could not verify the order right now — please retry', 'ORDER_CHECK_UNAVAILABLE')));
     }
@@ -779,7 +780,7 @@ export default async function handler(req, res) {
           // r20: Firestore/네트워크 등 일시 오류 = 미결제 증거 아님 — 묘비 없음, 원문은 응답에 넣지 않는다.
           //   r21: 증명 있으면 claim 해제(같은 주문 재시도), 없으면 기록 삭제(releaseTransient).
           await releaseTransient(_snapDiscount === undefined ? null : couponLockRef);
-          await reportError(couponErr);
+          await reportError(couponErr, true);
           res.writeHead(503, JSON_CORS);
           return res.end(JSON.stringify(_err('Could not reserve the coupon right now — please retry', 'COUPON_CHECK_UNAVAILABLE')));
         } else if (lookup && lookup.state === 'unknown') {
