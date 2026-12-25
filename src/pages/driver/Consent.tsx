@@ -22,14 +22,15 @@ const PARTNER = [
 
 const ERRORS: Record<string, string> = {
   TEXT_CHANGED: '글이 새로 바뀌었어요. 화면을 닫았다가 다시 열어 주세요.',
-  WRONG_CODE: '확인 번호가 달라요. 코코트립이 카카오톡으로 보내 드린 숫자 여섯 자리를 적어 주세요.',
+  WRONG_CODE: '번호가 달라요. 카카오톡을 보고 다시 적어 주세요.',
   CODE_LOCKED: '이 번호로는 더 들어올 수 없어요. 코코트립에 새 확인 번호를 달라고 말해 주세요.',
 };
 
-/** needCode = 처음이라 운영자가 카카오톡으로 알려 드린 확인 번호를 적어야 한다(초대한 그 분인지). 글의 판이 기사님 글인지 사장님 글인지도 정한다 */
+/** needCode = 처음이라 운영자가 카카오톡으로 알려 드린 확인 번호를 적어야 한다(초대한 그 분인지). 번호부터 한 화면에서 받고 글은 그다음 화면에 보인다. 맞는지는 답을 누를 때 서버가 본다. 글의 판이 기사님 글인지 사장님 글인지도 정한다 */
 export function Consent({ text, declined, code: needCode, onDone, onLeave }: { text: string; declined: boolean; code?: boolean; onDone: () => Promise<void>; onLeave: () => void }) {
   const company = text === TEXT.partner;
   const [code, setCode] = useState('');
+  const [typed, setTyped] = useState(false); // 번호를 적고 다음을 눌렀다
   const [again, setAgain] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -41,10 +42,11 @@ export function Consent({ text, declined, code: needCode, onDone, onLeave }: { t
       setAgain(false);
       await onDone();
     } catch (err) {
-      setError(ERRORS[(err as Error).message] || '저장하지 못했어요. 다시 눌러 주세요.');
+      const why = (err as Error).message;
+      if (why === 'WRONG_CODE' || why === 'CODE_LOCKED') { setTyped(false); setCode(''); } // 번호 화면으로 돌아간다
+      setError(ERRORS[why] || '저장하지 못했어요. 다시 눌러 주세요.');
     } finally { setBusy(false); }
   };
-  const ready = !needCode || code.length === 6;
   const leave = <button type="button" className="dh-text" disabled={busy} onClick={onLeave}>로그아웃</button>;
 
   if (!Object.values(TEXT).includes(text)) {
@@ -60,20 +62,28 @@ export function Consent({ text, declined, code: needCode, onDone, onLeave }: { t
       </>
     );
   }
+  if (needCode && !typed) {
+    return (
+      <form onSubmit={(event) => { event.preventDefault(); setError(''); setTyped(true); }}>
+        <h1>카톡으로 받은{' '}<br />숫자를 적어 주세요</h1>
+        <label className="dh-field">확인 번호
+          <input className="dh-won" inputMode="numeric" autoComplete="off" placeholder="숫자 여섯 자리" value={code} onChange={(e) => { setCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setError(''); }} />
+        </label>
+        <p className="dh-note">코코트립이 보내 드렸어요. 처음 한 번만 적어요.</p>
+        {error && <p className="dh-err" role="alert">{error}</p>}
+        <button type="submit" className="dh-go" disabled={code.length !== 6}>다음</button>
+        <div className="dh-foot">{leave}</div>
+      </form>
+    );
+  }
   return (
     <>
       <h1>{company ? '배차를 올리려면' : '배차를 받으려면'}{' '}<br />이 정보가 필요해요</h1>
       <dl className="dh-terms">{(company ? PARTNER : DRIVER).map(([name, words]) => <div key={name}><dt>{name}</dt><dd>{words}</dd></div>)}</dl>
       <p className="dh-note">{company ? '동의하지 않으셔도 괜찮아요. 그때는 이 화면을 쓰지 않고 지금처럼 하시면 돼요.' : '동의하지 않으셔도 괜찮아요. 그때는 지금처럼 카카오톡 링크로 보내 드려요.'}</p>
-      {needCode && (
-        <label className="dh-field">확인 번호
-          <input inputMode="numeric" autoComplete="off" maxLength={6} placeholder="숫자 여섯 자리" value={code} onChange={(e) => { setCode(e.target.value.replace(/\D/g, '')); setError(''); }} />
-          <small>코코트립이 카카오톡으로 보내 드렸어요. 처음 한 번만 적어요.</small>
-        </label>
-      )}
       {error && <p className="dh-err" role="alert">{error}</p>}
-      <button type="button" className="dh-go" disabled={busy || !ready} onClick={() => void answer('agree')}>확인했고 동의해요</button>
-      <button type="button" className="dh-line" disabled={busy || !ready} onClick={() => void answer('decline')}>{company ? '쓰지 않을게요' : '카카오톡 링크로 받을게요'}</button>
+      <button type="button" className="dh-go" disabled={busy} onClick={() => void answer('agree')}>확인했고 동의해요</button>
+      <button type="button" className="dh-line" disabled={busy} onClick={() => void answer('decline')}>{company ? '쓰지 않을게요' : '카카오톡 링크로 받을게요'}</button>
       <div className="dh-foot"><a className="dh-text" href="/privacy" target="_blank" rel="noreferrer">개인정보처리방침 보기</a>{leave}</div>
     </>
   );

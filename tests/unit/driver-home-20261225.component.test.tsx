@@ -115,17 +115,19 @@ describe('개인정보 글', () => {
     expect(asked()).toEqual([{ action: 'agree', text: 'driver-20261225' }]);
   });
 
-  it('처음이면 확인 번호 여섯 자리를 적어야 누를 수 있고, 틀리면 알려 준다', async () => {
+  it('처음이면 확인 번호 여섯 자리부터 적고 글을 본다. 틀리면 번호 화면으로 돌아온다', async () => {
     consent({ code: true });
     render(<DriverHome />);
-    const go = await screen.findByRole('button', { name: '확인했고 동의해요' }) as HTMLButtonElement;
-    expect(go.disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText(/확인 번호/), { target: { value: '12a34 5' } });
-    expect(go.disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText(/확인 번호/), { target: { value: '123456' } });
+    const next = await screen.findByRole('button', { name: '다음' }) as HTMLButtonElement;
+    expect(screen.queryByRole('button', { name: '확인했고 동의해요' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('확인 번호'), { target: { value: '12a34 5' } });
+    expect(next.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('확인 번호'), { target: { value: '123 456' } }); // 띄어 붙여 넣어도 된다
+    fireEvent.click(next);
     answer(403, { ok: false, code: 'WRONG_CODE' });
-    fireEvent.click(go);
-    expect((await screen.findByRole('alert')).textContent).toContain('확인 번호가 달라요');
+    fireEvent.click(await screen.findByRole('button', { name: '확인했고 동의해요' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('번호가 달라요');
+    expect((screen.getByLabelText('확인 번호') as HTMLInputElement).value).toBe('');
     expect(asked()).toEqual([{ action: 'agree', text: 'driver-20261225', code: '123456' }]);
   });
 
