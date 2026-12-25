@@ -5,7 +5,7 @@ import { ReadSheet } from '@/components/glance/Sheet';
 import '@/styles/control-glance.css';
 import '@/styles/control-short.css';
 
-export interface ShortTab<K extends string> { key: K; label: string; /** null = 못 셌다 */ count?: number | null }
+export interface ShortTab<K extends string> { key: K; label: string; /** null = 못 셌다 */ count?: number | string | null }
 
 /** 갈래 고르기. 수가 있으면 수가 먼저, 이름이 아래. */
 export function ShortTabs<K extends string>({ tabs, value, onChange, label }: { tabs: ShortTab<K>[]; value: K; onChange: (key: K) => void; label: string }) {
@@ -21,12 +21,12 @@ export function ShortTabs<K extends string>({ tabs, value, onChange, label }: { 
   );
 }
 
-/** 접지 않는 경고 한 줄. onOpen 이 있으면 눌러서 그 목록을 본다. */
-export function ShortWarn({ children, onOpen }: { children: ReactNode; onOpen?: () => void }) {
+/** 접지 않는 경고 한 줄. onOpen 이 있으면 눌러서 그 목록을 보고, onRetry 가 있으면 그 자리에서 다시 읽는다. */
+export function ShortWarn({ children, onOpen, onRetry }: { children: ReactNode; onOpen?: () => void; onRetry?: () => void }) {
   const body = <><TriangleAlert className="h-4 w-4 shrink-0" aria-hidden="true" /><span className="min-w-0 flex-1">{children}</span></>;
   return onOpen
     ? <button type="button" className="cs-warn" aria-haspopup="dialog" onClick={onOpen}>{body}<ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" /></button>
-    : <p role="alert" className="cs-warn">{body}</p>;
+    : <div role="alert" className="cs-warn">{body}{onRetry && <button type="button" className="cs-again" onClick={onRetry}>다시 읽기</button>}</div>;
 }
 
 /** 설명은 누를 때만. */

@@ -8,9 +8,10 @@ import { type CostRow, EMPTY_COST, enrichBooking, summarizeSettlement, DEFAULT_K
 import { adminErrorText } from '@/lib/adminErrorText';
 import { LoadFailed } from '@/components/admin/LoadFailed';
 import { StaleNote } from '@/components/admin/StaleNote';
+import { ShortProfit } from '@/components/short/ShortProfit';
 import { joinLive, readConfirmed, watchFresh, type LiveState } from '@/lib/watchFresh';
 
-interface BookingRow {
+export interface BookingRow {
   bookingId: string;
   tourName: string;
   date: string;
@@ -36,7 +37,7 @@ function shiftMonth(ym: string, delta: number): string {
 /** 고치는 사이 같은 칸이 다른 곳에서 바뀌었다. */
 class CostChangedElsewhere extends Error {}
 
-export default function ProfitSettlement() {
+export default function ProfitSettlement({ short = false }: { short?: boolean }) {
   const { user } = useAuth();
   // 환율 기본값 = 실시간 (아래 useEffect 가 /api/exchange-rate 로 채움). fetch 전/실패 시 DEFAULT_KRW_PER_USD(정책 floor 1450).
   const [exchangeRate, setExchangeRate] = useState(DEFAULT_KRW_PER_USD);
@@ -248,6 +249,53 @@ export default function ProfitSettlement() {
     { label: '평균 마진율', value: shown(allState, `${avgMargin}%`), icon: TrendingUp, color: 'text-purple-400', bg: 'bg-purple-400/10' },
   ];
 
+  const exportButton = (
+    <button
+      onClick={async () => {
+        if (bookings.length === 0 || exporting || allState !== 'live') return;
+        setExporting(true);
+        try {
+          const { exportAccountingXlsx } = await import('./accountingExport');
+          await exportAccountingXlsx(
+            bookings.map((b) => ({
+              bookingId: b.bookingId,
+              productType: b.tourName,
+              tourDate: b.date,
+              customer: b.customer,
+              amountUSD: b.tourPriceUSD,
+              amountKRW: b.amountKRW,
+              capturedExchangeRate: b.capturedExchangeRate,
+              status: b.status,
+              paymentMethod: b.paymentMethod,
+            })),
+            costs,
+            { period: month, fallbackRate: exchangeRate },
+          );
+        } catch (err) {
+          console.error('[ProfitSettlement] excel export failed:', err);
+          alert('엑셀 생성 실패: ' + (err instanceof Error ? err.message : 'unknown'));
+        } finally {
+          setExporting(false);
+        }
+      }}
+      disabled={exporting || bookings.length === 0 || allState !== 'live'}
+      title="법인 세무사 제출용 회계자료 (매출장/비용장/월별손익/환율) — 거래일 환율 기준"
+      className="flex items-center gap-2 bg-emerald-600/90 hover:bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-xl px-3 min-h-[44px] transition-colors"
+    >
+      {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileSpreadsheet className="w-4 h-4" />}
+      {exporting ? '생성 중…' : '회계 엑셀'}
+    </button>
+  );
+
+  if (short) {
+    return (
+      <ShortProfit month={month} onMonth={(step) => setMonth(shiftMonth(month, step))} loading={loading} rows={enriched} bookingState={bookingState} costState={costState} allState={allState}
+        problem={error ? `예약을 못 읽었어요. 없다는 뜻이 아니에요. ${error}` : costState === 'failed' ? '비용을 못 읽었어요. 확인할 때까지 비용과 순이익, 회계 엑셀을 잠가 둬요.' : null} onRetry={retry}
+        totals={{ revenue: totalRev, cost: totalCost, profit: totalProfit, margin: avgMargin }} rate={exchangeRate} onRate={setExchangeRate} live={rateSource !== null} exportButton={exportButton}
+        editing={{ id: costState === 'live' ? editingId : null, draft: editDraft, saving, start: startEdit, change: editCell, save: saveCosts, stop: () => setEditingId(null) }} />
+    );
+  }
+
   return (
     <div className="space-y-4">
       {error && (
@@ -291,41 +339,7 @@ export default function ProfitSettlement() {
         </div>
 
         {/* 회계자료 엑셀 내보내기 (법인 세무사 제출용) — 거래일 환율 기준, 세무 판단은 잠정+세무사확인 */}
-        <button
-          onClick={async () => {
-            if (bookings.length === 0 || exporting || allState !== 'live') return;
-            setExporting(true);
-            try {
-              const { exportAccountingXlsx } = await import('./accountingExport');
-              await exportAccountingXlsx(
-                bookings.map((b) => ({
-                  bookingId: b.bookingId,
-                  productType: b.tourName,
-                  tourDate: b.date,
-                  customer: b.customer,
-                  amountUSD: b.tourPriceUSD,
-                  amountKRW: b.amountKRW,
-                  capturedExchangeRate: b.capturedExchangeRate,
-                  status: b.status,
-                  paymentMethod: b.paymentMethod,
-                })),
-                costs,
-                { period: month, fallbackRate: exchangeRate },
-              );
-            } catch (err) {
-              console.error('[ProfitSettlement] excel export failed:', err);
-              alert('엑셀 생성 실패: ' + (err instanceof Error ? err.message : 'unknown'));
-            } finally {
-              setExporting(false);
-            }
-          }}
-          disabled={exporting || bookings.length === 0 || allState !== 'live'}
-          title="법인 세무사 제출용 회계자료 (매출장/비용장/월별손익/환율) — 거래일 환율 기준"
-          className="flex items-center gap-2 bg-emerald-600/90 hover:bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-xl px-3 min-h-[44px] transition-colors"
-        >
-          {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileSpreadsheet className="w-4 h-4" />}
-          {exporting ? '생성 중…' : '회계 엑셀'}
-        </button>
+        {exportButton}
       </div>
 
       {/* KPI Cards */}
