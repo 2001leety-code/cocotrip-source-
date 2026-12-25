@@ -89,12 +89,12 @@ export const CHAT_REST = {
 const TAX_REFUND = /(?:tax|vat|duty)(?:[- ]?free)?[- ]*(?:cash )?refunds?|refund(?:s|ed)? (?:of |for |on |from )?(?:the |my |any )?(?:shopping |sales )?(?:tax|vat)\b|(?:택스|텍스) ?(?:리펀드|리펀|환급|환불)|(?:세금|부가(?:가치)?세|면세) ?(?:은|는|을|를|도)? ?(?:환급|환불)|タックス ?リファンド|(?:税金|消費税|付加価値税|免税)(?:の|は|を)?(?:還付|返金|払い戻)|退税|退稅/gi;
 const TAX_ENTRY = 'INFO-12';
 const TAX_WORDS = /\btax|\bvat\b|\bgst\b|\btva\b|\biva\b|duty[- ]free|세금|부가(?:가치)?세|면세|택스|텍스 ?리|免税|タックス|消費税|付加価値税|增值税|增值稅|税金|退税|退稅/i;
-const CHANGE_WORDS = /취소|환불|환급|돌려받|변경|바꾸|바꿀|바꿔|미루|미룰|연기|cancel|refund|money back|\bchang(?:e|ing)|resched|postpone|キャンセル|取り消|取消|返金|払い戻|還付|変更|延期|退款|退钱|退錢|退订|退訂|改期|改签|更改|变更|變更|推迟/i;
+const CHANGE_WORDS = /취소|환불|환급|돌려 ?(?:받|주|줘|줄|달)|변경|바꾸|바꿀|바꿔|미루|미룰|연기|cancel|refund|\b(?:money|deposit)\b.{0,12}\bback\b|\b(?:give|get|pay|send)(?: me)? back\b.{0,20}\b(?:money|deposit|payment|paid)\b|\breturn(?:ed|ing)? (?:me )?(?:my|the|our) (?:money|deposit|payment|fee)|\breimburs|\bchang(?:e|ing)|resched|postpone|キャンセル|取り消|取消|返金|払い戻|還付|(?:お金|代金|料金|予約金|内金).{0,8}(?:返し|返って|戻し|戻って)|変更|延期|退款|退还|退還|退回|还给我|還給我|还我(?!们)|還我(?!們)|退钱|退錢|退订|退訂|改期|改签|更改|变更|變更|推迟/i;
 const asksChange = text => CHANGE_WORDS.test(text.replace(TAX_REFUND, ' '));
 const ABOUT_BOOKING = /예약|투어|차량|차터|픽업|기사|여행|일정|결제|입금|요금|보증금|\b(?:book|reserv|tours?\b|deposit|pick ?up|trip|ride|charter|driver|transfer|paid|payment|fare)|予約|ツアー|送迎|チャーター|旅行|支払|料金|预订|預訂|预定|預定|行程|旅游|旅遊|包车|包車|接机|接機|司机|司機|订金|訂金|定金|付款|费用|費用/i;
 /** Nothing but the tax refund of a shop: one sentence that says "tax refund" and names no booking and no other money back. Our own rule stays out then. */
 const onlyShopTax = text => text.search(TAX_REFUND) !== -1 && !asksChange(text) && !ABOUT_BOOKING.test(text)
-  && text.split(/[.!?。！？\n]+/).filter(part => part.trim()).length === 1;
+  && text.split(/[.!?,;。！？，、；\n]+/).filter(part => part.trim()).length === 1;
 export const WRONG_PAYMENT = {
   ko: '잘못 결제되었거나 두 번 결제된 금액, 결제만 되고 예약이 없는 금액은 담당자가 따로 확인합니다. 아래 취소 규칙은 그런 금액에 적용되지 않습니다.',
   en: 'If you were charged by mistake or twice, or were charged but have no booking, our team checks that payment separately. The cancellation rule below does not apply to it.',
@@ -309,7 +309,9 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
   // The tax answer goes without our own rule only when onlyShopTax is sure, and then NOT_BOOKING stands below it. In every other case
   // both answers go, with a sentence between them, and the team is called. The team sees every tax question (NEEDS_STAFF).
   const pickedTax = ids.includes(TAX_ENTRY);
-  const changes = asksChange(text) || ids.some(id => /^(?:CXL|CHG)-/.test(id)) || (pickedTax && !onlyShopTax(text));
+  // Also when the model answered only the other half of the message.
+  const asksTax = pickedTax || text.search(TAX_REFUND) !== -1;
+  const changes = asksChange(text) || ids.some(id => /^(?:CXL|CHG)-/.test(id)) || (asksTax && !onlyShopTax(text));
   const bothRefunds = changes && (pickedTax || TAX_WORDS.test(text)) && byId.has(TAX_ENTRY) ? [byId.get(TAX_ENTRY), TAX_OR_BOOKING] : [];
   const dietary = DIETARY.test(text);
   if (known && ['hello', 'thanks'].includes(choice.status) && !ids.length && !danger && !changes && !dietary) return answerFrom([choice.status === 'hello' ? HELLO : THANKS], language, false);
@@ -331,7 +333,7 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
   const partial = !known || quote || choice.status !== 'answer' || kept.length < picked.length || (dietary && !ids.includes(FOOD_ENTRY));
   const whole = !(changes || kept.length || quote);
   if (whole) blocks.push(HANDOFF_REPLY); else if (partial && !quote && !changes) blocks.push(CHAT_REST);
-  const staff = whole || changes || partial || danger || kept.some(id => NEEDS_STAFF.has(id));
+  const staff = whole || changes || partial || danger || asksTax || kept.some(id => NEEDS_STAFF.has(id));
   const why = !choice ? 'AI 답 형식이 맞지 않아 넘김' : !known ? '매뉴얼에 없는 번호를 골라 넘김' : danger ? '아프거나 다쳤을 수 있음'
     : changes ? '취소·변경·환불 문의' : quote ? '가격·예약 문의' : whole ? '매뉴얼에 답이 없음' : '담당자 확인이 필요한 답';
   // A gap = the manual had no answer for all or a part of it. Emergencies, changes and prices have their own fixed answer.

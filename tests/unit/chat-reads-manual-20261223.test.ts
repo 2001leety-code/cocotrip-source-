@@ -156,6 +156,19 @@ describe('one answer for every price and booking question', () => {
     }
     // Two requests in one breath, however they are joined: the team always sees them. A tourist is not a tour.
     for (const text of ['退税在哪里，昨天付的钱请还给我', 'tax refund where, and my money back', '세금 환급 어디서 받아요 그리고 어제 낸 돈 주세요']) expect(reply(line('answer', 'en', 'INFO-12'), text).escalate, text).toBe(true);
+    // The model may answer only the other half (a vehicle here): the tax question and the money both still reach the team, with our rule.
+    for (const [lang, text] of [['zh', '有几座的车？退税在哪里，昨天付的钱请还给我'], ['zh', '退税在哪里、车有几座'], ['en', 'How many seats, where is the tax refund, and give me back what I paid'],
+      ['ko', '차는 몇 인승이고 세금 환급은 어디서 받고 예약금은 돌려주세요'], ['ja', '税金の還付はどこですか、車は何人乗りですか、予約金を返してください']] as const) {
+      const result = reply(line('answer', lang, 'CAR-1'), text);
+      for (const block of [byId.get('CAR-1')?.[lang], own?.[lang], TAX_OR_BOOKING[lang], byId.get('CXL-1')?.[lang]]) expect(result.reply, text).toContain(block);
+      expect(result.escalate, text).toBe(true);
+    }
+    // Money back in plain words, without "refund" or "cancel", whatever the model picked.
+    for (const text of ['예약금 돌려주세요', 'please give me back the money', 'I want my deposit back', 'return my deposit please', 'お金を返してください', '请把钱还给我', '订金可以退还吗']) {
+      expect(reply(line('answer', 'en', 'CAR-1'), text).escalate, text).toBe(true);
+      expect(reply(line('answer', 'en', 'CAR-1'), text).reply, text).toContain(byId.get('CXL-1')?.en);
+    }
+    for (const text of ['Can we ride back to the hotel after payment?', 'Is the deposit paid on the way back?', '还我们几个人可以坐']) expect(reply(line('answer', 'en', 'CAR-1'), text).escalate, text).toBe(false);
     expect(reply(line('answer', 'en', 'INFO-12'), 'Can a tourist get a tax refund?').reply).toBe(`${own?.en}\n\n${NOT_BOOKING.en}`);
     // The words that NOT_BOOKING asks for bring our own rule and the team, also when the model picks nothing.
     for (const text of ['booking refund', '예약 환불', '予約の返金', '预订退款']) {
