@@ -312,7 +312,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
   });
   it('a guest who leaves a way to be reached is answered by a person: no AI reads it, also not the next message', async () => {
     for (const text of ['my number is 06 12 34 56 78', 'please contact me on Telegram', 'WeChat ID: abc_1', 'kakao id john99', 'you can find me on facebook John K', '제 카톡 아이디 john', '이 번호로 연락 주세요',
-      '私の電話番号は', '電話ください', '加我微信', '微信号 abc123', 'can you add johnk on kakao?', 'johnk\nkakao', '카톡에서 홍길동 찾으세요', '微信 张三丰', 'LINE たろう', 'my friend is on whatsapp as Anna B', 'LINEID 99john', 'LINE driver', 'Can you add van on kakao?', '有微信吗']) {
+      '私の電話番号は', '電話ください', '加我微信', '微信号 abc123', 'can you add johnk on kakao?', 'johnk\nkakao', '카톡에서 홍길동 찾으세요', '微信 张三丰', 'LINE たろう', 'my friend is on whatsapp as Anna B', 'LINEID 99john', 'LINE driver', 'Can you add van on kakao?', '有微信吗', "Do you need my ID? It's driver.", 'Can I pay with line pay-lee', '개인라인: sunnykim', 'サブライン：haruka', 'Please follow sunnykim back so I can send you photos.', 'please add sunnykim']) {
       const context = setup();
       await context.ask(text);
       await context.ask('john k');
@@ -323,7 +323,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
       expect(context.rows()[1], text).toMatchObject({ personal: true });
     }
     // Asking about us is not leaving a contact.
-    for (const text of ['Will the driver contact me?', 'What is your phone number?', '기사님이 언제 연락 주시나요?', 'Do I need an ID card?', 'Should we bring our ID?', '司机会联系我吗', '運転手の電話番号は教えてもらえますか', 'Can I pay with KakaoPay or WeChat Pay?',
+    for (const text of ['Will the driver contact me?', 'What is your phone number?', '기사님이 언제 연락 주시나요?', 'Do I need an ID card?', 'Should we bring our ID?', '카카오페이로 결제 되나요?', '可以用微信或者支付宝付款吗？', '司机会联系我吗', '運転手の電話番号は教えてもらえますか', 'Can I pay with KakaoPay or WeChat Pay?',
       '온라인으로 예약하나요?', 'オンラインで予約できますか', 'Can we book online?', '아이디어 있나요', 'can we add an English guide?']) {
       const context = setup();
       await context.ask(text);
