@@ -15,7 +15,7 @@ import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { sendPushToPhones } from '../_send-push.js';
 import { DISPATCH_APP_FLAG, DISPATCH_MEMBERS, SESSION_MS, sessionHash, sessionLeftMs } from './dispatch-member-keys.js';
 import { getFailClosedRuntimeFlag } from './runtime-flags.js';
-import { makeOfferPass } from './driver-offer.js';
+import { DRIVER_OFFER_PASSES, makeOfferPass } from './driver-offer.js';
 import { ridesWithoutOwner } from './partner-dispatch.js';
 
 const EMAIL_RE = /^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/;
@@ -95,24 +95,27 @@ function pushAddress(phone) {
 /**
  * 이 폰의 배차 알림을 켠다. 주소는 초대 문서의 phones 에만 적는다: 초대가 끝나거나 카카오톡 링크로 바꾸면 같은 순간에 사라지고,
  * 다시 초대해도 예전 폰은 따라오지 않는다. 사이트의 다른 알림(push_subscriptions)은 읽지도 고치지도 않는다.
- * 이미 로그아웃한 로그인(loginAt)의 늦은 요청은 받지 않는다. 한 폰을 여럿이 쓰면 마지막에 켠 분께만 간다.
+ * 알림은 그 폰의 로그인(loginAt)과 함께 끝난다: 로그아웃했거나 30일 동안 쓰지 않아 로그인이 끝난 폰은 켤 수도 없고 보내지도 않는다(livePhones). 한 폰을 여럿이 쓰면 마지막에 켠 분께만 간다.
  * 다만 사이트에서 알림을 끄면 브라우저가 주소를 없애 배차도 오지 않는다. 그때 배차 화면은 꺼짐으로 보인다(phoneId 가 비어서).
  */
-export async function addPhone(db, { id, uid, loginAt, phone, browser = '' }) {
+export async function addPhone(db, { id, uid, loginAt, phone, browser = '', nowMs = Date.now() }) {
   const address = pushAddress(phone);
   if (!address) return { ok: false, code: 'PUSH_NOT_SUPPORTED' };
   return db.runTransaction(async (tx) => {
     const { docs } = await tx.get(members(db));
     const mine = docs.find((doc) => doc.id === id);
     if (!mine || mine.data().uid !== uid) return { ok: false, code: 'NOT_INVITED' };
-    if ((mine.data().ended || []).includes(loginAt)) return { ok: false, code: 'SIGNED_OUT' };
     const one = { id: phoneIdOf(address.endpoint), ...address, loginAt, browser: String(browser).slice(0, 300) };
+    if (!livePhones({ ...mine.data(), phones: [one] }, nowMs).length) return { ok: false, code: 'SIGNED_OUT' };
     const others = (doc) => (doc.data().phones || []).filter((old) => old.id !== one.id);
     for (const doc of docs) if (doc !== mine && others(doc).length < (doc.data().phones || []).length) tx.update(doc.ref, { phones: others(doc) });
     tx.update(mine.ref, { phones: [one, ...others(mine)].slice(0, 10) });
     return { ok: true };
   });
 }
+
+/** 알림을 켠 폰 가운데 로그인이 아직 통하는 것. */
+export const livePhones = ({ phones = [], sessions = [] }, nowMs = Date.now()) => phones.filter((phone) => sessions.some((one) => one.loginAt === phone.loginAt && one.untilMs > nowMs));
 
 /** 이 폰들의 배차 알림을 끈다. 본인 초대의 것만. */
 export async function dropPhones(db, id, ids) {
@@ -269,6 +272,14 @@ export async function keepSession(db, member, session, loginAt, nowMs = Date.now
     return fresh;
   });
 }
+/** 알림을 눌러 배차를 연 것도 쓴 것으로 본다. 배차 목록을 열지 않고 알림으로만 답하는 분의 로그인과 알림이 30일 만에 끝나지 않게 늘린다. 새 쿠키 값이나 ''. */
+export async function renewSession(db, token, session, nowMs = Date.now()) {
+  const pass = await db.collection(DRIVER_OFFER_PASSES).doc(createHash('sha256').update(token).digest('hex')).get();
+  const member = pass.exists ? await memberById(db, pass.data().memberId) : null;
+  if (!member || !sessionLeftMs(member, session, nowMs)) return '';
+  return keepSession(db, member, session, member.sessions.find((one) => one.hash === sessionHash(session)).loginAt, nowMs);
+}
+
 /** 이 로그인으로 심은 표시와 이 폰(phone, 이 로그인으로 켠 폰)의 배차 알림을 한 번에 지우고, 같은 로그인으로는 다시 심지도 켜지도 않는다. */
 export async function endSession(db, member, session, loginAt, phone = '') {
   const ref = members(db).doc(member.id);
@@ -283,12 +294,14 @@ export async function endSession(db, member, session, loginAt, phone = '') {
   });
 }
 
-/** 이 초대에서 알림을 켠 폰에만 보낸다. 켠 폰은 보내기 바로 전에 다시 읽는다: 그 사이 초대가 끝났거나 로그아웃했거나 다른 계정이 됐으면 보내지 않는다. 더는 없는 주소는 지운다. */
+/** 이 초대에서 알림을 켠 폰에만 보낸다. 켠 폰은 보내기 바로 전에 다시 읽는다: 그 사이 초대가 끝났거나 로그아웃했거나 다른 계정이 됐으면 보내지 않는다. 더는 없는 주소와 로그인이 끝난 폰은 지운다. */
 export async function pushDispatch(db, member, payload) {
   const now = await memberById(db, member.id);
   if (!now || !now.uid || now.uid !== member.uid) return { sent: 0 };
-  const { sent, gone = [] } = await sendPushToPhones(now.phones || [], payload);
-  if (gone.length) await dropPhones(db, member.id, gone).catch((err) => console.error('[dispatch-members] 지난 알림 주소를 지우지 못함:', err.message));
+  const live = livePhones(now);
+  const { sent, gone } = await sendPushToPhones(live, payload);
+  const over = [...gone, ...(now.phones || []).filter((one) => !live.includes(one)).map((one) => one.id)];
+  if (over.length) await dropPhones(db, member.id, over).catch((err) => console.error('[dispatch-members] 지난 알림 주소를 지우지 못함:', err.message));
   return { sent };
 }
 

@@ -24,7 +24,7 @@ import { buildAdminJsonCors } from './_shared/cors.js';
 import { captureError } from './_shared/sentry.js';
 import { getFailClosedRuntimeFlag } from './_shared/runtime-flags.js';
 import { agreedTo, CONSENT_TEXT, DISPATCH_APP_FLAG, sessionCookie, sessionOf } from './_shared/dispatch-member-keys.js';
-import { agreeMember, declineMember, endSession, addPhone, dropPhones, keepSession, memberOfLogin, pushDispatch } from './_shared/dispatch-members.js';
+import { agreeMember, declineMember, endSession, addPhone, dropPhones, keepSession, livePhones, memberById, memberOfLogin, pushDispatch } from './_shared/dispatch-members.js';
 import { makeOfferPass, memberOffers } from './_shared/driver-offer.js';
 import { memberPartnerOffers, partnerOn } from './_shared/partner-dispatch.js';
 
@@ -82,8 +82,9 @@ export default async function handler(req, res) {
 
     const [ours, theirs] = await Promise.all([memberOffers({ db, memberId: member.id }), partner ? memberPartnerOffers({ db, memberId: member.id }) : []]);
     if (req.method === 'GET') {
+      const phonesNow = livePhones((await memberById(db, member.id)) || {}); // 방금 늘린 로그인까지 본다
       const offers = [...ours, ...theirs].sort((a, b) => (a.state === b.state ? 0 : a.state === 'open' ? -1 : 1));
-      return send(200, { ok: true, data: { name: member.name, phones: (member.phones || []).map((one) => one.id), offers, ...(partner && member.company ? { company: member.company } : {}) } });
+      return send(200, { ok: true, data: { name: member.name, phones: phonesNow.map((one) => one.id), offers, ...(partner && member.company ? { company: member.company } : {}) } });
     }
 
     if (action === 'alerts') {

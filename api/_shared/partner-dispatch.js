@@ -90,6 +90,11 @@ const goneAt = (one) => {
   return done >= startMs(one) ? Math.min(done, liveUntil(one)) : liveUntil(one);
 };
 /**
+ * 열어 둔 화면이 서버에 다시 묻지 않고 주소를 보여도 되는 동안. 운행이 끝나는 때에 한 번 닫고, 끝난 뒤에는 2분마다 다시 확인된 때만 보인다(화면은 1분마다 묻는다):
+ * 그 사이 사장님의 초대가 끝났으면 통신이 끊긴 화면에도 끝난 운행의 주소가 남지 않는다. 링크를 다시 열면 기한(7일) 안에는 볼 수 있다.
+ */
+const openMs = (one, nowMs) => (nowMs < goneAt(one) ? goneAt(one) - nowMs : Math.min(keepUntil(one).address - nowMs, 2 * MINUTE));
+/**
  * 사장님의 초대가 끝날 때의 배차. 바로 지우되, 확정된 운행은 그 운행이 끝날 때까지만 남긴다: 그 뒤의 7일과 30일은 사장님이 볼 기록이라 볼 분이 없으면 두지 않는다(sweepPartnerDispatches).
  * 먼저 읽고, 돌려준 함수가 쓴다.
  */
@@ -234,7 +239,7 @@ function describe({ one, id, deviceHash, nowMs, full, known }) {
     if (known ? !one.viaApp : !deviceHash || deviceHash !== one.deviceHash) return say('other_device');
     if (!full) return say('accepted');
     return say('accepted', {
-      payKrw: one.payKrw, payNote: payNote(one), summary: areaSummary(one), changedAfter: false, closesInMs: (one.ownerGone ? goneAt(one) : keepUntil(one).address) - nowMs, stops: [], day: { open: stepsOpen(areaSummary(one), nowMs), steps: one.steps || {}, map: { pickup: mapQuery(one.pickup), dropoff: mapQuery(one.dropoff) } },
+      payKrw: one.payKrw, payNote: payNote(one), summary: areaSummary(one), changedAfter: false, closesInMs: openMs(one, nowMs), stops: [], day: { open: stepsOpen(areaSummary(one), nowMs), steps: one.steps || {}, map: { pickup: mapQuery(one.pickup), dropoff: mapQuery(one.dropoff) } },
       details: { product: '', missing: [], guest: '', phone: '', tel: '', messenger: '', pickup: one.pickup, dropoff: one.dropoff, van: false, flight: '', notes: [] },
     });
   }

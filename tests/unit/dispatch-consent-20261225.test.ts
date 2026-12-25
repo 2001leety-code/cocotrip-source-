@@ -6,6 +6,7 @@
  *   5) 금액 기록은 세금 신고 기한부터 5년 뒤 지워진다  6) 같은 메일 주소를 이어받은 다른 사람께는 열리지 않는다
  * 회사, 이름, 번호, 주소, 금액은 모두 시험용 가짜다.
  */
+import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FieldValue, fakeDb } from './helpers/fake-firestore';
 import { TEXT } from '../../src/pages/driver/Consent';
@@ -25,7 +26,7 @@ const { default: home } = await import('../../api/driver-home.js');
 // @ts-expect-error — ESM .js
 const { default: adminMembers } = await import('../../api/admin-dispatch-members.js');
 // @ts-expect-error — ESM .js
-const { declineMember, memberOfLogin, removeMember, sweepMembers, tellMember } = await import('../../api/_shared/dispatch-members.js');
+const { declineMember, memberOfLogin, livePhones, removeMember, renewSession, sweepMembers, tellMember } = await import('../../api/_shared/dispatch-members.js');
 // @ts-expect-error — ESM .js
 const { payYearDone, sweepDriverOffers } = await import('../../api/_shared/driver-offer.js');
 // @ts-expect-error — ESM .js
@@ -250,6 +251,10 @@ describe('초대가 끝나면', () => {
     const over = at('00:00') + DAY;
     await ride.ask('step', at('08:30'), { step: 'done' }); // 출발 전에 누른 것은 잘못 누른 것이다
     await before.ask('step', at('12:00'), { step: 'done' });
+    // 사장님이 있는 동안은 끝난 뒤에도 7일 동안 다시 열 수 있다. 열어 둔 화면은 2분마다 다시 확인받아야 한다
+    const after = (await before.ask('guest', at('12:30'))).result;
+    expect([after.details.dropoff, after.closesInMs]).toEqual(['가짜호텔 정문', 2 * MIN]);
+    expect((await silent.ask('guest', at('12:30'))).result.closesInMs).toBeGreaterThan(10 * 60 * MIN);
     await removeMember(world.db, boss.id, { nowMs: at('13:00') });
     expect(names('partner_dispatches').sort()).toEqual([ride.id, silent.id].sort()); // 이미 끝난 것은 바로 지운다
     expect((await ride.ask('guest', at('13:01'))).result.details.dropoff).toBe('가짜호텔 정문');
@@ -317,6 +322,21 @@ describe('배차 알림 끄기와 로그아웃', () => {
         expect((await call(home, 'POST', { action: 'alerts', phone: PUSH(kim.name) }, first)).json.code).toBe('SIGNED_OUT');
       }
     }
+  });
+
+  it('30일 동안 쓰지 않아 로그인이 끝난 폰에는 보내지 않고 주소도 지운다. 알림을 눌러 배차를 연 것도 쓴 것이다', async () => {
+    const kim = await invite('김가짜'); await agree(kim);
+    const session = /cc_dispatch=([\w-]{43})/.exec((await call(home, 'GET')).set)![1]; await turnOn(kim, 'a');
+    const now = Date.now();
+    await world.db.collection('driver_offer_passes').doc(createHash('sha256').update('열쇠').digest('hex')).set({ memberId: kim.id });
+    expect(await renewSession(world.db, '열쇠', session, now + 5 * DAY)).toBe(''); // 아직 넉넉하다
+    const fresh = await renewSession(world.db, '열쇠', session, now + 20 * DAY);
+    expect(fresh).toMatch(/^[\w-]{43}$/);
+    for (const other of [session, 'x'.repeat(43), '']) expect(await renewSession(world.db, '열쇠', other, now + 21 * DAY)).toBe('');
+    expect([49, 51].map((days) => livePhones(saved(kim.id), now + days * DAY).length)).toEqual([1, 0]);
+    await world.db.collection('dispatch_members').doc(kim.id).update({ sessions: saved(kim.id).sessions.map((one: any) => ({ ...one, untilMs: now - 1 })) });
+    expect(await tellMember({ db: world.db, member: { id: kim.id, ...saved(kim.id) }, title: '새 배차', body: '', tag: 't' })).toBe(true); // 가짜 발송기는 늘 1을 준다
+    expect([world.push.mock.calls[0][0], saved(kim.id).phones]).toEqual([[], []]);
   });
 
   it('한 폰을 두 분이 쓰면 마지막에 켠 분의 배차만 온다', async () => {
