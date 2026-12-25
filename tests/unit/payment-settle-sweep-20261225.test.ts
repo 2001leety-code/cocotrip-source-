@@ -1319,6 +1319,15 @@ describe('기다리는 자리와 받기 (따로 한 검사에서 나온 것)', (
       expect(recoveryHeadline(nextPointer(pointer, { orderID: ID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, moneyMoved: true } as any, false, 2) as any, 'ko')).toBe('결제 결과를 확인 중입니다');
       expect(told.body.error).not.toContain('being recorded');
     }
+    // 다른 확인이 동시에 도는 중에 물어도 같은 답이고, 화면에 남은 "담당자가 확인 중"은 다른 답이 덮지 못한다.
+    h.db.__patch(LOCK, { claimUntil: Date.now() + MINUTE });
+    const during = await pay({ body: { reconcile: true } });
+    expect(during.body).toMatchObject({ inProgress: true, bookingStatus: 'PAYMENT_REVIEW' });
+    h.db.__patch(LOCK, { claimUntil: 0 });
+    const held: any = { orderID: ID, flow: 'single', paymentStatus: 'CAPTURED', review: true, startedAt: 1, updatedAt: 1 };
+    for (const paymentStatus of ['CAPTURED', 'CAPTURE_UNKNOWN']) {
+      expect(recoveryHeadline(nextPointer(held, { orderID: ID, flow: 'single', paymentStatus, review: false } as any, false, 2) as any, 'ko')).toBe('결제가 접수되어 담당자가 확인 중입니다');
+    }
     expect(h.refund).not.toHaveBeenCalled();
     expect(alertKeys()).toEqual([`promo-stage-AMBIGUOUS-${ID}`]);
     expect(get(`bookings/${ID}`).status).toBe('CONFIRMED');

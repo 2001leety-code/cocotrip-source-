@@ -236,17 +236,21 @@ export async function verifyBearerMember(authHeader) {
 }
 
 // ── Response shapes ──────────────────────────────────────────────────────────
-/** `moneyMoved`: PayPal answered that the money seen before is not there now — the screen may then lower "paid" to "checking". */
-export function pendingPaymentResponse({ orderID, flow, paymentStatus, inProgress = false, productType = '', moneyMoved = false }) {
+/** `review`: the order was handed to the operator (promo code over its limit): "our team is checking", never "your booking is being recorded". The browser reads bookingStatus PAYMENT_REVIEW that way.
+ *  `moneyMoved`: PayPal answered that the money seen before is not there now — the screen may then lower "paid" to "checking". */
+export function pendingPaymentResponse({ orderID, flow, paymentStatus, inProgress = false, productType = '', moneyMoved = false, review = false }) {
   const captured = paymentStatus === 'CAPTURED';
   return {
     ok: false, code: 'PAYMENT_RECOVERY_PENDING', orderID, flow,
     // 2026-10-26 B6-1 r4: 원래 주문의 상품 — 클라이언트가 다른 상품 화면에서 이 주문을 자기 상품으로 저장·확정하지 않게.
     ...(productType && productType !== 'unknown' ? { productType: String(productType) } : {}),
     paymentStatus: captured ? 'CAPTURED' : 'CAPTURE_UNKNOWN',
-    bookingStatus: captured ? 'BOOKING_RECOVERY_PENDING' : 'BOOKING_STATE_UNKNOWN',
+    bookingStatus: !captured ? 'BOOKING_STATE_UNKNOWN' : review ? 'PAYMENT_REVIEW' : 'BOOKING_RECOVERY_PENDING',
+    ...(captured && review ? { paymentCaptured: true } : {}),
     finalized: false, retryable: false, inProgress, ...(moneyMoved ? { moneyMoved: true } : {}),
-    error: captured
+    error: captured && review
+      ? 'Payment was received. Our team is checking your booking and will contact you — do not pay again.'
+      : captured
       ? 'Payment was received. Your booking is still being recorded — do not pay again.'
       : 'Your payment result is still being confirmed — do not pay again.',
   };
@@ -345,7 +349,7 @@ export function lockPaymentStatus(lock) {
 }
 
 /** For pendingPaymentResponse: the status, and whether a browser that still remembers "received" must lower it (PayPal refused the payment or still holds it). */
-export const paymentState = (lock) => ({ paymentStatus: lockPaymentStatus(lock), moneyMoved: !!lock && !!(lock.moneyMovedAs || (lock.captureVerified || {}).pending) });
+export const paymentState = (lock) => ({ paymentStatus: lockPaymentStatus(lock), moneyMoved: !!lock && !!(lock.moneyMovedAs || (lock.captureVerified || {}).pending), review: !!lock && lock.promoStageUnknown === true });
 
 /** True when this attempt still needs the customer to stay on the same order before paying anything else. */
 export function isCheckoutUnresolved(lock, review) {

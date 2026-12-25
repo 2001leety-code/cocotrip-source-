@@ -193,9 +193,10 @@ export function nextPointer(held: PaymentRecovery | null, value: RememberValue, 
   const product = productFromServer && value.productType ? value.productType : held.productType;
   const next: PaymentRecovery = { ...base, flow: held.flow, productType: product };
   if (!product) delete next.productType;
-  if (value.paymentStatus === 'CAPTURE_UNKNOWN' && !value.review) {
-    if (held.paymentStatus === 'CAPTURED' && !moneyMoved) next.paymentStatus = 'CAPTURED';
-    if (held.review && !moneyMoved) { next.review = true; next.paymentStatus = held.paymentStatus; }
+  if (!value.review && !moneyMoved) {
+    if (value.paymentStatus === 'CAPTURE_UNKNOWN' && held.paymentStatus === 'CAPTURED') next.paymentStatus = 'CAPTURED';
+    // "Our team is checking it" stays until the order ends (booked, closed): a check that ran at the same time may still say "being recorded".
+    if (held.review) { next.review = true; next.paymentStatus = held.paymentStatus; }
   }
   // 2026-12-22 Astra re-review #1: an "unknown" answer (a check that lost its connection, a server error) never lifts a refusal.
   //   Only a server answer that this visitor proved the order (it says so with authRequired: false) or a new charge does.
