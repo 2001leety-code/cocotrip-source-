@@ -59,6 +59,13 @@ export function refundCallArgs(request) {
 }
 
 /**
+ * 취소·배차 취소 글에 적을 예약번호. 웹 결제 예약은 문서 번호(PayPal 주문번호)가 곧 손님·기사가 아는 예약번호다.
+ * 수동 입금 예약의 문서 번호는 PayPal 거래 번호일 수 있어서, 예약번호가 비었으면 번호 대신 말로 적는다.
+ */
+export const noticeRef = (booking, id) => booking.bookingRef
+  || (['manual_confirmed', 'webhook_confirmed'].includes(booking.paymentStatus) ? '예약번호 없음' : id);
+
+/**
  * 손님이 취소를 눌렀는데 운영자가 먼저 보낸 환불의 결과를 몰라 멈춘 예약은, 손님 화면에 '처리 중'으로 보인다(취소 단추가 다시 나오지 않게).
  * cancelAskedMs·manualRefundSent 는 2026-12-25 에 처음 생긴 칸이고 늘 함께 적는다 — 이 칸이 덜 적힌 옛 예약은 없다.
  * 운영자 환불이 거절돼도 사흘은 그대로다(손님은 연락을 기다린다). 그 뒤에도 예약이 확정이면 손님이 다시 누를 수 있다.

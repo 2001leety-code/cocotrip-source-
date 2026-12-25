@@ -31,7 +31,7 @@ import { buildManualPaymentEmail } from './_shared/manual-payment-emails.js';
 import { sendEmail } from './_send-email.js';
 import { resolveBookingAccess, isGuestManagedBooking } from './_shared/booking-access.js';
 import { refundPaypalCapture } from './_shared/paypal-refund.js';
-import { claimWritten, openRefundRequest, paidMinor, refundCallArgs } from './_shared/refund-request.js';
+import { claimWritten, noticeRef, openRefundRequest, paidMinor, refundCallArgs } from './_shared/refund-request.js';
 import { captureError } from './_shared/sentry.js';
 import { resolveIsSandbox } from './_shared/paypal.js';
 import { releaseSlotForCanceledOrder } from './_shared/slot-capacity.js';
@@ -540,9 +540,9 @@ export default async function handler(req, res) {
     // 2026-05-04: 어드민 텔레그램에는 친화적 라벨로 표시 (charter_custom_estimate →
     // "Custom Charter (Estimate — pending reconciliation)"). 어드민 검색은 booking 의
     // raw productType 필드로 가능.
-    //   웹 결제 예약은 PayPal 주문번호가 곧 예약번호다(손님 메일·신규 배차 글과 같은 번호) — 취소 글도 같은 번호여야 기사가 어느 예약인지 안다. 결제(capture)·환불 번호는 넣지 않는다.
+    //   번호는 손님 메일·신규 배차 글과 같은 예약번호(noticeRef) — 그래야 기사가 어느 예약인지 안다. 결제(capture)·환불 번호는 넣지 않는다.
     const notice = sendRefundTelegram({
-      bookingRef: booking.bookingRef || bookingID,
+      bookingRef: noticeRef(booking, bookingID),
       productType: productDisplayLabel(booking.productType),
       paxCount: booking.paxCount,
       tourDate: booking.tourDate,
