@@ -15,6 +15,8 @@
 import dailyReport from './_crons/daily-report.js';
 import refundReminder from './_crons/refund-reminder.js';
 import dispatchTimeoutSweep from './_crons/dispatch-timeout-sweep.js';
+// 2026-12-25 — 지난 운행을 '운행종료'로 (🔒 auto_complete_rides_enabled OFF = 플래그만 읽고 끝).
+import autoCompleteRides from './_crons/auto-complete-rides.js';
 import weeklyQualityReport from './_crons/weekly-quality-report.js';
 import dispatchReminder from './_crons/dispatch-reminder.js';
 import operatorTodoReminder from './_crons/operator-todo-reminder.js';
@@ -52,6 +54,7 @@ const JOBS = {
   'daily-report':            dailyReport,
   'refund-reminder':         refundReminder,
   'dispatch-timeout-sweep':  dispatchTimeoutSweep,
+  'auto-complete-rides':     autoCompleteRides,
   'weekly-quality-report':   weeklyQualityReport,
   'dispatch-reminder':       dispatchReminder,
   'operator-todo-reminder':  operatorTodoReminder,
