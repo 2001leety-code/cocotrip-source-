@@ -2,12 +2,13 @@
  * /api/partner-dispatch (2026-12-25) — 초대한 사장님이 자기 배차를 올리고, 보고, 거둔다.
  *
  * Auth: Authorization: Bearer <Firebase ID token> + dispatch_members 의 company + 스위치 두 개(partnerOn). 하나라도 아니면 404 OFF / 403
- * GET                                    → { account, noteKey, company, drivers: [{ id, name, joined }], dispatches: [...] }   자기 회사 것만. account = 이 초대의 번호. noteKey = 폰에 적어 두는 것을 잠그는 열쇠(noteKeyOf)
+ * GET                                    → { account, company, drivers: [{ id, name, joined }], dispatches: [...] }   자기 회사 것만. account = 이 초대의 번호. 화면이 쓰던 것을 초대마다 가른다
  * POST { action: 'send', account, form, driver, key, againOf? }  → { id, expiresAtMs, text, alerted }   text = 카카오톡으로 보낼 글(링크 포함, 이 답에만 있다)
  *   form = { to, from, pickup, dropoff, date, time, pax, payKrw, payWhen: day|next|month, carrier: rental|bus|taxi, confirmed: carrier 와 같은 값 }
  *   account = 화면을 열 때의 초대 번호. 그 사이 다른 회사로 다시 초대됐으면 ACCOUNT_CHANGED
  *   key = 화면이 만든 값. 답을 못 받아 같은 key 로 다시 보내면 같은 답이 온다. againOf = 다시 올리는 앞 배차의 id
- *   driver = { name, phone, memberId? }   memberId 를 고른 분께만 알림이 간다
+ *   driver = { memberId } 초대한 기사님: 알림이 가고 배차 바로가기에서 답한다. 또는 { name, phone }: 링크로 답한다
+ *   지역 칸은 알아본 시, 군, 동네 이름만 남긴다. 못 알아보면 INVALID_AREA
  * POST { action: 'cancel', id }          → { wasAccepted, alerted }
  */
 import { initAdminDb } from './_shared/firebase-admin.js';
@@ -16,7 +17,7 @@ import { buildAdminJsonCors } from './_shared/cors.js';
 import { captureError } from './_shared/sentry.js';
 import { publicSiteOrigin } from './_shared/internal-base-url.js';
 import { alertMember, memberById, memberOfLogin, tellMember } from './_shared/dispatch-members.js';
-import { cancelPartnerDispatch, driversOf, listPartnerDispatches, noteKeyOf, PARTNER_DISPATCHES, partnerOn, sendPartnerDispatch } from './_shared/partner-dispatch.js';
+import { cancelPartnerDispatch, driversOf, listPartnerDispatches, PARTNER_DISPATCHES, partnerOn, sendPartnerDispatch } from './_shared/partner-dispatch.js';
 
 export const maxDuration = 15;
 export const config = { runtime: 'nodejs' };
@@ -39,8 +40,8 @@ export default async function handler(req, res) {
     if (!owner || !owner.company) return send(403, { ok: false, code: 'NOT_INVITED' });
 
     if (req.method === 'GET') {
-      const [noteKey, drivers, dispatches] = await Promise.all([noteKeyOf(db, owner), driversOf(db, owner.id), listPartnerDispatches({ db, ownerId: owner.id })]);
-      return send(200, { ok: true, data: { account: owner.id, noteKey, company: owner.company, drivers: drivers.map(({ id, name, uid }) => ({ id, name, joined: !!uid })), dispatches } });
+      const [drivers, dispatches] = await Promise.all([driversOf(db, owner.id), listPartnerDispatches({ db, ownerId: owner.id })]);
+      return send(200, { ok: true, data: { account: owner.id, company: owner.company, drivers: drivers.map(({ id, name, uid }) => ({ id, name, joined: !!uid })), dispatches } });
     }
 
     let body = req.body;

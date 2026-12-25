@@ -4,6 +4,8 @@
  *   - 올릴 수 있는 일: 차와 기사님이 같은 회사(렌터카, 전세버스, 택시)에서 나오는 일만. 자가용은 고를 수 없고, 렌터카는 외국인 손님 이름으로
  *     빌린 차여야 한다. 서버는 회사를 직접 알아볼 수 없어, 올릴 때마다 사장님의 확인을 받아 때를 적고 확인이 없으면 거절한다(여객자동차 운수사업법 제34조, 제81조). 다른 회사의 차에 기사를 이어 주는 일은 돈을 받지 않아도 처벌된다.
  *   - 손님 이름과 연락처는 받지 않는다. 칸이 없고, 적는 글에 번호나 메일이 있으면 거절한다.
+ *   - 지역 칸에 적은 글은 그대로 쓰지 않는다. 그 글에서 알아본 시, 군, 동네 이름(표의 글자)만 적고 보낸다(areaOf).
+ *   - 초대한 기사님(memberId)께는 링크를 만들지 않는다. 구글로 로그인한 배차 바로가기에서만 답한다. 그 밖의 기사님은 이름과 번호를 적어 링크로 보낸다.
  *   - 기사님 한 분께 링크 하나. 문서 이름은 열쇠의 해시다. 기사님 번호는 열쇠와 섞은 해시로만 둔다(driver-offer.js 와 같다).
  *   - 수락 전에는 지역까지만, 정확한 주소는 수락한 기사님께만. 주소는 운행 7일 뒤, 기록은 30일 뒤 지운다.
  *   - 한 운행에 두 분이 확정되지 않게: 앞 배차가 살아 있으면 다시 올릴 수 없고, 통신이 끊겨 다시 누른 같은 요청은 새 배차를 만들지 않는다(key).
@@ -11,8 +13,9 @@
  *
  * nextAtMs 하나로 할 일을 찾는다: 10분 무응답 알림 → 답할 시간 끝 → 주소 지우기 → 기록 지우기.
  */
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { isCalendarDate, kstDatePlusDays, tourDateEndKstMs } from './calendar-date.js';
+import { dispatchArea } from './dispatch-area.js';
 import { DISPATCH_APP_FLAG, DISPATCH_MEMBERS, PARTNER_FLAG, sessionLeftMs } from './dispatch-member-keys.js';
 import { DRIVER_OFFER_PASSES, isOfferSecret, mobileOf, phoneHashOf, sha256 } from './driver-offer.js';
 import { validPayKrw } from './driver-pay.js';
@@ -31,13 +34,16 @@ const CARRIERS = new Set(['rental', 'bus', 'taxi']);
 const PAY_WHEN = { day: '운행한 날', next: '운행한 다음 날', month: '운행한 달 말일에' };
 
 const RECORD_DAYS = 30;
-const NOTE_DAYS = 30;
 const clean = (value, max) => String(value || '').normalize('NFC').replace(/[\p{C}<>]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max + 1);
-/** 메일이나 전화번호. 주소의 번지와 우편번호는 지나간다. */
-const hasContact = (text) => /@|\+\s?\d[\d\s().-]{6,}|(?<!\d)01[016789][\s().-]*\d{3,4}[\s().-]*\d{4}(?!\d)|(?<!\d)0\d{1,2}[\s().-]+\d{3,4}[\s.-]+\d{4}(?!\d)|(?<!\d)\(?\d{3}\)?([\s.-])\s?\d{3}\1\d{4}(?!\d)|\d{8,}/.test(text.normalize('NFKC'));
-/** 지역은 카톡 글과 잠금 화면, 수락 전 화면에 나온다. 숫자는 "을지로3가", "제2터미널", "1호선", "3번 출구", "제3땅굴"처럼 지역 이름에 붙는 것만 받는다. 남은 숫자는 번지나 층, 호수, 전화번호로 본다. 숫자가 없어도 사는 집 이름은 받지 않는다. */
-const HOME = /아파트|빌라|오피스텔|맨션|원룸|주택|지하(?!철|상가)|(?<![가-힣])[가나다라마바사]동(?![가-힣])|\b(?:apt|apartments?|villas?|room|unit|suite|floor|residence|condo)\b/i;
-const hasStreet = (text) => HOME.test(text) || /\p{N}/u.test(text.normalize('NFKC').replace(/(?<=[가-힣])\d가(?=역|동|[^가-힣]|$)|제\s?\d\s?땅굴|(?<!\d)63빌딩|(?<![\d.])4[.·]?19(?=\s?(?:민주|묘지|기념))|(?<!\d)(?:제\s?)?\d\s?(?:여객\s?)?터미널|(?<!\d)\d{1,2}(?:호선|번\s?출구)|\bterminal\s?\d(?!\d)|\bT\d(?!\d)/gi, ' '));
+/** 주소 칸에 적은 메일이나 전화번호. 번지와 우편번호는 지나간다. 전화번호처럼 보이는 "12 101-1203"도 막는다("101동 1203호"는 지나간다). */
+const hasContact = (text) => /@|\+\s?\d[\d\s().-]{6,}|(?<!\d)01[016789][\s().-]*\d{3,4}[\s().-]*\d{4}(?!\d)|(?<!\d)\(?\d{1,4}\)?[\s().-]+\d{3,4}[\s.-]+\d{4}(?!\d)|\d{8,}/.test(text.normalize('NFKC'));
+/** dispatch-area.js 의 표에 없는 시와 군. */
+const MORE_TOWNS = '구리 군포 시흥 오산 의왕 과천 안성 동두천 양주 연천 영월 화천 양구 음성 진천 괴산 보은 옥천 영동 증평 논산 계룡 당진 서산 금산 홍성 예산 서천 청양 익산 정읍 김제 완주 진안 장수 임실 순창 고창 부안 나주 광양 곡성 구례 고흥 화순 장흥 강진 해남 영암 무안 함평 영광 장성 완도 진도 신안 김천 영주 영천 상주 문경 경산 의성 청송 영양 영덕 청도 고령 성주 칠곡 예천 봉화 울진 울릉 사천 밀양 의령 함안 창녕 하동 산청 함양 거창 합천'.split(' ');
+/** 적은 글에서 알아본 지역 이름. 돌려주는 글자는 늘 표의 것이라 호텔 이름, 주소, 번호는 새지 않는다. 못 알아보면 ''. */
+const areaOf = (value) => {
+  const text = clean(value, 60);
+  return dispatchArea(text) || MORE_TOWNS.find((town) => new RegExp(`(?<![가-힣])${town}[시군]?(?![가-힣])`).test(text)) || '';
+};
 
 /** 스위치 두 개가 다 켜져 있을 때만. 읽지 못하면 꺼짐. */
 export async function partnerOn(db) {
@@ -47,14 +53,13 @@ export async function partnerOn(db) {
 function readForm(form, nowMs) {
   const f = form && typeof form === 'object' ? form : {};
   const trip = {
-    to: clean(f.to, 20), from: clean(f.from, 20), pickup: clean(f.pickup, 120), dropoff: clean(f.dropoff, 120),
+    to: areaOf(f.to), from: areaOf(f.from), pickup: clean(f.pickup, 120), dropoff: clean(f.dropoff, 120),
     date: String(f.date || ''), time: String(f.time || ''), pax: Number(f.pax), payKrw: Number(f.payKrw), payWhen: String(f.payWhen || ''), carrier: String(f.carrier || ''),
   };
   const bad = (code) => ({ code });
-  if (!trip.to || !trip.from || trip.to.length > 20 || trip.from.length > 20) return bad('INVALID_AREA');
+  if (!trip.to || !trip.from) return bad('INVALID_AREA');
   if (!trip.pickup || !trip.dropoff || trip.pickup.length > 120 || trip.dropoff.length > 120) return bad('INVALID_ADDRESS');
-  if ([trip.to, trip.from, trip.pickup, trip.dropoff].some(hasContact)) return bad('NO_GUEST_CONTACT');
-  if ([trip.to, trip.from].some(hasStreet)) return bad('AREA_ONLY');
+  if ([trip.pickup, trip.dropoff].some(hasContact)) return bad('NO_GUEST_CONTACT');
   if (!isCalendarDate(trip.date) || trip.date < kstDatePlusDays(nowMs) || trip.date > kstDatePlusDays(nowMs, 365)) return bad('INVALID_DATE');
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(trip.time) || startMs(trip) <= nowMs) return bad('INVALID_TIME');
   if (!Number.isInteger(trip.pax) || trip.pax < 1 || trip.pax > 60) return bad('INVALID_PAX');
@@ -78,11 +83,11 @@ const seenKey = (one, id) => sha256(JSON.stringify([id, one.payKrw, one.payWhen,
 const dayText = (iso) => `${Number(iso.slice(5, 7))}월 ${Number(iso.slice(8, 10))}일`;
 const timeText = (time) => { const [h, m] = time.split(':').map(Number); return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}시${m ? ` ${m}분` : ''}`; };
 /** 카카오톡으로 보낼 글. 금액과 정확한 주소는 적지 않는다. */
-const shareText = (one, url) => `[${one.company}] 새 배차예요.\n${dayText(one.date)} ${timeText(one.time)}, ${one.pax}명\n${one.from}에서 ${one.to}까지\n링크를 열어 답해 주세요.\n${url}`;
+const shareText = (one, url) => `[${one.company}] 새 배차예요.\n${dayText(one.date)} ${timeText(one.time)}, ${one.pax}명\n${one.from}에서 ${one.to}까지\n${one.memberId ? '배차 바로가기에서' : '링크를 열어'} 답해 주세요.\n${url}`;
 
 /**
  * 사장님이 배차 하나를 올린다. 부르는 쪽이 스위치와 사장님(owner.company)을 확인한 뒤에만 부른다.
- * driver.memberId = 이 사장님의 배차를 받기로 한 초대 기사님. 다르면 MEMBER_CHANGED
+ * driver = { memberId } 이 사장님의 배차를 받기로 한 초대 기사님(아니면 MEMBER_CHANGED), 또는 { name, phone } 링크로 답할 기사님
  * key = 화면이 만든 256비트 값. 같은 key 는 같은 배차다: 답을 못 받아 다시 보내도 하나만 생긴다. 적은 것이 다르면 ALREADY_SENT
  * againOf = 다시 올리는 앞 배차. 그 배차나, 그 배차에서 이어 올린 다른 배차가 아직 살아 있으면 STILL_LIVE. 날짜를 바꿔도 같은 운행으로 본다(자정을 넘겨 늦어진 픽업)
  * 이어 올린 것이 아니어도 날짜와 시간, 두 주소가 모두 같은 배차가 살아 있으면 SAME_RIDE
@@ -91,16 +96,13 @@ export async function sendPartnerDispatch({ db, owner, form, driver, key, againO
   if (!isOfferSecret(key)) return { ok: false, code: 'MISSING_KEY' };
   const { trip, code } = readForm(form, nowMs);
   if (code) return { ok: false, code };
-  const name = clean(driver && driver.name, 40);
-  const mobile = mobileOf(driver && driver.phone);
+  const memberId = String((driver && driver.memberId) || '');
+  const member = memberId ? (await driversOf(db, owner.id)).find((one) => one.id === memberId) : null;
+  if (memberId && !member) return { ok: false, code: 'MEMBER_CHANGED' };
+  const name = member ? member.name : clean(driver && driver.name, 40);
+  const mobile = member ? '' : mobileOf(driver && driver.phone);
   if (!name || name.length > 40 || /\d{3,}|@/.test(name.normalize('NFKC'))) return { ok: false, code: 'INVALID_DRIVER' };
-  if (!mobile) return { ok: false, code: 'DRIVER_PHONE_REQUIRED' };
-  let memberId = '';
-  if (driver.memberId) {
-    const mine = (await driversOf(db, owner.id)).find((one) => one.id === driver.memberId);
-    if (!mine || mine.name !== name) return { ok: false, code: 'MEMBER_CHANGED' };
-    memberId = mine.id;
-  }
+  if (!member && !mobile) return { ok: false, code: 'DRIVER_PHONE_REQUIRED' };
   const all = db.collection(PARTNER_DISPATCHES);
   const ownerRef = db.collection(DISPATCH_MEMBERS).doc(owner.id);
   const token = createHash('sha256').update(`${owner.id}:${key}`).digest('base64url');
@@ -108,10 +110,10 @@ export async function sendPartnerDispatch({ db, owner, form, driver, key, againO
 
   const expiresAtMs = Math.min(nowMs + OPEN_MS, startMs(trip));
   const one = {
-    ...trip, ownerId: owner.id, company: owner.company, driverName: name, memberId, phoneHash: phoneHashOf(token, mobile),
+    ...trip, ownerId: owner.id, company: owner.company, driverName: name, memberId, phoneHash: mobile ? phoneHashOf(token, mobile) : '',
     status: 'sent', sentAtMs: nowMs, confirmedAtMs: nowMs, expiresAtMs, nextAtMs: Math.min(nowMs + NUDGE_MS, expiresAtMs),
   };
-  const made = (saved) => ({ ok: true, id, expiresAtMs: saved.expiresAtMs, text: shareText(saved, `${origin}/driver/offer#t=${token}`), summary: areaSummary(saved), memberId: saved.status === 'sent' ? memberId : '', alerted: saved.alerted === true });
+  const made = (saved) => ({ ok: true, id, expiresAtMs: saved.expiresAtMs, text: shareText(saved, saved.memberId ? `${origin}/driver` : `${origin}/driver/offer#t=${token}`), summary: areaSummary(saved), memberId: saved.status === 'sent' ? memberId : '', alerted: saved.alerted === true });
   return db.runTransaction(async (tx) => {
     const before = await tx.get(all.doc(id));
     if (before.exists) {
@@ -124,9 +126,10 @@ export async function sendPartnerDispatch({ db, owner, form, driver, key, againO
     const live = mine.filter((item) => isLive(item, nowMs));
     if (live.filter((item) => item.status === 'sent').length >= MAX_OPEN) return { ok: false, code: 'TOO_MANY' };
     const last = mine.find((item) => item.id === againOf);
-    // 끝난 운행을 본으로 새로 올리면 새 운행이고, 아니면 앞 배차와 같은 운행이다
-    const ride = last && liveUntil(last) >= nowMs ? last.ride || last.id : id;
-    if (live.some((item) => item.id === againOf || (item.ride || item.id) === ride)) return { ok: false, code: 'STILL_LIVE' };
+    // 이어 올린 배차들은 날짜를 바꿔도 한 운행이고, 그 가운데 하나라도 살아 있으면 더 올리지 않는다. 끝난 운행을 본으로 올리면 새 운행이다
+    const chain = last ? last.ride || last.id : '';
+    if (live.some((item) => item.id === againOf || (chain && (item.ride || item.id) === chain))) return { ok: false, code: 'STILL_LIVE' };
+    const ride = last && liveUntil(last) >= nowMs ? chain : id;
     if (live.some((item) => rideKey(item) === rideKey(one))) return { ok: false, code: 'SAME_RIDE' };
     // 고른 기사님의 초대가 지워졌는데 이름을 그대로 두고 링크로 바꿔 올리지 못하게
     if (last && last.memberId && !memberId && last.driverName === name && !(await tx.get(db.collection(DISPATCH_MEMBERS).doc(last.memberId))).exists) return { ok: false, code: 'MEMBER_CHANGED' };
@@ -134,23 +137,6 @@ export async function sendPartnerDispatch({ db, owner, form, driver, key, againO
     tx.update(ownerRef, { postedAtMs: nowMs });
     tx.set(all.doc(id), { ...one, ride });
     return made(one);
-  });
-}
-
-/**
- * 사장님 폰에 적어 두는 기사님 번호와 링크를 잠그는 열쇠. 폰에는 잠근 글만 있고 열쇠는 여기에만 있다.
- * 초대마다 다르고, 초대를 지우면 함께 없어지고, 30일 동안 들어오지 않으면 새로 바뀐다. 그러면 폰에 남은 글은 아무도 읽지 못한다.
- */
-export async function noteKeyOf(db, owner, nowMs = Date.now()) {
-  if (owner.noteKey && owner.noteKeyAtMs > nowMs - DAY_MS) return owner.noteKey;
-  const ref = db.collection(DISPATCH_MEMBERS).doc(owner.id);
-  return db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists) return '';
-    const { noteKey: old, noteKeyAtMs } = snap.data();
-    const noteKey = old && noteKeyAtMs > nowMs - NOTE_DAYS * DAY_MS ? old : randomBytes(32).toString('base64url');
-    tx.update(ref, { noteKey, noteKeyAtMs: nowMs });
-    return noteKey;
   });
 }
 
@@ -237,7 +223,7 @@ export async function handlePartnerOffer({ db, action, token, device, seen, phon
     // 사장님 초대가 지워졌으면 그 회사의 배차는 답을 받지 않는다. 이미 수락한 운행의 주소는 기사님이 계속 본다
     const owner = await tx.get(db.collection(DISPATCH_MEMBERS).doc(one.ownerId));
     if (one.status === 'sent' && (!owner.exists || !owner.data().company)) return { result: { state: 'check', sender: one.company }, changed: '', known };
-    // 초대가 지워진 기사님은 받아 둔 카톡 링크로도 새로 수락하지 못한다
+    if (one.memberId && !known) return { result: { state: 'reopen' }, changed: '' }; // 초대한 기사님은 바로가기에서만 답한다
     if (one.status === 'sent' && one.memberId && !(await tx.get(db.collection(DISPATCH_MEMBERS).doc(one.memberId))).exists) return { result: { state: 'check', sender: one.company }, changed: '', known };
     const ref = all.doc(id);
     const now = describe({ one, id, deviceHash, nowMs, full: action === 'guest', known });

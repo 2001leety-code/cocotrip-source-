@@ -13,31 +13,27 @@ vi.mock('@/lib/authFetch', () => ({
   },
 }));
 import { PartnerBoard } from '../../src/pages/driver/PartnerBoard';
-import { forgetPartnerNotes, NO_NOTES, noteTurn, pruneNotes, readNotes, saveNotes, wholeNumber } from '../../src/pages/driver/driverText';
-import type { Notes } from '../../src/pages/driver/driverText';
+import { wholeNumber } from '../../src/pages/driver/driverText';
 
 const TRIP = { to: '강릉 안목', from: '서울역', pickup: '가짜로 1', dropoff: '가짜호텔', date: '2099-01-15', time: '09:00', pax: 4, payKrw: 123_000, payWhen: 'month', carrier: 'rental' };
 const one = (patch = {}) => ({ id: 'p1', state: 'sent', ...TRIP, driverName: '김가짜', memberId: '', sentAtMs: Date.now() - 60_000, expiresAtMs: Date.now() + 29 * 60_000, openedAtMs: 0, over: false, ...patch });
-const [KEY, OTHER_KEY] = ['A'.repeat(43), 'B'.repeat(43)];
-const board = (dispatches: unknown[] = [], drivers: unknown[] = []) => { world.board = { account: 'a1', noteKey: KEY, company: '가짜관광', drivers, dispatches }; };
+const board = (dispatches: unknown[] = [], drivers: unknown[] = []) => { world.board = { account: 'a1', company: '가짜관광', drivers, dispatches }; };
 const type = (label: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 const [full, gone] = [vi.fn(), vi.fn()];
 const show = () => render(<PartnerBoard onFull={full} onGone={gone} />);
 
 beforeEach(() => { localStorage.clear(); world.down = false; world.gone = ''; full.mockClear(); gone.mockClear(); window.scrollTo = vi.fn() as unknown as typeof window.scrollTo; world.post = vi.fn(async () => ({ ok: true, data: { id: 'p1', text: '[가짜관광] 새 배차예요.\nhttps://x.test/driver/offer#t=x', expiresAtMs: Date.now() + 1_800_000, alerted: false } })); });
+const PHONE = /^기사님 휴대폰 번호/;
 const RENTAL = '외국인 손님 이름으로 차를 빌렸고, 기사님도 그 회사에서 나와요';
-const NOTE = (patch: Partial<Notes> = {}): Notes => ({ drivers: [{ name: '김가짜', phone: '01000001111', memberId: '', atMs: Date.now() }], sent: { p1: { text: 'x', textUntilMs: Date.now() + 1e6, phone: '01000001111', untilMs: Date.now() + 1e9 } }, ...patch });
-const saved = (patch: Partial<Notes> = {}) => saveNotes(NOTE(patch), KEY);
-const onPhone = () => localStorage.getItem('cc_partner_notes');
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { expect(localStorage.length).toBe(0); /* 폰에는 아무것도 적지 않는다 */ cleanup(); vi.unstubAllGlobals(); });
 
-it('표지판을 채워 올리고, 글을 카톡으로 보내고, 번호는 이 폰에만 적어 둔다', async () => {
+it('표지판을 채워 올리고, 글을 카톡으로 보낸다. 번호와 글은 폰에 적지 않는다', async () => {
   board(); show();
   await screen.findByText('올린 배차가 없어요');
   press('새 배차 올리기');
   type('가는 지역', '강릉 안목'); type('타는 지역', '서울역'); type('날짜', '2099-01-15'); type('시간', '09:00'); type('인원', '4명');
-  type(/받는 금액/, '123000'); fireEvent.blur(screen.getByLabelText(/받는 금액/)); expect((screen.getByLabelText(/받는 금액/) as HTMLInputElement).value).toBe('123,000'); type(/^타는 곳/, '가짜로 1'); type(/^내리는 곳/, '가짜호텔'); type('기사님 이름', '김가짜'); type('기사님 휴대폰 번호', '010-0000-1111');
+  type(/받는 금액/, '123000'); fireEvent.blur(screen.getByLabelText(/받는 금액/)); expect((screen.getByLabelText(/받는 금액/) as HTMLInputElement).value).toBe('123,000'); type(/^타는 곳/, '가짜로 1'); type(/^내리는 곳/, '가짜호텔'); type('기사님 이름', '김가짜'); type(PHONE, '010-0000-1111');
   press('배차 올리기');
   expect((await screen.findByRole('alert')).textContent).toContain('어느 회사인지');
   expect(world.post).not.toHaveBeenCalled();
@@ -53,34 +49,35 @@ it('표지판을 채워 올리고, 글을 카톡으로 보내고, 번호는 이 
   expect(world.post.mock.calls[0][0].key).toBe(world.post.mock.calls[1][0].key); // 다시 눌러도 같은 배차다
   expect(world.post.mock.calls[1][0]).toEqual({
     action: 'send', account: 'a1', key: expect.stringMatching(/^[\w-]{43}$/), form: { to: '강릉 안목', from: '서울역', pickup: '가짜로 1', dropoff: '가짜호텔', date: '2099-01-15', time: '09:00', payWhen: 'day', carrier: 'rental', pax: 4, payKrw: 123_000, confirmed: 'rental' },
-    driver: { name: '김가짜', phone: '01000001111', memberId: '' },
+    driver: { name: '김가짜', phone: '01000001111' },
   });
   const share = vi.fn(async () => {}); vi.stubGlobal('navigator', Object.create(window.navigator, { share: { value: share } }));
   press('카톡으로 보내기');
   expect(share).toHaveBeenCalledWith({ text: '[가짜관광] 새 배차예요.\nhttps://x.test/driver/offer#t=x' });
-  await waitFor(() => expect(onPhone()).toBeTruthy());
-  expect(onPhone()).not.toContain('0000'); // 잠겨 있다
-  expect((await readNotes(KEY)).sent.p1).toMatchObject({ phone: '01000001111' });
-  forgetPartnerNotes();
-  expect(onPhone()).toBeNull();
+  expect(screen.getByRole('link', { name: '전화 걸기' }).getAttribute('href')).toBe('tel:01000001111'); // 화면을 열어 둔 동안에는 전화도 걸 수 있다
+  cleanup(); show();
+  fireEvent.click(await screen.findByRole('button', { name: /강릉 안목/ }));
+  await screen.findByText(/화면을 열어 둔 동안에만/);
+  expect(screen.queryByRole('link', { name: '전화 걸기' })).toBeNull();
 });
 
-it('지난 배차를 다시 올리면 날짜와 렌터카 확인만 비고 나머지는 채워진다', async () => {
-  await saved();
+it('지난 배차를 다시 올리면 날짜, 기사님 번호, 회사 확인만 비고 나머지는 채워진다', async () => {
   board([one({ state: 'accepted', over: true, date: '2026-01-15' })]); show();
   fireEvent.click(await screen.findByRole('button', { name: '서울역에서 강릉 안목 다시 올리기' }));
   const value = (label: RegExp | string) => (screen.getByLabelText(label) as HTMLInputElement).value;
-  expect([value('가는 지역'), value('날짜'), value('시간'), value(/받는 금액/), value(/^타는 곳/), value('기사님 휴대폰 번호')]).toEqual(['강릉 안목', '', '09:00', '123,000', '가짜로 1', '01000001111']);
+  expect([value('가는 지역'), value('날짜'), value('시간'), value(/받는 금액/), value(/^타는 곳/), value('기사님 이름'), value(PHONE)]).toEqual(['강릉 안목', '', '09:00', '123,000', '가짜로 1', '김가짜', '']);
   expect((screen.getByLabelText('그달 말일') as HTMLInputElement).checked).toBe(true);
   expect((screen.getByLabelText(RENTAL) as HTMLInputElement).checked).toBe(false);
 });
 
-it('초대된 기사님을 고르면 알림으로 보낸다', async () => {
-  board([], [{ id: 'm1', name: '박가짜', joined: true }]); show();
+it('초대된 기사님을 고르면 이름과 번호를 적지 않고 알림으로 보낸다. 이름만 같은 분은 따로 보인다', async () => {
+  board([one({ state: 'expired', driverName: '박가짜' })], [{ id: 'm1', name: '박가짜', joined: true }]); show();
   fireEvent.click(await screen.findByRole('button', { name: '새 배차 올리기' }));
   press('박가짜');
+  expect(screen.queryByLabelText('기사님 이름')).toBeNull();
   expect(screen.getByRole('button', { name: '기사님께 알림 보내기' })).toBeTruthy();
-  type('기사님 이름', '박가짜 '); type('기사님 이름', '박가짜'); // 이름을 손으로 적으면, 이름이 같아도 초대된 그분으로 보지 않는다
+  press('박가짜 (링크)');
+  expect((screen.getByLabelText('기사님 이름') as HTMLInputElement).value).toBe('박가짜');
   expect(screen.getByRole('button', { name: '배차 올리기' })).toBeTruthy();
 });
 
@@ -88,7 +85,7 @@ it('10분 동안 답이 없으면 알려 주고, 취소는 한 번 더 묻는다
   board([one({ sentAtMs: Date.now() - 11 * 60_000 })]); show();
   fireEvent.click(await screen.findByRole('button', { name: /강릉 안목/ }));
   await screen.findByText('10분 동안 답이 없어요');
-  expect(screen.getByText(/배차를 올린 폰에만/)).toBeTruthy(); // 다른 폰에서는 링크가 없다
+  expect(screen.getByText(/화면을 열어 둔 동안에만/)).toBeTruthy(); // 다른 폰에서는 링크가 없다
   press('배차 취소'); expect(world.post).not.toHaveBeenCalled();
   board([one({ state: 'cancelled' })]);
   press('정말 취소하기');
@@ -101,10 +98,10 @@ it('10분 동안 답이 없으면 알려 주고, 취소는 한 번 더 묻는다
 it('숫자를 다르게 읽을 수 있으면 보내지 않고 다시 묻는다', async () => {
   expect(['4', '4명', ' 12 ', '50,000원', '1,234,567'].map(wholeNumber)).toEqual([4, 4, 12, 50_000, 1_234_567]);
   for (const text of ['', '성인 2명 아동 1명', '2+1', '50,000.00', '50,00', '50000,00', '2 1', '1 000', '5만원', '-3']) expect(wholeNumber(text)).toBeNaN();
-  await saved(); board([one({ state: 'expired', carrier: 'bus' })]); show();
+  board([one({ state: 'expired', carrier: 'bus' })]); show();
   fireEvent.click(await screen.findByRole('button', { name: /강릉 안목/ }));
   press('다시 올리기');
-  type('날짜', '2099-01-20'); type('인원', '성인 2명 아동 1명'); fireEvent.click(screen.getByLabelText('차와 기사님이 같은 회사에서 나와요'));
+  type('날짜', '2099-01-20'); type(PHONE, '010-0000-1111'); type('인원', '성인 2명 아동 1명'); fireEvent.click(screen.getByLabelText('차와 기사님이 같은 회사에서 나와요'));
   press('배차 올리기');
   expect((await screen.findByRole('alert')).textContent).toContain('숫자 하나로');
   type('인원', '2 1'); press('배차 올리기'); expect((await screen.findByRole('alert')).textContent).toContain('숫자 하나로');
@@ -129,80 +126,70 @@ it('취소는 됐는데 목록을 다시 읽지 못해도 확정으로 남지 �
   expect(screen.queryByText(/손님 이름과 연락처는 기사님께 직접/)).toBeNull();
 });
 
-it('폰에 적은 번호와 글은 잠겨 있고, 그 초대의 열쇠로만, 기한 안의 것만 읽힌다', async () => {
-  const now = Date.now();
-  await saved();
-  expect(onPhone()).not.toMatch(/0000|김가짜/);
-  expect((await readNotes(KEY)).drivers).toHaveLength(1);
-  expect((await readNotes(KEY, now + 2e6)).sent.p1).toMatchObject({ text: '', phone: '01000001111' });
-  expect((await readNotes(KEY, now + 2e9)).sent).toEqual({});
-  expect((await readNotes(KEY, now + 91 * 86_400_000)).drivers).toEqual([]);
-  expect((await readNotes(KEY)).drivers).toEqual([]); // 기한이 지난 것은 폰에서도 지운다
-  await saved();
-  expect(await readNotes(OTHER_KEY)).toEqual(NO_NOTES);
-  expect(onPhone()).toBeNull(); // 다른 회사 초대로 들어오거나 열쇠가 바뀌면 지운다
-});
-
 const MEMBER = { id: 'm1', name: '김가짜', joined: true };
-const withMember = () => saved({ drivers: [{ name: '김가짜', phone: '01000001111', memberId: 'm1', atMs: Date.now() }] });
 const again = async (patch = {}) => { board([one({ state: 'rejected', carrier: 'bus', memberId: 'm1', ...patch })], [MEMBER]); show(); fireEvent.click(await screen.findByRole('button', { name: /강릉 안목/ })); press('다시 올리기'); type('날짜', '2099-01-20'); };
 const SAME = '차와 기사님이 같은 회사에서 나와요';
 
-it('고른 기사님의 번호를 바꾸면 그분께 알림을 보내지 않는다', async () => {
-  await withMember(); await again();
-  expect(screen.getByRole('button', { name: '기사님께 알림 보내기' })).toBeTruthy();
-  type('기사님 휴대폰 번호', '01000002222');
-  expect(screen.getByRole('button', { name: '김가짜' }).getAttribute('aria-pressed')).toBe('false');
-  expect(screen.getByText(/알림 대신 카카오톡 링크로/)).toBeTruthy();
-  fireEvent.click(screen.getByLabelText(SAME)); press('배차 올리기');
+it('초대된 기사님은 다시 올릴 때도 고른 그대로고, 보낼 때 이름과 번호 대신 초대 번호만 간다', async () => {
+  await again();
+  expect(screen.getByRole('button', { name: '김가짜' }).getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(screen.getByLabelText(SAME)); press('기사님께 알림 보내기');
   await waitFor(() => expect(world.post).toHaveBeenCalled());
-  expect(world.post.mock.calls[0][0].driver).toEqual({ name: '김가짜', phone: '01000002222', memberId: '' });
+  expect(world.post.mock.calls[0][0].driver).toEqual({ memberId: 'm1' });
 });
 
-it('번호가 이 폰에 없거나 초대가 지워진 분은 고른 채로 두지 않는다', async () => {
-  await again();
-  expect(screen.getByRole('button', { name: '김가짜' }).getAttribute('aria-pressed')).toBe('false');
-  cleanup();
-  await withMember(); board([one({ state: 'rejected', memberId: 'm1' })], []); show();
+it('초대가 지워진 기사님은 다시 올릴 때 비우고, 쓰는 동안 지워지면 다시 고르게 한다', async () => {
+  board([one({ state: 'rejected', memberId: 'm1' })], []); show();
   fireEvent.click(await screen.findByRole('button', { name: /강릉 안목/ })); press('다시 올리기');
   expect((screen.getByLabelText('기사님 이름') as HTMLInputElement).value).toBe('');
-});
-
-it('쓰는 동안 그 기사님의 초대가 지워지면 링크로 바꿔 올리지 않고 다시 고르게 한다', async () => {
-  await withMember(); await again();
-  fireEvent.click(screen.getByLabelText(SAME));
+  cleanup();
+  await again(); fireEvent.click(screen.getByLabelText(SAME));
   board([one({ state: 'rejected', carrier: 'bus', memberId: 'm1' })], []);
   document.dispatchEvent(new Event('visibilitychange'));
-  await waitFor(() => expect(screen.queryByRole('button', { name: '김가짜' })).toBeNull());
+  await screen.findByText(/명단에서 빠졌어요/);
   press('배차 올리기');
   expect((await screen.findByRole('alert')).textContent).toContain('명단이 바뀌었어요');
   expect(world.post).not.toHaveBeenCalled();
 });
 
-it('같은 회사 확인은 그 기사님에 대한 것이라, 기사님을 바꾸면 풀린다', async () => {
-  await withMember(); await again();
-  const checked = () => (screen.getByLabelText(SAME) as HTMLInputElement).checked;
-  fireEvent.click(screen.getByLabelText(SAME)); expect(checked()).toBe(true);
-  type('기사님 이름', '이가짜'); expect(checked()).toBe(false);
-  fireEvent.click(screen.getByLabelText(SAME)); type('기사님 휴대폰 번호', '01000003333'); expect(checked()).toBe(false);
-  fireEvent.click(screen.getByLabelText(SAME)); fireEvent.click(screen.getByLabelText('택시')); expect(checked()).toBe(false);
+it('같은 회사 확인은 그 기사님에 대한 것이라, 기사님이나 회사 종류를 바꾸면 풀린다', async () => {
+  await again();
+  const box = () => screen.getByLabelText(SAME) as HTMLInputElement;
+  const check = () => { fireEvent.click(box()); expect(box().checked).toBe(true); };
+  check(); press('김가짜'); expect(box().checked).toBe(false);
+  type('기사님 이름', '이가짜'); check(); type('기사님 이름', '박가짜'); expect(box().checked).toBe(false);
+  check(); type(PHONE, '01000003333'); expect(box().checked).toBe(false);
+  check(); fireEvent.click(screen.getByLabelText('택시')); expect(box().checked).toBe(false);
 });
 
-it('답을 기다리는 사이 로그아웃하면 늦게 온 답이 번호와 링크를 다시 적지 않는다', async () => {
-  await withMember(); await again();
-  fireEvent.click(screen.getByLabelText(SAME));
+it('연락처 고르기가 있는 폰에서는 한 분을 골라 채운다. 없는 폰에는 단추가 없다', async () => {
+  board(); show(); fireEvent.click(await screen.findByRole('button', { name: '새 배차 올리기' }));
+  expect(screen.queryByRole('button', { name: '연락처에서 고르기' })).toBeNull();
+  cleanup();
+  const select = vi.fn(async () => [{ name: ['이가짜'], tel: ['+82 10-0000-2222'] }]);
+  vi.stubGlobal('navigator', Object.create(window.navigator, { contacts: { value: { select } } }));
+  show(); fireEvent.click(await screen.findByRole('button', { name: '새 배차 올리기' }));
+  press('연락처에서 고르기');
+  await waitFor(() => expect((screen.getByLabelText('기사님 이름') as HTMLInputElement).value).toBe('이가짜'));
+  expect((screen.getByLabelText(PHONE) as HTMLInputElement).value).toBe('010-0000-2222');
+});
+
+it('답을 기다리는 사이 다른 회사로 다시 초대되면, 늦게 온 답이 새 회사 화면에 들어오지 않는다', async () => {
+  board(); show(); fireEvent.click(await screen.findByRole('button', { name: '새 배차 올리기' }));
+  type('가는 지역', '강릉'); type('타는 지역', '서울역'); type('날짜', '2099-01-15'); type('시간', '09:00'); type('인원', '4'); type(/받는 금액/, '123000');
+  type(/^타는 곳/, '가짜로 1'); type(/^내리는 곳/, '가짜호텔'); type('기사님 이름', '이가짜'); type(PHONE, '01000002222');
+  fireEvent.click(screen.getByLabelText('택시')); fireEvent.click(screen.getByLabelText(SAME));
   let done: (value: unknown) => void = () => {};
   world.post.mockImplementationOnce(() => new Promise((resolve) => { done = resolve; }));
-  press('기사님께 알림 보내기');
-  await waitFor(() => expect(world.post).toHaveBeenCalled());
-  forgetPartnerNotes(); // 로그아웃 단추가 부른다
-  done({ ok: true, data: { id: 'p2', text: '링크', expiresAtMs: Date.now() + 1e6, alerted: true } });
-  await waitFor(() => expect(screen.queryByText('보내는 중이에요')).toBeNull());
-  expect(onPhone()).toBeNull();
-  const turn = noteTurn(); // 첫 배차: 폰에 아직 적은 것이 없다
-  localStorage.setItem('cc_partner_out', 'other'); // 다른 탭의 로그아웃
-  await saveNotes(NOTE(), KEY, turn);
-  expect(onPhone()).toBeNull();
+  press('배차 올리기'); await waitFor(() => expect(world.post).toHaveBeenCalled());
+  world.board = { account: 'a2', company: '견본여행', drivers: [], dispatches: [] };
+  document.dispatchEvent(new Event('visibilitychange'));
+  await screen.findByText(/견본여행에서 올린 배차만/);
+  expect(full).toHaveBeenLastCalledWith(false);
+  done({ ok: true, data: { id: 'p2', text: '앞 회사 링크' } });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(screen.getByText('올린 배차가 없어요')).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/앞 회사|이가짜/);
 });
 
 it('취소하기 전에 물은 목록이 늦게 와도 확정으로 돌아가지 않는다', async () => {
@@ -221,50 +208,12 @@ it('취소하기 전에 물은 목록이 늦게 와도 확정으로 돌아가지
   expect(screen.getByText('취소한 배차예요')).toBeTruthy();
 });
 
-it('적어 둔 것의 기한은 화면을 켜 둔 동안에도 본다', () => {
-  const now = Date.now(); const notes = NOTE();
-  expect(pruneNotes(notes, now)).toBe(notes);
-  expect(pruneNotes(notes, now + 2e6).sent.p1.text).toBe('');
-});
-
-it('번호를 고친 뒤 같은 기사님을 다시 누르면 새 번호가 남는다', async () => {
-  await withMember(); await again();
-  type('기사님 휴대폰 번호', '01000002222');
-  press('김가짜');
-  expect((screen.getByLabelText('기사님 휴대폰 번호') as HTMLInputElement).value).toBe('01000002222');
-  expect(screen.getByRole('button', { name: '기사님께 알림 보내기' })).toBeTruthy();
-});
-
-it('쓰는 동안 다른 회사로 다시 초대되면 쓰던 화면을 닫고 앞 회사의 것을 남기지 않는다', async () => {
-  await withMember(); await again();
-  world.board = { account: 'a2', noteKey: OTHER_KEY, company: '견본여행', drivers: [], dispatches: [] };
-  document.dispatchEvent(new Event('visibilitychange'));
-  await screen.findByText('올린 배차가 없어요');
-  expect(screen.getByText(/견본여행에서 올린 배차만/)).toBeTruthy();
-  expect(full).toHaveBeenLastCalledWith(false);
-  expect(onPhone()).toBeNull();
-});
-
-it('초대가 없어지면 폰에 적은 것을 지우고 바깥에 알린다. 인터넷이 끊긴 것과 다르다', async () => {
-  await saved(); board([one()]); show();
+it('초대가 없어지면 바깥에 알린다. 인터넷이 끊긴 것과 다르다', async () => {
+  board([one()]); show();
   await screen.findByRole('button', { name: /강릉 안목/ });
   world.down = true; document.dispatchEvent(new Event('visibilitychange'));
   await screen.findByText(/지금 상태를 확인하지 못했어요/);
-  expect(onPhone()).toBeTruthy(); expect(gone).not.toHaveBeenCalled();
+  expect(gone).not.toHaveBeenCalled();
   world.down = false; world.gone = 'NOT_INVITED'; document.dispatchEvent(new Event('visibilitychange'));
   await waitFor(() => expect(gone).toHaveBeenCalled());
-  expect(onPhone()).toBeNull();
-});
-
-it('폰에 적지 못해도 방금 올린 배차의 글은 화면에 남는다', async () => {
-  await withMember(); await again();
-  fireEvent.click(screen.getByLabelText(SAME));
-  const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('QuotaExceededError'); });
-  board([one({ memberId: 'm1' })], [MEMBER]);
-  press('기사님께 알림 보내기');
-  await screen.findByRole('button', { name: '카톡으로 보내기' });
-  document.dispatchEvent(new Event('visibilitychange'));
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  expect(screen.getByRole('button', { name: '카톡으로 보내기' })).toBeTruthy();
-  full.mockRestore();
 });
