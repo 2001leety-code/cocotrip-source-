@@ -1090,7 +1090,7 @@ export default function AdminCalendar() {
                             <option value="">골라 주세요</option>
                             {SALES_CHANNELS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                           </select>
-                          <p className="mt-1 text-xs text-gray-400">안내 메일은 직접 연락한 손님께만 갑니다. 조종석에서 "손으로 넣은 예약도 안내"를 켠 동안에만 보냅니다.</p>
+                          <p className="mt-1 text-xs text-gray-400">안내 메일은 직접 연락한 손님께만 갑니다. 조종석에서 "손으로 넣은 예약도 안내"를 켠 동안에만, 같은 이름과 주소로 온 사이트 문의가 있을 때 보냅니다. 없으면 보내지 않고 알려 드립니다.</p>
                         </div>
                       )}
 

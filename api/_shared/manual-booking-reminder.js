@@ -3,6 +3,7 @@
  * 🔒 manual_booking_mails_enabled 가 꺼져 있거나 못 읽으면 아무것도 읽지도 쓰지도 보내지도 않는다.
  *
  * 대상: 직접 연락한 손님(salesChannel 'direct')의 확정 예약 + 메일 주소 있음. 사이트 결제 예약은 refund-reminder 가 따로 보낸다.
+ * 주소가 그 손님 것이라는 기록이 없으면 보내지 않고 운영자에게 알린다(hand-entered-address.js).
  * 보낸 기록은 같은 칸(freeCancelReminderSent)에 남긴다. 보내기 전에 선점하고, 갔는지 모르면 다시 보내지 않는다(booking-idempotency.js).
  */
 import { sendEmail } from '../_send-email.js';
@@ -10,12 +11,12 @@ import { claimStepSafe, finalizeStep, markOutcomeUnknown, stepStateField } from 
 import { isAmbiguousSendError } from './processor-outcome.js';
 import { isPreviewSuppressed } from './preview-notification-policy.js';
 import { getFailClosedRuntimeFlag } from './runtime-flags.js';
-import { isCancelledByAdmin } from './admin-cancelled.js';
 import { isKnownTestBooking } from './booking-test-flags.js';
 import { isAdminBypassBooking } from './admin-bypass-detector.js';
 import { isNoRideBooking } from './booking-details.js';
 import { bookingGuestName } from './booking-contact.js';
-import { handEnteredMailTo } from './manual-booking.js';
+import { handEnteredMailTo, isHandEnteredConfirmed } from './manual-booking.js';
+import { isGuestsOwnAddress } from './hand-entered-address.js';
 import { buildHandEnteredReminderEmail } from './guest-trip-mails.js';
 import { notifyOperator } from './operator-alerts.js';
 import { escapeTelegram } from './escape.js';
@@ -24,11 +25,11 @@ const FIELD = 'freeCancelReminderSent';
 const MAX_PER_RUN = 20;
 // 굵은 곳은 디스코드에도 그대로 나간다 — 고정된 말만(discord-safe-text.js).
 const NOT_SENT = '⚠️ <b>4일 뒤 떠나는 손님께 안내 메일을 보내지 못했어요.</b> 손님께 직접 한 번 연락해 주세요.';
+const NOT_PROVEN = '⚠️ <b>4일 뒤 떠나는 손님께 안내 메일을 보내지 않았어요. 적어 둔 메일 주소가 그 손님 것인지 확인하지 못했어요.</b> 같은 이름과 주소로 온 사이트 문의가 있을 때만 저절로 보냅니다. 손님께 직접 한 번 연락해 주세요.';
 const UNKNOWN = '⚠️ <b>4일 뒤 떠나는 손님께 보낸 안내 메일이 갔는지 알 수 없어요.</b> 손님께 직접 한 번 연락해 주세요.';
 
 function mailable(id, b) {
-  return String(b.status || '').trim().toLowerCase() === 'confirmed'
-    && !isCancelledByAdmin(b) && String(b.adminStatus || '').trim().toLowerCase() !== 'completed'
+  return isHandEnteredConfirmed(b)
     && !b[FIELD] && !b.payerEmail
     && !isKnownTestBooking(id, b) && !isAdminBypassBooking({ id, ...b }) && !isNoRideBooking(b)
     && Boolean(handEnteredMailTo(b));
@@ -54,6 +55,13 @@ export async function sendHandEnteredReminders({ db, FieldValue, targetDate, lan
     if (!mailable(doc.id, b) || b.tourDate !== targetDate) { await release(FieldValue.delete()); continue; }
     const to = handEnteredMailTo(b);
     const name = bookingGuestName(b);
+    const own = await isGuestsOwnAddress(db, to, name).catch((err) => { console.error('[manual-booking-reminder] 주소 확인 실패:', doc.id, err.message); return false; });
+    if (!own) {
+      await release('failed').catch(() => {});
+      out.failed++;
+      await tell(b, NOT_PROVEN);
+      continue;
+    }
     const language = ['ko', 'en', 'ja', 'zh'].includes(b.language) ? b.language : languageOf(to, name);
     try {
       await sendEmail({ to, ...buildHandEnteredReminderEmail({ booking: b, name, language }) });

@@ -29,7 +29,7 @@ vi.mock('../../api/_shared/dispatch-state.js', async (original) => {
   return { ...real, dispatchState: (b: any, now?: number) => ({ ...real.dispatchState(b, now), changed: h.changed }) };
 });
 
-const { default: dayBefore, inWindow } = await import('../../api/_crons/guest-day-before.js');
+const { default: dayBefore, guestDayBeforeNow, inWindow } = await import('../../api/_crons/guest-day-before.js');
 const { default: refundReminder } = await import('../../api/_crons/refund-reminder.js');
 const { default: reviewRequest } = await import('../../api/_crons/review-request.js');
 const { handEnteredMailTo } = await import('../../api/_shared/manual-booking.js');
@@ -62,6 +62,7 @@ function fakeDb(start: Record<string, Record<string, Data>>) {
   });
   const query = (name: string, conds: [string, string, any][]): any => ({
     where: (f: string, op: string, v: any) => query(name, [...conds, [f, op, v]]),
+    limit: () => query(name, conds),
     get: async () => {
       await tick(); log.queries++;
       if (new Set(conds.map(([f]) => f)).size > 1 && conds.some(([, op]) => op !== '==')) throw new Error('FAILED_PRECONDITION: index');
@@ -384,6 +385,7 @@ describe('손으로 넣은 예약의 4일 전 안내와 후기 부탁', () => {
     pickupLocation: 'Made Up Hotel', pickupTime: '08:00', memo: 'owner note 300000', amountUSD: 400, guestEmail: 'hand@example.com', salesChannel: 'direct', createdAt: ts(EVE), ...more,
   });
   const MANUAL_ON = { manual_booking_mails_enabled: true };
+  const WROTE = { charter_inquiries: { Q: { name: 'Made Up', email: 'hand@example.com' } } };
 
   it('꺼져 있으면 답과 쓰기가 지금과 글자까지 같다', async () => {
     const paid = site({ tourDate: D4 });
@@ -398,7 +400,7 @@ describe('손으로 넣은 예약의 4일 전 안내와 후기 부탁', () => {
     setup({
       M: hand(), K: hand({ salesChannel: 'getyourguide', guestEmail: 'k@example.com' }), U: hand({ salesChannel: '', guestEmail: 'u@example.com' }), N: hand({ guestEmail: '' }),
       C: hand({ adminStatus: 'cancelled', guestEmail: 'c@example.com' }), T: hand({ tourDate: '2026-12-31', guestEmail: 't@example.com' }), 'TEST-1': hand({ guestEmail: 'x@example.com' }),
-    }, MANUAL_ON);
+    }, MANUAL_ON, WROTE);
     expect((await run(refundReminder, { dryRun: '1' })).body.handEntered).toMatchObject({ matched: 1, sent: 0 });
     expect(h.mails).toEqual([]);
     expect((await run(refundReminder)).body.handEntered).toEqual({ matched: 1, sent: 1, failed: 0, unknown: 0 });
@@ -411,24 +413,24 @@ describe('손으로 넣은 예약의 4일 전 안내와 후기 부탁', () => {
     }
   });
   it('안 갔거나 모르면 운영자에게 알리고, 모르는 것은 다시 보내지 않는다', async () => {
-    setup({ M: hand() }, MANUAL_ON);
+    setup({ M: hand() }, MANUAL_ON, WROTE);
     h.send = async () => { throw smtp('ETIMEDOUT'); };
     expect((await run(refundReminder)).body.handEntered).toMatchObject({ unknown: 1 });
     h.send = async () => ({});
     await run(refundReminder);
     expect([h.mails.length, h.owner.length]).toEqual([0, 1]);
-    setup({ M: hand() }, MANUAL_ON);
+    setup({ M: hand() }, MANUAL_ON, WROTE);
     h.send = async () => { throw smtp('EAUTH'); };
     expect((await run(refundReminder)).body.handEntered).toMatchObject({ failed: 1 });
     expect(h.owner).toHaveLength(2);
   });
   it('겹쳐 돌아도 한 통이다', async () => {
-    setup({ M: hand() }, MANUAL_ON);
+    setup({ M: hand() }, MANUAL_ON, WROTE);
     await Promise.all([run(refundReminder), run(refundReminder)]);
     expect(h.mails).toHaveLength(1);
   });
   it('후기 부탁은 켜도 손으로 넣은 예약에 가지 않는다(후기는 회원만 쓸 수 있다)', async () => {
-    setup({ M: hand({ tourDate: '2026-12-25' }) }, MANUAL_ON);
+    setup({ M: hand({ tourDate: '2026-12-25' }) }, MANUAL_ON, WROTE);
     await run(reviewRequest);
     expect(h.mails).toEqual([]);
   });
@@ -436,6 +438,60 @@ describe('손으로 넣은 예약의 4일 전 안내와 후기 부탁', () => {
     expect(isMemberBooking(hand(), { email: 'hand@example.com', emailVerified: true, uid: 'u' })).toBe(false);
     expect(handEnteredMailTo(hand())).toBe('hand@example.com');
     expect(handEnteredMailTo(site({ guestEmail: 'a@example.com', salesChannel: 'direct' }))).toBe('');
+  });
+});
+
+describe('PC 검사 1회차에서 나온 것', () => {
+  const HAND = { captureID: '', createdBy: 'admin', status: 'confirmed', adminStatus: 'confirmed', bookingRef: 'MANUAL-1', payerName: 'Made Up', payerEmail: '', guestEmail: 'hand@example.com', salesChannel: 'direct' };
+  const BOTH = { guest_day_before_enabled: true, manual_booking_mails_enabled: true };
+  const wrote = (name: string, email = 'hand@example.com') => ({ charter_inquiries: { Q: { name, email } } });
+
+  it('적어 둔 주소로 온 문의의 이름이 다르면(다른 손님의 주소) 두 메일 모두 보내지 않고 운영자에게 한 번 알린다', async () => {
+    for (const more of [wrote('Other Guest'), wrote('Made Up', 'else@example.com'), {}]) {
+      h.owner.length = 0;
+      setup({ M: site(HAND) }, BOTH, more);
+      await run(); await run();
+      expect([h.mails.length, h.owner.length]).toEqual([0, 1]);
+      expect(h.owner[0]).not.toContain('hand@example.com');
+      setup({ M: site({ ...HAND, tourDate: '2026-12-30' }) }, BOTH, more);
+      expect((await run(refundReminder)).body.handEntered).toMatchObject({ sent: 0, failed: 1 });
+      expect([h.mails.length, h.owner.length]).toEqual([0, 2]);
+    }
+  });
+  it('이름과 주소가 문의와 같으면 보낸다. 성과 이름 순서와 대소문자는 달라도 된다', async () => {
+    setup({ M: site(HAND) }, BOTH, wrote('UP  made'));
+    await run();
+    expect(h.mails.map((m) => m.to)).toEqual(['hand@example.com']);
+  });
+  it('취소했다가 대기로 돌린 손 예약에는 두 메일 모두 가지 않는다', async () => {
+    setup({ M: site({ ...HAND, adminStatus: 'pending' }) }, BOTH, wrote('Made Up'));
+    await run();
+    setup({ M: site({ ...HAND, adminStatus: 'pending', tourDate: '2026-12-30' }) }, BOTH, wrote('Made Up'));
+    expect((await run(refundReminder)).body.handEntered).toMatchObject({ matched: 0 });
+    expect([h.mails, h.owner]).toEqual([[], []]);
+  });
+  it('픽업 20분 전에 바뀐 기사님도 수락한 바로 뒤에 고친 메일이 간다', async () => {
+    const db = setup({ B: site() });
+    await run();
+    vi.setSystemTime(at('2026-12-27T09:10'));
+    db.patch('bookings/B', reassign(8, '나기사'));
+    expect(await guestDayBeforeNow({ db, id: 'B' })).toBe('corrected');
+    expect(h.mails).toHaveLength(2);
+    expect(h.mails[1].text).toMatch(/나기사[\s\S]*\+82 10-8765-4321/);
+    await run(); // 30분 간격 실행이 뒤이어 돌아도 한 번뿐이다
+    expect(h.mails).toHaveLength(2);
+  });
+  it('수락 직후 확실히 못 보냈으면 다음 실행을 기다리지 않고 알린다. 꺼져 있거나 전날 저녁 6시 전이면 아무것도 하지 않는다', async () => {
+    let db = setup({ B: site() });
+    h.send = async () => { throw smtp('EAUTH'); };
+    expect(await guestDayBeforeNow({ db, id: 'B' })).toBe('not_sent');
+    expect(h.owner).toHaveLength(1);
+    vi.setSystemTime(EVE - MIN);
+    db = setup({ B: site() });
+    expect(await guestDayBeforeNow({ db, id: 'B' })).toBe('nothing');
+    db = setup({ B: site() }, null);
+    expect(await guestDayBeforeNow({ db, id: 'B' })).toBe('off');
+    expect([db.log.writes, h.owner.length]).toEqual([0, 1]);
   });
 });
 

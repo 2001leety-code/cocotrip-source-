@@ -28,6 +28,12 @@ export function isHandEnteredBooking(booking) {
   return lower(b.createdBy) === 'admin' || lower(b.paymentMethod) === 'admin-quick-book' || lower(b.source) === 'admin-quick-book';
 }
 
+/** 캘린더에서 지금 '확정'인가. 취소했다가 대기로 돌리면 status 는 confirmed 로 남고 adminStatus 만 pending 이다. */
+export function isHandEnteredConfirmed(booking) {
+  const b = booking || {};
+  return lower(b.status) === 'confirmed' && (lower(b.adminStatus) || 'confirmed') === 'confirmed';
+}
+
 /** 손으로 넣은 예약의 손님께 보낼 주소. 어디서 왔는지 모르거나 판매 사이트에서 온 예약이면 ''. */
 export function handEnteredMailTo(booking) {
   if (!isHandEnteredBooking(booking) || booking.salesChannel !== 'direct') return '';

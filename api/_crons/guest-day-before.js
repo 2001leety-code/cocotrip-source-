@@ -1,13 +1,14 @@
 /**
  * 하루 전 안내 메일 (2026-12-25). 기사님이 수락한 예약의 손님께 기사님 이름·연락처·차와 만날 곳을 알린다.
  *
- * 30분마다 돈다(vercel.json). 전날 저녁 6시(한국)부터 픽업 시각까지가 보내는 때다 — 6시 뒤에 수락하면 다음 실행에 나간다.
+ * 30분마다 돈다(vercel.json). 전날 저녁 6시(한국)부터 픽업 시각까지가 보내는 때다 — 6시 뒤에 수락하면 수락한 바로 뒤에 나간다(guestDayBeforeNow).
  * 🔒 guest_day_before_enabled 가 꺼져 있거나 못 읽으면 스위치만 읽고 끝난다. 손으로 넣은 예약은 manual_booking_mails_enabled 도 켜져야 한다.
  *
  * 규칙
  *   - 보내기 직전에 한 트랜잭션에서 예약과 기사님을 다시 읽고 선점한다. 그 사이 취소했으면 나가지 않고, 두 번 겹쳐 돌아도 한 통이다.
  *   - 무엇을 보냈는지는 내용의 해시(sentKey)로만 남긴다. 내용이 달라지면 "앞 메일을 대신합니다" 라고 적은 고친 메일을 보낸다. 세 번까지.
  *   - 확실히 안 간 실패만 다시 보낸다(세 번까지). 갔는지 모르면 다시 보내지 않고 운영자에게 알린다.
+ *   - 손으로 넣은 예약은 주소가 그 손님 것이라는 기록이 있을 때만 보낸다(hand-entered-address.js).
  *   - 이름이나 전화번호가 없으면 반쪽 메일을 보내지 않고 운영자에게 예약마다 한 번 알린다.
  *     텔레그램 없이 링크로만 수락한 기사님은 번호를 저장하지 않으므로(driver-offer.js phoneHash) 이 경우에 든다.
  *   - 수락한 뒤 손님이 날짜나 항공편을 바꿨으면 보내지 않는다. 기사님이 옛 내용으로 알고 있을 수 있어 운영 화면이 먼저 알린다(dispatch-state.js).
@@ -34,7 +35,8 @@ import { isAdminBypassBooking } from '../_shared/admin-bypass-detector.js';
 import { isNoRideBooking } from '../_shared/booking-details.js';
 import { bookingGuestName, cleanContactEmail } from '../_shared/booking-contact.js';
 import { refundStartTime } from '../_shared/refund-start-time.js';
-import { handEnteredMailTo, isHandEnteredBooking } from '../_shared/manual-booking.js';
+import { handEnteredMailTo, isHandEnteredBooking, isHandEnteredConfirmed } from '../_shared/manual-booking.js';
+import { isGuestsOwnAddress } from '../_shared/hand-entered-address.js';
 import { mobileOf } from '../_shared/driver-offer.js';
 import { buildDayBeforeEmail, dayBeforeKey } from '../_shared/guest-trip-mails.js';
 import { detectLanguage } from './review-request.js';
@@ -60,7 +62,7 @@ export function qualifies(id, b, { nowMs, handEntered }) {
   if (dispatchRefusal({}, b) || b.seatUnconfirmed === true || b.checksPending === true) return false; // 환불했거나 아직 확정하지 않은 예약
   if (isKnownTestBooking(id, b) || isAdminBypassBooking({ id, ...b }) || isNoRideBooking(b)) return false;
   // 사이트 결제 예약에는 늘 결제 번호가 있다(capturePaypalOrder · booking-confirm · cart-capture).
-  if (isHandEnteredBooking(b) ? !(handEntered && handEnteredMailTo(b)) : !b.captureID) return false;
+  if (isHandEnteredBooking(b) ? !(handEntered && isHandEnteredConfirmed(b) && handEnteredMailTo(b)) : !b.captureID) return false;
   const { state, changed } = dispatchState(b, nowMs);
   return state === 'accepted' && !(changed && changed.length) && inWindow(b, nowMs);
 }
@@ -94,7 +96,7 @@ const memo = (b) => (b.guestDayBefore && typeof b.guestDayBefore === 'object' ? 
  * 보낼 것이 있으면 선점한다. 읽기와 선점이 한 트랜잭션이라 겹친 실행 가운데 하나만 보낸다.
  * @returns {Promise<{ do: 'nothing' } | { do: 'tell', kind: string, booking: object } | { do: 'send', booking: object, driver: object, to: string, correction: boolean }>}
  */
-async function claim({ db, id, nowMs, handEntered }) {
+async function claim({ db, id, nowMs, handEntered, own }) {
   return db.runTransaction(async (tx) => {
     const ref = db.collection('bookings').doc(id);
     const snap = await tx.get(ref);
@@ -119,6 +121,8 @@ async function claim({ db, id, nowMs, handEntered }) {
       return tell(`unknown:${was.key}`, { state: '', sentKey: was.key, count: (was.count || 0) + 1 });
     }
     if (!to) return { do: 'nothing' };
+    // 확인한 뒤에 주소나 이름을 고쳤으면 확인하지 않은 것이다. 다음 실행이 다시 본다.
+    if (isHandEnteredBooking(b) && own !== `${to} ${bookingGuestName(b)}`) return own ? { do: 'nothing' } : tell('address');
     if (!driver.name || !driver.phone) return tell(driver.phone ? 'no_name' : 'no_phone');
 
     const key = createHash('sha256').update(dayBeforeKey(b, driver)).digest('hex').slice(0, 24);
@@ -153,6 +157,7 @@ async function settle({ db, id, atMs, make }) {
 // 굵은 곳은 디스코드에도 그대로 나간다 — 고정된 말만 쓰고, 예약 번호와 날짜는 아래 줄에 적는다(discord-safe-text.js).
 const TELL = {
   no_phone: '⚠️ <b>손님께 하루 전 안내 메일을 보내지 못했어요. 기사님 전화번호가 등록되어 있지 않아요.</b> 손님께 기사님 이름과 번호를 직접 알려 주세요. 텔레그램에 등록한 기사님이면 관리자 봇에 "기사연락처"로 번호를 넣으면 저절로 보냅니다.',
+  address: '⚠️ <b>손님께 하루 전 안내 메일을 보내지 않았어요. 적어 둔 메일 주소가 그 손님 것인지 확인하지 못했어요.</b> 같은 이름과 주소로 온 사이트 문의가 있을 때만 저절로 보냅니다. 손님께 기사님 이름과 번호를 직접 알려 주세요.',
   no_name: '⚠️ <b>손님께 하루 전 안내 메일을 보내지 못했어요. 기사님 이름이 비어 있어요.</b> 손님께 기사님 이름과 번호를 직접 알려 주세요.',
   too_many: '⚠️ <b>손님께 고친 안내 메일을 세 번 보내서 이제 저절로 보내지 않아요. 그 뒤에 또 바뀌었어요.</b> 지금 기사님과 픽업 정보를 손님께 직접 알려 주세요.',
   failed: '⚠️ <b>손님께 하루 전 안내 메일을 세 번 보냈는데 모두 안 갔어요.</b> 손님께 기사님 이름과 번호를 직접 알려 주세요.',
@@ -175,7 +180,10 @@ async function tellOwner({ db, id, kind, booking }) {
 
 /** 예약 하나. @returns {Promise<string>} 한 일 */
 async function handleOne({ db, id, nowMs, handEntered }) {
-  const next = await claim({ db, id, nowMs, handEntered });
+  const seen = handEntered ? (await db.collection('bookings').doc(id).get()).data() : null;
+  const mine = seen && isHandEnteredBooking(seen) ? [handEnteredMailTo(seen), bookingGuestName(seen)] : null;
+  const own = mine && await isGuestsOwnAddress(db, ...mine) ? mine.join(' ') : '';
+  const next = await claim({ db, id, nowMs, handEntered, own });
   if (next.do === 'nothing') return 'nothing';
   if (next.do === 'tell') { await tellOwner({ db, id, ...next }); return 'told'; }
 
@@ -234,6 +242,26 @@ export async function guestDayBeforeTask({ db, dryRun = false, nowMs = Date.now(
     done[what] = (done[what] || 0) + 1;
   }
   return { ok: true, enabled: true, matched: ids.length, done };
+}
+
+/**
+ * 기사님이 막 수락했다. 다음 실행(30분 간격)을 기다리면 픽업이 지날 수 있어 바로 한 번 본다 — 특히 떠나기 직전에 기사님이 바뀌었을 때.
+ * 보내는 조건·선점·고친 메일 규칙은 크론과 같다(전날 저녁 6시 전이면 아무것도 하지 않는다). 절대 던지지 않는다: 수락은 이미 끝났다.
+ */
+export async function guestDayBeforeNow({ db, id, nowMs = Date.now() }) {
+  if (isPreviewSuppressed('email') || !(await getFailClosedRuntimeFlag(db, 'guest_day_before_enabled').catch(() => false))) return 'off';
+  let what = 'error';
+  try {
+    what = await handleOne({ db, id, nowMs, handEntered: await getFailClosedRuntimeFlag(db, 'manual_booking_mails_enabled') });
+  } catch (err) {
+    console.error('[guest-day-before] 수락 직후 안내 실패:', id, err.message);
+    await captureError(err, { route: 'guest-day-before/accepted' }).catch(() => {});
+  }
+  // 다음 실행이 픽업 뒤일 수 있다. 확실히 못 보냈으면 그때를 기다리지 않고 알린다.
+  if (what === 'not_sent' || what === 'error') {
+    await notifyOperator('todo', `⚠️ <b>방금 수락한 기사님의 안내 메일을 손님께 아직 못 보냈어요.</b> 30분 안에 다시 해 봅니다. 픽업이 그보다 먼저면 손님께 기사님 이름과 번호를 직접 알려 주세요.\n예약번호: <code>${escapeTelegram(id)}</code>`, { skipPrefix: true }).catch(() => {});
+  }
+  return what;
 }
 
 export default async function handler(req, res) {
