@@ -108,6 +108,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 export function isIsoDate(value) {
   return typeof value === 'string' && ISO.test(value) && !Number.isNaN(new Date(`${value}T00:00:00Z`).getTime());
 }
+// 날짜 약속(inclusive): 시작일이 1일째다. n일째 = addDays(시작일, n-1). periods·until 의 마지막 날도 포함.
 export function addDays(iso, n) {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);

@@ -21,6 +21,7 @@ const nameOf = (s) => s?.name || s?.name_i18n?.ko || '';
 const stopsOf = (block) => (Array.isArray(block?.stops) ? block.stops : []);
 
 /** n일째 날짜(없으면 null). */
+// 날짜 약속(inclusive): 시작일이 Day 1, 마지막 날도 여행에 포함.
 export function tripDate(startDate, dayNumber) {
   const start = typeof startDate === 'string' ? startDate.slice(0, 10) : '';
   return isIsoDate(start) ? addDays(start, dayNumber - 1) : null;
