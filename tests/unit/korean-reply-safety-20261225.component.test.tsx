@@ -62,6 +62,12 @@ const startWriting = async (text: string) => {
   fireEvent.click(screen.getByRole('button', { name: '영어로 바꾸기' }));
   await waitFor(() => expect(writes.length).toBeGreaterThan(0));
 };
+/** 뜻이 다 옮겨져 누를 수 있게 된 '한국어로 고치기'. 옮기는 동안에도 단추는 보이지만 잠겨 있다. */
+const editButton = () => waitFor(() => {
+  const button = screen.getByRole('button', { name: '한국어로 고치기' });
+  expect(button).toBeEnabled();
+  return button;
+}, { timeout: 4000 });
 const openChat = async (index: number) => {
   fireEvent.click((await screen.findAllByRole('button', { name: copy.show }))[index]);
   await screen.findByText(`안녕하세요 ${sessions[index === 0 ? 0 : 1].sessionId}`);
@@ -87,7 +93,7 @@ describe('한국어로 답장 쓰기의 안전', () => {
     fireEvent.change(await screen.findByLabelText(copy.replyLabel), { target: { value: 'Old text' } });
     fireEvent.click(screen.getByRole('button', { name: copy.review }));
     expect(screen.getByRole('button', { name: copy.confirmSend })).toBeEnabled();
-    fireEvent.click(await screen.findByRole('button', { name: '한국어로 고치기' }, { timeout: 3000 }));
+    fireEvent.click(await editButton());
     expect(screen.queryByRole('button', { name: copy.confirmSend })).toBeNull();
     expect(screen.getByRole('button', { name: copy.review })).toBeDisabled();
     await startWriting('새 글');
@@ -103,7 +109,7 @@ describe('한국어로 답장 쓰기의 안전', () => {
     render(<AdminWebchatInbox language="ko" />);
     await openChat(0);
     fireEvent.change(await screen.findByLabelText(copy.replyLabel), { target: { value: 'Reviewed text' } });
-    await screen.findByRole('button', { name: '한국어로 고치기' }, { timeout: 3000 });
+    await editButton();
     fireEvent.click(screen.getByRole('button', { name: copy.review }));
     fireEvent.click(screen.getByRole('button', { name: copy.confirmSend }));
     await screen.findByText(copy.uncertain);
@@ -118,7 +124,7 @@ describe('한국어로 답장 쓰기의 안전', () => {
     const mail = adminCompanyEmailReplyCopy.ko;
     const account = { getIdToken: async () => 'token' };
     render(<AdminCompanyEmailReply language="ko" messageId={savedMail.request.messageId} sourceAtMs={NOW - 1000} account={account} />);
-    const edit = await screen.findByRole('button', { name: '한국어로 고치기' }, { timeout: 3000 });
+    const edit = await editButton();
     await waitFor(() => expect(edit).toBeEnabled(), { timeout: 3000 });
     fireEvent.click(screen.getByRole('checkbox', { name: mail.approve }));
     expect(screen.getByRole('button', { name: mail.send })).toBeEnabled();
@@ -139,7 +145,7 @@ describe('한국어로 답장 쓰기의 안전', () => {
     reply = () => ({ ok: true, status: 200, json: async () => ({ ok: true, code: 'SENT' }) });
     render(<InquiryResponsePanel inquiryId="q1" email="stored@example.invalid" getIdToken={async () => 'token'}
       workflow={{ draftStatus: 'ready', draftSubject: 'Hello', draftBody: 'Old body', draftLanguage: 'en', draftRevision: 2, deliveryStatus: 'not_sent' }} />);
-    const edit = await screen.findByRole('button', { name: '한국어로 고치기' }, { timeout: 3000 });
+    const edit = await editButton();
     await waitFor(() => expect(edit).toBeEnabled(), { timeout: 3000 });
     const send = screen.getByRole('button', { name: /고객 이메일 발송/ });
     fireEvent.click(edit);
