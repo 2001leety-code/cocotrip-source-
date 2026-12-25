@@ -19,7 +19,7 @@ import { concertVanDriverLines, concertVanName } from '@/lib/concertVanAdmin';
 import { todayKstISO } from '@/lib/bookingCutoff';
 import { prettyProductLabel } from '@/lib/productLabel';
 import { useNow } from '@/hooks/useNow';
-import { dispatchLine, dispatchState } from '../../api/_shared/dispatch-state.js';
+import { dispatchLine, dispatchSettled, dispatchState } from '../../api/_shared/dispatch-state.js';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { DriverLinkMaker } from '@/components/admin/DriverLinkMaker';
@@ -247,7 +247,7 @@ const NEXT_STATUSES: Record<BookingStatus, { to: BookingStatus; label: string }[
 class ChangedElsewhere extends Error {}
 // 화면에 나오는 값 전부를 견준다 (상태, 날짜, 기사, 메모, 금액). 화면에 안 쓰는 결제 원본은 뺀다.
 // 배차는 칸이 아니라 화면에 보인 상태로 견준다. 시각은 0 으로 고정해 '기다리는 중' 이 그 사이 '답 없음' 이 된 것만으로는 막지 않는다.
-const shownAs = (item: Booking) => JSON.stringify(item, (key, value) => (key === 'rawCapturePayload' ? undefined : key === 'dispatch' ? dispatchState(value, 0).state : value));
+const shownAs = (item: Booking) => JSON.stringify(item, (key, value) => (key === 'rawCapturePayload' ? undefined : key === 'dispatch' ? dispatchLine(value, 0) : value));
 async function writeIfUnchanged(item: Booking, change: { adminStatus: BookingStatus } | 'delete') {
   const ref = doc(db, item.collectionName, item.id);
   await runTransaction(db, async (tx) => {
@@ -858,8 +858,8 @@ export default function AdminCalendar() {
                               </span>
                             </div>
                             <div className="flex items-center gap-2">
-                              <Contact className={`w-4 h-4 shrink-0 ${dispatchState(booking.dispatch, now).assigned ? 'text-emerald-400' : 'text-amber-300'}`} />
-                              <span className={`min-w-0 ${dispatchState(booking.dispatch, now).assigned ? 'text-gray-200' : 'text-amber-200'}`}>
+                              <Contact className={`w-4 h-4 shrink-0 ${dispatchSettled(booking.dispatch, now) ? 'text-emerald-400' : 'text-amber-300'}`} />
+                              <span className={`min-w-0 ${dispatchSettled(booking.dispatch, now) ? 'text-gray-200' : 'text-amber-200'}`}>
                                 {dispatchLine(booking.dispatch, now)}
                               </span>
                             </div>

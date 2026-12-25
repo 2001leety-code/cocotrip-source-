@@ -8,7 +8,7 @@ import React from 'react';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dispatchLine, dispatchState } from '../../api/_shared/dispatch-state.js';
+import { dispatchLine, dispatchSettled, dispatchState } from '../../api/_shared/dispatch-state.js';
 import { normalizeReservation } from '../../api/_shared/adminAiOpsAggregate.js';
 import { kstDatePlusDays } from '../../src/lib/bookingDateChange';
 
@@ -68,6 +68,31 @@ describe('dispatchState', () => {
       expect(dispatchState({ driver: '가기사', dispatchedAt: at }, NOW).state).toBe('waiting');
     }
     for (const odd of [null, undefined, { driver: 5, dispatchedAt: 'x', dispatchedTo: 'y', dispatchStatus: 3 }]) expect(dispatchState(odd as never, NOW).state).toBe('none');
+  });
+});
+
+describe('changed after the driver accepted', () => {
+  const iso = (ms: number) => new Date(ms).toISOString();
+  const accepted = (more: Record<string, unknown>) => sent(60, { dispatchStatus: 'accepted', dispatchedDriverId: 7, acceptedAt: ts(NOW - 50 * MIN), tourDate: '2026-12-30', ...more });
+  const change = (agoMin: number, changes: Record<string, { from: unknown; to: unknown }>) => ({ at: iso(NOW - agoMin * MIN), changes });
+
+  it.each([
+    ['the date', { modifications: [change(5, { tourDate: { from: '2026-12-28', to: '2026-12-30' } })] }, ['날짜'], '가기사 · 수락한 뒤 날짜 바뀜'],
+    ['the flight', { airport: { flight: 'KE1' }, modifications: [change(5, { airport: { from: null, to: { flight: 'KE1' } } })] }, ['항공편·터미널'], '가기사 · 수락한 뒤 항공편·터미널 바뀜'],
+    ['the date before the driver accepted', { modifications: [change(55, { tourDate: { from: '2026-12-28', to: '2026-12-30' } })] }, [], '가기사'],
+    ['the date, and back again', { modifications: [change(5, { tourDate: { from: '2026-12-30', to: '2027-01-02' } }), change(2, { tourDate: { from: '2027-01-02', to: '2026-12-30' } })] }, [], '가기사'],
+    ['the date, saved just after the driver accepted', { lastModifiedAt: ts(NOW - 49 * MIN), modifications: [change(51, { tourDate: { from: '2026-12-28', to: '2026-12-30' } })] }, ['날짜'], '가기사 · 수락한 뒤 날짜 바뀜'],
+    ['nothing, with odd records', { modifications: [null, {}, { at: 'x', changes: 'y' }] }, [], '가기사'],
+  ] as const)('%s', (_name, more, changed, line) => {
+    const booking = accepted(more);
+    expect(dispatchState(booking, NOW)).toMatchObject({ state: 'accepted', assigned: true, changed });
+    expect(dispatchLine(booking, NOW)).toBe(line);
+    expect(dispatchSettled(booking, NOW)).toBe(changed.length === 0);
+    expect(normalizeReservation('bookings', 'B1', { status: 'CONFIRMED', productType: 'charter_dmz', ...booking }, NOW)).toMatchObject({ dispatchStatus: changed.length ? 'changed' : 'accepted', actionRequired: false });
+  });
+
+  it('a new acceptance knows the new date', () => {
+    expect(dispatchSettled(accepted({ acceptedAt: ts(NOW - MIN), modifications: [change(5, { tourDate: { from: '2026-12-28', to: '2026-12-30' } })] }), NOW)).toBe(true);
   });
 });
 

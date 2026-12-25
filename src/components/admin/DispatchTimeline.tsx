@@ -8,7 +8,7 @@ import { kstDatePlusDays } from '@/lib/bookingDateChange';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { prettyProductLabel } from '@/lib/productLabel';
 import { assignLanes, bookingRange, clockLabel, type ScheduleBooking } from '@/lib/dispatchSchedule';
-import { dispatchLine, dispatchState } from '../../../api/_shared/dispatch-state.js';
+import { dispatchLine, dispatchSettled } from '../../../api/_shared/dispatch-state.js';
 import { useNow } from '@/hooks/useNow';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { watchFresh, type LiveState } from '@/lib/watchFresh';
@@ -23,7 +23,7 @@ interface DispatchEntry {
   timeText: string;
   customer: string;
   pax: number;
-  /** 수락하지 않은 배차면 그 까닭. 확정된 배차처럼 보이지 않게 한다. */
+  /** 수락하지 않았거나 수락한 뒤 예약이 바뀐 배차면 그 까닭. 확정된 배차처럼 보이지 않게 한다. */
   unsure: string;
 }
 
@@ -135,9 +135,8 @@ export default function DispatchTimeline() {
     };
     const known = new Set(drivers.map((d) => d.name));
     for (const b of bookings) {
-      const dispatch = dispatchState(b, now);
       // 기사 이름은 보내는 순간 적힌다. 수락이 없으면 막대가 있어도 배정된 것이 아니다.
-      if (!b.driver || !dispatch.assigned) note(b, dispatchLine(b, now));
+      if (!b.driver || !dispatchSettled(b, now)) note(b, dispatchLine(b, now));
       else if (driversError) note(b, `기사 ${b.driver}`);
       else if (driversLoaded && !known.has(b.driver)) note(b, `기사 목록에 없는 이름: ${b.driver}`);
     }
@@ -158,7 +157,7 @@ export default function DispatchTimeline() {
           timeText: concertVanDriverLines(b)[0] || (range.estimated ? '시각 미정 (보통 시간대로 표시)' : `${clockLabel(range.start)} 픽업`),
           customer: customer(b),
           pax: b.paxCount || 0,
-          unsure: dispatchState(b, now).assigned ? '' : dispatchLine(b, now),
+          unsure: dispatchSettled(b, now) ? '' : dispatchLine(b, now),
         });
       }
       const lanes = assignLanes(entries);
