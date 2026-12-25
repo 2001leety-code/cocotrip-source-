@@ -17,6 +17,7 @@ import { isConcertVanProduct } from './_shared/concert-van.js';
 import { canMoveSeat } from './_shared/slot-capacity.js';
 import { bookingSeatState } from './_shared/tour-closure.js';
 import { AUTH_REQUIRED_MESSAGE, verifyGuestManageToken, matchGuestBooking } from './_shared/booking-access.js';
+import { asGuestSees } from './_shared/refund-request.js';
 
 export const maxDuration = 15;
 export const config = { runtime: 'nodejs' };
@@ -61,7 +62,7 @@ export default async function handler(req, res) {
     const db = initAdminDb('booking-manage');
     if (!db) throw new Error('Firestore unavailable');
     const snap = await db.collection('bookings').doc(token.payload.oid).get();
-    const booking = snap.exists ? (snap.data() || {}) : null;
+    const booking = snap.exists ? asGuestSees(snap.data() || {}) : null;
     if (!matchGuestBooking(booking, token.payload).ok) return denyAuth(res);
 
     const productType = String(booking.productType || '');

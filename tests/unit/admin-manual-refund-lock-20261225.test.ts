@@ -35,6 +35,7 @@ const waiting = { ok: true, final: false, pending: true, refund: { id: 'RF-1', s
 const subject = () => (h.mail.mock.calls as any[]).at(-1)?.[0].subject;
 
 beforeEach(() => {
+  vi.useRealTimers();
   vi.clearAllMocks();
   h.refund.mockReset(); h.refund.mockResolvedValue(done);
   h.db = createFakeFirestore({
@@ -59,6 +60,36 @@ describe('다른 금액으로 두 번 나가지 않는다', () => {
       expect(out).toMatchObject({ status: 409, body: { code: 'REFUND_ALREADY_SENT' } });
       expect(out.body.error).toContain('환불 50,000원');
     }
+    expect(h.refund).toHaveBeenCalledTimes(1);
+  });
+
+  it('10분 뒤 같은 금액으로 다시 누르면 처음과 똑같은 요청만 다시 간다(PayPal 이 한 번으로 친다). 끝나면 메일도 한 번', async () => {
+    const lost = { ok: false, code: 'PAYPAL_TIMEOUT', error: 'timeout', status: 504, outcomeUnknown: true };
+    h.refund.mockResolvedValueOnce(lost);
+    await call({ action: 'mark-refunded', refundedKRW: 50000, reason: '처음 이유' });
+    vi.useFakeTimers({ now: Date.now() + 11 * 60_000, toFake: ['Date'] });
+    expect((await partial(60000)).body.code).toBe('REFUND_ALREADY_SENT'); // 다른 금액은 안 된다
+    h.refund.mockResolvedValueOnce({ ok: false, code: 'PAYPAL_REFUND_FAILED', error: 'no', status: 502, outcomeUnknown: false });
+    expect((await partial(50000)).body).toMatchObject({ code: 'REFUND_RESULT_UNKNOWN', error: expect.stringContaining('(PayPal 답: no)') }); // 다시 보낸 것이 거절돼도 첫 요청의 결과는 모른다 → 풀지 않는다
+    expect((await partial(60000)).body.code).toBe('REFUND_ALREADY_SENT');
+    vi.setSystemTime(Date.now() + 11 * 60_000);
+    const both = await Promise.all([partial(50000), partial(50000)]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(h.refund).toHaveBeenCalledTimes(3);
+    const [first, ...again] = (h.refund.mock.calls as any[]).map(([args]) => args);
+    for (const args of again) expect(args).toEqual(first);
+    expect(h.mail).toHaveBeenCalledTimes(1);
+  });
+
+  it('PayPal 에서 환불 소식이 왔거나 하루가 지났으면 다시 보내지 않는다', async () => {
+    h.refund.mockResolvedValueOnce({ ok: false, code: 'PAYPAL_TIMEOUT', error: 'timeout', status: 504, outcomeUnknown: true });
+    await partial(50000);
+    vi.useFakeTimers({ now: Date.now() + 11 * 60_000, toFake: ['Date'] });
+    h.db.__patch(BOOKING, { lastRefundId: 'RF-9' });
+    expect((await partial(50000)).body.error).toContain('PayPal에서 환불 소식이 온 예약');
+    h.db.__patch(BOOKING, { lastRefundId: null });
+    vi.setSystemTime(Date.now() + 25 * 3600_000);
+    expect((await partial(50000)).body.error).toContain('하루가 지나');
     expect(h.refund).toHaveBeenCalledTimes(1);
   });
 
@@ -198,7 +229,7 @@ describe('막혔을 때 운영자가 다음 할 일을 안다', () => {
     h.refund.mockResolvedValueOnce({ ok: false, code: 'PAYPAL_TIMEOUT', error: 'timeout', status: 504, outcomeUnknown: true });
     const out = await partial(50000);
     expect(h.db.__get(BOOKING).manualRefundSent).toBe('환불 50,000원');
-    expect(out.body.error).toContain('10분 뒤');
+    expect(out.body.error).toContain('PayPal에서 따로 환불하지 마세요');
   });
 
   it('화면을 연 사이 입금이 확인된 예약은 "결제 안 된 예약"으로 취소하지 않는다', async () => {

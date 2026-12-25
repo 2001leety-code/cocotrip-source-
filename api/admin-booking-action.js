@@ -195,17 +195,20 @@ async function casFromCanceling(adminDb, ref, patch) {
 /** 같은 결제의 환불이 이미 진행 중인가(손님 취소·관리자 환불). 다른 키로 또 환불하면 두 번 나가거나 금액이 섞인다. */
 const refundUnderway = (booking) => ['CANCELING', 'REFUND_UNKNOWN'].includes(booking.status) || booking.refundOpen === true;
 
-const SENT_ONCE = '두 번 나가지 않게 여기서는 다시 보내지 않아요. 10분 뒤에 PayPal 거래 내역을 봐 주세요. 환불이 있으면 그대로 두시면 되고, 그때도 없으면 PayPal에서 직접 환불해 주세요. 그 전에 하면 늦게 나간 환불과 겹칠 수 있어요. 사이트 기록은 따라서 바뀌어요. 손님께는 아직 메일이 안 갔으니 직접 알려 주세요.';
+const RETRY_AFTER_MS = 10 * 60 * 1000;
+const RETRY_UNTIL_MS = 24 * 60 * 60 * 1000; // 스윕과 같은 한도. 이 뒤로는 첫 요청이 살아 있을 수 없다
+const SENT_ONCE = 'PayPal에서 따로 환불하지 마세요. 늦게 나간 환불과 겹칠 수 있어요. 10분 뒤에 PayPal 거래 내역을 봐 주세요. 환불이 있으면 그대로 두고 손님께만 직접 알려 주세요. 없으면 이 화면에서 똑같이(같은 금액으로) 다시 눌러 주세요. 같은 요청으로 보내서 두 번 나가지 않고, 되면 손님 메일도 나가요.';
 /** 결과를 모르는 수동 환불에 대한 답. 영어 오류 대신 다음에 할 일을 말한다. */
-const manualRefundUnknown = (what) => _err(`"${what}"을 보냈는데 결과를 확인하지 못했어요. ${SENT_ONCE}`, 'REFUND_RESULT_UNKNOWN');
+const manualRefundUnknown = (what, answer = '') => _err(`"${what}"을 보냈는데 결과를 확인하지 못했어요. ${SENT_ONCE}${answer && ` (PayPal 답: ${answer})`}`, 'REFUND_RESULT_UNKNOWN');
 
 /**
- * 수동 입금 예약의 환불을 PayPal 에 보내기 직전에 잡는다 (2026-12-25). 한 예약에 한 번만 보낸다.
- *   답이 끊긴 뒤 다시 누르거나(금액을 바꾸거나, 그 사이 PayPal 에서 직접 환불했거나) 두 사람이 함께 누르면 두 번 나갈 수 있어서다.
- *   돈이 안 나간 것이 분명한 답을 받았을 때만 푼다. 모르면 PayPal 에서 본다 — 거기서 한 환불은 웹훅이 두 기록에 적는다.
- * @returns {Promise<{refused?: string, message?: string}>} refused 없음 = 보내도 된다
+ * 수동 입금 예약의 환불을 PayPal 에 보내기 직전에 잡는다 (2026-12-25). 한 예약에 요청 하나만 보낸다.
+ *   답이 끊긴 뒤 금액을 바꾸거나 두 사람이 함께 누르면 두 번 나갈 수 있어서다.
+ *   돈이 안 나간 것이 분명한 답을 받았을 때만 푼다. 모르면 10분 뒤부터 하루까지, 처음과 똑같은 요청(같은 키·같은 본문)만 다시 보낼 수 있다 — PayPal 이 한 번으로 친다.
+ * @param {{key: string, refundUSD: string|null, currency?: string, note: string}} call 보낼 요청
+ * @returns {Promise<{refused?: string, message?: string, call?: object, again?: boolean}>} refused 없음 = call 을 보낸다 · again = 다시 보내는 것
  */
-async function claimManualRefund({ adminDb, pendingRef, bookingDocRef, what }) {
+async function claimManualRefund({ adminDb, pendingRef, bookingDocRef, what, call }) {
   return adminDb.runTransaction(async (tx) => {
     const pending = (await tx.get(pendingRef)).data() || {};
     const bookingSnap = await tx.get(bookingDocRef);
@@ -214,12 +217,19 @@ async function claimManualRefund({ adminDb, pendingRef, bookingDocRef, what }) {
     if (pending.status !== 'CONFIRMED') return { refused: 'INVALID_STATUS', message: changed };
     if (refundUnderway(booking)) return { refused: 'CANCEL_IN_PROGRESS', message: changed };
     if (['CANCELED', 'REFUNDED'].includes(booking.status)) return { refused: 'INVALID_STATUS', message: '이 예약은 이미 취소됐거나 환불된 예약이에요. PayPal 거래 내역을 봐 주세요.' };
+    const now = Date.now();
     if (pending.manualRefundSent) {
-      return { refused: 'REFUND_ALREADY_SENT', message: `이미 "${pending.manualRefundSent}"을 보냈고 결과를 아직 몰라요. ${SENT_ONCE}` };
+      const sent = `이미 "${pending.manualRefundSent}"을 보냈고 결과를 아직 몰라요.`;
+      if (bookingSnap.exists && booking.lastRefundId) return { refused: 'REFUND_ALREADY_SENT', message: `${sent} PayPal에서 환불 소식이 온 예약이라 다시 보내지 않아요. PayPal 거래 내역을 봐 주세요.` };
+      if (now - pending.manualRefundLastMs >= RETRY_AFTER_MS && now - pending.manualRefundFirstMs >= RETRY_UNTIL_MS) return { refused: 'REFUND_ALREADY_SENT', message: `${sent} 하루가 지나 여기서는 다시 보내지 않아요. PayPal 거래 내역에 환불이 없으면 PayPal에서 직접 환불하고 손님께 알려 주세요.` };
+      if (pending.manualRefundCall.key !== call.key || now - pending.manualRefundLastMs < RETRY_AFTER_MS) return { refused: 'REFUND_ALREADY_SENT', message: `${sent} ${SENT_ONCE}` };
+      tx.update(pendingRef, { manualRefundLastMs: now });
+      return { call: pending.manualRefundCall, again: true };
     }
-    tx.update(pendingRef, { manualRefundSent: what, manualRefundAt: FieldValue.serverTimestamp() });
+    const saved = { key: call.key, refundUSD: call.refundUSD || null, currency: call.currency || null, note: call.note };
+    tx.update(pendingRef, { manualRefundSent: what, manualRefundCall: saved, manualRefundFirstMs: now, manualRefundLastMs: now });
     if (bookingSnap.exists) tx.update(bookingDocRef, { manualRefundSent: what }); // 손님 취소(cancelBooking)가 같은 결제를 또 환불하지 않게
-    return {};
+    return { call: saved };
   });
 }
 
@@ -228,7 +238,7 @@ async function freeManualRefund({ adminDb, pendingRef, bookingDocRef }) {
   await adminDb.runTransaction(async (tx) => {
     const bookingSnap = await tx.get(bookingDocRef);
     tx.update(pendingRef, { manualRefundSent: FieldValue.delete() });
-    if (bookingSnap.exists) tx.update(bookingDocRef, { manualRefundSent: FieldValue.delete() });
+    if (bookingSnap.exists) tx.update(bookingDocRef, { manualRefundSent: FieldValue.delete(), cancelAskedAt: FieldValue.delete() });
   }).catch((e) => console.error('[admin-booking-action] manual refund mark not cleared:', e.message));
 }
 
@@ -298,7 +308,7 @@ async function finishHandRefund({ res, JSON_HEADERS, adminDb, adminUid, bookingR
   await releaseSeatsAfterRefund({ adminDb, bookingRef, bookingId, bookingData: booking, action: 'mark-refunded', refundFinal: true });
   const mailTo = await manualMailTo(pending, booking);
   await settleAlert(notify('booking', ['💸 <b>직접 송금한 환불을 끝났다고 적었어요</b>', '', `<b>예약번호:</b> <code>${bookingRef}</code>`,
-    `<b>환불액:</b> ${krwText(refundKrw)}`, `<b>이메일:</b> ${mailShown(mailTo, pending)}`].join('\n')));
+    `<b>환불액:</b> ${krwText(refundKrw)}`, `<b>손님 메일:</b> ${mailTo ? '환불 완료 메일을 보내요' : NO_MAIL}`].join('\n')));
   keepAlive(sendCustomerNotification('refunded', { ...pending, customerEmail: mailTo, refundedKRW: refundKrw, refundReason: pending.cancelReason || null }).catch(() => {}));
   return send(200, { ok: true, data: { bookingRef, status: 'CANCELED', refundedKRW: refundKrw, refundSource: 'manual' } });
 }
@@ -921,38 +931,38 @@ export default async function handler(req, res) {
             refundUSD = (refundKrw / usdToKrw).toFixed(2);
           }
         }
-        const refundKey = `${bookingRef}:${refundUSD || 'full'}`;
+        // 🔴 이중환불 방어 키 (2026-07-15). bookingRef(pending_bookings 문서 id) + 금액.
+        //   금액을 포함하는 이유: 운영자가 AdminPayments 의 window.prompt 로 **임의 금액**을
+        //   넣는다. bookingRef 단독 키면 "실패 후 다른 금액으로 재시도" 가 첫 요청의 캐시된
+        //   응답을 받아 원하는 금액이 환불되지 않는다. 금액을 넣으면 같은 금액 재시도만
+        //   멱등이 되고, 다른 금액은 별개 환불로 취급된다(결과를 모르는 동안에는 claimManualRefund 가 막는다).
+        //   ⚠️ captureID 단독 금지 — cart 자식들이 captureID 를 공유한다(helper 주석 참조).
+        //   ⚠️ 영구 중복 방어는 이 키가 아니라 위 status!=='CONFIRMED' 가드와 manualRefundSent 선점이 담당한다.
+        //      (PayPal 은 PayPal-Request-Id 보존 기간을 공식화하지 않는다.)
+        const refundCall = {
+          key: `${bookingRef}:${refundUSD || 'full'}`,
+          refundUSD,
+          currency: bookingData.currency, // capture 통화 우선. bookings 문서가 없으면 helper 가 USD 폴백.
+          note: reason
+            ? `CocoTrip admin refund: ${String(reason).slice(0, 80)}`
+            : 'CocoTrip admin refund',
+        };
         what = refundKrw ? `환불 ${Number(refundKrw).toLocaleString('en-US')}원` : '전액 환불';
-        const claim = await claimManualRefund({ adminDb, pendingRef, bookingDocRef: adminDb.collection('bookings').doc(bookingId), what });
+        const claim = await claimManualRefund({ adminDb, pendingRef, bookingDocRef: adminDb.collection('bookings').doc(bookingId), what, call: refundCall });
         if (claim.refused) {
           res.writeHead(409, JSON_HEADERS);
           return res.end(JSON.stringify(_err(claim.message, claim.refused)));
         }
-        const result = await refundPaypalCapture({
-          captureID,
-          // 🔴 이중환불 방어 키 (2026-07-15). bookingRef(pending_bookings 문서 id) + 금액.
-          //   금액을 포함하는 이유: 운영자가 AdminPayments 의 window.prompt 로 **임의 금액**을
-          //   넣는다. bookingRef 단독 키면 "실패 후 다른 금액으로 재시도" 가 첫 요청의 캐시된
-          //   응답을 받아 원하는 금액이 환불되지 않는다. 금액을 넣으면 같은 금액 재시도만
-          //   멱등이 되고(= 타임아웃 재클릭 방어), 다른 금액은 별개 환불로 취급된다.
-          //   ⚠️ captureID 단독 금지 — cart 자식들이 captureID 를 공유한다(helper 주석 참조).
-          //   ⚠️ 영구 중복 방어는 이 키가 아니라 위 status!=='CONFIRMED' 가드와 manualRefundSent 선점이 담당한다.
-          //      (PayPal 은 PayPal-Request-Id 보존 기간을 공식화하지 않는다.)
-          idempotencyKey: refundKey,
-          refundUSD,
-          // capture 통화 우선. bookings 문서가 없으면 bookingData={} → undefined → helper 가 USD 폴백.
-          currency: bookingData.currency,
-          note: reason
-            ? `CocoTrip admin refund: ${String(reason).slice(0, 80)}`
-            : 'CocoTrip admin refund',
-        });
+        const { key: idempotencyKey, ...sendCall } = claim.call;
+        const result = await refundPaypalCapture({ captureID, idempotencyKey, ...sendCall, currency: sendCall.currency || undefined });
         if (!result.ok) {
           console.error('[admin-booking-action] PayPal refund failed:', result.code, result.error);
-          if (result.outcomeUnknown === false) await freeManualRefund({ adminDb, pendingRef, bookingDocRef: adminDb.collection('bookings').doc(bookingId) }); // 돈이 안 나갔다
+          const refused = result.outcomeUnknown === false && !claim.again; // 다시 보낸 것이 거절돼도 첫 요청의 결과는 모른다
+          if (refused) await freeManualRefund({ adminDb, pendingRef, bookingDocRef: adminDb.collection('bookings').doc(bookingId) }); // 돈이 안 나갔다
           // PayPal 실패 시 Firestore 도 업데이트 하지 않음 — 운영자가 정확한
           // 사유 보고 수동 처리하도록 status code 그대로 반환.
           res.writeHead(result.status, JSON_HEADERS);
-          return res.end(JSON.stringify(result.outcomeUnknown === false ? _err(result.error, result.code) : manualRefundUnknown(what)));
+          return res.end(JSON.stringify(refused ? _err(result.error, result.code) : manualRefundUnknown(what, result.outcomeUnknown === false ? result.error : '')));
         }
         paypalRefund = result.refund;
         refundFinal = result.final === true;
@@ -1071,26 +1081,26 @@ export default async function handler(req, res) {
       let paypalRefund = null;
       let refundFinal = false;   // 좌석 해제 게이트 — COMPLETED(final)만 종단 성공
       if (captureID) {
-        const refundKey = `${bookingRef}:dispatch-cancel`;
-        const claim = await claimManualRefund({ adminDb, pendingRef, bookingDocRef: adminDb.collection('bookings').doc(bookingId), what });
+        const refundCall = {
+          key: `${bookingRef}:dispatch-cancel`, // 같은 예약에 대한 배차실패 취소는 1회뿐 — 재클릭/타임아웃 재시도를 멱등 처리.
+          refundUSD: null,
+          currency: bookingData.currency,
+          note: `CocoTrip dispatch failure refund: ${String(reason).slice(0, 60)}`,
+        };
+        const claim = await claimManualRefund({ adminDb, pendingRef, bookingDocRef: adminDb.collection('bookings').doc(bookingId), what, call: refundCall });
         if (claim.refused) {
           res.writeHead(409, JSON_HEADERS);
           return res.end(JSON.stringify(_err(claim.message, claim.refused)));
         }
-        const result = await refundPaypalCapture({
-          captureID,
-          // 같은 예약에 대한 배차실패 취소는 1회뿐 — 재클릭/타임아웃 재시도를 멱등 처리.
-          idempotencyKey: refundKey,
-          refundUSD: null,
-          currency: bookingData.currency,
-          note: `CocoTrip dispatch failure refund: ${String(reason).slice(0, 60)}`,
-        });
+        const { key: idempotencyKey, ...sendCall } = claim.call;
+        const result = await refundPaypalCapture({ captureID, idempotencyKey, ...sendCall, currency: sendCall.currency || undefined });
         if (!result.ok) {
           console.error('[admin-booking-action] dispatch-cancel refund failed:', result.code, result.error);
-          if (result.outcomeUnknown === false) await freeManualRefund({ adminDb, pendingRef, bookingDocRef: adminDb.collection('bookings').doc(bookingId) }); // 돈이 안 나갔다
+          const refused = result.outcomeUnknown === false && !claim.again; // 다시 보낸 것이 거절돼도 첫 요청의 결과는 모른다
+          if (refused) await freeManualRefund({ adminDb, pendingRef, bookingDocRef: adminDb.collection('bookings').doc(bookingId) }); // 돈이 안 나갔다
           // 환불이 안 됐는데 CANCELED 로 적으면 "취소됐는데 돈은 안 온" 상태가 된다 → 상태 미변경.
           res.writeHead(result.status, JSON_HEADERS);
-          return res.end(JSON.stringify(result.outcomeUnknown === false ? _err(result.error, result.code) : manualRefundUnknown(what)));
+          return res.end(JSON.stringify(refused ? _err(result.error, result.code) : manualRefundUnknown(what, result.outcomeUnknown === false ? result.error : '')));
         }
         paypalRefund = result.refund;
         refundFinal = result.final === true;

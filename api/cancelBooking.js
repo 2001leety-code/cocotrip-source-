@@ -333,33 +333,37 @@ export default async function handler(req, res) {
       finish: { refundedAmount: refundKRW, refundedUSD: refundUSD, refundPercent: policy.refundPercent },
     });
     try {
-      await db.runTransaction(async (tx) => {
+      const held = await db.runTransaction(async (tx) => {
         const fresh = await tx.get(ref);
         const f = fresh.exists ? fresh.data() : null;
         if (!f || f.status !== 'CONFIRMED' || f.tourDate !== booking.tourDate) { // 기한을 센 날짜 그대로일 때만
           throw new Error('ALREADY_CLAIMED'); // 동시/중복 취소 — 다른 요청이 이미 선점
         }
-        if (f.manualRefundSent) throw new Error('OPERATOR_REFUND_SENT'); // 운영자가 이 결제에 환불을 보냈고 결과를 아직 모른다 — 또 보내면 겹친다
         // 게스트(②a): 검증 시점 이후 회원 귀속·토큰 버전이 바뀌었으면 같은 409 — 환불·쓰기 0.
         if (auth.type === 'guest'
           && (!isGuestManagedBooking(f) || Number(f.manageTokenVersion || 0) !== auth.tokenVersion)) {
           throw new Error('ALREADY_CLAIMED');
         }
+        if (f.manualRefundSent) { // 운영자가 이 결제에 환불을 보냈고 결과를 아직 모른다 — 또 보내면 겹친다. 취소하려던 것은 남긴다.
+          tx.update(ref, { cancelAskedAt: FieldValue.serverTimestamp(), cancelAskedReason: reason || null });
+          return true;
+        }
         tx.update(ref, { status: 'CANCELING', cancelClaimedAt: FieldValue.serverTimestamp(), canceledReason: reason, ...refundRecord });
+        return false;
       });
-    } catch (claimErr) {
-      if (claimErr && claimErr.message === 'ALREADY_CLAIMED') {
-        res.writeHead(409, JSON_CORS);
-        return res.end(JSON.stringify(_err('Cancellation already in progress or completed', 'CANCEL_IN_PROGRESS')));
-      }
-      if (claimErr && claimErr.message === 'OPERATOR_REFUND_SENT') {
+      if (held) {
         await settleAlert(throttledTelegramAlert({
           key: `guest-cancel-held-${bookingID}`, channel: 'admin', severity: 'high',
-          message: paymentAlertText('guestCancelHeld', { ref: bookingID, trip: booking, tech: ['OPERATOR_REFUND_SENT'] }),
+          message: paymentAlertText('guestCancelHeld', { ref: booking.bookingRef || bookingID, trip: booking, tech: ['OPERATOR_REFUND_SENT'] }),
           context: { bookingID },
         }));
         res.writeHead(202, JSON_CORS);
         return res.end(JSON.stringify(_err('환불 처리를 확인 중입니다. 운영자가 확인 후 연락드립니다.', 'REFUND_PENDING_VERIFICATION')));
+      }
+    } catch (claimErr) {
+      if (claimErr && claimErr.message === 'ALREADY_CLAIMED') {
+        res.writeHead(409, JSON_CORS);
+        return res.end(JSON.stringify(_err('Cancellation already in progress or completed', 'CANCEL_IN_PROGRESS')));
       }
       const written = await claimWritten(ref, refundRecord);
       if (written === false) throw claimErr;
@@ -472,7 +476,8 @@ export default async function handler(req, res) {
     const failedMeanwhile = await db.runTransaction(async (tx) => {
       const f = (await tx.get(ref)).data() || {};
       if (f.status === 'REFUND_FAILED') return true; // 처리 중이던 환불이 실패했다는 소식이 먼저 왔다 — 취소 완료로 덮지 않는다
-      const doneMeanwhile = receivedMinor !== null && f.lastRefundId === refundData.id && f.lastRefundStatus === 'COMPLETED'; // 끝났다는 소식이 먼저 왔다 — 처리 중으로 되돌리지 않는다
+      const doneMeanwhile = f.lastRefundId === refundData.id && f.lastRefundStatus === 'COMPLETED'
+        && (receivedMinor !== null || toMinorUnits(f.refundedUSD, 'USD') === wantedMinor); // 끝났다는 소식이 먼저 왔다 — 처리 중으로 되돌리지 않는다
       refundFinal = refundFinal || doneMeanwhile;
       tx.update(ref, {
         status: 'CANCELED',

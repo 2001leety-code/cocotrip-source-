@@ -57,3 +57,10 @@ export function refundCallArgs(request) {
     receipt: true, // 금액이 적힌 영수증 — 전액 환불 증명에 필요하다
   };
 }
+
+/**
+ * 손님이 취소를 눌렀는데 운영자가 먼저 보낸 환불의 결과를 몰라 멈춘 예약은, 손님 화면에 '처리 중'으로 보인다(취소 단추가 다시 나오지 않게).
+ * 운영자 환불이 안 나간 것이 확인되면(manualRefundSent 가 지워지면) 저절로 확정으로 돌아온다.
+ */
+export const asGuestSees = (booking) => (booking.status === 'CONFIRMED' && booking.manualRefundSent && booking.cancelAskedAt
+  ? { ...booking, status: 'REFUND_UNKNOWN' } : booking);
