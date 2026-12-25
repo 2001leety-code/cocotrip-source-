@@ -55,12 +55,12 @@ describe('privacy policy: WhatsApp support inbox', () => {
     expect(count(t.ai)).toBe(4);
   });
 
-  // 2026-12-23: guests who use a username (articles 1, 3 and 6, the notice, and the article 12 entry that stays after the notice goes away).
+  // 2026-12-23: guests who use a username (articles 1, 3 and 6, and the article 12 entry that stays after the notice of the 2026-12-27 revision went away).
   it.each([
-    ['ko', ['그 대신 WhatsApp이 정한 사용자 번호)', '글, 전화번호, 사용자 번호를 넣지 않습니다', '진행 기록(전화번호 또는 사용자 번호,', "'WhatsApp 전화번호 또는 사용자 번호, 상담 글과", '전화번호 대신 WhatsApp이 정한 사용자 번호를 저장합니다', '전화번호 대신 저장하는 WhatsApp 사용자 번호를 더했습니다.`,']],
-    ['en', ['the user ID that WhatsApp assigns to you instead)', 'the message, your phone number or your user ID.', 'status records (phone number or user ID,', "'WhatsApp phone number or user ID, support messages", 'keeps the user ID that WhatsApp assigns instead of the phone number', 'which WhatsApp support keeps in place of the phone number.`,']],
-    ['ja', ['代わりにWhatsAppが割り当てたユーザーID）', 'メッセージ、電話番号、ユーザーIDを含めません', '進行記録（電話番号またはユーザーID、', "'WhatsAppの電話番号またはユーザーID、相談", '電話番号の代わりにWhatsAppが割り当てたユーザーIDを保存します', '電話番号に代えて保存するユーザーID（WhatsAppが割り当てたもの）を加えました。`,']],
-    ['zh', ['则改为WhatsApp分配给您的用户ID）', '您的电话号码及用户ID。', '进行记录（电话号码或用户ID、', "'WhatsApp电话号码或用户ID、咨询消息", '保存WhatsApp分配的用户ID来代替电话号码', '代替电话号码保存的用户ID（由WhatsApp分配）。`,']],
+    ['ko', ['그 대신 WhatsApp이 정한 사용자 번호)', '글, 전화번호, 사용자 번호를 넣지 않습니다', '진행 기록(전화번호 또는 사용자 번호,', "'WhatsApp 전화번호 또는 사용자 번호, 상담 글과", '전화번호 대신 저장하는 WhatsApp 사용자 번호를 더했습니다.`,']],
+    ['en', ['the user ID that WhatsApp assigns to you instead)', 'the message, your phone number or your user ID.', 'status records (phone number or user ID,', "'WhatsApp phone number or user ID, support messages", 'which WhatsApp support keeps in place of the phone number.`,']],
+    ['ja', ['代わりにWhatsAppが割り当てたユーザーID）', 'メッセージ、電話番号、ユーザーIDを含めません', '進行記録（電話番号またはユーザーID、', "'WhatsAppの電話番号またはユーザーID、相談", '電話番号に代えて保存するユーザーID（WhatsAppが割り当てたもの）を加えました。`,']],
+    ['zh', ['则改为WhatsApp分配给您的用户ID）', '您的电话号码及用户ID。', '进行记录（电话号码或用户ID、', "'WhatsApp电话号码或用户ID、咨询消息", '代替电话号码保存的用户ID（由WhatsApp分配）。`,']],
   ])('%s: names the user ID of a guest whose phone number is not passed on', (_lang, parts) => {
     for (const part of parts) expect(count(part), part).toBe(1);
   });
