@@ -5,8 +5,9 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildChatInput, buildChatInstruction, CHAT_PRICE_TOURS, chatFailureReply, CHANGE, CHAT_REST, EMERGENCY_BLOCK, composeChatReply, HANDOFF_REPLY, WRONG_PAYMENT, loadChatEntries, parseChatChoice } from '../../api/_shared/support-chat.js';
+import { buildChatInput, buildChatInstruction, chatFailureReply, CHANGE, CHAT_REST, EMERGENCY_BLOCK, composeChatReply, HANDOFF_REPLY, WRONG_PAYMENT, loadChatEntries, parseChatChoice } from '../../api/_shared/support-chat.js';
 import { loadDraftEntries } from '../../api/_shared/support-manual-draft.js';
+import { CHAT_PRICE_TOURS } from '../../api/_shared/support-manual-prices.js';
 import { MANUAL_HANDOFF } from '../../api/_shared/support-manual.js';
 import { COCOTRIP_WHATSAPP_URL } from '../../src/lib/charterFirst.js';
 import { buildChatTelegramMessage } from '../../api/_shared/chat-telegram-message.js';

@@ -49,6 +49,11 @@ const AREAS = {
 };
 // 가격표의 값과 손님이 /charter 에서 보는 값이 다르다(화면은 거리 공식으로 센다. 속초도 같은 까닭으로 뺐다). 맞출 때까지 안내하지 않고 사람에게 넘긴다(MANUAL_HANDOFF).
 export const HELD_PRICES = ['sokcho', 'gimpo-seoul-central', 'gimpo-seoul-gangnam', 'jeju-metro'];
+/**
+ * 값이 하나로 정해진 당일 투어(2026-12-25). 예약 화면(/tours)에 있는 투어만이고, 문장 안에 "차 1대, 최대 7명"과 값이 오르는 때가 함께 있어
+ * 인원을 잘못 읽어도 틀린 약속이 되지 않는다. 차터, 공항, 스키장, 화면에 없는 투어의 값은 여전히 QUOTE-1(support-chat.js)이 답한다.
+ */
+export const CHAT_PRICE_TOURS = ['seoul-city', 'seoul-suburb', 'nami-chuncheon', 'dmz', 'danyang-day', 'gyeongju-day', 'busan-day', 'seoraksan-sokcho', 'gyeongju-from-busan', 'suwon-folk-village', 'winter-snow'];
 const NIGHT = '{num:extra_charges.night_surcharge_percent}';
 
 /** @param {Array<{key: string, kind: 'tour'|'airport', amountKRW: number, amountUSD: number}>} rows */

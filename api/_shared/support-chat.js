@@ -11,6 +11,7 @@
  */
 import { DIETARY, FOOD_ENTRY, cleanEntryIds, customerLanguage, loadDraftEntries } from './support-manual-draft.js';
 import { MANUAL_HANDOFF } from './support-manual.js';
+import { CHAT_PRICE_TOURS } from './support-manual-prices.js';
 import { COCOTRIP_WHATSAPP_URL } from '../../src/lib/charterFirst.js';
 
 export const CHAT_MAX_ENTRIES = 4;
@@ -151,11 +152,6 @@ const CONSUMED = /\b(?:ate|eaten|eating|drank|drunk|drinking|swallowed|tasted|ha
 const NEEDS_STAFF = new Set(['TOUR-2', 'TOUR-3', 'TOUR-12', 'SHOW-5', 'CHAR-9', 'CAR-5', 'CAR-6', 'CAR-9', 'PAY-4', 'PAY-7', 'FOOD-1', 'INFO-2', FOOD_ENTRY,
   'TOUR-21', 'TOUR-24', 'TOUR-36', 'CHAR-11', 'MEET-5', 'MEET-6', 'CAR-10', 'CAR-12']);
 
-/**
- * 값이 하나로 정해진 당일 투어(2026-12-25). 예약 화면(/tours)에 있는 투어만이고, 문장 안에 "차 1대, 최대 7명"과 값이 오르는 때가 함께 있어
- * 인원을 잘못 읽어도 틀린 약속이 되지 않는다. 차터, 공항, 스키장, 화면에 없는 투어의 값은 여전히 QUOTE-1 이 답한다.
- */
-export const CHAT_PRICE_TOURS = ['seoul-city', 'seoul-suburb', 'nami-chuncheon', 'dmz', 'danyang-day', 'gyeongju-day', 'busan-day', 'seoraksan-sokcho', 'gyeongju-from-busan', 'suwon-folk-village', 'winter-snow'];
 const CHAT_PRICES = new Set(CHAT_PRICE_TOURS.map(key => `PRICE-${key.toUpperCase()}`));
 
 /** 챗봇과 WhatsApp 봇이 쓸 수 있는 모든 문장 = 매뉴얼 + 위의 정해진 투어 값 + INFO-5 와 QUOTE-1. 다른 가격표 항목은 사람이 읽는 초안에만 있다. */
