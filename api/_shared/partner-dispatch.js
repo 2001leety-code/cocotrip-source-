@@ -82,12 +82,12 @@ const coreName = (text) => { const name = text.normalize('NFKC').replace(/[^\p{L
 export const listNoOf = (owner) => owner.listNo || 0;
 
 /**
- * 볼 사장님이 없는 확정 운행을 지울 때. 기사님이 "운행을 끝냈어요"를 눌렀으면 그 한 시간 뒤: 단추는 되돌릴 수 없어, 잘못 눌러도 손님께 갈 주소를 다시 볼 틈을 둔다.
+ * 볼 사장님이 없는 확정 운행이 끝나는 때. 기사님이 "끝났어요"를 눌렀으면 그때다(되돌릴 수 없어 화면이 한 번 더 묻는다: driver-offer-page.js). 바로 주소를 거두고 기록을 지운다.
  * 출발 시각보다 먼저 누른 것은 잘못 누른 것으로 본다. 누르지 않았으면 운행으로 보는 시간이 끝날 때.
  */
 const goneAt = (one) => {
   const { done = 0 } = one.steps || {};
-  return done >= startMs(one) ? Math.min(done + 60 * MINUTE, liveUntil(one)) : liveUntil(one);
+  return done >= startMs(one) ? Math.min(done, liveUntil(one)) : liveUntil(one);
 };
 /**
  * 사장님의 초대가 끝날 때의 배차. 바로 지우되, 확정된 운행은 그 운행이 끝날 때까지만 남긴다: 그 뒤의 7일과 30일은 사장님이 볼 기록이라 볼 분이 없으면 두지 않는다(sweepPartnerDispatches).
@@ -98,7 +98,7 @@ export async function ridesWithoutOwner(db, tx, ownerId, nowMs) {
   return () => {
     for (const doc of docs) {
       const one = doc.data();
-      if (one.status === 'accepted' && goneAt(one) >= nowMs) tx.update(doc.ref, { ownerGone: true, nextAtMs: goneAt(one) + 1 });
+      if (one.status === 'accepted' && goneAt(one) > nowMs) tx.update(doc.ref, { ownerGone: true, nextAtMs: goneAt(one) });
       else tx.delete(doc.ref);
     }
   };
@@ -230,7 +230,7 @@ function describe({ one, id, deviceHash, nowMs, full, known }) {
   const say = (state, more = {}) => ({ state, driverName: one.driverName, sender: one.company, ...more });
   if (one.status === 'cancelled') return say('cancelled');
   if (one.status === 'accepted') {
-    if (nowMs >= keepUntil(one).address || !one.pickup) return say('ended');
+    if (nowMs >= keepUntil(one).address || !one.pickup || (one.ownerGone && nowMs >= goneAt(one))) return say('ended');
     if (known ? !one.viaApp : !deviceHash || deviceHash !== one.deviceHash) return say('other_device');
     if (!full) return say('accepted');
     return say('accepted', {
@@ -278,7 +278,7 @@ export async function handlePartnerOffer({ db, action, token, device, seen, phon
       const steps = now.day.open ? takeStep(one.steps, step, nowMs) : null;
       const said = { state: 'accepted', driverName: one.driverName, sender: one.company, day: { open: now.day.open, steps: steps || now.day.steps } }; // 주소는 guest 로 물은 답에만
       if (!steps) return { result: said, changed: '', known };
-      tx.update(ref, { steps, ...(one.ownerGone ? { nextAtMs: goneAt({ ...one, steps }) + 1 } : {}) });
+      tx.update(ref, { steps, ...(one.ownerGone && goneAt({ ...one, steps }) <= nowMs ? { pickup: '', dropoff: '', nextAtMs: nowMs } : {}) });
       return { result: said, changed: step, one, id, known };
     }
     if (now.state !== 'open') return { result: now, changed: '', known };

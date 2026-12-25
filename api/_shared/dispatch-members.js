@@ -95,17 +95,21 @@ function pushAddress(phone) {
 /**
  * 이 폰의 배차 알림을 켠다. 주소는 초대 문서의 phones 에만 적는다: 초대가 끝나거나 카카오톡 링크로 바꾸면 같은 순간에 사라지고,
  * 다시 초대해도 예전 폰은 따라오지 않는다. 사이트의 다른 알림(push_subscriptions)은 읽지도 고치지도 않는다.
+ * 이미 로그아웃한 로그인(loginAt)의 늦은 요청은 받지 않는다. 한 폰을 여럿이 쓰면 마지막에 켠 분께만 간다.
  * 다만 사이트에서 알림을 끄면 브라우저가 주소를 없애 배차도 오지 않는다. 그때 배차 화면은 꺼짐으로 보인다(phoneId 가 비어서).
  */
-export async function addPhone(db, { id, uid, phone, browser = '' }) {
+export async function addPhone(db, { id, uid, loginAt, phone, browser = '' }) {
   const address = pushAddress(phone);
   if (!address) return { ok: false, code: 'PUSH_NOT_SUPPORTED' };
   return db.runTransaction(async (tx) => {
-    const ref = members(db).doc(id);
-    const snap = await tx.get(ref);
-    if (!snap.exists || snap.data().uid !== uid) return { ok: false, code: 'NOT_INVITED' };
-    const one = { id: phoneIdOf(address.endpoint), ...address, browser: String(browser).slice(0, 300) };
-    tx.update(ref, { phones: [one, ...(snap.data().phones || []).filter((old) => old.id !== one.id)].slice(0, 10) });
+    const { docs } = await tx.get(members(db));
+    const mine = docs.find((doc) => doc.id === id);
+    if (!mine || mine.data().uid !== uid) return { ok: false, code: 'NOT_INVITED' };
+    if ((mine.data().ended || []).includes(loginAt)) return { ok: false, code: 'SIGNED_OUT' };
+    const one = { id: phoneIdOf(address.endpoint), ...address, loginAt, browser: String(browser).slice(0, 300) };
+    const others = (doc) => (doc.data().phones || []).filter((old) => old.id !== one.id);
+    for (const doc of docs) if (doc !== mine && others(doc).length < (doc.data().phones || []).length) tx.update(doc.ref, { phones: others(doc) });
+    tx.update(mine.ref, { phones: [one, ...others(mine)].slice(0, 10) });
     return { ok: true };
   });
 }
@@ -259,20 +263,22 @@ export async function keepSession(db, member, session, loginAt, nowMs = Date.now
     return fresh;
   });
 }
-/** 이 로그인으로 심은 표시를 모두 지우고, 같은 로그인으로는 다시 심지 않는다. */
-export async function endSession(db, member, session, loginAt) {
+/** 이 로그인으로 심은 표시와 이 폰(phone, 이 로그인으로 켠 폰)의 배차 알림을 한 번에 지우고, 같은 로그인으로는 다시 심지도 켜지도 않는다. */
+export async function endSession(db, member, session, loginAt, phone = '') {
   const ref = members(db).doc(member.id);
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) return;
-    const { sessions = [], ended = [] } = snap.data();
-    tx.update(ref, { sessions: sessions.filter((one) => one.loginAt !== loginAt && !(session && one.hash === sessionHash(session))), ended: [loginAt, ...ended.filter((one) => one !== loginAt)].slice(0, 20) });
+    const { sessions = [], ended = [], phones = [] } = snap.data();
+    tx.update(ref, { phones: phones.filter((one) => one.id !== phone && one.loginAt !== loginAt), sessions: sessions.filter((one) => one.loginAt !== loginAt && !(session && one.hash === sessionHash(session))), ended: [loginAt, ...ended.filter((one) => one !== loginAt)].slice(0, 20) });
   });
 }
 
-/** 이 초대에서 알림을 켠 폰에만 보낸다. 더는 없는 주소는 지운다. */
+/** 이 초대에서 알림을 켠 폰에만 보낸다. 켠 폰은 보내기 바로 전에 다시 읽는다: 그 사이 초대가 끝났거나 로그아웃했거나 다른 계정이 됐으면 보내지 않는다. 더는 없는 주소는 지운다. */
 export async function pushDispatch(db, member, payload) {
-  const { sent, gone = [] } = await sendPushToPhones(member.phones || [], payload);
+  const now = await memberById(db, member.id);
+  if (!now || !now.uid || now.uid !== member.uid) return { sent: 0 };
+  const { sent, gone = [] } = await sendPushToPhones(now.phones || [], payload);
   if (gone.length) await dropPhones(db, member.id, gone).catch((err) => console.error('[dispatch-members] 지난 알림 주소를 지우지 못함:', err.message));
   return { sent };
 }
@@ -303,10 +309,9 @@ export async function alertMember({ db, member, offerId, summary, expiresAtMs, c
   try {
     // 링크를 만드는 사이에 스위치를 껐거나 초대를 지웠으면 보내지 않는다
     if (!(await getFailClosedRuntimeFlag(db, DISPATCH_APP_FLAG))) return false;
-    const now = await memberById(db, member.id);
-    if (!now || !now.uid) return false;
+    if (!(await memberById(db, member.id))) return false;
     const pass = await makeOfferPass({ db, offerId, memberId: member.id, partner: !!company, nowMs });
-    const { sent } = await push(db, now, { ...offerAlertText(summary, expiresAtMs), ...(company ? { title: `${company} 새 배차` } : {}), url: `/driver/offer#t=${pass}`, tag: `dispatch-${offerId.slice(0, 16)}` });
+    const { sent } = await push(db, member, { ...offerAlertText(summary, expiresAtMs), ...(company ? { title: `${company} 새 배차` } : {}), url: `/driver/offer#t=${pass}`, tag: `dispatch-${offerId.slice(0, 16)}` });
     return sent > 0;
   } catch (err) {
     console.error('[dispatch-members] 알림 실패:', err.message); // 열쇠와 이메일은 남기지 않는다
