@@ -173,7 +173,8 @@ describe('refund-booking — success', () => {
     memberSpy.mockResolvedValue({ email: 'typo@x.com', emailVerified: false });
     db.__set(PATH, { ...goodBooking(), userEmail: '', uid: 'u1', payerEmail: 'payer@x.com' });
     expect((await call()).statusCode).toBe(200);
-    await vi.waitFor(() => expect(db.__get(PATH)).toMatchObject({ refundOpen: false }));
+    await vi.waitFor(() => expect(db.__get(PATH)!.refundRequest).toMatchObject({ mailed: false, noticed: true }));
+    expect(db.__get(PATH)).toMatchObject({ refundOpen: true }); // the sweep tells the operator that nobody was mailed
     expect(sendEmailSpy).toHaveBeenCalledTimes(1);
   });
 
@@ -192,6 +193,21 @@ describe('refund-booking — success', () => {
     expect([r.statusCode, r.json.code]).toEqual([502, 'REFUND_FAILED']);
     expect(db.__get(PATH)!.status).toBe('REFUND_FAILED');
     expect(sendEmailSpy).not.toHaveBeenCalled();
+  });
+
+  it('nobody can say whether the claim was saved → no refund is sent from here, "checking"', async () => {
+    const collection = db.collection.bind(db);
+    db.runTransaction = (async () => {
+      throw new Error('blip');
+    }) as any;
+    const real = collection('bookings').doc(REF);
+    db.collection = ((name: string) => (name === 'bookings' ? { doc: () => real } : collection(name))) as any;
+    const get = real.get.bind(real);
+    let reads = 0;
+    real.get = async () => { reads += 1; if (reads > 1) throw new Error('down'); return get(); };
+    const r = await call();
+    expect(r.statusCode).toBe(202);
+    expect(refundSpy).not.toHaveBeenCalled();
   });
 
   it('the claim was saved but its answer was lost → carries on instead of an error', async () => {

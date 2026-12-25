@@ -218,6 +218,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
         await load();
       } else {
         toast.error(json.code === 'NO_REFUND' ? refundClosedText
+          : json.code === 'REFUND_DELAYED' ? translations[language].bookingManage.bmRefundDelayedNote
           : json.code === 'BOOKING_CHANGED' ? translations[language].bookingDateChange.bdcErrChanged : json.error || 'Error');
         if (res.status === 409) await load(); // 서버가 거절한 까닭(기한 지남·이미 처리됨)에 맞는 최신 상태
       }
