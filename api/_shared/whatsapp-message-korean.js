@@ -4,10 +4,11 @@
  * 관리 화면은 번역을 먼저, 원문을 그 아래에 보인다. 봇이 보낸 답은 번역하지 않는다: 매뉴얼의 한국어 문장을 그대로 쓴다(whatsapp-auto-reply.js textKo).
  * 저장 = external_inbox_translations/{메시지 문서 번호} { text, caseId, createdAtMs }. 원문과 같은 트랜잭션에서 지운다(external-inbox-retention-sweep.js).
  * 자동 답장 스위치가 켜져 있고, 처리방침(제3·5·6조)이 이 번역을 말하는 날부터 시작한 상담만 번역한다(whatsapp-auto-reply.js claim 의 translatable).
- * 건강·장애·식사·종교 낱말이 있는 글은, 나눠 보낸 글이면 그 묶음 전체를, AI 에 보내지 않는다(support-chat.js namesPersonalMatter).
+ * 건강·장애·식사·종교 낱말이 있거나 자기 연락처를 남기는 글은, 나눠 보낸 글이면 그 묶음 전체를, AI 에 보내지 않는다(keepFromAi).
  * 잘린 번역은 저장하지 않는다: 빠진 말이 있는데 다 있는 것처럼 보이면 안 된다.
  */
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
+import { namesPersonalMatter } from './support-chat.js';
 import { customerLanguage, finishedModelText } from './support-manual-draft.js';
 
 export const INBOX_TRANSLATIONS = 'external_inbox_translations';
@@ -23,10 +24,38 @@ Rules:
 export const needsKorean = text => typeof text === 'string' && text.trim() !== '' && customerLanguage(text) !== 'ko';
 
 /**
- * Links, everything around an @, and every number of three digits or more: a guest can write a phone number in several messages, so a part
- * of one counts as well. NFKC first, so that full-width digits count too.
+ * Links with or without https, a mail address, an account name after @ or beside the name of a messenger, a number of three digits or more
+ * in any script, a message of digits alone (a phone number can come in pieces), and digits written as words. NFKC first: full-width digits.
  */
-const CONTACT = /https?:\/\/\S+|[^\s<>]*@[^\s<>]*|\+?\(?\d(?:[^\p{L}\d\n]{0,3}\d){2,}/giu;
+const CONTACT = new RegExp([
+  'https?:\\/\\/\\S+', '\\b(?:[a-z0-9-]+\\.)+(?:com|net|org|me|co|kr|jp|cn|tw|hk|sg|io|link|page|app|be|ly|info|biz|tv|us|uk|de|fr|ru|vn|th|id|my|ph|in|au|ca)\\b(?:\\/\\S*)?',
+  "[a-z0-9._%+'-]+@[a-z0-9.-]+", '[^\\s<>@]*@[^\\s<>]*',
+  '\\+?\\(?\\p{Nd}(?:[^\\p{L}\\p{Nd}\\n]{0,4}\\p{Nd}){2,}', '^[^\\p{L}\\n]*\\p{Nd}[^\\p{L}\\n]*$',
+  '\\b(?:(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple)\\b[ ,-]*){4,}', '[공영일이삼사오육륙칠팔구](?:[ -]?[공영일이삼사오육륙칠팔구]){5,}',
+  '[零〇一二三四五六七八九幺](?:[ -]?[零〇一二三四五六七八九幺]){3,}',
+].join('|'), 'gimu');
+const MESSENGER = "(?:(?<![a-z])(?:whats ?app|kakao ?(?:talk)?|we ?chat|weixin|line|telegram|insta(?:gram)?|ig|facebook|fb|messenger|skype|viber|signal|zalo|snapchat|twitter)(?![a-z])|카카오톡|카카오|카톡|왓츠앱|위챗|라인|텔레그램|인스타(?:그램)?|페이스북|페북|カカオ(?:トーク)?|ライン|インスタ|微信|威信|小红书)";
+/**
+ * Somebody tells how to reach them. No list of forms is complete for that, so such a message stays out of every AI, and a person answers it.
+ * A question about our own number or messenger is not one.
+ */
+const LEAVES_CONTACT = new RegExp([
+  `\\b(?:my|mine|his|her|our|their|(?:wife|husband|friend|mother|father|mom|dad|son|daughter|sister|brother)'?s)\\b.{0,20}(?:${MESSENGER}|\\b(?:e-?mail|username|handle|phone (?:number|no)|(?:mobile|cell|contact|telephone|local|korean|new|other)(?: phone)? (?:number|no)|(?:phone|mobile|cell|number|account|id) ?(?:is|:|=)))`,
+  // "Will the driver contact me?" is a question about us: an order to call, or a way to do it, is what counts.
+  '(?:^|[.!?,;\\n]|\\b(?:please|to|and|or|can you|could you|just)) ?(?:call|text|reach|contact|message|dm|add|ping|e-?mail|phone|ring|whats ?app) (?:me|us|him|her|them|my|our)\\b',
+  '\\b(?:call|text|reach|contact|message|dm|add|ping|e-?mail|phone|ring|whats ?app) (?:me|us|him|her|them)\\b.{0,20}(?:\\b(?:at|on|via|by|back|with|through)\\b|[:@\\p{Nd}])',
+  `${MESSENGER}(?: ?(?:id|account|name|number|아이디|계정|번호|号|號))? ?(?:is\\b(?! (?:not|ok|fine|good|easier|better|down|available|the|a)\\b)|[:=：]|(?:는|은|은요|는요) ?[a-z0-9]|は ?[a-z0-9]|是 ?[a-z0-9])`,
+  `${MESSENGER}(?: ?(?:id|account|name|number|아이디|계정|번호|号|號))? ?(?=[a-z0-9._-]{4})[a-z._-]*[0-9_]`, `\\b(?:me|us)\\b.{0,12}\\bon ${MESSENGER}`,
+  '\\b(?:id|handle|username)\\b ?(?:is )?(?!card|check|need|requir|or\\b|and\\b|for\\b|number|photo|with|when|at\\b)[a-z0-9._-]{3,}', '\\big [a-z0-9._-]{4,}',
+  '\\b(?:id|username|handle|tel|phone|mobile|contact|number) ?[:=]',
+  '(?:제|저희|저의|내|우리|본인|남편|아내|친구|엄마|아빠|일행)(?:의)? ?.{0,8}(?:번호|연락처|카톡|카카오|왓츠앱|위챗|라인|인스타|텔레그램|이메일|메일|아이디|계정|핸드폰|휴대폰)(?:는|은|이|가|로|으로|예요|이에요|입니다|:| )',
+  '(?:번호|연락처|전화|아이디|메일|계정)(?:는|은)? ?[:：]?\\s*[+(]?[a-z\\p{Nd}]', '(?:이리로|여기로|이쪽으로|이 번호로|아래로|저한테|저에게|제게).{0,6}(?:연락|전화|문자|톡)', '(?:연락|전화|문자|톡)(?:을|를)? ?(?:좀 ?)?(?:주세요|주시(?!나|는|죠|지|려)|바랍|부탁|해 ?주세요|해 ?주시(?!나|는|죠|지|려)|줘)',
+  '(?:私|僕|夫|妻|友人|友達)の.{0,10}(?:番号|連絡先|電話|メール|アカウント|ID|ライン|LINE|カカオ)', '(?:番号|連絡先|電話|メール|アドレス|アカウント)は ?[a-z\\p{Nd}+]', '(?:に|へ)(?:ご)?(?:連絡|電話|メール)(?:を)?(?:ください|下さい|お願い|して)', '(?:連絡|電話|メール)(?:を)?(?:ください|下さい)',
+  '(?:我|我们|我們|老公|老婆|朋友|本人)(?:的)?.{0,6}(?:微信|电话|電話|手机|手機|号码|號碼|邮箱|郵箱|账号|帳號|联系方式|聯絡方式)', '(?<![会會])(?:加|联系|聯繫|聯絡|打给|打給|发给|發給)(?:一下)?我(?!们?[吗嗎么])', '(?:电话|電話|手机|手機|微信|邮箱|郵箱|号码|號碼)(?:号|號)?(?:是|为|為|[:：]) ?[a-z\\p{Nd}+]',
+].join('|'), 'iu');
+export const leavesContact = value => LEAVES_CONTACT.test(String(value || '').normalize('NFKC'));
+/** Nothing of such a message goes to an AI: not to the one that picks an answer, not to the one that translates. */
+export const keepFromAi = value => namesPersonalMatter(value) || leavesContact(value);
 /** The AI only picks a manual number: it needs none of them. */
 export const withoutContacts = text => text.normalize('NFKC').replace(CONTACT, found => (found.includes('@') ? '[email]' : '[number]'));
 /** For the translation they are put back afterwards. */
