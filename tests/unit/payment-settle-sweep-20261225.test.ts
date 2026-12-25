@@ -1143,6 +1143,19 @@ describe('기다리는 자리와 받기 (따로 한 검사에서 나온 것)', (
     expect(await runSweep(15)).toEqual({ alerted: 1 });
   });
 
+  it('장바구니: 한 줄은 알렸고 다른 줄을 알리기 직전에 끊겨도, 스윕이 그 줄까지 알린다', async () => {
+    h.db.__set(SEATS, { slot_bookings: { s1: 9 }, slot_pending: {} });
+    const c = newCheckoutCapability();
+    h.db.__patch(`cart_orders/${CART}`, { recoveryDigest: c.digest });
+    const CART_LOCK = `used_paypal_orders/${CART}`;
+    const held = () => Object.values(get(CART_LOCK)?.stages || {}).filter((stage: any) => stage.held === true).length;
+    await pay({ handler: captureCart, id: CART, headers: { cookie: checkoutCookie('cart', CART, c.secret).split(';')[0] }, dies: () => held() === 2 });
+    expect(get(CART_LOCK).seatToldAtMs || null).toBeNull();
+    await runSweep(5);
+    expect(get(CART_LOCK)).toMatchObject({ finalOutcome: 'seat_full' });
+    expect(new Set(alertKeys()).size).toBe(2);
+  });
+
   it('일부만 돌아가고 끝난 취소는 "환불 처리 중"이라고 하지 않는다', async () => {
     await pay();
     h.db.__patch(`bookings/${ID}`, { status: 'CANCELED', refundID: 'RF-1', refundOpen: false, refundStatus: 'COMPLETED', refundedUSDTotal: 40, amountUSD: '100.00' });
@@ -1381,7 +1394,7 @@ describe('기다리는 자리와 받기 (따로 한 검사에서 나온 것)', (
     expect((await pay({ body: { reconcile: true } })).body).toMatchObject({ bookingStatus: 'PAYMENT_REVIEW' });
     await runSweep(10); // 운영자는 "멈춰 뒀다"는 알림을 새로 받는다
     expect(alertKeys()).toEqual([`slot-confirm-SLOT_INACTIVE-${ID}`, `payment-settle-seat-full-${ID}`]);
-    expect(await accept()).toMatchObject({ status: 409, body: { code: 'SEAT_FULL' } });
+    expect((await accept()).status).toBe(200); // 받을지는 운영자가 정한다
   });
 
   it('자리가 없다고 알리는 바로 그 순간에 물어도 "담당자가 확인 중"이고, 거기서 끊겨도 알림은 간다', async () => {
@@ -1392,6 +1405,18 @@ describe('기다리는 자리와 받기 (따로 한 검사에서 나온 것)', (
     expect((await pay({ body: { reconcile: true } })).body).toMatchObject({ inProgress: true, bookingStatus: 'PAYMENT_REVIEW' });
     await runSweep(5);
     expect(get(LOCK).finalOutcome).toBe('seat_full');
+    expect(alertKeys()).toEqual([`slot-confirm-SLOT_FULL_AT_CAPTURE-${ID}`]);
+  });
+
+  it('자리가 없다고 정해진 뒤 끊기고, 스윕도 멈추고 자리 저장도 안 되면: 확정으로 바뀌지 않는다', async () => {
+    h.db.__set(SEATS, { slot_bookings: { s1: 9 }, slot_pending: {} });
+    await pay({ dies: () => get(LOCK)?.stages?.slot?.held === true });
+    const doc = h.db.doc.bind(h.db);
+    h.db.doc = (path: string) => { if (path.startsWith('tour_availability/')) throw new Error('unavailable'); return doc(path); };
+    at(60); // 스윕의 마지막 소식이 한 시간 전이다
+    expect((await pay({ body: { reconcile: true } })).body).toMatchObject({ bookingStatus: 'PAYMENT_REVIEW', reviewReason: 'seat_full' });
+    h.db.doc = doc;
+    expect(get(`bookings/${ID}`)).toMatchObject({ seatUnconfirmed: true });
     expect(alertKeys()).toEqual([`slot-confirm-SLOT_FULL_AT_CAPTURE-${ID}`]);
   });
 

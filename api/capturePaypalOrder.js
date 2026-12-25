@@ -1292,7 +1292,7 @@ export default async function handler(req, res) {
           Object.assign(promoTrace, { seatToldAtMs: null, stages: { ...stages, slot: { state: 'completed' } } });
         }
       } catch (slotErr) {
-        const code = slotErr.code || 'SLOT_CONFIRM_FAILED';
+        let code = slotErr.code || 'SLOT_CONFIRM_FAILED';
         console.error('[capturePaypalOrder] slot confirm failed:', code, slotErr.message);
         if (code === 'SLOT_HELD_BY_OTHER') {
           // 남은 자리를 다른 손님이 지금 결제하는 중이다. 돈과 예약은 저장됐고, 그 손님이 끝낸 뒤(길어야 10분) 스윕이 이어서 정한다.
@@ -1311,6 +1311,8 @@ export default async function handler(req, res) {
           res.writeHead(202, JSON_CORS);
           return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ ...promoTrace, captureVerified }) }), reviewReason: 'seat_check' }));
         }
+        // An earlier run already found no seat: a storage failure now never turns that into "confirmed".
+        if (seatCheckBroke(code) && seatStageHeld(stages.slot)) code = stages.slot.code;
         // 첫 결제에서 운영자가 막 닫은 시간대는 전처럼 확정하고 알린다. 끊겼다가 늦게 끝나는 결제는 받을지 운영자가 정한다.
         const noSeat = code === 'SLOT_FULL_AT_CAPTURE' || ((_settling || attempt.recovering) && hasNoSeat(code));
         // Written before the alert goes out, still 'started': another tab asking right now hears "our team is checking", and a function that dies here

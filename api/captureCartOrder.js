@@ -33,7 +33,7 @@ import { internalApiBase } from './_shared/internal-base-url.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import {
   closeOver, closedAsOf, answerFromBooking, SEAT_FULL, refundedInFull, mayShowOrderDetails, withoutOrderDetails,
-  isSameOrderProven, isOtherMember, mustHideContact, isGuestOrder, findLaterPaidOrder, waitsForOperator, paymentState, isLegacyOpenSnapshot, verifyBearerUid, validateIntent, acquirePaymentAttempt, reconcileCapture, endsWithoutPaypal, summarizeVerifiedCapture,
+  isSameOrderProven, isOtherMember, mustHideContact, isGuestOrder, findLaterPaidOrder, waitsForOperator, seatStageHeld, paymentState, isLegacyOpenSnapshot, verifyBearerUid, validateIntent, acquirePaymentAttempt, reconcileCapture, endsWithoutPaypal, summarizeVerifiedCapture,
   persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, holdUnpaidBookings, notTaken, wasRefused, makeRetryPersister, recordProcessorResult, updateAttempt,
   releaseAttemptClaim, discardAttempt, finalizeAttempt, pendingPaymentResponse, notCapturedResponse, withBackoff,
   resolveAbsentAttempt, orderVoidedResponse, fetchPaypalOrder, replaceAttemptIntent,
@@ -525,7 +525,7 @@ export default async function handler(req, res) {
           console.log('[captureCartOrder] slot confirmed:', { orderID, tourId: slot.tourId, date: slot.date, slot: slot.slotId, pax: slot.pax });
           await markStage(stageKey, { state: 'completed', code: '', held: false }).catch(() => {});
         } catch (slotErr) {
-          const code = slotErr.code || 'SLOT_CONFIRM_FAILED';
+          let code = slotErr.code || 'SLOT_CONFIRM_FAILED';
           console.error('[captureCartOrder] slot confirm failed:', code, slotErr.message);
           if (code === 'SLOT_HELD_BY_OTHER') { // 단건과 같다: 남은 자리를 다른 손님이 결제하는 중 — 길어야 10분 뒤 스윕이 이어서 정한다
             if (!(settling || await settleWillFollow(db, orderID))) await settleAlert(throttledTelegramAlert({
@@ -536,7 +536,9 @@ export default async function handler(req, res) {
             continue;
           }
           if (seatCheckBroke(code) && (settling || await settleWillFollow(db, orderID))) { seatBroke = true; continue; } // 단건과 같다: 저장 오류는 스윕이 다시 한다
-          if (code === 'SLOT_FULL_AT_CAPTURE') await withBackoff(() => markStage(stageKey, { state: 'started', code, held: true })); // before the alert, as in the single flow
+          if (seatCheckBroke(code) && seatStageHeld(stages[stageKey])) code = stages[stageKey].code; // as in the single flow: "no seat" never turns into "confirmed"
+          // Before the alert, as in the single flow. This line's alert is not out yet, also when another line's was (seatToldAtMs).
+          if (code === 'SLOT_FULL_AT_CAPTURE') await withBackoff(() => updateAttempt(attempt, { stages: { [stageKey]: { state: 'started', code, held: true, atMs: Date.now() } }, seatToldAtMs: null }));
           const telling = throttledTelegramAlert({
             key: `cart-slot-confirm-${code}-${orderID}-${stageKey}`,
             channel: 'admin',
@@ -549,7 +551,7 @@ export default async function handler(req, res) {
           });
           if (code === 'SLOT_FULL_AT_CAPTURE') seatTold.push(telling);
           await settleAlert(telling);
-          await markStage(stageKey, { state: 'failed', code }).catch(() => {}); // after the alert, as in the single flow
+          await markStage(stageKey, { state: 'failed', code, held: code === 'SLOT_FULL_AT_CAPTURE' }).catch(() => {}); // after the alert, as in the single flow
           if (code === 'SLOT_FULL_AT_CAPTURE') fullLines.push(`${orderID}__${line.lineId || `L${index}`}`);
         }
       }
