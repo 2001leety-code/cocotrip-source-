@@ -1207,6 +1207,8 @@ export async function recordTerminalBeforeRefund({ db, attempt, orderID, retryDo
     if (!lockSnap.exists || (lockSnap.data() || {}).claimToken !== attempt.claimToken) throw codedError('Payment claim changed', 'CLAIM_LOST');
     const [bookingSnap, ...retrySnaps] = await Promise.all([tx.get(bookingRef), ...retryRefs.map((ref) => tx.get(ref))]);
     const booking = bookingSnap.exists ? bookingSnap.data() || {} : {};
+    const lock = lockSnap.data() || {};
+    if (lock.finalized === true && lock.finalOutcome && lock.finalOutcome === lockPatch.finalOutcome) return; // the library ran this again after its own commit whose answer got lost: the stop is ours
     if (isStoppedBookingStatus(booking.status)) throw codedError('The booking is already cancelled or refunded', 'BOOKING_OVER');
     if (isCancelRunning(booking) || booking.refundOpen === true) throw codedError('The booking is being cancelled or refunded right now', 'BOOKING_CHANGING');
     tx.set(bookingRef, { status: 'REFUND_PENDING', refundReason: reason, refundRequestedAt: timestamp, processorStatus: 'stopped', updatedAt: timestamp }, { merge: true });

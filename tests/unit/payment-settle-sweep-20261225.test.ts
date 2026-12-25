@@ -475,6 +475,8 @@ describe('Astra 첫 검사에서 나온 것', () => {
     await pay();
     h.promo.mockResolvedValue({ ok: false, code: 'PROMO_LIMIT_EXCEEDED', usedCount: 50, maxUses: 50 });
     await runSweep(5);
+    h.db.__patch(`bookings/${ID}`, { status: 'CANCELING' });
+    expect(await pay({ body: { reconcile: true } })).toMatchObject({ status: 202, body: { paymentStatus: 'CAPTURE_UNKNOWN' } }); // 취소하는 중에는 "예약을 저장하는 중"이라고 하지 않는다
     h.db.__patch(`bookings/${ID}`, { status: 'CANCELED', refundSource: 'manual-pending' });
     const out = await pay({ body: { reconcile: true } });
     expect(out.status).toBe(409);

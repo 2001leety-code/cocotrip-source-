@@ -1425,6 +1425,7 @@ export default async function handler(req, res) {
       const _ownProven = _closedAs === 'refunded';
       // 환불이 끝난 증거가 없으면 "환불됐다, 다시 예약해라"라고 하지 않는다. 증거가 생기면 다음 확인 때 답이 바뀐다.
       if (_closedAs && !_ownProven && _own.status !== 'REFUND_PENDING') return answerClosed({ finalOutcome: 'booking_stopped', closedAs: _closedAs });
+      if (!_closedAs && (isCancelRunning(_own) || _own.refundOpen === true)) return answerCancelling();
       if (_ownProven) {
         const closedBody = _err('Your payment for this order was refunded. You can book again without the promo code.', 'PROMO_LIMIT_EXCEEDED');
         await finalizeAttempt(attempt, { finalOutcome: 'promo_refunded', finalResponse: { status: 409, body: closedBody } });
@@ -1473,9 +1474,9 @@ export default async function handler(req, res) {
               { orderID, promoCode: upper, usedCount: promoResult.usedCount, maxUses: promoResult.maxUses });
             // The settle sweep never starts a refund: nobody asked for this one yet, so the operator decides.
             if (_settling) {
-              const _nowBooking = await bookingNow().catch(() => ({}));
-              const over = isStoppedBookingStatus(_nowBooking.status);
-              if (over || isCancelRunning(_nowBooking) || _nowBooking.refundOpen === true) return leavePromo(over);
+              const _nowBooking = await bookingNow().catch(() => null);
+              const over = isStoppedBookingStatus((_nowBooking || {}).status);
+              if (!_nowBooking || over || isCancelRunning(_nowBooking) || _nowBooking.refundOpen === true) return leavePromo(over); // 못 읽었으면 "환불해 주세요"라고 하지 않고 다음에 다시 본다
               return _promoQuarantine('limit_exceeded_while_settling', 'promoOverNotRefunded');
             }
             // 0) 🔴 Durable terminal result BEFORE any external refund: every same-order replay from now on
