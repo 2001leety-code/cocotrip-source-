@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildChatInput, buildChatInstruction, chatFailureReply, TAX_OR_BOOKING, NOT_BOOKING, NOT_SHOP_TAX, LOST_OR_BOOKING, CHANGE, CHAT_REST, EMERGENCY_BLOCK, composeChatReply, HANDOFF_REPLY, WRONG_PAYMENT, loadChatEntries, parseChatChoice } from '../../api/_shared/support-chat.js';
+import { buildChatInput, buildChatInstruction, chatFailureReply, TAX_OR_BOOKING, NOT_BOOKING, NOT_SHOP_TAX, GIVE_BACK, CHANGE, CHAT_REST, EMERGENCY_BLOCK, composeChatReply, HANDOFF_REPLY, WRONG_PAYMENT, loadChatEntries, parseChatChoice } from '../../api/_shared/support-chat.js';
 import { loadDraftEntries } from '../../api/_shared/support-manual-draft.js';
 import { CHAT_PRICE_TOURS } from '../../api/_shared/support-manual-prices.js';
 import { MANUAL_MORE } from '../../api/_shared/support-manual-more.js';
@@ -171,14 +171,21 @@ describe('one answer for every price and booking question', () => {
       expect(result.reply, text).toMatch(/our team|Our team/);
     }
     expect(reply(line('answer', 'en', 'INFO-12'), 'At the airport, where do I get a tax refund?').reply).toBe(`${own?.en}\n\n${NOT_BOOKING.en}`);
-    // A thing or money: not guessed. The lost thing first, then our rule with a sentence that says what it is for.
-    for (const text of ['우산 좀 돌려주세요', '请把包还给我', '카드가 든 가방을 돌려주세요', '카드가 든 가방을 오늘 돌려받을 수 있나요?']) for (const id of ['CAR-12', 'CAR-1', 'none']) {
-      const result = reply(line('answer', 'en', id), text);
-      expect(result.reply, text).toContain(`${byId.get('CAR-12')?.en}\n\n${LOST_OR_BOOKING.en}\n\n${byId.get('CXL-1')?.en}`);
-      expect(result.reply, text).not.toContain(WRONG_PAYMENT.en);
-      expect(result.reply.split(byId.get('CAR-12')?.en as string), text).toHaveLength(2);
-      expect(result.escalate, text).toBe(true);
-      expect(result.note, text).toContain('담당자 확인이 필요한 답');
+    // "Give it back" is a thing or money: never guessed. One answer that tells both and how to cancel, no rule that could be read as "no refund", and a person.
+    for (const text of ['우산 좀 돌려주세요', '请把包还给我', '카드가 든 가방을 돌려주세요', '카드가 든 가방을 오늘 돌려받을 수 있나요?', '카드가 든 가방을 차에 두고 내렸어요. 오늘 돌려받을 수 있나요?', '我把钱包落在车上了，请把钱包还给我。',
+      '请把包还给我。车费扣了两笔，请退还一笔。', '重复扣款了，请用微信钱包退还多扣的那一笔。', '订金什么时候前可以用手机退还', '예약금 돌려주세요', '많이 받은 금액은 핸드폰으로 돌려주세요', 'please give me back the money', 'I want my deposit back', 'return my deposit please',
+      'Can I get my bag back?', 'お金を返してください', '请把钱还给我', '订金可以退还吗', '더 낸 돈은 전자지갑으로 돌려주세요']) for (const raw of [line('answer', 'en', 'CAR-12'), line('answer', 'en', 'CAR-1'), line('hello', 'en', 'none'), 'CHECK | status=answer | lang=en | money=yes | entries=none']) {
+      const result = reply(raw, text);
+      expect(result.reply.startsWith(`${HANDOFF_REPLY.en}\n\n${GIVE_BACK.en}`), text).toBe(true);
+      expect(result.reply, text).not.toContain(byId.get('CXL-1')?.en);
+      expect(result.reply, text).not.toContain(byId.get('CAR-12')?.en);
+      expect(result, text).toMatchObject({ escalate: true });
+    }
+    expect(reply('', '우산 좀 돌려주세요').reply).toContain(GIVE_BACK.ko);
+    // The words that GIVE_BACK asks for bring the whole rule.
+    for (const [lang, text] of [['ko', '예약 취소'], ['en', 'cancel booking'], ['ja', '予約のキャンセル'], ['zh', '取消预订']] as const) {
+      expect(GIVE_BACK[lang]).toContain(text);
+      expect(reply('', text).reply).toContain(byId.get('CXL-1')?.[lang]);
     }
     // A wording or a language that no list knows: the model's own money= line brings the team, and so does a line without it.
     for (const raw of ['CHECK | status=answer | lang=en | money=yes | entries=CAR-1', 'CHECK | status=answer | lang=en | entries=CAR-1', 'CHECK | status=hello | lang=en | money=yes | entries=none']) {
@@ -188,20 +195,7 @@ describe('one answer for every price and booking question', () => {
     }
     expect(buildChatInstruction(entries)).toMatch(/money: judge this on its own.*Also yes when you are not sure/);
     for (const text of ['세금 환급과 예약금 반환을 같이 부탁해요', '더 낸 돈은 전자지갑으로 돌려주세요', '초과 청구된 금액 반환해 주세요', '免稅在哪裡辦，昨天的費用請退給我', '쿠폰 돌려주세요', '우산 좀 돌려주세요']) expect(reply(line('answer', 'en', 'CAR-1'), text).escalate, text).toBe(true);
-    // A word for a thing beside a refund never hides the refund.
-    for (const raw of ['CHECK | status=handoff | lang=zh | money=yes | entries=none', 'CHECK | status=answer | lang=zh | money=no | entries=CAR-12', 'CHECK | status=answer | lang=zh | entries=CAR-12', '']) {
-      const result = reply(raw, '重复扣款了，请用微信钱包退还多扣的那一笔。');
-      for (const block of [WRONG_PAYMENT.zh, byId.get('CXL-1')?.zh]) expect(result.reply, raw).toContain(block);
-      expect(result.note, raw).toContain(raw ? '취소·변경·환불' : 'AI 답 형식');
-      expect(result.escalate, raw).toBe(true);
-    }
-    for (const text of ['订金什么时候前可以用手机退还', '多收的钱请用手机退还', '请把多付的部分退回手机钱包', '많이 받은 금액은 핸드폰으로 돌려주세요', '请退还到手机，我多付了']) expect(reply(line('answer', 'en', 'CAR-1'), text).reply, text).toContain(byId.get('CXL-1')?.en);
     for (const text of ['Is a taxi cheaper?', '택시로 가도 되나요']) expect(reply(line('answer', 'en', 'CAR-1'), text).escalate, text).toBe(false);
-    // Money back in plain words, without "refund" or "cancel", whatever the model picked.
-    for (const text of ['예약금 돌려주세요', 'please give me back the money', 'I want my deposit back', 'return my deposit please', 'お金を返してください', '请把钱还给我', '订金可以退还吗']) {
-      expect(reply(line('answer', 'en', 'CAR-1'), text).escalate, text).toBe(true);
-      expect(reply(line('answer', 'en', 'CAR-1'), text).reply, text).toContain(byId.get('CXL-1')?.en);
-    }
     for (const text of ['Can we ride back to the hotel after payment?', '还我们几个人可以坐', 'Are tolls charged to us?', 'How do I pay?', '돈 많이 드나요']) expect(reply(line('answer', 'en', 'CAR-1'), text).escalate, text).toBe(false);
     expect(reply(line('answer', 'en', 'INFO-12'), 'Can a tourist get a tax refund?').reply).toBe(`${own?.en}\n\n${NOT_BOOKING.en}`);
     // The words that NOT_BOOKING asks for bring our own rule and the team, also when the model picks nothing.
