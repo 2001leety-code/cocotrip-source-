@@ -305,7 +305,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
   });
   it('a guest who leaves a way to be reached is answered by a person: no AI reads it, also not the next message', async () => {
     for (const text of ['my number is 06 12 34 56 78', 'please contact me on Telegram', 'WeChat ID: abc_1', 'kakao id john99', 'you can find me on facebook John K', '제 카톡 아이디 john', '이 번호로 연락 주세요',
-      '私の電話番号は', '電話ください', '加我微信', '微信号 abc123']) {
+      '私の電話番号は', '電話ください', '加我微信', '微信号 abc123', 'can you add johnk on kakao?', 'johnk\nkakao', '카톡에서 홍길동 찾으세요', '微信 张三丰', 'LINE たろう', 'my friend is on whatsapp as Anna B']) {
       const context = setup();
       await context.ask(text);
       await context.ask('john k');
@@ -316,7 +316,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
       expect(context.rows()[1], text).toMatchObject({ personal: true });
     }
     // Asking about us is not leaving a contact.
-    for (const text of ['Will the driver contact me?', 'What is your phone number?', 'Can I book by WhatsApp?', '기사님이 언제 연락 주시나요?', 'Do I need an ID card?', '有微信吗', '司机会联系我吗', '運転手の電話番号は教えてもらえますか']) {
+    for (const text of ['Will the driver contact me?', 'What is your phone number?', 'Can I book by WhatsApp?', '기사님이 언제 연락 주시나요?', 'Do I need an ID card?', '有微信吗', '司机会联系我吗', '可以用微信或者支付宝付款吗？', 'Hi, do you have KakaoTalk?', '카톡으로 상담되나요?', 'LINEで予約できますか？', 'can we add an English guide?', '運転手の電話番号は教えてもらえますか']) {
       const context = setup();
       await context.ask(text);
       expect(context.prompts, text).toHaveLength(1);
@@ -370,7 +370,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
   it('a phone number and a mail address in the message do not reach the AI that picks the answer', async () => {
     const context = setup();
     await context.ask('Is there WiFi? Call +82 10-1234-5678 or guest.one@example.test, we are 4 people on 27 Dec');
-    expect(context.prompts[0]).toContain('Is there WiFi? Call [number] or [email], we are 4 people on 27 Dec');
+    expect(context.prompts[0]).toContain('Is there WiFi? Call [number] or [email] we are 4 people on 27 Dec');
     await context.ask('WiFi？ ０９０－１２３４－５６７８ / (02) 123 4567 / 010·1234·5678 / 123-4567 / 7654321');
     expect(context.prompts[1]).not.toMatch(/[\d０-９]{3}/);
   });

@@ -24,20 +24,21 @@ Rules:
 export const needsKorean = text => typeof text === 'string' && text.trim() !== '' && customerLanguage(text) !== 'ko';
 
 /**
- * Links with or without https, a mail address, an account name after @ or beside the name of a messenger, a number of three digits or more
- * in any script, a message of digits alone (a phone number can come in pieces), and digits written as words. NFKC first: full-width digits.
+ * Links with or without https, everything around an @ up to the next space, a word made like an account name (letters before a digit or _),
+ * a number of three digits or more in any script, a message of digits alone (a phone number can come in pieces), and digits written as words.
+ * NFKC first: full-width digits.
  */
 const CONTACT = new RegExp([
   'https?:\\/\\/\\S+', '\\b(?:[a-z0-9-]+\\.)+(?:com|net|org|me|co|kr|jp|cn|tw|hk|sg|io|link|page|app|be|ly|info|biz|tv|us|uk|de|fr|ru|vn|th|id|my|ph|in|au|ca)\\b(?:\\/\\S*)?',
-  "[a-z0-9._%+'-]+@[a-z0-9.-]+", '[^\\s<>@]*@[^\\s<>]*',
+  '[^\\s<>]*@ ?[^\\s<>]*', '(?<![\\p{L}\\p{N}._-])(?=[\\p{L}\\p{N}._-]{4})[a-z][a-z._-]*[\\d_][\\p{L}\\p{N}._-]*',
   '\\+?\\(?\\p{Nd}(?:[^\\p{L}\\p{Nd}\\n]{0,4}\\p{Nd}){2,}', '^[^\\p{L}\\n]*\\p{Nd}[^\\p{L}\\n]*$',
   '\\b(?:(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple)\\b[ ,-]*){4,}', '[공영일이삼사오육륙칠팔구](?:[ -]?[공영일이삼사오육륙칠팔구]){5,}',
   '[零〇一二三四五六七八九幺](?:[ -]?[零〇一二三四五六七八九幺]){3,}',
 ].join('|'), 'gimu');
-const MESSENGER = "(?:(?<![a-z])(?:whats ?app|kakao ?(?:talk)?|we ?chat|weixin|line|telegram|insta(?:gram)?|ig|facebook|fb|messenger|skype|viber|signal|zalo|snapchat|twitter)(?![a-z])|카카오톡|카카오|카톡|왓츠앱|위챗|라인|텔레그램|인스타(?:그램)?|페이스북|페북|カカオ(?:トーク)?|ライン|インスタ|微信|威信|小红书)";
+const MESSENGER = "(?:(?<![a-z])(?:whats ?app|kakao ?(?:talk)?|we ?chat|weixin|line(?! ?\\d{1,2}\\b)|telegram|insta(?:gram)?|ig|facebook|fb|messenger|skype|viber|(?<!the )signal|zalo|snapchat|twitter)(?![a-z])|카카오톡|카카오|카톡|왓츠앱|위챗|라인|텔레그램|인스타(?:그램)?|페이스북|페북|カカオ(?:トーク)?|ライン|インスタ|微信|威信|小红书)";
 /**
- * Somebody tells how to reach them. No list of forms is complete for that, so such a message stays out of every AI, and a person answers it.
- * A question about our own number or messenger is not one.
+ * Somebody tells how to reach them: such a message stays out of every AI, and a person answers it. A question about our own number is not one.
+ * No list of forms is complete, so a message that names a messenger or an account goes to an AI only when it holds nothing but PLAIN_WORDS.
  */
 const LEAVES_CONTACT = new RegExp([
   `\\b(?:my|mine|his|her|our|their|(?:wife|husband|friend|mother|father|mom|dad|son|daughter|sister|brother)'?s)\\b.{0,20}(?:${MESSENGER}|\\b(?:e-?mail|username|handle|phone (?:number|no)|(?:mobile|cell|contact|telephone|local|korean|new|other)(?: phone)? (?:number|no)|(?:phone|mobile|cell|number|account|id) ?(?:is|:|=)))`,
@@ -53,7 +54,20 @@ const LEAVES_CONTACT = new RegExp([
   '(?:私|僕|夫|妻|友人|友達)の.{0,10}(?:番号|連絡先|電話|メール|アカウント|ID|ライン|LINE|カカオ)', '(?:番号|連絡先|電話|メール|アドレス|アカウント)は ?[a-z\\p{Nd}+]', '(?:に|へ)(?:ご)?(?:連絡|電話|メール)(?:を)?(?:ください|下さい|お願い|して)', '(?:連絡|電話|メール)(?:を)?(?:ください|下さい)',
   '(?:我|我们|我們|老公|老婆|朋友|本人)(?:的)?.{0,6}(?:微信|电话|電話|手机|手機|号码|號碼|邮箱|郵箱|账号|帳號|联系方式|聯絡方式)', '(?<![会會])(?:加|联系|聯繫|聯絡|打给|打給|发给|發給)(?:一下)?我(?!们?[吗嗎么])', '(?:电话|電話|手机|手機|微信|邮箱|郵箱|号码|號碼)(?:号|號)?(?:是|为|為|[:：]) ?[a-z\\p{Nd}+]',
 ].join('|'), 'iu');
-export const leavesContact = value => LEAVES_CONTACT.test(String(value || '').normalize('NFKC'));
+/** A messenger or an account is named at all. */
+const NAMES_ACCOUNT = new RegExp(`${MESSENGER}|\\b(?:id|handle|username|user name|nickname|account|dm|follow|find me)\\b|아이디|계정|닉네임|アカウント|ユーザー名|账号|帐号|帳號|用户名|昵称`, 'iu');
+/** The only words that such a message may hold for an AI to read it: nobody's name is among them. "Can I book by WhatsApp?", "카톡으로 상담되나요?" */
+const PLAIN_WORDS = new RegExp(`^(?:[\\s?!.,~'？！。，、]|${MESSENGER}|\\b(?:${[
+  'hi|hello|hey|do|does|did|you|u|have|has|use|using|can|could|may|i|we|book|booking|reserve|reservation|contact|reach|message|text|chat|talk|speak|ask|questions?|by|via|on|in|with|through|over|is|are|there|your|the|an?',
+  "any|official|company|whats|what|s|t|don|which|how|to|for|it|this|or|and|please|send|photos?|pictures?|support|customer|service|team|driver|guide|will|be|before|tours?|trips?|pick ?up|day|same|group|app|number|need(?:ed)?|required?|carry|bring|card|passport|our|my|works?|working",
+  'available|possible|ok|okay|pay|payment|also|only|not|if|when|us|me|id|account|create|make|add|find|thanks?|you|cocotrip|long|free|wifi|website|site|late|call|bus|van|car|subway|credit|debit|cards|cash|alipay|paypal|visa|mastercard|apple|google|naver|toss',
+].join('|')})\\b|안녕하세요|혹시|여기|으로|로|도|은|는|이|가|에서|에|를|을|상담|문의|예약|연락|답변|채팅|대화|결제|사용|이용|하나요|되나요|되요|돼요|됩니까|가능한가요|가능한지|가능해요|가능합니까|있나요|있어요|있으세요|할 ?수|해도|하면|필요한가요|필요해요|아이디|계정|아이디어`
+  + '|予約|相談|問い合わせ|連絡|対応|でき|ます|ません|可能|です|あり|使え|利用|して|い|か|で|は|から|も|に|を|の|お|ご|こちら|日本語|アカウント'
+  + '|可以|能不能|可不可以|能|有没有|有|没有|你们|您|你|我们|我|用|通过|通過|加|咨询|諮詢|预订|預訂|预约|联系|聯繫|聊|吗|嗎|么|请问|請問|你好|是|的|在|上|客服|付款|支付宝|支付寶|支付|信用卡|现金|現金|或者|还是|還是|和|账号|帐号|帳號)+$', 'iu');
+export const leavesContact = value => {
+  const text = String(value || '').normalize('NFKC');
+  return LEAVES_CONTACT.test(text) || (NAMES_ACCOUNT.test(text) && !PLAIN_WORDS.test(text));
+};
 /** Nothing of such a message goes to an AI: not to the one that picks an answer, not to the one that translates. */
 export const keepFromAi = value => namesPersonalMatter(value) || leavesContact(value);
 /** The AI only picks a manual number: it needs none of them. */

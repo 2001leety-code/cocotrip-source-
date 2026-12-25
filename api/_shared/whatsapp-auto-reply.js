@@ -341,10 +341,12 @@ async function answerTurn(turn, input) {
   const status = receipt?.status === 'provider_accepted' ? 'sent' : receipt?.status === 'failed_pre_send' ? 'failed' : 'unknown';
   const needsStaff = answer.escalate || status !== 'sent';
   // A reply that did not go out is not kept.
+  // alertOwed: answered, but the team was not told that the rest is theirs. It is asked once more now, and then every 5 minutes.
+  const owed = status === 'sent' && answer.escalate && !told;
+  if (owed) await update({ alertOwed: true }, [messageId]);
   await update({ status, needsStaff, ...(status === 'failed' ? { text: '', textKo: '' } : {}), ...(status === 'unknown' ? {} : { unsentUntilMs: null }) });
   if (status !== 'sent') await tell(status === 'failed' ? 'handed' : 'unknown');
-  // Answered, but the team was not told that the rest is theirs: once more now, and then every 5 minutes.
-  else if (answer.escalate && !told && await alert(answer.reason, { count: turn.waiting }) !== true) await update({ alertOwed: true }, [messageId]);
+  else if (owed && await alert(answer.reason, { count: turn.waiting }) === true) await update({ alertOwed: false }, [messageId]);
   return { code: status === 'sent' ? 'SENT' : status === 'failed' ? 'FAILED' : 'UNKNOWN', escalated: answer.escalate };
 }
 
