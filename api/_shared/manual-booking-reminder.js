@@ -16,7 +16,7 @@ import { isAdminBypassBooking } from './admin-bypass-detector.js';
 import { isNoRideBooking } from './booking-details.js';
 import { bookingGuestName } from './booking-contact.js';
 import { handEnteredMailTo, isHandEnteredConfirmed } from './manual-booking.js';
-import { isGuestsOwnAddress } from './hand-entered-address.js';
+import { addressFacts, isGuestsOwnAddress } from './hand-entered-address.js';
 import { buildHandEnteredReminderEmail } from './guest-trip-mails.js';
 import { notifyOperator } from './operator-alerts.js';
 import { escapeTelegram } from './escape.js';
@@ -25,7 +25,7 @@ const FIELD = 'freeCancelReminderSent';
 const MAX_PER_RUN = 20;
 // 굵은 곳은 디스코드에도 그대로 나간다 — 고정된 말만(discord-safe-text.js).
 const NOT_SENT = '⚠️ <b>4일 뒤 떠나는 손님께 안내 메일을 보내지 못했어요.</b> 손님께 직접 한 번 연락해 주세요.';
-const NOT_PROVEN = '⚠️ <b>4일 뒤 떠나는 손님께 안내 메일을 보내지 않았어요. 적어 둔 메일 주소가 그 손님 것인지 확인하지 못했어요.</b> 같은 이름과 주소로 온 사이트 문의가 있을 때만 저절로 보냅니다. 손님께 직접 한 번 연락해 주세요.';
+const NOT_PROVEN = '⚠️ <b>4일 뒤 떠나는 손님께 안내 메일을 보내지 않았어요. 적어 둔 메일 주소가 그 손님 것인지 확인하지 못했어요.</b> 이름과 주소, 그리고 여행 날짜나 전화번호가 같은 사이트 문의가 있을 때만 저절로 보냅니다. 손님께 직접 한 번 연락해 주세요.';
 const UNKNOWN = '⚠️ <b>4일 뒤 떠나는 손님께 보낸 안내 메일이 갔는지 알 수 없어요.</b> 손님께 직접 한 번 연락해 주세요.';
 
 function mailable(id, b) {
@@ -50,18 +50,23 @@ export async function sendHandEnteredReminders({ db, FieldValue, targetDate, lan
   for (const doc of docs.slice(0, MAX_PER_RUN)) {
     if (!(await claimStepSafe({ db, orderID: doc.id, field: FIELD })).claimed) continue;
     // 선점한 뒤에 다시 읽는다 — 그 사이 취소했거나 날짜를 바꿨으면 보내지 않는다.
-    const b = (await doc.ref.get()).data() || {};
+    let b = (await doc.ref.get()).data() || {};
     const release = (state) => doc.ref.update({ [stepStateField(FIELD)]: state });
-    if (!mailable(doc.id, b) || b.tourDate !== targetDate) { await release(FieldValue.delete()); continue; }
-    const to = handEnteredMailTo(b);
-    const name = bookingGuestName(b);
-    const own = await isGuestsOwnAddress(db, to, name).catch((err) => { console.error('[manual-booking-reminder] 주소 확인 실패:', doc.id, err.message); return false; });
+    const still = () => mailable(doc.id, b) && b.tourDate === targetDate;
+    if (!still()) { await release(FieldValue.delete()); continue; }
+    const own = await isGuestsOwnAddress(db, b).catch((err) => { console.error('[manual-booking-reminder] 주소 확인 실패:', doc.id, err.message); return false; });
     if (!own) {
       await release('failed').catch(() => {});
       out.failed++;
       await tell(b, NOT_PROVEN);
       continue;
     }
+    // 주소를 확인하는 사이에도 취소하거나 고칠 수 있다. 보내기 바로 전에 한 번 더 읽는다.
+    const checked = addressFacts(b);
+    b = (await doc.ref.get()).data() || {};
+    if (!still() || addressFacts(b) !== checked) { await release(FieldValue.delete()); continue; }
+    const to = handEnteredMailTo(b);
+    const name = bookingGuestName(b);
     const language = ['ko', 'en', 'ja', 'zh'].includes(b.language) ? b.language : languageOf(to, name);
     try {
       await sendEmail({ to, ...buildHandEnteredReminderEmail({ booking: b, name, language }) });

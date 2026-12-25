@@ -83,7 +83,7 @@
     },
     {
       "path": "/api/cron-runner?job=guest-day-before",
-      "schedule": "*/30 * * * *"
+      "schedule": "*/5 * * * *"
     },
     {
       "path": "/api/cron-runner?job=content-draft",

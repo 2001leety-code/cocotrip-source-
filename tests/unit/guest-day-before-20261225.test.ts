@@ -208,7 +208,7 @@ describe('누구에게, 언제', () => {
 
   it('손으로 넣은 예약은 두 스위치가 모두 켜지고, 직접 연락한 손님이고, 메일이 있을 때만', async () => {
     const hand = (more: Data) => site({ createdBy: 'admin', captureID: undefined, payerEmail: undefined, status: 'confirmed', guestEmail: 'hand@example.com', salesChannel: 'direct', ...more });
-    setup({ A: hand({}), B: hand({ salesChannel: 'klook' }), C: hand({ salesChannel: undefined }), D: hand({ guestEmail: '' }), E: hand({ guestEmail: 'x@guest.booking.com' }) }, { ...ON, manual_booking_mails_enabled: true }, { charter_inquiries: { I: { name: 'MADE UP', email: 'hand@example.com' } } });
+    setup({ A: hand({}), B: hand({ salesChannel: 'klook' }), C: hand({ salesChannel: undefined }), D: hand({ guestEmail: '' }), E: hand({ guestEmail: 'x@guest.booking.com' }) }, { ...ON, manual_booking_mails_enabled: true }, { charter_inquiries: { I: { name: 'MADE UP', email: 'hand@example.com', eventDate: '2026-12-27' } } });
     await run();
     expect(h.mails.map((m) => m.to)).toEqual(['hand@example.com']);
   });
@@ -385,7 +385,7 @@ describe('손으로 넣은 예약의 4일 전 안내와 후기 부탁', () => {
     pickupLocation: 'Made Up Hotel', pickupTime: '08:00', memo: 'owner note 300000', amountUSD: 400, guestEmail: 'hand@example.com', salesChannel: 'direct', createdAt: ts(EVE), ...more,
   });
   const MANUAL_ON = { manual_booking_mails_enabled: true };
-  const WROTE = { charter_inquiries: { Q: { name: 'Made Up', email: 'hand@example.com' } } };
+  const WROTE = { charter_inquiries: { Q: { name: 'Made Up', email: 'hand@example.com', eventDate: D4 } } };
 
   it('꺼져 있으면 답과 쓰기가 지금과 글자까지 같다', async () => {
     const paid = site({ tourDate: D4 });
@@ -444,10 +444,10 @@ describe('손으로 넣은 예약의 4일 전 안내와 후기 부탁', () => {
 describe('PC 검사 1회차에서 나온 것', () => {
   const HAND = { captureID: '', createdBy: 'admin', status: 'confirmed', adminStatus: 'confirmed', bookingRef: 'MANUAL-1', payerName: 'Made Up', payerEmail: '', guestEmail: 'hand@example.com', salesChannel: 'direct' };
   const BOTH = { guest_day_before_enabled: true, manual_booking_mails_enabled: true };
-  const wrote = (name: string, email = 'hand@example.com') => ({ charter_inquiries: { Q: { name, email } } });
+  const wrote = (name: string, email = 'hand@example.com', more: Data = { phone: '12025550100' }) => ({ charter_inquiries: { Q: { name, email, ...more } } });
 
   it('적어 둔 주소로 온 문의의 이름이 다르면(다른 손님의 주소) 두 메일 모두 보내지 않고 운영자에게 한 번 알린다', async () => {
-    for (const more of [wrote('Other Guest'), wrote('Made Up', 'else@example.com'), {}]) {
+    for (const more of [wrote('Other Guest'), wrote('Made Up', 'else@example.com'), wrote('Made Up', undefined, { eventDate: '2026-11-02', phone: '+1 202 555 0199', whatsapp: null }), {}]) {
       h.owner.length = 0;
       setup({ M: site(HAND) }, BOTH, more);
       await run(); await run();
@@ -478,7 +478,7 @@ describe('PC 검사 1회차에서 나온 것', () => {
     expect(await guestDayBeforeNow({ db, id: 'B' })).toBe('corrected');
     expect(h.mails).toHaveLength(2);
     expect(h.mails[1].text).toMatch(/나기사[\s\S]*\+82 10-8765-4321/);
-    await run(); // 30분 간격 실행이 뒤이어 돌아도 한 번뿐이다
+    await run(); // 5분 간격 실행이 뒤이어 돌아도 한 번뿐이다
     expect(h.mails).toHaveLength(2);
   });
   it('수락 직후 확실히 못 보냈으면 다음 실행을 기다리지 않고 알린다. 꺼져 있거나 전날 저녁 6시 전이면 아무것도 하지 않는다', async () => {
@@ -492,6 +492,60 @@ describe('PC 검사 1회차에서 나온 것', () => {
     db = setup({ B: site() }, null);
     expect(await guestDayBeforeNow({ db, id: 'B' })).toBe('off');
     expect([db.log.writes, h.owner.length]).toEqual([0, 1]);
+  });
+});
+
+describe('PC 검사 3회차에서 나온 것', () => {
+  const HAND = { captureID: '', createdBy: 'admin', status: 'confirmed', adminStatus: 'confirmed', bookingRef: 'MANUAL-1', payerName: 'Made Up', payerEmail: '', guestEmail: 'hand@example.com', salesChannel: 'direct', tourDate: '2026-12-30' };
+  const MANUAL_ON = { manual_booking_mails_enabled: true };
+  const WROTE = { charter_inquiries: { Q: { name: 'Made Up', email: 'hand@example.com', eventDate: '2026-12-30' } } };
+
+  it.each([['취소', { adminStatus: 'cancelled' }], ['날짜 변경', { tourDate: '2027-01-02' }], ['주소 고침', { guestEmail: 'new@example.com' }]])('주소를 확인하는 사이 %s: 4일 전 안내가 나가지 않는다', async (_n, patch) => {
+    const db = setup({ M: site(HAND) }, MANUAL_ON, WROTE);
+    const real = db.collection;
+    db.collection = (name: string) => (name !== 'charter_inquiries' ? real(name) : { where: (...a: [string, string, any]) => ({ limit: () => ({ get: async () => { const out = await real(name).where(...a).get(); db.patch('bookings/M', patch); return out; } }) }) });
+    await run(refundReminder);
+    expect([h.mails, h.owner]).toEqual([[], []]);
+    expect(db.row('bookings/M').freeCancelReminderSent).toBeFalsy();
+  });
+  it('앞 메일을 보내는 중에 새 기사님이 수락하면 바로 알리고, 5분 뒤 고친 메일이 간다', async () => {
+    const db = setup({ B: site() });
+    h.send = async () => { h.send = async () => ({}); db.patch('bookings/B', reassign(8, '나기사')); expect(await guestDayBeforeNow({ db, id: 'B' })).toBe('busy'); return {}; };
+    await run();
+    expect([h.mails.length, h.owner.length]).toEqual([1, 1]);
+    expect(h.owner[0]).toContain('방금 수락한');
+    vi.setSystemTime(EVE + 5 * MIN);
+    await run();
+    expect(h.mails[1].text).toContain('나기사');
+  });
+  it('안내한 뒤 기사님이 빠지거나 운영자가 이름만 적으면 손님이 앞 번호를 갖고 있다고 한 번 알린다. 답을 기다리는 동안은 알리지 않는다', async () => {
+    for (const gone of [{ dispatchStatus: '', dispatchedAt: null, acceptedAt: null, driver: '나기사', driverName: '나기사' }, { dispatchStatus: 'rejected', updatedAt: ts(EVE + 2 * MIN) }]) {
+      h.owner.length = 0; h.mails.length = 0;
+      vi.setSystemTime(EVE);
+      const db = setup({ B: site() });
+      await run();
+      db.patch('bookings/B', { dispatchStatus: '', dispatchedAt: ts(EVE + MIN), acceptedAt: null, driverChatId: 8 });
+      vi.setSystemTime(EVE + 5 * MIN);
+      await run();
+      expect(h.owner).toEqual([]);
+      db.patch('bookings/B', gone);
+      await run(); await run();
+      expect([h.mails.length, h.owner.length]).toEqual([1, 1]);
+      expect(h.owner[0]).toContain('앞 기사님 번호를 갖고 있어요');
+      expect(h.owner[0]).not.toMatch(/가기사|나기사|1234|guest@/);
+    }
+  });
+  it('픽업 직전에 장소가 바뀌어 고친 메일이 못 갔으면 픽업 시각이 지나자마자 운영자에게 한 번 알린다', async () => {
+    const db = setup({ B: site(), OK: site() });
+    await run();
+    db.patch('bookings/B', { pickupLocation: 'Other Hotel' });
+    vi.setSystemTime(at('2026-12-27T09:30'));
+    await run(); await run();
+    expect([h.mails.length, h.owner.length]).toEqual([2, 1]);
+    expect(h.owner[0]).toContain('픽업 시각까지');
+    setup({ B: { ...db.row('bookings/B'), status: 'CANCELED', guestDayBefore: { sentKey: 'x', count: 1 } } });
+    await run();
+    expect(h.owner).toHaveLength(1);
   });
 });
 
