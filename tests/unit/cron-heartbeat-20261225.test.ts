@@ -7,6 +7,8 @@ import { RUNTIME_FLAG_KEYS, __resetRuntimeFlagsCache } from '../../api/_shared/r
 
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
+/** 작업을 더해도 이 시험을 고치지 않게 이름표에서 센다. 이름표가 vercel.json 과 같은지는 아래에서 따로 본다. */
+const JOBS = Object.keys(CRON_JOB_INFO).length;
 const NOW = Date.parse('2027-01-14T00:12:00Z'); // 한국 09:12
 
 /** 분 시 일 월 요일. 이 저장소가 쓰는 꼴(숫자, *, 별표나누기n)만 안다. */
@@ -178,7 +180,7 @@ describe('cronHealth', () => {
   const health = (rows: ReturnType<typeof all> | null, enabled = true) => cronHealth(rows, { enabled, nowMs: NOW });
 
   it('모두 제때 돌고 잘 끝났을 때만 ok', () => {
-    expect(health(all())).toMatchObject({ status: 'ok', total: 24, checked: 24, waiting: 0, work: 24, troubles: [] });
+    expect(health(all())).toMatchObject({ status: 'ok', total: JOBS, checked: JOBS, waiting: 0, work: JOBS, troubles: [] });
   });
   it('못 읽음, 꺼짐, 기록 없음은 ok 가 아니다', () => {
     expect(health(null).status).toBe('unknown');
@@ -197,15 +199,15 @@ describe('cronHealth', () => {
     expect(health(all({ 'refund-reminder': { failStreak: 1 } })).status).toBe('trouble');
   });
   it('처음부터 실패만 한 작업은 잘 끝난 수에 넣지 않는다', () => {
-    expect(health(all({ 'email-retry-sweep': { lastOkAtMs: 0, failStreak: 1 } }))).toMatchObject({ status: 'ok', checked: 23, waiting: 1 });
+    expect(health(all({ 'email-retry-sweep': { lastOkAtMs: 0, failStreak: 1 } }))).toMatchObject({ status: 'ok', checked: JOBS - 1, waiting: 1 });
   });
   it('막 켠 뒤 아직 차례가 안 온 작업은 기다림, 차례를 넘기면 늦음', () => {
     const only = (sinceMs: number) => [{ id: 'email-retry-sweep', data: { ...fresh, sinceMs } }];
-    expect(health(only(NOW - 10 * MIN))).toMatchObject({ status: 'ok', checked: 1, waiting: 23 });
+    expect(health(only(NOW - 10 * MIN))).toMatchObject({ status: 'ok', checked: 1, waiting: JOBS - 1 });
     expect(health(only(NOW - 30 * MIN)).status).toBe('trouble');
   });
   it('어제 한 일은 오늘 수에 넣지 않는다', () => {
     expect(nextHeartbeat({ ...fresh, workDay: '2027-01-13', workCount: 9 }, { ok: true, work: 2, startedAtMs: NOW, finishedAtMs: NOW })).toMatchObject({ workDay: '2027-01-14', workCount: 2, sinceMs: fresh.sinceMs });
-    expect(health(all({ 'review-request': { workDay: '2027-01-13', workCount: 9 } })).work).toBe(23);
+    expect(health(all({ 'review-request': { workDay: '2027-01-13', workCount: 9 } })).work).toBe(JOBS - 1);
   });
 });
