@@ -160,7 +160,7 @@ export const EMERGENCY_BLOCK = {
 };
 const UNWELL = new RegExp([
   // en
-  '\\binjur|\\bsick\\b|\\bill\\b|illness|unwell|\\bswallow|call 119|\\bhurts?\\b(?! to (?:ask|try|check))|\\bpains?\\b|headache|\\bnumb\\b|\\bpainful|\\bbleed|unconscious|\\bfell\\b(?! in love| asleep| behind| on (?:a |the )?(?:mon|tue|wed|thu|fri|sat|sun|holiday))|has fallen|slipped|sprain|twisted (?:my|his|her)',
+  '\\binjur|\\bsick\\b|\\bill\\b|illness|unwell|\\bswallow|call 119|\\bhurts?\\b(?! to (?:ask|try|check))|\\bpains?\\b|headache|\\bnumb\\b|\\bpainful|\\bbleed|unconscious|\\bfell\\b(?! in love| asleep| behind| on (?:a |the )?(?:mon|tue|wed|thu|fri|sat|sun|holiday))|has fallen|(?:hit|bumped|banged) (?:my|his|her|their|the) (?:head|face|back|knee|arm|leg)|tipped over|knocked (?:over|down|out)|slipped|sprain|twisted (?:my|his|her)',
   '(?:broke|broken|cut|burn(?:t|ed)?) (?:(?:my|his|her|their|an?|the) )?(?:arm|leg|foot|hand|wrist|ankle|finger|head|face|nose|rib|knee|back|bone)|got burn|hit by (?:a |an |the |another )?(?:car|bus|van|taxi|bike|scooter|truck)',
   '(?:we|car|van|bus|taxi|driver) (?:has |have |was |just )?crashed|(?:car|van|bus) crash|collision|breath(?:e|ing)?\\b(?!taking)|throat .{0,14}(?:clos|tight)|anaphyla|epi-?pen|allergic (?:reaction|shock)|allergy attack|asthma|swell|swollen|chok(?:ing|ed)|\\bhives\\b|seizure|\\bstroke\\b|heart (?:attack|is racing)|passed out|\\bfaint|collapsed|not responding|wo(?:n[\'’]?t|nt) wake|not waking|dizzy|vomit|throwing up|food poisoning|\\bfever|\\blabou?r\\b|water (?:just )?broke|ambulance|(?:need|find|see) an? (?:doctor|hospital)|to (?:a|the) hospital|there is a fire|kill myself|suicid|following me|robbed|\\bmissing\\b',
   // ko

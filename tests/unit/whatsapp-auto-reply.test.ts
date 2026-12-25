@@ -227,6 +227,30 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     expect(context.prompts[0]).not.toMatch(/wheelchair/i);
     expect(context.sent[1].text).toContain(byId.get('CAR-8')?.en);
   });
+  it('the advice given to somebody hurt or with an allergy does not reach the AI later either', async () => {
+    for (const first of ['I ate peanuts and my throat is swelling, I have an allergy', 'I am sick, please cancel my tour']) {
+      const context = setup();
+      await context.ask(first);
+      expect(context.rows()[0]).toMatchObject({ personal: true });
+      await context.ask('Is there WiFi in the van?');
+      expect(context.prompts).toHaveLength(1);
+      expect(context.prompts[0]).not.toMatch(/119|swelling|peanut|sick|dietary/i);
+    }
+  });
+  it('a second message that no AI read rings again, and a fall counts as an emergency', async () => {
+    const context = setup();
+    await context.ask('My mother uses a wheelchair.');
+    await context.ask('She needs a wheelchair at the hotel too.');
+    expect(context.alerts).toHaveLength(2);
+    await context.ask('Her wheelchair tipped over and she hit her head. Help!');
+    expect(context.alerts[2]).toContain(AUTO_ALERT_REASONS.danger);
+    expect(context.sent[2].text.startsWith(EMERGENCY_BLOCK.en)).toBe(true);
+  });
+  it('a phone number and a mail address in the message do not reach the AI that picks the answer', async () => {
+    const context = setup();
+    await context.ask('Is there WiFi? Call +82 10-1234-5678 or guest.one@example.test, we are 4 people on 27 Dec');
+    expect(context.prompts[0]).toContain('Is there WiFi? Call [number] or [email], we are 4 people on 27 Dec');
+  });
   it('somebody hurt still gets 119 and 112 first, and no AI', async () => {
     const context = setup();
     await context.ask('my friend fell and cannot breathe');
@@ -254,10 +278,20 @@ describe('words that did not reach the guest', () => {
     expect(context.rows()[0].text).toContain('WiFi');
     context.advance(120_000);
     expect(await clearUnsentReplies({ db: context.db, now: context.now })).toEqual({ cleared: 1 });
-    expect(context.rows()).toMatchObject([{ status: 'cleared', needsStaff: true, text: '', textKo: '' }]);
+    expect(context.rows()).toMatchObject([{ status: 'unknown', needsStaff: true, text: '', textKo: '' }]);
     const id = Object.keys(context.db.__dump()).filter(path => path.startsWith('whatsapp_auto_replies/'))[0].split('/')[1];
     expect(await readAutoReply(context.db, id)).toMatchObject({ status: 'unknown', text: '' });
     expect(await clearUnsentReplies({ db: context.db, now: context.now })).toEqual({ cleared: 0 });
+  });
+  it('a reply that stopped while it was sent goes too, also when the alert about it never gets out', async () => {
+    const context = setup({ sendResult: new Error('never') });
+    await context.ask('Is there WiFi in the van?');
+    const path = Object.keys(context.db.__dump()).filter(key => key.startsWith('whatsapp_auto_replies/'))[0];
+    await context.db.collection('whatsapp_auto_replies').doc(path.split('/')[1]).set({ status: 'sending' }, { merge: true });
+    context.advance(8 * 86_400_000);
+    const watch = await whatsappAutoReplyWatch({ db: context.db as never, now: context.now, notify: (async () => { throw new Error('down'); }) as never });
+    expect(watch.ok).toBe(false);
+    expect(context.rows()).toMatchObject([{ status: 'sending', text: '', textKo: '', unsentUntilMs: null }]);
   });
   it('a reply that was sent stays', async () => {
     const context = setup();
