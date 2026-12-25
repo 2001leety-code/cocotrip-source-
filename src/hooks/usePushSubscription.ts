@@ -22,7 +22,7 @@ export function usePushSubscription() {
   const [state, setState] = useState<PushState>(initialPushState);
   const [busy, setBusy] = useState(false);
 
-  /** dispatchOnly = 배차 화면(/driver)에서 켰다. 초대가 끝나면 서버가 이 주소를 지운다. 이 폰에서 사이트의 다른 알림을 이미 켰으면 표시하지 않는다. */
+  /** dispatchOnly = 배차 화면(/driver)에서 켰다. 초대가 끝나면 서버가 이 주소를 지운다. 이 폰에서 사이트의 다른 알림을 이미 켰으면 그 주소는 두고 배차도 받는다고만 적는다(dispatchToo). */
   const enable = useCallback(async (options?: { dispatchOnly?: boolean }): Promise<boolean> => {
     if (state === 'unsupported' || !user?.uid) return false;
     const configured = getConfiguredVapidPublicKey();
@@ -58,7 +58,7 @@ export function usePushSubscription() {
       const dispatchOnly = !!before && (!before.exists() || before.data().dispatchOnly === true);
       await setDoc(reference, {
         uid: user.uid, endpoint, keys: subJson.keys || {}, vapidPublicKey: configured.value,
-        userAgent: navigator.userAgent, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...(dispatchOnly ? { dispatchOnly } : {}),
+        userAgent: navigator.userAgent, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...(dispatchOnly ? { dispatchOnly } : before ? { dispatchToo: true } : {}),
       });
       return true;
     } catch {
@@ -106,8 +106,17 @@ export function usePushSubscription() {
     ]);
     const reference = doc(db, 'push_subscriptions', `${user.uid}_${subId}`);
     const snap = options?.serverOnly ? await getDocFromServer(reference) : await getDoc(reference);
-    return snap.exists() && (options?.forDispatch === true || snap.data().dispatchOnly !== true);
+    if (!snap.exists()) return false;
+    const { dispatchOnly, dispatchToo } = snap.data();
+    return options?.forDispatch ? dispatchOnly === true || dispatchToo === true : dispatchOnly !== true;
   }, [state, user]);
 
-  return { state, busy, enable, disable, isEnabled };
+  /** 이 폰의 알림 주소 문서 이름에서 계정 번호 뒤쪽. 배차 알림만 끌 때 서버에 준다(api/driver-home.js). 알림을 켠 적이 없으면 ''. */
+  const phoneId = useCallback(async (): Promise<string> => {
+    if (state === 'unsupported') return '';
+    const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+    return sub ? btoa((sub.toJSON() as { endpoint?: string }).endpoint || '').slice(-32) : '';
+  }, [state]);
+
+  return { state, busy, enable, disable, isEnabled, phoneId };
 }

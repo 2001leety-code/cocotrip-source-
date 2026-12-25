@@ -18,7 +18,7 @@
 import { createHash } from 'node:crypto';
 import { isCalendarDate, kstDatePlusDays, tourDateEndKstMs } from './calendar-date.js';
 import { dispatchArea } from './dispatch-area.js';
-import { DISPATCH_APP_FLAG, DISPATCH_MEMBERS, PARTNER_FLAG, sessionLeftMs } from './dispatch-member-keys.js';
+import { agreedTo, DISPATCH_APP_FLAG, DISPATCH_MEMBERS, PARTNER_FLAG, sessionLeftMs } from './dispatch-member-keys.js';
 import { DRIVER_OFFER_PASSES, isOfferSecret, mobileOf, phoneHashOf, sha256 } from './driver-offer.js';
 import { validPayKrw } from './driver-pay.js';
 import { mapQuery, reminderText, rideReminder, stepNews, stepsOpen, takeStep } from './ride-day.js';
@@ -81,9 +81,9 @@ const coreName = (text) => { const name = text.normalize('NFKC').replace(/[^\p{L
 /** 이 사장님의 기사님 명단이 몇 번 바뀌었는지. 잇거나 끊거나 초대를 지울 때마다 오른다 */
 export const listNoOf = (owner) => owner.listNo || 0;
 
-/** 사장님의 초대가 끝날 때 바로 지울 배차. 앞으로 남은 확정 운행만 남기고, 그것은 sweepPartnerDispatches 가 제 기한에 지운다. */
+/** 사장님의 초대가 끝날 때 바로 지울 배차. 앞으로 남은 확정 운행만 남기고, 그것은 sweepPartnerDispatches 가 제 기한에 지운다. 기사님이 "운행을 끝냈어요"를 누른 것은 끝난 운행이다. */
 export async function leftoversOf(db, tx, ownerId, nowMs) {
-  return (await tx.get(db.collection(PARTNER_DISPATCHES).where('ownerId', '==', ownerId))).docs.filter((doc) => !(doc.data().status === 'accepted' && isLive(doc.data(), nowMs)));
+  return (await tx.get(db.collection(PARTNER_DISPATCHES).where('ownerId', '==', ownerId))).docs.filter((doc) => !(doc.data().status === 'accepted' && !(doc.data().steps || {}).done && isLive(doc.data(), nowMs)));
 }
 
 /** 답을 기다리거나 확정된 배차. 이런 배차가 있는 운행은 또 올리지 않는다. */
@@ -244,7 +244,7 @@ export async function handlePartnerOffer({ db, action, token, device, seen, phon
       const { offerId, memberId, expiresAtMs } = pass.data();
       const member = await tx.get(db.collection(DISPATCH_MEMBERS).doc(memberId));
       snap = await tx.get(all.doc(offerId));
-      if (!(expiresAtMs > nowMs) || !member.exists || !sessionLeftMs(member.data(), session, nowMs) || !snap.exists || snap.data().memberId !== memberId) return { result: { state: 'reopen' }, changed: '' };
+      if (!(expiresAtMs > nowMs) || !member.exists || !agreedTo(member.data(), 'driver') || !sessionLeftMs(member.data(), session, nowMs) || !snap.exists || snap.data().memberId !== memberId) return { result: { state: 'reopen' }, changed: '' };
       id = offerId;
     }
     if (!(await partnerOn(db))) return { result: { state: known ? 'reopen' : 'check' }, changed: '' };

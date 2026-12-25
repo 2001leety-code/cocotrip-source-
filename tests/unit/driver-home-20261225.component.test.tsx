@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 
 const world = vi.hoisted(() => ({
   user: null as { uid: string; email: string } | null, fetch: null as unknown as ReturnType<typeof vi.fn>, on: false,
-  push: { state: 'default', enable: vi.fn(), disable: vi.fn() }, login: vi.fn(), out: vi.fn(),
+  push: { state: 'default', enable: vi.fn(), phoneId: vi.fn() }, login: vi.fn(), out: vi.fn(),
 }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: world.user, loading: false, error: null }) }));
 vi.mock('@/hooks/usePageMeta', () => ({ usePageMeta: () => {} }));
@@ -31,7 +31,7 @@ const phone = (userAgent: string, standalone = false) => {
 };
 const button = (name: string) => screen.getByRole('button', { name });
 
-beforeEach(() => { phone(ANDROID); world.user = null; world.on = false; world.push = { state: 'default', enable: vi.fn(async () => true), disable: vi.fn(async () => true) }; world.login = vi.fn(async () => {}); world.out = vi.fn(async () => {}); });
+beforeEach(() => { phone(ANDROID); world.user = null; world.on = false; world.push = { state: 'default', enable: vi.fn(async () => true), phoneId: vi.fn(async () => 'phone-1') }; world.login = vi.fn(async () => {}); world.out = vi.fn(async () => {}); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('들어오기 전', () => {
@@ -184,7 +184,7 @@ describe('들어온 뒤', () => {
     expect(screen.queryByText('내 일정')).toBeNull();
   });
 
-  it('알림을 켜고, 시험 알림을 보내고, 로그아웃할 때 그 폰의 알림을 먼저 끈다', async () => {
+  it('알림을 켜고, 시험 알림을 보내고, 로그아웃할 때 그 폰의 배차 알림도 끈다. 사이트의 다른 알림은 건드리지 않는다', async () => {
     home();
     render(<DriverHome />);
     fireEvent.click(await screen.findByRole('button', { name: '알림 켜기' }));
@@ -193,14 +193,25 @@ describe('들어온 뒤', () => {
     await screen.findByText(/시험 알림을 보냈어요/);
     fireEvent.click(button('로그아웃'));
     await waitFor(() => expect(world.out).toHaveBeenCalled());
-    expect(world.push.disable.mock.invocationCallOrder[0]).toBeLessThan(world.out.mock.invocationCallOrder[0]);
-    expect(JSON.parse(world.fetch.mock.calls.at(-1)![1].body)).toEqual({ action: 'leave' });
+    expect(JSON.parse(world.fetch.mock.calls.at(-1)![1].body)).toEqual({ action: 'leave', phone: 'phone-1' });
+  });
+
+  it('알림 끄기는 서버에 이 폰만 알리고, 메일 주소를 이어받은 다른 분께는 다시 초대받으라고 한다', async () => {
+    home(); world.on = true;
+    render(<DriverHome />);
+    fireEvent.click(await screen.findByRole('button', { name: '알림 끄기' }));
+    await screen.findByRole('button', { name: '알림 켜기' });
+    expect(JSON.parse(world.fetch.mock.calls.at(-1)![1].body)).toEqual({ action: 'quiet', phone: 'phone-1' });
+    cleanup(); answer(403, { ok: false, code: 'OTHER_ACCOUNT' });
+    render(<DriverHome />);
+    await screen.findByText(/먼저 들어온 분과 구글 계정이 달라요/);
   });
 
   it('알림을 끄지 못하면 로그아웃하지 않는다', async () => {
-    home(); world.on = true; world.push.disable = vi.fn(async () => false);
+    home(); world.on = true;
     render(<DriverHome />);
     await screen.findByRole('button', { name: '시험 알림 보내기' });
+    answer(500, { ok: false, code: 'INTERNAL_ERROR' });
     fireEvent.click(button('로그아웃'));
     await screen.findByText(/로그아웃하지 못했어요/);
     expect(world.out).not.toHaveBeenCalled();

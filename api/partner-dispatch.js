@@ -16,7 +16,8 @@ import { verifyUserToken } from './_shared/user-auth.js';
 import { buildAdminJsonCors } from './_shared/cors.js';
 import { captureError } from './_shared/sentry.js';
 import { publicSiteOrigin } from './_shared/internal-base-url.js';
-import { agreedTo, alertMember, memberById, memberOfLogin, tellMember } from './_shared/dispatch-members.js';
+import { agreedTo } from './_shared/dispatch-member-keys.js';
+import { alertMember, memberById, memberOfLogin, tellMember } from './_shared/dispatch-members.js';
 import { cancelPartnerDispatch, driversOf, listNoOf, listPartnerDispatches, PARTNER_DISPATCHES, partnerOn, sendPartnerDispatch } from './_shared/partner-dispatch.js';
 
 export const maxDuration = 15;

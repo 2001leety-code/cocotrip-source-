@@ -9,7 +9,9 @@
  * POST { action: 'decline' }        → {}        카카오톡 링크로 받겠다는 뜻만 적고, 있던 계정 번호와 알림 주소를 지운다
  *   동의 전의 그 밖의 부름은 403 CONSENT
  * POST { action: 'open', offerId }  → { url }   이 기사님의 배차만. url 의 임시 열쇠는 이 답에만 있다
- * POST { action: 'leave' }           → {}        이 브라우저의 로그인 표시를 지운다. 로그아웃하기 바로 전에 부른다
+ * POST { action: 'leave', phone? }   → {}        이 브라우저의 로그인 표시를 지우고 이 폰의 배차 알림을 끈다. 로그아웃하기 바로 전에 부른다
+ * POST { action: 'quiet', phone }    → {}        이 폰의 배차 알림만 끈다. phone = 알림 주소 문서의 이름에서 계정 번호 뒤쪽. 사이트의 다른 알림은 그대로다
+ * 초대한 메일 주소를 다른 구글 계정이 이어받았으면 403 OTHER_ACCOUNT
  * 들어온 답은 로그인 표시(쿠키)를 심고, 들어오지 못한 답은 지운다. 임시 열쇠는 이 표시가 있는 브라우저에서만 열린다(dispatch-member-keys.js)
  * POST { action: 'test' }           → { sent }  본인 폰에 시험 알림을 보낸다. 0 이면 켠 폰이 없다
  */
@@ -18,11 +20,10 @@ import { verifyUserToken } from './_shared/user-auth.js';
 import { buildAdminJsonCors } from './_shared/cors.js';
 import { captureError } from './_shared/sentry.js';
 import { getFailClosedRuntimeFlag } from './_shared/runtime-flags.js';
-import { CONSENT_TEXT, DISPATCH_APP_FLAG, sessionCookie, sessionOf } from './_shared/dispatch-member-keys.js';
-import { agreedTo, agreeMember, declineMember, endSession, keepSession, memberOfLogin } from './_shared/dispatch-members.js';
+import { agreedTo, CONSENT_TEXT, DISPATCH_APP_FLAG, sessionCookie, sessionOf } from './_shared/dispatch-member-keys.js';
+import { agreeMember, declineMember, endSession, keepSession, memberOfLogin, pushDispatch, quietPhone } from './_shared/dispatch-members.js';
 import { makeOfferPass, memberOffers } from './_shared/driver-offer.js';
 import { memberPartnerOffers, partnerOn } from './_shared/partner-dispatch.js';
-import { sendPushToUser } from './_send-push.js';
 
 export const maxDuration = 15;
 export const config = { runtime: 'nodejs' };
@@ -38,7 +39,7 @@ export default async function handler(req, res) {
     if (!db) throw new Error('Firestore unavailable');
     let body = req.body;
     if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
-    const { action, offerId, text } = body || {};
+    const { action, offerId, text, phone } = body || {};
     const leaving = req.method === 'POST' && action === 'leave'; // 스위치를 끈 뒤에도 로그아웃은 된다
     if (!leaving && !(await getFailClosedRuntimeFlag(db, DISPATCH_APP_FLAG))) return send(404, { ok: false, code: 'OFF' });
     const session = sessionOf(req);
@@ -47,7 +48,9 @@ export default async function handler(req, res) {
     if (!auth.ok) { forget(); return send(auth.status, { ok: false, code: 'AUTH_FAILED' }); }
     const member = await memberOfLogin(db, auth);
     if (!member) { forget(); return send(403, { ok: false, code: 'NOT_INVITED' }); }
+    if (member.otherPerson) { forget(); return send(403, { ok: false, code: 'OTHER_ACCOUNT' }); }
     if (leaving) {
+      await quietPhone(db, auth.uid, phone); // 로그아웃한 폰에 배차가 계속 뜨지 않게
       if (member.uid) await endSession(db, member, session, auth.loginAt);
       forget();
       return send(200, { ok: true, data: {} });
@@ -56,7 +59,7 @@ export default async function handler(req, res) {
     const kind = partner && member.company ? 'partner' : 'driver';
     if (req.method === 'POST' && action === 'agree') {
       if (text !== CONSENT_TEXT[kind]) return send(409, { ok: false, code: 'TEXT_CHANGED' });
-      if (!(await agreeMember(db, { id: member.id, uid: auth.uid, text }))) { forget(); return send(403, { ok: false, code: 'NOT_INVITED' }); }
+      if (!(await agreeMember(db, { id: member.id, auth, text }))) { forget(); return send(403, { ok: false, code: 'NOT_INVITED' }); }
       return send(200, { ok: true, data: {} });
     }
     if (req.method === 'POST' && action === 'decline') {
@@ -77,8 +80,12 @@ export default async function handler(req, res) {
       return send(200, { ok: true, data: { name: member.name, offers, ...(partner && member.company ? { company: member.company } : {}) } });
     }
 
+    if (action === 'quiet') {
+      await quietPhone(db, auth.uid, phone);
+      return send(200, { ok: true, data: {} });
+    }
     if (action === 'test') {
-      const { sent } = await sendPushToUser(db, member.uid, { title: '시험 알림이에요', body: '새 배차도 이렇게 와요.', url: '/driver', tag: 'dispatch-test' });
+      const { sent } = await pushDispatch(db, member.uid, { title: '시험 알림이에요', body: '새 배차도 이렇게 와요.', url: '/driver', tag: 'dispatch-test' });
       return send(200, { ok: true, data: { sent } });
     }
     if (action !== 'open') return send(400, { ok: false, code: 'INVALID_ACTION' });

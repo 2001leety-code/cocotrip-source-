@@ -96,7 +96,13 @@ describe('기존 구독 계약의 서버 확인 옵션', () => {
     await act(async () => { seen.push(await result.current.isEnabled(), await result.current.isEnabled({ forDispatch: true })); });
     expect(seen).toEqual([false, true]);
     fake.getDoc.mockResolvedValue({ exists: () => true, data: () => ({}) });
-    expect(await enable({ dispatchOnly: true })).not.toHaveProperty('dispatchOnly');
+    const both = await enable({ dispatchOnly: true });
+    expect(both).toMatchObject({ dispatchToo: true });
+    expect(both).not.toHaveProperty('dispatchOnly');
+    for (const [data, on] of [[{ dispatchToo: true }, true], [{ dispatchToo: false }, false], [{}, false]] as const) {
+      fake.getDoc.mockResolvedValue({ exists: () => true, data: () => data });
+      await act(async () => { expect([await result.current.isEnabled(), await result.current.isEnabled({ forDispatch: true })]).toEqual([true, on]); });
+    }
   });
 
   it('서버 조회 실패를 캐시 등록됨으로 대체하지 않는다', async () => {

@@ -51,7 +51,7 @@ const member = async (name = '김기사', email = MAIL) => { await addMember(wor
 /** 초대하고, 개인정보 글에 동의한 기사님. 로그인 표시는 아직 없다 */
 const agreed = async (name?: string, email = MAIL) => {
   const one = await member(name, email);
-  await agreeMember(world.db, { id: one.id, uid: email === MAIL ? 'uid-kim' : 'uid-lee', text: 'driver-20261225' });
+  await agreeMember(world.db, { id: one.id, auth: { uid: email === MAIL ? 'uid-kim' : 'uid-lee' }, text: 'driver-20261225' });
   return one;
 };
 /** 자기 폰에서 로그인까지 한 기사님. session = 그 폰의 로그인 표시 */

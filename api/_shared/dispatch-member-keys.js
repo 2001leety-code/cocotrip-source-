@@ -10,6 +10,8 @@ export const DISPATCH_MEMBERS = 'dispatch_members';
  * partner 글에는 driver 글의 내용이 다 들어 있다.
  */
 export const CONSENT_TEXT = { driver: 'driver-20261225', partner: 'partner-20261225' };
+/** member = dispatch_members 문서의 내용. 지금 보일 글에 동의했는지. 판이 바뀌었으면 화면을 여는 때에 다시 받고, 그때까지는 앞서 받은 알림의 주소로도 열리지 않는다. */
+export const agreedTo = (member, kind) => !!member.uid && [CONSENT_TEXT[kind], CONSENT_TEXT.partner].includes(member.agreedText);
 
 /**
  * 이 브라우저가 그 기사님으로 로그인했다는 표시 (2026-12-25). 알림의 주소만 받은 다른 사람이 열지 못하게, 임시 열쇠는 이 쿠키와 함께일 때만 통한다.
