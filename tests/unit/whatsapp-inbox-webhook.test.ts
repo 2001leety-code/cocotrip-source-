@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeFirestore, makeBarrier } from '../helpers/fake-firestore.js';
 import {
@@ -259,11 +259,11 @@ describe('guests who hide the phone number behind a username', () => {
   const OPEN = Date.parse(`${USERNAME_SENDERS_OPEN_DATE}T00:00:00+09:00`);
   const incoming = (id: string, body: string, seconds: number, extra: Record<string, unknown> = {}, from = OPEN) =>
     ({ id, from_user_id: USER_ID, timestamp: String(from / 1000 + seconds), type: 'text', text: { body }, ...extra });
-  const run = (env: Record<string, string> = ENV, from = OPEN) => {
+  const run = (env: Record<string, string> = ENV, from = OPEN, testWordSha256?: string) => {
     const db = createFakeFirestore({});
     const notify = vi.fn(async (_text: string) => ({ ok: true }));
     let nowMs = from;
-    const handler = createWhatsAppInboxHandler({ getEnv: () => env, now: () => nowMs, loadDb: async () => db, notify });
+    const handler = createWhatsAppInboxHandler({ getEnv: () => env, now: () => nowMs, loadDb: async () => db, notify, testWordSha256 });
     const receive = async (message: unknown, seconds: number) => {
       nowMs = from + seconds * 1000 + 500;
       return (await handler(signedRequest(JSON.stringify(payload([message]))))).json();
@@ -284,6 +284,104 @@ describe('guests who hide the phone number behind a username', () => {
     expect(readWhatsAppInboxConfig(ENV, OPEN - 1).usernameSenders).toBe(false);
     expect(readWhatsAppInboxConfig(ENV, OPEN).usernameSenders).toBe(true);
     expect(readWhatsAppInboxConfig({ ...ENV, WHATSAPP_INBOX_USERNAME_SENDERS: ' FALSE ' }, OPEN).usernameSenders).toBe(false);
+  });
+  describe('the operator tests it before the policy date', () => {
+    const WORD = 'SYNTHETICTESTWORD234567ABC'; // made up here; the real one is only a hash in the code
+    const HASH = createHash('sha256').update(WORD).digest('hex');
+    const BEFORE = OPEN - 86_400_000;
+    it('lets in only messages that begin with the test word, stored without the word', async () => {
+      const context = run(ENV, BEFORE, HASH);
+      const say = (id: string, body: string, second: number, extra = {}) => context.receive(incoming(id, body, second, extra, BEFORE), second);
+      await say('wamid.s', `${WORD} COCOTRIP SUPPORT START`, 0);
+      expect(await say('wamid.q', `${WORD} my test`, 2)).toMatchObject({ created: 1 });
+      expect(context.stored()).toMatchObject([{ sender: USER_ID, text: 'my test' }]);
+      expect(await say('wamid.plain', 'without the word', 4)).toMatchObject({ created: 0, ignored: 1 });
+      const dump = JSON.stringify(context.db.__dump());
+      expect(dump).not.toContain(WORD);
+      expect(context.notify.mock.calls.flat().join()).not.toMatch(new RegExp(`${WORD}|${USER_ID}|my test`));
+      const guest = { from_user_id: 'US.99999999999999' };
+      for (const [index, body] of ['COCOTRIP SUPPORT START', 'question', 'WRONGTESTWORD2345678ABCDEF COCOTRIP SUPPORT START',
+        `${WORD.toLowerCase()} COCOTRIP SUPPORT START`, ` ${WORD} COCOTRIP SUPPORT START`, WORD, `${WORD} `].entries()) {
+        expect(await say(`wamid.g${index}`, body, 6 + index, guest), body).toMatchObject({ created: 0, ignored: 1 });
+      }
+      expect(JSON.stringify(context.db.__dump())).toBe(dump);
+      await say('wamid.stop', `${WORD} STOP`, 20);
+      expect(await say('wamid.after', `${WORD} after stop`, 22)).toMatchObject({ created: 0 });
+      expect(context.stored()).toHaveLength(1);
+    });
+    it('does not know this made-up word by default, ends on the policy date, and obeys the off switch', async () => {
+      for (const [env, from, hash] of [[ENV, BEFORE, undefined], [{ ...ENV, WHATSAPP_INBOX_USERNAME_SENDERS: 'false' }, BEFORE, HASH]] as const) {
+        const context = run(env, from, hash);
+        expect(await context.receive(incoming('wamid.s', `${WORD} COCOTRIP SUPPORT START`, 0, {}, from), 0)).toMatchObject({ created: 0, ignored: 1 });
+        expect(context.db.__dump()).toEqual({});
+      }
+      expect(readWhatsAppInboxConfig(ENV, OPEN - 1)).toMatchObject({ usernameSenders: false, usernameTest: true });
+      expect(readWhatsAppInboxConfig(ENV, OPEN)).toMatchObject({ usernameSenders: true, usernameTest: false });
+      const after = run(ENV, OPEN, HASH);
+      await after.receive(incoming('wamid.s', `${WORD} COCOTRIP SUPPORT START`, 0), 0);
+      expect(await after.receive(incoming('wamid.q', 'question', 2), 2)).toMatchObject({ created: 0 });
+      expect(after.db.__dump()).toEqual({});
+    });
+    it('never stores a message with the word in any other form or place, whoever sent it and whenever', async () => {
+      const forms = [WORD, `${WORD} `, `${WORD}  `, `${WORD}  hi`, `${WORD}\nhi`, `${WORD} ${WORD} hi`, `${WORD}${WORD} hi`, `x${WORD} hi`,
+        `hi ${WORD}`, `${WORD} hi ${WORD.toLowerCase()}`, `${WORD.toLowerCase()} hi`];
+      const phone = { from: MESSAGE.from };
+      for (const [from, sender, start, bodies] of [
+        [BEFORE, phone, 'COCOTRIP SUPPORT START', [...forms, `${WORD} hi`]], // Meta sent the phone number as well
+        [BEFORE, {}, `${WORD} COCOTRIP SUPPORT START`, forms],
+        [OPEN, {}, 'COCOTRIP SUPPORT START', [...forms, `${WORD} hi`]], // the policy date has begun
+        [OPEN, phone, 'COCOTRIP SUPPORT START', [...forms, `${WORD} hi`]],
+      ] as const) {
+        const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+        const context = run(ENV, from, HASH);
+        await context.receive(incoming('wamid.s', start, 0, sender, from), 0);
+        const open = JSON.stringify(context.db.__dump());
+        expect(open).toContain('active');
+        for (const [index, body] of bodies.entries()) {
+          expect(await context.receive(incoming(`wamid.f${index}`, body, 2 + index, sender, from), 2 + index), body).toMatchObject({ created: 0, ignored: 1 });
+        }
+        expect(JSON.stringify(context.db.__dump())).toBe(open);
+        expect(log.mock.calls.flat().join().toUpperCase()).not.toContain(WORD);
+        log.mockRestore();
+        // The session itself still works for an ordinary message, or for the allowed form.
+        expect(await context.receive(incoming('wamid.ok', from === BEFORE && !('from' in sender) ? `${WORD} fine` : 'fine', 40, sender, from), 40)).toMatchObject({ created: 1 });
+      }
+    });
+    it('judges each message of one delivery by itself', async () => {
+      const db = createFakeFirestore({});
+      const handler = createWhatsAppInboxHandler({ getEnv: () => ENV, now: () => BEFORE + 10_000, loadDb: async () => db, notify: vi.fn(async () => ({ ok: true })), testWordSha256: HASH });
+      const guest = { from_user_id: 'US.99999999999999' };
+      const batch = [incoming('wamid.s', `${WORD} COCOTRIP SUPPORT START`, 0, {}, BEFORE), incoming('wamid.g', 'COCOTRIP SUPPORT START', 1, guest, BEFORE),
+        incoming('wamid.t', `${WORD} my test`, 2, {}, BEFORE), incoming('wamid.h', 'guest question', 3, guest, BEFORE), incoming('wamid.p', 'no word', 4, {}, BEFORE),
+        incoming('wamid.i', '', 5, { type: 'image', text: undefined, image: { id: '1', caption: `${WORD} photo` } }, BEFORE)];
+      await handler(signedRequest(JSON.stringify(payload(batch))));
+      const dump = db.__dump() as Record<string, Record<string, unknown>>;
+      expect(Object.entries(dump).filter(([path]) => path.startsWith('external_inbox_messages/')).map(([, data]) => data)).toMatchObject([{ sender: USER_ID, text: 'my test' }]);
+      expect(JSON.stringify(dump)).not.toMatch(new RegExp(`${WORD}|${guest.from_user_id}|guest question|no word`));
+    });
+    it('drops a test message that was sent just before the policy date and arrives after it', async () => {
+      const from = OPEN - 10_000;
+      const context = run(ENV, from, HASH);
+      await context.receive(incoming('wamid.s', `${WORD} COCOTRIP SUPPORT START`, 0, {}, from), 0);
+      expect(await context.receive(incoming('wamid.late', `${WORD} late`, 5, {}, from), 12)).toMatchObject({ created: 0, ignored: 1 });
+      expect(await context.receive(incoming('wamid.plain', 'after midnight', 13, {}, from), 14)).toMatchObject({ created: 1 });
+      expect(context.stored()).toMatchObject([{ sender: USER_ID, text: 'after midnight' }]);
+      expect(JSON.stringify(context.db.__dump())).not.toContain(WORD);
+    });
+    it('makes no record under the user ID when a guest with a phone number sends STOP', async () => {
+      const context = run(ENV, BEFORE, HASH);
+      await context.receive(incoming('wamid.stop', 'STOP', 0, { from: MESSAGE.from }, BEFORE), 0);
+      const dump = context.db.__dump() as Record<string, unknown>;
+      expect(JSON.stringify(dump)).not.toContain(USER_ID);
+      expect(Object.keys(dump).join()).not.toContain(sessionDocId('222', USER_ID));
+    });
+    it('ends the test consultation too when STOP comes with the phone number', async () => {
+      const context = run(ENV, BEFORE, HASH);
+      await context.receive(incoming('wamid.s', `${WORD} COCOTRIP SUPPORT START`, 0, {}, BEFORE), 0);
+      await context.receive(incoming('wamid.stop', 'STOP', 5, { from: MESSAGE.from }, BEFORE), 5);
+      expect(await context.receive(incoming('wamid.after', `${WORD} after stop`, 7, {}, BEFORE), 7)).toMatchObject({ created: 0 });
+      expect(context.stored()).toEqual([]);
+    });
   });
   it('needs the same START, keeps the user ID but not the username or name, and STOP ends it', async () => {
     const context = run();
