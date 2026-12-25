@@ -57,6 +57,16 @@ export async function sendPush(subscription, payload) {
 }
 
 /**
+ * 주소를 직접 받아 보낸다. push_subscriptions 를 읽지도 고치지도 않는다. 배차 알림이 쓴다: 켠 폰을 초대 문서가 갖고 있어 초대와 함께 사라진다(dispatch-members.js).
+ * @param {{ id: string, endpoint: string, keys: object }[]} phones
+ * @returns {Promise<{ sent: number, gone: string[] }>} gone = 더는 없는 주소. 부르는 쪽이 지운다
+ */
+export async function sendPushToPhones(phones, payload) {
+  const results = await Promise.all(phones.map(async ({ id, endpoint, keys }) => ({ id, ...(await sendPush({ endpoint, keys }, payload)) })));
+  return { sent: results.filter((one) => one.ok).length, gone: results.filter((one) => one.expired).map((one) => one.id) };
+}
+
+/**
  * 한 사용자의 모든 디바이스에 push 발송 (Firestore push_subscriptions 조회).
  *
  * PR #442 (Z-H15): 401/403 받은 subscription 은 `failedAttempts` 카운터 증가.
@@ -67,9 +77,8 @@ export async function sendPush(subscription, payload) {
  * @param {object} firestore — admin Firestore 인스턴스
  * @param {string} uid
  * @param {{title: string, body: string, url?: string, tag?: string}} payload
- * @param {{dispatch?: boolean}} [options] dispatch = 배차 알림. 배차 화면(/driver)에서 켠 폰에만 간다(dispatchOnly, dispatchToo)
  */
-export async function sendPushToUser(firestore, uid, payload, { dispatch = false } = {}) {
+export async function sendPushToUser(firestore, uid, payload) {
   // Return before the subscription lookup in Firestore, VAPID config, the send, counter writes, and the operator alert.
   if (isPreviewSuppressed('push')) return pushBulkSuppressedReceipt();
   const snap = await firestore.collection('push_subscriptions').where('uid', '==', uid).get();
@@ -78,7 +87,6 @@ export async function sendPushToUser(firestore, uid, payload, { dispatch = false
   const authFailedDocs = [];   // 401/403 — failedAttempts 카운터 누적, MAX 도달 시 삭제
   for (const docRef of snap.docs) {
     const data = docRef.data();
-    if (dispatch && data.dispatchOnly !== true && data.dispatchToo !== true) continue;
     const sub = { endpoint: data.endpoint, keys: data.keys || {} };
     const r = await sendPush(sub, payload);
     results.push(r);

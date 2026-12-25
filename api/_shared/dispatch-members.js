@@ -3,16 +3,16 @@
  *
  *   - 운영자가 초대한 구글 계정만 들어온다. 스스로 가입하는 길은 없다.
  *   - 문서 이름은 초대할 때마다 새로 정한다: 지웠다가 같은 이메일로 다시 초대해도 앞 분의 배차가 따라오지 않는다. 같은 이메일과 같은 이름은 한 번씩만 들어간다.
- *   - 적는 것: 이메일, 이름, 초대한 때, 개인정보 글에 동의한 때와 그 글의 판, 계정 번호(uid, 알림을 보낼 곳을 찾는 데만), 동의한 분의 구글 계정을 알아보는 해시(who). 휴대폰 번호와 받는 금액은 적지 않는다.
+ *   - 적는 것: 이메일, 이름, 초대한 때, 개인정보 글에 동의한 때와 그 글의 판, 계정 번호(uid), 배차 알림을 켠 폰의 주소(phones), 동의한 분의 구글 계정을 알아보는 해시(who). 휴대폰 번호와 받는 금액은 적지 않는다.
  *   - 같은 메일 주소를 다른 사람이 이어받아도 앞 분의 배차는 열리지 않는다: who 가 다르면 들어오지 못하고, 초대를 지우고 다시 해야 한다.
  *     아직 who 가 없으면(처음) 운영자가 카카오톡으로 그분께 알려 드린 확인 번호를 맞혀야 한다. 서버에는 해시만 있고, 다섯 번 틀리면 새 번호를 만들어야 한다.
  *   - 동의하기 전에는 계정 번호도 로그인 표시도 적지 않는다. uid 가 있으면 동의한 분이다: 알림은 uid 가 있는 분께만 간다.
- *   - 초대가 끝나면(지우기, 1년 동안 안 들어옴) 이 화면에서 켠 알림 주소와, 사장님이면 올린 배차도 같은 순간에 지운다. 앞으로 남은 확정 운행만 제 기한까지 둔다.
+ *   - 배차 알림을 켠 폰의 주소는 이 문서의 phones 에만 있다. 초대가 끝나면(지우기, 1년 동안 안 들어옴) 함께 사라진다. 사장님이면 올린 배차도 같은 순간에 지우고, 확정된 운행만 끝날 때까지 둔다.
  *   - company 가 있으면 배차를 올리는 사장님이다(partner-dispatch.js). from = 이 기사님이 배차를 받기로 한 사장님들. 태윤 님이 잇고 끊는다.
  *   - 서버만 읽고 쓴다(firestore.rules 에 없는 문서는 모두 막힌다).
  */
 import { createHash, randomBytes, randomInt } from 'node:crypto';
-import { sendPushToUser } from '../_send-push.js';
+import { sendPushToPhones } from '../_send-push.js';
 import { DISPATCH_APP_FLAG, DISPATCH_MEMBERS, SESSION_MS, sessionHash, sessionLeftMs } from './dispatch-member-keys.js';
 import { getFailClosedRuntimeFlag } from './runtime-flags.js';
 import { makeOfferPass } from './driver-offer.js';
@@ -21,13 +21,13 @@ import { ridesWithoutOwner } from './partner-dispatch.js';
 const EMAIL_RE = /^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/;
 const ID_RE = /^[0-9a-f]{64}$/;
 const DAY_MS = 86_400_000;
-/** 이만큼 들어오지 않은 초대는 지운다. endsAtMs = 그때. 초대한 때나 마지막으로 들어온 때부터 센다. 화면을 켜 두면 1분마다 묻기 때문에 방문은 10분에 한 번만 적고, 적지 않은 방문보다 먼저 지우지 않게 그 10분을 더 둔다 */
+/** 이만큼 들어오지 않은 초대는 지운다. endsAtMs = 그때. 초대한 때, 카카오톡 링크를 고른 때, 동의한 분이 마지막으로 들어온 때부터 센다(동의하지 않은 분의 방문은 본인인지 모르니 세지 않는다). 화면을 켜 두면 1분마다 묻기 때문에 방문은 10분에 한 번만 적고, 적지 않은 방문보다 먼저 지우지 않게 그 10분을 더 둔다 */
 const UNUSED_MS = 365 * DAY_MS;
 const afterVisit = (nowMs) => nowMs + UNUSED_MS + 10 * 60_000;
 const MAX_WRONG_CODES = 5;
 const newCode = () => String(randomInt(0, 1_000_000)).padStart(6, '0');
 const codeHashOf = (id, code) => createHash('sha256').update(`${id}:${String(code || '').replace(/\D/g, '')}`).digest('hex');
-const NO_LOGIN = { uid: '', sessions: [], agreedAtMs: 0, agreedText: '' };
+const NO_LOGIN = { uid: '', sessions: [], phones: [], agreedAtMs: 0, agreedText: '' };
 const emailOf = (value) => String(value || '').trim().toLowerCase();
 const members = (db) => db.collection(DISPATCH_MEMBERS);
 const nameOf = (value) => String(value || '').normalize('NFC').replace(/[\p{C}<>]/gu, '').trim().slice(0, 40).trim();
@@ -80,31 +80,45 @@ function listMoved(tx, owners) {
 /** 읽고 나서 쓴다 */
 const listChanged = async (db, tx, ids) => listMoved(tx, await ownersOf(db, tx, ids));
 
+/** 이 브라우저의 알림 주소를 가리키는 이름. 화면의 usePushSubscription 과 같은 셈이다. */
+const phoneIdOf = (endpoint) => Buffer.from(endpoint, 'latin1').toString('base64').slice(-32);
+/** 처리방침에 적은 두 곳(구글, 애플)이 전하는 주소만. 다른 브라우저의 주소나 엉뚱한 서버로는 보내지 않는다. */
+function pushAddress(phone) {
+  const { endpoint, keys } = phone || {};
+  let url;
+  try { url = new URL(String(endpoint)); } catch { return null; }
+  if (url.protocol !== 'https:' || url.port || String(endpoint).length > 1000 || !/(^|\.)(googleapis\.com|google\.com|push\.apple\.com)$/.test(url.hostname)) return null;
+  const [p256dh, auth] = [keys && keys.p256dh, keys && keys.auth];
+  return [p256dh, auth].every((key) => typeof key === 'string' && /^[\w=-]{10,200}$/.test(key)) ? { endpoint: String(endpoint), keys: { p256dh, auth } } : null;
+}
+
 /**
- * 이 폰의 배차 알림을 끈다. phone = 알림 주소 문서의 이름에서 계정 번호 뒤쪽(화면이 준다). 본인 것만.
- * 사이트의 다른 알림(여행 일정, 운영자 알림)도 받는 폰이면 주소는 두고 배차만 끈다. 화면이 직접 지우지 않는다: firestore.rules 가 지우기를 막는다.
+ * 이 폰의 배차 알림을 켠다. 주소는 초대 문서의 phones 에만 적는다: 초대가 끝나거나 카카오톡 링크로 바꾸면 같은 순간에 사라지고,
+ * 다시 초대해도 예전 폰은 따라오지 않는다. 사이트의 다른 알림(push_subscriptions)은 읽지도 고치지도 않는다.
+ * 다만 사이트에서 알림을 끄면 브라우저가 주소를 없애 배차도 오지 않는다. 그때 배차 화면은 꺼짐으로 보인다(phoneId 가 비어서).
  */
-export async function quietPhone(db, uid, phone) {
-  if (!/^[\w+=-]{1,64}$/.test(String(phone || ''))) return;
-  const ref = db.collection('push_subscriptions').doc(`${uid}_${phone}`);
-  await db.runTransaction(async (tx) => {
+export async function addPhone(db, { id, uid, phone, browser = '' }) {
+  const address = pushAddress(phone);
+  if (!address) return { ok: false, code: 'PUSH_NOT_SUPPORTED' };
+  return db.runTransaction(async (tx) => {
+    const ref = members(db).doc(id);
     const snap = await tx.get(ref);
-    if (!snap.exists || snap.data().uid !== uid) return;
-    if (snap.data().dispatchOnly === true) tx.delete(ref); else tx.update(ref, { dispatchToo: false });
+    if (!snap.exists || snap.data().uid !== uid) return { ok: false, code: 'NOT_INVITED' };
+    const one = { id: phoneIdOf(address.endpoint), ...address, browser: String(browser).slice(0, 300) };
+    tx.update(ref, { phones: [one, ...(snap.data().phones || []).filter((old) => old.id !== one.id)].slice(0, 10) });
+    return { ok: true };
   });
 }
 
-/** 이 계정이 배차 알림을 켠 폰 모두. 읽고 나서 quietAll 로 끈다. */
-async function dispatchPhones(db, tx, uid) {
-  if (!uid) return [];
-  const docs = (await tx.get(db.collection('push_subscriptions').where('uid', '==', uid))).docs;
-  return docs.filter((doc) => doc.data().dispatchOnly === true || doc.data().dispatchToo === true);
-}
-/** 배차 화면에서만 켠 주소는 지우고, 사이트의 다른 알림(여행 일정, 운영자 알림)도 받는 폰은 배차만 끈다. 남겨 두면 같은 분을 다시 초대했을 때 예전 폰에 배차가 간다. */
-function quietAll(tx, phones) {
-  for (const doc of phones) {
-    if (doc.data().dispatchOnly === true) tx.delete(doc.ref); else tx.update(doc.ref, { dispatchToo: false });
-  }
+/** 이 폰들의 배차 알림을 끈다. 본인 초대의 것만. */
+export async function dropPhones(db, id, ids) {
+  await db.runTransaction(async (tx) => {
+    const ref = members(db).doc(id);
+    const snap = await tx.get(ref);
+    const phones = (snap.exists && snap.data().phones) || [];
+    const left = phones.filter((one) => !ids.includes(one.id));
+    if (left.length < phones.length) tx.update(ref, { phones: left });
+  });
 }
 
 /** 초대를 지운다. 바로 그 순간부터 로그인도 임시 열쇠도 통하지 않는다. unusedAt 을 주면 그때까지 1년 동안 들어오지 않은 초대만 지운다. */
@@ -114,10 +128,8 @@ export async function removeMember(db, id, { unusedAt = 0, nowMs = Date.now() } 
     const ref = members(db).doc(id);
     const snap = await tx.get(ref);
     if (unusedAt && !(snap.exists && snap.data().endsAtMs <= unusedAt)) return { ok: false, code: 'STILL_USED' };
-    const phones = snap.exists ? await dispatchPhones(db, tx, snap.data().uid) : [];
     const closeRides = snap.exists && snap.data().company ? await ridesWithoutOwner(db, tx, id, nowMs) : () => {};
     if (snap.exists) await listChanged(db, tx, snap.data().from || []);
-    quietAll(tx, phones);
     closeRides();
     tx.delete(ref);
     return { ok: true };
@@ -170,9 +182,10 @@ export async function memberOfLogin(db, auth, nowMs = Date.now()) {
     if (member.uid) await signOffMember(db, member.id, member.uid);
     return { otherPerson: true };
   }
-  // 답한 적이 있는 분(동의했거나 카카오톡 링크를 골랐거나)의 방문만 적는다. 아직 답하기 전에는 아무것도 적지 않는다
-  if ((member.uid === auth.uid || member.declinedAtMs) && !(member.endsAtMs >= nowMs + UNUSED_MS)) await members(db).doc(member.id).update({ endsAtMs: afterVisit(nowMs) });
-  if (member.uid === auth.uid) return member;
+  if (member.uid === auth.uid) {
+    if (!(member.endsAtMs >= nowMs + UNUSED_MS)) await members(db).doc(member.id).update({ endsAtMs: afterVisit(nowMs) });
+    return member;
+  }
   if (member.uid) await signOffMember(db, member.id, member.uid);
   return { ...member, ...NO_LOGIN };
 }
@@ -211,12 +224,10 @@ export async function declineMember(db, { id, auth, code, nowMs = Date.now() }) 
   return db.runTransaction(async (tx) => {
     const ref = members(db).doc(id);
     const snap = await tx.get(ref);
-    const phones = snap.exists ? await dispatchPhones(db, tx, snap.data().uid) : [];
     const owners = snap.exists ? await ownersOf(db, tx, snap.data().from || []) : [];
     const why = proven(tx, snap, auth, code);
     if (why) return why;
     listMoved(tx, owners);
-    quietAll(tx, phones);
     tx.update(ref, { ...NO_LOGIN, declinedAtMs: nowMs, endsAtMs: afterVisit(nowMs) });
     return '';
   });
@@ -228,7 +239,6 @@ async function signOffMember(db, id, uid) {
     const ref = members(db).doc(id);
     const snap = await tx.get(ref);
     if (!snap.exists || snap.data().uid !== uid) return;
-    quietAll(tx, await dispatchPhones(db, tx, uid));
     tx.update(ref, NO_LOGIN);
   });
 }
@@ -260,8 +270,12 @@ export async function endSession(db, member, session, loginAt) {
   });
 }
 
-/** 배차 화면에서 알림을 켠 폰에만 보낸다. */
-export const pushDispatch = (db, uid, payload) => sendPushToUser(db, uid, payload, { dispatch: true });
+/** 이 초대에서 알림을 켠 폰에만 보낸다. 더는 없는 주소는 지운다. */
+export async function pushDispatch(db, member, payload) {
+  const { sent, gone = [] } = await sendPushToPhones(member.phones || [], payload);
+  if (gone.length) await dropPhones(db, member.id, gone).catch((err) => console.error('[dispatch-members] 지난 알림 주소를 지우지 못함:', err.message));
+  return { sent };
+}
 
 const clock = (hour, minute) => `${hour < 12 ? '오전' : '오후'} ${hour % 12 || 12}시${minute ? ` ${minute}분` : ''}`;
 /** 잠금 화면에 뜨는 글. 지역까지만 적고, 금액과 손님 정보는 적지 않는다. */
@@ -288,9 +302,11 @@ export async function alertMember({ db, member, offerId, summary, expiresAtMs, c
   if (!member.uid) return false;
   try {
     // 링크를 만드는 사이에 스위치를 껐거나 초대를 지웠으면 보내지 않는다
-    if (!(await getFailClosedRuntimeFlag(db, DISPATCH_APP_FLAG)) || !(await memberById(db, member.id))) return false;
+    if (!(await getFailClosedRuntimeFlag(db, DISPATCH_APP_FLAG))) return false;
+    const now = await memberById(db, member.id);
+    if (!now || !now.uid) return false;
     const pass = await makeOfferPass({ db, offerId, memberId: member.id, partner: !!company, nowMs });
-    const { sent } = await push(db, member.uid, { ...offerAlertText(summary, expiresAtMs), ...(company ? { title: `${company} 새 배차` } : {}), url: `/driver/offer#t=${pass}`, tag: `dispatch-${offerId.slice(0, 16)}` });
+    const { sent } = await push(db, now, { ...offerAlertText(summary, expiresAtMs), ...(company ? { title: `${company} 새 배차` } : {}), url: `/driver/offer#t=${pass}`, tag: `dispatch-${offerId.slice(0, 16)}` });
     return sent > 0;
   } catch (err) {
     console.error('[dispatch-members] 알림 실패:', err.message); // 열쇠와 이메일은 남기지 않는다
@@ -303,14 +319,14 @@ export async function remindMember({ db, memberId, title, body, offerId, partner
   const member = await memberById(db, memberId);
   if (!member || !member.uid) return false;
   const pass = await makeOfferPass({ db, offerId, memberId, partner, nowMs });
-  return (await push(db, member.uid, { title, body, url: `/driver/offer#t=${pass}`, tag: `ride-${offerId.slice(0, 16)}` })).sent > 0;
+  return (await push(db, member, { title, body, url: `/driver/offer#t=${pass}`, tag: `ride-${offerId.slice(0, 16)}` })).sent > 0;
 }
 
 /** 짧은 소식(답이 왔다, 취소됐다). 가지 않아도 화면에는 그대로 보인다. */
 export async function tellMember({ db, member, title, body, tag, push = pushDispatch }) {
   if (!member || !member.uid) return false;
   try {
-    return (await push(db, member.uid, { title, body, url: '/driver', tag })).sent > 0;
+    return (await push(db, member, { title, body, url: '/driver', tag })).sent > 0;
   } catch (err) {
     console.error('[dispatch-members] 소식 실패:', err.message);
     return false;

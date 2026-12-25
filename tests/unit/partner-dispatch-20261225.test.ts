@@ -15,7 +15,7 @@ vi.mock('../../api/_shared/user-auth.js', () => ({ verifyUserToken: async () => 
 vi.mock('../../api/_shared/admin-auth.js', () => ({ verifyAdminToken: async () => ({ ok: true }) }));
 vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn() }));
 vi.mock('../../api/_shared/notify.js', () => ({ notify: (...args: any[]) => world.notify(...args) }));
-vi.mock('../../api/_send-push.js', () => ({ sendPushToUser: (...args: any[]) => world.push(...args) }));
+vi.mock('../../api/_send-push.js', () => ({ sendPushToPhones: (...args: any[]) => world.push(...args) }));
 vi.mock('firebase-admin/firestore', () => ({ FieldValue }));
 // @ts-expect-error — ESM .js (Vercel serverless 모듈)
 const { default: partner } = await import('../../api/partner-dispatch.js');
@@ -60,13 +60,14 @@ const answer = async (action: string, token: string, extra: any = {}) => (await 
 const stored = () => [...world.db.docs].filter(([key]: any) => key.startsWith(`${PARTNER_DISPATCHES}/`)).map(([, doc]: any) => doc.data);
 const flags = (value: any) => world.db.collection('admin_config').doc('runtime_flags').set(value);
 let boss: any;
-/** 처음 들어와 개인정보 글에 동의하고, 화면을 한 번 더 연다(로그인 표시가 심긴다) */
-const agree = async (one: any) => { as(one); const { consent } = (await call(home, 'GET')).json.data; await call(home, 'POST', { action: 'agree', text: consent.text, code: one.code }); return call(home, 'GET'); };
+const endpoint = (one: any) => `https://fcm.googleapis.com/fcm/send/${one.id}`; // 알림을 켠 폰의 가짜 주소
+/** 처음 들어와 개인정보 글에 동의하고, 알림을 켜고, 화면을 한 번 더 연다(로그인 표시가 심긴다) */
+const agree = async (one: any) => { as(one); const { consent } = (await call(home, 'GET')).json.data; await call(home, 'POST', { action: 'agree', text: consent.text, code: one.code }); await call(home, 'POST', { action: 'alerts', phone: { endpoint: endpoint(one), keys: { p256dh: 'p'.repeat(20), auth: 'a'.repeat(20) } } }); return call(home, 'GET'); };
 
 beforeEach(async () => {
   phones.clear(); world.user = null;
   world.db = fakeDb({ 'admin_config/runtime_flags': BOTH });
-  world.push = vi.fn(async () => ({ sent: 1, total: 1 }));
+  world.push = vi.fn(async () => ({ sent: 1, gone: [] }));
   world.notify = vi.fn(async () => {});
   boss = await invite('나사장', '가짜관광'); await agree(boss);
 });
@@ -160,8 +161,8 @@ describe('기사님이 답할 때', () => {
     const won = await answer('accept', token, { seen: open.seen, phone: DRIVER.phone });
     expect(won).toEqual({ state: 'accepted', driverName: '김가짜', sender: '가짜관광' });
     expect(world.push).toHaveBeenCalledTimes(1);
-    expect(world.push.mock.calls[0][1]).toBe('uid-나사장');
-    expect(world.push.mock.calls[0][2]).toMatchObject({ title: '배차가 확정됐어요', url: '/driver' });
+    expect(world.push.mock.calls[0][0]).toMatchObject([{ endpoint: endpoint(boss) }]);
+    expect(world.push.mock.calls[0][1]).toMatchObject({ title: '배차가 확정됐어요', url: '/driver' });
     expect(world.notify).not.toHaveBeenCalled(); // 태윤 님 알림방에는 가지 않는다
     expect((await answer('guest', token)).details).toMatchObject({ pickup: FORM().pickup, dropoff: FORM().dropoff, guest: '', phone: '' });
     expect((await answer('guest', token, { device: DEVICE_B })).state).toBe('other_device');
@@ -176,7 +177,7 @@ describe('기사님이 답할 때', () => {
     for (let n = 0; n < 4; n++) await answer('reject', token, { seen, phone: '010-0000-9999' });
     expect((await answer('accept', token, { seen, phone: '010-0000-9999' })).state).toBe('locked');
     expect((await answer('accept', token, { seen, phone: DRIVER.phone })).state).toBe('locked');
-    expect(world.push.mock.calls[0][2].title).toBe('배차 링크가 잠겼어요');
+    expect(world.push.mock.calls[0][1].title).toBe('배차 링크가 잠겼어요');
   });
 
   it('초대한 기사님: 이어 준 사장님 배차만 알림으로 받고, 번호 없이 수락한다', async () => {
@@ -186,9 +187,9 @@ describe('기사님이 답할 때', () => {
     await call(adminMembers, 'POST', { action: 'link', id: kim.id, ownerId: boss.id, on: true });
     expect((await call(partner, 'GET')).json.data.drivers).toEqual([{ id: kim.id, name: '김가짜', joined: true }]);
     expect((await send({}, { memberId: kim.id })).json.data.alerted).toBe(true);
-    const [, uid, alert] = world.push.mock.calls[0];
+    const [phones, alert] = world.push.mock.calls[0];
     expect((await call(partner, 'GET')).json.data.dispatches.map((item: any) => item.alerted)).toEqual([true]);
-    expect([uid, alert.title]).toEqual(['uid-김가짜', '가짜관광 새 배차']);
+    expect([phones[0].endpoint, alert.title]).toEqual([endpoint(kim), '가짜관광 새 배차']);
     for (const word of [...ADDRESS, '123,000', '123000']) expect(JSON.stringify(alert)).not.toContain(word);
 
     as(kim);
@@ -220,7 +221,7 @@ describe('Astra 1회차 (2026-12-25)', () => {
   it('받은 알림의 주소는 그 기사님이 로그인한 폰에서만 열린다', async () => {
     const kim = await join(await invite('김가짜'));
     await send({}, { memberId: kim.id });
-    const pass = tokenOf(world.push.mock.calls[0][2].url);
+    const pass = tokenOf(world.push.mock.calls[0][1].url);
     world.user = null;
     for (const action of ['view', 'guest', 'accept']) expect(await answer(action, pass)).toEqual({ state: 'reopen' });
     as(boss); expect(await answer('guest', pass)).toEqual({ state: 'reopen' });
@@ -233,7 +234,7 @@ describe('Astra 1회차 (2026-12-25)', () => {
     expect(json.data.text).toMatch(/배차 바로가기에서 답해 주세요\.\nhttps:\/\/[^/]+\/driver$/);
     const [one] = stored(); expect([one.driverName, one.memberId, one.phoneHash]).toEqual(['김가짜', kim.id, '']);
     expect(JSON.stringify(json)).not.toContain('#t=');
-    const pass = tokenOf(world.push.mock.calls[0][2].url);
+    const pass = tokenOf(world.push.mock.calls[0][1].url);
     await call(adminMembers, 'POST', { action: 'remove', id: kim.id });
     as(kim); expect(await answer('view', pass)).toEqual({ state: 'reopen' });
   });

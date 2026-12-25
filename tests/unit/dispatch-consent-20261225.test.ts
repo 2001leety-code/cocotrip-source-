@@ -15,7 +15,7 @@ vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => world
 vi.mock('../../api/_shared/user-auth.js', () => ({ verifyUserToken: async () => world.user }));
 vi.mock('../../api/_shared/admin-auth.js', () => ({ verifyAdminToken: async () => ({ ok: true }) }));
 vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn() }));
-vi.mock('../../api/_send-push.js', () => ({ sendPushToUser: (...args: any[]) => world.push(...args) }));
+vi.mock('../../api/_send-push.js', () => ({ sendPushToPhones: (...args: any[]) => world.push(...args) }));
 vi.mock('@/lib/authFetch', () => ({ authFetch: vi.fn() })); // 화면 쪽 글의 판만 읽는다
 vi.mock('firebase-admin/firestore', () => ({ FieldValue }));
 // @ts-expect-error — ESM .js (Vercel serverless 모듈)
@@ -54,11 +54,14 @@ const agree = async (one: any, text = one.company ? TEXT.partner : TEXT.driver) 
 const link = (driver: any, owner: any) => call(adminMembers, 'POST', { action: 'link', id: driver.id, ownerId: owner.id, on: true });
 let count = 0;
 const send = (owner: any, driver: any, form: any = {}) => { as(owner); return call(partner, 'POST', { action: 'send', form: { ...FORM(), ...form }, driver: driver.name ? { checked: saved(owner.id).listNo || 0, ...driver } : driver, key: String(++count).padStart(43, 'k') }); };
-const phone = (uid: string, id: string, more: any = {}) => world.db.collection('push_subscriptions').doc(`${uid}_${id}`).set({ uid, endpoint: `https://push.example/${id}`, ...more });
+const PUSH = (name: string) => ({ endpoint: `https://fcm.googleapis.com/fcm/send/${name}`, keys: { p256dh: 'p'.repeat(20), auth: 'a'.repeat(20) } }); // 가짜 주소
+/** 이 분의 폰에서 배차 알림을 켠다. 답은 그 폰의 이름 */
+const turnOn = async (one: any, name: string) => { as(one); expect((await call(home, 'POST', { action: 'alerts', phone: PUSH(name) })).status).toBe(200); return saved(one.id).phones[0].id; };
+const sites = (uid: string, id: string) => world.db.collection('push_subscriptions').doc(`${uid}_${id}`).set({ uid, endpoint: `https://push.example/${id}` });
 
 beforeEach(() => {
   world.db = fakeDb({ 'admin_config/runtime_flags': { dispatch_app_enabled: true, partner_dispatch_enabled: true } });
-  world.push = vi.fn(async () => ({ sent: 1, total: 1 }));
+  world.push = vi.fn(async () => ({ sent: 1, gone: [] }));
   world.user = null;
 });
 
@@ -82,7 +85,7 @@ describe('처음 들어온 분', () => {
     expect((await agree(kim)).status).toBe(200);
     expect(saved(kim.id)).toMatchObject({ uid: kim.uid, agreedText: TEXT.driver, agreedAtMs: expect.any(Number) });
     const home1 = await call(home, 'GET');
-    expect(home1.json.data).toEqual({ name: '김가짜', offers: [] });
+    expect(home1.json.data).toEqual({ name: '김가짜', phones: [], offers: [] });
     expect(home1.set).toMatch(/^cc_dispatch=[\w-]{43};/);
   });
 
@@ -90,7 +93,7 @@ describe('처음 들어온 분', () => {
     const kim = await invite('김가짜'); await agree(kim); await call(home, 'GET');
     await world.db.collection('dispatch_members').doc(kim.id).update({ agreedText: 'driver-20200101' });
     expect((await call(home, 'GET')).json.data).toHaveProperty('consent');
-    await agree(kim); await phone(kim.uid, 'a', { dispatchOnly: true });
+    await agree(kim); await turnOn(kim, 'a');
     as({ ...kim, uid: 'uid-새계정' });
     expect((await call(home, 'GET')).json.data).toHaveProperty('consent');
     expect(saved(kim.id)).toMatchObject({ uid: '', sessions: [], agreedText: '' });
@@ -115,7 +118,7 @@ describe('처음 들어온 분', () => {
   });
 
   it('같은 메일 주소를 다른 사람이 이어받으면 앞 분의 배차가 열리지 않고, 다시 초대해야 한다', async () => {
-    const kim = await invite('김가짜'); await agree(kim); await call(home, 'GET'); await phone(kim.uid, 'a', { dispatchOnly: true });
+    const kim = await invite('김가짜'); await agree(kim); await call(home, 'GET'); await turnOn(kim, 'a');
     for (const next of [{ uid: 'uid-새직원', googleId: 'google-새직원' }, { googleId: 'google-새직원' }]) { // 새 계정이거나, 같은 계정에 구글만 바뀌었거나
       as({ ...kim, ...next });
       for (const [method, body] of [['GET'], ['POST', { action: 'agree', text: TEXT.driver }], ['POST', { action: 'decline' }]] as any[]) expect((await call(home, method, body)).json.code).toBe('OTHER_ACCOUNT');
@@ -181,7 +184,7 @@ describe('카카오톡 링크로 받겠다는 분', () => {
     const first = (await send(boss, { memberId: kim.id })).json.data; // 아직 동의하기 전이라 알림은 가지 않는다
     expect(first.alerted).toBe(false);
     expect(first.text).toMatch(/\/driver$/);
-    await agree(kim); await phone(kim.uid, 'a', { dispatchOnly: true });
+    await agree(kim); await turnOn(kim, 'a');
     expect((await call(home, 'POST', { action: 'decline' })).set).toMatch(/Max-Age=0/);
     expect(saved(kim.id)).toMatchObject({ uid: '', sessions: [], agreedAtMs: 0, agreedText: '', declinedAtMs: expect.any(Number) });
     expect(names('push_subscriptions')).toEqual([]);
@@ -200,22 +203,15 @@ describe('카카오톡 링크로 받겠다는 분', () => {
 });
 
 describe('초대가 끝나면', () => {
-  it('배차 화면에서 켠 알림 주소만 지운다. 사이트의 다른 알림과 다른 분의 폰은 그대로다', async () => {
-    const kim = await invite('김가짜'); await agree(kim);
-    await phone(kim.uid, 'driver', { dispatchOnly: true }); await phone(kim.uid, 'owner'); await phone('uid-남', 'x', { dispatchOnly: true });
+  it('배차 알림을 켠 폰의 주소가 함께 사라지고, 다시 초대해도 예전 폰에 가지 않는다. 사이트의 다른 알림은 그대로다', async () => {
+    const kim = await invite('김가짜'); await agree(kim); await turnOn(kim, 'old'); await sites(kim.uid, 'owner');
     await call(adminMembers, 'POST', { action: 'remove', id: kim.id });
-    expect(names('push_subscriptions')).toEqual([`${kim.uid}_owner`, 'uid-남_x']);
-  });
-
-  it('다른 알림도 받던 폰은 배차만 꺼진다. 다시 초대해도 예전 폰에 배차가 가지 않는다', async () => {
-    const quiet = () => world.db.docs.get('push_subscriptions/uid-김가짜_owner').data.dispatchToo;
-    const kim = await invite('김가짜'); await agree(kim);
-    await phone(kim.uid, 'owner', { dispatchToo: true });
-    await call(adminMembers, 'POST', { action: 'remove', id: kim.id });
-    expect(quiet()).toBe(false);
-    const again = await invite('김가짜'); await agree(again); await phone(again.uid, 'owner', { dispatchToo: true });
-    await call(home, 'POST', { action: 'decline' });
-    expect(quiet()).toBe(false);
+    expect(JSON.stringify([...world.db.docs])).not.toContain('fcm.googleapis');
+    const again = await invite('김가짜'); await agree(again);
+    expect((await call(home, 'GET')).json.data.phones).toEqual([]);
+    await turnOn(again, 'new'); await call(home, 'POST', { action: 'decline' });
+    expect(saved(again.id).phones).toEqual([]);
+    expect(names('push_subscriptions')).toEqual([`${kim.uid}_owner`]);
   });
 
   it('사장님의 배차는 확정된 운행만 그날이 끝날 때까지 남고 모두 바로 지워진다. 다른 회사 것은 그대로다', async () => {
@@ -229,7 +225,7 @@ describe('초대가 끝나면', () => {
     await rides.doc(ids[0]).update({ status: 'accepted' });
     await rides.doc(ids[1]).update({ status: 'accepted', date: soon(-3) });
     await rides.doc(ids[2]).update({ status: 'rejected' });
-    await rides.doc(ids[4]).update({ status: 'accepted', steps: { done: 1 } }); // 끝냈다고 눌렀어도 그날은 둔다. 잘못 눌렀을 수 있다
+    await rides.doc(ids[4]).update({ status: 'accepted', steps: { done: 1 } }); // 출발 시각보다 먼저 누른 것은 잘못 누른 것이다
     await call(adminMembers, 'POST', { action: 'remove', id: boss.id });
     expect(names('partner_dispatches').sort()).toEqual([ids[0], ids[4], theirs].sort());
     const over = Date.parse(`${FORM().date}T00:00:00+09:00`) + DAY; // 그 운행 날이 끝나는 때
@@ -239,23 +235,62 @@ describe('초대가 끝나면', () => {
     await sweep(over + 60_000); expect(names('partner_dispatches').sort()).toEqual([ids[4], theirs].sort()); // 13시 운행은 열두 시간 동안 하는 중으로 본다
     await sweep(over + 61 * 60_000); expect(names('partner_dispatches')).toEqual([theirs]); // 볼 사장님이 없는 기록은 7일이나 30일을 두지 않는다
   });
+
+  it('볼 사장님이 없는 운행은 기사님이 끝났다고 누르고 한 시간 뒤에 지운다. 초대가 끝나기 전에 눌렀어도 같다', async () => {
+    const boss = await invite('나사장', '가짜관광'); await agree(boss);
+    const driver = { name: '이가짜', phone: '010-0000-1111' };
+    const { id: now, text } = (await send(boss, driver, { time: '09:00' })).json.data;
+    const [before, late] = [(await send(boss, driver, { time: '10:00' })).json.data.id, (await send(boss, driver, { time: '11:00' })).json.data.id];
+    const ask = (action: string, nowMs: number, more: any = {}) => handlePartnerOffer({ db: world.db, action, token: text.split('#t=')[1], device: 'd'.repeat(43), nowMs, ...more });
+    expect((await ask('accept', Date.now(), { phone: driver.phone, seen: (await ask('view', Date.now())).result.seen })).result.state).toBe('accepted');
+    const rides = world.db.collection('partner_dispatches');
+    const at = (time: string) => Date.parse(`${FORM().date}T${time}:00+09:00`);
+    for (const id of [before, late]) await rides.doc(id).update({ status: 'accepted' });
+    await rides.doc(before).update({ steps: { done: at('10:30') } });
+    await rides.doc(late).update({ steps: { done: at('12:30') } });
+    await removeMember(world.db, boss.id, { nowMs: at('13:00') });
+    expect(names('partner_dispatches').sort()).toEqual([now, late].sort()); // 한 시간이 이미 지난 것은 바로 지운다
+    const sweep = (nowMs: number) => sweepPartnerDispatches({ db: world.db, tell: async () => {}, nowMs });
+    await sweep(at('13:29')); expect(names('partner_dispatches')).toHaveLength(2);
+    await sweep(at('13:31')); expect(names('partner_dispatches')).toEqual([now]);
+    expect((await ask('step', at('14:00'), { step: 'done' })).changed).toBe('done');
+    await sweep(at('14:59')); expect((await ask('guest', at('14:59'))).result.details.dropoff).toBe('가짜호텔 정문'); // 잘못 눌렀어도 한 시간은 주소를 본다
+    await sweep(at('15:01')); expect(names('partner_dispatches')).toEqual([]);
+  });
 });
 
 describe('배차 알림 끄기와 로그아웃', () => {
-  it('배차 화면에서만 켠 폰은 주소를 지우고, 운영자 알림도 받는 폰은 배차만 끈다. 남의 폰은 건드리지 않는다', async () => {
-    const kim = await invite('김가짜'); await agree(kim);
-    await phone(kim.uid, 'only', { dispatchOnly: true }); await phone(kim.uid, 'owner', { dispatchToo: true }); await phone('uid-남', 'x', { dispatchOnly: true });
-    await call(home, 'POST', { action: 'quiet', phone: 'owner' });
-    await call(home, 'POST', { action: 'leave', phone: 'only' });
-    for (const other of ['없는폰', '../uid-남_x', undefined]) expect((await call(home, 'POST', { action: 'leave', phone: other })).status).toBe(200);
-    expect(names('push_subscriptions')).toEqual([`${kim.uid}_owner`, 'uid-남_x']);
-    expect(world.db.docs.get(`push_subscriptions/${kim.uid}_owner`).data).toMatchObject({ endpoint: 'https://push.example/owner', dispatchToo: false });
+  it('그 폰의 주소만 지운다. 다른 폰, 다른 분의 폰, 사이트의 다른 알림은 그대로다', async () => {
+    const [kim, lee] = [await invite('김가짜'), await invite('이가짜')];
+    await agree(lee); const other = await turnOn(lee, 'lee');
+    await agree(kim); const [one, two, three] = [await turnOn(kim, '1'), await turnOn(kim, '2'), await turnOn(kim, '3')];
+    await turnOn(kim, '3'); await sites(kim.uid, one); // 다시 켜도 한 번만 적는다
+    expect((await call(home, 'GET')).json.data.phones).toEqual([three, two, one]);
+    await call(home, 'POST', { action: 'quiet', phone: one });
+    await call(home, 'POST', { action: 'leave', phone: two });
+    for (const no of [other, '', undefined]) expect((await call(home, 'POST', { action: 'quiet', phone: no })).status).toBe(200);
+    expect(saved(kim.id).phones.map((phone: any) => phone.id)).toEqual([three]);
+    expect(saved(lee.id).phones).toHaveLength(1);
+    expect(names('push_subscriptions')).toEqual([`${kim.uid}_${one}`]);
   });
 
-  it('배차 알림은 배차 화면에서 켠 폰에만 보내 달라고 한다', async () => {
-    const kim = await invite('김가짜'); await agree(kim); await call(home, 'GET');
-    await call(home, 'POST', { action: 'test' });
-    expect(world.push.mock.calls[0][3]).toEqual({ dispatch: true });
+  it('구글과 애플이 전하는 주소만 적고, 동의한 분만 켤 수 있다', async () => {
+    const kim = await invite('김가짜'); as(kim);
+    expect((await call(home, 'POST', { action: 'alerts', phone: PUSH('a') })).json.code).toBe('CONSENT');
+    await agree(kim);
+    for (const endpoint of ['http://fcm.googleapis.com/a', 'https://fcm.googleapis.com:8443/a', 'https://evilgoogleapis.com/a', 'https://fcm.googleapis.com.evil.example/a', 'https://updates.push.services.mozilla.com/a', 'https://127.0.0.1/a', '', undefined]) {
+      expect((await call(home, 'POST', { action: 'alerts', phone: { ...PUSH('a'), endpoint } })).json.code).toBe('PUSH_NOT_SUPPORTED');
+    }
+    for (const keys of [undefined, {}, { p256dh: 'p'.repeat(20) }, { p256dh: 1, auth: 2 }]) expect((await call(home, 'POST', { action: 'alerts', phone: { ...PUSH('a'), keys } })).status).toBe(400);
+    expect((await call(home, 'POST', { action: 'alerts', phone: { ...PUSH('a'), endpoint: 'https://web.push.apple.com/a' } })).status).toBe(200);
+  });
+
+  it('배차 알림은 이 초대에서 켠 폰에만 보내고, 더는 없는 주소는 지운다', async () => {
+    const kim = await invite('김가짜'); await agree(kim); const old = await turnOn(kim, 'old'); const now = await turnOn(kim, 'now');
+    world.push = vi.fn(async () => ({ sent: 1, gone: [old] }));
+    expect((await call(home, 'POST', { action: 'test' })).json.data).toEqual({ sent: 1 });
+    expect(world.push.mock.calls[0][0].map((phone: any) => phone.id)).toEqual([now, old]);
+    expect(saved(kim.id).phones.map((phone: any) => phone.id)).toEqual([now]);
   });
 });
 
@@ -277,15 +312,17 @@ describe('1년 동안 들어오지 않은 초대', () => {
     expect(await sweepMembers({ db: world.db, nowMs: start + 465 * DAY + 11 * MIN })).toEqual({ deleted: 1 });
   });
 
-  it('카카오톡 링크를 고른 분도 고른 때와 다시 들어온 때부터 1년이다', async () => {
+  it('카카오톡 링크를 고른 분은 고른 때부터 1년이다. 그 뒤의 방문은 본인인지 모르니 세지 않고, 본인이 다시 고르면 그때부터 센다', async () => {
     const lee = await invite('이가짜');
     const auth = { ok: true, email: lee.email, uid: lee.uid, googleId: lee.googleId, emailVerified: true };
     const start = Date.now();
+    expect(await declineMember(world.db, { id: lee.id, auth, code: lee.code, nowMs: start })).toBe('');
+    await memberOfLogin(world.db, { ...auth, uid: 'uid-남', googleId: 'google-남' }, start + 300 * DAY);
+    await memberOfLogin(world.db, auth, start + 300 * DAY);
+    expect(saved(lee.id).endsAtMs).toBeLessThan(start + 366 * DAY);
     expect(await declineMember(world.db, { id: lee.id, auth, code: lee.code, nowMs: start + 360 * DAY })).toBe('');
-    expect(await sweepMembers({ db: world.db, nowMs: start + 400 * DAY })).toEqual({ deleted: 0 });
-    await memberOfLogin(world.db, auth, start + 700 * DAY);
-    expect(await sweepMembers({ db: world.db, nowMs: start + 1064 * DAY })).toEqual({ deleted: 0 });
-    expect(await sweepMembers({ db: world.db, nowMs: start + 1066 * DAY })).toEqual({ deleted: 1 });
+    expect(await sweepMembers({ db: world.db, nowMs: start + 724 * DAY })).toEqual({ deleted: 0 });
+    expect(await sweepMembers({ db: world.db, nowMs: start + 726 * DAY })).toEqual({ deleted: 1 });
   });
 });
 
