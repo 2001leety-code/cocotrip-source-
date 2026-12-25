@@ -26,7 +26,7 @@
  */
 
 import { isPreviewSuppressed, operatorSuppressedReceipt } from './preview-notification-policy.js';
-import { deliverOperatorAlert } from './notify.js';
+import { deliverOperatorAlert, TELEGRAM_TIMEOUT_MS } from './notify.js';
 import { ownerAlertKindForCategory, withOwnerAlert } from './owner-alerts.js';
 
 const TELEGRAM_API = 'https://api.telegram.org';
@@ -99,6 +99,7 @@ async function postTelegram(category, text, options) {
         disable_web_page_preview: true,
         ...(options.replyMarkup ? { reply_markup: options.replyMarkup } : {}),
       }),
+      signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
     });
     const data = await res.json();
     if (!data.ok) {

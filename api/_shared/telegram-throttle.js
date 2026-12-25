@@ -209,7 +209,7 @@ async function sendThrottled({
 
   const finalMsg =
     result.prevAccumulated > 0
-      ? `${message}\n\n<i>(직전 5분 누적: ${result.prevAccumulated}건 — dedup key: <code>${escapeHtml(key)}</code>)</i>`
+      ? `${message}\n\n<i>(직전 5분 누적: ${result.prevAccumulated}건 — 우리용: <code>${escapeHtml(key)}</code>)</i>`
       : message;
   const r = await notify(channel, finalMsg, { ownerAlert: null });
   return { ok: !!r.ok, alerted: true, throttled: false, totalCount: 1 };

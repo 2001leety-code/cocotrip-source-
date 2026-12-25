@@ -9,6 +9,7 @@ import { isNotificationSuppressed } from './preview-notification-policy.js';
 import { triggerAiPlanner } from './ai-planner-trigger.js';
 import { internalApiBase } from './internal-base-url.js';
 import { throttledTelegramAlert } from './telegram-throttle.js';
+import { paymentAlertText } from './payment-alert-text.js';
 
 const CLOSED_QUEUE_STATES = ['done', 'manual-intervention', 'permanent-failure'];
 // REFUND_PENDING (terminal-before-refund) is stopped too: never reconfirmed, never dispatched.
@@ -88,7 +89,7 @@ async function sendCustomerConfirmEmail(pendingRef, pending, bookingRef) {
   } catch (error) {
     // The atomic confirmation already recorded UNKNOWN; neither send nor its receipt is replayed.
     console.error('[booking-confirm] confirmation email outcome unknown:', error.message);
-    await notify('booking', `⚠️ <b>결제 확정 안내메일 결과 미상</b>\n예약: <code>${bookingRef}</code>\n→ 자동 재발송하지 않습니다. 실제 수신 여부를 확인한 뒤 수동 처리하세요.`,
+    await notify('booking', paymentAlertText('receiptMailUnknown', { ref: bookingRef, trip: pending, tech: [error.code || 'SEND_RESULT_UNKNOWN'] }),
       { ownerAlert: 'payment_issue' }).catch(() => {});
   }
 }
@@ -108,12 +109,7 @@ async function dispatchIntent({ db, pendingRef, queueRef, bookingId, bookingRef,
       key: 'booking-confirm-downstream-throw',
       channel: 'admin',
       severity: 'critical',
-      message: [
-        `🚨 <b>booking-confirm downstream 효과 함수 throw</b>`, ``,
-        `<b>예약번호:</b> <code>${bookingRef || '-'}</code>`, `<b>BookingId:</b> <code>${bookingId || '-'}</code>`,
-        `<b>에러:</b> ${(error.message || 'unknown').replace(/[<>&]/g, '_').slice(0, 250)}`, ``,
-        `→ user 결제 완료. 재시도 큐(pending)에 남김 — 크론 재시도 실패 시 수동 처리.`,
-      ].join('\n'),
+      message: paymentAlertText('afterPaymentFailed', { ref: bookingRef || bookingId, trip: payload, tech: ['booking-confirm', bookingId, (error.message || 'unknown').slice(0, 250)] }),
       context: { bookingRef, bookingId },
     }).catch(() => {});
   }
@@ -136,12 +132,7 @@ async function dispatchIntent({ db, pendingRef, queueRef, bookingId, bookingRef,
       key: 'booking-confirm-dispatch-unknown',
       channel: 'admin',
       severity: 'critical',
-      message: [
-        `🚨 <b>booking-confirm 후속 처리 결과 미상 — 수동 개입</b>`, ``,
-        `<b>예약번호:</b> <code>${bookingRef || '-'}</code>`, `<b>BookingId:</b> <code>${bookingId || '-'}</code>`,
-        `<b>사유:</b> ${String(failureReason || '').replace(/[<>&]/g, '_').slice(0, 250)}`, ``,
-        `→ 큐 상태 manual-intervention. 크론이 자동 재시도하지 않음 — AI ops 센터에서 확인.`,
-      ].join('\n'),
+      message: paymentAlertText('afterPaymentUnknown', { ref: bookingRef || bookingId, trip: payload, tech: ['booking-confirm', bookingId, 'manual-intervention', String(failureReason || '').slice(0, 250)] }),
       context: { bookingRef, bookingId },
     }).catch(() => {});
   }
@@ -261,12 +252,7 @@ export async function confirmBookingAsPaid({ db, bookingRef, paypalTransactionId
       key: 'ai-planner-itinerary-missing',
       channel: 'booking',
       severity: 'critical',
-      message: [
-        `🚨 <b>AI Planner 결제 완료, itineraryData 누락 — 수동 개입</b>`, ``,
-        `<b>예약번호:</b> <code>${bookingRef}</code>`, `<b>이메일:</b> ${pending.customerEmail || '(none)'}`,
-        `<b>productType:</b> ${pending.productType}`, ``,
-        `→ user 가 결제했지만 wizard input 없음 → AI 플랜 생성 불가`, `→ user 에게 wizard 재진입 안내 + 수동 환불 검토`,
-      ].join('\n'),
+      message: paymentAlertText('planNoInput', { ref: bookingRef, trip: pending, facts: [['손님 메일', pending.customerEmail]], tech: ['ITINERARY_DATA_MISSING', pending.productType] }),
       context: { bookingRef, customerEmail: pending.customerEmail, productType: pending.productType },
     }).catch(() => {});
   }

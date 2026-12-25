@@ -24,8 +24,11 @@
 | 2 | 아침 요약 한 통 | 오늘 출발 · 어제 숫자 · 챙길 일 건수(아래 to-do) · 승인 대기 · SNS 초안 건수 | 매일 KST 08:30 | `☀️ 코코트립 아침 요약` |
 | 3 | 환불 처리 | `cancelBooking.js` 환불 처리 직후 | 즉시 | `[운영자 알림 · 환불]` |
 | 4 | 쿠폰 race 경고 | `capturePaypalOrder.js` 가 couponWarning 마킹 직후 | 즉시 | `[운영자 알림 · 쿠폰 경고]` |
+| 5 | 뜻밖의 결제·환불 오류 (2026-12-25) | 결제 만들기·받기(단건, 장바구니)와 `cancelBooking.js` 의 예상 못 한 오류 — `_shared/payment-error-alert.js` 가 Sentry 와 함께 보낸다 | 즉시 (같은 주문은 5분에 1번, 청구 전 오류는 처리기마다 5분에 1번) | `🚨 결제를 받다가 오류가 났어요` 등 |
+| 6 | 결제·환불 급한 알림 | 결제 결과를 모름, 예약 저장 실패, 금액 다름, 환불 실패, 확인 메일 결과 모름 등 | 즉시 | 무슨 일인지 한 문장 (`_shared/payment-alert-text.js`) |
 
 2026-12-22: 모닝 리포트(07:00)·콘텐츠 초안(08:00)·일일 to-do(10:00)를 따로 보내지 않고 2번 한 통에 모았다.
+응답 뒤에 끊기지 않게: `notify`·`notifyOperator`·`throttledTelegramAlert` 로 보내는 알림은 `_shared/owner-alerts.js` 의 `withOwnerAlert()` 에서 Vercel `waitUntil` 에 맡긴다(`_telegram.js`·`telegram-bot.js`·`inquiry-submit.js` 는 텔레그램을 직접 부르므로 아니다). 결제·환불 응답 바로 앞에서는 `settleAlert()` 로 감싼다(맡겼으면 안 기다리고, 못 맡기면 3초까지).
 건별 목록과 초안 글 전체는 `/admin/decisions` 에서 본다. **예약·결제·취소/환불·오류·손님 문의 즉시 알림은 이 요약으로 옮기지 않는다**
 (`tests/unit/telegram-one-morning-digest.test.ts` 가 잠근다).
 
@@ -38,9 +41,22 @@
 | c) 미응답 plan 신고 24h+ | plan_complaints.status='open', createdAt 24h 경과 | Firestore plan_complaints 검토 |
 | d) 가입 쿠폰 0건 회원 | users.createdAt 1h~7d, onboardingCouponsIssued≠true, coupons subcoll 0건 | `/admin/claims` 또는 admin-coupon-fix endpoint 호출 |
 | e) booking-processor 처리 누락 24h+ | bookings.status=CONFIRMED, createdAt 24h+, bookingRef 비어있음 | `/api/admin-replay-booking-notifications` 재실행 |
-| f) 환불 요청 미처리 24h+ | bookings.refundRequestedAt 존재, refundedAt 없음 | /admin/refunds 또는 cancelBooking 수동 실행 |
+| f) 환불 요청 미처리 24h+ | bookings.refundRequestedAt 존재, refundedAt 없음 | `/admin/all-bookings`(모든 예약)에서 취소·환불 |
 
 0건인 항목은 요약에 쓰지 않는다. 조회에 실패한 항목은 "못 불러온 것" 줄에 이름이 남는다.
+
+## 결제·환불 급한 알림 글 (2026-12-25)
+
+글은 모두 `api/_shared/payment-alert-text.js` 한 곳에 있다. 부르는 곳은 이름과 값만 넘긴다: `paymentAlertText('refundUnknown', { ref, trip, facts, tech })`.
+
+1. 첫 줄 = 무슨 일인지 한 문장
+2. 예약번호·상품·날짜·금액 (아는 것만)
+3. 손님 결제(환불) · 손님 화면 — 코드가 아는 것만, 모르면 "아직 몰라요"
+4. 지금 하실 일 한두 가지. "하실 일 없어요" 는 코드가 끝난 것을 확인한 알림만
+5. 맨 끝 "우리용" 줄 = 오류 코드·결제 번호
+
+새 알림을 넣을 때: 운영자가 읽는 줄에 영어·코드 이름을 쓰지 않는다(PayPal·AI 만 예외), 손님 정보나 변수를 글에 넣지 않는다, 관리자 화면은 `ADMIN_SCREENS` 의 진짜 화면만 적는다.
+이 글 줄은 디스코드 사본에도 그대로 나간다. `tests/unit/payment-alert-text-20261225.test.ts` 가 이 약속을 모두 본다.
 
 ## Vercel cron 스케줄
 
@@ -115,12 +131,19 @@ curl -H "Authorization: Bearer $CRON_SECRET" \
 1. `notifyOperator()` 자체가 `console.error` 로 실패 로깅
 2. 호출자가 `.catch()` 로 추가 로깅
 3. 함수 결과는 `{ ok, category, error? }` 객체 반환 (호출자가 추적 가능)
+4. 응답 뒤에도 끝까지 보내기: `_shared/after-response.js`. Vercel 요청 정보를 못 찾으면 실행 기록에 `[after-response] no Vercel request context` 가 한 번 남는다. 이 줄이 보이면 `waitUntil` 이 안 붙은 것이니 먼저 고친다
 
 throw 발생시키지 않음 — booking-processor 같은 핵심 흐름이 알림 실패로 중단되면 안 됨.
+
+## 결제·환불 알림 글의 알려진 한계 (2026-12-25)
+
+- 장바구니에서 여러 건이 멈추면 금액은 멈춘 예약을 모두 더한 값이다. 그 가운데 이미 환불한 것이 있을 수 있으니 PayPal 거래 내역을 먼저 본다.
+- 할인 코드가 다 쓰여 환불해야 하는 주문을 손님이 나중에 다시 확인하면, 두 번째 알림은 "할인 코드 횟수를 맞추지 못했다"로 올 수 있다. 앞 알림(환불)이 맞다.
+- 뜻밖의 오류 알림에는 상품·날짜·금액이 들어간다(운영자가 어느 예약인지 알 수 있게). Sentry 에는 안 보낸다.
 
 ## 추후 작업 후보 (PR-G 범위 외)
 
 - [ ] InquiryForm 환불 키워드 자동 분류 → 즉시 운영자 알림
-- [ ] 알림 메시지에 inline keyboard 추가 (`/admin/refunds/<id>` 직접 링크 또는 1-click 환불 버튼)
+- [ ] 알림 메시지에 inline keyboard 추가 (예약 화면 직접 링크 등)
 - [ ] `refunds` 별도 컬렉션 도입 시 fetchUnprocessedRefunds 활성화
 - [ ] manual-payment-request 의 환불 요청 케이스 모니터링

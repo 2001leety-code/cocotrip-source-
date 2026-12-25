@@ -46,6 +46,7 @@ import { buildEstimateConsentRecord } from './_shared/estimate-consent.js';
 // 🔴 2026-07-18 차터 옵션 미청구 fix: 옵션(면허가이드 30만 등)·야간할증이 표시 총액에만 있고
 //   청구에서 통째로 빠지던 돈버그. 프론트 미러 = src/lib/charterExtras.ts (P311).
 import { isCharterExtrasProduct, charterExtrasKrw, charterGuideDays, sanitizeCharterOptions, deriveNightFromPickup, isBasePriceVehicle } from './_shared/charter-extras.js';
+import { alertPaymentError } from './_shared/payment-error-alert.js';
 import { findUnfinishedCheckout, findPaidSameProduct, newCheckoutCapability, checkoutCookie, verifyBearerMember } from './_shared/payment-fulfillment-recovery.js';
 
 export const maxDuration = 30;
@@ -61,6 +62,11 @@ const CORS = {
   'Access-Control-Allow-Headers': 'Content-Type',
 };
 const JSON_CORS = { ...CORS, 'Content-Type': 'application/json' };
+
+/** 주문을 만들다 난 뜻밖의 오류 → 운영자. 아직 청구 전이라 처리기마다 5분에 한 번으로 묶는다. */
+const reportError = (err) => alertPaymentError(err, {
+  source: 'createPaypalOrder', alert: 'errorOpenPayment', beforeMoney: true,
+});
 
 // ── pricing_spec.json 로드 (module-level, cold-start 1회) ──
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -248,6 +254,7 @@ export default async function handler(req, res) {
       }
     } catch (recoveryErr) {
       console.error('[createPaypalOrder] unfinished-checkout check failed → order creation blocked (fail-closed):', recoveryErr.message);
+      await reportError(recoveryErr);
       res.writeHead(503, JSON_CORS);
       return res.end(JSON.stringify(_err(offSale || 'Could not verify earlier payments right now — please retry', 'RECOVERY_CHECK_UNAVAILABLE')));
     }
@@ -302,6 +309,7 @@ export default async function handler(req, res) {
       }
     } catch (paidErr) {
       console.error('[createPaypalOrder] paid-same check failed → order creation blocked (fail-closed):', paidErr.message);
+      await reportError(paidErr);
       res.writeHead(503, JSON_CORS);
       return res.end(JSON.stringify(_err('Could not verify earlier payments right now — please retry', 'RECOVERY_CHECK_UNAVAILABLE')));
     }
@@ -490,6 +498,7 @@ export default async function handler(req, res) {
     if (tourSlotId && tourId && bookingDate && Number.isFinite(slotCapacity) && slotCapacity > 0) {
       const slotPricingDb = initAdminDb('createPaypalOrder-slot-pricing');
       if (!slotPricingDb) {
+        await reportError(new Error('Firestore unavailable'));
         res.writeHead(503, JSON_CORS);
         return res.end(JSON.stringify(_err('선택하신 시간대를 확인할 수 없습니다. 잠시 후 다시 시도해주세요.', 'SLOT_VERIFY_UNAVAILABLE')));
       }
@@ -497,6 +506,7 @@ export default async function handler(req, res) {
         verifiedSlotPricing = await fetchServerSlotCapacity({ adminDb: slotPricingDb, tourId, slotId: tourSlotId });
       } catch (verifyErr) {
         console.warn('[createPaypalOrder] slot price verification failed:', verifyErr.message);
+        await reportError(verifyErr);
         res.writeHead(503, JSON_CORS);
         return res.end(JSON.stringify(_err('선택하신 시간대를 확인할 수 없습니다. 잠시 후 다시 시도해주세요.', 'SLOT_VERIFY_UNAVAILABLE')));
       }
@@ -633,6 +643,7 @@ export default async function handler(req, res) {
     if (verifiedSlotPricing && tourSlotId && tourId && bookingDate && Number.isFinite(slotCapacity) && slotCapacity > 0) {
       const adminDb = initAdminDb('createPaypalOrder');
       if (!adminDb) {
+        await reportError(new Error('Firestore unavailable'));
         res.writeHead(503, JSON_CORS);
         return res.end(JSON.stringify(_err('선택하신 시간대를 확인할 수 없습니다. 잠시 후 다시 시도해주세요.', 'SLOT_VERIFY_UNAVAILABLE')));
       } else {
@@ -662,6 +673,7 @@ export default async function handler(req, res) {
                        : code === 'DATE_UNAVAILABLE' ? 410
                        : 400;
           console.warn('[createPaypalOrder] slot lock rejected:', code, slotErr.message);
+          if (!/^(SLOT_(?!LOCK_FAILED)|DATE_)/.test(code)) await reportError(slotErr); // 우리 거절 코드가 아니면 뜻밖의 오류
           res.writeHead(status, JSON_CORS);
           return res.end(JSON.stringify(_err(slotErr.message, code)));
         }
@@ -789,6 +801,7 @@ export default async function handler(req, res) {
       });
     } catch (_snapErr) {
       console.error('[createPaypalOrder] order snapshot write failed → 주문 반환 차단(fail-closed):', _snapErr.message);
+      await reportError(_snapErr);
       res.writeHead(500, JSON_CORS);
       return res.end(JSON.stringify(_err('Order setup failed — please retry', 'SNAPSHOT_FAILED')));
     }
@@ -797,6 +810,7 @@ export default async function handler(req, res) {
     res.end(JSON.stringify(_ok({ orderID: order.id, usdAmount, krwAmount, currentRate: Math.round(usdToKrw), displayKRW: krwAmount.toLocaleString('ko-KR') + '원', displayUSD: '$' + usdAmount + ' USD' })));
   } catch (err) {
     console.error('[createPaypalOrder] Error:', err);
+    await reportError(err);
     if (err.code === 'PREPAY_CHECK_UNAVAILABLE') {
       res.writeHead(503, JSON_CORS);
       return res.end(JSON.stringify(_err(err.message, err.code)));

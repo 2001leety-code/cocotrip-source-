@@ -21,7 +21,7 @@ import { gunzipSync } from 'node:zlib';
 const ROOT = process.cwd();
 const SDK = path.join(ROOT, 'api/_shared/sentry-sdk.js');
 const SCRIPT = path.join(ROOT, 'scripts/bundle-sentry-for-vercel.mjs');
-const NAMES = ['captureException', 'httpIntegration', 'init', 'requestDataIntegration', 'withScope'];
+const NAMES = ['captureException', 'flush', 'httpIntegration', 'init', 'requestDataIntegration', 'withScope'];
 const dirs: string[] = [];
 afterAll(() => { for (const dir of dirs) rmSync(dir, { recursive: true, force: true }); });
 
@@ -59,6 +59,7 @@ async function isolatedPackage(packages: string[]) {
   dirs.push(root);
   mkdirSync(path.join(root, 'api/_shared'), { recursive: true });
   copyFileSync(path.join(ROOT, 'api/_shared/sentry.js'), path.join(root, 'api/_shared/sentry.js'));
+  copyFileSync(path.join(ROOT, 'api/_shared/after-response.js'), path.join(root, 'api/_shared/after-response.js'));
   copyFileSync(bundled, path.join(root, 'api/_shared/sentry-sdk.js'));
   writeFileSync(path.join(root, 'package.json'), '{"type":"module"}');
   copyPackages(packages, ROOT, root);

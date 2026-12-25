@@ -56,6 +56,7 @@ import {
 import { romanizeHangulMechanical } from '../_transit_localization.js';
 import { throttledTelegramAlert } from './telegram-throttle.js';
 import { escapeTelegram } from './escape.js';
+import { handToWaitUntil } from './after-response.js';
 
 const GEMINI_VERSION = 'gemini-2.5-flash';
 
@@ -445,29 +446,6 @@ export function romanizeHangul(text) {
     .replace(/\s+/g, ' ')
     .trim();
   return out || '-';
-}
-
-/**
- * 응답 뒤에 마칠 일을 Vercel 에 맡긴다 — 요청 문맥의 waitUntil(@vercel/functions 의 waitUntil 과 같은 길, 패키지는 안 들임:
- * vercel/vercel packages/functions/src/get-context.ts · wait-until.ts). 맡겼으면 true.
- * 문맥이 없거나(시험·로컬) 읽다가 던지면 false — 부르는 쪽이 기다릴지 정한다. Vercel 인데 문맥이 없으면 인스턴스당 경고 1번
- * (문맥 읽기가 틀렸다는 것이 로그에 보이게). 맡긴 일은 함수 한도(maxDuration)를 넘으면 취소된다.
- */
-let warnedNoRequestContext = false;
-function handToWaitUntil(promise) {
-  try {
-    const store = globalThis[Symbol.for('@vercel/request-context')];
-    const ctx = store && typeof store.get === 'function' ? store.get() : null;
-    if (ctx && typeof ctx.waitUntil === 'function') {
-      ctx.waitUntil(promise);
-      return true;
-    }
-  } catch { /* 문맥 없음으로 본다 */ }
-  if (process.env.VERCEL && !warnedNoRequestContext) {
-    warnedNoRequestContext = true;
-    console.warn('[translator] no Vercel request context — after-response work (operator alert) is not handed to waitUntil');
-  }
-  return false;
 }
 
 /**
