@@ -231,8 +231,8 @@ export function classifyCaptureResponse(json: Record<string, unknown> | null, or
   if (json.code === 'PROMO_LIMIT_EXCEEDED' && json.ok === false && json.finalized === true && json.closed === true && json.orderID === orderID) {
     return { kind: 'refunded', message: typeof json.error === 'string' ? json.error : 'This order is closed.', refundID: '' };
   }
-  // 2026-12-25: this order was paid and is over (refunded, or its booking was cancelled). Never "not charged": the guest must know the
-  //   first payment went out before paying again.
+  // 2026-12-25: this order is over (refunded, or its booking was cancelled). Only 'unpaid' (PayPal refused it) says that no money was
+  //   taken: otherwise the guest must ask about the first payment before paying again.
   if (json.code === 'ORDER_CLOSED' && json.ok === false && json.closed === true && json.orderID === orderID) {
     const closedAs = (['refunded', 'refunding', 'cancelled', 'unpaid'] as const).find((as) => as === json.closedAs) || 'closed';
     return { kind: 'refunded', message: typeof json.error === 'string' ? json.error : 'This order is closed.', refundID: '', closedAs };
@@ -331,13 +331,13 @@ export function foreignPointerStays(pointer: PaymentRecovery): boolean {
   return pointer.flow === 'cart' || !pointer.productType || isAiPlannerType(pointer.productType);
 }
 
-/** How a paid order ended. 'closed' = the asker is not known to be its payer, so no word about the refund. */
+/** How an order that had a booking ended. 'closed' = the asker is not known to be its payer, so no word about the refund. */
 export type ClosedAs = 'refunded' | 'refunding' | 'cancelled' | 'unpaid' | 'closed';
 const CLOSED_COPY: Record<string, Record<ClosedAs, string>> = {
-  ko: { refunded: '이 결제는 환불됐고 예약은 없습니다. 새로 예약하실 수 있습니다.', refunding: '이 예약은 취소됐고 환불을 진행하고 있습니다. 환불을 확인한 뒤에 다시 결제해 주세요.', cancelled: '이 예약은 취소됐습니다. 다시 결제하기 전에 결제하신 금액에 대해 문의해 주세요.', unpaid: '이 예약은 취소됐고 결제는 이루어지지 않았습니다. 새로 예약하실 수 있습니다.', closed: '이 주문은 끝났습니다. 확인 메일을 보시거나 문의해 주세요.' },
+  ko: { refunded: '이 결제는 환불됐고 예약은 없습니다. 새로 예약하실 수 있습니다.', refunding: '이 예약은 취소됐고 환불을 진행하고 있습니다. 환불을 확인한 뒤에 다시 결제해 주세요.', cancelled: '이 예약은 취소됐습니다. 다시 결제하기 전에 결제가 됐는지 저희에게 확인해 주세요.', unpaid: '이 예약은 취소됐고 결제는 이루어지지 않았습니다. 새로 예약하실 수 있습니다.', closed: '이 주문은 끝났습니다. 확인 메일을 보시거나 문의해 주세요.' },
   en: { refunded: 'This payment was refunded and there is no booking. You can make a new booking.', refunding: 'This booking was cancelled and the refund is being processed. Please check your refund before you pay again.', cancelled: 'This booking was cancelled. Please contact us about your payment before you pay again.', unpaid: 'This booking was cancelled and the payment was not completed. You can make a new booking.', closed: 'This order is closed. Please check your confirmation e-mail or contact us.' },
-  ja: { refunded: 'このお支払いは返金済みで、ご予約はありません。新しくご予約いただけます。', refunding: 'このご予約はキャンセルされ、返金手続き中です。返金をご確認のうえ、改めてお支払いください。', cancelled: 'このご予約はキャンセルされました。再度お支払いになる前に、お支払い済みの金額についてお問い合わせください。', unpaid: 'このご予約はキャンセルされ、お支払いは完了していません。新しくご予約いただけます。', closed: 'このご注文は終了しました。確認メールをご覧いただくか、お問い合わせください。' },
-  zh: { refunded: '这笔付款已退款，没有预订。您可以重新预订。', refunding: '此预订已取消，正在办理退款。请确认退款后再重新付款。', cancelled: '此预订已取消。再次付款前，请就已付款项联系我们。', unpaid: '此预订已取消，付款未完成。您可以重新预订。', closed: '此订单已结束。请查看确认邮件或联系我们。' },
+  ja: { refunded: 'このお支払いは返金済みで、ご予約はありません。新しくご予約いただけます。', refunding: 'このご予約はキャンセルされ、返金手続き中です。返金をご確認のうえ、改めてお支払いください。', cancelled: 'このご予約はキャンセルされました。再度お支払いになる前に、お支払いの状況についてお問い合わせください。', unpaid: 'このご予約はキャンセルされ、お支払いは完了していません。新しくご予約いただけます。', closed: 'このご注文は終了しました。確認メールをご覧いただくか、お問い合わせください。' },
+  zh: { refunded: '这笔付款已退款，没有预订。您可以重新预订。', refunding: '此预订已取消，正在办理退款。请确认退款后再重新付款。', cancelled: '此预订已取消。再次付款前，请先联系我们确认付款情况。', unpaid: '此预订已取消，付款未完成。您可以重新预订。', closed: '此订单已结束。请查看确认邮件或联系我们。' },
 };
 export function closedCopy(outcome: { message: string; closedAs?: ClosedAs }, language: string): string {
   return outcome.closedAs ? (CLOSED_COPY[language] || CLOSED_COPY.en)[outcome.closedAs] : outcome.message;

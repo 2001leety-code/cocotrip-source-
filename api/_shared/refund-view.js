@@ -39,8 +39,10 @@ export function refundWaiting(data) {
 
 /** 끝난 주문을 다시 물었을 때 쓴다. 'partly' = 덜 돌아간 채로 끝났다(더 올 돈이 없다) · '' = 그 밖. */
 export function refundStage(data) {
-  if (data.refundOpen === true || refundWaiting(data)) return '';
-  const backKRW = Number(data.refundedKRWTotal || data.refundedAmount || data.refundedKRW) || 0; // 달러 누계가 없는 환불은 원화로 본다(1%까지는 환율 차이)
-  const lessKRW = !(Number(data.refundedUSDTotal) > 0) && backKRW > 0 && backKRW < (Number(data.amountKRW) || 0) * 0.99;
+  if (data.refundOpen === true || refundWaiting(data) || ['REFUND_PENDING', 'REFUND_UNKNOWN'].includes(data.status)) return ''; // 아직 돌려주는 중
+  // 달러 누계가 없는 환불은 원화로 본다. 웹훅 누계만 환율 때문에 1%까지 모자랄 수 있고, 우리가 적은 원화는 그대로 견준다.
+  const backKRW = Number(data.refundedKRWTotal || data.refundedAmount || data.refundedKRW) || 0;
+  const wholeKRW = (Number(data.amountKRW) || 0) * (data.refundedKRWTotal ? 0.99 : 1);
+  const lessKRW = !(Number(data.refundedUSDTotal) > 0) && backKRW > 0 && backKRW < wholeKRW;
   return lessBack(data) || lessKRW || refundShown(data).partial ? 'partly' : '';
 }

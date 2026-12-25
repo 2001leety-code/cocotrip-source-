@@ -338,8 +338,10 @@ export function notTaken(capture) {
 /** PayPal said this order's payment was refused after all (it was under review when the booking was stored). */
 export const wasRefused = (lock) => ['DECLINED', 'FAILED'].includes((lock || {}).moneyMovedAs);
 
+/** A payment PayPal still holds for review (pending) is not "received": it may be refused later. */
 export function lockPaymentStatus(lock) {
-  return lock && !lock.moneyMovedAs && (lock.captureVerified || lock.status === 'captured') ? 'CAPTURED' : 'CAPTURE_UNKNOWN';
+  if (!lock || lock.moneyMovedAs || (lock.captureVerified || {}).pending) return 'CAPTURE_UNKNOWN';
+  return lock.captureVerified || lock.status === 'captured' ? 'CAPTURED' : 'CAPTURE_UNKNOWN';
 }
 
 /** True when this attempt still needs the customer to stay on the same order before paying anything else. */
@@ -706,25 +708,26 @@ export async function discardAttempt(attempt, reason = 'not_captured', { voidOrd
  */
 export async function resolveAbsentAttempt({ db, orderID, flow, environment, proven, lookupOrder, releaseCoupon = null, nowMs = Date.now() }) {
   const unknown = (reason) => ({ status: 202, body: pendingPaymentResponse({ orderID, flow, paymentStatus: 'CAPTURE_UNKNOWN' }), reason });
-  const received = (alert) => ({ status: 202, body: pendingPaymentResponse({ orderID, flow, paymentStatus: 'CAPTURED' }), alert });
+  const received = (alert, paymentStatus = 'CAPTURED') => ({ status: 202, body: pendingPaymentResponse({ orderID, flow, paymentStatus }), alert });
   if (!proven) return { status: 409, body: { ...notCapturedResponse({ orderID, flow, reason: 'no_attempt_record' }), evidence: 'no_attempt_record' } };
   let lookup;
   try { lookup = await lookupOrder(); } catch (error) { lookup = { state: 'unknown', reason: `lookup-${(error && error.code) || 'failed'}` }; }
   const ref = db.collection(USED_ORDERS_COLLECTION).doc(orderID);
   if (lookup.state === 'captured') {
+    const seen = ['COMPLETED', 'PARTIALLY_REFUNDED'].includes((captureNodes(lookup.capture)[0] || {}).status) ? 'CAPTURED' : 'CAPTURE_UNKNOWN'; // held or refused = not received
     // r20: another tab's capture may have created (and even finalized) the record during the read — answer from that
     //   record, no "record lost" alert. Only a record still absent is the critical case.
     let now;
     try { now = await ref.get(); } catch {
       // r21: the re-read failed — never a 500 with the Firestore text: payment received (do not pay again) + a conservative alert.
-      return received('reread-failed');
+      return received('reread-failed', seen);
     }
     const lock = now.exists ? now.data() || {} : null;
     if (lock && lock.finalized === true && lock.finalResponse && lock.finalResponse.body) {
       return { status: lock.finalResponse.status || 200, body: { ...lock.finalResponse.body, replayed: true } };
     }
     if (lock) return { status: 202, body: pendingPaymentResponse({ orderID, flow, paymentStatus: lockPaymentStatus(lock), inProgress: Number(lock.claimUntil) > nowMs }) };
-    return received('captured-without-attempt-record');
+    return received('captured-without-attempt-record', seen);
   }
   if (lookup.state !== 'approved' && lookup.state !== 'not_captured') return unknown(lookup.reason || 'lookup-unknown');
   let outcome;
@@ -847,8 +850,9 @@ async function stillPaid({ attempt, orderID, baseUrl, accessToken, bookingIDs = 
     if (bookings.every((booking) => isStoppedBookingStatus((booking || {}).status))) {
       // The booking is over. A payment that was under review may have been refused since: then the guest is not told that they paid.
       if (lock.captureVerified.pending) {
-        const { capture } = await fetchPaypalOrder({ baseUrl, accessToken, orderID });
-        if (capture) lock.moneyMovedAs = notTaken(capture); // closeOver stores it
+        const { capture, state, reason } = await fetchPaypalOrder({ baseUrl, accessToken, orderID });
+        if (!capture) return { state: 'unknown', reason: `paid-before-now-${reason || state}`, sent: true, source: 'get' }; // asked again later, never closed as paid
+        lock.moneyMovedAs = notTaken(capture); // closeOver stores it
       }
       return stored;
     }

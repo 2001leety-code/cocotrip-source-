@@ -37,7 +37,7 @@ const { reportHeldOrphans } = await import('../../api/_crons/processor-retry-swe
 const { acquireSlotLock, confirmSlotLock, releaseConfirmedSlot } = await import('../../api/_shared/slot-capacity.js') as any;
 vi.mock('@/lib/authFetch', () => ({ authFetch: vi.fn() })); // 화면 글만 본다 — Firebase 를 켜지 않는다
 const { recoveryHeadline } = await import('../../src/lib/paymentRecovery') as any;
-const { lockPaymentStatus, answerFromBooking, newCheckoutCapability, checkoutCookie, notePaidEvidence } = await import('../../api/_shared/payment-fulfillment-recovery.js') as any;
+const { lockPaymentStatus, closedAsOf, resolveAbsentAttempt, answerFromBooking, newCheckoutCapability, checkoutCookie, notePaidEvidence } = await import('../../api/_shared/payment-fulfillment-recovery.js') as any;
 const { settleWillFollow, isStuckPayment } = await import('../../api/_shared/payment-settle.js') as any;
 
 const ID = 'ORDER-SETTLE-1';
@@ -1163,6 +1163,37 @@ describe('기다리는 자리와 받기 (따로 한 검사에서 나온 것)', (
     expect(await answerFromBooking({ db: h.db, orderID: ID, flow: 'single', lock: get(LOCK) })).toMatchObject({ body: { closedAs: 'unpaid' } });
     // 끝난 주문이라 PayPal 을 다시 안 본 경우: 받았다고도 안 받았다고도 하지 않는다
     expect((await answerFromBooking({ db: h.db, orderID: ID, flow: 'single', lock: { ...get(LOCK), moneyMovedAs: null } })).body).toMatchObject({ closedAs: 'cancelled', paymentStatus: 'CAPTURE_UNKNOWN' });
+  });
+
+  it('심사 중인 결제는 "결제 받음"이라고 하지 않는다: 하던 중에 묻는 답, 예약이 멈춘 뒤 PayPal 을 못 본 답', async () => {
+    paypal.captureStatus = 'PENDING';
+    await pay({ dies: () => !!get(`bookings/${ID}`) });
+    expect((await pay({ body: { reconcile: true } })).body).toMatchObject({ paymentStatus: 'CAPTURE_UNKNOWN', finalized: false }); // 아직 앞 요청의 차례
+    h.db.__patch(`bookings/${ID}`, { status: 'CANCELED' });
+    paypal.captureStatus = 'DECLINED';
+    paypal.down = true;
+    at(5);
+    expect((await pay({ body: { reconcile: true } })).body).toMatchObject({ paymentStatus: 'CAPTURE_UNKNOWN', finalized: false }); // 못 봤으면 닫지 않는다
+    expect(get(LOCK)).toMatchObject({ settleOpen: true });
+    paypal.down = false;
+    at(10);
+    await pay({ body: { reconcile: true } });
+    expect(get(LOCK).finalResponse.body).toMatchObject({ closedAs: 'unpaid' });
+  });
+
+  it('주문 기록이 없는 결제: PayPal 에 돈이 들어온 것이 보일 때만 "결제 받음"이라고 한다', async () => {
+    for (const [status, said] of [['COMPLETED', 'CAPTURED'], ['PENDING', 'CAPTURE_UNKNOWN'], ['DECLINED', 'CAPTURE_UNKNOWN']]) {
+      const lookupOrder = async () => ({ state: 'captured', capture: { purchase_units: [{ payments: { captures: [{ status }] } }] } });
+      expect((await resolveAbsentAttempt({ db: h.db, orderID: 'ORDER-LOST-1', flow: 'single', environment: 'live', proven: true, lookupOrder })).body.paymentStatus).toBe(said);
+    }
+  });
+
+  it('원화만 적힌 일부 환불: 1%만 모자라도 끝났으면 더 올 것처럼 말하지 않고, 아직 돌려주는 중이면 끝났다고 하지 않는다', () => {
+    const lock = { captureVerified: { amountMinor: 7692, currency: 'USD' } };
+    const as = (booking: Record<string, unknown>) => closedAsOf({ amountKRW: 100000, ...booking }, lock);
+    expect(as({ status: 'CANCELED', refundedAmount: 99000, refundID: 'R1' })).toBe('cancelled');
+    expect(as({ status: 'CANCELED', refundedAmount: 100000, refundID: 'R1' })).toBe('refunding');
+    expect(as({ status: 'REFUND_PENDING', refundStatus: 'PENDING', refundedAmount: 40000, refundID: 'R1' })).toBe('refunding');
   });
 
   it('할인 한도 자동환불의 영수증을 받은 답은 다시 물어도 그대로다', async () => {
