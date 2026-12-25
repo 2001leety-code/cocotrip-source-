@@ -517,7 +517,18 @@ export default async function handler(req, res) {
     const stoppedLines = children.filter((child) => retryStatus[child.retryDocId] === 'stopped');
     if (stoppedLines.length > 0) {
       console.warn('[captureCartOrder] stopped child bookings not dispatched:', orderID, stoppedLines.map((c) => c.childOrderID));
-      await settleAlert(throttledTelegramAlert({ key: `cart-booking-stopped-at-release-${orderID}`, channel: 'admin', severity: 'high', message: paymentAlertText('paidOnStoppedBooking', { ref: orderID, trip: { ...snapshot, lines: stoppedLines.map((c) => snapshot.lines.find((l) => l.lineId === c.lineId)) }, tech: [captureID, 'BOOKING_STOPPED', stoppedLines.map((c) => c.lineId).join(', ')] }), context: { orderID } }));
+      // 멈춘 예약의 몫만 적는다 — 장바구니 전체 금액을 적으면 정상 예약까지 환불할 수 있다.
+      const sum = (pick) => stoppedLines.reduce((total, c) => total + (Number(pick(c)) || 0), 0);
+      await settleAlert(throttledTelegramAlert({
+        key: `cart-booking-stopped-at-release-${orderID}`, channel: 'admin', severity: 'high',
+        message: paymentAlertText(stoppedLines.length < children.length ? 'paidOnStoppedCartItem' : 'paidOnStoppedBooking', {
+          ref: orderID,
+          trip: { lines: stoppedLines.map((c) => ({ booking: { dateStart: c.bookingDoc.tourDate } })), amountUSD: sum((c) => c.bookingDoc.amountUSD), amountKRW: sum((c) => c.amountKRW) },
+          facts: [['장바구니', stoppedLines.length < children.length ? `${children.length}건 가운데 ${stoppedLines.length}건이 멈췄어요. 위 금액은 멈춘 것만이에요` : '']],
+          tech: ['BOOKING_STOPPED', stoppedLines.map((c) => c.lineId).join(', ')],
+        }),
+        context: { orderID },
+      }));
     }
     if (stoppedLines.length === children.length) {
       const stoppedBody = { ...pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: 'CAPTURED' }), bookingStatus: 'BOOKING_STOPPED', reviewReason: 'booking_stopped' };

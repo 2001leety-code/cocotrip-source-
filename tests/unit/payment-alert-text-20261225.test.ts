@@ -63,6 +63,23 @@ describe('급한 알림 한 통의 모양', () => {
   });
 });
 
+describe('헷갈리게 하지 않는다 (2026-12-25 Astra 5회차)', () => {
+  it('손님 메일이 들어가는 알림은 통째로 클로드에게 보내라고 하지 않는다', () => {
+    const source = walk('api').join('\n');
+    const withMail = [...source.matchAll(/paymentAlertText\('(\w+)'/g)].filter((m) => source.slice(m.index, m.index! + 400).split('\n      })')[0].split('}),')[0].includes('손님 메일')).map((m) => m[1]);
+    expect(withMail).toContain('bookingNotSaved');
+    for (const name of withMail) expect(plain(paymentAlertText(name, { ref: REF })), name).not.toMatch(/이 알림을.*클로드에게 보내/);
+  });
+
+  it('예약을 저장하기 전에 가는 알림은 확정됐다고 하지 않는다', () => {
+    expect(plain(paymentAlertText('paymentHeld', { ref: REF }))).not.toMatch(/예약은 확정됐어요|손님 화면: 예약이 확정됐다고/);
+  });
+
+  it('식당을 못 찾은 까닭을 모자란 것으로만 말하지 않는다', () => {
+    expect(plain(paymentAlertText('planNoFood', { ref: REF }))).toContain('식당 자료를 잠깐 못 읽은 걸 수 있어요');
+  });
+});
+
 describe('알림 글을 만들다가 결제를 막지 않는다', () => {
   it('값은 모두 escape 하고, 상품·날짜·금액 꼴이 아니면 빼고, 이상한 예약도 할 일은 알린다', () => {
     const text = paymentAlertText('refundUnknown', { ref: '<b>x', trip: { productType: '<i>', tourDate: '내일', amountUSD: 'abc' }, facts: [['환불할 금액', '<u>'], ['빈칸', '']], tech: ['<s>&'] });

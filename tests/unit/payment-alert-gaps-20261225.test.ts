@@ -147,12 +147,17 @@ describe('뜻밖의 결제 오류 알림', () => {
     expect(texts()[0]).toContain('OFFLINE-SINGLE-1');
     expect(texts()[0]).toContain('TypeError 14');
     expect(texts()[0]).not.toMatch(/guest@|1234/);
+    // 상품·날짜·금액은 텔레그램에만 적는다. Sentry 에는 안 간다.
+    await alertPaymentError(err, { source: 'createCartOrder', alert: 'errorWhileCharging', ref: 'OFFLINE-SINGLE-2', trip: { productType: 'charter_dmz', tourDate: '2099-12-31', amountUSD: '215.00', payerName: '홍길동', payerEmail: 'guest@example.invalid' } });
+    expect(texts()[1]).toContain('2099-12-31');
+    expect(texts()[1]).not.toMatch(/홍길동|guest@/);
+    expect(JSON.stringify(h.captureError.mock.calls[1])).not.toMatch(/2099-12-31|215|charter_dmz|홍길동/);
     await alertPaymentError(err, { source: 'capturePaypalOrder', alert: 'errorWhileCharging', ref: '../<script>' });
-    expect(texts()[1]).not.toMatch(/script/);
+    expect(texts()[2]).not.toMatch(/script/);
     // 이상한 번호는 처리기 하나로 묶인다 — 번호를 바꿔 가며 알림을 쏟아 내지 못한다.
     await alertPaymentError(err, { source: 'capturePaypalOrder', alert: 'errorWhileCharging', ref: 'a/b' });
     await alertPaymentError(err, { source: 'capturePaypalOrder', alert: 'errorWhileCharging', ref: '__aaaaaaaa__' });
-    expect(texts()).toHaveLength(2);
+    expect(texts()).toHaveLength(3);
   });
 
   it('원문이 여러 줄이거나, 이름·코드·cause 에 손님 정보가 들어 있어도 Sentry 와 텔레그램에 실리지 않는다', async () => {
@@ -318,6 +323,7 @@ describe('예약 취소·환불', () => {
     expect(state.status).toBe(502);
     expect(mem.rows.get(`bookings/${ID}`)!.status).toBe('CONFIRMED');
     expect(texts().filter((text: string) => text.includes('환불이 됐는지 아직 몰라요'))).toHaveLength(alerts as number);
+    expect(texts().join()).not.toContain('CAP-1'); // 이 알림에는 원래 PayPal 결제번호가 없었다
     // 다시 취소했는데 이번엔 시간 초과면 그 알림도 온다 — 앞의 알림에 묶이지 않는다.
     h.refund.mockResolvedValue({ ok: false, code: 'PAYPAL_REFUND_TIMEOUT', error: 'timed out', status: 502, outcomeUnknown: true });
     expect((await run(cancel, req)).status).toBe(202);

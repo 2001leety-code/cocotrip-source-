@@ -397,7 +397,7 @@ export default async function handler(req, res) {
           key: `refund-outcome-unknown-odd-${bookingID}`,
           channel: 'admin',
           severity: 'critical',
-          message: paymentAlertText('refundUnknownStillBooked', { ref: bookingID, trip: booking, facts: [['환불할 금액', `$${refundUSD} (${policy.refundPercent}%)`]], tech: [booking.captureID, refundResult.code] }),
+          message: paymentAlertText('refundUnknownStillBooked', { ref: bookingID, trip: booking, facts: [['환불할 금액', `$${refundUSD} (${policy.refundPercent}%)`]], tech: [refundResult.code] }),
           context: { bookingID, code: refundResult.code },
         }));
       }

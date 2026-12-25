@@ -44,6 +44,7 @@ const SEES_CANCELED = '취소됐다고 나와요';
 const SEES_TRY_AGAIN = '지금은 안 되니 다시 해 달라고 나와요';
 
 const TO_CLAUDE = '이 알림을 그대로 클로드에게 보내고 고쳐 달라고 해 주세요.';
+const TELL_CLAUDE_REF = '이 예약번호를 클로드에게 알려 주고 고쳐 달라고 해 주세요.'; // 손님 메일이 든 알림은 통째로 보내라고 하지 않는다
 const SEE_PAYPAL = 'PayPal 거래 내역에서 이 결제가 있는지 봐 주세요.';
 const SEE_PAYPAL_REFUND = 'PayPal 거래 내역에서 환불이 나갔는지 봐 주세요.';
 const SEE_BOOKING_LATER = `조금 뒤 관리자 ${BOOKINGS}에 이 예약이 있는지 봐 주세요. 있으면 하실 일 없어요.`;
@@ -72,8 +73,8 @@ const ALERTS = {
   paymentUnknownPaidAgain: { icon: '🕒', what: '결제가 됐는지 아직 몰라요. 손님은 같은 예약을 다른 주문으로 결제했어요', money: PAID_UNKNOWN, guest: SEES_CHECKING,
     note: '이 주문으로는 더 청구하지 않아요.',
     todo: ['PayPal 거래 내역에서 이 손님의 결제가 두 번 나갔는지 봐 주세요.', '두 번이면 하나를 환불해 주세요.'] },
-  paymentHeld: { icon: '🕒', what: 'PayPal이 이 결제를 아직 확인하고 있어요', money: paid('결제는 했지만 돈은 아직 우리에게 안 들어왔어요'), guest: SEES_CONFIRMED,
-    note: '예약은 확정됐어요.',
+  paymentHeld: { icon: '🕒', what: 'PayPal이 이 결제를 아직 확인하고 있어요', money: paid('결제는 했지만 돈은 아직 우리에게 안 들어왔어요'), guest: '예약이 저장되면 확정됐다고 나와요',
+    note: '예약은 그대로 진행해요. 저장이 안 되면 알림이 따로 와요.',
     todo: ['며칠 안에 PayPal 거래 내역에서 이 결제가 완료로 바뀌는지 봐 주세요.', '여행 날까지 안 바뀌면 PayPal에 물어봐 주세요.'] },
   paymentMismatch: { icon: '🚨', what: '결제 내용이 주문과 달라서 예약을 멈췄어요', money: PAID, guest: SEES_REVIEW,
     note: '예약 확정도 확인 메일도 하지 않았어요.',
@@ -86,11 +87,14 @@ const ALERTS = {
     todo: ['지금 PayPal 거래 내역에서 이 결제를 찾아 주세요.', '이 알림을 지우지 말고 클로드에게 보내 주세요.'] },
   bookingNotSaved: { icon: '🚨', what: '돈은 받았는데 예약이 저장되지 않았어요', money: PAID, guest: SEES_SAVING,
     note: '손님이 화면에서 같은 주문을 다시 확인하면 그때 저장돼요.',
-    todo: [SEE_BOOKING_LATER, `없으면 ${TO_CLAUDE}`] },
+    todo: [SEE_BOOKING_LATER, `없으면 ${TELL_CLAUDE_REF}`] },
   paidOnBlockedDay: { icon: '⚠️', what: '막아 둔 날에 결제된 예약이 들어왔어요', money: PAID, guest: SEES_CONFIRMED,
     todo: [`관리자 ${CALENDAR}에서 그날 갈 수 있는지 봐 주세요.`, `못 가면 손님께 알리고 ${BOOKINGS}에서 취소하고 환불해 주세요.`] },
   paidOnStoppedBooking: { icon: '⚠️', what: '취소됐거나 환불된 예약이라 확인 메일을 보내지 않았어요', money: PAID, guest: SEES_SAVING,
     todo: ['PayPal 거래 내역에서 이 돈이 환불됐는지 봐 주세요.', '환불이 안 됐으면 환불해 주세요.'] },
+  paidOnStoppedCartItem: { icon: '⚠️', what: '장바구니 예약 가운데 취소됐거나 환불된 것이 있어 그 확인 메일은 보내지 않았어요', money: PAID, guest: '장바구니 예약이 모두 확정됐다고 나와요',
+    note: '나머지 예약은 그대로 진행해요.',
+    todo: ['PayPal 거래 내역에서 멈춘 예약의 돈이 환불됐는지 봐 주세요.', '환불이 안 됐으면 멈춘 예약의 금액만 환불해 주세요.'] },
   // ── 쿠폰·할인 코드 ──
   couponNotHeld: { icon: '⚠️', what: '끊겼던 결제를 이어서 하는데 쿠폰을 잡지 못했어요', money: PAID_UNKNOWN, guest: UNKNOWN,
     note: '예약은 그대로 진행해요.',
@@ -232,7 +236,7 @@ const ALERTS = {
   afterPaymentPart: { icon: '⚠️', what: '예약은 됐는데 뒷일 몇 가지가 안 됐어요', money: PAID, guest: UNKNOWN,
     todo: [`관리자 ${RECOVERY}에서 이 예약에 "실패"가 있는지 봐 주세요.`, `있으면 다시 보내고, 그래도 안 되면 ${TO_CLAUDE}`] },
   amountUnreadable: { icon: '🚨', what: '예약 금액을 읽지 못해서 $0으로 적었어요', money: PAID, guest: '확인 메일과 바우처에 $0으로 나올 수 있어요',
-    todo: ['PayPal 거래 내역에서 진짜 금액을 봐 주세요.', '본 금액과 이 알림을 클로드에게 보내 고쳐 달라고 해 주세요.'] },
+    todo: ['PayPal 거래 내역에서 진짜 금액을 봐 주세요.', '본 금액과 이 예약번호를 클로드에게 알려 주고 고쳐 달라고 해 주세요.'] },
   guestMailFailed: { icon: '⚠️', what: '손님께 메일을 보내지 못했어요', money: null, guest: UNKNOWN,
     note: '저절로 다시 보내 봐요.', todo: ['지금은 기다려 주세요. 여러 번 해도 안 되면 알림이 한 번 더 와요.'] },
   guestMailFailedNoRetry: { icon: '⚠️', what: '손님께 메일을 보내지 못했어요', money: null, guest: UNKNOWN,
@@ -247,8 +251,9 @@ const ALERTS = {
     todo: ['이 알림을 클로드에게 보내 일정을 만들어 달라고 해 주세요.', '어려우면 환불해 주세요.'] },
   planNoInput: { icon: '🚨', what: 'AI 일정 값을 받았는데 여행 정보가 없어서 일정을 못 만들어요', money: PAID, guest: UNKNOWN,
     todo: ['손님께 여행 정보를 다시 적어 달라고 알려 주세요.', '어려우면 환불해 주세요.'] },
-  planNoFood: { icon: '🚨', what: 'AI 일정 값을 받았는데 음식 조건에 맞는 식당이 모자라 일정을 못 만들어요', money: PAID, guest: '맞는 식당을 찾지 못했으니 다시 결제하지 말고 문의해 달라고 나와요',
-    todo: ['이 알림을 클로드에게 보내 식당을 채워 달라고 해 주세요.', '어려우면 환불해 주세요.'] },
+  planNoFood: { icon: '🚨', what: 'AI 일정 값을 받았는데 음식 조건에 맞는 식당을 못 찾아 일정을 못 만들어요', money: PAID, guest: '맞는 식당을 찾지 못했으니 다시 결제하지 말고 문의해 달라고 나와요',
+    note: '식당이 모자라거나, 식당 자료를 잠깐 못 읽은 걸 수 있어요.',
+    todo: ['이 알림을 클로드에게 보내 어느 쪽인지 보고 고쳐 달라고 해 주세요.', '어려우면 환불해 주세요.'] },
   planStopped: { icon: '🚨', what: 'AI 일정 값을 받았는데 일정을 저장하다가 멈췄어요', money: PAID, guest: '확인 중이니 다시 결제하지 말라고 나와요',
     note: '손님이 다시 눌러도 만들어지지 않아요.',
     todo: ['이 알림을 클로드에게 보내 일정을 다시 만들게 풀어 달라고 해 주세요.', '어려우면 환불해 주세요.'] },
@@ -284,6 +289,9 @@ function tripLines(trip) {
   try { return readTrip(trip); } catch { return []; } // 예약 줄을 못 읽어도 할 일은 알린다
 }
 
+/** 상품 이름을 못 읽어도 날짜·금액은 적는다. */
+const productName = (type) => { try { return productDisplayLabel(type).slice(0, 60); } catch { return type.slice(0, 60); } };
+
 function readTrip(trip) {
   const items = Array.isArray(trip.lines) ? trip.lines : null;
   const type = items ? 'cart' : trip.productType || trip.product;
@@ -292,7 +300,7 @@ function readTrip(trip) {
   const usd = usdText(trip.amountUSD || trip.expectedUSD || trip.usdAmount || trip.amount || trip.priceUSD);
   const krw = krwText(trip.amountKRW || trip.expectedKRW || trip.totalKRW || trip.priceKRW);
   return [
-    ['상품', typeof type === 'string' && type ? `${productDisplayLabel(type).slice(0, 60)}${items ? ` · ${items.length}건` : ''}` : ''],
+    ['상품', typeof type === 'string' && type ? `${productName(type)}${items ? ` · ${items.length}건` : ''}` : ''],
     ['날짜', [...new Set(dates.filter(Boolean))].slice(0, 5).join(' · ')],
     ['금액', usd && krw ? `${usd} (${krw})` : usd || krw],
   ];

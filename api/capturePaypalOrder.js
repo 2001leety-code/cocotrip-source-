@@ -1295,10 +1295,10 @@ export default async function handler(req, res) {
     //   limit verdict) is unknown: fail closed — no processor, no confirmed answer, operator review.
     const _promoUpper = (promoCode && typeof promoCode === 'string') ? promoCode.toUpperCase() : '';
     const _promoKnown = !!_promoUpper && KNOWN_GLOBAL_PROMO_CODES.includes(_promoUpper);
-    const _promoQuarantine = async (why) => {
+    const _promoQuarantine = async (why, alert = 'promoCountUnknown') => {
       console.error('[capturePaypalOrder] promo stage unresolved — fail closed (no processor, 202):', orderID, why);
       await updateAttempt(attempt, { promoStageUnknown: true, promoStageUnknownReason: why, claimUntil: 0 }).catch(() => {});
-      await settleAlert(throttledTelegramAlert({ key: `promo-stage-AMBIGUOUS-${orderID}`, channel: 'admin', severity: 'high', message: paymentAlertText('promoCountUnknown', { ref: orderID, trip: _snapTrip, facts: [['할인 코드', _promoUpper]], tech: ['PROMO_STAGE', why, 'global_promo_usage → used_paypal_orders.stages.promo'] }), context: { orderID, why } }));
+      await settleAlert(throttledTelegramAlert({ key: `promo-stage-AMBIGUOUS-${orderID}`, channel: 'admin', severity: 'high', message: paymentAlertText(alert, { ref: orderID, trip: _snapTrip, facts: [['할인 코드', _promoUpper]], tech: ['PROMO_STAGE', why, 'global_promo_usage → used_paypal_orders.stages.promo'] }), context: { orderID, why } }));
       res.writeHead(202, JSON_CORS);
       return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: 'CAPTURED' }), reviewReason: 'promo_stage_unknown' }));
     };
@@ -1343,12 +1343,12 @@ export default async function handler(req, res) {
                 },
               });
             } catch (recordErr) {
-              await settleAlert(notifyOperator('coupon-race', paymentAlertText('promoOverNotRefunded', { ref: orderID, trip: _snapTrip, facts: [['할인 코드', upper]], tech: [captureID, 'PROMO_LIMIT_EXCEEDED', '종결 기록 실패'] }), { skipPrefix: true }));
-              return _promoQuarantine(`limit_exceeded_record_failed: ${recordErr.message}`);
+              await settleAlert(notifyOperator('coupon-race', paymentAlertText('promoOverNotRefunded', { ref: orderID, trip: _snapTrip, facts: [['할인 코드', upper]], tech: ['PROMO_LIMIT_EXCEEDED', '종결 기록 실패'] }), { skipPrefix: true }));
+              return _promoQuarantine(`limit_exceeded_record_failed: ${recordErr.message}`, 'promoOverNotRefunded'); // 앞 알림과 같은 할 일(환불) — "예약을 마저" 라고 하면 환불한 예약이 되살아난다
             }
             console.warn('[capturePaypalOrder] booking stopped as', 'REFUND_PENDING', '— terminal recorded before refund:', orderID);
             notifyOperator('coupon-race',
-              paymentAlertText('promoOverRefunding', { ref: orderID, trip: _snapTrip, facts: promoFacts(upper, promoResult), tech: [captureID, 'PROMO_LIMIT_EXCEEDED'] }), { skipPrefix: true }
+              paymentAlertText('promoOverRefunding', { ref: orderID, trip: _snapTrip, facts: promoFacts(upper, promoResult), tech: ['PROMO_LIMIT_EXCEEDED'] }), { skipPrefix: true }
             ).catch((alertErr) => console.error('[capturePaypalOrder] operator alert failed:', alertErr.message));
             // 1) Refund the PayPal capture (we already charged the user).
             let refundOk = false;
@@ -1403,7 +1403,7 @@ export default async function handler(req, res) {
             // 3) Operator alert — even though we auto-refunded, operator should
             //    know the cap is being hit (may want to extend the campaign).
             await settleAlert(notifyOperator('coupon-race',
-              paymentAlertText(refundOk ? 'promoOverRefunded' : 'promoOverRefundUnsure', { ref: orderID, trip: _snapTrip, facts: promoFacts(upper, promoResult), tech: [captureID, 'PROMO_LIMIT_EXCEEDED'] }), { skipPrefix: true }
+              paymentAlertText(refundOk ? 'promoOverRefunded' : 'promoOverRefundUnsure', { ref: orderID, trip: _snapTrip, facts: promoFacts(upper, promoResult), tech: ['PROMO_LIMIT_EXCEEDED'] }), { skipPrefix: true }
             ));
             // 4) User response — explain refund. The terminal record was written before the refund; only
             //    the message is refreshed with the refund outcome (best effort).
@@ -1477,7 +1477,7 @@ export default async function handler(req, res) {
       // refund here. The attempt is finalized with this same non-active answer so replays stay effect-free.
       const stoppedBody = { ...pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: 'CAPTURED' }), bookingStatus: 'BOOKING_STOPPED', reviewReason: 'booking_stopped' };
       console.warn('[capturePaypalOrder] booking stopped before release — not dispatched, not confirmed:', orderID);
-      await settleAlert(throttledTelegramAlert({ key: `booking-stopped-at-release-${orderID}`, channel: 'admin', severity: 'high', message: paymentAlertText('paidOnStoppedBooking', { ref: orderID, trip: _snapTrip, tech: [captureID, 'BOOKING_STOPPED'] }), context: { orderID } }));
+      await settleAlert(throttledTelegramAlert({ key: `booking-stopped-at-release-${orderID}`, channel: 'admin', severity: 'high', message: paymentAlertText('paidOnStoppedBooking', { ref: orderID, trip: _snapTrip, tech: ['BOOKING_STOPPED'] }), context: { orderID } }));
       await finalizeAttempt(attempt, { finalOutcome: 'booking_stopped', finalResponse: { status: 202, body: stoppedBody } }).catch(() => {});
       res.writeHead(202, JSON_CORS);
       return res.end(JSON.stringify(stoppedBody));

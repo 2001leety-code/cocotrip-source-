@@ -22,11 +22,17 @@ import {
   PENDING_AI_PLANNER_RETRIES_COLLECTION,
 } from '../_shared/ai-planner-trigger.js';
 import { internalApiBase } from '../_shared/internal-base-url.js';
+import { verifyCronRequest } from '../_shared/cron-auth.js';
 
 const MAX_ATTEMPTS = 3;
 const MAX_BATCH = 5;
 
 export default async function handler(req, res) {
+  // 형제 재시도 cron 과 같은 확인 — cron-runner 가 이미 확인하지만 파일마다 스스로 막는다(P44).
+  const auth = await verifyCronRequest(req);
+  if (!auth.ok) {
+    return res.status(auth.status).json({ ok: false, code: 'AUTH_REQUIRED', error: auth.error });
+  }
   try {
     const db = initAdminDb('ai-planner-retry-sweep');
     if (!db) {
