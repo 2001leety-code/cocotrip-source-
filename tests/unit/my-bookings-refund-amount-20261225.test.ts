@@ -26,6 +26,13 @@ it.each<[string, Doc, Doc]>([
   ['웹훅이 아직 안 온 관리자 일부 환불', { status: 'REFUNDED', refundedKRW: 50000 }, { refundPartial: true, refundedAmount: 50000 }],
   ['웹훅이 적은 일부 환불', { status: 'PARTIALLY_REFUNDED', refundedUSDTotal: 60, refundedKRWTotal: 81000, refundedKRW: 27000 }, { refundPartial: true, refundedAmount: 81000 }],
   ['손님이 취소한 예약', { status: 'CANCELED', refundedAmount: 350000 }, { refundPartial: false, refundedAmount: 350000 }],
+  ['99%만 돌려준 예약', { status: 'REFUNDED', refundedUSDTotal: 256.41, refundedKRWTotal: 346154 }, { refundPartial: true, refundedAmount: 346154 }],
+  ['전액 환불을 PayPal 에서 확인한 예약(받은 돈이 조금 적었음)', { status: 'REFUNDED', refundedUSDTotal: 257.5, refundedKRWTotal: 347625, fullRefundProof: { refundIDs: ['R'] } }, { refundPartial: false, refundedAmount: 350000 }],
+  ['아직 송금하지 않은 수동 환불', { status: 'CANCELED', refundedKRW: 500000, refundSource: 'manual-pending' }, { refundedAmount: 0, refundPartial: false }],
+  ['직접 송금한다던 환불이 PayPal 에서 끝난 것을 확인', { status: 'REFUNDED', refundedKRWTotal: 349650, refundedUSDTotal: 259, refundSource: 'manual-pending', fullRefundProof: { refundIDs: ['R'] } }, { refundedAmount: 350000, refundPartial: false }],
+  ['관리자 일부 환불이 처리 중', { status: 'REFUNDED', refundedKRW: 50000, refundStatus: 'PENDING' }, { refundPending: true, refundPartial: false }],
+  ['완료라고 왔지만 금액을 못 본 환불', { status: 'CANCELED', refundedAmount: 350000, refundStatus: 'COMPLETED', refundOpen: true, refundRequest: { finalSeen: false } }, { refundPending: true }],
+  ['끝난 것은 봤고 메일만 남은 환불', { status: 'CANCELED', refundedAmount: 350000, refundStatus: 'COMPLETED', refundOpen: true, refundRequest: { finalSeen: true } }, { refundPending: false }],
   ['처리 중인 환불', { status: 'CANCELED', refundedAmount: 350000, refundStatus: 'PENDING', refundOpen: true }, { refundPending: true }],
   ['스윕이 안 보는 환불이 처리 중이었다가 웹훅이 끝을 알림', { status: 'REFUNDED', refundedUSDTotal: 259, refundStatus: 'PENDING', lastRefundId: 'RF-1' }, { refundPending: false }],
 ])('%s', async (_name, over, shown) => {

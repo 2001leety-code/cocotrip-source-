@@ -51,6 +51,7 @@ it('202 → 안내 한 줄, 목록은 "Processing", 취소 단추는 사라진�
 it.each([
   ['PayPal 이 처리 중이면 "환불됨 ₩…" 이 아니라 처리 중이라고 한다', { status: 'CANCELED', refundPending: true }, en.bookingManage.bmRefundProcessing, '₩135,000 '],
   ['환불이 실패했으면 "Processing" 이 아니라 늦어진다고 한다', { status: 'REFUND_FAILED' }, en.bookingManage.bmRefundDelayedNote, en.bookingManage.bmStatusProcessing],
+  ['일부 환불이 아직 처리 중이면 "일부 환불됨"이라고 하지 않는다', { status: 'REFUNDED', refundPending: true, refundedAmount: 54000 }, en.bookingManage.bmStatusProcessing, en.bookingManage.bmStatusPartlyRefunded],
   ['관리자가 일부만 환불했으면 영어 코드가 아니라 "일부 환불됨"', { status: 'REFUNDED', refundPartial: true, refundedAmount: 54000 }, en.bookingManage.bmStatusPartlyRefunded, 'REFUNDED'],
   ['전액 환불된 예약은 취소됨으로 보인다', { status: 'REFUNDED', refundedAmount: 0 }, i18n.statusCanceled, 'REFUNDED'],
 ])('%s', async (_name, state, shown, hidden) => {

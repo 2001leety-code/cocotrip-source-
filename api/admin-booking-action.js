@@ -218,7 +218,7 @@ async function claimPendingRefund({ adminDb, pendingRef, bookingId, key, note })
     const wasUnknown = claim.unknownKey === key;
     const sameNote = wasUnknown && claim.note ? claim.note : note;
     tx.update(pendingRef, { refundClaim: { untilMs, key, unknownKey: key, note: sameNote } }); // 답을 못 받고 죽으면 unknownKey 가 남는다
-    if (linked) tx.update(linkedRef, { adminRefundUntilMs: untilMs });
+    if (linked) tx.update(linkedRef, { adminRefundUntilMs: untilMs, adminRefundOpen: true }); // 손님 취소가 다른 키로 또 환불하지 않게(결과를 알 때까지)
     return { note: sameNote, wasUnknown };
   });
 }
@@ -233,7 +233,7 @@ async function releasePendingRefund({ adminDb, pendingRef, bookingId, key, claim
   try {
     await pendingRef.update({ refundClaim: { untilMs: 0, key, unknownKey: unknown ? key : null, note: unknown ? claimed.note : null } });
     const linkedRef = adminDb.collection('bookings').doc(bookingId);
-    if ((await linkedRef.get()).exists) await linkedRef.update({ adminRefundUntilMs: 0 });
+    if ((await linkedRef.get()).exists) await linkedRef.update({ adminRefundUntilMs: 0, adminRefundOpen: unknown });
   } catch (e) { console.error('[admin-booking-action] refund claim release failed (expires by itself):', e.message); }
 }
 
@@ -417,6 +417,7 @@ async function handleRefundBooking({ res, JSON_HEADERS, adminDb, adminUid, admin
         cancelFault: cancelCategory === 'customer_request' ? 'customer' : 'operator',
         refundID: refund.id,
         refundStatus: refund.status,
+        'refundRequest.finalSeen': refundFinal,
         refundedUSD,
         refundedAmount: refundedKRW,
         refundedKRW,
@@ -889,6 +890,7 @@ export default async function handler(req, res) {
       await pendingRef.update(firestoreUpdate);
       await adminDb.collection('bookings').doc(bookingId).set({
         ...firestoreUpdate,
+        adminRefundOpen: false,
         refundedByAdminUid: adminUid,
       }, { merge: true });
 
@@ -918,7 +920,7 @@ export default async function handler(req, res) {
       await settleAlert(notify('booking', telText));
 
       // 사용자 4-lang 환불 안내 이메일
-      sendCustomerNotification('refunded', {
+      sendCustomerNotification(refundFinal || !paypalRefund ? 'refunded' : 'refundStarted', {
         ...pending,
         refundedKRW: refundKrw,
         refundReason: reason || null,
@@ -1013,7 +1015,7 @@ export default async function handler(req, res) {
           : { refundSource: 'manual-pending' }),
       };
       await pendingRef.update(update);
-      await adminDb.collection('bookings').doc(bookingId).set(update, { merge: true });
+      await adminDb.collection('bookings').doc(bookingId).set({ ...update, adminRefundOpen: false }, { merge: true });
 
       // 🔴 좌석 해제 — dispatch-cancel 은 정의상 항상 전액환불 + 예약 취소다(우리 귀책).
       //   위 status 가드(CONFIRMED 만 통과)가 재클릭 방어선이고, 원장 tombstone 이 2차 방어선.
@@ -1026,7 +1028,7 @@ export default async function handler(req, res) {
       })));
 
       // 고객 안내 — 사유를 그대로 전달한다(운영자가 남긴 문장이 곧 고객 안내문).
-      sendCustomerNotification('refunded', {
+      sendCustomerNotification(refundFinal ? 'refunded' : 'refundStarted', {
         ...pending,
         refundedKRW: refundKrw,
         refundReason: reasonText,

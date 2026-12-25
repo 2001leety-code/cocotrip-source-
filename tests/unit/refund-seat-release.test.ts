@@ -516,6 +516,22 @@ describe('admin-booking-action — 환불/배차취소 성공 후 좌석 해제'
     expect(db._peek(`pending_bookings/${PENDING_REF}`)!.status).toBe('REFUNDED');
   });
 
+  it('🔴 관리자가 보낸 환불이 됐는지 모르는 동안 손님이 취소하면, 또 환불하지 않고 확인 중이라고 하고 알린다', async () => {
+    const db = await seedAdmin({ ...CONFIRMED_BOOKING });
+    refundCalls.length = 0;
+    const good = refundHolder.r;
+    refundHolder.r = { ok: false, code: 'PAYPAL_REFUND_TIMEOUT', error: 'timed out', status: 502 };
+    await adminCall({ bookingRef: PENDING_REF, action: 'mark-refunded', refundedKRW: 50000 });
+    refundHolder.r = good;
+    expect((await cancel()).statusCode).toBe(202);
+    expect(refundCalls).toHaveLength(1);
+    expect(alertSpy).toHaveBeenCalledTimes(1);
+    expect(db._peek(`bookings/${ORDER_ID}`)!.status).toBe('CONFIRMED');
+    // 관리자가 같은 금액으로 다시 눌러 끝나면 막은 것도 풀린다.
+    expect((await adminCall({ bookingRef: PENDING_REF, action: 'mark-refunded', refundedKRW: 50000 })).statusCode).toBe(200);
+    expect(db._peek(`bookings/${ORDER_ID}`)!.adminRefundOpen).toBe(false);
+  });
+
   it('🔴 관리자가 환불하는 중이면 손님 취소는 다른 키로 또 환불하지 않는다', async () => {
     dbHolder.db = await seedSlotBooking({ [`bookings/${ORDER_ID}`]: { ...CONFIRMED_BOOKING, adminRefundUntilMs: Date.now() + 30_000 } });
     refundCalls.length = 0;
