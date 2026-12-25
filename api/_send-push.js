@@ -67,8 +67,9 @@ export async function sendPush(subscription, payload) {
  * @param {object} firestore — admin Firestore 인스턴스
  * @param {string} uid
  * @param {{title: string, body: string, url?: string, tag?: string}} payload
+ * @param {{dispatch?: boolean}} [options] dispatch = 배차 알림. 배차 화면(/driver)에서 켠 폰에만 간다(dispatchOnly, dispatchToo)
  */
-export async function sendPushToUser(firestore, uid, payload) {
+export async function sendPushToUser(firestore, uid, payload, { dispatch = false } = {}) {
   // Return before the subscription lookup in Firestore, VAPID config, the send, counter writes, and the operator alert.
   if (isPreviewSuppressed('push')) return pushBulkSuppressedReceipt();
   const snap = await firestore.collection('push_subscriptions').where('uid', '==', uid).get();
@@ -77,6 +78,7 @@ export async function sendPushToUser(firestore, uid, payload) {
   const authFailedDocs = [];   // 401/403 — failedAttempts 카운터 누적, MAX 도달 시 삭제
   for (const docRef of snap.docs) {
     const data = docRef.data();
+    if (dispatch && data.dispatchOnly !== true && data.dispatchToo !== true) continue;
     const sub = { endpoint: data.endpoint, keys: data.keys || {} };
     const r = await sendPush(sub, payload);
     results.push(r);

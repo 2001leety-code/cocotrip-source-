@@ -10,7 +10,7 @@ import { productCode } from './booking-details.js';
 import { dispatchArea } from './dispatch-area.js';
 
 export const DRIVER_PAY_RATES = 'driver_pay_rates';
-/** 수락한 순간의 금액 기록. 배차 링크(driver_offers)는 7일 뒤 지우지만 이 기록은 남긴다. 고치는 길은 없다. 손님 정보 없음. */
+/** 수락한 순간의 금액 기록. 배차 링크(driver_offers)는 7일 뒤 지우지만 이 기록은 남긴다. 금액을 고치는 길은 없고, 운행일(tourDate = 마지막 날)만 예약 날짜를 따라간다(keepPayDay). 손님 정보 없음. */
 export const DRIVER_PAY_RECORDS = 'driver_pay_records';
 const RATE_DOC = 'current';
 const ICN = dispatchArea('ICN');

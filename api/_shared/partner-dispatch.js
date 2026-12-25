@@ -18,7 +18,7 @@
 import { createHash } from 'node:crypto';
 import { isCalendarDate, kstDatePlusDays, tourDateEndKstMs } from './calendar-date.js';
 import { dispatchArea } from './dispatch-area.js';
-import { DISPATCH_APP_FLAG, DISPATCH_MEMBERS, PARTNER_FLAG, sessionLeftMs } from './dispatch-member-keys.js';
+import { agreedTo, DISPATCH_APP_FLAG, DISPATCH_MEMBERS, PARTNER_FLAG, sessionLeftMs } from './dispatch-member-keys.js';
 import { DRIVER_OFFER_PASSES, isOfferSecret, mobileOf, phoneHashOf, sha256 } from './driver-offer.js';
 import { validPayKrw } from './driver-pay.js';
 import { mapQuery, reminderText, rideReminder, stepNews, stepsOpen, takeStep } from './ride-day.js';
@@ -81,6 +81,11 @@ const coreName = (text) => { const name = text.normalize('NFKC').replace(/[^\p{L
 /** 이 사장님의 기사님 명단이 몇 번 바뀌었는지. 잇거나 끊거나 초대를 지울 때마다 오른다 */
 export const listNoOf = (owner) => owner.listNo || 0;
 
+/** 사장님의 초대가 끝날 때 바로 지울 배차. 앞으로 남은 확정 운행만 남기고, 그것은 sweepPartnerDispatches 가 제 기한에 지운다. 기사님이 "운행을 끝냈어요"를 누른 것은 끝난 운행이다. */
+export async function leftoversOf(db, tx, ownerId, nowMs) {
+  return (await tx.get(db.collection(PARTNER_DISPATCHES).where('ownerId', '==', ownerId))).docs.filter((doc) => !(doc.data().status === 'accepted' && !(doc.data().steps || {}).done && isLive(doc.data(), nowMs)));
+}
+
 /** 답을 기다리거나 확정된 배차. 이런 배차가 있는 운행은 또 올리지 않는다. */
 const liveUntil = (one) => Math.max(endMs(one), startMs(one) + 12 * 60 * MINUTE); // 밤늦은 운행은 자정이 지나도 아직 하는 중이다
 const isLive = (one, nowMs) => (one.status === 'accepted' ? liveUntil(one) >= nowMs : one.status === 'sent' && one.expiresAtMs > nowMs);
@@ -109,7 +114,8 @@ export async function sendPartnerDispatch({ db, owner, form, driver, key, againO
   const { trip, code } = readForm(form, nowMs);
   if (code) return { ok: false, code };
   const memberId = String((driver && driver.memberId) || '');
-  const invited = await driversOf(db, owner.id);
+  const linked = await linkedDrivers(db, owner.id);
+  const invited = linked.filter((one) => !one.declined);
   const member = memberId ? invited.find((one) => one.id === memberId) : null;
   if (memberId && !member) return { ok: false, code: 'MEMBER_CHANGED' };
   const name = member ? member.name : clean(driver && driver.name, 40);
@@ -136,8 +142,8 @@ export async function sendPartnerDispatch({ db, owner, form, driver, key, againO
     // 답을 못 받아 다시 보낸 것도 지금 명단으로 본다 — 그 사이 초대가 지워진 분의 링크를 돌려주지 않게
     if (!member && driver.checked !== listNoOf(boss.data())) return { ok: false, code: 'CHECK_DRIVER' };
     const mine = (await tx.get(all.where('ownerId', '==', owner.id))).docs.map((doc) => ({ id: doc.id, ref: doc.ref, ...doc.data() }));
-    // 바로가기로 보냈던 분인데 지금은 명단에 없다(초대를 지웠거나 이 사장님과 끊었다)
-    if (!member && mine.some((item) => item.memberId && sameName(item.driverName))) return { ok: false, code: 'REMOVED_DRIVER' };
+    // 바로가기로 보냈던 분인데 지금은 명단에 없다(초대를 지웠거나 이 사장님과 끊었다). 스스로 카카오톡 링크를 고른 분은 링크로 보낸다
+    if (!member && mine.some((item) => item.memberId && !linked.some((one) => one.declined && one.id === item.memberId) && sameName(item.driverName))) return { ok: false, code: 'REMOVED_DRIVER' };
     const before = await tx.get(all.doc(id));
     if (before.exists) {
       const saved = before.data();
@@ -158,10 +164,14 @@ export async function sendPartnerDispatch({ db, owner, form, driver, key, againO
   });
 }
 
-/** 이 사장님의 배차를 받기로 태윤 님이 이어 둔 기사님들. 다른 기사님은 보이지 않는다. */
-export async function driversOf(db, ownerId) {
+/** 이 사장님의 배차를 받기로 태윤 님이 이어 둔 기사님들. declined = 바로가기 대신 카카오톡 링크로 받겠다고 했다 */
+async function linkedDrivers(db, ownerId) {
   const snap = await db.collection(DISPATCH_MEMBERS).where('from', 'array-contains', ownerId).get();
-  return snap.docs.map((doc) => ({ id: doc.id, name: doc.data().name, uid: doc.data().uid }));
+  return snap.docs.map((doc) => ({ id: doc.id, name: doc.data().name, uid: doc.data().uid, declined: !!doc.data().declinedAtMs }));
+}
+/** 그 가운데 바로가기로 보낼 수 있는 분들. 다른 기사님은 보이지 않는다. */
+export async function driversOf(db, ownerId) {
+  return (await linkedDrivers(db, ownerId)).filter((one) => !one.declined);
 }
 
 /** 사장님 화면의 목록. 자기가 올린 것만, 새로 올린 것부터. */
@@ -234,7 +244,7 @@ export async function handlePartnerOffer({ db, action, token, device, seen, phon
       const { offerId, memberId, expiresAtMs } = pass.data();
       const member = await tx.get(db.collection(DISPATCH_MEMBERS).doc(memberId));
       snap = await tx.get(all.doc(offerId));
-      if (!(expiresAtMs > nowMs) || !member.exists || !sessionLeftMs(member.data(), session, nowMs) || !snap.exists || snap.data().memberId !== memberId) return { result: { state: 'reopen' }, changed: '' };
+      if (!(expiresAtMs > nowMs) || !member.exists || !agreedTo(member.data(), 'driver') || !sessionLeftMs(member.data(), session, nowMs) || !snap.exists || snap.data().memberId !== memberId) return { result: { state: 'reopen' }, changed: '' };
       id = offerId;
     }
     if (!(await partnerOn(db))) return { result: { state: known ? 'reopen' : 'check' }, changed: '' };

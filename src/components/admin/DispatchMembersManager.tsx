@@ -8,7 +8,7 @@ import { X } from 'lucide-react';
 import { authFetch } from '@/lib/authFetch';
 
 /** company = 배차를 올리는 사장님, from = 이 기사님이 배차를 받는 사장님들의 id */
-interface Member { id: string; email: string; name: string; joined: boolean; company?: string; from?: string[]; sent?: number }
+interface Member { id: string; email: string; name: string; joined: boolean; declined?: boolean; company?: string; from?: string[]; sent?: number }
 const ERRORS: Record<string, string> = {
   INVALID_EMAIL: '구글 이메일을 다시 확인해 주세요.',
   INVALID_NAME: '이름을 적어 주세요.',
@@ -63,10 +63,11 @@ export function DispatchMembersManager({ onClose }: { onClose: () => void }) {
             {data.members.length === 0 && <li className="border-t border-white/[0.08] py-3 text-sm text-slate-300">아직 초대한 분이 없습니다.</li>}
             {data.members.map((one) => (
               <li key={one.id} className="flex flex-wrap items-center gap-x-3 border-t border-white/[0.08] py-2">
-                <span className="min-w-0 flex-1 text-sm leading-6"><b className="text-white">{one.name}</b>{one.company ? `, ${one.company} 사장님. 최근 배차 ${one.sent || 0}건.` : ''} {one.joined ? '로그인함' : '아직 로그인 전'}<span className="block truncate text-slate-300">{one.email}</span></span>
+                <span className="min-w-0 flex-1 text-sm leading-6"><b className="text-white">{one.name}</b>{one.company ? `, ${one.company} 사장님. 최근 배차 ${one.sent || 0}건.` : ''} {one.joined ? '로그인함' : one.declined ? '카카오톡 링크로 받기로 함' : '아직 로그인 전'}<span className="block truncate text-slate-300">{one.email}</span></span>
                 <button type="button" disabled={busy} onClick={() => { if (removing !== one.id) { setRemoving(one.id); return; } setRemoving(''); void send({ action: 'remove', id: one.id }); }}
                   aria-label={`${one.name} ${removing === one.id ? '정말 지우기' : '지우기'}`}
                   className={`min-h-[44px] shrink-0 px-2 text-sm font-bold disabled:opacity-50 ${removing === one.id ? 'text-rose-200 underline' : 'text-slate-200'}`}>{removing === one.id ? '정말 지우기' : '지우기'}</button>
+                {removing === one.id && one.company && <p className="w-full text-sm leading-6 text-amber-200">지우면 이 회사가 올린 지난 배차와 답을 기다리는 배차도 바로 지워지고 되돌릴 수 없습니다. 앞으로 남은 확정 운행만 그 운행이 끝날 때까지 남습니다.</p>}
                 {removing === one.id && !one.company && data.partnerOn && <p className="w-full text-sm leading-6 text-amber-200">지우면 배차 바로가기에 들어오지 못합니다. 다른 회사 사장님이 번호를 직접 적어 카톡 링크로 보내는 것까지 막지는 못합니다.</p>}
                 {!one.company && owners.length > 0 && (
                   <fieldset disabled={busy} className="w-full"><legend className="sr-only">{one.name} 기사님이 배차를 받을 사장님</legend>
@@ -87,6 +88,7 @@ export function DispatchMembersManager({ onClose }: { onClose: () => void }) {
           <label className="block text-sm">이름<input className={INPUT} value={name} onChange={(e) => setName(e.target.value)} maxLength={40} /></label>
           <label className="block text-sm">구글 이메일<input className={INPUT} type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} /></label>
           <label className="block text-sm">회사 이름 (배차를 올리는 사장님만)<input className={INPUT} value={company} onChange={(e) => setCompany(e.target.value)} maxLength={40} /></label>
+          <p className="text-sm leading-6 text-slate-300">초대하기 전에 본인께 이름과 구글 이메일을 넣는다고 알려 주세요. 처음 로그인할 때 개인정보 글을 보고 동의해야 배차가 보입니다. 1년 동안 들어오지 않으면 초대가 지워집니다.</p>
           <button type="submit" disabled={busy || !name.trim() || !email.trim()} className="min-h-[48px] w-full rounded-lg bg-emerald-600 font-bold text-white hover:bg-emerald-700 disabled:opacity-50">초대하기</button>
         </form>}
       </div>

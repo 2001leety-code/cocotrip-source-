@@ -97,3 +97,9 @@
 .dh-track .done+.done::after,.dh-track .done+.now::after{background:#ffc916}
 .dh-track time{margin-left:auto;font-size:17px;font-weight:600;color:#e6e1d8}
 .dh-track .now time{color:#ffc916}
+
+/* 처음 들어온 분께 보이는 개인정보 글 */
+.dh-terms{margin:18px 0 14px}
+.dh-terms div{display:flex;gap:12px;border-top:1px solid #5d5a55;padding:12px 0}
+.dh-terms dt{flex:0 0 84px;font-size:17px;font-weight:700;color:#ffc916}
+.dh-terms dd{flex:1;min-width:0;margin:0;font-size:18px}

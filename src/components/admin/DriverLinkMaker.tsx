@@ -33,7 +33,7 @@ const blanksOf = ({ summary, details }: Preview) => [
   summary.time || summary.afterShow ? '' : '시간', summary.from ? '' : '타는 지역', summary.to ? '' : '가는 지역', ...details.missing,
 ].filter(Boolean);
 /** 배차 바로가기에 초대한 기사님(api/admin-dispatch-members.js). joined = 구글로 로그인한 적이 있다. 스위치가 꺼져 있으면 빈 목록이다. */
-interface Member { id: string; name: string; email: string; joined: boolean }
+interface Member { id: string; name: string; email: string; joined: boolean; declined?: boolean }
 /** alerted: 알림이 간 폰이 있다. undefined = 알림 받을 기사님을 고르지 않았다 */
 interface Made { alerted?: boolean; id: string; name: string; text: string; url: string; until: string }
 
@@ -181,7 +181,7 @@ function LinkForm({ orderID, driver, disabled }: Props) {
         <label className="block text-sm text-gray-300">알림 받을 기사님
           <select className={`${INPUT} mt-1.5 min-h-[50px]`} value={member ? memberId : ''} onChange={(e) => { setMemberId(e.target.value); setPhone(''); setMade(null); setError(''); setCopied(''); }}>
             <option value="">알림 없이 카카오톡으로만</option>
-            {members.map((one) => <option key={one.id} value={one.id}>{one.name}, {one.email}{one.joined ? '' : ' (아직 로그인 전)'}</option>)}
+            {members.map((one) => <option key={one.id} value={one.id}>{one.name}, {one.email}{one.joined ? '' : one.declined ? ' (카카오톡 링크로 받음)' : ' (아직 로그인 전)'}</option>)}
           </select>
         </label>
       )}
