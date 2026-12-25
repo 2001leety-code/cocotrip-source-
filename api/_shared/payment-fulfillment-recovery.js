@@ -849,10 +849,10 @@ async function stillPaid({ attempt, orderID, baseUrl, accessToken, bookingIDs = 
   const stored = { state: 'captured', verified: lock.captureVerified, source: 'store' };
   if (!attempt.recovering) return stored;
   if (lock.bookingDurable === true) {
-    const bookings = await Promise.all(bookingIDs.map((id) => readDoc(attempt.db, 'bookings', id)));
-    if (bookings.every((booking) => isStoppedBookingStatus((booking || {}).status))) {
+    const { over, needsLook } = await storedBookingsOver(attempt, bookingIDs);
+    if (over) {
       // The booking is over. A payment that was under review may have been refused since: then the guest is not told that they paid.
-      if (lock.captureVerified.pending && !bookings.every((booking) => fullRefundProofMatchesCapture((booking || {}).fullRefundProof, lock))) { // a proven refund needs no look
+      if (needsLook) {
         const { capture, state, reason } = await fetchPaypalOrder({ baseUrl, accessToken, orderID });
         if (!capture) return { state: 'unknown', reason: `paid-before-now-${reason || state}`, sent: true, source: 'get' }; // asked again later, never closed as paid
         lock.moneyMovedAs = notTaken(capture); // closeOver stores it
@@ -874,6 +874,20 @@ async function stillPaid({ attempt, orderID, baseUrl, accessToken, bookingIDs = 
     return { state: 'unknown', reason: `paid-before-now-${moneyMovedAs}`, moneyMovedAs, sent: true, source: 'get' };
   }
   return { ...lookup, source: 'get' };
+}
+
+/** Every stored booking of a paid order is stopped (refund, cancel). PayPal is still asked when the payment was under review, unless a full refund is proven. */
+async function storedBookingsOver({ db, lock }, bookingIDs) {
+  const bookings = await Promise.all(bookingIDs.map((id) => readDoc(db, 'bookings', id)));
+  const over = bookings.length > 0 && bookings.every((booking) => isStoppedBookingStatus((booking || {}).status));
+  return { over, needsLook: !!lock.captureVerified.pending && !bookings.every((booking) => fullRefundProofMatchesCapture((booking || {}).fullRefundProof, lock)) };
+}
+/** 2026-12-25: this order can be ended by its bookings alone (see stillPaid): no PayPal sign-in is needed, so its outage does not keep the order open. */
+export async function endsWithoutPaypal(attempt, bookingIDs) {
+  const lock = attempt.lock || {};
+  if (!attempt.recovering || !lock.captureVerified || lock.bookingDurable !== true) return false;
+  const { over, needsLook } = await storedBookingsOver(attempt, bookingIDs);
+  return over && !needsLook;
 }
 
 /** The stored summary, without "under review" once PayPal has the money. */

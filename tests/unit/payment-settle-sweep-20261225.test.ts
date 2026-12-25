@@ -1191,15 +1191,67 @@ describe('기다리는 자리와 받기 (따로 한 검사에서 나온 것)', (
     }
   });
 
-  it('심사가 끝나 받은 뒤 전액 환불까지 증명된 주문은 PayPal 을 못 봐도 끝낸다', async () => {
+  it.each([['down', null], ['tokenDown', null], ['tokenDown', 'EARLY50']] as const)('전액 환불이 증명된 주문은 PayPal 을 못 봐도 끝낸다(%s, 할인 코드 %s). 할인 횟수도 세지 않고 다시 환불하지 않는다', async (broken, promoCode) => {
+    h.db.__patch(`paypal_order_snapshots/${ID}`, { appliedDiscount: promoCode && { promoCode } });
+    h.promo.mockResolvedValue({ ok: false, code: 'PROMO_LIMIT_EXCEEDED', usedCount: 50, maxUses: 50 });
     paypal.captureStatus = 'PENDING';
     await pay({ dies: () => !!get(`bookings/${ID}`) });
     const { captureID, amountMinor, currency } = get(LOCK).captureVerified;
     h.db.__patch(`bookings/${ID}`, { status: 'REFUNDED', fullRefundProof: { refundIDs: ['RF-1'], captureID, amountMinor, currency, environment: get(LOCK).environment } });
-    paypal.down = true;
+    paypal[broken] = true;
     at(5);
-    await pay({ body: { reconcile: true } });
+    expect((await pay({ body: { reconcile: true } })).status).toBe(409);
     expect(get(LOCK).finalResponse.body).toMatchObject({ closedAs: 'refunded' });
+    expect(get(`pending_processor_retries/${ID}`).status).toBe('permanent-failure');
+    expect(h.promo).not.toHaveBeenCalled();
+    expect(h.refund).not.toHaveBeenCalled();
+  });
+
+  it('할인 코드를 세기 전에 끊긴 예약: 그 사이 취소됐으면 한도를 넘겼어도 또 환불하지 않고, 취소가 진행 중이면 기다렸다가 돌아오면 그때 센다', async () => {
+    h.db.__patch(`paypal_order_snapshots/${ID}`, { appliedDiscount: { promoCode: 'EARLY50' } });
+    h.promo.mockResolvedValue({ ok: false, code: 'PROMO_LIMIT_EXCEEDED', usedCount: 50, maxUses: 50 });
+    await pay({ dies: () => !!get(`bookings/${ID}`) });
+    at(5);
+    h.db.__patch(`bookings/${ID}`, { status: 'REFUND_UNKNOWN', refundOpen: true });
+    expect((await pay({ body: { reconcile: true } })).status).toBe(202);
+    expect(get(LOCK)).toMatchObject({ settleOpen: true, claimUntil: 0 });
+    expect(h.promo).not.toHaveBeenCalled();
+    h.db.__patch(`bookings/${ID}`, { status: 'CANCELED', refundOpen: false, refundID: 'RF-1' });
+    expect((await pay({ body: { reconcile: true } })).status).toBe(409);
+    expect(get(LOCK).finalResponse.body).toMatchObject({ code: 'ORDER_CLOSED', closedAs: 'refunding' });
+    expect(h.promo).not.toHaveBeenCalled();
+    expect(h.refund).not.toHaveBeenCalled();
+  });
+
+  it('할인 코드를 세기 전에 끊긴 예약을 손님이 이어서 끝내면 전처럼 한 번 센다', async () => {
+    h.db.__patch(`paypal_order_snapshots/${ID}`, { appliedDiscount: { promoCode: 'EARLY50' } });
+    await pay({ dies: () => !!get(`bookings/${ID}`) });
+    at(5);
+    expect((await pay({ body: { reconcile: true } })).status).toBe(200);
+    expect(h.promo).toHaveBeenCalledTimes(1);
+  });
+
+  it('장바구니: 심사 중이던 결제의 예약이 모두 취소됐어도, PayPal 을 보기 전에는 닫지 않는다', async () => {
+    paypal.captureStatus = 'PENDING';
+    await pay({ handler: captureCart, id: CART, headers: { cookie: checkoutCookie('cart', CART, newCheckoutCapability().secret).split(';')[0] }, dies: () => !!get(`bookings/${CART}__L2`) });
+    for (const id of ['L1', 'L2']) h.db.__patch(`bookings/${CART}__${id}`, { status: 'CANCELED' });
+    paypal.down = true;
+    expect(await runSweep(5)).toEqual({ waiting: 1 });
+    expect(get(`used_paypal_orders/${CART}`).finalized).not.toBe(true);
+    paypal.down = false; paypal.captureStatus = 'REFUNDED';
+    await runSweep(10);
+    expect(get(`used_paypal_orders/${CART}`)).toMatchObject({ finalized: true, finalOutcome: 'booking_stopped' });
+  });
+
+  it.each(['single', 'cart'])('받은 결제의 예약이 취소된 뒤에는 PayPal 접속이 안 돼도 주문을 끝낸다(%s)', async (flow) => {
+    const isCart = flow === 'cart';
+    const id = isCart ? CART : ID;
+    const ids = isCart ? [`${CART}__L1`, `${CART}__L2`] : [ID];
+    await pay({ handler: isCart ? captureCart : capture, id, headers: { cookie: isCart ? checkoutCookie('cart', CART, newCheckoutCapability().secret).split(';')[0] : cookie }, dies: () => !!get(`bookings/${ids[ids.length - 1]}`) });
+    for (const one of ids) h.db.__patch(`bookings/${one}`, { status: 'CANCELED', refundID: 'RF-1' });
+    paypal.tokenDown = true;
+    expect(await runSweep(5)).toEqual({ booking_stopped: 1 });
+    expect(get(`used_paypal_orders/${id}`)).toMatchObject({ finalized: true, finalOutcome: 'booking_stopped' });
   });
 
   it('원화만 적힌 일부 환불: 1%만 모자라도 끝났으면 더 올 것처럼 말하지 않고, 아직 돌려주는 중이면 끝났다고 하지 않는다', () => {

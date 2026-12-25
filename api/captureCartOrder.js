@@ -33,7 +33,7 @@ import { internalApiBase } from './_shared/internal-base-url.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import {
   closeOver, closedAsOf, answerFromBooking, SEAT_FULL, refundedInFull, mayShowOrderDetails, withoutOrderDetails,
-  isSameOrderProven, isOtherMember, mustHideContact, isGuestOrder, findLaterPaidOrder, paymentState, isLegacyOpenSnapshot, verifyBearerUid, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
+  isSameOrderProven, isOtherMember, mustHideContact, isGuestOrder, findLaterPaidOrder, paymentState, isLegacyOpenSnapshot, verifyBearerUid, validateIntent, acquirePaymentAttempt, reconcileCapture, endsWithoutPaypal, summarizeVerifiedCapture,
   persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, holdUnpaidBookings, notTaken, wasRefused, makeRetryPersister, recordProcessorResult, updateAttempt,
   releaseAttemptClaim, discardAttempt, finalizeAttempt, pendingPaymentResponse, notCapturedResponse, withBackoff,
   resolveAbsentAttempt, orderVoidedResponse, fetchPaypalOrder, replaceAttemptIntent,
@@ -245,9 +245,10 @@ export default async function handler(req, res) {
       }
     }
     const savedEmail = attempt.recovering && !beforePost ? ((attempt.lock.intent.body && attempt.lock.intent.body.userEmail) || '') : userEmail;
+    const bookingIDs = snapshot.lines.map((line, i) => `${orderID}__${line.lineId || `L${i}`}`);
     let accessToken; let PAYPAL_BASE_URL;
     try {
-      ({ accessToken, baseUrl: PAYPAL_BASE_URL } = await getPaypalAccessToken(isSandbox));
+      if (!(await endsWithoutPaypal(attempt, bookingIDs).catch(() => false))) ({ accessToken, baseUrl: PAYPAL_BASE_URL } = await getPaypalAccessToken(isSandbox));
     } catch (tokenErr) {
       // no POST happened — r21: proven = release the claim (same-order retry); unproven = delete (no stranger's record left)
       if (sameOrderProven) await releaseAttemptClaim(attempt);
@@ -288,7 +289,7 @@ export default async function handler(req, res) {
       return null;
     };
     const refuseCharge = async () => (await blockedTrip() ? 'DATE_UNAVAILABLE' : null);
-    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: lookupOnly || !!laterPaid, refuseCharge, settling, bookingIDs: snapshot.lines.map((line, i) => `${orderID}__${line.lineId || `L${i}`}`) });
+    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: lookupOnly || !!laterPaid, refuseCharge, settling, bookingIDs });
     if (reconciled.state === 'not_captured') {
       // r19: tombstone (claim-checked). A failed void is never answered NOT_CAPTURED — UNKNOWN keeps the lock.
       //   r20: tombstone only with same-order proof; without it the attempt is just deleted (orderID alone voids nothing).
@@ -317,7 +318,7 @@ export default async function handler(req, res) {
       const moneyMovedAs = reconciled.moneyMovedAs || (attempt.lock || {}).moneyMovedAs; // 이번에 PayPal 이 답하지 않았으면 지난번에 본 것
       console.error('[captureCartOrder] capture result UNKNOWN — lock retained:', orderID, reconciled.reason);
       await updateAttempt(attempt, { ...(reconciled.sent && !paidBefore ? { captureState: 'unknown' } : {}), lastUnknownReason: reconciled.reason || 'unknown', lastUnknownAtMs: Date.now(), ...(reconciled.moneyMovedAs ? { moneyMovedAs: reconciled.moneyMovedAs } : {}) }).catch(() => {});
-      if (reconciled.moneyMovedAs) await holdUnpaidBookings({ db, attempt, bookingIDs: snapshot.lines.map((line, i) => `${orderID}__${line.lineId || `L${i}`}`), timestamp: FieldValue.serverTimestamp() }).catch((e) => console.error('[captureCartOrder] unpaid bookings not held:', orderID, e.message));
+      if (reconciled.moneyMovedAs) await holdUnpaidBookings({ db, attempt, bookingIDs, timestamp: FieldValue.serverTimestamp() }).catch((e) => console.error('[captureCartOrder] unpaid bookings not held:', orderID, e.message));
       await releaseAttemptClaim(attempt);
       if (laterPaid || !(settling || await settleWillFollow(db, orderID))) await settleAlert(throttledTelegramAlert({
         key: `cart-capture-unknown-${orderID}`, channel: 'admin', severity: 'warning',
