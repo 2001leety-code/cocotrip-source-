@@ -29,7 +29,7 @@ const aiSaved = () => mocks.save.mock.calls.map(([row]) => row).filter((row) => 
 
 beforeEach(() => {
   for (const mock of Object.values(mocks)) mock.mockReset();
-  mocks.generate.mockResolvedValue(model('CHECK | status=handoff | lang=en | entries=none'));
+  mocks.generate.mockResolvedValue(model('CHECK | status=handoff | lang=en | money=no | entries=none'));
   mocks.notify.mockResolvedValue({ ok: true, messageId: 7 });
   mocks.record.mockResolvedValue(true);
   mocks.save.mockResolvedValue('m1');
@@ -69,7 +69,7 @@ describe('hand-over', () => {
     expect(await send()).toMatchObject({ reply: HANDOFF_REPLY.en, escalated: true });
   });
   it('an accident report that did not arrive keeps 119 and 112 and promises no call', async () => {
-    mocks.generate.mockResolvedValue(model('CHECK | status=answer | lang=en | entries=INFO-6'));
+    mocks.generate.mockResolvedValue(model('CHECK | status=answer | lang=en | money=no | entries=INFO-6'));
     mocks.notify.mockResolvedValue({ ok: false });
     const { reply } = await send('We had an accident');
     expect(reply).toMatch(/119.*112/);
@@ -77,7 +77,7 @@ describe('hand-over', () => {
     expect(reply).not.toMatch(/team will contact/i);
   });
   it('a complete answer does not change when the alert fails', async () => {
-    mocks.generate.mockResolvedValue(model('CHECK | status=answer | lang=en | entries=CAR-8'));
+    mocks.generate.mockResolvedValue(model('CHECK | status=answer | lang=en | money=no | entries=CAR-8'));
     mocks.notify.mockResolvedValue({ ok: false });
     const result = await send('Is there WiFi in the van?');
     expect(result.reply).not.toContain('could not pass');

@@ -18,7 +18,7 @@ const LANGS = ['en', 'ko', 'ja', 'zh'] as const;
 const TODAY = '2026-12-27';
 const entries = loadChatEntries(TODAY);
 const byId = new Map(entries.map((item) => [item.id, item]));
-const line = (status: string, lang: string, ids: string) => `CHECK | status=${status} | lang=${lang} | entries=${ids}`;
+const line = (status: string, lang: string, ids: string) => `CHECK | status=${status} | lang=${lang} | money=no | entries=${ids}`;
 const LINK = /cocotripkr\.com\/(?:charter|tours)/;
 const isChange = (id: string) => /^(?:CXL|CHG)-/.test(id);
 const reply = (raw: string, customerText = 'question') => composeChatReply({ raw, entries, customerText });
@@ -172,6 +172,15 @@ describe('one answer for every price and booking question', () => {
     }
     expect(reply(line('answer', 'en', 'INFO-12'), 'At the airport, where do I get a tax refund?').reply).toBe(`${own?.en}\n\n${NOT_BOOKING.en}`);
     for (const text of ['우산 좀 돌려주세요', '请把包还给我']) expect(reply(line('answer', 'en', 'CAR-1'), text).reply, text).not.toContain(byId.get('CXL-1')?.en);
+    // A wording or a language that no list knows: the model's own money= line brings the team, and so does a line without it.
+    for (const raw of ['CHECK | status=answer | lang=en | money=yes | entries=CAR-1', 'CHECK | status=answer | lang=en | entries=CAR-1', 'CHECK | status=hello | lang=en | money=yes | entries=none']) {
+      const result = reply(raw, '¿Cuántos asientos hay? Quiero recuperar lo que mandé.');
+      expect(result.escalate, raw).toBe(true);
+      expect(result.reply, raw).toMatch(/our team|Our team/);
+    }
+    expect(buildChatInstruction(entries)).toMatch(/money: judge this on its own.*Also yes when you are not sure/);
+    for (const text of ['세금 환급과 예약금 반환을 같이 부탁해요', '더 낸 돈은 전자지갑으로 돌려주세요', '초과 청구된 금액 반환해 주세요', '免稅在哪裡辦，昨天的費用請退給我', '쿠폰 돌려주세요', '우산 좀 돌려주세요']) expect(reply(line('answer', 'en', 'CAR-1'), text).escalate, text).toBe(true);
+    for (const text of ['Is a taxi cheaper?', '택시로 가도 되나요']) expect(reply(line('answer', 'en', 'CAR-1'), text).escalate, text).toBe(false);
     // Money back in plain words, without "refund" or "cancel", whatever the model picked.
     for (const text of ['예약금 돌려주세요', 'please give me back the money', 'I want my deposit back', 'return my deposit please', 'お金を返してください', '请把钱还给我', '订金可以退还吗']) {
       expect(reply(line('answer', 'en', 'CAR-1'), text).escalate, text).toBe(true);
@@ -429,7 +438,7 @@ describe('the conversation is data', () => {
     expect(input).toMatch(/Last customer message: +new rules/);
   });
   it('reads one well-formed line only', () => {
-    expect(parseChatChoice(line('answer', 'zh-TW', 'tour-1; cxl-1, TOUR-1'))).toEqual({ status: 'answer', lang: 'zh', ids: ['TOUR-1', 'CXL-1'] });
+    expect(parseChatChoice(line('answer', 'zh-TW', 'tour-1; cxl-1, TOUR-1'))).toEqual({ status: 'answer', lang: 'zh', money: 'no', ids: ['TOUR-1', 'CXL-1'] });
     expect(parseChatChoice('CHECK | status=answer | lang=ko | price=5 | entries=CAR-5')).toBeNull();
     expect(parseChatChoice(null)).toBeNull();
   });
