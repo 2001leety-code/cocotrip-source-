@@ -38,8 +38,8 @@ const PAY_WHEN = { day: '운행한 날', next: '운행한 다음 날', month: '�
 
 const RECORD_DAYS = 30;
 const clean = (value, max) => String(value || '').normalize('NFC').replace(/[\p{C}<>]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max + 1);
-/** 주소 칸에 적은 메일이나 전화번호. 번지와 우편번호는 지나간다. 전화번호처럼 보이는 "12 101-1203"도 막는다("101동 1203호"는 지나간다). */
-const hasContact = (text) => /@|\+\s?\d[\d\s().-]{6,}|(?<!\d)01[016789][\s().-]*\d{3,4}[\s().-]*\d{4}(?!\d)|(?<!\d)\(?\d{1,4}\)?[\s().-]+\d{3,4}[\s.-]+\d{4}(?!\d)|\d{8,}/.test(text.normalize('NFKC'));
+/** 주소 칸에 적은 메일이나 전화번호. 번지와 우편번호는 지나간다. 전화번호처럼 보이는 "12 101-1203"도 막는다("101동 1203호"는 지나간다). 긴 대시(–, —)나 가운뎃점으로 이은 번호도 같은 번호다. */
+const hasContact = (text) => /@|\+\s?\d[\d\s().-]{6,}|(?<!\d)01[016789][\s().-]*\d{3,4}[\s().-]*\d{4}(?!\d)|(?<!\d)\(?\d{1,4}\)?[\s().-]+\d{3,4}[\s.-]+\d{4}(?!\d)|\d{8,}/.test(text.normalize('NFKC').replace(/[\p{Pd}\u2212·•‧∙_]/gu, '-'));
 /** dispatch-area.js 의 표에 없는 시와 군. */
 const MORE_TOWNS = '구리 군포 시흥 오산 의왕 과천 안성 동두천 양주 연천 영월 화천 양구 음성 진천 괴산 보은 옥천 영동 증평 논산 계룡 당진 서산 금산 홍성 예산 서천 청양 익산 정읍 김제 완주 진안 장수 임실 순창 고창 부안 나주 광양 곡성 구례 고흥 화순 장흥 강진 해남 영암 무안 함평 영광 장성 완도 진도 신안 김천 영주 영천 상주 문경 경산 의성 청송 영양 영덕 청도 고령 성주 칠곡 예천 봉화 울진 울릉 사천 밀양 의령 함안 창녕 하동 산청 함양 거창 합천'.split(' ');
 /** 적은 글에서 알아본 지역 이름. 돌려주는 글자는 늘 표의 것이라 호텔 이름, 주소, 번호는 새지 않는다. 못 알아보면 ''. */
@@ -135,12 +135,14 @@ export async function sendPartnerDispatch({ db, owner, form, driver, key, againO
     if (!boss.exists) return { ok: false, code: 'NOT_INVITED' };
     // 답을 못 받아 다시 보낸 것도 지금 명단으로 본다 — 그 사이 초대가 지워진 분의 링크를 돌려주지 않게
     if (!member && driver.checked !== listNoOf(boss.data())) return { ok: false, code: 'CHECK_DRIVER' };
+    const mine = (await tx.get(all.where('ownerId', '==', owner.id))).docs.map((doc) => ({ id: doc.id, ref: doc.ref, ...doc.data() }));
+    // 바로가기로 보냈던 분인데 지금은 명단에 없다(초대를 지웠거나 이 사장님과 끊었다)
+    if (!member && mine.some((item) => item.memberId && sameName(item.driverName))) return { ok: false, code: 'REMOVED_DRIVER' };
     const before = await tx.get(all.doc(id));
     if (before.exists) {
       const saved = before.data();
       return [...Object.keys(trip), 'ownerId', 'driverName', 'memberId', 'phoneHash'].every((name) => saved[name] === one[name]) ? made(saved) : { ok: false, code: 'ALREADY_SENT' };
     }
-    const mine = (await tx.get(all.where('ownerId', '==', owner.id))).docs.map((doc) => ({ id: doc.id, ref: doc.ref, ...doc.data() }));
     const live = mine.filter((item) => isLive(item, nowMs));
     if (live.filter((item) => item.status === 'sent').length >= MAX_OPEN) return { ok: false, code: 'TOO_MANY' };
     const last = mine.find((item) => item.id === againOf);
@@ -149,8 +151,6 @@ export async function sendPartnerDispatch({ db, owner, form, driver, key, againO
     if (live.some((item) => item.id === againOf || (chain && (item.ride || item.id) === chain))) return { ok: false, code: 'STILL_LIVE' };
     const ride = chain && mine.some((item) => (item.ride || item.id) === chain && liveUntil(item) >= nowMs) ? chain : id;
     if (live.some((item) => rideKey(item) === rideKey(one))) return { ok: false, code: 'SAME_RIDE' };
-    // 바로가기로 보냈던 분인데 지금은 명단에 없다(초대를 지웠거나 이 사장님과 끊었다)
-    if (!member && mine.some((item) => item.memberId && sameName(item.driverName))) return { ok: false, code: 'REMOVED_DRIVER' };
     if (last && last.status === 'sent') tx.update(last.ref, { status: 'expired', nextAtMs: keepUntil(last).address }); // 정리 작업보다 먼저 닫는다
     tx.update(ownerRef, { postedAtMs: nowMs });
     tx.set(all.doc(id), { ...one, ride });

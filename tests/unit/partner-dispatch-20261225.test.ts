@@ -107,6 +107,7 @@ describe('올릴 때', () => {
   it.each<[string, any]>([
     ['INVALID_CARRIER', { carrier: '' }], ['INVALID_CARRIER', { carrier: 'own' }], ['RENTAL_NOT_GUEST', { carrier: 'rental' }], ['NOT_SAME_COMPANY', { confirmed: undefined }], ['NOT_SAME_COMPANY', { carrier: 'taxi' }],
     ['NO_GUEST_CONTACT', { pickup: '서울역 앞 010-0000-2222' }], ['NO_GUEST_CONTACT', { dropoff: '호텔 +1 202 555 0100' }], ['NO_GUEST_CONTACT', { dropoff: 'a@b.com' }],
+    ...['010–0000–2222', '010—0000—2222', '010−0000−2222', '010‑0000‑2222', '010·0000·2222', '010_0000_2222'].map((phone) => ['NO_GUEST_CONTACT', { pickup: `가짜호텔 ${phone}` }]),
     ['INVALID_AREA', { to: '퇴계로 12' }], ['INVALID_AREA', { to: 'Pine House Flat B' }], ['INVALID_AREA', { to: '가짜빌라 나동 반지하' }], ['INVALID_AREA', { to: 'a@b.com' }], ['INVALID_AREA', { from: ' ' }], ['NO_GUEST_CONTACT', { pickup: '가짜호텔 (202) 555-0100' }], ['NO_GUEST_CONTACT', { pickup: '가짜호텔 138 1234 5678' }], ['NO_GUEST_CONTACT', { pickup: '가짜호텔 202 555 0100' }], ['NO_GUEST_CONTACT', { pickup: '가짜호텔 12025550100' }], ['NO_GUEST_CONTACT', { pickup: '명동 138 1234 5678' }], ['INVALID_ADDRESS', { pickup: '' }], ['INVALID_ADDRESS', { dropoff: '가'.repeat(121) }],
     ['INVALID_DATE', { date: soon(-1) }], ['INVALID_DATE', { date: soon(400) }], ['INVALID_DATE', { date: '2027-02-30' }], ['INVALID_TIME', { time: '24:00' }], ['INVALID_TIME', { date: soon(0), time: '00:00' }],
     ['INVALID_PAX', { pax: 0 }], ['INVALID_PAX', { pax: 1.5 }], ['PAY_REQUIRED', { payKrw: 9_999 }], ['INVALID_PAY_WHEN', { payWhen: 'toString' }],
@@ -335,6 +336,11 @@ describe('Astra 1회차 (2026-12-25)', () => {
     expect((await send({}, { ...nick, checked: then }, { key })).json.code).toBe('CHECK_DRIVER');
     expect((await send({}, nick, { key })).json).toEqual(first.json); // 지금 명단으로 새로 확인했으면 같은 배차다
     expect(stored()).toHaveLength(1);
+    // 그 사이 이 분을 초대해 바로가기로 보냈다가 초대를 지웠으면, 새로 확인했어도 앞 배차의 링크는 나가지 않는다
+    const same = await join(await invite(nick.name));
+    expect((await send({ time: '15:35' }, { memberId: same.id })).status).toBe(200);
+    await call(adminMembers, 'POST', { action: 'remove', id: same.id });
+    expect((await send({}, nick, { key })).json.code).toBe('REMOVED_DRIVER');
   });
 
   it('자정을 넘긴 확정 배차는 서버가 살아 있다고 보는 동안 사장님도 취소할 수 있다', async () => {
