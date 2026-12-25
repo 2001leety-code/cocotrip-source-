@@ -38,9 +38,12 @@ export function onGlanceHomeChange(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 
-/** 이 주소가 새 첫 화면을 여는가. ?view=glance 는 켜기 전에 미리 보는 길, ?view=full 과 #... 은 지금 화면으로 가는 길. */
+/** 이 주소가 새 첫 화면을 여는가. ?view=glance 는 켜기 전에 미리 보는 길, ?view=full 과 #... 은 지금 화면으로 가는 길.
+ *  ?inbox= 와 ?chat= 은 알림에서 누른 메일이나 대화라 그것을 여는 지금 화면으로 간다. */
 export function opensGlance({ search, hash }: { search: string; hash: string }, home = isGlanceHome()): boolean {
-  const view = new URLSearchParams(search).get('view');
+  const asked = new URLSearchParams(search);
+  const view = asked.get('view');
+  if (asked.get('inbox') || asked.get('chat')) return false;
   if (view === 'glance') return true;
   return home && view !== 'full' && hash.length <= 1;
 }

@@ -17,6 +17,7 @@
  * 그 외에는 여전히 읽기 전용.
  */
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { Calendar, Loader2 } from 'lucide-react';
 import { Toaster, toast } from 'sonner';
@@ -164,6 +165,9 @@ export default function AdminAllBookings() {
   usePageMeta({ title: '통합 예약 (관리자)', description: 'All CocoTrip and MOOD bookings in one list.' });
   const { user } = useAuth();
   const short = useShortView();
+  // 알림에서 온 예약(?focus=번호)은 맨 위에 보인다. 시험 예약 숨기기나 출처 고르기에 걸려도 보인다.
+  const focusId = useSearchParams()[0].get('focus') || '';
+  const { key: visit } = useLocation();
   const [items, setItems] = useState<BookingItem[] | null>(null);
   const [counts, setCounts] = useState<Counts>({ cocotrip: 0, mood: 0, paypal: 0 });
   const [partialErrors, setPartialErrors] = useState<Record<string, string> | null>(null);
@@ -221,8 +225,10 @@ export default function AdminAllBookings() {
     let r = items || [];
     if (hideTest) r = r.filter((b) => !b.isTest);
     if (filter !== 'all') r = r.filter((b) => b.source === filter);
-    return r;
-  }, [items, filter, hideTest]);
+    const focused = focusId ? (items || []).find((b) => b.id === focusId || b.bookingRef === focusId) : undefined;
+    return focused ? [focused, ...r.filter((b) => b !== focused)] : r;
+  }, [items, filter, hideTest, focusId]);
+  const isFocused = (b: BookingItem) => Boolean(focusId) && (b.id === focusId || b.bookingRef === focusId);
 
   const testCount = useMemo(() => (items || []).filter((b) => b.isTest).length, [items]);
 
@@ -329,7 +335,7 @@ export default function AdminAllBookings() {
           {partialErrors && <ShortWarn>못 읽은 예약이 있어요: {Object.keys(partialErrors).map((key) => SOURCE_WORDS[key] || key).join(', ')}</ShortWarn>}
           {error && <ShortWarn>{items ? `새로 읽지 못했어요. 앞서 읽은 것을 보여 드려요. ${error}` : error}</ShortWarn>}
           {!items ? <div className="cs-empty">{error ? '위의 새로고침을 눌러 다시 읽어 주세요.' : '예약을 읽는 중이에요.'}</div> : (
-            <ShortBookings items={filtered} partial={Boolean(partialErrors)} listKey={`${filter}:${hideTest}`} priceOf={priceOf} statusOf={(status) => (STATUS_META[status] ? STATUS_META[status].label : status)} actionsOf={rowActions}
+            <ShortBookings items={filtered} partial={Boolean(partialErrors)} listKey={`${filter}:${hideTest}`} focus={focusId ? { id: focusId, visit } : undefined} priceOf={priceOf} statusOf={(status) => (STATUS_META[status] ? STATUS_META[status].label : status)} actionsOf={rowActions}
               bar={(
                 <div className="cs-bar border-t border-white/[0.09]">
                   <select aria-label="어디서 온 예약" className="cs-pickbox" value={filter} onChange={(event) => setFilter(event.target.value as SourceFilter)}>
@@ -410,7 +416,7 @@ export default function AdminAllBookings() {
               return (
                 <article
                   key={`${b.kind}:${b.id}`}
-                  className="bg-white/[0.03] border border-white/[0.08] rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4"
+                  className={`bg-white/[0.03] border rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4 ${isFocused(b) ? 'border-[#B668FC]/60' : 'border-white/[0.08]'}`}
                 >
                   {/* 출처 뱃지 + 라벨 */}
                   <div className="flex items-start gap-2.5 min-w-0 flex-1">
@@ -423,6 +429,7 @@ export default function AdminAllBookings() {
                       </span>
                     )}
                     <div className="min-w-0">
+                      {isFocused(b) && <p className="mb-1 text-xs font-semibold text-[#D9A8FF]">방금 누른 예약</p>}
                       <p className="break-words text-[15px] font-semibold leading-snug text-white">
                         {concertVanName(b.label) || b.label}
                         {b.isTest && <span className="ml-1.5 text-xs font-bold text-amber-300">테스트</span>}

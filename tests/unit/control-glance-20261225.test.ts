@@ -252,6 +252,7 @@ describe('어느 화면부터 열까', () => {
     expect(opensGlance(at(''), true)).toBe(true);
     expect(opensGlance(at('?view=full'), true)).toBe(false);
     expect(opensGlance(at('', '#ops-inbox'), true)).toBe(false); // 알림에서 여는 길
+    for (const from of ['?inbox=m1', '?chat=c1', '?inbox=m1&view=glance']) expect(opensGlance(at(from), true), from).toBe(false); // 누른 메일이나 대화를 바로 연다
   });
 
   it('서버가 답하지 않으면 지금 화면은 두고, 앱을 다시 열면 지금까지의 화면', async () => {

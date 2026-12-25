@@ -155,6 +155,44 @@ describe('모든 예약', () => {
     vi.useRealTimers();
   });
 
+  it('날을 골라 둔 채 자정이 지나면 고른 것이 풀려 예약이 그대로 보인다', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: Date.parse('2026-12-25T14:59:00Z') });
+    bookings([booking('A', { date: '2026-12-25' }), booking('B', { date: '2026-12-27' })]);
+    show(<AdminAllBookings />);
+    await vi.waitFor(() => screen.getByRole('button', { name: /상품 A/ }));
+    fireEvent.click(screen.getByRole('button', { name: '12월 25일 1건' }));
+    expect(screen.queryByRole('button', { name: /상품 B/ })).toBeNull();
+    act(() => { vi.setSystemTime(Date.parse('2026-12-25T15:00:10Z')); vi.advanceTimersByTime(30_000); });
+    expect(screen.getByRole('button', { name: /상품 B/ })).toBeTruthy();
+    expect(screen.queryByText('앞으로 떠날 예약이 없어요.')).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it('일부를 못 읽었으면 날짜마다의 수도 다 센 것처럼 보이지 않는다', async () => {
+    bookings([booking('A', { date: on(0) })], { partialErrors: { bookings: '못 읽음' } });
+    show(<AdminAllBookings />);
+    const days = await screen.findByRole('group', { name: '앞으로 이레' });
+    expect(within(days).getAllByRole('button').map((node) => node.querySelector('span')?.textContent)).toEqual(['1+', '?', '?', '?', '?', '?', '?']);
+  });
+
+  it('알림에서 누른 예약은 다른 갈래나 시험 예약이어도 바로 열리고, 닫으면 다시 열리지 않는다', async () => {
+    bookings([booking('A'), booking('B', { status: 'REFUNDED', isTest: true })]);
+    show(<AdminAllBookings />, '/x?view=short&focus=B');
+    expect(within(await screen.findByRole('dialog')).getByText('손님 B')).toBeTruthy();
+    expect(tab(/취소·환불/).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '닫기' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(tab(/떠날 예약/));
+    expect(screen.getByRole('button', { name: /상품 A/ })).toBeTruthy();
+  });
+
+  it('알림에서 누른 예약이 목록에 없으면 그렇다고 말한다', async () => {
+    bookings([booking('A')]);
+    show(<AdminAllBookings />, '/x?view=short&focus=CT-없음');
+    expect((await screen.findByRole('alert')).textContent).toContain('CT-없음');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('출처를 바꾸거나 목록이 비었다가 차면 첫 쪽부터 보이고, 보이는 쪽을 누를 수 있다', async () => {
     bookings([...Array.from({ length: 14 }, (_, i) => booking(`N${i}`, { date: on(i) })), ...Array.from({ length: 8 }, (_, i) => booking(`M${i}`, { source: 'mood', kind: 'mood', date: on(i) }))]);
     show(<AdminAllBookings />);
@@ -206,6 +244,9 @@ describe('매출', () => {
     expect(screen.getByText('최근 7일 매출을 읽는 중이에요.')).toBeTruthy();
     expect(await screen.findByText(/최근 7일 매출을 못 읽었어요/)).toBeTruthy();
     expect(screen.queryByText('모두 $15')).toBeNull();
+    fireEvent.change(screen.getByRole('combobox', { name: '기간' }), { target: { value: '90' } });
+    expect(screen.queryByRole('alert')).toBeNull(); // 7일을 못 읽었다는 말이 90일의 말이 되지 않는다
+    expect(screen.getByText('최근 90일 매출을 읽는 중이에요.')).toBeTruthy();
   });
 
   it('못 읽으면 0원이라고 하지 않는다', async () => {
@@ -240,7 +281,7 @@ describe('정산과 복구', () => {
     fireEvent.click(tab(/정산할 것/));
     expect(screen.getByText(/내역서를 먼저/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /상품 S/ }));
-    expect(screen.getByRole('dialog').textContent).toContain('짧게 운행해도 환불하지 않습니다');
+    expect(screen.getByRole('dialog').textContent).toContain('카드에 없는 곳의 하루 투어를 최저 요금(9인승 343,200원, 부산 쪽 출발 450,000원)으로 받았으면 짧게 운행해도 환불하지 않습니다');
     expect(within(screen.getByRole('dialog')).queryByRole('button', { name: '알림 재전송' })).toBeNull();
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '닫기' }));
     fireEvent.click(screen.getByRole('button', { name: '10% 넘게 다르면 정산해요' }));
@@ -267,6 +308,7 @@ describe('정산과 복구', () => {
     expect((within(screen.getByRole('dialog')).getByRole('button', { name: '새로 읽는 중' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '새로 읽는 중' }));
     await waitFor(() => expect(posts).toHaveLength(1));
+    expect(JSON.stringify(posts[0].body)).toMatch(/"F"/);
   });
 
   it('지난 것 가운데 다시 보낼 수 있는 예약이 있으면 "막아 뒀다"고 하지 않고 경고를 보인다', async () => {
