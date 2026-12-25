@@ -21,6 +21,7 @@ import { useNow } from '@/hooks/useNow';
 import { dispatchLine, dispatchSettled, dispatchState } from '../../api/_shared/dispatch-state.js';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { PagedRows, ShortRow, ShortTabs } from '@/components/short/ShortParts';
+import { useBackCloses } from '@/hooks/useBackCloses';
 import { useKstToday, useShortView } from '@/lib/shortView';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { DriverLinkMaker } from '@/components/admin/DriverLinkMaker';
@@ -579,6 +580,9 @@ export default function AdminCalendar() {
     setDispatchForm({ driverChatId: '', dispatchMemo: '', actualEndAt: '', extraCost: '' });
     setDispatchToast(null);
   };
+  useBackCloses(short && isDrawerOpen, () => setIsDrawerOpen(false));
+  useBackCloses(short && isAddModalOpen, () => setIsAddModalOpen(false));
+  useBackCloses(short && dispatchBooking !== null, closeDispatchModal);
 
   // 배차 저장 — POST /api/admin-update-booking
   const handleDispatchSubmit = async (e: React.FormEvent) => {

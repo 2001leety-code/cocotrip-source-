@@ -253,7 +253,7 @@ export default function AdminPromoStats() {
       </h2>
 
       {/* 전체 합계 배너 */}
-      <div className="bg-white/[0.03] border border-white/[0.06] rounded-xl px-4 py-3 mb-3 flex items-center justify-between">
+      <div className="bg-white/[0.03] border border-white/[0.06] rounded-xl px-4 py-2 mb-2 flex items-center justify-between">
         <span className="text-xs text-white/55">전체 발급 / 사용</span>
         <span className="text-sm font-bold text-white">
           {data.coupons.total.issued.toLocaleString()} 발급
@@ -268,7 +268,7 @@ export default function AdminPromoStats() {
         </span>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3">
         <CouponCard
           label="AI 플랜 무료"
           bucket={data.coupons.aiPlan}

@@ -30,13 +30,53 @@ import { ReadSheet } from '@/components/glance/Sheet';
 import { PagedRows, ShortFacts, ShortRow, ShortSections, ShortWarn } from '@/components/short/ShortParts';
 import { useShortView } from '@/lib/shortView';
 
+// 화면에 보이는 이름만 한글이다. 저장된 값(block_swap 등)은 그대로 둔다. 뜻은 api/ai-planner-modify.js 가 실제로 하는 일에 맞췄다.
 const INTENT_LABEL: Record<string, string> = {
-  block_swap: '블록 교체',
-  stop_swap: '정류지 교체',
-  stop_add: '정류지 추가',
-  stop_remove: '정류지 삭제',
-  no_change: '변경 없음',
+  block_swap: '하루 일정 바꾸기',
+  stop_swap: '한 곳 바꾸기',
+  stop_add: '한 곳 더하기',
+  stop_remove: '한 곳 빼기',
+  no_change: '못 알아들음',
 };
+const intentName = (key: string) => INTENT_LABEL[key] || '이름 없는 요청';
+
+const LANGUAGE_NAMES: Record<string, string> = { ko: '한국어', en: '영어', ja: '일본어', zh: '중국어', unknown: '모름' };
+const languageName = (key: string) => LANGUAGE_NAMES[key] || '다른 언어';
+
+/** 수정을 못 한 까닭. 왼쪽은 서버가 적는 값. */
+const FAIL_TEXT: Record<string, string> = {
+  INTENT_UNCLEAR: '무슨 뜻인지 모름',
+  MISSING_DAY_INDEX: '며칠째인지 말이 없음',
+  INVALID_DAY: '플랜에 없는 날',
+  NO_BLOCKS: '바꿔 넣을 일정이 없음',
+  EXPAND_FAILED: '새 일정을 만들지 못함',
+  DIETARY_UNSATISFIED: '식단에 맞는 곳이 없음',
+  STOP_NOT_FOUND: '말한 곳을 플랜에서 못 찾음',
+  UNSUPPORTED: '식당이 아니어서 못 바꿈',
+  NO_ALTERNATIVE: '대신 넣을 식당이 없음',
+  DAY_FULL: '그날 갈 곳이 이미 가득 참',
+  MISSING_STOP_NAME: '더할 곳 이름이 없음',
+  PROTECTED: '처음과 끝 숙소는 못 뺌',
+  TOO_FEW_STOPS: '빼면 그날 갈 곳이 너무 적음',
+  PATTERN_VIOLATION: '고친 일정이 규칙에 안 맞음',
+  MUTATION_FAILED: '까닭이 적혀 있지 않음',
+};
+/** 표에 없는 값은 그대로 덧붙인다. 새 까닭이 생긴 것을 숨기지 않는다. */
+const failText = (code: string | null | undefined) => (!code ? FAIL_TEXT.MUTATION_FAILED : FAIL_TEXT[code] ? FAIL_TEXT[code] : `모르는 까닭 (${code})`);
+
+/** 0~1 로 저장된 확신을 백분율로. */
+const sure = (value: number | null | undefined) => (typeof value === 'number' && Number.isFinite(value) ? `확신 ${Math.round(value * 100)}%` : '');
+const pickText = (intent: string, value: number | null | undefined) => [intentName(intent), sure(value)].filter(Boolean).join(', ');
+const seconds = (ms: number | null | undefined) => (typeof ms === 'number' && Number.isFinite(ms) ? `${(ms / 1000).toFixed(1)}초` : '');
+
+/** 자료를 못 읽은 까닭. 원문은 매우 길고 콘솔 주소까지 들어 있어 콘솔에만 남긴다. */
+function loadErrorText(err: unknown): string {
+  console.error('[AdminIntentClassifier] load failed:', err);
+  const raw = err instanceof Error ? err.message : String(err);
+  return /index/i.test(raw) && /(requires|필요)/i.test(raw)
+    ? '자료를 찾는 데 필요한 색인이 아직 없어 읽지 못했습니다. 색인을 올린 뒤 다시 읽어 주세요. (자세한 내용은 브라우저 콘솔)'
+    : '자료를 읽지 못했습니다. 자세한 내용은 브라우저 콘솔에 있습니다.';
+}
 
 function formatPercent(rate: number | null | undefined): string {
   if (typeof rate !== 'number' || !Number.isFinite(rate)) return '-';
@@ -51,7 +91,7 @@ function formatNumber(value: number | null | undefined, fallback = '-'): string 
 function formatTime(iso: string): string {
   if (!iso) return '-';
   try {
-    return new Date(iso).toLocaleString();
+    return new Date(iso).toLocaleString('ko-KR');
   } catch {
     return iso;
   }
@@ -68,9 +108,10 @@ function truncate(s: string, max = 80): string {
 // ─────────────────────────────────────────────────────────────────────
 interface BarChartProps {
   data: Record<string, number>;
+  nameOf: (key: string) => string;
   emptyLabel: string;
 }
-function BarChart({ data, emptyLabel }: BarChartProps) {
+function BarChart({ data, nameOf, emptyLabel }: BarChartProps) {
   const entries = useMemo(
     () => Object.entries(data || {}).sort((a, b) => b[1] - a[1]),
     [data],
@@ -87,7 +128,7 @@ function BarChart({ data, emptyLabel }: BarChartProps) {
         const widthPct = Math.max(2, ratio * 100);
         return (
           <div key={key} className="flex items-center gap-3 text-sm">
-            <div className="w-32 font-mono text-xs text-slate-300 truncate">{INTENT_LABEL[key] || key}</div>
+            <div className="w-28 shrink-0 text-[13px] text-slate-300">{nameOf(key)}</div>
             <div className="flex-1 bg-white/[0.08] rounded-full overflow-hidden h-5 relative">
               <div
                 className="bg-[#7C5CFC] h-full rounded-full"
@@ -132,14 +173,14 @@ function MetricCard({ label, value, hint, warning }: MetricCardProps) {
 export default function AdminIntentClassifier() {
   // 2026-07-28: 관리자 화면마다 브라우저 탭 제목이 일반 CocoTrip 제목으로 같아
   //   탭을 여러 개 띄우면 구분이 안 됐다.
-  usePageMeta({ title: 'Intent Classifier (관리자)', description: 'Intent classifier accuracy and fallback stats.' });
+  usePageMeta({ title: '수정 요청 분류 (관리자)', description: 'Intent classifier accuracy and fallback stats.' });
   const { t } = useLanguage();
   const ta = (t as { admin?: Record<string, unknown> }).admin || {};
   const adminTitle = typeof ta.intentClassifierTitle === 'string' ? ta.intentClassifierTitle : '수정 요청 분류';
-  const distributionLabel = typeof ta.intentDistribution === 'string' ? ta.intentDistribution : 'Intent 분포';
-  const llmFallbackLabel = typeof ta.llmFallbackRate === 'string' ? ta.llmFallbackRate : 'LLM 폴백률';
-  const mutatorFailureLabel = typeof ta.mutatorFailureRate === 'string' ? ta.mutatorFailureRate : 'Mutator 실패율';
-  const trainingDataLabel = typeof ta.trainingDataSuggestion === 'string' ? ta.trainingDataSuggestion : 'Training data 제안 (rule keyword 추가)';
+  const distributionLabel = typeof ta.intentDistribution === 'string' ? ta.intentDistribution : '무슨 요청이었나';
+  const llmFallbackLabel = typeof ta.llmFallbackRate === 'string' ? ta.llmFallbackRate : '규칙이 못 알아들은 비율';
+  const mutatorFailureLabel = typeof ta.mutatorFailureRate === 'string' ? ta.mutatorFailureRate : '고치지 못한 비율';
+  const trainingDataLabel = typeof ta.trainingDataSuggestion === 'string' ? ta.trainingDataSuggestion : '규칙이 놓친 말';
 
   const short = useShortView();
   const [openLog, setOpenLog] = useState<IntentClassifierLog | null>(null);
@@ -162,14 +203,7 @@ export default function AdminIntentClassifier() {
       setRecentLogs(recent);
       setFallbackSamples(fallback);
     } catch (err) {
-      // 🔴 2026-07-28: Firestore 색인 오류는 원문이 매우 길고 콘솔 주소까지 들어 있다.
-      //   화면에는 운영자가 바로 이해할 짧은 문장만 띄우고, 원문은 콘솔에 남긴다.
-      console.error('[AdminIntentClassifier] load failed:', err);
-      const raw = err instanceof Error ? err.message : String(err);
-      const needsIndex = /index/i.test(raw) && /(requires|필요)/i.test(raw);
-      setError(needsIndex
-        ? 'Firestore 색인이 아직 배포되지 않았습니다. `firebase deploy --only firestore:indexes` 실행 후 다시 시도하세요. (상세 내용은 브라우저 콘솔)'
-        : '데이터를 불러오지 못했습니다. 상세 내용은 브라우저 콘솔을 확인하세요.');
+      setError(loadErrorText(err));
     } finally {
       setLoading(false);
     }
@@ -190,12 +224,7 @@ export default function AdminIntentClassifier() {
       })
       .catch((err) => {
         if (cancelled) return;
-        console.error('[AdminIntentClassifier] load failed:', err);
-        const raw = err instanceof Error ? err.message : String(err);
-        const needsIndex = /index/i.test(raw) && /(requires|필요)/i.test(raw);
-        setError(needsIndex
-          ? 'Firestore 색인이 아직 배포되지 않았습니다. `firebase deploy --only firestore:indexes` 실행 후 다시 시도하세요. (상세 내용은 브라우저 콘솔)'
-          : '데이터를 불러오지 못했습니다. 상세 내용은 브라우저 콘솔을 확인하세요.');
+        setError(loadErrorText(err));
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
@@ -244,26 +273,26 @@ export default function AdminIntentClassifier() {
         </h2>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <MetricCard
-            label="총 modify 요청"
+            label="플랜을 고쳐 달라는 요청"
             value={thisWeek ? `${formatNumber(thisWeek.totalRequests)} 건` : emptyText}
             hint={lastWeek ? `지난주 ${formatNumber(lastWeek.totalRequests)} 건` : undefined}
           />
           <MetricCard
             label={llmFallbackLabel}
             value={formatPercent(thisWeek?.llmFallbackRate)}
-            hint={thisWeek ? `${thisWeek.llmFallbackCount}/${thisWeek.totalRequests}` : undefined}
+            hint={thisWeek ? `${thisWeek.totalRequests}건 중 ${thisWeek.llmFallbackCount}건` : undefined}
             warning={llmFallbackWarning}
           />
           <MetricCard
             label={mutatorFailureLabel}
             value={formatPercent(thisWeek?.mutatorFailureRate)}
-            hint={thisWeek ? `${thisWeek.mutatorFailureCount}/${thisWeek.totalRequests}` : undefined}
+            hint={thisWeek ? `${thisWeek.totalRequests}건 중 ${thisWeek.mutatorFailureCount}건` : undefined}
             warning={mutatorFailureWarning}
           />
           <MetricCard
-            label="평균 elapsed"
-            value={thisWeek?.avgElapsedMs ? `${formatNumber(thisWeek.avgElapsedMs)}ms` : '-'}
-            hint={`평균 rule confidence ${thisWeek && thisWeek.avgRuleConfidence != null ? thisWeek.avgRuleConfidence.toFixed(2) : '-'}`}
+            label="고치는 데 걸린 시간"
+            value={thisWeek?.avgElapsedMs ? `평균 ${seconds(thisWeek.avgElapsedMs)}` : '-'}
+            hint={thisWeek && thisWeek.avgRuleConfidence != null ? `규칙의 ${sure(thisWeek.avgRuleConfidence)}` : undefined}
             warning={elapsedWarning}
           />
         </div>
@@ -272,19 +301,19 @@ export default function AdminIntentClassifier() {
     intents: (
       <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="bg-[#181b22] rounded-2xl  border border-white/[0.08] p-5">
-          <h3 className="text-sm font-bold text-white mb-3">{distributionLabel} — 이번 주</h3>
-          <BarChart data={thisWeek?.intentDistribution || {}} emptyLabel={emptyText} />
+          <h3 className="text-sm font-bold text-white mb-3">이번 주 {distributionLabel}</h3>
+          <BarChart data={thisWeek?.intentDistribution || {}} nameOf={intentName} emptyLabel={emptyText} />
         </div>
         <div className="bg-[#181b22] rounded-2xl  border border-white/[0.08] p-5">
-          <h3 className="text-sm font-bold text-white mb-3">{distributionLabel} — 지난 주</h3>
-          <BarChart data={lastWeek?.intentDistribution || {}} emptyLabel={emptyText} />
+          <h3 className="text-sm font-bold text-white mb-3">지난주 {distributionLabel}</h3>
+          <BarChart data={lastWeek?.intentDistribution || {}} nameOf={intentName} emptyLabel={emptyText} />
         </div>
       </section>
     ),
     langs: (
       <section className="bg-[#181b22] rounded-2xl  border border-white/[0.08] p-5">
-        <h3 className="text-sm font-bold text-white mb-3">언어 분포 (이번 주)</h3>
-        <BarChart data={thisWeek?.languageBreakdown || {}} emptyLabel={emptyText} />
+        <h3 className="text-sm font-bold text-white mb-3">이번 주 요청의 언어</h3>
+        <BarChart data={thisWeek?.languageBreakdown || {}} nameOf={languageName} emptyLabel={emptyText} />
       </section>
     ),
     hints: (
@@ -294,15 +323,15 @@ export default function AdminIntentClassifier() {
           {trainingDataLabel}
         </h3>
         {trainingHints.length === 0 ? (
-          <p className="text-sm text-slate-400 italic">{stats ? '폴백 sample 없음 — 데이터 누적 대기.' : emptyText}</p>
+          <p className="text-sm text-slate-400 italic">{stats ? '두 번 이상 놓친 말이 아직 없습니다.' : emptyText}</p>
         ) : (
           <div className="overflow-x-auto max-w-full">
             <table className="w-full min-w-[560px] text-sm">
               <thead>
-                <tr className="text-slate-300 text-xs uppercase tracking-wider bg-white/[0.04]">
-                  <th className="text-left px-3 py-2 font-medium">후보 token</th>
-                  <th className="text-left px-3 py-2 font-medium">빈도</th>
-                  <th className="text-left px-3 py-2 font-medium">관련 intent</th>
+                <tr className="text-slate-300 text-xs bg-white/[0.04]">
+                  <th className="text-left px-3 py-2 font-medium">놓친 말</th>
+                  <th className="text-left px-3 py-2 font-medium">나온 횟수</th>
+                  <th className="text-left px-3 py-2 font-medium">무슨 요청이었나</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.08]">
@@ -310,14 +339,13 @@ export default function AdminIntentClassifier() {
                   <tr key={hint.text}>
                     <td className="px-3 py-2 font-mono text-xs text-slate-200">{hint.text}</td>
                     <td className="px-3 py-2 text-xs text-slate-300">{hint.count}</td>
-                    <td className="px-3 py-2 text-xs text-slate-300">{hint.sampleIntents.join(', ')}</td>
+                    <td className="px-3 py-2 text-xs text-slate-300">{hint.sampleIntents.map(intentName).join(', ')}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <p className="text-xs text-slate-400 mt-2">
-              위 후보를 <code className="font-mono">src/ai_planner/intent-classifier.ts</code> 의 BLOCK_SWAP_KEYWORDS / STOP_SWAP_TRIGGERS / KNOWN_STOPS 등에 추가하면 폴백률이 떨어집니다.
-            </p>
+            {/* 넣는 자리: src/ai_planner/intent-classifier.ts 의 BLOCK_SWAP_KEYWORDS, STOP_SWAP_TRIGGERS, KNOWN_STOPS */}
+            <p className="text-xs text-slate-400 mt-2">이 말들을 규칙에 더하면 못 알아듣는 요청이 줄어듭니다.</p>
           </div>
         )}
       </section>
@@ -331,15 +359,19 @@ export default function AdminIntentClassifier() {
         <main className="cs-main">
           {error && <ShortWarn onRetry={() => void reload()}>{error}</ShortWarn>}
           <ShortSections label="수정 요청 분류 갈래" parts={[
-            { key: 'week', label: '이번 주', node: parts.week }, { key: 'intents', label: '무슨 요청', node: parts.intents }, { key: 'langs', label: '언어', node: parts.langs }, { key: 'hints', label: '놓친 말', node: parts.hints },
+            { key: 'week', label: '이번 주', node: parts.week }, { key: 'intents', label: '무슨 요청', node: parts.intents }, { key: 'langs', label: '언어', node: parts.langs },
+            { key: 'hints', label: '놓친 말', full: true, node: <PagedRows label="규칙이 놓친 말" items={trainingHints} keyOf={(hint) => hint.text} rowHeight={52} empty={stats ? '두 번 이상 놓친 말이 아직 없어요.' : emptyText} render={(hint) => (
+              <div className="cs-row"><span className="min-w-0 flex-1"><span className="cs-title">{hint.text}</span><span className="cs-sub">{hint.sampleIntents.map(intentName).join(', ')}</span></span><span className="shrink-0 text-[14px] font-semibold tabular-nums">{hint.count}번</span></div>
+            )} /> },
             { key: 'logs', label: '기록', full: true, node: <PagedRows label="최근 100건" items={recentLogs} keyOf={(log) => String(log._docId)} empty={emptyText} render={(log) => (
-              <ShortRow title={log.raw_text} sub={`${formatTime(log.ts)} · ${log.final_intent}`} word={log.mutator_success ? '됨' : '안 됨'} tone={log.mutator_success ? 'quiet' : 'warn'} onOpen={() => setOpenLog(log)} />
+              <ShortRow title={log.raw_text} sub={`${formatTime(log.ts)} · ${intentName(log.final_intent)}`} word={log.mutator_success ? '고침' : '못 고침'} tone={log.mutator_success ? 'quiet' : 'warn'} onOpen={() => setOpenLog(log)} />
             )} /> },
           ]} />
           {openLog && (
             <ReadSheet title={openLog.raw_text} onClose={() => setOpenLog(null)}>
-              <ShortFacts rows={[['때', formatTime(openLog.ts)], ['규칙이 고른 것', `${openLog.rule_intent} (${openLog.rule_confidence.toFixed(2)})`], ['AI가 고른 것', openLog.llm_intent ? `${openLog.llm_intent} (${(openLog.llm_confidence == null ? 0 : openLog.llm_confidence).toFixed(2)})` : ''],
-                ['마지막 결정', `${openLog.final_intent}${openLog.final_confidence ? ` (${openLog.final_confidence.toFixed(2)})` : ''}`], ['고치기', openLog.mutator_success ? '됨' : openLog.mutator_code ? openLog.mutator_code : '안 됨'], ['걸린 시간', openLog.elapsed_ms == null ? '' : `${openLog.elapsed_ms}ms`]]} />
+              <ShortFacts rows={[['때', formatTime(openLog.ts)], ['규칙이 고른 것', pickText(openLog.rule_intent, openLog.rule_confidence)],
+                ['AI가 고른 것', openLog.llm_intent ? pickText(openLog.llm_intent, openLog.llm_confidence) : ''], ['마지막 결정', pickText(openLog.final_intent, openLog.final_confidence)],
+                ['결과', openLog.mutator_success ? '고침' : `못 고침: ${failText(openLog.mutator_code)}`], ['걸린 시간', seconds(openLog.elapsed_ms)]]} />
             </ReadSheet>
           )}
         </main>
@@ -378,7 +410,7 @@ export default function AdminIntentClassifier() {
           <div className="flex items-center justify-between p-5 border-b border-white/[0.08]">
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
               <Database className="w-4 h-4 text-violet-200" />
-              최근 100건 로그
+              최근 요청 100건
             </h3>
             <span className="text-xs text-slate-400">{stats ? `${recentLogs.length}건` : emptyText}</span>
           </div>
@@ -388,15 +420,15 @@ export default function AdminIntentClassifier() {
             <div className="overflow-x-auto max-w-full">
               <table className="w-full min-w-[560px] text-sm">
                 <thead>
-                  <tr className="text-slate-300 text-xs uppercase tracking-wider bg-white/[0.04]">
+                  <tr className="text-slate-300 text-xs bg-white/[0.04]">
                     <th className="text-left px-3 py-2 font-medium">시각</th>
-                    <th className="text-left px-3 py-2 font-medium">raw_text</th>
-                    <th className="text-left px-3 py-2 font-medium">rule</th>
-                    <th className="text-left px-3 py-2 font-medium">llm</th>
-                    <th className="text-left px-3 py-2 font-medium">final</th>
-                    <th className="text-left px-3 py-2 font-medium">conf</th>
-                    <th className="text-left px-3 py-2 font-medium">mutator</th>
-                    <th className="text-left px-3 py-2 font-medium">ms</th>
+                    <th className="text-left px-3 py-2 font-medium">요청한 말</th>
+                    <th className="text-left px-3 py-2 font-medium">규칙이 고른 것</th>
+                    <th className="text-left px-3 py-2 font-medium">AI가 고른 것</th>
+                    <th className="text-left px-3 py-2 font-medium">마지막 결정</th>
+                    <th className="text-left px-3 py-2 font-medium">확신</th>
+                    <th className="text-left px-3 py-2 font-medium">결과</th>
+                    <th className="text-left px-3 py-2 font-medium">걸린 시간</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/[0.08]">
@@ -410,19 +442,19 @@ export default function AdminIntentClassifier() {
                           {truncate(log.raw_text, 60)}
                         </td>
                         <td className="px-3 py-2 text-xs font-mono text-slate-300">
-                          {log.rule_intent} ({log.rule_confidence.toFixed(2)})
+                          {pickText(log.rule_intent, log.rule_confidence)}
                         </td>
                         <td className={`px-3 py-2 text-xs font-mono ${usedLlm ? 'text-violet-200 font-semibold' : 'text-slate-400'}`}>
-                          {log.llm_intent ? `${log.llm_intent} (${(log.llm_confidence == null ? 0 : log.llm_confidence).toFixed(2)})` : '-'}
+                          {log.llm_intent ? pickText(log.llm_intent, log.llm_confidence) : '-'}
                         </td>
-                        <td className="px-3 py-2 text-xs font-mono text-white">{log.final_intent}</td>
+                        <td className="px-3 py-2 text-xs font-mono text-white">{intentName(log.final_intent)}</td>
                         <td className="px-3 py-2 text-xs text-slate-300">
-                          {log.final_confidence ? log.final_confidence.toFixed(2) : '-'}
+                          {log.final_confidence ? `${Math.round(log.final_confidence * 100)}%` : '-'}
                         </td>
                         <td className={`px-3 py-2 text-xs ${failed ? 'text-amber-200 font-semibold' : 'text-emerald-300'}`}>
-                          {failed ? log.mutator_code || 'fail' : 'ok'}
+                          {failed ? failText(log.mutator_code) : '고침'}
                         </td>
-                        <td className="px-3 py-2 text-xs font-mono text-slate-300">{log.elapsed_ms == null ? '-' : log.elapsed_ms}</td>
+                        <td className="px-3 py-2 text-xs font-mono text-slate-300">{seconds(log.elapsed_ms) || '-'}</td>
                       </tr>
                     );
                   })}
