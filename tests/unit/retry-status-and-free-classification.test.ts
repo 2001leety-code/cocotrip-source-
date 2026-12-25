@@ -151,8 +151,7 @@ describe('2. trigger 가 outcome 에 맞는 status 로 저장한다', () => {
     //   문구별 실제 내용 검증은 direct-capture-log-and-alert-guidance.test.ts 담당.
     const src = read('api/_shared/booking-processor-trigger.js');
     expect(src).toContain('export function operatorGuidance');
-    expect(src).toContain('...operatorGuidance({ orderID, result })');
-    expect(src).toContain('자동 재시도 없음');
+    expect(src).toContain('const guide = operatorGuidance({ orderID, result })');
   });
 
   it('구형 pending 문서가 failed_permanent 를 받으면 sweep 이 즉시 격리한다', () => {

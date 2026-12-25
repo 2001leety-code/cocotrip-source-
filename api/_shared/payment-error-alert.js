@@ -8,7 +8,7 @@
 import { captureError } from './sentry.js';
 import { throttledTelegramAlert } from './telegram-throttle.js';
 import { settleAlert } from './after-response.js';
-import { escapeTelegram } from './escape.js';
+import { paymentAlertText } from './payment-alert-text.js';
 
 /** PayPal 주문·우리 예약 번호 꼴만 묶음 key 와 글에 쓴다 — 아무 글자나 보내 알림을 쏟아지게 하지 못하게. */
 const REF_PATTERN = /^[A-Z0-9][A-Z0-9-]{7,39}$/;
@@ -42,11 +42,10 @@ function withoutText(err, name) {
 /**
  * 절대 throw 하지 않는다.
  * @param {unknown} err
- * @param {{ source: string, step: string, ref?: unknown, beforeMoney?: boolean, next: string }} info
- *   source = 처리기 이름, step = 운영자가 읽을 단계 이름(코드에 적힌 고정 글만 — 제목 줄은 디스코드에도 그대로 나간다).
+ * @param {{ source: string, alert: string, ref?: unknown, trip?: object, beforeMoney?: boolean }} info
+ *   source = 처리기 이름, alert = 알림 글 이름(payment-alert-text.js), trip = 주문 사본·예약(상품·날짜·금액만 읽는다).
  *   ref = 주문·예약 번호. 돈이 움직였을 수 있으면 번호마다 따로 알린다.
  *   beforeMoney = 돈이 움직이기 전 — 처리기마다 5분에 한 번으로 묶는다(저장소 장애 때 쏟아지지 않게). 뒤이은 돈 문제 알림을 가리지 않도록 key 도 다르다.
- *   next = 운영자가 볼 것 한 줄.
  */
 export async function alertPaymentError(err, info) {
   try {
@@ -56,7 +55,7 @@ export async function alertPaymentError(err, info) {
   }
 }
 
-async function sendPaymentError(err, { source, step, ref, beforeMoney = false, next }) {
+async function sendPaymentError(err, { source, alert, ref, trip, beforeMoney = false }) {
   const known = typeof ref === 'string' && REF_PATTERN.test(ref) ? ref : '';
   const name = [label(err && err.name), codeOf(err)].filter(Boolean).join(' ') || 'Error';
   await settleAlert(Promise.allSettled([
@@ -65,12 +64,7 @@ async function sendPaymentError(err, { source, step, ref, beforeMoney = false, n
       key: `payment-error-${source}${beforeMoney ? '-before' : known ? `-${known}` : ''}`,
       channel: 'admin',
       severity: 'critical',
-      message: [
-        `🚨 <b>뜻밖의 오류 — ${step}</b>`,
-        ...(known ? [`<b>OrderID:</b> <code>${known}</code>`] : []),
-        `<b>오류:</b> ${escapeTelegram(name)}`,
-        `→ ${next}`,
-      ].join('\n'),
+      message: paymentAlertText(alert, { ref: known, trip, tech: [name, `/api/${source}`, '자리 = Sentry, 원문 = Vercel 기록'] }),
       context: { ...(known ? { orderID: known } : {}), route: `/api/${source}`, errorCode: name },
     }),
   ]));

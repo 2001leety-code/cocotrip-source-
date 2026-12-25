@@ -46,8 +46,7 @@ const JSON_CORS = { ...CORS, 'Content-Type': 'application/json' };
 
 /** 주문을 만들다 난 뜻밖의 오류 → 운영자. 아직 청구 전이라 처리기마다 5분에 한 번으로 묶는다. */
 const reportError = (err) => alertPaymentError(err, {
-  source: 'createCartOrder', step: '결제 주문 만들기 (장바구니)', beforeMoney: true,
-  next: '아직 청구 전 — 손님이 결제 창을 열지 못함. PayPal·Firestore 상태 확인. 오류 위치는 Sentry, 원문은 Vercel 기록.',
+  source: 'createCartOrder', alert: 'errorOpenPayment', beforeMoney: true,
 });
 
 const __dirname = dirname(fileURLToPath(import.meta.url));

@@ -24,6 +24,7 @@ import { isPreviewSuppressed, isPreviewEmailSuppressedFor, isNotificationSuppres
 // 2026-05-04: telegram 2-채널 분리 후 sendBookingAlert / notify 직접 호출은 미사용.
 import { sendDispatchAlert, sendBookingPaymentAlert, sendErrorAlert } from './_telegram.js';
 import { throttledTelegramAlert } from './_shared/telegram-throttle.js';
+import { paymentAlertText } from './_shared/payment-alert-text.js';
 import { escapeTelegram } from './_shared/escape.js';
 import { notify } from './_shared/notify.js';
 import { safeParseAmountUSD } from './_shared/amount-guard.js';
@@ -252,10 +253,11 @@ async function releaseBookingStep(orderID, field) {
   }
 }
 
-const sameEmailAddress = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+/** 실패한 단계 이름을 운영자가 읽을 말로. */
+const STEP_WORDS = { sheets: '예약 표에 적기', sheetsUpdate: '예약 표 고치기', telegram: '예약 알림', dispatchBroadcast: '기사 배차 알림', pdf: '바우처 파일', wallet: '지갑 카드', email: '확인 메일', voucherStatus: '메일 보낸 기록', loyalty: '적립' };
+const failedStepText = (steps) => steps.map((s) => s.split(':')[0]).map((k) => STEP_WORDS[k] || k).join(', ');
 
-// 확인 메일 결과 미상 알림 두 곳(재실행 건너뜀 · 이번 발송)에 붙이는 한 줄 — 관리 링크도 아직 안 감. 링크·주소는 적지 않는다.
-const MANAGE_LINK_HELD_NOTE = "\n→ 관리(취소) 링크 메일(PayPal 주소로 따로 가는 메일)도 아직 안 보냈습니다. 어드민 예약 목록 '링크 전달 확인 필요' → 관리 링크 다시 보내기.";
+const sameEmailAddress = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 
 /**
  * 2026-12-11 (운영자 결정 a): 관리(취소) 링크를 PayPal 주소로 "보내야 함" 표시. 확인 메일을 보내기 **전에** 남긴다 —
@@ -472,17 +474,9 @@ const originalHandler = async (event) => {
       key: 'booking-amount-nan',
       channel: 'admin',
       severity: 'critical',
-      message: [
-        '🚨 <b>booking amount malformed — $0 으로 진행</b>',
-        '',
-        `<b>OrderID:</b> <code>${escapeTelegram(orderID)}</code>`,
-        `<b>BookingRef:</b> <code>${escapeTelegram(bookingRef)}</code>`,
-        `<b>Raw amount:</b> <code>${String(amount).slice(0, 100).replace(/[<>&]/g, '_')}</code>`,
-        `<b>이메일:</b> ${escapeTelegram(payerEmail || '(none)')}`,
-        '',
-        '→ Sheets/email/voucher 모두 $0 으로 표시. 운영자 수동 보정 필요.',
-        `→ /api/admin-update-booking 또는 admin UI 에서 amountUSD 갱신.`,
-      ].join('\n'),
+      message: paymentAlertText('amountUnreadable', {
+        ref: bookingRef || orderID, facts: [['손님 메일', payerEmail]], tech: [orderID, 'AMOUNT_NAN', `받은 값 ${String(amount).slice(0, 100)}`],
+      }),
       context: { orderID, bookingRef, rawAmount: String(amount).slice(0, 100) },
     }).catch(() => {});
   }
@@ -778,7 +772,7 @@ const originalHandler = async (event) => {
     results.stepStatus.email = stepFromClaimReason(voucherClaim.reason);
     console.log('[booking-processor] 이메일 스킵:', voucherClaim.reason, orderID);
     if (voucherClaim.reason === CLAIM.OUTCOME_UNKNOWN) {
-      notify('admin', `⚠️ <b>확인메일 발송 결과 미상</b>\n\n주문: <code>${escapeTelegram(orderID)}</code>\n→ 자동 재발송하지 않았습니다. 수신 여부 확인 후 수동 처리하세요.${storedBooking && storedBooking.manageLinkPending ? MANAGE_LINK_HELD_NOTE : ''}`).catch(() => {});
+      notify('admin', paymentAlertText(storedBooking && storedBooking.manageLinkPending ? 'mailUnknownLinkHeld' : 'mailUnknown', { ref: orderID, trip: storedBooking, tech: [voucherClaim.reason] })).catch(() => {});
     }
   } else {
     // 관리 링크를 PayPal 주소로 따로 보낼 예약인데 확인 메일에서 멈춤 → 결과 미상 알림에 한 줄 더(링크·주소는 안 적음).
@@ -874,7 +868,7 @@ const originalHandler = async (event) => {
         }
         results.steps.email = `outcome_unknown: ${err.code || err.message}`;
         results.stepStatus.email = STEP.OUTCOME_UNKNOWN;
-        notify('admin', `⚠️ <b>확인메일 발송 결과 미상</b>\n\n주문: <code>${escapeTelegram(orderID)}</code>\n오류: ${escapeTelegram(err.code || err.message)}\n→ 자동 재발송하지 않았습니다. 수신 여부 확인 후 수동 처리하세요.${manageLinkHeld ? MANAGE_LINK_HELD_NOTE : ''}`).catch(() => {});
+        notify('admin', paymentAlertText(manageLinkHeld ? 'mailUnknownLinkHeld' : 'mailUnknown', { ref: orderID, trip: storedBooking, tech: [err.code || err.message] })).catch(() => {});
       } else {
         // 확실히 안 나갔다 → 마커를 풀어 재발송(재시도 안전).
         results.stepStatus.email = STEP.RETRYABLE;
@@ -948,7 +942,9 @@ const originalHandler = async (event) => {
       key: `booking-processor-fail:${failedKeySig}`,
       channel: 'error',
       severity: 'high',
-      message: `⚠️ <b>booking-processor 일부 단계 실패</b>\n\n예약: <code>${escapeTelegram(bookingRef || '-')}</code>\n실패:\n${escapeTelegram(failedSteps.join('\n'))}`,
+      message: paymentAlertText('afterPaymentPart', {
+        ref: bookingRef || orderID, trip: storedBooking, facts: [['안 된 일', failedStepText(failedSteps)]], tech: failedSteps,
+      }),
       context: { bookingRef, orderID, step: failedKeySig },
     }).catch(() => {});
   }

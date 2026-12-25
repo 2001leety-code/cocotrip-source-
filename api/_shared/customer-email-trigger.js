@@ -26,6 +26,7 @@
 import { sendEmail } from '../_send-email.js';
 import { notify } from './notify.js';
 import { isPreviewSuppressed, isNotificationSuppressed, emailSuppressedReceipt } from './preview-notification-policy.js';
+import { paymentAlertText } from './payment-alert-text.js';
 
 const RETRY_COLLECTION = 'pending_email_retries';
 const MAX_BODY_LOG = 200;
@@ -90,18 +91,11 @@ export async function sendCustomerEmailWithAlert({ db, to, subject, html, text, 
     }
 
     // 2) Operator alert — make the silent failure loud.
-    const alertLines = [
-      `⚠️ <b>고객 이메일 발송 실패</b>`,
-      `<b>받는 사람:</b> ${to.replace(/[<>&]/g, '_')}`,
-      context.bookingRef ? `<b>예약번호:</b> <code>${String(context.bookingRef).replace(/[<>&]/g, '_')}</code>` : '',
-      context.emailType ? `<b>종류:</b> ${context.emailType}` : '',
-      `<b>실패사유:</b> ${reason.replace(/[<>&]/g, '_').slice(0, 250)}`,
-      ``,
-      // 정말 저장했을 때만 "등록됨" — booking-confirm 은 db 를 넘기지 않아 자동으로 다시 가지 않는다.
-      ...(queued
-        ? [`→ <code>${RETRY_COLLECTION}</code> 등록됨, 5분 cron 자동 재시도`, `→ 즉시 수동: 운영자가 직접 이메일 발송 / 사용자 채팅 안내`]
-        : [`→ 자동으로 다시 보내지 않습니다. 손님이 받았는지 확인하고 손으로 보내 주세요.`]),
-    ].filter(Boolean).join('\n');
+    // 정말 저장했을 때만 "저절로 다시" — booking-confirm 은 db 를 넘기지 않아 자동으로 다시 가지 않는다.
+    const alertLines = paymentAlertText(queued ? 'guestMailFailed' : 'guestMailFailedNoRetry', {
+      ref: context.bookingRef, facts: [['받는 사람', to]],
+      tech: [context.emailType, reason.slice(0, 250), queued ? RETRY_COLLECTION : 'NOT_QUEUED'],
+    });
     notify('booking', alertLines).catch((alertErr) => {
       console.error('[customer-email] notify failed:', alertErr.message);
     });

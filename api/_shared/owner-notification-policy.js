@@ -47,7 +47,7 @@ export const OWNER_SOURCE_FIELDS = Object.freeze([...new Set(OWNER_SOURCES.flatM
 const COPY = Object.freeze({
   ko: { title: 'CocoTrip 운영 알림', booking: '새 예약이 접수되었습니다. 운영센터에서 확인하세요.', inquiry: '새 문의가 접수되었습니다. 운영센터에서 확인하세요.',
     cancellation: '예약이 취소되었습니다. 운영센터에서 확인하세요.', refund: '예약 취소·환불이 접수되었습니다. 운영센터에서 확인하세요.',
-    payment_issue: '결제나 예약 처리에 확인할 문제가 생겼습니다. 운영센터에서 확인하세요.',
+    payment_issue: '결제나 예약에 확인할 일이 생겼어요. 무슨 일인지와 하실 일은 텔레그램에 적혀 있어요.',
     booking_change: '예약 내용이 변경되었습니다. 운영센터에서 확인하세요.', driver_unassigned: '기사님이 정해지지 않은 예약이 있습니다. 배차를 확인하세요.' },
   en: { title: 'CocoTrip operations', booking: 'A new reservation was received. Check the operations center.', inquiry: 'A new inquiry was received. Check the operations center.',
     cancellation: 'A reservation was cancelled. Check the operations center.', refund: 'A cancellation with a refund was received. Check the operations center.',

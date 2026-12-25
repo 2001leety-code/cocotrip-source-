@@ -36,6 +36,7 @@
 import { verifyAdminToken } from './_shared/admin-auth.js';
 import { captureError } from './_shared/sentry.js';
 import { settleAlert } from './_shared/after-response.js';
+import { paymentAlertText, krwText } from './_shared/payment-alert-text.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { notify } from './_shared/notify.js';
@@ -98,21 +99,11 @@ async function releaseSeatsAfterRefund({ adminDb, bookingRef, bookingId, booking
     // NO_SNAPSHOT_BINDING = 비슬롯 상품(수동입금·차터 등)의 정상 상태 → 조용히 통과(알림 홍수 방지).
     console.warn('[admin-booking-action] slot release skipped:', release.reason, { bookingRef, action });
     if (release.reason === 'NO_CONFIRMED_RECORD') {
-      await settleAlert(notify('admin', [
-        '⚠️ <b>환불 완료 — 좌석 해제 보류 (확정 원장 없음)</b>',
-        `<code>${bookingRef}</code> · ${action}`,
-        `슬롯: ${release.slot?.tourId} / ${release.slot?.date} / ${release.slot?.slotId}`,
-        '→ 이 주문이 좌석을 확정한 기록이 없어 좌석을 건드리지 않았습니다. 수동 확인 필요.',
-      ].join('\n')));
+      await settleAlert(notify('admin', paymentAlertText('seatKept', { ref: bookingRef, trip: bookingData, tech: [release.reason, action, [release.slot?.tourId, release.slot?.date, release.slot?.slotId].filter(Boolean).join(' / ')] })));
     }
   } catch (e) {
     console.error('[admin-booking-action] slot release failed (non-fatal):', e.message);
-    await settleAlert(notify('admin', [
-      '🚨 <b>환불 완료 — 좌석 해제 실패 (좌석이 잠긴 채 남음)</b>',
-      `<code>${bookingRef}</code> · ${action}`,
-      `오류: ${(e.message || '').slice(0, 200)}`,
-      '→ 환불은 정상. 해당 슬롯의 확정석만 수동 해제 필요.',
-    ].join('\n')));
+    await settleAlert(notify('admin', paymentAlertText('seatStuck', { ref: bookingRef, trip: bookingData, tech: [action, (e.message || '').slice(0, 200)] })));
   }
 }
 
@@ -190,16 +181,12 @@ async function casFromCanceling(adminDb, ref, patch) {
   });
 }
 
-async function alertRefundUnknown({ bookingRef, captureID, code }) {
+async function alertRefundUnknown({ bookingRef, booking, captureID, code }) {
   await throttledTelegramAlert({
     key: `refund-outcome-unknown-${bookingRef}`,
     channel: 'admin',
     severity: 'critical',
-    message: `🚨 <b>관리자 환불 결과 미상 — PayPal 대조 필요</b>\n`
-      + `<code>${bookingRef}</code>\n`
-      + `capture: <code>${captureID}</code>\n`
-      + `코드: ${code}\n`
-      + `→ 재시도 금지. PayPal 거래내역에서 환불 여부·금액 확인 후 수동 확정`,
+    message: paymentAlertText(code === 'REFUND_AMOUNT_MISMATCH' ? 'refundAmountOdd' : 'refundUnknownByAdmin', { ref: bookingRef, trip: booking, tech: [captureID, code] }),
     context: { bookingRef, code, source: 'admin-refund-booking' },
   }).catch(() => {});
 }
@@ -301,7 +288,7 @@ async function handleRefundBooking({ res, JSON_HEADERS, adminDb, adminUid, admin
           updatedAt: FieldValue.serverTimestamp(),
         });
       } catch (e) { console.error('[admin-booking-action] REFUND_UNKNOWN write failed:', e.message); }
-      await alertRefundUnknown({ bookingRef, captureID, code: result.code || 'UNKNOWN' });
+      await alertRefundUnknown({ bookingRef, booking, captureID, code: result.code || 'UNKNOWN' });
       return send(202, _err('환불 처리를 확인 중입니다. PayPal 에서 결과를 확인한 뒤 수동 확정하세요.', 'REFUND_PENDING_VERIFICATION'));
     }
     // PayPal 이 실패를 명시적으로 확인 — 돈이 안 움직였다 → CONFIRMED 복구(재시도 허용).
@@ -325,7 +312,7 @@ async function handleRefundBooking({ res, JSON_HEADERS, adminDb, adminUid, admin
         updatedAt: FieldValue.serverTimestamp(),
       });
     } catch (e) { console.error('[admin-booking-action] REFUND_UNKNOWN (amount) write failed:', e.message); }
-    await alertRefundUnknown({ bookingRef, captureID, code: 'REFUND_AMOUNT_MISMATCH' });
+    await alertRefundUnknown({ bookingRef, booking, captureID, code: 'REFUND_AMOUNT_MISMATCH' });
     return send(202, _err('환불 금액이 결제 전액과 일치하지 않아 확인이 필요합니다.', 'REFUND_PENDING_VERIFICATION'));
   }
 
@@ -375,15 +362,9 @@ async function handleRefundBooking({ res, JSON_HEADERS, adminDb, adminUid, admin
 
   await releaseSeatsAfterRefund({ adminDb, bookingRef, bookingId: bookingRef, bookingData: booking, action, refundFinal });
 
-  await settleAlert(notify('booking', [
-    '🧾 <b>관리자 전액 환불</b>',
-    '',
-    `<b>예약번호:</b> <code>${bookingRef}</code>`,
-    `<b>사유:</b> ${reasonText}`,
-    `<b>환불액:</b> $${refundedUSD} / ₩${refundedKRW.toLocaleString('ko-KR')}`,
-    `<b>PayPal refund:</b> <code>${refund.id}</code>`,
-    result.pending ? '🟠 PENDING — 확정 전(좌석·고객 안내 보류)' : null,
-  ].filter(Boolean).join('\n')));
+  await settleAlert(notify('booking', paymentAlertText(refundFinal ? 'adminRefundDone' : 'adminRefundSent', {
+    ref: bookingRef, trip: booking, facts: [['이유', reasonText], ['환불액', `$${refundedUSD} / ₩${refundedKRW.toLocaleString('ko-KR')}`]], tech: [refund.id, result.pending ? 'PENDING' : ''],
+  })));
 
   if (refundFinal) {
     sendCustomerNotification('refunded', {
@@ -394,7 +375,7 @@ async function handleRefundBooking({ res, JSON_HEADERS, adminDb, adminUid, admin
       language: lang,
     }).catch(() => {});
   } else {
-    await settleAlert(notify('admin', `🟠 <b>관리자 환불 PENDING 관측 (eCheck?)</b>\n<code>${bookingRef}</code>\nrefund: <code>${refund.id}</code>\n→ 고객 안내·좌석 해제 보류. 실패 시 REFUND.FAILED webhook 이 REFUND_FAILED 로 전환`));
+    await settleAlert(notify('admin', paymentAlertText('refundPendingNoMail', { ref: bookingRef, trip: booking, tech: [refund.id, 'PENDING'] })));
   }
 
   return send(200, {
@@ -788,7 +769,7 @@ export default async function handler(req, res) {
         // 🟠 F3c-lite (옵션 B, 2026-07-16): PENDING 은 비종단 — REFUNDED 종단은 유지하되 운영자에게
         //   관측 알럿. FAILED 뒤집힘은 F4 webhook(REFUND_FAILED)이 치유. strict 전환은 샌드박스 실측 후.
         if (result.pending) {
-          notify('admin', `🟠 <b>admin 환불 PENDING 관측 (eCheck?)</b>\n<code>${bookingRef}</code>\nrefund: <code>${paypalRefund.id}</code>\n→ 실패 시 REFUND.FAILED webhook 이 REFUND_FAILED 로 전환`).catch(() => {});
+          notify('admin', paymentAlertText('refundPendingByAdmin', { ref: bookingRef, trip: { ...pending, ...bookingData }, facts: [['환불액', krwText(refundKrw)]], tech: [paypalRefund.id, 'PENDING'] })).catch(() => {});
         }
       } else {
         console.warn('[admin-booking-action] mark-refunded without captureID — Firestore-only refund (manual PayPal expected):', bookingRef);
@@ -897,7 +878,7 @@ export default async function handler(req, res) {
         paypalRefund = result.refund;
         refundFinal = result.final === true;
         if (result.pending) {
-          notify('admin', `🟠 <b>배차실패 취소 환불 PENDING (eCheck?)</b>\n<code>${bookingRef}</code>\nrefund: <code>${paypalRefund.id}</code>`).catch(() => {});
+          notify('admin', paymentAlertText('refundPendingByAdmin', { ref: bookingRef, trip: { ...pending, ...bookingData }, facts: [['환불액', krwText(refundKrw)]], tech: [paypalRefund.id, 'PENDING', 'dispatch-cancel'] })).catch(() => {});
         }
       } else {
         console.warn('[admin-booking-action] dispatch-cancel without captureID — 수동 환불 필요:', bookingRef);
@@ -928,15 +909,9 @@ export default async function handler(req, res) {
       //   (예약은 CANCELED 로 확정되지만 좌석은 잠긴 채 남는다. 위 booking 알림의 "수동 환불 필요" 가 탐지선.)
       await releaseSeatsAfterRefund({ adminDb, bookingRef, bookingId, bookingData, action, refundFinal });
 
-      await settleAlert(notify('booking', [
-        '🚐 <b>배차 실패 — 예약 취소 + 전액 환불</b>',
-        '',
-        `<b>예약번호:</b> <code>${bookingRef}</code>`,
-        `<b>사유:</b> ${reasonText}`,
-        `<b>환불액:</b> ₩${refundKrw.toLocaleString('ko-KR')}`,
-        `<b>이메일:</b> ${pending.customerEmail}`,
-        paypalRefund ? `<b>PayPal refund:</b> <code>${paypalRefund.id}</code>` : '⚠️ captureID 없음 — 수동 환불 필요',
-      ].filter(Boolean).join('\n')));
+      await settleAlert(notify('booking', paymentAlertText(paypalRefund ? 'dispatchCanceled' : 'dispatchCanceledNoRefund', {
+        ref: bookingRef, trip: { ...pending, ...bookingData }, facts: [['이유', reasonText], ['환불액', krwText(refundKrw)], ['손님 메일', pending.customerEmail]], tech: [paypalRefund ? paypalRefund.id : 'NO_CAPTURE_ID'],
+      })));
 
       // 고객 안내 — 사유를 그대로 전달한다(운영자가 남긴 문장이 곧 고객 안내문).
       sendCustomerNotification('refunded', {

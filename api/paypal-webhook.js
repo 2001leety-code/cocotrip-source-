@@ -37,6 +37,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
 import { settleAlert } from './_shared/after-response.js';
+import { paymentAlertText, usdText } from './_shared/payment-alert-text.js';
 import { notify } from './_shared/notify.js';
 import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { confirmBookingAsPaid } from './_shared/booking-confirm.js';
@@ -298,6 +299,9 @@ async function logWebhookEventStrict({ db, eventId, eventType, status, detail, e
   );
 }
 
+/** 받은 돈. PayPal 은 거의 늘 달러다 — 다른 통화면 통화 이름을 같이 적는다. */
+const receivedText = (amount, currency) => (!currency || currency === 'USD' ? usdText(amount) : `${amount} ${currency}`);
+
 async function alertAdmin(text) {
   try { await notify('admin', text); } catch {}
 }
@@ -369,29 +373,13 @@ async function releaseSeatsAfterRefundWebhook({
     // ALREADY_RELEASED = cancelBooking·admin 이 먼저 풀고 웹훅이 뒤따라온 정상 경로.
     console.warn('[paypal-webhook] slot release skipped:', release.reason, { bookingRef });
     if (release.reason === 'NO_CONFIRMED_RECORD') {
-      await alertAdmin([
-        '⚠️ <b>환불 완료 — 좌석 해제 보류 (확정 원장 없음)</b>',
-        '',
-        `<b>예약번호:</b> <code>${bookingRef}</code>`,
-        `<b>슬롯:</b> ${release.slot?.tourId} / ${release.slot?.date} / ${release.slot?.slotId}`,
-        '',
-        '→ 이 주문이 좌석을 확정한 기록이 없어 좌석을 건드리지 않았습니다',
-        '   (기록 없이 빼면 다른 손님의 확정석을 지웁니다). 좌석 수동 확인 필요.',
-      ].join('\n'));
+      await alertAdmin(paymentAlertText('seatKept', { ref: bookingRef, trip: bookingData, tech: [captureId, release.reason, [release.slot?.tourId, release.slot?.date, release.slot?.slotId].filter(Boolean).join(' / ')] }));
     }
     return false;
   } catch (e) {
     console.error('[paypal-webhook] slot release failed (non-fatal):', e.message);
     captureError(e, { tag: 'paypal-webhook-slot-release', captureId, bookingRef });
-    await alertAdmin([
-      '🚨 <b>환불 완료 — 좌석 해제 실패 (좌석이 잠긴 채 남음)</b>',
-      '',
-      `<b>예약번호:</b> <code>${bookingRef}</code>`,
-      `<b>Capture:</b> <code>${captureId}</code>`,
-      `<b>오류:</b> ${(e.message || '').slice(0, 200)}`,
-      '',
-      '→ 환불 기록은 정상. 해당 슬롯의 확정석만 수동 해제 필요.',
-    ].join('\n'));
+    await alertAdmin(paymentAlertText('seatStuck', { ref: bookingRef, trip: bookingData, tech: [captureId, (e.message || '').slice(0, 200)] }));
     return false;
   }
 }
@@ -447,7 +435,7 @@ async function guardWebhookEnvironment({ db, eventId, eventType, environment, bo
       captureId: captureId || null,
     },
   });
-  await alertAdmin(`🚨 <b>웹훅 환경 불일치 — 격리</b>\n\n이벤트: ${eventType}\n웹훅: ${environment}\n예약: ${verdict.bookingEnvironment || '표시없음'}\n예약번호: <code>${bookingRef || bookingsDocId || '-'}</code>\n→ 데이터를 갱신하지 않았습니다.`);
+  await alertAdmin(paymentAlertText('testAndRealMixed', { ref: bookingRef || bookingsDocId, tech: [eventType, captureId, `소식 ${environment}`, `예약 ${verdict.bookingEnvironment || '표시 없음'}`] }));
   return { ok: false, status: ENV_GUARD.MISMATCH, bookingEnvironment: verdict.bookingEnvironment };
 }
 
@@ -469,17 +457,9 @@ function respondRetryable(res, reason, detail) {
  */
 async function alertVerifyFailedDedup({ db, eventId, reason, eventType }) {
   const reasonKey = String(reason || 'unknown').slice(0, 200);
-  const message = [
-    '🚨 <b>PayPal Webhook signature 검증 실패</b>',
-    '',
-    `<b>이벤트 ID:</b> <code>${(eventId || 'unknown').slice(0, 80)}</code>`,
-    `<b>이벤트 타입:</b> ${eventType || 'unknown'}`,
-    `<b>실패 사유:</b> ${reasonKey}`,
-    '',
-    '→ 본 응답은 PayPal 에 200 ack (재시도 storm 차단). 진짜 misconfig 라면',
-    '  PAYPAL_WEBHOOK_ID 또는 PAYPAL_*_CLIENT_SECRET 점검 필요.',
-    '→ 1시간당 같은 사유 1회만 알림 (dedup).',
-  ].join('\n');
+  const message = paymentAlertText('paypalNewsUnproven', {
+    tech: [(eventId || 'unknown').slice(0, 80), eventType || 'unknown', reasonKey, 'PAYPAL_WEBHOOK_ID 또는 PAYPAL_*_CLIENT_SECRET 점검'],
+  });
 
   if (!db) {
     await settleAlert(notify('admin', message));
@@ -548,7 +528,7 @@ export default async function handler(req, res) {
       // 이 환경에 맞는 Webhook ID 가 없다 → 검증 불가. 다른 환경 ID 로 대신하지 않는다.
       const missingKey = isSandboxDeploy ? 'PAYPAL_SANDBOX_WEBHOOK_ID' : 'PAYPAL_WEBHOOK_ID';
       console.error(`[paypal-webhook] ${missingKey} not configured — rejecting`);
-      await alertAdmin(`🚨 <b>PayPal Webhook 미구성</b>\n\n${missingKey} env 누락 (${isSandboxDeploy ? 'sandbox' : 'live'} 배포).\n→ 다른 환경의 Webhook ID 로 대체하지 않습니다.`);
+      await alertAdmin(paymentAlertText('paypalNewsOff', { tech: [`${missingKey} 없음`, isSandboxDeploy ? 'sandbox' : 'live'] }));
       res.writeHead(503, JSON_HEADERS);
       return res.end(JSON.stringify({ ok: false, error: 'webhook not configured' }));
     }
@@ -739,11 +719,7 @@ export default async function handler(req, res) {
               //   rejected·skipped·unknown = 기록 없이 재시도 응답(unknown 은 중복 알림 감수 — 위험한 쪽은 유실).
               let sent;
               try {
-                sent = await notify('admin',
-                  '🚨 <b>PayPal Webhook — 미결제로 닫은 주문에 결제 완료</b>\n\n' +
-                  `PayPal Order: <code>${paypalOrderId}</code>\nPayPal TX: <code>${paypalTxId}</code>\n금액: $${amountUSD} ${currency}\n` +
-                  '→ payment_reviews 격리됨. 예약 미확정 · 자동 환불 없음 — 수동 확정/환불 판단.'
-                );
+                sent = await notify('admin', paymentAlertText('paidAfterClosed', { ref: paypalOrderId, facts: [['금액', receivedText(amountUSD, currency)]], tech: [paypalTxId, 'CAPTURED_AFTER_VOID'] }));
               } catch (e) {
                 sent = { ok: false, delivery: 'unknown', error: e.message };
               }
@@ -778,13 +754,7 @@ export default async function handler(req, res) {
           status: 'unmatched',
           detail: { reason: 'no_booking_ref', amountUSD, currency, paypalTxId, paypalOrderId },
         });
-        await alertAdmin(
-          '⚠️ <b>PayPal Webhook — bookingRef 미매칭</b>\n\n' +
-          `PayPal TX: <code>${paypalTxId}</code>\n` +
-          (paypalOrderId ? `PayPal Order: <code>${paypalOrderId}</code>\n` : '') +
-          `금액: $${amountUSD} ${currency}\n` +
-          'memo 에 CT-YYYYMMDD-XXX 패턴 없음 — admin UI 에서 수동 매칭 필요'
-        );
+        await alertAdmin(paymentAlertText('paidNoBookingNumber', { facts: [['들어온 돈', receivedText(amountUSD, currency)]], tech: [paypalTxId, paypalOrderId, 'NO_BOOKING_REF'] }));
         res.writeHead(200, JSON_HEADERS);
         return res.end(JSON.stringify({ ok: true, status: 'unmatched' }));
       }
@@ -797,12 +767,7 @@ export default async function handler(req, res) {
           status: 'unmatched',
           detail: { reason: 'pending_not_found', bookingRef, amountUSD, paypalTxId },
         });
-        await alertAdmin(
-          '⚠️ <b>PayPal Webhook — pending_bookings 없음</b>\n\n' +
-          `예약번호: <code>${bookingRef}</code>\n` +
-          `PayPal TX: <code>${paypalTxId}</code>\n` +
-          `금액: $${amountUSD} ${currency}`
-        );
+        await alertAdmin(paymentAlertText('paidNoBooking', { ref: bookingRef, facts: [['들어온 돈', receivedText(amountUSD, currency)]], tech: [paypalTxId, 'PENDING_NOT_FOUND'] }));
         res.writeHead(200, JSON_HEADERS);
         return res.end(JSON.stringify({ ok: true, status: 'unmatched' }));
       }
@@ -833,14 +798,10 @@ export default async function handler(req, res) {
             tolerancePct: tolerance,
           },
         });
-        await alertAdmin(
-          '⚠️ <b>PayPal Webhook — 금액 불일치</b>\n\n' +
-          `예약번호: <code>${bookingRef}</code>\n` +
-          `PayPal TX: <code>${paypalTxId}</code>\n` +
-          `결제: $${amountUSD}\n` +
-          `예상: $${expectedUSD.toFixed(2)} (허용오차 ${(tolerance * 100).toFixed(1)}%)\n\n` +
-          'admin UI 에서 수동 검토'
-        );
+        await alertAdmin(paymentAlertText('paidWrongAmount', {
+          ref: bookingRef, trip: { ...pending, amountUSD: expectedUSD }, facts: [['들어온 돈', receivedText(amountUSD, currency)]],
+          tech: [paypalTxId, 'AMOUNT_MISMATCH', `허용 차이 ${(tolerance * 100).toFixed(1)}%`],
+        }));
         res.writeHead(200, JSON_HEADERS);
         return res.end(JSON.stringify({ ok: true, status: 'amount_mismatch' }));
       }
@@ -871,7 +832,7 @@ export default async function handler(req, res) {
           status: 'confirm_failed',
           detail: { reason: result.code, error: result.error, bookingRef, paypalTxId },
         });
-        await alertAdmin(`🚨 <b>PayPal Webhook confirm 실패 (재전송 대기)</b>\n\n예약: ${bookingRef}\n사유: ${result.error}`);
+        await alertAdmin(paymentAlertText('paidNotConfirmed', { ref: bookingRef, trip: pending, facts: [['들어온 돈', receivedText(amountUSD, currency)]], tech: [paypalTxId, result.code, result.error] }));
         // 🔴 2026-07-29: 이전엔 200 이었다. 예약 확정 저장이 실패했는데 PayPal 이 재전송하지
         //   않으면 **결제는 됐고 예약은 확정 안 된 상태**가 영구히 남는다.
         return respondRetryable(res, 'confirm_booking_failed', result.error);
@@ -969,7 +930,7 @@ export default async function handler(req, res) {
               refundedUSD,
             },
           });
-          await alertAdmin(`⚠️ <b>cart 환불 webhook — 형제 ${captureFieldMatch.size}건이 captureID 공유</b>\n\nCapture: <code>${captureId}</code>\n환불액: $${refundedUSD}\n→ 어느 라인 환불인지 수동 확인 필요`);
+          await alertAdmin(paymentAlertText('refundWhichCartItem', { facts: [['환불액', usdText(refundedUSD)], ['건수', `${captureFieldMatch.size}건`]], tech: [captureId, 'CART_SHARED_CAPTURE'] }));
           res.writeHead(200, JSON_HEADERS);
           return res.end(JSON.stringify({ ok: true, status: 'ambiguous' }));
         }
@@ -999,7 +960,7 @@ export default async function handler(req, res) {
           status: 'unmatched',
           detail: { reason: 'capture_not_in_bookings', captureId },
         });
-        await alertAdmin(`⚠️ <b>PayPal 환불 webhook — booking 미매칭</b>\n\nCapture: <code>${captureId}</code>\n환불액: $${refundedUSD}`);
+        await alertAdmin(paymentAlertText('refundNoBooking', { facts: [['환불액', usdText(refundedUSD)]], tech: [captureId, 'CAPTURE_NOT_IN_BOOKINGS'] }));
         res.writeHead(200, JSON_HEADERS);
         return res.end(JSON.stringify({ ok: true, status: 'unmatched' }));
       }
@@ -1103,7 +1064,7 @@ export default async function handler(req, res) {
             status: 'retryable_error',
             detail: { reason: e.message, captureId, refundId },
           });
-          await alertAdmin(`🚨 <b>환불 웹훅 처리 실패 (재시도 대기)</b>\n\nCapture: <code>${captureId}</code>\n환불액: $${refundedUSD}\n사유: ${e.message}`);
+          await alertAdmin(paymentAlertText('refundNotWritten', { ref: bookingRef, trip: bookingData, facts: [['환불액', usdText(refundedUSD)]], tech: [captureId, refundId, e.message] }));
           res.writeHead(503, JSON_HEADERS);
           return res.end(JSON.stringify({ ok: false, status: 'retryable', error: 'refund ledger unavailable' }));
         }
@@ -1114,7 +1075,7 @@ export default async function handler(req, res) {
         if (refundOutcome.reason === 'environment_mismatch') {
           // 샌드박스 웹훅이 운영 예약을(또는 그 반대) 건드리려 한 것. 데이터는 손대지 않았다.
           console.error('[paypal-webhook] 환경 불일치로 격리:', verifiedEnvironment, '→', refundOutcome.bookingEnvironment);
-          await alertAdmin(`🚨 <b>환불 웹훅 환경 불일치 — 격리</b>\n\n웹훅: ${verifiedEnvironment}\n예약: ${refundOutcome.bookingEnvironment || '표시없음'}\nCapture: <code>${captureId}</code>\n→ 데이터를 갱신하지 않았습니다.`);
+          await alertAdmin(paymentAlertText('testAndRealMixed', { ref: bookingRef, tech: [eventType, captureId, `소식 ${verifiedEnvironment}`, `예약 ${refundOutcome.bookingEnvironment || '표시 없음'}`] }));
         }
         if (refundOutcome.reason === 'unmatched') {
           await logWebhookEvent({
@@ -1122,7 +1083,7 @@ export default async function handler(req, res) {
             status: 'unmatched',
             detail: { reason: 'booking_docs_missing', captureId, refundId },
           });
-          await alertAdmin(`⚠️ <b>PayPal 환불 webhook — booking 미매칭</b>\n\nCapture: <code>${captureId}</code>\n환불액: $${refundedUSD}`);
+          await alertAdmin(paymentAlertText('refundNoBooking', { ref: bookingRef, facts: [['환불액', usdText(refundedUSD)]], tech: [captureId, 'BOOKING_DOCS_MISSING'] }));
         }
         res.writeHead(200, JSON_HEADERS);
         return res.end(JSON.stringify({ ok: true, status: refundOutcome.reason, bookingRef }));
@@ -1141,15 +1102,12 @@ export default async function handler(req, res) {
         captureId,
       });
 
-      const telText = [
-        '💸 <b>환불 자동 처리 (PayPal Webhook)</b>',
-        '',
-        `<b>예약번호:</b> <code>${bookingRef}</code>`,
-        `<b>이번 환불:</b> $${refundedUSD} (≈ ₩${refundedKRW.toLocaleString('ko-KR')})`,
-        `<b>누적 환불:</b> $${refundOutcome.cumulativeRefundedUSD}`,
-        `<b>상태:</b> ${refundOutcome.status}`,
-        `<b>Capture:</b> <code>${captureId}</code>`,
-      ].join('\n');
+      const telText = paymentAlertText(
+        String(event?.resource?.status || '').toUpperCase() !== 'COMPLETED' ? 'refundNews' : refundOutcome.status === 'REFUNDED' ? 'refundDone' : 'refundPartDone', {
+          ref: bookingRef, trip: bookingData,
+          facts: [['이번 환불', `$${refundedUSD} (≈ ₩${refundedKRW.toLocaleString('ko-KR')})`], ['누적 환불', `$${refundOutcome.cumulativeRefundedUSD}`]],
+          tech: [captureId, refundOutcome.status],
+        });
       await settleAlert(notify('booking', telText));
 
       res.writeHead(200, JSON_HEADERS);
@@ -1190,7 +1148,7 @@ export default async function handler(req, res) {
             status: 'ambiguous',
             detail: { reason: 'captureID_shared_by_cart_siblings', refundId, captureId, candidates: byCapture.docs.map((d) => d.id) },
           });
-          await alertAdmin(`⚠️ <b>환불 ${isFailed ? '실패' : 'PENDING'} webhook — cart 형제 공유로 특정 불가</b>\n\nRefund: <code>${refundId}</code>\nCapture: <code>${captureId}</code>\n→ 수동 확인 필요`);
+          await alertAdmin(paymentAlertText(isFailed ? 'refundFailedNoBooking' : 'refundPendingNoBooking', { tech: [refundId, captureId, 'CART_SHARED_CAPTURE'] }));
           res.writeHead(200, JSON_HEADERS);
           return res.end(JSON.stringify({ ok: true, status: 'ambiguous' }));
         }
@@ -1204,7 +1162,7 @@ export default async function handler(req, res) {
           detail: { reason: 'refund_not_in_bookings', refundId, captureId },
         });
         // FAILED 는 돈 문제 — 매칭 실패도 조용히 버리지 않는다.
-        if (isFailed) await alertAdmin(`🚨 <b>환불 실패 webhook — booking 미매칭</b>\n\nRefund: <code>${refundId}</code>\nCapture: <code>${captureId}</code>\n→ PayPal 거래내역에서 수동 대조 필요`);
+        if (isFailed) await alertAdmin(paymentAlertText('refundFailedNoBooking', { tech: [refundId, captureId, 'REFUND_NOT_IN_BOOKINGS'] }));
         res.writeHead(200, JSON_HEADERS);
         return res.end(JSON.stringify({ ok: true, status: 'unmatched' }));
       }
@@ -1264,14 +1222,7 @@ export default async function handler(req, res) {
       }
 
       // processed 기록은 위 transaction 이 이미 원자적으로 남겼다.
-      await alertAdmin([
-        '🚨 <b>환불 실패 (PayPal Webhook) — 고객에게 돈이 안 갔음</b>',
-        '',
-        `<b>예약번호:</b> <code>${failBookingRef}</code>`,
-        `<b>Refund:</b> <code>${refundId}</code>`,
-        `<b>Capture:</b> <code>${captureId}</code>`,
-        '→ status=REFUND_FAILED 로 전환됨. PayPal 에서 원인 확인 후 수동 재환불 필요',
-      ].join('\n'));
+      await alertAdmin(paymentAlertText('refundFailed', { ref: failBookingRef, trip: matched.data(), tech: [refundId, captureId, 'REFUND_FAILED'] }));
 
       res.writeHead(200, JSON_HEADERS);
       return res.end(JSON.stringify({ ok: true, status: 'refund_failed', bookingRef: failBookingRef }));

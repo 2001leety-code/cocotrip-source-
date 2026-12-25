@@ -6,6 +6,7 @@
  * 제목(첫 줄)은 남는다 → 알림 글을 새로 쓸 때 첫 줄에 손님 이름·자유 글을 넣지 말 것.
  * 줄을 더할 때 = 이름표만이 아니라 값이 손님 글일 수 있는지도 본다(메모 안에 "인원: …" 이 들어 있을 수 있다).
  */
+import { PAYMENT_ALERT_LINES } from './payment-alert-text.js';
 import { loadPricingSpec, productDisplayLabel } from './pricing.js';
 
 // 예약 번호는 주소에 넣지 않는다. owner-notification-policy.js OWNER_PUSH_URL 과 같은 화면.
@@ -19,7 +20,7 @@ const REF = /^(?:(?:CT|ADMIN-BYPASS|MANUAL|TEST)-[\w-]{3,60}|(?=\w*[A-Z])(?=\w*\
 // 숫자·날짜·금액·건수만 있는 줄.
 const STAT_LABELS = [
   '날짜', '시간', '인원', '일수', 'pax', '대상일', '답할 수 있는 마감',
-  '금액', '결제 금액', '결제', '예상', '원화 환산', '환불액', '이번 환불', '누적 환불', '사용', '직전',
+  '금액', '결제 금액', '결제', '예상', '원화 환산', '환불액', '이번 환불', '누적 환불', '사용', '받은 금액', '들어온 돈', '환불할 금액', '직전',
   '대상', '발송', '발송 성공', '이미 발송됨', '스킵', '수신거부 스킵', '이미 전환', '오류', '건수', '오늘 발송',
   'WhatsApp 새 상담 글', 'WhatsApp 받지 못한 글', 'WhatsApp 사용자 이름으로 온 글', 'D-0', 'D-1', 'D-2', 'D-3',
   '수동 환불 대상', '미답변 CS 티켓', '미응답 plan 신고', '가입 쿠폰 0건 회원', 'booking-processor 처리 누락',
@@ -48,15 +49,6 @@ const VEHICLE = /^(?:hyundai )?(?:staria|sprinter|bus)(?:[ _]\d{1,2})?$/i;
 // 돈 처리가 걸린 고정 문장 — 글자가 그대로 같을 때만 남긴다(변수가 섞인 줄은 넣지 말 것).
 export const FIXED_LINES = new Set([
   '본문은 생략했습니다.',
-  '⚠️ captureID 없음 — 수동 환불 필요',
-  '🟠 PENDING — 확정 전(좌석·고객 안내 보류)',
-  '→ 수동 환불 필요',
-  '→ capture 전 차단 — 환불 불필요',
-  '자동환불 시도 중 — 후속 알림이 없으면 수동환불 필요',
-  '자동환불: 성공',
-  '자동환불: 실패 — 수동환불 필요',
-  '→ 재시도 금지. PayPal 거래내역에서 환불 여부·금액 확인 후 수동 확정',
-  '→ payment_reviews 격리됨. 예약 미확정 · 자동 환불 없음 — 수동 확정/환불 판단.',
   '⚠️ 시트 수동 갱신 필요',
   // whatsapp-inbox-webhook.js buildWhatsAppMissedAlert
   '상담 중이 아닐 때 왔거나 시작 글과 동시에 온 글입니다.',
@@ -148,7 +140,8 @@ export function discordSafeText(html) {
   const customerAt = lines.findIndex((l) => CUSTOMER_TEXT.test(l.raw.trim()));
   lines.slice(1, customerAt > 0 ? customerAt : undefined).forEach((line, i) => {
     const { raw, text } = line;
-    if (FIXED_LINES.has(text)) { out.push(text); return; }
+    // 뒤의 것 = 결제·환불 급한 알림의 바뀌지 않는 줄(손님 쪽·지금 하실 일)
+    if (FIXED_LINES.has(text) || PAYMENT_ALERT_LINES.has(text)) { out.push(text); return; }
 
     // 예약 번호만 있는 줄(<code>) 과 목록 줄(" - <code>번호</code> 이름 …") → 번호만.
     const tag = raw.match(/^\s*([-•·]?)\s*<code>([^<]+)<\/code>/);

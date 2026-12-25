@@ -136,7 +136,7 @@ describe('응답 뒤에 마칠 일', () => {
 describe('뜻밖의 결제 오류 알림', () => {
   it('Sentry 와 텔레그램으로 함께 간다 — 주문번호와 오류 이름만, 오류 원문과 이상한 번호는 없다', async () => {
     const err = Object.assign(new TypeError('guest@example.invalid 010-1234-5678 <b>'), { code: 14 });
-    await alertPaymentError(err, { source: 'capturePaypalOrder', step: '결제 받기 (단건)', ref: 'OFFLINE-SINGLE-1', next: '확인' });
+    await alertPaymentError(err, { source: 'capturePaypalOrder', alert: 'errorWhileCharging', ref: 'OFFLINE-SINGLE-1' });
     // Sentry 에도 원문이 없다 — 이름·코드와 난 자리만 (2026-12-25 Astra 1회차 #1).
     const [reported, tags] = h.captureError.mock.calls[0];
     expect(tags).toEqual({ route: '/api/capturePaypalOrder', orderID: 'OFFLINE-SINGLE-1' });
@@ -147,33 +147,33 @@ describe('뜻밖의 결제 오류 알림', () => {
     expect(texts()[0]).toContain('OFFLINE-SINGLE-1');
     expect(texts()[0]).toContain('TypeError 14');
     expect(texts()[0]).not.toMatch(/guest@|1234/);
-    await alertPaymentError(err, { source: 'capturePaypalOrder', step: '결제 받기 (단건)', ref: '../<script>', next: '확인' });
+    await alertPaymentError(err, { source: 'capturePaypalOrder', alert: 'errorWhileCharging', ref: '../<script>' });
     expect(texts()[1]).not.toMatch(/script/);
     // 이상한 번호는 처리기 하나로 묶인다 — 번호를 바꿔 가며 알림을 쏟아 내지 못한다.
-    await alertPaymentError(err, { source: 'capturePaypalOrder', step: '결제 받기 (단건)', ref: 'a/b', next: '확인' });
-    await alertPaymentError(err, { source: 'capturePaypalOrder', step: '결제 받기 (단건)', ref: '__aaaaaaaa__', next: '확인' });
+    await alertPaymentError(err, { source: 'capturePaypalOrder', alert: 'errorWhileCharging', ref: 'a/b' });
+    await alertPaymentError(err, { source: 'capturePaypalOrder', alert: 'errorWhileCharging', ref: '__aaaaaaaa__' });
     expect(texts()).toHaveLength(2);
   });
 
   it('원문이 여러 줄이거나, 이름·코드·cause 에 손님 정보가 들어 있어도 Sentry 와 텔레그램에 실리지 않는다', async () => {
     const bad = 'guest@example.invalid\n    at Hotel Lobby (010-1234-5678:1:2)';
     const err = Object.assign(new Error(bad, { cause: new Error('cause guest@example.invalid') }), { code: 'mail guest@example.invalid', name: 'Kim 010-1234-5678', customer: 'guest@example.invalid' });
-    await alertPaymentError(err, { source: 'cancelBooking', step: 's', ref: 'BOOK-0001', next: '확인' });
+    await alertPaymentError(err, { source: 'cancelBooking', alert: 'errorWhileCharging', ref: 'BOOK-0001' });
     const reported = h.captureError.mock.calls[0][0];
     expect(reported.cause).toBeUndefined();
     expect(reported.customer).toBeUndefined();
     expect(`${reported.name}|${reported.message}|${reported.stack}|${texts()[0]}`).not.toMatch(/guest@|1234|Kim|Lobby/);
     // 우리가 정한 코드 꼴의 글은 남겨 무엇이 안 됐는지 알 수 있다.
-    await alertPaymentError(new Error('Firestore unavailable — check FIREBASE_* env vars'), { source: 'a', step: 's', next: 'n' });
-    await alertPaymentError(new Error('SLOT_LOCK_FAILED'), { source: 'b', step: 's', next: 'n' });
+    await alertPaymentError(new Error('Firestore unavailable — check FIREBASE_* env vars'), { source: 'a', alert: 'errorWhileCharging' });
+    await alertPaymentError(new Error('SLOT_LOCK_FAILED'), { source: 'b', alert: 'errorWhileCharging' });
     expect(texts()[1]).toContain('Error FIRESTORE_UNAVAILABLE');
     expect(texts()[2]).toContain('Error SLOT_LOCK_FAILED');
-    await alertPaymentError(new Error('KIM_MIN_SU'), { source: 'c', step: 's', next: 'n' });
+    await alertPaymentError(new Error('KIM_MIN_SU'), { source: 'c', alert: 'errorWhileCharging' });
     expect(texts()[3]).not.toContain('KIM');
   });
 
   it('돈이 움직이기 전의 알림은 처리기 하나로 묶이고, 뒤이은 같은 주문의 돈 문제 알림을 가리지 않는다', async () => {
-    const send = (ref: string, beforeMoney: boolean) => alertPaymentError(new Error('x'), { source: 'capturePaypalOrder', step: 's', ref, beforeMoney, next: beforeMoney ? '전' : '뒤' });
+    const send = (ref: string, beforeMoney: boolean) => alertPaymentError(new Error('x'), { source: 'capturePaypalOrder', alert: 'errorWhileCharging', ref, beforeMoney });
     await send('OFFLINE-SINGLE-1', true);
     await send('OFFLINE-SINGLE-2', true);
     expect(texts()).toHaveLength(1);
@@ -186,8 +186,8 @@ describe('뜻밖의 결제 오류 알림', () => {
     telegramMode = 'fail';
     vi.spyOn(console, 'error').mockImplementation(() => {});
     h.captureError.mockRejectedValueOnce(new Error('sentry down'));
-    await expect(alertPaymentError(null, { source: 's', step: 'x', next: 'y' })).resolves.toBeUndefined();
-    await expect(alertPaymentError({ get name() { throw new Error('getter'); } }, { source: 's', step: 'x', next: 'y' })).resolves.toBeUndefined();
+    await expect(alertPaymentError(null, { source: 's', alert: 'errorWhileCharging' })).resolves.toBeUndefined();
+    await expect(alertPaymentError({ get name() { throw new Error('getter'); } }, { source: 's', alert: 'errorWhileCharging' })).resolves.toBeUndefined();
   });
 });
 
@@ -296,7 +296,7 @@ describe('예약 취소·환불', () => {
     await vi.waitFor(() => expect(releaseTelegram).toBeTypeOf('function'));
     releaseTelegram!();
     await Promise.all(handed);
-    expect(texts().join()).toContain('환불 결과 미상');
+    expect(texts().join()).toContain('환불이 됐는지 아직 몰라요');
   });
 
   it('5분 안에 두 손님의 환불 결과를 모르면 두 통 모두 온다', async () => {
@@ -304,7 +304,7 @@ describe('예약 취소·환불', () => {
     mem.rows.set(`bookings/${OTHER}`, { ...mem.rows.get(`bookings/${ID}`)!, captureID: 'CAP-2' });
     h.refund.mockResolvedValue({ ok: false, code: 'PAYPAL_REFUND_TIMEOUT', error: 'timed out', status: 502 });
     for (const bookingID of [ID, OTHER]) expect((await run(cancel, { ...req, body: { ...req.body, bookingID } })).status).toBe(202);
-    const unknown = texts().filter((text: string) => text.includes('환불 결과 미상'));
+    const unknown = texts().filter((text: string) => text.includes('환불이 됐는지 아직 몰라요'));
     expect(unknown).toHaveLength(2);
     expect(unknown[1]).toContain(OTHER);
   });
@@ -317,17 +317,17 @@ describe('예약 취소·환불', () => {
     const state = await run(cancel, req);
     expect(state.status).toBe(502);
     expect(mem.rows.get(`bookings/${ID}`)!.status).toBe('CONFIRMED');
-    expect(texts().filter((text: string) => text.includes('PayPal 대조 필요'))).toHaveLength(alerts as number);
+    expect(texts().filter((text: string) => text.includes('환불이 됐는지 아직 몰라요'))).toHaveLength(alerts as number);
     // 다시 취소했는데 이번엔 시간 초과면 그 알림도 온다 — 앞의 알림에 묶이지 않는다.
     h.refund.mockResolvedValue({ ok: false, code: 'PAYPAL_REFUND_TIMEOUT', error: 'timed out', status: 502, outcomeUnknown: true });
     expect((await run(cancel, req)).status).toBe(202);
-    expect(texts().filter((text: string) => text.includes('PayPal 대조 필요'))).toHaveLength((alerts as number) + 1);
+    expect(texts().filter((text: string) => text.includes('환불이 됐는지 아직 몰라요'))).toHaveLength((alerts as number) + 1);
   });
 
   it('맡길 문맥이 없으면 알림이 나간 뒤에 202 를 보낸다', async () => {
     h.refund.mockResolvedValue({ ok: false, code: 'PAYPAL_REFUND_TIMEOUT', error: 'timed out', status: 502 });
     expect((await run(cancel, req)).status).toBe(202);
-    expect(texts().join()).toContain('환불 결과 미상');
+    expect(texts().join()).toContain('환불이 됐는지 아직 몰라요');
   });
 
   it('알림이 모두 실패해도 환불은 한 번, 예약은 취소로 끝난다', async () => {
@@ -343,7 +343,7 @@ describe('예약 취소·환불', () => {
     mem.failNextMatching((_p, v) => !!v && v.status === 'CANCELING');
     expect((await run(cancel, req)).status).toBe(500);
     expect(h.refund).not.toHaveBeenCalled();
-    expect(texts().join()).toContain('환불을 요청하기 전');
+    expect(texts().join()).toContain('<b>손님 환불:</b> 아직 보내지 않았어요');
   });
 
   it('환불 뒤 예약 기록이 실패하면 500 과 함께 운영자가 안다 — 환불은 되풀이되지 않는다', async () => {
@@ -351,7 +351,7 @@ describe('예약 취소·환불', () => {
     mem.failNextMatching((_p, v) => !!v && v.status === 'CANCELED');
     expect((await run(cancel, req)).status).toBe(500);
     expect(texts().join()).toContain(ID);
-    expect(texts().join()).toContain('환불이 나갔는데');
+    expect(texts().join()).toContain('환불이 나갔는데 예약은 그대로일 수 있어요');
     expect((await run(cancel, req)).status).toBe(409); // 선점 상태(CANCELING)라 다시 환불하지 않는다
     expect(h.refund).toHaveBeenCalledTimes(1);
   });
