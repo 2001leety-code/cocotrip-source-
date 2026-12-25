@@ -58,8 +58,8 @@ export function rideReminder({ summary, acceptedAtMs, sent = [], nowMs }) {
  */
 export function mapQuery(address) {
   const text = String(address || '').split('\n')[0].replace(/[([{][^)\]}]*[)\]}]?/g, ' ').replace(/\s+/g, ' ').trim();
-  const street = /^.*?(?:[로길]\s?\d+(?:-\d+)?(?:번?길\s?\d+(?:-\d+)?)?|[동리가]\s?\d+(?:-\d+)?(?:번지)?)(?=[\s,]|$)/.exec(text);
-  const kept = street ? street[0] : text.split(/[\s,]*(?:(?:지하\s*|[Bb])?\d+\s*(?:동|층|호실?|[Ff])(?![가-힣A-Za-z])|공동|현관|출입|비밀번호|비번|[#*]|(?:room|rm|apt|apartment|unit|suite|floor|door|code|password|pin)\b)/i)[0];
+  const street = /^.*?(?:[로길]\s?\d+(?:-\d+)?(?:번?길\s?\d+(?:-\d+)?)?|(?:[가-힣]{2,}[동리]|[동로]\d가)\s?\d+(?:-\d+)?(?:번지)?)(?=[\s,]|$)/.exec(text);
+  const kept = street ? street[0] : text.split(/[\s,]*(?:\b\d+-\d+|\b\d{3,4}$|(?<![^\s])[A-Za-z가나다라마바사]동\s*\d|(?:지하\s*|[Bb])?\d+\s*(?:동|층|호실?|[Ff])(?![가-힣A-Za-z])|공동|현관|출입|비밀번호|비번|[#*]|(?:room|rm|apt|apartment|unit|suite|floor|door|code|password|pin)\b)/i)[0];
   return kept.replace(/[\s,]+$/, '').slice(0, 80);
 }
 
