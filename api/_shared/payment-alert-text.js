@@ -279,6 +279,8 @@ export const PAYMENT_ALERT_LINES = new Set(Object.values(ALERTS).flatMap(fixedLi
 
 /** 첫 줄(무슨 일인지). 운영 앱 알림의 제목은 이 문장과 글자가 같을 때만 쓴다(owner-alert-view.js). */
 export const PAYMENT_ALERT_TITLES = new Set(Object.values(ALERTS).map((alert) => alert.what));
+/** 앱 한 줄에는 빠지는 꼭 필요한 줄(안 간 메일, 배차 취소가 안 간 것, 다른 예약 번호). 이 줄이 있으면 운영 앱이 알려도 텔레그램에도 남긴다. */
+export const PAYMENT_ALERT_NEEDS_FULL_TEXT = /<b>(?:아직 안 한 일|안 간 것|안 된 일|갔는지 모르는 것|다른 예약|다른 주문):<\/b>/;
 /** 이 알림이 하나뿐인 기록인 것 — 운영 앱이 알려도 텔레그램에도 남긴다(owner-alerts.js). */
 export const PAYMENT_ALERT_ONLY_RECORDS = new Set(Object.values(ALERTS).filter((alert) => alert.onlyRecord).map((alert) => alert.what));
 

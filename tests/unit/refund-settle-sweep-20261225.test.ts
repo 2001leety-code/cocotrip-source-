@@ -973,3 +973,17 @@ describe('범위를 좁힌 뒤 검사에서 나온 것', () => {
     expect(h.alert).toHaveBeenCalledTimes(1);
   });
 });
+
+it('앱 한 줄에는 빠지는 꼭 필요한 줄(안 간 메일, 안 간 배차 취소, 다른 예약 번호)이 있으면, 앱이 알려도 텔레그램에 남는다', async () => {
+  const { startOwnerAlert } = await import('../../api/_shared/owner-alerts.js') as any;
+  const { paymentAlertText } = await import('../../api/_shared/payment-alert-text.js') as any;
+  const says = async (name: string, facts: string[][]) => (await startOwnerAlert('payment_issue', {
+    env: { OWNER_EVENT_PUSH_ENABLED: 'true', VERCEL_ENV: 'production' },
+    loadDb: async () => ({ collection: () => ({ add: async () => ({ id: 'row' }) }) }), text: paymentAlertText(name, { ref: 'CT-1', facts }),
+  })).says;
+  expect(await says('refundAlertMissed', [['안 간 것', '손님 환불 메일']])).toBe(false);
+  expect(await says('refundAlertMissed', [['갔는지 모르는 것', '손님 환불 메일']])).toBe(false);
+  expect(await says('refundFailed', [['아직 안 한 일', '배차 취소 알림이 안 갔어요']])).toBe(false);
+  expect(await says('refundUnknown', [['다른 예약', 'CT-2']])).toBe(false);
+  expect(await says('refundFailed', [['환불할 금액', '$10']])).toBe(true);
+});
