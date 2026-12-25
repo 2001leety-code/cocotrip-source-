@@ -1,6 +1,7 @@
 /**
  * Vercel API Route: Community Admin Moderation (UIUX P9 실배선, 2026-07-13)
- *   GET  /api/community-admin              — 검토 대기 글(status='review') + 열린 신고 + 통계
+ *   GET  /api/community-admin              — 검토 대기 글(status='review') + 열린 신고 + 규칙이 숨긴 글 + 통계
+ *   GET  /api/community-admin?hiddenAfter=  — 규칙이 숨긴 글의 다음 묶음
  *   POST /api/community-admin              — { action, postId, replyId?, reportId? }
  *     - approve       : 글/댓글 status review→active (댓글 승인 시 replyCount+1)
  *     - hide          : 글/댓글 status →hidden (공개 중이던 댓글이면 replyCount-1)
@@ -12,8 +13,9 @@
  * 인증: verifyAdminToken (ADMIN_EMAIL / admin claim) — 일반 사용자 403.
  */
 import { initAdminDb } from './_shared/firebase-admin.js';
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import { verifyAdminToken } from './_shared/admin-auth.js';
+import { HIDDEN_BY_RULE, closeReportsFor } from './_shared/community-report-rule.js';
 
 export const maxDuration = 15;
 export const config = { runtime: 'nodejs' };
@@ -33,7 +35,46 @@ const _err = (msg, code = 'UNKNOWN_ERROR') => ({ ok: false, error: msg, code });
 
 const toMillis = (ts) => (ts && ts.toMillis ? ts.toMillis() : null);
 
+const HIDDEN_PAGE = 50;
+const DELETED = Object.freeze({ error: 'DELETED_BY_AUTHOR', status: 409, message: '작성자가 지운 글이라 되돌리지 않았어요.' });
+
+/**
+ * 신고 규칙이 먼저 숨긴 글 가운데 지금도 숨어 있는 것. 되돌리거나 작성자가 지운 것은 빠진다.
+ * 문서 이름 순으로 한 묶음씩 읽는다. next 가 있으면 그 뒤에 더 있다.
+ */
+async function hiddenByRulePage(db, after) {
+  let query = db.collection('community_reports').where('outcome', '==', HIDDEN_BY_RULE).orderBy(FieldPath.documentId());
+  if (after) query = query.startAfter(after);
+  const snap = await query.limit(HIDDEN_PAGE).get();
+  const items = (await Promise.all(snap.docs.map(async (doc) => {
+    const d = doc.data();
+    const postRef = db.collection('community_posts').doc(d.postId);
+    const [postDoc, replyDoc] = await Promise.all([
+      postRef.get(), d.replyId ? postRef.collection('replies').doc(d.replyId).get() : null,
+    ]);
+    const target = replyDoc || postDoc;
+    if (!target.exists || target.data().status !== 'hidden') return null;
+    return {
+      reportId: doc.id,
+      postId: d.postId,
+      replyId: d.replyId || null,
+      reason: d.reason,
+      createdAt: toMillis(d.createdAt),
+      title: postDoc.exists ? postDoc.data().title : '',
+      body: String(target.data().body || '').slice(0, 300),
+    };
+  }))).filter(Boolean).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  return { items, next: snap.docs.length === HIDDEN_PAGE ? snap.docs[HIDDEN_PAGE - 1].id : null };
+}
+
 async function handleGet(req, res, db) {
+  const after = new URL(req.url || '/', 'https://x').searchParams.get('hiddenAfter');
+  if (after) {
+    const page = await hiddenByRulePage(db, after);
+    return json(res, 200, _ok({ autoHidden: page.items, autoHiddenNext: page.next }));
+  }
+
+
   // 검토 대기 글 — 단일 필드 where 라 복합 인덱스 불필요.
   const reviewSnap = await db.collection('community_posts')
     .where('status', '==', 'review').limit(50).get();
@@ -76,10 +117,14 @@ async function handleGet(req, res, db) {
   }));
   reports.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
+  const { items: autoHidden, next: autoHiddenNext } = await hiddenByRulePage(db, null);
+
   return json(res, 200, _ok({
     queue,
     reports,
-    stats: { pendingReview: queue.length, openReports: reports.length },
+    autoHidden,
+    autoHiddenNext,
+    stats: { pendingReview: queue.length, openReports: reports.length, autoHidden: autoHidden.length },
   }));
 }
 
@@ -108,6 +153,10 @@ async function handlePost(req, res, db) {
   const postRef = db.collection('community_posts').doc(postId);
   const replyId = typeof body.replyId === 'string' && body.replyId ? body.replyId : null;
   const nextStatus = action === 'approve' ? 'active' : 'hidden';
+  // 글을 정한 다음에 부른다. 신고를 닫다 실패해도 글은 이미 정한 대로다.
+  const closeReports = (error) => closeReportsFor(db, {
+    postId, replyId, reportId: typeof body.reportId === 'string' ? body.reportId : '', restored: action === 'approve' && !error,
+  }).catch((error) => { console.error('[community-admin] close reports:', error); });
 
   if (replyId) {
     const replyRef = postRef.collection('replies').doc(replyId);
@@ -117,6 +166,7 @@ async function handlePost(req, res, db) {
       const replyDoc = await tx.get(replyRef);
       if (!replyDoc.exists) return { error: 'NOT_FOUND' };
       const prev = replyDoc.data().status;
+      if (prev === 'deleted') return DELETED;
       if (prev === nextStatus) return { status: nextStatus }; // 멱등 — 카운트 무변
       tx.update(replyRef, { status: nextStatus, moderatedAt: FieldValue.serverTimestamp() });
       // 공개 카운트 정합: review/hidden→active = +1, active→hidden = -1
@@ -127,13 +177,23 @@ async function handlePost(req, res, db) {
       }
       return { status: nextStatus };
     });
-    if (result.error) return json(res, 404, _err('Reply not found', result.error));
+    if (result.error === 'NOT_FOUND') return json(res, 404, _err('Reply not found', result.error));
+    await closeReports(result.error);
+    if (result.error) return json(res, result.status, _err(result.message, result.error));
     return json(res, 200, _ok({ postId, replyId, status: nextStatus }));
   }
 
-  const postDoc = await postRef.get();
-  if (!postDoc.exists) return json(res, 404, _err('Post not found', 'NOT_FOUND'));
-  await postRef.update({ status: nextStatus, moderatedAt: FieldValue.serverTimestamp() });
+  // 목록을 열어 둔 사이에 작성자가 지웠을 수 있다. 지운 글은 되돌리기로도 다시 공개하지 않는다.
+  const result = await db.runTransaction(async (tx) => {
+    const postDoc = await tx.get(postRef);
+    if (!postDoc.exists) return { error: 'NOT_FOUND' };
+    if (postDoc.data().status === 'deleted') return DELETED;
+    tx.update(postRef, { status: nextStatus, moderatedAt: FieldValue.serverTimestamp() });
+    return { status: nextStatus };
+  });
+  if (result.error === 'NOT_FOUND') return json(res, 404, _err('Post not found', result.error));
+  await closeReports(result.error);
+  if (result.error) return json(res, result.status, _err(result.message, result.error));
   return json(res, 200, _ok({ postId, status: nextStatus }));
 }
 
