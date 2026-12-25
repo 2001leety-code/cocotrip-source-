@@ -81,9 +81,20 @@ const coreName = (text) => { const name = text.normalize('NFKC').replace(/[^\p{L
 /** 이 사장님의 기사님 명단이 몇 번 바뀌었는지. 잇거나 끊거나 초대를 지울 때마다 오른다 */
 export const listNoOf = (owner) => owner.listNo || 0;
 
-/** 사장님의 초대가 끝날 때 바로 지울 배차. 앞으로 남은 확정 운행만 남기고, 그것은 sweepPartnerDispatches 가 제 기한에 지운다. 기사님이 "운행을 끝냈어요"를 누른 것은 끝난 운행이다. */
-export async function leftoversOf(db, tx, ownerId, nowMs) {
-  return (await tx.get(db.collection(PARTNER_DISPATCHES).where('ownerId', '==', ownerId))).docs.filter((doc) => !(doc.data().status === 'accepted' && !(doc.data().steps || {}).done && isLive(doc.data(), nowMs)));
+/**
+ * 사장님의 초대가 끝날 때의 배차. 바로 지우되, 확정된 운행은 그 운행 날이 끝날 때까지만 남긴다: 그 뒤의 7일과 30일은 사장님이 볼 기록이라 볼 분이 없으면 두지 않는다(sweepPartnerDispatches).
+ * 기사님이 "운행을 끝냈어요"를 눌렀어도 그날은 둔다. 잘못 누르면 되돌릴 수 없는데 주소가 사라지면 손님께 갈 수 없다.
+ * 먼저 읽고, 돌려준 함수가 쓴다.
+ */
+export async function ridesWithoutOwner(db, tx, ownerId, nowMs) {
+  const { docs } = await tx.get(db.collection(PARTNER_DISPATCHES).where('ownerId', '==', ownerId));
+  return () => {
+    for (const doc of docs) {
+      const one = doc.data();
+      if (one.status === 'accepted' && isLive(one, nowMs)) tx.update(doc.ref, { ownerGone: true, nextAtMs: liveUntil(one) + 1 });
+      else tx.delete(doc.ref);
+    }
+  };
 }
 
 /** 답을 기다리거나 확정된 배차. 이런 배차가 있는 운행은 또 올리지 않는다. */
@@ -314,6 +325,7 @@ export async function sweepPartnerDispatches({ db, tell, nowMs = Date.now() }) {
         if (!fresh.exists || !(fresh.data().nextAtMs <= nowMs)) return '';
         const one = fresh.data();
         const keep = keepUntil(one);
+        if (one.ownerGone) { tx.delete(doc.ref); return 'deleted'; }
         if (one.status === 'sent' && nowMs < one.expiresAtMs) { tx.update(doc.ref, { nextAtMs: one.expiresAtMs }); return 'silent'; }
         if (one.status === 'sent') { tx.update(doc.ref, { status: 'expired', nextAtMs: keep.address }); return 'expired'; }
         if (nowMs < keep.record) { tx.update(doc.ref, { pickup: '', dropoff: '', nextAtMs: keep.record }); return 'cleaned'; }

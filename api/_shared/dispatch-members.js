@@ -5,34 +5,38 @@
  *   - 문서 이름은 초대할 때마다 새로 정한다: 지웠다가 같은 이메일로 다시 초대해도 앞 분의 배차가 따라오지 않는다. 같은 이메일과 같은 이름은 한 번씩만 들어간다.
  *   - 적는 것: 이메일, 이름, 초대한 때, 개인정보 글에 동의한 때와 그 글의 판, 계정 번호(uid, 알림을 보낼 곳을 찾는 데만), 동의한 분의 구글 계정을 알아보는 해시(who). 휴대폰 번호와 받는 금액은 적지 않는다.
  *   - 같은 메일 주소를 다른 사람이 이어받아도 앞 분의 배차는 열리지 않는다: who 가 다르면 들어오지 못하고, 초대를 지우고 다시 해야 한다.
+ *     아직 who 가 없으면(처음) 운영자가 카카오톡으로 그분께 알려 드린 확인 번호를 맞혀야 한다. 서버에는 해시만 있고, 다섯 번 틀리면 새 번호를 만들어야 한다.
  *   - 동의하기 전에는 계정 번호도 로그인 표시도 적지 않는다. uid 가 있으면 동의한 분이다: 알림은 uid 가 있는 분께만 간다.
  *   - 초대가 끝나면(지우기, 1년 동안 안 들어옴) 이 화면에서 켠 알림 주소와, 사장님이면 올린 배차도 같은 순간에 지운다. 앞으로 남은 확정 운행만 제 기한까지 둔다.
  *   - company 가 있으면 배차를 올리는 사장님이다(partner-dispatch.js). from = 이 기사님이 배차를 받기로 한 사장님들. 태윤 님이 잇고 끊는다.
  *   - 서버만 읽고 쓴다(firestore.rules 에 없는 문서는 모두 막힌다).
  */
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { sendPushToUser } from '../_send-push.js';
 import { DISPATCH_APP_FLAG, DISPATCH_MEMBERS, SESSION_MS, sessionHash, sessionLeftMs } from './dispatch-member-keys.js';
 import { getFailClosedRuntimeFlag } from './runtime-flags.js';
 import { makeOfferPass } from './driver-offer.js';
-import { leftoversOf } from './partner-dispatch.js';
+import { ridesWithoutOwner } from './partner-dispatch.js';
 
 const EMAIL_RE = /^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/;
 const ID_RE = /^[0-9a-f]{64}$/;
 const DAY_MS = 86_400_000;
-/** 이만큼 들어오지 않은 초대는 지운다. endsAtMs = 그날. 들어올 때마다 뒤로 간다(하루에 한 번만 적는다). 적지 않은 방문이 있어도 1년보다 먼저 지우지 않게 하루를 더 둔다 */
+/** 이만큼 들어오지 않은 초대는 지운다. endsAtMs = 그때. 초대한 때나 마지막으로 들어온 때부터 센다. 화면을 켜 두면 1분마다 묻기 때문에 방문은 10분에 한 번만 적고, 적지 않은 방문보다 먼저 지우지 않게 그 10분을 더 둔다 */
 const UNUSED_MS = 365 * DAY_MS;
-const endsAt = (nowMs) => nowMs + UNUSED_MS + DAY_MS;
+const afterVisit = (nowMs) => nowMs + UNUSED_MS + 10 * 60_000;
+const MAX_WRONG_CODES = 5;
+const newCode = () => String(randomInt(0, 1_000_000)).padStart(6, '0');
+const codeHashOf = (id, code) => createHash('sha256').update(`${id}:${String(code || '').replace(/\D/g, '')}`).digest('hex');
 const NO_LOGIN = { uid: '', sessions: [], agreedAtMs: 0, agreedText: '' };
 const emailOf = (value) => String(value || '').trim().toLowerCase();
 const members = (db) => db.collection(DISPATCH_MEMBERS);
 const nameOf = (value) => String(value || '').normalize('NFC').replace(/[\p{C}<>]/gu, '').trim().slice(0, 40).trim();
 const bare = (name) => name.replace(/\s/g, '');
 
-/** @returns {Promise<{ id: string, email: string, name: string, joined: boolean, declined: boolean, company: string, from: string[] }[]>} joined = 로그인해 동의했다, declined = 카카오톡 링크로 받겠다고 했다 */
+/** @returns {Promise<{ id: string, email: string, name: string, joined: boolean, known: boolean, declined: boolean, company: string, from: string[] }[]>} joined = 로그인해 동의했다, known = 동의한 적이 있어 확인 번호가 필요 없다, declined = 카카오톡 링크로 받겠다고 했다 */
 export async function listMembers(db) {
   const snap = await members(db).get();
-  return snap.docs.map((doc) => { const { email, name, uid, declinedAtMs, company = '', from = [] } = doc.data(); return { id: doc.id, email, name, joined: !!uid, declined: !!declinedAtMs, company, from }; })
+  return snap.docs.map((doc) => { const { email, name, uid, who, declinedAtMs, company = '', from = [] } = doc.data(); return { id: doc.id, email, name, joined: !!uid, known: !!who, declined: !!declinedAtMs, company, from }; })
     .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
 }
 
@@ -46,17 +50,35 @@ export async function addMember(db, { email, name, company, nowMs = Date.now() }
     // 배차할 때 이름으로 고른다 — 같은 이름이 둘이면 다른 분께 손님 정보가 갈 수 있다
     if (all.some((one) => bare(one.name) === bare(who))) return { ok: false, code: 'SAME_NAME' };
     const firm = nameOf(company);
-    tx.set(members(db).doc(randomBytes(32).toString('hex')), { email: mail, name: who, uid: '', invitedAtMs: nowMs, endsAtMs: endsAt(nowMs), ...(firm ? { company: firm } : {}) });
-    return { ok: true };
+    const [id, code] = [randomBytes(32).toString('hex'), newCode()];
+    tx.set(members(db).doc(id), { email: mail, name: who, uid: '', codeHash: codeHashOf(id, code), invitedAtMs: nowMs, endsAtMs: nowMs + UNUSED_MS, ...(firm ? { company: firm } : {}) });
+    return { ok: true, id, code };
   });
 }
 
-/** 이 사장님들의 기사님 명단이 바뀌었다. 번호가 오르면 사장님이 앞 명단을 보고 한 확인은 통하지 않는다(partner-dispatch.js). 읽고 나서 쓴다 */
-async function listChanged(db, tx, owners) {
-  const found = [];
-  for (const id of new Set(owners)) found.push(await tx.get(members(db).doc(id)));
-  for (const one of found) if (one.exists) tx.update(one.ref, { listNo: (one.data().listNo || 0) + 1 });
+/** 확인 번호를 새로 만든다. 앞 번호는 바로 통하지 않는다. 이미 한 번 동의한 분은 구글 계정으로 알아보니 번호가 필요 없다. */
+export async function renewCode(db, id) {
+  if (!ID_RE.test(String(id || ''))) return { ok: false, code: 'NOT_FOUND' };
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(members(db).doc(id));
+    if (!snap.exists || snap.data().who) return { ok: false, code: 'NOT_FOUND' };
+    const code = newCode();
+    tx.update(snap.ref, { codeHash: codeHashOf(id, code), wrongCodes: 0 });
+    return { ok: true, id, code };
+  });
 }
+
+async function ownersOf(db, tx, ids) {
+  const found = [];
+  for (const id of new Set(ids)) found.push(await tx.get(members(db).doc(id)));
+  return found;
+}
+/** 이 사장님들의 기사님 명단이 바뀌었다. 번호가 오르면 사장님이 앞 명단을 보고 한 확인은 통하지 않는다(partner-dispatch.js) */
+function listMoved(tx, owners) {
+  for (const one of owners) if (one.exists) tx.update(one.ref, { listNo: (one.data().listNo || 0) + 1 });
+}
+/** 읽고 나서 쓴다 */
+const listChanged = async (db, tx, ids) => listMoved(tx, await ownersOf(db, tx, ids));
 
 /**
  * 이 폰의 배차 알림을 끈다. phone = 알림 주소 문서의 이름에서 계정 번호 뒤쪽(화면이 준다). 본인 것만.
@@ -72,9 +94,17 @@ export async function quietPhone(db, uid, phone) {
   });
 }
 
-/** 이 계정이 배차 화면에서 켠 알림 주소. 같은 계정으로 사이트의 다른 알림(여행 일정, 운영자 알림)을 켠 폰은 넣지 않는다. */
+/** 이 계정이 배차 알림을 켠 폰 모두. 읽고 나서 quietAll 로 끈다. */
 async function dispatchPhones(db, tx, uid) {
-  return uid ? (await tx.get(db.collection('push_subscriptions').where('uid', '==', uid).where('dispatchOnly', '==', true))).docs : [];
+  if (!uid) return [];
+  const docs = (await tx.get(db.collection('push_subscriptions').where('uid', '==', uid))).docs;
+  return docs.filter((doc) => doc.data().dispatchOnly === true || doc.data().dispatchToo === true);
+}
+/** 배차 화면에서만 켠 주소는 지우고, 사이트의 다른 알림(여행 일정, 운영자 알림)도 받는 폰은 배차만 끈다. 남겨 두면 같은 분을 다시 초대했을 때 예전 폰에 배차가 간다. */
+function quietAll(tx, phones) {
+  for (const doc of phones) {
+    if (doc.data().dispatchOnly === true) tx.delete(doc.ref); else tx.update(doc.ref, { dispatchToo: false });
+  }
 }
 
 /** 초대를 지운다. 바로 그 순간부터 로그인도 임시 열쇠도 통하지 않는다. unusedAt 을 주면 그때까지 1년 동안 들어오지 않은 초대만 지운다. */
@@ -85,9 +115,10 @@ export async function removeMember(db, id, { unusedAt = 0, nowMs = Date.now() } 
     const snap = await tx.get(ref);
     if (unusedAt && !(snap.exists && snap.data().endsAtMs <= unusedAt)) return { ok: false, code: 'STILL_USED' };
     const phones = snap.exists ? await dispatchPhones(db, tx, snap.data().uid) : [];
-    const rides = snap.exists && snap.data().company ? await leftoversOf(db, tx, id, nowMs) : [];
+    const closeRides = snap.exists && snap.data().company ? await ridesWithoutOwner(db, tx, id, nowMs) : () => {};
     if (snap.exists) await listChanged(db, tx, snap.data().from || []);
-    for (const doc of [...phones, ...rides]) tx.delete(doc.ref);
+    quietAll(tx, phones);
+    closeRides();
     tx.delete(ref);
     return { ok: true };
   });
@@ -122,7 +153,7 @@ export async function memberById(db, id) {
 
 /** 동의한 분을 알아보는 값. 초대마다 다른 해시라 이 값으로 구글 계정을 되짚거나 다른 초대와 맞춰 볼 수 없다. */
 const whoOf = (id, account) => createHash('sha256').update(`${id}:${account}`).digest('hex');
-/** 초대에 처음 동의한 그 분인가. 아직 아무도 동의하지 않았으면 메일 주소의 주인이 그 분이다. */
+/** 초대에 처음 동의한 그 분인가. 아직 아무도 동의하지 않았으면 모른다(확인 번호로 가린다: proven). */
 const samePerson = (member, auth) => !member.who || [auth.googleId, auth.uid].some((account) => account && whoOf(member.id, account) === member.who);
 
 /**
@@ -139,40 +170,66 @@ export async function memberOfLogin(db, auth, nowMs = Date.now()) {
     if (member.uid) await signOffMember(db, member.id, member.uid);
     return { otherPerson: true };
   }
-  if (member.uid === auth.uid) {
-    if (!(member.endsAtMs > nowMs + UNUSED_MS)) await members(db).doc(member.id).update({ endsAtMs: endsAt(nowMs) });
-    return member;
-  }
+  // 답한 적이 있는 분(동의했거나 카카오톡 링크를 골랐거나)의 방문만 적는다. 아직 답하기 전에는 아무것도 적지 않는다
+  if ((member.uid === auth.uid || member.declinedAtMs) && !(member.endsAtMs >= nowMs + UNUSED_MS)) await members(db).doc(member.id).update({ endsAtMs: afterVisit(nowMs) });
+  if (member.uid === auth.uid) return member;
   if (member.uid) await signOffMember(db, member.id, member.uid);
   return { ...member, ...NO_LOGIN };
 }
 
-/** 동의한 때와 글의 판, 계정 번호를 적는다. 그 사이 초대가 지워졌거나 다른 사람이 먼저 동의했으면 아무것도 적지 않는다. */
-export async function agreeMember(db, { id, auth, text, nowMs = Date.now() }) {
+/**
+ * 답을 적기 전에 초대한 그 분인지 본다. 앞서 동의했던 분은 구글 계정으로, 처음이면 확인 번호로. 틀린 수만 적는다.
+ * @returns {string} '' 이면 그 분이다
+ */
+function proven(tx, snap, auth, code) {
+  if (!snap.exists || !samePerson({ id: snap.id, ...snap.data() }, auth)) return 'NOT_INVITED';
+  const { who, codeHash, wrongCodes = 0 } = snap.data();
+  if (who) return '';
+  if (!codeHash || wrongCodes >= MAX_WRONG_CODES) return 'CODE_LOCKED';
+  if (codeHashOf(snap.id, code) === codeHash) return '';
+  if (!code) return 'WRONG_CODE';
+  tx.update(snap.ref, { wrongCodes: wrongCodes + 1 });
+  return wrongCodes + 1 >= MAX_WRONG_CODES ? 'CODE_LOCKED' : 'WRONG_CODE';
+}
+
+/** 동의한 때와 글의 판, 계정 번호를 적는다. 그 사이 초대가 지워졌거나 다른 사람이 먼저 동의했거나 확인 번호가 틀리면 적지 않는다. @returns {Promise<string>} '' 이면 적었다 */
+export async function agreeMember(db, { id, auth, text, code, nowMs = Date.now() }) {
   return db.runTransaction(async (tx) => {
     const ref = members(db).doc(id);
     const snap = await tx.get(ref);
-    if (!snap.exists || !samePerson({ id, ...snap.data() }, auth)) return false;
-    if (snap.data().declinedAtMs) await listChanged(db, tx, snap.data().from || []); // 사장님들의 명단에 다시 보인다
-    tx.update(ref, { uid: auth.uid, who: whoOf(id, auth.googleId || auth.uid), agreedAtMs: nowMs, agreedText: text, declinedAtMs: 0, endsAtMs: endsAt(nowMs) });
-    return true;
+    const back = snap.exists && snap.data().declinedAtMs ? await ownersOf(db, tx, snap.data().from || []) : []; // 사장님들의 명단에 다시 보인다
+    const why = proven(tx, snap, auth, code);
+    if (why) return why;
+    listMoved(tx, back);
+    tx.update(ref, { uid: auth.uid, who: whoOf(id, auth.googleId || auth.uid), codeHash: '', agreedAtMs: nowMs, agreedText: text, declinedAtMs: 0, endsAtMs: afterVisit(nowMs) });
+    return '';
   });
 }
 
-/** 카카오톡 링크로 받겠다고 했다. 초대는 두고 그 뜻만 적는다. 앞서 동의했던 분이면 계정 번호와 로그인 표시, 알림 주소를 지운다. who 는 초대가 끝날 때까지 둔다: 받아 둔 배차가 다른 사람에게 열리지 않게. */
-export async function declineMember(db, id, nowMs = Date.now()) {
-  return signOffMember(db, id, '', { declinedAtMs: nowMs });
+/** 카카오톡 링크로 받겠다고 했다. 초대는 두고 그 뜻만 적는다. 앞서 동의했던 분이면 계정 번호와 로그인 표시, 알림 주소를 지운다. who 는 초대가 끝날 때까지 둔다: 받아 둔 배차가 다른 사람에게 열리지 않게. @returns {Promise<string>} '' 이면 적었다 */
+export async function declineMember(db, { id, auth, code, nowMs = Date.now() }) {
+  return db.runTransaction(async (tx) => {
+    const ref = members(db).doc(id);
+    const snap = await tx.get(ref);
+    const phones = snap.exists ? await dispatchPhones(db, tx, snap.data().uid) : [];
+    const owners = snap.exists ? await ownersOf(db, tx, snap.data().from || []) : [];
+    const why = proven(tx, snap, auth, code);
+    if (why) return why;
+    listMoved(tx, owners);
+    quietAll(tx, phones);
+    tx.update(ref, { ...NO_LOGIN, declinedAtMs: nowMs, endsAtMs: afterVisit(nowMs) });
+    return '';
+  });
 }
 
-async function signOffMember(db, id, onlyUid, more = {}) {
+/** 이 계정으로 들어온 표시와 배차 알림을 지운다. 그 사이 다른 계정으로 바뀌었으면 그대로 둔다. */
+async function signOffMember(db, id, uid) {
   await db.runTransaction(async (tx) => {
     const ref = members(db).doc(id);
     const snap = await tx.get(ref);
-    if (!snap.exists || (onlyUid && snap.data().uid !== onlyUid)) return;
-    const phones = await dispatchPhones(db, tx, snap.data().uid);
-    if (more.declinedAtMs) await listChanged(db, tx, snap.data().from || []);
-    for (const doc of phones) tx.delete(doc.ref);
-    tx.update(ref, { ...NO_LOGIN, ...more });
+    if (!snap.exists || snap.data().uid !== uid) return;
+    quietAll(tx, await dispatchPhones(db, tx, uid));
+    tx.update(ref, NO_LOGIN);
   });
 }
 

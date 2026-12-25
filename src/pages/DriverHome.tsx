@@ -23,7 +23,7 @@ import '@/styles/driver-home.css';
 interface Summary { date: string; lastDay: string; time: string; afterShow: boolean; pax: number; from: string; to: string }
 interface Offer { id: string; state: 'open' | 'accepted' | 'cancelled'; msLeft: number; summary: Summary; sender?: string }
 /** consent = 아직 개인정보 글에 동의하지 않았다. 배차는 오지 않는다 */
-type Gate = 'loading' | 'failed' | 'off' | 'login' | 'stranger' | 'other' | { name: string; company?: string; offers: Offer[]; consent?: undefined } | { name: string; company?: string; consent: { text: string; declined: boolean } };
+type Gate = 'loading' | 'failed' | 'off' | 'login' | 'stranger' | 'other' | { name: string; company?: string; offers: Offer[]; consent?: undefined } | { name: string; company?: string; consent: { text: string; declined: boolean; code?: boolean } };
 interface InstallPrompt extends Event { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
 
 const timeOf = ({ time, afterShow }: Summary) => (afterShow ? '공연이 끝난 뒤' : /^\d{2}:\d{2}$/.test(time) ? clock(time) : '시간은 운영자에게');
@@ -120,8 +120,8 @@ function Account({ email, loading }: { email: string; loading: boolean }) {
   if (gate === 'login') return <Login busy={busy} error={error} onLogin={login} />;
   if (gate.consent) {
     return (
-      <Shell side={gate.company || `${gate.name} 기사님`}>
-        <Consent {...gate.consent} company={gate.company} onDone={load} onLeave={() => void signOff()} />
+      <Shell side={gate.company || (gate.name && `${gate.name} 기사님`)}>
+        <Consent {...gate.consent} onDone={load} onLeave={() => void signOff()} />
         {error && <p className="dh-err" role="alert">{error}</p>}
       </Shell>
     );

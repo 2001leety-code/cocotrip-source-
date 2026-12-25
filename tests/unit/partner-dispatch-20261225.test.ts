@@ -46,8 +46,8 @@ const call = async (handler: any, method: string, body?: any, cookie = phones.ge
 const members = async () => (await call(adminMembers, 'GET')).json.data.members;
 const invite = async (name: string, company = '') => {
   const email = `${Buffer.from(name).toString('hex')}@example.com`;
-  await call(adminMembers, 'POST', { action: 'add', email, name, company });
-  return { ...(await members()).find((one: any) => one.email === email), email };
+  const code = (await call(adminMembers, 'POST', { action: 'add', email, name, company })).json.data?.code?.number;
+  return { ...(await members()).find((one: any) => one.email === email), email, code };
 };
 const as = (one: any) => { world.user = { ok: true, email: one.email, uid: `uid-${one.name}`, emailVerified: true, loginAt: 1 }; };
 let count = 0;
@@ -61,7 +61,7 @@ const stored = () => [...world.db.docs].filter(([key]: any) => key.startsWith(`$
 const flags = (value: any) => world.db.collection('admin_config').doc('runtime_flags').set(value);
 let boss: any;
 /** 처음 들어와 개인정보 글에 동의하고, 화면을 한 번 더 연다(로그인 표시가 심긴다) */
-const agree = async (one: any) => { as(one); const { consent } = (await call(home, 'GET')).json.data; await call(home, 'POST', { action: 'agree', text: consent.text }); return call(home, 'GET'); };
+const agree = async (one: any) => { as(one); const { consent } = (await call(home, 'GET')).json.data; await call(home, 'POST', { action: 'agree', text: consent.text, code: one.code }); return call(home, 'GET'); };
 
 beforeEach(async () => {
   phones.clear(); world.user = null;
@@ -242,8 +242,8 @@ describe('Astra 1회차 (2026-12-25)', () => {
     await join(await invite('김가짜'));
     const { id } = (await send({}, { name: '이가짜', phone: DRIVER.phone })).json.data;
     await call(adminMembers, 'POST', { action: 'remove', id: boss.id });
-    await call(adminMembers, 'POST', { action: 'add', email: boss.email, name: '나사장', company: '견본여행' });
-    await agree(boss);
+    const { code } = (await call(adminMembers, 'POST', { action: 'add', email: boss.email, name: '나사장', company: '견본여행' })).json.data;
+    await agree({ ...boss, code: code.number });
     const { account, ...rest } = (await call(partner, 'GET')).json.data;
     expect(rest).toEqual({ company: '견본여행', listNo: 0, drivers: [], dispatches: [] });
     expect(account).not.toBe(boss.id);

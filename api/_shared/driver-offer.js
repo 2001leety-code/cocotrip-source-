@@ -236,8 +236,8 @@ export async function createDriverOffers({ db, FieldValue, orderID, drivers, pay
         dispatchStatus: gone, dispatchOfferId: gone, dispatchedDriverId: gone, driverChatId: gone, acceptedAt: gone,
         driver: '', driverName: '', driverVehicle: '', dispatchReleasedAtMs: nowMs, updatedAt: FieldValue.serverTimestamp(),
       });
-      // 앞 기사님이 수락한 금액은 지우지 않고, 풀린 때만 적는다
-      if (booking.dispatchOfferId) tx.set(db.collection(DRIVER_PAY_RECORDS).doc(booking.dispatchOfferId), { releasedAtMs: nowMs }, { merge: true });
+      // 앞 기사님이 수락한 금액은 지우지 않고, 풀린 때만 적는다. 이 뒤로는 keepPayDay 가 맞추지 않으니 지금 예약의 운행일을 여기서 마지막으로 맞춘다
+      if (booking.dispatchOfferId) tx.set(db.collection(DRIVER_PAY_RECORDS).doc(booking.dispatchOfferId), { releasedAtMs: nowMs, ...(isCalendarDate(booking.tourDate) ? { tourDate: payDay(booking) } : {}) }, { merge: true });
       // 앞 차수의 텔레그램 요청도 닫는다. 답하지 않은 글로는 수락하지 못하고, 수락했던 기사 글의 손님 정보는 dispatch-sweep 이 지운다.
       for (const doc of telegram.docs) if (needsRelease(doc.data())) tx.update(doc.ref, releasePatch(doc.data(), nowMs));
     }

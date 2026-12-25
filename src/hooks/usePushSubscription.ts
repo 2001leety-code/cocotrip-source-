@@ -22,7 +22,7 @@ export function usePushSubscription() {
   const [state, setState] = useState<PushState>(initialPushState);
   const [busy, setBusy] = useState(false);
 
-  /** dispatchOnly = 배차 화면(/driver)에서 켰다. 초대가 끝나면 서버가 이 주소를 지운다. 이 폰에서 사이트의 다른 알림을 이미 켰으면 그 주소는 두고 배차도 받는다고만 적는다(dispatchToo). */
+  /** dispatchOnly = 배차 화면(/driver)에서 켰다. 초대가 끝나면 서버가 이 주소를 지운다. 이 폰에서 사이트의 다른 알림도 켰으면 그 주소는 두고 배차도 받는다고만 적는다(dispatchToo). 어느 쪽을 먼저 켜도 같다. */
   const enable = useCallback(async (options?: { dispatchOnly?: boolean }): Promise<boolean> => {
     if (state === 'unsupported' || !user?.uid) return false;
     const configured = getConfiguredVapidPublicKey();
@@ -54,11 +54,14 @@ export function usePushSubscription() {
         import('firebase/firestore'), import('@/lib/firebase.js'),
       ]);
       const reference = doc(db, 'push_subscriptions', `${user.uid}_${subId}`);
-      const before = options?.dispatchOnly ? await getDoc(reference) : null;
-      const dispatchOnly = !!before && (!before.exists() || before.data().dispatchOnly === true);
+      // 앞서 켠 것을 읽고 적는다. 사이트의 알림을 켜면서 이 폰에서 받던 배차 알림을 끄지 않게
+      const before = await getDoc(reference);
+      const old = before.exists() ? before.data() : null;
+      const dispatchOnly = !!options?.dispatchOnly && (!old || old.dispatchOnly === true);
+      const dispatchToo = !dispatchOnly && (!!options?.dispatchOnly || old?.dispatchOnly === true || old?.dispatchToo === true);
       await setDoc(reference, {
         uid: user.uid, endpoint, keys: subJson.keys || {}, vapidPublicKey: configured.value,
-        userAgent: navigator.userAgent, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...(dispatchOnly ? { dispatchOnly } : before ? { dispatchToo: true } : {}),
+        userAgent: navigator.userAgent, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...(dispatchOnly ? { dispatchOnly } : dispatchToo ? { dispatchToo } : {}),
       });
       return true;
     } catch {
@@ -88,7 +91,7 @@ export function usePushSubscription() {
     } finally { setBusy(false); }
   }, [user]);
 
-  /** 배차 화면에서만 켠 폰은 다른 화면에는 꺼진 것으로 보인다 — 거기서 켜면 표시가 없어져 초대가 끝나도 남는다. */
+  /** 배차 화면에서만 켠 폰은 다른 화면에는 꺼진 것으로 보인다 — 거기서 켜면 배차도 함께 받는 폰(dispatchToo)이 되어 초대가 끝나도 주소는 남고 배차만 꺼진다. */
   const isEnabled = useCallback(async (options?: { serverOnly?: boolean; forDispatch?: boolean }): Promise<boolean> => {
     const configured = getConfiguredVapidPublicKey();
     if (!configured) return false;
