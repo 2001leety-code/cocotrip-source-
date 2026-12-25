@@ -172,6 +172,12 @@ describe('one answer for every price and booking question', () => {
     }
     // No list knows "duty": the model's money= line, or the lack of a readable line, is enough.
     for (const raw of ['', 'CHECK | status=handoff | lang=en | money=yes | entries=none']) expect(reply(raw, 'Where do I collect the duty I paid while shopping in Seoul?').undelivered).toContain(SHOP_TAX.en);
+    // Nor how a guest may write it: whenever the model says that the message is about money, all three lines are there.
+    for (const ids of ['none', 'QUOTE-1', 'CAR-1', 'PAY-6']) for (const text of ['How much is an airport transfer? Where do I collect the V.A.T. from shopping in Seoul?', '공항 이동은 얼마예요? 쇼핑하며 낸 부가 가치세는 어디서 받나요?', 'Where do I collect my shopping levy?']) {
+      const result = reply(`CHECK | status=answer | lang=en | money=yes | entries=${ids}`, text);
+      for (const sent of [result.reply, result.undelivered]) for (const block of [SHOP_TAX, OWN_CANCEL]) expect(sent, ids + text).toContain(block.en);
+    }
+    expect(reply(line('answer', 'en', 'CAR-8'), 'Is the driver on duty at 9?').reply).not.toContain(SHOP_TAX.en);
     // A charge at a shop is not a charge of ours.
     for (const block of [WRONG_CHARGE, WRONG_PAYMENT]) for (const lang of LANGS) expect(block[lang]).toMatch({ en: /CocoTrip/, ko: /코코트립에/, ja: /当社（CocoTrip）への/, zh: /我们（CocoTrip）/ }[lang]);
     // The model answered another part of the message, or its line cannot be read: the tax is not lost.
