@@ -1799,8 +1799,7 @@
       "successTitle": "报告已接收",
       "successBody": "感谢您的反馈。我们将审核并改进。",
       "closeBtn": "关闭",
-      "errorPrefix": "错误",
-      "duplicateError": "您已在 24 小时内报告过此行程。"
+      "errorPrefix": "错误"
     },
     "ui": {
       "whyChose": "为什么推荐这里",
