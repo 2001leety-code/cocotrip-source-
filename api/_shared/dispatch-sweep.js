@@ -17,6 +17,7 @@
 import { initAdminDb } from './firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { notify } from './notify.js';
+import { queueNextDriver } from './driver-auto-next.js';
 import { requestMessageIds, wipeDispatchMessages, wipePatch } from './dispatch-wipe.js';
 
 const TIMEOUT_MS = 10 * 60 * 1000; // 10분
@@ -83,6 +84,8 @@ export async function sweepExpiredDispatches(opts = {}) {
       }
 
       swept++;
+      // 순서를 정해 둔 다음 기사님께 물을 배차면(driver_auto_next_enabled) 아래 알림 대신 그쪽이 알린다. 보내기는 5분 cron 이 한다.
+      if (await queueNextDriver({ db, orderID: d.orderID, driverChatId: d.driverChatId, driverName: d.driverName, why: 'expired' })) continue;
       // 2. 어드민 알림 — dispatch 채널 (TELEGRAM_DISPATCH_BOT_TOKEN 또는 폴백)
       try {
         await notify('dispatch',

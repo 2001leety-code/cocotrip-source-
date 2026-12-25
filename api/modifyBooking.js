@@ -31,6 +31,8 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { captureError } from './_shared/sentry.js';
 import { isPreviewSuppressed, operatorSuppressedReceipt, isNotificationSuppressed } from './_shared/preview-notification-policy.js';
 import { sendPlainOperatorAlert, within } from './_shared/notify.js';
+import { settleAlert } from './_shared/after-response.js';
+import { tellDriverOfChange } from './_shared/driver-change-notice.js';
 import {
   resolveBookingAccess, isGuestManagedBooking, isMemberBooking, verifyGuestManageToken, matchGuestEnvironment,
   currentDeployment, retireGuestLinks,
@@ -356,6 +358,7 @@ export default async function handler(req, res) {
         `🟡 [예약 변경]\n${booking.bookingRef || bookingID}\n고객: ${requestedBy}\n변경: ${summary || '(공항 정보만)'}` +
         airportPlainLine(mergedAirport)
       );
+      await settleAlert(tellDriverOfChange({ db, bookingID, before: booking, changeId: nowIso })); // 가기로 한 기사님께(driver_change_notice_enabled)
 
       return send(res, 200, _ok({
         bookingID,
@@ -605,6 +608,7 @@ export default async function handler(req, res) {
       console.warn('[modifyBooking] change email failed (member):', mail.error);
     }
     await within(8000 + (sheetSync ? SHEET_DATE_BUDGET_MS : 0), Promise.all(operatorAlerts)); // 응답 뒤에는 함수가 얼어 못 나갈 수 있다 · 알림이 늦어도 손님 답은 8초 안에(시트까지 고치면 14초)
+    await settleAlert(tellDriverOfChange({ db, bookingID, before: booking, changeId: requestId })); // 가기로 한 기사님께(driver_change_notice_enabled)
 
     const after = { ...booking, ...started };
     return send(res, 200, _ok({

@@ -139,7 +139,7 @@ export function stopNoteMessages(stops, orderID, tourDate) {
  * @param {string|number} opts.driverChatId — 기사 chat_id
  * @param {object} [opts.driver] — drivers/{chatId} 도큐먼트 데이터 (name/vehicle). 없으면 fetch.
  * @param {string} [opts.driverBotToken] — 기사봇 토큰 (없으면 env)
- * @returns {Promise<{ ok: boolean, messageId?: number, error?: string }>}
+ * @returns {Promise<{ ok: boolean, messageId?: number, error?: string, refused?: boolean }>}
  */
 export async function sendDispatchToDriver(opts) {
   // Preview guard: runs before opts access, DB init, formatter or token lookup.
@@ -193,7 +193,8 @@ export async function sendDispatchToDriver(opts) {
       },
     });
   } catch (err) {
-    return { ok: false, error: `sendMessage failed: ${err.message}` };
+    // refused = 텔레그램이 분명히 안 받았다(봇 차단 등). 없으면 갔는지 모른다.
+    return { ok: false, error: `sendMessage failed: ${err.message}`, ...(err.telegramCode >= 400 && err.telegramCode < 500 ? { refused: true } : {}) };
   }
 
   // 2. dispatch_messages 로그

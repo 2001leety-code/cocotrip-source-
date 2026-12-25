@@ -25,6 +25,8 @@ import { escapeTelegram as esc } from './_shared/escape.js';
 import { acceptedBookingLines, DISPATCH_RETENTION_NOTICE, stopNoteMessages } from './_shared/dispatch-helpers.js';
 import { bookingStops } from './_shared/stop-notes.js';
 import { concertVanDriverLines } from './_shared/concert-van.js';
+import { askNextDriver, queueNextDriver } from './_shared/driver-auto-next.js';
+import { keepAlive } from './_shared/after-response.js';
 import { isStaleButton, recordAcceptedDelivery, wipeLater } from './_shared/dispatch-wipe.js';
 
 export const maxDuration = 10;
@@ -353,6 +355,7 @@ export async function handleAccept(botToken, p, dispatchRef, dispatch, orderID) 
   }
 }
 const NOTES_BUDGET_MS = 3000;
+const NEXT_BUDGET_MS = 5000;
 /** ms 안에 안 끝나면 late. 덤을 기다리느라 봇 응답이 늦지 않게. */
 function withTimeout(ms, promise, late) {
   let timer;
@@ -517,6 +520,12 @@ export async function handleReject(botToken, p, dispatchRef, dispatch, orderID) 
       console.warn('[driver-webhook] editMessageText 실패 → 다음 점검에서 지움:', err.message);
       await wipeLater(initAdminDb('telegram-driver'), dispatchRef, dispatch.telegramMessageId).catch((e) => console.error('[driver-webhook] 지울 글 기록 실패:', e.message));
     }
+  }
+
+  // 3.5 순서를 정해 둔 다음 기사님께 바로 묻는다(driver_auto_next_enabled). 맡았으면 아래 "수동 재배차" 알림은 보내지 않는다. 못 끝내면 5분 점검이 잇는다.
+  if (await queueNextDriver({ db, orderID, driverChatId: p.chatId, driverName: dispatch.driverName, why: 'rejected' })) {
+    await withTimeout(NEXT_BUDGET_MS, keepAlive(askNextDriver({ db, orderID })), null);
+    return;
   }
 
   // 4. 어드민에게 fallback 알림 — admin 봇 + dispatch 채널 둘 다 시도

@@ -121,6 +121,7 @@ const HELP_TEXT = `<b>CocoTrip 관리자 봇</b>
 <code>기사추가 &lt;chatId&gt; &lt;이름&gt; [차종]</code>
 <code>기사삭제 &lt;chatId&gt;</code>
 <code>기사휴무 &lt;chatId&gt;</code> · <code>기사출근 &lt;chatId&gt;</code>
+<code>기사순서</code> — 거절하거나 답이 없을 때 다음에 물어볼 순서
 <code>누구 &lt;chatId&gt;</code> — 기사 정보 + 최근 7일 배차
 
 <b>배차</b>
@@ -315,6 +316,8 @@ const KOREAN_ALIASES = [
   { re: /^(기사휴무|기사 휴무|기사비활성|기사 비활성|기사오프|기사 오프)\s+(.+)$/, cmd: '/driver_off', argGroup: 2 },
   { re: /^(기사출근|기사 출근|기사활성|기사 활성|기사온|기사 온)\s+(.+)$/, cmd: '/driver_on', argGroup: 2 },
 
+  { re: /^(기사순서|기사 순서)(?:\s+(.+))?$/, cmd: '/driver_order', argGroup: 2 },
+
   // 배차 (인자 필수) — "전체배차"/"재배차"는 다른 단어라 충돌 없음
   { re: /^(배차|배차발송|배차 발송)\s+(.+)$/, cmd: '/dispatch', argGroup: 2 },
   { re: /^(전체배차|전체 배차|전수배차|브로드캐스트)\s+(.+)$/, cmd: '/broadcast_dispatch', argGroup: 2 },
@@ -447,6 +450,10 @@ async function routeCommand(botToken, p) {
       await handleDriverActive(botToken, p, true);
       break;
 
+    case '/driver_order':
+      await handleDriverOrder(botToken, p);
+      break;
+
     case '/dispatch':
       await handleDispatchCommand(botToken, p);
       break;
@@ -574,9 +581,50 @@ async function handleDriversCommand(botToken, p) {
   snap.forEach((doc) => {
     const d = doc.data();
     const status = d.active === false ? '⏸ 비활성' : '✓ 활성';
-    lines.push(`<code>${doc.id}</code> · ${d.name || '?'} · ${d.vehicle || '?'} · ${status}`);
+    lines.push(`<code>${doc.id}</code> · ${d.name || '?'} · ${d.vehicle || '?'} · ${status}${d.autoOrder ? ` · 저절로 ${orderText(d)}` : ''}`);
   });
   await sendBotMessage(botToken, p.chatId, lines.join('\n'));
+}
+
+const orderText = (d) => `${d.autoOrder}번${d.autoMaxPax ? ` (${d.autoMaxPax}명까지)` : ''}`;
+
+/**
+ * /driver_order [<순서>|끄기 <chatId> [태울 수 있는 인원]] — 거절하거나 답이 없을 때 저절로 물어볼 순서(driver-auto-next.js).
+ * 끼워 넣으면 뒤의 기사님은 한 칸씩 밀린다. 인자가 없으면 지금 순서와 쓰는 법만 보여 준다.
+ */
+export async function handleDriverOrder(botToken, p) {
+  const [place, chatId, maxPax] = p.args || [];
+  const off = place === '끄기';
+  const how = '\n\n<b>쓰는 법</b>\n<code>기사순서 1 &lt;chatId&gt;</code>\n<code>기사순서 1 &lt;chatId&gt; 7</code> (7명까지만 물어보기)\n<code>기사순서 끄기 &lt;chatId&gt;</code>';
+  const good = place && /^\d+$/.test(chatId || '') && (off || /^[1-9]\d?$/.test(place)) && (!maxPax || /^[1-9]\d?$/.test(maxPax));
+  if (place && !good) {
+    await sendBotMessage(botToken, p.chatId, `알아듣지 못했어요.${how}`);
+    return;
+  }
+  const db = initAdminDb('telegram-admin');
+  if (!db) throw new Error('Firestore unavailable');
+
+  const list = await db.runTransaction(async (tx) => {
+    const all = (await tx.get(db.collection('drivers'))).docs.map((doc) => ({ ref: doc.ref, id: doc.id, d: doc.data() }));
+    const line = all.filter((one) => one.d.autoOrder > 0).sort((a, b) => a.d.autoOrder - b.d.autoOrder);
+    if (!place) return line;
+    const me = all.find((one) => one.id === chatId);
+    if (!me) return null;
+    const next = line.filter((one) => one !== me);
+    if (off) tx.update(me.ref, { autoOrder: FieldValue.delete(), autoMaxPax: FieldValue.delete() });
+    else next.splice(Number(place) - 1, 0, me);
+    return next.map((one, i) => {
+      const patch = { autoOrder: i + 1, ...(one === me ? { autoMaxPax: maxPax ? Number(maxPax) : FieldValue.delete() } : {}) };
+      if (one === me || one.d.autoOrder !== i + 1) tx.update(one.ref, patch);
+      return { ...one, d: { ...one.d, autoOrder: i + 1, ...(one === me ? { autoMaxPax: maxPax ? Number(maxPax) : 0 } : {}) } };
+    });
+  });
+  if (!list) {
+    await sendBotMessage(botToken, p.chatId, `등록되지 않은 chatId: <code>${chatId}</code>`);
+    return;
+  }
+  const lines = list.map(({ id, d }) => `${orderText(d)} · ${escapeHtmlLocal(d.name || '?')} · <code>${id}</code>${d.active === false ? ' · ⏸ 쉬는 중이라 건너뜀' : ''}`);
+  await sendBotMessage(botToken, p.chatId, `<b>다음에 물어볼 순서</b>\n${lines.join('\n') || '아직 없어요. 순서가 없는 기사님께는 저절로 묻지 않아요.'}${place ? '' : how}`);
 }
 
 // /driver_add <chatId> <name> [vehicle...]
