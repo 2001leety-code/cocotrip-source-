@@ -44,7 +44,7 @@ const BookingManagePage = lazy(() => import('@/pages/BookingManagePage'));
 const TravelTerms = lazy(() => import('@/pages/TravelTerms'));
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
 const Admin = lazy(page('/admin', () => import('@/pages/Admin')));
-const AdminAiOpsCenter = lazy(page('/admin/ai-center', () => import('@/pages/AdminAiOpsCenter')));
+const AdminAiOpsCenter = lazy(page('/admin/ai-center', () => import('@/pages/AdminHome')));
 const AdminOwnerApp = lazy(page('/admin/owner-app', () => import('@/pages/AdminOwnerApp')));
 const AdminReviews = lazy(page('/admin/reviews', () => import('@/pages/AdminReviews')));
 const AdminClaims = lazy(page('/admin/claims', () => import('@/pages/AdminClaims')));
