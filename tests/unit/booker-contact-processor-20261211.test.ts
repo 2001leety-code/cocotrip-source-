@@ -358,7 +358,7 @@ describe('booking-processor — 확인 메일과 관리 링크 받는 곳 (결�
     await run();
     expect(seen.plain).toHaveLength(0);
     expect(db.__get(DOC).manageLinkPending).toMatchObject({ version: 0 });
-    const texts = vi.mocked(notify).mock.calls.map((c) => String(c[1])).filter((t) => t.includes('확인메일 발송 결과 미상'));
+    const texts = vi.mocked(notify).mock.calls.map((c) => String(c[1])).filter((t) => t.includes('예약 확인 메일이 손님께 갔는지 몰라요'));
     expect(texts).toHaveLength(1);
     expect(texts[0]).toContain('관리(취소) 링크 메일');
     expect(texts[0]).not.toContain(PAYER.email);
@@ -370,7 +370,7 @@ describe('booking-processor — 확인 메일과 관리 링크 받는 곳 (결�
     await run();
     expect(seen.confirm).toHaveLength(1); // 확인 메일을 다시 보내지 않음
     expect(seen.plain).toHaveLength(0);
-    const again = vi.mocked(notify).mock.calls.map((c) => String(c[1])).filter((t) => t.includes('확인메일 발송 결과 미상'));
+    const again = vi.mocked(notify).mock.calls.map((c) => String(c[1])).filter((t) => t.includes('예약 확인 메일이 손님께 갔는지 몰라요'));
     expect(again).toHaveLength(1);
     expect(again[0]).toContain('관리(취소) 링크 메일');
     expect(again[0]).not.toContain(PAYER.email);
@@ -380,14 +380,14 @@ describe('booking-processor — 확인 메일과 관리 링크 받는 곳 (결�
     seed({ bookerEmail: PAYER.email });
     seen.confirmFail = Object.assign(new Error('socket timeout'), { code: 'ETIMEDOUT' });
     await run();
-    const texts = vi.mocked(notify).mock.calls.map((c) => String(c[1])).filter((t) => t.includes('확인메일 발송 결과 미상'));
+    const texts = vi.mocked(notify).mock.calls.map((c) => String(c[1])).filter((t) => t.includes('예약 확인 메일이 손님께 갔는지 몰라요'));
     expect(texts).toHaveLength(1);
     expect(texts[0]).not.toContain('관리(취소) 링크 메일');
 
     vi.mocked(notify).mockClear();
     seen.confirmFail = null;
     await run();
-    const again = vi.mocked(notify).mock.calls.map((c) => String(c[1])).filter((t) => t.includes('확인메일 발송 결과 미상'));
+    const again = vi.mocked(notify).mock.calls.map((c) => String(c[1])).filter((t) => t.includes('예약 확인 메일이 손님께 갔는지 몰라요'));
     expect(again).toHaveLength(1);
     expect(again[0]).not.toContain('관리(취소) 링크 메일');
   });

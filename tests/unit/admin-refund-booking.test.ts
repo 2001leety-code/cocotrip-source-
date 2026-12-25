@@ -212,7 +212,7 @@ describe('refund-booking — failures', () => {
     expect(r.json.code).toBe('REFUND_PENDING_VERIFICATION');
     expect(db.__get(PATH)).toMatchObject({ status: 'REFUND_UNKNOWN', refundUnknownCode: 'PAYPAL_REFUND_FAILED', refundIdempotencyKey: REF });
     expect(alertSpy).toHaveBeenCalledTimes(1);
-    expect(alertSpy.mock.calls[0][0]).toMatchObject({ key: 'refund-outcome-unknown', severity: 'critical', channel: 'admin' });
+    expect(alertSpy.mock.calls[0][0]).toMatchObject({ key: expect.stringMatching(/^refund-outcome-unknown-./), severity: 'critical', channel: 'admin' });
     const again = await call();
     expect(again.statusCode).toBe(409);
     expect(again.json.code).toBe('REFUND_UNKNOWN_BLOCKED');

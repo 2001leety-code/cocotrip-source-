@@ -21,11 +21,26 @@
  *   try { ... } catch (e) { await captureError(e, { route: 'foo' }); throw e; }
  */
 
+import { handToWaitUntil } from './after-response.js';
+
+const FLUSH_TIMEOUT_MS = 2000;
+
 let initState = 'pending'; // 'pending' | 'active' | 'disabled'
 let SentryRef = null;
 
 /** 본문에 게스트 예약 관리 토큰이 실리는 경로 — http 통합이 본문을 수집하지 않는다. */
 const SENSITIVE_BODY_ROUTES = /\/api\/(booking-manage|cancelBooking|modifyBooking)\b/;
+
+/** 추적 한 칸에서 텔레그램(…/bot<열쇠>/sendMessage)·디스코드(…/webhooks/<번호>/<열쇠>) 주소의 열쇠와 접속 IP 를 가린다. */
+function cleanSpan(span) {
+  const hide = (value) => (typeof value === 'string' ? value.replace(/bot\d+(?::|%3A)[\w-]+/gi, 'bot***').replace(/(\/webhooks\/)[\w-]+\/[\w-]+/g, '$1***') : value);
+  span.description = hide(span.description);
+  for (const [key, value] of Object.entries(span.data || {})) span.data[key] = /client_ip|client\.address|user_agent\.ip/.test(key) ? '' : hide(value);
+  return span;
+}
+
+/** Sentry 에 붙여도 되는 항목. 메일·PayPal 결제/환불/알림 번호처럼 여기 없는 이름은 붙이지 않는다 (2026-12-25 Astra 검토). */
+const TAG_NAMES = new Set(['route', 'method', 'phase', 'step', 'tag', 'mode', 'endpoint', 'api', 'source', 'action', 'language', 'city', 'orderID', 'orderId']);
 
 async function ensureInit() {
   if (initState !== 'pending') return SentryRef;
@@ -48,11 +63,17 @@ async function ensureInit() {
       tracesSampleRate: parseFloat(process.env.SENTRY_TRACES_SAMPLE_RATE || '0.05'),
       // PII는 보내지 않음. user 정보는 명시적으로 setUser 호출 시에만.
       sendDefaultPii: false,
+      // 2026-12-25: 결제 처리기도 여기로 오류를 보낸다 → 오류뿐 아니라 추적(5%)에도 아래를 싣지 않는다.
+      //   쿠키(주문을 이어받는 열쇠)·요청 머리글(로그인 토큰)·접속 IP·본문·조회 값.
+      dataCollection: { userInfo: false, cookies: false, httpHeaders: false, urlQueryParams: false, httpBodies: [], databaseQueryData: false, genAI: { inputs: false, outputs: false } },
+      //   그 전의 서버 기록 줄과 바깥 요청 주소(텔레그램·디스코드 주소에는 열쇠가 들어 있다).
+      maxBreadcrumbs: 0,
+      beforeSendSpan: cleanSpan,
       // 2026-10-23 (②a): 요청 본문을 이벤트에 붙이지 않는다 — 게스트 예약 관리 토큰(body.manageToken)이
       //   오류 이벤트로 새지 않게. 같은 이름의 기본 통합을 이 설정으로 대체한다.
       //   ②b: 날짜 변경(/api/modifyBooking)도 본문에 관리 토큰이 오고 응답에 새 토큰이 실린다 — 같은 목록.
       integrations: [
-        mod.requestDataIntegration({ include: { data: false } }),
+        mod.requestDataIntegration({ include: { data: false, cookies: false, headers: false } }),
         mod.httpIntegration({ ignoreIncomingRequestBody: (url) => SENSITIVE_BODY_ROUTES.test(String(url || '')) }),
       ],
     });
@@ -68,25 +89,29 @@ async function ensureInit() {
 }
 
 /**
- * 명시적 error capture. context는 Sentry tags + extra로 부착.
+ * 명시적 error capture. context 는 TAG_NAMES 에 있는 이름만 Sentry tag 로 붙인다(나머지는 버린다).
  * 실패는 무시 (Sentry 자체 장애가 본 흐름을 막지 못하도록).
+ * captureException 은 줄에 넣기만 한다 → 다 보낼 때까지(2초까지만) Vercel 에 맡기고, 못 맡기면 기다린다 (2026-12-25).
+ *   그래서 await 없이 불러도 응답 뒤에 끊기지 않고, await 해도 운영에서는 손님 응답을 붙잡지 않는다.
  */
 export async function captureError(err, context) {
+  const sent = sendError(err, context);
+  if (!handToWaitUntil(sent)) await sent;
+}
+
+async function sendError(err, context) {
   try {
     const Sentry = await ensureInit();
     if (!Sentry) return;
     Sentry.withScope((scope) => {
       if (context && typeof context === 'object') {
         for (const [k, v] of Object.entries(context)) {
-          if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
-            scope.setTag(k, String(v));
-          } else {
-            scope.setExtra(k, v);
-          }
+          if (TAG_NAMES.has(k) && ['string', 'number', 'boolean'].includes(typeof v) && !String(v).includes('@')) scope.setTag(k, String(v));
         }
       }
       Sentry.captureException(err);
     });
+    await Sentry.flush(FLUSH_TIMEOUT_MS);
   } catch (sentryErr) {
     console.warn('[sentry] capture failed:', sentryErr.message);
   }

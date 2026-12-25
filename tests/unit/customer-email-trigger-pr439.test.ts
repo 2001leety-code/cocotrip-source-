@@ -107,7 +107,7 @@ describe('PR #439 Z-H16 — sendCustomerEmailWithAlert behavior', () => {
     expect(db._persisted[0].status).toBe('pending');
     expect(db._persisted[0].to).toBe('lost@user.com');
     expect(db._persisted[0].context.bookingRef).toBe('CT-X-001');
-    expect(notifyMock).toHaveBeenCalledWith('booking', expect.stringContaining('고객 이메일 발송 실패'));
+    expect(notifyMock).toHaveBeenCalledWith('booking', expect.stringContaining('손님께 메일을 보내지 못했어요'));
   });
 
   // 2026-12-15 — booking-confirm 은 db 를 넘기지 않는다. 저장도 안 하고 "등록됨, 자동 재시도"라고 알리면
@@ -116,7 +116,7 @@ describe('PR #439 Z-H16 — sendCustomerEmailWithAlert behavior', () => {
     ['저장됨', () => makeDbMock(), true],
     ['db 없음', () => null, false],
     ['저장 실패', () => ({ collection: () => ({ add: async () => { throw new Error('PERMISSION_DENIED'); } }) }), false],
-  ])('알림은 정말 저장했을 때만 "등록됨"이라고 한다 — %s', async (_name, makeDb, queued) => {
+  ])('알림은 정말 저장했을 때만 "저절로 다시 보내 봐요"라고 한다 — %s', async (_name, makeDb, queued) => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.doMock('../../api/_send-email.js', () => ({ sendEmail: vi.fn(async () => { throw new Error('SMTP 421 quota'); }) }));
     const alerts: string[] = [];
@@ -127,8 +127,8 @@ describe('PR #439 Z-H16 — sendCustomerEmailWithAlert behavior', () => {
     expect(r.ok).toBe(false);
     expect(alerts).toHaveLength(1);
     const [alert] = alerts;
-    expect(alert.includes('등록됨')).toBe(queued);
-    expect(alert.includes('자동으로 다시 보내지 않습니다') && alert.includes('손으로 보내 주세요')).toBe(!queued);
+    expect(alert.includes('저절로 다시 보내 봐요')).toBe(queued);
+    expect(alert.includes('저절로 다시 보내지 않아요') && alert.includes('직접 보내 주세요')).toBe(!queued);
   });
 
   it('returns ok=false on invalid args (never throws — caller stays fire-and-forget safe)', async () => {

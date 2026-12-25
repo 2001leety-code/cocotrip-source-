@@ -33,12 +33,20 @@ vi.mock('../../api/_shared/internal-base-url.js', () => ({ internalApiBase: () =
 vi.mock('../../api/_shared/pricing.js', () => ({ loadPricingSpec: () => ({ charter_usd_fix_rate: 1350 }) }));
 
 import captureSingle from '../../api/capturePaypalOrder.js';
+import { throttledTelegramAlert } from '../../api/_shared/telegram-throttle.js';
+import { notifyOperator } from '../../api/_shared/operator-alerts.js';
 import captureCart from '../../api/captureCartOrder.js';
 
 const RETRIES = 'pending_processor_retries';
 /** Exactly what api/_crons/processor-retry-sweep.js selects: `.where('status', '==', 'pending')`. */
 const cronRunnable = (rows: Map<string, Row>) =>
   [...rows.entries()].filter(([path, row]) => path.startsWith(`${RETRIES}/`) && row.status === 'pending').map(([path]) => path);
+
+/** 운영자에게 간 알림 글(태그 뺌). */
+const alertTexts = () => [
+  ...vi.mocked(throttledTelegramAlert).mock.calls.map(([alert]) => String(alert.message)),
+  ...vi.mocked(notifyOperator).mock.calls.map((args: unknown[]) => String(args[1])),
+].map((text) => text.replace(/<[^>]+>/g, ''));
 
 const SINGLE = 'OFFLINE-HELD-SINGLE';
 const CART = 'OFFLINE-HELD-CART';
@@ -223,6 +231,34 @@ describe('held retry intent — single capture', () => {
     expect(db.rows.get(`${RETRIES}/${SINGLE}`).status).toBe(HELD_RETRY_STATUS);
     expect(cronRunnable(db.rows)).toEqual([]);
     expect(effects.processor).not.toHaveBeenCalled();
+  });
+});
+
+describe('운영자 알림의 할 일이 돈과 맞는다 (2026-12-25 Astra 5회차)', () => {
+  it('할인 코드가 다 쓰였는데 기록을 못 해 환불을 안 보냈으면, 오는 알림 모두 환불하라고만 한다 — "예약을 마저" 라고 하지 않는다', async () => {
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(SINGLE, '100.00') } });
+    effects.promo.mockResolvedValue({ ok: false, code: 'PROMO_LIMIT_EXCEEDED', usedCount: 50, maxUses: 50 });
+    db.failNextMatching((path, value) => path === `used_paypal_orders/${SINGLE}` && value?.finalOutcome === 'promo_refund_required');
+    expect((await single()).status).toBe(202);
+    expect(effects.refund).not.toHaveBeenCalled();
+    expect(alertTexts()).toHaveLength(2);
+    for (const text of alertTexts()) {
+      expect(text).toContain('PayPal 거래 내역에서 이 결제를 찾아 환불해 주세요.');
+      expect(text).not.toContain('예약을 마저');
+      expect(text).not.toContain('CAP-'); // 전에 없던 PayPal 결제번호를 새로 넣지 않는다
+    }
+  });
+
+  it('장바구니에서 한 건만 멈추면 그 한 건의 금액만 적는다', async () => {
+    provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(CART, '150.00') } });
+    db.rows.set(`bookings/${CART}__L1`, { status: 'CANCELLED' });
+    expect((await cart()).status).toBe(200);
+    expect(alertTexts()).toHaveLength(1);
+    const [text] = alertTexts();
+    expect(text).toContain('날짜: 2026-12-02');
+    expect(text).toContain('금액: $50.00 (₩67,500)');
+    expect(text).toContain('장바구니: 2건 가운데 1건이 멈췄어요. 위 금액은 멈춘 것만이에요');
+    expect(text).not.toMatch(/150|202,500|CAP-/);
   });
 });
 

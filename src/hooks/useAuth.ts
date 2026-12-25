@@ -28,8 +28,10 @@ import { AUTH_PROFILE_EVENT } from '@/lib/connectEmail';
  * the app on a transient refresh failure.
  */
 export function useAuth() {
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
+  // 이미 로그인이 확인된 뒤에 열린 화면은 첫 그림부터 그 사용자로 시작한다. 예전에는 화면마다 잠깐 '로그아웃' 으로
+  // 시작해서, 관리 화면이 그 순간을 '로그인이 필요합니다' 나 '0건' 으로 그렸다(2026-12-25).
+  const [user, setUser] = useState<User | null>(() => auth?.currentUser || null);
+  const [loading, setLoading] = useState(() => !auth?.currentUser);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {

@@ -32,6 +32,7 @@
  */
 
 import { internalApiBase, vercelBypassHeaders } from './internal-base-url.js';
+import { paymentAlertText } from './payment-alert-text.js';
 
 const RETRY_COLLECTION = 'pending_ai_planner_retries';
 const DEFAULT_TIMEOUT_MS = 60_000;
@@ -118,16 +119,10 @@ export async function triggerAiPlanner({
   }
 
   if (notify) {
-    const msg = [
-      `⚠️ <b>AI Planner 생성 실패 — user 결제 완료됨</b>`,
-      `<b>예약번호:</b> <code>${bookingRef}</code>`,
-      `<b>호출자:</b> ${source}`,
-      `<b>실패사유:</b> ${result.reason}`,
-      result.bodyExcerpt ? `<b>응답 본문(앞 ${MAX_BODY_LOG}자):</b>\n<code>${result.bodyExcerpt.replace(/[<>&]/g, '_')}</code>` : '',
-      ``,
-      `→ <code>${RETRY_COLLECTION}/${bookingRef}</code> 등록. 5분 cron 자동 재시도.`,
-      `→ 즉시 수동: <code>POST /api/ai-planner-full</code> 의 payload 재전송 (admin debug)`,
-    ].filter(Boolean).join('\n');
+    const msg = paymentAlertText('planFailed', {
+      ref: bookingRef,
+      tech: [`부른 곳 ${source}`, result.reason, result.bodyExcerpt ? result.bodyExcerpt.slice(0, 200) : '', `${RETRY_COLLECTION}/${bookingRef}`, 'POST /api/ai-planner-full'],
+    });
     notify('booking', msg).catch((alertErr) => {
       console.error('[ai-planner-trigger] notify failed:', alertErr.message);
     });

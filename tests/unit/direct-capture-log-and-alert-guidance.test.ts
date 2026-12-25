@@ -19,6 +19,7 @@ import { resolve } from 'node:path';
 import { createFakeFirestore, FieldValue as FakeFieldValue } from '../helpers/fake-firestore.js';
 import { RETRY_DOC_STATUS, OUTCOME } from '../../api/_shared/processor-outcome.js';
 import { operatorGuidance } from '../../api/_shared/booking-processor-trigger.js';
+import { paymentAlertText } from '../../api/_shared/payment-alert-text.js';
 
 const read = (p: string) => readFileSync(resolve(process.cwd(), p), 'utf8');
 
@@ -197,45 +198,40 @@ describe('1. PayPal-direct capture ack — processed 로그를 삼키지 않는�
 // ── 2. 알림 문구 ────────────────────────────────────────────────────────────
 describe('2. 격리 알림에 강제 재시도 권유가 없다', () => {
   const REPLAY = 'admin-replay-booking-notifications';
+  const textFor = (docStatus: string, outcome: string) => {
+    const guide = operatorGuidance({ orderID: 'ORD-1', result: { docStatus, outcome } });
+    return paymentAlertText(guide.alert, { ref: 'ORD-1', tech: guide.tech });
+  };
 
   it('retryable 알림에만 재시도 안내가 있다', () => {
-    const lines = operatorGuidance({
-      orderID: 'ORD-1',
-      result: { docStatus: RETRY_DOC_STATUS.PENDING, outcome: OUTCOME.RETRYABLE },
-    }).join('\n');
-    expect(lines).toContain('5분 cron 이 자동 재시도');
+    const lines = textFor(RETRY_DOC_STATUS.PENDING, OUTCOME.RETRYABLE);
+    expect(lines).toContain('저절로 다시 해 봐요');
     expect(lines).toContain(REPLAY);
   });
 
   it('🔴 manual 알림에 강제 재시도 URL 이 없다', () => {
-    const lines = operatorGuidance({
-      orderID: 'ORD-1',
-      result: { docStatus: RETRY_DOC_STATUS.MANUAL, outcome: OUTCOME.MANUAL },
-    }).join('\n');
+    const lines = textFor(RETRY_DOC_STATUS.MANUAL, OUTCOME.MANUAL);
     expect(lines).not.toContain(REPLAY);
-    expect(lines).not.toContain('자동 재시도.');
+    expect(lines).not.toContain('저절로 다시 해 봐요');
     // 메일 실제 발송 여부를 먼저 확인하라는 안내 + 재실행 금지 문구
-    expect(lines).toContain('확인메일이 실제로 발송됐는지');
-    expect(lines).toContain('재실행하지 마세요');
+    expect(lines).toContain('이 손님께 간 메일이 있는지');
+    expect(lines).toContain('확인하기 전에는 다시 보내지 마세요');
   });
 
   it('🔴 permanent 알림에 강제 재시도 URL 이 없다', () => {
-    const lines = operatorGuidance({
-      orderID: 'ORD-1',
-      result: { docStatus: RETRY_DOC_STATUS.PERMANENT, outcome: OUTCOME.FAILED_PERMANENT },
-    }).join('\n');
+    const lines = textFor(RETRY_DOC_STATUS.PERMANENT, OUTCOME.FAILED_PERMANENT);
     expect(lines).not.toContain(REPLAY);
     // 원인을 먼저 고치라는 안내
     expect(lines).toContain('amountUSD');
     expect(lines).toContain('captureID');
-    expect(lines).toContain('관리자 화면');
+    expect(lines).toContain('고치기 전에 다시 보내면 또 안 돼요');
   });
 
   it('알림 조립부가 상태별 안내를 그대로 쓴다 (URL 을 따로 덧붙이지 않는다)', () => {
     const src = read('api/_shared/booking-processor-trigger.js');
-    expect(src).toContain('...operatorGuidance({ orderID, result })');
+    expect(src).toContain('const guide = operatorGuidance({ orderID, result })');
     // 조립부에 강제 재시도 URL 리터럴이 남아 있으면 상태와 무관하게 다시 붙는다.
-    const assembly = src.slice(src.indexOf('const msg = ['), src.indexOf(".filter(Boolean).join('\\n')"));
+    const assembly = src.slice(src.indexOf('const guide = operatorGuidance'), src.indexOf("notify('booking', msg"));
     expect(assembly).not.toContain('admin-replay-booking-notifications');
   });
 

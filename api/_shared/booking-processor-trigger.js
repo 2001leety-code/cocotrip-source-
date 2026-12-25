@@ -34,6 +34,7 @@
 
 import { internalApiBase, vercelBypassHeaders } from './internal-base-url.js';
 import { retryQueuePayload } from './retry-payload.js';
+import { paymentAlertText } from './payment-alert-text.js';
 import {
   outcomeFromResponseBody, isSemanticallyDone, needsManualIntervention,
   shouldRetry, retryDocStatusFor, RETRY_DOC_STATUS, OUTCOME,
@@ -46,39 +47,21 @@ const MAX_BODY_LOG = 300; // chars — error response body excerpt
 const REPLAY_ENDPOINT = 'POST /api/admin-replay-booking-notifications';
 
 /**
- * 운영자 알림의 "다음에 뭘 해야 하나" 부분. 상태마다 다르다.
+ * 결과마다 알림 글이 다르다(글은 payment-alert-text.js).
  *
- * 🔴 강제 재시도 주소는 **자동 재시도가 안전한 경우에만** 보여준다.
+ * 🔴 다시 실행하는 주소는 **자동 재시도가 안전한 경우에만** 넣는다.
  *   격리된 건에 재실행 명령을 같이 띄우면 운영자가 그대로 복사해 실행한다.
  *
- * @returns {string[]} 알림에 이어붙일 줄들
+ * @returns {{ alert: string, tech: string[] }}
  */
 export function operatorGuidance({ orderID, result }) {
-  const docRef = `<code>${RETRY_COLLECTION}/${orderID}</code>`;
   const status = result && result.docStatus ? result.docStatus : RETRY_DOC_STATUS.PENDING;
-
-  if (status === RETRY_DOC_STATUS.MANUAL) {
-    // outcome_unknown — 보냈는지 알 수 없다. 재실행하면 손님에게 두 번 갈 수 있다.
-    return [
-      `→ ${docRef} 상태=<b>${status}</b>. <b>자동 재시도 없음</b>.`,
-      `→ ① 먼저 <b>확인메일이 실제로 발송됐는지</b> 확인하세요 (고객 수신함·Gmail 발신함).`,
-      `→ ② 확인 전에는 재실행하지 마세요 — 중복 발송 위험이 있습니다.`,
-      `→ ③ 미발송이 확실할 때만 운영자가 수동으로 발송 처리하세요.`,
-    ];
-  }
-  if (status === RETRY_DOC_STATUS.PERMANENT) {
-    // failed_permanent — 원인이 그대로면 몇 번을 돌려도 같은 실패다.
-    return [
-      `→ ${docRef} 상태=<b>${status}</b>. <b>자동 재시도 없음</b>.`,
-      `→ ① 원인을 먼저 고치세요: 결제 검증 여부·금액(amountUSD)·orderID·captureID.`,
-      `→ ② 데이터를 고치지 않고 재실행하면 같은 실패가 반복됩니다.`,
-      `→ ③ 원인 수정 후 <b>관리자 화면</b>에서 재처리하세요.`,
-    ];
-  }
-  return [
-    `→ ${docRef} 등록됨. 5분 cron 이 자동 재시도.`,
-    `→ 즉시 강제 재시도: <code>${REPLAY_ENDPOINT} {orderID:"${orderID}"}</code>`,
-  ];
+  const tech = [`${RETRY_COLLECTION}/${orderID}`, status];
+  // outcome_unknown — 보냈는지 알 수 없다. 재실행하면 손님에게 두 번 갈 수 있다.
+  if (status === RETRY_DOC_STATUS.MANUAL) return { alert: 'afterPaymentUnknown', tech };
+  // failed_permanent — 원인이 그대로면 몇 번을 돌려도 같은 실패다. 볼 곳: 결제 검증·금액·번호.
+  if (status === RETRY_DOC_STATUS.PERMANENT) return { alert: 'afterPaymentWrongData', tech: [...tech, 'amountUSD·orderID·captureID 확인'] };
+  return { alert: 'afterPaymentFailed', tech: [...tech, `${REPLAY_ENDPOINT} {orderID:"${orderID}"}`] };
 }
 
 /**
@@ -244,15 +227,11 @@ export async function triggerBookingProcessor({
   //     · failed_permanent → 원인(금액·orderID·captureID)이 그대로라 또 실패한다.
   //   격리해 놓고 바로 옆에서 재실행을 권하는 셈이었다. 상태별로 안내를 가른다.
   if (notify) {
-    const msg = [
-      `⚠️ <b>booking-processor 실패</b>`,
-      `<b>예약번호:</b> <code>${orderID}</code>`,
-      `<b>호출자:</b> ${source}`,
-      `<b>실패사유:</b> ${result.reason}`,
-      result.bodyExcerpt ? `<b>응답 본문(앞 ${MAX_BODY_LOG}자):</b>\n<code>${result.bodyExcerpt.replace(/[<>&]/g, '_')}</code>` : '',
-      ``,
-      ...operatorGuidance({ orderID, result }),
-    ].filter(Boolean).join('\n');
+    const guide = operatorGuidance({ orderID, result });
+    const msg = paymentAlertText(guide.alert, {
+      ref: orderID, trip: payload,
+      tech: [`부른 곳 ${source}`, result.reason, result.bodyExcerpt, ...guide.tech],
+    });
     // 자동 재시도가 없는 결과(확인메일·바우처가 멈춤)만 운영 앱에도 알린다. 재시도되는 실패는 5회 소진 때 sweep 이 알린다.
     notify('booking', msg, ...(result.manual ? [{ ownerAlert: 'payment_issue' }] : [])).catch((alertErr) => {
       console.error('[booking-processor-trigger] notify failed:', alertErr.message);

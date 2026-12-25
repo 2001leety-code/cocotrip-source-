@@ -11,6 +11,7 @@
  */
 import { createHash } from 'node:crypto';
 import { logger } from './log.js';
+import { handToWaitUntil, keepAlive } from './after-response.js';
 
 export const OWNER_ALERT_COLLECTION = 'owner_alerts';
 export const OWNER_ALERT_KINDS = Object.freeze(['cancellation', 'refund', 'payment_issue', 'booking_change', 'driver_unassigned']);
@@ -30,8 +31,8 @@ const CATEGORY_KIND = Object.freeze({
 const PAYMENT_ISSUE_KEY = new RegExp(`^(?:${[
   'single-', 'cart-', 'bookings-doc-write-fail-', 'slot-confirm-', 'slot-release-', 'promo-stage-',
   'booking-stopped-at-release-', 'booking-amount-nan$', 'booking-processor-fail:', 'held-retry-orphan-',
-  'refund-outcome-unknown$', 'refund-pending-observed$', 'booking-confirm-downstream-throw$', 'booking-confirm-dispatch-unknown$',
-  'ai-planner-itinerary-missing$',
+  'refund-outcome-unknown(?:-|$)', 'refund-pending-observed(?:-|$)', 'booking-confirm-downstream-throw$', 'booking-confirm-dispatch-unknown$',
+  'ai-planner-itinerary-missing$', 'payment-error-',
 ].join('|')})`);
 
 export function ownerAlertKindForCategory(category) {
@@ -76,19 +77,10 @@ function onceId(kind, once, atMs) {
   return createHash('sha256').update(JSON.stringify(['owner-alert-v1', kind, once, day])).digest('hex');
 }
 
-/** 응답을 이미 보낸 뒤에도 기록을 마치게 한다 (translator.js handToWaitUntil 과 같은 길). 문맥이 없으면 그냥 지나간다. */
-function keepAlive(promise) {
-  try {
-    const store = globalThis[Symbol.for('@vercel/request-context')];
-    const ctx = store && typeof store.get === 'function' ? store.get() : null;
-    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(promise);
-  } catch { /* 문맥 없음으로 본다 */ }
-}
-
 /** @returns {Promise<boolean>} 기록했으면(오늘 이미 있으면 포함) true. 실패해도 throw 하지 않는다. */
 export function recordOwnerAlert(kind, options = {}) {
   const recorded = writeOwnerAlert(kind, options);
-  if (kind && ownerAlertsEnabled(options.env || process.env)) keepAlive(recorded);
+  if (kind && ownerAlertsEnabled(options.env || process.env)) handToWaitUntil(recorded); // 응답을 이미 보낸 뒤에도 기록을 마치게
   return recorded;
 }
 
@@ -129,8 +121,16 @@ async function writeOwnerAlert(kind, { env = process.env, loadDb = defaultLoadDb
   }
 }
 
-/** 텔레그램 발송과 앱 기록을 함께 시작하고, 발송 결과를 그대로 돌려준다. */
-export async function withOwnerAlert(kind, send, options = {}) {
+/**
+ * 텔레그램 발송과 앱 기록을 함께 시작하고, 발송 결과를 그대로 돌려준다.
+ * 운영자 알림(notify·notifyOperator·throttledTelegramAlert)이 모두 지나는 곳이라 여기서 통째로 Vercel 에 맡긴다 —
+ * 부른 쪽이 기다리지 않고 답을 보내도 알림이 중간에 끊기지 않는다 (2026-12-25).
+ */
+export function withOwnerAlert(kind, send, options = {}) {
+  return keepAlive(sendWithOwnerAlert(kind, send, options));
+}
+
+async function sendWithOwnerAlert(kind, send, options) {
   const recorded = recordOwnerAlert(kind, options);
   try {
     return await send();

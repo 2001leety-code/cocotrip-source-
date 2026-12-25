@@ -84,6 +84,17 @@ describe('캘린더에서 바꾸고 지우기', () => {
     expect(state.writes).toEqual([]);
   });
 
+  it('그 사이 같은 기사에게 다시 보낸 예약도 옛 화면에서 지워지지 않는다', async () => {
+    const at = (min: number) => ({ seconds: 1_800_000_000 + min * 60, nanoseconds: 0 });
+    const sent = (min: number) => booking({ driver: '가짜 기사', driverName: '가짜 기사', driverChatId: 7, dispatchedTo: { chatId: 7, name: '가짜 기사' }, dispatchedAt: at(min) });
+    state.server['bookings/A'] = sent(0);
+    open();
+    state.server['bookings/A'] = sent(30);
+    press('일정 삭제');
+    await waitFor(() => expect(alerts).toHaveLength(1));
+    expect(state.writes).toEqual([]);
+  });
+
   it('연결이 끊긴 동안은 버튼이 잠기고 이유를 말한다', () => {
     state.server['bookings/A'] = booking({ adminStatus: 'cancelled' });
     open();

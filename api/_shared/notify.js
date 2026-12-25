@@ -44,6 +44,9 @@ import { isPreviewSuppressed, operatorSuppressedReceipt } from './preview-notifi
 import { discordSafeText } from './discord-safe-text.js';
 import { ownerAlertKindForNotify, withOwnerAlert } from './owner-alerts.js';
 
+/** 텔레그램이 답이 없을 때 끊는 시간 — 기다리는 결제·환불 응답이 알림 하나 때문에 함수 한도까지 붙잡히지 않게. 끊긴 글은 갔는지 모른다(unknown). */
+export const TELEGRAM_TIMEOUT_MS = 10_000;
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ── 디스코드 (2026-06-15 미러, 2026-12-19 결과·주 길 스위치) ──
@@ -176,6 +179,7 @@ export async function sendPlainOperatorAlert(text, { ownerAlert = null } = {}) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ chat_id: chatId, text }),
+        signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
       });
       return { ok: res.ok, delivery: res.ok ? 'sent' : 'unknown' };
     },
@@ -294,6 +298,7 @@ async function sendTelegram(channel, text, options) {
       disable_web_page_preview: true,
       ...(options.replyMarkup ? { reply_markup: options.replyMarkup } : {}),
     }),
+    signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
   });
 
   try {

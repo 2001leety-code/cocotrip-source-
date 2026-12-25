@@ -16,16 +16,23 @@
 import { initAdminDb } from '../_shared/firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { notify } from '../_shared/notify.js';
+import { paymentAlertText } from '../_shared/payment-alert-text.js';
 import {
   triggerAiPlanner,
   PENDING_AI_PLANNER_RETRIES_COLLECTION,
 } from '../_shared/ai-planner-trigger.js';
 import { internalApiBase } from '../_shared/internal-base-url.js';
+import { verifyCronRequest } from '../_shared/cron-auth.js';
 
 const MAX_ATTEMPTS = 3;
 const MAX_BATCH = 5;
 
 export default async function handler(req, res) {
+  // 형제 재시도 cron 과 같은 확인 — cron-runner 가 이미 확인하지만 파일마다 스스로 막는다(P44).
+  const auth = await verifyCronRequest(req);
+  if (!auth.ok) {
+    return res.status(auth.status).json({ ok: false, code: 'AUTH_REQUIRED', error: auth.error });
+  }
   try {
     const db = initAdminDb('ai-planner-retry-sweep');
     if (!db) {
@@ -91,14 +98,7 @@ export default async function handler(req, res) {
             lastFailureReason: result.reason,
           });
           escalated++;
-          notify('booking', [
-            `🚨 <b>AI Planner 재시도 ${MAX_ATTEMPTS}회 실패 — 수동 개입 필요</b>`,
-            `<b>예약번호:</b> <code>${bookingRef}</code>`,
-            `<b>최종 사유:</b> ${result.reason}`,
-            ``,
-            `→ <code>${PENDING_AI_PLANNER_RETRIES_COLLECTION}/${bookingRef}</code> 점검`,
-            `→ Gemini quota / ai-planner-full input 검증 후 수동 재시도`,
-          ].join('\n')).catch(() => {});
+          notify('booking', paymentAlertText('planGaveUp', { ref: bookingRef, tech: [`${MAX_ATTEMPTS}번 실패`, result.reason, `${PENDING_AI_PLANNER_RETRIES_COLLECTION}/${bookingRef}`] })).catch(() => {});
         } else {
           await doc.ref.update({
             attempts: nextAttempts,
