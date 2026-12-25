@@ -6,7 +6,7 @@
  * - 예약과 MOOD 는 한 달에 READ_LIMIT 건까지만 읽는다. 넘으면 센 만큼만 적고 failed 에 "일부"라고 남긴다.
  * - 조회는 모두 한 칸짜리(tourDate · date · orderID)라 색인이 필요 없다. 나머지는 코드에서 거른다.
  */
-import { isClosedBooking } from './admin-cancelled.js';
+import { isCancelledByAdmin, isClosedBooking } from './admin-cancelled.js';
 import { dispatchRefusal } from './dispatch-eligibility.js';
 import { isKnownTestBooking } from './booking-test-flags.js';
 import { isAdminBypassBooking } from './admin-bypass-detector.js';
@@ -17,6 +17,8 @@ import { escapeTelegram } from './escape.js';
 
 export const READ_LIMIT = 500;
 const SHOWN_REFS = 3;
+/** 장부를 기다려 주는 시간. 넘으면 장부만 빼고 아침 요약을 보낸다. */
+export const BOOKS_LIMIT_MS = 8000;
 const IN_LIMIT = 30; // Firestore 'in' 한 번에 넣을 수 있는 수
 // 정산 화면의 비용 여섯 칸(src/lib/profitSettlement.ts CostRow). 추가 수금(overtimeKRW)은 비용이 아니다. 시험이 화면과 맞는지 본다.
 export const COST_FIELDS = ['driverFee', 'fuelCost', 'tollCost', 'parkingCost', 'mealCost', 'otherCost'];
@@ -31,15 +33,27 @@ export function lastMonthOf(todayISO) {
   return { month: last, from: `${last}-01`, to: `${todayISO.slice(0, 7)}-01` };
 }
 
+const positive = (value) => (Number(value) > 0 ? Number(value) : 0);
+/** 관리자 환불은 원화로 적힌다. 달러 금액만 있는 예약은 결제한 날 환율로 바꿔야 일부 환불인지 견줄 수 있다. */
+const withWonPaid = (b) => (positive(b.amountKRW) ? b : { ...b, amountKRW: positive(b.amountUSD) * positive(b.capturedExchangeRate) });
+const isTest = (b) => isKnownTestBooking(b.id, b) || isAdminBypassBooking(b);
+
 /** 장부에 있어야 하는 예약: 시험, 취소·전액 환불, 확정 전, 환불이 끝나지 않은 예약은 뺀다. 일부 환불은 다녀온 예약이다. */
-export function isBookedRide(b) {
-  return !isKnownTestBooking(b.id, b) && !isAdminBypassBooking(b)
-    && !isClosedBooking(b) && lower(b.status) !== 'pending' && dispatchRefusal(null, b) === '';
+export function isBookedRide(booking) {
+  const b = withWonPaid(booking);
+  return !isTest(b) && !isClosedBooking(b) && lower(b.status) !== 'pending' && dispatchRefusal(null, b) === '';
+}
+
+/** 돌려준 원화는 적혀 있는데 낸 원화도 결제한 날 환율도 없어, 일부 환불인지 전액 환불인지 모르는 예약. */
+export function isRefundUnclear(b) {
+  return !isTest(b) && !isCancelledByAdmin(b) && lower(b.status) === 'refunded' && !!b.refundedByAdminUid
+    && positive(b.refundedKRW) > 0 && !(positive(b.amountUSD) && positive(b.refundedUSDTotal)) && !positive(withWonPaid(b).amountKRW);
 }
 
 /** 정산이 필요한데 아직인 MOOD 운행. 공항은 정액이라 정산하지 않는다(mood-settle.js AIRPORT_NO_SETTLE). */
 const needsMoodSettle = (m) => lower(m.status) === 'confirmed' && fixedPriceFor(m.serviceType) === null;
-const isRealMood = (m) => !['cancelled', 'canceled'].includes(lower(m.status));
+/** 다녀올 운행과 다녀온 운행만. 취소·환불된 기록만 있는 달을 "빠진 것이 없어요" 라고 하지 않는다. */
+const isRealMood = (m) => ['confirmed', 'completed'].includes(lower(m.status));
 
 const day = (iso) => `${Number(String(iso).slice(5, 7))}/${Number(String(iso).slice(8, 10))}`;
 /** 정산 화면이 보이는 앞 16자와 같은 번호. */
@@ -60,6 +74,7 @@ export function monthlyBooksGaps({ bookings, costs, payOrderIds, moodTrips }) {
   const entered = (b, fields) => fields.some((field) => Number((costs.get(b.id) || {})[field]) > 0);
   return {
     real: (booked || []).length + (mood || []).length,
+    refundUnclear: bookings && counted(bookings.filter(isRefundUnclear), bookingRef),
     noCost: rides && costs && counted(rides.filter((b) => !entered(b, COST_FIELDS)), bookingRef),
     // accountingExport.ts 가 '추정(현재환율)' 로 적는 예약. 달러 금액이 없으면 어림할 것도 없다.
     noRate: booked && counted(booked.filter((b) => Number(b.amountUSD) > 0 && !(Number(b.capturedExchangeRate) > 0)), bookingRef),
@@ -77,7 +92,7 @@ export function monthlyBooksGaps({ bookings, costs, payOrderIds, moodTrips }) {
  * @param {string} month 'YYYY-MM' · @param {{ complete: boolean }} options complete = 다 읽었고 "빠진 것이 없어요" 를 말할 날(1일)인가
  */
 export function monthlyBooksLines(month, gaps, { complete }) {
-  const { noCost, noRate, payWithoutCost, moodUnsettled } = gaps;
+  const { noCost, noRate, payWithoutCost, moodUnsettled, refundUnclear } = gaps;
   const has = (gap) => !!gap && gap.count > 0;
   const refs = ({ count, refs: list }) => ` (${list.map(escapeTelegram).join(', ')}${count > list.length ? ` 외 ${count - list.length}건` : ''})`;
   const lines = [];
@@ -85,6 +100,7 @@ export function monthlyBooksLines(month, gaps, { complete }) {
   if (has(payWithoutCost)) lines.push(`  · 기사님 수락 기록은 있는데 기사비가 빈 예약 <b>${payWithoutCost.count}건</b>`);
   if (lines.length) lines.push('  → 관리자 정산에서 지난달로 넘겨 채워요');
   if (has(noRate)) lines.push(`  · 결제한 날 환율이 없어 회계 엑셀에 '추정'으로 들어갈 예약 <b>${noRate.count}건</b>${refs(noRate)}`);
+  if (has(refundUnclear)) lines.push(`  · 일부만 환불했는지 알 수 없어 직접 확인할 예약 <b>${refundUnclear.count}건</b>${refs(refundUnclear)}`);
   if (has(moodUnsettled)) {
     const waiting = moodUnsettled.waitingMood ? ` 그중 ${moodUnsettled.waitingMood}건은 MOOD 확인을 기다려요` : '';
     lines.push(`  · MOOD 화면에서 정산할 운행 <b>${moodUnsettled.count}건</b>${refs(moodUnsettled)}${waiting}`);
@@ -94,7 +110,7 @@ export function monthlyBooksLines(month, gaps, { complete }) {
   return complete && gaps.real > 0 ? [`📒 지난달 장부는 빠진 것이 없어요 ${monthText}`] : [];
 }
 
-/** 던지지 않는다. 1일과 8일이 아니면 아무것도 읽지 않는다. @returns {Promise<{ lines: string[], failed: string[] }>} */
+/** 1일과 8일이 아니면 아무것도 읽지 않는다. @returns {Promise<{ lines: string[], failed: string[] }>} */
 export async function collectMonthlyBooks(db, todayISO) {
   const isFirst = todayISO.endsWith('-01');
   if (!isFirst && !todayISO.endsWith('-08')) return { lines: [], failed: [] };
@@ -133,4 +149,20 @@ export async function collectMonthlyBooks(db, todayISO) {
   ]);
   const gaps = monthlyBooksGaps({ bookings, costs, payOrderIds, moodTrips });
   return { lines: monthlyBooksLines(month, gaps, { complete: isFirst && failed.length === 0 }), failed };
+}
+
+/** 아침 요약이 부르는 문. 던지지 않고 limitMs 안에 끝난다. 계산하다 멈추거나 너무 느리면 "못 불러온 것" 에 남는다. */
+export async function monthlyBooksForBriefing(db, todayISO, limitMs = BOOKS_LIMIT_MS) {
+  let timer;
+  try {
+    return await Promise.race([
+      collectMonthlyBooks(db, todayISO),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('시간 초과')), limitMs); }),
+    ]);
+  } catch (error) {
+    console.error('[monthly-books] 장부를 확인하지 못함:', error && error.message);
+    return { lines: [], failed: ['지난달 장부'] };
+  } finally {
+    clearTimeout(timer);
+  }
 }

@@ -19,7 +19,7 @@ vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn(async () => 
 vi.mock('../../api/_exchange-rate.js', () => ({ getUsdToKrwRaw: async () => 1450 }));
 vi.mock('../../api/onboarding-coupons.js', () => ({ isOnboardingPromoOpen: () => true }));
 
-const { collectMonthlyBooks, monthlyBooksGaps, isBookedRide, lastMonthOf, COST_FIELDS, READ_LIMIT } = await import('../../api/_shared/monthly-books.js') as any;
+const { collectMonthlyBooks, monthlyBooksGaps, isBookedRide, isRefundUnclear, lastMonthOf, COST_FIELDS, READ_LIMIT, BOOKS_LIMIT_MS } = await import('../../api/_shared/monthly-books.js') as any;
 const { morningBriefingTask } = await import('../../api/_crons/morning-briefing.js') as any;
 
 type Row = Record<string, any> & { id: string };
@@ -99,6 +99,20 @@ describe('무엇을 세나', () => {
     ['일부 환불', ride('A', { status: 'PARTIALLY_REFUNDED' })], ['관리자가 일부만 환불', ride('A', { status: 'REFUNDED', refundedByAdminUid: 'u', refundedUSDTotal: 20 })],
   ])('%s 예약은 센다', (_name, b) => expect(isBookedRide(b)).toBe(true));
 
+  // 관리자 환불은 원화로 적힌다(admin-booking-action.js). PayPal 알림이 없는 환불은 달러 누계가 없다.
+  const byAdmin = (refundedKRW: number, over: Record<string, any> = {}) => ride('A', { status: 'REFUNDED', refundedByAdminUid: 'u', refundedKRW, ...over });
+  it.each<[string, Row, boolean, boolean]>([
+    ['원화로 내고 원화로 일부', byAdmin(30_000, { amountKRW: 140_000 }), true, false],
+    ['원화로 내고 원화로 전액', byAdmin(140_000, { amountKRW: 140_000 }), false, false],
+    ['달러로 내고 원화로 일부(결제한 날 환율로 견준다)', byAdmin(30_000), true, false],
+    ['달러로 내고 원화로 전액', byAdmin(140_000), false, false],
+    ['달러로 냈는데 결제한 날 환율이 없음 → 모른다고 한다', byAdmin(30_000, { capturedExchangeRate: undefined }), false, true],
+    ['환율이 없어도 PayPal 달러 누계가 있으면 안다', byAdmin(30_000, { capturedExchangeRate: undefined, refundedUSDTotal: 100 }), false, false],
+    ['모르는 환불이라도 캘린더에서 취소했으면 끝난 예약', byAdmin(30_000, { capturedExchangeRate: undefined, adminStatus: 'cancelled' }), false, false],
+  ])('환불과 결제의 통화: %s', (_name, b, booked, unclear) => {
+    expect([isBookedRide(b), isRefundUnclear(b)]).toEqual([booked, unclear]);
+  });
+
   it('AI 플래너는 차가 없어 비용은 안 묻고, 환율만 본다', () => {
     const gaps = monthlyBooksGaps({ bookings: [ride('A', { productType: 'ai_planner_full', capturedExchangeRate: 0 })], costs: new Map(), payOrderIds: new Set(['A']), moodTrips: [] });
     expect(gaps).toMatchObject({ noCost: { count: 0 }, payWithoutCost: { count: 0 }, noRate: { count: 1 } });
@@ -136,6 +150,16 @@ describe('collectMonthlyBooks', () => {
     expect(first.lines.length).toBeGreaterThan(1);
     expect(await collectMonthlyBooks(fakeDb(GAPS), '2027-01-08')).toEqual(first);
     expect(await collectMonthlyBooks(fakeDb(COMPLETE), '2027-01-08')).toEqual({ lines: [], failed: [] });
+  });
+
+  it('일부 환불인지 모르는 예약이 있으면 다 채웠다고 하지 않고 직접 확인할 예약으로 적는다', async () => {
+    const unclear = ride('ZZZZ1111BBBB2222C', { status: 'REFUNDED', refundedByAdminUid: 'u', refundedKRW: 55_555, capturedExchangeRate: undefined });
+    const { lines } = await collectMonthlyBooks(fakeDb({ ...COMPLETE, bookings: [...COMPLETE.bookings, unclear] }), '2027-01-01');
+    expect(lines).toEqual(['📒 <b>지난달 장부에서 채울 것</b> (12월)', '  · 일부만 환불했는지 알 수 없어 직접 확인할 예약 <b>1건</b> (12/5 ZZZZ1111BBBB2222)']);
+  });
+
+  it.each(['refunded', 'REFUNDED', 'cancelled'])('MOOD 기록이 %s 뿐인 달은 다 채웠다고 하지 않는다', async (status) => {
+    expect(await collectMonthlyBooks(fakeDb({ mood_bookings: [mood('m1', { status })] }), '2027-01-01')).toEqual({ lines: [], failed: [] });
   });
 
   it('이번 달과 지지난달 예약은 보지 않는다', async () => {
@@ -222,6 +246,44 @@ describe('아침 요약 한 통에 실린 모습', () => {
     expect(failedLine(msg)).toContain('지난달 비용');
     expect(failedLine(msg)).toContain('(0건이라는 뜻이 아니에요)');
     expect(msg).not.toContain('빠진 것이 없어요');
+  });
+
+  it.each([
+    ['12월 31일 밤 11시 59분', '2026-12-31T14:59:59Z', false], ['1월 1일 0시', '2026-12-31T15:00:00Z', true],
+    ['1월 1일 밤 11시 59분', '2027-01-01T14:59:59Z', true], ['1월 2일 0시', '2027-01-01T15:00:00Z', false],
+  ])('한국 자정이 경계다: %s', async (_name, at, shown) => {
+    vi.setSystemTime(new Date(at));
+    const msg = await send(fakeDb({ bookings: [ride('LAST', { tourDate: '2026-12-31' }), ride('NEXT', { tourDate: '2027-01-01' })] }));
+    expect(msg.includes('비용이 비어 있는 예약 <b>1건</b> (12/31 LAST)')).toBe(shown);
+    expect(msg.includes('지난달 장부')).toBe(shown);
+  });
+
+  // 장부 말고 다른 칸의 자료. 장부가 멈춰도 이 줄은 나가야 한다.
+  const TODAY = ride('TODAY', { tourDate: '2027-01-01' });
+  it('장부 계산에서 오류가 나도 나머지 요약은 그대로 가고, 확인하지 못했다고 적는다', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    // 글자로 바꿀 수 없는 상태값 하나. 지난달 예약에만 있다.
+    const broken = ride('BAD', { status: { toString() { throw new Error('broken row'); } } });
+    const db = fakeDb({ ...COMPLETE, bookings: [...COMPLETE.bookings, broken, TODAY] });
+    const msg = await send(db);
+    expect(msg).toContain('오늘 출발 <b>1건</b>');
+    expect(failedLine(msg)).toContain('지난달 장부');
+    expect(msg).not.toMatch(/📒|빠진 것이 없어요/);
+  });
+
+  it('장부 조회가 끝나지 않아도 정한 시간이 지나면 나머지 요약을 보낸다', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-31T23:30:00Z'), toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const db = fakeDb({ ...COMPLETE, bookings: [...COMPLETE.bookings, TODAY] });
+    db.getAll = () => new Promise(() => {}); // 비용 조회가 답하지 않는다
+    const sent = send(db);
+    await vi.advanceTimersByTimeAsync(BOOKS_LIMIT_MS - 1);
+    expect(notifyLong).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    const msg = await sent;
+    expect(msg).toContain('오늘 출발 <b>1건</b>');
+    expect(failedLine(msg)).toContain('지난달 장부');
+    expect(msg).not.toMatch(/📒|빠진 것이 없어요/);
   });
 
   it('다른 날의 글은 그대로다', async () => {
