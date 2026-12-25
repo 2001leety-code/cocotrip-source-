@@ -318,6 +318,10 @@ describe('예약 취소·환불', () => {
     expect(state.status).toBe(502);
     expect(mem.rows.get(`bookings/${ID}`)!.status).toBe('CONFIRMED');
     expect(texts().filter((text: string) => text.includes('PayPal 대조 필요'))).toHaveLength(alerts as number);
+    // 다시 취소했는데 이번엔 시간 초과면 그 알림도 온다 — 앞의 알림에 묶이지 않는다.
+    h.refund.mockResolvedValue({ ok: false, code: 'PAYPAL_REFUND_TIMEOUT', error: 'timed out', status: 502, outcomeUnknown: true });
+    expect((await run(cancel, req)).status).toBe(202);
+    expect(texts().filter((text: string) => text.includes('PayPal 대조 필요'))).toHaveLength((alerts as number) + 1);
   });
 
   it('맡길 문맥이 없으면 알림이 나간 뒤에 202 를 보낸다', async () => {

@@ -401,13 +401,13 @@ export default async function handler(req, res) {
       if (refundResult.outcomeUnknown === true) {
         // PayPal 5xx·읽을 수 없는 답 — 돈이 나갔을 수도 있다. 예약은 CONFIRMED 로 돌아가고 손님은 같은 멱등키로 다시 취소할 수 있다(전과 같음). 운영자도 알게만 한다.
         await settleAlert(throttledTelegramAlert({
-          key: `refund-outcome-unknown-${bookingID}`,
+          key: `refund-outcome-unknown-odd-${bookingID}`,
           channel: 'admin',
           severity: 'critical',
           message: `🚨 <b>환불 답이 이상함 — PayPal 대조 필요</b>\n`
             + `<code>${escHtml(bookingID)}</code>\n`
             + `코드: ${escHtml(refundResult.code)}\n`
-            + `→ 환불이 나갔는지 PayPal 거래내역 확인. 예약은 확정으로 되돌렸고, 손님은 다시 취소할 수 있음`,
+            + `→ 환불이 나갔는지 PayPal 거래내역과 지금 예약 상태를 함께 확인한 뒤 손님께 안내`,
           context: { bookingID, code: refundResult.code },
         }));
       }
