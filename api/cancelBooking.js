@@ -334,6 +334,7 @@ export default async function handler(req, res) {
           throw new Error('ALREADY_CLAIMED'); // 동시/중복 취소 — 다른 요청이 이미 선점
         }
         if (Number(f.adminRefundUntilMs) > Date.now()) throw new Error('ALREADY_CLAIMED'); // 관리자가 같은 결제를 환불하는 중
+        if (f.adminRefundOpen === true) throw new Error('ADMIN_REFUND_UNKNOWN'); // 관리자가 보낸 환불이 됐는지 아직 모른다
         // 게스트(②a): 검증 시점 이후 회원 귀속·토큰 버전이 바뀌었으면 같은 409 — 환불·쓰기 0.
         if (auth.type === 'guest'
           && (!isGuestManagedBooking(f) || Number(f.manageTokenVersion || 0) !== auth.tokenVersion)) {
@@ -345,6 +346,16 @@ export default async function handler(req, res) {
       if (claimErr && claimErr.message === 'ALREADY_CLAIMED') {
         res.writeHead(409, JSON_CORS);
         return res.end(JSON.stringify(_err('Cancellation already in progress or completed', 'CANCEL_IN_PROGRESS')));
+      }
+      if (claimErr && claimErr.message === 'ADMIN_REFUND_UNKNOWN') {
+        // 여기서 또 환불하면 두 번 나갈 수 있다. 결과를 아는 사람은 운영자뿐이라 알리고, 손님에게는 확인 중이라고 한다.
+        await settleAlert(throttledTelegramAlert({
+          key: `refund-outcome-unknown-admin-${bookingID}`, channel: 'admin', severity: 'critical',
+          message: paymentAlertText('refundUnknownByAdmin', { ref: booking.bookingRef || bookingID, trip: booking, facts: [['지금', '손님이 이 예약을 취소하려고 해요'], ['PayPal에 환불이 없으면', '관리자 화면에서 같은 금액으로 다시 눌러 주세요. 그래야 손님도 취소할 수 있어요']], tech: ['ADMIN_REFUND_UNKNOWN'] }),
+          context: { bookingID },
+        }));
+        res.writeHead(202, JSON_CORS);
+        return res.end(JSON.stringify(_err('환불 처리를 확인 중입니다. 운영자가 확인 후 연락드립니다.', 'REFUND_PENDING_VERIFICATION')));
       }
       throw claimErr;
     }
@@ -447,6 +458,7 @@ export default async function handler(req, res) {
       refundedUSD: refundUSD,
       refundPercent: policy.refundPercent,
       refundStatus: refundData.status,
+      'refundRequest.finalSeen': refundFinal,
       updatedAt: FieldValue.serverTimestamp(),
       manageTokenVersion: FieldValue.increment(1), // 게스트 관리 링크 전부 무효(②a)
       ...(fullProof ? { fullRefundProof: mergeFullRefundProof(booking.fullRefundProof, fullProof) } : {}),

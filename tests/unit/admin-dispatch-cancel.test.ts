@@ -28,7 +28,7 @@ vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn() }));
 vi.mock('../../api/_shared/notify.js', () => ({ notify: vi.fn(async () => undefined) }));
 vi.mock('../../api/_send-email.js', () => ({ sendEmail: (...a: any[]) => sendEmailSpy(...a) }));
 vi.mock('../../api/_shared/manual-payment-emails.js', () => ({
-  buildManualPaymentEmail: (_kind: string, b: any) => ({ subject: 's', html: String(b?.refundReason || ''), text: '' }),
+  buildManualPaymentEmail: (kind: string, b: any) => ({ subject: kind, html: String(b?.refundReason || ''), text: '' }),
 }));
 vi.mock('../../api/_shared/booking-confirm.js', () => ({ confirmBookingAsPaid: vi.fn(async () => ({ ok: true, bookingId: 'b1' })) }));
 vi.mock('../../api/_shared/cors.js', () => ({ buildAdminJsonCors: () => ({}) }));
@@ -171,11 +171,20 @@ describe('dispatch-cancel — 기록과 고객 안내', () => {
     expect(mail.html).toContain('당일 폭설');        // 운영자 문장 원문
   });
 
+  it('손님 메일: 환불이 끝났으면 "환불 완료", PayPal 이 처리 중이면 "환불 진행 중"', async () => {
+    refundSpy.mockResolvedValueOnce({ ok: true, final: true, refund: { id: 'RF-1', status: 'COMPLETED' } });
+    await call(OK_BODY);
+    refundSpy.mockResolvedValueOnce({ ok: true, final: false, pending: true, refund: { id: 'RF-2', status: 'PENDING' } });
+    await call(OK_BODY);
+    expect(sendEmailSpy.mock.calls.map(([mail]: any) => mail.subject)).toEqual(['refunded', 'refundStarted']);
+  });
+
   it('captureID 가 없으면 수동 환불 대기로 표시된다 (조용히 성공 처리하지 않음)', async () => {
     bookingHolder.d = { amountKRW: 500000 };
     const r = await call(OK_BODY);
     expect(r.statusCode).toBe(200);
     expect(refundSpy).not.toHaveBeenCalled();
     expect(r.json.data.refundSource).toBe('manual-pending');
+    expect((sendEmailSpy.mock.calls[0] as any[])[0].subject).toBe('refundStarted'); // 아직 안 보낸 돈을 "처리됐다"고 하지 않는다
   });
 });

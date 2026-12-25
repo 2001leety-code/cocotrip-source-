@@ -81,12 +81,20 @@ export async function lookUpRefund({ orderID, booking, request }) {
     const mine = live.filter((r) => !captureOf(r) || captureOf(r) === request.captureID);
     if (!mine.length) return fromCaptureStatus({ capture, booking, request });
     const [refund] = mine;
+    if (mine.length === 1 && !wholeCapture({ capture, refund, request })) return { state: 'odd', reason: 'refund-less-than-paid' };
     return mine.length === 1 && refund.id && sameAmount({ refund, booking, request }) && ['COMPLETED', 'PENDING'].includes(upper(refund.status))
       ? { state: 'refunded', refund } : { state: 'odd', reason: `refunds-${mine.length}` };
   } catch (error) {
     if (error && error.httpStatus === 404) return lookUpByCapture({ booking, request });
     return { state: 'unknown', reason: String((error && error.message) || 'lookup-failed').slice(0, 80) };
   }
+}
+
+/** 전액 환불을 요청했으면 결제한 돈이 정말 다 돌아가는가. 예약에 적힌 금액이 실제 결제와 다를 수 있어 PayPal 의 결제 금액과 견준다. */
+function wholeCapture({ capture, refund, request }) {
+  if (request.refundUSD != null) return true;
+  if (capture.amount && refund.amount && toMinorUnits(capture.amount.value, 'USD') !== toMinorUnits(refund.amount.value, 'USD')) return false;
+  return !(upper(refund.status) === 'COMPLETED' && upper(capture.status) === 'PARTIALLY_REFUNDED');
 }
 
 /** 환불이 어느 결제의 것인지(PayPal 이 붙여 주는 rel=up 주소의 끝). 안 적혀 있으면 ''. */
@@ -201,17 +209,18 @@ async function settleUnknown({ db, ref, id, booking, request, nowMs }) {
       refused = result.code === 'PAYPAL_REFUND_FAILED' && result.outcomeUnknown === false && (result.httpStatus === 422 || result.httpStatus < 300);
     }
   }
+  const writeRefund = async (found) => {
+    await recordRefund({ db, ref, id, booking, request, refund: found });
+    const latest = (await ref.get()).data() || {};
+    // 그 사이 웹훅이 환불 실패를 적었을 수 있다 — 끝난 환불일 때만 자리·메일로 넘어간다.
+    if (!REFUND_WRITTEN.includes(latest.status)) return 'changed-meanwhile';
+    return afterRefund({ db, ref, id, booking: latest, nowMs });
+  };
   if (refund) {
     // 다시 보낸 답도 요청한 금액이어야 한다. 금액이 안 적힌 답은 적지 않고 다음에 PayPal 에서 다시 본다.
     if (resent && (!refund.id || !refund.amount)) reason = 'receipt-without-amount';
     else if (!sameAmount({ refund, booking, request })) look.state = 'odd';
-    else {
-      await recordRefund({ db, ref, id, booking, request, refund });
-      const latest = (await ref.get()).data() || {};
-      // 그 사이 웹훅이 환불 실패를 적었을 수 있다 — 끝난 환불일 때만 자리·메일로 넘어간다.
-      if (!REFUND_WRITTEN.includes(latest.status)) return 'changed-meanwhile';
-      return afterRefund({ db, ref, id, booking: latest, nowMs });
-    }
+    else return writeRefund(refund);
   }
   if (look.state === 'odd') {
     // 먼저 "다시 보내지 않음"을 적는다 — 알림이 못 가 다음에 다시 볼 때 PayPal 답이 달라져도 환불을 더 보내지 않게.
@@ -222,11 +231,11 @@ async function settleUnknown({ db, ref, id, booking, request, nowMs }) {
   }
   if (age >= ALERT_AFTER_MS && !request.alertedAtMs) {
     const again = refused ? await lookUpRefund({ orderID: booking.orderID || id, booking, request }) : null;
-    if (again && again.state === 'refunded') return 'waiting'; // 거절한 까닭이 "이미 환불됨"이었다 — 다음 실행이 적는다
+    if (again && again.state === 'refunded') return writeRefund(again.refund); // 거절한 까닭이 "이미 환불됨"이었다
     if (again && again.state === 'none') {
       // PayPal 이 여러 번 거절했고 환불이 없는 것도 봤다 → 돈이 안 갔다. 웹훅의 환불 실패와 같은 상태로 둔다.
       if (!await park({ db, ref, patch: { status: 'REFUND_FAILED', refundStatus: 'FAILED', refundFailedSource: SWEEP_FAILED } })) return 'changed-meanwhile';
-      return tellFailed({ ref, id, booking, request, tech: [reason] });
+      return tellFailed({ db, ref, id, booking, request, tech: [reason] });
     }
     const told = await alert({
       key: 'refund-outcome-unknown', name: request.source === 'admin' ? 'refundUnknownByAdmin' : 'refundUnknown', id, booking, request,
@@ -241,9 +250,13 @@ async function settleUnknown({ db, ref, id, booking, request, nowMs }) {
 }
 
 /** 환불 실패는 예약에 먼저 적고(손님 화면이 "처리 중"으로 남지 않게) 알린다. 알림이 못 갔으면 열어 두고 다음 실행에서 알림만 다시 보낸다. */
-async function tellFailed({ ref, id, booking, request, tech }) {
+async function tellFailed({ db, ref, id, booking, request, tech }) {
   if (!await alert({ key: 'refund-outcome-unknown-failed', name: 'refundFailed', id, booking, request, tech })) return 'alert-not-sent';
-  await ref.update({ refundOpen: false });
+  // 알리는 사이 운영자가 다시 환불해 웹훅이 새로 적었으면 열어 둔다 — 새 환불의 확인·메일·배차 알림이 남아 있다.
+  await db.runTransaction(async (tx) => {
+    const latest = (await tx.get(ref)).data() || {};
+    if (latest.status === 'REFUND_FAILED') tx.update(ref, { refundOpen: false });
+  });
   return 'refund-failed';
 }
 
@@ -269,7 +282,7 @@ async function afterRefund({ db, ref, id, booking, nowMs }) {
     const look = await lookUpRecorded({ booking, request, id });
     if (look.state === 'odd') {
       if (!await alert({ key: 'refund-outcome-unknown-odd', name: 'refundAmountOdd', id, booking, request, tech: [look.reason] })) return 'alert-not-sent';
-      await ref.update({ refundOpen: false });
+      await ref.update({ refundOpen: false, 'refundRequest.odd': true });
       return 'odd';
     }
     if (look.state === 'failed') {
@@ -280,7 +293,7 @@ async function afterRefund({ db, ref, id, booking, nowMs }) {
         return true;
       });
       if (!written) return 'changed-meanwhile';
-      return tellFailed({ ref, id, booking, request, tech: [look.refund.id, look.refund.status] });
+      return tellFailed({ db, ref, id, booking, request, tech: [look.refund.id, look.refund.status] });
     }
     seenPending = look.state === 'refunded' && upper(look.refund.status) === 'PENDING';
     // 번호를 적어 둔다 — 실패한 환불은 주문의 "살아 있는 환불"에서 빠져서, 번호로 봐야 실패를 안다.
@@ -294,6 +307,8 @@ async function afterRefund({ db, ref, id, booking, nowMs }) {
         ...(proof ? { fullRefundProof: mergeFullRefundProof(booking.fullRefundProof, proof) } : {}),
       });
       current = { ...booking, refundStatus: 'COMPLETED', refundID: booking.refundID || look.refund.id };
+    } else if (look.refundSeen && !request.captureUnseenAtMs) {
+      await ref.update({ 'refundRequest.captureUnseenAtMs': nowMs }); // 환불은 보였고 결제 조회만 한 번 막혔다 — 다음에 또 막히면 알린다
     } else if (!seenPending && age >= ALERT_AFTER_MS && !request.unseenAlertedAtMs) {
       // 예약에는 환불로 적혔는데 PayPal 에서 그 환불이 안 보인다.
       const told = await alert({ key: 'refund-outcome-unknown', name: request.source === 'admin' ? 'refundUnknownByAdmin' : 'refundUnknown', id, booking, request, tech: [look.reason || look.state] });
@@ -345,7 +360,14 @@ async function lookUpRecorded({ booking, request, id }) {
   if (!refund) return { state: 'unknown', reason: 'refund-lookup-failed' };
   if (['FAILED', 'CANCELLED'].includes(upper(refund.status))) return { state: 'failed', refund };
   if (!['COMPLETED', 'PENDING'].includes(upper(refund.status)) || !refund.amount) return { state: 'unknown', reason: `refund-${refund.status || 'without-status'}` };
-  return sameAmount({ refund, booking, request }) ? { state: 'refunded', refund } : { state: 'odd', reason: 'recorded-refund-amount' };
+  if (!sameAmount({ refund, booking, request })) return { state: 'odd', reason: 'recorded-refund-amount' };
+  if (request.refundUSD != null || upper(refund.status) !== 'COMPLETED') return { state: 'refunded', refund };
+  try {
+    const capture = await paypalGet(`/v2/payments/captures/${encodeURIComponent(request.captureID)}`, request.environment === 'sandbox');
+    return wholeCapture({ capture, refund, request }) ? { state: 'refunded', refund } : { state: 'odd', reason: 'refund-less-than-paid' };
+  } catch (error) {
+    return { state: 'unknown', reason: 'capture-lookup-failed', refundSeen: true, detail: String((error && error.message) || '').slice(0, 80) };
+  }
 }
 
 async function lookUpPending({ refundID, request }) {
@@ -404,7 +426,7 @@ export async function settleRefund({ db, doc, nowMs = Date.now() }) {
     const request = booking.refundRequest;
     if (OPEN.includes(booking.status)) return await settleUnknown({ db, ref, id, booking, request, nowMs });
     if (REFUND_WRITTEN.includes(booking.status)) return await afterRefund({ db, ref, id, booking, nowMs });
-    if (booking.status === 'REFUND_FAILED' && booking.refundFailedSource === SWEEP_FAILED) return await tellFailed({ ref, id, booking, request, tech: ['다시 알림'] });
+    if (booking.status === 'REFUND_FAILED' && booking.refundFailedSource === SWEEP_FAILED) return await tellFailed({ db, ref, id, booking, request, tech: ['다시 알림'] });
     // CONFIRMED(확정 실패로 되돌림)·REFUND_FAILED(웹훅이 이미 알림)·부분 환불은 여기서 할 일이 없다.
     await ref.update({ refundOpen: false });
     return 'closed';
