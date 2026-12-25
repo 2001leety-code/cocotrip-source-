@@ -20,7 +20,7 @@ import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from './external-inbox-reply-workflow.js';
 import { getFailClosedRuntimeFlag } from './runtime-flags.js';
 import { finishedModelText } from './support-manual-draft.js';
-import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, loadChatEntries, namesPersonalMatter, personalMatterReply } from './support-chat.js';
+import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, loadChatEntries, namesPersonalMatter, personalMatterReply, soundsHurt } from './support-chat.js';
 import { readWhatsAppReplyConfig } from './whatsapp-reply-sender.js';
 import { createWhatsAppReplyResolver } from './whatsapp-reply-source.js';
 import { WHATSAPP_SESSIONS_COLLECTION, validateSupportSession } from './whatsapp-support-sessions.js';
@@ -145,7 +145,7 @@ async function readTurn(tx, { db, resolve, sessionId, messageId }) {
 
 /** Takes every waiting message of the consultation. null = a newer message arrived and its own run answers this one too. */
 async function claim(input) {
-  const { db, messageId, now, limits } = input;
+  const { db, messageId, now, limits, open } = input;
   return db.runTransaction(async tx => {
     const turn = await readTurn(tx, input);
     const nowMs = now();
@@ -158,13 +158,14 @@ async function claim(input) {
     for (const { ref } of refs) counts.push(await tx.get(ref));
     const used = counts.map(snapshot => (snapshot.exists && Number.isSafeInteger(snapshot.data().count) ? snapshot.data().count : 0));
     const inSession = turn.mine.filter(row => row.data.text && DONE.has(row.data.status)).length;
-    const stop = !turn.envelope ? 'NOT_ALLOWED' : turn.staffActive ? 'STAFF_ACTIVE' : turn.paused ? 'PERSON_ASKED'
+    const stop = !turn.envelope ? 'NOT_ALLOWED' : !open ? 'OFF' : turn.staffActive ? 'STAFF_ACTIVE' : turn.paused ? 'PERSON_ASKED'
       : turn.full || inSession >= limits.session || used[0] >= limits.day || used[1] >= limits.month ? 'LIMIT' : '';
     const question = waiting.slice(-MAX_QUESTION_ROWS);
     const before = turn.mine.filter(row => row.data.text && DONE.has(row.data.status)).slice(-CONTEXT_REPLIES);
     const texts = new Map();
-    if (!stop) {
-      const ids = [...question.map(row => row.id), ...before.map(row => row.id)];
+    // Also when a person answers: whether somebody may be hurt decides how the operator is told. No AI reads it then.
+    if (turn.envelope) {
+      const ids = [...question.map(row => row.id), ...(stop ? [] : before.map(row => row.id))];
       for (const id of ids) {
         const snapshot = await tx.get(db.collection(EXTERNAL_INBOX_MESSAGES_COLLECTION).doc(id));
         texts.set(id, snapshot.exists && snapshot.data().kind === 'text' ? snapshot.data().text : '');
@@ -174,31 +175,32 @@ async function claim(input) {
       tx.set(db.collection(AUTO_REPLIES).doc(row.id), { status: stop ? 'handed' : 'answering', answeredBy: messageId,
         reason: stop, needsStaff: Boolean(stop), updatedAtMs: nowMs }, { merge: true });
     }
-    if (stop) return { stop, waiting: waiting.length };
+    const asked = question.map(row => texts.get(row.id) || '').filter(text => text.trim()).join('\n');
+    if (stop) return { stop, waiting: waiting.length, question: asked };
     refs.forEach(({ ref }, index) => tx.set(ref, { count: used[index] + 1, updatedAtMs: nowMs }));
     return { stop: '', waiting: waiting.length, ids: waiting.map(row => row.id), first: inSession === 0, lastLanguage: before.length ? before.at(-1).data.language : '',
-      question: question.map(row => texts.get(row.id)).filter(text => text.trim()).join('\n'),
+      question: asked,
       nonText: question.some(row => !texts.get(row.id).trim()),
-      earlier: before.flatMap(row => [{ role: 'user', text: texts.get(row.id), personal: row.data.personal === true }, { role: 'assistant', text: row.data.text, personal: row.data.personal === true }]) };
+      earlier: before.map(row => texts.get(row.id)) };
   });
 }
 
 /** The AI only picks a manual number: it needs no phone number, booking number or mail address that the guest typed. */
-const withoutContacts = text => text.replace(/[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}/gi, '[email]').replace(/\+?\d[\d ().-]{6,}\d/g, '[number]');
+const withoutContacts = text => text.normalize('NFKC').replace(/[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}/gi, '[email]')
+  .replace(/\+?\(?\d(?:[^\p{L}\d\n]{0,3}\d){7,}/gu, '[number]');
 
 async function askManual({ question, earlier, createModel, recordUsage }) {
-  const said = earlier.filter(item => item.role === 'user').map(item => item.text);
   try {
     // Without a separate consent no AI reads words about health, a diet or a belief: not now, and not as an earlier turn.
-    if (namesPersonalMatter(question)) return { ...personalMatterReply({ customerText: question, earlier: said }), personal: true, gap: false };
-    // The reply to such words tells about them too ("call 119", the entry about food), so the whole turn stays out.
-    const past = earlier.filter(item => !item.personal && !(item.role === 'user' && namesPersonalMatter(item.text)));
+    if (namesPersonalMatter(question)) return { ...personalMatterReply({ customerText: question, earlier }), personal: true, gap: false };
+    // The bot's own earlier replies stay out altogether: one of them can tell about such words too ("call 119", the entry about food).
+    const past = earlier.filter(text => !namesPersonalMatter(text)).map(text => ({ role: 'user', text: withoutContacts(text) }));
     const entries = loadChatEntries();
     const model = await createModel({ model: 'gemini-2.5-flash', systemInstruction: buildChatInstruction(entries),
       generationConfig: { temperature: 0, maxOutputTokens: 200, thinkingConfig: { thinkingBudget: 0 } } });
-    const result = await model.generateContent(buildChatInput(withoutContacts(question), past.map(({ role, text }) => ({ role, text: withoutContacts(text) }))));
+    const result = await model.generateContent(buildChatInput(withoutContacts(question), past));
     recordUsage(model, result);
-    const fromChoice = raw => composeChatReply({ raw, entries, customerText: question, earlier: said });
+    const fromChoice = raw => composeChatReply({ raw, entries, customerText: question, earlier });
     let answer = fromChoice(finishedModelText(result));
     // WhatsApp takes 4,000 characters. The model puts the most important entry first, so the last one goes and staff is told.
     while (answer.reply.length > MAX_REPLY && answer.entries.length > 1) {
@@ -208,7 +210,7 @@ async function askManual({ question, earlier, createModel, recordUsage }) {
   } catch (error) {
     // The code only: an SDK error can quote the request, which holds the customer's text.
     console.warn(`[WA_AUTO] model failed code=${/^[A-Z_]{1,40}$/.test(error?.code || '') ? error.code : 'unknown'}`);
-    return chatFailureReply('en', question, said);
+    return chatFailureReply('en', question, earlier);
   }
 }
 
@@ -248,7 +250,7 @@ async function compose(turn, input) {
     const short = turn.question.trim().split(/\s+/).length < 3;
     const language = /担当者|オペレーター|スタッフ|有人/.test(turn.question) ? 'ja' : short && turn.lastLanguage ? turn.lastLanguage : base.language;
     const answer = language === base.language ? base : { ...base, ...handover(language) };
-    return { ...answer, language, reason: base.note.startsWith('아프거나') ? 'danger' : 'person', escalate: true, pause: true, personal: namesPersonalMatter(turn.question) };
+    return { ...answer, language, reason: soundsHurt(turn.question, turn.earlier) ? 'danger' : 'person', escalate: true, pause: true };
   }
   if (!turn.question) {
     return { reply: TEXT_ONLY[turn.lastLanguage || 'en'], korean: TEXT_ONLY.ko, undelivered: '', language: turn.lastLanguage || 'en', entries: [],
@@ -277,10 +279,11 @@ export async function runAutoReply({ db, sessionId, messageId, inboxConfig, now 
     resolve: createWhatsAppReplyResolver({ db, inboxConfig, now }) };
   // Quick messages in a row are one question: the last one answers for all of them.
   await wait(DEBOUNCE_MS);
-  const turn = await claim(input);
+  // The switch once more: it may have gone off while the messages were gathered, and then no AI reads them.
+  const turn = await claim({ ...input, open: await isOpen() });
   if (!turn) return { code: 'SUPERSEDED' };
   if (turn.stop) {
-    await alert('handed', { count: turn.waiting });
+    await alert(soundsHurt(turn.question) ? 'danger' : 'handed', { count: turn.waiting });
     return { code: turn.stop };
   }
   const update = (patch, ids = turn.ids) => db.runTransaction(async tx => {
@@ -301,8 +304,7 @@ export async function runAutoReply({ db, sessionId, messageId, inboxConfig, now 
     const allowed = open && latest.envelope && latest.own?.data.status === 'answering' && latest.own.data.answeredBy === messageId
       && !latest.staffActive && !latest.paused;
     tx.set(db.collection(AUTO_REPLIES).doc(messageId), allowed
-      ? { status: 'sending', text, textKo, language, entries: answer.entries, reason: answer.reason, needsStaff: answer.escalate, pause: answer.pause, personal: answer.personal === true, gap: answer.gap === true,
-        unsentUntilMs: now() + UNSENT_TEXT_MS, updatedAtMs: now() }
+      ? { status: 'sending', text, textKo, language, entries: answer.entries, reason: answer.reason, needsStaff: answer.escalate, pause: answer.pause, gap: answer.gap === true, unsentUntilMs: now() + UNSENT_TEXT_MS, updatedAtMs: now() }
       : { status: 'handed', reason: 'CHANGED', needsStaff: true, updatedAtMs: now() }, { merge: true });
     return allowed ? latest.envelope : null;
   });
