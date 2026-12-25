@@ -180,6 +180,8 @@ describe('one answer for every price and booking question', () => {
     }
     expect(buildChatInstruction(entries)).toMatch(/money: judge this on its own.*Also yes when you are not sure/);
     for (const text of ['세금 환급과 예약금 반환을 같이 부탁해요', '더 낸 돈은 전자지갑으로 돌려주세요', '초과 청구된 금액 반환해 주세요', '免稅在哪裡辦，昨天的費用請退給我', '쿠폰 돌려주세요', '우산 좀 돌려주세요']) expect(reply(line('answer', 'en', 'CAR-1'), text).escalate, text).toBe(true);
+    // A word for a thing beside a refund never hides the refund.
+    for (const text of ['多收的钱请用手机退还', '请把多付的部分退回手机钱包', '많이 받은 금액은 핸드폰으로 돌려주세요', '请退还到手机，我多付了']) expect(reply(line('answer', 'en', 'CAR-1'), text).reply, text).toContain(byId.get('CXL-1')?.en);
     for (const text of ['Is a taxi cheaper?', '택시로 가도 되나요']) expect(reply(line('answer', 'en', 'CAR-1'), text).escalate, text).toBe(false);
     // Money back in plain words, without "refund" or "cancel", whatever the model picked.
     for (const text of ['예약금 돌려주세요', 'please give me back the money', 'I want my deposit back', 'return my deposit please', 'お金を返してください', '请把钱还给我', '订金可以退还吗']) {
