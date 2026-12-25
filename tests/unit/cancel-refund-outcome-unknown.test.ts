@@ -158,8 +158,10 @@ describe('F2 — 미상 결과는 CONFIRMED 로 단정하지 않는다', () => {
     const r = await cancel();
     expect(r.statusCode).toBe(202);
     expect(refundHolder.lastArgs).toBeUndefined();
-    expect(bookingState).toMatchObject({ status: 'CONFIRMED', cancelAskedAt: 'TS', cancelAskedReason: 'change of plans' });
+    expect(bookingState).toMatchObject({ status: 'CONFIRMED', cancelAskedMs: expect.any(Number), cancelAskedReason: 'change of plans' });
     expect(asGuestSees(bookingState).status).toBe('REFUND_UNKNOWN'); // 손님 화면은 처리 중, 취소 단추가 다시 나오지 않는다
+    expect(asGuestSees({ ...bookingState, manualRefundSent: undefined }).status).toBe('REFUND_UNKNOWN'); // 운영자 환불이 거절돼도 사흘은 기다린다
+    expect(asGuestSees({ status: 'CONFIRMED', cancelAskedMs: Date.now() - 4 * 86_400_000 }).status).toBe('CONFIRMED'); // 그 뒤에는 손님이 다시 누를 수 있다
     expect(JSON.stringify(alertSpy.mock.calls)).toContain('먼저 보낸 환불이 있어 멈췄어요');
   });
 

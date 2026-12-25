@@ -216,7 +216,7 @@ const manualRefundUnknown = (what, answer = '') => _err(`"${what}"을 보냈는�
  *   ⚠️ 영구 중복 방어는 이 키가 아니라 위 status!=='CONFIRMED' 가드와 manualRefundSent 선점이 담당한다.
  *      (PayPal 은 PayPal-Request-Id 보존 기간을 공식화하지 않는다.)
  * @param {{key: string, refundUSD: string|null, currency?: string, note: string}} call 보낼 요청
- * @returns {Promise<{refused?: string, message?: string, call?: object, again?: boolean}>} refused 없음 = call 을 보낸다 · again = 다시 보내는 것
+ * @returns {Promise<{refused?: string, message?: string, call?: object, again?: boolean, before?: number}>} refused 없음 = call 을 보낸다 · again = 다시 보내는 것 · before = 그 앞에 보낸 때
  */
 async function claimManualRefund({ adminDb, pendingRef, bookingDocRef, what, call }) {
   return adminDb.runTransaction(async (tx) => {
@@ -235,7 +235,7 @@ async function claimManualRefund({ adminDb, pendingRef, bookingDocRef, what, cal
       if (!pending.manualRefundCall || sinceLast >= RETRY_UNTIL_MS) return { refused: 'REFUND_ALREADY_SENT', message: `${sent} 마지막으로 보낸 지 하루가 지나 여기서는 다시 보내지 않아요. PayPal 거래 내역에 환불이 없으면 PayPal에서 직접 환불하고 손님께 알려 주세요.` };
       if (pending.manualRefundCall.key !== call.key || sinceLast < RETRY_AFTER_MS) return { refused: 'REFUND_ALREADY_SENT', message: `${sent} ${SENT_ONCE}` };
       tx.update(pendingRef, { manualRefundLastMs: now });
-      return { call: pending.manualRefundCall, again: true };
+      return { call: pending.manualRefundCall, again: true, before: pending.manualRefundLastMs };
     }
     const saved = { key: call.key, refundUSD: call.refundUSD || null, currency: call.currency || null, note: call.note };
     tx.update(pendingRef, { manualRefundSent: what, manualRefundCall: saved, manualRefundLastMs: now });
@@ -244,13 +244,13 @@ async function claimManualRefund({ adminDb, pendingRef, bookingDocRef, what, cal
   });
 }
 
-/** 돈이 안 나간 것이 분명할 때만 푼다. 그 사이 손님이 취소를 눌렀으면 그 기록(cancelAskedAt)은 두고 운영자에게 할 말을 돌려준다. */
+/** 돈이 안 나간 것이 분명할 때만 푼다. 그 사이 손님이 취소를 눌렀으면 그 기록(cancelAskedMs)은 두고 운영자에게 할 말을 돌려준다. */
 async function freeManualRefund({ adminDb, pendingRef, bookingDocRef }) {
   return adminDb.runTransaction(async (tx) => {
     const bookingSnap = await tx.get(bookingDocRef);
     tx.update(pendingRef, { manualRefundSent: FieldValue.delete() });
     if (bookingSnap.exists) tx.update(bookingDocRef, { manualRefundSent: FieldValue.delete() });
-    return (bookingSnap.data() || {}).cancelAskedAt ? ' 그 사이 손님이 취소를 눌러 둔 예약이에요. 전액을 환불할지 정해서 다시 눌러 주세요.' : '';
+    return (bookingSnap.data() || {}).cancelAskedMs ? ' 그 사이 손님이 취소를 눌러 둔 예약이에요. 전액을 환불할지 정해서 다시 눌러 주세요.' : '';
   }).catch((e) => { console.error('[admin-booking-action] manual refund mark not cleared:', e.message); return ''; });
 }
 
@@ -958,6 +958,7 @@ export default async function handler(req, res) {
         if (!result.ok) {
           console.error('[admin-booking-action] PayPal refund failed:', result.code, result.error);
           const refused = result.outcomeUnknown === false && !claim.again; // 다시 보낸 것이 거절돼도 첫 요청의 결과는 모른다
+          if (result.outcomeUnknown === false && claim.again) await pendingRef.update({ manualRefundLastMs: claim.before }).catch(() => {}); // 거절된 요청은 늦게 나갈 수 없다 → 하루를 다시 세지 않는다
           const asked = refused ? await freeManualRefund({ adminDb, pendingRef, bookingDocRef: adminDb.collection('bookings').doc(bookingId) }) : ''; // 돈이 안 나갔다
           // PayPal 실패 시 Firestore 도 업데이트 하지 않음 — 운영자가 정확한
           // 사유 보고 수동 처리하도록 status code 그대로 반환.
@@ -1096,6 +1097,7 @@ export default async function handler(req, res) {
         if (!result.ok) {
           console.error('[admin-booking-action] dispatch-cancel refund failed:', result.code, result.error);
           const refused = result.outcomeUnknown === false && !claim.again; // 다시 보낸 것이 거절돼도 첫 요청의 결과는 모른다
+          if (result.outcomeUnknown === false && claim.again) await pendingRef.update({ manualRefundLastMs: claim.before }).catch(() => {}); // 거절된 요청은 늦게 나갈 수 없다 → 하루를 다시 세지 않는다
           const asked = refused ? await freeManualRefund({ adminDb, pendingRef, bookingDocRef: adminDb.collection('bookings').doc(bookingId) }) : ''; // 돈이 안 나갔다
           // 환불이 안 됐는데 CANCELED 로 적으면 "취소됐는데 돈은 안 온" 상태가 된다 → 상태 미변경.
           res.writeHead(result.status, JSON_HEADERS);
