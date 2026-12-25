@@ -2,7 +2,7 @@
 // 관리 화면 '짧게 보기': 갈래와 수가 먼저, 자세한 것은 창에서, 돈과 손님 메일의 경고는 접지 않는다. 꺼져 있으면 지금 화면.
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AdminAllBookings from '@/pages/AdminAllBookings';
 import AdminReconciliation from '@/pages/AdminReconciliation';
@@ -184,6 +184,24 @@ describe('모든 예약', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(tab(/떠날 예약/));
     expect(screen.getByRole('button', { name: /상품 A/ })).toBeTruthy();
+  });
+
+  it('화면이 열린 채 다른 알림을 누르면 그 예약으로 바뀌고, 목록에 없으면 앞 예약의 창을 닫는다', async () => {
+    bookings([booking('A'), booking('B', { status: 'REFUNDED' })]);
+    const Alert = ({ to }: { to: string }) => { const go = useNavigate(); return <button type="button" onClick={() => go(`/x?view=short&focus=${to}`)}>{`알림 ${to}`}</button>; };
+    show(<><Alert to="A" /><Alert to="B" /><Alert to="없음" /><AdminAllBookings /></>, '/x?view=short&focus=A');
+    const press = (to: string) => fireEvent.click(screen.getByRole('button', { name: `알림 ${to}`, hidden: true }));
+    expect(within(await screen.findByRole('dialog')).getByText('손님 A')).toBeTruthy();
+    press('B');
+    expect(within(screen.getByRole('dialog')).getByText('손님 B')).toBeTruthy();
+    press('A');
+    expect(within(screen.getByRole('dialog')).getByText('손님 A')).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '닫기' }));
+    press('A'); // 같은 알림을 다시 눌러도 다시 열린다
+    expect(within(screen.getByRole('dialog')).getByText('손님 A')).toBeTruthy();
+    press('없음');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toContain('없음');
   });
 
   it('알림에서 누른 예약이 목록에 없으면 그렇다고 말한다', async () => {

@@ -73,9 +73,13 @@ export function ShortBookings({ items, partial, listKey, focus, priceOf, statusO
   const keyOf = (b: BookingItem) => `${b.kind}:${b.id}`;
   const chosen = open ? items.find((b) => keyOf(b) === open) : undefined;
   const aimed = focus ? items.find((b) => b.id === focus.id || b.bookingRef === focus.id) : undefined;
+  const aim = focus ? `${focus.visit}:${focus.id}` : '';
   const [opened, setOpened] = useState('');
-  if (focus && aimed && opened !== `${focus.visit}:${focus.id}`) {
-    setOpened(`${focus.visit}:${focus.id}`);
+  // 다른 알림을 눌렀는데 그 예약이 목록에 없으면, 앞 예약의 창을 새 예약처럼 남겨 두지 않는다.
+  const [asked, setAsked] = useState(aim);
+  if (asked !== aim) { setAsked(aim); if (aim) { setOpen(null); setLooking(false); } }
+  if (aim && aimed && opened !== aim) {
+    setOpened(aim);
     setTab(bookingGroup(aimed, today));
     setDay('');
     setLooking(false);
