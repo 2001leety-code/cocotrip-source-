@@ -54,8 +54,12 @@ function changedSinceAccept(b) {
     .filter((m) => m && m.changes && typeof m.changes === 'object' && millis(m.at) > acceptedMs - SAVE_GAP_MS)
     .sort((x, y) => millis(x.at) - millis(y.at));
   return Object.keys(CHANGED_WORDS).filter((key) => {
-    const first = later.find((m) => m.changes[key]);
-    return first && !same(first.changes[key].from, b[key]);
+    const own = later.filter((m) => m.changes[key]).map((m) => ({ ...m.changes[key], at: millis(m.at) }));
+    if (!own.length) return false;
+    // 기사가 받았을 수 있는 값 전부. 수락과 엇갈린 1분 안의 것은 바꾸기 전 값과 바꾼 값 어느 쪽을 받았는지 모른다.
+    // 하나라도 지금 값과 다르면 알린다. 처음 값과만 견주면 30일로 받은 기사가 28일로 되돌린 것을 모른다.
+    const known = [own[0].from, ...own.filter((c) => c.at <= acceptedMs).map((c) => c.to)];
+    return known.some((value) => !same(value, b[key]));
   }).map((key) => CHANGED_WORDS[key]);
 }
 
