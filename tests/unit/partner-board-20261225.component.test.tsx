@@ -25,7 +25,7 @@ const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('butto
 const [full, gone] = [vi.fn(), vi.fn()];
 const show = () => render(<PartnerBoard onFull={full} onGone={gone} />);
 
-beforeEach(() => { localStorage.clear(); world.down = false; world.gone = ''; full.mockClear(); gone.mockClear(); window.scrollTo = vi.fn() as unknown as typeof window.scrollTo; world.post = vi.fn(async () => ({ ok: true, data: { id: 'p1', text: '[가짜관광] 새 배차예요.\nhttps://x.test/driver/offer#t=x', expiresAtMs: Date.now() + 1_800_000, alerted: false } })); });
+beforeEach(() => { forgetPartnerNotes(); /* 앞 시험이 끝난 뒤에 저장이 끝나도 이 시험의 폰에 적히지 않게 */ localStorage.clear(); world.down = false; world.gone = ''; full.mockClear(); gone.mockClear(); window.scrollTo = vi.fn() as unknown as typeof window.scrollTo; world.post = vi.fn(async () => ({ ok: true, data: { id: 'p1', text: '[가짜관광] 새 배차예요.\nhttps://x.test/driver/offer#t=x', expiresAtMs: Date.now() + 1_800_000, alerted: false } })); });
 const RENTAL = '외국인 손님 이름으로 차를 빌렸고, 기사님도 그 회사에서 나와요';
 const NOTE = (patch: Partial<Notes> = {}): Notes => ({ drivers: [{ name: '김가짜', phone: '01000001111', memberId: '', atMs: Date.now() }], sent: { p1: { text: 'x', textUntilMs: Date.now() + 1e6, phone: '01000001111', untilMs: Date.now() + 1e9 } }, ...patch });
 const saved = (patch: Partial<Notes> = {}) => saveNotes(NOTE(patch), KEY);
