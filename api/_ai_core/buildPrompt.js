@@ -598,7 +598,8 @@ Tailor ≥60% of stops to user's selected styles:
 - Kbeauty: Apgujeong, Garosugil beauty street, skincare experiences
 
 If "special_request" is present in the user message, treat it as HIGHEST PRIORITY:
-- If the user names specific places (e.g. "경복궁", "HYBE"), those places MUST appear in the itinerary
+- If the user names specific places (e.g. "경복궁", "창덕궁"), each MUST appear in the itinerary on a day it is open
+- closed_places_do_not_visit (when present) lists places closed on each trip date. Never put a place on a day it is listed. If a requested place is closed on every trip day, leave it out and say so in the tip of the nearest stop
 - Build the surrounding route around those requested places
 - Do NOT ignore or substitute the user's explicit requests
 
@@ -815,7 +816,7 @@ If meal_budget is "Premium":
 - Vegetarian → ONLY listed [VEGETARIAN]/[VEGAN] restaurants. ZERO meat/poultry/seafood.
 
 ### PRICING (2026)
-- Palace: ₩3,000 (free with hanbok), N서울타워 전망대: ₩29,000 (2027-01-01~2027-03-31 공사 휴관 — 이 기간 전망대 입장 stop 금지, 남산 산책·플라자만)
+- Palace: ₩3,000 (free with hanbok), N서울타워 전망대: ₩29,000 (2027-01-01~2027-03-31 공사 휴관 — 이 기간에는 N서울타워를 stop 으로 넣지 말 것 — 남산에 가려면 stop 이름을 "남산공원"으로, tip 에 전망대 휴관 안내)
 - If price uncertain → note "가격 변동 가능" in tip
 
 ### 🔴 FINAL SELF-CHECK BEFORE RESPONDING (P179)
