@@ -25,6 +25,7 @@ import { hasExplicitTestSignal } from '../_shared/booking-test-flags.js';
 import { SHARED_TOUR, isSharedTourGuest, isSharedTourProduct } from '../_shared/shared-tour.js';
 import { bookingPickupTime } from '../_shared/pickup-time.js';
 import { productDisplayLabel } from '../_shared/pricing.js';
+import { collectDateWatch } from '../_shared/dateWatch.js';
 import { isUnassigned } from './dispatch-reminder.js';
 import { collectOperatorTodo, groupOperatorTodo } from './operator-todo-reminder.js';
 
@@ -107,7 +108,7 @@ export function buildSharedTourLines(bookingDocs = [], dayISOs = []) {
 
 /**
  * 아침 한 통. 0건인 줄은 쓰지 않는다.
- * @param {object} extra { trips, sharedTourLines, todoGroups, draftCount }
+ * @param {object} extra { trips, sharedTourLines, todoGroups, draftCount, dateWatch }
  */
 export function buildMessage(agg, rate, marketing, decisions, apiCost, failedSections, ops, extra) {
   const { revenue, trends, byProduct, aiPlanner, newUsers, errors, customer, window } = agg;
@@ -183,8 +184,12 @@ export function buildMessage(agg, rate, marketing, decisions, apiCost, failedSec
   if (failed.length) rest.push(`⚠️ 못 불러온 것: ${failed.map(esc).join(', ')} (0건이라는 뜻이 아니에요)`);
 
   if (quietYesterday && failed.length === 0) yesterday.unshift('어제는 새 예약·가입·문의·오류가 없었어요.');
+  // 🗓 곧 끝나거나 낡는 것 (dateWatch.js)
+  const { lines: watchLines = [], privacy = null } = (extra && extra.dateWatch) || {};
+  const watch = [...(privacy ? [esc(privacy)] : []), ...(watchLines.length ? ['🗓 곧 끝나거나 다시 볼 것', ...watchLines.map((line) => `  · ${esc(line)}`)] : [])];
+
   const L = ['☀️ <b>코코트립 아침 요약</b>', `📅 ${dayLabelKST(window.todayStartMs)}`];
-  for (const part of [today, yesterday, todo.length ? ['📌 챙길 일', ...todo] : [], rest]) if (part.length) L.push('', ...part);
+  for (const part of [today, yesterday, todo.length ? ['📌 챙길 일', ...todo] : [], watch, rest]) if (part.length) L.push('', ...part);
   L.push('', decisionLink ? '🌐 cocotripkr.com/admin/decisions' : '🌐 cocotripkr.com/admin');
   return L.join('\n');
 }
@@ -268,6 +273,10 @@ export async function morningBriefingTask(options = {}) {
     console.error('[morning-briefing] 챙길 일 조회 실패:', td.reason && td.reason.message);
     failed.push('챙길 일');
   }
+
+  // 🗓 곧 끝나거나 낡는 것 — 던지지 않는다. 못 읽은 표는 "못 불러온 것" 에 남는다.
+  extra.dateWatch = await collectDateWatch(db, todayISO, now.getTime());
+  failed.push(...extra.dateWatch.failed);
 
   // 마케팅 — graceful (네트워크).
   const marketing = await fetchMarketingMetrics(yStartMs, todayStartMs).catch((e) => ({ skipped: true, reason: (e && e.message) || 'error' }));
