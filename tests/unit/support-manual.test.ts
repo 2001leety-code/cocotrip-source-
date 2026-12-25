@@ -95,7 +95,7 @@ describe('manual content', () => {
     for (const item of refuses) for (const lang of LANGUAGES) expect(item[lang], `${item.id} ${lang}`).toContain(team[lang]);
     const words = {
       'CXL-1': { en: ['weather', 'cancelled flight', 'illness', 'concert that is cancelled', 'on our side'], ko: ['날씨', '항공편 취소', '질병', '공연 취소', '저희 쪽 문제'],
-        ja: ['天候', '欠航', '病気', 'コンサートの中止', '当社側'], zh: ['天气', '航班取消', '生病', '演唱会取消', '我们方面'] },
+        ja: ['天候', '欠航', '病気', '公演の中止', '当社側'], zh: ['天气', '航班取消', '生病', '演出取消', '我们方面'] },
       'CHG-1': { en: ['cancelled flight', 'our team'], ko: ['항공편 취소', '담당자'], ja: ['欠航', '担当者'], zh: ['航班取消', '工作人员'] },
       'CAR-4': { en: ['For charters and airport transfers', 'Concert Private Van'], ko: ['차터와 공항 이동은', '콘서트 전용 밴'], ja: ['チャーターと空港送迎では', 'コンサート専用バン'], zh: ['包车和机场接送', '演唱会专车'] },
       'CXL-2': { en: ['cancelled flight'], ko: ['항공편 취소'], ja: ['欠航'], zh: ['航班取消'] },

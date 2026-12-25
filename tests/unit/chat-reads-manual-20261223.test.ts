@@ -164,6 +164,8 @@ describe('one answer for every price and booking question', () => {
       ['ko', '세금 환불은 공항에서 받나요?'], ['ko', '택스 리펀드 어떻게 해요?'], ['ja', '免税の払い戻しはどこですか'], ['zh', '怎么退税？']] as const) {
       expect(told(text, line('answer', lang, 'INFO-12'), lang), text).toBe(both(lang));
     }
+    // Any show, not only a concert, and the same in every language.
+    for (const block of [OWN_CANCEL, WHILE_WAITING, byId.get('CXL-1')]) for (const lang of LANGS) expect(block?.[lang]).toMatch({ en: /show or concert that is cancelled or moved/, ko: /공연 취소나 날짜 변경/, ja: /公演の中止や日程変更/, zh: /演出取消或改期/ }[lang]);
     // The deadline is never told without what comes after it, nor "no refund" without the cases that the rule does not decide.
     for (const lang of LANGS) for (const block of [OWN_CANCEL, WHILE_WAITING]) expect(block[lang]).toMatch({ en: /24 hours.*no refund.*weather/, ko: /24시간.*환불되지.*날씨/, ja: /24時間.*返金できません.*天候/, zh: /24小时.*不予退款.*天气/ }[lang]);
     expect(told('요금은 부가세 포함인가요? 쇼핑할 때 낸 세금은 공항에서 돌려받나요? 환불 창구는 어디예요?', line('answer', 'en', 'INFO-12,PAY-6'))).toContain(byId.get('PAY-6')?.en);
@@ -207,10 +209,12 @@ describe('one answer for every price and booking question', () => {
       }
     }
     // Only the shop's tax: no whole rule about bookings, no booking page. A tour named beside it: the two lines tell both halves of our rule.
-    for (const raw of [line('answer', 'ko', 'INFO-12'), line('handoff', 'ko', 'none')]) for (const text of ['공항에서 부가가치세 환급 신청했는데 언제 카드로 환불되나요?', '출발 12시간 전인데 투어비랑 부가세를 환불받을 수 있나요?']) {
+    for (const raw of [line('answer', 'ko', 'INFO-12'), line('handoff', 'ko', 'none')]) for (const text of ['공항에서 부가가치세 환급 신청했는데 언제 카드로 환불되나요?', '출발 12시간 전인데 투어비랑 부가세를 환불받을 수 있나요?',
+      '공항에서 세금 환급 방식을 현금에서 카드로 바꿀 수 있나요?', '출발까지 24시간 10분 남았어요. 투어 예약 환불은 어디서 신청하죠? 부가세 환불도 되나요?']) {
       const result = reply(raw, text);
       expect(result.reply, text).toContain(both('ko'));
-      for (const sent of [result.reply, result.undelivered]) expect(sent, text).toMatch(/전액 환불되고, 그보다 늦으면 환불되지 않습니다/);
+      for (const sent of [result.reply, result.undelivered]) expect(sent, text).toMatch(/전액 환불되고, 그보다 늦으면 환불되지 않습니다.*취소 가능 여부는 마이페이지나 예약 확인 메일/);
+      expect(NOT_BOOKING.ko).toContain('여기까지만 보시면 됩니다');
       expect(result.reply, text).not.toContain(byId.get('CXL-1')?.ko);
       expect(result.reply, text).not.toContain(CHANGE.ko);
     }
@@ -283,10 +287,9 @@ describe('one answer for every price and booking question', () => {
     for (const text of ['세금 환급과 예약금 반환을 같이 부탁해요', '더 낸 돈은 전자지갑으로 돌려주세요', '초과 청구된 금액 반환해 주세요', '免稅在哪裡辦，昨天的費用請退給我', '쿠폰 돌려주세요', '우산 좀 돌려주세요']) expect(reply(line('answer', 'en', 'CAR-1'), text).escalate, text).toBe(true);
     for (const text of ['Is a taxi cheaper?', '택시로 가도 되나요']) expect(reply(line('answer', 'en', 'CAR-1'), text).escalate, text).toBe(false);
     for (const text of ['Can we ride back to the hotel after payment?', '还我们几个人可以坐', 'Are tolls charged to us?', 'How do I pay?', '돈 많이 드나요']) expect(reply(line('answer', 'en', 'CAR-1'), text).escalate, text).toBe(false);
-    // The words that NOT_BOOKING asks for bring our own rule and the team, also when the model picks nothing.
+    // A booking refund brings our own rule and the team, also when the model picks nothing.
     for (const text of ['booking refund', '예약 환불', '予約の返金', '预订退款']) {
       const lang = reply('', text).language as 'en';
-      expect(OWN_CANCEL[lang]).toContain(text);
       expect(reply('', text), text).toMatchObject({ reply: expect.stringContaining(byId.get('CXL-1')?.[lang] || '?'), escalate: true });
     }
     // Whatever the model picks for words that no list knows, the answer says which refund it is about.
@@ -392,7 +395,7 @@ describe('a hand-over that did not arrive', () => {
     expect(reply(line('partial', 'en', 'AIR-2')).undelivered).toMatch(/^I could not pass your message/);
     expect(reply(line('partial', 'en', 'CXL-1')).undelivered).toMatch(/^I could not pass your message[^]*If you have a booking/);
     expect(reply(line('partial', 'en', 'CXL-1')).undelivered.split('no refund')).toHaveLength(2);
-    expect(reply(line('partial', 'en', 'CXL-1')).undelivered).toMatch(/no refund after that\. This rule does not decide cases caused by the weather/);
+    expect(reply(line('partial', 'en', 'CXL-1')).undelivered).toMatch(/no refund after that\. .*This rule does not decide cases caused by the weather/);
   });
   it('a complete answer that mentions our team loses that entry too, and gets the WhatsApp line', () => {
     for (const lang of LANGS) for (const id of ['TOUR-12', 'CXL-1', 'CAR-3', 'SHOW-5']) {

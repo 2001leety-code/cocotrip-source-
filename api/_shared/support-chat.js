@@ -90,12 +90,13 @@ export const CHAT_REST = {
 const TAX_REFUND = /(?:tax|vat)(?: money)? back\b|(?:tax|vat|duty)(?:[- ]?free)?[- ]*(?:cash )?refunds?|refund(?:s|ed)? (?:of |for |on |from )?(?:the |my |any )?(?:shopping |sales )?(?:tax|vat)\b|(?:택스|텍스) ?(?:리펀드|리펀|환급|환불)|(?:세금|부가(?:가치)?세|면세) ?(?:은|는|을|를|도)? ?(?:환급|환불|돌려 ?(?=받))|タックス ?リファンド|(?:税金|消費税|付加価値税|免税)(?:の|は|を)?(?:還付|返金|払い戻)|退税|退稅/gi;
 const TAX_ENTRY = 'INFO-12';
 const TAX_WORDS = /\btax(?!i)|\bvat\b|\bgst\b|\btva\b|\biva\b|duty[- ]free|세금|부가(?:가치)?세|면세|택스|텍스 ?리|タックス|税|稅/i;
-// Only words that can mean nothing but a booking: then the whole rule goes out. "Refund" can be the shop's when a tax refund stands beside it.
+// Only words that can mean nothing but a booking: then the whole rule goes out. "Refund" and "change" can be the shop's when a tax refund stands beside them ("to a card").
 const REFUND_WORDS = /환불|refund|返金|払い戻|退款|退钱|退錢/i;
-const CHANGE_WORDS = /취소|변경|바꾸|바꿀|바꿔|미루|미룰|연기|cancel|\bchang(?:e|ing)|resched|postpone|キャンセル|取り消|取消|変更|延期|退订|退訂|改期|改签|更改|变更|變更|推迟/i;
+const CANCEL_WORDS = /취소|cancel|キャンセル|取り消|取消|退订|退訂/i;
+const CHANGE_WORDS = /변경|바꾸|바꿀|바꿔|미루|미룰|연기|\bchang(?:e|ing)|resched|postpone|変更|延期|改期|改签|更改|变更|變更|推迟/i;
 // "Give it back": a bag, a double charge or a deposit. Which one is not guessed: GIVE_BACK tells both, and a person answers.
 const BACK_WORDS = /돌려|환급|반환|\b(?:give|get|send|pay|have|want|got|return)\b (?!back\b).{0,40}\bback\b(?! (?:to|at|in|from|by|home)\b)|\b(?:give|get|send|pay|have) back (?:my|our|the|it|what|all)\b|\b(?:money|deposit)\b.{0,12}\bback\b|\breturn(?:ed|ing)? (?:me |us )?(?:my|our|the|it|what)\b|\breimburs|返し|返って|返却|戻し|戻って|還付|[还還](?:给|給)|[还還]我(?!们|們)|归还|歸還|退还|退還|退回|退给|退給/i;
-const asksRefund = text => REFUND_WORDS.test(text.replace(TAX_REFUND, ' '));
+const asksRefundOrChange = text => REFUND_WORDS.test(text.replace(TAX_REFUND, ' ')) || CHANGE_WORDS.test(text);
 const asksBack = text => BACK_WORDS.test(text.replace(TAX_REFUND, ' '));
 // Money the guest has already given, or a deposit, and any tax: how somebody asks for it back has no end of wordings, and the model can
 // miss that half of the message. So the word alone brings the team, whatever the model picked.
@@ -117,12 +118,12 @@ export const NOT_SHOP_TAX = {
   ja: 'この規定は、当社のツアーや車のご予約だけに当てはまります。韓国のお店で買った品物の税金の還付は当社では扱っておりませんので、空港や市内の還付カウンター、またはレシートに書かれた還付会社にご確認ください。',
   zh: '以上规则只适用于我们的行程或用车预订。在韩国商店购物的退税不由我们办理，请向机场或市内的退税柜台，或收据上注明的退税公司确认。',
 };
-/** Below the answer about shops when nothing in the message names a booking. The words in quotes bring our own rule and the team. */
+/** Below the answer about shops. Who asked only about the shop's tax reads that the rest is not for them. */
 export const NOT_BOOKING = {
-  ko: '위 내용은 한국 가게에서 산 물건의 세금 환급입니다. 저희 투어나 차량 예약의 돈은 아래와 같습니다.',
-  en: 'The part above is about the tax refund for things you buy in Korean shops. For money of a tour or vehicle booking with us, see below.',
-  ja: '上の内容は、韓国のお店で買った品物の税金の還付についてです。当社のツアーや車のご予約のお金については、以下のとおりです。',
-  zh: '以上是在韩国商店购物的退税说明。我们的行程或用车预订的款项，请看以下内容。',
+  ko: '한국 가게에서 산 물건의 세금 환급만 궁금하셨다면 여기까지만 보시면 됩니다. 저희 투어나 차량 예약의 돈도 함께 물으셨다면 아래를 봐 주세요.',
+  en: 'If you only wanted to know about the tax refund for things you buy in Korean shops, that is all. If you also asked about money for a tour or vehicle booking with us, see below.',
+  ja: '韓国のお店で買った品物の税金の還付についてだけのご質問でしたら、ここまでで結構です。当社のツアーや車のご予約のお金についてもお尋ねの場合は、以下をご覧ください。',
+  zh: '如果您只想了解在韩国商店购物的退税，看到这里即可。如果您也问到我们的行程或用车预订的款项，请看以下内容。',
 };
 /**
  * Our own money in two lines. They stand below every message that is about money and gets no fuller answer: under a tax refund, and when only the model
@@ -134,18 +135,21 @@ export const WRONG_CHARGE = {
   ja: '- 誤った決済、二重の決済、決済だけが行われてご予約がないお金：キャンセル規定とは関係なく、担当者が個別に確認します。',
   zh: '- 错误扣款、重复扣款，或已扣款却没有预订的款项：无论取消规则如何，工作人员都会单独核实。',
 };
-/** CXL-1 in two sentences, both halves and the exceptions, without a word about our team: true for everybody, also when nobody was reached. */
+/**
+ * CXL-1 and where the guest sees the booking, in three sentences: both halves of the rule and what it does not decide. No word about our team, so it is
+ * true for everybody, also when nobody was reached.
+ */
 const DEADLINE = {
-  ko: '시작 24시간 이상 전(한국 시각)에 취소하시면 전액 환불되고, 그보다 늦으면 환불되지 않습니다. 날씨, 항공편 취소, 질병, 공연 취소나 저희 쪽 문제가 이유라면 이 규칙으로 정하지 않습니다.',
-  en: 'you get a full refund if you cancel 24 hours or more before the start (Korea time), and no refund after that. This rule does not decide cases caused by the weather, a cancelled flight, an illness, a cancelled concert or a problem on our side.',
-  ja: '開始の24時間以上前（韓国時間）のキャンセルで全額返金し、それ以降は返金できません。天候、飛行機の欠航、病気、コンサートの中止、当社側の問題が理由の場合は、この規定では決めません。',
-  zh: '在开始前24小时或更早（韩国时间）取消，可全额退款；晚于此时间则不予退款。如果原因是天气、航班取消、生病、演唱会取消或我们方面的问题，则不按此规则决定。',
+  ko: '시작 24시간 이상 전(한국 시각)에 취소하시면 전액 환불되고, 그보다 늦으면 환불되지 않습니다. 예약 내용과 취소 가능 여부는 마이페이지나 예약 확인 메일의 예약 관리 링크에서 보실 수 있습니다. 날씨, 항공편 취소, 질병, 공연 취소나 날짜 변경, 저희 쪽 문제가 이유라면 이 규칙으로 정하지 않으니 이유를 적어 주세요.',
+  en: 'you get a full refund if you cancel 24 hours or more before the start (Korea time), and no refund after that. You can see your booking, and whether it can be cancelled, in My Page or with the booking management link in the confirmation email. This rule does not decide cases caused by the weather, a cancelled flight, an illness, a show or concert that is cancelled or moved, or a problem on our side: please tell us the reason.',
+  ja: '開始の24時間以上前（韓国時間）のキャンセルで全額返金し、それ以降は返金できません。ご予約の内容とキャンセルの可否は、マイページまたは予約確認メールの予約管理リンクでご覧いただけます。天候、飛行機の欠航、病気、公演の中止や日程変更、当社側の問題が理由の場合は、この規定では決めませんので、理由をお書きください。',
+  zh: '在开始前24小时或更早（韩国时间）取消，可全额退款；晚于此时间则不予退款。预订内容以及能否取消，可在我的页面或预订确认邮件中的预订管理链接查看。如果原因是天气、航班取消、生病、演出取消或改期，或我们方面的问题，则不按此规则决定，请写明原因。',
 };
 export const OWN_CANCEL = {
-  ko: `- 하신 투어나 차량 예약을 취소하실 때: ${DEADLINE.ko} 자세한 내용은 "예약 환불"이라고 보내 주세요.`,
-  en: `- Cancelling a tour or vehicle booking you have: ${DEADLINE.en} For the details, please send "booking refund".`,
-  ja: `- お持ちのツアーや車のご予約のキャンセル：${DEADLINE.ja}詳しくは「予約の返金」と送ってください。`,
-  zh: `- 取消您已有的行程或用车预订：${DEADLINE.zh}如需详情，请发送“预订退款”。`,
+  ko: `- 투어나 차량 예약의 취소: ${DEADLINE.ko}`,
+  en: `- Cancelling a tour or vehicle booking: ${DEADLINE.en}`,
+  ja: `- ツアーや車のご予約のキャンセル：${DEADLINE.ja}`,
+  zh: `- 取消行程或用车预订：${DEADLINE.zh}`,
 };
 /** Below every reply that says that a person will answer and holds no deadline yet: whatever the guest wrote, the wait must not cost the free cancellation. */
 export const WHILE_WAITING = {
@@ -175,7 +179,7 @@ export const TAX_OR_BOOKING = {
 };
 export const CHANGE = {
   ko: '예약이 있으시면, 예약 내용과 취소·변경 가능 여부를 마이페이지나 예약 확인 메일의 예약 관리 링크에서 보실 수 있습니다. 날씨, 항공편, 질병, 공연처럼 이유가 있으면 함께 적어 주세요.',
-  en: 'If you have a booking, you can see it, and whether it can be cancelled or changed, in My Page or with the booking management link in the confirmation email. If there is a reason such as the weather, a flight, an illness or a concert, please tell us.',
+  en: 'If you have a booking, you can see it, and whether it can be cancelled or changed, in My Page or with the booking management link in the confirmation email. If there is a reason such as the weather, a flight, an illness or a show, please tell us.',
   ja: 'ご予約がある場合、その内容とキャンセル・変更の可否は、マイページまたは予約確認メールの予約管理リンクでご確認いただけます。天気、航空便、病気、公演などの理由がある場合は、あわせてお書きください。',
   zh: '如果您已有预订，可以在我的页面或预订确认邮件中的预订管理链接查看预订内容以及能否取消或更改。如果有天气、航班、生病或演出等原因，请一并告诉我们。',
 };
@@ -367,9 +371,9 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
   // The shop's tax answer goes out when the model picked it or the message says "tax refund" itself. A tax word further away ("is VAT included? until when
   // do I get it all back?") can be the tax in our own price: then GIVE_BACK, where the shop's tax is one of the cases.
   const tax = (ids.includes(TAX_ENTRY) || text.search(TAX_REFUND) !== -1) && byId.has(TAX_ENTRY);
-  // A cancellation named in the message always brings our whole rule, under the tax answer too. Beside a tax refund the word "refund" alone does not: it is
-  // the shop's as often as ours, and OWN_CANCEL under the tax answer tells both halves of our rule.
-  const changes = ids.some(id => /^(?:CXL|CHG)-/.test(id)) || CHANGE_WORDS.test(text) || (asksRefund(text) && !tax);
+  // A cancellation named in the message always brings our whole rule, under the tax answer too. Beside a tax refund the words "refund" and "change" do
+  // not: they are the shop's as often as ours, and OWN_CANCEL under the tax answer tells both halves of our rule and where to cancel.
+  const changes = ids.some(id => /^(?:CXL|CHG)-/.test(id)) || CANCEL_WORDS.test(text) || (asksRefundOrChange(text) && !tax);
   const back = asksBack(text) && !tax;
   const dietary = DIETARY.test(text);
   const givenMoney = namesGivenMoney(text, choice);
@@ -393,7 +397,7 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
     ...(quote ? [QUOTE] : []),
   ];
   const partial = !known || quote || choice.status !== 'answer' || kept.length < picked.length || (dietary && !ids.includes(FOOD_ENTRY))
-    || (givenMoney && !tax) || (tax && (asksBack(text) || asksRefund(text) || GAVE_MONEY.test(text.replace(TAX_REFUND, ' '))));
+    || (givenMoney && !tax) || (tax && (asksBack(text) || asksRefundOrChange(text) || GAVE_MONEY.test(text.replace(TAX_REFUND, ' '))));
   const whole = !(changes || back || tax || kept.length || quote);
   if (whole) blocks.push(HANDOFF_REPLY);
   if (givenMoney && !tax && !changes && !back) blocks.push(WRONG_CHARGE, OWN_CANCEL);
