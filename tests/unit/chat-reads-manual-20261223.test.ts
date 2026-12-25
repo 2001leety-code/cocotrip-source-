@@ -177,7 +177,9 @@ describe('one answer for every price and booking question', () => {
       const result = reply(`CHECK | status=answer | lang=en | money=yes | entries=${ids}`, text);
       for (const sent of [result.reply, result.undelivered]) for (const block of [SHOP_TAX, OWN_CANCEL]) expect(sent, ids + text).toContain(block.en);
     }
-    expect(reply(line('answer', 'en', 'CAR-8'), 'Is the driver on duty at 9?').reply).not.toContain(SHOP_TAX.en);
+    for (const text of ['How many seats? Can I get information on duty rebates for things I bought in Seoul?', 'Is there a rebate counter at the airport for my shopping?']) {
+      expect(reply(line('answer', 'en', 'CAR-1'), text)).toMatchObject({ reply: expect.stringContaining(SHOP_TAX.en), undelivered: expect.stringContaining(SHOP_TAX.en), escalate: true });
+    }
     // A charge at a shop is not a charge of ours.
     for (const block of [WRONG_CHARGE, WRONG_PAYMENT]) for (const lang of LANGS) expect(block[lang]).toMatch({ en: /CocoTrip/, ko: /코코트립에/, ja: /当社（CocoTrip）への/, zh: /我们（CocoTrip）/ }[lang]);
     // The model answered another part of the message, or its line cannot be read: the tax is not lost.
