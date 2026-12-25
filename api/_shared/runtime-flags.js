@@ -10,6 +10,11 @@
 
 // 런타임 토글 가능한 백엔드 플래그 (label/desc/default). 신규 플래그는 여기 등록 + 백엔드 read 연결.
 export const RUNTIME_FLAG_KEYS = {
+  cron_heartbeat_enabled: {
+    label: '자동 작업 기록',
+    desc: '켜면 정해진 시각에 도는 작업이 끝날 때마다 "언제 돌았고 잘 끝났는지"를 작업마다 한 줄씩 적습니다(손님 정보는 적지 않음). 관리 첫 화면이 이 기록을 보고 "사이트가 알아서 하고 있어요"라고 말합니다. 꺼져 있으면 아무것도 적지 않고, 작업은 지금과 똑같이 돕니다.',
+    default: false,
+  },
   email_ai_draft_enabled: {
     label: '메일 AI 초안',
     desc: '켜면 관리 화면 회사 메일 답장 칸에 "AI 초안" 단추가 동작합니다(제목 + 새 글 앞 1,000자를 AI 에 보냄, 저장·발송 없음, 보내기는 사람 확인 그대로). privacyVersions.ts 의 시행일 당일 한국 시간 0시부터 운영자가 켭니다. 읽기 실패 시 꺼짐.',

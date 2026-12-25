@@ -44,6 +44,7 @@ import externalInboxRetentionSweep from './_crons/external-inbox-retention-sweep
 // 2026-11-21 — 개인정보 보관 기간(처리방침 제3조). 🔒 PRIVACY_RETENTION_DELETE_ENABLED OFF = 개수만 셈.
 import privacyRetentionSweep from './_crons/privacy-retention-sweep.js';
 import { verifyCronRequest } from './_shared/cron-auth.js';
+import { runWithHeartbeat } from './_shared/cron-heartbeat.js';
 
 export const maxDuration = 60;
 export const config = { runtime: 'nodejs' };
@@ -126,5 +127,7 @@ export default async function handler(req, res) {
   }
 
   console.log(`[cron-runner] executing job: ${job} (source=${auth.source})`);
-  return JOBS[job](req, res);
+  // 사람이 손으로 돌린 것은 적지 않는다 — '제때 저절로 돌았나' 를 보는 기록이다.
+  if (auth.source !== 'vercel-cron') return JOBS[job](req, res);
+  return runWithHeartbeat({ job, handler: JOBS[job], req, res });
 }
