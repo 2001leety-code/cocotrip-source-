@@ -216,3 +216,52 @@ export function memoWithoutAirportNote(memo, airport) {
   if (memo === note) return '';
   return memo.startsWith(`${note} | `) ? memo.slice(note.length + 3) : memo;
 }
+
+// ── 손님이 고친 편명·터미널 ──
+// 내 예약에서 고친 값은 booking.airport 에만 적히고 메모는 예약할 때 그대로다(modifyBooking). 기사 글은 메모를 읽어 옛 비행기로 마중 나가게 된다(2026-12-26).
+const airText = (v) => (typeof v === 'string' ? Array.from(v.replace(/[\s|<>·]+/g, ' ').trim()).slice(0, 200).join('').trim() : ''); // 새 메모 조각을 만들지 못하게
+const airBags = (airport) => airportDetails({ luggage: airport && airport.luggage })?.luggage || {};
+const airValue = {
+  terminal: (airport) => airText(airport && airport.terminal),
+  flightNumber: (airport) => airText(airport && airport.flightNumber),
+  luggage: (airport) => { const b = airBags(airport); return [['S', b.small], ['M', b.medium], ['L', b.large]].filter(([, n]) => n > 0).map(([size, n]) => `${size}${n}`).join(' '); },
+};
+const AIR_PIECES = { terminal: 'Terminal: ', flightNumber: 'Flight: ', luggage: 'Luggage: ' };
+const sameTyped = (a, b) => a.replace(/[ -]/g, '').toUpperCase() === b.replace(/[ -]/g, '').toUpperCase();
+
+/**
+ * 기사 글과 기사 화면이 읽을 예약. 손님이 바꾼 공항 칸만 메모의 옛 조각과 갈아 끼운 사본이고, 바꾼 적이 없으면 받은 예약 그대로다. 저장된 메모는 바꾸지 않는다.
+ * 바뀌었는지는 첫 수정 기록의 바꾸기 전 값과 견준다 — 공항 칸에 못 담아 메모에만 있는 긴 편명을 "지웠다"로 읽지 않게.
+ */
+export function withCurrentAirport(booking) {
+  const edits = booking && Array.isArray(booking.modifications) ? booking.modifications : [];
+  const first = edits.map((m) => m && m.changes && m.changes.airport).find((c) => c && c.from !== undefined);
+  if (!first) return booking;
+  const now = Object.fromEntries(Object.keys(AIR_PIECES).map((key) => [key, airValue[key](booking.airport)]));
+  const changed = Object.keys(AIR_PIECES).filter((key) => !sameTyped(airValue[key](first.from), now[key]));
+  if (!changed.length) return booking;
+
+  const parts = memoWithoutAirportNote(typeof booking.memo === 'string' ? booking.memo : '', first.from).split(' | ').filter(Boolean);
+  if (parts.length && parts[0].startsWith('✈ ')) parts.shift();
+  const notes = parts.findIndex((part) => part.startsWith('Notes:')); // 여기부터는 손님이 적은 글이다
+  const kept = parts.flatMap((part, i) => {
+    if (notes >= 0 && i >= notes) return [part];
+    const key = changed.find((k) => part.startsWith(AIR_PIECES[k]));
+    if (key) return now[key] ? [`${AIR_PIECES[key]}${now[key]}`] : [];
+    // 도착 시각은 옛 비행기의 것이다 — 예약 창(charterGuestMemo)이 쓰는 글과 같게 알린다
+    if (changed.includes('flightNumber') && /^Flight arrives: \d{2}:\d{2}$/.test(part)) return [`${part} (entered before the flight number changed)`];
+    return [part];
+  });
+  const bags = airBags(booking.airport);
+  const total = (bags.small || 0) + (bags.medium || 0) + (bags.large || 0);
+  const line = [
+    now.terminal && `터미널 ${now.terminal}`, now.flightNumber && `편명 ${now.flightNumber}`,
+    total > 0 && `수하물 ${total}개(S${bags.small || 0}·M${bags.medium || 0}·L${bags.large || 0})`,
+  ].filter(Boolean).join(' · ');
+  return {
+    ...booking,
+    ...(changed.includes('terminal') ? { terminal: now.terminal } : {}),
+    ...(changed.includes('flightNumber') ? { flightNumber: now.flightNumber } : {}),
+    memo: [line && `✈ ${line}`, ...kept].filter(Boolean).join(' | '),
+  };
+}

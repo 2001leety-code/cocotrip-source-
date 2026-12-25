@@ -7,7 +7,7 @@
  * 표에 없는 조각은 내용을 보내지 않고, 요청 글이 있다는 것만 알려 운영자에게 묻게 한다. 새 조각은 이 표에 넣기 전에는 나가지 않는다.
  * 조각 꼴은 TourBookingDialog fullMemo · charterGuestMemo · charterCartItem 이 쓰는 것과 같다.
  */
-import { airportDetails, memoHasCustomerRequest, productCode } from './booking-details.js';
+import { airportDetails, memoHasCustomerRequest, productCode, withCurrentAirport } from './booking-details.js';
 import { customerServiceLabel } from './customer-labels.js';
 import { dispatchArea } from './dispatch-area.js';
 import { customerDropoffLabel } from './place-labels.js';
@@ -130,9 +130,12 @@ function planAirport(booking) {
  * 예약을 기사님께 맞게 읽는다.
  * 1) 손님이 내 예약에서 고친 까닭을 적으면 메모가 통째로 바뀐다(modifyBooking). 처음 메모는 수정 이력에 있어서 그것으로 읽고, 새 글은 요청이 있다고만 알린다.
  * 2) 플랜 화면의 예약(InlineBookingCard)은 '타는 곳' 칸을 믿을 수 없다. 공항 픽업은 그 칸에 내릴 지역 이름이 들어 있다. 어느 공항인지 모르면 비워 운영자에게 묻게 한다.
+ * 3) 손님이 편명이나 터미널을 바꾸면 메모의 옛 편명과 도착 시각을 읽지 않는다(withCurrentAirport).
  */
 export function rideView(source) {
-  if (!source) return source;
+  return source && withCurrentAirport(guestView(source));
+}
+function guestView(source) {
   const raw = source;
   const edits = Array.isArray(raw.modifications) ? raw.modifications : [];
   const first = edits.map((m) => m && m.changes && m.changes.memo).find((c) => c && typeof c.from === 'string' && c.from.trim());
