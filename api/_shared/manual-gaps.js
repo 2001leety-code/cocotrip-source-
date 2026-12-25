@@ -31,8 +31,16 @@ export async function listManualGaps(db, { nowMs = Date.now(), readWhatsApp = id
     }
     // The same gate as the inbox: consent, account and retention are checked again before a guest's words are shown.
     // A read that fails fails the list ("could not be loaded"): a shorter list would look complete.
-    const message = await readWhatsApp(id);
-    return message?.kind === 'text' ? row(source, id, data, message.text, message.textKo) : null;
+    // A guest often writes one question in several messages: the others point to the one that was answered.
+    const parts = [...whatsapp.docs.filter(doc => doc.id !== id && doc.data().answeredBy === id).map(doc => ({ id: doc.id, data: doc.data() })), { id, data }]
+      .sort((a, b) => (a.data.sourceAtMs || 0) - (b.data.sourceAtMs || 0)).slice(-6);
+    const messages = (await Promise.all(parts.map(part => readWhatsApp(part.id)))).filter(message => message?.kind === 'text');
+    if (!messages.length) return null;
+    // "Answered in part" only when the answer really went out.
+    return row(source, id, data.status === 'sent' ? data : { ...data, entries: [] }, messages.map(message => message.text).join('\n'),
+      messages.some(message => message.textKo) ? messages.map(message => message.textKo || message.text).join('\n') : '');
   }));
-  return { items: items.filter(item => item && item.text), more: found.length > SHOW_LIMIT };
+  const shown = items.filter(item => item && item.text);
+  // more = something may be missing: an older page, or a question whose words are gone or may not be shown.
+  return { items: shown, more: found.length > shown.length || chat.docs.length === READ_LIMIT || whatsapp.docs.length === READ_LIMIT };
 }

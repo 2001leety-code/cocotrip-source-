@@ -22,6 +22,19 @@ describe('questions the bot could not answer', () => {
     expect(korean.compareDocumentPosition(screen.getByText('Do you rent bikes?')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText(/일부만 답함 \(CAR-8\)/)).toBeTruthy();
   });
+  it('a Korean place name inside a foreign question does not hide the translation', async () => {
+    answer({ ok: true, data: { items: [{ ...item, text: 'Do you rent bikes at 경복궁?', textKo: '경복궁에서 자전거를 빌려주나요?' }], more: false } });
+    render(<AdminManualGaps language="ko" />);
+    fireEvent.click(screen.getByRole('button', { name: '목록 보기' }));
+    expect(await screen.findByText('경복궁에서 자전거를 빌려주나요?')).toBeTruthy();
+  });
+  it('questions that cannot be shown do not read as "none"', async () => {
+    answer({ ok: true, data: { items: [], more: true } });
+    render(<AdminManualGaps language="ko" />);
+    fireEvent.click(screen.getByRole('button', { name: '목록 보기' }));
+    expect(await screen.findByText(/최근 글에서는 보여 드릴 질문이 없습니다/)).toBeTruthy();
+    expect(screen.queryByText('못 답한 질문이 없습니다.')).toBeNull();
+  });
   it('a failed read is not an empty list', async () => {
     answer({ ok: false }, false);
     render(<AdminManualGaps language="ko" />);

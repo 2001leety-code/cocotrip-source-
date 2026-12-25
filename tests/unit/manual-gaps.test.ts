@@ -44,11 +44,24 @@ describe('the list', () => {
     const { items, more } = await listManualGaps(fakeDb(rows), { readWhatsApp: readWhatsApp as never });
     expect(items.map((item) => [item.source, item.text, item.textKo, item.entries])).toEqual([
       ['whatsapp', '雨でも行きますか', '비가 와도 가나요?', []], ['chat', 'Do you rent bikes?', '자전거를 빌려주나요?', ['CAR-8']]]);
-    expect(more).toBe(false);
+    expect(more).toBe(true); // m2 and w3 are there, but cannot be shown: the list does not claim to be whole
     expect(readWhatsApp.mock.calls.map(([id]) => id).sort()).toEqual(['w1', 'w3']);
   });
   it('a WhatsApp message that the inbox may not show is not shown here', async () => {
     expect((await listManualGaps(fakeDb(rows))).items.map((item) => item.source)).toEqual(['chat']);
+  });
+  it('a question in several messages is one row with all of them, and a reply that did not go out answered nothing', async () => {
+    const parts = {
+      'whatsapp_auto_replies/a1': { gap: false, entries: [], createdAtMs: 100, sourceAtMs: 10, answeredBy: 'a3' },
+      'whatsapp_auto_replies/a2': { gap: false, entries: [], createdAtMs: 110, sourceAtMs: 11, answeredBy: 'a3' },
+      'whatsapp_auto_replies/a3': { gap: true, entries: ['CAR-8'], status: 'failed', createdAtMs: 120, sourceAtMs: 12, answeredBy: 'a3' },
+    };
+    const read = async (id: string) => ({ a1: { kind: 'text', text: 'Hello' }, a2: { kind: 'image', text: '' }, a3: { kind: 'text', text: 'Do you rent bikes at 경복궁?', textKo: '경복궁에서 자전거를 빌려주나요?' } })[id];
+    const { items, more } = await listManualGaps(fakeDb(parts), { readWhatsApp: read as never });
+    expect(items).toMatchObject([{ id: 'a3', text: 'Hello\nDo you rent bikes at 경복궁?', textKo: 'Hello\n경복궁에서 자전거를 빌려주나요?', entries: [] }]);
+    expect(more).toBe(false);
+    const sent = { ...parts, 'whatsapp_auto_replies/a3': { ...parts['whatsapp_auto_replies/a3'], status: 'sent' } };
+    expect((await listManualGaps(fakeDb(sent), { readWhatsApp: read as never })).items[0].entries).toEqual(['CAR-8']);
   });
   it('a WhatsApp message that could not be read fails the list, so a shorter list never looks complete', async () => {
     await expect(listManualGaps(fakeDb(rows), { readWhatsApp: (async () => { throw new Error('TIMEOUT'); }) as never })).rejects.toThrow('TIMEOUT');
