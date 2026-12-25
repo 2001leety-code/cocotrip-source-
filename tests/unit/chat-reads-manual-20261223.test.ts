@@ -157,6 +157,10 @@ describe('one answer for every price and booking question', () => {
     }
     for (const lang of LANGS) expect(OWN_CANCEL[lang]).toMatch(/24/);
     expect(told('요금은 부가세 포함인가요? 쇼핑할 때 낸 세금은 공항에서 돌려받나요? 환불 창구는 어디예요?', line('answer', 'en', 'INFO-12,PAY-6'))).toContain(byId.get('PAY-6')?.en);
+    expect(told('요금은 부가세 포함인가요? 쇼핑할 때 낸 세금은 공항에서 돌려받나요?', line('answer', 'en', 'PAY-6'))).toContain(byId.get('PAY-6')?.en);
+    expect(told('명동에서 산 화장품 영수증으로 공항에서 환급받으려면 어디로 가나요?', line('answer', 'en', 'INFO-12')).split(OWN_CANCEL.en)).toHaveLength(2);
+    // A word that also sounds like an accident does not take the deadline away.
+    for (const ids of ['none', 'CAR-1']) expect(reply(`CHECK | status=handoff | lang=en | money=yes | entries=${ids}`, 'I lost my shopping receipt, can I still get the VAT rebate at the airport? Until when can I call off tomorrow for free?').reply).toContain(OWN_CANCEL.en);
     // No list knows the wording, only the model says that it is about money: the two lines go too.
     for (const raw of ['CHECK | status=handoff | lang=en | money=yes | entries=none', 'CHECK | status=answer | lang=en | money=yes | entries=CAR-1']) {
       const result = reply(raw, 'Where do shops give the VAT rebate? Until when can I call off tomorrow at 7 pm for free?');
@@ -240,7 +244,7 @@ describe('one answer for every price and booking question', () => {
       }
     }
     // VAT in the price and money back: no rule on a guess, but the words that bring it, and the team.
-    expect(reply(line('answer', 'ko', 'PAY-6,CXL-1'), '투어 요금에 부가세가 포함되나요? 출발 얼마 전까지 전액 돌려받을 수 있나요?').reply).toContain(GIVE_BACK.ko);
+    expect(reply(line('answer', 'ko', 'PAY-6,CXL-1'), '투어 요금에 부가세가 포함되나요? 출발 얼마 전까지 전액 돌려받을 수 있나요?').reply).toMatch(/24시간/);
     // A booking refund alone never gets the answer about shops.
     for (const text of ['I want a refund', '예약 환불해 주세요', '我要退款']) expect(reply(line('answer', 'en', 'CXL-1'), text).reply, text).not.toContain('15,000');
   });

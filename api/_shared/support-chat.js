@@ -89,7 +89,6 @@ export const CHAT_REST = {
 // A shop's tax refund is not a booking refund. The phrase is taken out before the words above are looked for, so "I want a refund" beside it still counts.
 const TAX_REFUND = /(?:tax|vat)(?: money)? back\b|(?:tax|vat|duty)(?:[- ]?free)?[- ]*(?:cash )?refunds?|refund(?:s|ed)? (?:of |for |on |from )?(?:the |my |any )?(?:shopping |sales )?(?:tax|vat)\b|(?:택스|텍스) ?(?:리펀드|리펀|환급|환불)|(?:세금|부가(?:가치)?세|면세) ?(?:은|는|을|를|도)? ?(?:환급|환불|돌려 ?(?=받))|タックス ?リファンド|(?:税金|消費税|付加価値税|免税)(?:の|は|を)?(?:還付|返金|払い戻)|退税|退稅/gi;
 const TAX_ENTRY = 'INFO-12';
-const PRICE_TAX_ENTRY = 'PAY-6'; // VAT is in our prices: the model read the tax as this
 const TAX_WORDS = /\btax(?!i)|\bvat\b|\bgst\b|\btva\b|\biva\b|duty[- ]free|세금|부가(?:가치)?세|면세|택스|텍스 ?리|タックス|税|稅/i;
 // Only words that can mean nothing but a booking or a payment: then the rule goes out.
 const CHANGE_WORDS = /취소|환불|변경|바꾸|바꿀|바꿔|미루|미룰|연기|cancel|refund|\bchang(?:e|ing)|resched|postpone|キャンセル|取り消|取消|返金|払い戻|変更|延期|退款|退钱|退錢|退订|退訂|改期|改签|更改|变更|變更|推迟/i;
@@ -345,11 +344,11 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
   // One answer for every message with a tax to get back in it, whatever the model picked and whatever stands beside the tax: the shop's tax refund, and
   // under it NOT_BOOKING, which tells a wrong charge and a cancellation of ours apart. So nothing is guessed, no deadline is lost, and the team sees it.
   const pickedTax = ids.includes(TAX_ENTRY);
-  const namesTax = text.search(TAX_REFUND) !== -1 || (TAX_WORDS.test(text) && (pickedTax || (!ids.includes(PRICE_TAX_ENTRY) && (asksBack(text) || asksChange(text)))));
+  const namesTax = text.search(TAX_REFUND) !== -1 || (TAX_WORDS.test(text) && (pickedTax || asksBack(text) || asksChange(text)));
   const tax = (pickedTax || namesTax) && byId.has(TAX_ENTRY);
   // Our whole rule beside it only when the model reads a cancellation too, or did not read the tax: "refund" can be the shop's.
   const changes = ids.some(id => /^(?:CXL|CHG)-/.test(id)) || (asksChange(text) && !(pickedTax && namesTax));
-  const back = asksBack(text) && !namesTax;
+  const back = asksBack(text) && !tax;
   const dietary = DIETARY.test(text);
   const givenMoney = namesGivenMoney(text, choice);
   if (known && ['hello', 'thanks'].includes(choice.status) && !ids.length && !danger && !changes && !back && !tax && !dietary && !givenMoney) return answerFrom([choice.status === 'hello' ? HELLO : THANKS], language, false);
@@ -375,7 +374,7 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
     || (givenMoney && !tax) || (tax && (asksBack(text) || asksChange(text) || GAVE_MONEY.test(text.replace(TAX_REFUND, ' '))));
   const whole = !(changes || back || tax || kept.length || quote);
   if (whole) blocks.push(HANDOFF_REPLY);
-  if (givenMoney && !tax && !changes && !back && !danger) blocks.push(WRONG_CHARGE, OWN_CANCEL);
+  if (givenMoney && !tax && !changes && !back) blocks.push(WRONG_CHARGE, OWN_CANCEL);
   if (!whole && partial && !quote && !changes && !back) blocks.push(CHAT_REST);
   const staff = whole || changes || back || tax || partial || danger || givenMoney || kept.some(id => NEEDS_STAFF.has(id));
   const shown = [...(tax && !changes ? [TAX_ENTRY] : []), ...kept];
