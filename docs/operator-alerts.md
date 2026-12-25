@@ -117,6 +117,7 @@ curl -H "Authorization: Bearer $CRON_SECRET" \
 1. `notifyOperator()` 자체가 `console.error` 로 실패 로깅
 2. 호출자가 `.catch()` 로 추가 로깅
 3. 함수 결과는 `{ ok, category, error? }` 객체 반환 (호출자가 추적 가능)
+4. 응답 뒤에도 끝까지 보내기: `_shared/after-response.js`. Vercel 요청 정보를 못 찾으면 실행 기록에 `[after-response] no Vercel request context` 가 한 번 남는다. 이 줄이 보이면 `waitUntil` 이 안 붙은 것이니 먼저 고친다
 
 throw 발생시키지 않음 — booking-processor 같은 핵심 흐름이 알림 실패로 중단되면 안 됨.
 
