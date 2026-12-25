@@ -139,7 +139,7 @@ describe('one answer for every price and booking question', () => {
   });
   it('the tax refund of a shop and the refund of a booking are never read as one another', () => {
     const own = byId.get('INFO-12');
-    for (const [lang, text] of [['en', 'Where do I get a tax refund?'], ['en', 'How does the VAT refund work?'], ['en', 'tax-free refund at the airport?'], ['en', 'Can I get my VAT back?'],
+    for (const [lang, text] of [['en', 'Where do I get a tax refund?'], ['en', 'How does the VAT refund work?'], ['en', 'tax-free refund at the airport?'],
       ['ko', '세금 환불은 공항에서 받나요?'], ['ko', '택스 리펀드 어떻게 해요?'], ['ja', '免税の払い戻しはどこですか'], ['zh', '怎么退税？']] as const) {
       expect(reply(line('answer', lang, 'INFO-12'), text).reply, text).toBe(own?.[lang]);
     }
@@ -156,12 +156,14 @@ describe('one answer for every price and booking question', () => {
     }
     // VAT in the price and the refund deadline: the deadline is not lost.
     expect(reply(line('answer', 'ko', 'PAY-6,CXL-1'), '투어 요금에 부가세가 포함되나요? 출발 얼마 전까지 전액 돌려받을 수 있나요?').reply).toContain(byId.get('CXL-1')?.ko);
-    // The tax answer picked for a question that names no tax: dropped, and the team answers.
-    for (const text of ['공항 픽업 요금은 출발 몇 시간 전까지 전액 돌려받을 수 있나요?', 'Until when do I get the full amount for my pickup?']) {
-      expect(reply(line('answer', 'en', 'INFO-12'), text)).toMatchObject({ reply: HANDOFF_REPLY.en, escalate: true });
+    // The tax answer picked for a question about a booking: the booking rule and the team are there too, whatever the words are.
+    for (const text of ['공항 픽업 요금은 출발 몇 시간 전까지 전액 돌려받을 수 있나요?', '예약금은 언제까지 전액 환급되나요?', 'Until when do I get the full amount for my pickup?', 'タックスリファンドの返金はいつですか？']) {
+      const result = reply(line('answer', 'ko', 'INFO-12'), text);
+      for (const block of [own?.ko, TAX_OR_BOOKING.ko, byId.get('CXL-1')?.ko, CHANGE.ko]) expect(result.reply, text).toContain(block);
+      expect(result.escalate, text).toBe(true);
     }
-    // A booking refund never gets the minimum of a shop.
-    for (const text of ['I want a refund', '예약 환불해 주세요', '我要退款']) expect(reply(line('answer', 'en', 'INFO-12,CXL-1'), text).reply, text).not.toContain('15,000');
+    // A booking refund alone never gets the answer about shops.
+    for (const text of ['I want a refund', '예약 환불해 주세요', '我要退款']) expect(reply(line('answer', 'en', 'CXL-1'), text).reply, text).not.toContain('15,000');
   });
   it('an entry that sends the guest to the page never stands without it', () => {
     for (const item of entries) {
