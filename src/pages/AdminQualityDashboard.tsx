@@ -2,7 +2,7 @@
 // Tier 2-D 학습 루프: area/지표/worst plans 빠른 진단으로 약점 영역 식별.
 // 한국어 admin 정책 (5/4 세션) — i18n 키 X, 인라인 한국어.
 // PR-D (2026-05-07): 수집 단위 라벨, AI 요약 fallback UI, _collectionMissing 배너.
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { usePageMeta } from '@/hooks/usePageMeta';
@@ -81,6 +81,11 @@ function hasSufficientData(d: QualitySummary): boolean {
   const plans = d.window?.scoredCount || 0;
   const signals = (d.csTicketCount || 0) + (d.errorLogCount || 0) + (d.userReportCount || 0);
   return plans >= LLM_MIN_PLANS && signals >= LLM_MIN_SIGNALS;
+}
+
+/** 긴 영문 지표 이름은 밑줄 뒤에서 줄이 바뀌게 한다. 안 그러면 폰에서 옆 칸 제목이 한 글자씩 세로로 꺾인다. */
+function breakable(name: string) {
+  return name.split('_').map((part, i) => <Fragment key={i}>{i > 0 && <>_<wbr /></>}{part}</Fragment>);
 }
 
 function formatScore(v: number | null | undefined): string {
@@ -237,7 +242,7 @@ function QualityDashboard() {
           <p className="text-sm text-white/55">데이터 없음</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full break-keep text-sm">
               <thead>
                 <tr className="text-left text-xs text-white/55">
                   <th className="py-2 pr-4">지표</th>
@@ -249,9 +254,9 @@ function QualityDashboard() {
               <tbody>
                 {sortedMetrics.map(([metric, m]) => (
                   <tr key={metric} className="border-t border-white/10">
-                    <td className="py-2 pr-4 font-mono">
-                      {metric}
-                      <span className="ml-2 text-xs text-slate-400 font-sans">
+                    <td className="py-2 pr-4 font-mono max-md:pr-3 max-md:text-xs">
+                      {breakable(metric)}
+                      <span className="ml-2 text-xs text-slate-400 font-sans max-md:ml-0 max-md:block">
                         {METRIC_UNIT_LABELS[metric] || ''}
                       </span>
                     </td>
@@ -273,7 +278,7 @@ function QualityDashboard() {
           <p className="text-sm text-white/55">데이터 없음</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full break-keep text-sm">
               <thead>
                 <tr className="text-left text-xs text-white/55">
                   <th className="py-2 pr-4">지역</th>
@@ -314,7 +319,7 @@ function QualityDashboard() {
           <p className="text-sm text-white/55">데이터 없음</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full break-keep text-sm">
               <thead>
                 <tr className="text-left text-xs text-white/55">
                   <th className="py-2 pr-4">plan ID</th>
