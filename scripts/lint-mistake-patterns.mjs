@@ -7204,7 +7204,10 @@ function P49_paymentIntegrity({ changed }) {
       const idx = content.indexOf("action === 'mark-refunded'");
       if (idx > -1) {
         const section = content.slice(idx, idx + 4000);
-        if (!/refundPaypalCapture\s*\(/.test(section)) {
+        // 2026-12-25: 환불은 공용 함수 refundManualPayment 안에서 부른다 — 그 함수를 부르고, 그 함수가 PayPal 을 부르는 것을 함께 본다.
+        const viaShared = /refundManualPayment\s*\(/.test(section)
+          && /async function refundManualPayment\s*\([\s\S]{0,4500}?await refundPaypalCapture\s*\(/.test(content);
+        if (!/refundPaypalCapture\s*\(/.test(section) && !viaShared) {
           violations.push("api/admin-booking-action.js: mark-refunded missing refundPaypalCapture() — PayPal funds not actually returned (CY5)");
         }
       }

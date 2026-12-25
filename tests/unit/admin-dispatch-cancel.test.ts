@@ -39,7 +39,7 @@ const bookingHolder: { d: any } = { d: {} };
 
 function makeDb() {
   return {
-    runTransaction: async (fn: (tx: any) => Promise<unknown>) => fn({ get: (ref: any) => ref.get(), update: () => undefined }), // 환불 맡기(claim)
+    runTransaction: async (fn: (tx: any) => Promise<unknown>) => fn({ get: (ref: any) => ref.get(), set: (ref: any, d: any) => ref.set(d), update: (ref: any, d: any) => ref.update(d) }),
     collection: (name: string) => ({
       add: (...a: any[]) => auditAdd(...a),
       doc: () => ({
@@ -48,7 +48,11 @@ function makeDb() {
           if (name === 'bookings') return { exists: true, data: () => ({ ...bookingHolder.d }) };
           return { exists: false, data: () => undefined };
         },
-        update: (...a: any[]) => pendingUpdate(...a),
+        update: (patch: any) => {
+          if (name !== 'bookings') return pendingUpdate(patch);
+          if ('status' in patch) bookingHolder.d = { ...bookingHolder.d, status: patch.status };
+          return bookingsSet(patch);
+        },
         set: (...a: any[]) => bookingsSet(...a),
       }),
     }),
@@ -143,8 +147,8 @@ describe('dispatch-cancel — 환불 집행', () => {
     refundSpy.mockResolvedValue({ ok: false, status: 502, code: 'PAYPAL_ERROR', error: 'boom' } as any);
     const r = await call(OK_BODY);
     expect(r.statusCode).toBe(502);
-    expect(pendingUpdate.mock.calls.filter(([patch]: any[]) => 'status' in patch)).toEqual([]); // 맡았던 표시만 푼다
-    expect(bookingsSet).not.toHaveBeenCalled();
+    expect(pendingUpdate).not.toHaveBeenCalled();
+    expect(bookingsSet.mock.calls.map(([patch]: any[]) => patch.status)).toEqual(['CANCELING', 'CONFIRMED']); // 맡았다가 되돌린다
   });
 });
 
@@ -160,7 +164,7 @@ describe('dispatch-cancel — 기록과 고객 안내', () => {
     expect(written.refundedKRW).toBe(1000000);
     expect(written.canceledReason).toContain('당일 폭설');
     // bookings 쪽에도 같은 내용이 머지된다 — 고객 마이페이지가 읽는 곳.
-    expect((bookingsSet.mock.calls[0] as any[])[0].status).toBe('CANCELED');
+    expect(bookingsSet.mock.calls.map(([patch]: any[]) => patch.status).filter(Boolean)).toEqual(['CANCELING', 'CANCELED']);
   });
 
   it('운영자가 쓴 사유가 분류 라벨과 함께 고객 안내에 실린다', async () => {

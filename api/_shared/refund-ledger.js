@@ -181,6 +181,7 @@ export async function applyRefundEvent({
   authoritativeCaptureStatus,
   webhookEnvironment,
   refundCurrency,
+  refundStatus = '',
   nowMs,
 }) {
   if (!db) throw new Error('refund-ledger: db required');
@@ -254,6 +255,10 @@ export async function applyRefundEvent({
         detail: { reason: 'duplicate_refund_id', refundId: refundId || null, captureId: captureId || null },
         receivedAtMs: now,
       }, { merge: true });
+      // 처리 중이던 같은 환불이 끝났다는 소식일 수 있다 — 손님 화면이 "처리 중"에 머물지 않게 상태만 새로 적는다.
+      if (refundStatus && bookingData && bookingData.lastRefundId === refundId && bookingData.lastRefundStatus !== refundStatus) {
+        tx.set(bookingDocRef, { lastRefundStatus: refundStatus }, { merge: true });
+      }
       return { applied: false, reason: 'duplicate_refund' };
     }
 
@@ -366,6 +371,7 @@ export async function applyRefundEvent({
       updatedAt: FieldValue.serverTimestamp(),
       lastRefundEventId: eventId,
       lastRefundId: refundId || null,
+      lastRefundStatus: refundStatus || null, // PENDING 이면 아직 끝난 환불이 아니다(손님 화면이 이 값을 본다)
       lastRefundCaptureId: captureId || null,
       lastRefundEnvironment: String(webhookEnvironment || 'live').toLowerCase(),
     };
