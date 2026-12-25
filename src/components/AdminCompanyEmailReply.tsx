@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Language } from "@/i18n";
+import { KoreanReply } from "@/components/admin/KoreanReply";
+import { rememberKorean, useReplyKoreanEnabled } from "@/lib/replyKorean";
 import {
   adminCompanyEmailReplyCopy,
   adminWhatsAppDraftCopy,
@@ -124,6 +126,9 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
   const endpoint = channel === "whatsapp" ? "/api/admin-whatsapp-reply" : "/api/admin-company-email-reply";
   const titleId = useId();
   const [data, setData] = useState<CompanyEmailReplyDetail<C> | null>(null);
+  const loaded = data !== null;
+  const koreanToken = useMemo(() => (account && !transport && loaded ? () => account.getIdToken() : null), [account, loaded, transport]);
+  const koreanOn = useReplyKoreanEnabled(koreanToken);
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -368,6 +373,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
           })();
       if (!isWhatsAppDraftSuggestion(result)) throw new Error("DRAFT_UNAVAILABLE");
       if (mounted.current && suggestRequest.current === controller) {
+        if (result.koreanGloss) rememberKorean(result.text, result.koreanGloss);
         changeDraft(result.text);
         setAiWarnings(result.warnings);
         setAiGloss(result.koreanGloss || "");
@@ -454,17 +460,19 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
             </div>
           ) : (
             <>
-              <label className="mt-3 block text-sm font-semibold">
-                {copy.draft}
-                <textarea
-                  className="ph-no-capture mt-1 min-h-32 w-full rounded-xl border border-white/20 bg-bg-card p-3 text-sm font-normal leading-6 text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-50"
-                  value={draft}
-                  maxLength={4000}
-                  placeholder={copy.placeholder}
-                  disabled={busy || !data.canCompose}
-                  onChange={(event) => changeDraft(event.target.value)}
-                />
-              </label>
+              <KoreanReply value={draft} onChange={changeDraft} disabled={busy || !data.canCompose} token={koreanToken}>
+                <label className="mt-3 block text-sm font-semibold">
+                  {copy.draft}
+                  <textarea
+                    className="ph-no-capture mt-1 min-h-32 w-full rounded-xl border border-white/20 bg-bg-card p-3 text-sm font-normal leading-6 text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-50"
+                    value={draft}
+                    maxLength={4000}
+                    placeholder={copy.placeholder}
+                    disabled={busy || !data.canCompose}
+                    onChange={(event) => changeDraft(event.target.value)}
+                  />
+                </label>
+              </KoreanReply>
               <p className="mt-2 text-xs leading-5 text-slate-300">{copy.draftHint}</p>
               {channel === "whatsapp" && !data.canSend && data.reason && (
                 <p className="mt-2 text-sm leading-6 text-amber-100">{blockedReason}</p>
@@ -508,7 +516,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
                   </ul>
                 </div>
               )}
-              {aiGloss && (
+              {aiGloss && !koreanOn && (
                 <div role="note" aria-label={draftCopy.gloss} className="mt-2 rounded-lg border border-white/15 p-2 text-xs leading-5 text-slate-200">
                   <p className="font-semibold">{draftCopy.gloss}</p>
                   <p className="ph-no-capture mt-1 whitespace-pre-wrap">{aiGloss}</p>

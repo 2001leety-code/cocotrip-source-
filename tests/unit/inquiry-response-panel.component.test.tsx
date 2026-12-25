@@ -125,9 +125,10 @@ describe('InquiryResponsePanel', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /고객 이메일 발송/ }));
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
-    expect(getIdToken).toHaveBeenCalledOnce();
-    const [url, init] = fetchMock.mock.calls[0];
+    // 화면이 뜰 때 한국어 뜻 스위치를 한 번 읽는다(/api/admin-reply-korean). 발송은 한 번뿐이어야 한다.
+    const sent = () => fetchMock.mock.calls.filter(([url]) => url !== '/api/admin-reply-korean');
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    const [url, init] = sent()[0];
     expect(url).toBe('/api/admin-inquiry-response');
     expect(init?.headers).toMatchObject({ Authorization: 'Bearer admin-token' });
     expect(JSON.parse(String(init?.body))).toMatchObject({

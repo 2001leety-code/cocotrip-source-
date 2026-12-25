@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import type { Language } from '@/i18n';
+import { KoreanFirst, KoreanReply } from '@/components/admin/KoreanReply';
+import { useKorean, useReplyKoreanEnabled } from '@/lib/replyKorean';
 import { adminWebchatInboxCopy } from '@/lib/adminWebchatInboxCopy';
 import { isWebchatDetail, isWebchatOverview, isWebchatReply, type WebchatDetail, type WebchatOverview } from '@/lib/adminWebchatInboxContract';
 
@@ -43,6 +45,11 @@ function WebchatContent({ language, previewMode = false, previewData, previewDet
   const mounted = useRef(true);
   const invalidPreview = previewMode && !!previewData && !isWebchatOverview(previewData);
   const data = previewMode ? invalidPreview ? null : previewData || { generatedAtMs: previewAt, sessions: [], possiblyTruncated: false } : loaded;
+  const koreanToken = useMemo(() => (account && !previewMode && selected ? () => account.getIdToken() : null), [account, previewMode, selected]);
+  const koreanOn = useReplyKoreanEnabled(koreanToken);
+  // 보내기 전 마지막 확인 칸도 한국어 뜻을 먼저 보인다.
+  const messageTexts = useMemo(() => [...(detail ? detail.messages.map(message => message.text) : []), ...(review ? [draft] : [])], [detail, draft, review]);
+  const korean = useKorean(messageTexts, koreanOn ? koreanToken : null);
   const locked = sending || delivery === 'uncertain';
   const visiblePage = Math.min(page, Math.max(0, Math.ceil((data?.sessions.length || 0) / 5) - 1));
   const sessions = data?.sessions.slice(visiblePage * 5, visiblePage * 5 + 5) || [];
@@ -186,12 +193,15 @@ function WebchatContent({ language, previewMode = false, previewData, previewDet
       {detail && <>
         <ol className="max-h-[26rem] space-y-3 overflow-y-auto rounded-xl border border-white/10 p-3" aria-label={copy.customerLabel}>{detail.messages.map(message => <li key={message.id} className={`min-w-0 rounded-lg p-3 ${message.from === 'admin' ? 'bg-violet-500/10' : 'bg-white/5'}`}>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300"><span>{sender(message.from)}</span><time dateTime={new Date(message.ts).toISOString()}>{time(message.ts)}</time></div>
-          <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 [overflow-wrap:anywhere]">{message.text}</p>{message.truncated && <p className="mt-2 text-xs text-amber-100">{copy.olderLimited}</p>}
+          {koreanOn ? <KoreanFirst text={message.text} meaning={korean.of(message.text)} onRetry={korean.retry} className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 [overflow-wrap:anywhere]" />
+            : <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 [overflow-wrap:anywhere]">{message.text}</p>}{message.truncated && <p className="mt-2 text-xs text-amber-100">{copy.olderLimited}</p>}
         </li>)}</ol>
         {detail.messagesPossiblyTruncated && <p className="mt-2 text-xs text-amber-100">{copy.olderLimited}</p>}
         <form className="mt-4 space-y-3" onSubmit={event => { event.preventDefault(); if (draft.trim() && !locked && !newer && delivery !== 'stale') { setReview(true); setDelivery('idle'); } }}>
-          <label htmlFor={`${id}-reply`} className="block text-sm font-semibold">{copy.replyLabel}</label>
-          <textarea id={`${id}-reply`} aria-describedby={`${id}-hint`} value={draft} onChange={event => { setDraft(event.target.value); setReview(false); setDelivery(current => current === 'stale' ? current : 'idle'); }} disabled={locked} maxLength={4000} rows={4} className="min-h-[100px] w-full rounded-xl border border-white/20 bg-[#111318] px-3 py-2 text-base leading-7 text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-50" placeholder={copy.replyPlaceholder} />
+          <KoreanReply value={draft} onChange={text => { setDraft(text); setReview(false); setDelivery(current => current === 'stale' ? current : 'idle'); }} language={detail.session.language} disabled={locked} token={koreanToken}>
+            <label htmlFor={`${id}-reply`} className="block text-sm font-semibold">{copy.replyLabel}</label>
+            <textarea id={`${id}-reply`} aria-describedby={`${id}-hint`} value={draft} onChange={event => { setDraft(event.target.value); setReview(false); setDelivery(current => current === 'stale' ? current : 'idle'); }} disabled={locked} maxLength={4000} rows={4} className="min-h-[100px] w-full rounded-xl border border-white/20 bg-[#111318] px-3 py-2 text-base leading-7 text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-50" placeholder={copy.replyPlaceholder} />
+          </KoreanReply>
           <p id={`${id}-hint`} className="text-xs leading-5 text-slate-300">{copy.replyHint}</p>
           {(newer || delivery === 'stale') && <p role="alert" className="text-sm text-amber-100">{copy.stale}</p>}
           {delivery !== 'idle' && delivery !== 'stale' && <p role={delivery === 'saved' ? 'status' : 'alert'} className={`text-sm leading-6 ${delivery === 'saved' ? 'text-emerald-200' : 'text-amber-100'}`}>{copy[delivery]}</p>}
@@ -199,7 +209,8 @@ function WebchatContent({ language, previewMode = false, previewData, previewDet
             : <button type="submit" className={buttonClass} disabled={!draft.trim() || locked || newer || delivery === 'stale'}>{copy.review}</button>}
           {review && <div className="rounded-xl border border-violet-300/30 p-3" role="group" aria-labelledby={`${id}-confirm`}>
             <h3 id={`${id}-confirm`} className="text-sm font-semibold">{copy.confirmTitle}</h3><p className="mt-1 text-xs leading-5 text-slate-300">{copy.confirmHint}</p>
-            <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-7 [overflow-wrap:anywhere]">{draft}</p>
+            {koreanOn ? <KoreanFirst text={draft} meaning={korean.of(draft)} onRetry={korean.retry} className="mt-3 whitespace-pre-wrap break-words text-sm leading-7 [overflow-wrap:anywhere]" />
+              : <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-7 [overflow-wrap:anywhere]">{draft}</p>}
             <div className="mt-3 flex flex-wrap gap-2"><button type="button" className={`${buttonClass} bg-violet-500/20`} disabled={previewMode || !account || locked || newer} onClick={() => void sendReply()}>{sending ? copy.sending : copy.confirmSend}</button><button type="button" className={buttonClass} disabled={locked} onClick={() => setReview(false)}>{copy.cancel}</button></div>
           </div>}
         </form>

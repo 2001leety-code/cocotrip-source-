@@ -1,5 +1,6 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Copy, Loader2, Mail, RefreshCw, Send } from 'lucide-react';
+import { KoreanLine, KoreanReply } from '@/components/admin/KoreanReply';
 
 export interface InquiryResponseWorkflow {
   draftStatus?: string | null;
@@ -123,6 +124,10 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, ge
   const subjectId = useId();
   const bodyId = useId();
   const initialResponse = visibleResponse(workflow);
+  // 부르는 쪽이 그릴 때마다 새 함수를 줘도 한 번만 묻게 한다.
+  const tokenRef = useRef(getIdToken);
+  useEffect(() => { tokenRef.current = getIdToken; }, [getIdToken]);
+  const koreanToken = useMemo(() => (devActionHandler ? null : () => tokenRef.current()), [devActionHandler]);
   const [currentWorkflow, setCurrentWorkflow] = useState<InquiryResponseWorkflow | null>(workflow || null);
   const [subject, setSubject] = useState(initialResponse.subject);
   const [body, setBody] = useState(initialResponse.body);
@@ -344,12 +349,13 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, ge
             <label htmlFor={subjectId} className="mb-1.5 block text-xs font-bold text-white/60">이메일 제목</label>
             <input id={subjectId} value={subject} onChange={event => setSubject(event.target.value)} disabled={locked}
               className="min-h-[44px] w-full rounded-lg border border-white/10 bg-black/20 px-3 text-sm text-white outline-none focus:border-[#9D86FF] focus:ring-2 focus:ring-[#7C5CFC]/25 disabled:opacity-60" />
+            <KoreanLine text={subject} token={koreanToken} />
           </div>
-          <div>
+          <KoreanReply value={body} onChange={setBody} language={currentWorkflow?.draftLanguage} disabled={locked} token={koreanToken}>
             <label htmlFor={bodyId} className="mb-1.5 block text-xs font-bold text-white/60">고객에게 보낼 내용</label>
             <textarea id={bodyId} value={body} onChange={event => setBody(event.target.value)} disabled={locked}
               rows={7} className="w-full resize-y rounded-lg border border-white/10 bg-black/20 px-3 py-3 text-sm leading-6 text-white outline-none focus:border-[#9D86FF] focus:ring-2 focus:ring-[#7C5CFC]/25 disabled:opacity-60" />
-          </div>
+          </KoreanReply>
 
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             <button type="button" onClick={copyDraft} disabled={Boolean(busy)}
