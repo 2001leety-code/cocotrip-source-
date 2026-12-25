@@ -85,7 +85,12 @@ export const CHAT_REST = {
 // what the money was for: the reply answers "is it free to cancel?" and "I was charged twice" at once, each with its own sentence.
 // It never says "cancel it yourself": the reason may be one that our team refunds. A guest who was charged may have no booking, so no
 // sentence here says that there is one or that a mail was sent.
-const CHANGE_WORDS = /취소|환불|변경|바꾸|바꿀|바꿔|미루|미룰|연기|cancel|(?<!\b(?:tax|vat)(?:[- ]free)?[- ])refund|money back|\bchang(?:e|ing)|resched|postpone|キャンセル|取り消|取消|返金|払い戻|変更|延期|退款|退钱|退錢|退订|退訂|改期|改签|更改|变更|變更|推迟/i;
+// A shop's tax refund is not a booking refund. The phrase is taken out before the words above are looked for, so "I want a refund" beside it still counts.
+const TAX_REFUND = /(?:tax|vat|duty)(?:[- ]?free)?[- ]*(?:cash )?refunds?|refund(?:s|ed)? (?:of |for |on |from )?(?:the |my |any )?(?:shopping |sales )?(?:tax|vat)\b|(?:택스|텍스) ?(?:리펀드|리펀|환급|환불)|(?:세금|부가세|면세) ?(?:은|는|을|를|도)? ?(?:환급|환불)|タックス ?リファンド|(?:税金|消費税|免税)(?:の|は|を)?(?:還付|返金|払い戻)|退税|退稅/gi;
+const TAX_ENTRY = 'INFO-12';
+const TAX_WORDS = /\btax|\bvat\b|duty[- ]free|세금|부가세|면세|택스|텍스 ?리|免税|消費税|税金|退税|退稅/i;
+const CHANGE_WORDS = /취소|환불|변경|바꾸|바꿀|바꿔|미루|미룰|연기|cancel|refund|money back|\bchang(?:e|ing)|resched|postpone|キャンセル|取り消|取消|返金|払い戻|変更|延期|退款|退钱|退錢|退订|退訂|改期|改签|更改|变更|變更|推迟/i;
+const asksChange = text => CHANGE_WORDS.test(text.replace(TAX_REFUND, ' '));
 export const WRONG_PAYMENT = {
   ko: '잘못 결제되었거나 두 번 결제된 금액, 결제만 되고 예약이 없는 금액은 담당자가 따로 확인합니다. 아래 취소 규칙은 그런 금액에 적용되지 않습니다.',
   en: 'If you were charged by mistake or twice, or were charged but have no booking, our team checks that payment separately. The cancellation rule below does not apply to it.',
@@ -150,7 +155,7 @@ const CONSUMED = /\b(?:ate|eaten|eating|drank|drunk|drinking|swallowed|tasted|ha
 
 // 이 항목은 "담당자가 확인하겠습니다"로 끝난다 → 답은 바로 나가지만 담당자에게도 급한 표시로 간다.
 const NEEDS_STAFF = new Set(['TOUR-2', 'TOUR-3', 'TOUR-12', 'SHOW-5', 'CHAR-9', 'CAR-5', 'CAR-6', 'CAR-9', 'PAY-4', 'PAY-7', 'FOOD-1', 'INFO-2', FOOD_ENTRY,
-  'TOUR-21', 'TOUR-24', 'TOUR-36', 'CHAR-11', 'MEET-5', 'MEET-6', 'CAR-10', 'CAR-12']);
+  'TOUR-21', 'TOUR-24', 'TOUR-36', 'CHAR-10', 'CHAR-11', 'CAR-11', 'MEET-7', 'MEET-5', 'MEET-6', 'CAR-10', 'CAR-12']);
 
 const CHAT_PRICES = new Set(CHAT_PRICE_TOURS.map(key => `PRICE-${key.toUpperCase()}`));
 
@@ -231,7 +236,7 @@ function changeAnswer() {
 
 /** The AI itself failed: hand the whole message over. */
 export function chatFailureReply(language, customerText = '', earlier = []) {
-  const blocks = [...(maybeUnwell(customerText, said(earlier)) ? [EMERGENCY_BLOCK] : []), ...(CHANGE_WORDS.test(String(customerText || '')) ? changeAnswer() : [HANDOFF_REPLY])];
+  const blocks = [...(maybeUnwell(customerText, said(earlier)) ? [EMERGENCY_BLOCK] : []), ...(asksChange(String(customerText || '')) ? changeAnswer() : [HANDOFF_REPLY])];
   const own = String(customerText || '').trim() ? customerLanguage(String(customerText).slice(0, 4000)) : language;
   return answerFrom(blocks, LANGUAGES.includes(own) ? own : 'en', true, 'AI 오류로 답하지 못함');
 }
@@ -250,12 +255,14 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
   const known = Boolean(choice) && choice.ids.every(id => byId.has(id));
   const ids = known ? choice.ids : [];
   const danger = Boolean(choice?.ids.includes(EMERGENCY_ENTRY)) || maybeUnwell(text, said(earlier));
-  const changes = CHANGE_WORDS.test(text) || ids.some(id => /^(?:CXL|CHG)-/.test(id));
+  const tax = text.search(TAX_REFUND) !== -1;
+  const changes = asksChange(text) || (!tax && ids.some(id => /^(?:CXL|CHG)-/.test(id)));
   const dietary = DIETARY.test(text);
   if (known && ['hello', 'thanks'].includes(choice.status) && !ids.length && !danger && !changes && !dietary) return answerFrom([choice.status === 'hello' ? HELLO : THANKS], language, false);
 
   const answers = known && ['answer', 'partial'].includes(choice.status);
-  const picked = answers ? ids.filter(id => ![EMERGENCY_ENTRY, QUOTE_ENTRY].includes(id) && !/^(?:CXL|CHG)-/.test(id)) : [];
+  // The two refunds never stand in one reply unless the guest named both: the shop's minimum is no rule of ours.
+  const picked = answers ? ids.filter(id => (id !== TAX_ENTRY || TAX_WORDS.test(text)) && ![EMERGENCY_ENTRY, QUOTE_ENTRY].includes(id) && !/^(?:CXL|CHG)-/.test(id)) : [];
   const kept = picked.slice(0, CHAT_MAX_ENTRIES).filter(id => !(danger && sellsOnline(byId.get(id))));
   // Food safety: a message that names a diet or an allergy always gets the entry that promises nothing.
   if (known && dietary && !kept.includes(FOOD_ENTRY) && byId.has(FOOD_ENTRY)) kept.push(FOOD_ENTRY);
