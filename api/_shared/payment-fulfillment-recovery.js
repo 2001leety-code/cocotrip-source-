@@ -19,6 +19,7 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { toMinorUnits } from './paypal-capture-verify.js';
 import { retryQueuePayload } from './retry-payload.js';
+import { chargeNeverLanded, isSettleRun } from './payment-settle.js';
 
 export const USED_ORDERS_COLLECTION = 'used_paypal_orders';
 export const RETRIES_COLLECTION = 'pending_processor_retries';
@@ -109,6 +110,7 @@ export function hasCheckoutCapability(req, flow, orderID, digest) {
 
 /** Positive proof of same-order authority: the original browser capability or the authenticated owner. */
 export function isSameOrderProven({ req, flow, orderID, snapshot, verifiedUid }) {
+  if (isSettleRun(req)) return true; // the server's own settle sweep (a Symbol mark — no HTTP request can carry it)
   const digest = snapshot && snapshot.recoveryDigest;
   const ownerUid = snapshot && snapshot.ownerUid;
   if (digest && hasCheckoutCapability(req, flow, orderID, digest)) return true;
@@ -539,7 +541,7 @@ export async function acquirePaymentAttempt({ db, orderID, flow, environment, re
       // Legacy lock (pre-recovery deploy): captured or fresh pending keeps the old duplicate answer.
       const stale = lock.status === 'pending' && lock.createdAtMs && (nowMs - Number(lock.createdAtMs)) > LEGACY_STALE_MS;
       if (lock.status === 'captured' || !stale || !adoptLegacy) return { kind: 'duplicate', lock };
-      const adopted = { ...lock, flow, environment, requestKey, intent, intentProven: intentProven === true, captureState: 'posted', claimToken, claimUntil: nowMs + CLAIM_LEASE_MS, stages: lock.stages || {}, ...(await reviewMark()) };
+      const adopted = { ...lock, flow, environment, requestKey, intent, intentProven: intentProven === true, captureState: 'posted', settleOpen: true, settleSinceMs: nowMs, claimToken, claimUntil: nowMs + CLAIM_LEASE_MS, stages: lock.stages || {}, ...(await reviewMark()) };
       tx.set(ref, adopted, { merge: true });
       return { kind: 'claimed', attempt: { ref, db, claimToken, lock: adopted, recovering: true } };
     }
@@ -708,7 +710,7 @@ export async function resolveAbsentAttempt({ db, orderID, flow, environment, pro
 }
 
 export async function finalizeAttempt(attempt, patch = {}) {
-  await updateAttempt(attempt, { ...patch, finalized: true, finalizedAtMs: Date.now(), claimUntil: 0 });
+  await updateAttempt(attempt, { ...patch, finalized: true, finalizedAtMs: Date.now(), claimUntil: 0, settleOpen: false });
 }
 
 // ── Provider reconciliation ──────────────────────────────────────────────────
@@ -786,18 +788,27 @@ export async function reconcileCapture({ attempt, ...request }) {
   if (lock.captureVerified) return { state: 'captured', verified: lock.captureVerified, source: 'store' };
   const result = { sent: lock.captureState !== 'none', ...(await lookUpOrCharge({ attempt, ...request })) };
   if (result.state === 'unknown' && !result.sent) {
-    await updateAttempt(attempt, { captureState: 'none' })
+    await updateAttempt(attempt, { captureState: 'none', settleOpen: false })
       .catch((error) => console.warn('[payment-recovery] "never sent" not written back:', request.orderID, error.message));
   }
   return result;
 }
 
-async function lookUpOrCharge({ attempt, orderID, baseUrl, accessToken, postCapture, forbidPost = false, lookup: priorLookup = null, refuseCharge = null }) {
+async function lookUpOrCharge({ attempt, orderID, baseUrl, accessToken, postCapture, forbidPost = false, lookup: priorLookup = null, refuseCharge = null, settling = false }) {
   const lock = attempt.lock || {};
   const lookupFirst = forbidPost || attempt.recovering || lock.captureState === 'posted' || lock.captureState === 'unknown';
   const mayHavePosted = lock.captureState === 'posted' || lock.captureState === 'unknown';
   if (lookupFirst) {
     const lookup = priorLookup || await fetchPaypalOrder({ baseUrl, accessToken, orderID });
+    // 2026-12-25 settle sweep only: the guest's approval has lapsed (PayPal keeps it 3 hours), so a charge sent before can no longer
+    //   land. PayPal says nothing was charged = the order is closed. Any earlier "not charged" answer is only noted (`unpaidSeenAtMs`).
+    if (settling && mayHavePosted && lock.reviewQuarantined !== true) {
+      if (chargeNeverLanded(lock, lookup)) return { state: 'not_captured', reason: 'approval-lapsed-never-charged', source: 'get' };
+      if (lookup.state === 'approved' || lookup.state === 'not_captured') {
+        await updateAttempt(attempt, { unpaidSeenAtMs: Date.now() })
+          .catch((error) => console.warn('[payment-recovery] "not charged yet" not noted:', orderID, error.message));
+      }
+    }
     // r19: after a POST that was (or may have been) sent, CREATED/SAVED/PAYER_ACTION_REQUIRED is not final — a stalled
     //   old worker may still POST. Only VOIDED is final nonpayment there; everything else stays unknown (no tombstone).
     if (mayHavePosted && lookup.state === 'not_captured' && lookup.reason !== 'order-VOIDED') {
@@ -829,7 +840,8 @@ async function lookUpOrCharge({ attempt, orderID, baseUrl, accessToken, postCapt
     return { state: 'not_captured', reason: refusal };
   }
   try {
-    await updateAttempt(attempt, { captureState: 'posted', capturePostedAtMs: Date.now() });
+    // settleOpen (2026-12-25): from here until the order is finished the settle sweep follows it (api/_crons/payment-settle-sweep.js).
+    await updateAttempt(attempt, { captureState: 'posted', capturePostedAtMs: Date.now(), settleOpen: true, settleSinceMs: Number(lock.settleSinceMs) || Date.now() });
   } catch (error) {
     return { state: 'unknown', reason: `intent-write-${error.code || 'failed'}`, noPost: true };
   }
@@ -977,7 +989,7 @@ export async function recordTerminalBeforeRefund({ db, attempt, orderID, retryDo
         closedAt: timestamp, updatedAt: timestamp, ...(snap.exists ? {} : { orderID, retryDocId: retryDocIds[index], attempts: 0 }),
       }, { merge: true });
     });
-    tx.set(attempt.ref, omitUndefined({ ...lockPatch, finalized: true, finalizedAtMs: Date.now(), claimUntil: 0 }), { merge: true });
+    tx.set(attempt.ref, omitUndefined({ ...lockPatch, finalized: true, finalizedAtMs: Date.now(), claimUntil: 0, settleOpen: false }), { merge: true });
   });
 }
 

@@ -24,6 +24,7 @@ import { recordPaymentReview, buildPaymentReviewResponse } from './_shared/payme
 import { internalApiBase } from './_shared/internal-base-url.js';
 import { loadPricingSpec } from './_shared/pricing.js';
 import { paymentAlertText, usdText } from './_shared/payment-alert-text.js';
+import { isSettleRun, settleWillFollow } from './_shared/payment-settle.js';
 import { bookingVehicleFromSnapshot } from './_shared/charter-extras.js';
 import { concertVanBookingFields, concertVanChargeRefusal } from './_shared/concert-van.js';
 import { loadConcerts } from './_shared/concert-list.js';
@@ -119,8 +120,12 @@ export default async function handler(req, res) {
 
   // r22: the attempt this request claimed and has not yet handed to the capture POST (+ the coupon it pre-locked). An unexpected
   //   exception in that window deletes an UNPROVEN request's record (and releases its coupon) — no stranger's input is left.
-  const preCapture = { attempt: null, coupon: null, proven: false, orderID: null, mayCharge: false, trip: null };
-  const reportError = (err, beforeMoney = false) => alertPaymentError(err, {
+  const preCapture = { db: null, attempt: null, coupon: null, proven: false, orderID: null, mayCharge: false, trip: null };
+  // 2026-12-25: the settle sweep (api/_crons/payment-settle-sweep.js) calls this handler to finish an interrupted payment. Such a run
+  //   only looks the order up (never a charge, never a refund) and leaves "unknown" alerts to the sweep.
+  const _settling = isSettleRun(req);
+  const reportError = async (err, beforeMoney = false) => alertPaymentError(err, {
+    quiet: _settling || await settleWillFollow(preCapture.db, preCapture.orderID),
     source: 'capturePaypalOrder', alert: beforeMoney ? 'errorBeforeCharge' : 'errorWhileCharging', ref: preCapture.orderID, trip: preCapture.trip, beforeMoney,
   });
   try {
@@ -179,6 +184,7 @@ export default async function handler(req, res) {
     //   DB init 실패도 cart lookup 실패와 **동일한 안전 정책**을 쓴다. 이전엔 여기서 throw 해
     //   outer catch 의 500 INTERNAL_ERROR 로 빠졌고, 응답 메시지에 내부 env 변수명이 실릴 수 있었다.
     const _db = initAdminDb('capturePaypalOrder');
+    preCapture.db = _db;
     try {
       if (!_db) throw new Error('admin db unavailable');
       const _cartDoc = await _db.collection('cart_orders').doc(orderID).get();
@@ -456,7 +462,7 @@ export default async function handler(req, res) {
     //   계산이 터지면 기록이 'none' 으로 남아 영구 미결이 되던 경로 차단. 실패는 판정(503 표시)으로 바꿔 아래 분기가 처리한다.
     //   검사 = 저장 입력의 출발일 > KST 오늘(생성 단계와 같은 함수) + 식이 커버리지. 정규 입력 없는 옛 미결제 주문도 거부.
     let preCaptureBlock = null;
-    if (isPrepayCheckedProduct(product)) {
+    if (!_settling && isPrepayCheckedProduct(product)) { // a settle run never charges — nothing to refuse
       try {
         const tooSoon = _snapPrepayInput ? startDateTooSoon(_snapPrepayInput.startDate) : null;
         if (!_snapPrepayInput) {
@@ -576,6 +582,7 @@ export default async function handler(req, res) {
     //   below). Otherwise the record stays as it is and the operator decides.
     const _savedByOther = !!attempt.recovering && isOtherMember(_recoverySnapshot, attempt.lock.intent && attempt.lock.intent.uid);
     if (_savedByOther && !beforePost) {
+      if (attempt.lock.settleOpen === true) await updateAttempt(attempt, { settleOpen: false }).catch(() => {}); // the operator decides — not the settle sweep
       await releaseAttemptClaim(attempt);
       await settleAlert(throttledTelegramAlert({
         key: `single-other-member-${orderID}`, channel: 'admin', severity: 'critical',
@@ -659,7 +666,7 @@ export default async function handler(req, res) {
         console.warn('[capturePaypalOrder] pre-capture block on a posted/unknown attempt — record kept, no POST:', orderID, reason);
         await updateAttempt(attempt, { captureState: 'unknown', lastUnknownReason: reason, lastUnknownAtMs: Date.now() }).catch(() => {});
         await releaseAttemptClaim(attempt);
-        await settleAlert(throttledTelegramAlert({
+        if (!await settleWillFollow(dbForLock, orderID)) await settleAlert(throttledTelegramAlert({
           key: `single-capture-unknown-${orderID}`, channel: 'admin', severity: 'warning',
           message: paymentAlertText('paymentUnknownStopped', { ref: orderID, trip: _snapTrip, tech: ['PRE_CAPTURE_BLOCK', reason] }),
           context: { orderID, reason },
@@ -739,7 +746,8 @@ export default async function handler(req, res) {
       : null;
     // 2026-12-20: 결제가 이미 확인됐거나 결제 검토로 넘어간 주문은 쿠폰을 새로 잡지 않는다 — 결제 전에 잡은 것은 그대로 있고,
     //   담당자가 (환불하면서) 돌려준 쿠폰을 "같은 주문 확인" 한 번이 다시 가져가면 안 된다.
-    if (couponLockRef && attempt.lock.reviewQuarantined !== true && !attempt.lock.captureVerified) {
+    //   A settle run charges nothing, so it holds nothing new either (the charge it follows already held the coupon).
+    if (couponLockRef && !_settling && attempt.lock.reviewQuarantined !== true && !attempt.lock.captureVerified) {
       try {
         await dbForLock.runTransaction(async (tx) => {
           const snap = await tx.get(couponLockRef);
@@ -845,7 +853,7 @@ export default async function handler(req, res) {
       ? await findLaterPaidOrder({ db: dbForLock, req, flow: 'single', orderID, snapshot: { createdAt: _snapCreatedAt, productType: _snapProductType } })
       : null;
     if (_laterPaid) console.warn('[capturePaypalOrder] same-order check after a later payment of this booking — lookup only:', orderID, _laterPaid);
-    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: forbidCapturePost || _lookupOnly || !!_laterPaid, lookup: preCaptureLookup, refuseCharge });
+    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: forbidCapturePost || _lookupOnly || !!_laterPaid, lookup: preCaptureLookup, refuseCharge, settling: _settling });
     if (reconciled.state === 'not_captured') {
       // PR #427 (CY4): capture never happened — r20: the order is voided (or, without proof, its attempt deleted) AND the
       //   coupon reserved by it released in ONE transaction: a voided order can never keep the coupon (isUsed/pendingCapture).
@@ -873,7 +881,9 @@ export default async function handler(req, res) {
       console.error('[capturePaypalOrder] capture result UNKNOWN — reservations retained:', orderID, reconciled.reason);
       await updateAttempt(attempt, { ...(reconciled.sent ? { captureState: 'unknown' } : {}), lastUnknownReason: reconciled.reason || 'unknown', lastUnknownAtMs: Date.now() }).catch(() => {});
       await releaseAttemptClaim(attempt);
-      await settleAlert(throttledTelegramAlert({
+      // The settle sweep asks PayPal again and tells the operator only if it cannot settle the order in time. Paid again with another
+      //   order = maybe charged twice: that one is told at once.
+      if (_laterPaid || !(_settling || await settleWillFollow(dbForLock, orderID))) await settleAlert(throttledTelegramAlert({
         key: `single-capture-unknown-${orderID}`, channel: 'admin', severity: 'warning',
         message: paymentAlertText(_laterPaid ? 'paymentUnknownPaidAgain' : 'paymentUnknown', {
           ref: orderID, trip: _snapTrip, facts: [['다른 주문', _laterPaid]], tech: ['CAPTURE_UNKNOWN', reconciled.reason, _lookupOnly ? '조회만 함' : null],
@@ -981,7 +991,7 @@ export default async function handler(req, res) {
         context: { orderID, captureID, code: _verdict.code, reviewRecorded: _reviewRecorded },
       }).catch((e) => { console.error('[capturePaypalOrder] mismatch 알림 실패:', e?.message); });
       // Quarantined attempt: not finalized, never re-captured; new orders stay blocked until the review resolves.
-      await updateAttempt(attempt, { status: 'captured', captureState: 'captured', reviewQuarantined: true, captureID, claimUntil: 0 }).catch(() => {});
+      await updateAttempt(attempt, { status: 'captured', captureState: 'captured', reviewQuarantined: true, captureID, claimUntil: 0, settleOpen: false }).catch(() => {});
 
       // 202 Accepted — 예약 미확정. retryable:false (재결제 = 이중청구).
       // paymentCaptured 는 실제 capture status 에서 파생 (돈이 안 움직인 verdict 에 "결제됨" 이라 하지 않음).
@@ -1138,8 +1148,8 @@ export default async function handler(req, res) {
       console.error('[capturePaypalOrder] mandatory booking persistence failed:', lastBookingErr && lastBookingErr.message);
       await updateAttempt(attempt, { status: 'captured', captureState: 'captured', captureVerified, captureID }).catch(() => {});
       await releaseAttemptClaim(attempt);
-      // CRITICAL — payment captured but reservation record missing. Same-order replay repairs it.
-      await settleAlert(throttledTelegramAlert({
+      // CRITICAL — payment captured but reservation record missing. The settle sweep (or a same-order replay) repairs it.
+      if (!(_settling || await settleWillFollow(dbForLock, orderID))) await settleAlert(throttledTelegramAlert({
         key: `bookings-doc-write-fail-${orderID}`,
         channel: 'admin',
         severity: 'critical',
@@ -1178,16 +1188,13 @@ export default async function handler(req, res) {
     //   create 가 잠근 슬롯과 묶여 있지 않아 capture 때 값을 갈아끼우면 결제하지 않은 슬롯이
     //   확정되고 결제한 슬롯은 sweep 으로 풀렸다. cart 형제 경로(captureCartOrder)는 이미
     //   cart_orders 스냅샷 라인에서 readSlotFields 로 읽는다 — 같은 계약을 단건에도 맞춘다.
-    // Stage markers: a started/completed/failed slot stage is never re-run on replay (confirm is not
-    //   order-idempotent — re-running would consume capacity twice). Started-but-unfinished = quarantined.
+    // Stage markers: a completed/failed slot stage is never re-run on replay. 2026-12-25: a started-but-unfinished one is run again —
+    //   confirmSlotLock(lineKey) counts one order's line once, so an interrupted confirm neither loses nor doubles the seats.
     let slotStageClaimed = false;
-    if (bookingWriteOk && _snapSlot && !stages.slot) {
-      try { await markStage('slot', { state: 'started' }); slotStageClaimed = true; } catch (e) {
-        console.error('[capturePaypalOrder] slot stage marker failed — confirm skipped (ambiguity guard):', e.message);
-        await settleAlert(throttledTelegramAlert({ key: `slot-confirm-STAGE_MARK_FAILED-${orderID}`, channel: 'admin', severity: 'high', message: paymentAlertText('seatNotConfirmed', { ref: orderID, trip: _snapTrip, facts: seatFacts(_snapSlot), tech: ['STAGE_MARK_FAILED'] }), context: { orderID } }));
-      }
-    } else if (bookingWriteOk && _snapSlot && stages.slot && stages.slot.state === 'started') {
-      await settleAlert(throttledTelegramAlert({ key: `slot-confirm-AMBIGUOUS-${orderID}`, channel: 'admin', severity: 'high', message: paymentAlertText('seatUnknown', { ref: orderID, trip: _snapTrip, facts: seatFacts(_snapSlot), tech: ['SLOT_AMBIGUOUS', 'tour_availability'] }), context: { orderID } }));
+    if (bookingWriteOk && _snapSlot && (!stages.slot || stages.slot.state === 'started')) {
+      const marked = await withBackoff(() => markStage('slot', { state: 'started' }));
+      // Without the marker the confirm still counts once. A lost claim = another worker owns this order and confirms its seats.
+      slotStageClaimed = marked.ok || marked.error?.code !== 'CLAIM_LOST';
     }
     if (slotStageClaimed) {
       try {
@@ -1222,15 +1229,26 @@ export default async function handler(req, res) {
             }
             effectiveCapacity = verified.capacity;
           }
-          await confirmSlotLock({
-            adminDb: db,
-            tourId: _snapSlot.tourId,
-            date: _snapSlot.date,
-            slotId: _snapSlot.slotId,
-            pax: _snapSlot.pax,
-            capacity: effectiveCapacity,
-            orderId: orderID,
+          // A short storage failure is tried again (lineKey: the seats are counted once); a decided answer (SLOT_*) is not.
+          const confirmedSeat = await withBackoff(async () => {
+            try {
+              return await confirmSlotLock({
+                adminDb: db,
+                tourId: _snapSlot.tourId,
+                date: _snapSlot.date,
+                slotId: _snapSlot.slotId,
+                pax: _snapSlot.pax,
+                capacity: effectiveCapacity,
+                orderId: orderID,
+                lineKey: 'single',
+              });
+            } catch (error) {
+              if (String(error?.code || '').startsWith('SLOT_')) return { refused: error };
+              throw error;
+            }
           });
+          if (!confirmedSeat.ok) throw confirmedSeat.error;
+          if (confirmedSeat.value?.refused) throw confirmedSeat.value.refused;
           console.log('[capturePaypalOrder] slot confirmed:', { tourId: _snapSlot.tourId, date: _snapSlot.date, slot: _snapSlot.slotId, pax: _snapSlot.pax });
           await markStage('slot', { state: 'completed' }).catch(() => {});
         }
@@ -1249,7 +1267,7 @@ export default async function handler(req, res) {
           key: `slot-confirm-${code}-${orderID}`,
           channel: 'admin',
           severity,
-          message: paymentAlertText(code === 'SLOT_FULL_AT_CAPTURE' ? 'seatFull' : 'seatNotConfirmed', {
+          message: paymentAlertText(code === 'SLOT_FULL_AT_CAPTURE' ? 'seatFull' : code === 'SLOT_AMBIGUOUS' ? 'seatUnknown' : 'seatNotConfirmed', {
             ref: orderID, trip: _snapTrip, facts: seatFacts(_snapSlot), tech: [code, `${_snapSlot.tourId} / ${_snapSlot.slotId}`, slotErr.message?.slice(0, 200)],
           }),
           context: { orderID, tourId: _snapSlot.tourId, bookingDate: _snapSlot.date, tourSlotId: _snapSlot.slotId, paxCount: _snapSlot.pax, slotCapacity: _snapSlot.capacity, code },
@@ -1297,7 +1315,7 @@ export default async function handler(req, res) {
     const _promoKnown = !!_promoUpper && KNOWN_GLOBAL_PROMO_CODES.includes(_promoUpper);
     const _promoQuarantine = async (why, alert = 'promoCountUnknown') => {
       console.error('[capturePaypalOrder] promo stage unresolved — fail closed (no processor, 202):', orderID, why);
-      await updateAttempt(attempt, { promoStageUnknown: true, promoStageUnknownReason: why, claimUntil: 0 }).catch(() => {});
+      await updateAttempt(attempt, { promoStageUnknown: true, promoStageUnknownReason: why, claimUntil: 0, settleOpen: false }).catch(() => {});
       await settleAlert(throttledTelegramAlert({ key: `promo-stage-AMBIGUOUS-${orderID}`, channel: 'admin', severity: 'high', message: paymentAlertText(alert, { ref: orderID, trip: _snapTrip, facts: [['할인 코드', _promoUpper]], tech: ['PROMO_STAGE', why, 'global_promo_usage → used_paypal_orders.stages.promo'] }), context: { orderID, why } }));
       res.writeHead(202, JSON_CORS);
       return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: 'CAPTURED' }), reviewReason: 'promo_stage_unknown' }));
@@ -1326,6 +1344,8 @@ export default async function handler(req, res) {
           if (promoResult && !promoResult.ok && promoResult.code === 'PROMO_LIMIT_EXCEEDED') {
             console.warn('[capturePaypalOrder] PROMO_LIMIT_EXCEEDED race detected:',
               { orderID, promoCode: upper, usedCount: promoResult.usedCount, maxUses: promoResult.maxUses });
+            // The settle sweep never starts a refund: nobody asked for this one yet, so the operator decides.
+            if (_settling) return _promoQuarantine('limit_exceeded_while_settling', 'promoOverNotRefunded');
             // 0) 🔴 Durable terminal result BEFORE any external refund: every same-order replay from now on
             //    gets this 409 (never confirmed, never a second increment or refund). If this cannot be
             //    recorded, the refund stays with the operator (fail closed, 202).
@@ -1483,7 +1503,10 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify(stoppedBody));
     }
     let processorResult;
-    if (shouldDispatchRetry(retryStatusNow)) {
+    if (_settling && shouldDispatchRetry(retryStatusNow)) {
+      // The intent is open now: processor-retry-sweep (every 5 minutes) sends the mail and voucher. It does not fit in this cron's time.
+      processorResult = { ok: false, outcome: 'retryable' };
+    } else if (shouldDispatchRetry(retryStatusNow)) {
       processorResult = await triggerBookingProcessor({
         db: dbForLock,
         siteUrl,

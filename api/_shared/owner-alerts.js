@@ -32,7 +32,7 @@ const PAYMENT_ISSUE_KEY = new RegExp(`^(?:${[
   'single-', 'cart-', 'bookings-doc-write-fail-', 'slot-confirm-', 'slot-release-', 'promo-stage-',
   'booking-stopped-at-release-', 'booking-amount-nan$', 'booking-processor-fail:', 'held-retry-orphan-',
   'refund-outcome-unknown(?:-|$)', 'refund-pending-observed(?:-|$)', 'booking-confirm-downstream-throw$', 'booking-confirm-dispatch-unknown$',
-  'ai-planner-itinerary-missing$', 'payment-error-',
+  'ai-planner-itinerary-missing$', 'payment-error-', 'payment-settle-',
 ].join('|')})`);
 
 export function ownerAlertKindForCategory(category) {

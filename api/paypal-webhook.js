@@ -37,6 +37,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
 import { settleAlert } from './_shared/after-response.js';
+import { settleWillFollow } from './_shared/payment-settle.js';
 import { paymentAlertText, usdText } from './_shared/payment-alert-text.js';
 import { notify } from './_shared/notify.js';
 import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
@@ -754,7 +755,8 @@ export default async function handler(req, res) {
           status: 'unmatched',
           detail: { reason: 'no_booking_ref', amountUSD, currency, paypalTxId, paypalOrderId },
         });
-        await alertAdmin(paymentAlertText('paidNoBookingNumber', { facts: [['들어온 돈', receivedText(amountUSD, currency)]], tech: [paypalTxId, paypalOrderId, 'NO_BOOKING_REF'] }));
+        // 2026-12-25: our own checkout is still finishing this order (or the settle sweep will) — no alert now, the sweep tells if it cannot.
+        if (!await settleWillFollow(adminDb, paypalOrderId)) await alertAdmin(paymentAlertText('paidNoBookingNumber', { facts: [['들어온 돈', receivedText(amountUSD, currency)]], tech: [paypalTxId, paypalOrderId, 'NO_BOOKING_REF'] }));
         res.writeHead(200, JSON_HEADERS);
         return res.end(JSON.stringify({ ok: true, status: 'unmatched' }));
       }

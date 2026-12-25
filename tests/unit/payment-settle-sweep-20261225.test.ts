@@ -1,0 +1,437 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- 핸들러/Firestore/PayPal 대역 스캐폴딩. */
+/**
+ * 끊긴 결제를 사이트가 스스로 끝낸다 (payment-settle-sweep, 2026-12-25).
+ * 진짜 capturePaypalOrder · 좌석 · 스윕 · 후속처리 스윕을 이어 돌리고, 가짜 PayPal 은 실제처럼 기억한다(같은 키의 청구는 한 번, 답이 끊겨도 돈은 나갔을 수 있다).
+ * 잠그는 것: 스윕은 청구·환불을 보내지 않음 · 돈을 받았으면 예약은 한 번 저장 · 좌석은 한 번만 셈 · 안 낸 주문은 승인이 끝난 뒤에만 닫음 ·
+ *   끝난 일은 알리지 않음 · 못 끝낸 일은 꼭 한 번 알림.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createFakeFirestore, FieldValue as FakeFieldValue } from '../helpers/fake-firestore.js';
+
+const h = vi.hoisted(() => ({
+  db: null as any,
+  alert: vi.fn<(alert: any) => Promise<any>>(async () => ({ ok: true, alerted: true })),
+  processor: vi.fn<(args: any) => Promise<any>>(async () => ({ ok: true, outcome: 'completed' })),
+  refund: vi.fn(async () => ({ ok: true, final: true })),
+  promo: vi.fn<(args: any) => Promise<any>>(async () => ({ ok: true })),
+}));
+vi.mock('firebase-admin/firestore', () => ({ FieldValue: FakeFieldValue, FieldPath: { documentId: () => '__name__' } }));
+vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({ verifyIdToken: async () => { throw new Error('no'); } }) }));
+vi.mock('firebase-admin/app', () => ({ getApps: () => [{}] }));
+vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => h.db }));
+vi.mock('../../api/_shared/cron-auth.js', () => ({ verifyCronRequest: async (req: any) => (req.bad ? { ok: false, status: 401, error: 'no' } : { ok: true, source: 'test' }) }));
+vi.mock('../../api/_shared/telegram-throttle.js', () => ({ throttledTelegramAlert: h.alert }));
+vi.mock('../../api/_shared/notify.js', () => ({ notify: vi.fn(async () => ({ ok: true })) }));
+vi.mock('../../api/_shared/operator-alerts.js', () => ({ notifyOperator: h.alert }));
+vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn(async () => undefined) }));
+vi.mock('../../api/_shared/paypal-refund.js', () => ({ refundPaypalCapture: h.refund }));
+vi.mock('../../api/_shared/global-promo.js', () => ({ incrementGlobalPromoUsage: h.promo, KNOWN_GLOBAL_PROMO_CODES: ['EARLY50'] }));
+vi.mock('../../api/_shared/booking-processor-trigger.js', () => ({ triggerBookingProcessor: h.processor, PENDING_PROCESSOR_RETRIES_COLLECTION: 'pending_processor_retries' }));
+
+const { default: capture } = await import('../../api/capturePaypalOrder.js') as any;
+const { default: captureCart } = await import('../../api/captureCartOrder.js') as any;
+const { default: sweep, settlePayment } = await import('../../api/_crons/payment-settle-sweep.js') as any;
+const { reportHeldOrphans } = await import('../../api/_crons/processor-retry-sweep.js') as any;
+const { confirmSlotLock, releaseConfirmedSlot } = await import('../../api/_shared/slot-capacity.js') as any;
+const { newCheckoutCapability, checkoutCookie } = await import('../../api/_shared/payment-fulfillment-recovery.js') as any;
+const { settleWillFollow } = await import('../../api/_shared/payment-settle.js') as any;
+
+const ID = 'ORDER-SETTLE-1';
+const CART = 'ORDER-SETTLE-CART';
+const LOCK = `used_paypal_orders/${ID}`;
+const SEATS = 'tour_availability/night-tour/dates/2099-12-31';
+const START = Date.parse('2026-12-25T03:00:00Z');
+const MINUTE = 60_000;
+const cap = newCheckoutCapability();
+const cookie = checkoutCookie('single', ID, cap.secret).split(';')[0];
+
+type Reply = 'ok' | 'timeout-after' | 'timeout-before' | '503-after' | '503-before' | 'declined';
+const paypal = {
+  status: 'APPROVED', amount: '100.00', posts: [] as string[], replies: [] as Reply[], down: false, gone: false, tokenDown: false,
+  reset() { this.status = 'APPROVED'; this.amount = '100.00'; this.posts = []; this.replies = []; this.down = false; this.gone = false; this.tokenDown = false; },
+};
+const json = (status: number, body: unknown) => ({ ok: status < 300, status, json: async () => body, text: async () => JSON.stringify(body) });
+const timeout = () => Object.assign(new Error('timed out'), { name: 'TimeoutError' });
+const order = (id: string) => ({
+  id, status: paypal.status, payer: { email_address: 'Payer@example.invalid', name: { given_name: 'Pay', surname: 'Er' } },
+  purchase_units: [paypal.status === 'COMPLETED' ? { payments: { captures: [{ id: `CAP-${id}`, status: 'COMPLETED', amount: { currency_code: 'USD', value: paypal.amount } }] } } : {}],
+});
+async function fakeFetch(url: any, init: any = {}) {
+  const path = String(url).replace('https://api-m.paypal.com', '');
+  if (path === '/v1/oauth2/token') { if (paypal.tokenDown) throw timeout(); return json(200, { access_token: 't' }); }
+  const post = path.match(/^\/v2\/checkout\/orders\/([^/]+)\/capture$/);
+  if (post) {
+    paypal.posts.push(init.headers['PayPal-Request-Id']);
+    const reply = paypal.replies.shift() || 'ok';
+    if (reply === 'timeout-before') throw timeout();
+    if (reply === '503-before') return json(503, {});
+    if (reply === 'declined') return json(422, { details: [{ issue: 'INSTRUMENT_DECLINED' }] });
+    paypal.status = 'COMPLETED';
+    if (reply === 'timeout-after') throw timeout();
+    if (reply === '503-after') return json(503, {});
+    return json(201, order(post[1]));
+  }
+  const get = path.match(/^\/v2\/checkout\/orders\/([^/]+)$/);
+  if (!get) throw new Error(`OFFLINE: unexpected ${path}`);
+  if (paypal.down) throw timeout();
+  return paypal.gone ? json(404, { name: 'RESOURCE_NOT_FOUND' }) : json(200, order(get[1]));
+}
+
+const get = (path: string) => h.db.__get(path);
+const at = (minutes: number) => vi.setSystemTime(START + minutes * MINUTE);
+const alertKeys = () => h.alert.mock.calls.map(([a]: any) => (typeof a === 'string' ? a : a.key));
+const seats = () => (get(SEATS)?.slot_bookings || {}).s1 || 0;
+
+/** 함수가 죽는 것 흉내: 조건에 맞는 저장이 끝난 직후부터 그 요청은 영영 멈춘다. */
+let dieAfter: null | (() => boolean) = null;
+function mortal(db: any) {
+  const run = db.runTransaction.bind(db);
+  db.runTransaction = async (...args: any[]) => {
+    const out = await run(...args);
+    if (dieAfter && dieAfter()) { dieAfter = null; return new Promise(() => {}); }
+    return out;
+  };
+  return db;
+}
+async function pay({ body = {}, dies = null as null | (() => boolean), handler = capture, id = ID, headers = { cookie } as any } = {}) {
+  dieAfter = dies;
+  const out = { status: 0, body: null as any };
+  const done = handler({ method: 'POST', headers, body: { orderID: id, termsAgreed: true, language: 'en', customerPhone: '+1 555', memo: 'window seat', ...body } },
+    { writeHead: (s: number) => { out.status = s; }, end: (b: string) => { out.body = JSON.parse(b); } });
+  await Promise.race([done, new Promise((resolve) => setTimeout(resolve, dies ? 150 : 4000))]);
+  if (dies) expect(dieAfter, '죽는 자리를 지나지 않았다').toBeNull();
+  dieAfter = null;
+  return out;
+}
+async function runSweep(minutes: number, req: any = {}) {
+  at(minutes);
+  const out = { status: 0, body: null as any };
+  const res = { status: (s: number) => { out.status = s; return res; }, json: (b: any) => { out.body = b; return res; } } as any;
+  await sweep(req, res);
+  return out.body.outcomes;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  h.alert.mockResolvedValue({ ok: true, alerted: true }); h.processor.mockResolvedValue({ ok: true, outcome: 'completed' }); h.promo.mockResolvedValue({ ok: true });
+  vi.useFakeTimers({ toFake: ['Date'] });
+  at(0);
+  vi.stubEnv('VERCEL_ENV', 'production'); vi.stubEnv('PAYPAL_CLIENT_ID', 'x'); vi.stubEnv('PAYPAL_CLIENT_SECRET', 'y'); vi.stubEnv('FEATURE_CART', 'true');
+  vi.stubGlobal('fetch', vi.fn(fakeFetch));
+  paypal.reset();
+  dieAfter = null;
+  const slotBooking = { tourId: 'night-tour', tourSlotId: 's1', bookingDate: '2099-12-31', slotCapacity: 10, passengers: 2 };
+  const line = (lineId: string) => ({ lineId, productType: 'shared_night_tour', amountKRW: 71500, booking: { ...slotBooking, dateStart: '2099-12-31' } });
+  h.db = mortal(createFakeFirestore({
+    [`paypal_order_snapshots/${ID}`]: {
+      productType: 'shared_night_tour', expectedUSD: '100.00', expectedKRW: 143000, expectedCurrency: 'USD', usdRate: 1430, passengers: 2,
+      dateStart: '2099-12-31', recoveryDigest: cap.digest, appliedDiscount: null, slotBooking,
+    },
+    [`cart_orders/${CART}`]: { lines: [line('L1'), line('L2')], totalKRW: 143000, usdAmount: '100.00', usdRate: 1430 },
+    'tours/night-tour': { slots: [{ id: 's1', capacity: 10, is_active: true }] },
+  }));
+  for (const level of ['log', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation(() => {});
+});
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+describe('평소 결제', () => {
+  it('한 번에 끝나면 스윕이 볼 것이 없다', async () => {
+    expect((await pay()).status).toBe(200);
+    expect(get(LOCK)).toMatchObject({ finalized: true, settleOpen: false });
+    expect(get(`bookings/${ID}`)).toMatchObject({ status: 'CONFIRMED' });
+    expect(seats()).toBe(2);
+    expect(await runSweep(10)).toEqual({});
+    expect(h.alert).not.toHaveBeenCalled();
+  });
+  it('카드가 거절되면 바로 닫히고 스윕도 알림도 없다', async () => {
+    paypal.replies = ['declined'];
+    expect((await pay()).status).toBe(409);
+    expect(get(LOCK).settleOpen).toBeUndefined();
+    expect(await runSweep(10)).toEqual({});
+    expect(h.alert).not.toHaveBeenCalled();
+  });
+});
+
+describe('결제 답이 끊겼을 때', () => {
+  it.each<Reply>(['timeout-after', '503-after'])('돈은 나갔는데 답이 끊김(%s) → 손님이 안 돌아와도 예약·자리·후속 메일이 끝나고 알림은 없다', async (reply) => {
+    paypal.replies = [reply];
+    expect((await pay()).status).toBe(202);
+    expect(get(LOCK)).toMatchObject({ captureState: 'unknown', settleOpen: true });
+    expect(h.alert).not.toHaveBeenCalled();
+    expect(await runSweep(2)).toEqual({ 'too-early': 1 });
+    expect(await runSweep(5)).toEqual({ confirmed: 1 });
+    expect(get(LOCK)).toMatchObject({ finalized: true, settleOpen: false });
+    // 결제 때 적은 입력 그대로 저장된다.
+    expect(get(`bookings/${ID}`)).toMatchObject({ status: 'CONFIRMED', captureID: `CAP-${ID}`, customerPhone: '+1 555', memo: 'window seat', paxCount: 2, paymentVerified: true });
+    expect(seats()).toBe(2);
+    // 메일·바우처는 열린 재시도 기록을 5분마다 도는 스윕이 보낸다.
+    expect(get(`pending_processor_retries/${ID}`)).toMatchObject({ status: 'pending' });
+    expect(h.processor).not.toHaveBeenCalled();
+    expect(paypal.posts).toEqual([`${ID}-cap`]);
+    expect(h.alert).not.toHaveBeenCalled();
+    expect(await runSweep(10)).toEqual({});
+  });
+
+  it.each<Reply>(['timeout-before', '503-before'])('돈이 안 나가고 끊김(%s) → 승인이 끝날 때까지 지켜보다 알림 없이 닫는다', async (reply) => {
+    paypal.replies = [reply];
+    expect((await pay()).status).toBe(202);
+    expect(await runSweep(5)).toEqual({ 'not-charged-yet': 1 });
+    expect(await runSweep(10)).toEqual({}); // 30분 뒤에 다시
+    for (const m of [40, 75, 110, 145, 180]) expect(await runSweep(m)).toEqual({ 'not-charged-yet': 1 });
+    expect(get(LOCK)).toMatchObject({ captureState: 'unknown' });
+    expect(await runSweep(215)).toEqual({ 'not-charged': 1 });
+    expect(get(LOCK)).toMatchObject({ captureState: 'not_captured', reason: 'approval-lapsed-never-charged' });
+    expect(get(`bookings/${ID}`)).toBeUndefined();
+    expect(paypal.posts).toHaveLength(1);
+    expect(h.alert).not.toHaveBeenCalled();
+    expect(await runSweep(300)).toEqual({});
+  });
+
+  it('승인이 끝난 주문을 PayPal 이 지워도(404) 전에 "안 냈다"를 봤으면 닫는다', async () => {
+    paypal.replies = ['timeout-before'];
+    await pay();
+    await runSweep(5); await runSweep(40); await runSweep(180);
+    paypal.gone = true;
+    expect(await runSweep(215)).toEqual({ 'not-charged': 1 });
+    expect(h.alert).not.toHaveBeenCalled();
+  });
+
+  it('404 만 봤으면(안 냈다는 답을 본 적 없음) 닫지 않고 알린다', async () => {
+    paypal.replies = ['timeout-before'];
+    await pay();
+    paypal.gone = true;
+    await runSweep(5);
+    expect(await runSweep(21)).toEqual({ alerted: 1 });
+    expect(await runSweep(240)).toEqual({ waiting: 1 });
+    expect(get(LOCK)).toMatchObject({ captureState: 'unknown', settleOpen: true });
+    expect(alertKeys()).toEqual([`payment-settle-stuck-${ID}`]);
+  });
+
+  it('지켜보던 중에 돈이 들어오면 예약을 저장한다', async () => {
+    paypal.replies = ['timeout-before'];
+    await pay();
+    await runSweep(5);
+    paypal.status = 'COMPLETED';
+    expect(await runSweep(40)).toEqual({ confirmed: 1 });
+    expect(get(`bookings/${ID}`)).toMatchObject({ status: 'CONFIRMED' });
+    expect(h.alert).not.toHaveBeenCalled();
+  });
+
+  it('PayPal 이 20분 넘게 답이 없으면 꼭 한 번 알리고, 그 뒤에도 다시 해 봐서 끝낸다', async () => {
+    paypal.replies = ['timeout-after'];
+    await pay();
+    paypal.down = true;
+    expect(await runSweep(5)).toEqual({ waiting: 1 });
+    expect(await runSweep(15)).toEqual({ waiting: 1 });
+    expect(await runSweep(20)).toEqual({ alerted: 1 });
+    expect(await runSweep(25)).toEqual({});
+    expect(await runSweep(81)).toEqual({ waiting: 1 });
+    expect(alertKeys()).toEqual([`payment-settle-stuck-${ID}`]);
+    expect(h.alert.mock.calls[0][0].message).toContain('결제가 됐는지 아직 몰라요');
+    paypal.down = false;
+    expect(await runSweep(142)).toEqual({ confirmed: 1 });
+    expect(h.alert).toHaveBeenCalledTimes(1);
+  });
+
+  it('PayPal 로그인(토큰)이 안 돼도 알림은 20분 뒤 한 번뿐이다', async () => {
+    paypal.replies = ['timeout-after'];
+    await pay();
+    paypal.tokenDown = true;
+    await runSweep(5); await runSweep(10); await runSweep(20);
+    expect(alertKeys()).toEqual([`payment-settle-stuck-${ID}`]);
+  });
+
+  it('안 냈다고 본 뒤 PayPal 이 한 번 안 보여도 바로 알리지 않는다', async () => {
+    paypal.replies = ['timeout-before'];
+    await pay();
+    await runSweep(5);
+    paypal.down = true;
+    expect(await runSweep(40)).toEqual({ waiting: 1 });
+    paypal.down = false;
+    expect(await runSweep(45)).toEqual({ 'not-charged-yet': 1 });
+    expect(h.alert).not.toHaveBeenCalled();
+  });
+
+  it('알림이 못 가면 다음 실행에서 다시 알린다', async () => {
+    paypal.replies = ['timeout-after'];
+    await pay();
+    paypal.down = true;
+    await runSweep(5);
+    h.alert.mockResolvedValueOnce({ ok: false, alerted: false });
+    expect(await runSweep(20)).toEqual({ 'alert-not-sent': 1 });
+    expect(await runSweep(25)).toEqual({ alerted: 1 });
+  });
+});
+
+describe('함수가 중간에 죽었을 때', () => {
+  const lock = () => get(LOCK) || {};
+  it.each<[string, () => boolean]>([
+    ['청구를 보내기 직전', () => lock().captureState === 'posted'],
+    ['예약을 저장한 직후', () => lock().bookingDurable === true],
+    ['자리를 확정하기 직전', () => lock().stages?.slot?.state === 'started'],
+    ['자리를 확정한 직후(기록 전)', () => seats() === 2],
+    ['확인 메일을 연 직후', () => get(`pending_processor_retries/${ID}`)?.status === 'pending'],
+  ])('%s → 스윕이 이어서 끝낸다. 예약 하나, 자리 2개, 청구 한 번', async (name, dies) => {
+    await pay({ dies });
+    if (name === '청구를 보내기 직전') paypal.status = 'COMPLETED'; // 청구는 갔다
+    await reportHeldOrphans(h.db, Date.now() + 10 * MINUTE);
+    expect(h.alert).not.toHaveBeenCalled();
+    expect(await runSweep(5)).toEqual({ confirmed: 1 });
+    expect(get(`bookings/${ID}`)).toMatchObject({ status: 'CONFIRMED' });
+    expect(seats()).toBe(2);
+    expect(get(`pending_processor_retries/${ID}`)).toMatchObject({ status: 'pending' });
+    expect(paypal.posts.length).toBeLessThanOrEqual(1);
+    expect(h.alert).not.toHaveBeenCalled();
+  });
+
+  it('예약 저장이 계속 안 되면 20분 뒤 "예약이 저장되지 않았어요"를 한 번 알리고, 되면 저장한다', async () => {
+    const run = h.db.runTransaction;
+    let broken = true;
+    h.db.runTransaction = (fn: any, ...rest: any[]) => run((tx: any) => fn({ ...tx, get: tx.get.bind(tx), update: tx.update.bind(tx), delete: tx.delete.bind(tx),
+      set: (ref: any, value: any, opts: any) => { if (broken && ref.path.startsWith('bookings/')) throw new Error('down'); return tx.set(ref, value, opts); } }), ...rest);
+    expect((await pay()).status).toBe(202);
+    expect(h.alert).not.toHaveBeenCalled();
+    await runSweep(5);
+    expect(await runSweep(20)).toEqual({ alerted: 1 });
+    expect(h.alert.mock.calls[0][0].message).toContain('돈은 받았는데 예약이 저장되지 않았어요');
+    broken = false;
+    expect(await runSweep(81)).toEqual({ confirmed: 1 });
+    expect(get(`bookings/${ID}`)).toMatchObject({ status: 'CONFIRMED' });
+  }, 20_000);
+
+  it('그 사이 손님이 화면에서 끝냈으면 스윕은 아무것도 하지 않는다', async () => {
+    paypal.replies = ['timeout-after'];
+    await pay();
+    at(4);
+    expect((await pay({ body: { reconcile: true } })).status).toBe(200);
+    expect(await runSweep(5)).toEqual({});
+    expect(seats()).toBe(2);
+  });
+});
+
+describe('돈의 규칙', () => {
+  it('할인 코드가 다 쓰였어도 스윕은 환불을 시작하지 않고 운영자에게 넘긴다(한 번)', async () => {
+    h.db.__patch(`paypal_order_snapshots/${ID}`, { appliedDiscount: { promoCode: 'EARLY50' } });
+    paypal.replies = ['timeout-after'];
+    await pay();
+    h.promo.mockResolvedValue({ ok: false, code: 'PROMO_LIMIT_EXCEEDED', usedCount: 50, maxUses: 50 });
+    expect(await runSweep(5)).toEqual({ 'handed-over': 1 });
+    expect(h.refund).not.toHaveBeenCalled();
+    expect(alertKeys()).toEqual([`promo-stage-AMBIGUOUS-${ID}`]);
+    expect(get(LOCK)).toMatchObject({ settleOpen: false, promoStageUnknown: true });
+    expect(await runSweep(10)).toEqual({});
+  });
+
+  it('금액이 다르면 예약하지 않고 결제 검토로 넘긴다(한 번)', async () => {
+    paypal.replies = ['timeout-after'];
+    paypal.amount = '1.00';
+    await pay();
+    expect(await runSweep(5)).toEqual({ 'handed-over': 1 });
+    expect(get(`bookings/${ID}`)).toBeUndefined();
+    expect(alertKeys()).toEqual([`single-capture-mismatch-${ID}`]);
+    expect(await runSweep(10)).toEqual({});
+  });
+
+  it('같은 손님이 다른 주문으로 같은 예약을 이미 결제했으면 알린다. 알림이 못 가면 다시 알린다', async () => {
+    paypal.replies = ['timeout-after'];
+    await pay();
+    h.db.__set('bookings/OTHER', { status: 'CONFIRMED', payerMatchEmail: 'payer@example.invalid', productType: 'shared_night_tour', tourDate: '2099-12-31', captureID: 'CAP-OTHER' });
+    h.alert.mockResolvedValueOnce({ ok: false, alerted: false });
+    expect(await runSweep(5)).toEqual({ 'confirmed-twice': 1 });
+    expect(await runSweep(10)).toEqual({ 'confirmed-twice': 1 });
+    expect(await runSweep(15)).toEqual({});
+    expect(alertKeys()).toEqual([`payment-settle-twice-${ID}`, `payment-settle-twice-${ID}`]);
+  });
+
+  it('시험용(샌드박스) 주문은 운영에서 건드리지 않는다', async () => {
+    paypal.replies = ['timeout-after'];
+    await pay();
+    h.db.__patch(LOCK, { environment: 'sandbox' });
+    expect(await runSweep(5)).toEqual({ 'other-environment': 1 });
+  });
+
+  it('인터넷에서 온 요청은 스윕인 척할 수 없다', async () => {
+    paypal.replies = ['timeout-after'];
+    await pay();
+    at(5);
+    const forged = await pay({ headers: { 'payment-settle-run': 'true' }, body: { reconcile: true, lookupOnly: true, settling: true, 'Symbol(payment-settle-run)': true } });
+    expect(forged.status).toBe(403);
+    expect(get(LOCK)).toMatchObject({ settleOpen: true });
+  });
+
+  it('크론 인증이 없으면 아무것도 하지 않는다', async () => {
+    const out = { status: 0 };
+    const res = { status: (s: number) => { out.status = s; return res; }, json: () => res } as any;
+    await sweep({ bad: true }, res);
+    expect(out.status).toBe(401);
+  });
+
+  it('한 건이 터져도 나머지는 본다', async () => {
+    paypal.replies = ['timeout-after'];
+    await pay();
+    h.db.__set('used_paypal_orders/BROKEN', { settleOpen: true, environment: 'live', captureState: 'posted', settleSinceMs: START, flow: 'single' });
+    const outcomes = await runSweep(5);
+    expect(outcomes.confirmed).toBe(1);
+  });
+});
+
+describe('장바구니', () => {
+  const cartHeaders = { };
+  it('답이 끊긴 장바구니도 끝낸다(스위치가 꺼진 뒤에도). 같은 시간의 두 줄은 각각 한 번씩 센다', async () => {
+    paypal.replies = ['timeout-after'];
+    const c = newCheckoutCapability();
+    h.db.__patch(`cart_orders/${CART}`, { recoveryDigest: c.digest });
+    const headers = { ...cartHeaders, cookie: checkoutCookie('cart', CART, c.secret).split(';')[0] };
+    expect((await pay({ handler: captureCart, id: CART, headers })).status).toBe(202);
+    vi.stubEnv('FEATURE_CART', 'false');
+    expect(await runSweep(5)).toEqual({ confirmed: 1 });
+    expect(get(`bookings/${CART}__L1`)).toMatchObject({ status: 'CONFIRMED' });
+    expect(get(`bookings/${CART}__L2`)).toMatchObject({ status: 'CONFIRMED' });
+    expect(seats()).toBe(4);
+    expect(h.processor).not.toHaveBeenCalled();
+    expect(h.alert).not.toHaveBeenCalled();
+  });
+
+  it('첫 줄 자리까지 확정하고 죽어도 두 줄 모두 한 번씩만 센다', async () => {
+    const c = newCheckoutCapability();
+    h.db.__patch(`cart_orders/${CART}`, { recoveryDigest: c.digest });
+    await pay({ handler: captureCart, id: CART, headers: { cookie: checkoutCookie('cart', CART, c.secret).split(';')[0] }, dies: () => seats() === 2 });
+    await reportHeldOrphans(h.db, Date.now() + 10 * MINUTE);
+    expect(h.alert).not.toHaveBeenCalled();
+    expect(await runSweep(5)).toEqual({ confirmed: 1 });
+    expect(seats()).toBe(4);
+  });
+});
+
+describe('좌석은 줄마다 한 번만 센다', () => {
+  const args = { tourId: 'night-tour', date: '2099-12-31', slotId: 's1', pax: 2, capacity: 10, orderId: ID, lineKey: 'single' };
+  it('두 번 불러도 2자리, 취소로 푼 뒤에 불러도 다시 잡지 않는다', async () => {
+    await confirmSlotLock({ adminDb: h.db, ...args });
+    expect(await confirmSlotLock({ adminDb: h.db, ...args })).toMatchObject({ ok: true, already: true });
+    expect(seats()).toBe(2);
+    await releaseConfirmedSlot({ adminDb: h.db, ...args });
+    expect(seats()).toBe(0);
+    expect(await confirmSlotLock({ adminDb: h.db, ...args })).toMatchObject({ already: true });
+    expect(seats()).toBe(0);
+  });
+  it('줄 표시가 없는 옛 기록에 자리가 있으면 더하지 않고 멈춘다', async () => {
+    await confirmSlotLock({ adminDb: h.db, ...args, lineKey: undefined });
+    await expect(confirmSlotLock({ adminDb: h.db, ...args })).rejects.toMatchObject({ code: 'SLOT_AMBIGUOUS' });
+    expect(seats()).toBe(2);
+  });
+});
+
+describe('도움 함수', () => {
+  it('기록을 못 읽으면 "스윕이 본다"고 하지 않는다 — 바로 알린다', async () => {
+    expect(await settleWillFollow({ collection: () => ({ doc: () => ({ get: async () => { throw new Error('down'); } }) }) }, ID)).toBe(false);
+    expect(await settleWillFollow(null, ID)).toBe(false);
+    expect(await settleWillFollow(h.db, 'NOPE')).toBe(false);
+  });
+  it('끝난 기록에 열린 표시만 남았으면 처리기를 부르지 않고 닫는다', async () => {
+    h.db.__set(LOCK, { settleOpen: true, finalized: true, environment: 'live' });
+    const single = vi.fn();
+    expect(await settlePayment({ db: h.db, doc: { id: ID, ref: h.db.collection('used_paypal_orders').doc(ID) }, handlers: { single } })).toBe('closed');
+    expect(single).not.toHaveBeenCalled();
+    expect(get(LOCK).settleOpen).toBe(false);
+  });
+});

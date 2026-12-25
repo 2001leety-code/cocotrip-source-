@@ -253,11 +253,15 @@ export async function acquireSlotLock({ adminDb, tourId, date, slotId, pax, capa
  * order capture 성공 후 호출. pending 만료된 경우 (cron sweep 이 reverted) 도
  * capacity 재검증 후 confirmed 만 +pax (lock 없이도 동작; 일관성 우선).
  *
+ * 🔁 lineKey (2026-12-25) — 주면 같은 주문의 같은 줄은 몇 번 불러도 한 번만 센다. 결제가 중간에 끊겨 이어서 할 때,
+ *   지난번에 확정됐는지 이 문서의 원장이 스스로 답한다(확정과 같은 트랜잭션에 적힌다). 취소로 푼 자리도 다시 잡지 않는다.
+ *   줄 표시가 없는 옛 원장에 이미 좌석이 있으면 어느 줄의 것인지 알 수 없어 SLOT_AMBIGUOUS 로 멈춘다.
+ *
  * @param {object} args  same shape as acquireSlotLock + paxConfirmed
  * @returns {Promise<{ ok: true, confirmed: number }>}
  * @throws  Error { code: 'SLOT_FULL_AT_CAPTURE' } (드물지만 lock 만료 + 다른 confirmed 가 채워졌을 때)
  */
-export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capacity, orderId, now }) {
+export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capacity, orderId, now, lineKey = '' }) {
   if (!Number.isFinite(pax) || pax <= 0) {
     const e = new Error(`Invalid pax: ${pax}`);
     e.code = 'SLOT_INVALID_PAX';
@@ -276,6 +280,13 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
     const rawSlotPending = data.slot_pending?.[slotId];
     const entries = normalizeSlotPendingEntry(rawSlotPending);
     const myKey = orderId || LEGACY_ENTRY_KEY;
+    const done = lineKey ? data.slot_confirmed?.[slotId]?.[myKey] : null;
+    if (done && done.lines && done.lines[lineKey]) return { ok: true, confirmed, already: true };
+    if (done && !done.lines && Number(done.count) > 0) {
+      const e = new Error('Seats of this order are already confirmed, line unknown');
+      e.code = 'SLOT_AMBIGUOUS';
+      throw e;
+    }
     const myEntry = entries[myKey];
     // 우리 lock = 같은 orderId 키의 유효 pending. 이 경로면 우리 pax 가 이미
     // pending 에 포함돼 있어 capacity check 무조건 통과 — confirmed += pax 하고
@@ -314,6 +325,7 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
       // 재확정(해제 후 같은 orderId 로 다시 확정)에서 옛 해제표시가 남지 않게 명시 초기화.
       // Firestore merge 는 중첩 키를 지우지 못하므로 null 로 덮는다.
       releasedAt: null,
+      ...(lineKey ? { lines: { ...(done && done.lines), [lineKey]: pax } } : {}),
     };
     slotConfirmed[slotId] = confirmLedger;
 

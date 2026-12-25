@@ -1,0 +1,49 @@
+/**
+ * 끊긴 결제를 사이트가 스스로 끝내는 일의 공통 부분 (2026-12-25). 하는 쪽 = api/_crons/payment-settle-sweep.js.
+ *
+ * PayPal 에 "결제해 달라"를 보내기 직전, 시도 기록(used_paypal_orders)에 `settleOpen: true` 가 함께 적힌다(reconcileCapture).
+ * 결제·예약이 다 끝나거나(확정·미결제로 닫힘) 사람이 볼 일로 넘어가면 false. 함수가 중간에 죽으면 true 로 남아 스윕이 이어서 끝낸다.
+ */
+const MINUTE = 60_000;
+/** 처음 요청(함수 한도 60초, 맡은 시간 120초)이 확실히 끝난 뒤에만 손댄다. */
+export const SETTLE_LOOK_AFTER_MS = 3 * MINUTE;
+/** 이때까지 결과를 못 알아내거나 예약을 못 끝내면 운영자에게 알린다. */
+export const SETTLE_ALERT_AFTER_MS = 20 * MINUTE;
+/** PayPal 은 손님의 승인을 3시간만 들고 있다. 그 뒤엔 늦게 도착한 청구도 돈을 못 받는다. */
+export const APPROVAL_LAPSED_MS = 195 * MINUTE;
+/** 청구 요청은 25초 안에 끊긴다. 이만큼 지나 "안 냈다"는 답을 봤으면 그 요청은 이미 지나간 일이다. */
+const LATE_ANSWER_MS = 30 * MINUTE;
+
+const SETTLE_RUN = Symbol('payment-settle-run');
+
+/** 스윕이 결제 처리기를 부를 때 쓰는 요청. 표시가 Symbol 이라 인터넷에서 온 요청은 흉내 낼 수 없다. 조회만 한다(lookupOnly). */
+export function settleRequest(orderID) {
+  return { method: 'POST', headers: {}, body: { orderID, reconcile: true, lookupOnly: true }, [SETTLE_RUN]: true };
+}
+
+export function isSettleRun(req) {
+  return !!req && req[SETTLE_RUN] === true;
+}
+
+/** 이 주문을 스윕이 이어서 볼 것인가. true 면 지금 알리지 않는다(못 끝내면 스윕이 알린다). 못 읽었으면 false = 바로 알린다. */
+export async function settleWillFollow(db, orderID) {
+  if (!db || !orderID) return false;
+  try {
+    const snap = await db.collection('used_paypal_orders').doc(String(orderID)).get();
+    return snap.exists && (snap.data() || {}).settleOpen === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 청구를 보냈지만 돈이 안 나간 것이 확실한가 — 마지막 청구를 보낸 지 3시간 15분이 지났고(승인이 끝남),
+ *   PayPal 이 주문은 있는데 결제는 없다고 답했거나, 전에 그렇게 답한 주문을 이제 못 찾을 때(404 = 끝난 주문을 지움).
+ *   404 만으로는 안 된다(다른 계정·환경으로 물어도 404 다).
+ */
+export function chargeNeverLanded(lock, lookup, nowMs = Date.now()) {
+  const postedAt = Number(lock && lock.capturePostedAtMs) || 0;
+  if (!postedAt || nowMs - postedAt < APPROVAL_LAPSED_MS || !lookup) return false;
+  if (lookup.state === 'approved' || lookup.state === 'not_captured') return true;
+  return lookup.reason === 'lookup-http-404' && Number(lock.unpaidSeenAtMs) - postedAt >= LATE_ANSWER_MS;
+}
