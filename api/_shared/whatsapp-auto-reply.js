@@ -21,7 +21,7 @@ import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from './external-inbox-reply-workflow.
 import { getFailClosedRuntimeFlag } from './runtime-flags.js';
 import { finishedModelText } from './support-manual-draft.js';
 import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, loadChatEntries, personalMatterReply, soundsHurt } from './support-chat.js';
-import { goesOnInNext, keepFromAi, withoutContacts } from './whatsapp-message-korean.js';
+import { keepFromAi, withoutContacts } from './whatsapp-message-korean.js';
 import { readWhatsAppReplyConfig } from './whatsapp-reply-sender.js';
 import { createWhatsAppReplyResolver } from './whatsapp-reply-source.js';
 import { WHATSAPP_SESSIONS_COLLECTION, validateSupportSession } from './whatsapp-support-sessions.js';
@@ -44,7 +44,7 @@ const DEBOUNCE_MS = 3000;
 const SEND_TIMEOUT_MS = 8000;
 const STUCK_AFTER_MS = 3 * 60_000;
 const UNSENT_TEXT_MS = 7 * 86_400_000;
-// What a guest writes this soon after words about health, a diet, a belief or an account is taken as more of the same.
+// What a guest writes this soon after a message that no AI may read (health, a diet, a belief, an account, a word we do not know) is taken as more of the same.
 const CONTINUES_MS = 2 * 60_000;
 const SESSION_ROWS = 200;
 const MAX_REPLY = 3500; // + the footer and TEXT_ONLY
@@ -177,8 +177,8 @@ async function claim(input) {
     const textOf = rows => rows.map(row => texts.get(row.id) || '').filter(text => text.trim()).join('\n');
     const asked = textOf(question);
     // All of the waiting messages are judged as one, also those that are too many for the question itself.
-    const named = goesOnInNext(textOf(waiting));
-    const personal = keepFromAi(textOf(waiting)) || turn.mine.some(row => row.data.named === true && row.data.status !== 'waiting' && waiting[0].data.sourceAtMs - row.data.sourceAtMs <= CONTINUES_MS);
+    const named = keepFromAi(textOf(waiting));
+    const personal = named || turn.mine.some(row => row.data.named === true && row.data.status !== 'waiting' && waiting[0].data.sourceAtMs - row.data.sourceAtMs <= CONTINUES_MS);
     for (const row of waiting) {
       tx.set(db.collection(AUTO_REPLIES).doc(row.id), { status: stop ? 'handed' : 'answering', answeredBy: messageId,
         reason: stop, needsStaff: Boolean(stop), named, personal, updatedAtMs: nowMs }, { merge: true });

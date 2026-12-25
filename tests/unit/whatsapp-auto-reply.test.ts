@@ -263,7 +263,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     for (const text of ['My mother is diabetic', 'she is 71', 'she gets tired', 'she must eat every two hours', 'she shakes when she does not', 'my father helps her', 'we come in May', 'from Ohio', 'two rooms', 'is that fine?']) await context.post(text);
     await context.settle();
     context.advance(30_000);
-    await context.ask('she carries a small bag with her injections');
+    await context.ask('she carries a small bag with her');
     expect(context.prompts).toEqual([]);
     expect(context.translations).toEqual([]);
     expect(context.sent).toHaveLength(2);
@@ -322,7 +322,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     }
     // No exceptions: the same words in a harmless question, our own link, a date in figures or a flight number go to a person too.
     for (const text of ['Will the driver contact me?', 'What is your phone number?', '기사님이 언제 연락 주시나요?', 'Do I need an ID card?', '카카오페이로 결제 되나요?', '可以用微信或者支付宝付款吗？', '運転手の電話番号は教えてもらえますか', '온라인으로 예약하나요?', 'can we add an English guide?',
-      'Is https://www.cocotripkr.com/tours/dmz open?', 'We land 2027-01-05', 'Flight KE1234 lands at 5pm', 'sunny.kim is me', 'sunny88 here', '제 친구 추가해 주세요', '搜索 sunnykim', 'text sunnykim', 'My IGID is sunnykim', '我的IGID是sunnykim', '私のIDharukaです', '私のidharukaです', 'myid sunnykim', 'IGharuka', 'my x is sunnykim', 'katalk sunnykim', '加v sunnykim', '薇信 sunnykim', 'write to me, sunnykim', 'dm sunnykim', 'myigid: sunnykim', 'MyLineId: haruka', '我的insid是sunnykim', 'Please PM sunnykim', 'PM: driver', 'myusername: sunnykim', 'MyUsername: driver', 'I am sunnykim', 'sunnykim', '저는 sunnykim 이에요', 's u n n y', 'Меня зовут Анна', 'seats for sunnykim7']) {
+      'Is https://www.cocotripkr.com/tours/dmz open?', 'We land 2027-01-05', 'Flight KE1234 lands at 5pm', 'sunny.kim is me', 'sunny88 here', '제 친구 추가해 주세요', '搜索 sunnykim', 'text sunnykim', 'My IGID is sunnykim', '我的IGID是sunnykim', '私のIDharukaです', '私のidharukaです', 'myid sunnykim', 'IGharuka', 'my x is sunnykim', 'katalk sunnykim', '加v sunnykim', '薇信 sunnykim', 'write to me, sunnykim', 'dm sunnykim', 'myigid: sunnykim', 'MyLineId: haruka', '我的insid是sunnykim', 'Please PM sunnykim', 'PM: driver', 'myusername: sunnykim', 'MyUsername: driver', 'I am sunnykim', 'Group of 4 pm me on Snap: sunny', '4pm me, sunny', 'on snap: sunny', '我的ins是sunny.88', 'ins sunny', 'sunny-88', 'my whats is sunny', 'sunnykim', '저는 sunnykim 이에요', 's u n n y', 'Меня зовут Анна', 'seats for sunnykim7']) {
       const context = setup();
       await context.ask(text);
       expect([...context.prompts, ...context.translations], text).toHaveLength(0);
@@ -334,13 +334,19 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
       expect(context.prompts, text).toHaveLength(1);
     }
   });
-  it('a name or a place we do not know keeps that message with a person, not the next question', async () => {
-    const context = setup();
-    await context.ask('We stay at the Zerqon hotel');
-    expect([...context.prompts, ...context.translations]).toHaveLength(0);
-    await context.ask('Is there WiFi in the van?');
-    expect(context.prompts).toHaveLength(1);
-    expect(JSON.stringify(context.prompts)).not.toContain('Zerqon');
+  it('what follows within two minutes stays out too: an account can come in two messages', async () => {
+    for (const first of ['myLINEID:', 'We stay at the Zerqon hotel', 'find me here']) {
+      const context = setup();
+      await context.ask(first);
+      context.advance(10_000);
+      await context.ask('sunny lee');
+      await context.ask('sunny');
+      expect([...context.prompts, ...context.translations], first).toHaveLength(0);
+      context.advance(3 * 60_000);
+      await context.ask('Is there WiFi in the van?');
+      expect(context.prompts, first).toHaveLength(1);
+      expect(JSON.stringify(context.prompts), first).not.toMatch(/sunny|Zerqon|LINE/i);
+    }
   });
   it('a message to a person is still translated for the operator', async () => {
     const context = setup();

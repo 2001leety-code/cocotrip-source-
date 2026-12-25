@@ -1,6 +1,7 @@
 /**
  * The Latin words that surely are no account name: ordinary English words, places, food and travel words (whatsapp-message-korean.js).
  * A message with any other Latin word in it is read by a person, not by an AI. Add a word only when it can name nobody.
+ * Left out on purpose: words that can announce an account ("ins", "snap", "tag", "name", "link", "chat").
  * The English part is taken from SCOWL, levels 10 to 35, without rare words. Copyright 2000-2016 by Kevin Atkinson: permission to use, copy,
  * modify, distribute and sell these word lists is granted without fee, provided that this notice appears in all copies. Provided "as is" without warranty.
  */
@@ -68,19 +69,19 @@ billboard billed billing billion billions bills bin binary bind binding bingo bi
 bisexual bishop bishops bit bitch bitches bite bites biting bits bitter bizarre black blackberry blackout blacks bladder blade blades blame blamed
 blames blaming blank blanket blankets blast blasting blaze bleed bleeding blend bless blessed blessing blessings blew blind blink bliss blitz bloc
 block blockade blocked blocking blocks blog blogger bloggers blogging blogs blond blonde blood bloody bloom blossom blossoms blow blowing blown blows
-blue blues bluetooth bluff blunt blur blush board boarding boards boasts boat boats bob bodies bodily body boil boiled boiler boiling bold bolt bolts
-bomb bombed bomber bombers bombing bombs bond bonding bonds bone bones bonus bonuses boo book booked booking bookings books boom boost booster boot
-booth boots booty booze border borders bore bored boring born borne borough borrow borrowed borrowing boseong boss bosses both bother bothered
-bothering bothers bottle bottles bottom bought boulder boulevard bounce bouncing bound boundaries boundary bounds bounty bourbon bout bow bowel bowl
-bowling bowls box boxer boxes boxing boy boycott boyfriend boys bra brace bracelet bracket brackets brain brains brake brakes branch branches brand
-branded branding brands brass brave bravery braves bravo breach bread break breakdown breakfast breaking breaks breakthrough breast breasts breath
-breathe breathing breathtaking bred breed breeding breeds breeze brew brewery brewing brick bricks bride bridge bridges brief briefing briefly brigade
-bright brighter brightest brightness brilliant bring bringing brings british broad broadcast broadcasting broader broadly broke broken broker brokers
-broncos bronze brook brooks brother brotherhood brothers brought brow brown browns browse browsing brunch brush brushed brushes brutal brutality
-brutally bts btw bubble bubbles buck bucket bucks bud buddies buddy budget budgets buds buff buffalo buffer bug bugs build builder builders building
-buildings builds built bukchon bulb bulbs bulgogi bulguksa bulk bull bulldogs bullet bulletin bullets bullied bulls bully bullying bum bump bumper
-bumps bun bunch bundle bunker bunny burden bureau bureaucracy burger burgers burial buried burn burned burning burns burnt burst bury bus busan buses
-bush bushes business businesses businessman businessmen bust busted busy but butcher butler butt butter butterflies butterfly button buttons buy buyer
+blue blues bluetooth bluff blunt blur blush board boarding boards boasts boat boats bodies bodily body boil boiled boiler boiling bold bolt bolts bomb
+bombed bomber bombers bombing bombs bond bonding bonds bone bones bonus bonuses boo book booked booking bookings books boom boost booster boot booth
+boots booty booze border borders bore bored boring born borne borough borrow borrowed borrowing boseong boss bosses both bother bothered bothering
+bothers bottle bottles bottom bought boulder boulevard bounce bouncing bound boundaries boundary bounds bounty bourbon bout bow bowel bowl bowling
+bowls box boxer boxes boxing boy boycott boyfriend boys bra brace bracelet bracket brackets brain brains brake brakes branch branches brand branded
+branding brands brass brave bravery braves bravo breach bread break breakdown breakfast breaking breaks breakthrough breast breasts breath breathe
+breathing breathtaking bred breed breeding breeds breeze brew brewery brewing brick bricks bride bridge bridges brief briefing briefly brigade bright
+brighter brightest brightness brilliant bring bringing brings british broad broadcast broadcasting broader broadly broke broken broker brokers broncos
+bronze brook brooks brother brotherhood brothers brought brow brown browns browse browsing brunch brush brushed brushes brutal brutality brutally bts
+btw bubble bubbles buck bucket bucks bud buddies buddy budget budgets buds buff buffalo buffer bug bugs build builder builders building buildings
+builds built bukchon bulb bulbs bulgogi bulguksa bulk bull bulldogs bullet bulletin bullets bullied bulls bully bullying bum bump bumper bumps bun
+bunch bundle bunker bunny burden bureau bureaucracy burger burgers burial buried burn burned burning burns burnt burst bury bus busan buses bush
+bushes business businesses businessman businessmen bust busted busy but butcher butler butt butter butterflies butterfly button buttons buy buyer
 buyers buying buys buzz buzzing by bye bypass cab cabbage cabin cabinet cable cables cache cafe cafes caffeine cage cake cakes calcium calculate
 calculated calculating calculation calculations calculator calculus calendar calf caliber call called caller calling calls calm calmly calorie
 calories cam came camel camera cameras camp campaign campaigning campaigns camping camps campus campuses can canada canadian canal cancel cancelation
@@ -97,22 +98,22 @@ certainty certificate certificates certified chain chains chair chairman chairs 
 chambers champ champagne champion champions championship championships champs chance chancellor chances changdeokgung change changed changes
 changgyeonggung changing channel channels chant chanting chaos chaotic chap chapel chapter chapters character characteristic characteristics
 characterized characters charcoal charge charged charger chargers charges charging charitable charities charity charm charming chart charter chartered
-charts chase chased chasing chat chatting chauffeur chauffeurs cheap cheaper cheapest cheat cheated cheating check checked checkin checking checkout
-checks cheek cheeks cheer cheerful cheering cheers cheese chef chefs chemical chemicals chemistry cheomseongdae cheongdam cheonggyecheon cheongju
-cherry chess chest chew chewing chi chic chick chicken chickens chicks chief chiefs child childhood childish children chili chill chilling chimney
-chin china chinese chip chips chocolate choice choices choir choke choking cholesterol choose chooses choosing chop chopped chord chorus chose chosen
-christmas chrome chronic chronicle chronicles chuck chuncheon chunk church churches chuseok cigar cigarette cigarettes cinema cinemas cinnamon circa
-circle circles circuit circuits circular circulated circulating circulation circumstance circumstances circus citation citations cite cited cites
-cities citing citizen citizens citizenship citrus city civic civil civilian civilians civilization clad claim claimed claiming claims clan clarify
-clarity clash class classes classic classical classics classification classified classmates classroom classrooms classy clause claw claws clay clean
-cleaned cleaner cleaning cleansing clear clearance cleared clearer clearing clearly clears clergy clerk clever click clicked clicking clicks client
-clients cliff cliffs climate climax climb climbed climbing clinic clinical clinics clip clips cloak clock clocks clone close closed closely closer
-closes closest closet closing closure cloth clothes clothing cloud clouds cloudy clown club clubs clue clues cluster clusters clutch cm coach coached
-coaches coaching coal coalition coast coastal coaster coat coated coating coats cocaine cock cockpit cocktail cocktails cocoa coconut cocotrip cod
-code coded codes coding coex coffee coffin cognitive coherent coil coin coincidence coins coke cold collaboration collaborative collapse collapsed
-collar collateral colleague colleagues collect collected collecting collection collections collective collectively collector collectors collects
-college colleges collision colon colonel colonial colonies colony color colored colorful coloring colors colour coloured colourful colours colt colts
-column columns coma combat combination combinations combine combined combines combining combustion come comeback comedian comedy comes comet comfort
+charts chase chased chasing chauffeur chauffeurs cheap cheaper cheapest cheat cheated cheating check checked checkin checking checkout checks cheek
+cheeks cheer cheerful cheering cheers cheese chef chefs chemical chemicals chemistry cheomseongdae cheongdam cheonggyecheon cheongju cherry chess
+chest chew chewing chi chic chick chicken chickens chicks chief chiefs child childhood childish children chili chill chilling chimney chin china
+chinese chip chips chocolate choice choices choir choke choking cholesterol choose chooses choosing chop chopped chord chorus chose chosen christmas
+chrome chronic chronicle chronicles chuck chuncheon chunk church churches chuseok cigar cigarette cigarettes cinema cinemas cinnamon circa circle
+circles circuit circuits circular circulated circulating circulation circumstance circumstances circus citation citations cite cited cites cities
+citing citizen citizens citizenship citrus city civic civil civilian civilians civilization clad claim claimed claiming claims clan clarify clarity
+clash class classes classic classical classics classification classified classmates classroom classrooms classy clause claw claws clay clean cleaned
+cleaner cleaning cleansing clear clearance cleared clearer clearing clearly clears clergy clerk clever click clicked clicking clicks client clients
+cliff cliffs climate climax climb climbed climbing clinic clinical clinics clip clips cloak clock clocks clone close closed closely closer closes
+closest closet closing closure cloth clothes clothing cloud clouds cloudy clown club clubs clue clues cluster clusters clutch cm coach coached coaches
+coaching coal coalition coast coastal coaster coat coated coating coats cocaine cock cockpit cocktail cocktails cocoa coconut cocotrip cod code coded
+codes coding coex coffee coffin cognitive coherent coil coin coincidence coins coke cold collaboration collaborative collapse collapsed collar
+collateral colleague colleagues collect collected collecting collection collections collective collectively collector collectors collects college
+colleges collision colon colonel colonial colonies colony color colored colorful coloring colors colour coloured colourful colours colt colts column
+columns coma combat combination combinations combine combined combines combining combustion come comeback comedian comedy comes comet comfort
 comfortable comfortably comforting comic comics coming command commanded commander commanders commanding commands commence commenced comment
 commentary commentator commentators commented commenting comments commerce commercial commercially commercials commission commissioned commissioner
 commissioners commissions commit commitment commitments committed committee committees committing commodities commodity common commonly commons
@@ -268,10 +269,10 @@ girls give given gives giving glacier glad gladly glamping glance glass glasses 
 glow glowing glucose glue gluten gmp go goal goalkeeper goals goat goats gocheok god goddess gods goes goheung going gold golden golf gondola gone
 gonna good goodbye goodness goodnight goods goodwill goofy google goose gore gorgeous gorilla gosh gospel gossip gosu got gotten govern governed
 governing government governmental governments governor governors gown goyang gps grab grabbed grabbing grabs grace gracious grade grades gradual
-gradually graduate graduated graduates graduating graduation graffiti grain grains gram grammar grams grand grandchildren granddaughter grandfather
-grandma grandmother grandpa grandparents grandson granite granny grant granted granting grants grape grapes graph graphic graphics graphs grasp grass
-grateful gratitude grave gravel graves graveyard gravity gray grease great greater greatest greatly greatness greed greedy green greenhouse greens
-greet greeted greeting greetings grenade grew grey grid grief grill grilled grim grin grind grinding grip groceries grocery groom groove gross ground
+gradually graduate graduated graduates graduating graduation graffiti grain grains grammar grams grand grandchildren granddaughter grandfather grandma
+grandmother grandpa grandparents grandson granite granny grant granted granting grants grape grapes graph graphic graphics graphs grasp grass grateful
+gratitude grave gravel graves graveyard gravity gray grease great greater greatest greatly greatness greed greedy green greenhouse greens greet
+greeted greeting greetings grenade grew grey grid grief grill grilled grim grin grind grinding grip groceries grocery groom groove gross ground
 grounded grounds group groups grove grow growing grown grows growth guarantee guaranteed guarantees guard guarded guardian guardians guards guess
 guessed guessing guest guesthouse guesthouses guests guidance guide guided guidelines guides guiding guild guilt guilty guinea guitar guitarist
 guitars gulf gum gun guns guru gut guts guy guys gwangalli gwanghwamun gwangjang gwangju gyeongbokgung gyeongju gym gymnastics habit habitat habits
@@ -279,8 +280,8 @@ hack hacked hacker hackers hacking had hadnt haedong haeundae haha hahaha hahoe 
 hall hallasan halloween halls hallway halo halt ham hamlet hammer han hanbok hand handbook handed handful handicap handing handle handled handles
 handling handmade hands handsome handwriting handy hang hangang hanged hanging hangs hannam hanok happen happened happening happens happier happiest
 happily happiness happy harassed harassment harbor harbour hard harder hardest hardly hardship hardware hardy hare harm harmful harmless harmony
-harness harry harsh hart harvest harvested has hash hashtag hasnt hassle hat hatch hatchback hate hated hates hating hatred hats haul haunted have
-haven havent having hawk hawks hay hazard hazardous hazards he head headache headaches headcount headed header heading headline headlines headphones
+harness harry harsh hart harvest harvested has hash hasnt hassle hat hatch hatchback hate hated hates hating hatred hats haul haunted have haven
+havent having hawk hawks hay hazard hazardous hazards he head headache headaches headcount headed header heading headline headlines headphones
 headquarters heads heal healed healing health healthcare healthier healthy heap hear heard hearing hearings hears heart heartbeat hearts heat heated
 heater heath heather heating heaven heavenly heavens heavier heavily heavy heavyweight hedge heel heels height heights heir held helicopter
 helicopters hell hello helm helmet helmets help helped helpful helping helpless helps hemisphere hen hence her herald herb herbs herd here hereby
@@ -311,10 +312,10 @@ industrial industries industry ineffective inequality inevitable inevitably inex
 infectious inferior infinite infinity inflammation inflammatory inflation inflicted influence influenced influencer influences influential influx info
 inform informal information informative informed informing infrared infrastructure infringement ingredient ingredients inhabitants inherent inherently
 inheritance inherited initial initially initiate initiated initiative initiatives injected injection injured injuries injury injustice ink inland
-inmates inn inner inning innings innocence innocent innovation innovations innovative input inputs inquiries inquiry ins insadong insane insanity
-insect insects insecure insecurity insert inserted inside insider insight insights insist insisted insisting insists inspect inspection inspections
-inspector inspectors inspiration inspire inspired inspiring instability install installation installations installed installing installment instance
-instances instant instantly instead instinct instincts institute institutes institution institutional institutions instructed instruction instructions
+inmates inn inner inning innings innocence innocent innovation innovations innovative input inputs inquiries inquiry insadong insane insanity insect
+insects insecure insecurity insert inserted inside insider insight insights insist insisted insisting insists inspect inspection inspections inspector
+inspectors inspiration inspire inspired inspiring instability install installation installations installed installing installment instance instances
+instant instantly instead instinct instincts institute institutes institution institutional institutions instructed instruction instructions
 instructor instructors instrument instrumental instruments insufficient insulation insulin insult insulting insults insurance insured intact intake
 integral integrate integrated integration integrity intellectual intelligence intelligent intend intended intends intense intensity intensive intent
 intention intentional intentionally intentions inter interact interacting interaction interactions interactive intercept intercourse interest
@@ -326,124 +327,123 @@ invented invention inventions inventor inventory invest invested investigate inv
 investigators investing investment investments investor investors invisible invitation invite invited invites inviting involve involved involvement
 involves involving ion iris iron ironic ironically irony irrational irregular irrelevant irresponsible irrigation irritating is island islands isle
 isles isnt isolate isolated isolation issue issued issues issuing it itaewon italian italy item items itineraries itinerary itll its itself itx ive
-ivory ivy jack jacket jackets jade jagalchi jail jailed jam jamsil jan january japan japanese japchae jar jaw jaws jay jazz jealous jealousy jeans
-jeju jelly jeongdongjin jeonju jerk jersey jerseys jet jetblue jetlag jets jewel jewellery jewelry jewels jin jjajangmyeon jjimjilbang job jobs jockey
-join joined joining joins joint jointly joints joke joker jokes joking jolly jongmyo journal journalism journalist journalists journals journey
-journeys joy jpy jsa judge judged judgement judges judging judgment judicial judiciary juice juicy jul july jump jumped jumper jumping jumps jun
-junction june jungle jungmun junior junk jurisdiction jury just justice justices justification justified justify juvenile karate kayak kbeauty kdrama
-kdramas keen keep keeper keeping keeps ken kept kernel keta key keyboard keys kg kgs kick kicked kicking kicks kid kidding kidnapped kidnapping kidney
-kids kill killed killer killers killing killings kills kilometers kilometres kimbap kimchi kin kind kinda kindergarten kindle kindly kindness kinds
-king kingdom kingdoms kings kintex kiosk kiss kissed kisses kissing kit kitchen kite kits kitten kitty km kms knee knees knew knife knight knights
-knit knives knock knocked knocking knockout knocks knot knots know knowing knowledge known knows kong korea korean koreans kosher kpop krw kspo ktx
-lab label labeled labeling labelled labels labor laboratories laboratory labour labs lace lack lacked lacking lacks lad ladder laden ladies lads lady
-lag laid lake lakes lamb lame lamp lamps lance land landed landing landlord landlords landmark lands landscape landscapes lane lanes language
-languages lantern lanterns lap laps laptop laptops large largely larger largest larvae laser last lasted lasting lastly lasts late lately later
-lateral latest latitude latte latter laugh laughed laughing laughs laughter launch launched launches launching laundry laurel lava law lawful
-lawmakers lawn laws lawsuit lawsuits lawyer lawyers lay layer layers laying layout layover lays lazy lb lbs lead leader leaders leadership leading
-leads leaf leafs league leagues leak leaked leaking leaks lean leaning leap learn learned learning learns learnt lease leased leasing least leather
-leave leaves leaving lecture lecturer lectures led lee left leg legacy legal legally legend legendary legends legion legislation legislative
-legislators legislature legitimacy legitimate legoland legroom legs leisure lemon lend lending length lengths lengthy lens lenses lent leopard lesbian
-lesbians less lesser lesson lessons let lethal lets letter letters letting lettuce level levels lever leverage levy liabilities liability liable
-liaison liar liberal liberals liberation libertarian liberties liberty librarian libraries library licence license licensed licenses licensing lick
-lid lie lied lies lieutenant life lifelong lifestyle lifetime lift lifted lifting lifts light lighter lighthouse lighting lightly lightning lights
-lightweight like liked likelihood likely likes likewise liking lily limb limbs lime limestone limit limitation limitations limited limiting limits
-linear lined linen liner linguistic lining link linked linking links lion lions lip lips lipstick liquid liquor list listed listen listened listeners
-listening listens listing listings lists lit literacy literal literally literary literature lithium litigation litter little live lived lively liver
-lives livestock living lizard load loaded loading loads loan loans lobby lobbying lobster local locality locally locals locate located location
-locations lock locked locker locking locks lodge log logged logging logic logical logo logs lol lone loneliness lonely long longer longest longevity
-look looked looking lookout looks loop loops loose loosely lord lords lore lose loser losers loses losing loss losses lost lot lots lotte lottery
-lotus loud louder loudly lounge love loved lovely lover lovers loves loving low lower lowered lowering lowest loyal loyalty luck luckily lucky
-lucrative luggage lumber lump lunar lunch lung lungs lure lush lust luxurious luxury lying lynch lyric lyrics machine machinery machines mad madam
-madame made madness magazine magazines magic magical magistrate magnet magnetic magnificent magnitude maid maiden mail mailing mails main mainland
-mainly mainstream maintain maintained maintaining maintains maintenance majestic majesty major majority majors make maker makers makes makeup
-makgeolli making malaria malaysia malaysian male males malicious mall mama mammals man manage managed management manager managerial managers manages
-managing mancheonha mandate mandated mandatory mandu mango manifest manifesto manipulate manipulated manipulation mankind manly manner manners manning
-manor mans mansion mantle manual manually manufacture manufactured manufacturer manufacturers manufacturing manuscript manuscripts many map maple mapo
-mapping maps mar marathon marble march marched marching mare margin marginal margins maria marijuana marina marine mariners marines marital maritime
-mark marked marker markers market marketed marketing marketplace markets marking marks marriage marriages married marry marrying mars marsh marshal
-mart martial martin marvel mascot masculine mash mask masked masks mason mass massacre massage masses massive master mastercard mastered masterpiece
-masters mastery mat match matcha matched matches matching mate material materials maternal maternity mates math mathematical mathematics matrix mats
-matt matter matters mattress mature maturity max maximize maximum may maybe mayor maze me meadow meadows meal meals mean meaning meaningful
-meaningless meanings means meant meantime meanwhile measure measured measurement measurements measures measuring meat mechanic mechanical mechanics
-mechanism mechanisms medal medals media median medical medication medications medicine medicines medieval meditation medium meet meeting meetings
-meets melody melt melted melting member members membership membrane memo memoir memoirs memorable memorial memories memory men mental mentality
-mentally mention mentioned mentioning mentions mentor menu merchandise merchant merchants mercury mercy mere merely merge merged merger merit merits
-merry mesh mess message messages messed messenger messing messy met metabolic metabolism metal metallic metals metaphor meteor meter meters method
-methodology methods metre metres metric metro metropolis metropolitan mice microphone microwave middle midnight midst midway might mighty migrant
-migrants migration mike mild mile mileage miles milestone militant militants military militia milk mill miller million millionaire millions mills min
-mind minded minds mine miner mineral minerals miners mines mini miniature minibus minimal minimize minimum mining minister ministerial ministers
-ministries ministry minivan minivans minor minorities minority minors mins mint minus minute minutes miracle miracles mirror mirrors misconduct
-miserable misery misleading miss missed misses missile missiles missing mission missionaries missionary missions mist mistake mistaken mistakes
-mistress misunderstanding misunderstood mix mixed mixing mixture mm mob mobile mobility mock mocking mod mode model modeling modelling models moderate
-moderately modern modes modest modification modifications modified modify module modules moist moisture mold mole molecular molecule molecules mom
-moment moments momentum moms mon monarch monarchy monastery monday mondays monetary money monitor monitored monitoring monitors monk monkey monkeys
-monks monopoly monster monsters month monthly months monument monuments mood moody moon moonlight moose moral morale morality morally morals more
-moreover morning mornings moron mortal mortality mortar mortgage mortgages mosaic mosque mosquito moss most mostly motel mother mothers motion motions
-motivate motivated motivation motive motives motor motorcycle motors motto mound mount mountain mountains mounted mounting mourning mouse mouth mouths
-move moved movement movements moves movie movies moving much mud muddy mudflat mudflats mug multi multinational multiple multitude mum mummy mums
-municipal municipalities municipality murder murdered murderer murdering murders muscle muscles muscular muse museum museums mushroom mushrooms music
-musical musician musicians muslim must mustang mustard mutant mutation mutations mute mutual mutually my myeongdong myself mysteries mysterious
-mystery mystic mystical myth mythology myths naengmyeon nail nailed nails naive naked naksan naksansa namdaemun name named namely names nami naming
-namisum nampo namsan nap naps narrative narratives narrator narrow narrowly nasty nation national nationalism nationalist nationalists nationality
-nationally nationals nations nationwide native natives natural naturally nature naughty naval navigate navigation navy nd near nearby nearest nearly
-neat necessarily necessary necessity neck necklace need needed needing needle needles needless needs needy negative negatively neglect neglected
-negligence negotiate negotiated negotiating negotiation negotiations neighbor neighborhood neighborhoods neighboring neighbors neighbour neighbourhood
-neighbouring neighbours neither neon nephew nerve nerves nervous nest net nets network networking networks neural neurons neutral neutrality never
-nevertheless new newborn newer newest newly news newsletter newspaper newspapers newton next nice nicely nicer niche nick nickel nickname niece night
-nightclub nightmare nightmares nights nighttime nine nineteen nineteenth ninety ninth nipples nitrogen no noble nobody nod node nodes noise noises
-noisy nominal nominate nominated nomination nominations nominee nominees non none nonetheless nonprofit nonrefundable nonsense noodles noon nope nor
-norm normal normally norms north northeast northeastern northern northwest northwestern nose nostalgia not notable notably notch note notebook noted
-notes nothing notice noticeable noticed notices noticing notification notifications notified notify noting notion notorious noun nov nova novel
-novelist novels novelty november now nowadays nowhere nuclear nucleus nude null number numbered numbers numerical numerous nun nurse nursery nurses
-nursing nut nutrients nutrition nutritional nuts oak oaks oasis oath obese obesity obey object objection objections objective objectives objects
-obligation obligations obliged obscure observation observations observatory observe observed observer observers observing obsessed obsession obsolete
-obstacle obstacles obstruction obtain obtained obtaining obvious obviously occasion occasional occasionally occasions occupation occupational occupied
-occupy occupying occur occurred occurrence occurring occurs ocean oceans oct october odd oddly odds odusan of off offence offences offend offended
-offender offenders offense offenses offensive offer offered offering offerings offers office officer officers offices official officially officials
-offline offs offset offshore offspring often oh oil oils ok okay old older oldest olive omega omg on onboard once one ones oneself ongoing onion
-onions online only onset onto oops open opened opener opening openings openly opens opera operate operated operates operating operation operational
-operations operative operator operators opinion opinions opponent opponents opportunities opportunity oppose opposed opposing opposite opposition
-oppressed oppression opt opted optic optical optics optimal optimism optimistic optimization option optional options or oracle oral orange orbit
-orbital orchard orchestra order ordered ordering orders ordinance ordinary ore organ organic organisation organisations organised organism organisms
-organization organizational organizations organize organized organizer organizers organizing organs orgasm oriental orientation oriented origin
-original originally originated origins orphan orthodox osaka other others otherwise ouch ought ounce our ours ourselves out outbreak outcome outcomes
-outdated outdoor outdoors outer outfit outfits outgoing outlet outlets outline outlined outlines outlook output outrage outraged outrageous outright
-outs outside outsider outsiders outskirts outstanding oval oven over overall overcharge overcharged overcome overcoming overdose overhaul overhead
-overlap overlapping overlooked overlooking overly overnight overs overseas oversight overthrow overtime overview overweight overwhelmed overwhelming
-owe owed owes owing owl own owned owner owners ownership owning owns oxide oxygen pace paced pacific pack package packages packaging packed packers
-packet packing packs pact pad paddy pads pagan page pages pagoda paid pain painful pains paint painted painter painting paintings paints pair paired
-pairing pairs paju pal palace palaces pale palette palm palms pals pan pancakes panda panel panels panic panmunjom panther panthers panties pants papa
-paper paperback papers paperwork par parade paradigm paradise paradox paragliding paragraph paragraphs parallel parallels parameter parameters
-paramount paranoid parcel pardon parent parental parenting parents parish park parked parking parks parliament parliamentary parody parole parsons
-part partial partially participant participants participate participated participating participation particle particles particular particularly
-parties partisan partition partly partner partners partnership partnerships parts party pas pass passage passages passed passenger passengers passes
-passing passion passionate passions passive passport password passwords past pasta paste pastor pat patch patches patent patents path pathetic
-pathology paths pathway pathways patience patient patients patriot patriotic patriotism patriots patrol patron patrons pattern patterns patty pause
-paved pavement pavilion pax pay paying payment payments paypal payroll pays pdf peace peaceful peacefully peach peak peaks peanut pearl peas peasant
-peasants peculiar pedal pedestrian peek peel peer peers pen penalties penalty pence pencil pending penetrate penetration penguin penguins peninsula
-penis penny pens pension pensions pentagon people peoples pepper peppers per perceive perceived percent percentage perception perceptions perfect
-perfection perfectly perform performance performances performed performer performers performing performs perfume perhaps perimeter period periodic
-periodically periods peripheral perks permanent permanently permission permit permits permitted perpetual persecution persistent person persona
-personal personalities personality personally personnel persons perspective perspectives persuade persuaded pertaining pest pet peter peters petite
-petition petrol petroleum pets petty phantom pharmaceutical pharmacy phase phases phenomena phenomenal phenomenon philippines philosopher philosophers
-philosophical philosophy phoenix phone phones photo photogenic photograph photographed photographer photographers photographic photographs photography
-photos phrase phrases physical physically physician physicians physics physiology piano pick picked picking picks pickup pickups picky picnic picture
-pictured pictures pie piece pieces pier pierce piercing pies pig pigeon pigs pike pile piles pill pillar pillars pillow pills pilot pilots pin pinch
-pine pineapple pink pinned pins pint pioneer pioneers pipe pipeline pipes pirate pirates pistol pit pitch pitched pitcher pitches pitching pits pity
-pizza place placed placement places placing plague plain plains plaintiff plaintiffs plan plane planes planet planetary planets planned planner
-planners planning plans plant plantation planted planting plants plaque plasma plastic plastics plate plateau plates platform platforms platinum
-plausible play played player players playground playing plays plaza plea plead pleaded pleasant please pleased pleasing pleasure pledge pledged plenty
-plot plots plotting pls plug plugs plum plumbing plural plus plz pm pneumonia pocheon pocket pockets pod podium poem poems poet poetic poetry poets
-pohang point pointed pointer pointing pointless points poison poisoned poisoning poisonous poke poker polar pole poles police policeman policies
-policing policy polish polished polite political politically politician politicians politics poll polling polls pollution polo pond pony pool pools
-poop poor poorer poorly pop popcorn pope popped popping poppy pops popular popularity populated population populations porcelain porch pork
-pornography porridge port portable portal porter portfolio portion portions portrait portraits portray portrayal portrayed ports pose posed poses
-posing position positioned positioning positions positive positively possess possessed possesses possessing possession possessions possibilities
-possibility possible possibly post postal posted poster posters posting postponed posts posture pot potassium potato potatoes potent potential
-potentially pots potter pottery pound pounding pounds pour poured pouring poverty powder power powerbank powered powerful powers ppl practical
-practically practice practiced practices practicing practitioner practitioners prairie praise praised praising prank pray prayed prayer prayers
-praying preach preacher preaching precautions preceded precedent preceding precinct precious precipitation precise precisely precision predator
-predators predecessor predecessors predict predictable predicted predicting prediction predictions predominantly prefer preferably preference
+ivory ivy jack jacket jackets jade jagalchi jail jailed jam jamsil jan january japan japanese japchae jar jaw jaws jazz jealous jealousy jeans jeju
+jelly jeongdongjin jeonju jerk jersey jerseys jet jetblue jetlag jets jewel jewellery jewelry jewels jin jjajangmyeon jjimjilbang job jobs jockey join
+joined joining joins joint jointly joints joke joker jokes joking jolly jongmyo journal journalism journalist journalists journals journey journeys
+joy jpy jsa judge judged judgement judges judging judgment judicial judiciary juice juicy jul july jump jumped jumper jumping jumps jun junction june
+jungle jungmun junior junk jurisdiction jury just justice justices justification justified justify juvenile karate kayak kbeauty kdrama kdramas keen
+keep keeper keeping keeps kept kernel keta key keyboard keys kg kgs kick kicked kicking kicks kid kidding kidnapped kidnapping kidney kids kill killed
+killer killers killing killings kills kilometers kilometres kimbap kimchi kin kind kinda kindergarten kindle kindly kindness kinds king kingdom
+kingdoms kings kintex kiosk kiss kissed kisses kissing kit kitchen kite kits kitten kitty km kms knee knees knew knife knight knights knit knives
+knock knocked knocking knockout knocks knot knots know knowing knowledge known knows kong korea korean koreans kosher kpop krw kspo ktx lab label
+labeled labeling labelled labels labor laboratories laboratory labour labs lace lack lacked lacking lacks lad ladder laden ladies lads lady lag laid
+lake lakes lamb lame lamp lamps lance land landed landing landlord landlords landmark lands landscape landscapes lane lanes language languages lantern
+lanterns lap laps laptop laptops large largely larger largest larvae laser last lasted lasting lastly lasts late lately later lateral latest latitude
+latte latter laugh laughed laughing laughs laughter launch launched launches launching laundry laurel lava law lawful lawmakers lawn laws lawsuit
+lawsuits lawyer lawyers lay layer layers laying layout layover lays lazy lb lbs lead leader leaders leadership leading leads leaf leafs league leagues
+leak leaked leaking leaks lean leaning leap learn learned learning learns learnt lease leased leasing least leather leave leaves leaving lecture
+lecturer lectures led left leg legacy legal legally legend legendary legends legion legislation legislative legislators legislature legitimacy
+legitimate legoland legroom legs leisure lemon lend lending length lengths lengthy lens lenses lent leopard lesbian lesbians less lesser lesson
+lessons let lethal lets letter letters letting lettuce level levels lever leverage levy liabilities liability liable liaison liar liberal liberals
+liberation libertarian liberties liberty librarian libraries library licence license licensed licenses licensing lick lid lie lied lies lieutenant
+life lifelong lifestyle lifetime lift lifted lifting lifts light lighter lighthouse lighting lightly lightning lights lightweight like liked
+likelihood likely likes likewise liking lily limb limbs lime limestone limit limitation limitations limited limiting limits linear lined linen liner
+linguistic lining lion lions lip lips lipstick liquid liquor list listed listen listened listeners listening listens listing listings lists lit
+literacy literal literally literary literature lithium litigation litter little live lived lively liver lives livestock living lizard load loaded
+loading loads loan loans lobby lobbying lobster local locality locally locals locate located location locations lock locked locker locking locks lodge
+log logged logging logic logical logo logs lol lone loneliness lonely long longer longest longevity look looked looking lookout looks loop loops loose
+loosely lord lords lore lose loser losers loses losing loss losses lost lot lots lotte lottery lotus loud louder loudly lounge love loved lovely lover
+lovers loves loving low lower lowered lowering lowest loyal loyalty luck luckily lucky lucrative luggage lumber lump lunar lunch lung lungs lure lush
+lust luxurious luxury lying lynch lyric lyrics machine machinery machines mad madam madame made madness magazine magazines magic magical magistrate
+magnet magnetic magnificent magnitude maid maiden mail mailing mails main mainland mainly mainstream maintain maintained maintaining maintains
+maintenance majestic majesty major majority majors make maker makers makes makeup makgeolli making malaria malaysia malaysian male males malicious
+mall mama mammals man manage managed management manager managerial managers manages managing mancheonha mandate mandated mandatory mandu mango
+manifest manifesto manipulate manipulated manipulation mankind manly manner manners manning manor mans mansion mantle manual manually manufacture
+manufactured manufacturer manufacturers manufacturing manuscript manuscripts many map maple mapo mapping maps mar marathon marble march marched
+marching mare margin marginal margins maria marijuana marina marine mariners marines marital maritime mark marked marker markers market marketed
+marketing marketplace markets marking marks marriage marriages married marry marrying mars marsh marshal mart martial martin marvel mascot masculine
+mash mask masked masks mason mass massacre massage masses massive master mastercard mastered masterpiece masters mastery mat match matcha matched
+matches matching mate material materials maternal maternity mates math mathematical mathematics matrix mats matt matter matters mattress mature
+maturity max maximize maximum may maybe mayor maze me meadow meadows meal meals mean meaning meaningful meaningless meanings means meant meantime
+meanwhile measure measured measurement measurements measures measuring meat mechanic mechanical mechanics mechanism mechanisms medal medals media
+median medical medication medications medicine medicines medieval meditation medium meet meeting meetings meets melody melt melted melting member
+members membership membrane memo memoir memoirs memorable memorial memories memory men mental mentality mentally mention mentioned mentioning mentions
+mentor menu merchandise merchant merchants mercury mercy mere merely merge merged merger merit merits merry mesh mess message messages messed
+messenger messing messy met metabolic metabolism metal metallic metals metaphor meteor meter meters method methodology methods metre metres metric
+metro metropolis metropolitan mice microphone microwave middle midnight midst midway might mighty migrant migrants migration mike mild mile mileage
+miles milestone militant militants military militia milk mill miller million millionaire millions mills min mind minded minds mine miner mineral
+minerals miners mines mini miniature minibus minimal minimize minimum mining minister ministerial ministers ministries ministry minivan minivans minor
+minorities minority minors mins mint minus minute minutes miracle miracles mirror mirrors misconduct miserable misery misleading miss missed misses
+missile missiles missing mission missionaries missionary missions mist mistake mistaken mistakes mistress misunderstanding misunderstood mix mixed
+mixing mixture mm mob mobile mobility mock mocking mod mode model modeling modelling models moderate moderately modern modes modest modification
+modifications modified modify module modules moist moisture mold mole molecular molecule molecules mom moment moments momentum moms mon monarch
+monarchy monastery monday mondays monetary money monitor monitored monitoring monitors monk monkey monkeys monks monopoly monster monsters month
+monthly months monument monuments mood moody moon moonlight moose moral morale morality morally morals more moreover morning mornings moron mortal
+mortality mortar mortgage mortgages mosaic mosque mosquito moss most mostly motel mother mothers motion motions motivate motivated motivation motive
+motives motor motorcycle motors motto mound mount mountain mountains mounted mounting mourning mouse mouth mouths move moved movement movements moves
+movie movies moving much mud muddy mudflat mudflats mug multi multinational multiple multitude mum mummy mums municipal municipalities municipality
+murder murdered murderer murdering murders muscle muscles muscular muse museum museums mushroom mushrooms music musical musician musicians muslim must
+mustang mustard mutant mutation mutations mute mutual mutually my myeongdong myself mysteries mysterious mystery mystic mystical myth mythology myths
+naengmyeon nail nailed nails naive naked naksan naksansa namdaemun namely nami naming namisum nampo namsan nap naps narrative narratives narrator
+narrow narrowly nasty nation national nationalism nationalist nationalists nationality nationally nationals nations nationwide native natives natural
+naturally nature naughty naval navigate navigation navy nd near nearby nearest nearly neat necessarily necessary necessity neck necklace need needed
+needing needle needles needless needs needy negative negatively neglect neglected negligence negotiate negotiated negotiating negotiation negotiations
+neighbor neighborhood neighborhoods neighboring neighbors neighbour neighbourhood neighbouring neighbours neither neon nephew nerve nerves nervous
+nest net nets network networking networks neural neurons neutral neutrality never nevertheless new newborn newer newest newly news newsletter
+newspaper newspapers newton next nice nicely nicer niche nick nickel niece night nightclub nightmare nightmares nights nighttime nine nineteen
+nineteenth ninety ninth nipples nitrogen no noble nobody nod node nodes noise noises noisy nominal nominate nominated nomination nominations nominee
+nominees non none nonetheless nonprofit nonrefundable nonsense noodles noon nope nor norm normal normally norms north northeast northeastern northern
+northwest northwestern nose nostalgia not notable notably notch note notebook noted notes nothing notice noticeable noticed notices noticing
+notification notifications notified notify noting notion notorious noun nov nova novel novelist novels novelty november now nowadays nowhere nuclear
+nucleus nude null number numbered numbers numerical numerous nun nurse nursery nurses nursing nut nutrients nutrition nutritional nuts oak oaks oasis
+oath obese obesity obey object objection objections objective objectives objects obligation obligations obliged obscure observation observations
+observatory observe observed observer observers observing obsessed obsession obsolete obstacle obstacles obstruction obtain obtained obtaining obvious
+obviously occasion occasional occasionally occasions occupation occupational occupied occupy occupying occur occurred occurrence occurring occurs
+ocean oceans oct october odd oddly odds odusan of off offence offences offend offended offender offenders offense offenses offensive offer offered
+offering offerings offers office officer officers offices official officially officials offline offs offset offshore offspring often oh oil oils ok
+okay old older oldest olive omega omg on onboard once one ones oneself ongoing onion onions online only onset onto oops open opened opener opening
+openings openly opens opera operate operated operates operating operation operational operations operative operator operators opinion opinions
+opponent opponents opportunities opportunity oppose opposed opposing opposite opposition oppressed oppression opt opted optic optical optics optimal
+optimism optimistic optimization option optional options or oracle oral orange orbit orbital orchard orchestra order ordered ordering orders ordinance
+ordinary ore organ organic organisation organisations organised organism organisms organization organizational organizations organize organized
+organizer organizers organizing organs orgasm oriental orientation oriented origin original originally originated origins orphan orthodox osaka other
+others otherwise ouch ought ounce our ours ourselves out outbreak outcome outcomes outdated outdoor outdoors outer outfit outfits outgoing outlet
+outlets outline outlined outlines outlook output outrage outraged outrageous outright outs outside outsider outsiders outskirts outstanding oval oven
+over overall overcharge overcharged overcome overcoming overdose overhaul overhead overlap overlapping overlooked overlooking overly overnight overs
+overseas oversight overthrow overtime overview overweight overwhelmed overwhelming owe owed owes owing owl own owned owner owners ownership owning
+owns oxide oxygen pace paced pacific pack package packages packaging packed packers packet packing packs pact pad paddy pads pagan pagoda paid pain
+painful pains paint painted painter painting paintings paints pair paired pairing pairs paju pal palace palaces pale palette palm palms pals pan
+pancakes panda panel panels panic panmunjom panther panthers panties pants papa paper paperback papers paperwork par parade paradigm paradise paradox
+paragliding paragraph paragraphs parallel parallels parameter parameters paramount paranoid parcel pardon parent parental parenting parents parish
+park parked parking parks parliament parliamentary parody parole parsons part partial partially participant participants participate participated
+participating participation particle particles particular particularly parties partisan partition partly partner partners partnership partnerships
+parts party pas pass passage passages passed passenger passengers passes passing passion passionate passions passive passport password passwords past
+pasta paste pastor pat patch patches patent patents path pathetic pathology paths pathway pathways patience patient patients patriot patriotic
+patriotism patriots patrol patron patrons pattern patterns patty pause paved pavement pavilion pax pay paying payment payments paypal payroll pays pdf
+peace peaceful peacefully peach peak peaks peanut pearl peas peasant peasants peculiar pedal pedestrian peek peel peer peers pen penalties penalty
+pence pencil pending penetrate penetration penguin penguins peninsula penis penny pens pension pensions pentagon people peoples pepper peppers per
+perceive perceived percent percentage perception perceptions perfect perfection perfectly perform performance performances performed performer
+performers performing performs perfume perhaps perimeter period periodic periodically periods peripheral perks permanent permanently permission permit
+permits permitted perpetual persecution persistent person persona personal personalities personality personally personnel persons perspective
+perspectives persuade persuaded pertaining pest pet peter peters petite petition petrol petroleum pets petty phantom pharmaceutical pharmacy phase
+phases phenomena phenomenal phenomenon philippines philosopher philosophers philosophical philosophy phoenix phone phones photo photogenic photograph
+photographed photographer photographers photographic photographs photography photos phrase phrases physical physically physician physicians physics
+physiology piano pick picked picking picks pickup pickups picky picnic picture pictured pictures pie piece pieces pier pierce piercing pies pig pigeon
+pigs pike pile piles pill pillar pillars pillow pills pilot pilots pin pinch pine pineapple pink pinned pins pint pioneer pioneers pipe pipeline pipes
+pirate pirates pistol pit pitch pitched pitcher pitches pitching pits pity pizza place placed placement places placing plague plain plains plaintiff
+plaintiffs plan plane planes planet planetary planets planned planner planners planning plans plant plantation planted planting plants plaque plasma
+plastic plastics plate plateau plates platform platforms platinum plausible play played player players playground playing plays plaza plea plead
+pleaded pleasant please pleased pleasing pleasure pledge pledged plenty plot plots plotting pls plug plugs plum plumbing plural plus plz pm pneumonia
+pocheon pocket pockets pod podium poem poems poet poetic poetry poets pohang point pointed pointer pointing pointless points poison poisoned poisoning
+poisonous poke poker polar pole poles police policeman policies policing policy polish polished polite political politically politician politicians
+politics poll polling polls pollution polo pond pony pool pools poop poor poorer poorly pop popcorn pope popped popping poppy pops popular popularity
+populated population populations porcelain porch pork pornography porridge port portable portal porter portfolio portion portions portrait portraits
+portray portrayal portrayed ports pose posed poses posing position positioned positioning positions positive positively possess possessed possesses
+possessing possession possessions possibilities possibility possible possibly postal poster posters postponed posture pot potassium potato potatoes
+potent potential potentially pots potter pottery pound pounding pounds pour poured pouring poverty powder power powerbank powered powerful powers ppl
+practical practically practice practiced practices practicing practitioner practitioners prairie praise praised praising prank pray prayed prayer
+prayers praying preach preacher preaching precautions preceded precedent preceding precinct precious precipitation precise precisely precision
+predator predators predecessor predecessors predict predictable predicted predicting prediction predictions predominantly prefer preferably preference
 preferences preferred prefers pregnancy pregnant prejudice preliminary premature premier premiere premise premises premium premiums preorder prepaid
 preparation preparations prepare prepared prepares preparing prepay prescribed prescription presence present presentation presentations presented
 presenter presenting presently presents preservation preserve preserved preserving presidency president presidential presidents press pressed pressing
@@ -490,171 +490,171 @@ relied relief relies relieve relieved religion religions religious relocation re
 remake remark remarkable remarkably remarked remarks remedies remedy remember remembered remembering remembers remembrance remind reminded reminder
 reminding reminds reminiscent remote remotely removal remove removed removes removing renaissance render rendered rendering renew renewable renewal
 renewed renovated renovation renowned rent rental rented renting rents repair repaired repairing repairs repay repeal repeat repeated repeatedly
-repeating repeats repetitive replace replaced replacement replaces replacing replay replica replicate replied replies reply replying report reported
-reportedly reporter reporters reporting reports represent representation representations representative representatives represented representing
-represents reproduce reproduction reproductive republic republican republicans reputation request requested requesting requests require required
-requirement requirements requires requiring reschedule rescheduled rescue rescued research researched researcher researchers researching resemblance
-resemble resembles resentment reservation reservations reserve reserved reserves reservoir reset reside residence resident residential residents
-residing resign resignation resigned resilience resin resist resistance resistant resisted resisting resolution resolutions resolve resolved resonance
-resort resorts resource resources respect respectable respected respectful respecting respective respectively respects respiratory respond responded
-responding responds response responses responsibilities responsibility responsible responsive rest restart restaurant restaurants rested resting
-restless restoration restore restored restoring restraint restrict restricted restriction restrictions restroom restrooms restructuring rests result
-resulted resulting results resume resumed resurrection retail retailer retailers retain retained retaining retains retaliation retarded retention
-retire retired retirement retiring retreat retrieve retrieved return returned returning returns reunion reunited rev reveal revealed revealing reveals
-revelation revelations revenge revenue revenues reversal reverse reversed review reviewed reviewing reviews revised revision revival revive revived
-revolt revolution revolutionary reward rewarded rewarding rewards rhetoric rhino rhyme rhythm rib ribbon ribs rice rich richer riches richest rid
-ridden ride rider riders rides ridge ridiculous riding rifle rifles rift rig rigged right righteous rightly rights rigid rigorous rim ring ringing
-rings riot riots rip ripe ripped ripping rise risen rises rising risk risking risks risky rite ritual rituals rival rivalry rivals river rivers road
-roads roar roast roasted rob robbed robbery robin robot robots robust rock rocket rockets rocking rocks rocky rod rode rods rogue role roles roll
-rolled roller rolling rolls roman romance romantic roof roofs rookie room roommate rooms root rooted rooting roots rope ropes rose rosemary roses
-roster rot rotary rotate rotating rotation rotten rouge rough roughly round rounded rounds roundtrip route routes routine routinely routing row rows
-royal royals royalty rub rubbed rubber rubbing rubbish ruby rude rue rug rugby rugged ruin ruined ruining ruins rule ruled ruler rulers rules ruling
-rum rumor rumors rumours run runner runners running runs runway rural rush rushed rushing russia russian rust rusty ruthless sabotage sac sack sacked
-sacks sacred sacrifice sacrificed sacrifices sad saddle sadly sadness safari safe safeguard safely safer safest safety saga sage said sail sailed
-sailing sailor sailors saint saints sake salad salaries salary sale sales salesman sally salmon salon salt salty salute salvage salvation
-samcheongdong same samgyeopsal samgyetang sample samples sampling samseong sanctioned sanctions sanctuary sand sands sandstone sandwich sandwiches
-sandy sane sang sanitation sank sap sarcasm sarcastic sat satellite satellites satire satisfaction satisfactory satisfied satisfy satisfying saturated
-saturday saturdays sauce sausage savage save saved saves saving savings savior savvy saw say saying says scale scaled scales scaling scan scandal
-scanner scanning scans scar scarce scare scared scares scarf scarlet scars scary scattered scenario scenarios scene scenery scenes scenic scent
-schedule scheduled schedules scheduling scheme schemes schizophrenia scholar scholarly scholars scholarship scholarships school schooling schools
-science sciences scientific scientist scientists scissors scoop scooter scope score scored scorer scores scoring scotch scout scouts scrap scratch
-scratching scream screamed screaming screams screen screened screening screens screw screwed screws script scripts scripture scroll scrub scrutiny
-sculpture sculptures scum sea seafood seal sealed seals search searched searches searching seas seaside season seasonal seasons seat seatbelt seated
-seater seaters seating seats sec second secondary secondly seconds secrecy secret secretary secretly secrets secs section sections sector sectors
-secular secure secured securing securities security sedan sedans see seed seeded seeds seeing seek seeking seeks seem seemed seemingly seems seen sees
-segment segments segregation seize seized seizure seizures seldom select selected selecting selection selections selective self selfie selfies selfish
-sell seller sellers selling sells semester seminar senate senator senators send sending sends senior seniors sensation sense senses sensible sensing
-sensitive sensitivity sensor sensors sensory sent sentence sentenced sentences sentencing sentiment sentiments seogwipo seokguram seollal seomyeon
-seongsan seongsu seorak seoraksan seoul sep separate separated separately separates separating separation sept september sequel sequence sequences
-sergeant serial series serious seriously seriousness sermon serum servant servants serve served server servers serves service services serving session
-sessions set sets setting settings settle settled settlement settlements settlers settling seven seventeen seventh seventy several severe severely
-severity sewage sewer sewing sex sexist sexual sexuality sexually sexy shade shades shadow shadows shady shaft shake shaken shakes shaking shall
-shallow shame shameful shampoo shape shaped shapes shaping share shared shareholder shareholders shares sharing shark sharks sharp sharply shattered
-shave shaved shaving she shed sheep sheer sheet sheets sheikh shelf shell shells shelter shelters shelves shepherd sheriff shes shield shields shift
-shifted shifting shifts shin shine shines shining shiny ship shipment shipments shipped shipping ships shirt shirts shock shocked shocking shoe shoes
-shook shoot shooting shoots shop shoppers shopping shops shore shores short shortage shorter shortest shortly shorts shot shotgun shots should
-shoulder shoulders shouldnt shout shouted shouting shove show showcase showed shower showers showing shown shows shrimp shrine shrink shut shutdown
-shutting shuttle shy sibling siblings sic sick sickness side sided sides sidewalk siege sierra sigh sight sights sightseeing sign signaling signals
-signature signatures signed significance significant significantly signing signs silence silent silently silicon silk silly silver sim similar
-similarities similarity similarly simple simpler simplest simplicity simplified simply simulation simulator simultaneously sin since sincere sincerely
-sing singapore singer singers singing single singles sings singular sinister sink sinking sins sinsa sip sir sister sisters sit site sites sits
-sitting situated situation situations six sixteen sixth sixty size sized sizes skate skating skeleton skeptical sketch sketches ski skied skies skiing
-skill skilled skills skin skinny skins skip skipped skipping skirt skirts skis skull sky skywalk slack slam slammed slams slang slap slapped slash
-slate slaughter slave slavery slaves sled sledding sleds sleep sleeping sleeps sleepy sleeve sleeves slender slept slice sliced slices slick slid
-slide slides sliding slight slightest slightly slim slip slipped slippery slipping slips slogan slope slopes sloppy slot slots slow slowed slower
-slowing slowly slut smack small smaller smallest smart smarter smash smashed smashing smell smelled smelling smells smile smiled smiles smiling smith
-smoke smoked smoker smoking smooth smoothly snack snacks snail snake snakes snap snapped snaps sneak sniper snow snowboard snowboarding snowboards
-snowfall snowing snows snowy snowyland so soak soaked soap sober soccer social socialism socialist socialists socially societies society sociology
-sock socks soda sodium sofa soft softball softly software soil soils soju sokcho solar sold soldier soldiers sole solely solicitor solid solidarity
-solitary solo solution solutions solve solved solving some somebody someday somehow someone something sometime sometimes somewhat somewhere son song
-songdo songjeong songs sonic sons soon sooner sophisticated sophomore sore sorrow sorry sort sorted sorting sorts sought soul souls sound sounded
-sounding sounds soundtrack soup sour source sources south southeast southeastern southern southwest southwestern souvenir souvenirs sovereign
-sovereignty spa space spacecraft spaces spaghetti spain span spanish spare spared spark sparked sparkling sparks spatial speak speaker speakers
-speaking speaks spear spears special specialist specialists specialized specially specials specialty species specific specifically specification
-specifications specified specify specimen specimens spectacle spectacular spectators spectrum speculation speech speeches speed speeding speeds speedy
-spell spelled spelling spells spend spending spends spent sperm sphere spice spices spicy spider spiders spies spike spill spilled spin spinal spine
-spinning spiral spirit spirited spirits spiritual spit spite splash splendid split splitting spoil spoiled spoke spoken spokesman spokesperson sponge
-sponsor sponsored sponsors sponsorship spontaneous spoon sport sporting sports spot spotlight spots spotted spouse spray spread spreading spreads
-spree spring springs sprint sprinter spun spur spurs spy spying squad squadron square squares squash squeeze squirrel st stab stabbed stabbing
-stability stable stack stacked stadium stadiums staff stage staged stages staging stain stained staircase stairs stake stakes stalking stall stamp
-stamped stamps stance stand standard standardized standards standing standpoint stands staple staples star starbucks stare stared starfield staria
-staring stark starred starring stars start started starter starters starting starts starving state stated statement statements states static stating
-station stationary stationed stations statistical statistically statistics statue statues status statute statutory stay stayed staying stays steadily
-steady steak steal stealing steals steam steel steep steer steering stellar stem stems step stepped stepping steps stereo stereotypes sterling stern
-stick sticker stickers sticking sticks sticky stiff stigma still stimulate stimulation stimulus sting stint stir stirring stitch stitches stock stocks
-stoke stokes stole stolen stomach stone stones stood stop stopover stopped stopping stops storage store stored stores storey stories storing storm
-storms story stove straight straightforward strain strains strait strand stranded strange strangely stranger strangers strap strategic strategies
-strategy straw strawberry stray streak stream streaming streams street streets strength strengthen strengthened strengthening strengths stress
-stressed stresses stressful stretch stretched stretches stretching strict strictly strike striker strikes striking string strings strip stripes
-stripped strips strive stroke strokes stroller strollers strong stronger strongest strongly struck structural structure structured structures struggle
-struggled struggles struggling stubborn stuck stud student students studied studies studio studios study studying stuff stuffed stumbled stunned
-stunning stunt stupid stupidity style styled styles stylish sub subdivision subject subjected subjective subjects submarine submission submissions
-submit submitted submitting subs subscribe subscribers subscription subsequent subsequently subsidiaries subsidiary subsidies subsidy substance
-substances substantial substantially substitute subtle suburb suburban suburbs subway succeed succeeded succeeding success successes successful
-successfully succession successive successor such suck sucked sucker sucking sucks sudden suddenly sue sued suffer suffered suffering suffers
-sufficient sufficiently sugar suggest suggested suggesting suggestion suggestions suggests suicidal suicide suit suitable suitcase suitcases suite
-suited suits sultan sum summary summed summer summers summit summon summoned sums sun suncheon sunday sundays sung sunglasses sunk sunlight sunny
-sunrise sunroof suns sunset sunshine sup super superb superficial superintendent superior superiority supermarket supernatural superstar supervised
-supervision supervisor supervisors supper supplement supplements supplied supplier suppliers supplies supply supplying support supported supporter
-supporters supporting supportive supports suppose supposed supposedly suppress suppressed suppression supremacy supreme surcharge surcharges sure
-surely surf surface surfaces surfing surge surgeon surgeons surgery surgical surpassed surplus surprise surprised surprises surprising surprisingly
-surreal surrender surrendered surround surrounded surrounding surroundings surveillance survey surveyed surveys survival survive survived survives
-surviving survivor survivors susceptible suspect suspected suspects suspend suspended suspension suspicion suspicious sustain sustainable sustained
-sustaining suwon swallow swallowed swamp swan swap sway swear sweat sweater sweating sweaty sweep sweeping sweet sweetheart sweets swell swelling
-swept swift swim swimming swing swinging swings swipe switch switched switches switching swollen sword swords sworn symbol symbolic symbols
-sympathetic sympathy symphony symptom symptoms sync syndrome synthesis synthetic syrup system systematic systems t1 t2 t3 tab table tables tablet
-tablets tabs tackle tackles taco tactic tactical tactics taejongdae tag tagged tags tail tailor tailored tails taiwan take takeaway taken takeover
-takes taking tale talent talented talents tales talk talked talking talks tall taller tally tame tan tang tangible tango tank tanks tanner tap tape
-tapes tapped tapping taps tar target targeted targeting targets tariffs task tasks taste tasted tastes tasting tasty tattoo tattoos taught tavern tax
-taxation taxes taxi taxpayer taxpayers tbh tea teach teacher teachers teaches teaching teachings team teamed teammate teammates teams tear tearing
-tears tease teasing technical technically technician technicians technique techniques technological technologies technology tee teen teenage teenager
-teenagers teens teeth telecommunications telegram telegraph telephone telescope television tell telling tells temper temperature temperatures template
-temple temples templestay tempo temporal temporarily temporary temptation tempted tempting ten tenant tenants tend tended tendencies tendency tender
-tends tennis tens tense tension tensions tent tenth tents tenure term termed terminal terminals terminate terminated termination terminology terms
-terrace terrain terrible terribly terrific terrified terrifying territorial territories territory terror terrorism terrorist terrorists test testament
-tested testified testify testimony testing tests text textbook textbooks textile texts texture th thai thailand than thank thanked thankful thankfully
-thanks thankyou thanx that thatll thats the theater theaters theatre theatrical thee theft their theirs them theme themes themselves then theological
-theology theorem theoretical theoretically theories theory therapeutic therapist therapy there thereafter thereby therefore thereof theres thermal
-these thesis they theyll theyre theyve thick thicker thickness thief thieves thigh thighs thin thing things think thinking thinks thinner third thirds
-thirst thirsty thirteen thirty this thorough thoroughly those thou though thought thoughtful thoughts thousand thousands thread threat threaten
-threatened threatening threatens threats three threshold threw thrill thrilled thriller thrilling thrive thriving throat throne thrones through
-throughout throw throwing thrown throws thrust thu thugs thumb thumbs thunder thur thurs thursday thursdays thus thx thy tick ticket tickets tidal
-tide tie tied tier ties tiger tigers tight tighter tightly tile tiles till tilt timber time timed timely timer times timetable timing tin tinder tiny
-tip tipped tipping tips tire tired tires tissue tissues title titled titles tits tmoney tmr tmrw to toast tobacco today toddler toddlers toe toes
-together toilet toilets token tokyo told tolerance tolerant tolerate toll tomato tomatoes tomb tomorrow ton tone tones tongue tongyeong tonight tonnes
-tons too took tool tools tooth top topic topics topped topping tops torch tore torn tornado torque torture tortured toss tossed total totally touch
-touchdown touchdowns touched touches touching tough tougher toughest tour touring tourist tourists touristy tournament tournaments tours tow toward
-towards towel towels tower towers town towns toxic toy toys trace traced traces tracing track tracked tracking tracks tract traction tractor trade
-traded trademark trader traders trades trading tradition traditional traditionally traditions traffic trafficking tragedy tragic trail trailer
-trailers trailing trails train trained trainer trainers training trains trait traitor traits transaction transactions transcript transfer transferred
-transferring transfers transform transformation transformed transformers transforming transit transition transitional transitions translate translated
-translates translation translations translator transmission transmit transmitted transmitter transparency transparent transplant transport
-transportation transported transporting trap trapped traps trash trauma traumatic travel traveled traveler travelers traveling travelled travellers
-travelling travels tray treason treasure treasurer treasures treasury treat treated treaties treating treatment treatments treats treaty tree trees
-trek treks tremendous trench trend trending trends trial trials triangle tribal tribe tribes tribunal tribute trick tricks tricky tried tries trigger
-triggered triggers trillion trilogy trim trinity trio trip triple trips triumph trivial troll trolls troop troops trophies trophy tropical trouble
-troubled troubles trousers trout truck trucks true truly trump trumpet trunk trust trusted trustee trustees trusting trusts truth truths try trying
-tteokbokki tub tube tuberculosis tubes tuck tucked tue tues tuesday tuesdays tuition tumor tumors tuna tune tuned tunes tuning tunnel tunnels turbine
-turbulence turf turkey turn turned turner turning turnout turnover turns turtle turtles tutor tutorial tway tweet tweeted tweets twelve twentieth
-twenty twice twilight twin twins twist twisted twitch twitter two ty tying type types typhoon typhoons typical typically typing udo ugh ugly uk ulsan
-ultimate ultimately ultra umbrella unable unacceptable unanimous unanimously unarmed unauthorized unavailable unaware unbelievable uncertain
-uncertainty unchanged uncle unclear uncomfortable uncommon unconscious unconstitutional uncovered uncrowded under undercover underestimate undergo
-undergoing undergone undergraduate underground underlying undermine underneath underrated understand understandable understanding understands
-understood undertake undertaken undertaking underwater underwear underwent undo undoubtedly unemployed unemployment uneven unexpected unexpectedly
-unfair unfamiliar unfinished unfortunate unfortunately unhappy unhealthy unidentified unified uniform uniforms union unions unique unit unite united
-units unity universal universally universe universities university unknown unlawful unless unlike unlikely unlimited unlock unlocked unlucky unnamed
-unnecessary unofficial unpaid unpleasant unpopular unprecedented unpredictable unreal unreasonable unrelated unrest unsafe unseen unstable
-unsuccessful unsure until unto unused unusual unusually unveiled unwanted unwell unwilling up update updated updates updating upgrade upgraded
-upgrades upgrading upheld upload upon upper upright uprising ups upset upsetting upside upstairs upstream upward upwards uranium urban urge urged
-urgency urgent urges urging urine us usa usage usb usd use used useful useless user users uses using usual usually utilities utility utilize utilized
-utilizing utmost utter utterly vacancy vacant vacation vaccination vaccine vaccines vacuum vagina vague vain valentine valid validation validity
-valley valleys valuable value valued values valve valves vampire vampires van vanilla vanished vanity vans vapor variable variables variant variants
-variation variations varied varies varieties variety various varsity vary varying vast vastly vat vault vector vegan vegetable vegetables vegetarian
-vegetarians vegetation vehicle vehicles veil vein veins velocity velvet vendor vendors vengeance venom vent ventilation venture ventures venue venues
-verb verbal verdict verge verification verified verify versatile verse verses version versions versus vertical very vessel vessels vest vet veteran
-veterans veterinary veto via viable vibrant vibration vice vicinity vicious victim victims victor victories victorious victory video videos vietnam
-vietnamese view viewed viewer viewers viewing viewpoint views vile villa village villagers villages villain villains vine vinegar vines vintage vinyl
-violate violated violating violation violations violence violent violently violet violin viral virgin virtual virtually virtue virus viruses visa
-visibility visible vision visions visit visited visiting visitor visitors visits vista visual visually visuals vital vitamin vitamins vivaldi vivid
-vlog vocabulary vocal vocals vocational vodka vogue voice voiced voices void volatile volcanic volcano volleyball voltage volume volumes voluntarily
-voluntary volunteer volunteered volunteers vomiting vote voted voter voters votes voting voucher vouchers vow vows voyage vs vulnerability vulnerable
-wade wage wages wagon waist wait waited waiter waiting waitress waits wake wakes waking walk walked walker walking walks wall wallet wallpaper walls
-walnut wan wander wandering wanna want wanted wanting wants war ward warden wardrobe wards warehouse warfare warm warmer warming warmth warn warned
-warning warnings warns warp warrant warrants warranty warren warrior warriors wars wartime wary was wash washed washing wasnt waste wasted wasting
-watch watched watches watching water waterfall waterfalls waterfront watering waterproof waters watt watts wave waves waving wax way ways we weak
-weakened weaker weakest weakness weaknesses wealth wealthy weapon weapons wear wearing wears weary weather weaver web website websites wed wedding
-weddings wedge wednesday wednesdays wee weed week weekday weekdays weekend weekends weekly weeks weigh weighed weighing weighs weight weighted weights
-weird welcome welcomed welcomes welcoming welfare well wellington wells went were werent west western wet weve whale whales what whatever whats
-whatsoever wheat wheel wheelchair wheelchairs wheels when whenever whens where whereas whereby wherein wheres wherever whether which whichever while
-whilst whining whip whipped whiskey whisky whisper whispers whistle white whites who whoa whoever whole wholesale wholly whom whore whose why wicked
-wicket wickets wide widely wider widespread widow width wife wifi wig wild wilderness wildlife wildly will willing willingly willingness willow wills
-win wind winding window windows winds windy wine wines wing wings winner winners winning wins winter winters wipe wiped wire wired wireless wires
-wisdom wise wisely wish wished wishes wishing wit witch witches with withdraw withdrawal withdrawn withdrew within without withstand witness witnessed
-witnesses witty wives wizard wizards woke wolf wolji wolves woman womb women won wonder wondered wonderful wonderfully wondering wonders wonju wont
-woo wood wooden woodland woods woody wool word wording words wore work worked worker workers workforce working workout workplace works workshop
-workshops world worlds worldwide worm worms worn worried worries worry worrying worse worship worst worth worthless worthwhile worthy would wouldnt
-wound wounded wounds woven wow wowpass wrap wrapped wrapping wraps wrath wreck wrecked wrestling wright wrist write writer writers writes writing
-writings written wrong wrote yacht yard yards yarn yeah year yearly years yeast yell yelled yelling yellow yen yeosu yeouido yep yes yesterday yet
-yield yields yo yoga yogurt yongdusan yonggungsa yongpyong yongsan you youll young younger youngest youngsters your youre yours yourself yourselves
-youth youthful youths youve yr yrs yup zero zinc zip zipline zipwire zombie zombies zone zones zoo zoom
+repeating repeats repetitive replace replaced replacement replaces replacing replay replica replicate report reported reportedly reporter reporters
+reporting reports represent representation representations representative representatives represented representing represents reproduce reproduction
+reproductive republic republican republicans reputation request requested requesting requests require required requirement requirements requires
+requiring reschedule rescheduled rescue rescued research researched researcher researchers researching resemblance resemble resembles resentment
+reservation reservations reserve reserved reserves reservoir reset reside residence resident residential residents residing resign resignation
+resigned resilience resin resist resistance resistant resisted resisting resolution resolutions resolve resolved resonance resort resorts resource
+resources respect respectable respected respectful respecting respective respectively respects respiratory respond responded responding responds
+response responses responsibilities responsibility responsible responsive rest restart restaurant restaurants rested resting restless restoration
+restore restored restoring restraint restrict restricted restriction restrictions restroom restrooms restructuring rests result resulted resulting
+results resume resumed resurrection retail retailer retailers retain retained retaining retains retaliation retarded retention retire retired
+retirement retiring retreat retrieve retrieved return returned returning returns reunion reunited rev reveal revealed revealing reveals revelation
+revelations revenge revenue revenues reversal reverse reversed review reviewed reviewing reviews revised revision revival revive revived revolt
+revolution revolutionary reward rewarded rewarding rewards rhetoric rhino rhyme rhythm rib ribbon ribs rice rich richer riches richest rid ridden ride
+rider riders rides ridge ridiculous riding rifle rifles rift rig rigged right righteous rightly rights rigid rigorous rim ring ringing rings riot
+riots rip ripe ripped ripping rise risen rises rising risk risking risks risky rite ritual rituals rival rivalry rivals river rivers road roads roar
+roast roasted robbed robbery robin robot robots robust rock rocket rockets rocking rocks rocky rod rode rods rogue role roles roll rolled roller
+rolling rolls roman romance romantic roof roofs rookie room roommate rooms root rooted rooting roots rope ropes rose rosemary roses roster rot rotary
+rotate rotating rotation rotten rouge rough roughly round rounded rounds roundtrip route routes routine routinely routing row rows royal royals
+royalty rub rubbed rubber rubbing rubbish ruby rude rue rug rugby rugged ruin ruined ruining ruins rule ruled ruler rulers rules ruling rum rumor
+rumors rumours run runner runners running runs runway rural rush rushed rushing russia russian rust rusty ruthless sabotage sac sack sacked sacks
+sacred sacrifice sacrificed sacrifices sad saddle sadly sadness safari safe safeguard safely safer safest safety saga sage said sail sailed sailing
+sailor sailors saint saints sake salad salaries salary sale sales salesman sally salmon salon salt salty salute salvage salvation samcheongdong same
+samgyeopsal samgyetang sample samples sampling samseong sanctioned sanctions sanctuary sand sands sandstone sandwich sandwiches sandy sane sang
+sanitation sank sap sarcasm sarcastic sat satellite satellites satire satisfaction satisfactory satisfied satisfy satisfying saturated saturday
+saturdays sauce sausage savage save saved saves saving savings savior savvy saw say saying says scale scaled scales scaling scan scandal scanner
+scanning scans scar scarce scare scared scares scarf scarlet scars scary scattered scenario scenarios scene scenery scenes scenic scent schedule
+scheduled schedules scheduling scheme schemes schizophrenia scholar scholarly scholars scholarship scholarships school schooling schools science
+sciences scientific scientist scientists scissors scoop scooter scope score scored scorer scores scoring scotch scout scouts scrap scratch scratching
+scream screamed screaming screams screen screened screening screens screw screwed screws script scripts scripture scroll scrub scrutiny sculpture
+sculptures scum sea seafood seal sealed seals seas seaside season seasonal seasons seat seatbelt seated seater seaters seating seats sec second
+secondary secondly seconds secrecy secret secretary secretly secrets secs section sections sector sectors secular secure secured securing securities
+security sedan sedans see seed seeded seeds seeing seek seeking seeks seem seemed seemingly seems seen sees segment segments segregation seize seized
+seizure seizures seldom select selected selecting selection selections selective self selfie selfies selfish sell seller sellers selling sells
+semester seminar senate senator senators send sending sends senior seniors sensation sense senses sensible sensing sensitive sensitivity sensor
+sensors sensory sent sentence sentenced sentences sentencing sentiment sentiments seogwipo seokguram seollal seomyeon seongsan seongsu seorak
+seoraksan seoul sep separate separated separately separates separating separation sept september sequel sequence sequences sergeant serial series
+serious seriously seriousness sermon serum servant servants serve served server servers serves service services serving session sessions set sets
+setting settings settle settled settlement settlements settlers settling seven seventeen seventh seventy several severe severely severity sewage sewer
+sewing sex sexist sexual sexuality sexually sexy shade shades shadow shadows shady shaft shake shaken shakes shaking shall shallow shame shameful
+shampoo shape shaped shapes shaping share shared shareholder shareholders shares sharing shark sharks sharp sharply shattered shave shaved shaving she
+shed sheep sheer sheet sheets sheikh shelf shell shells shelter shelters shelves shepherd sheriff shes shield shields shift shifted shifting shifts
+shin shine shines shining shiny ship shipment shipments shipped shipping ships shirt shirts shock shocked shocking shoe shoes shook shoot shooting
+shoots shop shoppers shopping shops shore shores short shortage shorter shortest shortly shorts shot shotgun shots should shoulder shoulders shouldnt
+shout shouted shouting shove show showcase showed shower showers showing shown shows shrimp shrine shrink shut shutdown shutting shuttle shy sibling
+siblings sic sick sickness side sided sides sidewalk siege sierra sigh sight sights sightseeing sign signaling signals signature signatures signed
+significance significant significantly signing signs silence silent silently silicon silk silly silver sim similar similarities similarity similarly
+simple simpler simplest simplicity simplified simply simulation simulator simultaneously sin since sincere sincerely sing singapore singer singers
+singing single singles sings singular sinister sink sinking sins sinsa sip sir sister sisters sit site sites sits sitting situated situation
+situations six sixteen sixth sixty size sized sizes skate skating skeleton skeptical sketch sketches ski skied skies skiing skill skilled skills skin
+skinny skins skip skipped skipping skirt skirts skis skull sky skywalk slack slam slammed slams slang slap slapped slash slate slaughter slave slavery
+slaves sled sledding sleds sleep sleeping sleeps sleepy sleeve sleeves slender slept slice sliced slices slick slid slide slides sliding slight
+slightest slightly slim slip slipped slippery slipping slips slogan slope slopes sloppy slot slots slow slowed slower slowing slowly slut smack small
+smaller smallest smart smarter smash smashed smashing smell smelled smelling smells smile smiled smiles smiling smith smoke smoked smoker smoking
+smooth smoothly snack snacks snail snake snakes sneak sniper snow snowboard snowboarding snowboards snowfall snowing snows snowy snowyland so soak
+soaked soap sober soccer social socialism socialist socialists socially societies society sociology sock socks soda sodium sofa soft softball softly
+software soil soils soju sokcho solar sold soldier soldiers sole solely solicitor solid solidarity solitary solo solution solutions solve solved
+solving some somebody someday somehow someone something sometime sometimes somewhat somewhere son song songdo songjeong songs sonic sons soon sooner
+sophisticated sophomore sore sorrow sorry sort sorted sorting sorts sought soul souls sound sounded sounding sounds soundtrack soup sour source
+sources south southeast southeastern southern southwest southwestern souvenir souvenirs sovereign sovereignty spa space spacecraft spaces spaghetti
+spain span spanish spare spared spark sparked sparkling sparks spatial speak speaker speakers speaking speaks spear spears special specialist
+specialists specialized specially specials specialty species specific specifically specification specifications specified specify specimen specimens
+spectacle spectacular spectators spectrum speculation speech speeches speed speeding speeds speedy spell spelled spelling spells spend spending spends
+spent sperm sphere spice spices spicy spider spiders spies spike spill spilled spin spinal spine spinning spiral spirit spirited spirits spiritual
+spit spite splash splendid split splitting spoil spoiled spoke spoken spokesman spokesperson sponge sponsor sponsored sponsors sponsorship spontaneous
+spoon sport sporting sports spot spotlight spots spotted spouse spray spread spreading spreads spree spring springs sprint sprinter spun spur spurs
+spy spying squad squadron square squares squash squeeze squirrel st stab stabbed stabbing stability stable stack stacked stadium stadiums staff stage
+staged stages staging stain stained staircase stairs stake stakes stalking stall stamp stamped stamps stance stand standard standardized standards
+standing standpoint stands staple staples star starbucks stare stared starfield staria staring stark starred starring stars start started starter
+starters starting starts starving state stated statement statements states static stating station stationary stationed stations statistical
+statistically statistics statue statues status statute statutory stay stayed staying stays steadily steady steak steal stealing steals steam steel
+steep steer steering stellar stem stems step stepped stepping steps stereo stereotypes sterling stern stick sticker stickers sticking sticks sticky
+stiff stigma still stimulate stimulation stimulus sting stint stir stirring stitch stitches stock stocks stoke stokes stole stolen stomach stone
+stones stood stop stopover stopped stopping stops storage store stored stores storey stories storing storm storms story stove straight straightforward
+strain strains strait strand stranded strange strangely stranger strangers strap strategic strategies strategy straw strawberry stray streak stream
+streaming streams street streets strength strengthen strengthened strengthening strengths stress stressed stresses stressful stretch stretched
+stretches stretching strict strictly strike striker strikes striking string strings strip stripes stripped strips strive stroke strokes stroller
+strollers strong stronger strongest strongly struck structural structure structured structures struggle struggled struggles struggling stubborn stuck
+stud student students studied studies studio studios study studying stuff stuffed stumbled stunned stunning stunt stupid stupidity style styled styles
+stylish sub subdivision subject subjected subjective subjects submarine submission submissions submit submitted submitting subs subscribe subscribers
+subscription subsequent subsequently subsidiaries subsidiary subsidies subsidy substance substances substantial substantially substitute subtle suburb
+suburban suburbs subway succeed succeeded succeeding success successes successful successfully succession successive successor such suck sucked sucker
+sucking sucks sudden suddenly sue sued suffer suffered suffering suffers sufficient sufficiently sugar suggest suggested suggesting suggestion
+suggestions suggests suicidal suicide suit suitable suitcase suitcases suite suited suits sultan sum summary summed summer summers summit summon
+summoned sums sun suncheon sunday sundays sung sunglasses sunk sunlight sunny sunrise sunroof suns sunset sunshine sup super superb superficial
+superintendent superior superiority supermarket supernatural superstar supervised supervision supervisor supervisors supper supplement supplements
+supplied supplier suppliers supplies supply supplying support supported supporter supporters supporting supportive supports suppose supposed
+supposedly suppress suppressed suppression supremacy supreme surcharge surcharges sure surely surf surface surfaces surfing surge surgeon surgeons
+surgery surgical surpassed surplus surprise surprised surprises surprising surprisingly surreal surrender surrendered surround surrounded surrounding
+surroundings surveillance survey surveyed surveys survival survive survived survives surviving survivor survivors susceptible suspect suspected
+suspects suspend suspended suspension suspicion suspicious sustain sustainable sustained sustaining suwon swallow swallowed swamp swan swap sway swear
+sweat sweater sweating sweaty sweep sweeping sweet sweetheart sweets swell swelling swept swift swim swimming swing swinging swings swipe switch
+switched switches switching swollen sword swords sworn symbol symbolic symbols sympathetic sympathy symphony symptom symptoms sync syndrome synthesis
+synthetic syrup system systematic systems t1 t2 t3 tab table tables tablet tablets tabs tackle tackles taco tactic tactical tactics taejongdae tail
+tailor tailored tails taiwan take takeaway taken takeover takes taking tale talent talented talents tales talk talked talking talks tall taller tally
+tame tan tang tangible tango tank tanks tanner tap tape tapes tapped tapping taps tar target targeted targeting targets tariffs task tasks taste
+tasted tastes tasting tasty tattoo tattoos taught tavern tax taxation taxes taxi taxpayer taxpayers tbh tea teach teacher teachers teaches teaching
+teachings team teamed teammate teammates teams tear tearing tears tease teasing technical technically technician technicians technique techniques
+technological technologies technology tee teen teenage teenager teenagers teens teeth telecommunications telegraph telephone telescope television tell
+telling tells temper temperature temperatures template temple temples templestay tempo temporal temporarily temporary temptation tempted tempting ten
+tenant tenants tend tended tendencies tendency tender tends tennis tens tense tension tensions tent tenth tents tenure term termed terminal terminals
+terminate terminated termination terminology terms terrace terrain terrible terribly terrific terrified terrifying territorial territories territory
+terror terrorism terrorist terrorists test testament tested testified testify testimony testing tests text textbook textbooks textile texts texture th
+thai thailand than thank thanked thankful thankfully thanks thankyou thanx that thatll thats the theater theaters theatre theatrical thee theft their
+theirs them theme themes themselves then theological theology theorem theoretical theoretically theories theory therapeutic therapist therapy there
+thereafter thereby therefore thereof theres thermal these thesis they theyll theyre theyve thick thicker thickness thief thieves thigh thighs thin
+thing things think thinking thinks thinner third thirds thirst thirsty thirteen thirty this thorough thoroughly those thou though thought thoughtful
+thoughts thousand thousands thread threat threaten threatened threatening threatens threats three threshold threw thrill thrilled thriller thrilling
+thrive thriving throat throne thrones through throughout throw throwing thrown throws thrust thu thugs thumb thumbs thunder thur thurs thursday
+thursdays thus thx thy tick ticket tickets tidal tide tie tied tier ties tiger tigers tight tighter tightly tile tiles till tilt timber time timed
+timely timer times timetable timing tin tinder tiny tip tipped tipping tips tire tired tires tissue tissues title titled titles tits tmoney tmr tmrw
+to toast tobacco today toddler toddlers toe toes together toilet toilets token tokyo told tolerance tolerant tolerate toll tomato tomatoes tomb
+tomorrow ton tone tones tongue tongyeong tonight tonnes tons too took tool tools tooth top topic topics topped topping tops torch tore torn tornado
+torque torture tortured toss tossed total totally touch touchdown touchdowns touched touches touching tough tougher toughest tour touring tourist
+tourists touristy tournament tournaments tours tow toward towards towel towels tower towers town towns toxic toy toys trace traced traces tracing
+track tracked tracking tracks tract traction tractor trade traded trademark trader traders trades trading tradition traditional traditionally
+traditions traffic trafficking tragedy tragic trail trailer trailers trailing trails train trained trainer trainers training trains trait traitor
+traits transaction transactions transcript transfer transferred transferring transfers transform transformation transformed transformers transforming
+transit transition transitional transitions translate translated translates translation translations translator transmission transmit transmitted
+transmitter transparency transparent transplant transport transportation transported transporting trap trapped traps trash trauma traumatic travel
+traveled traveler travelers traveling travelled travellers travelling travels tray treason treasure treasurer treasures treasury treat treated
+treaties treating treatment treatments treats treaty tree trees trek treks tremendous trench trend trending trends trial trials triangle tribal tribe
+tribes tribunal tribute trick tricks tricky tried tries trigger triggered triggers trillion trilogy trim trinity trio trip triple trips triumph
+trivial troll trolls troop troops trophies trophy tropical trouble troubled troubles trousers trout truck trucks true truly trump trumpet trunk trust
+trusted trustee trustees trusting trusts truth truths try trying tteokbokki tub tube tuberculosis tubes tuck tucked tue tues tuesday tuesdays tuition
+tumor tumors tuna tune tuned tunes tuning tunnel tunnels turbine turbulence turf turkey turn turned turner turning turnout turnover turns turtle
+turtles tutor tutorial tway tweet tweeted tweets twelve twentieth twenty twice twilight twin twins twist twisted twitch twitter two ty tying type
+types typhoon typhoons typical typically typing udo ugh ugly uk ulsan ultimate ultimately ultra umbrella unable unacceptable unanimous unanimously
+unarmed unauthorized unavailable unaware unbelievable uncertain uncertainty unchanged uncle unclear uncomfortable uncommon unconscious
+unconstitutional uncovered uncrowded under undercover underestimate undergo undergoing undergone undergraduate underground underlying undermine
+underneath underrated understand understandable understanding understands understood undertake undertaken undertaking underwater underwear underwent
+undo undoubtedly unemployed unemployment uneven unexpected unexpectedly unfair unfamiliar unfinished unfortunate unfortunately unhappy unhealthy
+unidentified unified uniform uniforms union unions unique unit unite united units unity universal universally universe universities university unknown
+unlawful unless unlike unlikely unlimited unlock unlocked unlucky unnamed unnecessary unofficial unpaid unpleasant unpopular unprecedented
+unpredictable unreal unreasonable unrelated unrest unsafe unseen unstable unsuccessful unsure until unto unused unusual unusually unveiled unwanted
+unwell unwilling up update updated updates updating upgrade upgraded upgrades upgrading upheld upload upon upper upright uprising ups upset upsetting
+upside upstairs upstream upward upwards uranium urban urge urged urgency urgent urges urging urine us usa usage usb usd use used useful useless uses
+using usual usually utilities utility utilize utilized utilizing utmost utter utterly vacancy vacant vacation vaccination vaccine vaccines vacuum
+vagina vague vain valentine valid validation validity valley valleys valuable value valued values valve valves vampire vampires van vanilla vanished
+vanity vans vapor variable variables variant variants variation variations varied varies varieties variety various varsity vary varying vast vastly
+vat vault vector vegan vegetable vegetables vegetarian vegetarians vegetation vehicle vehicles veil vein veins velocity velvet vendor vendors
+vengeance venom vent ventilation venture ventures venue venues verb verbal verdict verge verification verified verify versatile verse verses version
+versions versus vertical very vessel vessels vest vet veteran veterans veterinary veto via viable vibrant vibration vice vicinity vicious victim
+victims victor victories victorious victory video videos vietnam vietnamese view viewed viewer viewers viewing viewpoint views vile villa village
+villagers villages villain villains vine vinegar vines vintage vinyl violate violated violating violation violations violence violent violently violet
+violin viral virgin virtual virtually virtue virus viruses visa visibility visible vision visions visit visited visiting visitor visitors visits vista
+visual visually visuals vital vitamin vitamins vivaldi vivid vlog vocabulary vocal vocals vocational vodka vogue voice voiced voices void volatile
+volcanic volcano volleyball voltage volume volumes voluntarily voluntary volunteer volunteered volunteers vomiting vote voted voter voters votes
+voting voucher vouchers vow vows voyage vs vulnerability vulnerable wade wage wages wagon waist wait waited waiter waiting waitress waits wake wakes
+waking walk walked walker walking walks wall wallet wallpaper walls walnut wan wander wandering wanna want wanted wanting wants war ward warden
+wardrobe wards warehouse warfare warm warmer warming warmth warn warned warning warnings warns warp warrant warrants warranty warren warrior warriors
+wars wartime wary was wash washed washing wasnt waste wasted wasting watch watched watches watching water waterfall waterfalls waterfront watering
+waterproof waters watt watts wave waves waving wax way ways we weak weakened weaker weakest weakness weaknesses wealth wealthy weapon weapons wear
+wearing wears weary weather weaver web website websites wed wedding weddings wedge wednesday wednesdays wee weed week weekday weekdays weekend
+weekends weekly weeks weigh weighed weighing weighs weight weighted weights weird welcome welcomed welcomes welcoming welfare well wellington wells
+went were werent west western wet weve whale whales what whatever whats whatsoever wheat wheel wheelchair wheelchairs wheels when whenever whens where
+whereas whereby wherein wheres wherever whether which whichever while whilst whining whip whipped whiskey whisky whisper whispers whistle white whites
+who whoa whoever whole wholesale wholly whom whore whose why wicked wicket wickets wide widely wider widespread widow width wife wifi wig wild
+wilderness wildlife wildly will willing willingly willingness willow wills win wind winding window windows winds windy wine wines wing wings winner
+winners winning wins winter winters wipe wiped wire wired wireless wires wisdom wise wisely wish wished wishes wishing wit witch witches with withdraw
+withdrawal withdrawn withdrew within without withstand witness witnessed witnesses witty wives wizard wizards woke wolf wolji wolves woman womb women
+won wonder wondered wonderful wonderfully wondering wonders wonju wont woo wood wooden woodland woods woody wool word wording words wore work worked
+worker workers workforce working workout workplace works workshop workshops world worlds worldwide worm worms worn worried worries worry worrying
+worse worship worst worth worthless worthwhile worthy would wouldnt wound wounded wounds woven wow wowpass wrap wrapped wrapping wraps wrath wreck
+wrecked wrestling wright wrist write writer writers writes writing writings written wrong wrote yacht yard yards yarn yeah year yearly years yeast
+yell yelled yelling yellow yen yeosu yeouido yep yes yesterday yet yield yields yo yoga yogurt yongdusan yonggungsa yongpyong yongsan you youll young
+younger youngest youngsters your youre yours yourself yourselves youth youthful youths youve yr yrs yup zero zinc zip zipline zipwire zombie zombies
+zone zones zoo zoom
 `.split(/\s+/).filter(Boolean));
