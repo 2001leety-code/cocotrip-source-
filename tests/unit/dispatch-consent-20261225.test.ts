@@ -329,14 +329,40 @@ describe('배차 알림 끄기와 로그아웃', () => {
     const session = /cc_dispatch=([\w-]{43})/.exec((await call(home, 'GET')).set)![1]; await turnOn(kim, 'a');
     const now = Date.now();
     await world.db.collection('driver_offer_passes').doc(createHash('sha256').update('열쇠').digest('hex')).set({ memberId: kim.id });
-    expect(await renewSession(world.db, '열쇠', session, now + 5 * DAY)).toBe(''); // 아직 넉넉하다
-    const fresh = await renewSession(world.db, '열쇠', session, now + 20 * DAY);
-    expect(fresh).toMatch(/^[\w-]{43}$/);
-    for (const other of [session, 'x'.repeat(43), '']) expect(await renewSession(world.db, '열쇠', other, now + 21 * DAY)).toBe('');
-    expect([49, 51].map((days) => livePhones(saved(kim.id), now + days * DAY).length)).toEqual([1, 0]);
+    const renew = (days: number, cookie = session, more = 0) => renewSession(world.db, '열쇠', cookie, now + days * DAY + more);
+    const live = (days: number) => livePhones(saved(kim.id), now + days * DAY).length;
+    expect(await renew(5)).toBe(session); // 값은 그대로 두고 기한만 늘린다. 함께 열린 화면이 끊기지 않는다
+    expect(await renew(5, session, 9 * MIN)).toBe(''); // 1분마다 묻는 화면이어도 10분에 한 번만 적는다
+    expect([34.9, 35.1].map(live)).toEqual([1, 0]); // 처음 로그인한 때가 아니라 마지막으로 쓴 때부터 30일
+    for (const other of ['x'.repeat(43), '']) expect(await renew(6, other)).toBe('');
+    for (let days = 30; days <= 390; days += 30) expect(await renew(days, session, -DAY)).toBe(session);
+    expect([await sweepMembers({ db: world.db, nowMs: now + 400 * DAY }), saved(kim.id).phones.length]).toEqual([{ deleted: 0 }, 1]); // 알림으로만 일한 분의 초대도 마지막으로 쓴 때부터 1년
     await world.db.collection('dispatch_members').doc(kim.id).update({ sessions: saved(kim.id).sessions.map((one: any) => ({ ...one, untilMs: now - 1 })) });
     expect(await tellMember({ db: world.db, member: { id: kim.id, ...saved(kim.id) }, title: '새 배차', body: '', tag: 't' })).toBe(true); // 가짜 발송기는 늘 1을 준다
     expect([world.push.mock.calls[0][0], saved(kim.id).phones]).toEqual([[], []]);
+  });
+
+  it('로그인이 끝난 뒤 다시 로그인했다가 로그아웃하면, 폰 이름을 알리지 못해도 앞 로그인의 폰 주소까지 지워진다', async () => {
+    for (const visit of [true, false]) {
+      const kim = await invite(visit ? '김가짜' : '이가짜'); await agree(kim); await call(home, 'GET'); await turnOn(kim, kim.name);
+      await world.db.collection('dispatch_members').doc(kim.id).update({ sessions: saved(kim.id).sessions.map((one: any) => ({ ...one, untilMs: Date.now() - 1 })) });
+      world.user.loginAt = 2; // 쿠키도 이미 사라졌다
+      if (visit) await call(home, 'GET'); else await call(home, 'POST', { action: 'leave' });
+      expect(saved(kim.id).phones).toEqual([]);
+    }
+  });
+
+  it('앞서 돌던 발송 작업은 그 사이 다시 살아난 폰을 지우지 않는다', async () => {
+    const kim = await invite('김가짜'); await agree(kim); await call(home, 'GET'); await turnOn(kim, 'a');
+    const row = world.db.collection('dispatch_members').doc(kim.id);
+    const { sessions, phones } = saved(kim.id);
+    await row.update({ sessions: sessions.map((one: any) => ({ ...one, untilMs: Date.now() - 1 })) });
+    world.push.mockImplementationOnce(async () => { // 보내는 사이에 다시 로그인하고 같은 폰을 켰다
+      await row.update({ sessions: [{ ...sessions[0], loginAt: 2 }], phones: [{ ...phones[0], loginAt: 2 }] });
+      return { sent: 0, gone: [] };
+    });
+    await tellMember({ db: world.db, member: { id: kim.id, ...saved(kim.id) }, title: '새 배차', body: '', tag: 't' });
+    expect(saved(kim.id).phones).toEqual([{ ...phones[0], loginAt: 2 }]);
   });
 
   it('한 폰을 두 분이 쓰면 마지막에 켠 분의 배차만 온다', async () => {

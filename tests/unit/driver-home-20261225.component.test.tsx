@@ -49,7 +49,7 @@ describe('들어오기 전', () => {
     answer(200, { ok: true, data: {} });
     fireEvent.click(out);
     await waitFor(() => expect(world.out).toHaveBeenCalled());
-    expect(JSON.parse(world.fetch.mock.calls[0][1].body)).toEqual({ action: 'leave' });
+    expect(JSON.parse(world.fetch.mock.calls[0][1].body)).toEqual({ action: 'leave', phone: 'phone-1' }); // 앞서 이 폰에서 켠 알림도 함께 지운다
   });
 
   it('로그인 전이면 구글 로그인을 띄우고, 실패하면 다시 누르라고 한다', async () => {

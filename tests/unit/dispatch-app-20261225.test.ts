@@ -224,7 +224,7 @@ describe('남의 손에 간 알림 주소 (2026-12-25 Astra)', () => {
   it('로그인 표시는 화면이 읽지 못하는 쿠키로 한 번만 심고, 로그아웃하면 그 폰의 알림 주소도 닫힌다', async () => {
     const own = await agreed(); login();
     const first = await call(home, 'GET');
-    expect(first.set).toMatch(/^cc_dispatch=[\w-]{43}; Path=\/api; Max-Age=2592000; HttpOnly; Secure; SameSite=Strict$/);
+    expect(first.set).toMatch(/^cc_dispatch=[\w-]{43}; Path=\/api; Max-Age=2592600; HttpOnly; Secure; SameSite=Strict$/);
     const session = first.set.slice(12, 55); const cookie = `a=1; cc_dispatch=${session}; b=2`;
     expect(JSON.stringify([...world.db.docs])).not.toContain(session);
     expect((await call(home, 'GET', { cookie })).set).toBe('');

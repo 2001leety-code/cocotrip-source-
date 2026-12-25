@@ -19,7 +19,9 @@ export const agreedTo = (member, kind) => !!member.uid && [CONSENT_TEXT[kind], C
  */
 const SESSION_COOKIE = 'cc_dispatch';
 export const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
-export const sessionCookie = (value) => `${SESSION_COOKIE}=${value}; Path=/api; Max-Age=${value ? SESSION_MS / 1000 : 0}; HttpOnly; Secure; SameSite=Strict`;
+/** 쓸 때마다 늘리는 기한을 10분에 한 번만 적는다. 적지 않은 방문보다 먼저 끝나지 않게 그만큼 더 둔다 */
+export const VISIT_GAP_MS = 10 * 60_000;
+export const sessionCookie = (value) => `${SESSION_COOKIE}=${value}; Path=/api; Max-Age=${value ? (SESSION_MS + VISIT_GAP_MS) / 1000 : 0}; HttpOnly; Secure; SameSite=Strict`;
 export function sessionOf(req) {
   const match = new RegExp(`(?:^|;\\s*)${SESSION_COOKIE}=([\\w-]{43})(?:;|$)`).exec(String((req.headers && req.headers.cookie) || ''));
   return match ? match[1] : '';
