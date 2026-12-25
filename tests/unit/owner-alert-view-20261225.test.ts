@@ -4,9 +4,11 @@ import {
   OWNER_VIEW_FIELDS, alertView, bookingView, chatView, guestTopics, inboxView, koDates, loadOwnerView, moodView, ownerAlertNote, quoteView, safeOwnerView, ticketView,
 } from '../../api/_shared/owner-alert-view.js';
 import { PAYMENT_ALERT_NAMES, paymentAlertText } from '../../api/_shared/payment-alert-text.js';
+import { openOwnerRef, ownerRefSecret, sealOwnerRef } from '../../api/_shared/owner-alert-ref.js';
+import { ownerAlertRetentionSweepTask } from '../../api/_crons/owner-alert-retention-sweep.js';
 import { recordOwnerAlert } from '../../api/_shared/owner-alerts.js';
 import { ownerPayload } from '../../api/_shared/owner-notification-policy.js';
-import { recentOwnerAlerts } from '../../api/_shared/owner-notification-delivery.js';
+import { newOwnerEvent, recentOwnerAlerts } from '../../api/_shared/owner-notification-delivery.js';
 import { createAdminOwnerAlertsHandler } from '../../api/admin-owner-alerts.js';
 
 const NOW = Date.parse('2026-12-25T13:00:00Z');
@@ -15,6 +17,7 @@ const HOTEL = 'Lotte Hotel Seoul, 30 Eulji-ro, Jung-gu, Seoul';
 const booking = { productType: 'airport_icn', tourDate: '2026-12-30', pickupLocation: 'ICN', dropoffLocation: HOTEL, paxCount: 4, amountUSD: '89.00', bookingRef: 'CT-20261225-AB12',
   customerName: 'Fake Guest', payerEmail: 'fake@example.invalid', customerPhone: '+82 10-0000-0000', memo: 'Notes: Fake Guest wants help' };
 const SECRETS = /Fake|example\.invalid|0000|Lotte|30 Eulji|help/;
+const SECRET = 'test-only-secret-0123456789abcdef0123';
 const any = (value: unknown) => value as any;
 
 describe('알림에 무슨 일인지 보인다', () => {
@@ -68,6 +71,17 @@ describe('알림에 무슨 일인지 보인다', () => {
     for (const text of ['on January 3rd', '3 Jan', '1월 3일', '1月3日']) expect(day(text)).toBe('1월 3일');
     expect(day('on 12/30')).toBeUndefined();
   });
+
+  it('생년월일·여권 날짜일 수 있으면 날짜를 말하지 않는다', () => {
+    const body = (text: string) => chatView('s', text, NOW)?.body || '';
+    for (const text of [
+      '아이 생년월일은 2024-03-01이에요. 2027-01-02 공항 픽업 때 카시트 되나요?', '12월 30일 픽업입니다. 아이 생년월일은 2024-01-01입니다. 카시트 있나요?',
+      'Baby seat? She was born January 1, 2024', 'Emma, 3 March 2019, needs a car seat', 'car seat for Leo 2019.03.05', 'DOB 5 Jan', 'passport expires Jan 3, 2027', 'My son is 3 years old, 3 Jan',
+      '子供の誕生日は1月3日です', '孩子2024年1月3日出生', '아이 90년 1월 3일', 'Leo 03/05/2019, pickup Dec 30', 'Leo 2019, Jan 3', 'Jan 3 and Jan 5', '2030-01-01',
+    ]) expect(body(text), text).not.toMatch(/\d월|20\d\d년/);
+    expect(body('Pickup on Jan 3, 2027 please')).toContain('2027년 1월 3일(일)');
+    expect(body('2027年1月3日 空港')).toContain('2027년 1월 3일(일)');
+  });
 });
 
 describe('급한 일', () => {
@@ -108,10 +122,13 @@ describe('급한 일', () => {
 
   it('기록 한 줄에 쪽지가 함께 남고, 텔레그램 글 자체는 남지 않는다', async () => {
     const add = vi.fn(async () => ({}));
-    const env = { OWNER_EVENT_PUSH_ENABLED: 'true', VERCEL_ENV: 'production' };
+    const env = { OWNER_EVENT_PUSH_ENABLED: 'true', VERCEL_ENV: 'production', OWNER_NOTIFICATION_CURSOR_SECRET: SECRET };
     const text = paymentAlertText('refundUnknown', any({ ref: booking.bookingRef, trip: booking, tech: ['CAPTURE-9'] }));
     expect(await recordOwnerAlert('payment_issue', any({ env, loadDb: async () => ({ collection: () => ({ add }) }), now: () => NOW, text }))).toBe(true);
-    expect(add).toHaveBeenCalledWith({ kind: 'payment_issue', createdAtMs: NOW, note: { what: '환불이 됐는지 아직 몰라요', ref: 'CT-20261225-AB12', date: '2026-12-30',
+    const row = any(add.mock.calls)[0][0];
+    expect(JSON.stringify(row)).not.toContain('AB12'); // 예약번호는 잠근 값으로만
+    expect(openOwnerRef(row.note.ref, SECRET)).toBe('CT-20261225-AB12');
+    expect(row).toEqual({ kind: 'payment_issue', createdAtMs: NOW, note: { what: '환불이 됐는지 아직 몰라요', ref: expect.any(String), date: '2026-12-30',
       product: '공항 픽업/이동', money: '금액 $89.00', todo: 'PayPal 거래 내역에서 환불이 나갔는지 봐 주세요.' } });
   });
 });
@@ -120,7 +137,7 @@ describe('마지막 문', () => {
   const ok = { title: '새 예약', body: '12월 30일', path: '/admin/all-bookings' };
   it('메일·전화·주소창 링크·태그가 섞이면 통째로 버리고 고정 문구로 간다', () => {
     expect(safeOwnerView(ok)).toEqual(ok);
-    for (const body of ['fake@example.invalid', '010-0000-0000', '+82 10 0000 0000', 'https://evil.invalid', '<b>x</b>', '', 'x'.repeat(281)]) expect(safeOwnerView({ ...ok, body })).toBeNull();
+    for (const body of ['fake@example.invalid', '010-0000-0000', '+82 10 0000 0000', 'https://evil.invalid', '<b>x</b>', '', '예약 CT-20261225-AB12', 'x'.repeat(281)]) expect(safeOwnerView({ ...ok, body })).toBeNull();
     for (const path of ['https://evil.invalid', '//evil.invalid', '/admin/../x', '/mypage', '/admin/x?next=https://evil.invalid']) expect(safeOwnerView({ ...ok, path })).toBeNull();
     expect(ownerPayload('booking', KEY, 'ko', any({ ...ok, body: 'fake@example.invalid' }))).toMatchObject({ title: 'CocoTrip 운영 알림' });
   });
@@ -139,7 +156,7 @@ describe('읽기', () => {
   it('못 읽거나 멈춰 있으면 null — 알림은 고정 문구로 제때 간다', async () => {
     expect(await loadOwnerView(services(async () => { throw new Error('down'); }), 'bookings', 'x', {}, NOW)).toBeNull();
     expect(await loadOwnerView(services(async () => ({ docs: [] })), 'bookings', 'x', {}, NOW)).toBeNull();
-    expect(await loadOwnerView(services(() => new Promise(() => {})), 'bookings', 'x', {}, NOW, 20)).toBeNull();
+    expect(await loadOwnerView(services(() => new Promise(() => {})), 'bookings', 'x', {}, NOW, { timeoutMs: 20 })).toBeNull();
   });
   it('채팅은 손님이 쓴 마지막 글을 본다', async () => {
     const docs = [{ from: 'ai', text: 'refund' }, { from: 'customer', text: 'car seat?' }, { from: 'customer', text: 'cancel' }].map((row) => ({ data: () => row }));
@@ -149,18 +166,53 @@ describe('읽기', () => {
 
 describe('방금 온 알림 목록', () => {
   const rows = [
-    { kind: 'booking', eventKey: KEY, queuedAtMs: NOW - 1000, view: { title: '새 예약', body: '12월 30일', path: '/admin/all-bookings?focus=CT-1' } },
+    { kind: 'booking', eventKey: KEY, queuedAtMs: NOW - 1000, view: { title: '새 예약', body: '12월 30일', path: '/admin/all-bookings', ref: sealOwnerRef('focus=CT-1', SECRET) } },
     { kind: 'inquiry', eventKey: 'b'.repeat(64), queuedAtMs: NOW - 2000 },
   ];
   const db = any({ collection: (name: string) => { const q: any = { where: () => q, orderBy: () => q, limit: () => q, get: async () => ({ docs: name === 'owner_notification_events' ? rows.map((row) => ({ data: () => row })) : [] }) }; return q; } });
   it('무엇인지 아는 것만, 새것부터', async () => {
-    expect(await recentOwnerAlerts({ db }, NOW)).toEqual([{ id: KEY, kind: 'booking', atMs: NOW - 1000, title: '새 예약', body: '12월 30일', path: '/admin/all-bookings?focus=CT-1' }]);
+    expect(await recentOwnerAlerts({ db }, NOW, SECRET)).toEqual([{ id: KEY, kind: 'booking', atMs: NOW - 1000, title: '새 예약', body: '12월 30일', path: '/admin/all-bookings?focus=CT-1' }]);
+    expect((await recentOwnerAlerts({ db }, NOW, 'another-secret-0123456789abcdef0123'))[0].path).toBe('/admin/all-bookings'); // 못 풀면 번호 없이 목록만
+  });
+  it('장부에 예약번호·문의 번호가 그대로 남지 않는다', () => {
+    const config = any({ cursorSecret: SECRET, scope: 's', retentionDays: 30, uid: 'u', subscriptionId: 'u_1' });
+    for (const view of [bookingView('X', booking, NOW), quoteView('INQ-20261225-1234', { vehicle: 'bus' }, NOW), chatView('chat-77', 'car seat?', NOW)]) {
+      const row = any(newOwnerEvent(any({ kind: 'booking', eventKey: KEY, view }), config, any({ deviceHash: KEY }), NOW));
+      expect(row.view.title).toBe(view!.title);
+      expect(JSON.stringify(row)).not.toMatch(/AB12|1234|chat-77/);
+      expect(openOwnerRef(row.view.ref, SECRET)).toBe(view!.path.split('?')[1]);
+    }
+    expect(any(newOwnerEvent(any({ kind: 'booking', eventKey: KEY, view: bookingView('X', booking, NOW) }), { ...config, cursorSecret: '' }, any({ deviceHash: KEY }), NOW)).view.ref).toBeUndefined();
+    expect(ownerRefSecret({ CRON_SECRET: 'a' })).toBe('a');
+    expect(ownerRefSecret({ CRON_SECRET: 'a', OWNER_NOTIFICATION_CURSOR_SECRET: '' })).toBe('');
+  });
+  it('앱 알림을 꺼도 보관 기간이 지난 기록은 지운다', async () => {
+    const asked: string[] = [];
+    const removed: string[] = [];
+    const row = (name: string) => ({ ref: name, data: () => ({ version: 1, expiresAtMs: NOW - 1, createdAtMs: NOW - 40 * 86_400_000 }) });
+    const offDb = any({
+      collection: (name: string) => { const q: any = { where: (...args: unknown[]) => { asked.push(`${name} ${args.join(' ')}`); return q; }, orderBy: () => q, limit: () => q, get: async () => ({ docs: [row(name)] }) }; return q; },
+      runTransaction: async (run: any) => run({ get: async (ref: string) => row(ref), delete: (ref: string) => { removed.push(ref); } }),
+    });
+    const loadDb = vi.fn(async () => offDb);
+    const off = any({ OWNER_EVENT_PUSH_ENABLED: 'false', VERCEL_ENV: 'production', OWNER_NOTIFICATION_RETENTION_DAYS: '30' });
+    expect(await ownerAlertRetentionSweepTask(any({ env: off, loadDb, now: () => NOW }))).toEqual({ ok: true, code: 'RETENTION_COMPLETED', removed: 3 });
+    expect(removed.sort()).toEqual(['owner_alert_events', 'owner_alerts', 'owner_notification_events']);
+    expect(asked).toContain(`owner_alerts createdAtMs <= ${NOW - 30 * 86_400_000}`);
+    await ownerAlertRetentionSweepTask(any({ env: { ...off, OWNER_NOTIFICATION_RETENTION_DAYS: undefined }, loadDb, now: () => NOW }));
+    expect(asked.filter((line) => line.startsWith('owner_alerts ')).every((line) => line.endsWith(String(NOW - 30 * 86_400_000)))).toBe(true);
+    expect(await ownerAlertRetentionSweepTask(any({ env: off, loadDb: async () => { throw new Error('down'); }, now: () => NOW }))).toMatchObject({ ok: false, removed: 0 });
+    loadDb.mockClear();
+    await ownerAlertRetentionSweepTask(any({ env: { ...off, VERCEL_ENV: 'preview' }, loadDb, now: () => NOW }));
+    expect(loadDb).not.toHaveBeenCalled();
+    const crons = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8')).crons.map((cron: { path: string }) => cron.path);
+    expect(crons).toContain('/api/cron-runner?job=owner-alert-retention-sweep');
   });
   it('관리자만 읽는다', async () => {
     const call = async (auth: unknown, req: any = {}) => {
       const loadDb = vi.fn(async () => db);
       const res: any = { writeHead: (status: number) => { res.status = status; }, end: (body: string) => { res.body = body ? JSON.parse(body) : null; } };
-      await createAdminOwnerAlertsHandler(any({ authenticate: async () => auth, loadDb, now: () => NOW }))({ method: 'GET', headers: {}, ...req }, res);
+      await createAdminOwnerAlertsHandler(any({ authenticate: async () => auth, loadDb, now: () => NOW, env: { OWNER_NOTIFICATION_CURSOR_SECRET: SECRET } }))({ method: 'GET', headers: {}, ...req }, res);
       return { status: res.status, body: res.body, loaded: loadDb.mock.calls.length };
     };
     expect(await call({ ok: false, status: 401 })).toMatchObject({ status: 401, loaded: 0 });

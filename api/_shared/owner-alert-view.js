@@ -11,6 +11,7 @@ import { discordSafeText } from './discord-safe-text.js';
 import { dispatchArea } from './dispatch-area.js';
 import { customerServiceLabel } from './customer-labels.js';
 import { bookingPickupTime } from './pickup-time.js';
+import { openOwnerRef, sealOwnerRef } from './owner-alert-ref.js';
 import { ADMIN_SCREENS, PAYMENT_ALERT_TITLES, usdText, krwText } from './payment-alert-text.js';
 
 export const OWNER_VIEW_TIMEOUT_MS = 2500;
@@ -65,16 +66,31 @@ export function koDates(value, now) {
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const MONTH = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?';
 const DAY = '(0?[1-9]|[12]\\d|3[01])(?:st|nd|rd|th)?(?!\\d)';
-/** 글 속의 분명한 날짜 하나(12/30 처럼 나라마다 다르게 읽는 꼴은 안 읽는다). 해가 안 적혀 있으면 월·일만. */
+/** 생년월일·여권 날짜일 수 있는 글. 하나라도 있으면 그 글의 날짜는 아예 읽지 않는다. */
+const PERSONAL_DAY = /생년|생일|태어|출생|여권|비자|만료|만\s?\d+\s?세|\d+\s?살|birth|\bborn\b|\bd\.?o\.?b\b|passport|\bvisa\b|expir|\bvalid (?:until|thru|through)|years? old|\baged?\b|生年月日|誕生|生まれ|パスポート|旅券|有効期|歳|出生|生日|护照|護照|签证|簽證|有效期|岁|歲/i;
+const AHEAD_MS = 550 * 86_400_000;
+/**
+ * 글 속의 날짜. 여행 날짜가 분명할 때만 말한다: 글에 날짜가 꼭 하나이고, 생년월일·여권 이야기가 없고, 오늘부터 1년 반 안이다.
+ * 12/30 처럼 나라마다 다르게 읽는 꼴은 안 읽는다. 조금이라도 헷갈리면 빈 글.
+ */
 function dayInText(text, now) {
-  const iso = ISO.exec(text);
-  if (iso) return koDay(+iso[1], +iso[2], +iso[3], now);
-  const cjk = /(?<!\d)(1[0-2]|[1-9])\s?[월月]\s?(3[01]|[12]\d|[1-9])\s?[일日号號]/.exec(text);
-  if (cjk) return `${+cjk[1]}월 ${+cjk[2]}일`;
-  const md = new RegExp(`\\b${MONTH}\\s+${DAY}`, 'i').exec(text);
-  const dm = md ? null : new RegExp(`\\b${DAY}\\s+(?:of\\s+)?${MONTH}`, 'i').exec(text);
-  const month = md ? md[1] : dm && dm[2];
-  return month ? `${MONTHS.indexOf(month.slice(0, 3).toLowerCase()) + 1}월 ${+(md ? md[2] : dm[1])}일` : '';
+  if (PERSONAL_DAY.test(text)) return '';
+  const found = [];
+  let rest = text;
+  const take = (re, pick) => { rest = rest.replace(new RegExp(re, 'gi'), (...m) => { found.push(pick(m)); return ' | '; }); };
+  const month = (name) => MONTHS.indexOf(name.slice(0, 3).toLowerCase()) + 1;
+  const YEAR = '(?:,?\\s*((?:19|20)\\d\\d)(?!\\d))?';
+  take('(?<!\\d)((?:19|20)\\d\\d)[-./](\\d{1,2})[-./](\\d{1,2})(?!\\d)', (m) => [+m[1], +m[2], +m[3]]);
+  take('(?:(?<!\\d)((?:19|20)?\\d\\d)\\s?[년年]\\s?)?(?<!\\d)(1[0-2]|0?[1-9])\\s?[월月]\\s?(3[01]|[12]\\d|0?[1-9])\\s?[일日号號]', (m) => [m[1] ? +m[1] : 0, +m[2], +m[3]]);
+  take(`\\b${MONTH}\\s+${DAY}${YEAR}`, (m) => [+(m[3] || 0), month(m[1]), +m[2]]);
+  take(`\\b${DAY}\\s+(?:of\\s+)?${MONTH}${YEAR}`, (m) => [+(m[3] || 0), month(m[2]), +m[1]]);
+  const days = [...new Set(found.map((d) => d.join('-')))];
+  // 해가 따로 떨어져 있거나(1990 …) 숫자 날짜가 더 있으면 어느 날인지 모른다.
+  if (days.length !== 1 || /(?<!\d)(?:19|20)\d\d(?!\d)|\d{1,2}[-./]\d{1,2}[-./]\d{2,4}/.test(rest)) return '';
+  const [y, m, d] = found[0];
+  if (!y) return koDay(2028, m, d, now) ? `${m}월 ${d}일` : ''; // 2028 = 2월 29일이 있는 해
+  const at = Date.UTC(y, m - 1, d);
+  return at >= now - 2 * 86_400_000 && at <= now + AHEAD_MS ? koDay(y, m, d, now) : '';
 }
 function peopleInText(text) {
   const m = /(?<![\d.,-])([1-9]\d?)\s*(?:people|persons?|pax|passengers?|adults?|of us|명|人|位)(?![a-z])/i.exec(text);
@@ -105,6 +121,7 @@ const lines = (...parts) => parts.filter(Boolean).join('\n');
 
 const EMAIL = /[^\s<>()@]+@[^\s<>()@]+/;
 const LINK = /https?:|www\./i;
+const NUMBER = /\b(?:CT|INQ|MOOD|MANUAL|TEST|ADMIN-BYPASS)-[\w-]{3,}/; // 예약번호·문의 번호는 글에 싣지 않는다
 const PATH = /^\/admin\/[a-z-]+(?:\?(?:focus|date|inbox|chat|tab)=[\w.%-]{1,200})?$/;
 /** 마지막 문. 꼴이 이상하면 통째로 버린다(고정 문구로 간다). 저장된 줄을 다시 읽을 때도 같은 문을 지난다. */
 export function safeOwnerView(view) {
@@ -115,8 +132,31 @@ export function safeOwnerView(view) {
   if (!title || !body || title.length > TITLE_MAX || body.length > BODY_MAX || !PATH.test(path)) return null;
   const all = `${title}\n${body}`;
   const numbers = all.replace(/\d{1,3}(?:,\d{3})+/g, '').match(/\+?\d[\d ().-]{7,}\d/g) || [];
-  if (EMAIL.test(all) || LINK.test(all) || /[<>]/.test(all) || numbers.some((n) => n.replace(/\D/g, '').length > 8)) return null;
+  if (EMAIL.test(all) || LINK.test(all) || NUMBER.test(all) || /[<>]/.test(all) || numbers.some((n) => n.replace(/\D/g, '').length > 8)) return null;
   return { title, body, path };
+}
+const OPENS = /^(\/admin\/[a-z-]+)\?((?:focus|inbox|chat)=[\w.%-]{1,200})$/;
+/** 장부에 남길 꼴: 어느 예약·문의인지는 잠가서 ref 에 둔다. */
+export function sealOwnerView(view, secret) {
+  const safe = safeOwnerView(view);
+  const target = safe && OPENS.exec(safe.path);
+  if (!target) return safe;
+  const ref = sealOwnerRef(target[2], secret);
+  return { ...safe, path: target[1], ...(ref ? { ref } : {}) };
+}
+/** 관리자가 목록을 열 때만 쓴다. */
+export function openOwnerView(view, secret) {
+  const safe = safeOwnerView(view);
+  const target = safe && view.ref ? openOwnerRef(view.ref, secret) : '';
+  return target ? safeOwnerView({ ...safe, path: `${safe.path}?${target}` }) || safe : safe;
+}
+/** 급한 일 쪽지에서도 예약번호는 잠근다. */
+export function sealOwnerNote(note, secret) {
+  if (!note) return null;
+  const { ref, ...rest } = note;
+  const sealed = ref ? sealOwnerRef(ref, secret) : '';
+  const kept = { ...rest, ...(sealed ? { ref: sealed } : {}) };
+  return Object.keys(kept).length ? kept : null;
 }
 const cut = (value, max) => (value.length > max ? `${value.slice(0, max - 1)}…` : value);
 const make = (title, body, path) => safeOwnerView({ title: cut(title, TITLE_MAX), body: cut(body, BODY_MAX), path });
@@ -260,12 +300,13 @@ async function lastGuestText({ db }, sessionId) {
   return row ? row.text : '';
 }
 
-async function build(services, source, id, data, now) {
+async function build(services, source, id, data, now, secret) {
   if (source === 'owner_alerts') {
     const note = data.note && typeof data.note === 'object' ? data.note : null;
-    const ref = note && /^[\w-]{1,80}$/.test(str(note.ref)) ? note.ref : '';
+    const opened = note ? openOwnerRef(note.ref, secret) : '';
+    const ref = /^[\w-]{1,80}$/.test(opened) ? opened : '';
     const booking = ref ? await readOne(services, 'bookings', ref) || await readOne(services, 'pending_bookings', ref) : null;
-    return alertView(data.kind, note, booking, now);
+    return alertView(data.kind, note && { ...note, ref }, booking, now);
   }
   if (source === 'chat_sessions') return chatView(id, await lastGuestText(services, id), now);
   const row = await readOne(services, source, id);
@@ -280,11 +321,11 @@ async function build(services, source, id, data, now) {
 }
 
 /** 절대 throw 하지 않고 정한 시간을 넘기지 않는다. null = 예전 고정 문구로 보낸다. */
-export async function loadOwnerView(services, source, id, data, now, timeoutMs = OWNER_VIEW_TIMEOUT_MS) {
+export async function loadOwnerView(services, source, id, data, now, { secret = '', timeoutMs = OWNER_VIEW_TIMEOUT_MS } = {}) {
   let timer;
   try {
     return await Promise.race([
-      build(services, source, id, data, now).catch(() => null),
+      build(services, source, id, data, now, secret).catch(() => null),
       new Promise((resolve) => { timer = setTimeout(() => resolve(null), timeoutMs); }),
     ]);
   } catch { return null; } finally { clearTimeout(timer); }

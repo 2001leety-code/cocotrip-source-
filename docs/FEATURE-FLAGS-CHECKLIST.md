@@ -89,7 +89,7 @@
 | `OWNER_EVENT_PUSH_ENABLED` | OFF | 모든 필수 설정/본인 관리자/선택 기기 검증 뒤 5분마다 신규 예약과 아직 열린 신규문의 확인 | 과거 자료 소급 시작, 원본 수정, 전체 기기 발송, 메일·WhatsApp·비용 알림, 결과 불명 전송 재시도 | **Vercel → Production 환경변수** |
 | `OWNER_NOTIFICATION_UID`, `OWNER_NOTIFICATION_SUBSCRIPTION_ID` | 없음(OFF) | 본인 계정의 확인한 휴대폰 구독 한 대에만 연결 | 기기 자동 선택·변경 | **Vercel → Production 환경변수** |
 | `OWNER_NOTIFICATION_LANGUAGE` | 없음(OFF) | `ko`/`en`/`ja`/`zh` 중 선택한 고정 알림 문구 | 언어 추정 | **Vercel → Production 환경변수** |
-| `OWNER_NOTIFICATION_RETENTION_DAYS` | 없음(OFF) | 1~90 정수. 정상 실행 때 만료 전송 장부를 최대 25건씩 정리 | 비활성/장애 중 정리, 정각 삭제 보장, 암호화 제어 상태 자동 삭제 | **Vercel → Production 환경변수** |
+| `OWNER_NOTIFICATION_RETENTION_DAYS` | 없음(OFF) | 1~90 정수. 정상 실행 때 만료 전송 장부를 최대 25건씩 정리. 꺼져 있거나 장애일 때도 하루 한 번 `owner-alert-retention-sweep` 이 정리 | 정각 삭제 보장, 암호화 제어 상태 자동 삭제 | **Vercel → Production 환경변수** |
 
 이번에는 기본 OFF 코드와 일정만 연결했다. 환경변수 등록·실제 발송·실기기 수신 확인은 하지 않았다. OFF는 신규 worker의 SDK 초기화/DB 조회/푸시 발송 0회이며, 예약된 HTTP 함수 호출 자체가 0회라는 뜻은 아니다. Preview는 강제로 비활성이다. 활성화·보관·재개 계약과 기존 키 조건은 [전용 확인서](OWNER-NOTIFICATION-RUNBOOK-2026-09-07.md)를 먼저 확인한다.
 

@@ -6,14 +6,15 @@
  *
  * 규칙
  *   - 손님 이름·연락처·주소·손님이 쓴 글·결제번호는 저장하지 않는다. note 는 디스코드 사본과 같은 문(discordSafeText)을 지난
- *     우리 문장·예약번호·상품·날짜·금액뿐이고, 기록은 정해 둔 보관 기간(OWNER_NOTIFICATION_RETENTION_DAYS) 뒤에 지운다. 같은 일인지 가리는 값(once)은 해시로만 문서 이름에 쓴다.
+ *     우리 문장·상품·날짜·금액뿐이고(예약번호는 잠근 값으로만, owner-alert-ref.js), 기록은 정해 둔 보관 기간(OWNER_NOTIFICATION_RETENTION_DAYS) 뒤에 지운다. 같은 일인지 가리는 값(once)은 해시로만 문서 이름에 쓴다.
  *   - 절대 throw 하지 않고 2초를 넘기지 않는다 — 결제·취소·텔레그램 흐름을 막으면 안 된다.
  *   - 운영 배포 + OWNER_EVENT_PUSH_ENABLED=true 일 때만 쓴다.
  */
 import { createHash } from 'node:crypto';
 import { logger } from './log.js';
 import { handToWaitUntil, keepAlive } from './after-response.js';
-import { ownerAlertNote } from './owner-alert-view.js';
+import { ownerAlertNote, sealOwnerNote } from './owner-alert-view.js';
+import { ownerRefSecret } from './owner-alert-ref.js';
 
 export const OWNER_ALERT_COLLECTION = 'owner_alerts';
 export const OWNER_ALERT_KINDS = Object.freeze(['cancellation', 'refund', 'payment_issue', 'booking_change', 'driver_unassigned']);
@@ -97,7 +98,7 @@ async function writeOwnerAlert(kind, { env = process.env, loadDb = defaultLoadDb
     const write = (async () => {
       const db = await loadDb();
       if (!db) return false;
-      const note = ownerAlertNote(text); // 못 읽으면 null — 예전 고정 문구로 간다
+      const note = sealOwnerNote(ownerAlertNote(text), ownerRefSecret(env)); // 못 읽으면 null — 예전 고정 문구로 간다
       const row = { kind, createdAtMs: now(), ...(note ? { note } : {}) };
       if (!once) {
         await db.collection(OWNER_ALERT_COLLECTION).add(row);

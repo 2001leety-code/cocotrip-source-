@@ -241,7 +241,7 @@ export async function ownerNotificationSweepTask(options = {}) {
               if (timeToMs(priorTime) < control.state.activatedAtMs) event = null;
             }
             if (event && config.language === 'ko' && now() - started < VIEW_BUDGET_MS) {
-              const view = await loadOwnerView(services, spec.name, doc.id, data, now());
+              const view = await loadOwnerView(services, spec.name, doc.id, data, now(), { secret: config.cursorSecret });
               if (view) event = { ...event, view };
             }
             await advanceCursor(db, control, config, device, spec, { time, id: doc.id }, event, now(), token);

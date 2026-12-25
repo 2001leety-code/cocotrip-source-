@@ -279,11 +279,8 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
     const result = await f.run();
     expect(result).toMatchObject({ ok: true, scanned: 1, accepted: 1 });
     expect(f.ledger()).toHaveLength(1);
-    // 2026-12-25: the row keeps where the alert opens (an admin page address with the record's own number). Nothing else of the record, and the phone never gets the number.
-    const [, queued] = f.ledger()[0] as [string, Row];
-    const { path, ...said } = queued.view as Row;
-    expect(path).toBe(`/admin/all-bookings?focus=${PRIVATE}`);
-    expect(JSON.stringify({ ...queued, view: said })).not.toContain(PRIVATE);
+    // The number of the booking is kept only sealed (owner-alert-ref.js).
+    expect(JSON.stringify(f.ledger())).not.toContain(PRIVATE);
     expect(JSON.stringify(f.send.mock.calls)).not.toContain(PRIVATE);
     expect(JSON.stringify(f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`))).not.toContain(PRIVATE);
     // Read once by number, only for what is announced now: never the name, contact or message columns.

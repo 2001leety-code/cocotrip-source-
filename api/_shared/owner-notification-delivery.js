@@ -1,6 +1,6 @@
 import { isPreviewSuppressed, pushSuppressedReceipt } from './preview-notification-policy.js';
 import { randomUUID } from 'node:crypto';
-import { safeOwnerView } from './owner-alert-view.js';
+import { openOwnerView, sealOwnerView } from './owner-alert-view.js';
 import { isOwnerAdmin, ownerHash, ownerPayload, validateOwnerSubscription } from './owner-notification-policy.js';
 import { logger } from './log.js';
 import { OWNER_ALERT_COLLECTION, OWNER_ALERT_FRESH_MS, OWNER_ALERT_KINDS } from './owner-alerts.js';
@@ -63,14 +63,15 @@ export function ownerEventIds(event, config, device) {
 
 /** Call only inside the transaction that advances the encrypted source cursor. */
 export function newOwnerEvent(event, config, device, now) {
+  const view = sealOwnerView(event.view, config.cursorSecret);
   return {
     version: 1, kind: event.kind, eventKey: event.eventKey, scope: config.scope, deviceHash: device.deviceHash,
     queuedAtMs: now, expiresAtMs: now + config.retentionDays * 86_400_000,
     status: 'pending', attempts: 0, nextAttemptAtMs: now, leaseUntilMs: 0,
     outcomeCode: 'PENDING',
     ...(Number.isSafeInteger(event.occurredAtMs) ? { occurredAtMs: event.occurredAtMs } : {}),
-    // What the alert is about, without guest details (owner-alert-view.js). Removed with the row after the retention period.
-    ...(safeOwnerView(event.view) ? { view: safeOwnerView(event.view) } : {}),
+    // What the alert is about, without guest details (owner-alert-view.js); booking and inquiry numbers are sealed. Removed with the row after the retention period.
+    ...(view ? { view } : {}),
   };
 }
 
@@ -201,10 +202,10 @@ export async function pruneExpiredOwnerAlerts(db, beforeMs, limit = 25, shouldCo
 }
 
 /** What rang in the last day, newest first, for the list in the operations center. Rows from before 2026-12-25 have no view and are left out. */
-export async function recentOwnerAlerts({ db }, now, limit = 10) {
+export async function recentOwnerAlerts({ db }, now, secret, limit = 10) {
   const found = await Promise.all([OWNER_URGENT_EVENT_COLLECTION, OWNER_EVENT_COLLECTION].map((name) =>
     db.collection(name).where('queuedAtMs', '>=', now - 86_400_000).orderBy('queuedAtMs', 'desc').limit(30).get()));
   return found.flatMap((snap) => snap.docs.map((doc) => doc.data()))
-    .map((row) => ({ id: row.eventKey, kind: row.kind, atMs: Number.isSafeInteger(row.occurredAtMs) ? row.occurredAtMs : row.queuedAtMs, ...safeOwnerView(row.view) }))
+    .map((row) => ({ id: row.eventKey, kind: row.kind, atMs: Number.isSafeInteger(row.occurredAtMs) ? row.occurredAtMs : row.queuedAtMs, ...openOwnerView(row.view, secret) }))
     .filter((item) => item.title).sort((a, b) => b.atMs - a.atMs).slice(0, limit);
 }
