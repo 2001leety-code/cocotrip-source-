@@ -24,7 +24,7 @@ export type PaymentRecovery = {
 };
 export type CaptureOutcome =
   | { kind: 'final'; data: Record<string, unknown> }
-  | { kind: 'pending'; status: PaymentStatus; answered?: boolean } // answered = the server said so (not a lost connection)
+  | { kind: 'pending'; status: PaymentStatus; answered?: boolean; moneyMoved?: boolean } // answered = the server said so (not a lost connection)
   | { kind: 'review'; captured: boolean }
   | { kind: 'not_captured'; message: string; code?: string } // code = why nothing was charged (server preCaptureCode)
   | { kind: 'refunded'; message: string; refundID: string; closedAs?: ClosedAs }
@@ -167,13 +167,14 @@ export function maskOrderID(orderID: string): string {
   return `****${orderID.slice(-4)}`;
 }
 
-type RememberValue = Omit<PaymentRecovery, 'updatedAt' | 'startedAt'> & { updatedAt?: number };
+type RememberValue = Omit<PaymentRecovery, 'updatedAt' | 'startedAt'> & { updatedAt?: number; moneyMoved?: boolean };
 
 /**
  * 2026-12-22 the rules for writing the pointer (KNOWN-RISKS §14 way 4), given the pointer as it stands right now:
  *   1. Only the start of a charge may replace ANOTHER order's pointer. Every other answer writes into an empty place or onto
  *      the same order — a late answer of an old order never overwrites a newer one.
  *   2. "Unknown" never lowers the same order's "paid" or "under review".
+ *      Except when the server says PayPal no longer has that money (moneyMoved): "paid" is then not true any more.
  *   3. A refused check (403) only adds the refusal mark; the start time stays (the 10-minute wait counts from it).
  * Returns the pointer to keep, or null = write nothing.
  */
@@ -182,7 +183,8 @@ export function nextPointer(held: PaymentRecovery | null, value: RememberValue, 
   if (held && !same && !start) return null;
   // 2026-12-22 Astra 3rd review #5: the same order keeps WHEN it started — an old record without a start time counts from its last
   //   answer, never from now (a late answer would otherwise put an old order in front of a newer charge).
-  const base: PaymentRecovery = { ...value, updatedAt: now, startedAt: same && held ? startOf(held) || now : now };
+  const { moneyMoved, ...kept } = value; // moneyMoved is said once, never stored
+  const base: PaymentRecovery = { ...kept, updatedAt: now, startedAt: same && held ? startOf(held) || now : now };
   if (start) delete base.authRequired;
   if (!same || !held) return base;
   // 2026-12-09 C-1: the same order seen again keeps the flow and product of the screen that started it.
@@ -192,7 +194,7 @@ export function nextPointer(held: PaymentRecovery | null, value: RememberValue, 
   const next: PaymentRecovery = { ...base, flow: held.flow, productType: product };
   if (!product) delete next.productType;
   if (value.paymentStatus === 'CAPTURE_UNKNOWN' && !value.review) {
-    if (held.paymentStatus === 'CAPTURED') next.paymentStatus = 'CAPTURED';
+    if (held.paymentStatus === 'CAPTURED' && !moneyMoved) next.paymentStatus = 'CAPTURED';
     if (held.review) { next.review = true; next.paymentStatus = held.paymentStatus; }
   }
   // 2026-12-22 Astra re-review #1: an "unknown" answer (a check that lost its connection, a server error) never lifts a refusal.
@@ -239,7 +241,7 @@ export function classifyCaptureResponse(json: Record<string, unknown> | null, or
     return { kind: 'review', captured: json.paymentCaptured !== false };
   }
   if (json.code === 'PAYMENT_RECOVERY_PENDING' || json.finalized === false) {
-    return { kind: 'pending', status: json.paymentStatus === 'CAPTURED' ? 'CAPTURED' : 'CAPTURE_UNKNOWN', answered: true };
+    return { kind: 'pending', status: json.paymentStatus === 'CAPTURED' ? 'CAPTURED' : 'CAPTURE_UNKNOWN', answered: true, ...(json.moneyMoved === true ? { moneyMoved: true } : {}) };
   }
   if (json.code === 'RECOVERY_AUTH_REQUIRED') return { kind: 'auth_required' };
   return { kind: 'error', message: typeof json.error === 'string' ? json.error : 'Payment failed', ...(typeof json.code === 'string' ? { code: json.code } : {}) };

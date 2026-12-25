@@ -424,7 +424,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       return;
     }
     // A server answer (not a lost connection) means this visitor proved the order: it lifts a refusal (Astra re-review #1).
-    if (outcome.kind === 'pending') { remember({ orderID, flow: 'single', paymentStatus: outcome.status, review: false, productType, ...(outcome.answered ? { authRequired: false } : {}) }); setShowPaypal(false); setRateInfo(null); return; }
+    if (outcome.kind === 'pending') { remember({ orderID, flow: 'single', paymentStatus: outcome.status, review: false, moneyMoved: outcome.moneyMoved, productType, ...(outcome.answered ? { authRequired: false } : {}) }); setShowPaypal(false); setRateInfo(null); return; }
     if (outcome.kind === 'auth_required') {
       // 403 is answered before the provider is called: no money moved. A fresh order from this page session
       // must not lock the whole flow (2026-10-10 R2); only a restored pointer keeps the "same device" notice.

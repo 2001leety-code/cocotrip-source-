@@ -4,8 +4,31 @@
  *   2) 예약의 표시를 풀고 멈춘 후속 처리를 연다 — 한 번에. 부른 함수가 바로 뒤에 죽어도 5분 스윕이 확인 메일을 보낸다.
  * 아무 때나 다시 불러도 된다. 자리를 못 더하면 던진다(예약은 멈춘 채로 남는다).
  */
+import { getPaypalAccessToken } from './paypal.js';
 import { confirmSlotLock, readSlotFields } from './slot-capacity.js';
 import { HELD_RETRY_STATUS, RUNNABLE_RETRY_STATUS } from './payment-fulfillment-recovery.js';
+
+/**
+ * 이 예약의 돈이 지금도 PayPal 에 있는가. 멈춰 있는 사이 환불됐거나 거절됐는데 소식(웹훅)이 아직 안 왔을 수 있다 — 받기 직전에 본다. 읽기만 한다.
+ * @returns {Promise<'paid'|'gone'|'unknown'>}
+ */
+export async function moneyStandsNow(booking) {
+  if (!booking.captureID) return 'unknown';
+  try {
+    const { accessToken, baseUrl } = await getPaypalAccessToken(booking.paypalEnvironment === 'sandbox');
+    const response = await fetch(`${baseUrl}/v2/payments/captures/${encodeURIComponent(booking.captureID)}`, {
+      headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) return 'unknown';
+    const status = String((await response.json()).status || '').toUpperCase();
+    if (['COMPLETED', 'PENDING'].includes(status)) return 'paid';
+    if (status === 'PARTIALLY_REFUNDED') return booking.parentOrderID ? 'paid' : 'gone'; // 장바구니는 줄마다 예약 상태가 정한다
+    return ['REFUNDED', 'DECLINED', 'FAILED'].includes(status) ? 'gone' : 'unknown';
+  } catch (error) {
+    console.warn('[seat-accept] capture not readable:', error && error.name);
+    return 'unknown';
+  }
+}
 
 /** 주문 때 서버가 저장한 자리. 장바구니 줄 = `주문번호__줄`. */
 async function readSeat(db, bookingId) {

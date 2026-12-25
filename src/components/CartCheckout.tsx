@@ -146,7 +146,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
       clearRecovery(orderId); setStatus('success'); await clear(); return;
     }
     if (outcome.kind === 'review') { remember({ orderID: orderId, flow: 'cart', paymentStatus: outcome.captured ? 'CAPTURED' : 'NOT_CAPTURED', review: true }); setStatus('review'); if (!foreign) await clear(); return; }
-    if (outcome.kind === 'pending') { remember({ orderID: orderId, flow: 'cart', paymentStatus: outcome.status, review: false }); setStatus('idle'); return; }
+    if (outcome.kind === 'pending') { remember({ orderID: orderId, flow: 'cart', paymentStatus: outcome.status, review: false, moneyMoved: outcome.moneyMoved }); setStatus('idle'); return; }
     if (outcome.kind === 'auth_required') {
       // 403 precedes the provider call (no charge). A fresh order never locks the flow (2026-10-10 R2).
       if (fresh) { clearRecovery(orderId); setError(rc.authRequired); setStatus('error'); return; }

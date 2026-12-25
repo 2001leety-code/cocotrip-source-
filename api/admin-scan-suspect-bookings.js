@@ -63,9 +63,12 @@ const STUCK_RETRY_STATUSES = ['held', 'manual-intervention', 'permanent-failure'
 /** 자동으로 다시 하지 않는 결제 뒤 처리 — 운영센터 "예약 후속처리 N건" 이 어느 예약인지. 읽지 못하면 null(0건이 아니다). */
 async function readStuckRetries(db, nowMs) {
   try {
-    const snap = await db.collection(PENDING_PROCESSOR_RETRIES_COLLECTION).where('status', 'in', STUCK_RETRY_STATUSES).limit(50).get();
-    const rows = [];
-    snap.forEach((doc) => rows.push({ id: doc.id, data: doc.data() || {} }));
+    const retries = db.collection(PENDING_PROCESSOR_RETRIES_COLLECTION);
+    // 자리가 없어 멈춘 예약은 따로 읽는다 — 다른 멈춘 것이 50건을 넘어도 "이 예약 받기"가 목록에서 빠지지 않게.
+    const [full, others] = await Promise.all([retries.where('heldReason', '==', SEAT_FULL).limit(50).get(), retries.where('status', 'in', STUCK_RETRY_STATUSES).limit(50).get()]);
+    const found = new Map();
+    for (const snap of [full, others]) snap.forEach((doc) => found.set(doc.id, { id: doc.id, data: doc.data() || {} }));
+    const rows = [...found.values()];
     const stuck = rows.filter(({ data }) => isStuckRetry(data, nowMs) || data.heldReason === SEAT_FULL);
     const read = await Promise.all(stuck.map(async ({ id, data }) => {
       const bookingSnap = await db.collection('bookings').doc(id).get();
@@ -226,7 +229,7 @@ export default async function handler(req, res) {
       // 스캔 뒤 다른 실행(재시도 큐 등)이 처리했을 수 있다 — 최신 예약·재시도 문서로 다시 판정.
       //   failed 가 아니면 보내지 않는다. 실패로 세지 않고 skipped 로 남긴다(unknown 은 skippedUnknown 에도 합친다).
       const freshRetry = await readRetryDoc(db, c.bookingId);
-      if (b.seatUnconfirmed === true) { results.push({ bookingId: c.bookingId, ok: false, skipped: 'SEAT_FULL' }); continue; }
+      if (b.seatUnconfirmed === true || b.checksPending === true) { results.push({ bookingId: c.bookingId, ok: false, skipped: b.seatUnconfirmed === true ? 'SEAT_FULL' : 'CHECKS_PENDING' }); continue; }
       const freshVerdict = classifyBookingNotificationState(b, Date.now(), c.bookingId, freshRetry);
       const freshState = freshVerdict.state;
       if (freshState !== 'failed') {

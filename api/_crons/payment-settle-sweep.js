@@ -62,19 +62,20 @@ async function alert({ db, orderID, lock, key, name, facts = [], tech = [] }) {
  * 스윕이 늦게 찾아 저장한 예약과 같은 예약을 손님이 다른 주문으로 또 결제했는가(다른 휴대폰·브라우저).
  *   돌려줄지는 사람이 정한다 — 두 자리를 산 손님일 수 있다.
  */
+const isOver = (booking) => /^(CANCEL|REFUND(ED|_PENDING|_UNKNOWN)$)/.test(String(booking.status || '').toUpperCase()); // 일부 환불·환불 실패는 돈이 아직 우리에게 있다
 async function findSameBooking(db, orderID, flow) {
   const cart = flow === 'cart';
   const name = cart ? 'carts' : 'bookings';
   const snap = await db.collection(name).doc(orderID).get();
   const mine = snap.exists ? snap.data() || {} : {};
-  if (/CANCEL|REFUND/.test(String(mine.status || '').toUpperCase())) return null; // 이 예약은 이미 멈췄다 — 남은 하나를 환불하라고 하지 않는다
+  if (isOver(mine)) return null; // 이 예약은 이미 멈췄다 — 남은 하나를 환불하라고 하지 않는다
   if (!mine.payerMatchEmail || !mine.captureID || (!cart && !mine.tourDate)) return null;
   const others = await db.collection(name).where('payerMatchEmail', '==', mine.payerMatchEmail).get();
   const same = cart ? ['totalKRW', 'lineCount'] : ['productType', 'tourDate', 'paxCount'];
   const twin = others.docs.find((doc) => {
     const other = doc.data() || {};
     return doc.id !== orderID && same.every((key) => other[key] === mine[key])
-      && other.captureID && other.captureID !== mine.captureID && !/CANCEL|REFUND/.test(String(other.status || '').toUpperCase());
+      && other.captureID && other.captureID !== mine.captureID && !isOver(other);
   });
   return twin ? twin.id : null;
 }
@@ -91,10 +92,18 @@ async function watchTwin({ db, ref, orderID, lock, nowMs }) {
   return 'confirmed';
 }
 
+async function stillWithoutSeat(db, orderID, flow) {
+  const lines = flow === 'cart' ? (await readTrip(db, orderID, flow)).lines || [] : null;
+  const ids = lines ? lines.map((line, i) => `${orderID}__${line.lineId || `L${i}`}`) : [orderID];
+  const bookings = await Promise.all(ids.map(async (id) => (await db.collection('bookings').doc(id).get()).data() || {}));
+  return bookings.some((booking) => booking.seatUnconfirmed === true && !isOver(booking));
+}
+
 /** 끝난 주문에 남은 일: 자리가 없다는 알림이 안 갔으면 보내고, 늦게 끝난 결제면 두 번 결제했는지 본다. */
 async function afterFinish({ db, ref, orderID, lock, nowMs }) {
   if (seatAlertMissing(lock)) {
-    if (!await alert({ db, orderID, lock, key: 'payment-settle-seat-full', name: 'seatFull', tech: ['SLOT_FULL_AT_CAPTURE'] })) return 'alert-not-sent';
+    // 그 사이 운영자가 받았거나 환불했으면 "자리가 없다"고 다시 알리지 않는다.
+    if (await stillWithoutSeat(db, orderID, lock.flow) && !await alert({ db, orderID, lock, key: 'payment-settle-seat-full', name: 'seatFull', tech: ['SLOT_FULL_AT_CAPTURE'] })) return 'alert-not-sent';
     await patchOpen(db, ref, { seatToldAtMs: nowMs, ...(lock.settleTwinUntilMs ? {} : { settleOpen: false }) });
     return 'alerted';
   }
@@ -136,13 +145,13 @@ export async function settlePayment({ db, doc, nowMs = Date.now(), handlers = { 
   const patch = { settleUnknownSinceMs: unknownSince };
   let outcome = 'waiting';
   // 무엇을 알렸는지 적는다: "결제를 모름"을 알린 뒤에 "돈은 받았는데 예약이 없음"이 되면 그것도 알린다.
-  const name = lock.bookingDurable ? 'afterPaymentStuck' : lock.captureVerified || lock.paidEvidenceAtMs ? 'bookingNotSaved' : 'paymentUnknown';
+  const name = lock.moneyMovedAs ? 'paidMoneyGone' : lock.bookingDurable ? 'afterPaymentStuck' : lock.captureVerified || lock.paidEvidenceAtMs ? 'bookingNotSaved' : 'paymentUnknown';
   let alerted = lock.settleAlerted;
   if (nowMs - unknownSince >= SETTLE_ALERT_AFTER_MS && alerted !== name) {
     const told = await alert({
       db, orderID, lock, key: `payment-settle-stuck-${name}`, name,
       facts: [['사이트가 한 일', '20분 동안 다시 해 봤어요. 앞으로도 한 시간마다 다시 해 봐요']],
-      tech: ['SETTLE_STUCK', lock.captureVerified || lock.paidEvidenceAtMs ? 'CAPTURED' : lock.lastUnknownReason],
+      tech: ['SETTLE_STUCK', lock.moneyMovedAs ? lock.moneyMovedAs : lock.captureVerified || lock.paidEvidenceAtMs ? 'CAPTURED' : lock.lastUnknownReason],
     });
     outcome = told ? 'alerted' : 'alert-not-sent';
     if (told) { alerted = name; patch.settleAlerted = name; }

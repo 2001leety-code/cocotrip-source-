@@ -106,8 +106,8 @@ export default async function handler(req, res) {
     return jsonErr(res, 410, 'Booking canceled — voucher unavailable', 'CANCELED');
   }
 
-  // 자리가 없어 멈춘 예약은 아직 확정이 아니다.
-  if (booking.seatUnconfirmed === true) {
+  // 자리가 없어 멈췄거나 자리·할인 코드 확인이 안 끝난 예약은 아직 확정이 아니다.
+  if (booking.seatUnconfirmed === true || booking.checksPending === true) {
     return jsonErr(res, 409, 'Booking is not confirmed yet', 'NOT_CONFIRMED');
   }
 

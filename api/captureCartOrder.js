@@ -315,15 +315,15 @@ export default async function handler(req, res) {
     if (reconciled.state !== 'captured') {
       const paidBefore = !!(attempt.lock || {}).captureVerified; // 돈은 받은 것을 봤고, 지금도 그대로인지만 못 봤다
       console.error('[captureCartOrder] capture result UNKNOWN — lock retained:', orderID, reconciled.reason);
-      await updateAttempt(attempt, { ...(reconciled.sent && !paidBefore ? { captureState: 'unknown' } : {}), lastUnknownReason: reconciled.reason || 'unknown', lastUnknownAtMs: Date.now() }).catch(() => {});
+      await updateAttempt(attempt, { ...(reconciled.sent && !paidBefore ? { captureState: 'unknown' } : {}), lastUnknownReason: reconciled.reason || 'unknown', lastUnknownAtMs: Date.now(), moneyMovedAs: reconciled.moneyMovedAs || null }).catch(() => {});
       await releaseAttemptClaim(attempt);
-      if (laterPaid || !(paidBefore || settling || await settleWillFollow(db, orderID))) await settleAlert(throttledTelegramAlert({
+      if (laterPaid || !(settling || await settleWillFollow(db, orderID))) await settleAlert(throttledTelegramAlert({
         key: `cart-capture-unknown-${orderID}`, channel: 'admin', severity: 'warning',
-        message: paymentAlertText('paymentUnknown', { ref: orderID, trip: snapshot, tech: ['CAPTURE_UNKNOWN', reconciled.reason] }),
+        message: paymentAlertText(reconciled.moneyMovedAs ? 'paidMoneyGone' : !paidBefore ? 'paymentUnknown' : attempt.lock.bookingDurable ? 'afterPaymentStuck' : 'bookingNotSaved', { ref: orderID, trip: snapshot, tech: ['CAPTURE_UNKNOWN', reconciled.reason] }),
         context: { orderID, reason: reconciled.reason },
       }));
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: paidBefore ? 'CAPTURED' : 'CAPTURE_UNKNOWN' })));
+      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: paidBefore && !reconciled.moneyMovedAs ? 'CAPTURED' : 'CAPTURE_UNKNOWN', moneyMoved: !!reconciled.moneyMovedAs })));
     }
     const capture = reconciled.capture || null;
     const stored = reconciled.verified || null;
@@ -505,6 +505,15 @@ export default async function handler(req, res) {
         } catch (slotErr) {
           const code = slotErr.code || 'SLOT_CONFIRM_FAILED';
           console.error('[captureCartOrder] slot confirm failed:', code, slotErr.message);
+          if (code === 'SLOT_HELD_BY_OTHER') { // 단건과 같다: 남은 자리를 다른 손님이 결제하는 중 — 길어야 10분 뒤 스윕이 이어서 정한다
+            if (!(settling || await settleWillFollow(db, orderID))) await settleAlert(throttledTelegramAlert({
+              key: `cart-slot-confirm-${code}-${orderID}-${stageKey}`, channel: 'admin', severity: 'high',
+              message: paymentAlertText('seatNotConfirmed', { ref: orderID, trip: { productType: line.productType }, facts: [['날짜', slot.date]], tech: [code, line.lineId] }), context: { orderID, code },
+            }));
+            await releaseAttemptClaim(attempt);
+            res.writeHead(202, JSON_CORS);
+            return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: 'CAPTURED' }), reviewReason: 'seat_wait' }));
+          }
           const telling = throttledTelegramAlert({
             key: `cart-slot-confirm-${code}-${orderID}-${stageKey}`,
             channel: 'admin',

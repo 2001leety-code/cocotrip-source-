@@ -27,7 +27,7 @@ import { buildAdminCors, buildAdminJsonCors } from './_shared/cors.js';
 import { internalApiBase, vercelBypassHeaders } from './_shared/internal-base-url.js';
 import { outcomeFromResponseBody, isSemanticallyDone, OUTCOME } from './_shared/processor-outcome.js';
 import { FieldValue } from 'firebase-admin/firestore';
-import { acceptFullSeat } from './_shared/seat-accept.js';
+import { acceptFullSeat, moneyStandsNow } from './_shared/seat-accept.js';
 import { classifyBookingNotificationState, wouldMailPastTrip } from './_shared/booking-notification-state.js';
 
 export const maxDuration = 30;
@@ -86,6 +86,13 @@ export default async function handler(req, res) {
       console.warn('[admin-replay-booking-notifications] retry doc lookup failed (treated as no evidence):', e.message);
     }
     const { state, missingSteps } = classifyBookingNotificationState(booking, Date.now(), bookingId, retryDoc);
+    // 아직 확정하지 않은 예약(자리가 없어 멈춤, 확인이 안 끝남)은 확인 메일을 보내기 전에 돈이 지금도 있는지 PayPal 에 묻는다.
+    if ((booking.seatUnconfirmed === true || booking.checksPending === true) && booking.status === 'CONFIRMED' && !wouldMailPastTrip(booking, missingSteps)) {
+      const money = await moneyStandsNow(booking);
+      if (money === 'gone') return json(req, res, 409, _err('PayPal에 이 결제의 돈이 남아 있지 않아(환불됐거나 거절됨) 받지 않았습니다. PayPal 거래 내역을 봐 주세요.', 'PAYMENT_GONE'));
+      if (money === 'unknown') return json(req, res, 503, _err('PayPal에서 이 결제를 확인하지 못해 아직 받지 않았습니다. 잠시 뒤 다시 눌러 주세요.', 'PAYMENT_UNCHECKED'));
+      if (booking.checksPending === true) await ref.update({ checksPending: false });
+    }
     if (booking.seatUnconfirmed === true && !wouldMailPastTrip(booking, missingSteps)) {
       // 자리가 없어 멈춰 둔 예약을 운영자가 받기로 했다. 메일보다 먼저 적는다 — 이 함수가 도중에 끊겨도 5분 스윕이 메일을 보내고 손님 화면도 "확정"이다.
       if (!await acceptFullSeat({ db, bookingId, timestamp: FieldValue.serverTimestamp() })) {

@@ -263,6 +263,9 @@ export async function acquireSlotLock({ adminDb, tourId, date, slotId, pax, capa
  *   남이 잡아 둔 자리는 건드리지 않는다(10분이 지나 내 것이 풀렸어도). 정원을 넘기는 두 번째 확정은 SLOT_FULL_AT_CAPTURE 로 알린다. 이전엔 누구의 것이든 오래된 것부터
  *   써 버려서, 늦게 끝난 결제가 지금 결제 중인 손님의 자리를 가져갔다. late = 이름을 모르는 옛 주문을 늦게 끝낼 때도 같은 규칙.
  *
+ *   내가 잡아 둔 자리가 풀렸는데 남은 자리를 다른 손님이 지금 결제하려고 잡고 있으면 SLOT_HELD_BY_OTHER — 가져가지도, 넘치게 팔지도 않는다.
+ *   그 손님이 내거나 10분이 지나 풀리면 답이 난다(부르는 쪽이 나중에 다시 부른다).
+ *
  * @returns {Promise<{ ok: true, confirmed: number }>}
  * @throws  Error { code: 'SLOT_FULL_AT_CAPTURE' } (드물지만 lock 만료 + 다른 confirmed 가 채워졌을 때)
  */
@@ -311,6 +314,13 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
           `Slot full at capture: confirmed=${confirmed}, pax=${pax}, capacity=${capacity}`,
         );
         e.code = 'SLOT_FULL_AT_CAPTURE';
+        throw e;
+      }
+      const heldByOthers = ownOnly && !ourPending
+        ? Object.entries(entries).reduce((sum, [key, entry]) => (key === heldKey || isPendingExpired(entry, nowMs) ? sum : sum + Number(entry.count || 0)), 0) : 0;
+      if (heldByOthers > 0 && confirmed + pax + heldByOthers > capacity) {
+        const e = new Error(`Seats held by another paying guest: confirmed=${confirmed}, held=${heldByOthers}, pax=${pax}, capacity=${capacity}`);
+        e.code = 'SLOT_HELD_BY_OTHER';
         throw e;
       }
     }

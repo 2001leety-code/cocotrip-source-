@@ -891,19 +891,19 @@ export default async function handler(req, res) {
     if (reconciled.state !== 'captured') {
       const paidBefore = !!(attempt.lock || {}).captureVerified; // 돈은 받은 것을 봤고, 지금도 그대로인지만 못 봤다
       console.error('[capturePaypalOrder] capture result UNKNOWN — reservations retained:', orderID, reconciled.reason);
-      await updateAttempt(attempt, { ...(reconciled.sent && !paidBefore ? { captureState: 'unknown' } : {}), lastUnknownReason: reconciled.reason || 'unknown', lastUnknownAtMs: Date.now() }).catch(() => {});
+      await updateAttempt(attempt, { ...(reconciled.sent && !paidBefore ? { captureState: 'unknown' } : {}), lastUnknownReason: reconciled.reason || 'unknown', lastUnknownAtMs: Date.now(), moneyMovedAs: reconciled.moneyMovedAs || null }).catch(() => {});
       await releaseAttemptClaim(attempt);
       // The settle sweep asks PayPal again and tells the operator only if it cannot settle the order in time. Paid again with another
       //   order = maybe charged twice: that one is told at once.
-      if (_laterPaid || !(paidBefore || _settling || await settleWillFollow(dbForLock, orderID))) await settleAlert(throttledTelegramAlert({
+      if (_laterPaid || !(_settling || await settleWillFollow(dbForLock, orderID))) await settleAlert(throttledTelegramAlert({
         key: `single-capture-unknown-${orderID}`, channel: 'admin', severity: 'warning',
-        message: paymentAlertText(_laterPaid ? 'paymentUnknownPaidAgain' : 'paymentUnknown', {
+        message: paymentAlertText(_laterPaid ? 'paymentUnknownPaidAgain' : reconciled.moneyMovedAs ? 'paidMoneyGone' : !paidBefore ? 'paymentUnknown' : attempt.lock.bookingDurable ? 'afterPaymentStuck' : 'bookingNotSaved', {
           ref: orderID, trip: _snapTrip, facts: [['다른 주문', _laterPaid]], tech: ['CAPTURE_UNKNOWN', reconciled.reason, _lookupOnly ? '조회만 함' : null],
         }),
         context: { orderID, reason: reconciled.reason },
       }));
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: paidBefore ? 'CAPTURED' : 'CAPTURE_UNKNOWN' })));
+      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: paidBefore && !reconciled.moneyMovedAs ? 'CAPTURED' : 'CAPTURE_UNKNOWN', moneyMoved: !!reconciled.moneyMovedAs })));
     }
     // PR #427 (CY4): finalise coupon — clear the pendingCapture flag so the
     // coupon is unambiguously "spent" rather than "in-flight".
@@ -1284,6 +1284,16 @@ export default async function handler(req, res) {
       } catch (slotErr) {
         const code = slotErr.code || 'SLOT_CONFIRM_FAILED';
         console.error('[capturePaypalOrder] slot confirm failed:', code, slotErr.message);
+        if (code === 'SLOT_HELD_BY_OTHER') {
+          // 남은 자리를 다른 손님이 지금 결제하는 중이다. 돈과 예약은 저장됐고, 그 손님이 끝낸 뒤(길어야 10분) 스윕이 이어서 정한다.
+          if (!(_settling || await settleWillFollow(dbForLock, orderID))) await settleAlert(throttledTelegramAlert({
+            key: `slot-confirm-${code}-${orderID}`, channel: 'admin', severity: 'high',
+            message: paymentAlertText('seatNotConfirmed', { ref: orderID, trip: _snapTrip, facts: seatFacts(_snapSlot), tech: [code] }), context: { orderID, code },
+          }));
+          await releaseAttemptClaim(attempt);
+          res.writeHead(202, JSON_CORS);
+          return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: 'CAPTURED' }), reviewReason: 'seat_wait' }));
+        }
         // SLOT_FULL_AT_CAPTURE = overbooking risk — operator 즉시 인지 필요.
         const severity = code === 'SLOT_FULL_AT_CAPTURE' ? 'critical' : 'high';
         // ⚠️ await 필수 — 서버리스는 res.end() 뒤 실행을 중단할 수 있다(fire-and-forget = 알림 유실).
@@ -1483,10 +1493,10 @@ export default async function handler(req, res) {
             const refundedBody = refundOk
               ? _err(`Promo code "${upper}" reached its usage limit. Your payment has been refunded — please retry without the promo code.`, 'PROMO_LIMIT_EXCEEDED')
               : promoBody;
-            // Terminal proof for the client (releases its recovery pointer): ONLY a strictly proven full refund
-            //   whose booking transition THIS call confirmed. It is answered only once stored, so the
+            // Terminal proof for the client (releases its recovery pointer): ONLY a strictly proven full refund (PayPal's own receipt).
+            //   2026-12-25: also when the booking could not be marked REFUNDED just now — the webhook writes that; the guest is not kept waiting. It is answered only once stored, so the
             //   same-order replay returns the same proof; otherwise the old body (pointer stays) is answered.
-            const proofBody = provenRefundID && refundTransitioned
+            const proofBody = provenRefundID
               ? { ...refundedBody, orderID, finalized: true, paymentStatus: 'REFUNDED', refundID: provenRefundID }
               : null;
             let answerBody = refundedBody;

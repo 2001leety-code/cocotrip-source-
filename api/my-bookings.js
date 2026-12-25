@@ -13,6 +13,7 @@
 import { evaluateRefundPolicy } from './_refund-policy.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
+import { refundShown, refundWaiting } from './_shared/refund-view.js';
 import { verifyUserToken } from './_shared/user-auth.js';
 import { bookingShowsReconciliation } from './_shared/pricing.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
@@ -71,39 +72,6 @@ async function loadOtherSpellings(db, auth) {
     console.warn('[my-bookings] other spellings lookup failed (non-fatal):', e && e.message);
     return [];
   }
-}
-
-/**
- * 손님에게 보일 환불액(원)과 일부 환불인지. 웹훅이 적는 원화는 달러에서 되돌린 값이라 전액이어도 조금 모자란다 → 누계 달러로 가른다.
- */
-function refundShown(data) {
-  const priceKRW = Number(data.amountKRW) || 0;
-  const paidUSD = Number(data.receivedUSD || data.amountUSD) || 0;
-  const backUSD = Number(data.refundedUSDTotal) || 0;
-  const backKRW = Number(data.refundedKRWTotal || data.refundedKRW || data.refundedAmount) || 0;
-  // 아직 보내지 않은 돈(운영자가 따로 송금)·금액이 이상해 사람이 보는 환불은 금액을 말하지 않는다. 덜 돌아간 것이 보이면 일부 환불이라고는 한다.
-  if (!seenDone(data) && data.refundSource === 'manual-pending') return { amountKRW: 0, partial: false };
-  if (!seenDone(data) && isOdd(data)) return { amountKRW: 0, partial: lessBack(data) && !refundWaiting(data) };
-  if (data.status === 'CANCELED') return { amountKRW: Number(data.refundedAmount || data.refundedKRW) || 0, partial: false };
-  if (data.status !== 'REFUNDED' && data.status !== 'PARTIALLY_REFUNDED') return { amountKRW: data.refundedAmount || 0, partial: false };
-  const partial = data.status === 'PARTIALLY_REFUNDED'
-    || (!data.fullRefundProof && (backUSD > 0 && paidUSD > 0 ? backUSD < paidUSD - 0.004 : backKRW > 0 && backKRW < priceKRW * 0.99)) // 달러 기록이 없는 옛 환불의 원화는 되돌린 값이라 1%까지 모자란다;
-  return { amountKRW: partial || !backKRW ? backKRW : priceKRW || backKRW, partial: partial && !refundWaiting(data) };
-}
-
-const seenDone = (data) => data.status === 'REFUNDED' && !!data.fullRefundProof; // PayPal 에서 전액 환불이 확인됐다
-const isOdd = (data) => !!data.refundRequest && data.refundRequest.odd === true; // 금액이 이상해 사람이 보고 있다
-const lessBack = (data) => data.status === 'PARTIALLY_REFUNDED'
-  || (Number(data.refundedUSDTotal) > 0 && Number(data.refundedUSDTotal) < Number(data.receivedUSD || data.amountUSD) - 0.004);
-
-/** 돌려드렸다고 적었지만 끝난 것을 아직 못 봤는가(끝난 것처럼 보이지 않게). 스윕이 안 보는 환불은 웹훅이 다녀갔으면(lastRefundId) 끝난 것으로 본다. */
-function refundWaiting(data) {
-  if (!['CANCELED', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(data.status)) return false;
-  if (seenDone(data) || (data.refundRequest || {}).finalSeen === true) return false;
-  if (data.lastRefundStatus === 'PENDING') return true; // PayPal 이 마지막으로 알려 온 환불이 아직 처리 중이다
-  if (isOdd(data)) return !lessBack(data);
-  if (data.refundOpen === true && data.refundRequest) return true;
-  return String(data.refundStatus || '').toUpperCase() === 'PENDING' && !data.lastRefundId;
 }
 
 export default async function handler(req, res) {
@@ -229,7 +197,7 @@ export default async function handler(req, res) {
         orderID: data.orderID,
         status: data.status || 'UNKNOWN',
         // 자리가 다 찬 시간에 들어온 결제 — 운영자가 받을지 정하기 전에는 "확정"이라고 하지 않는다.
-        seatPending: data.status === 'CONFIRMED' && data.seatUnconfirmed === true,
+        seatPending: data.status === 'CONFIRMED' && (data.seatUnconfirmed === true || data.checksPending === true),
         productType: data.productType,
         // 2026-12-14: 추정가 예약 정산 배지(MyBookingsTab) — 표식 또는 상품 코드, 취소된 예약은 정산할 운행이 없어 빼기.
         requiresReconciliation: bookingShowsReconciliation(data),
