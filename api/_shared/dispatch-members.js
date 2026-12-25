@@ -42,20 +42,37 @@ export async function addMember(db, { email, name, company, nowMs = Date.now() }
   });
 }
 
+/** 이 사장님들의 기사님 명단이 바뀌었다. 번호가 오르면 사장님이 앞 명단을 보고 한 확인은 통하지 않는다(partner-dispatch.js). 읽고 나서 쓴다 */
+async function listChanged(db, tx, owners) {
+  const found = [];
+  for (const id of new Set(owners)) found.push(await tx.get(members(db).doc(id)));
+  for (const one of found) if (one.exists) tx.update(one.ref, { listNo: (one.data().listNo || 0) + 1 });
+}
+
 /** 초대를 지운다. 바로 그 순간부터 로그인도 임시 열쇠도 통하지 않는다. */
 export async function removeMember(db, id) {
   if (!ID_RE.test(String(id || ''))) return { ok: false, code: 'NOT_FOUND' };
-  await members(db).doc(id).delete();
-  return { ok: true };
+  return db.runTransaction(async (tx) => {
+    const ref = members(db).doc(id);
+    const snap = await tx.get(ref);
+    if (snap.exists) await listChanged(db, tx, snap.data().from || []);
+    tx.delete(ref);
+    return { ok: true };
+  });
 }
 
 /** 이 기사님이 그 사장님의 배차를 받을지 잇거나 끊는다. 끊어도 이미 받은 배차는 그대로다. */
 export async function linkMember(db, { id, ownerId, on }) {
-  const [driver, owner] = [await memberById(db, id), await memberById(db, ownerId)];
-  if (!driver || driver.company || !owner || !owner.company) return { ok: false, code: 'NOT_FOUND' };
-  const from = (driver.from || []).filter((one) => one !== ownerId);
-  await members(db).doc(id).update({ from: on === true ? [...from, ownerId] : from });
-  return { ok: true };
+  if (![id, ownerId].every((one) => ID_RE.test(String(one || '')))) return { ok: false, code: 'NOT_FOUND' };
+  return db.runTransaction(async (tx) => {
+    const ref = members(db).doc(id);
+    const [driver, owner] = [await tx.get(ref), await tx.get(members(db).doc(ownerId))];
+    if (!driver.exists || driver.data().company || !owner.exists || !owner.data().company) return { ok: false, code: 'NOT_FOUND' };
+    const from = (driver.data().from || []).filter((one) => one !== ownerId);
+    await listChanged(db, tx, [ownerId]);
+    tx.update(ref, { from: on === true ? [...from, ownerId] : from });
+    return { ok: true };
+  });
 }
 
 export async function memberById(db, id) {

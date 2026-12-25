@@ -272,11 +272,14 @@ function at(ms){var d=new Date(ms+324e5);return clock(('0'+d.getUTCHours()).slic
 var mapTexts={}; // 기사님이 고친 말. 이 배차의 확정 화면을 보는 동안에만 있다
 /** 지도 앱으로 보내면 안 되는 글이면 까닭. '한 번 더' 는 주소를 통째로 적은 것이라 기사님이 보고 한 번 더 누르면 보낸다. */
 var TWICE='주소를 그대로 적었어요. 손님 이름이나 호수가 없으면 한 번 더 눌러 주세요.';
-function notForMap(text,address,guess){
+function notForMap(text,where,guess){
   var flat=function(t){return t.normalize('NFKC').replace(/\\s/g,'');},mine=flat(text);
+  // 예약에 손님 이름이 있으면 그 이름도 본다(한글 두 글자, 영어 네 글자부터)
+  var names=(where.guest||'').normalize('NFKC').toLowerCase().split(/[\\s,./()]+/).filter(function(one){return one.length>=(/[a-z]/.test(one)?4:2);});
   if(!mine)return '도로명이나 건물 이름을 적어 주세요.';
-  if(/[0-9]+(호(?!선)|층)|[0-9]{2,}동|비번|비밀|암호|현관|출입|도어|열쇠|님|pin[0-9]|passcode|password|room[0-9]|[*#\\/:]|[0-9]{5}|01[0-9]-/i.test(mine))return '손님 이름, 호수, 비밀번호, 전화번호로 보이는 글이 있어요. 도로명이나 건물 이름만 남겨 주세요.';
-  if(mine===flat(guess)||mine.indexOf(flat(address))<0)return '';
+  if(/[0-9]+(호(?!선)|층)|[0-9]{2,}동|비번|비밀|번호|암호|현관|공동|출입|도어|열쇠|님|pin[0-9]|passcode|password|room[0-9]|[*#\\/:]|[0-9]{5}|01[0-9]-/i.test(mine)||names.some(function(name){return mine.toLowerCase().indexOf(name)>=0;}))return '손님 이름, 호수, 비밀번호, 전화번호로 보이는 글이 있어요. 도로명이나 건물 이름만 남겨 주세요.';
+  // 타는 곳을 찾을 때 내리는 곳을 붙이는 수도 있어 두 주소를 다 본다
+  if(mine===flat(guess)||![where.pickup,where.dropoff].some(function(one){return one&&mine.indexOf(flat(one))>=0;}))return '';
   return /[0-9]/.test(mine)?'주소를 그대로 붙이면 호수까지 넘어갈 수 있어요. 도로명이나 건물 이름만 남겨 주세요.':TWICE;
 }
 function rideDay(day,where){
@@ -294,7 +297,7 @@ function rideDay(day,where){
     });
     // 보내면 안 되는 글일 때는 링크 자체가 없다. 길게 눌러 새 탭으로 열 수도 없다
     function aim(){
-      bad=notForMap(box.value,address,guess);if(bad===TWICE&&seen===box.value)bad='';
+      bad=notForMap(box.value,where,guess);if(bad===TWICE&&seen===box.value)bad='';
       links.forEach(function(one){if(bad)one[0].removeAttribute('href');else one[0].href=one[1]+encodeURIComponent(box.value.trim());one[0].tabIndex=0;one[0].setAttribute('role',bad?'button':'link');});
     }
     box.oninput=function(){mapTexts[key]=box.value;aim();};aim();

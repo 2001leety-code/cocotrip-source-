@@ -692,11 +692,11 @@ it('지도 앱에는 칸에 보이는 글만 넘어간다. 모르는 주소면 �
 
 it('주소를 통째로 붙이거나 호수, 비밀번호, 전화번호가 보이면 지도 앱을 열지 않는다. 고친 말은 다른 배차로 넘어가지 않는다', async () => {
   const address = '가짜빌라 703 비번 1234';
-  const ride = (state = 'accepted') => ({ ...ACCEPTED, state, known: true, details: { ...ACCEPTED.details, pickup: address }, day: { open: true, steps: {}, map: { pickup: '', dropoff: '' } } });
+  const ride = (state = 'accepted') => ({ ...ACCEPTED, state, known: true, details: { ...ACCEPTED.details, guest: '박손님이 Jonathan Li', pickup: address, dropoff: '가짜빌라 김가짜 (2층 옆문 2468)' }, day: { open: true, steps: {}, map: { pickup: '', dropoff: '' } } });
   await open(ride());
   const box = () => view().querySelector('.find') as HTMLInputElement;
   const go = (text: string) => { box().value = text; box().dispatchEvent(new Event('input')); const click = new MouseEvent('click', { bubbles: true, cancelable: true }); click.preventDefault = vi.fn(click.preventDefault.bind(click)); view().querySelector('.map a')!.dispatchEvent(click); return !click.defaultPrevented; };
-  expect([address, '가짜빌라 302호', '가짜아파트 101동', '김가짜 01000001111', '공동현관 #12', '가짜빌라/PIN2468', '서울역 앞 김가짜님'].map(go)).toEqual(Array(7).fill(false));
+  expect([address, '가짜빌라 302호', '가짜아파트 101동', '김가짜 01000001111', '공동현관 #12', '가짜빌라/PIN2468', '서울역 앞 김가짜님', '가짜빌라 김가짜 (2층 옆문 2468)', '가짜빌라 공동문 번호 2468', '가짜빌라 jonathan', '가짜빌라 박손님이'].map(go)).toEqual(Array(11).fill(false));
   expect(view().querySelector('.map a')!.hasAttribute('href')).toBe(false); // 길게 눌러 새 탭으로 여는 길도 없다
   expect(view().querySelector('.tip')!.textContent).toContain('도로명이나 건물 이름만 남겨 주세요');
   expect(['가짜빌라', '서울 중구 퇴계로 77', '2호선 강남역', '역삼1동 가짜빌딩'].map(go)).toEqual([true, true, true, true]);

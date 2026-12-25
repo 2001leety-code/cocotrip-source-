@@ -78,7 +78,8 @@ const endMs = (one) => tourDateEndKstMs(one.date);
 /** 띄어쓰기와 "기사님" 같은 말을 뺀 이름. "김가짜 기사님"은 "김가짜"와 같다. */
 const coreName = (text) => { const name = text.normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase(); return name.replace(/(?<=..)(?:기사|사장|실장|부장|대표|선생)?님?$/, '') || name; };
 
-const sameList = (seen, now) => Array.isArray(seen) && seen.length === now.length && now.every((id) => seen.includes(id));
+/** 이 사장님의 기사님 명단이 몇 번 바뀌었는지. 잇거나 끊거나 초대를 지울 때마다 오른다 */
+export const listNoOf = (owner) => owner.listNo || 0;
 
 /** 답을 기다리거나 확정된 배차. 이런 배차가 있는 운행은 또 올리지 않는다. */
 const liveUntil = (one) => Math.max(endMs(one), startMs(one) + 12 * 60 * MINUTE); // 밤늦은 운행은 자정이 지나도 아직 하는 중이다
@@ -95,10 +96,10 @@ const shareText = (one, url) => `[${one.company}] 새 배차예요.\n${dayText(o
 
 /**
  * 사장님이 배차 하나를 올린다. 부르는 쪽이 스위치와 사장님(owner.company)을 확인한 뒤에만 부른다.
- * driver = { memberId } 이 사장님의 배차를 받기로 한 초대 기사님(아니면 MEMBER_CHANGED), 또는 { name, phone, notOf } 링크로 답할 기사님
+ * driver = { memberId } 이 사장님의 배차를 받기로 한 초대 기사님(아니면 MEMBER_CHANGED), 또는 { name, phone, checked } 링크로 답할 기사님
  *   이름이 초대된 분과 같으면 USE_MEMBER, 초대가 지워진 분과 같으면 REMOVED_DRIVER. 별명으로 적으면 이름으로는 알 수 없어서,
- *   링크로 보낼 때마다 명단에 있는 분도 초대가 지워진 분도 아니라는 사장님의 확인을 받는다. notOf = 확인할 때 화면에 있던 명단.
- *   없거나 그 사이 명단이 바뀌었으면 CHECK_DRIVER
+ *   링크로 보낼 때마다 명단에 있는 분도 초대가 지워진 분도 아니라는 사장님의 확인을 받는다. checked = 확인할 때 화면에 있던 명단의 번호.
+ *   없거나 그 사이 명단이 한 번이라도 바뀌었으면(되돌아왔어도) CHECK_DRIVER
  * key = 화면이 만든 256비트 값. 같은 key 는 같은 배차다: 답을 못 받아 다시 보내도 하나만 생긴다. 적은 것이 다르면 ALREADY_SENT
  * againOf = 다시 올리는 앞 배차. 그 배차나, 그 배차에서 이어 올린 다른 배차가 아직 살아 있으면 STILL_LIVE. 날짜를 바꿔도 같은 운행으로 본다(자정을 넘겨 늦어진 픽업)
  * 이어 올린 것이 아니어도 날짜와 시간, 두 주소가 모두 같은 배차가 살아 있으면 SAME_RIDE
@@ -117,7 +118,6 @@ export async function sendPartnerDispatch({ db, owner, form, driver, key, againO
   if (!member && !mobile) return { ok: false, code: 'DRIVER_PHONE_REQUIRED' };
   const sameName = (one) => coreName(one) === coreName(name);
   if (!member && invited.some((one) => sameName(one.name))) return { ok: false, code: 'USE_MEMBER' };
-  if (!member && !sameList(driver.notOf, invited.map((one) => one.id))) return { ok: false, code: 'CHECK_DRIVER' };
   const all = db.collection(PARTNER_DISPATCHES);
   const ownerRef = db.collection(DISPATCH_MEMBERS).doc(owner.id);
   const token = createHash('sha256').update(`${owner.id}:${key}`).digest('base64url');
@@ -136,7 +136,9 @@ export async function sendPartnerDispatch({ db, owner, form, driver, key, againO
       return [...Object.keys(trip), 'ownerId', 'driverName', 'memberId', 'phoneHash'].every((name) => saved[name] === one[name]) ? made(saved) : { ok: false, code: 'ALREADY_SENT' };
     }
     // 이 사장님의 다른 올리기와 부딪치게 초대 문서도 함께 읽고 쓴다 — 두 화면에서 같이 눌러도 한 운행에 배차 하나
-    if (!(await tx.get(ownerRef)).exists) return { ok: false, code: 'NOT_INVITED' };
+    const boss = await tx.get(ownerRef);
+    if (!boss.exists) return { ok: false, code: 'NOT_INVITED' };
+    if (!member && driver.checked !== listNoOf(boss.data())) return { ok: false, code: 'CHECK_DRIVER' };
     const mine = (await tx.get(all.where('ownerId', '==', owner.id))).docs.map((doc) => ({ id: doc.id, ref: doc.ref, ...doc.data() }));
     const live = mine.filter((item) => isLive(item, nowMs));
     if (live.filter((item) => item.status === 'sent').length >= MAX_OPEN) return { ok: false, code: 'TOO_MANY' };

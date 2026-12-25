@@ -7,7 +7,7 @@
  *   form = { to, from, pickup, dropoff, date, time, pax, payKrw, payWhen: day|next|month, carrier: rental|bus|taxi, confirmed: carrier 와 같은 값 }
  *   account = 화면을 열 때의 초대 번호. 그 사이 다른 회사로 다시 초대됐으면 ACCOUNT_CHANGED
  *   key = 화면이 만든 값. 답을 못 받아 같은 key 로 다시 보내면 같은 답이 온다. againOf = 다시 올리는 앞 배차의 id
- *   driver = { memberId } 초대한 기사님: 알림이 가고 배차 바로가기에서 답한다. 또는 { name, phone, notOf }: 링크로 답한다. notOf = 사장님이 "이분들도, 초대가 지워진 분도 아니다"라고 확인할 때 본 명단(id 들)
+ *   driver = { memberId } 초대한 기사님: 알림이 가고 배차 바로가기에서 답한다. 또는 { name, phone, checked }: 링크로 답한다. checked = 사장님이 "명단에 있는 분도, 초대가 지워진 분도 아니다"라고 확인할 때 본 listNo
  *   지역 칸은 알아본 시, 군, 동네 이름만 남긴다. 못 알아보면 INVALID_AREA
  * POST { action: 'cancel', id }          → { wasAccepted, alerted }
  */
@@ -17,7 +17,7 @@ import { buildAdminJsonCors } from './_shared/cors.js';
 import { captureError } from './_shared/sentry.js';
 import { publicSiteOrigin } from './_shared/internal-base-url.js';
 import { alertMember, memberById, memberOfLogin, tellMember } from './_shared/dispatch-members.js';
-import { cancelPartnerDispatch, driversOf, listPartnerDispatches, PARTNER_DISPATCHES, partnerOn, sendPartnerDispatch } from './_shared/partner-dispatch.js';
+import { cancelPartnerDispatch, driversOf, listNoOf, listPartnerDispatches, PARTNER_DISPATCHES, partnerOn, sendPartnerDispatch } from './_shared/partner-dispatch.js';
 
 export const maxDuration = 15;
 export const config = { runtime: 'nodejs' };
@@ -41,7 +41,7 @@ export default async function handler(req, res) {
 
     if (req.method === 'GET') {
       const [drivers, dispatches] = await Promise.all([driversOf(db, owner.id), listPartnerDispatches({ db, ownerId: owner.id })]);
-      return send(200, { ok: true, data: { account: owner.id, company: owner.company, drivers: drivers.map(({ id, name, uid }) => ({ id, name, joined: !!uid })), dispatches } });
+      return send(200, { ok: true, data: { account: owner.id, company: owner.company, listNo: listNoOf(owner), drivers: drivers.map(({ id, name, uid }) => ({ id, name, joined: !!uid })), dispatches } });
     }
 
     let body = req.body;
