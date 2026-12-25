@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildChatInput, buildChatInstruction, chatFailureReply, TAX_OR_BOOKING, CHANGE, CHAT_REST, EMERGENCY_BLOCK, composeChatReply, HANDOFF_REPLY, WRONG_PAYMENT, loadChatEntries, parseChatChoice } from '../../api/_shared/support-chat.js';
+import { buildChatInput, buildChatInstruction, chatFailureReply, TAX_OR_BOOKING, NOT_BOOKING, NOT_SHOP_TAX, CHANGE, CHAT_REST, EMERGENCY_BLOCK, composeChatReply, HANDOFF_REPLY, WRONG_PAYMENT, loadChatEntries, parseChatChoice } from '../../api/_shared/support-chat.js';
 import { loadDraftEntries } from '../../api/_shared/support-manual-draft.js';
 import { CHAT_PRICE_TOURS } from '../../api/_shared/support-manual-prices.js';
 import { MANUAL_MORE } from '../../api/_shared/support-manual-more.js';
@@ -141,7 +141,7 @@ describe('one answer for every price and booking question', () => {
     const own = byId.get('INFO-12');
     for (const [lang, text] of [['en', 'Where do I get a tax refund?'], ['en', 'How does the VAT refund work?'], ['en', 'tax-free refund at the airport?'],
       ['ko', '세금 환불은 공항에서 받나요?'], ['ko', '택스 리펀드 어떻게 해요?'], ['ja', '免税の払い戻しはどこですか'], ['zh', '怎么退税？']] as const) {
-      expect(reply(line('answer', lang, 'INFO-12'), text).reply, text).toBe(own?.[lang]);
+      expect(reply(line('answer', lang, 'INFO-12'), text), text).toMatchObject({ reply: `${own?.[lang]}\n\n${NOT_BOOKING[lang]}`, escalate: false });
     }
     // Either could be meant, or both are asked, or the model picked the other one: both answers, a sentence between them, and the team.
     for (const [ids, text] of [['INFO-12', '쇼핑할 때 낸 부가세를 공항에서 환불받을 수 있나요?'], ['CXL-1', '쇼핑할 때 낸 부가세를 공항에서 환불받을 수 있나요?'],
@@ -153,6 +153,26 @@ describe('one answer for every price and booking question', () => {
       expect(at).toEqual([...at].sort((a, b) => a - b));
       expect(at[1]).toBe(at[0] + 1);
       expect(result.escalate).toBe(true);
+    }
+    // The words that NOT_BOOKING asks for bring our own rule and the team, also when the model picks nothing.
+    for (const text of ['booking refund', '예약 환불', '予約の返金', '预订退款']) {
+      const lang = reply('', text).language as 'en';
+      expect(NOT_BOOKING[lang]).toContain(text);
+      expect(reply('', text), text).toMatchObject({ reply: expect.stringContaining(byId.get('CXL-1')?.[lang] || '?'), escalate: true });
+    }
+    // Whatever the model picks for words that no list knows, the answer says which refund it is about.
+    for (const text of ['買い物で払った付加価値税の払い戻しは空港でできますか？', '세금 환급은 어디서 받나요? 투어 예약금은 언제까지 전액 환급되나요?', '공항에서 부가가치세 환급 신청했는데 언제 카드로 환불되나요?', 'When do I get my IVA?', 'the money for my shopping?']) {
+      for (const lang of LANGS) {
+        const shops = reply(line('answer', lang, 'INFO-12'), text).reply;
+        expect(shops.includes(NOT_BOOKING[lang]) || shops.includes(TAX_OR_BOOKING[lang]), text).toBe(true);
+        const booking = reply(line('answer', lang, 'CXL-1'), text).reply;
+        expect(booking.includes(NOT_SHOP_TAX[lang]) || booking.includes(TAX_OR_BOOKING[lang]), text).toBe(true);
+      }
+    }
+    for (const text of ['세금 환급은 어디서 받나요? 투어 예약금은 언제까지 전액 환급되나요?', '공항에서 부가가치세 환급 신청했는데 언제 카드로 환불되나요?', '買い物で払った付加価値税の払い戻しは空港でできますか？ ツアーの返金期限は？']) for (const id of ['INFO-12', 'CXL-1']) {
+      const result = reply(line('answer', 'ko', id), text);
+      for (const block of [own?.ko, TAX_OR_BOOKING.ko, byId.get('CXL-1')?.ko]) expect(result.reply, text).toContain(block);
+      expect(result.escalate, text).toBe(true);
     }
     // VAT in the price and the refund deadline: the deadline is not lost.
     expect(reply(line('answer', 'ko', 'PAY-6,CXL-1'), '투어 요금에 부가세가 포함되나요? 출발 얼마 전까지 전액 돌려받을 수 있나요?').reply).toContain(byId.get('CXL-1')?.ko);
@@ -180,7 +200,7 @@ describe('one answer for every price and booking question', () => {
 });
 
 describe('one answer for every cancellation, change and refund', () => {
-  const whole = (lang: typeof LANGS[number]) => [HANDOFF_REPLY[lang], WRONG_PAYMENT[lang], byId.get('CXL-1')?.[lang], CHANGE[lang]].join('\n\n');
+  const whole = (lang: typeof LANGS[number]) => [HANDOFF_REPLY[lang], WRONG_PAYMENT[lang], byId.get('CXL-1')?.[lang], NOT_SHOP_TAX[lang], CHANGE[lang]].join('\n\n');
   const texts = ['I want to cancel tomorrow\'s tour', 'My flight was cancelled, cancel my pickup', 'My concert is off, refund please', 'Can I change the date?', '내일 투어 취소할게요', '날짜를 바꾸고 싶어요', '차가 안 왔어요 환불해 주세요',
     '公演が延期になったので日程を変更したい', 'ライブがキャンセルになりました', '演唱会改期了，怎么办', '航班KE012的接机，我想取消', '我要退款',
     'Can I cancel free of charge?', 'Will I be charged if I cancel?', 'I paid extra for a child seat. Is cancellation free?', '결제한 뒤에도 무료로 취소할 수 있나요?', '두 번 취소해도 무료인가요?', 'カードで支払いましたが、無料でキャンセルできますか', '付款后可以免费取消两次吗',

@@ -86,16 +86,32 @@ export const CHAT_REST = {
 // It never says "cancel it yourself": the reason may be one that our team refunds. A guest who was charged may have no booking, so no
 // sentence here says that there is one or that a mail was sent.
 // A shop's tax refund is not a booking refund. The phrase is taken out before the words above are looked for, so "I want a refund" beside it still counts.
-const TAX_REFUND = /(?:tax|vat|duty)(?:[- ]?free)?[- ]*(?:cash )?refunds?|refund(?:s|ed)? (?:of |for |on |from )?(?:the |my |any )?(?:shopping |sales )?(?:tax|vat)\b|(?:택스|텍스) ?(?:리펀드|리펀|환급|환불)|(?:세금|부가세|면세) ?(?:은|는|을|를|도)? ?(?:환급|환불)|タックス ?リファンド|(?:税金|消費税|免税)(?:の|は|を)?(?:還付|返金|払い戻)|退税|退稅/gi;
+const TAX_REFUND = /(?:tax|vat|duty)(?:[- ]?free)?[- ]*(?:cash )?refunds?|refund(?:s|ed)? (?:of |for |on |from )?(?:the |my |any )?(?:shopping |sales )?(?:tax|vat)\b|(?:택스|텍스) ?(?:리펀드|리펀|환급|환불)|(?:세금|부가(?:가치)?세|면세) ?(?:은|는|을|를|도)? ?(?:환급|환불)|タックス ?リファンド|(?:税金|消費税|付加価値税|免税)(?:の|は|を)?(?:還付|返金|払い戻)|退税|退稅/gi;
 const TAX_ENTRY = 'INFO-12';
-const TAX_WORDS = /\btax|\bvat\b|duty[- ]free|세금|부가세|면세|택스|텍스 ?리|免税|タックス|消費税|税金|退税|退稅/i;
-const CHANGE_WORDS = /취소|환불|변경|바꾸|바꿀|바꿔|미루|미룰|연기|cancel|refund|money back|\bchang(?:e|ing)|resched|postpone|キャンセル|取り消|取消|返金|払い戻|変更|延期|退款|退钱|退錢|退订|退訂|改期|改签|更改|变更|變更|推迟/i;
+const TAX_WORDS = /\btax|\bvat\b|\bgst\b|\btva\b|\biva\b|duty[- ]free|세금|부가(?:가치)?세|면세|택스|텍스 ?리|免税|タックス|消費税|付加価値税|增值税|增值稅|税金|退税|退稅/i;
+const CHANGE_WORDS = /취소|환불|환급|돌려받|변경|바꾸|바꿀|바꿔|미루|미룰|연기|cancel|refund|money back|\bchang(?:e|ing)|resched|postpone|キャンセル|取り消|取消|返金|払い戻|還付|変更|延期|退款|退钱|退錢|退订|退訂|改期|改签|更改|变更|變更|推迟/i;
 const asksChange = text => CHANGE_WORDS.test(text.replace(TAX_REFUND, ' '));
 export const WRONG_PAYMENT = {
   ko: '잘못 결제되었거나 두 번 결제된 금액, 결제만 되고 예약이 없는 금액은 담당자가 따로 확인합니다. 아래 취소 규칙은 그런 금액에 적용되지 않습니다.',
   en: 'If you were charged by mistake or twice, or were charged but have no booking, our team checks that payment separately. The cancellation rule below does not apply to it.',
   ja: '誤った決済や二重の決済、決済だけが行われてご予約がない場合は、担当者が個別に確認いたします。以下のキャンセル規定は、その金額には適用されません。',
   zh: '如果是错误扣款、重复扣款，或已扣款却没有预订，由工作人员单独核实。以下取消规则不适用于该款项。',
+};
+// Which refund a guest means cannot be told from words for certain, and the model can pick the wrong one. So no answer leaves it open: the
+// answer about shops always says that a booking has its own rule, and the answer about a booking always says that shops are not part of it.
+/** Under our own rule, always. */
+export const NOT_SHOP_TAX = {
+  ko: '위 규칙은 저희 투어나 차량 예약에만 해당합니다. 한국 가게에서 산 물건의 세금 환급은 저희가 처리하지 않으니, 공항이나 시내의 환급 창구, 또는 영수증에 적힌 환급 회사에 확인해 주세요.',
+  en: 'This rule is only for tour and vehicle bookings with us. We do not handle the tax refund for things you buy in Korean shops: please ask a refund counter at the airport or in the city, or the refund company named on your receipt.',
+  ja: 'この規定は、当社のツアーや車のご予約だけに当てはまります。韓国のお店で買った品物の税金の還付は当社では扱っておりませんので、空港や市内の還付カウンター、またはレシートに書かれた還付会社にご確認ください。',
+  zh: '以上规则只适用于我们的行程或用车预订。在韩国商店购物的退税不由我们办理，请向机场或市内的退税柜台，或收据上注明的退税公司确认。',
+};
+/** Below the answer about shops when nothing in the message names a booking. The words in quotes bring our own rule and the team. */
+export const NOT_BOOKING = {
+  ko: '위 내용은 한국 가게에서 산 물건의 세금 환급입니다. 저희 투어나 차량 예약의 취소와 환불은 규칙이 다릅니다. 그 내용이 궁금하시면 "예약 환불"이라고 보내 주세요.',
+  en: 'The part above is about the tax refund for things you buy in Korean shops. Cancelling or refunding a tour or vehicle booking with us has its own rule: if you need that, please send "booking refund".',
+  ja: '上の内容は、韓国のお店で買った品物の税金の還付についてです。当社のツアーや車のご予約のキャンセルと返金は規定が異なります。そちらをお知りになりたい場合は「予約の返金」と送ってください。',
+  zh: '以上是在韩国商店购物的退税说明。我们的行程或用车预订的取消和退款另有规则，如需了解，请发送“预订退款”。',
 };
 /** Stands between the tax refund of a shop and our own rule, so that neither is read as the other. */
 export const TAX_OR_BOOKING = {
@@ -257,7 +273,7 @@ const said = earlier => earlier.filter(text => typeof text === 'string' && text.
 function changeAnswer() {
   let rule;
   try { rule = loadChatEntries().find(item => item.id === 'CXL-1'); } catch { /* the hand-over stands without it */ }
-  return [HANDOFF_REPLY, ...(rule ? [WRONG_PAYMENT, rule] : []), CHANGE];
+  return [HANDOFF_REPLY, ...(rule ? [WRONG_PAYMENT, rule, NOT_SHOP_TAX] : []), CHANGE];
 }
 
 /** The AI itself failed: hand the whole message over. */
@@ -281,11 +297,11 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
   const known = Boolean(choice) && choice.ids.every(id => byId.has(id));
   const ids = known ? choice.ids : [];
   const danger = Boolean(choice?.ids.includes(EMERGENCY_ENTRY)) || maybeUnwell(text, said(earlier));
-  // The tax answer stands alone only when the guest wrote "tax refund" itself and nothing about a booking. In every other case nobody
-  // guesses which refund is meant: both answers go, with a sentence between them that says which is which, and the team is called.
+  // The tax answer goes without our own rule only when the guest wrote "tax refund" itself and nothing else about money back, and then
+  // NOT_BOOKING stands below it. In every other case both answers go, with a sentence between them, and the team is called.
   const pickedTax = ids.includes(TAX_ENTRY);
   const changes = asksChange(text) || ids.some(id => /^(?:CXL|CHG)-/.test(id)) || (pickedTax && text.search(TAX_REFUND) === -1);
-  const shopTax = changes && (pickedTax || TAX_WORDS.test(text)) && byId.has(TAX_ENTRY) ? [byId.get(TAX_ENTRY), TAX_OR_BOOKING] : [];
+  const bothRefunds = changes && (pickedTax || TAX_WORDS.test(text)) && byId.has(TAX_ENTRY) ? [byId.get(TAX_ENTRY), TAX_OR_BOOKING] : [];
   const dietary = DIETARY.test(text);
   if (known && ['hello', 'thanks'].includes(choice.status) && !ids.length && !danger && !changes && !dietary) return answerFrom([choice.status === 'hello' ? HELLO : THANKS], language, false);
 
@@ -299,8 +315,8 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
   const blocks = [
     // The hand-over goes first when a booking page follows: 119 and 112 stand above every link, also for a word no list knows.
     ...(danger ? [EMERGENCY_BLOCK] : []),
-    ...(changes ? [HANDOFF_REPLY, ...shopTax, ...changeAnswer().slice(1)] : quote && !danger ? [HANDOFF_REPLY] : []),
-    ...kept.map(id => byId.get(id)),
+    ...(changes ? [HANDOFF_REPLY, ...bothRefunds, ...changeAnswer().slice(1).filter(block => !(bothRefunds.length && block === NOT_SHOP_TAX))] : quote && !danger ? [HANDOFF_REPLY] : []),
+    ...kept.flatMap(id => (id === TAX_ENTRY ? [byId.get(id), NOT_BOOKING] : [byId.get(id)])),
     ...(quote ? [QUOTE] : []),
   ];
   const partial = !known || quote || choice.status !== 'answer' || kept.length < picked.length || (dietary && !ids.includes(FOOD_ENTRY));
