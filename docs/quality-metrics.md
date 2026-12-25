@@ -28,6 +28,8 @@ PR-D (2026-05-07) 도입.
 > (모든 day 를 lodging 으로 시작·종료하라는 프롬프트 강제)를 결함으로 세고 있었다.
 > 운영 플랜 25건 재채점: 79.8 → 95.8. 상세 = `api/_ai_core/qualityMetrics.js` 헤더.
 
+> 관리 화면(`/admin/quality`)에 보이는 한글 이름은 `src/pages/AdminQualityDashboard.tsx` 의 `METRIC_TEXT` 에 있다. 세는 법을 바꾸면 이름도 함께 바꾼다.
+
 **중요 — per-segment 와 per-plan 혼동 주의**: 1 plan 안에 10 segment 가 있으면
 `tight_schedule` 한 plan 에서 최대 10 카운트 가능. admin 대시보드의 "빡빡한 일정 10건"
 은 plan 1건의 10 segment 모두 빡빡한 케이스도 정상 데이터.
