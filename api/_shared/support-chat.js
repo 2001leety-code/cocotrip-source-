@@ -88,7 +88,7 @@ export const CHAT_REST = {
 // A shop's tax refund is not a booking refund. The phrase is taken out before the words above are looked for, so "I want a refund" beside it still counts.
 const TAX_REFUND = /(?:tax|vat|duty)(?:[- ]?free)?[- ]*(?:cash )?refunds?|refund(?:s|ed)? (?:of |for |on |from )?(?:the |my |any )?(?:shopping |sales )?(?:tax|vat)\b|(?:택스|텍스) ?(?:리펀드|리펀|환급|환불)|(?:세금|부가세|면세) ?(?:은|는|을|를|도)? ?(?:환급|환불)|タックス ?リファンド|(?:税金|消費税|免税)(?:の|は|を)?(?:還付|返金|払い戻)|退税|退稅/gi;
 const TAX_ENTRY = 'INFO-12';
-const TAX_WORDS = /\btax|\bvat\b|duty[- ]free|세금|부가세|면세|환급|택스|텍스 ?리|免税|消費税|税金|退税|退稅/i;
+const TAX_WORDS = /\btax|\bvat\b|duty[- ]free|세금|부가세|면세|택스|텍스 ?리|免税|タックス|消費税|税金|退税|退稅/i;
 const CHANGE_WORDS = /취소|환불|변경|바꾸|바꿀|바꿔|미루|미룰|연기|cancel|refund|money back|\bchang(?:e|ing)|resched|postpone|キャンセル|取り消|取消|返金|払い戻|変更|延期|退款|退钱|退錢|退订|退訂|改期|改签|更改|变更|變更|推迟/i;
 const asksChange = text => CHANGE_WORDS.test(text.replace(TAX_REFUND, ' '));
 export const WRONG_PAYMENT = {
@@ -262,15 +262,16 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
   const known = Boolean(choice) && choice.ids.every(id => byId.has(id));
   const ids = known ? choice.ids : [];
   const danger = Boolean(choice?.ids.includes(EMERGENCY_ENTRY)) || maybeUnwell(text, said(earlier));
-  const changes = asksChange(text) || ids.some(id => /^(?:CXL|CHG)-/.test(id));
-  // A shop's tax and a booking in one message, or one that could be either: both answers go, with a sentence that says which is which.
-  const tax = TAX_WORDS.test(text);
-  const shopTax = changes && tax && byId.has(TAX_ENTRY) ? [byId.get(TAX_ENTRY), TAX_OR_BOOKING] : [];
+  // The tax answer stands alone only when the guest wrote "tax refund" itself and nothing about a booking. In every other case nobody
+  // guesses which refund is meant: both answers go, with a sentence between them that says which is which, and the team is called.
+  const pickedTax = ids.includes(TAX_ENTRY);
+  const changes = asksChange(text) || ids.some(id => /^(?:CXL|CHG)-/.test(id)) || (pickedTax && text.search(TAX_REFUND) === -1);
+  const shopTax = changes && (pickedTax || TAX_WORDS.test(text)) && byId.has(TAX_ENTRY) ? [byId.get(TAX_ENTRY), TAX_OR_BOOKING] : [];
   const dietary = DIETARY.test(text);
   if (known && ['hello', 'thanks'].includes(choice.status) && !ids.length && !danger && !changes && !dietary) return answerFrom([choice.status === 'hello' ? HELLO : THANKS], language, false);
 
   const answers = known && ['answer', 'partial'].includes(choice.status);
-  const picked = answers ? ids.filter(id => !(id === TAX_ENTRY && (changes || !tax)) && ![EMERGENCY_ENTRY, QUOTE_ENTRY].includes(id) && !/^(?:CXL|CHG)-/.test(id)) : [];
+  const picked = answers ? ids.filter(id => !(id === TAX_ENTRY && changes) && ![EMERGENCY_ENTRY, QUOTE_ENTRY].includes(id) && !/^(?:CXL|CHG)-/.test(id)) : [];
   const kept = picked.slice(0, CHAT_MAX_ENTRIES).filter(id => !(danger && sellsOnline(byId.get(id))));
   // Food safety: a message that names a diet or an allergy always gets the entry that promises nothing.
   if (known && dietary && !kept.includes(FOOD_ENTRY) && byId.has(FOOD_ENTRY)) kept.push(FOOD_ENTRY);
