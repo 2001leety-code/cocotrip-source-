@@ -12,6 +12,7 @@ import AccountDeletion from '../../src/pages/AccountDeletion';
 import LinksPage from '../../src/pages/LinksPage';
 import NotFoundPage from '../../src/pages/NotFoundPage';
 import Privacy from '../../src/pages/Privacy';
+import { PRIVACY_EFFECTIVE_DATE } from '../../src/pages/privacyVersions';
 import Terms from '../../src/pages/Terms';
 import TravelTerms from '../../src/pages/TravelTerms';
 import WhatsAppSupportPage from '../../src/pages/WhatsAppSupportPage';
@@ -74,7 +75,8 @@ describe('legal pages: the same words with the switch on and off', () => {
   }
 
   it('privacy: the notice and the older version follow the date switch on both sides', () => {
-    for (const [when, pending] of [['2026-12-26T14:59:00Z', true], ['2026-12-26T15:01:00Z', false]] as const) {
+    const START = new Date(`${PRIVACY_EFFECTIVE_DATE}T00:00:00+09:00`).getTime();
+    for (const [when, pending] of [[START - 60_000, true], [START + 60_000, false]] as const) {
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(new Date(when));
       const { before, after } = both(Privacy, '/privacy');
