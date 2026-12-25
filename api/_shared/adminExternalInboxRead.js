@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto';
 import { companyGmailInboxConfigForAccount, readCompanyGmailInboxConfigs } from './company-gmail-inbox-registry.js';
 import { readAutoReply } from './whatsapp-auto-reply.js';
-import { needsKorean, readKoreanTranslation } from './whatsapp-message-korean.js';
-import { namesPersonalMatter } from './support-chat.js';
+import { keepFromAi, needsKorean, readKoreanTranslation } from './whatsapp-message-korean.js';
 import { readWhatsAppInboxConfig } from './whatsapp-inbox.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION, EXTERNAL_INBOX_STATE_COLLECTION } from './external-inbox-store.js';
 import {
@@ -168,5 +167,5 @@ export async function loadExternalInboxDetail({ db, id, configs, nowMs, timeoutM
     bounded(readKoreanTranslation(db, id), timeoutMs).catch(() => ''),
   ]);
   return { ...message, ...(autoReply ? { autoReply: { ...autoReply, personal: undefined } } : {}), ...(textKo ? { textKo } : {}),
-    ...(!textKo && needsKorean(message.text) && (namesPersonalMatter(message.text) || autoReply?.personal) ? { notForAi: true } : {}) };
+    ...(!textKo && needsKorean(message.text) && (keepFromAi(message.text) || autoReply?.personal) ? { notForAi: true } : {}) };
 }

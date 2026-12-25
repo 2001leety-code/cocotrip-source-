@@ -20,8 +20,8 @@ import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from './external-inbox-reply-workflow.js';
 import { getFailClosedRuntimeFlag } from './runtime-flags.js';
 import { finishedModelText } from './support-manual-draft.js';
-import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, loadChatEntries, namesPersonalMatter, personalMatterReply, soundsHurt } from './support-chat.js';
-import { withoutContacts } from './whatsapp-message-korean.js';
+import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, loadChatEntries, personalMatterReply, soundsHurt } from './support-chat.js';
+import { keepFromAi, withoutContacts } from './whatsapp-message-korean.js';
 import { readWhatsAppReplyConfig } from './whatsapp-reply-sender.js';
 import { createWhatsAppReplyResolver } from './whatsapp-reply-source.js';
 import { WHATSAPP_SESSIONS_COLLECTION, validateSupportSession } from './whatsapp-support-sessions.js';
@@ -77,10 +77,10 @@ export const TEXT_ONLY = {
 };
 /** A request for a person, alone or inside a sentence. After it the bot stays silent in this consultation. */
 export const WANTS_PERSON = new RegExp([
-  '^\\s*(?:human|agent|person|staff|operator)[^\\p{L}\\p{N}]*$',
+  '^\\s*(?:(?:a |real )?(?:human|agent|person|staff|operator)(?:[ ,]*please)?|please[ ,]*(?:human|agent|staff|operator))[^\\p{L}\\p{N}]*$',
   '\\b(?:talk|speak|chat|connect(?: me)?|transfer(?: me)?|get me|contact) (?:to|with|through to) (?:an? |the |your |some)?(?:real |live |actual )?(?:human|person|someone|somebody|agent|staff|operator|representative|team member|one)\\b',
   '\\b(?:real|live|actual) (?:human|person|agent)\\b|\\bhuman (?:agent|help|support|please)\\b|not (?:a |an )?(?:bot|robot|ai)\\b',
-  '^\\s*(?:담당자|상담원|상담사|직원|사람)(?:요|이요)?[^\\p{L}\\p{N}]*$|(?:담당자|상담원|상담사|직원)(?:이랑|랑|하고|과|와|에게|한테|을|를|으로|로)? ?.{0,8}(?:연결|바꿔|불러|통화|얘기|이야기|대화|상담)|(?<![\\d몇한두세네섯곱덟홉열] ?)사람(?:(?:이랑|랑|하고|과|와|에게|한테|을|를|으로|로) ?.{0,8}| ?(?:좀 ?)?)(?:연결|바꿔|불러|통화|얘기|이야기|대화|상담)|(?:봇|로봇|ai|에이아이) ?말고',
+  '^\\s*(?:담당자|상담원|상담사|직원|사람)(?:님|분)?(?:요|이요)?[^\\p{L}\\p{N}]*$|(?:담당자|상담원|상담사|직원)(?:님|분)?(?:이랑|랑|하고|과|와|에게|한테|을|를|으로|로)? ?.{0,8}(?:연결|바꿔|불러|통화|얘기|이야기|대화|상담|부탁|계신|계시|계세)|(?<![\\d몇한두세네섯곱덟홉열] ?)사람(?:(?:이랑|랑|하고|과|와|에게|한테|을|를|으로|로) ?.{0,8}| ?(?:좀 ?)?)(?:연결|바꿔|불러|통화|얘기|이야기|대화|상담|부탁)|(?:봇|로봇|ai|에이아이) ?말고',
   '^\\s*(?:担当者|オペレーター|スタッフ|人間|有人)[^\\p{L}\\p{N}]*$|(?:担当者|オペレーター|スタッフ|人間|人)(?:と|に|へ)(?:直接)?(?:話|つな|繋|代わ|替わ|かわ|連絡|相談)|ボットではなく|AIではなく',
   '^\\s*(?:人工|人工客服|客服|真人)[^\\p{L}\\p{N}]*$|(?:转|轉|找|要|联系|聯繫|接)(?:一下)?(?:人工|真人|客服)|(?:和|跟|与)(?:真人|客服|工作人员|工作人員)|(?:不要|不想).{0,4}(?:机器人|機器人)',
 ].join('|'), 'iu');
@@ -177,7 +177,7 @@ async function claim(input) {
     const textOf = rows => rows.map(row => texts.get(row.id) || '').filter(text => text.trim()).join('\n');
     const asked = textOf(question);
     // All of the waiting messages are judged as one, also those that are too many for the question itself.
-    const named = namesPersonalMatter(textOf(waiting));
+    const named = keepFromAi(textOf(waiting));
     const personal = named || turn.mine.some(row => row.data.named === true && row.data.status !== 'waiting' && waiting[0].data.sourceAtMs - row.data.sourceAtMs <= CONTINUES_MS);
     for (const row of waiting) {
       tx.set(db.collection(AUTO_REPLIES).doc(row.id), { status: stop ? 'handed' : 'answering', answeredBy: messageId,
@@ -200,10 +200,10 @@ async function claim(input) {
 async function askManual({ question, personal, earlier, earlierForAi, createModel, recordUsage }) {
   try {
     // Without a separate consent no AI reads words about health, a diet or a belief: not now, and not as an earlier turn.
-    if (personal || namesPersonalMatter(question)) return { ...personalMatterReply({ customerText: question, earlier }), personal: true, gap: false };
+    if (personal || keepFromAi(question)) return { ...personalMatterReply({ customerText: question, earlier }), personal: true, gap: false };
     // The bot's own earlier replies stay out altogether: one of them can tell about such words too ("call 119", the entry about food).
-    const safe = earlierForAi.filter(text => !namesPersonalMatter(text));
-    const past = (namesPersonalMatter([...safe, question].join('\n')) ? [] : safe).map(text => ({ role: 'user', text: withoutContacts(text) }));
+    const safe = earlierForAi.filter(text => !keepFromAi(text));
+    const past = (keepFromAi([...safe, question].join('\n')) ? [] : safe).map(text => ({ role: 'user', text: withoutContacts(text) }));
     const entries = loadChatEntries();
     const model = await createModel({ model: 'gemini-2.5-flash', systemInstruction: buildChatInstruction(entries),
       generationConfig: { temperature: 0, maxOutputTokens: 200, thinkingConfig: { thinkingBudget: 0 } } });
@@ -343,6 +343,8 @@ async function answerTurn(turn, input) {
   // A reply that did not go out is not kept.
   await update({ status, needsStaff, ...(status === 'failed' ? { text: '', textKo: '' } : {}), ...(status === 'unknown' ? {} : { unsentUntilMs: null }) });
   if (status !== 'sent') await tell(status === 'failed' ? 'handed' : 'unknown');
+  // Answered, but the team was not told that the rest is theirs: once more now, and then every 5 minutes.
+  else if (answer.escalate && !told && await alert(answer.reason, { count: turn.waiting }) !== true) await update({ alertOwed: true }, [messageId]);
   return { code: status === 'sent' ? 'SENT' : status === 'failed' ? 'FAILED' : 'UNKNOWN', escalated: answer.escalate };
 }
 
@@ -350,15 +352,25 @@ async function answerTurn(turn, input) {
 export async function alertStuckAutoReplies({ db, now = Date.now, alert }) {
   const nowMs = now();
   const snapshot = await db.collection(AUTO_REPLIES).where('status', 'in', ['waiting', 'answering', 'sending']).limit(50).get();
-  const stuck = snapshot.docs.filter(doc => doc.data().updatedAtMs <= nowMs - STUCK_AFTER_MS);
+  const owed = await db.collection(AUTO_REPLIES).where('alertOwed', '==', true).limit(50).get();
+  const stuck = [...snapshot.docs.filter(doc => doc.data().updatedAtMs <= nowMs - STUCK_AFTER_MS), ...owed.docs];
   if (!stuck.length) return { stuck: 0 };
-  const alerted = await alert(stuck.some(doc => doc.data().reason === 'danger') ? 'danger' : stuck.some(doc => doc.data().status === 'sending') ? 'unknown' : 'stuck', { count: stuck.length });
-  if (alerted !== true) return { stuck: stuck.length, alerted: false };
+  // Somebody hurt and a reply that may not have gone out are two things to look at, so neither hides the other.
+  const reasons = [['danger', doc => doc.data().reason === 'danger'], ['unknown', doc => doc.data().status === 'sending'],
+    [owed.docs.length ? 'handed' : 'stuck', doc => doc.data().reason !== 'danger' && doc.data().status !== 'sending']];
+  let alerted = true;
+  for (const [reason, belongs] of reasons) {
+    const count = stuck.filter(belongs).length;
+    if (count && await alert(reason, { count }) !== true) alerted = false;
+  }
+  if (!alerted) return { stuck: stuck.length, alerted: false };
   await db.runTransaction(async tx => {
     const rows = [];
     for (const doc of stuck) rows.push(await tx.get(doc.ref));
     rows.forEach((row, index) => {
       if (!row.exists || row.data().updatedAtMs !== stuck[index].data().updatedAtMs) return;
+      // The guest has the reply: only the alert was missing.
+      if (row.data().alertOwed === true) { tx.set(stuck[index].ref, { alertOwed: false, updatedAtMs: nowMs }, { merge: true }); return; }
       tx.set(stuck[index].ref, { status: row.data().status === 'sending' ? 'unknown' : 'handed', reason: 'STUCK', needsStaff: true, updatedAtMs: nowMs }, { merge: true });
     });
   });
