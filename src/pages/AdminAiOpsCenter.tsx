@@ -301,6 +301,9 @@ function dispatchLabel(status: string, copy: ReturnType<typeof useOpsCopy>) {
   if (normalized === 'accepted') return copy.dispatchAccepted;
   if (normalized === 'not_required') return copy.dispatchNotRequired;
   if (normalized === 'rejected') return copy.dispatchRejected;
+  if (normalized === 'waiting') return copy.dispatchWaiting;
+  if (normalized === 'no_answer') return copy.dispatchNoAnswer;
+  if (normalized === 'mismatch') return copy.dispatchMismatch;
   return copy.dispatchUnknown;
 }
 
