@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GlanceData } from '@/lib/controlGlance';
@@ -72,10 +72,12 @@ describe('관리 첫 화면', () => {
       reply = (url) => (url === '/api/admin-owner-alerts' ? { status, body: { ok: status < 400, data: { alerts } } } : before(url));
     };
 
-    it('하나면 한 줄에서 바로 그 건으로 가고, 누른 것은 사라진다', async () => {
+    it('누르면 알림의 글을 끝까지 보여 주고, 그 건으로 가면 줄에서 사라진다', async () => {
       withAlerts([alert(1, '/admin/ai-center?inbox=m1')]);
       await open();
-      const link = await screen.findByRole('link', { name: /새 알림 1/ });
+      fireEvent.click(await screen.findByRole('button', { name: /새 알림 1/ }));
+      expect(within(screen.getByRole('dialog')).getByText('본문 1')).toBeTruthy();
+      const link = within(screen.getByRole('dialog')).getByRole('link', { name: /새 알림 1/ });
       expect(link.getAttribute('href')).toBe('/admin/ai-center?inbox=m1');
       fireEvent.click(link);
       await waitFor(() => expect(screen.queryByText(/새 알림 1/)).toBeNull());
@@ -94,12 +96,33 @@ describe('관리 첫 화면', () => {
       expect(screen.getByText('정할 것 1개')).toBeTruthy();
     });
 
+    it('첫 화면을 못 읽어도 새 알림은 다시 확인한다', async () => {
+      reply = () => ({ status: 500, body: { ok: false } });
+      await open();
+      const alert1 = await screen.findByRole('alert');
+      withAlerts([alert(1, '/admin/calendar')]);
+      fireEvent.click(within(alert1).getByRole('button', { name: '다시 확인' }));
+      expect(await screen.findByRole('button', { name: /새 알림 1/ })).toBeTruthy();
+      expect(screen.getByRole('heading', { name: '못 읽었어요' })).toBeTruthy();
+    });
+
     it('알림을 못 읽어도 나머지 화면은 그대로 보인다', async () => {
       withAlerts([], 500);
       await open();
       expect(await screen.findByText('정할 것 1개')).toBeTruthy();
       expect(screen.queryByText(/방금 온 알림/)).toBeNull();
     });
+  });
+
+  it('켜 둔 채 자정이 지나면 새로 읽는다', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: Date.parse('2026-12-25T14:59:00Z') });
+    await open();
+    await vi.waitFor(() => screen.getByText('정할 것 1개'));
+    const reads = () => calls.filter((call) => call.url.includes('view=glance')).length;
+    const before = reads();
+    act(() => { vi.setSystemTime(Date.parse('2026-12-25T15:00:10Z')); vi.advanceTimersByTime(30_000); });
+    await vi.waitFor(() => expect(reads()).toBe(before + 1));
+    vi.useRealTimers();
   });
 
   it('정할 것과 숫자를 보인다', async () => {
@@ -112,7 +135,8 @@ describe('관리 첫 화면', () => {
   it('정할 것이 없으면 없다고 하고, 못 읽었으면 없다고 하지 않는다', async () => {
     reply = () => ({ body: { ok: true, data: data({ decide: [], sales: null, counts: { today: null, week: null, waiting: null }, unread: ['bookings'] }) } });
     await open();
-    expect(await screen.findByText('정할 것 없음')).toBeTruthy();
+    expect(await screen.findByText('다 읽지 못했어요')).toBeTruthy();
+    expect(screen.queryByText('정할 것 없음')).toBeNull();
     expect(screen.getByText(/못 읽은 자료가 1가지/)).toBeTruthy();
     expect(screen.getAllByText('못 읽었어요').length).toBe(4);
     fireEvent.click(screen.getByRole('button', { name: /못 읽은 자료가/ }));
@@ -250,6 +274,14 @@ describe('관리 첫 화면', () => {
     fireEvent.click(screen.getByRole('button', { name: /김기사님/ }));
     fireEvent.click(screen.getByRole('button', { name: '보내기' }));
     expect((await screen.findByRole('alert')).textContent).toContain('보냈는지 확인하지 못했어요');
+    // 다른 화면에 다녀와도 같은 예약을 다시 묻지 않는다
+    cleanup();
+    await open();
+    fireEvent.click(await screen.findByRole('button', { name: '기사님 고르기' }));
+    fireEvent.click(screen.getByRole('button', { name: /김기사님/ }));
+    fireEvent.click(screen.getByRole('button', { name: '보내기' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('이미 물어보는 중이에요');
+    expect(posts()).toHaveLength(1);
   });
 
   it('좌우 글쇠로 그날 매출을 본다', async () => {
