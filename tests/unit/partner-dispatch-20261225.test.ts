@@ -325,7 +325,16 @@ describe('Astra 1회차 (2026-12-25)', () => {
     await call(adminMembers, 'POST', { action: 'remove', id: park.id });
     expect((await call(partner, 'GET')).json.data).toMatchObject({ listNo: seen + 2, drivers: [{ id: kim.id }] });
     expect((await send({}, { ...nick, checked: seen })).json.code).toBe('CHECK_DRIVER');
-    expect((await send({}, nick)).status).toBe(200);
+    // 저장은 됐는데 답을 못 받아 다시 누른 것도, 그 사이 명단이 바뀌었으면 앞 확인으로 링크를 돌려주지 않는다
+    const [key, then] = [newKey(), listed()];
+    const first = await send({}, nick, { key });
+    expect(first.status).toBe(200);
+    expect((await send({}, { ...nick, checked: then }, { key })).json).toEqual(first.json);
+    const choi = await join(await invite('최가짜'));
+    await call(adminMembers, 'POST', { action: 'remove', id: choi.id });
+    expect((await send({}, { ...nick, checked: then }, { key })).json.code).toBe('CHECK_DRIVER');
+    expect((await send({}, nick, { key })).json).toEqual(first.json); // 지금 명단으로 새로 확인했으면 같은 배차다
+    expect(stored()).toHaveLength(1);
   });
 
   it('자정을 넘긴 확정 배차는 서버가 살아 있다고 보는 동안 사장님도 취소할 수 있다', async () => {

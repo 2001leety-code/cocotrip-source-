@@ -129,15 +129,16 @@ export async function sendPartnerDispatch({ db, owner, form, driver, key, againO
   };
   const made = (saved) => ({ ok: true, id, expiresAtMs: saved.expiresAtMs, text: shareText(saved, saved.memberId ? `${origin}/driver` : `${origin}/driver/offer#t=${token}`), summary: areaSummary(saved), memberId: saved.status === 'sent' ? memberId : '', alerted: saved.alerted === true });
   return db.runTransaction(async (tx) => {
+    // 이 사장님의 다른 올리기와 부딪치게 초대 문서도 함께 읽고 쓴다 — 두 화면에서 같이 눌러도 한 운행에 배차 하나
+    const boss = await tx.get(ownerRef);
+    if (!boss.exists) return { ok: false, code: 'NOT_INVITED' };
+    // 답을 못 받아 다시 보낸 것도 지금 명단으로 본다 — 그 사이 초대가 지워진 분의 링크를 돌려주지 않게
+    if (!member && driver.checked !== listNoOf(boss.data())) return { ok: false, code: 'CHECK_DRIVER' };
     const before = await tx.get(all.doc(id));
     if (before.exists) {
       const saved = before.data();
       return [...Object.keys(trip), 'ownerId', 'driverName', 'memberId', 'phoneHash'].every((name) => saved[name] === one[name]) ? made(saved) : { ok: false, code: 'ALREADY_SENT' };
     }
-    // 이 사장님의 다른 올리기와 부딪치게 초대 문서도 함께 읽고 쓴다 — 두 화면에서 같이 눌러도 한 운행에 배차 하나
-    const boss = await tx.get(ownerRef);
-    if (!boss.exists) return { ok: false, code: 'NOT_INVITED' };
-    if (!member && driver.checked !== listNoOf(boss.data())) return { ok: false, code: 'CHECK_DRIVER' };
     const mine = (await tx.get(all.where('ownerId', '==', owner.id))).docs.map((doc) => ({ id: doc.id, ref: doc.ref, ...doc.data() }));
     const live = mine.filter((item) => isLive(item, nowMs));
     if (live.filter((item) => item.status === 'sent').length >= MAX_OPEN) return { ok: false, code: 'TOO_MANY' };
