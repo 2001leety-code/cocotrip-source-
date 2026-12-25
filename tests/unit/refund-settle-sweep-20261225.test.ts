@@ -925,6 +925,17 @@ describe('범위를 좁힌 뒤 검사에서 나온 것', () => {
     expect(h.mail).not.toHaveBeenCalled();
   });
 
+  it('PayPal 답이 끊긴 사이 환불 실패 소식이 먼저 와도 "확인 중"이라고 하지 않는다', async () => {
+    paypal.replies = ['timeout-after'];
+    vi.stubGlobal('fetch', vi.fn(async (url: any, init: any) => {
+      try { return await fakeFetch(url, init); } finally {
+        if (String(url).endsWith('/refund')) h.db.__patch(PATH, { status: 'REFUND_FAILED', refundStatus: 'FAILED' });
+      }
+    }));
+    expect(await askCancel()).toMatchObject({ status: 409, body: { code: 'REFUND_DELAYED' } });
+    expect(booking().status).toBe('REFUND_FAILED');
+  });
+
   it('예전 방식으로 잠긴 예약(기록 없음)은 한 번 알리고, 돈도 상태도 건드리지 않는다', async () => {
     h.db.__patch(PATH, { status: 'REFUND_UNKNOWN' });
     h.alert.mockResolvedValueOnce({ ok: false, alerted: true });

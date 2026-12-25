@@ -16,7 +16,9 @@ export function refundShown(data) {
   if (data.status !== 'REFUNDED' && data.status !== 'PARTIALLY_REFUNDED') return { amountKRW: data.refundedAmount || 0, partial: false };
   const partial = data.status === 'PARTIALLY_REFUNDED'
     || (!data.fullRefundProof && (backUSD > 0 && paidUSD > 0 ? backUSD < paidUSD - 0.004 : backKRW > 0 && backKRW < wholeKRW));
-  return { amountKRW: partial || !backKRW ? backKRW : priceKRW || backKRW, partial: partial && !refundWaiting(data) };
+  // 달러로도 전액인 것을 못 본 환불은 적힌 원화를 그대로 보인다(모자란 돈을 돌려준 것처럼 올리지 않는다).
+  const seenWhole = !!data.fullRefundProof || (backUSD > 0 && paidUSD > 0);
+  return { amountKRW: partial || !backKRW || !seenWhole ? backKRW : priceKRW || backKRW, partial: partial && !refundWaiting(data) };
 }
 
 const seenDone = (data) => data.status === 'REFUNDED' && !!data.fullRefundProof; // PayPal 에서 전액 환불이 확인됐다

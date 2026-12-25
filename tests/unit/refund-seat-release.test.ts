@@ -523,6 +523,7 @@ describe('admin-booking-action — 환불/배차취소 성공 후 좌석 해제'
 
   it('mark-canceled(결제 전 취소) → 좌석 로직 무발화 (확정석이 존재하지 않는 경로)', async () => {
     const db = await seedAdmin();
+    await db.collection('pending_bookings').doc(PENDING_REF).update({ status: 'AWAITING_VERIFICATION' });
     const r = await adminCall({ bookingRef: PENDING_REF, action: 'mark-canceled', reason: '노쇼' });
 
     expect(r.statusCode).toBe(200);
