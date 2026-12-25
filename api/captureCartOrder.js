@@ -503,7 +503,7 @@ export default async function handler(req, res) {
           console.error('[captureCartOrder] slot confirm failed:', code, slotErr.message);
           await markStage(stageKey, { state: 'failed', code }).catch(() => {});
           await settleAlert(throttledTelegramAlert({
-            key: `cart-slot-confirm-${code}-${orderID}`,
+            key: `cart-slot-confirm-${code}-${orderID}-${stageKey}`,
             channel: 'admin',
             severity: 'critical',
             message: [

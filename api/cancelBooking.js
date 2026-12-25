@@ -398,6 +398,19 @@ export default async function handler(req, res) {
         res.writeHead(202, JSON_CORS);
         return res.end(JSON.stringify(_err('환불 처리를 확인 중입니다. 운영자가 확인 후 연락드립니다.', 'REFUND_PENDING_VERIFICATION')));
       }
+      if (refundResult.outcomeUnknown === true) {
+        // PayPal 5xx·읽을 수 없는 답 — 돈이 나갔을 수도 있다. 예약은 CONFIRMED 로 돌아가고 손님은 같은 멱등키로 다시 취소할 수 있다(전과 같음). 운영자도 알게만 한다.
+        await settleAlert(throttledTelegramAlert({
+          key: `refund-outcome-unknown-${bookingID}`,
+          channel: 'admin',
+          severity: 'critical',
+          message: `🚨 <b>환불 답이 이상함 — PayPal 대조 필요</b>\n`
+            + `<code>${escHtml(bookingID)}</code>\n`
+            + `코드: ${escHtml(refundResult.code)}\n`
+            + `→ 환불이 나갔는지 PayPal 거래내역 확인. 예약은 확정으로 되돌렸고, 손님은 다시 취소할 수 있음`,
+          context: { bookingID, code: refundResult.code },
+        }));
+      }
       res.writeHead(refundResult.status || 502, JSON_CORS);
       return res.end(JSON.stringify(_err(refundResult.error, refundResult.code || 'REFUND_FAILED')));
     }

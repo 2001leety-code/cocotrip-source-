@@ -168,6 +168,8 @@ describe('뜻밖의 결제 오류 알림', () => {
     await alertPaymentError(new Error('SLOT_LOCK_FAILED'), { source: 'b', step: 's', next: 'n' });
     expect(texts()[1]).toContain('Error FIRESTORE_UNAVAILABLE');
     expect(texts()[2]).toContain('Error SLOT_LOCK_FAILED');
+    await alertPaymentError(new Error('KIM_MIN_SU'), { source: 'c', step: 's', next: 'n' });
+    expect(texts()[3]).not.toContain('KIM');
   });
 
   it('돈이 움직이기 전의 알림은 처리기 하나로 묶이고, 뒤이은 같은 주문의 돈 문제 알림을 가리지 않는다', async () => {
@@ -185,6 +187,7 @@ describe('뜻밖의 결제 오류 알림', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     h.captureError.mockRejectedValueOnce(new Error('sentry down'));
     await expect(alertPaymentError(null, { source: 's', step: 'x', next: 'y' })).resolves.toBeUndefined();
+    await expect(alertPaymentError({ get name() { throw new Error('getter'); } }, { source: 's', step: 'x', next: 'y' })).resolves.toBeUndefined();
   });
 });
 
@@ -304,6 +307,17 @@ describe('예약 취소·환불', () => {
     const unknown = texts().filter((text: string) => text.includes('환불 결과 미상'));
     expect(unknown).toHaveLength(2);
     expect(unknown[1]).toContain(OTHER);
+  });
+
+  it.each([
+    ['PayPal 답이 이상해 돈이 나갔을 수도 있으면 알린다', true, 1],
+    ['환불이 안 된 것이 분명하면 알리지 않는다', false, 0],
+  ])('%s — 예약과 손님 답은 전과 같다', async (_n, outcomeUnknown, alerts) => {
+    h.refund.mockResolvedValue({ ok: false, code: 'PAYPAL_REFUND_FAILED', error: 'x', status: 502, outcomeUnknown });
+    const state = await run(cancel, req);
+    expect(state.status).toBe(502);
+    expect(mem.rows.get(`bookings/${ID}`)!.status).toBe('CONFIRMED');
+    expect(texts().filter((text: string) => text.includes('PayPal 대조 필요'))).toHaveLength(alerts as number);
   });
 
   it('맡길 문맥이 없으면 알림이 나간 뒤에 202 를 보낸다', async () => {

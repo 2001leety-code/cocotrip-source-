@@ -17,10 +17,13 @@ const REF_PATTERN = /^[A-Z0-9][A-Z0-9-]{7,39}$/;
 const LABEL_PATTERN = /^(?:\d{1,5}|[A-Za-z][A-Za-z0-9_./-]{0,59})$/;
 const label = (value) => (['string', 'number'].includes(typeof value) && LABEL_PATTERN.test(String(value)) ? String(value) : '');
 
-/** 오류 코드. 코드가 없으면 우리가 던진 글 중 뜻이 정해진 것만 코드로 읽는다(SLOT_LOCK_FAILED 꼴, 저장소 없음). */
+/** 우리 코드가 글 대신 던지는 코드(SLOT_LOCK_FAILED 등). 첫 낱말을 정해 두어 사람 이름 같은 대문자 글은 안 읽는다. */
+const OWN_CODE_TEXT = /^(?:SLOT|DATE|ORDER|PAYMENT|PAYPAL|CAPTURE|REFUND|BOOKING|COUPON|PROMO|PREPAY|PLANNER|INTENT|ATTEMPT|PRICE|FIRESTORE)(?:_[A-Z]+){1,6}$/;
+
+/** 오류 코드. 코드가 없으면 우리가 던진 글 중 뜻이 정해진 것만 코드로 읽는다. */
 function codeOf(err) {
   const message = err && typeof err.message === 'string' ? err.message : '';
-  return label(err && err.code) || (/^[A-Z]+(?:_[A-Z]+){1,7}$/.test(message) ? message : '') || (message.startsWith('Firestore unavailable') ? 'FIRESTORE_UNAVAILABLE' : '');
+  return label(err && err.code) || (OWN_CODE_TEXT.test(message) ? message : '') || (message.startsWith('Firestore unavailable') ? 'FIRESTORE_UNAVAILABLE' : '');
 }
 
 /** Sentry 로 보낼 오류: 이름·코드와 스택의 자리 줄만 옮긴 새 오류. 원문·cause·붙은 값은 옮기지 않는다. */
@@ -45,7 +48,15 @@ function withoutText(err, name) {
  *   beforeMoney = 돈이 움직이기 전 — 처리기마다 5분에 한 번으로 묶는다(저장소 장애 때 쏟아지지 않게). 뒤이은 돈 문제 알림을 가리지 않도록 key 도 다르다.
  *   next = 운영자가 볼 것 한 줄.
  */
-export async function alertPaymentError(err, { source, step, ref, beforeMoney = false, next }) {
+export async function alertPaymentError(err, info) {
+  try {
+    await sendPaymentError(err, info);
+  } catch (e) {
+    console.error('[payment-error-alert] failed:', e && e.name); // 알림을 만들다 난 오류로 손님 응답이 막히지 않게
+  }
+}
+
+async function sendPaymentError(err, { source, step, ref, beforeMoney = false, next }) {
   const known = typeof ref === 'string' && REF_PATTERN.test(ref) ? ref : '';
   const name = [label(err && err.name), codeOf(err)].filter(Boolean).join(' ') || 'Error';
   await settleAlert(Promise.allSettled([
