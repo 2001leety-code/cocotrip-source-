@@ -11,7 +11,7 @@ import { toMinorUnits } from './paypal-capture-verify.js';
 
 /**
  * @param {object} args
- * @param {'guest'|'admin'|'manual'} args.source  manual = 수동 입금 예약(pending_bookings 에도 같은 기록이 있다, refundRequest.pendingID)
+ * @param {'guest'|'admin'} args.source
  * @param {string} args.key          refundPaypalCapture 의 idempotencyKey 와 같은 값
  * @param {string|null} args.refundUSD  PayPal 에 보내는 금액 글자. null = 전액(금액 칸 없이 보냄)
  * @param {object} args.finish       환불이 확인되면 예약에 그대로 적을 칸(서버 시각 같은 변환 값은 넣지 않는다)
@@ -33,20 +33,6 @@ export function openRefundRequest({ source, key, captureID, refundUSD, currency,
 
 /** 손님이 실제로 낸 달러(센트). QR 송금은 청구액과 1%까지 다를 수 있어 받은 금액을 따로 적어 둔다(receivedUSD). */
 export const paidMinor = (booking) => toMinorUnits(booking.receivedUSD || booking.amountUSD, 'USD');
-
-/**
- * 수동 입금 예약의 환불이 확인됐을 때 예약 두 벌(bookings·pending_bookings)에 똑같이 적을 칸. 관리자 화면과 스윕이 같이 쓴다.
- */
-export function manualRefundFields({ request, refund, FieldValue }) {
-  const { finish } = request;
-  return {
-    ...finish,
-    [finish.status === 'CANCELED' ? 'canceledAt' : 'refundedAt']: FieldValue.serverTimestamp(),
-    updatedAt: FieldValue.serverTimestamp(),
-    ...(refund.id ? { refundID: refund.id } : {}),
-    refundStatus: String(refund.status || '').toUpperCase() === 'COMPLETED' ? 'COMPLETED' : 'PENDING',
-  };
-}
 
 /** 저장한 요청 → refundPaypalCapture 인자. 처음 보낼 때와 다시 보낼 때가 같은 함수를 써서 본문이 어긋나지 않는다. */
 export function refundCallArgs(request) {
