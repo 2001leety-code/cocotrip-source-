@@ -399,7 +399,7 @@ function QualityDashboard() {
           <div className="bg-white/[0.04] rounded-xl p-4 border border-white/10 text-sm">
             <p className="text-white/70">
               이번 주 데이터가 부족해 트렌드 분석이 어렵습니다 (plans: {data.window?.scoredCount || 0}건,
-              신호: {(data.csTicketCount || 0) + (data.errorLogCount || 0) + (data.userReportCount || 0)}건).
+              신호: {[data.csTicketCount, data.errorLogCount, data.userReportCount].some((n) => typeof n !== 'number') ? '세지 못한 자료가 있어 모름' : `${(data.csTicketCount || 0) + (data.errorLogCount || 0) + (data.userReportCount || 0)}건`}).
             </p>
             <p className="text-white/55 text-xs mt-2">
               임계값: plans ≥ {LLM_MIN_PLANS} AND (cs+error+report) ≥ {LLM_MIN_SIGNALS}.

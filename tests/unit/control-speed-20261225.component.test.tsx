@@ -8,7 +8,7 @@
 import React from 'react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -109,13 +109,14 @@ describe('AI plan quality reads only what it uses', () => {
   });
 
   it('a signal that cannot be counted is named, and the rest is still shown', async () => {
-    const { db } = fakeDb({ broken: 'cs_tickets' });
+    const { db, calls } = fakeDb({ broken: 'cs_tickets' });
     const { status, body } = await qualitySummary(db);
     expect(status).toBe(200);
     expect(body._collectionErrors).toEqual({ cs_tickets: 'index missing' });
     expect(body._collectionMissing).toEqual([]);
     expect(body.userReportCount).toBe(2);
     expect(body.csTicketCount).toBeNull(); // 못 센 것은 0 이 아니다
+    expect(calls.full).toEqual([]); // 있는지 보느라 문의 본문을 받지 않는다
   });
 });
 
@@ -156,5 +157,25 @@ describe('sales screen', () => {
       expect(urls.some((u) => u.startsWith('/api/admin-posthog-affiliate'))).toBe(true);
     });
     expect(screen.getByText('데이터 불러오는 중...')).toBeInTheDocument();
+  });
+
+  it('a late answer for 30 days does not replace the 7 days that were asked for after it', async () => {
+    const answers: ((days: number) => void)[] = [];
+    const bucket = { usd: 0, count: 0 };
+    vi.stubGlobal('fetch', vi.fn((url: string) => (String(url).startsWith('/api/admin-sales') ? new Promise((ok) => {
+      answers.push((usd) => ok({ ok: true, status: 200, json: async () => ({ kpi: { today: { usd, count: 1 }, week: bucket, month: bucket, ytd: bucket }, daily: [], byProduct: {}, recent: [], exchangeRate: 1450, totalBookings: 1 }) }));
+    }) : new Promise(() => {}))));
+    const { default: AdminSales } = await import('../../src/pages/AdminSales');
+    render(<MemoryRouter><AdminSales /></MemoryRouter>);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await act(async () => answers[0](1));
+    fireEvent.click(screen.getByRole('button', { name: /새로/ }));
+    await waitFor(() => expect(answers).toHaveLength(2));
+    fireEvent.change(screen.getByLabelText('기간'), { target: { value: '7' } });
+    await waitFor(() => expect(answers).toHaveLength(3));
+    await act(async () => answers[2](777));
+    await act(async () => answers[1](3030));
+    expect(screen.getByText('$777.00')).toBeInTheDocument();
+    expect(screen.queryByText('$3030.00')).toBeNull();
   });
 });

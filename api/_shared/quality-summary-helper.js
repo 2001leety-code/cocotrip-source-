@@ -174,7 +174,7 @@ async function countWithExistenceProbe(db, name, since) {
     return { count: snap.data().count, missing: false };
   } catch (e) {
     try {
-      const probe = await db.collection(name).limit(1).get();
+      const probe = await db.collection(name).select().limit(1).get(); // 있는지만 본다. 문의 본문은 받지 않는다
       if (probe.empty) return { count: null, missing: true, error: `empty collection: ${e.message}` };
       return { count: null, missing: false, error: e.message };
     } catch (probeErr) {
