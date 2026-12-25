@@ -40,6 +40,10 @@ export function ShortClaims({ rows, other, tab: kindTab, onTab, live, onRetry, k
     return row.responseWorkflow?.draftRevision ? { word: '초안 있음', tone: 'good' } : { word: '초안 없음', tone: 'warn' };
   };
   const sub = (row: ClaimRow) => (kindTab === 'claims' ? [row.tripDates, row.receipts?.length ? `영수증 ${row.receipts.length}건` : ''] : [kindLabels[inquiryKind(row)], row.startDate || row.eventDate, row.pax != null ? `${row.pax}명` : '']).filter(Boolean).join(' · ');
+  /** 이번에 열어 본 문의. 창을 닫아도 답장 칸을 없애지 않는다. */
+  const [seen, setSeen] = useState<string[]>([]);
+  if (opened && kindTab === 'inquiries' && !seen.includes(opened.id)) setSeen([...seen, opened.id]);
+  const note = (row: ClaimRow) => `${received(row).replace('\n', ' ')}에 받음 · ${statusLabels[row.status] ? statusLabels[row.status] : row.status}`;
   const name = kindTab === 'claims' ? '무료 신청' : '문의';
   return (
     <div className="cs min-h-screen bg-[#111318] text-slate-100">
@@ -50,7 +54,7 @@ export function ShortClaims({ rows, other, tab: kindTab, onTab, live, onRetry, k
           { key: 'claims-new', label: '무료 신청', count: count('claims', false) }, { key: 'claims-past', label: '지난 신청', count: count('claims', true) },
         ]} />
         {now === 'failed' && <ShortWarn onRetry={onRetry}>{name} 목록을 못 읽었어요. 없다는 뜻이 아니에요.</ShortWarn>}
-        {doubtful.length > 0 && <ShortWarn onOpen={() => { if (doubtful.length === 1) check(doubtful[0]); else setLooking(true); }}>답장이 갔는지 모르는 문의가 {doubtful.length}건 있어요. 보낸편지함을 먼저 봐 주세요</ShortWarn>}
+        {doubtful.length > 0 && <ShortWarn onOpen={() => { if (doubtful.length === 1) check(doubtful[0]); else setLooking(true); }}>{live.inquiries === 'live' ? '' : '앞서 읽었을 때 '}답장이 갔는지 모르는 문의가 {doubtful.length}건 {live.inquiries === 'live' ? '있어요' : '있었어요'}. 보낸편지함을 먼저 봐 주세요</ShortWarn>}
         <StaleNote state={now} hasOld={rows.length > 0} />
         <PagedRows label={name} items={list} keyOf={(row) => row.id} empty={now === 'failed' ? '못 읽었어요.' : now !== 'live' ? '서버에 확인하는 중이에요.' : kindTab === 'claims' ? (past ? '지난 신청이 없어요.' : '새 신청이 없어요.') : past ? '지난 문의가 없어요.' : '답할 문의가 없어요.'}
           render={(row) => <ShortRow when={received(row)} title={kindTab === 'claims' ? row.email : inquiryContact(row)} sub={sub(row)} flag={unsure(row)} {...word(row)} onOpen={() => { setSide('info'); onOpen(row.id); }} />} />
@@ -71,19 +75,21 @@ export function ShortClaims({ rows, other, tab: kindTab, onTab, live, onRetry, k
           <button type="button" className="min-h-[44px] shrink-0 text-[14px] font-semibold text-violet-200" aria-haspopup="dialog" onClick={() => setMore(true)}>접수 메일과 쿠폰</button>
         </div>
       </main>
-      {opened && (
-        // 문의마다 창과 답장 칸을 새로 만든다. 다른 문의로 바로 넘어갈 때 앞 문의의 답장이 남지 않게.
-        <ReadSheet key={opened.id} title={kindTab === 'claims' ? opened.email : inquiryContact(opened)} note={`${received(opened).replace('\n', ' ')}에 받음 · ${statusLabels[opened.status] ? statusLabels[opened.status] : opened.status}`} onClose={() => onOpen(null)}>
-          {kindTab === 'inquiries' && opened.status !== 'rejected' ? (
+      {opened && kindTab === 'claims' && (
+        <ReadSheet key={opened.id} title={opened.email} note={note(opened)} onClose={() => onOpen(null)}><div className="space-y-3">{info(opened)}{decision(opened)}</div></ReadSheet>
+      )}
+      {/* 문의마다 창과 답장 칸이 따로 있다. 닫거나 다른 문의로 넘어가도 고치던 답장이 남고, 다른 문의에 섞이지 않는다. */}
+      {kindTab === 'inquiries' && rows.filter((row) => seen.includes(row.id)).map((row) => (
+        <ReadSheet key={row.id} show={row.id === opened?.id} title={inquiryContact(row)} note={note(row)} onClose={() => onOpen(null)}>
+          {row.status !== 'rejected' ? (
             <>
               <ShortTabs label="문의와 답장" value={side} onChange={setSide} tabs={[{ key: 'info', label: '문의 내용' }, { key: 'answer', label: '답장' }]} />
-              {/* 답장을 고치다가 문의 내용을 보러 가도 고친 글이 남게 둘 다 붙여 둔다. */}
-              <div hidden={side !== 'info'} className="space-y-3 pt-3">{info(opened)}{decision(opened)}</div>
-              <div hidden={side !== 'answer'}>{answer(opened)}</div>
+              <div hidden={side !== 'info'} className="space-y-3 pt-3">{info(row)}{decision(row)}</div>
+              <div hidden={side !== 'answer'}>{answer(row)}</div>
             </>
-          ) : <div className="space-y-3">{info(opened)}{decision(opened)}</div>}
+          ) : <div className="space-y-3">{info(row)}{decision(row)}</div>}
         </ReadSheet>
-      )}
+      ))}
       {looking && !opened && (
         <ReadSheet title="답장이 갔는지 모르는 문의" note="보낸편지함에 있는지 먼저 봐 주세요. 확인하기 전에 다시 보내면 손님이 두 번 받을 수 있어요." onClose={() => setLooking(false)}>
           {doubtful.map((row) => <ShortRow key={row.id} when={received(row)} title={inquiryContact(row)} sub={[kindLabels[inquiryKind(row)], row.startDate || row.eventDate].filter(Boolean).join(' · ')} flag onOpen={() => check(row)} />)}
