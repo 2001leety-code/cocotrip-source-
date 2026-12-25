@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Bell, Check, ChevronRight, CircleDashed, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useNow } from '@/hooks/useNow';
+import { GlanceAlerts } from '@/components/glance/GlanceAlerts';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { AdminSideNav } from '@/components/admin/AdminBottomNav';
 import { AllDecisions, DecideCards, type DecideCard } from '@/components/glance/DecideCards';
@@ -211,7 +212,7 @@ export default function AdminGlance() {
       <main className="cg-page">
         <div className="cg-column">
           <div className="cg-top">
-            <span className="cg-label font-semibold">{today}</span>
+            <GlanceAlerts refreshKey={read} today={today} />
             <button type="button" className="cg-refresh" onClick={() => { void load(); }} disabled={loading} aria-label="다시 확인">
               <span role="status">{loading ? '확인하는 중' : data ? checked(read, now) : ''}</span>
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
