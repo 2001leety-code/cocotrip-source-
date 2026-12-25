@@ -29,7 +29,7 @@ Rules:
 6. Reply with exactly one line and nothing else: CHECK | status=<status> | lang=<lang> | money=<money> | entries=<ids>
    status: answer (everything is answered), partial (only a part), handoff (nothing), hello (only a greeting), thanks (only thanks or goodbye).
    lang: the language of the last customer message: en, ko, ja or zh. Use en for any other language.
-   money: judge this on its own, whatever entries you pick and whatever else is asked. yes when any part of the last customer message, in any language and any wording, wants money back, says that something was paid, sent, charged or left as a deposit, or wants to cancel or change a booking. Also yes when you are not sure. Otherwise no (a question about a price or a way to pay is no).
+   money: judge this on its own, whatever entries you pick and whatever else is asked. yes when any part of the last customer message, in any language and any wording, wants money back, says that something was paid, sent, charged or left as a deposit, or wants to cancel or change a booking. Also yes when you are not sure. Otherwise no (a question about a price or a way to pay, or a thing left in the car, is no).
    entries: comma-separated ids, for example TOUR-1,CXL-1, or none.`;
 
 // 초안용 INFO-5 는 "직원이 읽고 보낸다"고 말한다. 챗봇은 바로 답하므로 이 답만 다르다.
@@ -93,7 +93,9 @@ const TAX_WORDS = /\btax(?!i)|\bvat\b|\bgst\b|\btva\b|\biva\b|duty[- ]free|세�
 const CHANGE_WORDS = /취소|환불|환급|반환|돌려 ?(?:받|주|줘|줄|달)|변경|바꾸|바꿀|바꿔|미루|미룰|연기|cancel|refund|\b(?:money|deposit)\b.{0,12}\bback\b|\b(?:give|get|pay|send)(?: me)? back\b.{0,20}\b(?:money|deposit|payment|paid)\b|\breturn(?:ed|ing)? (?:me )?(?:my|the|our) (?:money|deposit|payment|fee)|\breimburs|\bchang(?:e|ing)|resched|postpone|キャンセル|取り消|取消|返金|払い戻|還付|(?:お金|代金|料金|予約金|内金).{0,8}(?:返し|返って|戻し|戻って)|変更|延期|退款|退还|退還|退回|退给|退給|还给我|還給我|还我(?!们)|還我(?!們)|退钱|退錢|退订|退訂|改期|改签|更改|变更|變更|推迟/i;
 // "Give me back my umbrella", or money back in words that look like it: which one cannot be told for certain. So both answers go, each with
 // a sentence that says what it is about, as for the tax refund, and the team sees it.
-const LOST_THING = /(?<![가-힣])(?:우산|가방|짐|휴대폰|핸드폰|물건|여권|옷|카메라|안경|이어폰|충전기|유모차|캐리어)(?:을|를|은|는|도|이|가)? ?(?:(?:좀|꼭|다시|빨리) ?)*돌려 ?(?:받|주|줘|줄|달)|(?:伞|傘|包|行李|手机|手機|护照|護照|东西|東西|相机|相機|外套|衣服)(?:请|請|快)?(?:还给我|還給我|退还|退還|退回|还我|還我)/g;
+const LOST_THING = /(?<![가-힣])(?:우산|가방|짐|휴대폰|핸드폰|물건|여권|옷|카메라|안경|이어폰|충전기|유모차|캐리어|지갑|모자|장갑)[^.!?\n]{0,15}돌려 ?(?:받|주|줘|줄|달)|(?:伞|傘|(?<![钱錢])包|行李|手机|手機|护照|護照|东西|東西|相机|相機|外套|衣服)[^。！？.!?\n]{0,8}(?:还给|還給|退还|退還|退回|还我|還我)|(?:还给我|還給我|还我|還我)[^。！？.!?\n]{0,8}(?:伞|傘|(?<![钱錢])包|行李|手机|手機|护照|護照|相机|相機|外套)/g;
+// Said in so many words, or a charge that was wrong: then it is about money whatever else is named.
+const SAYS_REFUND = /환불|취소|환급|반환|중복|두 ?번|cancel|refund|twice|duplicate|double|退款|取消|重复|重複|多扣|多收|两次|兩次|キャンセル|返金|二重/i;
 const asksChange = text => CHANGE_WORDS.test(text.replace(TAX_REFUND, ' '));
 // Money the guest has already given, or a deposit, and any tax: how somebody asks for it back has no end of wordings, and the model can
 // miss that half of the message. So the word alone brings the team, whatever the model picked.
@@ -330,9 +332,10 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
   const asksTax = pickedTax || text.search(TAX_REFUND) !== -1;
   const changes = asksChange(text) || ids.some(id => /^(?:CXL|CHG)-/.test(id)) || (asksTax && !onlyShopTax(text));
   const bothRefunds = changes && (pickedTax || TAX_WORDS.test(text)) && byId.has(TAX_ENTRY) ? [byId.get(TAX_ENTRY), TAX_OR_BOOKING] : [];
-  const lost = changes && text.search(LOST_THING) !== -1 && byId.has(LOST_ENTRY) ? [byId.get(LOST_ENTRY), LOST_OR_BOOKING] : [];
-  // Nothing but the thing: then our rule alone stands below it, and the operator reads that it needs a look, not that it is a refund.
-  const onlyLost = lost.length > 0 && !bothRefunds.length && !asksChange(text.replace(LOST_THING, ' ')) && !GAVE_MONEY.test(text) && !ids.some(id => /^(?:CXL|CHG)-/.test(id));
+  const lost = changes && (ids.includes(LOST_ENTRY) || text.search(LOST_THING) !== -1) && byId.has(LOST_ENTRY) ? [byId.get(LOST_ENTRY), LOST_OR_BOOKING] : [];
+  // Nothing but the thing, and the model says so too: then the cancellation rule alone stands below it, and the operator reads that it needs
+  // a look. In every other case the whole answer about money goes, with what our team checks separately.
+  const onlyLost = lost.length > 0 && choice?.money === 'no' && !bothRefunds.length && !SAYS_REFUND.test(text) && !GAVE_MONEY.test(text) && !ids.some(id => /^(?:CXL|CHG)-/.test(id));
   const dietary = DIETARY.test(text);
   const givenMoney = namesGivenMoney(text, choice);
   if (known && ['hello', 'thanks'].includes(choice.status) && !ids.length && !danger && !changes && !dietary && !givenMoney) return answerFrom([choice.status === 'hello' ? HELLO : THANKS], language, false);
