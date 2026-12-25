@@ -1,5 +1,6 @@
 /**
- * GET /api/admin-ai-ops-center
+ * GET /api/admin-ai-ops-center            운영센터 전체
+ * GET /api/admin-ai-ops-center?view=glance 첫 화면 '정할 것부터' 한 덩어리(control-glance.js)
  *
  * 예약·문의·CS·결제 검토·자동화 재시도 상태를 한 화면에서 읽기 위한 관리자 전용
  * read model. 어떤 컬렉션도 쓰지 않으며, 한 원본이 실패해도 나머지 원본은 반환한다.
@@ -26,6 +27,8 @@ import {
   retryQueueHealth,
   summarizeOps,
 } from './_shared/adminAiOpsAggregate.js';
+import { buildGlance, salesFromMs } from './_shared/control-glance.js';
+import { CRON_HEARTBEAT_COLLECTION } from './_shared/cron-heartbeat.js';
 
 export const maxDuration = 20;
 export const config = { runtime: 'nodejs' };
@@ -48,6 +51,9 @@ const SOURCE_LABELS = Object.freeze({
   pending_processor_retries: '예약 후속처리 재시도',
   pending_email_retries: '고객 이메일 재시도',
   pending_ai_planner_retries: 'AI 플래너 재시도',
+  drivers: '기사 명단',
+  cron_heartbeats: '자동 작업 기록',
+  bookings_month: '이번 달과 지난달 매출',
 });
 
 function json(req, res, status, body) {
@@ -136,9 +142,10 @@ export default async function handler(req, res) {
   // 글 초안이 매일 쌓여 최근 180건 한도를 채우면 결제 점검 같은 카드가 안 읽힌다 → 결정할 일 화면과 같은 한도.
   const decisionLimit = auth.scoped ? 1 : DECISION_FETCH_LIMIT;
   const nowMs = Date.now();
+  const glance = !auth.scoped && url.searchParams.get('view') === 'glance';
   // Independent source: a usage read failure must not turn reservation counts unknown.
   // Uses existing admin authorization; no new permissions, customer reads or writes.
-  const recordedAiUsageRead = loadRecordedAiUsage(db, nowMs);
+  const recordedAiUsageRead = glance ? null : loadRecordedAiUsage(db, nowMs);
 
   const reads = [
     ['bookings', recent(db, 'bookings', limit)],
@@ -153,6 +160,11 @@ export default async function handler(req, res) {
     ['pending_processor_retries', activeRetries(db, 'pending_processor_retries', limit)],
     ['pending_email_retries', activeRetries(db, 'pending_email_retries', limit)],
     ['pending_ai_planner_retries', activeRetries(db, 'pending_ai_planner_retries', limit)],
+    ...(glance ? [
+      ['drivers', db.collection('drivers').get()],
+      ['cron_heartbeats', db.collection(CRON_HEARTBEAT_COLLECTION).get()],
+      ['bookings_month', db.collection('bookings').where('createdAt', '>=', new Date(salesFromMs(nowMs))).get()],
+    ] : []),
   ];
 
   try {
@@ -194,11 +206,15 @@ export default async function handler(req, res) {
 
     let autoAckEnabled = false;
     let autoAckKnown = false;
+    let heartbeatOn = false;
+    let glanceHome = false;
     const runtimeResult = byKey.runtime_flags;
     if (runtimeResult.status === 'fulfilled') {
       const runtimeData = runtimeResult.value.exists ? (runtimeResult.value.data() || {}) : {};
       autoAckEnabled = runtimeData.inquiry_auto_ack_enabled === true;
       autoAckKnown = true;
+      heartbeatOn = runtimeData.cron_heartbeat_enabled === true;
+      glanceHome = runtimeData.control_glance_enabled === true;
     } else {
       failures.push('runtime_flags');
       console.error('[admin-ai-ops-center] runtime_flags read failed:', runtimeResult.reason && runtimeResult.reason.message);
@@ -270,10 +286,29 @@ export default async function handler(req, res) {
         data: { generatedAt: new Date(nowMs).toISOString(), sources, partialErrors: [...new Set(failures)] },
       });
     }
+    if (glance) {
+      const extra = ['drivers', 'cron_heartbeats', 'bookings_month'];
+      const read = Object.fromEntries(reads.filter(([key]) => key !== 'runtime_flags')
+        .map(([key]) => [key, byKey[key].status === 'fulfilled' ? docs(byKey[key].value) : []]));
+      for (const key of extra) if (byKey[key].status === 'rejected') resultDocs(key, byKey[key], failures);
+      return json(req, res, 200, {
+        ok: true,
+        data: {
+          generatedAt: new Date(nowMs).toISOString(),
+          glanceHome,
+          limited: sources.some((source) => !extra.includes(source.key) && source.possiblyTruncated),
+          ...buildGlance({
+            nowMs, workItems: aggregate.workItems, reservations, automation, summary: aggregate.summary,
+            docs: read, failures: [...new Set(failures)], heartbeatOn,
+          }),
+        },
+      });
+    }
     return json(req, res, 200, {
       ok: true,
       data: {
         generatedAt: new Date(nowMs).toISOString(),
+        glanceHome,
         recordedAiUsage: await recordedAiUsageRead,
         ownerDispatchReadiness: readOwnerDispatchReadiness(process.env),
         channelResponseReadiness,

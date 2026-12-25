@@ -1,7 +1,9 @@
+import { useSyncExternalStore } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { CalendarDays, CreditCard, Inbox, LayoutGrid, ListChecks } from 'lucide-react';
+import { CalendarDays, ChartNoAxesColumn, CreditCard, Inbox, LayoutGrid, ListChecks } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
 import { adminNavCopy } from '@/lib/adminNavCopy';
+import { isGlanceHome, onGlanceHomeChange } from '@/lib/controlHome';
 
 const ITEMS = [
   { key: 'today', to: '/admin/ai-center', icon: ListChecks },
@@ -11,7 +13,19 @@ const ITEMS = [
   { key: 'all', to: '/admin', icon: LayoutGrid },
 ] as const;
 
-function activeKey(pathname: string, hash: string): (typeof ITEMS)[number]['key'] {
+/** 새 첫 화면을 켜면 넷으로 줄인다. 문의와 결제는 생겼을 때 첫 화면 위로 올라온다. */
+const GLANCE_ITEMS = [
+  ITEMS[0],
+  ITEMS[1],
+  { key: 'numbers', to: '/admin/sales', icon: ChartNoAxesColumn },
+  ITEMS[4],
+] as const;
+
+type Key = (typeof ITEMS)[number]['key'] | 'numbers';
+
+const NUMBER_PAGES = new Set(['/admin/sales', '/admin/analytics', '/admin/promo-stats', '/admin/quality', '/admin/intent-classifier']);
+
+function activeKey(pathname: string, hash: string): Key {
   if (pathname === '/admin/ai-center') return hash === '#ops-inbox' ? 'inquiries' : 'today';
   if (pathname === '/admin/claims') return 'inquiries';
   if (pathname === '/admin/calendar' || pathname === '/admin/all-bookings') return 'calendar';
@@ -19,16 +33,24 @@ function activeKey(pathname: string, hash: string): (typeof ITEMS)[number]['key'
   return 'all';
 }
 
+function glanceKey(pathname: string): Key {
+  if (pathname === '/admin/ai-center') return 'today';
+  if (NUMBER_PAGES.has(pathname)) return 'numbers';
+  return ['/admin/calendar', '/admin/all-bookings', '/admin/payments'].includes(pathname) ? 'calendar' : 'all';
+}
+
 /** 폰에서 엄지로 닿는 아래 메뉴. 넓은 화면에서는 숨긴다. */
 export function AdminBottomNav() {
   const { pathname, hash } = useLocation();
   const copy = adminNavCopy[useLanguage().language];
-  const active = activeKey(pathname, hash);
+  const glance = useSyncExternalStore(onGlanceHomeChange, isGlanceHome, () => false);
+  const active = glance ? glanceKey(pathname) : activeKey(pathname, hash);
+  const items = glance ? GLANCE_ITEMS : ITEMS;
   return (
     <nav aria-label={copy.nav} translate="no"
       className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.1] bg-[#111318] pb-[env(safe-area-inset-bottom)] md:hidden">
-      <ul className="grid grid-cols-5">
-        {ITEMS.map(({ key, to, icon: Icon }) => (
+      <ul className={`grid ${glance ? 'grid-cols-4' : 'grid-cols-5'}`}>
+        {items.map(({ key, to, icon: Icon }) => (
           <li key={key}>
             <Link to={to} aria-current={active === key ? 'page' : undefined}
               onClick={() => { if (key === 'today' && pathname === '/admin/ai-center') window.scrollTo({ top: 0 }); }}
@@ -39,6 +61,20 @@ export function AdminBottomNav() {
           </li>
         ))}
       </ul>
+    </nav>
+  );
+}
+
+/** 새 첫 화면이 넓은 화면에서 쓰는 옆 메뉴(control-glance.css 의 .cg-side). */
+export function AdminSideNav() {
+  const { pathname } = useLocation();
+  const copy = adminNavCopy[useLanguage().language];
+  const active = glanceKey(pathname);
+  return (
+    <nav aria-label={copy.nav} className="cg-side">
+      {GLANCE_ITEMS.map(({ key, to, icon: Icon }) => (
+        <Link key={key} to={to} aria-current={active === key ? 'page' : undefined}><Icon className="h-5 w-5" aria-hidden="true" />{copy[key]}</Link>
+      ))}
     </nav>
   );
 }

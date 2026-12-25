@@ -17,6 +17,7 @@ import { usePageMeta } from '@/hooks/usePageMeta';
 import { useLanguage } from '@/hooks/useLanguage';
 import type { Language } from '@/i18n';
 import { adminAiOpsCopy } from '@/lib/adminAiOpsCopy';
+import { setGlanceHome } from '@/lib/controlHome';
 import { readOpsCache, writeOpsCache } from '@/lib/adminOpsCache';
 import { prettyProductLabel } from '@/lib/productLabel';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
@@ -117,6 +118,8 @@ export interface OpsCenterData {
   channelResponseReadiness?: ChannelResponseReadiness;
   ownerDispatchReadiness?: OwnerDispatchReadinessSnapshot;
   generatedAt: string;
+  /** 새 첫 화면 스위치(control_glance_enabled). 다음에 앱을 열 때부터 그 화면이 먼저 나온다. */
+  glanceHome?: boolean;
   recordedAiUsage?: RecordedAiUsage;
   summary: OpsSummary;
   workItems: WorkItem[];
@@ -756,6 +759,7 @@ export default function AdminAiOpsCenter({ previewData, previewFailure, previewE
       if (isMountedRef.current) {
         setData(payload.data);
         writeOpsCache(user.uid, payload.data);
+        setGlanceHome(payload.data.glanceHome === true);
         setLastFetchedAt(Date.parse(payload.data.generatedAt));
       }
     } catch (loadError) {
