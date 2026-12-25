@@ -72,3 +72,16 @@ AI 센터 → 회사 메일 · WhatsApp → 개인 연락처 보호. 개인정�
 - **번호 없는 손님(BSUID, 2026-12-23).** 손님이 사용자 이름을 켜면 Meta 는 새 손님의 전화번호(`from`)를 빼고 사용자 번호(`from_user_id`, 예 `KR.1349…`)만 보낸다. 번호가 오면 늘 번호를 쓰고, 안 올 때만 사용자 번호를 발신자로 쓴다. START·STOP·24시간·제외·보관은 전화번호 손님과 같다. 사용자 이름과 프로필 이름은 저장하지 않는다. 답장은 Meta 의 `recipient` 칸으로 보낸다. 처리방침 2026-12-27 판(제1·3·6조에 "WhatsApp 사용자 번호")의 시행일 0시(한국)부터 저절로 받는다(`USERNAME_SENDERS_OPEN_DATE`). 그 전에는 지금처럼 버리고 건수만 알린다. 예외 하나(2026-12-25 운영자 "오늘 시험하게 만들어"): 시행일 전에는 운영자만 아는 시험 단어로 시작하는 글만 받는다. 단어는 떼고 저장하고, 단어가 다른 자리나 모양으로 들어 있으면 누가 언제 보냈든 저장하지 않는다. 코드에는 해시만 있고 시행일 0시에 저절로 끝난다(그 뒤 `TEST_WORD_SHA256` 줄은 지운다). 급히 멈출 때는 `WHATSAPP_INBOX_USERNAME_SENDERS=false` 를 넣고 다시 배포한다. 사용자 번호로 상담하던 손님의 글에 전화번호가 함께 오면, 사용자 번호 쪽 제외와 STOP 도 함께 적용한다. 시행일 뒤에는 열어 둔 관리자 화면을 새로고침하고, 되돌릴 때는 코드가 아니라 이 스위치로 끈다(옛 코드는 사용자 번호 기록을 보관 정리하지 못한다). 한계: 전화번호로 제외한 사람이 사용자 이름을 켜고 새로 오면 다른 발신자로 보이므로 목록에서 다시 제외한다. 손님이 번호를 바꾸면 사용자 번호도 바뀌어 START 를 다시 보내야 한다. 근거: https://developers.facebook.com/documentation/business-messaging/whatsapp/business-scoped-user-ids
 - **링크 방침.** 동의 화면 주소(`src/lib/whatsappSupportCopy.ts` 의 `WHATSAPP_SUPPORT_URL`)와 사이트의 다른 wa.me 링크는 이번에 바꾸지 않는다(다음 묶음). 옛 번호 직접 문의는 계속 사람이 폰에서 본다.
 - **켜는 순서.** ① 처리방침(24시간·AI 초안·알림에 원문 없음)을 먼저 합친다. ② Vercel Production 에 `WHATSAPP_INBOX_*`(개인정보 모드·WABA·번호 ID·앱 시크릿·확인 토큰·시작 시각·보관일)와 `WHATSAPP_REPLY_ENABLED=true`·`WHATSAPP_REPLY_ACCESS_TOKEN` 을 넣고 다시 배포한다. ③ 시험 번호로 START → 1초 뒤 질문 → 알림 → AI 초안 → 저장. 이때 `WHATSAPP_REPLY_SEND_ENABLED` 는 아직 넣지 않는다(보내기 막힘 확인). ④ `WHATSAPP_REPLY_SEND_ENABLED=true` → 다시 배포 → 확인 체크 → 보내기. AI 초안은 공용 LLM 하루 한도(`LLM_DAILY_CALL_LIMIT`, 기본 300)와 중지 스위치(`LLM_KILL_SWITCH`)를 플래너와 같이 쓴다. 알림은 기존 `TELEGRAM_BOT_TOKEN`·`TELEGRAM_CHAT_ID` 를 쓴다.
+
+## 자동 답장 (2026-12-27 시행, 스위치 기본 꺼짐)
+
+운영자 2026-12-25: "바로보낼수있는건 바로보내야지 왜 봇을쓰냐", "12월 27일로 준비해".
+
+- 코드 `api/_shared/whatsapp-auto-reply.js`. 받은 글을 저장한 뒤 `waitUntil` 에서 돈다. 손님에게 가는 글은 `support-chat.js`(사이트 채팅과 같은 매뉴얼 문장)뿐이고, AI 는 번호만 고른다.
+- 켜는 조건: 런타임 스위치 `whatsapp_auto_reply_enabled` + `AUTO_REPLY_OPEN_DATE`(= `WHATSAPP_AUTO_REPLY_OPEN_DATE`, 시험이 잠금) + 받기·보내기 환경변수. 시행일 0시 전에 시작한 상담에는 답하지 않는다.
+- 운영자에게 알리는 때: 가격·예약, 취소·변경·환불, 아프거나 다침, 답이 없는 질문, 사람을 찾음, 사진·음성, 발송 결과를 모름, 멈춘 글(5분마다 `inquiry-response-sweep`). 알림에는 손님 글·번호가 없다.
+- 멈추는 때: 손님이 사람을 찾음, 운영자가 그 상담에 답장(초안 포함)을 만듦, STOP, 스위치 끔, 한도(상담 20 · 하루 100 · 한 달 800. Meta 가 결제수단 없는 번호에 전달하는 1,000건보다 낮게).
+- 결과를 모르는 발송은 다시 보내지 않는다. 사람 답장 장부에는 쓰지 않으므로 봇이 답한 글에도 운영자가 답장할 수 있다.
+- 동의 화면은 시행일부터 새 안내와 봇 번호로 바뀐다. 다른 wa.me 링크는 시작 문구가 없으므로 기존 번호 그대로다.
+- 한국어: 손님 글의 번역은 `external_inbox_translations`(`whatsapp-message-korean.js`), 봇 답의 한국어는 매뉴얼 문장(`textKo`). 둘 다 원문과 함께 지운다.
+- 끄는 법: 관리 화면 런타임 스위치. 새 글부터 바로 예전 알림으로 돌아간다.

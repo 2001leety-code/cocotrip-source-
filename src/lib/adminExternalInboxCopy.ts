@@ -109,7 +109,7 @@ export const adminExternalInboxCopy = {
   },
   en: {
     title: "Company email · WhatsApp",
-    subtitle: "Check incoming inquiries together. Automatic sending is off.",
+    subtitle: "Check incoming inquiries together. Emails are never sent automatically.",
     email: "Company Gmail",
     emailAccounts: {
       primary: "CocoTrip",
@@ -213,7 +213,7 @@ export const adminExternalInboxCopy = {
   },
   ja: {
     title: "業務メール · WhatsApp",
-    subtitle: "受信したお問い合わせをまとめて確認。自動送信は無効です。",
+    subtitle: "受信したお問い合わせをまとめて確認。メールは自動送信しません。",
     email: "業務用 Gmail",
     emailAccounts: {
       primary: "CocoTrip",
@@ -318,7 +318,7 @@ export const adminExternalInboxCopy = {
   },
   zh: {
     title: "公司邮件 · WhatsApp",
-    subtitle: "集中查看收到的咨询。自动发送已关闭。",
+    subtitle: "集中查看收到的咨询。邮件不会自动发送。",
     email: "公司 Gmail",
     emailAccounts: {
       primary: "CocoTrip",
