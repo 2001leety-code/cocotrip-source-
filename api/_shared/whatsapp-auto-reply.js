@@ -77,13 +77,13 @@ export const TEXT_ONLY = {
 };
 /** A request for a person, alone or inside a sentence. After it the bot stays silent in this consultation. */
 export const WANTS_PERSON = new RegExp([
-  '^\\s*(?:human|agent|person|staff|operator)\\W*$',
+  '^\\s*(?:human|agent|person|staff|operator)[^\\p{L}\\p{N}]*$',
   '\\b(?:talk|speak|chat|connect(?: me)?|transfer(?: me)?|get me|contact) (?:to|with|through to) (?:an? |the |your |some)?(?:real |live |actual )?(?:human|person|someone|somebody|agent|staff|operator|representative|team member|one)\\b',
   '\\b(?:real|live|actual) (?:human|person|agent)\\b|\\bhuman (?:agent|help|support|please)\\b|not (?:a |an )?(?:bot|robot|ai)\\b',
-  '^\\s*(?:담당자|상담원|상담사|직원|사람)(?:요|이요)?\\W*$|(?:담당자|상담원|상담사|직원|사람)(?:이랑|랑|하고|과|와|에게|한테|을|를|으로|로)? ?.{0,8}(?:연결|바꿔|불러|통화|얘기|이야기|대화|상담)|(?:봇|로봇|ai|에이아이) ?말고',
-  '^\\s*(?:担当者|オペレーター|スタッフ|人間|有人)\\W*$|(?:担当者|オペレーター|スタッフ|人間|人)(?:と|に|へ)(?:直接)?(?:話|つな|繋|代わ|替わ|かわ|連絡|相談)|ボットではなく|AIではなく',
-  '^\\s*(?:人工|人工客服|客服|真人)\\W*$|(?:转|轉|找|要|联系|聯繫|接)(?:一下)?(?:人工|真人|客服)|(?:和|跟|与)(?:真人|客服|工作人员|工作人員)|(?:不要|不想).{0,4}(?:机器人|機器人)',
-].join('|'), 'i');
+  '^\\s*(?:담당자|상담원|상담사|직원|사람)(?:요|이요)?[^\\p{L}\\p{N}]*$|(?:담당자|상담원|상담사|직원)(?:이랑|랑|하고|과|와|에게|한테|을|를|으로|로)? ?.{0,8}(?:연결|바꿔|불러|통화|얘기|이야기|대화|상담)|(?<![\\d몇한두세네섯곱덟홉열] ?)사람(?:(?:이랑|랑|하고|과|와|에게|한테|을|를|으로|로) ?.{0,8}| ?(?:좀 ?)?)(?:연결|바꿔|불러|통화|얘기|이야기|대화|상담)|(?:봇|로봇|ai|에이아이) ?말고',
+  '^\\s*(?:担当者|オペレーター|スタッフ|人間|有人)[^\\p{L}\\p{N}]*$|(?:担当者|オペレーター|スタッフ|人間|人)(?:と|に|へ)(?:直接)?(?:話|つな|繋|代わ|替わ|かわ|連絡|相談)|ボットではなく|AIではなく',
+  '^\\s*(?:人工|人工客服|客服|真人)[^\\p{L}\\p{N}]*$|(?:转|轉|找|要|联系|聯繫|接)(?:一下)?(?:人工|真人|客服)|(?:和|跟|与)(?:真人|客服|工作人员|工作人員)|(?:不要|不想).{0,4}(?:机器人|機器人)',
+].join('|'), 'iu');
 
 const withFooter = (text, language, first) => `${text}\n\n${(first ? AUTO_INTRO : AUTO_LABEL)[language]}`;
 
@@ -184,7 +184,7 @@ async function claim(input) {
         reason: stop, needsStaff: Boolean(stop), named, personal, updatedAtMs: nowMs }, { merge: true });
     }
     // For the Korean translation: only from a consultation that may be read, with the switch on, and never a part of a sensitive question.
-    const translatable = !turn.envelope || !open || personal ? [] : waiting.map(row => ({ messageId: row.id, text: texts.get(row.id) || '' })).filter(item => item.text.trim());
+    const translatable = !turn.envelope || !open || turn.full || personal ? [] : waiting.map(row => ({ messageId: row.id, text: texts.get(row.id) || '' })).filter(item => item.text.trim());
     const ids = waiting.map(row => row.id);
     if (stop) return { stop, ids, waiting: waiting.length, question: textOf(waiting), translatable };
     refs.forEach(({ ref }, index) => tx.set(ref, { count: used[index] + 1, updatedAtMs: nowMs }));
@@ -304,7 +304,10 @@ async function answerTurn(turn, input) {
     for (const id of ids) tx.set(db.collection(AUTO_REPLIES).doc(id), { ...patch, updatedAtMs: now() }, { merge: true });
   });
   // An alert that did not get out leaves the rows in an unfinished state: alertStuckAutoReplies tries again every 5 minutes.
-  const tell = async reason => { if (await alert(reason, { count: turn.waiting }) !== true) await update({ status: reason === 'unknown' ? 'sending' : 'answering' }); };
+  const tell = async reason => {
+    if (await alert(reason, { count: turn.waiting }) === true) return;
+    await update({ status: reason === 'unknown' ? 'sending' : 'answering', ...(reason === 'danger' ? { reason } : {}) });
+  };
   if (turn.stop) {
     await tell(soundsHurt(turn.question) ? 'danger' : 'handed');
     return { code: turn.stop };
@@ -349,7 +352,7 @@ export async function alertStuckAutoReplies({ db, now = Date.now, alert }) {
   const snapshot = await db.collection(AUTO_REPLIES).where('status', 'in', ['waiting', 'answering', 'sending']).limit(50).get();
   const stuck = snapshot.docs.filter(doc => doc.data().updatedAtMs <= nowMs - STUCK_AFTER_MS);
   if (!stuck.length) return { stuck: 0 };
-  const alerted = await alert(stuck.some(doc => doc.data().status === 'sending') ? 'unknown' : 'stuck', { count: stuck.length });
+  const alerted = await alert(stuck.some(doc => doc.data().reason === 'danger') ? 'danger' : stuck.some(doc => doc.data().status === 'sending') ? 'unknown' : 'stuck', { count: stuck.length });
   if (alerted !== true) return { stuck: stuck.length, alerted: false };
   await db.runTransaction(async tx => {
     const rows = [];
