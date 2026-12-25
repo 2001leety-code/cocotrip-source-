@@ -31,7 +31,7 @@ import { loadConcerts } from './_shared/concert-list.js';
 import { refundStartTime } from './_shared/refund-start-time.js';
 import { hhmm } from './_shared/pickup-time.js';
 import {
-  closeOver, closedAsOf, endsWithoutPaypal, isCancelRunning, isStoppedBookingStatus, answerFromBooking, SEAT_FULL, refundedInFull,
+  closeOver, closedAsOf, endsWithoutPaypal, stillCancelling, isCancelRunning, isStoppedBookingStatus, answerFromBooking, SEAT_FULL, refundedInFull,
   isSameOrderProven, isOtherMember, mustHideContact, mayShowOrderDetails, withoutOrderDetails, findLaterPaidOrder, paymentState, isLegacyOpenSnapshot, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
   persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, holdUnpaidBookings, notTaken, recordTerminalBeforeRefund, markRefundCompleted, provenFullRefundID,
   makeRetryPersister, recordProcessorResult, updateAttempt,
@@ -1191,7 +1191,6 @@ export default async function handler(req, res) {
       res.writeHead(202, JSON_CORS);
       return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ captureVerified }) })));
     }
-    const retryStatusBefore = persisted.value.retryStatus[orderID] || 'pending';
     // 청구와 거의 같은 때에 그 날이 막혔거나 이미 청구된 주문이면 돈을 받은 예약이다 → 예약은 그대로 두고 운영자에게 알린다.
     const paidOnBlocked = await blockedTripStart(_db, _snapTrip || {});
     if (paidOnBlocked) {
@@ -1364,6 +1363,45 @@ export default async function handler(req, res) {
     // 🔴 incrementGlobalPromoUsage is NOT order-idempotent (stores only lastOrderID) — the promo stage
     //   runs at most once per order. A started-but-unrecorded stage means the increment (and possibly the
     //   limit verdict) is unknown: fail closed — no processor, no confirmed answer, operator review.
+    /** 취소나 환불이 진행 중인 예약: "저장하는 중"이라고 하지 않고, 끝난 뒤 다시 본다. */
+    const answerCancelling = async () => {
+      await releaseAttemptClaim(attempt);
+      const { status, body } = stillCancelling({ orderID, flow: 'single' });
+      res.writeHead(status, JSON_CORS);
+      return res.end(JSON.stringify(mayShowOrderDetails({ snapshot: _recoverySnapshot, intent, askerUid: _askerUid, later: attempt.recovering }) ? body : withoutOrderDetails(body)));
+    };
+    /** Opens the held intent, or closes it when the booking is stopped. null = could not; the answer (202) is sent. */
+    const releaseIntent = async (holdForSeat = []) => {
+      try {
+        return (await releaseHeldIntents({ db: dbForLock, attempt, intents: [{ retryDocId: orderID, bookingId: orderID }], timestamp: FieldValue.serverTimestamp(), holdForSeat }))[orderID];
+      } catch (releaseErr) {
+        // CLAIM_LOST (another worker owns the attempt) or a storage failure: nothing was opened, answer 202.
+        console.error('[capturePaypalOrder] held intent release failed — processor not dispatched (202):', releaseErr.message);
+        if (releaseErr.code === 'BOOKING_CHANGING') { await answerCancelling(); return null; }
+        if (releaseErr.code !== 'CLAIM_LOST') await releaseAttemptClaim(attempt);
+        res.writeHead(202, JSON_CORS);
+        res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ captureVerified }) }), reviewReason: releaseErr.code === 'CLAIM_LOST' ? 'claim_lost' : 'intent_release_failed' }));
+        return null;
+      }
+    };
+    const answerStopped = async () => {
+      // Booking was stopped (refund / cancel) while the mandatory checks ran: no processor, no new charge or
+      // refund here. The attempt is finalized with this same non-active answer so replays stay effect-free.
+      console.warn('[capturePaypalOrder] booking stopped before release — not dispatched, not confirmed:', orderID);
+      const _stopped = await bookingNow().catch(() => ({}));
+      // 환불이 끝났거나 환불 스윕이 보고 있거나 PayPal 이 거절해 돈이 없으면 사람이 할 일이 없고, 손님 화면도 "저장하는 중"에 묶어 두지 않는다.
+      const _closedAs = closedAsOf(_stopped, { ...attempt.lock, captureVerified }) || 'cancelled';
+      const _refundKnown = _stopped.refundOpen === true || !!_stopped.refundID || !!_stopped.lastRefundId || !!_stopped.fullRefundProof;
+      if (!_refundKnown && _closedAs !== 'unpaid') await settleAlert(throttledTelegramAlert({ key: `booking-stopped-at-release-${orderID}`, channel: 'admin', severity: 'high', message: paymentAlertText('paidOnStoppedBooking', { ref: orderID, trip: _snapTrip, tech: ['BOOKING_STOPPED'] }), context: { orderID } }));
+      return answerClosed({ finalOutcome: 'booking_stopped', closedAs: _closedAs });
+    };
+    /** 할인 한도를 보는 사이 예약이 취소·환불됐다(센 것은 없다): 또 환불하지 않고 예약대로 닫는다. 아직 진행 중이면 할인 단계를 처음으로 돌려 두고 기다린다. */
+    const leavePromo = async (over) => {
+      await updateAttempt(attempt, { stages: { promo: over ? { state: 'completed', code: _promoUpper, limitExceeded: true, atMs: Date.now() } : null } })
+        .catch((e) => console.error('[capturePaypalOrder] promo stage not updated:', orderID, e.message));
+      if (!over) return answerCancelling();
+      return await releaseIntent() === null ? undefined : answerStopped();
+    };
     const _promoUpper = (promoCode && typeof promoCode === 'string') ? promoCode.toUpperCase() : '';
     const _promoKnown = !!_promoUpper && KNOWN_GLOBAL_PROMO_CODES.includes(_promoUpper);
     const _promoQuarantine = async (why, alert = 'promoCountUnknown') => {
@@ -1402,8 +1440,9 @@ export default async function handler(req, res) {
     if (_promoKnown && !stages.promo && attempt.recovering) {
       const _nowBooking = await bookingNow().catch(() => null);
       _bookingOver = isStoppedBookingStatus((_nowBooking || {}).status);
-      if (!_nowBooking || isCancelRunning(_nowBooking) || (!_bookingOver && _nowBooking.refundOpen === true)) {
-        console.warn('[capturePaypalOrder] promo not counted yet — booking unreadable or being cancelled/refunded:', orderID, _nowBooking && _nowBooking.status);
+      if (_nowBooking && !_bookingOver && (isCancelRunning(_nowBooking) || _nowBooking.refundOpen === true)) return answerCancelling();
+      if (!_nowBooking) {
+        console.warn('[capturePaypalOrder] promo not counted yet — booking not readable:', orderID);
         await releaseAttemptClaim(attempt);
         res.writeHead(202, JSON_CORS);
         return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ captureVerified }) }), reviewReason: 'intent_release_failed' }));
@@ -1433,7 +1472,12 @@ export default async function handler(req, res) {
             console.warn('[capturePaypalOrder] PROMO_LIMIT_EXCEEDED race detected:',
               { orderID, promoCode: upper, usedCount: promoResult.usedCount, maxUses: promoResult.maxUses });
             // The settle sweep never starts a refund: nobody asked for this one yet, so the operator decides.
-            if (_settling) return _promoQuarantine('limit_exceeded_while_settling', 'promoOverNotRefunded');
+            if (_settling) {
+              const _nowBooking = await bookingNow().catch(() => ({}));
+              const over = isStoppedBookingStatus(_nowBooking.status);
+              if (over || isCancelRunning(_nowBooking) || _nowBooking.refundOpen === true) return leavePromo(over);
+              return _promoQuarantine('limit_exceeded_while_settling', 'promoOverNotRefunded');
+            }
             // 0) 🔴 Durable terminal result BEFORE any external refund: every same-order replay from now on
             //    gets this 409 (never confirmed, never a second increment or refund). If this cannot be
             //    recorded, the refund stays with the operator (fail closed, 202).
@@ -1451,6 +1495,7 @@ export default async function handler(req, res) {
                 },
               });
             } catch (recordErr) {
+              if (recordErr.code === 'BOOKING_OVER' || recordErr.code === 'BOOKING_CHANGING') return leavePromo(recordErr.code === 'BOOKING_OVER');
               await settleAlert(notifyOperator('coupon-race', paymentAlertText('promoOverNotRefunded', { ref: orderID, trip: _snapTrip, facts: [['할인 코드', upper]], tech: ['PROMO_LIMIT_EXCEEDED', '종결 기록 실패'] }), { skipPrefix: true }));
               return _promoQuarantine(`limit_exceeded_record_failed: ${recordErr.message}`, 'promoOverNotRefunded'); // 앞 알림과 같은 할 일(환불) — "예약을 마저" 라고 하면 환불한 예약이 되살아난다
             }
@@ -1570,27 +1615,9 @@ export default async function handler(req, res) {
     //   retry records are written through persisters that keep attempts and terminal states intact.
     // Mandatory checks settled without a terminal outcome: open the held intent for normal dispatch. If the
     //   release cannot be recorded the intent stays non-runnable and the answer stays 202 (replay releases it).
-    let retryStatusNow = retryStatusBefore;
-    try {
-      retryStatusNow = (await releaseHeldIntents({ db: dbForLock, attempt, intents: [{ retryDocId: orderID, bookingId: orderID }], timestamp: FieldValue.serverTimestamp(), holdForSeat: seatFull ? [orderID] : [] }))[orderID];
-    } catch (releaseErr) {
-      // CLAIM_LOST (another worker owns the attempt) or a storage failure: nothing was opened, answer 202.
-      console.error('[capturePaypalOrder] held intent release failed — processor not dispatched (202):', releaseErr.message);
-      if (releaseErr.code !== 'CLAIM_LOST') await releaseAttemptClaim(attempt);
-      res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ captureVerified }) }), reviewReason: releaseErr.code === 'CLAIM_LOST' ? 'claim_lost' : 'intent_release_failed' }));
-    }
-    if (retryStatusNow === 'stopped') {
-      // Booking was stopped (refund / cancel) while the mandatory checks ran: no processor, no new charge or
-      // refund here. The attempt is finalized with this same non-active answer so replays stay effect-free.
-      console.warn('[capturePaypalOrder] booking stopped before release — not dispatched, not confirmed:', orderID);
-      const _stopped = (await dbForLock.collection('bookings').doc(orderID).get().catch(() => null))?.data() || {};
-      // 환불이 끝났거나 환불 스윕이 보고 있거나 PayPal 이 거절해 돈이 없으면 사람이 할 일이 없고, 손님 화면도 "저장하는 중"에 묶어 두지 않는다.
-      const _closedAs = closedAsOf(_stopped, { ...attempt.lock, captureVerified }) || 'cancelled';
-      const _refundKnown = _stopped.refundOpen === true || !!_stopped.refundID || !!_stopped.lastRefundId || !!_stopped.fullRefundProof;
-      if (!_refundKnown && _closedAs !== 'unpaid') await settleAlert(throttledTelegramAlert({ key: `booking-stopped-at-release-${orderID}`, channel: 'admin', severity: 'high', message: paymentAlertText('paidOnStoppedBooking', { ref: orderID, trip: _snapTrip, tech: ['BOOKING_STOPPED'] }), context: { orderID } }));
-      return answerClosed({ finalOutcome: 'booking_stopped', closedAs: _closedAs });
-    }
+    const retryStatusNow = await releaseIntent(seatFull ? [orderID] : []);
+    if (!retryStatusNow) return undefined; // answered: asked again later
+    if (retryStatusNow === 'stopped') return answerStopped();
     if (retryStatusNow === SEAT_FULL) {
       // 자리가 없다. 돈과 예약은 두되 "확정"이라고 하지 않고 확인 메일도 보내지 않는다 — 받을지 돌려줄지는 운영자가 정한다(위에서 알렸다).
       const seatBody = { ...pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ captureVerified }) }), reviewReason: SEAT_FULL };

@@ -976,7 +976,7 @@ export async function answerFromBooking({ db, orderID, flow, lock, childIDs = []
   return null;
 }
 /** The cancel has not ended: PayPal may still refuse the refund and the booking stays. Neither "confirmed" nor "cancelled"; the screen keeps the order. */
-const stillCancelling = ({ orderID, flow }) => ({ status: 202, body: { ...pendingPaymentResponse({ orderID, flow, paymentStatus: 'CAPTURE_UNKNOWN', moneyMoved: true }), reviewReason: 'cancel_running' } });
+export const stillCancelling = ({ orderID, flow }) => ({ status: 202, body: { ...pendingPaymentResponse({ orderID, flow, paymentStatus: 'CAPTURE_UNKNOWN', moneyMoved: true }), reviewReason: 'cancel_running' } });
 const seatAccepted = (orderID, message) => ({ status: 200, body: { ok: true, finalized: true, data: { orderID, currency: 'USD', message } } });
 
 async function lookUpOrCharge({ attempt, orderID, baseUrl, accessToken, postCapture, forbidPost = false, lookup: priorLookup = null, refuseCharge = null, settling = false }) {
@@ -1195,6 +1195,8 @@ export async function holdUnpaidBookings({ db, attempt, bookingIDs, timestamp })
  * attempt record finalized (replays answer the stored terminal response), booking stopped as
  * REFUND_PENDING (never downgrading REFUNDED / cancelled), retry intents closed (never reopened,
  * never dispatched by cron or replay). Pre-existing closed intents keep their status and attempts.
+ * 2026-12-25: a booking that was cancelled or refunded meanwhile gets no second refund: nothing is written and the caller must not refund.
+ *   BOOKING_OVER = it is stopped already · BOOKING_CHANGING = a cancel or refund is running right now.
  */
 export async function recordTerminalBeforeRefund({ db, attempt, orderID, retryDocIds = [], lockPatch, refundReason, timestamp }) {
   const reason = refundReason;
@@ -1205,9 +1207,9 @@ export async function recordTerminalBeforeRefund({ db, attempt, orderID, retryDo
     if (!lockSnap.exists || (lockSnap.data() || {}).claimToken !== attempt.claimToken) throw codedError('Payment claim changed', 'CLAIM_LOST');
     const [bookingSnap, ...retrySnaps] = await Promise.all([tx.get(bookingRef), ...retryRefs.map((ref) => tx.get(ref))]);
     const booking = bookingSnap.exists ? bookingSnap.data() || {} : {};
-    if (!STOPPED_BOOKING_STATUSES.includes(String(booking.status || '').toUpperCase())) {
-      tx.set(bookingRef, { status: 'REFUND_PENDING', refundReason: reason, refundRequestedAt: timestamp, processorStatus: 'stopped', updatedAt: timestamp }, { merge: true });
-    }
+    if (isStoppedBookingStatus(booking.status)) throw codedError('The booking is already cancelled or refunded', 'BOOKING_OVER');
+    if (isCancelRunning(booking) || booking.refundOpen === true) throw codedError('The booking is being cancelled or refunded right now', 'BOOKING_CHANGING');
+    tx.set(bookingRef, { status: 'REFUND_PENDING', refundReason: reason, refundRequestedAt: timestamp, processorStatus: 'stopped', updatedAt: timestamp }, { merge: true });
     retrySnaps.forEach((snap, index) => {
       const data = snap.exists ? snap.data() || {} : {};
       if (CLOSED_RETRY_STATES.includes(data.status)) return;

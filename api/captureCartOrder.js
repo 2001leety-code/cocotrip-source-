@@ -573,7 +573,10 @@ export default async function handler(req, res) {
     } catch (releaseErr) {
       console.error('[captureCartOrder] held intent release failed — fan-out skipped (202):', releaseErr.message);
       if (releaseErr.code !== 'CLAIM_LOST') await releaseAttemptClaim(attempt);
+      // 모든 줄이 취소됐거나 취소하는 중이면 "예약을 저장하는 중"이라고 하지 않는다.
+      const now = releaseErr.code === 'BOOKING_CHANGING' ? await answerFromBooking({ db, orderID, flow: 'cart', lock: { ...attempt.lock, captureVerified }, childIDs: bookingIDs }).catch(() => null) : null;
       res.writeHead(202, JSON_CORS);
+      if (now && now.body.reviewReason === 'cancel_running') return res.end(JSON.stringify(hideClosed(now.body, intent, attempt.recovering)));
       return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified }) }), reviewReason: releaseErr.code === 'CLAIM_LOST' ? 'claim_lost' : 'intent_release_failed' }));
     }
     const stoppedLines = children.filter((child) => retryStatus[child.retryDocId] === 'stopped');

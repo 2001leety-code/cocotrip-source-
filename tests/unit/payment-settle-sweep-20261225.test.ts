@@ -47,6 +47,7 @@ const SEATS = 'tour_availability/night-tour/dates/2099-12-31';
 const START = Date.parse('2026-12-25T03:00:00Z');
 const MINUTE = 60_000;
 const cap = newCheckoutCapability();
+const cartCap = newCheckoutCapability();
 const cookie = checkoutCookie('single', ID, cap.secret).split(';')[0];
 
 type Reply = 'ok' | 'timeout-after' | 'timeout-before' | '503-after' | '503-before' | 'declined';
@@ -1223,6 +1224,48 @@ describe('기다리는 자리와 받기 (따로 한 검사에서 나온 것)', (
     expect(get(LOCK).finalResponse.body).toMatchObject({ code: 'ORDER_CLOSED', closedAs: 'refunding' });
     expect(h.promo).not.toHaveBeenCalled();
     expect(h.refund).not.toHaveBeenCalled();
+  });
+
+  it.each([['손님', false], ['스윕', true]] as const)('할인 한도를 보는 바로 그 사이 취소·환불된 예약(%s): 또 환불하지 않고 닫는다. 취소가 진행 중이면 기다렸다가, 거절돼 돌아오면 다시 본다', async (_who, bySweep) => {
+    h.db.__patch(`paypal_order_snapshots/${ID}`, { appliedDiscount: { promoCode: 'EARLY50' } });
+    await pay({ dies: () => !!get(`bookings/${ID}`) });
+    const limit = { ok: false, code: 'PROMO_LIMIT_EXCEEDED', usedCount: 50, maxUses: 50 };
+    const meanwhile = (booking: Record<string, unknown>) => h.promo.mockImplementationOnce(async () => { h.db.__patch(`bookings/${ID}`, booking); return limit; });
+    const again = async (minutes: number) => { if (bySweep) { await runSweep(minutes); return null; } at(minutes); return pay({ body: { reconcile: true } }); };
+
+    meanwhile({ status: 'REFUND_UNKNOWN', refundOpen: true });
+    const waiting = await again(5);
+    if (waiting) {
+      expect(waiting).toMatchObject({ status: 202, body: { paymentStatus: 'CAPTURE_UNKNOWN' } });
+      expect(waiting.body.error).not.toContain('Payment was received'); // 취소하는 손님에게 "예약을 저장하는 중"이라고 하지 않는다
+    }
+    expect(get(LOCK)).toMatchObject({ settleOpen: true, claimUntil: 0, stages: { promo: null } });
+    expect(h.refund).not.toHaveBeenCalled();
+
+    h.db.__patch(`bookings/${ID}`, { status: 'CONFIRMED', refundOpen: false });
+    meanwhile({ status: 'REFUNDED', fullRefundProof: { captureID: `CAP-${ID}`, currency: 'USD', amountMinor: 10000, refundIDs: ['RF-1'], environment: 'live' } });
+    await again(10);
+    expect(h.promo).toHaveBeenCalledTimes(2);
+    expect(h.refund).not.toHaveBeenCalled();
+    expect(h.alert).not.toHaveBeenCalled();
+    expect(get(LOCK)).toMatchObject({ finalized: true, finalOutcome: 'booking_stopped', finalResponse: { body: { closedAs: 'refunded' } } });
+    expect(get(`bookings/${ID}`).status).toBe('REFUNDED');
+    expect(get(`pending_processor_retries/${ID}`).status).toBe('permanent-failure');
+  });
+
+  it('취소를 결제한 사람이 진행하는 중이면 "예약을 저장하는 중"이라고 하지 않는다(할인 코드 없음, 장바구니)', async () => {
+    await pay({ dies: () => !!get(`bookings/${ID}`) });
+    h.db.__patch(`bookings/${ID}`, { status: 'CANCELING' });
+    const cartCookie = { cookie: checkoutCookie('cart', CART, cartCap.secret).split(';')[0] };
+    h.db.__patch(`cart_orders/${CART}`, { recoveryDigest: cartCap.digest });
+    await pay({ handler: captureCart, id: CART, headers: cartCookie, dies: () => !!get(`bookings/${CART}__L2`) });
+    for (const one of ['L1', 'L2']) h.db.__patch(`bookings/${CART}__${one}`, { status: 'CANCELING' });
+    at(5);
+    for (const out of [await pay({ body: { reconcile: true } }), await pay({ handler: captureCart, id: CART, headers: cartCookie, body: { reconcile: true } })]) {
+      expect(out).toMatchObject({ status: 202, body: { paymentStatus: 'CAPTURE_UNKNOWN', finalized: false } });
+      expect(out.body.error).not.toContain('Payment was received');
+    }
+    expect(get(LOCK)).toMatchObject({ settleOpen: true, claimUntil: 0 });
   });
 
   it('할인 코드를 세기 전에 끊긴 예약을 손님이 이어서 끝내면 전처럼 한 번 센다', async () => {

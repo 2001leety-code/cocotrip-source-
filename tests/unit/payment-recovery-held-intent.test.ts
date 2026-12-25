@@ -353,7 +353,15 @@ describe('held retry intent — helper contract', () => {
     expect(cronRunnable(rows)).toEqual([`${RETRIES}/H3`]);
 
     rows.set('bookings/H1', { status: 'REFUNDED', memo: 'KEEP' });
-    await recordTerminalBeforeRefund({ db: raw, attempt: acquired.attempt, orderID: 'H1', retryDocIds: [], refundReason: 'PROMO_LIMIT_EXCEEDED', timestamp: 'TS', lockPatch: {} });
+    // 이미 취소·환불됐거나 진행 중인 예약: 아무것도 적지 않고 거절한다 — 부른 쪽은 환불을 보내지 않는다.
+    const again = () => recordTerminalBeforeRefund({ db: raw, attempt: acquired.attempt, orderID: 'H1', retryDocIds: [], refundReason: 'PROMO_LIMIT_EXCEEDED', timestamp: 'TS', lockPatch: { finalOutcome: 'other' } });
+    await expect(again()).rejects.toMatchObject({ code: 'BOOKING_OVER' });
     expect(rows.get('bookings/H1')).toEqual({ status: 'REFUNDED', memo: 'KEEP' });
+    for (const running of [{ status: 'CANCELING' }, { status: 'CONFIRMED', refundOpen: true }]) {
+      rows.set('bookings/H1', { ...running });
+      await expect(again()).rejects.toMatchObject({ code: 'BOOKING_CHANGING' });
+      expect(rows.get('bookings/H1')).toEqual(running);
+    }
+    expect(rows.get('used_paypal_orders/H1')).toMatchObject({ finalOutcome: 'promo_refund_required' });
   });
 });

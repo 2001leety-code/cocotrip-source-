@@ -401,27 +401,27 @@ describe('capturePaypalOrder — promo refund terminal proof (releases the clien
     }
   });
 
-  it('a valid full receipt ends the order also when the booking could not be marked just now, or already was (2026-12-25)', async () => {
+  it('a valid full receipt ends the order also when the booking could not be marked just now; a booking that was refunded already gets no second refund (2026-12-25)', async () => {
     const failed = await promoRefund(receipt(), () => db.failNextMatching((path, value) => path === `bookings/${ORDER}` && !!value && value.status === 'REFUNDED'));
     expect(failed).toMatchObject({ status: 409, body: { finalized: true, paymentStatus: 'REFUNDED', refundID: expect.any(String) } });
     expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ status: 'REFUND_PENDING' });
     const already = await promoRefund(receipt(), () => db.rows.set(`bookings/${ORDER}`, { status: 'REFUNDED', refundReason: 'operator' }));
-    expect(already).toMatchObject({ status: 409, body: { finalized: true, paymentStatus: 'REFUNDED' } });
+    expect(effects.refund).not.toHaveBeenCalled();
+    expect(already).toMatchObject({ status: 409, body: { code: 'ORDER_CLOSED', finalized: true, closed: true, closedAs: 'refunding' } });
     expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ status: 'REFUNDED', refundReason: 'operator' });
     expect(db.rows.get(`bookings/${ORDER}`)).not.toHaveProperty('refundID');
     expect(db.rows.get(`bookings/${ORDER}`)).not.toHaveProperty('fullRefundProof');
   });
 
-  it('ordering (review item C round 2): the webhook proved the full refund BEFORE the auto-refund path ran ⇒ the finalized replay answers that proof', async () => {
+  it('ordering (review item C round 2): the webhook proved the full refund BEFORE the auto-refund path ran ⇒ no second refund, and the replay answers the same', async () => {
     const webhookProof = { captureID: 'CAP-1', currency: 'USD', amountMinor: 10000, refundIDs: ['WH-REF-1'], source: 'webhook-authoritative', environment: 'live', provenAtMs: 1 };
     const first = await promoRefund(receipt(), () => db.rows.set(`bookings/${ORDER}`, { status: 'REFUNDED', refundReason: 'webhook', fullRefundProof: webhookProof }));
-    // markRefundCompleted returns false (status is not REFUND_PENDING): PayPal's own receipt still ends the order for the guest.
-    expect(first).toMatchObject({ status: 409, body: { finalized: true, paymentStatus: 'REFUNDED' } });
+    expect(first).toMatchObject({ status: 409, body: { code: 'ORDER_CLOSED', closedAs: 'refunded', finalized: true, paymentStatus: 'REFUNDED' } });
     expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ status: 'REFUNDED', fullRefundProof: webhookProof });
     const replay = await call({ orderID: ORDER, reconcile: true }, { cookie, authorization: 'Bearer owner-uid' });
     expect(replay.status).toBe(409);
-    expect(replay.body).toMatchObject({ code: 'PROMO_LIMIT_EXCEEDED', replayed: true, orderID: ORDER, finalized: true, paymentStatus: 'REFUNDED', refundID: first.body.refundID });
-    expect(effects.refund).toHaveBeenCalledTimes(1);
+    expect(replay.body).toMatchObject({ code: 'ORDER_CLOSED', closedAs: 'refunded', replayed: true, orderID: ORDER, finalized: true, paymentStatus: 'REFUNDED' });
+    expect(effects.refund).not.toHaveBeenCalled();
   });
 });
 
