@@ -49,6 +49,12 @@ async function open(...list: Json[]) {
   await settle();
 }
 
+it('큰 글씨를 좁히지 않고 금액 아래를 띄운다 (쉼표 꼬리가 옆 숫자와 아랫줄에 닿지 않게)', () => {
+  const css = driverOfferPage('n');
+  expect(css).not.toMatch(/letter-spacing:-/);
+  expect(css).toMatch(/\.pay b\{[^}]*line-height:1\.2;[^}]*margin:0 0 10px\}/);
+});
+
 it('열면 보기만 하고, 번호 없이 누르면 서버로 보내지 않는다', async () => {
   await open(OPEN);
   expect(sent.map((s) => s.action)).toEqual(['view']);
