@@ -261,7 +261,8 @@ const dbHolder: { db: any } = { db: null };
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => dbHolder.db }));
 vi.mock('../../api/_shared/user-auth.js', () => ({ verifyUserToken: async () => authHolder.r }));
 vi.mock('../../api/_shared/admin-auth.js', () => ({ verifyAdminToken: async () => adminAuthHolder.r }));
-vi.mock('../../api/_shared/paypal-refund.js', () => ({ refundPaypalCapture: async () => refundHolder.r }));
+const refundCalls = vi.hoisted(() => [] as unknown[]);
+vi.mock('../../api/_shared/paypal-refund.js', () => ({ refundPaypalCapture: async (args: unknown) => { refundCalls.push(args); return refundHolder.r; } }));
 vi.mock('../../api/_shared/telegram-throttle.js', () => ({ throttledTelegramAlert: (...a: any[]) => alertSpy(...(a as [])) }));
 vi.mock('../../api/_shared/notify.js', () => ({ notify: (...a: any[]) => adminNotify(...(a as [])) }));
 vi.mock('../../api/_shared/operator-alerts.js', () => ({ notifyOperator: vi.fn(async () => ({ ok: true })) }));
@@ -463,6 +464,19 @@ describe('admin-booking-action — 환불/배차취소 성공 후 좌석 해제'
     const r = await adminCall({ bookingRef: PENDING_REF, action: 'mark-refunded' });
 
     expect(r.statusCode).toBe(502);
+    expect(db._peek(AVAIL)!.slot_bookings[SLOT]).toBe(2);
+  });
+
+  it.each([
+    [{ status: 'CANCELING' }, 'mark-refunded'], [{ status: 'REFUND_UNKNOWN' }, 'mark-refunded'], [{ refundOpen: true }, 'mark-refunded'], [{ refundOpen: true }, 'dispatch-cancel'],
+  ])('🔴 같은 결제의 환불이 진행 중(%j)이면 %s 는 다른 키로 또 환불하지 않는다', async (state, action) => {
+    const db = await seedAdmin(state);
+    refundCalls.length = 0;
+    const r = await adminCall({ bookingRef: PENDING_REF, action, refundedKRW: 50000, cancelCategory: 'no_vehicle', reason: '사유' });
+    expect(r.statusCode).toBe(409);
+    expect(r.json.code).toBe('CANCEL_IN_PROGRESS');
+    expect(refundCalls).toHaveLength(0);
+    expect(db._peek(`pending_bookings/${PENDING_REF}`)!.status).toBe('CONFIRMED');
     expect(db._peek(AVAIL)!.slot_bookings[SLOT]).toBe(2);
   });
 

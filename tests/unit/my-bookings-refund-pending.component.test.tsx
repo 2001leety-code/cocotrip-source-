@@ -47,3 +47,17 @@ it('202 → 안내 한 줄, 목록은 "Processing", 취소 단추는 사라진�
   expect(document.body.textContent).not.toContain('REFUND_UNKNOWN');
   expect(Array.from(document.querySelectorAll('button')).some((b) => (b.textContent || '').includes(i18n.mbCancelBtn))).toBe(false);
 });
+
+it.each([
+  ['PayPal 이 처리 중이면 "환불됨 ₩…" 이 아니라 처리 중이라고 한다', { status: 'CANCELED', refundPending: true }, en.bookingManage.bmRefundProcessing, '₩135,000 '],
+  ['환불이 실패했으면 "Processing" 이 아니라 늦어진다고 한다', { status: 'REFUND_FAILED' }, en.bookingManage.bmRefundDelayedNote, en.bookingManage.bmStatusProcessing],
+])('%s', async (_name, state, shown, hidden) => {
+  authFetchMock.mockImplementation(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, data: { bookings: [{
+    id: 'B2', bookingRef: 'CT-B2', productType: 'tour_gyeongbok', tourDate: '2099-12-31', pickupLocation: '', dropoffLocation: '', paxCount: 2, vehicleType: 'van',
+    amountKRW: 135000, amountUSD: '100.00', createdAt: null, canceledAt: null, refundedAmount: 135000, canRefund: false, canModify: false, refundPercent: 100, hoursUntilTour: 7200, ...state,
+  }] } }) }));
+  render(<MemoryRouter><MyBookingsTab userEmail="m@example.com" language="en" /></MemoryRouter>);
+  expect(await screen.findByText(shown)).toBeTruthy();
+  expect(document.body.textContent).not.toContain(`${i18n.mbRefundedAmount} ₩`);
+  expect(document.body.textContent).not.toContain(hidden);
+});

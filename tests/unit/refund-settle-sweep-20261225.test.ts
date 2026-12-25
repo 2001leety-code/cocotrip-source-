@@ -28,7 +28,7 @@ vi.mock('../../api/_shared/slot-capacity.js', () => ({ releaseSlotForCanceledOrd
 vi.mock('../../api/_shared/sentry.js', () => ({ captureError: h.sentry }));
 
 const { default: cancel } = await import('../../api/cancelBooking.js') as any;
-const { default: sweep } = await import('../../api/_crons/refund-settle-sweep.js') as any;
+const { default: sweep, lookUpRefund } = await import('../../api/_crons/refund-settle-sweep.js') as any;
 
 const ID = 'ORD-1';
 const PATH = `bookings/${ID}`;
@@ -266,7 +266,11 @@ describe('환불 답이 끊겼을 때', () => {
     await askCancel();
     paypal.orderGone = true;
     expect(await runSweep(5)).toEqual({ finished: 1 });
-    expect(booking()).toMatchObject({ status: 'CANCELED', refundID: 'RF-1' });
+    // 결제가 "환불됨"이면 돈은 모두 돌아갔다 — 다시 보내지 않고, 번호를 모른 채 끝낸다. "환불 실패"로 적지도 않는다.
+    expect(booking()).toMatchObject({ status: 'CANCELED', refundStatus: 'COMPLETED', ...(reply === 'timeout-before' ? { refundID: 'RF-1' } : {}) });
+    expect(paypal.posts).toHaveLength(reply === 'timeout-after' ? 1 : 2);
+    expect(h.mail).toHaveBeenCalledTimes(1);
+    expect(h.alert).not.toHaveBeenCalled();
     expect(paypal.paidOut()).toBe(100);
   });
 
@@ -329,6 +333,45 @@ describe('PayPal 소식(웹훅)과 겹칠 때', () => {
     expect(await runSweep(10)).toEqual({ closed: 1 });
   });
 
+  it('그 사이 관리자가 일부만 환불했으면, 전액으로 보고 자리·메일을 처리하지 않고 한 번 알린다', async () => {
+    paypal.replies = ['timeout-before'];
+    await askCancel();
+    paypal.make('40.00');
+    h.db.__patch(PATH, { status: 'REFUNDED', refundID: 'RF-1', refundStatus: 'COMPLETED', refundedByAdminUid: 'admin' });
+    expect(await runSweep(5)).toEqual({ odd: 1 });
+    expect(h.seat).not.toHaveBeenCalled();
+    expect(h.mail).not.toHaveBeenCalled();
+    expect(alertNames()).toEqual([`refund-outcome-unknown-odd-${ID}`]);
+    expect(await runSweep(10)).toEqual({});
+    expect(paypal.paidOut()).toBe(40);
+  });
+
+  it('예약에는 환불로 적혔는데 PayPal 에 그 환불이 없으면 20분 뒤 한 번 알리고, 메일은 보내지 않는다', async () => {
+    paypal.replies = ['timeout-before'];
+    await askCancel();
+    h.db.__patch(PATH, { status: 'REFUNDED' });
+    expect(await runSweep(5)).toEqual({ pending: 1 });
+    expect(await runSweep(20)).toEqual({ pending: 1 });
+    expect(await runSweep(81)).toEqual({ pending: 1 });
+    expect(alertNames()).toEqual([`refund-outcome-unknown-${ID}`]);
+    expect(h.mail).not.toHaveBeenCalled();
+    expect(paypal.posts).toHaveLength(1); // 이미 환불이라고 적힌 예약에 다시 보내지 않는다
+  });
+
+  it('결제가 여러 번 있는 주문에서는 이 결제의 환불만 센다', async () => {
+    paypal.replies = ['timeout-before'];
+    await askCancel();
+    const up = (id: string) => [{ rel: 'up', href: `https://api-m.paypal.com/v2/payments/captures/${id}` }];
+    const order = (links: any) => ({ id: ID, purchase_units: [{ payments: { captures: [{ id: 'CAP-1', status: 'COMPLETED' }, { id: 'CAP-2', status: 'REFUNDED' }], refunds: [{ id: 'RF-X', status: 'COMPLETED', amount: { value: '100.00', currency_code: 'USD' }, links }] } }] });
+    const request = booking().refundRequest;
+    vi.stubGlobal('fetch', vi.fn(async (url: any) => (String(url).includes('oauth2') ? json(200, { access_token: 't' }) : json(200, order(up('CAP-2'))))));
+    expect(await lookUpRefund({ orderID: ID, booking: booking(), request })).toMatchObject({ state: 'none' });
+    vi.stubGlobal('fetch', vi.fn(async (url: any) => (String(url).includes('oauth2') ? json(200, { access_token: 't' }) : json(200, order(up('CAP-1'))))));
+    expect(await lookUpRefund({ orderID: ID, booking: booking(), request })).toMatchObject({ state: 'refunded' });
+    vi.stubGlobal('fetch', vi.fn(async (url: any) => (String(url).includes('oauth2') ? json(200, { access_token: 't' }) : json(200, order(undefined)))));
+    expect(await lookUpRefund({ orderID: ID, booking: booking(), request })).toMatchObject({ state: 'unknown' });
+  });
+
   it('두 스윕이 겹쳐도 환불·메일은 한 번이다', async () => {
     paypal.replies = ['timeout-before'];
     await askCancel();
@@ -342,6 +385,31 @@ describe('PayPal 소식(웹훅)과 겹칠 때', () => {
 });
 
 describe('PayPal 이 처리 중(PENDING)이라고 한 환불', () => {
+  it('끝나기 전에는 손님께 환불 메일을 보내지 않고, 끝나면 한 번 보낸다', async () => {
+    paypal.replies = ['pending'];
+    const out = await askCancel();
+    expect(out.body.data.refundPending).toBe(true);
+    expect(h.mail).not.toHaveBeenCalled();
+    await runSweep(5);
+    expect(h.mail).not.toHaveBeenCalled();
+    paypal.refunds[0].status = 'COMPLETED';
+    expect(await runSweep(70)).toEqual({ finished: 1 });
+    expect(h.mail).toHaveBeenCalledTimes(1);
+  });
+
+  it('웹훅이 REFUNDED 만 적고 환불 번호가 없으면, PayPal 에서 끝난 것을 볼 때까지 자리도 메일도 두고 본다', async () => {
+    paypal.replies = ['pending'];
+    await askCancel();
+    h.db.__patch(PATH, { status: 'REFUNDED', refundID: undefined, refundStatus: undefined });
+    expect(await runSweep(5)).toEqual({ pending: 1 });
+    expect(h.seat).not.toHaveBeenCalled();
+    expect(h.mail).not.toHaveBeenCalled();
+    paypal.refunds[0].status = 'COMPLETED';
+    expect(await runSweep(70)).toEqual({ finished: 1 });
+    expect(booking()).toMatchObject({ refundID: 'RF-1', refundStatus: 'COMPLETED' });
+    expect(h.mail).toHaveBeenCalledTimes(1);
+  });
+
   it('끝날 때까지 한 시간마다 보고, 끝나면 자리를 푼다. 알림은 없다', async () => {
     paypal.replies = ['pending'];
     expect((await askCancel()).status).toBe(200);
@@ -353,7 +421,7 @@ describe('PayPal 이 처리 중(PENDING)이라고 한 환불', () => {
     expect(await runSweep(70)).toEqual({ finished: 1 });
     expect(booking()).toMatchObject({ refundStatus: 'COMPLETED', refundOpen: false, fullRefundProof: { refundIDs: ['RF-1'] } });
     expect(h.seat).toHaveBeenCalledTimes(1);
-    expect(h.mail).toHaveBeenCalledTimes(1); // 취소할 때 이미 보냈다
+    expect(h.mail).toHaveBeenCalledTimes(1); // 끝난 것을 본 뒤에
     expect(alertNames()).toEqual([]);
   });
 
@@ -411,6 +479,72 @@ describe('환불 뒤에 남은 일', () => {
   });
 });
 
+describe('손님에게 거짓말하지 않는다', () => {
+  it('환불은 됐는데 예약 저장이 실패하면 "실패"가 아니라 "확인 중"이라고 하고, 스윕이 끝낸다', async () => {
+    const real = h.db.collection;
+    let broken = true;
+    h.db.collection = (name: string) => { const c = real.call(h.db, name); const doc = c.doc.bind(c);
+      return Object.assign(Object.create(c), c, { doc: (id: string) => { const r = doc(id); const update = r.update.bind(r); r.update = async (v: any) => { if (broken && v.status === 'CANCELED') { broken = false; throw new Error('blip'); } return update(v); }; return r; } }); };
+    const out = await askCancel();
+    h.db.collection = real;
+    expect(out.status).toBe(202);
+    expect(out.body.code).toBe('REFUND_PENDING_VERIFICATION');
+    expect(booking().status).toBe('CANCELING');
+    expect(await runSweep(5)).toEqual({ finished: 1 });
+    expect(paypal.paidOut()).toBe(100);
+  });
+
+  it('PayPal 이 거절했는데 예약을 확정으로 되돌리지 못했으면 "실패"라고 하지 않는다', async () => {
+    paypal.replies = ['refused'];
+    const run = h.db.runTransaction.bind(h.db);
+    let calls = 0;
+    h.db.runTransaction = async (...args: any[]) => { calls += 1; if (calls === 2) throw new Error('blip'); return run(...args); };
+    expect((await askCancel()).status).toBe(202);
+    expect(booking()).toMatchObject({ status: 'CANCELING', refundOpen: true });
+    expect(await runSweep(5)).toEqual({ finished: 1 });
+    expect(paypal.paidOut()).toBe(100);
+  });
+});
+
+describe('스윕이 보내는 소식', () => {
+  it('손님 메일·취소 사유·장소·항공편은 텔레그램에 넣지 않는다', async () => {
+    h.db.__patch(PATH, { pickupLocation: 'Secret Hotel 101', airport: { flightNumber: 'KE999' } });
+    paypal.replies = ['timeout-after'];
+    await askCancel();
+    await runSweep(5);
+    const sent = JSON.stringify([h.notify.mock.calls, h.alert.mock.calls]);
+    expect(sent).toContain(ID);
+    expect(sent).toContain('배차 취소');
+    for (const secret of ['guest@example.invalid', 'plans changed', 'Secret Hotel', 'KE999']) expect(sent).not.toContain(secret);
+  });
+
+  it('알림이 하나도 안 가면 "보냈다"고 적지 않고 다음에 다시 보낸다', async () => {
+    paypal.replies = ['timeout-after'];
+    await askCancel();
+    h.notify.mockResolvedValueOnce({ ok: false }).mockResolvedValueOnce({ ok: false });
+    h.alert.mockResolvedValueOnce({ ok: false, alerted: false });
+    expect(await runSweep(5)).toEqual({ waiting: 1 });
+    expect(booking().refundRequest.noticed).not.toBe(true);
+    expect(await runSweep(10)).toEqual({ finished: 1 });
+    expect(h.mail).toHaveBeenCalledTimes(1);
+  });
+
+  it('메일을 보내고 기록하기 전에 죽어도 두 번 보내지 않는다', async () => {
+    paypal.replies = ['timeout-after'];
+    await askCancel();
+    h.db.__patch(PATH, { status: 'REFUNDED', refundRequest: { ...booking().refundRequest, finalSeen: true, mailStarted: true } });
+    expect(await runSweep(5)).toEqual({ finished: 1 });
+    expect(h.mail).not.toHaveBeenCalled();
+  });
+
+  it('메일을 20분 넘게 못 보내면 한 번 알린다', async () => {
+    h.mail.mockRejectedValue(Object.assign(new Error('quota'), { preSend: true }));
+    await askCancel();
+    for (const minute of [5, 20, 25]) expect(await runSweep(minute)).toEqual({ waiting: 1 });
+    expect(alertNames()).toEqual([`refund-outcome-unknown-missed-${ID}`]);
+  });
+});
+
 describe('스윕 자체', () => {
   it('권한이 없으면 아무것도 읽지 않는다', async () => {
     const reads = h.db.__stats.reads;
@@ -421,7 +555,7 @@ describe('스윕 자체', () => {
   it('한 건의 오류가 다른 손님을 막지 않고, 20분 넘게 못 끝낸 건은 알린다', async () => {
     paypal.replies = ['timeout-after'];
     await askCancel();
-    h.db.__set('bookings/BAD-0', { ...booking(), orderID: 'BAD-0', bookingRef: 'BAD-0', status: 'CANCELED', refundID: 'RF-9', refundStatus: 'COMPLETED', refundRequest: { ...booking().refundRequest, source: 'admin' } });
+    h.db.__set('bookings/BAD-0', { ...booking(), orderID: 'BAD-0', bookingRef: 'BAD-0', status: 'CANCELED', refundID: 'RF-9', refundStatus: 'COMPLETED', refundRequest: { ...booking().refundRequest, source: 'admin', finalSeen: true } });
     h.notify.mockImplementation(async (_c: string, text: string) => { if (text.includes('BAD-0')) throw new Error('boom'); return { ok: true }; });
     expect(await runSweep(20)).toEqual({ error: 1, finished: 1 });
     expect(booking().status).toBe('CANCELED');
@@ -434,7 +568,7 @@ describe('스윕 자체', () => {
     paypal.replies = ['timeout-before'];
     await askCancel();
     h.db.__patch(PATH, { refundRequest: { ...booking().refundRequest, environment: 'sandbox' } });
-    expect(await runSweep(5)).toEqual({ 'other-environment': 1 });
+    expect(await runSweep(5)).toEqual({});
     expect(paypal.posts).toHaveLength(1);
   });
 });

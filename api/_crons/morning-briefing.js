@@ -261,7 +261,7 @@ export async function morningBriefingTask(options = {}) {
     sharedTourLines: buildSharedTourLines(docs(st, '야경 투어 인원'), nextDays),
     todoGroups: [],
     draftCount: pendingDocs.length - decisionDocs.length,
-    openRefunds: docs(rf, '끝나지 않은 환불').filter((b) => now.getTime() - Number((b.refundRequest || {}).requestedAtMs || 0) > 3_600_000).length,
+    openRefunds: docs(rf, '끝나지 않은 환불').filter((b) => now.getTime() - Number((b.refundRequest || {}).requestedAtMs || 0) > 1_200_000).length,
   };
   if (td.status === 'fulfilled') {
     extra.todoGroups = groupOperatorTodo(td.value.data);

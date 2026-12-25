@@ -211,6 +211,8 @@ export default async function handler(req, res) {
         createdAt: data.createdAt || null,
         canceledAt: data.canceledAt || null,
         refundedAmount: data.refundedAmount || 0,
+        // 환불 상태는 두 가지만 알린다: PayPal 이 아직 처리 중인가(끝난 것처럼 보이지 않게).
+        refundPending: String(data.refundStatus || '').toUpperCase() === 'PENDING',
         // 실시간 정책 평가
         canRefund: (refundable && policy?.canRefund) || false,
         canModify: (policy?.canModify && !isConcertVanProduct(data.productType)) || false, // 공연 전용 밴 = 공연 날짜 고정

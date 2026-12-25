@@ -89,33 +89,33 @@ function airportPlainLine(airport) {
 
 // 2026-05-04: 2-채널 분리. 환불 영수증은 booking 채널 (cocotrip bot), 배차 취소는
 // dispatch 채널 (driver bot) — 사용자 정책 ("정보는 driver, 결제내역은 cocotrip").
+/** 손님 메일·사유·경로는 주어진 것만 적는다. @returns {Promise<boolean>} 모두 갔거나, 빠진 것을 관리자 채널에 알렸으면 true. */
 export async function sendRefundTelegram({ bookingRef, productType, paxCount, tourDate, userEmail, refundUSD, refundPercent, reason, airport, pickupLocation, dropoffLocation }) {
   // (1) booking 채널 — 환불 재무 영수증
   const refundMsg =
     `🔴 <b>예약 취소·환불 처리</b>\n` +
     `<code>${escHtml(bookingRef)}</code>\n` +
     `상품: ${escHtml(productType)} · ${paxCount}명 · ${escHtml(tourDate)}\n` +
-    `고객: ${escHtml(userEmail)}\n` +
-    `환불액: <b>$${refundUSD} (${refundPercent}%)</b>\n` +
-    `고객 사유: ${escHtml(reason) || '-'}`;
+    (userEmail ? `고객: ${escHtml(userEmail)}\n` : '') +
+    `환불액: <b>$${refundUSD} (${refundPercent}%)</b>` +
+    (reason === undefined ? '' : `\n고객 사유: ${escHtml(reason) || '-'}`);
   // (2) dispatch 채널 — 배차에서 빼라는 알림 (운행 정보 포함)
   const route = [pickupLocation, dropoffLocation].filter(Boolean).join(' → ') || '-';
   const dispatchMsg =
     `❌ <b>배차 취소</b>\n` +
     `<code>${escHtml(bookingRef)}</code>\n` +
     `상품: ${escHtml(productType)} · ${paxCount}명\n` +
-    `날짜: ${escHtml(tourDate)}\n` +
-    `경로: ${escHtml(route)}\n` +
-    `고객 사유: ${escHtml(reason) || '-'}` +
+    `날짜: ${escHtml(tourDate)}` +
+    (reason === undefined ? '' : `\n경로: ${escHtml(route)}\n고객 사유: ${escHtml(reason) || '-'}`) +
     airportPlainLine(airport);
 
   // (3) operator A 채널 — admin 본인 즉시 가시성 (PR-G). booking 봇 분리 운영 중에도 메인 봇으로
   // 환불은 무조건 들어와야 함 (사용자 정책).
   const operatorMsg =
     `💸 환불 처리 — <code>${escHtml(bookingRef)}</code>\n` +
-    `${escHtml(userEmail)}\n` +
+    (userEmail ? `${escHtml(userEmail)}\n` : '') +
     `$${refundUSD} (${refundPercent}%)\n` +
-    `고객 사유: ${escHtml(reason) || '-'}\n` +
+    (reason === undefined ? '' : `고객 사유: ${escHtml(reason) || '-'}\n`) +
     `→ 관리자 <a href="https://cocotripkr.com/admin/all-bookings">모든 예약</a>에서 확인`;
 
   // PR #457 (Audit Y-H13 — 2026-05-16): inspect Promise.allSettled results.
@@ -153,7 +153,7 @@ export async function sendRefundTelegram({ bookingRef, productType, paxCount, to
     // Fallback alert via admin channel (separate token → resilient to the
     // booking/dispatch channels being misconfigured). throttledTelegramAlert
     // also dedups via key so a Firestore brownout doesn't flood.
-    await throttledTelegramAlert({
+    const told = await throttledTelegramAlert({
       key: `refund-telegram-partial-fail-${bookingRef}`, // 예약마다 따로 — 여러 건이 함께 끝날 때 뒤 손님 것이 묶여 사라지지 않게
       channel: 'admin',
       severity: 'critical',
@@ -163,8 +163,10 @@ export async function sendRefundTelegram({ bookingRef, productType, paxCount, to
         tech: failures.map((f) => `${f.channel}: ${String(f.reason).slice(0, 200)}`),
       }),
       context: { bookingRef, refundUSD, refundPercent, failures: failures.map((f) => f.channel) },
-    }).catch(() => {});
+    }).catch(() => null);
+    return Boolean(told && told.ok && told.alerted);
   }
+  return true;
 }
 
 export default async function handler(req, res) {
@@ -365,6 +367,7 @@ export default async function handler(req, res) {
       //   를 써놓으면 우리 복구(t≈21s)가 그걸 **덮어썼다**. webhook 은 eventId 멱등 + 이미 200 이라
       //   재전송이 없어 복구 불능(영구 clobber). 그래서 선점 상태(CANCELING)일 때만 쓴다.
       //   (tx 안에는 외부호출 없음 — get/update 만.)
+      let restored = true;
       try {
         await db.runTransaction(async (tx) => {
           const fresh = await tx.get(ref);
@@ -388,9 +391,10 @@ export default async function handler(req, res) {
             });
           }
         });
-      } catch (e) { console.error('[cancelBooking] post-refund state write failed:', e.message); }
+      } catch (e) { restored = false; console.error('[cancelBooking] post-refund state write failed:', e.message); }
 
-      if (outcomeUnknown) {
+      // 확정으로 되돌리지 못했으면 요청이 열린 채라 스윕이 환불을 다시 보낸다 → "실패"라고 하지 않고 확인 중이라고 한다.
+      if (outcomeUnknown || !restored) {
         // 2026-12-25: 바로 알리지 않는다. 선점할 때 남긴 요청(refundOpen)을 refund-settle-sweep 이 PayPal 에 물어 끝내고,
         //   20분 안에 못 끝낸 것만 알린다. 위 상태 저장이 실패해 CANCELING 으로 남아도 똑같이 끝낸다.
         console.warn('[cancelBooking] refund outcome unknown — left to refund-settle-sweep:', bookingID, refundResult.code);
@@ -475,7 +479,7 @@ export default async function handler(req, res) {
     // 2026-05-04: 어드민 텔레그램에는 친화적 라벨로 표시 (charter_custom_estimate →
     // "Custom Charter (Estimate — pending reconciliation)"). 어드민 검색은 booking 의
     // raw productType 필드로 가능.
-    await settleAlert(sendRefundTelegram({
+    const notice = sendRefundTelegram({
       bookingRef: booking.bookingRef || bookingID,
       productType: productDisplayLabel(booking.productType),
       paxCount: booking.paxCount,
@@ -487,16 +491,19 @@ export default async function handler(req, res) {
       airport: booking.airport,
       pickupLocation: booking.pickupLocation,
       dropoffLocation: booking.dropoffLocation,
-    }));
+    });
+    await settleAlert(notice);
 
     // 6. 사용자 환불 안내 이메일 (4-lang, best-effort).
     // Launch P1-4 (2026-05-10): 사용자 자가 취소 시에도 환불 영수증 이메일 발송.
     // 기존 누락: admin-booking-action 의 mark-refunded 만 메일 보내고 사용자 자가
     // 취소 (cancelBooking endpoint) 는 사용자 알림 누락 → 운영자 매뉴얼 발송 부담.
     //   2026-12-25: 응답 뒤에도 끝까지 가게 맡긴다(keepAlive). 이어서 남은 일을 적는다 — 스윕은 여기 안 적힌 것만 마저 한다.
+    //   PayPal 이 아직 처리 중(PENDING)이면 환불 메일은 끝난 것을 본 뒤 스윕이 보낸다 — 실패로 뒤집힐 수 있다.
     keepAlive((async () => {
-      let mailed = true;
-      try {
+      const noticed = await notice.catch(() => false);
+      let mailed = refundResult.final === true;
+      if (mailed) try {
         const { subject, html, text } = buildManualPaymentEmail('refunded', {
           bookingRef: booking.bookingRef || bookingID,
           refundedKRW: refundKRW,
@@ -510,8 +517,8 @@ export default async function handler(req, res) {
         mailed = e.preSend !== true; // 보내기 전에 실패한 것만 다시 보낸다(갔는지 모르면 두 번 보내지 않는다)
       }
       await ref.update({
-        refundOpen: !(refundResult.final === true && seatDone && mailed),
-        'refundRequest.noticed': true, 'refundRequest.seatDone': seatDone, 'refundRequest.mailed': mailed,
+        refundOpen: !(refundResult.final === true && seatDone && mailed && noticed),
+        'refundRequest.noticed': noticed, 'refundRequest.seatDone': seatDone, 'refundRequest.mailed': mailed, 'refundRequest.finalSeen': refundResult.final === true,
       });
     })()).catch((e) => console.error('[cancelBooking] refund close mark failed (sweep will finish):', e.message));
 
@@ -524,15 +531,18 @@ export default async function handler(req, res) {
       refundedKRW: refundKRW,
       refundedUSD: refundUSD,
       hoursUntilTour: policy.hoursUntilTour,
+      refundPending: refundResult.final !== true,
     })));
   } catch (err) {
     console.error('[cancelBooking] Error:', err);
     if (seen.refundAsked) {
       // 환불을 요청한 뒤의 오류는 refund-settle-sweep 이 이어받는다(refundOpen). 여기선 기록만 — 못 끝내면 스윕이 알린다.
       await captureError(Object.assign(new Error('refund interrupted'), { code: err && err.code }), { route: '/api/cancelBooking' });
-    } else {
-      await alertPaymentError(err, { source: 'cancelBooking', alert: 'errorBeforeRefund', ref: seen.bookingID, trip: seen.booking, beforeMoney: true });
+      // 취소는 곧 끝난다. "실패"라고 하면 손님이 여행을 준비하다가 취소된 것을 나중에 안다.
+      res.writeHead(202, JSON_CORS);
+      return res.end(JSON.stringify(_err('환불 처리를 확인 중입니다. 운영자가 확인 후 연락드립니다.', 'REFUND_PENDING_VERIFICATION')));
     }
+    await alertPaymentError(err, { source: 'cancelBooking', alert: 'errorBeforeRefund', ref: seen.bookingID, trip: seen.booking, beforeMoney: true });
     res.writeHead(500, JSON_CORS);
     return res.end(JSON.stringify(_err(err.message, 'INTERNAL_ERROR')));
   }

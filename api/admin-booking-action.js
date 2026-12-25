@@ -190,14 +190,19 @@ async function casFromCanceling(adminDb, ref, patch) {
   });
 }
 
+/** 같은 결제의 환불이 이미 진행 중인가(손님 취소·관리자 환불). 다른 키로 또 환불하면 두 번 나가거나 금액이 섞인다. */
+const refundUnderway = (booking) => ['CANCELING', 'REFUND_UNKNOWN'].includes(booking.status) || booking.refundOpen === true;
+
+/** 갔으면 true. */
 async function alertRefundAmountOdd({ bookingRef, booking, captureID }) {
-  await throttledTelegramAlert({
+  const told = await throttledTelegramAlert({
     key: `refund-outcome-unknown-${bookingRef}`,
     channel: 'admin',
     severity: 'critical',
     message: paymentAlertText('refundAmountOdd', { ref: bookingRef, trip: booking, tech: [captureID, 'REFUND_AMOUNT_MISMATCH'] }),
     context: { bookingRef, code: 'REFUND_AMOUNT_MISMATCH', source: 'admin-refund-booking' },
-  }).catch(() => {});
+  }).catch(() => null);
+  return Boolean(told && told.ok && told.alerted);
 }
 
 /**
@@ -314,11 +319,14 @@ async function handleRefundBooking({ res, JSON_HEADERS, adminDb, adminUid, admin
       return send(202, _err('환불 결과를 확인 중이에요. 사이트가 PayPal에 다시 물어 끝낼게요. 못 끝내면 알림을 보내요.', 'REFUND_PENDING_VERIFICATION'));
     }
     // PayPal 이 실패를 명시적으로 확인 — 돈이 안 움직였다 → CONFIRMED 복구(재시도 허용).
+    let restored = true;
     try {
       await casFromCanceling(adminDb, ref, {
         status: 'CONFIRMED', cancelClaimedAt: FieldValue.delete(), canceledReason: FieldValue.delete(), refundOpen: false, updatedAt: FieldValue.serverTimestamp(),
       });
-    } catch (e) { console.error('[admin-booking-action] CONFIRMED restore failed:', e.message); }
+    } catch (e) { restored = false; console.error('[admin-booking-action] CONFIRMED restore failed:', e.message); }
+    // 되돌리지 못했으면 요청이 열린 채라 스윕이 이어서 한다 → 실패라고 하지 않는다.
+    if (!restored) return send(202, _err('환불 결과를 확인 중이에요. 사이트가 PayPal에 다시 물어 끝낼게요. 못 끝내면 알림을 보내요.', 'REFUND_PENDING_VERIFICATION'));
     console.error('[admin-booking-action] refund-booking failed:', result.code, result.error);
     return send(result.status || 502, _err(result.error, result.code || 'REFUND_FAILED'));
   }
@@ -332,12 +340,12 @@ async function handleRefundBooking({ res, JSON_HEADERS, adminDb, adminUid, admin
         status: 'REFUND_UNKNOWN',
         refundUnknownAt: FieldValue.serverTimestamp(),
         refundUnknownCode: 'REFUND_AMOUNT_MISMATCH',
-        refundOpen: false, // 금액이 다르면 사람이 정한다 — 스윕이 손대지 않는다
         refundIdempotencyKey: bookingRef,
         updatedAt: FieldValue.serverTimestamp(),
       });
     } catch (e) { console.error('[admin-booking-action] REFUND_UNKNOWN (amount) write failed:', e.message); }
-    await alertRefundAmountOdd({ bookingRef, booking, captureID });
+    // 금액이 다르면 사람이 정한다. 알림이 간 것을 본 뒤에 닫는다 — 못 갔으면 스윕이 PayPal 을 보고 다시 알린다(다시 환불하지 않는다).
+    if (await alertRefundAmountOdd({ bookingRef, booking, captureID })) await ref.update({ refundOpen: false }).catch(() => {});
     return send(202, _err('환불 금액이 결제 전액과 일치하지 않아 확인이 필요합니다.', 'REFUND_PENDING_VERIFICATION'));
   }
 
@@ -380,6 +388,7 @@ async function handleRefundBooking({ res, JSON_HEADERS, adminDb, adminUid, admin
     if (latestSnap.exists) {
       tx.update(ref, {
         manageTokenVersion: FieldValue.increment(1),
+        'refundRequest.refundID': refund.id || null, // 웹훅은 번호를 안 적었을 수 있다 — 스윕이 이 번호로 끝났는지 본다
         ...(fullProof ? { fullRefundProof: mergeFullRefundProof(latest.fullRefundProof, fullProof) } : {}),
       });
     }
@@ -387,12 +396,14 @@ async function handleRefundBooking({ res, JSON_HEADERS, adminDb, adminUid, admin
 
   const seatDone = await releaseSeatsAfterRefund({ adminDb, bookingRef, bookingId: bookingRef, bookingData: booking, action, refundFinal, sweepRetries: true });
 
-  await settleAlert(notify('booking', paymentAlertText(refundFinal ? 'adminRefundDone' : 'adminRefundSent', {
+  const notice = notify('booking', paymentAlertText(refundFinal ? 'adminRefundDone' : 'adminRefundSent', {
     ref: bookingRef, trip: booking, facts: [['이유', reasonText], ['환불액', `$${refundedUSD} / ₩${refundedKRW.toLocaleString('ko-KR')}`]], tech: [refund.id, result.pending ? 'PENDING' : ''],
-  })));
+  }));
+  await settleAlert(notice);
 
   // 처리 중(PENDING)이면 메일·자리는 끝난 것을 확인한 뒤 refund-settle-sweep 이 한다. 여기 안 적힌 일만 스윕이 마저 한다.
   keepAlive((async () => {
+    const noticed = await notice.then((sent) => !(sent && sent.ok === false), () => false);
     const mailed = refundFinal && await sendCustomerNotification('refunded', {
       ...booking,
       customerEmail: booking.userEmail || booking.payerEmail,
@@ -401,8 +412,8 @@ async function handleRefundBooking({ res, JSON_HEADERS, adminDb, adminUid, admin
       language: lang,
     });
     await ref.update({
-      refundOpen: !(refundFinal && seatDone && mailed),
-      'refundRequest.noticed': true, 'refundRequest.seatDone': seatDone, 'refundRequest.mailed': mailed,
+      refundOpen: !(refundFinal && seatDone && mailed && noticed),
+      'refundRequest.noticed': noticed, 'refundRequest.seatDone': seatDone, 'refundRequest.mailed': mailed, 'refundRequest.finalSeen': refundFinal,
     });
   })()).catch((e) => console.error('[admin-booking-action] refund close mark failed (sweep will finish):', e.message));
 
@@ -727,6 +738,10 @@ export default async function handler(req, res) {
       const bookingSnap = await adminDb.collection('bookings').doc(bookingId).get();
       const bookingData = bookingSnap.exists ? (bookingSnap.data() || {}) : {};
       const captureID = bookingData.captureID || pending.paypalCaptureId || null;
+      if (refundUnderway(bookingData)) {
+        res.writeHead(409, JSON_HEADERS);
+        return res.end(JSON.stringify(_err('이 예약은 이미 환불을 처리하는 중이에요. 끝난 뒤에 다시 봐 주세요.', 'CANCEL_IN_PROGRESS')));
+      }
 
       // 🔴 money 가드: 입력 환불액이 결제 원금을 초과하면 차단.
       //   초과 시 captureID 경로에서 refundKrw<originalKRW 가 false → refundUSD=null →
@@ -879,6 +894,10 @@ export default async function handler(req, res) {
       const bookingSnap = await adminDb.collection('bookings').doc(bookingId).get();
       const bookingData = bookingSnap.exists ? (bookingSnap.data() || {}) : {};
       const captureID = bookingData.captureID || pending.paypalCaptureId || null;
+      if (refundUnderway(bookingData)) {
+        res.writeHead(409, JSON_HEADERS);
+        return res.end(JSON.stringify(_err('이 예약은 이미 환불을 처리하는 중이에요. 끝난 뒤에 다시 봐 주세요.', 'CANCEL_IN_PROGRESS')));
+      }
       const refundKrw = Number(bookingData.amountKRW || pending.priceKRW || 0) || 0;
       const lang = pending.language || bookingData.language || 'en';
       const categoryLabel = (DISPATCH_CANCEL_LABEL[cancelCategory] || DISPATCH_CANCEL_LABEL.other);

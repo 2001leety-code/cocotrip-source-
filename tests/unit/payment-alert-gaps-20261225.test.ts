@@ -337,7 +337,7 @@ describe('예약 취소·환불', () => {
   it('환불 뒤 예약 기록이 실패하면 스윕이 이어받는다 — 환불은 되풀이되지 않는다', async () => {
     h.refund.mockResolvedValue({ ok: true, final: true, refund: { id: 'RF-1', status: 'COMPLETED' } });
     mem.failNextMatching((_p, v) => !!v && v.status === 'CANCELED');
-    expect((await run(cancel, req)).status).toBe(500);
+    expect((await run(cancel, req)).status).toBe(202); // "실패"가 아니라 "확인 중" — 곧 스윕이 취소를 끝낸다
     expect(mem.rows.get(`bookings/${ID}`)).toMatchObject({ status: 'CANCELING', refundOpen: true });
     expect(h.captureError).toHaveBeenCalled(); // 기록은 남고, 텔레그램은 스윕이 못 끝냈을 때만
     expect(texts()).toEqual([]);
