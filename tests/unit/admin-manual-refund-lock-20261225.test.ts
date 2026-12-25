@@ -181,10 +181,12 @@ describe('막혔을 때 운영자가 다음 할 일을 안다', () => {
     h.db.__patch(PENDING, { paypalTransactionId: null });
     h.db.__set('bookings/CT-1', { status: 'CONFIRMED', amountKRW: 143000, amountUSD: '100.00', captureID: 'CT-1', currency: 'USD' });
     await dispatchCancel();
-    expect(await call({ action: 'mark-refunded' })).toMatchObject({ status: 200, body: { data: { status: 'CANCELED', refundedKRW: 143000, refundSource: 'manual' } } });
+    expect((await partial(50000)).status).toBe(400); // 열어 둔 "환불하기"로는 끝난 것이 되지 않는다
+    expect(h.db.__get('bookings/CT-1').refundSource).toBe('manual-pending');
+    expect(await call({ action: 'mark-refunded', handRefundDone: true })).toMatchObject({ status: 200, body: { data: { status: 'CANCELED', refundedKRW: 143000, refundSource: 'manual' } } });
     expect(h.db.__get('bookings/CT-1')).toMatchObject({ status: 'CANCELED', refundSource: 'manual', refundedKRW: 143000 });
     expect(subject()).toContain('환불 완료');
-    expect((await call({ action: 'mark-refunded' })).status).toBe(400);
+    expect((await call({ action: 'mark-refunded', handRefundDone: true })).status).toBe(409);
     expect(h.refund).not.toHaveBeenCalled();
     expect(h.mail).toHaveBeenCalledTimes(2);
   });

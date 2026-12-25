@@ -30,6 +30,7 @@
  *     action,               // 'mark-paid' | 'mark-refunded' | 'mark-canceled'
  *     paypalTransactionId,  // (mark-paid) PayPal 거래 ID — 운영자가 PayPal 에서 복사
  *     refundedKRW,          // (mark-refunded) 환불 금액 (KRW). 미지정 시 전액
+ *     handRefundDone,       // (mark-refunded) true = 배차 취소 뒤 직접 송금한 환불을 끝났다고 적기만
  *     reason,               // 모든 action 공통 옵션 — 사유 텍스트
  *   }
  */
@@ -298,7 +299,7 @@ async function finishHandRefund({ res, JSON_HEADERS, adminDb, adminUid, bookingR
   const mailTo = await manualMailTo(pending, booking);
   await settleAlert(notify('booking', ['💸 <b>직접 송금한 환불을 끝났다고 적었어요</b>', '', `<b>예약번호:</b> <code>${bookingRef}</code>`,
     `<b>환불액:</b> ${krwText(refundKrw)}`, `<b>이메일:</b> ${mailShown(mailTo, pending)}`].join('\n')));
-  sendCustomerNotification('refunded', { ...pending, customerEmail: mailTo, refundedKRW: refundKrw, refundReason: pending.cancelReason || null }).catch(() => {});
+  keepAlive(sendCustomerNotification('refunded', { ...pending, customerEmail: mailTo, refundedKRW: refundKrw, refundReason: pending.cancelReason || null }).catch(() => {}));
   return send(200, { ok: true, data: { bookingRef, status: 'CANCELED', refundedKRW: refundKrw, refundSource: 'manual' } });
 }
 
@@ -860,7 +861,7 @@ export default async function handler(req, res) {
     // 며칠씩 환불 못 받음. 이제 captureID 가 있으면 자동 PayPal refund 호출.
     if (action === 'mark-refunded') {
       // 환불은 confirmed booking 에만 가능. 배차 취소 뒤 직접 송금한 것은 끝났다고 적기만 한다(돈은 안 보낸다).
-      if (pending.status === 'CANCELED' && pending.refundSource === 'manual-pending') {
+      if (body.handRefundDone === true) { // 새 단추만 보낸다 — 화면을 열어 둔 "환불하기"가 여기로 오지 않게
         return await finishHandRefund({ res, JSON_HEADERS, adminDb, adminUid, bookingRef, pendingRef });
       }
       if (pending.status !== 'CONFIRMED') {

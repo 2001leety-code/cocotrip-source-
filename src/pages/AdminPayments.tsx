@@ -188,7 +188,7 @@ export default function AdminPayments() {
   const callAction = useCallback(async (
     bookingRef: string,
     action: 'mark-paid' | 'mark-refunded' | 'mark-canceled',
-    extra: { paypalTransactionId?: string; refundedKRW?: number; reason?: string } = {},
+    extra: { paypalTransactionId?: string; refundedKRW?: number; reason?: string; handRefundDone?: boolean } = {},
   ) => {
     if (!user) return;
     setBusyId(bookingRef);
@@ -243,7 +243,7 @@ export default function AdminPayments() {
 
   async function handleHandRefundDone(b: PendingBooking) {
     if (!confirm(`${b.bookingRef} 예약의 환불을 직접 송금하셨나요?\n\n누르면 끝난 환불로 적고 손님에게 환불 완료 메일이 나갑니다. 돈은 여기서 나가지 않습니다.`)) return;
-    await callAction(b.bookingRef, 'mark-refunded');
+    await callAction(b.bookingRef, 'mark-refunded', { handRefundDone: true });
   }
 
   async function handleCancel(b: PendingBooking) {
