@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { buildChatInput, buildChatInstruction, chatFailureReply, CHANGE, CHAT_REST, EMERGENCY_BLOCK, composeChatReply, HANDOFF_REPLY, WRONG_PAYMENT, loadChatEntries, parseChatChoice } from '../../api/_shared/support-chat.js';
 import { loadDraftEntries } from '../../api/_shared/support-manual-draft.js';
 import { CHAT_PRICE_TOURS } from '../../api/_shared/support-manual-prices.js';
+import { MANUAL_MORE } from '../../api/_shared/support-manual-more.js';
 import { MANUAL_HANDOFF } from '../../api/_shared/support-manual.js';
 import { COCOTRIP_WHATSAPP_URL } from '../../src/lib/charterFirst.js';
 import { buildChatTelegramMessage } from '../../api/_shared/chat-telegram-message.js';
@@ -41,7 +42,7 @@ describe('one manual for the chat and the drafts', () => {
 
 describe('the reply is manual text only', () => {
   it('sends each entry word for word in each language', () => {
-    for (const item of entries) if (!isChange(item.id)) for (const lang of LANGS) expect(reply(line('answer', lang, item.id)).reply.split('\n\n').includes(item[lang]), `${item.id} ${lang}`).toBe(true);
+    for (const item of entries) if (!isChange(item.id)) for (const lang of LANGS) expect(reply(line('answer', lang, item.id), item.id === 'INFO-12' ? 'tax refund' : 'question').reply.split('\n\n').includes(item[lang]), `${item.id} ${lang}`).toBe(true);
     for (const lang of LANGS) expect(reply(line('answer', lang, 'CAR-8')).reply).toBe(byId.get('CAR-8')?.[lang]);
   });
   it('names the same WhatsApp line as the site', () => {
@@ -127,9 +128,25 @@ describe('one answer for every price and booking question', () => {
     }
     expect(buildChatInstruction(entries)).toContain('For every other price');
   });
+  it('a new answer that asks the guest to tell us something reaches the team', () => {
+    for (const item of MANUAL_MORE) if (/tell us|send us|write here|our team/i.test(item.en)) expect(reply(line('answer', 'en', item.id)).escalate, item.id).toBe(true);
+  });
+  it('a guest who booked Nami Island with the ferry is not told that the ferry is extra', () => {
+    const words = { en: /listed as included still includes it/, ko: /포함으로 안내될 때 하신 예약에는 그대로 포함/, ja: /そのまま含まれます/, zh: /仍包含船票/ };
+    for (const lang of LANGS) expect(byId.get('PRICE-NAMI-CHUNCHEON')?.[lang]).toMatch(words[lang]);
+  });
   it('a question about the tax refund of a shop is not a booking refund', () => {
-    for (const text of ['Where do I get a tax refund?', 'How does the VAT refund work?', 'tax-free refund at the airport?']) expect(reply(line('answer', 'en', 'INFO-12'), text).reply).toBe(byId.get('INFO-12')?.en);
-    expect(reply(line('answer', 'en', 'INFO-12'), 'I want a refund').reply).toContain(CHANGE.en);
+    const own = byId.get('INFO-12');
+    for (const [lang, text] of [['en', 'Where do I get a tax refund?'], ['en', 'How does the VAT refund work?'], ['en', 'tax-free refund at the airport?'], ['en', 'Can I get my VAT back?'], ['en', 'can they refund the tax in the shop'],
+      ['ko', '세금 환불은 공항에서 받나요?'], ['ko', '택스 리펀드 어떻게 해요?'], ['ja', '免税の払い戻しはどこですか'], ['zh', '怎么退税？']] as const) {
+      expect(reply(line('answer', lang, 'INFO-12'), text).reply, text).toBe(own?.[lang]);
+      // Also when the model picks the cancellation rule for it.
+      expect(reply(line('answer', lang, 'CXL-1,INFO-12'), text).reply, text).not.toContain(byId.get('CXL-1')?.[lang]);
+    }
+    // A booking refund never gets the minimum of a shop, and both questions in one message get both answers.
+    for (const text of ['I want a refund', '예약 환불해 주세요', '我要退款']) expect(reply(line('answer', 'en', 'INFO-12,CXL-1'), text).reply, text).not.toContain('15,000');
+    const both = reply(line('answer', 'en', 'INFO-12,CXL-1'), 'I want to cancel my tour. And how does the tax refund work?').reply;
+    expect(both).toContain(CHANGE.en); expect(both).toContain('15,000');
   });
   it('an entry that sends the guest to the page never stands without it', () => {
     for (const item of entries) {

@@ -3,12 +3,12 @@
  * 이름은 손님이 사이트에서 보는 투어·지역 이름이다. seoul-suburb 값을 쓰는 투어 = src/data/tours.ts 의 TOUR_TO_CHARTER_KEY.
  * 이름이 없는 새 가격 칸은 항목이 되지 않는다 → AI 는 답하지 않고 사람에게 넘긴다.
  */
-import { fillManualText } from './support-manual.js';
+import { fillManualText, koreanDay } from './support-manual.js';
 
 const TOURS = {
   'seoul-city': ['Seoul City Full-Day Tour', '서울 시티 종일 투어', 'ソウル1日ツアー', '首尔全天游'],
   'seoul-suburb': ['Ganghwa Tour', '강화 투어', '江華ツアー', '江华游'],
-  'nami-chuncheon': ['Nami Island & Chuncheon Tour (10 hours, ferry ticket not included)', '남이섬·춘천 투어(10시간, 배표 불포함)', '南怡島・春川ツアー（10時間、船のチケットは別途）', '南怡岛春川游（10小时，不含船票）'],
+  'nami-chuncheon': ['Nami Island & Chuncheon Tour (10 hours; for a new booking the ferry ticket is paid on site, and a booking made when the ferry was listed as included still includes it)', '남이섬·춘천 투어(10시간. 새 예약은 배표를 현장에서 따로 내고, 배표 포함으로 안내될 때 하신 예약에는 그대로 포함)', '南怡島・春川ツアー（10時間。新しいご予約では船のチケットは現地払い、船込みとご案内していた時のご予約にはそのまま含まれます）', '南怡岛春川游（10小时；新预订的船票在现场另付，标明含船票时所做的预订仍包含船票）'],
   dmz: ['DMZ & Paju Day Tour (the main sites have closing days, so please ask us before you choose a date)', 'DMZ·파주 투어(주요 장소가 쉬는 날이 있으니 날짜를 정하기 전에 물어봐 주세요)', 'DMZ・坡州1日ツアー（主な見学先に休みの日がありますので、日付を決める前にお問い合わせください）', 'DMZ坡州一日游（主要景点有关闭日，请在确定日期前咨询我们）'],
   'danyang-day': ['Danyang Day Tour from Seoul', '단양 투어(서울 출발)', '丹陽ツアー（ソウル発）', '丹阳一日游（首尔出发）'],
   'chuncheon-day': ['Chuncheon day trip by private van, without Nami Island', '춘천 당일 투어(남이섬 없이 춘천만)', '春川1日ツアー（南怡島なし）', '春川一日游（不含南怡岛）'],
@@ -57,9 +57,11 @@ export const CHAT_PRICE_TOURS = ['seoul-city', 'seoul-suburb', 'nami-chuncheon',
 const NIGHT = '{num:extra_charges.night_surcharge_percent}';
 
 /** @param {Array<{key: string, kind: 'tour'|'airport', amountKRW: number, amountUSD: number}>} rows */
-export function priceEntries(rows, spec) {
+export function priceEntries(rows, spec, day = koreanDay()) {
   return rows.flatMap(({ key, kind, amountKRW, amountUSD }) => {
-    if (HELD_PRICES.includes(key)) return [];
+    // 겨울 투어처럼 마지막 날이 있으면(예약 달력도 이 칸을 읽는다) 그 뒤에는 값을 말하지 않는다.
+    const last = spec.course_tour_prices?.[key]?.last_date;
+    if (HELD_PRICES.includes(key) || (last && last < day)) return [];
     const id = `PRICE-${key.toUpperCase()}`;
     const won = `₩${amountKRW.toLocaleString('en-US')}`;
     const usd = `US$${amountUSD}`;

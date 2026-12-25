@@ -268,7 +268,7 @@ export function fillManualText(text, spec) {
   return missing ? null : filled;
 }
 
-const koreanDay = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
+export const koreanDay = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
 
 /** @returns {Array<{id: string, topic: string, q: string, en: string, ko: string, ja: string, zh: string, src: string[]}>} */
 export function loadSupportManual(spec = loadInquiryPricingSpec(), next = MANUAL_NEXT, day = koreanDay()) {

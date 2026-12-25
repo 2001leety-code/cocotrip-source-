@@ -144,6 +144,12 @@ describe('manual content', () => {
     const has = (id: string, on: string) => loadSupportManual(spec, MANUAL_NEXT, on).some(item => item.id === id);
     expect([has('INFO-9', '2027-01-06'), has('INFO-9', '2027-01-07')]).toEqual([true, false]);
     expect([has('INFO-22', '2027-03-31'), has('INFO-22', '2027-04-01')]).toEqual([true, false]);
+    // The winter tour ends on February 14: its times and its price go with it.
+    for (const day of ['2027-02-14', '2027-02-15']) {
+      const winter = loadDraftEntries(spec, day).filter(item => ['TOUR-35', 'TOUR-36', 'TOUR-37', 'TOUR-40', 'PRICE-WINTER-SNOW'].includes(item.id));
+      expect(winter.length, day).toBe(day === '2027-02-14' ? 5 : 0);
+      if (!winter.length) for (const item of loadDraftEntries(spec, day)) if (/Winter Snow Park/.test(item.en)) expect(item.en, item.id).toContain('until February 14, 2027');
+    }
     expect(manualDueForRecheck('2026-12-27')).toEqual([]);
     expect(manualDueForRecheck('2027-03-25').map(item => item.id)).toContain('TOUR-26');
   });
