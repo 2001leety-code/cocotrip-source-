@@ -34,21 +34,26 @@ describe('the list', () => {
     'chat_sessions/s1/messages/m1': { text: 'Do you rent bikes?', textKo: '자전거를 빌려주나요?' },
     'manual_gaps/m2': { sessionId: 's1', entries: [], createdAtMs: 300 },
     'whatsapp_auto_replies/w1': { gap: true, entries: [], createdAtMs: 200 },
-    'external_inbox_messages/w1': { kind: 'text', text: '雨でも行きますか' },
-    'external_inbox_translations/w1': { schemaVersion: 1, caseId: 'c', text: '비가 와도 가나요?', createdAtMs: 201 },
     'whatsapp_auto_replies/w2': { gap: false, entries: [], createdAtMs: 400 },
-    'external_inbox_messages/w2': { kind: 'text', text: 'answered' },
+    'whatsapp_auto_replies/w3': { gap: true, entries: [], createdAtMs: 500 },
+    // Stored without consent: the inbox does not show it, so the list does not either.
+    'external_inbox_messages/w3': { channel: 'whatsapp', kind: 'text', text: 'no consent' },
   };
+  const readWhatsApp = vi.fn(async (id: string) => (id === 'w1' ? { kind: 'text', text: '雨でも行きますか', textKo: '비가 와도 가나요?' } : null));
   it('newest first, Korean beside the original, and gone when the original is gone', async () => {
-    const { items, more } = await listManualGaps(fakeDb(rows));
+    const { items, more } = await listManualGaps(fakeDb(rows), { readWhatsApp: readWhatsApp as never });
     expect(items.map((item) => [item.source, item.text, item.textKo, item.entries])).toEqual([
       ['whatsapp', '雨でも行きますか', '비가 와도 가나요?', []], ['chat', 'Do you rent bikes?', '자전거를 빌려주나요?', ['CAR-8']]]);
     expect(more).toBe(false);
+    expect(readWhatsApp.mock.calls.map(([id]) => id).sort()).toEqual(['w1', 'w3']);
+  });
+  it('a WhatsApp message that the inbox may not show is not shown here', async () => {
+    expect((await listManualGaps(fakeDb(rows))).items.map((item) => item.source)).toEqual(['chat']);
   });
   it('the row itself holds no guest text, and is deleted with the chat', () => {
     const relay = readFileSync('api/_shared/chat-relay.js', 'utf8');
     expect(relay).toContain("collection('manual_gaps').doc(msgRef.id).set({ schemaVersion: 1, sessionId, entries: gap.entries, createdAtMs: Date.now() })");
-    expect(readFileSync('api/_crons/privacy-retention-sweep.js', 'utf8')).toContain("collection('manual_gaps').where('sessionId', '==', sessionDoc.id)");
+    expect(readFileSync('api/_crons/privacy-retention-sweep.js', 'utf8')).toContain("bySession('manual_gaps')");
   });
   it('admins only, reads only', async () => {
     const call = async (method: string, auth: Data) => {
@@ -60,6 +65,6 @@ describe('the list', () => {
     };
     expect(await call('GET', { ok: false, status: 403 })).toMatchObject({ status: 403, read: 0 });
     expect(await call('POST', { ok: true, uid: 'a' })).toMatchObject({ status: 405, read: 0 });
-    expect(await call('GET', { ok: true, uid: 'a' })).toMatchObject({ status: 200, count: 2 });
+    expect(await call('GET', { ok: true, uid: 'a' })).toMatchObject({ status: 200, count: 1 });
   });
 });

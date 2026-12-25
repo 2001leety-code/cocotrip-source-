@@ -6,9 +6,8 @@
  *  - 채팅: manual_gaps/{messageId} → chat_sessions/{sessionId}/messages/{messageId}. 세션을 지울 때 함께 지운다(privacy-retention-sweep.js).
  *  - WhatsApp: whatsapp_auto_replies/{messageId}.gap → external_inbox_messages/{messageId}. 줄도 원문과 함께 지워진다.
  */
-import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
+import { externalInboxConfigs, loadExternalInboxDetail } from './adminExternalInboxRead.js';
 import { AUTO_REPLIES } from './whatsapp-auto-reply.js';
-import { readKoreanTranslation } from './whatsapp-message-korean.js';
 
 export const MANUAL_GAPS = 'manual_gaps';
 const READ_LIMIT = 200;
@@ -19,7 +18,7 @@ const row = (source, id, data, text, textKo) => ({ id, source, createdAtMs: data
   entries: (Array.isArray(data.entries) ? data.entries : []).filter(entry => /^[A-Z]{3,5}-[A-Z0-9-]+$/.test(entry)).slice(0, 6) });
 
 /** @returns {Promise<{ items: Array<{ id: string, source: 'chat'|'whatsapp', createdAtMs: number, text: string, textKo: string, entries: string[] }>, more: boolean }>} newest first */
-export async function listManualGaps(db) {
+export async function listManualGaps(db, { nowMs = Date.now(), readWhatsApp = id => loadExternalInboxDetail({ db, id, configs: externalInboxConfigs(process.env, nowMs), nowMs }) } = {}) {
   const [chat, whatsapp] = await Promise.all([MANUAL_GAPS, AUTO_REPLIES].map(name => db.collection(name).orderBy('createdAtMs', 'desc').limit(READ_LIMIT).get()));
   const found = [
     ...chat.docs.map(doc => ({ source: 'chat', id: doc.id, data: doc.data() })),
@@ -30,9 +29,9 @@ export async function listManualGaps(db) {
       const message = await db.collection('chat_sessions').doc(data.sessionId).collection('messages').doc(id).get();
       return message.exists ? row(source, id, data, message.data().text, message.data().textKo) : null;
     }
-    const message = await db.collection(EXTERNAL_INBOX_MESSAGES_COLLECTION).doc(id).get();
-    if (!message.exists || message.data().kind !== 'text') return null;
-    return row(source, id, data, message.data().text, await readKoreanTranslation(db, id));
+    // The same gate as the inbox: consent, account and retention are checked again before a guest's words are shown.
+    const message = await readWhatsApp(id).catch(() => null);
+    return message?.kind === 'text' ? row(source, id, data, message.text, message.textKo) : null;
   }));
   return { items: items.filter(item => item && item.text), more: found.length > SHOW_LIMIT };
 }
