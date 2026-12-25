@@ -21,9 +21,9 @@ import { ridesWithoutOwner } from './partner-dispatch.js';
 const EMAIL_RE = /^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/;
 const ID_RE = /^[0-9a-f]{64}$/;
 const DAY_MS = 86_400_000;
-/** 이만큼 들어오지 않은 초대는 지운다. endsAtMs = 그때. 초대한 때, 카카오톡 링크를 고른 때, 동의한 분이 마지막으로 들어온 때부터 센다(동의하지 않은 분의 방문은 본인인지 모르니 세지 않는다). 화면을 켜 두면 1분마다 묻기 때문에 방문은 10분에 한 번만 적고, 적지 않은 방문보다 먼저 지우지 않게 그 10분을 더 둔다 */
+/** 이만큼 들어오지 않은 초대는 지운다. endsAtMs = 그때. 초대한 때, 카카오톡 링크를 고른 때, 동의한 분이 마지막으로 들어온 때부터 센다(동의하지 않은 분의 방문은 본인인지 모르니 세지 않는다) */
 const UNUSED_MS = 365 * DAY_MS;
-const afterVisit = (nowMs) => nowMs + UNUSED_MS + 10 * 60_000;
+const afterVisit = (nowMs) => nowMs + UNUSED_MS;
 const MAX_WRONG_CODES = 5;
 const newCode = () => String(randomInt(0, 1_000_000)).padStart(6, '0');
 const codeHashOf = (id, code) => createHash('sha256').update(`${id}:${String(code || '').replace(/\D/g, '')}`).digest('hex');
@@ -190,7 +190,7 @@ export async function memberOfLogin(db, auth, nowMs = Date.now()) {
     return { otherPerson: true };
   }
   if (member.uid === auth.uid) {
-    if (!(member.endsAtMs >= nowMs + UNUSED_MS)) await members(db).doc(member.id).update({ endsAtMs: afterVisit(nowMs) });
+    await members(db).doc(member.id).update({ endsAtMs: afterVisit(nowMs) });
     return member;
   }
   if (member.uid) await signOffMember(db, member.id, member.uid);

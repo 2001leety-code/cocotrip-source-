@@ -391,21 +391,21 @@ describe('배차 알림 끄기와 로그아웃', () => {
 });
 
 describe('1년 동안 들어오지 않은 초대', () => {
-  it('들어올 때마다 뒤로 가고(10분에 한 번만 적는다), 1년이 지나면 지워진다', async () => {
+  it('들어올 때마다 뒤로 가고, 마지막으로 들어온 때부터 꼭 1년이 지나면 지워진다', async () => {
     const [kim, lee] = [await invite('김가짜'), await invite('이가짜')];
     await agree(kim);
     const start = Date.now();
     const visit = (nowMs: number) => memberOfLogin(world.db, { ok: true, email: kim.email, uid: kim.uid, googleId: kim.googleId, emailVerified: true }, nowMs);
-    const before = world.db.writes();
-    await visit(start + 9 * MIN); expect(world.db.writes()).toBe(before);
-    expect(await removeMember(world.db, kim.id, { unusedAt: start + 365 * DAY + 9 * MIN })).toEqual({ ok: false, code: 'STILL_USED' }); // 적지 않은 방문에서도 1년은 둔다
-    await visit(start + 100 * DAY); expect(world.db.writes()).toBe(before + 1);
+    await visit(start + 9 * MIN);
+    expect(await removeMember(world.db, kim.id, { unusedAt: start + 365 * DAY + 8 * MIN })).toEqual({ ok: false, code: 'STILL_USED' });
+    await visit(start + 100 * DAY);
     expect(await sweepMembers({ db: world.db, nowMs: start + 365 * DAY - MIN })).toEqual({ deleted: 0 });
     expect(await sweepMembers({ db: world.db, nowMs: start + 365 * DAY + MIN })).toEqual({ deleted: 1 }); // 한 번도 안 들어온 분은 초대한 때부터 1년
     expect(names('dispatch_members')).toEqual([kim.id]);
     expect(saved(lee.id)).toBeUndefined();
     expect(await removeMember(world.db, kim.id, { unusedAt: start + 366 * DAY })).toEqual({ ok: false, code: 'STILL_USED' }); // 찾은 뒤에 들어왔다
-    expect(await sweepMembers({ db: world.db, nowMs: start + 465 * DAY + 11 * MIN })).toEqual({ deleted: 1 });
+    expect(await sweepMembers({ db: world.db, nowMs: start + 465 * DAY - 1 })).toEqual({ deleted: 0 });
+    expect(await sweepMembers({ db: world.db, nowMs: start + 465 * DAY })).toEqual({ deleted: 1 });
   });
 
   it('카카오톡 링크를 고른 분은 고른 때부터 1년이다. 그 뒤의 방문은 본인인지 모르니 세지 않고, 본인이 다시 고르면 그때부터 센다', async () => {
