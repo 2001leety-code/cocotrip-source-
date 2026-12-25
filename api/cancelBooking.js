@@ -31,7 +31,7 @@ import { buildManualPaymentEmail } from './_shared/manual-payment-emails.js';
 import { sendEmail } from './_send-email.js';
 import { resolveBookingAccess, isGuestManagedBooking } from './_shared/booking-access.js';
 import { refundPaypalCapture } from './_shared/paypal-refund.js';
-import { openRefundRequest, refundCallArgs } from './_shared/refund-request.js';
+import { openRefundRequest, paidMinor, refundCallArgs } from './_shared/refund-request.js';
 import { captureError } from './_shared/sentry.js';
 import { resolveIsSandbox } from './_shared/paypal.js';
 import { releaseSlotForCanceledOrder } from './_shared/slot-capacity.js';
@@ -333,6 +333,7 @@ export default async function handler(req, res) {
         if (!f || f.status !== 'CONFIRMED' || f.tourDate !== booking.tourDate) { // 기한을 센 날짜 그대로일 때만
           throw new Error('ALREADY_CLAIMED'); // 동시/중복 취소 — 다른 요청이 이미 선점
         }
+        if (Number(f.adminRefundUntilMs) > Date.now()) throw new Error('ALREADY_CLAIMED'); // 관리자가 같은 결제를 환불하는 중
         // 게스트(②a): 검증 시점 이후 회원 귀속·토큰 버전이 바뀌었으면 같은 409 — 환불·쓰기 0.
         if (auth.type === 'guest'
           && (!isGuestManagedBooking(f) || Number(f.manageTokenVersion || 0) !== auth.tokenVersion)) {
@@ -372,7 +373,7 @@ export default async function handler(req, res) {
         await db.runTransaction(async (tx) => {
           const fresh = await tx.get(ref);
           const f = fresh.exists ? fresh.data() : null;
-          if (!f || f.status !== 'CANCELING') return; // webhook 등이 이미 확정 — 건드리지 않는다
+          if (!f || f.status !== 'CANCELING') { restored = false; return; } // webhook 등이 이미 확정 — 건드리지 않는다. 되돌린 것도 아니다
           if (outcomeUnknown) {
             // 돈이 움직였는지 모른다 → CONFIRMED 로 되돌리는 것은 "환불 안 됨" 단정이므로 금지.
             //   재시도도 막는다(멱등키 보존기간 미문서화 → 창 밖 재시도 = 진짜 이중환불).
@@ -407,12 +408,27 @@ export default async function handler(req, res) {
     const refundData = refundResult.refund;
     // Strict full-refund proof (review item C): null unless the receipt proves a FULL refund of this capture
     //   (partial / pending / other currency ⇒ provenFullRefundID null ⇒ no proof). Refund logic unchanged.
-    const fullAmountMinor = toMinorUnits(booking.amountUSD, 'USD');
+    const fullAmountMinor = paidMinor(booking);
     const fullProof = buildFullRefundProof({
       captureID: booking.captureID, currency: 'USD', amountMinor: fullAmountMinor,
       refundIDs: [provenFullRefundID(refundResult, { amountMinor: fullAmountMinor, currency: 'USD' })],
       source: 'cancel-api', environment: usedEnvironment,
     });
+
+    // 2026-12-25: 돌아간 금액이 요청한 금액과 다르면 "취소·환불 완료"라고 적지 않는다. 다시 보내지 않게 표시하고 스윕이 PayPal 을 보고 알린다.
+    //   금액이 안 적힌 답이면 끝난 것으로 치지 않는다 — 자리·메일은 스윕이 PayPal 에서 본 뒤에 한다.
+    const receivedMinor = refundData.amount ? toMinorUnits(refundData.amount.value, 'USD') : null;
+    const wantedMinor = policy.refundRatio < 1.0 ? toMinorUnits(refundUSD, 'USD') : fullAmountMinor;
+    if (receivedMinor !== null && receivedMinor !== wantedMinor) {
+      await db.runTransaction(async (tx) => {
+        const fresh = await tx.get(ref);
+        if (!fresh.exists || (fresh.data() || {}).status !== 'CANCELING') return;
+        tx.update(ref, { status: 'REFUND_UNKNOWN', refundUnknownAt: FieldValue.serverTimestamp(), refundUnknownCode: 'REFUND_AMOUNT_MISMATCH', 'refundRequest.noResend': true, updatedAt: FieldValue.serverTimestamp() });
+      });
+      res.writeHead(202, JSON_CORS);
+      return res.end(JSON.stringify(_err('환불 처리를 확인 중입니다. 운영자가 확인 후 연락드립니다.', 'REFUND_PENDING_VERIFICATION')));
+    }
+    const refundFinal = refundResult.final === true && receivedMinor !== null;
 
     // 🟠 F3c-lite (옵션 B, 2026-07-16): PENDING(eCheck 등)은 비종단이지만 CANCELED 종단은 유지한다 —
     //   strict(비종단 REFUND_PENDING 상태 도입)는 eCheck 가 API 에서 영구 PENDING 으로 남으면 정상
@@ -449,9 +465,9 @@ export default async function handler(req, res) {
     //      환불받지 못한 손님의 자리를 남에게 판 상태가 된다. 예약은 CANCELED 로 두되(F3c-lite) 좌석만
     //      보류하고, 끝난 것이 확인되면 refund-settle-sweep 이 푼다.
     //      (capturePaypalOrder.js 의 `refundOk = !!(refundRes?.ok && refundRes?.final)` 와 같은 판정.)
-    let seatDone = refundResult.final === true; // false = refund-settle-sweep 이 나중에 푼다
+    let seatDone = refundFinal; // false = refund-settle-sweep 이 나중에 푼다
     try {
-      const release = refundResult.final
+      const release = refundFinal
         ? await releaseSlotForCanceledOrder({ adminDb: db, orderId: booking.orderID || bookingID })
         : { ok: true, released: false, reason: 'REFUND_NOT_FINAL' };
       if (release.released) {
@@ -502,8 +518,11 @@ export default async function handler(req, res) {
     //   PayPal 이 아직 처리 중(PENDING)이면 환불 메일은 끝난 것을 본 뒤 스윕이 보낸다 — 실패로 뒤집힐 수 있다.
     keepAlive((async () => {
       const noticed = await notice.catch(() => false);
-      let mailed = refundResult.final === true;
+      let mailed = refundFinal;
+      let mailStarted = false;
       if (mailed) try {
+        await ref.update({ 'refundRequest.mailStarted': true });
+        mailStarted = true; // 보낸 뒤 기록하기 전에 죽어도 스윕이 또 보내지 않는다
         const { subject, html, text } = buildManualPaymentEmail('refunded', {
           bookingRef: booking.bookingRef || bookingID,
           refundedKRW: refundKRW,
@@ -514,11 +533,12 @@ export default async function handler(req, res) {
         console.log('[cancelBooking] refund email sent');
       } catch (e) {
         console.error('[cancelBooking] refund email failed (non-fatal):', e.message);
-        mailed = e.preSend !== true; // 보내기 전에 실패한 것만 다시 보낸다(갔는지 모르면 두 번 보내지 않는다)
+        mailed = mailStarted && e.preSend !== true; // 보내기 전에 실패한 것만 다시 보낸다(갔는지 모르면 두 번 보내지 않는다)
       }
       await ref.update({
-        refundOpen: !(refundResult.final === true && seatDone && mailed && noticed),
-        'refundRequest.noticed': noticed, 'refundRequest.seatDone': seatDone, 'refundRequest.mailed': mailed, 'refundRequest.finalSeen': refundResult.final === true,
+        refundOpen: !(refundFinal && seatDone && mailed && noticed),
+        'refundRequest.noticed': noticed, 'refundRequest.seatDone': seatDone, 'refundRequest.mailed': mailed, 'refundRequest.finalSeen': refundFinal,
+        ...(refundFinal && !mailed ? { 'refundRequest.mailStarted': false } : {}),
       });
     })()).catch((e) => console.error('[cancelBooking] refund close mark failed (sweep will finish):', e.message));
 
@@ -531,7 +551,7 @@ export default async function handler(req, res) {
       refundedKRW: refundKRW,
       refundedUSD: refundUSD,
       hoursUntilTour: policy.hoursUntilTour,
-      refundPending: refundResult.final !== true,
+      refundPending: !refundFinal,
     })));
   } catch (err) {
     console.error('[cancelBooking] Error:', err);

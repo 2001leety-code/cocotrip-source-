@@ -7,6 +7,7 @@
  *   refundRequest 다시 보낼 때 글자까지 같아야 하는 요청(키·금액·통화·메모)과, 끝났을 때 예약에 적을 값.
  * 손님 이름·연락처·손님이 적은 취소 사유는 여기 두지 않는다(사유는 예약의 canceledReason 칸).
  */
+import { toMinorUnits } from './paypal-capture-verify.js';
 
 /**
  * @param {object} args
@@ -29,6 +30,9 @@ export function openRefundRequest({ source, key, captureID, refundUSD, currency,
     },
   };
 }
+
+/** 손님이 실제로 낸 달러(센트). QR 송금은 청구액과 1%까지 다를 수 있어 받은 금액을 따로 적어 둔다(receivedUSD). */
+export const paidMinor = (booking) => toMinorUnits(booking.receivedUSD || booking.amountUSD, 'USD');
 
 /** 저장한 요청 → refundPaypalCapture 인자. 처음 보낼 때와 다시 보낼 때가 같은 함수를 써서 본문이 어긋나지 않는다. */
 export function refundCallArgs(request) {

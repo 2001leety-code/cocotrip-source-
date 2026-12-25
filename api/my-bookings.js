@@ -73,6 +73,21 @@ async function loadOtherSpellings(db, auth) {
   }
 }
 
+/**
+ * 손님에게 보일 환불액(원)과 일부 환불인지. 웹훅이 적는 원화는 달러에서 되돌린 값이라 전액이어도 조금 모자란다 → 누계 달러로 가른다(1% 안은 전액, 원장과 같은 기준).
+ */
+function refundShown(data) {
+  const priceKRW = Number(data.amountKRW) || 0;
+  const paidUSD = Number(data.receivedUSD || data.amountUSD) || 0;
+  const backUSD = Number(data.refundedUSDTotal) || 0;
+  const backKRW = Number(data.refundedKRWTotal || data.refundedKRW || data.refundedAmount) || 0;
+  if (data.status === 'CANCELED') return { amountKRW: Number(data.refundedAmount || data.refundedKRW) || 0, partial: false };
+  if (data.status !== 'REFUNDED' && data.status !== 'PARTIALLY_REFUNDED') return { amountKRW: data.refundedAmount || 0, partial: false };
+  const partial = data.status === 'PARTIALLY_REFUNDED'
+    || (backUSD > 0 && paidUSD > 0 ? backUSD < paidUSD * 0.99 : backKRW > 0 && backKRW < priceKRW);
+  return { amountKRW: partial || !backKRW ? backKRW : priceKRW || backKRW, partial };
+}
+
 export default async function handler(req, res) {
   if (req.method === 'OPTIONS') { res.writeHead(200, CORS); return res.end(); }
   if (req.method !== 'GET') {
@@ -210,9 +225,10 @@ export default async function handler(req, res) {
         currency: data.currency || 'USD',
         createdAt: data.createdAt || null,
         canceledAt: data.canceledAt || null,
-        refundedAmount: data.refundedAmount || 0,
-        // 환불 상태는 두 가지만 알린다: PayPal 이 아직 처리 중인가(끝난 것처럼 보이지 않게).
-        refundPending: String(data.refundStatus || '').toUpperCase() === 'PENDING',
+        refundedAmount: refundShown(data).amountKRW,
+        refundPartial: refundShown(data).partial,
+        // PayPal 이 아직 처리 중인가(끝난 것처럼 보이지 않게). 스윕이 안 보는 환불은 웹훅이 다녀갔으면(lastRefundId) 끝난 것으로 본다.
+        refundPending: String(data.refundStatus || '').toUpperCase() === 'PENDING' && (data.refundOpen === true || !data.lastRefundId),
         // 실시간 정책 평가
         canRefund: (refundable && policy?.canRefund) || false,
         canModify: (policy?.canModify && !isConcertVanProduct(data.productType)) || false, // 공연 전용 밴 = 공연 날짜 고정

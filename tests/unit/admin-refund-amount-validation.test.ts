@@ -34,6 +34,7 @@ const bookingHolder: { d: Record<string, unknown> } = { d: {} };
 
 function makeDb() {
   return {
+    runTransaction: async (fn: (tx: unknown) => Promise<unknown>) => fn({ get: (ref: { get: () => unknown }) => ref.get(), update: () => undefined }), // 환불 맡기(claim)
     collection: (name: string) => ({
       add: (...a: unknown[]) => auditAdd(...a),
       doc: () => ({

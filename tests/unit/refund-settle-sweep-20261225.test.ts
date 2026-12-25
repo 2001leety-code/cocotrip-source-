@@ -38,8 +38,8 @@ type Reply = 'ok' | 'busy' | 'timeout-after' | 'timeout-before' | '503-after' | 
 /** 가짜 PayPal: 환불은 키로 한 번만 만들어진다. */
 const paypal = {
   refunds: [] as any[], byKey: new Map<string, any>(), posts: [] as { key: string; body: string }[],
-  replies: [] as Reply[], lookupDown: false, captureKnown: true, orderGone: false, seq: 0,
-  reset() { this.refunds = []; this.byKey = new Map(); this.posts = []; this.replies = []; this.lookupDown = false; this.captureKnown = true; this.orderGone = false; this.seq = 0; },
+  replies: [] as Reply[], lookupDown: false, captureKnown: true, orderGone: false, captureUSD: '100.00', seq: 0,
+  reset() { this.refunds = []; this.byKey = new Map(); this.posts = []; this.replies = []; this.lookupDown = false; this.captureKnown = true; this.orderGone = false; this.captureUSD = '100.00'; this.seq = 0; },
   make(value: string, status = 'COMPLETED') {
     const refund = { id: `RF-${(this.seq += 1)}`, status, amount: { value, currency_code: 'USD' } };
     this.refunds.push(refund);
@@ -75,9 +75,10 @@ async function fakeFetch(url: any, init: any = {}) {
   if (path === `/v2/checkout/orders/${ID}` || path === '/v2/payments/captures/CAP-1') {
     const live = paypal.refunds.filter((r) => r.status === 'COMPLETED');
     const sum = live.reduce((n, r) => n + Number(r.amount.value), 0);
-    const status = sum >= 100 ? 'REFUNDED' : sum > 0 ? 'PARTIALLY_REFUNDED' : 'COMPLETED';
-    if (path.includes('/captures/')) return json(200, { id: 'CAP-1', status });
-    return json(200, { id: ID, purchase_units: [{ payments: { captures: paypal.captureKnown ? [{ id: 'CAP-1', status }] : [], ...(paypal.refunds.length ? { refunds: paypal.refunds } : {}) } }] });
+    const amount = { value: paypal.captureUSD, currency_code: 'USD' };
+    const status = sum >= Number(paypal.captureUSD) ? 'REFUNDED' : sum > 0 ? 'PARTIALLY_REFUNDED' : 'COMPLETED';
+    if (path.includes('/captures/')) return json(200, { id: 'CAP-1', status, amount });
+    return json(200, { id: ID, purchase_units: [{ payments: { captures: paypal.captureKnown ? [{ id: 'CAP-1', status, amount }] : [], ...(paypal.refunds.length ? { refunds: paypal.refunds } : {}) } }] });
   }
   const one = path.match(/^\/v2\/payments\/refunds\/(.+)$/);
   if (one) return json(200, paypal.refunds.find((r) => r.id === one[1]));
@@ -132,6 +133,17 @@ describe('평소 취소', () => {
 });
 
 describe('환불 답이 끊겼을 때', () => {
+  it('QR 송금처럼 받은 돈이 청구액과 조금 달라도($99.60) 받은 돈 전부면 전액 환불이다', async () => {
+    h.db.__patch(PATH, { receivedUSD: 99.6 });
+    paypal.captureUSD = '99.60';
+    paypal.replies = ['timeout-before'];
+    await askCancel();
+    paypal.make('99.60');
+    expect(await runSweep(5)).toEqual({ finished: 1 });
+    expect(booking()).toMatchObject({ status: 'CANCELED', refundOpen: false });
+    expect(alertNames()).toEqual([]);
+  });
+
   it.each<[string, Reply, number]>([
     ['환불은 나갔는데 답만 끊김(시간 초과)', 'timeout-after', 1],
     ['환불은 나갔는데 답이 503', '503-after', 1],
@@ -216,7 +228,7 @@ describe('환불 답이 끊겼을 때', () => {
     paypal.replies = ['timeout-before', 'refused', 'refused'];
     await askCancel();
     expect(await runSweep(5)).toEqual({ waiting: 1 });
-    expect(await runSweep(20)).toEqual({ refused: 1 });
+    expect(await runSweep(20)).toEqual({ 'refund-failed': 1 });
     expect(booking()).toMatchObject({ status: 'REFUND_FAILED', refundStatus: 'FAILED', refundOpen: false });
     expect(alertNames()).toEqual([`refund-outcome-unknown-failed-${ID}`]);
     expect(paypal.paidOut()).toBe(0);
@@ -236,13 +248,12 @@ describe('환불 답이 끊겼을 때', () => {
 
   it('알림이 안 갔으면 닫지 않고, 갈 때까지 다시 알린다(거절·다른 금액·결과 모름)', async () => {
     const failed = { ok: false, alerted: false };
-    paypal.replies = ['timeout-before', 'refused', 'refused'];
+    paypal.replies = ['timeout-before'];
     await askCancel();
+    paypal.lookupDown = true;
     h.alert.mockResolvedValueOnce(failed);
     expect(await runSweep(20)).toEqual({ 'alert-not-sent': 1 });
-    expect(booking()).toMatchObject({ refundOpen: true });
     h.alert.mockResolvedValueOnce({ ok: true, alerted: false, throttled: true }); // 5분 묶음에 걸린 것도 간 것이 아니다
-    paypal.lookupDown = true;
     expect(await runSweep(25)).toEqual({ 'alert-not-sent': 1 });
     expect(await runSweep(30)).toEqual({ alerted: 1 });
     paypal.lookupDown = false;
@@ -252,6 +263,33 @@ describe('환불 답이 끊겼을 때', () => {
     expect(await runSweep(160)).toEqual({ odd: 1 });
     expect(booking().refundOpen).toBe(false);
     expect(alertNames().at(-1)).toBe(`refund-outcome-unknown-odd-${ID}`); // "아직 몰라요" 알림과 묶이지 않는 이름
+  });
+
+  it('환불이 거절됐는데 알림이 안 가도 예약에는 먼저 적는다(손님 화면이 "처리 중"으로 남지 않게). 알림은 갈 때까지 다시', async () => {
+    paypal.replies = ['timeout-before', 'refused', 'refused'];
+    await askCancel();
+    h.alert.mockResolvedValueOnce({ ok: false, alerted: false });
+    expect(await runSweep(20)).toEqual({ 'alert-not-sent': 1 });
+    expect(booking()).toMatchObject({ status: 'REFUND_FAILED', refundOpen: true });
+    expect(await runSweep(25)).toEqual({ 'refund-failed': 1 });
+    expect(booking().refundOpen).toBe(false);
+    expect(paypal.posts.length).toBeLessThanOrEqual(3); // 알림만 다시 간다
+    expect(await runSweep(30)).toEqual({});
+  });
+
+  it('실제 결제가 예약 금액과 다르면($40 결제가 "환불됨") 전액 환불로 적지 않고, 알림이 못 가도 다시 보내지 않는다', async () => {
+    paypal.replies = ['timeout-before'];
+    await askCancel();
+    paypal.captureUSD = '40.00';
+    paypal.orderGone = true;
+    paypal.make('40.00');
+    h.alert.mockResolvedValueOnce({ ok: false, alerted: false });
+    expect(await runSweep(5)).toEqual({ 'alert-not-sent': 1 });
+    expect(booking().status).toBe('REFUND_UNKNOWN');
+    paypal.refunds = []; // 다음에 볼 때 답이 달라져도
+    await runSweep(10);
+    expect(paypal.posts).toHaveLength(1);
+    expect(h.mail).not.toHaveBeenCalled();
   });
 
   it('PayPal 이 잠깐 막힌 답(429)만 주면 환불 실패로 적지 않는다', async () => {
@@ -433,6 +471,30 @@ describe('PayPal 이 처리 중(PENDING)이라고 한 환불', () => {
     expect(booking()).toMatchObject({ status: 'REFUND_FAILED', refundOpen: false });
     expect(alertNames()).toEqual([`refund-outcome-unknown-failed-${ID}`]);
     expect(h.seat).not.toHaveBeenCalled();
+  });
+
+  it('웹훅이 먼저 REFUNDED 만 적었어도 처리 중인 환불 번호를 적어 두고, 나중에 실패하면 알아챈다', async () => {
+    paypal.replies = ['pending'];
+    await askCancel();
+    h.db.__patch(PATH, { status: 'REFUNDED', refundID: undefined, refundStatus: undefined });
+    expect(await runSweep(5)).toEqual({ pending: 1 });
+    expect(booking().refundRequest.refundID).toBe('RF-1');
+    paypal.refunds[0].status = 'FAILED';
+    expect(await runSweep(70)).toEqual({ 'refund-failed': 1 });
+    expect(booking()).toMatchObject({ status: 'REFUND_FAILED', refundOpen: false });
+    expect(alertNames()).toEqual([`refund-outcome-unknown-failed-${ID}`]);
+  });
+
+  it('첫 환불이 실패해 운영자가 다시 환불했으면(웹훅이 새 번호를 적음) 새 환불을 보고 끝낸다 — "실패"로 되돌리지 않는다', async () => {
+    paypal.replies = ['pending'];
+    await askCancel();
+    expect(await runSweep(5)).toEqual({ pending: 1 });
+    paypal.refunds[0].status = 'FAILED';
+    const again = paypal.make('100.00');
+    h.db.__patch(PATH, { status: 'REFUNDED', lastRefundId: again.id });
+    expect(await runSweep(70)).toEqual({ finished: 1 });
+    expect(booking()).toMatchObject({ status: 'REFUNDED', refundStatus: 'COMPLETED', refundOpen: false });
+    expect(alertNames()).toEqual([]);
   });
 
   it('7일이 지나도 처리 중이면 한 번 알린다', async () => {
