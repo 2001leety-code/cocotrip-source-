@@ -696,12 +696,25 @@ it('주소를 통째로 붙이거나 호수, 비밀번호, 전화번호가 보�
   await open(ride());
   const box = () => view().querySelector('.find') as HTMLInputElement;
   const go = (text: string) => { box().value = text; box().dispatchEvent(new Event('input')); const click = new MouseEvent('click', { bubbles: true, cancelable: true }); click.preventDefault = vi.fn(click.preventDefault.bind(click)); view().querySelector('.map a')!.dispatchEvent(click); return !click.defaultPrevented; };
-  expect([address, '가짜빌라 302호', '가짜아파트 101동', '김가짜 01000001111', '공동현관 #12'].map(go)).toEqual([false, false, false, false, false]);
+  expect([address, '가짜빌라 302호', '가짜아파트 101동', '김가짜 01000001111', '공동현관 #12', '가짜빌라/PIN2468', '서울역 앞 김가짜님'].map(go)).toEqual(Array(7).fill(false));
+  expect(view().querySelector('.map a')!.hasAttribute('href')).toBe(false); // 길게 눌러 새 탭으로 여는 길도 없다
   expect(view().querySelector('.tip')!.textContent).toContain('도로명이나 건물 이름만 남겨 주세요');
   expect(['가짜빌라', '서울 중구 퇴계로 77', '2호선 강남역', '역삼1동 가짜빌딩'].map(go)).toEqual([true, true, true, true]);
   answers = [ride(), ride(), ride()]; history.replaceState(null, '', `#t=${'B'.repeat(43)}`); window.dispatchEvent(new Event('hashchange'));
   await vi.advanceTimersByTimeAsync(50);
   expect(box().value).toBe('');
+});
+
+it('숫자 없는 주소를 통째로 적으면 한 번 더 물은 뒤에 연다', async () => {
+  await open({ ...ACCEPTED, known: true, details: { ...ACCEPTED.details, pickup: 'Pine Fake 게스트하우스' }, day: { open: true, steps: {}, map: { pickup: '', dropoff: '' } } });
+  const box = view().querySelector('.find') as HTMLInputElement;
+  const link = view().querySelector('.map a') as HTMLAnchorElement;
+  const click = () => { const event = new MouseEvent('click', { bubbles: true, cancelable: true }); link.dispatchEvent(event); return event.defaultPrevented; };
+  box.value = 'Pine Fake 게스트하우스'; box.dispatchEvent(new Event('input'));
+  expect([link.hasAttribute('href'), click(), view().querySelector('.tip')!.textContent]).toEqual([false, true, expect.stringContaining('한 번 더 눌러')]);
+  expect([decodeURIComponent(link.href), click()]).toEqual(['https://map.kakao.com/link/search/Pine Fake 게스트하우스', false]);
+  box.value = 'Pine Fake 게스트하우스 '; box.dispatchEvent(new Event('input'));
+  expect(link.hasAttribute('href')).toBe(false); // 글을 바꾸면 다시 묻는다
 });
 
 it('카카오톡 링크로 연 확정 화면에는 길찾기와 상황 단추가 없다', async () => {
