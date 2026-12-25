@@ -9,11 +9,11 @@ import { createFakeFirestore } from '../helpers/fake-firestore.js';
 import { createWhatsAppInboxHandler } from '../../api/whatsapp-inbox-webhook.js';
 import {
   alertStuckAutoReplies, answeredWithoutStaff, AUTO_ALERT_REASONS, AUTO_INTRO, AUTO_LABEL, AUTO_REPLY_LIMITS, AUTO_REPLY_OPEN_DATE,
-  AUTO_REPLY_OPEN_MS, buildAutoReplyAlert, readAutoReply, TEXT_ONLY, WANTS_PERSON,
+  AUTO_REPLY_OPEN_MS, buildAutoReplyAlert, clearUnsentReplies, readAutoReply, TEXT_ONLY, WANTS_PERSON,
 } from '../../api/_shared/whatsapp-auto-reply.js';
 import { whatsappAutoReplyWatch } from '../../api/_crons/inquiry-response-sweep.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from '../../api/_shared/external-inbox-reply-workflow.js';
-import { CHANGE, chatFailureReply, EMERGENCY_BLOCK, HANDOFF_REPLY, loadChatEntries } from '../../api/_shared/support-chat.js';
+import { CHANGE, chatFailureReply, EMERGENCY_BLOCK, HANDOFF_REPLY, loadChatEntries, namesPersonalMatter } from '../../api/_shared/support-chat.js';
 import { discordSafeText } from '../../api/_shared/discord-safe-text.js';
 import { RUNTIME_FLAG_KEYS } from '../../api/_shared/runtime-flags.js';
 import { sessionDocId, SESSION_DURATION_MS } from '../../api/_shared/whatsapp-support-sessions.js';
@@ -184,10 +184,13 @@ describe('the guest\'s words in Korean', () => {
     expect(context.translations[0].rules).toMatch(/complete.*Never summarize/s);
     expect(context.translations[0].input.match(/<\/message>/g)).toHaveLength(1);
   });
-  it('also when the bot is off, but not for Korean, a photo or a day before the policy says so', async () => {
-    const off = setup({ flag: false });
-    await off.ask('Is there WiFi?');
-    expect(stored(off)).toHaveLength(1);
+  it('not while the switch is off, for a consultation from before the open day, for Korean or for a photo', async () => {
+    for (const options of [{ flag: false }, { startedAtMs: AUTO_REPLY_OPEN_MS - 1000 }]) {
+      const closed = setup(options);
+      await closed.ask('Is there WiFi?');
+      expect(closed.deps.createTranslator).not.toHaveBeenCalled();
+      expect(stored(closed)).toEqual([]);
+    }
     const korean = setup({ model: pick('answer', 'ko', 'CAR-8') });
     await korean.ask('차에 와이파이 있나요?');
     await korean.ask({ type: 'image' });
@@ -199,6 +202,69 @@ describe('the guest\'s words in Korean', () => {
     await context.ask('Is there WiFi?');
     expect(stored(context)).toEqual([]);
     expect(context.sent).toHaveLength(1);
+  });
+});
+
+describe('health, a disability, a diet or a belief: no separate consent, so no AI', () => {
+  it.each([
+    ['I have a peanut allergy, is the dinner safe?', 'FOOD-2', 'en'], ['My mother uses a wheelchair', 'CAR-6', 'en'], ['We are Muslim and need a place to pray', '', 'en'],
+    ['저는 당뇨가 있어요', '', 'ko'], ['妊娠中ですが参加できますか', '', 'ja'], ['我怀孕了，可以参加吗', '', 'zh'],
+  ])('%s', async (question, entry, language) => {
+    const context = setup();
+    await context.ask(question);
+    expect(context.deps.createModel).not.toHaveBeenCalled();
+    expect(context.deps.createTranslator).not.toHaveBeenCalled();
+    expect(context.sent).toHaveLength(1);
+    if (entry) expect(context.sent[0].text).toContain(byId.get(entry)?.[language as 'en']);
+    expect(context.alerts).toEqual([expect.stringContaining(AUTO_ALERT_REASONS.personal)]);
+    expect(context.rows()).toMatchObject([{ status: 'sent', needsStaff: true, reason: 'personal', language }]);
+  });
+  it('the next question goes to the AI without those words, and without the answer to them', async () => {
+    const context = setup();
+    await context.ask('My mother uses a wheelchair');
+    await context.ask('Is there WiFi in the van?');
+    expect(context.prompts).toHaveLength(1);
+    expect(context.prompts[0]).not.toMatch(/wheelchair/i);
+    expect(context.sent[1].text).toContain(byId.get('CAR-8')?.en);
+  });
+  it('somebody hurt still gets 119 and 112 first, and no AI', async () => {
+    const context = setup();
+    await context.ask('my friend fell and cannot breathe');
+    expect(context.sent[0].text.startsWith(EMERGENCY_BLOCK.en)).toBe(true);
+    expect(context.deps.createModel).not.toHaveBeenCalled();
+    expect(context.alerts[0]).toContain(AUTO_ALERT_REASONS.danger);
+  });
+  it('ordinary travel words are not on the list', () => {
+    for (const text of ['Is there WiFi in the van?', 'How much is the Nami Island tour?', 'Can you pick us up at Incheon Airport at 7?', 'Do you have a baby seat?', '남이섬 투어 얼마예요?', '예약을 바꾸고 싶어요', '장애물이 많나요?',
+      '予約を変更したいです', '景福宮に行けますか', '可以去南怡岛吗', '几点出发']) expect(namesPersonalMatter(text), text).toBe(false);
+  });
+});
+
+describe('words that did not reach the guest', () => {
+  it('a reply that was not sent is not kept', async () => {
+    const context = setup({ sendResult: { status: 'failed_pre_send' } });
+    await context.ask('Is there WiFi in the van?');
+    expect(context.rows()).toMatchObject([{ status: 'failed', needsStaff: true, text: '', textKo: '' }]);
+  });
+  it('a reply with an unknown result goes after 7 days, and its state stays', async () => {
+    const context = setup({ sendResult: { status: 'outcome_unknown' } });
+    await context.ask('Is there WiFi in the van?');
+    context.advance(7 * 86_400_000 - 60_000);
+    expect(await clearUnsentReplies({ db: context.db, now: context.now })).toEqual({ cleared: 0 });
+    expect(context.rows()[0].text).toContain('WiFi');
+    context.advance(120_000);
+    expect(await clearUnsentReplies({ db: context.db, now: context.now })).toEqual({ cleared: 1 });
+    expect(context.rows()).toMatchObject([{ status: 'cleared', needsStaff: true, text: '', textKo: '' }]);
+    const id = Object.keys(context.db.__dump()).filter(path => path.startsWith('whatsapp_auto_replies/'))[0].split('/')[1];
+    expect(await readAutoReply(context.db, id)).toMatchObject({ status: 'unknown', text: '' });
+    expect(await clearUnsentReplies({ db: context.db, now: context.now })).toEqual({ cleared: 0 });
+  });
+  it('a reply that was sent stays', async () => {
+    const context = setup();
+    await context.ask('Is there WiFi in the van?');
+    context.advance(8 * 86_400_000);
+    expect(await clearUnsentReplies({ db: context.db, now: context.now })).toEqual({ cleared: 0 });
+    expect(context.rows()[0].text).toContain('WiFi');
   });
 });
 

@@ -9,6 +9,8 @@
  * 시행일 0시 전에 시작한 상담에는 켜져 있어도 답하지 않는다: 그 손님은 새 안내를 보기 전에 동의했다.
  *
  * 한 글의 길: waiting(받자마자 저장) → answering(이 답이 맡음) → sending → sent | unknown | failed. 답하지 않으면 handed(운영자에게 알림).
+ * 건강·장애·식사·종교 이야기가 있을 수 있는 글은 AI 에 보내지 않는다(따로 받은 동의가 없다): 낱말 목록이 가려내고, 정해진 안내만 보낸 뒤 사람이 답한다.
+ * 나가지 못한 답은 바로 지우고, 나갔는지 모르는 답은 7일 뒤에 지운다(처리방침 제3조 "보내지 않은 답장 초안 7일").
  * 결과를 모르는 발송은 다시 보내지 않는다. 멈춘 글은 alertStuckAutoReplies 가 5분마다 찾아 운영자에게 알린다.
  * 사람 답장 장부(external_inbox_reply_workflows)는 읽기만 한다: 봇이 답한 글에도 운영자가 따로 답장할 수 있다.
  * 이 기록에는 손님 글·전화번호·이름이 없다. 봇이 보낸 매뉴얼 문장만 있고, 손님 글과 함께 지운다(external-inbox-retention-sweep.js).
@@ -18,7 +20,7 @@ import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from './external-inbox-reply-workflow.js';
 import { getFailClosedRuntimeFlag } from './runtime-flags.js';
 import { finishedModelText } from './support-manual-draft.js';
-import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, loadChatEntries } from './support-chat.js';
+import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, loadChatEntries, namesPersonalMatter, personalMatterReply } from './support-chat.js';
 import { readWhatsAppReplyConfig } from './whatsapp-reply-sender.js';
 import { createWhatsAppReplyResolver } from './whatsapp-reply-source.js';
 import { WHATSAPP_SESSIONS_COLLECTION, validateSupportSession } from './whatsapp-support-sessions.js';
@@ -40,6 +42,7 @@ export const AUTO_REPLY_LIMITS = Object.freeze({ session: 20, day: 100, month: 8
 const DEBOUNCE_MS = 3000;
 const SEND_TIMEOUT_MS = 8000;
 const STUCK_AFTER_MS = 3 * 60_000;
+const UNSENT_TEXT_MS = 7 * 86_400_000;
 const SESSION_ROWS = 200;
 const MAX_REPLY = 3500; // + the footer and TEXT_ONLY
 const CONTEXT_REPLIES = 3;
@@ -176,17 +179,20 @@ async function claim(input) {
     return { stop: '', waiting: waiting.length, ids: waiting.map(row => row.id), first: inSession === 0, lastLanguage: before.length ? before.at(-1).data.language : '',
       question: question.map(row => texts.get(row.id)).filter(text => text.trim()).join('\n'),
       nonText: question.some(row => !texts.get(row.id).trim()),
-      earlier: before.flatMap(row => [{ role: 'user', text: texts.get(row.id) }, { role: 'assistant', text: row.data.text }]) };
+      earlier: before.flatMap(row => [{ role: 'user', text: texts.get(row.id) }, { role: 'assistant', text: row.data.text, personal: row.data.reason === 'personal' }]) };
   });
 }
 
 async function askManual({ question, earlier, createModel, recordUsage }) {
   const said = earlier.filter(item => item.role === 'user').map(item => item.text);
   try {
+    // Without a separate consent no AI reads words about health, a diet or a belief: not now, and not as an earlier turn.
+    if (namesPersonalMatter(question)) return { ...personalMatterReply({ customerText: question, earlier: said }), personal: true };
+    const past = earlier.filter(item => !item.personal && !(item.role === 'user' && namesPersonalMatter(item.text)));
     const entries = loadChatEntries();
     const model = await createModel({ model: 'gemini-2.5-flash', systemInstruction: buildChatInstruction(entries),
       generationConfig: { temperature: 0, maxOutputTokens: 200, thinkingConfig: { thinkingBudget: 0 } } });
-    const result = await model.generateContent(buildChatInput(question, earlier));
+    const result = await model.generateContent(buildChatInput(question, past.map(({ role, text }) => ({ role, text }))));
     recordUsage(model, result);
     const fromChoice = raw => composeChatReply({ raw, entries, customerText: question, earlier: said });
     let answer = fromChoice(finishedModelText(result));
@@ -210,6 +216,7 @@ export const AUTO_ALERT_REASONS = Object.freeze({
   quote: '가격이나 예약 문의입니다. 봇은 예약 화면을 안내했습니다.',
   missing: '봇의 안내에 답이 없는 질문입니다.',
   staff: '담당자 확인이 필요한 답입니다. 봇은 확인하겠다고 답했습니다.',
+  personal: 'AI에 맡기지 않은 글입니다. 직접 읽고 답장해 주세요.',
   unread: '글이 아닌 메시지(사진·음성 등)입니다. 봇은 글로 적어 달라고 답했습니다.',
   handed: '봇이 답하지 않은 글입니다. 직접 답장해 주세요.',
   unknown: '봇의 답장이 나갔는지 확인하지 못했습니다. 대화를 보고 직접 답장해 주세요.',
@@ -245,7 +252,7 @@ async function compose(turn, input) {
   }
   const answer = await askManual({ ...turn, createModel: input.createModel, recordUsage: input.recordUsage });
   return { ...answer, ...(turn.nonText ? { reply: `${answer.reply}\n\n${TEXT_ONLY[answer.language]}`, korean: `${answer.korean}\n\n${TEXT_ONLY.ko}` } : {}),
-    reason: answer.escalate ? reasonOf(answer.note) : '', pause: false };
+    reason: !answer.escalate ? '' : answer.personal && !answer.note.startsWith('아프거나') && !answer.note.startsWith('취소') ? 'personal' : reasonOf(answer.note), pause: false };
 }
 
 async function sendOnce(send, envelope, text, now) {
@@ -303,7 +310,8 @@ export async function runAutoReply({ db, sessionId, messageId, inboxConfig, now 
   const receipt = await sendOnce(send, envelope, text, now);
   const status = receipt?.status === 'provider_accepted' ? 'sent' : receipt?.status === 'failed_pre_send' ? 'failed' : 'unknown';
   const needsStaff = answer.escalate || status !== 'sent';
-  await update({ status, needsStaff });
+  // A reply that did not go out is not kept.
+  await update({ status, needsStaff, ...(status === 'failed' ? { text: '', textKo: '' } : {}) });
   if (status !== 'sent') await alert(status === 'failed' ? 'handed' : 'unknown', { count: turn.waiting });
   return { code: status === 'sent' ? 'SENT' : status === 'failed' ? 'FAILED' : 'UNKNOWN', escalated: answer.escalate };
 }
@@ -325,6 +333,21 @@ export async function alertStuckAutoReplies({ db, now = Date.now, alert }) {
     });
   });
   return { stuck: stuck.length, alerted: true };
+}
+
+/** A reply that nobody saw delivered may be one that was never sent: its words go after the 7 days of an unsent draft. The state stays. */
+export async function clearUnsentReplies({ db, now = Date.now }) {
+  const nowMs = now();
+  const snapshot = await db.collection(AUTO_REPLIES).where('status', '==', 'unknown').limit(200).get();
+  const old = snapshot.docs.filter(doc => doc.data().createdAtMs <= nowMs - UNSENT_TEXT_MS);
+  for (const doc of old) {
+    await db.runTransaction(async tx => {
+      const row = await tx.get(doc.ref);
+      // Its own state, so that cleared rows do not fill the next search. readAutoReply shows every other state as "unknown".
+      if (row.exists && row.data().status === 'unknown') tx.set(doc.ref, { status: 'cleared', text: '', textKo: '', updatedAtMs: nowMs }, { merge: true });
+    });
+  }
+  return { cleared: old.length };
 }
 
 /** For the phone push: true when the bot answered this message and nobody has to do anything. */

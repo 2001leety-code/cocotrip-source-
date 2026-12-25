@@ -4,7 +4,8 @@ import {
 } from './_shared/whatsapp-inbox.js';
 import { handToWaitUntil } from './_shared/after-response.js';
 import { needsKorean, storeKoreanTranslation } from './_shared/whatsapp-message-korean.js';
-import { AUTO_REPLY_OPEN_MS, autoReplyConfigured, autoReplyOpen, buildAutoReplyAlert, queueAutoReplies, runAutoReply } from './_shared/whatsapp-auto-reply.js';
+import { namesPersonalMatter } from './_shared/support-chat.js';
+import { autoReplyConfigured, autoReplyOpen, buildAutoReplyAlert, queueAutoReplies, runAutoReply } from './_shared/whatsapp-auto-reply.js';
 import { createWhatsAppReplySender } from './_shared/whatsapp-reply-sender.js';
 import { writeExternalInboxMessages } from './_shared/external-inbox-store.js';
 import { WHATSAPP_SESSIONS_COLLECTION, sessionDocId, supportCommand, validateSupportSession } from './_shared/whatsapp-support-sessions.js';
@@ -120,7 +121,7 @@ export function createAutoReplyAlert({ db, sessionId, now, notify }) {
  * Hands the stored questions to the bot. true = the bot takes care of them, alerts included.
  * false = the bot is off, not ready, or cannot run after the response: the caller sends today's alert.
  */
-async function startAutoReplies({ db, env, inboxConfig, created, now, notify, deps }) {
+async function startAutoReplies({ db, env, inboxConfig, created, now, notify, deps, onTaken }) {
   const nowMs = now();
   if (!created.length || !autoReplyConfigured({ env, inboxConfig, nowMs })) return false;
   const isOpen = () => autoReplyOpen({ db, env, inboxConfig, nowMs: now() });
@@ -128,6 +129,7 @@ async function startAutoReplies({ db, env, inboxConfig, created, now, notify, de
     if (!await isOpen()) return false;
     const runs = await queueAutoReplies({ db, created, accountId: inboxConfig.accountId, nowMs });
     if (!runs) return false;
+    onTaken();
     const work = Promise.all(runs.map(run => runAutoReply({ db, ...run, inboxConfig, now, isOpen,
       send: createWhatsAppReplySender({ env, now }), alert: createAutoReplyAlert({ db, sessionId: run.sessionId, now, notify }),
       createModel: createChatModel, recordUsage: recordChatUsage, ...deps })
@@ -143,9 +145,9 @@ async function startAutoReplies({ db, env, inboxConfig, created, now, notify, de
   }
 }
 
-/** Korean for the admin screen, after the response. Only from the day the policy says so, and never in the way of the reply. */
+/** Korean for the admin screen, after the response. Only while the switch is on, for consultations the bot may answer, and without sensitive words. */
 function startTranslations({ db, created, now, deps }) {
-  const work = Promise.all(created.filter(({ data }) => data.kind === 'text' && data.sourceAtMs >= AUTO_REPLY_OPEN_MS && needsKorean(data.text))
+  const work = Promise.all(created.filter(({ data }) => data.kind === 'text' && needsKorean(data.text) && !namesPersonalMatter(data.text))
     .map(({ docId, data }) => storeKoreanTranslation({ db, messageId: docId, text: data.text, now, recordUsage: recordChatUsage,
       createModel: deps.createTranslator || createChatModel })));
   return handToWaitUntil(work.catch(() => {}));
@@ -238,8 +240,8 @@ export function createWhatsAppInboxHandler({ getEnv = () => process.env, now = D
       return response(503, 'INBOX_STORAGE_FAILED');
     }
     if (counts.created > 0) {
-      startTranslations({ db, created: missed.createdMessages, now, deps: autoReplyDeps });
-      const taken = await startAutoReplies({ db, env, inboxConfig: config, created: missed.createdMessages, now, notify, deps: autoReplyDeps });
+      const taken = await startAutoReplies({ db, env, inboxConfig: config, created: missed.createdMessages, now, notify, deps: autoReplyDeps,
+        onTaken: () => startTranslations({ db, created: missed.createdMessages, now, deps: autoReplyDeps }) });
       if (!taken) await alertWithinBudget(alertNewMessages({ db, messages: batch.messages, created: counts.created, nowMs, notify }), alertBudgetMs);
     } else if (missed.unstarted || missed.nonPhoneSender) {
       await reportMissed();
