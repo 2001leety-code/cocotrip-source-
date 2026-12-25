@@ -7,6 +7,7 @@ vi.mock('../../api/_shared/admin-auth.js', () => ({ verifyAdminToken: async () =
 vi.mock('../../api/_shared/notify.js', () => ({ notify: mocks.notify }));
 vi.mock('../../api/_shared/translator.js', () => ({ detectLanguage: vi.fn() }));
 vi.mock('firebase-admin/firestore', () => ({
+  FieldPath: { documentId: () => '__name__' },
   FieldValue: { serverTimestamp: () => ({ toMillis: () => 1 }), increment: (n: number) => ({ increment: n }) },
 }));
 
@@ -44,26 +45,29 @@ class FakeRef {
   }
 }
 class FakeQuery {
-  constructor(private db: FakeDb, private path: string, private filters: [string, unknown][]) {}
+  constructor(private db: FakeDb, private path: string, private filters: [string, unknown][], private after = '', private max = Infinity) {}
   doc(id: string) { return new FakeRef(this.db, `${this.path}/${id}`); }
-  where(field: string, _op: string, value: unknown) { return new FakeQuery(this.db, this.path, [...this.filters, [field, value]]); }
-  limit() { return this; }
+  where(field: string, _op: string, value: unknown) { return new FakeQuery(this.db, this.path, [...this.filters, [field, value]], this.after, this.max); }
+  orderBy() { return this; }
+  startAfter(id: string) { return new FakeQuery(this.db, this.path, this.filters, id, this.max); }
+  limit(max: number) { return new FakeQuery(this.db, this.path, this.filters, this.after, max); }
   async add(row: Row) { this.db.n += 1; const ref = this.doc(`new${this.db.n}`); this.db.rows.set(ref.path, row); return ref; }
   async get() {
     const depth = this.path.split('/').length + 1;
     const refs = [...this.db.rows].filter(([path, row]) => path.startsWith(`${this.path}/`) && path.split('/').length === depth
-      && this.filters.every(([field, value]) => row[field] === value)).map(([path]) => new FakeRef(this.db, path));
+      && this.filters.every(([field, value]) => row[field] === value)).map(([path]) => new FakeRef(this.db, path))
+      .filter((ref) => ref.id > this.after).sort((a, b) => (a.id < b.id ? -1 : 1)).slice(0, this.max);
     return { docs: await Promise.all(refs.map((ref) => ref.get())) };
   }
 }
 
 let db: FakeDb;
 let ip = 0;
-async function call(handler: (req: never, res: never) => unknown, method: string, body?: Row) {
-  const out = { status: 0, body: {} as { ok?: boolean; data?: Record<string, never> } };
+async function call(handler: (req: never, res: never) => unknown, method: string, body?: Row, url = '/api/x') {
+  const out = { status: 0, body: {} as { ok?: boolean; code?: string; data?: Record<string, never> } };
   const res = { writeHead: (s: number) => { out.status = s; return res; }, end: (t: string) => { out.body = JSON.parse(t); } };
   ip += 1;
-  await handler({ method, body, headers: { 'x-forwarded-for': `10.0.0.${ip}` } } as never, res as never);
+  await handler({ method, body, url, headers: { 'x-forwarded-for': `10.0.0.${ip}` } } as never, res as never);
   return out;
 }
 const report = (extra: Row = {}) => call(actions, 'POST', { action: 'report', postId: 'p1', reason: 'spam', ...extra });
@@ -121,6 +125,34 @@ describe('켜져 있을 때', () => {
     expect(at('community_posts/p1/replies/r1').status).toBe('active');
     expect(lastReport()).toMatchObject({ status: 'actioned', outcome: 'kept' });
     expect(mocks.notify).not.toHaveBeenCalled();
+  });
+
+  it.each([['글', undefined], ['댓글', 'r1']])('작성자가 지운 %s은 되돌리기를 눌러도 다시 공개되지 않는다', async (_name, replyId) => {
+    await report({ replyId });
+    const { autoHidden } = (await call(admin, 'GET')).body.data as unknown as { autoHidden: Row[] };
+    const path = replyId ? 'community_posts/p1/replies/r1' : 'community_posts/p1';
+    at(path).status = 'deleted'; // 운영자가 목록을 열어 둔 사이에
+    const count = at('community_posts/p1').replyCount;
+    const out = await call(admin, 'POST', { action: 'approve', postId: 'p1', replyId, reportId: autoHidden[0].reportId });
+    expect(out.status).toBe(409);
+    expect(out.body).toMatchObject({ code: 'DELETED_BY_AUTHOR' });
+    expect(at(path).status).toBe('deleted');
+    expect(at('community_posts/p1').replyCount).toBe(count);
+    await call(admin, 'POST', { action: 'hide', postId: 'p1', replyId });
+    expect(at(path).status).toBe('deleted');
+  });
+
+  it('숨긴 글이 50건을 넘어도 다음 묶음에서 되돌릴 수 있다', async () => {
+    for (let i = 10; i < 73; i += 1) {
+      db.rows.set(`community_posts/h${i}`, { title: `글 ${i}`, status: 'hidden' });
+      db.rows.set(`community_reports/h${i}`, { postId: `h${i}`, replyId: null, status: 'actioned', outcome: 'hidden_by_rule', reason: 'spam' });
+    }
+    const first = (await call(admin, 'GET')).body.data as unknown as { autoHidden: Row[]; autoHiddenNext: string };
+    expect(first.autoHidden).toHaveLength(50);
+    const rest = (await call(admin, 'GET', undefined, `/api/community-admin?hiddenAfter=${first.autoHiddenNext}`)).body.data as unknown as { autoHidden: Row[]; autoHiddenNext: string | null };
+    expect(rest.autoHidden).toHaveLength(13);
+    expect(rest.autoHiddenNext).toBeNull();
+    expect(new Set([...first.autoHidden, ...rest.autoHidden].map((row) => row.postId)).size).toBe(63);
   });
 
   it('이미 숨은 글의 신고는 할 일로 남지 않는다', async () => {
