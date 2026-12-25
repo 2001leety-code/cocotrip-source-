@@ -13,7 +13,7 @@ vi.mock('../../api/_shared/booking-processor-trigger.js', () => ({ triggerBookin
 
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
 import handler from '../../api/_crons/processor-retry-sweep.js';
-import { confirmMailVerdict, isBadAddressError, RESEND_AFTER_MS } from '../../api/_shared/confirm-mail-resend.js';
+import { confirmMailVerdict, isBadAddressError, isCertainlyNotSent, RESEND_AFTER_MS } from '../../api/_shared/confirm-mail-resend.js';
 
 const NOW = Date.parse('2099-01-10T03:00:00.000Z');
 const HOUR = 3_600_000;
@@ -93,11 +93,54 @@ describe('포기할 때', () => {
     expect(mock.trigger).toHaveBeenCalledTimes(1);
     expect(db.__get(RETRY)).toMatchObject({ status: 'manual-intervention', attempts: 1, mailResend: { nextAtMs: null, state: 'bad_address' } });
     expect(alerts()).toEqual(['🚨 손님 메일 주소가 맞지 않아 확인 메일을 못 보냈어요']);
-    expect(mock.notify.mock.calls[0][1]).toContain('typo@example.invalid');
+    const alert = mock.notify.mock.calls[0][1];
+    expect(alert).toContain('CT-1');
+    expect(alert).toContain('550 5.1.1');
+    expect(alert).not.toContain('@'); // 주소는 알림에 넣지 않는다. 예약번호로 찾는다
+    expect(JSON.stringify(db.__get(RETRY))).not.toContain('typo');
+  });
+
+  it('주소가 틀렸다고 이미 적혀 있으면 처리기를 부르지 않는다', async () => {
+    const doc = retryDoc({ attempts: 0, stepStatus: mailFailed.stepStatus });
+    const db = setup(true, booking({ voucherError: BAD }), doc);
+    expect(await run()).toMatchObject({ swept: 1, escalated: 1 });
+    expect(mock.trigger).not.toHaveBeenCalled();
+    expect(db.__get(RETRY)).toMatchObject({ status: 'manual-intervention', attempts: 0, mailResend: { nextAtMs: null, state: 'bad_address' } });
+    expect(alerts()).toEqual(['🚨 손님 메일 주소가 맞지 않아 확인 메일을 못 보냈어요']);
+    // 주소를 고치고 다시 돌리면 막지 않는다.
+    db.__patch(RETRY, { status: 'pending' });
+    mock.trigger.mockResolvedValue({ ok: true, outcome: 'completed' });
+    await run();
+    expect(mock.trigger).toHaveBeenCalledTimes(1);
+    expect(db.__get(RETRY).status).toBe('done');
+  });
+
+  it.each([
+    ['스위치 꺼짐', false, {}],
+    ['표에 적기도 남음', true, { stepStatus: { ...mailFailed.stepStatus, sheets: 'retryable' } }],
+    ['지난 결과를 모름', true, { stepStatus: null }],
+  ])('주소가 틀려도 처리기를 부른다: %s', async (_label, on, extra) => {
+    setup(on, booking({ voucherError: BAD }), retryDoc({ attempts: 0, stepStatus: mailFailed.stepStatus, ...extra }));
+    await run();
+    expect(mock.trigger).toHaveBeenCalledTimes(1);
   });
 
   it.each([
     ['결과 미상', { voucherSentAtState: 'outcome_unknown' }],
+    ['연결이 끊긴 실패', { voucherError: 'Connection closed unexpectedly' }],
+    ['번호 없는 거절', { voucherError: 'Message failed' }],
+    ['까닭이 안 적힘', { voucherError: null }],
+  ])('안 갔다는 증거가 약하면 다시 보내지 않고 먼저 봐 달라고 한다: %s', async (_label, extra) => {
+    const db = setup(true, booking(extra), retryDoc());
+    await run();
+    expect(db.__get(RETRY)).toMatchObject({ status: 'manual-intervention', mailResend: { nextAtMs: null, state: 'unknown' } });
+    expect(alerts()).toEqual(['🚨 예약은 됐는데 확인 메일 같은 뒷일이 끝났는지 몰라요']);
+    vi.setSystemTime(NOW + 48 * HOUR);
+    await run();
+    expect(mock.trigger).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
     ['실패 기록 없음', { voucherFailedAt: null }],
     ['이미 보냄', { voucherSentAt: 1, voucherSentAtState: 'completed' }],
     ['취소', { status: 'CANCELED' }],
@@ -149,6 +192,7 @@ describe('차례가 됐을 때', () => {
     ['취소', { status: 'CANCELED' }, []],
     ['캘린더에서 취소', { adminStatus: 'cancelled' }, []],
     ['여행이 끝남', { tourDate: '2099-01-09' }, []],
+    ['끊긴 실패로 바뀜', { voucherError: 'read ECONNRESET' }, ['🚨 예약은 됐는데 확인 메일 같은 뒷일이 끝났는지 몰라요']],
     ['결과 미상', { voucherSentAtState: 'outcome_unknown' }, ['🚨 예약은 됐는데 확인 메일 같은 뒷일이 끝났는지 몰라요']],
     ['주소 틀림', { voucherError: BAD }, ['🚨 손님 메일 주소가 맞지 않아 확인 메일을 못 보냈어요']],
   ])('그 사이 %s: 보내지 않고 닫는다', async (_label, extra, told) => {
@@ -206,7 +250,18 @@ describe('주소 탓인지 가르기', () => {
     [BAD, true],
     ["Can't send mail - all recipients were rejected: 553-5.1.3 The recipient address is not a valid RFC 5321 address", true],
     ["Can't send mail - all recipients were rejected: 550 No such user", true],
+    ["Can't send mail - all recipients were rejected: 550-5.1.1 The email account that you tried to reach does not exist. Please try\n550-5.1.1 double-checking the recipient's email address", true],
+    ["Can't send mail - all recipients were rejected: 550 <sender@example.invalid>: Recipient address rejected: User unknown in local recipient table", true],
     ['No recipients defined', true],
+    // 보내는 쪽 문제거나 어느 쪽인지 모르는 거절
+    ["Can't send mail - all recipients were rejected: 550 5.1.8 Sender address rejected: Domain not found", false],
+    ["Can't send mail - all recipients were rejected: 550 5.1.7 bad address syntax", false],
+    ["Can't send mail - all recipients were rejected: 550 5.1.0 Address rejected", false],
+    ["Can't send mail - all recipients were rejected: 550 5.2.1 The user you are trying to contact is receiving mail at a rate that prevents delivery", false],
+    ["Can't send mail - all recipients were rejected: 550 Relaying denied", false],
+    ["Can't send mail - all recipients were rejected: 530 Authentication required", false],
+    ["Can't send mail - all recipients were rejected: 550 Requested action not taken: mailbox unavailable", false],
+    ["Can't send mail - all recipients were rejected: 550 rejected", false],
     ["Can't send mail - all recipients were rejected: 450 4.2.1 try again later", false],
     ["Can't send mail - all recipients were rejected: 552 5.2.2 mailbox full", false],
     ["Can't send mail - all recipients were rejected: 550 5.4.5 Daily user sending quota exceeded", false],
@@ -216,4 +271,17 @@ describe('주소 탓인지 가르기', () => {
     ['Invalid login: 535 5.7.8 bad credentials', false],
     [QUOTA, false], ['', false], [null, false],
   ])('%s → %s', (message, expected) => { expect(isBadAddressError(message)).toBe(expected); });
+});
+
+describe('확실히 안 간 실패만 다시 보낼 일이다', () => {
+  it.each([
+    [QUOTA, true], [BAD, true],
+    ['GMAIL_USER 또는 GMAIL_APP_PASSWORD 환경변수가 설정되지 않았습니다.', true],
+    ['Invalid login: 535 5.7.8 bad credentials', true],
+    ['Mail command failed: 550 5.4.5 Daily user sending quota exceeded', true],
+    ['Message failed: 554 5.7.1 rejected', true],
+    ['getaddrinfo ENOTFOUND smtp.example.invalid', true],
+    ['Message failed', false], ['Connection timeout', false], ['Connection closed unexpectedly', false], ['read ECONNRESET', false],
+    ['unknown', false], ['', false], [null, false],
+  ])('%s → %s', (message, expected) => { expect(isCertainlyNotSent(message)).toBe(expected); });
 });

@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- fake Firestore scaffold. */
 /**
  * 로그인하지 않은 손님께도 접수 메일 (2026-12-25, inquiry_ack_all_guests_enabled). 가짜 저장소와 가짜 발송만 쓴다.
- * 누구나 남의 주소를 적을 수 있다: 한 주소에 24시간 한 번, 하루 전체 한도, 손님이 적은 글은 한 글자도 싣지 않기.
+ * 누구나 남의 주소를 적을 수 있다: 한 주소에 24시간 한 번, 하루 전체 한도, 문의 칸에서 온 것은 아무것도 싣지 않기.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
@@ -69,18 +69,41 @@ describe('스위치', () => {
 });
 
 describe('켜졌을 때', () => {
-  it('손님께 한 번 보내고, 손님이 적은 글은 싣지 않는다', async () => {
-    const db = store({ a: guest() });
+  it('손님께 한 번 보내고, 문의 칸에서 온 것은 날짜도 종류도 싣지 않는다', async () => {
+    const db = store({ 'CI-SECRET-1': guest({ phone: '010-0000-1234' }) });
     await sweep(db);
     await sweep(db, NOW + 5 * MIN);
     expect(send).toHaveBeenCalledOnce();
     const mail = send.mock.calls[0][0];
+    expect(Object.keys(mail).sort()).toEqual(['html', 'subject', 'text', 'to']);
     expect(mail.to).toBe('guest@example.com');
-    expect(mail.text).toContain('Someone left a quote request');
-    expect(mail.text).toContain('If this was not you, please ignore this email.');
-    expect(mail.text).toContain('Request: Custom tour\nTravel date: 2027-02-01');
-    expect(`${mail.subject}${mail.text}${mail.html}`).not.toMatch(/evil|BUY NOW|Click|https?:/i);
-    expect(db.__get('charter_inquiries/a')).toMatchObject({ status: 'NEW', ackWorkflow: { deliveryStatus: 'sent' } });
+    expect(mail.subject).toBe('We received an inquiry at CocoTrip');
+    expect(mail.text).toContain('We received an inquiry on cocotripkr.com with this email address.');
+    expect(mail.text).toContain('If you did not write to us, please ignore this email.');
+    expect(`${mail.subject}${mail.text}${mail.html}`).not.toMatch(/evil|BUY NOW|Click|https?:|href|2027|tour|quote|car\b|bus\b|1234|CI-SECRET|guest@/i);
+    expect(db.__get('charter_inquiries/CI-SECRET-1')).toMatchObject({ status: 'NEW', ackWorkflow: { deliveryStatus: 'sent' } });
+  });
+
+  it('종류와 날짜가 다른 문의도 손님께 가는 글은 똑같다', async () => {
+    const db = store({
+      a: guest({ email: 'a@example.com' }),
+      b: guest({ email: 'b@example.com', vehicle: 'bus', source: 'charter_wizard', eventDate: '2027-03-09', name: 'Someone Else' }),
+      c: guest({ email: 'c@example.com', vehicle: 'charter', contractVersion: 'inquiry.v2', source: 'plan_detail_charter_inquiry', eventDate: null }),
+    });
+    await sweep(db);
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(new Set(send.mock.calls.map(([mail]) => `${mail.subject}\n${mail.text}\n${mail.html}`)).size).toBe(1);
+  });
+
+  it('주소를 확인하지 못한 손님의 주소는 발송 기록에 또 적지 않는다. 주소가 바뀌면 다시 보내기는 멈춘다', async () => {
+    const db = store({ a: guest() });
+    send.mockRejectedValueOnce(Object.assign(new Error('quota'), { preSend: true }));
+    await sweep(db);
+    expect(JSON.stringify(db.__get('charter_inquiries/a').ackWorkflow)).not.toContain('@');
+    db.__patch('charter_inquiries/a', { email: 'other@example.com' });
+    await sweep(db, NOW + 6 * MIN);
+    expect(send).toHaveBeenCalledOnce();
+    expect(db.__get('charter_inquiries/a').ackWorkflow).toMatchObject({ deliveryStatus: 'manual_required', lastDeliveryErrorCode: 'AUTO_ACK_RETRY_SNAPSHOT_CHANGED' });
   });
 
   it('두 cron 이 겹쳐도 한 통', async () => {
@@ -103,6 +126,22 @@ describe('켜졌을 때', () => {
     add('f', 'some.guest@gmail.com', after);
     await sweep(db, after);
     expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('늦게 다시 보냈으면 24시간은 실제로 보낸 때부터 센다', async () => {
+    const db = store({ a: guest() });
+    send.mockRejectedValueOnce(Object.assign(new Error('quota'), { preSend: true }));
+    await sweep(db);
+    const sentAt = NOW + 20 * MIN;
+    await sweep(db, sentAt);
+    expect(send).toHaveBeenCalledTimes(2);
+    const add = (id: string, at: number) => db.__set(`charter_inquiries/${id}`, guest({ createdAt: new At(at - MIN) }));
+    add('b', NOW + 24 * 60 * MIN + MIN);
+    await sweep(db, NOW + 24 * 60 * MIN + MIN); // 처음 잡은 때부터는 24시간, 받은 때부터는 23시간 41분
+    expect(send).toHaveBeenCalledTimes(2);
+    add('c', sentAt + 24 * 60 * MIN + MIN);
+    await sweep(db, sentAt + 24 * 60 * MIN + MIN);
+    expect(send).toHaveBeenCalledTimes(3);
   });
 
   it('주소는 해시로만 적고, 하루 전체 한도를 로그인한 손님과 같이 센다', async () => {
@@ -147,15 +186,16 @@ describe('켜졌을 때', () => {
 });
 
 describe('메일 글', () => {
-  it.each(['ko', 'en', 'ja', 'zh'])('%s: 세 종류 모두 있고, 시각을 약속하지 않고, 날짜 꼴이 아니면 뺀다', (language) => {
-    for (const vehicle of ['charter', 'bus', 'tour_custom']) {
-      const mail = buildGuestInquiryAckTemplate(guest({ language, vehicle }))!;
-      expect(mail.body).toContain('2027-02-01');
-      expect(mail.body).not.toMatch(/\d+\s*(분|시간|minute|hour|時間|小时|分钟|分以内)|https?:|—/i);
-      for (const eventDate of ['http://evil.example', '2027-02-31', '2027-02-01 evil', null]) {
-        expect(buildGuestInquiryAckTemplate(guest({ language, vehicle, eventDate }))!.body).not.toMatch(/evil|2027/);
-      }
-    }
-    expect(buildGuestInquiryAckTemplate(guest({ language, vehicle: 'constructor' }))).toBeNull();
+  it.each([
+    ['ko', '무시하셔도 됩니다'], ['en', 'please ignore this email'], ['ja', '無視していただいて'], ['zh', '请忽略此邮件'],
+  ])('%s: 받았다, 사람이 답한다, 연락할 곳, 아니면 무시. 시각 약속도 링크도 없다', (language, ignore) => {
+    const mail = buildGuestInquiryAckTemplate(language)!;
+    expect(mail.body).toContain(ignore);
+    expect(mail.body).toMatch(/WhatsApp (at )?\+82 10-8714-0611/);
+    expect(`${mail.subject}${mail.body}`).not.toMatch(/\d+\s*(분|시간|minute|hour|時間|小时|分钟|分以内)|https?:|[—–]|견적|투어|버스|차량|見積|ツアー|バス|报价|行程|巴士|包车/i);
+  });
+
+  it('모르는 언어면 보내지 않는다', () => {
+    for (const language of ['fr', 'constructor', '', null, undefined]) expect(buildGuestInquiryAckTemplate(language)).toBeNull();
   });
 });

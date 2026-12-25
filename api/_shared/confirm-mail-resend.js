@@ -5,7 +5,7 @@
  * 오래 아픈 날은 25분으로 모자라고, 주소가 틀린 메일은 다섯 번 다 헛수고다. 여기서는 그 빈자리만 맡는다.
  *   - 포기한 뒤 1시간·6시간·24시간에 한 번씩, 많아야 3번. 여행이 끝났거나 취소·환불됐으면 멈춘다.
  *   - 받는 주소를 메일 서버가 아예 거절했으면 다시 보내지 않고 운영자에게 알린다.
- *   - 갔는지 모르는 메일(결과 미상)과 기록이 없는 메일은 절대 다시 보내지 않는다.
+ *   - 확실히 안 갔다고 적힌 메일만 다시 보낸다. 갔는지 모르는 메일과 기록이 없는 메일은 절대 다시 보내지 않는다.
  *
  * 보내는 일은 booking-processor 가 그대로 한다(예약마다 메일 단계를 선점하고, 결과를 모르면 스스로 막는다).
  * 여기의 일정은 재시도 문서의 mailResend 칸에만 적는다. 손님 정보는 적지 않는다.
@@ -32,6 +32,24 @@ const LAST_CHECK_MS = 15 * 60 * 1000;
 const MAX_PER_RUN = 1;
 
 /**
+ * voucherError 가 "확실히 안 갔다"는 글인가(processor-outcome.js 의 확실한 실패 코드가 남기는 nodemailer 글 + 보내기 전 실패).
+ * 연결 끊김·시간 초과, 번호 없는 'Message failed', 모르는 글은 갔을 수도 있다 → false.
+ */
+const NOT_SENT = new RegExp(`^(?:${[
+  'GMAIL_QUOTA_EXCEEDED', 'GMAIL_USER 또는 GMAIL_APP_PASSWORD', // 보내기 전(_send-email.js)
+  'Missing credentials for ', 'Unknown authentication method ', 'Invalid login', // EAUTH
+  "Can't send mail", '(?:Mail|Recipient|Data) command failed', 'No recipients defined', 'Invalid (?:sender|recipient|DSN) ', 'Internationalized mailbox name', // EENVELOPE
+  'getaddrinfo ', 'query[A-Z]', // EDNS
+  'Message failed: [45]\\d\\d', 'Empty message', 'Message size larger ', // EMESSAGE: 본문을 받고 안 받겠다고 답함
+].join('|')})`);
+export const isCertainlyNotSent = (message) => NOT_SENT.test(String(message || ''));
+
+/** 주소 문제가 아닌 거절: 보내는 쪽(발신자·중계·로그인·평판)과 잠깐인 일(가득 참·한도). */
+const NOT_THE_ADDRESS = /sender|relay|authenti|authoriz|denied|quota|limit|\brate\b|too (?:many|quickly)|\bfull\b|spam|block|black|polic|reputation|\b(?:spf|dkim|dmarc)\b/i;
+/** 자세한 번호가 없을 때 "그런 받는 사람이 없다"는 말. */
+const NO_SUCH_ADDRESS = /(?:no such|unknown|invalid) (?:local )?(?:user|recipient|mailbox|address|account)|(?:user|recipient|mailbox|address|account)\b.{0,30}\b(?:unknown|not found|invalid|disabled|(?:not|n't) exist)/i;
+
+/**
  * 메일 서버가 **받는 주소**를 영영 못 받는다고 했는가. 글은 nodemailer 가 만든다(voucherError 칸에 남아 있다).
  * 보내는 쪽 문제(로그인·보내기 한도·본문 거절)와 4xx(잠깐 거절)는 여기 들지 않는다.
  */
@@ -40,10 +58,11 @@ export function isBadAddressError(message) {
   if (/^(No recipients defined|Invalid recipient )/.test(text)) return true;
   const answer = /^(?:Can't send mail - all recipients were rejected|Recipient command failed): 5\d\d[ -](.*)$/s.exec(text);
   if (!answer) return false;
-  // 자세한 번호가 있으면 주소 문제(5.1.x)와 닫힌 우편함(5.2.1)만. 가득 참·한도·정책 거절은 다시 해 볼 일이다.
-  const detail = /\b5\.(\d{1,3})\.(\d{1,3})\b/.exec(answer[1]);
-  if (detail) return detail[1] === '1' || (detail[1] === '2' && detail[2] === '1');
-  return !/quota|limit|too many|full|spam|block|polic/i.test(answer[1]);
+  const reply = answer[1].replace(/\S+@\S+/g, ''); // 주소 속 글자(sender@…)로 가르지 않게
+  if (NOT_THE_ADDRESS.test(reply)) return false;
+  // 받는 주소 번호와 닫힌 우편함(5.2.1)만. 5.1.7·5.1.8 은 보내는 주소 문제이고 5.1.0 은 어느 쪽인지 모른다.
+  const detail = /\b5\.(\d{1,3}\.\d{1,3})\b/.exec(reply);
+  return detail ? ['1.1', '1.2', '1.3', '1.6', '1.10', '2.1'].includes(detail[1]) : NO_SUCH_ADDRESS.test(reply);
 }
 
 /**
@@ -59,7 +78,7 @@ export function confirmMailVerdict(orderID, booking, nowMs) {
   if (booking.replayedAt || isStepCompleted(booking, field)) return 'sent';
   const state = stepStateField(field);
   if (booking[state] === 'in_progress' && nowMs - Number(booking[`${state}At`]) < STEP_CLAIM_STALE_MS) return 'busy';
-  if (booking[state] || !booking.voucherFailedAt) return 'unknown';
+  if (booking[state] || !booking.voucherFailedAt || !isCertainlyNotSent(booking.voucherError)) return 'unknown';
   return isBadAddressError(booking.voucherError) ? 'bad_address' : 'send';
 }
 
@@ -69,9 +88,13 @@ async function readBooking(db, orderID) {
 }
 
 const tell = (name, info) => notify('booking', paymentAlertText(name, info), { ownerAlert: 'payment_issue' }).catch(() => {});
+// 주소는 알림에 적지 않는다(예약번호로 찾는다). 서버 답에도 주소가 들어 있어 번호만 뽑는다.
 const tellBadAddress = (orderID, booking) => tell('guestMailBadAddress', {
-  ref: booking.bookingRef || orderID, trip: booking, facts: [['받는 사람', booking.bookerEmail || booking.payerEmail]],
-  tech: [orderID, String(booking.voucherError || '').slice(0, 200)],
+  ref: booking.bookingRef || orderID, trip: booking,
+  tech: [orderID, (/: (5\d\d(?:[ -]5\.\d{1,3}\.\d{1,3})?)/.exec(String(booking.voucherError || '')) || [])[1]],
+});
+const tellUnknown = (orderID, booking, ...tech) => tell('afterPaymentUnknown', {
+  ref: (booking && booking.bookingRef) || orderID, trip: booking, tech: [orderID, ...tech],
 });
 const tellGaveUp = (orderID, booking, reason) => tell('afterPaymentGaveUp', {
   ref: (booking && booking.bookingRef) || orderID, trip: booking, tech: ['확인 메일 늦게 다시 보내기', reason, `${RETRIES}/${orderID}`],
@@ -98,6 +121,11 @@ export async function planLateConfirmMail({ db, orderID, data, result, givingUp,
           if (othersFailing) await tellGaveUp(orderID, booking, result.reason); // 메일 말고 다른 뒷일도 안 됐다
         } };
     }
+    if (givingUp && verdict === 'unknown' && booking && booking.voucherFailedAt) {
+      // 실패했다고 적혀 있지만 안 갔다는 증거가 약하다: "다시 보내 주세요" 대신 갔는지 먼저 봐 달라고 한다.
+      return { patch: { mailResend: { attempts: Number(data.mailResend?.attempts) || 0, nextAtMs: null, state: 'unknown' } },
+        alert: () => tellUnknown(orderID, booking, result.reason) };
+    }
     if (!givingUp || verdict !== 'send') return null;
     // 운영자가 화면에서 다시 돌려 또 포기한 문서: 앞서 잡은 일정을 이어 간다(횟수를 새로 세지 않는다).
     if (data.mailResend) return Number(data.mailResend.nextAtMs) > 0 ? { patch: {}, alert: async () => {} } : null;
@@ -111,6 +139,15 @@ export async function planLateConfirmMail({ db, orderID, data, result, givingUp,
     console.error('[confirm-mail-resend] plan failed:', error && error.message);
     return null; // 못 정했으면 지금까지와 똑같이 포기 알림이 간다.
   }
+}
+
+/**
+ * 5분 재시도가 처리기를 부르기 **전에**: 지난번에 메일만 남았고 주소가 틀렸다고 이미 적혀 있으면 또 보내 볼 것 없이 멈춘다.
+ * 한 번 알린 뒤 누가 다시 'pending' 으로 돌렸으면(주소를 고쳤을 수 있다) 막지 않는다.
+ */
+export async function stopKnownBadAddress({ db, orderID, data }) {
+  if (data.mailResend?.state === 'bad_address') return null;
+  return planLateConfirmMail({ db, orderID, data, result: { stepStatus: data.stepStatus }, givingUp: false });
 }
 
 /** 한 번의 차례를 트랜잭션으로 선점한다. 두 cron 이 겹쳐도 하나만 받는다. */
@@ -180,7 +217,7 @@ export async function sweepLateConfirmMails({ db, siteUrl, trigger, nowMs = Date
     if (claim.kind !== 'send') {
       out.closed += 1;
       if (claim.kind === 'bad_address') await tellBadAddress(claim.orderID, claim.booking);
-      else if (claim.kind === 'unknown') await tell('afterPaymentUnknown', { ref: claim.booking?.bookingRef || claim.orderID, trip: claim.booking, tech: [claim.orderID] });
+      else if (claim.kind === 'unknown') await tellUnknown(claim.orderID, claim.booking);
       else if (claim.kind === 'gave_up') await tellGaveUp(claim.orderID, claim.booking, '마지막 결과를 못 적음');
       continue;
     }

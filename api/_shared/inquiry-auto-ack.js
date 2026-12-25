@@ -155,7 +155,7 @@ export function automaticInquiryAckEligibility(data = {}, options = {}) {
     || (finalDeliveryStatus && finalDeliveryStatus !== 'not_sent')) {
     return { ok: false, code: 'AUTO_ACK_FINAL_RESPONSE_ACTIVE' };
   }
-  const template = guest ? buildGuestInquiryAckTemplate(data) : buildAutomaticInquiryAckTemplate(data);
+  const template = guest ? buildGuestInquiryAckTemplate(language) : buildAutomaticInquiryAckTemplate(data);
   if (!template || !template.subject || !template.body || template.language !== language) {
     return { ok: false, code: 'AUTO_ACK_TEMPLATE_INVALID' };
   }
@@ -163,6 +163,8 @@ export function automaticInquiryAckEligibility(data = {}, options = {}) {
     ok: true,
     code: 'AUTO_ACK_ELIGIBLE',
     email,
+    // 확인하지 못한 주소는 발송 기록에 한 번 더 적지 않는다(문의 문서의 email 칸에만). 바뀌었는지는 sourceHash 가 본다.
+    storedRecipient: guest ? null : email,
     subject: template.subject,
     body: template.body,
     language: template.language,
@@ -294,7 +296,7 @@ async function claimAutomaticInquiryAck(db, inquiryId, options = {}) {
     if (retry) {
       if (workflow.policyVersion !== INQUIRY_AUTO_ACK_POLICY_VERSION
         || workflow.sourceHash !== eligible.sourceHash
-        || workflow.recipientEmail !== eligible.email
+        || (workflow.recipientEmail || null) !== eligible.storedRecipient
         || workflow.subject !== eligible.subject
         || workflow.body !== eligible.body
         || workflow.language !== eligible.language) {
@@ -306,6 +308,12 @@ async function claimAutomaticInquiryAck(db, inquiryId, options = {}) {
         };
         tx.update(ref, { ackWorkflow: manualWorkflow, autoAckCandidate: false, updatedAtMs: now });
         return { ok: false, code: 'AUTO_ACK_RETRY_SNAPSHOT_CHANGED', workflow: manualWorkflow };
+      }
+      // 24시간은 처음 잡은 때가 아니라 마지막으로 보낸 때부터 센다(늦게 다시 보낸 뒤 24시간이 안 돼 또 가는 것을 막는다).
+      if (options.includeGuests === true) {
+        for (const sentRef of rollingRecipientRefs(db, eligible.email, now).today) {
+          tx.set(sentRef, { day: reservationDay, reservedAtMs: now });
+        }
       }
     } else {
       const day = utcDay(now);
@@ -375,7 +383,7 @@ async function claimAutomaticInquiryAck(db, inquiryId, options = {}) {
       ...workflow,
       policyVersion: INQUIRY_AUTO_ACK_POLICY_VERSION,
       sourceHash: eligible.sourceHash,
-      recipientEmail: eligible.email,
+      recipientEmail: eligible.storedRecipient,
       subject: eligible.subject,
       body: eligible.body,
       language: eligible.language,

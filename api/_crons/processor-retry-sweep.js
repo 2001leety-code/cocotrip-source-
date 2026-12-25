@@ -25,7 +25,7 @@ import { internalApiBase } from '../_shared/internal-base-url.js';
 import { throttledTelegramAlert } from '../_shared/telegram-throttle.js';
 import { HELD_RETRY_STATUS, HELD_ORPHAN_AGE_MS } from '../_shared/payment-fulfillment-recovery.js';
 import { verifyCronRequest } from '../_shared/cron-auth.js';
-import { planLateConfirmMail, sweepLateConfirmMails } from '../_shared/confirm-mail-resend.js';
+import { planLateConfirmMail, stopKnownBadAddress, sweepLateConfirmMails } from '../_shared/confirm-mail-resend.js';
 
 const MAX_ATTEMPTS = 5;
 const MAX_BATCH = 10;
@@ -138,6 +138,14 @@ export default async function handler(req, res) {
           lastFailureReason: 'malformed-payload',
         });
         escalated++;
+        continue;
+      }
+
+      const badAddress = await stopKnownBadAddress({ db, orderID, data }); // 스위치가 꺼져 있으면 null
+      if (badAddress) {
+        await doc.ref.update({ status: 'manual-intervention', ...badAddress.patch });
+        escalated++;
+        await badAddress.alert();
         continue;
       }
 
