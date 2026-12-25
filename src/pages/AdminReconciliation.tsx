@@ -8,6 +8,9 @@ import { AlertTriangle, ChevronDown, Send, Loader2 } from 'lucide-react';
 import { Toaster, toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { ShortReconciliation } from '@/components/short/ShortReconciliation';
+import { ShortWarn } from '@/components/short/ShortParts';
+import { useShortView } from '@/lib/shortView';
 
 /** 서버 판정(api/_shared/booking-notification-state.js) — 후보는 이 둘뿐. */
 type CandidateState = 'failed' | 'unknown';
@@ -17,7 +20,7 @@ const STEP_LABELS: Record<string, string> = { sheets: '시트', email: '확인�
 /** 텔레그램은 부가 알림 — 판정과 별도로 보여 준다. */
 const TELEGRAM_LABELS: Record<string, string> = { unknown: '결과 모름', inflight: '처리 중', missing: '기록 없음' };
 
-interface SuspectBooking {
+export interface SuspectBooking {
   state: CandidateState;
   missingSteps: string[];
   lastFailureReason: string | null;
@@ -39,7 +42,7 @@ interface SuspectBooking {
 }
 
 /** 결제 뒤 처리가 멈춰 자동으로 다시 하지 않는 예약. */
-interface StuckRetry {
+export interface StuckRetry {
   bookingId: string;
   updatedAt: string | null;
   bookingFound: boolean;
@@ -124,6 +127,7 @@ function CandidateCard({ b, onReplay }: { b: SuspectBooking; onReplay: () => voi
 
 export default function AdminReconciliation() {
   const { user, loading } = useAuth();
+  const short = useShortView();
   const [scanLoading, setScanLoading] = useState(Boolean(user && !loading));
   const [replayLoading, setReplayLoading] = useState(false);
   const [candidates, setCandidates] = useState<SuspectBooking[]>([]);
@@ -270,8 +274,39 @@ export default function AdminReconciliation() {
     }
   };
 
+  const replayAll = (
+    <button
+      type="button"
+      onClick={handleReplayAll}
+      disabled={replayLoading || scanLoading}
+      className="flex min-h-[44px] items-center gap-2 rounded-lg bg-violet-600 px-4 text-white text-sm font-bold rounded-lg hover:opacity-90 disabled:opacity-50"
+    >
+      {replayLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+      {replayLoading ? '재처리 중...' : `실패 ${failedCount}건 미완료 단계 재처리`}
+    </button>
+  );
+
   if (loading) {
     return <div className="min-h-screen flex items-center justify-center bg-[#111318] text-slate-300">로딩...</div>;
+  }
+
+  if (short) {
+    return (
+      <div className="cs min-h-screen bg-[#111318] text-slate-100">
+        <Toaster position="top-center" richColors />
+        <AdminPageHeader title="정산과 복구" onRefresh={fetchCandidates} refreshing={scanLoading} />
+        <main className="cs-main">
+          {scanError && <ShortWarn>못 읽었어요. 없다는 뜻이 아니에요. {scanError}</ShortWarn>}
+          {scanSucceeded && !scanError ? (
+            <ShortReconciliation current={current} old={old} stuck={stuck} settle={reconciliation} scanned={scanned} failedCount={failedCount} bulk={replayAll}
+              range={`${rangeSince ? kstDay(rangeSince) : '-'} ~ ${rangeUntil ? kstDay(rangeUntil) : '-'}`}
+              missingOf={(b) => (b.missingSteps || []).map((step) => STEP_LABELS[step] || step).join(', ')}
+              statusOf={(status) => (BOOKING_STATUS_LABELS[status] ? BOOKING_STATUS_LABELS[status] : status)}
+              detailOf={(b, onPress) => <CandidateCard b={b} onReplay={() => { onPress(); void handleReplayOne(b); }} />} />
+          ) : <div className="cs-empty">{scanLoading ? '예약을 살펴보는 중이에요.' : '위의 새로고침을 눌러 다시 읽어 주세요.'}</div>}
+        </main>
+      </div>
+    );
   }
 
   return (
@@ -300,15 +335,7 @@ export default function AdminReconciliation() {
 
           {/* 다시 읽지 못했으면 옛 후보로 일괄 재처리하지 않는다. */}
           {scanSucceeded && !scanError && failedCount > 0 && (
-            <button
-              type="button"
-              onClick={handleReplayAll}
-              disabled={replayLoading || scanLoading}
-              className="flex min-h-[44px] items-center gap-2 rounded-lg bg-violet-600 px-4 text-white text-sm font-bold rounded-lg hover:opacity-90 disabled:opacity-50"
-            >
-              {replayLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-              {replayLoading ? '재처리 중...' : `실패 ${failedCount}건 미완료 단계 재처리`}
-            </button>
+            replayAll
           )}
         </div>
 

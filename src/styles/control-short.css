@@ -1,0 +1,71 @@
+/* 관리 화면 '짧게 보기' (src/lib/shortView.ts 의 규칙). 첫 화면(control-glance.css)과 같은 줄과 글씨를 쓴다. */
+.cs { display: flex; flex-direction: column; word-break: keep-all; letter-spacing: -0.01em; }
+.cs-main { display: flex; width: 100%; max-width: 1080px; min-height: 0; flex: 1 1 auto; flex-direction: column; margin: 0 auto; padding: 0 20px; }
+.cs button:focus-visible, .cs a:focus-visible, .cs select:focus-visible { outline: 2px solid #c4b5fd; outline-offset: -2px; border-radius: 8px; }
+
+.cs-tabs { display: grid; flex: none; border-bottom: 1px solid rgb(255 255 255 / 0.12); }
+.cs-tabs button { position: relative; display: flex; min-height: 48px; min-width: 0; flex-direction: column; align-items: center; justify-content: center; padding: 6px 2px 8px; font-size: 13px; font-weight: 600; line-height: 1.3; color: #9aa2b1; transition: color 0.15s; }
+.cs-tabs b { font-size: 21px; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; color: #c3c8d2; }
+.cs-tabs [aria-selected='true'], .cs-tabs [aria-selected='true'] b { color: #fff; }
+.cs-tabs button::after { content: ''; position: absolute; inset: auto 12% -1px; height: 2px; border-radius: 2px; background: #c4b5fd; transform: scaleX(0); transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.cs-tabs [aria-selected='true']::after { transform: none; }
+
+.cs-warn { display: flex; width: 100%; min-height: 44px; flex: none; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid rgb(255 255 255 / 0.09); font-size: 14px; font-weight: 600; line-height: 1.4; text-align: left; color: #fde68a; }
+.cs-bar { display: flex; min-height: 44px; flex: none; align-items: center; justify-content: space-between; gap: 12px; }
+.cs-note { display: inline-flex; min-height: 44px; min-width: 0; align-items: center; gap: 6px; font-size: 13px; color: #9aa2b1; }
+.cs-pickbox { min-height: 44px; border: 0; background: transparent; font-size: 14px; font-weight: 600; color: #e5e7eb; }
+.cs-pickbox option { background: #1a1d25; }
+
+.cs-paged { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; }
+.cs-pages { display: flex; flex: 1 1 0; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.cs-pages::-webkit-scrollbar { display: none; }
+.cs-pages > ul { display: grid; flex: 0 0 100%; align-content: start; column-gap: 40px; scroll-snap-align: start; }
+.cs-pages li { min-width: 0; border-bottom: 1px solid rgb(255 255 255 / 0.07); }
+.cs-turn { display: flex; flex: none; align-items: center; justify-content: center; gap: 12px; font-size: 14px; font-weight: 600; color: #c3c8d2; }
+.cs-turn button { display: grid; width: 56px; min-height: 44px; place-items: center; color: #eceef2; }
+.cs-turn button:disabled { opacity: 0.3; }
+.cs-empty { display: grid; flex: 1 1 auto; place-items: center; padding: 24px 0; font-size: 15px; line-height: 1.6; text-align: center; color: #c3c8d2; }
+
+.cs-row { display: flex; width: 100%; height: 100%; min-height: 60px; align-items: center; gap: 12px; text-align: left; }
+.cs-row:active { background: rgb(255 255 255 / 0.05); }
+.cs-when { width: 52px; flex: none; font-size: 14px; font-weight: 650; line-height: 1.35; white-space: pre-line; color: #e5e7eb; }
+.cs-title { display: block; overflow: hidden; font-size: 15px; font-weight: 600; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; color: #fff; }
+.cs-sub { display: block; overflow: hidden; font-size: 13px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; color: #9aa2b1; }
+
+.cs-facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid rgb(255 255 255 / 0.07); font-size: 14px; line-height: 1.5; }
+.cs-facts dt { flex: none; color: #9aa2b1; }
+.cs-facts dd { min-width: 0; overflow-wrap: anywhere; text-align: right; color: #f3f4f6; }
+.cs-read { font-size: 14px; line-height: 1.65; color: #d5d9e1; }
+.cs-read p + p, .cs-read li + li { margin-top: 8px; }
+.cs-read b { color: #fff; }
+
+/* 앞으로 이레: 날마다 몇 건인지 */
+.cs-days { display: grid; flex: none; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-inline: -4px; border-bottom: 1px solid rgb(255 255 255 / 0.09); }
+.cs-days button { display: flex; min-height: 62px; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; padding: 6px 0; font-size: 12px; color: #9aa2b1; }
+.cs-days i { display: block; width: 14px; border-radius: 2px 2px 0 0; background: #7a8294; transform-origin: bottom; animation: cg-rise 0.4s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
+.cs-days .is-none i { height: 2px; background: rgb(255 255 255 / 0.12); }
+.cs-days [aria-pressed='true'] { font-weight: 700; color: #fff; }
+.cs-days [aria-pressed='true'] i { background: #c4b5fd; }
+
+/* 매출: 네 숫자와 날마다 막대 */
+.cs-four { display: grid; flex: none; grid-template-columns: 1fr 1fr; border-bottom: 1px solid rgb(255 255 255 / 0.12); }
+.cs-four > div { min-width: 0; padding: 9px 0 10px; }
+.cs-four > div:nth-child(even) { padding-left: 16px; border-left: 1px solid rgb(255 255 255 / 0.09); }
+.cs-four > div:nth-child(n + 3) { border-top: 1px solid rgb(255 255 255 / 0.09); }
+.cs-four b { display: block; font-size: 22px; font-weight: 700; line-height: 1.25; letter-spacing: -0.03em; color: #fff; }
+.cs-four span { display: block; overflow: hidden; font-size: 13px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; color: #9aa2b1; }
+@media (min-width: 640px) {
+  .cs-four { grid-template-columns: repeat(4, 1fr); }
+  .cs-four > div + div { padding-left: 16px; border-top: 0; border-left: 1px solid rgb(255 255 255 / 0.09); }
+}
+.cs-chart { display: flex; min-height: 150px; flex: 1 1 auto; flex-direction: column; padding: 4px 0 10px; }
+.cs-bars { display: flex; min-height: 70px; max-height: 420px; flex: 1 1 0; cursor: pointer; touch-action: pan-y; }
+.cs-ends { display: flex; justify-content: space-between; margin-top: 4px; font-size: 12px; color: #9aa2b1; }
+.cs-share { display: block; padding: 8px 0; }
+.cs-share > span { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; line-height: 1.5; color: #c3c8d2; }
+.cs-share strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; color: #fff; }
+.cs-share i { display: block; height: 6px; margin-top: 5px; border-radius: 3px; background: #7a8294; transform-origin: left; animation: cs-grow 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+@keyframes cs-grow { from { transform: scaleX(0); } }
+
+@media (max-width: 359px) { .cs-main { padding-inline: 16px; } }
+@media (prefers-reduced-motion: reduce) { .cs *, .cs *::after { animation-delay: 0s !important; } }

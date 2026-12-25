@@ -27,13 +27,16 @@ import {
 } from '@/components/ui/alert-dialog';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { ShortBookings } from '@/components/short/ShortBookings';
+import { ShortWarn } from '@/components/short/ShortParts';
+import { useShortView } from '@/lib/shortView';
 
 type Source = 'cocotrip' | 'mood';
 type SourceFilter = Source | 'all';
 /** pending = pending_bookings(수동·QR 흐름), paypal = bookings(PayPal 직접 결제), mood = mood_bookings. */
 type Kind = 'pending' | 'paypal' | 'mood';
 
-interface BookingItem {
+export interface BookingItem {
   source: Source;
   kind: Kind;
   id: string;
@@ -88,18 +91,19 @@ const SOURCE_META: Record<Source, { label: string; badgeClass: string }> = {
 };
 
 // 상태 한글 뱃지 (코코트립 pending_bookings + 무드 confirmed 공통).
+const STATUS_META: Record<string, { label: string; className: string }> = {
+  AWAITING_VERIFICATION: { label: '입금 대기', className: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
+  CONFIRMED: { label: '결제완료', className: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
+  confirmed: { label: '확정', className: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
+  REFUNDED: { label: '환불완료', className: 'bg-rose-500/15 text-rose-300 border-rose-500/40' },
+  cancelled: { label: '취소', className: 'bg-white/[0.05] text-white/55 border-white/[0.15]' },
+  completed: { label: '이용 끝', className: 'bg-sky-500/15 text-sky-300 border-sky-500/40' },
+  CANCELED: { label: '취소', className: 'bg-white/[0.05] text-white/55 border-white/[0.15]' },
+};
+
 function statusBadge(status: string) {
-  const map: Record<string, { label: string; className: string }> = {
-    AWAITING_VERIFICATION: { label: '입금 대기', className: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
-    CONFIRMED: { label: '결제완료', className: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
-    confirmed: { label: '확정', className: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
-    REFUNDED: { label: '환불완료', className: 'bg-rose-500/15 text-rose-300 border-rose-500/40' },
-    cancelled: { label: '취소', className: 'bg-white/[0.05] text-white/55 border-white/[0.15]' },
-    completed: { label: '이용 끝', className: 'bg-sky-500/15 text-sky-300 border-sky-500/40' },
-    CANCELED: { label: '취소', className: 'bg-white/[0.05] text-white/55 border-white/[0.15]' },
-  };
   if (!status) return null;
-  const s = map[status] || { label: status, className: 'bg-white/[0.05] text-white/55 border-white/[0.15]' };
+  const s = STATUS_META[status] || { label: status, className: 'bg-white/[0.05] text-white/55 border-white/[0.15]' };
   return <span className={`inline-block px-2 py-0.5 rounded-md text-xs font-semibold border ${s.className}`}>{s.label}</span>;
 }
 
@@ -111,6 +115,17 @@ function formatKRW(n: number): string {
 function bookingKRW(b: { kind: string; amountKRW: number }): string {
   return Number(b.amountKRW) || b.kind === 'pending' ? formatKRW(b.amountKRW) : '원화 금액 없음';
 }
+
+/** 큰 글씨로 보일 금액과 곁들일 금액. PayPal 은 달러로 받는다. */
+function priceOf(b: BookingItem): { main: string; other: string } {
+  const usd = formatUSD(b.priceUSD);
+  const krw = bookingKRW(b);
+  if (b.kind === 'paypal' && usd) return { main: usd, other: krw };
+  return Number(b.amountKRW) || !usd ? { main: krw, other: usd || '' } : { main: usd, other: krw };
+}
+
+/** partialErrors 의 이름(api/admin-all-bookings.js). */
+const SOURCE_WORDS: Record<string, string> = { cocotrip: '계좌이체와 QR 예약', pendingLink: 'PayPal 예약과 이어진 예약', paypal: 'PayPal 예약', mood: '무드 예약' };
 
 /** 배차 실패 취소 사유 분류 — 값은 백엔드 DISPATCH_CANCEL_CATEGORIES 와 1:1. */
 type CancelCategory = 'no_vehicle' | 'no_driver' | 'customer_request' | 'other';
@@ -148,6 +163,7 @@ export default function AdminAllBookings() {
   //   탭을 여러 개 띄우면 구분이 안 됐다.
   usePageMeta({ title: '통합 예약 (관리자)', description: 'All CocoTrip and MOOD bookings in one list.' });
   const { user } = useAuth();
+  const short = useShortView();
   const [items, setItems] = useState<BookingItem[] | null>(null);
   const [counts, setCounts] = useState<Counts>({ cocotrip: 0, mood: 0, paypal: 0 });
   const [partialErrors, setPartialErrors] = useState<Record<string, string> | null>(null);
@@ -245,12 +261,77 @@ export default function AdminAllBookings() {
     }
   };
 
+  /** 예약 하나에서 할 수 있는 일(환불, 취소, 링크 재발송)과 막힌 까닭. 긴 목록과 짧게 보기가 함께 쓴다. */
+  const rowActions = (b: BookingItem, onPress: () => void = () => {}) => {
+    const isPaypal = b.kind === 'paypal';
+    const blockReason = isPaypal && !b.refundable ? paypalRefundBlockReason(b) : '';
+    return (
+      <>
+        {/* 배차 실패 취소 — 수동·QR 흐름(pending) 결제완료 건에만. 무드는 별도 정산 체계라 제외. */}
+        {b.kind === 'pending' && b.status === 'CONFIRMED' && (
+          <button
+            onClick={() => { onPress(); setCancelTarget(b); }}
+            className="px-3.5 rounded-lg text-[13px] font-semibold border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors min-h-[44px]"
+          >
+            배차실패 취소
+          </button>
+        )}
+        {/* PayPal 직접 결제 — 환불 가능할 때만 버튼, 아니면 이유. */}
+        {isPaypal && b.refundable && (
+          <button
+            onClick={() => { onPress(); setCancelTarget(b); }}
+            className="px-3.5 rounded-lg text-[13px] font-semibold border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors min-h-[44px]"
+          >
+            취소 + 전액 환불
+          </button>
+        )}
+        {blockReason && <span className="text-xs text-slate-400">{blockReason}</span>}
+        {/* 게스트 예약 — 관리 링크 재발송. pending = 날짜 변경 뒤 새 링크 메일 실패(또는 삭제 실패), 또는 첫 결제 뒤 PayPal 주소로 따로 보내는 링크가 아직 안 감(2026-12-11). */}
+        {b.guestManaged && b.status === 'CONFIRMED' && (
+          <>
+            {b.manageLinkPending && (
+              <span className="inline-block px-2 py-0.5 rounded-md text-xs font-semibold border bg-amber-500/15 text-amber-300 border-amber-500/40">
+                링크 전달 확인 필요
+              </span>
+            )}
+            <button
+              ref={(el) => { if (el) resendBtnRefs.current.set(b.id, el); else resendBtnRefs.current.delete(b.id); }}
+              onClick={() => { onPress(); setResendTarget(b); }}
+              disabled={resendingId !== null}
+              className="px-3.5 rounded-lg text-[13px] font-semibold border border-sky-500/40 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20 transition-colors min-h-[44px] disabled:opacity-50"
+            >
+              {resendingId === b.id ? '보내는 중…' : '관리 링크 재발송'}
+            </button>
+          </>
+        )}
+      </>
+    );
+  };
+
   return (
-    <div className="min-h-screen bg-[#111318] text-slate-100">
+    <div className={`min-h-screen bg-[#111318] text-slate-100 ${short ? 'cs' : ''}`}>
       <Toaster position="top-center" richColors />
       <AdminPageHeader title="모든 예약" detail="코코트립과 MOOD" onRefresh={reload} refreshing={loading} />
 
-      <div className="max-w-5xl mx-auto px-3 sm:px-5 py-4 sm:py-6 space-y-4 sm:space-y-5">
+      {short && (
+        <main className="cs-main">
+          {partialErrors && <ShortWarn>못 읽은 예약이 있어요: {Object.keys(partialErrors).map((key) => SOURCE_WORDS[key] || key).join(', ')}</ShortWarn>}
+          {error && <ShortWarn>{items ? `새로 읽지 못했어요. 앞서 읽은 것을 보여 드려요. ${error}` : error}</ShortWarn>}
+          {!items ? <div className="cs-empty">{error ? '위의 새로고침을 눌러 다시 읽어 주세요.' : '예약을 읽는 중이에요.'}</div> : (
+            <ShortBookings items={filtered} priceOf={priceOf} statusOf={(status) => (STATUS_META[status] ? STATUS_META[status].label : status)} actionsOf={rowActions}
+              bar={(
+                <div className="cs-bar border-t border-white/[0.09]">
+                  <select aria-label="어디서 온 예약" className="cs-pickbox" value={filter} onChange={(event) => setFilter(event.target.value as SourceFilter)}>
+                    <option value="all">코코트립과 무드</option><option value="cocotrip">코코트립만</option><option value="mood">무드만</option>
+                  </select>
+                  {testCount > 0 && <button type="button" className="cs-note" aria-pressed={!hideTest} onClick={() => setHideTest((v) => !v)}>{hideTest ? `시험 예약 ${testCount}건 뺌` : '시험 예약도 보는 중'}</button>}
+                </div>
+              )} />
+          )}
+        </main>
+      )}
+
+      {!short && <div className="max-w-5xl mx-auto px-3 sm:px-5 py-4 sm:py-6 space-y-4 sm:space-y-5">
         {/* 필터 + 테스트 토글 */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex gap-2">
@@ -315,7 +396,6 @@ export default function AdminAllBookings() {
               const meta = SOURCE_META[b.source];
               const isPaypal = b.kind === 'paypal';
               const usd = formatUSD(b.priceUSD);
-              const blockReason = isPaypal && !b.refundable ? paypalRefundBlockReason(b) : '';
               return (
                 <article
                   key={`${b.kind}:${b.id}`}
@@ -359,50 +439,14 @@ export default function AdminAllBookings() {
                       </span>
                     )}
                     {statusBadge(b.status)}
-                    {/* 배차 실패 취소 — 수동·QR 흐름(pending) 결제완료 건에만. 무드는 별도 정산 체계라 제외. */}
-                    {b.kind === 'pending' && b.status === 'CONFIRMED' && (
-                      <button
-                        onClick={() => setCancelTarget(b)}
-                        className="px-3.5 rounded-lg text-[13px] font-semibold border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors min-h-[44px]"
-                      >
-                        배차실패 취소
-                      </button>
-                    )}
-                    {/* PayPal 직접 결제 — 환불 가능할 때만 버튼, 아니면 이유. */}
-                    {isPaypal && b.refundable && (
-                      <button
-                        onClick={() => setCancelTarget(b)}
-                        className="px-3.5 rounded-lg text-[13px] font-semibold border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors min-h-[44px]"
-                      >
-                        취소 + 전액 환불
-                      </button>
-                    )}
-                    {blockReason && <span className="text-xs text-slate-400">{blockReason}</span>}
-                    {/* 게스트 예약 — 관리 링크 재발송. pending = 날짜 변경 뒤 새 링크 메일 실패(또는 삭제 실패), 또는 첫 결제 뒤 PayPal 주소로 따로 보내는 링크가 아직 안 감(2026-12-11). */}
-                    {b.guestManaged && b.status === 'CONFIRMED' && (
-                      <>
-                        {b.manageLinkPending && (
-                          <span className="inline-block px-2 py-0.5 rounded-md text-xs font-semibold border bg-amber-500/15 text-amber-300 border-amber-500/40">
-                            링크 전달 확인 필요
-                          </span>
-                        )}
-                        <button
-                          ref={(el) => { if (el) resendBtnRefs.current.set(b.id, el); else resendBtnRefs.current.delete(b.id); }}
-                          onClick={() => setResendTarget(b)}
-                          disabled={resendingId !== null}
-                          className="px-3.5 rounded-lg text-[13px] font-semibold border border-sky-500/40 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20 transition-colors min-h-[44px] disabled:opacity-50"
-                        >
-                          {resendingId === b.id ? '보내는 중…' : '관리 링크 재발송'}
-                        </button>
-                      </>
-                    )}
+                    {rowActions(b)}
                   </div>
                 </article>
               );
             })}
           </div>
         )}
-      </div>
+      </div>}
 
       {cancelTarget && (
         <DispatchCancelModal

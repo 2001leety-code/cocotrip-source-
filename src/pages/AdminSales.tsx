@@ -6,10 +6,13 @@ import { usePageMeta } from '@/hooks/usePageMeta';
 import { AffiliatePerformance } from '@/components/admin/AffiliatePerformance';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { ShortSales } from '@/components/short/ShortSales';
+import { ShortWarn } from '@/components/short/ShortParts';
+import { useShortView } from '@/lib/shortView';
 
 interface Bucket { usd: number; count: number }
-interface DailyEntry { date: string; usd: number; count: number }
-interface RecentEntry {
+export interface DailyEntry { date: string; usd: number; count: number }
+export interface RecentEntry {
   bookingRef: string;
   tourDate: string;
   productType: string;
@@ -24,7 +27,7 @@ interface ExcludedMeta {
   adminBypass: number;
   canceled: number;
 }
-interface SalesResponse {
+export interface SalesResponse {
   kpi: { today: Bucket; week: Bucket; month: Bucket; ytd: Bucket };
   daily: DailyEntry[];
   byProduct: Record<string, Bucket>;
@@ -213,6 +216,7 @@ export default function AdminSales() {
   usePageMeta({ title: '매출 (관리자)', description: 'Sales KPIs and daily revenue.' });
   const { user } = useAuth();
   const { t } = useLanguage();
+  const short = useShortView();
   const [data, setData] = useState<SalesResponse | null>(null);
   // 첫 화면은 곧바로 조회에 들어가므로 로딩 상태로 시작한다.
   const [loading, setLoading] = useState(true);
@@ -260,14 +264,38 @@ export default function AdminSales() {
     return () => { if (mine === asked.current) asked.current += 1; };
   }, [fetchSales]);
 
+  const header = (
+    <AdminPageHeader
+      title="매출"
+      detail={data?.generatedAt ? `${new Date(data.generatedAt).toLocaleString('ko-KR')} 확인` : undefined}
+      onRefresh={reload}
+      refreshing={loading}
+    />
+  );
+
+  if (short) {
+    return (
+      <div className="cs min-h-screen bg-[#111318] text-slate-100">
+        {header}
+        <main className="cs-main">
+          {error && <ShortWarn>{data ? `새로 읽지 못했어요. 앞서 읽은 것을 보여 드려요. ${error}` : `매출을 못 읽었어요. 0원이라는 뜻이 아니에요. ${error}`}</ShortWarn>}
+          {data ? (
+            <ShortSales data={data} days={days}
+              labels={[t.adminSales?.kpi?.today ||'오늘', t.adminSales?.kpi?.week ||'이번 주', t.adminSales?.kpi?.month ||'이번 달', t.adminSales?.kpi?.ytd ||'연 누적']}
+              period={(
+                <select aria-label="기간" className="cs-pickbox shrink-0" value={days} onChange={(event) => setDays(parseInt(event.target.value, 10))}>
+                  {[7, 14, 30, 60, 90].map((n) => <option key={n} value={n}>최근 {n}일</option>)}
+                </select>
+              )} />
+          ) : !error && <div className="cs-empty">매출을 읽는 중이에요.</div>}
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#111318] text-slate-100">
-      <AdminPageHeader
-        title="매출"
-        detail={data?.generatedAt ? `${new Date(data.generatedAt).toLocaleString('ko-KR')} 확인` : undefined}
-        onRefresh={reload}
-        refreshing={loading}
-      />
+      {header}
       <div className="mx-auto max-w-6xl px-4 py-4">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <p className="text-[13px] text-slate-400">취소를 뺀 예약 기준입니다.</p>
