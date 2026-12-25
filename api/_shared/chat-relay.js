@@ -50,8 +50,9 @@ export async function recordInquiryMessage({ telegramMessageId, sessionId, langu
  * @param {string} [args.originalText] — 운영자 원문 (번역 전 한국어). 감사용
  * @param {string} [args.language] — 텍스트의 언어 (ko/en/ja/zh)
  * @param {boolean} [args.translationFailed] — 번역 시도가 실패했는지 (운영자 한글이 그대로 노출됨)
+ * @param {boolean} [args.staffNeeded] — 챗봇이 담당자에게 넘긴 답인지
  */
-export async function saveChatMessage({ sessionId, from, text, adminName, originalText, language, translationFailed, ownerFields }) {
+export async function saveChatMessage({ sessionId, from, text, adminName, originalText, language, translationFailed, ownerFields, staffNeeded }) {
   if (!sessionId || !from || !text) return false;
   const db = initAdminDb('chat-relay');
   if (!db) return false;
@@ -68,6 +69,7 @@ export async function saveChatMessage({ sessionId, from, text, adminName, origin
   if (originalText && originalText !== text) payload.originalText = originalText;
   if (language) payload.language = language;
   if (translationFailed) payload.translationFailed = true;
+  if (staffNeeded === true) payload.staffNeeded = true;
 
   await Promise.all([
     msgRef.set(payload),
@@ -79,6 +81,8 @@ export async function saveChatMessage({ sessionId, from, text, adminName, origin
         ownerNotificationEligible: true,
         ownerNotificationAt: FieldValue.serverTimestamp(),
       } : {}),
+      // 담당자에게 넘긴 때. 답이 늦으면 inquiry-wait-reminder 가 운영자에게 다시 알린다.
+      ...(staffNeeded === true ? { staffNeededAtMs: Date.now() } : {}),
       ...(ownerFields || {}),
     }, { merge: true }),
   ]);

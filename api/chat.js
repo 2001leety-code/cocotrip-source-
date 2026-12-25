@@ -283,7 +283,7 @@ export default wrapHandler(async function handler(req, res) {
     await captureError(new Error('chat hand-over not delivered'), { route: '/api/chat', language }).catch(() => {});
   }
   try {
-    await saveChatMessage({ sessionId, from: 'ai', text: customerReply, ownerFields: chatSession.ownerFields });
+    await saveChatMessage({ sessionId, from: 'ai', text: customerReply, ownerFields: chatSession.ownerFields, staffNeeded: escalate });
   } catch (err) {
     console.warn('[chat] saveChatMessage failed (continuing):', err.message);
   }

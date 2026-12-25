@@ -40,6 +40,7 @@ describe('hand-over', () => {
   it('arrived: the team will answer', async () => {
     expect(await send()).toMatchObject({ reply: HANDOFF_REPLY.en, escalated: true });
     expect(aiSaved()).toEqual([HANDOFF_REPLY.en]);
+    expect(mocks.save).toHaveBeenLastCalledWith(expect.objectContaining({ from: 'ai', staffNeeded: true }));
   });
   it.each<[string, () => void]>([
     ['the alert was refused', () => mocks.notify.mockResolvedValue({ ok: false, error: 'x' })],
@@ -74,6 +75,7 @@ describe('hand-over', () => {
     mocks.notify.mockResolvedValue({ ok: false });
     const result = await send('Is there WiFi in the van?');
     expect(result.reply).not.toContain('could not pass');
+    expect(mocks.save).toHaveBeenLastCalledWith(expect.objectContaining({ from: 'ai', staffNeeded: false }));
     expect(result.escalated).toBe(false);
   });
 });

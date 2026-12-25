@@ -7,7 +7,7 @@ vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () =
 vi.mock('../../api/_shared/telegram-bot.js', async () => ({
   ...await vi.importActual('../../api/_shared/telegram-bot.js'), sendBotMessage: mocks.send,
 }));
-import { relayAdminReply, confirmAdminReply } from '../../api/_shared/chat-relay.js';
+import { relayAdminReply, confirmAdminReply, saveChatMessage } from '../../api/_shared/chat-relay.js';
 import { TELEGRAM_REPLY_RECEIPTS, telegramReplyIdentity, sendTelegramReplyConfirmation } from '../../api/_shared/telegram-reply-delivery.js';
 import inquiryWebhook from '../../api/telegram-webhook-inquiry.js';
 
@@ -257,5 +257,16 @@ describe('inquiry webhook auth, idempotency input and retry status', () => {
     vi.stubEnv('TELEGRAM_CHAT_ID', '');
     expect((await invoke()).statusCode).toBe(200);
     expect(mocks.database).not.toHaveBeenCalled(); expect(mocks.send).not.toHaveBeenCalled();
+  });
+});
+
+describe('hand-over marker for inquiry-wait-reminder', () => {
+  it('only a reply that hands the guest to the team carries it, on the session and on the message', async () => {
+    await saveChatMessage({ sessionId: 'asked', from: 'ai', text: 'Synthetic', staffNeeded: true });
+    await saveChatMessage({ sessionId: 'answered', from: 'ai', text: 'Synthetic', staffNeeded: false });
+    expect(db.__get('chat_sessions/asked').staffNeededAtMs).toBeGreaterThan(0);
+    expect(db.__get('chat_sessions/answered')).not.toHaveProperty('staffNeededAtMs');
+    expect(messages().map(([path, row]) => [path.split('/')[1], (row as Record<string, unknown>).staffNeeded]))
+      .toEqual(expect.arrayContaining([['asked', true], ['answered', undefined]]));
   });
 });

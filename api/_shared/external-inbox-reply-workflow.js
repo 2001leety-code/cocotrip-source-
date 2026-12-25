@@ -20,6 +20,8 @@ const hash = value => createHash('sha256').update(JSON.stringify(value)).digest(
 const fail = code => ({ ok: false, code, sendAllowed: false, deliveryVerified: false });
 const actorHash = uid => hash(['external-inbox-reply.actor.v1', uid]);
 const sourceHash = request => hash(['external-inbox-reply.source.v1', request.channel, request.messageId]);
+/** The ledger row of one inbound message: { channel, messageId }. */
+export const externalInboxReplyDocId = request => `reply-${sourceHash(request)}`;
 const draftHash = (request, actor) => hash(['external-inbox-reply.draft.v1', actor, request.messageId,
   request.channel, request.expectedSourceAtMs, request.text]);
 const canonical = value => Array.isArray(value) ? value.map(canonical) : object(value)
