@@ -164,7 +164,8 @@ describe('one answer for every price and booking question', () => {
       ['ko', '세금 환불은 공항에서 받나요?'], ['ko', '택스 리펀드 어떻게 해요?'], ['ja', '免税の払い戻しはどこですか'], ['zh', '怎么退税？']] as const) {
       expect(told(text, line('answer', lang, 'INFO-12'), lang), text).toBe(both(lang));
     }
-    for (const lang of LANGS) expect(OWN_CANCEL[lang]).toMatch(/24/);
+    // The deadline is never told without what comes after it, nor "no refund" without the cases that the rule does not decide.
+    for (const lang of LANGS) for (const block of [OWN_CANCEL, WHILE_WAITING]) expect(block[lang]).toMatch({ en: /24 hours.*no refund.*weather/, ko: /24시간.*환불되지.*날씨/, ja: /24時間.*返金できません.*天候/, zh: /24小时.*不予退款.*天气/ }[lang]);
     expect(told('요금은 부가세 포함인가요? 쇼핑할 때 낸 세금은 공항에서 돌려받나요? 환불 창구는 어디예요?', line('answer', 'en', 'INFO-12,PAY-6'))).toContain(byId.get('PAY-6')?.en);
     expect(told('명동에서 산 화장품 영수증으로 공항에서 환급받으려면 어디로 가나요?', line('answer', 'en', 'INFO-12')).split(OWN_CANCEL.en)).toHaveLength(2);
     // A word that also sounds like an accident does not take the deadline away.
@@ -204,6 +205,14 @@ describe('one answer for every price and booking question', () => {
         expect(result.undelivered, text).not.toMatch(/our team (?:will|checks)/i);
         expect(result.escalate, text).toBe(true);
       }
+    }
+    // Only the shop's tax: no whole rule about bookings, no booking page. A tour named beside it: the two lines tell both halves of our rule.
+    for (const raw of [line('answer', 'ko', 'INFO-12'), line('handoff', 'ko', 'none')]) for (const text of ['공항에서 부가가치세 환급 신청했는데 언제 카드로 환불되나요?', '출발 12시간 전인데 투어비랑 부가세를 환불받을 수 있나요?']) {
+      const result = reply(raw, text);
+      expect(result.reply, text).toContain(both('ko'));
+      for (const sent of [result.reply, result.undelivered]) expect(sent, text).toMatch(/전액 환불되고, 그보다 늦으면 환불되지 않습니다/);
+      expect(result.reply, text).not.toContain(byId.get('CXL-1')?.ko);
+      expect(result.reply, text).not.toContain(CHANGE.ko);
     }
     // A cancellation is a cancellation, whatever tax stands beside it.
     for (const ids of ['INFO-12', 'PAY-6', 'none', 'INFO-12,PAY-6']) for (const text of ['투어 요금은 부가세 포함인가요? 12시간 뒤 출발하는 예약을 지금 취소하면 얼마 환불되나요?', 'Is VAT included? What do I get if I cancel my tour 12 hours before?']) {
@@ -382,7 +391,8 @@ describe('a hand-over that did not arrive', () => {
   it('an entry with an exception goes as a whole: no "Exit 10" and no "no refund" without the rest', () => {
     expect(reply(line('partial', 'en', 'AIR-2')).undelivered).toMatch(/^I could not pass your message/);
     expect(reply(line('partial', 'en', 'CXL-1')).undelivered).toMatch(/^I could not pass your message[^]*If you have a booking/);
-    expect(reply(line('partial', 'en', 'CXL-1')).undelivered).not.toContain('no refund');
+    expect(reply(line('partial', 'en', 'CXL-1')).undelivered.split('no refund')).toHaveLength(2);
+    expect(reply(line('partial', 'en', 'CXL-1')).undelivered).toMatch(/no refund after that\. This rule does not decide cases caused by the weather/);
   });
   it('a complete answer that mentions our team loses that entry too, and gets the WhatsApp line', () => {
     for (const lang of LANGS) for (const id of ['TOUR-12', 'CXL-1', 'CAR-3', 'SHOW-5']) {
