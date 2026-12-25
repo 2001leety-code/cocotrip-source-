@@ -201,10 +201,13 @@ export async function pruneExpiredOwnerAlerts(db, beforeMs, limit = 25, shouldCo
   return removed;
 }
 
-/** What rang in the last day, newest first, for the list in the operations center. Rows from before 2026-12-25 have no view and are left out. */
-export async function recentOwnerAlerts({ db }, now, secret, limit = 10) {
+/**
+ * What rang in the last week, newest first, for the list in the operations center: since 2026-12-26 these alerts no longer stay in Telegram,
+ * so an alert that was already opened can be read again there. Rows from before 2026-12-25 have no view and are left out.
+ */
+export async function recentOwnerAlerts({ db }, now, secret, limit = 30) {
   const found = await Promise.all([OWNER_URGENT_EVENT_COLLECTION, OWNER_EVENT_COLLECTION].map((name) =>
-    db.collection(name).where('queuedAtMs', '>=', now - 86_400_000).orderBy('queuedAtMs', 'desc').limit(30).get()));
+    db.collection(name).where('queuedAtMs', '>=', now - 7 * 86_400_000).orderBy('queuedAtMs', 'desc').limit(limit).get()));
   return found.flatMap((snap) => snap.docs.map((doc) => doc.data()))
     .map((row) => ({ id: row.eventKey, kind: row.kind, atMs: Number.isSafeInteger(row.occurredAtMs) ? row.occurredAtMs : row.queuedAtMs, ...openOwnerView(row.view, secret) }))
     .filter((item) => item.title).sort((a, b) => b.atMs - a.atMs).slice(0, limit);

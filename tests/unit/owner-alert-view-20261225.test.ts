@@ -4,7 +4,7 @@ import {
   OWNER_VIEW_FIELDS, alertView, bookingView, chatView, guestTopics, inboxView, koDates, loadOwnerView, moodView, ownerAlertNote, quoteView, safeOwnerView, ticketView,
 } from '../../api/_shared/owner-alert-view.js';
 import { PAYMENT_ALERT_NAMES, paymentAlertText } from '../../api/_shared/payment-alert-text.js';
-import { openOwnerRef, ownerRefSecret, sealOwnerRef } from '../../api/_shared/owner-alert-ref.js';
+import { openOwnerRef, openOwnerText, ownerRefSecret, sealOwnerRef } from '../../api/_shared/owner-alert-ref.js';
 import { ownerAlertRetentionSweepTask } from '../../api/_crons/owner-alert-retention-sweep.js';
 import { recordOwnerAlert } from '../../api/_shared/owner-alerts.js';
 import { ownerPayload } from '../../api/_shared/owner-notification-policy.js';
@@ -124,7 +124,10 @@ describe('급한 일', () => {
     const row = any(add.mock.calls)[0][0];
     expect(JSON.stringify(row)).not.toContain('AB12'); // 예약번호는 잠근 값으로만
     expect(openOwnerRef(row.note.ref, SECRET)).toBe('CT-20261225-AB12');
-    expect(row).toEqual({ kind: 'payment_issue', createdAtMs: NOW, note: { what: '환불이 됐는지 아직 몰라요', ref: expect.any(String), date: '2026-12-30',
+    // 앱 목록에서 펼쳐 볼 전체 글도 잠근 값으로만. 할 일이 모두 있고, 맨 끝 줄의 결제 번호까지 있다.
+    const whole = openOwnerText(row.note.detail, SECRET);
+    for (const line of ['환불이 됐는지 아직 몰라요', '예약번호: CT-20261225-AB12', '1. PayPal 거래 내역에서', '2. 본 결과와 이 알림을 클로드에게', '우리용: CAPTURE-9']) expect(whole).toContain(line);
+    expect(row).toEqual({ kind: 'payment_issue', createdAtMs: NOW, note: { detail: expect.any(String), what: '환불이 됐는지 아직 몰라요', ref: expect.any(String), date: '2026-12-30',
       product: '공항 픽업/이동', money: '금액 $89.00', todo: 'PayPal 거래 내역에서 환불이 나갔는지 봐 주세요.' } });
   });
 });
@@ -192,8 +195,8 @@ describe('방금 온 알림 목록', () => {
     });
     const loadDb = vi.fn(async () => offDb);
     const off = any({ OWNER_EVENT_PUSH_ENABLED: 'false', VERCEL_ENV: 'production', OWNER_NOTIFICATION_RETENTION_DAYS: '30' });
-    expect(await ownerAlertRetentionSweepTask(any({ env: off, loadDb, now: () => NOW }))).toEqual({ ok: true, code: 'RETENTION_COMPLETED', removed: 3 });
-    expect(removed.sort()).toEqual(['owner_alert_events', 'owner_alerts', 'owner_notification_events']);
+    expect(await ownerAlertRetentionSweepTask(any({ env: off, loadDb, now: () => NOW }))).toEqual({ ok: true, code: 'RETENTION_COMPLETED', removed: 4 });
+    expect(removed.sort()).toEqual(['owner_alert_events', 'owner_alerts', 'owner_held_telegrams', 'owner_notification_events']);
     expect(asked).toContain(`owner_alerts createdAtMs <= ${NOW - 30 * 86_400_000}`);
     await ownerAlertRetentionSweepTask(any({ env: { ...off, OWNER_NOTIFICATION_RETENTION_DAYS: undefined }, loadDb, now: () => NOW }));
     expect(asked.filter((line) => line.startsWith('owner_alerts ')).every((line) => line.endsWith(String(NOW - 30 * 86_400_000)))).toBe(true);
@@ -202,13 +205,13 @@ describe('방금 온 알림 목록', () => {
     await ownerAlertRetentionSweepTask(any({ env: { ...off, VERCEL_ENV: 'preview' }, loadDb, now: () => NOW }));
     expect(loadDb).not.toHaveBeenCalled();
     // 100건이 넘게 밀려도 한 번에 이어서 지우고, 시간이 다 돼 남으면 끝났다고 하지 않는다.
-    const pile = (total: number) => { const left: Record<string, number> = { owner_alerts: total, owner_alert_events: 0, owner_notification_events: total }; return { left, db: any({
+    const pile = (total: number) => { const left: Record<string, number> = { owner_alerts: total, owner_alert_events: 0, owner_notification_events: total, owner_held_telegrams: 0 }; return { left, db: any({
       collection: (name: string) => { let max = 0; const q: any = { where: () => q, orderBy: () => q, limit: (n: number) => { max = n; return q; }, get: async () => ({ docs: Array.from({ length: Math.min(max, left[name]) }, () => row(name)) }) }; return q; },
       runTransaction: async (run: any) => run({ get: async (ref: string) => row(ref), delete: (ref: string) => { left[ref] -= 1; } }),
     }) }; };
     const many = pile(250);
     expect(await ownerAlertRetentionSweepTask(any({ env: off, loadDb: async () => many.db, now: () => NOW }))).toEqual({ ok: true, code: 'RETENTION_COMPLETED', removed: 500 });
-    expect(many.left).toEqual({ owner_alerts: 0, owner_alert_events: 0, owner_notification_events: 0 });
+    expect(many.left).toEqual({ owner_alerts: 0, owner_alert_events: 0, owner_notification_events: 0, owner_held_telegrams: 0 });
     let clock = NOW;
     const slow = pile(250);
     expect(await ownerAlertRetentionSweepTask(any({ env: off, loadDb: async () => slow.db, now: () => { clock += 500; return clock; } }))).toMatchObject({ ok: false, code: 'RETENTION_INCOMPLETE' });
