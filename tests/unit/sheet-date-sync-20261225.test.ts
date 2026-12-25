@@ -169,7 +169,7 @@ describe('켜짐', () => {
     expect(sheetPart()).toBe(`${L.changed_again}\n${L.same}\n${LABEL}: ${FROM}`);
   });
 
-  it('바꿨다가 되돌리면: 앞 알림대로 고치지 말라고 하고 지금 맞는 날짜를 적는다(디스코드에도)', async () => {
+  it('바꿨다가 되돌리면: 앞 알림을 이미 따랐어도 되돌리라고 하고 지금 맞는 날짜를 적는다(디스코드에도)', async () => {
     seed(true);
     await change();
     const first = sheetPart(0);
@@ -177,7 +177,7 @@ describe('켜짐', () => {
     expect(first).toBe(todo(L.fix, FROM));
     expect(L.fix).toContain('예약 화면의 날짜와 같은지');
     expect(sheetPart(1)).toBe(`${L.same}\n${LABEL}: ${FROM}`);
-    expect(L.same).toContain('고치지 마세요');
+    expect(L.same).toContain('이 날짜로 되돌려 주세요'); // 앞 알림을 이미 따랐거나 지금 따르는 중이어도 맞는 날짜로 끝난다
     expect(discordSafeText(alerts[1])).toContain(`${L.same}\n${LABEL}: ${FROM}`);
   });
 
