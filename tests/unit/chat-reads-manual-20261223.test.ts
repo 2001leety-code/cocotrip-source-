@@ -192,7 +192,8 @@ describe('one answer for every price and booking question', () => {
     for (const raw of ['CHECK | status=handoff | lang=zh | money=yes | entries=none', 'CHECK | status=answer | lang=zh | money=no | entries=CAR-12', 'CHECK | status=answer | lang=zh | entries=CAR-12', '']) {
       const result = reply(raw, '重复扣款了，请用微信钱包退还多扣的那一笔。');
       for (const block of [WRONG_PAYMENT.zh, byId.get('CXL-1')?.zh]) expect(result.reply, raw).toContain(block);
-      expect(result.note, raw).toContain('취소·변경·환불');
+      expect(result.note, raw).toContain(raw ? '취소·변경·환불' : 'AI 답 형식');
+      expect(result.escalate, raw).toBe(true);
     }
     for (const text of ['订金什么时候前可以用手机退还', '多收的钱请用手机退还', '请把多付的部分退回手机钱包', '많이 받은 금액은 핸드폰으로 돌려주세요', '请退还到手机，我多付了']) expect(reply(line('answer', 'en', 'CAR-1'), text).reply, text).toContain(byId.get('CXL-1')?.en);
     for (const text of ['Is a taxi cheaper?', '택시로 가도 되나요']) expect(reply(line('answer', 'en', 'CAR-1'), text).escalate, text).toBe(false);
