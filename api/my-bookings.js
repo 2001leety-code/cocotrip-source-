@@ -99,9 +99,11 @@ const lessBack = (data) => data.status === 'PARTIALLY_REFUNDED'
 /** 돌려드렸다고 적었지만 끝난 것을 아직 못 봤는가(끝난 것처럼 보이지 않게). 스윕이 안 보는 환불은 웹훅이 다녀갔으면(lastRefundId) 끝난 것으로 본다. */
 function refundWaiting(data) {
   if (!['CANCELED', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(data.status)) return false;
-  if (isOdd(data)) return !seenDone(data) && !lessBack(data);
-  if (data.refundOpen === true && data.refundRequest) return data.refundRequest.finalSeen !== true;
-  return String(data.refundStatus || '').toUpperCase() === 'PENDING' && (!data.lastRefundId || data.lastRefundStatus === 'PENDING');
+  if (seenDone(data) || (data.refundRequest || {}).finalSeen === true) return false;
+  if (data.lastRefundStatus === 'PENDING') return true; // PayPal 이 마지막으로 알려 온 환불이 아직 처리 중이다
+  if (isOdd(data)) return !lessBack(data);
+  if (data.refundOpen === true && data.refundRequest) return true;
+  return String(data.refundStatus || '').toUpperCase() === 'PENDING' && !data.lastRefundId;
 }
 
 export default async function handler(req, res) {

@@ -135,61 +135,6 @@ const TEMPLATES = {
         <p>资金通常在 2-5 个工作日内到账您的 PayPal 余额。</p>`,
     },
   },
-  // 환불을 시작했지만 아직 끝나지 않았을 때(PayPal 처리 중·직접 송금 전) — "처리되었습니다"라고 하지 않는다.
-  refundStarted: {
-    ko: {
-      subject: (ref) => `[CocoTrip] 환불 진행 중 — ${ref}`,
-      title: '환불을 진행하고 있습니다',
-      body: (b) => `
-        <p>안녕하세요,</p>
-        <p>예약하신 상품의 환불을 진행하고 있습니다.</p>
-        <div class="total">
-          <p style="margin:0"><strong>예약번호:</strong> <span class="ref">${b.bookingRef}</span></p>
-          <p style="margin:6px 0 0"><strong>환불할 금액:</strong> ₩${(b.refundedKRW || 0).toLocaleString('ko-KR')}</p>
-          ${b.refundReason ? `<p style="margin:6px 0 0"><strong>사유:</strong> ${b.refundReason}</p>` : ''}
-        </div>
-        <p>끝나면 결제하신 방법으로 돌려드립니다. 며칠 걸릴 수 있습니다.</p>`,
-    },
-    en: {
-      subject: (ref) => `[CocoTrip] Refund in Progress — ${ref}`,
-      title: 'Your refund is in progress',
-      body: (b) => `
-        <p>Hi there,</p>
-        <p>We are refunding your booking.</p>
-        <div class="total">
-          <p style="margin:0"><strong>Booking ref:</strong> <span class="ref">${b.bookingRef}</span></p>
-          <p style="margin:6px 0 0"><strong>Amount to be refunded:</strong> ₩${(b.refundedKRW || 0).toLocaleString('en-US')}</p>
-          ${b.refundReason ? `<p style="margin:6px 0 0"><strong>Reason:</strong> ${b.refundReason}</p>` : ''}
-        </div>
-        <p>The money goes back to the way you paid. This can take a few days.</p>`,
-    },
-    ja: {
-      subject: (ref) => `[CocoTrip] 返金手続き中 — ${ref}`,
-      title: '返金の手続きを進めています',
-      body: (b) => `
-        <p>こんにちは,</p>
-        <p>ご予約の返金手続きを進めています。</p>
-        <div class="total">
-          <p style="margin:0"><strong>予約番号:</strong> <span class="ref">${b.bookingRef}</span></p>
-          <p style="margin:6px 0 0"><strong>返金予定額:</strong> ₩${(b.refundedKRW || 0).toLocaleString('ja-JP')}</p>
-          ${b.refundReason ? `<p style="margin:6px 0 0"><strong>理由:</strong> ${b.refundReason}</p>` : ''}
-        </div>
-        <p>お支払い方法へ返金いたします。数日かかる場合があります。</p>`,
-    },
-    zh: {
-      subject: (ref) => `[CocoTrip] 退款处理中 — ${ref}`,
-      title: '正在为您办理退款',
-      body: (b) => `
-        <p>您好,</p>
-        <p>我们正在为您的预订办理退款。</p>
-        <div class="total">
-          <p style="margin:0"><strong>预订编号:</strong> <span class="ref">${b.bookingRef}</span></p>
-          <p style="margin:6px 0 0"><strong>退款金额:</strong> ₩${(b.refundedKRW || 0).toLocaleString('zh-CN')}</p>
-          ${b.refundReason ? `<p style="margin:6px 0 0"><strong>原因:</strong> ${b.refundReason}</p>` : ''}
-        </div>
-        <p>款项将退回您的付款方式,可能需要几天时间。</p>`,
-    },
-  },
   canceled: {
     ko: {
       subject: (ref) => `[CocoTrip] 예약 취소 — ${ref}`,
@@ -258,7 +203,7 @@ function stripHtml(html) {
 /**
  * 4-lang 이메일 빌더.
  *
- * @param {'confirmed'|'refunded'|'refundStarted'|'canceled'} kind
+ * @param {'confirmed'|'refunded'|'canceled'} kind
  * @param {object} booking pending_bookings doc 데이터
  * @returns {{ subject: string, html: string, text: string }}
  */

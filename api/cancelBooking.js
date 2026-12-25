@@ -220,16 +220,6 @@ export default async function handler(req, res) {
       res.writeHead(409, JSON_CORS);
       return res.end(JSON.stringify(_err('Refund environment does not match this deployment', 'REFUND_ENV_MISMATCH')));
     }
-    if (['CANCELING', 'REFUND_UNKNOWN'].includes(booking.status) && (booking.refundRequest || {}).source === 'manual') {
-      // 관리자가 같은 결제를 환불하는 중이다. 여기서 또 환불하지 않고, 손님이 요청한 때와 그때의 규정을 남긴다 — 기한은 이때로 센다.
-      const asked = evaluateRefundPolicy({ tourDate: booking.tourDate, tourTime: refundStartTime(booking), tier: 'Bronze' });
-      await db.runTransaction(async (tx) => {
-        const f = (await tx.get(ref)).data() || {};
-        if (!(Number(f.guestCancelAskedAtMs) > 0) && f.refundRequest) tx.update(ref, { guestCancelAskedAtMs: Date.now(), guestCancelPercent: asked.canRefund ? asked.refundPercent : 0, refundOpen: true });
-      });
-      res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(_err('환불 처리를 확인 중입니다. 운영자가 확인 후 연락드립니다.', 'REFUND_PENDING_VERIFICATION')));
-    }
     if (booking.status !== 'CONFIRMED') {
       res.writeHead(409, JSON_CORS);
       return res.end(JSON.stringify(_err(`Cannot cancel: status=${booking.status}`, 'INVALID_STATE')));
@@ -403,6 +393,10 @@ export default async function handler(req, res) {
         });
       } catch (e) { restored = false; console.error('[cancelBooking] post-refund state write failed:', e.message); }
 
+      if (!restored && !outcomeUnknown) { // 되돌리기는 됐는데 그 답만 못 받았을 수 있다
+        const now = (await ref.get().catch(() => null))?.data() || {};
+        restored = now.status === 'CONFIRMED' && now.refundOpen === false;
+      }
       // 확정으로 되돌리지 못했으면 요청이 열린 채라 스윕이 환불을 다시 보낸다 → "실패"라고 하지 않고 확인 중이라고 한다.
       if (outcomeUnknown || !restored) {
         // 2026-12-25: 바로 알리지 않는다. 선점할 때 남긴 요청(refundOpen)을 refund-settle-sweep 이 PayPal 에 물어 끝내고,

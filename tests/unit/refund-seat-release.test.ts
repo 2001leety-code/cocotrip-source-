@@ -483,47 +483,6 @@ describe('admin-booking-action — 환불/배차취소 성공 후 좌석 해제'
     expect(db._peek(AVAIL)!.slot_bookings[SLOT]).toBe(2);
   });
 
-  it('🔴 두 사람이 다른 금액으로 동시에 눌러도 환불은 한 번만 나간다', async () => {
-    await seedAdmin();
-    refundCalls.length = 0;
-    refundHolder.r = { ok: true, final: true, refund: { id: 'RF-1', status: 'COMPLETED' } };
-    const press = (refundedKRW: number) => adminCall({ bookingRef: PENDING_REF, action: 'mark-refunded', refundedKRW });
-    const results = await Promise.all([press(50000), press(60000)]);
-    expect(results.map((r) => r.statusCode).sort()).toEqual([200, 409]);
-    expect(refundCalls).toHaveLength(1);
-  });
-
-  it('🔴 결과를 모르면 스윕이 끝낼 때까지 다른 환불을 막고, PayPal 이 안 된다고 하면 바로 푼다', async () => {
-    const db = await seedAdmin();
-    refundCalls.length = 0;
-    const press = (refundedKRW: number) => adminCall({ bookingRef: PENDING_REF, action: 'mark-refunded', refundedKRW });
-    refundHolder.r = { ok: false, code: 'PAYPAL_REFUND_FAILED', outcomeUnknown: false, httpStatus: 422, error: 'declined', status: 502 };
-    expect((await press(50000)).statusCode).toBe(502);
-    expect(db._peek(`bookings/${ORDER_ID}`)).toMatchObject({ status: 'CONFIRMED', refundOpen: false });
-    refundHolder.r = { ok: false, code: 'PAYPAL_REFUND_TIMEOUT', error: 'timed out', status: 502 };
-    expect((await press(60000)).statusCode).toBe(202);
-    expect(db._peek(`bookings/${ORDER_ID}`)).toMatchObject({ status: 'CANCELING', refundOpen: true, refundRequest: { source: 'manual', pendingID: PENDING_REF } });
-    expect((await press(60000)).statusCode).toBe(409);
-    expect((await press(50000)).statusCode).toBe(409);
-    expect(refundCalls).toHaveLength(2);
-    expect(db._peek(`pending_bookings/${PENDING_REF}`)!.status).toBe('CONFIRMED');
-  });
-
-  it('🔴 관리자 환불의 결과를 확인하는 동안 손님이 취소하면, 또 환불하지 않고 요청한 때와 그때 규정을 남긴다', async () => {
-    const db = await seedAdmin({ ...CONFIRMED_BOOKING });
-    refundCalls.length = 0;
-    refundHolder.r = { ok: false, code: 'PAYPAL_REFUND_TIMEOUT', error: 'timed out', status: 502 };
-    await adminCall({ bookingRef: PENDING_REF, action: 'mark-refunded', refundedKRW: 50000 });
-    const before = Date.now();
-    expect((await cancel()).statusCode).toBe(202);
-    const asked = db._peek(`bookings/${ORDER_ID}`)!;
-    expect(asked).toMatchObject({ status: 'CANCELING', guestCancelPercent: 100, refundOpen: true });
-    expect(asked.guestCancelAskedAtMs).toBeGreaterThanOrEqual(before);
-    expect((await cancel()).statusCode).toBe(202);
-    expect(db._peek(`bookings/${ORDER_ID}`)!.guestCancelAskedAtMs).toBe(asked.guestCancelAskedAtMs); // 처음 요청한 때를 지킨다
-    expect(refundCalls).toHaveLength(1);
-  });
-
   it('🔴 부분환불은 좌석을 풀지 않는다 (예약이 살아있을 수 있다 — 보류 + 기록)', async () => {
     const db = await seedAdmin();
     refundHolder.r = { ok: true, final: true, refund: { id: 'RF-1', status: 'COMPLETED', amount: { value: '34.97', currency_code: 'USD' } } };
