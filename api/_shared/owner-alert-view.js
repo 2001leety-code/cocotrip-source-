@@ -150,7 +150,7 @@ function guestTextView(name, text, path, now, detail) {
   const [first, ...rest] = guestTopics(text);
   const words = ownWords(text);
   const facts = detail ? [dayInText(words, now), area(words), peopleInText(words)].filter(Boolean).join(', ') : '';
-  return make(first ? `${name} · ${first}` : `새 ${name}`, lines(rest.length ? `함께 물은 것: ${rest.join(', ')}` : '', facts ? `글에 적힌 것: ${facts}` : '', READ), path);
+  return make(first ? `${name} · ${first}` : `새 ${name}`, lines(facts ? `글에 적힌 것: ${facts}` : '', rest.length ? `함께 물은 것: ${rest.join(', ')}` : '') || READ, path);
 }
 const QUOTES = { bus: '대형버스', tour_custom: '맞춤 투어', charter: 'AI 일정 차량' };
 export function quoteView(id, q, now) {
@@ -160,12 +160,12 @@ export function quoteView(id, q, now) {
   const topics = guestTopics(q.details);
   return make(join('견적 문의', kind), lines(
     join(days, route(wizard.origin || wizard.address, wizard.destinationCustom || wizard.destinationKey || q.region), people(q.pax)),
-    topics.length ? `물은 것: ${topics.join(', ')}` : '', READ), `/admin/claims?focus=${id}`);
+    topics.length ? `물은 것: ${topics.join(', ')}` : '') || READ, `/admin/claims?focus=${id}`);
 }
 export function ticketView(_id, t) {
   const topics = guestTopics(t.issue);
   return make(join(['high', 'urgent', 'critical'].includes(str(t.priority)) ? '급한 손님 문의' : '손님 문의', topics[0]),
-    lines(topics.length > 1 ? `함께 적힌 것: ${topics.slice(1).join(', ')}` : '', READ), '/admin/ops?tab=review');
+    topics.length > 1 ? `함께 적힌 것: ${topics.slice(1).join(', ')}` : READ, '/admin/ops?tab=review');
 }
 const NOT_TEXT = { image: '사진', video: '동영상', audio: '음성', document: '파일', location: '위치', contacts: '연락처', sticker: '스티커' };
 export function inboxView(id, m, now) {
