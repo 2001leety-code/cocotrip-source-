@@ -330,12 +330,11 @@ describe('배차 알림 끄기와 로그아웃', () => {
     const now = Date.now();
     await world.db.collection('driver_offer_passes').doc(createHash('sha256').update('열쇠').digest('hex')).set({ memberId: kim.id });
     const renew = (days: number, cookie = session, more = 0) => renewSession(world.db, '열쇠', cookie, now + days * DAY + more);
-    const live = (days: number) => livePhones(saved(kim.id), now + days * DAY).length;
     expect(await renew(5)).toBe(session); // 값은 그대로 두고 기한만 늘린다. 함께 열린 화면이 끊기지 않는다
-    expect(await renew(5, session, 9 * MIN)).toBe(''); // 1분마다 묻는 화면이어도 10분에 한 번만 적는다
-    expect([34.9, 35.1].map(live)).toEqual([1, 0]); // 처음 로그인한 때가 아니라 마지막으로 쓴 때부터 30일
+    expect(await renew(5, session, 9 * MIN)).toBe(session);
+    expect([8, 10].map((minutes) => livePhones(saved(kim.id), now + 35 * DAY + minutes * MIN).length)).toEqual([1, 0]); // 처음 로그인한 때가 아니라 마지막으로 쓴 때부터 꼭 30일
     for (const other of ['x'.repeat(43), '']) expect(await renew(6, other)).toBe('');
-    for (let days = 30; days <= 390; days += 30) expect(await renew(days, session, -DAY)).toBe(session);
+    for (let days = 30; days <= 390; days += 29) expect(await renew(days, session)).toBe(session);
     expect([await sweepMembers({ db: world.db, nowMs: now + 400 * DAY }), saved(kim.id).phones.length]).toEqual([{ deleted: 0 }, 1]); // 알림으로만 일한 분의 초대도 마지막으로 쓴 때부터 1년
     await world.db.collection('dispatch_members').doc(kim.id).update({ sessions: saved(kim.id).sessions.map((one: any) => ({ ...one, untilMs: now - 1 })) });
     expect(await tellMember({ db: world.db, member: { id: kim.id, ...saved(kim.id) }, title: '새 배차', body: '', tag: 't' })).toBe(true); // 가짜 발송기는 늘 1을 준다

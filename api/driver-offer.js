@@ -69,8 +69,8 @@ export default async function handler(req, res) {
     const db = initAdminDb('driver-offer');
     if (!db) throw new Error('Firestore unavailable');
     const session = sessionOf(req);
-    const renew = async ({ known }) => { // 배차 알림으로 열었다. 못 늘려도 답은 준다
-      const fresh = known && action === 'view' ? await renewSession(db, token, session).catch(() => '') : '';
+    const renew = async ({ known }) => { // 배차 알림으로 연 화면이다. 물을 때마다 쓴 것으로 적는다. 못 늘려도 답은 준다
+      const fresh = known ? await renewSession(db, token, session).catch(() => '') : '';
       return fresh ? { 'Set-Cookie': sessionCookie(fresh) } : {};
     };
     const { result, changed, nobody, offer } = await handleDriverOffer({ db, FieldValue, action, token, device, seen, phone, step, session });
