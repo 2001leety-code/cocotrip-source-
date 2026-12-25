@@ -303,9 +303,9 @@ describe('크론 요약 3개 — 텔레그램 설정이 없어도 디스코드�
     const row = {
       bookingRef: 'CT-20261219-AB12', payerEmail: 'guest@example.com', emailLower: 'guest@example.com', payerName: 'Guest', status: 'CONFIRMED',
       productType: 'charter_dmz', tourTime: '10:00', paxCount: 2, language: 'en', createdAtMs: createdAt.getTime(), marketingConsent: true,
-      tourDate: new Date(Date.now() - 15 * 3600e3).toISOString().slice(0, 10), // 리뷰 대상일 = 한국 시각 어제
+      tourDate: new Date(Date.now() + (job === 'refund-reminder' ? 105 : -15) * 3600e3).toISOString().slice(0, 10), // 한국 시각 나흘 뒤(환불 안내) · 어제(리뷰)
     };
-    const doc = { id: 'd1', exists: true, data: () => row, ref: { update: async () => undefined, set: async () => undefined } };
+    const doc = { id: 'd1', exists: true, data: () => row, ref: { get: async () => ({ exists: true, data: () => row }), update: async () => undefined, set: async () => undefined } };
     const q: any = { where: () => q, orderBy: () => q, limit: () => q, doc: () => ({ get: async () => ({ exists: false, data: () => undefined }), set: async () => undefined }), get: async () => ({ size: 1, empty: false, docs: [doc], forEach: (f: any) => [doc].forEach(f) }) };
     const none: any = { where: () => none, limit: () => none, get: async () => ({ empty: true, size: 0, docs: [] }) }; // 이탈 메일: 아직 예약으로 안 이어진 손님
     db = { collection: (name: string) => (job === 'preview-lead-recovery' && name === 'bookings' ? none : q) };
