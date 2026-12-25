@@ -183,7 +183,7 @@ export async function sendPlainOperatorAlert(text, { ownerAlert = null } = {}) {
       });
       return { ok: res.ok, delivery: res.ok ? 'sent' : 'unknown' };
     },
-  }), { once });
+  }), { once, text });
   if (!result.ok && result.delivery !== 'skipped') console.error('[notify:plain] 운영자 알림 실패:', result.delivery);
 }
 
@@ -264,7 +264,7 @@ async function deliverNotify(channel, text, options, telegram) {
     discordText: discordMirrorText(channel, text),
     telegramReady: Boolean(resolveToken(channel) && (options.chatId || process.env.TELEGRAM_CHAT_ID)),
     telegram,
-  }), { once: ['text', text] }); // PayPal 이 같은 일을 다시 알려 와도 앱에는 하루 한 번
+  }), { once: ['text', text], text }); // PayPal 이 같은 일을 다시 알려 와도 앱에는 하루 한 번
   return { channel, ...result };
 }
 

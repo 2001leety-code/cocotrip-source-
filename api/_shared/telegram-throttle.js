@@ -100,7 +100,7 @@ export function __resetInMemoryThrottleForTests() {
 export async function throttledTelegramAlert(alert) {
   // 운영 앱에는 결제·환불·좌석 문제 key 만 알린다 (AI 일정 오류까지 폰을 울리지 않게). 5분 묶음과 따로, 같은 일은 하루 한 번.
   const kind = process.env.LLM_COMPARE_OFFLINE === '1' ? null : ownerAlertKindForKey(alert.key);
-  return withOwnerAlert(kind, () => sendThrottled(alert), { once: ownerAlertOnce(alert.key, alert.context) });
+  return withOwnerAlert(kind, () => sendThrottled(alert), { once: ownerAlertOnce(alert.key, alert.context), text: alert.message });
 }
 
 async function sendThrottled({
