@@ -69,8 +69,7 @@ describe('ORDER_CLOSED — a paid order that is over (2026-12-25)', () => {
     expect(classifyCaptureResponse({ ...body, closedAs: 'unheard-of' }, 'O')).toMatchObject({ closedAs: 'closed' });
   });
   it('speaks the guest\'s language; a visitor who may not be the payer reads nothing about a refund', () => {
-    const texts = ['ko', 'en', 'ja', 'zh'].map((lang) => closedCopy({ message: 'server text', closedAs: 'refunding' }, lang));
-    expect(new Set(texts).size).toBe(4);
+    for (const closedAs of ['refunding', 'unpaid'] as const) expect(new Set(['ko', 'en', 'ja', 'zh'].map((lang) => closedCopy({ message: 'server text', closedAs }, lang))).size).toBe(4);
     expect(closedCopy({ message: 'server text', closedAs: 'closed' }, 'en')).not.toMatch(/refund/i);
     expect(closedCopy({ message: 'server text' }, 'ko')).toBe('server text');
   });

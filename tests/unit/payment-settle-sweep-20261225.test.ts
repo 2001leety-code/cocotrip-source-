@@ -1143,6 +1143,27 @@ describe('기다리는 자리와 받기 (따로 한 검사에서 나온 것)', (
     expect((await answerFromBooking({ db: h.db, orderID: ID, flow: 'single', lock: get(LOCK) })).body.closedAs).toBe('cancelled');
   });
 
+  it('달러 누계 없이 원화로만 적힌 일부 환불도 끝났으면 "환불 처리 중"이라고 하지 않는다', async () => {
+    await pay();
+    const asked = async (patch: any) => { h.db.__patch(`bookings/${ID}`, { status: 'CANCELED', refundID: 'RF-1', refundOpen: false, refundStatus: 'COMPLETED', amountKRW: 100000, ...patch }); return (await answerFromBooking({ db: h.db, orderID: ID, flow: 'single', lock: get(LOCK) })).body.closedAs; };
+    expect(await asked({ refundedAmount: 40000 })).toBe('cancelled');
+    expect(await asked({ refundedAmount: 40000, refundStatus: 'PENDING' })).toBe('refunding');
+    expect(await asked({ refundedAmount: 100000 })).toBe('refunding'); // 전액 — 증명이 없으면 끝났다고 하지 않는다
+  });
+
+  it('심사 끝에 거절된 결제의 예약이 취소되면 "결제한 주문"이라고 하지 않는다', async () => {
+    paypal.captureStatus = 'PENDING';
+    await pay({ dies: () => !!get(`bookings/${ID}`) });
+    h.db.__patch(`bookings/${ID}`, { status: 'CANCELED' });
+    paypal.captureStatus = 'DECLINED';
+    at(5);
+    expect((await pay({ body: { reconcile: true } })).body).toMatchObject({ code: 'ORDER_CLOSED', closedAs: 'closed' }); // 결제한 사람인지 모르면 끝났다고만 한다
+    expect(get(LOCK).finalResponse.body).toMatchObject({ code: 'ORDER_CLOSED', closedAs: 'unpaid', paymentStatus: 'NOT_CAPTURED' });
+    expect(await answerFromBooking({ db: h.db, orderID: ID, flow: 'single', lock: get(LOCK) })).toMatchObject({ body: { closedAs: 'unpaid' } });
+    // 끝난 주문이라 PayPal 을 다시 안 본 경우: 받았다고도 안 받았다고도 하지 않는다
+    expect((await answerFromBooking({ db: h.db, orderID: ID, flow: 'single', lock: { ...get(LOCK), moneyMovedAs: null } })).body).toMatchObject({ closedAs: 'cancelled', paymentStatus: 'CAPTURE_UNKNOWN' });
+  });
+
   it('할인 한도 자동환불의 영수증을 받은 답은 다시 물어도 그대로다', async () => {
     await pay();
     h.db.__patch(`bookings/${ID}`, { status: 'REFUNDED', refundID: 'RF-1' });

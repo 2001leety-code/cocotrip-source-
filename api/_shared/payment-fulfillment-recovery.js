@@ -335,6 +335,9 @@ export function notTaken(capture) {
   return status && !['COMPLETED', 'PENDING', 'PARTIALLY_REFUNDED'].includes(status) ? status : null;
 }
 
+/** PayPal said this order's payment was refused after all (it was under review when the booking was stored). */
+const wasRefused = (lock) => ['DECLINED', 'FAILED'].includes((lock || {}).moneyMovedAs);
+
 export function lockPaymentStatus(lock) {
   return lock && !lock.moneyMovedAs && (lock.captureVerified || lock.status === 'captured') ? 'CAPTURED' : 'CAPTURE_UNKNOWN';
 }
@@ -841,7 +844,15 @@ async function stillPaid({ attempt, orderID, baseUrl, accessToken, bookingIDs = 
   if (!attempt.recovering) return stored;
   if (lock.bookingDurable === true) {
     const bookings = await Promise.all(bookingIDs.map((id) => readDoc(attempt.db, 'bookings', id)));
-    if (bookings.every((booking) => isStoppedBookingStatus((booking || {}).status))) return stored;
+    if (bookings.every((booking) => isStoppedBookingStatus((booking || {}).status))) {
+      // The booking is over. A payment that was under review may have been refused since: then the guest is not told that they paid.
+      if (lock.captureVerified.pending && !lock.moneyMovedAs) {
+        const { capture } = await fetchPaypalOrder({ baseUrl, accessToken, orderID });
+        const moneyMovedAs = capture && notTaken(capture);
+        if (moneyMovedAs) { await updateAttempt(attempt, { moneyMovedAs }); lock.moneyMovedAs = moneyMovedAs; }
+      }
+      return stored;
+    }
   }
   const lookup = await fetchPaypalOrder({ baseUrl, accessToken, orderID });
   if (lookup.state !== 'captured') return { state: 'unknown', reason: `paid-before-now-${lookup.reason || lookup.state}`, sent: true, source: 'get' };
@@ -871,22 +882,25 @@ export function refundedInFull(reconciled, expectedMinor) {
 /*
  * 2026-12-25: an order that WAS paid and is over (refunded, or its booking was cancelled). Never "payment was not completed": the guest
  *   would pay again while the first refund is still on its way. `closed: true` lets the guest's screen go of the order.
- *   closedAs: 'refunded' = PayPal proved it · 'refunding' = asked for, not proven yet · 'cancelled' = nothing is known about a refund.
+ *   closedAs: 'unpaid' = PayPal refused the payment after the booking was stored · 'refunded' = PayPal proved it · 'refunding' = asked for, not proven yet · 'cancelled' = nothing is known about a refund.
  */
 const CLOSED_TEXT = {
   refunded: 'This payment was refunded and there is no booking. You can make a new booking.',
+  unpaid: 'This booking was cancelled and the payment was not completed. You can make a new booking.',
   refunding: 'This booking was cancelled and the refund is being processed. Please check your refund before you pay again.',
   cancelled: 'This booking was cancelled. Please contact us about your payment before you pay again.',
 };
-export function closedOrderResponse({ orderID, flow, closedAs }) {
+export function closedOrderResponse({ orderID, flow, closedAs, lock = null }) {
+  const underReview = !!((lock || {}).captureVerified || {}).pending; // nobody has seen how the review ended
   return {
     ok: false, code: 'ORDER_CLOSED', orderID, flow, finalized: true, closed: true, retryable: false, closedAs,
-    paymentStatus: closedAs === 'refunded' ? 'REFUNDED' : 'CAPTURED', error: CLOSED_TEXT[closedAs],
+    paymentStatus: { refunded: 'REFUNDED', unpaid: 'NOT_CAPTURED' }[closedAs] || (underReview ? 'CAPTURE_UNKNOWN' : 'CAPTURED'), error: CLOSED_TEXT[closedAs],
   };
 }
 /** What a stopped booking says about the money. null = the booking is not over. */
 export function closedAsOf(booking, lock) {
   if (!booking || !isStoppedBookingStatus(booking.status)) return null;
+  if (wasRefused(lock)) return 'unpaid';
   if (String(booking.status).toUpperCase() === 'REFUND_FAILED') return 'cancelled'; // no money is on its way: "contact us", never "being processed"
   if (fullRefundProofMatchesCapture(booking.fullRefundProof, lock)) return 'refunded';
   if (refundStage(booking) === 'partly') return 'cancelled'; // only part went back and that is done: nothing more is on its way
@@ -895,7 +909,7 @@ export function closedAsOf(booking, lock) {
 }
 /** Ends an order that is over. The coupon it was paid with becomes free again, in the same write. */
 export async function closeOver(attempt, { orderID, flow, finalOutcome, closedAs, couponRef = null }) {
-  const body = closedOrderResponse({ orderID, flow, closedAs });
+  const body = closedOrderResponse({ orderID, flow, closedAs, lock: attempt.lock });
   await attempt.db.runTransaction(async (tx) => {
     const snap = await tx.get(attempt.ref);
     const coupon = couponRef ? await tx.get(couponRef) : null;
@@ -917,7 +931,10 @@ export async function answerFromBooking({ db, orderID, flow, lock, childIDs = []
     const closed = lines.map((booking) => closedAsOf(booking, lock));
     if (lines.some(isCancelRunning) && lines.every((booking, i) => closed[i] || isCancelRunning(booking))) return stillCancelling({ orderID, flow });
     // Lines of a cart share one capture: "refunded" of one line proves nothing about the others.
-    if (lines.length && closed.every(Boolean)) return { status: 409, body: closedOrderResponse({ orderID, flow, closedAs: closed.every((as) => as !== 'cancelled') ? 'refunding' : 'cancelled' }) };
+    if (lines.length && closed.every(Boolean)) {
+      const closedAs = wasRefused(lock) ? 'unpaid' : closed.every((as) => as !== 'cancelled') ? 'refunding' : 'cancelled';
+      return { status: 409, body: closedOrderResponse({ orderID, flow, closedAs, lock }) };
+    }
     // Lines without a seat: confirmed once the operator took every one that is still on.
     if (outcome === SEAT_FULL && lines.every((booking, i) => closed[i] || (booking && booking.seatUnconfirmed !== true))) return seatAccepted(orderID, 'Cart booking confirmed.');
     return null;
@@ -928,7 +945,7 @@ export async function answerFromBooking({ db, orderID, flow, lock, childIDs = []
   const told = (lock.finalResponse || {}).body || {};
   if (closedAs && told.code === 'PROMO_LIMIT_EXCEEDED' && (closedAs === 'refunded' || (told.paymentStatus === 'REFUNDED' && !!told.refundID) || // PayPal's own receipt is in the stored answer
      String(booking.status).toUpperCase() === 'REFUND_PENDING')) return null;
-  if (closedAs) return { status: 409, body: closedOrderResponse({ orderID, flow, closedAs }) };
+  if (closedAs) return { status: 409, body: closedOrderResponse({ orderID, flow, closedAs, lock }) };
   if (isCancelRunning(booking)) return stillCancelling({ orderID, flow });
   if (outcome === SEAT_FULL && booking && booking.seatUnconfirmed !== true) return seatAccepted(orderID, 'Booking confirmed.');
   return null;
