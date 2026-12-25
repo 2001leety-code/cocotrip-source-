@@ -449,7 +449,7 @@ export default function AdminIntentClassifier() {
                         </td>
                         <td className="px-3 py-2 text-xs font-mono text-white">{intentName(log.final_intent)}</td>
                         <td className="px-3 py-2 text-xs text-slate-300">
-                          {log.final_confidence ? `${Math.round(log.final_confidence * 100)}%` : '-'}
+                          {typeof log.final_confidence === 'number' ? `${Math.round(log.final_confidence * 100)}%` : '-'}
                         </td>
                         <td className={`px-3 py-2 text-xs ${failed ? 'text-amber-200 font-semibold' : 'text-emerald-300'}`}>
                           {failed ? failText(log.mutator_code) : '고침'}

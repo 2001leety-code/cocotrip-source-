@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Users, MapPin, X, Plus, Info, Car, Clock, Contact, Loader2, Phone, Send } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
@@ -575,14 +575,17 @@ export default function AdminCalendar() {
     }
   };
 
+  // 창을 닫을 때마다 올린다. 앞 예약의 답이 늦게 와도 다음에 연 예약의 창에 쓰거나 그 창을 닫지 않는다.
+  const dispatchVisit = useRef(0);
   const closeDispatchModal = () => {
+    dispatchVisit.current += 1;
     setDispatchBooking(null);
     setDispatchForm({ driverChatId: '', dispatchMemo: '', actualEndAt: '', extraCost: '' });
     setDispatchToast(null);
   };
   useBackCloses(short && isDrawerOpen, () => setIsDrawerOpen(false));
   useBackCloses(short && isAddModalOpen, () => setIsAddModalOpen(false));
-  useBackCloses(short && dispatchBooking !== null, closeDispatchModal);
+  useBackCloses(short && dispatchBooking !== null, () => { if (!dispatchSubmitting) closeDispatchModal(); });
 
   // 배차 저장 — POST /api/admin-update-booking
   const handleDispatchSubmit = async (e: React.FormEvent) => {
@@ -593,6 +596,11 @@ export default function AdminCalendar() {
       return;
     }
 
+    const visit = dispatchVisit.current;
+    const tell = (kind: 'error' | 'success', message: string) => {
+      if (dispatchVisit.current === visit) setDispatchToast({ kind, message });
+      else if (kind === 'error') alert(`${dispatchBooking.date} ${dispatchBooking.tourName}: ${message}`);
+    };
     setDispatchSubmitting(true);
     setDispatchToast(null);
     try {
@@ -617,18 +625,15 @@ export default function AdminCalendar() {
 
       // 부분 성공 — Firestore 업데이트는 됐지만 텔레그램 발송 실패
       if (json.partial) {
-        setDispatchToast({ kind: 'error', message: `${json.warning || '텔레그램 발송 실패 — 어드민 채널 확인'}` });
+        tell('error', `${json.warning || '텔레그램 발송 실패 — 어드민 채널 확인'}`);
       } else {
-        setDispatchToast({ kind: 'success', message: '배차했습니다. 기사에게 알림이 갔습니다.' });
+        tell('success', '배차했습니다. 기사에게 알림이 갔습니다.');
         // 1.5초 후 모달 닫기
-        setTimeout(() => closeDispatchModal(), 1500);
+        setTimeout(() => { if (dispatchVisit.current === visit) closeDispatchModal(); }, 1500);
       }
     } catch (err) {
       console.error('[AdminCalendar] dispatch failed:', err);
-      setDispatchToast({
-        kind: 'error',
-        message: `저장하지 못했습니다: ${err instanceof Error ? err.message : 'unknown'}`,
-      });
+      tell('error', `저장하지 못했습니다: ${err instanceof Error ? err.message : 'unknown'}`);
     } finally {
       setDispatchSubmitting(false);
     }

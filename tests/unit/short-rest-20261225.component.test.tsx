@@ -121,6 +121,45 @@ describe('예약 캘린더', () => {
     expect(screen.getByRole('button', { name: '일정 삭제' })).toBeTruthy();
     expect(store.updates).toEqual([]);
   });
+
+  it('앞 예약의 배차 답이 늦게 와도 다음 예약의 창에 쓰지 않는다. 실패는 숨기지 않고 어느 예약인지 알린다', async () => {
+    const today = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
+    put('bookings', ['첫손님', '둘째손님'].map((bookerName) => ({ productType: 'charter_dmz', tourDate: today, status: 'CONFIRMED', bookerName, paxCount: 2 })));
+    put('drivers', [{ name: '김기사', active: true }]);
+    const waiting: ((body: unknown) => void)[] = [];
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((done) => { waiting.push((body) => done({ ok: true, status: 200, json: async () => body })); })));
+    const warned = vi.fn();
+    vi.stubGlobal('alert', warned);
+    show(<AdminCalendar />, '/admin/calendar?view=short');
+    fireEvent.click(await screen.findByRole('tab', { name: '다가오는 일정' }));
+    const ask = async (index: number) => {
+      fireEvent.click(await screen.findByRole('button', { name: /첫손님 2명/ }));
+      fireEvent.click((await screen.findAllByRole('button', { name: '배차 입력' }))[index]);
+      const save = await screen.findByRole('button', { name: '배차 저장' });
+      await waitFor(() => expect(within(save.closest('form') as HTMLElement).queryByRole('option', { name: /김기사/ })).toBeTruthy());
+      fireEvent.change(within(save.closest('form') as HTMLElement).getAllByRole('combobox')[0], { target: { value: 'drivers-0' } });
+      return save;
+    };
+    const send = async (body: unknown) => {
+      const before = waiting.length;
+      fireEvent.submit((await ask(0)).closest('form') as HTMLElement);
+      await waitFor(() => expect(waiting.length).toBe(before + 1));
+      const form = screen.getByRole('button', { name: '배차 저장' }).closest('form') as HTMLElement;
+      fireEvent.click((form.previousElementSibling as HTMLElement).querySelector('button') as HTMLElement);
+      await waitFor(() => expect(screen.queryByRole('button', { name: '배차 저장' })).toBeNull());
+      await ask(1);
+      await act(async () => { waiting[before](body); await new Promise((done) => { setTimeout(done, 20); }); });
+      expect(screen.queryByText(/배차했습니다|저장하지 못했습니다/)).toBeNull();
+      fireEvent.click(((screen.getByRole('button', { name: '배차 저장' }).closest('form') as HTMLElement).previousElementSibling as HTMLElement).querySelector('button') as HTMLElement);
+      await waitFor(() => expect(screen.queryByRole('button', { name: '배차 저장' })).toBeNull());
+    };
+    await send({ ok: true });
+    expect(warned).not.toHaveBeenCalled();
+    await send({ ok: false, error: '막힘' });
+    expect(warned).toHaveBeenCalledTimes(1);
+    expect(String(warned.mock.calls[0][0])).toContain(today);
+    expect(String(warned.mock.calls[0][0])).toContain('막힘');
+  });
 });
 
 describe('커뮤니티', () => {
