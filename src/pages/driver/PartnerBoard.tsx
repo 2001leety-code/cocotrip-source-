@@ -4,12 +4,15 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { askServer, clock, day, minutesLeft, newKey, wholeNumber } from './driverText';
+import { askServer, clock, day, koreanDate, koreanTime, minutesLeft, newKey, wholeNumber } from './driverText';
 import { SmallSign, Step } from './driverUi';
 
 type State = 'sent' | 'accepted' | 'rejected' | 'locked' | 'expired' | 'cancelled';
+type StepKey = 'go' | 'here' | 'aboard' | 'done';
+/** 기사님이 누르는 차례와, 사장님 화면의 제목 */
+const STEPS: [StepKey, string, string][] = [['go', '출발했어요', '출발했어요'], ['here', '타는 곳에 왔어요', '타는 곳에 왔어요'], ['aboard', '손님을 태웠어요', '손님을 태웠어요'], ['done', '운행이 끝났어요', '운행을 끝냈어요']];
 interface Trip { to: string; from: string; pickup: string; dropoff: string; date: string; time: string; pax: number; payKrw: number; payWhen: string; carrier: string }
-interface Dispatch extends Trip { id: string; state: State; driverName: string; memberId: string; sentAtMs: number; expiresAtMs: number; openedAtMs: number; alerted: boolean; over: boolean }
+interface Dispatch extends Trip { id: string; state: State; driverName: string; memberId: string; sentAtMs: number; expiresAtMs: number; openedAtMs: number; alerted: boolean; steps?: Partial<Record<StepKey, number>>; over: boolean }
 interface Driver { id: string; name: string; joined: boolean }
 interface Board { account: string; company: string; listNo: number; drivers: Driver[]; dispatches: Dispatch[] }
 
@@ -122,7 +125,7 @@ export function PartnerBoard({ onFull, onGone }: { onFull: (full: boolean) => vo
             <li key={one.id}>
               <button type="button" onClick={() => go({ id: one.id })}>
                 <SmallSign to={one.to} from={one.from} />
-                <span className="dh-when"><b>{day(one.date)}<br />{clock(one.time)}</b><em className={STATUS[one.state][1]}>{one.driverName} 님<br />{STATUS[one.state][0]}</em></span>
+                <span className="dh-when"><b>{day(one.date)}<br />{clock(one.time)}</b><em className={STATUS[one.state][1]}>{one.driverName} 님<br />{(one.state === 'accepted' && STEPS.filter(([key]) => one.steps && one.steps[key]).pop()?.[1]) || STATUS[one.state][0]}</em></span>
               </button>
             </li>
           ))}
@@ -174,7 +177,9 @@ function PartnerDetail({ one, text, phone, onBack, onAgain, onChanged, onCancell
     } catch (err) { setSay(errorText(err)); setSure(false); await onChanged(); } finally { setBusy(false); }
   };
 
-  const title: ReactNode = waiting ? (one.openedAtMs ? <>링크가<br />열렸어요</> : silent ? <>아직 안 열어<br />보셨어요</> : <>답을 기다리고<br />있어요</>)
+  const steps = one.steps || {};
+  const reached = STEPS.filter(([key]) => steps[key]).pop();
+  const title: ReactNode = one.state === 'accepted' && reached ? <>{who}이<br />{reached[2]}</> : waiting ? (one.openedAtMs ? <>링크가<br />열렸어요</> : silent ? <>아직 안 열어<br />보셨어요</> : <>답을 기다리고<br />있어요</>)
     : one.state === 'accepted' ? <>배차가<br />확정됐어요</> : one.state === 'cancelled' ? '취소한 배차예요' : one.state === 'rejected' ? '이번엔 어렵대요' : one.state === 'locked' ? '링크가 잠겼어요' : '답할 시간이 지났어요';
   return (
     <>
@@ -193,7 +198,15 @@ function PartnerDetail({ one, text, phone, onBack, onAgain, onChanged, onCancell
           {text && <button type="button" className="dh-go" onClick={() => void share()}>카톡으로 보내기</button>}
         </>
       )}
-      {one.state === 'accepted' && <p className="dh-note">손님 이름과 연락처는 기사님께 직접 알려 주세요. 여기에는 적지 않아요.</p>}
+      {one.state === 'accepted' && reached && (
+        <>
+          <ol className="dh-track">
+            {STEPS.map(([key, label]) => <li key={key} className={steps[key] ? (key === reached[0] ? 'now' : 'done') : ''}><span>{label}</span>{steps[key] && <time>{koreanTime(steps[key])}</time>}</li>)}
+          </ol>
+          <p className="dh-note">기사님이 단추를 눌러 알려 준 시각이에요. 위치는 모으지 않아요.</p>
+        </>
+      )}
+      {one.state === 'accepted' && !reached && <p className="dh-note">손님 이름과 연락처는 기사님께 직접 알려 주세요. 여기에는 적지 않아요.</p>}
       {one.state === 'cancelled' && <p className="dh-note">{one.memberId ? '기사님의 배차 바로가기에 취소됐다고 나와요.' : '기사님이 링크를 열면 취소됐다고 보여요.'} 못 봤을 수 있으니 전화로도 알려 주세요.</p>}
       {one.state === 'locked' && <p className="dh-note">휴대폰 번호가 다섯 번 틀렸어요. 맞는 기사님께 보냈는지 확인해 주세요.</p>}
       {say && <p className="dh-err" role="status">{say}</p>}
@@ -210,7 +223,6 @@ function PartnerDetail({ one, text, phone, onBack, onAgain, onChanged, onCancell
 
 const PAY_WHEN = [['day', '운행한 날'], ['next', '다음 날'], ['month', '그달 말일']] as const;
 const CARRIERS = [['rental', '렌터카'], ['bus', '전세버스'], ['taxi', '택시']] as const;
-const today = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
 
 /** 안드로이드 크롬의 연락처 고르기. 고른 한 분의 번호만 받고 어디에도 적어 두지 않는다. 없는 폰에서는 단추가 보이지 않는다. */
 interface Contacts { select: (what: string[]) => Promise<{ name?: string[]; tel?: string[] }[]> }
@@ -291,7 +303,7 @@ function PartnerForm({ account, listNo, start, drivers, recent, onStale, onBack,
         <label>타는 지역{text('from', 40, '서울역')}</label>
       </div></div>
       <div className="dh-plate">
-        <label>날짜<input type="date" value={trip.date} min={today()} onChange={(e) => set('date')(e.target.value)} required /></label>
+        <label>날짜<input type="date" value={trip.date} min={koreanDate()} onChange={(e) => set('date')(e.target.value)} required /></label>
         <label>시간<input type="time" value={trip.time} onChange={(e) => set('time')(e.target.value)} required /></label>
         <label>인원<input inputMode="numeric" value={trip.pax} onChange={(e) => set('pax')(e.target.value)} maxLength={20} placeholder="4" required /></label>
       </div>

@@ -28,6 +28,7 @@ import { AdminRecordedAiUsage, type RecordedAiUsage } from '@/components/AdminRe
 import { AdminExternalInbox } from '@/components/AdminExternalInbox';
 import type { CompanyEmailReplyTransport } from '@/components/AdminCompanyEmailReply';
 import { AdminWebchatInbox } from '@/components/AdminWebchatInbox';
+import { OwnerRecentAlerts } from '@/components/OwnerRecentAlerts';
 import { AdminOperationalChecks } from '@/components/AdminOperationalChecks';
 import type { OperationalChecksData } from '@/lib/adminOperationalChecks';
 import type { WebchatDetail, WebchatOverview } from '@/lib/adminWebchatInboxContract';
@@ -813,7 +814,8 @@ export default function AdminAiOpsCenter({ previewData, previewFailure, previewE
   // 시스템 묶음은 접혀 있으므로 안에 볼 것이 있으면 제목에서 센다.
   const systemAttention = (data?.summary.automationAttention || failedSources.size)
     + (data?.recordedAiUsage?.status === 'unknown' || data?.recordedAiUsage?.status === 'partial' ? 1 : 0);
-  const { hash } = useLocation();
+  const { hash, search } = useLocation();
+  const opened = new URLSearchParams(search); // 방금 온 알림에서 온 주소(?inbox= · ?chat=)
   const hasData = Boolean(data);
   useEffect(() => {
     const target = hash.length > 1 ? document.getElementById(hash.slice(1)) : null;
@@ -841,6 +843,7 @@ export default function AdminAiOpsCenter({ previewData, previewFailure, previewE
       />
 
       <main className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-4 sm:px-6">
+        {serverMode && <OwnerRecentAlerts refreshKey={lastFetchedAt} />}
         {error && (
           <div role="alert" className="rounded-2xl border border-rose-400/30 bg-rose-400/10 p-4">
             <div className="flex items-start gap-3">
@@ -906,8 +909,8 @@ export default function AdminAiOpsCenter({ previewData, previewFailure, previewE
             {data && <InboxSummary summary={data.summary} sectionId="ops-web-inbox" failedSources={failedSources} />}
             <p className="mt-2 text-xs text-slate-400">{copy.inboxElsewhereHint}</p>
           </div>
-          <AdminExternalInbox language={language} previewMode={!serverMode} previewData={previewExternalInbox} refreshKey={lastFetchedAt} retentionAction={previewExternalInboxRetentionAction} companyEmailReplyTransport={previewCompanyEmailReplyTransport} whatsappReplyTransport={previewWhatsAppReplyTransport} />
-          <AdminWebchatInbox language={language} previewMode={!serverMode} previewData={previewWebchat} previewDetails={previewWebchatDetails} />
+          <AdminExternalInbox language={language} previewMode={!serverMode} previewData={previewExternalInbox} refreshKey={lastFetchedAt} retentionAction={previewExternalInboxRetentionAction} companyEmailReplyTransport={previewCompanyEmailReplyTransport} whatsappReplyTransport={previewWhatsAppReplyTransport} openId={opened.get('inbox') || ''} />
+          <AdminWebchatInbox language={language} previewMode={!serverMode} previewData={previewWebchat} previewDetails={previewWebchatDetails} openId={opened.get('chat') || ''} />
         </div>
 
         <details id="ops-system" className={`${SECTION_CLASS} mt-2 !pt-1`}>

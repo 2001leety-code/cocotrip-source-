@@ -9,7 +9,7 @@
  *   - 답(수락·거절)은 그 기사님만: 링크를 다른 기사님께 잘못 보내도 배정과 손님 정보가 넘어가지 않게 본인 휴대폰 번호 전체를 맞춰 본다(뒤 4자리는 다른 기사님과 겹칠 수 있다).
  *     번호는 저장하지 않고 링크 열쇠와 섞은 해시만 둔다(열쇠가 없으면 되짚을 수 없다). 다섯 번 틀리면 잠근다.
  *   - 수락 뒤: 손님 정보는 guest 물음의 답에만 있고, 물을 때마다 그 순간의 배차를 다시 본다. 수락한 폰에서만 보인다(폰이 만든 열쇠의 해시를 수락할 때 묶는다). 손님이 적은 글은 운영자가 링크를 만들며 확인한 것만 보인다(driver-guest-text.js).
- *   - 링크에는 여행 날짜를 적어 두지 않는다. 열 때마다, 지울 때마다 예약의 첫날(tourDate)과 마지막 날(tourEndDate)을 새로 읽는다.
+ *   - 링크에는 여행 날짜를 적어 두지 않는다(상황 단추를 누른 날짜 stepsDate 만은 적고, 날짜가 바뀌었는지 견주는 데만 쓴다). 열 때마다, 지울 때마다 예약의 첫날(tourDate)과 마지막 날(tourEndDate)을 새로 읽는다.
  *     여러 날 운행의 마지막 날은 운영자가 링크를 만들 때 확인해 예약에 적는다. 운영자가 본 날짜(tripKey)가 지금 예약과 다르면 적지 않고 다시 묻는다.
  *     손님이 날짜를 바꾸면(modifyBooking.js) 마지막 날도 같은 만큼 옮겨진다.
  *   - 한 예약에 한 분: bookings.dispatchStatus 를 트랜잭션에서 읽고 쓴다. 텔레그램 수락(telegram-webhook-driver.js)과 같은 칸이라
@@ -39,6 +39,7 @@ import { stopCards, tourStops } from './stop-notes.js';
 import { isCalendarDate, tourDateEndKstMs } from './calendar-date.js';
 import { DISPATCH_APP_FLAG, DISPATCH_MEMBERS, sessionLeftMs } from './dispatch-member-keys.js';
 import { getFailClosedRuntimeFlag } from './runtime-flags.js';
+import { mapQuery, rideReminder, stepsOpen, takeStep } from './ride-day.js';
 
 export const DRIVER_OFFERS = 'driver_offers';
 export const OFFER_MINUTES = 30;
@@ -296,9 +297,12 @@ export async function offerTextNow({ db, orderID, offerId, nowMs = Date.now() })
  * 그 답도 화면이 물은 지 5초 안에 받은 것만 쓰고, 5초 뒤 한 번 더 확인해 닫는다(driver-offer-page.js). 새로 보인 화면은 통신이 되면 약 10초(확인이 느리면 20초까지),
  * 답이 늘 5초 넘게 걸리는 곳에서는 보여 주지 않고 통신이 좋은 곳에서 열라고 안내한다 — 더 늦은 답까지 받으면 그 사이 다시 배차된 손님 정보가 보인다.
  * known = 배차 바로가기의 임시 열쇠로 열었다(본인 확인이 끝났다). 화면은 번호 칸을 두지 않는다.
+ *   day = 운행하는 날의 단추(길찾기, 상황). 바로가기로 연 화면에만 있다.
  * 이미 보던 화면은 1분마다의 확인에서 닫힌다. 그 순간 폰의 통신이 끊기면 10분 뒤 화면이 스스로 가린다.
  * 그 답은 아직 배차가 이 기사님 것일 때, 이미 수락해 볼 수 있던 분께 나간 것이다. 새로 알게 되는 사람은 없다.
  */
+/** 누른 단추. 날짜가 바뀐 운행은 처음부터 다시 누른다. */
+const stepsOf = (offer, booking) => (offer.stepsDate === booking.tourDate && offer.steps) || {};
 function describe({ offer, offerId, booking, deviceHash, nowMs, full, known }) {
   if (offer.v !== OFFER_VERSION) return { state: 'check' };
   const { payKrw, driverName } = offer;
@@ -310,7 +314,8 @@ function describe({ offer, offerId, booking, deviceHash, nowMs, full, known }) {
     if (!mine) return { state: 'reassigned' };
     if (known ? !offer.viaApp : !deviceHash || deviceHash !== offer.deviceHash) return { state: 'other_device' };
     if (!full) return { state: 'accepted', driverName };
-    return { state: 'accepted', driverName, payKrw, summary: offerSummary(booking), details: offerDetails(booking, offer.shown), stops: offerStops(booking), changedAfter: offer.acceptedKey !== acceptedKeyOf(booking, offerId), closesInMs: deleteDueMs(booking) - nowMs };
+    const details = offerDetails(booking, offer.shown);
+    return { state: 'accepted', driverName, payKrw, summary: offerSummary(booking), details, stops: offerStops(booking), changedAfter: offer.acceptedKey !== acceptedKeyOf(booking, offerId), closesInMs: deleteDueMs(booking) - nowMs, ...(known ? { day: { open: stepsOpen(offerSummary(booking), nowMs), steps: stepsOf(offer, booking), map: { pickup: mapQuery(details.pickup), dropoff: mapQuery(details.dropoff) } } } : {}) };
   }
   if (offer.status === 'rejected' || offer.status === 'locked') return { state: offer.status };
   if (gate !== 'open') return { state: gate };
@@ -363,11 +368,40 @@ export async function memberOffers({ db, memberId, nowMs = Date.now() }) {
 }
 
 /**
- * 기사님 화면의 요청 하나(view | guest | accept | reject). guest = 수락한 기사님이 손님 정보를 불러온다. 읽기만 한다.
- * @returns {Promise<{ result: object, changed: '' | 'accepted' | 'rejected' | 'locked', nobody?: boolean, offer?: object }>}
+ * 5분마다: 바로가기로 받은 기사님께 운행 전날 저녁과 2시간 전에 알린다. 배차가 넘어갔거나 취소됐으면 더 보지 않는다.
+ * @param {{ db: any, FieldValue: any, remind: (due: 'eve' | 'soon', offer: object, offerId: string, summary: object) => Promise<unknown>, nowMs?: number }} args
+ */
+export async function sweepRideReminders({ db, FieldValue, remind, nowMs = Date.now() }) {
+  const due = await db.collection(DRIVER_OFFERS).where('remindAtMs', '<=', nowMs).limit(100).get();
+  let sent = 0;
+  for (const doc of due.docs) {
+    // 보내기 바로 전에 지금의 배차를 다시 읽고, 보내기 전에 적는다 — 점검이 겹치거나 보내다 끊겨도 같은 알림이 되풀이되지 않게
+    const go = await db.runTransaction(async (tx) => {
+      const fresh = await tx.get(doc.ref);
+      if (!fresh.exists || !(fresh.data().remindAtMs <= nowMs)) return null;
+      const offer = fresh.data();
+      const snap = await tx.get(db.collection('bookings').doc(offer.orderID));
+      const booking = snap.exists ? snap.data() : null;
+      // 바로가기로 수락한 분께만. 카톡 링크로 수락한 분이 명단의 그 기사님인지는 서버가 모른다
+      if (describe({ offer, offerId: doc.id, booking, deviceHash: '', nowMs, known: true }).state !== 'accepted') { tx.update(doc.ref, { remindAtMs: FieldValue.delete() }); return null; }
+      const summary = offerSummary(booking);
+      const next = rideReminder({ summary, acceptedAtMs: offer.respondedAtMs, sent: offer.reminded, nowMs });
+      tx.update(doc.ref, { remindAtMs: next.nextAtMs === null ? FieldValue.delete() : next.nextAtMs, ...(next.due ? { reminded: [...(offer.reminded || []), next.key].slice(-6) } : {}) });
+      return next.due ? { due: next.due, offer, summary } : null;
+    });
+    if (!go) continue;
+    sent++;
+    await Promise.resolve(remind(go.due, go.offer, doc.id, go.summary)).catch((err) => console.error('[driver-offer] 미리 알림 실패:', err.message));
+  }
+  return { sent };
+}
+
+/**
+ * 기사님 화면의 요청 하나(view | guest | accept | reject | step). step = 상황 단추(바로가기로 연 화면만). guest = 수락한 기사님이 손님 정보를 불러온다. 읽기만 한다.
+ * @returns {Promise<{ result: object, changed: '' | 'accepted' | 'rejected' | 'locked' | 'step', nobody?: boolean, offer?: object }>}
  *   changed = 이번 요청으로 바뀐 것(운영자 알림용), nobody = 답할 수 있는 기사님이 이제 한 분도 없다
  */
-export async function handleDriverOffer({ db, FieldValue, action, token, device, seen, phone, session = '', nowMs = Date.now() }) {
+export async function handleDriverOffer({ db, FieldValue, action, token, device, seen, phone, step, session = '', nowMs = Date.now() }) {
   if (!isOfferSecret(token)) return { result: { state: 'invalid' }, changed: '' };
   const tokenId = sha256(token);
   const offers = db.collection(DRIVER_OFFERS);
@@ -387,7 +421,16 @@ export async function handleDriverOffer({ db, FieldValue, action, token, device,
     const bookingRef = db.collection('bookings').doc(offer.orderID);
     const bookingSnap = await tx.get(bookingRef);
     const booking = bookingSnap.exists ? bookingSnap.data() : null;
-    const now = describe({ offer, offerId, booking, deviceHash, nowMs, full: action === 'guest', known });
+    const now = describe({ offer, offerId, booking, deviceHash, nowMs, full: action === 'guest' || action === 'step', known });
+    if (action === 'step' && now.state === 'accepted') {
+      // 단추의 답에는 손님 정보를 싣지 않는다. 손님 정보는 guest 로 물은 답에만 있다
+      const open = known && now.day.open;
+      const steps = open ? takeStep(stepsOf(offer, booking), step, nowMs) : null;
+      const said = { state: 'accepted', driverName: now.driverName, ...(known ? { day: { open, steps: steps || now.day.steps } } : {}) };
+      if (!steps) return { result: said, changed: '', known };
+      tx.update(offerRef, { steps, stepsDate: booking.tourDate });
+      return { result: said, changed: 'step', offer, known };
+    }
     if (now.state !== 'open' || (action !== 'accept' && action !== 'reject')) return { result: now, changed: '', known };
 
     const mobile = mobileOf(phone);
@@ -412,7 +455,7 @@ export async function handleDriverOffer({ db, FieldValue, action, token, device,
     if (!deviceHash) return { result: { ...now, notice: 'device' }, changed: '', known };
     if (seen !== now.seen) return { result: { ...now, notice: 'changed' }, changed: '', known };
 
-    const answer = { deviceHash, acceptedKey: acceptedKeyOf(booking, offerId), ...(known ? { viaApp: true } : {}) };
+    const answer = { deviceHash, acceptedKey: acceptedKeyOf(booking, offerId), ...(known ? { viaApp: true, remindAtMs: nowMs } : {}) };
     tx.update(offerRef, { ...close('accepted'), ...answer });
     // 나머지 링크를 닫는다 — 나중에 배정이 풀려도 옛 링크로 다시 수락되지 않는다
     for (const doc of others) tx.update(doc.ref, { status: 'taken', openUntilMs: FieldValue.delete() });
