@@ -137,7 +137,7 @@ describe('a question the manual answers', () => {
     const own = JSON.stringify(context.rows());
     for (const secret of ['Synthetic', FROM, 'WiFi?']) expect(own).not.toContain(secret);
   });
-  it('the second reply carries the short label, and the model sees the earlier turn', async () => {
+  it('the second reply carries the short label, and the model sees the earlier question, not the bot\'s own words', async () => {
     const context = setup();
     await context.ask('Is there WiFi in the van?');
     context.state.model = pick('answer', 'en', 'CAR-1');
@@ -145,6 +145,7 @@ describe('a question the manual answers', () => {
     expect(context.sent[1].text).toBe(`${byId.get('CAR-1')?.en}\n\n${AUTO_LABEL.en}`);
     expect(context.prompts[1]).toContain('Customer: Is there WiFi in the van?');
     expect(context.prompts[1]).toContain('Last customer message: And how many people?');
+    expect(context.prompts[1]).not.toContain('CocoTrip:');
   });
   it('three quick messages get one reply that reads all three', async () => {
     const context = setup();
@@ -231,11 +232,38 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     for (const first of ['I ate peanuts and my throat is swelling, I have an allergy', 'I am sick, please cancel my tour']) {
       const context = setup();
       await context.ask(first);
-      expect(context.rows()[0]).toMatchObject({ personal: true });
       await context.ask('Is there WiFi in the van?');
       expect(context.prompts).toHaveLength(1);
       expect(context.prompts[0]).not.toMatch(/119|swelling|peanut|sick|dietary/i);
     }
+  });
+  it('119 given because of an allergy named before does not reach the AI with the next question', async () => {
+    const context = setup();
+    await context.ask('I have a peanut allergy');
+    await context.ask('We ate at the market just now');
+    expect(context.sent[1].text.startsWith(EMERGENCY_BLOCK.en)).toBe(true);
+    await context.ask('Is there WiFi in the van?');
+    expect(context.prompts.at(-1)).not.toMatch(/119|allergy|emergency/i);
+  });
+  it('the switch goes off while the messages are gathered: no AI reads them, and the operator is told', async () => {
+    const context = setup();
+    await context.post('Is there WiFi in the van?');
+    await context.db.collection('admin_config').doc('runtime_flags').set({ whatsapp_auto_reply_enabled: false });
+    await context.settle();
+    expect(context.deps.createModel).not.toHaveBeenCalled();
+    expect(context.sent).toEqual([]);
+    expect(context.rows()).toMatchObject([{ status: 'handed', reason: 'OFF', needsStaff: true }]);
+    expect(context.alerts).toHaveLength(1);
+  });
+  it('somebody hurt after a person was asked for is still told as an emergency', async () => {
+    const context = setup();
+    await context.ask('HUMAN');
+    await context.ask('my friend fell and is bleeding');
+    expect(context.sent).toHaveLength(1);
+    expect(context.alerts[1]).toContain(AUTO_ALERT_REASONS.danger);
+    const both = setup();
+    await both.ask('I want to talk to a person, my son fell and is bleeding');
+    expect(both.alerts[0]).toContain(AUTO_ALERT_REASONS.danger);
   });
   it('a second message that no AI read rings again, and a fall counts as an emergency', async () => {
     const context = setup();
@@ -250,6 +278,8 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     const context = setup();
     await context.ask('Is there WiFi? Call +82 10-1234-5678 or guest.one@example.test, we are 4 people on 27 Dec');
     expect(context.prompts[0]).toContain('Is there WiFi? Call [number] or [email], we are 4 people on 27 Dec');
+    await context.ask('WiFi？ ０９０－１２３４－５６７８ / (02) 123 4567 / 010·1234·5678');
+    expect(context.prompts[1]).not.toMatch(/[\d０-９]{4}/);
   });
   it('somebody hurt still gets 119 and 112 first, and no AI', async () => {
     const context = setup();

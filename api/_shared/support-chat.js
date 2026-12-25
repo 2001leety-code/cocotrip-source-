@@ -230,6 +230,8 @@ export const namesPersonalMatter = value => {
   const text = String(value || '');
   return DIETARY.test(text) || UNWELL.test(text) || INCIDENT.test(text) || BELIEF_OR_CARE.test(text);
 };
+/** For the alert: somebody may be hurt or ill, by the same words that put 119 and 112 first. */
+export const soundsHurt = (value, earlier = []) => maybeUnwell(value, earlier.filter(text => typeof text === 'string'));
 /** The answer to such a message without an AI: the entry about food or wheelchairs when its word is there, the hand-over, and 119 and 112 first. */
 export function personalMatterReply({ customerText, earlier = [] }) {
   const text = String(customerText || '');
