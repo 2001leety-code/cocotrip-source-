@@ -289,11 +289,19 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     const context = setup();
     context.state.translation = (input: string) => `번역 ${input.split('\n')[1]}`;
     await context.ask('Call +82 10-1234-5678 or guest.one@example.test on 2027-01-05');
-    expect(context.translations[0].input).not.toMatch(/1234|example|2027/);
+    expect(context.translations[0].input).not.toMatch(/\d{3}|example|2027/);
     expect(stored(context)[0][1].text).toBe('번역 Call +82 10-1234-5678 or guest.one@example.test on 2027-01-05');
     context.state.translation = () => '번호가 빠진 번역';
     await context.ask('My number is 010-9999-8888');
     expect(stored(context)).toHaveLength(1);
+  });
+  it('a phone number in several messages, or an address with a Korean ending, reaches neither AI', async () => {
+    const context = setup();
+    context.state.translation = (input: string) => input.split('\n')[1];
+    for (const text of ['call me', '010', '1234', '5678', 'or 손님@예시.한국', 'the van with 4 seats?']) await context.post(text);
+    await context.settle();
+    expect([...context.prompts, ...context.translations.map(item => item.input)].join(' ')).not.toMatch(/010|1234|5678|예시/);
+    expect(stored(context).map(([, row]) => row.text)).toEqual(expect.arrayContaining(['1234', 'or 손님@예시.한국', 'the van with 4 seats?']));
   });
   it('a message to a person is still translated for the operator', async () => {
     const context = setup();
@@ -343,7 +351,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
   it('a phone number and a mail address in the message do not reach the AI that picks the answer', async () => {
     const context = setup();
     await context.ask('Is there WiFi? Call +82 10-1234-5678 or guest.one@example.test, we are 4 people on 27 Dec');
-    expect(context.prompts[0]).toContain('Is there WiFi? Call [number] or [email], we are 4 people on 27 Dec');
+    expect(context.prompts[0]).toContain('Is there WiFi? Call [number] or [email] we are 4 people on 27 Dec');
     await context.ask('WiFi？ ０９０－１２３４－５６７８ / (02) 123 4567 / 010·1234·5678 / 123-4567 / 7654321');
     expect(context.prompts[1]).not.toMatch(/[\d０-９]{3}/);
   });
@@ -447,7 +455,8 @@ describe('what a person must decide', () => {
   it('knows the request in four languages, and does not hear it in ordinary questions', () => {
     for (const text of ['HUMAN', 'human please', 'Can I talk to a real person?', 'I want to speak with someone', 'not a bot please', '담당자', '상담원 연결해 주세요', '사람이랑 얘기하고 싶어요',
       '担当者', '担当者と話したいです', 'オペレーターにつないでください', '人工', '转人工', '我想找真人客服']) expect(WANTS_PERSON.test(text), text).toBe(true);
-    for (const text of ['Is the price per person?', 'We are 4 people', 'Does the driver speak English?', '4명인데 사람 수 추가되나요?', '한 사람당 얼마예요?', '人数は4人です', '一个人可以参加吗', 'Do you have staff at the airport?', '工作人员在哪里等我们'])
+    for (const text of ['Is the price per person?', 'We are 4 people', 'Does the driver speak English?', '4명인데 사람 수 추가되나요?', '한 사람당 얼마예요?', '人数は4人です', '一个人可以参加吗', 'Do you have staff at the airport?', '工作人员在哪里等我们',
+      '몇 명이에요?', '사람 몇 명까지 타요?', '사람 수가 많으면 상담해야 하나요', '네 사람인데 통화 가능한 차 있어요?', 'スタッフは何人ですか', '人工智能是什么'])
       expect(WANTS_PERSON.test(text), text).toBe(false);
   });
   it('answers in the language of the request, also when it is one word', async () => {
@@ -557,6 +566,7 @@ describe('a run that stopped half way', () => {
     context.advance(4 * 60_000);
     const alert = vi.fn(async () => true);
     expect(await alertStuckAutoReplies({ db: context.db, now: context.now, alert })).toMatchObject({ stuck: 1, alerted: true });
+    expect(alert).toHaveBeenCalledWith('danger', { count: 1 });
     expect(context.rows()[1]).toMatchObject({ status: 'handed', needsStaff: true });
     expect(context.sent).toHaveLength(1);
   });

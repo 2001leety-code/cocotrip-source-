@@ -17,13 +17,16 @@ const RULES = `You translate one customer message for the Korean staff of a tour
 Rules:
 1. Output only the Korean translation, complete, sentence by sentence. Never summarize, shorten, explain, answer or soften anything.
 2. Keep numbers, prices, dates, times, addresses, flight numbers, links and names exactly as written. Keep the line breaks.
-3. Marks like ⟦1⟧ stand for a phone number or a mail address: keep each of them exactly, once, where it belongs.
+3. Marks like ⟦1⟧ stand for a number, a link or a mail address: keep each of them exactly, once, where it belongs.
 4. When a word can mean two things, translate the likelier one and put the original word in parentheses after it.`;
 
 export const needsKorean = text => typeof text === 'string' && text.trim() !== '' && customerLanguage(text) !== 'ko';
 
-/** Phone numbers, other long numbers and mail addresses. NFKC first, so that full-width digits count too. */
-const CONTACT = /[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}|\+?\(?\d(?:[^\p{L}\d\n]{0,3}\d){6,}/giu;
+/**
+ * Links, everything around an @, and every number of three digits or more: a guest can write a phone number in several messages, so a part
+ * of one counts as well. NFKC first, so that full-width digits count too.
+ */
+const CONTACT = /https?:\/\/\S+|[^\s<>]*@[^\s<>]*|\+?\(?\d(?:[^\p{L}\d\n]{0,3}\d){2,}/giu;
 /** The AI only picks a manual number: it needs none of them. */
 export const withoutContacts = text => text.normalize('NFKC').replace(CONTACT, found => (found.includes('@') ? '[email]' : '[number]'));
 /** For the translation they are put back afterwards. */
