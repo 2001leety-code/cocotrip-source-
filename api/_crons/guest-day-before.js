@@ -106,7 +106,8 @@ async function acceptedDriver(b, read, nowMs) {
 
 /** 예약 문서의 guestDayBefore = { state, atMs, key, tries, sentKey, count, told, owe }. 손님 정보와 기사님 번호는 적지 않는다.
  *  told = 마지막으로 운영자에게 알린 것 '종류:내용'. 메일이 가면 지운다 — 예전에 알린 내용으로 되돌아가도 다시 알리려고.
- *  owe = 알리려다 못 보낸 것. 다음 실행이 먼저 보낸다. */
+ *  알리지 못했으면 told 를 앞의 것으로 되돌린다. 다음 실행이 그때 상황을 새로 보고 알리므로 낡은 알림이 메일을 막지 않는다.
+ *  owe = "갔는지 모름" 을 알리지 못한 메일의 key. 이것만은 다음 실행이 다시 알아낼 수 없어 적어 둔다. */
 const memo = (b) => (b.guestDayBefore && typeof b.guestDayBefore === 'object' ? b.guestDayBefore : {});
 
 /**
@@ -130,17 +131,13 @@ async function claim({ db, id, nowMs, handEntered, own }) {
     const tell = (kind, patch = {}) => {
       if (was.told === kind) return { do: 'nothing' };
       save({ ...patch, told: kind });
-      return { do: 'tell', kind, booking: b };
+      return { do: 'tell', kind, booking: b, prev: was.told };
     };
 
     if (was.state === 'sending') {
       if (nowMs - was.atMs < STEP_CLAIM_STALE_MS) return { do: 'busy' };
       // 보내다가 끊겼다. 갔을 수 있으니 보낸 것으로 적고 사람에게 맡긴다.
       return tell(`unknown:${was.key}`, { state: '', sentKey: was.key, count: (was.count || 0) + 1 });
-    }
-    if (was.owe) {
-      save({ owe: '' });
-      return { do: 'tell', kind: was.owe, booking: b };
     }
     if (stale && !driverSettled(b, nowMs)) {
       if (!was.sentKey) return { do: 'nothing' }; // 받은 안내가 없으니 틀린 번호도 없다. 배차는 배차 알림이 맡는다.
@@ -155,6 +152,7 @@ async function claim({ db, id, nowMs, handEntered, own }) {
     if (!driver.name || !driver.phone) return tell(`${driver.phone ? 'no_name' : 'no_phone'}:${key}`);
 
     if (was.sentKey === key) {
+      if (was.owe === key) return tell(`unknown:${key}`, { owe: '' });
       // 마지막으로 보낸 메일과 지금 내용이 같다. 그 사이 "직접 알려 주세요" 라고 했으면 손님이 다른 내용을 들었을 수 있다.
       // 어느 메일이 맞다고는 하지 않는다(갔는지 모르는 메일도 보낸 것으로 적는다) → 지금 예약 화면대로 알려 달라고 한다.
       return was.told && !was.told.endsWith(`:${key}`) ? tell(`back:${key}`) : { do: 'nothing' };
@@ -203,8 +201,8 @@ const TELL = {
   unknown: '⚠️ <b>손님께 보낸 하루 전 안내 메일이 갔는지 알 수 없어요. 두 번 갈까 봐 다시 보내지 않았어요.</b> 손님께 받으셨는지 직접 확인해 주세요.',
 };
 
-/** 운영자에게 알린다. 못 보냈으면 적어 두고 다음 실행에 다시 알린다. */
-async function tellOwner({ db, id, kind, booking }) {
+/** 운영자에게 알린다. 못 보냈으면 알리지 않은 것으로 되돌린다(prev = 앞서 알린 것). */
+async function tellOwner({ db, id, kind, booking, prev = '' }) {
   const text = `${TELL[kind.split(':')[0]]}\n예약번호: <code>${escapeTelegram(booking.bookingRef || id)}</code>\n날짜: ${escapeTelegram(booking.tourDate)}`;
   const sent = await notifyOperator('todo', text, { skipPrefix: true }).catch((err) => ({ ok: false, error: err.message }));
   if (sent.ok) return;
@@ -213,7 +211,7 @@ async function tellOwner({ db, id, kind, booking }) {
     const ref = db.collection('bookings').doc(id);
     const snap = await tx.get(ref);
     const was = memo((snap.exists && snap.data()) || {});
-    if (was.told === kind) tx.update(ref, { guestDayBefore: { ...was, owe: kind } });
+    if (was.told === kind) tx.update(ref, { guestDayBefore: { ...was, told: prev, ...(kind.startsWith('unknown:') && { owe: was.sentKey }) } });
   }).catch(() => {});
 }
 
@@ -234,8 +232,9 @@ async function handleOne({ db, id, nowMs, handEntered }) {
     console.error('[guest-day-before] 발송 실패:', id, err && err.code);
     if (!isAmbiguousSendError(err)) { await settle({ db, id, atMs: nowMs, make: () => ({}) }); return 'not_sent'; }
     let kind = '';
-    await settle({ db, id, atMs: nowMs, make: (was) => { kind = `unknown:${was.key}`; return { sentKey: was.key, count: (was.count || 0) + 1, told: kind }; } });
-    if (kind) await tellOwner({ db, id, kind, booking });
+    let prev = '';
+    await settle({ db, id, atMs: nowMs, make: (was) => { kind = `unknown:${was.key}`; prev = was.told; return { sentKey: was.key, count: (was.count || 0) + 1, told: kind }; } });
+    if (kind) await tellOwner({ db, id, kind, booking, prev });
     return 'unknown';
   }
   await settle({ db, id, atMs: nowMs, make: (was) => ({ sentKey: was.key, sentAtMs: nowMs, count: (was.count || 0) + 1, tries: 0, told: '', owe: '' }) });

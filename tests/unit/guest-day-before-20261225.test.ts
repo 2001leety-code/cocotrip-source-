@@ -663,6 +663,19 @@ describe('PC 검사 5회차에서 나온 것', () => {
     h.ownerOk = true; await run(); await run();
     expect(h.owner.map((t) => t.includes('알 수 없어요'))).toEqual([true, true]);
   });
+  it('못 보낸 옛 알림이 새 기사님의 고친 메일을 막지 않는다', async () => {
+    const db = setup({ B: site() });
+    await run();
+    db.patch('bookings/B', { dispatchStatus: 'rejected', updatedAt: ts(EVE) });
+    h.ownerOk = false; await run();
+    h.ownerOk = true;
+    db.patch('bookings/B', { dispatchStatus: 'accepted', ...reassign(8, '나기사') });
+    h.owner.length = 0;
+    await run();
+    expect(h.mails).toHaveLength(2); // 바로 고친 메일
+    await run();
+    expect(h.owner).toEqual([]); // 지난 상황의 알림은 뒤늦게 가지 않는다
+  });
   it('번호 없는 기사님이 또 번호 없는 다른 기사님으로 바뀌면 다시 알린다. 같은 내용으로는 한 번뿐이다', async () => {
     const db = setup({ B: site(reassign(9, '다기사')) }, ON, { drivers: { 9: { name: '다기사' }, 10: { name: '마기사' } } });
     await run(); await run();
