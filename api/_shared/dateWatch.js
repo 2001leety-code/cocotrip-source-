@@ -63,6 +63,7 @@ export const WRITTEN_DATES = Object.freeze([
 export const TAX_DATES = Object.freeze(['2027-01-10', '2027-01-11', '2027-01-25', '2027-02-01', '2027-03-31']);
 
 const at = (iso) => Date.parse(`${iso}T00:00:00Z`);
+// 끝나는 날은 그날을 포함한다(end inclusive): 당일은 0일 남음, 지난 날은 그다음 날부터.
 const daysBetween = (from, to) => Math.round((at(to) - at(from)) / DAY_MS);
 const addDays = (iso, days) => new Date(at(iso) + days * DAY_MS).toISOString().slice(0, 10);
 const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(at(v));
