@@ -10,6 +10,8 @@
  *   - 밤 10시~아침 8시에는 아무것도 읽지 않고, 8시 첫 실행에서 "밤사이 답을 기다리는 문의 N건" 한 통으로 낸다.
  *   - 보내기 전에 WAIT_COLLECTION 에 먼저 적는다(트랜잭션) → 두 실행이 겹쳐도 한 통. 갔는지 모르면 다시 보내지 않고,
  *     확실히 안 간 것만 되돌려 다음 실행이 다시 낸다.
+ *   - 답으로 치는 것은 확실히 나간 답장뿐이다. 보내는 중이면 다음 실행이 다시 보고, 실패했거나 결과를 모르면 아직 기다리는 문의다.
+ *     답장을 쓰기 시작한 뒤에 들어온 글은 그 답장이 답한 글이 아니다.
  *   - 한 곳을 못 읽어도 나머지는 알린다. 못 읽은 곳은 글과 결과에 남기고 0건이라고 하지 않는다.
  *   - 폰 알림을 받을 기기가 없거나 폰에 확실히 안 갔으면 다른 운영자 알림과 같은 길(notifyOperator)로 보낸다.
  * 손님에게는 아무것도 보내지 않고, 문의·메일·채팅 문서는 읽기만 한다.
@@ -36,11 +38,12 @@ const SECOND_MS = 60 * MIN;
 /** 아침 8시에 낸 문의가 몇 분 뒤 60분이 됐다고 바로 또 울리지 않게. */
 const MIN_GAP_MS = 30 * MIN;
 const CHECK_BUDGET_MS = 25_000;
+/** 한 번에 읽는 수. 오래된 것부터 MAX_PAGES 쪽까지 읽고, 그래도 남으면 글에 "이상"이라고 적는다. */
 const LIMIT = { quote: 100, inbox: 300, chat: 100, chatMessages: 300 };
+const MAX_PAGES = 5;
 const CHANNELS = { whatsapp: '왓츠앱', email: '메일', chat: '사이트 채팅', quote: '견적' };
-/** 운영자가 이미 답을 보낸(보내는 중인) 견적. manual_required 는 메일 주소가 없거나 발송에 실패한 것이라 아직 기다리는 문의다. */
-const QUOTE_ANSWERING = new Set(['sent', 'sending', 'retryable', 'outcome_unknown']);
-const REPLY_SENT = new Set(['provider_accepted', 'sending', 'outcome_unknown']);
+/** 보내기 시작한 지 이만큼 지나도 끝나지 않으면 "보내는 중"이 아니라 결과를 모르는 답장이다. */
+const SENDING_MS = 10 * MIN;
 /** 글이 아닌 왓츠앱 신호 (external-inbox-store.js NOT_A_QUESTION 과 같다). */
 const NOT_A_QUESTION = new Set(['reaction', 'system']);
 /** Gmail 이 스스로 나눈 광고·자동 알림·영수증, 우리가 쓴 글, 지운 글. */
@@ -59,23 +62,31 @@ const lasted = (ms) => {
 };
 
 // ── 언제 알릴지 ──
-const reminded = (state, sinceMs) => (state?.sinceMs === sinceMs ? state.sent || 0 : 0);
+// 글 하나 = { at: 손님이 쓴 때, seenAt: 우리 장부에 들어온 때 }. 기다린 시간은 at 으로 재고,
+// 어디까지 봤는지(doneThroughMs)는 seenAt 으로 적는다. 메일은 몇 분 늦게 들어와서 at 으로 적으면 늦게 들어온 글을 영영 건너뛴다.
+const oldestOf = (marks) => marks.reduce((a, b) => (b.at < a.at ? b : a));
+const lastSeen = (marks) => Math.max(...marks.map((mark) => mark.seenAt));
+/** 이 문의에 이미 보낸 알림 수. 10분 알림 뒤에 더 오래된 글이 늦게 들어와도 같은 문의다(같은 알림을 또 보내지 않는다). */
+function reminded(state, oldest) {
+  if (state?.sent === 1) return oldest.at <= state.sinceMs || oldest.seenAt <= state.sentAtMs ? 1 : 0;
+  return state?.sent === 2 && oldest.seenAt <= state.doneThroughMs ? 2 : 0; // 60분 알림 뒤에 들어온 글은 새 문의다
+}
 const secondDueAt = (state) => Math.max(state.sinceMs + SECOND_MS, (state.sentAtMs || 0) + MIN_GAP_MS);
 /** @returns {{ stage: 1|2, night: boolean }|null} night = 알릴 때가 밤이라 아침까지 미룬 것 */
-export function dueReminder(sinceMs, state, nowMs) {
-  const sent = reminded(state, sinceMs);
+export function dueReminder(oldest, state, nowMs) {
+  const sent = reminded(state, oldest);
   if (sent >= 2) return null;
-  const dueAt = sent === 1 ? secondDueAt(state) : sinceMs + FIRST_MS;
+  const dueAt = sent === 1 ? secondDueAt(state) : oldest.at + FIRST_MS;
   if (nowMs < dueAt) return null;
-  return { stage: sent === 1 || nowMs - sinceMs >= SECOND_MS ? 2 : 1, night: isQuietTime(dueAt) };
+  return { stage: sent === 1 || nowMs - oldest.at >= SECOND_MS ? 2 : 1, night: isQuietTime(dueAt) };
 }
 /** 자세히 읽을 필요가 있는가. 5분마다 도는 일이라 때가 안 된 문의는 기록만 보고 넘긴다. */
-function needsCheck({ times, partial }, state, nowMs) {
-  const fresh = times.filter((at) => at > (state?.doneThroughMs || 0));
+function needsCheck({ marks, partial }, state, nowMs) {
+  const fresh = marks.filter((mark) => mark.seenAt > (state?.doneThroughMs || 0));
   if (!fresh.length) return false;
   if (state?.sent === 1 && nowMs >= secondDueAt(state)) return true;
-  const unseen = state?.sent ? fresh.filter((at) => at > state.sentAtMs) : fresh;
-  return unseen.length > 0 && (partial || nowMs - Math.min(...unseen) >= FIRST_MS);
+  const unseen = state?.sent ? fresh.filter((mark) => mark.seenAt > state.sentAtMs) : fresh;
+  return unseen.length > 0 && (partial || nowMs - oldestOf(unseen).at >= FIRST_MS);
 }
 
 // ── 글 ──
@@ -90,32 +101,52 @@ export function reminderText(items, nowMs, { failed = [], more = false } = {}) {
       : `답을 기다리는 문의 ${count}`;
   const body = [`${channels.map(([name, n]) => `${name} ${n}건`).join(', ')}. ${items.length > 1 ? '가장 오래 기다린 시간은' : '기다린 시간은'} ${lasted(oldest)}이에요.`,
     'AI 운영센터를 열어 답해 주세요.',
-    items.some((item) => item.unverified) ? '메일은 이미 답하셨는지 확인하지 못했어요.' : '',
+    items.some((item) => item.unverified) ? '답이 이미 갔는지 확인하지 못한 문의가 있어요.' : '',
     failed.length ? `확인하지 못한 곳이 있어요(${failed.map((key) => CHANNELS[key]).join(', ')}).` : ''].filter(Boolean).join(' ');
   return { title, body };
 }
 
-// ── 읽기: 각 곳은 [{ key, channel, times, partial?, check(doneThroughMs) → { waiting: ms[], unverified? } }] 를 준다 ──
-async function quoteWaits({ db }, fromMs) {
-  const snap = await db.collection('charter_inquiries').where('createdAt', '>=', new Date(fromMs)).orderBy('createdAt', 'desc')
-    .select('createdAt', 'status', 'isTest', 'testMode', 'responseWorkflow.deliveryStatus').limit(LIMIT.quote).get();
-  const groups = snap.docs.flatMap((doc) => {
+// ── 읽기: 각 곳은 [{ key, channel, marks, partial?, check(doneThroughMs) → { waiting: marks, unverified?, undecided? } }] 를 준다 ──
+// undecided = 답장이 지금 나가는 중이다. 알리지도 않고 "답했다"고 적지도 않는다.
+/** 오래 기다린 손님이 빠지지 않게 오래된 것부터 끝까지 읽는다. */
+async function readOldestFirst(query, limit, { now, deadline }) {
+  const docs = [];
+  for (let page = query.limit(limit), read = 1; ; read++) {
+    const snap = await page.get();
+    docs.push(...snap.docs);
+    if (snap.docs.length < limit) return { docs, more: false };
+    if (read >= MAX_PAGES || now() >= deadline) return { docs, more: true };
+    page = query.startAfter(snap.docs.at(-1)).limit(limit);
+  }
+}
+
+/** 답했거나 답이 나가는 중인 견적. manual_required·not_sent 와, 다시 보내기로 한 때가 지나도 못 보낸 retryable 은 아직 기다리는 문의다. */
+function quoteAnswering(workflow, nowMs) {
+  return ['sent', 'sending'].includes(workflow?.deliveryStatus) // 멈춘 sending 은 inquiry-response-sweep 이 outcome_unknown 으로 바꾼다
+    || (workflow?.deliveryStatus === 'retryable' && workflow.nextDeliveryAttemptAtMs > nowMs - SENDING_MS);
+}
+async function quoteWaits({ db }, fromMs, context) {
+  const { docs, more } = await readOldestFirst(db.collection('charter_inquiries').where('createdAt', '>=', new Date(fromMs)).orderBy('createdAt', 'asc')
+    .select('createdAt', 'status', 'isTest', 'testMode', 'responseWorkflow.deliveryStatus', 'responseWorkflow.nextDeliveryAttemptAtMs'), LIMIT.quote, context);
+  const groups = docs.flatMap((doc) => {
     const data = doc.data();
     const time = sourceTime(data.createdAt);
-    if (!time || !isOwnerSourceCandidate('charter_inquiries', data) || QUOTE_ANSWERING.has(data.responseWorkflow?.deliveryStatus)) return [];
+    if (!time || !isOwnerSourceCandidate('charter_inquiries', data) || quoteAnswering(data.responseWorkflow, context.nowMs)) return [];
     const at = Math.floor(timeToMs(time));
-    return [{ key: ownerHash('inquiry-wait', 'quote', doc.id), channel: 'quote', times: [at], check: async () => ({ waiting: [at] }) }];
+    const marks = [{ at, seenAt: at }];
+    return [{ key: ownerHash('inquiry-wait', 'quote', doc.id), channel: 'quote', marks,
+      check: async () => ({ waiting: marks, unverified: data.responseWorkflow?.deliveryStatus === 'outcome_unknown' }) }];
   });
-  return { groups, more: snap.docs.length >= LIMIT.quote };
+  return { groups, more };
 }
 
 /** 메일은 대부분 Gmail 에서 바로 답하므로 그 대화의 표식과 시각만 본다(제목·글·주소는 요청하지 않는다). */
 async function gmailThread(readThread, config, rows) {
   const data = await readThread(config, rows[0].data.providerThreadId);
-  if (!data) return { repliedAtMs: 0, guest: new Set() }; // 지운 대화
+  if (!data) return { sentAtMs: [], guest: new Set() }; // 지운 대화
   if (!Array.isArray(data.messages) || data.messages.some((m) => !m || !Array.isArray(m.labelIds) || !/^\d+$/.test(m.internalDate || ''))) throw new Error('GMAIL_THREAD_INVALID');
   return {
-    repliedAtMs: Math.max(0, ...data.messages.filter((m) => m.labelIds.includes('SENT')).map((m) => Number(m.internalDate))),
+    sentAtMs: data.messages.filter((m) => m.labelIds.includes('SENT')).map((m) => Number(m.internalDate)),
     // 보관함으로 치웠거나(받은편지함 표식 없음) 광고·자동 알림이면 답을 기다리는 문의가 아니다.
     // 두 번째 메일함은 운영자가 직접 고른 표식이라 Gmail 의 분류(CATEGORY_)는 보지 않는다.
     guest: new Set(data.messages.filter((m) => m.labelIds.includes(config.labelId)
@@ -123,12 +154,14 @@ async function gmailThread(readThread, config, rows) {
   };
 }
 
-async function inboxWaits({ db, documentId }, fromMs, { nowMs, configs, readThread }) {
+async function inboxWaits({ db, documentId }, fromMs, context) {
+  const { now, nowMs, configs, readThread } = context;
   if (!Object.values(configs).some((config) => config.ready)) return { groups: [], more: false };
-  const snap = await db.collection(EXTERNAL_INBOX_MESSAGES_COLLECTION).where('receivedAtMs', '>=', fromMs).orderBy('receivedAtMs', 'desc')
-    .select(...INBOX_FIELDS).limit(LIMIT.inbox).get();
+  // 확인을 시작한 뒤 들어온 글은 다음 실행이 본다. 지금 섞으면 판정하지 못한 채 "봤다"고 적힌다.
+  const { docs, more } = await readOldestFirst(db.collection(EXTERNAL_INBOX_MESSAGES_COLLECTION).where('receivedAtMs', '>=', fromMs)
+    .where('receivedAtMs', '<=', nowMs).orderBy('receivedAtMs', 'asc').select(...INBOX_FIELDS), LIMIT.inbox, context);
   const cases = new Map();
-  for (const doc of snap.docs) {
+  for (const doc of docs) {
     const data = doc.data();
     if (!isOwnerSourceCandidate(EXTERNAL_INBOX_MESSAGES_COLLECTION, data) || !data.caseId || data.sourceAtMs < fromMs || NOT_A_QUESTION.has(data.kind)) continue;
     const config = data.channel === 'email' ? companyGmailInboxConfigForAccount(configs, data.accountId) : configs.whatsapp;
@@ -138,51 +171,63 @@ async function inboxWaits({ db, documentId }, fromMs, { nowMs, configs, readThre
       const address = String(mail.recipient || '').toLowerCase();
       if (mail.autoSubmitted || mail.listHeader || mail.noReply || address === config.accountId || address.endsWith('@cocotripkr.com')) continue;
     }
-    cases.set(data.caseId, [...(cases.get(data.caseId) || []), { id: doc.id, data, config }]);
+    cases.set(data.caseId, [...(cases.get(data.caseId) || []), { id: doc.id, data, config, at: data.sourceAtMs, seenAt: data.receivedAtMs }]);
   }
   const groups = [...cases].map(([caseId, all]) => ({
-    key: ownerHash('inquiry-wait', 'inbox', caseId), channel: all[0].data.channel, times: all.map((row) => row.data.sourceAtMs),
+    key: ownerHash('inquiry-wait', 'inbox', caseId), channel: all[0].data.channel, marks: all.map(({ at, seenAt }) => ({ at, seenAt })),
     check: async (doneThroughMs) => {
-      const fresh = all.filter((row) => row.data.sourceAtMs > doneThroughMs);
+      const fresh = all.filter((row) => row.seenAt > doneThroughMs);
       // 새 문의 알림과 같은 문: 상담이 끝났거나(STOP·24시간) 보관이 끝난 글은 뺀다. 왓츠앱 자동 답장이 붙으면 봇이 끝낸 글도 여기서 빠진다.
-      const allowed = await Promise.all(fresh.map((row) => externalInboxEventAllowed(db, row.id, row.data, nowMs, configs)));
+      const allowed = await Promise.all(fresh.map((row) => externalInboxEventAllowed(db, row.id, row.data, now(), configs)));
       let rows = fresh.filter((_, index) => allowed[index]);
       if (!rows.length) return { waiting: [] };
       const inboxCase = await db.collection(INBOX_CASES_COLLECTION).doc(caseId).get();
       if (inboxCase.data()?.status === 'closed') return { waiting: [] };
-      const ids = rows.slice(0, 30).map((row) => externalInboxReplyDocId({ channel: row.data.channel, messageId: row.id }));
-      const replies = await db.collection(EXTERNAL_INBOX_REPLY_WORKFLOWS).where(documentId, 'in', ids).select('status', 'updatedAtMs').limit(30).get();
-      let answeredAtMs = Math.max(0, ...replies.docs.map((doc) => doc.data()).filter((row) => REPLY_SENT.has(row.status)).map((row) => row.updatedAtMs));
-      let unverified = false;
-      if (rows[0].data.channel === 'email' && rows.some((row) => row.data.sourceAtMs > answeredAtMs)) {
+      // 답장은 이미 본 앞 글에 달렸을 수도 있어 같은 상담의 글을 모두 찾아본다.
+      const ids = all.slice(-30).map((row) => externalInboxReplyDocId({ channel: row.data.channel, messageId: row.id }));
+      const snap = await db.collection(EXTERNAL_INBOX_REPLY_WORKFLOWS).where(documentId, 'in', ids).select('status', 'updatedAtMs', 'approval.approvedAtMs').limit(30).get();
+      const replies = snap.docs.map((doc) => doc.data()).map((reply) => ({ ...reply, approvedAtMs: reply.approval?.approvedAtMs || reply.updatedAtMs }));
+      const accepted = replies.filter((reply) => reply.status === 'provider_accepted');
+      const sending = replies.filter((reply) => reply.status === 'sending' && nowMs - reply.updatedAtMs < SENDING_MS);
+      // 관리 화면의 답장은 운영자가 보내기로 한 때까지 화면에 들어와 있던 글에만 답한 것이다. 보내는 사이 들어온 글은 남는다.
+      const coveredBy = (list) => (row) => list.some((reply) => row.seenAt <= reply.approvedAtMs);
+      rows = rows.filter((row) => !coveredBy(accepted)(row));
+      const answering = rows.filter(coveredBy(sending));
+      rows = rows.filter((row) => !answering.includes(row));
+      let unverified = replies.some((reply) => !accepted.includes(reply) && !sending.includes(reply) && ['sending', 'outcome_unknown'].includes(reply.status));
+      if (rows.length && rows[0].data.channel === 'email') {
         try {
-          const { repliedAtMs, guest } = await gmailThread(readThread, rows[0].config, rows);
-          answeredAtMs = Math.max(answeredAtMs, repliedAtMs);
-          rows = rows.filter((row) => guest.has(row.data.providerMessageId));
+          const { sentAtMs, guest } = await gmailThread(readThread, rows[0].config, rows);
+          // 관리 화면에서 보낸 답장은 위에서 이미 셌다. 여기서는 Gmail 에서 직접 보낸 답만 본다.
+          const repliedAtMs = Math.max(0, ...sentAtMs.filter((at) => !accepted.some((reply) => at >= reply.approvedAtMs - 1000 && at <= reply.updatedAtMs + 1000)));
+          rows = rows.filter((row) => guest.has(row.data.providerMessageId) && row.at > repliedAtMs);
+          unverified = false;
         } catch { unverified = true; } // 놓치는 것보다 한 번 더 알리는 편이 낫다. 글에 "확인하지 못했다"고 적는다.
       }
-      return { waiting: rows.map((row) => row.data.sourceAtMs).filter((at) => at > answeredAtMs), unverified };
+      return { waiting: rows.map(({ at, seenAt }) => ({ at, seenAt })), unverified, undecided: answering.length > 0 };
     },
   }));
-  return { groups, more: snap.docs.length >= LIMIT.inbox };
+  return { groups, more };
 }
 
 /** staffNeeded = 챗봇이 담당자에게 넘긴 답 (chat.js → chat-relay.js). 표식이 없던 때의 채팅은 알리지 않는다. */
-async function chatWaits({ db }, fromMs) {
-  const snap = await db.collection('chat_sessions').where('staffNeededAtMs', '>=', fromMs).orderBy('staffNeededAtMs', 'desc')
-    .select('staffNeededAtMs').limit(LIMIT.chat).get();
-  const groups = snap.docs.map((doc) => ({
+async function chatWaits({ db }, fromMs, context) {
+  const { docs, more } = await readOldestFirst(db.collection('chat_sessions').where('staffNeededAtMs', '>=', fromMs).orderBy('staffNeededAtMs', 'asc')
+    .select('staffNeededAtMs'), LIMIT.chat, context);
+  const groups = docs.map((doc) => ({
     // partial: 표식은 마지막으로 넘긴 때다. 처음 넘긴 때는 대화에서 읽는다.
-    key: ownerHash('inquiry-wait', 'chat', doc.id), channel: 'chat', times: [doc.data().staffNeededAtMs], partial: true,
+    key: ownerHash('inquiry-wait', 'chat', doc.id), channel: 'chat', marks: [{ at: doc.data().staffNeededAtMs, seenAt: doc.data().staffNeededAtMs }], partial: true,
     check: async (doneThroughMs) => {
       const messages = await db.collection('chat_sessions').doc(doc.id).collection('messages').where('ts', '>=', new Date(fromMs)).orderBy('ts', 'desc')
-        .select('from', 'ts', 'staffNeeded').limit(LIMIT.chatMessages).get();
+        .select('from', 'ts', 'staffNeeded', 'replyStartedAtMs').limit(LIMIT.chatMessages).get();
       const rows = messages.docs.map((message) => message.data()).map((row) => ({ ...row, at: Math.floor(timeToMs(sourceTime(row.ts))) }));
-      const answeredAtMs = Math.max(doneThroughMs, ...rows.filter((row) => row.from === 'admin').map((row) => row.at));
-      return { waiting: rows.filter((row) => row.staffNeeded === true && row.at > answeredAtMs).map((row) => row.at) };
+      const answeredAtMs = Math.max(doneThroughMs, ...rows.filter((row) => row.from === 'admin').map((row) => row.replyStartedAtMs || row.at));
+      // 상담의 표식과 대화의 글은 따로 저장된다. 글이 아직 안 보여도 표식만으로 기다리는 문의다.
+      const handedOver = [doc.data().staffNeededAtMs, ...rows.filter((row) => row.staffNeeded === true).map((row) => row.at)];
+      return { waiting: handedOver.filter((at) => at > answeredAtMs).map((at) => ({ at, seenAt: at })) };
     },
   }));
-  return { groups, more: snap.docs.length >= LIMIT.chat };
+  return { groups, more };
 }
 
 const SOURCES = [
@@ -202,9 +247,9 @@ async function claim(db, items, nowMs) {
     const states = [];
     for (const item of items) states.push(stateOf(await tx.get(waitRef(db, item.key))));
     const taken = items.map((item, index) => ({ ...item, before: states[index] }))
-      .filter(({ before, sinceMs, stage }) => !(before?.doneThroughMs >= sinceMs) && reminded(before, sinceMs) < stage);
-    for (const { key, before, sinceMs, stage, lastMs } of taken) {
-      tx.set(waitRef(db, key), row({ sinceMs, sent: stage, sentAtMs: nowMs, doneThroughMs: stage === 2 ? lastMs : before?.doneThroughMs || 0 }, nowMs));
+      .filter(({ before, oldest, stage, lastSeenMs }) => !(before?.doneThroughMs >= lastSeenMs) && reminded(before, oldest) < stage);
+    for (const { key, before, sinceMs, stage, lastSeenMs } of taken) {
+      tx.set(waitRef(db, key), row({ sinceMs, sent: stage, sentAtMs: nowMs, doneThroughMs: stage === 2 ? lastSeenMs : before?.doneThroughMs || 0 }, nowMs));
     }
     return taken;
   });
@@ -214,9 +259,9 @@ async function release(db, taken, sentAtMs, nowMs) {
   await db.runTransaction(async (tx) => {
     const states = [];
     for (const item of taken) states.push(stateOf(await tx.get(waitRef(db, item.key))));
-    taken.forEach(({ key, before, sinceMs, stage }, index) => {
+    taken.forEach(({ key, before, oldest, sinceMs, stage }, index) => {
       if (states[index]?.sentAtMs !== sentAtMs || states[index].sent !== stage) return;
-      tx.set(waitRef(db, key), row({ sinceMs, sent: reminded(before, sinceMs), sentAtMs: before?.sentAtMs || 0, doneThroughMs: before?.doneThroughMs || 0 }, nowMs));
+      tx.set(waitRef(db, key), row({ sinceMs, sent: reminded(before, oldest), sentAtMs: before?.sentAtMs || 0, doneThroughMs: before?.doneThroughMs || 0 }, nowMs));
     });
   });
 }
@@ -278,7 +323,7 @@ export async function inquiryWaitReminderTask(options = {}) {
   if (!services) return { ok: false, code: 'SERVICES_UNAVAILABLE' };
   const { db } = services;
   const deadline = nowMs + CHECK_BUDGET_MS;
-  const context = { nowMs, configs: externalInboxConfigs(env, nowMs), readThread: threadReader(env, options.fetchImpl || globalThis.fetch, { now, deadline }) };
+  const context = { now, nowMs, deadline, configs: externalInboxConfigs(env, nowMs), readThread: threadReader(env, options.fetchImpl || globalThis.fetch, { now, deadline }) };
 
   const failed = new Set();
   const due = [];
@@ -290,22 +335,22 @@ export async function inquiryWaitReminderTask(options = {}) {
     return result.value.groups;
   });
   // 오래 기다린 것부터. 시간이 모자라면 나머지는 다음 실행이 본다.
-  groups.sort((a, b) => Math.min(...a.times) - Math.min(...b.times));
+  groups.sort((a, b) => oldestOf(a.marks).at - oldestOf(b.marks).at);
   for (const group of groups) {
-    if (!group.partial && nowMs - Math.min(...group.times) < FIRST_MS) continue;
+    if (!group.partial && nowMs - oldestOf(group.marks).at < FIRST_MS) continue;
     if (now() >= deadline) { more = true; break; }
     try {
       const state = stateOf(await waitRef(db, group.key).get());
       if (!needsCheck(group, state, nowMs)) continue;
-      const { waiting, unverified = false } = await group.check(state?.doneThroughMs || 0);
+      const { waiting, unverified = false, undecided = false } = await group.check(state?.doneThroughMs || 0);
       if (!waiting.length) {
-        // 답했거나 끝난 문의: 여기까지는 다시 보지 않는다. 그 뒤에 온 글은 새로 센다.
-        await waitRef(db, group.key).set(row({ doneThroughMs: Math.max(...group.times) }, nowMs), { merge: true });
+        // 답했거나 끝난 문의: 여기까지는 다시 보지 않는다. 그 뒤에 온 글은 새로 센다. 답장이 나가는 중이면 결과를 보고 적는다.
+        if (!undecided) await waitRef(db, group.key).set(row({ doneThroughMs: lastSeen(group.marks) }, nowMs), { merge: true });
         continue;
       }
-      const sinceMs = Math.min(...waiting);
-      const reminder = dueReminder(sinceMs, state, nowMs);
-      if (reminder) due.push({ key: group.key, channel: group.channel, sinceMs, lastMs: Math.max(...waiting, ...group.times), unverified, ...reminder });
+      const oldest = oldestOf(waiting);
+      const reminder = dueReminder(oldest, state, nowMs);
+      if (reminder) due.push({ key: group.key, channel: group.channel, oldest, sinceMs: oldest.at, lastSeenMs: lastSeen([...waiting, ...group.marks]), unverified, ...reminder });
     } catch { failed.add(group.channel); }
   }
 

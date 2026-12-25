@@ -48,6 +48,7 @@ function world(at = NOON) {
   const queries: { name: string; fields: string[] }[] = [];
   const writes: string[] = [];
   let current = at;
+  let step = 0; // 시계를 부를 때마다 이만큼 흐른다
   let chain: Promise<unknown> = Promise.resolve();
   const snapshot = (path: string, row?: Row) => ({ id: path.split('/').at(-1), ref: ref(path), exists: Boolean(row), data: () => row && structuredClone(row) });
   const put = (path: string, data: Row, merge = false) => {
@@ -63,6 +64,7 @@ function world(at = NOON) {
     let fields: string[] = [];
     let order: [string, number] | null = null;
     let maximum = 1e9;
+    let after = '';
     const query: any = {
       doc: (id: string) => ref(`${name}/${id}`),
       where: (field: string, op: string, value: any) => {
@@ -75,12 +77,14 @@ function world(at = NOON) {
       orderBy: (field: string, direction = 'asc') => { order = [field, direction === 'desc' ? -1 : 1]; return query; },
       select: (...names: string[]) => { fields = names; return query; },
       limit: (count: number) => { maximum = count; return query; },
+      startAfter: (last: Row) => { after = last.id; return query; },
       get: async () => {
         if (broken.has(name.split('/')[0])) throw new Error(PRIVATE);
         if (fields.length) queries.push({ name, fields });
         const rows = [...records].filter(([path, row]) => path.startsWith(`${name}/`) && !path.slice(name.length + 1).includes('/') && tests.every((test) => test(path, row)));
         if (order) rows.sort((a, b) => (num(pick(a[1], order![0])) - num(pick(b[1], order![0]))) * order![1]);
-        return { docs: rows.slice(0, maximum).map(([path, row]) => {
+        const from = after ? rows.findIndex(([path]) => path === `${name}/${after}`) + 1 : 0;
+        return { docs: rows.slice(from, from + maximum).map(([path, row]) => {
           if (!fields.length) return snapshot(path, row);
           const out: Row = {};
           for (const field of fields) {
@@ -120,7 +124,7 @@ function world(at = NOON) {
   const notify = vi.fn<(...args: any[]) => Promise<Row>>(async () => ({ ok: true }));
   const auth = { getUser: async () => ({ uid: UID, email: 'fake-owner@example.invalid', emailVerified: true, disabled: false, customClaims: {} }) };
   const loadServices = vi.fn(async () => ({ db, auth, documentId: '__name__' }));
-  const run = () => inquiryWaitReminderTask({ env, now: () => current, loadServices, fetchImpl: gmail, send, notify } as any) as Promise<Row>;
+  const run = () => inquiryWaitReminderTask({ env, now: () => { const was = current; current += step; return was; }, loadServices, fetchImpl: gmail, send, notify } as any) as Promise<Row>;
 
   const quote = (id: string, createdMs: number, data: Row = {}) => records.set(`charter_inquiries/${id}`, { status: 'NEW', createdAt: ts(createdMs), name: PRIVATE, email: PRIVATE, details: PRIVATE, ...data });
   const inbox = (channel: 'email' | 'whatsapp', name: string, sourceAtMs: number, data: Row = {}, thread = 'thread1') => {
@@ -146,9 +150,10 @@ function world(at = NOON) {
     records.set(`chat_sessions/${id}`, { lastMessageFrom: rows.at(-1)![0], ...(needed.length ? { staffNeededAtMs: Math.max(...needed) } : {}) });
     rows.forEach(([from, atMs, staff], index) => records.set(`chat_sessions/${id}/messages/m${index}`, { from, text: PRIVATE, ts: ts(atMs), ...(staff ? { staffNeeded: true } : {}) }));
   };
-  const reply = (channel: string, id: string, status: string, atMs: number) => records.set(`external_inbox_reply_workflows/${externalInboxReplyDocId({ channel, messageId: id })}`, { status, updatedAtMs: atMs, text: PRIVATE });
+  const reply = (channel: string, id: string, status: string, atMs: number, approvedAtMs = atMs) => records.set(`external_inbox_reply_workflows/${externalInboxReplyDocId({ channel, messageId: id })}`, { status, updatedAtMs: atMs, approval: { approvedAtMs }, text: PRIVATE });
   const close = (casePath: string, atMs: number) => { const row = records.get(casePath)!; records.set(casePath, transitionInboxCase(row, { action: 'close', expectedRevision: row.revision, confirmation: 'ordinary_no_evidence', nowMs: atMs })); };
   return { records, broken, queries, writes, env, threads, gmail, send, notify, loadServices, run, quote, mail, whatsapp, session, chat, reply, close,
+    ticking: (ms: number) => { step = ms; },
     at: async (ms: number) => { current = ms; return run(); }, said: () => send.mock.calls.map(([, payload]) => payload as { title: string; body: string }) };
 }
 let w: ReturnType<typeof world>;
@@ -206,13 +211,56 @@ describe('답한 문의는 알리지 않는다', () => {
   it.each(['responded', 'rejected', 'closed', 'converted'])('견적 상태 %s', async (status) => {
     w.quote('q1', NOON, { status }); expect(await w.at(NOON + 20 * MIN)).toMatchObject({ code: 'NOTHING_DUE' });
   });
-  it.each([['sent', 0], ['sending', 0], ['retryable', 0], ['outcome_unknown', 0], ['manual_required', 1], ['not_sent', 1]])('견적 답장 상태 %s → %i통', async (deliveryStatus, count) => {
+  it.each([['sent', 0], ['sending', 0], ['retryable', 1], ['outcome_unknown', 1], ['manual_required', 1], ['not_sent', 1]])('견적 답장 상태 %s → %i통', async (deliveryStatus, count) => {
     w.quote('q1', NOON, { responseWorkflow: { deliveryStatus, draftBody: PRIVATE } }); await w.at(NOON + 20 * MIN); expect(w.send).toHaveBeenCalledTimes(count);
+  });
+  it('저절로 다시 보내기로 한 견적 답장은 그때까지 기다리고, 때가 지나도 못 보냈으면 알린다', async () => {
+    w.quote('q1', NOON, { responseWorkflow: { deliveryStatus: 'retryable', nextDeliveryAttemptAtMs: NOON + 15 * MIN } });
+    await w.at(NOON + 20 * MIN); expect(w.send).not.toHaveBeenCalled();
+    await w.at(NOON + 25 * MIN); expect(w.send).toHaveBeenCalledTimes(1);
+  });
+  it('답장이 갔는지 모르면 알리되 확인하지 못했다고 적는다', async () => {
+    w.quote('q1', NOON, { responseWorkflow: { deliveryStatus: 'outcome_unknown' } });
+    const { id } = w.whatsapp('w1', NOON); w.reply('whatsapp', id, 'outcome_unknown', NOON + 3 * MIN);
+    await w.at(NOON + 10 * MIN);
+    expect(w.said()[0]).toMatchObject({ title: '답을 기다리는 문의 2건', body: expect.stringContaining('답이 이미 갔는지 확인하지 못한 문의가 있어요.') });
+  });
+  it('답장이 갔는지 몰라도 Gmail 대화에 보낸 글이 있으면 답한 것이다', async () => {
+    const { id } = w.mail('m1', NOON); w.reply('email', id, 'outcome_unknown', NOON + 3 * MIN);
+    w.threads.get('thread1')!.push({ id: 'ours', at: NOON + 3 * MIN, labelIds: ['SENT'] });
+    expect(await w.at(NOON + 10 * MIN)).toMatchObject({ ok: true, code: 'NOTHING_DUE' });
+  });
+  it.each(['whatsapp', 'email'] as const)('%s: 나가는 중이던 답장이 실패하면 다시 기다리는 문의다', async (channel) => {
+    const { id } = channel === 'email' ? w.mail('m1', NOON) : w.whatsapp('w1', NOON);
+    w.reply(channel, id, 'sending', NOON + 10 * MIN);
+    await w.at(NOON + 10 * MIN); expect(w.send).not.toHaveBeenCalled();
+    w.reply(channel, id, 'failed_pre_send', NOON + 11 * MIN);
+    await w.at(NOON + 15 * MIN); expect(w.send).toHaveBeenCalledTimes(1);
+  });
+  it('보내는 중에서 멈춘 답장은 답한 것이 아니다', async () => {
+    const { id } = w.whatsapp('w1', NOON); w.reply('whatsapp', id, 'sending', NOON + 2 * MIN);
+    await w.at(NOON + 10 * MIN); expect(w.send).not.toHaveBeenCalled();
+    await w.at(NOON + 15 * MIN); expect(w.send).toHaveBeenCalledTimes(1);
+  });
+  it.each(['whatsapp', 'email'] as const)('%s: 답장을 보내는 사이 들어온 새 질문은 답한 것이 아니다', async (channel) => {
+    const add = (name: string, atMs: number) => (channel === 'email' ? w.mail(name, atMs) : w.whatsapp(name, atMs));
+    const { id } = add('one', NOON);
+    w.reply(channel, id, 'provider_accepted', NOON + 5 * MIN + 8000, NOON + 5 * MIN);
+    if (channel === 'email') w.threads.get('thread1')!.push({ id: 'ours', at: NOON + 5 * MIN + 6000, labelIds: ['SENT'] });
+    add('two', NOON + 5 * MIN + 3000);
+    await w.at(NOON + 11 * MIN); expect(w.send).not.toHaveBeenCalled();
+    await w.at(NOON + 16 * MIN); expect(w.said()).toEqual([expect.objectContaining({ body: expect.stringContaining('기다린 시간은 10분') })]);
+  });
+  it('채팅: 담당자 답장을 번역해 저장하는 사이 넘어온 새 질문은 답한 것이 아니다', async () => {
+    w.chat('s1', [['ai', NOON, true], ['ai', NOON + 5 * MIN + 2000, true], ['admin', NOON + 5 * MIN + 4000]]);
+    w.records.get('chat_sessions/s1/messages/m2')!.replyStartedAtMs = NOON + 5 * MIN;
+    await w.at(NOON + 11 * MIN); expect(w.send).not.toHaveBeenCalled();
+    await w.at(NOON + 16 * MIN); expect(w.send).toHaveBeenCalledTimes(1);
   });
   it('자동 접수 확인 메일은 사람의 답이 아니다', async () => {
     w.quote('q1', NOON, { ackWorkflow: { deliveryStatus: 'sent' } }); await w.at(NOON + 10 * MIN); expect(w.send).toHaveBeenCalledTimes(1);
   });
-  it.each([['provider_accepted', 0], ['sending', 0], ['outcome_unknown', 0], ['draft', 1], ['approved', 1], ['failed_pre_send', 1]])('관리 화면 답장 %s → %i통 (왓츠앱·메일)', async (status, count) => {
+  it.each([['provider_accepted', 0], ['sending', 0], ['outcome_unknown', 1], ['draft', 1], ['approved', 1], ['failed_pre_send', 1]])('관리 화면 답장 %s → %i통 (왓츠앱·메일)', async (status, count) => {
     const { id } = w.whatsapp('w1', NOON); w.reply('whatsapp', id, status, NOON + 3 * MIN);
     const mail = w.mail('m1', NOON); w.reply('email', mail.id, status, NOON + 3 * MIN);
     await w.at(NOON + 10 * MIN);
@@ -246,6 +294,67 @@ describe('답한 문의는 알리지 않는다', () => {
   it('채팅: 손님이 계속 물어도 처음 넘긴 때부터 센다', async () => {
     w.chat('s1', [['ai', NOON, true], ['ai', NOON + 9 * MIN, true]]); await w.at(NOON + 10 * MIN);
     expect(w.said()[0].body).toContain('기다린 시간은 10분');
+  });
+});
+
+describe('늦게 보이는 글도 빠지지 않고, 같은 알림은 한 번뿐이다', () => {
+  it('확인을 시작한 뒤 들어온 메일은 다음 실행이 본다', async () => {
+    w.mail('m1', NOON); w.threads.get('thread1')!.push({ id: 'ours', at: NOON + 2 * MIN, labelIds: ['SENT'] });
+    // 12:03 에 온 메일이 12:10 확인이 시작된 바로 뒤에 장부에 들어왔다
+    w.mail('m2', NOON + 3 * MIN, { receivedAtMs: NOON + 10 * MIN + 500 });
+    w.ticking(1000);
+    expect(await w.at(NOON + 10 * MIN)).toMatchObject({ ok: true, code: 'NOTHING_DUE' });
+    w.ticking(0);
+    await w.at(NOON + 15 * MIN);
+    expect(w.said()).toEqual([expect.objectContaining({ body: expect.stringContaining('기다린 시간은 12분') })]);
+  });
+  it('답한 뒤에야 늦게 들어온 글은 더 먼저 쓴 글이라도 건너뛰지 않는다', async () => {
+    w.session(NOON - MIN);
+    w.whatsapp('w2', NOON + 2 * MIN); const { id } = w.whatsapp('w3', NOON + 3 * MIN);
+    w.reply('whatsapp', id, 'provider_accepted', NOON + 5 * MIN);
+    await w.at(NOON + 15 * MIN); expect(w.send).not.toHaveBeenCalled();
+    w.whatsapp('w1', NOON + MIN, { receivedAtMs: NOON + 16 * MIN });
+    await w.at(NOON + 20 * MIN); expect(w.send).toHaveBeenCalledTimes(1);
+  });
+  it('이미 알린 앞 글에 단 답장은 그 뒤에 온 글에도 답한 것이다', async () => {
+    const { id } = w.whatsapp('w1', NOON); await w.at(NOON + 10 * MIN); await w.at(NOON + 60 * MIN);
+    w.whatsapp('w2', NOON + 70 * MIN); w.reply('whatsapp', id, 'provider_accepted', NOON + 72 * MIN);
+    await w.at(NOON + 85 * MIN); expect(w.send).toHaveBeenCalledTimes(2);
+  });
+  it('10분 알림 뒤에 더 오래된 글이 늦게 들어와도 10분 알림을 또 보내지 않는다', async () => {
+    w.whatsapp('w1', NOON); await w.at(NOON + 10 * MIN);
+    w.whatsapp('w0', NOON - 30_000, { receivedAtMs: NOON + 12 * MIN });
+    for (const minute of [15, 20, 30, 60, 65, 100]) await w.at(NOON + minute * MIN);
+    expect(w.said().map((text) => text.title)).toEqual(['왓츠앱 문의가 10분 넘게 답을 기다려요', '왓츠앱 문의가 1시간 넘게 답을 기다려요']);
+  });
+  it('60분 알림까지 간 뒤 늦게 들어온 글은 새로 센다', async () => {
+    w.whatsapp('w1', NOON); await w.at(NOON + 10 * MIN); await w.at(NOON + 60 * MIN);
+    w.whatsapp('w0', NOON - 30_000, { receivedAtMs: NOON + 65 * MIN });
+    await w.at(NOON + 70 * MIN); await w.at(NOON + 75 * MIN); await w.at(NOON + 140 * MIN);
+    expect(w.send).toHaveBeenCalledTimes(3);
+  });
+  it.each([['표식이 먼저', 'messages'], ['글이 먼저', 'mark']])('채팅: %s 저장돼도 10분에 알리고, 두 번 알리지 않는다', async (_name, late) => {
+    w.chat('s1', [['ai', NOON + 40, true]]); // 표식은 글보다 조금 이르다
+    w.records.get('chat_sessions/s1')!.staffNeededAtMs = NOON;
+    const path = late === 'mark' ? 'chat_sessions/s1' : 'chat_sessions/s1/messages/m0';
+    const kept = w.records.get(path)!;
+    w.records.delete(path);
+    await w.at(NOON + 100); expect(w.send).not.toHaveBeenCalled();
+    w.records.set(path, kept);
+    for (const minute of [5, 10, 15, 30]) await w.at(NOON + minute * MIN);
+    expect(w.send).toHaveBeenCalledTimes(1);
+  });
+  it('채팅: 글이 끝내 저장되지 않아도 표식만으로 알리고, 뒤늦게 글이 보여도 또 알리지 않는다', async () => {
+    w.records.set('chat_sessions/s1', { staffNeededAtMs: NOON });
+    await w.at(NOON + 10 * MIN);
+    w.records.set('chat_sessions/s1/messages/m0', { from: 'ai', ts: ts(NOON + 40), staffNeeded: true });
+    await w.at(NOON + 15 * MIN); expect(w.send).toHaveBeenCalledTimes(1);
+  });
+  it('뒤에 온 문의가 많아도 가장 오래 기다린 손님이 빠지지 않는다', async () => {
+    w.quote('oldest', NOON - 40 * MIN); w.chat('oldest', [['ai', NOON - 35 * MIN, true]]);
+    for (let index = 0; index < 130; index++) { w.quote(`q${index}`, NOON - 20 * MIN + index, { status: 'responded' }); w.chat(`s${index}`, [['ai', NOON - 20 * MIN + index, true], ['admin', NOON - 10 * MIN]]); }
+    await w.run();
+    expect(w.said()).toEqual([expect.objectContaining({ title: '답을 기다리는 문의 2건', body: expect.stringContaining('가장 오래 기다린 시간은 40분') })]);
   });
 });
 
@@ -301,7 +410,7 @@ describe('밤 10시부터 아침 8시', () => {
   it('폰이 꺼져 있어도 밤 10시를 넘겨 울리지 않는다', async () => {
     w.quote('q1', kst('28T21:20')); await w.at(kst('28T21:40')); expect(w.send.mock.calls[0][3]).toMatchObject({ ttlSeconds: 1200 });
   });
-  it('낮에 온 새 문의는 밤 글이 아니다', () => { expect(dueReminder(kst('29T07:50'), null, kst('29T08:00'))).toEqual({ stage: 1, night: false }); });
+  it('낮에 온 새 문의는 밤 글이 아니다', () => { expect(dueReminder({ at: kst('29T07:50'), seenAt: kst('29T07:50') }, null, kst('29T08:00'))).toEqual({ stage: 1, night: false }); });
 });
 
 describe('한 통만 간다', () => {
@@ -384,7 +493,7 @@ describe('한 곳을 못 읽어도', () => {
     ['이상한 답', () => w.gmail.mockImplementation(async (url: string) => (url.includes('oauth2') ? Response.json({ access_token: 'fake', token_type: 'Bearer', scope: 'https://www.googleapis.com/auth/gmail.readonly' }) : Response.json({ messages: [{ id: 'm1' }] })))],
   ])('Gmail 이 %s: 놓치지 않게 알리되 확인하지 못했다고 적는다', async (_name, fail) => {
     fail(); w.mail('m1', NOON); await w.at(NOON + 10 * MIN);
-    expect(w.said()[0].body).toContain('메일은 이미 답하셨는지 확인하지 못했어요.');
+    expect(w.said()[0].body).toContain('답이 이미 갔는지 확인하지 못한 문의가 있어요.');
   });
   it('메일함과 왓츠앱이 꺼져 있으면 그곳은 읽지 않는다', async () => {
     w.env.COMPANY_GMAIL_INBOX_ENABLED = 'false'; w.env.SECONDARY_GMAIL_INBOX_ENABLED = 'false'; w.env.WA = 'off'; w.mail('m1', NOON); w.quote('q1', NOON);
@@ -404,8 +513,8 @@ describe('기록과 글', () => {
     expect(w.records.has(path)).toBe(false);
   });
   it('너무 많아 다 못 세면 "이상"이라고 한다', async () => {
-    for (let index = 0; index < 100; index++) w.quote(`q${index}`, NOON);
-    await w.at(NOON + 10 * MIN); expect(w.said()[0].title).toBe('답을 기다리는 문의 100건 이상');
+    for (let index = 0; index < 501; index++) w.quote(`q${index}`, NOON);
+    await w.at(NOON + 10 * MIN); expect(w.said()[0].title).toBe('답을 기다리는 문의 500건 이상');
   });
   it('폰 글자 한도(300자) 안, 긴 줄표 없음', () => {
     const items = ['whatsapp', 'email', 'chat', 'quote'].map((channel) => ({ channel, sinceMs: NOON - 23 * HOUR - 59 * MIN, night: true, unverified: true }));

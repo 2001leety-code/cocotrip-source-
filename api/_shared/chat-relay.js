@@ -51,8 +51,9 @@ export async function recordInquiryMessage({ telegramMessageId, sessionId, langu
  * @param {string} [args.language] — 텍스트의 언어 (ko/en/ja/zh)
  * @param {boolean} [args.translationFailed] — 번역 시도가 실패했는지 (운영자 한글이 그대로 노출됨)
  * @param {boolean} [args.staffNeeded] — 챗봇이 담당자에게 넘긴 답인지
+ * @param {number} [args.replyStartedAtMs] — 담당자 답장을 받은 때. 번역하고 저장하는 사이 들어온 질문은 이 답이 답한 것이 아니다
  */
-export async function saveChatMessage({ sessionId, from, text, adminName, originalText, language, translationFailed, ownerFields, staffNeeded }) {
+export async function saveChatMessage({ sessionId, from, text, adminName, originalText, language, translationFailed, ownerFields, staffNeeded, replyStartedAtMs }) {
   if (!sessionId || !from || !text) return false;
   const db = initAdminDb('chat-relay');
   if (!db) return false;
@@ -70,6 +71,7 @@ export async function saveChatMessage({ sessionId, from, text, adminName, origin
   if (language) payload.language = language;
   if (translationFailed) payload.translationFailed = true;
   if (staffNeeded === true) payload.staffNeeded = true;
+  if (replyStartedAtMs) payload.replyStartedAtMs = replyStartedAtMs;
 
   await Promise.all([
     msgRef.set(payload),
@@ -107,6 +109,7 @@ export async function saveChatMessage({ sessionId, from, text, adminName, origin
  */
 export async function relayAdminReply({ replyToMessageId, text, adminName, botNamespace, updateId }) {
   if (!replyToMessageId || !text) return { relayed: false };
+  const replyStartedAtMs = Date.now();
   // Legacy main-bot caller has no update_id yet. Keep its existing contract, never key by reply target.
   const identity = botNamespace !== undefined || updateId !== undefined
     ? telegramReplyIdentity({ botNamespace, updateId, replyToMessageId, text, adminName: adminName || '관리자' }) : null;
@@ -150,7 +153,7 @@ export async function relayAdminReply({ replyToMessageId, text, adminName, botNa
 
   if (identity) {
     const payload = { from: 'admin', text: displayText, adminName: adminName || null,
-      ts: FieldValue.serverTimestamp(), language: targetLang };
+      ts: FieldValue.serverTimestamp(), replyStartedAtMs, language: targetLang };
     if (translated && text !== displayText) payload.originalText = text;
     if (translationFailed) payload.translationFailed = true;
     return commitTelegramReply({ db, identity, sessionId, targetLang, payload,
@@ -164,6 +167,7 @@ export async function relayAdminReply({ replyToMessageId, text, adminName, botNa
     originalText: translated ? text : undefined,
     language: targetLang,
     translationFailed,
+    replyStartedAtMs,
   });
   return { relayed: saved === true, sessionId, targetLang, translated, translationFailed };
 }

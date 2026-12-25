@@ -261,6 +261,15 @@ describe('inquiry webhook auth, idempotency input and retry status', () => {
 });
 
 describe('hand-over marker for inquiry-wait-reminder', () => {
+  it('a reply keeps the time it was received, before translation, so a question that arrives meanwhile stays unanswered', async () => {
+    db = createFakeFirestore({ 'inquiry_messages/50': { sessionId: 'synthetic-session', language: 'en' } });
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+    mocks.translate.mockImplementation(async () => { clock.mockReturnValue(9_000); return 'Synthetic translation'; });
+    await relayAdminReply(input);
+    clock.mockReturnValue(1_000);
+    await relayAdminReply({ replyToMessageId: 50, text: 'Synthetic reply', adminName: 'Synthetic operator' }); // main bot
+    expect(messages().map(([, row]) => (row as Record<string, unknown>).replyStartedAtMs)).toEqual([1_000, 1_000]);
+  });
   it('only a reply that hands the guest to the team carries it, on the session and on the message', async () => {
     await saveChatMessage({ sessionId: 'asked', from: 'ai', text: 'Synthetic', staffNeeded: true });
     await saveChatMessage({ sessionId: 'answered', from: 'ai', text: 'Synthetic', staffNeeded: false });
