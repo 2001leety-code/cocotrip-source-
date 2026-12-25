@@ -12,7 +12,7 @@ import { SalesRoad } from '@/components/glance/SalesRoad';
 import { ReadSheet } from '@/components/glance/Sheet';
 import { Tally } from '@/components/glance/Tally';
 import { doubtGlanceHome, setGlanceHome } from '@/lib/controlHome';
-import { decideRows, driverName, keepUnread, kstDate, productName, stateLine, type DecideItem, type GlanceData, type StateTone } from '@/lib/controlGlance';
+import { decideRows, driverName, headline, keepUnread, kstDate, productName, stateLine, type DecideItem, type GlanceData, type StateTone } from '@/lib/controlGlance';
 import '@/styles/control-glance.css';
 
 const LEAVE_MS = 1500; // 끝난 카드가 '물어봤어요' 를 보이는 시간
@@ -23,6 +23,8 @@ const FULL = '/admin/ai-center?view=full';
 let kept: { uid: string; data: GlanceData; at: number } | null = null;
 /** 그래프가 올라오는 움직임은 앱을 연 뒤 한 번만. 열 때마다 기다리게 하지 않는다. */
 let shownOnce = false;
+/** 답을 못 받아 보냈는지 모르는 예약. 다른 화면에 다녀와도 같은 예약을 두 번 묻지 않게 앱을 다시 열 때까지 둔다. */
+const asking = new Set<string>();
 
 /** 한 화면에 정할 것을 몇 장 펼 수 있나. 폰은 한 장씩 옆으로 넘기고, 두 줄로 나뉘는 화면(640px 부터)은 남는 높이만큼 편다. */
 const roomNow = () => (window.innerWidth < 640 ? 1 : Math.max(1, Math.floor((window.innerHeight - 330) / 145)));
@@ -38,8 +40,7 @@ function useRoom() {
 }
 
 /** 수가 바뀌면 옛 글씨가 위로 밀려나고 새 글씨가 올라온다. */
-function Headline({ count }: { count: number }) {
-  const text = count === 0 ? '정할 것 없음' : `정할 것 ${count}개`;
+function Headline({ text }: { text: string }) {
   const [seen, setSeen] = useState({ text, before: '' });
   if (seen.text !== text) setSeen({ text, before: seen.text });
   return (
@@ -108,6 +109,8 @@ export default function AdminGlance() {
   const [failed, setFailed] = useState(false);
   /** 방금 물어본 카드: 잠깐 '물어봤어요' 를 보이고 빠진다. */
   const [leaving, setLeaving] = useState<Record<string, { item: DecideItem; text: string; after: string }>>({});
+  /** 읽어 본 횟수. 못 읽었어도 오르므로, 알림은 이 화면을 못 읽을 때도 다시 확인된다. */
+  const [tries, setTries] = useState(0);
   const busy = useRef(false);
   const [sheet, setSheet] = useState<SheetName | null>(null);
   const [picking, setPicking] = useState<DecideItem | null>(null);
@@ -137,6 +140,7 @@ export default function AdminGlance() {
     } finally {
       busy.current = false;
       setLoading(false);
+      setTries((n) => n + 1);
     }
   }, [user]);
 
@@ -147,13 +151,19 @@ export default function AdminGlance() {
     return () => { window.clearTimeout(first); document.removeEventListener('visibilitychange', onReturn); };
   }, [load]);
   useEffect(() => { if (data) shownOnce = true; }, [data]);
+  // 켜 둔 채 자정이 지나면 오늘 일정과 매출이 어제 것이 된다. 날이 바뀌면 새로 읽는다.
+  const day = kstDate(now);
+  const [openedDay] = useState(day);
+  useEffect(() => {
+    if (day === openedDay) return;
+    const next = window.setTimeout(() => { void load(); }, 0);
+    return () => window.clearTimeout(next);
+  }, [day, openedDay, load]);
 
-  /** 답을 기다리는 예약. 창을 닫았다 다시 열어도 같은 예약을 두 번 묻지 않는다. */
-  const asking = useRef(new Set<string>());
   const askDriver = useCallback<AskDriver>(async (item, driver) => {
     if (!user) return { ok: false, warning: '로그인이 풀렸어요. 다시 로그인해 주세요.' };
-    if (asking.current.has(item.id)) return { ok: false, unsure: true, warning: '이 예약은 이미 물어보는 중이에요. 달력에서 확인해 주세요.' };
-    asking.current.add(item.id);
+    if (asking.has(item.id)) return { ok: false, unsure: true, warning: '이 예약은 이미 물어보는 중이에요. 달력에서 확인해 주세요.' };
+    asking.add(item.id);
     try {
       const token = await user.getIdToken();
       const response = await fetch('/api/admin-update-booking', {
@@ -162,7 +172,7 @@ export default function AdminGlance() {
         body: JSON.stringify({ orderID: item.recordId, action: 'dispatch', driverChatId: driver.id }),
       });
       const result: { ok?: boolean; partial?: boolean; error?: string } = await response.json();
-      asking.current.delete(item.id);
+      asking.delete(item.id);
       if (!response.ok || !result.ok) return { ok: false, warning: `보내지 못했어요. ${result.error || ''}`.trim() };
       if (result.partial) return { ok: false, warning: `${driverName(driver.name)} 텔레그램에 글이 안 갔어요. 전화로 알려 주시거나 다른 분을 골라 주세요.` };
       return { ok: true };
@@ -212,7 +222,7 @@ export default function AdminGlance() {
       <main className="cg-page">
         <div className="cg-column">
           <div className="cg-top">
-            <GlanceAlerts refreshKey={read} today={today} />
+            <GlanceAlerts refreshKey={tries} today={today} />
             <button type="button" className="cg-refresh" onClick={() => { void load(); }} disabled={loading} aria-label="다시 확인">
               <span role="status">{loading ? '확인하는 중' : data ? checked(read, now) : ''}</span>
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
@@ -221,7 +231,7 @@ export default function AdminGlance() {
 
           <header className="cg-head">
             <div className="cg-between items-center">
-              {data ? <Headline count={data.decide.length} /> : <h1 className="cg-headline">{failed ? '못 읽었어요' : '확인하는 중'}</h1>}
+              {data ? <Headline text={headline(data)} /> : <h1 className="cg-headline">{failed ? '못 읽었어요' : '확인하는 중'}</h1>}
               {items.length > room && <button type="button" className="cg-refresh shrink-0 font-semibold !text-slate-200" aria-haspopup="dialog" onClick={() => setSheet('all')}>모두 보기<ChevronRight className="h-4 w-4" aria-hidden="true" /></button>}
             </div>
             {state && (more

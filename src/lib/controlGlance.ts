@@ -171,6 +171,13 @@ export type StateTone = 'ok' | 'work' | 'warn' | 'quiet';
  * 큰 글씨 아래 한 줄. 사실로 확인한 것만 말한다: '사이트가 알아서' 는 자동 작업 기록이 모두 정상이고,
  * 못 읽은 자료도 못 끝낸 일도 없을 때만 나온다.
  */
+/** 정할 것이 나오는 자료. 이 가운데 못 읽은 것이 있으면 0건이어도 없다고 하지 않는다. */
+const DECIDE_SOURCES = ['bookings', 'bookings_ahead', 'pending_bookings', 'mood_bookings', 'mood_ahead', 'charter_inquiries', 'cs_tickets', 'payment_reviews', 'decision_queue', 'dispatch_messages'];
+export function headline(data: Pick<GlanceData, 'decide' | 'unread'>): string {
+  if (data.decide.length) return `정할 것 ${data.decide.length}개`;
+  return data.unread.some((key) => DECIDE_SOURCES.includes(key)) ? '다 읽지 못했어요' : '정할 것 없음';
+}
+
 export function stateLine(data: GlanceData): { tone: StateTone; text: string } {
   if (data.unread.length) return { tone: 'warn', text: `못 읽은 자료가 ${data.unread.length}가지 있어요. 빠진 것이 있을 수 있어요` };
   const stopped = data.troubles.length + data.cron.troubles.length;

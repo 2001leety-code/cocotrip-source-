@@ -6,7 +6,7 @@ import { alertTime, useOwnerAlerts } from '@/hooks/useOwnerAlerts';
 
 /**
  * 방금 폰에 온 알림을 첫 화면 맨 위, 날짜가 있던 자리에 한 줄로(화면이 길어지지 않는다). 설치된 앱은 어느 알림을 눌러도 첫 화면을 열므로, 이 줄이 그 건으로 가는 길이다.
- * 하나면 바로 그 건으로, 여럿이면 창에서 고른다. 새로 온 것이 없으면 날짜가 보인다.
+ * 누르면 창에서 알림의 글을 끝까지 읽고 그 건으로 간다. 새로 온 것이 없으면 날짜가 보인다.
  */
 export function GlanceAlerts({ refreshKey, today }: { refreshKey: number; today: string }) {
   const { fresh, markSeen } = useOwnerAlerts(refreshKey);
@@ -23,9 +23,7 @@ export function GlanceAlerts({ refreshKey, today }: { refreshKey: number; today:
   );
   return (
     <div className="cg-alerts">
-      {fresh.length === 1
-        ? <Link to={first.path} onClick={() => markSeen([first.id])}>{line}</Link>
-        : <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}>{line}</button>}
+      <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}>{line}</button>
       {open && (
         <ReadSheet title={`방금 온 알림 ${fresh.length}개`} onClose={() => setOpen(false)}>
           {fresh.map((item) => (
