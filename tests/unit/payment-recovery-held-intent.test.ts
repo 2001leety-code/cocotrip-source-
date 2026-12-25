@@ -352,13 +352,12 @@ describe('held retry intent — helper contract', () => {
     expect(await release(acquired.attempt, ['H1'])).toEqual({ H1: 'stopped' });
     expect(cronRunnable(rows)).toEqual([`${RETRIES}/H3`]);
 
-    rows.set('bookings/H1', { status: 'REFUNDED', memo: 'KEEP' });
     // 저장은 됐는데 답이 끊겨 저장소가 같은 일을 다시 돌렸다: 자기가 적은 것을 남의 취소로 보지 않는다(환불이 나가야 한다).
-    rows.set('bookings/H1', { status: 'REFUND_PENDING', memo: 'KEEP' });
+    expect(rows.get('bookings/H1')).toMatchObject({ status: 'REFUND_PENDING' });
     await recordTerminalBeforeRefund({ db: raw, attempt: acquired.attempt, orderID: 'H1', retryDocIds: ['H1'], refundReason: 'PROMO_LIMIT_EXCEEDED', timestamp: 'TS', lockPatch: { finalOutcome: 'promo_refund_required' } });
     rows.set('bookings/H1', { status: 'REFUNDED', memo: 'KEEP' });
     // 이미 취소·환불됐거나 진행 중인 예약: 아무것도 적지 않고 거절한다 — 부른 쪽은 환불을 보내지 않는다.
-    const again = () => recordTerminalBeforeRefund({ db: raw, attempt: acquired.attempt, orderID: 'H1', retryDocIds: [], refundReason: 'PROMO_LIMIT_EXCEEDED', timestamp: 'TS', lockPatch: { finalOutcome: 'other' } });
+    const again = () => recordTerminalBeforeRefund({ db: raw, attempt: acquired.attempt, orderID: 'H1', retryDocIds: [], refundReason: 'PROMO_LIMIT_EXCEEDED', timestamp: 'TS', lockPatch: { finalOutcome: 'promo_refund_required' } }); // 그 사이 남이 환불을 끝냈으면, 다시 돌아도 환불을 보내지 않는다
     await expect(again()).rejects.toMatchObject({ code: 'BOOKING_OVER' });
     expect(rows.get('bookings/H1')).toEqual({ status: 'REFUNDED', memo: 'KEEP' });
     for (const running of [{ status: 'CANCELING' }, { status: 'CONFIRMED', refundOpen: true }]) {

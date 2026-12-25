@@ -91,11 +91,14 @@ const seats = () => (get(SEATS)?.slot_bookings || {}).s1 || 0;
 
 /** 함수가 죽는 것 흉내: 조건에 맞는 저장이 끝난 직후부터 그 요청은 영영 멈춘다. */
 let dieAfter: null | (() => boolean) = null;
+/** 저장은 됐는데 답이 끊겨 저장소가 같은 일을 다시 돌리는 것 흉내: 조건에 맞는 저장이 끝나면 한 번 더 돌린다. */
+let rerunAfter: null | (() => boolean) = null;
 function mortal(db: any) {
   const run = db.runTransaction.bind(db);
   db.runTransaction = async (...args: any[]) => {
     const out = await run(...args);
     if (dieAfter && dieAfter()) { dieAfter = null; return new Promise(() => {}); }
+    if (rerunAfter && rerunAfter()) { rerunAfter = null; return run(...args); }
     return out;
   };
   return db;
@@ -132,7 +135,7 @@ beforeEach(() => {
   vi.stubEnv('VERCEL_ENV', 'production'); vi.stubEnv('PAYPAL_CLIENT_ID', 'x'); vi.stubEnv('PAYPAL_CLIENT_SECRET', 'y'); vi.stubEnv('FEATURE_CART', 'true');
   vi.stubGlobal('fetch', vi.fn(fakeFetch));
   paypal.reset();
-  dieAfter = null;
+  dieAfter = null; rerunAfter = null;
   const slotBooking = { tourId: 'night-tour', tourSlotId: 's1', bookingDate: '2099-12-31', slotCapacity: 10, passengers: 2 };
   const line = (lineId: string) => ({ lineId, productType: 'shared_night_tour', amountKRW: 71500, booking: { ...slotBooking, dateStart: '2099-12-31' } });
   h.db = mortal(createFakeFirestore({
@@ -1268,6 +1271,38 @@ describe('기다리는 자리와 받기 (따로 한 검사에서 나온 것)', (
       expect(out.body.error).not.toContain('Payment was received');
     }
     expect(get(LOCK)).toMatchObject({ settleOpen: true, claimUntil: 0 });
+  });
+
+  it.each([['그대로', false], ['그 사이 다른 쪽이 환불을 끝냄', true]])('막 결제한 손님이 할인 한도를 넘겼는데 기록의 답이 끊겨 저장이 다시 돈다(%s): 환불은 많아야 한 번이다', async (_what, refundedMeanwhile) => {
+    h.db.__patch(`paypal_order_snapshots/${ID}`, { appliedDiscount: { promoCode: 'EARLY50' } });
+    h.promo.mockResolvedValue({ ok: false, code: 'PROMO_LIMIT_EXCEEDED', usedCount: 50, maxUses: 50 });
+    h.refund.mockResolvedValue({ ok: false });
+    rerunAfter = () => {
+      if (get(`bookings/${ID}`)?.status !== 'REFUND_PENDING') return false;
+      if (refundedMeanwhile) h.db.__patch(`bookings/${ID}`, { status: 'REFUNDED', fullRefundProof: { captureID: `CAP-${ID}`, currency: 'USD', amountMinor: 10000, refundIDs: ['RF-1'], environment: 'live' } });
+      return true;
+    };
+    const out = await pay();
+    expect(rerunAfter, '다시 도는 자리를 지나지 않았다').toBeNull();
+    expect(out.status).toBe(409);
+    expect(h.refund).toHaveBeenCalledTimes(refundedMeanwhile ? 0 : 1);
+    if (refundedMeanwhile) expect(get(LOCK).finalResponse.body).toMatchObject({ code: 'ORDER_CLOSED', closedAs: 'refunded' }); // "손으로 환불해 드린다"고 하지 않는다
+  });
+
+  it('끊겼던 결제를 손님이 다시 확인만 했는데 할인 한도가 넘었으면, 스스로 환불하지 않고 운영자에게 알린다', async () => {
+    h.db.__patch(`paypal_order_snapshots/${ID}`, { appliedDiscount: { promoCode: 'EARLY50' } });
+    h.promo.mockResolvedValue({ ok: false, code: 'PROMO_LIMIT_EXCEEDED', usedCount: 50, maxUses: 50 });
+    await pay({ dies: () => !!get(`bookings/${ID}`) });
+    at(5);
+    expect((await pay({ body: { reconcile: true } })).status).toBe(202);
+    expect(h.refund).not.toHaveBeenCalled();
+    expect(alertKeys()).toEqual([`promo-stage-AMBIGUOUS-${ID}`]);
+    expect(get(`bookings/${ID}`).status).toBe('CONFIRMED');
+    // 운영자의 환불을 PayPal 이 처리하는 중이면 "예약을 저장하는 중"이라고 하지 않는다.
+    h.db.__patch(`bookings/${ID}`, { status: 'REFUND_PENDING', refundID: 'RF-1' });
+    expect((await pay({ body: { reconcile: true } })).status).toBe(409);
+    expect(get(LOCK).finalResponse.body).toMatchObject({ code: 'ORDER_CLOSED', closedAs: 'refunding' });
+    expect(h.alert).toHaveBeenCalledTimes(1);
   });
 
   it('할인 코드를 세기 전에 끊긴 예약을 손님이 이어서 끝내면 전처럼 한 번 센다', async () => {
