@@ -201,7 +201,7 @@ describe('해제하면 안 되는 경우 — 좌석 미변경 (fail-closed)', ()
     expect(seats()!.S1).toBe(5);
     // 비슬롯 상품의 정상 상태라 좌석 관련 운영자 알림은 없어야 한다.
     const texts = notifySpy.mock.calls.map((c: any[]) => String(c[1]));
-    expect(texts.some((t) => t.includes('좌석'))).toBe(false);
+    expect(texts.some((t) => t.includes('자리'))).toBe(false);
   });
 
   it('스냅샷은 있는데 확정 원장 없음 → 좌석 미변경 + 운영자 알림 (남의 좌석 삭제 방지)', async () => {
@@ -210,7 +210,7 @@ describe('해제하면 안 되는 경우 — 좌석 미변경 (fail-closed)', ()
     expect(r.json.slotReleased).toBe(false);
     expect(seats()!.S1).toBe(5);        // pax(2)를 임의로 빼지 않는다
     const texts = notifySpy.mock.calls.map((c: any[]) => String(c[1]));
-    expect(texts.some((t) => t.includes('좌석 해제 보류'))).toBe(true);
+    expect(texts.some((t) => t.includes('자리는 비우지 않았어요'))).toBe(true);
   });
 
   it('cart 형제가 captureID 공유 → ambiguous 조기 반환, 어떤 좌석도 건드리지 않음', async () => {

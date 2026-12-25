@@ -124,8 +124,8 @@ describe('D4 — 나머지 4곳은 동적 값을 escapeTelegram 으로 감싼다
   });
   it('booking-processor 단계 실패 알림', () => {
     const s = read('api/booking-processor.js');
-    expect(s).toContain("<code>${escapeTelegram(bookingRef || '-')}</code>");
-    expect(s).toContain("${escapeTelegram(failedSteps.join('\\n'))}");
+    // 2026-12-25: 글은 payment-alert-text.js 가 만들고 거기서 값을 모두 escape 한다(payment-alert-text-20261225.test.ts).
+    expect(s).toContain("paymentAlertText('afterPaymentPart', {");
   });
   it('수동 배차 명령(기사 거절 알림이 안내하는 경로)도 같은 값을 escape', () => {
     const s = read('api/telegram-webhook-admin.js');
@@ -137,8 +137,8 @@ describe('D4 — 나머지 4곳은 동적 값을 escapeTelegram 으로 감싼다
   it('같은 파일의 나머지 HTML 알림도 escape (형제 경로)', () => {
     const b = read('api/booking-processor.js');
     expect(b).toContain("<b>상품:</b> ${escapeTelegram(product || '(미지정)')}");
-    expect(b).toContain('<b>BookingRef:</b> <code>${escapeTelegram(bookingRef)}</code>');
-    expect(b).toContain('오류: ${escapeTelegram(err.code || err.message)}');
+    expect(b).toContain("paymentAlertText('amountUnreadable', {");
+    expect(b).toContain("tech: [err.code || err.message] }))");
     const p = read('api/_inngest/functions/processPlanAfterAI.js');
     expect(p).toContain('err=${escapeTelegram(skErr.message)}');
     expect(p).toContain('err=${escapeTelegram(markErr.message)}');

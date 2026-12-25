@@ -105,6 +105,7 @@ async function runProcessor(opts: RunOpts = {}) {
     markOutcomeUnknown: rec('markOutcomeUnknown', undefined),
     notify: async (): Promise<void> => { calls.push('notify'); },
     escapeTelegram: (s: unknown): string => String(s),
+    paymentAlertText: (name: string): string => name,
     stepDb: (): null => { calls.push('stepDb'); return null; },
     initAdminDb: (): null => { calls.push('initAdminDb'); return null; },
     walletUrl: '', itineraryData: null, language: 'en', payerEmail: 'redacted', pdfBuffer: null,

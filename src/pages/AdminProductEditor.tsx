@@ -11,6 +11,9 @@ import {
   Map, ShieldCheck, HelpCircle, FileText, Save, Send, Eye, ArrowLeft,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { LoadFailed } from '@/components/admin/LoadFailed';
+import { adminErrorText } from '@/lib/adminErrorText';
 import {
   fetchTourById, fetchDraft, saveDraft, publishDraft,
 } from '@/lib/tours-firestore';
@@ -57,6 +60,9 @@ export default function AdminProductEditor() {
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
   const [savedClock, setSavedClock] = useState(0);
   const [publishing, setPublishing] = useState(false);
+  // 못 읽었으면 빈 양식을 열지 않는다. 한 글자만 고쳐도 1초 뒤 자동 저장이 원래 내용을 빈 것으로 덮는다.
+  const [loadFailed, setLoadFailed] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   if (previousParamId !== paramId) {
     setPreviousParamId(paramId);
@@ -74,18 +80,23 @@ export default function AdminProductEditor() {
       .then(([d, t]) => {
         if (cancelled) return;
         // draft 가 있으면 그게 우선 (작성 중 상태 보존). 없으면 published 복제.
-        const initial = d || t || {};
+        const initial = d || t;
+        if (!initial) {
+          setLoadFailed('이 주소의 상품을 찾지 못했습니다. 목록에서 다시 열어 주세요.');
+          return;
+        }
+        setLoadFailed(null);
         setDraft(initial);
         setTourId(paramId);
       })
       .catch((err) => {
-        toast.error(`불러오기 실패: ${err instanceof Error ? err.message : 'unknown'}`);
+        if (!cancelled) setLoadFailed(adminErrorText(err));
       })
       .finally(() => {
         if (!cancelled) setLoadingDoc(false);
       });
     return () => { cancelled = true; };
-  }, [paramId]);
+  }, [paramId, reloadKey]);
 
   // slug 가 tourId 와 다른 경우 (신규 입력) → tourId 동기화
   if (!paramId && draft.slug && draft.slug !== tourId) {
@@ -103,8 +114,9 @@ export default function AdminProductEditor() {
       if (!toSave) return;
       try {
         await saveDraft(tourId, toSave, user.uid);
-        setSavingState('saved');
         setLastSavedAt(Date.now());
+        if (pendingDraftRef.current !== toSave) return; // 저장하는 사이 더 고쳤다. 그것은 다음 저장이 맡는다(지우면 마지막 글자가 사라진다)
+        setSavingState('saved');
         pendingDraftRef.current = null;
       } catch (err) {
         setSavingState('idle');
@@ -145,12 +157,15 @@ export default function AdminProductEditor() {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
+    const pending = pendingDraftRef.current;
     try {
       setSavingState('saving');
       await saveDraft(tourId, draft, user.uid);
-      setSavingState('saved');
       setLastSavedAt(Date.now());
-      pendingDraftRef.current = null;
+      if (pendingDraftRef.current === pending) {
+        setSavingState('saved');
+        pendingDraftRef.current = null;
+      }
       toast.success('저장됨');
     } catch (err) {
       setSavingState('idle');
@@ -213,6 +228,17 @@ export default function AdminProductEditor() {
     if (diff < 3600) return `${Math.floor(diff / 60)}분 전`;
     return `${Math.floor(diff / 3600)}시간 전`;
   }, [lastSavedAt, savedClock]);
+
+  if (loadFailed && !loadingDoc) {
+    return (
+      <div className="min-h-screen bg-[#111318] text-slate-100">
+        <AdminPageHeader title="상품 고치기" />
+        <div className="mx-auto max-w-3xl px-4 py-4">
+          <LoadFailed title="상품 내용을 불러오지 못했습니다." detail={loadFailed} onRetry={() => { setLoadFailed(null); setLoadingDoc(true); setReloadKey((key) => key + 1); }} />
+        </div>
+      </div>
+    );
+  }
 
   if (authLoading || loadingDoc) {
     return (

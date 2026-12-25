@@ -175,7 +175,7 @@ describe('PR #436 Y-H8 — triggerBookingProcessor helper behavior', () => {
     expect(db._persisted[0].id).toBe('CT-X-002');
     expect(db._persisted[0].data.status).toBe('pending');
     // notify is fired-and-forgotten — we just check it was *called*.
-    expect(notify).toHaveBeenCalledWith('booking', expect.stringContaining('booking-processor 실패'));
+    expect(notify).toHaveBeenCalledWith('booking', expect.stringContaining('예약은 됐는데 확인 메일 같은 뒷일이 안 됐어요'));
   });
 
   it('persists retry doc on network error (fetch throws)', async () => {

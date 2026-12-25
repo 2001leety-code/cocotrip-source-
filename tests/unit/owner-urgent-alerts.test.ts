@@ -76,7 +76,7 @@ describe('어떤 텔레그램 알림이 앱으로도 가는가', () => {
 
   it('묶음 알림은 결제·환불·좌석 key 만', () => {
     for (const key of ['single-capture-unknown-A1', 'cart-slot-AMBIGUOUS-A1-s', 'bookings-doc-write-fail-A1', 'slot-release-failed-A1',
-      'booking-amount-nan', 'booking-processor-fail:x', 'refund-outcome-unknown', 'held-retry-orphan-A1',
+      'booking-amount-nan', 'booking-processor-fail:x', 'refund-outcome-unknown', 'refund-outcome-unknown-B1', 'refund-pending-observed-B1', 'held-retry-orphan-A1',
       'booking-confirm-dispatch-unknown', 'ai-planner-itinerary-missing']) {
       expect(ownerAlertKindForKey(key)).toBe('payment_issue');
     }

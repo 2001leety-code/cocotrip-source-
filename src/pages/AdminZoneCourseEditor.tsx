@@ -23,6 +23,9 @@ import {
   Save, Send, ArrowLeft, Mountain, Footprints,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { LoadFailed } from '@/components/admin/LoadFailed';
+import { adminErrorText } from '@/lib/adminErrorText';
 import {
   fetchZoneCourseById, fetchDraft, saveDraft, publishDraft,
   type ZoneCourseDoc,
@@ -81,6 +84,9 @@ export default function AdminZoneCourseEditor() {
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
   const [savedClock, setSavedClock] = useState(0);
   const [publishing, setPublishing] = useState(false);
+  // 못 읽었으면 빈 양식을 열지 않는다. 한 글자만 고쳐도 1초 뒤 자동 저장이 원래 내용을 빈 것으로 덮는다.
+  const [loadFailed, setLoadFailed] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   if (previousParamId !== paramId) {
     setPreviousParamId(paramId);
@@ -99,18 +105,23 @@ export default function AdminZoneCourseEditor() {
     Promise.all([fetchDraft(paramId), fetchZoneCourseById(paramId)])
       .then(([d, b]) => {
         if (cancelled) return;
-        const initial = d || b || {};
+        const initial = d || b;
+        if (!initial) {
+          setLoadFailed('이 주소의 코스를 찾지 못했습니다. 목록에서 다시 열어 주세요.');
+          return;
+        }
+        setLoadFailed(null);
         setDraft(initial);
         setBlockId(paramId);
       })
       .catch((err) => {
-        toast.error(`불러오기 실패: ${err instanceof Error ? err.message : 'unknown'}`);
+        if (!cancelled) setLoadFailed(adminErrorText(err));
       })
       .finally(() => {
         if (!cancelled) setLoadingDoc(false);
       });
     return () => { cancelled = true; };
-  }, [paramId]);
+  }, [paramId, reloadKey]);
 
   // 신규 작성 시 draft.id 가 입력되면 blockId 동기화
   if (!paramId && draft.id && draft.id !== blockId) {
@@ -128,8 +139,9 @@ export default function AdminZoneCourseEditor() {
       if (!toSave) return;
       try {
         await saveDraft(blockId, toSave, user.uid);
-        setSavingState('saved');
         setLastSavedAt(Date.now());
+        if (pendingDraftRef.current !== toSave) return; // 저장하는 사이 더 고쳤다. 그것은 다음 저장이 맡는다(지우면 마지막 글자가 사라진다)
+        setSavingState('saved');
         pendingDraftRef.current = null;
       } catch (err) {
         setSavingState('idle');
@@ -169,12 +181,15 @@ export default function AdminZoneCourseEditor() {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
+    const pending = pendingDraftRef.current;
     try {
       setSavingState('saving');
       await saveDraft(blockId, draft, user.uid);
-      setSavingState('saved');
       setLastSavedAt(Date.now());
-      pendingDraftRef.current = null;
+      if (pendingDraftRef.current === pending) {
+        setSavingState('saved');
+        pendingDraftRef.current = null;
+      }
       toast.success('저장됨');
     } catch (err) {
       setSavingState('idle');
@@ -261,6 +276,17 @@ export default function AdminZoneCourseEditor() {
   // block_type 이 바뀌면 더 이상 유효하지 않은 탭에서 basic 으로 폴백.
   if (!tabs.some((t) => t.key === tab)) {
     setTab('basic');
+  }
+
+  if (loadFailed && !loadingDoc) {
+    return (
+      <div className="min-h-screen bg-[#111318] text-slate-100">
+        <AdminPageHeader title="코스 고치기" />
+        <div className="mx-auto max-w-3xl px-4 py-4">
+          <LoadFailed title="코스 내용을 불러오지 못했습니다." detail={loadFailed} onRetry={() => { setLoadFailed(null); setLoadingDoc(true); setReloadKey((key) => key + 1); }} />
+        </div>
+      </div>
+    );
   }
 
   if (authLoading || loadingDoc) {

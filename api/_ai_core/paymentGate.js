@@ -15,6 +15,7 @@ import { getPaypalAccessToken, resolveIsSandbox } from '../_shared/paypal.js';
 import { captureError } from '../_shared/sentry.js';
 import { isReviewFulfillable, PAYMENT_REVIEW_RESOLUTION, buildPaymentReviewDoc } from '../_shared/payment-review.js';
 import { throttledTelegramAlert } from '../_shared/telegram-throttle.js';
+import { paymentAlertText } from '../_shared/payment-alert-text.js';
 import { isAiPlannerFullProduct } from '../_shared/ai-planner-policy.js';
 import { toMinorUnits, verifyCaptureIntegrity } from '../_shared/paypal-capture-verify.js';
 import { claimPlanIssuance, isPlanIssuanceComplete, PLAN_ISSUANCE_CODE } from '../_shared/plan-issuance.js';
@@ -171,7 +172,7 @@ async function paidCoverageRejection(body, authenticatedEmail, authenticatedUid,
   console.warn('[planner] 결제된 주문 식이 커버리지 거부 → 발급 보류:', orderId, details);
   await throttledTelegramAlert({
     key: `paid-dietary-coverage:${orderId}`, channel: 'admin', severity: 'high',
-    message: ['🔴 <b>결제된 AI 플래너 주문 — 식이 커버리지로 생성 거부</b>', '', `<b>order:</b> <code>${orderId}</code>`, `<b>detail:</b> ${details}`, '', '→ 고객은 결제했으나 플랜 없음. 식당 자료 확인 후 생성 지원 또는 환불.'].join('\n'),
+    message: paymentAlertText('planNoFood', { ref: orderId, tech: [details] }),
     context: { orderId, details },
   }).catch(() => {});
   await captureError(new Error(`paid order dietary coverage rejected: ${details}`), { route: 'paymentGate', step: 'paid_dietary_coverage', orderId });
@@ -817,16 +818,7 @@ export async function enforcePaymentAndRevision(body, adminDb, authenticatedEmai
             key: `plan-issuance-needs-review:${paypalOrderId}`,
             channel: 'admin',
             severity: 'high',
-            message: [
-              '🔴 <b>AI 플랜 발급 중단 — 운영자 확인 필요</b>',
-              '',
-              `<b>order:</b> <code>${paypalOrderId}</code>`,
-              '<b>상태:</b> COMMITTING 중 lease 만료 + 완성 plan 없음 (저장 도중 종료/실패 추정)',
-              '',
-              '→ 고객은 결제했으나 플랜을 못 받고 재시도도 막혀 있다.',
-              '→ 조치: plans 문서 확인 후 정상이면 plan_issued_orders 를 ISSUED 로,',
-              '  없으면 문서를 삭제해 재시도를 열거나 환불.',
-            ].join('\n'),
+            message: paymentAlertText('planStopped', { ref: paypalOrderId, tech: ['NEEDS_REVIEW', 'COMMITTING 중 lease 만료 + 완성 plan 없음', 'plans 확인 → plan_issued_orders 를 ISSUED 로, 없으면 문서 삭제'] }),
             context: { orderId: paypalOrderId, detail: claimResult.detail || null },
           }).catch(() => {});
           return reject(409, 'PLAN_ISSUANCE_NEEDS_REVIEW', 'Plan issuance needs manual review',

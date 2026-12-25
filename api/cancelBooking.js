@@ -17,7 +17,9 @@
  * 남의 예약 환불 가능 → PayPal 자금 victim 으로 다시 들어가지만 booking 데이터 손상.
  * 이제 Authorization Bearer 의 verified email 만 사용.
  */
-import { captureError } from './_shared/sentry.js';
+import { alertPaymentError } from './_shared/payment-error-alert.js';
+import { paymentAlertText } from './_shared/payment-alert-text.js';
+import { settleAlert } from './_shared/after-response.js';
 import { evaluateRefundPolicy } from './_refund-policy.js';
 import { refundStartTime } from './_shared/refund-start-time.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
@@ -112,7 +114,7 @@ async function sendRefundTelegram({ bookingRef, productType, paxCount, tourDate,
     `${escHtml(userEmail)}\n` +
     `$${refundUSD} (${refundPercent}%)\n` +
     `고객 사유: ${escHtml(reason) || '-'}\n` +
-    `→ /admin/refunds 에서 확인`;
+    `→ 관리자 <a href="https://cocotripkr.com/admin/all-bookings">모든 예약</a>에서 확인`;
 
   // PR #457 (Audit Y-H13 — 2026-05-16): inspect Promise.allSettled results.
   // Pre-fix: `await Promise.allSettled([...])` discarded the array → individual
@@ -149,20 +151,15 @@ async function sendRefundTelegram({ bookingRef, productType, paxCount, tourDate,
     // Fallback alert via admin channel (separate token → resilient to the
     // booking/dispatch channels being misconfigured). throttledTelegramAlert
     // also dedups via key so a Firestore brownout doesn't flood.
-    throttledTelegramAlert({
+    await throttledTelegramAlert({
       key: 'refund-telegram-partial-fail',
       channel: 'admin',
       severity: 'critical',
-      message: [
-        `🚨 <b>환불 알림 일부 채널 실패</b>`,
-        ``,
-        `<b>BookingRef:</b> <code>${bookingRef}</code>`,
-        `<b>환불액:</b> $${refundUSD} (${refundPercent}%)`,
-        `<b>실패 채널:</b>`,
-        ...failures.map((f) => `  • <code>${f.channel}</code>: ${String(f.reason).replace(/[<>&]/g, '_').slice(0, 200)}`),
-        ``,
-        `→ /admin/refunds 에서 환불 자체는 정상 확인. 알림 미수신 채널 점검.`,
-      ].join('\n'),
+      message: paymentAlertText('refundAlertMissed', {
+        ref: bookingRef,
+        facts: [['상품', productType], ['날짜', tourDate], ['환불액', `$${refundUSD} (${refundPercent}%)`], ['안 간 알림', failures.map((f) => ({ booking: '예약·환불', dispatch: '배차 취소', operator: '운영자' })[f.channel] || f.channel).join(', ')]],
+        tech: failures.map((f) => `${f.channel}: ${String(f.reason).slice(0, 200)}`),
+      }),
       context: { bookingRef, refundUSD, refundPercent, failures: failures.map((f) => f.channel) },
     }).catch(() => {});
   }
@@ -175,12 +172,14 @@ export default async function handler(req, res) {
     return res.end(JSON.stringify(_err('Method not allowed', 'METHOD_NOT_ALLOWED')));
   }
 
+  const seen = { bookingID: null, refundAsked: false, booking: null }; // 맨 아래 catch 의 알림용
   try {
     let body = req.body;
     if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
     body = body || {};
 
     const { bookingID, reason = '' } = body;
+    seen.bookingID = bookingID;
     if (!bookingID) {
       res.writeHead(400, JSON_CORS);
       return res.end(JSON.stringify(_err('bookingID required', 'MISSING_FIELDS')));
@@ -209,6 +208,7 @@ export default async function handler(req, res) {
     const auth = access.actor;               // { type:'member', email, uid } | { type:'guest', email, tokenVersion }
     const userEmail = auth.email;            // 게스트 = 결제자 이메일(환불 안내 수신자)
     const booking = access.booking;
+    seen.booking = booking;
     // 환경 대조 (2026-10-23) — 예약 결제 환경(필드 없음 = legacy live)과 이 배포의 PayPal 환경이 다르면
     //   다른 환경의 capture 를 환불하게 된다 → 선점·환불 없이 거부.
     const bookingEnv = booking.paypalEnvironment === 'sandbox' ? 'sandbox' : 'live';
@@ -326,6 +326,7 @@ export default async function handler(req, res) {
     // PR #425 (Audit CY5 prep): shared paypal-refund helper. Same flow as
     // admin-booking-action.js mark-refunded path, so both surfaces stay in
     // sync if PayPal's API ever shifts.
+    seen.refundAsked = true;
     const refundResult = await refundPaypalCapture({
       captureID: booking.captureID,
       // 🔴 이중환불 방어 키 (2026-07-15). **captureID 가 아니라 bookingID 다.**
@@ -380,19 +381,25 @@ export default async function handler(req, res) {
       if (outcomeUnknown) {
         // 🔴 이 알럿이 load-bearing 이다. REFUND_UNKNOWN 상태는 읽는 코드가 없다(CANCELING 과 동일) →
         //   텔레그램이 유일한 탐지 수단. throttle key 로 storm 시 flood 방지.
-        throttledTelegramAlert({
-          key: 'refund-outcome-unknown',
+        await settleAlert(throttledTelegramAlert({
+          key: `refund-outcome-unknown-${bookingID}`,
           channel: 'admin',
           severity: 'critical',
-          message: `🚨 <b>환불 결과 미상 — PayPal 대조 필요</b>\n`
-            + `<code>${escHtml(bookingID)}</code>\n`
-            + `capture: <code>${escHtml(booking.captureID)}</code>\n`
-            + `코드: ${escHtml(refundResult.code)}\n`
-            + `→ PayPal 거래내역에서 환불 여부 확인 후 수동 확정`,
+          message: paymentAlertText('refundUnknown', { ref: bookingID, trip: booking, facts: [['환불할 금액', `$${refundUSD} (${policy.refundPercent}%)`]], tech: [booking.captureID, refundResult.code, 'REFUND_UNKNOWN'] }),
           context: { bookingID, code: refundResult.code },
-        }).catch(() => {});
+        }));
         res.writeHead(202, JSON_CORS);
         return res.end(JSON.stringify(_err('환불 처리를 확인 중입니다. 운영자가 확인 후 연락드립니다.', 'REFUND_PENDING_VERIFICATION')));
+      }
+      if (refundResult.outcomeUnknown === true) {
+        // PayPal 5xx·읽을 수 없는 답 — 돈이 나갔을 수도 있다. 예약은 CONFIRMED 로 돌아가고 손님은 같은 멱등키로 다시 취소할 수 있다(전과 같음). 운영자도 알게만 한다.
+        await settleAlert(throttledTelegramAlert({
+          key: `refund-outcome-unknown-odd-${bookingID}`,
+          channel: 'admin',
+          severity: 'critical',
+          message: paymentAlertText('refundUnknownStillBooked', { ref: bookingID, trip: booking, facts: [['환불할 금액', `$${refundUSD} (${policy.refundPercent}%)`]], tech: [refundResult.code] }),
+          context: { bookingID, code: refundResult.code },
+        }));
       }
       res.writeHead(refundResult.status || 502, JSON_CORS);
       return res.end(JSON.stringify(_err(refundResult.error, refundResult.code || 'REFUND_FAILED')));
@@ -413,11 +420,12 @@ export default async function handler(req, res) {
     //   (throttle 의 error_log 가 raw 전건 저장 → 측정기), FAILED 뒤집힘은 F4 webhook 이 REFUND_FAILED
     //   로 치유한다. refundStatus 는 아래 update 가 이미 PENDING 그대로 기록한다.
     if (refundResult.pending) {
+      // 기다리지 않는다 — 환불이 나간 뒤라 아래 예약 기록이 먼저다. 끝까지 보내는 일은 withOwnerAlert 가 Vercel 에 맡긴다.
       throttledTelegramAlert({
-        key: 'refund-pending-observed',
+        key: `refund-pending-observed-${bookingID}`,
         channel: 'admin',
         severity: 'high',
-        message: `🟠 <b>환불 PENDING 관측 (eCheck?)</b>\n<code>${escHtml(bookingID)}</code>\nrefund: <code>${escHtml(refundData.id)}</code>\n→ 완료되면 CAPTURE.REFUNDED, 실패하면 REFUND.FAILED webhook 이 온다`,
+        message: paymentAlertText('refundPending', { ref: bookingID, trip: booking, facts: [['환불액', `$${refundUSD} (${policy.refundPercent}%)`]], tech: [refundData.id, 'PENDING'] }),
         context: { bookingID, refundID: refundData.id },
       }).catch(() => {});
     }
@@ -461,47 +469,31 @@ export default async function handler(req, res) {
         // (NO_SNAPSHOT_BINDING 은 비슬롯 상품의 정상 상태라 알리지 않는다 — 알림 홍수 방지.)
         console.warn('[cancelBooking] slot release skipped:', release.reason, { bookingID });
         if (release.reason === 'NO_CONFIRMED_RECORD') {
-          await throttledTelegramAlert({
+          await settleAlert(throttledTelegramAlert({
             key: `slot-release-unproven-${bookingID}`,
             channel: 'admin',
             severity: 'high',
-            message: [
-              '⚠️ <b>취소 완료 — 좌석 해제 보류 (확정 원장 없음)</b>',
-              ``,
-              `<b>BookingID:</b> <code>${escHtml(bookingID)}</code>`,
-              `<b>슬롯:</b> ${escHtml(release.slot?.tourId)} / ${escHtml(release.slot?.date)} / ${escHtml(release.slot?.slotId)}`,
-              ``,
-              '→ 환불·취소는 정상 완료. 이 주문이 좌석을 확정한 기록이 없어 좌석을 건드리지 않았다',
-              '   (기록 없이 빼면 다른 손님의 확정석을 지운다).',
-              '→ 원장 도입 이전 예약이거나 capture 때 confirm 이 실패한 건 — 좌석 수동 확인 필요.',
-            ].join('\n'),
+            message: paymentAlertText('seatKept', { ref: bookingID, trip: booking, tech: [release.reason, [release.slot?.tourId, release.slot?.date, release.slot?.slotId].filter(Boolean).join(' / ')] }),
             context: { bookingID, reason: release.reason, slot: release.slot || null },
-          }).catch(() => {});
+          }));
         }
       }
     } catch (slotErr) {
       console.error('[cancelBooking] slot release failed (non-fatal):', slotErr.message);
-      await throttledTelegramAlert({
+      await settleAlert(throttledTelegramAlert({
         key: `slot-release-failed-${bookingID}`,
         channel: 'admin',
         severity: 'critical',
-        message: [
-          '🚨 <b>취소 완료 — 좌석 해제 실패 (좌석이 잠긴 채 남음)</b>',
-          ``,
-          `<b>BookingID:</b> <code>${escHtml(bookingID)}</code>`,
-          `<b>오류:</b> ${escHtml((slotErr.message || '').slice(0, 200))}`,
-          ``,
-          '→ 환불은 정상 완료. 해당 슬롯의 확정석만 수동 해제 필요.',
-        ].join('\n'),
+        message: paymentAlertText('seatStuck', { ref: bookingID, trip: booking, tech: [(slotErr.message || '').slice(0, 200)] }),
         context: { bookingID, error: slotErr.message },
-      }).catch(() => {});
+      }));
     }
 
     // 5. Telegram 알림 (best-effort)
     // 2026-05-04: 어드민 텔레그램에는 친화적 라벨로 표시 (charter_custom_estimate →
     // "Custom Charter (Estimate — pending reconciliation)"). 어드민 검색은 booking 의
     // raw productType 필드로 가능.
-    sendRefundTelegram({
+    await settleAlert(sendRefundTelegram({
       bookingRef: booking.bookingRef || bookingID,
       productType: productDisplayLabel(booking.productType),
       paxCount: booking.paxCount,
@@ -513,7 +505,7 @@ export default async function handler(req, res) {
       airport: booking.airport,
       pickupLocation: booking.pickupLocation,
       dropoffLocation: booking.dropoffLocation,
-    });
+    }));
 
     // 6. 사용자 환불 안내 이메일 (4-lang, best-effort).
     // Launch P1-4 (2026-05-10): 사용자 자가 취소 시에도 환불 영수증 이메일 발송.
@@ -546,9 +538,8 @@ export default async function handler(req, res) {
     })));
   } catch (err) {
     console.error('[cancelBooking] Error:', err);
-    await captureError(err, {
-      route: '/api/cancelBooking',
-      method: req.method,
+    await alertPaymentError(err, {
+      source: 'cancelBooking', alert: seen.refundAsked ? 'errorWhileRefunding' : 'errorBeforeRefund', ref: seen.bookingID, trip: seen.booking, beforeMoney: !seen.refundAsked,
     });
     res.writeHead(500, JSON_CORS);
     return res.end(JSON.stringify(_err(err.message, 'INTERNAL_ERROR')));

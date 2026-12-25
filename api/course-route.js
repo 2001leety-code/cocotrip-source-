@@ -95,7 +95,7 @@ export default async function handler(req, res) {
     }
     return res.status(200).json({ ok: true, segments, legsLookedUp: looked, capped: valid.length - 1 > MAX_LEGS });
   } catch (err) {
-    captureError(err, { tags: { route: 'course-route' } });
+    captureError(err, { route: 'course-route' });
     console.error('[course-route] fatal:', err && err.message);
     // fail-soft: 지도는 직선으로라도 떠야 한다.
     return res.status(200).json({ ok: false, segments: [], code: 'LOOKUP_FAILED' });

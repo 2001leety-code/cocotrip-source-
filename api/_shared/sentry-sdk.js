@@ -6,4 +6,4 @@
  * 묶기에 실패하면 이 파일이 그대로 쓰인다(빌드만 느려지고 동작은 같다).
  * sentry.js 에서 새 기능을 쓰려면 여기에도 적는다.
  */
-export { captureException, httpIntegration, init, requestDataIntegration, withScope } from '@sentry/node';
+export { captureException, flush, httpIntegration, init, requestDataIntegration, withScope } from '@sentry/node';
