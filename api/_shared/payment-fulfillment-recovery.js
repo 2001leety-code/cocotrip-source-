@@ -714,7 +714,7 @@ export async function resolveAbsentAttempt({ db, orderID, flow, environment, pro
   try { lookup = await lookupOrder(); } catch (error) { lookup = { state: 'unknown', reason: `lookup-${(error && error.code) || 'failed'}` }; }
   const ref = db.collection(USED_ORDERS_COLLECTION).doc(orderID);
   if (lookup.state === 'captured') {
-    const seen = ['COMPLETED', 'PARTIALLY_REFUNDED'].includes((captureNodes(lookup.capture)[0] || {}).status) ? 'CAPTURED' : 'CAPTURE_UNKNOWN'; // held or refused = not received
+    const seen = notTaken(lookup.capture) || (captureNodes(lookup.capture)[0] || {}).status === 'PENDING' ? 'CAPTURE_UNKNOWN' : 'CAPTURED'; // held or refused = not received
     // r20: another tab's capture may have created (and even finalized) the record during the read — answer from that
     //   record, no "record lost" alert. Only a record still absent is the critical case.
     let now;
