@@ -89,7 +89,7 @@ export const CHAT_REST = {
 // A shop's tax refund is not a booking refund. The phrase is taken out before the words above are looked for, so "I want a refund" beside it still counts.
 const TAX_REFUND = /(?:tax|vat)(?: money)? back\b|(?:tax|vat|duty)(?:[- ]?free)?[- ]*(?:cash )?refunds?|refund(?:s|ed)? (?:of |for |on |from )?(?:the |my |any )?(?:shopping |sales )?(?:tax|vat)\b|(?:택스|텍스) ?(?:리펀드|리펀|환급|환불)|(?:세금|부가(?:가치)?세|면세) ?(?:은|는|을|를|도)? ?(?:환급|환불|돌려 ?(?=받))|タックス ?リファンド|(?:税金|消費税|付加価値税|免税)(?:の|は|を)?(?:還付|返金|払い戻)|退税|退稅/gi;
 const TAX_ENTRY = 'INFO-12';
-const TAX_WORDS = /\btax(?!i)|\bvat\b|\bgst\b|\btva\b|\biva\b|duty[- ]free|세금|부가(?:가치)?세|면세|택스|텍스 ?리|免税|免稅|タックス|消費税|付加価値税|增值税|增值稅|税金|退税|退稅/i;
+const TAX_WORDS = /\btax(?!i)|\bvat\b|\bgst\b|\btva\b|\biva\b|duty[- ]free|세금|부가(?:가치)?세|면세|택스|텍스 ?리|タックス|税|稅/i;
 // Only words that can mean nothing but a booking or a payment: then the rule goes out.
 const CHANGE_WORDS = /취소|환불|변경|바꾸|바꿀|바꿔|미루|미룰|연기|cancel|refund|\bchang(?:e|ing)|resched|postpone|キャンセル|取り消|取消|返金|払い戻|変更|延期|退款|退钱|退錢|退订|退訂|改期|改签|更改|变更|變更|推迟/i;
 // "Give it back": a bag, a double charge or a deposit. Which one is not guessed: GIVE_BACK tells both, and a person answers.
@@ -122,10 +122,10 @@ export const NOT_SHOP_TAX = {
 };
 /** Below the answer about shops when nothing in the message names a booking. The words in quotes bring our own rule and the team. */
 export const NOT_BOOKING = {
-  ko: '위 내용은 한국 가게에서 산 물건의 세금 환급입니다. 저희 투어나 차량 예약의 취소와 환불은 규칙이 다릅니다. 그 내용이 궁금하시면 "예약 환불"이라고 보내 주세요.',
-  en: 'The part above is about the tax refund for things you buy in Korean shops. Cancelling or refunding a tour or vehicle booking with us has its own rule: if you need that, please send "booking refund".',
-  ja: '上の内容は、韓国のお店で買った品物の税金の還付についてです。当社のツアーや車のご予約のキャンセルと返金は規定が異なります。そちらをお知りになりたい場合は「予約の返金」と送ってください。',
-  zh: '以上是在韩国商店购物的退税说明。我们的行程或用车预订的取消和退款另有规则，如需了解，请发送“预订退款”。',
+  ko: '위 내용은 한국 가게에서 산 물건의 세금 환급입니다. 저희 투어나 차량 예약은 규칙이 다릅니다. 시작 24시간 이상 전(한국 시각)에 취소하셔야 전액 환불됩니다. 자세한 내용은 "예약 환불"이라고 보내 주세요.',
+  en: 'The part above is about the tax refund for things you buy in Korean shops. A tour or vehicle booking with us has its own rule: for a full refund, cancel 24 hours or more before the start (Korea time). For the details, please send "booking refund".',
+  ja: '上の内容は、韓国のお店で買った品物の税金の還付についてです。当社のツアーや車のご予約は規定が異なり、全額返金には開始の24時間以上前（韓国時間）のキャンセルが必要です。詳しくは「予約の返金」と送ってください。',
+  zh: '以上是在韩国商店购物的退税说明。我们的行程或用车预订另有规则：在开始前24小时或更早（韩国时间）取消，才可全额退款。如需详情，请发送“预订退款”。',
 };
 const LOST_ENTRY = 'CAR-12';
 /** The one answer to every "give it back": no booking is taken for granted and no deadline is named. The words in quotes bring the whole rule. */

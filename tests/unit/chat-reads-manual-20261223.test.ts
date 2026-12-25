@@ -189,8 +189,10 @@ describe('one answer for every price and booking question', () => {
       expect(result.reply, text).toContain(`${WRONG_PAYMENT.en}\n\n${byId.get('CXL-1')?.en}`);
       expect(result.escalate, text).toBe(true);
     }
+    // Whatever the model leaves out beside the tax, the deadline of a full refund stands in the answer.
+    for (const lang of LANGS) expect(reply(line('answer', lang, 'INFO-12'), '세금 환급은 어디서 받나요? 내일 여행은 언제까지 무료로 무를 수 있나요?').reply).toMatch(/24/);
     // The model reads it as the tax refund of a shop: however the guest words it, nothing about a bag or a cancellation.
-    for (const text of ['I bought cosmetics. How do I get the tax back at the airport?', 'I paid VAT at the shop, can I get it back?', '쇼핑할 때 낸 세금 어디서 돌려받아요? 공항인가요?', '買い物で払った消費税は返ってきますか？', '买东西付的税怎么退给我？在哪里退税？']) {
+    for (const text of ['I bought cosmetics. How do I get the tax back at the airport?', 'I paid VAT at the shop, can I get it back?', '쇼핑할 때 낸 세금 어디서 돌려받아요? 공항인가요?', '買い物で払った消費税は返ってきますか？', '买东西付的税怎么退给我？在哪里退税？', '买东西付的税怎么退给我？']) {
       const result = reply(line('answer', 'en', 'INFO-12'), text);
       expect(result.reply, text).toContain(`${own?.en}\n\n${NOT_BOOKING.en}`);
       for (const block of [GIVE_BACK.en, byId.get('CXL-1')?.en, WRONG_PAYMENT.en]) expect(result.reply, text).not.toContain(block);
