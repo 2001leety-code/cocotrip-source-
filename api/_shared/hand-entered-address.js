@@ -13,11 +13,11 @@ const SCAN = 20;
 /** 이름 견주기: 대소문자·띄어쓰기·성과 이름 순서는 보지 않는다. */
 const nameKey = (name) => (typeof name === 'string' ? name : '').normalize('NFKC').toLowerCase().split(/[^\p{L}\p{M}]+/u).filter(Boolean).sort().join(' ');
 
-/** 나라 번호까지 적힌 전화번호의 숫자 전부(+1 202…, 001 202…, 한국 010…). 나라를 모르는 번호는 '' = 같은지 말할 수 없다. */
+/** 나라 번호까지 적힌 전화번호(+1 202…, 001 202…)의 숫자 전부. 010 처럼 나라를 모르는 번호는 '' = 같은지 말할 수 없다. */
 function phoneKey(value) {
   const text = String(value || '').trim();
   const digits = text.replace(/\D/g, '');
-  const full = text.startsWith('+') ? digits : digits.startsWith('00') ? digits.slice(2) : /^010\d{8}$/.test(digits) ? `82${digits.slice(1)}` : '';
+  const full = text.startsWith('+') ? digits : digits.startsWith('00') ? digits.slice(2) : '';
   return full.length >= 9 ? full.replace(/^820/, '82') : '';
 }
 

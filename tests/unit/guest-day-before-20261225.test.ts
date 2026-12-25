@@ -619,8 +619,42 @@ describe('PC 검사 5회차에서 나온 것', () => {
     expect(h.owner).toHaveLength(2);
     expect(h.owner[1]).toContain('픽업 시각까지 고친 안내');
   });
+  it('실패했던 장소 B 로 다시 바뀌어도(그 사이 C 는 잘 갔다) 못 갔다고 다시 알린다', async () => {
+    const db = setup({ B: site() });
+    const fail = async () => { throw smtp('EAUTH'); };
+    await run();
+    h.send = fail; db.patch('bookings/B', { pickupLocation: 'Hotel B' });
+    vi.setSystemTime(at('2026-12-27T08:00'));
+    for (let i = 0; i < 4; i++) await run();
+    h.send = async () => ({}); db.patch('bookings/B', { pickupLocation: 'Hotel C' });
+    await run();
+    expect([h.mails.length, h.owner.length]).toEqual([2, 1]);
+    db.patch('bookings/B', { pickupLocation: 'Hotel B' });
+    vi.setSystemTime(at('2026-12-27T09:30'));
+    await run(); await run();
+    expect(h.owner).toHaveLength(2);
+    expect(h.owner[1]).toContain('픽업 시각까지 고친 안내');
+  });
+  it('못 갔다고 알린 뒤 처음 내용으로 되돌아오면, 손님께 직접 알린 것이 있는지 한 번 묻는다. 알린 적이 없으면 조용하다', async () => {
+    const db = setup({ B: site() });
+    await run();
+    db.patch('bookings/B', { dispatchStatus: 'rejected', updatedAt: ts(EVE) });
+    await run();
+    expect(h.owner).toHaveLength(1);
+    db.patch('bookings/B', { dispatchStatus: 'accepted' });
+    await run(); await run();
+    expect([h.mails.length, h.owner.length]).toEqual([1, 2]);
+    expect(h.owner[1]).toContain('다시 같아졌어요');
+  });
+  it('번호 없는 기사님이 또 번호 없는 다른 기사님으로 바뀌면 다시 알린다. 같은 내용으로는 한 번뿐이다', async () => {
+    const db = setup({ B: site(reassign(9, '다기사')) }, ON, { drivers: { 9: { name: '다기사' }, 10: { name: '마기사' } } });
+    await run(); await run();
+    db.patch('bookings/B', reassign(10, '마기사'));
+    await run(); await run();
+    expect([h.mails.length, h.owner.length]).toEqual([0, 2]);
+  });
   it.each([
-    ['+1 202 555 0100', '+1 (202) 555-0100', true], ['010-1234-5678', '+82 10 1234 5678', true], ['+82 010-1234-5678', '821012345678', false], ['+82 010-1234-5678', '01012345678', true],
+    ['+1 202 555 0100', '+1 (202) 555-0100', true], ['010-1234-5678', '010-1234-5678', false], ['+82 010-1234-5678', '0082 10 1234 5678', true],
     ['+1 202 555 0100', '+44 202 555 0100', false], ['+65 5555 0100', '+1 202 5555 0100', false], ['202 555 0100', '202 555 0100', false], ['', '', false],
   ])('전화번호 견주기: %s 와 %s', async (mine, theirs, same) => {
     const db = setup({}, null, { charter_inquiries: { Q: { name: 'Made Up', email: 'hand@example.com', phone: theirs } } });
