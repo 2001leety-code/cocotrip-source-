@@ -212,7 +212,13 @@ describe('방금 온 알림 목록', () => {
     let clock = NOW;
     const slow = pile(250);
     expect(await ownerAlertRetentionSweepTask(any({ env: off, loadDb: async () => slow.db, now: () => { clock += 500; return clock; } }))).toMatchObject({ ok: false, code: 'RETENTION_INCOMPLETE' });
-    expect(slow.left.owner_alerts).toBe(250);
+    // 앞의 기록이 많아도 뒤의 쪽지까지 고르게 지운다(Astra 4회차).
+    expect(slow.left.owner_alerts).toBeLessThan(250);
+    expect(slow.left.owner_notification_events).toBeLessThan(250);
+    const broken = pile(5);
+    const half = any({ ...broken.db, collection: (name: string) => { if (name === 'owner_notification_events') throw new Error('down'); return broken.db.collection(name); } });
+    expect(await ownerAlertRetentionSweepTask(any({ env: off, loadDb: async () => half, now: () => NOW }))).toEqual({ ok: false, code: 'RETENTION_UNAVAILABLE', removed: 5 });
+    expect(broken.left.owner_alerts).toBe(0);
     const crons = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8')).crons.map((cron: { path: string }) => cron.path);
     expect(crons).toContain('/api/cron-runner?job=owner-alert-retention-sweep');
   });
