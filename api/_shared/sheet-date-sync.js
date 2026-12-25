@@ -58,7 +58,8 @@ export async function sheetDateNotice({ ref, bookingID, booking, orderID, newDat
 
   const again = now !== newDate && SHEET_DATE_LINES.changed_again;
   const memo = sheet.state === 'found' && (sheet.memo.includes(booking.tourDate) || /Last day: /.test(sheet.memo)) && SHEET_DATE_LINES.memo;
-  if (sheet.date === now) return [again, SHEET_DATE_LINES.same, memo].filter(Boolean).join('\n');
+  // 바꿨다가 되돌린 예약이면 앞 알림("12일로 고쳐 주세요")이 아직 남아 있다. 지금 맞는 날짜를 함께 적는다.
+  if (sheet.date === now) return [again, SHEET_DATE_LINES.same, `${SHEET_DATE_LABEL}: ${now}`, memo].filter(Boolean).join('\n');
   const why = sheet.state !== 'found' ? sheet.state : sheet.date ? 'fix' : 'not_plain';
   return [
     SHEET_MANUAL_LINE, again, SHEET_DATE_LINES[why],

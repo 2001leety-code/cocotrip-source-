@@ -125,7 +125,7 @@ describe('켜짐', () => {
     ['번호의 일부만 같음', () => { rows[2][13] = `${ID}__1`; }, () => todo(L.not_found)],
     ['같은 번호 두 줄', () => { rows.push(line(ID, serial(FROM))); }, () => todo(L.duplicate)],
     ['시트 날짜가 다름', () => { rows[2][5] = serial(kstDatePlusDays(Date.now(), 31)); }, () => todo(L.fix, kstDatePlusDays(Date.now(), 31))],
-    ['이미 새 날짜', () => { rows[2][5] = serial(TO); }, () => L.same],
+    ['이미 새 날짜', () => { rows[2][5] = serial(TO); }, () => `${L.same}\n${LABEL}: ${TO}`],
     ['날짜 칸이 빔', () => { rows[2][5] = ''; }, () => todo(L.not_plain)],
     ['날짜 뒤에 덧붙인 글', () => { rows[2][5] = `${FROM} ~ 3일`; }, () => todo(L.not_plain)],
     ['읽기 500', () => { hook.read = () => reply(500); }, () => todo(L.read_failed)],
@@ -166,7 +166,19 @@ describe('켜짐', () => {
     seed(true);
     hook.read = async () => { await db.collection('bookings').doc(ID).update({ tourDate: FROM }); return null; };
     await change();
-    expect(sheetPart()).toBe(`${L.changed_again}\n${L.same}`);
+    expect(sheetPart()).toBe(`${L.changed_again}\n${L.same}\n${LABEL}: ${FROM}`);
+  });
+
+  it('바꿨다가 되돌리면: 앞 알림대로 고치지 말라고 하고 지금 맞는 날짜를 적는다(디스코드에도)', async () => {
+    seed(true);
+    await change();
+    const first = sheetPart(0);
+    await change(ID, FROM, 'b7e3f8a2-1c4d-4e5f-9a6b-1234567890ac');
+    expect(first).toBe(todo(L.fix, FROM));
+    expect(L.fix).toContain('예약 화면의 날짜와 같은지');
+    expect(sheetPart(1)).toBe(`${L.same}\n${LABEL}: ${FROM}`);
+    expect(L.same).toContain('고치지 마세요');
+    expect(discordSafeText(alerts[1])).toContain(`${L.same}\n${LABEL}: ${FROM}`);
   });
 
   it('지금 예약 날짜를 읽지 못하면 날짜를 적지 않고 예약 화면을 보라고 한다', async () => {
