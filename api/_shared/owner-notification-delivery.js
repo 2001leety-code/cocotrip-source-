@@ -1,5 +1,6 @@
 import { isPreviewSuppressed, pushSuppressedReceipt } from './preview-notification-policy.js';
 import { randomUUID } from 'node:crypto';
+import { safeOwnerView } from './owner-alert-view.js';
 import { isOwnerAdmin, ownerHash, ownerPayload, validateOwnerSubscription } from './owner-notification-policy.js';
 import { logger } from './log.js';
 import { OWNER_ALERT_COLLECTION, OWNER_ALERT_FRESH_MS, OWNER_ALERT_KINDS } from './owner-alerts.js';
@@ -68,6 +69,8 @@ export function newOwnerEvent(event, config, device, now) {
     status: 'pending', attempts: 0, nextAttemptAtMs: now, leaseUntilMs: 0,
     outcomeCode: 'PENDING',
     ...(Number.isSafeInteger(event.occurredAtMs) ? { occurredAtMs: event.occurredAtMs } : {}),
+    // What the alert is about, without guest details (owner-alert-view.js). Removed with the row after the retention period.
+    ...(safeOwnerView(event.view) ? { view: safeOwnerView(event.view) } : {}),
   };
 }
 
@@ -138,7 +141,7 @@ export async function deliverOwnerEvent(services, config, device, id, {
     else {
       outcome = 'unknown';
       const sent = await Promise.race([
-        Promise.resolve().then(() => send(fresh.subscription, ownerPayload(claimed.row.kind, claimed.row.eventKey, config.language), config, { ...claimed.options, sendId: token })),
+        Promise.resolve().then(() => send(fresh.subscription, ownerPayload(claimed.row.kind, claimed.row.eventKey, config.language, claimed.row.view), config, { ...claimed.options, sendId: token })),
         new Promise((resolve) => { timer = setTimeout(() => resolve({ outcome: 'unknown' }), timeoutMs); }),
       ]);
       if (['accepted', 'retryable', 'rejected', 'unknown'].includes(sent?.outcome)) outcome = sent.outcome;
@@ -195,4 +198,13 @@ export async function pruneExpiredOwnerAlerts(db, beforeMs, limit = 25, shouldCo
     removed++;
   }
   return removed;
+}
+
+/** What rang in the last day, newest first, for the list in the operations center. Rows from before 2026-12-25 have no view and are left out. */
+export async function recentOwnerAlerts({ db }, now, limit = 10) {
+  const found = await Promise.all([OWNER_URGENT_EVENT_COLLECTION, OWNER_EVENT_COLLECTION].map((name) =>
+    db.collection(name).where('queuedAtMs', '>=', now - 86_400_000).orderBy('queuedAtMs', 'desc').limit(30).get()));
+  return found.flatMap((snap) => snap.docs.map((doc) => doc.data()))
+    .map((row) => ({ id: row.eventKey, kind: row.kind, atMs: Number.isSafeInteger(row.occurredAtMs) ? row.occurredAtMs : row.queuedAtMs, ...safeOwnerView(row.view) }))
+    .filter((item) => item.title).sort((a, b) => b.atMs - a.atMs).slice(0, limit);
 }

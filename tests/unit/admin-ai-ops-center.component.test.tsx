@@ -59,6 +59,7 @@ vi.mock('@/components/AdminExternalInbox', () => ({ AdminExternalInbox: () => <d
 // Each independent panel has its own real request/race suite; do not weaken the aggregate count contract.
 vi.mock('@/components/AdminWebchatInbox', () => ({ AdminWebchatInbox: () => <div data-testid="webchat-inbox" /> }));
 vi.mock('@/components/AdminOperationalChecks', () => ({ AdminOperationalChecks: () => <div data-testid="operational-checks" /> }));
+vi.mock('@/components/OwnerRecentAlerts', () => ({ OwnerRecentAlerts: () => <div data-testid="owner-recent-alerts" /> }));
 
 const NOW = '2026-09-01T09:00:00+09:00';
 const FOREGROUND_REFRESH_DEBOUNCE_MS = 900;

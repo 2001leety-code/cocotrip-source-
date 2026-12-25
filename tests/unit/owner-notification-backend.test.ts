@@ -1,3 +1,4 @@
+import { OWNER_VIEW_FIELDS } from '../../api/_shared/owner-alert-view.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createECDH } from 'node:crypto';
@@ -278,9 +279,19 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
     const result = await f.run();
     expect(result).toMatchObject({ ok: true, scanned: 1, accepted: 1 });
     expect(f.ledger()).toHaveLength(1);
-    expect(JSON.stringify(f.ledger())).not.toContain(PRIVATE);
+    // 2026-12-25: the row keeps where the alert opens (an admin page address with the record's own number). Nothing else of the record, and the phone never gets the number.
+    const [, queued] = f.ledger()[0] as [string, Row];
+    const { path, ...said } = queued.view as Row;
+    expect(path).toBe(`/admin/all-bookings?focus=${PRIVATE}`);
+    expect(JSON.stringify({ ...queued, view: said })).not.toContain(PRIVATE);
+    expect(JSON.stringify(f.send.mock.calls)).not.toContain(PRIVATE);
     expect(JSON.stringify(f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`))).not.toContain(PRIVATE);
-    for (const query of f.queries.filter((entry) => OWNER_SOURCES.some((spec) => spec.name === entry.collection)
+    // Read once by number, only for what is announced now: never the name, contact or message columns.
+    for (const query of f.queries.filter((entry) => entry.collection === 'bookings' && !entry.orders.length)) {
+      expect(query.fields).toEqual(OWNER_VIEW_FIELDS.bookings);
+      for (const field of ['customerName', 'userEmail', 'payerEmail', 'customerEmail', 'customerPhone', 'phone', 'email', 'name']) expect(query.fields).not.toContain(field);
+    }
+    for (const query of f.queries.filter((entry) => entry.orders.length && OWNER_SOURCES.some((spec) => spec.name === entry.collection)
       && !(entry.collection === 'owner_alerts' && !entry.fields.length)) /* retention cleanup, not a scan */) {
       const spec = OWNER_SOURCES.find((source) => source.name === query.collection);
       expect(query.orders).toEqual([spec?.timeField, '__name__']);
@@ -371,7 +382,7 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
       f.send.mockClear(); f.send.mockImplementation(async () => ({ outcome: 'accepted' }));
       f.setNow(EPOCH + 2 * DAY); await f.run();
       expect(f.send).toHaveBeenCalledTimes(1);
-      expect(JSON.stringify(f.send.mock.calls[0][1])).toContain('예약이 접수');
+      expect(JSON.stringify(f.send.mock.calls[0][1])).toContain('새 예약');
       expect(f.urgent()[0][1]).toMatchObject({ status: 'manual_required', outcomeCode: 'ATTEMPTS_OR_AGE_LIMIT' });
     });
 
@@ -631,7 +642,7 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
     f.setNow(EPOCH + 600_000); expect((await f.run()).scanned).toBe(10);
     f.setNow(EPOCH + 900_000); expect((await f.run()).scanned).toBe(3);
     expect(f.ledger()).toHaveLength(23);
-    const pages = f.queries.filter((query) => query.collection === 'bookings');
+    const pages = f.queries.filter((query) => query.collection === 'bookings' && query.orders.length);
     expect(pages[1].after).toEqual([timeAtMs(EPOCH + 1000), 'fake-009']);
     expect(pages[2].after).toEqual([timeAtMs(EPOCH + 1000), 'fake-019']);
   });
@@ -767,7 +778,9 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
     ] }, {});
     for (const child of children) f.seed('bookings', child.childOrderID, { ...child.bookingDoc, paypalEnvironment: 'live' });
     f.setNow(EPOCH + 300_000); await f.run(); expect(f.ledger()).toHaveLength(1);
-    expect(JSON.stringify(f.ledger())).not.toMatch(/amountKRW|amountUSD|fake-cart-order|L1|L2/);
+    expect(JSON.stringify(f.send.mock.calls)).not.toMatch(/amountKRW|amountUSD|fake-cart-order|L1|L2/);
+    // One of several items: its own price is not the order's price, so no price is said.
+    expect(f.send.mock.calls[0][1].body).toBe('1명\n장바구니로 함께 산 예약이 더 있을 수 있어요.');
   });
   it.each(['responded', 'resolved', 'closed', 'rejected', 'converted'])('a new inquiry already %s before first scan is not a pending-inquiry alert', async (status) => {
     const f = fixture(); await f.run(); f.seed('charter_inquiries', 'fake-auto-handled', { status });

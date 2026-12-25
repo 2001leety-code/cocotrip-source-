@@ -16,11 +16,13 @@ import {
   newOwnerEvent, ownerEventCollection, ownerEventId, ownerEventIds, pruneExpiredOwnerAlerts, pruneExpiredOwnerEvents,
 } from '../_shared/owner-notification-delivery.js';
 import { OWNER_ALERT_FRESH_MS } from '../_shared/owner-alerts.js';
+import { loadOwnerView } from '../_shared/owner-alert-view.js';
 import { OWNER_DELIVERY_TIMEOUT_MS, ownerPushSender, readOwnerDevice } from '../_shared/owner-native-push.js';
 
 const PAGE_SIZE = 10;
 const SEND_LIMIT = 3;
 const RUN_BUDGET_MS = 40_000;
+const VIEW_BUDGET_MS = 25_000; // Later than this in a run, alerts go out with the fixed text instead of waiting for details.
 const SETTLE_MS = 30_000;
 const OWNER_SOURCE_SCHEMA_VERSION = 2;
 
@@ -157,7 +159,7 @@ async function cleanupExpired(db, config, now, shouldContinue) {
     + await pruneExpiredOwnerAlerts(db, now() - Math.max(config.retentionDays * 86_400_000, OWNER_ALERT_FRESH_MS), 25, shouldContinue);
 }
 
-/** Metadata-only polling; never modifies booking, inquiry, payment or subscription documents. */
+/** Polls metadata; reads a few more fields only of what it is about to announce (OWNER_VIEW_FIELDS). Never modifies booking, inquiry, payment or subscription documents. */
 export async function ownerNotificationSweepTask(options = {}) {
   const config = readOwnerNotificationConfig(options.env || process.env);
   if (!config.enabled) return { ok: config.ok, code: config.code, enabled: false,
@@ -237,6 +239,10 @@ export async function ownerNotificationSweepTask(options = {}) {
               const priorTime = sourceTime(pending.docs[0]?.data()?.createdAt);
               if (!priorTime) throw new OwnerSourceError('SOURCE_LINK_INVALID');
               if (timeToMs(priorTime) < control.state.activatedAtMs) event = null;
+            }
+            if (event && config.language === 'ko' && now() - started < VIEW_BUDGET_MS) {
+              const view = await loadOwnerView(services, spec.name, doc.id, data, now());
+              if (view) event = { ...event, view };
             }
             await advanceCursor(db, control, config, device, spec, { time, id: doc.id }, event, now(), token);
             result.scanned++;
