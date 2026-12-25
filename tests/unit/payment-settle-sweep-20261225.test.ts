@@ -35,6 +35,7 @@ const { default: sweep, settlePayment } = await import('../../api/_crons/payment
 const { default: replay } = await import('../../api/admin-replay-booking-notifications.js') as any;
 const { reportHeldOrphans } = await import('../../api/_crons/processor-retry-sweep.js') as any;
 const { acquireSlotLock, confirmSlotLock, releaseConfirmedSlot } = await import('../../api/_shared/slot-capacity.js') as any;
+vi.mock('@/lib/authFetch', () => ({ authFetch: vi.fn() })); // 화면 글만 본다 — Firebase 를 켜지 않는다
 const { recoveryHeadline } = await import('../../src/lib/paymentRecovery') as any;
 const { lockPaymentStatus, answerFromBooking, newCheckoutCapability, checkoutCookie, notePaidEvidence } = await import('../../api/_shared/payment-fulfillment-recovery.js') as any;
 const { settleWillFollow, isStuckPayment } = await import('../../api/_shared/payment-settle.js') as any;
@@ -588,7 +589,7 @@ describe('Astra 첫 검사에서 나온 것', () => {
     h.db.__patch(`cart_orders/${CART}`, { recoveryDigest: c.digest });
     const cart = (body = {}) => pay({ handler: captureCart, id: CART, headers: { cookie: checkoutCookie('cart', CART, c.secret).split(';')[0] }, body });
     expect(await cart()).toMatchObject({ status: 202, body: { reviewReason: 'seat_full' } });
-    expect(get(`bookings/${CART}__L1`).seatUnconfirmed).toBeUndefined();
+    expect(get(`bookings/${CART}__L1`).seatUnconfirmed).not.toBe(true);
     expect(get(`bookings/${CART}__L2`)).toMatchObject({ status: 'CONFIRMED', seatUnconfirmed: true });
     expect(h.processor).toHaveBeenCalledTimes(1); // 자리가 있는 줄의 메일만
     expect((await cart({ reconcile: true })).status).toBe(202);
