@@ -91,6 +91,10 @@ const TAX_ENTRY = 'INFO-12';
 const TAX_WORDS = /\btax|\bvat\b|\bgst\b|\btva\b|\biva\b|duty[- ]free|세금|부가(?:가치)?세|면세|택스|텍스 ?리|免税|タックス|消費税|付加価値税|增值税|增值稅|税金|退税|退稅/i;
 const CHANGE_WORDS = /취소|환불|환급|돌려받|변경|바꾸|바꿀|바꿔|미루|미룰|연기|cancel|refund|money back|\bchang(?:e|ing)|resched|postpone|キャンセル|取り消|取消|返金|払い戻|還付|変更|延期|退款|退钱|退錢|退订|退訂|改期|改签|更改|变更|變更|推迟/i;
 const asksChange = text => CHANGE_WORDS.test(text.replace(TAX_REFUND, ' '));
+const ABOUT_BOOKING = /예약|투어|차량|차터|픽업|기사|여행|일정|결제|입금|요금|보증금|\b(?:book|reserv|tour|deposit|pick ?up|trip|ride|charter|driver|transfer|paid|payment|fare)|予約|ツアー|送迎|チャーター|旅行|支払|料金|预订|預訂|预定|預定|行程|旅游|旅遊|包车|包車|接机|接機|司机|司機|订金|訂金|定金|付款|费用|費用/i;
+/** Nothing but the tax refund of a shop: one sentence that says "tax refund" and names no booking and no other money back. Anything more goes to the team too. */
+const onlyShopTax = text => text.search(TAX_REFUND) !== -1 && !asksChange(text) && !ABOUT_BOOKING.test(text)
+  && text.split(/[.!?。！？\n]+/).filter(part => part.trim()).length === 1;
 export const WRONG_PAYMENT = {
   ko: '잘못 결제되었거나 두 번 결제된 금액, 결제만 되고 예약이 없는 금액은 담당자가 따로 확인합니다. 아래 취소 규칙은 그런 금액에 적용되지 않습니다.',
   en: 'If you were charged by mistake or twice, or were charged but have no booking, our team checks that payment separately. The cancellation rule below does not apply to it.',
@@ -156,7 +160,7 @@ export const EMERGENCY_BLOCK = {
 };
 const UNWELL = new RegExp([
   // en
-  '\\binjur|\\bsick\\b|\\bill\\b|illness|unwell|\\bswallow|call 119|\\bhurts?\\b(?! to (?:ask|try|check))|\\bpains?\\b|headache|\\bnumb\\b|\\bpainful|\\bbleed|unconscious|\\bfell\\b(?! in love| asleep| behind| on (?:a |the )?(?:mon|tue|wed|thu|fri|sat|sun|holiday))|has fallen|slipped|sprain|twisted (?:my|his|her)',
+  '\\binjur|\\bsick\\b|\\bill\\b|illness|unwell|\\bswallow|call 119|\\bhurts?\\b(?! to (?:ask|try|check))|\\bpains?\\b|headache|\\bnumb\\b|\\bpainful|\\bbleed|unconscious|\\bfell\\b(?! in love| asleep| behind| on (?:a |the )?(?:mon|tue|wed|thu|fri|sat|sun|holiday))|has fallen|(?:hit|bumped|banged) (?:my|his|her|their|the) (?:head|face|back|knee|arm|leg)|tipped over|knocked (?:over|down|out)|slipped|sprain|twisted (?:my|his|her)',
   '(?:broke|broken|cut|burn(?:t|ed)?) (?:(?:my|his|her|their|an?|the) )?(?:arm|leg|foot|hand|wrist|ankle|finger|head|face|nose|rib|knee|back|bone)|got burn|hit by (?:a |an |the |another )?(?:car|bus|van|taxi|bike|scooter|truck)',
   '(?:we|car|van|bus|taxi|driver) (?:has |have |was |just )?crashed|(?:car|van|bus) crash|collision|breath(?:e|ing)?\\b(?!taking)|throat .{0,14}(?:clos|tight)|anaphyla|epi-?pen|allergic (?:reaction|shock)|allergy attack|asthma|swell|swollen|chok(?:ing|ed)|\\bhives\\b|seizure|\\bstroke\\b|heart (?:attack|is racing)|passed out|\\bfaint|collapsed|not responding|wo(?:n[\'’]?t|nt) wake|not waking|dizzy|vomit|throwing up|food poisoning|\\bfever|\\blabou?r\\b|water (?:just )?broke|ambulance|(?:need|find|see) an? (?:doctor|hospital)|to (?:a|the) hospital|there is a fire|kill myself|suicid|following me|robbed|\\bmissing\\b',
   // ko
@@ -298,10 +302,10 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
   const known = Boolean(choice) && choice.ids.every(id => byId.has(id));
   const ids = known ? choice.ids : [];
   const danger = Boolean(choice?.ids.includes(EMERGENCY_ENTRY)) || maybeUnwell(text, said(earlier));
-  // The tax answer goes without our own rule only when the guest wrote "tax refund" itself and nothing else about money back, and then
-  // NOT_BOOKING stands below it. In every other case both answers go, with a sentence between them, and the team is called.
+  // The tax answer goes without our own rule only when onlyShopTax is sure, and then NOT_BOOKING stands below it. In every other case
+  // both answers go, with a sentence between them, and the team is called.
   const pickedTax = ids.includes(TAX_ENTRY);
-  const changes = asksChange(text) || ids.some(id => /^(?:CXL|CHG)-/.test(id)) || (pickedTax && text.search(TAX_REFUND) === -1);
+  const changes = asksChange(text) || ids.some(id => /^(?:CXL|CHG)-/.test(id)) || (pickedTax && !onlyShopTax(text));
   const bothRefunds = changes && (pickedTax || TAX_WORDS.test(text)) && byId.has(TAX_ENTRY) ? [byId.get(TAX_ENTRY), TAX_OR_BOOKING] : [];
   const dietary = DIETARY.test(text);
   if (known && ['hello', 'thanks'].includes(choice.status) && !ids.length && !danger && !changes && !dietary) return answerFrom([choice.status === 'hello' ? HELLO : THANKS], language, false);
