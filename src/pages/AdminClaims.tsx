@@ -16,6 +16,8 @@ import { db } from '@/lib/firebase';
 import { watchFresh, type LiveState } from '@/lib/watchFresh';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { useAuth } from '@/hooks/useAuth';
+import { KoreanFirst } from '@/components/admin/KoreanReply';
+import { useKorean, useReplyKoreanEnabled } from '@/lib/replyKorean';
 import { useLanguage } from '@/hooks/useLanguage';
 import { inquiryKind, normalizeInquiryStatus, inquiryContact, isServerVerifiedInquiryQuote, REGION_LABELS, type InquiryKind } from '@/lib/inquiryAdmin';
 import InquiryResponsePanel, { type InquiryAckWorkflow, type InquiryResponseWorkflow } from '@/components/admin/InquiryResponsePanel';
@@ -253,6 +255,11 @@ export default function AdminClaims() {
     const focused = focusId ? list.find(r => r.id === focusId) : undefined;
     return focused ? [focused, ...rows.filter(r => r.id !== focusId)] : rows;
   }, [list, filter, tab, kindFilter, focusId]);
+  // 손님이 쓴 요청사항은 한국어 전체 뜻을 먼저 보인다(스위치 reply_korean_enabled). 화면에 나온 앞쪽 40건만 옮긴다.
+  const koreanToken = useMemo(() => (user && tab === 'inquiries' ? () => user.getIdToken() : null), [tab, user]);
+  const koreanOn = useReplyKoreanEnabled(koreanToken);
+  const requests = useMemo(() => (tab === 'inquiries' ? filtered.slice(0, 40).map((row) => row.details || row.notes || '') : []), [filtered, tab]);
+  const korean = useKorean(requests, koreanOn ? koreanToken : null);
 
   if (!isAdmin) {
     return (
@@ -475,7 +482,9 @@ export default function AdminClaims() {
                           </p>
                         )}
                         {/* 요청사항 — 차터(notes) / tour_custom·bus(details) 폴백 */}
-                        {(row.details || row.notes) && <p className="text-white/50 break-words">요청사항: {row.details || row.notes}</p>}
+                        {(row.details || row.notes) && (koreanOn && requests.includes(row.details || row.notes || '')
+                          ? <div><p className="text-white/50">요청사항</p><KoreanFirst text={row.details || row.notes || ''} meaning={korean.of(row.details || row.notes || '')} onRetry={korean.retry} className="break-words text-white/80" /></div>
+                          : <p className="text-white/50 break-words">요청사항: {row.details || row.notes}</p>)}
                         {row.planId && (
                           <p className="break-all">플랜: <a href={`/my-plans/${row.planId}`} target="_blank" rel="noopener noreferrer" className="text-cyan-300 underline">{row.planId}</a></p>
                         )}
