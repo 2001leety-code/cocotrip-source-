@@ -50,13 +50,11 @@ const NOT_I18N = new Set([
   'pages/AdminAllBookings.tsx::json.error',                 // API 오류 응답
   'pages/AdminBriefing.tsx::json.error',                    // API 오류 응답
   'pages/Admin.tsx::b.customerEmail',                       // 예약 문서의 손님 이메일
-  'pages/AdminCalendar.tsx::item.driver',                   // 배차 문서의 기사 이름
   'pages/AdminCalendar.tsx::data.productType',              // 예약 문서의 상품 코드
   'pages/AdminCalendar.tsx::data.reason',                   // 차단일 문서의 사유
   'pages/AdminCalendar.tsx::formData.tourName',             // 수동 예약 폼 상태
   'pages/AdminCalendar.tsx::json.warning',                  // API 경고 응답
   'pages/AdminCalendar.tsx::booking.vehicle',               // 예약 문서의 배차 차량
-  'pages/AdminCalendar.tsx::booking.driver',                // 예약 문서의 배차 기사
   'pages/AdminDecisions.tsx::json.error',                   // API 오류 응답
   'pages/AdminDecisions.tsx::j.error',                      // API 오류 응답
   'pages/AdminPaymentReviews.tsx::it.userEmail',            // 결제 문서의 이메일
@@ -65,6 +63,7 @@ const NOT_I18N = new Set([
   'pages/AdminPlans.tsx::selectedPlan.title',               // 플랜 문서의 제목(자유 입력)
   'pages/AdminQualityDashboard.tsx::json.error',            // API 오류 응답
   'pages/AdminTranslations.tsx::j.error',                   // API 오류 응답
+  'pages/DriverHome.tsx::summary.to',                       // 배차의 가는 지역(기사님 전용 한국어 화면)
   'pages/AdminZoneCourseEditor.tsx::draft.id',              // 존 코스 문서 id
   // ── MOOD 이중 확인 정산 (2026-08-22): Firestore settlementApproval 문서·톨비 증빙 행의
   //    데이터 필드. it.userEmail/c.userEmail 과 같은 부류(이메일 주소는 번역 대상이 아님).

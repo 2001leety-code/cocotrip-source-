@@ -38,6 +38,8 @@ interface Props {
   }) => Promise<ExternalInboxRetention>;
   companyEmailReplyTransport?: CompanyEmailReplyTransport;
   whatsappReplyTransport?: CompanyEmailReplyTransport<"whatsapp">;
+  /** The inquiry an alert was about. Opened once, when it is in the list. */
+  openId?: string;
 }
 type Account = { uid: string; getIdToken: () => Promise<string> } | null;
 const buttonClass =
@@ -116,6 +118,7 @@ function InboxContent({
   retentionAction,
   companyEmailReplyTransport,
   whatsappReplyTransport,
+  openId = "",
   account,
 }: Props & { account: Account }) {
   const copy = adminExternalInboxCopy[language] || adminExternalInboxCopy.en;
@@ -343,6 +346,29 @@ function InboxContent({
         setDetailLoading(false);
     }
   }
+
+  const openedId = useRef("");
+  const target = openId
+    ? filteredMessages.find((item) => item.id === openId)
+    : undefined;
+  useEffect(() => {
+    if (!target || openedId.current === openId) return;
+    const timer = window.setTimeout(() => {
+      openedId.current = openId;
+      if (selectedRef.current === openId || !discardOk()) return;
+      void show(target);
+      // The opened inquiry decides its page, so its row is drawn a moment later.
+      window.setTimeout(
+        () =>
+          document
+            .getElementById(`${titleId}-${openId}`)
+            ?.closest("li")
+            ?.scrollIntoView?.({ block: "start" }),
+        50,
+      );
+    }, 0);
+    return () => window.clearTimeout(timer);
+  });
 
   function close() {
     detailRequest.current?.abort();

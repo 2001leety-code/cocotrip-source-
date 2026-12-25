@@ -43,32 +43,32 @@ const AccountDeletion = lazy(() => import('@/pages/AccountDeletion'));
 const BookingManagePage = lazy(() => import('@/pages/BookingManagePage'));
 const TravelTerms = lazy(() => import('@/pages/TravelTerms'));
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
-const Admin = lazy(() => import('@/pages/Admin'));
-const AdminAiOpsCenter = lazy(() => import('@/pages/AdminAiOpsCenter'));
-const AdminOwnerApp = lazy(() => import('@/pages/AdminOwnerApp'));
-const AdminReviews = lazy(() => import('@/pages/AdminReviews'));
-const AdminClaims = lazy(() => import('@/pages/AdminClaims'));
-const AdminPayments = lazy(() => import('@/pages/AdminPayments'));
-const AdminAllBookings = lazy(() => import('@/pages/AdminAllBookings'));
-const AdminReconciliation = lazy(() => import('@/pages/AdminReconciliation'));
-const AdminPaymentReviews = lazy(() => import('@/pages/AdminPaymentReviews'));
-const AdminPlans = lazy(() => import('@/pages/AdminPlans'));
-const AdminTourAvailability = lazy(() => import('@/pages/AdminTourAvailability'));
-const AdminSales = lazy(() => import('@/pages/AdminSales'));
-const AdminBriefing = lazy(() => import('@/pages/AdminBriefing'));
-const AdminDecisions = lazy(() => import('@/pages/AdminDecisions'));
-const AdminCalendar = lazy(() => import('@/pages/AdminCalendar'));
-const AdminAnalytics = lazy(() => import('@/pages/AdminAnalytics'));
-const AdminOpsHub = lazy(() => import('@/pages/AdminOpsHub'));
-const AdminQualityDashboard = lazy(() => import('@/pages/AdminQualityDashboard'));
-const AdminTranslations = lazy(() => import('@/pages/AdminTranslations'));
-const AdminCoupons = lazy(() => import('@/pages/AdminCoupons'));
-const AdminProducts = lazy(() => import('@/pages/AdminProducts'));
-const AdminProductEditor = lazy(() => import('@/pages/AdminProductEditor'));
-const AdminZoneCourses = lazy(() => import('@/pages/AdminZoneCourses'));
-const AdminZoneCourseEditor = lazy(() => import('@/pages/AdminZoneCourseEditor'));
-const AdminIntentClassifier = lazy(() => import('@/pages/AdminIntentClassifier'));
-const AdminPromoStats = lazy(() => import('@/pages/AdminPromoStats'));
+const Admin = lazy(page('/admin', () => import('@/pages/Admin')));
+const AdminAiOpsCenter = lazy(page('/admin/ai-center', () => import('@/pages/AdminAiOpsCenter')));
+const AdminOwnerApp = lazy(page('/admin/owner-app', () => import('@/pages/AdminOwnerApp')));
+const AdminReviews = lazy(page('/admin/reviews', () => import('@/pages/AdminReviews')));
+const AdminClaims = lazy(page('/admin/claims', () => import('@/pages/AdminClaims')));
+const AdminPayments = lazy(page('/admin/payments', () => import('@/pages/AdminPayments')));
+const AdminAllBookings = lazy(page('/admin/all-bookings', () => import('@/pages/AdminAllBookings')));
+const AdminReconciliation = lazy(page('/admin/reconciliation', () => import('@/pages/AdminReconciliation')));
+const AdminPaymentReviews = lazy(page('/admin/payment-reviews', () => import('@/pages/AdminPaymentReviews')));
+const AdminPlans = lazy(page('/admin/plans', () => import('@/pages/AdminPlans')));
+const AdminTourAvailability = lazy(page('/admin/availability', () => import('@/pages/AdminTourAvailability')));
+const AdminSales = lazy(page('/admin/sales', () => import('@/pages/AdminSales')));
+const AdminBriefing = lazy(page('/admin/briefing', () => import('@/pages/AdminBriefing')));
+const AdminDecisions = lazy(page('/admin/decisions', () => import('@/pages/AdminDecisions')));
+const AdminCalendar = lazy(page('/admin/calendar', () => import('@/pages/AdminCalendar')));
+const AdminAnalytics = lazy(page('/admin/analytics', () => import('@/pages/AdminAnalytics')));
+const AdminOpsHub = lazy(page('/admin/ops', () => import('@/pages/AdminOpsHub')));
+const AdminQualityDashboard = lazy(page('/admin/quality', () => import('@/pages/AdminQualityDashboard')));
+const AdminTranslations = lazy(page('/admin/translations', () => import('@/pages/AdminTranslations')));
+const AdminCoupons = lazy(page('/admin/coupons', () => import('@/pages/AdminCoupons')));
+const AdminProducts = lazy(page('/admin/products', () => import('@/pages/AdminProducts')));
+const AdminProductEditor = lazy(page('/admin/products/new', () => import('@/pages/AdminProductEditor')));
+const AdminZoneCourses = lazy(page('/admin/zone-courses', () => import('@/pages/AdminZoneCourses')));
+const AdminZoneCourseEditor = lazy(page('/admin/zone-courses/new', () => import('@/pages/AdminZoneCourseEditor')));
+const AdminIntentClassifier = lazy(page('/admin/intent-classifier', () => import('@/pages/AdminIntentClassifier')));
+const AdminPromoStats = lazy(page('/admin/promo-stats', () => import('@/pages/AdminPromoStats')));
 const PlannerPage = lazy(page('/planner', () => import('@/pages/PlannerPage')));
 const MobileHomeV2 = lazy(() => import('@/pages/MobileHomeV2'));
 // V2 목업 프리뷰 3종 + 아이콘 시트 — 로컬 검수 전용 (2026-07-19: DEV 게이트로 prod 제외.
@@ -95,6 +95,7 @@ const MapPage = lazy(() => import('@/pages/MapPage'));
 const FoodMapPage = lazy(() => import('@/pages/FoodMapPage')); // 맛집·카페 지도 (2026-12-23, 런타임 플래그 food_map_enabled)
 // /assistant AI 어시스턴트 전면 화면 — ChatWidget 과 useChatSession 코어 공유.
 const AssistantPage = lazy(() => import('@/pages/AssistantPage'));
+const DriverHome = lazy(() => import('@/pages/DriverHome')); // 배차 바로가기 (2026-12-25, 런타임 플래그 dispatch_app_enabled)
 // MOOD B2B 선불 예약 포털 — 숨은 내부 모듈. 공개 네비/프리렌더에 절대 추가 금지.
 // 접근은 로그인 + mood_config/allowlist 게이트로만 (페이지 자체가 권한 검증).
 const MoodPortal = lazy(() => import('@/pages/MoodPortal'));
@@ -209,6 +210,7 @@ function GlobalWidgets() {
   // 위 리다이렉트 로그인 useEffect 는 hooks 라 early-return 이어도 계속 실행됨.
   if (location.pathname.startsWith('/mood')) return null;
   if (location.pathname.startsWith('/admin')) return null;
+  if (location.pathname === '/driver') return null; // 기사님 화면
 
   // 2026-06-16: 공유 플랜(고객 제안서, /my-plans/{id}?shared=1)에서는 앱/마케팅 chrome
   //   (하단탭·채팅버튼·K-pop 팝업·가입쿠폰)을 숨겨 "프리미엄 여행 제안서"처럼 보이게.
@@ -736,6 +738,15 @@ function AnimatedRoutes() {
               </Suspense>
             }
           />
+          {/* 배차 바로가기 — 초대한 기사님만. 사이트맵/프리렌더/네비 미노출. 권한은 서버가 본다. */}
+          <Route
+            path="/driver"
+            element={
+              <Suspense fallback={LEGACY_ROUTE_FALLBACK}>
+                <DriverHome />
+              </Suspense>
+            }
+          />
           {import.meta.env.DEV && DevTransitTest && (
             <Route
               path="/dev/transit-test"
@@ -852,6 +863,7 @@ function NonMoodChrome() {
   if (
     location.pathname.startsWith('/mood') ||
     location.pathname.startsWith('/admin') ||
+    location.pathname === '/driver' ||
     location.pathname.startsWith('/community') ||
     location.pathname === '/whatsapp-support' ||
     isLinkHubPath(location.pathname)

@@ -29,6 +29,7 @@ import { AdminExternalInbox } from '@/components/AdminExternalInbox';
 import type { CompanyEmailReplyTransport } from '@/components/AdminCompanyEmailReply';
 import { AdminWebchatInbox } from '@/components/AdminWebchatInbox';
 import { AdminManualGaps } from '@/components/AdminManualGaps';
+import { OwnerRecentAlerts } from '@/components/OwnerRecentAlerts';
 import { AdminOperationalChecks } from '@/components/AdminOperationalChecks';
 import type { OperationalChecksData } from '@/lib/adminOperationalChecks';
 import type { WebchatDetail, WebchatOverview } from '@/lib/adminWebchatInboxContract';
@@ -302,8 +303,16 @@ function dispatchLabel(status: string, copy: ReturnType<typeof useOpsCopy>) {
   if (normalized === 'accepted') return copy.dispatchAccepted;
   if (normalized === 'not_required') return copy.dispatchNotRequired;
   if (normalized === 'rejected') return copy.dispatchRejected;
+  if (normalized === 'waiting') return copy.dispatchWaiting;
+  if (normalized === 'no_answer') return copy.dispatchNoAnswer;
+  if (normalized === 'mismatch') return copy.dispatchMismatch;
+  if (normalized === 'changed') return copy.dispatchChanged;
   return copy.dispatchUnknown;
 }
+
+/** 기사를 다시 정해야 하는 까닭(거절, 답 없음, 다른 기사가 수락). '기사 배정' 이라고만 하면 이미 보낸 배차인지 모른다. */
+const dispatchTrouble = (item: { dispatchStatus: string }, copy: ReturnType<typeof useOpsCopy>) => (
+  ['rejected', 'no_answer', 'mismatch'].includes(item.dispatchStatus) ? dispatchLabel(item.dispatchStatus, copy) : '');
 
 /** 접어 둔 설정 안에 알림 꺼짐이 숨지 않도록 제목 줄에서 알려 준다. */
 function notificationsAllowed() {
@@ -418,7 +427,7 @@ function WorkQueue({ items, reservations, sectionId, partial = false }: { items:
             const reservation = reservationById.get(item.workItemId);
             const title = reservation ? `${departureLabel(reservation.tripAt, copy)} · ${item.nextAction}` : workItemTitle(item, copy);
             const facts = reservation
-              ? [reservationName(reservation, language), shortId(reservation.bookingRef)]
+              ? [dispatchTrouble(reservation, copy), reservationName(reservation, language), shortId(reservation.bookingRef)]
               : [item.nextAction, item.eventDate ? formatTripDate(item.eventDate, copy) : '', splitTitle(item.title).id];
             if (item.ageHours > 0) facts.push(ageLabel(item.ageHours, copy));
             return (
@@ -580,7 +589,7 @@ function ReservationsPanel({ reservations, sectionId, partial = false }: { reser
                       {item.isTest && <span className="ml-2 text-xs font-semibold text-amber-200">{copy.test}</span>}
                     </span>
                     <span className={`text-right text-[13px] font-semibold ${item.actionRequired ? PRIORITY_TEXT[item.priority] : 'text-slate-300'}`}>
-                      {item.actionRequired ? item.nextAction
+                      {item.actionRequired ? [item.nextAction, dispatchTrouble(item, copy)].filter(Boolean).join(' · ')
                         : item.sourceSystem === 'bookings' ? dispatchLabel(item.dispatchStatus, copy)
                           : ''}
                     </span>
@@ -806,7 +815,8 @@ export default function AdminAiOpsCenter({ previewData, previewFailure, previewE
   // 시스템 묶음은 접혀 있으므로 안에 볼 것이 있으면 제목에서 센다.
   const systemAttention = (data?.summary.automationAttention || failedSources.size)
     + (data?.recordedAiUsage?.status === 'unknown' || data?.recordedAiUsage?.status === 'partial' ? 1 : 0);
-  const { hash } = useLocation();
+  const { hash, search } = useLocation();
+  const opened = new URLSearchParams(search); // 방금 온 알림에서 온 주소(?inbox= · ?chat=)
   const hasData = Boolean(data);
   useEffect(() => {
     const target = hash.length > 1 ? document.getElementById(hash.slice(1)) : null;
@@ -834,6 +844,7 @@ export default function AdminAiOpsCenter({ previewData, previewFailure, previewE
       />
 
       <main className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-4 sm:px-6">
+        {serverMode && <OwnerRecentAlerts refreshKey={lastFetchedAt} />}
         {error && (
           <div role="alert" className="rounded-2xl border border-rose-400/30 bg-rose-400/10 p-4">
             <div className="flex items-start gap-3">
@@ -899,8 +910,8 @@ export default function AdminAiOpsCenter({ previewData, previewFailure, previewE
             {data && <InboxSummary summary={data.summary} sectionId="ops-web-inbox" failedSources={failedSources} />}
             <p className="mt-2 text-xs text-slate-400">{copy.inboxElsewhereHint}</p>
           </div>
-          <AdminExternalInbox language={language} previewMode={!serverMode} previewData={previewExternalInbox} refreshKey={lastFetchedAt} retentionAction={previewExternalInboxRetentionAction} companyEmailReplyTransport={previewCompanyEmailReplyTransport} whatsappReplyTransport={previewWhatsAppReplyTransport} />
-          <AdminWebchatInbox language={language} previewMode={!serverMode} previewData={previewWebchat} previewDetails={previewWebchatDetails} />
+          <AdminExternalInbox language={language} previewMode={!serverMode} previewData={previewExternalInbox} refreshKey={lastFetchedAt} retentionAction={previewExternalInboxRetentionAction} companyEmailReplyTransport={previewCompanyEmailReplyTransport} whatsappReplyTransport={previewWhatsAppReplyTransport} openId={opened.get('inbox') || ''} />
+          <AdminWebchatInbox language={language} previewMode={!serverMode} previewData={previewWebchat} previewDetails={previewWebchatDetails} openId={opened.get('chat') || ''} />
           <AdminManualGaps language={language} previewMode={!serverMode} />
         </div>
 

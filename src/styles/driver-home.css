@@ -1,0 +1,99 @@
+/* 배차 바로가기(/driver). 수락 화면(api/_shared/driver-offer-page.js)과 같은 도로 표지판 색과 글씨. */
+.dh{min-height:100dvh;background:#2b2a28;color:#fff;font-size:18px;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere;color-scheme:dark}
+.dh-in{max-width:480px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom))}
+.dh-top{display:flex;align-items:center;gap:7px;font-size:17px;font-weight:700}
+.dh-top span{margin-left:auto;font-size:16px;font-weight:600;color:#ffc916}
+.dh h1{margin:20px 0 6px;font-size:30px;font-weight:800;line-height:1.25;letter-spacing:-.02em}
+.dh-note,.dh-step p{font-size:17px;color:#e6e1d8}
+.dh-note{margin:0 0 16px}
+.dh-err{margin:12px 0;border-left:4px solid #ffc916;padding:2px 0 2px 12px;font-weight:600}
+.dh button,.dh-go{font:inherit;cursor:pointer}
+.dh button:disabled{opacity:.55;cursor:default}
+.dh button:focus-visible,.dh a:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.dh-go,.dh button.dh-go{display:flex;align-items:center;justify-content:center;width:100%;min-height:66px;margin:12px 0;border-radius:4px;background:#ffc916;color:#111;font-size:23px;font-weight:800}
+.dh button.dh-line{width:100%;min-height:54px;margin:12px 0 4px;border:2px solid #fff;border-radius:4px;font-size:19px;font-weight:700}
+.dh button.dh-text{min-height:48px;padding:0 4px;font-size:17px;font-weight:600;text-decoration:underline;text-underline-offset:4px}
+.dh-foot{display:flex;flex-wrap:wrap;gap:4px 22px;margin-top:14px;border-top:1px solid #5d5a55;padding-top:10px}
+.dh-steps{margin:18px 0 6px;padding:0;list-style:none}
+.dh-step{display:flex;gap:12px;align-items:flex-start;border-top:1px solid #5d5a55;padding:15px 0}
+.dh-step>div{flex:1;min-width:0}
+.dh-step b{display:block;font-size:20px;font-weight:700}
+.dh-mark{flex:none;width:30px;height:30px;border-radius:4px;background:#ffc916;color:#111;text-align:center;font-size:17px;font-weight:800;line-height:30px}
+.dh-done{background:#0a5c3c;box-shadow:inset 0 0 0 2.5px #fff}
+.dh-done path{fill:none;stroke:#fff;stroke-width:3.4}
+.dh-list{margin:16px 0 8px;padding:0;list-style:none}
+.dh-list li{border-top:1px solid #5d5a55}
+.dh-list button{display:flex;width:100%;gap:13px;align-items:flex-start;padding:16px 0;text-align:left}
+.dh-sign{flex:0 0 57%;min-width:0;border-radius:9px;background:#0a5c3c;padding:4px}
+.dh-sign>span{display:flex;gap:10px;border:2.5px solid #fff;border-radius:6px;padding:9px 11px;font-size:16px;color:#d9ebe2}
+.dh-sign>span>span{min-width:0}
+.dh-sign b{display:block;font-size:22px;font-weight:800;line-height:1.25;color:#fff}
+.dh-sign svg{flex:none;width:15px;height:50px;margin-top:2px;stroke:#fff;stroke-width:4}
+.dh-sign .tip{fill:#fff;stroke:none}
+.dh-when{flex:1;min-width:0;font-size:17px;line-height:1.35}
+.dh-when em{display:block;margin-top:7px;font-size:16px;font-style:normal;font-weight:700;color:#ffc916}
+.dh-when em.accepted{color:#8fe0b5}
+
+/* 사장님이 올리는 화면 */
+.dh h2{margin:26px 0 4px;font-size:22px;font-weight:800}
+.dh-when small{display:block;font-size:16px;color:#e6e1d8}
+.dh-when em.no{color:#ffb4a6}
+.dh-past{display:flex;align-items:center;gap:13px;padding:14px 0}
+.dh-past .dh-line,.dh .dh-past button.dh-line{display:block;flex:1;width:auto;min-height:52px;margin:0;padding:0;text-align:center;font-size:18px}
+.dh-wide .dh-sign{display:block;margin:4px 0 8px}
+.dh a.dh-text{display:inline-flex;align-items:center;min-height:48px;padding:0 4px;font-size:17px;font-weight:600;text-decoration:underline;text-underline-offset:4px}
+.dh-paper{margin:0 0 4px;border-radius:4px;background:#fff;color:#111;padding:14px 16px;font:inherit;font-size:17px;white-space:pre-wrap;overflow-wrap:anywhere}
+.dh-form input{font:inherit;color:#111}
+.dh-form input::placeholder{color:#6b6862;font-weight:500}
+.dh-board{border-radius:14px;background:#0a5c3c;margin:0 -6px;padding:6px}
+.dh-board>div{border:4px solid #fff;border-radius:9px;padding:14px}
+.dh-board label{display:block;font-size:17px;color:#d9ebe2}
+.dh-board label+label{margin-top:14px}
+.dh-board input{display:block;width:100%;min-height:48px;border:0;border-bottom:3px dashed #a9d3bf;border-radius:0;background:none;color:#fff;font-size:24px;font-weight:700;padding:0}
+.dh-board label:first-child input{min-height:58px;font-size:34px;font-weight:800}
+.dh .dh-board input::placeholder{color:#a9d3bf}
+.dh-board input:focus{outline:0;border-bottom:3px solid #ffc916}
+.dh-plate{display:grid;grid-template-columns:1.5fr 1.3fr .7fr;margin:14px 0 0;border:3px solid #111;outline:3px solid #fff;background:#fff;color:#111}
+.dh-plate label{min-width:0;padding:7px 8px;font-size:16px;color:#4a4743}
+.dh-plate label+label{border-left:2px solid #111}
+.dh-plate input{display:block;width:100%;min-width:0;min-height:44px;border:0;background:none;padding:0;font-size:17px;font-weight:700;color-scheme:light;letter-spacing:-.01em}
+.dh-plate label{position:relative}
+.dh-plate input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.dh-field{display:block;margin-top:20px;font-size:18px;font-weight:700}
+.dh-field small,.dh-pick small{font-size:16px;font-weight:500;color:#d5cec2}
+.dh-field input{display:block;width:100%;min-height:54px;margin-top:7px;border:0;border-radius:4px;background:#fff;padding:8px 14px;font-size:19px;font-weight:600}
+.dh-field input.dh-won{min-height:64px;font-size:32px;font-weight:800}
+.dh-field input:focus,.dh-plate input:focus{outline:3px solid #ffc916}
+.dh-pick{margin:20px 0 0;border:0;padding:0;min-width:0}
+.dh-pick legend,.dh-pick>p{padding:0;font-size:18px;font-weight:700}
+.dh-pick>div{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.dh-pick label{position:relative;flex:1 0 29%}
+.dh-pick label input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.dh-pick label span,.dh .dh-pick button{display:flex;align-items:center;justify-content:center;min-height:54px;border:2px solid #8d8a85;border-radius:4px;padding:4px 6px;font-size:18px;font-weight:600;text-align:center}
+.dh .dh-pick button{flex:1 0 29%}
+.dh-pick input:checked+span,.dh .dh-pick button.on{border-color:#fff;background:#fff;color:#111;font-weight:800}
+.dh-pick input:focus-visible+span{outline:3px solid #ffc916;outline-offset:2px}
+.dh-field+.dh-note{margin-top:14px}
+.dh-pick+.dh-note{margin-top:10px}
+.dh-check{display:flex;align-items:center;gap:10px;min-height:48px;font-size:18px;font-weight:600}
+.dh-check input{flex:none;width:26px;height:26px;accent-color:#ffc916}
+
+/* 내 일정과 운행하는 날 */
+.dh-cal{width:100%;margin:8px 0 14px;border-collapse:separate;border-spacing:4px;table-layout:fixed;text-align:center;font-size:18px;font-weight:600}
+.dh-cal caption{caption-side:bottom;padding-top:6px;text-align:left;font-size:16px;font-weight:500;color:#e6e1d8}
+.dh-cal th{font-size:16px;font-weight:500;color:#d5cec2}
+.dh-cal td{height:42px;padding:0;border:2px solid transparent;border-radius:3px}
+.dh-cal .past{color:#a39f98}
+.dh-cal .ride{border-color:#fff;background:#0a5c3c;color:#fff;font-weight:800}
+.dh-cal .today span{border-bottom:3px solid #ffc916;padding-bottom:1px}
+.dh-same{margin:0 0 14px;border-radius:4px;background:#ffc916;color:#111;padding:9px 12px;font-size:17px;font-weight:700}
+.dh-track{margin:16px 0 14px;padding:0;list-style:none}
+.dh-track li{position:relative;display:flex;align-items:center;min-height:52px;padding-left:44px;font-size:19px;font-weight:600;color:#d5cec2}
+.dh-track li::before{content:"";position:absolute;left:11px;width:18px;height:18px;border:3px solid #8d8a85;border-radius:50%;background:#2b2a28;z-index:1}
+.dh-track li+li::after{content:"";position:absolute;left:18px;top:-26px;height:52px;width:5px;background:#5d5a55}
+.dh-track .done,.dh-track .now{color:#fff;font-weight:700}
+.dh-track .done::before{border-color:#fff;background:#fff}
+.dh-track .now::before{border-color:#ffc916;background:#ffc916}
+.dh-track .done+.done::after,.dh-track .done+.now::after{background:#ffc916}
+.dh-track time{margin-left:auto;font-size:17px;font-weight:600;color:#e6e1d8}
+.dh-track .now time{color:#ffc916}
