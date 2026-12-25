@@ -3,11 +3,14 @@
 // 2026-05-04: PR #224 의 admin-scan-suspect-bookings + admin-replay-booking-notifications
 // 엔드포인트를 UI 로 wrap. 어드민이 ① 알림 누락 의심 booking 일괄 복구, ② estimate
 // 결제 booking 정산 대상 리스트 확인 가능.
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { AlertTriangle, ChevronDown, Send, Loader2 } from 'lucide-react';
 import { Toaster, toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { ShortReconciliation } from '@/components/short/ShortReconciliation';
+import { ShortWarn } from '@/components/short/ShortParts';
+import { useShortView } from '@/lib/shortView';
 
 /** 서버 판정(api/_shared/booking-notification-state.js) — 후보는 이 둘뿐. */
 type CandidateState = 'failed' | 'unknown';
@@ -17,7 +20,7 @@ const STEP_LABELS: Record<string, string> = { sheets: '시트', email: '확인�
 /** 텔레그램은 부가 알림 — 판정과 별도로 보여 준다. */
 const TELEGRAM_LABELS: Record<string, string> = { unknown: '결과 모름', inflight: '처리 중', missing: '기록 없음' };
 
-interface SuspectBooking {
+export interface SuspectBooking {
   state: CandidateState;
   missingSteps: string[];
   lastFailureReason: string | null;
@@ -39,7 +42,7 @@ interface SuspectBooking {
 }
 
 /** 결제 뒤 처리가 멈춰 자동으로 다시 하지 않는 예약. */
-interface StuckRetry {
+export interface StuckRetry {
   bookingId: string;
   updatedAt: string | null;
   bookingFound: boolean;
@@ -91,7 +94,7 @@ function isOldCandidate(b: SuspectBooking, scannedAt: string): boolean {
   return Date.parse(scannedAt) - Date.parse(b.createdAt) > 30 * 24 * 60 * 60 * 1000;
 }
 
-function CandidateCard({ b, onReplay }: { b: SuspectBooking; onReplay: () => void }) {
+function CandidateCard({ b, locked, onReplay }: { b: SuspectBooking; locked: boolean; onReplay: () => void }) {
   const missing = (b.missingSteps || []).map((s) => STEP_LABELS[s] || s).join(' · ');
   return (
     <li className="space-y-2 px-5 py-4 text-[13px] leading-5 text-slate-300 [word-break:keep-all]" title={b.lastFailureReason || undefined}>
@@ -113,8 +116,8 @@ function CandidateCard({ b, onReplay }: { b: SuspectBooking; onReplay: () => voi
       {!b.pastTrip && (
         <div>
           {b.state === 'unknown' && <p className="mb-2 text-amber-200">손님이 메일을 받았는지 먼저 확인하세요.</p>}
-          <button type="button" onClick={onReplay} className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-violet-300/30 text-sm font-bold text-violet-200 sm:w-auto sm:px-5">
-            <Send className="h-4 w-4" /> 알림 재전송
+          <button type="button" onClick={onReplay} disabled={locked} className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-violet-300/30 text-sm font-bold text-violet-200 disabled:opacity-50 sm:w-auto sm:px-5">
+            <Send className="h-4 w-4" /> {locked ? '새로 읽는 중' : '알림 재전송'}
           </button>
         </div>
       )}
@@ -124,10 +127,13 @@ function CandidateCard({ b, onReplay }: { b: SuspectBooking; onReplay: () => voi
 
 export default function AdminReconciliation() {
   const { user, loading } = useAuth();
+  const short = useShortView();
   const [scanLoading, setScanLoading] = useState(Boolean(user && !loading));
   const [replayLoading, setReplayLoading] = useState(false);
   const [candidates, setCandidates] = useState<SuspectBooking[]>([]);
-  const [reconciliation, setReconciliation] = useState<SuspectBooking[]>([]);
+  /** null = 서버가 정산할 예약을 돌려주지 않았다(구버전 응답). 0건이 아니다. */
+  const [settle, setSettle] = useState<SuspectBooking[] | null>([]);
+  const reconciliation = settle || [];
   const [stuck, setStuck] = useState<StuckRetry[] | null | undefined>(undefined);
   const [scanned, setScanned] = useState(0);
   const [rangeSince, setRangeSince] = useState<string>('');
@@ -154,7 +160,7 @@ export default function AdminReconciliation() {
     try {
       const data = await fetchCandidateScan(user);
       setCandidates(data.candidates || []);
-      setReconciliation(data.reconciliation || []);
+      setSettle(data.reconciliation || null);
       setStuck(data.stuckRetries);
       setScanned(data.scanned || 0);
       setRangeSince(data.rangeSince || '');
@@ -178,7 +184,7 @@ export default function AdminReconciliation() {
       .then((data) => {
         if (cancelled) return;
         setCandidates(data.candidates || []);
-        setReconciliation(data.reconciliation || []);
+        setSettle(data.reconciliation || null);
         setStuck(data.stuckRetries);
         setScanned(data.scanned || 0);
         setRangeSince(data.rangeSince || '');
@@ -238,9 +244,14 @@ export default function AdminReconciliation() {
     }
   };
 
+  // 보내는 중이거나 다시 읽는 중에는 같은 예약을 또 보내지 않는다. 화면이 다시 그려지기 전의 두 번째 누름은 ref 가 막는다.
+  const sending = useRef(false);
+  const [replaying, setReplaying] = useState(false);
+  const locked = scanLoading || replayLoading || replaying;
+
   const handleReplayOne = async (b: SuspectBooking) => {
     const { bookingId } = b;
-    if (!user) return;
+    if (!user || locked || sending.current) return;
     // 결과 미상 = 보냈는지 모르거나 기록이 아예 없다. 격리 마커가 있는 단계만 처리기가 막고,
     //   기록이 없는 단계는 실제로 발송된다 → 고객 수신 여부를 확인한 뒤에만.
     if (b.state === 'unknown' && !confirm(
@@ -248,6 +259,8 @@ export default function AdminReconciliation() {
     )) {
       return;
     }
+    sending.current = true;
+    setReplaying(true);
     try {
       const idToken = await user.getIdToken();
       const res = await fetch('/api/admin-replay-booking-notifications', {
@@ -267,11 +280,45 @@ export default function AdminReconciliation() {
       void fetchCandidates();
     } catch (err) {
       toast.error('Replay 실패: ' + (err instanceof Error ? err.message : 'unknown'));
+    } finally {
+      sending.current = false;
+      setReplaying(false);
     }
   };
 
+  const replayAll = (
+    <button
+      type="button"
+      onClick={handleReplayAll}
+      disabled={locked}
+      className="flex min-h-[44px] items-center gap-2 rounded-lg bg-violet-600 px-4 text-white text-sm font-bold rounded-lg hover:opacity-90 disabled:opacity-50"
+    >
+      {replayLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+      {replayLoading ? '재처리 중...' : `실패 ${failedCount}건 미완료 단계 재처리`}
+    </button>
+  );
+
   if (loading) {
     return <div className="min-h-screen flex items-center justify-center bg-[#111318] text-slate-300">로딩...</div>;
+  }
+
+  if (short) {
+    return (
+      <div className="cs min-h-screen bg-[#111318] text-slate-100">
+        <Toaster position="top-center" richColors />
+        <AdminPageHeader title="정산과 복구" onRefresh={fetchCandidates} refreshing={scanLoading} />
+        <main className="cs-main">
+          {scanError && <ShortWarn>못 읽었어요. 없다는 뜻이 아니에요. {scanError}</ShortWarn>}
+          {scanSucceeded && !scanError ? (
+            <ShortReconciliation current={current} old={old} stuck={stuck} settle={settle} scanned={scanned} failedCount={failedCount} bulk={replayAll}
+              range={`${rangeSince ? kstDay(rangeSince) : '-'} ~ ${rangeUntil ? kstDay(rangeUntil) : '-'}`}
+              missingOf={(b) => (b.missingSteps || []).map((step) => STEP_LABELS[step] || step).join(', ')}
+              statusOf={(status) => (BOOKING_STATUS_LABELS[status] ? BOOKING_STATUS_LABELS[status] : status)}
+              detailOf={(b, onPress) => <CandidateCard b={b} locked={locked} onReplay={() => { onPress(); void handleReplayOne(b); }} />} />
+          ) : <div className="cs-empty">{scanLoading ? '예약을 살펴보는 중이에요.' : '위의 새로고침을 눌러 다시 읽어 주세요.'}</div>}
+        </main>
+      </div>
+    );
   }
 
   return (
@@ -300,15 +347,7 @@ export default function AdminReconciliation() {
 
           {/* 다시 읽지 못했으면 옛 후보로 일괄 재처리하지 않는다. */}
           {scanSucceeded && !scanError && failedCount > 0 && (
-            <button
-              type="button"
-              onClick={handleReplayAll}
-              disabled={replayLoading || scanLoading}
-              className="flex min-h-[44px] items-center gap-2 rounded-lg bg-violet-600 px-4 text-white text-sm font-bold rounded-lg hover:opacity-90 disabled:opacity-50"
-            >
-              {replayLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-              {replayLoading ? '재처리 중...' : `실패 ${failedCount}건 미완료 단계 재처리`}
-            </button>
+            replayAll
           )}
         </div>
 
@@ -338,7 +377,7 @@ export default function AdminReconciliation() {
                 <p className="p-5 text-sm text-slate-300">지금 다시 보낼 예약은 없습니다.</p>
               ) : (
                 <ul className="divide-y divide-white/[0.08]" data-testid="current-candidates">
-                  {current.map((b) => <CandidateCard key={b.bookingId} b={b} onReplay={() => handleReplayOne(b)} />)}
+                  {current.map((b) => <CandidateCard key={b.bookingId} b={b} locked={locked} onReplay={() => handleReplayOne(b)} />)}
                 </ul>
               )}
               {old.length > 0 && (
@@ -348,7 +387,7 @@ export default function AdminReconciliation() {
                     2026년 7월 26일 전에는 결제 뒤 처리가 서버 문제로 돌지 않아 확인 메일·시트·적립 기록이 없습니다. 이용일이 지난 예약은 손님에게 메일이 가지 않게 다시 보내기를 막았습니다.
                   </p>
                   <ul className="divide-y divide-white/[0.08] border-t border-white/[0.08]">
-                    {old.map((b) => <CandidateCard key={b.bookingId} b={b} onReplay={() => handleReplayOne(b)} />)}
+                    {old.map((b) => <CandidateCard key={b.bookingId} b={b} locked={locked} onReplay={() => handleReplayOne(b)} />)}
                   </ul>
                 </details>
               )}
@@ -357,7 +396,7 @@ export default function AdminReconciliation() {
         </div>
 
         {/* 운영센터의 "예약 후속처리 N건" 이 가리키는 예약. */}
-        {scanSucceeded && !scanError && stuck === null && (
+        {scanSucceeded && !scanError && !stuck && (
           <p className="text-[13px] text-amber-200">멈춘 후속처리를 확인하지 못했습니다. 0건이라는 뜻이 아닙니다.</p>
         )}
         {scanSucceeded && !scanError && stuck && stuck.length > 0 && (
@@ -384,7 +423,9 @@ export default function AdminReconciliation() {
           <div className="bg-[#181b22] rounded-2xl  border border-white/[0.08] p-5" data-testid="reconciliation-section">
             <h2 className="text-lg font-bold text-white mb-1">정산할 예약</h2>
             <p className="text-xs text-slate-300 mb-3">추정가 결제 등 사후 정산 대상 — 조회 {scanned}건 기준, 알림 상태와 무관</p>
-            {reconciliation.length === 0 ? (
+            {settle === null ? (
+              <p className="text-sm text-amber-200">정산할 예약을 확인하지 못했습니다. 0건이라는 뜻이 아닙니다.</p>
+            ) : reconciliation.length === 0 ? (
               <p className="text-sm text-slate-400">조회 {scanned}건 중 정산 대상 0건</p>
             ) : (
               <ul className="divide-y divide-white/[0.08] text-sm">
