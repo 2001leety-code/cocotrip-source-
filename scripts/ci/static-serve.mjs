@@ -1,4 +1,4 @@
-// Static server for a built dist/ with SPA fallback — scripts/visual-local.sh 전용.
+// Static server for a built dist/ with SPA fallback — scripts/visual-local.sh 와 필수 검사 smoke(scripts/ci/smoke-site.sh)가 쓴다.
 // 127.0.0.1 에만 열고, /api/* 는 전부 503 으로 막는다. vite dev 서버는 /api 를 운영(cocotripkr.com)으로
 // 넘기므로 화면 검사에 쓰면 안 된다 — 이 서버는 어떤 요청도 밖으로 넘기지 않는다.
 // 사용: node scripts/ci/static-serve.mjs <dist 절대경로> [port]

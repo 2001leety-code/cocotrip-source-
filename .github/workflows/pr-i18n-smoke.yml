@@ -1,64 +1,28 @@
-name: PR i18n Smoke (Vercel Preview)
+name: PR i18n Smoke
 
-# Triggered when Vercel finishes deploying a preview. Runs the same i18n
-# locale smoke as the weekly job, but against the per-PR preview URL so
-# regressions surface during review instead of waiting for Monday.
+# 필수 검사 `smoke`: 합치기 전에 손님 화면(홈·소개·차터·투어·가이드·커뮤니티)을 3개 화면 크기로 열어 본다.
 #
-# 2026-05-13 (PR #404): Also triggers on `pull_request` for paths Vercel
-# ignores (.github/**, docs/**, **/*.md, .agent/**). Without this, branch
-# protection's required `smoke` check BLOCKED forever for workflow-only PRs
-# (deployment_status never fires when Vercel skips preview build).
-# See PR #402 incident: workflow timeout bump itself was unmergeable until
-# admin override. For mixed PRs (workflow + src), both pull_request auto-pass
-# AND deployment_status real smoke fire; latest wins (real smoke authoritative).
+# 2026-12-25: 보는 곳을 Vercel 미리보기에서 GitHub 러너로 옮겼다. 전에는 합치기 직전에 [preview] 커밋으로 Vercel 이
+# 한 번 빌드하고 합친 뒤 또 빌드해서, 올릴 때마다 빌드가 두 번이었다. 어디서 볼지는 scripts/vercel-ignore.sh 가 정한다.
+#   none    문서·시험·스크립트만 바뀜 → 볼 화면이 없으니 바로 통과
+#   github  화면·서버 코드가 바뀜 → 러너에서 빌드해 127.0.0.1 로 열고 검사 (scripts/ci/smoke-site.sh)
+#   preview 빌드 설정·패키지 목록이 바뀜 → Vercel 에서 빌드해 봐야 안다. 마지막 커밋에 [preview] 를 넣는다
+# 마지막 커밋에 [preview] 를 넣으면 어떤 PR 이든 예전처럼 그 주소에서(deployment_status) 같은 검사가 돌고,
+# 그 결과만 필수 검사 `smoke` 가 된다.
 #
-# 2026-05-19 (PR after #477): Extended paths to mirror scripts/vercel-ignore.sh
-# IGNORE_RE — scripts/**, tests/**, reports/**, outputs/**, food_data/**,
-# preview/** + various dotfiles + images/logs. Same root cause: Vercel skips
-# build for these paths → deployment_status absent → smoke BLOCKED on
-# scripts-only PRs (eg PR #478 vercel-ignore.sh fix itself).
-# IMPORTANT: keep in sync with vercel-ignore.sh — drift causes silent re-occur.
+# 비밀값: GitHub 에서 빌드하는 길은 비밀을 하나도 받지 않는다. 미리보기 문을 여는 값은 deployment_status 에서만 쓴다.
+# 못 보는 것: 서버(/api)는 503 으로 막혀 있고, Vercel 이 서버 기능을 묶는 단계도 여기서는 돌지 않는다.
 #
-# 2026-12-23: 미리보기는 마지막 커밋에 [preview] 가 있을 때만 만들어진다 (scripts/vercel-ignore.sh).
-# 그래서 코드와 시험·문서가 섞인 PR 을 여기서 빈 통과시키면, 미리보기 검사를 한 번도 안 한 채 합칠 수 있게 된다.
-# 이제 scope 가 바뀐 파일을 vercel-ignore.sh 의 같은 목록으로 보고, 전부 미리보기와 무관할 때만 `smoke` 로 통과시킨다.
-# 섞인 PR 은 이름이 다른 `smoke-needs-preview` 로 끝나고, 필수 검사 `smoke` 는 미리보기가 뜬 뒤 진짜 검사가 채운다.
+# 이름: 필수 검사는 이름으로만 판정된다. 검사를 실제로 안 한 실행이 `smoke` 라는 이름을 쓰면 안 본 PR 이 합쳐진다.
+#   그래서 초안은 `smoke-after-ready`, 미리보기가 필요한 PR 은 `smoke-needs-preview` 로 끝난다.
+#   paths 필터도 두지 않는다. 필터에 걸려 실행이 없으면 `smoke` 가 영영 안 생겨 합치기가 막힌다 (PR #402·#478).
 
 on:
   deployment_status:
   pull_request:
-    paths:
-      - '.github/**'
-      - '**/*.md'
-      - 'docs/**'
-      - '.agent/**'
-      - '.claude/**'
-      - '.idx/**'
-      - '.vscode/**'
-      - 'tests/**'
-      - 'scripts/**'
-      - 'reports/**'
-      - 'outputs/**'
-      - 'food_data/**'
-      - 'preview/**'
-      - 'deploys.txt'
-      - 'error.log'
-      - '.gitignore'
-      - '.gitattributes'
-      - '.editorconfig'
-      - '.claudeignore'
-      - '**/*.png'
-      - '**/*.jpg'
-      - '**/*.jpeg'
-      - '**/*.webp'
-      - '**/*.svg'
-      - '**/*.gif'
-      - '**/*.ico'
-      - '**/*.txt'
-      - '**/*.log'
+    types: [opened, synchronize, reopened, ready_for_review]
 
-# Cancel old runs when a newer preview lands. Each Playwright run is ~9min
-# with 3 viewports — saves big when an active PR gets pushed multiple times.
+# Cancel old runs when a newer push or preview lands.
 concurrency:
   group: pr-i18n-smoke-${{ github.event.deployment.ref || github.head_ref || github.ref }}
   cancel-in-progress: true
@@ -73,31 +37,43 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      preview_needed: ${{ steps.files.outputs.preview_needed }}
+      mode: ${{ steps.files.outputs.mode }}
+      run: ${{ steps.files.outputs.run }}
+      self: ${{ steps.files.outputs.self }}
     steps:
       - name: Checkout the shared file list
         uses: actions/checkout@v4
         with:
           sparse-checkout: scripts
-      # 실패하거나 목록이 잘리면(API 상한 3000개) "필요함"으로 둔다 — 빈 통과보다 막히는 쪽이 안전하다.
-      - name: Does this PR need a preview?
+      # 실패하거나 목록이 잘리면(API 상한 3000개) "미리보기"로 둔다 — 빈 통과보다 막히는 쪽이 안전하다.
+      - name: Where should this PR be checked?
         id: files
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           COUNT: ${{ github.event.pull_request.changed_files }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          needed=true
+          mode=preview
+          run=false
+          self=false
           if [ "$COUNT" -lt 3000 ] && files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" \
-              --jq '.[] | .filename, (.previous_filename // empty)'); then
-            if printf '%s' "$files" | bash scripts/vercel-ignore.sh --classify; then needed=false; fi
+              --jq '.[] | .filename, (.previous_filename // empty)') \
+             && message=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA" --jq .commit.message); then
+            mode=$(printf '%s\n' "$files" | SMOKE_HEAD_MESSAGE="$message" bash scripts/vercel-ignore.sh --smoke-mode)
+            if printf '%s\n' "$files" | bash scripts/vercel-ignore.sh --smoke-self; then self=true; fi
           fi
-          echo "preview_needed=$needed" >> "$GITHUB_OUTPUT"
-          echo "preview_needed=$needed"
+          # 초안은 돌리지 않는다(합칠 수 없으니 시간만 쓴다).
+          if [ "$mode" = "github" ] && [ "$DRAFT" = "false" ]; then run=true; fi
+          # 검사 자신을 바꾼 PR 은 초안이어도, 미리보기가 필요한 PR 이어도 돌려서 망가진 화면을 잡는지 본다.
+          if [ "$self" = "true" ]; then run=true; fi
+          printf 'mode=%s\nrun=%s\nself=%s\n' "$mode" "$run" "$self" | tee -a "$GITHUB_OUTPUT"
 
   smoke:
-    # 필수 검사 이름 `smoke` 는 (1) 미리보기에서 진짜로 돌았거나 (2) 미리보기가 필요 없는 PR 일 때만 쓴다.
-    name: ${{ (github.event.deployment_status.state == 'success' || needs.scope.outputs.preview_needed == 'false') && 'smoke' || 'smoke-needs-preview' }}
+    # 필수 검사 이름 `smoke` 는 (1) 화면을 진짜로 열어 봤거나 (2) 볼 화면이 없는 PR 일 때만 쓴다.
+    # 건너뛴 실행도 필수 검사 통과로 세어지므로, 아래 if 와 같은 배포 조건을 이름에도 건다.
+    name: ${{ ((github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Preview' && github.event.deployment.creator.login == 'vercel[bot]') || needs.scope.outputs.mode == 'none' || (needs.scope.outputs.mode == 'github' && needs.scope.outputs.run == 'true')) && 'smoke' || (needs.scope.outputs.mode == 'github' && 'smoke-after-ready' || 'smoke-needs-preview') }}
     needs: scope
     if: |
       !cancelled() &&
@@ -122,51 +98,53 @@ jobs:
     # 병목이었음을 확인. 25분이면 cold install 이 아무리 늦어져도 테스트 실행
     # 시간까지 죽이지 않을 여유가 생김.
     timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      # 화면을 실제로 여는 실행인가: preview(Vercel 주소) / github(러너에서 빌드) / 빈 값(열지 않음)
+      SITE: ${{ github.event_name == 'deployment_status' && 'preview' || (needs.scope.outputs.run == 'true' && 'github') || '' }}
 
     steps:
-      # Workflow/docs-only PRs: Vercel ignores these paths → no preview deploy
-      # → deployment_status never fires → required `smoke` check absent → BLOCKED.
-      # This auto-pass step closes that gap. See PR #402 incident (PR #404 fix).
-      - name: Auto-pass — workflow/docs-only PR (no preview deploy)
-        if: github.event_name == 'pull_request'
+      - name: Say what happens next (no page is opened in this run)
+        if: env.SITE == ''
         env:
-          PREVIEW_NEEDED: ${{ needs.scope.outputs.preview_needed }}
+          MODE: ${{ needs.scope.outputs.mode }}
         run: |
-          if [ "$PREVIEW_NEEDED" = "false" ]; then
-            echo "::notice::PR matches Vercel-ignored paths — no preview deployment expected."
-            echo "::notice::Auto-pass to satisfy branch protection 'smoke' required check."
-          else
-            echo "::notice::미리보기가 필요한 PR 입니다. 합치기 전 마지막 커밋 메시지에 [preview] 를 넣어 push 하면 필수 검사 smoke 가 돕니다."
-          fi
+          case "$MODE" in
+            none) echo "::notice::문서·시험·스크립트만 바뀐 PR 이라 볼 화면이 없습니다. 통과로 둡니다." ;;
+            github) echo "::notice::초안이라 화면 검사를 미룹니다. 'Ready for review' 로 바꾸면 필수 검사 smoke 가 돕니다." ;;
+            *) echo "::notice::빌드 설정이나 패키지 목록이 바뀌었거나 [preview] 로 미리보기를 부른 PR 입니다. 합치기 전 마지막 커밋 메시지에 [preview] 를 넣어 push 하면 필수 검사 smoke 가 돕니다." ;;
+          esac
 
-      - name: Checkout PR head (use deployment ref)
-        if: github.event_name == 'deployment_status'
+      # 미리보기 = 그 배포의 커밋. PR = 지금 main 에 합친 모습(GitHub 이 만드는 merge 커밋).
+      - name: Checkout
+        if: env.SITE != ''
         uses: actions/checkout@v4
         with:
+          persist-credentials: false
           ref: ${{ github.event.deployment.ref }}
 
       - name: Setup Node.js
-        if: github.event_name == 'deployment_status'
+        if: env.SITE != ''
         uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: 'npm'
 
       - name: Install dependencies
-        if: github.event_name == 'deployment_status'
+        if: env.SITE != ''
         run: npm ci
 
       # Cache Playwright browsers — 2026-05-12 추가. 1차 fail 원인: install --with-deps
       # 가 9~10분 걸려 timeout 10m 초과. 캐시 hit 시 ~30s, miss 시 기존 그대로.
       # 키 = OS + package-lock.json hash (Playwright 버전 변경 시 자동 무효화).
-      # 2026-11-19: this step is a no-op here. Vercel creates deployments by commit SHA,
+      # 2026-11-19: this step is a no-op on deployment_status. Vercel creates deployments by commit SHA,
       # so GITHUB_REF is empty on deployment_status and actions/cache skips both restore
       # and save ("Event Validation Error: The event type deployment_status is not
-      # supported because it's not tied to a branch or tag ref"). Every real smoke run is
-      # a cold install; playwright-cache-prime cannot help it. Kept only so the key stays
-      # aligned with the other Playwright workflows (tests/unit/daily-health-playwright-browsers.test.ts).
+      # supported because it's not tied to a branch or tag ref"). Every preview run is
+      # a cold install. On pull_request it works and restores what playwright-cache-prime saved on main.
       - name: Cache Playwright browsers
-        if: github.event_name == 'deployment_status'
+        if: env.SITE != ''
         uses: actions/cache@v4
         id: playwright-cache
         with:
@@ -176,7 +154,7 @@ jobs:
             ${{ runner.os }}-ubuntu-24.04-playwright-chromium-webkit-
 
       - name: Install Playwright browsers + system deps
-        if: github.event_name == 'deployment_status'
+        if: env.SITE != ''
         # iPhone 14 Pro 프로젝트가 webkit 엔진을 쓰므로 chromium + webkit 둘 다 설치.
         # 이전엔 chromium만 설치 → iPhone 14 Pro 케이스 3ms 즉시 실패 (Executable not found at webkit-XXX/pw_run.sh).
         #
@@ -213,13 +191,19 @@ jobs:
           done
           [ -n "$ok" ]
 
-      - name: Run i18n locale smoke against preview URL (3 viewports)
-        if: github.event_name == 'deployment_status'
+      - name: Build the site here and open it on 127.0.0.1
+        if: env.SITE == 'github'
+        run: |
+          bash scripts/ci/smoke-site.sh build "$RUNNER_TEMP/site"
+          bash scripts/ci/smoke-site.sh serve "$RUNNER_TEMP/site" 4173
+
+      - name: Run i18n locale smoke (3 viewports)
+        if: env.SITE != ''
         env:
-          BASE_URL: ${{ github.event.deployment_status.target_url }}
+          BASE_URL: ${{ github.event.deployment_status.target_url || 'http://127.0.0.1:4173' }}
           # Vercel Pro Deployment Protection bypass — preview URLs return 401
           # without this. See playwright.config.ts for the header wiring.
-          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ github.event_name == 'deployment_status' && secrets.VERCEL_AUTOMATION_BYPASS_SECRET || '' }}
           PLAYWRIGHT_HTML_OUTPUT_DIR: tests/report/i18n-locale-smoke
         run: |
           npx playwright test tests/e2e/i18n-locale-smoke.spec.ts \
@@ -230,11 +214,11 @@ jobs:
 
       # 운영 전용 daily-health 에만 있던 SPA 내비 검사를 PR 미리보기에도 연결한다.
       # 선택자/testid 변경이 며칠 뒤 예약 검사에서 처음 드러나는 공백을 막는다.
-      - name: Run SPA nav smoke against preview URL (3 viewports)
-        if: github.event_name == 'deployment_status'
+      - name: Run SPA nav smoke (3 viewports)
+        if: env.SITE != ''
         env:
-          BASE_URL: ${{ github.event.deployment_status.target_url }}
-          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          BASE_URL: ${{ github.event.deployment_status.target_url || 'http://127.0.0.1:4173' }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ github.event_name == 'deployment_status' && secrets.VERCEL_AUTOMATION_BYPASS_SECRET || '' }}
           PLAYWRIGHT_HTML_OUTPUT_DIR: tests/report/nav-link-transitions
         run: |
           npx playwright test tests/e2e/nav-link-transitions.spec.ts \
@@ -249,11 +233,11 @@ jobs:
       # 공용 픽스처(tests/e2e/fixtures/analytics-guard.ts)가 GA4·PostHog 요청을 context
       # 단위로 끊고, 빠져나간 요청이 있으면 테스트를 실패시킨다 → 테스트 방문이 지표를 오염시키지 않는다.
       # analytics-guard.spec.ts 는 그 차단기 자체가 살아 있는지 검사한다.
-      - name: Run analytics guard + charter entry friction against preview URL (3 viewports)
-        if: github.event_name == 'deployment_status'
+      - name: Run analytics guard + charter entry friction (3 viewports)
+        if: env.SITE != ''
         env:
-          BASE_URL: ${{ github.event.deployment_status.target_url }}
-          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          BASE_URL: ${{ github.event.deployment_status.target_url || 'http://127.0.0.1:4173' }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ github.event_name == 'deployment_status' && secrets.VERCEL_AUTOMATION_BYPASS_SECRET || '' }}
           PLAYWRIGHT_HTML_OUTPUT_DIR: tests/report/analytics-charter
         run: |
           npx playwright test \
@@ -265,13 +249,18 @@ jobs:
             --project='Pixel 5' \
             --project='iPhone 14 Pro'
 
+      # 검사 자신을 바꾼 PR 에서만: 화면 두 개를 일부러 망가뜨린 복사본에서 위 검사가 정말 실패하는지 본다.
+      - name: Prove the check fails on a broken page
+        if: env.SITE == 'github' && needs.scope.outputs.self == 'true'
+        run: bash scripts/ci/smoke-proof.sh "$RUNNER_TEMP/site" http://127.0.0.1:4173 4174
+
       # NOTE(2026-06-28): 위저드 full-flow E2E 를 여기 붙이려 했으나 preview 환경에서
       # x-vercel-protection-bypass 헤더가 gstatic 폰트 preflight(CORS)에서 거부 -> 폰트
       # 로드 실패 console error 로 spec 이 죽음(prod daily-health 엔 없는 preview 특유 문제).
       # 위저드 E2E 는 prod daily-health 에 유지. PR 배선은 폰트 CORS 해결 후 재시도.
 
       - name: Upload Playwright report
-        if: always() && github.event_name == 'deployment_status'
+        if: always() && env.SITE != ''
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report-pr-${{ github.run_id }}
