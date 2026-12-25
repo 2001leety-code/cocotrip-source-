@@ -3,8 +3,7 @@ import {
   verifyWhatsAppInboxChallenge, verifyWhatsAppInboxSignature,
 } from './_shared/whatsapp-inbox.js';
 import { handToWaitUntil } from './_shared/after-response.js';
-import { needsKorean, storeKoreanTranslation } from './_shared/whatsapp-message-korean.js';
-import { namesPersonalMatter } from './_shared/support-chat.js';
+import { storeKoreanTranslation } from './_shared/whatsapp-message-korean.js';
 import { autoReplyConfigured, autoReplyOpen, buildAutoReplyAlert, queueAutoReplies, runAutoReply } from './_shared/whatsapp-auto-reply.js';
 import { createWhatsAppReplySender } from './_shared/whatsapp-reply-sender.js';
 import { writeExternalInboxMessages } from './_shared/external-inbox-store.js';
@@ -121,7 +120,7 @@ export function createAutoReplyAlert({ db, sessionId, now, notify }) {
  * Hands the stored questions to the bot. true = the bot takes care of them, alerts included.
  * false = the bot is off, not ready, or cannot run after the response: the caller sends today's alert.
  */
-async function startAutoReplies({ db, env, inboxConfig, created, now, notify, deps, onTaken }) {
+async function startAutoReplies({ db, env, inboxConfig, created, now, notify, deps }) {
   const nowMs = now();
   if (!created.length || !autoReplyConfigured({ env, inboxConfig, nowMs })) return false;
   const isOpen = () => autoReplyOpen({ db, env, inboxConfig, nowMs: now() });
@@ -129,10 +128,10 @@ async function startAutoReplies({ db, env, inboxConfig, created, now, notify, de
     if (!await isOpen()) return false;
     const runs = await queueAutoReplies({ db, created, accountId: inboxConfig.accountId, nowMs });
     if (!runs) return false;
-    onTaken();
     const work = Promise.all(runs.map(run => runAutoReply({ db, ...run, inboxConfig, now, isOpen,
       send: createWhatsAppReplySender({ env, now }), alert: createAutoReplyAlert({ db, sessionId: run.sessionId, now, notify }),
-      createModel: createChatModel, recordUsage: recordChatUsage, ...deps })
+      createModel: createChatModel, recordUsage: recordChatUsage,
+      translate: item => storeKoreanTranslation({ db, ...item, now, recordUsage: recordChatUsage, createModel: deps.createTranslator || createChatModel }), ...deps })
       // The waiting row stays: alertStuckAutoReplies tells the operator within minutes.
       .catch(error => console.error(`[WA_AUTO] run failed: ${error?.code || error?.name || 'unknown'}`))));
     // Without a request context nothing may run after the response, so the answer to Meta waits for it.
@@ -143,14 +142,6 @@ async function startAutoReplies({ db, env, inboxConfig, created, now, notify, de
     console.warn('[WA_AUTO] could not queue');
     return false;
   }
-}
-
-/** Korean for the admin screen, after the response. Only while the switch is on, for consultations the bot may answer, and without sensitive words. */
-function startTranslations({ db, created, now, deps }) {
-  const work = Promise.all(created.filter(({ data }) => data.kind === 'text' && needsKorean(data.text) && !namesPersonalMatter(data.text))
-    .map(({ docId, data }) => storeKoreanTranslation({ db, messageId: docId, text: data.text, now, recordUsage: recordChatUsage,
-      createModel: deps.createTranslator || createChatModel })));
-  return handToWaitUntil(work.catch(() => {}));
 }
 
 /** After a committed write only. Reads the senders' session documents for the deadline; never reads message text. */
@@ -240,8 +231,7 @@ export function createWhatsAppInboxHandler({ getEnv = () => process.env, now = D
       return response(503, 'INBOX_STORAGE_FAILED');
     }
     if (counts.created > 0) {
-      const taken = await startAutoReplies({ db, env, inboxConfig: config, created: missed.createdMessages, now, notify, deps: autoReplyDeps,
-        onTaken: () => startTranslations({ db, created: missed.createdMessages, now, deps: autoReplyDeps }) });
+      const taken = await startAutoReplies({ db, env, inboxConfig: config, created: missed.createdMessages, now, notify, deps: autoReplyDeps });
       if (!taken) await alertWithinBudget(alertNewMessages({ db, messages: batch.messages, created: counts.created, nowMs, notify }), alertBudgetMs);
     } else if (missed.unstarted || missed.nonPhoneSender) {
       await reportMissed();
