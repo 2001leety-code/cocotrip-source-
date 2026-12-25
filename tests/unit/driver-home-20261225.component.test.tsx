@@ -1,0 +1,195 @@
+// @vitest-environment jsdom
+/** 배차 바로가기 화면과 초대 창 (2026-12-25). 이름, 이메일, 배차는 시험용 가짜다. */
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+
+const world = vi.hoisted(() => ({
+  user: null as { uid: string; email: string } | null, fetch: null as unknown as ReturnType<typeof vi.fn>, on: false,
+  push: { state: 'default', enable: vi.fn(), disable: vi.fn() }, login: vi.fn(), out: vi.fn(),
+}));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: world.user, loading: false, error: null }) }));
+vi.mock('@/hooks/usePageMeta', () => ({ usePageMeta: () => {} }));
+const isEnabled = async () => world.on;
+vi.mock('@/hooks/usePushSubscription', () => ({ usePushSubscription: () => ({ ...world.push, busy: false, isEnabled }) }));
+vi.mock('@/lib/authFetch', () => ({ authFetch: (...args: unknown[]) => world.fetch(...args) }));
+vi.mock('@/lib/firebase-auth', () => ({ signInWithGoogle: () => world.login(), signOutUser: () => world.out() }));
+
+import DriverHome from '../../src/pages/DriverHome';
+import { DispatchMembersManager } from '../../src/components/admin/DispatchMembersManager';
+
+const ANDROID = 'Mozilla/5.0 (Linux; Android 15; SM-S921N) AppleWebKit/537.36 Chrome/143.0.0.0 Mobile Safari/537.36';
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 Version/18.5 Mobile/15E148 Safari/604.1';
+const OFFER = { id: 'o1', state: 'open', msLeft: 28 * 60_000 - 5_000, summary: { date: '2027-01-15', lastDay: '', time: '09:00', afterShow: false, pax: 4, from: '서울역', to: '강릉 안목' } };
+const json = (status: number, body: unknown) => ({ ok: status === 200, status, json: async () => body });
+const answer = (status: number, body: unknown) => { world.fetch = vi.fn(async () => json(status, body)); };
+const home = (offers: unknown[] = []) => answer(200, { ok: true, data: { name: '김가짜', offers } });
+const realNavigator = window.navigator;
+const phone = (userAgent: string, standalone = false) => {
+  vi.stubGlobal('navigator', Object.create(realNavigator, { userAgent: { value: userAgent }, maxTouchPoints: { value: 5 } }));
+  vi.stubGlobal('matchMedia', () => ({ matches: standalone }));
+};
+const button = (name: string) => screen.getByRole('button', { name });
+
+beforeEach(() => { phone(ANDROID); world.user = null; world.on = false; world.push = { state: 'default', enable: vi.fn(async () => true), disable: vi.fn(async () => true) }; world.login = vi.fn(async () => {}); world.out = vi.fn(async () => {}); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe('들어오기 전', () => {
+  it('꺼져 있으면 로그인도 물어보지 않는다', async () => {
+    answer(404, { ok: false, code: 'OFF' });
+    render(<DriverHome />);
+    await screen.findByText('아직 열지 않았어요');
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('쓰던 분은 꺼진 뒤에도 로그아웃할 수 있다', async () => {
+    world.user = { uid: 'u', email: 'kim@example.com' };
+    answer(404, { ok: false, code: 'OFF' });
+    render(<DriverHome />);
+    const out = await screen.findByRole('button', { name: '로그아웃' });
+    answer(200, { ok: true, data: {} });
+    fireEvent.click(out);
+    await waitFor(() => expect(world.out).toHaveBeenCalled());
+    expect(JSON.parse(world.fetch.mock.calls[0][1].body)).toEqual({ action: 'leave' });
+  });
+
+  it('로그인 전이면 구글 로그인을 띄우고, 실패하면 다시 누르라고 한다', async () => {
+    answer(401, { ok: false, code: 'AUTH_FAILED' });
+    world.login = vi.fn(async () => { throw new Error('closed'); });
+    render(<DriverHome />);
+    fireEvent.click(await screen.findByRole('button', { name: '구글로 로그인' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('다시 눌러');
+  });
+
+  it('카카오톡 창에서는 로그인 대신 밖에서 열게 한다', async () => {
+    answer(401, {});
+    phone(`${ANDROID} KAKAOTALK 25.1.0`);
+    const { unmount } = render(<DriverHome />);
+    expect((await screen.findByRole('link', { name: '크롬으로 열기' })).getAttribute('href')).toBe(`kakaotalk://web/openExternal?url=${encodeURIComponent(`${location.origin}/driver`)}`);
+    expect(screen.queryByRole('button', { name: '구글로 로그인' })).toBeNull();
+    unmount();
+    phone(`${ANDROID} Instagram 300.0`);
+    render(<DriverHome />);
+    expect((await screen.findByRole('link', { name: '크롬으로 열기' })).getAttribute('href')).toMatch(/^intent:\/\/.*\/driver#Intent;scheme=https;package=com\.android\.chrome;end$/);
+  });
+
+  it('아이폰은 바로가기를 먼저 만들게 하고, 바로가기 안에서는 바로 로그인한다', async () => {
+    answer(401, {});
+    phone(IPHONE);
+    const { unmount } = render(<DriverHome />);
+    await screen.findByText('"홈 화면에 추가" 고르기');
+    expect(screen.queryByRole('button', { name: '구글로 로그인' })).toBeNull();
+    fireEvent.click(button('알림 없이 배차만 보기'));
+    button('구글로 로그인');
+    unmount();
+    phone(IPHONE, true);
+    render(<DriverHome />);
+    await screen.findByRole('button', { name: '구글로 로그인' });
+  });
+
+  it('초대하지 않은 계정이면 어느 계정인지 알려 주고 나갈 수 있다', async () => {
+    world.user = { uid: 'u', email: 'other@example.com' };
+    answer(403, { ok: false, code: 'NOT_INVITED' });
+    render(<DriverHome />);
+    await screen.findByText(/other@example\.com 계정은 명단에 없어요/);
+    fireEvent.click(button('다른 계정으로 들어오기'));
+    expect(world.out).toHaveBeenCalled();
+  });
+});
+
+describe('들어온 뒤', () => {
+  beforeEach(() => { world.user = { uid: 'u', email: 'kim@example.com' }; });
+
+  it('기다리는 배차를 보이고, 누르면 서버가 준 주소로 연다', async () => {
+    home([OFFER, { ...OFFER, id: 'o2', state: 'accepted', msLeft: 0 }]);
+    const assign = vi.fn(); vi.stubGlobal('location', { assign, origin: location.origin, pathname: '/driver' });
+    render(<DriverHome />);
+    await screen.findByText('답을 기다리는 배차 1건');
+    expect(screen.getByText('28분 안에 답하기')).toBeTruthy();
+    expect(screen.getByText('수락했어요')).toBeTruthy();
+    expect(screen.getAllByText(/1월 15일/)[0].textContent).toBe('1월 15일오전 9시');
+    world.fetch = vi.fn(async () => json(200, { ok: true, data: { url: '/driver/offer#t=x' } }));
+    fireEvent.click(screen.getAllByRole('button', { name: /강릉 안목/ })[0]);
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/driver/offer#t=x'));
+    expect(JSON.parse(world.fetch.mock.calls[0][1].body)).toEqual({ action: 'open', offerId: 'o1' });
+  });
+
+  it('알림을 켜고, 시험 알림을 보내고, 로그아웃할 때 그 폰의 알림을 먼저 끈다', async () => {
+    home();
+    render(<DriverHome />);
+    fireEvent.click(await screen.findByRole('button', { name: '알림 켜기' }));
+    world.fetch = vi.fn(async () => json(200, { ok: true, data: { sent: 1 } }));
+    fireEvent.click(await screen.findByRole('button', { name: '시험 알림 보내기' }));
+    await screen.findByText(/시험 알림을 보냈어요/);
+    fireEvent.click(button('로그아웃'));
+    await waitFor(() => expect(world.out).toHaveBeenCalled());
+    expect(world.push.disable.mock.invocationCallOrder[0]).toBeLessThan(world.out.mock.invocationCallOrder[0]);
+    expect(JSON.parse(world.fetch.mock.calls.at(-1)![1].body)).toEqual({ action: 'leave' });
+  });
+
+  it('알림을 끄지 못하면 로그아웃하지 않는다', async () => {
+    home(); world.on = true; world.push.disable = vi.fn(async () => false);
+    render(<DriverHome />);
+    await screen.findByRole('button', { name: '시험 알림 보내기' });
+    fireEvent.click(button('로그아웃'));
+    await screen.findByText(/로그아웃하지 못했어요/);
+    expect(world.out).not.toHaveBeenCalled();
+  });
+
+  it('계정을 바꾸면 앞 분의 배차가 바로 사라지고, 앞 분 것으로 늦게 온 답도 보이지 않는다', async () => {
+    home([OFFER]);
+    const { rerender } = render(<DriverHome />);
+    await screen.findByText('답을 기다리는 배차 1건');
+    let late: (value: unknown) => void = () => {};
+    world.fetch = vi.fn(() => new Promise((resolve) => { late = resolve; }));
+    document.dispatchEvent(new Event('visibilitychange'));
+    const old = late;
+    world.user = { uid: 'u2', email: 'lee@example.com' };
+    rerender(<DriverHome />);
+    expect(screen.queryByText(/강릉 안목/)).toBeNull();
+    await act(async () => { old(json(200, { ok: true, data: { name: '김가짜', offers: [OFFER] } })); });
+    expect(screen.queryByText(/강릉 안목/)).toBeNull();
+    await act(async () => { late(json(200, { ok: true, data: { name: '이가짜', offers: [] } })); });
+    await screen.findByText('이가짜 기사님');
+  });
+
+  it('알림을 막아 두었으면 켜는 단추 대신 푸는 법을 알려 준다', async () => {
+    home(); world.push.state = 'denied';
+    render(<DriverHome />);
+    await screen.findByText(/알림이 막혀 있어요/);
+    expect(screen.queryByRole('button', { name: '알림 켜기' })).toBeNull();
+  });
+
+  it('보고 있다가 인터넷이 끊겨도 보던 배차는 남는다', async () => {
+    home([OFFER]);
+    render(<DriverHome />);
+    await screen.findByText('답을 기다리는 배차 1건');
+    world.fetch = vi.fn(async () => { throw new Error('offline'); });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => expect(world.fetch).toHaveBeenCalled());
+    expect(screen.getByText('답을 기다리는 배차 1건')).toBeTruthy();
+  });
+});
+
+describe('초대 창', () => {
+  const MEMBER = { id: 'm1', email: 'kim@example.com', name: '김가짜', joined: false };
+  it('초대하고, 지울 때는 한 번 더 묻고, 꺼져 있으면 알려 준다', async () => {
+    answer(200, { ok: true, data: { on: false, members: [] } });
+    const { unmount } = render(<DispatchMembersManager onClose={() => {}} />);
+    await screen.findByText(/지금은 꺼져 있습니다/);
+    expect(screen.queryByRole('button', { name: '초대하기' })).toBeNull();
+    unmount();
+    answer(200, { ok: true, data: { on: true, members: [] } });
+    render(<DispatchMembersManager onClose={() => {}} />);
+    await screen.findByRole('button', { name: '초대하기' });
+    answer(200, { ok: true, data: { on: true, members: [MEMBER] } });
+    fireEvent.change(screen.getByLabelText('기사님 이름'), { target: { value: '김가짜' } });
+    fireEvent.change(screen.getByLabelText('구글 이메일'), { target: { value: 'kim@example.com' } });
+    fireEvent.click(button('초대하기'));
+    fireEvent.click(await screen.findByRole('button', { name: '김가짜 지우기' }));
+    expect(world.fetch).toHaveBeenCalledTimes(1);
+    fireEvent.click(button('김가짜 정말 지우기'));
+    await waitFor(() => expect(world.fetch).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(world.fetch.mock.calls[1][1].body)).toEqual({ action: 'remove', id: 'm1' });
+  });
+});
