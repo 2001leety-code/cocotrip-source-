@@ -608,3 +608,26 @@ it('가는 곳 안내는 곳마다 접혀 있고, 펼친 곳은 화면을 가렸
   await vi.advanceTimersByTimeAsync(5_100);
   expect(view().textContent).not.toContain('가는 곳 주차와 주의할 점');
 });
+
+it('배차 바로가기로 열면 번호 칸이 없고, 번호 없이 바로 수락한다. 이 폰의 번호로 적어 두지도 않는다', async () => {
+  await open({ ...OPEN, known: true }, { ...ACCEPTED, known: true });
+  expect(document.getElementById('phone')).toBeNull();
+  await press('수락하기');
+  expect(sent.find((s) => s.action === 'accept')).toMatchObject({ action: 'accept', seen: 's1' });
+  expect(view().textContent).toContain('가짜호텔');
+  expect(JSON.stringify({ ...localStorage })).not.toMatch(/010|undefined/);
+  expect(view().textContent).toContain('배차 바로가기에서 다시 볼 수');
+  expect([...view().querySelectorAll('a')].find((a) => a.textContent === '내 배차 보기')!.getAttribute('href')).toBe('/driver');
+});
+
+it('임시 열쇠가 지났으면 바로가기에서 다시 열라고 한다', async () => {
+  await open({ state: 'reopen' });
+  expect(view().textContent).toContain('배차 바로가기에서 다시 열어 주세요');
+  expect(view().querySelector('button')).toBeNull();
+  expect(view().querySelector('a')!.getAttribute('href')).toBe('/driver');
+});
+
+it('카카오톡 링크로 연 화면에는 바로가기 이야기가 없다', async () => {
+  await open(OPEN);
+  expect(view().innerHTML).not.toMatch(/바로가기|\/driver"/);
+});

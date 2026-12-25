@@ -1,0 +1,46 @@
+/**
+ * /api/admin-dispatch-members (2026-12-25) — 배차 바로가기에 들어올 기사님을 초대하고 지운다. 아무에게도 보내지 않는다.
+ *
+ * Auth: 관리자 토큰(verifyAdminToken)
+ * GET                                  → { on, members: [{ id, email, name, joined }] }   on = 스위치 dispatch_app_enabled
+ * POST { action: 'add', email, name }  → { on, members }   스위치가 꺼져 있으면 409 OFF: 켜기 전에는 아무 정보도 모으지 않는다. 지우기는 된다
+ * POST { action: 'remove', id }        → { on, members }   지우는 순간부터 그 계정은 들어오지 못한다
+ */
+import { verifyAdminToken } from './_shared/admin-auth.js';
+import { buildAdminJsonCors } from './_shared/cors.js';
+import { initAdminDb } from './_shared/firebase-admin.js';
+import { captureError } from './_shared/sentry.js';
+import { getFailClosedRuntimeFlag } from './_shared/runtime-flags.js';
+import { DISPATCH_APP_FLAG } from './_shared/dispatch-member-keys.js';
+import { addMember, listMembers, removeMember } from './_shared/dispatch-members.js';
+
+export const maxDuration = 15;
+export const config = { runtime: 'nodejs' };
+
+export default async function handler(req, res) {
+  const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...buildAdminJsonCors(req, { methods: 'GET, POST, OPTIONS' }) };
+  const send = (status, payload) => { res.writeHead(status, headers); return res.end(payload ? JSON.stringify(payload) : undefined); };
+  if (req.method === 'OPTIONS') return send(200);
+  if (req.method !== 'GET' && req.method !== 'POST') return send(405, { ok: false, code: 'METHOD_NOT_ALLOWED' });
+
+  const auth = await verifyAdminToken(req);
+  if (!auth.ok) return send(auth.status || 401, { ok: false, error: auth.error, code: 'AUTH_FAILED' });
+
+  try {
+    const db = initAdminDb('admin-dispatch-members');
+    if (!db) throw new Error('Firestore unavailable');
+    if (req.method === 'POST') {
+      let body = req.body;
+      if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
+      const { action, email, name, id } = body || {};
+      if (action !== 'remove' && !(await getFailClosedRuntimeFlag(db, DISPATCH_APP_FLAG))) return send(409, { ok: false, code: 'OFF' });
+      const done = action === 'add' ? await addMember(db, { email, name }) : action === 'remove' ? await removeMember(db, id) : { ok: false, code: 'INVALID_ACTION' };
+      if (!done.ok) return send(done.code === 'ALREADY_INVITED' || done.code === 'SAME_NAME' ? 409 : 400, done);
+    }
+    return send(200, { ok: true, data: { on: await getFailClosedRuntimeFlag(db, DISPATCH_APP_FLAG), members: await listMembers(db) } });
+  } catch (err) {
+    console.error('[admin-dispatch-members] failed:', err.message);
+    await captureError(err, { route: '/api/admin-dispatch-members', method: req.method });
+    return send(500, { ok: false, code: 'INTERNAL_ERROR' });
+  }
+}
