@@ -38,7 +38,7 @@ const { default: AdminAnalytics } = await import('../../src/pages/AdminAnalytics
 const { default: AdminSales } = await import('../../src/pages/AdminSales');
 
 const now = new Date();
-const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+const ym = new Date(now.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 7); // 화면과 같이 한국 날짜의 달
 const MONTH_USD = 350.5;
 const RATE = 1480;
 const KRW = `₩${Math.round(MONTH_USD * RATE).toLocaleString('ko-KR')}`;

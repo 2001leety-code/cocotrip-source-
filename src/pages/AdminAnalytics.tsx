@@ -53,7 +53,8 @@ interface KpiCard {
   label: string;
   value: string;
   trend: string;
-  isUp: boolean;
+  /** null = 지난달과 같다. 오르내림 표시를 붙이지 않는다. */
+  isUp: boolean | null;
   icon: typeof TrendingUp;
   color: string;
   bg: string;
@@ -145,9 +146,11 @@ function isCancelled(b: BookingDoc): boolean {
   return s === 'canceled' || s === 'cancelled';
 }
 
-function formatTrend(curr: number, prev: number): { trend: string; isUp: boolean } {
+function formatTrend(curr: number, prev: number): { trend: string; isUp: boolean | null } {
+  // 센트로 견준다. 같은 금액도 더한 순서가 다르면 소수 끝자리가 달라진다.
+  if (Math.round(curr * 100) === Math.round(prev * 100)) return { trend: '지난달과 같음', isUp: null };
   if (prev === 0) {
-    return { trend: curr > 0 ? '지난달 0' : '지난달과 같음', isUp: curr >= 0 };
+    return { trend: '지난달 0', isUp: curr > 0 };
   }
   const pct = ((curr - prev) / prev) * 100;
   const isUp = pct >= 0;
@@ -161,8 +164,8 @@ export default function AdminAnalytics() {
   const [state, setState] = useState<LiveState>('checking');
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
-  // 화면을 연 때의 시각. 읽는 범위와 그리는 달이 서로 어긋나지 않게 하나만 쓴다.
-  const [nowMs] = useState(() => Date.now());
+  // 마지막으로 읽기 시작한 때. 읽는 범위와 그리는 달이 서로 어긋나지 않게 하나만 쓴다.
+  const [nowMs, setNowMs] = useState(() => Date.now());
   // 적용 환율(KRW per USD). null = 아직/실패/비정상 → USD 만 표시.
   //   통계(Firestore) 조회와 분리 — 환율이 실패해도 통계 오류로 만들지 않는다.
   const [exchangeRate, setExchangeRate] = useState<number | null>(null);
@@ -215,7 +218,7 @@ export default function AdminAnalytics() {
     return () => { cancelled = true; };
   }, [firstYM, reloadKey]);
 
-  const retry = () => { setError(null); setState('checking'); setReloadKey((key) => key + 1); };
+  const retry = () => { setNowMs(Date.now()); setError(null); setState('checking'); setReloadKey((key) => key + 1); };
   const loading = state === 'checking';
   const live = state === 'live';
   const unknownText = state === 'failed' ? '확인 실패' : '확인 중';
@@ -383,8 +386,8 @@ export default function AdminAnalytics() {
             <div key={idx} className="rounded-xl border border-white/[0.08] bg-[#181b22] p-4">
               <p className="text-[13px] text-slate-300">{kpi.label}</p>
               <p className="mt-1 text-xl font-bold tabular-nums text-white">{live ? kpi.value : unknownText}</p>
-              {live && <p className={`mt-1 flex items-center gap-1 text-[13px] ${kpi.isUp ? 'text-emerald-300' : 'text-rose-300'}`}>
-                {kpi.isUp ? <ArrowUpRight className="h-4 w-4" aria-hidden="true" /> : <ArrowDownRight className="h-4 w-4" aria-hidden="true" />}
+              {live && <p className={`mt-1 flex items-center gap-1 text-[13px] ${kpi.isUp === null ? 'text-slate-400' : kpi.isUp ? 'text-emerald-300' : 'text-rose-300'}`}>
+                {kpi.isUp === null ? null : kpi.isUp ? <ArrowUpRight className="h-4 w-4" aria-hidden="true" /> : <ArrowDownRight className="h-4 w-4" aria-hidden="true" />}
                 {kpi.trend}
               </p>}
             </div>
@@ -483,8 +486,9 @@ export default function AdminAnalytics() {
                 ))}
               </div>
 
-              {/* Bars */}
-              {monthlyTrend.map((data, idx) => {
+              {/* Bars — 확인된 자료일 때만. 못 읽은 달을 0건 막대로 그리지 않는다. */}
+              {!live && <p className="absolute inset-0 flex items-center justify-center text-sm text-slate-400">{unknownText}</p>}
+              {live && monthlyTrend.map((data, idx) => {
                 const isCurrent = data.ymKey === thisYM;
                 const heightPct = trendMaxCount > 0 ? (data.count / trendMaxCount) * 100 : 0;
                 return (

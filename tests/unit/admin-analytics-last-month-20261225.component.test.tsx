@@ -15,7 +15,7 @@ type Row = { id: string; tourDate?: string; createdMs?: number; productType: str
 const h = vi.hoisted(() => ({
   user: { getIdToken: async () => 'synthetic-token' },
   rows: [] as unknown[],
-  mode: 'ok' as 'ok' | 'fail' | 'cache' | 'hang',
+  mode: 'ok' as 'ok' | 'fail' | 'half' | 'cache' | 'hang',
   asked: [] as Array<{ field: string; value: unknown }>,
 }));
 
@@ -30,7 +30,7 @@ vi.mock('firebase/firestore', () => ({
   getDocs: vi.fn(async (cond: { field: string; value: unknown }) => {
     h.asked.push(cond);
     if (h.mode === 'hang') return new Promise(() => {});
-    if (h.mode === 'fail') throw new Error('Missing or insufficient permissions.');
+    if (h.mode === 'fail' || (h.mode === 'half' && cond.field === 'createdAt')) throw new Error('Missing or insufficient permissions.');
     const rows = h.mode === 'cache' ? [] : (h.rows as Row[]).filter((r) => (
       cond.field === 'tourDate'
         ? typeof r.tourDate === 'string' && r.tourDate >= String(cond.value)
@@ -114,11 +114,40 @@ describe('unknown is not zero', () => {
     expect(screen.getAllByText('확인 실패').length).toBeGreaterThanOrEqual(6);
     expect(screen.queryByText('0건', { selector: 'p' })).toBeNull();
     expect(screen.queryByText(/예약이 아직 없습니다|이번 달 예약 없음|데이터 없음/)).toBeNull();
+    expect(screen.queryByText(/0건 · \$0/)).toBeNull(); // 그래프도 0건 막대를 그리지 않는다
 
     h.mode = 'ok';
     fireEvent.click(screen.getByRole('button', { name: '다시 읽기' }));
     expect(await screen.findByText('1건', { selector: 'p' })).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('one of the two reads failing is a failed read', async () => {
+    at('2028-01-10T03:00:00Z');
+    h.mode = 'half';
+    open();
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByText('1건', { selector: 'p' })).toBeNull();
+  });
+
+  it('left open over New Year, reading again moves to the new month', async () => {
+    at('2027-12-31T14:00:00Z'); // 한국 12월 31일 밤 11시
+    h.mode = 'fail';
+    open();
+    await screen.findByRole('alert');
+    vi.setSystemTime(new Date('2027-12-31T15:10:00Z')); // 한국 1월 1일
+    h.mode = 'ok';
+    fireEvent.click(screen.getByRole('button', { name: '다시 읽기' }));
+    expect(await screen.findByText('2027.06 ~ 2028.01')).toBeInTheDocument();
+  });
+
+  it('the same as last month is neither up nor down', async () => {
+    at('2028-01-10T03:00:00Z');
+    // 같은 세 금액을 다른 순서로 더하면 소수 끝자리가 달라진다
+    h.rows = [['2027-12-24', [19.9, 49.1, 0.3]], ['2028-01-05', [0.3, 49.1, 19.9]]].flatMap(([tourDate, amounts]) => (amounts as number[]).map((amountUSD) => ({ id: `${tourDate}-${amountUSD}`, tourDate, productType: 'charter_dmz', amountUSD })));
+    const view = open();
+    expect(await screen.findAllByText('지난달과 같음')).toHaveLength(4);
+    expect(view.container.querySelector('.lucide-arrow-up-right, .lucide-arrow-down-right')).toBeNull();
   });
 
   it('an empty answer from the phone while offline is a failed read, not an empty year', async () => {
@@ -136,7 +165,7 @@ describe('unknown is not zero', () => {
     await act(async () => { await Promise.resolve(); });
     expect(screen.getAllByText('확인 중').length).toBeGreaterThanOrEqual(6);
     expect(screen.queryByText('0건', { selector: 'p' })).toBeNull();
-    expect(screen.queryByText(/이번 달 예약 없음|데이터 없음/)).toBeNull();
+    expect(screen.queryByText(/이번 달 예약 없음|데이터 없음|0건 · \$0/)).toBeNull();
   });
 
   it('when the server confirms there is nothing, zero is shown as zero', async () => {
