@@ -133,6 +133,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
     // C-1: a restored single order (another tab / create-409) is not this cart: never clear the cart for it.
     const held = pendingRef.current || recovery;
     const foreign = !fresh && !!held && held.orderID === orderId && isForeignPointer(held, 'cart');
+    const emptied = !!held && held.orderID === orderId && held.emptied === true;
     if (outcome.kind === 'final' && foreign && held) {
       if (!foreignPointerStays(held)) clearRecovery(orderId);
       setNotice(rc.otherOrder); setStatus('idle'); return;
@@ -143,9 +144,9 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
       setPayerEmail(asGuest && typeof outcome.data.payerEmail === 'string' && outcome.data.payerEmail ? outcome.data.payerEmail : null);
       setConfirmedRides(cartPickupsForOrder(cartPickupRef.current, orderId));
       setConfirmedOrder(orderId);
-      clearRecovery(orderId); setStatus('success'); await clear(); return;
+      clearRecovery(orderId); setStatus('success'); if (!emptied) await clear(); return;
     }
-    if (outcome.kind === 'review') { remember({ orderID: orderId, flow: 'cart', paymentStatus: outcome.captured ? 'CAPTURED' : 'NOT_CAPTURED', review: true }); setStatus('review'); if (!foreign && !(held && held.orderID === orderId && held.review)) await clear(); return; } // emptied once: what the guest adds later stays
+    if (outcome.kind === 'review') { remember({ orderID: orderId, flow: 'cart', paymentStatus: outcome.captured ? 'CAPTURED' : 'NOT_CAPTURED', review: true, ...(foreign ? {} : { emptied: true }) }); setStatus('review'); if (!foreign && !emptied) await clear(); return; }
     if (outcome.kind === 'pending') { remember({ orderID: orderId, flow: 'cart', paymentStatus: outcome.status, review: false, moneyMoved: outcome.moneyMoved }); setStatus('idle'); return; }
     if (outcome.kind === 'auth_required') {
       // 403 precedes the provider call (no charge). A fresh order never locks the flow (2026-10-10 R2).

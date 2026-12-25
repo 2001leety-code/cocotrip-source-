@@ -21,6 +21,8 @@ export type PaymentRecovery = {
   updatedAt: number;
   /** When this browser started charging this order (2026-12-22). Kept across later answers for the same order. */
   startedAt?: number;
+  /** This browser emptied the cart for this order once: what the guest adds afterwards is never removed because of it. */
+  emptied?: boolean;
 };
 export type CaptureOutcome =
   | { kind: 'final'; data: Record<string, unknown> }
@@ -46,6 +48,7 @@ function parsePointer(raw: string | null): PaymentRecovery | null {
       productType: typeof value.productType === 'string' ? value.productType : undefined,
       updatedAt: Number(value.updatedAt) || 0,
       ...(Number(value.startedAt) > 0 ? { startedAt: Number(value.startedAt) } : {}),
+      ...(value.emptied === true ? { emptied: true } : {}),
     };
   } catch {
     return null; // unreadable pointer: the server cookie record still blocks new orders
@@ -193,6 +196,7 @@ export function nextPointer(held: PaymentRecovery | null, value: RememberValue, 
   const product = productFromServer && value.productType ? value.productType : held.productType;
   const next: PaymentRecovery = { ...base, flow: held.flow, productType: product };
   if (!product) delete next.productType;
+  if (held.emptied) next.emptied = true;
   if (!value.review && !moneyMoved) {
     if (value.paymentStatus === 'CAPTURE_UNKNOWN' && held.paymentStatus === 'CAPTURED') next.paymentStatus = 'CAPTURED';
     // "Our team is checking it" stays until the order ends (booked, closed): a check that ran at the same time may still say "being recorded".
