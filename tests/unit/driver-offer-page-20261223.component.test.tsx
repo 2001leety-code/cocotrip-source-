@@ -643,6 +643,20 @@ it('다른 회사가 보낸 배차는 누가 보냈고 누가 돈을 주는지 �
   expect(view().textContent).not.toContain('운영자');
 });
 
+it('끝났어요는 한 번 더 누를 때만 간다. 연달아 톡톡 친 것과 한참 뒤에 누른 것은 다시 묻는다', async () => {
+  await open({ ...ACCEPTED, known: true, day: { open: true, steps: { aboard: 1 }, map: { pickup: '', dropoff: '' } } });
+  const done = () => [...view().querySelectorAll('.steps button')].at(-1) as HTMLButtonElement;
+  const steps = () => sent.filter((one) => one.action === 'step');
+  sent = [];
+  done().click(); done().click();
+  expect([done().textContent, steps()]).toEqual(['한 번 더 누르면 끝나요', []]);
+  expect(view().textContent).toContain('손님이 모두 내리셨으면');
+  vi.setSystemTime(Date.now() + 16_000); done().click();
+  expect(steps()).toEqual([]);
+  vi.setSystemTime(Date.now() + 1_000); done().click();
+  expect(steps()).toMatchObject([{ step: 'done' }]);
+});
+
 it('운행하는 날: 길찾기가 타는 곳에서 내리는 곳으로 바뀌고, 누른 단추가 서버로 간다. 통신이 끊겨도 주소는 남는다', async () => {
   const ride = (steps: Json, more = {}) => ({ ...ACCEPTED, known: true, day: { open: true, steps, map: { pickup: '가짜공항', dropoff: '가짜호텔' } }, ...more });
   /** 단추의 답: 손님 정보도 주소도 없다 */

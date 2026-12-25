@@ -53,8 +53,7 @@ export default async function handler(req, res) {
     if (!member) { forget(); return send(403, { ok: false, code: 'NOT_INVITED' }); }
     if (member.otherPerson) { forget(); return send(403, { ok: false, code: 'OTHER_ACCOUNT' }); }
     if (leaving) {
-      await dropPhones(db, member.id, [String(phone || '')]); // 로그아웃한 폰에 배차가 계속 뜨지 않게
-      if (member.uid) await endSession(db, member, session, auth.loginAt);
+      if (member.uid) await endSession(db, member, session, auth.loginAt, String(phone || '')); // 로그아웃한 폰에 배차가 계속 뜨지 않게 알림도 함께 지운다
       forget();
       return send(200, { ok: true, data: {} });
     }
@@ -88,7 +87,7 @@ export default async function handler(req, res) {
     }
 
     if (action === 'alerts') {
-      const done = await addPhone(db, { id: member.id, uid: auth.uid, phone, browser: req.headers['user-agent'] });
+      const done = await addPhone(db, { id: member.id, uid: auth.uid, loginAt: auth.loginAt, phone, browser: req.headers['user-agent'] });
       return done.ok ? send(200, { ok: true, data: {} }) : send(400, { ok: false, code: done.code });
     }
     if (action === 'quiet') {

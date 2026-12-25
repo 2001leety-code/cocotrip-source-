@@ -25,7 +25,7 @@ const { default: home } = await import('../../api/driver-home.js');
 // @ts-expect-error — ESM .js
 const { default: adminMembers } = await import('../../api/admin-dispatch-members.js');
 // @ts-expect-error — ESM .js
-const { declineMember, memberOfLogin, removeMember, sweepMembers } = await import('../../api/_shared/dispatch-members.js');
+const { declineMember, memberOfLogin, removeMember, sweepMembers, tellMember } = await import('../../api/_shared/dispatch-members.js');
 // @ts-expect-error — ESM .js
 const { payYearDone, sweepDriverOffers } = await import('../../api/_shared/driver-offer.js');
 // @ts-expect-error — ESM .js
@@ -56,7 +56,7 @@ let count = 0;
 const send = (owner: any, driver: any, form: any = {}) => { as(owner); return call(partner, 'POST', { action: 'send', form: { ...FORM(), ...form }, driver: driver.name ? { checked: saved(owner.id).listNo || 0, ...driver } : driver, key: String(++count).padStart(43, 'k') }); };
 const PUSH = (name: string) => ({ endpoint: `https://fcm.googleapis.com/fcm/send/${name}`, keys: { p256dh: 'p'.repeat(20), auth: 'a'.repeat(20) } }); // 가짜 주소
 /** 이 분의 폰에서 배차 알림을 켠다. 답은 그 폰의 이름 */
-const turnOn = async (one: any, name: string) => { as(one); expect((await call(home, 'POST', { action: 'alerts', phone: PUSH(name) })).status).toBe(200); return saved(one.id).phones[0].id; };
+const turnOn = async (one: any, name: string, loginAt = 1) => { as(one); world.user.loginAt = loginAt; expect((await call(home, 'POST', { action: 'alerts', phone: PUSH(name) })).status).toBe(200); return saved(one.id).phones[0].id; };
 const sites = (uid: string, id: string) => world.db.collection('push_subscriptions').doc(`${uid}_${id}`).set({ uid, endpoint: `https://push.example/${id}` });
 
 beforeEach(() => {
@@ -231,31 +231,36 @@ describe('초대가 끝나면', () => {
     const over = Date.parse(`${FORM().date}T00:00:00+09:00`) + DAY; // 그 운행 날이 끝나는 때
     const sweep = (nowMs: number) => sweepPartnerDispatches({ db: world.db, tell: async () => {}, nowMs });
     await rides.doc(theirs).update({ status: 'accepted', nextAtMs: over + 7 * DAY });
-    await sweep(over - 60_000); expect(names('partner_dispatches')).toHaveLength(3);
+    await sweep(over - 2 * MIN); expect(names('partner_dispatches')).toHaveLength(3);
     await sweep(over + 60_000); expect(names('partner_dispatches').sort()).toEqual([ids[4], theirs].sort()); // 13시 운행은 열두 시간 동안 하는 중으로 본다
     await sweep(over + 61 * 60_000); expect(names('partner_dispatches')).toEqual([theirs]); // 볼 사장님이 없는 기록은 7일이나 30일을 두지 않는다
   });
 
-  it('볼 사장님이 없는 운행은 기사님이 끝났다고 누르고 한 시간 뒤에 지운다. 초대가 끝나기 전에 눌렀어도 같다', async () => {
+  it('볼 사장님이 없는 운행은 끝났다고 누르거나 시간이 끝나는 순간부터 주소가 보이지 않고, 정리할 때 지워진다', async () => {
     const boss = await invite('나사장', '가짜관광'); await agree(boss);
     const driver = { name: '이가짜', phone: '010-0000-1111' };
-    const { id: now, text } = (await send(boss, driver, { time: '09:00' })).json.data;
-    const [before, late] = [(await send(boss, driver, { time: '10:00' })).json.data.id, (await send(boss, driver, { time: '11:00' })).json.data.id];
-    const ask = (action: string, nowMs: number, more: any = {}) => handlePartnerOffer({ db: world.db, action, token: text.split('#t=')[1], device: 'd'.repeat(43), nowMs, ...more });
-    expect((await ask('accept', Date.now(), { phone: driver.phone, seen: (await ask('view', Date.now())).result.seen })).result.state).toBe('accepted');
-    const rides = world.db.collection('partner_dispatches');
+    const post = async (time: string) => {
+      const { id, text } = (await send(boss, driver, { time })).json.data;
+      const ask = (action: string, nowMs: number, more: any = {}) => handlePartnerOffer({ db: world.db, action, token: text.split('#t=')[1], device: 'd'.repeat(43), nowMs, ...more });
+      expect((await ask('accept', Date.now(), { phone: driver.phone, seen: (await ask('view', Date.now())).result.seen })).result.state).toBe('accepted');
+      return { id, ask };
+    };
+    const [ride, before, silent] = [await post('09:00'), await post('10:00'), await post('11:00')];
     const at = (time: string) => Date.parse(`${FORM().date}T${time}:00+09:00`);
-    for (const id of [before, late]) await rides.doc(id).update({ status: 'accepted' });
-    await rides.doc(before).update({ steps: { done: at('10:30') } });
-    await rides.doc(late).update({ steps: { done: at('12:30') } });
+    const over = at('00:00') + DAY;
+    await ride.ask('step', at('08:30'), { step: 'done' }); // 출발 전에 누른 것은 잘못 누른 것이다
+    await before.ask('step', at('12:00'), { step: 'done' });
     await removeMember(world.db, boss.id, { nowMs: at('13:00') });
-    expect(names('partner_dispatches').sort()).toEqual([now, late].sort()); // 한 시간이 이미 지난 것은 바로 지운다
-    const sweep = (nowMs: number) => sweepPartnerDispatches({ db: world.db, tell: async () => {}, nowMs });
-    await sweep(at('13:29')); expect(names('partner_dispatches')).toHaveLength(2);
-    await sweep(at('13:31')); expect(names('partner_dispatches')).toEqual([now]);
-    expect((await ask('step', at('14:00'), { step: 'done' })).changed).toBe('done');
-    await sweep(at('14:59')); expect((await ask('guest', at('14:59'))).result.details.dropoff).toBe('가짜호텔 정문'); // 잘못 눌렀어도 한 시간은 주소를 본다
-    await sweep(at('15:01')); expect(names('partner_dispatches')).toEqual([]);
+    expect(names('partner_dispatches').sort()).toEqual([ride.id, silent.id].sort()); // 이미 끝난 것은 바로 지운다
+    expect((await ride.ask('guest', at('13:01'))).result.details.dropoff).toBe('가짜호텔 정문');
+    expect((await silent.ask('guest', over - 2 * MIN)).result.details.dropoff).toBe('가짜호텔 정문');
+    expect((await silent.ask('guest', over)).result).toEqual({ state: 'ended', driverName: '이가짜', sender: '가짜관광' }); // 정리하는 일이 아직 돌지 않았어도
+    await world.db.collection('partner_dispatches').doc(ride.id).update({ steps: {} });
+    expect((await ride.ask('step', at('14:00'), { step: 'done' })).changed).toBe('done');
+    expect((await ride.ask('guest', at('14:00'))).result.state).toBe('ended');
+    expect(world.db.docs.get(`partner_dispatches/${ride.id}`).data).toMatchObject({ pickup: '', dropoff: '' });
+    await sweepPartnerDispatches({ db: world.db, tell: async () => {}, nowMs: at('14:05') });
+    expect(names('partner_dispatches')).toEqual([silent.id]);
   });
 });
 
@@ -263,11 +268,12 @@ describe('배차 알림 끄기와 로그아웃', () => {
   it('그 폰의 주소만 지운다. 다른 폰, 다른 분의 폰, 사이트의 다른 알림은 그대로다', async () => {
     const [kim, lee] = [await invite('김가짜'), await invite('이가짜')];
     await agree(lee); const other = await turnOn(lee, 'lee');
-    await agree(kim); const [one, two, three] = [await turnOn(kim, '1'), await turnOn(kim, '2'), await turnOn(kim, '3')];
-    await turnOn(kim, '3'); await sites(kim.uid, one); // 다시 켜도 한 번만 적는다
+    await agree(kim); const [one, two, three] = [await turnOn(kim, '1', 1), await turnOn(kim, '2', 2), await turnOn(kim, '3', 3)];
+    await turnOn(kim, '3', 3); await sites(kim.uid, one); // 다시 켜도 한 번만 적는다
     expect((await call(home, 'GET')).json.data.phones).toEqual([three, two, one]);
     await call(home, 'POST', { action: 'quiet', phone: one });
-    await call(home, 'POST', { action: 'leave', phone: two });
+    world.user.loginAt = 4; await call(home, 'POST', { action: 'leave', phone: two });
+    world.user.loginAt = 3;
     for (const no of [other, '', undefined]) expect((await call(home, 'POST', { action: 'quiet', phone: no })).status).toBe(200);
     expect(saved(kim.id).phones.map((phone: any) => phone.id)).toEqual([three]);
     expect(saved(lee.id).phones).toHaveLength(1);
@@ -283,6 +289,32 @@ describe('배차 알림 끄기와 로그아웃', () => {
     }
     for (const keys of [undefined, {}, { p256dh: 'p'.repeat(20) }, { p256dh: 1, auth: 2 }]) expect((await call(home, 'POST', { action: 'alerts', phone: { ...PUSH('a'), keys } })).status).toBe(400);
     expect((await call(home, 'POST', { action: 'alerts', phone: { ...PUSH('a'), endpoint: 'https://web.push.apple.com/a' } })).status).toBe(200);
+  });
+
+  it('로그아웃하면 그 로그인으로 켠 폰이 모두 꺼지고, 늦게 온 켜기 요청은 받지 않는다', async () => {
+    const kim = await invite('김가짜'); await agree(kim); await call(home, 'GET'); await turnOn(kim, 'here');
+    await turnOn(kim, 'other', 2);
+    world.user.loginAt = 1; await call(home, 'POST', { action: 'leave' }); // 폰 이름을 알리지 못했어도
+    expect(saved(kim.id).phones).toHaveLength(1);
+    expect((await call(home, 'POST', { action: 'alerts', phone: PUSH('here') })).json.code).toBe('SIGNED_OUT');
+    expect(saved(kim.id).phones).toHaveLength(1);
+  });
+
+  it('한 폰을 두 분이 쓰면 마지막에 켠 분의 배차만 온다', async () => {
+    const [kim, lee] = [await invite('김가짜'), await invite('이가짜')];
+    await agree(kim); await turnOn(kim, 'shared'); await agree(lee); await turnOn(lee, 'shared');
+    expect([saved(kim.id).phones.length, saved(lee.id).phones.length]).toEqual([0, 1]);
+  });
+
+  it('보내려는 사이에 초대가 끝나거나 로그아웃하면 보내지 않는다', async () => {
+    const kim = await invite('김가짜'); await agree(kim); await turnOn(kim, 'a');
+    const read = { id: kim.id, ...saved(kim.id) }; // 앞서 읽어 둔 것
+    await call(home, 'POST', { action: 'leave' });
+    await tellMember({ db: world.db, member: read, title: '새 배차', body: '', tag: 't' });
+    expect(world.push.mock.calls.map(([phones]: any) => phones)).toEqual([[]]);
+    await call(adminMembers, 'POST', { action: 'remove', id: kim.id });
+    expect(await tellMember({ db: world.db, member: read, title: '새 배차', body: '', tag: 't' })).toBe(false);
+    expect(world.push).toHaveBeenCalledTimes(1);
   });
 
   it('배차 알림은 이 초대에서 켠 폰에만 보내고, 더는 없는 주소는 지운다', async () => {
