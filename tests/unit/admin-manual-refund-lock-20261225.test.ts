@@ -100,7 +100,9 @@ describe('다른 금액으로 두 번 나가지 않는다', () => {
     expect((await partial(50000)).body.error).toContain('하루가 지나');
     expect(h.refund).toHaveBeenCalledTimes(3);
     h.db.__patch(PENDING, { manualRefundCall: null, manualRefundLastMs: null }); // 요청 내용이 안 남은 기록도 오류로 끝나지 않는다
-    expect(await partial(50000)).toMatchObject({ status: 409, body: { code: 'REFUND_ALREADY_SENT' } });
+    const lost = await partial(50000);
+    expect(lost).toMatchObject({ status: 409, body: { code: 'REFUND_ALREADY_SENT' } });
+    expect(lost.body.error).toContain('바로 직접 환불하면 두 번 나갈 수 있어요'); // 언제 보냈는지 모르면 "하루가 지났다"고 하지 않는다
   });
 
   it('PayPal 이 분명히 거절했으면(돈이 안 나감) 다른 금액으로 다시 할 수 있다', async () => {

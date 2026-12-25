@@ -231,8 +231,9 @@ async function claimManualRefund({ adminDb, pendingRef, bookingDocRef, what, cal
     if (pending.manualRefundSent) {
       const sent = `이미 "${pending.manualRefundSent}"을 보냈고 결과를 아직 몰라요.`;
       if (bookingSnap.exists && booking.lastRefundId) return { refused: 'REFUND_ALREADY_SENT', message: `${sent} PayPal에서 환불 소식이 온 예약이라 다시 보내지 않아요. PayPal 거래 내역을 봐 주세요.` };
-      const sinceLast = now - (pending.manualRefundLastMs || 0);
-      if (!pending.manualRefundCall || sinceLast >= RETRY_UNTIL_MS) return { refused: 'REFUND_ALREADY_SENT', message: `${sent} 마지막으로 보낸 지 하루가 지나 여기서는 다시 보내지 않아요. PayPal 거래 내역에 환불이 없으면 PayPal에서 직접 환불하고 손님께 알려 주세요.` };
+      if (!pending.manualRefundCall || !pending.manualRefundLastMs) return { refused: 'REFUND_ALREADY_SENT', message: `${sent} 언제 무엇을 보냈는지 기록이 없어요. 바로 직접 환불하면 두 번 나갈 수 있어요. 하루 뒤에도 PayPal 거래 내역에 환불이 없을 때만 PayPal에서 직접 환불하고 손님께 알려 주세요.` };
+      const sinceLast = now - pending.manualRefundLastMs;
+      if (sinceLast >= RETRY_UNTIL_MS) return { refused: 'REFUND_ALREADY_SENT', message: `${sent} 마지막으로 보낸 지 하루가 지나 여기서는 다시 보내지 않아요. PayPal 거래 내역에 환불이 없으면 PayPal에서 직접 환불하고 손님께 알려 주세요.` };
       if (pending.manualRefundCall.key !== call.key || sinceLast < RETRY_AFTER_MS) return { refused: 'REFUND_ALREADY_SENT', message: `${sent} ${SENT_ONCE}` };
       tx.update(pendingRef, { manualRefundLastMs: now });
       return { call: pending.manualRefundCall, again: true, before: pending.manualRefundLastMs };
