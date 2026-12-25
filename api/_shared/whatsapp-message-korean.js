@@ -53,12 +53,14 @@ const CONTACT_SIGN = new RegExp([
   '微信|威信|薇信|微博|小红书|小紅書|抖音|脸书|臉書|推特|v信|加 ?v|q号|q號|绿泡泡|电报|電報|[连連]我|[赖賴]|加(?=[a-z])',
   // Accounts and ways to reach somebody.
   'account|handle|nick|profile|follow|friend|contact|phone|mobile|number|mail|\\badd|\\bgo(?:es)? by\\b|known as|\\b(?:hit|shoot) (?:me|us)|(?:yellow|green|blue) app|(?<!\\p{Nd} ?)\\bpm\\b|pm ?[^\\p{L}\\p{Nd}]{0,3}(?:me|us|him|her|them|my|our)\\b|\\bcall|\\btext|\\bmessag|\\bmsg|\\bping|\\bring|\\breach|\\bcell|\\btel(?!l)|\\bno\\.|\\bsms|\\bsns|user|(?:find|search|look|write|reply|respond|talk|speak)(?:ing)?(?: (?:for|to|up|me|us|him|her|them))+\\b',
-  '연락|전화|번호|아이디|계정|닉네임|닉은|프로필|메일|문자|톡|친구|친추|팔로|폰|메[세시]지|이멜|맞팔|디엠|쪽지|검색|찾아 ?(?:주세요|주시|줘|와)',
-  '連絡|電話|番号|メール|アカウント|ユーザー|ニックネーム|プロフィール|フォロー|友達|友だち|アドレス|メアド|電番|携帯|スマホ|メッセージ|検索|アイディー|アイデー|垢',
-  '联系|聯繫|聯系|[联聯][络絡]|[电電][话話]|手[机機]|[账賬帐帳码碼邮郵]|(?<![\\p{Nd}几幾一二三四五六七八九十])[号號]|用户|用戶|昵称|暱稱|加我|加一下|加个|好友|朋友|关注|關注|短信|简讯|簡訊|搜索|搜我|打给|打給|发给|發給|私信|私聊|网名|網名|扣扣|企鹅号|找我|微我',
+  '연락|전화|번호|아이디|계정|닉네임|닉은|프로필|메일|문자|톡|친구|친추|팔로|폰|메[세시]지|이멜|맞팔|사용자|유저|이름|성함|디엠|쪽지|검색|찾아 ?(?:주세요|주시|줘|와)',
+  '連絡|電話|番号|メール|アカウント|ユーザ|名前|氏名|ニックネーム|プロフィール|フォロー|友達|友だち|アドレス|メアド|電番|携帯|スマホ|メッセージ|検索|アイディー|アイデー|垢',
+  '联系|聯繫|聯系|[联聯][络絡]|[电電][话話]|手[机機]|[账賬帐帳码碼邮郵]|(?<![\\p{Nd}几幾一二三四五六七八九十])[号號]|用户|用戶|昵称|暱稱|加我|加一下|加个|好友|朋友|关注|關注|短信|简讯|簡訊|搜索|搜我|打给|打給|发给|發給|私信|私聊|网名|網名|名字|姓名|扣扣|企鹅号|找我|微我',
   // The shape of an address, an account name or a long number.
   '@|https?:|\\bwww\\.|_|[a-z0-9]\\.[a-z]{2,}|[a-z][._-]?\\p{Nd}{2,}|(?:\\b[a-z]\\b[ .-]*){4,}|\\+ ?\\(?\\p{Nd}|\\p{Nd}(?:[^\\p{L}\\p{Nd}]{0,4}\\p{Nd}){6,}',
   '(?:(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple)\\b[ ,-]*){4,}|[공영일이삼사오육륙칠팔구](?:[ -]?[공영일이삼사오육륙칠팔구]){5,}|[零〇一二三四五六七八九幺](?:[ -]?[零〇一二三四五六七八九幺]){3,}',
+  // "X is <Latin word>" in a Korean, Japanese or Chinese sentence.
+  '(?:은|는|は|是|叫|=) ?[a-z][a-z\\d -]*(?:$|[\\n.,!])|[a-z\\d] ?(?:이에요|예요|이예요|이요|입니다|です|だよ)',
   // "my X: ...", and Korean letters alone ("ㅋㅌ" is a messenger), but for laughing and crying. NFKC has made them the letters of U+1100.
   '[:](?!\\p{Nd})|(?![\\u110f\\u1112\\u1172\\u116e\\u1173])[\\u1100-\\u11ff\\u3131-\\u318e]',
 ].join('|'), 'iu');
@@ -66,7 +68,7 @@ const CONTACT_SIGN = new RegExp([
 const isPlain = word => PLAIN_WORDS.has(word) || PLAIN_WORDS.has(word.replace(/^\d{1,2}(?=[a-z])/, '')) || /^[aiuk]$/.test(word);
 const OTHER_LETTER = /(?![\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}a-zー])\p{L}/iu;
 /** Korean, Japanese and Chinese sentences hold few Latin words, so the ordinary English ones ("sunny") are not plain there. */
-const WITH_CJK = new Set('dmz jsa ktx itx srt arex wifi wi-fi k-pop k-eta e-sim tv usb sim esim atm vip suv van ok am pm km kg kgs cm usd krw won eta k n visa card qr pdf ai dome kspo t1 t2 t3 bts kpop pop cocotrip'.split(' '));
+const WITH_CJK = new Set('dmz jsa ktx itx srt arex wifi wi-fi tv usb sim esim e-sim atm suv van am pm km kg kgs cm usd krw won eta k-eta n visa qr pdf ai t1 t2 t3'.split(' '));
 const CJK = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 const onlyPlainWords = text => {
   const lower = text.toLowerCase().replace(/['’]/g, '');
