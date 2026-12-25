@@ -34,10 +34,40 @@ function millis(at) {
  *  - accepted: 적힌 기사가 수락했다.
  */
 
+/** 바꾼 때를 적고 나서 저장이 끝날 때까지 걸리는 시간(api/modifyBooking.js). 보통 몇 초라 넉넉히 1분으로 본다. */
+const SAVE_GAP_MS = 60 * 1000;
+
+/** 손님이 바꿀 수 있는 칸(api/modifyBooking.js)과 화면에 쓸 말. */
+const CHANGED_WORDS = Object.freeze({ tourDate: '날짜', airport: '항공편·터미널', memo: '요청 글' });
+
+/**
+ * 기사가 수락한 **뒤에** 손님이 바꾼 것. 수락한 기사는 옛 날짜로 알고 있을 수 있다. 바꿨다가 되돌린 것은 뺀다.
+ * 바꾼 기록은 예약의 modifications 에 [바꾼 때, 전, 뒤] 로 쌓인다. 바꾼 때는 저장하기 조금 전의 시각이라 그 사이에
+ * 수락한 기사도 옛 내용을 받았다. 그래서 수락하기 1분 전에 바꾼 것까지 넣는다(놓치는 것보다 한 번 더 보는 것이 낫다).
+ * @returns {string[]}
+ */
+function changedSinceAccept(b) {
+  const acceptedMs = millis(b.acceptedAt);
+  if (!acceptedMs || !Array.isArray(b.modifications)) return [];
+  const same = (x, y) => JSON.stringify(x === undefined ? null : x) === JSON.stringify(y === undefined ? null : y);
+  const later = b.modifications
+    .filter((m) => m && m.changes && typeof m.changes === 'object' && millis(m.at) > acceptedMs - SAVE_GAP_MS)
+    .sort((x, y) => millis(x.at) - millis(y.at));
+  return Object.keys(CHANGED_WORDS).filter((key) => {
+    const own = later.filter((m) => m.changes[key]).map((m) => ({ ...m.changes[key], at: millis(m.at) }));
+    if (!own.length) return false;
+    // 기사가 받았을 수 있는 값 전부. 수락과 엇갈린 1분 안의 것은 바꾸기 전 값과 바꾼 값 어느 쪽을 받았는지 모른다.
+    // 하나라도 지금 값과 다르면 알린다. 처음 값과만 견주면 30일로 받은 기사가 28일로 되돌린 것을 모른다.
+    const known = [own[0].from, ...own.filter((c) => c.at <= acceptedMs).map((c) => c.to)];
+    return known.some((value) => !same(value, b[key]));
+  }).map((key) => CHANGED_WORDS[key]);
+}
+
 /**
  * @param {Record<string, any>|null|undefined} booking bookings 문서
  * @param {number} [nowMs]
- * @returns {{ state: DispatchState, driver: string, assigned: boolean }} assigned = 이 기사가 간다고 봐도 되는가
+ * @returns {{ state: DispatchState, driver: string, assigned: boolean, changed: string[] }}
+ *   assigned = 이 기사가 간다고 봐도 되는가. changed = 수락한 뒤 바뀐 것(기사에게 다시 알려야 한다)
  */
 export function dispatchState(booking, nowMs = Date.now()) {
   const b = booking || {};
@@ -50,7 +80,7 @@ export function dispatchState(booking, nowMs = Date.now()) {
   const releasedMs = Number(b.dispatchReleasedAtMs) || 0;
   const status = text(b.dispatchStatus).toLowerCase();
   /** @param {DispatchState} state */
-  const say = (state, name = driver) => ({ state, driver: name, assigned: state === 'accepted' || state === 'by_hand' });
+  const say = (state, name = driver) => ({ state, driver: name, assigned: state === 'accepted' || state === 'by_hand', changed: state === 'accepted' ? changedSinceAccept(b) : [] });
 
   if (status === 'accepted') {
     const wrote = b.driverChatId == null ? '' : String(b.driverChatId);
@@ -73,9 +103,15 @@ export function dispatchState(booking, nowMs = Date.now()) {
   return say('none');
 }
 
+/** 더 확인할 것이 없는 배차. 기사가 가고, 수락한 뒤 바뀐 것도 없다. */
+export function dispatchSettled(booking, nowMs = Date.now()) {
+  const { assigned, changed } = dispatchState(booking, nowMs);
+  return assigned && !changed.length;
+}
+
 /** 관리 화면에 보일 한 줄. 배정으로 봐도 되면 이름만, 아니면 왜 아닌지까지. */
 export function dispatchLine(booking, nowMs = Date.now()) {
-  const { state, driver } = dispatchState(booking, nowMs);
+  const { state, driver, changed } = dispatchState(booking, nowMs);
   const who = driver || '기사들';
   switch (state) {
     case 'waiting': return `${who} 답 기다리는 중`;
@@ -83,6 +119,6 @@ export function dispatchLine(booking, nowMs = Date.now()) {
     case 'rejected': return '기사 미배정 · 거절한 기사 있음';
     case 'mismatch': return `확인 필요 · 다른 기사가 이미 수락했는데 ${who}에게 다시 보냄`;
     case 'none': return '기사 미배정';
-    default: return driver || '기사 배정됨';
+    default: return `${driver || '기사 배정됨'}${changed.length ? ` · 수락한 뒤 ${changed.join(', ')} 바뀜` : ''}`;
   }
 }

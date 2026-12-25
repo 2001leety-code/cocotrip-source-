@@ -83,8 +83,8 @@ function paymentStatus(raw, reservationStatus, sourceSystem) {
 
 function dispatchStatus(raw, label, nowMs) {
   // 기사 이름은 보내는 순간 적힌다. 이름만 보고 '배차 완료' 라고 하면 거절·무응답·발송 실패가 묻힌다.
-  const { state, assigned } = dispatchState(raw, nowMs);
-  if (assigned) return 'accepted';
+  const { state, assigned, changed } = dispatchState(raw, nowMs);
+  if (assigned) return changed.length ? 'changed' : 'accepted';
   if (state !== 'none') return state;
   if (lower(label).includes('ai-planner') || lower(label).includes('ai planner')) return 'not_required';
   return 'unknown';
