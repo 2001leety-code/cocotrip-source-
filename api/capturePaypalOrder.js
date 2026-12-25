@@ -31,7 +31,7 @@ import { loadConcerts } from './_shared/concert-list.js';
 import { refundStartTime } from './_shared/refund-start-time.js';
 import { hhmm } from './_shared/pickup-time.js';
 import {
-  closeOver, closedAsOf, endsWithoutPaypal, stillCancelling, isCancelRunning, isStoppedBookingStatus, answerFromBooking, SEAT_FULL, refundedInFull,
+  closeOver, closedAsOf, endsWithoutPaypal, stillCancelling, isCancelRunning, isStoppedBookingStatus, answerFromBooking, SEAT_FULL, refundedInFull, seatStageHeld,
   isSameOrderProven, isOtherMember, mustHideContact, mayShowOrderDetails, withoutOrderDetails, findLaterPaidOrder, paymentState, isLegacyOpenSnapshot, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
   persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, holdUnpaidBookings, notTaken, recordTerminalBeforeRefund, markRefundCompleted, provenFullRefundID,
   makeRetryPersister, recordProcessorResult, updateAttempt,
@@ -1219,7 +1219,7 @@ export default async function handler(req, res) {
     // Stage markers: a completed/failed slot stage is never re-run on replay. 2026-12-25: a started-but-unfinished one is run again —
     //   confirmSlotLock(lineKey) counts one order's line once, so an interrupted confirm neither loses nor doubles the seats.
     let slotStageClaimed = false;
-    let seatFull = !!stages.slot && hasNoSeat(stages.slot.code);
+    let seatFull = seatStageHeld(stages.slot); // the run that asked for the seat decided it: a later run never changes that
     if (bookingWriteOk && _snapSlot && (!stages.slot || stages.slot.state === 'started')) {
       const marked = await withBackoff(() => markStage('slot', { state: 'started' }));
       // Without the marker the confirm still counts once. A lost claim = another worker owns this order and confirms its seats.
@@ -1323,7 +1323,9 @@ export default async function handler(req, res) {
           context: { orderID, tourId: _snapSlot.tourId, bookingDate: _snapSlot.date, tourSlotId: _snapSlot.slotId, paxCount: _snapSlot.pax, slotCapacity: _snapSlot.capacity, code },
         }).then((sent) => (noSeat && sent && sent.ok && sent.alerted ? updateAttempt(attempt, { seatToldAtMs: Date.now() }) : null)).catch((e) => { console.error('[capturePaypalOrder] slot-confirm 알림 실패:', e?.message); }));
         // After the alert: a function that dies in between runs this stage again instead of leaving the refusal untold.
-        await markStage('slot', { state: 'failed', code }).catch(() => {});
+        const refusedStage = { state: 'failed', code, held: noSeat };
+        await markStage('slot', refusedStage).catch(() => {});
+        promoTrace.stages = { ...stages, slot: refusedStage }; // every later answer of this same request knows it too
         seatFull = noSeat;
       }
     } else if (bookingWriteOk && !_snapSlot && _bodyClaimsSlot && !attempt.recovering) {
@@ -1446,7 +1448,7 @@ export default async function handler(req, res) {
       }
       // 운영자가 "이 예약 받기"를 눌렀으면 할인 단계는 끝난 것이다 — 아래에서 확정으로 마친다.
       const _accepted = _own.status === 'CONFIRMED' && !!_own.seatAcceptedAt && _own.checksPending === false && _own.seatUnconfirmed !== true;
-      if (_accepted) await updateAttempt(attempt, { promoStageUnknown: false, stages: { promo: { ...stages.promo, state: 'completed', acceptedByOperator: true, atMs: Date.now() } } });
+      if (_accepted) await updateAttempt(attempt, { promoStageUnknown: false, stages: { promo: { ...stages.promo, state: 'completed', acceptedByOperator: true, atMs: Date.now() } } }).then(() => { promoTrace.promoStageUnknown = false; });
       else return _promoQuarantine(attempt.lock.promoStageUnknownReason || 'stage_started_without_record', attempt.lock.promoAlert);
     }
     // 이어서 하는 결제: 그 사이 취소·환불된 예약이면 할인 횟수를 세지 않고, 한도를 넘겼어도 여기서 또 환불하지 않는다(아래 release 가 예약대로 닫는다).

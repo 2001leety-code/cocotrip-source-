@@ -458,7 +458,7 @@ export default async function handler(req, res) {
       }));
       console.error('[captureCartOrder] mandatory persistence failed → fan-out 스킵(유령예약 방지):', orderID);
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified }) })));
+      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified, stages }) })));
     }
     // 돈을 받은 예약이 막힌 날에 걸렸으면 예약은 그대로 두고 운영자에게 알린다.
     const paidOnBlocked = await blockedTrip();

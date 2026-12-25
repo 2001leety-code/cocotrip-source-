@@ -19,7 +19,7 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { toMinorUnits } from './paypal-capture-verify.js';
 import { retryQueuePayload } from './retry-payload.js';
-import { chargeNeverLanded, hasNoSeat, isSettleRun } from './payment-settle.js';
+import { chargeNeverLanded, isSettleRun } from './payment-settle.js';
 import { refundStage } from './refund-view.js';
 
 export const USED_ORDERS_COLLECTION = 'used_paypal_orders';
@@ -348,6 +348,8 @@ export function lockPaymentStatus(lock) {
   return lock.captureVerified || lock.status === 'captured' ? 'CAPTURED' : 'CAPTURE_UNKNOWN';
 }
 
+/** The seat was refused and the booking is held for the operator. Other refusals of a first payment (a slot closed meanwhile) confirm the booking and only tell. */
+export const seatStageHeld = (stage) => !!stage && (stage.held === true || stage.code === 'SLOT_FULL_AT_CAPTURE');
 /**
  * The order waits for the operator: the amount is under review, a seat was refused, or its promo stage did not end (code over its limit, or the count is not known). The promo part is read from every trace, because the note
  *   itself may not have been stored: the note, the alert that went out, or a stage that was started more than half a minute ago and never ended.
@@ -356,8 +358,7 @@ export function lockPaymentStatus(lock) {
 export function waitsForOperator(lock, nowMs = Date.now()) {
   if (!lock) return false;
   const stages = lock.stages || {};
-  // A cart line confirms its booking on every refusal but "full" (captureCartOrder.js); a single order is stopped by each of them.
-  const refused = Object.entries(stages).some(([key, stage]) => !!stage && (stage.code === 'SLOT_FULL_AT_CAPTURE' || (key === 'slot' && hasNoSeat(stage.code))));
+  const refused = !!lock.seatToldAtMs || Object.values(stages).some(seatStageHeld);
   if (lock.reviewQuarantined === true || refused) return true;
   if (lock.promoStageUnknown === false) return false;
   const promo = stages.promo;
@@ -731,7 +732,7 @@ export async function discardAttempt(attempt, reason = 'not_captured', { voidOrd
  */
 export async function resolveAbsentAttempt({ db, orderID, flow, environment, proven, lookupOrder, releaseCoupon = null, nowMs = Date.now() }) {
   const unknown = (reason) => ({ status: 202, body: pendingPaymentResponse({ orderID, flow, paymentStatus: 'CAPTURE_UNKNOWN' }), reason });
-  const received = (alert, paymentStatus = 'CAPTURED') => ({ status: 202, body: pendingPaymentResponse({ orderID, flow, paymentStatus, moneyMoved: paymentStatus !== 'CAPTURED', review: alert !== 'reread-failed' }), alert });
+  const received = (alert, paymentStatus = 'CAPTURED') => ({ status: 202, body: pendingPaymentResponse({ orderID, flow, paymentStatus, moneyMoved: paymentStatus !== 'CAPTURED', review: true }), alert }); // the operator is told and decides
   if (!proven) return { status: 409, body: { ...notCapturedResponse({ orderID, flow, reason: 'no_attempt_record' }), evidence: 'no_attempt_record' } };
   let lookup;
   try { lookup = await lookupOrder(); } catch (error) { lookup = { state: 'unknown', reason: `lookup-${(error && error.code) || 'failed'}` }; }
