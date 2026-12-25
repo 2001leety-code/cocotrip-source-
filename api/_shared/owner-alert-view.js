@@ -63,35 +63,6 @@ export function koDates(value, now) {
   const found = [...str(value).matchAll(new RegExp(ISO, 'g'))].slice(0, 2).map((m) => koDay(+m[1], +m[2], +m[3], now)).filter(Boolean);
   return [...new Set(found)].join(' → ');
 }
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-const MONTH = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?';
-const DAY = '(0?[1-9]|[12]\\d|3[01])(?:st|nd|rd|th)?(?!\\d)';
-/** 생년월일·여권 날짜일 수 있는 글. 하나라도 있으면 그 글의 날짜는 아예 읽지 않는다. */
-const PERSONAL_DAY = /생년|생일|태어|출생|여권|비자|만료|만\s?\d+\s?세|\d+\s?살|birth|\bborn\b|\bd\.?o\.?b\b|passport|\bvisa\b|expir|\bvalid (?:until|thru|through)|years? old|\baged?\b|生年月日|誕生|生まれ|パスポート|旅券|有効期|歳|出生|生日|护照|護照|签证|簽證|有效期|岁|歲/i;
-const AHEAD_MS = 550 * 86_400_000;
-/**
- * 글 속의 날짜. 여행 날짜가 분명할 때만 말한다: 글에 날짜가 꼭 하나이고, 생년월일·여권 이야기가 없고, 오늘부터 1년 반 안이다.
- * 12/30 처럼 나라마다 다르게 읽는 꼴은 안 읽는다. 조금이라도 헷갈리면 빈 글.
- */
-function dayInText(text, now) {
-  if (PERSONAL_DAY.test(text)) return '';
-  const found = [];
-  let rest = text;
-  const take = (re, pick) => { rest = rest.replace(new RegExp(re, 'gi'), (...m) => { found.push(pick(m)); return ' | '; }); };
-  const month = (name) => MONTHS.indexOf(name.slice(0, 3).toLowerCase()) + 1;
-  const YEAR = '(?:,?\\s*((?:19|20)\\d\\d)(?!\\d))?';
-  take('(?<!\\d)((?:19|20)\\d\\d)[-./](\\d{1,2})[-./](\\d{1,2})(?!\\d)', (m) => [+m[1], +m[2], +m[3]]);
-  take('(?:(?<!\\d)((?:19|20)?\\d\\d)\\s?[년年]\\s?)?(?<!\\d)(1[0-2]|0?[1-9])\\s?[월月]\\s?(3[01]|[12]\\d|0?[1-9])\\s?[일日号號]', (m) => [m[1] ? +m[1] : 0, +m[2], +m[3]]);
-  take(`\\b${MONTH}\\s+${DAY}${YEAR}`, (m) => [+(m[3] || 0), month(m[1]), +m[2]]);
-  take(`\\b${DAY}\\s+(?:of\\s+)?${MONTH}${YEAR}`, (m) => [+(m[3] || 0), month(m[2]), +m[1]]);
-  const days = [...new Set(found.map((d) => d.join('-')))];
-  // 해가 따로 떨어져 있거나(1990 …) 숫자 날짜가 더 있으면 어느 날인지 모른다.
-  if (days.length !== 1 || /(?<!\d)(?:19|20)\d\d(?!\d)|\d{1,2}[-./]\d{1,2}[-./]\d{2,4}/.test(rest)) return '';
-  const [y, m, d] = found[0];
-  if (!y) return koDay(2028, m, d, now) ? `${m}월 ${d}일` : ''; // 2028 = 2월 29일이 있는 해
-  const at = Date.UTC(y, m - 1, d);
-  return at >= now - 2 * 86_400_000 && at <= now + AHEAD_MS ? koDay(y, m, d, now) : '';
-}
 function peopleInText(text) {
   const m = /(?<![\d.,-])([1-9]\d?)\s*(?:people|persons?|pax|passengers?|adults?|of us|명|人|位)(?![a-z])/i.exec(text);
   return m ? `${+m[1]}명` : '';
@@ -185,18 +156,21 @@ export function moodView(id, b, now) {
 }
 
 // ── 문의 ──
-/** detail = 글 속 날짜·지역·인원도 말해도 되는 길(왓츠앱은 안 된다). */
-function guestTextView(name, text, path, now, detail) {
+/**
+ * detail = 글 속 지역·인원도 말해도 되는 길(왓츠앱은 안 된다).
+ * 손님이 자유롭게 쓴 글의 날짜는 읽지 않는다: 생년월일·여권 날짜와 여행 날짜를 글만 보고 확실히 가를 수 없다. 날짜는 예약·견적 신청서의 날짜 칸에서만.
+ */
+function guestTextView(name, text, path, detail) {
   const [first, ...rest] = guestTopics(text);
   const words = ownWords(text);
-  const facts = detail ? [dayInText(words, now), area(words), peopleInText(words)].filter(Boolean).join(', ') : '';
+  const facts = detail ? [area(words), peopleInText(words)].filter(Boolean).join(', ') : '';
   return make(first ? `${name} · ${first}` : `새 ${name}`, lines(facts ? `글에 적힌 것: ${facts}` : '', rest.length ? `함께 물은 것: ${rest.join(', ')}` : '') || READ, path);
 }
 const QUOTES = { bus: '대형버스', tour_custom: '맞춤 투어', charter: 'AI 일정 차량' };
 export function quoteView(id, q, now) {
   const wizard = q.wizardSnapshot && typeof q.wizardSnapshot === 'object' ? q.wizardSnapshot : {};
   const kind = Object.hasOwn(QUOTES, str(q.vehicle)) ? QUOTES[q.vehicle] : '';
-  const days = koDates(`${str(q.eventDate)} ${str(wizard.endDate)}`, now) || dayInText(str(q.eventDate), now);
+  const days = koDates(`${str(q.eventDate)} ${str(wizard.endDate)}`, now);
   const topics = guestTopics(q.details);
   return make(join('견적 문의', kind), lines(
     join(days, route(wizard.origin || wizard.address, wizard.destinationCustom || wizard.destinationKey || q.region), people(q.pax)),
@@ -208,13 +182,13 @@ export function ticketView(_id, t) {
     topics.length > 1 ? `함께 적힌 것: ${topics.slice(1).join(', ')}` : READ, '/admin/ops?tab=review');
 }
 const NOT_TEXT = { image: '사진', video: '동영상', audio: '음성', document: '파일', location: '위치', contacts: '연락처', sticker: '스티커' };
-export function inboxView(id, m, now) {
+export function inboxView(id, m) {
   const path = `/admin/ai-center?inbox=${id}`;
-  if (m.channel !== 'whatsapp') return guestTextView('메일', `${str(m.subject)}\n${str(m.text)}`, path, now, true);
+  if (m.channel !== 'whatsapp') return guestTextView('메일', `${str(m.subject)}\n${str(m.text)}`, path, true);
   const other = Object.hasOwn(NOT_TEXT, str(m.kind)) ? NOT_TEXT[m.kind] : '';
-  return other ? make(`왓츠앱 문의 · ${other}`, '글이 아니라 다른 것을 보내셨어요. 눌러서 확인해 주세요.', path) : guestTextView('왓츠앱 문의', m.text, path, now, false);
+  return other ? make(`왓츠앱 문의 · ${other}`, '글이 아니라 다른 것을 보내셨어요. 눌러서 확인해 주세요.', path) : guestTextView('왓츠앱 문의', m.text, path, false);
 }
-export const chatView = (id, text, now) => guestTextView('사이트 채팅', text, `/admin/ai-center?chat=${encodeURIComponent(id)}`, now, true);
+export const chatView = (id, text) => guestTextView('사이트 채팅', text, `/admin/ai-center?chat=${encodeURIComponent(id)}`, true);
 
 // ── 급한 일(owner_alerts) ──
 const ALERT_TITLE = { cancellation: '예약 취소', refund: '취소·환불', payment_issue: '결제 확인', booking_change: '예약 변경', driver_unassigned: '기사님 미정' };
@@ -308,7 +282,7 @@ async function build(services, source, id, data, now, secret) {
     const booking = ref ? await readOne(services, 'bookings', ref) || await readOne(services, 'pending_bookings', ref) : null;
     return alertView(data.kind, note && { ...note, ref }, booking, now);
   }
-  if (source === 'chat_sessions') return chatView(id, await lastGuestText(services, id), now);
+  if (source === 'chat_sessions') return chatView(id, await lastGuestText(services, id));
   const row = await readOne(services, source, id);
   if (!row) return null;
   if (source === 'pending_bookings') return bookingView(id, row, now, true);
@@ -316,7 +290,7 @@ async function build(services, source, id, data, now, secret) {
   if (source === 'mood_bookings') return moodView(id, row, now);
   if (source === 'charter_inquiries') return quoteView(id, row, now);
   if (source === 'cs_tickets') return ticketView(id, row);
-  if (source === 'external_inbox_messages') return inboxView(id, row, now);
+  if (source === 'external_inbox_messages') return inboxView(id, row);
   return null;
 }
 

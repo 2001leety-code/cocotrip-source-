@@ -20,10 +20,20 @@ export async function ownerAlertRetentionSweepTask({ env = process.env, now = Da
   try {
     const db = loadDb ? await loadDb() : (await import('../_shared/firebase-admin.js')).initAdminDb('owner-alert-retention');
     if (!db) return { ok: false, code: 'RETENTION_DB_UNAVAILABLE', removed: 0 };
-    const removed = await pruneExpiredOwnerEvents(db, started, LIMIT, more)
-      + await pruneExpiredOwnerEvents(db, started, LIMIT, more, OWNER_URGENT_EVENT_COLLECTION)
-      + await pruneExpiredOwnerAlerts(db, started - keepMs, LIMIT, more);
-    return { ok: true, code: 'RETENTION_COMPLETED', removed };
+    let removed = 0;
+    let left = false;
+    // 곳마다 LIMIT 줄씩, 하나도 지울 것이 없을 때까지.
+    for (const prune of [
+      () => pruneExpiredOwnerEvents(db, started, LIMIT, more),
+      () => pruneExpiredOwnerEvents(db, started, LIMIT, more, OWNER_URGENT_EVENT_COLLECTION),
+      () => pruneExpiredOwnerAlerts(db, started - keepMs, LIMIT, more),
+    ]) {
+      let count = LIMIT;
+      while (count > 0 && more()) { count = await prune(); removed += count; }
+      if (count > 0 || !more()) left = true;
+    }
+    // 시간이 다 돼 멈췄으면 끝났다고 하지 않는다. 다음 날 이어서 지운다.
+    return left ? { ok: false, code: 'RETENTION_INCOMPLETE', removed } : { ok: true, code: 'RETENTION_COMPLETED', removed };
   } catch { return { ok: false, code: 'RETENTION_UNAVAILABLE', removed: 0 }; }
 }
 

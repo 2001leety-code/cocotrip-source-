@@ -162,9 +162,9 @@ throw 발생시키지 않음 — booking-processor 같은 핵심 흐름이 알�
 
 - 알림은 잠금 화면에 뜨고 구글(FCM)을 거친다. **손님 이름·전화·메일·주소·예약번호·손님이 쓴 글은 싣지 않는다.** 손님 글에서는 우리 이름표(공항 픽업, 카시트 …)만 고른다.
 - 왓츠앱은 이름표만 싣는다. 처리방침 제1조가 "그 알림에는 글, 전화번호, 사용자 번호를 넣지 않습니다"라고 약속하기 때문이다. 글을 싣고 싶으면 처리방침부터 고친다.
-- 손님 글 속의 날짜는 여행 날짜가 분명할 때만 싣는다(글에 날짜가 하나뿐, 생년월일·여권·나이 이야기 없음, 오늘부터 1년 반 안). 헷갈리면 뺀다.
+- 손님이 자유롭게 쓴 글(메일, 채팅, 왓츠앱)의 날짜는 싣지 않는다. 생년월일일 수 있어서다. 날짜는 예약 기록과 견적 신청서의 날짜 칸에서만 온다.
 - 예약번호·문의 번호는 기록(`owner_alerts.note`, 알림 장부 `view.ref`)에 잠근 값으로만 남고(`api/_shared/owner-alert-ref.js`), 관리자가 "방금 온 알림"을 열 때만 풀린다.
-- 앱 알림을 꺼 두어도 이미 남은 기록은 하루 한 번 `owner-alert-retention-sweep` 이 보관 기간(`OWNER_NOTIFICATION_RETENTION_DAYS`, 없으면 30일) 뒤에 지운다.
+- 앱 알림을 꺼 두어도 이미 남은 기록은 하루 한 번 `owner-alert-retention-sweep` 이 보관 기간(`OWNER_NOTIFICATION_RETENTION_DAYS`, 없으면 30일) 뒤에 지운다. 시간이 모자라 남으면 `RETENTION_INCOMPLETE` 로 남기고 다음 날 이어서 지운다.
 - 자세한 것을 2.5초 안에 못 읽으면 예전 고정 문구로 제때 보낸다. 모르는 칸은 빼고 지어내지 않는다.
 - 설치된 앱 1.1.0 은 어느 알림을 눌러도 운영센터 첫 화면을 연다. 그래서 그 화면 맨 위의 "방금 온 알림"(`src/components/OwnerRecentAlerts.tsx`)에서 누르면 그 건이 열린다.
 - 시험: `tests/unit/owner-alert-view-20261225.test.ts`, `tests/unit/owner-recent-alerts-20261225.component.test.tsx`

@@ -40,17 +40,17 @@ describe('알림에 무슨 일인지 보인다', () => {
     expect(quoteView('INQ-20261225-1234', { vehicle: 'bus', eventDate: '2027-01-05', pax: 25, region: 'Gangneung', details: 'How much? We have big luggage. fake@example.invalid' }, NOW))
       .toEqual({ title: '견적 문의 · 대형버스', body: '2027년 1월 5일(화) · 강릉까지 · 25명\n물은 것: 요금·견적, 짐', path: '/admin/claims?focus=INQ-20261225-1234' });
     expect(ticketView('t', { priority: 'high', issue: '기사님이 늦어서 환불을 원함' })).toEqual({ title: '급한 손님 문의 · 취소·환불', body: '함께 적힌 것: 기사님', path: '/admin/ops?tab=review' });
-    const mail = inboxView(KEY, { channel: 'email', subject: 'Airport pickup', text: `Hi, Dec 30, 4 people, Incheon airport to ${HOTEL}. Baby car seat please. Fake Guest +82 10-0000-0000` }, NOW);
-    expect(mail).toEqual({ title: '메일 · 공항 픽업', body: '글에 적힌 것: 12월 30일, 서울 을지로, 4명\n함께 물은 것: 카시트', path: `/admin/ai-center?inbox=${KEY}` });
-    expect(chatView('s-1', '팁은 어떻게 하나요', NOW)).toEqual({ title: '새 사이트 채팅', body: '눌러서 읽어 보세요.', path: '/admin/ai-center?chat=s-1' });
+    const mail = inboxView(KEY, { channel: 'email', subject: 'Airport pickup', text: `Hi, Dec 30, 4 people, Incheon airport to ${HOTEL}. Baby car seat please. Fake Guest +82 10-0000-0000` });
+    expect(mail).toEqual({ title: '메일 · 공항 픽업', body: '글에 적힌 것: 서울 을지로, 4명\n함께 물은 것: 카시트', path: `/admin/ai-center?inbox=${KEY}` });
+    expect(chatView('s-1', '팁은 어떻게 하나요')).toEqual({ title: '새 사이트 채팅', body: '눌러서 읽어 보세요.', path: '/admin/ai-center?chat=s-1' });
   });
 
   it('왓츠앱은 우리 이름표만: 글·날짜·지역·인원·번호는 넣지 않는다 (처리방침 제1조의 약속)', () => {
     const text = 'We land at Incheon airport on Dec 30, 4 people to Myeongdong. Do you have a car seat? +82 10-0000-0000';
-    expect(inboxView(KEY, { channel: 'whatsapp', kind: 'text', text, sender: '821000000000' }, NOW))
+    expect(inboxView(KEY, { channel: 'whatsapp', kind: 'text', text, sender: '821000000000' }))
       .toEqual({ title: '왓츠앱 문의 · 공항 픽업', body: '함께 물은 것: 카시트', path: `/admin/ai-center?inbox=${KEY}` });
-    expect(inboxView(KEY, { channel: 'whatsapp', kind: 'text', text: 'hello' }, NOW)?.title).toBe('새 왓츠앱 문의');
-    expect(inboxView(KEY, { channel: 'whatsapp', kind: 'image', text: '' }, NOW)?.title).toBe('왓츠앱 문의 · 사진');
+    expect(inboxView(KEY, { channel: 'whatsapp', kind: 'text', text: 'hello' })?.title).toBe('새 왓츠앱 문의');
+    expect(inboxView(KEY, { channel: 'whatsapp', kind: 'image', text: '' })?.title).toBe('왓츠앱 문의 · 사진');
     const policy = readFileSync(new URL('../../src/pages/Privacy.tsx', import.meta.url), 'utf8');
     expect(policy).toContain('그 알림에는 글, 전화번호, 사용자 번호를 넣지 않습니다'); // 이 약속이 바뀌면 위의 규칙도 다시 정한다
     expect(OWNER_VIEW_FIELDS.external_inbox_messages).not.toContain('sender');
@@ -67,20 +67,16 @@ describe('알림에 무슨 일인지 보인다', () => {
   it('날짜는 분명한 것만 읽는다', () => {
     expect(koDates('2026-12-30 → 2027-01-02', NOW)).toBe('12월 30일(수) → 2027년 1월 2일(토)');
     expect(koDates('2026-02-31', NOW)).toBe('');
-    const day = (text: string) => chatView('s', text, NOW)?.body.match(/적힌 것: (.*)/)?.[1];
-    for (const text of ['on January 3rd', '3 Jan', '1월 3일', '1月3日']) expect(day(text)).toBe('1월 3일');
-    expect(day('on 12/30')).toBeUndefined();
   });
 
-  it('생년월일·여권 날짜일 수 있으면 날짜를 말하지 않는다', () => {
-    const body = (text: string) => chatView('s', text, NOW)?.body || '';
+  it('손님이 쓴 글의 날짜는 하나도 말하지 않는다 (생년월일일 수 있다)', () => {
     for (const text of [
-      '아이 생년월일은 2024-03-01이에요. 2027-01-02 공항 픽업 때 카시트 되나요?', '12월 30일 픽업입니다. 아이 생년월일은 2024-01-01입니다. 카시트 있나요?',
-      'Baby seat? She was born January 1, 2024', 'Emma, 3 March 2019, needs a car seat', 'car seat for Leo 2019.03.05', 'DOB 5 Jan', 'passport expires Jan 3, 2027', 'My son is 3 years old, 3 Jan',
-      '子供の誕生日は1月3日です', '孩子2024年1月3日出生', '아이 90년 1월 3일', 'Leo 03/05/2019, pickup Dec 30', 'Leo 2019, Jan 3', 'Jan 3 and Jan 5', '2030-01-01',
-    ]) expect(body(text), text).not.toMatch(/\d월|20\d\d년/);
-    expect(body('Pickup on Jan 3, 2027 please')).toContain('2027년 1월 3일(일)');
-    expect(body('2027年1月3日 空港')).toContain('2027년 1월 3일(일)');
+      '아이 생년월일은 2024-03-01이에요. 2027-01-02 공항 픽업 때 카시트 되나요?', '1월 3일생 아이 카시트 있나요', 'Baby seat? She was born January 1, 2024', 'Emma, 3 March, needs a car seat',
+      'DOB 5 Jan', '子供は1月3日です', '孩子2024年1月3日', 'Pickup on Jan 3, 2027 please',
+    ]) {
+      const said = [chatView('s', text), inboxView(KEY, { channel: 'email', subject: text, text }), inboxView(KEY, { channel: 'whatsapp', kind: 'text', text }), ticketView('t', { issue: text }), quoteView('Q', { eventDate: text.slice(0, 5), details: text }, NOW)];
+      for (const view of said) expect(`${view!.title}\n${view!.body}`, text).not.toMatch(/\d+월|20\d\d|\d일/);
+    }
   });
 });
 
@@ -176,7 +172,7 @@ describe('방금 온 알림 목록', () => {
   });
   it('장부에 예약번호·문의 번호가 그대로 남지 않는다', () => {
     const config = any({ cursorSecret: SECRET, scope: 's', retentionDays: 30, uid: 'u', subscriptionId: 'u_1' });
-    for (const view of [bookingView('X', booking, NOW), quoteView('INQ-20261225-1234', { vehicle: 'bus' }, NOW), chatView('chat-77', 'car seat?', NOW)]) {
+    for (const view of [bookingView('X', booking, NOW), quoteView('INQ-20261225-1234', { vehicle: 'bus' }, NOW), chatView('chat-77', 'car seat?')]) {
       const row = any(newOwnerEvent(any({ kind: 'booking', eventKey: KEY, view }), config, any({ deviceHash: KEY }), NOW));
       expect(row.view.title).toBe(view!.title);
       expect(JSON.stringify(row)).not.toMatch(/AB12|1234|chat-77/);
@@ -191,7 +187,7 @@ describe('방금 온 알림 목록', () => {
     const removed: string[] = [];
     const row = (name: string) => ({ ref: name, data: () => ({ version: 1, expiresAtMs: NOW - 1, createdAtMs: NOW - 40 * 86_400_000 }) });
     const offDb = any({
-      collection: (name: string) => { const q: any = { where: (...args: unknown[]) => { asked.push(`${name} ${args.join(' ')}`); return q; }, orderBy: () => q, limit: () => q, get: async () => ({ docs: [row(name)] }) }; return q; },
+      collection: (name: string) => { const q: any = { where: (...args: unknown[]) => { asked.push(`${name} ${args.join(' ')}`); return q; }, orderBy: () => q, limit: () => q, get: async () => ({ docs: removed.includes(name) ? [] : [row(name)] }) }; return q; },
       runTransaction: async (run: any) => run({ get: async (ref: string) => row(ref), delete: (ref: string) => { removed.push(ref); } }),
     });
     const loadDb = vi.fn(async () => offDb);
@@ -205,6 +201,18 @@ describe('방금 온 알림 목록', () => {
     loadDb.mockClear();
     await ownerAlertRetentionSweepTask(any({ env: { ...off, VERCEL_ENV: 'preview' }, loadDb, now: () => NOW }));
     expect(loadDb).not.toHaveBeenCalled();
+    // 100건이 넘게 밀려도 한 번에 이어서 지우고, 시간이 다 돼 남으면 끝났다고 하지 않는다.
+    const pile = (total: number) => { const left: Record<string, number> = { owner_alerts: total, owner_alert_events: 0, owner_notification_events: total }; return { left, db: any({
+      collection: (name: string) => { let max = 0; const q: any = { where: () => q, orderBy: () => q, limit: (n: number) => { max = n; return q; }, get: async () => ({ docs: Array.from({ length: Math.min(max, left[name]) }, () => row(name)) }) }; return q; },
+      runTransaction: async (run: any) => run({ get: async (ref: string) => row(ref), delete: (ref: string) => { left[ref] -= 1; } }),
+    }) }; };
+    const many = pile(250);
+    expect(await ownerAlertRetentionSweepTask(any({ env: off, loadDb: async () => many.db, now: () => NOW }))).toEqual({ ok: true, code: 'RETENTION_COMPLETED', removed: 500 });
+    expect(many.left).toEqual({ owner_alerts: 0, owner_alert_events: 0, owner_notification_events: 0 });
+    let clock = NOW;
+    const slow = pile(250);
+    expect(await ownerAlertRetentionSweepTask(any({ env: off, loadDb: async () => slow.db, now: () => { clock += 500; return clock; } }))).toMatchObject({ ok: false, code: 'RETENTION_INCOMPLETE' });
+    expect(slow.left.owner_alerts).toBe(250);
     const crons = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8')).crons.map((cron: { path: string }) => cron.path);
     expect(crons).toContain('/api/cron-runner?job=owner-alert-retention-sweep');
   });
