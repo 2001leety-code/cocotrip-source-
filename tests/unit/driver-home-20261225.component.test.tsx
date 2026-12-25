@@ -2,7 +2,7 @@
 /** 배차 바로가기 화면과 초대 창 (2026-12-25). 이름, 이메일, 배차는 시험용 가짜다. */
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const world = vi.hoisted(() => ({
   user: null as { uid: string; email: string } | null, fetch: null as unknown as ReturnType<typeof vi.fn>, on: false,
@@ -113,6 +113,7 @@ describe('들어온 뒤', () => {
     fireEvent.click(button('로그아웃'));
     await waitFor(() => expect(world.out).toHaveBeenCalled());
     expect(world.push.disable.mock.invocationCallOrder[0]).toBeLessThan(world.out.mock.invocationCallOrder[0]);
+    expect(JSON.parse(world.fetch.mock.calls.at(-1)![1].body)).toEqual({ action: 'leave' });
   });
 
   it('알림을 끄지 못하면 로그아웃하지 않는다', async () => {
@@ -122,6 +123,23 @@ describe('들어온 뒤', () => {
     fireEvent.click(button('로그아웃'));
     await screen.findByText(/로그아웃하지 못했어요/);
     expect(world.out).not.toHaveBeenCalled();
+  });
+
+  it('계정을 바꾸면 앞 분의 배차가 바로 사라지고, 앞 분 것으로 늦게 온 답도 보이지 않는다', async () => {
+    home([OFFER]);
+    const { rerender } = render(<DriverHome />);
+    await screen.findByText('답을 기다리는 배차 1건');
+    let late: (value: unknown) => void = () => {};
+    world.fetch = vi.fn(() => new Promise((resolve) => { late = resolve; }));
+    document.dispatchEvent(new Event('visibilitychange'));
+    const old = late;
+    world.user = { uid: 'u2', email: 'lee@example.com' };
+    rerender(<DriverHome />);
+    expect(screen.queryByText(/강릉 안목/)).toBeNull();
+    await act(async () => { old(json(200, { ok: true, data: { name: '김가짜', offers: [OFFER] } })); });
+    expect(screen.queryByText(/강릉 안목/)).toBeNull();
+    await act(async () => { late(json(200, { ok: true, data: { name: '이가짜', offers: [] } })); });
+    await screen.findByText('이가짜 기사님');
   });
 
   it('알림을 막아 두었으면 켜는 단추 대신 푸는 법을 알려 준다', async () => {
@@ -162,9 +180,14 @@ describe('초대 창', () => {
   const MEMBER = { id: 'm1', email: 'kim@example.com', name: '김가짜', joined: false };
   it('초대하고, 지울 때는 한 번 더 묻고, 꺼져 있으면 알려 준다', async () => {
     answer(200, { ok: true, data: { on: false, members: [] } });
-    render(<DispatchMembersManager onClose={() => {}} />);
+    const { unmount } = render(<DispatchMembersManager onClose={() => {}} />);
     await screen.findByText(/지금은 꺼져 있습니다/);
-    answer(200, { ok: true, data: { on: false, members: [MEMBER] } });
+    expect(screen.queryByRole('button', { name: '초대하기' })).toBeNull();
+    unmount();
+    answer(200, { ok: true, data: { on: true, members: [] } });
+    render(<DispatchMembersManager onClose={() => {}} />);
+    await screen.findByRole('button', { name: '초대하기' });
+    answer(200, { ok: true, data: { on: true, members: [MEMBER] } });
     fireEvent.change(screen.getByLabelText('이름'), { target: { value: '김가짜' } });
     fireEvent.change(screen.getByLabelText('구글 이메일'), { target: { value: 'kim@example.com' } });
     fireEvent.click(button('초대하기'));

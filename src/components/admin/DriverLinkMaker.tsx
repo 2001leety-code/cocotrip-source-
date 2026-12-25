@@ -179,7 +179,7 @@ function LinkForm({ orderID, driver, disabled }: Props) {
       <fieldset disabled={busy} className="space-y-3">
       {members.length > 0 && (
         <label className="block text-sm text-gray-300">알림 받을 기사님
-          <select className={`${INPUT} mt-1.5 min-h-[50px]`} value={member ? memberId : ''} onChange={(e) => { setMemberId(e.target.value); setMade(null); setError(''); setCopied(''); }}>
+          <select className={`${INPUT} mt-1.5 min-h-[50px]`} value={member ? memberId : ''} onChange={(e) => { setMemberId(e.target.value); setPhone(''); setMade(null); setError(''); setCopied(''); }}>
             <option value="">알림 없이 카카오톡으로만</option>
             {members.map((one) => <option key={one.id} value={one.id}>{one.name}{one.joined ? '' : ' (아직 로그인 전)'}</option>)}
           </select>
@@ -221,7 +221,7 @@ function LinkForm({ orderID, driver, disabled }: Props) {
       {made && (
         <div className="space-y-2">
           <textarea readOnly rows={6} aria-label="기사님께 보낼 글" value={`${made.text}\n(링크는 복사할 때 들어갑니다)`} className={`${INPUT} text-sm`} />
-          <p className="text-[13px] leading-5 text-slate-300">{made.alerted ? `${made.name.trim()} 기사님 폰에 알림을 보냈습니다. 답이 없으면 이 글을 카카오톡으로도 보내 주세요.` : `${made.alerted === false ? '알림을 켠 폰이 없어 알림이 가지 않았습니다. 카카오톡으로 보내 주세요.' : '아직 아무에게도 보내지 않았습니다.'} ${made.name.trim()} 기사님께만 보내 주세요.`} {made.until}까지 수락할 수 있습니다.</p>
+          <p className="text-[13px] leading-5 text-slate-300">{made.alerted ? `${made.name.trim()} 기사님 폰에 알림을 보냈습니다. 답이 없으면 이 글을 카카오톡으로도 보내 주세요.` : `${made.alerted === false ? '알림이 가지 않았습니다. 카카오톡으로 보내 주세요.' : '아직 아무에게도 보내지 않았습니다.'} ${made.name.trim()} 기사님께만 보내 주세요.`} {made.until}까지 수락할 수 있습니다.</p>
           <button type="button" onClick={copy} disabled={busy || disabled} className="min-h-[44px] w-full rounded-lg bg-emerald-500 py-3 font-bold text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50">글 복사</button>
           {copied && <p role="status" className="text-[13px] leading-5 text-emerald-200">{copied}</p>}
         </div>

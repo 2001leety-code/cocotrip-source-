@@ -3,8 +3,9 @@
  *
  * Auth: Authorization: Bearer <Firebase ID token> + dispatch_members 의 company + 스위치 두 개(partnerOn). 하나라도 아니면 404 OFF / 403
  * GET                                    → { company, drivers: [{ id, name, joined }], dispatches: [...] }   자기 회사 것만
- * POST { action: 'send', form, driver }  → { id, expiresAtMs, text, alerted }   text = 카카오톡으로 보낼 글(링크 포함, 이 답에만 있다)
- *   form = { to, from, pickup, dropoff, date, time, pax, payKrw, payWhen: day|next|month, carrier: rental|bus|taxi, rentedByGuest }
+ * POST { action: 'send', form, driver, key, againOf? }  → { id, expiresAtMs, text, alerted }   text = 카카오톡으로 보낼 글(링크 포함, 이 답에만 있다)
+ *   form = { to, from, pickup, dropoff, date, time, pax, payKrw, payWhen: day|next|month, carrier: rental|bus|taxi, confirmed: carrier 와 같은 값 }
+ *   key = 화면이 만든 값. 답을 못 받아 같은 key 로 다시 보내면 같은 답이 온다. againOf = 다시 올리는 앞 배차의 id
  *   driver = { name, phone, memberId? }   memberId 를 고른 분께만 알림이 간다
  * POST { action: 'cancel', id }          → { wasAccepted, alerted }
  */
@@ -19,7 +20,7 @@ import { cancelPartnerDispatch, driversOf, listPartnerDispatches, PARTNER_DISPAT
 export const maxDuration = 15;
 export const config = { runtime: 'nodejs' };
 
-const STATUS = { NOT_FOUND: 404, ALREADY_CLOSED: 409, MEMBER_CHANGED: 409, TOO_MANY: 429 };
+const STATUS = { NOT_FOUND: 404, ALREADY_CLOSED: 409, MEMBER_CHANGED: 409, TOO_MANY: 429, STILL_LIVE: 409, ALREADY_SENT: 409 };
 
 export default async function handler(req, res) {
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...buildAdminJsonCors(req, { methods: 'GET, POST, OPTIONS' }) };
@@ -43,13 +44,13 @@ export default async function handler(req, res) {
 
     let body = req.body;
     if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
-    const { action, form, driver, id } = body || {};
+    const { action, form, driver, id, key, againOf } = body || {};
     if (action === 'send') {
-      const made = await sendPartnerDispatch({ db, owner, form, driver, origin: publicSiteOrigin() });
+      const made = await sendPartnerDispatch({ db, owner, form, driver, key, againOf, origin: publicSiteOrigin() });
       if (!made.ok) return send(STATUS[made.code] || 400, made);
-      const member = made.memberId ? await memberById(db, made.memberId) : null;
-      const alerted = !!member && await alertMember({ db, member, offerId: made.id, summary: made.summary, expiresAtMs: made.expiresAtMs, company: owner.company });
-      if (alerted) await db.collection(PARTNER_DISPATCHES).doc(made.id).update({ alerted: true }).catch(() => {}); // 못 적어도 알림은 갔다
+      const member = made.memberId && !made.alerted ? await memberById(db, made.memberId) : null;
+      const alerted = made.alerted || !!member && await alertMember({ db, member, offerId: made.id, summary: made.summary, expiresAtMs: made.expiresAtMs, company: owner.company });
+      if (alerted && !made.alerted) await db.collection(PARTNER_DISPATCHES).doc(made.id).update({ alerted: true }).catch(() => {}); // 못 적어도 알림은 갔다
       return send(200, { ok: true, data: { id: made.id, expiresAtMs: made.expiresAtMs, text: made.text, alerted } });
     }
     if (action === 'cancel') {

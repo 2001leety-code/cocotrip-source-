@@ -13,6 +13,8 @@ const ERRORS: Record<string, string> = {
   INVALID_EMAIL: '구글 이메일을 다시 확인해 주세요.',
   INVALID_NAME: '이름을 적어 주세요.',
   ALREADY_INVITED: '이미 초대한 이메일입니다.',
+  SAME_NAME: '같은 이름이 이미 있습니다. 배차할 때 헷갈리지 않게 "김기사 인천"처럼 다르게 적어 주세요.',
+  OFF: '꺼져 있는 동안에는 초대할 수 없습니다.',
 };
 const INPUT = 'mt-1.5 w-full rounded-lg border border-white/[0.12] bg-[#111318] p-3 text-base text-white focus:border-emerald-400 focus:outline-none';
 
@@ -54,8 +56,8 @@ export function DispatchMembersManager({ onClose }: { onClose: () => void }) {
           <button type="button" onClick={onClose} aria-label="닫기" className="flex h-11 w-11 items-center justify-center text-slate-300 hover:text-white"><X className="h-5 w-5" /></button>
         </div>
         <p className="mt-1 text-sm leading-6 text-slate-300">초대한 구글 계정만 cocotripkr.com/driver 에 들어옵니다. 초대해도 자동으로 알리지 않으니 주소를 직접 보내 주세요.</p>
-        {data && !data.on && <p className="mt-3 text-sm leading-6 text-amber-200">지금은 꺼져 있습니다. 초대해 두어도 켜기 전에는 들어오지 못합니다.</p>}
-        {data && data.on && owners.length > 0 && !data.partnerOn && <p className="mt-3 text-sm leading-6 text-amber-200">사장님 배차 올리기는 꺼져 있습니다. 사장님은 아직 올리지 못합니다.</p>}
+        {data && !data.on && <p className="mt-3 text-sm leading-6 text-amber-200">지금은 꺼져 있습니다. 켜기 전에는 개인정보를 모으지 않아 초대할 수 없습니다. 관리자 결제 화면의 "기능 켜고 끄기"에서 켠 뒤 초대해 주세요.</p>}
+        {data && data.on && owners.length > 0 && !data.partnerOn && <p className="mt-3 text-sm leading-6 text-amber-200">사장님 배차 올리기는 꺼져 있습니다. 켜기 전에는 사장님이 올리지 못합니다.</p>}
         {data && (
           <ul className="mt-4">
             {data.members.length === 0 && <li className="border-t border-white/[0.08] py-3 text-sm text-slate-300">아직 초대한 분이 없습니다.</li>}
@@ -80,12 +82,12 @@ export function DispatchMembersManager({ onClose }: { onClose: () => void }) {
         )}
         {!data && !error && <p role="status" className="mt-4 text-sm text-slate-300">불러오는 중입니다.</p>}
         {error && <p role="alert" className="mt-3 text-sm leading-6 text-rose-200">{error}</p>}
-        <form onSubmit={add} className="mt-4 space-y-3 border-t border-white/[0.08] pt-4">
+        {data?.on && <form onSubmit={add} className="mt-4 space-y-3 border-t border-white/[0.08] pt-4">
           <label className="block text-sm">이름<input className={INPUT} value={name} onChange={(e) => setName(e.target.value)} maxLength={40} /></label>
           <label className="block text-sm">구글 이메일<input className={INPUT} type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} /></label>
           <label className="block text-sm">회사 이름 (배차를 올리는 사장님만)<input className={INPUT} value={company} onChange={(e) => setCompany(e.target.value)} maxLength={40} /></label>
           <button type="submit" disabled={busy || !name.trim() || !email.trim()} className="min-h-[48px] w-full rounded-lg bg-emerald-600 font-bold text-white hover:bg-emerald-700 disabled:opacity-50">초대하기</button>
-        </form>
+        </form>}
       </div>
     </div>
   );
