@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Info, TriangleAlert } from 'lucide-react';
 import { ReadSheet } from '@/components/glance/Sheet';
@@ -78,12 +78,13 @@ const LEAST = 3;
 export function PagedRows<T>({ items, keyOf, render, rowHeight = 62, empty, label }: {
   items: T[]; keyOf: (item: T) => string; render: (item: T) => ReactNode; rowHeight?: number; empty: ReactNode; label: string;
 }) {
-  const box = useRef<HTMLDivElement>(null);
+  // 처음에 목록이 비어 있으면 상자가 나중에 생긴다. 생길 때부터 재게 상태로 든다.
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
   const id = useId();
   const [room, setRoom] = useState({ rows: 6, columns: 1 });
   const [page, setPage] = useState(0);
   useEffect(() => {
-    const el = box.current;
+    const el = box;
     if (!el || typeof ResizeObserver !== 'function') return;
     const measure = () => {
       const next = { rows: Math.max(LEAST, Math.floor(el.clientHeight / rowHeight)), columns: el.clientWidth >= 820 ? 2 : 1 };
@@ -92,19 +93,18 @@ export function PagedRows<T>({ items, keyOf, render, rowHeight = 62, empty, labe
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [rowHeight]);
+  }, [box, rowHeight]);
   const per = room.rows * room.columns;
   const pages = Math.max(1, Math.ceil(items.length / per));
   const now = Math.min(page, pages - 1);
   const go = (to: number) => {
-    const el = box.current;
     setPage(to);
-    if (el && typeof el.scrollTo === 'function') el.scrollTo({ left: to * el.clientWidth, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    if (box && typeof box.scrollTo === 'function') box.scrollTo({ left: to * box.clientWidth, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
   if (!items.length) return <div className="cs-empty">{empty}</div>;
   return (
     <div className="cs-paged">
-      <div ref={box} id={id} className="cs-pages" role="group" aria-label={label} style={{ minHeight: Math.min(LEAST, items.length) * rowHeight }}
+      <div ref={setBox} id={id} className="cs-pages" role="group" aria-label={label} style={{ minHeight: Math.min(LEAST, items.length) * rowHeight }}
         onScroll={(event) => { const el = event.currentTarget; if (el.clientWidth) setPage(Math.round(el.scrollLeft / el.clientWidth)); }}>
         {Array.from({ length: pages }, (_, i) => (
           <ul key={i} aria-hidden={i !== now} inert={i !== now} style={{ gridAutoRows: `minmax(${rowHeight}px, auto)`, gridTemplateColumns: `repeat(${room.columns}, minmax(0, 1fr))` }}>

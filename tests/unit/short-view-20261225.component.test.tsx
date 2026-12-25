@@ -9,6 +9,7 @@ import AdminReconciliation from '@/pages/AdminReconciliation';
 import AdminSales from '@/pages/AdminSales';
 import { bookingGroup } from '@/lib/bookingGroup';
 import { kstDate } from '@/lib/controlGlance';
+import { PagedRows } from '@/components/short/ShortParts';
 
 void React;
 const auth = vi.hoisted(() => ({ user: { getIdToken: async () => 'token' }, loading: false }));
@@ -84,6 +85,16 @@ describe('모든 예약', () => {
     expect(screen.getByText('2 / 3')).toBeTruthy();
     fireEvent.click(tab(/취소·환불/));
     expect(screen.getByText('상품 R')).toBeTruthy();
+  });
+
+  it('비어 있다가 채워진 목록도 남은 높이를 재서 나눈다(아래 줄이 가려지지 않게)', () => {
+    vi.stubGlobal('ResizeObserver', class { act: () => void; constructor(act: () => void) { this.act = act; } observe() { this.act(); } disconnect() { /* 지켜보기 끝 */ } });
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(62 * 4);
+    const list = (items: string[]) => <PagedRows label="목록" items={items} keyOf={(item) => item} render={(item) => <span>{item}</span>} empty="없음" />;
+    const view = render(list([]));
+    view.rerender(list(Array.from({ length: 9 }, (_, i) => `줄 ${i}`)));
+    expect(screen.getByText('1 / 3')).toBeTruthy();
+    vi.restoreAllMocks();
   });
 
   it('환불 단추는 창에서 누르고, 지금까지의 확인 창과 경고가 그대로 나온다. 누르기만 해서는 나가지 않는다', async () => {
