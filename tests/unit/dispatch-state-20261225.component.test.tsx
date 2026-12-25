@@ -81,7 +81,8 @@ describe('changed after the driver accepted', () => {
     ['the flight', { airport: { flight: 'KE1' }, modifications: [change(5, { airport: { from: null, to: { flight: 'KE1' } } })] }, ['항공편·터미널'], '가기사 · 수락한 뒤 항공편·터미널 바뀜'],
     ['the date before the driver accepted', { modifications: [change(55, { tourDate: { from: '2026-12-28', to: '2026-12-30' } })] }, [], '가기사'],
     ['the date, and back again', { modifications: [change(5, { tourDate: { from: '2026-12-30', to: '2027-01-02' } }), change(2, { tourDate: { from: '2027-01-02', to: '2026-12-30' } })] }, [], '가기사'],
-    ['the date, saved just after the driver accepted', { lastModifiedAt: ts(NOW - 49 * MIN), modifications: [change(51, { tourDate: { from: '2026-12-28', to: '2026-12-30' } })] }, ['날짜'], '가기사 · 수락한 뒤 날짜 바뀜'],
+    ['the date, saved just after the driver accepted', { modifications: [change(50.3, { tourDate: { from: '2026-12-28', to: '2026-12-30' } })] }, ['날짜'], '가기사 · 수락한 뒤 날짜 바뀜'],
+    ['the date just after accepting, then the request later', { memo: 'new', modifications: [change(50.3, { tourDate: { from: '2026-12-28', to: '2026-12-30' } }), change(5, { memo: { from: 'old', to: 'new' } })] }, ['날짜', '요청 글'], '가기사 · 수락한 뒤 날짜, 요청 글 바뀜'],
     ['nothing, with odd records', { modifications: [null, {}, { at: 'x', changes: 'y' }] }, [], '가기사'],
   ] as const)('%s', (_name, more, changed, line) => {
     const booking = accepted(more);

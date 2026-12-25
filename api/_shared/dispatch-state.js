@@ -34,13 +34,16 @@ function millis(at) {
  *  - accepted: 적힌 기사가 수락했다.
  */
 
+/** 바꾼 때를 적고 나서 저장이 끝날 때까지 걸리는 시간(api/modifyBooking.js). 보통 몇 초라 넉넉히 1분으로 본다. */
+const SAVE_GAP_MS = 60 * 1000;
+
 /** 손님이 바꿀 수 있는 칸(api/modifyBooking.js)과 화면에 쓸 말. */
 const CHANGED_WORDS = Object.freeze({ tourDate: '날짜', airport: '항공편·터미널', memo: '요청 글' });
 
 /**
  * 기사가 수락한 **뒤에** 손님이 바꾼 것. 수락한 기사는 옛 날짜로 알고 있을 수 있다. 바꿨다가 되돌린 것은 뺀다.
- * 바꾼 기록은 예약의 modifications 에 [바꾼 때, 전, 뒤] 로 쌓인다. 바꾼 때는 저장하기 조금 전의 시각이라,
- * 마지막 것은 저장된 때(lastModifiedAt, 이 고침만 적는다)로 본다. 그 사이에 수락한 기사도 옛 내용을 받았다.
+ * 바꾼 기록은 예약의 modifications 에 [바꾼 때, 전, 뒤] 로 쌓인다. 바꾼 때는 저장하기 조금 전의 시각이라 그 사이에
+ * 수락한 기사도 옛 내용을 받았다. 그래서 수락하기 1분 전에 바꾼 것까지 넣는다(놓치는 것보다 한 번 더 보는 것이 낫다).
  * @returns {string[]}
  */
 function changedSinceAccept(b) {
@@ -48,9 +51,8 @@ function changedSinceAccept(b) {
   if (!acceptedMs || !Array.isArray(b.modifications)) return [];
   const same = (x, y) => JSON.stringify(x === undefined ? null : x) === JSON.stringify(y === undefined ? null : y);
   const later = b.modifications
-    .filter((m) => m && m.changes && typeof m.changes === 'object')
-    .sort((x, y) => millis(x.at) - millis(y.at))
-    .filter((m, i, all) => (i === all.length - 1 ? Math.max(millis(m.at), millis(b.lastModifiedAt)) : millis(m.at)) > acceptedMs);
+    .filter((m) => m && m.changes && typeof m.changes === 'object' && millis(m.at) > acceptedMs - SAVE_GAP_MS)
+    .sort((x, y) => millis(x.at) - millis(y.at));
   return Object.keys(CHANGED_WORDS).filter((key) => {
     const first = later.find((m) => m.changes[key]);
     return first && !same(first.changes[key].from, b[key]);

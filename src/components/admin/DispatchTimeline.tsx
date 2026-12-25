@@ -138,10 +138,11 @@ export default function DispatchTimeline() {
     };
     const known = new Set(drivers.map((d) => d.name));
     for (const b of bookings) {
-      const { driver } = dispatchState(b, now);
+      const { driver, assigned } = dispatchState(b, now);
       // 기사 이름은 보내는 순간 적힌다. 수락이 없으면 막대가 있어도 배정된 것이 아니다.
       if (!driver || !dispatchSettled(b, now)) note(b, dispatchLine(b, now));
-      else if (driversError) note(b, `기사 ${driver}`);
+      if (!driver || !assigned) continue;
+      if (driversError) note(b, `기사 ${driver}`);
       else if (driversLoaded && !known.has(driver)) note(b, `기사 목록에 없는 이름: ${driver}`);
     }
     const rows = drivers.map((d) => {
