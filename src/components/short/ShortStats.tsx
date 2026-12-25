@@ -21,7 +21,10 @@ export function ShortStats({ kpis, live, unknown, months, tours, shares, rate, r
           return <div key={name}><span>{name}</span><b>{live ? kpi.value : unknown}</b><span className={!live || kpi.isUp === null ? '' : kpi.isUp ? '!text-emerald-300' : '!text-rose-300'}>{live ? kpi.trend : ''}</span></div>;
         })}
       </div>
-      <ShortTabs label="통계 보기" value={tab} onChange={setTab} tabs={[{ key: 'months', label: '달마다' }, { key: 'tours', label: '많이 팔린 것' }, { key: 'shares', label: '종류' }]} />
+      <ShortTabs label="통계 보기" value={tab} onChange={setTab} tabs={[
+        { key: 'months', label: '달마다', count: live ? `${months.reduce((all, month) => all + month.count, 0)}건` : null }, { key: 'tours', label: '많이 팔린 것', count: live ? `${tours.length}개` : null },
+        { key: 'shares', label: '종류', count: live ? `${shares.length}가지` : null },
+      ]} />
       {tab === 'months' && (!live || empty ? <div className="cs-empty">{live ? '지난 8개월과 앞으로의 예약이 아직 없어요.' : unknown}</div> : (
         <div className="cs-chart">
           <p className="cs-bar text-[15px] font-semibold text-white" aria-live="polite">{Number(at.ymKey.slice(0, 4))}년 {at.monthLabel} {at.count}건<span className="text-[14px] font-normal text-slate-300">{money(at.revenueUSD, 2)}</span></p>

@@ -34,7 +34,7 @@ export function ShortPayments({ rows, counts, filter, onFilter, state, onRetry, 
         ]} />
         {state === 'failed' && <ShortWarn onRetry={onRetry}>{rows.length > 0 ? '새로 못 읽어 예전 목록이에요. 그동안 입금 확인과 환불은 잠가 둬요.' : '입금 목록을 못 읽었어요. 기다리는 입금이 없다는 뜻이 아니에요.'}</ShortWarn>}
         <StaleNote state={state} hasOld={rows.length > 0} />
-        <PagedRows label="결제" items={rows} keyOf={(b) => b.id} empty={state === 'failed' ? '못 읽었어요.' : state === 'checking' ? '서버에 확인하는 중이에요.' : filter === 'AWAITING_VERIFICATION' ? '확인할 입금이 없어요.' : '이 갈래에는 예약이 없어요.'} render={(b) => (
+        <PagedRows key={`${filter}:${hideTest}`} label="결제" items={rows} keyOf={(b) => b.id} empty={state === 'failed' ? '못 읽었어요.' : state === 'checking' ? '서버에 확인하는 중이에요.' : filter === 'AWAITING_VERIFICATION' ? '확인할 입금이 없어요.' : '이 갈래에는 예약이 없어요.'} render={(b) => (
           <ShortRow when={day(b.createdAt)} title={productName(b.productType)} sub={b.customerEmail} value={`₩${b.priceKRW.toLocaleString('ko-KR')}`}
             word={isTest(b) ? '시험' : isFree(b) ? '무료 쿠폰' : WORD[b.status] ? WORD[b.status].word : b.status} tone={isTest(b) ? 'quiet' : WORD[b.status] ? WORD[b.status].tone : 'plain'} onOpen={() => setOpenId(b.id)} />
         )} />
@@ -44,7 +44,7 @@ export function ShortPayments({ rows, counts, filter, onFilter, state, onRetry, 
           <button type="button" className="min-h-[44px] min-w-[44px] shrink-0 text-right text-[14px] font-semibold text-violet-200" aria-haspopup="dialog" onClick={() => setMore(true)}>설정</button>
         </div>
       </main>
-      {open && <ReadSheet title={productName(open.productType)} onClose={() => setOpenId(null)}><div className="-mx-2">{card(open)}</div></ReadSheet>}
+      {open && <ReadSheet title={productName(open.productType)} onClose={() => setOpenId(null)}>{open.status === 'AWAITING_VERIFICATION' && <p className="pb-3 text-sm font-semibold text-amber-200">입금 확인을 누르면 예약이 확정되고 손님께 영수증과 플랜 메일이 바로 나가요.</p>}{open.status === 'CONFIRMED' && <p className="pb-3 text-sm font-semibold text-amber-200">환불하기는 PayPal에서 돈이 실제로 돌아가요. PayPal에서 따로 환불하지 마세요.</p>}<div className="-mx-2">{card(open)}</div></ReadSheet>}
       {more && <ReadSheet title="설정" onClose={() => setMore(false)}>{settings}</ReadSheet>}
     </div>
   );

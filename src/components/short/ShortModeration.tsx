@@ -8,8 +8,10 @@ type Tab = 'queue' | 'reports' | 'hidden';
 export interface ModerationRow { key: string; title: string; sub: string; word: string; /** 지금까지의 카드 그대로(승인, 숨김, 되돌리기 단추 포함) */ card: ReactNode }
 
 /** 커뮤니티 안전 관리 짧게 보기: 검토할 글, 신고, 신고로 숨긴 글을 갈래로. 처리하면 줄이 사라지고 창도 닫힌다. */
-export function ShortModeration({ title, busy, failed, notice, onReload, words, more, moreBusy, counts, queue, reports, hidden }: {
+export function ShortModeration({ title, busy, failed, notice, onReload, words, more, moreBusy, counts, frame, queue, reports, hidden }: {
   title: string; busy: boolean; failed: boolean; notice: string; onReload: () => void; more: (() => void) | null; moreBusy: boolean; counts: { pendingReview: number; openReports: number } | null;
+  /** 카드의 모양은 커뮤니티 화면이 가진 CSS 가 정한다. */
+  frame: (card: ReactNode) => ReactNode;
   words: { pending: string; reportsTitle: string; autoHidden: string; autoHiddenDetail: string; empty: string; loadFailed: string; more: string }; queue: ModerationRow[]; reports: ModerationRow[]; hidden: ModerationRow[];
 }) {
   const [picked, setPicked] = useState<Tab | null>(null);
@@ -35,7 +37,7 @@ export function ShortModeration({ title, busy, failed, notice, onReload, words, 
           </div>
         )}
       </div>
-      {open && <ReadSheet title={open.title} onClose={() => setOpenKey(null)}><div className="community-moderation-app !min-h-0 !bg-transparent">{open.card}</div></ReadSheet>}
+      {open && <ReadSheet title={open.title} onClose={() => setOpenKey(null)}>{frame(open.card)}</ReadSheet>}
     </div>
   );
 }

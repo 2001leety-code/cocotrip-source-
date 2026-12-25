@@ -16,13 +16,12 @@ import {
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
 import { concertVanDriverLines, concertVanName } from '@/lib/concertVanAdmin';
-import { todayKstISO } from '@/lib/bookingCutoff';
 import { prettyProductLabel } from '@/lib/productLabel';
 import { useNow } from '@/hooks/useNow';
 import { dispatchLine, dispatchSettled, dispatchState } from '../../api/_shared/dispatch-state.js';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { PagedRows, ShortRow, ShortTabs } from '@/components/short/ShortParts';
-import { useShortView } from '@/lib/shortView';
+import { useKstToday, useShortView } from '@/lib/shortView';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { DriverLinkMaker } from '@/components/admin/DriverLinkMaker';
 import { joinLive, watchFresh, type LiveState } from '@/lib/watchFresh';
@@ -272,7 +271,7 @@ const writeFailText = (err: unknown) => (err instanceof ChangedElsewhere
 export default function AdminCalendar() {
   const { user } = useAuth();
   // 오늘은 항상 한국 날짜다. toISOString() 은 UTC 라 아침 9시 전에는 어제를 오늘로 보여 줬다.
-  const today = todayKstISO();
+  const today = useKstToday();
   const [searchParams] = useSearchParams();
   const requestedDate = searchParams.get('date') || '';
   const linkedDate = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(requestedDate) ? requestedDate : null;

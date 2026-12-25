@@ -1554,6 +1554,7 @@ export function CommunityModerationPage() {
     const reason = (key: string) => (copy.reasonLabels[key] ? copy.reasonLabels[key] : key);
     return (
       <ShortModeration title={copy.title} busy={loading} failed={error} notice={notice} onReload={() => void load()} words={copy} more={hiddenNext ? () => void moreHidden() : null} moreBusy={busyId === 'more-hidden'} counts={known ? stats : null}
+        frame={(card) => <div className="community-moderation-app !min-h-0 !bg-transparent">{card}</div>}
         queue={queue.map((item) => ({ key: item.postId, title: item.title, sub: `${item.authorName} · ${ago(item.createdAt)}`, word: '', card: queueCard(item) }))}
         reports={reports.map((r) => ({ key: r.reportId, title: r.post ? r.post.title : r.postId, sub: `${r.post ? `${r.post.authorName} · ` : ''}${ago(r.createdAt)}`, word: reason(r.reason), card: reportCard(r) }))}
         hidden={autoHidden.map((item) => ({ key: item.reportId, title: item.replyId ? `${copy.reply}: ${item.title}` : item.title, sub: ago(item.createdAt), word: reason(item.reason), card: hiddenCard(item) }))} />
