@@ -2,7 +2,8 @@
  * 결제·환불을 처리하다 난 뜻밖의 오류를 운영자에게 알린다 (2026-12-25).
  *
  * 이전엔 서버 기록에만 남아, 손님은 "결제를 처리하지 못했다"는 글을 보는데 운영자는 몰랐다.
- * Sentry(자세한 오류)와 텔레그램(주문번호·오류 이름만)으로 함께 보낸다. 손님 정보와 오류 원문은 텔레그램에 넣지 않는다.
+ * Sentry(오류 이름·코드와 난 자리)와 텔레그램(주문번호·오류 이름·코드)으로 함께 보낸다.
+ * 오류 원문에는 손님 메일·전화가 섞일 수 있어 둘 다에 넣지 않는다 — 원문은 서버 기록(Vercel 로그)에만 있다.
  */
 import { captureError } from './sentry.js';
 import { throttledTelegramAlert } from './telegram-throttle.js';
@@ -11,6 +12,29 @@ import { escapeTelegram } from './escape.js';
 
 /** PayPal 주문·우리 예약 번호 꼴만 묶음 key 와 글에 쓴다 — 아무 글자나 보내 알림을 쏟아지게 하지 못하게. */
 const REF_PATTERN = /^[A-Z0-9][A-Z0-9-]{7,39}$/;
+
+/** 오류 이름·코드 꼴(글자·숫자 묶음 하나)만 — 문장이나 메일·전화가 들어 있으면 버린다. */
+const LABEL_PATTERN = /^(?:\d{1,5}|[A-Za-z][A-Za-z0-9_./-]{0,59})$/;
+const label = (value) => (['string', 'number'].includes(typeof value) && LABEL_PATTERN.test(String(value)) ? String(value) : '');
+
+/** 오류 코드. 코드가 없으면 우리가 던진 글 중 뜻이 정해진 것만 코드로 읽는다(SLOT_LOCK_FAILED 꼴, 저장소 없음). */
+function codeOf(err) {
+  const message = err && typeof err.message === 'string' ? err.message : '';
+  return label(err && err.code) || (/^[A-Z]+(?:_[A-Z]+){1,7}$/.test(message) ? message : '') || (message.startsWith('Firestore unavailable') ? 'FIRESTORE_UNAVAILABLE' : '');
+}
+
+/** Sentry 로 보낼 오류: 이름·코드와 스택의 자리 줄만 옮긴 새 오류. 원문·cause·붙은 값은 옮기지 않는다. */
+function withoutText(err, name) {
+  const safe = new Error(name);
+  safe.name = label(err && err.name) || 'Error';
+  const stack = err && typeof err.stack === 'string' ? err.stack : '';
+  const message = err && typeof err.message === 'string' ? err.message : '';
+  const at = message ? stack.indexOf(message) : -1;
+  const frames = stack.slice(at < 0 ? 0 : at + message.length).split('\n')
+    .filter((line) => /^\s+at (?:[^@]|\/@[a-z])*(?::\d+:\d+\)?|<anonymous>\)?)$/.test(line)).slice(0, 30);
+  safe.stack = [`${safe.name}: ${name}`, ...frames].join('\n');
+  return safe;
+}
 
 /**
  * 절대 throw 하지 않는다.
@@ -23,9 +47,9 @@ const REF_PATTERN = /^[A-Z0-9][A-Z0-9-]{7,39}$/;
  */
 export async function alertPaymentError(err, { source, step, ref, beforeMoney = false, next }) {
   const known = typeof ref === 'string' && REF_PATTERN.test(ref) ? ref : '';
-  const name = [err && err.name, err && err.code].filter(Boolean).join(' ').slice(0, 80) || 'Error';
+  const name = [label(err && err.name), codeOf(err)].filter(Boolean).join(' ') || 'Error';
   await settleAlert(Promise.allSettled([
-    captureError(err, { route: `/api/${source}`, ...(known ? { orderID: known } : {}) }),
+    captureError(withoutText(err, name), { route: `/api/${source}`, ...(known ? { orderID: known } : {}) }),
     throttledTelegramAlert({
       key: `payment-error-${source}${beforeMoney ? '-before' : known ? `-${known}` : ''}`,
       channel: 'admin',

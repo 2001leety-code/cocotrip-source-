@@ -39,6 +39,9 @@ function cleanSpan(span) {
   return span;
 }
 
+/** Sentry 에 붙여도 되는 항목. 메일·PayPal 결제/환불/알림 번호처럼 여기 없는 이름은 붙이지 않는다 (2026-12-25 Astra 검토). */
+const TAG_NAMES = new Set(['route', 'method', 'phase', 'step', 'tag', 'mode', 'endpoint', 'api', 'source', 'action', 'language', 'city', 'orderID', 'orderId']);
+
 async function ensureInit() {
   if (initState !== 'pending') return SentryRef;
 
@@ -86,7 +89,7 @@ async function ensureInit() {
 }
 
 /**
- * 명시적 error capture. context는 Sentry tags + extra로 부착.
+ * 명시적 error capture. context 는 TAG_NAMES 에 있는 이름만 Sentry tag 로 붙인다(나머지는 버린다).
  * 실패는 무시 (Sentry 자체 장애가 본 흐름을 막지 못하도록).
  * captureException 은 줄에 넣기만 한다 → 다 보낼 때까지(2초까지만) Vercel 에 맡기고, 못 맡기면 기다린다 (2026-12-25).
  *   그래서 await 없이 불러도 응답 뒤에 끊기지 않고, await 해도 운영에서는 손님 응답을 붙잡지 않는다.
@@ -103,11 +106,7 @@ async function sendError(err, context) {
     Sentry.withScope((scope) => {
       if (context && typeof context === 'object') {
         for (const [k, v] of Object.entries(context)) {
-          if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
-            scope.setTag(k, String(v));
-          } else {
-            scope.setExtra(k, v);
-          }
+          if (TAG_NAMES.has(k) && ['string', 'number', 'boolean'].includes(typeof v) && !String(v).includes('@')) scope.setTag(k, String(v));
         }
       }
       Sentry.captureException(err);

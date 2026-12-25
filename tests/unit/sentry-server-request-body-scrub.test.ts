@@ -62,6 +62,15 @@ describe('api/_shared/sentry.js — request body never attached', () => {
     expect(ignore('/api/modifyBookingX')).toBe(false);
   });
 
+  it('only listed names become tags — e-mail and PayPal numbers are dropped (2026-12-25)', async () => {
+    const setTag = vi.fn(); const setExtra = vi.fn();
+    sentryMock.withScope.mockImplementationOnce((fn) => fn({ setTag, setExtra }));
+    const { captureError } = await import('../../api/_shared/sentry.js');
+    await captureError(new Error('boom'), { route: '/api/x', tag: 't', orderID: 'O-1', adminEmail: 'a@example.invalid', email: 'g@example.invalid', captureId: 'CAP-1', eventId: 'WH-1', bookingRef: 'CT-1', step: 'g@example.invalid', details: { email: 'g@example.invalid' } });
+    expect(setTag.mock.calls).toEqual([['route', '/api/x'], ['tag', 't'], ['orderID', 'O-1']]);
+    expect(setExtra).not.toHaveBeenCalled();
+  });
+
   it('existing options are kept', async () => {
     const opts = await initOptions();
     expect(opts.sendDefaultPii).toBe(false);

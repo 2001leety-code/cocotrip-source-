@@ -385,7 +385,7 @@ export default async function handler(req, res) {
         // 🔴 이 알럿이 load-bearing 이다. REFUND_UNKNOWN 상태는 읽는 코드가 없다(CANCELING 과 동일) →
         //   텔레그램이 유일한 탐지 수단. throttle key 로 storm 시 flood 방지.
         await settleAlert(throttledTelegramAlert({
-          key: 'refund-outcome-unknown',
+          key: `refund-outcome-unknown-${bookingID}`,
           channel: 'admin',
           severity: 'critical',
           message: `🚨 <b>환불 결과 미상 — PayPal 대조 필요</b>\n`
@@ -419,7 +419,7 @@ export default async function handler(req, res) {
     if (refundResult.pending) {
       // 기다리지 않는다 — 환불이 나간 뒤라 아래 예약 기록이 먼저다. 끝까지 보내는 일은 withOwnerAlert 가 Vercel 에 맡긴다.
       throttledTelegramAlert({
-        key: 'refund-pending-observed',
+        key: `refund-pending-observed-${bookingID}`,
         channel: 'admin',
         severity: 'high',
         message: `🟠 <b>환불 PENDING 관측 (eCheck?)</b>\n<code>${escHtml(bookingID)}</code>\nrefund: <code>${escHtml(refundData.id)}</code>\n→ 완료되면 CAPTURE.REFUNDED, 실패하면 REFUND.FAILED webhook 이 온다`,
@@ -466,7 +466,7 @@ export default async function handler(req, res) {
         // (NO_SNAPSHOT_BINDING 은 비슬롯 상품의 정상 상태라 알리지 않는다 — 알림 홍수 방지.)
         console.warn('[cancelBooking] slot release skipped:', release.reason, { bookingID });
         if (release.reason === 'NO_CONFIRMED_RECORD') {
-          await throttledTelegramAlert({
+          await settleAlert(throttledTelegramAlert({
             key: `slot-release-unproven-${bookingID}`,
             channel: 'admin',
             severity: 'high',
@@ -481,12 +481,12 @@ export default async function handler(req, res) {
               '→ 원장 도입 이전 예약이거나 capture 때 confirm 이 실패한 건 — 좌석 수동 확인 필요.',
             ].join('\n'),
             context: { bookingID, reason: release.reason, slot: release.slot || null },
-          }).catch(() => {});
+          }));
         }
       }
     } catch (slotErr) {
       console.error('[cancelBooking] slot release failed (non-fatal):', slotErr.message);
-      await throttledTelegramAlert({
+      await settleAlert(throttledTelegramAlert({
         key: `slot-release-failed-${bookingID}`,
         channel: 'admin',
         severity: 'critical',
@@ -499,7 +499,7 @@ export default async function handler(req, res) {
           '→ 환불은 정상 완료. 해당 슬롯의 확정석만 수동 해제 필요.',
         ].join('\n'),
         context: { bookingID, error: slotErr.message },
-      }).catch(() => {});
+      }));
     }
 
     // 5. Telegram 알림 (best-effort)
@@ -553,8 +553,8 @@ export default async function handler(req, res) {
     console.error('[cancelBooking] Error:', err);
     await alertPaymentError(err, {
       source: 'cancelBooking', step: '예약 취소·환불', ref: seen.bookingID, beforeMoney: !seen.refundAsked,
-      next: seen.refundAsked ? '환불이 나갔는데 예약이 그대로일 수 있음 — PayPal 거래내역과 예약 상태를 함께 확인. 자세한 오류는 Sentry.'
-        : '환불을 요청하기 전에 멈춤 — 손님이 취소하지 못함. 예약 상태 확인. 자세한 오류는 Sentry.',
+      next: seen.refundAsked ? '환불이 나갔는데 예약이 그대로일 수 있음 — PayPal 거래내역과 예약 상태를 함께 확인. 오류 위치는 Sentry, 원문은 Vercel 기록.'
+        : '환불을 요청하기 전에 멈춤 — 손님이 취소하지 못함. 예약 상태 확인. 오류 위치는 Sentry, 원문은 Vercel 기록.',
     });
     res.writeHead(500, JSON_CORS);
     return res.end(JSON.stringify(_err(err.message, 'INTERNAL_ERROR')));

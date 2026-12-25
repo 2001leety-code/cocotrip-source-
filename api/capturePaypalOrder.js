@@ -113,11 +113,11 @@ export default async function handler(req, res) {
 
   // r22: the attempt this request claimed and has not yet handed to the capture POST (+ the coupon it pre-locked). An unexpected
   //   exception in that window deletes an UNPROVEN request's record (and releases its coupon) — no stranger's input is left.
-  const preCapture = { attempt: null, coupon: null, proven: false, orderID: null };
+  const preCapture = { attempt: null, coupon: null, proven: false, orderID: null, mayCharge: false };
   const reportError = (err, beforeMoney = false) => alertPaymentError(err, {
     source: 'capturePaypalOrder', step: '결제 받기 (단건)', ref: preCapture.orderID, beforeMoney,
-    next: beforeMoney ? '이번 요청은 청구하지 않음 — 손님 화면은 "다시 시도". Firestore 상태 확인. 자세한 오류는 Sentry.'
-      : '손님 화면은 결제 실패로 보임 — PayPal 에서 결제 여부, 예약 기록이 있는지 확인. 자세한 오류는 Sentry.',
+    next: beforeMoney ? '이번 요청은 청구하지 않음 — 손님 화면은 "다시 시도". Firestore 상태 확인. 오류 위치는 Sentry, 원문은 Vercel 기록.'
+      : '손님 화면은 결제 실패로 보임 — PayPal 에서 결제 여부, 예약 기록이 있는지 확인. 오류 위치는 Sentry, 원문은 Vercel 기록.',
   });
   try {
     let body = req.body;
@@ -496,11 +496,11 @@ export default async function handler(req, res) {
         },
       });
       if (out.alert) {
-        await throttledTelegramAlert({
+        await settleAlert(throttledTelegramAlert({
           key: `single-absent-captured-${orderID}`, channel: 'admin', severity: 'critical',
           message: [`🚨 <b>단건 — 시도 기록 없이 PayPal 결제 완료</b>`, `<b>OrderID:</b> <code>${orderID}</code>`, `<b>사유:</b> ${out.alert}`, '→ 기록 유실·옛 주문(또는 기록 재확인 실패 — reread-failed). 묘비 안 씀, 손님에겐 "결제 접수 — 다시 결제 금지". PayPal·시도 기록 확인 후 수동 예약/환불 판단.'].join('\n'),
           context: { orderID, reason: out.alert },
-        }).catch(() => {});
+        }));
       }
       res.writeHead(out.status, JSON_CORS);
       // 2026-12-22 Astra final review #6 / extra review #2: an answer read back from the record goes through the same filter as a replay.
@@ -572,11 +572,11 @@ export default async function handler(req, res) {
     const _savedByOther = !!attempt.recovering && isOtherMember(_recoverySnapshot, attempt.lock.intent && attempt.lock.intent.uid);
     if (_savedByOther && !beforePost) {
       await releaseAttemptClaim(attempt);
-      await throttledTelegramAlert({
+      await settleAlert(throttledTelegramAlert({
         key: `single-other-member-${orderID}`, channel: 'admin', severity: 'critical',
         message: [`🚨 <b>단건 — 주문한 회원과 결제 기록의 회원이 다름</b>`, `<b>OrderID:</b> <code>${orderID}</code>`, '→ 이 기록은 자동으로 더 진행하지 않음(새 청구·새 예약 없음). PayPal 결제 여부와 예약 기록을 보고 수동 처리.'].join('\n'),
         context: { orderID },
-      }).catch(() => {});
+      }));
       res.writeHead(202, JSON_CORS);
       return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: lockPaymentStatus(attempt.lock) })));
     }
@@ -654,11 +654,11 @@ export default async function handler(req, res) {
         console.warn('[capturePaypalOrder] pre-capture block on a posted/unknown attempt — record kept, no POST:', orderID, reason);
         await updateAttempt(attempt, { captureState: 'unknown', lastUnknownReason: reason, lastUnknownAtMs: Date.now() }).catch(() => {});
         await releaseAttemptClaim(attempt);
-        await throttledTelegramAlert({
+        await settleAlert(throttledTelegramAlert({
           key: `single-capture-unknown-${orderID}`, channel: 'admin', severity: 'warning',
           message: [`🕒 <b>단건 capture 결과 미상 (사전 확인 거부 — 새 capture 금지, 기록 유지)</b>`, `<b>OrderID:</b> <code>${orderID}</code>`, `<b>사유:</b> ${reason}`, '→ PayPal 에서 결제 여부 확인 후 수동 처리(결제됐으면 같은 주문 재확인으로 기록, 아니면 정리).'].join('\n'),
           context: { orderID, reason },
-        }).catch(() => {});
+        }));
         res.writeHead(202, JSON_CORS);
         return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN' })));
       } else {
@@ -823,7 +823,7 @@ export default async function handler(req, res) {
       try { body = JSON.parse(text); } catch (e) { parseError = e.message; }
       return { status: captureRes.status, body, parseError };
     };
-    preCapture.attempt = null; // from here a capture POST may be sent — never delete the record on an exception
+    preCapture.attempt = null; preCapture.mayCharge = true; // from here a capture POST may be sent — never delete the record on an exception
     // 공연 전용 밴: 주문은 마감 전에 만들고 청구가 마감 뒤면, 막 결제한 손님이 환불을 못 받는다 → 청구하지 않는다. 보는 자리는 청구 바로 앞 하나뿐.
     //   그 사이 공연이 바뀌었거나 판매를 멈췄어도 같다. 이미 시작한 청구는 저장된 입력으로 끝까지 처리한다.
     // 주문을 만든 뒤 운영자가 그 날을 막았어도 같다(운영 달력 = day-blocks.js). 돈이 움직이기 전이라 청구하지 않고 끝낸다.
@@ -868,14 +868,14 @@ export default async function handler(req, res) {
       console.error('[capturePaypalOrder] capture result UNKNOWN — reservations retained:', orderID, reconciled.reason);
       await updateAttempt(attempt, { ...(reconciled.sent ? { captureState: 'unknown' } : {}), lastUnknownReason: reconciled.reason || 'unknown', lastUnknownAtMs: Date.now() }).catch(() => {});
       await releaseAttemptClaim(attempt);
-      await throttledTelegramAlert({
+      await settleAlert(throttledTelegramAlert({
         key: `single-capture-unknown-${orderID}`, channel: 'admin', severity: 'warning',
         message: [`🕒 <b>단건 capture 결과 미상 (주문·쿠폰 예약 유지)</b>`, `<b>OrderID:</b> <code>${orderID}</code>`, `<b>사유:</b> ${reconciled.reason}`,
           ...(_laterPaid ? [`<b>같은 예약을 나중에 결제한 주문:</b> <code>${_laterPaid}</code> — 이 주문 청구는 보내지 않음(조회만).`] : []),
           ...(_lookupOnly ? ['손님 화면이 기록에서 돌아온 주문이라 조회만 요청함(청구 안 보냄).'] : []),
           '→ 같은 주문 재확인 시 PayPal GET 으로 대조. 새 결제 생성은 차단됨.'].join('\n'),
         context: { orderID, reason: reconciled.reason },
-      }).catch(() => {});
+      }));
       res.writeHead(202, JSON_CORS);
       return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN' })));
     }
@@ -925,7 +925,7 @@ export default async function handler(req, res) {
       //   예약을 못 찾아 'unmatched' 로 흘러 → 돈은 정산되고 예약은 영영 없음.
       //   → 기존 동작대로 예약을 진행하고, 정산 대기 사실만 기록/알림한다.
       console.warn('[capturePaypalOrder] capture PENDING (정산 대기) — 예약 진행:', orderID, _verdict.detail);
-      await throttledTelegramAlert({
+      await settleAlert(throttledTelegramAlert({
         key: `single-capture-pending-${orderID}`,
         channel: 'admin',
         severity: 'warning',
@@ -936,7 +936,7 @@ export default async function handler(req, res) {
           '→ PayPal 리스크 홀드/eCheck 추정. 금액·통화는 정합. 정산 완료 여부 확인 필요.',
         ].join('\n'),
         context: { orderID, captureID, code: _verdict.code },
-      }).catch(() => {});
+      }));
     } else if (_verdict && !_verdict.ok) {
       // 무결성 불일치 → 예약 확정 + 후속처리(booking doc·슬롯·이메일·바우처·processor) 전부 중단.
       // 일반 실패로 버리지 않는다 (사용자 재결제 = 이중청구). 자동환불도 안 함 = 운영자 판단.
@@ -1148,7 +1148,7 @@ export default async function handler(req, res) {
       await updateAttempt(attempt, { status: 'captured', captureState: 'captured', captureVerified, captureID }).catch(() => {});
       await releaseAttemptClaim(attempt);
       // CRITICAL — payment captured but reservation record missing. Same-order replay repairs it.
-      await throttledTelegramAlert({
+      await settleAlert(throttledTelegramAlert({
         key: `bookings-doc-write-fail-${orderID}`,
         channel: 'admin',
         severity: 'critical',
@@ -1165,7 +1165,7 @@ export default async function handler(req, res) {
           `→ 수동: <code>POST /api/admin-replay-booking-notifications {bookingId:"${orderID}"}</code>`,
         ].join('\n'),
         context: { orderID, captureID, amountUSD: amount, amountKRW, source: 'capturePaypalOrder' },
-      }).catch(() => {});
+      }));
       res.writeHead(202, JSON_CORS);
       return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: 'CAPTURED' })));
     }
@@ -1173,11 +1173,11 @@ export default async function handler(req, res) {
     // 청구와 거의 같은 때에 그 날이 막혔거나 이미 청구된 주문이면 돈을 받은 예약이다 → 예약은 그대로 두고 운영자에게 알린다.
     const paidOnBlocked = await blockedTripStart(_db, _snapTrip || {});
     if (paidOnBlocked) {
-      await throttledTelegramAlert({
+      await settleAlert(throttledTelegramAlert({
         key: `day-blocked-after-capture-${orderID}`, channel: 'admin', severity: 'high',
         message: `⚠️ <b>막아 둔 날에 결제된 예약</b>\n<b>OrderID:</b> <code>${orderID}</code>\n<b>날짜:</b> ${paidOnBlocked}\n→ 예약은 확정된 그대로입니다. 운영 달력을 보고 진행할지 정해 주세요.`,
         context: { orderID, source: 'capturePaypalOrder' },
-      }).catch((alertErr) => console.error('[capturePaypalOrder] blocked-day alert failed:', alertErr.message));
+      }).catch((alertErr) => console.error('[capturePaypalOrder] blocked-day alert failed:', alertErr.message)));
     }
     const markStage = (stage, patch) => updateAttempt(attempt, { stages: { [stage]: { ...patch, atMs: Date.now() } } });
 
@@ -1200,10 +1200,10 @@ export default async function handler(req, res) {
     if (bookingWriteOk && _snapSlot && !stages.slot) {
       try { await markStage('slot', { state: 'started' }); slotStageClaimed = true; } catch (e) {
         console.error('[capturePaypalOrder] slot stage marker failed — confirm skipped (ambiguity guard):', e.message);
-        await throttledTelegramAlert({ key: `slot-confirm-STAGE_MARK_FAILED-${orderID}`, channel: 'admin', severity: 'high', message: `⚠️ <b>슬롯 confirm 보류 — 단계 기록 실패</b>\n<b>OrderID:</b> <code>${orderID}</code>\n→ 수동 좌석 확정 검토.`, context: { orderID } }).catch(() => {});
+        await settleAlert(throttledTelegramAlert({ key: `slot-confirm-STAGE_MARK_FAILED-${orderID}`, channel: 'admin', severity: 'high', message: `⚠️ <b>슬롯 confirm 보류 — 단계 기록 실패</b>\n<b>OrderID:</b> <code>${orderID}</code>\n→ 수동 좌석 확정 검토.`, context: { orderID } }));
       }
     } else if (bookingWriteOk && _snapSlot && stages.slot && stages.slot.state === 'started') {
-      await throttledTelegramAlert({ key: `slot-confirm-AMBIGUOUS-${orderID}`, channel: 'admin', severity: 'high', message: `⚠️ <b>슬롯 confirm 결과 불명 (이전 시도 중단) — 재실행 안 함</b>\n<b>OrderID:</b> <code>${orderID}</code>\n→ tour_availability 수동 확인.`, context: { orderID } }).catch(() => {});
+      await settleAlert(throttledTelegramAlert({ key: `slot-confirm-AMBIGUOUS-${orderID}`, channel: 'admin', severity: 'high', message: `⚠️ <b>슬롯 confirm 결과 불명 (이전 시도 중단) — 재실행 안 함</b>\n<b>OrderID:</b> <code>${orderID}</code>\n→ tour_availability 수동 확인.`, context: { orderID } }));
     }
     if (slotStageClaimed) {
       try {
@@ -1261,7 +1261,7 @@ export default async function handler(req, res) {
         //   서로 다른 유료 주문을 한 건으로 합쳐 뒤 주문의 orderID 를 운영자가 못 본다. 여기는
         //   결제·예약은 확정됐고 좌석만 미확정 = 주문마다 수동 복구가 필요하므로 한 건도 숨으면 안 된다.
         //   (같은 주문 재시도는 key 가 같으므로 계속 dedup 된다.)
-        await throttledTelegramAlert({
+        await settleAlert(throttledTelegramAlert({
           key: `slot-confirm-${code}-${orderID}`,
           channel: 'admin',
           severity,
@@ -1277,7 +1277,7 @@ export default async function handler(req, res) {
             `${code === 'SLOT_FULL_AT_CAPTURE' ? '🚨 overbooking 가능성 — 운영자 수동 검토 + 환불/조정 결정 필요.' : '슬롯 카운터 불일치. lockfix scripts/admin-slot-rebuild 검토.'}`,
           ].join('\n'),
           context: { orderID, tourId: _snapSlot.tourId, bookingDate: _snapSlot.date, tourSlotId: _snapSlot.slotId, paxCount: _snapSlot.pax, slotCapacity: _snapSlot.capacity, code },
-        }).catch((e) => { console.error('[capturePaypalOrder] slot-confirm 알림 실패:', e?.message); });
+        }).catch((e) => { console.error('[capturePaypalOrder] slot-confirm 알림 실패:', e?.message); }));
       }
     } else if (bookingWriteOk && !_snapSlot && _bodyClaimsSlot && !attempt.recovering) {
       // 🔴 F2 fail-closed(슬롯 한정): 클라는 슬롯 예약이라 하는데 create 스냅샷에 바인딩이 없다.
@@ -1289,7 +1289,7 @@ export default async function handler(req, res) {
       console.warn('[capturePaypalOrder] slot confirm 스킵 — 스냅샷 슬롯 바인딩 없음 (body 신뢰 금지):',
         { orderID, bodyTourId: tourId, bodySlot: tourSlotId, bodyDate: bookingDate });
       // ⚠️ await + 주문별 key — 위 confirm-실패 경로와 같은 이유(서버리스 중단 유실 / 5분 창 병합).
-      await throttledTelegramAlert({
+      await settleAlert(throttledTelegramAlert({
         key: `slot-confirm-SLOT_SNAPSHOT_MISSING-${orderID}`,
         channel: 'admin',
         severity: 'high',
@@ -1303,7 +1303,7 @@ export default async function handler(req, res) {
           '→ 배포 직전 생성된 in-flight 주문이면 좌석 수동 확정 필요. 아니면 위조 시도.',
         ].join('\n'),
         context: { orderID, code: 'SLOT_SNAPSHOT_MISSING', bodyTourId: tourId || null, bodyTourSlotId: tourSlotId || null, bodyBookingDate: bookingDate || null },
-      }).catch((e) => { console.error('[capturePaypalOrder] SLOT_SNAPSHOT_MISSING 알림 실패:', e?.message); });
+      }).catch((e) => { console.error('[capturePaypalOrder] SLOT_SNAPSHOT_MISSING 알림 실패:', e?.message); }));
     }
 
     // 2.5 쿠폰 처리 — PR #427 이후 capture 전 pre-lock 으로 이동됨 (section 1.6).
@@ -1327,7 +1327,7 @@ export default async function handler(req, res) {
     const _promoQuarantine = async (why) => {
       console.error('[capturePaypalOrder] promo stage unresolved — fail closed (no processor, 202):', orderID, why);
       await updateAttempt(attempt, { promoStageUnknown: true, promoStageUnknownReason: why, claimUntil: 0 }).catch(() => {});
-      await throttledTelegramAlert({ key: `promo-stage-AMBIGUOUS-${orderID}`, channel: 'admin', severity: 'high', message: `⚠️ <b>글로벌 프로모 사용량 반영 결과 불명 — 재실행 안 함 · 예약 미확정(202)</b>\n<b>OrderID:</b> <code>${orderID}</code> <b>code:</b> ${_promoUpper}\n<b>사유:</b> ${why}\n→ global_promo_usage 수동 확인 후 used_paypal_orders.stages.promo 를 정리하세요.`, context: { orderID, why } }).catch(() => {});
+      await settleAlert(throttledTelegramAlert({ key: `promo-stage-AMBIGUOUS-${orderID}`, channel: 'admin', severity: 'high', message: `⚠️ <b>글로벌 프로모 사용량 반영 결과 불명 — 재실행 안 함 · 예약 미확정(202)</b>\n<b>OrderID:</b> <code>${orderID}</code> <b>code:</b> ${_promoUpper}\n<b>사유:</b> ${why}\n→ global_promo_usage 수동 확인 후 used_paypal_orders.stages.promo 를 정리하세요.`, context: { orderID, why } }));
       res.writeHead(202, JSON_CORS);
       return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: 'CAPTURED' }), reviewReason: 'promo_stage_unknown' }));
     };
@@ -1506,7 +1506,7 @@ export default async function handler(req, res) {
       // refund here. The attempt is finalized with this same non-active answer so replays stay effect-free.
       const stoppedBody = { ...pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: 'CAPTURED' }), bookingStatus: 'BOOKING_STOPPED', reviewReason: 'booking_stopped' };
       console.warn('[capturePaypalOrder] booking stopped before release — not dispatched, not confirmed:', orderID);
-      await throttledTelegramAlert({ key: `booking-stopped-at-release-${orderID}`, channel: 'admin', severity: 'high', message: `⚠️ <b>예약이 환불/취소 상태라 후속처리 미실행</b>\n<b>OrderID:</b> <code>${orderID}</code>\n→ 결제는 캡처됨. 환불 완료 여부를 확인하세요.`, context: { orderID } }).catch(() => {});
+      await settleAlert(throttledTelegramAlert({ key: `booking-stopped-at-release-${orderID}`, channel: 'admin', severity: 'high', message: `⚠️ <b>예약이 환불/취소 상태라 후속처리 미실행</b>\n<b>OrderID:</b> <code>${orderID}</code>\n→ 결제는 캡처됨. 환불 완료 여부를 확인하세요.`, context: { orderID } }));
       await finalizeAttempt(attempt, { finalOutcome: 'booking_stopped', finalResponse: { status: 202, body: stoppedBody } }).catch(() => {});
       res.writeHead(202, JSON_CORS);
       return res.end(JSON.stringify(stoppedBody));
@@ -1572,7 +1572,7 @@ export default async function handler(req, res) {
       await discardAttempt(preCapture.attempt, 'unproven-exception', { voidOrder: false, releaseCoupon: preCapture.coupon })
         .catch((e) => console.warn('[capturePaypalOrder] unproven attempt cleanup failed:', e.message));
     }
-    await reportError(err);
+    await reportError(err, !preCapture.mayCharge && !preCapture.proven);
     // r22 S3: fixed text — the original (Firestore / SDK / OAuth) message stays in the log only.
     res.writeHead(500, JSON_CORS);
     res.end(JSON.stringify(_err('Payment could not be processed right now — please try again or contact us.', 'INTERNAL_ERROR')));

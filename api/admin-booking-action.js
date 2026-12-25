@@ -192,7 +192,7 @@ async function casFromCanceling(adminDb, ref, patch) {
 
 async function alertRefundUnknown({ bookingRef, captureID, code }) {
   await throttledTelegramAlert({
-    key: 'refund-outcome-unknown',
+    key: `refund-outcome-unknown-${bookingRef}`,
     channel: 'admin',
     severity: 'critical',
     message: `🚨 <b>관리자 환불 결과 미상 — PayPal 대조 필요</b>\n`
