@@ -272,9 +272,9 @@ function at(ms){var d=new Date(ms+324e5);return clock(('0'+d.getUTCHours()).slic
 var mapTexts={}; // 기사님이 고친 말. 이 배차의 확정 화면을 보는 동안에만 있다
 /** 지도 앱으로 보내면 안 되는 글이면 까닭. '한 번 더' 는 예약에서 옮긴 말이라 기사님이 보고 한 번 더 누르면 보낸다. */
 var TWICE='예약에 적힌 말을 옮겼어요. 손님 이름이나 호수가 없으면 한 번 더 눌러 주세요.';
-// 도로명과 지번, 역 출구, 터미널에 붙은 숫자. 이것 말고 예약에 있는 숫자는 무엇인지 몰라 보내지 않는다
-var ROAD=/[가-힣0-9]*([^으\\s]로|길)\\s*[0-9]+(-[0-9]+)?(?![0-9]|번?길)|[a-z0-9-]*-(ro|gil)\\s*[0-9]+(-[0-9]+)?(?![0-9])|[0-9]+(-[0-9]+)?,?\\s*[a-z0-9-]+-(ro|gil)(?![a-z])|[가-힣]+[0-9]*(동|리)\\s*[0-9]+-[0-9]+(?![0-9])|제?[0-9]+\\s*(여객)?(터미널|호선|번\\s*출구)|(terminal|exit|line)\\s*[0-9]{1,2}(?![0-9])/g;
-function words(t,re){return t.normalize('NFKC').toLowerCase().replace(ROAD,' ').match(re)||[];}
+// 도로명과 지번에 붙은 숫자, 그리고 호선, 출구, 터미널. 이것 말고 예약에 있는 숫자는 무엇인지 몰라 보내지 않는다
+var ROAD=/[가-힣0-9]*([^으\\s]로|길)\\s*[0-9]+(-[0-9]+)?(?![0-9]|번?길)|[a-z0-9-]*-(ro|gil)\\s*[0-9]+(-[0-9]+)?(?![0-9])|[0-9]+(-[0-9]+)?,?\\s*[a-z0-9-]+-(ro|gil)(?![a-z])|[가-힣]+[0-9]*(동|리)\\s*[0-9]+-[0-9]+(?![0-9])/g,STATION=/제?[0-9]+\\s*(여객)?(터미널|호선|번\\s*출구)|(terminal|exit|line)\\s*[0-9]{1,2}(?![0-9])/g;
+function words(t,re,cut){return t.normalize('NFKC').toLowerCase().replace(STATION,' ').replace(cut||/^$/,' ').match(re)||[];}
 function notForMap(text,where,guess){
   var flat=function(t){return t.normalize('NFKC').replace(/\\s/g,'');},mine=flat(text);
   // 예약에 손님 이름이 있으면 그 이름도 본다(한글 두 글자, 영어 네 글자부터)
@@ -282,11 +282,12 @@ function notForMap(text,where,guess){
   if(!mine)return '도로명이나 건물 이름을 적어 주세요.';
   if(/[0-9]+(호(?!선)|층)|[0-9]{2,}동|비번|비밀|번호|암호|현관|공동|출입|도어|열쇠|님|pin[0-9]|(pass|gate|door|entry|access|key)code|password|room[0-9]|[*#\\/:]|[0-9]{5}|01[0-9]-/i.test(mine)||names.some(function(name){return mine.toLowerCase().indexOf(name)>=0;}))return '손님 이름, 호수, 비밀번호, 전화번호로 보이는 글이 있어요. 도로명이나 건물 이름만 남겨 주세요.';
   if(mine===flat(guess))return '';
-  // 타는 곳을 찾을 때 내리는 곳을 붙이는 수도 있어 두 주소를 다 본다. 일부만 옮겼어도 숫자는 막고, 두 마디부터는 한 번 더 묻는다
+  // 타는 곳을 찾을 때 내리는 곳을 붙이는 수도 있어 두 주소를 다 본다. 일부만 옮겼어도 모르는 숫자는 막는다.
+  // 도로명처럼 보이는 숫자("김영길 2468"은 이름과 비밀번호다)나 두 마디부터는 기사님이 보고 한 번 더 누른다
   var both=(where.pickup||'')+' '+(where.dropoff||''),whole=[where.pickup,where.dropoff].some(function(one){return one&&mine.indexOf(flat(one))>=0;});
-  var shared=function(re){var has=words(both,re);return words(text,re).filter(function(one){return has.indexOf(one)>=0;}).length;};
-  if(whole&&/[0-9]/.test(mine)||shared(/[0-9]+/g))return '예약에서 옮긴 숫자는 호수나 비밀번호일 수 있어요. 도로명이나 건물 이름만 남겨 주세요.';
-  return whole||shared(/[가-힣a-z]+/g)>1?TWICE:'';
+  var shared=function(re,cut){var has=words(both,re,cut);return words(text,re,cut).filter(function(one){return has.indexOf(one)>=0;}).length;};
+  if(whole&&/[0-9]/.test(mine)||shared(/[0-9]+/g,ROAD))return '예약에서 옮긴 숫자는 호수나 비밀번호일 수 있어요. 도로명이나 건물 이름만 남겨 주세요.';
+  return whole||shared(/[0-9]+/g)||shared(/[가-힣a-z]+/g)>1?TWICE:'';
 }
 function rideDay(day,where){
   var steps=day.steps,side=steps.aboard?'내리는 곳':'타는 곳',address=steps.aboard?where.dropoff:where.pickup;
