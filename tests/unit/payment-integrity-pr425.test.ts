@@ -228,7 +228,8 @@ describe('PR #425 CY5 — admin mark-refunded calls PayPal API when captureID pr
   }
 
   it('invokes refundPaypalCapture inside the mark-refunded branch', () => {
-    expect(markRefundedSection()).toMatch(/refundPaypalCapture\s*\(/);
+    expect(markRefundedSection()).toMatch(/refundManualPayment\s*\(/); // 실제 호출과 되돌리기는 이 공용 함수 안에 있다(행위 시험: refund-settle-sweep-20261225)
+    expect(adminAction).toMatch(/async function refundManualPayment[\s\S]*?refundPaypalCapture\s*\(/);
   });
 
   it('aborts the Firestore update when PayPal refund fails', () => {
@@ -236,13 +237,12 @@ describe('PR #425 CY5 — admin mark-refunded calls PayPal API when captureID pr
     // mypage/email say "refunded" but the money is still with the merchant
     // (exactly the CY5 production bug we are fixing).
     const section = markRefundedSection();
-    expect(section).toMatch(/if\s*\(\s*!result\.ok\s*\)/);
-    expect(section).toMatch(/return\s+res\.end\(JSON\.stringify\(_err/);
+    expect(section).toMatch(/if\s*\(\s*sent\.error\s*\)\s*\{[^}]*return\s+res\.end/);
   });
 
   it('records refundSource=paypal-api vs manual on the Firestore doc', () => {
     const section = markRefundedSection();
-    expect(section).toMatch(/refundSource:\s*['"]paypal-api['"]/);
+    expect(adminAction).toMatch(/finish:\s*\{\s*\.\.\.finish,\s*refundSource:\s*['"]paypal-api['"]/);
     expect(section).toMatch(/refundSource:\s*['"]manual['"]/);
   });
 });

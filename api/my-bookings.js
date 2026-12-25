@@ -81,9 +81,9 @@ function refundShown(data) {
   const paidUSD = Number(data.receivedUSD || data.amountUSD) || 0;
   const backUSD = Number(data.refundedUSDTotal) || 0;
   const backKRW = Number(data.refundedKRWTotal || data.refundedKRW || data.refundedAmount) || 0;
-  // 아직 보내지 않은 돈(운영자가 따로 송금)·금액이 이상해 사람이 보는 환불은 금액을 말하지 않는다.
-  const seenDone = data.status === 'REFUNDED' && !!data.fullRefundProof; // 그 뒤 PayPal 에서 전액 환불이 확인됐다
-  if (!seenDone && (data.refundSource === 'manual-pending' || (data.refundRequest && data.refundRequest.odd === true))) return { amountKRW: 0, partial: false };
+  // 아직 보내지 않은 돈(운영자가 따로 송금)·금액이 이상해 사람이 보는 환불은 금액을 말하지 않는다. 덜 돌아간 것이 보이면 일부 환불이라고는 한다.
+  if (!seenDone(data) && data.refundSource === 'manual-pending') return { amountKRW: 0, partial: false };
+  if (!seenDone(data) && isOdd(data)) return { amountKRW: 0, partial: lessBack(data) };
   if (data.status === 'CANCELED') return { amountKRW: Number(data.refundedAmount || data.refundedKRW) || 0, partial: false };
   if (data.status !== 'REFUNDED' && data.status !== 'PARTIALLY_REFUNDED') return { amountKRW: data.refundedAmount || 0, partial: false };
   const partial = data.status === 'PARTIALLY_REFUNDED'
@@ -91,11 +91,17 @@ function refundShown(data) {
   return { amountKRW: partial || !backKRW ? backKRW : priceKRW || backKRW, partial: partial && !refundWaiting(data) };
 }
 
+const seenDone = (data) => data.status === 'REFUNDED' && !!data.fullRefundProof; // PayPal 에서 전액 환불이 확인됐다
+const isOdd = (data) => !!data.refundRequest && data.refundRequest.odd === true; // 금액이 이상해 사람이 보고 있다
+const lessBack = (data) => data.status === 'PARTIALLY_REFUNDED'
+  || (Number(data.refundedUSDTotal) > 0 && Number(data.refundedUSDTotal) < Number(data.receivedUSD || data.amountUSD) - 0.004);
+
 /** 돌려드렸다고 적었지만 끝난 것을 아직 못 봤는가(끝난 것처럼 보이지 않게). 스윕이 안 보는 환불은 웹훅이 다녀갔으면(lastRefundId) 끝난 것으로 본다. */
 function refundWaiting(data) {
   if (!['CANCELED', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(data.status)) return false;
+  if (isOdd(data)) return !seenDone(data) && !lessBack(data);
   if (data.refundOpen === true && data.refundRequest) return data.refundRequest.finalSeen !== true;
-  return String(data.refundStatus || '').toUpperCase() === 'PENDING' && !data.lastRefundId;
+  return String(data.refundStatus || '').toUpperCase() === 'PENDING' && (!data.lastRefundId || data.lastRefundStatus === 'PENDING');
 }
 
 export default async function handler(req, res) {

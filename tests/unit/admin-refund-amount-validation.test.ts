@@ -34,7 +34,7 @@ const bookingHolder: { d: Record<string, unknown> } = { d: {} };
 
 function makeDb() {
   return {
-    runTransaction: async (fn: (tx: unknown) => Promise<unknown>) => fn({ get: (ref: { get: () => unknown }) => ref.get(), update: () => undefined }), // 환불 맡기(claim)
+    runTransaction: async (fn: (tx: unknown) => Promise<unknown>) => fn({ get: (ref: { get: () => unknown }) => ref.get(), set: (ref: { set: (d: unknown) => unknown }, d: unknown) => ref.set(d), update: (ref: { update: (d: unknown) => unknown }, d: unknown) => ref.update(d) }),
     collection: (name: string) => ({
       add: (...a: unknown[]) => auditAdd(...a),
       doc: () => ({
@@ -43,7 +43,11 @@ function makeDb() {
           if (name === 'bookings') return { exists: true, data: () => ({ ...bookingHolder.d }) };
           return { exists: false, data: () => undefined };
         },
-        update: (...a: unknown[]) => pendingUpdate(...a),
+        update: (patch: Record<string, unknown>) => {
+          if (name !== 'bookings') return pendingUpdate(patch);
+          if ('status' in patch) bookingHolder.d = { ...bookingHolder.d, status: patch.status };
+          return bookingsSet(patch);
+        },
         set: (...a: unknown[]) => bookingsSet(...a),
       }),
     }),
@@ -134,16 +138,16 @@ describe('과환불/원금부재 가드 — 행위 (소스 정규식 대체)', (
 // F3c-lite (옵션 B, 2026-07-16): admin 환불이 PENDING 으로 돌아오면 REFUNDED 종단은 유지하되
 //   운영자 알럿으로 관측한다. FAILED 뒤집힘은 F4 webhook 이 REFUND_FAILED 로 치유.
 describe('F3c-lite — admin 환불 PENDING 관측', () => {
-  it('PayPal 이 PENDING 반환 → 200 유지 + 운영자 알럿(notify) 발화', async () => {
+  it('PayPal 이 PENDING 반환 → 200 유지, 알리지 않고 refund-settle-sweep 이 끝까지 보게 열어 둔다', async () => {
     refundSpy.mockResolvedValueOnce({ ok: true, final: false, pending: true, refund: { id: 'RF-P', status: 'PENDING' } });
     const notifyMod = await import('../../api/_shared/notify.js');
     const notifySpy = notifyMod.notify as ReturnType<typeof vi.fn>;
     notifySpy.mockClear();
     const r = await call({ bookingRef: 'CT-20260716-001', action: 'mark-refunded', refundedKRW: 500000 });
     expect(r.statusCode).toBe(200);
-    // 알럿 중 하나에 PENDING 경고가 포함돼야 한다 (기존 '환불 완료' 텔레그램과 별개)
-    const pendingAlert = notifySpy.mock.calls.some((c: unknown[]) => String(c[1]).includes('PENDING'));
-    expect(pendingAlert).toBe(true);                       // ★ 관측 알럿
+    expect(notifySpy.mock.calls.map((c: unknown[]) => c[0])).toEqual(['booking']); // 평소 소식 하나뿐
+    expect(String(notifySpy.mock.calls[0][1])).toContain('처리 중');
+    await vi.waitFor(() => expect(bookingsSet.mock.calls.at(-1)?.[0]).toMatchObject({ refundOpen: true, 'refundRequest.mailed': false }));
   });
 });
 

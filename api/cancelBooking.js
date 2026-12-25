@@ -220,6 +220,16 @@ export default async function handler(req, res) {
       res.writeHead(409, JSON_CORS);
       return res.end(JSON.stringify(_err('Refund environment does not match this deployment', 'REFUND_ENV_MISMATCH')));
     }
+    if (['CANCELING', 'REFUND_UNKNOWN'].includes(booking.status) && (booking.refundRequest || {}).source === 'manual') {
+      // 관리자가 같은 결제를 환불하는 중이다. 여기서 또 환불하지 않고, 손님이 요청한 때와 그때의 규정을 남긴다 — 기한은 이때로 센다.
+      const asked = evaluateRefundPolicy({ tourDate: booking.tourDate, tourTime: refundStartTime(booking), tier: 'Bronze' });
+      await db.runTransaction(async (tx) => {
+        const f = (await tx.get(ref)).data() || {};
+        if (!(Number(f.guestCancelAskedAtMs) > 0) && f.refundRequest) tx.update(ref, { guestCancelAskedAtMs: Date.now(), guestCancelPercent: asked.canRefund ? asked.refundPercent : 0, refundOpen: true });
+      });
+      res.writeHead(202, JSON_CORS);
+      return res.end(JSON.stringify(_err('환불 처리를 확인 중입니다. 운영자가 확인 후 연락드립니다.', 'REFUND_PENDING_VERIFICATION')));
+    }
     if (booking.status !== 'CONFIRMED') {
       res.writeHead(409, JSON_CORS);
       return res.end(JSON.stringify(_err(`Cannot cancel: status=${booking.status}`, 'INVALID_STATE')));
@@ -333,8 +343,6 @@ export default async function handler(req, res) {
         if (!f || f.status !== 'CONFIRMED' || f.tourDate !== booking.tourDate) { // 기한을 센 날짜 그대로일 때만
           throw new Error('ALREADY_CLAIMED'); // 동시/중복 취소 — 다른 요청이 이미 선점
         }
-        if (Number(f.adminRefundUntilMs) > Date.now()) throw new Error('ALREADY_CLAIMED'); // 관리자가 같은 결제를 환불하는 중
-        if (f.adminRefundOpen === true) throw new Error('ADMIN_REFUND_UNKNOWN'); // 관리자가 보낸 환불이 됐는지 아직 모른다
         // 게스트(②a): 검증 시점 이후 회원 귀속·토큰 버전이 바뀌었으면 같은 409 — 환불·쓰기 0.
         if (auth.type === 'guest'
           && (!isGuestManagedBooking(f) || Number(f.manageTokenVersion || 0) !== auth.tokenVersion)) {
@@ -346,16 +354,6 @@ export default async function handler(req, res) {
       if (claimErr && claimErr.message === 'ALREADY_CLAIMED') {
         res.writeHead(409, JSON_CORS);
         return res.end(JSON.stringify(_err('Cancellation already in progress or completed', 'CANCEL_IN_PROGRESS')));
-      }
-      if (claimErr && claimErr.message === 'ADMIN_REFUND_UNKNOWN') {
-        // 여기서 또 환불하면 두 번 나갈 수 있다. 결과를 아는 사람은 운영자뿐이라 알리고, 손님에게는 확인 중이라고 한다.
-        await settleAlert(throttledTelegramAlert({
-          key: `refund-outcome-unknown-admin-${bookingID}`, channel: 'admin', severity: 'critical',
-          message: paymentAlertText('refundUnknownByAdmin', { ref: booking.bookingRef || bookingID, trip: booking, facts: [['지금', '손님이 이 예약을 취소하려고 해요'], ['PayPal에 환불이 없으면', '관리자 화면에서 같은 금액으로 다시 눌러 주세요. 그래야 손님도 취소할 수 있어요']], tech: ['ADMIN_REFUND_UNKNOWN'] }),
-          context: { bookingID },
-        }));
-        res.writeHead(202, JSON_CORS);
-        return res.end(JSON.stringify(_err('환불 처리를 확인 중입니다. 운영자가 확인 후 연락드립니다.', 'REFUND_PENDING_VERIFICATION')));
       }
       throw claimErr;
     }

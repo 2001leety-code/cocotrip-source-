@@ -886,9 +886,9 @@ function StatusBadge({ status, partial, pending, i18n, copy }: { status: string;
   const map: Record<string, { label: string; color: string; bg: string }> = {
     CONFIRMED: { label: i18n.statusConfirmed, color: 'text-emerald-300', bg: 'bg-emerald-500/10 border-emerald-500/25' },
     MODIFIED:  { label: i18n.statusModified,  color: 'text-amber-300',   bg: 'bg-amber-500/10 border-amber-500/25' },
-    CANCELED:  { label: i18n.statusCanceled,  color: 'text-red-300',     bg: 'bg-red-500/10 border-red-500/25' },
+    CANCELED: { label: partial ? copy.bmStatusPartlyRefunded : i18n.statusCanceled, color: 'text-red-300', bg: 'bg-red-500/10 border-red-500/25' },
     // 관리자·PayPal 쪽에서 환불한 예약. 일부만 돌려드렸으면 "취소됨"이 아니다.
-    PARTIALLY_REFUNDED: { label: copy.bmStatusPartlyRefunded, color: 'text-amber-300', bg: 'bg-amber-500/10 border-amber-500/25' },
+    PARTIALLY_REFUNDED: pending ? waiting : { label: copy.bmStatusPartlyRefunded, color: 'text-amber-300', bg: 'bg-amber-500/10 border-amber-500/25' },
     REFUNDED: pending ? waiting : { label: partial ? copy.bmStatusPartlyRefunded : i18n.statusCanceled, color: 'text-red-300', bg: 'bg-red-500/10 border-red-500/25' },
     COMPLETED: { label: i18n.statusCompleted, color: 'text-white/60',    bg: 'bg-white/5 border-white/10' },
     // 환불 결과를 확인하는 중 — 영어 코드 이름을 손님에게 보이지 않는다.
