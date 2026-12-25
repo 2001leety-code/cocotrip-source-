@@ -50,6 +50,9 @@ describe('the list', () => {
   it('a WhatsApp message that the inbox may not show is not shown here', async () => {
     expect((await listManualGaps(fakeDb(rows))).items.map((item) => item.source)).toEqual(['chat']);
   });
+  it('a WhatsApp message that could not be read fails the list, so a shorter list never looks complete', async () => {
+    await expect(listManualGaps(fakeDb(rows), { readWhatsApp: (async () => { throw new Error('TIMEOUT'); }) as never })).rejects.toThrow('TIMEOUT');
+  });
   it('the row itself holds no guest text, and is deleted with the chat', () => {
     const relay = readFileSync('api/_shared/chat-relay.js', 'utf8');
     expect(relay).toContain("collection('manual_gaps').doc(msgRef.id).set({ schemaVersion: 1, sessionId, entries: gap.entries, createdAtMs: Date.now() })");

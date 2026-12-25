@@ -463,6 +463,12 @@ describe('스위치 켬 = 지움', () => {
       expect(counts.chat_sessions, when).toMatchObject({ heldNewMessage: 1 });
       expect(counts.chat_sessions.applied, when).toBeUndefined();
     }
+    // The message is stored, the time of the session is not yet: the session stays with it.
+    const half = makeDb({ ...base, chat_sessions: { s1: { lastMessageAt: old } } });
+    half.col('chat_sessions/s1/messages').set('new', { text: 'again', ts: new Date(NOW) });
+    const { counts } = await run(half, ENV);
+    expect([half.col('chat_sessions').size, [...half.col('chat_sessions/s1/messages').keys()]]).toEqual([1, ['new']]);
+    expect(counts.chat_sessions).toMatchObject({ heldNewMessage: 1 });
   });
   it('통째로 지우는 곳: 기간 지난 것만, 대화는 메시지·전달 기록까지', async () => {
     const fake = makeDb(seed());

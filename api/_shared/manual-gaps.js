@@ -30,7 +30,8 @@ export async function listManualGaps(db, { nowMs = Date.now(), readWhatsApp = id
       return message.exists ? row(source, id, data, message.data().text, message.data().textKo) : null;
     }
     // The same gate as the inbox: consent, account and retention are checked again before a guest's words are shown.
-    const message = await readWhatsApp(id).catch(() => null);
+    // A read that fails fails the list ("could not be loaded"): a shorter list would look complete.
+    const message = await readWhatsApp(id);
     return message?.kind === 'text' ? row(source, id, data, message.text, message.textKo) : null;
   }));
   return { items: items.filter(item => item && item.text), more: found.length > SHOW_LIMIT };

@@ -617,6 +617,8 @@ async function deleteChatSession(run, sessionDoc, seen) {
   await removeOld(await bySession('manual_gaps'), d => R.latestMs(d.createdAtMs));
   const removed = await run.db.runTransaction(async tx => {
     if (!same(await tx.get(sessionDoc.ref))) return false;
+    // A message that stands without a new lastMessageAt keeps its session too: a message is never left without one.
+    if (!(await tx.get(sessionDoc.ref.collection('messages').limit(1))).empty) return false;
     tx.delete(sessionDoc.ref);
     return true;
   });
