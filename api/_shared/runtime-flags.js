@@ -35,6 +35,11 @@ export const RUNTIME_FLAG_KEYS = {
     desc: '켜면 플래너·챗·번역 등 모든 AI 호출을 Claude 로 보냅니다. 끄면 Gemini(기본). Claude 키가 없거나 모델 생성에 실패하면 그 호출은 Gemini 로 처리하고 운영자에게 알립니다. 재배포 없이 새 요청부터 적용(서버 캐시 때문에 통상 30초 이내; 이미 시작된 호출은 그대로 끝납니다).',
     default: false,
   },
+  whatsapp_auto_reply_enabled: {
+    label: 'WhatsApp 자동 답장',
+    desc: '켜면 WhatsApp 상담에서 답이 매뉴얼에 있는 질문에 봇이 바로 답합니다. 가격·예약, 취소·환불, 답이 없는 질문은 봇이 안내만 하고 운영자에게 알립니다. 2026-12-27 0시(한국) 뒤에 시작한 상담에만 답하고, 손님이 사람을 찾거나 운영자가 답장하면 그 상담에서는 멈춥니다. 끄면 새 글부터 바로 멈춥니다. 읽기 실패 시 꺼짐.',
+    default: false,
+  },
   transfer_margin_guard_enabled: {
     label: 'transfer 최소마진 가드',
     desc: '켜면 transfer 결제가 추정원가×배수 미달 시 차단(협의). ⚠️ 원가모델=추정치 — 실 기사일당/연료 교체 후 권장.',

@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import { companyGmailInboxConfigForAccount, readCompanyGmailInboxConfigs } from './company-gmail-inbox-registry.js';
+import { readAutoReply } from './whatsapp-auto-reply.js';
+import { readKoreanTranslation } from './whatsapp-message-korean.js';
 import { readWhatsAppInboxConfig } from './whatsapp-inbox.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION, EXTERNAL_INBOX_STATE_COLLECTION } from './external-inbox-store.js';
 import {
@@ -157,5 +159,12 @@ export async function loadExternalInboxDetail({ db, id, configs, nowMs, timeoutM
       inboxCase = caseDoc.exists ? caseDoc.data() : null;
     } catch { return null; }
   }
-  return publicExternalInboxMessage(doc.id, data, configs, nowMs, true, inboxCase);
+  const message = publicExternalInboxMessage(doc.id, data, configs, nowMs, true, inboxCase);
+  if (!message || message.channel !== 'whatsapp') return message;
+  // What the bot already answered, and the message in Korean. A failed read must not hide the customer's message.
+  const [autoReply, textKo] = await Promise.all([
+    bounded(readAutoReply(db, id), timeoutMs).catch(() => null),
+    bounded(readKoreanTranslation(db, id), timeoutMs).catch(() => ''),
+  ]);
+  return { ...message, ...(autoReply ? { autoReply } : {}), ...(textKo ? { textKo } : {}) };
 }

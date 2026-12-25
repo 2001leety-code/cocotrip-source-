@@ -3,7 +3,7 @@ import type { Language } from "@/i18n";
 export const adminExternalInboxCopy = {
   ko: {
     title: "회사 메일 · WhatsApp",
-    subtitle: "받은 문의를 한곳에서 확인합니다. 자동 발송은 꺼져 있습니다.",
+    subtitle: "받은 문의를 한곳에서 확인합니다. 메일은 자동으로 보내지 않습니다.",
     email: "회사 Gmail",
     emailAccounts: {
       primary: "CocoTrip",
@@ -41,12 +41,23 @@ export const adminExternalInboxCopy = {
       "내용을 불러오지 못했습니다. 만료되었거나 연결 설정이 바뀌었을 수 있습니다.",
     emptyText:
       "표시할 텍스트가 없습니다. 첨부 내용은 원래 앱에서 확인해 주세요.",
+    originalText: "원문",
+    translationNote: "AI가 번역한 글입니다. 뜻이 애매하면 아래 원문을 확인해 주세요.",
+    noTranslation: "한국어 번역이 아직 없습니다. 원문만 보여 드립니다.",
+    botReplyTitle: "봇의 답장",
+    botReplyStatus: {
+      sent: "봇이 보냈습니다.",
+      pending: "봇이 답하는 중입니다.",
+      unknown: "봇의 답장이 나갔는지 확인하지 못했습니다. WhatsApp에서 확인해 주세요.",
+      handed: "봇이 답하지 않았습니다. 직접 답장해 주세요.",
+    },
+    botReplyNeedsStaff: "담당자 답이 필요합니다.",
     clipped:
       "일부 텍스트만 보입니다. 전체 내용과 첨부 파일은 원래 앱에서 확인해 주세요.",
     limited:
       "최근 저장 100건 범위입니다. 전체 문의 건수나 미답변 건수가 아닙니다.",
     scope:
-      "설정한 수신 시작일 이후의 회사 받은편지함과 보조 업무 라벨 수신만 표시합니다. 자동 읽음 처리·자동 답장은 하지 않습니다.",
+      "설정한 수신 시작일 이후의 회사 받은편지함과 보조 업무 라벨 수신만 표시합니다. 메일은 자동 읽음 처리·자동 답장을 하지 않습니다. WhatsApp은 스위치를 켰을 때만 봇이 답하고, 봇의 답은 글 아래에 보입니다.",
     retentionTitle: "보관 관리",
     retentionStatus: {
       open: "진행 중",
@@ -135,12 +146,23 @@ export const adminExternalInboxCopy = {
     detailFailed:
       "Unable to load content. It may have expired or the connection settings may have changed.",
     emptyText: "No text to display. Check attachments in the original app.",
+    originalText: "Original",
+    translationNote: "Translated by AI. If the meaning is unclear, check the original below.",
+    noTranslation: "There is no Korean translation yet. Only the original is shown.",
+    botReplyTitle: "Reply from the bot",
+    botReplyStatus: {
+      sent: "Sent by the bot.",
+      pending: "The bot is answering.",
+      unknown: "It is not certain that the bot's reply went out. Please check in WhatsApp.",
+      handed: "The bot did not answer. Please reply yourself.",
+    },
+    botReplyNeedsStaff: "A reply from our team is needed.",
     clipped:
       "Only part of the text is shown. Open the original app for the full message and attachments.",
     limited:
       "Up to the 100 most recently stored messages. This is not a total or unanswered count.",
     scope:
-      "Only company inbox and secondary work-label receipts after the configured start date are shown. Messages are not automatically marked read or automatically replied to.",
+      "Only company inbox and secondary work-label receipts after the configured start date are shown. Emails are not automatically marked read or automatically replied to. On WhatsApp the bot replies only while its switch is on, and its reply is shown under the message.",
     retentionTitle: "Retention",
     retentionStatus: {
       open: "Open",
@@ -229,12 +251,23 @@ export const adminExternalInboxCopy = {
       "内容を取得できません。保存期限切れ、または接続設定が変更された可能性があります。",
     emptyText:
       "表示できるテキストはありません。添付内容は元のアプリで確認してください。",
+    originalText: "原文",
+    translationNote: "AIによる翻訳です。意味が不明な場合は下の原文をご確認ください。",
+    noTranslation: "韓国語訳はまだありません。原文のみ表示します。",
+    botReplyTitle: "ボットの返信",
+    botReplyStatus: {
+      sent: "ボットが送信しました。",
+      pending: "ボットが返信中です。",
+      unknown: "ボットの返信が送られたか確認できませんでした。WhatsAppでご確認ください。",
+      handed: "ボットは返信していません。直接返信してください。",
+    },
+    botReplyNeedsStaff: "担当者の返信が必要です。",
     clipped:
       "テキストの一部のみ表示しています。全文と添付は元のアプリで確認してください。",
     limited:
       "直近に保存した最大100件の範囲です。総件数や未返信件数ではありません。",
     scope:
-      "設定した受信開始日以降の業務用受信箱と補助業務ラベルの受信のみ表示します。自動の既読操作や自動返信は行いません。",
+      "設定した受信開始日以降の業務用受信箱と補助業務ラベルの受信のみ表示します。メールの自動既読や自動返信は行いません。WhatsAppはスイッチがオンのときだけボットが返信し、その返信はメッセージの下に表示されます。",
     retentionTitle: "保存管理",
     retentionStatus: {
       open: "進行中",
@@ -319,9 +352,20 @@ export const adminExternalInboxCopy = {
       `已加载${count}条，显示${start}–${end}条`,
     detailFailed: "无法加载内容，可能已过期或连接设置已更改。",
     emptyText: "没有可显示的文本，请在原应用中查看附件。",
+    originalText: "原文",
+    translationNote: "由AI翻译。如含义不清，请查看下方原文。",
+    noTranslation: "尚无韩语译文，仅显示原文。",
+    botReplyTitle: "机器人的回复",
+    botReplyStatus: {
+      sent: "已由机器人发送。",
+      pending: "机器人正在回复。",
+      unknown: "无法确认机器人的回复是否已发出，请在WhatsApp中查看。",
+      handed: "机器人没有回复，请直接回复。",
+    },
+    botReplyNeedsStaff: "需要工作人员回复。",
     clipped: "仅显示部分文本，请在原应用中查看完整内容和附件。",
     limited: "最多显示最近保存的100条，不代表咨询总数或未回复数量。",
-    scope: "仅显示设定开始日期之后的公司收件箱和辅助工作标签收件，不会自动标记已读或自动回复。",
+    scope: "仅显示设定开始日期之后的公司收件箱和辅助工作标签收件，邮件不会自动标记已读或自动回复。WhatsApp仅在开关开启时由机器人回复，回复内容显示在消息下方。",
     retentionTitle: "保存管理",
     retentionStatus: {
       open: "进行中",
@@ -514,14 +558,69 @@ export function isExternalInboxRetention(
   );
 }
 
+const BOT_REPLY_STATES = {
+  waiting: "pending",
+  answering: "pending",
+  sending: "pending",
+  sent: "sent",
+  unknown: "unknown",
+  failed: "handed",
+  handed: "handed",
+} as const;
+/** The automatic WhatsApp reply to this message (api/_shared/whatsapp-auto-reply.js readAutoReply). */
+export interface ExternalInboxBotReply {
+  status: keyof typeof BOT_REPLY_STATES;
+  /** What the guest received. */
+  text: string;
+  /** The same manual sentences in Korean. */
+  textKo: string;
+  language: Language;
+  needsStaff: boolean;
+  atMs: number;
+}
+export const botReplyState = (reply: ExternalInboxBotReply) =>
+  BOT_REPLY_STATES[reply.status];
+/** Unsent words are never shown as a reply that the guest has read. */
+export const botReplyText = (reply: ExternalInboxBotReply) =>
+  botReplyState(reply) === "handed" ? { korean: "", original: "" }
+    : reply.language === "ko" || !reply.textKo ? { korean: reply.text, original: "" }
+      : { korean: reply.textKo, original: reply.text };
+
+/** True when a guest wrote in another language, so the Korean text (or its absence) is worth saying. */
+export const isForeignText = (text: string) =>
+  /\p{L}/u.test(text) &&
+  (text.match(/[\uAC00-\uD7A3]/g) || []).length < (text.match(/\p{L}/gu) || []).length / 2;
+
+function isBotReply(value: unknown): value is ExternalInboxBotReply {
+  if (!value || typeof value !== "object") return false;
+  const item = value as ExternalInboxBotReply;
+  return (
+    Object.keys(BOT_REPLY_STATES).includes(item.status) &&
+    typeof item.text === "string" &&
+    item.text.length <= 4000 &&
+    typeof item.textKo === "string" &&
+    item.textKo.length <= 8000 &&
+    ["ko", "en", "ja", "zh"].includes(item.language) &&
+    typeof item.needsStaff === "boolean" &&
+    Number.isSafeInteger(item.atMs) &&
+    item.atMs >= 0
+  );
+}
+
 export function isExternalInboxDetail(
   value: unknown,
 ): value is ExternalInboxMessage & {
   text: string;
   retention?: ExternalInboxRetention;
+  autoReply?: ExternalInboxBotReply;
+  textKo?: string;
 } {
   if (!isExternalInboxMessage(value)) return false;
   const text = (value as ExternalInboxMessage & { text?: unknown }).text;
+  const autoReply = (value as { autoReply?: unknown }).autoReply;
+  if (autoReply !== undefined && !isBotReply(autoReply)) return false;
+  const textKo = (value as { textKo?: unknown }).textKo;
+  if (textKo !== undefined && (typeof textKo !== "string" || textKo.length > 24_000)) return false;
   const retention = (value as { retention?: unknown }).retention;
   if (retention !== undefined && !isExternalInboxRetention(retention))
     return false;

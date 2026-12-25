@@ -597,6 +597,33 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
     expect(JSON.stringify(f.ledger())).not.toContain(PRIVATE);
   });
 
+  it('does not push a WhatsApp question that the bot answered and nobody has to look at, but pushes every other one', async () => {
+    const f = fixture();
+    Object.assign(f.env, {
+      WHATSAPP_INBOX_ENABLED: 'true', WHATSAPP_INBOX_PRIVACY_MODE: 'explicit_sessions_v1',
+      WHATSAPP_INBOX_WABA_ID: '111', WHATSAPP_INBOX_PHONE_NUMBER_ID: '222',
+      WHATSAPP_INBOX_APP_SECRET: 'fake-app-secret', WHATSAPP_INBOX_VERIFY_TOKEN: 'fake-verify-token',
+      WHATSAPP_INBOX_CAPTURE_START_AT: '2026-09-06T00:00:00.000Z', WHATSAPP_INBOX_RETENTION_DAYS: '7',
+    });
+    await f.run();
+    const sessionId = 'b'.repeat(64);
+    f.records.set(`whatsapp_inbox_sessions/${sessionId}`, {
+      policyVersion: 1, accountId: '222', status: 'active', startedAtMs: EPOCH - 10_000,
+      expiresAtMs: EPOCH + 3_600_000, closedAtMs: 0, updatedAtMs: EPOCH,
+    });
+    const states: Record<string, Row> = { answered: { status: 'sent', needsStaff: false }, price: { status: 'sent', needsStaff: true }, unproven: { status: 'unknown', needsStaff: true } };
+    for (const [id, state] of Object.entries(states)) {
+      f.records.set(`external_inbox_messages/${id}`, {
+        channel: 'whatsapp', accountId: '222', receivedAtMs: EPOCH + 1000, sourceAtMs: EPOCH + 1000, expiresAtMs: EPOCH + 86_400_000,
+        whatsappPolicyVersion: 1, whatsappSessionId: sessionId, sender: PRIVATE, text: PRIVATE,
+      });
+      f.records.set(`whatsapp_auto_replies/${id}`, state);
+    }
+    f.setNow(EPOCH + 300_000);
+    expect((await f.run()).accepted).toBe(2);
+    expect(f.ledger()).toHaveLength(2);
+  });
+
   it('holds the WhatsApp source cursor when its consent-session read fails', async () => {
     const f = fixture();
     Object.assign(f.env, {
