@@ -27,12 +27,34 @@ describe('방금 온 알림', () => {
     show();
     fireEvent.click(await screen.findByRole('link', { name: /새 예약 1/ }));
     expect(screen.getByTestId('where').textContent).toBe('/admin/all-bookings?focus=CT-1');
-    expect(screen.queryByText('새 예약 1')).toBeNull();
+    const fresh = () => screen.getByRole('heading', { name: /방금 온 알림/ }).closest('section')!.querySelector('ul')!;
+    expect(fresh().textContent).not.toContain('새 예약 1');
     cleanup(); show();
     await screen.findByText('새 예약 2');
-    expect(screen.queryByText('새 예약 1')).toBeNull();
+    expect(fresh().textContent).not.toContain('새 예약 1');
+    // 누른 것은 없어지지 않고 접힌 "지난 알림"에서 다시 볼 수 있다.
+    expect(screen.getByText('지난 알림 1개').closest('details')?.textContent).toContain('새 예약 1');
     fireEvent.click(screen.getByRole('button', { name: '모두 봤어요' }));
     expect(screen.queryByText(/방금 온 알림/)).toBeNull();
+    expect(screen.getByText('지난 알림 2개')).toBeTruthy();
+  });
+  it('하루가 지난 것은 안 눌렀어도 지난 알림에 날짜와 함께 있다', async () => {
+    network.mockResolvedValue(json({ alerts: [alert(1), alert(2, { atMs: NOW - 2 * 86_400_000 })] }));
+    show();
+    expect(await screen.findByText('방금 온 알림 1개')).toBeTruthy();
+    const past = screen.getByText('지난 알림 1개').closest('details')!;
+    expect(past.open).toBe(false);
+    expect(past.textContent).toMatch(/새 예약 2\d+\. \d+\. /);
+  });
+  it('결제 알림은 전체 글을 펼쳐 읽고 복사한다. 다른 알림에는 없다', async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    network.mockResolvedValue(json({ alerts: [alert(1, { detail: '환불이 됐는지 아직 몰라요\n우리용: X-1' }), alert(2)] }));
+    show();
+    expect(await screen.findAllByText('전체 글 보기')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: '이 글 복사하기', hidden: true }));
+    expect(await screen.findByText('복사했어요')).toBeTruthy();
+    expect(writeText).toHaveBeenCalledWith('환불이 됐는지 아직 몰라요\n우리용: X-1');
   });
   it('세 개까지만 보이고 나머지는 수로 말한다', async () => {
     network.mockResolvedValue(json({ alerts: [1, 2, 3, 4, 5].map((n) => alert(n)) }));

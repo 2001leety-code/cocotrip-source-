@@ -27,7 +27,7 @@
 
 import { isPreviewSuppressed, operatorSuppressedReceipt } from './preview-notification-policy.js';
 import { deliverOperatorAlert, TELEGRAM_TIMEOUT_MS } from './notify.js';
-import { ownerAlertKindForCategory, withOwnerAlert } from './owner-alerts.js';
+import { heldForApp, ownerAlertKindForCategory, withOwnerAlert } from './owner-alerts.js';
 
 const TELEGRAM_API = 'https://api.telegram.org';
 
@@ -52,6 +52,7 @@ const VALID_CATEGORIES = new Set(Object.keys(CATEGORY_LABELS));
  * @param {object} [options]
  * @param {object} [options.replyMarkup] — Telegram inline keyboard 등
  * @param {boolean} [options.skipPrefix] — true 면 prefix 부착 안 함
+ * @param {object|Promise<object|null>} [options.app] — 이미 남긴 앱 기록(startOwnerAlert). 있으면 새로 남기지 않는다
  * @returns {Promise<{ ok: boolean, category: string, error?: string, messageId?: number }>}
  */
 export async function notifyOperator(category, body, options = {}) {
@@ -62,7 +63,7 @@ export async function notifyOperator(category, body, options = {}) {
   }
 
   const text = withPrefix(category, body, options);
-  return deliver(category, text, () => postTelegram(category, text, options));
+  return deliver(category, text, () => postTelegram(category, text, options), options);
 }
 
 function withPrefix(category, body, options) {
@@ -70,11 +71,12 @@ function withPrefix(category, body, options) {
 }
 
 /** 주 길 스위치(notify.js). 디스코드가 주 길이면 { ok, category, delivery, error? } 를 돌려준다. */
-async function deliver(category, text, telegram) {
-  const result = await withOwnerAlert(ownerAlertKindForCategory(category), () => deliverOperatorAlert({
+async function deliver(category, text, telegram, options) {
+  const result = await withOwnerAlert(options.app ? null : ownerAlertKindForCategory(category), (recorded) => deliverOperatorAlert({
     discordText: text,
     telegramReady: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID),
     telegram,
+    hold: options.replyMarkup ? undefined : () => heldForApp(options.app || recorded, { via: 'main', text }),
   }), { once: ['text', text], text });
   return { category, ...result };
 }
@@ -134,7 +136,7 @@ export async function notifyOperatorLong(category, body, options = {}) {
       if (i < parts.length - 1) await new Promise((r) => setTimeout(r, 300));
     }
     return lastResult;
-  });
+  }, options);
 }
 
 export const OPERATOR_CATEGORIES = Object.keys(CATEGORY_LABELS);
