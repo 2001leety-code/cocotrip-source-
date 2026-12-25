@@ -137,11 +137,12 @@ const DATE: Record<PolicyLang, string> = {
 // 2026-12-27 판에 더함(12/23, 대표님 12/23 "12월 27일부터 받기", 알리는 기간이 7일보다 짧은 것을 알고): 제1·3·6조 WhatsApp 사용자 번호(BSUID, 예 KR.1349…). 사실의 근거 = api/_shared/whatsapp-inbox.js USERNAME_SENDERS_OPEN_DATE(이 판 시행일). 사용자 이름·프로필 이름은 저장하지 않는다.
 // 🔴 배차 화면(/driver) = 제1·2·3·5·6·7·10·12조에 4개 언어로 넣었다(12/25 초안, 시행일은 privacyVersions.ts). 사실의 근거(코드): 동의 = src/pages/driver/Consent.tsx +
 //    api/driver-home.js(동의 전에는 이름·이메일 말고 적지 않음), 초대 1년·알림 주소·사장님 배차 바로 지우기 = api/_shared/dispatch-members.js removeMember·sweepMembers,
+//    같은 분인지 알아보는 값 = dispatch-members.js whoOf, 수락 전에 보이는 것(공연 밴은 공연장 이름도) = driver-offer.js offerSummary, 손님 이름·연락처 = offerDetails(운영자가 고른 글만),
 //    링크 기록 7일 = driver-offer.js, 협력 회사 배차 7일·30일 = partner-dispatch.js keepUntil, 금액 기록 = driver-offer.js payYearDone. 기간을 바꾸면 이 줄부터 고친다.
 const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; articles: PolicyArticle[] }> = {
   en: {
     pageTitle: 'Privacy Policy',
-    changeSummary: "With the new dispatch page for invited drivers and partner companies, Articles 1, 2, 3, 5, 6, 7 and 10 now state the information that page collects, why it is used, how long it is kept and the providers that deliver its alerts (Google, Apple). Article 3 now states how long records of drivers who answer through a dispatch link and records of the pay drivers agreed to are kept. No new information is collected from customers' bookings.",
+    changeSummary: "With the new dispatch page for invited drivers and partner companies, Articles 1, 2, 3, 5, 6, 7 and 10 now state the information that page collects, why it is used, how long it is kept and the providers that deliver its alerts (Google, Apple). Article 3 now states how long records of drivers who answer through a dispatch link and records of the pay drivers agreed to are kept. Article 7 now states that the customer's name and contact details may be given to the driver who accepts the dispatch, and what a driver sees before accepting. No new information is collected from customers' bookings.",
     articles: [
       {
         title: 'Article 1 (Collected Personal Information)',
@@ -157,7 +158,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           'When using WhatsApp support: Your WhatsApp phone number (if you use a WhatsApp username and your phone number is not passed on to us, the user ID that WhatsApp assigns to you instead), the messages you send, and when they were sent and received. For messages that are not text, such as photos, files and locations, only the type is kept; the file, photo caption or location itself is not stored',
           "When you book, or try to pay for a booking, after opening the site from a partner accommodation's QR card or a link the accommodation gave you: the accommodation code in the card or link. The code contains nothing that identifies you. It is saved with that booking and its payment record whether or not you accept cookies, kept for the same period as the contract and payment records in Article 3, and used only to settle the referral fee with that accommodation. The accommodation is told only how many bookings came through its code. The 'Company' does not store the code on your device.",
           "When using the dispatch page (invited drivers): Name, Google account email address and account number, a value that identifies the browser you signed in with, when you agreed to this processing, if you turn on alerts the address that receives them and browser information, when you accept or decline a dispatch, when you press the ride status buttons (departed, arrived, on board, finished), and the pay you agreed to",
-          "When a driver answers through a dispatch link: Name, a value made from the mobile phone number that cannot be turned back (used only to check that it is the same person; the number itself is not stored), when the dispatch was accepted or declined, a value that identifies the phone that accepted it, and the pay agreed to",
+          "Drivers who receive a dispatch (both those who answer through a link and invited drivers): Name, a value made from the mobile phone number that cannot be turned back (used only to check that it is the same person; the number itself is not stored, and no such value is stored for dispatches a partner company sends to an invited driver), when a partner company's dispatch was first opened (that partner company can also see this), when the dispatch was accepted or declined, a value that identifies the phone that accepted it, and the pay agreed to",
           "Staff of partner companies who post dispatches: Name, Google account email address and account number, company name, a value that identifies the browser they signed in with, when they agreed to this processing, if they turn on alerts the address that receives them and browser information, and the dispatches they post",
           'Automatically Collected: Service use record, access log, device and browser information, cookie, access IP information',
         ],
@@ -167,7 +168,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           "Children under 14: Children under 14 cannot sign up or book by themselves. For a booking that includes a child, the parent or guardian enters the child's information and gives consent.",
           "Partner portal: In the booking portal used by staff of partner companies (advertising agencies), the 'Company' collects the staff member's sign-in email address, the booking details (date, time, departure, destination, stops, airport, notes), the name of the influencer who travels with them, and the schedule text the staff member pastes in.",
           "WhatsApp support: If you agree on the support page (/whatsapp-support) and then send the start message 'COCOTRIP SUPPORT START' exactly as written, the 'Company' keeps only the messages you send in the 24 hours after it. The start message itself, messages sent without it, and messages sent after the 24 hours or after the support chat has ended are not stored. Sending 'STOP' or 'COCOTRIP SUPPORT STOP' exactly as written ends the support chat; to talk again, send the start message again. Replies are sent only after the 'Company' operator has read and checked them; no reply is sent automatically. AI may be used to draft replies (Articles 5 and 6). When a new support message arrives, the operator is notified, but the notification does not include the message, your phone number or your user ID.",
-          "Dispatch page: The 'Company' enters the name and email address when it sends an invitation; everything else is collected only after the driver or staff member signs in for the first time and agrees. Drivers who do not agree receive dispatches as links through a messenger such as KakaoTalk. Location is not collected.",
+          "Dispatch page: The 'Company' enters the name and email address, and the company name of partner company staff, when it sends an invitation. The account number, the value that identifies the browser and the address that receives alerts are collected only after the driver or staff member signs in for the first time and agrees. The 'Company' or a partner company enters the driver's name and mobile phone number when it sends a dispatch, so the name and the value made from the number are stored even before the driver answers. Drivers who do not agree receive dispatches as links through a messenger such as KakaoTalk. Location is not collected.",
           "Dispatches posted by partner companies: The pickup and drop-off places and driver names that a partner company enters are information the 'Company' holds on behalf of that company. Customer names and phone numbers are not collected. You can ask either the company that posted the dispatch or the 'Company' to show or delete this information.",
         ],
       },
@@ -205,13 +206,13 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ['Records of consumer complaints or dispute handling', '3 years (Article 6 of the Enforcement Decree of the E-Commerce Act). Complaints or disputes still being handled: until they are handled'],
             ['Records of labeling and advertising', '6 months (Article 6 of the Enforcement Decree of the E-Commerce Act)'],
             ['Tax books and supporting documents', '5 years (Article 85-3 of the Framework Act on National Taxes)'],
-            ["Name, email address, account number and company name of drivers and partner company staff invited to the dispatch page", "Until the invitation ends (deleted if the page is not visited for 1 year)"],
-            ["Sign-in marks for the dispatch page", "Usable for up to 30 days after sign-in; deleted when you sign out or the invitation ends"],
+            ["Name, email address, account number (including a value made from it to recognize the same person) and company name of drivers and partner company staff invited to the dispatch page", "Until the invitation ends (deleted within about a day after 1 year without a visit)"],
+            ["Sign-in marks for the dispatch page", "Usable for up to 30 days, extended to 30 days again while you keep using the page; deleted when you sign out or the invitation ends"],
             ["Address that receives alerts turned on from the dispatch page, and browser information", "Until alerts are turned off (deleted together when the invitation ends)"],
-            ["Link records of the 'Company' dispatches (driver name, value made from the phone number, time of the answer)", "7 days after the trip ends (up to 30 days from the first day of the trip if its last day is not known)"],
-            ["Name, ride date and agreed pay of drivers who accepted a 'Company' dispatch", "5 years from the tax filing deadline for the year of the ride (Article 85-3 of the Framework Act on National Taxes)"],
+            ["Link records of the 'Company' dispatches (driver name, value made from the phone number, time of the answer; the time a dispatch was accepted also stays in the pay record below)", "7 days after the trip ends (up to 30 days from the first day of the trip if its last day is not known)"],
+            ["Name, booking number, ride date, agreed pay, time of acceptance and time the ride passed to another driver, for drivers who accepted a 'Company' dispatch", "5 years from the tax filing deadline for the year of the ride (the year of its last day, if it lasts several days) (Article 85-3 of the Framework Act on National Taxes)"],
             ["Pickup and drop-off places of dispatches posted by partner companies", "7 days after the day of the ride"],
-            ["Other records of dispatches posted by partner companies (company name, driver name, value made from the phone number, date, area, pay, time of the answer)", "30 days after the day of the ride (when that company's invitation ends, deleted at once except for confirmed rides still ahead)"],
+            ["Other records of dispatches posted by partner companies (company name, driver name, value made from the phone number, date, area, pay, times it was opened and answered, times the ride status buttons were pressed)", "30 days after the day of the ride (when that company's invitation ends, deleted at once except for confirmed rides still ahead)"],
             ["Inquiries received in the email inbox of the 'Company'", '30 days after the inquiry is closed (inquiries kept as evidence in a dispute: the same period as records of consumer complaints or dispute handling)'],
             ["WhatsApp support messages (messages you sent and replies the 'Company' sent)", '30 days after the support chat is closed (chats kept as evidence in a dispute: the same period as records of consumer complaints or dispute handling). Reply drafts that were not sent: 7 days after they were made'],
             ["WhatsApp support status records (phone number or user ID, whether a support chat is open or ended, start and end times) and records of numbers or user IDs whose support messages the 'Company' has chosen not to accept (they contain no message text)", 'There is no automatic deletion period. They are kept because they are needed to refuse messages sent without the start message and to keep an ended support chat from reopening; they are deleted if you ask for deletion (Article 8). Records of numbers or user IDs whose messages are not accepted remain until that setting is removed'],
@@ -262,7 +263,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         table: {
           head: ['Recipient (contact)', 'Country', 'When and how', 'Items', 'Purpose', 'Retention and use period'],
           rows: [
-            ['Google LLC (googlekrsupport@google.com)', 'USA', 'Sent over the network when you use the service', 'All personal information in Article 1', 'Sign-in, data storage, emails, booking records and usage trend statistics (Google Sheets), visit analytics (with consent)', 'The periods in Article 3 (database backups and deleted uploaded files remain up to 7 days longer under Article 4)'],
+            ['Google LLC (googlekrsupport@google.com)', 'USA', 'Sent over the network when you use the service', 'All personal information in Article 1', 'Sign-in, data storage, emails, booking records and usage trend statistics (Google Sheets), visit analytics (with consent), dispatch page sign-in and storage of dispatch records, delivery of dispatch alerts received in Chrome and similar browsers (the address that receives alerts, the time sent and the encrypted alert text)', 'The periods in Article 3 (database backups and deleted uploaded files remain up to 7 days longer under Article 4)'],
             ['Anthropic PBC (privacy@anthropic.com)', 'USA', 'Sent over the network when AI features are used', 'Name, trip details (dates, cities, number of travelers, accommodation address, flight times, dietary requirements, requests), AI chat conversations, inquiry text and community posts to be translated, partner portal schedule text, inquiries and emails to be sorted or answered with a draft reply (sender name and email address, subject and content, including customer support requests and their notes), WhatsApp support messages to be answered with a draft reply (the message you sent and earlier messages in the same support chat), the links and text you paste (video titles, descriptions and captions) and shop names you type','AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules, drafting replies to WhatsApp support messages, sorting inquiries and emails and drafting replies, finding the places named in links or shop names you paste (Claude, used first). Customer information is not used to train AI.', "After processing, as set in the recipient's own policy"],
             ['Google LLC — Gemini (googlekrsupport@google.com)', 'USA', 'Sent over the network when Claude is unavailable', 'The same items as Claude', 'AI itinerary planning and editing, translation (inquiries and community posts), chat, reading partner portal schedules, drafting replies to WhatsApp support messages, sorting inquiries and emails and drafting replies, finding the places named in links or shop names you paste (paid connection). Customer information is not used to train AI.', "After processing, as set in the recipient's own policy"],
             ['Google LLC — Google Wallet (googlekrsupport@google.com)', 'USA (Google states only that it processes data on servers in many countries)', "Sent from your browser over the network when you press 'Add to Google Wallet' in the booking confirmation email (the 'Company' servers do not send it to Google Wallet)", 'Name, booking number, product name, number of travelers, travel date, pickup or start time (if chosen), the estimate-based pricing reconciliation notice (estimate-priced bookings only), and the QR code and pass ID made from the booking number or the PayPal order number', 'Saving and showing the mobile booking pass in your Google Wallet. Under the Google Wallet API terms of service, Google may also use the information it receives to provide and improve its services.', "As set in the recipient's own policy"],
@@ -298,8 +299,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         list: [
           'Recipients: The rental car companies that receive the dispatch request for your booking, and their drivers. A dispatch request can be sent to one or several rental car companies, and the company that accepts it handles the booking. Contact us to learn the name of the company assigned to your booking.',
           'Purpose: Providing the vehicle service you booked, such as pickup and transfers',
-          'Items: Booking number, product, vehicle type, date and time of use, number of travelers, pickup and drop-off places, (for airport transfers) flight number, terminal and number of bags, (when the driver holds a name sign) the name on the sign, given only to the driver who takes the booking, requests',
-          "Retention and use period: 1 month after the ride ends. A dispatch request is sent through a messenger such as KakaoTalk, and the 'Company' asks the receiving company and driver to delete the booking details within 1 month after the ride ends. The conversation may also remain on that messenger company's servers. Invited drivers also receive the request on the 'Company' dispatch page, and the exact places and the customer's contact details are shown only to the driver who accepts it.",
+          'Items: Booking number, product, vehicle type, date and time of use, number of travelers, pickup and drop-off places, (for airport transfers) flight number, terminal and number of bags, (when the driver holds a name sign) the name on the sign, given only to the driver who takes the booking, (when the \'Company\' considers it necessary for the ride) the customer\'s name and contact details (phone number, messenger ID), given only to the driver who accepts the dispatch, requests',
+          "Retention and use period: 1 month after the ride ends. A dispatch request is sent through a messenger such as KakaoTalk, and the 'Company' asks the receiving company and driver to delete the booking details within 1 month after the ride ends. The conversation may also remain on that messenger company's servers. Invited drivers also receive the request on the 'Company' dispatch page. Before accepting, a driver sees only the date and time, number of travelers and area names, and for a Concert Private Van also the name of the venue. Other exact places and the customer's contact details are shown only to the driver who accepts it.",
           'You may refuse to consent, but if you refuse, you cannot book a vehicle.',
         ],
         footer: "Google Wallet pass: provided to Google LLC (USA) only if you press 'Add to Google Wallet' in the booking confirmation email. Google may also use this information to provide and improve its own services, so this is a provision rather than entrustment; the items, purpose and period are those in the Google Wallet row of the Article 6 table. Not pressing it does not limit your use of the service.",
@@ -334,7 +335,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: 'Article 10 (Installation, Operation and Refusal of Cookies and Other Automatic Collection Tools)',
         body: "The 'Company' uses cookies and browser storage to remember information needed for the service and to measure visits. A cookie is a small piece of information that a website sends to your browser and that is stored on your device.",
         list: [
-          'Essential storage: Remembers your sign-in, the itinerary and cart you are working on, and your language and cookie settings. It is needed to use the service, so it is used regardless of your cookie settings. If you agree and sign in to the dispatch page, a cookie that identifies that browser is kept for 30 days and removed when you sign out. On the phone of a driver who answers through a dispatch link, the driver\'s own name and number and a value that identifies the phone that accepted are kept so that the number need not be typed again. The number is removed the next time the page is opened after 30 days without use, and the \'Company\' does not store the number itself.',
+          'Essential storage: Remembers your sign-in, the itinerary and cart you are working on, and your language and cookie settings. It is needed to use the service, so it is used regardless of your cookie settings. If you agree and sign in to the dispatch page, a cookie that identifies that browser is kept for 30 days (extended to 30 days again while you keep using the page) and removed when you sign out. On the phone of a driver who answers through a dispatch link, the driver\'s own name and number and a value that identifies the phone that accepted are kept so that the number need not be typed again. The number is removed the next time the page is opened after 30 days without use, and the \'Company\' does not store the number itself.',
           "Visit analytics (Google Analytics, PostHog): Collects the pages you visit, how you arrived, the buttons you press and the steps you reach, and device and browser information to improve the service. It is used only if you choose 'Accept' in the cookie notice.",
           "Visit counting (Vercel Web Analytics): Counts the time and page of a visit, where you came from (the address of the other site, the name of a promotion link), country, region and city, the type of device, the type and version of the operating system and browser, and presses of the contact, quote and booking buttons (on which page and where on it). It uses no cookies and stores nothing on your device. Visits are told apart by a value made from the request, and the provider automatically discards this visitor session after 24 hours. Names, contact details, booking contents and itinerary numbers are not sent. If you dismiss the cookie notice or do not allow it in the settings, visits are no longer counted, and if your device's time zone is in Europe, they are counted only after you consent.",
         ],
@@ -363,7 +364,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: 'Article 12 (Changes to This Privacy Policy)',
         body: `This Privacy Policy applies from ${DATE.en}. If it changes, the change will be announced on this page from 7 days before it takes effect, and the previous version will remain available on this page.`,
         list: [
-          `${DATE.en}: With the new dispatch page for invited drivers and partner companies, Articles 1, 2, 3, 5, 6, 7 and 10 now state the information that page collects, why it is used, how long it is kept and the providers that deliver its alerts (Google, Apple). Article 3 now states how long records of drivers who answer through a dispatch link and records of the pay drivers agreed to are kept. No new information is collected from customers' bookings.`,
+          `${DATE.en}: With the new dispatch page for invited drivers and partner companies, Articles 1, 2, 3, 5, 6, 7 and 10 now state the information that page collects, why it is used, how long it is kept and the providers that deliver its alerts (Google, Apple). Article 3 now states how long records of drivers who answer through a dispatch link and records of the pay drivers agreed to are kept. Article 7 now states that the customer's name and contact details may be given to the driver who accepts the dispatch, and what a driver sees before accepting. No new information is collected from customers' bookings.`,
           `${formatPolicyDate('2026-12-27', 'en')}: Articles 5 and 6 — added Discord Inc., which receives booking, dispatch, payment and inquiry notifications for the 'Company' operator (names, contact details, email addresses, addresses and requests are not sent). Article 7 — a dispatch request can be sent to one or several rental car companies; the items provided now include the vehicle type, the time of use, for airport transfers, the flight number, terminal and number of bags, and, when the driver holds a name sign, the name on it; dispatch requests are sent through a messenger such as KakaoTalk, and the receiving company and driver are asked to delete the booking details within 1 month after the ride ends. The sentence saying that booking details are removed from the driver's chat when the driver accepts or declines has been taken out, and the policy now says the conversation may also remain on that messenger company's servers. Articles 5, 6 and 10: added visit counting without cookies (Vercel Web Analytics). It counts the pages you visit, where you came from, country, region and city, the type of device and browser, and presses of the contact, quote and booking buttons. If you dismiss the cookie notice or do not allow it in the settings, visits are no longer counted, and if your device's time zone is in Europe, they are counted only after you consent. Articles 6 and 10: the items collected for visit analytics, when you consent, now name the buttons you press and the steps you reach. Article 3: added a row for the hotel name and address, the phone number and the member email in Concert Private Van orders that were not paid for (kept 1 month after the show date; orders whose payment is still being checked: until the check is finished). Articles 1, 3 and 6: for people who use a WhatsApp username and whose phone number is not passed on to us, added the user ID that WhatsApp assigns, which WhatsApp support keeps in place of the phone number.`,
           `${formatPolicyDate('2026-12-17', 'en')}: Article 3 — added the retention periods for trip preparation details in bookings of paid AI itineraries and for recovery copies of AI itineraries deleted by the 'Company'; Article 4 — added how long database backups and deleted files are kept; Article 6 — the Google LLC row now refers to these periods. Articles 5 and 6 — added the use of AI to sort inquiries and emails and to draft replies, and the items passed for it. Articles 1, 3, 5 and 6 — added WhatsApp support (messages received in the 24 hours after the start message): the items collected, the retention periods, the company that carries the messages (USA) and the use of AI to draft replies. Articles 5 and 6 — added the companies that deliver the map background images (CARTO, and OpenFreeMap for the new background) and what they receive. Articles 1, 5 and 6 — added how the links and shop names you paste are used to find must-visit places. Added to Articles 5 and 6 the company that sends automatic emails such as booking emails (Resend, USA), the company that forwards emails sent to the 'Company' domain addresses (Namecheap, USA), and the items each receives. Article 6 — added the pickup or start time (if chosen) and the estimate-based pricing reconciliation notice (estimate-priced bookings only) to the Google Wallet pass items. Articles 1 and 2 — added the accommodation code from a partner accommodation's QR card or link (saved with a booking and its payment record and used only to settle the referral fee). Article 9 — added the internal management plan for personal information, and that the Google accounts used to sign in to the administrator screens have 2-step verification turned on.`,
           `${formatPolicyDate('2026-11-30', 'en')}: Added the articles on destruction, entrustment, overseas transfer, provision to third parties, data subject rights, safety measures, cookies and changes to this policy, and completed the collected items, purposes and retention periods. The Protection Officer article moved from Article 4 to Article 11.`,
@@ -374,7 +375,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ko: {
     pageTitle: '개인정보처리방침',
-    changeSummary: "초대받은 기사와 협력 회사가 쓰는 배차 화면을 새로 열면서 제1조, 제2조, 제3조, 제5조, 제6조, 제7조, 제10조에 그 화면에서 받는 정보, 쓰는 까닭, 보관 기간, 알림을 전달하는 업체(Google, Apple)를 더했습니다. 제3조에 배차 링크로 답한 기사의 기록과 기사가 받기로 한 금액 기록의 보관 기간을 적었습니다. 손님의 예약에서 새로 받는 정보는 없습니다.",
+    changeSummary: "초대받은 기사와 협력 회사가 쓰는 배차 화면을 새로 열면서 제1조, 제2조, 제3조, 제5조, 제6조, 제7조, 제10조에 그 화면에서 받는 정보, 쓰는 까닭, 보관 기간, 알림을 전달하는 업체(Google, Apple)를 더했습니다. 제3조에 배차 링크로 답한 기사의 기록과 기사가 받기로 한 금액 기록의 보관 기간을 적었습니다. 제7조에 배차를 수락한 기사에게 손님 이름과 연락처를 제공하는 경우가 있다는 것과, 수락하기 전에 기사에게 보이는 것을 적었습니다. 손님의 예약에서 새로 받는 정보는 없습니다.",
     articles: [
       {
         title: '제1조 (수집하는 개인정보 항목)',
@@ -390,7 +391,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           'WhatsApp 상담 이용 시: WhatsApp 전화번호(WhatsApp 사용자 이름을 쓰셔서 전화번호가 전달되지 않을 때는 그 대신 WhatsApp이 정한 사용자 번호), 손님이 보낸 글, 보낸 시각과 받은 시각. 사진·파일·위치처럼 글이 아닌 메시지는 그 종류만 남기고, 파일·사진 설명·위치 같은 내용은 저장하지 않습니다',
           '제휴 숙소의 QR 카드나 숙소가 알려 준 링크로 사이트를 열어 예약하거나 결제를 시도한 경우: 카드나 링크에 들어 있는 숙소 코드. 이 코드에는 손님을 알아볼 수 있는 정보가 들어 있지 않습니다. 쿠키 동의와 관계없이 그 예약·결제 기록과 함께 저장되어 제3조의 계약·결제 기록과 같은 기간 동안 보관하며, 그 숙소와 소개비를 정산하는 데에만 씁니다. 숙소에는 그 코드로 들어온 예약 건수만 알립니다. 코드는 손님 기기에 저장하지 않습니다.',
           "배차 화면 이용 시(초대받은 기사): 이름, 구글 계정 이메일과 계정 번호, 로그인한 브라우저를 알아보는 값, 이 정보의 처리에 동의한 때, 알림을 켠 경우 알림을 받을 주소와 브라우저 정보, 배차를 받거나 거절한 때, 운행 상황 단추(출발, 도착, 탑승, 완료)를 누른 때, 받기로 한 금액",
-          "배차 링크로 답하는 기사: 이름, 휴대폰 번호를 되돌려 볼 수 없게 바꾼 값(본인이 맞는지 견주는 데만 쓰고 번호 그대로는 저장하지 않습니다), 배차를 받거나 거절한 때, 수락한 휴대폰을 알아보는 값, 받기로 한 금액",
+          "배차를 받는 기사(링크로 답하는 기사, 초대받은 기사 모두): 이름, 휴대폰 번호를 되돌려 볼 수 없게 바꾼 값(본인이 맞는지 견주는 데만 쓰고 번호 그대로는 저장하지 않습니다. 협력 회사가 초대받은 기사에게 보낸 배차에는 저장하지 않습니다), 협력 회사의 배차를 처음 연 때(그 협력 회사도 볼 수 있습니다), 배차를 받거나 거절한 때, 수락한 휴대폰을 알아보는 값, 받기로 한 금액",
           "배차를 올리는 협력 회사의 담당자: 이름, 구글 계정 이메일과 계정 번호, 회사 이름, 로그인한 브라우저를 알아보는 값, 이 정보의 처리에 동의한 때, 알림을 켠 경우 알림을 받을 주소와 브라우저 정보, 올린 배차",
           '자동 수집: 서비스 이용기록, 접속 로그, 기기·브라우저 정보, 쿠키, 접속 IP 정보',
         ],
@@ -400,7 +401,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           '만 14세 미만 아동: 만 14세 미만은 직접 가입하거나 예약할 수 없습니다. 아이와 함께 가는 예약은 보호자가 아이의 정보를 넣고 동의합니다.',
           '협력사 포털: 협력사(광고사) 직원이 쓰는 예약 포털에서는 직원의 로그인 이메일, 예약 내용(날짜·시간·출발지·도착지·경유지·공항·메모), 함께 이동하는 인플루언서의 이름, 직원이 붙여 넣은 일정 글을 받습니다.',
           "WhatsApp 상담: 상담 안내 화면(/whatsapp-support)에서 동의한 뒤 상담 시작 글 'COCOTRIP SUPPORT START'를 그대로 보내면, 그때부터 24시간 동안 보낸 글만 받아 둡니다. 시작 글 자체, 시작 글 없이 보낸 글, 24시간이 지난 뒤나 상담이 끝난 뒤에 보낸 글은 저장하지 않습니다. 'STOP' 또는 'COCOTRIP SUPPORT STOP'을 그대로 보내면 상담이 끝나며, 다시 상담하려면 시작 글을 다시 보내 주십시오. 답장은 '회사' 운영자가 읽고 직접 확인한 뒤에만 보내며, 자동으로 보내는 답장은 없습니다. 답장 초안을 쓸 때 AI를 쓸 수 있습니다(제5조·제6조). 새 상담 글이 오면 운영자에게 알리지만, 그 알림에는 글, 전화번호, 사용자 번호를 넣지 않습니다.",
-          "배차 화면: 이름과 이메일은 '회사'가 초대할 때 넣고, 나머지는 기사나 담당자가 처음 로그인해 동의한 뒤에만 받습니다. 동의하지 않은 기사에게는 카카오톡 같은 메신저의 링크로 배차를 보냅니다. 위치는 받지 않습니다.",
+          "배차 화면: 이름과 이메일, 협력 회사 담당자의 회사 이름은 '회사'가 초대할 때 넣습니다. 계정 번호와 로그인한 브라우저를 알아보는 값, 알림을 받을 주소는 기사나 담당자가 처음 로그인해 동의한 뒤에만 받습니다. 기사의 이름과 휴대폰 번호는 '회사'나 협력 회사가 배차를 보낼 때 넣으므로, 기사가 답하기 전에도 이름과 번호를 바꾼 값이 저장됩니다. 동의하지 않은 기사에게는 카카오톡 같은 메신저의 링크로 배차를 보냅니다. 위치는 받지 않습니다.",
           "협력 회사가 올린 배차: 협력 회사가 적은 타는 곳과 내리는 곳, 기사 이름은 그 회사의 부탁을 받아 '회사'가 맡아서 보관하는 정보입니다. 손님 이름과 전화번호는 받지 않습니다. 이 정보의 열람이나 삭제는 배차를 올린 회사와 '회사' 어느 쪽에 요청하셔도 됩니다.",
         ],
       },
@@ -438,13 +439,13 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ['소비자 불만 또는 분쟁 처리 기록', '3년 (전자상거래법 시행령 제6조). 처리 중인 불만·분쟁은 처리를 마칠 때까지'],
             ['표시·광고에 관한 기록', '6개월 (전자상거래법 시행령 제6조)'],
             ['세금 관련 장부와 증빙 서류', '5년 (국세기본법 제85조의3)'],
-            ["배차 화면에 초대한 기사와 협력 회사 담당자의 이름, 이메일, 계정 번호, 회사 이름", "초대를 끝낼 때까지 (1년 동안 들어오지 않으면 지웁니다)"],
-            ["배차 화면에 로그인한 표시", "로그인한 날부터 30일까지만 쓸 수 있고, 로그아웃하거나 초대가 끝나면 지웁니다"],
+            ["배차 화면에 초대한 기사와 협력 회사 담당자의 이름, 이메일, 계정 번호(같은 분인지 알아보려고 바꾼 값 포함), 회사 이름", "초대를 끝낼 때까지 (1년 동안 들어오지 않으면 그 뒤 하루쯤 안에 지웁니다)"],
+            ["배차 화면에 로그인한 표시", "30일까지 쓸 수 있고 배차 화면을 계속 쓰면 다시 30일로 늘어납니다. 로그아웃하거나 초대가 끝나면 지웁니다"],
             ["배차 화면에서 켠 알림을 받을 주소와 브라우저 정보", "알림을 끌 때까지 (초대가 끝나면 함께 지웁니다)"],
-            ["'회사' 배차의 링크 기록(기사 이름, 휴대폰 번호를 바꾼 값, 답한 때)", "여행이 끝난 뒤 7일 (여행의 마지막 날을 알 수 없으면 여행 첫날부터 최대 30일)"],
-            ["'회사' 배차를 수락한 기사의 이름, 운행 날짜, 받기로 한 금액", "운행한 해의 세금 신고 기한부터 5년 (국세기본법 제85조의3)"],
+            ["'회사' 배차의 링크 기록(기사 이름, 휴대폰 번호를 바꾼 값, 답한 때. 수락한 때는 아래의 금액 기록에도 남습니다)", "여행이 끝난 뒤 7일 (여행의 마지막 날을 알 수 없으면 여행 첫날부터 최대 30일)"],
+            ["'회사' 배차를 수락한 기사의 이름, 예약 번호, 운행 날짜, 받기로 한 금액, 수락한 때와 배차가 다른 기사에게 넘어간 때", "운행한 해(여러 날이면 마지막 날의 해)의 세금 신고 기한부터 5년 (국세기본법 제85조의3)"],
             ["협력 회사가 올린 배차의 타는 곳과 내리는 곳", "운행한 날이 지난 뒤 7일"],
-            ["협력 회사가 올린 배차의 나머지 기록(회사 이름, 기사 이름, 휴대폰 번호를 바꾼 값, 날짜, 지역, 금액, 답한 때)", "운행한 날이 지난 뒤 30일 (그 회사의 초대가 끝나면 앞으로 남은 확정 운행을 빼고 바로 지웁니다)"],
+            ["협력 회사가 올린 배차의 나머지 기록(회사 이름, 기사 이름, 휴대폰 번호를 바꾼 값, 날짜, 지역, 금액, 연 때, 답한 때, 운행 상황 단추를 누른 때)", "운행한 날이 지난 뒤 30일 (그 회사의 초대가 끝나면 앞으로 남은 확정 운행을 빼고 바로 지웁니다)"],
             ['회사 메일 받은편지함(문의함)으로 받은 문의', '처리를 마친 뒤 30일 (분쟁 증거로 남긴 문의는 소비자 불만 또는 분쟁 처리 기록과 같은 기간)'],
             ["WhatsApp 상담 글(손님이 보낸 글과 '회사'가 보낸 답장)", '상담 처리를 마친 뒤 30일 (분쟁 증거로 남긴 상담은 소비자 불만 또는 분쟁 처리 기록과 같은 기간). 보내지 않은 답장 초안은 만든 날부터 7일'],
             ['WhatsApp 상담 진행 기록(전화번호 또는 사용자 번호, 상담 중·끝남 상태, 시작·끝 시각)과 상담 글을 받지 않기로 한 번호(사용자 번호 포함)의 기록(글 내용은 들어 있지 않음)', '자동으로 지우는 기간이 없습니다. 시작 글 없이 온 글을 받지 않고 끝난 상담이 다시 열리지 않게 하는 데 필요해 남겨 두며, 삭제를 요구하시면(제8조) 지웁니다. 받지 않기로 한 번호의 기록은 그 설정을 풀 때까지 남습니다'],
@@ -495,7 +496,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         table: {
           head: ['이전받는 자(연락처)', '이전되는 나라', '이전 시기·방법', '이전 항목', '이용 목적', '보유·이용 기간'],
           rows: [
-            ['Google LLC (googlekrsupport@google.com)', '미국', '서비스를 이용할 때 네트워크로 전송', '제1조의 개인정보 전부', '로그인, 정보 저장, 메일 발송, 예약 관리 장부와 이용 동향 통계(구글 시트), 방문 통계(동의한 경우)', '제3조의 기간(데이터베이스 백업과 손님이 올린 파일 중 지운 것은 제4조에 따라 최대 7일 더 남음)'],
+            ['Google LLC (googlekrsupport@google.com)', '미국', '서비스를 이용할 때 네트워크로 전송', '제1조의 개인정보 전부', '로그인, 정보 저장, 메일 발송, 예약 관리 장부와 이용 동향 통계(구글 시트), 방문 통계(동의한 경우), 배차 화면 로그인과 배차 기록 저장, 크롬 등에서 받는 배차 알림 전달(알림을 받을 주소, 보낸 때, 암호로 바꾼 알림 글)', '제3조의 기간(데이터베이스 백업과 손님이 올린 파일 중 지운 것은 제4조에 따라 최대 7일 더 남음)'],
             ['Anthropic PBC (privacy@anthropic.com)', '미국', 'AI 기능을 쓸 때 네트워크로 전송', '이름, 여행 정보(날짜·도시·인원·숙소 주소·항공편 시각·식이 조건·요청사항), AI 상담 대화, 번역할 문의 내용과 커뮤니티 글, 협력사 포털 일정 글, 분류하거나 답장 초안을 쓰는 문의·메일(보낸 사람 이름·이메일 주소, 제목, 내용. 고객 지원 문의와 그 메모 포함), 답장 초안을 쓰는 WhatsApp 상담 글(손님이 보낸 글과 같은 상담의 앞선 글), 손님이 붙여 넣은 링크·글(영상 제목·설명·캡션)과 적은 가게 이름','AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기, WhatsApp 상담 답장 초안 작성, 문의·메일 분류와 답장 초안 작성, 손님이 붙여 넣은 링크·가게 이름에서 장소 찾기(Claude, 먼저 사용). 손님 정보를 AI 학습에 쓰지 않습니다.', '처리 후 업체 방침에 따른 기간'],
             ['Google LLC — Gemini (googlekrsupport@google.com)', '미국', 'Claude를 쓸 수 없을 때 네트워크로 전송', 'Claude와 같은 항목', 'AI 여행 일정 작성·수정, 번역(문의·커뮤니티 글), 상담, 협력사 포털 일정 글 읽기, WhatsApp 상담 답장 초안 작성, 문의·메일 분류와 답장 초안 작성, 손님이 붙여 넣은 링크·가게 이름에서 장소 찾기(유료 연결). 손님 정보를 AI 학습에 쓰지 않습니다.', '처리 후 업체 방침에 따른 기간'],
             ['Google LLC — 구글 지갑 (googlekrsupport@google.com)', '미국 (구글은 세계 여러 나라의 서버에서 처리한다고만 밝힘)', "손님이 예약 확인 메일의 'Add to Google Wallet' 버튼을 누를 때 손님의 브라우저에서 네트워크로 전송('회사' 서버가 구글 지갑으로 따로 보내지는 않음)", '이름, 예약 번호, 상품명, 인원, 여행 날짜, 픽업·출발 시각(고른 경우), 추정가 정산 안내(추정가로 결제한 예약만), 예약 번호나 PayPal 주문 번호로 만든 QR 코드와 카드 식별 번호', '모바일 예약 확인 카드를 손님의 구글 지갑에 저장하고 보여 줌. 구글은 Google Wallet API 이용약관에 따라 받은 정보를 자기 서비스 제공·개선에도 쓸 수 있습니다.', '업체 방침에 따른 기간'],
@@ -531,8 +532,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         list: [
           '제공받는 자: 배차 요청을 받은 렌터카 회사와 그 회사 기사. 배차 요청은 한 곳 또는 여러 렌터카 회사에 보낼 수 있고, 수락한 회사가 그 예약을 맡습니다. 배정된 회사 이름은 문의하시면 알려 드립니다.',
           '제공 목적: 픽업·이동 등 예약한 차량 서비스 제공',
-          '제공 항목: 예약 번호, 상품, 차종, 이용 날짜와 시각, 인원, 픽업·하차 장소, (공항 이동 시) 항공편명·터미널·짐 개수, (기사가 이름 피켓을 드는 경우) 예약을 맡은 기사에게만 피켓에 적을 이름, 요청사항',
-          '보유 및 이용 기간: 운행이 끝난 뒤 1개월. 배차 요청은 카카오톡 같은 메신저로 전달하며, 받은 회사와 기사에게 운행이 끝난 뒤 1개월 안에 예약 정보를 지워 달라고 요청합니다. 대화는 그 메신저 회사의 서버에도 남을 수 있습니다. 초대받은 기사에게는 \'회사\'의 배차 화면으로도 전달하며, 정확한 장소와 손님 연락처는 배차를 수락한 기사에게만 보입니다.',
+          '제공 항목: 예약 번호, 상품, 차종, 이용 날짜와 시각, 인원, 픽업·하차 장소, (공항 이동 시) 항공편명·터미널·짐 개수, (기사가 이름 피켓을 드는 경우) 예약을 맡은 기사에게만 피켓에 적을 이름, (\'회사\'가 운행에 필요하다고 본 경우) 배차를 수락한 기사에게만 손님 이름과 연락처(전화번호, 메신저 아이디), 요청사항',
+          '보유 및 이용 기간: 운행이 끝난 뒤 1개월. 배차 요청은 카카오톡 같은 메신저로 전달하며, 받은 회사와 기사에게 운행이 끝난 뒤 1개월 안에 예약 정보를 지워 달라고 요청합니다. 대화는 그 메신저 회사의 서버에도 남을 수 있습니다. 초대받은 기사에게는 \'회사\'의 배차 화면으로도 전달합니다. 기사가 수락하기 전에는 날짜와 시각, 인원, 지역 이름만 보이고, 공연 전용 밴은 공연장 이름도 보입니다. 그 밖의 정확한 장소와 손님 연락처는 배차를 수락한 기사에게만 보입니다.',
           '동의를 거부할 수 있으나, 거부하면 차량 예약을 이용할 수 없습니다.',
         ],
         footer: "구글 지갑 카드: 손님이 예약 확인 메일의 'Add to Google Wallet' 버튼을 누르는 경우에만 Google LLC(미국)에 제공합니다. 구글은 이 정보를 자기 서비스 제공·개선에도 쓸 수 있어 위탁이 아닌 제공이며, 제공 항목·목적·기간은 제6조 표의 구글 지갑 줄과 같습니다. 누르지 않아도 서비스 이용에 제한이 없습니다.",
@@ -567,7 +568,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '제10조 (쿠키 등 개인정보 자동 수집 장치의 설치·운영 및 거부)',
         body: "'회사'는 서비스 이용에 필요한 정보를 기억하고 방문 통계를 내기 위해 쿠키와 브라우저 저장소를 사용합니다. 쿠키는 웹사이트가 이용자의 브라우저에 보내 기기에 저장되는 작은 정보입니다.",
         list: [
-          '꼭 필요한 저장: 로그인 상태, 작성 중인 여행 일정과 장바구니, 언어와 쿠키 설정을 기억합니다. 서비스 이용에 꼭 필요하므로 쿠키 설정과 관계없이 사용합니다. 배차 화면에 동의하고 로그인하면 그 브라우저를 알아보는 쿠키를 30일 동안 두며, 로그아웃하면 지웁니다. 배차 링크로 답한 기사의 휴대폰에는 다음에 번호를 다시 적지 않도록 본인 이름과 번호, 수락한 휴대폰을 알아보는 값을 적어 둡니다. 번호는 30일 동안 쓰지 않으면 다음에 화면을 열 때 지워지며, \'회사\'는 번호 그대로를 저장하지 않습니다.',
+          '꼭 필요한 저장: 로그인 상태, 작성 중인 여행 일정과 장바구니, 언어와 쿠키 설정을 기억합니다. 서비스 이용에 꼭 필요하므로 쿠키 설정과 관계없이 사용합니다. 배차 화면에 동의하고 로그인하면 그 브라우저를 알아보는 쿠키를 30일 동안 두며(배차 화면을 계속 쓰면 다시 30일로 늘어납니다), 로그아웃하면 지웁니다. 배차 링크로 답한 기사의 휴대폰에는 다음에 번호를 다시 적지 않도록 본인 이름과 번호, 수락한 휴대폰을 알아보는 값을 적어 둡니다. 번호는 30일 동안 쓰지 않으면 다음에 화면을 열 때 지워지며, \'회사\'는 번호 그대로를 저장하지 않습니다.',
           "방문 통계(Google Analytics·PostHog): 방문한 화면, 유입 경로, 누른 단추와 진행 단계, 기기·브라우저 정보를 모아 서비스 개선에 씁니다. 쿠키 안내에서 '동의'를 누른 경우에만 사용합니다.",
           "방문 수 세기(Vercel Web Analytics): 방문한 시각과 화면, 들어온 곳(다른 사이트 주소, 홍보 링크 이름), 나라·지역·도시, 기기 종류, 운영체제·브라우저의 종류와 버전, 문의·견적·예약 단추를 누른 일(누른 화면과 자리)을 셉니다. 쿠키를 쓰지 않고 기기에 아무것도 저장하지 않습니다. 방문은 접속 정보로 만든 값으로 구별하며, 업체가 이 방문 구별 정보를 24시간 뒤 자동으로 버립니다. 이름, 연락처, 예약 내용, 일정 번호는 보내지 않습니다. 쿠키 안내를 닫거나 설정에서 허용하지 않으시면 그 뒤로는 세지 않고, 기기 시간대가 유럽이면 동의하신 뒤에만 셉니다.",
         ],
@@ -596,7 +597,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '제12조 (개인정보처리방침의 변경)',
         body: `이 개인정보처리방침은 ${DATE.ko}부터 적용됩니다. 내용이 바뀌면 시행 7일 전부터 이 화면에 미리 알리고, 이전 판도 이 화면에서 볼 수 있게 두겠습니다.`,
         list: [
-          `${DATE.ko}: 초대받은 기사와 협력 회사가 쓰는 배차 화면을 새로 열면서 제1조, 제2조, 제3조, 제5조, 제6조, 제7조, 제10조에 그 화면에서 받는 정보, 쓰는 까닭, 보관 기간, 알림을 전달하는 업체(Google, Apple)를 더했습니다. 제3조에 배차 링크로 답한 기사의 기록과 기사가 받기로 한 금액 기록의 보관 기간을 적었습니다. 손님의 예약에서 새로 받는 정보는 없습니다.`,
+          `${DATE.ko}: 초대받은 기사와 협력 회사가 쓰는 배차 화면을 새로 열면서 제1조, 제2조, 제3조, 제5조, 제6조, 제7조, 제10조에 그 화면에서 받는 정보, 쓰는 까닭, 보관 기간, 알림을 전달하는 업체(Google, Apple)를 더했습니다. 제3조에 배차 링크로 답한 기사의 기록과 기사가 받기로 한 금액 기록의 보관 기간을 적었습니다. 제7조에 배차를 수락한 기사에게 손님 이름과 연락처를 제공하는 경우가 있다는 것과, 수락하기 전에 기사에게 보이는 것을 적었습니다. 손님의 예약에서 새로 받는 정보는 없습니다.`,
           `${formatPolicyDate('2026-12-27', 'ko')}: 제5·6조에 '회사' 운영자에게 예약·배차·결제·문의 알림을 전달하는 Discord Inc.를 새로 넣었습니다(이름·연락처·이메일·주소·요청사항은 보내지 않음). 제7조에서 배차 요청을 한 곳 또는 여러 렌터카 회사에 보낼 수 있다고 고치고, 제공 항목에 차종, 이용 시각과 공항 이동 시 항공편명·터미널·짐 개수, 기사가 이름 피켓을 드는 경우 피켓에 적을 이름을 더했으며, 배차 요청은 카카오톡 같은 메신저로 전달하고 받은 회사와 기사에게 운행이 끝난 뒤 1개월 안에 예약 정보를 지워 달라고 요청한다고 적었습니다. 기사가 수락하거나 거절하면 기사의 대화창에서 예약 정보가 지워진다는 문장은 뺐고, 대화가 그 메신저 회사의 서버에도 남을 수 있다고 적었습니다. 제5·6·10조: 쿠키를 쓰지 않는 방문 수 세기(Vercel Web Analytics)를 새로 넣었습니다. 방문한 화면, 들어온 곳, 나라·지역·도시, 기기·브라우저 종류, 문의·견적·예약 단추를 누른 일을 셉니다. 쿠키 안내를 닫거나 설정에서 허용하지 않으시면 그 뒤로는 세지 않고, 기기 시간대가 유럽이면 동의하신 뒤에만 셉니다. 제6·10조: 동의하신 경우에 모으는 방문 통계 항목에 누른 단추와 진행 단계를 적었습니다. 제3조: 결제하지 않은 공연 전용 밴 주문의 호텔 이름·주소, 전화번호, 회원 이메일 줄을 새로 넣었습니다(공연 날부터 1개월. 결제가 되었는지 확인하는 중인 주문은 확인을 마칠 때까지). 제1·3·6조: WhatsApp 사용자 이름을 쓰셔서 전화번호가 전달되지 않는 분의 WhatsApp 상담에서 전화번호 대신 저장하는 WhatsApp 사용자 번호를 더했습니다.`,
           `${formatPolicyDate('2026-12-17', 'ko')}: 제3조에 돈을 내고 받은 AI 여행 일정의 예약에 남은 여행 준비 정보와 '회사'가 지운 AI 여행 일정의 복구용 사본의 보관 기간을, 제4조에 데이터베이스 백업과 지운 파일의 보관 기간을 더했습니다. 제6조 표의 Google LLC 줄에도 같은 내용을 적었습니다. 제5조와 제6조에 문의·메일 분류와 답장 초안 작성에 AI를 쓰는 것과 그때 넘기는 항목을 더했습니다. 제1조·제3조·제5조·제6조에 WhatsApp 상담(상담 시작 글을 보낸 뒤 24시간 동안 받는 글)의 수집 항목과 보관 기간, 글을 주고받는 업체(미국), 답장 초안에 AI를 쓰는 것을 더했습니다. 제5조와 제6조에 지도 바탕 그림을 보내는 업체(CARTO, 새 바탕 그림은 OpenFreeMap)와 그 업체가 받는 항목을 더했습니다. 제1조·제5조·제6조에 꼭 갈 곳을 찾으려고 손님이 붙여 넣은 링크와 가게 이름을 쓰는 방법을 더했습니다. 제5조와 제6조에 예약 안내 메일 등 자동 메일을 보내는 업체(Resend, 미국)와 '회사' 도메인 메일 주소로 온 메일을 전달하는 업체(Namecheap, 미국), 그리고 각 업체가 받는 항목을 더했습니다. 제6조 구글 지갑 줄의 항목에 픽업·출발 시각(고른 경우)과 추정가 정산 안내(추정가로 결제한 예약만)를 더했습니다. 제1조·제2조에 제휴 숙소 QR 카드·링크의 숙소 코드(예약·결제 기록과 함께 저장, 소개비 정산에만 씀)를 더했습니다. 제9조에 개인정보 내부관리계획과, 관리자 화면 로그인에 쓰는 구글 계정에 2단계 인증을 켜 둔 것을 더했습니다.`,
           `${formatPolicyDate('2026-11-30', 'ko')}: 개인정보 파기, 처리 위탁, 국외 이전, 제3자 제공, 정보주체의 권리, 안전성 확보 조치, 쿠키, 처리방침 변경 조항을 새로 넣고, 수집 항목·처리 목적·보관 기간을 보완했습니다. 보호책임자 조항은 제4조에서 제11조로 옮겼습니다.`,
@@ -607,7 +608,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   ja: {
     pageTitle: 'プライバシーポリシー',
-    changeSummary: "招待されたドライバーと協力会社が使う配車ページを新しく開くにあたり、第1条・第2条・第3条・第5条・第6条・第7条・第10条に、そのページで受け取る情報、利用目的、保管期間、通知を配信する事業者（Google、Apple）を追加しました。第3条に、配車リンクで回答したドライバーの記録と、ドライバーが受け取ることにした金額の記録の保管期間を記載しました。お客様のご予約から新しく受け取る情報はありません。",
+    changeSummary: "招待されたドライバーと協力会社が使う配車ページを新しく開くにあたり、第1条・第2条・第3条・第5条・第6条・第7条・第10条に、そのページで受け取る情報、利用目的、保管期間、通知を配信する事業者（Google、Apple）を追加しました。第3条に、配車リンクで回答したドライバーの記録と、ドライバーが受け取ることにした金額の記録の保管期間を記載しました。第7条に、配車を承諾したドライバーにお客様のお名前と連絡先を提供する場合があることと、承諾前にドライバーに表示される内容を記載しました。お客様のご予約から新しく受け取る情報はありません。",
     articles: [
       {
         title: '第1条（収集する個人情報）',
@@ -623,7 +624,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           'WhatsApp相談のご利用時：WhatsAppの電話番号（WhatsAppのユーザー名をお使いで電話番号が当社に届かない場合は、代わりにWhatsAppが割り当てたユーザーID）、お客様が送ったメッセージ、送信・受信の時刻。写真・ファイル・位置情報などテキスト以外のメッセージは種類のみを残し、ファイル・写真の説明文・位置情報などの内容は保存しません',
           '提携宿泊施設のQRカードまたは宿泊施設から案内されたリンクからサイトを開いて予約した場合、または支払いを試みた場合：カードまたはリンクに含まれる宿泊施設コード。このコードにはお客様を特定できる情報は含まれません。Cookieへの同意の有無にかかわらずその予約・決済の記録と一緒に保存し、第3条の契約・決済の記録と同じ期間保管し、その宿泊施設との紹介料の精算にのみ使います。宿泊施設には、そのコードから入った予約の件数のみを伝えます。コードはお客様の端末には保存しません。',
           "配車ページのご利用時（招待されたドライバー）：氏名、Googleアカウントのメールアドレスとアカウント番号、ログインしたブラウザを識別する値、この情報の処理に同意した時刻、通知をオンにした場合は通知を受け取るアドレスとブラウザ情報、配車を承諾または辞退した時刻、運行状況のボタン（出発・到着・乗車・完了）を押した時刻、受け取ることにした金額",
-          "配車リンクで回答するドライバー：氏名、携帯電話番号を元に戻せない形に変換した値（本人かどうかの照合にのみ使い、番号そのものは保存しません）、配車を承諾または辞退した時刻、承諾した携帯電話を識別する値、受け取ることにした金額",
+          "配車を受け取るドライバー（リンクで回答するドライバーと招待されたドライバーの両方）：氏名、携帯電話番号を元に戻せない形に変換した値（本人かどうかの照合にのみ使い、番号そのものは保存しません。協力会社が招待されたドライバーに送った配車では保存しません）、協力会社の配車を最初に開いた時刻（その協力会社も見ることができます）、配車を承諾または辞退した時刻、承諾した携帯電話を識別する値、受け取ることにした金額",
           "配車を登録する協力会社の担当者：氏名、Googleアカウントのメールアドレスとアカウント番号、会社名、ログインしたブラウザを識別する値、この情報の処理に同意した時刻、通知をオンにした場合は通知を受け取るアドレスとブラウザ情報、登録した配車",
           '自動収集：サービス利用記録、アクセスログ、端末・ブラウザ情報、Cookie、接続IPアドレス',
         ],
@@ -633,7 +634,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           '満14歳未満のお子様：満14歳未満の方は、ご自身で会員登録やご予約をすることはできません。お子様が同行するご予約は、保護者の方がお子様の情報を入力し、同意してください。',
           '協力会社ポータル：協力会社（広告代理店）のスタッフが使う予約ポータルでは、スタッフのログイン用メールアドレス、予約内容（日付・時間・出発地・目的地・経由地・空港・メモ）、同行するインフルエンサーの氏名、スタッフが貼り付けた日程文を収集します。',
           'WhatsApp相談：相談案内ページ（/whatsapp-support）で同意したうえで、相談開始メッセージ「COCOTRIP SUPPORT START」をそのまま送ると、その時から24時間の間に送られたメッセージのみを保存します。開始メッセージそのもの、開始メッセージなしで送られたメッセージ、24時間が過ぎた後または相談が終わった後に送られたメッセージは保存しません。「STOP」または「COCOTRIP SUPPORT STOP」をそのまま送ると相談が終わります。再び相談するには、開始メッセージをもう一度送ってください。返信は当社の運営者が読んで直接確認した後にのみ送り、自動で送る返信はありません。返信の下書き作成にAIを使うことがあります（第5条・第6条）。新しい相談メッセージが届くと運営者に通知しますが、その通知にはメッセージ、電話番号、ユーザーIDを含めません。',
-          "配車ページ：氏名とメールアドレスは当社が招待する際に入力し、それ以外はドライバーや担当者が初めてログインして同意した後にのみ受け取ります。同意されないドライバーには、カカオトークなどのメッセンジャーのリンクで配車を送ります。位置情報は受け取りません。",
+          "配車ページ：氏名とメールアドレス、協力会社の担当者の会社名は当社が招待する際に入力します。アカウント番号、ログインしたブラウザを識別する値、通知を受け取るアドレスは、ドライバーや担当者が初めてログインして同意した後にのみ受け取ります。ドライバーの氏名と携帯電話番号は当社または協力会社が配車を送る際に入力するため、ドライバーが回答する前でも氏名と番号を変換した値が保存されます。同意されないドライバーには、カカオトークなどのメッセンジャーのリンクで配車を送ります。位置情報は受け取りません。",
           "協力会社が登録した配車：協力会社が入力した乗車場所・降車場所とドライバーの氏名は、その会社から委託を受けて当社が保管する情報です。お客様の氏名と電話番号は受け取りません。この情報の閲覧や削除は、配車を登録した会社と当社のどちらにもご請求いただけます。",
         ],
       },
@@ -671,13 +672,13 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ['消費者の苦情または紛争処理に関する記録', '3年（電子商取引法施行令第6条）。対応中の苦情・紛争は、対応を終えるまで'],
             ['表示・広告に関する記録', '6か月（電子商取引法施行令第6条）'],
             ['税務上の帳簿と証憑書類', '5年（国税基本法第85条の3）'],
-            ["配車ページに招待したドライバーと協力会社の担当者の氏名、メールアドレス、アカウント番号、会社名", "招待を終えるまで（1年間アクセスがない場合は削除します）"],
-            ["配車ページにログインした印", "ログインした日から30日まで使え、ログアウトするか招待が終わると削除します"],
+            ["配車ページに招待したドライバーと協力会社の担当者の氏名、メールアドレス、アカウント番号（同じ方かどうかを識別するために変換した値を含む）、会社名", "招待を終えるまで（1年間アクセスがない場合は、その後1日ほどで削除します）"],
+            ["配車ページにログインした印", "30日まで使え、配車ページを使い続けると再び30日に延長されます。ログアウトするか招待が終わると削除します"],
             ["配車ページでオンにした通知を受け取るアドレスとブラウザ情報", "通知をオフにするまで（招待が終わると一緒に削除します）"],
-            ["当社の配車リンクの記録（ドライバーの氏名、携帯電話番号を変換した値、回答した時刻）", "旅行終了後7日（旅行の最終日がわからない場合は、旅行初日から最長30日）"],
-            ["当社の配車を承諾したドライバーの氏名、運行日、受け取ることにした金額", "運行した年の税務申告期限から5年（国税基本法第85条の3）"],
+            ["当社の配車リンクの記録（ドライバーの氏名、携帯電話番号を変換した値、回答した時刻。承諾した時刻は下の金額の記録にも残ります）", "旅行終了後7日（旅行の最終日がわからない場合は、旅行初日から最長30日）"],
+            ["当社の配車を承諾したドライバーの氏名、予約番号、運行日、受け取ることにした金額、承諾した時刻と配車が別のドライバーに移った時刻", "運行した年（数日にわたる場合は最終日の年）の税務申告期限から5年（国税基本法第85条の3）"],
             ["協力会社が登録した配車の乗車場所と降車場所", "運行日の翌日から7日"],
-            ["協力会社が登録した配車のその他の記録（会社名、ドライバーの氏名、携帯電話番号を変換した値、日付、地域、金額、回答した時刻）", "運行日の翌日から30日（その会社の招待が終わると、これからの確定した運行を除いてすぐに削除します）"],
+            ["協力会社が登録した配車のその他の記録（会社名、ドライバーの氏名、携帯電話番号を変換した値、日付、地域、金額、開いた時刻、回答した時刻、運行状況のボタンを押した時刻）", "運行日の翌日から30日（その会社の招待が終わると、これからの確定した運行を除いてすぐに削除します）"],
             ['当社のメール受信箱（お問い合わせ箱）で受け付けたお問い合わせ', '対応完了から30日（紛争の証拠として残したお問い合わせは、消費者の苦情または紛争処理に関する記録と同じ期間）'],
             ['WhatsApp相談のメッセージ（お客様が送ったメッセージと当社が送った返信）', '相談の対応完了から30日（紛争の証拠として残した相談は、消費者の苦情または紛争処理に関する記録と同じ期間）。送らなかった返信の下書きは、作成した日から7日'],
             ['WhatsApp相談の進行記録（電話番号またはユーザーID、相談中・終了の状態、開始・終了の時刻）と、相談メッセージを受け付けないことにした番号またはユーザーIDの記録（メッセージの内容は含みません）', '自動で削除する期間はありません。開始メッセージなしで届いたメッセージを受け付けず、終わった相談が再び開かないようにするために必要なため残しておき、削除を請求された場合（第8条）は削除します。受け付けないことにした番号またはユーザーIDの記録は、その設定を解除するまで残ります'],
@@ -728,7 +729,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         table: {
           head: ['移転先（連絡先）', '移転先の国', '移転の時期・方法', '移転する項目', '利用目的', '保有・利用期間'],
           rows: [
-            ['Google LLC（googlekrsupport@google.com）', '米国', 'サービス利用時にネットワークで送信', '第1条の個人情報すべて', 'ログイン、情報の保存、メール送信、予約管理台帳と利用動向の統計（Googleスプレッドシート）、訪問統計（同意した場合）', '第3条の期間（データベースのバックアップと、お客様がアップロードしたファイルのうち削除したものは、第4条により最大7日間長く残る）'],
+            ['Google LLC（googlekrsupport@google.com）', '米国', 'サービス利用時にネットワークで送信', '第1条の個人情報すべて', 'ログイン、情報の保存、メール送信、予約管理台帳と利用動向の統計（Googleスプレッドシート）、訪問統計（同意した場合）、配車ページのログインと配車記録の保存、Chromeなどで受け取る配車通知の配信（通知を受け取るアドレス、送信時刻、暗号化した通知文）', '第3条の期間（データベースのバックアップと、お客様がアップロードしたファイルのうち削除したものは、第4条により最大7日間長く残る）'],
             ['Anthropic PBC（privacy@anthropic.com）', '米国', 'AI機能の利用時にネットワークで送信', '氏名、旅行情報（日程・都市・人数・宿泊先の住所・フライト時刻・食事制限・リクエスト）、AIチャットの会話内容、翻訳するお問い合わせ内容とコミュニティ投稿、協力会社ポータルの日程文、分類または返信の下書き作成の対象となるお問い合わせ・メール（送信者の氏名・メールアドレス、件名、内容。カスタマーサポートへのお問い合わせとそのメモを含む）、返信の下書きを作成するWhatsApp相談メッセージ（お客様が送ったメッセージと同じ相談の以前のメッセージ）、お客様が貼り付けたリンク・文章（動画のタイトル・説明・キャプション）と入力した店名','AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り、WhatsApp相談の返信の下書き作成、お問い合わせ・メールの分類と返信の下書き作成、お客様が貼り付けたリンク・店名からの場所の検索（Claude、優先して使用）。お客様の情報をAIの学習に使いません。', '処理後、移転先の方針で定める期間'],
             ['Google LLC — Gemini（googlekrsupport@google.com）', '米国', 'Claudeが使えない場合にネットワークで送信', 'Claudeと同じ項目', 'AIによる旅行プランの作成・修正、翻訳（お問い合わせ・コミュニティ投稿）、相談、協力会社ポータルの日程文の読み取り、WhatsApp相談の返信の下書き作成、お問い合わせ・メールの分類と返信の下書き作成、お客様が貼り付けたリンク・店名からの場所の検索（有料接続）。お客様の情報をAIの学習に使いません。', '処理後、移転先の方針で定める期間'],
             ['Google LLC — Googleウォレット（googlekrsupport@google.com）', '米国（Googleは世界各国のサーバーで処理するとのみ説明しています）', '予約確認メールの「Add to Google Wallet」ボタンを押したときに、お客様のブラウザからネットワークで送信（当社のサーバーからGoogleウォレットへ送ることはありません）', '氏名、予約番号、商品名、人数、旅行日、お迎え・出発の時刻（選んだ場合）、見積もりベース料金の精算のご案内（見積もり料金のご予約のみ）、予約番号またはPayPal注文番号から作るQRコードとカードの識別番号', 'モバイル予約確認カードをお客様のGoogleウォレットに保存・表示。GoogleはGoogle Wallet APIの利用規約に基づき、受け取った情報を自社サービスの提供・改善にも使うことがあります。', '移転先の方針で定める期間'],
@@ -764,8 +765,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         list: [
           '提供先：配車依頼を受け取ったレンタカー会社とその会社のドライバー。配車依頼は1社または複数のレンタカー会社に送ることができ、承諾した会社がそのご予約を担当します。担当する会社の名称は、お問い合わせいただければお知らせします。',
           '提供目的：送迎・移動など、ご予約の車両サービスの提供',
-          '提供項目：予約番号、商品、車種、利用日と時刻、人数、乗車・降車場所、（空港送迎の場合）フライト番号・ターミナル・荷物の数、（ドライバーがネームボードを持つ場合）予約を担当するドライバーにのみ、ボードに書くお名前、リクエスト',
-          '保有・利用期間：運行終了から1か月。配車依頼はカカオトークなどのメッセンジャーで送り、受け取ったレンタカー会社とドライバーに、運行終了から1か月以内に予約情報を削除するよう依頼します。会話はそのメッセンジャー会社のサーバーにも残ることがあります。招待されたドライバーには当社の配車ページでも送り、正確な場所とお客様の連絡先は配車を承諾したドライバーにのみ表示します。',
+          '提供項目：予約番号、商品、車種、利用日と時刻、人数、乗車・降車場所、（空港送迎の場合）フライト番号・ターミナル・荷物の数、（ドライバーがネームボードを持つ場合）予約を担当するドライバーにのみ、ボードに書くお名前、（当社が運行に必要と判断した場合）配車を承諾したドライバーにのみ、お客様のお名前と連絡先（電話番号、メッセンジャーID）、リクエスト',
+          '保有・利用期間：運行終了から1か月。配車依頼はカカオトークなどのメッセンジャーで送り、受け取ったレンタカー会社とドライバーに、運行終了から1か月以内に予約情報を削除するよう依頼します。会話はそのメッセンジャー会社のサーバーにも残ることがあります。招待されたドライバーには当社の配車ページでも送ります。ドライバーが承諾する前は、日付と時刻、人数、地域名のみを表示し、コンサート専用バンの場合は会場名も表示します。それ以外の正確な場所とお客様の連絡先は、配車を承諾したドライバーにのみ表示します。',
           '同意を拒否することができますが、拒否された場合は車両のご予約をご利用いただけません。',
         ],
         footer: 'Googleウォレットのカード：予約確認メールの「Add to Google Wallet」ボタンを押した場合にのみGoogle LLC（米国）に提供します。Googleはこの情報を自社サービスの提供・改善にも使うことがあるため委託ではなく提供であり、提供項目・目的・期間は第6条の表のGoogleウォレットの行と同じです。押さなくてもサービスのご利用に制限はありません。',
@@ -800,7 +801,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第10条（Cookieなど個人情報の自動収集装置の設置・運用および拒否）',
         body: '当社は、サービスの利用に必要な情報を記憶し、訪問統計をとるために、Cookieとブラウザのストレージを使用します。Cookieとは、ウェブサイトがお客様のブラウザに送信し、端末に保存される小さな情報です。',
         list: [
-          '必須の保存：ログイン状態、作成中の旅行プランとカート、言語とCookie設定を記憶します。サービスの利用に欠かせないため、Cookie設定にかかわらず使用します。配車ページに同意してログインすると、そのブラウザを識別するCookieを30日間保存し、ログアウトすると削除します。配車リンクで回答したドライバーの携帯電話には、次回番号を入力し直さなくてよいように、本人の氏名と番号、承諾した携帯電話を識別する値を保存します。番号は30日間使わなければ次にページを開いたときに削除され、当社は番号そのものを保存しません。',
+          '必須の保存：ログイン状態、作成中の旅行プランとカート、言語とCookie設定を記憶します。サービスの利用に欠かせないため、Cookie設定にかかわらず使用します。配車ページに同意してログインすると、そのブラウザを識別するCookieを30日間保存し（使い続けると再び30日に延長されます）、ログアウトすると削除します。配車リンクで回答したドライバーの携帯電話には、次回番号を入力し直さなくてよいように、本人の氏名と番号、承諾した携帯電話を識別する値を保存します。番号は30日間使わなければ次にページを開いたときに削除され、当社は番号そのものを保存しません。',
           '訪問統計（Google Analytics・PostHog）：閲覧したページ、流入経路、押したボタンと到達した手順、端末・ブラウザ情報を収集し、サービスの改善に使います。Cookieのお知らせで「同意する」を選んだ場合にのみ使用します。',
           '訪問数のカウント（Vercel Web Analytics）：訪問した時刻とページ、訪問元（他のサイトのアドレス、プロモーション用リンクの名前）、国・地域・都市、端末の種類、OS・ブラウザの種類とバージョン、お問い合わせ・見積もり・予約ボタンが押されたこと（押されたページと位置）を数えます。Cookieを使わず、端末には何も保存しません。訪問は接続情報から作る値で識別し、事業者がこの訪問の識別情報を24時間後に自動的に破棄します。氏名、連絡先、予約内容、プラン番号は送信しません。Cookieのお知らせを閉じるか、設定で許可しない場合は、それ以降は数えず、端末のタイムゾーンがヨーロッパの場合は、同意した後にのみ数えます。',
         ],
@@ -829,7 +830,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第12条（プライバシーポリシーの変更）',
         body: `本プライバシーポリシーは${DATE.ja}から適用されます。内容が変更される場合は、施行の7日前からこのページでお知らせし、以前の版もこのページでご覧いただけるようにします。`,
         list: [
-          `${DATE.ja}：招待されたドライバーと協力会社が使う配車ページを新しく開くにあたり、第1条・第2条・第3条・第5条・第6条・第7条・第10条に、そのページで受け取る情報、利用目的、保管期間、通知を配信する事業者（Google、Apple）を追加しました。第3条に、配車リンクで回答したドライバーの記録と、ドライバーが受け取ることにした金額の記録の保管期間を記載しました。お客様のご予約から新しく受け取る情報はありません。`,
+          `${DATE.ja}：招待されたドライバーと協力会社が使う配車ページを新しく開くにあたり、第1条・第2条・第3条・第5条・第6条・第7条・第10条に、そのページで受け取る情報、利用目的、保管期間、通知を配信する事業者（Google、Apple）を追加しました。第3条に、配車リンクで回答したドライバーの記録と、ドライバーが受け取ることにした金額の記録の保管期間を記載しました。第7条に、配車を承諾したドライバーにお客様のお名前と連絡先を提供する場合があることと、承諾前にドライバーに表示される内容を記載しました。お客様のご予約から新しく受け取る情報はありません。`,
           `${formatPolicyDate('2026-12-27', 'ja')}：第5条・第6条に、当社の運営者への予約・配車・決済・お問い合わせの通知を受け取るDiscord Inc.を追加しました（氏名・連絡先・メールアドレス・住所・リクエストは送信しません）。第7条で、配車依頼は1社または複数のレンタカー会社に送ることができると改め、提供項目に車種、利用の時刻と、空港送迎の場合のフライト番号・ターミナル・荷物の数、ドライバーがネームボードを持つ場合のボードに書くお名前を加え、配車依頼はカカオトークなどのメッセンジャーで送り、受け取ったレンタカー会社とドライバーに運行終了から1か月以内に予約情報を削除するよう依頼すると記載しました。ドライバーが承諾または辞退したときに予約情報がドライバーのチャットから削除されるという記載は削除し、会話がそのメッセンジャー会社のサーバーにも残ることがあると記載しました。第5条・第6条・第10条：Cookieを使わない訪問数のカウント（Vercel Web Analytics）を追加しました。閲覧したページ、訪問元、国・地域・都市、端末・ブラウザの種類、お問い合わせ・見積もり・予約ボタンが押されたことを数えます。Cookieのお知らせを閉じるか、設定で許可しない場合は、それ以降は数えず、端末のタイムゾーンがヨーロッパの場合は、同意した後にのみ数えます。第6条・第10条：同意した場合に収集する訪問統計の項目に、押したボタンと到達した手順を記載しました。第3条：お支払いが完了しなかったコンサート貸切バンの注文のホテル名・住所、電話番号、会員のメールアドレスの行を加えました（公演日から1か月。お支払いの有無を確認中の注文は、確認を終えるまで）。第1条・第3条・第6条：WhatsAppのユーザー名をお使いで電話番号が当社に届かない方のWhatsApp相談で、電話番号に代えて保存するユーザーID（WhatsAppが割り当てたもの）を加えました。`,
           `${formatPolicyDate('2026-12-17', 'ja')}：第3条に、お支払いのうえ受け取ったAI旅行プランの予約に残る旅行準備の情報と、当社が削除したAI旅行プランの復元用のコピーの保管期間を、第4条にデータベースのバックアップと削除したファイルの保管期間を加えました。第6条の表のGoogle LLCの行にも同じ内容を記載しました。第5条と第6条に、お問い合わせ・メールの分類と返信の下書き作成にAIを使うことと、その際に渡す項目を加えました。第1条・第3条・第5条・第6条に、WhatsApp相談（開始メッセージを送った後の24時間に受け付けるメッセージ）の収集項目と保管期間、メッセージをやり取りする事業者（米国）、返信の下書き作成にAIを使うことを加えました。第5条と第6条に、地図の背景画像を送る事業者（CARTO、新しい背景はOpenFreeMap）と、その事業者が受け取る項目を加えました。第1条・第5条・第6条に、必ず行く場所を探すためにお客様が貼り付けたリンクと店名を使う方法を加えました。第5条と第6条に、予約案内メールなどの自動メールを送信する事業者（Resend、米国）と、当社ドメインのメールアドレス宛てのメールを転送する事業者（Namecheap、米国）、そして各事業者が受け取る項目を加えました。第6条のGoogleウォレットの行の項目に、お迎え・出発の時刻（選んだ場合）と見積もりベース料金の精算のご案内（見積もり料金のご予約のみ）を加えました。第1条・第2条に、提携宿泊施設のQRカード・リンクの宿泊施設コード（予約・決済の記録と一緒に保存し、紹介料の精算にのみ使う）を加えました。第9条に、個人情報の内部管理計画と、管理者画面へのログインに使うGoogleアカウントで2段階認証を有効にしていることを加えました。`,
           `${formatPolicyDate('2026-11-30', 'ja')}：個人情報の破棄、処理の委託、国外移転、第三者提供、情報主体の権利、安全性確保措置、Cookie、ポリシー変更の条項を追加し、収集項目・利用目的・保管期間を補いました。個人情報保護責任者の条項は第4条から第11条に移りました。`,
@@ -840,7 +841,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
   },
   zh: {
     pageTitle: '隐私政策',
-    changeSummary: "因新开放供受邀司机及合作公司使用的派车页面，在第一条、第二条、第三条、第五条、第六条、第七条、第十条中新增该页面收集的信息、使用目的、保存期限及传送通知的企业（Google、Apple）。在第三条中写明通过派车链接回复的司机的记录及司机约定报酬记录的保存期限。不会从客人的预订中新增收集任何信息。",
+    changeSummary: "因新开放供受邀司机及合作公司使用的派车页面，在第一条、第二条、第三条、第五条、第六条、第七条、第十条中新增该页面收集的信息、使用目的、保存期限及传送通知的企业（Google、Apple）。在第三条中写明通过派车链接回复的司机的记录及司机约定报酬记录的保存期限。第七条中写明在某些情况下会向接受派车的司机提供客人的姓名及联系方式，以及司机接受之前可以看到的内容。不会从客人的预订中新增收集任何信息。",
     articles: [
       {
         title: '第一条（收集的个人信息）',
@@ -856,7 +857,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           '使用WhatsApp咨询时：WhatsApp电话号码（如您使用WhatsApp用户名，且您的电话号码未传送给本公司，则改为WhatsApp分配给您的用户ID）、您发送的消息、发送及接收时间。照片、文件、位置等非文字消息仅保留其类型，不保存文件、照片说明或位置等内容',
           '通过合作住宿的二维码卡片或住宿提供的链接打开网站并预订或尝试付款时：卡片或链接中包含的住宿代码。该代码不含任何可识别您身份的信息。无论您是否同意Cookie，该代码都会与该预订及付款记录一起保存，保存期限与第三条的合同及付款记录相同，且仅用于与该住宿结算介绍费。本公司向该住宿告知的仅为通过其代码产生的预订数量。本公司不会将该代码保存在您的设备上。',
           "使用派车页面时（受邀司机）：姓名、Google账号的电子邮箱及账号编号、用于识别登录浏览器的值、同意处理这些信息的时间、开启通知时接收通知的地址及浏览器信息、接受或拒绝派车的时间、按下行驶状态按钮（出发、到达、乘客上车、完成）的时间、约定的报酬金额",
-          "通过派车链接回复的司机：姓名、由手机号码转换而成且无法还原的值（仅用于核对是否为本人，不保存号码本身）、接受或拒绝派车的时间、用于识别接受派车的手机的值、约定的报酬金额",
+          "收到派车的司机（包括通过链接回复的司机和受邀司机）：姓名、由手机号码转换而成且无法还原的值（仅用于核对是否为本人，不保存号码本身；合作公司发给受邀司机的派车不保存该值）、首次打开合作公司派车的时间（该合作公司也可以看到）、接受或拒绝派车的时间、用于识别接受派车的手机的值、约定的报酬金额",
           "发布派车的合作公司负责人：姓名、Google账号的电子邮箱及账号编号、公司名称、用于识别登录浏览器的值、同意处理这些信息的时间、开启通知时接收通知的地址及浏览器信息、所发布的派车",
           '自动收集：服务使用记录、访问日志、设备及浏览器信息、Cookie、访问IP信息',
         ],
@@ -866,7 +867,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
           '未满14周岁的儿童：未满14周岁者不能自行注册或预订。包含儿童的预订，由监护人填写儿童信息并表示同意。',
           '合作方门户：在合作方（广告代理公司）员工使用的预订门户中，本公司收集员工的登录电子邮箱、预订内容（日期、时间、出发地、目的地、途经地、机场、备注）、同行网红的姓名以及员工粘贴的日程文本。',
           'WhatsApp咨询：在咨询说明页面（/whatsapp-support）同意后，原样发送咨询开始消息"COCOTRIP SUPPORT START"，本公司仅保存此后24小时内您发送的消息。开始消息本身、未发送开始消息而发送的消息，以及超过24小时后或咨询结束后发送的消息，均不保存。原样发送"STOP"或"COCOTRIP SUPPORT STOP"即可结束咨询；如需再次咨询，请重新发送开始消息。回复仅在本公司运营者阅读并亲自确认后发送，不会自动发送任何回复。撰写回复草稿时可能使用AI（第五条、第六条）。收到新的咨询消息时会通知运营者，但通知中不包含消息内容、您的电话号码及用户ID。',
-          "派车页面：姓名和电子邮箱由本公司在邀请时填写，其余信息仅在司机或负责人首次登录并同意后收集。不同意的司机将通过KakaoTalk等即时通讯软件的链接收到派车。不收集位置信息。",
+          "派车页面：姓名和电子邮箱以及合作公司负责人的公司名称由本公司在邀请时填写。账号编号、用于识别登录浏览器的值及接收通知的地址仅在司机或负责人首次登录并同意后收集。司机的姓名和手机号码由本公司或合作公司在发送派车时填写，因此在司机回复之前也会保存其姓名及由号码转换的值。不同意的司机将通过KakaoTalk等即时通讯软件的链接收到派车。不收集位置信息。",
           "合作公司发布的派车：合作公司填写的上车地点、下车地点及司机姓名，是本公司受该公司委托保管的信息。不收集客人的姓名及电话号码。如需查阅或删除这些信息，可向发布派车的公司或本公司任一方提出。",
         ],
       },
@@ -904,13 +905,13 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
             ['消费者投诉或争议处理记录', '3年（电子商务法施行令第6条）。尚在处理中的投诉或争议，保留至处理完毕为止'],
             ['标示及广告记录', '6个月（电子商务法施行令第6条）'],
             ['税务账簿及凭证', '5年（国税基本法第85条之3）'],
-            ["受邀使用派车页面的司机及合作公司负责人的姓名、电子邮箱、账号编号、公司名称", "至邀请结束为止（1年内未访问则删除）"],
-            ["派车页面的登录标记", "自登录之日起最多可使用30日，退出登录或邀请结束时删除"],
+            ["受邀使用派车页面的司机及合作公司负责人的姓名、电子邮箱、账号编号（包括为识别是否为同一人而转换的值）、公司名称", "至邀请结束为止（1年未访问的，其后约1日内删除）"],
+            ["派车页面的登录标记", "最多可使用30日，继续使用派车页面时重新延长至30日；退出登录或邀请结束时删除"],
             ["在派车页面开启的通知的接收地址及浏览器信息", "至关闭通知为止（邀请结束时一并删除）"],
-            ["本公司派车链接的记录（司机姓名、由手机号码转换的值、回复时间）", "旅行结束后7日（无法得知旅行最后一天时，自旅行首日起最长30日）"],
-            ["接受本公司派车的司机的姓名、行驶日期、约定的报酬金额", "自行驶所在年度的报税期限起5年（国税基本法第85条之3）"],
+            ["本公司派车链接的记录（司机姓名、由手机号码转换的值、回复时间；接受派车的时间也会保留在下方的金额记录中）", "旅行结束后7日（无法得知旅行最后一天时，自旅行首日起最长30日）"],
+            ["接受本公司派车的司机的姓名、预订编号、行驶日期、约定的报酬金额、接受时间及派车转给其他司机的时间", "自行驶所在年度（行驶多日时为最后一天所在年度）的报税期限起5年（国税基本法第85条之3）"],
             ["合作公司发布的派车的上车地点及下车地点", "行驶日结束后7日"],
-            ["合作公司发布的派车的其他记录（公司名称、司机姓名、由手机号码转换的值、日期、地区、金额、回复时间）", "行驶日结束后30日（该公司的邀请结束时，除尚未进行的已确认行程外立即删除）"],
+            ["合作公司发布的派车的其他记录（公司名称、司机姓名、由手机号码转换的值、日期、地区、金额、打开时间、回复时间、按下行驶状态按钮的时间）", "行驶日结束后30日（该公司的邀请结束时，除尚未进行的已确认行程外立即删除）"],
             ['通过本公司电子邮箱（咨询箱）收到的咨询', '处理完毕后30日（作为争议证据保留的咨询，保存期限与消费者投诉或争议处理记录相同）'],
             ['WhatsApp咨询消息（您发送的消息及本公司发送的回复）', '咨询处理完毕后30日（作为争议证据保留的咨询，保存期限与消费者投诉或争议处理记录相同）。未发送的回复草稿，自创建之日起7日'],
             ['WhatsApp咨询进行记录（电话号码或用户ID、咨询进行中或已结束的状态、开始及结束时间）及本公司决定不接收其咨询消息的号码或用户ID的记录（不含消息内容）', '没有自动删除的期限。为拒收未发送开始消息而发来的消息、并防止已结束的咨询被重新开启，需要保留这些记录；如您要求删除（第八条），将予以删除。决定不接收的号码或用户ID的记录保留至取消该设置为止'],
@@ -961,7 +962,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         table: {
           head: ['接收方（联系方式）', '转移国家', '转移时间及方式', '转移项目', '使用目的', '保留及使用期限'],
           rows: [
-            ['Google LLC（googlekrsupport@google.com）', '美国', '使用服务时通过网络传输', '第一条所列全部个人信息', '登录、信息存储、邮件发送、预订管理台账及使用趋势统计（Google表格）、访问统计（经同意时）', '第三条规定的期限（数据库备份及已删除的您上传的文件依第四条最多再保留7日）'],
+            ['Google LLC（googlekrsupport@google.com）', '美国', '使用服务时通过网络传输', '第一条所列全部个人信息', '登录、信息存储、邮件发送、预订管理台账及使用趋势统计（Google表格）、访问统计（经同意时）、派车页面的登录及派车记录的存储、在Chrome等浏览器中接收的派车通知的传送（接收通知的地址、发送时间、加密后的通知内容）', '第三条规定的期限（数据库备份及已删除的您上传的文件依第四条最多再保留7日）'],
             ['Anthropic PBC（privacy@anthropic.com）', '美国', '使用AI功能时通过网络传输', '姓名、行程信息（日期、城市、人数、住宿地址、航班时间、饮食限制、需求）、AI聊天对话内容、需翻译的咨询内容及社区帖子、合作方门户的日程文本、需分类或撰写回复草稿的咨询及邮件（发件人姓名及电子邮箱、标题、内容，含客户支持咨询及其备注）、需撰写回复草稿的WhatsApp咨询消息（您发送的消息及同一咨询中之前的消息）、您粘贴的链接和文字（视频标题、说明及帖子文案）以及您输入的店名','AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本、撰写WhatsApp咨询的回复草稿、咨询及邮件的分类与回复草稿的撰写、从您粘贴的链接或店名中查找地点（Claude，优先使用）。不将客户信息用于AI训练。', '处理后按接收方政策规定的期限'],
             ['Google LLC — Gemini（googlekrsupport@google.com）', '美国', '无法使用Claude时通过网络传输', '与Claude相同的项目', 'AI行程的制定及修改、翻译（咨询内容及社区帖子）、聊天咨询、读取合作方门户的日程文本、撰写WhatsApp咨询的回复草稿、咨询及邮件的分类与回复草稿的撰写、从您粘贴的链接或店名中查找地点（付费连接）。不将客户信息用于AI训练。', '处理后按接收方政策规定的期限'],
             ['Google LLC — Google钱包（googlekrsupport@google.com）', '美国（Google仅说明其在世界多个国家的服务器上处理数据）', '您点击预订确认邮件中的"Add to Google Wallet"按钮时，从您的浏览器通过网络传输（本公司服务器不会向Google钱包另行发送）', '姓名、预订编号、产品名称、人数、旅行日期、接送或出发时间（如已选择）、预估价结算说明（仅限按预估价支付的预订），以及根据预订编号或PayPal订单编号生成的二维码和卡片识别编号', '将移动端预订确认卡保存并显示在您的Google钱包中。根据Google Wallet API服务条款，Google也可能将收到的信息用于提供和改进其服务。', '按接收方政策规定的期限'],
@@ -997,8 +998,8 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         list: [
           '接收方：收到您预订派车请求的租车公司及其司机。派车请求可以发送给一家或多家租车公司，由接受请求的公司负责该预订。如需了解被指派公司的名称，请与我们联系。',
           '提供目的：提供接送、出行等您预订的车辆服务',
-          '提供项目：预订编号、产品、车型、使用日期及时间、人数、上车及下车地点、（机场接送时）航班号、航站楼、行李件数、（司机举接机牌时）仅向负责该预订的司机提供接机牌上的姓名、需求',
-          '保留及使用期限：行驶结束后1个月。派车请求通过KakaoTalk等即时通讯软件发送，本公司会请接收的租车公司及司机在行驶结束后1个月内删除预订信息。对话也可能保留在该即时通讯软件公司的服务器上。对受邀司机也会通过本公司的派车页面发送，准确地点及客人的联系方式仅向接受派车的司机显示。',
+          '提供项目：预订编号、产品、车型、使用日期及时间、人数、上车及下车地点、（机场接送时）航班号、航站楼、行李件数、（司机举接机牌时）仅向负责该预订的司机提供接机牌上的姓名、（本公司认为行驶所需时）仅向接受派车的司机提供客人的姓名及联系方式（电话号码、即时通讯软件账号）、需求',
+          '保留及使用期限：行驶结束后1个月。派车请求通过KakaoTalk等即时通讯软件发送，本公司会请接收的租车公司及司机在行驶结束后1个月内删除预订信息。对话也可能保留在该即时通讯软件公司的服务器上。对受邀司机也会通过本公司的派车页面发送。司机接受之前仅显示日期和时间、人数及地区名称，演唱会专车还会显示场馆名称。其他准确地点及客人的联系方式仅向接受派车的司机显示。',
           '您可以拒绝同意，但拒绝后将无法预订车辆。',
         ],
         footer: 'Google钱包卡：仅在您点击预订确认邮件中的"Add to Google Wallet"按钮时向Google LLC（美国）提供。Google也可能将这些信息用于提供和改进其自身服务，因此属于提供而非委托，提供的项目、目的及期限与第六条表中Google钱包一行相同。不点击也不影响您使用服务。',
@@ -1033,7 +1034,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第十条（Cookie等个人信息自动收集装置的设置、运营及拒绝）',
         body: '本公司使用Cookie及浏览器存储来记住使用服务所需的信息并进行访问统计。Cookie是网站发送至您的浏览器并保存在您设备上的少量信息。',
         list: [
-          '必要存储：记住您的登录状态、正在制定的行程和购物车以及语言和Cookie设置。此类存储为使用服务所必需，因此与Cookie设置无关。同意并登录派车页面后，会保存用于识别该浏览器的Cookie 30日，退出登录时删除。通过派车链接回复的司机的手机上，会保存其本人的姓名和号码以及用于识别接受派车的手机的值，以便下次无需重新输入号码。号码在30日未使用后，下次打开页面时会被删除，本公司不保存号码本身。',
+          '必要存储：记住您的登录状态、正在制定的行程和购物车以及语言和Cookie设置。此类存储为使用服务所必需，因此与Cookie设置无关。同意并登录派车页面后，会保存用于识别该浏览器的Cookie 30日（继续使用时重新延长至30日），退出登录时删除。通过派车链接回复的司机的手机上，会保存其本人的姓名和号码以及用于识别接受派车的手机的值，以便下次无需重新输入号码。号码在30日未使用后，下次打开页面时会被删除，本公司不保存号码本身。',
           '访问统计（Google Analytics、PostHog）：收集浏览的页面、访问来源、点击的按钮及到达的步骤，以及设备和浏览器信息，用于改进服务。仅在您于Cookie提示中选择"同意"时使用。',
           '访问计数（Vercel Web Analytics）：对访问的时间和页面、访问来源（其他网站的地址、推广链接的名称）、国家、地区和城市、设备类型、操作系统和浏览器的类型及版本，以及联系、报价和预订按钮被点击的情况（所在页面和位置）进行计数。不使用Cookie，也不在您的设备上保存任何内容。访问通过由访问信息生成的值加以区分，服务商会在24小时后自动丢弃该访问识别信息。不发送姓名、联系方式、预订内容和行程编号。如果您关闭Cookie提示或在设置中不允许，此后将不再计数；如果您设备的时区在欧洲，仅在您同意后才会计数。',
         ],
@@ -1062,7 +1063,7 @@ const CONTENT: Record<PolicyLang, { pageTitle: string; changeSummary: string; ar
         title: '第十二条（隐私政策的变更）',
         body: `本隐私政策自${DATE.zh}起施行。如有变更，将自施行前7日起在本页面提前告知，并在本页面保留以往版本供查阅。`,
         list: [
-          `${DATE.zh}：因新开放供受邀司机及合作公司使用的派车页面，在第一条、第二条、第三条、第五条、第六条、第七条、第十条中新增该页面收集的信息、使用目的、保存期限及传送通知的企业（Google、Apple）。在第三条中写明通过派车链接回复的司机的记录及司机约定报酬记录的保存期限。不会从客人的预订中新增收集任何信息。`,
+          `${DATE.zh}：因新开放供受邀司机及合作公司使用的派车页面，在第一条、第二条、第三条、第五条、第六条、第七条、第十条中新增该页面收集的信息、使用目的、保存期限及传送通知的企业（Google、Apple）。在第三条中写明通过派车链接回复的司机的记录及司机约定报酬记录的保存期限。第七条中写明在某些情况下会向接受派车的司机提供客人的姓名及联系方式，以及司机接受之前可以看到的内容。不会从客人的预订中新增收集任何信息。`,
           `${formatPolicyDate('2026-12-27', 'zh')}：在第五条和第六条中新增接收本公司运营者的预订、派车、付款及咨询通知的Discord Inc.（不发送姓名、联系方式、电子邮箱、地址及需求）。第七条改为派车请求可以发送给一家或多家租车公司，提供项目增加了车型、使用时间，机场接送时还包括航班号、航站楼、行李件数，司机举接机牌时还包括接机牌上的姓名，并写明派车请求通过KakaoTalk等即时通讯软件发送，本公司会请接收的租车公司及司机在行驶结束后1个月内删除预订信息。删除了司机接受或拒绝派车请求时预订信息将从司机聊天窗口中删除的表述，并写明对话也可能保留在该即时通讯软件公司的服务器上。第五条、第六条、第十条：新增不使用Cookie的访问计数（Vercel Web Analytics）。对浏览的页面、访问来源、国家、地区和城市、设备和浏览器的类型，以及联系、报价和预订按钮被点击的情况进行计数。如果您关闭Cookie提示或在设置中不允许，此后将不再计数，且如果您设备的时区在欧洲，仅在您同意后才会计数。第六条、第十条：在经同意时收集的访问统计项目中，新增点击的按钮及到达的步骤。第三条：新增未付款的演唱会专车订单中的酒店名称、地址、电话号码和会员电子邮箱一行（保留期限为演出之日起1个月；仍在确认是否已付款的订单，保留至确认完毕为止）。第一条、第三条、第六条：对于使用WhatsApp用户名且电话号码未传送给本公司的用户，新增在WhatsApp咨询中代替电话号码保存的用户ID（由WhatsApp分配）。`,
           `${formatPolicyDate('2026-12-17', 'zh')}：在第三条中新增付款后获得的AI行程的预订中旅行准备信息及本公司删除的AI行程的恢复用副本的保存期限，并在第四条中新增数据库备份及已删除文件的保存期限，同时在第六条表中的Google LLC一行注明相同内容。并在第五条和第六条中新增使用AI对咨询及邮件进行分类并撰写回复草稿的内容及为此传送的项目。并在第一条、第三条、第五条和第六条中新增WhatsApp咨询（发送开始消息后24小时内接收的消息）的收集项目及保存期限、传送消息的企业（美国）以及使用AI撰写回复草稿的内容。并在第五条和第六条中新增提供地图底图图片的企业（CARTO，新底图为OpenFreeMap）及其接收的项目。并在第一条、第五条、第六条中新增为查找必去地点而使用您粘贴的链接和店名的方式。并在第五条和第六条中新增发送预订通知邮件等自动邮件的企业（Resend，美国）、转发发送至本公司域名邮箱的邮件的企业（Namecheap，美国）及各企业接收的项目。在第六条Google钱包一行的项目中新增接送或出发时间（如已选择）及预估价结算说明（仅限按预估价支付的预订）。并在第一条、第二条中新增合作住宿二维码卡片或链接中的住宿代码（与预订及付款记录一起保存，仅用于结算介绍费）。并在第九条中新增个人信息内部管理计划，以及用于登录管理员页面的Google账号已开启两步验证的内容。`,
           `${formatPolicyDate('2026-11-30', 'zh')}：新增个人信息销毁、处理委托、跨境转移、向第三方提供、信息主体权利、安全保障措施、Cookie及政策变更条款，并补充了收集项目、处理目的和保存期限。个人信息保护负责人条款由第四条移至第十一条。`,
