@@ -41,6 +41,7 @@ export default function ProfitSettlement() {
   const [exporting, setExporting] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<CostRow>(EMPTY_COST);
+  const [editBase, setEditBase] = useState<CostRow>(EMPTY_COST); // 고치기를 열 때의 값. 바꾼 칸만 저장하려고 둔다
   const [saving, setSaving] = useState(false);
   const [bookings, setBookings] = useState<BookingRow[]>([]);
   const [bookingState, setBookingState] = useState<LiveState>('checking');
@@ -51,13 +52,14 @@ export default function ProfitSettlement() {
   const [reloadKey, setReloadKey] = useState(0);
   const [loadedMonth, setLoadedMonth] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [month, setMonth] = useState(() => formatYM(new Date()));
+  const [month, setMonth] = useState(() => new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 7)); // 투어 날짜와 같은 한국 달력의 이번 달
   const [requestedMonth, setRequestedMonth] = useState(month);
   if (requestedMonth !== month) {
     setRequestedMonth(month);
     setLoadedMonth(null);
     setBookings([]); // 지난번에 보던 달의 예약이 새 달 이름 아래에 남지 않게 한다
     setBookingState('checking');
+    setCostIds(new Set()); // 다시 돌아온 달의 비용도 새로 읽어 확인한다. 그사이 다른 기기에서 고쳤을 수 있다
     setCostsFailed(false);
     setError(null);
     setEditingId(null);
@@ -169,7 +171,9 @@ export default function ProfitSettlement() {
       setCostsFailed(false);
     }).catch((err) => {
       console.error('[ProfitSettlement] costs load error:', err);
-      if (!cancelled) setCostsFailed(true);
+      if (cancelled) return;
+      setCostIds(new Set()); // 앞서 확인한 값도 지금 값인지 모른다
+      setCostsFailed(true);
     });
     return () => { cancelled = true; };
   }, [bookings, reloadKey]);
@@ -191,19 +195,25 @@ export default function ProfitSettlement() {
   const { totalRev, totalCost, totalProfit, avgMargin } = summarizeSettlement(enriched);
 
   function startEdit(bookingId: string) {
-    setEditDraft(costs.get(bookingId) || { ...EMPTY_COST });
+    const now = costs.get(bookingId) || EMPTY_COST;
+    setEditBase(now);
+    setEditDraft({ ...now });
     setEditingId(bookingId);
   }
 
   async function saveCosts(bookingId: string) {
+    if (costState !== 'live') return;
+    // 바꾼 칸만 적는다. 통째로 적으면 그사이 다른 기기에서 고친 다른 칸을 옛 값으로 덮는다.
+    const changed = Object.fromEntries(Object.entries(editDraft).filter(([key, value]) => value !== editBase[key as keyof CostRow])) as Partial<CostRow>;
+    if (Object.keys(changed).length === 0) { setEditingId(null); return; }
     setSaving(true);
     try {
       await setDoc(doc(db, 'booking_costs', bookingId), {
-        ...editDraft,
+        ...changed,
         updatedAt: serverTimestamp(),
       }, { merge: true });
-      setCosts((prev) => new Map(prev).set(bookingId, { ...editDraft })); // 저장하는 사이 달을 넘겼어도 새 달의 비용을 덮지 않는다
-      setEditingId(null);
+      setCosts((prev) => new Map(prev).set(bookingId, { ...(prev.get(bookingId) || EMPTY_COST), ...changed })); // 저장하는 사이 달을 넘겼어도 새 달의 비용을 덮지 않는다
+      setEditingId((open) => (open === bookingId ? null : open));
     } catch (err) {
       console.error('[ProfitSettlement] save error:', err);
       alert('저장 실패: ' + (err instanceof Error ? err.message : 'unknown'));
@@ -393,7 +403,7 @@ export default function ProfitSettlement() {
                     <td className="p-3 max-md:block max-md:px-0 max-md:pb-0 max-md:pt-2">
                       {isEditing ? (
                         <button
-                          disabled={saving}
+                          disabled={saving || costState !== 'live'}
                           onClick={() => saveCosts(row.bookingId)}
                           aria-label="비용 저장"
                           className="p-1.5 bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 rounded transition-colors disabled:opacity-50 max-md:flex max-md:min-h-[44px] max-md:w-full max-md:items-center max-md:justify-center max-md:gap-2"

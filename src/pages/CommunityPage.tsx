@@ -1006,6 +1006,12 @@ export function CommunityPostPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<'not-found' | 'request' | null>(null);
   const [reply, setReply] = useState('');
+  // 쓰던 댓글은 쓴 사람 것이다. 다른 계정으로 바뀌면 비운다.
+  const [writer, setWriter] = useState(user?.uid || '');
+  if (user && user.uid !== writer) {
+    setWriter(user.uid);
+    setReply('');
+  }
   // 전송 표시는 시작한 글·로그인에 묶는다 — 다른 글로 옮기면 옛 전송이 새 글 버튼을 잠그지 않는다.
   const [sendingFor, setSendingFor] = useState<{ postId: string | undefined; user: typeof user } | null>(null);
   const sending = sendingFor !== null && sendingFor.postId === postId && sendingFor.user === user;
@@ -1194,7 +1200,15 @@ function CommentCard({ postId, comment, onDeleted }: { postId: string; comment: 
 }
 
 // ── 작성 ──
+/** 쓰던 글과 사진은 쓴 사람 것이다. 같은 탭에서 다른 계정으로 바뀌면 빈 화면으로 다시 연다. */
 export function CommunityComposePage() {
+  const { user } = useAuth();
+  const [writer, setWriter] = useState(user?.uid || '');
+  if (user && user.uid !== writer) setWriter(user.uid);
+  return <CommunityComposeForm key={writer} />;
+}
+
+function CommunityComposeForm() {
   const { language } = useLanguage();
   const { user, loading: authLoading } = useAuth();
   const copy = COPY[language];

@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
   user: { uid: 'admin', email: '2001leety@gmail.com', getIdToken: async () => 'synthetic-token' } as unknown,
   subs: [] as unknown[],
   costs: vi.fn(),
+  setDoc: vi.fn(async () => {}),
   exportXlsx: vi.fn(),
   productDraft: vi.fn(), productPublished: vi.fn(), productSave: vi.fn(),
   zoneDraft: vi.fn(), zonePublished: vi.fn(), zoneSave: vi.fn(),
@@ -33,13 +34,13 @@ vi.mock('../../src/components/admin/accountingExport', () => ({ exportAccounting
 vi.mock('@/lib/tours-firestore', () => ({ fetchDraft: h.productDraft, fetchTourById: h.productPublished, saveDraft: h.productSave, publishDraft: vi.fn() }));
 vi.mock('@/lib/zone-courses-firestore', () => ({ fetchDraft: h.zoneDraft, fetchZoneCourseById: h.zonePublished, saveDraft: h.zoneSave, publishDraft: vi.fn() }));
 vi.mock('firebase/firestore', () => ({
-  collection: () => ({}), query: () => ({}), where: () => ({}), orderBy: () => ({}), doc: () => ({}), setDoc: vi.fn(), serverTimestamp: vi.fn(),
+  collection: () => ({}), query: () => ({}), where: () => ({}), orderBy: () => ({}), doc: () => ({}), setDoc: h.setDoc, serverTimestamp: vi.fn(),
   getDocs: h.costs,
   onSnapshot: (_q: unknown, _o: unknown, next: Sub['next'], fail: Sub['fail']) => { h.subs.push({ next, fail }); return () => {}; },
 }));
 
 const snap = (docs: Doc[], fromCache = false) => ({ docs, empty: docs.length === 0, metadata: { fromCache }, forEach: (fn: (d: Doc) => void) => docs.forEach(fn) });
-const month = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+const month = () => new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 7); // 화면과 같이 한국 날짜의 달
 const booking = (id: string): Doc => ({ id, data: () => ({ productType: 'charter_dmz', tourDate: `${month()}-10`, amountUSD: 100, amountKRW: 145000, status: 'CONFIRMED', bookerName: 'Guest' }) });
 const cost = (id: string, driverFee: number): Doc => ({ id, data: () => ({ driverFee }) });
 const reply = (body: unknown, ok = true) => ({ ok, status: ok ? 200 : 500, json: async () => body });
@@ -122,6 +123,70 @@ describe('monthly settlement', () => {
     expect(screen.queryByRole('table')).toBeNull();
     expect(card('총 매출')).toHaveTextContent('확인 중');
   });
+
+  it('coming back to a month, the costs read before do not count until they are read again', async () => {
+    h.costs.mockResolvedValueOnce(snap([cost('B1', 0)]));
+    await open();
+    await act(async () => sub().next(snap([booking('B1')])));
+    expect(card('순이익')).toHaveTextContent('145,000원');
+    fireEvent.click(screen.getByRole('button', { name: '다음 달' }));
+    fireEvent.click(screen.getByRole('button', { name: '지난달' }));
+    h.costs.mockRejectedValueOnce(new Error('unavailable')); // 그사이 다른 기기에서 기사비가 45,000 이 됐다
+    await act(async () => sub().next(snap([booking('B1')])));
+    expect(card('순이익')).toHaveTextContent('확인 실패');
+    expect(screen.getByRole('button', { name: '회계 엑셀' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '비용 고치기' })).toBeDisabled();
+  });
+
+  it('an editor that is already open cannot save once the costs could not be read again', async () => {
+    h.costs.mockResolvedValueOnce(snap([cost('B1', 45000)]));
+    await open();
+    await act(async () => sub().next(snap([booking('B1')])));
+    fireEvent.click(screen.getByRole('button', { name: '비용 고치기' }));
+    h.costs.mockRejectedValueOnce(new Error('unavailable'));
+    await act(async () => sub().next(snap([booking('B1')])));
+    const save = screen.getByRole('button', { name: '비용 저장' });
+    expect(save).toBeDisabled();
+    fireEvent.click(save);
+    expect(h.setDoc).not.toHaveBeenCalled();
+  });
+
+  it('saves only the cells that were changed, so a cost fixed on another device stays', async () => {
+    h.costs.mockResolvedValue(snap([cost('B1', 45000)]));
+    await open();
+    await act(async () => sub().next(snap([booking('B1')])));
+    fireEvent.click(screen.getByRole('button', { name: '비용 고치기' }));
+    fireEvent.change(screen.getByPlaceholderText('주차'), { target: { value: '5000' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '비용 저장' })); });
+    expect(h.setDoc).toHaveBeenCalledTimes(1);
+    const [, written, how] = h.setDoc.mock.calls[0] as unknown as [unknown, Record<string, unknown>, unknown];
+    expect(Object.keys(written).sort()).toEqual(['parkingCost', 'updatedAt']);
+    expect(how).toEqual({ merge: true });
+    expect(card('순이익')).toHaveTextContent('95,000원');
+  });
+});
+
+describe('writing in the community', () => {
+  it('a draft does not stay for the next person who signs in on the same tab', async () => {
+    const { CommunityComposePage } = await import('../../src/pages/CommunityPage');
+    const person = (uid: string) => ({ uid, email: `${uid}@example.test`, getIdToken: async () => 't' });
+    const page = () => <MemoryRouter initialEntries={['/community/new']}><CommunityComposePage /></MemoryRouter>;
+    const admin = h.user;
+    try {
+      h.user = person('A');
+      const view = render(page());
+      const text = () => view.container.querySelector<HTMLTextAreaElement>('#community-body')!;
+      fireEvent.change(text(), { target: { value: 'my draft' } });
+      h.user = null;
+      view.rerender(page());
+      h.user = person('A');
+      view.rerender(page());
+      expect(text().value).toBe('my draft'); // 같은 사람이 다시 들어오면 그대로
+      h.user = person('B');
+      view.rerender(page());
+      expect(text().value).toBe('');
+    } finally { h.user = admin; }
+  });
 });
 
 describe('morning briefing', () => {
@@ -172,7 +237,7 @@ describe('morning briefing', () => {
 describe('product and course editors', () => {
   const cases = [
     ['product', '/admin/products/edit/x', '/admin/products/edit/:tourId', h.productDraft, h.productPublished, h.productSave, () => import('../../src/pages/AdminProductEditor'), { slug: 'x', title: { ko: '원래 상품' } }],
-    ['course', '/admin/zone-courses/edit/x', '/admin/zone-courses/edit/:blockId', h.zoneDraft, h.zonePublished, h.zoneSave, () => import('../../src/pages/AdminZoneCourseEditor'), { id: 'x', title: { ko: '원래 코스' }, stops: [] }],
+    ['course', '/admin/zone-courses/edit/x', '/admin/zone-courses/edit/:blockId', h.zoneDraft, h.zonePublished, h.zoneSave, () => import('../../src/pages/AdminZoneCourseEditor'), { id: 'x', zone: '원래 코스', stops: [] }],
   ] as const;
 
   it.each(cases)('%s: a failed read opens no empty form that autosave could write over the original', async (_n, url, path, draft, published, save, load, doc) => {
@@ -198,6 +263,23 @@ describe('product and course editors', () => {
     const view = render(<MemoryRouter initialEntries={[url]}><Routes><Route path={path} element={<Editor />} /></Routes></MemoryRouter>);
     expect(await screen.findByRole('alert')).toHaveTextContent('찾지 못했습니다');
     expect(view.container.querySelector('input, select, textarea')).toBeNull();
+  });
+
+  it.each(cases)('%s: what was typed while an autosave was on its way is saved too', async (name, url, path, draft, _p, save, load, doc) => {
+    draft.mockResolvedValueOnce(doc);
+    const { default: Editor } = await load();
+    render(<MemoryRouter initialEntries={[url]}><Routes><Route path={path} element={<Editor />} /></Routes></MemoryRouter>);
+    const field = await screen.findByDisplayValue(name === 'product' ? '원래 상품' : '원래 코스');
+    vi.useFakeTimers();
+    let finish = () => {};
+    save.mockImplementationOnce(() => new Promise<void>((ok) => { finish = ok; }));
+    fireEvent.change(field, { target: { value: '첫 고침' } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    fireEvent.change(field, { target: { value: '마지막 고침' } });
+    await act(async () => { finish(); });
+    save.mockResolvedValue(undefined);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(save.mock.calls.map((call) => { const saved = call[1] as { title?: { ko: string }; zone?: string }; return saved.zone || saved.title?.ko; })).toEqual(['첫 고침', '마지막 고침']);
   });
 });
 

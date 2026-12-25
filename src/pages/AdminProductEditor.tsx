@@ -114,8 +114,9 @@ export default function AdminProductEditor() {
       if (!toSave) return;
       try {
         await saveDraft(tourId, toSave, user.uid);
-        setSavingState('saved');
         setLastSavedAt(Date.now());
+        if (pendingDraftRef.current !== toSave) return; // 저장하는 사이 더 고쳤다. 그것은 다음 저장이 맡는다(지우면 마지막 글자가 사라진다)
+        setSavingState('saved');
         pendingDraftRef.current = null;
       } catch (err) {
         setSavingState('idle');
@@ -156,12 +157,15 @@ export default function AdminProductEditor() {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
+    const pending = pendingDraftRef.current;
     try {
       setSavingState('saving');
       await saveDraft(tourId, draft, user.uid);
-      setSavingState('saved');
       setLastSavedAt(Date.now());
-      pendingDraftRef.current = null;
+      if (pendingDraftRef.current === pending) {
+        setSavingState('saved');
+        pendingDraftRef.current = null;
+      }
       toast.success('저장됨');
     } catch (err) {
       setSavingState('idle');
