@@ -3,6 +3,7 @@
  * 하루 전 기사님 안내 메일과 손으로 넣은 예약의 4일 전 안내 (2026-12-25). 손님·기사님 값은 모두 지어낸 것이다.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { buildDayBeforeEmail, guestDriverName, guestVehicle } from '../../api/_shared/guest-trip-mails.js';
 
 type Data = Record<string, any>;
 const h = vi.hoisted(() => ({
@@ -145,7 +146,7 @@ describe('누구에게, 언제', () => {
     const [mail] = h.mails;
     expect(mail.to).toBe('guest@example.com');
     for (const part of [mail.html, mail.text]) {
-      for (const want of ['가기사', '+82 10-1234-5678', '스타리아 12가3456', 'DMZ Charter', '2026-12-27', '09:30 (Korea time)', 'Made Up Hotel, Myeongdong', 'CT-20261220-AB12', '+82-10-8714-0611', 'cocotripkr@gmail.com']) expect(part).toContain(want);
+      for (const want of ['가기사', '+82 10-1234-5678', 'Hyundai Staria 12가3456', 'DMZ Charter', '2026-12-27', '09:30 (Korea time)', 'Made Up Hotel, Myeongdong', 'CT-20261220-AB12', '+82-10-8714-0611', 'cocotripkr@gmail.com']) expect(part).toContain(want);
       expect(part).not.toMatch(/secret-memo|owner-only|250000|77777|431|616161|202 555|replaces|refund|review/i);
     }
     expect(mail.html).toContain('href="tel:+821012345678"');
@@ -435,5 +436,32 @@ describe('손으로 넣은 예약의 4일 전 안내와 후기 부탁', () => {
     expect(isMemberBooking(hand(), { email: 'hand@example.com', emailVerified: true, uid: 'u' })).toBe(false);
     expect(handEnteredMailTo(hand())).toBe('hand@example.com');
     expect(handEnteredMailTo(site({ guestEmail: 'a@example.com', salesChannel: 'direct' }))).toBe('');
+  });
+});
+
+describe('외국 손님이 읽을 수 있는 기사님 이름과 차 이름', () => {
+  it.each([
+    ['김보기', '김보기 (Kim Bogi)'], ['홍길동 기사님', '홍길동 (Hong Gildong)'],
+    // 지어내지 않는 것: 이름이 아닌 부름말, 두 글자 성, 모르는 성, 이미 로마자
+    ['김기사', '김기사'], ['박 기사님', '박 기사님'], ['남궁민수', '남궁민수'], ['선우진', '선우진'], ['가기사', '가기사'], ['John Kim', 'John Kim'],
+  ])('이름 %s', (name, want) => {
+    for (const lang of ['en', 'ja', 'zh']) expect(guestDriverName(name, lang)).toBe(want);
+    expect(guestDriverName(name, 'ko')).toBe(name);
+  });
+
+  it.each([
+    ['스타리아 12가3456', 'Hyundai Staria 12가3456'], ['현대 스타리아 9인승 (12가3456)', 'Hyundai Staria 9-seater (12가3456)'], ['Hyundai Staria 34나5678', 'Hyundai Staria 34나5678'],
+    ['스타리아9인승 70아1234', 'Hyundai Staria 9-seater 70아1234'], ['카니발 하이리무진, 서울12바3456', 'Kia Carnival High Limousine, 서울12바3456'], ['staria_9', 'Hyundai Staria'], ['', ''],
+  ])('차 %s: 번호판은 한글 그대로', (vehicle, want) => {
+    expect(guestVehicle(vehicle, 'en')).toBe(want);
+  });
+
+  it('한국어 메일은 적힌 그대로, 영어 메일은 둘 다 보인다', () => {
+    const driver = { name: '김보기', phone: '+82 10-1234-5678', tel: '+821012345678', vehicle: '스타리아 12가3456' };
+    const en = buildDayBeforeEmail({ booking: site(), driver, language: 'en' });
+    for (const part of [en.html, en.text]) for (const want of ['김보기 (Kim Bogi)', 'Hyundai Staria 12가3456']) expect(part).toContain(want);
+    const ko = buildDayBeforeEmail({ booking: site(), driver, language: 'ko' }).text;
+    expect(ko).toContain('스타리아 12가3456');
+    expect(ko).not.toContain('Kim');
   });
 });

@@ -13,6 +13,7 @@ import { customerPickupLabel } from './place-labels.js';
 import { bookingPickupTime } from './pickup-time.js';
 import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME } from './booking-details.js';
 import { concertVanGuestRows, isConcertVanReturn } from './concert-van.js';
+import { romanizeHangulMechanical } from '../_transit_localization.js';
 
 const WHATSAPP = { href: 'https://wa.me/821087140611', text: '+82-10-8714-0611' };
 const EMAIL = 'cocotripkr@gmail.com';
@@ -178,6 +179,34 @@ ${table(contacts)}
   return { subject, html, text };
 }
 
+// 흔한 성은 여권에 많이 쓰는 꼴로. 나머지 글자는 소리대로 적는다.
+const SURNAMES = { 김: 'Kim', 이: 'Lee', 박: 'Park', 최: 'Choi', 정: 'Jung', 강: 'Kang', 조: 'Cho', 윤: 'Yoon', 장: 'Jang', 임: 'Lim', 오: 'Oh', 신: 'Shin', 권: 'Kwon', 황: 'Hwang', 안: 'Ahn', 송: 'Song', 전: 'Jeon', 홍: 'Hong', 유: 'Yoo', 고: 'Ko', 문: 'Moon', 양: 'Yang', 손: 'Son', 배: 'Bae', 백: 'Baek', 허: 'Heo', 남: 'Nam', 심: 'Shim', 노: 'Noh', 하: 'Ha', 곽: 'Kwak', 성: 'Sung', 차: 'Cha', 주: 'Joo', 우: 'Woo', 구: 'Koo', 민: 'Min', 류: 'Ryu', 나: 'Na', 진: 'Jin', 지: 'Ji', 엄: 'Eom', 채: 'Chae', 원: 'Won', 천: 'Cheon', 방: 'Bang', 공: 'Kong', 현: 'Hyun', 함: 'Ham', 변: 'Byun', 염: 'Yeom', 여: 'Yeo', 추: 'Choo', 도: 'Do', 소: 'So', 석: 'Seok', 선: 'Sun', 설: 'Seol', 마: 'Ma', 길: 'Gil', 연: 'Yeon', 위: 'Wi', 표: 'Pyo', 명: 'Myung', 기: 'Ki', 반: 'Ban', 왕: 'Wang', 금: 'Keum', 옥: 'Ok', 육: 'Yook', 인: 'In', 맹: 'Maeng', 제: 'Je', 모: 'Mo', 탁: 'Tak', 국: 'Kook', 어: 'Eo', 은: 'Eun', 편: 'Pyun', 용: 'Yong' };
+
+/**
+ * 외국 손님이 기사님을 부를 수 있게 한글 이름 옆에 로마자를 붙인다. 저장된 로마자가 없어 소리대로 적은 것이라 한글은 늘 남긴다.
+ * 성과 이름이 뚜렷한 두세 글자 한글 이름만. 두 글자 성(남궁 등)·모르는 성·다른 꼴은 받은 그대로 둔다.
+ */
+export function guestDriverName(name, lang) {
+  const raw = line(name, 40);
+  const found = lang === 'ko' ? null : /^([가-힣])([가-힣]{1,2})(?=$| ?기사님?$)/u.exec(raw);
+  if (!found || !Object.hasOwn(SURNAMES, found[1]) || /^(남궁|제갈|황보|사공|독고|선우)/u.test(raw) || /^기사/u.test(found[2])) return raw;
+  return `${found[1]}${found[2]} (${SURNAMES[found[1]]} ${romanizeHangulMechanical(found[2])})`;
+}
+
+// 긴 것을 먼저 적는다('그랜드스타렉스' 안에 '스타렉스'가 있다).
+const CAR_WORDS = [
+  [/(?:현대 ?|hyundai )?스타리아/giu, 'Hyundai Staria'], [/(?:현대 ?|hyundai )?(?:그랜드 ?)?스타렉스/giu, 'Hyundai Starex'], [/(?:현대 ?|hyundai )?쏠라티/giu, 'Hyundai Solati'], [/(?:현대 ?|hyundai )?카운티/giu, 'Hyundai County'],
+  [/(?:기아 ?|kia )?카니발/giu, 'Kia Carnival'], [/(?:메르세데스 ?)?(?:벤츠 ?)?스프린터/gu, 'Sprinter'], [/하이 ?리무진/gu, 'High Limousine'], [/리무진/gu, 'Limousine'],
+  [/(\d{1,2}) ?인승/gu, '$1-seater'], [/버스/gu, 'Bus'],
+];
+
+/** 차 이름은 영어로. 차 번호판은 실제 번호판과 견줘 봐야 해서 한글 그대로 둔다. */
+export function guestVehicle(vehicle, lang) {
+  const raw = line(customerVehicleLabel(vehicle), 60);
+  if (lang === 'ko') return raw;
+  return CAR_WORDS.reduce((text, [korean, english]) => text.replace(korean, ` ${english} `), raw).replace(/ +/g, ' ').replace(/ ([,.)])/g, '$1').replace(/\( /g, '(').trim();
+}
+
 /** 운영자가 이름 칸에 '-' 만 적은 예약이 있다(예약 캘린더). */
 const guestName = (name) => { const s = line(name, 60); return /[\p{L}\p{N}]/u.test(s) ? s : ''; };
 
@@ -208,7 +237,7 @@ export function buildDayBeforeEmail({ booking, name = '', driver, language, corr
     notice: correction ? d.replaces : '',
     name: guestName(name),
     intro: d.intro,
-    rows: [[t.driver, line(driver.name, 40)], [t.phone, driver.phone, `tel:${driver.tel}`], [t.vehicle, line(customerVehicleLabel(driver.vehicle), 60)], ...tripRows(f, t)],
+    rows: [[t.driver, guestDriverName(driver.name, lang)], [t.phone, driver.phone, `tel:${driver.tel}`], [t.vehicle, guestVehicle(driver.vehicle, lang)], ...tripRows(f, t)],
     notes: [f.placeNote, !f.back && !f.time ? d.noTime : '', !f.back && !f.place ? d.noPlace : '', d.help],
   });
 }
