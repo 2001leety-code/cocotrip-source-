@@ -79,11 +79,13 @@ button,a.call{display:flex;align-items:center;justify-content:center;width:100%;
 .no,a.call.no{background:none;color:#fff;font-size:19px;font-weight:600;min-height:54px;text-decoration:underline;text-underline-offset:4px}
 .copy{width:auto;min-height:44px;margin:9px 0 0;padding:0 14px;font-size:16px;font-weight:600;background:none;color:#fff;border:1.5px solid #fff;border-radius:0}
 button:disabled{opacity:.55}
-button:focus-visible,a:focus-visible,summary:focus-visible,.phone:focus-visible{outline:3px solid #fff;outline-offset:3px}
+button:focus-visible,a:focus-visible,summary:focus-visible,.phone:focus-visible,.find:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .who{display:block;font-weight:700;margin:16px 0 7px}
 .phone{display:block;width:100%;min-height:58px;border:0;border-radius:4px;background:#fff;color:var(--ink);font:inherit;font-size:25px;font-weight:700;letter-spacing:.05em;text-align:center;margin:0 0 12px}
 .phone::placeholder{color:#66635e;opacity:1;font-weight:500}
 .from{margin:0 28px 8px;border:3px solid var(--ink);outline:3px solid #fff;background:#fff;color:var(--ink);padding:6px 8px;text-align:center;font-size:19px;font-weight:700}
+.find{display:block;width:100%;min-height:52px;border:0;border-radius:4px;background:#fff;color:var(--ink);font:inherit;font-size:20px;font-weight:700;padding:0 12px;margin:0 0 8px}
+.find::placeholder{color:#66635e;opacity:1;font-weight:500}
 .map{display:flex;gap:9px;margin:12px 0 4px}
 .map a.call{flex:1;min-width:0;margin:0;font-size:21px}
 .map a.no{flex:0 1 38%}
@@ -266,28 +268,34 @@ function drive(){
 /** 운행하는 날: 타는 곳과 내리는 곳 길찾기, 그리고 상황 단추. 위치는 묻지 않는다 — 누른 때만 알린다. */
 var STEPS=[['go','출발했어요'],['here','타는 곳에 왔어요'],['aboard','손님 태웠어요'],['done','끝났어요']];
 function at(ms){var d=new Date(ms+324e5);return clock(('0'+d.getUTCHours()).slice(-2)+':'+('0'+d.getUTCMinutes()).slice(-2));}
+var mapTexts={}; // 기사님이 고친 말. 그 주소를 보는 동안에만 이 화면에 있다
 function rideDay(day,where){
-  var steps=day.steps,place=day.map&&(steps.aboard?day.map.dropoff:day.map.pickup); // 확실히 알아본 도로명, 지번, 호텔, 역 이름만 넘어온다(mapQuery)
+  var steps=day.steps,side=steps.aboard?'내리는 곳':'타는 곳',address=steps.aboard?where.dropoff:where.pickup;
   if(!day.map&&!steps.done)note('지금 주소를 확인하고 있어요. 확인되면 길찾기가 나와요.');
-  if(day.map&&!place&&!steps.done&&(steps.aboard?where.dropoff:where.pickup))note((steps.aboard?'내리는 곳':'타는 곳')+'은 주소 복사를 눌러 지도 앱에 붙여 찾아 주세요.');
-  if(place&&!steps.done){
-    var map=el('div','map');
-    [['카카오맵으로 길찾기','call','https://map.kakao.com/link/search/'],['네이버 지도','call no','https://map.naver.com/p/search/']].forEach(function(one,i){
-      var a=el('a',one[1],i?one[0]:(steps.aboard?'내리는 곳 길찾기':'타는 곳 길찾기'));a.href=one[2]+encodeURIComponent(place);a.target='_blank';a.rel='noopener noreferrer';
-      if(!i)a.setAttribute('aria-label',(steps.aboard?'내리는 곳':'타는 곳')+' '+one[0]);map.appendChild(a);
+  if(day.map&&address&&!steps.done){
+    // 지도 앱에는 이 칸의 글만 넘어간다. 확실히 알아본 도로명, 호텔, 역 이름만 미리 적혀 있고(mapQuery) 모르면 비어 있다
+    var key=side+address,box=el('input','find'),label=el('label','who',side+', 지도에서 찾을 말'),map=el('div','map'),links;
+    box.id='find';label.htmlFor='find';box.type='text';box.maxLength=80;box.autocomplete='off';box.placeholder='도로명이나 건물 이름';
+    box.value=key in mapTexts?mapTexts[key]:(steps.aboard?day.map.dropoff:day.map.pickup)||'';
+    links=[['카카오맵','call','https://map.kakao.com/link/search/'],['네이버 지도','call no','https://map.naver.com/p/search/']].map(function(one){
+      var a=el('a',one[1],one[0]);a.target='_blank';a.rel='noopener noreferrer';
+      a.onclick=function(e){if(!box.value.trim()){e.preventDefault();box.focus();}};map.appendChild(a);return [a,one[2]];
     });
-    view.appendChild(map);
+    function aim(){links.forEach(function(one){one[0].href=one[1]+encodeURIComponent(box.value.trim());});}
+    box.oninput=function(){mapTexts[key]=box.value;aim();};aim();
+    view.appendChild(label);view.appendChild(box);
+    note('지도 앱에는 이 칸의 글만 넘어가요. 호수, 비밀번호, 손님 이름은 적지 마세요.');view.appendChild(map);
   }
   if(!day.open&&!steps.go&&!steps.here&&!steps.aboard&&!steps.done)return;
-  var box=el('section','steps'),grid=el('div'),last=-1;
+  var pad=el('section','steps'),grid=el('div'),last=-1;
   STEPS.forEach(function(one,i){if(steps[one[0]])last=i;});
-  box.appendChild(el('p','',say(last===3?'운행을 끝냈어요. 고생하셨어요.':'누르면 운영자에게 알려 드려요')));
+  pad.appendChild(el('p','',say(last===3?'운행을 끝냈어요. 고생하셨어요.':'누르면 운영자에게 알려 드려요')));
   STEPS.forEach(function(one,i){
     var ms=steps[one[0]],b=el('button',ms?'done':i===last+1?'next':'',one[1]);b.type='button';b.disabled=!!ms||i<last||!day.open;
     if(ms)b.appendChild(el('small','',at(ms)));
     b.onclick=function(){pressed=one[0];send('step');};grid.appendChild(b);
   });
-  box.appendChild(grid);view.appendChild(box);
+  pad.appendChild(grid);view.appendChild(pad);
 }
 /** 확정 표지판이 멀리서 다가와 제자리에 선다. */
 function arrive(box){

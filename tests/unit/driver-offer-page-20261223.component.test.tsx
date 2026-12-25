@@ -673,10 +673,21 @@ it('운행하는 날: 길찾기가 타는 곳에서 내리는 곳으로 바뀌�
   expect(view().textContent).toContain('새가짜호텔 3층');
 });
 
-it('지도에 넘길 만큼 확실하지 않은 주소면 길찾기 대신 복사해 찾으라고 알려 준다', async () => {
-  await open({ ...ACCEPTED, known: true, day: { open: true, steps: {}, map: { pickup: '', dropoff: '가짜호텔' } } });
-  expect(view().querySelector('.map')).toBeNull();
-  expect(view().textContent).toContain('타는 곳은 주소 복사를 눌러 지도 앱에 붙여 찾아 주세요.');
+it('지도 앱에는 칸에 보이는 글만 넘어간다. 모르는 주소면 비어 있고, 고친 말은 다시 그려도 남는다', async () => {
+  const ride = (dropoff: string, steps: Json = {}) => ({ ...ACCEPTED, known: true, details: { ...ACCEPTED.details, dropoff }, day: { open: true, steps, map: { pickup: '', dropoff: '' } } });
+  await open(ride('가짜빌라 703 비번 1234'));
+  const box = () => view().querySelector('.find') as HTMLInputElement;
+  const links = () => [...view().querySelectorAll('.map a')] as HTMLAnchorElement[];
+  expect([view().querySelector('label[for=find]')!.textContent, box().value]).toEqual(['타는 곳, 지도에서 찾을 말', '']);
+  const click = new MouseEvent('click', { bubbles: true, cancelable: true }); links()[0].dispatchEvent(click);
+  expect(click.defaultPrevented).toBe(true); // 빈칸으로는 열리지 않는다
+  box().value = ' 가짜역 '; box().dispatchEvent(new Event('input'));
+  expect(links().map((a) => decodeURIComponent(a.href))).toEqual(['https://map.kakao.com/link/search/가짜역', 'https://map.naver.com/p/search/가짜역']);
+  answers = []; await press('출발했어요');
+  expect(box().value).toBe(' 가짜역 ');
+  answers = [{ state: 'accepted', driverName: ACCEPTED.driverName, known: true, day: { open: true, steps: { aboard: 1 } } }, ride('가짜빌라 703 비번 1234', { aboard: 1 })];
+  await press('손님 태웠어요'); await vi.advanceTimersByTimeAsync(5100);
+  expect([view().querySelector('label[for=find]')!.textContent, box().value]).toEqual(['내리는 곳, 지도에서 찾을 말', '']); // 주소가 바뀌면 고친 말도 새로
 });
 
 it('카카오톡 링크로 연 확정 화면에는 길찾기와 상황 단추가 없다', async () => {

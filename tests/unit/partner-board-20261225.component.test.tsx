@@ -242,7 +242,7 @@ it('화면을 열어 두면 운행 다음 날이 지났을 때, 인터넷이 끊
   later.mockRestore();
 });
 
-it('초대한 기사님과 이름이 비슷하면 다른 분인지 확인받고, 이름을 바꾸면 확인이 풀린다', async () => {
+it('초대한 기사님과 이름이 비슷하면 다른 분인지 확인받고, 이름이나 번호를 바꾸면 확인이 풀린다', async () => {
   board([], [{ id: 'm1', name: '박가짜', joined: true }]); show(); fireEvent.click(await screen.findByRole('button', { name: '새 배차 올리기' }));
   type('가는 지역', '강릉'); type('타는 지역', '서울역'); type('날짜', '2099-01-15'); type('시간', '09:00'); type('인원', '4'); type(/받는 금액/, '123000');
   type(/^타는 곳/, '가짜로 1'); type(/^내리는 곳/, '가짜호텔'); type('기사님 이름', '박가짜 인천'); type(PHONE, '01000002222');
@@ -250,15 +250,14 @@ it('초대한 기사님과 이름이 비슷하면 다른 분인지 확인받고,
   expect(screen.queryByLabelText(/다른 분이에요/)).toBeNull();
   world.post.mockResolvedValueOnce({ ok: false, code: 'SIMILAR_DRIVER' });
   press('배차 올리기');
-  fireEvent.click(await screen.findByLabelText('박가짜 인천 님은 초대한 기사님과 다른 분이에요'));
+  fireEvent.click(await screen.findByLabelText('박가짜 인천 님은 초대했던 기사님이 아니라 다른 분이에요'));
   type('기사님 이름', '박가짜 부산');
   expect(screen.queryByLabelText(/다른 분이에요/)).toBeNull();
-  type('기사님 이름', '박가짜 인천'); fireEvent.click(screen.getByLabelText(SAME));
-  world.post.mockResolvedValueOnce({ ok: false, code: 'SIMILAR_DRIVER' });
+  type('기사님 이름', '박가짜 인천');
+  type(PHONE, '01000003333'); // 번호만 바꿔도
+  expect(screen.queryByLabelText(/다른 분이에요/)).toBeNull();
+  type(PHONE, '01000002222'); fireEvent.click(screen.getByLabelText(SAME));
   press('배차 올리기');
-  expect(world.post.mock.calls[1][0].driver).toEqual({ name: '박가짜 인천', phone: '01000002222' });
-  fireEvent.click(await screen.findByLabelText('박가짜 인천 님은 초대한 기사님과 다른 분이에요'));
-  press('배차 올리기');
-  await waitFor(() => expect(world.post).toHaveBeenCalledTimes(3));
-  expect(world.post.mock.calls[2][0].driver).toEqual({ name: '박가짜 인천', phone: '01000002222', other: true });
+  await waitFor(() => expect(world.post).toHaveBeenCalledTimes(2));
+  expect(world.post.mock.calls[1][0].driver).toEqual({ name: '박가짜 인천', phone: '01000002222', other: true });
 });

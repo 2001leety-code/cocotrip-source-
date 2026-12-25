@@ -312,7 +312,9 @@ describe('Astra 1회차 (2026-12-25)', () => {
     expect((await send({}, { name: '김가짜 기사님', phone: DRIVER.phone })).json.code).toBe('REMOVED_DRIVER');
     expect((await send({}, { name: '인천 김가짜', phone: DRIVER.phone })).json.code).toBe('SIMILAR_DRIVER');
     expect((await send({}, { name: '김가짜 기사님', phone: DRIVER.phone, other: true })).json.code).toBe('REMOVED_DRIVER'); // 같은 이름은 확인해도 안 된다
-    expect((await send({}, { name: '이가짜', phone: '010-0000-2222' }, { againOf: id })).status).toBe(200);
+    // 별명은 이름으로 알 수 없어, 초대가 지워진 분이 있는 동안에는 늘 확인받는다
+    expect((await send({}, { name: '인천 형님', phone: DRIVER.phone }, { againOf: id })).json.code).toBe('CHECK_REMOVED');
+    expect((await send({}, { name: '이가짜', phone: '010-0000-2222', other: true }, { againOf: id })).status).toBe(200);
   });
 
   it('초대된 기사님과 이름이 비슷하면, 사장님이 다른 분이라고 확인해야 링크로 보낸다', async () => {

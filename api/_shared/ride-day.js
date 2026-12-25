@@ -55,37 +55,51 @@ export function rideReminder({ summary, acceptedAtMs, sent = [], nowMs }) {
 }
 
 /**
- * 지도 회사에 넘길 말. 확실히 알아본 것만 넘긴다. 적은 글을 다듬어 넘기지 않는다: 호수, 출입 번호, 손님 이름은 적는 꼴이 끝이 없다.
- *   1) 아는 시, 군 뒤에 바로 이어진 도로명이나 지번 — "서울 중구 퇴계로 77"
+ * 길찾기 칸에 미리 적어 둘 말. 기사님이 그 칸을 보고 고친 뒤 누를 때만 지도 앱으로 넘어간다. 확실히 알아본 것만 적고, 모르면 '' 로 비워 둔다.
+ *   1) 시, 군, 구(표에 있는 이름) 뒤에 이어진 도로명과 번호 — "서울 중구 퇴계로 77". 그 사이의 읍, 면, 동은 표에 없어 빼고 적는다
  *   2) 호텔 이름 한 낱말(지역은 우리 표의 이름을 붙인다), 또는 역, 공항, 터미널만 적은 글 — "강릉 가짜호텔", "서울역 1번 출구"
- * 나머지는 '' 이고, 화면은 길찾기 대신 주소를 복사하는 단추를 보인다. 어디에 붙일지는 기사님이 정한다.
+ * 지번은 적지 않는다: "정자동 703"이 땅 번호인지 집 호수인지 글만 보고는 알 수 없다.
  */
 const PROVINCE = /^(?:경기|강원|충북|충남|전북|전남|경북|경남|충청[남북]|전라[남북]|경상[남북])(?:특별자치)?도?$/;
 const METRO_GUN = /^(?:기장|달성|울주|강화|옹진|군위)군$/;
+const CITY_GU = /^(?:장안|권선|팔달|영통|수정|중원|분당|만안|동안|상록|단원|덕양|일산동|일산서|처인|기흥|수지|원미|소사|오정|상당|서원|흥덕|청원|동남|서북|완산|덕진|남|북|의창|성산|마산합포|마산회원|진해)구$/;
+const TAIL = /(?:특별자치시|특별자치도|특별시|광역시|시|군|도)$/;
+/** 표에 있는 시, 군, 도 이름인가 */
 function isRegion(word) {
-  if (PROVINCE.test(word)) return true;
+  if (PROVINCE.test(word) || METRO_GUN.test(word)) return true;
   const area = /^[가-힣]{2,8}$/.test(word) ? dispatchArea(word).split(' ').pop() : '';
-  return !!area && (word === area || word.replace(/(?:특별자치시|특별자치도|특별시|광역시|시|군|도)$/, '') === area);
+  return !!area && (word === area || word.replace(TAIL, '') === area);
 }
-const BUILDING = '(?:에이|비|씨|디|이|상가|관리|별관|본관|[가나다라마바사])동';
-const ROAD = '(?:\\d[·.]\\d+)?[가-힣][가-힣\\d·.]*(?:(?<!으)로|길)\\s?\\d+(?:-\\d+)?(?:번?길\\s?\\d+(?:-\\d+)?)?';
-const STREET = new RegExp(`(?<=^|\\s)(?!${BUILDING}|\\S*(?:비밀|번호|비번|암호|현관|출입|도어))(?:${ROAD}|[가-힣]+(?:[동리]|\\d가)\\s?\\d+(?:-\\d+)?(?:번지)?)(?=\\s|$)`, 'g');
-const HOTEL = /(?<=^|\s)[가-힣A-Za-z&]{1,15}(?:호텔|리조트)(?=\s|$)/;
+/** 앞의 시에 있는 구인가. "김진구" 같은 이름은 표에 없다 */
+function isGu(word, city) {
+  if (CITY_GU.test(word)) return true;
+  const [, area = ''] = /^[가-힣]{1,5}구$/.test(word) ? dispatchArea(`${city.replace(TAIL, '')} ${word}`).split(' ') : [];
+  return area === word || area === word.slice(0, -1);
+}
+/** 낱말들이 모두 "경기 수원시 팔달구 (읍면동)" 꼴이면 아는 이름만, 아니면 null */
+function regionsOf(words) {
+  const known = words.filter((word, n) => isRegion(word) || (n > 0 && isRegion(words[n - 1]) && isGu(word, words[n - 1])));
+  const rest = words.slice(known.length);
+  return known.length && known.every((word, n) => word === words[n]) && rest.length <= 2 && rest.every((word) => /^[가-힣]{1,5}\d?[읍면동리가]$/.test(word)) ? known : null;
+}
+const STREET = /(?<=[\s,])(?!\S*(?:비밀|번호|비번|암호|현관|출입|도어))(?:\d[·.]\d+)?[가-힣][가-힣\d·.]*(?:(?<!으)로|길)\s?\d+(?:-\d+)?(?:번?길\s?\d+(?:-\d+)?)?(?=[\s,(]|$)(?!\s*(?:호|동|층))/g;
+const HOTEL = /(?<=^|[\s,])[가-힣A-Za-z&]{1,15}(?:호텔|리조트)(?=[\s,(]|$)/;
 const STOP = /^(?:(\S+) )?((?:[가-힣]{1,8}(?:(?<![구지영])역|\d가역|터미널)|(?:인천|김포|김해|제주|[가-힣]{2})(?:국제)?공항))(?: ?((?:제 ?)?[12] ?(?:여객 ?)?터미널|T[12]|\d{1,2}번 ?출구))?(?: (?:앞|입구|정문|로비|도착장|출발장|\d층|(?:\d층 )?(?:도착장|출발장)))?$/i;
+const GUEST = /님|고객|손님/;
 export function mapQuery(address) {
-  const text = String(address || '').normalize('NFKC').split('\n')[0].replace(/[([{][^)\]}]*[)\]}]?/g, ' ').replace(/[\s,]+/g, ' ').trim();
+  const text = String(address || '').normalize('NFKC').split('\n')[0].replace(/\s+/g, ' ').trim();
   for (const found of text.matchAll(STREET)) {
-    const before = text.slice(0, found.index).trim().split(' ');
-    let from = before.length;
-    while (from > 0 && (isRegion(before[from - 1]) || METRO_GUN.test(before[from - 1]) || /^[가-힣]{1,6}[구읍면동리]$/.test(before[from - 1]))) from -= 1;
-    while (from < before.length && !isRegion(before[from])) from += 1; // 아는 시, 군부터
-    if (from < before.length) return [...before.slice(from), found[0]].join(' ').slice(0, 80);
+    const words = /(?:[가-힣]+\d?가?[\s,]+)*$/.exec(text.slice(0, found.index))[0].split(/[\s,]+/).filter(Boolean);
+    for (let from = 0; from < words.length; from += 1) {
+      const known = regionsOf(words.slice(from));
+      if (known) return [...known, found[0]].join(' ').slice(0, 80);
+    }
   }
   const stop = STOP.exec(text);
   const near = stop && stop[1] && isRegion(stop[1]) ? stop[1] : ''; // "속초 고속버스터미널"
-  if (stop && (!stop[1] || near || /^\d호선$|님$/.test(stop[1]))) return [near, stop[2], stop[3]].filter(Boolean).join(' ');
+  if (stop && !GUEST.test(stop[2]) && (!stop[1] || near || /^\d호선$|님$/.test(stop[1]))) return [near, stop[2], stop[3]].filter(Boolean).join(' ');
   const [hotel] = HOTEL.exec(text) || [];
-  if (!hotel || /님|고객|손님/.test(hotel)) return '';
+  if (!hotel || GUEST.test(hotel)) return '';
   const area = dispatchArea(text);
   return area && !area.includes('공항') ? `${area} ${hotel}` : hotel;
 }
