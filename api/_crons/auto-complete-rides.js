@@ -43,6 +43,7 @@ const maybeLong = (b) => /multi.?day|custom_estimate|\d\s*박/i.test(String(b.pr
  * 여행 마지막 날. 예약에는 마지막 날이 없을 때가 많아 주문 기록(order)의 날수를 함께 본다. 첫날을 옮긴 예약도 맞게 첫날에 날수를 더한다.
  * @returns {string|null} YYYY-MM-DD. 모르면 null
  */
+// 마지막 날은 그날을 포함한다(end inclusive): 3일짜리는 떠난 날 + 2일. 끝남은 마지막 날이 지난 다음 날부터.
 export function tripLastDay(b, order) {
   const first = String(b.tourDate || '').slice(0, 10);
   if (!isCalendarDate(first)) return null;
