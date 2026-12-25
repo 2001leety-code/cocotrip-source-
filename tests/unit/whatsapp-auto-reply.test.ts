@@ -30,7 +30,7 @@ const ENV: Record<string, string> = {
   WHATSAPP_REPLY_ENABLED: 'true', WHATSAPP_REPLY_SEND_ENABLED: 'true', WHATSAPP_REPLY_ACCESS_TOKEN: 'synthetic-token-only-123456',
 };
 const byId = new Map(loadChatEntries().map(item => [item.id, item]));
-const pick = (status: string, lang: string, ids: string) => `CHECK | status=${status} | lang=${lang} | entries=${ids}`;
+const pick = (status: string, lang: string, ids: string) => `CHECK | status=${status} | lang=${lang} | money=no | entries=${ids}`;
 
 type Row = Record<string, unknown> & { status?: string; text?: string; reason?: string; needsStaff?: boolean };
 type Options = { env?: Record<string, string>; flag?: boolean; startedAtMs?: number; seed?: Record<string, unknown>; model?: string | Error; sendResult?: unknown; alertOk?: boolean; onModel?: () => void | Promise<void> };
