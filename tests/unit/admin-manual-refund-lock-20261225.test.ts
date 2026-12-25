@@ -65,6 +65,31 @@ describe('다른 금액으로 두 번 나가지 않는다', () => {
     expect((await partial(60000)).status).toBe(200);
   });
 
+  it('앞선 요청의 결과를 모르면, 다시 누른 것이 분명히 거절돼도 다른 금액은 계속 막는다', async () => {
+    h.refund.mockResolvedValueOnce({ ok: false, code: 'PAYPAL_TIMEOUT', error: 'timeout', status: 504, outcomeUnknown: true });
+    h.refund.mockResolvedValueOnce({ ok: false, code: 'PAYPAL_AUTH_FAILED', error: 'no token', status: 502, outcomeUnknown: false });
+    await partial(50000);
+    await partial(50000);
+    const other = await partial(60000);
+    expect(other).toMatchObject({ status: 409, body: { code: 'OTHER_REFUND' } });
+    expect(other.body.error).toContain('환불 50,000원');
+    expect((await dispatchCancel()).status).toBe(409);
+    expect(h.refund).toHaveBeenCalledTimes(2);
+  });
+
+  it('같은 금액을 함께 누른 다른 사람의 요청이 아직 가는 중이면, 내 것이 거절돼도 풀지 않는다', async () => {
+    let answer: any;
+    h.refund.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    h.refund.mockResolvedValueOnce({ ok: false, code: 'PAYPAL_REFUND_FAILED', error: 'in progress', status: 502, outcomeUnknown: false });
+    const first = partial(50000);
+    await vi.waitFor(() => expect(h.refund).toHaveBeenCalledTimes(1));
+    expect((await partial(50000)).status).toBe(502);
+    answer({ ok: false, code: 'PAYPAL_TIMEOUT', error: 'timeout', status: 504, outcomeUnknown: true });
+    await first;
+    expect((await partial(60000)).status).toBe(409);
+    expect(h.refund).toHaveBeenCalledTimes(2);
+  });
+
   it('그 사이 손님 취소가 시작됐으면 보내지 않는다', async () => {
     const run = h.db.runTransaction.bind(h.db);
     h.db.runTransaction = async (...args: any[]) => { h.db.__patch(BOOKING, { status: 'CANCELING' }); return run(...args); };
