@@ -30,26 +30,27 @@ export default async function handler(req, res) {
   try {
     const db = initAdminDb('driver-home');
     if (!db) throw new Error('Firestore unavailable');
-    if (!(await getFailClosedRuntimeFlag(db, DISPATCH_APP_FLAG))) return send(404, { ok: false, code: 'OFF' });
+    let body = req.body;
+    if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
+    const { action, offerId } = body || {};
+    const leaving = req.method === 'POST' && action === 'leave'; // 스위치를 끈 뒤에도 로그아웃은 된다
+    if (!leaving && !(await getFailClosedRuntimeFlag(db, DISPATCH_APP_FLAG))) return send(404, { ok: false, code: 'OFF' });
     const session = sessionOf(req);
     const forget = () => { headers['Set-Cookie'] = sessionCookie(''); };
     const auth = await verifyUserToken(req);
     if (!auth.ok) { forget(); return send(auth.status, { ok: false, code: 'AUTH_FAILED' }); }
     const member = await memberOfLogin(db, auth);
     if (!member) { forget(); return send(403, { ok: false, code: 'NOT_INVITED' }); }
-    const fresh = await keepSession(db, member, session);
+    if (leaving) {
+      await endSession(db, member, session, auth.loginAt);
+      forget();
+      return send(200, { ok: true, data: {} });
+    }
+    const fresh = await keepSession(db, member, session, auth.loginAt);
     if (fresh) headers['Set-Cookie'] = sessionCookie(fresh);
 
     if (req.method === 'GET') return send(200, { ok: true, data: { name: member.name, offers: await memberOffers({ db, memberId: member.id }) } });
 
-    let body = req.body;
-    if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
-    const { action, offerId } = body || {};
-    if (action === 'leave') {
-      await endSession(db, member, fresh || session);
-      forget();
-      return send(200, { ok: true, data: {} });
-    }
     if (action === 'test') {
       const { sent } = await sendPushToUser(db, member.uid, { title: '시험 알림이에요', body: '새 배차도 이렇게 와요.', url: '/driver', tag: 'dispatch-test' });
       return send(200, { ok: true, data: { sent } });

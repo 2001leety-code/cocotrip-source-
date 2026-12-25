@@ -46,12 +46,12 @@ const call = async (handler: any, method: string, { body, query = {}, admin = fa
   await handler({ method, body, query, headers: { cookie, ...(admin ? { admin: '1' } : {}) } }, { writeHead: (code: number, out: any) => { status = code; set = out['Set-Cookie'] || ''; }, end: (out: string) => { text = out || ''; } });
   return { status, json: text ? JSON.parse(text) : null, set };
 };
-const login = (email = MAIL, uid = 'uid-kim', emailVerified = true) => { world.user = { ok: true, email, uid, emailVerified }; };
+const login = (email = MAIL, uid = 'uid-kim', emailVerified = true, loginAt = 100) => { world.user = { ok: true, email, uid, emailVerified, loginAt }; };
 const member = async (name = '김기사', email = MAIL) => { await addMember(world.db, { email, name }); return (await listMembers(world.db)).find((one: any) => one.email === email); };
 /** 초대하고, 자기 폰에서 로그인까지 한 기사님. session = 그 폰의 로그인 표시 */
 const invite = async (name = '김기사', email = MAIL) => {
   const one = await member(name, email);
-  const session = await keepSession(world.db, await memberOfLogin(world.db, { ok: true, email, uid: `uid-${one.id.slice(0, 6)}`, emailVerified: true }), '');
+  const session = await keepSession(world.db, await memberOfLogin(world.db, { ok: true, email, uid: email === MAIL ? 'uid-kim' : 'uid-lee', emailVerified: true }), '', 1);
   mine = mine || session;
   return { ...one, session };
 };
@@ -136,7 +136,7 @@ describe('알림으로 온 배차', () => {
     expect(json.data.offers[0].alerted).toBe(true);
     expect(world.push).toHaveBeenCalledTimes(1);
     const [, uid, alert] = world.push.mock.calls[0];
-    expect(uid).toBe(`uid-${one.id.slice(0, 6)}`);
+    expect(uid).toBe('uid-kim');
     clean(alert);
     const pass = passOf(alert.url);
     const { result } = await answer('view', pass);
@@ -205,7 +205,11 @@ describe('남의 손에 간 알림 주소 (2026-12-25 Astra)', () => {
     await answer('accept', pass, { seen: (await answer('view', pass)).result.seen });
     await closed();
     expect((await answer('guest', pass)).result.state).toBe('accepted');
-    expect((await answer('guest', pass, { nowMs: Date.now() + 31 * 86_400_000 })).result).toEqual({ state: 'reopen' });
+    // 30일 뒤에는 새로 온 알림이어도 다시 로그인해야 열린다
+    const later = Date.now() + 31 * 86_400_000;
+    const next = await makeOfferPass({ db: world.db, offerId: [...world.db.docs.keys()].find((key: any) => key.startsWith('driver_offers/')).split('/')[1], memberId: own.id, nowMs: later });
+    expect((await answer('guest', next, { nowMs: later })).result).toEqual({ state: 'reopen' });
+    expect((await answer('guest', next, { nowMs: Date.now() + 29 * 86_400_000 })).result.state).toBe('accepted');
   });
 
   it('로그인 표시는 화면이 읽지 못하는 쿠키로 한 번만 심고, 로그아웃하면 그 폰의 알림 주소도 닫힌다', async () => {
@@ -221,6 +225,33 @@ describe('남의 손에 간 알림 주소 (2026-12-25 Astra)', () => {
     expect((await call(home, 'POST', { cookie, body: { action: 'leave' } })).set).toMatch(/^cc_dispatch=; .*Max-Age=0/);
     expect((await answer('view', pass, { session })).result).toEqual({ state: 'reopen' });
     login('other@example.com'); expect((await call(home, 'GET', { cookie })).set).toMatch(/Max-Age=0/);
+  });
+
+  it('로그아웃과 엇갈려 늦게 온 물음은 로그인 표시를 되살리지 못하고, 다시 로그인하면 열린다', async () => {
+    const own = await member(); login();
+    const early = (await call(home, 'GET')).set.slice(12, 55); // 목록을 묻는 중이라 답(쿠키)이 아직 폰에 닿지 않았다
+    await call(home, 'POST', { body: { action: 'leave' } });
+    await postOffer([kim(own.id)]);
+    const pass = passOf(world.push.mock.calls[0][2].url);
+    expect((await answer('view', pass, { session: early })).result).toEqual({ state: 'reopen' });
+    expect((await call(home, 'GET')).set).toBe(''); // 로그아웃 뒤에 닿은, 같은 로그인의 물음
+    login(MAIL, 'uid-kim', true, 200);
+    expect((await answer('view', pass, { session: (await call(home, 'GET')).set.slice(12, 55) })).result.state).toBe('open');
+  });
+
+  it('스위치를 끈 뒤에도 로그아웃하면 로그인 표시가 지워진다', async () => {
+    await member(); login();
+    const cookie = (await call(home, 'GET')).set.split(';')[0];
+    await off();
+    expect(await call(home, 'POST', { cookie, body: { action: 'leave' } })).toMatchObject({ status: 200, set: expect.stringMatching(/Max-Age=0/) });
+    expect((await world.db.collection('dispatch_members').get()).docs[0].data().sessions).toEqual([]);
+  });
+
+  it('초대한 분을 고르면 이름이 같은 텔레그램 기사님의 등록 번호와 차는 버린다', async () => {
+    const own = await invite();
+    await postOffer([{ ...kim(own.id), chatId: '12345', vehicle: '가짜 12가 3456' }]);
+    const offer = [...world.db.docs].find(([key]: any) => key.startsWith('driver_offers/'))[1].data;
+    expect(offer).toMatchObject({ memberId: own.id, driverChatId: null, driverVehicle: '' });
   });
 
   it('지웠다가 같은 이메일로 다시 초대한 분께 앞 분의 배차가 보이지 않는다', async () => {

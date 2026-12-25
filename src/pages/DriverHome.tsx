@@ -94,8 +94,18 @@ function Account({ email, loading }: { email: string; loading: boolean }) {
     try { await signInWithGoogle(); } catch { setError('로그인하지 못했어요. 다시 눌러 주세요.'); } finally { setBusy(false); }
   };
 
+  /** 들어온 화면이 없을 때의 로그아웃(꺼진 뒤). 이 브라우저의 로그인 표시도 함께 지운다 */
+  const signOff = async () => {
+    setBusy(true); setError('');
+    try {
+      const res = await authFetch('/api/driver-home', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'leave' }) });
+      if (!res.ok && res.status !== 403) throw new Error('failed');
+      await signOutUser();
+    } catch { setError('로그아웃하지 못했어요. 다시 눌러 주세요.'); } finally { setBusy(false); }
+  };
+
   if (gate === 'loading') return <Shell><p className="dh-note" role="status">불러오는 중이에요.</p></Shell>;
-  if (gate === 'off') return <Shell><h1>아직 열지 않았어요</h1><p className="dh-note">배차는 지금처럼 카카오톡 링크로 보내 드려요.</p></Shell>;
+  if (gate === 'off') return <Shell><h1>아직 열지 않았어요</h1><p className="dh-note">배차는 지금처럼 카카오톡 링크로 보내 드려요.</p>{email && <button type="button" className="dh-text" disabled={busy} onClick={() => void signOff()}>로그아웃</button>}{error && <p className="dh-err" role="alert">{error}</p>}</Shell>;
   if (gate === 'failed') return <Shell><h1>불러오지 못했어요</h1><p className="dh-note">인터넷 연결을 확인하고 다시 눌러 주세요.</p><button type="button" className="dh-go" onClick={() => { setGate('loading'); void load(); }}>다시 불러오기</button></Shell>;
   if (gate === 'stranger') {
     return (

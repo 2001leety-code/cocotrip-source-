@@ -33,7 +33,7 @@ const blanksOf = ({ summary, details }: Preview) => [
   summary.time || summary.afterShow ? '' : '시간', summary.from ? '' : '타는 지역', summary.to ? '' : '가는 지역', ...details.missing,
 ].filter(Boolean);
 /** 배차 바로가기에 초대한 기사님(api/admin-dispatch-members.js). joined = 구글로 로그인한 적이 있다. 스위치가 꺼져 있으면 빈 목록이다. */
-interface Member { id: string; name: string; joined: boolean }
+interface Member { id: string; name: string; email: string; joined: boolean }
 /** alerted: 알림이 간 폰이 있다. undefined = 알림 받을 기사님을 고르지 않았다 */
 interface Made { alerted?: boolean; id: string; name: string; text: string; url: string; until: string }
 
@@ -104,7 +104,7 @@ function LinkForm({ orderID, driver, disabled }: Props) {
     if (accepted && !swap) { setError(ERRORS.ALREADY_ACCEPTED); return; }
     setBusy(true); setError(''); setMade(null); setCopied('');
     try {
-      const same = driver && driver.name === name.trim();
+      const same = !member && driver && driver.name === name.trim();
       const res = await fetch('/api/admin-driver-offers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await user.getIdToken()}` },
@@ -181,10 +181,11 @@ function LinkForm({ orderID, driver, disabled }: Props) {
         <label className="block text-sm text-gray-300">알림 받을 기사님
           <select className={`${INPUT} mt-1.5 min-h-[50px]`} value={member ? memberId : ''} onChange={(e) => { setMemberId(e.target.value); setPhone(''); setMade(null); setError(''); setCopied(''); }}>
             <option value="">알림 없이 카카오톡으로만</option>
-            {members.map((one) => <option key={one.id} value={one.id}>{one.name}{one.joined ? '' : ' (아직 로그인 전)'}</option>)}
+            {members.map((one) => <option key={one.id} value={one.id}>{one.name}, {one.email}{one.joined ? '' : ' (아직 로그인 전)'}</option>)}
           </select>
         </label>
       )}
+      {member && <p className="text-sm leading-6 text-amber-200">알림을 누른 분은 번호 없이 수락하고 손님 정보를 봅니다. {member.email} 계정이 이 배차를 맡길 분이 맞는지 확인해 주세요.{driver && driver.name === member.name ? ' 텔레그램에 등록된 같은 이름의 기사님과 다른 분일 수 있습니다.' : ''}</p>}
       <label className="block text-sm text-gray-300">기사 이름<input className={`${INPUT} mt-1.5`} value={name} onChange={edit(setTypedName)} maxLength={40} readOnly={!!member} /></label>
       <label className="block text-sm text-gray-300">기사 휴대폰 번호<input className={`${INPUT} mt-1.5`} type="tel" autoComplete="off" value={phone} onChange={edit(setPhone)} maxLength={20} /></label>
       <label className="block text-sm text-gray-300">기사님이 받는 금액 (원, 기름값과 통행료 포함)<input className={`${INPUT} mt-1.5`} inputMode="numeric" autoComplete="off" value={pay} onChange={edit(setPay)} maxLength={12} /></label>

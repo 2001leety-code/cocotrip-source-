@@ -42,6 +42,17 @@ describe('들어오기 전', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  it('쓰던 분은 꺼진 뒤에도 로그아웃할 수 있다', async () => {
+    world.user = { uid: 'u', email: 'kim@example.com' };
+    answer(404, { ok: false, code: 'OFF' });
+    render(<DriverHome />);
+    const out = await screen.findByRole('button', { name: '로그아웃' });
+    answer(200, { ok: true, data: {} });
+    fireEvent.click(out);
+    await waitFor(() => expect(world.out).toHaveBeenCalled());
+    expect(JSON.parse(world.fetch.mock.calls[0][1].body)).toEqual({ action: 'leave' });
+  });
+
   it('로그인 전이면 구글 로그인을 띄우고, 실패하면 다시 누르라고 한다', async () => {
     answer(401, { ok: false, code: 'AUTH_FAILED' });
     world.login = vi.fn(async () => { throw new Error('closed'); });
