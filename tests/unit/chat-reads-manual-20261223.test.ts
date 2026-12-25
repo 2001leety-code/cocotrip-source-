@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildChatInput, buildChatInstruction, chatFailureReply, TAX_OR_BOOKING, NOT_BOOKING, OWN_CANCEL, WRONG_CHARGE, NOT_SHOP_TAX, GIVE_BACK, CHANGE, CHAT_REST, EMERGENCY_BLOCK, composeChatReply, HANDOFF_REPLY, WHILE_WAITING, WRONG_PAYMENT, loadChatEntries, parseChatChoice } from '../../api/_shared/support-chat.js';
+import { buildChatInput, buildChatInstruction, chatFailureReply, TAX_OR_BOOKING, NOT_BOOKING, OWN_CANCEL, WRONG_CHARGE, NOT_SHOP_TAX, GIVE_BACK, CHANGE, CHAT_REST, EMERGENCY_BLOCK, composeChatReply, HANDOFF_REPLY, SHOP_TAX, WHILE_WAITING, WRONG_PAYMENT, loadChatEntries, parseChatChoice } from '../../api/_shared/support-chat.js';
 import { loadDraftEntries } from '../../api/_shared/support-manual-draft.js';
 import { CHAT_PRICE_TOURS } from '../../api/_shared/support-manual-prices.js';
 import { MANUAL_MORE } from '../../api/_shared/support-manual-more.js';
@@ -164,6 +164,16 @@ describe('one answer for every price and booking question', () => {
       ['ko', '세금 환불은 공항에서 받나요?'], ['ko', '택스 리펀드 어떻게 해요?'], ['ja', '免税の払い戻しはどこですか'], ['zh', '怎么退税？']] as const) {
       expect(told(text, line('answer', lang, 'INFO-12'), lang), text).toBe(both(lang));
     }
+    // A tax that no list reads as a refund, and nothing that answers it: where the shop's tax is paid back stands first, and stays without the team.
+    for (const raw of ['', line('handoff', 'en', 'none')]) for (const text of ['Where can I claim the VAT for things I bought in Myeongdong?', 'Where do I collect the tax on my shopping?']) {
+      const result = reply(raw, text);
+      expect(result.reply, text).toContain(`${SHOP_TAX.en}\n\n${WRONG_CHARGE.en}`);
+      expect(result.undelivered, text).toContain(SHOP_TAX.en);
+    }
+    expect(reply(line('answer', 'en', 'PAY-6'), 'Is VAT included?').reply).not.toContain(SHOP_TAX.en);
+    // Every case that CXL-1 leaves to a person, a strike too. And nobody is sent to a booking that they may not have.
+    for (const block of [OWN_CANCEL, WHILE_WAITING, byId.get('CXL-1')]) for (const lang of LANGS) expect(block?.[lang]).toMatch({ en: /weather, a cancelled flight, a strike, a disaster, an emergency such as illness/, ko: /날씨, 항공편 취소, 파업, 재해, 질병 같은 긴급한 사정/, ja: /ストライキ、災害、病気などの緊急の事情/, zh: /罢工、灾害、生病等紧急情况/ }[lang]);
+    for (const block of [OWN_CANCEL, WHILE_WAITING]) for (const lang of LANGS) expect(block[lang]).toMatch({ en: /If you have a booking, you can see it/, ko: /예약이 있으시면/, ja: /ご予約がある場合/, zh: /如果您已有预订/ }[lang]);
     // Any show, not only a concert, and the same in every language.
     for (const block of [OWN_CANCEL, WHILE_WAITING, byId.get('CXL-1')]) for (const lang of LANGS) expect(block?.[lang]).toMatch({ en: /show or concert that is cancelled or moved/, ko: /공연 취소나 날짜 변경/, ja: /公演の中止や日程変更/, zh: /演出取消或改期/ }[lang]);
     // The deadline is never told without what comes after it, nor "no refund" without the cases that the rule does not decide.
@@ -213,7 +223,7 @@ describe('one answer for every price and booking question', () => {
       '공항에서 세금 환급 방식을 현금에서 카드로 바꿀 수 있나요?', '출발까지 24시간 10분 남았어요. 투어 예약 환불은 어디서 신청하죠? 부가세 환불도 되나요?']) {
       const result = reply(raw, text);
       expect(result.reply, text).toContain(both('ko'));
-      for (const sent of [result.reply, result.undelivered]) expect(sent, text).toMatch(/전액 환불되고, 그보다 늦으면 환불되지 않습니다.*취소 가능 여부는 마이페이지나 예약 확인 메일/);
+      for (const sent of [result.reply, result.undelivered]) expect(sent, text).toMatch(/전액 환불되고, 그보다 늦으면 환불되지 않습니다.*취소 가능 여부를 마이페이지나 예약 확인 메일/);
       expect(NOT_BOOKING.ko).toContain('여기까지만 보시면 됩니다');
       expect(result.reply, text).not.toContain(byId.get('CXL-1')?.ko);
       expect(result.reply, text).not.toContain(CHANGE.ko);
