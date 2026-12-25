@@ -60,13 +60,15 @@ const answer = async (action: string, token: string, extra: any = {}) => (await 
 const stored = () => [...world.db.docs].filter(([key]: any) => key.startsWith(`${PARTNER_DISPATCHES}/`)).map(([, doc]: any) => doc.data);
 const flags = (value: any) => world.db.collection('admin_config').doc('runtime_flags').set(value);
 let boss: any;
+/** 처음 들어와 개인정보 글에 동의하고, 화면을 한 번 더 연다(로그인 표시가 심긴다) */
+const agree = async (one: any) => { as(one); const { consent } = (await call(home, 'GET')).json.data; await call(home, 'POST', { action: 'agree', text: consent.text }); return call(home, 'GET'); };
 
 beforeEach(async () => {
   phones.clear(); world.user = null;
   world.db = fakeDb({ 'admin_config/runtime_flags': BOTH });
   world.push = vi.fn(async () => ({ sent: 1, total: 1 }));
   world.notify = vi.fn(async () => {});
-  boss = await invite('나사장', '가짜관광'); as(boss);
+  boss = await invite('나사장', '가짜관광'); await agree(boss);
 });
 
 describe('들어올 수 있는 분', () => {
@@ -89,7 +91,7 @@ describe('들어올 수 있는 분', () => {
     const id = (await send()).json.data.id;
     as(await invite('김가짜')); expect((await send()).status).toBe(403);
     as({ email: 'none@example.com', name: 'x' }); expect((await call(partner, 'GET')).status).toBe(403);
-    as(await invite('다사장', '견본여행'));
+    await agree(await invite('다사장', '견본여행'));
     expect((await call(partner, 'GET')).json.data).toEqual({ account: expect.any(String), listNo: 0, company: '견본여행', drivers: [], dispatches: [] });
     expect((await call(partner, 'POST', { action: 'cancel', id })).status).toBe(404);
     expect(stored()[0].status).toBe('sent');
@@ -178,7 +180,7 @@ describe('기사님이 답할 때', () => {
   });
 
   it('초대한 기사님: 이어 준 사장님 배차만 알림으로 받고, 번호 없이 수락한다', async () => {
-    const kim = await invite('김가짜'); as(kim); await call(home, 'GET'); as(boss);
+    const kim = await invite('김가짜'); await agree(kim); as(boss);
     expect((await call(partner, 'GET')).json.data.drivers).toEqual([]); // 이어 주기 전에는 다른 회사 사장님께 보이지 않는다
     expect((await send({}, { memberId: kim.id })).json.code).toBe('MEMBER_CHANGED');
     await call(adminMembers, 'POST', { action: 'link', id: kim.id, ownerId: boss.id, on: true });
@@ -206,13 +208,13 @@ describe('기사님이 답할 때', () => {
     const token = tokenOf((await send()).json.data.text);
     const { seen } = await answer('view', token);
     await call(adminMembers, 'POST', { action: 'remove', id: boss.id });
-    expect((await answer('accept', token, { seen, phone: DRIVER.phone })).state).toBe('check');
-    expect(stored()[0].status).toBe('sent');
+    expect((await answer('accept', token, { seen, phone: DRIVER.phone })).state).toBe('invalid');
+    expect(stored()).toEqual([]);
   });
 });
 
 describe('Astra 1회차 (2026-12-25)', () => {
-  const join = async (one: any) => { as(one); await call(home, 'GET'); as(boss); await call(adminMembers, 'POST', { action: 'link', id: one.id, ownerId: boss.id, on: true }); return one; };
+  const join = async (one: any) => { await agree(one); as(boss); await call(adminMembers, 'POST', { action: 'link', id: one.id, ownerId: boss.id, on: true }); return one; };
   const acceptBy = async (token: string, extra: any = {}) => answer('accept', token, { seen: (await answer('view', token)).seen, ...extra });
 
   it('받은 알림의 주소는 그 기사님이 로그인한 폰에서만 열린다', async () => {
@@ -241,6 +243,7 @@ describe('Astra 1회차 (2026-12-25)', () => {
     const { id } = (await send({}, { name: '이가짜', phone: DRIVER.phone })).json.data;
     await call(adminMembers, 'POST', { action: 'remove', id: boss.id });
     await call(adminMembers, 'POST', { action: 'add', email: boss.email, name: '나사장', company: '견본여행' });
+    await agree(boss);
     const { account, ...rest } = (await call(partner, 'GET')).json.data;
     expect(rest).toEqual({ company: '견본여행', listNo: 0, drivers: [], dispatches: [] });
     expect(account).not.toBe(boss.id);

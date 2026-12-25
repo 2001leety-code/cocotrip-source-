@@ -12,7 +12,7 @@ import { FieldValue, fakeDb } from './helpers/fake-firestore';
 // @ts-expect-error — ESM .js (Vercel serverless 모듈)
 import { createDriverOffers, DRIVER_OFFER_PASSES, handleDriverOffer, makeOfferPass, memberOffers, offerSummary, sweepDriverOffers } from '../../api/_shared/driver-offer.js';
 // @ts-expect-error — ESM .js
-import { addMember, alertMember, keepSession, listMembers, memberOfLogin, offerAlertText, removeMember } from '../../api/_shared/dispatch-members.js';
+import { addMember, agreeMember, alertMember, keepSession, listMembers, memberOfLogin, offerAlertText, removeMember } from '../../api/_shared/dispatch-members.js';
 // @ts-expect-error — ESM .js
 import { RUNTIME_FLAG_KEYS } from '../../api/_shared/runtime-flags.js';
 
@@ -48,9 +48,15 @@ const call = async (handler: any, method: string, { body, query = {}, admin = fa
 };
 const login = (email = MAIL, uid = 'uid-kim', emailVerified = true, loginAt = 100) => { world.user = { ok: true, email, uid, emailVerified, loginAt }; };
 const member = async (name = '김기사', email = MAIL) => { await addMember(world.db, { email, name }); return (await listMembers(world.db)).find((one: any) => one.email === email); };
-/** 초대하고, 자기 폰에서 로그인까지 한 기사님. session = 그 폰의 로그인 표시 */
-const invite = async (name = '김기사', email = MAIL) => {
+/** 초대하고, 개인정보 글에 동의한 기사님. 로그인 표시는 아직 없다 */
+const agreed = async (name?: string, email = MAIL) => {
   const one = await member(name, email);
+  await agreeMember(world.db, { id: one.id, uid: email === MAIL ? 'uid-kim' : 'uid-lee', text: 'driver-20261225' });
+  return one;
+};
+/** 자기 폰에서 로그인까지 한 기사님. session = 그 폰의 로그인 표시 */
+const invite = async (name = '김기사', email = MAIL) => {
+  const one = await agreed(name, email);
   const session = await keepSession(world.db, await memberOfLogin(world.db, { ok: true, email, uid: email === MAIL ? 'uid-kim' : 'uid-lee', emailVerified: true }), '', 1);
   mine = mine || session;
   return { ...one, session };
@@ -106,7 +112,7 @@ describe('꺼져 있을 때', () => {
 
 describe('들어올 수 있는 분', () => {
   it('로그인 전 401, 초대 안 됨 403, 확인 안 된 이메일 403, 초대한 분 200', async () => {
-    await member();
+    await agreed();
     expect((await call(home, 'GET')).status).toBe(401);
     login('other@example.com'); expect((await call(home, 'GET')).json.code).toBe('NOT_INVITED');
     login(MAIL, 'uid-kim', false); expect((await call(home, 'GET')).json.code).toBe('NOT_INVITED');
@@ -120,7 +126,7 @@ describe('들어올 수 있는 분', () => {
     expect((await add({ email: 'not-mail', name: '김기사' })).json.code).toBe('INVALID_EMAIL');
     expect((await add({ email: MAIL, name: ' ' })).json.code).toBe('INVALID_NAME');
     const made = await add({ email: ` ${MAIL.toUpperCase()} `, name: '김기사' });
-    expect(made.json.data).toEqual({ on: true, partnerOn: false, members: [{ id: expect.stringMatching(/^[0-9a-f]{64}$/), email: MAIL, name: '김기사', joined: false, company: '', from: [] }] });
+    expect(made.json.data).toEqual({ on: true, partnerOn: false, members: [{ id: expect.stringMatching(/^[0-9a-f]{64}$/), email: MAIL, name: '김기사', joined: false, declined: false, company: '', from: [] }] });
     expect((await add({ email: MAIL, name: '다른이름' })).status).toBe(409);
     login(); expect((await call(home, 'GET')).status).toBe(200);
     expect((await call(adminMembers, 'POST', { admin: true, body: { action: 'remove', id: made.json.data.members[0].id } })).json.data.members).toEqual([]);
@@ -213,7 +219,7 @@ describe('남의 손에 간 알림 주소 (2026-12-25 Astra)', () => {
   });
 
   it('로그인 표시는 화면이 읽지 못하는 쿠키로 한 번만 심고, 로그아웃하면 그 폰의 알림 주소도 닫힌다', async () => {
-    const own = await member(); login();
+    const own = await agreed(); login();
     const first = await call(home, 'GET');
     expect(first.set).toMatch(/^cc_dispatch=[\w-]{43}; Path=\/api; Max-Age=2592000; HttpOnly; Secure; SameSite=Strict$/);
     const session = first.set.slice(12, 55); const cookie = `a=1; cc_dispatch=${session}; b=2`;
@@ -228,7 +234,7 @@ describe('남의 손에 간 알림 주소 (2026-12-25 Astra)', () => {
   });
 
   it('로그아웃과 엇갈려 늦게 온 물음은 로그인 표시를 되살리지 못하고, 다시 로그인하면 열린다', async () => {
-    const own = await member(); login();
+    const own = await agreed(); login();
     const early = (await call(home, 'GET')).set.slice(12, 55); // 목록을 묻는 중이라 답(쿠키)이 아직 폰에 닿지 않았다
     await call(home, 'POST', { body: { action: 'leave' } });
     await postOffer([kim(own.id)]);
@@ -240,7 +246,7 @@ describe('남의 손에 간 알림 주소 (2026-12-25 Astra)', () => {
   });
 
   it('스위치를 끈 뒤에도 로그아웃하면 로그인 표시가 지워진다', async () => {
-    await member(); login();
+    await agreed(); login();
     const cookie = (await call(home, 'GET')).set.split(';')[0];
     await off();
     expect(await call(home, 'POST', { cookie, body: { action: 'leave' } })).toMatchObject({ status: 200, set: expect.stringMatching(/Max-Age=0/) });
@@ -328,7 +334,7 @@ describe('바로가기 화면의 목록', () => {
   });
 
   it('시험 알림은 본인에게만 간다', async () => {
-    await member(); login();
+    await agreed(); login();
     expect((await call(home, 'POST', { body: { action: 'test' } })).json.data).toEqual({ sent: 1 });
     expect(world.push.mock.calls[0][1]).toBe('uid-kim');
   });

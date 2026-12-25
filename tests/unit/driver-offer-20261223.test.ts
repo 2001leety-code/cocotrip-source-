@@ -853,7 +853,7 @@ describe('거절·만료·점검', () => {
     const sweep = (nowMs: number) => sweepDriverOffers({ db: w.db, FieldValue, nowMs, onNobody: async (id: string) => { told.push(id); } });
     await sweep(NOW + 29 * MIN);
     expect(told).toEqual([]);
-    expect(await sweep(NOW + 31 * MIN)).toEqual({ expired: 4, unanswered: 1, deleted: 0 });
+    expect(await sweep(NOW + 31 * MIN)).toEqual({ expired: 4, unanswered: 1, deleted: 0, payDeleted: 0 });
     await sweep(NOW + 36 * MIN);
     expect(told).toEqual(['ORD-1']);
     expect((await sweep(NOW + 11 * DAY)).deleted).toBe(0);

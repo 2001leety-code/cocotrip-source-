@@ -97,6 +97,57 @@ describe('들어오기 전', () => {
   });
 });
 
+describe('개인정보 글', () => {
+  beforeEach(() => { world.user = { uid: 'u', email: 'kim@example.com' }; });
+  const consent = (more: object = {}, company = '') => answer(200, { ok: true, data: { name: '김가짜', consent: { text: company ? 'partner-20261225' : 'driver-20261225', declined: false, ...more }, ...(company ? { company } : {}) } });
+  const asked = () => world.fetch.mock.calls.filter((one) => one[1]?.body).map((one) => JSON.parse(one[1].body));
+
+  it('배차보다 먼저 보이고, 동의하면 본 글의 판을 보내고 들어간다', async () => {
+    consent();
+    render(<DriverHome />);
+    await screen.findByRole('heading', { name: '배차를 받으려면 이 정보가 필요해요' });
+    for (const word of ['받는 것', '쓰는 곳', '두는 기간', '안 받는 것']) expect(screen.getByText(word)).toBeTruthy();
+    expect(screen.getByRole('link', { name: '개인정보처리방침 보기' }).getAttribute('href')).toBe('/privacy');
+    expect(screen.queryByRole('button', { name: '알림 켜기' })).toBeNull();
+    home([OFFER]);
+    fireEvent.click(button('확인했고 동의해요'));
+    await screen.findByText('답을 기다리는 배차 1건');
+    expect(asked()).toEqual([{ action: 'agree', text: 'driver-20261225' }]);
+  });
+
+  it('카카오톡 링크를 고르면 그렇게 알려 주고, 나중에 마음을 바꿀 수 있다', async () => {
+    consent();
+    render(<DriverHome />);
+    const no = await screen.findByRole('button', { name: '카카오톡 링크로 받을게요' });
+    consent({ declined: true });
+    fireEvent.click(no);
+    await screen.findByRole('heading', { name: '카카오톡 링크로 보내 드릴게요' });
+    expect(asked()).toEqual([{ action: 'decline' }]);
+    fireEvent.click(button('이 화면에서 받기'));
+    button('확인했고 동의해요');
+  });
+
+  it('사장님께는 사장님 글이 보이고, 저장하지 못하면 다시 누르라고 하고, 로그아웃할 수 있다', async () => {
+    consent({}, '가짜관광');
+    render(<DriverHome />);
+    await screen.findByRole('heading', { name: '배차를 올리려면 이 정보가 필요해요' });
+    expect(screen.getByText(/회사 이름, 올린 배차/)).toBeTruthy();
+    answer(500, { ok: false, code: 'INTERNAL_ERROR' });
+    fireEvent.click(button('확인했고 동의해요'));
+    expect((await screen.findByRole('alert')).textContent).toContain('다시 눌러');
+    answer(200, { ok: true, data: {} });
+    fireEvent.click(button('로그아웃'));
+    await waitFor(() => expect(world.out).toHaveBeenCalled());
+  });
+
+  it('서버의 글이 새 판이면 옛 글에 동의하게 하지 않는다', async () => {
+    consent({ text: 'driver-20270101' });
+    render(<DriverHome />);
+    await screen.findByText('화면이 새로 바뀌었어요');
+    expect(screen.queryByRole('button', { name: '확인했고 동의해요' })).toBeNull();
+  });
+});
+
 describe('들어온 뒤', () => {
   beforeEach(() => { world.user = { uid: 'u', email: 'kim@example.com' }; });
 

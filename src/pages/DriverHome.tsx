@@ -1,7 +1,7 @@
 /**
  * DriverHome — 배차 바로가기 /driver (2026-12-25).
  * 초대한 구글 계정의 기사님이 로그인해 배차 알림을 켜고, 온 배차를 눌러 답한다. 답하는 화면은 그대로 /driver/offer 다.
- * 들어올 수 있는지는 서버만 정한다(api/driver-home.js): 꺼짐, 로그인 전, 초대 안 됨, 들어옴. 기사님만 보는 화면이라 한국어만 쓴다.
+ * 들어올 수 있는지는 서버만 정한다(api/driver-home.js): 꺼짐, 로그인 전, 초대 안 됨, 개인정보 글에 동의하기 전, 들어옴. 기사님만 보는 화면이라 한국어만 쓴다.
  *
  * 순서가 폰마다 다르다. 아이폰은 홈 화면에 추가한 바로가기 안에서만 알림을 켤 수 있어(iOS 16.4부터) 바로가기를 먼저 만들고,
  * 안드로이드는 로그인하고 알림을 켠 뒤 만든다. 카카오톡 안의 창에서는 구글이 로그인을 막아 밖에서 열어야 한다.
@@ -17,11 +17,13 @@ import { askServer, clock, day, koreanDate, minutesLeft } from '@/pages/driver/d
 import { SmallSign, Step } from '@/pages/driver/driverUi';
 import { RideCalendar } from '@/pages/driver/RideCalendar';
 import { PartnerBoard } from '@/pages/driver/PartnerBoard';
+import { Consent } from '@/pages/driver/Consent';
 import '@/styles/driver-home.css';
 
 interface Summary { date: string; lastDay: string; time: string; afterShow: boolean; pax: number; from: string; to: string }
 interface Offer { id: string; state: 'open' | 'accepted' | 'cancelled'; msLeft: number; summary: Summary; sender?: string }
-type Gate = 'loading' | 'failed' | 'off' | 'login' | 'stranger' | { name: string; offers: Offer[]; company?: string };
+/** consent = 아직 개인정보 글에 동의하지 않았다. 배차는 오지 않는다 */
+type Gate = 'loading' | 'failed' | 'off' | 'login' | 'stranger' | { name: string; company?: string; offers: Offer[]; consent?: undefined } | { name: string; company?: string; consent: { text: string; declined: boolean } };
 interface InstallPrompt extends Event { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
 
 const timeOf = ({ time, afterShow }: Summary) => (afterShow ? '공연이 끝난 뒤' : /^\d{2}:\d{2}$/.test(time) ? clock(time) : '시간은 운영자에게');
@@ -107,6 +109,14 @@ function Account({ email, loading }: { email: string; loading: boolean }) {
     );
   }
   if (gate === 'login') return <Login busy={busy} error={error} onLogin={login} />;
+  if (gate.consent) {
+    return (
+      <Shell side={gate.company || `${gate.name} 기사님`}>
+        <Consent {...gate.consent} company={gate.company} onDone={load} onLeave={() => void signOff()} />
+        {error && <p className="dh-err" role="alert">{error}</p>}
+      </Shell>
+    );
+  }
   return <Home name={gate.name} offers={gate.offers} company={gate.company} onReload={load} />;
 }
 
@@ -170,7 +180,7 @@ function Home({ name, offers, company, onReload }: { name: string; offers: Offer
 
   useEffect(() => {
     let live = true;
-    isEnabled().then((on) => { if (live) setAlarm(on ? 'on' : 'off'); }, () => { if (live) setAlarm('off'); });
+    isEnabled({ forDispatch: true }).then((on) => { if (live) setAlarm(on ? 'on' : 'off'); }, () => { if (live) setAlarm('off'); });
     return () => { live = false; };
   }, [isEnabled]);
   // 이 화면이 뜬 뒤에 온 설치 물음만 쓴다 — 그 전에 잡힌 것은 손님용 앱을 설치하는 물음일 수 있다(ManifestSwitcher)
@@ -191,7 +201,7 @@ function Home({ name, offers, company, onReload }: { name: string; offers: Offer
     try { window.location.assign((await askServer<{ url: string }>('/api/driver-home', { action: 'open', offerId: id })).url); } catch (err) { await onReload(); throw err; }
   }, '배차를 열지 못했어요. 그 사이 닫혔을 수 있어요.');
   const turnOn = () => run('alarm', async () => {
-    if (!(await push.enable())) throw new Error('blocked');
+    if (!(await push.enable({ dispatchOnly: true }))) throw new Error('blocked');
     setAlarm('on');
   }, '알림을 켜지 못했어요. 폰 설정에서 이 화면의 알림을 허용해 주세요.');
   const turnOff = () => run('alarm', async () => {

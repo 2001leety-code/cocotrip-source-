@@ -484,6 +484,12 @@ export async function handleDriverOffer({ db, FieldValue, action, token, device,
   return viaApp ? { ...answer, result: { ...answer.result, known: true } } : answer;
 }
 
+/** 금액 기록을 이제 지워도 되는 마지막 해(한국 시간). 2027년 운행은 2028-03-31 신고, 2033-03-31 까지 두고 4월 1일부터 지운다. */
+export function payYearDone(nowMs) {
+  const now = new Date(nowMs + 9 * 3_600_000);
+  return now.getUTCFullYear() - (now.getUTCMonth() >= 3 ? 6 : 7);
+}
+
 /**
  * 5분마다: 답이 없는 링크를 닫고, 한 예약의 링크가 모두 닫혔는데 수락한 분이 없으면 운영자에게 한 번 알린다. 보관 기한이 지난 기록은 지운다.
  * @param {{ db: any, FieldValue: any, onNobody: (orderID: string) => Promise<unknown>, nowMs?: number }} args
@@ -525,5 +531,10 @@ export async function sweepDriverOffers({ db, FieldValue, onNobody, nowMs = Date
   // 지난 임시 열쇠. 열리지는 않지만 남겨 둘 까닭이 없다
   const passes = await db.collection(DRIVER_OFFER_PASSES).where('expiresAtMs', '<=', nowMs).limit(100).get();
   for (const doc of passes.docs) await doc.ref.delete();
-  return { expired, unanswered, deleted };
+  // 수락한 금액 기록. 세금 증빙이라 운행한 해의 신고 기한(이듬해 3월 31일)부터 5년을 두고 지운다(국세기본법 제85조의3)
+  const lastYear = payYearDone(nowMs);
+  const paid = await db.collection(DRIVER_PAY_RECORDS).where('acceptedAtMs', '<=', Date.parse(`${lastYear}-12-31T23:59:59.999+09:00`)).limit(100).get();
+  let payDeleted = 0;
+  for (const doc of paid.docs) if (!(Number(str(doc.data().tourDate).slice(0, 4)) > lastYear)) { await doc.ref.delete(); payDeleted++; }
+  return { expired, unanswered, deleted, payDeleted };
 }

@@ -17,7 +17,7 @@ import { DISPATCH_APP_FLAG } from '../_shared/dispatch-member-keys.js';
 import { getFailClosedRuntimeFlag } from '../_shared/runtime-flags.js';
 import { reminderText } from '../_shared/ride-day.js';
 import { sweepDriverOffers, sweepRideReminders } from '../_shared/driver-offer.js';
-import { memberById, remindMember, tellMember } from '../_shared/dispatch-members.js';
+import { memberById, remindMember, sweepMembers, tellMember } from '../_shared/dispatch-members.js';
 import { partnerNews, partnerOn, sweepPartnerDispatches, sweepPartnerReminders } from '../_shared/partner-dispatch.js';
 import { initAdminDb } from '../_shared/firebase-admin.js';
 import { escapeTelegram as esc } from '../_shared/escape.js';
@@ -55,6 +55,17 @@ async function sweepPartners() {
   }
 }
 
+/** 1년 동안 들어오지 않은 배차 초대를 지운다. */
+async function sweepInvitations() {
+  try {
+    const db = initAdminDb('dispatch-members-sweep');
+    return db ? await sweepMembers({ db }) : { skipped: 'no db' };
+  } catch (err) {
+    console.error('[cron:dispatch-timeout-sweep] invitations:', err.message);
+    return { error: err.message };
+  }
+}
+
 /** 바로가기로 수락한 기사님께 운행 전날 저녁과 2시간 전에 알린다. 꺼져 있으면 아무것도 하지 않는다. */
 async function sendReminders() {
   try {
@@ -84,8 +95,9 @@ export default async function handler(req, res) {
     const offers = await sweepOffers();
     const partners = await sweepPartners();
     const reminders = await sendReminders();
-    console.log('[cron:dispatch-timeout-sweep] result:', result, 'offers:', offers, 'partners:', partners, 'reminders:', reminders);
-    res.status(200).json({ ok: true, result, offers, partners, reminders });
+    const invitations = await sweepInvitations();
+    console.log('[cron:dispatch-timeout-sweep] result:', result, 'offers:', offers, 'partners:', partners, 'reminders:', reminders, 'invitations:', invitations);
+    res.status(200).json({ ok: true, result, offers, partners, reminders, invitations });
   } catch (err) {
     console.error('[cron:dispatch-timeout-sweep] error:', err);
     res.status(500).json({ ok: false, error: err.message });

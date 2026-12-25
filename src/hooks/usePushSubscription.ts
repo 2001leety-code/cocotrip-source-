@@ -22,7 +22,8 @@ export function usePushSubscription() {
   const [state, setState] = useState<PushState>(initialPushState);
   const [busy, setBusy] = useState(false);
 
-  const enable = useCallback(async (): Promise<boolean> => {
+  /** dispatchOnly = 배차 화면(/driver)에서 켰다. 초대가 끝나면 서버가 이 주소를 지운다. 이 폰에서 사이트의 다른 알림을 이미 켰으면 표시하지 않는다. */
+  const enable = useCallback(async (options?: { dispatchOnly?: boolean }): Promise<boolean> => {
     if (state === 'unsupported' || !user?.uid) return false;
     const configured = getConfiguredVapidPublicKey();
     if (!configured) {
@@ -49,12 +50,15 @@ export function usePushSubscription() {
       const subJson = sub.toJSON() as { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
       const endpoint = subJson.endpoint || '';
       const subId = btoa(endpoint).slice(-32);
-      const [{ doc, setDoc, serverTimestamp }, { db }] = await Promise.all([
+      const [{ doc, getDoc, setDoc, serverTimestamp }, { db }] = await Promise.all([
         import('firebase/firestore'), import('@/lib/firebase.js'),
       ]);
-      await setDoc(doc(db, 'push_subscriptions', `${user.uid}_${subId}`), {
+      const reference = doc(db, 'push_subscriptions', `${user.uid}_${subId}`);
+      const before = options?.dispatchOnly ? await getDoc(reference) : null;
+      const dispatchOnly = !!before && (!before.exists() || before.data().dispatchOnly === true);
+      await setDoc(reference, {
         uid: user.uid, endpoint, keys: subJson.keys || {}, vapidPublicKey: configured.value,
-        userAgent: navigator.userAgent, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+        userAgent: navigator.userAgent, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...(dispatchOnly ? { dispatchOnly } : {}),
       });
       return true;
     } catch {
@@ -84,7 +88,8 @@ export function usePushSubscription() {
     } finally { setBusy(false); }
   }, [user]);
 
-  const isEnabled = useCallback(async (options?: { serverOnly?: boolean }): Promise<boolean> => {
+  /** 배차 화면에서만 켠 폰은 다른 화면에는 꺼진 것으로 보인다 — 거기서 켜면 표시가 없어져 초대가 끝나도 남는다. */
+  const isEnabled = useCallback(async (options?: { serverOnly?: boolean; forDispatch?: boolean }): Promise<boolean> => {
     const configured = getConfiguredVapidPublicKey();
     if (!configured) return false;
     const permission = typeof Notification !== 'undefined' ? Notification.permission : state;
@@ -101,7 +106,7 @@ export function usePushSubscription() {
     ]);
     const reference = doc(db, 'push_subscriptions', `${user.uid}_${subId}`);
     const snap = options?.serverOnly ? await getDocFromServer(reference) : await getDoc(reference);
-    return snap.exists();
+    return snap.exists() && (options?.forDispatch === true || snap.data().dispatchOnly !== true);
   }, [state, user]);
 
   return { state, busy, enable, disable, isEnabled };

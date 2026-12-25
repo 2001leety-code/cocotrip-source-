@@ -1,7 +1,7 @@
 /**
  * /api/partner-dispatch (2026-12-25) — 초대한 사장님이 자기 배차를 올리고, 보고, 거둔다.
  *
- * Auth: Authorization: Bearer <Firebase ID token> + dispatch_members 의 company + 스위치 두 개(partnerOn). 하나라도 아니면 404 OFF / 403
+ * Auth: Authorization: Bearer <Firebase ID token> + dispatch_members 의 company + 스위치 두 개(partnerOn). 하나라도 아니면 404 OFF / 403. 개인정보 글에 동의하기 전이면 403 CONSENT
  * GET                                    → { account, company, drivers: [{ id, name, joined }], dispatches: [...] }   자기 회사 것만. account = 이 초대의 번호. 화면이 쓰던 것을 초대마다 가른다
  * POST { action: 'send', account, form, driver, key, againOf? }  → { id, expiresAtMs, text, alerted }   text = 카카오톡으로 보낼 글(링크 포함, 이 답에만 있다)
  *   form = { to, from, pickup, dropoff, date, time, pax, payKrw, payWhen: day|next|month, carrier: rental|bus|taxi, confirmed: carrier 와 같은 값 }
@@ -16,7 +16,7 @@ import { verifyUserToken } from './_shared/user-auth.js';
 import { buildAdminJsonCors } from './_shared/cors.js';
 import { captureError } from './_shared/sentry.js';
 import { publicSiteOrigin } from './_shared/internal-base-url.js';
-import { alertMember, memberById, memberOfLogin, tellMember } from './_shared/dispatch-members.js';
+import { agreedTo, alertMember, memberById, memberOfLogin, tellMember } from './_shared/dispatch-members.js';
 import { cancelPartnerDispatch, driversOf, listNoOf, listPartnerDispatches, PARTNER_DISPATCHES, partnerOn, sendPartnerDispatch } from './_shared/partner-dispatch.js';
 
 export const maxDuration = 15;
@@ -38,6 +38,7 @@ export default async function handler(req, res) {
     if (!auth.ok) return send(auth.status, { ok: false, code: 'AUTH_FAILED' });
     const owner = await memberOfLogin(db, auth);
     if (!owner || !owner.company) return send(403, { ok: false, code: 'NOT_INVITED' });
+    if (!agreedTo(owner, 'partner')) return send(403, { ok: false, code: 'CONSENT' });
 
     if (req.method === 'GET') {
       const [drivers, dispatches] = await Promise.all([driversOf(db, owner.id), listPartnerDispatches({ db, ownerId: owner.id })]);
