@@ -8,13 +8,19 @@
  * 조각 꼴은 TourBookingDialog fullMemo · charterGuestMemo · charterCartItem 이 쓰는 것과 같다.
  */
 import { airportDetails, memoHasCustomerRequest, productCode, withCurrentAirport } from './booking-details.js';
-import { AIRLINE_CODES } from './airline-codes.js';
 import { customerServiceLabel } from './customer-labels.js';
 import { dispatchArea } from './dispatch-area.js';
 import { customerDropoffLabel } from './place-labels.js';
 import { memoValue, rideAddress } from './driver-guest-text.js';
+import { planCardHead } from './pickup-time.js';
 
-const FLIGHT = new RegExp(`^(?:${AIRLINE_CODES})[ -]?\\d{1,4}[A-Z]?$`, 'i');
+// 편명은 한국에 오는 항공사 코드로 시작할 때만 읽는다. 글자 꼴만 보면 "AED 451"·"USD 451" 같은 결제금액이 편명으로 나간다.
+// 표에 없는 항공사는 보이지 않고 운영자에게 묻게 된다 → 그때 표에 더한다.
+const AIRLINES = 'KE OZ 7C LJ TW BX RS ZE YP RF WE KAL AAR JJA JNA TWB ABL ASV ESR APZ EOK '
+  + 'NH JL MM GK NU IJ ZG JW CX HX UO HB NX CI BR IT JX AE CA MU CZ HU ZH MF SC FM 3U HO 9C KN TV GS JD QW PN EU G5 8L GJ DZ '
+  + 'SQ TR VN VJ QH VU TG FD XJ SL VZ PG MH AK D7 OD PR 5J Z2 GA QZ BI QV K6 8M AI OM M0 HY KC DV S7 SU HZ '
+  + 'EK EY QR TK ET AF KL LH LX OS BA VS AY LO AZ SK IB UX DE DL UA AA AC WS TS HA AS QF NZ JQ FJ SB';
+const FLIGHT = new RegExp(`^(?:${AIRLINES.replace(/ /g, '|')})[ -]?\\d{1,4}[A-Z]?$`, 'i');
 
 const VEHICLES = { staria: '스타리아', staria_9: '스타리아 9인승', sprinter: '스프린터', bus: '버스' };
 const LANGS = { EN: '영어', KO: '한국어', JA: '일본어', ZH: '중국어' };
@@ -95,7 +101,9 @@ export function tripArea(booking) {
 export const isMultiDay = (booking) => /multi_?day/.test(productCode(booking));
 const isAirportRide = (booking) => /^airport(?:_|$)/.test(productCode(booking));
 /** 공항 칸 → 빠른 예약의 바깥 자리 → 메모 차례로 읽는다. */
-const airField = (booking, key, memoName) => String((booking.airport && booking.airport[key]) || booking[key] || memoValue(booking, memoName) || '').trim();
+const airField = (booking, key, memoName) => String((booking.airport && booking.airport[key]) || booking[key] || memoValue({ memo: beforeNotes(booking.memo) }, memoName) || '').trim();
+/** 요청 글에 적힌 다른 일행의 편명을 이 손님 것으로 읽지 않게. */
+const beforeNotes = (memo) => String(memo || '').split(/ \| (?=Notes:)/)[0];
 
 const TERMINALS = { GMP_DOM: '국내선', GMP_INT: '국제선', 국내선: '국내선', 국제선: '국제선' };
 function terminalText(booking) {
@@ -124,18 +132,18 @@ function planAirport(booking) {
 /**
  * 예약을 기사님께 맞게 읽는다.
  * 1) 손님이 내 예약에서 고친 까닭을 적으면 메모가 통째로 바뀐다(modifyBooking). 처음 메모는 수정 이력에 있어서 그것으로 읽고, 새 글은 요청이 있다고만 알린다.
- * 2) 플랜 화면의 예약(InlineBookingCard)은 '타는 곳' 칸을 믿을 수 없다. 공항 픽업은 그 칸에 내릴 지역 이름이 들어 있다. 어느 공항인지 모르면 비워 운영자에게 묻게 한다.
+ * 2) 플랜 화면의 예약(InlineBookingCard)은 '타는 곳' 칸을 믿을 수 없다. 공항 픽업은 그 칸에 내릴 지역 이름이 들어 있다. 어느 공항인지 모르면 비워 운영자에게 묻게 한다(planPlaces).
  * 3) 손님이 편명이나 터미널을 바꾸면 메모의 옛 편명과 도착 시각을 읽지 않는다(withCurrentAirport).
  */
-export function rideView(source) {
-  return source && withCurrentAirport(guestView(source));
-}
-function guestView(source) {
-  const raw = source;
+export function rideView(raw) {
+  if (!raw) return raw;
   const edits = Array.isArray(raw.modifications) ? raw.modifications : [];
   const first = edits.map((m) => m && m.changes && m.changes.memo).find((c) => c && typeof c.from === 'string' && c.from.trim());
-  const booking = first && raw.memo !== first.from ? { ...raw, memo: `${first.from} | Notes: 고침` } : raw;
-  if (booking.dropoffLocation || !/^Inline booking from plan /.test(String(booking.memo || ''))) return booking;
+  return planPlaces(withCurrentAirport(first && raw.memo !== first.from ? { ...raw, memo: `${first.from} | Notes: 고침` } : raw));
+}
+/** 플랜 화면 예약의 타는 곳·내리는 곳. 기사 텔레그램 글(dispatch-helpers.js)도 쓴다. 다른 예약은 그대로 돌려준다. */
+export function planPlaces(booking) {
+  if (booking.dropoffLocation || planCardHead(String(booking.memo || '').split(' | ')) < 0) return booking;
   // 차터·콤보 카드는 손님이 주소를 비우면 타는 곳 칸에 상품 이름이 들어간다
   if (!isAirportRide(booking)) return memoValue(booking, 'Pickup') ? booking : { ...booking, pickupLocation: '' };
   return { ...booking, pickupLocation: planAirport(booking), dropoffLocation: booking.pickupLocation, dropoffIsRegion: true };

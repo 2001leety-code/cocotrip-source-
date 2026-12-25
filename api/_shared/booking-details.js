@@ -4,7 +4,6 @@
 // productCode / isNoRideBooking / memoWithoutAirportNote from here.
 import { loadPricingSpec } from './pricing.js';
 import { planCardHead } from './pickup-time.js';
-import { AIRLINE_CODES } from './airline-codes.js';
 
 // 공항 칸: 터미널·편명(글자)과 짐 수(0 이상 숫자)만. 남는 칸이 없으면 airport 열쇠를 아예 넣지 않는다
 // (프롬프트가 "airport 칸이 있으면"으로 가르므로 빈 칸을 주면 빈 항공편 안내를 쓸 수 있다).
@@ -155,15 +154,12 @@ export const memoWithoutPickup = (memo) => String(memo || '').split(' | ').filte
 // 알 수 없어 **운행에 필요한 정해진 꼴만** 남긴다 — 새 조각은 여기 넣기 전에는 나가지 않는다. 저장된 메모·운영자 화면·시트는 그대로이고,
 // 수락한 기사 한 명은 수락 뒤 글에서 전체 메모를 받는다(dispatch-helpers.js acceptedBookingLines). 2026-12-23
 // 조각 꼴은 TourBookingDialog fullMemo · charterGuestMemo · charterCartItem · 예약 처리기의 공항 줄이 쓰는 것과 같아야 한다(시험이 잠금).
-// 편명은 우리가 아는 항공사 코드로 시작할 때만 읽는다 — 꼴만 보면 예약 조회번호(ABC123)나 금액(USD300)도 편명으로 지나간다. 두 편을 나누는 기호는 src/lib/sameFlight.ts 처럼 넓게 받는다.
-const FLIGHT = `(?:${AIRLINE_CODES})[ -]?\\d{1,4}[A-Z]?`;
+// 편명과 비행기 도착 시각은 없다: 손님이 편명 칸에 예약 조회번호나 금액을 적어도 꼴로는 가릴 수 없고, 수락 전 기사가 정하는 데 필요하지 않다(링크 화면도 수락 전에는 안 보인다). 2026-12-26
 const OFFER_PARTS = [
   /^\d{1,3} pax$/, /^(EN|KO|JA|ZH)(\/[A-Z]{2})* driver$/, /^Vehicle: (staria|staria_9|sprinter|bus|vip)$/, /^(Date|Last day): \d{4}-\d{2}-\d{2}$/,
   /^Stay: (Seoul|at the destination|back to Seoul every day)$/, /^Terminal: T[12]$/, /^Time: \d{2}:\d{2}$/,
-  /^Flight arrives: \d{2}:\d{2}( \(entered before the flight number changed\))?$/,
-  new RegExp(`^Flight: ${FLIGHT}([ /,&+;·、，]{1,3}${FLIGHT})*$`, 'i'), /^Luggage:( [SML]\d{1,2})+$/,
+  /^Luggage:( [SML]\d{1,2})+$/,
   /^Hanbok: \d{1,3} pax$/, /^Slot: [\w-]+ @ \d{2}:\d{2}$/,
-  new RegExp(`^✈ (터미널 T[12]|편명 ${FLIGHT}|수하물 \\d{1,2}개\\(S\\d{1,2}·M\\d{1,2}·L\\d{1,2}\\))( · (편명 ${FLIGHT}|수하물 \\d{1,2}개\\(S\\d{1,2}·M\\d{1,2}·L\\d{1,2}\\)))*$`, 'i'),
 ];
 // 요청 글이 아니라 다른 칸을 옮겨 적은 조각 — 말없이 뺀다. 그 밖의 모르는 조각은 손님(또는 운영자)이 적은 글로 본다.
 const COPIED_PART = /^(Tour|Charter|Name|Phone|Messenger|Pickup|Pickup address|Drop-off address|Stay|Flight|Slot|Terms agreed|Marketing|Child under 14|Guardian consent)\b|^✈|^Notes:$/;
@@ -174,12 +170,21 @@ function isSoldAddOns(part) {
   const sold = tourAddOnIds();
   return part.slice('Add-ons: '.length).split(', ').every((id) => CHARTER_ADDONS.includes(id) || sold.has(id));
 }
+const notesAt = (parts) => { const at = parts.findIndex((part) => part.trim().startsWith('Notes:')); return at < 0 ? parts.length : at; }; // 여기부터는 손님이 적은 글이다(예약 창은 모두 요청 글을 뒤에 적는다)
+/** 처리기가 맨 앞에 붙이는 공항 줄에서 터미널과 짐만. */
+function offerAirportLine(part) {
+  const known = part.slice(1).split(' · ').map((v) => v.trim()).filter((v) => /^(터미널 T[12]|수하물 \d{1,2}개\(S\d{1,2}·M\d{1,2}·L\d{1,2}\))$/.test(v));
+  return known.length ? [`✈ ${known.join(' · ')}`] : [];
+}
 /** @returns {string} 정해진 꼴의 조각만. 요청 글이 있으면 있다는 것만 알린다. */
 export function memoForDriverOffer(memo) {
   const parts = String(memo || '').split(' | ').map((part) => part.trim()).filter(Boolean);
+  const notes = notesAt(parts);
   // 투어 이름은 우리 목록에 있는 것만 — 상품 코드가 같은 단양·강화·남이섬을 기사가 구별한다.
-  const kept = parts.filter((part) => OFFER_PARTS.some((re) => re.test(part.normalize('NFKC'))) || isSoldAddOns(part) || (part.startsWith('Tour: ') && TOUR_NAMES.has(part.slice(6))));
-  const note = parts.some((part) => !kept.includes(part) && !COPIED_PART.test(part));
+  const known = parts.map((part, i) => (OFFER_PARTS.some((re) => re.test(part.normalize('NFKC'))) && !(i > notes && /^(Terminal|Luggage):/.test(part)))
+    || isSoldAddOns(part) || (part.startsWith('Tour: ') && TOUR_NAMES.has(part.slice(6))));
+  const kept = parts.flatMap((part, i) => (known[i] ? [part] : i === 0 && part.startsWith('✈') ? offerAirportLine(part) : []));
+  const note = parts.some((part, i) => !known[i] && !COPIED_PART.test(part));
   return [...kept, ...(note ? ['손님 요청 글 있음 (수락하면 보입니다)'] : [])].join(' | ');
 }
 
@@ -248,9 +253,11 @@ export function withCurrentAirport(booking) {
   });
   if (!changed.length) return booking;
 
-  // 정해진 꼴의 조각은 어디에 있든 갈아 끼운다. 수락 전 글은 요청 글 뒤에 붙은 조각도 읽는다(memoForDriverOffer).
-  const kept = memoWithoutAirportNote(typeof booking.memo === 'string' ? booking.memo : '', edits[0].from).split(' | ').flatMap((part) => {
-    if (part.trim().startsWith('✈')) return [];
+  const parts = memoWithoutAirportNote(typeof booking.memo === 'string' ? booking.memo : '', edits[0].from).split(' | ');
+  if (parts[0].startsWith('✈ ')) parts.shift();
+  const notes = notesAt(parts);
+  const kept = parts.flatMap((part, i) => {
+    if (i >= notes) return [part]; // 요청 글에는 다른 일행의 편명이 있을 수 있다 — 한 글자도 바꾸지 않는다
     const key = changed.find((k) => part.trim().startsWith(AIR_PIECES[k]));
     if (key) return now[key] ? [`${AIR_PIECES[key]}${now[key]}`] : [];
     // 도착 시각은 옛 비행기의 것이다 — 예약 창(charterGuestMemo)이 쓰는 글과 같게 알린다

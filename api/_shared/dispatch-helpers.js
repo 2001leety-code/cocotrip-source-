@@ -32,6 +32,7 @@ import { concertVanDriverLines } from './concert-van.js';
 import { productDisplayLabel } from './pricing.js';
 import { STOP_NOTES_CHECKED, stopBriefLines, stopFullBlocks, tourStops } from './stop-notes.js';
 import { DISPATCH_AREA_UNKNOWN, dispatchAreaText } from './dispatch-area.js';
+import { planPlaces } from './driver-ride-notes.js';
 
 /**
  * 처리방침 제3·7조 "렌터카 회사·기사에게 준 정보 = 운행 끝난 뒤 1개월".
@@ -42,6 +43,9 @@ export const DISPATCH_RETENTION_NOTICE = '운행이 끝나면 1개월 안에 이
 /** 운영자가 배차 화면에 적은 안내(대개 정확한 픽업 위치)가 있으면 수락 전 글에 넣는 줄. */
 export const OPERATOR_NOTE_HINT = '운영자 안내 있음 (수락하면 보입니다)';
 
+/** 기사 글이 읽을 예약: 손님이 바꾼 편명·터미널, 플랜 화면 예약의 진짜 타는 곳. */
+const driverView = (stored) => planPlaces(withCurrentAirport(stored));
+
 /**
  * 수락한 기사 한 명에게만 보이는 예약 정보. 수락하면 배차 요청 글이 이 글로 바뀌므로 날짜·장소·연락처를 다시 적는다
  * (전에는 '픽업 장소에서 대기' 한 줄만 남아 기사가 볼 곳이 없었다). 예약 문서가 아직 없으면 빈 배열.
@@ -50,7 +54,7 @@ export const OPERATOR_NOTE_HINT = '운영자 안내 있음 (수락하면 보입�
  */
 export function acceptedBookingLines(stored) {
   if (!stored || !stored.tourDate) return [];
-  const booking = withCurrentAirport(stored); // 손님이 바꾼 편명·터미널
+  const booking = driverView(stored);
   const pickupTime = bookingPickupTime(booking);
   const meeting = isMeetingPointBooking(booking);
   const van = concertVanDriverLines(booking); // 공연 전용 밴의 장소 줄은 부르는 쪽이 따로 붙인다
@@ -67,7 +71,7 @@ export function acceptedBookingLines(stored) {
     `날짜: ${booking.tourDate}`,
     pickupTime ? `시간: ${pickupTime}` : '',
     booking.paxCount ? `인원: ${booking.paxCount}명` : '',
-    meeting ? `집합: ${MEETING_POINT.ko.place} (${MEETING_POINT_TIME})` : !van.length && booking.pickupLocation ? `픽업: ${booking.pickupLocation}` : '',
+    meeting ? `집합: ${MEETING_POINT.ko.place} (${MEETING_POINT_TIME})` : !van.length && stored.pickupLocation ? `픽업: ${booking.pickupLocation || '운영자에게 확인해 주세요'}` : '',
     booking.dropoffLocation && !van.length ? `드롭오프: ${booking.dropoffLocation}` : '',
     memo ? `메모: ${memo}` : '',
     extra('손님', bookingGuestName(booking)),
@@ -84,7 +88,7 @@ export function acceptedBookingLines(stored) {
  * 이 글은 모든 기사가 본다. 가는 곳 줄에는 투어로 정해진 곳만, 우리 표의 글자로 나간다. 손님이 고른 도착지는 안 나간다(tourStops).
  */
 export function buildDispatchText(orderID, stored, stops = tourStops(stored)) {
-  const booking = withCurrentAirport(stored); // 손님이 바꾼 편명·터미널
+  const booking = driverView(stored);
   // 한 통 한도를 넘으면 배차 글이 아예 안 나간다. 넘치는 곳은 수락한 뒤 글에만 적는다.
   const brief = [];
   let room = 1500;
