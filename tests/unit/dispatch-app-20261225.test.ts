@@ -54,13 +54,13 @@ const member = async (name = '김기사', email = MAIL) => { const { code } = aw
 const agreed = async (name?: string, email = MAIL) => {
   const one = await member(name, email);
   await agreeMember(world.db, { id: one.id, auth: { uid: email === MAIL ? 'uid-kim' : 'uid-lee' }, text: 'driver-20261225', code: one.code });
-  await addPhone(world.db, { id: one.id, uid: email === MAIL ? 'uid-kim' : 'uid-lee', phone: { endpoint: `https://fcm.googleapis.com/fcm/send/${email === MAIL ? 'uid-kim' : 'uid-lee'}`, keys: { p256dh: 'p'.repeat(20), auth: 'a'.repeat(20) } } });
   return one;
 };
 /** 자기 폰에서 로그인까지 한 기사님. session = 그 폰의 로그인 표시 */
 const invite = async (name = '김기사', email = MAIL) => {
   const one = await agreed(name, email);
-  const session = await keepSession(world.db, await memberOfLogin(world.db, { ok: true, email, uid: email === MAIL ? 'uid-kim' : 'uid-lee', emailVerified: true }), '', 1);
+  const session = await keepSession(world.db, await memberOfLogin(world.db, { ok: true, email, uid: email === MAIL ? 'uid-kim' : 'uid-lee', emailVerified: true }), '', 100);
+  await addPhone(world.db, { id: one.id, loginAt: 100, uid: email === MAIL ? 'uid-kim' : 'uid-lee', phone: { endpoint: `https://fcm.googleapis.com/fcm/send/${email === MAIL ? 'uid-kim' : 'uid-lee'}`, keys: { p256dh: 'p'.repeat(20), auth: 'a'.repeat(20) } } });
   mine = mine || session;
   return { ...one, session };
 };
@@ -119,7 +119,7 @@ describe('들어올 수 있는 분', () => {
     expect((await call(home, 'GET')).status).toBe(401);
     login('other@example.com'); expect((await call(home, 'GET')).json.code).toBe('NOT_INVITED');
     login(MAIL, 'uid-kim', false); expect((await call(home, 'GET')).json.code).toBe('NOT_INVITED');
-    login(MAIL.toUpperCase()); expect((await call(home, 'GET')).json).toEqual({ ok: true, data: { name: '김기사', phones: [expect.any(String)], offers: [] } });
+    login(MAIL.toUpperCase()); expect((await call(home, 'GET')).json).toEqual({ ok: true, data: { name: '김기사', phones: [], offers: [] } });
     expect((await listMembers(world.db))[0].joined).toBe(true);
   });
 
@@ -337,7 +337,7 @@ describe('바로가기 화면의 목록', () => {
   });
 
   it('시험 알림은 본인에게만 간다', async () => {
-    await agreed(); login();
+    await invite(); login();
     expect((await call(home, 'POST', { body: { action: 'test' } })).json.data).toEqual({ sent: 1 });
     expect(world.push.mock.calls[0][0]).toEqual([PHONE('uid-kim')]);
   });

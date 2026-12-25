@@ -260,7 +260,7 @@ function Home({ name, phones, offers, company, onReload }: { name: string; phone
       {company && <PartnerBoard onFull={setFull} onGone={onReload} />}
       {!full && <>
       {(!company || offers.length > 0) && (company ? <h2>나에게 온 배차</h2> : <h1>{waiting ? `답을 기다리는 배차 ${waiting}건` : '새 배차가 없어요'}</h1>)}
-      {!waiting && !company && <p className="dh-note">{alarm === 'on' ? '새 배차가 오면 알림이 울려요.' : '알림을 켜 두면 새 배차가 올 때 폰이 울려요.'}</p>}
+      {!waiting && !company && <p className="dh-note">{alarm === 'on' ? '새 배차가 오면 알림이 울려요. 30일 동안 안 쓰면 꺼져요.' : '알림을 켜 두면 새 배차가 올 때 폰이 울려요.'}</p>}
       {say && <p className="dh-err" role="status">{say}</p>}
       {waiting > 0 && <ul className="dh-list">{offers.filter((one) => one.state === 'open').map(row)}</ul>}
       {offers.some((one) => one.state === 'cancelled') && <><h2>취소된 배차</h2><ul className="dh-list">{offers.filter((one) => one.state === 'cancelled').map(row)}</ul></>}

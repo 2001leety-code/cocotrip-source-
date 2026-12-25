@@ -643,6 +643,17 @@ it('다른 회사가 보낸 배차는 누가 보냈고 누가 돈을 주는지 �
   expect(view().textContent).not.toContain('운영자');
 });
 
+it('볼 사장님이 없는 운행은 끝났다고 누른 답만으로 바로 주소를 거둔다', async () => {
+  await open({ ...ACCEPTED, known: true, day: { open: true, steps: { aboard: 1 }, map: { pickup: '', dropoff: '' } } });
+  expect(view().textContent).toContain('가짜호텔');
+  answers = [{ state: 'ended', driverName: ACCEPTED.driverName }];
+  const done = () => [...view().querySelectorAll('.steps button')].at(-1) as HTMLButtonElement;
+  done().click(); vi.setSystemTime(Date.now() + 1_000); done().click();
+  await vi.advanceTimersByTimeAsync(10);
+  expect(view().textContent).toContain('끝난 운행이에요');
+  expect(view().textContent).not.toContain('가짜호텔');
+});
+
 it('끝났어요는 한 번 더 누를 때만 간다. 연달아 톡톡 친 것과 한참 뒤에 누른 것은 다시 묻는다', async () => {
   await open({ ...ACCEPTED, known: true, day: { open: true, steps: { aboard: 1 }, map: { pickup: '', dropoff: '' } } });
   const done = () => [...view().querySelectorAll('.steps button')].at(-1) as HTMLButtonElement;
