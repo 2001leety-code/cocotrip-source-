@@ -681,10 +681,10 @@ it('지도 앱에는 칸에 보이는 글만 넘어간다. 모르는 주소면 �
   expect([view().querySelector('label[for=find]')!.textContent, box().value]).toEqual(['타는 곳, 지도에서 찾을 말', '']);
   const click = new MouseEvent('click', { bubbles: true, cancelable: true }); links()[0].dispatchEvent(click);
   expect(click.defaultPrevented).toBe(true); // 빈칸으로는 열리지 않는다
-  box().value = ' 가짜역 '; box().dispatchEvent(new Event('input'));
-  expect(links().map((a) => decodeURIComponent(a.href))).toEqual(['https://map.kakao.com/link/search/가짜역', 'https://map.naver.com/p/search/가짜역']);
+  box().value = ' 새견본역 '; box().dispatchEvent(new Event('input'));
+  expect(links().map((a) => decodeURIComponent(a.href))).toEqual(['https://map.kakao.com/link/search/새견본역', 'https://map.naver.com/p/search/새견본역']);
   answers = []; await press('출발했어요');
-  expect(box().value).toBe(' 가짜역 ');
+  expect(box().value).toBe(' 새견본역 ');
   answers = [{ state: 'accepted', driverName: ACCEPTED.driverName, known: true, day: { open: true, steps: { aboard: 1 } } }, ride('가짜빌라 703 비번 1234', { aboard: 1 })];
   await press('손님 태웠어요'); await vi.advanceTimersByTimeAsync(5100);
   expect([view().querySelector('label[for=find]')!.textContent, box().value]).toEqual(['내리는 곳, 지도에서 찾을 말', '']); // 주소가 바뀌면 고친 말도 새로
@@ -699,13 +699,13 @@ it('주소를 통째로 붙이거나 호수, 비밀번호, 전화번호가 보�
   expect([address, '가짜빌라 302호', '가짜아파트 101동', '김가짜 01000001111', '공동현관 #12', '가짜빌라/PIN2468', '서울역 앞 김가짜님', '가짜빌라 김가짜 (2층 옆문 2468)', '가짜빌라 공동문 번호 2468', '가짜빌라 jonathan', '가짜빌라 박손님이'].map(go)).toEqual(Array(11).fill(false));
   expect(view().querySelector('.map a')!.hasAttribute('href')).toBe(false); // 길게 눌러 새 탭으로 여는 길도 없다
   expect(view().querySelector('.tip')!.textContent).toContain('도로명이나 건물 이름만 남겨 주세요');
-  expect(['가짜빌라', '서울 중구 퇴계로 77', '2호선 강남역', '역삼1동 가짜빌딩'].map(go)).toEqual([true, true, true, true]);
+  expect(['가짜빌라', '서울 중구 퇴계로 77', '2호선 강남역', '역삼1동 새견본빌딩'].map(go)).toEqual([false, true, true, true]); // 예약에 있던 말은 한 번 더 묻는다
   answers = [ride(), ride(), ride()]; history.replaceState(null, '', `#t=${'B'.repeat(43)}`); window.dispatchEvent(new Event('hashchange'));
   await vi.advanceTimersByTimeAsync(50);
   expect(box().value).toBe('');
 });
 
-it('주소의 일부만 붙여도 거기 있던 숫자는 지도로 넘기지 않고, 두 마디부터는 한 번 더 묻는다', async () => {
+it('주소의 일부만 붙여도 거기 있던 숫자는 지도로 넘기지 않고, 나머지 옮긴 말은 한 번 더 묻는다', async () => {
   const pickup = '12, Example-ro 34beon-gil, Mapo-gu, Seoul (Amy Li, gate code 2468, call when you are in front)';
   const ride = { ...ACCEPTED, known: true, details: { ...ACCEPTED.details, guest: '', pickup, dropoff: '가짜시 견본로 15 가짜빌라 Amy Li 옆문 2468 (302호) 김영길 1357' }, day: { open: true, steps: {}, map: { pickup: '', dropoff: '' } } };
   await open(ride);
@@ -721,8 +721,8 @@ it('주소의 일부만 붙여도 거기 있던 숫자는 지도로 넘기지 �
   expect(box.maxLength).toBeGreaterThan(240); // 긴 주소가 칸에서 잘려 견주지 못하는 일이 없게
   for (const text of [pickup, pickup.slice(0, 80), pickup.slice(-60), 'Amy Li, gate 2468', '가짜빌라 Amy Li 옆문 2468', '가짜빌라 옆문으로 2468', '견본로 15 가짜빌라 2468', 'apt 2468', 'bistro 2468']) expect([text, tryText(text)]).toEqual([text, 'no']);
   // 도로명과 번호처럼 보여도 예약에서 옮긴 숫자는 기사님이 한 번 더 본다. "김영길 1357"은 이름과 비밀번호일 수 있다
-  for (const text of ['Seoul (Amy Li', '가짜빌라 Amy Li 옆문', '가짜시 견본로 15 가짜빌라', '견본로 15', '12, Example-ro', '가짜빌라 김영길 1357']) expect([text, tryText(text)]).toEqual([text, 'again']);
-  for (const text of ['가짜빌라', '새견본로 77', '인천공항 제2터미널', '새견본역 3번 출구']) expect([text, tryText(text)]).toEqual([text, 'open']);
+  for (const text of ['Seoul (Amy Li', '가짜빌라 Amy Li 옆문', '가짜시 견본로 15 가짜빌라', '견본로 15', '12, Example-ro', '가짜빌라 김영길 1357', '가짜빌라', '새견본로 77']) expect([text, tryText(text)]).toEqual([text, 'again']);
+  for (const text of ['가상대로 77', '인천공항 제2터미널', '가상역 3번 출구']) expect([text, tryText(text)]).toEqual([text, 'open']);
 });
 
 it('이름과 번호 한 마디만 옮겨도 한 번 더 묻는다. 다른 주소의 글과 이어 붙여 읽지 않는다', async () => {
@@ -735,6 +735,16 @@ it('이름과 번호 한 마디만 옮겨도 한 번 더 묻는다. 다른 주�
     link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     expect(view().querySelector('.tip')!.textContent).toContain('비밀번호가 없으면 한 번 더');
   }
+});
+
+it('예약에서 옮긴 말은 터미널이나 출구가 붙어 있어도, 이름만이어도, 다른 글자여도 그냥 넘어가지 않는다', async () => {
+  const pickup = '한빛빌라 김영길 1357 터미널 맞은편 (王小明, 정 가 람, 7번 출구 옆 88)';
+  await open({ ...ACCEPTED, known: true, details: { ...ACCEPTED.details, guest: '', pickup, dropoff: '2호선 가상역 9번 출구 이도령' }, day: { open: true, steps: {}, map: { pickup: '', dropoff: '' } } });
+  const box = view().querySelector('.find') as HTMLInputElement;
+  const link = view().querySelector('.map a') as HTMLAnchorElement;
+  const opens = (text: string) => { box.value = text; box.dispatchEvent(new Event('input')); return link.hasAttribute('href'); };
+  for (const text of ['김영길 1357', '김영길 1357 터미널', '1357 터미널', '김영길', '영길', '김.영.길', '王小明', '정가람', '가람', '이도령 9번 출구', '7번 출구', '88']) expect([text, opens(text)]).toEqual([text, false]);
+  for (const text of ['서울 중구 퇴계로 22', '인천공항 제1여객터미널']) expect([text, opens(text)]).toEqual([text, text.includes('퇴계로')]);
 });
 
 it('숫자 없는 주소를 통째로 적으면 한 번 더 물은 뒤에 연다', async () => {
