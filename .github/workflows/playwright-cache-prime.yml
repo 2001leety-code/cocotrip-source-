@@ -11,8 +11,9 @@
 # 트리거 = lockfile 변경(키가 바뀌는 유일한 시점) + 주 1회(캐시 7일 미사용 축출
 # 대비) + 수동.
 #
-# 2026-11-19 correction: the premise above does not hold for smoke/visual. Their real
-# runs are deployment_status events, where GITHUB_REF is empty (Vercel deploys by commit
+# 2026-12-25: smoke now runs on pull_request for most PRs and restores this cache there.
+# 2026-11-19 correction: the premise above does not hold for preview runs, which
+# are deployment_status events, where GITHUB_REF is empty (Vercel deploys by commit
 # SHA) and actions/cache skips restore and save entirely - see pr-i18n-smoke.yml. This
 # cache is still restored by daily-health and weekly-i18n-audit (same key, run on main).
 name: playwright-cache-prime

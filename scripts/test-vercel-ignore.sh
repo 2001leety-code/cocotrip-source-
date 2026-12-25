@@ -314,6 +314,40 @@ classify_case "tests + src → needed" 1 'tests/unit/a.test.ts\nsrc/a.ts\n'
 classify_case "public/ svg → needed" 1 'public/icons/a.svg\n'
 classify_case "empty list → needed (fail-safe)" 1 ''
 
+# --smoke-mode: 필수 검사 smoke 를 어디서 돌릴지 (none / github / preview).
+smoke_case() {
+  TOTAL=$((TOTAL+1))
+  local actual
+  actual=$(printf "$3" | bash "$TARGET" --smoke-mode 2>&1)
+  if [ "$actual" = "$2" ]; then PASS=$((PASS+1)); echo "  PASS: smoke-mode $1 ($actual)"
+  else FAIL=$((FAIL+1)); echo "  FAIL: smoke-mode $1 (expected=$2, actual=$actual)"; fi
+}
+smoke_case "docs, tests, scripts only" none 'docs/a.md\ntests/unit/a.test.ts\nscripts/x.sh\n'
+smoke_case "page code" github 'src/pages/A.tsx\ntests/unit/a.test.ts\n'
+smoke_case "server code" github 'api/chat.js\n'
+smoke_case "public/ picture" github 'public/icons/a.svg\n'
+smoke_case "the check itself: workflow" github '.github/workflows/pr-i18n-smoke.yml\ndocs/a.md\n'
+smoke_case "the check itself: spec" github 'tests/e2e/nav-link-transitions.spec.ts\n'
+smoke_case "another workflow" none '.github/workflows/pr-tests.yml\n'
+smoke_case "another e2e spec" none 'tests/e2e/map-editorial.spec.ts\n'
+smoke_case "package list next to page code" preview 'src/a.ts\npackage-lock.json\n'
+smoke_case "package.json alone" preview 'package.json\n'
+smoke_case "vercel.json" preview 'vercel.json\n'
+smoke_case "vite config" preview 'vite.config.ts\nsrc/a.ts\n'
+smoke_case "tsconfig.app.json" preview 'tsconfig.app.json\n'
+smoke_case "script that runs only in the Vercel build" preview 'scripts/bundle-sentry-for-vercel.mjs\n'
+smoke_case "a package.json in another folder" github 'android-owner/package.json\n'
+smoke_case "empty list (fail-safe)" preview ''
+# [preview] 로 부른 PR 은 그 미리보기의 결과가 필수 검사를 맡는다.
+export SMOKE_HEAD_MESSAGE="fix: payment
+
+[astra-ready] [preview]"
+smoke_case "server code, last commit asks for a preview" preview 'api/capturePaypalOrder.js\n'
+smoke_case "docs only, last commit asks for a preview" none 'docs/a.md\n'
+export SMOKE_HEAD_MESSAGE="fix: page [preview] [skip vercel]"
+smoke_case "preview word next to a skip word (no preview is built)" github 'src/a.ts\n'
+unset SMOKE_HEAD_MESSAGE
+
 # Summary
 echo
 echo "== Summary =="

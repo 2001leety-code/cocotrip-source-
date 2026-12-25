@@ -12,12 +12,40 @@ const MAX_BATCH_MESSAGES = 1000;
  */
 export const USERNAME_SENDERS_OPEN_DATE = '2026-12-27';
 const USERNAME_SENDERS_OPEN_MS = Date.parse(`${USERNAME_SENDERS_OPEN_DATE}T00:00:00+09:00`);
+/**
+ * The operator's own test before that day (operator 2026-12-25): a username-only message counts only when it begins with the
+ * test word and a space. The word is 26 random characters and is not in this public repository, only its hash. Ends by itself
+ * on the open date; delete this block after it.
+ */
+const TEST_WORD_SHA256 = 'c2bab41a71dd06f4270fcf2c0532ed69ce3e071cf59f393218699d05f81998cd';
 const ENV_PREFIX = 'WHATSAPP_INBOX_';
 const TYPES = new Set(['text', 'image', 'video', 'audio', 'document', 'sticker', 'location', 'contacts', 'interactive', 'button', 'reaction', 'unknown', 'unsupported', 'order', 'system']);
 
 function configuredString(env, suffix) {
   const value = env[ENV_PREFIX + suffix];
   return typeof value === 'string' ? value : '';
+}
+
+function usernameGate(switchedOn, nowMs) {
+  return { usernameSenders: switchedOn && nowMs >= USERNAME_SENDERS_OPEN_MS, usernameTest: switchedOn && nowMs < USERNAME_SENDERS_OPEN_MS };
+}
+
+/**
+ * Who may test and where the word may go are kept apart. Returns null when the word is nowhere in the text, the text after it
+ * when the message is exactly "<word> <text>", and '' for every other form (twice, glued, lower case, nothing after it): the
+ * caller stores nothing then, whoever sent it and whenever, so the word itself never reaches storage or a log.
+ */
+export function textAfterTestWord(text, wordSha256 = TEST_WORD_SHA256) {
+  const places = [];
+  for (const run of (typeof text === 'string' ? text : '').matchAll(/[A-Za-z0-9]{26,}/g)) {
+    for (let at = 0; at + 26 <= run[0].length; at += 1) {
+      const part = run[0].slice(at, at + 26).toUpperCase();
+      if (createHash('sha256').update(part).digest('hex') === wordSha256) places.push(run.index + at);
+    }
+  }
+  if (!places.length) return null;
+  const exact = places.length === 1 && places[0] === 0 && /^[A-Z0-9]{26} (\S[\s\S]*)$/.exec(text);
+  return exact ? exact[1] : '';
 }
 
 function isoTime(value) {
@@ -65,7 +93,7 @@ export function readWhatsAppInboxConfig(env = process.env, nowMs = Date.now()) {
     reason: missing.length ? 'MISSING_OR_INVALID_CONFIG' : 'READY',
     accountId: /^\d{1,64}$/.test(configuredString(env, 'PHONE_NUMBER_ID')) ? configuredString(env, 'PHONE_NUMBER_ID') : '',
     captureStartAtMs, retentionDays, missing, privacyMode: WHATSAPP_PRIVACY_MODE,
-    usernameSenders: nowMs >= USERNAME_SENDERS_OPEN_MS && configuredString(env, 'USERNAME_SENDERS').trim().toLowerCase() !== 'false',
+    ...usernameGate(configuredString(env, 'USERNAME_SENDERS').trim().toLowerCase() !== 'false', nowMs),
   };
 }
 
@@ -130,7 +158,7 @@ export async function readWhatsAppInboxRawBody(request, { timeoutMs = WHATSAPP_I
 }
 
 /** After signature verification only. Candidates are NOT authorized/prepared records yet. */
-export function extractWhatsAppInboxMessages(payload, { config, wabaId, nowMs }) {
+export function extractWhatsAppInboxMessages(payload, { config, wabaId, nowMs, testWordSha256 }) {
   if (!config.ready) throw inputError('CONFIG_NOT_READY');
   if (!payload || payload.object !== 'whatsapp_business_account' || !Array.isArray(payload.entry)) throw inputError('PAYLOAD_INVALID');
   const messages = [];
@@ -138,6 +166,7 @@ export function extractWhatsAppInboxMessages(payload, { config, wabaId, nowMs })
   let ignored = 0;
   let inspected = 0;
   let nonPhoneSender = 0;
+  let testWordRefused = 0;
   for (const entry of payload.entry) {
     if (!entry || entry.id !== wabaId || !Array.isArray(entry.changes)) continue;
     for (const change of entry.changes) {
@@ -150,7 +179,13 @@ export function extractWhatsAppInboxMessages(payload, { config, wabaId, nowMs })
         if (inspected > MAX_BATCH_MESSAGES) throw inputError('BATCH_TOO_LARGE');
         // The phone number stays the key whenever Meta sends one. Username-only guests are keyed by their user ID once
         // that is switched on; until then they are dropped and counted so the operator hears of it. Never log text or ids.
-        const sender = incoming && (!incoming.from && config.usernameSenders === true && isWhatsAppUserId(incoming.from_user_id)
+        const testText = incoming && incoming.type === 'text' ? textAfterTestWord(incoming.text?.body, testWordSha256) : null;
+        if (testText !== null && (!testText || config.usernameTest !== true || incoming.from)) {
+          ignored += 1;
+          testWordRefused += 1;
+          continue;
+        }
+        const sender = incoming && (!incoming.from && (config.usernameSenders === true || testText !== null) && isWhatsAppUserId(incoming.from_user_id)
           ? incoming.from_user_id : isWhatsAppUserId(incoming.from) ? '' : incoming.from);
         if (incoming && !validSupportSender(sender) && !['system', 'reaction'].includes(incoming.type)
           && !(incoming.echo || incoming.is_echo || incoming.history || incoming.is_history)) nonPhoneSender += 1;
@@ -161,7 +196,7 @@ export function extractWhatsAppInboxMessages(payload, { config, wabaId, nowMs })
         if (!Number.isSafeInteger(sourceAtMs) || sourceAtMs < config.captureStartAtMs || sourceAtMs > nowMs
           || sourceAtMs + Math.min(config.retentionDays, INBOX_CLOSED_RETENTION_DAYS) * 86_400_000 <= nowMs) { ignored += 1; continue; }
         const kind = TYPES.has(incoming.type) ? incoming.type : 'unknown';
-        const text = kind === 'text' && typeof incoming.text?.body === 'string' ? incoming.text.body : '';
+        const text = testText ?? (kind === 'text' && typeof incoming.text?.body === 'string' ? incoming.text.body : '');
         if (supportCommand(kind, text) === 'start' && nowMs - sourceAtMs > START_FRESHNESS_MS) { ignored += 1; continue; }
         const message = {
           channel: 'whatsapp', accountId: config.accountId,
@@ -170,7 +205,7 @@ export function extractWhatsAppInboxMessages(payload, { config, wabaId, nowMs })
           text,
           kind, truncated: false,
           // Same guest, other key: lets an earlier STOP target or exclusion under the user ID still count. Never stored.
-          ...(config.usernameSenders === true && sender !== incoming.from_user_id && isWhatsAppUserId(incoming.from_user_id)
+          ...((config.usernameSenders === true || config.usernameTest === true) && sender !== incoming.from_user_id && isWhatsAppUserId(incoming.from_user_id)
             ? { aliasSender: incoming.from_user_id } : {}),
         };
         if (seen.has(incoming.id)) { ignored += 1; continue; }
@@ -180,5 +215,6 @@ export function extractWhatsAppInboxMessages(payload, { config, wabaId, nowMs })
     }
   }
   if (nonPhoneSender) console.log(`[WA_INBOX] non_phone_sender=${nonPhoneSender}`);
+  if (testWordRefused) console.log(`[WA_INBOX] test_word_refused=${testWordRefused}`);
   return { messages, ignored, nonPhoneSender };
 }

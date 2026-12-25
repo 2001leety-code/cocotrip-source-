@@ -1,16 +1,10 @@
 name: PR Tests
 
 # Fast PR-time checks: Vitest unit tests with coverage + i18n key parity.
-# Lighthouse + Playwright e2e run on Vercel preview separately (see
-# pr-i18n-smoke.yml + pr-lighthouse.yml).
+# 화면을 여는 검사(Playwright)는 pr-i18n-smoke.yml 이 따로 돈다.
 #
-# Type-check 의도적 제거 (2026-05-08): Vercel preview 빌드가 매 PR마다
-# `tsc -b && vite build`를 실행하므로 GitHub Actions에서 tsc를 중복 실행할
-# 필요 없음. 같은 코드를 2번 type-check 하면서 Build CPU 비용만 두 배.
-# Vercel preview가 타입 오류를 catch — fail 시 PR 머지 차단됨.
-# (또한 vitest는 esbuild로 ts를 직접 처리 → tsc 출력에 의존하지 않음.
-#  tsconfig.app.json + tsconfig.node.json 둘 다 noEmit:true 라서 어차피
-#  artifact 도 안 나옴.)
+# 타입 검사(tsc -b)는 여기서 하지 않는다: 필수 검사 smoke 가 사이트를 빌드하기 전에 한다 (scripts/ci/smoke-site.sh).
+# 빌드 설정을 바꾼 PR 은 [preview] 로 만든 Vercel 빌드가 한다. vitest 는 타입 오류를 잡지 못한다.
 
 on:
   pull_request:
@@ -57,11 +51,6 @@ jobs:
       # npm 불필요(순수 bash+git)라 수초면 끝난다.
       - name: vercel-ignore.sh 회귀 테스트 (프리뷰 스킵 로직)
         run: bash scripts/test-vercel-ignore.sh
-
-      # NOTE: tsc -b 단계 의도적 제거. Vercel preview 가 동일 작업 수행 →
-      # 이중 빌드 회피 (Build CPU 시간 대폭 절감, 5/1~5/8 244h → 추정 50%↓).
-      # 타입 오류 시 Vercel preview deployment가 fail → PR Bundle Size 도
-      # 후속으로 fail 하므로 머지 차단됨.
 
       - name: Vitest unit tests with coverage
         # Per-file thresholds enforced in vitest.config.ts (lines 75 / branches 60 /

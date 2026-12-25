@@ -111,7 +111,7 @@ async function alertWithinBudget(work, budgetMs) {
 }
 
 export function createWhatsAppInboxHandler({ getEnv = () => process.env, now = Date.now, loadDb = loadDatabase, readBody = readWhatsAppInboxRawBody,
-  notify = notifyOperatorDefault, alertBudgetMs = ALERT_BUDGET_MS } = {}) {
+  notify = notifyOperatorDefault, alertBudgetMs = ALERT_BUDGET_MS, testWordSha256 = undefined } = {}) {
   return async request => {
     if (!['GET', 'POST'].includes(request.method)) return response(405, 'METHOD_NOT_ALLOWED');
     const env = getEnv();
@@ -142,7 +142,7 @@ export function createWhatsAppInboxHandler({ getEnv = () => process.env, now = D
     let batch;
     try {
       batch = extractWhatsAppInboxMessages(JSON.parse(rawBody.toString('utf8')), {
-        config, wabaId: env.WHATSAPP_INBOX_WABA_ID, nowMs,
+        config, wabaId: env.WHATSAPP_INBOX_WABA_ID, nowMs, testWordSha256,
       });
     } catch (error) {
       return response(error.code === 'BATCH_TOO_LARGE' ? 413 : 400, error.code === 'BATCH_TOO_LARGE' ? 'BATCH_TOO_LARGE' : 'PAYLOAD_INVALID');

@@ -244,6 +244,7 @@ ai-planner-full.js (307L, maxDuration=800)
 
 ### Vercel `ignoreCommand` (`scripts/vercel-ignore.sh`)
 - **미리보기:** 마지막 커밋 메시지에 `[preview]` 가 있을 때만 빌드 (2026-12-23). `[skip ci]/[skip vercel]/[no deploy]/^WIP` 가 같이 있으면 스킵.
+- **합치기 전 필수 검사 `smoke`:** 화면·서버 코드는 GitHub 러너에서 빌드해 본다(미리보기 불필요, 2026-12-25). 빌드 설정·패키지 목록을 바꾼 PR 만 `[preview]` 가 필요하다. 판단은 같은 스크립트의 `--smoke-mode`.
 - **운영(main):** 커밋 메시지는 보지 않고, 변경 파일이 모두 다음이면 스킵: `docs/`, `scripts/`, `.github/`, `.agent/`, `.claude/`, `.idx/`, `.vscode/`, `tests/`, `reports/`, `outputs/`, `food_data/`, `preview/`, 이미지(png/jpeg/webp/svg/gif/ico/bmp/tiff, `public/` 밑은 제외), `*.md`, `*.txt`, `*.log`, 메타 파일
 
 → 문서/이미지/스크립트 변경만으로 빌드 절감 (PR #236, PR #244 hotfix).

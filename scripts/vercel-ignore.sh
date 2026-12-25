@@ -17,10 +17,14 @@
 #     - 여러 커밋을 한 번에 push 하면 Vercel 은 마지막 커밋만 본다 → [preview] 는 마지막 커밋에.
 #   VERCEL_ENV 를 모를 때 → 예전 규칙 그대로 (키워드 → 파일 → 빌드)
 #
-# 필수 검사 smoke 는 미리보기에서 돈다 → 화면·서버 코드 PR 은 합치기 전 마지막 커밋에 [preview] 가 필요하다.
+# 필수 검사 smoke 는 GitHub 이 스스로 빌드한 화면에서 돈다 (2026-12-25). 합치기 전 [preview] 가 꼭 필요한 것은
+# 빌드 설정·패키지 목록을 바꾼 PR 뿐이다 (아래 PREVIEW_ONLY_RE).
 #
-# `--classify`: 파일 목록을 stdin 으로 받아 "미리보기가 필요 없는 파일뿐인가"만 답한다 (0 = 필요 없음, 1 = 필요).
-#   pr-i18n-smoke.yml 이 같은 IGNORE_RE 를 쓰게 하는 용도 — 목록을 두 곳에 두면 어긋난다.
+# `--classify`: 파일 목록을 stdin 으로 받아 "사이트와 무관한 파일뿐인가"만 답한다 (0 = 무관, 1 = 관련 있음).
+# `--smoke-mode`: 같은 목록으로 smoke 를 어디서 돌릴지 한 단어로 답한다 (언제나 exit 0). pr-i18n-smoke.yml 이 쓴다.
+#   마지막 커밋 메시지는 SMOKE_HEAD_MESSAGE 로 받는다.
+#   none = 볼 화면이 없다 / github = GitHub 에서 빌드해 본다 / preview = Vercel 미리보기에서 봐야 한다
+#   목록을 두 곳에 두면 어긋나므로 판단은 전부 이 파일에 둔다.
 #
 # Fail-safe 원칙: 어떤 비정상 상황에서도 exit 0/1 만 반환 (non-binary exit = Vercel "Error").
 # set -e 사용 안 함 — 명시적 fallback 으로 BASE-unreachable 등 케이스 대응.
@@ -32,6 +36,17 @@ IGNORE_RE="${IGNORE_RE}|^(deploys\.txt|error\.log|\.gitignore|\.gitattributes|\.
 IGNORE_RE="${IGNORE_RE}|.+\.md$"
 IGNORE_RE="${IGNORE_RE}|.+\.(png|jpe?g|webp|svg|gif|ico|bmp|tiff?)$"
 IGNORE_RE="${IGNORE_RE}|.+\.(txt|log)$"
+
+# Vercel 에서 실제로 빌드해 봐야 아는 것: 빌드 설정, 패키지 목록, Vercel 빌드에서만 도는 스크립트.
+PREVIEW_ONLY_RE='^(vercel\.json|\.vercelignore|package\.json|package-lock\.json|\.npmrc|\.nvmrc|\.node-version)$'
+PREVIEW_ONLY_RE="${PREVIEW_ONLY_RE}|^(vite|postcss|tailwind)\.config\.[a-z]+$|^tsconfig[^/]*\.json$|^middleware\.[a-z]+$"
+PREVIEW_ONLY_RE="${PREVIEW_ONLY_RE}|^scripts/(bundle-sentry-for-vercel|build-prerender|audit-prerender-artifacts)\.mjs$"
+PREVIEW_ONLY_RE="${PREVIEW_ONLY_RE}|^scripts/lib/(prerender-strip|critical-css)\.mjs$|^api/_shared/sentry-sdk\.js$"
+
+# smoke 검사 자신을 이루는 파일. 사이트 코드가 아니어도, 바꾸면 검사를 실제로 돌려 봐야 한다.
+SMOKE_SELF_RE='^\.github/workflows/pr-i18n-smoke\.yml$|^scripts/vercel-ignore\.sh$|^scripts/ci/(static-serve\.mjs|smoke-[a-z-]+\.sh)$'
+SMOKE_SELF_RE="${SMOKE_SELF_RE}|^playwright\.config\.ts$|^tests/(playwright-base-url|global-setup)\.ts$|^tests/e2e/fixtures/"
+SMOKE_SELF_RE="${SMOKE_SELF_RE}|^tests/e2e/(i18n-locale-smoke|nav-link-transitions|analytics-guard|charter-entry-friction|charter-funnel-probe)\.spec\.ts$"
 
 # needs_build <줄바꿈으로 나눈 파일 목록> — 빌드가 필요하면 0, 전부 빌드 무관이면 1.
 needs_build() {
@@ -52,11 +67,33 @@ needs_build() {
   return 1
 }
 
+# 미리보기를 달라는(preview_asked) / 만들지 말라는(build_unwanted) 커밋 메시지인가. 둘 다 있으면 만들지 않는다.
+build_unwanted() { echo "$1" | grep -qiE '\[skip ci\]|\[skip vercel\]|\[no deploy\]|^WIP'; }
+preview_asked() { echo "$1" | grep -qiF '[preview]'; }
+
 if [ "${1:-}" = "--classify" ]; then
   FILES=$(cat)
   # 빈 목록은 "모른다" 이므로 미리보기 필요로 답한다 (fail-safe).
   if [ -z "$FILES" ] || needs_build "$FILES"; then exit 1; fi
   exit 0
+fi
+
+if [ "${1:-}" = "--smoke-mode" ]; then
+  FILES=$(cat)
+  # 빈 목록은 "모른다" 이므로 가장 엄한 쪽(미리보기)으로 답한다.
+  if [ -z "$FILES" ] || echo "$FILES" | grep -qE "$PREVIEW_ONLY_RE"; then echo "preview"
+  elif echo "$FILES" | grep -qE "$SMOKE_SELF_RE" || needs_build "$FILES" >/dev/null; then
+    # 미리보기를 달라고 한 PR 은 그 미리보기의 결과가 필수 검사를 맡는다. GitHub 결과가 먼저 `smoke` 로 통과하면
+    # Vercel 빌드가 실패해도 합칠 수 있게 된다 (Astra #1691).
+    if preview_asked "${SMOKE_HEAD_MESSAGE:-}" && ! build_unwanted "${SMOKE_HEAD_MESSAGE:-}"; then echo "preview"; else echo "github"; fi
+  else echo "none"
+  fi
+  exit 0
+fi
+if [ "${1:-}" = "--smoke-self" ]; then
+  # 0 = 검사 자신이 바뀌었다 (망가뜨린 화면으로 검사를 시험한다)
+  if grep -qE "$SMOKE_SELF_RE"; then exit 0; fi
+  exit 1
 fi
 
 # 1) 어디로 가는 배포인지 + 마지막 커밋 메시지
@@ -66,7 +103,7 @@ COMMIT_MSG=$(git log -1 --pretty=%B 2>/dev/null || true)
 if [ "${VERCEL_ENV:-}" = "production" ] || { [ -z "${VERCEL_ENV:-}" ] && [ "${VERCEL_GIT_COMMIT_REF:-}" = "main" ]; }; then
   echo "[ignore] production deploy → commit message keywords are not read"
 else
-  if echo "$COMMIT_MSG" | grep -qiE '\[skip ci\]|\[skip vercel\]|\[no deploy\]|^WIP'; then
+  if build_unwanted "$COMMIT_MSG"; then
     echo "[ignore] commit message has skip keyword → skip build"
     exit 0
   fi
@@ -75,7 +112,7 @@ else
       echo "[ignore] preview: commit message unreadable → build (fail-safe)"
       exit 1
     fi
-    if echo "$COMMIT_MSG" | grep -qiF '[preview]'; then
+    if preview_asked "$COMMIT_MSG"; then
       echo "[ignore] preview: requested with [preview] → build"
       exit 1
     fi

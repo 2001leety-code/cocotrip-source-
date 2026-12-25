@@ -79,7 +79,8 @@ npm run plan:test  # 오프라인 플랜 하네스 (API 키·비용 0)
 ## 6. 비용
 
 - **Vercel 미리보기는 달라고 할 때만 만든다 (운영자 2026-12-23).** push 한 것 중 **마지막 커밋** 메시지에 `[preview]` 가 있어야 빌드한다. 미리보기 1번 = 돈이라, 다 검증하고 마지막에 한 번만 넣는다. PR 도 묶어서.
-- **화면·서버 코드 PR 은 합치기 전 마지막 커밋에 `[preview]` 가 꼭 필요하다.** 필수 검사 `smoke` 가 그 미리보기에서 돈다. 그 뒤에 커밋을 더 올리면 `[preview]` 를 다시 넣는다. 문서·시험·스크립트만 바꾼 PR 은 필요 없다.
+- **화면·서버 코드 PR 에는 `[preview]` 가 필요 없다 (2026-12-25).** 필수 검사 `smoke` 는 PR 이 Ready 가 되면 GitHub 이 직접 빌드한 화면에서 돈다(초안에선 `smoke-after-ready` 로 끝나고 돌지 않는다).
+- **`[preview]` 가 꼭 필요한 PR = 빌드 설정·패키지 목록을 바꾼 것** (`package.json`·`package-lock.json`·`vercel.json`·`vite.config.ts`·`tsconfig*` 등, 목록은 `scripts/vercel-ignore.sh` 의 `PREVIEW_ONLY_RE`). 합치기 전 마지막 커밋에 넣고, 그 뒤에 커밋을 더 올리면 다시 넣는다. 결제 시험이나 서버 기능처럼 진짜 `/api` 를 봐야 할 때도 넣는다 — GitHub 화면의 `/api` 는 503 이다. 넣은 PR 은 미리보기에서 돈 결과만 `smoke` 로 센다.
 - main(운영) 배포는 메시지와 상관없이 바뀐 파일만 보고 정한다. `[skip vercel]` 로 운영 배포를 막을 수 없다. 규칙의 원본은 `scripts/vercel-ignore.sh`.
 - 예상 비용이 $5 를 넘으면 먼저 사용자에게 알린다.
 - **Netlify 를 쓰지 말 것.** 이 레포의 배포는 Vercel 뿐이다.
