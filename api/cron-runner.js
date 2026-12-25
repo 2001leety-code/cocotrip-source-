@@ -43,6 +43,8 @@ import companyGmailInboxSweep from './_crons/company-gmail-inbox-sweep.js';
 import externalInboxRetentionSweep from './_crons/external-inbox-retention-sweep.js';
 // 2026-11-21 — 개인정보 보관 기간(처리방침 제3조). 🔒 PRIVACY_RETENTION_DELETE_ENABLED OFF = 개수만 셈.
 import privacyRetentionSweep from './_crons/privacy-retention-sweep.js';
+// 2026-12-25 — 하루 전 기사님 안내 메일 (🔒 guest_day_before_enabled OFF = 플래그만 읽고 끝).
+import guestDayBefore from './_crons/guest-day-before.js';
 import { verifyCronRequest } from './_shared/cron-auth.js';
 
 export const maxDuration = 60;
@@ -88,6 +90,7 @@ const JOBS = {
   'company-gmail-inbox-sweep':   companyGmailInboxSweep,
   'external-inbox-retention-sweep': externalInboxRetentionSweep,
   'privacy-retention-sweep':     privacyRetentionSweep,
+  'guest-day-before':            guestDayBefore,
 };
 
 const CORS = {

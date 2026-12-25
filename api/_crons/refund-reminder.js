@@ -26,6 +26,7 @@ import { customerServiceLabel } from '../_shared/customer-labels.js';
 import { customerPickupLabel } from '../_shared/place-labels.js';
 import { isMeetingPointBooking, MEETING_POINT } from '../_shared/booking-details.js';
 import { isCancelledByAdmin } from '../_shared/admin-cancelled.js';
+import { sendHandEnteredReminders } from '../_shared/manual-booking-reminder.js';
 
 // ── Firebase Admin 초기화 (daily-report.js 패턴 — FIREBASE_* / GOOGLE_SERVICE_ACCOUNT_KEY fallback) ──
 async function getDb() {
@@ -361,9 +362,13 @@ const refundReminderTask = async (dryRun = false) => {
     operatorNotification = await sendOperatorSummary({ targetDate: target, sentCount, skippedCount, errorCount });
   }
 
+  // 손으로 넣은 예약(꺼져 있으면 null). 여기서 실패해도 위에서 끝난 일의 답은 그대로다.
+  const handEntered = await sendHandEnteredReminders({ db, FieldValue, targetDate: target, languageOf: detectLanguage, dryRun })
+    .catch((err) => { console.error('[refund-reminder] hand-entered failed:', err.message); return { error: true }; });
+
   return {
     statusCode: 200,
-    body: { dryRun, targetDate: target, totalMatched: snap.size, sentCount, skippedCount, errorCount, cancelledCount, matched, ...(suppressedCount > 0 ? { suppressedCount, emailNotification } : {}), ...(operatorNotification && isNotificationSuppressed(operatorNotification) ? { operatorNotification } : {}) },
+    body: { dryRun, targetDate: target, totalMatched: snap.size, sentCount, skippedCount, errorCount, cancelledCount, matched, ...(handEntered ? { handEntered } : {}), ...(suppressedCount > 0 ? { suppressedCount, emailNotification } : {}), ...(operatorNotification && isNotificationSuppressed(operatorNotification) ? { operatorNotification } : {}) },
   };
 };
 

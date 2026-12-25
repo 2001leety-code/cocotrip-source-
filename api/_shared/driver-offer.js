@@ -47,7 +47,7 @@ const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 const str = (value) => (typeof value === 'string' ? value.trim() : '');
 const lower = (value) => str(value).toLowerCase();
 /** 국내 휴대폰 번호를 숫자만으로 맞춘다: "+82 10-…"·"010-…"·"10…" → "010…". 아니면 ''. */
-const mobileOf = (value) => {
+export const mobileOf = (value) => {
   const digits = String(value || '').replace(/\D/g, '').replace(/^82(?=0?1)/, '').replace(/^(?=1\d{8,9}$)/, '0');
   return /^01\d{8,9}$/.test(digits) ? digits : '';
 };

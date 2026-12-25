@@ -20,6 +20,7 @@ import { todayKstISO } from '@/lib/bookingCutoff';
 import { prettyProductLabel } from '@/lib/productLabel';
 import { useNow } from '@/hooks/useNow';
 import { dispatchLine, dispatchState } from '../../api/_shared/dispatch-state.js';
+import { SALES_CHANNELS } from '../../api/_shared/manual-booking.js';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { DriverLinkMaker } from '@/components/admin/DriverLinkMaker';
@@ -61,6 +62,9 @@ interface Booking {
   pickupTime?: string;
   dropoff?: string;
   phone?: string;
+  /** 수동 예약 추가 칸에서만 쓴다. 안내 메일을 보낼 주소와 어디서 온 예약인지(manual-booking.js). */
+  guestEmail?: string;
+  salesChannel?: string;
   /** 공연 전용 밴만: 기사 배차 글과 같은 줄(호텔 픽업 · 공연 시작 · 공연장 · 호텔). 귀가만은 픽업 시각이 없다. */
   vanLines?: string[];
   requireCarSeat?: boolean;
@@ -495,6 +499,7 @@ export default function AdminCalendar() {
           ...(formData.pickupTime ? { pickupTime: formData.pickupTime } : {}),
           ...(formData.dropoff ? { dropoffLocation: formData.dropoff } : {}),
           ...(formData.phone ? { customerPhone: formData.phone } : {}),
+          ...(formData.guestEmail?.trim() ? { guestEmail: formData.guestEmail.trim().toLowerCase(), salesChannel: formData.salesChannel || '' } : {}),
           vehicleType: formData.vehicle || '',
           driver: formData.driver || '',
           memo: formData.memo || '',
@@ -1073,6 +1078,21 @@ export default function AdminCalendar() {
                           <input id="add-phone" type="tel" autoComplete="off" placeholder="예: +1 202 555 0100" value={formData.phone || ''} onChange={e => setFormData({...formData, phone: e.target.value})} className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white focus:outline-none focus:border-violet-300 min-h-[44px]" />
                         </div>
                       </div>
+
+                      <div>
+                        <label htmlFor="add-email" className="block text-sm font-medium text-gray-400 mb-1">손님 이메일 (선택)</label>
+                        <input id="add-email" type="email" autoComplete="off" placeholder="예: guest@example.com" value={formData.guestEmail || ''} onChange={e => setFormData({...formData, guestEmail: e.target.value})} className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white focus:outline-none focus:border-violet-300 min-h-[44px]" />
+                      </div>
+                      {formData.guestEmail?.trim() && (
+                        <div>
+                          <label htmlFor="add-channel" className="block text-sm font-medium text-gray-400 mb-1">어디서 온 예약</label>
+                          <select id="add-channel" required value={formData.salesChannel || ''} onChange={e => setFormData({...formData, salesChannel: e.target.value})} className="w-full bg-[#111318] border border-white/[0.08] rounded-lg p-3 text-white focus:outline-none focus:border-violet-300 min-h-[44px]">
+                            <option value="">골라 주세요</option>
+                            {SALES_CHANNELS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                          </select>
+                          <p className="mt-1 text-xs text-gray-400">안내 메일은 직접 연락한 손님께만 갑니다. 조종석에서 "손으로 넣은 예약도 안내"를 켠 동안에만 보냅니다.</p>
+                        </div>
+                      )}
 
                       <div className="flex flex-col sm:flex-row gap-3 sm:gap-6 p-3 bg-[#111318] border border-white/[0.08] rounded-lg">
                         <label className="flex items-center gap-2 cursor-pointer min-h-[44px]">
