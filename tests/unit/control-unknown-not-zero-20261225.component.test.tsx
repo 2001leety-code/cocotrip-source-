@@ -147,9 +147,9 @@ describe('monthly settlement', () => {
     fireEvent.click(screen.getByRole('button', { name: '비용 고치기' }));
     h.costs.mockRejectedValueOnce(new Error('unavailable'));
     await act(async () => sub().next(snap([booking('B1')])));
-    const save = screen.getByRole('button', { name: '비용 저장' });
-    expect(save).toBeDisabled();
-    fireEvent.click(save);
+    expect(screen.queryByRole('button', { name: '비용 저장' })).toBeNull();
+    expect(screen.getByRole('button', { name: '비용 고치기' })).toBeDisabled();
+    expect(screen.queryByDisplayValue('45000')).toBeNull();
     expect(h.costWrite).not.toHaveBeenCalled();
   });
 
@@ -183,6 +183,25 @@ describe('monthly settlement', () => {
     expect(alerts.join()).toContain('다른 곳에서 비용이 바뀌어');
     await act(async () => sub().next(snap([booking('B1')])));
     expect(card('순이익')).toHaveTextContent('80,000원'); // 145,000 - 65,000
+  });
+
+  it('an open editor shows the cost just read, and keeps only what the person typed', async () => {
+    h.costs.mockResolvedValueOnce(snap([cost('B1', 45000)]));
+    await open();
+    await act(async () => sub().next(snap([booking('B1')])));
+    fireEvent.click(screen.getByRole('button', { name: '비용 고치기' }));
+    fireEvent.change(screen.getByPlaceholderText('주차'), { target: { value: '5000' } });
+    let answer: (value: unknown) => void = () => {};
+    h.costs.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    await act(async () => sub().next(snap([booking('B1')])));
+    expect(screen.queryByDisplayValue('45000')).toBeNull(); // 다시 읽는 동안 옛 기사비를 보이지 않는다
+    h.costOnServer = { driverFee: 65000 };
+    await act(async () => answer(snap([cost('B1', 65000)])));
+    expect(screen.getByDisplayValue('65000')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('45000')).toBeNull();
+    expect(screen.getByPlaceholderText('주차')).toHaveValue(5000);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '비용 저장' })); });
+    expect(Object.keys(h.costWrite.mock.calls[0][1] as object).sort()).toEqual(['parkingCost', 'updatedAt']);
   });
 
   it('while the costs are read again, the ones read before are not used', async () => {

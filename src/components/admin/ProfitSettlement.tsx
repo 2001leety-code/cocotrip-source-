@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef, type ChangeEvent } from 'react';
 import { TrendingUp, TrendingDown, DollarSign, Receipt, Edit3, Check, Loader2, ChevronLeft, ChevronRight, FileSpreadsheet } from 'lucide-react';
 import { collection, query, where, doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
@@ -43,8 +43,8 @@ export default function ProfitSettlement() {
   const [rateSource, setRateSource] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editDraft, setEditDraft] = useState<CostRow>(EMPTY_COST);
-  const [editBase, setEditBase] = useState<CostRow>(EMPTY_COST); // 고치기를 열 때의 값. 바꾼 칸만 저장하려고 둔다
+  const [editDraft, setEditDraft] = useState<Partial<CostRow>>({}); // 건드린 칸만 담는다. 나머지 칸은 늘 방금 읽은 값을 보인다
+  const [editBase, setEditBase] = useState<Partial<CostRow>>({}); // 그 칸을 처음 건드릴 때 보이던 값. 저장할 때 서버 값과 견준다
   const [saving, setSaving] = useState(false);
   const [bookings, setBookings] = useState<BookingRow[]>([]);
   const [bookingState, setBookingState] = useState<LiveState>('checking');
@@ -56,6 +56,8 @@ export default function ProfitSettlement() {
   const [loadedMonth, setLoadedMonth] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [month, setMonth] = useState(() => new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 7)); // 투어 날짜와 같은 한국 달력의 이번 달
+  const monthShown = useRef(month);
+  useEffect(() => { monthShown.current = month; }, [month]);
   const [requestedMonth, setRequestedMonth] = useState(month);
   if (requestedMonth !== month) {
     setRequestedMonth(month);
@@ -199,10 +201,14 @@ export default function ProfitSettlement() {
   const { totalRev, totalCost, totalProfit, avgMargin } = summarizeSettlement(enriched);
 
   function startEdit(bookingId: string) {
-    const now = costs.get(bookingId) || EMPTY_COST;
-    setEditBase(now);
-    setEditDraft({ ...now });
+    setEditBase({});
+    setEditDraft({});
     setEditingId(bookingId);
+  }
+
+  function editCell(key: keyof CostRow, before: number, value: number) {
+    setEditBase((base) => (key in base ? base : { ...base, [key]: before }));
+    setEditDraft((edits) => ({ ...edits, [key]: value }));
   }
 
   async function saveCosts(bookingId: string) {
@@ -225,7 +231,7 @@ export default function ProfitSettlement() {
       console.error('[ProfitSettlement] save error:', err);
       if (err instanceof CostChangedElsewhere) {
         setEditingId((open) => (open === bookingId ? null : open));
-        retry();
+        if (monthShown.current === month) retry(); // 그사이 다른 달로 넘어갔으면 그 달을 건드리지 않는다
         alert('그 사이 다른 곳에서 비용이 바뀌어 저장하지 않았습니다. 지금 값을 확인하고 다시 고쳐 주세요.');
         return;
       }
@@ -362,8 +368,8 @@ export default function ProfitSettlement() {
             </thead>
             <tbody>
               {enriched.map((row) => {
-                const isEditing = editingId === row.bookingId;
-                const draft = isEditing ? editDraft : null;
+                const isEditing = editingId === row.bookingId && costState === 'live'; // 다시 읽는 동안에는 열어 둔 칸도 옛 금액을 보이지 않는다
+                const cell = (key: keyof CostRow) => ({ value: editDraft[key] === undefined ? row[key] : editDraft[key], onChange: (e: ChangeEvent<HTMLInputElement>) => editCell(key, row[key], Number(e.target.value)) });
                 return (
                   <tr key={row.bookingId} className="border-b border-white/[0.04] hover:bg-gray-800/20 transition-colors">
                     <td data-label="예약" className="p-3">
@@ -382,28 +388,28 @@ export default function ProfitSettlement() {
                     <td data-label="매출(원)" className="p-3 text-right text-blue-400 font-medium">{row.revenueKRW.toLocaleString()}</td>
                     <td data-label="추가 요금" className="p-3 text-right text-orange-300">
                       {isEditing ? (
-                        <input type="number" value={draft!.overtimeKRW} onChange={(e) => setEditDraft({ ...editDraft, overtimeKRW: Number(e.target.value) })} className="w-20 bg-[#111318] border border-white/15 rounded px-1 py-0.5 text-xs text-right" />
+                        <input type="number" {...cell('overtimeKRW')} className="w-20 bg-[#111318] border border-white/15 rounded px-1 py-0.5 text-xs text-right" />
                       ) : shown(costState, row.overtimeKRW > 0 ? `+${row.overtimeKRW.toLocaleString()}` : '-')}
                     </td>
                     <td data-label="기사비" className="p-3 text-right text-red-300">
                       {isEditing ? (
-                        <input type="number" value={draft!.driverFee} onChange={(e) => setEditDraft({ ...editDraft, driverFee: Number(e.target.value) })} className="w-20 bg-[#111318] border border-white/15 rounded px-1 py-0.5 text-xs text-right" />
+                        <input type="number" {...cell('driverFee')} className="w-20 bg-[#111318] border border-white/15 rounded px-1 py-0.5 text-xs text-right" />
                       ) : shown(costState, `-${row.driverFee.toLocaleString()}`)}
                     </td>
                     <td data-label="유류·톨·주차" className="p-3 text-right text-red-300/70 text-xs">
                       {isEditing ? (
                         <div className="flex flex-col gap-0.5">
-                          <label className="max-md:flex max-md:items-center max-md:justify-end max-md:gap-2"><span className="text-xs text-slate-300 md:hidden">유류</span><input type="number" placeholder="유류" value={draft!.fuelCost} onChange={(e) => setEditDraft({ ...editDraft, fuelCost: Number(e.target.value) })} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" /></label>
-                          <label className="max-md:flex max-md:items-center max-md:justify-end max-md:gap-2"><span className="text-xs text-slate-300 md:hidden">톨</span><input type="number" placeholder="톨" value={draft!.tollCost} onChange={(e) => setEditDraft({ ...editDraft, tollCost: Number(e.target.value) })} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" /></label>
-                          <label className="max-md:flex max-md:items-center max-md:justify-end max-md:gap-2"><span className="text-xs text-slate-300 md:hidden">주차</span><input type="number" placeholder="주차" value={draft!.parkingCost} onChange={(e) => setEditDraft({ ...editDraft, parkingCost: Number(e.target.value) })} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" /></label>
+                          <label className="max-md:flex max-md:items-center max-md:justify-end max-md:gap-2"><span className="text-xs text-slate-300 md:hidden">유류</span><input type="number" placeholder="유류" {...cell('fuelCost')} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" /></label>
+                          <label className="max-md:flex max-md:items-center max-md:justify-end max-md:gap-2"><span className="text-xs text-slate-300 md:hidden">톨</span><input type="number" placeholder="톨" {...cell('tollCost')} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" /></label>
+                          <label className="max-md:flex max-md:items-center max-md:justify-end max-md:gap-2"><span className="text-xs text-slate-300 md:hidden">주차</span><input type="number" placeholder="주차" {...cell('parkingCost')} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" /></label>
                         </div>
                       ) : shown(costState, `-${(row.fuelCost + row.tollCost + row.parkingCost).toLocaleString()}`)}
                     </td>
                     <td data-label="식비·기타" className="p-3 text-right text-red-300/50">
                       {isEditing ? (
                         <div className="flex flex-col gap-0.5">
-                          <label className="max-md:flex max-md:items-center max-md:justify-end max-md:gap-2"><span className="text-xs text-slate-300 md:hidden">식비</span><input type="number" placeholder="식비" value={draft!.mealCost} onChange={(e) => setEditDraft({ ...editDraft, mealCost: Number(e.target.value) })} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" /></label>
-                          <label className="max-md:flex max-md:items-center max-md:justify-end max-md:gap-2"><span className="text-xs text-slate-300 md:hidden">기타</span><input type="number" placeholder="기타" value={draft!.otherCost} onChange={(e) => setEditDraft({ ...editDraft, otherCost: Number(e.target.value) })} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" /></label>
+                          <label className="max-md:flex max-md:items-center max-md:justify-end max-md:gap-2"><span className="text-xs text-slate-300 md:hidden">식비</span><input type="number" placeholder="식비" {...cell('mealCost')} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" /></label>
+                          <label className="max-md:flex max-md:items-center max-md:justify-end max-md:gap-2"><span className="text-xs text-slate-300 md:hidden">기타</span><input type="number" placeholder="기타" {...cell('otherCost')} className="w-16 bg-[#111318] border border-white/15 rounded px-1 text-xs text-right" /></label>
                         </div>
                       ) : shown(costState, (row.mealCost + row.otherCost) > 0 ? `-${(row.mealCost + row.otherCost).toLocaleString()}` : '-')}
                     </td>
@@ -416,7 +422,7 @@ export default function ProfitSettlement() {
                     <td className="p-3 max-md:block max-md:px-0 max-md:pb-0 max-md:pt-2">
                       {isEditing ? (
                         <button
-                          disabled={saving || costState !== 'live'}
+                          disabled={saving}
                           onClick={() => saveCosts(row.bookingId)}
                           aria-label="비용 저장"
                           className="p-1.5 bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 rounded transition-colors disabled:opacity-50 max-md:flex max-md:min-h-[44px] max-md:w-full max-md:items-center max-md:justify-center max-md:gap-2"
