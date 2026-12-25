@@ -9,6 +9,9 @@ const MINUTE = 60_000;
 export const SETTLE_LOOK_AFTER_MS = 3 * MINUTE;
 /** 이때까지 결과를 못 알아내거나 예약을 못 끝내면 운영자에게 알린다. */
 export const SETTLE_ALERT_AFTER_MS = 20 * MINUTE;
+/** 남은 자리를 다른 손님이 결제하는 중이라 기다린다. 길어야 두어 번(10분씩)이면 끝나므로 이만큼 지나야 막힌 것으로 본다. */
+export const SEAT_WAIT_ALERT_AFTER_MS = 40 * MINUTE;
+export const seatWaitPatch = (lock) => ({ seatWaitAtMs: Date.now(), seatWaitSinceMs: (lock && lock.seatWaitSinceMs) || Date.now() });
 /** PayPal 은 손님의 승인을 3시간만 들고 있다. 그 뒤엔 늦게 도착한 청구도 돈을 못 받는다. */
 export const APPROVAL_LAPSED_MS = 195 * MINUTE;
 /** 청구 요청은 25초 안에 끊긴다. 이만큼 지나 "안 냈다"는 답을 봤으면 그 요청은 이미 지나간 일이다. */

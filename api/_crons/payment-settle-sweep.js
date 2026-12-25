@@ -16,7 +16,7 @@ import { initAdminDb } from '../_shared/firebase-admin.js';
 import { verifyCronRequest } from '../_shared/cron-auth.js';
 import { resolveIsSandbox } from '../_shared/paypal.js';
 import { isVoidTombstone } from '../_shared/payment-fulfillment-recovery.js';
-import { SETTLE_ALERT_AFTER_MS, SETTLE_LOOK_AFTER_MS, beat, seatAlertMissing, settleRequest } from '../_shared/payment-settle.js';
+import { SEAT_WAIT_ALERT_AFTER_MS, SETTLE_ALERT_AFTER_MS, SETTLE_LOOK_AFTER_MS, beat, seatAlertMissing, settleRequest } from '../_shared/payment-settle.js';
 import { throttledTelegramAlert } from '../_shared/telegram-throttle.js';
 import { paymentAlertText } from '../_shared/payment-alert-text.js';
 import { captureError } from '../_shared/sentry.js';
@@ -41,18 +41,16 @@ async function patchOpen(db, ref, patch) {
   });
 }
 
-async function readTrip(db, orderID, flow) {
-  try {
-    const snap = await db.collection(flow === 'cart' ? 'cart_orders' : 'paypal_order_snapshots').doc(orderID).get();
-    return snap.exists ? snap.data() || {} : {};
-  } catch { return {}; }
+async function readOrder(db, orderID, flow) {
+  const snap = await db.collection(flow === 'cart' ? 'cart_orders' : 'paypal_order_snapshots').doc(orderID).get();
+  return snap.exists ? snap.data() || {} : {};
 }
 
 /** @returns {Promise<boolean>} 텔레그램에 실제로 갔으면 true. 못 갔으면 다음 실행에서 다시 알린다. */
 async function alert({ db, orderID, lock, key, name, facts = [], tech = [] }) {
   const result = await throttledTelegramAlert({
     key: `${key}-${orderID}`, channel: 'admin', severity: 'critical',
-    message: paymentAlertText(name, { ref: orderID, trip: await readTrip(db, orderID, lock.flow), facts, tech }),
+    message: paymentAlertText(name, { ref: orderID, trip: await readOrder(db, orderID, lock.flow).catch(() => ({})), facts, tech }),
     context: { orderID, source: 'payment-settle-sweep' },
   });
   return Boolean(result && result.ok && result.alerted);
@@ -93,7 +91,7 @@ async function watchTwin({ db, ref, orderID, lock, nowMs }) {
 }
 
 async function stillWithoutSeat(db, orderID, flow) {
-  const lines = flow === 'cart' ? (await readTrip(db, orderID, flow)).lines || [] : null;
+  const lines = flow === 'cart' ? (await readOrder(db, orderID, flow)).lines || [] : null;
   const ids = lines ? lines.map((line, i) => `${orderID}__${line.lineId || `L${i}`}`) : [orderID];
   const bookings = await Promise.all(ids.map(async (id) => (await db.collection('bookings').doc(id).get()).data() || {}));
   return bookings.some((booking) => booking.seatUnconfirmed === true && !isOver(booking));
@@ -139,6 +137,10 @@ export async function settlePayment({ db, doc, nowMs = Date.now(), handlers = { 
   if (Number(lock.unpaidSeenAtMs) >= nowMs && !lock.captureVerified) {
     await patchOpen(db, ref, { settleUnknownSinceMs: 0, settleAlerted: '', settleNextLookMs: nowMs + UNPAID_LOOK_MS });
     return 'not-charged-yet';
+  }
+  if (Number(lock.seatWaitAtMs) >= nowMs && nowMs - Number(lock.seatWaitSinceMs) < SEAT_WAIT_ALERT_AFTER_MS) {
+    await patchOpen(db, ref, { settleNextLookMs: 0 }); // 기다리는 표시가 10분이라 다음 실행에서 바로 다시 본다
+    return 'seat-wait';
   }
   // 아직 못 끝냈다. 돈이 안 나간 것을 본 적이 있으면 그 뒤로 처음 모르게 된 때부터 센다.
   const unknownSince = Number(lock.settleUnknownSinceMs) || (lock.unpaidSeenAtMs && !lock.captureVerified ? nowMs : since);

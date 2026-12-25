@@ -1040,7 +1040,7 @@ export async function persistBookingsAtomically({ db, attempt, bookings, parents
       if (parent.onlyIfMissing && parentSnaps[index].exists) return;
       tx.set(parent.ref, parent.data, { merge: parent.merge !== false });
     });
-    tx.set(attempt.ref, omitUndefined({ ...lockPatch, status: 'captured', captureState: 'captured', bookingDurable: true, bookingDurableAtMs: Date.now() }), { merge: true });
+    tx.set(attempt.ref, omitUndefined({ ...lockPatch, status: 'captured', captureState: 'captured', bookingDurable: true, bookingDurableAtMs: Date.now(), moneyMovedAs: null }), { merge: true });
     return { retryStatus, created };
   });
 }

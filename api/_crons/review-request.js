@@ -72,6 +72,7 @@ export function qualifiesForReview(b, targetDate) {
   if (!b || b.status !== 'CONFIRMED') return false;
   if (b.tourDate !== targetDate) return false;
   if (b.reviewRequestSent) return false;
+  if (b.seatUnconfirmed === true || b.checksPending === true) return false; // 확정하지 않은 예약
   if (!b.payerEmail) return false;
   return true;
 }

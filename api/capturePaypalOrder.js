@@ -24,7 +24,7 @@ import { recordPaymentReview, buildPaymentReviewResponse } from './_shared/payme
 import { internalApiBase } from './_shared/internal-base-url.js';
 import { loadPricingSpec } from './_shared/pricing.js';
 import { paymentAlertText, usdText } from './_shared/payment-alert-text.js';
-import { followSeatAlert, isSettleRun, settleWillFollow, watchForSecondPayment } from './_shared/payment-settle.js';
+import { followSeatAlert, isSettleRun, seatWaitPatch, settleWillFollow, watchForSecondPayment } from './_shared/payment-settle.js';
 import { bookingVehicleFromSnapshot } from './_shared/charter-extras.js';
 import { concertVanBookingFields, concertVanChargeRefusal } from './_shared/concert-van.js';
 import { loadConcerts } from './_shared/concert-list.js';
@@ -890,20 +890,21 @@ export default async function handler(req, res) {
     }
     if (reconciled.state !== 'captured') {
       const paidBefore = !!(attempt.lock || {}).captureVerified; // 돈은 받은 것을 봤고, 지금도 그대로인지만 못 봤다
+      const moneyMovedAs = reconciled.moneyMovedAs || (attempt.lock || {}).moneyMovedAs; // 이번에 PayPal 이 답하지 않았으면 지난번에 본 것
       console.error('[capturePaypalOrder] capture result UNKNOWN — reservations retained:', orderID, reconciled.reason);
-      await updateAttempt(attempt, { ...(reconciled.sent && !paidBefore ? { captureState: 'unknown' } : {}), lastUnknownReason: reconciled.reason || 'unknown', lastUnknownAtMs: Date.now(), moneyMovedAs: reconciled.moneyMovedAs || null }).catch(() => {});
+      await updateAttempt(attempt, { ...(reconciled.sent && !paidBefore ? { captureState: 'unknown' } : {}), lastUnknownReason: reconciled.reason || 'unknown', lastUnknownAtMs: Date.now(), ...(reconciled.moneyMovedAs ? { moneyMovedAs: reconciled.moneyMovedAs } : {}) }).catch(() => {});
       await releaseAttemptClaim(attempt);
       // The settle sweep asks PayPal again and tells the operator only if it cannot settle the order in time. Paid again with another
       //   order = maybe charged twice: that one is told at once.
       if (_laterPaid || !(_settling || await settleWillFollow(dbForLock, orderID))) await settleAlert(throttledTelegramAlert({
         key: `single-capture-unknown-${orderID}`, channel: 'admin', severity: 'warning',
-        message: paymentAlertText(_laterPaid ? 'paymentUnknownPaidAgain' : reconciled.moneyMovedAs ? 'paidMoneyGone' : !paidBefore ? 'paymentUnknown' : attempt.lock.bookingDurable ? 'afterPaymentStuck' : 'bookingNotSaved', {
+        message: paymentAlertText(_laterPaid ? 'paymentUnknownPaidAgain' : moneyMovedAs ? 'paidMoneyGone' : !paidBefore ? 'paymentUnknown' : attempt.lock.bookingDurable ? 'afterPaymentStuck' : 'bookingNotSaved', {
           ref: orderID, trip: _snapTrip, facts: [['다른 주문', _laterPaid]], tech: ['CAPTURE_UNKNOWN', reconciled.reason, _lookupOnly ? '조회만 함' : null],
         }),
         context: { orderID, reason: reconciled.reason },
       }));
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: paidBefore && !reconciled.moneyMovedAs ? 'CAPTURED' : 'CAPTURE_UNKNOWN', moneyMoved: !!reconciled.moneyMovedAs })));
+      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: paidBefore && !moneyMovedAs ? 'CAPTURED' : 'CAPTURE_UNKNOWN', moneyMoved: !!moneyMovedAs })));
     }
     // PR #427 (CY4): finalise coupon — clear the pendingCapture flag so the
     // coupon is unambiguously "spent" rather than "in-flight".
@@ -1290,6 +1291,7 @@ export default async function handler(req, res) {
             key: `slot-confirm-${code}-${orderID}`, channel: 'admin', severity: 'high',
             message: paymentAlertText('seatNotConfirmed', { ref: orderID, trip: _snapTrip, facts: seatFacts(_snapSlot), tech: [code] }), context: { orderID, code },
           }));
+          await updateAttempt(attempt, seatWaitPatch(attempt.lock)).catch(() => {});
           await releaseAttemptClaim(attempt);
           res.writeHead(202, JSON_CORS);
           return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: 'CAPTURED' }), reviewReason: 'seat_wait' }));

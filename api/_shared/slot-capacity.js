@@ -264,7 +264,8 @@ export async function acquireSlotLock({ adminDb, tourId, date, slotId, pax, capa
  *   써 버려서, 늦게 끝난 결제가 지금 결제 중인 손님의 자리를 가져갔다. late = 이름을 모르는 옛 주문을 늦게 끝낼 때도 같은 규칙.
  *
  *   내가 잡아 둔 자리가 풀렸는데 남은 자리를 다른 손님이 지금 결제하려고 잡고 있으면 SLOT_HELD_BY_OTHER — 가져가지도, 넘치게 팔지도 않는다.
- *   그 손님이 내거나 10분이 지나 풀리면 답이 난다(부르는 쪽이 나중에 다시 부른다).
+ *   그 손님이 내거나 10분이 지나 풀리면 답이 난다(부르는 쪽이 나중에 다시 부른다). 기다리는 동안 그 자리를 새 손님이 잡지 못하게
+ *   기다린다는 표시(WAIT…, 부를 때마다 10분)를 남긴다. 여럿이 기다리면 먼저 기다린 쪽이 먼저다.
  *
  * @returns {Promise<{ ok: true, confirmed: number }>}
  * @throws  Error { code: 'SLOT_FULL_AT_CAPTURE' } (드물지만 lock 만료 + 다른 confirmed 가 채워졌을 때)
@@ -278,7 +279,7 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
   const nowMs = (now instanceof Date ? now.getTime() : Date.now());
   const ref = adminDb.doc(`tour_availability/${tourId}/dates/${date}`);
 
-  return adminDb.runTransaction(async (tx) => {
+  const result = await adminDb.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const data = snap.exists ? snap.data() : { tourId, date, status: 'available' };
     const bookingSnap = bookingId ? await tx.get(adminDb.collection('bookings').doc(bookingId)) : null;
@@ -300,6 +301,10 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
     }
     const heldKey = lockKey && entries[lockKey] ? lockKey : myKey;
     const ownOnly = !!lockKey || late;
+    const waitKey = `WAIT-${myKey}-${lineKey || 'single'}`;
+    const waitingSinceMs = Number(entries[waitKey]?.waitingSinceMs) || nowMs;
+    const isMineOrLater = (key, entry) => key === heldKey || key === waitKey || (entry.waiting === true
+      && (Number(entry.waitingSinceMs) > waitingSinceMs || (Number(entry.waitingSinceMs) === waitingSinceMs && key > waitKey)));
     const myEntry = entries[heldKey];
     // 우리 lock = 같은 orderId 키의 유효 pending. 이 경로면 우리 pax 가 이미
     // pending 에 포함돼 있어 capacity check 무조건 통과 — confirmed += pax 하고
@@ -317,11 +322,13 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
         throw e;
       }
       const heldByOthers = ownOnly && !ourPending
-        ? Object.entries(entries).reduce((sum, [key, entry]) => (key === heldKey || isPendingExpired(entry, nowMs) ? sum : sum + Number(entry.count || 0)), 0) : 0;
+        ? Object.entries(entries).reduce((sum, [key, entry]) => (isMineOrLater(key, entry) || isPendingExpired(entry, nowMs) ? sum : sum + Number(entry.count || 0)), 0) : 0;
       if (heldByOthers > 0 && confirmed + pax + heldByOthers > capacity) {
-        const e = new Error(`Seats held by another paying guest: confirmed=${confirmed}, held=${heldByOthers}, pax=${pax}, capacity=${capacity}`);
-        e.code = 'SLOT_HELD_BY_OTHER';
-        throw e;
+        tx.set(ref, {
+          slot_pending: { [slotId]: { [waitKey]: { count: pax, waiting: true, waitingSinceMs, expiresAt: new Date(nowMs + PENDING_TTL_MS).toISOString() } } },
+          updatedAt: new Date(nowMs).toISOString(),
+        }, { merge: true });
+        return { waiting: `Seats held by another paying guest: confirmed=${confirmed}, held=${heldByOthers}, pax=${pax}, capacity=${capacity}` };
       }
     }
 
@@ -355,7 +362,7 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
     //     전환되며 영구 잔류하지 않게 함.
     const nextEntries = {};
     for (const [eid, entry] of Object.entries(entries)) {
-      if (!isPendingExpired(entry, nowMs)) nextEntries[eid] = { ...entry };
+      if (eid !== waitKey && !isPendingExpired(entry, nowMs)) nextEntries[eid] = { ...entry };
     }
     if (ourPending) {
       const remaining = Math.max(0, Number(nextEntries[heldKey].count || 0) - pax);
@@ -364,7 +371,7 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
     } else if (!ownOnly) {
       // 활성 pending 을 만료 임박 순(가장 오래된 lock 먼저)으로 pax 소비.
       let toConsume = pax;
-      const ordered = Object.entries(nextEntries).sort(
+      const ordered = Object.entries(nextEntries).filter(([, entry]) => entry.waiting !== true).sort(
         (a, b) => Date.parse(a[1].expiresAt || '') - Date.parse(b[1].expiresAt || ''),
       );
       for (const [eid, entry] of ordered) {
@@ -404,6 +411,12 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
 
     return { ok: true, confirmed: newConfirmed };
   });
+  if (result.waiting) {
+    const e = new Error(result.waiting);
+    e.code = 'SLOT_HELD_BY_OTHER';
+    throw e;
+  }
+  return result;
 }
 
 /**

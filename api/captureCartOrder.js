@@ -24,7 +24,7 @@ import { notify } from './_shared/notify.js';
 import { settleAlert } from './_shared/after-response.js';
 import { alertPaymentError } from './_shared/payment-error-alert.js';
 import { paymentAlertText, usdText } from './_shared/payment-alert-text.js';
-import { followSeatAlert, isSettleRun, settleWillFollow, watchForSecondPayment } from './_shared/payment-settle.js';
+import { followSeatAlert, isSettleRun, seatWaitPatch, settleWillFollow, watchForSecondPayment } from './_shared/payment-settle.js';
 import { buildCartChildBookings, cartLineUsdAmounts } from './_shared/cart-capture.js';
 import { confirmSlotLock, readSlotFields } from './_shared/slot-capacity.js';
 import { toMinorUnits, verifyCaptureIntegrity } from './_shared/paypal-capture-verify.js';
@@ -314,16 +314,17 @@ export default async function handler(req, res) {
     }
     if (reconciled.state !== 'captured') {
       const paidBefore = !!(attempt.lock || {}).captureVerified; // 돈은 받은 것을 봤고, 지금도 그대로인지만 못 봤다
+      const moneyMovedAs = reconciled.moneyMovedAs || (attempt.lock || {}).moneyMovedAs; // 이번에 PayPal 이 답하지 않았으면 지난번에 본 것
       console.error('[captureCartOrder] capture result UNKNOWN — lock retained:', orderID, reconciled.reason);
-      await updateAttempt(attempt, { ...(reconciled.sent && !paidBefore ? { captureState: 'unknown' } : {}), lastUnknownReason: reconciled.reason || 'unknown', lastUnknownAtMs: Date.now(), moneyMovedAs: reconciled.moneyMovedAs || null }).catch(() => {});
+      await updateAttempt(attempt, { ...(reconciled.sent && !paidBefore ? { captureState: 'unknown' } : {}), lastUnknownReason: reconciled.reason || 'unknown', lastUnknownAtMs: Date.now(), ...(reconciled.moneyMovedAs ? { moneyMovedAs: reconciled.moneyMovedAs } : {}) }).catch(() => {});
       await releaseAttemptClaim(attempt);
       if (laterPaid || !(settling || await settleWillFollow(db, orderID))) await settleAlert(throttledTelegramAlert({
         key: `cart-capture-unknown-${orderID}`, channel: 'admin', severity: 'warning',
-        message: paymentAlertText(reconciled.moneyMovedAs ? 'paidMoneyGone' : !paidBefore ? 'paymentUnknown' : attempt.lock.bookingDurable ? 'afterPaymentStuck' : 'bookingNotSaved', { ref: orderID, trip: snapshot, tech: ['CAPTURE_UNKNOWN', reconciled.reason] }),
+        message: paymentAlertText(moneyMovedAs ? 'paidMoneyGone' : !paidBefore ? 'paymentUnknown' : attempt.lock.bookingDurable ? 'afterPaymentStuck' : 'bookingNotSaved', { ref: orderID, trip: snapshot, tech: ['CAPTURE_UNKNOWN', reconciled.reason] }),
         context: { orderID, reason: reconciled.reason },
       }));
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: paidBefore && !reconciled.moneyMovedAs ? 'CAPTURED' : 'CAPTURE_UNKNOWN', moneyMoved: !!reconciled.moneyMovedAs })));
+      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: paidBefore && !moneyMovedAs ? 'CAPTURED' : 'CAPTURE_UNKNOWN', moneyMoved: !!moneyMovedAs })));
     }
     const capture = reconciled.capture || null;
     const stored = reconciled.verified || null;
@@ -476,6 +477,13 @@ export default async function handler(req, res) {
     //   실패해도 응답은 성공이다 — 돈은 이미 캡처됐고 예약도 확정됐다. 운영자 알림으로 남긴다.
     const fullLines = []; // 자리가 없던 줄 — 그 줄만 확인 메일을 멈춘다
     const seatTold = []; // 그 줄의 알림이 갔는가
+    // 알림이 다 갔으면 적는다(스윕이 다시 알리지 않는다). 지난 실행에서 알린 줄은 이미 적혀 있다. 하나라도 못 갔으면 비워 둬 스윕이 알린다.
+    const noteSeatTold = async () => {
+      if (!seatTold.length) return;
+      const allSent = (await Promise.all(seatTold)).every((sent) => sent && sent.ok && sent.alerted);
+      const earlierTold = seatTold.length === fullLines.length || !!(attempt.lock || {}).seatToldAtMs;
+      await updateAttempt(attempt, { seatToldAtMs: allSent && earlierTold ? Date.now() : null });
+    };
     if (batchOk) {
       for (const [index, line] of snapshot.lines.entries()) {
         const slot = readSlotFields(line && line.booking);
@@ -487,19 +495,29 @@ export default async function handler(req, res) {
         const marked = await withBackoff(() => markStage(stageKey, { state: 'started' }));
         if (!marked.ok && marked.error?.code === 'CLAIM_LOST') continue; // another worker owns this order and confirms its seats
         try {
-          await confirmSlotLock({
-            adminDb: db,
-            tourId: slot.tourId,
-            date: slot.date,
-            slotId: slot.slotId,
-            pax: slot.pax,
-            capacity: slot.capacity,
-            orderId: orderID,
-            lineKey: stageKey,
-            bookingId: `${orderID}__${line.lineId || `L${index}`}`,
-            lockKey: slot.lockKey,
-            late: settling || attempt.recovering,
+          // 단건과 같다: 잠깐의 저장 오류만 다시 하고, 정해진 답(SLOT_*)은 다시 묻지 않는다.
+          const confirmedSeat = await withBackoff(async () => {
+            try {
+              return await confirmSlotLock({
+                adminDb: db,
+                tourId: slot.tourId,
+                date: slot.date,
+                slotId: slot.slotId,
+                pax: slot.pax,
+                capacity: slot.capacity,
+                orderId: orderID,
+                lineKey: stageKey,
+                bookingId: `${orderID}__${line.lineId || `L${index}`}`,
+                lockKey: slot.lockKey,
+                late: settling || attempt.recovering,
+              });
+            } catch (error) {
+              if (String(error?.code || '').startsWith('SLOT_')) return { refused: error };
+              throw error;
+            }
           });
+          if (!confirmedSeat.ok) throw confirmedSeat.error;
+          if (confirmedSeat.value?.refused) throw confirmedSeat.value.refused;
           console.log('[captureCartOrder] slot confirmed:', { orderID, tourId: slot.tourId, date: slot.date, slot: slot.slotId, pax: slot.pax });
           await markStage(stageKey, { state: 'completed' }).catch(() => {});
         } catch (slotErr) {
@@ -510,6 +528,8 @@ export default async function handler(req, res) {
               key: `cart-slot-confirm-${code}-${orderID}-${stageKey}`, channel: 'admin', severity: 'high',
               message: paymentAlertText('seatNotConfirmed', { ref: orderID, trip: { productType: line.productType }, facts: [['날짜', slot.date]], tech: [code, line.lineId] }), context: { orderID, code },
             }));
+            await settleAlert(noteSeatTold());
+            await updateAttempt(attempt, seatWaitPatch(attempt.lock)).catch(() => {});
             await releaseAttemptClaim(attempt);
             res.writeHead(202, JSON_CORS);
             return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: 'CAPTURED' }), reviewReason: 'seat_wait' }));
@@ -532,9 +552,7 @@ export default async function handler(req, res) {
       }
     }
 
-    if (seatTold.length && seatTold.length === fullLines.length) {
-      await settleAlert(Promise.all(seatTold).then((all) => (all.every((sent) => sent && sent.ok && sent.alerted) ? updateAttempt(attempt, { seatToldAtMs: Date.now() }) : null)));
-    }
+    await settleAlert(noteSeatTold());
 
     // 5. 라인별 booking-processor fan-out (payload.orderID=childOrderID, retryDocId=childOrderID). Held intents
     //    are opened in one transaction only now; a failed release keeps every line non-runnable (202, replay
