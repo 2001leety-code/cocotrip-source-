@@ -14,6 +14,7 @@ import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { ShortMenu } from '@/components/short/ShortMenu';
 import { ShortWarn } from '@/components/short/ShortParts';
+import { useBackCloses } from '@/hooks/useBackCloses';
 import { useShortView } from '@/lib/shortView';
 import { watchFresh } from '@/lib/watchFresh';
 import { adminErrorText } from '@/lib/adminErrorText';
@@ -76,6 +77,10 @@ export default function Admin() {
   const [moodAccessOpen, setMoodAccessOpen] = useState(false);
   const [driversOpen, setDriversOpen] = useState(false);
   const [moodPlacesOpen, setMoodPlacesOpen] = useState(false);
+  useBackCloses(short && moodTopupOpen, () => setMoodTopupOpen(false));
+  useBackCloses(short && moodAccessOpen, () => setMoodAccessOpen(false));
+  useBackCloses(short && driversOpen, () => setDriversOpen(false));
+  useBackCloses(short && moodPlacesOpen, () => setMoodPlacesOpen(false));
 
   // ── Tour creation form ──
   const [title, setTitle] = useState('');

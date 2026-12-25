@@ -35,7 +35,7 @@ const TYPE_CONFIG: Record<LogType, { icon: React.ElementType; label: string; col
   inquiry_accepted:  { icon: CheckCircle, label: '배차 수락',  color: 'text-green-400' },
   inquiry_rejected:  { icon: XCircle,     label: '배차 거절',  color: 'text-red-400' },
   inquiry_timeout:   { icon: Clock,       label: '10분 초과',  color: 'text-orange-400' },
-  pii_deleted:       { icon: Shield,      label: 'PII 파기',  color: 'text-emerald-400' },
+  pii_deleted:       { icon: Shield,      label: '손님 정보 지움',  color: 'text-emerald-400' },
 };
 
 function statusToLogType(status: string | undefined): LogType {
@@ -54,7 +54,7 @@ function buildPreview(d: DispatchMessageDoc): string {
   if (d.status === 'sent') parts.push('기사 응답 대기 중');
   if (d.status === 'accepted') parts.push('기사 수락 완료');
   if (d.status === 'rejected') parts.push('기사 거절 — 재배차 필요');
-  if (d.status === 'expired') parts.push('10분 무응답 자동 취소 + PII 파기');
+  if (d.status === 'expired') parts.push('10분 무응답 자동 취소, 손님 정보 지움');
   return parts.join(' · ') || '배차 메시지';
 }
 

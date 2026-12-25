@@ -124,3 +124,18 @@ export function PagedRows<T>({ items, keyOf, render, rowHeight = 62, empty, labe
     </div>
   );
 }
+
+export interface ShortPart { key: string; label: string; node: ReactNode; /** 스스로 남은 높이를 채우는 것(PagedRows) */ full?: boolean }
+
+/** 가끔 보는 숫자 화면: 아래로 쌓여 있던 묶음을 갈래로 바꿔 하나씩 보인다. 묶음 안의 것은 그대로다. */
+export function ShortSections({ label, parts, foot }: { label: string; parts: ShortPart[]; foot?: ReactNode }) {
+  const [now, setNow] = useState(parts[0].key);
+  const part = parts.find((item) => item.key === now) || parts[0];
+  return (
+    <>
+      <ShortTabs label={label} value={part.key} onChange={setNow} tabs={parts.map((item) => ({ key: item.key, label: item.label }))} />
+      {part.full ? part.node : <div className="flex-1 py-2">{part.node}</div>}
+      {foot && <div className="cs-bar border-t border-white/[0.09]">{foot}</div>}
+    </>
+  );
+}

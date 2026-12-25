@@ -14,6 +14,8 @@ import { Loader2, TrendingUp, Users, Ticket } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { PagedRows, ShortSections, ShortWarn } from '@/components/short/ShortParts';
+import { useShortView } from '@/lib/shortView';
 
 interface CouponBucket {
   issued: number;
@@ -106,6 +108,7 @@ function CouponCard({
 
 export default function AdminPromoStats() {
   const { user } = useAuth();
+  const short = useShortView();
   const isAdmin = user?.email === (import.meta.env.VITE_ADMIN_EMAIL || '2001leety@gmail.com');
   const [data, setData] = useState<PromoData | null>(null);
   const [loading, setLoading] = useState(isAdmin);
@@ -162,6 +165,149 @@ export default function AdminPromoStats() {
     );
   }
 
+  const signups = (data: PromoData) => (
+    <section>
+      <h2 className="text-xs font-bold text-slate-400 mb-3 flex items-center gap-1.5">
+        <TrendingUp className="w-3.5 h-3.5" />
+        가입 쿠폰
+      </h2>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="bg-white/[0.04] border border-white/[0.08] rounded-2xl p-4 text-center">
+          <p className="text-2xl font-extrabold text-white">{data.kpi.promoSignups.toLocaleString()}</p>
+          <p className="text-xs text-slate-400 mt-1">쿠폰 받은 회원</p>
+          <p className="text-xs text-slate-400 mt-0.5">쿠폰을 받은 새 회원</p>
+        </div>
+        <div className="bg-white/[0.04] border border-white/[0.08] rounded-2xl p-4 text-center">
+          <p className="text-2xl font-extrabold text-white">{data.kpi.aiCouponUsed.toLocaleString()}</p>
+          <p className="text-xs text-slate-400 mt-1">AI 무료 쿠폰 사용</p>
+          <p className="text-xs text-slate-400 mt-0.5">무료 플랜 쿠폰을 쓴 수</p>
+        </div>
+        <div className="bg-white/[0.04] border border-white/[0.08] rounded-2xl p-4 text-center">
+          <p className="text-2xl font-extrabold text-white">{data.kpi.freePlanCount.toLocaleString()}</p>
+          <p className="text-xs text-slate-400 mt-1">무료 플랜 발행</p>
+          <p className="text-xs text-slate-400 mt-0.5">돈을 안 받고 만든 플랜</p>
+        </div>
+        <div className="bg-[#7C5CFC]/10 border border-[#7C5CFC]/30 rounded-2xl p-4 text-center">
+          <p className="text-2xl font-extrabold text-[#B9A4FF]">{data.kpi.freePlanUsageRate}%</p>
+          <p className="text-xs text-slate-400 mt-1">무료 사용률</p>
+          <p className="text-xs text-slate-400 mt-0.5">가입자 대비 무료플랜 사용</p>
+        </div>
+      </div>
+    </section>
+  );
+  const conversion = (data: PromoData) => data.conversion && (
+    <section>
+      <h2 className="text-xs font-bold text-slate-400 mb-3 flex items-center gap-1.5">
+        <TrendingUp className="w-3.5 h-3.5" />
+        무료로 쓰고 결제까지 한 손님
+      </h2>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="bg-white/[0.04] border border-white/[0.08] rounded-2xl p-4 text-center">
+          <p className="text-2xl font-extrabold text-white">{data.conversion.freeUserBase.toLocaleString()}</p>
+          <p className="text-xs text-slate-400 mt-1">무료플랜 사용자</p>
+          <p className="text-xs text-slate-400 mt-0.5">이메일 기준 고유 사용자</p>
+        </div>
+        <div className="bg-white/[0.04] border border-white/[0.08] rounded-2xl p-4 text-center">
+          <p className="text-2xl font-extrabold text-white">{data.conversion.converted30d.toLocaleString()}</p>
+          <p className="text-xs text-slate-400 mt-1">유료 결제 전환</p>
+          <p className="text-xs text-slate-400 mt-0.5">무료 사용 후 차터·투어 결제</p>
+        </div>
+        <div className="bg-[#7C5CFC]/10 border border-[#7C5CFC]/30 rounded-2xl p-4 text-center">
+          <p className="text-2xl font-extrabold text-[#B9A4FF]">{data.conversion.rate7d}%</p>
+          <p className="text-xs text-slate-400 mt-1">7일 전환율</p>
+        </div>
+        <div className="bg-[#7C5CFC]/10 border border-[#7C5CFC]/30 rounded-2xl p-4 text-center">
+          <p className="text-2xl font-extrabold text-[#B9A4FF]">{data.conversion.rate30d}%</p>
+          <p className="text-xs text-slate-400 mt-1">30일 전환율</p>
+        </div>
+      </div>
+      {(Object.keys(data.conversion.byChannel).length > 0 || Object.keys(data.conversion.byProduct).length > 0) && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+          <div className="bg-white/[0.04] border border-white/[0.08] rounded-2xl p-4">
+            <p className="text-xs font-bold text-slate-400 mb-2">채널별 전환 (first UTM)</p>
+            {Object.entries(data.conversion.byChannel).sort((a, b) => b[1] - a[1]).map(([ch, n]) => (
+              <div key={ch} className="flex justify-between text-[12px] text-white/80 py-0.5">
+                <span>{ch}</span><span className="font-bold">{n}</span>
+              </div>
+            ))}
+          </div>
+          <div className="bg-white/[0.04] border border-white/[0.08] rounded-2xl p-4">
+            <p className="text-xs font-bold text-slate-400 mb-2">상품별 전환</p>
+            {Object.entries(data.conversion.byProduct).sort((a, b) => b[1] - a[1]).map(([pt, n]) => (
+              <div key={pt} className="flex justify-between text-[12px] text-white/80 py-0.5">
+                <span>{pt}</span><span className="font-bold">{n}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      <p className="text-xs text-slate-400 mt-2">{data.conversion.note}</p>
+    </section>
+  );
+  const kinds = (data: PromoData) => (
+    <section>
+      <h2 className="text-xs font-bold text-slate-400 mb-3 flex items-center gap-1.5">
+        <Ticket className="w-3.5 h-3.5" />
+        쿠폰 종류별 현황
+        <span className="ml-1 text-slate-400 font-normal">(가입할 때 준 쿠폰 기준)</span>
+      </h2>
+
+      {/* 전체 합계 배너 */}
+      <div className="bg-white/[0.03] border border-white/[0.06] rounded-xl px-4 py-2 mb-2 flex items-center justify-between">
+        <span className="text-xs text-white/55">전체 발급 / 사용</span>
+        <span className="text-sm font-bold text-white">
+          {data.coupons.total.issued.toLocaleString()} 발급
+          <span className="text-slate-400 mx-1.5">·</span>
+          {data.coupons.total.used.toLocaleString()} 사용
+          <span className="text-slate-400 mx-1.5">·</span>
+          <span className="text-[#B9A4FF]">
+            {data.coupons.total.issued > 0
+              ? Math.round((data.coupons.total.used / data.coupons.total.issued) * 100)
+              : 0}% 사용률
+          </span>
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3">
+        <CouponCard
+          label="AI 플랜 무료"
+          bucket={data.coupons.aiPlan}
+          color="bg-[#7C5CFC]/[0.08] border-[#7C5CFC]/25"
+        />
+        <CouponCard
+          label="차터 5% 할인"
+          bucket={data.coupons.charter}
+          color="bg-emerald-500/[0.06] border-emerald-500/20"
+        />
+        <CouponCard
+          label="투어 5% 할인"
+          bucket={data.coupons.tourPackage}
+          color="bg-amber-500/[0.06] border-amber-500/20"
+        />
+      </div>
+    </section>
+  );
+
+  if (short) {
+    const plans = data ? data.recentFreePlans : [];
+    return (
+      <div className="cs min-h-screen bg-[#111318] text-slate-100">
+        <AdminPageHeader title="쿠폰 통계" detail={data ? `${formatTs(data.generatedAt)}에 셈` : undefined} onRefresh={() => void load()} refreshing={loading} />
+        <main className="cs-main">
+          {error && <ShortWarn onRetry={() => void load()}>{data ? '새로 못 읽었어요. 앞서 읽은 것을 보여 드려요.' : '쿠폰 기록을 못 읽었어요. 0장이라는 뜻이 아니에요.'} {error}</ShortWarn>}
+          {data ? <ShortSections label="쿠폰 통계 갈래" parts={[
+            { key: 'signup', label: '가입 쿠폰', node: signups(data) },
+            { key: 'paid', label: '결제까지', node: data.conversion ? conversion(data) : <p className="py-6 text-center text-[15px] text-slate-300">아직 센 것이 없어요.</p> },
+            { key: 'kinds', label: '종류별', node: kinds(data) },
+            { key: 'recent', label: '최근 무료', node: <PagedRows label="최근 무료 플랜" items={plans} keyOf={(plan) => plan.planId} empty="최근 무료 플랜이 없어요." render={(plan) => (
+              <div className="cs-row"><span className="min-w-0 flex-1"><span className="cs-title">{plan.region ? plan.region : '지역 모름'}{plan.days != null ? ` ${plan.days}일` : ''}</span><span className="cs-sub">{plan.userEmail ? plan.userEmail : '이메일 없음'} · {plan.planId.slice(0, 8)}</span></span><span className="shrink-0 text-[13px] text-slate-400">{formatTs(plan.createdAt)}</span></div>
+            )} />, full: true },
+          ]} /> : !error && <div className="cs-empty">쿠폰 기록을 읽는 중이에요.</div>}
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#111318] pb-6 text-slate-100">
       <AdminPageHeader title="쿠폰 사용 현황" onRefresh={() => void load()} refreshing={loading} />
@@ -180,128 +326,13 @@ export default function AdminPromoStats() {
         ) : data ? (
           <>
             {/* ── 가입 쿠폰 ── */}
-            <section>
-              <h2 className="text-xs font-bold text-slate-400 mb-3 flex items-center gap-1.5">
-                <TrendingUp className="w-3.5 h-3.5" />
-                가입 쿠폰
-              </h2>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="bg-white/[0.04] border border-white/[0.08] rounded-2xl p-4 text-center">
-                  <p className="text-2xl font-extrabold text-white">{data.kpi.promoSignups.toLocaleString()}</p>
-                  <p className="text-xs text-slate-400 mt-1">쿠폰 받은 회원</p>
-                  <p className="text-xs text-slate-400 mt-0.5">쿠폰을 받은 새 회원</p>
-                </div>
-                <div className="bg-white/[0.04] border border-white/[0.08] rounded-2xl p-4 text-center">
-                  <p className="text-2xl font-extrabold text-white">{data.kpi.aiCouponUsed.toLocaleString()}</p>
-                  <p className="text-xs text-slate-400 mt-1">AI 무료 쿠폰 사용</p>
-                  <p className="text-xs text-slate-400 mt-0.5">무료 플랜 쿠폰을 쓴 수</p>
-                </div>
-                <div className="bg-white/[0.04] border border-white/[0.08] rounded-2xl p-4 text-center">
-                  <p className="text-2xl font-extrabold text-white">{data.kpi.freePlanCount.toLocaleString()}</p>
-                  <p className="text-xs text-slate-400 mt-1">무료 플랜 발행</p>
-                  <p className="text-xs text-slate-400 mt-0.5">돈을 안 받고 만든 플랜</p>
-                </div>
-                <div className="bg-[#7C5CFC]/10 border border-[#7C5CFC]/30 rounded-2xl p-4 text-center">
-                  <p className="text-2xl font-extrabold text-[#B9A4FF]">{data.kpi.freePlanUsageRate}%</p>
-                  <p className="text-xs text-slate-400 mt-1">무료 사용률</p>
-                  <p className="text-xs text-slate-400 mt-0.5">가입자 대비 무료플랜 사용</p>
-                </div>
-              </div>
-            </section>
+            {signups(data)}
 
             {/* ── PR-C: 무료→유료 전환 퍼널 (2026-07-11 마케팅 지시서) ── */}
-            {data.conversion && (
-              <section>
-                <h2 className="text-xs font-bold text-slate-400 mb-3 flex items-center gap-1.5">
-                  <TrendingUp className="w-3.5 h-3.5" />
-                  무료로 쓰고 결제까지 한 손님
-                </h2>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="bg-white/[0.04] border border-white/[0.08] rounded-2xl p-4 text-center">
-                    <p className="text-2xl font-extrabold text-white">{data.conversion.freeUserBase.toLocaleString()}</p>
-                    <p className="text-xs text-slate-400 mt-1">무료플랜 사용자</p>
-                    <p className="text-xs text-slate-400 mt-0.5">이메일 기준 고유 사용자</p>
-                  </div>
-                  <div className="bg-white/[0.04] border border-white/[0.08] rounded-2xl p-4 text-center">
-                    <p className="text-2xl font-extrabold text-white">{data.conversion.converted30d.toLocaleString()}</p>
-                    <p className="text-xs text-slate-400 mt-1">유료 결제 전환</p>
-                    <p className="text-xs text-slate-400 mt-0.5">무료 사용 후 차터·투어 결제</p>
-                  </div>
-                  <div className="bg-[#7C5CFC]/10 border border-[#7C5CFC]/30 rounded-2xl p-4 text-center">
-                    <p className="text-2xl font-extrabold text-[#B9A4FF]">{data.conversion.rate7d}%</p>
-                    <p className="text-xs text-slate-400 mt-1">7일 전환율</p>
-                  </div>
-                  <div className="bg-[#7C5CFC]/10 border border-[#7C5CFC]/30 rounded-2xl p-4 text-center">
-                    <p className="text-2xl font-extrabold text-[#B9A4FF]">{data.conversion.rate30d}%</p>
-                    <p className="text-xs text-slate-400 mt-1">30일 전환율</p>
-                  </div>
-                </div>
-                {(Object.keys(data.conversion.byChannel).length > 0 || Object.keys(data.conversion.byProduct).length > 0) && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
-                    <div className="bg-white/[0.04] border border-white/[0.08] rounded-2xl p-4">
-                      <p className="text-xs font-bold text-slate-400 mb-2">채널별 전환 (first UTM)</p>
-                      {Object.entries(data.conversion.byChannel).sort((a, b) => b[1] - a[1]).map(([ch, n]) => (
-                        <div key={ch} className="flex justify-between text-[12px] text-white/80 py-0.5">
-                          <span>{ch}</span><span className="font-bold">{n}</span>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="bg-white/[0.04] border border-white/[0.08] rounded-2xl p-4">
-                      <p className="text-xs font-bold text-slate-400 mb-2">상품별 전환</p>
-                      {Object.entries(data.conversion.byProduct).sort((a, b) => b[1] - a[1]).map(([pt, n]) => (
-                        <div key={pt} className="flex justify-between text-[12px] text-white/80 py-0.5">
-                          <span>{pt}</span><span className="font-bold">{n}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                <p className="text-xs text-slate-400 mt-2">{data.conversion.note}</p>
-              </section>
-            )}
+            {conversion(data)}
 
             {/* ── 쿠폰 종류별 현황 ── */}
-            <section>
-              <h2 className="text-xs font-bold text-slate-400 mb-3 flex items-center gap-1.5">
-                <Ticket className="w-3.5 h-3.5" />
-                쿠폰 종류별 현황
-                <span className="ml-1 text-slate-400 font-normal">(가입할 때 준 쿠폰 기준)</span>
-              </h2>
-
-              {/* 전체 합계 배너 */}
-              <div className="bg-white/[0.03] border border-white/[0.06] rounded-xl px-4 py-3 mb-3 flex items-center justify-between">
-                <span className="text-xs text-white/55">전체 발급 / 사용</span>
-                <span className="text-sm font-bold text-white">
-                  {data.coupons.total.issued.toLocaleString()} 발급
-                  <span className="text-slate-400 mx-1.5">·</span>
-                  {data.coupons.total.used.toLocaleString()} 사용
-                  <span className="text-slate-400 mx-1.5">·</span>
-                  <span className="text-[#B9A4FF]">
-                    {data.coupons.total.issued > 0
-                      ? Math.round((data.coupons.total.used / data.coupons.total.issued) * 100)
-                      : 0}% 사용률
-                  </span>
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <CouponCard
-                  label="AI 플랜 무료"
-                  bucket={data.coupons.aiPlan}
-                  color="bg-[#7C5CFC]/[0.08] border-[#7C5CFC]/25"
-                />
-                <CouponCard
-                  label="차터 5% 할인"
-                  bucket={data.coupons.charter}
-                  color="bg-emerald-500/[0.06] border-emerald-500/20"
-                />
-                <CouponCard
-                  label="투어 5% 할인"
-                  bucket={data.coupons.tourPackage}
-                  color="bg-amber-500/[0.06] border-amber-500/20"
-                />
-              </div>
-            </section>
+            {kinds(data)}
 
             {/* ── 최근 무료 플랜 ── */}
             {data.recentFreePlans.length > 0 ? (

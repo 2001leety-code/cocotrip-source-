@@ -2106,10 +2106,10 @@
       "submitting": "등록 중..."
     },
     "intentClassifierTitle": "수정 요청 분류",
-    "intentDistribution": "Intent 분포",
-    "llmFallbackRate": "LLM 폴백률",
-    "mutatorFailureRate": "Mutator 실패율",
-    "trainingDataSuggestion": "Training data 제안 (rule keyword 추가)",
+    "intentDistribution": "무슨 요청이었나",
+    "llmFallbackRate": "규칙이 못 알아들은 비율",
+    "mutatorFailureRate": "고치지 못한 비율",
+    "trainingDataSuggestion": "규칙이 놓친 말",
     "reviews": {
       "title": "후기 관리",
       "confirmDelete": "{name} 님의 후기를 완전히 삭제할까요?\n“{text}”\n\n되돌릴 수 없습니다. 손님에게만 안 보이게 하려면 숨김을 누르세요.",

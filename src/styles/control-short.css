@@ -98,3 +98,19 @@
 .cs-menu a:active, .cs-menu button:active { background: rgb(255 255 255 / 0.05); }
 .cs-menu strong { font-size: 16px; font-weight: 650; line-height: 1.4; color: #fff; }
 .cs-menu span { overflow: hidden; font-size: 13px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; color: #9aa2b1; }
+
+/* 통계: 달마다 막대. 누르면 그 달의 건수와 금액 */
+.cs-months { display: flex; margin-inline: -16px; min-height: 110px; max-height: 420px; flex: 1 1 0; }
+.cs-months button { display: flex; min-width: 0; flex: 1; flex-direction: column; align-items: center; font-size: 13px; color: #9aa2b1; }
+.cs-month-room { display: flex; width: 100%; min-height: 0; flex: 1; align-items: flex-end; justify-content: center; border-bottom: 1px solid rgb(255 255 255 / 0.2); }
+.cs-months i { display: block; width: 58%; max-width: 40px; border-radius: 3px 3px 0 0; background: #7a8294; transform-origin: bottom; animation: cg-rise 0.4s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
+.cs-months button > span:last-child { padding: 6px 0 4px; }
+.cs-months [aria-pressed='true'] { font-weight: 700; color: #fff; }
+.cs-months [aria-pressed='true'] i { background: #c4b5fd; }
+
+/* 예약 캘린더: 달력이 남은 높이를 고르게 나눠 가진다 */
+.cs-cal { display: flex; width: 100%; min-height: 0; flex: 1 1 auto; flex-direction: column; }
+.cs-month-box { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; }
+.cs-month-grid { display: grid; flex: 1 1 auto; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: minmax(46px, 1fr); }
+@media (min-width: 640px) { .cs-month-grid { grid-auto-rows: minmax(72px, 1fr); } }
+@media (max-width: 639px) { .cs-month-box { max-height: 520px; } .cs-month-box.is-away { display: none; } }
