@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildGlance, DECIDE_KINDS, monthSales, salesFromMs, sortWorkItem } from '../../api/_shared/control-glance.js';
-import { amountAt, dayWord, decideRows, decideText, driverName, money, salesSummary, stateLine, timeWord, whenAt, type DecideItem, type GlanceData } from '@/lib/controlGlance';
+import { amountAt, dayWord, decideRows, decideText, driverName, money, productName, salesSummary, stateLine, timeWord, whenAt, type DecideItem, type GlanceData } from '@/lib/controlGlance';
 import { isGlanceHome, onGlanceHomeChange, opensGlance, setGlanceHome } from '@/lib/controlHome';
 
 const NOW = Date.parse('2026-12-25T15:00:00+09:00');
@@ -204,6 +204,7 @@ describe('정할 것 한 줄의 글', () => {
     expect([dayWord('2026-12-25', NOW), dayWord('2026-12-26', NOW), dayWord('2027-01-05', NOW), dayWord('', NOW)]).toEqual(['오늘', '내일', '1월 5일', '날짜 모름']);
     expect([timeWord('09:00'), timeWord('18:40'), timeWord('later')]).toEqual(['9시', '18시 40분', '']);
     expect([money(1234.5), money(9.9, 2)]).toEqual(['$1,235', '$9.9']);
+    expect([productName('airport_seoul_central'), productName('manager', 'mood_bookings'), productName('')]).toEqual(['공항 → 서울 도심', '무드 매니저', '예약']);
     expect([driverName('김기사'), driverName('김태수')]).toEqual(['김기사님', '김태수 기사님']);
   });
 });

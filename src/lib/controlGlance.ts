@@ -1,3 +1,4 @@
+import { bookingService } from '@/lib/bookingTravelLabel';
 import { prettyProductLabel } from '@/lib/productLabel';
 
 /** GET /api/admin-ai-ops-center?view=glance (api/_shared/control-glance.js) */
@@ -77,7 +78,7 @@ export const driverName = (name: string) => (/기사$/.test(name) ? `${name}님`
 
 const waited = (hours: number) => (hours < 1 ? '방금 들어왔어요' : hours < 24 ? `${hours}시간 지났어요` : `${Math.floor(hours / 24)}일 지났어요`);
 const MOOD: Record<string, string> = { vehicle: '무드 차량', manager: '무드 매니저', airport: '무드 공항 이동' };
-export const productName = (value: string | undefined, source = '') => (!value ? '예약' : (source === 'mood_bookings' && MOOD[value]) || prettyProductLabel(value, 'ko'));
+export const productName = (value: string | undefined, source = '') => (!value ? '예약' : (source === 'mood_bookings' && MOOD[value]) || bookingService(value, 'ko', prettyProductLabel(value, 'ko')).replace(value.startsWith('airport_') ? / \(.*\)$/ : /$^/, ''));
 
 /**
  * 같은 화면에서 정하는 같은 일은 한 줄로 모은다. 문의 여섯 건이 똑같은 여섯 줄이 되지 않게.

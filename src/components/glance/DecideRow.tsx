@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
-import { dayWord, decideText, driverName, timeWord, type DecideItem, type DriverChoice } from '@/lib/controlGlance';
-import { prettyProductLabel } from '@/lib/productLabel';
+import { dayWord, decideText, driverName, productName, timeWord, type DecideItem, type DriverChoice } from '@/lib/controlGlance';
 
 const FILLED = 'cg-button is-filled';
 const PLAIN = 'cg-button';
@@ -35,7 +34,7 @@ function DriverPicker({ item, nowMs, wide, onAsk, onClose, onAsked }: {
   const [chosen, setChosen] = useState<DriverChoice | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
-  const trip = [dayWord(item.date, nowMs), timeWord(item.time), item.product ? prettyProductLabel(item.product, 'ko') : ''].filter(Boolean).join(' ');
+  const trip = [dayWord(item.date, nowMs), timeWord(item.time), item.product ? productName(item.product, item.source) : ''].filter(Boolean).join(' ');
   const drivers = item.drivers || [];
 
   const send = async () => {
