@@ -139,13 +139,20 @@ export const OWN_CANCEL = {
   ja: '- お持ちのツアーや車のご予約のキャンセル：開始の24時間以上前（韓国時間）のキャンセルで全額返金します。詳しくは「予約の返金」と送ってください。',
   zh: '- 取消您已有的行程或用车预订：在开始前24小时或更早（韩国时间）取消，可全额退款。如需详情，请发送“预订退款”。',
 };
+/** Below every reply that says that a person will answer and holds no deadline yet: whatever the guest wrote, the wait must not cost the free cancellation. */
+export const WHILE_WAITING = {
+  ko: '기다리시는 동안 투어나 차량 예약의 취소를 생각하신다면, 시작 24시간 이상 전(한국 시각)에 취소하시면 전액 환불됩니다.',
+  en: 'If you are thinking of cancelling a tour or vehicle booking while you wait: you get a full refund if you cancel 24 hours or more before the start (Korea time).',
+  ja: 'お待ちの間にツアーや車のご予約のキャンセルをお考えの場合、開始の24時間以上前（韓国時間）のキャンセルで全額返金します。',
+  zh: '等待期间如果您考虑取消行程或用车预订：在开始前24小时或更早（韩国时间）取消，可全额退款。',
+};
 const LOST_ENTRY = 'CAR-12';
-/** The one answer to every "give it back": a thing and money told apart. OWN_CANCEL stands below it unless the whole rule does. */
+/** The one answer to every "give it back", a tax too when the model did not pick the tax answer: three cases told apart. OWN_CANCEL stands below it unless the whole rule does. */
 export const GIVE_BACK = {
-  ko: '무엇을 돌려받으시려는지에 따라 알려 주세요.\n- 차에 두고 내린 물건: 이용하신 날짜와 물건의 모양을 알려 주세요. 담당자가 기사에게 확인합니다.\n- 돈: 결제하신 날짜와 금액을 알려 주세요. 잘못 결제되었거나, 두 번 결제되었거나, 결제만 되고 예약이 없는 돈은 취소 규칙과 상관없이 담당자가 따로 확인합니다.',
-  en: 'Please tell us, depending on what you want back:\n- Something you left in our vehicle: the date of the ride and what it looks like. Our team will check with the driver.\n- Money: the date and the amount of the payment. If you were charged by mistake or twice, or were charged but have no booking, our team checks that payment separately, whatever the cancellation rule says.',
-  ja: '何の返却をご希望かに応じて、お知らせください。\n- 当社の車へのお忘れ物：ご利用日と品物の特徴をお知らせください。担当者がドライバーに確認します。\n- お金：お支払いの日付と金額をお知らせください。誤った決済や二重の決済、決済だけが行われてご予約がないお金は、キャンセル規定とは関係なく、担当者が個別に確認します。',
-  zh: '请根据您想要回的内容告诉我们：\n- 落在我们车上的物品：乘车日期和物品特征。工作人员会向司机确认。\n- 钱款：付款日期和金额。错误扣款、重复扣款，或已扣款却没有预订的款项，无论取消规则如何，工作人员都会单独核实。',
+  ko: '무엇을 돌려받으시려는지에 따라 아래에서 봐 주세요.\n- 한국 가게에서 산 물건의 세금: 저희가 처리하지 않습니다. 공항이나 시내의 환급 창구, 또는 영수증에 적힌 환급 회사에 확인해 주세요.\n- 차에 두고 내린 물건: 이용하신 날짜와 물건의 모양을 알려 주세요. 담당자가 기사에게 확인합니다.\n- 저희에게 내신 돈: 결제하신 날짜와 금액을 알려 주세요. 잘못 결제되었거나, 두 번 결제되었거나, 결제만 되고 예약이 없는 돈은 취소 규칙과 상관없이 담당자가 따로 확인합니다.',
+  en: 'It depends on what you want back:\n- The tax on things you bought in Korean shops: we do not handle it. Please ask a refund counter at the airport or in the city, or the refund company named on your receipt.\n- Something you left in our vehicle: please tell us the date of the ride and what it looks like. Our team will check with the driver.\n- Money you paid us: please tell us the date and the amount of the payment. If you were charged by mistake or twice, or were charged but have no booking, our team checks that payment separately, whatever the cancellation rule says.',
+  ja: '何の返却をご希望かに応じて、以下をご覧ください。\n- 韓国のお店で買った品物の税金：当社では扱っておりません。空港や市内の還付カウンター、またはレシートに書かれた還付会社にご確認ください。\n- 当社の車へのお忘れ物：ご利用日と品物の特徴をお知らせください。担当者がドライバーに確認します。\n- 当社にお支払いのお金：お支払いの日付と金額をお知らせください。誤った決済や二重の決済、決済だけが行われてご予約がないお金は、キャンセル規定とは関係なく、担当者が個別に確認します。',
+  zh: '请根据您想要回的内容查看以下说明：\n- 在韩国商店购物的税款：不由我们办理。请向机场或市内的退税柜台，或收据上注明的退税公司确认。\n- 落在我们车上的物品：请告诉我们乘车日期和物品特征。工作人员会向司机确认。\n- 付给我们的钱款：请告诉我们付款日期和金额。错误扣款、重复扣款，或已扣款却没有预订的款项，无论取消规则如何，工作人员都会单独核实。',
 };
 /** Stands between the tax refund of a shop and our own rule, so that neither is read as the other. */
 export const TAX_OR_BOOKING = {
@@ -266,7 +273,9 @@ function withoutPromises(blocks, lang) {
 
 // undelivered = what the guest sees instead when the message did not reach the team: the WhatsApp line, then
 // only what needs nobody. Empty when the reply says nothing about our team, so it stays as it is.
-function answerFrom(blocks, language, escalate, note = '', entries = [], gap = false) {
+function answerFrom(parts, language, escalate, note = '', entries = [], gap = false) {
+  const waits = parts.some(block => block === HANDOFF_REPLY || block === CHAT_REST);
+  const blocks = waits && !parts.some(block => block === OWN_CANCEL || block.id === 'CXL-1') ? [...parts, WHILE_WAITING] : parts;
   const write = lang => blocks.map(block => block[lang]).join('\n\n');
   // CONTACT names 119 and 112, so it stands above everything but INFO-6 itself: above every booking link too.
   const first = blocks[0] === EMERGENCY_BLOCK ? 1 : 0;
@@ -342,14 +351,13 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
   const known = Boolean(choice) && choice.ids.every(id => byId.has(id));
   const ids = known ? choice.ids : [];
   const danger = Boolean(choice?.ids.includes(EMERGENCY_ENTRY)) || maybeUnwell(text, said(earlier));
-  // One answer for every message with a tax to get back in it, whatever the model picked and whatever stands beside the tax: the shop's tax refund, and
-  // under it NOT_BOOKING, which tells a wrong charge and a cancellation of ours apart. So nothing is guessed, no deadline is lost, and the team sees it.
-  const pickedTax = ids.includes(TAX_ENTRY);
-  const namesTax = text.search(TAX_REFUND) !== -1 || (TAX_WORDS.test(text) && (pickedTax || asksBack(text) || asksChange(text)));
-  const tax = (pickedTax || namesTax) && byId.has(TAX_ENTRY);
-  // Our whole rule beside it only when the model reads a cancellation too, or did not read the tax: "refund" can be the shop's.
-  const changes = ids.some(id => /^(?:CXL|CHG)-/.test(id)) || (asksChange(text) && !(pickedTax && namesTax));
-  const back = asksBack(text) && !tax;
+  // The shop's tax answer goes out only when the model picked it. Words alone cannot tell it from the tax in our own price, so without the model
+  // they bring GIVE_BACK, where the shop's tax is one of the cases.
+  const tax = ids.includes(TAX_ENTRY) && byId.has(TAX_ENTRY);
+  const taxBack = text.search(TAX_REFUND) !== -1;
+  // Our whole rule beside the tax only when the model reads a cancellation too, or no words of a tax refund are there: "refund" can be the shop's.
+  const changes = ids.some(id => /^(?:CXL|CHG)-/.test(id)) || (asksChange(text) && !(tax && (taxBack || TAX_WORDS.test(text))));
+  const back = !tax && (asksBack(text) || taxBack);
   const dietary = DIETARY.test(text);
   const givenMoney = namesGivenMoney(text, choice);
   if (known && ['hello', 'thanks'].includes(choice.status) && !ids.length && !danger && !changes && !back && !tax && !dietary && !givenMoney) return answerFrom([choice.status === 'hello' ? HELLO : THANKS], language, false);

@@ -13,7 +13,7 @@ import {
 } from '../../api/_shared/whatsapp-auto-reply.js';
 import { whatsappAutoReplyWatch } from '../../api/_crons/inquiry-response-sweep.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from '../../api/_shared/external-inbox-reply-workflow.js';
-import { CHANGE, chatFailureReply, EMERGENCY_BLOCK, HANDOFF_REPLY, loadChatEntries, namesPersonalMatter } from '../../api/_shared/support-chat.js';
+import { CHANGE, chatFailureReply, EMERGENCY_BLOCK, HANDOFF_REPLY, loadChatEntries, namesPersonalMatter, WHILE_WAITING } from '../../api/_shared/support-chat.js';
 import { discordSafeText } from '../../api/_shared/discord-safe-text.js';
 import { RUNTIME_FLAG_KEYS } from '../../api/_shared/runtime-flags.js';
 import { sessionDocId, SESSION_DURATION_MS } from '../../api/_shared/whatsapp-support-sessions.js';
@@ -322,13 +322,13 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     }
     // No exceptions: the same words in a harmless question, our own link, a date in figures or a flight number go to a person too.
     for (const text of ['Will the driver contact me?', 'What is your phone number?', '기사님이 언제 연락 주시나요?', 'Do I need an ID card?', '카카오페이로 결제 되나요?', '可以用微信或者支付宝付款吗？', '運転手の電話番号は教えてもらえますか', '온라인으로 예약하나요?', 'can we add an English guide?',
-      'Is https://www.cocotripkr.com/tours/dmz open?', 'We land 2027-01-05', 'Flight KE1234 lands at 5pm', 'sunny.kim is me', 'sunny88 here', '제 친구 추가해 주세요', '搜索 sunnykim', 'text sunnykim', 'My IGID is sunnykim', '我的IGID是sunnykim', '私のIDharukaです', '私のidharukaです', 'myid sunnykim', 'IGharuka', 'my x is sunnykim', 'katalk sunnykim', '加v sunnykim', '薇信 sunnykim', 'write to me, sunnykim', 'dm sunnykim', 'myigid: sunnykim', 'MyLineId: haruka', '我的insid是sunnykim', 'Please PM sunnykim', 'PM: driver', 'myusername: sunnykim', 'MyUsername: driver', 'I am sunnykim', '제 인스 홍길동', '제 사용자명은 K-POP이에요', '私のユーザ名はK-POPです', '私のユーザ名はWi-Fiです', '제 이름은 WiFi', '我叫 wifi', '저 wifi 예요', '제 ㅋㅌ sunny', '我的賬號是kpop-vip', '我的帐號是vip', '계정은 vip 예요', 'kpop-vip 예요', '我的電话是 card', 'my app: driver', '垢は さくら', '我的网名是小明', '홍길동으로 검색', 'known as sunny', '微 sunny', '저는 happy sunny 예요', 'Group of 4 pm me on Snap: sunny', '4pm me, sunny', 'on snap: sunny', '我的ins是sunny.88', 'ins sunny', 'sunny-88', 'my whats is sunny', 'sunnykim', '저는 sunnykim 이에요', 's u n n y', 'Меня зовут Анна', 'seats for sunnykim7']) {
+      'Is https://www.cocotripkr.com/tours/dmz open?', 'We land 2027-01-05', 'Flight KE1234 lands at 5pm', 'sunny.kim is me', 'sunny88 here', '제 친구 추가해 주세요', '搜索 sunnykim', 'text sunnykim', 'My IGID is sunnykim', '我的IGID是sunnykim', '私のIDharukaです', '私のidharukaです', 'myid sunnykim', 'IGharuka', 'my x is sunnykim', 'katalk sunnykim', '加v sunnykim', '薇信 sunnykim', 'write to me, sunnykim', 'dm sunnykim', 'myigid: sunnykim', 'MyLineId: haruka', '我的insid是sunnykim', 'Please PM sunnykim', 'PM: driver', 'myusername: sunnykim', 'MyUsername: driver', 'I am sunnykim', '제 인스 홍길동', '제 사용자명은 K-POP이에요', '私のユーザ名はK-POPです', '私のユーザ名はWi-Fiです', '제 이름은 WiFi', '我叫 wifi', '저 wifi 예요', '제 ㅋㅌ sunny', '我的賬號是kpop-vip', '我的帐號是vip', '계정은 vip 예요', 'kpop-vip 예요', '我的電话是 card', 'my app: driver', '垢は さくら', '我的网名是小明', '홍길동으로 검색', 'known as sunny', '微 sunny', '저는 happy sunny 예요', 'Group of 4 pm me on Snap: sunny', '4pm me, sunny', 'on snap: sunny', '我的ins是sunny.88', 'ins sunny', 'sunny-88', 'my whats is sunny', 'sunnykim', '저는 sunnykim 이에요', 's u n n y', 'Меня зовут Анна', '私のアカ名はWiFi', '私のアカ名はWiFi。', '私のアカ名は「WiFi」です。', '私は『wifi』', 'WiFiって言います', 'WiFiと申します', '「WiFi」です', '我叫 wifi。', '我叫“wifi”！', '我是《wifi》', '저는 “wifi”', '제 이름은 (wifi)…', 'wifi라고 해요', "저 'wifi'입니다", 'DMZ 투어는 WiFi 되나요?', 'seats for sunnykim7']) {
       const context = setup();
       await context.ask(text);
       expect([...context.prompts, ...context.translations], text).toHaveLength(0);
       expect(context.alerts[0], text).toContain(AUTO_ALERT_REASONS.personal);
     }
-    for (const text of ['Is there WiFi in the van?', 'We are 7 adults and 2 kids, one van?', 'Can you pick us up at 10:30?', '투어는 몇 시에 끝나요?', 'ホテルまで送ってもらえますか', '几点出发？', 'Can we book online?', 'Does the DMZ tour end at 5 pm?', "We're 4 adults, isn't it too cold in January?", 'Is the pickup at 10am from Hongdae or Myeongdong?', 'DMZ 투어는 WiFi 되나요?', 'いいね、KTXの駅まで送迎できますか', '인스파이어 리조트에서 타나요?', '10pm에 끝나나요? ㅋㅋㅋ ㅎㅎ', '와이파이 되나요 ㅠㅠ', 'バンにWi-Fiはありますか', '15号有DMZ行程吗', '一共10kg的行李可以吗', 'Can the guide tell us about it, we have a kid?']) {
+    for (const text of ['Is there WiFi in the van?', 'We are 7 adults and 2 kids, one van?', 'Can you pick us up at 10:30?', '투어는 몇 시에 끝나요?', 'ホテルまで送ってもらえますか', '几点出发？', 'Can we book online?', 'Does the DMZ tour end at 5 pm?', "We're 4 adults, isn't it too cold in January?", 'Is the pickup at 10am from Hongdae or Myeongdong?', 'DMZ 투어 때 WiFi 되나요?', 'いいね、KTXの駅まで送迎できますか', '인스파이어 리조트에서 타나요?', '10pm에 끝나나요? ㅋㅋㅋ ㅎㅎ', '와이파이 되나요 ㅠㅠ', 'バンにWi-Fiはありますか', '15号有DMZ行程吗', '一共10kg的行李可以吗', 'Can the guide tell us about it, we have a kid?']) {
       const context = setup();
       await context.ask(text);
       expect(context.prompts, text).toHaveLength(1);
@@ -498,7 +498,7 @@ describe('what a person must decide', () => {
     const context = setup();
     await context.ask('HUMAN');
     expect(context.deps.createModel).not.toHaveBeenCalled();
-    expect(context.sent[0].text).toBe(`${HANDOFF_REPLY.en}\n\n${AUTO_INTRO.en}`);
+    expect(context.sent[0].text).toBe(`${HANDOFF_REPLY.en}\n\n${WHILE_WAITING.en}\n\n${AUTO_INTRO.en}`);
     expect(context.alerts[0]).toContain(AUTO_ALERT_REASONS.person);
     await context.ask('Is there WiFi in the van?');
     expect(context.sent).toHaveLength(1);
@@ -515,7 +515,7 @@ describe('what a person must decide', () => {
   it('answers in the language of the request, also when it is one word', async () => {
     const context = setup();
     await context.ask('担当者');
-    expect(context.sent[0].text).toBe(`${HANDOFF_REPLY.ja}\n\n${AUTO_INTRO.ja}`);
+    expect(context.sent[0].text).toBe(`${HANDOFF_REPLY.ja}\n\n${WHILE_WAITING.ja}\n\n${AUTO_INTRO.ja}`);
   });
   it('a photo or a voice message: asks for words and tells the operator', async () => {
     const context = setup();

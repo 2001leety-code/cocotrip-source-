@@ -15,7 +15,7 @@ vi.mock('../../api/_shared/sentry.js', () => ({ wrapHandler: (h: unknown) => h, 
 vi.mock('../../api/_shared/chat-session-auth.js', () => ({ resolveChatSessionForPost: async () => ({ ok: true, sessionId: 's1', uid: null, ownerFields: {} }) }));
 
 const { default: handler } = await import('../../api/chat.js');
-const { HANDOFF_REPLY } = await import('../../api/_shared/support-chat.js');
+const { HANDOFF_REPLY, WHILE_WAITING } = await import('../../api/_shared/support-chat.js');
 const { COCOTRIP_WHATSAPP_URL } = await import('../../src/lib/charterFirst.js');
 
 const model = (text: string) => ({ response: { text: () => text, candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }] } });
@@ -38,15 +38,15 @@ beforeEach(() => {
 
 describe('hand-over', () => {
   it('arrived: the team will answer', async () => {
-    expect(await send()).toMatchObject({ reply: HANDOFF_REPLY.en, escalated: true });
-    expect(aiSaved()).toEqual([HANDOFF_REPLY.en]);
+    expect(await send()).toMatchObject({ reply: `${HANDOFF_REPLY.en}\n\n${WHILE_WAITING.en}`, escalated: true });
+    expect(aiSaved()).toEqual([`${HANDOFF_REPLY.en}\n\n${WHILE_WAITING.en}`]);
     // The manual had no answer: listed for the operator, with the Korean text beside the guest's message.
     expect(mocks.save.mock.calls[0][0]).toMatchObject({ from: 'customer', gap: { entries: [] } });
     expect(mocks.korean).toHaveBeenCalledWith({ sessionId: 's1', messageId: 'm1', textKo: '번역' });
   });
   it('a failed Korean save changes nothing for the guest', async () => {
     mocks.korean.mockRejectedValue(new Error('down'));
-    expect(await send()).toMatchObject({ reply: HANDOFF_REPLY.en, escalated: true });
+    expect(await send()).toMatchObject({ reply: `${HANDOFF_REPLY.en}\n\n${WHILE_WAITING.en}`, escalated: true });
   });
   it.each<[string, () => void]>([
     ['the alert was refused', () => mocks.notify.mockResolvedValue({ ok: false, error: 'x' })],
@@ -66,7 +66,7 @@ describe('hand-over', () => {
   });
   it('the AI failed but the alert arrived: the team will answer', async () => {
     mocks.generate.mockRejectedValue(new Error('down'));
-    expect(await send()).toMatchObject({ reply: HANDOFF_REPLY.en, escalated: true });
+    expect(await send()).toMatchObject({ reply: `${HANDOFF_REPLY.en}\n\n${WHILE_WAITING.en}`, escalated: true });
   });
   it('an accident report that did not arrive keeps 119 and 112 and promises no call', async () => {
     mocks.generate.mockResolvedValue(model('CHECK | status=answer | lang=en | money=no | entries=INFO-6'));
