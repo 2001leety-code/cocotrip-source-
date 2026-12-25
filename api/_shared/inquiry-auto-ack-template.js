@@ -55,3 +55,77 @@ export function buildAutomaticInquiryAckTemplate(inquiry = {}) {
     language,
   };
 }
+
+/**
+ * 로그인하지 않은 손님용. 누구나 남의 주소를 적을 수 있으므로 "이 주소로 문의가 들어왔다"고만 말한다.
+ * 손님이 적은 글(이름·요청사항·지역 등)은 한 글자도 넣지 않는다. 바뀌는 칸은 우리 목록의 문의 종류와 꼴을 확인한 날짜뿐이다.
+ * 답하는 시각은 약속하지 않는다.
+ */
+const GUEST_COPY = {
+  ko: {
+    subject: 'CocoTrip에 견적 문의가 접수되었습니다',
+    hello: '안녕하세요, CocoTrip입니다.',
+    received: '누군가 cocotripkr.com에서 이 이메일 주소로 견적 문의를 남기셨습니다.',
+    request: '문의 종류', date: '여행 날짜',
+    types: { charter: '기사님이 있는 전용 차량', bus: '대형 버스', tour_custom: '맞춤 투어' },
+    mine: '직접 남기신 문의라면 지금 더 하실 일은 없습니다. 내용을 확인하고 최대한 빨리 이 주소로 답변드리겠습니다. 이 메일은 가격 안내나 예약 확정이 아닙니다.',
+    notMine: '문의를 남기신 적이 없다면 이 메일은 무시하셔도 됩니다. 예약이나 결제는 이루어지지 않았습니다.',
+    contact: '더 알려 주실 내용이 있으면 이 메일에 답장하시거나 WhatsApp +82 10-8714-0611로 보내 주세요.',
+    sign: 'CocoTrip 드림',
+  },
+  en: {
+    subject: 'We received a quote request at CocoTrip',
+    hello: 'Hello from CocoTrip,',
+    received: 'Someone left a quote request on cocotripkr.com with this email address.',
+    request: 'Request', date: 'Travel date',
+    types: { charter: 'Private car with a driver', bus: 'Large bus', tour_custom: 'Custom tour' },
+    mine: 'If this was you, there is nothing more to do for now. We will check the details and reply to this address as soon as we can. This email is not a price or a booking confirmation.',
+    notMine: 'If this was not you, please ignore this email. No booking or payment has been made.',
+    contact: 'If you would like to add anything, reply to this email or message us on WhatsApp at +82 10-8714-0611.',
+    sign: 'CocoTrip',
+  },
+  ja: {
+    subject: 'CocoTripで見積もりのお問い合わせを受け付けました',
+    hello: 'CocoTripです。',
+    received: 'cocotripkr.comで、このメールアドレスを使って見積もりのお問い合わせがありました。',
+    request: 'お問い合わせの種類', date: 'ご旅行日',
+    types: { charter: 'ドライバー付き専用車', bus: '大型バス', tour_custom: 'オーダーメイドツアー' },
+    mine: 'ご本人のお問い合わせでしたら、今していただくことはありません。内容を確認し、できるだけ早くこのアドレスにお返事します。このメールは料金のご案内や予約確定ではありません。',
+    notMine: 'お心当たりがない場合は、このメールは無視していただいて問題ありません。予約もお支払いも行われていません。',
+    contact: '追加でお知らせいただくことがありましたら、このメールに返信するか、WhatsApp +82 10-8714-0611 までご連絡ください。',
+    sign: 'CocoTrip',
+  },
+  zh: {
+    subject: 'CocoTrip 已收到一份报价咨询',
+    hello: '您好，这里是 CocoTrip。',
+    received: '有人在 cocotripkr.com 使用此邮箱地址提交了报价咨询。',
+    request: '咨询类型', date: '出行日期',
+    types: { charter: '含司机的专车', bus: '大型巴士', tour_custom: '定制行程' },
+    mine: '如果是您本人提交的，目前无需再做任何操作。我们会查看内容，并尽快回复到此邮箱。本邮件不是报价，也不是预订确认。',
+    notMine: '如果不是您提交的，请忽略此邮件。没有产生任何预订或付款。',
+    contact: '如需补充信息，请直接回复此邮件，或通过 WhatsApp +82 10-8714-0611 联系我们。',
+    sign: 'CocoTrip',
+  },
+};
+
+/** 'YYYY-MM-DD' 이고 진짜 있는 날짜일 때만. 그 밖의 글은 메일에 싣지 않는다. */
+function plainDate(value) {
+  const text = typeof value === 'string' ? value : '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return '';
+  const at = new Date(`${text}T00:00:00.000Z`);
+  return Number.isFinite(at.getTime()) && at.toISOString().slice(0, 10) === text ? text : '';
+}
+
+export function buildGuestInquiryAckTemplate(inquiry = {}) {
+  const language = String(inquiry.language || '').trim().toLowerCase();
+  const inquiryType = String(inquiry.vehicle || '').trim();
+  const copy = Object.hasOwn(GUEST_COPY, language) ? GUEST_COPY[language] : null;
+  if (!copy || !Object.hasOwn(copy.types, inquiryType)) return null;
+  const date = plainDate(inquiry.eventDate);
+  const facts = [`${copy.request}: ${copy.types[inquiryType]}`, ...(date ? [`${copy.date}: ${date}`] : [])].join('\n');
+  return {
+    subject: copy.subject,
+    body: [copy.hello, copy.received, facts, copy.mine, copy.notMine, copy.contact, copy.sign].join('\n\n'),
+    language,
+  };
+}

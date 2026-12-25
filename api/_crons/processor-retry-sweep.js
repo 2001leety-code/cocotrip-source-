@@ -25,6 +25,7 @@ import { internalApiBase } from '../_shared/internal-base-url.js';
 import { throttledTelegramAlert } from '../_shared/telegram-throttle.js';
 import { HELD_RETRY_STATUS, HELD_ORPHAN_AGE_MS } from '../_shared/payment-fulfillment-recovery.js';
 import { verifyCronRequest } from '../_shared/cron-auth.js';
+import { planLateConfirmMail, sweepLateConfirmMails } from '../_shared/confirm-mail-resend.js';
 
 const MAX_ATTEMPTS = 5;
 const MAX_BATCH = 10;
@@ -99,13 +100,24 @@ export default async function handler(req, res) {
       return [];
     });
 
+    // 못 간 확인 메일을 나중에 다시 보내기(기본 꺼짐). 꺼져 있으면 null 이고 답도 지금까지와 같다.
+    const startedMs = Date.now();
+    const lateMails = async () => {
+      if (Date.now() - startedMs > 30_000) return {}; // cron 60초 가운데 처리기 한 번(25초)이 들어갈 자리가 없으면 다음 번에
+      const late = await sweepLateConfirmMails({ db, siteUrl, trigger: triggerBookingProcessor }).catch((error) => {
+        console.error('[cron:processor-retry-sweep] late confirm mail failed:', error && error.message);
+        return null;
+      });
+      return late ? { lateMails: late } : {};
+    };
+
     const snap = await db.collection(PENDING_PROCESSOR_RETRIES_COLLECTION)
       .where('status', '==', 'pending')
       .limit(MAX_BATCH)
       .get();
 
     if (snap.empty) {
-      res.status(200).json({ ok: true, swept: 0, heldOrphans: heldOrphans.length });
+      res.status(200).json({ ok: true, swept: 0, heldOrphans: heldOrphans.length, ...(await lateMails()) });
       return;
     }
 
@@ -167,6 +179,19 @@ export default async function handler(req, res) {
         }), { ownerAlert: 'payment_issue' }).catch(() => {});
       } else {
         const nextAttempts = attempts + 1;
+        const late = await planLateConfirmMail({ db, orderID, data, result, givingUp: nextAttempts >= MAX_ATTEMPTS });
+        if (late) {
+          await doc.ref.update({
+            status: 'manual-intervention',
+            attempts: nextAttempts,
+            lastFailureAt: FieldValue.serverTimestamp(),
+            lastFailureReason: result.reason,
+            ...late.patch,
+          });
+          escalated++;
+          await late.alert();
+          continue;
+        }
         if (nextAttempts >= MAX_ATTEMPTS) {
           await doc.ref.update({
             status: 'manual-intervention',
@@ -191,7 +216,7 @@ export default async function handler(req, res) {
     }
 
     console.log(`[cron:processor-retry-sweep] swept ok=${ok} fail=${failed} escalated=${escalated} of ${snap.size} held-orphans=${heldOrphans.length}`);
-    res.status(200).json({ ok: true, swept: snap.size, succeeded: ok, retryAgain: failed, escalated, heldOrphans: heldOrphans.length });
+    res.status(200).json({ ok: true, swept: snap.size, succeeded: ok, retryAgain: failed, escalated, heldOrphans: heldOrphans.length, ...(await lateMails()) });
   } catch (err) {
     console.error('[cron:processor-retry-sweep] error:', err);
     res.status(500).json({ ok: false, error: err.message });
