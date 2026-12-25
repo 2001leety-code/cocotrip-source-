@@ -16,7 +16,7 @@ import { kstDayStartMs, toMillis } from './adminAiOpsAggregate.js';
 import { isAdminBypassBooking } from './admin-bypass-detector.js';
 import { isKnownTestBooking } from './booking-test-flags.js';
 import { cronHealth } from './cron-heartbeat.js';
-import { dispatchState } from './dispatch-state.js';
+import { DISPATCH_ANSWER_MS, dispatchState } from './dispatch-state.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const KST_MS = 9 * 60 * 60 * 1000;
@@ -59,7 +59,23 @@ function tripFacts(data) {
   };
 }
 
-function driverChoices(drivers, date, bookings, exceptId) {
+/** 이 예약을 이 기사님께 이미 물었다면 그 결과. 텔레그램 기록(dispatch_messages)이 먼저, 없으면 예약에 남은 마지막 요청. */
+function askedBefore(messages, id, data, nowMs) {
+  const asked = new Map();
+  for (const { data: message } of messages) {
+    if (String(message.orderID) !== id) continue;
+    if (message.closedReason === 'REPLACED') continue; // 답을 안 한 것이 아니라 우리가 거둔 요청
+    const sent = toMillis(message.sentAt);
+    const word = message.status === 'rejected' ? 'rejected' : message.status === 'sent' && nowMs - sent < DISPATCH_ANSWER_MS ? 'waiting' : ['sent', 'expired'].includes(message.status) ? 'no_answer' : '';
+    if (word) asked.set(String(message.driverChatId), word);
+  }
+  const last = data.dispatchedTo && data.dispatchedTo.chatId ? String(data.dispatchedTo.chatId) : '';
+  const { state } = dispatchState(data, nowMs);
+  if (last && !asked.has(last) && ['rejected', 'no_answer', 'waiting'].includes(state)) asked.set(last, state);
+  return asked;
+}
+
+function driverChoices(drivers, date, bookings, exceptId, asked) {
   const busy = new Set();
   for (const { id, data } of bookings) {
     if (id === exceptId || CLOSED.has(text(data.status).toLowerCase()) || text(data.tourDate).slice(0, 10) !== date) continue;
@@ -68,8 +84,8 @@ function driverChoices(drivers, date, bookings, exceptId) {
   }
   return drivers
     .filter((driver) => driver.data.active !== false)
-    .map((driver) => ({ id: driver.id, name: text(driver.data.name), vehicle: text(driver.data.vehicle), busy: busy.has(driver.id) }))
-    .sort((a, b) => Number(a.busy) - Number(b.busy) || a.name.localeCompare(b.name, 'ko'));
+    .map((driver) => ({ id: driver.id, name: text(driver.data.name), vehicle: text(driver.data.vehicle), busy: busy.has(driver.id), asked: asked.get(driver.id) || '' }))
+    .sort((a, b) => Number(a.busy || a.asked !== '') - Number(b.busy || b.asked !== '') || Number(a.busy) - Number(b.busy) || a.name.localeCompare(b.name, 'ko'));
 }
 
 /** 이번 달과 지난달의 날마다 매출. 매출 화면과 같은 셈(aggregateAdminSales)을 쓴다. */
@@ -105,23 +121,25 @@ function doneToday(cron, salesRows, nowMs) {
 }
 
 /**
- * @param {{ nowMs: number, workItems: object[], reservations: object[], automation: object[], summary: object,
+ * @param {{ nowMs: number, workItems: object[], reservations: object[], summary: object,
  *   docs: Record<string, { id: string, data: object }[]>, failures: string[], heartbeatOn: boolean }} args
  *   docs 의 bookings_month 는 지난달 1일부터의 예약 전부(순서와 상한 없음). 못 읽은 원본은 failures 에 이름이 있다.
  */
-export function buildGlance({ nowMs, workItems, reservations, automation, summary, docs, failures, heartbeatOn }) {
+export function buildGlance({ nowMs, workItems, reservations, summary, docs, failures, heartbeatOn }) {
   const failed = new Set(failures);
   const rows = (key) => docs[key] || [];
   const raw = new Map(['bookings', 'pending_bookings', 'mood_bookings', 'charter_inquiries', 'cs_tickets', 'payment_reviews', 'decision_queue']
     .flatMap((key) => rows(key).map((row) => [`${key}:${row.id}`, row.data])));
-  const processorRetrying = automation.some((item) => item.key === 'processor_retry' && item.status === 'retrying');
+  // 다시 해 보는 중인 예약만 '다시 하는 중' 으로 본다. 다른 예약의 일까지 숨기지 않게.
+  const retryingIds = new Set(rows('pending_processor_retries').filter((row) => row.data.status === 'pending')
+    .flatMap((row) => [row.id, text((row.data.payload || {}).orderID)]).filter(Boolean));
 
   const out = { decide: [], troubles: [], retrying: [], notices: [] };
   let tests = 0;
   for (const item of workItems) {
     const data = raw.get(item.workItemId) || {};
     if (item.type === 'reservation' && isTestRow(item.sourceRecordId, data)) { tests += 1; continue; }
-    const place = sortWorkItem(item, { decisionType: text(data.type), processorRetrying });
+    const place = sortWorkItem(item, { decisionType: text(data.type), processorRetrying: retryingIds.has(item.sourceRecordId) });
     const base = { id: item.workItemId, link: item.deepLink, ageHours: item.ageHours };
     if (DECIDE_KINDS.includes(place)) {
       out.decide.push({
@@ -129,7 +147,8 @@ export function buildGlance({ nowMs, workItems, reservations, automation, summar
         ...(item.type === 'decision' ? { title: text(data.title) } : tripFacts(data)),
         ...(place === 'driver' ? {
           dispatch: { state: dispatchState(data, nowMs).state, driver: dispatchState(data, nowMs).driver },
-          drivers: failed.has('drivers') ? null : driverChoices(rows('drivers'), text(data.tourDate).slice(0, 10), rows('bookings'), item.sourceRecordId),
+          drivers: ['drivers', 'bookings', 'bookings_ahead', 'dispatch_messages'].some((key) => failed.has(key)) ? null
+            : driverChoices(rows('drivers'), text(data.tourDate).slice(0, 10), rows('bookings'), item.sourceRecordId, askedBefore(rows('dispatch_messages'), item.sourceRecordId, data, nowMs)),
         } : {}),
       });
     } else if (place === 'retrying') {
@@ -156,7 +175,7 @@ export function buildGlance({ nowMs, workItems, reservations, automation, summar
   const live = reservations.filter((item) => !item.isTest && !CLOSED.has(text(item.reservationStatus).toLowerCase())
     && !isTestRow(item.sourceRecordId, raw.get(item.workItemId) || {}));
   const within = (days) => live.filter((item) => item.tripAtMs >= dayStart && item.tripAtMs < dayStart + days * DAY_MS);
-  const reservationsKnown = !['bookings', 'pending_bookings', 'mood_bookings'].some((key) => failed.has(key));
+  const reservationsKnown = !['bookings', 'pending_bookings', 'mood_bookings', 'bookings_ahead', 'mood_ahead'].some((key) => failed.has(key));
   const inboxKnown = !['charter_inquiries', 'cs_tickets'].some((key) => failed.has(key));
 
   return {

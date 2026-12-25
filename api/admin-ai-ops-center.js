@@ -112,6 +112,25 @@ function activeRetries(db, collectionName, limit) {
     .get();
 }
 
+/** 어제부터 여드레 뒤까지 떠나는 예약. 필드 하나로만 찾아 복합 색인이 필요 없다. */
+function tripsAhead(db, collectionName, field, nowMs) {
+  const day = (offset) => new Date(nowMs + (9 + 24 * offset) * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return db.collection(collectionName).where(field, '>=', day(-1)).where(field, '<=', day(8)).get();
+}
+
+/** 기사님을 정해야 하는 예약에 누구에게 물었고 어떻게 되었는지. */
+async function askedDrivers(db, workItems, failures) {
+  const ids = workItems.filter((item) => item.type === 'reservation' && item.nextAction.startsWith('배차')).map((item) => item.sourceRecordId).slice(0, 30);
+  if (!ids.length) return [];
+  try {
+    return docs(await db.collection('dispatch_messages').where('orderID', 'in', ids).get());
+  } catch (error) {
+    failures.push('dispatch_messages');
+    console.error('[admin-ai-ops-center] dispatch_messages read failed:', error && error.message);
+    return [];
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method === 'OPTIONS') {
     res.writeHead(200, buildAdminCors(req, { methods: CORS_METHODS }));
@@ -164,6 +183,9 @@ export default async function handler(req, res) {
       ['drivers', db.collection('drivers').get()],
       ['cron_heartbeats', db.collection(CRON_HEARTBEAT_COLLECTION).get()],
       ['bookings_month', db.collection('bookings').where('createdAt', '>=', new Date(salesFromMs(nowMs))).get()],
+      // 최근에 만든 예약만 읽으면 오래전에 예약한 오늘 손님이 빠진다. 곧 떠나는 예약은 여행일로 한 번 더 읽는다.
+      ['bookings_ahead', tripsAhead(db, 'bookings', 'tourDate', nowMs)],
+      ['mood_ahead', tripsAhead(db, 'mood_bookings', 'date', nowMs)],
     ] : []),
   ];
 
@@ -173,9 +195,15 @@ export default async function handler(req, res) {
     reads.forEach((entry, index) => { byKey[entry[0]] = settled[index]; });
     const failures = [];
 
-    const bookingDocs = resultDocs('bookings', byKey.bookings, failures);
+    const together = (key, aheadKey) => {
+      const recentDocs = resultDocs(key, byKey[key], failures);
+      if (!glance) return recentDocs;
+      const seen = new Set(recentDocs.map((row) => row.id));
+      return [...recentDocs, ...resultDocs(aheadKey, byKey[aheadKey], failures).filter((row) => !seen.has(row.id))];
+    };
+    const bookingDocs = together('bookings', 'bookings_ahead');
     const pendingDocs = resultDocs('pending_bookings', byKey.pending_bookings, failures);
-    const moodDocs = resultDocs('mood_bookings', byKey.mood_bookings, failures);
+    const moodDocs = together('mood_bookings', 'mood_ahead');
     const reservationsRaw = [
       ...bookingDocs.map((row) => normalizeReservation('bookings', row.id, row.data, nowMs)),
       ...pendingDocs.map((row) => normalizeReservation('pending_bookings', row.id, row.data, nowMs)),
@@ -287,10 +315,13 @@ export default async function handler(req, res) {
       });
     }
     if (glance) {
-      const extra = ['drivers', 'cron_heartbeats', 'bookings_month'];
+      const extra = ['drivers', 'cron_heartbeats', 'bookings_month', 'bookings_ahead', 'mood_ahead'];
       const read = Object.fromEntries(reads.filter(([key]) => key !== 'runtime_flags')
         .map(([key]) => [key, byKey[key].status === 'fulfilled' ? docs(byKey[key].value) : []]));
-      for (const key of extra) if (byKey[key].status === 'rejected') resultDocs(key, byKey[key], failures);
+      read.bookings = bookingDocs;
+      read.mood_bookings = moodDocs;
+      for (const key of ['drivers', 'cron_heartbeats', 'bookings_month']) if (byKey[key].status === 'rejected') resultDocs(key, byKey[key], failures);
+      read.dispatch_messages = await askedDrivers(db, aggregate.workItems, failures);
       return json(req, res, 200, {
         ok: true,
         data: {
@@ -298,7 +329,7 @@ export default async function handler(req, res) {
           glanceHome,
           limited: sources.some((source) => !extra.includes(source.key) && source.possiblyTruncated),
           ...buildGlance({
-            nowMs, workItems: aggregate.workItems, reservations, automation, summary: aggregate.summary,
+            nowMs, workItems: aggregate.workItems, reservations, summary: aggregate.summary,
             docs: read, failures: [...new Set(failures)], heartbeatOn,
           }),
         },
