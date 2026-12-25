@@ -169,7 +169,8 @@ describe('one answer for every price and booking question', () => {
         expect(booking.includes(NOT_SHOP_TAX[lang]) || booking.includes(TAX_OR_BOOKING[lang]), text).toBe(true);
       }
     }
-    for (const text of ['세금 환급은 어디서 받나요? 투어 예약금은 언제까지 전액 환급되나요?', '공항에서 부가가치세 환급 신청했는데 언제 카드로 환불되나요?', '買い物で払った付加価値税の払い戻しは空港でできますか？ ツアーの返金期限は？']) for (const id of ['INFO-12', 'CXL-1']) {
+    for (const text of ['세금 환급은 어디서 받나요? 투어 예약금은 언제까지 전액 환급되나요?', '공항에서 부가가치세 환급 신청했는데 언제 카드로 환불되나요?', '買い物で払った付加価値税の払い戻しは空港でできますか？ ツアーの返金期限は？',
+      '부가가치세 환급은 공항에서 받나요? 내일 투어 예약금은 오늘 전액 돌려주세요.', 'Where is the tax refund counter? And give me the deposit back today', 'tax refund and the money I sent for the tour', '退税在哪里？昨天付的钱请还给我']) for (const id of ['INFO-12', 'CXL-1']) {
       const result = reply(line('answer', 'ko', id), text);
       for (const block of [own?.ko, TAX_OR_BOOKING.ko, byId.get('CXL-1')?.ko]) expect(result.reply, text).toContain(block);
       expect(result.escalate, text).toBe(true);
