@@ -1367,14 +1367,42 @@ describe('기다리는 자리와 받기 (따로 한 검사에서 나온 것)', (
     expect(out.body).toMatchObject({ reviewReason: 'seat_wait', bookingStatus: 'PAYMENT_REVIEW' });
   });
 
-  it('첫 결제에서 막 닫힌 시간대는, 알린 뒤 끊겼다가 이어져도 같은 기준으로 확정한다', async () => {
+  it.each([['지금 기록', {}], ['전에 쓰던 기록(held 칸 없음)', { held: undefined }]])('막 닫힌 시간대라고 알린 뒤 끊긴 결제(%s)는, 다시 열려 만석이 됐어도 저절로 확정하지 않고 운영자가 정한다', async (_name, old) => {
     h.db.__set('tours/night-tour', { slots: [{ id: 's1', capacity: 10, is_active: false }] });
     await pay({ dies: () => get(LOCK)?.stages?.slot?.state === 'failed' });
     expect(get(LOCK).stages.slot).toMatchObject({ code: 'SLOT_INACTIVE', held: false });
-    expect(await runSweep(5)).toEqual({ confirmed: 1 });
-    expect(get(`bookings/${ID}`)).toMatchObject({ status: 'CONFIRMED' });
-    expect(get(`bookings/${ID}`).seatUnconfirmed).not.toBe(true);
-    expect(alertKeys()).toEqual([`slot-confirm-SLOT_INACTIVE-${ID}`]);
+    if ('held' in old) { const { held: _held, ...slot } = get(LOCK).stages.slot; h.db.__patch(LOCK, { stages: { ...get(LOCK).stages, slot } }); }
+    h.db.__set('tours/night-tour', { slots: [{ id: 's1', capacity: 10, is_active: true }] });
+    h.db.__set(SEATS, { slot_bookings: { s1: 10 }, slot_pending: {} });
+    await runSweep(5);
+    expect(get(LOCK)).toMatchObject({ finalized: true, finalOutcome: 'seat_full' });
+    expect(get(`bookings/${ID}`)).toMatchObject({ seatUnconfirmed: true });
+    expect(h.processor).not.toHaveBeenCalled();
+    expect((await pay({ body: { reconcile: true } })).body).toMatchObject({ bookingStatus: 'PAYMENT_REVIEW' });
+    await runSweep(10); // 운영자는 "멈춰 뒀다"는 알림을 새로 받는다
+    expect(alertKeys()).toEqual([`slot-confirm-SLOT_INACTIVE-${ID}`, `payment-settle-seat-full-${ID}`]);
+    expect(await accept()).toMatchObject({ status: 409, body: { code: 'SEAT_FULL' } });
+  });
+
+  it('자리가 없다고 알리는 바로 그 순간에 물어도 "담당자가 확인 중"이고, 거기서 끊겨도 알림은 간다', async () => {
+    h.db.__set(SEATS, { slot_bookings: { s1: 9 }, slot_pending: {} });
+    await pay({ dies: () => get(LOCK)?.stages?.slot?.held === true });
+    expect(h.alert).not.toHaveBeenCalled();
+    at(1);
+    expect((await pay({ body: { reconcile: true } })).body).toMatchObject({ inProgress: true, bookingStatus: 'PAYMENT_REVIEW' });
+    await runSweep(5);
+    expect(get(LOCK).finalOutcome).toBe('seat_full');
+    expect(alertKeys()).toEqual([`slot-confirm-SLOT_FULL_AT_CAPTURE-${ID}`]);
+  });
+
+  it('끊긴 뒤 자리가 났으면 다시 확정한다', async () => {
+    h.db.__set(SEATS, { slot_bookings: { s1: 9 }, slot_pending: {} });
+    await pay({ dies: () => get(LOCK)?.stages?.slot?.held === true });
+    h.db.__set(SEATS, { slot_bookings: { s1: 2 }, slot_pending: {} });
+    await runSweep(5);
+    expect(get(LOCK)).toMatchObject({ finalOutcome: 'confirmed', stages: { slot: { state: 'completed', held: false } } });
+    expect(seats()).toBe(4);
+    expect(h.alert).not.toHaveBeenCalled();
   });
 
   it('"담당자에게 넘김" 표시를 저장하지 못했어도, 다른 답이 "예약을 저장하는 중"이라고 하지 않는다', () => {
@@ -1394,7 +1422,7 @@ describe('기다리는 자리와 받기 (따로 한 검사에서 나온 것)', (
     expect(review({ ...lock, seatToldAtMs: START })).toBe(true); // 자리가 없다고 알렸다는 것만 남음
     expect(review({ ...lock, stages: { slot_A: { state: 'failed', code: 'SLOT_FULL_AT_CAPTURE' } } })).toBe(true);
     expect(review({ ...lock, stages: { slot_A: { state: 'failed', code: 'SLOT_INACTIVE' } } })).toBe(false); // 장바구니 줄은 이때 확정한다
-    expect(review({ ...lock, stages: { slot: { state: 'completed' } } })).toBe(false);
+    expect(review({ ...lock, stages: { slot: { state: 'completed', held: true } } })).toBe(false);
   });
 
   it('할인 한도 때문에 멈춘 예약을 운영자가 받으면, 손님이 다시 확인할 때 확정이라고 한다', async () => {

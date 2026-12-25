@@ -493,7 +493,7 @@ export default async function handler(req, res) {
         const slot = readSlotFields(line && line.booking);
         if (!slot) continue;
         const stageKey = `slot_${line.lineId || 'L0'}`;
-        if (stages[stageKey] && stages[stageKey].code === 'SLOT_FULL_AT_CAPTURE') fullLines.push(`${orderID}__${line.lineId || `L${index}`}`);
+        if (stages[stageKey] && stages[stageKey].state === 'failed' && stages[stageKey].code === 'SLOT_FULL_AT_CAPTURE') fullLines.push(`${orderID}__${line.lineId || `L${index}`}`);
         // 2026-12-25: an unfinished line is run again — confirmSlotLock(lineKey) counts one order's line once.
         if (stages[stageKey] && stages[stageKey].state !== 'started') continue;
         const marked = await withBackoff(() => markStage(stageKey, { state: 'started' }));
@@ -523,7 +523,7 @@ export default async function handler(req, res) {
           if (!confirmedSeat.ok) throw confirmedSeat.error;
           if (confirmedSeat.value?.refused) throw confirmedSeat.value.refused;
           console.log('[captureCartOrder] slot confirmed:', { orderID, tourId: slot.tourId, date: slot.date, slot: slot.slotId, pax: slot.pax });
-          await markStage(stageKey, { state: 'completed' }).catch(() => {});
+          await markStage(stageKey, { state: 'completed', code: '', held: false }).catch(() => {});
         } catch (slotErr) {
           const code = slotErr.code || 'SLOT_CONFIRM_FAILED';
           console.error('[captureCartOrder] slot confirm failed:', code, slotErr.message);
@@ -536,6 +536,7 @@ export default async function handler(req, res) {
             continue;
           }
           if (seatCheckBroke(code) && (settling || await settleWillFollow(db, orderID))) { seatBroke = true; continue; } // 단건과 같다: 저장 오류는 스윕이 다시 한다
+          if (code === 'SLOT_FULL_AT_CAPTURE') await withBackoff(() => markStage(stageKey, { state: 'started', code, held: true })); // before the alert, as in the single flow
           const telling = throttledTelegramAlert({
             key: `cart-slot-confirm-${code}-${orderID}-${stageKey}`,
             channel: 'admin',

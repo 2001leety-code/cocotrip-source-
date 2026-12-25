@@ -348,8 +348,8 @@ export function lockPaymentStatus(lock) {
   return lock.captureVerified || lock.status === 'captured' ? 'CAPTURED' : 'CAPTURE_UNKNOWN';
 }
 
-/** The seat was refused and the booking is held for the operator. Other refusals of a first payment (a slot closed meanwhile) confirm the booking and only tell. */
-export const seatStageHeld = (stage) => !!stage && (stage.held === true || stage.code === 'SLOT_FULL_AT_CAPTURE');
+/** The seat was refused and the operator decides. Other refusals of a first payment (a slot closed meanwhile) confirm the booking and only tell. */
+export const seatStageHeld = (stage) => !!stage && stage.state !== 'completed' && (stage.held === true || stage.code === 'SLOT_FULL_AT_CAPTURE');
 /**
  * The order waits for the operator: the amount is under review, a seat was refused, or its promo stage did not end (code over its limit, or the count is not known). The promo part is read from every trace, because the note
  *   itself may not have been stored: the note, the alert that went out, or a stage that was started more than half a minute ago and never ended.
