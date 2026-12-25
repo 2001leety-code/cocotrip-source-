@@ -31,7 +31,7 @@ const ERRORS: Record<string, string> = {
   ALREADY_SENT: '앞에 누른 배차가 이미 올라갔어요. 목록에서 확인해 주세요.',
   USE_MEMBER: '초대된 기사님은 위의 단추에서 골라 주세요. 이름만 같은 다른 분이면 이름 뒤에 구분을 붙여 주세요.',
   REMOVED_DRIVER: '초대가 지워진 기사님이에요. 운영자에게 물어봐 주세요. 이름만 같은 다른 분이면 이름 뒤에 구분을 붙여 주세요.',
-  CHECK_DRIVER: '초대가 지워진 기사님이 아닌지 확인하고 체크해 주세요.',
+  CHECK_DRIVER: '초대된 기사님이나 초대가 지워진 기사님이 아닌지 확인하고 체크해 주세요.',
   MEMBER_CHANGED: '그 사이 기사님 명단이 바뀌었어요. 기사님을 다시 골라 주세요.',
   TOO_MANY: '답을 기다리는 배차가 너무 많아요. 답이 온 뒤에 올려 주세요.',
   ALREADY_CLOSED: '이미 닫힌 배차예요.',
@@ -235,8 +235,9 @@ function PartnerForm({ account, start, drivers, recent, onStale, onBack, onSent 
   const about = JSON.stringify([trip.carrier, driver.name.trim(), driver.phone.replace(/\D/g, ''), driver.memberId]);
   const confirmed = confirmedFor === about;
   const [error, setError] = useState('');
-  // 링크로 보낼 분은 초대가 지워진 분이 아니라고 확인받는다. 그 이름과 번호에 대한 것이라 하나라도 바꾸면 새로 확인한다
-  const who = JSON.stringify([driver.name.trim(), driver.phone.replace(/\D/g, '')]);
+  // 링크로 보낼 분은 명단에 있는 분도 초대가 지워진 분도 아니라고 확인받는다. 이름, 번호, 명단 가운데 하나라도 바뀌면(쓰는 사이 초대가 지워지면) 새로 확인한다
+  const notOf = drivers.map((one) => one.id);
+  const who = JSON.stringify([driver.name.trim(), driver.phone.replace(/\D/g, ''), notOf]);
   const [otherFor, setOtherFor] = useState('');
   const other = !driver.memberId && otherFor === who;
   const [busy, setBusy] = useState(false);
@@ -265,7 +266,7 @@ function PartnerForm({ account, start, drivers, recent, onStale, onBack, onSent 
     if (!driver.memberId && !other) { setError(ERRORS.CHECK_DRIVER); return; }
     setBusy(true); setError('');
     try {
-      const person: { name?: string; phone?: string; memberId?: string; other?: boolean } = driver.memberId ? { memberId: driver.memberId } : { name: driver.name.trim(), phone: driver.phone.replace(/\D/g, ''), other };
+      const person: { name?: string; phone?: string; memberId?: string; notOf?: string[] } = driver.memberId ? { memberId: driver.memberId } : { name: driver.name.trim(), phone: driver.phone.replace(/\D/g, ''), notOf };
       const made = await askServer<{ id: string; text: string }>('/api/partner-dispatch', {
         action: 'send', account, key, ...(start.id ? { againOf: start.id } : {}), form: { ...rest, pax: count, payKrw: money, confirmed: confirmed ? trip.carrier : '' }, driver: person,
       });
@@ -318,7 +319,7 @@ function PartnerForm({ account, start, drivers, recent, onStale, onBack, onSent 
       )}
       <p className="dh-note">손님 이름과 전화번호는 여기에 적지 마세요. 수락한 기사님께 직접 알려 주세요.</p>
       {trip.carrier && <label className="dh-check"><input type="checkbox" checked={confirmed} onChange={(e) => { setConfirmedFor(e.target.checked ? about : ''); setError(''); }} /><span>{trip.carrier === 'rental' ? '외국인 손님 이름으로 차를 빌렸고, 기사님도 그 회사에서 나와요' : '차와 기사님이 같은 회사에서 나와요'}</span></label>}
-      {!driver.memberId && <label className="dh-check"><input type="checkbox" checked={other} onChange={(e) => { setOtherFor(e.target.checked ? who : ''); setError(''); }} /><span>운영자가 초대를 지운 기사님이 아니에요</span></label>}
+      {!driver.memberId && <label className="dh-check"><input type="checkbox" checked={other} onChange={(e) => { setOtherFor(e.target.checked ? who : ''); setError(''); }} /><span>명단에 있는 기사님도, 초대가 지워진 기사님도 아니에요</span></label>}
       {error && <p className="dh-err" role="alert" ref={alarm}>{error}</p>}
       <button type="submit" className="dh-go" disabled={busy}>{busy ? '보내는 중이에요' : member && member.joined ? '기사님께 알림 보내기' : '배차 올리기'}</button>
       <div className="dh-foot"><button type="button" className="dh-text" onClick={onBack}>목록으로</button></div>

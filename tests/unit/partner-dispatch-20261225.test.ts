@@ -26,7 +26,7 @@ const { default: offerApi } = await import('../../api/driver-offer.js');
 // @ts-expect-error — ESM .js
 const { default: adminMembers } = await import('../../api/admin-dispatch-members.js');
 // @ts-expect-error — ESM .js
-const { listPartnerDispatches, memberPartnerOffers, sendPartnerDispatch, sweepPartnerDispatches, PARTNER_DISPATCHES } = await import('../../api/_shared/partner-dispatch.js');
+const { driversOf, listPartnerDispatches, memberPartnerOffers, sendPartnerDispatch, sweepPartnerDispatches, PARTNER_DISPATCHES } = await import('../../api/_shared/partner-dispatch.js');
 // @ts-expect-error — ESM .js
 const { RUNTIME_FLAG_KEYS } = await import('../../api/_shared/runtime-flags.js');
 
@@ -52,8 +52,9 @@ const invite = async (name: string, company = '') => {
 const as = (one: any) => { world.user = { ok: true, email: one.email, uid: `uid-${one.name}`, emailVerified: true, loginAt: 1 }; };
 let count = 0;
 const newKey = () => String(++count).padStart(43, 'k');
-/** 링크로 보낼 분은 초대가 지워진 분이 아니라고 확인한 것으로 보낸다 */
-const send = (form: any = {}, driver: any = DRIVER, more: any = {}) => call(partner, 'POST', { action: 'send', form: { ...FORM(), ...form }, driver: driver?.name ? { other: true, ...driver } : driver, key: newKey(), ...more });
+/** 링크로 보낼 분은 지금 명단에 있는 분이 아니라고 확인한 것으로 보낸다 */
+const listed = async () => (await driversOf(world.db, boss.id)).map((one: any) => one.id);
+const send = async (form: any = {}, driver: any = DRIVER, more: any = {}) => call(partner, 'POST', { action: 'send', form: { ...FORM(), ...form }, driver: driver?.name ? { notOf: await listed(), ...driver } : driver, key: newKey(), ...more });
 const tokenOf = (text: string) => /#t=([\w-]{43})$/.exec(text)![1];
 const answer = async (action: string, token: string, extra: any = {}) => (await call(offerApi, 'POST', { action, token, device: DEVICE_A, ...extra })).json.data;
 const stored = () => [...world.db.docs].filter(([key]: any) => key.startsWith(`${PARTNER_DISPATCHES}/`)).map(([, doc]: any) => doc.data);
@@ -296,7 +297,7 @@ describe('Astra 1회차 (2026-12-25)', () => {
     await acceptBy(tokenOf(made.text), { phone: DRIVER.phone });
     const { data } = world.db.docs.get(`${PARTNER_DISPATCHES}/${made.id}`);
     const start = Date.parse(`${data.date}T23:50:00+09:00`);
-    const again = (nowMs: number) => sendPartnerDispatch({ db: world.db, owner: { ...boss, company: '가짜관광' }, form: { ...FORM(), date: soon(8), time: '08:00' }, driver: { ...DRIVER, other: true }, key: newKey(), againOf: made.id, origin: 'https://x.test', nowMs });
+    const again = (nowMs: number) => sendPartnerDispatch({ db: world.db, owner: { ...boss, company: '가짜관광' }, form: { ...FORM(), date: soon(8), time: '08:00' }, driver: { ...DRIVER, notOf: [] }, key: newKey(), againOf: made.id, origin: 'https://x.test', nowMs });
     expect((await again(start + 3_600_000)).code).toBe('STILL_LIVE');
     expect((await again(start + 13 * 3_600_000)).ok).toBe(true);
   });
@@ -311,15 +312,17 @@ describe('Astra 1회차 (2026-12-25)', () => {
     await call(adminMembers, 'POST', { action: 'add', email: 'again@example.com', name: '김가짜' }); // 다시 초대했어도 이 사장님과 잇기 전에는
     expect((await send({}, { name: '김 가짜', phone: DRIVER.phone })).json.code).toBe('REMOVED_DRIVER'); // 새 배차로 적어도
     expect((await send({}, { name: '김가짜 기사님', phone: DRIVER.phone })).json.code).toBe('REMOVED_DRIVER');
-    expect((await send({}, { name: '이가짜', phone: '010-0000-2222', other: true }, { againOf: id })).status).toBe(200);
+    expect((await send({}, { name: '이가짜', phone: '010-0000-2222' }, { againOf: id })).status).toBe(200);
   });
 
-  it('명단 밖 기사님께는, 초대가 지워진 분이 아니라고 확인할 때마다 보낸다', async () => {
-    await join(await invite('김가짜'));
+  it('명단 밖 기사님께는, 지금 명단을 보고 확인했을 때만 보낸다', async () => {
+    const kim = await join(await invite('김가짜'));
     for (const name of ['김가짜 기사님', '김가짜님', '(김가짜)']) expect((await send({}, { name, phone: DRIVER.phone })).json.code).toBe('USE_MEMBER');
     const nick = { name: '인천 형님', phone: DRIVER.phone };
-    expect((await send({}, { ...nick, other: false })).json.code).toBe('CHECK_DRIVER'); // 앞의 배차 기록이 없어도 늘 묻는다
-    expect((await send({}, { ...nick, other: 'true' })).json.code).toBe('CHECK_DRIVER');
+    for (const notOf of [undefined, true, [], ['x']]) expect((await send({}, { ...nick, notOf })).json.code).toBe('CHECK_DRIVER');
+    const seen = await listed();
+    await call(adminMembers, 'POST', { action: 'remove', id: kim.id });
+    expect((await send({}, { ...nick, notOf: seen })).json.code).toBe('CHECK_DRIVER'); // 쓰는 사이 초대가 지워졌다
     expect((await send({}, nick)).status).toBe(200);
   });
 
