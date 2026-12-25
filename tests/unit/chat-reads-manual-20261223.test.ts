@@ -141,7 +141,7 @@ describe('one answer for every price and booking question', () => {
     const own = byId.get('INFO-12');
     for (const [lang, text] of [['en', 'Where do I get a tax refund?'], ['en', 'How does the VAT refund work?'], ['en', 'tax-free refund at the airport?'],
       ['ko', '세금 환불은 공항에서 받나요?'], ['ko', '택스 리펀드 어떻게 해요?'], ['ja', '免税の払い戻しはどこですか'], ['zh', '怎么退税？']] as const) {
-      expect(reply(line('answer', lang, 'INFO-12'), text), text).toMatchObject({ reply: `${own?.[lang]}\n\n${NOT_BOOKING[lang]}`, escalate: false });
+      expect(reply(line('answer', lang, 'INFO-12'), text), text).toMatchObject({ reply: `${own?.[lang]}\n\n${NOT_BOOKING[lang]}`, escalate: true });
     }
     // Either could be meant, or both are asked, or the model picked the other one: both answers, a sentence between them, and the team.
     for (const [ids, text] of [['INFO-12', '쇼핑할 때 낸 부가세를 공항에서 환불받을 수 있나요?'], ['CXL-1', '쇼핑할 때 낸 부가세를 공항에서 환불받을 수 있나요?'],
@@ -154,6 +154,9 @@ describe('one answer for every price and booking question', () => {
       expect(at[1]).toBe(at[0] + 1);
       expect(result.escalate).toBe(true);
     }
+    // Two requests in one breath, however they are joined: the team always sees them. A tourist is not a tour.
+    for (const text of ['退税在哪里，昨天付的钱请还给我', 'tax refund where, and my money back', '세금 환급 어디서 받아요 그리고 어제 낸 돈 주세요']) expect(reply(line('answer', 'en', 'INFO-12'), text).escalate, text).toBe(true);
+    expect(reply(line('answer', 'en', 'INFO-12'), 'Can a tourist get a tax refund?').reply).toBe(`${own?.en}\n\n${NOT_BOOKING.en}`);
     // The words that NOT_BOOKING asks for bring our own rule and the team, also when the model picks nothing.
     for (const text of ['booking refund', '예약 환불', '予約の返金', '预订退款']) {
       const lang = reply('', text).language as 'en';
