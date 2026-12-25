@@ -15,7 +15,7 @@ import { initAdminDb } from '../_shared/firebase-admin.js';
 import { verifyCronRequest } from '../_shared/cron-auth.js';
 import { getPaypalAccessToken, resolveIsSandbox } from '../_shared/paypal.js';
 import { refundPaypalCapture } from '../_shared/paypal-refund.js';
-import { paidMinor, refundCallArgs } from '../_shared/refund-request.js';
+import { noticeRef, paidMinor, refundCallArgs } from '../_shared/refund-request.js';
 import { refundMailTo } from '../_shared/refund-mail-to.js';
 import { toMinorUnits } from '../_shared/paypal-capture-verify.js';
 import { buildFullRefundProof, mergeFullRefundProof, provenFullRefundID } from '../_shared/payment-fulfillment-recovery.js';
@@ -422,13 +422,13 @@ async function sendCanceledNotice({ id, booking, request, pending }) {
   const finish = request.finish || {};
   if (request.source !== 'guest') {
     const result = await notify('booking', paymentAlertText(pending ? 'adminRefundSent' : 'adminRefundDone', {
-      ref: booking.bookingRef || id, trip: booking, facts: [['이유', booking.canceledReason], ['환불액', `$${finish.refundedUSD}`]], tech: [booking.refundID, pending ? 'PENDING' : ''],
+      ref: noticeRef(booking, id), trip: booking, facts: [['이유', booking.canceledReason], ['환불액', `$${finish.refundedUSD}`]], tech: [booking.refundID, pending ? 'PENDING' : ''],
     }));
     return !(result && result.ok === false);
   }
   // 예약번호·상품·날짜·환불액만. 손님 메일·취소 사유·장소·항공편은 넣지 않는다 — 배차에서 뺄 예약을 찾는 데는 번호와 날짜면 된다.
   return sendRefundTelegram({
-    bookingRef: booking.bookingRef || id, productType: productDisplayLabel(booking.productType), paxCount: booking.paxCount,
+    bookingRef: noticeRef(booking, id), productType: productDisplayLabel(booking.productType), paxCount: booking.paxCount,
     tourDate: booking.tourDate, refundUSD: finish.refundedUSD, refundPercent: finish.refundPercent,
   });
 }

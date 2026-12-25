@@ -92,17 +92,25 @@ describe('다른 금액으로 두 번 나가지 않는다', () => {
     h.refund.mockResolvedValueOnce({ ok: false, code: 'PAYPAL_TIMEOUT', error: 'timeout', status: 504, outcomeUnknown: true });
     expect((await partial(50000)).status).toBe(504);
     vi.setSystemTime(Date.now() + 2 * 3600_000); // 처음부터는 하루가 넘었지만 마지막으로 보낸 지는 2시간 — 직접 환불하라고 하지 않는다
-    expect((await partial(60000)).body.error).toContain('PayPal에서 따로 환불하지 마세요');
-    vi.setSystemTime(Date.now() + 21 * 3600_000);
-    h.refund.mockResolvedValueOnce({ ok: false, code: 'PAYPAL_REFUND_FAILED', error: 'no', status: 502, outcomeUnknown: false });
-    expect((await partial(50000)).body.code).toBe('REFUND_RESULT_UNKNOWN'); // 거절된 것은 늦게 나갈 수 없다 → 하루를 다시 세지 않는다
-    vi.setSystemTime(Date.now() + 2 * 3600_000);
+    for (const krw of [50000, 60000]) expect((await partial(krw)).body.error).toContain('바로 직접 환불하면 두 번 나갈 수 있어요'); // 같은 금액도 더 보내지 않는다
+    vi.setSystemTime(Date.now() + 23 * 3600_000);
     expect((await partial(50000)).body.error).toContain('하루가 지나');
-    expect(h.refund).toHaveBeenCalledTimes(3);
+    expect(h.refund).toHaveBeenCalledTimes(2);
     h.db.__patch(PENDING, { manualRefundCall: null, manualRefundLastMs: null }); // 요청 내용이 안 남은 기록도 오류로 끝나지 않는다
     const lost = await partial(50000);
     expect(lost).toMatchObject({ status: 409, body: { code: 'REFUND_ALREADY_SENT' } });
     expect(lost.body.error).toContain('바로 직접 환불하면 두 번 나갈 수 있어요'); // 언제 보냈는지 모르면 "하루가 지났다"고 하지 않는다
+  });
+
+  it('다시 보낸 것이 거절되면 하루를 다시 세지 않는다', async () => {
+    h.refund.mockResolvedValueOnce({ ok: false, code: 'PAYPAL_TIMEOUT', error: 'timeout', status: 504, outcomeUnknown: true });
+    await partial(50000);
+    vi.useFakeTimers({ now: Date.now() + 23 * 3600_000, toFake: ['Date'] });
+    h.refund.mockResolvedValueOnce({ ok: false, code: 'PAYPAL_REFUND_FAILED', error: 'no', status: 502, outcomeUnknown: false });
+    expect((await partial(50000)).body.code).toBe('REFUND_RESULT_UNKNOWN');
+    vi.setSystemTime(Date.now() + 2 * 3600_000);
+    expect((await partial(50000)).body.error).toContain('하루가 지나');
+    for (const [args] of h.refund.mock.calls as any[]) expect(args).not.toHaveProperty('atMs');
   });
 
   it('PayPal 이 분명히 거절했으면(돈이 안 나감) 다른 금액으로 다시 할 수 있다', async () => {
