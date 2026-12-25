@@ -6,7 +6,7 @@ import { listManualGaps } from '../../api/_shared/manual-gaps.js';
 import { chatFailureReply, composeChatReply, loadChatEntries } from '../../api/_shared/support-chat.js';
 
 const entries = loadChatEntries();
-const gap = (ids: string, status: string, text = 'question') => composeChatReply({ raw: `CHECK | status=${status} | lang=en | entries=${ids}`, entries, customerText: text }).gap;
+const gap = (ids: string, status: string, text = 'question') => composeChatReply({ raw: `CHECK | status=${status} | lang=en | money=no | entries=${ids}`, entries, customerText: text }).gap;
 
 type Data = Record<string, unknown>;
 function fakeDb(rows: Record<string, Data>) {
