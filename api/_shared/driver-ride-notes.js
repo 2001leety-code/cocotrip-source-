@@ -7,7 +7,7 @@
  * 표에 없는 조각은 내용을 보내지 않고, 요청 글이 있다는 것만 알려 운영자에게 묻게 한다. 새 조각은 이 표에 넣기 전에는 나가지 않는다.
  * 조각 꼴은 TourBookingDialog fullMemo · charterGuestMemo · charterCartItem 이 쓰는 것과 같다.
  */
-import { airportDetails, memoHasCustomerRequest, productCode, withCurrentAirport } from './booking-details.js';
+import { airportDetails, memoHasCustomerRequest, productCode, splitGuestText, withCurrentAirport } from './booking-details.js';
 import { customerServiceLabel } from './customer-labels.js';
 import { dispatchArea } from './dispatch-area.js';
 import { customerDropoffLabel } from './place-labels.js';
@@ -58,7 +58,7 @@ const KNOWN_PART = /^(Tour|Charter|Name|Phone|Messenger|Pickup|Pickup address|Dr
 /** @param {{ hotel: string, hidden: string[] }} texts 운영자가 확인한 숙소, 확인하지 않아 가린 칸의 이름 @returns {string[]} */
 export function rideNotes(booking, { hotel, hidden }) {
   const memo = typeof booking.memo === 'string' ? booking.memo : '';
-  const lines = memo.split(' | ').map((part) => {
+  const lines = splitGuestText(memo)[0].split(' | ').map((part) => { // 요청 글의 도착 시각은 다른 일행의 것일 수 있다
     for (const [re, line] of RIDE_PARTS) { const m = re.exec(part.trim()); if (m) return line(m[1]); }
     return '';
   }).filter(Boolean);
@@ -100,10 +100,8 @@ export function tripArea(booking) {
 
 export const isMultiDay = (booking) => /multi_?day/.test(productCode(booking));
 const isAirportRide = (booking) => /^airport(?:_|$)/.test(productCode(booking));
-/** 공항 칸 → 빠른 예약의 바깥 자리 → 메모 차례로 읽는다. */
-const airField = (booking, key, memoName) => String((booking.airport && booking.airport[key]) || booking[key] || memoValue({ memo: beforeNotes(booking.memo) }, memoName) || '').trim();
-/** 요청 글에 적힌 다른 일행의 편명을 이 손님 것으로 읽지 않게. */
-const beforeNotes = (memo) => String(memo || '').split(/ \| (?=Notes:)/)[0];
+/** 공항 칸 → 빠른 예약의 바깥 자리 → 메모 차례로 읽는다. 요청 글에 적힌 다른 일행의 편명은 이 손님 것이 아니다. */
+const airField = (booking, key, memoName) => String((booking.airport && booking.airport[key]) || booking[key] || memoValue({ memo: splitGuestText(booking.memo)[0] }, memoName) || '').trim();
 
 const TERMINALS = { GMP_DOM: '국내선', GMP_INT: '국제선', 국내선: '국내선', 국제선: '국제선' };
 function terminalText(booking) {

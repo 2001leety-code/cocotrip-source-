@@ -26,7 +26,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { computeExpiryDate } from './dispatch-sweep.js';
 import { recordDispatchSent } from './dispatch-wipe.js';
 import { bookingPickupTime } from './pickup-time.js';
-import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoForDriverOffer, memoWithoutPickup, withCurrentAirport } from './booking-details.js';
+import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME, memoForDriverOffer, memoWithoutPickup, splitGuestText, withCurrentAirport } from './booking-details.js';
 import { bookingGuestName } from './booking-contact.js';
 import { concertVanDriverLines } from './concert-van.js';
 import { productDisplayLabel } from './pricing.js';
@@ -67,13 +67,16 @@ export function acceptedBookingLines(stored) {
     const text = typeof value === 'string' ? value.trim() : '';
     return text && !memo.includes(text) ? `${label}: ${text}` : '';
   };
+  const [facts, typed] = booking.flightNow ? splitGuestText(memo) : [memo, ''];
   return [
     `날짜: ${booking.tourDate}`,
     pickupTime ? `시간: ${pickupTime}` : '',
     booking.paxCount ? `인원: ${booking.paxCount}명` : '',
     meeting ? `집합: ${MEETING_POINT.ko.place} (${MEETING_POINT_TIME})` : !van.length && stored.pickupLocation ? `픽업: ${booking.pickupLocation || '운영자에게 확인해 주세요'}` : '',
     booking.dropoffLocation && !van.length ? `드롭오프: ${booking.dropoffLocation}` : '',
-    memo ? `메모: ${memo}` : '',
+    booking.flightNow ? `지금 항공편(손님이 바꿨어요): ${booking.flightNow}` : '',
+    facts ? `메모: ${facts}` : '',
+    typed ? `손님이 적은 글(다른 일행이나 바꾸기 전 항공편일 수 있어요): ${typed}` : '',
     extra('손님', bookingGuestName(booking)),
     extra('연락처', booking.customerPhone),
     meeting ? '' : extra('숙소', booking.hotelAddress),

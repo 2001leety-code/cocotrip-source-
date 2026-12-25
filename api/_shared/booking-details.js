@@ -170,7 +170,14 @@ function isSoldAddOns(part) {
   const sold = tourAddOnIds();
   return part.slice('Add-ons: '.length).split(', ').every((id) => CHARTER_ADDONS.includes(id) || sold.has(id));
 }
-const notesAt = (parts) => { const at = parts.findIndex((part) => part.trim().startsWith('Notes:')); return at < 0 ? parts.length : at; }; // 여기부터는 손님이 적은 글이다(예약 창은 모두 요청 글을 뒤에 적는다)
+// 여기부터는 손님이 적은 글이다: 예약 창은 모두 요청 글(Notes)을 뒤에 적고, 내 예약의 변경 사유(Change request)도 뒤에 붙는다(booking-memo-append.js)
+const guestTextAt = (parts) => { const at = parts.findIndex((part) => /^\s*(Notes|Change request):/.test(part)); return at < 0 ? parts.length : at; };
+/** 메모를 [예약 창이 적은 조각, 손님이 적은 글] 로 나눈다. */
+export function splitGuestText(memo) {
+  const parts = String(memo || '').split(' | ');
+  const at = guestTextAt(parts);
+  return [parts.slice(0, at).join(' | '), parts.slice(at).join(' | ')];
+}
 /** 처리기가 맨 앞에 붙이는 공항 줄에서 터미널과 짐만. */
 function offerAirportLine(part) {
   const known = part.slice(1).split(' · ').map((v) => v.trim()).filter((v) => /^(터미널 T[12]|수하물 \d{1,2}개\(S\d{1,2}·M\d{1,2}·L\d{1,2}\))$/.test(v));
@@ -179,7 +186,7 @@ function offerAirportLine(part) {
 /** @returns {string} 정해진 꼴의 조각만. 요청 글이 있으면 있다는 것만 알린다. */
 export function memoForDriverOffer(memo) {
   const parts = String(memo || '').split(' | ').map((part) => part.trim()).filter(Boolean);
-  const notes = notesAt(parts);
+  const notes = guestTextAt(parts);
   // 투어 이름은 우리 목록에 있는 것만 — 상품 코드가 같은 단양·강화·남이섬을 기사가 구별한다.
   const known = parts.map((part, i) => (OFFER_PARTS.some((re) => re.test(part.normalize('NFKC'))) && !(i > notes && /^(Terminal|Luggage):/.test(part)))
     || isSoldAddOns(part) || (part.startsWith('Tour: ') && TOUR_NAMES.has(part.slice(6))));
@@ -237,6 +244,7 @@ const sameTyped = (a, b) => a.replace(/[ -]/g, '').toUpperCase() === b.replace(/
 
 /**
  * 기사 글과 기사 화면이 읽을 예약. 손님이 바꾼 공항 칸만 메모의 옛 조각과 갈아 끼운 사본이고, 바꾼 적이 없으면 받은 예약 그대로다. 저장된 메모는 바꾸지 않는다.
+ * flightNow = 바뀐 뒤의 항공편 한 줄. 요청 글에 옛 편명이나 다른 일행의 편명이 있어도 기사가 헷갈리지 않게 따로 보인다. 저장하지 않는다.
  * 손님이 손댄 칸은 수정 기록의 전·후로 안다 — 공항 칸에 못 담아 메모에만 있는 긴 편명(두 편)을 "지웠다"로 읽지 않고, 정말 지웠으면 옛 편명이 되살아나지 않게.
  */
 export function withCurrentAirport(booking) {
@@ -255,7 +263,10 @@ export function withCurrentAirport(booking) {
 
   const parts = memoWithoutAirportNote(typeof booking.memo === 'string' ? booking.memo : '', edits[0].from).split(' | ');
   if (parts[0].startsWith('✈ ')) parts.shift();
-  const notes = notesAt(parts);
+  // 처음 메모가 비었으면 지금 메모는 모두 손님의 변경 사유다(booking-memo-append.js)
+  const typed = booking.modifications.some((m) => m && m.changes && m.changes.memo && !m.changes.memo.from);
+  if (typed && parts[0] && guestTextAt(parts) > 0) parts[0] = `Change request: ${parts[0]}`;
+  const notes = guestTextAt(parts);
   const kept = parts.flatMap((part, i) => {
     if (i >= notes) return [part]; // 요청 글에는 다른 일행의 편명이 있을 수 있다 — 한 글자도 바꾸지 않는다
     const key = changed.find((k) => part.trim().startsWith(AIR_PIECES[k]));
@@ -270,8 +281,10 @@ export function withCurrentAirport(booking) {
     now.terminal && `터미널 ${now.terminal}`, now.flightNumber && `편명 ${now.flightNumber}`,
     total > 0 && `수하물 ${total}개(S${bags.small || 0}·M${bags.medium || 0}·L${bags.large || 0})`,
   ].filter(Boolean).join(' · ');
+  const say = (key, name) => (now[key] ? `${name} ${now[key]}` : changed.includes(key) ? `${name} 없음(손님이 지움)` : '');
   return {
     ...booking,
+    ...(changed.some((key) => key !== 'luggage') ? { flightNow: [say('terminal', '터미널'), say('flightNumber', '편명')].filter(Boolean).join(' · ') } : {}),
     ...(changed.includes('terminal') ? { terminal: now.terminal } : {}),
     ...(changed.includes('flightNumber') ? { flightNumber: now.flightNumber } : {}),
     memo: [line && `✈ ${line}`, ...kept].filter(Boolean).join(' | '),
