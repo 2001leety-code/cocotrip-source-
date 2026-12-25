@@ -41,7 +41,11 @@ function Chart({ daily, rate, period }: { daily: DailyEntry[]; rate: number; per
   );
 }
 
-export function ShortSales({ data, labels, period, days }: { data: SalesResponse; labels: [string, string, string, string]; period: ReactNode; days: number }) {
+export function ShortSales({ data, labels, period, days, late }: {
+  data: SalesResponse; labels: [string, string, string, string]; period: ReactNode; days: number;
+  /** 고른 기간을 아직 못 읽었다. 앞 기간의 금액을 새 기간 아래에 두지 않는다. */
+  late?: 'reading' | 'failed';
+}) {
   const [tab, setTab] = useState<Tab>('daily');
   const [open, setOpen] = useState<RecentEntry | null>(null);
   const rate = data.exchangeRate;
@@ -56,8 +60,13 @@ export function ShortSales({ data, labels, period, days }: { data: SalesResponse
       <div className="cs-four">
         {kpis.map((bucket, i) => <div key={labels[i]}><span>{labels[i]} · {bucket.count.toLocaleString()}건</span><b>{money(bucket.usd, 2)}</b><span>{won(bucket.usd * rate)}</span></div>)}
       </div>
-      <ShortTabs label="매출 보기" value={tab} onChange={setTab} tabs={[{ key: 'daily', label: '날마다' }, { key: 'product', label: '상품별' }, { key: 'recent', label: '최근 예약' }, { key: 'partner', label: '제휴' }]} />
-      {tab === 'daily' && <Chart daily={data.daily} rate={rate} period={period} />}
+      <ShortTabs label="매출 보기" value={tab} onChange={setTab} tabs={[
+        { key: 'daily', label: '날마다', count: late ? null : `${data.daily.reduce((all, day) => all + day.count, 0)}건` }, { key: 'product', label: '상품별', count: `${products.length}개` },
+        { key: 'recent', label: '최근 예약', count: `${data.recent.length}건` }, { key: 'partner', label: '제휴', count: '보기' },
+      ]} />
+      {tab === 'daily' && (late
+        ? <><div className="cs-bar justify-end">{period}</div><div className="cs-empty">{late === 'failed' ? <>최근 {days}일 매출을 못 읽었어요.<br />0원이라는 뜻이 아니에요.</> : `최근 ${days}일 매출을 읽는 중이에요.`}</div></>
+        : <Chart daily={data.daily} rate={rate} period={period} />)}
       {tab === 'product' && (
         <PagedRows label="이번 달 상품별 매출" items={products} keyOf={([name]) => name} rowHeight={54} empty="이번 달에는 아직 팔린 상품이 없어요." render={([name, bucket]) => (
           <div className="cs-share"><span><strong>{name}</strong><span className="shrink-0 tabular-nums">{money(bucket.usd, 2)} · {bucket.count}건 · {sum > 0 ? Math.round((bucket.usd / sum) * 100) : 0}%</span></span><i style={{ width: `${(bucket.usd / most) * 100}%` }} /></div>
