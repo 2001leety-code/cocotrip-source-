@@ -3,6 +3,7 @@
  * 챗봇은 여기 문장을 사람 확인 없이 손님에게 바로 보낸다. 한 곳을 고치면 셋이 함께 바뀐다.
  *
  * 고치는 법: 한 항목 = 사실 하나. ko·en 과 support-manual-ja-zh.js 의 ja·zh 를 함께 고친다. AI 는 en 을 읽고 고른다.
+ *  - 더하는 답은 support-manual-more.js 에 네 언어를 한 줄로 쓴다. 근거와 읽은 날(checked), 다시 읽을 날(recheck), 저절로 빠지는 날(until)을 함께 적는다.
  *  - 정했지만 화면에 아직 없는 일은 support-manual-next.js 에 둔다. 화면이 바뀌는 PR 에서 켠다.
  *  - 금액·할증·마감 숫자는 적지 않는다. {krw:…} {usd:…} {num:…} 칸이 가격표(api/_pricing_spec.json)와 booking-cutoff.js 를 읽는다.
  *  - ko, en 과 support-manual-ja-zh.js 의 글은 손님에게 나가는 문장 그대로다. AI 는 번호만 고르고 글을 쓰지 않는다(support-manual-draft.js).
@@ -16,12 +17,13 @@ import { CHARTER_VEHICLE_CUTOFF_HOURS, CONCERT_VAN_CUTOFF_HOURS, TOUR_CUTOFF_HOU
 import { loadInquiryPricingSpec } from './inquiry-quote.js';
 import { LUGGAGE_MANUAL } from '../../src/lib/luggageAdvice.js';
 import { MANUAL_JA_ZH } from './support-manual-ja-zh.js';
+import { MANUAL_MORE } from './support-manual-more.js';
 import { MANUAL_NEXT } from './support-manual-next.js';
 import { AI_PLANNER_FULL_USD } from './pricing.js';
 
 export const MANUAL_TOPICS = {
   tour: '투어', charter: '차터', airport: '공항 픽업', concert: '공연 밴', vehicle: '차와 짐', payment: '결제',
-  cancel: '취소와 환불', change: '예약 변경', meeting: '만나는 곳', food: '음식', planner: 'AI 플래너', contact: '연락과 회사',
+  cancel: '취소와 환불', change: '예약 변경', meeting: '만나는 곳', food: '음식', planner: 'AI 플래너', contact: '연락과 회사', travel: '한국 여행',
 };
 
 const entry = (id, topic, q, ko, en, src) => ({ id, topic, q, ko, en, src });
@@ -201,6 +203,8 @@ export const SUPPORT_MANUAL = [
     'We do not sell eSIMs ourselves. The AI trip plan on cocotripkr.com has a link to eSIMs on Trip.com. Our vehicles have no WiFi, so please arrange mobile data before your trip.', ['src/pages/PlanDetailPage/components/ads/EsimAd.tsx', '운영자 결정 2026-12-23']),
   entry('INFO-6', 'contact', '사고가 났거나 몸이 아파요', '한국에서 급한 일이 생기면 먼저 119(구급·화재)나 112(경찰)에 전화해 주세요. 담당자가 연락드리겠습니다.',
     'In an emergency in Korea, call 119 (ambulance and fire) or 112 (police) first. Our team will contact you.', ['한국 긴급 전화번호']),
+  // 2026-12-25 에 더한 답은 네 언어가 한 줄에 있다.
+  ...MANUAL_MORE,
 ];
 
 /** 매뉴얼로 답하지 않고 사람에게 넘기는 일. 사실이 아니라 제목만 적는다. */
@@ -214,7 +218,7 @@ const HANDOFF_TODAY = [
   'whether the trip planner is free or cheaper with a tour or charter booking',
   'deposits, paying in cash or on the day, bank transfer (hanbok is the only thing TOUR-17 says is paid on site)',
   'issuing a receipt or a tax invoice for a booking (use status=partial and pick PAY-7), when it will be ready, and other company documents',
-  'accidents, illness, emergencies (use status=partial and pick INFO-6 when someone is hurt, ill or in danger), lost items, complaints, legal claims',
+  'accidents, illness, emergencies (use status=partial and pick INFO-6 when someone is hurt, ill or in danger), complaints, legal claims',
   'which child seat type is ready for a date, or a seat for a tour or the Concert Private Van',
   'whether any food is halal, vegan or safe for an allergy',
   'an airport exit number or meeting spot that AIR-2 does not name',
@@ -226,12 +230,14 @@ const HANDOFF_TODAY = [
   'how the ferry is paid on the day for a guest who booked the Nami Island tour while the ferry was still listed as included (never tell them to pay for it themselves)',
   'booking a hotel for the customer',
   'whether one Seoul Night Tour date already has 3 guests',
-  'exact start and end times of a tour (except the start of the Seoul Night Tour)',
+  'exact start and end times of a tour that TOUR-19 and TOUR-23 do not name',
   'what the Seoul Night Tour price includes besides the listed stops',
   'a cancelled or moved concert for any booking other than the Concert Private Van, or a problem on our side',
   'changing the party size or the pickup place, or the date of a Concert Private Van',
   'a confirmation email or a planner itinerary that did not arrive',
   'a cancellation, refund or date change because of weather, strikes, a cancelled flight, a natural disaster or illness (do not use CXL-1, CHG-1 or SHOW-4 for it)',
+  'whether a tour runs in rain, snow or extreme cold or heat, and whether bags may stay in the vehicle during a tour (no entry decides it)',
+  'whether a child may join the Seoul Night Tour',
   'personal details of a driver, a staff member or another customer',
   'anything else that the manual does not say',
 ];
@@ -262,10 +268,13 @@ export function fillManualText(text, spec) {
   return missing ? null : filled;
 }
 
+const koreanDay = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
+
 /** @returns {Array<{id: string, topic: string, q: string, en: string, ko: string, ja: string, zh: string, src: string[]}>} */
-export function loadSupportManual(spec = loadInquiryPricingSpec(), next = MANUAL_NEXT) {
-  const items = new Map(SUPPORT_MANUAL.map(item => {
-    const [ja, zh] = MANUAL_JA_ZH[item.id] || ['', ''];
+export function loadSupportManual(spec = loadInquiryPricingSpec(), next = MANUAL_NEXT, day = koreanDay()) {
+  // until 이 지난 답은 저절로 빠지고, 그 질문은 사람에게 넘어간다.
+  const items = new Map(SUPPORT_MANUAL.filter(item => !(item.until && item.until < day)).map(item => {
+    const [ja, zh] = item.ja ? [item.ja, item.zh] : MANUAL_JA_ZH[item.id] || ['', ''];
     return [item.id, { ...item, ja, zh }];
   }));
   for (const change of next) if (change.live) for (const item of change.entries) items.set(item.id, item);

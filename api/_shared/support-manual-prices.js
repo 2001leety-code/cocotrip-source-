@@ -61,10 +61,10 @@ export function priceEntries(rows, spec) {
     if (kind === 'tour') {
       const name = TOURS[key];
       return name ? [{ id,
-        en: `${name[0]}: ${won} (about ${usd}) per van. A larger vehicle, captain seats, extras or a pickup between 18:00 and 05:59 can raise the price.`,
-        ko: `${name[1]}: 차량 1대 ${won}(약 ${usd})입니다. 더 큰 차량, 캡틴시트, 추가 서비스를 고르시거나 18:00부터 05:59 사이에 타시면 요금이 올라갈 수 있습니다.`,
-        ja: `${name[2]}：車1台${won}（約${usd}）です。大きい車両、キャプテンシート、追加サービス、18:00から05:59までのご乗車では料金が上がることがあります。`,
-        zh: `${name[3]}：每辆车${won}（约${usd}）。更大的车型、航空座椅、附加服务或在18:00至05:59之间上车，价格可能会提高。` }] : [];
+        en: `${name[0]}: ${won} (about ${usd}) per van for up to 7 guests. A larger vehicle, captain seats, extras or a pickup between 18:00 and 05:59 can raise the price.`,
+        ko: `${name[1]}: 차량 1대(최대 7명) ${won}(약 ${usd})입니다. 더 큰 차량, 캡틴시트, 추가 서비스를 고르시거나 18:00부터 05:59 사이에 타시면 요금이 올라갈 수 있습니다.`,
+        ja: `${name[2]}：車1台（最大7名）${won}（約${usd}）です。大きい車両、キャプテンシート、追加サービス、18:00から05:59までのご乗車では料金が上がることがあります。`,
+        zh: `${name[3]}：每辆车（最多7人）${won}（约${usd}）。更大的车型、航空座椅、附加服务或在18:00至05:59之间上车，价格可能会提高。` }] : [];
     }
     const [airport, area] = AREAS[key] || [];
     if (!area) return [];

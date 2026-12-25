@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildChatInput, buildChatInstruction, chatFailureReply, CHANGE, CHAT_REST, EMERGENCY_BLOCK, composeChatReply, HANDOFF_REPLY, WRONG_PAYMENT, loadChatEntries, parseChatChoice } from '../../api/_shared/support-chat.js';
+import { buildChatInput, buildChatInstruction, CHAT_PRICE_TOURS, chatFailureReply, CHANGE, CHAT_REST, EMERGENCY_BLOCK, composeChatReply, HANDOFF_REPLY, WRONG_PAYMENT, loadChatEntries, parseChatChoice } from '../../api/_shared/support-chat.js';
 import { loadDraftEntries } from '../../api/_shared/support-manual-draft.js';
 import { MANUAL_HANDOFF } from '../../api/_shared/support-manual.js';
 import { COCOTRIP_WHATSAPP_URL } from '../../src/lib/charterFirst.js';
@@ -21,7 +21,7 @@ const reply = (raw: string, customerText = 'question') => composeChatReply({ raw
 
 describe('one manual for the chat and the drafts', () => {
   it('has the same entries and the same sentences; only "are you an AI" and the price question differ', () => {
-    const drafts = loadDraftEntries().filter((item) => !item.id.startsWith('PRICE-') && item.id !== 'CHAR-5');
+    const drafts = loadDraftEntries().filter((item) => (!item.id.startsWith('PRICE-') || CHAT_PRICE_TOURS.some((key) => item.id === `PRICE-${key.toUpperCase()}`)) && item.id !== 'CHAR-5');
     expect(entries.map((item) => item.id)).toEqual([...drafts.map((item) => item.id), 'QUOTE-1']);
     for (const item of drafts) for (const lang of LANGS) if (item.id !== 'INFO-5') expect(byId.get(item.id)?.[lang], item.id).toBe(item[lang]);
   });
@@ -108,7 +108,27 @@ describe('one answer for every price and booking question', () => {
       expect(quote?.[lang]).toMatch(/cocotripkr\.com\/charter[^]*cocotripkr\.com\/tours/);
       expect(quote?.[lang]).not.toMatch(/₩|\$|\d/);
     }
-    expect(entries.some((item) => item.id.startsWith('PRICE-'))).toBe(false);
+  });
+  // 2026-12-25: a day tour on the booking page has one fixed price per van, so the bot may say it. Nothing else has a price here.
+  it('holds the price of the bookable day tours only, each with its own limits and the price the page charges', () => {
+    const tours = readFileSync('src/data/tours.ts', 'utf8');
+    const spec = JSON.parse(readFileSync('api/_pricing_spec.json', 'utf8'));
+    // The same order as the tour page: a price of one tour, a course, then the shared list.
+    const won = (key: string) => [spec.single_tour_prices[key], spec.course_tour_prices[key], spec.daily_tour_prices[key]].map((row) => (typeof row === 'object' ? row.priceKRW : row)).find((value) => value > 0);
+    const onSale = [...tours.slice(tours.indexOf('TOUR_TO_CHARTER_KEY')).matchAll(/^ {2}'tour-[a-z-]+':\s+'([a-z-]+)',/gm)].map((match) => match[1]);
+    expect([...CHAT_PRICE_TOURS].sort()).toEqual([...onSale].sort());
+    expect(entries.filter((item) => item.id.startsWith('PRICE-')).map((item) => item.id).sort()).toEqual(CHAT_PRICE_TOURS.map((key) => `PRICE-${key.toUpperCase()}`).sort());
+    for (const key of CHAT_PRICE_TOURS) {
+      const item = byId.get(`PRICE-${key.toUpperCase()}`);
+      for (const lang of LANGS) expect(item?.[lang], `${key} ${lang}`).toContain(`₩${won(key).toLocaleString('en-US')}`);
+      expect(item?.en).toMatch(/per van for up to 7 guests\. A larger vehicle.*can raise the price\./);
+      expect(reply(line('answer', 'en', item?.id || '')).escalate, key).toBe(false);
+    }
+    expect(buildChatInstruction(entries)).toContain('For every other price');
+  });
+  it('a question about the tax refund of a shop is not a booking refund', () => {
+    for (const text of ['Where do I get a tax refund?', 'How does the VAT refund work?', 'tax-free refund at the airport?']) expect(reply(line('answer', 'en', 'INFO-12'), text).reply).toBe(byId.get('INFO-12')?.en);
+    expect(reply(line('answer', 'en', 'INFO-12'), 'I want a refund').reply).toContain(CHANGE.en);
   });
   it('an entry that sends the guest to the page never stands without it', () => {
     for (const item of entries) {

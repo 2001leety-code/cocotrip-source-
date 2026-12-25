@@ -12,6 +12,7 @@ import { SHARED_TOUR, SHARED_TOUR_NEAR_HOURS } from '../../api/_shared/shared-to
 import { fillManualText, loadSupportManual, MANUAL_HANDOFF, manualHandoff, MANUAL_TOPICS, SUPPORT_MANUAL } from '../../api/_shared/support-manual.js';
 import { MANUAL_NEXT } from '../../api/_shared/support-manual-next.js';
 import { MANUAL_JA_ZH } from '../../api/_shared/support-manual-ja-zh.js';
+import { MANUAL_MORE, manualDueForRecheck } from '../../api/_shared/support-manual-more.js';
 import { HELD_PRICES } from '../../api/_shared/support-manual-prices.js';
 import { buildManualInstruction, composeManualDraft, customerLanguage, finishedModelText, loadDraftEntries, MANUAL_DRAFT_WARNINGS, MANUAL_MAX_ENTRIES, parseManualChoice } from '../../api/_shared/support-manual-draft.js';
 import { buildWhatsAppDraftFacts } from '../../api/_shared/whatsapp-draft-facts.js';
@@ -21,15 +22,17 @@ import { adminWhatsAppDraftCopy, isWhatsAppDraftSuggestion } from '../../src/lib
 
 const source = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
 const spec = JSON.parse(source('api/_pricing_spec.json'));
-const manual = loadSupportManual(spec);
-const entries = loadDraftEntries(spec);
+// The day is fixed: an answer with an end date leaves the manual by itself after it.
+const TODAY = '2026-12-27';
+const manual = loadSupportManual(spec, MANUAL_NEXT, TODAY);
+const entries = loadDraftEntries(spec, TODAY);
 const en = (id: string) => manual.find(item => item.id === id)?.en || '';
 const LANGUAGES = ['en', 'ko', 'ja', 'zh'] as const;
 const draft = (customerText: string, raw: string, channel = 'whatsapp') => composeManualDraft({ raw, entries, customerText, channel });
 const pick = (status: string, ids: string, lang = 'en') => `CHECK | status=${status} | lang=${lang} | entries=${ids}`;
 
 // "January to March" and "April to October" are written with digits in ko, ja and zh
-const MONTHS: Record<string, number[]> = { 'TOUR-6': [3], 'TOUR-14': [3, 10] };
+const MONTHS: Record<string, number[]> = { 'TOUR-6': [3], 'TOUR-14': [3, 10], 'TOUR-30': [11], 'INFO-10': [12], 'INFO-16': [4, 5, 6, 7, 8, 9, 11, 12], 'INFO-17': [9], 'INFO-22': [3] };
 
 describe('manual content', () => {
   it('has unique ids, a known topic, four languages and a source for every entry, and no entry drops out', () => {
@@ -44,7 +47,11 @@ describe('manual content', () => {
     }
   });
   it('has no hand-written price: every won amount and rate comes from a price-list slot', () => {
-    for (const item of SUPPORT_MANUAL) expect(`${item.en} ${item.ko} ${MANUAL_JA_ZH[item.id as keyof typeof MANUAL_JA_ZH].join(' ')}`, item.id).not.toMatch(/₩\s?\d|\d{1,3},\d{3}|\d+\s?원/);
+    // The tax refund minimum is a government rule, not a price of ours.
+    for (const item of SUPPORT_MANUAL.filter(row => row.id !== 'INFO-12')) {
+      const [ja, zh] = 'ja' in item ? [item.ja, item.zh] : MANUAL_JA_ZH[item.id as keyof typeof MANUAL_JA_ZH];
+      expect(`${item.en} ${item.ko} ${ja} ${zh}`, item.id).not.toMatch(/₩\s?\d|\d{1,3},\d{3}|\d+\s?원/);
+    }
   });
   it('an entry whose price is missing from the price list is left out instead of guessed', () => {
     expect(fillManualText('Costs {krw:extra_charges.nope}.', spec)).toBeNull();
@@ -119,12 +126,26 @@ describe('manual content', () => {
     expect(en('CAR-1')).toContain(`Sprinter up to ${vehiclePassengerCap('sprinter')}`);
   });
   it('says the same numbers in every language, and has no text for an unknown id', () => {
-    expect(Object.keys(MANUAL_JA_ZH)).toEqual(SUPPORT_MANUAL.map(item => item.id));
+    expect([...Object.keys(MANUAL_JA_ZH), ...MANUAL_MORE.map(item => item.id)]).toEqual(SUPPORT_MANUAL.map(item => item.id));
     const numbers = (text: string) => (text.replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(?:\.\d+)?/g) || []).map(Number).filter(value => value > 2);
     for (const item of entries) for (const language of ['ko', 'ja', 'zh'] as const) {
       expect([...new Set(numbers(item[language]))].sort((a, b) => a - b), `${item.id} ${language}`)
         .toEqual([...new Set([...numbers(item.en), ...(MONTHS[item.id] || [])])].sort((a, b) => a - b));
     }
+  });
+  it('the answers added on 2026-12-25 name the day they were checked, and leave the manual by themselves when they end', () => {
+    const day = /^20\d\d-\d\d-\d\d$/;
+    for (const item of MANUAL_MORE) {
+      expect(item.checked, item.id).toMatch(day);
+      for (const date of [item.until, item.recheck]) if (date) { expect(date, item.id).toMatch(day); expect(date > item.checked, item.id).toBe(true); }
+      // A fact that another office can change is read again, or ends by itself.
+      if (item.src.some((src: string) => /^[a-z0-9.-]+\.(?:kr|net|com)/.test(src) && !['INFO-13', 'INFO-16', 'INFO-20'].includes(item.id))) expect(item.until || item.recheck, item.id).toBeTruthy();
+    }
+    const has = (id: string, on: string) => loadSupportManual(spec, MANUAL_NEXT, on).some(item => item.id === id);
+    expect([has('INFO-9', '2027-01-06'), has('INFO-9', '2027-01-07')]).toEqual([true, false]);
+    expect([has('INFO-22', '2027-03-31'), has('INFO-22', '2027-04-01')]).toEqual([true, false]);
+    expect(manualDueForRecheck('2026-12-27')).toEqual([]);
+    expect(manualDueForRecheck('2027-03-25').map(item => item.id)).toContain('TOUR-26');
   });
   it('names every price of the price list, and the tours that share a price (src/data/tours.ts)', () => {
     expect(entries.filter(item => item.id.startsWith('PRICE-'))).toHaveLength(buildWhatsAppDraftFacts(spec).length - HELD_PRICES.length - 1);
@@ -170,7 +191,7 @@ describe('the draft is built from manual sentences only', () => {
     expect(draft('x', pick('answer', 'TOUR-1,PAY-1')).warnings).toEqual([]);
   });
   it('every draft with a refund, cancellation or date-change rule warns staff, whatever status the model gave', () => {
-    const about = manual.filter(item => /refund|cancel|settled|change the date|date of a/i.test(item.en)).map(item => item.id);
+    const about = manual.filter(item => /(?<!tax )refund|cancel|settled|change the date|date of a/i.test(item.en)).map(item => item.id);
     for (const id of ['CXL-1', 'CXL-2', 'CXL-3', 'CXL-4', 'CHG-1', 'CHG-2', 'SHOW-4', 'SHOW-5', 'CHAR-8', 'PAY-2', 'PLAN-2']) expect(about).toContain(id);
     for (const id of about) for (const status of ['answer', 'partial']) expect(draft('My flight was cancelled', pick(status, id)).warnings, id).toContain('MANUAL_REFUND');
   });
