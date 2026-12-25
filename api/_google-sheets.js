@@ -13,6 +13,7 @@
 
 import { isPreviewSuppressed, sheetsSuppressedReceipt } from './_shared/preview-notification-policy.js';
 import { concertVanDriverLines } from './_shared/concert-van.js';
+import { sheetDateYmd } from './_shared/privacy-retention.js';
 
 const SHEETS_BASE_URL = 'https://sheets.googleapis.com/v4/spreadsheets';
 const SHEET_NAME = '시트1';
@@ -316,6 +317,62 @@ export async function updateBookingStatus(transactionId, status) {
   if (updateData.error) throw new Error(`상태 업데이트 실패: ${updateData.error.message}`);
   console.log('[google-sheets] 상태 업데이트:', transactionId, '→', status);
   return true;
+}
+
+// ── 투어날짜(F열) 고치기 ───────────────────────────────────────────────
+/** 날짜 하나만 적힌 칸의 날짜. "12-01 ~ 12-03" 처럼 덧붙인 글이나 시각이 있으면 null(덮으면 그 글이 사라진다). */
+const DATE_ONLY = /^\d{4}\s*[-./]\s*\d{1,2}\s*[-./]\s*\d{1,2}\.?$/;
+const tourDateCell = (value) => (Number.isInteger(value) || DATE_ONLY.test(String(value ?? '').trim()) ? sheetDateYmd(value) : null);
+
+/** F~R열만 읽는다(이름·메일·전화 칸은 빼고). 예약번호(N열)가 같은 줄 전부. 못 읽으면 throw. */
+async function findTourDateRows(spreadsheetId, accessToken, transactionId, signal) {
+  const res = await fetch(
+    `${SHEETS_BASE_URL}/${spreadsheetId}/values/${encodeURIComponent(`${SHEET_NAME}!F:R`)}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`,
+    { headers: { Authorization: `Bearer ${accessToken}` }, signal }
+  );
+  if (!res.ok) throw Object.assign(new Error(`SHEETS_READ_${res.status}`), { code: `SHEETS_READ_${res.status}` });
+  const hits = [];
+  ((await res.json()).values || []).forEach((cells, i) => { // cells: 0=F 투어날짜 · 8=N 예약번호 · 12=R 메모
+    if (String(cells[8] || '').trim() === transactionId) hits.push({ row: i + 1, date: tourDateCell(cells[0]), memo: String(cells[12] || '') });
+  });
+  return hits;
+}
+
+/**
+ * 예약번호가 딱 한 줄이고 그 줄 날짜가 oldDate 일 때만 F열을 newDate 로 바꾼다(appendBooking 과 같은 USER_ENTERED).
+ * 쓴 뒤에 다시 읽어 새 날짜일 때만 updated. 다시 쓰지는 않는다 — 늦게 도착한 첫 쓰기와 겹치느니 사람이 한 번 본다.
+ * @param {{ sent: boolean }} args.progress 쓰기를 보내는 순간 sent=true. 부르는 쪽이 늦음과 "안 바꿈" 을 가른다.
+ * @returns {Promise<{ state: 'updated'|'not_found'|'duplicate'|'date_differs'|'write_failed'|'unknown', memoHasDate?: boolean }>} 읽기 실패는 throw.
+ */
+export async function updateBookingTourDate({ transactionId, oldDate, newDate, signal, progress }) {
+  const spreadsheetId = sheetIdOrSkip();
+  const key = String(transactionId || '').trim();
+  if (!key) return { state: 'not_found' };
+  const accessToken = await getAccessToken();
+  const before = await findTourDateRows(spreadsheetId, accessToken, key, signal);
+  if (before.length !== 1) return { state: before.length ? 'duplicate' : 'not_found' };
+  const [{ row, date, memo }] = before;
+  if (date !== oldDate) return { state: 'date_differs' };
+
+  signal.throwIfAborted();
+  progress.sent = true;
+  try {
+    const res = await fetch(
+      `${SHEETS_BASE_URL}/${spreadsheetId}/values/${encodeURIComponent(`${SHEET_NAME}!F${row}`)}?valueInputOption=USER_ENTERED`,
+      {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ values: [[newDate]] }),
+        signal,
+      }
+    );
+    if (res.status >= 400 && res.status < 500) return { state: 'write_failed' }; // 거절 = 안 바뀜
+  } catch { /* 갔는지 모른다 → 아래에서 읽어 본다 */ }
+  try {
+    const after = await findTourDateRows(spreadsheetId, accessToken, key, signal);
+    if (after.length === 1 && after[0].date === newDate) return { state: 'updated', memoHasDate: memo.includes(oldDate) || /Last day: /.test(memo) };
+  } catch { /* 확인하지 못함 */ }
+  return { state: 'unknown' };
 }
 
 // ── 어제 예약 데이터 읽기 (일일 리포트용) ────────────────────────────────

@@ -8,6 +8,7 @@
  */
 import { PAYMENT_ALERT_LINES } from './payment-alert-text.js';
 import { loadPricingSpec, productDisplayLabel } from './pricing.js';
+import { SHEET_DATE_LINES } from './sheet-date-lines.js';
 
 // 예약 번호는 주소에 넣지 않는다. owner-notification-policy.js OWNER_PUSH_URL 과 같은 화면.
 const ADMIN_LINE = '자세히: https://cocotripkr.com/admin/ai-center';
@@ -50,6 +51,7 @@ const VEHICLE = /^(?:hyundai )?(?:staria|sprinter|bus)(?:[ _]\d{1,2})?$/i;
 export const FIXED_LINES = new Set([
   '본문은 생략했습니다.',
   '⚠️ 시트 수동 갱신 필요',
+  ...Object.values(SHEET_DATE_LINES), // 날짜 변경 뒤 시트 결과 — 바뀌지 않는 글
   // whatsapp-inbox-webhook.js buildWhatsAppMissedAlert
   '상담 중이 아닐 때 왔거나 시작 글과 동시에 온 글입니다.',
   '전화번호가 없어 받을 수 없는 글입니다.',

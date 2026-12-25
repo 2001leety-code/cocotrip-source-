@@ -50,6 +50,8 @@ import { checkCourseDate } from './_shared/course-season.js';
 import { loadPricingSpec } from './_shared/pricing.js';
 import { appendMemoChange } from './_shared/booking-memo-append.js';
 import { checkSharedTourDate } from './_shared/shared-tour.js';
+import { SHEET_MANUAL_LINE } from './_shared/sheet-date-lines.js';
+import { SHEET_DATE_BUDGET_MS, sheetDateSyncOn, syncSheetDate } from './_shared/sheet-date-sync.js';
 
 export const config = { runtime: 'nodejs' };
 
@@ -551,9 +553,13 @@ export default async function handler(req, res) {
     const seatLine = bindingState.kind === 'ok'
       ? `좌석 이전: ${bindingState.binding.tourId} / ${bindingState.binding.slotId} / ${bindingState.binding.pax}명`
       : isMeetingPointBooking({ productType }) ? `좌석: 기록 없음 — 두 날짜의 나이트투어 인원을 확인해 주세요 (이 예약 ${Number(booking.paxCount) || '?'}명)` : '좌석: 슬롯 없음(차터)';
-    const operatorAlerts = [notifyTelegram( // 메일과 나란히 보내고 응답 전에 기다린다
-      `🟡 [예약 날짜 변경]\n${refLabel}\n고객: ${requestedBy}\n날짜: ${booking.tourDate} → ${newDate}\n${seatLine}\n⚠️ 시트 수동 갱신 필요`
-    )];
+    const alertDateChange = (sheetLine) => notifyTelegram(
+      `🟡 [예약 날짜 변경]\n${refLabel}\n고객: ${requestedBy}\n날짜: ${booking.tourDate} → ${newDate}\n${seatLine}\n${sheetLine}`
+    );
+    const sheetSync = await sheetDateSyncOn(db); // 꺼짐·읽기 실패 = 지금처럼 직접 고쳐 달라는 줄
+    const operatorAlerts = [sheetSync // 메일과 나란히 보내고 응답 전에 기다린다
+      ? syncSheetDate({ bookingID, booking, orderID: orderId, newDate }).then(alertDateChange)
+      : alertDateChange(SHEET_MANUAL_LINE)];
 
     const manageUrl = isGuest ? `${publicSiteOrigin()}/booking/manage#t=${newToken}` : null;
     // 메일 언어 = 요청 본문(지금 화면 언어) → 예약 저장 언어 → en. 예약 문서엔 language 가 없던 기간이 있다.
@@ -598,7 +604,7 @@ export default async function handler(req, res) {
     } else if (!mail.sent && !isNotificationSuppressed(mail)) {
       console.warn('[modifyBooking] change email failed (member):', mail.error);
     }
-    await within(8000, Promise.all(operatorAlerts)); // 응답 뒤에는 함수가 얼어 못 나갈 수 있다 · 알림이 늦어도 손님 답은 8초 안에
+    await within(8000 + (sheetSync ? SHEET_DATE_BUDGET_MS : 0), Promise.all(operatorAlerts)); // 응답 뒤에는 함수가 얼어 못 나갈 수 있다 · 알림이 늦어도 손님 답은 8초 안에(시트까지 고치면 14초)
 
     const after = { ...booking, ...started };
     return send(res, 200, _ok({
