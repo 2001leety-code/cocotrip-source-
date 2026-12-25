@@ -252,7 +252,7 @@ export default function ProfitSettlement({ short = false }: { short?: boolean })
   const exportButton = (
     <button
       onClick={async () => {
-        if (bookings.length === 0 || exporting || allState !== 'live') return;
+        if (bookings.length === 0 || exporting || saving || allState !== 'live') return; // 저장이 끝나기 전에 만들면 고친 비용이 빠진 자료가 나간다
         setExporting(true);
         try {
           const { exportAccountingXlsx } = await import('./accountingExport');
@@ -278,7 +278,7 @@ export default function ProfitSettlement({ short = false }: { short?: boolean })
           setExporting(false);
         }
       }}
-      disabled={exporting || bookings.length === 0 || allState !== 'live'}
+      disabled={exporting || saving || bookings.length === 0 || allState !== 'live'}
       title="법인 세무사 제출용 회계자료 (매출장/비용장/월별손익/환율) — 거래일 환율 기준"
       className="flex items-center gap-2 bg-emerald-600/90 hover:bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-xl px-3 min-h-[44px] transition-colors"
     >

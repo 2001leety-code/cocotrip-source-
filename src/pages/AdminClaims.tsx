@@ -123,6 +123,12 @@ export default function AdminClaims() {
   };
   const short = useShortView();
   const [openId, setOpenId] = useState<string | null>(focusId ? focusId : null);
+  // 화면이 열려 있는 채로 다른 알림을 누르면 그 문의로 바꾼다.
+  const [shownFocus, setShownFocus] = useState(focusId);
+  if (shownFocus !== focusId) {
+    setShownFocus(focusId);
+    if (focusId) setOpenId(focusId);
+  }
   const [filter, setFilter] = useState<Status | 'all'>('pending');
   // 문의 유형 필터 — 맞춤투어/버스/차터가 한 목록에 섞여 보이던 것 분리 (2026-07-04)
   const [kindFilter, setKindFilter] = useState<InquiryKind | 'all'>('all');

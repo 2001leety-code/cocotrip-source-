@@ -1,5 +1,6 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router-dom';
+import { kstDate } from '@/lib/controlGlance';
 import { isGlanceHome, onGlanceHomeChange } from '@/lib/controlHome';
 
 /**
@@ -17,4 +18,16 @@ export function useShortView(): boolean {
   const on = useSyncExternalStore(onGlanceHomeChange, isGlanceHome, () => false);
   const view = new URLSearchParams(useLocation().search).get('view');
   return view === 'short' || (on && view !== 'long');
+}
+
+/** 한국 오늘 날짜. 화면을 켜 둔 채 자정이 지나면 저절로 바뀐다. */
+export function useKstToday(): string {
+  const [today, setToday] = useState(() => kstDate(Date.now()));
+  useEffect(() => {
+    const check = () => setToday(kstDate(Date.now()));
+    const timer = window.setInterval(check, 30_000);
+    document.addEventListener('visibilitychange', check);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', check); };
+  }, []);
+  return today;
 }

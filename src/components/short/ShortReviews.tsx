@@ -14,6 +14,10 @@ const day = (ms?: number) => { if (!ms) return ''; const iso = new Date(ms + 9 *
 const stars = (n: number) => `★ ${n}`;
 const BADGE = { gold: '금', silver: '은', none: '' };
 
+const DRIVER = 'driver';
+/** 후기를 받은 쪽. 기사님 후기를 상품 후기처럼 보이지 않는다. */
+const about = (item: ReviewEntry) => (item.targetType === DRIVER ? `기사님 ${item.driverName ? item.driverName : '이름 없음'}` : productName(item.targetId));
+
 interface Rated { key: string; name: string; kind: string; count: number; average: number; badge: string }
 
 /** 리뷰와 문의 짧게 보기: 끝나지 않은 문의가 먼저, 후기와 평점은 옆 갈래. */
@@ -32,7 +36,8 @@ export function ShortReviews({ tickets, csLive, onReload, onNew, onAdvance, revi
   const waiting = (live: LiveState) => (live === 'failed' ? '못 읽었어요.' : '서버에 확인하는 중이에요.');
   const rated: Rated[] = [
     ...drivers.map((d) => ({ key: `d${d.driverChatId}`, name: d.driverName, kind: '기사님', count: d.totalReviews, average: d.averageRating, badge: BADGE[d.badge] })),
-    ...targets.map((t) => ({ key: `t${t.targetId}`, name: t.targetId === 'unknown' ? '상품 기록 없음' : productName(t.targetId), kind: '상품', count: t.totalReviews, average: t.averageRating, badge: BADGE[t.badge] })),
+    // 기사님께 바로 쓴 후기는 위의 기사님 평점에 들어 있다. 여기서 상품으로 한 번 더 세지 않는다.
+    ...targets.filter((t) => t.targetType !== DRIVER || !reviews.some((r) => r.targetId === t.targetId && r.driverChatId)).map((t) => ({ key: `t${t.targetId}`, name: t.targetId === 'unknown' ? '기록 없음' : t.targetType === DRIVER ? t.targetId : productName(t.targetId), kind: t.targetType === DRIVER ? '기사님' : '상품', count: t.totalReviews, average: t.averageRating, badge: BADGE[t.badge] })),
   ];
   return (
     <>
@@ -50,12 +55,12 @@ export function ShortReviews({ tickets, csLive, onReload, onNew, onAdvance, revi
       )}
       {tab === 'review' && (
         <PagedRows label="최근 후기" items={reviews} keyOf={(item) => item.id} empty={reviewsLive === 'live' ? '아직 후기가 없어요.' : waiting(reviewsLive)} render={(item) => (
-          <ShortRow when={day(item.createdAt)} title={item.text ? item.text : '글 없이 별점만'} sub={`${item.authorName ? item.authorName : '이름 없음'} · ${productName(item.targetId)}`} value={stars(Number(item.rating || 0))} onOpen={() => setReview(item)} />
+          <ShortRow when={day(item.createdAt)} title={item.text ? item.text : '글 없이 별점만'} sub={`${item.authorName ? item.authorName : '이름 없음'} · ${about(item)}`} value={stars(Number(item.rating || 0))} onOpen={() => setReview(item)} />
         )} />
       )}
       {tab === 'rating' && (
         <PagedRows label="평점" items={rated} keyOf={(item) => item.key} rowHeight={54} empty={reviewsLive === 'live' ? '아직 후기가 없어요.' : waiting(reviewsLive)} render={(item) => (
-          <div className="cs-share"><span><strong>{item.name}</strong><span className="shrink-0 tabular-nums">{item.badge ? `${item.badge} · ` : ''}{item.kind} · {item.count}개 · {stars(item.average)}</span></span><i style={{ width: `${(item.average / 5) * 100}%` }} /></div>
+          <div className="cs-share"><span><strong>{item.kind} · {item.name}</strong><span className="shrink-0 tabular-nums">{item.badge ? `${item.badge} · ` : ''}{item.count}개 · {stars(item.average)}</span></span><i style={{ width: `${(item.average / 5) * 100}%` }} /></div>
         )} />
       )}
       <div className="cs-bar border-t border-white/[0.09]">
@@ -76,7 +81,7 @@ export function ShortReviews({ tickets, csLive, onReload, onNew, onAdvance, revi
       {review && (
         <ReadSheet title={`${review.authorName ? review.authorName : '이름 없음'} · ${stars(Number(review.rating || 0))}`} onClose={() => setReview(null)}>
           {review.text && <p className="cs-read whitespace-pre-wrap pb-3">{review.text}</p>}
-          <ShortFacts rows={[['상품', productName(review.targetId)], ['기사님', review.driverName], ['언어', review.language], ['쓴 날', review.createdAt ? new Date(review.createdAt).toLocaleDateString('ko-KR') : ''], ['예약번호', review.bookingId]]} />
+          <ShortFacts rows={[review.targetType === DRIVER ? ['받은 분', about(review)] : ['상품', productName(review.targetId)], ['기사님', review.targetType === DRIVER ? '' : review.driverName], ['언어', review.language], ['쓴 날', review.createdAt ? new Date(review.createdAt).toLocaleDateString('ko-KR') : ''], ['예약번호', review.bookingId]]} />
         </ReadSheet>
       )}
     </>
