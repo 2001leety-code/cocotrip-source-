@@ -1357,6 +1357,16 @@ describe('기다리는 자리와 받기 (따로 한 검사에서 나온 것)', (
     expect(alertKeys()).toEqual([`slot-confirm-SLOT_FULL_AT_CAPTURE-${ID}`]);
   });
 
+  it('자리가 없다고 알린 것만 저장되고 끊긴 뒤, 남은 자리를 다른 손님이 결제하는 중이어도 "저장하는 중"으로 돌아가지 않는다', async () => {
+    h.db.__set(SEATS, { slot_bookings: { s1: 9 }, slot_pending: {} });
+    await pay({ dies: () => !!get(LOCK)?.seatToldAtMs });
+    expect(get(LOCK).stages.slot.state).toBe('started');
+    h.db.__set(SEATS, { slot_bookings: { s1: 8 }, slot_pending: { s1: { 'PRELOCK-B': { count: 2, expiresAt: new Date(START + 9 * MINUTE).toISOString() } } } });
+    at(3);
+    const out = await pay({ body: { reconcile: true } });
+    expect(out.body).toMatchObject({ reviewReason: 'seat_wait', bookingStatus: 'PAYMENT_REVIEW' });
+  });
+
   it('첫 결제에서 막 닫힌 시간대는, 알린 뒤 끊겼다가 이어져도 같은 기준으로 확정한다', async () => {
     h.db.__set('tours/night-tour', { slots: [{ id: 's1', capacity: 10, is_active: false }] });
     await pay({ dies: () => get(LOCK)?.stages?.slot?.state === 'failed' });

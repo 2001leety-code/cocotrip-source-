@@ -585,7 +585,7 @@ export default async function handler(req, res) {
     const attempt = acquired.attempt;
     preCapture.attempt = attempt; preCapture.proven = _sameOrderProven;
     const stages = (attempt.lock && attempt.lock.stages) || {};
-    const promoTrace = { promoStageUnknown: (attempt.lock || {}).promoStageUnknown, promoToldAtMs: (attempt.lock || {}).promoToldAtMs, stages }; // for paymentState: was the order handed to the operator?
+    const promoTrace = { promoStageUnknown: (attempt.lock || {}).promoStageUnknown, promoToldAtMs: (attempt.lock || {}).promoToldAtMs, seatToldAtMs: (attempt.lock || {}).seatToldAtMs, stages }; // for paymentState: was the order handed to the operator?
     // r21: 아직 PayPal 에 capture POST 를 보낸 적 없는 기록(captureState 'none')을 이어받은 요청 = 새 시도 — 쿠폰 거절은 종결,
     //   (전체 capture 요청이면) intent 는 지금 요청 것. "복구 중엔 쿠폰 실패여도 계속"은 posted/unknown(돈이 잡혔을 수 있음)에만.
     const beforePost = !!attempt.recovering && (attempt.lock || {}).captureState === 'none';

@@ -33,7 +33,7 @@ import { internalApiBase } from './_shared/internal-base-url.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import {
   closeOver, closedAsOf, answerFromBooking, SEAT_FULL, refundedInFull, mayShowOrderDetails, withoutOrderDetails,
-  isSameOrderProven, isOtherMember, mustHideContact, isGuestOrder, findLaterPaidOrder, paymentState, isLegacyOpenSnapshot, verifyBearerUid, validateIntent, acquirePaymentAttempt, reconcileCapture, endsWithoutPaypal, summarizeVerifiedCapture,
+  isSameOrderProven, isOtherMember, mustHideContact, isGuestOrder, findLaterPaidOrder, waitsForOperator, paymentState, isLegacyOpenSnapshot, verifyBearerUid, validateIntent, acquirePaymentAttempt, reconcileCapture, endsWithoutPaypal, summarizeVerifiedCapture,
   persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, holdUnpaidBookings, notTaken, wasRefused, makeRetryPersister, recordProcessorResult, updateAttempt,
   releaseAttemptClaim, discardAttempt, finalizeAttempt, pendingPaymentResponse, notCapturedResponse, withBackoff,
   resolveAbsentAttempt, orderVoidedResponse, fetchPaypalOrder, replaceAttemptIntent,
@@ -458,7 +458,7 @@ export default async function handler(req, res) {
       }));
       console.error('[captureCartOrder] mandatory persistence failed → fan-out 스킵(유령예약 방지):', orderID);
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified, stages }) })));
+      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified, stages, seatToldAtMs: attempt.lock.seatToldAtMs }) })));
     }
     // 돈을 받은 예약이 막힌 날에 걸렸으면 예약은 그대로 두고 운영자에게 알린다.
     const paidOnBlocked = await blockedTrip();
@@ -559,7 +559,7 @@ export default async function handler(req, res) {
       if (seatWaits) await updateAttempt(attempt, seatWaitPatch(attempt.lock)).catch(() => {});
       await releaseAttemptClaim(attempt);
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified }), review: fullLines.length > 0 }), reviewReason: seatWaits ? 'seat_wait' : 'seat_check' }));
+      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified }), review: fullLines.length > 0 || waitsForOperator(attempt.lock) }), reviewReason: seatWaits ? 'seat_wait' : 'seat_check' }));
     }
 
     // 5. 라인별 booking-processor fan-out (payload.orderID=childOrderID, retryDocId=childOrderID). Held intents
@@ -577,7 +577,7 @@ export default async function handler(req, res) {
       const now = releaseErr.code === 'BOOKING_CHANGING' ? await answerFromBooking({ db, orderID, flow: 'cart', lock: { ...attempt.lock, captureVerified }, childIDs: bookingIDs }).catch(() => null) : null;
       res.writeHead(202, JSON_CORS);
       if (now && now.body.reviewReason === 'cancel_running') return res.end(JSON.stringify(hideClosed(now.body, intent, attempt.recovering)));
-      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified }), review: fullLines.length > 0 }), reviewReason: releaseErr.code === 'CLAIM_LOST' ? 'claim_lost' : 'intent_release_failed' }));
+      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified }), review: fullLines.length > 0 || waitsForOperator(attempt.lock) }), reviewReason: releaseErr.code === 'CLAIM_LOST' ? 'claim_lost' : 'intent_release_failed' }));
     }
     const stoppedLines = children.filter((child) => retryStatus[child.retryDocId] === 'stopped');
     if (stoppedLines.length > 0) {
