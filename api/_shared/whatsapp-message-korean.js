@@ -47,15 +47,15 @@ const CONTACT = new RegExp([
  */
 const CONTACT_SIGN = new RegExp([
   // Messengers and networks, also inside another word. A short one counts wherever a word begins with it: a name can be written against it.
-  "what'?s[ -]?app|\\b(?:my|our|his|her|their|on|by|via|through) what'?s\\b|kakao|ka(?:kao)?[ -]?(?:talk|tok)|k-?talk|we[ -]?chat|wei ?(?:xin|bo)|insta|face ?book|messenger|skype|viber|zalo|snap ?chat|twitter|discord|tik[ -]?tok|linked ?in|reddit|google ?(?:chat|talk)|naver|\\btele(?!v)",
+  "what'?s[ -]?app|\\b(?:my|our|his|her|their|on|by|via|through) what'?s\\b|kakao|ka(?:kao)?[ -]?(?:talk|tok)|\\bk[ -]?talk|we[ -]?chat|wei ?(?:xin|bo)|insta|face ?book|messenger|skype|viber|zalo|snap ?chat|twitter|discord|tik[ -]?tok|linked ?in|reddit|google ?(?:chat|talk)|naver|\\btele(?!v)",
   '(?<![a-z])(?:line|id|ig|fb|qq|wx|vx|tg|kkt|signal|threads|dm(?!z)|(?:wa|x)(?![a-z])|(?:wa|x|my|user|login) ?id)',
-  '카카오|카톡|왓츠|와츠|위챗|라인|텔레|인스타|인별|페이스북|페북|디스코드|시그널|트위터|스레드|스카이프|바이버|밴드|カカオ|ライン|インスタ|ワッツ|テレグラム|フェイスブック|ツイッター|スカイプ|ディスコード|ウィーチャット',
+  '카카오|카톡|왓츠|와츠|위챗|라인|텔레|인스타|인별|인스(?!파|턴|톨)|페메|스냅챗|ㅋㅌ|페이스북|페북|디스코드|시그널|트위터|스레드|스카이프|바이버|밴드|カカオ|ライン|インスタ|ワッツ|テレグラム|フェイスブック|ツイッター|スカイプ|ディスコード|ウィーチャット',
   '微信|威信|薇信|微博|小红书|小紅書|抖音|脸书|臉書|推特|v信|加 ?v|q号|q號|绿泡泡',
   // Accounts and ways to reach somebody.
-  'account|handle|nick|profile|follow|friend|contact|phone|mobile|number|mail|\\badd|(?<!\\p{Nd} ?)\\bpm\\b|pm ?[^\\p{L}\\p{Nd}]{0,3}(?:me|us|him|her|them|my|our)\\b|\\bcall|\\btext|\\bmessag|\\bmsg|\\bping|\\bring|\\breach|\\bcell|\\btel(?!l)|\\bno\\.|\\bsms|\\bsns|user|(?:find|search|look|write|reply|respond|talk|speak)(?:ing)?(?: (?:for|to|up|me|us|him|her|them))+\\b',
-  '연락|전화|번호|아이디|계정|닉네임|닉은|프로필|메일|문자|톡|친구|친추|팔로|핸드폰|휴대폰|폰 ?번|디엠|쪽지|검색해',
-  '連絡|電話|番号|メール|アカウント|ユーザー|ニックネーム|プロフィール|フォロー|友達|友だち|アドレス|携帯|スマホ|メッセージ|検索|アイディー|アイデー',
-  '联系|联络|聯繫|聯絡|电话|手机|手機|号码|號碼|邮箱|郵箱|邮件|郵件|账号|帐号|帳號|账户|帳戶|用户|用戶|昵称|暱稱|加我|加一下|加个|好友|朋友|关注|關注|短信|简讯|簡訊|搜索|搜我|打给|打給|发给|發給|私信|私聊',
+  'account|handle|nick|profile|follow|friend|contact|phone|mobile|number|mail|\\badd|\\bgo(?:es)? by\\b|known as|\\b(?:hit|shoot) (?:me|us)|(?:yellow|green|blue) app|(?<!\\p{Nd} ?)\\bpm\\b|pm ?[^\\p{L}\\p{Nd}]{0,3}(?:me|us|him|her|them|my|our)\\b|\\bcall|\\btext|\\bmessag|\\bmsg|\\bping|\\bring|\\breach|\\bcell|\\btel(?!l)|\\bno\\.|\\bsms|\\bsns|user|(?:find|search|look|write|reply|respond|talk|speak)(?:ing)?(?: (?:for|to|up|me|us|him|her|them))+\\b',
+  '연락|전화|번호|아이디|계정|닉네임|닉은|프로필|메일|문자|톡|친구|친추|팔로|핸드폰|휴대폰|폰 ?번|디엠|쪽지|검색|찾아 ?(?:주세요|주시|줘|와)',
+  '連絡|電話|番号|メール|アカウント|ユーザー|ニックネーム|プロフィール|フォロー|友達|友だち|アドレス|携帯|スマホ|メッセージ|検索|アイディー|アイデー|垢',
+  '联系|联络|聯繫|聯絡|电话|手机|手機|号码|號碼|邮箱|郵箱|邮件|郵件|账号|帐号|帳號|账户|帳戶|用户|用戶|昵称|暱稱|加我|加一下|加个|好友|朋友|关注|關注|短信|简讯|簡訊|搜索|搜我|打给|打給|发给|發給|私信|私聊|网名|網名|扣扣|企鹅号|找我|微我',
   // The shape of an address, an account name or a long number.
   '@|https?:|\\bwww\\.|_|[a-z0-9]\\.[a-z]{2,}|[a-z][._-]?\\p{Nd}{2,}|(?:\\b[a-z]\\b[ .-]*){4,}|\\+ ?\\(?\\p{Nd}|\\p{Nd}(?:[^\\p{L}\\p{Nd}]{0,4}\\p{Nd}){6,}',
   '(?:(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple)\\b[ ,-]*){4,}|[공영일이삼사오육륙칠팔구](?:[ -]?[공영일이삼사오육륙칠팔구]){5,}|[零〇一二三四五六七八九幺](?:[ -]?[零〇一二三四五六七八九幺]){3,}',
@@ -63,8 +63,13 @@ const CONTACT_SIGN = new RegExp([
 /** A word of up to two digits and a plain word is one too ("10am", "4seats"). Letters of any script but these and the four languages are not known. */
 const isPlain = word => PLAIN_WORDS.has(word) || PLAIN_WORDS.has(word.replace(/^\d{1,2}(?=[a-z])/, '')) || /^[aiuk]$/.test(word);
 const OTHER_LETTER = /(?![\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}a-zー])\p{L}/iu;
-const onlyPlainWords = text => !OTHER_LETTER.test(text)
-  && (text.toLowerCase().replace(/['’]/g, '').match(/[a-z\d]*[a-z][a-z\d]*/g) || []).every(isPlain);
+/** Korean, Japanese and Chinese sentences hold few Latin words, so the ordinary English ones ("sunny") are not plain there. */
+const WITH_CJK = new Set('dmz jsa ktx itx srt arex wifi tv usb sim esim atm vip suv van ok am pm km kg kgs cm usd krw won eta k n visa card qr pdf ai dome kspo t1 t2 t3 bts kpop pop cocotrip'.split(' '));
+const CJK = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+const onlyPlainWords = text => {
+  const words = text.toLowerCase().replace(/['’]/g, '').match(/[a-z\d]*[a-z][a-z\d]*/g) || [];
+  return !OTHER_LETTER.test(text) && words.every(word => (CJK.test(text) ? WITH_CJK.has(word.replace(/^\d{1,2}(?=[a-z])/, '')) : isPlain(word)));
+};
 export const leavesContact = value => {
   const text = String(value || '').normalize('NFKC');
   return CONTACT_SIGN.test(text) || !onlyPlainWords(text);
