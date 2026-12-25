@@ -12,21 +12,23 @@
  */
 import { CRON_JOB_INFO } from './cron-jobs.js';
 import { initAdminDb } from './firebase-admin.js';
-import { getRuntimeFlags } from './runtime-flags.js';
+import { getFailClosedRuntimeFlag } from './runtime-flags.js';
 
 export const CRON_HEARTBEAT_COLLECTION = 'cron_heartbeats';
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
 /** 기록 때문에 작업이 늦어지지 않게, 읽기와 쓰기를 이만큼만 기다린다. */
 const IO_LIMIT_MS = 2000;
+/** 스위치가 켜졌는지 볼 때는 더 짧게. 꺼져 있을 때 작업이 쓸 시간을 줄이지 않는다. */
+const FLAG_LIMIT_MS = 500;
 /** 5분마다 도는 작업은 한 번쯤 삐끗해도 다음에 된다. 세 번 이어질 때만 문제로 본다. */
 const FREQUENT_FAILS = 3;
 
 const kstDay = (ms) => new Date(ms + 9 * HOUR).toISOString().slice(0, 10);
 
-function within(promise, fallback) {
+function within(promise, fallback, limitMs = IO_LIMIT_MS) {
   let timer;
-  const limit = new Promise((resolve) => { timer = setTimeout(() => resolve(fallback), IO_LIMIT_MS); });
+  const limit = new Promise((resolve) => { timer = setTimeout(() => resolve(fallback), limitMs); });
   return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
 }
 
@@ -70,19 +72,16 @@ async function writeHeartbeat(db, job, result) {
 
 /**
  * 작업을 돌리고 결과를 적는다. 서버는 응답이 나가면 멈출 수 있어서, 적은 다음에 응답을 내보낸다.
+ * 응답은 작업이 끝나기를 기다리지 않는다. 응답이 나가기를 기다리는 작업이 있어도 서로 기다리다 멈추지 않게.
  * @param {{ job: string, handler: Function, req: object, res: object, db?: object, now?: () => number }} args
  */
 export async function runWithHeartbeat({ job, handler, req, res, db = initAdminDb('cron-heartbeat'), now = Date.now }) {
-  const flags = await within(getRuntimeFlags(db), null).catch(() => null);
-  if (!db || !flags || flags.cron_heartbeat_enabled !== true) return handler(req, res);
+  const on = await within(getFailClosedRuntimeFlag(db, 'cron_heartbeat_enabled'), false, FLAG_LIMIT_MS).catch(() => false);
+  if (!on) return handler(req, res);
 
   const startedAtMs = now();
   const send = res.end;
-  let held = null;
-  res.end = (...args) => {
-    if (!held) held = args;
-    return res;
-  };
+  let sending = null;
   const note = async (outcome) => {
     try {
       await within(writeHeartbeat(db, job, { ...outcome, startedAtMs, finishedAtMs: now() }), null);
@@ -90,16 +89,26 @@ export async function runWithHeartbeat({ job, handler, req, res, db = initAdminD
       console.warn('[cron-heartbeat] 기록 실패:', job, error && error.code);
     }
   };
+  res.end = (...args) => {
+    if (!sending) {
+      sending = note(cronOutcome(job, res.statusCode, parseBody(args[0]))).then(() => {
+        res.end = send;
+        res.end(...args);
+      });
+    }
+    return res;
+  };
   try {
     const value = await handler(req, res);
-    await note(cronOutcome(job, res.statusCode, parseBody(held && held[0])));
+    if (sending) await sending;
+    else await note(cronOutcome(job, res.statusCode, {}));
     return value;
   } catch (error) {
+    if (sending) await sending;
     await note({ ok: false, work: 0 });
     throw error;
   } finally {
     res.end = send;
-    if (held) res.end(...held);
   }
 }
 
@@ -129,13 +138,15 @@ export function cronHealth(rows, { enabled, nowMs }) {
     const failStreak = data ? Number(data.failStreak) || 0 : 0;
     const late = nowMs - (lastRunAtMs || since) > lateAfterMs(info.everyMin);
     const failing = failStreak >= (info.everyMin <= 5 ? FREQUENT_FAILS : 1);
-    const state = late ? 'late' : failing ? 'failing' : lastRunAtMs ? 'ok' : 'waiting';
+    const lastOkAtMs = data ? Number(data.lastOkAtMs) || 0 : 0;
+    // 한 번도 잘 끝난 적이 없는 작업은 '잘 됨' 으로 세지 않는다.
+    const state = late ? 'late' : failing ? 'failing' : lastOkAtMs ? 'ok' : 'waiting';
     return {
       job,
       label: info.label,
       state,
       lastRunAtMs,
-      lastOkAtMs: data ? Number(data.lastOkAtMs) || 0 : 0,
+      lastOkAtMs,
       work: data && data.workDay === today ? Number(data.workCount) || 0 : 0,
     };
   });
