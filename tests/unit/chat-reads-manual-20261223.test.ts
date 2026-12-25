@@ -170,6 +170,10 @@ describe('one answer for every price and booking question', () => {
       expect(result.reply, text).toContain(`${SHOP_TAX.en}\n\n${WRONG_CHARGE.en}`);
       expect(result.undelivered, text).toContain(SHOP_TAX.en);
     }
+    // No list knows "duty": the model's money= line, or the lack of a readable line, is enough.
+    for (const raw of ['', 'CHECK | status=handoff | lang=en | money=yes | entries=none']) expect(reply(raw, 'Where do I collect the duty I paid while shopping in Seoul?').undelivered).toContain(SHOP_TAX.en);
+    // A charge at a shop is not a charge of ours.
+    for (const block of [WRONG_CHARGE, WRONG_PAYMENT]) for (const lang of LANGS) expect(block[lang]).toMatch({ en: /CocoTrip/, ko: /코코트립에/, ja: /当社（CocoTrip）への/, zh: /我们（CocoTrip）/ }[lang]);
     expect(reply(line('answer', 'en', 'PAY-6'), 'Is VAT included?').reply).not.toContain(SHOP_TAX.en);
     // Every case that CXL-1 leaves to a person, a strike too. And nobody is sent to a booking that they may not have.
     for (const block of [OWN_CANCEL, WHILE_WAITING, byId.get('CXL-1')]) for (const lang of LANGS) expect(block?.[lang]).toMatch({ en: /weather, a cancelled flight, a strike, a disaster, an emergency such as illness/, ko: /날씨, 항공편 취소, 파업, 재해, 질병 같은 긴급한 사정/, ja: /ストライキ、災害、病気などの緊急の事情/, zh: /罢工、灾害、生病等紧急情况/ }[lang]);
@@ -354,7 +358,7 @@ describe('one answer for every cancellation, change and refund', () => {
     for (const lang of LANGS) expect(WRONG_PAYMENT[lang]).toMatch(NOT[lang]);
   });
   it('a guest who was charged without a booking is not told that there is one, or that a mail was sent', () => {
-    const NONE = { en: /charged but have no booking, our team/, ko: /결제만 되고 예약이 없는 금액은 담당자/, ja: /ご予約がない場合は、担当者/, zh: /已扣款却没有预订，由工作人员/ };
+    const NONE = { en: /charged you but you have no booking, our team/, ko: /결제만 되고 예약이 없는 금액은 담당자/, ja: /ご予約がない場合は、担当者/, zh: /已扣款却没有预订，由工作人员/ };
     const IF = { en: /^If you have a booking, /, ko: /^예약이 있으시면, /, ja: /^ご予約がある場合、/, zh: /^如果您已有预订，/ };
     const SENT = { en: /we (?:e?mailed|sent)|your booking/i, ko: /보내 드린/, ja: /お送りした/, zh: /已发送|发给您/ };
     for (const lang of LANGS) {
@@ -490,7 +494,7 @@ describe('a hand-over that did not arrive', () => {
   it('a booking made by accident is not an accident', () => {
     for (const text of ['I booked the wrong date by accident', 'I accidentally paid twice', 'Booked two vans by accident, can you check?', '실수로 두 번 결제했어요', '기념품 사고 싶어요', '표를 사고 나서 연락드릴게요']) {
       const { reply: sent } = reply(line('handoff', 'en', 'none'), text);
-      expect([handOver('en'), `${HANDOFF_REPLY.en}\n\n${WRONG_CHARGE.en}\n\n${OWN_CANCEL.en}`], text).toContain(sent);
+      expect([handOver('en'), `${HANDOFF_REPLY.en}\n\n${WRONG_CHARGE.en}\n\n${OWN_CANCEL.en}\n\n${SHOP_TAX.en}`], text).toContain(sent);
     }
   });
   it('119 and 112 come first in an allergy or breathing emergency, even when the model saw a food question', () => {

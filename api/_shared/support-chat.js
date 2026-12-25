@@ -104,10 +104,10 @@ const GAVE_MONEY = /예약금|청구|초과|차액|과금|보증금|계약금|�
 // The model says it too (money=, judged apart from its choice of entries, no answer counts as yes), for wordings and languages no list knows.
 const namesGivenMoney = (text, choice) => (Boolean(choice) && choice.money !== 'no') || asksBack(text) || TAX_WORDS.test(text) || text.search(TAX_REFUND) !== -1 || GAVE_MONEY.test(text);
 export const WRONG_PAYMENT = {
-  ko: '잘못 결제되었거나 두 번 결제된 금액, 결제만 되고 예약이 없는 금액은 담당자가 따로 확인합니다. 아래 취소 규칙은 그런 금액에 적용되지 않습니다.',
-  en: 'If you were charged by mistake or twice, or were charged but have no booking, our team checks that payment separately. The cancellation rule below does not apply to it.',
-  ja: '誤った決済や二重の決済、決済だけが行われてご予約がない場合は、担当者が個別に確認いたします。以下のキャンセル規定は、その金額には適用されません。',
-  zh: '如果是错误扣款、重复扣款，或已扣款却没有预订，由工作人员单独核实。以下取消规则不适用于该款项。',
+  ko: '저희 코코트립에 잘못 결제되었거나 두 번 결제된 금액, 결제만 되고 예약이 없는 금액은 담당자가 따로 확인합니다. 아래 취소 규칙은 그런 금액에 적용되지 않습니다.',
+  en: 'If we (CocoTrip) charged you by mistake or twice, or charged you but you have no booking, our team checks that payment separately. The cancellation rule below does not apply to it.',
+  ja: '当社（CocoTrip）への誤った決済や二重の決済、決済だけが行われてご予約がない場合は、担当者が個別に確認いたします。以下のキャンセル規定は、その金額には適用されません。',
+  zh: '如果是我们（CocoTrip）错误扣款、重复扣款，或已扣款却没有预订，由工作人员单独核实。以下取消规则不适用于该款项。',
 };
 // Which refund a guest means cannot be told from words for certain, and the model can pick the wrong one. So no answer leaves it open: the
 // answer about shops always says that a booking has its own rule, and the answer about a booking always says that shops are not part of it.
@@ -130,10 +130,10 @@ export const NOT_BOOKING = {
  * says that it is about money. So a deadline is never lost to a wording that no list knows. Two blocks: without the team only the second is still true.
  */
 export const WRONG_CHARGE = {
-  ko: '- 잘못 결제되었거나, 두 번 결제되었거나, 결제만 되고 예약이 없는 돈: 취소 규칙과 상관없이 담당자가 따로 확인합니다.',
-  en: '- Charged by mistake or twice, or charged but no booking: our team checks that payment separately, whatever the cancellation rule says.',
-  ja: '- 誤った決済、二重の決済、決済だけが行われてご予約がないお金：キャンセル規定とは関係なく、担当者が個別に確認します。',
-  zh: '- 错误扣款、重复扣款，或已扣款却没有预订的款项：无论取消规则如何，工作人员都会单独核实。',
+  ko: '- 저희 코코트립에 잘못 결제되었거나, 두 번 결제되었거나, 결제만 되고 예약이 없는 돈: 취소 규칙과 상관없이 담당자가 따로 확인합니다.',
+  en: '- Charged by us (CocoTrip) by mistake or twice, or charged by us but no booking: our team checks that payment separately, whatever the cancellation rule says.',
+  ja: '- 当社（CocoTrip）への誤った決済、二重の決済、決済だけが行われてご予約がないお金：キャンセル規定とは関係なく、担当者が個別に確認します。',
+  zh: '- 我们（CocoTrip）错误扣款、重复扣款，或已扣款却没有预订的款项：无论取消规则如何，工作人员都会单独核实。',
 };
 /**
  * CXL-1 and where the guest sees the booking, in three sentences: both halves of the rule and what it does not decide. No word about our team, so it is
@@ -158,7 +158,8 @@ export const WHILE_WAITING = {
   ja: `お待ちの間にツアーや車のご予約のキャンセルをお考えの場合：${DEADLINE.ja}`,
   zh: `等待期间如果您考虑取消行程或用车预订：${DEADLINE.zh}`,
 };
-/** Where the shop's tax is paid back: one of the cases of GIVE_BACK, and above the two lines about our money when a message names a tax and nothing answers it. */
+/** Where the shop's tax is paid back: one of the cases of GIVE_BACK, and beside the two lines about our money whenever nothing in the manual answers a message about money,
+ * first when it names a tax. "Duty" and the like need no list then. */
 export const SHOP_TAX = {
   ko: '- 한국 가게에서 산 물건의 세금: 저희가 처리하지 않습니다. 공항이나 시내의 환급 창구, 또는 영수증에 적힌 환급 회사에 확인해 주세요.',
   en: '- The tax on things you bought in Korean shops: we do not handle it. Please ask a refund counter at the airport or in the city, or the refund company named on your receipt.',
@@ -406,7 +407,7 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
     || (givenMoney && !tax) || (tax && (asksBack(text) || asksRefundOrChange(text) || GAVE_MONEY.test(text.replace(TAX_REFUND, ' '))));
   const whole = !(changes || back || tax || kept.length || quote);
   if (whole) blocks.push(HANDOFF_REPLY);
-  if (givenMoney && !tax && !changes && !back) blocks.push(...(whole && TAX_WORDS.test(text) ? [SHOP_TAX] : []), WRONG_CHARGE, OWN_CANCEL);
+  if (givenMoney && !tax && !changes && !back) blocks.push(...(whole && TAX_WORDS.test(text) ? [SHOP_TAX, WRONG_CHARGE, OWN_CANCEL] : [WRONG_CHARGE, OWN_CANCEL, ...(whole ? [SHOP_TAX] : [])]));
   if (!whole && partial && !quote && !changes && !back) blocks.push(CHAT_REST);
   const staff = whole || changes || back || tax || partial || danger || givenMoney || kept.some(id => NEEDS_STAFF.has(id));
   const shown = [...(tax && !changes ? [TAX_ENTRY] : []), ...kept];
