@@ -9,6 +9,7 @@ import { CheckCircle, EyeOff, Trash2, AlertTriangle, MessageSquare, Star, Extern
 import { useLanguage } from '@/hooks/useLanguage';
 import { authFetch } from '@/lib/authFetch';
 import { usePageMeta } from '@/hooks/usePageMeta';
+import { adminErrorText } from '@/lib/adminErrorText';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 
 interface ReportedReview {
@@ -96,9 +97,8 @@ export default function AdminReviews() {
       if (request !== requestRef.current) return;
       // A1-5: catch (err) — error 변수 잡고 console.error + setError.
       // Before: catch {} → console 에 아무것도 안 찍히고 UI 알림 없음.
-      const msg = err instanceof Error ? err.message : 'unknown error';
       console.error('[AdminReviews] fetchReviews failed:', err);
-      setError(msg);
+      setError(adminErrorText(err));
       setReviews([]);
     } finally {
       if (request === requestRef.current) setLoading(false);
@@ -190,7 +190,7 @@ export default function AdminReviews() {
 
   return (
     <div className="min-h-screen bg-[#111318] pb-6 text-slate-100">
-      <AdminPageHeader title={tr.title} detail={tr.itemCount.replace('{n}', String(reviews.length))} onRefresh={fetchReviews} refreshing={loading} />
+      <AdminPageHeader title={tr.title} detail={loading ? '확인 중' : error ? '확인 실패' : tr.itemCount.replace('{n}', String(reviews.length))} onRefresh={fetchReviews} refreshing={loading} />
 
       {/* Filters */}
       <div className="max-w-5xl mx-auto px-4 py-4">

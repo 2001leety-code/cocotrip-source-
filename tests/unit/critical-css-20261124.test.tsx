@@ -335,7 +335,9 @@ describe('wiring', () => {
     expect(auditAt).toBeGreaterThan(criticalAt);
   });
 
+  // 관리 화면(/admin)만 화면 코드를 기다리지 않는다. 구운 화면이 없어 이어질 것이 없다. 손님 화면은 전과 같다.
   it('mounts React only after the full stylesheet', () => {
-    expect(read('src/main.tsx')).toMatch(/Promise\.all\(\[whenFullCssLoaded\(\), HOME_V3 && whenPageCodeLoaded\(\(\) => loadPage\(location\.pathname\)\)\]\)\.then\(\(\) => \{\s*createRoot\(/);
+    expect(read('src/main.tsx')).toMatch(/Promise\.all\(\[whenFullCssLoaded\(\), HOME_V3 && !admin && whenPageCodeLoaded\(\(\) => loadPage\(opened\)\)\]\)\.then\(\(\) => \{\s*createRoot\(/);
+    expect(read('src/main.tsx')).toMatch(/const opened = location\.pathname;\s*const admin = opened\.startsWith\('\/admin'\);/);
   });
 });

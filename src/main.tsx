@@ -121,7 +121,11 @@ function RevealRoot() {
 
 // 굽기 HTML 은 기본 스타일을 막지 않고 받는다 — 다 받기 전에 그리면 굽기에 없던 요소가 밀린다(lib/fullCssReady.ts).
 // 새 디자인은 그 쪽의 코드까지 받은 뒤에 그린다 — 굽기 화면과 앱 사이에 회색 자리표시가 끼지 않는다.
-void Promise.all([whenFullCssLoaded(), HOME_V3 && whenPageCodeLoaded(() => loadPage(location.pathname))]).then(() => {
+// 관리 화면은 굽기 화면이 없다. 로그인 확인을 기다리지 않고 그 화면의 코드를 같이 받는다(못 받으면 lazy() 가 다시 받는다).
+const opened = location.pathname;
+const admin = opened.startsWith('/admin');
+if (admin) loadPage(opened)?.catch(() => {});
+void Promise.all([whenFullCssLoaded(), HOME_V3 && !admin && whenPageCodeLoaded(() => loadPage(opened))]).then(() => {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <RevealRoot />

@@ -18,6 +18,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { concertVanDriverLines, concertVanName } from '@/lib/concertVanAdmin';
 import { todayKstISO } from '@/lib/bookingCutoff';
 import { prettyProductLabel } from '@/lib/productLabel';
+import { useNow } from '@/hooks/useNow';
+import { dispatchLine, dispatchSettled, dispatchState } from '../../api/_shared/dispatch-state.js';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { DriverLinkMaker } from '@/components/admin/DriverLinkMaker';
@@ -47,6 +49,8 @@ interface Booking {
   price?: number;
   vehicle?: string;
   driver?: string;
+  /** 배차 상태를 정하는 칸들. 시간이 지나면 말이 바뀌므로 그릴 때마다 정한다(dispatch-state.js). */
+  dispatch?: Record<string, unknown>;
   driverChatId?: number;
   driverName?: string;
   driverVehicle?: string;
@@ -156,7 +160,8 @@ function mapFirestoreToBooking(id: string, data: FirestoreBooking): Booking {
     phone: data.customerPhone || '',
     price: priceUSD || 0,
     vehicle: data.driverVehicle || data.vehicleType || '',
-    driver: data.driverName || data.driver || '',
+    driver: dispatchState(data).driver || data.driverName || data.driver || '',
+    dispatch: data as Record<string, unknown>,
     driverChatId: data.driverChatId,
     driverName: data.driverName || '',
     driverVehicle: data.driverVehicle || '',
@@ -241,7 +246,10 @@ const NEXT_STATUSES: Record<BookingStatus, { to: BookingStatus; label: string }[
  */
 class ChangedElsewhere extends Error {}
 // 화면에 나오는 값 전부를 견준다 (상태, 날짜, 기사, 메모, 금액). 화면에 안 쓰는 결제 원본은 뺀다.
-const shownAs = (item: Booking) => JSON.stringify(item, (key, value) => (key === 'rawCapturePayload' ? undefined : value));
+// 배차는 화면에 보인 상태와, 보내고 수락한 때로 견준다. 같은 기사에게 다시 보냈으면 이름과 상태가 같아도 바뀐 것이다.
+// 시각은 0 으로 고정해 '기다리는 중' 이 그 사이 '답 없음' 이 된 것만으로는 막지 않는다.
+const dispatchShown = (value: Record<string, unknown>) => [dispatchState(value, 0), value.dispatchedAt, value.dispatchBroadcast, value.acceptedAt, value.dispatchOfferId];
+const shownAs = (item: Booking) => JSON.stringify(item, (key, value) => (key === 'rawCapturePayload' ? undefined : key === 'dispatch' ? dispatchShown(value) : value));
 async function writeIfUnchanged(item: Booking, change: { adminStatus: BookingStatus } | 'delete') {
   const ref = doc(db, item.collectionName, item.id);
   await runTransaction(db, async (tx) => {
@@ -289,6 +297,7 @@ export default function AdminCalendar() {
 
   // Dispatch Modal States — 예약 카드 → 배차 상세 입력
   const [dispatchBooking, setDispatchBooking] = useState<Booking | null>(null);
+  const now = useNow();
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [driversLoading, setDriversLoading] = useState(true);
   const [dispatchForm, setDispatchForm] = useState({
@@ -744,7 +753,7 @@ export default function AdminCalendar() {
                     <span className="min-w-0 flex-1">
                       <span className="block break-words text-[15px] font-semibold leading-6">{prettyProductLabel(item.tourName, 'ko')}</span>
                       <span className="block text-[13px] leading-5 text-slate-400">
-                        {item.status === 'blocked' ? STATUS_LABELS.blocked : `${STATUS_LABELS[item.status]} · ${item.customer} ${item.pax}명 · ${item.driver || '기사 미배정'}`}
+                        {item.status === 'blocked' ? STATUS_LABELS.blocked : `${STATUS_LABELS[item.status]} · ${item.customer} ${item.pax}명 · ${dispatchLine(item.dispatch, now)}`}
                       </span>
                     </span>
                   </button>
@@ -851,9 +860,9 @@ export default function AdminCalendar() {
                               </span>
                             </div>
                             <div className="flex items-center gap-2">
-                              <Contact className={`w-4 h-4 ${booking.driver ? 'text-emerald-400' : 'text-slate-400'}`} />
-                              <span className={booking.driver ? 'text-gray-200' : 'text-slate-400'}>
-                                {booking.driver || '기사 미배정'}
+                              <Contact className={`w-4 h-4 shrink-0 ${dispatchSettled(booking.dispatch, now) ? 'text-emerald-400' : 'text-amber-300'}`} />
+                              <span className={`min-w-0 ${dispatchSettled(booking.dispatch, now) ? 'text-gray-200' : 'text-amber-200'}`}>
+                                {dispatchLine(booking.dispatch, now)}
                               </span>
                             </div>
                           </div>

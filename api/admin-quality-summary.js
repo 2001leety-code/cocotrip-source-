@@ -53,7 +53,7 @@ import { verifyAdminToken } from './_shared/admin-auth.js';
 import { HEALTH_CHECK_ROLE } from './_shared/user-auth.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { wrapHandler, captureError } from './_shared/sentry.js';
-import { collectQualityCounts, keepCustomerPlans } from './_shared/quality-summary-helper.js';
+import { countQualitySignals, keepCustomerPlans, QUALITY_PLAN_FIELDS } from './_shared/quality-summary-helper.js';
 import { buildAdminCors, buildAdminJsonCors } from './_shared/cors.js';
 // 치명 오류 판정 SSOT — 점수 가중치와 같은 파일에서 온다(따로 정의하면 갈라진다).
 import { hasCriticalIssue, CRITICAL_METRICS } from './_ai_core/qualityMetrics.js';
@@ -133,6 +133,9 @@ async function handler(req, res) {
   const sinceISO = new Date(sinceMs).toISOString();
 
   try {
+    // 플랜 목록과 개수 세기는 서로 기다릴 일이 없다. 실패는 결과 안에 담겨 오므로 던지지 않는다.
+    const countsPromise = countQualitySignals(db, sinceMs);
+
     // createdAtMs (number) 가 모든 plan 에 있으므로 단순 where + orderBy.
     // 인덱스 누락 시 catch 에서 fallback (sub-set fetch + 클라이언트 정렬).
     let snap;
@@ -141,6 +144,7 @@ async function handler(req, res) {
         .where('createdAtMs', '>=', sinceMs)
         .orderBy('createdAtMs', 'desc')
         .limit(limit)
+        .select(...QUALITY_PLAN_FIELDS)
         .get();
     } catch (idxErr) {
       // 인덱스가 아직 빌드 안 됐을 때 fallback — 최근 limit*3 만 fetch 후 필터.
@@ -148,6 +152,7 @@ async function handler(req, res) {
       const fallback = await db.collection('plans')
         .orderBy('createdAtMs', 'desc')
         .limit(Math.min(limit * 3, 1000))
+        .select(...QUALITY_PLAN_FIELDS)
         .get();
       snap = fallback;
     }
@@ -265,16 +270,7 @@ async function handler(req, res) {
       }));
 
     // ── PR-D: 추가 컬렉션 카운트 (plan_complaints / cs_tickets / error_log) ──
-    // helper 에서 plans 도 같이 fetch 하지만 우리는 위에서 days/limit 커스텀으로
-    // 이미 처리했으니 counts 만 사용. _collectionMissing 도 plan 미포함 (이미 fetch 성공).
-    const counts = await collectQualityCounts(db, sinceMs);
-    const csTicketCount   = counts.tickets.length;
-    const errorLogCount   = counts.errors.length;
-    const userReportCount = counts.complaints.length;
-    // plans 는 이미 위에서 처리했으므로 helper 의 plans 미존재 표기는 제외
-    const _collectionMissing = (counts._collectionMissing || []).filter((c) => c !== 'plans');
-    const _collectionErrors  = { ...(counts._collectionErrors || {}) };
-    delete _collectionErrors.plans;
+    const { tickets: csTicketCount, errors: errorLogCount, complaints: userReportCount, _collectionMissing, _collectionErrors } = await countsPromise;
 
     return json(req, res, 200, {
       window: {
