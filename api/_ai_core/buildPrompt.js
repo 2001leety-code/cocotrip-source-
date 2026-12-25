@@ -755,7 +755,7 @@ Use daily_tour_hours value as the actual budget — fit stop durations + transit
 - GwangjangView → 광장시장(photo, 30-60min).
 - KpopStreetWatch → 홍대/신촌/강남 K-pop 거리공연(free, 저녁).
 - BookstoreCafe → 익선동/북촌 북카페(₩6-8K).
-- Jjimjilbang → 드래곤힐등(₩12-15K, cultural).
+- Jjimjilbang → 숲속한방랜드등(₩12-15K, cultural).
 - HangangPicnic → 한강공원피크닉(free).
 
 If the user's selected city doesn't match the activity key, treat as ambiguous — use user's main city.

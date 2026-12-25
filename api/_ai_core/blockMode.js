@@ -46,6 +46,8 @@ import { repairAndParseJSON, normalizeRegionKey, arrivalRestDayCityKey, regionCi
 import { stopDuplicateKey } from './qualityMetrics.js';
 import { buildCityPerDayWithBookends } from '../_shared/plannerIntentV1.js';
 import { bookendsWithDepartureAirport } from './airportInference.js';
+// 2026-12-25: 여행 날짜에 쉬는 곳·없어진 곳·여는 시각·밥때 (사실 = _shared/place-hours.js).
+import { dayCalendar, enforceOpenCourses, fitCourseToDay, openCoursesFor, tripDate, withoutClosedStops } from './courseCalendar.js';
 import { recordGeminiUsage } from '../_shared/apiUsageRecorder.js';
 // 식이 신뢰 등급 SSOT (.claude/rules/dietary-safety.md). 태그만 보고 "인증" 판정 금지 —
 // unverified(naver_local/ai_curated) 행은 점수 경쟁 전에 후보에서 탈락시킨다.
@@ -461,7 +463,10 @@ export async function selectBlocksWithGemini(blocks, userInput, geminiClient) {
   // 압축된 block 카드만 prompt 에 넣음 — Gemini 가 ID 만 선택하면 되므로 stops/transit 풀 detail X.
   // PR-E: flag OFF → 카드 shape byte-identical. flag ON → block_type + activity 요약 추가.
   const activityEnabled = isActivityBlocksEnabled();
-  const blockCards = blocks.map((b) => toBlockCard(b, activityEnabled));
+  // 2026-12-25: 없어진 곳뿐인 코스는 보여 주지 않고, 날마다 날짜·요일·못 쓰는 코스를 함께 알려 준다(답은 expand 가 다시 확인).
+  const blockCards = openCoursesFor(blocks, null).map((b) => toBlockCard(b, activityEnabled));
+  const notBefore = firstDayNotBefore(userInput, userInput.area || blocks[0]?.city);
+  const calendar = Array.from({ length: durationDays }, (_, i) => dayCalendar(userInput.startDate, i + 1, blocks, notBefore[i + 1])).filter(Boolean);
 
   const systemPrompt = buildBlockSelectionSystemPrompt(language, { activityEnabled });
   const userMessage = JSON.stringify({
@@ -471,6 +476,7 @@ export async function selectBlocksWithGemini(blocks, userInput, geminiClient) {
     diet_preferences: dietPrefs.length > 0 ? dietPrefs : undefined,
     // planner-intent-v1 (2026-08-24): the rest of what the traveller actually answered.
     ...buildTravelerContextForBlocks(userInput),
+    ...(calendar.length > 0 ? { calendar } : {}),
     available_blocks: blockCards,
   });
 
@@ -657,6 +663,7 @@ No markdown. No code blocks. No explanation. Pure JSON only.
 7. Day 1 should be an easy / standard intensity block (arrival fatigue). Day N can be packed if styles indicate. Otherwise alternate intensity.${activityRules}
 8. If companions is present, weigh block intensity/theme accordingly (e.g. "family" → avoid the most physically demanding blocks on non-activity days; "couple"/"friends" → packed/nightlife-leaning blocks are fine). If food_styles is present, prefer blocks whose best_for/theme match those cuisines when otherwise tied.
 9. If recent_block_ids is present, treat it as a soft tie-breaker only: prioritize personal constraints, dietary needs, bookings, and schedule fit; avoid those blocks only when an equally suitable alternative exists.
+10. If calendar is present, it gives each day's date and weekday. NEVER pick a block listed in that day's not_allowed_block_ids — a place in it is closed on that date. Put blocks with closing days on the days they are open.
 
 ## OUTPUT LANGUAGE
 - tweak_notes text MUST be in language=${language}.
@@ -669,6 +676,30 @@ No markdown. No code blocks. No explanation. Pure JSON only.
 
 const DEFAULT_DAY_START_HHMM = '09:00';
 const DEFAULT_TOUR_END_HHMM = '21:00';
+
+/**
+ * 첫날 움직이기 시작하는 시각 { 1: 분 } — 그 전에 입장이 끝나는 곳은 첫날 쓰지 않는다. 휴식일이면 1: Infinity(관광 0).
+ *   expand 의 dayStart 와 같은 식(도착 준비 시각, 투어 시작, 휴식일 판정).
+ */
+function firstDayNotBefore(userInput, cityKey) {
+  const hhmm = (v, fallback) => (/^\d{1,2}:\d{2}$/.test(String(v || '')) ? String(v) : fallback);
+  const start = hhmmToMin(hhmm(userInput?.tour_start_time || userInput?.tourStartTime, DEFAULT_DAY_START_HHMM));
+  const end = hhmmToMin(hhmm(userInput?.tour_end_time || userInput?.tourEndTime, DEFAULT_TOUR_END_HHMM));
+  const arrival = hhmm(userInput?.arrival_time || userInput?.arrivalTime, '');
+  if (!arrival) return { 1: start };
+  const ready = arrivalReadyMinutes(arrival, String(userInput?.arrival_airport || '').trim(), cityKey);
+  const at = Math.max(start, ready ?? start);
+  return { 1: userInput?.arrival_rest_day === true || at >= end ? Infinity : at };
+}
+
+/** 고른 코스를 그날 여는 코스로 바꾼 selections. AI 답·취미 배정 뒤, 펼치기 바로 앞에서 부른다(단·다도시 공용). */
+function openSelections(daySelections, blocksFor, userInput, cityKey) {
+  const notBeforeByDay = firstDayNotBefore(userInput, cityKey);
+  return enforceOpenCourses(daySelections, daySelections.map(blocksFor), {
+    startDate: userInput?.startDate, notBeforeByDay,
+    skipDays: new Set(notBeforeByDay[1] === Infinity ? [1] : []), placeKeys: blockPlaceKeys,
+  });
+}
 
 // 공항 이동 거리 보정(SAME_METRO_KM / INTERCITY_* / estimateAirportTransitMinFrom)은
 // constants.js 로 옮겼다(2026-08-04). 출국일 컷만 쓰던 것을 도착일 5개 표면도 쓰게 되어
@@ -1339,6 +1370,7 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
     throw new Error('expandBlocksToItinerary: no blocks');
   }
   const blockMap = new Map(blocks.map((b) => [b.id, b]));
+  const daySelections = openSelections(blockSelections.day_selections, () => blocks, userInput, blocks[0].city || userInput?.area);
 
   // P281 (2026-05-29): placeholder fallback 카운터 — itinerary.quality_warnings 박제용.
   // Agent 2 deep-search 결과 68% (15/22 post-P245) block_mode plan 영향. 운영자 admin panel
@@ -1379,9 +1411,10 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
     : arrivalRestDayInfo({ arrivalTime, arrivalAirport: arrivalAirportInput, cityKey: arrivalRestDayCityKey({ arrivalCity: userInput?.arrival_city, regions: userInput?.regions, area }), tourEndTime }).rest);
 
   const days = [];
-  for (const sel of blockSelections.day_selections) {
+  for (const sel of daySelections) {
     const dayNum = Number(sel.day) || (days.length + 1);
-    const block = blockMap.get(sel.block_id);
+    const date = tripDate(startDate, dayNum);
+    let block = blockMap.get(sel.block_id);
     if (!block) {
       throw new Error(`expandBlocksToItinerary: block_id not found: ${sel.block_id}`);
     }
@@ -1418,6 +1451,9 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
       }
     }
 
+    // 2026-12-25: 바꿀 코스가 없던 날은 그날 못 가는 곳만 뺀다(빈 날은 만들지 않는다).
+    block = withoutClosedStops(block, date, isFirstDay && !arrivalRestDay ? hhmmToMin(dayStart) : 0);
+
     // stops expand
     const stops = [];
     const departureMealRoles = new Map();
@@ -1430,7 +1466,17 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
     const orderedStops = reorderArrivalStopsByLodgingProximity(blockStops, {
       enabled: isFirstDay && arrivalLateStart && !arrivalRestDay,
     });
-    // (이하 loop 는 blockStops 대신 orderedStops 순회 — 도착일 외엔 동일 순서)
+    // (이하 loop 는 blockStops 대신 fittedStops 순회 — 맞출 것이 없는 날은 동일 순서)
+    // 2026-12-25: 여는 시각·마지막 입장·밥때에 맞춰 순서와 시각을 다시 놓는다(고칠 것이 없으면 그대로).
+    //   도착이 늦은 날의 끼니는 기존 첫날 규칙(rescueFirstDayMeal·RouteAgent)이 놓으므로 여기서는 여는 시각만 본다.
+    const fittedStops = arrivalRestDay ? orderedStops : fitCourseToDay(orderedStops, {
+      date,
+      dayStartMin: hhmmToMin(dayStart),
+      tourEndMin: hhmmToMin(tourEndTime),
+      deadlineMin: isLastDay && /^\d{1,2}:\d{2}$/.test(departureTime)
+        ? departureActivityDeadlineMin(hhmmToMin(departureTime), departureAirportInput, block.city || area) : null,
+      placeMeals: (block.block_type || 'city_day') === 'city_day' && dayStart === tourStartTime,
+    });
     // 2026-06-10: 식당 placeholder 근접 매칭 앵커. matchFoodPlaceholder 의 근접 가중(score=
     //   base/(1+dist/DECAY))은 placeholderStop.lat/lng 가 있어야 작동하는데, seed 블록의 food
     //   placeholder 는 좌표가 없어(주소만) hasAnchor=false → 평점만으로 도시 전체 1등 선택 →
@@ -1441,7 +1487,7 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
     let lastAnchorLng = null;
     // 2026-10-24 재방문 정책: 하루 단위 사용 식당 — 소진 시 "오늘 미사용" 후보만 재방문(같은 날 두 번 금지).
     const todayFoodNames = new Set();
-    for (const bs of orderedStops) {
+    for (const bs of fittedStops) {
       const offsetMin = Number(bs.start_time_offset_min) || 0;
       const startTime = addMinutesToHHMM(dayStart, offsetMin) || dayStart;
 
@@ -1734,7 +1780,7 @@ export async function runBlockModePipeline({ adminDb, city, userInput, geminiCli
   return {
     itinerary,
     eligible: true,
-    blocks_used: selections.day_selections.map((d) => d.block_id),
+    blocks_used: itinerary.days.map((d) => d.source_block_id), // 쉬는 날 때문에 바뀐 코스까지 반영
   };
 }
 
@@ -1880,19 +1926,22 @@ export async function selectBlocksMultiCity(cityBlocksList, userInput, geminiCli
   // 도시별 block 카드 + city-per-day 일정 조합
   // PR-E: flag OFF → 카드 shape byte-identical. flag ON → block_type + activity 요약 추가.
   const activityEnabled = isActivityBlocksEnabled();
-  const cityBlockCards = {};
   const allValidIds = new Set();
-  for (const { city, blocks } of cityBlocksList) {
-    cityBlockCards[city] = blocks.map((b) => toBlockCard(b, activityEnabled));
-    blocks.forEach((b) => allValidIds.add(b.id));
-  }
+  for (const { blocks } of cityBlocksList) blocks.forEach((b) => allValidIds.add(b.id));
 
   // day-schedule: day 번호 → 도시 + 해당 도시 available blocks
-  const daySchedule = cityPerDay.map((city, idx) => ({
-    day: idx + 1,
-    city,
-    available_blocks: cityBlockCards[city] || [],
-  }));
+  // 2026-12-25: 그날 쉬는 곳이 든 코스는 그날 목록에서 뺀다(답은 expand 가 다시 확인).
+  const notBefore = firstDayNotBefore(userInput, cityPerDay[0]);
+  const daySchedule = cityPerDay.map((city, idx) => {
+    const cityBlocks = cityBlocksList.find((c) => c.city === city)?.blocks || [];
+    const { date, weekday } = dayCalendar(userInput.startDate, idx + 1, [], notBefore[idx + 1]) || {};
+    return {
+      day: idx + 1,
+      city,
+      ...(date ? { date, weekday } : {}),
+      available_blocks: openCoursesFor(cityBlocks, date || null, notBefore[idx + 1]).map((b) => toBlockCard(b, activityEnabled)),
+    };
+  });
 
   const systemPrompt = buildBlockSelectionMultiCitySystemPrompt(language, { activityEnabled });
   const userMessage = JSON.stringify({
@@ -2025,6 +2074,7 @@ No markdown. No code blocks. No explanation. Pure JSON only.
 7. Day 1 should be standard intensity. Last day can be lighter for departure prep.${activityRules}
 8. If companions is present, weigh block intensity/theme accordingly (e.g. "family" → avoid the most physically demanding blocks on non-activity days). If food_styles is present, prefer blocks whose best_for/theme match those cuisines when otherwise tied.
 9. If recent_block_ids is present, treat it as a soft tie-breaker only: prioritize personal constraints, dietary needs, bookings, and schedule fit; avoid those blocks only when an equally suitable alternative exists.
+10. day_schedule entries may carry date and weekday. available_blocks already leaves out blocks with a place closed on that date — a block missing from one day may still be listed on another.
 
 ## OUTPUT LANGUAGE
 - tweak_notes text MUST be in language=${language}.
@@ -2056,6 +2106,13 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
   for (const { city, blocks } of cityBlocksList) {
     cityValidBlockIds.set(city, new Set(blocks.map((b) => b.id)));
   }
+
+  const daySelections = openSelections(
+    blockSelections.day_selections,
+    (sel) => cityBlocksList.find((c) => String(c.city).toLowerCase() === String(sel.city || '').toLowerCase())?.blocks || [],
+    userInput,
+    blockSelections.day_selections[0]?.city,
+  );
 
   const language = String(userInput?.language || 'en');
   const dietPrefs = Array.isArray(userInput?.dietPrefs) ? userInput.dietPrefs : [];
@@ -2092,10 +2149,11 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
     : arrivalRestDayInfo({ arrivalTime, arrivalAirport: mcArrivalAirport, cityKey: arrivalRestDayCityKey({ arrivalCity: userInput?.arrival_city, regions: userInput?.regions, area: userInput?.area }), tourEndTime }).rest);
 
   const days = [];
-  for (const sel of blockSelections.day_selections) {
+  for (const sel of daySelections) {
     const dayNum = Number(sel.day) || (days.length + 1);
+    const date = tripDate(startDate, dayNum);
     const dayCityKey = String(sel.city || '').toLowerCase();
-    const block = blockMap.get(sel.block_id);
+    let block = blockMap.get(sel.block_id);
 
     if (!block) {
       throw new Error(`expandBlocksToItineraryMultiCity: block_id not found: ${sel.block_id}`);
@@ -2136,17 +2194,30 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
       }
     }
 
+    // 2026-12-25: 바꿀 코스가 없던 날은 그날 못 가는 곳만 뺀다(빈 날은 만들지 않는다).
+    block = withoutClosedStops(block, date, isFirstDay && !arrivalRestDay ? hhmmToMin(dayStart) : 0);
+
     // stops expand (단도시 expandBlocksToItinerary 와 동일 로직)
     const stops = [];
     const departureMealRoles = new Map();
     const blockStops = Array.isArray(block.stops) ? block.stops : [];
+    // 2026-12-25: 여는 시각·마지막 입장·밥때에 맞춰 순서와 시각을 다시 놓는다(고칠 것이 없으면 그대로).
+    //   도착이 늦은 날의 끼니는 기존 첫날 규칙(rescueFirstDayMeal·RouteAgent)이 놓으므로 여기서는 여는 시각만 본다.
+    const fittedStops = arrivalRestDay ? blockStops : fitCourseToDay(blockStops, {
+      date,
+      dayStartMin: hhmmToMin(dayStart),
+      tourEndMin: hhmmToMin(tourEndTime),
+      deadlineMin: isLastDay && /^\d{1,2}:\d{2}$/.test(departureTime)
+        ? departureActivityDeadlineMin(hhmmToMin(departureTime), mcDepartureAirportHoisted, dayCityKey || block.city) : null,
+      placeMeals: (block.block_type || 'city_day') === 'city_day' && dayStart === tourStartTime,
+    });
     // 2026-06-10: 식당 placeholder 근접 앵커 — 단도시 expandBlocksToItinerary 와 동일.
     //   다도시(서울+부산 등)는 본 함수를 타므로 여기에도 적용해야 식당이 동선 위에 온다
     //   (단도시만 고치고 누락 시 다도시 plan 식당 여전히 도시 전체 1등=먼 식당. plan 550fb532 Day3).
     let lastAnchorLat = null;
     let lastAnchorLng = null;
     const todayFoodNames = new Set(); // 2026-10-24 재방문 정책 — 단도시와 동일(하루 단위 사용 식당)
-    for (const bs of blockStops) {
+    for (const bs of fittedStops) {
       const offsetMin = Number(bs.start_time_offset_min) || 0;
       const startTime = addMinutesToHHMM(dayStart, offsetMin) || dayStart;
 
@@ -2396,7 +2467,7 @@ export async function runBlockModeMultiCity({ adminDb, cities, userInput, gemini
   return {
     itinerary,
     eligible: true,
-    blocks_used: selections.day_selections.map((d) => d.block_id),
+    blocks_used: itinerary.days.map((d) => d.source_block_id), // 쉬는 날 때문에 바뀐 코스까지 반영
   };
 }
 

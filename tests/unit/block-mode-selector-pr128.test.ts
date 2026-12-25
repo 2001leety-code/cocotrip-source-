@@ -237,9 +237,8 @@ describe('expandBlocksToItinerary', () => {
     expect(out.days).toHaveLength(1);
     expect(out.days[0].day).toBe(1);
     expect(out.days[0].date).toBe('2026-06-01');
-    expect(out.days[0].stops[0].start_time).toBe('09:00');
-    expect(out.days[0].stops[1].start_time).toBe('09:00'); // offset_min=0
-    expect(out.days[0].stops[2].start_time).toBe('10:30'); // offset_min=90
+    // 2026-12-25: 점심 칸(offset 90 = 10:30)은 11:30 부터라, 오전 전체가 그만큼(60분) 늦게 시작한다. 간격은 그대로.
+    expect(out.days[0].stops.map((s: { start_time: string }) => s.start_time)).toEqual(['10:00', '10:00', '11:30']);
     expect(out.days[0].source_block_id).toBe('A');
   });
 

@@ -68,7 +68,8 @@ describe('block-mode duplicate selection repair', () => {
 
   it('repairs repeated Nampo with unused Seomyeon, fixing the real Jagalchi duplicate at the final gate', async () => {
     const blocks = [nampo, haeundae, seomyeon];
-    const busanInput = { ...input, durationDays: 3, area: 'busan' };
+    // 9/1 은 첫째 화요일(자갈치시장 쉬는 날)이라 코스가 바뀐다 — 여는 날로 겹침만 본다.
+    const busanInput = { ...input, durationDays: 3, area: 'busan', startDate: '2026-09-02' };
     const original = { day_selections: [
       { day: 1, block_id: nampo.id },
       { day: 2, block_id: nampo.id },

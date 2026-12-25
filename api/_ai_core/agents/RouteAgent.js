@@ -7,6 +7,7 @@ import { searchTransit } from "../../_transit_provider.js";
 // BUGHUNT-LOW (2026-06-14): AREX 직통 HERO 합성을 ODsay 일 때만 발동시키는 게이트용 (TMAP native 급행 보존).
 import { getTransitProvider } from "../../_transit_provider.js";
 import { transitLegOpts, shiftHHMM, clockAt, legLeavingMin } from "../../_shared/nightBusLeg.js";
+import { visitWindow } from "../../_shared/place-hours.js";
 import { AIRPORT_COORDS, AIRPORT_NAMES, CITY_CENTER_COORDS, airportPoint, lookupZoneCoord, SCHEDULE_BUFFER_MIN, DEFAULT_LEG_MIN, arrivalReadyMinutes, hhmmToMin, resolveTourStartTime, resolveTourEndTime, resolveArrivalTime, singleDayMealWindows, MEAL_ROLE_WINDOWS, IMMIGRATION_BUFFER_MIN, departureActivityDeadlineMin } from "../constants.js";
 // P-launch (2026-05-31): 한글 regions('부산') → 영문 키('busan') 정규화 (멀티시티 departure city 해석용).
 import { normalizeRegionKey, regionCityKey, departureCityKey } from "../responseValidator.js";
@@ -962,10 +963,11 @@ export { isSameLodgingMarker, isLodgingBookendPair };
  *   lo = max(창 시작, 앞 종료 + 이동 + 버퍼),
  *   hi = 창 끝 → start = max(lo, min(원래 시각 ?? lo, hi)). 창이 없거나 lo > hi = 배치 불가로 meals 에 표시.
  *   그 밖의 식사는 applyMealFloor(원래 시각보다 앞당기지 않음).
+ *   openMins[i] = 그 곳이 여는 시각(분, 없으면 NaN) — 이동이 짧아 앞당겨져도 문 열기 전에 보내지 않는다(2026-12-25).
  *   r8: merged = 같은 숙소로 합친 stop 의 인덱스(이동·버퍼 0) — 이동 안내 작성 단계가 그 stop 엔 이동을 쓰지 않는다.
  * @returns {{starts: number[], meals: Array<{i: number, infeasible: boolean, noWindow: boolean}>, merged: number[]}}
  */
-export function stitchStartMins(places, { firstMin, legMins = [], buffer = SCHEDULE_BUFFER_MIN, floorIdx = -1, floorMin = null, mealOrigins = [], d1Meal = null, mergeBookend = false, bookedAddress = '' } = {}) {
+export function stitchStartMins(places, { firstMin, legMins = [], buffer = SCHEDULE_BUFFER_MIN, floorIdx = -1, floorMin = null, mealOrigins = [], openMins = [], d1Meal = null, mergeBookend = false, bookedAddress = '' } = {}) {
     const starts = [];
     const meals = [];
     const merged = [];
@@ -982,6 +984,7 @@ export function stitchStartMins(places, { firstMin, legMins = [], buffer = SCHED
             const chain = starts[i - 1] + stayOf(places[i - 1]) + legMins[i - 1] + buffer;
             base = hasFloor && i === floorIdx ? Math.max(floorMin, chain) : chain;
         }
+        if (Number.isFinite(openMins[i])) base = Math.max(base, openMins[i]);
         const origin = mealOrigins[i];
         if (stopCat(places[i]) === 'food') {
             const roleMin = Number.isFinite(origin) ? origin : base;
@@ -1015,15 +1018,18 @@ export function stitchStartMins(places, { firstMin, legMins = [], buffer = SCHED
  * B단계 위반 찾기(순서대로 첫 위반). 순수.
  *   Day1: 배치 불가 식사 → 'meal', 관광 시작 ≥ 투어 종료 → 'tour_end'.
  *   모든 날: 시작 ≥ 1440, 또는 마지막 비숙소 stop 종료(마지막 stop 이면 + 숙소 복귀 이동) ≥ 1440 → 'midnight'.
- * @returns {null | {kind: 'meal'|'tour_end'|'midnight', index: number, noWindow?: boolean}}
+ *   lastMins[i] = 마지막 입장(분) — 지나서 도착하면 'last_entry'(그 곳을 뺀다). 그날 볼 곳이 그곳뿐이면 두고 넘어간다.
+ * @returns {null | {kind: 'meal'|'tour_end'|'midnight'|'last_entry', index: number, noWindow?: boolean}}
  */
-export function findStitchViolation(places, { starts, meals }, { day1TourEndMin = null, lastReturnMin = 0 } = {}) {
+export function findStitchViolation(places, { starts, meals }, { day1TourEndMin = null, lastReturnMin = 0, lastMins = [] } = {}) {
+    const canDropSight = places.filter((p) => isSightseeingStop(p)).length > 1;
     const mealAt = new Map(meals.map((m) => [m.i, m]));
     for (let i = 0; i < places.length; i++) {
         const meal = mealAt.get(i);
         if (meal && meal.infeasible) return { kind: 'meal', index: i, noWindow: meal.noWindow };
         if (starts[i] >= 24 * 60) return { kind: 'midnight', index: i };
         if (i > 0 && starts[i] < starts[i - 1]) return { kind: 'order', index: i }; // r3: 시각 역행은 위반(방어 — stay 는 0 이상)
+        if (canDropSight && Number.isFinite(lastMins[i]) && starts[i] > lastMins[i]) return { kind: 'last_entry', index: i };
         const removableAct = isSightseeingStop(places[i]) || (meal && meal.extra === true);
         if (Number.isFinite(day1TourEndMin) && removableAct && starts[i] >= day1TourEndMin) return { kind: 'tour_end', index: i };
     }
@@ -2367,7 +2373,11 @@ export class RouteAgent extends BaseAgent {
             for (let guard = 0; guard <= placementPassLimit; guard++) {
                 // r3: 바닥은 첫 관광·식당 stop 에(공항 이동·travel·숙소 표식은 앞 사슬 그대로).
                 const floorIdx = day1 ? places.findIndex((p) => isDay1FloorStop(p)) : -1;
+                // 2026-12-25: 미리 만든 코스의 여는 시각·마지막 입장 — 빼기·순서가 바뀔 수 있어 매번 다시 읽는다.
+                const visits = places.map((p) => (p.source_block_id && stopCat(p) !== 'food' ? visitWindow(p.name, dayPlan.date) : null));
+                const lastMins = visits.map((w) => (w ? w.last : NaN));
                 const stitchOpts = {
+                    openMins: visits.map((w) => (w ? w.open : NaN)),
                     firstMin: currentTime, legMins: transitResults.map((t, j) => legTransitMin(t, places[j + 1]?.transit_from_prev)), buffer: BUFFER_MIN,
                     floorIdx, floorMin: day1 ? day1.pref : null, mealOrigins: _mealOriginMins, d1Meal: day1 ? day1.meal : null,
                     mergeBookend: !isCityChangeDay, // r5: 좌표 없는 같은 예약 숙소 북엔드(도시 이동일은 숙소가 바뀔 수 있어 제외)
@@ -2387,7 +2397,7 @@ export class RouteAgent extends BaseAgent {
                     await removeStop(impossibleMeal.i, 'meal-exempt');
                     continue;
                 }
-                const v = findStitchViolation(places, candidate, { day1TourEndMin: day1 ? day1.tourEndMin : null, lastReturnMin: dayPlan.last_to_lodging?.est_min });
+                const v = findStitchViolation(places, candidate, { day1TourEndMin: day1 ? day1.tourEndMin : null, lastReturnMin: dayPlan.last_to_lodging?.est_min, lastMins });
                 // 2026-11-16: 장소 검색 좌표가 위반을 만들거나 식사를 옮기면 그 좌표를 지우고 main 입력으로 다시 계산 — 빼기·422 보다 먼저.
                 if (undoLocalGeo && (v || localGeoHurtsMeal(candidate, stitchOpts))) { const undo = undoLocalGeo; undoLocalGeo = null; await undo(); continue; }
                 if (!v) { stitched = candidate; break; }
@@ -2403,6 +2413,7 @@ export class RouteAgent extends BaseAgent {
                     continue;
                 }
                 if (v.kind === 'meal' && v.noWindow) { await removeStop(v.index, 'meal-no-window'); continue; }
+                if (v.kind === 'last_entry' && !(day1 && day1.pref > day1.R)) { await removeStop(v.index, 'last-entry'); continue; }
                 // r2: 어떤 위반이든 Day1 선호 시각(pref)이 R 보다 늦으면 먼저 R 까지 당긴다(첫 stop 이 숙소가 아닐 때도 — stitchStartMins 0번 = pref).
                 if (day1 && day1.pref > day1.R) { day1.pref = day1.R; continue; }
                 const k = lastSightseeingBefore(v.kind === 'meal' ? v.index : places.length);

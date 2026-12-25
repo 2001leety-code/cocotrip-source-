@@ -38,6 +38,7 @@ import { applyBlockModeDietaryWarnings, normalizeRegionKey, arrivalRestDayCityKe
 import { applyDepartureDayFlightCap, settleUnroutedRescuedMeals } from './blockMode.js';
 import { assertFinalItineraryValid, assertNoDuplicateStops, tripTimesFrom } from './finalItineraryGate.js';
 import { resolveTourEndTime, arrivalRestDayInfo, isAirportHomeMetro } from './constants.js';
+import { warnClosedStops } from './courseCalendar.js';
 
 /**
  * 2026-10-26 운영자 승인: 도착 휴식일 여부 — **요청 입력**으로만 계산(모델이 쓴 Day1 city 무관).
@@ -445,6 +446,9 @@ export function applyBackfillsAndTmoney(itinerary, ctx) {
   });
   // 2026-11-02 (운영자 결정 ③ — PR3): 1일 출국일에 출국 활동 마감 때문에 못 넣은 끼니(day.exempt_meals, RouteAgent 기록) → 공항 식사 안내.
   applyDepartureMealNote(itinerary, { language: ctx.language });
+
+  // ── 2026-12-25: 그날 쉬거나 없어진 곳이 남았으면 운영자 경고(막지 않는다 — 긴 지시문 경로의 유일한 확인).
+  warnClosedStops(itinerary, ctx.body?.date || ctx.body?.startDate);
 
   // ── T-money 서버 계산 ─────────────────────────────────────────────────
   calculateTmoney(itinerary);
