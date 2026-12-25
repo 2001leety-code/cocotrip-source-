@@ -138,12 +138,10 @@ export async function settlePayment({ db, doc, nowMs = Date.now(), handlers = { 
     await patchOpen(db, ref, { settleUnknownSinceMs: 0, settleAlerted: '', settleNextLookMs: nowMs + UNPAID_LOOK_MS });
     return 'not-charged-yet';
   }
-  if (Number(lock.seatWaitAtMs) >= nowMs && nowMs - Number(lock.seatWaitSinceMs) < SEAT_WAIT_ALERT_AFTER_MS) {
-    await patchOpen(db, ref, { settleNextLookMs: 0 }); // 기다리는 표시가 10분이라 다음 실행에서 바로 다시 본다
-    return 'seat-wait';
-  }
+  const seatWaits = Number(lock.seatWaitAtMs) >= nowMs;
+  if (seatWaits && nowMs - Number(lock.seatWaitSinceMs) < SEAT_WAIT_ALERT_AFTER_MS) return 'seat-wait'; // 다음 실행에서 바로 다시 본다(seatWaitPatch)
   // 아직 못 끝냈다. 돈이 안 나간 것을 본 적이 있으면 그 뒤로 처음 모르게 된 때부터 센다.
-  const unknownSince = Number(lock.settleUnknownSinceMs) || (lock.unpaidSeenAtMs && !lock.captureVerified ? nowMs : since);
+  const unknownSince = seatWaits ? Number(lock.seatWaitSinceMs) : Number(lock.settleUnknownSinceMs) || (lock.unpaidSeenAtMs && !lock.captureVerified ? nowMs : since);
   const patch = { settleUnknownSinceMs: unknownSince };
   let outcome = 'waiting';
   // 무엇을 알렸는지 적는다: "결제를 모름"을 알린 뒤에 "돈은 받았는데 예약이 없음"이 되면 그것도 알린다.

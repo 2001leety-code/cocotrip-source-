@@ -1011,6 +1011,45 @@ describe('기다리는 자리와 받기 (따로 한 검사에서 나온 것)', (
     expect(get(`bookings/${ID}`).checksPending).toBe(false);
   });
 
+  it('앞서 "결제를 모름"을 알렸어도 자리를 기다리는 동안은 받기로 메일이 나가지 않는다', async () => {
+    paypal.replies = ['timeout-after']; paypal.down = true;
+    h.db.__patch(`paypal_order_snapshots/${ID}`, { slotBooking: { ...get(`paypal_order_snapshots/${ID}`).slotBooking, slotLockKey: 'PRELOCK-A' } });
+    h.db.__set(SEATS, { slot_bookings: { s1: 8 }, slot_pending: { s1: { 'PRELOCK-B': { count: 2, expiresAt: until(95) } } } });
+    await pay();
+    expect(await runSweep(25)).toEqual({ alerted: 1 });
+    paypal.down = false;
+    expect(await runSweep(86)).toEqual({ 'seat-wait': 1 });
+    expect(await accept()).toMatchObject({ status: 409, body: { code: 'STILL_SETTLING' } });
+    expect(h.processor).not.toHaveBeenCalled();
+    // 그 사이 PayPal 이 한 번 답하지 않아도 표시가 남아 새 손님이 자리를 잡지 못한다.
+    paypal.down = true;
+    expect(await runSweep(91)).toEqual({ waiting: 1 });
+    at(96);
+    await expect(acquireSlotLock({ adminDb: h.db, ...slot, orderId: 'PRELOCK-C' })).rejects.toMatchObject({ code: 'SLOT_FULL' });
+    paypal.down = false;
+    expect(await runSweep(97)).toEqual({ confirmed: 1 });
+    expect(seats()).toBe(10);
+  });
+
+  it('사이트가 못 끝낸 예약을 운영자가 받으면 자리도 센다(나중에 스윕이 이어서 해도 한 번만)', async () => {
+    await pay({ dies: () => !!get(`bookings/${ID}`) });
+    h.db.__patch(LOCK, { settleAlerted: 'afterPaymentStuck' });
+    expect((await accept()).status).toBe(200);
+    expect(seats()).toBe(2);
+    await runSweep(10);
+    expect(seats()).toBe(2);
+  });
+
+  it('기다리다 자리가 없게 되면 표시를 지워 남은 자리를 막지 않는다', async () => {
+    h.db.__patch(`paypal_order_snapshots/${ID}`, { slotBooking: { ...get(`paypal_order_snapshots/${ID}`).slotBooking, slotLockKey: 'PRELOCK-A' } });
+    h.db.__set(SEATS, { slot_bookings: { s1: 8 }, slot_pending: { s1: { 'PRELOCK-B': { count: 1, expiresAt: until(9) } } } });
+    expect((await pay()).body.reviewReason).toBe('seat_wait');
+    await confirmSlotLock({ adminDb: h.db, ...slot, pax: 1, orderId: 'B', lineKey: 'single', lockKey: 'PRELOCK-B' });
+    await runSweep(5);
+    expect(get(`bookings/${ID}`).seatUnconfirmed).toBe(true);
+    await expect(acquireSlotLock({ adminDb: h.db, ...slot, pax: 1, orderId: 'PRELOCK-C' })).resolves.toMatchObject({ ok: true });
+  });
+
   it('돈이 돌아간 것을 본 뒤 PayPal 이 답하지 않아도 "돈을 받았다"로 되돌아가지 않는다', async () => {
     paypal.captureStatus = 'PENDING';
     await pay({ dies: () => !!get(`bookings/${ID}`) });
@@ -1021,6 +1060,21 @@ describe('기다리는 자리와 받기 (따로 한 검사에서 나온 것)', (
     paypal.down = true;
     expect(await pay({ body: { reconcile: true } })).toMatchObject({ status: 202, body: { paymentStatus: 'CAPTURE_UNKNOWN', moneyMoved: true } });
     expect(get(LOCK).moneyMovedAs).toBe('DECLINED');
+  });
+
+  it('장바구니: 앞줄이 자리를 기다려도 뒷줄은 바로 확정한다', async () => {
+    const c = newCheckoutCapability();
+    const lines = get(`cart_orders/${CART}`).lines;
+    h.db.__patch(`cart_orders/${CART}`, { recoveryDigest: c.digest, lines: [
+      { ...lines[0], booking: { ...lines[0].booking, slotLockKey: 'PRELOCK-A1' } },
+      { ...lines[1], booking: { ...lines[1].booking, tourSlotId: 's2', slotLockKey: 'PRELOCK-A2' } }] });
+    h.db.__set(SEATS, { slot_bookings: { s1: 8, s2: 8 }, slot_pending: { s1: { 'PRELOCK-B': { count: 2, expiresAt: until(9) } } } });
+    const headers = { cookie: checkoutCookie('cart', CART, c.secret).split(';')[0] };
+    expect((await pay({ handler: captureCart, id: CART, headers })).body.reviewReason).toBe('seat_wait');
+    expect(get(SEATS).slot_bookings).toEqual({ s1: 8, s2: 10 });
+    expect(await runSweep(10)).toEqual({ confirmed: 1 });
+    expect(get(SEATS).slot_bookings).toEqual({ s1: 10, s2: 10 });
+    expect(h.alert).not.toHaveBeenCalled();
   });
 
   it('장바구니: 한 줄은 자리가 없고 다음 줄은 기다리는 중이어도, 이미 간 알림을 또 보내지 않는다', async () => {

@@ -477,6 +477,7 @@ export default async function handler(req, res) {
     //   실패해도 응답은 성공이다 — 돈은 이미 캡처됐고 예약도 확정됐다. 운영자 알림으로 남긴다.
     const fullLines = []; // 자리가 없던 줄 — 그 줄만 확인 메일을 멈춘다
     const seatTold = []; // 그 줄의 알림이 갔는가
+    let seatWaits = false; // 남은 자리를 다른 손님이 결제하는 중인 줄이 있다 — 다른 줄은 마저 확정하고 기다린다
     // 알림이 다 갔으면 적는다(스윕이 다시 알리지 않는다). 지난 실행에서 알린 줄은 이미 적혀 있다. 하나라도 못 갔으면 비워 둬 스윕이 알린다.
     const noteSeatTold = async () => {
       if (!seatTold.length) return;
@@ -528,11 +529,8 @@ export default async function handler(req, res) {
               key: `cart-slot-confirm-${code}-${orderID}-${stageKey}`, channel: 'admin', severity: 'high',
               message: paymentAlertText('seatNotConfirmed', { ref: orderID, trip: { productType: line.productType }, facts: [['날짜', slot.date]], tech: [code, line.lineId] }), context: { orderID, code },
             }));
-            await settleAlert(noteSeatTold());
-            await updateAttempt(attempt, seatWaitPatch(attempt.lock)).catch(() => {});
-            await releaseAttemptClaim(attempt);
-            res.writeHead(202, JSON_CORS);
-            return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: 'CAPTURED' }), reviewReason: 'seat_wait' }));
+            seatWaits = true;
+            continue;
           }
           const telling = throttledTelegramAlert({
             key: `cart-slot-confirm-${code}-${orderID}-${stageKey}`,
@@ -553,6 +551,12 @@ export default async function handler(req, res) {
     }
 
     await settleAlert(noteSeatTold());
+    if (seatWaits) {
+      await updateAttempt(attempt, seatWaitPatch(attempt.lock)).catch(() => {});
+      await releaseAttemptClaim(attempt);
+      res.writeHead(202, JSON_CORS);
+      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: 'CAPTURED' }), reviewReason: 'seat_wait' }));
+    }
 
     // 5. 라인별 booking-processor fan-out (payload.orderID=childOrderID, retryDocId=childOrderID). Held intents
     //    are opened in one transaction only now; a failed release keeps every line non-runnable (202, replay

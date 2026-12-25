@@ -41,6 +41,7 @@
 
 import { hhmm } from './pickup-time.js';
 
+const WAIT_TTL_MS = 15 * 60 * 1000; // 돈을 내고 자리를 기다린다는 표시 — 5분마다 보는 스윕이 한 번 걸러도 남는다
 const PENDING_TTL_MS = 10 * 60 * 1000; // 10분 — PayPal capture 평균 + safety margin
 
 // 하위호환: orderId 없는 옛 단일 엔트리를 식별하는 합성 키. acquire 가 새로
@@ -265,7 +266,7 @@ export async function acquireSlotLock({ adminDb, tourId, date, slotId, pax, capa
  *
  *   내가 잡아 둔 자리가 풀렸는데 남은 자리를 다른 손님이 지금 결제하려고 잡고 있으면 SLOT_HELD_BY_OTHER — 가져가지도, 넘치게 팔지도 않는다.
  *   그 손님이 내거나 10분이 지나 풀리면 답이 난다(부르는 쪽이 나중에 다시 부른다). 기다리는 동안 그 자리를 새 손님이 잡지 못하게
- *   기다린다는 표시(WAIT…, 부를 때마다 10분)를 남긴다. 여럿이 기다리면 먼저 기다린 쪽이 먼저다.
+ *   기다린다는 표시(WAIT…, 부를 때마다 15분)를 남긴다. 여럿이 기다리면 먼저 기다린 쪽이 먼저다.
  *
  * @returns {Promise<{ ok: true, confirmed: number }>}
  * @throws  Error { code: 'SLOT_FULL_AT_CAPTURE' } (드물지만 lock 만료 + 다른 confirmed 가 채워졌을 때)
@@ -315,20 +316,18 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
     //   낸 손님의 자리를 못 세면 나중에 넘친다. 자기 자리를 잡아 둔 손님도 본다: 늦게 끝난 다른 결제가 그 사이 먼저 확정됐을 수 있다.
     if (!ourPending || ownOnly) {
       if (confirmed + pax > capacity) {
-        const e = new Error(
-          `Slot full at capture: confirmed=${confirmed}, pax=${pax}, capacity=${capacity}`,
-        );
-        e.code = 'SLOT_FULL_AT_CAPTURE';
-        throw e;
+        // 기다린다는 표시가 있으면 지운다 — 못 받게 된 손님의 표시가 다른 손님을 막지 않게.
+        if (entries[waitKey]) tx.set(ref, { slot_pending: { [slotId]: { [waitKey]: { count: 0, expiresAt: new Date(nowMs - 1000).toISOString() } } } }, { merge: true });
+        return { refused: 'SLOT_FULL_AT_CAPTURE', message: `Slot full at capture: confirmed=${confirmed}, pax=${pax}, capacity=${capacity}` };
       }
       const heldByOthers = ownOnly && !ourPending
         ? Object.entries(entries).reduce((sum, [key, entry]) => (isMineOrLater(key, entry) || isPendingExpired(entry, nowMs) ? sum : sum + Number(entry.count || 0)), 0) : 0;
       if (heldByOthers > 0 && confirmed + pax + heldByOthers > capacity) {
         tx.set(ref, {
-          slot_pending: { [slotId]: { [waitKey]: { count: pax, waiting: true, waitingSinceMs, expiresAt: new Date(nowMs + PENDING_TTL_MS).toISOString() } } },
+          slot_pending: { [slotId]: { [waitKey]: { count: pax, waiting: true, waitingSinceMs, expiresAt: new Date(nowMs + WAIT_TTL_MS).toISOString() } } },
           updatedAt: new Date(nowMs).toISOString(),
         }, { merge: true });
-        return { waiting: `Seats held by another paying guest: confirmed=${confirmed}, held=${heldByOthers}, pax=${pax}, capacity=${capacity}` };
+        return { refused: 'SLOT_HELD_BY_OTHER', message: `Seats held by another paying guest: confirmed=${confirmed}, held=${heldByOthers}, pax=${pax}, capacity=${capacity}` };
       }
     }
 
@@ -411,9 +410,9 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
 
     return { ok: true, confirmed: newConfirmed };
   });
-  if (result.waiting) {
-    const e = new Error(result.waiting);
-    e.code = 'SLOT_HELD_BY_OTHER';
+  if (result.refused) {
+    const e = new Error(result.message);
+    e.code = result.refused;
     throw e;
   }
   return result;

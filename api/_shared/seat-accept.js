@@ -1,5 +1,5 @@
 /**
- * 자리가 없어 멈춰 둔 예약(seatUnconfirmed)을 운영자가 받기로 했을 때 (2026-12-25).
+ * 자리가 없어 멈춰 둔 예약(seatUnconfirmed), 또는 사이트가 확인을 끝내지 못한 예약(checksPending)을 운영자가 받기로 했을 때 (2026-12-25).
  *   1) 그 인원을 자리 수에 더한다(정원을 넘어도). 안 더하면 다른 손님이 취소했을 때 그 자리를 또 판다. 같은 주문의 같은 줄은 한 번만 센다.
  *      이미 멈춘 예약이면 자리에 손대지 않는다.
  *   2) 예약의 표시를 풀고 멈춘 후속 처리를 연다 — 한 번에. 부른 함수가 바로 뒤에 죽어도 5분 스윕이 확인 메일을 보낸다.
@@ -59,7 +59,7 @@ export async function acceptFullSeat({ db, bookingId, timestamp }) {
   return db.runTransaction(async (tx) => {
     const [booking, retry] = [await tx.get(bookingRef), await tx.get(retryRef)];
     if (!booking.exists || (booking.data() || {}).status !== 'CONFIRMED') return false;
-    tx.set(bookingRef, { seatUnconfirmed: false, seatAcceptedAt: timestamp, updatedAt: timestamp }, { merge: true });
+    tx.set(bookingRef, { seatUnconfirmed: false, checksPending: false, seatAcceptedAt: timestamp, updatedAt: timestamp }, { merge: true });
     if (retry.exists && (retry.data() || {}).status === HELD_RETRY_STATUS) {
       tx.set(retryRef, { status: RUNNABLE_RETRY_STATUS, heldReason: null, releasedAt: timestamp, updatedAt: timestamp }, { merge: true });
     }
@@ -75,14 +75,4 @@ export async function stillSettling(db, bookingId) {
   const orderID = bookingId.split('__')[0];
   if (!await settleWillFollow(db, orderID)) return false;
   return !((await db.collection('used_paypal_orders').doc(orderID).get()).data() || {}).settleAlerted;
-}
-
-/** @returns {Promise<boolean>} false = 그 사이 취소·환불됐다 */
-export async function endChecks({ db, bookingId }) {
-  const ref = db.collection('bookings').doc(bookingId);
-  return db.runTransaction(async (tx) => {
-    if (((await tx.get(ref)).data() || {}).status !== 'CONFIRMED') return false;
-    tx.update(ref, { checksPending: false });
-    return true;
-  });
 }
