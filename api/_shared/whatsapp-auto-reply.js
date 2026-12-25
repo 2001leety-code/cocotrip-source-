@@ -21,6 +21,7 @@ import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from './external-inbox-reply-workflow.
 import { getFailClosedRuntimeFlag } from './runtime-flags.js';
 import { finishedModelText } from './support-manual-draft.js';
 import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, loadChatEntries, namesPersonalMatter, personalMatterReply, soundsHurt } from './support-chat.js';
+import { withoutContacts } from './whatsapp-message-korean.js';
 import { readWhatsAppReplyConfig } from './whatsapp-reply-sender.js';
 import { createWhatsAppReplyResolver } from './whatsapp-reply-source.js';
 import { WHATSAPP_SESSIONS_COLLECTION, validateSupportSession } from './whatsapp-support-sessions.js';
@@ -43,6 +44,8 @@ const DEBOUNCE_MS = 3000;
 const SEND_TIMEOUT_MS = 8000;
 const STUCK_AFTER_MS = 3 * 60_000;
 const UNSENT_TEXT_MS = 7 * 86_400_000;
+// What a guest writes this soon after words about health, a diet or a belief is taken as more of the same.
+const CONTINUES_MS = 2 * 60_000;
 const SESSION_ROWS = 200;
 const MAX_REPLY = 3500; // + the footer and TEXT_ONLY
 const CONTEXT_REPLIES = 3;
@@ -165,24 +168,28 @@ async function claim(input) {
     const texts = new Map();
     // Also when a person answers: whether somebody may be hurt decides how the operator is told. No AI reads it then.
     if (turn.envelope) {
-      const ids = [...question.map(row => row.id), ...(stop ? [] : before.map(row => row.id))];
+      const ids = [...waiting.map(row => row.id), ...(stop ? [] : before.map(row => row.id))];
       for (const id of ids) {
         const snapshot = await tx.get(db.collection(EXTERNAL_INBOX_MESSAGES_COLLECTION).doc(id));
         texts.set(id, snapshot.exists && snapshot.data().kind === 'text' ? snapshot.data().text : '');
       }
     }
-    const asked = question.map(row => texts.get(row.id) || '').filter(text => text.trim()).join('\n');
-    const personal = namesPersonalMatter(asked);
+    const textOf = rows => rows.map(row => texts.get(row.id) || '').filter(text => text.trim()).join('\n');
+    const asked = textOf(question);
+    // All of the waiting messages are judged as one, also those that are too many for the question itself.
+    const named = namesPersonalMatter(textOf(waiting));
+    const personal = named || turn.mine.some(row => row.data.named === true && row.data.status !== 'waiting' && waiting[0].data.sourceAtMs - row.data.sourceAtMs <= CONTINUES_MS);
     for (const row of waiting) {
       tx.set(db.collection(AUTO_REPLIES).doc(row.id), { status: stop ? 'handed' : 'answering', answeredBy: messageId,
-        reason: stop, needsStaff: Boolean(stop), personal, updatedAtMs: nowMs }, { merge: true });
+        reason: stop, needsStaff: Boolean(stop), named, personal, updatedAtMs: nowMs }, { merge: true });
     }
     // For the Korean translation: only from a consultation that may be read, with the switch on, and never a part of a sensitive question.
-    const translatable = !turn.envelope || !open || personal ? [] : question.map(row => ({ messageId: row.id, text: texts.get(row.id) || '' })).filter(item => item.text.trim());
-    if (stop) return { stop, waiting: waiting.length, question: asked, translatable };
+    const translatable = !turn.envelope || !open || personal ? [] : waiting.map(row => ({ messageId: row.id, text: texts.get(row.id) || '' })).filter(item => item.text.trim());
+    const ids = waiting.map(row => row.id);
+    if (stop) return { stop, ids, waiting: waiting.length, question: textOf(waiting), translatable };
     refs.forEach(({ ref }, index) => tx.set(ref, { count: used[index] + 1, updatedAtMs: nowMs }));
-    return { stop: '', translatable, waiting: waiting.length, ids: waiting.map(row => row.id), first: inSession === 0, lastLanguage: before.length ? before.at(-1).data.language : '',
-      question: asked,
+    return { stop: '', translatable, waiting: waiting.length, ids, personal, first: inSession === 0, lastLanguage: before.length ? before.at(-1).data.language : '',
+      question: asked, wantsPerson: waiting.some(row => WANTS_PERSON.test(texts.get(row.id) || '')),
       nonText: question.some(row => !texts.get(row.id).trim()),
       earlier: before.map(row => texts.get(row.id)),
       // A question can name an illness in one message and go on in the next: only the whole one was judged, so its parts stay out as well.
@@ -190,14 +197,10 @@ async function claim(input) {
   });
 }
 
-/** The AI only picks a manual number: it needs no phone number, booking number or mail address that the guest typed. */
-const withoutContacts = text => text.normalize('NFKC').replace(/[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}/gi, '[email]')
-  .replace(/\+?\(?\d(?:[^\p{L}\d\n]{0,3}\d){6,}/gu, '[number]');
-
-async function askManual({ question, earlier, earlierForAi, createModel, recordUsage }) {
+async function askManual({ question, personal, earlier, earlierForAi, createModel, recordUsage }) {
   try {
     // Without a separate consent no AI reads words about health, a diet or a belief: not now, and not as an earlier turn.
-    if (namesPersonalMatter(question)) return { ...personalMatterReply({ customerText: question, earlier }), personal: true };
+    if (personal || namesPersonalMatter(question)) return { ...personalMatterReply({ customerText: question, earlier }), personal: true };
     // The bot's own earlier replies stay out altogether: one of them can tell about such words too ("call 119", the entry about food).
     const safe = earlierForAi.filter(text => !namesPersonalMatter(text));
     const past = (namesPersonalMatter([...safe, question].join('\n')) ? [] : safe).map(text => ({ role: 'user', text: withoutContacts(text) }));
@@ -250,7 +253,7 @@ const handover = language => {
 
 /** The words of the reply, before the footer. */
 async function compose(turn, input) {
-  if (WANTS_PERSON.test(turn.question)) {
+  if (turn.wantsPerson || WANTS_PERSON.test(turn.question)) {
     // No model: the hand-over, with 119 and 112 or the cancellation rule on top when the words call for them.
     const base = composeChatReply({ raw: '', entries: [], customerText: turn.question });
     const short = turn.question.trim().split(/\s+/).length < 3;
@@ -297,13 +300,15 @@ export async function runAutoReply({ db, sessionId, messageId, inboxConfig, now 
 
 async function answerTurn(turn, input) {
   const { db, messageId, now, send, alert, isOpen } = input;
-  if (turn.stop) {
-    await alert(soundsHurt(turn.question) ? 'danger' : 'handed', { count: turn.waiting });
-    return { code: turn.stop };
-  }
   const update = (patch, ids = turn.ids) => db.runTransaction(async tx => {
     for (const id of ids) tx.set(db.collection(AUTO_REPLIES).doc(id), { ...patch, updatedAtMs: now() }, { merge: true });
   });
+  // An alert that did not get out leaves the rows in an unfinished state: alertStuckAutoReplies tries again every 5 minutes.
+  const tell = async reason => { if (await alert(reason, { count: turn.waiting }) !== true) await update({ status: reason === 'unknown' ? 'sending' : 'answering' }); };
+  if (turn.stop) {
+    await tell(soundsHurt(turn.question) ? 'danger' : 'handed');
+    return { code: turn.stop };
+  }
   const answer = await compose(turn, input);
   const language = LANGUAGES.includes(answer.language) ? answer.language : 'en';
   // The promise "our team will answer" goes out only after the team has really been told.
@@ -326,7 +331,7 @@ async function answerTurn(turn, input) {
   const others = turn.ids.filter(id => id !== messageId);
   if (!envelope) {
     await update({ status: 'handed', needsStaff: true }, others);
-    if (!told) await alert('handed', { count: turn.waiting });
+    if (!told) await tell('handed');
     return { code: 'CHANGED' };
   }
   const receipt = await sendOnce(send, envelope, text, now);
@@ -334,7 +339,7 @@ async function answerTurn(turn, input) {
   const needsStaff = answer.escalate || status !== 'sent';
   // A reply that did not go out is not kept.
   await update({ status, needsStaff, ...(status === 'failed' ? { text: '', textKo: '' } : {}), ...(status === 'unknown' ? {} : { unsentUntilMs: null }) });
-  if (status !== 'sent') await alert(status === 'failed' ? 'handed' : 'unknown', { count: turn.waiting });
+  if (status !== 'sent') await tell(status === 'failed' ? 'handed' : 'unknown');
   return { code: status === 'sent' ? 'SENT' : status === 'failed' ? 'FAILED' : 'UNKNOWN', escalated: answer.escalate };
 }
 
