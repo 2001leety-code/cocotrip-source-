@@ -12,7 +12,7 @@ export function refundShown(data) {
   // 아직 보내지 않은 돈(운영자가 따로 송금)·금액이 이상해 사람이 보는 환불은 금액을 말하지 않는다. 덜 돌아간 것이 보이면 일부 환불이라고는 한다.
   if (!seenDone(data) && data.refundSource === 'manual-pending') return { amountKRW: 0, partial: false };
   if (!seenDone(data) && isOdd(data)) return { amountKRW: 0, partial: lessBack(data) && !refundWaiting(data) };
-  if (data.status === 'CANCELED') return { amountKRW: Number(data.refundedAmount || data.refundedKRW) || 0, partial: false };
+  if (['CANCELED', 'CANCELLED'].includes(data.status)) return { amountKRW: Number(data.refundedAmount || data.refundedKRW) || 0, partial: false };
   if (data.status !== 'REFUNDED' && data.status !== 'PARTIALLY_REFUNDED') return { amountKRW: data.refundedAmount || 0, partial: false };
   const partial = data.status === 'PARTIALLY_REFUNDED'
     || (!data.fullRefundProof && (backUSD > 0 && paidUSD > 0 ? backUSD < paidUSD - 0.004 : backKRW > 0 && backKRW < wholeKRW));
@@ -28,7 +28,7 @@ const lessBack = (data) => data.status === 'PARTIALLY_REFUNDED'
 
 /** 돌려드렸다고 적었지만 끝난 것을 아직 못 봤는가(끝난 것처럼 보이지 않게). 스윕이 안 보는 환불은 웹훅이 다녀갔으면(lastRefundId) 끝난 것으로 본다. */
 export function refundWaiting(data) {
-  if (!['CANCELED', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(data.status)) return false;
+  if (!['CANCELED', 'CANCELLED', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(data.status)) return false; // 옛 예약에는 CANCELLED 로 적힌 것이 있다
   if (seenDone(data) || (data.refundRequest || {}).finalSeen === true) return false;
   if (data.refundSource === 'manual-pending') return true; // 운영자가 직접 송금할 환불 — 보냈다고 적기 전
   if (data.lastRefundStatus === 'PENDING') return true; // PayPal 이 마지막으로 알려 온 환불이 아직 처리 중이다
@@ -40,9 +40,8 @@ export function refundWaiting(data) {
 /** 끝난 주문을 다시 물었을 때 쓴다. 'partly' = 덜 돌아간 채로 끝났다(더 올 돈이 없다) · '' = 그 밖. */
 export function refundStage(data) {
   if (data.refundOpen === true || refundWaiting(data) || ['REFUND_PENDING', 'REFUND_UNKNOWN'].includes(data.status)) return ''; // 아직 돌려주는 중
-  // 달러 누계가 없는 환불은 원화로 본다. 웹훅 누계만 환율 때문에 1%까지 모자랄 수 있고, 우리가 적은 원화는 그대로 견준다.
+  // 달러 누계가 없는 환불은 원화로 본다. 1%라도 모자라면 다 돌려줬다고 볼 근거가 없다(전액은 fullRefundProof 가 말해 준다).
   const backKRW = Number(data.refundedKRWTotal || data.refundedAmount || data.refundedKRW) || 0;
-  const wholeKRW = (Number(data.amountKRW) || 0) * (data.refundedKRWTotal ? 0.99 : 1);
-  const lessKRW = !(Number(data.refundedUSDTotal) > 0) && backKRW > 0 && backKRW < wholeKRW;
+  const lessKRW = !(Number(data.refundedUSDTotal) > 0) && backKRW > 0 && backKRW < (Number(data.amountKRW) || 0);
   return lessBack(data) || lessKRW || refundShown(data).partial ? 'partly' : '';
 }

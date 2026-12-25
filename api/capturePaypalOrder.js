@@ -32,7 +32,7 @@ import { refundStartTime } from './_shared/refund-start-time.js';
 import { hhmm } from './_shared/pickup-time.js';
 import {
   closeOver, closedAsOf, answerFromBooking, SEAT_FULL, refundedInFull,
-  isSameOrderProven, isOtherMember, mustHideContact, mayShowOrderDetails, withoutOrderDetails, findLaterPaidOrder, lockPaymentStatus, isLegacyOpenSnapshot, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
+  isSameOrderProven, isOtherMember, mustHideContact, mayShowOrderDetails, withoutOrderDetails, findLaterPaidOrder, paymentState, isLegacyOpenSnapshot, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
   persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, holdUnpaidBookings, notTaken, recordTerminalBeforeRefund, markRefundCompleted, provenFullRefundID,
   makeRetryPersister, recordProcessorResult, updateAttempt,
   releaseAttemptClaim, discardAttempt, finalizeAttempt, pendingPaymentResponse, notCapturedResponse, withBackoff,
@@ -536,7 +536,7 @@ export default async function handler(req, res) {
         if (now) { replayBody = { ...now.body, replayed: true }; replayStatus = now.status; }
       } catch (readErr) {
         console.warn('[capturePaypalOrder] booking not readable on replay — answered as checking:', orderID, readErr.message);
-        replayBody = pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: lockPaymentStatus(acquired.lock) });
+        replayBody = pendingPaymentResponse({ orderID, flow: 'single', ...paymentState(acquired.lock) });
         replayStatus = 202;
       }
       // 2026-12-22 (Astra re-review #6): a browser record saved without its product learns it from the order itself.
@@ -572,7 +572,7 @@ export default async function handler(req, res) {
     }
     if (acquired.kind === 'in_progress') {
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: lockPaymentStatus(acquired.lock), moneyMoved: !!acquired.lock.moneyMovedAs, inProgress: true })));
+      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'single', ...paymentState(acquired.lock), inProgress: true })));
     }
     if (acquired.kind === 'cross_flow') {
       res.writeHead(400, JSON_CORS);
@@ -601,7 +601,7 @@ export default async function handler(req, res) {
         context: { orderID },
       }));
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: lockPaymentStatus(attempt.lock) })));
+      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'single', ...paymentState(attempt.lock) })));
     }
     // r21: 일시 오류(OAuth·사전 확인·쿠폰 인프라) — 증명 있는 요청은 claim 만 해제(같은 주문 재시도), 증명 없는 요청은 기록 삭제
     //   (orderID 만 아는 사람의 입력이 남아 주인 결제에 재사용되지 않고, 쿠키 없는 손님도 같은 주문을 다시 시도할 수 있다).
@@ -905,7 +905,7 @@ export default async function handler(req, res) {
         context: { orderID, reason: reconciled.reason },
       }));
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: paidBefore && !moneyMovedAs ? lockPaymentStatus(attempt.lock) : 'CAPTURE_UNKNOWN', moneyMoved: !!moneyMovedAs })));
+      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'single', ...(paidBefore && !moneyMovedAs ? paymentState(attempt.lock) : { paymentStatus: 'CAPTURE_UNKNOWN', moneyMoved: !!moneyMovedAs }) })));
     }
     // PR #427 (CY4): finalise coupon — clear the pendingCapture flag so the
     // coupon is unambiguously "spent" rather than "in-flight".
@@ -1188,7 +1188,7 @@ export default async function handler(req, res) {
         context: { orderID, captureID, amountUSD: amount, amountKRW, source: 'capturePaypalOrder' },
       }));
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: lockPaymentStatus({ captureVerified }) })));
+      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ captureVerified }) })));
     }
     const retryStatusBefore = persisted.value.retryStatus[orderID] || 'pending';
     // 청구와 거의 같은 때에 그 날이 막혔거나 이미 청구된 주문이면 돈을 받은 예약이다 → 예약은 그대로 두고 운영자에게 알린다.
@@ -1295,13 +1295,13 @@ export default async function handler(req, res) {
           await updateAttempt(attempt, seatWaitPatch(attempt.lock)).catch(() => {});
           await releaseAttemptClaim(attempt);
           res.writeHead(202, JSON_CORS);
-          return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: lockPaymentStatus({ captureVerified }) }), reviewReason: 'seat_wait' }));
+          return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ captureVerified }) }), reviewReason: 'seat_wait' }));
         }
         // 잠깐의 저장 오류로 자리를 확정하지 못했다 → "확정"이라고 하지 않고 스윕이 5분 안에 다시 한다. 스윕이 멈춰 있으면 전처럼 알린다.
         if (seatCheckBroke(code) && (_settling || await settleWillFollow(dbForLock, orderID))) {
           await releaseAttemptClaim(attempt);
           res.writeHead(202, JSON_CORS);
-          return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: lockPaymentStatus({ captureVerified }) }), reviewReason: 'seat_check' }));
+          return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ captureVerified }) }), reviewReason: 'seat_check' }));
         }
         // 첫 결제에서 운영자가 막 닫은 시간대는 전처럼 확정하고 알린다. 끊겼다가 늦게 끝나는 결제는 받을지 운영자가 정한다.
         const noSeat = code === 'SLOT_FULL_AT_CAPTURE' || ((_settling || attempt.recovering) && hasNoSeat(code));
@@ -1377,7 +1377,7 @@ export default async function handler(req, res) {
         await (_settling ? telling : settleAlert(telling));
       }
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: lockPaymentStatus({ captureVerified }) }), reviewReason: 'promo_stage_unknown' }));
+      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ captureVerified }) }), reviewReason: 'promo_stage_unknown' }));
     };
     if (_promoKnown && stages.promo && stages.promo.state !== 'completed') {
       // 운영자가 환불했거나 취소된 예약이면 끝난 일이다 — 손님에게 "예약을 저장하는 중"이라고 계속 말하지 않는다.
@@ -1564,7 +1564,7 @@ export default async function handler(req, res) {
       console.error('[capturePaypalOrder] held intent release failed — processor not dispatched (202):', releaseErr.message);
       if (releaseErr.code !== 'CLAIM_LOST') await releaseAttemptClaim(attempt);
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: lockPaymentStatus({ captureVerified }) }), reviewReason: releaseErr.code === 'CLAIM_LOST' ? 'claim_lost' : 'intent_release_failed' }));
+      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ captureVerified }) }), reviewReason: releaseErr.code === 'CLAIM_LOST' ? 'claim_lost' : 'intent_release_failed' }));
     }
     if (retryStatusNow === 'stopped') {
       // Booking was stopped (refund / cancel) while the mandatory checks ran: no processor, no new charge or
@@ -1579,7 +1579,7 @@ export default async function handler(req, res) {
     }
     if (retryStatusNow === SEAT_FULL) {
       // 자리가 없다. 돈과 예약은 두되 "확정"이라고 하지 않고 확인 메일도 보내지 않는다 — 받을지 돌려줄지는 운영자가 정한다(위에서 알렸다).
-      const seatBody = { ...pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: lockPaymentStatus({ captureVerified }) }), reviewReason: SEAT_FULL };
+      const seatBody = { ...pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ captureVerified }) }), reviewReason: SEAT_FULL };
       await finalizeAttempt(attempt, { ...(attempt.recovering ? watchForSecondPayment() : {}), ...followSeatAlert(), finalOutcome: SEAT_FULL, finalResponse: { status: 202, body: seatBody } }).catch(() => {});
       res.writeHead(202, JSON_CORS);
       return res.end(JSON.stringify(seatBody));

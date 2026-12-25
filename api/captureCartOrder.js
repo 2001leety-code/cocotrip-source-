@@ -33,7 +33,7 @@ import { internalApiBase } from './_shared/internal-base-url.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import {
   closeOver, closedAsOf, answerFromBooking, SEAT_FULL, refundedInFull, mayShowOrderDetails, withoutOrderDetails,
-  isSameOrderProven, isOtherMember, mustHideContact, isGuestOrder, findLaterPaidOrder, lockPaymentStatus, isLegacyOpenSnapshot, verifyBearerUid, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
+  isSameOrderProven, isOtherMember, mustHideContact, isGuestOrder, findLaterPaidOrder, paymentState, isLegacyOpenSnapshot, verifyBearerUid, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
   persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, holdUnpaidBookings, notTaken, wasRefused, makeRetryPersister, recordProcessorResult, updateAttempt,
   releaseAttemptClaim, discardAttempt, finalizeAttempt, pendingPaymentResponse, notCapturedResponse, withBackoff,
   resolveAbsentAttempt, orderVoidedResponse, fetchPaypalOrder, replaceAttemptIntent,
@@ -176,7 +176,7 @@ export default async function handler(req, res) {
       let stored = acquired.lock.finalResponse || { status: 200, body: _ok({ orderID, message: 'Cart booking already confirmed.' }) };
       try { stored = (await answerFromBooking({ db, orderID, flow: 'cart', lock: acquired.lock, childIDs: snapshot.lines.map((line, i) => `${orderID}__${line.lineId || `L${i}`}`) })) || stored; } catch (readErr) {
         console.warn('[captureCartOrder] bookings not readable on replay — answered as checking:', orderID, readErr.message);
-        stored = { status: 202, body: pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: lockPaymentStatus(acquired.lock) }) };
+        stored = { status: 202, body: pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState(acquired.lock) }) };
       }
       res.writeHead(stored.status || 200, JSON_CORS);
       return res.end(JSON.stringify({ ...hideClosed(stored.body, acquired.lock.intent, true), replayed: true }));
@@ -194,7 +194,7 @@ export default async function handler(req, res) {
     }
     if (acquired.kind === 'in_progress') {
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: lockPaymentStatus(acquired.lock), moneyMoved: !!acquired.lock.moneyMovedAs, inProgress: true })));
+      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState(acquired.lock), inProgress: true })));
     }
     if (acquired.kind === 'cross_flow') {
       res.writeHead(400, JSON_CORS);
@@ -227,7 +227,7 @@ export default async function handler(req, res) {
         context: { orderID },
       }));
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: lockPaymentStatus(attempt.lock) })));
+      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState(attempt.lock) })));
     }
     //   r23: only an EXPLICIT false is unproven (pre-r22 records without the field replay like main). Cart inputs carry no coupon.
     if (noPostYet && reconcileOnly && (attempt.lock.intentProven === false || savedByOther)) {
@@ -325,7 +325,7 @@ export default async function handler(req, res) {
         context: { orderID, reason: reconciled.reason },
       }));
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: paidBefore && !moneyMovedAs ? lockPaymentStatus(attempt.lock) : 'CAPTURE_UNKNOWN', moneyMoved: !!moneyMovedAs })));
+      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', ...(paidBefore && !moneyMovedAs ? paymentState(attempt.lock) : { paymentStatus: 'CAPTURE_UNKNOWN', moneyMoved: !!moneyMovedAs }) })));
     }
     const capture = reconciled.capture || null;
     const stored = reconciled.verified || null;
@@ -457,7 +457,7 @@ export default async function handler(req, res) {
       }));
       console.error('[captureCartOrder] mandatory persistence failed → fan-out 스킵(유령예약 방지):', orderID);
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: lockPaymentStatus({ captureVerified }) })));
+      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified }) })));
     }
     // 돈을 받은 예약이 막힌 날에 걸렸으면 예약은 그대로 두고 운영자에게 알린다.
     const paidOnBlocked = await blockedTrip();
@@ -558,7 +558,7 @@ export default async function handler(req, res) {
       if (seatWaits) await updateAttempt(attempt, seatWaitPatch(attempt.lock)).catch(() => {});
       await releaseAttemptClaim(attempt);
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: lockPaymentStatus({ captureVerified }) }), reviewReason: seatWaits ? 'seat_wait' : 'seat_check' }));
+      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified }) }), reviewReason: seatWaits ? 'seat_wait' : 'seat_check' }));
     }
 
     // 5. 라인별 booking-processor fan-out (payload.orderID=childOrderID, retryDocId=childOrderID). Held intents
@@ -573,7 +573,7 @@ export default async function handler(req, res) {
       console.error('[captureCartOrder] held intent release failed — fan-out skipped (202):', releaseErr.message);
       if (releaseErr.code !== 'CLAIM_LOST') await releaseAttemptClaim(attempt);
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: lockPaymentStatus({ captureVerified }) }), reviewReason: releaseErr.code === 'CLAIM_LOST' ? 'claim_lost' : 'intent_release_failed' }));
+      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified }) }), reviewReason: releaseErr.code === 'CLAIM_LOST' ? 'claim_lost' : 'intent_release_failed' }));
     }
     const stoppedLines = children.filter((child) => retryStatus[child.retryDocId] === 'stopped');
     if (stoppedLines.length > 0) {
@@ -610,7 +610,7 @@ export default async function handler(req, res) {
 
     if (children.some((child) => retryStatus[child.retryDocId] === SEAT_FULL)) {
       // 자리가 없는 줄이 있다 — 장바구니 전체를 "확정"이라고 하지 않는다(단건과 같다). 자리가 있는 줄의 확인 메일은 위에서 나갔다.
-      const seatBody = { ...pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: lockPaymentStatus({ captureVerified }) }), reviewReason: SEAT_FULL };
+      const seatBody = { ...pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified }) }), reviewReason: SEAT_FULL };
       await finalizeAttempt(attempt, { ...(attempt.recovering ? watchForSecondPayment() : {}), ...followSeatAlert(), finalOutcome: SEAT_FULL, finalResponse: { status: 202, body: seatBody } }).catch(() => {});
       res.writeHead(202, JSON_CORS);
       return res.end(JSON.stringify(seatBody));

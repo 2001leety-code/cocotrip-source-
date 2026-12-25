@@ -344,6 +344,9 @@ export function lockPaymentStatus(lock) {
   return lock.captureVerified || lock.status === 'captured' ? 'CAPTURED' : 'CAPTURE_UNKNOWN';
 }
 
+/** For pendingPaymentResponse: the status, and whether a browser that still remembers "received" must lower it (PayPal refused the payment or still holds it). */
+export const paymentState = (lock) => ({ paymentStatus: lockPaymentStatus(lock), moneyMoved: !!lock && !!(lock.moneyMovedAs || (lock.captureVerified || {}).pending) });
+
 /** True when this attempt still needs the customer to stay on the same order before paying anything else. */
 export function isCheckoutUnresolved(lock, review) {
   if (!lock || lock.finalized === true || lock.bookingDurable === true) return false;
@@ -372,7 +375,7 @@ export async function findUnfinishedCheckout({ db, req }) {
     }
     if (!snapshot || !capabilityMatches(proof.secret, snapshot.recoveryDigest)) continue;
     if (!isCheckoutUnresolved(lock, review)) continue;
-    return pendingPaymentResponse({ orderID: proof.orderID, flow, paymentStatus: lockPaymentStatus(lock), productType: snapshot.productType || lock.product });
+    return pendingPaymentResponse({ orderID: proof.orderID, flow, ...paymentState(lock), productType: snapshot.productType || lock.product });
   }
   return null;
 }
@@ -708,7 +711,7 @@ export async function discardAttempt(attempt, reason = 'not_captured', { voidOrd
  */
 export async function resolveAbsentAttempt({ db, orderID, flow, environment, proven, lookupOrder, releaseCoupon = null, nowMs = Date.now() }) {
   const unknown = (reason) => ({ status: 202, body: pendingPaymentResponse({ orderID, flow, paymentStatus: 'CAPTURE_UNKNOWN' }), reason });
-  const received = (alert, paymentStatus = 'CAPTURED') => ({ status: 202, body: pendingPaymentResponse({ orderID, flow, paymentStatus }), alert });
+  const received = (alert, paymentStatus = 'CAPTURED') => ({ status: 202, body: pendingPaymentResponse({ orderID, flow, paymentStatus, moneyMoved: paymentStatus !== 'CAPTURED' }), alert });
   if (!proven) return { status: 409, body: { ...notCapturedResponse({ orderID, flow, reason: 'no_attempt_record' }), evidence: 'no_attempt_record' } };
   let lookup;
   try { lookup = await lookupOrder(); } catch (error) { lookup = { state: 'unknown', reason: `lookup-${(error && error.code) || 'failed'}` }; }
@@ -726,7 +729,7 @@ export async function resolveAbsentAttempt({ db, orderID, flow, environment, pro
     if (lock && lock.finalized === true && lock.finalResponse && lock.finalResponse.body) {
       return { status: lock.finalResponse.status || 200, body: { ...lock.finalResponse.body, replayed: true } };
     }
-    if (lock) return { status: 202, body: pendingPaymentResponse({ orderID, flow, paymentStatus: lockPaymentStatus(lock), inProgress: Number(lock.claimUntil) > nowMs }) };
+    if (lock) return { status: 202, body: pendingPaymentResponse({ orderID, flow, ...paymentState(lock), inProgress: Number(lock.claimUntil) > nowMs }) };
     return received('captured-without-attempt-record', seen);
   }
   if (lookup.state !== 'approved' && lookup.state !== 'not_captured') return unknown(lookup.reason || 'lookup-unknown');
@@ -849,10 +852,12 @@ async function stillPaid({ attempt, orderID, baseUrl, accessToken, bookingIDs = 
     const bookings = await Promise.all(bookingIDs.map((id) => readDoc(attempt.db, 'bookings', id)));
     if (bookings.every((booking) => isStoppedBookingStatus((booking || {}).status))) {
       // The booking is over. A payment that was under review may have been refused since: then the guest is not told that they paid.
-      if (lock.captureVerified.pending) {
+      if (lock.captureVerified.pending && !bookings.every((booking) => fullRefundProofMatchesCapture((booking || {}).fullRefundProof, lock))) { // a proven refund needs no look
         const { capture, state, reason } = await fetchPaypalOrder({ baseUrl, accessToken, orderID });
         if (!capture) return { state: 'unknown', reason: `paid-before-now-${reason || state}`, sent: true, source: 'get' }; // asked again later, never closed as paid
         lock.moneyMovedAs = notTaken(capture); // closeOver stores it
+        lock.captureVerified = reviewEnded(lock.captureVerified, captureNodes(capture)[0]);
+        stored.verified = lock.captureVerified;
       }
       return stored;
     }
@@ -862,7 +867,7 @@ async function stillPaid({ attempt, orderID, baseUrl, accessToken, bookingIDs = 
   const node = captureNodes(lookup.capture)[0];
   if (node && node.status === (lock.captureVerified.pending ? 'PENDING' : 'COMPLETED')) return stored;
   // A hold that was released since, or part of the money given back (one line of a cart, or by the operator): each booking's own status decides.
-  if (node && ['COMPLETED', 'PARTIALLY_REFUNDED'].includes(node.status) && lock.bookingDurable === true) return stored;
+  if (node && ['COMPLETED', 'PARTIALLY_REFUNDED'].includes(node.status) && lock.bookingDurable === true) return { ...stored, verified: reviewEnded(lock.captureVerified, node) };
   // The booking is stored but the money moved: nothing more goes out. A refund's own news stops the booking; for a refused payment the operator is told and decides.
   if (lock.bookingDurable === true) {
     const moneyMovedAs = (node && node.status) || 'no-capture';
@@ -870,6 +875,9 @@ async function stillPaid({ attempt, orderID, baseUrl, accessToken, bookingIDs = 
   }
   return { ...lookup, source: 'get' };
 }
+
+/** The stored summary, without "under review" once PayPal has the money. */
+const reviewEnded = (verified, node) => (verified.pending && node && ['COMPLETED', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(node.status) ? { ...verified, pending: false } : verified);
 
 async function readDoc(db, name, id) {
   const snap = await db.collection(name).doc(id).get();
@@ -917,7 +925,7 @@ export async function closeOver(attempt, { orderID, flow, finalOutcome, closedAs
     const snap = await tx.get(attempt.ref);
     const coupon = couponRef ? await tx.get(couponRef) : null;
     if (!snap.exists || (snap.data() || {}).claimToken !== attempt.claimToken) throw codedError('Payment claim changed', 'CLAIM_LOST');
-    tx.set(attempt.ref, { settleOpen: false, finalized: true, finalizedAtMs: Date.now(), claimUntil: 0, finalOutcome, finalResponse: { status: 409, body }, moneyMovedAs: (attempt.lock || {}).moneyMovedAs || null }, { merge: true });
+    tx.set(attempt.ref, { settleOpen: false, finalized: true, finalizedAtMs: Date.now(), claimUntil: 0, finalOutcome, finalResponse: { status: 409, body }, moneyMovedAs: (attempt.lock || {}).moneyMovedAs || null, ...((attempt.lock || {}).captureVerified ? { captureVerified: attempt.lock.captureVerified } : {}) }, { merge: true });
     if (coupon && coupon.exists && (coupon.data() || {}).usedOrderID === orderID) tx.update(couponRef, { isUsed: false, usedAt: null, usedOrderID: null, pendingCapture: false });
   });
   return body;
