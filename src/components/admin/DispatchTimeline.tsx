@@ -25,6 +25,8 @@ interface DispatchEntry {
   pax: number;
   /** 수락하지 않은 배차면 그 까닭. 확정된 배차처럼 보이지 않게 한다. */
   unsure: string;
+  /** 이 기사가 그 시간에 갈 수 있다(수락했거나 답을 기다리는 중). 아니면 겹침으로 세지 않는다. */
+  going: boolean;
 }
 
 interface DriverDoc {
@@ -53,6 +55,7 @@ function detectConflicts(entries: DispatchEntry[]) {
   for (let i = 0; i < entries.length; i++) {
     for (let j = i + 1; j < entries.length; j++) {
       const a = entries[i], b = entries[j];
+      if (!a.going || !b.going) continue;
       const sameCar = a.vehicle === b.vehicle && a.vehicle !== '-';
       if ((sameCar || a.driver === b.driver) && a.start < b.end && b.start < a.end) {
         conflicts.add(a.id);
@@ -137,16 +140,18 @@ export default function DispatchTimeline() {
     for (const b of bookings) {
       const dispatch = dispatchState(b, now);
       // 기사 이름은 보내는 순간 적힌다. 수락이 없으면 막대가 있어도 배정된 것이 아니다.
-      if (!b.driver || !dispatch.assigned) note(b, dispatchLine(b, now));
-      else if (driversError) note(b, `기사 ${b.driver}`);
-      else if (driversLoaded && !known.has(b.driver)) note(b, `기사 목록에 없는 이름: ${b.driver}`);
+      if (!dispatch.driver || !dispatch.assigned) note(b, dispatchLine(b, now));
+      else if (driversError) note(b, `기사 ${dispatch.driver}`);
+      else if (driversLoaded && !known.has(dispatch.driver)) note(b, `기사 목록에 없는 이름: ${dispatch.driver}`);
     }
     const rows = drivers.map((d) => {
-      const own = bookings.filter((b) => b.driver === d.name);
+      // 거절했거나 모두에게 보낸 배차는 누구의 줄에도 그리지 않는다. 위의 '확인할 예약' 에만 나온다.
+      const own = bookings.filter((b) => dispatchState(b, now).driver === d.name);
       const entries: DispatchEntry[] = [];
       for (const b of own) {
         const range = bookingRange(b);
         if (!range) { note(b, `픽업 시각 없음 · ${d.name}`); continue; }
+        const { state, assigned } = dispatchState(b, now);
         entries.push({
           id: b.id,
           driver: d.name,
@@ -158,7 +163,8 @@ export default function DispatchTimeline() {
           timeText: concertVanDriverLines(b)[0] || (range.estimated ? '시각 미정 (보통 시간대로 표시)' : `${clockLabel(range.start)} 픽업`),
           customer: customer(b),
           pax: b.paxCount || 0,
-          unsure: dispatchState(b, now).assigned ? '' : dispatchLine(b, now),
+          unsure: assigned ? '' : dispatchLine(b, now),
+          going: assigned || state === 'waiting',
         });
       }
       const lanes = assignLanes(entries);

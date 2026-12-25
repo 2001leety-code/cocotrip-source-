@@ -307,6 +307,10 @@ function dispatchLabel(status: string, copy: ReturnType<typeof useOpsCopy>) {
   return copy.dispatchUnknown;
 }
 
+/** 기사를 다시 정해야 하는 까닭(거절, 답 없음, 다른 기사가 수락). '기사 배정' 이라고만 하면 이미 보낸 배차인지 모른다. */
+const dispatchTrouble = (item: { dispatchStatus: string }, copy: ReturnType<typeof useOpsCopy>) => (
+  ['rejected', 'no_answer', 'mismatch'].includes(item.dispatchStatus) ? dispatchLabel(item.dispatchStatus, copy) : '');
+
 /** 접어 둔 설정 안에 알림 꺼짐이 숨지 않도록 제목 줄에서 알려 준다. */
 function notificationsAllowed() {
   return typeof Notification !== 'undefined' && Notification.permission === 'granted';
@@ -420,7 +424,7 @@ function WorkQueue({ items, reservations, sectionId, partial = false }: { items:
             const reservation = reservationById.get(item.workItemId);
             const title = reservation ? `${departureLabel(reservation.tripAt, copy)} · ${item.nextAction}` : workItemTitle(item, copy);
             const facts = reservation
-              ? [reservationName(reservation, language), shortId(reservation.bookingRef)]
+              ? [dispatchTrouble(reservation, copy), reservationName(reservation, language), shortId(reservation.bookingRef)]
               : [item.nextAction, item.eventDate ? formatTripDate(item.eventDate, copy) : '', splitTitle(item.title).id];
             if (item.ageHours > 0) facts.push(ageLabel(item.ageHours, copy));
             return (
@@ -582,7 +586,7 @@ function ReservationsPanel({ reservations, sectionId, partial = false }: { reser
                       {item.isTest && <span className="ml-2 text-xs font-semibold text-amber-200">{copy.test}</span>}
                     </span>
                     <span className={`text-right text-[13px] font-semibold ${item.actionRequired ? PRIORITY_TEXT[item.priority] : 'text-slate-300'}`}>
-                      {item.actionRequired ? item.nextAction
+                      {item.actionRequired ? [item.nextAction, dispatchTrouble(item, copy)].filter(Boolean).join(' · ')
                         : item.sourceSystem === 'bookings' ? dispatchLabel(item.dispatchStatus, copy)
                           : ''}
                     </span>

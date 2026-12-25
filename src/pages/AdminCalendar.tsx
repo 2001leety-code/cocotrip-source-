@@ -246,8 +246,10 @@ const NEXT_STATUSES: Record<BookingStatus, { to: BookingStatus; label: string }[
  */
 class ChangedElsewhere extends Error {}
 // 화면에 나오는 값 전부를 견준다 (상태, 날짜, 기사, 메모, 금액). 화면에 안 쓰는 결제 원본은 뺀다.
-// 배차는 칸이 아니라 화면에 보인 상태로 견준다. 시각은 0 으로 고정해 '기다리는 중' 이 그 사이 '답 없음' 이 된 것만으로는 막지 않는다.
-const shownAs = (item: Booking) => JSON.stringify(item, (key, value) => (key === 'rawCapturePayload' ? undefined : key === 'dispatch' ? dispatchState(value, 0).state : value));
+// 배차는 화면에 보인 상태와, 보내고 수락한 때로 견준다. 같은 기사에게 다시 보냈으면 이름과 상태가 같아도 바뀐 것이다.
+// 시각은 0 으로 고정해 '기다리는 중' 이 그 사이 '답 없음' 이 된 것만으로는 막지 않는다.
+const dispatchShown = (value: Record<string, unknown>) => [dispatchState(value, 0).state, value.dispatchedAt, value.dispatchBroadcast, value.acceptedAt, value.dispatchOfferId];
+const shownAs = (item: Booking) => JSON.stringify(item, (key, value) => (key === 'rawCapturePayload' ? undefined : key === 'dispatch' ? dispatchShown(value) : value));
 async function writeIfUnchanged(item: Booking, change: { adminStatus: BookingStatus } | 'delete') {
   const ref = doc(db, item.collectionName, item.id);
   await runTransaction(db, async (tx) => {

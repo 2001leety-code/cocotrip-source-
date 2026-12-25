@@ -122,6 +122,20 @@ describe('screens', () => {
     expect(await screen.findByText('기사 미배정 · 거절한 기사 있음')).toBeInTheDocument();
     expect(screen.getByText('확인할 예약 1건')).toBeInTheDocument();
     const bars = screen.getAllByRole('button', { pressed: false });
-    expect(bars.map((bar) => bar.className.includes('bg-emerald-700')).sort()).toEqual([false, true]);
+    expect(bars.map((bar) => bar.className.includes('bg-emerald-700'))).toEqual([true]); // 거절한 기사의 줄에는 막대가 없다
+  });
+
+  it('a driver who did not answer is not double-booked, one who may still go is', async () => {
+    const accepted = { dispatchStatus: 'accepted', dispatchedDriverId: 7, acceptedAt: ts(NOW - 25 * MIN) };
+    h.bookings = { YES: booking(sent(30, accepted)), OLD: booking(sent(20)) };
+    const { default: DispatchTimeline } = await import('../../src/components/admin/DispatchTimeline');
+    const page = <MemoryRouter><DispatchTimeline /></MemoryRouter>;
+    render(page);
+    await screen.findByText('기사 미배정 · 가기사 답 없음');
+    expect(screen.queryByText(/시간이 겹친 예약/)).toBeNull();
+    cleanup();
+    h.bookings = { YES: booking(sent(30, accepted)), NEW: booking(sent(2)) };
+    render(page);
+    expect(await screen.findByText('시간이 겹친 예약 2건')).toBeInTheDocument();
   });
 });
