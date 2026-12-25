@@ -1571,10 +1571,10 @@ export default async function handler(req, res) {
       // refund here. The attempt is finalized with this same non-active answer so replays stay effect-free.
       console.warn('[capturePaypalOrder] booking stopped before release — not dispatched, not confirmed:', orderID);
       const _stopped = (await dbForLock.collection('bookings').doc(orderID).get().catch(() => null))?.data() || {};
-      // 환불이 끝났거나 환불 스윕이 보고 있으면 사람이 할 일이 없고, 손님 화면도 "저장하는 중"에 묶어 두지 않는다.
+      // 환불이 끝났거나 환불 스윕이 보고 있거나 PayPal 이 거절해 돈이 없으면 사람이 할 일이 없고, 손님 화면도 "저장하는 중"에 묶어 두지 않는다.
       const _closedAs = closedAsOf(_stopped, { ...attempt.lock, captureVerified }) || 'cancelled';
       const _refundKnown = _stopped.refundOpen === true || !!_stopped.refundID || !!_stopped.lastRefundId || !!_stopped.fullRefundProof;
-      if (!_refundKnown) await settleAlert(throttledTelegramAlert({ key: `booking-stopped-at-release-${orderID}`, channel: 'admin', severity: 'high', message: paymentAlertText('paidOnStoppedBooking', { ref: orderID, trip: _snapTrip, tech: ['BOOKING_STOPPED'] }), context: { orderID } }));
+      if (!_refundKnown && _closedAs !== 'unpaid') await settleAlert(throttledTelegramAlert({ key: `booking-stopped-at-release-${orderID}`, channel: 'admin', severity: 'high', message: paymentAlertText('paidOnStoppedBooking', { ref: orderID, trip: _snapTrip, tech: ['BOOKING_STOPPED'] }), context: { orderID } }));
       return answerClosed({ finalOutcome: 'booking_stopped', closedAs: _closedAs });
     }
     if (retryStatusNow === SEAT_FULL) {

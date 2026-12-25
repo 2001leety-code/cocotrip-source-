@@ -34,7 +34,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import {
   closeOver, closedAsOf, answerFromBooking, SEAT_FULL, refundedInFull, mayShowOrderDetails, withoutOrderDetails,
   isSameOrderProven, isOtherMember, mustHideContact, isGuestOrder, findLaterPaidOrder, lockPaymentStatus, isLegacyOpenSnapshot, verifyBearerUid, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
-  persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, holdUnpaidBookings, notTaken, makeRetryPersister, recordProcessorResult, updateAttempt,
+  persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, holdUnpaidBookings, notTaken, wasRefused, makeRetryPersister, recordProcessorResult, updateAttempt,
   releaseAttemptClaim, discardAttempt, finalizeAttempt, pendingPaymentResponse, notCapturedResponse, withBackoff,
   resolveAbsentAttempt, orderVoidedResponse, fetchPaypalOrder, replaceAttemptIntent,
 } from './_shared/payment-fulfillment-recovery.js';
@@ -580,7 +580,7 @@ export default async function handler(req, res) {
       console.warn('[captureCartOrder] stopped child bookings not dispatched:', orderID, stoppedLines.map((c) => c.childOrderID));
       // 멈춘 예약의 몫만 적는다 — 장바구니 전체 금액을 적으면 정상 예약까지 환불할 수 있다.
       const sum = (pick) => stoppedLines.reduce((total, c) => total + (Number(pick(c)) || 0), 0);
-      await settleAlert(throttledTelegramAlert({
+      if (!wasRefused(attempt.lock)) await settleAlert(throttledTelegramAlert({ // PayPal 이 거절해 돈이 없으면 돌려줄 것도 없다
         key: `cart-booking-stopped-at-release-${orderID}`, channel: 'admin', severity: 'high',
         message: paymentAlertText(stoppedLines.length < children.length ? 'paidOnStoppedCartItem' : 'paidOnStoppedBooking', {
           ref: orderID,

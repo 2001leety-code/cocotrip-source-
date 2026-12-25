@@ -1159,6 +1159,7 @@ describe('기다리는 자리와 받기 (따로 한 검사에서 나온 것)', (
     at(5);
     expect((await pay({ body: { reconcile: true } })).body).toMatchObject({ code: 'ORDER_CLOSED', closedAs: 'closed' }); // 결제한 사람인지 모르면 끝났다고만 한다
     expect(get(LOCK).finalResponse.body).toMatchObject({ code: 'ORDER_CLOSED', closedAs: 'unpaid', paymentStatus: 'NOT_CAPTURED' });
+    expect(alertKeys().filter((key) => String(key).startsWith('booking-stopped'))).toEqual([]); // 돌려줄 돈이 없다 — "환불해 주세요"라고 하지 않는다
     expect(await answerFromBooking({ db: h.db, orderID: ID, flow: 'single', lock: get(LOCK) })).toMatchObject({ body: { closedAs: 'unpaid' } });
     // 끝난 주문이라 PayPal 을 다시 안 본 경우: 받았다고도 안 받았다고도 하지 않는다
     expect((await answerFromBooking({ db: h.db, orderID: ID, flow: 'single', lock: { ...get(LOCK), moneyMovedAs: null } })).body).toMatchObject({ closedAs: 'cancelled', paymentStatus: 'CAPTURE_UNKNOWN' });

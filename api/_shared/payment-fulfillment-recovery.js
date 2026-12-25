@@ -336,7 +336,7 @@ export function notTaken(capture) {
 }
 
 /** PayPal said this order's payment was refused after all (it was under review when the booking was stored). */
-const wasRefused = (lock) => ['DECLINED', 'FAILED'].includes((lock || {}).moneyMovedAs);
+export const wasRefused = (lock) => ['DECLINED', 'FAILED'].includes((lock || {}).moneyMovedAs);
 
 export function lockPaymentStatus(lock) {
   return lock && !lock.moneyMovedAs && (lock.captureVerified || lock.status === 'captured') ? 'CAPTURED' : 'CAPTURE_UNKNOWN';
@@ -846,10 +846,9 @@ async function stillPaid({ attempt, orderID, baseUrl, accessToken, bookingIDs = 
     const bookings = await Promise.all(bookingIDs.map((id) => readDoc(attempt.db, 'bookings', id)));
     if (bookings.every((booking) => isStoppedBookingStatus((booking || {}).status))) {
       // The booking is over. A payment that was under review may have been refused since: then the guest is not told that they paid.
-      if (lock.captureVerified.pending && !lock.moneyMovedAs) {
+      if (lock.captureVerified.pending) {
         const { capture } = await fetchPaypalOrder({ baseUrl, accessToken, orderID });
-        const moneyMovedAs = capture && notTaken(capture);
-        if (moneyMovedAs) { await updateAttempt(attempt, { moneyMovedAs }); lock.moneyMovedAs = moneyMovedAs; }
+        if (capture) lock.moneyMovedAs = notTaken(capture); // closeOver stores it
       }
       return stored;
     }
@@ -914,7 +913,7 @@ export async function closeOver(attempt, { orderID, flow, finalOutcome, closedAs
     const snap = await tx.get(attempt.ref);
     const coupon = couponRef ? await tx.get(couponRef) : null;
     if (!snap.exists || (snap.data() || {}).claimToken !== attempt.claimToken) throw codedError('Payment claim changed', 'CLAIM_LOST');
-    tx.set(attempt.ref, { settleOpen: false, finalized: true, finalizedAtMs: Date.now(), claimUntil: 0, finalOutcome, finalResponse: { status: 409, body } }, { merge: true });
+    tx.set(attempt.ref, { settleOpen: false, finalized: true, finalizedAtMs: Date.now(), claimUntil: 0, finalOutcome, finalResponse: { status: 409, body }, moneyMovedAs: (attempt.lock || {}).moneyMovedAs || null }, { merge: true });
     if (coupon && coupon.exists && (coupon.data() || {}).usedOrderID === orderID) tx.update(couponRef, { isUsed: false, usedAt: null, usedOrderID: null, pendingCapture: false });
   });
   return body;
