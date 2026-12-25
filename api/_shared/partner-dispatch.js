@@ -32,10 +32,10 @@ const PAY_WHEN = { day: '운행한 날', next: '운행한 다음 날', month: '�
 
 const RECORD_DAYS = 30;
 const clean = (value, max) => String(value || '').normalize('NFC').replace(/[\p{C}<>]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max + 1);
-/** 메일이나 휴대폰 번호, 나라 번호로 시작하는 번호. 주소의 번지와 우편번호는 지나간다. */
-const hasContact = (text) => /@|\+\s?\d[\d\s().-]{6,}|(?<!\d)01[016789][\s().-]*\d{3,4}[\s().-]*\d{4}(?!\d)/.test(text);
-/** 지역 칸에 적은 자세한 주소: 번지, 층, 호. 지역은 카톡 글과 잠금 화면, 수락 전 화면에 나온다. "을지로3가", "제2터미널", "1호선"은 지나간다. */
-const hasStreet = (text) => /\d{3,}|\d\s*-\s*\d|[로길가동리]\s*\d+(?![\d\s]*가)|\d\s*(?:번지|층|호(?!선))/.test(text);
+/** 메일이나 전화번호. 주소의 번지와 우편번호는 지나간다. */
+const hasContact = (text) => /@|\+\s?\d[\d\s().-]{6,}|(?<!\d)01[016789][\s().-]*\d{3,4}[\s().-]*\d{4}(?!\d)|(?<!\d)\d{1,4}[\s().-]+\d{3,4}[\s.-]+\d{4}(?!\d)/.test(text.normalize('NFKC'));
+/** 지역은 카톡 글과 잠금 화면, 수락 전 화면에 나온다. 숫자는 "을지로3가", "제2터미널", "1호선", "3번 출구"처럼 지역 이름에 붙는 것만 받는다. 남은 숫자는 번지나 층, 호수, 전화번호로 본다. */
+const hasStreet = (text) => /\p{N}/u.test(text.normalize('NFKC').replace(/(?<=[가-힣])\d가(?![가-힣])|(?<!\d)(?:제\s?)?\d\s?(?:여객\s?)?터미널|(?<!\d)\d{1,2}(?:호선|번\s?출구)|\bterminal\s?\d(?!\d)|\bT\d(?!\d)/gi, ' '));
 
 /** 스위치 두 개가 다 켜져 있을 때만. 읽지 못하면 꺼짐. */
 export async function partnerOn(db) {
@@ -65,6 +65,10 @@ function readForm(form, nowMs) {
 const startMs = ({ date, time }) => Date.parse(`${date}T${time}:00+09:00`);
 const endMs = (one) => tourDateEndKstMs(one.date);
 
+/** 답을 기다리거나 확정된 배차. 이런 배차가 있는 운행은 또 올리지 않는다. */
+const isLive = (one, nowMs) => (one.status === 'accepted' ? endMs(one) >= nowMs : one.status === 'sent' && one.expiresAtMs > nowMs);
+const rideKey = (one) => JSON.stringify([one.date, one.time, one.pickup, one.dropoff].map((text) => text.replace(/[\s,.]/g, '').toLowerCase()));
+
 const areaSummary = (one) => ({ date: one.date, lastDay: '', time: one.time, afterShow: false, pax: one.pax, from: one.from, to: one.to, ask: [] });
 const seenKey = (one, id) => sha256(JSON.stringify([id, one.payKrw, one.payWhen, areaSummary(one)])).slice(0, 16);
 
@@ -77,7 +81,8 @@ const shareText = (one, url) => `[${one.company}] 새 배차예요.\n${dayText(o
  * 사장님이 배차 하나를 올린다. 부르는 쪽이 스위치와 사장님(owner.company)을 확인한 뒤에만 부른다.
  * driver.memberId = 이 사장님의 배차를 받기로 한 초대 기사님. 다르면 MEMBER_CHANGED
  * key = 화면이 만든 256비트 값. 같은 key 는 같은 배차다: 답을 못 받아 다시 보내도 하나만 생긴다. 적은 것이 다르면 ALREADY_SENT
- * againOf = 다시 올리는 앞 배차. 아직 답을 기다리거나 확정돼 있으면 STILL_LIVE
+ * againOf = 다시 올리는 앞 배차. 그 배차나, 그 배차에서 이어 올린 같은 날의 다른 배차가 아직 살아 있으면 STILL_LIVE
+ * 이어 올린 것이 아니어도 날짜와 시간, 두 주소가 모두 같은 배차가 살아 있으면 SAME_RIDE
  */
 export async function sendPartnerDispatch({ db, owner, form, driver, key, againOf = '', origin, nowMs = Date.now() }) {
   if (!isOfferSecret(key)) return { ok: false, code: 'MISSING_KEY' };
@@ -94,10 +99,9 @@ export async function sendPartnerDispatch({ db, owner, form, driver, key, againO
     memberId = mine.id;
   }
   const all = db.collection(PARTNER_DISPATCHES);
+  const ownerRef = db.collection(DISPATCH_MEMBERS).doc(owner.id);
   const token = createHash('sha256').update(`${owner.id}:${key}`).digest('base64url');
   const id = sha256(token);
-  const waiting = (await all.where('ownerId', '==', owner.id).get()).docs.filter((doc) => doc.data().status === 'sent' && doc.data().expiresAtMs > nowMs && doc.id !== id);
-  if (waiting.length >= MAX_OPEN) return { ok: false, code: 'TOO_MANY' };
 
   const expiresAtMs = Math.min(nowMs + OPEN_MS, startMs(trip));
   const one = {
@@ -111,13 +115,19 @@ export async function sendPartnerDispatch({ db, owner, form, driver, key, againO
       const saved = before.data();
       return [...Object.keys(trip), 'ownerId', 'driverName', 'memberId', 'phoneHash'].every((name) => saved[name] === one[name]) ? made(saved) : { ok: false, code: 'ALREADY_SENT' };
     }
-    const old = ID_RE.test(String(againOf || '')) ? await tx.get(all.doc(againOf)) : null;
-    if (old && old.exists && old.data().ownerId === owner.id) {
-      const last = old.data();
-      if ((last.status === 'accepted' && endMs(last) >= nowMs) || (last.status === 'sent' && last.expiresAtMs > nowMs)) return { ok: false, code: 'STILL_LIVE' };
-      if (last.status === 'sent') tx.update(old.ref, { status: 'expired', nextAtMs: keepUntil(last).address }); // 정리 작업보다 먼저 닫는다
-    }
-    tx.set(all.doc(id), one);
+    // 이 사장님의 다른 올리기와 부딪치게 초대 문서도 함께 읽고 쓴다 — 두 화면에서 같이 눌러도 한 운행에 배차 하나
+    if (!(await tx.get(ownerRef)).exists) return { ok: false, code: 'NOT_INVITED' };
+    const mine = (await tx.get(all.where('ownerId', '==', owner.id))).docs.map((doc) => ({ id: doc.id, ref: doc.ref, ...doc.data() }));
+    const live = mine.filter((item) => isLive(item, nowMs));
+    if (live.filter((item) => item.status === 'sent').length >= MAX_OPEN) return { ok: false, code: 'TOO_MANY' };
+    const last = mine.find((item) => item.id === againOf);
+    // 끝난 운행을 본으로 새로 올리면 새 운행이고, 아니면 앞 배차와 같은 운행이다
+    const ride = last && endMs(last) >= nowMs ? last.ride || last.id : id;
+    if (live.some((item) => item.id === againOf || (item.date === one.date && (item.ride || item.id) === ride))) return { ok: false, code: 'STILL_LIVE' };
+    if (live.some((item) => rideKey(item) === rideKey(one))) return { ok: false, code: 'SAME_RIDE' };
+    if (last && last.status === 'sent') tx.update(last.ref, { status: 'expired', nextAtMs: keepUntil(last).address }); // 정리 작업보다 먼저 닫는다
+    tx.update(ownerRef, { postedAtMs: nowMs });
+    tx.set(all.doc(id), { ...one, ride });
     return made(one);
   });
 }
