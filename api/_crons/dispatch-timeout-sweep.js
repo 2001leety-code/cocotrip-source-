@@ -14,6 +14,8 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { verifyCronRequest } from '../_shared/cron-auth.js';
 import { sweepExpiredDispatches } from '../_shared/dispatch-sweep.js';
 import { sweepDriverOffers } from '../_shared/driver-offer.js';
+import { memberById, tellMember } from '../_shared/dispatch-members.js';
+import { partnerNews, partnerOn, sweepPartnerDispatches } from '../_shared/partner-dispatch.js';
 import { initAdminDb } from '../_shared/firebase-admin.js';
 import { escapeTelegram as esc } from '../_shared/escape.js';
 import { notify } from '../_shared/notify.js';
@@ -34,6 +36,22 @@ async function sweepOffers() {
   }
 }
 
+/** 초대한 사장님들의 배차(partner_dispatches). 꺼져 있으면 알리지는 않고 기한이 지난 것만 지운다. */
+async function sweepPartners() {
+  try {
+    const db = initAdminDb('partner-dispatch-sweep');
+    if (!db) return { skipped: 'no db' };
+    const on = await partnerOn(db);
+    return await sweepPartnerDispatches({
+      db,
+      tell: async (what, one, id) => on && tellMember({ db, member: await memberById(db, one.ownerId), ...partnerNews(what, one), tag: `partner-${id.slice(0, 16)}` }),
+    });
+  } catch (err) {
+    console.error('[cron:dispatch-timeout-sweep] partner dispatches:', err.message);
+    return { error: err.message };
+  }
+}
+
 export default async function handler(req, res) {
   const auth = await verifyCronRequest(req);
   if (!auth.ok) return res.status(auth.status).json({ ok: false, code: 'AUTH_REQUIRED', error: auth.error });
@@ -47,8 +65,9 @@ export default async function handler(req, res) {
       wipeBatch: 50,
     });
     const offers = await sweepOffers();
-    console.log('[cron:dispatch-timeout-sweep] result:', result, 'offers:', offers);
-    res.status(200).json({ ok: true, result, offers });
+    const partners = await sweepPartners();
+    console.log('[cron:dispatch-timeout-sweep] result:', result, 'offers:', offers, 'partners:', partners);
+    res.status(200).json({ ok: true, result, offers, partners });
   } catch (err) {
     console.error('[cron:dispatch-timeout-sweep] error:', err);
     res.status(500).json({ ok: false, error: err.message });
