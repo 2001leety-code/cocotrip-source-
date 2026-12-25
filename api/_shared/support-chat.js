@@ -119,18 +119,34 @@ export const NOT_SHOP_TAX = {
 };
 /** Below the answer about shops when nothing in the message names a booking. The words in quotes bring our own rule and the team. */
 export const NOT_BOOKING = {
-  ko: '위 내용은 한국 가게에서 산 물건의 세금 환급입니다. 저희 투어나 차량 예약의 돈은 다릅니다.\n- 잘못 결제되었거나, 두 번 결제되었거나, 결제만 되고 예약이 없는 돈: 취소 규칙과 상관없이 담당자가 따로 확인합니다.\n- 하신 예약을 취소하실 때: 시작 24시간 이상 전(한국 시각)에 취소하시면 전액 환불됩니다. 자세한 내용은 "예약 환불"이라고 보내 주세요.',
-  en: 'The part above is about the tax refund for things you buy in Korean shops. Money for a tour or vehicle booking with us is a different matter.\n- Charged by mistake or twice, or charged but no booking: our team checks that payment separately, whatever the cancellation rule says.\n- Cancelling a booking you have: you get a full refund if you cancel 24 hours or more before the start (Korea time). For the details, please send "booking refund".',
-  ja: '上の内容は、韓国のお店で買った品物の税金の還付についてです。当社のツアーや車のご予約のお金は別です。\n- 誤った決済、二重の決済、決済だけが行われてご予約がないお金：キャンセル規定とは関係なく、担当者が個別に確認します。\n- お持ちのご予約のキャンセル：開始の24時間以上前（韓国時間）のキャンセルで全額返金します。詳しくは「予約の返金」と送ってください。',
-  zh: '以上是在韩国商店购物的退税说明。我们的行程或用车预订的款项另作处理。\n- 错误扣款、重复扣款，或已扣款却没有预订的款项：无论取消规则如何，工作人员都会单独核实。\n- 取消您已有的预订：在开始前24小时或更早（韩国时间）取消，可全额退款。如需详情，请发送“预订退款”。',
+  ko: '위 내용은 한국 가게에서 산 물건의 세금 환급입니다. 저희 투어나 차량 예약의 돈은 아래와 같습니다.',
+  en: 'The part above is about the tax refund for things you buy in Korean shops. For money of a tour or vehicle booking with us, see below.',
+  ja: '上の内容は、韓国のお店で買った品物の税金の還付についてです。当社のツアーや車のご予約のお金については、以下のとおりです。',
+  zh: '以上是在韩国商店购物的退税说明。我们的行程或用车预订的款项，请看以下内容。',
+};
+/**
+ * Our own money in two lines. They stand below every message that is about money and gets no fuller answer: under a tax refund, and when only the model
+ * says that it is about money. So a deadline is never lost to a wording that no list knows. Two blocks: without the team only the second is still true.
+ */
+export const WRONG_CHARGE = {
+  ko: '- 잘못 결제되었거나, 두 번 결제되었거나, 결제만 되고 예약이 없는 돈: 취소 규칙과 상관없이 담당자가 따로 확인합니다.',
+  en: '- Charged by mistake or twice, or charged but no booking: our team checks that payment separately, whatever the cancellation rule says.',
+  ja: '- 誤った決済、二重の決済、決済だけが行われてご予約がないお金：キャンセル規定とは関係なく、担当者が個別に確認します。',
+  zh: '- 错误扣款、重复扣款，或已扣款却没有预订的款项：无论取消规则如何，工作人员都会单独核实。',
+};
+export const OWN_CANCEL = {
+  ko: '- 하신 투어나 차량 예약을 취소하실 때: 시작 24시간 이상 전(한국 시각)에 취소하시면 전액 환불됩니다. 자세한 내용은 "예약 환불"이라고 보내 주세요.',
+  en: '- Cancelling a tour or vehicle booking you have: you get a full refund if you cancel 24 hours or more before the start (Korea time). For the details, please send "booking refund".',
+  ja: '- お持ちのツアーや車のご予約のキャンセル：開始の24時間以上前（韓国時間）のキャンセルで全額返金します。詳しくは「予約の返金」と送ってください。',
+  zh: '- 取消您已有的行程或用车预订：在开始前24小时或更早（韩国时间）取消，可全额退款。如需详情，请发送“预订退款”。',
 };
 const LOST_ENTRY = 'CAR-12';
-/** The one answer to every "give it back": no booking is taken for granted and no deadline is named. The words in quotes bring the whole rule. */
+/** The one answer to every "give it back": a thing and money told apart. OWN_CANCEL stands below it unless the whole rule does. */
 export const GIVE_BACK = {
-  ko: '무엇을 돌려받으시려는지에 따라 알려 주세요.\n- 차에 두고 내린 물건: 이용하신 날짜와 물건의 모양을 알려 주세요. 담당자가 기사에게 확인합니다.\n- 돈: 결제하신 날짜와 금액을 알려 주세요. 잘못 결제되었거나, 두 번 결제되었거나, 결제만 되고 예약이 없는 돈은 취소 규칙과 상관없이 담당자가 따로 확인합니다.\n- 하신 예약을 취소하실 때: "예약 취소"라고 보내 주세요.',
-  en: 'Please tell us, depending on what you want back:\n- Something you left in our vehicle: the date of the ride and what it looks like. Our team will check with the driver.\n- Money: the date and the amount of the payment. If you were charged by mistake or twice, or were charged but have no booking, our team checks that payment separately, whatever the cancellation rule says.\n- To cancel a booking you have: please send "cancel booking".',
-  ja: '何の返却をご希望かに応じて、お知らせください。\n- 当社の車へのお忘れ物：ご利用日と品物の特徴をお知らせください。担当者がドライバーに確認します。\n- お金：お支払いの日付と金額をお知らせください。誤った決済や二重の決済、決済だけが行われてご予約がないお金は、キャンセル規定とは関係なく、担当者が個別に確認します。\n- お持ちのご予約のキャンセル：「予約のキャンセル」と送ってください。',
-  zh: '请根据您想要回的内容告诉我们：\n- 落在我们车上的物品：乘车日期和物品特征。工作人员会向司机确认。\n- 钱款：付款日期和金额。错误扣款、重复扣款，或已扣款却没有预订的款项，无论取消规则如何，工作人员都会单独核实。\n- 取消您已有的预订：请发送“取消预订”。',
+  ko: '무엇을 돌려받으시려는지에 따라 알려 주세요.\n- 차에 두고 내린 물건: 이용하신 날짜와 물건의 모양을 알려 주세요. 담당자가 기사에게 확인합니다.\n- 돈: 결제하신 날짜와 금액을 알려 주세요. 잘못 결제되었거나, 두 번 결제되었거나, 결제만 되고 예약이 없는 돈은 취소 규칙과 상관없이 담당자가 따로 확인합니다.',
+  en: 'Please tell us, depending on what you want back:\n- Something you left in our vehicle: the date of the ride and what it looks like. Our team will check with the driver.\n- Money: the date and the amount of the payment. If you were charged by mistake or twice, or were charged but have no booking, our team checks that payment separately, whatever the cancellation rule says.',
+  ja: '何の返却をご希望かに応じて、お知らせください。\n- 当社の車へのお忘れ物：ご利用日と品物の特徴をお知らせください。担当者がドライバーに確認します。\n- お金：お支払いの日付と金額をお知らせください。誤った決済や二重の決済、決済だけが行われてご予約がないお金は、キャンセル規定とは関係なく、担当者が個別に確認します。',
+  zh: '请根据您想要回的内容告诉我们：\n- 落在我们车上的物品：乘车日期和物品特征。工作人员会向司机确认。\n- 钱款：付款日期和金额。错误扣款、重复扣款，或已扣款却没有预订的款项，无论取消规则如何，工作人员都会单独核实。',
 };
 /** Stands between the tax refund of a shop and our own rule, so that neither is read as the other. */
 export const TAX_OR_BOOKING = {
@@ -243,6 +259,8 @@ export function parseChatChoice(raw) {
 function withoutPromises(blocks, lang) {
   return blocks.flatMap(block => {
     if (!LANGUAGES.some(one => TEAM[one].test(block[one]))) return [block[lang]];
+    // Our rule goes, with its exceptions that a person decides. The one line that is true for everybody stays: the deadline.
+    if (block.id === 'CXL-1') return [OWN_CANCEL[lang]];
     return KEEP_SAFETY.has(block.id) ? [sentences(block[lang]).filter(part => !TEAM[lang].test(part)).join('').trim()] : [];
   });
 }
@@ -286,7 +304,7 @@ export const soundsHurt = (value, earlier = []) => maybeUnwell(value, earlier.fi
 export function personalMatterReply({ customerText, earlier = [] }) {
   const text = String(customerText || '');
   const ids = /wheel ?chair|휠체어|車椅子|車いす|轮椅|輪椅/i.test(text) ? 'CAR-6' : 'none';
-  return composeChatReply({ raw: `CHECK | status=partial | lang=${customerLanguage(text.slice(0, 4000))} | entries=${ids}`, entries: loadChatEntries(), customerText: text, earlier });
+  return composeChatReply({ raw: `CHECK | status=partial | lang=${customerLanguage(text.slice(0, 4000))} | money=no | entries=${ids}`, entries: loadChatEntries(), customerText: text, earlier });
 }
 
 /** The customer's former messages: the page sends them, so anything that is not text is dropped. */
@@ -327,7 +345,7 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
   // One answer for every message with a tax to get back in it, whatever the model picked and whatever stands beside the tax: the shop's tax refund, and
   // under it NOT_BOOKING, which tells a wrong charge and a cancellation of ours apart. So nothing is guessed, no deadline is lost, and the team sees it.
   const pickedTax = ids.includes(TAX_ENTRY);
-  const namesTax = text.search(TAX_REFUND) !== -1 || (TAX_WORDS.test(text) && !ids.includes(PRICE_TAX_ENTRY) && (pickedTax || asksBack(text) || asksChange(text)));
+  const namesTax = text.search(TAX_REFUND) !== -1 || (TAX_WORDS.test(text) && (pickedTax || (!ids.includes(PRICE_TAX_ENTRY) && (asksBack(text) || asksChange(text)))));
   const tax = (pickedTax || namesTax) && byId.has(TAX_ENTRY);
   // Our whole rule beside it only when the model reads a cancellation too, or did not read the tax: "refund" can be the shop's.
   const changes = ids.some(id => /^(?:CXL|CHG)-/.test(id)) || (asksChange(text) && !(pickedTax && namesTax));
@@ -347,16 +365,18 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
     // The hand-over goes first when a booking page follows: 119 and 112 stand above every link, also for a word no list knows.
     ...(danger ? [EMERGENCY_BLOCK] : []),
     ...(changes || back || (quote && !danger) ? [HANDOFF_REPLY] : []),
-    ...(back ? [GIVE_BACK] : []),
+    ...(back ? [GIVE_BACK, ...(changes ? [] : [OWN_CANCEL])] : []),
     ...(changes ? [...(tax ? [byId.get(TAX_ENTRY), TAX_OR_BOOKING] : []), ...changeAnswer().slice(1).filter(block => !(tax && block === NOT_SHOP_TAX))] : []),
-    ...(tax && !changes ? [byId.get(TAX_ENTRY), NOT_BOOKING] : []),
+    ...(tax && !changes ? [byId.get(TAX_ENTRY), NOT_BOOKING, WRONG_CHARGE, OWN_CANCEL] : []),
     ...kept.map(id => byId.get(id)),
     ...(quote ? [QUOTE] : []),
   ];
   const partial = !known || quote || choice.status !== 'answer' || kept.length < picked.length || (dietary && !ids.includes(FOOD_ENTRY))
     || (givenMoney && !tax) || (tax && (asksBack(text) || asksChange(text) || GAVE_MONEY.test(text.replace(TAX_REFUND, ' '))));
   const whole = !(changes || back || tax || kept.length || quote);
-  if (whole) blocks.push(HANDOFF_REPLY); else if (partial && !quote && !changes && !back) blocks.push(CHAT_REST);
+  if (whole) blocks.push(HANDOFF_REPLY);
+  if (givenMoney && !tax && !changes && !back && !danger) blocks.push(WRONG_CHARGE, OWN_CANCEL);
+  if (!whole && partial && !quote && !changes && !back) blocks.push(CHAT_REST);
   const staff = whole || changes || back || tax || partial || danger || givenMoney || kept.some(id => NEEDS_STAFF.has(id));
   const shown = [...(tax && !changes ? [TAX_ENTRY] : []), ...kept];
   const why = !choice ? 'AI 답 형식이 맞지 않아 넘김' : !known ? '매뉴얼에 없는 번호를 골라 넘김' : danger ? '아프거나 다쳤을 수 있음'
