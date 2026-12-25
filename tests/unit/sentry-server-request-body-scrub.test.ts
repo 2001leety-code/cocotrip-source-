@@ -2,7 +2,7 @@
 /**
  * 서버 Sentry 가 요청 본문을 이벤트에 싣지 않는다 (2026-10-23, 후속 ②a 리뷰 P1).
  * 게스트 예약 관리 토큰은 POST 본문(manageToken)으로만 오므로, 본문이 오류 이벤트에 붙으면 토큰이 샌다.
- * 잠그는 것: requestDataIntegration({ include: { data: false } }) +
+ * 잠그는 것: requestDataIntegration({ include: { data: false, cookies: false, headers: false } }) +
  *   httpIntegration({ ignoreIncomingRequestBody }) 가 /api/booking-manage · /api/cancelBooking · /api/modifyBooking(②b)
  *   에서만 true.
  *   기존 옵션(sendDefaultPii:false, tracesSampleRate) 유지.
@@ -14,6 +14,7 @@ const sentryMock = vi.hoisted(() => ({
   requestDataIntegration: vi.fn<(opts: any) => any>((opts: any) => ({ name: 'RequestData', opts })),
   httpIntegration: vi.fn<(opts: any) => any>((opts: any) => ({ name: 'Http', opts })),
   captureException: vi.fn<(err: any) => void>(),
+  flush: vi.fn<(ms: number) => Promise<boolean>>(async () => true),
   withScope: vi.fn<(fn: (scope: any) => void) => void>((fn) => fn({ setTag: () => {}, setExtra: () => {} })),
 }));
 vi.mock('@sentry/node', () => sentryMock);
@@ -37,10 +38,10 @@ async function initOptions() {
 }
 
 describe('api/_shared/sentry.js — request body never attached', () => {
-  it('requestDataIntegration excludes the body', async () => {
+  it('requestDataIntegration excludes the body, cookies and headers', async () => {
     const opts = await initOptions();
-    expect(sentryMock.requestDataIntegration).toHaveBeenCalledWith({ include: { data: false } });
-    expect(opts.integrations).toContainEqual({ name: 'RequestData', opts: { include: { data: false } } });
+    expect(sentryMock.requestDataIntegration).toHaveBeenCalledWith({ include: { data: false, cookies: false, headers: false } });
+    expect(opts.integrations).toContainEqual({ name: 'RequestData', opts: { include: { data: false, cookies: false, headers: false } } });
   });
 
   it('httpIntegration skips incoming bodies on the two manage-token routes only', async () => {

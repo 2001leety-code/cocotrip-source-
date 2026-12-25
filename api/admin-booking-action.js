@@ -35,6 +35,7 @@
  */
 import { verifyAdminToken } from './_shared/admin-auth.js';
 import { captureError } from './_shared/sentry.js';
+import { settleAlert } from './_shared/after-response.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { notify } from './_shared/notify.js';
@@ -97,21 +98,21 @@ async function releaseSeatsAfterRefund({ adminDb, bookingRef, bookingId, booking
     // NO_SNAPSHOT_BINDING = 비슬롯 상품(수동입금·차터 등)의 정상 상태 → 조용히 통과(알림 홍수 방지).
     console.warn('[admin-booking-action] slot release skipped:', release.reason, { bookingRef, action });
     if (release.reason === 'NO_CONFIRMED_RECORD') {
-      notify('admin', [
+      await settleAlert(notify('admin', [
         '⚠️ <b>환불 완료 — 좌석 해제 보류 (확정 원장 없음)</b>',
         `<code>${bookingRef}</code> · ${action}`,
         `슬롯: ${release.slot?.tourId} / ${release.slot?.date} / ${release.slot?.slotId}`,
         '→ 이 주문이 좌석을 확정한 기록이 없어 좌석을 건드리지 않았습니다. 수동 확인 필요.',
-      ].join('\n')).catch(() => {});
+      ].join('\n')));
     }
   } catch (e) {
     console.error('[admin-booking-action] slot release failed (non-fatal):', e.message);
-    notify('admin', [
+    await settleAlert(notify('admin', [
       '🚨 <b>환불 완료 — 좌석 해제 실패 (좌석이 잠긴 채 남음)</b>',
       `<code>${bookingRef}</code> · ${action}`,
       `오류: ${(e.message || '').slice(0, 200)}`,
       '→ 환불은 정상. 해당 슬롯의 확정석만 수동 해제 필요.',
-    ].join('\n')).catch(() => {});
+    ].join('\n')));
   }
 }
 
@@ -374,7 +375,7 @@ async function handleRefundBooking({ res, JSON_HEADERS, adminDb, adminUid, admin
 
   await releaseSeatsAfterRefund({ adminDb, bookingRef, bookingId: bookingRef, bookingData: booking, action, refundFinal });
 
-  notify('booking', [
+  await settleAlert(notify('booking', [
     '🧾 <b>관리자 전액 환불</b>',
     '',
     `<b>예약번호:</b> <code>${bookingRef}</code>`,
@@ -382,7 +383,7 @@ async function handleRefundBooking({ res, JSON_HEADERS, adminDb, adminUid, admin
     `<b>환불액:</b> $${refundedUSD} / ₩${refundedKRW.toLocaleString('ko-KR')}`,
     `<b>PayPal refund:</b> <code>${refund.id}</code>`,
     result.pending ? '🟠 PENDING — 확정 전(좌석·고객 안내 보류)' : null,
-  ].filter(Boolean).join('\n')).catch(() => {});
+  ].filter(Boolean).join('\n')));
 
   if (refundFinal) {
     sendCustomerNotification('refunded', {
@@ -393,7 +394,7 @@ async function handleRefundBooking({ res, JSON_HEADERS, adminDb, adminUid, admin
       language: lang,
     }).catch(() => {});
   } else {
-    notify('admin', `🟠 <b>관리자 환불 PENDING 관측 (eCheck?)</b>\n<code>${bookingRef}</code>\nrefund: <code>${refund.id}</code>\n→ 고객 안내·좌석 해제 보류. 실패 시 REFUND.FAILED webhook 이 REFUND_FAILED 로 전환`).catch(() => {});
+    await settleAlert(notify('admin', `🟠 <b>관리자 환불 PENDING 관측 (eCheck?)</b>\n<code>${bookingRef}</code>\nrefund: <code>${refund.id}</code>\n→ 고객 안내·좌석 해제 보류. 실패 시 REFUND.FAILED webhook 이 REFUND_FAILED 로 전환`));
   }
 
   return send(200, {
@@ -834,7 +835,7 @@ export default async function handler(req, res) {
         paypalRefund ? `<b>PayPal refund:</b> <code>${paypalRefund.id}</code>` : null,
         reason ? `<b>사유:</b> ${reason}` : null,
       ].filter(Boolean).join('\n');
-      notify('booking', telText).catch(() => {});
+      await settleAlert(notify('booking', telText));
 
       // 사용자 4-lang 환불 안내 이메일
       sendCustomerNotification('refunded', {
@@ -927,7 +928,7 @@ export default async function handler(req, res) {
       //   (예약은 CANCELED 로 확정되지만 좌석은 잠긴 채 남는다. 위 booking 알림의 "수동 환불 필요" 가 탐지선.)
       await releaseSeatsAfterRefund({ adminDb, bookingRef, bookingId, bookingData, action, refundFinal });
 
-      notify('booking', [
+      await settleAlert(notify('booking', [
         '🚐 <b>배차 실패 — 예약 취소 + 전액 환불</b>',
         '',
         `<b>예약번호:</b> <code>${bookingRef}</code>`,
@@ -935,7 +936,7 @@ export default async function handler(req, res) {
         `<b>환불액:</b> ₩${refundKrw.toLocaleString('ko-KR')}`,
         `<b>이메일:</b> ${pending.customerEmail}`,
         paypalRefund ? `<b>PayPal refund:</b> <code>${paypalRefund.id}</code>` : '⚠️ captureID 없음 — 수동 환불 필요',
-      ].filter(Boolean).join('\n')).catch(() => {});
+      ].filter(Boolean).join('\n')));
 
       // 고객 안내 — 사유를 그대로 전달한다(운영자가 남긴 문장이 곧 고객 안내문).
       sendCustomerNotification('refunded', {
@@ -977,7 +978,7 @@ export default async function handler(req, res) {
         `<b>이메일:</b> ${pending.customerEmail}`,
         reason ? `<b>사유:</b> ${reason}` : null,
       ].filter(Boolean).join('\n');
-      notify('booking', telText).catch(() => {});
+      await settleAlert(notify('booking', telText));
 
       // 사용자 4-lang 취소 안내 이메일
       sendCustomerNotification('canceled', {

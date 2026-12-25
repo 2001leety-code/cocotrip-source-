@@ -29,6 +29,7 @@ import { isConcertVanProduct } from './_shared/concert-van.js';
 import { acquireSlotLock, releaseSlotLock, readSlotFields, fetchServerSlotCapacity } from './_shared/slot-capacity.js';
 import { exceededGuestCap, OVER_CAPACITY_CODE, overCapacityText } from '../src/lib/passengerCap.js';
 import { toMinorUnits } from './_shared/paypal-capture-verify.js';
+import { alertPaymentError } from './_shared/payment-error-alert.js';
 import { findUnfinishedCheckout, newCheckoutCapability, checkoutCookie, verifyBearerUid } from './_shared/payment-fulfillment-recovery.js';
 
 export const maxDuration = 30;
@@ -42,6 +43,12 @@ const CORS = {
   'Access-Control-Allow-Headers': 'Content-Type',
 };
 const JSON_CORS = { ...CORS, 'Content-Type': 'application/json' };
+
+/** 주문을 만들다 난 뜻밖의 오류 → 운영자. 아직 청구 전이라 처리기마다 5분에 한 번으로 묶는다. */
+const reportError = (err) => alertPaymentError(err, {
+  source: 'createCartOrder', step: '결제 주문 만들기 (장바구니)',
+  next: '아직 청구 전 — 손님이 결제 창을 열지 못함. PayPal·Firestore 상태 확인. 자세한 오류는 Sentry.',
+});
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 let SPEC = null;
@@ -96,6 +103,7 @@ export default async function handler(req, res) {
       }
     } catch (recoveryErr) {
       console.error('[createCartOrder] unfinished-checkout check failed → blocked (fail-closed):', recoveryErr.message);
+      await reportError(recoveryErr);
       res.writeHead(503, JSON_CORS);
       return res.end(JSON.stringify(_err('Could not verify earlier payments right now — please retry', 'RECOVERY_CHECK_UNAVAILABLE')));
     }
@@ -247,6 +255,7 @@ export default async function handler(req, res) {
       } catch (verifyErr) {
         console.warn('[createCartOrder] slot verification failed before payment:', verifyErr.message, '| itemIndex:', i);
         await releaseAcquiredSlotLocks('SLOT_VERIFY_FAILED');
+        await reportError(verifyErr);
         res.writeHead(503, JSON_CORS);
         return res.end(JSON.stringify(_err('Could not verify the selected session — please retry', 'SLOT_VERIFY_FAILED')));
       }
@@ -270,6 +279,7 @@ export default async function handler(req, res) {
         const code = slotErr.code || 'SLOT_LOCK_FAILED';
         // 앞 라인이 잡아둔 좌석부터 돌려놓는다 (이 주문은 성립하지 않는다).
         await releaseAcquiredSlotLocks(code);
+        if (typeof slotErr.code !== 'string') await reportError(slotErr); // 우리 거절 코드가 아니면 뜻밖의 오류
         const status = code === 'SLOT_FULL' ? 409
                      : code === 'DATE_UNAVAILABLE' ? 410
                      : 400;
@@ -349,6 +359,7 @@ export default async function handler(req, res) {
       console.error('[createCartOrder] snapshot write failed:', snapErr.message);
       // 이 주문은 캡처 불가(capture 가 스냅샷을 못 읽는다) → 잡아둔 좌석을 붙들고 있을 이유가 없다.
       await releaseAcquiredSlotLocks('SNAPSHOT_FAILED');
+      await reportError(snapErr);
       res.writeHead(500, JSON_CORS);
       return res.end(JSON.stringify(_err('Cart order snapshot failed — please retry', 'SNAPSHOT_FAILED')));
     }
@@ -367,6 +378,7 @@ export default async function handler(req, res) {
     console.error('[createCartOrder] Error:', err);
     // PayPal 주문 생성 실패 등 — 주문이 없으니 잡아둔 좌석도 풀어준다.
     await releaseAcquiredSlotLocks('INTERNAL_ERROR');
+    await reportError(err);
     res.writeHead(500, JSON_CORS);
     res.end(JSON.stringify(_err(err.message, 'INTERNAL_ERROR')));
   }

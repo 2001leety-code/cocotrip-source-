@@ -36,6 +36,7 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
+import { settleAlert } from './_shared/after-response.js';
 import { notify } from './_shared/notify.js';
 import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
 import { confirmBookingAsPaid } from './_shared/booking-confirm.js';
@@ -481,7 +482,7 @@ async function alertVerifyFailedDedup({ db, eventId, reason, eventType }) {
   ].join('\n');
 
   if (!db) {
-    notify('admin', message).catch(() => {});
+    await settleAlert(notify('admin', message));
     return;
   }
 
@@ -499,14 +500,14 @@ async function alertVerifyFailedDedup({ db, eventId, reason, eventType }) {
       return true;
     });
     if (shouldSend) {
-      notify('admin', message).catch(() => {});
+      await settleAlert(notify('admin', message));
     } else {
       console.log('[paypal-webhook] verify_failed alert deduped (within 1h window):', reasonHash);
     }
   } catch (e) {
     // Throttle infra failure — alert anyway so the real issue isn't masked.
     console.warn('[paypal-webhook] verify_failed dedup throttle failed (alerting anyway):', e.message);
-    notify('admin', message).catch(() => {});
+    await settleAlert(notify('admin', message));
   }
 }
 
@@ -1149,7 +1150,7 @@ export default async function handler(req, res) {
         `<b>상태:</b> ${refundOutcome.status}`,
         `<b>Capture:</b> <code>${captureId}</code>`,
       ].join('\n');
-      notify('booking', telText).catch(() => {});
+      await settleAlert(notify('booking', telText));
 
       res.writeHead(200, JSON_HEADERS);
       return res.end(JSON.stringify({

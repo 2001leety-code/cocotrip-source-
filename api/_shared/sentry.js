@@ -21,6 +21,10 @@
  *   try { ... } catch (e) { await captureError(e, { route: 'foo' }); throw e; }
  */
 
+import { handToWaitUntil } from './after-response.js';
+
+const FLUSH_TIMEOUT_MS = 2000;
+
 let initState = 'pending'; // 'pending' | 'active' | 'disabled'
 let SentryRef = null;
 
@@ -52,7 +56,8 @@ async function ensureInit() {
       //   오류 이벤트로 새지 않게. 같은 이름의 기본 통합을 이 설정으로 대체한다.
       //   ②b: 날짜 변경(/api/modifyBooking)도 본문에 관리 토큰이 오고 응답에 새 토큰이 실린다 — 같은 목록.
       integrations: [
-        mod.requestDataIntegration({ include: { data: false } }),
+        //   2026-12-25: 쿠키와 요청 머리글도 뺀다 — 결제 주문 쿠키(주문을 이어받는 열쇠)와 로그인 토큰(Authorization)이 실려 간다.
+        mod.requestDataIntegration({ include: { data: false, cookies: false, headers: false } }),
         mod.httpIntegration({ ignoreIncomingRequestBody: (url) => SENSITIVE_BODY_ROUTES.test(String(url || '')) }),
       ],
     });
@@ -70,8 +75,15 @@ async function ensureInit() {
 /**
  * 명시적 error capture. context는 Sentry tags + extra로 부착.
  * 실패는 무시 (Sentry 자체 장애가 본 흐름을 막지 못하도록).
+ * captureException 은 줄에 넣기만 한다 → 다 보낼 때까지(2초까지만) Vercel 에 맡기고, 못 맡기면 기다린다 (2026-12-25).
+ *   그래서 await 없이 불러도 응답 뒤에 끊기지 않고, await 해도 운영에서는 손님 응답을 붙잡지 않는다.
  */
 export async function captureError(err, context) {
+  const sent = sendError(err, context);
+  if (!handToWaitUntil(sent)) await sent;
+}
+
+async function sendError(err, context) {
   try {
     const Sentry = await ensureInit();
     if (!Sentry) return;
@@ -87,6 +99,7 @@ export async function captureError(err, context) {
       }
       Sentry.captureException(err);
     });
+    await Sentry.flush(FLUSH_TIMEOUT_MS);
   } catch (sentryErr) {
     console.warn('[sentry] capture failed:', sentryErr.message);
   }

@@ -12,6 +12,8 @@ import { triggerBookingProcessor } from './_shared/booking-processor-trigger.js'
 import { throttledTelegramAlert } from './_shared/telegram-throttle.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { notifyOperator } from './_shared/operator-alerts.js';
+import { settleAlert } from './_shared/after-response.js';
+import { alertPaymentError } from './_shared/payment-error-alert.js';
 import { blockedTripStart } from './_shared/day-blocks.js';
 import { notify } from './_shared/notify.js';
 import { featureEnabled } from './_shared/feature-flag.js';
@@ -111,7 +113,11 @@ export default async function handler(req, res) {
 
   // r22: the attempt this request claimed and has not yet handed to the capture POST (+ the coupon it pre-locked). An unexpected
   //   exception in that window deletes an UNPROVEN request's record (and releases its coupon) — no stranger's input is left.
-  const preCapture = { attempt: null, coupon: null, proven: false };
+  const preCapture = { attempt: null, coupon: null, proven: false, orderID: null };
+  const reportError = (err) => alertPaymentError(err, {
+    source: 'capturePaypalOrder', step: '결제 받기 (단건)', ref: preCapture.orderID,
+    next: '손님 화면은 결제 실패나 "다시 시도"로 보임 — PayPal 에서 결제 여부, 예약 기록이 있는지 확인. 자세한 오류는 Sentry.',
+  });
   try {
     let body = req.body;
     if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
@@ -150,6 +156,7 @@ export default async function handler(req, res) {
     pickupLocation = cleanPickupText(pickupLocation);
     dropoffLocation = cleanPickupText(dropoffLocation);
     if (!orderID) { res.writeHead(400, JSON_CORS); return res.end(JSON.stringify(_err('orderID is required', 'MISSING_FIELDS'))); }
+    preCapture.orderID = orderID;
 
     // 🔴 cross-flow 가드 (money-critical) — 장바구니 주문을 단건 endpoint 로 캡처하는 경로 차단.
     //
@@ -179,6 +186,7 @@ export default async function handler(req, res) {
     } catch (_cfErr) {
       // fail-closed — 돈이 움직이기 전이라 재시도가 안전하다.
       console.error('[capturePaypalOrder] cross-flow 조회 실패 → capture 미호출 (fail-closed):', _cfErr.message);
+      await reportError(_cfErr);
       res.writeHead(503, JSON_CORS);
       return res.end(JSON.stringify(_err('Could not verify the order right now — please retry', 'ORDER_CHECK_UNAVAILABLE')));
     }
@@ -274,6 +282,7 @@ export default async function handler(req, res) {
       }
     } catch (_snapErr) {
       console.warn('[capturePaypalOrder] order snapshot read failed before capture:', _snapErr.message);
+      await reportError(_snapErr);
       res.writeHead(503, JSON_CORS);
       return res.end(JSON.stringify(_err('Could not verify the order right now — please retry', 'ORDER_CHECK_UNAVAILABLE')));
     }
@@ -765,11 +774,12 @@ export default async function handler(req, res) {
           //   without the coupon (APPROVED → UNKNOWN, the next check tries the coupon again).
           if (_snapDiscount !== undefined) forbidCapturePost = true;
           console.error('[capturePaypalOrder] coupon pre-lock failed during recovery — continuing without coupon:', orderID);
-          notifyOperator('coupon-race', `<code>${orderID}</code>\n복구 중 쿠폰 선점 실패: ${code} — ${forbidCapturePost ? '이미 결제된 건이면 예약 진행, 아니면 새로 청구하지 않음' : '예약은 계속 진행'}, 쿠폰 수동 확인`).catch(() => {});
+          await settleAlert(notifyOperator('coupon-race', `<code>${orderID}</code>\n복구 중 쿠폰 선점 실패: ${code} — ${forbidCapturePost ? '이미 결제된 건이면 예약 진행, 아니면 새로 청구하지 않음' : '예약은 계속 진행'}, 쿠폰 수동 확인`));
         } else if (!COUPON_REJECTIONS.includes(code)) {
           // r20: Firestore/네트워크 등 일시 오류 = 미결제 증거 아님 — 묘비 없음, 원문은 응답에 넣지 않는다.
           //   r21: 증명 있으면 claim 해제(같은 주문 재시도), 없으면 기록 삭제(releaseTransient).
           await releaseTransient(_snapDiscount === undefined ? null : couponLockRef);
+          await reportError(couponErr);
           res.writeHead(503, JSON_CORS);
           return res.end(JSON.stringify(_err('Could not reserve the coupon right now — please retry', 'COUPON_CHECK_UNAVAILABLE')));
         } else if (lookup && lookup.state === 'unknown') {
@@ -780,9 +790,9 @@ export default async function handler(req, res) {
           //   2026-12-20: 앞선 시도가 이미 선점해 둔 쿠폰(예: 그 뒤 취소됨)이면 같이 해제한다(이 주문이 잡은 것만, 옛 주문은 전과 같게).
           if (!(await voidOrUnknown(`coupon-${code}`, _snapDiscount === undefined ? null : couponLockRef))) return unknownResponse();
         // 운영자 알림 — 쿠폰 race 발생을 인지 (수동 환불 불필요 — capture 안 일어났음).
-        notifyOperator('coupon-race',
+        await settleAlert(notifyOperator('coupon-race',
           `<code>${orderID}</code>\n사유: ${code}\n쿠폰: ${couponDocId} (uid ${couponUserId.slice(0, 8)})\n→ capture 전 차단 — 환불 불필요`
-        ).catch((alertErr) => console.error('[capturePaypalOrder] operator alert failed:', alertErr.message));
+        ));
           res.writeHead(409, JSON_CORS);
           const refusal = `Coupon unavailable: ${code}`;
           if (_snapDiscount === undefined) return res.end(JSON.stringify(_err(refusal, code)));
@@ -1361,7 +1371,7 @@ export default async function handler(req, res) {
                 },
               });
             } catch (recordErr) {
-              notifyOperator('coupon-race', `<code>${orderID}</code>\n사유: PROMO_LIMIT_EXCEEDED (${upper}) — 종결 기록 실패, 자동환불 보류\n→ 수동 환불 필요`).catch(() => {});
+              await settleAlert(notifyOperator('coupon-race', `<code>${orderID}</code>\n사유: PROMO_LIMIT_EXCEEDED (${upper}) — 종결 기록 실패, 자동환불 보류\n→ 수동 환불 필요`));
               return _promoQuarantine(`limit_exceeded_record_failed: ${recordErr.message}`);
             }
             console.warn('[capturePaypalOrder] booking stopped as', 'REFUND_PENDING', '— terminal recorded before refund:', orderID);
@@ -1420,9 +1430,9 @@ export default async function handler(req, res) {
             }
             // 3) Operator alert — even though we auto-refunded, operator should
             //    know the cap is being hit (may want to extend the campaign).
-            notifyOperator('coupon-race',
+            await settleAlert(notifyOperator('coupon-race',
               `<code>${orderID}</code>\n사유: PROMO_LIMIT_EXCEEDED (${upper})\n사용: ${promoResult.usedCount}/${promoResult.maxUses}\n자동환불: ${refundOk ? '성공' : '실패 — 수동환불 필요'}`
-            ).catch((alertErr) => console.error('[capturePaypalOrder] operator alert failed:', alertErr.message));
+            ));
             // 4) User response — explain refund. The terminal record was written before the refund; only
             //    the message is refreshed with the refund outcome (best effort).
             const refundedBody = refundOk
@@ -1561,6 +1571,7 @@ export default async function handler(req, res) {
       await discardAttempt(preCapture.attempt, 'unproven-exception', { voidOrder: false, releaseCoupon: preCapture.coupon })
         .catch((e) => console.warn('[capturePaypalOrder] unproven attempt cleanup failed:', e.message));
     }
+    await reportError(err);
     // r22 S3: fixed text — the original (Firestore / SDK / OAuth) message stays in the log only.
     res.writeHead(500, JSON_CORS);
     res.end(JSON.stringify(_err('Payment could not be processed right now — please try again or contact us.', 'INTERNAL_ERROR')));

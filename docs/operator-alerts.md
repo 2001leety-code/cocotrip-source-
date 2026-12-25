@@ -24,8 +24,10 @@
 | 2 | 아침 요약 한 통 | 오늘 출발 · 어제 숫자 · 챙길 일 건수(아래 to-do) · 승인 대기 · SNS 초안 건수 | 매일 KST 08:30 | `☀️ 코코트립 아침 요약` |
 | 3 | 환불 처리 | `cancelBooking.js` 환불 처리 직후 | 즉시 | `[운영자 알림 · 환불]` |
 | 4 | 쿠폰 race 경고 | `capturePaypalOrder.js` 가 couponWarning 마킹 직후 | 즉시 | `[운영자 알림 · 쿠폰 경고]` |
+| 5 | 뜻밖의 결제·환불 오류 (2026-12-25) | 결제 만들기·받기(단건, 장바구니)와 `cancelBooking.js` 의 예상 못 한 오류 — `_shared/payment-error-alert.js` 가 Sentry 와 함께 보낸다 | 즉시 (같은 주문은 5분에 1번) | `🚨 뜻밖의 오류 — …` |
 
 2026-12-22: 모닝 리포트(07:00)·콘텐츠 초안(08:00)·일일 to-do(10:00)를 따로 보내지 않고 2번 한 통에 모았다.
+응답 뒤에 끊기지 않게: 모든 알림은 `_shared/owner-alerts.js` 의 `withOwnerAlert()` 에서 Vercel `waitUntil` 에 맡긴다. 결제·환불 응답 바로 앞에서는 `settleAlert()` 로 감싼다(맡겼으면 안 기다리고, 못 맡기면 3초까지).
 건별 목록과 초안 글 전체는 `/admin/decisions` 에서 본다. **예약·결제·취소/환불·오류·손님 문의 즉시 알림은 이 요약으로 옮기지 않는다**
 (`tests/unit/telegram-one-morning-digest.test.ts` 가 잠근다).
 

@@ -245,7 +245,7 @@ describe('굵은 제목에 새 변수가 생기면 사람이 본다', () => {
     'CATEGORY_LABELS[category]', 'MAX_ATTEMPTS', "action === 'request_changes' ? '수정 요청' : '제안 철회'", 'blindPct', 'captureFieldMatch.size', 'code', "dayPlan.day || '?'",
     'errors.total', 'finishReason', 'fmtUsd(revenue.usd)', 'formatPercent(thisWeek.llmFallbackRate)', 'formatPercent(thisWeek.mutatorFailureRate)', 'fromTo',
     'geminiActualCost.toFixed(3)', "isFailed ? '실패' : 'PENDING'", 'overQuota', 'profit.toFixed(2)', 'Math.round(profit * rate.rate).toLocaleString()', 'ratioPct', 'retryType',
-    "esc(HOOK_LABEL[v.hook] || v.hook || '안')", 'actH', 'actKmN', 'sourceLabel', 'status', 'swept', 'thisWeek.avgElapsedMs', "title || '오류'", 'truncatedCount', '((yTotal/1500)*100).toFixed(0)',
+    "esc(HOOK_LABEL[v.hook] || v.hook || '안')", 'actH', 'actKmN', 'sourceLabel', 'status', 'step', 'swept', 'thisWeek.avgElapsedMs', "title || '오류'", 'truncatedCount', '((yTotal/1500)*100).toFixed(0)',
   ];
   it('api/ 의 알림 제목 변수는 확인한 것뿐이다', () => {
     const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {

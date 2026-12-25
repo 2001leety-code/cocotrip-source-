@@ -17,7 +17,8 @@
  * 남의 예약 환불 가능 → PayPal 자금 victim 으로 다시 들어가지만 booking 데이터 손상.
  * 이제 Authorization Bearer 의 verified email 만 사용.
  */
-import { captureError } from './_shared/sentry.js';
+import { alertPaymentError } from './_shared/payment-error-alert.js';
+import { settleAlert } from './_shared/after-response.js';
 import { evaluateRefundPolicy } from './_refund-policy.js';
 import { refundStartTime } from './_shared/refund-start-time.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
@@ -149,7 +150,7 @@ async function sendRefundTelegram({ bookingRef, productType, paxCount, tourDate,
     // Fallback alert via admin channel (separate token → resilient to the
     // booking/dispatch channels being misconfigured). throttledTelegramAlert
     // also dedups via key so a Firestore brownout doesn't flood.
-    throttledTelegramAlert({
+    await throttledTelegramAlert({
       key: 'refund-telegram-partial-fail',
       channel: 'admin',
       severity: 'critical',
@@ -175,12 +176,14 @@ export default async function handler(req, res) {
     return res.end(JSON.stringify(_err('Method not allowed', 'METHOD_NOT_ALLOWED')));
   }
 
+  const seen = { bookingID: null }; // 맨 아래 catch 의 알림용
   try {
     let body = req.body;
     if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
     body = body || {};
 
     const { bookingID, reason = '' } = body;
+    seen.bookingID = bookingID;
     if (!bookingID) {
       res.writeHead(400, JSON_CORS);
       return res.end(JSON.stringify(_err('bookingID required', 'MISSING_FIELDS')));
@@ -380,7 +383,7 @@ export default async function handler(req, res) {
       if (outcomeUnknown) {
         // 🔴 이 알럿이 load-bearing 이다. REFUND_UNKNOWN 상태는 읽는 코드가 없다(CANCELING 과 동일) →
         //   텔레그램이 유일한 탐지 수단. throttle key 로 storm 시 flood 방지.
-        throttledTelegramAlert({
+        await settleAlert(throttledTelegramAlert({
           key: 'refund-outcome-unknown',
           channel: 'admin',
           severity: 'critical',
@@ -390,7 +393,7 @@ export default async function handler(req, res) {
             + `코드: ${escHtml(refundResult.code)}\n`
             + `→ PayPal 거래내역에서 환불 여부 확인 후 수동 확정`,
           context: { bookingID, code: refundResult.code },
-        }).catch(() => {});
+        }));
         res.writeHead(202, JSON_CORS);
         return res.end(JSON.stringify(_err('환불 처리를 확인 중입니다. 운영자가 확인 후 연락드립니다.', 'REFUND_PENDING_VERIFICATION')));
       }
@@ -413,6 +416,7 @@ export default async function handler(req, res) {
     //   (throttle 의 error_log 가 raw 전건 저장 → 측정기), FAILED 뒤집힘은 F4 webhook 이 REFUND_FAILED
     //   로 치유한다. refundStatus 는 아래 update 가 이미 PENDING 그대로 기록한다.
     if (refundResult.pending) {
+      // 기다리지 않는다 — 환불이 나간 뒤라 아래 예약 기록이 먼저다. 끝까지 보내는 일은 withOwnerAlert 가 Vercel 에 맡긴다.
       throttledTelegramAlert({
         key: 'refund-pending-observed',
         channel: 'admin',
@@ -501,7 +505,7 @@ export default async function handler(req, res) {
     // 2026-05-04: 어드민 텔레그램에는 친화적 라벨로 표시 (charter_custom_estimate →
     // "Custom Charter (Estimate — pending reconciliation)"). 어드민 검색은 booking 의
     // raw productType 필드로 가능.
-    sendRefundTelegram({
+    await settleAlert(sendRefundTelegram({
       bookingRef: booking.bookingRef || bookingID,
       productType: productDisplayLabel(booking.productType),
       paxCount: booking.paxCount,
@@ -513,7 +517,7 @@ export default async function handler(req, res) {
       airport: booking.airport,
       pickupLocation: booking.pickupLocation,
       dropoffLocation: booking.dropoffLocation,
-    });
+    }));
 
     // 6. 사용자 환불 안내 이메일 (4-lang, best-effort).
     // Launch P1-4 (2026-05-10): 사용자 자가 취소 시에도 환불 영수증 이메일 발송.
@@ -546,9 +550,9 @@ export default async function handler(req, res) {
     })));
   } catch (err) {
     console.error('[cancelBooking] Error:', err);
-    await captureError(err, {
-      route: '/api/cancelBooking',
-      method: req.method,
+    await alertPaymentError(err, {
+      source: 'cancelBooking', step: '예약 취소·환불', ref: seen.bookingID,
+      next: '환불이 나갔는데 예약이 그대로일 수 있음 — PayPal 거래내역과 예약 상태를 함께 확인. 자세한 오류는 Sentry.',
     });
     res.writeHead(500, JSON_CORS);
     return res.end(JSON.stringify(_err(err.message, 'INTERNAL_ERROR')));

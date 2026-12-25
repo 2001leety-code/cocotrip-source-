@@ -21,6 +21,7 @@ import { triggerBookingProcessor } from './_shared/booking-processor-trigger.js'
 import { throttledTelegramAlert } from './_shared/telegram-throttle.js';
 import { blockedTripStart } from './_shared/day-blocks.js';
 import { notify } from './_shared/notify.js';
+import { alertPaymentError } from './_shared/payment-error-alert.js';
 import { buildCartChildBookings, cartLineUsdAmounts } from './_shared/cart-capture.js';
 import { confirmSlotLock, readSlotFields } from './_shared/slot-capacity.js';
 import { toMinorUnits, verifyCaptureIntegrity } from './_shared/paypal-capture-verify.js';
@@ -57,7 +58,7 @@ export default async function handler(req, res) {
   }
 
   // r22: claimed attempt not yet handed to the capture POST — an unexpected exception deletes an UNPROVEN request's record.
-  const preCapture = { attempt: null, proven: false };
+  const preCapture = { attempt: null, proven: false, orderID: null };
   try {
     let body = req.body;
     if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
@@ -65,6 +66,7 @@ export default async function handler(req, res) {
     const orderID = body.orderID;
     const userEmail = (body.userEmail || '').toLowerCase();
     if (!orderID) { res.writeHead(400, JSON_CORS); return res.end(JSON.stringify(_err('orderID is required', 'MISSING_FIELDS'))); }
+    preCapture.orderID = orderID;
 
     // v1: 장바구니 쿠폰 미지원 — promoCode/couponDocId 거부. 쿠폰 없음 = global-promo cap(PR#434)
     // 이슈 자체가 없음(안전 단순화). 총액 쿠폰(운영자 결정#2)은 v2.
@@ -577,6 +579,10 @@ export default async function handler(req, res) {
       await discardAttempt(preCapture.attempt, 'unproven-exception', { voidOrder: false })
         .catch((e) => console.warn('[captureCartOrder] unproven attempt cleanup failed:', e.message));
     }
+    await alertPaymentError(err, {
+      source: 'captureCartOrder', step: '결제 받기 (장바구니)', ref: preCapture.orderID,
+      next: '손님 화면은 결제 실패로 보임 — PayPal 에서 결제 여부, 예약 기록이 있는지 확인. 자세한 오류는 Sentry.',
+    });
     // r22 S3: fixed text — the original message stays in the log only.
     res.writeHead(500, JSON_CORS);
     res.end(JSON.stringify(_err('Payment could not be processed right now — please try again or contact us.', 'INTERNAL_ERROR')));
