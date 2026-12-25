@@ -26,7 +26,7 @@ const { default: offerApi } = await import('../../api/driver-offer.js');
 // @ts-expect-error — ESM .js
 const { default: adminMembers } = await import('../../api/admin-dispatch-members.js');
 // @ts-expect-error — ESM .js
-const { driversOf, listPartnerDispatches, memberPartnerOffers, sendPartnerDispatch, sweepPartnerDispatches, PARTNER_DISPATCHES } = await import('../../api/_shared/partner-dispatch.js');
+const { listPartnerDispatches, memberPartnerOffers, sendPartnerDispatch, sweepPartnerDispatches, PARTNER_DISPATCHES } = await import('../../api/_shared/partner-dispatch.js');
 // @ts-expect-error — ESM .js
 const { RUNTIME_FLAG_KEYS } = await import('../../api/_shared/runtime-flags.js');
 
@@ -52,9 +52,9 @@ const invite = async (name: string, company = '') => {
 const as = (one: any) => { world.user = { ok: true, email: one.email, uid: `uid-${one.name}`, emailVerified: true, loginAt: 1 }; };
 let count = 0;
 const newKey = () => String(++count).padStart(43, 'k');
-/** 링크로 보낼 분은 지금 명단에 있는 분이 아니라고 확인한 것으로 보낸다 */
-const listed = async () => (await driversOf(world.db, boss.id)).map((one: any) => one.id);
-const send = async (form: any = {}, driver: any = DRIVER, more: any = {}) => call(partner, 'POST', { action: 'send', form: { ...FORM(), ...form }, driver: driver?.name ? { notOf: await listed(), ...driver } : driver, key: newKey(), ...more });
+/** 링크로 보낼 분은 지금 명단을 보고 확인한 것으로 보낸다 */
+const listed = () => world.db.docs.get(`dispatch_members/${boss.id}`)?.data?.listNo || 0;
+const send = (form: any = {}, driver: any = DRIVER, more: any = {}) => call(partner, 'POST', { action: 'send', form: { ...FORM(), ...form }, driver: driver?.name ? { checked: listed(), ...driver } : driver, key: newKey(), ...more });
 const tokenOf = (text: string) => /#t=([\w-]{43})$/.exec(text)![1];
 const answer = async (action: string, token: string, extra: any = {}) => (await call(offerApi, 'POST', { action, token, device: DEVICE_A, ...extra })).json.data;
 const stored = () => [...world.db.docs].filter(([key]: any) => key.startsWith(`${PARTNER_DISPATCHES}/`)).map(([, doc]: any) => doc.data);
@@ -90,7 +90,7 @@ describe('들어올 수 있는 분', () => {
     as(await invite('김가짜')); expect((await send()).status).toBe(403);
     as({ email: 'none@example.com', name: 'x' }); expect((await call(partner, 'GET')).status).toBe(403);
     as(await invite('다사장', '견본여행'));
-    expect((await call(partner, 'GET')).json.data).toEqual({ account: expect.any(String), company: '견본여행', drivers: [], dispatches: [] });
+    expect((await call(partner, 'GET')).json.data).toEqual({ account: expect.any(String), listNo: 0, company: '견본여행', drivers: [], dispatches: [] });
     expect((await call(partner, 'POST', { action: 'cancel', id })).status).toBe(404);
     expect(stored()[0].status).toBe('sent');
   });
@@ -241,7 +241,7 @@ describe('Astra 1회차 (2026-12-25)', () => {
     await call(adminMembers, 'POST', { action: 'remove', id: boss.id });
     await call(adminMembers, 'POST', { action: 'add', email: boss.email, name: '나사장', company: '견본여행' });
     const { account, ...rest } = (await call(partner, 'GET')).json.data;
-    expect(rest).toEqual({ company: '견본여행', drivers: [], dispatches: [] });
+    expect(rest).toEqual({ company: '견본여행', listNo: 0, drivers: [], dispatches: [] });
     expect(account).not.toBe(boss.id);
     expect((await send({}, DRIVER, { account: boss.id })).json.code).toBe('ACCOUNT_CHANGED'); // 앞 회사 때 열어 둔 화면
     expect((await call(partner, 'POST', { action: 'cancel', id })).json.code).toBe('NOT_FOUND');
@@ -297,7 +297,7 @@ describe('Astra 1회차 (2026-12-25)', () => {
     await acceptBy(tokenOf(made.text), { phone: DRIVER.phone });
     const { data } = world.db.docs.get(`${PARTNER_DISPATCHES}/${made.id}`);
     const start = Date.parse(`${data.date}T23:50:00+09:00`);
-    const again = (nowMs: number) => sendPartnerDispatch({ db: world.db, owner: { ...boss, company: '가짜관광' }, form: { ...FORM(), date: soon(8), time: '08:00' }, driver: { ...DRIVER, notOf: [] }, key: newKey(), againOf: made.id, origin: 'https://x.test', nowMs });
+    const again = (nowMs: number) => sendPartnerDispatch({ db: world.db, owner: { ...boss, company: '가짜관광' }, form: { ...FORM(), date: soon(8), time: '08:00' }, driver: { ...DRIVER, checked: 0 }, key: newKey(), againOf: made.id, origin: 'https://x.test', nowMs });
     expect((await again(start + 3_600_000)).code).toBe('STILL_LIVE');
     expect((await again(start + 13 * 3_600_000)).ok).toBe(true);
   });
@@ -319,10 +319,12 @@ describe('Astra 1회차 (2026-12-25)', () => {
     const kim = await join(await invite('김가짜'));
     for (const name of ['김가짜 기사님', '김가짜님', '(김가짜)']) expect((await send({}, { name, phone: DRIVER.phone })).json.code).toBe('USE_MEMBER');
     const nick = { name: '인천 형님', phone: DRIVER.phone };
-    for (const notOf of [undefined, true, [], ['x']]) expect((await send({}, { ...nick, notOf })).json.code).toBe('CHECK_DRIVER');
-    const seen = await listed();
-    await call(adminMembers, 'POST', { action: 'remove', id: kim.id });
-    expect((await send({}, { ...nick, notOf: seen })).json.code).toBe('CHECK_DRIVER'); // 쓰는 사이 초대가 지워졌다
+    const seen = listed();
+    for (const checked of [undefined, true, 'x', seen - 1]) expect((await send({}, { ...nick, checked })).json.code).toBe('CHECK_DRIVER');
+    const park = await join(await invite('박가짜')); // 쓰는 사이 한 분이 이어졌다가 초대가 지워져 명단은 처음과 같다
+    await call(adminMembers, 'POST', { action: 'remove', id: park.id });
+    expect((await call(partner, 'GET')).json.data).toMatchObject({ listNo: seen + 2, drivers: [{ id: kim.id }] });
+    expect((await send({}, { ...nick, checked: seen })).json.code).toBe('CHECK_DRIVER');
     expect((await send({}, nick)).status).toBe(200);
   });
 

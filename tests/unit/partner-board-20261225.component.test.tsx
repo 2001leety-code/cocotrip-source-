@@ -17,7 +17,7 @@ import { wholeNumber } from '../../src/pages/driver/driverText';
 
 const TRIP = { to: '강릉 안목', from: '서울역', pickup: '가짜로 1', dropoff: '가짜호텔', date: '2099-01-15', time: '09:00', pax: 4, payKrw: 123_000, payWhen: 'month', carrier: 'rental' };
 const one = (patch = {}) => ({ id: 'p1', state: 'sent', ...TRIP, driverName: '김가짜', memberId: '', sentAtMs: Date.now() - 60_000, expiresAtMs: Date.now() + 29 * 60_000, openedAtMs: 0, over: false, ...patch });
-const board = (dispatches: unknown[] = [], drivers: unknown[] = []) => { world.board = { account: 'a1', company: '가짜관광', drivers, dispatches }; };
+const board = (dispatches: unknown[] = [], drivers: unknown[] = [], listNo = 0) => { world.board = { account: 'a1', company: '가짜관광', listNo, drivers, dispatches }; };
 const type = (label: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 const [full, gone] = [vi.fn(), vi.fn()];
@@ -53,7 +53,7 @@ it('표지판을 채워 올리고, 글을 카톡으로 보낸다. 번호와 글�
   expect(world.post.mock.calls[0][0].key).toBe(world.post.mock.calls[1][0].key); // 다시 눌러도 같은 배차다
   expect(world.post.mock.calls[1][0]).toEqual({
     action: 'send', account: 'a1', key: expect.stringMatching(/^[\w-]{43}$/), form: { to: '강릉 안목', from: '서울역', pickup: '가짜로 1', dropoff: '가짜호텔', date: '2099-01-15', time: '09:00', payWhen: 'day', carrier: 'rental', pax: 4, payKrw: 123_000, confirmed: 'rental' },
-    driver: { name: '김가짜', phone: '01000001111', notOf: [] },
+    driver: { name: '김가짜', phone: '01000001111', checked: 0 },
   });
   const share = vi.fn(async () => {}); vi.stubGlobal('navigator', Object.create(window.navigator, { share: { value: share } }));
   press('카톡으로 보내기');
@@ -244,7 +244,9 @@ it('초대가 지워진 분이 아니라는 확인은 그 이름, 번호, 명단
   type(PHONE, '01000003333'); expect(checked()).toBe(false);
   fireEvent.click(screen.getByLabelText(OTHER)); type('기사님 이름', '부산 형님'); expect(checked()).toBe(false);
   fireEvent.click(screen.getByLabelText(OTHER)); expect(checked()).toBe(true);
-  board([], [{ id: 'm1', name: '박가짜', joined: true }, { id: 'm2', name: '최가짜', joined: true }]); document.dispatchEvent(new Event('visibilitychange'));
+  board([], [{ id: 'm1', name: '박가짜', joined: true }, { id: 'm2', name: '최가짜', joined: true }], 1); document.dispatchEvent(new Event('visibilitychange'));
   await screen.findByRole('button', { name: '최가짜' }); expect(checked()).toBe(false); // 쓰는 사이 명단이 바뀌었다
+  board([], [{ id: 'm1', name: '박가짜', joined: true }], 2); document.dispatchEvent(new Event('visibilitychange'));
+  await waitFor(() => expect(screen.queryByRole('button', { name: '최가짜' })).toBeNull()); expect(checked()).toBe(false); // 되돌아와도 되살아나지 않는다
   press('박가짜'); expect(screen.queryByLabelText(OTHER)).toBeNull();
 });

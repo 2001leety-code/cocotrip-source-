@@ -11,7 +11,7 @@ type State = 'sent' | 'accepted' | 'rejected' | 'locked' | 'expired' | 'cancelle
 interface Trip { to: string; from: string; pickup: string; dropoff: string; date: string; time: string; pax: number; payKrw: number; payWhen: string; carrier: string }
 interface Dispatch extends Trip { id: string; state: State; driverName: string; memberId: string; sentAtMs: number; expiresAtMs: number; openedAtMs: number; alerted: boolean; over: boolean }
 interface Driver { id: string; name: string; joined: boolean }
-interface Board { account: string; company: string; drivers: Driver[]; dispatches: Dispatch[] }
+interface Board { account: string; company: string; listNo: number; drivers: Driver[]; dispatches: Dispatch[] }
 
 const ERRORS: Record<string, string> = {
   INVALID_AREA: '지역을 알아보지 못했어요. "강릉", "서울 명동", "인천공항"처럼 시나 군 이름을 넣어 적어 주세요.',
@@ -86,7 +86,7 @@ export function PartnerBoard({ onFull, onGone }: { onFull: (full: boolean) => vo
   const stale = failed && <p className="dh-err" role="status">지금 상태를 확인하지 못했어요. 아래는 마지막으로 본 내용이에요.</p>;
   if (view && 'form' in view) {
     return (
-      <PartnerForm account={board.account} start={view.form} drivers={board.drivers} recent={board.dispatches.filter((one) => !one.memberId).map((one) => one.driverName)} onStale={load} onBack={() => go(null)} onSent={async (made, phone, date) => {
+      <PartnerForm account={board.account} listNo={board.listNo} start={view.form} drivers={board.drivers} recent={board.dispatches.filter((one) => !one.memberId).map((one) => one.driverName)} onStale={load} onBack={() => go(null)} onSent={async (made, phone, date) => {
         if (!here.current || account.current !== board.account) return; // 답을 기다리는 사이 로그아웃했거나 다른 회사로 바뀌었다
         setSent((now) => ({ ...now, [made.id]: { text: made.text, phone, untilMs: Date.parse(`${date}T00:00:00+09:00`) + 2 * 86_400_000 } }));
         await load();
@@ -217,8 +217,8 @@ interface Contacts { select: (what: string[]) => Promise<{ name?: string[]; tel?
 const contacts = () => (navigator as Navigator & { contacts?: Contacts }).contacts;
 
 /** drivers = 초대된 기사님(알림이 가고 바로가기에서 답한다). recent = 링크로 보냈던 기사님의 이름 */
-function PartnerForm({ account, start, drivers, recent, onStale, onBack, onSent }: {
-  account: string; start: Partial<Dispatch>; drivers: Driver[]; recent: string[]; onStale: () => Promise<void>; onBack: () => void;
+function PartnerForm({ account, listNo, start, drivers, recent, onStale, onBack, onSent }: {
+  account: string; listNo: number; start: Partial<Dispatch>; drivers: Driver[]; recent: string[]; onStale: () => Promise<void>; onBack: () => void;
   onSent: (made: { id: string; text: string }, phone: string, date: string) => Promise<void>;
 }) {
   const again = !!start.to;
@@ -235,9 +235,9 @@ function PartnerForm({ account, start, drivers, recent, onStale, onBack, onSent 
   const about = JSON.stringify([trip.carrier, driver.name.trim(), driver.phone.replace(/\D/g, ''), driver.memberId]);
   const confirmed = confirmedFor === about;
   const [error, setError] = useState('');
-  // 링크로 보낼 분은 명단에 있는 분도 초대가 지워진 분도 아니라고 확인받는다. 이름, 번호, 명단 가운데 하나라도 바뀌면(쓰는 사이 초대가 지워지면) 새로 확인한다
-  const notOf = drivers.map((one) => one.id);
-  const who = JSON.stringify([driver.name.trim(), driver.phone.replace(/\D/g, ''), notOf]);
+  // 링크로 보낼 분은 명단에 있는 분도 초대가 지워진 분도 아니라고 확인받는다. 이름, 번호, 명단 가운데 하나라도 바뀌면(쓰는 사이 초대가 지워지면) 새로 확인한다.
+  // listNo 는 명단이 바뀔 때마다 오르기만 해서, 명단이 되돌아와도 앞의 확인이 되살아나지 않는다
+  const who = JSON.stringify([driver.name.trim(), driver.phone.replace(/\D/g, ''), listNo]);
   const [otherFor, setOtherFor] = useState('');
   const other = !driver.memberId && otherFor === who;
   const [busy, setBusy] = useState(false);
@@ -266,7 +266,7 @@ function PartnerForm({ account, start, drivers, recent, onStale, onBack, onSent 
     if (!driver.memberId && !other) { setError(ERRORS.CHECK_DRIVER); return; }
     setBusy(true); setError('');
     try {
-      const person: { name?: string; phone?: string; memberId?: string; notOf?: string[] } = driver.memberId ? { memberId: driver.memberId } : { name: driver.name.trim(), phone: driver.phone.replace(/\D/g, ''), notOf };
+      const person: { name?: string; phone?: string; memberId?: string; checked?: number } = driver.memberId ? { memberId: driver.memberId } : { name: driver.name.trim(), phone: driver.phone.replace(/\D/g, ''), checked: listNo };
       const made = await askServer<{ id: string; text: string }>('/api/partner-dispatch', {
         action: 'send', account, key, ...(start.id ? { againOf: start.id } : {}), form: { ...rest, pax: count, payKrw: money, confirmed: confirmed ? trip.carrier : '' }, driver: person,
       });
