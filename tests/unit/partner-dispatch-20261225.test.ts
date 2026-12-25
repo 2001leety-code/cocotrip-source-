@@ -49,7 +49,7 @@ const invite = async (name: string, company = '') => {
   await call(adminMembers, 'POST', { action: 'add', email, name, company });
   return { ...(await members()).find((one: any) => one.email === email), email };
 };
-const as = (one: any) => { world.user = { ok: true, email: one.email, uid: `uid-${one.name}`, emailVerified: true }; };
+const as = (one: any) => { world.user = { ok: true, email: one.email, uid: `uid-${one.name}`, emailVerified: true, loginAt: 1 }; };
 let count = 0;
 const newKey = () => String(++count).padStart(43, 'k');
 const send = (form: any = {}, driver: any = DRIVER, more: any = {}) => call(partner, 'POST', { action: 'send', form: { ...FORM(), ...form }, driver, key: newKey(), ...more });
