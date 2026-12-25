@@ -174,7 +174,7 @@ describe('one answer for every price and booking question', () => {
     // "Give it back" is a thing or money: never guessed. One answer that tells both and how to cancel, no rule that could be read as "no refund", and a person.
     for (const text of ['우산 좀 돌려주세요', '请把包还给我', '카드가 든 가방을 돌려주세요', '카드가 든 가방을 오늘 돌려받을 수 있나요?', '카드가 든 가방을 차에 두고 내렸어요. 오늘 돌려받을 수 있나요?', '我把钱包落在车上了，请把钱包还给我。',
       '请把包还给我。车费扣了两笔，请退还一笔。', '重复扣款了，请用微信钱包退还多扣的那一笔。', '订金什么时候前可以用手机退还', '예약금 돌려주세요', '많이 받은 금액은 핸드폰으로 돌려주세요', 'please give me back the money', 'I want my deposit back', 'return my deposit please',
-      'Can I get my bag back?', 'お金を返してください', '请把钱还给我', '订金可以退还吗', '더 낸 돈은 전자지갑으로 돌려주세요', '결제는 됐는데 예약이 없어요. 돈 돌려주세요']) for (const raw of [line('answer', 'en', 'CXL-1'), line('answer', 'en', 'CAR-12'), line('answer', 'en', 'CAR-1'), line('hello', 'en', 'none'), 'CHECK | status=answer | lang=en | money=yes | entries=none']) {
+      'Can I get my bag back?', 'お金を返してください', '请把钱还给我', '订金可以退还吗', '더 낸 돈은 전자지갑으로 돌려주세요', '결제는 됐는데 예약이 없어요. 돈 돌려주세요']) for (const raw of [line('answer', 'en', 'CAR-12'), line('answer', 'en', 'CAR-1'), line('hello', 'en', 'none'), 'CHECK | status=answer | lang=en | money=yes | entries=none']) {
       const result = reply(raw, text);
       expect(result.reply.startsWith(`${HANDOFF_REPLY.en}\n\n${GIVE_BACK.en}`), text).toBe(true);
       expect(result.reply, text).not.toContain(byId.get('CXL-1')?.en);
@@ -182,6 +182,20 @@ describe('one answer for every price and booking question', () => {
       expect(result, text).toMatchObject({ escalate: true });
     }
     for (const lang of LANGS) expect(GIVE_BACK[lang]).not.toContain('24');
+    // The model reads it as a question about the rule, such as the deadline of a full refund: then the rule goes too, below what it is not for.
+    for (const text of ['예약금은 언제까지 전액 돌려받을 수 있나요?', '결제는 됐는데 예약이 없어요. 돈 돌려주세요', 'How late can I get my deposit back?']) {
+      const result = reply(line('answer', 'en', 'CXL-1'), text);
+      expect(result.reply, text).toContain(GIVE_BACK.en);
+      expect(result.reply, text).toContain(`${WRONG_PAYMENT.en}\n\n${byId.get('CXL-1')?.en}`);
+      expect(result.escalate, text).toBe(true);
+    }
+    // The model reads it as the tax refund of a shop: however the guest words it, nothing about a bag or a cancellation.
+    for (const text of ['I bought cosmetics. How do I get the tax back at the airport?', 'I paid VAT at the shop, can I get it back?', '쇼핑할 때 낸 세금 어디서 돌려받아요? 공항인가요?', '買い物で払った消費税は返ってきますか？', '买东西付的税怎么退给我？在哪里退税？']) {
+      const result = reply(line('answer', 'en', 'INFO-12'), text);
+      expect(result.reply, text).toContain(`${own?.en}\n\n${NOT_BOOKING.en}`);
+      for (const block of [GIVE_BACK.en, byId.get('CXL-1')?.en, WRONG_PAYMENT.en]) expect(result.reply, text).not.toContain(block);
+      expect(result.escalate, text).toBe(true);
+    }
     // The tax refund of a shop with "back" in it is still nothing but that.
     const backOnCard = reply(line('answer', 'en', 'INFO-12'), 'Can I get my tax refund back on my card?');
     expect(backOnCard.reply.startsWith(`${own?.en}\n\n${NOT_BOOKING.en}`)).toBe(true);
@@ -224,7 +238,8 @@ describe('one answer for every price and booking question', () => {
       const result = reply(line('answer', 'ko', id), text);
       expect(result.reply, text).toContain(own?.ko);
       const told = result.reply.includes(`${TAX_OR_BOOKING.ko}\n\n`) && result.reply.includes(byId.get('CXL-1')?.ko as string);
-      expect(told || (result.reply.includes(NOT_BOOKING.ko) && result.reply.includes(GIVE_BACK.ko)), text).toBe(true);
+      // "The money I paid yesterday" beside the tax can be the shop's: what to send for a booking, and the team.
+      expect(told || (result.reply.includes(NOT_BOOKING.ko) && (result.reply.includes(GIVE_BACK.ko) || result.reply.includes(CHAT_REST.ko))), text).toBe(true);
       expect(result.escalate, text).toBe(true);
     }
     // VAT in the price and money back: no rule on a guess, but the words that bring it, and the team.

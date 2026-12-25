@@ -101,7 +101,7 @@ const asksBack = text => BACK_WORDS.test(text.replace(TAX_REFUND, ' '));
 const GAVE_MONEY = /예약금|청구|초과|차액|과금|보증금|계약금|선금|환급|입금|송금|(?:낸|냈|보낸|보냈|지불한|지불했|결제한|결제했|결제된) ?(?:던 ?)?(?:돈|금액|거|것|건|는데|어|습)|내 돈|제 돈|\bovercharg|\bdeposits?\b|\bpaid\b|\b(?:was|were|been|got|already) charged\b|\bcharged (?:me|us|my|twice)\b|\b(?:my|our) money\b|\bmoney (?:i|we)\b|予約金|内金|前金|手付|預り金|入金|振り?込|(?:払|支払)(?:った|いました|い済)|订金|訂金|定金|押金|付的钱|付的錢|付了|付过|付過|已付|已支付|支付了|交的钱|交的錢|交了|我的钱|我的錢|转账|轉賬|轉帳/i;
 // The model says it too (money=, judged apart from its choice of entries, no answer counts as yes), for wordings and languages no list knows.
 const namesGivenMoney = (text, choice) => (Boolean(choice) && choice.money !== 'no') || asksBack(text) || TAX_WORDS.test(text) || text.search(TAX_REFUND) !== -1 || GAVE_MONEY.test(text);
-const ABOUT_BOOKING = /예약|투어|차량|차터|픽업|기사|여행|일정|결제|입금|요금|보증금|\b(?:book|reserv|tours?\b|deposit|pick ?up|trip|ride|charter|driver|transfer|paid|payment|fare)|予約|ツアー|送迎|チャーター|旅行|支払|料金|预订|預訂|预定|預定|行程|旅游|旅遊|包车|包車|接机|接機|司机|司機|订金|訂金|定金|付款|费用|費用/i;
+const ABOUT_BOOKING = /예약|투어|차량|차터|픽업|기사|보증금|\b(?:book|reserv|tours?\b|deposit|pick ?up|ride|charter|driver|transfer)|予約|ツアー|送迎|チャーター|预订|預訂|预定|預定|行程|包车|包車|接机|接機|司机|司機|订金|訂金|定金/i;
 /** Nothing but the tax refund of a shop: one sentence that says "tax refund" and names no booking and no other money back. Our own rule stays out then. */
 const onlyShopTax = text => text.search(TAX_REFUND) !== -1 && !asksChange(text) && !ABOUT_BOOKING.test(text) && !GAVE_MONEY.test(text.replace(TAX_REFUND, ' '))
   && text.split(/[.!?;。！？；\n]+/).filter(part => part.trim()).length === 1;
@@ -329,9 +329,11 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
   const pickedTax = ids.includes(TAX_ENTRY);
   // Also when the model answered only the other half of the message.
   const asksTax = pickedTax || text.search(TAX_REFUND) !== -1;
-  const back = asksBack(text) && !onlyShopTax(text);
-  // Beside a "give it back" the rule needs the guest's own word: the model can take a wrong charge for a cancellation.
-  const changes = asksChange(text) || (!back && (ids.some(id => /^(?:CXL|CHG)-/.test(id)) || (asksTax && !onlyShopTax(text))));
+  // The model read it as the tax refund of a shop and the message names a tax and nothing of ours: that answer, what to send for a booking, and the team for the rest.
+  const pickedRule = ids.some(id => /^(?:CXL|CHG)-/.test(id));
+  const shopTax = onlyShopTax(text) || (pickedTax && !pickedRule && !ABOUT_BOOKING.test(text) && !ids.includes(LOST_ENTRY) && (TAX_WORDS.test(text) || text.search(TAX_REFUND) !== -1));
+  const back = asksBack(text) && !shopTax;
+  const changes = asksChange(text) || pickedRule || (asksTax && !shopTax && !back);
   const bothRefunds = changes && (pickedTax || TAX_WORDS.test(text)) && byId.has(TAX_ENTRY) ? [byId.get(TAX_ENTRY), TAX_OR_BOOKING] : [];
   const dietary = DIETARY.test(text);
   const givenMoney = namesGivenMoney(text, choice);
@@ -355,7 +357,7 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
     ...(quote ? [QUOTE] : []),
   ];
   const partial = !known || quote || choice.status !== 'answer' || kept.length < picked.length || (dietary && !ids.includes(FOOD_ENTRY))
-    || (givenMoney && !kept.includes(TAX_ENTRY)) || (asksBack(text) && !back);
+    || (givenMoney && !kept.includes(TAX_ENTRY)) || (shopTax && (asksBack(text) || !onlyShopTax(text)));
   const whole = !(changes || back || kept.length || quote);
   if (whole) blocks.push(HANDOFF_REPLY); else if (partial && !quote && !changes && !back) blocks.push(CHAT_REST);
   const staff = whole || changes || back || partial || danger || givenMoney || kept.some(id => NEEDS_STAFF.has(id));
