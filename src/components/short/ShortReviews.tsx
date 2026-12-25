@@ -23,7 +23,9 @@ interface Rated { key: string; name: string; kind: string; count: number; averag
 /** 리뷰와 문의 짧게 보기: 끝나지 않은 문의가 먼저, 후기와 평점은 옆 갈래. */
 export function ShortReviews({ tickets, csLive, onReload, onNew, onAdvance, reviews, reviewsLive, reviewsError, average, drivers, targets }: {
   tickets: CSTicket[]; csLive: LiveState; onReload: () => void; onNew: () => void; onAdvance: (ticket: CSTicket) => Promise<void>;
-  reviews: ReviewEntry[]; reviewsLive: LiveState; reviewsError: string | null; average: string; drivers: DriverRating[]; targets: TargetRating[];
+  reviews: ReviewEntry[]; reviewsLive: LiveState; reviewsError: string | null; average: string; drivers: DriverRating[];
+  /** 위의 기사님 평점에 이미 든 후기는 뺀 것. 같은 후기를 두 번 세지 않는다. */
+  targets: TargetRating[];
 }) {
   const [tab, setTab] = useState<Tab>('open');
   const [openId, setOpenId] = useState<string | null>(null);
@@ -36,8 +38,7 @@ export function ShortReviews({ tickets, csLive, onReload, onNew, onAdvance, revi
   const waiting = (live: LiveState) => (live === 'failed' ? '못 읽었어요.' : '서버에 확인하는 중이에요.');
   const rated: Rated[] = [
     ...drivers.map((d) => ({ key: `d${d.driverChatId}`, name: d.driverName, kind: '기사님', count: d.totalReviews, average: d.averageRating, badge: BADGE[d.badge] })),
-    // 기사님께 바로 쓴 후기는 위의 기사님 평점에 들어 있다. 여기서 상품으로 한 번 더 세지 않는다.
-    ...targets.filter((t) => t.targetType !== DRIVER || !reviews.some((r) => r.targetId === t.targetId && r.driverChatId)).map((t) => ({ key: `t${t.targetId}`, name: t.targetId === 'unknown' ? '기록 없음' : t.targetType === DRIVER ? t.targetId : productName(t.targetId), kind: t.targetType === DRIVER ? '기사님' : '상품', count: t.totalReviews, average: t.averageRating, badge: BADGE[t.badge] })),
+    ...targets.map((t) => ({ key: `t${t.targetId}`, name: t.targetId === 'unknown' ? '기록 없음' : t.targetType === DRIVER ? t.targetId : productName(t.targetId), kind: t.targetType === DRIVER ? '기사님' : '상품', count: t.totalReviews, average: t.averageRating, badge: BADGE[t.badge] })),
   ];
   return (
     <>

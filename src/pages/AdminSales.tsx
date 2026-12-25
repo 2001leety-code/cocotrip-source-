@@ -253,6 +253,9 @@ export default function AdminSales() {
       .finally(() => { if (mine === asked.current) setLoading(false); });
   }, [fetchSales, days]);
 
+  /** 기간을 바꾼다. 앞 기간을 못 읽었다는 말은 새 기간의 말이 아니라서 지운다. */
+  const pickDays = (value: string) => { setLoading(true); setError(null); setDays(parseInt(value, 10)); };
+
   // user·days 가 바뀌면 자동 조회.
   // 🔴 setState 는 전부 promise 콜백 안에서만 한다 — effect 본문에서 동기로 setState 하면
   //   연쇄 렌더가 난다(react-hooks/set-state-in-effect). 그래서 `reload()` 를 그대로
@@ -285,7 +288,7 @@ export default function AdminSales() {
             <ShortSales data={data} days={days} late={dataDays !== days ? (error ? 'failed' : 'reading') : undefined}
               labels={[t.adminSales?.kpi?.today ||'오늘', t.adminSales?.kpi?.week ||'이번 주', t.adminSales?.kpi?.month ||'이번 달', t.adminSales?.kpi?.ytd ||'연 누적']}
               period={(
-                <select aria-label="기간" className="cs-pickbox shrink-0" value={days} onChange={(event) => setDays(parseInt(event.target.value, 10))}>
+                <select aria-label="기간" className="cs-pickbox shrink-0" value={days} onChange={(event) => pickDays(event.target.value)}>
                   {[7, 14, 30, 60, 90].map((n) => <option key={n} value={n}>최근 {n}일</option>)}
                 </select>
               )} />
@@ -304,7 +307,7 @@ export default function AdminSales() {
           <div className="flex items-center gap-2">
             <select
               value={days}
-              onChange={(e) => setDays(parseInt(e.target.value, 10))}
+              onChange={(e) => pickDays(e.target.value)}
               aria-label="기간" className="min-h-[44px] rounded-xl px-3 text-[15px] font-semibold text-white"
               style={cardStyle}
             >

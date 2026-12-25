@@ -99,6 +99,30 @@ function badgeFor(avg: number, count: number): 'gold' | 'silver' | 'none' {
   return 'none';
 }
 
+/** 후기를 받은 쪽마다 평점. 높은 것부터 10개. */
+function rateTargets(reviews: ReviewEntry[]): TargetRating[] {
+  const map = new Map<string, { sum: number; count: number; type: string }>();
+  reviews.forEach((r) => {
+    const key = r.targetId || 'unknown';
+    const prev = map.get(key) || { sum: 0, count: 0, type: r.targetType || '' };
+    prev.sum += Number(r.rating || 0);
+    prev.count += 1;
+    map.set(key, prev);
+  });
+  const arr: TargetRating[] = [];
+  map.forEach((v, targetId) => {
+    const avg = v.count > 0 ? v.sum / v.count : 0;
+    arr.push({
+      targetId,
+      targetType: v.type,
+      totalReviews: v.count,
+      averageRating: Math.round(avg * 10) / 10,
+      badge: badgeFor(avg, v.count),
+    });
+  });
+  return arr.sort((a, b) => b.averageRating - a.averageRating).slice(0, 10);
+}
+
 function shortLabel(targetId: string, targetType: string): string {
   // tour slug → human label (간이 변환)
   if (!targetId) return '미지정';
@@ -247,28 +271,9 @@ export default function ReviewManagement({ short = false }: { short?: boolean })
   }, [reviews]);
 
   // 타겟별 평점 집계
-  const targetRatings: TargetRating[] = useMemo(() => {
-    const map = new Map<string, { sum: number; count: number; type: string }>();
-    reviews.forEach((r) => {
-      const key = r.targetId || 'unknown';
-      const prev = map.get(key) || { sum: 0, count: 0, type: r.targetType || '' };
-      prev.sum += Number(r.rating || 0);
-      prev.count += 1;
-      map.set(key, prev);
-    });
-    const arr: TargetRating[] = [];
-    map.forEach((v, targetId) => {
-      const avg = v.count > 0 ? v.sum / v.count : 0;
-      arr.push({
-        targetId,
-        targetType: v.type,
-        totalReviews: v.count,
-        averageRating: Math.round(avg * 10) / 10,
-        badge: badgeFor(avg, v.count),
-      });
-    });
-    return arr.sort((a, b) => b.averageRating - a.averageRating).slice(0, 10);
-  }, [reviews]);
+  const targetRatings: TargetRating[] = useMemo(() => rateTargets(reviews), [reviews]);
+  // 짧게 보기는 기사님과 상품을 한 목록에 둔다. 위의 기사님 평점에 이미 든 후기만 빼고 센다.
+  const otherRatings: TargetRating[] = useMemo(() => rateTargets(reviews.filter((r) => !(r.targetType === 'driver' && r.driverChatId))), [reviews]);
 
   const totalReviews = reviews.length;
   const reviewValue = (value: number | string) => (reviewsLive === 'live' ? value : liveCount(reviewsLive, 0));
@@ -349,7 +354,7 @@ export default function ReviewManagement({ short = false }: { short?: boolean })
     return (
       <>
         <ShortReviews tickets={csTickets} csLive={csLive} onReload={() => { setCsLive('checking'); setCsReloadKey((key) => key + 1); }} onNew={() => setShowCsModal(true)} onAdvance={advanceTicketStatus}
-          reviews={reviews} reviewsLive={reviewsLive} reviewsError={error} average={avgAll} drivers={driverRatings} targets={targetRatings} />
+          reviews={reviews} reviewsLive={reviewsLive} reviewsError={error} average={avgAll} drivers={driverRatings} targets={otherRatings} />
         {modal}
       </>
     );

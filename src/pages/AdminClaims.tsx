@@ -9,7 +9,7 @@
  * gate, firestore.rules also enforces (`isAdminEmail()`).
  */
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { collection, query, orderBy, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { Shield, CheckCircle2, XCircle, Loader2, ExternalLink, Gift } from 'lucide-react';
 import { db } from '@/lib/firebase';
@@ -123,10 +123,12 @@ export default function AdminClaims() {
   };
   const short = useShortView();
   const [openId, setOpenId] = useState<string | null>(focusId ? focusId : null);
-  // 화면이 열려 있는 채로 다른 알림을 누르면 그 문의로 바꾼다.
-  const [shownFocus, setShownFocus] = useState(focusId);
-  if (shownFocus !== focusId) {
-    setShownFocus(focusId);
+  // 화면이 열려 있는 채로 알림을 누르면 그 문의로 바꾼다. 다른 문의를 보다가 같은 알림을 다시 눌러도 그렇다.
+  const { key: visit } = useLocation();
+  const aim = `${visit}:${focusId}`;
+  const [shownFocus, setShownFocus] = useState(aim);
+  if (shownFocus !== aim) {
+    setShownFocus(aim);
     if (focusId) setOpenId(focusId);
   }
   const [filter, setFilter] = useState<Status | 'all'>('pending');
