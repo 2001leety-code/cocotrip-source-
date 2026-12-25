@@ -16,6 +16,7 @@
 import { initAdminDb } from '../_shared/firebase-admin.js';
 import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import { notify } from '../_shared/notify.js';
+import { paymentAlertText } from '../_shared/payment-alert-text.js';
 import {
   triggerBookingProcessor,
   PENDING_PROCESSOR_RETRIES_COLLECTION,
@@ -69,13 +70,7 @@ export async function reportHeldOrphans(db, nowMs = Date.now()) {
       key: `held-retry-orphan-${orderID}`,
       channel: 'booking',
       severity: 'critical',
-      message: [
-        '🚨 <b>결제 완료·예약 저장됐는데 후속처리 intent 가 held 로 남음 — 수동 확인 필요</b>',
-        `<b>예약번호:</b> <code>${orderID}</code>`,
-        '',
-        '→ 메일·바우처 발송이 열리지 않았습니다. 자동 재시도하지 않습니다(슬롯·프로모 판정이 미확정일 수 있음).',
-        `→ <code>${PENDING_PROCESSOR_RETRIES_COLLECTION}/${orderID}</code> 와 예약 상태를 확인한 뒤 처리하세요.`,
-      ].join('\n'),
+      message: paymentAlertText('afterPaymentStuck', { ref: orderID, tech: [`${PENDING_PROCESSOR_RETRIES_COLLECTION}/${orderID}`, 'held'] }),
       context: { orderID, source: 'processor-retry-sweep' },
     }).catch(() => {});
   }
@@ -167,14 +162,9 @@ export default async function handler(req, res) {
           lastFailureReason: result.reason,
         });
         escalated++;
-        notify('booking', [
-          `⚠️ <b>booking-processor 결과 미상 — 수동 확인 필요</b>`,
-          `<b>예약번호:</b> <code>${orderID}</code>`,
-          `<b>결과:</b> ${result.outcome || '-'} / 저장 상태: ${result.docStatus || 'manual-intervention'}`,
-          `<b>단계 상태:</b> ${result.bodyExcerpt || '-'}`,
-          ``,
-          `→ 자동 재시도를 멈췄습니다. 실제 발송 여부·원인을 확인 후 처리하세요.`,
-        ].join('\n'), { ownerAlert: 'payment_issue' }).catch(() => {});
+        notify('booking', paymentAlertText(result.docStatus === 'permanent-failure' ? 'afterPaymentWrongData' : 'afterPaymentUnknown', {
+          ref: orderID, trip: payload, tech: [result.outcome, result.docStatus || 'manual-intervention', result.bodyExcerpt],
+        }), { ownerAlert: 'payment_issue' }).catch(() => {});
       } else {
         const nextAttempts = attempts + 1;
         if (nextAttempts >= MAX_ATTEMPTS) {
@@ -185,14 +175,10 @@ export default async function handler(req, res) {
             lastFailureReason: result.reason,
           });
           escalated++;
-          notify('booking', [
-            `🚨 <b>booking-processor 재시도 ${MAX_ATTEMPTS}회 실패 — 수동 개입 필요</b>`,
-            `<b>예약번호:</b> <code>${orderID}</code>`,
-            `<b>최종 실패사유:</b> ${result.reason}`,
-            ``,
-            `→ <code>${PENDING_PROCESSOR_RETRIES_COLLECTION}/${orderID}</code> 점검`,
-            `→ 수동 트리거: <code>POST /api/admin-replay-booking-notifications {orderID:"${orderID}"}</code>`,
-          ].join('\n'), { ownerAlert: 'payment_issue' }).catch(() => {});
+          notify('booking', paymentAlertText('afterPaymentGaveUp', {
+            ref: orderID, trip: payload,
+            tech: [`${MAX_ATTEMPTS}번 실패`, result.reason, `${PENDING_PROCESSOR_RETRIES_COLLECTION}/${orderID}`, `POST /api/admin-replay-booking-notifications {orderID:"${orderID}"}`],
+          }), { ownerAlert: 'payment_issue' }).catch(() => {});
         } else {
           await doc.ref.update({
             attempts: nextAttempts,

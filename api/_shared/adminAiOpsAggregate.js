@@ -6,6 +6,7 @@
  * bookingRef/order/capture 계열의 명시적 식별자가 bookings 와 일치할 때만 제거한다.
  */
 
+import { dispatchState } from './dispatch-state.js';
 import { isCsTicketOpen } from './cs-ticket-status.js';
 import { HELD_ORPHAN_AGE_MS } from './payment-fulfillment-recovery.js';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -80,11 +81,11 @@ function paymentStatus(raw, reservationStatus, sourceSystem) {
   return 'unknown';
 }
 
-function dispatchStatus(raw, label) {
-  const explicit = clean(raw.dispatchStatus);
-  if (explicit) return explicit;
-  if (raw.driverAssigned === true || clean(raw.driver) || clean(raw.driverName)
-    || clean(raw.driverChatId) || raw.acceptedAt) return 'accepted';
+function dispatchStatus(raw, label, nowMs) {
+  // 기사 이름은 보내는 순간 적힌다. 이름만 보고 '배차 완료' 라고 하면 거절·무응답·발송 실패가 묻힌다.
+  const { state, assigned, changed } = dispatchState(raw, nowMs);
+  if (assigned) return changed.length ? 'changed' : 'accepted';
+  if (state !== 'none') return state;
   if (lower(label).includes('ai-planner') || lower(label).includes('ai planner')) return 'not_required';
   return 'unknown';
 }
@@ -106,10 +107,10 @@ function identityTokens(id, raw) {
   return [...new Set(candidates.map((value) => clean(value)).filter(Boolean))];
 }
 
-function isExplicitlyUnassigned(raw) {
-  const accepted = lower(raw.dispatchStatus) === 'accepted';
-  const hasDriver = clean(raw.driver) || clean(raw.driverName) || clean(raw.driverChatId) || raw.acceptedAt;
-  return !(accepted || hasDriver);
+/** 가는 기사가 정해지지 않았다. 방금 보내서 답을 기다리는 10분은 할 일로 올리지 않는다. */
+function needsDriver(raw, nowMs) {
+  const { state, assigned } = dispatchState(raw, nowMs);
+  return !assigned && state !== 'waiting';
 }
 
 function requiresDispatch(raw) {
@@ -138,7 +139,7 @@ function reservationAction({ sourceSystem, raw, reservationStatus, tripAtMs, now
     return { priority: 'P1', nextAction: '예약 후속처리 확인', actionRequired: true };
   }
   if (sourceSystem === 'bookings' && status === 'confirmed' && tripAtMs > 0
-    && requiresDispatch(raw) && isExplicitlyUnassigned(raw)) {
+    && requiresDispatch(raw) && needsDriver(raw, nowMs)) {
     const untilTrip = tripAtMs - nowMs;
     if (untilTrip >= -DAY_MS && untilTrip <= 3 * DAY_MS) {
       return {
@@ -174,7 +175,7 @@ export function normalizeReservation(sourceSystem, id, raw = {}, nowMs = Date.no
     tripAtMs,
     reservationStatus,
     paymentStatus: paymentStatus(raw, reservationStatus, sourceSystem),
-    dispatchStatus: dispatchStatus(raw, label),
+    dispatchStatus: dispatchStatus(raw, label, nowMs),
     replyStatus: 'not_applicable',
     priority: action.priority,
     nextAction: action.nextAction,

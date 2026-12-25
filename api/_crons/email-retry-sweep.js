@@ -16,6 +16,7 @@ import { verifyCronRequest } from '../_shared/cron-auth.js';
 import { initAdminDb } from '../_shared/firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { notify } from '../_shared/notify.js';
+import { paymentAlertText } from '../_shared/payment-alert-text.js';
 import { sendEmail } from '../_send-email.js';
 import { PENDING_EMAIL_RETRIES_COLLECTION } from '../_shared/customer-email-trigger.js';
 import { isPreviewSuppressed, isNotificationSuppressed, emailSuppressedReceipt } from '../_shared/preview-notification-policy.js';
@@ -101,16 +102,10 @@ export default async function handler(req, res) {
           });
           escalated++;
           const ctx = data.context || {};
-          notify('booking', [
-            `🚨 <b>고객 이메일 재시도 ${MAX_ATTEMPTS}회 실패 — 수동 개입 필요</b>`,
-            `<b>받는 사람:</b> ${String(data.to).replace(/[<>&]/g, '_')}`,
-            ctx.bookingRef ? `<b>예약:</b> <code>${String(ctx.bookingRef).replace(/[<>&]/g, '_')}</code>` : '',
-            ctx.emailType ? `<b>종류:</b> ${ctx.emailType}` : '',
-            `<b>최종 사유:</b> ${reason.replace(/[<>&]/g, '_').slice(0, 250)}`,
-            ``,
-            `→ Firestore <code>${PENDING_EMAIL_RETRIES_COLLECTION}/${doc.id}</code> 점검`,
-            `→ 운영자가 직접 이메일 발송하거나 사용자에게 채팅 안내`,
-          ].filter(Boolean).join('\n'), { ownerAlert: 'payment_issue' }).catch(() => {});
+          notify('booking', paymentAlertText('guestMailGaveUp', {
+            ref: ctx.bookingRef, facts: [['받는 사람', data.to]],
+            tech: [ctx.emailType, `${MAX_ATTEMPTS}번 실패`, reason.slice(0, 250), `${PENDING_EMAIL_RETRIES_COLLECTION}/${doc.id}`],
+          }), { ownerAlert: 'payment_issue' }).catch(() => {});
         } else {
           await doc.ref.update({
             attempts: nextAttempts,

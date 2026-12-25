@@ -113,7 +113,7 @@ describe('paypal-webhook — 미결제로 닫은 주문에 결제 완료', () =>
     expect(JSON.parse(first.body)).toMatchObject({ status: 'payment_review' });
     expect(discord).toHaveLength(1);
     expect(discord[0]).toContain(`예약번호: ${ORDER}`);
-    expect(discord[0]).toContain('수동 확정/환불 판단');
+    expect(discord[0]).toContain('예약으로 받을지 환불할지 정해 주세요');
     expect((await fire('txn-2')).code).toBe(200);
     expect(discord).toHaveLength(1);
     expect(telegram).toHaveLength(0);

@@ -129,8 +129,8 @@ describe('PR #452 Z-H9 — booking-processor wires the guard', () => {
     const alertIdx = procSrc.indexOf("'booking-amount-nan'");
     expect(alertIdx).toBeGreaterThan(-1);
     const block = procSrc.slice(alertIdx - 400, alertIdx + 1500);
-    expect(block).toMatch(/Raw amount/);
-    expect(block).toMatch(/admin-update-booking/);
+    expect(block).toMatch(/paymentAlertText\('amountUnreadable'/);
+    expect(block).toMatch(/받은 값 \$\{String\(amount\)/);
   });
 
   it('regression guard: no more parseFloat(amount || 0) at the entry path', () => {

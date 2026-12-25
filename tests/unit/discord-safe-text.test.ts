@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createFakeFirestore, FieldValue as FakeFieldValue } from '../helpers/fake-firestore.js';
+import { paymentAlertText } from '../../api/_shared/payment-alert-text.js';
 
 let db: any;
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => db }));
@@ -242,10 +243,12 @@ describe('굵은 제목에 새 변수가 생기면 사람이 본다', () => {
   // 제목 줄은 거르지 않고 나간다. 아래는 2026-12-19 에 모두 읽어 손님이 쓴 값이 아님을 확인한 목록이다(코드·건수·비율·고정 이름).
   // 여기서 걸리면: 새 변수가 이름·숙소·요청사항·오류 원문일 수 있는지 먼저 보고, 아닐 때만 목록에 더한다.
   const CHECKED = [
-    'CATEGORY_LABELS[category]', 'MAX_ATTEMPTS', "action === 'request_changes' ? '수정 요청' : '제안 철회'", 'blindPct', 'captureFieldMatch.size', 'code', "dayPlan.day || '?'",
+    'CATEGORY_LABELS[category]', 'MAX_ATTEMPTS',
+    'alert.what', 'ALERTS.unknownAlert.what', // payment-alert-text.js 의 고정 글 — 변수가 없다는 것은 payment-alert-text-20261225.test.ts 가 본다
+    "action === 'request_changes' ? '수정 요청' : '제안 철회'", 'blindPct', 'code', "dayPlan.day || '?'",
     'errors.total', 'finishReason', 'fmtUsd(revenue.usd)', 'formatPercent(thisWeek.llmFallbackRate)', 'formatPercent(thisWeek.mutatorFailureRate)', 'fromTo',
-    'geminiActualCost.toFixed(3)', "isFailed ? '실패' : 'PENDING'", 'overQuota', 'profit.toFixed(2)', 'Math.round(profit * rate.rate).toLocaleString()', 'ratioPct', 'retryType',
-    "esc(HOOK_LABEL[v.hook] || v.hook || '안')", 'actH', 'actKmN', 'sourceLabel', 'status', 'swept', 'thisWeek.avgElapsedMs', "title || '오류'", 'truncatedCount', '((yTotal/1500)*100).toFixed(0)',
+    'geminiActualCost.toFixed(3)', 'overQuota', 'profit.toFixed(2)', 'Math.round(profit * rate.rate).toLocaleString()', 'ratioPct', 'retryType',
+    "esc(HOOK_LABEL[v.hook] || v.hook || '안')", 'actH', 'actKmN', 'sourceLabel', 'status', 'step', 'swept', 'thisWeek.avgElapsedMs', "title || '오류'", 'truncatedCount', '((yTotal/1500)*100).toFixed(0)',
   ];
   it('api/ 의 알림 제목 변수는 확인한 것뿐이다', () => {
     const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -288,8 +291,12 @@ describe('남길 줄 목록의 경계', () => {
     for (const head of ['📝 메모\n천천히', '변경: memo: a→b', '상세:\n불만', '사유: 아파서', '사유: -', '고객 사유: PLAN CHANGED', '고객 사유: PROMO_LIMIT_EXCEEDED']) {
       expect(discordSafeText(`❌ <b>알림</b>\n인원: 2명\n${head}${fake}`).split('\n').slice(1, -1), head).toEqual(['인원: 2명']);
     }
-    expect(discordSafeText(`🚨 <b>쿠폰 경합</b>\n사유: PROMO_LIMIT_EXCEEDED (X)\n자동환불: 실패 — 수동환불 필요`)).toContain('자동환불: 실패');
-    expect(discordSafeText('🚐 <b>배차 실패</b>\n<b>사유:</b> 차량 고장\n<b>환불액:</b> ₩350,000\n⚠️ captureID 없음 — 수동 환불 필요')).toMatch(/환불액: ₩350,000\n⚠️ captureID 없음/);
+    expect(discordSafeText(`🚨 <b>쿠폰 경합</b>\n사유: PROMO_LIMIT_EXCEEDED (X)\n⚠️ 시트 수동 갱신 필요`)).toContain('시트 수동 갱신 필요');
+    // 관리자가 적은 이유(굵은 이름표)는 빠지고, 우리가 정한 줄은 남는다.
+    const text = discordSafeText(paymentAlertText('dispatchCanceledNoRefund', { ref: 'CT-20261219-AB12', facts: [['이유', `${NAME} 차량 고장`], ['환불액', '₩350,000'], ['손님 메일', EMAIL]] }));
+    expect(text).toContain('환불액: ₩350,000');
+    expect(text).toContain('손님이 돈을 낸 곳에서 직접 전액 환불해 주세요.');
+    expect(text).not.toMatch(/홍길동|차량 고장|guest\.kim/);
   });
 
   it('진짜 큰 금액·날짜 두 개·건수 두 개는 남는다', () => {
