@@ -6,6 +6,9 @@ export const clock = (time: string) => {
   const [hour, minute] = time.split(':').map(Number);
   return `${hour < 12 ? '오전' : '오후'} ${hour % 12 || 12}시${minute ? ` ${minute}분` : ''}`;
 };
+/** 한국 시간의 오늘에서 plus 일 뒤 (YYYY-MM-DD) */
+export const koreanDate = (plus = 0, now = Date.now()) => new Date(now + 9 * 3_600_000 + plus * 86_400_000).toISOString().slice(0, 10);
+export const koreanTime = (ms: number) => clock(new Date(ms + 9 * 3_600_000).toISOString().slice(11, 16));
 export const minutesLeft = (ms: number) => `${Math.max(1, Math.ceil(ms / 60_000))}분`;
 
 /** 서버의 답에서 data 를 꺼낸다. 안 되면 code 를 던진다. */

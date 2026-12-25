@@ -79,11 +79,24 @@ button,a.call{display:flex;align-items:center;justify-content:center;width:100%;
 .no,a.call.no{background:none;color:#fff;font-size:19px;font-weight:600;min-height:54px;text-decoration:underline;text-underline-offset:4px}
 .copy{width:auto;min-height:44px;margin:9px 0 0;padding:0 14px;font-size:16px;font-weight:600;background:none;color:#fff;border:1.5px solid #fff;border-radius:0}
 button:disabled{opacity:.55}
-button:focus-visible,a:focus-visible,summary:focus-visible,.phone:focus-visible{outline:3px solid #fff;outline-offset:3px}
+button:focus-visible,a:focus-visible,summary:focus-visible,.phone:focus-visible,.find:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .who{display:block;font-weight:700;margin:16px 0 7px}
 .phone{display:block;width:100%;min-height:58px;border:0;border-radius:4px;background:#fff;color:var(--ink);font:inherit;font-size:25px;font-weight:700;letter-spacing:.05em;text-align:center;margin:0 0 12px}
 .phone::placeholder{color:#66635e;opacity:1;font-weight:500}
 .from{margin:0 28px 8px;border:3px solid var(--ink);outline:3px solid #fff;background:#fff;color:var(--ink);padding:6px 8px;text-align:center;font-size:19px;font-weight:700}
+.find{display:block;width:100%;min-height:52px;border:0;border-radius:4px;background:#fff;color:var(--ink);font:inherit;font-size:20px;font-weight:700;padding:0 12px;margin:0 0 8px}
+.find::placeholder{color:#66635e;opacity:1;font-weight:500}
+.tip{margin:0;font-size:17px;color:#d5cec2}
+.map{display:flex;gap:9px;margin:12px 0 4px}
+.map a.call{flex:1;min-width:0;margin:0;font-size:21px}
+.map a.no{flex:0 1 38%}
+.steps{margin:16px 0 14px}
+.steps p{margin:0 0 9px;font-size:18px;font-weight:700}
+.steps div{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.steps button{flex-direction:column;min-height:74px;margin:0;border:2.5px solid #8d8a85;background:none;color:#d5cec2;font-size:20px;font-weight:700;line-height:1.3}
+.steps button.next{border-color:#fff;background:#fff;color:var(--ink);font-weight:800}
+.steps button.done{border-color:#fff;background:var(--sign);color:#fff;opacity:1}
+.steps small{font-size:16px;font-weight:500}
 .note{background:var(--gold);color:var(--ink);padding:11px 13px;margin:0 0 14px;font-size:17px;font-weight:700;line-height:1.45}
 .stops{padding:0 8px;margin:14px 0 16px}
 .stops h2{font-size:21px;line-height:1.35;margin:0 0 2px}
@@ -127,7 +140,7 @@ h1,.lead,.note,.scene,.brand,.wait{position:relative;z-index:3}
 <script nonce="${nonce}">
 (function(){
 'use strict';
-var view=document.getElementById('view'),busy=false,timer=0,last=null,turn=0,leftText=null,typed='',inApp=false; // inApp = 배차 바로가기에서 열었다. 주소 줄도 뒤로 단추도 없는 창이라 목록으로 돌아가는 길을 둔다
+var view=document.getElementById('view'),busy=false,timer=0,last=null,turn=0,leftText=null,typed='',pressed='',inApp=false; // inApp = 배차 바로가기에서 열었다. 주소 줄도 뒤로 단추도 없는 창이라 목록으로 돌아가는 길을 둔다
 var road=null; // 달리는 길 그림. 손님 정보와 상관없는 꾸밈이다
 var closeAt=0,okAt=0,wonAt=0,scrolled=0,moved=0,soon=false,STALE=600000,KEEP=30*86400000,CHECKED=${JSON.stringify(STOP_NOTES_CHECKED)};
 // 본인 휴대폰 번호. 한 번 맞으면 이 폰에 이름과 함께 적어 두고, 같은 기사님 링크에서만 저절로 채운다(다른 분의 링크에는 채우지 않는다). 30일 동안 안 쓰면 지운다.
@@ -253,6 +266,66 @@ function drive(){
   }
   requestAnimationFrame(frame);
 }
+/** 운행하는 날: 타는 곳과 내리는 곳 길찾기, 그리고 상황 단추. 위치는 묻지 않는다 — 누른 때만 알린다. */
+var STEPS=[['go','출발했어요'],['here','타는 곳에 왔어요'],['aboard','손님 태웠어요'],['done','끝났어요']];
+function at(ms){var d=new Date(ms+324e5);return clock(('0'+d.getUTCHours()).slice(-2)+':'+('0'+d.getUTCMinutes()).slice(-2));}
+var mapTexts={}; // 기사님이 고친 말. 이 배차의 확정 화면을 보는 동안에만 있다
+/** 지도 앱으로 보내면 안 되는 글이면 까닭. '한 번 더' 는 예약에서 옮긴 말이라 기사님이 보고 한 번 더 누르면 보낸다. */
+var TWICE='예약에 적힌 말을 옮겼어요. 손님 이름, 호수, 비밀번호가 없으면 한 번 더 눌러 주세요.';
+// 도로명과 지번에 붙은 숫자, 그리고 호선, 출구, 터미널. 이것 말고 예약에 있는 숫자는 무엇인지 몰라 보내지 않는다
+var ROAD=/[가-힣0-9]*([^으\\s]로|길)\\s*[0-9]+(-[0-9]+)?(?![0-9]|번?길)|[a-z0-9-]*-(ro|gil)\\s*[0-9]+(-[0-9]+)?(?![0-9])|[0-9]+(-[0-9]+)?,?\\s*[a-z0-9-]+-(ro|gil)(?![a-z])|[가-힣]+[0-9]*(동|리)\\s*[0-9]+-[0-9]+(?![0-9])/g,STATION=/(^|[^0-9])제?[0-9]{1,2}\\s*(여객)?(터미널|호선|번\\s*출구)|(terminal|exit|line)\\s*[0-9]{1,2}(?![0-9])/g;
+function loose(t){return t.normalize('NFKC').toLowerCase().replace(STATION,' ').replace(ROAD,' ').match(/[0-9]+/g)||[];}
+function notForMap(text,where,guess){
+  var flat=function(t){return t.normalize('NFKC').replace(/\\s/g,'');},mine=flat(text);
+  // 예약에 손님 이름이 있으면 그 이름도 본다(한글 두 글자, 영어 네 글자부터)
+  var names=(where.guest||'').normalize('NFKC').toLowerCase().split(/[\\s,./()]+/).concat(flat(where.guest||'').toLowerCase()).filter(function(one){return one.length>=(/[a-z]/.test(one)?4:2);});
+  if(!mine)return '도로명이나 건물 이름을 적어 주세요.';
+  if(/[0-9]+(호(?!선)|층)|[0-9]{2,}동|비번|비밀|번호|암호|현관|공동|출입|도어|열쇠|님|pin[0-9]|(pass|gate|door|entry|access|key)code|password|room[0-9]|[*#\\/:]|[0-9]{5}|01[0-9]-/i.test(mine)||names.some(function(name){return mine.toLowerCase().indexOf(name)>=0;}))return '손님 이름, 호수, 비밀번호, 전화번호로 보이는 글이 있어요. 도로명이나 건물 이름만 남겨 주세요.';
+  if(mine===flat(guess))return '';
+  // 타는 곳을 찾을 때 내리는 곳을 붙이는 수도 있어 두 주소를 다 본다. 무엇인지 모르는 숫자는 막는다.
+  // 그 밖에는 말의 종류를 가리지 않는다: 두 글자라도, 숫자 하나라도 예약과 겹치면 기사님이 보고 한 번 더 누른다
+  var both=[where.pickup||'',where.dropoff||''],bare=function(t){return flat(t).toLowerCase().replace(/[^0-9a-z\\u0080-\\uffff]|·/g,'');};
+  var whole=both.some(function(one){return one&&mine.indexOf(flat(one))>=0;});
+  if(whole&&/[0-9]/.test(mine)||loose(text).some(function(one){return loose(both[0]).concat(loose(both[1])).indexOf(one)>=0;}))return '예약에서 옮긴 숫자는 호수나 비밀번호일 수 있어요. 도로명이나 건물 이름만 남겨 주세요.';
+  return both.some(function(one){
+    var from=bare(one),to=bare(text),digits=one.normalize('NFKC').match(/[0-9]+/g)||[];
+    for(var i=0;i+1<to.length;i++)if(from.indexOf(to.slice(i,i+2))>=0)return true;
+    return (text.normalize('NFKC').toLowerCase().replace(STATION,' ').match(/[0-9]+/g)||[]).some(function(n){return digits.indexOf(n)>=0;});
+  })?TWICE:'';
+}
+function rideDay(day,where){
+  var steps=day.steps,side=steps.aboard?'내리는 곳':'타는 곳',address=steps.aboard?where.dropoff:where.pickup;
+  if(!day.map&&!steps.done)note('지금 주소를 확인하고 있어요. 확인되면 길찾기가 나와요.');
+  if(day.map&&address&&!steps.done){
+    // 지도 앱에는 이 칸의 글만 넘어간다. 주소가 도로명, 호텔, 역 이름뿐일 때만 미리 적혀 있고(mapQuery) 아니면 비어 있다
+    var key=side+address,box=el('input','find'),label=el('label','who',side+', 지도에서 찾을 말'),map=el('div','map'),tip=el('p','tip','지도 앱에는 이 칸의 글만 넘어가요. 호수, 비밀번호, 손님 이름은 적지 마세요.'),links,bad='',seen='';
+    tip.setAttribute('role','status');
+    box.id='find';label.htmlFor='find';box.type='text';box.maxLength=300;box.autocomplete='off';box.placeholder='도로명이나 건물 이름';
+    var guess=(steps.aboard?day.map.dropoff:day.map.pickup)||'';box.value=key in mapTexts?mapTexts[key]:guess;
+    links=[['카카오맵','call','https://map.kakao.com/link/search/'],['네이버 지도','call no','https://map.naver.com/p/search/']].map(function(one){
+      var a=el('a',one[1],one[0]);a.target='_blank';a.rel='noopener noreferrer';
+      a.onclick=function(e){if(a.href)return;e.preventDefault();tip.textContent=bad;if(bad===TWICE){seen=box.value;aim();}else box.focus();};map.appendChild(a);return [a,one[2]];
+    });
+    // 보내면 안 되는 글일 때는 링크 자체가 없다. 길게 눌러 새 탭으로 열 수도 없다
+    function aim(){
+      bad=notForMap(box.value,where,guess);if(bad===TWICE&&seen===box.value)bad='';
+      links.forEach(function(one){if(bad)one[0].removeAttribute('href');else one[0].href=one[1]+encodeURIComponent(box.value.trim());one[0].tabIndex=0;one[0].setAttribute('role',bad?'button':'link');});
+    }
+    box.oninput=function(){mapTexts[key]=box.value;aim();};aim();
+    view.appendChild(label);view.appendChild(box);
+    view.appendChild(tip);view.appendChild(map);
+  }
+  if(!day.open&&!steps.go&&!steps.here&&!steps.aboard&&!steps.done)return;
+  var pad=el('section','steps'),grid=el('div'),last=-1;
+  STEPS.forEach(function(one,i){if(steps[one[0]])last=i;});
+  pad.appendChild(el('p','',say(last===3?'운행을 끝냈어요. 고생하셨어요.':'누르면 운영자에게 알려 드려요')));
+  STEPS.forEach(function(one,i){
+    var ms=steps[one[0]],b=el('button',ms?'done':i===last+1?'next':'',one[1]);b.type='button';b.disabled=!!ms||i<last||!day.open;
+    if(ms)b.appendChild(el('small','',at(ms)));
+    b.onclick=function(){pressed=one[0];send('step');};grid.appendChild(b);
+  });
+  pad.appendChild(grid);view.appendChild(pad);
+}
 /** 확정 표지판이 멀리서 다가와 제자리에 선다. */
 function arrive(box){
   if(!road)return;
@@ -298,7 +371,7 @@ function render(r){
   var prev=last,old=view.querySelector('.scene'),go=!!r.just&&r.state==='covered',came=r.state==='accepted'&&!!prev&&!!prev.just,box;
   if(!go&&!came)stopRoad();
   if(go&&!road&&!calm()){if(old)pass(old);drive();}
-  last=r;leftText=null;inApp=inApp||!!r.known;sender=r.sender||sender;var s=r.state,head;
+  last=r;leftText=null;inApp=inApp||!!r.known;sender=r.sender||sender;var s=r.state,head;if(s!=='accepted'&&s!=='covered')mapTexts={};
   if(s==='open'){
     head=put('새 배차 요청');head.className='quiet';
     leftText=el('p','top',left(r.msLeft));view.appendChild(leftText);
@@ -321,6 +394,7 @@ function render(r){
     box=scene(r.summary,[d.dropoff?['내리는 곳',d.dropoff,d.dropoff]:['가는 지역',d.van?'':r.summary.to||'운영자에게 확인해 주세요'],
       ['타는 곳',d.pickup||(d.van?'':'운영자에게 확인해 주세요'),d.pickup]],true);
     if(came)arrive(box);
+    if(r.day)rideDay(r.day,d);if(r.missed)note('통신이 끊겨 알리지 못했어요. 다시 눌러 주세요.',true);
     var list=el('dl','rows'),dd;view.appendChild(list);
     row(list,'손님',d.guest);row(list,'전화',d.phone);row(list,'메신저',d.messenger,true);
     row(list,'상품',d.product,true);row(list,'항공편',d.flight,true);
@@ -363,12 +437,14 @@ function send(what,quiet){
   var mine=++turn,asked=Date.now(),stay=moved,shown=!!last&&last.state==='accepted';clearTimeout(timer);
   var stop=new AbortController(),limit=setTimeout(function(){stop.abort();},15000);
   fetch('/api/driver-offer',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',signal:stop.signal,
-    body:JSON.stringify({action:what,token:token,device:device(),seen:last&&last.seen||'',phone:what==='accept'||what==='reject'?typed:''})})
+    body:JSON.stringify({action:what,token:token,device:device(),seen:last&&last.seen||'',phone:what==='accept'||what==='reject'?typed:'',step:what==='step'?pressed:undefined})})
   .then(function(res){return res.json();})
   .then(function(body){
     guard(); // 10분을 새 답으로 고쳐 세기 전에 먼저 본다 — 1초마다 도는 확인 사이에 온 답도 가린 뒤에 온 답으로 다룬다
     if(mine!==turn)return; // 그 사이 다른 단추를 눌렀거나 다른 링크를 열었다
     if(!body.ok)throw new Error('failed');
+    // 단추의 답에는 누른 때만 있다. 보던 글은 두고 단추만 바꾼 뒤 바로 지금의 주소를 묻는다. 그 사이 주소가 바뀌었을 수 있어 길찾기는 그 답이 온 뒤에 나온다
+    if(what==='step'&&body.data.state==='accepted'&&last&&last.state==='accepted'){busy=false;last.day=body.data.day;last.missed=false;render(last);ask();return;}
     var r=body.data,press=what==='accept'||what==='reject',just=what==='accept'&&r.state==='accepted';busy=false;if(just)wonAt=asked;
     if(press&&typed&&(r.state==='accepted'||r.state==='rejected'))myPhone(last&&last.driverName||r.driverName,typed);
     // 손님 정보(details)는 guest 로 물은 답에만 있다. 답은 물어본 뒤의 일을 모르므로, 묻고 나서 화면을 덮었다 열었거나 5초 넘게 걸린 답은 버리고 다시 묻는다.
@@ -390,9 +466,10 @@ function send(what,quiet){
   })
   .catch(function(){
     if(mine!==turn)return;
-    if(quiet){again();return;}
+    if(quiet){if(last&&last.day&&!last.day.map)soon=true;again();return;}
     busy=false;
     if(last&&last.state==='covered'){render(last).focus();again();return;}
+    if(what==='step'&&last&&last.state==='accepted'){last.missed=true;render(last);again();return;} // 운행 중에 주소를 거두지 않는다
     last=null;stopRoad();
     // 수락이 저장됐는지 모른다 — 됐다고도 안 됐다고도 하지 않고 다시 확인하게 한다.
     put('연결이 끊겼어요',what==='accept'?'수락이 됐는지 아직 몰라요. 아래를 눌러 확인해 주세요.':'통신 상태를 보고 다시 눌러 주세요.').focus();
@@ -400,7 +477,7 @@ function send(what,quiet){
   })
   .then(function(){clearTimeout(limit);});
 }
-window.addEventListener('hashchange',function(){token=read();memory='';opened={};last=null;okAt=wonAt=scrolled=0;busy=false;typed='';inApp=false;sender='';turn++;stopRoad();put('불러오는 중이에요');send('view');}); // 앞 배차의 손님 정보를 먼저 지우고, 10분도 보던 자리도 새로 센다
+window.addEventListener('hashchange',function(){token=read();memory='';opened={};mapTexts={};last=null;okAt=wonAt=scrolled=0;busy=false;typed='';inApp=false;sender='';turn++;stopRoad();put('불러오는 중이에요');send('view');}); // 앞 배차의 손님 정보를 먼저 지우고, 10분도 보던 자리도 새로 센다
 document.addEventListener('visibilitychange',resume);
 window.addEventListener('online',ask);
 window.addEventListener('pageshow',function(e){if(e.persisted)resume();});
