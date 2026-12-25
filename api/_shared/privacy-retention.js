@@ -161,6 +161,24 @@ export const BOOKING_TRIP_KEYS = Object.freeze([
  */
 export const bookingTripKeys = data => (data?.createdBy === 'admin' ? [...BOOKING_TRIP_KEYS, 'pickupTime'] : BOOKING_TRIP_KEYS);
 /**
+ * 배차 메모(운영자가 배차하며 적은 말, admin-update-booking.js). 손님 호텔·만나는 곳이 들 수 있어 여행 준비 정보다.
+ * 위 목록에 넣지 않고 따로 둔다 — 스위치가 달라서(PRIVACY_RETENTION_DISPATCH_MEMO_ENABLED) 이미 켜진 정리가 이것까지 바로 지우지 않게.
+ */
+export const DISPATCH_MEMO_KEY = 'dispatchMemo';
+/**
+ * 예약 상태는 끝났어도 환불이 아직 열려 있는가. PENDING 은 상태가 CANCELED·REFUNDED 인 채로 남고(cancelBooking.js·admin-booking-action.js)
+ * 나중에 실패로 뒤집힐 수 있다. 'COMPLETED' 말고는 모두 열린 것으로 본다.
+ * ponytail: 환불 웹훅은 refundStatus 를 고치지 않아 PENDING 이던 예약은 돈이 다 나간 뒤에도 남는다. 웹훅 자체도 PENDING 으로 올 수 있어
+ *   (paypal-webhook.js releaseSeatsAfterRefundWebhook) 환불 번호만으로는 끝났다고 못 본다 — 개수(heldRefund)로 보이니 쌓이면 웹훅이 상태를 적게 할 것.
+ * refundSource 'manual-pending' = 우리가 취소했지만 PayPal 에서 손으로 환불해야 하는 예약.
+ */
+export function bookingRefundOpen(d) {
+  const state = lower(d?.refundStatus);
+  if (state) return state !== 'completed';
+  return (Boolean(d?.refundRequestedAt) || lower(d?.refundSource) === 'manual-pending')
+    && !d?.refundedAt && lower(d?.status) !== 'refunded';
+}
+/**
  * 결제 기록 안 사본(used_paypal_orders.intent.body, payment_reviews.bookingPayload, cart_orders.lines[].booking).
  * 2026-12-11: 예약자(폼) 성·이름·이메일(booker*)도 전화처럼 사본에서는 지운다 — 결제한 예약은 예약 문서에 남고(계약 기록),
  *   결제를 안 끝낸 시도의 입력 연락처는 "예약 안 한 사람 연락처"라 오래 두지 않는다(capturePaypalOrder intent).

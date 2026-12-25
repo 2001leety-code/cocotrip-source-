@@ -8,6 +8,7 @@ import { normalizeDestinationToMatrixKey } from '@/components/charter/destinatio
 import type { WizardState } from '@/components/charter/types';
 import { FAR_TRANSFER, farKmKrw } from '../../api/_shared/far-fare.js';
 import { inSeoul } from '../../api/_shared/seoul-area.js';
+import { byRoad } from '@/lib/ferryIslands';
 import { hasStops, type RouteCoord, type RouteCoords } from '@/lib/charterRouteKm';
 import { fourTierStariaKRW } from '@/lib/transferQuote';
 
@@ -47,6 +48,21 @@ export function fareDestKey(state: WizardState): string | null {
 
 // 배를 타야 하는 섬(제주·울릉·흑산) — 자동차 길찾기가 뱃길을 거리로 돌려줄 수 있다.
 const offMainland = (p: RouteCoord) => p.lat < 33.8 || p.lng > 130.5 || p.lng < 125.7;
+
+/**
+ * 하루 투어에서 거리를 어림할 두 끝. 자리를 모르거나 하루 투어가 아니면 null.
+ * 2026-12-25: 호텔 주소를 적으면 값이 나오는 곳도 "서울 시내" 카드로 고르면 값 없이 문의로 빠졌다 → 카드도 요금표에 적힌 자리에서 똑같이 어림한다.
+ * byRoad 가 아니면(서울 → 제주) 차로 가는 값을 말하지 않고 문의로 둔다. 전에는 서울 호텔 → 성산일출봉이 하루 ₩1,326,025 이었다.
+ */
+export function dayTourEnds(state: WizardState): { origin: RouteCoord; dest: RouteCoord; byRoad: boolean } | null {
+  if (state.service !== 'day_tour') return null;
+  const origin = originPoint(state);
+  const dest = point(state.destLng, state.destLat);
+  return origin && dest ? { origin, dest, byRoad: byRoad(origin, dest) } : null;
+}
+
+/** 배를 타야 하는 하루 투어. 주소가 "여수시"로 읽혀도 거문도까지 차로 가지는 않는다 → 거리표에 있는 도시여도 값 없이 문의로 둔다. */
+export const ferryDayTour = (state: WizardState): boolean => dayTourEnds(state)?.byRoad === false;
 
 /**
  * 표에 없는 곳까지의 실제 도로 거리를 재야 하는 편도인가.
