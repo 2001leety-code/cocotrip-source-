@@ -25,6 +25,7 @@ import { escapeHtml } from '../_shared/escape.js';
 import { customerServiceLabel } from '../_shared/customer-labels.js';
 import { customerPickupLabel } from '../_shared/place-labels.js';
 import { isMeetingPointBooking, MEETING_POINT } from '../_shared/booking-details.js';
+import { isCancelledByAdmin } from '../_shared/admin-cancelled.js';
 
 // ── Firebase Admin 초기화 (daily-report.js 패턴 — FIREBASE_* / GOOGLE_SERVICE_ACCOUNT_KEY fallback) ──
 async function getDb() {
@@ -315,10 +316,12 @@ const refundReminderTask = async (dryRun = false) => {
   let suppressedCount = 0, emailNotification = null, operatorNotification = null;
   let skippedCount = 0;
   let errorCount = 0;
+  let cancelledCount = 0;
   const matched = [];
 
   for (const doc of snap.docs) {
     const b = doc.data();
+    if (isCancelledByAdmin(b)) { cancelledCount++; continue; } // 관리자 캘린더에서 취소한 예약에는 보내지 않는다
     matched.push({ id: doc.id, ref: b.bookingRef, email: b.payerEmail, sent: !!b.freeCancelReminderSent });
 
     if (b.freeCancelReminderSent) {
@@ -360,7 +363,7 @@ const refundReminderTask = async (dryRun = false) => {
 
   return {
     statusCode: 200,
-    body: { dryRun, targetDate: target, totalMatched: snap.size, sentCount, skippedCount, errorCount, matched, ...(suppressedCount > 0 ? { suppressedCount, emailNotification } : {}), ...(operatorNotification && isNotificationSuppressed(operatorNotification) ? { operatorNotification } : {}) },
+    body: { dryRun, targetDate: target, totalMatched: snap.size, sentCount, skippedCount, errorCount, cancelledCount, matched, ...(suppressedCount > 0 ? { suppressedCount, emailNotification } : {}), ...(operatorNotification && isNotificationSuppressed(operatorNotification) ? { operatorNotification } : {}) },
   };
 };
 

@@ -23,8 +23,23 @@
  */
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
-import { notify } from './_shared/notify.js';
+import { notify, within } from './_shared/notify.js';
+import { toMs } from './_shared/privacy-retention.js';
 import { checkIpRateLimit, getClientIp } from './_shared/ip-rate-limit.js';
+
+/** 24시간 안 중복 확인. 두 칸의 같음(==)으로만 묻고 날짜는 코드에서 본다 — createdAt 범위를 더하면 없는 색인 때문에 조회가 실패한다. */
+const DUPLICATE_WINDOW_MS = 24 * 60 * 60 * 1000;
+const DUPLICATE_SCAN_LIMIT = 50; // 한 사람이 한 플랜에 낸 신고 수. 시간당 5건 한도가 있어 넉넉하다.
+
+async function reportedRecently(db, planId, email) {
+  const snap = await db.collection('plan_complaints')
+    .where('planId', '==', planId)
+    .where('userEmail', '==', email)
+    .limit(DUPLICATE_SCAN_LIMIT)
+    .get();
+  const since = Date.now() - DUPLICATE_WINDOW_MS;
+  return snap.docs.some((doc) => (toMs(doc.data().createdAt) || 0) >= since);
+}
 
 export const maxDuration = 15;
 export const config = { runtime: 'nodejs' };
@@ -108,16 +123,14 @@ export default async function handler(req, res) {
       return json(res, rateCheck.status, _err(rateCheck.error, 'RATE_LIMITED'));
     }
 
-    // 같은 planId 에 대한 같은 user 의 중복 신고 차단 (24h 내)
-    if (userEmail) {
-      const dupSince = new Date(Date.now() - 24 * 60 * 60 * 1000);
-      const dupSnap = await db.collection('plan_complaints')
-        .where('planId', '==', planId)
-        .where('userEmail', '==', userEmail.toLowerCase().trim())
-        .where('createdAt', '>=', dupSince)
-        .limit(1)
-        .get();
-      if (!dupSnap.empty) {
+    // 같은 planId 에 대한 같은 user 의 중복 신고 차단 (24h 내). 확인이 실패하면 중복일 수 있어도 저장한다 — 신고를 잃는 쪽이 더 나쁘다.
+    const email = typeof userEmail === 'string' ? userEmail.toLowerCase().trim() : '';
+    if (email) {
+      const duplicate = await reportedRecently(db, planId, email).catch((err) => {
+        console.error('[submit-plan-complaint] duplicate check failed, saving anyway:', err.message);
+        return false;
+      });
+      if (duplicate) {
         return json(res, 409, _err('You already reported this plan in the last 24h.', 'DUPLICATE_REPORT'));
       }
     }
@@ -127,7 +140,7 @@ export default async function handler(req, res) {
       planId,
       reason,
       detail: String(detail).slice(0, 1000),
-      userEmail: userEmail ? userEmail.toLowerCase().trim() : null,
+      userEmail: email || null,
       status: 'open',  // open | reviewed | resolved
       createdAt: FieldValue.serverTimestamp(),
       // ip / userAgent 같은 fingerprint 는 보안 정책상 미수집
@@ -142,10 +155,12 @@ export default async function handler(req, res) {
       `Plan ID: <code>${planId}</code>\n` +
       `Complaint ID: <code>${docRef.id.slice(0, 12)}</code>\n` +
       `사유: <b>${reasonLabel}</b>\n` +
-      `신고자: ${userEmail || '익명'}\n\n` +
+      `신고자: ${email || '익명'}\n\n` +
       `상세:\n${truncatedDetail}\n\n` +
       `→ Firestore <code>plan_complaints/${docRef.id}</code>`;
-    void notify('booking', msg).catch((err) => console.error('[submit-plan-complaint] notify failed:', err.message));
+    // 응답 전에 기다린다(8초까지). 신고는 이미 저장됐으므로 알림이 실패해도 손님에게는 접수로 답한다.
+    const notified = await within(8000, notify('booking', msg).catch((err) => ({ ok: false, error: err.message })), { ok: false, error: 'timeout' });
+    if (!notified.ok) console.error('[submit-plan-complaint] notify failed:', notified.error || notified.delivery);
 
     return json(res, 200, _ok({
       complaintId: docRef.id,

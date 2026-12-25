@@ -18,6 +18,7 @@ import { isNotificationSuppressed, isPreviewSuppressed, operatorSuppressedReceip
 import { Buffer } from 'buffer';
 import { sendEmail } from '../_send-email.js';
 import { sendPlainOperatorAlert } from '../_shared/notify.js';
+import { isCancelledByAdmin } from '../_shared/admin-cancelled.js';
 
 async function getDb() {
   if (process.env.VERCEL_ENV === 'preview') {
@@ -67,9 +68,10 @@ export function reviewTargetDateKST(nowReal = new Date()) {
   return kst.toISOString().slice(0, 10);
 }
 
-/** 리뷰 요청 대상 자격: CONFIRMED + tourDate==대상 + 미발송 + 이메일 있음. */
+/** 리뷰 요청 대상 자격: CONFIRMED(관리자 취소 아님) + tourDate==대상 + 미발송 + 이메일 있음. */
 export function qualifiesForReview(b, targetDate) {
   if (!b || b.status !== 'CONFIRMED') return false;
+  if (isCancelledByAdmin(b)) return false; // 관리자 캘린더에서 취소한 예약 — status 는 CONFIRMED 로 남아 있다
   if (b.tourDate !== targetDate) return false;
   if (b.reviewRequestSent) return false;
   if (!b.payerEmail) return false;
