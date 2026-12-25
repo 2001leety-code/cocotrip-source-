@@ -602,7 +602,7 @@ export default async function handler(req, res) {
         context: { orderID },
       }));
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'single', ...paymentState(attempt.lock) })));
+      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'single', ...paymentState(attempt.lock), review: true })));
     }
     // r21: 일시 오류(OAuth·사전 확인·쿠폰 인프라) — 증명 있는 요청은 claim 만 해제(같은 주문 재시도), 증명 없는 요청은 기록 삭제
     //   (orderID 만 아는 사람의 입력이 남아 주인 결제에 재사용되지 않고, 쿠키 없는 손님도 같은 주문을 다시 시도할 수 있다).

@@ -1160,7 +1160,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       // 🔴 Server refuses a new order while an earlier capture in this browser is unresolved (either flow).
       if (!res.ok && json.code === 'PAYMENT_RECOVERY_PENDING' && typeof json.orderID === 'string') {
         // C-1: keep the server's product so another screen can tell this order is not its own.
-        remember({ orderID: json.orderID, flow: json.flow === 'cart' ? 'cart' : 'single', paymentStatus: json.paymentStatus === 'CAPTURED' ? 'CAPTURED' : 'CAPTURE_UNKNOWN', review: false, ...(typeof json.productType === 'string' ? { productType: json.productType } : {}) });
+        remember({ orderID: json.orderID, flow: json.flow === 'cart' ? 'cart' : 'single', paymentStatus: json.paymentStatus === 'CAPTURED' ? 'CAPTURED' : 'CAPTURE_UNKNOWN', review: json.bookingStatus === 'PAYMENT_REVIEW', ...(typeof json.productType === 'string' ? { productType: json.productType } : {}) });
         return;
       }
       if (!res.ok && json.code === 'RECOVERY_CHECK_UNAVAILABLE') { setRecheckOnly(true); setError(concertVan && typeof json.error === 'string' ? json.error : rc.checkUnavailable); return; }

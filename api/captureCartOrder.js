@@ -227,7 +227,7 @@ export default async function handler(req, res) {
         context: { orderID },
       }));
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState(attempt.lock) })));
+      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState(attempt.lock), review: true })));
     }
     //   r23: only an EXPLICIT false is unproven (pre-r22 records without the field replay like main). Cart inputs carry no coupon.
     if (noPostYet && reconcileOnly && (attempt.lock.intentProven === false || savedByOther)) {
@@ -559,7 +559,7 @@ export default async function handler(req, res) {
       if (seatWaits) await updateAttempt(attempt, seatWaitPatch(attempt.lock)).catch(() => {});
       await releaseAttemptClaim(attempt);
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified }) }), reviewReason: seatWaits ? 'seat_wait' : 'seat_check' }));
+      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified }), review: fullLines.length > 0 }), reviewReason: seatWaits ? 'seat_wait' : 'seat_check' }));
     }
 
     // 5. 라인별 booking-processor fan-out (payload.orderID=childOrderID, retryDocId=childOrderID). Held intents
@@ -577,7 +577,7 @@ export default async function handler(req, res) {
       const now = releaseErr.code === 'BOOKING_CHANGING' ? await answerFromBooking({ db, orderID, flow: 'cart', lock: { ...attempt.lock, captureVerified }, childIDs: bookingIDs }).catch(() => null) : null;
       res.writeHead(202, JSON_CORS);
       if (now && now.body.reviewReason === 'cancel_running') return res.end(JSON.stringify(hideClosed(now.body, intent, attempt.recovering)));
-      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified }) }), reviewReason: releaseErr.code === 'CLAIM_LOST' ? 'claim_lost' : 'intent_release_failed' }));
+      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified }), review: fullLines.length > 0 }), reviewReason: releaseErr.code === 'CLAIM_LOST' ? 'claim_lost' : 'intent_release_failed' }));
     }
     const stoppedLines = children.filter((child) => retryStatus[child.retryDocId] === 'stopped');
     if (stoppedLines.length > 0) {

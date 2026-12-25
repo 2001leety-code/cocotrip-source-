@@ -56,10 +56,10 @@ const SEND_BY_HAND = '안 갔으면 직접 보내 주세요. 간 걸 모르고 �
 /** what = 첫 줄 · money = [이름표, 글] · guest = 손님 화면 · note = 알아 둘 것 · todo = 지금 하실 일(1~2개, 하실 일이 없으면 글 하나). */
 const ALERTS = {
   // ── 결제 받기 ──
-  paidNoRecord: { icon: '🚨', what: '결제는 됐는데 우리 쪽 결제 기록이 없어요', money: PAID, guest: SEES_SAVING,
+  paidNoRecord: { icon: '🚨', what: '결제는 됐는데 우리 쪽 결제 기록이 없어요', money: PAID, guest: SEES_REVIEW,
     note: '예약은 저절로 만들어지지 않아요.',
     todo: ['PayPal 거래 내역에서 이 결제를 찾아 누가 낸 돈인지 봐 주세요.', '예약을 넣을지 환불할지 정해 주세요. 정하시면 이 알림을 클로드에게 보내 주세요.'] },
-  bookedNotPaid: { icon: '🚨', what: '예약은 있는데 PayPal에는 결제가 안 됐다고 나와요', money: PAID_UNKNOWN, guest: SEES_SAVING,
+  bookedNotPaid: { icon: '🚨', what: '예약은 있는데 PayPal에는 결제가 안 됐다고 나와요', money: PAID_UNKNOWN, guest: SEES_REVIEW,
     todo: [SEE_PAYPAL, `관리자 ${BOOKINGS}에서 이 예약을 찾아 결제와 맞는지 봐 주세요.`] },
   otherMember: { icon: '🚨', what: '주문한 회원과 결제한 회원이 서로 달라요', money: PAID_UNKNOWN, guest: '결제나 예약을 확인하는 중이라고 나와요',
     note: '새로 청구하거나 예약을 만들지 않고 멈춰 뒀어요.',

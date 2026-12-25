@@ -1193,7 +1193,8 @@ describe('기다리는 자리와 받기 (따로 한 검사에서 나온 것)', (
       const lookupOrder = async () => ({ state: 'captured', capture: { purchase_units: [{ payments: { captures: [{ status }] } }] } });
       expect((await resolveAbsentAttempt({ db: h.db, orderID: 'ORDER-LOST-1', flow: 'single', environment: 'live', proven: true, lookupOrder })).body.paymentStatus).toBe(said);
       const outcome: any = classifyCaptureResponse((await resolveAbsentAttempt({ db: h.db, orderID: 'ORDER-LOST-1', flow: 'single', environment: 'live', proven: true, lookupOrder })).body, 'ORDER-LOST-1');
-      expect(nextPointer(held as any, { ...held, paymentStatus: outcome.status, moneyMoved: outcome.moneyMoved } as any, false, 2)?.paymentStatus).toBe(said); // 브라우저에 남은 "받음"도 낮춘다
+      expect(outcome.kind).toBe(said === 'CAPTURED' ? 'review' : 'pending'); // 받은 돈인데 기록이 없으면 담당자가 정한다
+      expect(nextPointer(held as any, { ...held, paymentStatus: outcome.kind === 'review' ? 'CAPTURED' : outcome.status, moneyMoved: outcome.moneyMoved } as any, false, 2)?.paymentStatus).toBe(said); // 브라우저에 남은 "받음"도 낮춘다
     }
   });
 
@@ -1349,6 +1350,11 @@ describe('기다리는 자리와 받기 (따로 한 검사에서 나온 것)', (
     expect(review({ ...lock, stages: { promo: { state: 'completed', atMs: 1 } } })).toBe(false);
     expect(review({ ...started(1), promoToldAtMs: START, promoStageUnknown: false })).toBe(false); // 운영자가 받았다
     expect(review(lock)).toBe(false);
+    expect(review({ ...lock, reviewQuarantined: true })).toBe(true); // 금액이 맞지 않아 멈춤
+    expect(review({ ...lock, stages: { slot: { state: 'failed', code: 'SLOT_INACTIVE' } } })).toBe(true);
+    expect(review({ ...lock, stages: { slot_A: { state: 'failed', code: 'SLOT_FULL_AT_CAPTURE' } } })).toBe(true);
+    expect(review({ ...lock, stages: { slot_A: { state: 'failed', code: 'SLOT_INACTIVE' } } })).toBe(false); // 장바구니 줄은 이때 확정한다
+    expect(review({ ...lock, stages: { slot: { state: 'completed' } } })).toBe(false);
   });
 
   it('할인 한도 때문에 멈춘 예약을 운영자가 받으면, 손님이 다시 확인할 때 확정이라고 한다', async () => {
