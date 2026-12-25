@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect, useEffectEvent } from 'react';
+import { useMemo, useState, useEffect, useEffectEvent, useRef } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -12,6 +12,9 @@ import { addDoc, collection, serverTimestamp, query, orderBy } from 'firebase/fi
 import { toast, Toaster } from 'sonner';
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { ShortMenu } from '@/components/short/ShortMenu';
+import { ShortWarn } from '@/components/short/ShortParts';
+import { useShortView } from '@/lib/shortView';
 import { watchFresh } from '@/lib/watchFresh';
 import { adminErrorText } from '@/lib/adminErrorText';
 
@@ -65,6 +68,7 @@ export default function Admin() {
   const { user, loading, error } = useAuth();
   const { t } = useLanguage();
   const ta = t.admin;
+  const short = useShortView();
 
   // ── 무드 선불 충전 모달 (어드민 인라인 — /mood 이동 없이 여기서 충전) ──
   const [moodTopupOpen, setMoodTopupOpen] = useState(false);
@@ -88,6 +92,7 @@ export default function Admin() {
   const [bookingsFailed, setBookingsFailed] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [pushTesting, setPushTesting] = useState(false);
+  const pushSending = useRef(false); // 화면이 다시 그려지기 전의 두 번째 누름까지 막는다
 
   // ── 방문자 통계 (PostHog, 본인 제외) ──
   const [visitors, setVisitors] = useState<VisitorData | null>(null);
@@ -129,7 +134,8 @@ export default function Admin() {
   }, [user]);
 
   const handleTestPush = async () => {
-    if (!user) return;
+    if (!user || pushSending.current) return;
+    pushSending.current = true;
     setPushTesting(true);
     try {
       const idToken = await user.getIdToken();
@@ -145,6 +151,7 @@ export default function Admin() {
     } catch (err) {
       toast.error(`시험 알림을 보내지 못했습니다. ${adminErrorText(err)}`);
     } finally {
+      pushSending.current = false;
       setPushTesting(false);
     }
   };
@@ -388,9 +395,175 @@ export default function Admin() {
   ];
 
   const handleTestPushClick = () => {
+    if (pushSending.current) return;
     if (!window.confirm('알림을 등록해 둔 내 기기 모두에 시험 알림을 보냅니다. 보낼까요?')) return;
     void handleTestPush();
   };
+
+  const visitorsView = visitorsError ? (
+    <p role="alert" className="border-l-2 border-amber-300 pl-3 text-sm leading-6 text-amber-100">
+      방문자 수를 불러오지 못했습니다. {visitorsError}
+    </p>
+  ) : visitors ? (
+    <>
+      <dl className="grid grid-cols-3 gap-4 border-y border-white/[0.08] py-3">
+        {([
+          ['오늘', visitors.today.uniqueVisitors],
+          ['최근 7일', visitors.week.uniqueVisitors],
+          ['최근 30일', visitors.month.uniqueVisitors],
+        ] as const).map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-[13px] text-slate-300">{label}</dt>
+            <dd className="mt-0.5 text-lg font-bold tabular-nums text-white">{Number(value).toLocaleString()}명</dd>
+          </div>
+        ))}
+      </dl>
+      {visitors.topPages.length > 0 ? (
+        <div className="pt-3">
+          <h3 className="text-[13px] text-slate-300">많이 본 페이지</h3>
+          <ol className="mt-1">
+            {visitors.topPages.map((p) => (
+              <li key={p.path} className="flex items-baseline justify-between gap-3 py-1 text-[13px]">
+                <span className="min-w-0 break-all text-slate-300">{p.path}</span>
+                <span className="shrink-0 tabular-nums text-slate-400">{p.pageviews.toLocaleString()}번</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
+      {visitors.excludedAdmin ? <p className="mt-2 text-xs text-slate-400">내가 본 것은 뺐습니다.</p> : null}
+    </>
+  ) : visitorsLoading ? (
+    <p role="status" className="py-3 text-sm text-slate-400">불러오는 중입니다.</p>
+  ) : null;
+  const sheetView = (
+    <>
+      <button type="button" onClick={fetchBookings} disabled={loadingBookings}
+        className="mb-2 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-white/15 px-3 text-[13px] font-semibold text-slate-200 hover:bg-white/[0.06] disabled:opacity-50">
+        <RefreshCw className={`h-3.5 w-3.5 ${loadingBookings ? 'animate-spin' : ''}`} aria-hidden="true" />
+        {ta.bookings.refresh}
+      </button>
+      {bookingsFailed && bookings.length > 0 && !loadingBookings ? (
+        <p role="alert" className="mb-2 border-l-2 border-rose-400 pl-3 text-sm leading-6 text-rose-100">새로 불러오지 못했습니다. 아래는 예전에 불러온 목록입니다.</p>
+      ) : null}
+      {loadingBookings ? (
+        <p className="py-4 text-sm text-slate-400">{ta.loading}</p>
+      ) : bookingsFailed && bookings.length === 0 ? (
+        <p role="alert" className="py-4 text-sm text-rose-200">예약 목록을 불러오지 못했습니다. 예약이 없다는 뜻이 아닙니다.</p>
+      ) : bookings.length === 0 ? (
+        <p className="py-4 text-sm text-slate-400">{ta.bookings.empty}</p>
+      ) : (
+        <div className="overflow-x-auto rounded-xl border border-white/[0.08]">
+          <table className="w-full min-w-[760px] text-[13px]">
+            <thead>
+              <tr className="border-b border-white/[0.08] bg-white/[0.03] text-slate-300">
+                {bookingHeaders.map((h) => (
+                  <th key={h} className="whitespace-nowrap px-3 py-2.5 text-left font-semibold">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/[0.08]">
+              {bookings.map((b) => (
+                <tr key={b.id}>
+                  {bookingHeaders.map((h) => (
+                    <td key={h} className="max-w-[220px] truncate px-3 py-2.5 text-slate-200">{String(b[h] || '-')}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+  const tourForm = (
+    <form onSubmit={handleCreateTour} className="space-y-5">
+      <div>
+        <label className="mb-2 block text-sm font-bold text-slate-300">
+          {ta.tourForm.titleLabel}
+        </label>
+        <input
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          className="w-full rounded-xl border border-white/10 bg-white/[0.045] px-4 py-3 text-slate-100 outline-none transition-all placeholder:text-slate-600 focus:border-violet-300/60 focus:ring-2 focus:ring-violet-300/10"
+          placeholder={ta.tourForm.titlePlaceholder}
+        />
+      </div>
+
+      <div>
+        <label className="mb-2 block text-sm font-bold text-slate-300">
+          {ta.tourForm.descriptionLabel}
+        </label>
+        <textarea
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          className="w-full rounded-xl border border-white/10 bg-white/[0.045] px-4 py-3 text-slate-100 outline-none transition-all placeholder:text-slate-600 focus:border-violet-300/60 focus:ring-2 focus:ring-violet-300/10"
+          rows={4}
+          placeholder={ta.tourForm.descriptionPlaceholder}
+        />
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div>
+          <label className="mb-2 block text-sm font-bold text-slate-300">
+            {ta.tourForm.priceLabel}
+          </label>
+          <input
+            type="number"
+            value={price}
+            onChange={(e) => setPrice(parseFloat(e.target.value || '0'))}
+            className="w-full rounded-xl border border-white/10 bg-white/[0.045] px-4 py-3 text-slate-100 outline-none transition-all focus:border-violet-300/60 focus:ring-2 focus:ring-violet-300/10"
+            min={0}
+          />
+        </div>
+
+        <div>
+          <label className="mb-2 block text-sm font-bold text-slate-300">
+            {ta.tourForm.seatsLabel}
+          </label>
+          <input
+            type="number"
+            value={totalSeats}
+            onChange={(e) => setTotalSeats(parseFloat(e.target.value || '0'))}
+            className="w-full rounded-xl border border-white/10 bg-white/[0.045] px-4 py-3 text-slate-100 outline-none transition-all focus:border-violet-300/60 focus:ring-2 focus:ring-violet-300/10"
+            min={1}
+          />
+        </div>
+      </div>
+
+      <button
+        type="submit"
+        disabled={!canSubmit || isSubmitting}
+        className="w-full rounded-xl bg-violet-500 px-4 py-3 font-bold text-white transition-colors hover:bg-violet-400 disabled:opacity-50"
+      >
+        {isSubmitting ? ta.tourForm.submitting : ta.tourForm.submit}
+      </button>
+    </form>
+  );
+  const modals = (
+    <>
+      <MoodTopupModal open={moodTopupOpen} onClose={() => setMoodTopupOpen(false)} />
+      <MoodAccessManager open={moodAccessOpen} onClose={() => setMoodAccessOpen(false)} />
+      {driversOpen && <DispatchMembersManager onClose={() => setDriversOpen(false)} />}
+      <MoodPlacesManager open={moodPlacesOpen} onClose={() => setMoodPlacesOpen(false)} />
+    </>
+  );
+
+  if (short) {
+    return (
+      <div className="cs min-h-screen bg-[#111318] text-slate-100" translate="no">
+        <Toaster position="top-center" richColors />
+        <AdminPageHeader title="전체 메뉴" showBack={false} />
+        <main className="cs-main">
+          {error ? <ShortWarn>{error}</ShortWarn> : null}
+          <ShortMenu cards={statusCards} failed={pendingState === 'failed'} visitors={visitorsError ? 'failed' : visitors ? visitors.today.uniqueVisitors : null}
+            open={{ drivers: () => setDriversOpen(true), topup: () => setMoodTopupOpen(true), access: () => setMoodAccessOpen(true), places: () => setMoodPlacesOpen(true) }}
+            visitorsView={<>{visitorsView}<button type="button" onClick={loadVisitors} disabled={visitorsLoading} className="cg-button mt-3 w-full">{visitorsLoading ? '읽는 중' : '다시 읽기'}</button></>} sheetView={sheetView} tourForm={tourForm} onTestPush={handleTestPushClick} pushTesting={pushTesting} />
+        </main>
+        {modals}
+      </div>
+    );
+  }
 
   // ⚠️ 자체 loading 게이트 제거 (2026-07-03) — 인증 게이트는 AdminRoute가 이미 담당.
   // 여기서 또 useAuth loading을 기다리면 "불러오는 중..."에 갇히는 화면이 생김(prod 재현).
@@ -476,42 +649,7 @@ export default function Admin() {
               <RefreshCw className={`h-4 w-4 ${visitorsLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
             </button>
           </div>
-          {visitorsError ? (
-            <p role="alert" className="border-l-2 border-amber-300 pl-3 text-sm leading-6 text-amber-100">
-              방문자 수를 불러오지 못했습니다. {visitorsError}
-            </p>
-          ) : visitors ? (
-            <>
-              <dl className="grid grid-cols-3 gap-4 border-y border-white/[0.08] py-3">
-                {([
-                  ['오늘', visitors.today.uniqueVisitors],
-                  ['최근 7일', visitors.week.uniqueVisitors],
-                  ['최근 30일', visitors.month.uniqueVisitors],
-                ] as const).map(([label, value]) => (
-                  <div key={label}>
-                    <dt className="text-[13px] text-slate-300">{label}</dt>
-                    <dd className="mt-0.5 text-lg font-bold tabular-nums text-white">{Number(value).toLocaleString()}명</dd>
-                  </div>
-                ))}
-              </dl>
-              {visitors.topPages.length > 0 ? (
-                <div className="pt-3">
-                  <h3 className="text-[13px] text-slate-300">많이 본 페이지</h3>
-                  <ol className="mt-1">
-                    {visitors.topPages.map((p) => (
-                      <li key={p.path} className="flex items-baseline justify-between gap-3 py-1 text-[13px]">
-                        <span className="min-w-0 break-all text-slate-300">{p.path}</span>
-                        <span className="shrink-0 tabular-nums text-slate-400">{p.pageviews.toLocaleString()}번</span>
-                      </li>
-                    ))}
-                  </ol>
-                </div>
-              ) : null}
-              {visitors.excludedAdmin ? <p className="mt-2 text-xs text-slate-400">내가 본 것은 뺐습니다.</p> : null}
-            </>
-          ) : visitorsLoading ? (
-            <p role="status" className="py-3 text-sm text-slate-400">불러오는 중입니다.</p>
-          ) : null}
+          {visitorsView}
         </section>
 
         <section className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
@@ -526,42 +664,7 @@ export default function Admin() {
               <ChevronDown className="h-4 w-4 shrink-0 text-slate-500 group-open:rotate-180" aria-hidden="true" />
             </summary>
             <div className="pb-4">
-              <button type="button" onClick={fetchBookings} disabled={loadingBookings}
-                className="mb-2 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-white/15 px-3 text-[13px] font-semibold text-slate-200 hover:bg-white/[0.06] disabled:opacity-50">
-                <RefreshCw className={`h-3.5 w-3.5 ${loadingBookings ? 'animate-spin' : ''}`} aria-hidden="true" />
-                {ta.bookings.refresh}
-              </button>
-              {bookingsFailed && bookings.length > 0 && !loadingBookings ? (
-                <p role="alert" className="mb-2 border-l-2 border-rose-400 pl-3 text-sm leading-6 text-rose-100">새로 불러오지 못했습니다. 아래는 예전에 불러온 목록입니다.</p>
-              ) : null}
-              {loadingBookings ? (
-                <p className="py-4 text-sm text-slate-400">{ta.loading}</p>
-              ) : bookingsFailed && bookings.length === 0 ? (
-                <p role="alert" className="py-4 text-sm text-rose-200">예약 목록을 불러오지 못했습니다. 예약이 없다는 뜻이 아닙니다.</p>
-              ) : bookings.length === 0 ? (
-                <p className="py-4 text-sm text-slate-400">{ta.bookings.empty}</p>
-              ) : (
-                <div className="overflow-x-auto rounded-xl border border-white/[0.08]">
-                  <table className="w-full min-w-[760px] text-[13px]">
-                    <thead>
-                      <tr className="border-b border-white/[0.08] bg-white/[0.03] text-slate-300">
-                        {bookingHeaders.map((h) => (
-                          <th key={h} className="whitespace-nowrap px-3 py-2.5 text-left font-semibold">{h}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-white/[0.08]">
-                      {bookings.map((b) => (
-                        <tr key={b.id}>
-                          {bookingHeaders.map((h) => (
-                            <td key={h} className="max-w-[220px] truncate px-3 py-2.5 text-slate-200">{String(b[h] || '-')}</td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+              {sheetView}
             </div>
           </details>
 
@@ -573,68 +676,7 @@ export default function Admin() {
             </button>
           {showForm && (
             <div className="pb-4 pt-2">
-              <form onSubmit={handleCreateTour} className="space-y-5">
-                <div>
-                  <label className="mb-2 block text-sm font-bold text-slate-300">
-                    {ta.tourForm.titleLabel}
-                  </label>
-                  <input
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    className="w-full rounded-xl border border-white/10 bg-white/[0.045] px-4 py-3 text-slate-100 outline-none transition-all placeholder:text-slate-600 focus:border-violet-300/60 focus:ring-2 focus:ring-violet-300/10"
-                    placeholder={ta.tourForm.titlePlaceholder}
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-2 block text-sm font-bold text-slate-300">
-                    {ta.tourForm.descriptionLabel}
-                  </label>
-                  <textarea
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    className="w-full rounded-xl border border-white/10 bg-white/[0.045] px-4 py-3 text-slate-100 outline-none transition-all placeholder:text-slate-600 focus:border-violet-300/60 focus:ring-2 focus:ring-violet-300/10"
-                    rows={4}
-                    placeholder={ta.tourForm.descriptionPlaceholder}
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-2 block text-sm font-bold text-slate-300">
-                      {ta.tourForm.priceLabel}
-                    </label>
-                    <input
-                      type="number"
-                      value={price}
-                      onChange={(e) => setPrice(parseFloat(e.target.value || '0'))}
-                      className="w-full rounded-xl border border-white/10 bg-white/[0.045] px-4 py-3 text-slate-100 outline-none transition-all focus:border-violet-300/60 focus:ring-2 focus:ring-violet-300/10"
-                      min={0}
-                    />
-                  </div>
-
-                  <div>
-                    <label className="mb-2 block text-sm font-bold text-slate-300">
-                      {ta.tourForm.seatsLabel}
-                    </label>
-                    <input
-                      type="number"
-                      value={totalSeats}
-                      onChange={(e) => setTotalSeats(parseFloat(e.target.value || '0'))}
-                      className="w-full rounded-xl border border-white/10 bg-white/[0.045] px-4 py-3 text-slate-100 outline-none transition-all focus:border-violet-300/60 focus:ring-2 focus:ring-violet-300/10"
-                      min={1}
-                    />
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={!canSubmit || isSubmitting}
-                  className="w-full rounded-xl bg-violet-500 px-4 py-3 font-bold text-white transition-colors hover:bg-violet-400 disabled:opacity-50"
-                >
-                  {isSubmitting ? ta.tourForm.submitting : ta.tourForm.submit}
-                </button>
-              </form>
+              {tourForm}
             </div>
           )}
           </div>
@@ -649,10 +691,7 @@ export default function Admin() {
         </section>
       </div>
 
-      <MoodTopupModal open={moodTopupOpen} onClose={() => setMoodTopupOpen(false)} />
-      <MoodAccessManager open={moodAccessOpen} onClose={() => setMoodAccessOpen(false)} />
-      {driversOpen && <DispatchMembersManager onClose={() => setDriversOpen(false)} />}
-      <MoodPlacesManager open={moodPlacesOpen} onClose={() => setMoodPlacesOpen(false)} />
+      {modals}
     </div>
   );
 }

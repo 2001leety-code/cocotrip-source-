@@ -5,12 +5,13 @@ import { db } from '@/lib/firebase';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { liveCount, watchFresh, type LiveState } from '@/lib/watchFresh';
+import { ShortReviews } from '@/components/short/ShortReviews';
 import { csTicketColumn } from '../../../api/_shared/cs-ticket-status.js';
 
 type CSPriority = 'low' | 'medium' | 'high' | 'critical';
-type CSTicketStatus = 'open' | 'in_progress' | 'resolved';
+export type CSTicketStatus = 'open' | 'in_progress' | 'resolved';
 
-interface CSTicket {
+export interface CSTicket {
   id: string;
   bookingId: string;
   customer: string;
@@ -55,11 +56,11 @@ interface ReviewDoc {
   bookingId?: string;        // 연관 예약
 }
 
-interface ReviewEntry extends ReviewDoc {
+export interface ReviewEntry extends ReviewDoc {
   id: string;
 }
 
-interface TargetRating {
+export interface TargetRating {
   targetId: string;
   targetType: string;
   totalReviews: number;
@@ -67,7 +68,7 @@ interface TargetRating {
   badge: 'gold' | 'silver' | 'none';
 }
 
-interface DriverRating {
+export interface DriverRating {
   driverChatId: number;
   driverName: string;
   totalReviews: number;
@@ -96,6 +97,30 @@ function badgeFor(avg: number, count: number): 'gold' | 'silver' | 'none' {
   if (avg >= 4.8) return 'gold';
   if (avg >= 4.5) return 'silver';
   return 'none';
+}
+
+/** 후기를 받은 쪽마다 평점. 높은 것부터 10개. */
+function rateTargets(reviews: ReviewEntry[]): TargetRating[] {
+  const map = new Map<string, { sum: number; count: number; type: string }>();
+  reviews.forEach((r) => {
+    const key = r.targetId || 'unknown';
+    const prev = map.get(key) || { sum: 0, count: 0, type: r.targetType || '' };
+    prev.sum += Number(r.rating || 0);
+    prev.count += 1;
+    map.set(key, prev);
+  });
+  const arr: TargetRating[] = [];
+  map.forEach((v, targetId) => {
+    const avg = v.count > 0 ? v.sum / v.count : 0;
+    arr.push({
+      targetId,
+      targetType: v.type,
+      totalReviews: v.count,
+      averageRating: Math.round(avg * 10) / 10,
+      badge: badgeFor(avg, v.count),
+    });
+  });
+  return arr.sort((a, b) => b.averageRating - a.averageRating).slice(0, 10);
 }
 
 function shortLabel(targetId: string, targetType: string): string {
@@ -127,7 +152,7 @@ function toTicket(id: string, data: Record<string, unknown>): CSTicket {
   };
 }
 
-export default function ReviewManagement() {
+export default function ReviewManagement({ short = false }: { short?: boolean }) {
   const [reviews, setReviews] = useState<ReviewEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -246,28 +271,9 @@ export default function ReviewManagement() {
   }, [reviews]);
 
   // 타겟별 평점 집계
-  const targetRatings: TargetRating[] = useMemo(() => {
-    const map = new Map<string, { sum: number; count: number; type: string }>();
-    reviews.forEach((r) => {
-      const key = r.targetId || 'unknown';
-      const prev = map.get(key) || { sum: 0, count: 0, type: r.targetType || '' };
-      prev.sum += Number(r.rating || 0);
-      prev.count += 1;
-      map.set(key, prev);
-    });
-    const arr: TargetRating[] = [];
-    map.forEach((v, targetId) => {
-      const avg = v.count > 0 ? v.sum / v.count : 0;
-      arr.push({
-        targetId,
-        targetType: v.type,
-        totalReviews: v.count,
-        averageRating: Math.round(avg * 10) / 10,
-        badge: badgeFor(avg, v.count),
-      });
-    });
-    return arr.sort((a, b) => b.averageRating - a.averageRating).slice(0, 10);
-  }, [reviews]);
+  const targetRatings: TargetRating[] = useMemo(() => rateTargets(reviews), [reviews]);
+  // 짧게 보기는 기사님과 상품을 한 목록에 둔다. 위의 기사님 평점에 이미 든 후기만 빼고 센다.
+  const otherRatings: TargetRating[] = useMemo(() => rateTargets(reviews.filter((r) => !(r.targetType === 'driver' && r.driverChatId))), [reviews]);
 
   const totalReviews = reviews.length;
   const reviewValue = (value: number | string) => (reviewsLive === 'live' ? value : liveCount(reviewsLive, 0));
@@ -275,6 +281,84 @@ export default function ReviewManagement() {
   const avgAll = totalReviews > 0
     ? (reviews.reduce((s, r) => s + Number(r.rating || 0), 0) / totalReviews).toFixed(1)
     : '0.0';
+
+  const modal = showCsModal && (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+      <div className="bg-[#181b22] border border-white/[0.08] rounded-2xl p-6 w-full max-w-md shadow-2xl">
+        <div className="flex justify-between items-center mb-4">
+          <h2 className="text-lg font-bold text-white">새 문의 적기</h2>
+          <button onClick={() => setShowCsModal(false)} className="text-gray-400 hover:text-white">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="space-y-3">
+          <div>
+            <label className="text-xs text-gray-400 mb-1 block">예약번호</label>
+            <input
+              type="text"
+              placeholder="CT-20260502-123"
+              value={newTicket.bookingId}
+              onChange={(e) => setNewTicket({ ...newTicket, bookingId: e.target.value })}
+              className="w-full bg-[#111318] border border-white/[0.08] rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FBBF24]"
+            />
+          </div>
+          <div>
+            <label className="text-xs text-gray-400 mb-1 block">고객명</label>
+            <input
+              type="text"
+              placeholder="(선택)"
+              value={newTicket.customer}
+              onChange={(e) => setNewTicket({ ...newTicket, customer: e.target.value })}
+              className="w-full bg-[#111318] border border-white/[0.08] rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FBBF24]"
+            />
+          </div>
+          <div>
+            <label className="text-xs text-gray-400 mb-1 block">우선순위</label>
+            <select
+              value={newTicket.priority}
+              onChange={(e) => setNewTicket({ ...newTicket, priority: e.target.value as CSPriority })}
+              className="w-full bg-[#111318] border border-white/[0.08] rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FBBF24]"
+            >
+              <option value="low">low — 일반 문의</option>
+              <option value="medium">medium — 응대 필요</option>
+              <option value="high">high — 긴급</option>
+              <option value="critical">critical — 환불/분쟁</option>
+            </select>
+          </div>
+          <div>
+            <label className="text-xs text-gray-400 mb-1 block">이슈 내용</label>
+            <textarea
+              rows={3}
+              placeholder="ex) 픽업 시간 30분 지연 / 차량 에어컨 불량 / 결제 금액 오차"
+              value={newTicket.issue}
+              onChange={(e) => setNewTicket({ ...newTicket, issue: e.target.value })}
+              className="w-full bg-[#111318] border border-white/[0.08] rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FBBF24] resize-none"
+            />
+          </div>
+
+          <button
+            onClick={createTicket}
+            disabled={csSubmitting || !newTicket.bookingId.trim() || !newTicket.issue.trim()}
+            className="w-full min-h-[44px] bg-[#FBBF24] hover:bg-[#FBBF24]/90 text-black rounded-lg text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-50"
+          >
+            {csSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+            티켓 생성
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  if (short) {
+    return (
+      <>
+        <ShortReviews tickets={csTickets} csLive={csLive} onReload={() => { setCsLive('checking'); setCsReloadKey((key) => key + 1); }} onNew={() => setShowCsModal(true)} onAdvance={advanceTicketStatus}
+          reviews={reviews} reviewsLive={reviewsLive} reviewsError={error} average={avgAll} drivers={driverRatings} targets={otherRatings} />
+        {modal}
+      </>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -524,74 +608,7 @@ export default function ReviewManagement() {
         )}
       </div>
 
-      {/* 신규 CS 티켓 모달 */}
-      {showCsModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="bg-[#181b22] border border-white/[0.08] rounded-2xl p-6 w-full max-w-md shadow-2xl">
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-lg font-bold text-white">새 문의 적기</h2>
-              <button onClick={() => setShowCsModal(false)} className="text-gray-400 hover:text-white">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              <div>
-                <label className="text-xs text-gray-400 mb-1 block">예약번호</label>
-                <input
-                  type="text"
-                  placeholder="CT-20260502-123"
-                  value={newTicket.bookingId}
-                  onChange={(e) => setNewTicket({ ...newTicket, bookingId: e.target.value })}
-                  className="w-full bg-[#111318] border border-white/[0.08] rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FBBF24]"
-                />
-              </div>
-              <div>
-                <label className="text-xs text-gray-400 mb-1 block">고객명</label>
-                <input
-                  type="text"
-                  placeholder="(선택)"
-                  value={newTicket.customer}
-                  onChange={(e) => setNewTicket({ ...newTicket, customer: e.target.value })}
-                  className="w-full bg-[#111318] border border-white/[0.08] rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FBBF24]"
-                />
-              </div>
-              <div>
-                <label className="text-xs text-gray-400 mb-1 block">우선순위</label>
-                <select
-                  value={newTicket.priority}
-                  onChange={(e) => setNewTicket({ ...newTicket, priority: e.target.value as CSPriority })}
-                  className="w-full bg-[#111318] border border-white/[0.08] rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FBBF24]"
-                >
-                  <option value="low">low — 일반 문의</option>
-                  <option value="medium">medium — 응대 필요</option>
-                  <option value="high">high — 긴급</option>
-                  <option value="critical">critical — 환불/분쟁</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-xs text-gray-400 mb-1 block">이슈 내용</label>
-                <textarea
-                  rows={3}
-                  placeholder="ex) 픽업 시간 30분 지연 / 차량 에어컨 불량 / 결제 금액 오차"
-                  value={newTicket.issue}
-                  onChange={(e) => setNewTicket({ ...newTicket, issue: e.target.value })}
-                  className="w-full bg-[#111318] border border-white/[0.08] rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FBBF24] resize-none"
-                />
-              </div>
-
-              <button
-                onClick={createTicket}
-                disabled={csSubmitting || !newTicket.bookingId.trim() || !newTicket.issue.trim()}
-                className="w-full min-h-[44px] bg-[#FBBF24] hover:bg-[#FBBF24]/90 text-black rounded-lg text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-50"
-              >
-                {csSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
-                티켓 생성
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {modal}
     </div>
   );
 }

@@ -9,7 +9,7 @@
  * gate, firestore.rules also enforces (`isAdminEmail()`).
  */
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { collection, query, orderBy, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { Shield, CheckCircle2, XCircle, Loader2, ExternalLink, Gift } from 'lucide-react';
 import { db } from '@/lib/firebase';
@@ -23,6 +23,8 @@ import { inquiryKind, normalizeInquiryStatus, inquiryContact, isServerVerifiedIn
 import InquiryResponsePanel, { type InquiryAckWorkflow, type InquiryResponseWorkflow } from '@/components/admin/InquiryResponsePanel';
 import { RuntimeFlagsPanel } from '@/components/admin/RuntimeFlagsPanel';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { ShortClaims } from '@/components/short/ShortClaims';
+import { useShortView } from '@/lib/shortView';
 
 type Tab = 'claims' | 'inquiries';
 type Status = 'pending' | 'approved' | 'rejected' | 'responded' | 'converted' | 'closed';
@@ -56,7 +58,7 @@ const COUPON_FIX_COPY = {
   },
 };
 
-interface ClaimRow {
+export interface ClaimRow {
   id: string;
   email: string;
   status: Status;
@@ -119,6 +121,16 @@ export default function AdminClaims() {
     params.delete('focus');
     setSearchParams(params, { replace: true });
   };
+  const short = useShortView();
+  const [openId, setOpenId] = useState<string | null>(focusId ? focusId : null);
+  // 화면이 열려 있는 채로 알림을 누르면 그 문의로 바꾼다. 다른 문의를 보다가 같은 알림을 다시 눌러도 그렇다.
+  const { key: visit } = useLocation();
+  const aim = `${visit}:${focusId}`;
+  const [shownFocus, setShownFocus] = useState(aim);
+  if (shownFocus !== aim) {
+    setShownFocus(aim);
+    if (focusId) setOpenId(focusId);
+  }
   const [filter, setFilter] = useState<Status | 'all'>('pending');
   // 문의 유형 필터 — 맞춤투어/버스/차터가 한 목록에 섞여 보이던 것 분리 (2026-07-04)
   const [kindFilter, setKindFilter] = useState<InquiryKind | 'all'>('all');
@@ -255,10 +267,11 @@ export default function AdminClaims() {
     const focused = focusId ? list.find(r => r.id === focusId) : undefined;
     return focused ? [focused, ...rows.filter(r => r.id !== focusId)] : rows;
   }, [list, filter, tab, kindFilter, focusId]);
-  // 손님이 쓴 요청사항은 한국어 전체 뜻을 먼저 보인다(스위치 reply_korean_enabled). 화면에 나온 앞쪽 40건만 옮긴다.
+  const opened = openId ? list.find((row) => row.id === openId) : undefined;
+  // 손님이 쓴 요청사항은 한국어 전체 뜻을 먼저 보인다(스위치 reply_korean_enabled). 화면에 나온 앞쪽 40건만, 짧게 보기에서는 연 것만 옮긴다.
   const koreanToken = useMemo(() => (user && tab === 'inquiries' ? () => user.getIdToken() : null), [tab, user]);
   const koreanOn = useReplyKoreanEnabled(koreanToken);
-  const requests = useMemo(() => (tab === 'inquiries' ? filtered.slice(0, 40).map((row) => row.details || row.notes || '') : []), [filtered, tab]);
+  const requests = useMemo(() => (tab !== 'inquiries' ? [] : (short ? (opened ? [opened] : []) : filtered.slice(0, 40)).map((row) => row.details || row.notes || '')), [filtered, opened, short, tab]);
   const korean = useKorean(requests, koreanOn ? koreanToken : null);
 
   if (!isAdmin) {
@@ -313,6 +326,153 @@ export default function AdminClaims() {
     const rows = target === 'claims' ? claims : inquiries;
     return `대기 ${rows.filter(row => row.status === 'pending').length}건`;
   };
+
+  const info = (row: ClaimRow) => (
+    <>
+      {row.status === 'rejected' && row.rejectReason && (
+        <p className="text-xs text-rose-300/80 italic mb-1 break-words">거절 사유: {row.rejectReason}</p>
+      )}
+
+      {tab === 'claims' && (
+        <div className="text-[15px] leading-6 text-slate-300 sm:text-sm space-y-1 sm:space-y-0.5">
+          {row.flightRef && <p className="break-all">항공 PNR: <span className="text-white/80">{row.flightRef}</span></p>}
+          {row.hotelRef && <p className="break-all">호텔 예약번호: <span className="text-white/80">{row.hotelRef}</span></p>}
+          {row.tripDates && <p>여행 일정: <span className="text-white/80">{row.tripDates}</span></p>}
+          {row.receipts && row.receipts.length > 0 && (
+            <div className="mt-1">
+              <p className="text-xs text-white/55 mb-1">영수증 ({row.receipts.length}건):</p>
+              <div className="flex flex-wrap gap-1.5">
+                {row.receipts.map((r, i) => (
+                  <a key={i} href={r.url} target="_blank" rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white/5 rounded-lg text-xs text-cyan-300 hover:bg-white/10 min-h-[44px] sm:min-h-0 break-all">
+                    <ExternalLink className="w-3 h-3 shrink-0" /> {r.name}
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'inquiries' && (
+        <div className="text-[15px] leading-6 text-slate-300 sm:text-sm space-y-1 sm:space-y-0.5">
+          {typeof row.recommendedTour === 'string' && typeof row.quotedKRW === 'number' && Number.isFinite(row.quotedKRW) && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <p className="break-words">투어: <span className="text-white/80">{row.recommendedTour}</span> · ₩{row.quotedKRW.toLocaleString()} / {row.hours || '?'}시간</p>
+              <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+                isServerVerifiedInquiryQuote(row)
+                  ? 'bg-emerald-500/15 text-emerald-300'
+                  : 'bg-amber-500/15 text-amber-300'
+              }`}>
+                {isServerVerifiedInquiryQuote(row) ? '서버 계산 참고견적' : '과거 앱 예상가 · 재확인 필요'}
+              </span>
+            </div>
+          )}
+          {row.name && (
+            <p className="break-words">성함: <span className="text-white/80">{row.name}</span>
+              {row.phone && ` · ${row.phone}`}
+              {row.whatsapp && <span> · WhatsApp: <span className="text-emerald-300">{row.whatsapp}</span></span>}
+            </p>
+          )}
+          {/* 일정 — 차터(startDate) / tour_custom·bus(eventDate) 폴백 */}
+          {(row.startDate || row.eventDate) && (
+            <p>일정: <span className="text-white/80">{row.startDate || row.eventDate}</span>
+              {row.pax != null && ` · ${row.pax}명`}{row.dayCount != null && ` · ${row.dayCount}일`}
+            </p>
+          )}
+          {/* 맞춤 투어 전용 — 지역·테마·예산 */}
+          {inquiryKind(row) === 'tour_custom' && (row.region || row.theme || row.budget) && (
+            <p className="break-words">
+              {row.region && <span>지역: <span className="text-white/80">{REGION_LABELS[row.region] || row.region}</span></span>}
+              {row.theme && <span>{row.region ? ' · ' : ''}테마: <span className="text-white/80">{row.theme}</span></span>}
+              {row.budget && <span>{(row.region || row.theme) ? ' · ' : ''}예산: <span className="text-white/80">{row.budget}</span></span>}
+            </p>
+          )}
+          {/* 요청사항 — 차터(notes) / tour_custom·bus(details) 폴백 */}
+          {(row.details || row.notes) && (koreanOn && requests.includes(row.details || row.notes || '')
+            ? <div><p className="text-white/50">요청사항</p><KoreanFirst text={row.details || row.notes || ''} meaning={korean.of(row.details || row.notes || '')} onRetry={korean.retry} className="break-words text-white/80" /></div>
+            : <p className="text-white/50 break-words">요청사항: {row.details || row.notes}</p>)}
+          {row.planId && (
+            <p className="break-all">플랜: <a href={`/my-plans/${row.planId}`} target="_blank" rel="noopener noreferrer" className="text-cyan-300 underline">{row.planId}</a></p>
+          )}
+        </div>
+      )}
+    </>
+  );
+  const decision = (row: ClaimRow) => row.status === 'pending' && (
+    <div className="flex flex-row sm:flex-col gap-2 sm:gap-1.5 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-white/[0.08]">
+      {tab === 'claims' && (
+        <button disabled={busyId === row.id || activeLive !== 'live'}
+          onClick={() => handleAction('pending_free_claims', row.id, row.email, 'approved')}
+          className="flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-[15px] sm:text-sm font-semibold disabled:opacity-40 min-h-[44px] flex-1 sm:flex-none">
+          {busyId === row.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+          승인
+        </button>
+      )}
+      <button disabled={busyId === row.id || activeLive !== 'live'}
+        onClick={() => handleAction(tab === 'claims' ? 'pending_free_claims' : 'charter_inquiries', row.id, tab === 'claims' ? row.email : inquiryContact(row), 'rejected')}
+        className="flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-[15px] sm:text-sm font-semibold disabled:opacity-40 min-h-[44px] flex-1 sm:flex-none">
+        <XCircle className="w-3.5 h-3.5" /> 거절
+      </button>
+    </div>
+  );
+  const answer = (row: ClaimRow) => tab === 'inquiries' && row.status !== 'rejected' && (
+    <InquiryResponsePanel
+      inquiryId={row.id}
+      email={row.email}
+      workflow={row.responseWorkflow}
+      ackWorkflow={row.ackWorkflow}
+      getIdToken={async () => {
+        const token = await user?.getIdToken();
+        if (!token) throw new Error('관리자 로그인이 필요합니다.');
+        return token;
+      }}
+    />
+  );
+  const couponFix = (
+    <>
+      <p className="text-xs sm:text-xs text-white/55 mb-3">
+        {couponFixCopy.summary}
+      </p>
+      <p className="text-xs sm:text-xs text-amber-200/80 mb-3">
+        {couponFixCopy.warning}
+      </p>
+      <div className="flex flex-col sm:flex-row gap-2">
+        <input
+          type="text"
+          value={couponFixInput}
+          onChange={e => setCouponFixInput(e.target.value)}
+          placeholder="uid 또는 이메일"
+          disabled={couponFixBusy}
+          className="flex-1 px-3 py-2 bg-white/[0.05] border border-white/[0.08] rounded-lg text-sm text-white placeholder:text-white/30 outline-none focus:border-emerald-400/40 disabled:opacity-40 min-h-[44px]"
+        />
+        <button
+          type="button"
+          onClick={handleCouponFix}
+          disabled={couponFixBusy || !couponFixInput.trim()}
+          className="px-4 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-1.5 min-h-[44px]"
+        >
+          {couponFixBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Gift className="w-3.5 h-3.5" />}
+          발급
+        </button>
+      </div>
+      {couponFixResult && (
+        <p className={`mt-2 text-[12px] break-words ${couponFixResult.kind === 'ok' ? 'text-emerald-300' : 'text-rose-300'}`}>
+          {couponFixResult.kind === 'ok' ? '성공: ' : '에러: '}{couponFixResult.msg}
+        </p>
+      )}
+    </>
+  );
+
+  if (short) {
+    return (
+      <ShortClaims rows={list} other={tab === 'claims' ? inquiries : claims} tab={tab} onTab={(next) => { setTab(next); setOpenId(null); setKindFilter('all'); }}
+        live={{ claims: claimsError ? 'failed' : claimsLoading ? 'checking' : claimsLive, inquiries: inquiriesError ? 'failed' : inquiriesLoading ? 'checking' : inquiriesLive }}
+        onRetry={() => { if (tab === 'claims') setClaimsReloadKey((value) => value + 1); else setInquiriesReloadKey((value) => value + 1); }}
+        kind={kindFilter} onKind={setKindFilter} kindLabels={KIND_LABELS} statusLabels={STATUS_LABELS} opened={opened} onOpen={setOpenId} info={info} decision={decision} answer={answer}
+        settings={<><RuntimeFlagsPanel onlyKeys={['inquiry_auto_ack_enabled']} /><h3 className="mt-5 pb-2 text-[15px] font-semibold text-white">가입 쿠폰을 못 받은 회원에게 주기</h3>{couponFix}</>} />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#111318] text-white">
@@ -422,107 +582,12 @@ export default function AdminClaims() {
                       <span className="text-xs text-white/55 shrink-0">{formatTs(row.createdAt)}</span>
                     </div>
 
-                    {row.status === 'rejected' && row.rejectReason && (
-                      <p className="text-xs text-rose-300/80 italic mb-1 break-words">거절 사유: {row.rejectReason}</p>
-                    )}
-
-                    {tab === 'claims' && (
-                      <div className="text-[15px] leading-6 text-slate-300 sm:text-sm space-y-1 sm:space-y-0.5">
-                        {row.flightRef && <p className="break-all">항공 PNR: <span className="text-white/80">{row.flightRef}</span></p>}
-                        {row.hotelRef && <p className="break-all">호텔 예약번호: <span className="text-white/80">{row.hotelRef}</span></p>}
-                        {row.tripDates && <p>여행 일정: <span className="text-white/80">{row.tripDates}</span></p>}
-                        {row.receipts && row.receipts.length > 0 && (
-                          <div className="mt-1">
-                            <p className="text-xs text-white/55 mb-1">영수증 ({row.receipts.length}건):</p>
-                            <div className="flex flex-wrap gap-1.5">
-                              {row.receipts.map((r, i) => (
-                                <a key={i} href={r.url} target="_blank" rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white/5 rounded-lg text-xs text-cyan-300 hover:bg-white/10 min-h-[44px] sm:min-h-0 break-all">
-                                  <ExternalLink className="w-3 h-3 shrink-0" /> {r.name}
-                                </a>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {tab === 'inquiries' && (
-                      <div className="text-[15px] leading-6 text-slate-300 sm:text-sm space-y-1 sm:space-y-0.5">
-                        {typeof row.recommendedTour === 'string' && typeof row.quotedKRW === 'number' && Number.isFinite(row.quotedKRW) && (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <p className="break-words">투어: <span className="text-white/80">{row.recommendedTour}</span> · ₩{row.quotedKRW.toLocaleString()} / {row.hours || '?'}시간</p>
-                            <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
-                              isServerVerifiedInquiryQuote(row)
-                                ? 'bg-emerald-500/15 text-emerald-300'
-                                : 'bg-amber-500/15 text-amber-300'
-                            }`}>
-                              {isServerVerifiedInquiryQuote(row) ? '서버 계산 참고견적' : '과거 앱 예상가 · 재확인 필요'}
-                            </span>
-                          </div>
-                        )}
-                        {row.name && (
-                          <p className="break-words">성함: <span className="text-white/80">{row.name}</span>
-                            {row.phone && ` · ${row.phone}`}
-                            {row.whatsapp && <span> · WhatsApp: <span className="text-emerald-300">{row.whatsapp}</span></span>}
-                          </p>
-                        )}
-                        {/* 일정 — 차터(startDate) / tour_custom·bus(eventDate) 폴백 */}
-                        {(row.startDate || row.eventDate) && (
-                          <p>일정: <span className="text-white/80">{row.startDate || row.eventDate}</span>
-                            {row.pax != null && ` · ${row.pax}명`}{row.dayCount != null && ` · ${row.dayCount}일`}
-                          </p>
-                        )}
-                        {/* 맞춤 투어 전용 — 지역·테마·예산 */}
-                        {inquiryKind(row) === 'tour_custom' && (row.region || row.theme || row.budget) && (
-                          <p className="break-words">
-                            {row.region && <span>지역: <span className="text-white/80">{REGION_LABELS[row.region] || row.region}</span></span>}
-                            {row.theme && <span>{row.region ? ' · ' : ''}테마: <span className="text-white/80">{row.theme}</span></span>}
-                            {row.budget && <span>{(row.region || row.theme) ? ' · ' : ''}예산: <span className="text-white/80">{row.budget}</span></span>}
-                          </p>
-                        )}
-                        {/* 요청사항 — 차터(notes) / tour_custom·bus(details) 폴백 */}
-                        {(row.details || row.notes) && (koreanOn && requests.includes(row.details || row.notes || '')
-                          ? <div><p className="text-white/50">요청사항</p><KoreanFirst text={row.details || row.notes || ''} meaning={korean.of(row.details || row.notes || '')} onRetry={korean.retry} className="break-words text-white/80" /></div>
-                          : <p className="text-white/50 break-words">요청사항: {row.details || row.notes}</p>)}
-                        {row.planId && (
-                          <p className="break-all">플랜: <a href={`/my-plans/${row.planId}`} target="_blank" rel="noopener noreferrer" className="text-cyan-300 underline">{row.planId}</a></p>
-                        )}
-                      </div>
-                    )}
+                    {info(row)}
                   </div>
 
-                  {row.status === 'pending' && (
-                    <div className="flex flex-row sm:flex-col gap-2 sm:gap-1.5 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-white/[0.08]">
-                      {tab === 'claims' && (
-                        <button disabled={busyId === row.id || activeLive !== 'live'}
-                          onClick={() => handleAction('pending_free_claims', row.id, row.email, 'approved')}
-                          className="flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-[15px] sm:text-sm font-semibold disabled:opacity-40 min-h-[44px] flex-1 sm:flex-none">
-                          {busyId === row.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-                          승인
-                        </button>
-                      )}
-                      <button disabled={busyId === row.id || activeLive !== 'live'}
-                        onClick={() => handleAction(tab === 'claims' ? 'pending_free_claims' : 'charter_inquiries', row.id, tab === 'claims' ? row.email : inquiryContact(row), 'rejected')}
-                        className="flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-[15px] sm:text-sm font-semibold disabled:opacity-40 min-h-[44px] flex-1 sm:flex-none">
-                        <XCircle className="w-3.5 h-3.5" /> 거절
-                      </button>
-                    </div>
-                  )}
+                  {decision(row)}
                 </div>
-                {tab === 'inquiries' && row.status !== 'rejected' && (
-                  <InquiryResponsePanel
-                    inquiryId={row.id}
-                    email={row.email}
-                    workflow={row.responseWorkflow}
-                    ackWorkflow={row.ackWorkflow}
-                    getIdToken={async () => {
-                      const token = await user?.getIdToken();
-                      if (!token) throw new Error('관리자 로그인이 필요합니다.');
-                      return token;
-                    }}
-                  />
-                )}
+                {answer(row)}
               </div>
             ))}
           </div>
@@ -539,36 +604,7 @@ export default function AdminClaims() {
           <summary className="flex min-h-[48px] cursor-pointer items-center text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300">
             가입 쿠폰을 못 받은 회원에게 주기
           </summary>
-          <p className="text-xs sm:text-xs text-white/55 mb-3">
-            {couponFixCopy.summary}
-          </p>
-          <p className="text-xs sm:text-xs text-amber-200/80 mb-3">
-            {couponFixCopy.warning}
-          </p>
-          <div className="flex flex-col sm:flex-row gap-2">
-            <input
-              type="text"
-              value={couponFixInput}
-              onChange={e => setCouponFixInput(e.target.value)}
-              placeholder="uid 또는 이메일"
-              disabled={couponFixBusy}
-              className="flex-1 px-3 py-2 bg-white/[0.05] border border-white/[0.08] rounded-lg text-sm text-white placeholder:text-white/30 outline-none focus:border-emerald-400/40 disabled:opacity-40 min-h-[44px]"
-            />
-            <button
-              type="button"
-              onClick={handleCouponFix}
-              disabled={couponFixBusy || !couponFixInput.trim()}
-              className="px-4 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-sm font-semibold disabled:opacity-40 flex items-center justify-center gap-1.5 min-h-[44px]"
-            >
-              {couponFixBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Gift className="w-3.5 h-3.5" />}
-              발급
-            </button>
-          </div>
-          {couponFixResult && (
-            <p className={`mt-2 text-[12px] break-words ${couponFixResult.kind === 'ok' ? 'text-emerald-300' : 'text-rose-300'}`}>
-              {couponFixResult.kind === 'ok' ? '성공: ' : '에러: '}{couponFixResult.msg}
-            </p>
-          )}
+          {couponFix}
         </details>
       </div>
     </div>

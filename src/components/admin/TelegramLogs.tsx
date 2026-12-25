@@ -5,10 +5,11 @@ import { db } from '@/lib/firebase';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { liveCount, watchFresh, type LiveState } from '@/lib/watchFresh';
+import { ShortDriverLog } from '@/components/short/ShortDriverLog';
 
-type LogType = 'dispatch_sent' | 'inquiry_accepted' | 'inquiry_rejected' | 'inquiry_timeout' | 'pii_deleted';
+export type LogType = 'dispatch_sent' | 'inquiry_accepted' | 'inquiry_rejected' | 'inquiry_timeout' | 'pii_deleted';
 
-interface TelegramLogEntry {
+export interface TelegramLogEntry {
   id: string;
   timestamp: number;       // ms epoch
   type: LogType;
@@ -57,7 +58,7 @@ function buildPreview(d: DispatchMessageDoc): string {
   return parts.join(' · ') || '배차 메시지';
 }
 
-export default function TelegramLogs() {
+export default function TelegramLogs({ short = false }: { short?: boolean }) {
   const [logs, setLogs] = useState<TelegramLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -117,6 +118,10 @@ export default function TelegramLogs() {
     rejected: logs.filter((l) => l.type === 'inquiry_rejected').length,
     expired: logs.filter((l) => l.type === 'inquiry_timeout').length,
   };
+
+  if (short) {
+    return <ShortDriverLog logs={filtered} drivers={drivers} live={live} loading={loading} error={error} filter={filter} onFilter={setFilter} search={search} onSearch={setSearch} />;
+  }
 
   return (
     <div className="space-y-4">
