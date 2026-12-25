@@ -229,6 +229,12 @@ describe('섬과 밤에 볼 곳', () => {
     expect(min(packed.stops.find((s) => s.name.includes('verified_lunch'))!.start_time)).toBeLessThanOrEqual(14 * 60 + 30);
   });
 
+  it('우도는 13시가 넘어 닿는 날(이동하는 날)에는 보내지 않는다 — 배 시간표를 확인하기 전까지의 안전 기준', () => {
+    expect(stopWindow('우도', '2027-01-20')!.last).toBe(13 * 60);
+    expect(stopWindow('우도', null)!.last).toBe(13 * 60);
+    expect(stopWindow('우도 땅콩 아이스크림', '2027-01-20')).toBeNull();
+  });
+
   it('섬을 빼면 섬 안의 간식도 뺀다', () => {
     const block = course('JEJU_DAY_FULL_ACTION');
     const noUdo = { ...block, stops: [{ ...block.stops[0], name: '국립한글박물관' }, ...block.stops.filter((s) => s.name !== '우도')] };

@@ -25,11 +25,15 @@ const EVENING_FROM = 18 * 60;    // 밤에 보는 곳은 이 시각 전에 보�
 const LONG_STAY = 150;           // 이만큼 머무는 곳(섬·등산) 앞으로 점심을 당기지 않는다
 const LONG_LUNCH_LAST = 14 * 60 + 30;
 const ISLAND = /^(우도|가파도|소매물도|외도)/; // 배로 들어가는 섬 — 섬 안의 곳끼리 붙여 둔다
+const ISLAND_ARRIVE_BY = 13 * 60;
 const islandOf = (s) => ISLAND.exec(nameOf(s))?.[1] || null;
 
 /** 이 곳에 들어갈 수 있는 시각(분): 여는 시각·마지막 입장에 "밤에 보는 곳은 18시부터"를 더한 것. 제한이 없으면 null. RouteAgent 도 이것을 쓴다. */
 export function stopWindow(name, date) {
   const win = visitWindow(name, date);
+  // 섬은 돌아오는 배가 있다. 배 시간표를 공식 안내에서 읽지 못해, 13시가 넘어 닿는 날에는 보내지 않는다(우리 안전 기준, 배 시간 아님).
+  // 확인하면 place-hours.js 의 규칙으로 바꾼다.
+  if (ISLAND.test(String(name || '')) && !/아이스크림|식당|카페/.test(String(name))) return { open: win?.open ?? 0, last: Math.min(ISLAND_ARRIVE_BY, win?.last ?? ISLAND_ARRIVE_BY) };
   if (!EVENING.test(String(name || ''))) return win;
   return { open: Math.max(EVENING_FROM, win?.open ?? 0), last: win?.last ?? 24 * 60 - 1 };
 }
