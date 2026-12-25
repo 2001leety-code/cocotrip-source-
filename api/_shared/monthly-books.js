@@ -89,9 +89,9 @@ export function monthlyBooksLines(month, gaps, { complete }) {
     const waiting = moodUnsettled.waitingMood ? ` 그중 ${moodUnsettled.waitingMood}건은 MOOD 확인을 기다려요` : '';
     lines.push(`  · MOOD 화면에서 정산할 운행 <b>${moodUnsettled.count}건</b>${refs(moodUnsettled)}${waiting}`);
   }
-  const name = `지난달(${Number(month.slice(5))}월) 장부`;
-  if (lines.length) return [`📒 <b>${name}에서 채울 것</b>`, ...lines];
-  return complete && gaps.real > 0 ? [`📒 ${name}는 빠진 것이 없어요`] : [];
+  const monthText = `(${Number(month.slice(5))}월)`;
+  if (lines.length) return [`📒 <b>지난달 장부에서 채울 것</b> ${monthText}`, ...lines]; // 굵은 제목에는 변수를 넣지 않는다(discord-safe-text)
+  return complete && gaps.real > 0 ? [`📒 지난달 장부는 빠진 것이 없어요 ${monthText}`] : [];
 }
 
 /** 던지지 않는다. 1일과 8일이 아니면 아무것도 읽지 않는다. @returns {Promise<{ lines: string[], failed: string[] }>} */

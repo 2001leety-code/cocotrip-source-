@@ -168,6 +168,10 @@ describe('collectMonthlyBooks', () => {
   });
 });
 
+// 아침 요약에는 다른 칸도 있다(곧 끝나는 날짜 등) → 장부가 맡은 줄만 본다.
+const failedLine = (msg: string) => msg.split('\n').find((l) => l.startsWith('⚠️ 못 불러온 것')) || '';
+const BOOKS = /지난달/;
+
 describe('아침 요약 한 통에 실린 모습', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date('2026-12-31T23:30:00Z'), toFake: ['Date'] }); // KST 1/1 08:30
@@ -188,35 +192,35 @@ describe('아침 요약 한 통에 실린 모습', () => {
   it('빠진 것이 있는 달', async () => {
     const msg = await send(fakeDb(GAPS));
     expect(msg).toContain([
-      '',
-      '📒 <b>지난달(12월) 장부에서 채울 것</b>',
+      '📒 <b>지난달 장부에서 채울 것</b> (12월)',
       '  · 비용이 비어 있는 예약 <b>4건</b> (12/5 AAAA1111BBBB2222, 12/8 DDDD1111BBBB2222, 12/9 EEEE1111BBBB2222 외 1건)',
       '  · 기사님 수락 기록은 있는데 기사비가 빈 예약 <b>1건</b>',
       '  → 관리자 정산에서 지난달로 넘겨 채워요',
       "  · 결제한 날 환율이 없어 회계 엑셀에 '추정'으로 들어갈 예약 <b>1건</b> (12/21 GGGG1111BBBB2222)",
       '  · MOOD 화면에서 정산할 운행 <b>2건</b> (12/12 10:00, 12/15 10:00) 그중 1건은 MOOD 확인을 기다려요',
-      '',
     ].join('\n'));
     // 금액과 이름은 어디에도 없다.
     expect(msg).not.toMatch(/11,?111|2,?222원|33,?33|44,?444|김가짜|Kim Guest|비밀 업체/);
-    expect(msg).not.toMatch(/[^\d]0건/);
+    expect(msg.split('\n').filter((l: string) => !l.startsWith('⚠️')).join('\n')).not.toMatch(/[^\d]0건/);
   });
 
   it('다 채운 달', async () => {
     const msg = await send(fakeDb(COMPLETE));
-    expect(msg).toContain('\n\n📒 지난달(12월) 장부는 빠진 것이 없어요\n\n');
-    expect(msg).not.toContain('못 불러온 것');
+    expect(msg.split('\n')).toContain('📒 지난달 장부는 빠진 것이 없어요 (12월)');
+    expect(failedLine(msg)).not.toMatch(BOOKS);
   });
 
   it('예약이 없던 달(시험·취소만 있어도)은 말하지 않는다', async () => {
     const msg = await send(fakeDb({ bookings: [ride('TEST-1'), ride('A', { status: 'CANCELED' })], mood_bookings: [mood('m5', { status: 'cancelled' })] }));
-    expect(msg).not.toMatch(/📒|장부|못 불러온 것/);
+    expect(msg).not.toMatch(/📒|장부/);
+    expect(failedLine(msg)).not.toMatch(BOOKS);
   });
 
   it('비용을 못 읽은 달', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const msg = await send(fakeDb(COMPLETE, ['booking_costs']));
-    expect(msg).toContain('⚠️ 못 불러온 것: 지난달 비용 (0건이라는 뜻이 아니에요)');
+    expect(failedLine(msg)).toContain('지난달 비용');
+    expect(failedLine(msg)).toContain('(0건이라는 뜻이 아니에요)');
     expect(msg).not.toContain('빠진 것이 없어요');
   });
 
