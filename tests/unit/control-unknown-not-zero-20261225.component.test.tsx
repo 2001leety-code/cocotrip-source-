@@ -17,7 +17,7 @@ const h = vi.hoisted(() => ({
   user: { uid: 'admin', email: '2001leety@gmail.com', getIdToken: async () => 'synthetic-token' } as unknown,
   subs: [] as unknown[],
   costs: vi.fn(),
-  setDoc: vi.fn(async () => {}),
+  costWrite: vi.fn(), costOnServer: {} as Record<string, unknown>,
   exportXlsx: vi.fn(),
   productDraft: vi.fn(), productPublished: vi.fn(), productSave: vi.fn(),
   zoneDraft: vi.fn(), zonePublished: vi.fn(), zoneSave: vi.fn(),
@@ -34,7 +34,8 @@ vi.mock('../../src/components/admin/accountingExport', () => ({ exportAccounting
 vi.mock('@/lib/tours-firestore', () => ({ fetchDraft: h.productDraft, fetchTourById: h.productPublished, saveDraft: h.productSave, publishDraft: vi.fn() }));
 vi.mock('@/lib/zone-courses-firestore', () => ({ fetchDraft: h.zoneDraft, fetchZoneCourseById: h.zonePublished, saveDraft: h.zoneSave, publishDraft: vi.fn() }));
 vi.mock('firebase/firestore', () => ({
-  collection: () => ({}), query: () => ({}), where: () => ({}), orderBy: () => ({}), doc: () => ({}), setDoc: h.setDoc, serverTimestamp: vi.fn(),
+  collection: () => ({}), query: () => ({}), where: () => ({}), orderBy: () => ({}), doc: () => ({}), setDoc: vi.fn(),
+  runTransaction: async (_db: unknown, work: (tx: unknown) => Promise<void>) => work({ get: async () => ({ data: () => h.costOnServer }), set: h.costWrite }), serverTimestamp: vi.fn(),
   getDocs: h.costs,
   onSnapshot: (_q: unknown, _o: unknown, next: Sub['next'], fail: Sub['fail']) => { h.subs.push({ next, fail }); return () => {}; },
 }));
@@ -47,6 +48,7 @@ const reply = (body: unknown, ok = true) => ({ ok, status: ok ? 200 : 500, json:
 
 beforeEach(() => {
   h.subs.length = 0;
+  h.costOnServer = {};
   vi.clearAllMocks();
   vi.stubGlobal('fetch', vi.fn(async () => reply({ krwPerUsd: 1450 })));
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -148,21 +150,53 @@ describe('monthly settlement', () => {
     const save = screen.getByRole('button', { name: '비용 저장' });
     expect(save).toBeDisabled();
     fireEvent.click(save);
-    expect(h.setDoc).not.toHaveBeenCalled();
+    expect(h.costWrite).not.toHaveBeenCalled();
   });
 
   it('saves only the cells that were changed, so a cost fixed on another device stays', async () => {
     h.costs.mockResolvedValue(snap([cost('B1', 45000)]));
+    h.costOnServer = { driverFee: 65000 }; // 다른 기기에서 기사비만 고쳤다
     await open();
     await act(async () => sub().next(snap([booking('B1')])));
     fireEvent.click(screen.getByRole('button', { name: '비용 고치기' }));
     fireEvent.change(screen.getByPlaceholderText('주차'), { target: { value: '5000' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: '비용 저장' })); });
-    expect(h.setDoc).toHaveBeenCalledTimes(1);
-    const [, written, how] = h.setDoc.mock.calls[0] as unknown as [unknown, Record<string, unknown>, unknown];
+    expect(h.costWrite).toHaveBeenCalledTimes(1);
+    const [, written, how] = h.costWrite.mock.calls[0] as unknown as [unknown, Record<string, unknown>, unknown];
     expect(Object.keys(written).sort()).toEqual(['parkingCost', 'updatedAt']);
     expect(how).toEqual({ merge: true });
     expect(card('순이익')).toHaveTextContent('95,000원');
+  });
+
+  it('does not write over the same cost changed on another device after the editor was opened', async () => {
+    const alerts: string[] = [];
+    vi.stubGlobal('alert', (text: string) => { alerts.push(text); });
+    h.costs.mockResolvedValue(snap([cost('B1', 45000)]));
+    await open();
+    await act(async () => sub().next(snap([booking('B1')])));
+    fireEvent.click(screen.getByRole('button', { name: '비용 고치기' }));
+    h.costOnServer = { driverFee: 65000 };
+    h.costs.mockResolvedValue(snap([cost('B1', 65000)]));
+    fireEvent.change(screen.getByDisplayValue('45000'), { target: { value: '50000' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '비용 저장' })); });
+    expect(h.costWrite).not.toHaveBeenCalled();
+    expect(alerts.join()).toContain('다른 곳에서 비용이 바뀌어');
+    await act(async () => sub().next(snap([booking('B1')])));
+    expect(card('순이익')).toHaveTextContent('80,000원'); // 145,000 - 65,000
+  });
+
+  it('while the costs are read again, the ones read before are not used', async () => {
+    h.costs.mockResolvedValueOnce(snap([cost('B1', 0), cost('B2', 0)]));
+    await open();
+    await act(async () => sub().next(snap([booking('B1'), booking('B2')])));
+    expect(card('순이익')).toHaveTextContent('290,000원');
+    let answer: (value: unknown) => void = () => {};
+    h.costs.mockReturnValueOnce(new Promise((ok) => { answer = ok; }));
+    await act(async () => sub().next(snap([booking('B1')]))); // 다른 예약이 취소돼 다시 읽는다
+    expect(card('순이익')).toHaveTextContent('확인 중');
+    expect(screen.getByRole('button', { name: '회계 엑셀' })).toBeDisabled();
+    await act(async () => answer(snap([cost('B1', 45000)])));
+    expect(card('순이익')).toHaveTextContent('100,000원');
   });
 });
 

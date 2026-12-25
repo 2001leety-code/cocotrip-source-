@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { TrendingUp, TrendingDown, DollarSign, Receipt, Edit3, Check, Loader2, ChevronLeft, ChevronRight, FileSpreadsheet } from 'lucide-react';
-import { collection, query, where, doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, where, doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
 // 손익 산수(매출/비용/순이익/마진/환율)는 순수 함수로 추출 — byte-identical (test/admin-financial-coverage).
@@ -32,6 +32,9 @@ function shiftMonth(ym: string, delta: number): string {
   const d = new Date(y, m - 1 + delta, 1);
   return formatYM(d);
 }
+
+/** 고치는 사이 같은 칸이 다른 곳에서 바뀌었다. */
+class CostChangedElsewhere extends Error {}
 
 export default function ProfitSettlement() {
   const { user } = useAuth();
@@ -122,6 +125,7 @@ export default function ProfitSettlement() {
         });
         list.sort((a, b) => (a.date < b.date ? 1 : -1));
         setBookings(list);
+        setCostIds(new Set()); // 예약이 바뀌면 비용도 다시 읽는다. 그 답이 올 때까지 앞서 읽은 비용으로 계산하지 않는다
         setError(null);
         setLoadedMonth(month);
       },
@@ -181,7 +185,7 @@ export default function ProfitSettlement() {
   const costState: LiveState = bookings.every((b) => costIds.has(b.bookingId)) ? 'live' : costsFailed ? 'failed' : 'checking';
   const allState = joinLive(bookingState, costState);
   const shown = (state: LiveState, value: string) => (state === 'live' ? value : state === 'failed' ? '확인 실패' : '확인 중');
-  const retry = () => { setError(null); setCostsFailed(false); if (bookingState === 'failed') { setBookingState('checking'); setLoadedMonth(null); } setReloadKey((key) => key + 1); };
+  const retry = () => { setError(null); setCostsFailed(false); setCostIds(new Set()); if (bookingState === 'failed') { setBookingState('checking'); setLoadedMonth(null); } setReloadKey((key) => key + 1); };
 
   const enriched = useMemo(() => {
     return bookings.map((b) => {
@@ -208,14 +212,23 @@ export default function ProfitSettlement() {
     if (Object.keys(changed).length === 0) { setEditingId(null); return; }
     setSaving(true);
     try {
-      await setDoc(doc(db, 'booking_costs', bookingId), {
-        ...changed,
-        updatedAt: serverTimestamp(),
-      }, { merge: true });
+      const ref = doc(db, 'booking_costs', bookingId);
+      await runTransaction(db, async (tx) => {
+        // 고치기를 연 뒤 다른 기기에서 같은 칸을 바꿨으면 덮지 않는다. 옛 값을 보고 더하거나 뺀 숫자다.
+        const saved = (await tx.get(ref)).data() as Partial<CostRow> | undefined;
+        if ((Object.keys(changed) as (keyof CostRow)[]).some((key) => (saved?.[key] || 0) !== editBase[key])) throw new CostChangedElsewhere();
+        tx.set(ref, { ...changed, updatedAt: serverTimestamp() }, { merge: true });
+      });
       setCosts((prev) => new Map(prev).set(bookingId, { ...(prev.get(bookingId) || EMPTY_COST), ...changed })); // 저장하는 사이 달을 넘겼어도 새 달의 비용을 덮지 않는다
       setEditingId((open) => (open === bookingId ? null : open));
     } catch (err) {
       console.error('[ProfitSettlement] save error:', err);
+      if (err instanceof CostChangedElsewhere) {
+        setEditingId((open) => (open === bookingId ? null : open));
+        retry();
+        alert('그 사이 다른 곳에서 비용이 바뀌어 저장하지 않았습니다. 지금 값을 확인하고 다시 고쳐 주세요.');
+        return;
+      }
       alert('저장 실패: ' + (err instanceof Error ? err.message : 'unknown'));
     } finally {
       setSaving(false);
