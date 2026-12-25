@@ -104,6 +104,10 @@
     {
       "path": "/api/cron-runner?job=privacy-retention-sweep",
       "schedule": "41 19 * * *"
+    },
+    {
+      "path": "/api/cron-runner?job=owner-alert-retention-sweep",
+      "schedule": "11 19 * * *"
     }
   ],
   "functions": {
@@ -256,7 +260,7 @@
       ]
     },
     {
-      "source": "/(mypage|my-plans|mood|admin|map|assistant|s|cart|charter-new|charter-legacy|booking|preview|dev|community|links|whatsapp-support|account-deletion|food-map)(/.*)?",
+      "source": "/(mypage|my-plans|mood|admin|map|assistant|s|cart|charter-new|charter-legacy|booking|preview|dev|community|links|whatsapp-support|account-deletion|food-map|driver)(/.*)?",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -294,7 +298,7 @@
     },
     { "source": "/", "destination": "/index.html" },
     {
-      "source": "/(about|terms|privacy|account-deletion|travel-terms|tours|planner|charter|charter-new|charter-legacy|booking|map|assistant|cart|mypage|links|whatsapp-support|food-map)",
+      "source": "/(about|terms|privacy|account-deletion|travel-terms|tours|planner|charter|charter-new|charter-legacy|booking|map|assistant|cart|mypage|links|whatsapp-support|food-map|driver)",
       "destination": "/index.html"
     },
     {
