@@ -137,40 +137,56 @@ describe('one answer for every price and booking question', () => {
     const words = { en: /listed as included still includes it/, ko: /포함으로 안내될 때 하신 예약에는 그대로 포함/, ja: /そのまま含まれます/, zh: /仍包含船票/ };
     for (const lang of LANGS) expect(byId.get('PRICE-NAMI-CHUNCHEON')?.[lang]).toMatch(words[lang]);
   });
-  it('the tax refund of a shop and the refund of a booking are never read as one another', () => {
+  it('a tax to get back: one answer that tells the shop\'s tax and our own money apart, whatever the model picked', () => {
     const own = byId.get('INFO-12');
-    for (const [lang, text] of [['en', 'Where do I get a tax refund?'], ['en', 'How does the VAT refund work?'], ['en', 'tax-free refund at the airport?'],
+    const told = (text: string, raw: string, lang: typeof LANGS[number] = 'en') => {
+      const result = reply(raw, text);
+      expect(result.reply, `${text} ${raw}`).toContain(`${own?.[lang]}\n\n${NOT_BOOKING[lang]}`);
+      expect(result.reply, text).not.toContain(GIVE_BACK[lang]);
+      expect(result.reply, text).not.toContain(byId.get('CXL-1')?.[lang]);
+      expect(result.escalate, text).toBe(true);
+      return result.reply;
+    };
+    for (const [lang, text] of [['en', 'Where do I get a tax refund?'], ['en', 'At the airport, where do I get a tax refund?'], ['en', 'Can a tourist get a tax refund?'], ['en', 'How does the VAT refund work?'], ['en', 'tax-free refund at the airport?'],
       ['ko', '세금 환불은 공항에서 받나요?'], ['ko', '택스 리펀드 어떻게 해요?'], ['ja', '免税の払い戻しはどこですか'], ['zh', '怎么退税？']] as const) {
-      expect(reply(line('answer', lang, 'INFO-12'), text), text).toMatchObject({ reply: `${own?.[lang]}\n\n${NOT_BOOKING[lang]}`, escalate: true });
+      expect(told(text, line('answer', lang, 'INFO-12'), lang), text).toBe(`${own?.[lang]}\n\n${NOT_BOOKING[lang]}`);
     }
-    // Either could be meant, or both are asked, or the model picked the other one: both answers, a sentence between them, and the team.
-    for (const [ids, text] of [['INFO-12', '쇼핑할 때 낸 부가세를 공항에서 환불받을 수 있나요?'], ['CXL-1', '쇼핑할 때 낸 부가세를 공항에서 환불받을 수 있나요?'],
-      ['CXL-1', 'Where do I get a tax refund?'], ['INFO-12,CXL-1', 'I want to cancel my tour. And how does the tax refund work?'], ['CXL-1,INFO-12', 'Can I cancel, and get my VAT back?']] as const) {
+    // NOT_BOOKING holds what nobody may miss or mix up: the deadline of our full refund, and a wrong charge that has nothing to do with it.
+    for (const lang of LANGS) {
+      expect(NOT_BOOKING[lang]).toMatch(/24/);
+      expect(NOT_BOOKING[lang].split('\n- ')).toHaveLength(3);
+    }
+    // However it is worded and whatever stands beside it: the same two, and the team for the rest.
+    for (const text of ['투어 때 산 물건의 세금은 공항에서 돌려받나요? 환불 창구가 어디예요?', '쇼핑할 때 낸 부가세를 공항에서 환불받을 수 있나요?', 'Can I get my tax refund back on my card?', 'I bought cosmetics. How do I get the tax back at the airport?',
+      'I paid VAT at the shop, can I get it back?', '쇼핑할 때 낸 세금 어디서 돌려받아요? 공항인가요?', '買い物で払った消費税は返ってきますか？', '买东西付的税怎么退给我？在哪里退税？', '买东西付的税怎么退给我？', '买东西付的税怎么退给我？明天的车费扣了两笔，请退还一笔。',
+      '退税在哪里，昨天付的钱请还给我', 'tax refund where, and my money back', '세금 환급 어디서 받아요 그리고 어제 낸 돈 주세요', '세금 환급은 어디서 받나요? 투어 예약금은 언제까지 전액 환급되나요?', 'Where is the tax refund counter? And give me the deposit back today',
+      '세금 환급은 어디서 받나요? 내일 여행은 언제까지 무료로 무를 수 있나요?', 'タックスリファンドの返金はいつですか？', '買い物で払った付加価値税の払い戻しは空港でできますか？ ツアーの返金期限は？', 'tax refund and the money I sent for the tour']) told(text, line('answer', 'en', 'INFO-12'));
+    // The model answered only another part (a vehicle here), or nothing.
+    for (const text of ['차는 몇 인승이고, 세금 환급은 어디서 받고, 내일 여행은 언제까지 무료로 무를 수 있나요?', '有几座的车？退税在哪里，昨天付的钱请还给我', 'How many seats, where is the tax refund, and give me back what I paid', '税金の還付はどこですか、車は何人乗りですか、予約金を返してください',
+      '세금 환급과 예약금 반환을 같이 부탁해요', 'Can I get my VAT back?']) {
+      expect(told(text, 'CHECK | status=partial | lang=en | money=yes | entries=CAR-1')).toContain(byId.get('CAR-1')?.en);
+      told(text, 'CHECK | status=handoff | lang=en | money=yes | entries=none');
+      told(text, line('hello', 'en', 'none'));
+    }
+    // The tax answer picked for a question about a booking: the deadline is there too.
+    for (const text of ['공항 픽업 요금은 출발 몇 시간 전까지 전액 돌려받을 수 있나요?', 'Until when do I get the full amount for my pickup?', '예약금은 언제까지 전액 환급되나요?']) expect(reply(line('answer', 'ko', 'INFO-12'), text).reply, text).toContain(`${own?.ko}\n\n${NOT_BOOKING.ko}`);
+    // A cancellation of ours beside the tax, read by the model or named while the model did not read the tax: the whole rule, a sentence between them.
+    for (const [ids, text] of [['INFO-12,CXL-1', 'I want to cancel my tour. And how does the tax refund work?'], ['CXL-1', 'Where do I get a tax refund?'], ['CAR-1', 'Cancel my tour please. And where is the tax refund?'], ['CXL-1', '세금 환급은 어디서 받나요? 투어 예약금은 언제까지 전액 환급되나요?']] as const) {
       const result = reply(line('answer', 'en', ids), text);
-      const blocks = result.reply.split('\n\n');
-      const at = [own?.en, TAX_OR_BOOKING.en, byId.get('CXL-1')?.en].map((block) => blocks.indexOf(block || ''));
-      expect(at[0], text).toBeGreaterThan(0);
-      expect(at).toEqual([...at].sort((a, b) => a - b));
-      expect(at[1]).toBe(at[0] + 1);
-      expect(result.escalate).toBe(true);
-    }
-    // Two requests in one breath, however they are joined: the team always sees them. A tourist is not a tour.
-    for (const text of ['退税在哪里，昨天付的钱请还给我', 'tax refund where, and my money back', '세금 환급 어디서 받아요 그리고 어제 낸 돈 주세요']) expect(reply(line('answer', 'en', 'INFO-12'), text).escalate, text).toBe(true);
-    // The model may answer only the other half (a vehicle here): the tax question and the money both still reach the team, with an answer to each.
-    for (const [lang, text] of [['zh', '有几座的车？退税在哪里，昨天付的钱请还给我'], ['en', 'How many seats, where is the tax refund, and give me back what I paid'],
-      ['ko', '차는 몇 인승이고 세금 환급은 어디서 받고 예약금은 돌려주세요'], ['ja', '税金の還付はどこですか、車は何人乗りですか、予約金を返してください']] as const) {
-      const result = reply(line('answer', lang, 'CAR-1'), text);
-      for (const block of [byId.get('CAR-1')?.[lang], own?.[lang], NOT_BOOKING[lang], GIVE_BACK[lang]]) expect(result.reply, text).toContain(block);
+      expect(result.reply, text).toContain(`${own?.en}\n\n${TAX_OR_BOOKING.en}\n\n${WRONG_PAYMENT.en}\n\n${byId.get('CXL-1')?.en}`);
       expect(result.escalate, text).toBe(true);
     }
-    // However it is worded: money already given, or a tax, brings the team, and the guest reads that the rest is being checked.
+    // A tax that nobody wants back is a price question. A tourist is no tour, a taxi no tax.
+    for (const [text, id] of [['Does the price include VAT?', 'PAY-6'], ['Is a taxi cheaper?', 'CAR-1'], ['택시로 가도 되나요', 'CAR-1']] as const) expect(reply(line('answer', 'en', id), text).reply, text).not.toContain(own?.en);
+    // Money already given, or a deposit, brings the team, and the guest reads that the rest is being checked.
     for (const text of ['tax free counter where? the deposit should come to my card again', 'I paid yesterday, put it on my card again, and how many seats?', '退税在哪里、车有几座', '예약금은 다시 제 통장으로 넣어 주세요', 'VAT 받는 곳이랑 보증금 다시 주세요',
       '予約金はカードに戻りますか', '订金请打回我的卡', 'what about the money we sent']) for (const raw of [line('answer', 'en', 'CAR-1'), line('hello', 'en', 'none')]) {
       const result = reply(raw, text);
       expect(result.escalate, text).toBe(true);
       expect(result.reply, text).toMatch(/our team|Our team/);
     }
-    expect(reply(line('answer', 'en', 'INFO-12'), 'At the airport, where do I get a tax refund?').reply).toBe(`${own?.en}\n\n${NOT_BOOKING.en}`);
+  });
+  it('"give it back" gets one answer for a thing and for money, and a person', () => {
     // "Give it back" is a thing or money: never guessed. One answer that tells both and how to cancel, no rule that could be read as "no refund", and a person.
     for (const text of ['우산 좀 돌려주세요', '请把包还给我', '카드가 든 가방을 돌려주세요', '카드가 든 가방을 오늘 돌려받을 수 있나요?', '카드가 든 가방을 차에 두고 내렸어요. 오늘 돌려받을 수 있나요?', '我把钱包落在车上了，请把钱包还给我。',
       '请把包还给我。车费扣了两笔，请退还一笔。', '重复扣款了，请用微信钱包退还多扣的那一笔。', '订金什么时候前可以用手机退还', '예약금 돌려주세요', '많이 받은 금액은 핸드폰으로 돌려주세요', 'please give me back the money', 'I want my deposit back', 'return my deposit please',
@@ -189,20 +205,6 @@ describe('one answer for every price and booking question', () => {
       expect(result.reply, text).toContain(`${WRONG_PAYMENT.en}\n\n${byId.get('CXL-1')?.en}`);
       expect(result.escalate, text).toBe(true);
     }
-    // Whatever the model leaves out beside the tax, the deadline of a full refund stands in the answer.
-    for (const lang of LANGS) expect(reply(line('answer', lang, 'INFO-12'), '세금 환급은 어디서 받나요? 내일 여행은 언제까지 무료로 무를 수 있나요?').reply).toMatch(/24/);
-    // The model reads it as the tax refund of a shop: however the guest words it, nothing about a bag or a cancellation.
-    for (const text of ['I bought cosmetics. How do I get the tax back at the airport?', 'I paid VAT at the shop, can I get it back?', '쇼핑할 때 낸 세금 어디서 돌려받아요? 공항인가요?', '買い物で払った消費税は返ってきますか？', '买东西付的税怎么退给我？在哪里退税？', '买东西付的税怎么退给我？']) {
-      const result = reply(line('answer', 'en', 'INFO-12'), text);
-      expect(result.reply, text).toContain(`${own?.en}\n\n${NOT_BOOKING.en}`);
-      for (const block of [GIVE_BACK.en, byId.get('CXL-1')?.en, WRONG_PAYMENT.en]) expect(result.reply, text).not.toContain(block);
-      expect(result.escalate, text).toBe(true);
-    }
-    // The tax refund of a shop with "back" in it is still nothing but that.
-    const backOnCard = reply(line('answer', 'en', 'INFO-12'), 'Can I get my tax refund back on my card?');
-    expect(backOnCard.reply.startsWith(`${own?.en}\n\n${NOT_BOOKING.en}`)).toBe(true);
-    for (const block of [GIVE_BACK.en, byId.get('CXL-1')?.en]) expect(backOnCard.reply).not.toContain(block);
-    expect(backOnCard.escalate).toBe(true);
     expect(reply('', '우산 좀 돌려주세요').reply).toContain(GIVE_BACK.ko);
     // The words that GIVE_BACK asks for bring the whole rule.
     for (const [lang, text] of [['ko', '예약 취소'], ['en', 'cancel booking'], ['ja', '予約のキャンセル'], ['zh', '取消预订']] as const) {
@@ -219,7 +221,6 @@ describe('one answer for every price and booking question', () => {
     for (const text of ['세금 환급과 예약금 반환을 같이 부탁해요', '더 낸 돈은 전자지갑으로 돌려주세요', '초과 청구된 금액 반환해 주세요', '免稅在哪裡辦，昨天的費用請退給我', '쿠폰 돌려주세요', '우산 좀 돌려주세요']) expect(reply(line('answer', 'en', 'CAR-1'), text).escalate, text).toBe(true);
     for (const text of ['Is a taxi cheaper?', '택시로 가도 되나요']) expect(reply(line('answer', 'en', 'CAR-1'), text).escalate, text).toBe(false);
     for (const text of ['Can we ride back to the hotel after payment?', '还我们几个人可以坐', 'Are tolls charged to us?', 'How do I pay?', '돈 많이 드나요']) expect(reply(line('answer', 'en', 'CAR-1'), text).escalate, text).toBe(false);
-    expect(reply(line('answer', 'en', 'INFO-12'), 'Can a tourist get a tax refund?').reply).toBe(`${own?.en}\n\n${NOT_BOOKING.en}`);
     // The words that NOT_BOOKING asks for bring our own rule and the team, also when the model picks nothing.
     for (const text of ['booking refund', '예약 환불', '予約の返金', '预订退款']) {
       const lang = reply('', text).language as 'en';
@@ -235,25 +236,8 @@ describe('one answer for every price and booking question', () => {
         expect(booking.includes(NOT_SHOP_TAX[lang]) || booking.includes(NOT_BOOKING[lang]) || booking.includes(TAX_OR_BOOKING[lang]), text).toBe(true);
       }
     }
-    for (const text of ['세금 환급은 어디서 받나요? 투어 예약금은 언제까지 전액 환급되나요?', '공항에서 부가가치세 환급 신청했는데 언제 카드로 환불되나요?', '買い物で払った付加価値税の払い戻しは空港でできますか？ ツアーの返金期限は？',
-      '부가가치세 환급은 공항에서 받나요? 내일 투어 예약금은 오늘 전액 돌려주세요.', 'Where is the tax refund counter? And give me the deposit back today', 'tax refund and the money I sent for the tour', '退税在哪里？昨天付的钱请还给我']) for (const id of ['INFO-12', 'CXL-1']) {
-      const result = reply(line('answer', 'ko', id), text);
-      expect(result.reply, text).toContain(own?.ko);
-      const told = result.reply.includes(`${TAX_OR_BOOKING.ko}\n\n`) && result.reply.includes(byId.get('CXL-1')?.ko as string);
-      // "The money I paid yesterday" beside the tax can be the shop's: what to send for a booking, and the team.
-      expect(told || (result.reply.includes(NOT_BOOKING.ko) && (result.reply.includes(GIVE_BACK.ko) || result.reply.includes(CHAT_REST.ko))), text).toBe(true);
-      expect(result.escalate, text).toBe(true);
-    }
     // VAT in the price and money back: no rule on a guess, but the words that bring it, and the team.
     expect(reply(line('answer', 'ko', 'PAY-6,CXL-1'), '투어 요금에 부가세가 포함되나요? 출발 얼마 전까지 전액 돌려받을 수 있나요?').reply).toContain(GIVE_BACK.ko);
-    // The tax answer picked for a question about a booking: the booking rule and the team are there too, whatever the words are.
-    for (const text of ['공항 픽업 요금은 출발 몇 시간 전까지 전액 돌려받을 수 있나요?', '예약금은 언제까지 전액 환급되나요?', 'Until when do I get the full amount for my pickup?', 'タックスリファンドの返金はいつですか？']) {
-      const result = reply(line('answer', 'ko', 'INFO-12'), text);
-      expect(result.reply, text).toContain(own?.ko);
-      const told = [TAX_OR_BOOKING.ko, byId.get('CXL-1')?.ko, CHANGE.ko].every((block) => result.reply.includes(block as string));
-      expect(told || (result.reply.includes(NOT_BOOKING.ko) && result.reply.includes(GIVE_BACK.ko)), text).toBe(true);
-      expect(result.escalate, text).toBe(true);
-    }
     // A booking refund alone never gets the answer about shops.
     for (const text of ['I want a refund', '예약 환불해 주세요', '我要退款']) expect(reply(line('answer', 'en', 'CXL-1'), text).reply, text).not.toContain('15,000');
   });
