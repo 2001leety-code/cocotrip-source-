@@ -147,11 +147,11 @@ function isCancelled(b: BookingDoc): boolean {
 
 function formatTrend(curr: number, prev: number): { trend: string; isUp: boolean } {
   if (prev === 0) {
-    return { trend: curr > 0 ? '신규' : '0%', isUp: curr > 0 };
+    return { trend: curr > 0 ? '지난달 0' : '지난달과 같음', isUp: curr >= 0 };
   }
   const pct = ((curr - prev) / prev) * 100;
   const isUp = pct >= 0;
-  return { trend: `${isUp ? '+' : ''}${pct.toFixed(1)}%`, isUp };
+  return { trend: `지난달보다 ${isUp ? '+' : ''}${pct.toFixed(1)}%`, isUp };
 }
 
 export default function AdminAnalytics() {

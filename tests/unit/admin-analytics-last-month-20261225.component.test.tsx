@@ -66,10 +66,10 @@ describe('the statistics screen after New Year', () => {
     at('2028-01-10T03:00:00Z');
     open();
     expect(await screen.findByText('1건', { selector: 'p' })).toBeInTheDocument();
-    // 1월 300달러, 지난달 200달러 → +50%. 지난달을 못 읽으면 '신규' 로 보였다.
-    expect(screen.getByText('+50.0%')).toBeInTheDocument();
-    expect(screen.queryByText('신규')).toBeNull();
-    expect(screen.getByText('-50.0%')).toBeInTheDocument(); // 건수 2 → 1
+    // 1월 300달러, 지난달 200달러 → +50%. 지난달을 못 읽으면 지난달 0 으로 보였다.
+    expect(screen.getByText('지난달보다 +50.0%')).toBeInTheDocument();
+    expect(screen.queryByText('지난달 0')).toBeNull();
+    expect(screen.getByText('지난달보다 -50.0%')).toBeInTheDocument(); // 건수 2 → 1
   });
 
   it('the eight month chart keeps the months of the year before and names both years', async () => {
