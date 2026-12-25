@@ -97,12 +97,12 @@ function recordChatUsage(model, result) {
   import('./_shared/apiUsageRecorder.js').then(m => m.recordUsageFromResponse('chat', model.modelId, result.response)).catch(() => {});
 }
 
-/** One alert per reason and consultation in 10 minutes, except a person asked for or somebody hurt. true = the operator knows. */
+/** One alert per reason and consultation in 10 minutes, except a person asked for, somebody hurt, or words that no AI read (nobody judged how urgent they are). true = the operator knows. */
 export function createAutoReplyAlert({ db, sessionId, now, notify }) {
   return async (reason, { count }) => {
     const nowMs = now();
     const key = `auto:${sessionId}:${reason}`;
-    if (!['danger', 'person'].includes(reason) && nowMs - (lastAlertAt.get(key) || 0) < ALERT_REPEAT_MS) return true;
+    if (!['danger', 'person', 'personal'].includes(reason) && nowMs - (lastAlertAt.get(key) || 0) < ALERT_REPEAT_MS) return true;
     let deadline = '';
     try {
       const session = (await db.collection(WHATSAPP_SESSIONS_COLLECTION).doc(sessionId).get()).data();

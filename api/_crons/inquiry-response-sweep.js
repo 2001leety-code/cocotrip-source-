@@ -262,15 +262,18 @@ export async function inquiryResponseSweepTask(options = {}) {
 
 /** WhatsApp questions whose automatic reply stopped half way. Never changes the result of the inquiry worker. */
 export async function whatsappAutoReplyWatch({ db = initAdminDb('whatsapp-auto-reply-watch'), notify, now = Date.now } = {}) {
+  if (!db) return { ok: false, code: 'DB_UNAVAILABLE' };
+  // On its own: an alert that fails must not keep words longer than the policy says.
+  const cleaned = await import('../_shared/whatsapp-auto-reply.js').then(m => m.clearUnsentReplies({ db, now }))
+    .catch(() => { console.error('[whatsapp-auto-reply-watch] clean-up failed'); return null; });
   try {
-    if (!db) return { ok: false, code: 'DB_UNAVAILABLE' };
-    const { alertStuckAutoReplies, buildAutoReplyAlert, clearUnsentReplies } = await import('../_shared/whatsapp-auto-reply.js');
+    const { alertStuckAutoReplies, buildAutoReplyAlert } = await import('../_shared/whatsapp-auto-reply.js');
     const send = notify || (await import('../_shared/operator-alerts.js')).notifyOperator.bind(null, 'whatsapp-inbox');
     const result = await alertStuckAutoReplies({ db, now, alert: async (reason, { count }) => {
       const receipt = await send(buildAutoReplyAlert({ reason, count, deadline: '', adminUrl: 'https://cocotripkr.com/admin/ai-center' }));
       return receipt?.ok === true;
     } });
-    return { ok: result.stuck === 0 || result.alerted, ...result, ...await clearUnsentReplies({ db, now }) };
+    return { ok: cleaned !== null && (result.stuck === 0 || result.alerted), ...result, cleared: cleaned ? cleaned.cleared : 0 };
   } catch {
     console.error('[whatsapp-auto-reply-watch] failed');
     return { ok: false, code: 'WATCH_FAILED' };

@@ -179,20 +179,24 @@ async function claim(input) {
     return { stop: '', waiting: waiting.length, ids: waiting.map(row => row.id), first: inSession === 0, lastLanguage: before.length ? before.at(-1).data.language : '',
       question: question.map(row => texts.get(row.id)).filter(text => text.trim()).join('\n'),
       nonText: question.some(row => !texts.get(row.id).trim()),
-      earlier: before.flatMap(row => [{ role: 'user', text: texts.get(row.id) }, { role: 'assistant', text: row.data.text, personal: row.data.reason === 'personal' }]) };
+      earlier: before.flatMap(row => [{ role: 'user', text: texts.get(row.id), personal: row.data.personal === true }, { role: 'assistant', text: row.data.text, personal: row.data.personal === true }]) };
   });
 }
+
+/** The AI only picks a manual number: it needs no phone number, booking number or mail address that the guest typed. */
+const withoutContacts = text => text.replace(/[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}/gi, '[email]').replace(/\+?\d[\d ().-]{6,}\d/g, '[number]');
 
 async function askManual({ question, earlier, createModel, recordUsage }) {
   const said = earlier.filter(item => item.role === 'user').map(item => item.text);
   try {
     // Without a separate consent no AI reads words about health, a diet or a belief: not now, and not as an earlier turn.
     if (namesPersonalMatter(question)) return { ...personalMatterReply({ customerText: question, earlier: said }), personal: true };
+    // The reply to such words tells about them too ("call 119", the entry about food), so the whole turn stays out.
     const past = earlier.filter(item => !item.personal && !(item.role === 'user' && namesPersonalMatter(item.text)));
     const entries = loadChatEntries();
     const model = await createModel({ model: 'gemini-2.5-flash', systemInstruction: buildChatInstruction(entries),
       generationConfig: { temperature: 0, maxOutputTokens: 200, thinkingConfig: { thinkingBudget: 0 } } });
-    const result = await model.generateContent(buildChatInput(question, past.map(({ role, text }) => ({ role, text }))));
+    const result = await model.generateContent(buildChatInput(withoutContacts(question), past.map(({ role, text }) => ({ role, text: withoutContacts(text) }))));
     recordUsage(model, result);
     const fromChoice = raw => composeChatReply({ raw, entries, customerText: question, earlier: said });
     let answer = fromChoice(finishedModelText(result));
@@ -244,7 +248,7 @@ async function compose(turn, input) {
     const short = turn.question.trim().split(/\s+/).length < 3;
     const language = /担当者|オペレーター|スタッフ|有人/.test(turn.question) ? 'ja' : short && turn.lastLanguage ? turn.lastLanguage : base.language;
     const answer = language === base.language ? base : { ...base, ...handover(language) };
-    return { ...answer, language, reason: base.note.startsWith('아프거나') ? 'danger' : 'person', escalate: true, pause: true };
+    return { ...answer, language, reason: base.note.startsWith('아프거나') ? 'danger' : 'person', escalate: true, pause: true, personal: namesPersonalMatter(turn.question) };
   }
   if (!turn.question) {
     return { reply: TEXT_ONLY[turn.lastLanguage || 'en'], korean: TEXT_ONLY.ko, undelivered: '', language: turn.lastLanguage || 'en', entries: [],
@@ -297,7 +301,8 @@ export async function runAutoReply({ db, sessionId, messageId, inboxConfig, now 
     const allowed = open && latest.envelope && latest.own?.data.status === 'answering' && latest.own.data.answeredBy === messageId
       && !latest.staffActive && !latest.paused;
     tx.set(db.collection(AUTO_REPLIES).doc(messageId), allowed
-      ? { status: 'sending', text, textKo, language, entries: answer.entries, reason: answer.reason, needsStaff: answer.escalate, pause: answer.pause, updatedAtMs: now() }
+      ? { status: 'sending', text, textKo, language, entries: answer.entries, reason: answer.reason, needsStaff: answer.escalate, pause: answer.pause, personal: answer.personal === true,
+        unsentUntilMs: now() + UNSENT_TEXT_MS, updatedAtMs: now() }
       : { status: 'handed', reason: 'CHANGED', needsStaff: true, updatedAtMs: now() }, { merge: true });
     return allowed ? latest.envelope : null;
   });
@@ -311,7 +316,7 @@ export async function runAutoReply({ db, sessionId, messageId, inboxConfig, now 
   const status = receipt?.status === 'provider_accepted' ? 'sent' : receipt?.status === 'failed_pre_send' ? 'failed' : 'unknown';
   const needsStaff = answer.escalate || status !== 'sent';
   // A reply that did not go out is not kept.
-  await update({ status, needsStaff, ...(status === 'failed' ? { text: '', textKo: '' } : {}) });
+  await update({ status, needsStaff, ...(status === 'failed' ? { text: '', textKo: '' } : {}), ...(status === 'unknown' ? {} : { unsentUntilMs: null }) });
   if (status !== 'sent') await alert(status === 'failed' ? 'handed' : 'unknown', { count: turn.waiting });
   return { code: status === 'sent' ? 'SENT' : status === 'failed' ? 'FAILED' : 'UNKNOWN', escalated: answer.escalate };
 }
@@ -335,19 +340,23 @@ export async function alertStuckAutoReplies({ db, now = Date.now, alert }) {
   return { stuck: stuck.length, alerted: true };
 }
 
-/** A reply that nobody saw delivered may be one that was never sent: its words go after the 7 days of an unsent draft. The state stays. */
+/**
+ * A reply that nobody saw delivered may be one that was never sent: its words go after the 7 days of an unsent draft. The state stays.
+ * unsentUntilMs is set before the send and is null (which no range finds) once the result is known, so every row that this finds is due, also one that stopped half way.
+ */
 export async function clearUnsentReplies({ db, now = Date.now }) {
   const nowMs = now();
-  const snapshot = await db.collection(AUTO_REPLIES).where('status', '==', 'unknown').limit(200).get();
-  const old = snapshot.docs.filter(doc => doc.data().createdAtMs <= nowMs - UNSENT_TEXT_MS);
-  for (const doc of old) {
+  const due = await db.collection(AUTO_REPLIES).where('unsentUntilMs', '<=', nowMs).orderBy('unsentUntilMs', 'asc').limit(200).get();
+  let cleared = 0;
+  for (const doc of due.docs) {
     await db.runTransaction(async tx => {
       const row = await tx.get(doc.ref);
-      // Its own state, so that cleared rows do not fill the next search. readAutoReply shows every other state as "unknown".
-      if (row.exists && row.data().status === 'unknown') tx.set(doc.ref, { status: 'cleared', text: '', textKo: '', updatedAtMs: nowMs }, { merge: true });
+      if (!row.exists || row.data().unsentUntilMs === null) return;
+      tx.set(doc.ref, { text: '', textKo: '', unsentUntilMs: null }, { merge: true });
+      cleared += 1;
     });
   }
-  return { cleared: old.length };
+  return { cleared };
 }
 
 /** For the phone push: true when the bot answered this message and nobody has to do anything. */
