@@ -10,6 +10,7 @@
  * 잘린 번역은 저장하지 않는다: 빠진 말이 있는데 다 있는 것처럼 보이면 안 된다.
  */
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
+import { PLAIN_WORDS } from './plain-words.js';
 import { namesPersonalMatter } from './support-chat.js';
 import { customerLanguage, finishedModelText } from './support-manual-draft.js';
 
@@ -40,9 +41,9 @@ const CONTACT = new RegExp([
   '[零〇一二三四五六七八九幺](?:[ -]?[零〇一二三四五六七八九幺]){3,}',
 ].join('|'), 'gimu');
 /**
- * Any sign at all that a message is about an account or a way to reach somebody keeps it out of every AI, and a person answers it.
- * One plain list, with no exceptions that let a message through: "online", "Kakao Pay", "add a stop" or a date in figures go to a person too.
- * Do not add an exception here. Every one we tried let somebody's account name through.
+ * Two questions, and both must say "surely nothing": is there any sign of an account or a way to reach somebody, and is every word one we know?
+ * Only then an AI reads the message. Everything else goes to a person: "Kakao Pay", "add a stop", a date in figures, a flight number, a name or a
+ * misspelt word too. Do not add an exception here. Every one we tried let somebody's account name through.
  */
 const CONTACT_SIGN = new RegExp([
   // Messengers and networks, also inside another word. A short one counts wherever a word begins with it: a name can be written against it.
@@ -51,20 +52,23 @@ const CONTACT_SIGN = new RegExp([
   '카카오|카톡|왓츠|와츠|위챗|라인|텔레|인스타|인별|페이스북|페북|디스코드|시그널|트위터|스레드|스카이프|바이버|밴드|カカオ|ライン|インスタ|ワッツ|テレグラム|フェイスブック|ツイッター|スカイプ|ディスコード|ウィーチャット',
   '微信|威信|薇信|微博|小红书|小紅書|抖音|脸书|臉書|推特|v信|加 ?v|q号|q號|绿泡泡',
   // Accounts and ways to reach somebody.
-  'account|handle|nick|profile|follow|friend|contact|phone|mobile|number|mail|\\badd|\\bpm (?:me|us)|\\bcall|\\btext|\\bmessag|\\bmsg|\\bping|\\bring|\\breach|\\bcell|\\btel(?!l)|\\bno\\.|\\bsms|\\bsns|\\buser|(?:find|search|look|write|reply|respond|talk|speak)(?:ing)?(?: (?:for|to|up|me|us|him|her|them))+\\b',
+  'account|handle|nick|profile|follow|friend|contact|phone|mobile|number|mail|\\badd|(?<!\\p{Nd}[ .]?)\\bpm\\b|\\bcall|\\btext|\\bmessag|\\bmsg|\\bping|\\bring|\\breach|\\bcell|\\btel(?!l)|\\bno\\.|\\bsms|\\bsns|user|(?:find|search|look|write|reply|respond|talk|speak)(?:ing)?(?: (?:for|to|up|me|us|him|her|them))+\\b',
   '연락|전화|번호|아이디|계정|닉네임|닉은|프로필|메일|문자|톡|친구|친추|팔로|핸드폰|휴대폰|폰 ?번|디엠|쪽지|검색해',
   '連絡|電話|番号|メール|アカウント|ユーザー|ニックネーム|プロフィール|フォロー|友達|友だち|アドレス|携帯|スマホ|メッセージ|検索|アイディー|アイデー',
   '联系|联络|聯繫|聯絡|电话|手机|手機|号码|號碼|邮箱|郵箱|邮件|郵件|账号|帐号|帳號|账户|帳戶|用户|用戶|昵称|暱稱|加我|加一下|加个|好友|朋友|关注|關注|短信|简讯|簡訊|搜索|搜我|打给|打給|发给|發給|私信|私聊',
   // The shape of an address, an account name or a long number.
-  '@|https?:|\\bwww\\.|_|[a-z0-9]\\.[a-z]{2,}|[a-z][.-]?\\p{Nd}{2,}|\\+ ?\\(?\\p{Nd}|\\p{Nd}(?:[^\\p{L}\\p{Nd}]{0,4}\\p{Nd}){6,}',
+  '@|https?:|\\bwww\\.|_|[a-z0-9]\\.[a-z]{2,}|(?:\\b[a-z]\\b[ .-]*){4,}|\\+ ?\\(?\\p{Nd}|\\p{Nd}(?:[^\\p{L}\\p{Nd}]{0,4}\\p{Nd}){6,}',
   '(?:(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple)\\b[ ,-]*){4,}|[공영일이삼사오육륙칠팔구](?:[ -]?[공영일이삼사오육륙칠팔구]){5,}|[零〇一二三四五六七八九幺](?:[ -]?[零〇一二三四五六七八九幺]){3,}',
 ].join('|'), 'iu');
-/** In capitals wherever they stand: "IGID", "私のIDharuka", "LINEのIDは". */
-const CONTACT_CAPITALS = /ID|IG|FB|QQ|WX|TG|LINE|SNS|TEL|DM(?!Z)/;
-export const leavesContact = value => {
-  const text = String(value || '').normalize('NFKC');
-  return CONTACT_SIGN.test(text) || CONTACT_CAPITALS.test(text);
-};
+/** A word of up to two digits and a plain word is one too ("10am", "4seats"). Letters of any script but these and the four languages are not known. */
+const isPlain = word => PLAIN_WORDS.has(word) || PLAIN_WORDS.has(word.replace(/^\d{1,2}(?=[a-z])/, '')) || /^[aiuk]$/.test(word);
+const OTHER_LETTER = /(?![\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}a-zー])\p{L}/iu;
+const onlyPlainWords = text => !OTHER_LETTER.test(text)
+  && (text.toLowerCase().replace(/['’]/g, '').match(/[a-z\d]*[a-z][a-z\d]*/g) || []).every(isPlain);
+const plainForm = value => String(value || '').normalize('NFKC');
+export const leavesContact = value => CONTACT_SIGN.test(plainForm(value)) || !onlyPlainWords(plainForm(value));
+/** The next message can go on about these ("my LINE", then a name). An unknown word alone, such as a hotel's name, says nothing about the next one. */
+export const goesOnInNext = value => namesPersonalMatter(value) || CONTACT_SIGN.test(plainForm(value));
 /** Nothing of such a message goes to an AI: not to the one that picks an answer, not to the one that translates. */
 export const keepFromAi = value => namesPersonalMatter(value) || leavesContact(value);
 /** The AI only picks a manual number: it needs none of them. */

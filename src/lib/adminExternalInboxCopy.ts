@@ -44,7 +44,7 @@ export const adminExternalInboxCopy = {
     originalText: "원문",
     translationNote: "AI가 번역한 글입니다. 뜻이 애매하면 아래 원문을 확인해 주세요.",
     noTranslation: "한국어 번역이 아직 없습니다. 원문만 보여 드립니다.",
-    notForAi: "건강, 장애, 식사, 종교 이야기나 손님 연락처가 있을 수 있어 AI에 번역을 맡기지 않았습니다. 원문을 보고 직접 답장해 주세요.",
+    notForAi: "건강, 장애, 식사, 종교 이야기나 손님 이름, 연락처가 있을 수 있어 AI에 번역을 맡기지 않았습니다. 원문을 보고 직접 답장해 주세요.",
     botReplyTitle: "봇의 답장",
     botReplyStatus: {
       sent: "봇이 보냈습니다.",
@@ -150,7 +150,7 @@ export const adminExternalInboxCopy = {
     originalText: "Original",
     translationNote: "Translated by AI. If the meaning is unclear, check the original below.",
     noTranslation: "There is no Korean translation yet. Only the original is shown.",
-    notForAi: "The message may be about health, a disability, a diet or a belief, or give the guest's own contact, so it was not given to AI for translation. Please read the original and reply yourself.",
+    notForAi: "The message may be about health, a disability, a diet or a belief, or give a name or the guest's own contact, so it was not given to AI for translation. Please read the original and reply yourself.",
     botReplyTitle: "Reply from the bot",
     botReplyStatus: {
       sent: "Sent by the bot.",
@@ -256,7 +256,7 @@ export const adminExternalInboxCopy = {
     originalText: "原文",
     translationNote: "AIによる翻訳です。意味が不明な場合は下の原文をご確認ください。",
     noTranslation: "韓国語訳はまだありません。原文のみ表示します。",
-    notForAi: "健康、障害、食事、宗教に関する内容、またはお客様の連絡先が含まれる可能性があるため、AIに翻訳を任せていません。原文を読んで直接返信してください。",
+    notForAi: "健康、障害、食事、宗教に関する内容、またはお名前やお客様の連絡先が含まれる可能性があるため、AIに翻訳を任せていません。原文を読んで直接返信してください。",
     botReplyTitle: "ボットの返信",
     botReplyStatus: {
       sent: "ボットが送信しました。",
@@ -358,7 +358,7 @@ export const adminExternalInboxCopy = {
     originalText: "原文",
     translationNote: "由AI翻译。如含义不清，请查看下方原文。",
     noTranslation: "尚无韩语译文，仅显示原文。",
-    notForAi: "内容可能涉及健康、残疾、饮食、宗教或客人的联系方式，因此未交给AI翻译。请阅读原文并直接回复。",
+    notForAi: "内容可能涉及健康、残疾、饮食、宗教、姓名或客人的联系方式，因此未交给AI翻译。请阅读原文并直接回复。",
     botReplyTitle: "机器人的回复",
     botReplyStatus: {
       sent: "已由机器人发送。",
