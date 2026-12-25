@@ -705,6 +705,25 @@ it('주소를 통째로 붙이거나 호수, 비밀번호, 전화번호가 보�
   expect(box().value).toBe('');
 });
 
+it('주소의 일부만 붙여도 거기 있던 숫자는 지도로 넘기지 않고, 두 마디부터는 한 번 더 묻는다', async () => {
+  const pickup = '12, Example-ro 34beon-gil, Mapo-gu, Seoul (Amy Li, gate code 2468, call when you are in front)';
+  const ride = { ...ACCEPTED, known: true, details: { ...ACCEPTED.details, guest: '', pickup, dropoff: '가짜시 견본로 15 가짜빌라 Amy Li 옆문 2468 (302호)' }, day: { open: true, steps: {}, map: { pickup: '', dropoff: '' } } };
+  await open(ride);
+  const box = view().querySelector('.find') as HTMLInputElement;
+  const link = view().querySelector('.map a') as HTMLAnchorElement;
+  /** 칸에 적었을 때: 바로 열리면 open, 한 번 더 물으면 again, 막으면 no */
+  const tryText = (text: string) => {
+    box.value = text; box.dispatchEvent(new Event('input'));
+    if (link.hasAttribute('href')) return 'open';
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    return link.hasAttribute('href') ? 'again' : 'no';
+  };
+  expect(box.maxLength).toBeGreaterThan(240); // 긴 주소가 칸에서 잘려 견주지 못하는 일이 없게
+  for (const text of [pickup, pickup.slice(0, 80), pickup.slice(-60), 'Amy Li, gate 2468', '가짜빌라 Amy Li 옆문 2468', '가짜빌라 옆문으로 2468', '견본로 15 가짜빌라 2468', 'apt 2468', 'bistro 2468']) expect([text, tryText(text)]).toEqual([text, 'no']);
+  for (const text of ['Seoul (Amy Li', '가짜빌라 Amy Li 옆문', '가짜시 견본로 15 가짜빌라']) expect([text, tryText(text)]).toEqual([text, 'again']);
+  for (const text of ['가짜빌라', '견본로 15', '가짜시 견본로 15', '12, Example-ro', '인천공항 제2터미널', '새견본역 3번 출구']) expect([text, tryText(text)]).toEqual([text, 'open']);
+});
+
 it('숫자 없는 주소를 통째로 적으면 한 번 더 물은 뒤에 연다', async () => {
   await open({ ...ACCEPTED, known: true, details: { ...ACCEPTED.details, pickup: 'Pine Fake 게스트하우스' }, day: { open: true, steps: {}, map: { pickup: '', dropoff: '' } } });
   const box = view().querySelector('.find') as HTMLInputElement;
