@@ -137,16 +137,57 @@ describe('끝나지 않은 환불을 끝났다고 하지 않는다', () => {
   });
 });
 
+describe('막혔을 때 운영자가 다음 할 일을 안다', () => {
+  it('답이 끊기면 손님께 메일이 안 갔다는 것까지 말한다', async () => {
+    h.refund.mockResolvedValueOnce({ ok: false, code: 'PAYPAL_TIMEOUT', error: 'timeout', status: 504, outcomeUnknown: true });
+    const out = await dispatchCancel();
+    expect(out).toMatchObject({ status: 504, body: { code: 'REFUND_RESULT_UNKNOWN' } });
+    expect(out.body.error).toContain('배차 취소 환불');
+    expect(out.body.error).toContain('직접 알려 주세요');
+  });
+
+  it('환불은 됐는데 적지 못하면 "실패"라고 하지 않고, 다시 눌러도 또 보내지 않는다', async () => {
+    const run = h.db.runTransaction.bind(h.db);
+    let count = 0;
+    h.db.runTransaction = async (...args: any[]) => { if ((count += 1) === 2) throw new Error('down'); return run(...args); };
+    expect(await partial(50000)).toMatchObject({ status: 502, body: { code: 'REFUND_RESULT_UNKNOWN' } });
+    expect((await partial(50000)).body.code).toBe('REFUND_ALREADY_SENT');
+    expect(h.refund).toHaveBeenCalledTimes(1);
+  });
+
+  it('이미 취소·환불된 예약이면 신청서 기록이 확정으로 남아 있어도 보내지 않는다', async () => {
+    h.db.__patch(BOOKING, { status: 'CANCELED' });
+    expect(await partial(50000)).toMatchObject({ status: 409, body: { code: 'INVALID_STATUS' } });
+    expect(h.refund).not.toHaveBeenCalled();
+  });
+
+  it('PayPal 번호를 비우고 확인한 예약은 PayPal 에 보내지 않고 기록만 한다', async () => {
+    h.db.__patch(PENDING, { paypalTransactionId: null });
+    h.db.__set('bookings/CT-1', { status: 'CONFIRMED', amountKRW: 143000, amountUSD: '100.00', captureID: 'CT-1', currency: 'USD' });
+    expect((await dispatchCancel()).body.data).toMatchObject({ refundSource: 'manual-pending' });
+    expect(h.refund).not.toHaveBeenCalled();
+    expect(subject()).toContain('환불 진행 중');
+  });
+
+  it('화면을 연 사이 입금이 확인된 예약은 "결제 안 된 예약"으로 취소하지 않는다', async () => {
+    expect(await call({ action: 'mark-canceled' })).toMatchObject({ status: 409, body: { code: 'INVALID_STATUS' } });
+    expect(h.db.__get(PENDING).status).toBe('CONFIRMED');
+    expect(h.mail).not.toHaveBeenCalled();
+    h.db.__patch(PENDING, { status: 'AWAITING_VERIFICATION' });
+    expect((await call({ action: 'mark-canceled' })).status).toBe(200);
+  });
+});
+
 describe('손님 메일은 확인된 주소로만', () => {
   it.each([['일부 환불', () => partial(50000)], ['배차 취소', dispatchCancel]])('%s: 회원 예약은 신청서에 적힌 주소가 아니라 회원의 확인된 주소로 보낸다', async (_name, act) => {
-    h.db.__patch(BOOKING, { uid: 'u1' });
+    h.db.__patch(PENDING, { userId: 'u1' }); // 회원 번호는 신청서 쪽에만 있다
     member.emailVerified = true;
     await act();
     expect((h.mail.mock.calls as any[]).map(([m]) => m.to)).toEqual(['member@x.invalid']);
   });
 
   it.each([['일부 환불', () => partial(50000)], ['배차 취소', dispatchCancel]])('%s: 확인된 주소가 없으면 안 보내고 운영자 알림에 적는다', async (_name, act) => {
-    h.db.__patch(BOOKING, { uid: 'u1' });
+    h.db.__patch(PENDING, { userId: 'u1' });
     member.emailVerified = false;
     await act();
     expect(h.mail).not.toHaveBeenCalled();
