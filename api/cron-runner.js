@@ -19,6 +19,7 @@ import weeklyQualityReport from './_crons/weekly-quality-report.js';
 import dispatchReminder from './_crons/dispatch-reminder.js';
 import operatorTodoReminder from './_crons/operator-todo-reminder.js';
 import processorRetrySweep from './_crons/processor-retry-sweep.js';
+import refundSettleSweep from './_crons/refund-settle-sweep.js';
 import emailRetrySweep from './_crons/email-retry-sweep.js';
 import aiPlannerRetrySweep from './_crons/ai-planner-retry-sweep.js';
 import slotPendingSweep from './_crons/slot-pending-sweep.js';
@@ -56,6 +57,8 @@ const JOBS = {
   'dispatch-reminder':       dispatchReminder,
   'operator-todo-reminder':  operatorTodoReminder,
   'processor-retry-sweep':   processorRetrySweep,
+  // 2026-12-25 — 답이 끊긴 환불을 PayPal 에 물어 스스로 끝낸다(새 환불은 만들지 않는다).
+  'refund-settle-sweep':     refundSettleSweep,
   'email-retry-sweep':       emailRetrySweep,
   'ai-planner-retry-sweep':  aiPlannerRetrySweep,
   'slot-pending-sweep':      slotPendingSweep,

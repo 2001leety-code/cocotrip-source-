@@ -53,7 +53,7 @@ describe('1. 즉시 알림은 그대로 나간다', () => {
 
   it('결제·예약 뒤처리 점검은 계속 5분마다, 배차 확인은 하루 두 번 돈다', () => {
     for (const job of ['dispatch-timeout-sweep', 'processor-retry-sweep', 'email-retry-sweep', 'inquiry-response-sweep',
-      'owner-notification-sweep', 'ai-planner-retry-sweep', 'slot-pending-sweep', 'plan-streaming-sweep']) {
+      'owner-notification-sweep', 'ai-planner-retry-sweep', 'slot-pending-sweep', 'plan-streaming-sweep', 'refund-settle-sweep']) {
       expect(schedulesOf(job), job).toEqual(['*/5 * * * *']);
     }
     expect(schedulesOf('dispatch-reminder')).toEqual(['0 0 * * *', '0 9 * * *']);
@@ -109,6 +109,12 @@ describe('3. 한 통의 글', () => {
   it('조용한 날은 한 줄로 끝나고 "0건" 이 없다', () => {
     const msg = buildMessage(agg(), 1450, NO_PH, NONE, { totalUsd: 0.4, byModel: {} }, []);
     expect(msg).toBe('☀️ <b>코코트립 아침 요약</b>\n📅 12월 23일 (수)\n\n어제는 새 예약·가입·문의·오류가 없었어요.\n\n🌐 cocotripkr.com/admin');
+  });
+
+  it('한 시간 넘게 안 끝난 환불은 챙길 일 맨 위에 한 줄, 없으면 줄도 없다', () => {
+    const make = (openRefunds: number) => buildMessage(agg(), 1450, NO_PH, NONE, null, [], undefined, { openRefunds });
+    expect(make(2)).toContain('📌 챙길 일\n  · 아직 끝나지 않은 환불 <b>2건</b>');
+    expect(make(0)).not.toContain('환불');
   });
 
   it('조회에 실패하면 "없었어요" 라고 하지 않고 못 불러온 것을 적는다', () => {

@@ -30,6 +30,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron-runner?job=refund-settle-sweep",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron-runner?job=email-retry-sweep",
       "schedule": "*/5 * * * *"
     },

@@ -1,0 +1,49 @@
+// @vitest-environment jsdom
+/* eslint-disable @typescript-eslint/no-explicit-any -- fetch 응답 모킹 스캐폴딩. */
+/** 환불 결과를 확인하는 중(202)이면 실패로 보이지 않고, 손님 언어로 안내하고, 다시 취소할 수 없게 최신 상태를 보인다 (2026-12-25). */
+import React from 'react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import en from '../../src/i18n/locales/en.json';
+
+void React;
+const authFetchMock = vi.hoisted(() => vi.fn<(path: string, init?: any) => Promise<any>>());
+const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }));
+vi.mock('sonner', () => ({ toast }));
+vi.mock('../../src/hooks/useAuth', () => ({ useAuth: () => ({ user: { uid: 'u1', email: 'm@example.com' }, loading: false }) }));
+vi.mock('../../src/lib/firebase', () => ({ db: {} }));
+vi.mock('firebase/firestore', () => ({ doc: vi.fn(), getDoc: vi.fn() }));
+vi.mock('../../src/lib/authFetch', () => ({ authFetch: (path: string, init?: any) => authFetchMock(path, init), authDownload: vi.fn() }));
+
+const { MyBookingsTab } = await import('../../src/components/MyBookingsTab');
+const { getWizardI18n } = await import('../../src/components/charter/wizard-i18n');
+const i18n = getWizardI18n('en');
+afterEach(cleanup);
+
+it('202 → 안내 한 줄, 목록은 "Processing", 취소 단추는 사라진다', async () => {
+  let status = 'CONFIRMED';
+  authFetchMock.mockImplementation(async (path: string) => {
+    if (path.startsWith('/api/my-bookings')) {
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: { bookings: [{
+        id: 'B1', bookingRef: 'CT-B1', status, productType: 'tour_gyeongbok', tourDate: '2099-12-31', pickupLocation: '', dropoffLocation: '', paxCount: 2, vehicleType: 'van',
+        amountKRW: 135000, amountUSD: '100.00', createdAt: null, canceledAt: null, refundedAmount: 0, canRefund: status === 'CONFIRMED', canModify: false, refundPercent: 100, hoursUntilTour: 7200,
+      }] } }) };
+    }
+    status = 'REFUND_UNKNOWN';
+    return { ok: true, status: 202, json: async () => ({ ok: false, code: 'REFUND_PENDING_VERIFICATION', error: '환불 처리를 확인 중입니다.' }) };
+  });
+  render(<MemoryRouter><MyBookingsTab userEmail="m@example.com" language="en" /></MemoryRouter>);
+  const cancelButton = await waitFor(() => {
+    const found = Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').includes(i18n.mbCancelBtn));
+    expect(found).toBeTruthy();
+    return found!;
+  });
+  fireEvent.click(cancelButton);
+  fireEvent.click(await screen.findByText(i18n.mbCancelModalConfirm));
+  await screen.findByText(en.bookingManage.bmStatusProcessing);
+  expect(toast).toHaveBeenCalledWith(en.bookingManage.bmResultPending);
+  expect(toast.error).not.toHaveBeenCalled();
+  expect(document.body.textContent).not.toContain('REFUND_UNKNOWN');
+  expect(Array.from(document.querySelectorAll('button')).some((b) => (b.textContent || '').includes(i18n.mbCancelBtn))).toBe(false);
+});

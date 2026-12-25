@@ -207,7 +207,11 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
       });
       const json = await res.json();
       if (json.ok) await load();
-      else {
+      else if (res.status === 202) {
+        // 환불을 요청했고 결과를 확인하는 중 — 실패가 아니다. 다시 누르지 않게 최신 상태(처리 중)를 보여 준다.
+        toast(translations[language].bookingManage.bmResultPending);
+        await load();
+      } else {
         toast.error(json.code === 'NO_REFUND' ? refundClosedText
           : json.code === 'BOOKING_CHANGED' ? translations[language].bookingDateChange.bdcErrChanged : json.error || 'Error');
         if (res.status === 409) await load(); // 서버가 거절한 까닭(기한 지남·이미 처리됨)에 맞는 최신 상태
@@ -278,7 +282,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
           <div className="flex items-start justify-between gap-3 mb-2">
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 mb-1">
-                <StatusBadge status={b.status} i18n={i18n} />
+                <StatusBadge status={b.status} i18n={i18n} processing={translations[language].bookingManage.bmStatusProcessing} />
                 <span className="text-[11px] text-white/55 font-mono">{b.bookingRef}</span>
               </div>
               <p className="text-white text-sm font-medium customer-booking-card-title">{bookingService(b.productType, language, prettyProductLabel(b.productType, language))}</p>
@@ -723,7 +727,7 @@ function BookingDetailModal({
 
         <div className="p-5 space-y-2.5 text-sm overflow-y-auto">
           <DetailRow label={fallback.bookingRef} value={<code className="text-[#C4956A] font-mono text-xs">{booking.bookingRef}</code>} />
-          <DetailRow label={translations[language].bookingManage.bmStatus} value={<StatusBadge status={booking.status} i18n={i18n} />} />
+          <DetailRow label={translations[language].bookingManage.bmStatus} value={<StatusBadge status={booking.status} i18n={i18n} processing={translations[language].bookingManage.bmStatusProcessing} />} />
           {/* 예약 진행 타임라인 (가이드 P10) — b.status 실값 기반. 조작된 시각·단계 없음. */}
           <div className="pt-0.5 pb-1">
             <BookingStatusTimeline
@@ -870,12 +874,15 @@ function DetailRow({ label, value }: { label: string; value: React.ReactNode }) 
   );
 }
 
-function StatusBadge({ status, i18n }: { status: string; i18n: ReturnType<typeof getWizardI18n> }) {
+function StatusBadge({ status, i18n, processing }: { status: string; i18n: ReturnType<typeof getWizardI18n>; processing: string }) {
+  const waiting = { label: processing, color: 'text-amber-300', bg: 'bg-amber-500/10 border-amber-500/25' };
   const map: Record<string, { label: string; color: string; bg: string }> = {
     CONFIRMED: { label: i18n.statusConfirmed, color: 'text-emerald-300', bg: 'bg-emerald-500/10 border-emerald-500/25' },
     MODIFIED:  { label: i18n.statusModified,  color: 'text-amber-300',   bg: 'bg-amber-500/10 border-amber-500/25' },
     CANCELED:  { label: i18n.statusCanceled,  color: 'text-red-300',     bg: 'bg-red-500/10 border-red-500/25' },
     COMPLETED: { label: i18n.statusCompleted, color: 'text-white/60',    bg: 'bg-white/5 border-white/10' },
+    // 환불 결과를 확인하는 중 — 영어 코드 이름을 손님에게 보이지 않는다.
+    CANCELING: waiting, REFUND_UNKNOWN: waiting, REFUND_FAILED: waiting,
   };
   const entry = map[status] ?? { label: status, color: 'text-white/50', bg: 'bg-white/5 border-white/10' };
   return (

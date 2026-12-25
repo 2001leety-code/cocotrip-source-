@@ -1,0 +1,44 @@
+/**
+ * 요청한 환불 한 건의 기록 (2026-12-25).
+ *
+ * 취소를 선점하는 같은 트랜잭션에서 예약 문서에 남긴다. PayPal 답이 끊기거나 함수가 중간에 죽어도
+ * refund-settle-sweep 이 이 기록만 보고 끝낸다 — 그래서 "환불됐는지 몰라요" 를 운영자가 풀지 않아도 된다.
+ *   refundOpen    true = 아직 끝나지 않은 일이 있다(결과 확인·자리·알림·메일). 스윕은 이 칸 하나로 찾는다.
+ *   refundRequest 다시 보낼 때 글자까지 같아야 하는 요청(키·금액·통화·메모)과, 끝났을 때 예약에 적을 값.
+ * 손님 이름·연락처·손님이 적은 취소 사유는 여기 두지 않는다(사유는 예약의 canceledReason 칸).
+ */
+
+/**
+ * @param {object} args
+ * @param {'guest'|'admin'} args.source
+ * @param {string} args.key          refundPaypalCapture 의 idempotencyKey 와 같은 값
+ * @param {string|null} args.refundUSD  PayPal 에 보내는 금액 글자. null = 전액(금액 칸 없이 보냄)
+ * @param {object} args.finish       환불이 확인되면 예약에 그대로 적을 칸(서버 시각 같은 변환 값은 넣지 않는다)
+ */
+export function openRefundRequest({ source, key, captureID, refundUSD, currency, note, isSandbox, finish, nowMs = Date.now() }) {
+  return {
+    refundOpen: true,
+    refundRequest: {
+      source, key, captureID,
+      refundUSD: refundUSD == null ? null : String(refundUSD),
+      currency: currency || null,
+      note,
+      environment: isSandbox ? 'sandbox' : 'live',
+      requestedAtMs: nowMs,
+      finish,
+    },
+  };
+}
+
+/** 저장한 요청 → refundPaypalCapture 인자. 처음 보낼 때와 다시 보낼 때가 같은 함수를 써서 본문이 어긋나지 않는다. */
+export function refundCallArgs(request) {
+  return {
+    captureID: request.captureID,
+    idempotencyKey: request.key,
+    refundUSD: request.refundUSD,
+    currency: request.currency || undefined,
+    note: request.note,
+    isSandbox: request.environment === 'sandbox',
+    receipt: true, // 금액이 적힌 영수증 — 전액 환불 증명에 필요하다
+  };
+}

@@ -91,21 +91,22 @@ beforeEach(() => {
 });
 
 describe('F2 — 미상 결과는 CONFIRMED 로 단정하지 않는다', () => {
-  it('PAYPAL_REFUND_TIMEOUT → status REFUND_UNKNOWN (CONFIRMED 아님) + 알럿 + 202', async () => {
+  it('PAYPAL_REFUND_TIMEOUT → status REFUND_UNKNOWN (CONFIRMED 아님) + 스윕에 맡김 + 202', async () => {
     refundHolder.r = { ok: false, code: 'PAYPAL_REFUND_TIMEOUT', error: 'timed out', status: 502 };
     const r = await cancel();
     expect(bookingState.status).toBe('REFUND_UNKNOWN');            // ★ 뮤테이션 실증
     expect(txUpdates.some((u) => u.status === 'CONFIRMED')).toBe(false);
-    expect(alertSpy).toHaveBeenCalledTimes(1);
+    expect(alertSpy).not.toHaveBeenCalled();                       // 2026-12-25: 스윕이 먼저 PayPal 에 묻는다
+    expect(bookingState).toMatchObject({ refundOpen: true, refundRequest: { key: 'CT-1', captureID: 'CAP-1', refundUSD: null } });
     expect(r.statusCode).toBe(202);
     expect(r.json.code).toBe('REFUND_PENDING_VERIFICATION');
   });
 
-  it('PAYPAL_NETWORK_ERROR(미상) → REFUND_UNKNOWN + 알럿 + 202', async () => {
+  it('PAYPAL_NETWORK_ERROR(미상) → REFUND_UNKNOWN + 스윕에 맡김 + 202', async () => {
     refundHolder.r = { ok: false, code: 'PAYPAL_NETWORK_ERROR', error: 'ECONNRESET', status: 502 };
     const r = await cancel();
     expect(bookingState.status).toBe('REFUND_UNKNOWN');
-    expect(alertSpy).toHaveBeenCalledTimes(1);
+    expect(alertSpy).not.toHaveBeenCalled();
     expect(r.statusCode).toBe(202);
   });
 
@@ -115,6 +116,14 @@ describe('F2 — 미상 결과는 CONFIRMED 로 단정하지 않는다', () => {
     expect(bookingState.status).toBe('CONFIRMED');                 // ★ 오격리 방지
     expect(alertSpy).not.toHaveBeenCalled();
     expect(r.statusCode).toBe(502);
+  });
+
+  it('🔴 PayPal 5xx·읽을 수 없는 답(outcomeUnknown)도 CONFIRMED 로 되돌리지 않는다 — 손님이 다시 취소할 수 없다', async () => {
+    refundHolder.r = { ok: false, code: 'PAYPAL_REFUND_FAILED', error: 'HTTP 503', status: 502, outcomeUnknown: true };
+    const r = await cancel();
+    expect(bookingState.status).toBe('REFUND_UNKNOWN');
+    expect(r.statusCode).toBe(202);
+    expect((await cancel()).statusCode).toBe(409);
   });
 
   it('REFUND_REQUEST_INVALID(F5, 송신 전) → CONFIRMED 복구, REFUND_UNKNOWN 아님', async () => {
@@ -143,13 +152,14 @@ describe('F2 — 미상 결과는 CONFIRMED 로 단정하지 않는다', () => {
   // F3c-lite (옵션 B, 2026-07-16): PENDING 은 종단 유지(CANCELED) + 관측 알럿.
   //   비종단 REFUND_PENDING 상태로 바꾸는 strict 버전은 eCheck 가 API 에서 영구 PENDING 으로 남으면
   //   정상 경로가 퇴행하는 리스크 → 샌드박스 실측 전엔 관측만. FAILED 뒤집힘은 F4 webhook 이 치유.
-  it('성공이지만 PENDING(eCheck) → CANCELED 유지 + 관측 알럿 발화', async () => {
+  it('성공이지만 PENDING(eCheck) → CANCELED 유지 + 끝날 때까지 열어 둠', async () => {
     refundHolder.r = { ok: true, final: false, pending: true, refund: { id: 'RF-1', status: 'PENDING' } };
     const r = await cancel();
     expect(r.statusCode).toBe(200);
     expect(bookingState.status).toBe('CANCELED');          // 옵션 B: 종단 유지
     expect(bookingState.refundStatus).toBe('PENDING');     // 기록은 남음
-    expect(alertSpy).toHaveBeenCalledTimes(1);             // ★ 관측 알럿 (빈도 측정 = F3c strict 게이트 데이터)
+    expect(alertSpy).not.toHaveBeenCalled();               // 2026-12-25: 끝났는지는 refund-settle-sweep 이 본다
+    await vi.waitFor(() => expect(plainUpdates.at(-1)).toMatchObject({ refundOpen: true }));
   });
 });
 

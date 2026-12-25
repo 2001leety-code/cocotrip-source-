@@ -205,14 +205,14 @@ describe('refund-booking — success', () => {
 });
 
 describe('refund-booking — failures', () => {
-  it('outcome unknown (helper outcomeUnknown:true, e.g. 5xx / unreadable body) → REFUND_UNKNOWN + critical alert + 202; a second call is 409', async () => {
+  it('outcome unknown (helper outcomeUnknown:true, e.g. 5xx / unreadable body) → REFUND_UNKNOWN + 202, left to the settle sweep with no alert yet; a second call is 409', async () => {
     refundSpy.mockResolvedValue({ ok: false, code: 'PAYPAL_REFUND_FAILED', error: 'HTTP 503', status: 502, outcomeUnknown: true });
     const r = await call();
     expect(r.statusCode).toBe(202);
     expect(r.json.code).toBe('REFUND_PENDING_VERIFICATION');
     expect(db.__get(PATH)).toMatchObject({ status: 'REFUND_UNKNOWN', refundUnknownCode: 'PAYPAL_REFUND_FAILED', refundIdempotencyKey: REF });
-    expect(alertSpy).toHaveBeenCalledTimes(1);
-    expect(alertSpy.mock.calls[0][0]).toMatchObject({ key: expect.stringMatching(/^refund-outcome-unknown-./), severity: 'critical', channel: 'admin' });
+    expect(alertSpy).not.toHaveBeenCalled(); // 2026-12-25: refund-settle-sweep asks PayPal first and alerts only if it cannot settle
+    expect(db.__get(PATH)).toMatchObject({ refundOpen: true, refundRequest: { source: 'admin', key: REF, captureID: 'CAP-1', refundUSD: null } });
     const again = await call();
     expect(again.statusCode).toBe(409);
     expect(again.json.code).toBe('REFUND_UNKNOWN_BLOCKED');

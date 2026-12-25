@@ -380,7 +380,7 @@ describe('cancelBooking — 환불 성공 후 좌석을 정확히 한 번 해제
     expect(alertSpy).not.toHaveBeenCalled(); // 정상 상품마다 알림이 울리면 안 된다
   });
 
-  it('🔴 좌석 해제가 터져도 취소 응답은 200 (돈은 이미 나갔다) + 운영자 알림', async () => {
+  it('🔴 좌석 해제가 터져도 취소 응답은 200 (돈은 이미 나갔다) + 스윕이 다시 풀게 열어 둔다', async () => {
     const db = await seedSlotBooking({ [`bookings/${ORDER_ID}`]: { ...CONFIRMED_BOOKING } });
     // 예약 CAS(1번째 트랜잭션)는 통과시키고 좌석 해제 트랜잭션만 폭파시킨다.
     let txCalls = 0;
@@ -397,7 +397,8 @@ describe('cancelBooking — 환불 성공 후 좌석을 정확히 한 번 해제
 
     expect(r.statusCode).toBe(200);
     expect(db._peek(AVAIL)!.slot_bookings[SLOT]).toBe(2); // 해제 실패 = 좌석 유지 (임의 조작 금지)
-    expect(alertSpy).toHaveBeenCalled();
+    expect(alertSpy).not.toHaveBeenCalled(); // 2026-12-25: 20분 안에 스윕도 못 풀면 그때 알린다
+    await vi.waitFor(() => expect(db._peek(`bookings/${ORDER_ID}`)).toMatchObject({ refundOpen: true }));
   });
 
   it('확정 원장이 없는 슬롯 예약(레거시·confirm 실패분) → 좌석 미변경 + 운영자 알림', async () => {

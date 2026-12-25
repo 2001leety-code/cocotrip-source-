@@ -138,9 +138,6 @@ const ALERTS = {
     todo: [SEE_PAYPAL, `결제가 있는데 관리자 ${BOOKINGS}에 예약이 없으면 이 알림을 클로드에게 보내 주세요.`] },
   errorBeforeRefund: { icon: '🚨', what: '손님이 예약을 취소하지 못했어요', money: refund('아직 보내지 않았어요'), guest: '취소가 안 됐다고 나와요',
     todo: [`관리자 ${BOOKINGS}에서 이 예약이 아직 확정인지 봐 주세요.`, '손님께 연락해 취소를 도와 주세요.'] },
-  errorWhileRefunding: { icon: '🚨', what: '취소하다가 오류가 났어요. 환불됐는지 아직 몰라요', money: REFUND_UNKNOWN, guest: '취소가 안 됐다고 나와요',
-    note: `환불이 나갔는데 예약은 그대로일 수 있어요. ${NO_DOUBLE_REFUND}`,
-    todo: [SEE_PAYPAL_REFUND, `관리자 ${BOOKINGS}의 상태와 다르면 이 알림을 클로드에게 보내 주세요.`] },
   // ── 환불 ──
   refundUnknown: { icon: '🚨', what: '환불이 됐는지 아직 몰라요', money: REFUND_UNKNOWN, guest: '"환불 처리를 확인 중"이라고 나와요',
     note: NO_DOUBLE_REFUND,
@@ -151,8 +148,6 @@ const ALERTS = {
   refundAmountOdd: { icon: '🚨', what: '환불된 금액이 결제한 금액과 달라요', money: refund('나갔는데 금액이 맞는지 몰라요'), guest: UNKNOWN,
     note: `손님께 환불 메일은 보내지 않았어요. ${NO_DOUBLE_REFUND}`,
     todo: ['PayPal 거래 내역에서 얼마가 환불됐는지 봐 주세요.', '본 금액과 이 알림을 클로드에게 보내 예약 상태를 맞춰 달라고 해 주세요.'] },
-  refundUnknownStillBooked: { icon: '🚨', what: '환불이 됐는지 아직 몰라요. 예약은 확정으로 남아 있어요', money: REFUND_UNKNOWN, guest: '취소가 안 됐다고 나와요. 손님이 다시 누를 수 있어요',
-    todo: [SEE_PAYPAL_REFUND, `나갔는데 관리자 ${BOOKINGS}에 아직 확정이면 이 알림을 클로드에게 보내 주세요.`] },
   refundPending: { icon: '🟠', what: '환불을 보냈는데 PayPal이 아직 처리하고 있어요', money: refund('아직 끝나지 않았어요'), guest: SEES_CANCELED,
     todo: ['며칠 뒤 PayPal 거래 내역에서 환불이 끝났는지 봐 주세요.', '환불이 실패했으면 다시 환불하고 손님께 알려 주세요.'] },
   refundPendingByAdmin: { icon: '🟠', what: '관리자 화면에서 한 환불을 PayPal이 아직 처리하고 있어요', money: refund('아직 끝나지 않았어요'), guest: UNKNOWN,
