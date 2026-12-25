@@ -1,0 +1,285 @@
+/**
+ * DriverHome — 배차 바로가기 /driver (2026-12-25).
+ * 초대한 구글 계정의 기사님이 로그인해 배차 알림을 켜고, 온 배차를 눌러 답한다. 답하는 화면은 그대로 /driver/offer 다.
+ * 들어올 수 있는지는 서버만 정한다(api/driver-home.js): 꺼짐, 로그인 전, 초대 안 됨, 들어옴. 기사님만 보는 화면이라 한국어만 쓴다.
+ *
+ * 순서가 폰마다 다르다. 아이폰은 홈 화면에 추가한 바로가기 안에서만 알림을 켤 수 있어(iOS 16.4부터) 바로가기를 먼저 만들고,
+ * 안드로이드는 로그인하고 알림을 켠 뒤 만든다. 카카오톡 안의 창에서는 구글이 로그인을 막아 밖에서 열어야 한다.
+ */
+import { useCallback, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
+import { useAuth } from '@/hooks/useAuth';
+import { usePageMeta } from '@/hooks/usePageMeta';
+import { usePushSubscription } from '@/hooks/usePushSubscription';
+import { authFetch } from '@/lib/authFetch';
+import { signInWithGoogle, signOutUser } from '@/lib/firebase-auth';
+import '@/styles/driver-home.css';
+
+interface Summary { date: string; lastDay: string; time: string; afterShow: boolean; pax: number; from: string; to: string }
+interface Offer { id: string; state: 'open' | 'accepted'; msLeft: number; summary: Summary }
+type Gate = 'loading' | 'failed' | 'off' | 'login' | 'stranger' | { name: string; offers: Offer[] };
+interface InstallPrompt extends Event { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
+
+const day = (iso: string) => `${Number(iso.slice(5, 7))}월 ${Number(iso.slice(8, 10))}일`;
+const clock = (time: string) => {
+  const [hour, minute] = time.split(':').map(Number);
+  return `${hour < 12 ? '오전' : '오후'} ${hour % 12 || 12}시${minute ? ` ${minute}분` : ''}`;
+};
+const timeOf = ({ time, afterShow }: Summary) => (afterShow ? '공연이 끝난 뒤' : /^\d{2}:\d{2}$/.test(time) ? clock(time) : '시간은 운영자에게');
+
+const ua = () => navigator.userAgent;
+const isKakao = () => /KAKAOTALK/i.test(ua());
+const isInApp = () => /KAKAOTALK|Instagram|FBAN|FBAV|FB_IAB|Line\/|NAVER\(inapp/i.test(ua());
+const isIPhone = () => /iphone|ipad|ipod/i.test(ua()) || (/Macintosh/.test(ua()) && navigator.maxTouchPoints > 1); // 새 아이패드는 맥이라고 적는다
+const isShortcut = () => window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+/** 카카오톡 같은 앱 안의 창에서 폰의 브라우저로 넘긴다. 아이폰의 다른 앱은 넘기는 주소가 없어 말로 안내한다. */
+const outsideUrl = () => {
+  const here = `${window.location.origin}/driver`;
+  if (isKakao()) return `kakaotalk://web/openExternal?url=${encodeURIComponent(here)}`;
+  return isIPhone() ? '' : `intent://${here.replace(/^https?:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;end`;
+};
+
+const Step = ({ mark, title, children }: { mark: 'done' | number; title: string; children?: ReactNode }) => (
+  <li className="dh-step">
+    <span className={mark === 'done' ? 'dh-mark dh-done' : 'dh-mark'}>
+      {mark === 'done' ? <svg viewBox="0 0 30 30" role="img" aria-label="끝났어요"><path d="M8 15.5 L13 20.5 L22 9.5" /></svg> : mark}
+    </span>
+    <div><b>{title}</b>{children}</div>
+  </li>
+);
+
+const Shell = ({ side, children }: { side?: string; children: ReactNode }) => (
+  <main className="dh" lang="ko" translate="no">
+    <div className="dh-in">
+      <p className="dh-top"><img src="/brand/flower-mark-512.png" alt="" width="24" height="24" />CocoTrip{side && <span>{side}</span>}</p>
+      {children}
+    </div>
+  </main>
+);
+
+export default function DriverHome() {
+  usePageMeta({ title: '배차 | CocoTrip', description: '초대한 기사님이 배차 알림을 받는 화면' });
+  const { user, loading } = useAuth();
+  // 계정이 바뀌면 화면을 통째로 새로 만든다 — 앞 분의 배차도, 앞 분 이름으로 물어 늦게 온 답도 남지 않는다
+  return <Account key={user?.uid || ''} email={user?.email || ''} loading={loading} />;
+}
+
+function Account({ email, loading }: { email: string; loading: boolean }) {
+  const [gate, setGate] = useState<Gate>('loading');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await authFetch('/api/driver-home');
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.ok) return setGate(json.data);
+      setGate(json.code === 'OFF' ? 'off' : res.status === 401 ? 'login' : json.code === 'NOT_INVITED' ? 'stranger' : (now) => (typeof now === 'object' ? now : 'failed'));
+    } catch {
+      setGate((now) => (typeof now === 'object' ? now : 'failed')); // 터널에서 끊겨도 보던 배차는 남긴다
+    }
+  }, []);
+  // 화면을 다시 볼 때마다, 그리고 보고 있는 동안 1분마다 새 배차를 읽는다
+  useEffect(() => {
+    if (loading) return undefined;
+    const read = () => { if (document.visibilityState === 'visible') void load(); };
+    read();
+    const timer = window.setInterval(read, 60_000);
+    document.addEventListener('visibilitychange', read);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', read); };
+  }, [loading, load]);
+
+  const login = async () => {
+    setBusy(true); setError('');
+    try { await signInWithGoogle(); } catch { setError('로그인하지 못했어요. 다시 눌러 주세요.'); } finally { setBusy(false); }
+  };
+
+  /** 들어온 화면이 없을 때의 로그아웃(꺼진 뒤). 이 브라우저의 로그인 표시도 함께 지운다 */
+  const signOff = async () => {
+    setBusy(true); setError('');
+    try {
+      const res = await authFetch('/api/driver-home', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'leave' }) });
+      if (!res.ok && res.status !== 403) throw new Error('failed');
+      await signOutUser();
+    } catch { setError('로그아웃하지 못했어요. 다시 눌러 주세요.'); } finally { setBusy(false); }
+  };
+
+  if (gate === 'loading') return <Shell><p className="dh-note" role="status">불러오는 중이에요.</p></Shell>;
+  if (gate === 'off') return <Shell><h1>아직 열지 않았어요</h1><p className="dh-note">배차는 지금처럼 카카오톡 링크로 보내 드려요.</p>{email && <button type="button" className="dh-text" disabled={busy} onClick={() => void signOff()}>로그아웃</button>}{error && <p className="dh-err" role="alert">{error}</p>}</Shell>;
+  if (gate === 'failed') return <Shell><h1>불러오지 못했어요</h1><p className="dh-note">인터넷 연결을 확인하고 다시 눌러 주세요.</p><button type="button" className="dh-go" onClick={() => { setGate('loading'); void load(); }}>다시 불러오기</button></Shell>;
+  if (gate === 'stranger') {
+    return (
+      <Shell>
+        <h1>초대한 분만<br />들어올 수 있어요</h1>
+        <p className="dh-note">{email} 계정은 명단에 없어요. 운영자에게 이 이메일을 알려 주시거나, 다른 구글 계정으로 들어와 주세요.</p>
+        <button type="button" className="dh-go" onClick={() => void signOutUser()}>다른 계정으로 들어오기</button>
+      </Shell>
+    );
+  }
+  if (gate === 'login') return <Login busy={busy} error={error} onLogin={login} />;
+  return <Home name={gate.name} offers={gate.offers} onReload={load} />;
+}
+
+function Login({ busy, error, onLogin }: { busy: boolean; error: string; onLogin: () => void }) {
+  const [skip, setSkip] = useState(false);
+  const title = <h1>처음 한 번만<br />켜 두면 돼요</h1>;
+  const who = <p className="dh-note">코코트립이 초대한 기사님만 들어올 수 있어요.</p>;
+  if (isInApp()) {
+    const outside = outsideUrl();
+    const browser = isIPhone() ? '사파리' : '크롬';
+    return (
+      <Shell>
+        {title}{who}
+        <ol className="dh-steps">
+          <Step mark={1} title={`${browser}${isIPhone() ? '로' : '으로'} 열기`}><p>{isKakao() ? '카톡' : '이 앱'} 창에서는 구글 로그인이 안 돼요.</p></Step>
+          <Step mark={2} title="구글로 로그인" /><Step mark={3} title="알림 켜기" />
+        </ol>
+        {outside && <a className="dh-go" href={outside}>{browser}{isIPhone() ? '로' : '으로'} 열기</a>}
+        <p className="dh-note">{outside ? '눌러도 안 열리면 ' : ''}화면의 메뉴에서 "다른 브라우저로 열기"를 골라 주세요.</p>
+      </Shell>
+    );
+  }
+  if (isIPhone() && !isShortcut() && !skip) {
+    return (
+      <Shell>
+        {title}{who}
+        <ol className="dh-steps">
+          <Step mark={1} title="공유 단추 누르기"><p>네모에서 화살표가 위로 나온 단추예요. 안 보이면 점 세 개(⋯)를 먼저 눌러 주세요.</p></Step>
+          <Step mark={2} title={'"홈 화면에 추가" 고르기'}><p>목록을 아래로 내리면 있어요.</p></Step>
+          <Step mark={3} title={'홈 화면의 "배차" 열기'}><p>거기서 로그인하고 알림을 켜요.</p></Step>
+        </ol>
+        <p className="dh-note">아이폰은 홈 화면에 추가한 바로가기에서만 알림이 와요.</p>
+        <button type="button" className="dh-text" onClick={() => setSkip(true)}>알림 없이 배차만 보기</button>
+      </Shell>
+    );
+  }
+  return (
+    <Shell>
+      {title}{who}
+      <ol className="dh-steps">
+        <Step mark={1} title="구글로 로그인"><p>비밀번호를 새로 만들지 않아요.</p></Step>
+        {!skip && <Step mark={2} title="알림 켜기" />}
+        {!isIPhone() && <Step mark={3} title="홈 화면에 바로가기 만들기" />}
+      </ol>
+      {error && <p className="dh-err" role="alert">{error}</p>}
+      <button type="button" className="dh-go" disabled={busy} onClick={onLogin}>구글로 로그인</button>
+    </Shell>
+  );
+}
+
+function Home({ name, offers, onReload }: { name: string; offers: Offer[]; onReload: () => Promise<void> }) {
+  const push = usePushSubscription();
+  const { isEnabled } = push;
+  const [alarm, setAlarm] = useState<'loading' | 'on' | 'off'>('loading');
+  const [shortcut, setShortcut] = useState(isShortcut);
+  const [prompt, setPrompt] = useState<InstallPrompt | null>(null);
+  const [say, setSay] = useState('');
+  const [busy, setBusy] = useState('');
+  const canAlarm = push.state !== 'unsupported';
+
+  useEffect(() => {
+    let live = true;
+    isEnabled().then((on) => { if (live) setAlarm(on ? 'on' : 'off'); }, () => { if (live) setAlarm('off'); });
+    return () => { live = false; };
+  }, [isEnabled]);
+  // 이 화면이 뜬 뒤에 온 설치 물음만 쓴다 — 그 전에 잡힌 것은 손님용 앱을 설치하는 물음일 수 있다(ManifestSwitcher)
+  useEffect(() => {
+    const ready = (event: Event) => { event.preventDefault(); setPrompt(event as InstallPrompt); };
+    const done = () => { setPrompt(null); setShortcut(true); };
+    window.addEventListener('beforeinstallprompt', ready);
+    window.addEventListener('appinstalled', done);
+    return () => { window.removeEventListener('beforeinstallprompt', ready); window.removeEventListener('appinstalled', done); };
+  }, []);
+
+  const ask = async (body: object) => {
+    const res = await authFetch('/api/driver-home', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok) throw new Error(json.code || 'failed');
+    return json.data;
+  };
+  const run = async (what: string, work: () => Promise<void>, failed: string) => {
+    if (busy) return;
+    setBusy(what); setSay('');
+    try { await work(); } catch { setSay(failed); } finally { setBusy(''); }
+  };
+  const open = (id: string) => run(id, async () => {
+    try { window.location.assign((await ask({ action: 'open', offerId: id })).url); } catch (err) { await onReload(); throw err; }
+  }, '배차를 열지 못했어요. 그 사이 닫혔을 수 있어요.');
+  const turnOn = () => run('alarm', async () => {
+    if (!(await push.enable())) throw new Error('blocked');
+    setAlarm('on');
+  }, '알림을 켜지 못했어요. 폰 설정에서 이 화면의 알림을 허용해 주세요.');
+  const turnOff = () => run('alarm', async () => {
+    if (!(await push.disable())) throw new Error('failed');
+    setAlarm('off');
+  }, '알림을 끄지 못했어요. 다시 눌러 주세요.');
+  const test = () => run('test', async () => {
+    const { sent } = await ask({ action: 'test' });
+    setSay(sent ? '시험 알림을 보냈어요. 안 보이면 폰의 방해 금지와 소리를 확인해 주세요.' : '알림이 가지 않았어요. 알림을 껐다가 다시 켜 주세요.');
+  }, '시험 알림을 보내지 못했어요. 다시 눌러 주세요.');
+  const leave = () => run('leave', async () => {
+    // 로그아웃한 폰에 배차가 계속 뜨지 않게 먼저 끈다. 켜져 있는지 아직 모르면 켜진 것으로 보고 끈다
+    if (canAlarm && alarm !== 'off' && !(await push.disable())) throw new Error('failed');
+    await ask({ action: 'leave' }); // 이 브라우저에서는 받은 알림의 주소도 더 열리지 않는다
+    await signOutUser();
+  }, '로그아웃하지 못했어요. 다시 눌러 주세요.');
+  const install = () => run('install', async () => {
+    if (!prompt) return;
+    await prompt.prompt();
+    const { outcome } = await prompt.userChoice;
+    setPrompt(null);
+    if (outcome === 'accepted') setShortcut(true);
+  }, '바로가기를 만들지 못했어요.');
+
+  const waiting = offers.filter((one) => one.state === 'open').length;
+  const setup = alarm === 'off' || !shortcut;
+  return (
+    <Shell side={`${name} 기사님`}>
+      <h1>{waiting ? `답을 기다리는 배차 ${waiting}건` : '새 배차가 없어요'}</h1>
+      {!waiting && <p className="dh-note">{alarm === 'on' ? '새 배차가 오면 알림이 울려요.' : '알림을 켜 두면 새 배차가 올 때 폰이 울려요.'}</p>}
+      {say && <p className="dh-err" role="status">{say}</p>}
+      {offers.length > 0 && (
+        <ul className="dh-list">
+          {offers.map(({ id, state, msLeft, summary }) => (
+            <li key={id}>
+              <button type="button" disabled={!!busy} onClick={() => void open(id)}>
+                <span className="dh-sign"><span>
+                  <svg viewBox="0 0 15 50" aria-hidden="true"><path d="M7.5 50 V12" /><path className="tip" d="M7.5 0 L15 13 L7.5 10 L0 13 Z" /></svg>
+                  <span><b>{summary.to || '가는 곳 확인'}</b>{summary.from && `${summary.from}에서`}</span>
+                </span></span>
+                <span className="dh-when">
+                  <b>{summary.date ? day(summary.date) : '날짜 확인'}{summary.lastDay && ` ~ ${day(summary.lastDay)}`}<br />{timeOf(summary)}</b>
+                  <em className={state}>{state === 'open' ? `${Math.max(1, Math.ceil(msLeft / 60_000))}분 안에 답하기` : '수락했어요'}</em>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {setup && alarm !== 'loading' && (
+        <ol className="dh-steps">
+          <Step mark="done" title="구글로 로그인" />
+          {alarm === 'on' ? <Step mark="done" title="알림 켜기" /> : (
+            <Step mark={2} title="알림 켜기">
+              <p>{canAlarm ? push.state === 'denied' ? '알림이 막혀 있어요. 폰 설정에서 이 화면의 알림을 허용한 뒤 다시 열어 주세요.' : '누르고 허용을 고르면 돼요.'
+                : isIPhone() && !shortcut ? '아이폰은 홈 화면에 추가한 "배차"에서만 켤 수 있어요.' : '이 브라우저는 알림을 받지 못해요. 크롬으로 열어 주세요.'}</p>
+              {canAlarm && push.state !== 'denied' && <button type="button" className="dh-go" disabled={!!busy} onClick={() => void turnOn()}>알림 켜기</button>}
+            </Step>
+          )}
+          {shortcut ? <Step mark="done" title="홈 화면에 바로가기 만들기" /> : (
+            <Step mark={3} title="홈 화면에 바로가기 만들기">
+              <p>{prompt ? '다음부터 여기를 눌러 들어와요.' : isIPhone() ? '공유 단추에서 "홈 화면에 추가"를 골라 주세요.' : '크롬 오른쪽 위 점 세 개를 누르고 "홈 화면에 추가"를 골라 주세요.'}</p>
+              {prompt && <button type="button" className={alarm === 'on' ? 'dh-go' : 'dh-line'} disabled={!!busy} onClick={() => void install()}>바로가기 만들기</button>}
+            </Step>
+          )}
+        </ol>
+      )}
+      {alarm !== 'on' && alarm !== 'loading' && <p className="dh-note">알림을 안 켜도 배차는 카카오톡으로 보내 드려요.</p>}
+      <div className="dh-foot">
+        {alarm === 'on' && <button type="button" className="dh-text" disabled={!!busy} onClick={() => void test()}>시험 알림 보내기</button>}
+        {alarm === 'on' && <button type="button" className="dh-text" disabled={!!busy} onClick={() => void turnOff()}>알림 끄기</button>}
+        <button type="button" className="dh-text" disabled={!!busy} onClick={() => void leave()}>로그아웃</button>
+      </div>
+    </Shell>
+  );
+}

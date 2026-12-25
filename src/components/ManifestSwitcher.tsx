@@ -15,11 +15,14 @@ interface ManifestState {
 
 function resolveManifestState(pathname: string): ManifestState {
   const isMood = pathname.startsWith('/mood');
+  const isDriver = pathname === '/driver' || pathname.startsWith('/driver/'); // 배차 바로가기
   const isOwnerController = pathname.startsWith('/admin/ai-center') || pathname.startsWith('/admin/preview-ai-center');
 
   return {
     manifestHref: isMood
       ? '/manifest-mood.webmanifest'
+      : isDriver
+      ? '/manifest-driver.webmanifest'
       : isOwnerController
       ? '/manifest-owner-controller.webmanifest'
       : '/manifest.webmanifest',

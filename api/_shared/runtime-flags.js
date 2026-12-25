@@ -10,6 +10,11 @@
 
 // 런타임 토글 가능한 백엔드 플래그 (label/desc/default). 신규 플래그는 여기 등록 + 백엔드 read 연결.
 export const RUNTIME_FLAG_KEYS = {
+  dispatch_app_enabled: {
+    label: '배차 바로가기 (기사님 구글 로그인과 알림)',
+    desc: '켜면 초대한 구글 계정의 기사님이 /driver 에 로그인해 배차 알림을 받고, 번호를 적지 않고 수락합니다. 끄면 화면과 알림이 멈추고, 카카오톡 링크는 켜고 끄는 것과 상관없이 그대로입니다. 켜기 전에 처리방침에 기사님 계정과 알림 항목을 넣어야 합니다. 읽기 실패 시 꺼짐.',
+    default: false,
+  },
   email_ai_draft_enabled: {
     label: '메일 AI 초안',
     desc: '켜면 관리 화면 회사 메일 답장 칸에 "AI 초안" 단추가 동작합니다(제목 + 새 글 앞 1,000자를 AI 에 보냄, 저장·발송 없음, 보내기는 사람 확인 그대로). privacyVersions.ts 의 시행일 당일 한국 시간 0시부터 운영자가 켭니다. 읽기 실패 시 꺼짐.',

@@ -10,6 +10,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { HOTEL_NAME, RETURN, ROUND, vanBooking } from './helpers/concert-van-fixture';
+import { FieldValue, fakeDb } from './helpers/fake-firestore';
 // @ts-expect-error — ESM .js (Vercel serverless 모듈)
 import { createDriverOffers, dispatchKey, handleDriverOffer, offerDetails, offerGuestTexts, offerSummary, sweepDriverOffers, tripKey } from '../../api/_shared/driver-offer.js';
 // @ts-expect-error — ESM .js
@@ -24,8 +25,6 @@ import { driverOfferPage } from '../../api/_shared/driver-offer-page.js';
 const NOW = Date.parse('2027-01-10T03:00:00Z');
 const MIN = 60_000;
 const DAY = 86_400_000;
-const DELETE = Symbol('delete');
-const FieldValue = { delete: () => DELETE, serverTimestamp: () => 'TS' };
 const secret = () => randomBytes(32).toString('base64url');
 
 const BOOKING = {
@@ -39,57 +38,6 @@ const GUEST_PRICE = ['654321', '654,321', '451.26', '20,000'];
 const PAY = 77_000;
 // 김기사와 이기사는 뒤 4자리가 같다
 const PHONE: Record<string, string> = { 김기사: '010-0000-1111', 이기사: '010-0001-1111', 박기사: '010-0000-3333', 최기사: '010-0000-4444' };
-
-/** 버전이 바뀌면 다시 도는 트랜잭션 — 진짜 Firestore 처럼 동시에 들어온 두 요청이 같은 문서를 읽고 부딪친다. */
-function fakeDb(seed: Record<string, any> = {}) {
-  const docs = new Map<string, { v: number; data: any }>(Object.entries(seed).map(([k, data]) => [k, { v: 1, data }]));
-  let writes = 0;
-  const write = (path: string, patch: any, merge: boolean) => {
-    const old = docs.get(path);
-    const data = { ...(merge && old ? old.data : {}), ...patch };
-    for (const key of Object.keys(data)) if (data[key] === DELETE) delete data[key];
-    docs.set(path, { v: (old ? old.v : 0) + 1, data });
-    writes++;
-  };
-  const snap = (path: string) => ({ id: path.split('/')[1], exists: docs.has(path), data: () => ({ ...docs.get(path)?.data }), ref: ref(path) });
-  const ref = (path: string): any => ({
-    path, get: async () => snap(path),
-    set: async (data: any) => write(path, data, false),
-    update: async (patch: any) => write(path, patch, true),
-    delete: async () => { docs.delete(path); writes++; },
-  });
-  const query = (name: string, tests: ((d: any) => boolean)[] = [], max = Infinity): any => ({
-    doc: (id: string) => ref(`${name}/${id}`),
-    where: (field: string, op: string, value: any) => query(name, [...tests, (d) => (op === '==' ? d[field] === value : field in d && d[field] <= value)], max),
-    limit: (n: number) => query(name, tests, n),
-    get: async () => ({ docs: [...docs.keys()].filter((p) => p.startsWith(`${name}/`) && tests.every((t) => t(docs.get(p)!.data))).slice(0, max).map(snap) }),
-  });
-  return {
-    docs, writes: () => writes, collection: (name: string) => query(name),
-    async runTransaction(fn: any) {
-      for (let attempt = 0; attempt < 8; attempt++) {
-        const read = new Map<string, number>();
-        const queued: (() => void)[] = [];
-        const result = await fn({
-          get: async (r: any) => {
-            if (!r.path) return r.get(); // 질의
-            read.set(r.path, docs.get(r.path)?.v || 0);
-            const seen = snap(r.path);
-            await new Promise((resolve) => setTimeout(resolve, 1)); // 다른 요청이 끼어들 틈
-            return seen;
-          },
-          set: (r: any, data: any, opt?: any) => queued.push(() => write(r.path, data, !!opt?.merge)),
-          update: (r: any, patch: any) => {
-            if (Object.values(patch).includes(undefined)) throw new Error('undefined value'); // Firestore 도 거절한다
-            queued.push(() => write(r.path, patch, true));
-          },
-        });
-        if ([...read].every(([path, v]) => (docs.get(path)?.v || 0) === v)) { queued.forEach((w) => w()); return result; }
-      }
-      throw new Error('too much contention');
-    },
-  };
-}
 
 /** 운영자가 손님 글을 모두 확인한 것 */
 const okays = (booking: any): string[] => (booking ? offerGuestTexts(booking).map((item: any) => item.key) : []);
