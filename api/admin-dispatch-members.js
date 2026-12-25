@@ -6,6 +6,7 @@
  *   company = 배차를 올리는 사장님, sent = 최근 한 달에 올린 수(내용은 보이지 않는다), from = 이 기사님이 배차를 받는 사장님들
  * POST { action: 'add', email, name, company? }  → 같은 답
  * POST { action: 'link', id, ownerId, on }       → 같은 답   기사님과 사장님을 잇거나 끊는다
+ *   스위치가 꺼져 있으면 409 OFF(회사 이름이 있으면 사장님 스위치까지): 켜기 전에는 아무 정보도 모으지 않는다. 지우기는 된다
  * POST { action: 'remove', id }        → { on, members }   지우는 순간부터 그 계정은 들어오지 못한다
  */
 import { verifyAdminToken } from './_shared/admin-auth.js';
@@ -36,8 +37,10 @@ export default async function handler(req, res) {
       let body = req.body;
       if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
       const { action, email, name, company, id, ownerId, on } = body || {};
+      const ready = action === 'remove' || await (company || action === 'link' ? partnerOn(db) : getFailClosedRuntimeFlag(db, DISPATCH_APP_FLAG));
+      if (!ready) return send(409, { ok: false, code: 'OFF' });
       const done = action === 'add' ? await addMember(db, { email, name, company }) : action === 'remove' ? await removeMember(db, id) : action === 'link' ? await linkMember(db, { id, ownerId, on }) : { ok: false, code: 'INVALID_ACTION' };
-      if (!done.ok) return send(done.code === 'ALREADY_INVITED' ? 409 : 400, done);
+      if (!done.ok) return send(done.code === 'ALREADY_INVITED' || done.code === 'SAME_NAME' ? 409 : 400, done);
     }
     const members = await Promise.all((await listMembers(db)).map(async (one) => (one.company ? { ...one, sent: await countPartnerDispatches({ db, ownerId: one.id }) } : one)));
     return send(200, { ok: true, data: { on: await getFailClosedRuntimeFlag(db, DISPATCH_APP_FLAG), partnerOn: await partnerOn(db), members } });

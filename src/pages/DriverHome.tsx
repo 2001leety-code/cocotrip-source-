@@ -50,16 +50,21 @@ const Shell = ({ side, children }: { side?: string; children: ReactNode }) => (
 export default function DriverHome() {
   usePageMeta({ title: '배차 | CocoTrip', description: '초대한 기사님이 배차 알림을 받는 화면' });
   const { user, loading } = useAuth();
+  // 계정이 바뀌면 화면을 통째로 새로 만든다 — 앞 분의 배차도, 앞 분 이름으로 물어 늦게 온 답도 남지 않는다
+  return <Account key={user?.uid || ''} uid={user?.uid || ''} email={user?.email || ''} loading={loading} />;
+}
+
+function Account({ uid, email, loading }: { uid: string; email: string; loading: boolean }) {
   const [gate, setGate] = useState<Gate>('loading');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const uid = user?.uid;
   const load = useCallback(async () => {
     try {
       const res = await authFetch('/api/driver-home');
       const json = await res.json().catch(() => ({}));
       if (res.ok && json.ok) return setGate(json.data);
+      if ([401, 403, 404].includes(res.status)) forgetPartnerNotes(); // 들어오지 못하는 계정: 이 폰에 적어 둔 기사님 번호를 남기지 않는다
       setGate(json.code === 'OFF' ? 'off' : res.status === 401 ? 'login' : json.code === 'NOT_INVITED' ? 'stranger' : (now) => (typeof now === 'object' ? now : 'failed'));
     } catch {
       setGate((now) => (typeof now === 'object' ? now : 'failed')); // 터널에서 끊겨도 보던 배차는 남긴다
@@ -73,7 +78,7 @@ export default function DriverHome() {
     const timer = window.setInterval(read, 60_000);
     document.addEventListener('visibilitychange', read);
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', read); };
-  }, [loading, uid, load]);
+  }, [loading, load]);
 
   const login = async () => {
     setBusy(true); setError('');
@@ -87,13 +92,13 @@ export default function DriverHome() {
     return (
       <Shell>
         <h1>초대한 분만<br />들어올 수 있어요</h1>
-        <p className="dh-note">{user?.email} 계정은 명단에 없어요. 운영자에게 이 이메일을 알려 주시거나, 다른 구글 계정으로 들어와 주세요.</p>
+        <p className="dh-note">{email} 계정은 명단에 없어요. 운영자에게 이 이메일을 알려 주시거나, 다른 구글 계정으로 들어와 주세요.</p>
         <button type="button" className="dh-go" onClick={() => void signOutUser()}>다른 계정으로 들어오기</button>
       </Shell>
     );
   }
   if (gate === 'login') return <Login busy={busy} error={error} onLogin={login} />;
-  return <Home name={gate.name} offers={gate.offers} company={gate.company} onReload={load} />;
+  return <Home uid={uid} name={gate.name} offers={gate.offers} company={gate.company} onReload={load} />;
 }
 
 function Login({ busy, error, onLogin }: { busy: boolean; error: string; onLogin: () => void }) {
@@ -143,7 +148,7 @@ function Login({ busy, error, onLogin }: { busy: boolean; error: string; onLogin
   );
 }
 
-function Home({ name, offers, company, onReload }: { name: string; offers: Offer[]; company?: string; onReload: () => Promise<void> }) {
+function Home({ uid, name, offers, company, onReload }: { uid: string; name: string; offers: Offer[]; company?: string; onReload: () => Promise<void> }) {
   const push = usePushSubscription();
   const { isEnabled } = push;
   const [alarm, setAlarm] = useState<'loading' | 'on' | 'off'>('loading');
@@ -189,7 +194,9 @@ function Home({ name, offers, company, onReload }: { name: string; offers: Offer
     setSay(sent ? '시험 알림을 보냈어요. 안 보이면 폰의 방해 금지와 소리를 확인해 주세요.' : '알림이 가지 않았어요. 알림을 껐다가 다시 켜 주세요.');
   }, '시험 알림을 보내지 못했어요. 다시 눌러 주세요.');
   const leave = () => run('leave', async () => {
-    if (alarm === 'on' && !(await push.disable())) throw new Error('failed'); // 로그아웃한 폰에 배차가 계속 뜨지 않게 먼저 끈다
+    // 로그아웃한 폰에 배차가 계속 뜨지 않게 먼저 끈다. 켜져 있는지 아직 모르면 켜진 것으로 보고 끈다
+    if (canAlarm && alarm !== 'off' && !(await push.disable())) throw new Error('failed');
+    await askServer('/api/driver-home', { action: 'leave' }); // 이 브라우저에서는 받은 알림의 주소도 더 열리지 않는다
     forgetPartnerNotes(); // 이 폰에 적어 둔 기사님 번호와 링크
     await signOutUser();
   }, '로그아웃하지 못했어요. 다시 눌러 주세요.');
@@ -221,7 +228,7 @@ function Home({ name, offers, company, onReload }: { name: string; offers: Offer
   };
   return (
     <Shell side={company || `${name} 기사님`}>
-      {company && <PartnerBoard onFull={setFull} />}
+      {company && <PartnerBoard uid={uid} onFull={setFull} />}
       {!full && <>
       {(!company || offers.length > 0) && (company ? <h2>나에게 온 배차</h2> : <h1>{waiting ? `답을 기다리는 배차 ${waiting}건` : '새 배차가 없어요'}</h1>)}
       {!waiting && !company && <p className="dh-note">{alarm === 'on' ? '새 배차가 오면 알림이 울려요.' : '알림을 켜 두면 새 배차가 올 때 폰이 울려요.'}</p>}

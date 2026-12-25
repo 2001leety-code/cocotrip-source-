@@ -5,6 +5,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FieldValue, fakeDb } from './helpers/fake-firestore';
 // @ts-expect-error — ESM .js (Vercel serverless 모듈)
+import { sessionHash } from '../../api/_shared/dispatch-member-keys.js';
+// @ts-expect-error — ESM .js
 import { reminderText, rideReminder, stepsOpen, takeStep } from '../../api/_shared/ride-day.js';
 // @ts-expect-error — ESM .js
 import { createDriverOffers, handleDriverOffer, makeOfferPass, sweepRideReminders } from '../../api/_shared/driver-offer.js';
@@ -15,6 +17,8 @@ const kst = (text: string) => Date.parse(`${text}:00+09:00`);
 const RIDE = { date: '2027-01-15', lastDay: '', time: '09:00', afterShow: false, pax: 4, from: '서울역', to: '강릉 안목', ask: [] };
 const MIN = 60_000;
 const DEVICE = 'a'.repeat(43);
+const PHONE = 's'.repeat(43); // 기사님이 로그인한 폰
+const SIGNED_IN = { sessions: [{ hash: sessionHash(PHONE), untilMs: Number.MAX_SAFE_INTEGER }] };
 
 describe('미리 알림', () => {
   /** 5분마다 도는 점검을 처음부터 끝까지 흉내 낸다 */
@@ -75,26 +79,39 @@ const DAY = kst('2027-01-15T08:00');
 
 describe('우리 예약의 배차', () => {
   const BOOKING = { status: 'CONFIRMED', productType: 'charter_day', tourDate: '2027-01-15', tourTime: '09:00', paxCount: 4, pickupLocation: '서울역 앞', dropoffLocation: '강릉 가짜호텔' };
-  const setup = async (memberId = MEMBER) => {
-    const db = fakeDb({ ...ON, 'bookings/O1': BOOKING, [`dispatch_members/${MEMBER}`]: { email: 'a@example.com', name: '김가짜', uid: 'u' } });
+  /** via = 바로가기로 수락했는지, 카톡 링크로 수락했는지 */
+  const setup = async (memberId = MEMBER, via: 'app' | 'link' = memberId ? 'app' : 'link') => {
+    const db = fakeDb({ ...ON, 'bookings/O1': BOOKING, [`dispatch_members/${MEMBER}`]: { email: 'a@example.com', name: '김가짜', uid: 'u', ...SIGNED_IN } });
     const made = await createDriverOffers({ db, FieldValue, orderID: 'O1', drivers: [{ name: '김가짜', phone: '010-0000-1111', memberId }], payKrw: 77_000, shown: [], origin: 'https://x.test', nowMs: NOW });
     const link = made.offers[0].url.split('#t=')[1];
-    const ask = (action: string, token: string, nowMs: number, extra: any = {}) => handleDriverOffer({ db, FieldValue, action, token, device: DEVICE, nowMs, ...extra });
-    const { result } = await ask('view', link, NOW);
-    await ask('accept', link, NOW + MIN, { seen: result.seen, phone: '010-0000-1111' });
+    const ask = (action: string, token: string, nowMs: number, extra: any = {}) => handleDriverOffer({ db, FieldValue, action, token, device: DEVICE, session: PHONE, nowMs, ...extra });
+    const key = via === 'app' ? await makeOfferPass({ db, offerId: made.offers[0].id, memberId, nowMs: NOW }) : link;
+    const { result } = await ask('view', key, NOW);
+    await ask('accept', key, NOW + MIN, { seen: result.seen, phone: '010-0000-1111' });
     return { db, id: made.offers[0].id, link, ask, offer: () => db.docs.get(`driver_offers/${made.offers[0].id}`)!.data };
   };
 
   it('바로가기로 연 화면에서만 단추가 있고, 누른 때가 적히고 운영자에게 알릴 거리가 된다. 카톡 링크 화면은 예전 그대로다', async () => {
     const w = await setup();
-    expect((await w.ask('guest', w.link, DAY)).result).not.toHaveProperty('day');
-    expect((await w.ask('step', w.link, DAY, { step: 'go' })).changed).toBe('');
+    const kakao = await setup('');
+    expect((await kakao.ask('guest', kakao.link, DAY)).result).toMatchObject({ state: 'accepted' });
+    expect((await kakao.ask('guest', kakao.link, DAY)).result).not.toHaveProperty('day');
+    expect((await kakao.ask('step', kakao.link, DAY, { step: 'go' })).changed).toBe('');
     const pass = await makeOfferPass({ db: w.db, offerId: w.id, memberId: MEMBER, nowMs: DAY });
     expect((await w.ask('step', pass, NOW + MIN, { step: 'go' })).changed).toBe(''); // 닷새 전에는 누를 수 없다
     const done = await w.ask('step', pass, DAY, { step: 'go' });
     expect([done.changed, done.result.day, !!done.result.details]).toEqual(['step', { open: true, steps: { go: DAY } }, true]);
     expect((await w.ask('step', pass, DAY + MIN, { step: 'go' })).changed).toBe('');
     expect(w.offer().steps).toEqual({ go: DAY });
+  });
+
+  it('카톡 링크로 수락한 배차도 미리 알리지만, 바로가기에서는 손님 정보도 단추도 나오지 않는다', async () => {
+    const w = await setup(MEMBER, 'link'); const remind = vi.fn(async () => {});
+    await sweepRideReminders({ db: w.db, FieldValue, remind, nowMs: kst('2027-01-14T20:00') });
+    expect(remind).toHaveBeenCalledTimes(1);
+    const pass = await makeOfferPass({ db: w.db, offerId: w.id, memberId: MEMBER, nowMs: DAY });
+    for (const action of ['guest', 'step']) expect(await w.ask(action, pass, DAY, { step: 'go' })).toMatchObject({ changed: '', result: { state: 'other_device', known: true } });
+    expect(w.offer()).not.toHaveProperty('steps');
   });
 
   it('배차가 풀리거나 취소되면 미리 알리지 않는다', async () => {
@@ -123,8 +140,8 @@ describe('사장님 배차', () => {
   it('누른 단추가 사장님 목록에 시각으로 보이고, 받은 기사님께만 미리 알린다', async () => {
     const owner = { id: 'd'.repeat(64), company: '가짜관광' };
     const db = fakeDb({ ...ON, [`dispatch_members/${owner.id}`]: { company: '가짜관광', name: '나사장' }, [`dispatch_members/${MEMBER}`]: { name: '김가짜', from: [owner.id], uid: 'u' } });
-    const made = await sendPartnerDispatch({ db, owner, origin: 'https://x.test', nowMs: NOW, driver: { name: '김가짜', phone: '01000001111', memberId: MEMBER },
-      form: { to: '강릉 안목', from: '서울역', pickup: '서울역 앞', dropoff: '가짜호텔', date: '2027-01-15', time: '09:00', pax: 4, payKrw: 77_000, payWhen: 'day', carrier: 'taxi' } });
+    const made = await sendPartnerDispatch({ db, owner, key: 'k'.repeat(43), origin: 'https://x.test', nowMs: NOW, driver: { name: '김가짜', phone: '01000001111', memberId: MEMBER },
+      form: { to: '강릉 안목', from: '서울역', pickup: '서울역 앞', dropoff: '가짜호텔', date: '2027-01-15', time: '09:00', pax: 4, payKrw: 77_000, payWhen: 'day', carrier: 'taxi', confirmed: 'taxi' } });
     const token = made.text.split('#t=')[1];
     const ask = (action: string, nowMs: number, extra: any = {}) => handlePartnerOffer({ db, action, token, device: DEVICE, nowMs, ...extra });
     await ask('accept', NOW + MIN, { seen: (await ask('view', NOW)).result.seen, phone: '01000001111' });

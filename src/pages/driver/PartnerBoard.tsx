@@ -1,10 +1,11 @@
 /**
  * PartnerBoard — 초대한 사장님이 자기 배차를 올리고 답을 보는 화면 (2026-12-25, /driver 안).
- * 기사님 번호와 카카오톡 글(링크)은 서버에 남지 않아 이 폰에만 적어 둔다. 로그아웃하면 지운다(driverText.ts).
+ * 기사님 번호와 카카오톡 글(링크)은 서버에 남지 않아 이 폰에만, 이 계정 것으로 적어 둔다(driverText.ts).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Notes, SavedDriver } from './driverText';
 import type { FormEvent, ReactNode } from 'react';
-import { askServer, clock, day, koreanDate, koreanTime, minutesLeft, readNotes, saveNotes } from './driverText';
+import { askServer, clock, day, koreanDate, koreanTime, minutesLeft, newKey, noteUntilMs, readNotes, saveNotes, wholeNumber } from './driverText';
 import { SmallSign, Step } from './driverUi';
 
 type State = 'sent' | 'accepted' | 'rejected' | 'locked' | 'expired' | 'cancelled';
@@ -18,15 +19,19 @@ interface Board { company: string; drivers: Driver[]; dispatches: Dispatch[] }
 
 const ERRORS: Record<string, string> = {
   INVALID_AREA: '타는 지역과 가는 지역을 스무 글자 안으로 적어 주세요.',
+  AREA_ONLY: '지역은 이름만 적어 주세요. 카카오톡과 알림에 그대로 나와요. 번지와 층, 호수는 아래 정확한 주소 칸에 적어 주세요.',
   INVALID_ADDRESS: '타는 곳과 내리는 곳의 정확한 주소를 적어 주세요.',
   NO_GUEST_CONTACT: '전화번호와 이메일은 적을 수 없어요. 수락한 기사님께 직접 알려 주세요.',
   INVALID_DATE: '날짜를 오늘부터 1년 안에서 골라 주세요.',
   INVALID_TIME: '시간을 다시 봐 주세요. 이미 지난 때예요.',
-  INVALID_PAX: '인원을 1명에서 60명 사이로 적어 주세요.',
-  PAY_REQUIRED: '받는 금액을 1만원에서 1,000만원 사이로 적어 주세요.',
+  INVALID_PAX: '인원을 모두 더해 숫자 하나로 적어 주세요. 1명에서 60명까지예요.',
+  PAY_REQUIRED: '받는 금액을 1만원에서 1,000만원 사이의 숫자로 적어 주세요. 점은 빼 주세요.',
   INVALID_DRIVER: '기사님 이름을 적어 주세요.',
   DRIVER_PHONE_REQUIRED: '기사님 휴대폰 번호를 010부터 끝까지 적어 주세요.',
-  RENTAL_NOT_GUEST: '렌터카는 외국인 손님 이름으로 빌린 차만 올릴 수 있어요.',
+  RENTAL_NOT_GUEST: '외국인 손님 이름으로 빌린 렌터카인지 확인하고 체크해 주세요.',
+  NOT_SAME_COMPANY: '차와 기사님이 같은 회사에서 나오는지 확인하고 체크해 주세요.',
+  STILL_LIVE: '앞에 올린 배차가 아직 살아 있어요. 목록에서 그 배차를 먼저 취소해 주세요.',
+  ALREADY_SENT: '앞에 누른 배차가 이미 올라갔어요. 목록에서 확인해 주세요.',
   MEMBER_CHANGED: '그 사이 기사님 명단이 바뀌었어요. 기사님을 다시 골라 주세요.',
   TOO_MANY: '답을 기다리는 배차가 너무 많아요. 답이 온 뒤에 올려 주세요.',
   ALREADY_CLOSED: '이미 닫힌 배차예요.',
@@ -38,11 +43,11 @@ const STATUS: Record<State, [string, string]> = {
 };
 
 /** onFull = 올리기나 자세히 보기처럼 화면 하나를 다 쓰는 중. 그동안 바깥은 알림 안내를 감춘다. */
-export function PartnerBoard({ onFull }: { onFull: (full: boolean) => void }) {
+export function PartnerBoard({ uid, onFull }: { uid: string; onFull: (full: boolean) => void }) {
   const [board, setBoard] = useState<Board | null>(null);
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState<{ form: Partial<Dispatch> } | { id: string } | null>(null);
-  const [notes, setNotes] = useState(readNotes);
+  const [notes, setNotes] = useState(() => readNotes(uid));
 
   const load = useCallback(async () => {
     try { setBoard(await askServer<Board>('/api/partner-dispatch')); setFailed(false); } catch { setFailed(true); }
@@ -58,12 +63,16 @@ export function PartnerBoard({ onFull }: { onFull: (full: boolean) => void }) {
 
   if (!board) return failed ? <><h1>불러오지 못했어요</h1><button type="button" className="dh-go" onClick={() => void load()}>다시 불러오기</button></> : <p className="dh-note" role="status">올린 배차를 불러오는 중이에요.</p>;
 
+  const stale = failed && <p className="dh-err" role="status">지금 상태를 확인하지 못했어요. 아래는 마지막으로 본 내용이에요.</p>;
   if (view && 'form' in view) {
     return (
-      <PartnerForm start={view.form} drivers={board.drivers} phones={notes.phones} onBack={() => go(null)} onSent={async (sent, driver) => {
-        const texts = Object.fromEntries([[sent.id, sent.text], ...Object.entries(notes.texts)].slice(0, 40));
-        const phones = Object.fromEntries([[driver.name, driver.phone], ...Object.entries(notes.phones).filter(([name]) => name !== driver.name)].slice(0, 30));
-        saveNotes({ phones, texts }); setNotes({ phones, texts });
+      <PartnerForm start={view.form} drivers={board.drivers} saved={notes.drivers} phone={(view.form.id && notes.sent[view.form.id]?.phone) || ''} onStale={load} onBack={() => go(null)} onSent={async (sent, driver, date) => {
+        const same = (one: SavedDriver) => (driver.memberId ? one.memberId === driver.memberId : one.phone === driver.phone);
+        const next: Notes = {
+          uid, drivers: [{ ...driver, atMs: Date.now() }, ...notes.drivers.filter((one) => !same(one))].slice(0, 30),
+          sent: { ...notes.sent, [sent.id]: { text: sent.text, textUntilMs: sent.expiresAtMs, phone: driver.phone, untilMs: noteUntilMs(date) } },
+        };
+        saveNotes(next); setNotes(next);
         await load();
         go({ id: sent.id });
       }} />
@@ -71,17 +80,21 @@ export function PartnerBoard({ onFull }: { onFull: (full: boolean) => void }) {
   }
   const picked = view && 'id' in view ? board.dispatches.find((one) => one.id === view.id) : undefined;
   if (picked) {
-    return <PartnerDetail key={`${picked.id}:${picked.state}`} one={picked} text={notes.texts[picked.id] || ''} phone={notes.phones[picked.driverName] || ''}
-      onBack={() => go(null)} onAgain={() => go({ form: picked })} onChanged={load} />;
+    const note = notes.sent[picked.id];
+    return <>{stale}<PartnerDetail key={`${picked.id}:${picked.state}`} one={picked} text={note?.text || ''} phone={note?.phone || ''}
+      onBack={() => go(null)} onAgain={() => go({ form: picked })} onChanged={load}
+      onCancelled={() => setBoard({ ...board, dispatches: board.dispatches.map((one) => (one.id === picked.id ? { ...one, state: 'cancelled' } : one)) })} /></>;
   }
 
   const now = board.dispatches.filter((one) => !one.over && one.state !== 'cancelled');
   const past = board.dispatches.filter((one) => !now.includes(one)).slice(0, 20);
   const waiting = now.filter((one) => one.state === 'sent').length;
+  const silent = now.filter((one) => one.state === 'expired').length;
   return (
     <>
+      {stale}
       <h1>{now.length ? `올린 배차 ${now.length}건` : '올린 배차가 없어요'}</h1>
-      <p className="dh-note">{waiting ? `${waiting}건은 아직 답이 없어요.` : now.length ? '모두 답이 왔어요.' : '차와 기사님이 같은 회사에서 나오는 일만 올려 주세요.'}</p>
+      <p className="dh-note">{waiting ? `${waiting}건은 아직 답이 없어요.` : silent ? `${silent}건은 답이 없이 닫혔어요.` : now.length ? '모두 답이 왔어요.' : '차와 기사님이 같은 회사에서 나오는 일만 올려 주세요.'}</p>
       <button type="button" className="dh-go" onClick={() => go({ form: {} })}>새 배차 올리기</button>
       {now.length > 0 && (
         <ul className="dh-list">
@@ -114,7 +127,7 @@ export function PartnerBoard({ onFull }: { onFull: (full: boolean) => void }) {
   );
 }
 
-function PartnerDetail({ one, text, phone, onBack, onAgain, onChanged }: { one: Dispatch; text: string; phone: string; onBack: () => void; onAgain: () => void; onChanged: () => Promise<void> }) {
+function PartnerDetail({ one, text, phone, onBack, onAgain, onChanged, onCancelled }: { one: Dispatch; text: string; phone: string; onBack: () => void; onAgain: () => void; onChanged: () => Promise<void>; onCancelled: () => void }) {
   const [say, setSay] = useState('');
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -136,13 +149,14 @@ function PartnerDetail({ one, text, phone, onBack, onAgain, onChanged }: { one: 
     setBusy(true); setSay('');
     try {
       await askServer('/api/partner-dispatch', { action: 'cancel', id: one.id });
-      await onChanged();
+      onCancelled(); // 취소는 끝났다. 목록을 다시 읽지 못해도 확정으로 남지 않게 먼저 바꾼다
+      void onChanged();
     } catch (err) { setSay(errorText(err)); setSure(false); await onChanged(); } finally { setBusy(false); }
   };
 
   const steps = one.steps || {};
   const reached = STEPS.filter(([key]) => steps[key]).pop();
-  const title: ReactNode = one.state === 'accepted' && reached ? <>{who}이<br />{reached[2]}</> : waiting ? (one.openedAtMs ? <>기사님이 보고<br />계세요</> : silent ? <>아직 안 열어<br />보셨어요</> : <>답을 기다리고<br />있어요</>)
+  const title: ReactNode = one.state === 'accepted' && reached ? <>{who}이<br />{reached[2]}</> : waiting ? (one.openedAtMs ? <>링크가<br />열렸어요</> : silent ? <>아직 안 열어<br />보셨어요</> : <>답을 기다리고<br />있어요</>)
     : one.state === 'accepted' ? <>배차가<br />확정됐어요</> : one.state === 'cancelled' ? '취소한 배차예요' : one.state === 'rejected' ? '이번엔 어렵대요' : one.state === 'locked' ? '링크가 잠겼어요' : '답할 시간이 지났어요';
   return (
     <>
@@ -153,7 +167,7 @@ function PartnerDetail({ one, text, phone, onBack, onAgain, onChanged }: { one: 
         <>
           <ol className="dh-steps">
             {one.alerted ? <Step mark="done" title="알림을 보냈어요" /> : <Step mark={text ? 1 : 'wait'} title="카카오톡으로 보내 주세요"><p>{one.memberId ? '알림을 켠 폰이 없어 알림이 가지 않았어요.' : '링크를 보내면 기사님이 눌러 답해요.'}</p></Step>}
-            {one.openedAtMs > 0 && <Step mark="done" title="기사님이 열어 봤어요" />}
+            {one.openedAtMs > 0 && <Step mark="done" title="링크가 열렸어요" />}
             {silent && <Step mark="wait" title="10분 동안 답이 없어요" />}
           </ol>
           <p className="dh-note">{minutesLeft(one.expiresAtMs - now)} 뒤에 닫혀요.</p>
@@ -184,41 +198,50 @@ function PartnerDetail({ one, text, phone, onBack, onAgain, onChanged }: { one: 
   );
 }
 
-const PAY_WHEN = [['day', '운행한 날'], ['next', '다음 날'], ['month', '이달 말']] as const;
+const PAY_WHEN = [['day', '운행한 날'], ['next', '다음 날'], ['month', '그달 말일']] as const;
 const CARRIERS = [['rental', '렌터카'], ['bus', '전세버스'], ['taxi', '택시']] as const;
 
-function PartnerForm({ start, drivers, phones, onBack, onSent }: {
-  start: Partial<Dispatch>; drivers: Driver[]; phones: Record<string, string>; onBack: () => void;
-  onSent: (sent: { id: string; text: string; alerted: boolean }, driver: { name: string; phone: string }) => Promise<void>;
+/** saved = 이 폰에 적어 둔, 자주 부르는 기사님. phone = 다시 올리는 배차에 적었던 번호 */
+function PartnerForm({ start, drivers, saved, phone, onStale, onBack, onSent }: {
+  start: Partial<Dispatch>; drivers: Driver[]; saved: SavedDriver[]; phone: string; onStale: () => Promise<void>; onBack: () => void;
+  onSent: (sent: { id: string; text: string; expiresAtMs: number }, driver: { name: string; phone: string; memberId: string }, date: string) => Promise<void>;
 }) {
   const again = !!start.to;
   const [trip, setTrip] = useState({
     to: start.to || '', from: start.from || '', pickup: start.pickup || '', dropoff: start.dropoff || '', date: '', time: start.time || '',
     pax: start.pax ? String(start.pax) : '', pay: start.payKrw ? start.payKrw.toLocaleString('ko-KR') : '', payWhen: start.payWhen || 'day', carrier: start.carrier || '',
   });
-  const [rented, setRented] = useState(false); // 다시 올릴 때도 새로 확인한다
-  const [driver, setDriver] = useState({ name: start.driverName || '', phone: phones[start.driverName || ''] || '' });
+  const [key] = useState(newKey); // 이 화면에서 몇 번을 눌러도 배차는 하나다
+  const [confirmed, setConfirmed] = useState(''); // 확인한 회사 종류. 다시 올릴 때도, 회사 종류를 바꿔도 새로 확인한다
+  // 초대된 기사님은 이름이 아니라 단추로 고른 분이다 — 이름만 같은 다른 분께 주소가 가지 않게
+  const [driver, setDriver] = useState({ name: start.driverName || '', phone, memberId: drivers.some((one) => one.id === start.memberId) ? start.memberId || '' : '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const alarm = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (error && alarm.current && alarm.current.scrollIntoView) alarm.current.scrollIntoView({ block: 'center' }); }, [error]);
   const set = (key: keyof typeof trip) => (value: string) => { setTrip((now) => ({ ...now, [key]: value })); setError(''); };
-  const names = [...new Set([...drivers.map((one) => one.name), ...Object.keys(phones)])].slice(0, 12);
-  const member = drivers.find((one) => one.name === driver.name.trim());
+  const others = saved.filter((one) => !one.memberId);
+  const people = [
+    ...drivers.map((one) => ({ name: one.name, memberId: one.id, phone: saved.find((old) => old.memberId === one.id)?.phone || '', label: one.name })),
+    ...others.map(({ name, phone: number }) => ({ name, memberId: '', phone: number, label: [...drivers, ...others].filter((one) => one.name === name).length > 1 ? `${name} ${number.slice(-4)}` : name })),
+  ].slice(0, 15);
+  const member = drivers.find((one) => one.id === driver.memberId);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (busy) return;
     if (!trip.carrier) { setError('차와 기사님이 어느 회사인지 골라 주세요.'); return; }
+    const { pay, pax, ...rest } = trip;
+    const [count, money] = [wholeNumber(pax), wholeNumber(pay)];
+    if (Number.isNaN(count) || Number.isNaN(money)) { setError(ERRORS[Number.isNaN(count) ? 'INVALID_PAX' : 'PAY_REQUIRED']); return; }
     setBusy(true); setError('');
     try {
-      const { pay, pax, ...rest } = trip;
-      const person = { name: driver.name.trim(), phone: driver.phone.replace(/\D/g, '') };
-      const sent = await askServer<{ id: string; text: string; alerted: boolean }>('/api/partner-dispatch', {
-        action: 'send', form: { ...rest, pax: Number(pax), payKrw: Number(pay.replace(/\D/g, '')), rentedByGuest: rented }, driver: { ...person, ...(member ? { memberId: member.id } : {}) },
+      const person = { name: driver.name.trim(), phone: driver.phone.replace(/\D/g, ''), memberId: member ? member.id : '' };
+      const sent = await askServer<{ id: string; text: string; expiresAtMs: number }>('/api/partner-dispatch', {
+        action: 'send', key, ...(start.id ? { againOf: start.id } : {}), form: { ...rest, pax: count, payKrw: money, confirmed }, driver: person,
       });
-      await onSent(sent, person);
-    } catch (err) { setError(errorText(err)); setBusy(false); }
+      await onSent(sent, person, trip.date);
+    } catch (err) { setError(errorText(err)); setBusy(false); void onStale(); }
   };
   const text = (key: 'to' | 'from' | 'pickup' | 'dropoff', max: number, hint: string) => (
     <input value={trip[key]} onChange={(e) => set(key)(e.target.value)} maxLength={max} placeholder={hint} autoComplete="off" required />
@@ -240,23 +263,26 @@ function PartnerForm({ start, drivers, phones, onBack, onSent }: {
       <div className="dh-plate">
         <label>날짜<input type="date" value={trip.date} min={koreanDate()} onChange={(e) => set('date')(e.target.value)} required /></label>
         <label>시간<input type="time" value={trip.time} onChange={(e) => set('time')(e.target.value)} required /></label>
-        <label>인원<input inputMode="numeric" value={trip.pax} onChange={(e) => set('pax')(e.target.value.replace(/\D/g, '').slice(0, 2))} placeholder="4" required /></label>
+        <label>인원<input inputMode="numeric" value={trip.pax} onChange={(e) => set('pax')(e.target.value)} maxLength={20} placeholder="4" required /></label>
       </div>
       <label className="dh-field">기사님이 받는 금액 <small>기름값·통행료 포함</small>
-        <input className="dh-won" inputMode="numeric" value={trip.pay} placeholder="원" onChange={(e) => { const digits = e.target.value.replace(/\D/g, '').slice(0, 8); set('pay')(digits && Number(digits).toLocaleString('ko-KR')); }} required />
+        <input className="dh-won" inputMode="numeric" value={trip.pay} placeholder="원" maxLength={20} onChange={(e) => { const digits = e.target.value.replace(/,/g, ''); set('pay')(/^\d+$/.test(digits) ? Number(digits).toLocaleString('ko-KR') : e.target.value); }} required />
       </label>
       {pick('언제 드리나요', 'payWhen', PAY_WHEN)}
       {pick('차와 기사님은 어느 회사예요', 'carrier', CARRIERS)}
       <p className="dh-note">차와 기사님이 같은 회사에서 나오는 일만 올릴 수 있어요. 자가용은 안 돼요.</p>
-      {trip.carrier === 'rental' && <label className="dh-check"><input type="checkbox" checked={rented} onChange={(e) => { setRented(e.target.checked); setError(''); }} />외국인 손님 이름으로 차를 빌렸어요</label>}
+      {trip.carrier && <label className="dh-check"><input type="checkbox" checked={confirmed === trip.carrier} onChange={(e) => { setConfirmed(e.target.checked ? trip.carrier : ''); setError(''); }} />{trip.carrier === 'rental' ? '외국인 손님 이름으로 차를 빌렸고, 기사님도 그 회사에서 나와요' : '차와 기사님이 같은 회사에서 나와요'}</label>}
       <label className="dh-field">타는 곳 <small>수락한 기사님께만 보여요</small>{text('pickup', 120, '정확한 주소')}</label>
       <label className="dh-field">내리는 곳 <small>수락한 기사님께만 보여요</small>{text('dropoff', 120, '정확한 주소')}</label>
-      {names.length > 0 && (
+      {people.length > 0 && (
         <div className="dh-pick" role="group" aria-label="자주 부르는 기사님"><p>자주 부르는 기사님</p><div>
-          {names.map((name) => <button key={name} type="button" className={driver.name === name ? 'on' : ''} aria-pressed={driver.name === name} onClick={() => { setDriver({ name, phone: phones[name] || '' }); setError(''); }}>{name}</button>)}
+          {people.map(({ label, ...one }) => {
+            const on = one.memberId ? driver.memberId === one.memberId : !driver.memberId && driver.phone === one.phone && driver.name === one.name;
+            return <button key={one.memberId || one.phone} type="button" className={on ? 'on' : ''} aria-pressed={on} onClick={() => { setDriver(one); setError(''); }}>{label}</button>;
+          })}
         </div></div>
       )}
-      <label className="dh-field">기사님 이름<input value={driver.name} onChange={(e) => { setDriver({ ...driver, name: e.target.value }); setError(''); }} maxLength={40} autoComplete="off" required /></label>
+      <label className="dh-field">기사님 이름<input value={driver.name} onChange={(e) => { setDriver({ ...driver, name: e.target.value, memberId: '' }); setError(''); }} maxLength={40} autoComplete="off" required /></label>
       <label className="dh-field">기사님 휴대폰 번호<input type="tel" value={driver.phone} onChange={(e) => { setDriver({ ...driver, phone: e.target.value }); setError(''); }} maxLength={20} autoComplete="off" placeholder="01012345678" required /></label>
       <p className="dh-note">손님 이름과 전화번호는 여기에 적지 마세요. 수락한 기사님께 직접 알려 주세요.</p>
       {error && <p className="dh-err" role="alert" ref={alarm}>{error}</p>}

@@ -14,6 +14,7 @@ import { notify } from './_shared/notify.js';
 import { escapeTelegram as esc } from './_shared/escape.js';
 import { memberById, tellMember } from './_shared/dispatch-members.js';
 import { handlePartnerOffer, partnerNews } from './_shared/partner-dispatch.js';
+import { sessionOf } from './_shared/dispatch-member-keys.js';
 import { handleDriverOffer } from './_shared/driver-offer.js';
 import { stepNews } from './_shared/ride-day.js';
 import { payText } from './_shared/driver-pay.js';
@@ -67,9 +68,10 @@ export default async function handler(req, res) {
   try {
     const db = initAdminDb('driver-offer');
     if (!db) throw new Error('Firestore unavailable');
-    const { result, changed, nobody, offer } = await handleDriverOffer({ db, FieldValue, action, token, device, seen, phone, step });
+    const session = sessionOf(req);
+    const { result, changed, nobody, offer } = await handleDriverOffer({ db, FieldValue, action, token, device, seen, phone, step, session });
     if (result.state === 'invalid') { // 우리 예약의 링크가 아니면 초대한 사장님이 올린 배차인지 본다
-      const partner = await handlePartnerOffer({ db, action, token, device, seen, phone, step });
+      const partner = await handlePartnerOffer({ db, action, token, device, seen, phone, step, session });
       if (partner.changed) await tellOwner(db, partner);
       return json(res, 200, { ok: true, data: partner.result });
     }

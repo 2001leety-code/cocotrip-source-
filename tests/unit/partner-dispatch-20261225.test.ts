@@ -33,13 +33,14 @@ const { RUNTIME_FLAG_KEYS } = await import('../../api/_shared/runtime-flags.js')
 const BOTH = { dispatch_app_enabled: true, partner_dispatch_enabled: true };
 const [DEVICE_A, DEVICE_B] = ['a'.repeat(43), 'b'.repeat(43)];
 const soon = (days: number) => new Date(Date.now() + 9 * 3_600_000 + days * 86_400_000).toISOString().slice(0, 10);
-const FORM = () => ({ to: '강릉 안목', from: '서울역', pickup: '서울 중구 가짜로 110, 04524', dropoff: '가짜호텔 정문', date: soon(5), time: '09:00', pax: 4, payKrw: 123_000, payWhen: 'day', carrier: 'bus' });
+const FORM = () => ({ to: '강릉 안목', from: '서울역', pickup: '서울 중구 가짜로 110, 04524', dropoff: '가짜호텔 정문', date: soon(5), time: '09:00', pax: 4, payKrw: 123_000, payWhen: 'day', carrier: 'bus', confirmed: 'bus' });
 const DRIVER = { name: '김가짜', phone: '010-0000-1111' };
 const ADDRESS = ['가짜로', '가짜호텔'];
 
-const call = async (handler: any, method: string, body?: any) => {
+const phones = new Map<string, string>(); // 계정마다 자기 폰(로그인 쿠키) 하나
+const call = async (handler: any, method: string, body?: any, cookie = phones.get(world.user?.email) || '') => {
   let status = 0; let text = '';
-  await handler({ method, body, query: {}, headers: {} }, { writeHead: (code: number) => { status = code; }, end: (out: string) => { text = out || ''; } });
+  await handler({ method, body, query: {}, headers: { cookie } }, { writeHead: (code: number, out: any) => { status = code; const set = /^cc_dispatch=[\w-]{43}/.exec(out['Set-Cookie'] || ''); if (set) phones.set(world.user.email, set[0]); }, end: (out: string) => { text = out || ''; } });
   return { status, json: text ? JSON.parse(text) : null };
 };
 const members = async () => (await call(adminMembers, 'GET')).json.data.members;
@@ -49,7 +50,9 @@ const invite = async (name: string, company = '') => {
   return { ...(await members()).find((one: any) => one.email === email), email };
 };
 const as = (one: any) => { world.user = { ok: true, email: one.email, uid: `uid-${one.name}`, emailVerified: true }; };
-const send = (form: any = {}, driver: any = DRIVER) => call(partner, 'POST', { action: 'send', form: { ...FORM(), ...form }, driver });
+let count = 0;
+const newKey = () => String(++count).padStart(43, 'k');
+const send = (form: any = {}, driver: any = DRIVER, more: any = {}) => call(partner, 'POST', { action: 'send', form: { ...FORM(), ...form }, driver, key: newKey(), ...more });
 const tokenOf = (text: string) => /#t=([\w-]{43})$/.exec(text)![1];
 const answer = async (action: string, token: string, extra: any = {}) => (await call(offerApi, 'POST', { action, token, device: DEVICE_A, ...extra })).json.data;
 const stored = () => [...world.db.docs].filter(([key]: any) => key.startsWith(`${PARTNER_DISPATCHES}/`)).map(([, doc]: any) => doc.data);
@@ -57,6 +60,7 @@ const flags = (value: any) => world.db.collection('admin_config').doc('runtime_f
 let boss: any;
 
 beforeEach(async () => {
+  phones.clear(); world.user = null;
   world.db = fakeDb({ 'admin_config/runtime_flags': BOTH });
   world.push = vi.fn(async () => ({ sent: 1, total: 1 }));
   world.notify = vi.fn(async () => {});
@@ -99,9 +103,9 @@ describe('들어올 수 있는 분', () => {
 
 describe('올릴 때', () => {
   it.each<[string, any]>([
-    ['INVALID_CARRIER', { carrier: '' }], ['INVALID_CARRIER', { carrier: 'own' }], ['RENTAL_NOT_GUEST', { carrier: 'rental' }], ['RENTAL_NOT_GUEST', { carrier: 'rental', rentedByGuest: 'yes' }],
+    ['INVALID_CARRIER', { carrier: '' }], ['INVALID_CARRIER', { carrier: 'own' }], ['RENTAL_NOT_GUEST', { carrier: 'rental' }], ['NOT_SAME_COMPANY', { confirmed: undefined }], ['NOT_SAME_COMPANY', { carrier: 'taxi' }],
     ['NO_GUEST_CONTACT', { pickup: '서울역 앞 010-0000-2222' }], ['NO_GUEST_CONTACT', { dropoff: '호텔 +1 202 555 0100' }], ['NO_GUEST_CONTACT', { to: 'a@b.com' }],
-    ['INVALID_AREA', { to: ' ' }], ['INVALID_AREA', { from: '가'.repeat(21) }], ['INVALID_ADDRESS', { pickup: '' }], ['INVALID_ADDRESS', { dropoff: '가'.repeat(121) }],
+    ['AREA_ONLY', { to: '퇴계로 12' }], ['AREA_ONLY', { from: '역삼동 12-3' }], ['AREA_ONLY', { to: '가짜호텔 1203호' }], ['AREA_ONLY', { from: '서울 02-000-0000' }], ['INVALID_AREA', { to: ' ' }], ['INVALID_AREA', { from: '가'.repeat(21) }], ['INVALID_ADDRESS', { pickup: '' }], ['INVALID_ADDRESS', { dropoff: '가'.repeat(121) }],
     ['INVALID_DATE', { date: soon(-1) }], ['INVALID_DATE', { date: soon(400) }], ['INVALID_DATE', { date: '2027-02-30' }], ['INVALID_TIME', { time: '24:00' }], ['INVALID_TIME', { date: soon(0), time: '00:00' }],
     ['INVALID_PAX', { pax: 0 }], ['INVALID_PAX', { pax: 1.5 }], ['PAY_REQUIRED', { payKrw: 9_999 }], ['INVALID_PAY_WHEN', { payWhen: 'toString' }],
   ])('%s: %j 는 올리지 않는다', async (code, patch) => {
@@ -111,7 +115,7 @@ describe('올릴 때', () => {
   });
 
   it('외국인 손님 이름으로 빌린 렌터카는 올라가고, 번지와 우편번호는 막지 않는다', async () => {
-    expect((await send({ carrier: 'rental', rentedByGuest: true, pickup: '서울 중구 세종대로 110, 04524 3층 12호' })).status).toBe(200);
+    expect((await send({ carrier: 'rental', confirmed: 'rental', from: '을지로3가', to: '인천공항 제2터미널', pickup: '서울 중구 세종대로 110, 04524 3층 12호' })).status).toBe(200);
     expect((await send({}, { name: '김가짜', phone: '02-000-0000' })).json.code).toBe('DRIVER_PHONE_REQUIRED');
     expect((await send({}, { name: '', phone: DRIVER.phone })).json.code).toBe('INVALID_DRIVER');
   });
@@ -193,6 +197,91 @@ describe('기사님이 답할 때', () => {
     await call(adminMembers, 'POST', { action: 'remove', id: boss.id });
     expect((await answer('accept', token, { seen, phone: DRIVER.phone })).state).toBe('check');
     expect(stored()[0].status).toBe('sent');
+  });
+});
+
+describe('Astra 1회차 (2026-12-25)', () => {
+  const join = async (one: any) => { as(one); await call(home, 'GET'); as(boss); await call(adminMembers, 'POST', { action: 'link', id: one.id, ownerId: boss.id, on: true }); return one; };
+  const acceptBy = async (token: string, extra: any = {}) => answer('accept', token, { seen: (await answer('view', token)).seen, ...extra });
+
+  it('받은 알림의 주소는 그 기사님이 로그인한 폰에서만 열린다', async () => {
+    const kim = await join(await invite('김가짜'));
+    await send({}, { ...DRIVER, memberId: kim.id });
+    const pass = tokenOf(world.push.mock.calls[0][2].url);
+    world.user = null;
+    for (const action of ['view', 'guest', 'accept']) expect(await answer(action, pass)).toEqual({ state: 'reopen' });
+    as(boss); expect(await answer('guest', pass)).toEqual({ state: 'reopen' });
+    as(kim); expect((await answer('view', pass)).state).toBe('open');
+  });
+
+  it('카톡 링크로 다른 분이 수락했으면, 고른 기사님의 바로가기에서 주소가 나오지 않는다', async () => {
+    const kim = await join(await invite('김가짜'));
+    const { json } = await send({}, { ...DRIVER, memberId: kim.id });
+    expect((await acceptBy(tokenOf(json.data.text), { phone: DRIVER.phone })).state).toBe('accepted');
+    as(kim);
+    const seen = await answer('guest', tokenOf(world.push.mock.calls[0][2].url));
+    expect(seen).toMatchObject({ state: 'other_device', known: true });
+    for (const word of ADDRESS) expect(JSON.stringify(seen)).not.toContain(word);
+  });
+
+  it('초대를 지운 기사님은 받아 둔 카톡 링크로도 수락하지 못한다', async () => {
+    const kim = await join(await invite('김가짜'));
+    const token = tokenOf((await send({}, { ...DRIVER, memberId: kim.id })).json.data.text);
+    const { seen } = await answer('view', token);
+    await call(adminMembers, 'POST', { action: 'remove', id: kim.id });
+    expect((await answer('accept', token, { seen, phone: DRIVER.phone })).state).toBe('check');
+    expect(stored()[0].status).toBe('sent');
+  });
+
+  it('같은 이메일을 다른 회사로 다시 초대해도 앞 회사의 배차와 기사님이 보이지 않는다', async () => {
+    await join(await invite('김가짜'));
+    const { id } = (await send()).json.data;
+    await call(adminMembers, 'POST', { action: 'remove', id: boss.id });
+    await call(adminMembers, 'POST', { action: 'add', email: boss.email, name: '나사장', company: '견본여행' });
+    expect((await call(partner, 'GET')).json.data).toEqual({ company: '견본여행', drivers: [], dispatches: [] });
+    expect((await call(partner, 'POST', { action: 'cancel', id })).json.code).toBe('NOT_FOUND');
+  });
+
+  it('답을 못 받아 다시 눌러도 배차는 하나고, 적은 것이 바뀌었으면 새로 만들지 않는다', async () => {
+    const key = newKey();
+    const [first, second] = [await send({}, DRIVER, { key }), await send({}, DRIVER, { key })];
+    expect(second.json).toEqual(first.json);
+    expect((await send({}, { name: '이가짜', phone: '010-0000-2222' }, { key })).json.code).toBe('ALREADY_SENT');
+    expect((await send({ pax: 5 }, DRIVER, { key })).json.code).toBe('ALREADY_SENT');
+    expect((await send({}, DRIVER, { key: '' })).json.code).toBe('MISSING_KEY');
+    expect(stored()).toHaveLength(1);
+    expect(JSON.stringify(stored())).not.toContain(key);
+  });
+
+  it('앞 배차가 기다리는 중이거나 확정됐으면 다시 올릴 수 없고, 닫혔으면 앞 링크로는 수락되지 않는다', async () => {
+    const { id, text } = (await send()).json.data;
+    const again = () => send({}, { name: '이가짜', phone: '010-0000-2222' }, { againOf: id });
+    expect((await again()).json.code).toBe('STILL_LIVE');
+    await acceptBy(tokenOf(text), { phone: DRIVER.phone });
+    expect((await again()).json.code).toBe('STILL_LIVE');
+    const other = (await send()).json.data;
+    await world.db.collection(PARTNER_DISPATCHES).doc(other.id).update({ expiresAtMs: Date.now() - 1 });
+    expect((await send({}, DRIVER, { againOf: other.id })).status).toBe(200);
+    expect(stored()[1].status).toBe('expired');
+    as(await invite('다사장', '견본여행')); // 남의 배차 번호를 적어도 그 배차는 그대로다
+    await send({}, DRIVER, { againOf: id });
+    expect(stored()[0].status).toBe('accepted');
+  });
+
+  it('7일이 지나면 정리 작업이 돌기 전에도 주소가 나오지 않고, 한꺼번에 많아도 다 지운다', async () => {
+    const { id } = (await send()).json.data;
+    const { data } = world.db.docs.get(`${PARTNER_DISPATCHES}/${id}`);
+    const old = { ...data, status: 'accepted', date: soon(-9), nextAtMs: Date.now() - 86_400_000 };
+    for (let n = 0; n < 230; n++) await world.db.collection(PARTNER_DISPATCHES).doc(String(n).padStart(64, '0')).set(old);
+    const { dispatches } = (await call(partner, 'GET')).json.data;
+    expect(dispatches.filter((one: any) => one.pickup || one.dropoff).map((one: any) => one.id)).toEqual([id]);
+    expect((await sweepPartnerDispatches({ db: world.db, tell: vi.fn() })).cleaned).toBe(230);
+  });
+
+  it('꺼져 있으면 사장님을 초대할 수 없다', async () => {
+    await flags({ dispatch_app_enabled: true });
+    expect((await call(adminMembers, 'POST', { action: 'add', email: 'new@example.com', name: '새사장', company: '새관광' })).json.code).toBe('OFF');
+    expect((await call(adminMembers, 'POST', { action: 'add', email: 'new@example.com', name: '새기사' })).status).toBe(200);
   });
 });
 
