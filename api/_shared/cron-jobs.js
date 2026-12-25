@@ -34,6 +34,7 @@ export const CRON_JOB_INFO = Object.freeze({
   'ops-watchdog': { label: '어제 결제 다시 셈하기', everyMin: DAY },
   'content-draft': { label: '맛집 글 초안', everyMin: DAY },
   'privacy-retention-sweep': { label: '기한 지난 손님 정보 정리', everyMin: DAY },
+  'owner-alert-retention-sweep': { label: '기한 지난 알림 기록 정리', everyMin: DAY },
   'weekly-quality-report': { label: '주간 품질 보고', everyMin: 7 * DAY },
   'intent-classifier-summary': { label: '수정 요청 분류 보고', everyMin: 7 * DAY },
   'scan-naver-rising': { label: '네이버 인기 검색 보기', everyMin: 7 * DAY },
