@@ -602,7 +602,9 @@ async function deleteChatChildren(run, sessionDoc) {
   for (const message of messages.docs) await message.ref.delete();
   const relays = await run.db.collection('inquiry_messages').where('sessionId', '==', sessionDoc.id).get();
   for (const relay of relays.docs) await relay.ref.delete();
-  run.tally('chat_sessions', 'childrenDeleted', messages.size + relays.size);
+  const gaps = await run.db.collection('manual_gaps').where('sessionId', '==', sessionDoc.id).get();
+  for (const gap of gaps.docs) await gap.ref.delete();
+  run.tally('chat_sessions', 'childrenDeleted', messages.size + relays.size + gaps.size);
 }
 
 /** 처리 안 끝난 일정 신고가 걸린 일정 번호 — 분쟁 증거라 남긴다. */

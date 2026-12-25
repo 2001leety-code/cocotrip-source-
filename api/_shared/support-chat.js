@@ -200,13 +200,13 @@ function withoutPromises(blocks, lang) {
 
 // undelivered = what the guest sees instead when the message did not reach the team: the WhatsApp line, then
 // only what needs nobody. Empty when the reply says nothing about our team, so it stays as it is.
-function answerFrom(blocks, language, escalate, note = '', entries = []) {
+function answerFrom(blocks, language, escalate, note = '', entries = [], gap = false) {
   const write = lang => blocks.map(block => block[lang]).join('\n\n');
   // CONTACT names 119 and 112, so it stands above everything but INFO-6 itself: above every booking link too.
   const first = blocks[0] === EMERGENCY_BLOCK ? 1 : 0;
   const team = escalate || blocks.some(block => LANGUAGES.some(lang => TEAM[lang].test(block[lang])));
   const alone = lang => (team ? [...withoutPromises(blocks.slice(0, first), lang), CONTACT[lang], ...withoutPromises(blocks.slice(first), lang)].join('\n\n') : '');
-  return { reply: write(language), korean: write('ko'), undelivered: alone(language), undeliveredKorean: alone('ko'), escalate, language, note, entries };
+  return { reply: write(language), korean: write('ko'), undelivered: alone(language), undeliveredKorean: alone('ko'), escalate, language, note, entries, gap };
 }
 
 /**
@@ -239,8 +239,9 @@ export function chatFailureReply(language, customerText = '', earlier = []) {
 /**
  * @param {{ raw: string, entries: Array<{id: string, en: string, ko: string, ja: string, zh: string}>, customerText: string, earlier?: string[] }} input
  *   earlier = the customer's former messages, read only to put an allergy and the food together
- * @returns {{ reply: string, korean: string, undelivered: string, undeliveredKorean: string, escalate: boolean, language: string, note: string, entries: string[] }}
- *   korean = the same reply in Korean for the operator; note = why it was handed over; entries = the ids the model picked
+ * @returns {{ reply: string, korean: string, undelivered: string, undeliveredKorean: string, escalate: boolean, language: string, note: string, entries: string[], gap: boolean }}
+ *   korean = the same reply in Korean for the operator; note = why it was handed over; entries = the ids the model picked;
+ *   gap = the manual did not answer all of it (listed for the operator: manual-gaps.js)
  */
 export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
   const text = String(customerText || '');
@@ -274,5 +275,7 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
   const staff = whole || changes || partial || danger || kept.some(id => NEEDS_STAFF.has(id));
   const why = !choice ? 'AI 답 형식이 맞지 않아 넘김' : !known ? '매뉴얼에 없는 번호를 골라 넘김' : danger ? '아프거나 다쳤을 수 있음'
     : changes ? '취소·변경·환불 문의' : quote ? '가격·예약 문의' : whole ? '매뉴얼에 답이 없음' : '담당자 확인이 필요한 답';
-  return answerFrom(blocks, language, staff, staff ? `${why}${kept.length ? `: ${kept.join(', ')}` : ''}` : '', known ? ids : []);
+  // A gap = the manual had no answer for all or a part of it. Emergencies, changes and prices have their own fixed answer.
+  const gap = !danger && !changes && !quote && known && (whole || choice.status === 'partial');
+  return answerFrom(blocks, language, staff, staff ? `${why}${kept.length ? `: ${kept.join(', ')}` : ''}` : '', known ? ids : [], gap);
 }

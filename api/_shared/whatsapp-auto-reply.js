@@ -113,7 +113,7 @@ export async function queueAutoReplies({ db, created, accountId, nowMs }) {
       tx.set(db.collection(AUTO_REPLIES).doc(docId), { schemaVersion: 1, sessionId: data.whatsappSessionId, caseId: data.caseId,
         sessionStartedAtMs: sessions.get(data.whatsappSessionId).startedAtMs, sourceAtMs: data.sourceAtMs,
         createdAtMs: nowMs, updatedAtMs: nowMs, status: NOT_A_QUESTION.has(data.kind) ? 'ignored' : 'waiting', answeredBy: '', text: '', textKo: '', language: '', entries: [],
-        reason: '', needsStaff: false, pause: false });
+        reason: '', needsStaff: false, pause: false, gap: false });
     }
   });
   const asked = created.filter(item => !NOT_A_QUESTION.has(item.data.kind));
@@ -290,7 +290,7 @@ export async function runAutoReply({ db, sessionId, messageId, inboxConfig, now 
     const allowed = open && latest.envelope && latest.own?.data.status === 'answering' && latest.own.data.answeredBy === messageId
       && !latest.staffActive && !latest.paused;
     tx.set(db.collection(AUTO_REPLIES).doc(messageId), allowed
-      ? { status: 'sending', text, textKo, language, entries: answer.entries, reason: answer.reason, needsStaff: answer.escalate, pause: answer.pause, updatedAtMs: now() }
+      ? { status: 'sending', text, textKo, language, entries: answer.entries, reason: answer.reason, needsStaff: answer.escalate, pause: answer.pause, gap: answer.gap === true, updatedAtMs: now() }
       : { status: 'handed', reason: 'CHANGED', needsStaff: true, updatedAtMs: now() }, { merge: true });
     return allowed ? latest.envelope : null;
   });

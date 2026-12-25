@@ -4,12 +4,12 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ notify: vi.fn(), record: vi.fn(), save: vi.fn(), generate: vi.fn(), capture: vi.fn() }));
+const mocks = vi.hoisted(() => ({ notify: vi.fn(), record: vi.fn(), save: vi.fn(), korean: vi.fn(), generate: vi.fn(), capture: vi.fn() }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => null }));
 vi.mock('../../api/_shared/llm/index.js', () => ({ resolveLlmApiKey: () => 'k', createLlmModel: () => ({ modelId: 'm', generateContent: mocks.generate }) }));
 vi.mock('../../api/_shared/apiUsageRecorder.js', () => ({ recordUsageFromResponse: vi.fn() }));
 vi.mock('../../api/_shared/notify.js', () => ({ notify: mocks.notify }));
-vi.mock('../../api/_shared/chat-relay.js', () => ({ recordInquiryMessage: mocks.record, saveChatMessage: mocks.save }));
+vi.mock('../../api/_shared/chat-relay.js', () => ({ recordInquiryMessage: mocks.record, saveChatMessage: mocks.save, saveChatMessageKorean: mocks.korean }));
 vi.mock('../../api/_shared/translator.js', () => ({ detectAndTranslate: async () => ({ sourceLang: 'en', isOriginal: false, translation: '번역' }) }));
 vi.mock('../../api/_shared/sentry.js', () => ({ wrapHandler: (h: unknown) => h, captureError: mocks.capture }));
 vi.mock('../../api/_shared/chat-session-auth.js', () => ({ resolveChatSessionForPost: async () => ({ ok: true, sessionId: 's1', uid: null, ownerFields: {} }) }));
@@ -32,7 +32,7 @@ beforeEach(() => {
   mocks.generate.mockResolvedValue(model('CHECK | status=handoff | lang=en | entries=none'));
   mocks.notify.mockResolvedValue({ ok: true, messageId: 7 });
   mocks.record.mockResolvedValue(true);
-  mocks.save.mockResolvedValue(true);
+  mocks.save.mockResolvedValue('m1');
   mocks.capture.mockResolvedValue(undefined);
 });
 
@@ -40,6 +40,13 @@ describe('hand-over', () => {
   it('arrived: the team will answer', async () => {
     expect(await send()).toMatchObject({ reply: HANDOFF_REPLY.en, escalated: true });
     expect(aiSaved()).toEqual([HANDOFF_REPLY.en]);
+    // The manual had no answer: listed for the operator, with the Korean text beside the guest's message.
+    expect(mocks.save.mock.calls[0][0]).toMatchObject({ from: 'customer', gap: { entries: [] } });
+    expect(mocks.korean).toHaveBeenCalledWith({ sessionId: 's1', messageId: 'm1', textKo: '번역' });
+  });
+  it('a failed Korean save changes nothing for the guest', async () => {
+    mocks.korean.mockRejectedValue(new Error('down'));
+    expect(await send()).toMatchObject({ reply: HANDOFF_REPLY.en, escalated: true });
   });
   it.each<[string, () => void]>([
     ['the alert was refused', () => mocks.notify.mockResolvedValue({ ok: false, error: 'x' })],
