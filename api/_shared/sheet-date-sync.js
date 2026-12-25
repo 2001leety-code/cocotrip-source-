@@ -59,12 +59,13 @@ export async function sheetDateNotice({ ref, bookingID, booking, orderID, newDat
   const again = now !== newDate && SHEET_DATE_LINES.changed_again;
   const memo = sheet.state === 'found' && (sheet.memo.includes(booking.tourDate) || /Last day: /.test(sheet.memo)) && SHEET_DATE_LINES.memo;
   // 바꿨다가 되돌린 예약이면 앞 알림("12일로 고쳐 주세요")이 남아 있거나 지금 고치는 중일 수 있다. 맞는 날짜를 함께 적는다.
-  if (sheet.date === now) return [again, SHEET_DATE_LINES.same, `${SHEET_DATE_LABEL}: ${now}`, memo].filter(Boolean).join('\n');
+  const find = orderID !== (booking.bookingRef || bookingID) && `시트에서 찾을 번호(PayPal거래ID 칸): ${orderID}`; // 알림 둘째 줄의 번호와 시트의 번호가 다를 때
+  if (sheet.date === now) return [again, SHEET_DATE_LINES.same, `${SHEET_DATE_LABEL}: ${now}`, find, memo].filter(Boolean).join('\n');
   const why = sheet.state !== 'found' ? sheet.state : sheet.date ? 'fix' : 'not_plain';
   return [
     SHEET_MANUAL_LINE, again, SHEET_DATE_LINES[why],
     `${SHEET_DATE_LABEL}: ${sheet.date ? `${sheet.date} → ` : ''}${now}`,
-    orderID !== (booking.bookingRef || bookingID) && `시트에서 찾을 번호(PayPal거래ID 칸): ${orderID}`, // 알림 둘째 줄의 번호와 시트의 번호가 다를 때
+    find,
     memo,
   ].filter(Boolean).join('\n');
 }
