@@ -12,6 +12,7 @@ import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
 import { notify } from './_shared/notify.js';
 import { escapeTelegram as esc } from './_shared/escape.js';
+import { sessionOf } from './_shared/dispatch-member-keys.js';
 import { handleDriverOffer } from './_shared/driver-offer.js';
 import { payText } from './_shared/driver-pay.js';
 import { driverOfferPage } from './_shared/driver-offer-page.js';
@@ -58,7 +59,7 @@ export default async function handler(req, res) {
   try {
     const db = initAdminDb('driver-offer');
     if (!db) throw new Error('Firestore unavailable');
-    const { result, changed, nobody, offer } = await handleDriverOffer({ db, FieldValue, action, token, device, seen, phone });
+    const { result, changed, nobody, offer } = await handleDriverOffer({ db, FieldValue, action, token, device, seen, phone, session: sessionOf(req) });
     // 저장이 끝난 뒤에만 알린다. 알림이 실패해도 수락은 그대로다.
     if (changed) {
       const text = changed === 'accepted'
