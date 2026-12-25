@@ -31,6 +31,7 @@ const ERRORS: Record<string, string> = {
   ALREADY_SENT: '앞에 누른 배차가 이미 올라갔어요. 목록에서 확인해 주세요.',
   USE_MEMBER: '초대된 기사님은 위의 단추에서 골라 주세요. 이름만 같은 다른 분이면 이름 뒤에 구분을 붙여 주세요.',
   REMOVED_DRIVER: '초대가 지워진 기사님이에요. 운영자에게 물어봐 주세요. 이름만 같은 다른 분이면 이름 뒤에 구분을 붙여 주세요.',
+  SIMILAR_DRIVER: '초대한 적 있는 기사님과 이름이 비슷해요. 그분이면 위의 단추에서 골라 주시고, 다른 분이면 아래에 체크해 주세요.',
   MEMBER_CHANGED: '그 사이 기사님 명단이 바뀌었어요. 기사님을 다시 골라 주세요.',
   TOO_MANY: '답을 기다리는 배차가 너무 많아요. 답이 온 뒤에 올려 주세요.',
   ALREADY_CLOSED: '이미 닫힌 배차예요.',
@@ -62,7 +63,6 @@ export function PartnerBoard({ onFull, onGone }: { onFull: (full: boolean) => vo
       if (account.current && next.account !== account.current) { setView(null); setSent({}); onFull(false); }
       account.current = next.account;
       setBoard(next); setFailed(false);
-      setSent((now) => Object.fromEntries(Object.entries(now).filter(([, one]) => one.untilMs > Date.now())));
     } catch (err) {
       if (!here.current || mine < turn.current.shown) return;
       if (['OFF', 'NOT_INVITED', 'AUTH_FAILED'].includes((err as Error).message)) { setSent({}); onGone(); return; }
@@ -70,7 +70,10 @@ export function PartnerBoard({ onFull, onGone }: { onFull: (full: boolean) => vo
     }
   }, [onFull, onGone]);
   useEffect(() => {
-    const read = () => { if (document.visibilityState === 'visible') void load(); };
+    const read = () => {
+      setSent((now) => { const kept = Object.entries(now).filter(([, one]) => one.untilMs > Date.now()); return kept.length < Object.keys(now).length ? Object.fromEntries(kept) : now; }); // 인터넷이 끊겨 있어도 버린다
+      if (document.visibilityState === 'visible') void load();
+    };
     const first = window.setTimeout(read, 0);
     const timer = window.setInterval(read, 30_000);
     document.addEventListener('visibilitychange', read);
@@ -232,6 +235,8 @@ function PartnerForm({ account, start, drivers, recent, onStale, onBack, onSent 
   const about = JSON.stringify([trip.carrier, driver.name.trim(), driver.phone.replace(/\D/g, ''), driver.memberId]);
   const confirmed = confirmedFor === about;
   const [error, setError] = useState('');
+  const [similar, setSimilar] = useState(false); // 서버가 초대한 분과 이름이 비슷하다고 했다
+  const [other, setOther] = useState(false); // 다른 분이라고 사장님이 확인했다
   const [busy, setBusy] = useState(false);
   const alarm = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (error && alarm.current && alarm.current.scrollIntoView) alarm.current.scrollIntoView({ block: 'center' }); }, [error]);
@@ -239,7 +244,7 @@ function PartnerForm({ account, start, drivers, recent, onStale, onBack, onSent 
   const names = [...new Set(recent)].filter((name) => !drivers.some((one) => one.name === name)).slice(0, 9);
   const member = drivers.find((one) => one.id === driver.memberId);
 
-  const choose = (next: typeof driver) => { setDriver(next); setError(''); };
+  const choose = (next: typeof driver) => { setDriver(next); setError(''); if (next.name !== driver.name || next.memberId) { setSimilar(false); setOther(false); } };
   const fromContacts = async () => {
     try {
       const [one] = await contacts()!.select(['name', 'tel']);
@@ -257,12 +262,12 @@ function PartnerForm({ account, start, drivers, recent, onStale, onBack, onSent 
     if (Number.isNaN(count) || Number.isNaN(money)) { setError(ERRORS[Number.isNaN(count) ? 'INVALID_PAX' : 'PAY_REQUIRED']); return; }
     setBusy(true); setError('');
     try {
-      const person = driver.memberId ? { memberId: driver.memberId } : { name: driver.name.trim(), phone: driver.phone.replace(/\D/g, '') };
+      const person: { name?: string; phone?: string; memberId?: string; other?: boolean } = driver.memberId ? { memberId: driver.memberId } : { name: driver.name.trim(), phone: driver.phone.replace(/\D/g, ''), ...(other ? { other } : {}) };
       const made = await askServer<{ id: string; text: string }>('/api/partner-dispatch', {
         action: 'send', account, key, ...(start.id ? { againOf: start.id } : {}), form: { ...rest, pax: count, payKrw: money, confirmed: confirmed ? trip.carrier : '' }, driver: person,
       });
       await onSent(made, person.phone || '', trip.date);
-    } catch (err) { setError(errorText(err)); setBusy(false); void onStale(); }
+    } catch (err) { setError(errorText(err)); setSimilar((err as Error).message === 'SIMILAR_DRIVER' || other); setBusy(false); void onStale(); }
   };
   const text = (key: 'to' | 'from' | 'pickup' | 'dropoff', max: number, hint: string) => (
     <input value={trip[key]} onChange={(e) => set(key)(e.target.value)} maxLength={max} placeholder={hint} autoComplete="off" required />
@@ -311,6 +316,7 @@ function PartnerForm({ account, start, drivers, recent, onStale, onBack, onSent 
       <p className="dh-note">손님 이름과 전화번호는 여기에 적지 마세요. 수락한 기사님께 직접 알려 주세요.</p>
       {trip.carrier && <label className="dh-check"><input type="checkbox" checked={confirmed} onChange={(e) => { setConfirmedFor(e.target.checked ? about : ''); setError(''); }} /><span>{trip.carrier === 'rental' ? '외국인 손님 이름으로 차를 빌렸고, 기사님도 그 회사에서 나와요' : '차와 기사님이 같은 회사에서 나와요'}</span></label>}
       {error && <p className="dh-err" role="alert" ref={alarm}>{error}</p>}
+      {similar && <label className="dh-check"><input type="checkbox" checked={other} onChange={(e) => { setOther(e.target.checked); setError(''); }} /><span>{driver.name.trim()} 님은 초대한 기사님과 다른 분이에요</span></label>}
       <button type="submit" className="dh-go" disabled={busy}>{busy ? '보내는 중이에요' : member && member.joined ? '기사님께 알림 보내기' : '배차 올리기'}</button>
       <div className="dh-foot"><button type="button" className="dh-text" onClick={onBack}>목록으로</button></div>
     </form>
