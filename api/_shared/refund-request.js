@@ -60,7 +60,7 @@ export function refundCallArgs(request) {
 
 /**
  * 손님이 취소를 눌렀는데 운영자가 먼저 보낸 환불의 결과를 몰라 멈춘 예약은, 손님 화면에 '처리 중'으로 보인다(취소 단추가 다시 나오지 않게).
- * 운영자 환불이 안 나간 것이 확인되면(manualRefundSent 가 지워지면) 저절로 확정으로 돌아온다.
+ * 운영자 환불이 거절돼도 그대로다 — 손님은 연락을 기다리고 있고, 운영자가 환불을 끝내면 예약 상태가 바뀐다.
  */
-export const asGuestSees = (booking) => (booking.status === 'CONFIRMED' && booking.manualRefundSent && booking.cancelAskedAt
+export const asGuestSees = (booking) => (booking.status === 'CONFIRMED' && booking.cancelAskedAt
   ? { ...booking, status: 'REFUND_UNKNOWN' } : booking);

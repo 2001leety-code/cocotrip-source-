@@ -354,7 +354,7 @@ export default async function handler(req, res) {
       if (held) {
         await settleAlert(throttledTelegramAlert({
           key: `guest-cancel-held-${bookingID}`, channel: 'admin', severity: 'high',
-          message: paymentAlertText('guestCancelHeld', { ref: booking.bookingRef || bookingID, trip: booking, tech: ['OPERATOR_REFUND_SENT'] }),
+          message: paymentAlertText('guestCancelHeld', { ref: booking.bookingRef || '', trip: booking, tech: ['OPERATOR_REFUND_SENT'] }),
           context: { bookingID },
         }));
         res.writeHead(202, JSON_CORS);
