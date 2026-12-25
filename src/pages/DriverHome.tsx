@@ -13,7 +13,7 @@ import { usePageMeta } from '@/hooks/usePageMeta';
 import { usePushSubscription } from '@/hooks/usePushSubscription';
 import { authFetch } from '@/lib/authFetch';
 import { signInWithGoogle, signOutUser } from '@/lib/firebase-auth';
-import { askServer, clock, day, forgetPartnerNotes, koreanDate, minutesLeft } from '@/pages/driver/driverText';
+import { askServer, clock, day, koreanDate, minutesLeft } from '@/pages/driver/driverText';
 import { SmallSign, Step } from '@/pages/driver/driverUi';
 import { RideCalendar } from '@/pages/driver/RideCalendar';
 import { PartnerBoard } from '@/pages/driver/PartnerBoard';
@@ -64,7 +64,6 @@ function Account({ email, loading }: { email: string; loading: boolean }) {
       const res = await authFetch('/api/driver-home');
       const json = await res.json().catch(() => ({}));
       if (res.ok && json.ok) return setGate(json.data);
-      if ([401, 403, 404].includes(res.status)) forgetPartnerNotes(); // 들어오지 못하는 계정: 이 폰에 적어 둔 기사님 번호를 남기지 않는다
       setGate(json.code === 'OFF' ? 'off' : res.status === 401 ? 'login' : json.code === 'NOT_INVITED' ? 'stranger' : (now) => (typeof now === 'object' ? now : 'failed'));
     } catch {
       setGate((now) => (typeof now === 'object' ? now : 'failed')); // 터널에서 끊겨도 보던 배차는 남긴다
@@ -207,7 +206,6 @@ function Home({ name, offers, company, onReload }: { name: string; offers: Offer
     // 로그아웃한 폰에 배차가 계속 뜨지 않게 먼저 끈다. 켜져 있는지 아직 모르면 켜진 것으로 보고 끈다
     if (canAlarm && alarm !== 'off' && !(await push.disable())) throw new Error('failed');
     await askServer('/api/driver-home', { action: 'leave' }); // 이 브라우저에서는 받은 알림의 주소도 더 열리지 않는다
-    forgetPartnerNotes(); // 이 폰에 적어 둔 기사님 번호와 링크
     await signOutUser();
   }, '로그아웃하지 못했어요. 다시 눌러 주세요.');
   const install = () => run('install', async () => {

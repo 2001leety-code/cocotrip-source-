@@ -26,14 +26,14 @@ const { default: offerApi } = await import('../../api/driver-offer.js');
 // @ts-expect-error — ESM .js
 const { default: adminMembers } = await import('../../api/admin-dispatch-members.js');
 // @ts-expect-error — ESM .js
-const { noteKeyOf, sendPartnerDispatch, sweepPartnerDispatches, PARTNER_DISPATCHES } = await import('../../api/_shared/partner-dispatch.js');
+const { sendPartnerDispatch, sweepPartnerDispatches, PARTNER_DISPATCHES } = await import('../../api/_shared/partner-dispatch.js');
 // @ts-expect-error — ESM .js
 const { RUNTIME_FLAG_KEYS } = await import('../../api/_shared/runtime-flags.js');
 
 const BOTH = { dispatch_app_enabled: true, partner_dispatch_enabled: true };
 const [DEVICE_A, DEVICE_B] = ['a'.repeat(43), 'b'.repeat(43)];
 const soon = (days: number) => new Date(Date.now() + 9 * 3_600_000 + days * 86_400_000).toISOString().slice(0, 10);
-const FORM = () => ({ to: '강릉 안목', from: '서울역', pickup: '서울 중구 가짜로 110, 04524', dropoff: '가짜호텔 정문', date: soon(5), time: '09:00', pax: 4, payKrw: 123_000, payWhen: 'day', carrier: 'bus', confirmed: 'bus' });
+const FORM = () => ({ to: '강릉 안목 바닷가', from: '서울역', pickup: '서울 중구 가짜로 110, 04524', dropoff: '가짜호텔 정문', date: soon(5), time: '09:00', pax: 4, payKrw: 123_000, payWhen: 'day', carrier: 'bus', confirmed: 'bus' });
 const DRIVER = { name: '김가짜', phone: '010-0000-1111' };
 const ADDRESS = ['가짜로', '가짜호텔'];
 
@@ -88,7 +88,7 @@ describe('들어올 수 있는 분', () => {
     as(await invite('김가짜')); expect((await send()).status).toBe(403);
     as({ email: 'none@example.com', name: 'x' }); expect((await call(partner, 'GET')).status).toBe(403);
     as(await invite('다사장', '견본여행'));
-    expect((await call(partner, 'GET')).json.data).toEqual({ account: expect.any(String), noteKey: expect.any(String), company: '견본여행', drivers: [], dispatches: [] });
+    expect((await call(partner, 'GET')).json.data).toEqual({ account: expect.any(String), company: '견본여행', drivers: [], dispatches: [] });
     expect((await call(partner, 'POST', { action: 'cancel', id })).status).toBe(404);
     expect(stored()[0].status).toBe('sent');
   });
@@ -104,8 +104,8 @@ describe('들어올 수 있는 분', () => {
 describe('올릴 때', () => {
   it.each<[string, any]>([
     ['INVALID_CARRIER', { carrier: '' }], ['INVALID_CARRIER', { carrier: 'own' }], ['RENTAL_NOT_GUEST', { carrier: 'rental' }], ['NOT_SAME_COMPANY', { confirmed: undefined }], ['NOT_SAME_COMPANY', { carrier: 'taxi' }],
-    ['NO_GUEST_CONTACT', { pickup: '서울역 앞 010-0000-2222' }], ['NO_GUEST_CONTACT', { dropoff: '호텔 +1 202 555 0100' }], ['NO_GUEST_CONTACT', { to: 'a@b.com' }],
-    ['AREA_ONLY', { to: '퇴계로 12' }], ['AREA_ONLY', { from: '역삼동 12-3' }], ['AREA_ONLY', { to: '가짜호텔 1203호' }], ['NO_GUEST_CONTACT', { from: '서울 02-000-0000' }], ['AREA_ONLY', { to: '12 Sejong-daero' }], ['AREA_ONLY', { to: '１２ Fake-ro' }], ['AREA_ONLY', { to: '가짜아파트 7동' }], ['AREA_ONLY', { to: 'Pine Villa Apt B' }], ['AREA_ONLY', { to: '가짜빌라 나동 지하층' }], ['NO_GUEST_CONTACT', { pickup: '가짜호텔 12025550100' }], ['AREA_ONLY', { from: '서울 65 91 23 45' }], ['NO_GUEST_CONTACT', { from: '1 202 555 0100' }], ['NO_GUEST_CONTACT', { pickup: '가짜호텔 202 555 0100' }], ['INVALID_AREA', { to: ' ' }], ['INVALID_AREA', { from: '가'.repeat(21) }], ['INVALID_ADDRESS', { pickup: '' }], ['INVALID_ADDRESS', { dropoff: '가'.repeat(121) }],
+    ['NO_GUEST_CONTACT', { pickup: '서울역 앞 010-0000-2222' }], ['NO_GUEST_CONTACT', { dropoff: '호텔 +1 202 555 0100' }], ['NO_GUEST_CONTACT', { dropoff: 'a@b.com' }],
+    ['INVALID_AREA', { to: '퇴계로 12' }], ['INVALID_AREA', { to: 'Pine House Flat B' }], ['INVALID_AREA', { to: '가짜빌라 나동 반지하' }], ['INVALID_AREA', { to: 'a@b.com' }], ['INVALID_AREA', { from: ' ' }], ['NO_GUEST_CONTACT', { pickup: '가짜호텔 (202) 555-0100' }], ['NO_GUEST_CONTACT', { pickup: '가짜호텔 138 1234 5678' }], ['NO_GUEST_CONTACT', { pickup: '가짜호텔 202 555 0100' }], ['NO_GUEST_CONTACT', { pickup: '가짜호텔 12025550100' }], ['NO_GUEST_CONTACT', { pickup: '명동 138 1234 5678' }], ['INVALID_ADDRESS', { pickup: '' }], ['INVALID_ADDRESS', { dropoff: '가'.repeat(121) }],
     ['INVALID_DATE', { date: soon(-1) }], ['INVALID_DATE', { date: soon(400) }], ['INVALID_DATE', { date: '2027-02-30' }], ['INVALID_TIME', { time: '24:00' }], ['INVALID_TIME', { date: soon(0), time: '00:00' }],
     ['INVALID_PAX', { pax: 0 }], ['INVALID_PAX', { pax: 1.5 }], ['PAY_REQUIRED', { payKrw: 9_999 }], ['INVALID_PAY_WHEN', { payWhen: 'toString' }],
   ])('%s: %j 는 올리지 않는다', async (code, patch) => {
@@ -122,18 +122,18 @@ describe('올릴 때', () => {
     expect((await send({}, { name: '김가짜 010-0000-1111', phone: DRIVER.phone })).json.code).toBe('INVALID_DRIVER');
   });
 
-  it('이름에 숫자가 붙는 지역은 그대로 받는다', async () => {
+  it('지역 칸은 알아본 시, 군, 동네 이름만 남는다. 호텔 이름, 호수, 번호는 저장도 되지 않는다', async () => {
+    const cases = [['서울 명동 가짜호텔 1203호', '서울 명동'], ['강릉 안목', '강릉'], ['부산 해운대 Pine House Flat B', '부산 해운대'], ['인천공항 T2', '인천국제공항 2터미널'], ['서울역 010-0000-1111', '서울역'], ['영월군', '영월'], ['전남 해남 땅끝', '해남'], ['서울 명동', '서울 명동']];
     let hour = 0;
-    for (const to of ['종로3가역', '을지로3가', '을지로4가역 5번 출구', '인천공항 T2', 'Incheon Terminal 1', '김포공항 1터미널', '2호선 강남역', '파주 제3땅굴', '63빌딩', '4.19 민주묘지']) {
-      expect([to, (await send({ to, time: `${String(++hour).padStart(2, '0')}:00` })).status]).toEqual([to, 200]);
-    }
+    for (const [to] of cases) expect([to, (await send({ to, time: `${String(++hour).padStart(2, '0')}:00` })).status]).toEqual([to, 200]);
+    expect(stored().map((one: any) => one.to)).toEqual(cases.map(([, area]) => area));
   });
 
   it('보낼 글과 저장한 기록에 열쇠와 번호가 없고, 글에 금액과 정확한 주소가 없다', async () => {
     const { json } = await send();
     expect(json.data.alerted).toBe(false);
     const [body, token] = [json.data.text.replace(/\nhttps:.*$/, ''), tokenOf(json.data.text)];
-    expect(body).toMatch(/^\[가짜관광\] 새 배차예요\.\n\d+월 \d+일 오전 9시, 4명\n서울역에서 강릉 안목까지\n링크를 열어 답해 주세요\.$/);
+    expect(body).toMatch(/^\[가짜관광\] 새 배차예요\.\n\d+월 \d+일 오전 9시, 4명\n서울역에서 강릉까지\n링크를 열어 답해 주세요\.$/);
     const text = JSON.stringify(stored());
     expect(text).not.toContain(token); expect(text).not.toMatch(/010-?0000-?1111/);
     expect([...world.db.docs.keys()].some((key: any) => key.startsWith('bookings/') || key.startsWith('driver_offers/'))).toBe(false);
@@ -145,7 +145,7 @@ describe('기사님이 답할 때', () => {
     await call(home, 'GET'); // 사장님이 한 번 들어왔다
     const { id, text } = (await send()).json.data; const token = tokenOf(text);
     const open = await answer('view', token);
-    expect(open).toMatchObject({ state: 'open', sender: '가짜관광', driverName: '김가짜', payKrw: 123_000, payNote: '기름값·통행료 포함. 운행한 날 가짜관광에서 드려요.', summary: { to: '강릉 안목', from: '서울역', time: '09:00', pax: 4 } });
+    expect(open).toMatchObject({ state: 'open', sender: '가짜관광', driverName: '김가짜', payKrw: 123_000, payNote: '기름값·통행료 포함. 운행한 날 가짜관광에서 드려요.', summary: { to: '강릉', from: '서울역', time: '09:00', pax: 4 } });
     for (const word of ADDRESS) expect(JSON.stringify(open)).not.toContain(word);
     expect((await call(partner, 'GET')).json.data.dispatches[0]).toMatchObject({ id, state: 'sent', openedAtMs: expect.any(Number) });
     expect((await answer('accept', token, { seen: open.seen })).notice).toBe('phone');
@@ -177,11 +177,10 @@ describe('기사님이 답할 때', () => {
   it('초대한 기사님: 이어 준 사장님 배차만 알림으로 받고, 번호 없이 수락한다', async () => {
     const kim = await invite('김가짜'); as(kim); await call(home, 'GET'); as(boss);
     expect((await call(partner, 'GET')).json.data.drivers).toEqual([]); // 이어 주기 전에는 다른 회사 사장님께 보이지 않는다
-    expect((await send({}, { ...DRIVER, memberId: kim.id })).json.code).toBe('MEMBER_CHANGED');
+    expect((await send({}, { memberId: kim.id })).json.code).toBe('MEMBER_CHANGED');
     await call(adminMembers, 'POST', { action: 'link', id: kim.id, ownerId: boss.id, on: true });
     expect((await call(partner, 'GET')).json.data.drivers).toEqual([{ id: kim.id, name: '김가짜', joined: true }]);
-    expect((await send({}, { name: '이가짜', phone: DRIVER.phone, memberId: kim.id })).json.code).toBe('MEMBER_CHANGED');
-    expect((await send({}, { ...DRIVER, memberId: kim.id })).json.data.alerted).toBe(true);
+    expect((await send({}, { memberId: kim.id })).json.data.alerted).toBe(true);
     const [, uid, alert] = world.push.mock.calls[0];
     expect((await call(partner, 'GET')).json.data.dispatches.map((item: any) => item.alerted)).toEqual([true]);
     expect([uid, alert.title]).toEqual(['uid-김가짜', '가짜관광 새 배차']);
@@ -215,7 +214,7 @@ describe('Astra 1회차 (2026-12-25)', () => {
 
   it('받은 알림의 주소는 그 기사님이 로그인한 폰에서만 열린다', async () => {
     const kim = await join(await invite('김가짜'));
-    await send({}, { ...DRIVER, memberId: kim.id });
+    await send({}, { memberId: kim.id });
     const pass = tokenOf(world.push.mock.calls[0][2].url);
     world.user = null;
     for (const action of ['view', 'guest', 'accept']) expect(await answer(action, pass)).toEqual({ state: 'reopen' });
@@ -223,35 +222,25 @@ describe('Astra 1회차 (2026-12-25)', () => {
     as(kim); expect((await answer('view', pass)).state).toBe('open');
   });
 
-  it('카톡 링크로 다른 분이 수락했으면, 고른 기사님의 바로가기에서 주소가 나오지 않는다', async () => {
+  it('초대한 기사님의 배차에는 링크가 없다: 글에는 바로가기 주소만 있고, 로그인한 그 기사님만 답한다', async () => {
     const kim = await join(await invite('김가짜'));
-    const { json } = await send({}, { ...DRIVER, memberId: kim.id });
-    expect((await acceptBy(tokenOf(json.data.text), { phone: DRIVER.phone })).state).toBe('accepted');
-    as(kim);
-    const seen = await answer('guest', tokenOf(world.push.mock.calls[0][2].url));
-    expect(seen).toMatchObject({ state: 'other_device', known: true });
-    for (const word of ADDRESS) expect(JSON.stringify(seen)).not.toContain(word);
-  });
-
-  it('초대를 지운 기사님은 받아 둔 카톡 링크로도 수락하지 못한다', async () => {
-    const kim = await join(await invite('김가짜'));
-    const token = tokenOf((await send({}, { ...DRIVER, memberId: kim.id })).json.data.text);
-    const { seen } = await answer('view', token);
+    const { json } = await send({}, { memberId: kim.id });
+    expect(json.data.text).toMatch(/배차 바로가기에서 답해 주세요\.\nhttps:\/\/[^/]+\/driver$/);
+    const [one] = stored(); expect([one.driverName, one.memberId, one.phoneHash]).toEqual(['김가짜', kim.id, '']);
+    expect(JSON.stringify(json)).not.toContain('#t=');
+    const pass = tokenOf(world.push.mock.calls[0][2].url);
     await call(adminMembers, 'POST', { action: 'remove', id: kim.id });
-    expect((await answer('accept', token, { seen, phone: DRIVER.phone })).state).toBe('check');
-    expect(stored()[0].status).toBe('sent');
+    as(kim); expect(await answer('view', pass)).toEqual({ state: 'reopen' });
   });
 
   it('같은 이메일을 다른 회사로 다시 초대해도 앞 회사의 배차와 기사님이 보이지 않는다', async () => {
     await join(await invite('김가짜'));
     const { id } = (await send()).json.data;
-    const before = (await call(partner, 'GET')).json.data.noteKey;
     await call(adminMembers, 'POST', { action: 'remove', id: boss.id });
     await call(adminMembers, 'POST', { action: 'add', email: boss.email, name: '나사장', company: '견본여행' });
-    const { account, noteKey, ...rest } = (await call(partner, 'GET')).json.data;
+    const { account, ...rest } = (await call(partner, 'GET')).json.data;
     expect(rest).toEqual({ company: '견본여행', drivers: [], dispatches: [] });
     expect(account).not.toBe(boss.id);
-    expect(noteKey).not.toBe(before); // 폰에 적어 둔 앞 회사의 번호는 읽히지 않는다
     expect((await send({}, DRIVER, { account: boss.id })).json.code).toBe('ACCOUNT_CHANGED'); // 앞 회사 때 열어 둔 화면
     expect((await call(partner, 'POST', { action: 'cancel', id })).json.code).toBe('NOT_FOUND');
   });
@@ -294,6 +283,9 @@ describe('Astra 1회차 (2026-12-25)', () => {
     await acceptBy(tokenOf(second.text), { phone: LEE.phone });
     expect((await send({}, PARK, { againOf: first.id })).json.code).toBe('STILL_LIVE');
     expect((await send({ pickup: `${FORM().pickup} 2호차` }, PARK)).status).toBe(200);
+    // 처음 배차의 날짜가 지난 뒤에도, 날짜를 바꿔 이어 올린 배차가 살아 있으면 막는다
+    await world.db.collection(PARTNER_DISPATCHES).doc(first.id).update({ date: soon(-3) });
+    expect((await send({ date: soon(9) }, PARK, { againOf: first.id })).json.code).toBe('STILL_LIVE');
     await call(partner, 'POST', { action: 'cancel', id: second.id });
     expect((await send({}, PARK, { againOf: first.id })).status).toBe(200);
   });
@@ -310,22 +302,11 @@ describe('Astra 1회차 (2026-12-25)', () => {
 
   it('초대가 지워진 기사님을 이름 그대로 링크로 바꿔 다시 올리지 못한다', async () => {
     const kim = await join(await invite('김가짜'));
-    const { id, text } = (await send({}, { ...DRIVER, memberId: kim.id })).json.data;
-    await answer('reject', tokenOf(text), { phone: DRIVER.phone });
+    const { id } = (await send({}, { memberId: kim.id })).json.data;
+    expect((await call(partner, 'POST', { action: 'cancel', id })).status).toBe(200);
     await call(adminMembers, 'POST', { action: 'remove', id: kim.id });
     expect((await send({}, DRIVER, { againOf: id })).json.code).toBe('MEMBER_CHANGED');
     expect((await send({}, { name: '이가짜', phone: '010-0000-2222' }, { againOf: id })).status).toBe(200);
-  });
-
-  it('폰에 적는 것을 잠그는 열쇠는 초대마다 다르고, 30일 동안 들어오지 않으면 바뀐다', async () => {
-    const owner = async () => ({ id: boss.id, ...world.db.docs.get(`dispatch_members/${boss.id}`).data });
-    const day = 86_400_000; const now = Date.now();
-    const key = await noteKeyOf(world.db, await owner(), now);
-    expect(key).toMatch(/^[\w-]{43}$/);
-    expect(await noteKeyOf(world.db, await owner(), now + 29 * day)).toBe(key);
-    expect(await noteKeyOf(world.db, await owner(), now + 58 * day)).toBe(key); // 29일 만에 다시 왔다
-    expect(await noteKeyOf(world.db, await owner(), now + 89 * day)).not.toBe(key);
-    expect(JSON.stringify((await call(adminMembers, 'GET')).json)).not.toContain('noteKey');
   });
 
   it('두 화면에서 같이 눌러도 한 운행에 배차 하나만 생긴다', async () => {
@@ -381,7 +362,7 @@ describe('거두고 정리하기', () => {
     expect(tell.mock.calls.map((args: any[]) => args[0])).toEqual(['silent', 'expired']);
     expect((await answer('view', token)).state).toBe('expired');
     await at(11 * DAY); expect(stored()[0].pickup).toBeTruthy();
-    await at(13 * DAY); expect(stored()[0]).toMatchObject({ pickup: '', dropoff: '', to: '강릉 안목' });
+    await at(13 * DAY); expect(stored()[0]).toMatchObject({ pickup: '', dropoff: '', to: '강릉' });
     await at(34 * DAY); expect(stored()).toHaveLength(1);
     await at(36 * DAY); expect(stored()).toEqual([]);
     expect(tell).toHaveBeenCalledTimes(2);

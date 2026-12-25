@@ -167,13 +167,11 @@ describe('사장님 배차', () => {
   it('누른 단추가 사장님 목록에 시각으로 보이고, 받은 기사님께만 미리 알린다', async () => {
     const owner = { id: 'd'.repeat(64), company: '가짜관광' };
     const db = fakeDb({ ...ON, [`dispatch_members/${owner.id}`]: { company: '가짜관광', name: '나사장' }, [`dispatch_members/${MEMBER}`]: { name: '김가짜', from: [owner.id], uid: 'u', ...SIGNED_IN } });
-    const made = await sendPartnerDispatch({ db, owner, key: 'k'.repeat(43), origin: 'https://x.test', nowMs: NOW, driver: { name: '김가짜', phone: '01000001111', memberId: MEMBER },
+    const made = await sendPartnerDispatch({ db, owner, key: 'k'.repeat(43), origin: 'https://x.test', nowMs: NOW, driver: { memberId: MEMBER },
       form: { to: '강릉 안목', from: '서울역', pickup: '서울역 앞', dropoff: '가짜호텔', date: '2027-01-15', time: '09:00', pax: 4, payKrw: 77_000, payWhen: 'day', carrier: 'taxi', confirmed: 'taxi' } });
-    const token = made.text.split('#t=')[1];
     const pass = await makeOfferPass({ db, offerId: made.id, memberId: MEMBER, partner: true, nowMs: NOW });
     const later = await makeOfferPass({ db, offerId: made.id, memberId: MEMBER, partner: true, nowMs: DAY });
     const ask = (action: string, nowMs: number, extra: any = {}) => handlePartnerOffer({ db, action, token: nowMs < DAY ? pass : later, device: DEVICE, session: PHONE, nowMs, ...extra });
-    expect((await handlePartnerOffer({ db, action: 'view', token, device: DEVICE, nowMs: NOW })).result.state).toBe('open');
     await ask('accept', NOW + MIN, { seen: (await ask('view', NOW)).result.seen, phone: '01000001111' });
     const remind = vi.fn(async () => {});
     for (let now = NOW + 5 * MIN; now < DAY; now += 5 * MIN) await sweepPartnerReminders({ db, remind, nowMs: now });
