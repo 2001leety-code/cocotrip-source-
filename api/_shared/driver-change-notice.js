@@ -154,9 +154,9 @@ export async function tellDriverOfChange({ db, bookingID, before = null, changeI
       const forNow = (row) => Boolean(change.fromDate && row.tourDate) && row.tourDate === booking.tourDate;
       const open = change.cancelled || change.fromDate ? docs.filter((doc) => doc.data().status === 'sent') : [];
       const waiting = open.filter((doc) => !forNow(doc.data())).slice(0, MAX_ASKED);
-      // 그 요청을 벌써 수락한 기사님은 새 날짜로 가기로 한 분이다 → 날짜가 바뀌었다고 알리지 않는다.
+      // 그 요청을 **수락한** 기사님은 새 날짜로 가기로 한 분이다 → 날짜가 바뀌었다고 알리지 않는다. 같은 분께 묻기만 했으면(sent) 아직 옛 날짜로 알고 있다.
       const agreed = booking.dispatchStatus === 'accepted' && docs.map((doc) => doc.data())
-        .some((row) => forNow(row) && String(row.driverChatId) === String(booking.dispatchedDriverId) && millis(row.sentAt) > millis(booking.lastModifiedAt));
+        .some((row) => row.status === 'accepted' && forNow(row) && String(row.driverChatId) === String(booking.dispatchedDriverId) && millis(row.sentAt) > millis(booking.lastModifiedAt));
       change.reasked = agreed || open.some((doc) => forNow(doc.data()));
       const key = before ? `change:${changeId}` : `cancelled:${millis(booking.acceptedAt)}`;
       const going = agreed || (booking.driverNotice && booking.driverNotice.key === key) ? null : goingDriver(booking, docs.map((doc) => doc.data()));
