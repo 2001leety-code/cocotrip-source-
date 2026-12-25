@@ -725,6 +725,18 @@ it('주소의 일부만 붙여도 거기 있던 숫자는 지도로 넘기지 �
   for (const text of ['가짜빌라', '새견본로 77', '인천공항 제2터미널', '새견본역 3번 출구']) expect([text, tryText(text)]).toEqual([text, 'open']);
 });
 
+it('이름과 번호 한 마디만 옮겨도 한 번 더 묻는다. 다른 주소의 글과 이어 붙여 읽지 않는다', async () => {
+  await open({ ...ACCEPTED, known: true, details: { ...ACCEPTED.details, guest: '', pickup: '가짜빌라 김영길 1357', dropoff: '여객터미널 3층' }, day: { open: true, steps: {}, map: { pickup: '', dropoff: '' } } });
+  const box = view().querySelector('.find') as HTMLInputElement;
+  const link = view().querySelector('.map a') as HTMLAnchorElement;
+  for (const text of ['김영길 1357', '영길 1357', '새길 1357']) {
+    box.value = text; box.dispatchEvent(new Event('input'));
+    expect([text, link.hasAttribute('href')]).toEqual([text, false]);
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(view().querySelector('.tip')!.textContent).toContain('비밀번호가 없으면 한 번 더');
+  }
+});
+
 it('숫자 없는 주소를 통째로 적으면 한 번 더 물은 뒤에 연다', async () => {
   await open({ ...ACCEPTED, known: true, details: { ...ACCEPTED.details, pickup: 'Pine Fake 게스트하우스' }, day: { open: true, steps: {}, map: { pickup: '', dropoff: '' } } });
   const box = view().querySelector('.find') as HTMLInputElement;
