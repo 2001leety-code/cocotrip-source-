@@ -287,7 +287,7 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
     const entries = normalizeSlotPendingEntry(rawSlotPending);
     const myKey = orderId || LEGACY_ENTRY_KEY;
     const bookingStatus = String((bookingSnap && bookingSnap.exists && (bookingSnap.data() || {}).status) || '').toUpperCase();
-    if (['CANCELED', 'CANCELLED', 'REFUNDED', 'REFUND_PENDING'].includes(bookingStatus)) return { ok: true, confirmed, stopped: true };
+    if (['CANCELED', 'CANCELLED', 'REFUNDED', 'REFUND_PENDING', 'REFUND_FAILED'].includes(bookingStatus)) return { ok: true, confirmed, stopped: true };
     const done = lineKey ? data.slot_confirmed?.[slotId]?.[myKey] : null;
     if (done && done.lines && done.lines[lineKey]) return { ok: true, confirmed, already: true };
     if (done && !done.lines && Number(done.count) > 0) {

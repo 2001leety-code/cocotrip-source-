@@ -42,6 +42,7 @@ import { captureError } from './_shared/sentry.js';
 import { buildAdminCors, buildAdminJsonCors } from './_shared/cors.js';
 import { classifyBookingNotificationState, wouldMailPastTrip } from './_shared/booking-notification-state.js';
 import { isKnownTestBooking } from './_shared/booking-test-flags.js';
+import { SEAT_FULL } from './_shared/payment-fulfillment-recovery.js';
 import { isStuckRetry, toMillis } from './_shared/adminAiOpsAggregate.js';
 import { PENDING_PROCESSOR_RETRIES_COLLECTION, recordReplayOutcome } from './_shared/booking-processor-trigger.js';
 
@@ -65,8 +66,8 @@ async function readStuckRetries(db, nowMs) {
     const snap = await db.collection(PENDING_PROCESSOR_RETRIES_COLLECTION).where('status', 'in', STUCK_RETRY_STATUSES).limit(50).get();
     const rows = [];
     snap.forEach((doc) => rows.push({ id: doc.id, data: doc.data() || {} }));
-    const stuck = rows.filter(({ data }) => isStuckRetry(data, nowMs));
-    return await Promise.all(stuck.map(async ({ id, data }) => {
+    const stuck = rows.filter(({ data }) => isStuckRetry(data, nowMs) || data.heldReason === SEAT_FULL);
+    const read = await Promise.all(stuck.map(async ({ id, data }) => {
       const bookingSnap = await db.collection('bookings').doc(id).get();
       const b = bookingSnap.exists ? (bookingSnap.data() || {}) : null;
       const updatedMs = toMillis(data.updatedAt);
@@ -78,8 +79,10 @@ async function readStuckRetries(db, nowMs) {
         productLabel: b && b.productType ? productDisplayLabel(b.productType) : null,
         tourDate: b ? (b.tourDate || null) : null,
         isTest: isKnownTestBooking(id, b),
+        seatFull: data.heldReason === SEAT_FULL, // 자리가 없어 일부러 멈췄다 — 화면에서 받을 수 있다
       };
     }));
+    return read.filter((row) => !(row.seatFull && row.bookingFound && row.bookingStatus !== 'CONFIRMED')); // 취소된 예약은 할 일이 없다
   } catch (e) {
     console.error('[admin-scan-suspect-bookings] stuck retries read failed:', e.message);
     return null;
@@ -158,7 +161,8 @@ export default async function handler(req, res) {
     const excluded = { complete: 0, pending: 0, test: 0 };
     docs.forEach(({ id, data: d }, idx) => {
       if (isKnownTestBooking(id, d)) { excluded.test += 1; return; }
-      const verdict = classifyBookingNotificationState(d, nowMs, id, retryDocs[idx]);
+      // 자리가 없어 멈춘 예약은 "멈춘 후속처리"에만 보인다 — "메일을 보냈는지 모름"이 아니다.
+      const verdict = d.seatUnconfirmed === true ? { state: 'pending', missingSteps: [], lastFailureReason: null, telegram: 'missing' } : classifyBookingNotificationState(d, nowMs, id, retryDocs[idx]);
       const row = {
         state: verdict.state,
         missingSteps: verdict.missingSteps,
@@ -222,6 +226,7 @@ export default async function handler(req, res) {
       // 스캔 뒤 다른 실행(재시도 큐 등)이 처리했을 수 있다 — 최신 예약·재시도 문서로 다시 판정.
       //   failed 가 아니면 보내지 않는다. 실패로 세지 않고 skipped 로 남긴다(unknown 은 skippedUnknown 에도 합친다).
       const freshRetry = await readRetryDoc(db, c.bookingId);
+      if (b.seatUnconfirmed === true) { results.push({ bookingId: c.bookingId, ok: false, skipped: 'SEAT_FULL' }); continue; }
       const freshVerdict = classifyBookingNotificationState(b, Date.now(), c.bookingId, freshRetry);
       const freshState = freshVerdict.state;
       if (freshState !== 'failed') {

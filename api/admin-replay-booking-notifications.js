@@ -26,6 +26,8 @@ import { captureError } from './_shared/sentry.js';
 import { buildAdminCors, buildAdminJsonCors } from './_shared/cors.js';
 import { internalApiBase, vercelBypassHeaders } from './_shared/internal-base-url.js';
 import { outcomeFromResponseBody, isSemanticallyDone, OUTCOME } from './_shared/processor-outcome.js';
+import { FieldValue } from 'firebase-admin/firestore';
+import { acceptFullSeat } from './_shared/seat-accept.js';
 import { classifyBookingNotificationState, wouldMailPastTrip } from './_shared/booking-notification-state.js';
 
 export const maxDuration = 30;
@@ -84,6 +86,13 @@ export default async function handler(req, res) {
       console.warn('[admin-replay-booking-notifications] retry doc lookup failed (treated as no evidence):', e.message);
     }
     const { state, missingSteps } = classifyBookingNotificationState(booking, Date.now(), bookingId, retryDoc);
+    if (booking.seatUnconfirmed === true && !wouldMailPastTrip(booking, missingSteps)) {
+      // 자리가 없어 멈춰 둔 예약을 운영자가 받기로 했다. 메일보다 먼저 적는다 — 이 함수가 도중에 끊겨도 5분 스윕이 메일을 보내고 손님 화면도 "확정"이다.
+      if (!await acceptFullSeat({ db, bookingId, timestamp: FieldValue.serverTimestamp() })) {
+        return json(req, res, 409, _err('그 사이 취소됐거나 환불된 예약이라 받지 않았습니다.', 'BOOKING_STOPPED'));
+      }
+      if (retryDoc) retryDoc = { ...retryDoc, status: 'pending', heldReason: null };
+    }
     if (state === 'complete') {
       return json(req, res, 200, _ok({
         bookingId,
@@ -147,8 +156,6 @@ export default async function handler(req, res) {
       body: JSON.stringify(payload),
     });
     const procJson = await procRes.json().catch(() => null);
-    // 자리가 없어 멈춰 둔 예약을 운영자가 받기로 했다 — 손님 화면도 "확정"으로.
-    if (procRes.ok && booking.seatUnconfirmed === true) await ref.update({ seatUnconfirmed: false });
 
     // 🔴 2026-07-29 (의미상 성공 계약): HTTP 200 ≠ 재처리 완료.
     //   운영자가 "재처리됨" 을 보고 손을 떼면 시트도 메일도 적립도 없는 예약이 그대로 남는다.

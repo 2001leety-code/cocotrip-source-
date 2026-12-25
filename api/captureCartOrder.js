@@ -24,7 +24,7 @@ import { notify } from './_shared/notify.js';
 import { settleAlert } from './_shared/after-response.js';
 import { alertPaymentError } from './_shared/payment-error-alert.js';
 import { paymentAlertText, usdText } from './_shared/payment-alert-text.js';
-import { isSettleRun, settleWillFollow, watchForSecondPayment } from './_shared/payment-settle.js';
+import { followSeatAlert, isSettleRun, settleWillFollow, watchForSecondPayment } from './_shared/payment-settle.js';
 import { buildCartChildBookings, cartLineUsdAmounts } from './_shared/cart-capture.js';
 import { confirmSlotLock, readSlotFields } from './_shared/slot-capacity.js';
 import { toMinorUnits, verifyCaptureIntegrity } from './_shared/paypal-capture-verify.js';
@@ -288,7 +288,7 @@ export default async function handler(req, res) {
       return null;
     };
     const refuseCharge = async () => (await blockedTrip() ? 'DATE_UNAVAILABLE' : null);
-    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: lookupOnly || !!laterPaid, refuseCharge, settling });
+    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: lookupOnly || !!laterPaid, refuseCharge, settling, bookingIDs: snapshot.lines.map((line, i) => `${orderID}__${line.lineId || `L${i}`}`) });
     if (reconciled.state === 'not_captured') {
       // r19: tombstone (claim-checked). A failed void is never answered NOT_CAPTURED — UNKNOWN keeps the lock.
       //   r20: tombstone only with same-order proof; without it the attempt is just deleted (orderID alone voids nothing).
@@ -475,6 +475,7 @@ export default async function handler(req, res) {
     //   slot 필드가 없는 라인(차터 등)은 readSlotFields 가 null → 스킵 = 기존 동작.
     //   실패해도 응답은 성공이다 — 돈은 이미 캡처됐고 예약도 확정됐다. 운영자 알림으로 남긴다.
     const fullLines = []; // 자리가 없던 줄 — 그 줄만 확인 메일을 멈춘다
+    const seatTold = []; // 그 줄의 알림이 갔는가
     if (batchOk) {
       for (const [index, line] of snapshot.lines.entries()) {
         const slot = readSlotFields(line && line.booking);
@@ -504,7 +505,7 @@ export default async function handler(req, res) {
         } catch (slotErr) {
           const code = slotErr.code || 'SLOT_CONFIRM_FAILED';
           console.error('[captureCartOrder] slot confirm failed:', code, slotErr.message);
-          await settleAlert(throttledTelegramAlert({
+          const telling = throttledTelegramAlert({
             key: `cart-slot-confirm-${code}-${orderID}-${stageKey}`,
             channel: 'admin',
             severity: 'critical',
@@ -513,11 +514,17 @@ export default async function handler(req, res) {
               tech: [code, line.lineId, `${slot.tourId} / ${slot.slotId}`, (slotErr.message || '').slice(0, 200)],
             }),
             context: { orderID, lineId: line.lineId || null, tourId: slot.tourId, date: slot.date, slotId: slot.slotId, pax: slot.pax, capacity: slot.capacity, code },
-          }));
+          });
+          if (code === 'SLOT_FULL_AT_CAPTURE') seatTold.push(telling);
+          await settleAlert(telling);
           await markStage(stageKey, { state: 'failed', code }).catch(() => {}); // after the alert, as in the single flow
           if (code === 'SLOT_FULL_AT_CAPTURE') fullLines.push(`${orderID}__${line.lineId || `L${index}`}`);
         }
       }
+    }
+
+    if (seatTold.length && seatTold.length === fullLines.length) {
+      await settleAlert(Promise.all(seatTold).then((all) => (all.every((sent) => sent && sent.ok && sent.alerted) ? updateAttempt(attempt, { seatToldAtMs: Date.now() }) : null)));
     }
 
     // 5. 라인별 booking-processor fan-out (payload.orderID=childOrderID, retryDocId=childOrderID). Held intents
@@ -556,13 +563,6 @@ export default async function handler(req, res) {
       res.writeHead(409, JSON_CORS);
       return res.end(JSON.stringify(hideClosed(stoppedBody, intent, attempt.recovering)));
     }
-    if (children.every((child) => [SEAT_FULL, 'stopped'].includes(retryStatus[child.retryDocId]))) {
-      // 모든 줄에 자리가 없다 — "확정"이라고 하지 않는다(단건과 같다).
-      const seatBody = { ...pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: 'CAPTURED' }), reviewReason: SEAT_FULL };
-      await finalizeAttempt(attempt, { finalOutcome: SEAT_FULL, finalResponse: { status: 202, body: seatBody } }).catch(() => {});
-      res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(seatBody));
-    }
     //   A settle run only opens the intents: processor-retry-sweep sends them (it does not fit in the cron's time).
     if (!settling) await Promise.allSettled(children.filter((child) => shouldDispatchRetry(retryStatus[child.childOrderID])).map(async (child) => {
       const result = await triggerBookingProcessor({
@@ -573,6 +573,14 @@ export default async function handler(req, res) {
         console.error('[captureCartOrder] processor state persist failed:', child.childOrderID, e.message);
       });
     }));
+
+    if (children.some((child) => retryStatus[child.retryDocId] === SEAT_FULL)) {
+      // 자리가 없는 줄이 있다 — 장바구니 전체를 "확정"이라고 하지 않는다(단건과 같다). 자리가 있는 줄의 확인 메일은 위에서 나갔다.
+      const seatBody = { ...pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: 'CAPTURED' }), reviewReason: SEAT_FULL };
+      await finalizeAttempt(attempt, { ...(attempt.recovering ? watchForSecondPayment() : {}), ...followSeatAlert(), finalOutcome: SEAT_FULL, finalResponse: { status: 202, body: seatBody } }).catch(() => {});
+      res.writeHead(202, JSON_CORS);
+      return res.end(JSON.stringify(seatBody));
+    }
 
     // 6. 응답 (+ minimal replay record for later authorized same-order calls — no contact data).
     const successBody = _ok({

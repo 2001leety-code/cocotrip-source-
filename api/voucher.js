@@ -106,6 +106,11 @@ export default async function handler(req, res) {
     return jsonErr(res, 410, 'Booking canceled — voucher unavailable', 'CANCELED');
   }
 
+  // 자리가 없어 멈춘 예약은 아직 확정이 아니다.
+  if (booking.seatUnconfirmed === true) {
+    return jsonErr(res, 409, 'Booking is not confirmed yet', 'NOT_CONFIRMED');
+  }
+
   // PDF 생성 — 한·중·일 글꼴은 vercel.json 이 이 함수에 싣는 fonts/ 에서 온다. 언어는 예약 문서의 language.
   let pdfBuffer;
   try {

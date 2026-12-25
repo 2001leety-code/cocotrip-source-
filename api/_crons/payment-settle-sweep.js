@@ -16,7 +16,7 @@ import { initAdminDb } from '../_shared/firebase-admin.js';
 import { verifyCronRequest } from '../_shared/cron-auth.js';
 import { resolveIsSandbox } from '../_shared/paypal.js';
 import { isVoidTombstone } from '../_shared/payment-fulfillment-recovery.js';
-import { SETTLE_ALERT_AFTER_MS, SETTLE_LOOK_AFTER_MS, beat, settleRequest } from '../_shared/payment-settle.js';
+import { SETTLE_ALERT_AFTER_MS, SETTLE_LOOK_AFTER_MS, beat, seatAlertMissing, settleRequest } from '../_shared/payment-settle.js';
 import { throttledTelegramAlert } from '../_shared/telegram-throttle.js';
 import { paymentAlertText } from '../_shared/payment-alert-text.js';
 import { captureError } from '../_shared/sentry.js';
@@ -67,6 +67,7 @@ async function findSameBooking(db, orderID, flow) {
   const name = cart ? 'carts' : 'bookings';
   const snap = await db.collection(name).doc(orderID).get();
   const mine = snap.exists ? snap.data() || {} : {};
+  if (/CANCEL|REFUND/.test(String(mine.status || '').toUpperCase())) return null; // 이 예약은 이미 멈췄다 — 남은 하나를 환불하라고 하지 않는다
   if (!mine.payerMatchEmail || !mine.captureID || (!cart && !mine.tourDate)) return null;
   const others = await db.collection(name).where('payerMatchEmail', '==', mine.payerMatchEmail).get();
   const same = cart ? ['totalKRW', 'lineCount'] : ['productType', 'tourDate', 'paxCount'];
@@ -90,6 +91,18 @@ async function watchTwin({ db, ref, orderID, lock, nowMs }) {
   return 'confirmed';
 }
 
+/** 끝난 주문에 남은 일: 자리가 없다는 알림이 안 갔으면 보내고, 늦게 끝난 결제면 두 번 결제했는지 본다. */
+async function afterFinish({ db, ref, orderID, lock, nowMs }) {
+  if (seatAlertMissing(lock)) {
+    if (!await alert({ db, orderID, lock, key: 'payment-settle-seat-full', name: 'seatFull', tech: ['SLOT_FULL_AT_CAPTURE'] })) return 'alert-not-sent';
+    await patchOpen(db, ref, { seatToldAtMs: nowMs, ...(lock.settleTwinUntilMs ? {} : { settleOpen: false }) });
+    return 'alerted';
+  }
+  if (lock.settleTwinUntilMs) return watchTwin({ db, ref, orderID, lock, nowMs });
+  await patchOpen(db, ref, { settleOpen: false });
+  return 'closed';
+}
+
 /** 결제 한 건. 시험이 직접 부른다. */
 export async function settlePayment({ db, doc, nowMs = Date.now(), handlers = { single: captureSingle, cart: captureCart } }) {
   const orderID = doc.id;
@@ -97,11 +110,11 @@ export async function settlePayment({ db, doc, nowMs = Date.now(), handlers = { 
   const seen = (await ref.get()).data() || {};
   if (seen.settleOpen !== true) return 'closed';
   if ((seen.environment === 'sandbox') !== resolveIsSandbox()) return 'other-environment';
-  if (seen.finalized === true && seen.settleTwinUntilMs) return watchTwin({ db, ref, orderID, lock: seen, nowMs });
+  if (seen.finalized === true) return afterFinish({ db, ref, orderID, lock: seen, nowMs });
   // 결제 검토는 처리기가 알린 뒤 captured 로 적는다. 표시만 있고 captured 가 아니면 알리기 전에 끊긴 것이라 다시 한다.
-  if (seen.finalized === true || (seen.reviewQuarantined === true && seen.captureState === 'captured') || (seen.promoStageUnknown === true && seen.promoToldAtMs)
+  if ((seen.reviewQuarantined === true && seen.captureState === 'captured') || (seen.promoStageUnknown === true && seen.promoToldAtMs)
     || (seen.captureState === 'none' && !seen.captureVerified)) {
-    // 끝났거나, 사람이 보기로 이미 알렸거나, 청구를 보낸 적이 없다.
+    // 사람이 보기로 이미 알렸거나, 청구를 보낸 적이 없다.
     await patchOpen(db, ref, { settleOpen: false });
     return 'closed';
   }
@@ -113,7 +126,7 @@ export async function settlePayment({ db, doc, nowMs = Date.now(), handlers = { 
   const lock = (await ref.get()).data() || {};
   if (isVoidTombstone(lock)) return 'not-charged';
   if (lock.settleOpen !== true) return lock.finalOutcome || 'handed-over';
-  if (lock.finalized === true) return watchTwin({ db, ref, orderID, lock, nowMs });
+  if (lock.finalized === true) return seatAlertMissing(lock) ? 'seat-full' : afterFinish({ db, ref, orderID, lock, nowMs });
   if (Number(lock.unpaidSeenAtMs) >= nowMs && !lock.captureVerified) {
     await patchOpen(db, ref, { settleUnknownSinceMs: 0, settleAlerted: '', settleNextLookMs: nowMs + UNPAID_LOOK_MS });
     return 'not-charged-yet';

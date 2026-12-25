@@ -674,7 +674,7 @@ function BookingDetailModal({
   // PR #418 (Audit W-C2): query userEmail 매칭 → Authorization Bearer 로 전환.
   // 직접 <a href> 다운로드 시 헤더 못 보내므로 fetch+blob 패턴 (authDownload).
   const isAiPlanner = (booking.productType || '').toString().startsWith('ai-planner');
-  const showVoucherBtn = !readOnly && !isCanceled && !isAiPlanner;
+  const showVoucherBtn = !readOnly && !isCanceled && !isAiPlanner && !booking.seatPending;
   const [voucherDownloading, setVoucherDownloading] = useState(false);
   const handleVoucherDownload = async () => {
     if (voucherDownloading) return;
@@ -737,13 +737,13 @@ function BookingDetailModal({
           <DetailRow label={fallback.bookingRef} value={<code className="text-[#C4956A] font-mono text-xs">{booking.bookingRef}</code>} />
           <DetailRow label={translations[language].bookingManage.bmStatus} value={<StatusBadge status={booking.status} partial={booking.refundPartial} pending={booking.refundPending || booking.seatPending} i18n={i18n} copy={translations[language].bookingManage} />} />
           {/* 예약 진행 타임라인 (가이드 P10) — b.status 실값 기반. 조작된 시각·단계 없음. */}
-          <div className="pt-0.5 pb-1">
+          {!booking.seatPending && <div className="pt-0.5 pb-1">
             <BookingStatusTimeline
               status={booking.status}
               language={language}
               labels={{ confirmed: i18n.statusConfirmed, completed: i18n.statusCompleted, canceled: i18n.statusCanceled }}
             />
-          </div>
+          </div>}
           <DetailRow label={fallback.service} value={bookingService(booking.productType, language, prettyProductLabel(booking.productType, language))} />
           <DetailRow label={fallback.date} value={[booking.tourDate, bookingDisplayTime(booking.displayPickupTime)].filter(Boolean).join(' ') || '-'} />
           {/* 서울 나이트투어 = 손님 호텔 픽업이 아니라 집합 장소(src/lib/meetingPoint.ts). 호텔 칸이 비어도 보인다. */}

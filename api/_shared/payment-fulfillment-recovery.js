@@ -37,7 +37,10 @@ export const HELD_RETRY_STATUS = 'held';
 export const RUNNABLE_RETRY_STATUS = 'pending';
 /** A held intent older than the capture claim lease can no longer be opened by a live worker: it is an orphan. */
 export const HELD_ORPHAN_AGE_MS = CLAIM_LEASE_MS;
-const STOPPED_BOOKING_STATUSES = ['REFUNDED', 'REFUND_PENDING', 'CANCELLED', 'CANCELED'];
+const STOPPED_BOOKING_STATUSES = ['REFUNDED', 'REFUND_PENDING', 'REFUND_FAILED', 'CANCELLED', 'CANCELED'];
+/** A cancel is running right now: it ends as cancelled, or as CONFIRMED again when PayPal refuses the refund. Nothing is confirmed or closed on it. */
+const CANCEL_RUNNING_STATUSES = ['CANCELING', 'REFUND_UNKNOWN'];
+const isCancelRunning = (booking) => CANCEL_RUNNING_STATUSES.includes(String((booking || {}).status || '').toUpperCase());
 const FLOWS = ['single', 'cart'];
 const cookieName = (flow) => `cocotrip_checkout_${flow}`;
 const sha256 = (value) => createHash('sha256').update(String(value)).digest('hex');
@@ -823,16 +826,20 @@ export async function reconcileCapture({ attempt, ...request }) {
  *   first one. No answer = nothing is confirmed; the settle sweep asks again. A booking already stored and stopped (refund, cancel) needs
  *   no answer: the handler ends it by the booking itself.
  */
-async function stillPaid({ attempt, orderID, baseUrl, accessToken }) {
+async function stillPaid({ attempt, orderID, baseUrl, accessToken, bookingIDs = [orderID] }) {
   const lock = attempt.lock;
   const stored = { state: 'captured', verified: lock.captureVerified, source: 'store' };
   if (!attempt.recovering) return stored;
-  if (lock.bookingDurable === true && isStoppedBookingStatus(((await readDoc(attempt.db, 'bookings', orderID)) || {}).status)) return stored;
+  if (lock.bookingDurable === true) {
+    const bookings = await Promise.all(bookingIDs.map((id) => readDoc(attempt.db, 'bookings', id)));
+    if (bookings.every((booking) => isStoppedBookingStatus((booking || {}).status))) return stored;
+  }
   const lookup = await fetchPaypalOrder({ baseUrl, accessToken, orderID });
   if (lookup.state !== 'captured') return { state: 'unknown', reason: `paid-before-now-${lookup.reason || lookup.state}`, sent: true, source: 'get' };
   const node = captureNodes(lookup.capture)[0];
   if (node && node.status === (lock.captureVerified.pending ? 'PENDING' : 'COMPLETED')) return stored;
-  if (node && node.status === 'COMPLETED' && lock.bookingDurable === true) return stored; // a hold that was released since
+  // A hold that was released since, or part of the money given back (one line of a cart, or by the operator): each booking's own status decides.
+  if (node && ['COMPLETED', 'PARTIALLY_REFUNDED'].includes(node.status) && lock.bookingDurable === true) return stored;
   // The booking is stored but the money moved: PayPal's own news stops the booking. Until then nothing more goes out.
   if (lock.bookingDurable === true) return { state: 'unknown', reason: `paid-before-now-${(node && node.status) || 'no-capture'}`, sent: true, source: 'get' };
   return { ...lookup, source: 'get' };
@@ -892,20 +899,24 @@ export async function closeOver(attempt, { orderID, flow, finalOutcome, closedAs
 export async function answerFromBooking({ db, orderID, flow, lock, childIDs = [] }) {
   const outcome = lock.finalOutcome;
   if (flow === 'cart') {
-    const lines = (await Promise.all(childIDs.map((id) => readDoc(db, 'bookings', id)))).map((booking) => closedAsOf(booking, lock));
+    const lines = (await Promise.all(childIDs.map((id) => readDoc(db, 'bookings', id))));
+    const closed = lines.map((booking) => closedAsOf(booking, lock) || (isCancelRunning(booking) ? 'refunding' : null));
     // Lines of a cart share one capture: "refunded" of one line proves nothing about the others.
-    return lines.length && lines.every(Boolean) ? { status: 409, body: closedOrderResponse({ orderID, flow, closedAs: lines.every((as) => as !== 'cancelled') ? 'refunding' : 'cancelled' }) } : null;
+    if (lines.length && closed.every(Boolean)) return { status: 409, body: closedOrderResponse({ orderID, flow, closedAs: closed.every((as) => as !== 'cancelled') ? 'refunding' : 'cancelled' }) };
+    // Lines without a seat: confirmed once the operator took every one that is still on.
+    if (outcome === SEAT_FULL && lines.every((booking, i) => closed[i] || (booking && booking.seatUnconfirmed !== true))) return seatAccepted(orderID, 'Cart booking confirmed.');
+    return null;
   }
   const booking = await readDoc(db, 'bookings', orderID);
   const closedAs = closedAsOf(booking, lock);
   // The promo refund of this very order keeps its own answer: it says why, and that the code can no longer be used.
   if (closedAs && ((lock.finalResponse || {}).body || {}).code === 'PROMO_LIMIT_EXCEEDED' && (closedAs === 'refunded' || String(booking.status).toUpperCase() === 'REFUND_PENDING')) return null;
   if (closedAs) return { status: 409, body: closedOrderResponse({ orderID, flow, closedAs }) };
-  if (outcome === 'seat_full' && booking && booking.seatUnconfirmed !== true) {
-    return { status: 200, body: { ok: true, finalized: true, data: { orderID, currency: 'USD', message: 'Booking confirmed.' } } };
-  }
+  if (isCancelRunning(booking)) return { status: 409, body: closedOrderResponse({ orderID, flow, closedAs: 'refunding' }) };
+  if (outcome === SEAT_FULL && booking && booking.seatUnconfirmed !== true) return seatAccepted(orderID, 'Booking confirmed.');
   return null;
 }
+const seatAccepted = (orderID, message) => ({ status: 200, body: { ok: true, finalized: true, data: { orderID, currency: 'USD', message } } });
 
 async function lookUpOrCharge({ attempt, orderID, baseUrl, accessToken, postCapture, forbidPost = false, lookup: priorLookup = null, refuseCharge = null, settling = false }) {
   const lock = attempt.lock || {};
@@ -1064,6 +1075,7 @@ export async function releaseHeldIntents({ db, attempt, intents, timestamp, hold
       const retry = retrySnaps[index].exists ? retrySnaps[index].data() || {} : null;
       const booking = bookingSnaps[index].exists ? bookingSnaps[index].data() || {} : {};
       const current = retry ? retry.status || RUNNABLE_RETRY_STATUS : 'missing';
+      if (isCancelRunning(booking)) throw codedError('The booking is being cancelled right now', 'BOOKING_CHANGING'); // nothing is written; asked again later
       // 2026-12-25: a cancelled / refunded booking is never answered as confirmed, also when its mail had already gone out.
       const closed = !!retry && CLOSED_RETRY_STATES.includes(current);
       if (closed && !isStoppedBookingStatus(booking.status)) { status[item.retryDocId] = current; return; }

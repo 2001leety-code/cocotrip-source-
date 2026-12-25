@@ -64,6 +64,12 @@ export function watchForSecondPayment(nowMs = Date.now()) {
   return { settleOpen: true, settleTwinUntilMs: nowMs + 24 * 60 * MINUTE, settleNextLookMs: 0 };
 }
 
+/** 자리가 없어 멈춘 예약: "자리가 없다"는 알림이 정말 갔는지 스윕이 한 번 더 본다. 안 갔으면 스윕이 알린다. */
+export function followSeatAlert(nowMs = Date.now()) {
+  return { settleOpen: true, settleNextLookMs: nowMs + 5 * MINUTE };
+}
+export const seatAlertMissing = (lock) => lock.finalized === true && lock.finalOutcome === 'seat_full' && !lock.seatToldAtMs;
+
 /**
  * 청구를 보냈지만 돈이 안 나간 것이 확실한가 — 마지막 청구를 보낸 지 3시간 15분이 지났고(승인이 끝남),
  *   PayPal 이 주문은 있는데 결제는 없다고 답했거나, 전에 그렇게 답한 주문을 이제 못 찾을 때(404 = 끝난 주문을 지움).
@@ -79,6 +85,6 @@ export function chargeNeverLanded(lock, lookup, nowMs = Date.now()) {
 
 /** 아침 요약에 셀 결제인가: 20분 넘게 결과를 모르거나 예약을 못 끝낸 것. PayPal 이 방금 "안 냈다"고 한 주문은 닫히기를 기다리는 중이라 빼고, 끝난 것도 뺀다. */
 export function isStuckPayment(lock, nowMs = Date.now()) {
-  if (lock.finalized === true || nowMs - Number(lock.settleSinceMs || 0) < SETTLE_ALERT_AFTER_MS) return false;
+  if ((lock.finalized === true && !seatAlertMissing(lock)) || nowMs - Number(lock.settleSinceMs || 0) < SETTLE_ALERT_AFTER_MS) return false;
   return Boolean(lock.captureVerified || lock.paidEvidenceAtMs) || nowMs - Number(lock.unpaidSeenAtMs || 0) > 60 * MINUTE;
 }

@@ -23,7 +23,7 @@ import {
 } from '../_shared/booking-processor-trigger.js';
 import { internalApiBase } from '../_shared/internal-base-url.js';
 import { throttledTelegramAlert } from '../_shared/telegram-throttle.js';
-import { HELD_RETRY_STATUS, HELD_ORPHAN_AGE_MS, SEAT_FULL } from '../_shared/payment-fulfillment-recovery.js';
+import { HELD_RETRY_STATUS, HELD_ORPHAN_AGE_MS, SEAT_FULL, isStoppedBookingStatus } from '../_shared/payment-fulfillment-recovery.js';
 import { heldIsHandled } from '../_shared/payment-settle.js';
 import { verifyCronRequest } from '../_shared/cron-auth.js';
 
@@ -65,6 +65,13 @@ export async function reportHeldOrphans(db, nowMs = Date.now()) {
     docs.push(...snap.docs);
     if (snap.size < MAX_BATCH) break;
     cursor = snap.docs[snap.size - 1];
+  }
+  // 자리가 없어 멈춘 예약이 그 뒤 취소됐으면 할 일이 없다 — 멈춘 목록에 계속 남지 않게 닫는다.
+  for (const doc of docs.filter((item) => (item.data() || {}).heldReason === SEAT_FULL)) {
+    const booking = await db.collection('bookings').doc(doc.id).get().catch(() => null);
+    if (booking && booking.exists && isStoppedBookingStatus((booking.data() || {}).status)) {
+      await doc.ref.update({ status: 'done', outcome: 'booking_stopped', heldReason: null, updatedAt: new Date(nowMs).toISOString() }).catch(() => {});
+    }
   }
   const orphans = heldOrphanIds(docs, nowMs);
   for (const orderID of orphans) {
