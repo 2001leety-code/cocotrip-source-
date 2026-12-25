@@ -104,8 +104,9 @@ async function acceptedDriver(b, read, nowMs) {
   };
 }
 
-/** 예약 문서의 guestDayBefore = { state, atMs, key, tries, sentKey, count, told }. 손님 정보와 기사님 번호는 적지 않는다.
- *  told = 마지막으로 운영자에게 알린 것 '종류:내용'. 메일이 가면 지운다 — 예전에 알린 내용으로 되돌아가도 다시 알리려고. */
+/** 예약 문서의 guestDayBefore = { state, atMs, key, tries, sentKey, count, told, owe }. 손님 정보와 기사님 번호는 적지 않는다.
+ *  told = 마지막으로 운영자에게 알린 것 '종류:내용'. 메일이 가면 지운다 — 예전에 알린 내용으로 되돌아가도 다시 알리려고.
+ *  owe = 알리려다 못 보낸 것. 다음 실행이 먼저 보낸다. */
 const memo = (b) => (b.guestDayBefore && typeof b.guestDayBefore === 'object' ? b.guestDayBefore : {});
 
 /**
@@ -137,6 +138,10 @@ async function claim({ db, id, nowMs, handEntered, own }) {
       // 보내다가 끊겼다. 갔을 수 있으니 보낸 것으로 적고 사람에게 맡긴다.
       return tell(`unknown:${was.key}`, { state: '', sentKey: was.key, count: (was.count || 0) + 1 });
     }
+    if (was.owe) {
+      save({ owe: '' });
+      return { do: 'tell', kind: was.owe, booking: b };
+    }
     if (stale && !driverSettled(b, nowMs)) {
       if (!was.sentKey) return { do: 'nothing' }; // 받은 안내가 없으니 틀린 번호도 없다. 배차는 배차 알림이 맡는다.
       const { state } = dispatchState(b, nowMs);
@@ -150,7 +155,8 @@ async function claim({ db, id, nowMs, handEntered, own }) {
     if (!driver.name || !driver.phone) return tell(`${driver.phone ? 'no_name' : 'no_phone'}:${key}`);
 
     if (was.sentKey === key) {
-      // 손님이 가진 안내가 (다시) 맞다. 그 사이 "직접 알려 주세요" 라고 했으면 손님이 다른 내용을 들었을 수 있어 원래대로 돌아왔다고 알린다.
+      // 마지막으로 보낸 메일과 지금 내용이 같다. 그 사이 "직접 알려 주세요" 라고 했으면 손님이 다른 내용을 들었을 수 있다.
+      // 어느 메일이 맞다고는 하지 않는다(갔는지 모르는 메일도 보낸 것으로 적는다) → 지금 예약 화면대로 알려 달라고 한다.
       return was.told && !was.told.endsWith(`:${key}`) ? tell(`back:${key}`) : { do: 'nothing' };
     }
     if (stale && was.told === `failed:${key}`) return { do: 'nothing' }; // 지금 내용이 못 갔다고 이미 알렸다
@@ -190,14 +196,14 @@ const TELL = {
   late: '⚠️ <b>픽업 시각까지 고친 안내 메일이 손님께 가지 못했어요. 손님은 앞 안내를 갖고 있어요.</b> 지금 기사님과 픽업 정보를 손님께 바로 알려 주세요.',
   changed: '⚠️ <b>하루 전 안내를 보낸 뒤 손님이 예약 내용을 바꿨어요. 고친 안내는 저절로 가지 않아요.</b> 기사님께 바뀐 내용을 알리고, 손님께 지금 기사님과 픽업 정보를 직접 알려 주세요.',
   missed: '⚠️ <b>픽업 시각까지 하루 전 안내 메일이 손님께 가지 못했어요. 손님은 기사님 번호를 모를 수 있어요.</b> 손님께 바로 알려 주세요.',
-  back: '✅ <b>손님이 받은 하루 전 안내가 지금 배차와 다시 같아졌어요.</b> 그 사이 손님께 다른 기사님이나 픽업 정보를 직접 알려 드렸다면, 처음 안내가 맞다고 다시 알려 주세요.',
+  back: '⚠️ <b>기사님이나 픽업 정보가 앞서 메일로 보낸 내용으로 돌아왔어요. 고친 메일은 따로 가지 않아요.</b> 지금 예약 화면에 있는 기사님과 픽업 시각, 장소를 손님께 직접 다시 알려 주세요.',
   no_name: '⚠️ <b>손님께 하루 전 안내 메일을 보내지 못했어요. 기사님 이름이 비어 있어요.</b> 손님께 기사님 이름과 번호를 직접 알려 주세요.',
   too_many: '⚠️ <b>손님께 고친 안내 메일을 세 번 보내서 이제 저절로 보내지 않아요. 그 뒤에 또 바뀌었어요.</b> 지금 기사님과 픽업 정보를 손님께 직접 알려 주세요.',
   failed: '⚠️ <b>손님께 하루 전 안내 메일을 세 번 보냈는데 모두 안 갔어요.</b> 손님께 기사님 이름과 번호를 직접 알려 주세요.',
   unknown: '⚠️ <b>손님께 보낸 하루 전 안내 메일이 갔는지 알 수 없어요. 두 번 갈까 봐 다시 보내지 않았어요.</b> 손님께 받으셨는지 직접 확인해 주세요.',
 };
 
-/** 운영자에게 알린다. 못 보냈으면 표시를 지워 다음 실행에 다시 알린다. */
+/** 운영자에게 알린다. 못 보냈으면 적어 두고 다음 실행에 다시 알린다. */
 async function tellOwner({ db, id, kind, booking }) {
   const text = `${TELL[kind.split(':')[0]]}\n예약번호: <code>${escapeTelegram(booking.bookingRef || id)}</code>\n날짜: ${escapeTelegram(booking.tourDate)}`;
   const sent = await notifyOperator('todo', text, { skipPrefix: true }).catch((err) => ({ ok: false, error: err.message }));
@@ -207,7 +213,7 @@ async function tellOwner({ db, id, kind, booking }) {
     const ref = db.collection('bookings').doc(id);
     const snap = await tx.get(ref);
     const was = memo((snap.exists && snap.data()) || {});
-    if (was.told === kind) tx.update(ref, { guestDayBefore: { ...was, told: '' } });
+    if (was.told === kind) tx.update(ref, { guestDayBefore: { ...was, owe: kind } });
   }).catch(() => {});
 }
 
@@ -232,7 +238,7 @@ async function handleOne({ db, id, nowMs, handEntered }) {
     if (kind) await tellOwner({ db, id, kind, booking });
     return 'unknown';
   }
-  await settle({ db, id, atMs: nowMs, make: (was) => ({ sentKey: was.key, sentAtMs: nowMs, count: (was.count || 0) + 1, tries: 0, told: '' }) });
+  await settle({ db, id, atMs: nowMs, make: (was) => ({ sentKey: was.key, sentAtMs: nowMs, count: (was.count || 0) + 1, tries: 0, told: '', owe: '' }) });
   return correction ? 'corrected' : 'sent';
 }
 

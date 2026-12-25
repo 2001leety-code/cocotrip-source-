@@ -644,7 +644,24 @@ describe('PC 검사 5회차에서 나온 것', () => {
     db.patch('bookings/B', { dispatchStatus: 'accepted' });
     await run(); await run();
     expect([h.mails.length, h.owner.length]).toEqual([1, 2]);
-    expect(h.owner[1]).toContain('다시 같아졌어요');
+    expect(h.owner[1]).toContain('앞서 메일로 보낸 내용으로 돌아왔어요');
+    expect(h.owner[1]).not.toMatch(/처음 안내|메일이 맞/); // 어느 메일이 맞다고 하지 않는다
+  });
+  it('돌아왔다는 알림과, 갔는지 모른다는 알림도 한 번 실패하면 다음 실행에 다시 알린다', async () => {
+    let db = setup({ B: site() });
+    await run();
+    db.patch('bookings/B', { dispatchStatus: 'rejected', updatedAt: ts(EVE) });
+    await run();
+    db.patch('bookings/B', { dispatchStatus: 'accepted' });
+    h.ownerOk = false; await run();
+    h.ownerOk = true; await run(); await run();
+    expect(h.owner.map((t) => t.includes('돌아왔어요'))).toEqual([false, true, true]);
+    h.owner.length = 0;
+    db = setup({ B: site() });
+    h.send = async () => { throw smtp('ETIMEDOUT'); };
+    h.ownerOk = false; await run();
+    h.ownerOk = true; await run(); await run();
+    expect(h.owner.map((t) => t.includes('알 수 없어요'))).toEqual([true, true]);
   });
   it('번호 없는 기사님이 또 번호 없는 다른 기사님으로 바뀌면 다시 알린다. 같은 내용으로는 한 번뿐이다', async () => {
     const db = setup({ B: site(reassign(9, '다기사')) }, ON, { drivers: { 9: { name: '다기사' }, 10: { name: '마기사' } } });
@@ -654,7 +671,7 @@ describe('PC 검사 5회차에서 나온 것', () => {
     expect([h.mails.length, h.owner.length]).toEqual([0, 2]);
   });
   it.each([
-    ['+1 202 555 0100', '+1 (202) 555-0100', true], ['010-1234-5678', '010-1234-5678', false], ['+82 010-1234-5678', '0082 10 1234 5678', true],
+    ['+1 202 555 0100', '+1 (202) 555-0100', true], ['010-1234-5678', '010-1234-5678', false], ['010-1234-5678', '+82 10 1234 5678', false], ['+82 010-1234-5678', '0082 10 1234 5678', true],
     ['+1 202 555 0100', '+44 202 555 0100', false], ['+65 5555 0100', '+1 202 5555 0100', false], ['202 555 0100', '202 555 0100', false], ['', '', false],
   ])('전화번호 견주기: %s 와 %s', async (mine, theirs, same) => {
     const db = setup({}, null, { charter_inquiries: { Q: { name: 'Made Up', email: 'hand@example.com', phone: theirs } } });
