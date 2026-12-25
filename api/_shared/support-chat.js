@@ -91,8 +91,8 @@ const TAX_ENTRY = 'INFO-12';
 const TAX_WORDS = /\btax|\bvat\b|\bgst\b|\btva\b|\biva\b|duty[- ]free|세금|부가(?:가치)?세|면세|택스|텍스 ?리|免税|タックス|消費税|付加価値税|增值税|增值稅|税金|退税|退稅/i;
 const CHANGE_WORDS = /취소|환불|환급|돌려받|변경|바꾸|바꿀|바꿔|미루|미룰|연기|cancel|refund|money back|\bchang(?:e|ing)|resched|postpone|キャンセル|取り消|取消|返金|払い戻|還付|変更|延期|退款|退钱|退錢|退订|退訂|改期|改签|更改|变更|變更|推迟/i;
 const asksChange = text => CHANGE_WORDS.test(text.replace(TAX_REFUND, ' '));
-const ABOUT_BOOKING = /예약|투어|차량|차터|픽업|기사|여행|일정|결제|입금|요금|보증금|\b(?:book|reserv|tour|deposit|pick ?up|trip|ride|charter|driver|transfer|paid|payment|fare)|予約|ツアー|送迎|チャーター|旅行|支払|料金|预订|預訂|预定|預定|行程|旅游|旅遊|包车|包車|接机|接機|司机|司機|订金|訂金|定金|付款|费用|費用/i;
-/** Nothing but the tax refund of a shop: one sentence that says "tax refund" and names no booking and no other money back. Anything more goes to the team too. */
+const ABOUT_BOOKING = /예약|투어|차량|차터|픽업|기사|여행|일정|결제|입금|요금|보증금|\b(?:book|reserv|tours?\b|deposit|pick ?up|trip|ride|charter|driver|transfer|paid|payment|fare)|予約|ツアー|送迎|チャーター|旅行|支払|料金|预订|預訂|预定|預定|行程|旅游|旅遊|包车|包車|接机|接機|司机|司機|订金|訂金|定金|付款|费用|費用/i;
+/** Nothing but the tax refund of a shop: one sentence that says "tax refund" and names no booking and no other money back. Our own rule stays out then. */
 const onlyShopTax = text => text.search(TAX_REFUND) !== -1 && !asksChange(text) && !ABOUT_BOOKING.test(text)
   && text.split(/[.!?。！？\n]+/).filter(part => part.trim()).length === 1;
 export const WRONG_PAYMENT = {
@@ -181,7 +181,9 @@ const ALLERGY = /allerg|알레르기|알러지|アレルギー|过敏|過敏/i;
 const CONSUMED = /\b(?:ate|eaten|eating|drank|drunk|drinking|swallowed|tasted|had (?:a|an|some|the|it))\b|just had|먹었|먹어 ?버|먹은|먹고|마셨|마신|마셔 ?버|마시고|삼켰|食べ(?:ました|てしま|ちゃ|た(?![いくら]))|飲(?:みました|んでしま|んじゃ|んだ)|[吃喝][了过過]|误食|誤食|误喝/i;
 
 // 이 항목은 "담당자가 확인하겠습니다"로 끝난다 → 답은 바로 나가지만 담당자에게도 급한 표시로 간다.
-const NEEDS_STAFF = new Set(['TOUR-2', 'TOUR-3', 'TOUR-12', 'SHOW-5', 'CHAR-9', 'CAR-5', 'CAR-6', 'CAR-9', 'PAY-4', 'PAY-7', 'FOOD-1', 'INFO-2', FOOD_ENTRY,
+// The tax answer (INFO-12) too: whether the same message also asks for money back from us cannot be told from words for certain, so the
+// team always sees it.
+const NEEDS_STAFF = new Set([TAX_ENTRY, 'TOUR-2', 'TOUR-3', 'TOUR-12', 'SHOW-5', 'CHAR-9', 'CAR-5', 'CAR-6', 'CAR-9', 'PAY-4', 'PAY-7', 'FOOD-1', 'INFO-2', FOOD_ENTRY,
   'TOUR-21', 'TOUR-24', 'TOUR-36', 'CHAR-10', 'CHAR-11', 'CAR-11', 'MEET-7', 'MEET-5', 'MEET-6', 'CAR-10', 'CAR-12']);
 
 const CHAT_PRICES = new Set(CHAT_PRICE_TOURS.map(key => `PRICE-${key.toUpperCase()}`));
@@ -305,7 +307,7 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
   const ids = known ? choice.ids : [];
   const danger = Boolean(choice?.ids.includes(EMERGENCY_ENTRY)) || maybeUnwell(text, said(earlier));
   // The tax answer goes without our own rule only when onlyShopTax is sure, and then NOT_BOOKING stands below it. In every other case
-  // both answers go, with a sentence between them, and the team is called.
+  // both answers go, with a sentence between them, and the team is called. The team sees every tax question (NEEDS_STAFF).
   const pickedTax = ids.includes(TAX_ENTRY);
   const changes = asksChange(text) || ids.some(id => /^(?:CXL|CHG)-/.test(id)) || (pickedTax && !onlyShopTax(text));
   const bothRefunds = changes && (pickedTax || TAX_WORDS.test(text)) && byId.has(TAX_ENTRY) ? [byId.get(TAX_ENTRY), TAX_OR_BOOKING] : [];
