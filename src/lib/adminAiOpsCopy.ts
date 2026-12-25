@@ -31,6 +31,7 @@ export interface AdminAiOpsCopy {
   dispatchWaiting: string;
   dispatchNoAnswer: string;
   dispatchMismatch: string;
+  dispatchChanged: string;
   inquiries: string;
   language: string;
   setupTitle: string;
@@ -146,6 +147,7 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     dispatchWaiting: '기사 답 기다리는 중',
     dispatchNoAnswer: '기사 답 없음',
     dispatchMismatch: '수락한 기사와 다름',
+    dispatchChanged: '수락한 뒤 예약이 바뀜',
     inquiries: '문의',
     language: '화면 언어',
     setupTitle: '알림과 앱 설정',
@@ -258,6 +260,7 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     dispatchWaiting: 'Waiting for the driver',
     dispatchNoAnswer: 'No answer from the driver',
     dispatchMismatch: 'Not the driver who accepted',
+    dispatchChanged: 'Trip changed after acceptance',
     inquiries: 'Inquiries',
     language: 'Screen language',
     setupTitle: 'Notifications and app settings',
@@ -370,6 +373,7 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     dispatchWaiting: 'ドライバーの返事待ち',
     dispatchNoAnswer: 'ドライバーから返事なし',
     dispatchMismatch: '承諾したドライバーと違う',
+    dispatchChanged: '承諾後に予約が変更',
     inquiries: 'お問い合わせ',
     language: '表示言語',
     setupTitle: '通知とアプリの設定',
@@ -482,6 +486,7 @@ export const adminAiOpsCopy: Record<Language, AdminAiOpsCopy> = {
     dispatchWaiting: '等待司机回复',
     dispatchNoAnswer: '司机未回复',
     dispatchMismatch: '与已接单的司机不同',
+    dispatchChanged: '接单后预订有变更',
     inquiries: '咨询',
     language: '界面语言',
     setupTitle: '通知与应用设置',
