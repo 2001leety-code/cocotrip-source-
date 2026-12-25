@@ -87,6 +87,7 @@ const ALERTS = {
     todo: [SEE_PAYPAL, `관리자 ${REVIEWS}에서 이 주문을 정리해 주세요.`] },
   paymentMismatchNoRecord: { icon: '🚨', what: '결제 내용이 주문과 달라서 예약을 멈췄는데 기록도 저장하지 못했어요', money: PAID_UNKNOWN, guest: '담당자가 확인 중이라고 나와요',
     note: '관리자 화면에는 안 보여요. 이 알림이 하나뿐인 기록이에요.',
+    onlyRecord: true,
     todo: ['지금 PayPal 거래 내역에서 이 결제를 찾아 주세요.', '이 알림을 지우지 말고 클로드에게 보내 주세요.'] },
   bookingNotSaved: { icon: '🚨', what: '돈은 받았는데 예약이 저장되지 않았어요', money: PAID, guest: SEES_SAVING,
     note: '손님이 화면에서 같은 주문을 다시 확인하면 그때 저장돼요.',
@@ -288,6 +289,8 @@ export const PAYMENT_ALERT_LINES = new Set(Object.values(ALERTS).flatMap(fixedLi
 
 /** 첫 줄(무슨 일인지). 운영 앱 알림의 제목은 이 문장과 글자가 같을 때만 쓴다(owner-alert-view.js). */
 export const PAYMENT_ALERT_TITLES = new Set(Object.values(ALERTS).map((alert) => alert.what));
+/** 이 알림이 하나뿐인 기록인 것 — 운영 앱이 알려도 텔레그램에도 남긴다(owner-alerts.js). */
+export const PAYMENT_ALERT_ONLY_RECORDS = new Set(Object.values(ALERTS).filter((alert) => alert.onlyRecord).map((alert) => alert.what));
 
 const day = (value) => (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : '');
 const money = (value) => { const n = typeof value === 'string' ? parseFloat(value) : value; return Number.isFinite(n) && n > 0 ? n : 0; };

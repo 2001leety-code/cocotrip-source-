@@ -50,6 +50,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron-runner?job=owner-telegram-fallback",
+      "schedule": "3-59/5 * * * *"
+    },
+    {
       "path": "/api/cron-runner?job=company-gmail-inbox-sweep",
       "schedule": "*/5 * * * *"
     },
@@ -111,7 +115,7 @@
     },
     {
       "path": "/api/cron-runner?job=owner-alert-retention-sweep",
-      "schedule": "11 19 * * *"
+      "schedule": "11 * * * *"
     }
   ],
   "functions": {
