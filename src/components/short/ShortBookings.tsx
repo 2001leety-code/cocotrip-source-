@@ -23,16 +23,16 @@ function shortDay(date: string, today: string) {
   return `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}\n${word}`;
 }
 
-/** 앞으로 이레. 날을 누르면 그날 예약만 본다. */
-function WeekStrip({ rows, today, value, onChange }: { rows: BookingItem[]; today: string; value: string; onChange: (day: string) => void }) {
+/** 앞으로 이레. 날을 누르면 그날 예약만 본다. 일부를 못 읽었으면 수를 다 센 것처럼 보이지 않는다. */
+function WeekStrip({ rows, today, value, partial, onChange }: { rows: BookingItem[]; today: string; value: string; partial: boolean; onChange: (day: string) => void }) {
   const days = Array.from({ length: 7 }, (_, i) => new Date(Date.parse(today) + i * DAY_MS).toISOString().slice(0, 10));
   const counts = days.map((day) => rows.filter((b) => b.date.slice(0, 10) === day).length);
   const top = Math.max(1, ...counts);
   return (
     <div className="cs-days" role="group" aria-label="앞으로 이레">
       {days.map((day, i) => (
-        <button key={day} type="button" className={counts[i] ? '' : 'is-none'} aria-pressed={value === day} aria-label={`${Number(day.slice(5, 7))}월 ${Number(day.slice(8, 10))}일 ${counts[i]}건`} onClick={() => onChange(value === day ? '' : day)}>
-          {counts[i] > 0 && <span className="font-bold leading-none text-slate-100">{counts[i]}</span>}
+        <button key={day} type="button" className={counts[i] ? '' : 'is-none'} aria-pressed={value === day} aria-label={`${Number(day.slice(5, 7))}월 ${Number(day.slice(8, 10))}일 ${partial ? `읽은 것 ${counts[i]}건, 더 있을 수 있음` : `${counts[i]}건`}`} onClick={() => onChange(value === day ? '' : day)}>
+          {(counts[i] > 0 || partial) && <span className="font-bold leading-none text-slate-100">{counts[i] ? counts[i] : '?'}{counts[i] > 0 && partial ? '+' : ''}</span>}
           <i style={{ height: counts[i] ? 5 + (counts[i] / top) * 15 : 2, animationDelay: `${i * 35}ms` }} />
           <span className="leading-none">{i === 0 ? '오늘' : `${Number(day.slice(8, 10))} ${WEEKDAYS[new Date(day).getUTCDay()]}`}</span>
         </button>
@@ -41,12 +41,14 @@ function WeekStrip({ rows, today, value, onChange }: { rows: BookingItem[]; toda
   );
 }
 
-export function ShortBookings({ items, partial, listKey, priceOf, statusOf, actionsOf, bar }: {
+export function ShortBookings({ items, partial, listKey, focus, priceOf, statusOf, actionsOf, bar }: {
   items: BookingItem[];
   /** 일부 예약을 못 읽었다. 0건이나 "없어요"라고 하지 않는다. */
   partial: boolean;
   /** 고른 출처가 바뀌면 첫 쪽부터 다시 보인다. */
   listKey: string;
+  /** 알림에서 누른 예약. 그 예약이 있는 갈래로 가서 창을 연다. visit 은 같은 알림을 다시 눌러도 다시 열려고 본다. */
+  focus?: { id: string; visit: string };
   priceOf: (b: BookingItem) => { main: string; other: string };
   statusOf: (status: string) => string;
   /** 환불, 취소, 링크 재발송 단추와 막힌 까닭. 눌리면 창을 닫고 지금까지의 확인 창이 뜬다. */
@@ -55,7 +57,8 @@ export function ShortBookings({ items, partial, listKey, priceOf, statusOf, acti
 }) {
   const today = useKstToday();
   const [tab, setTab] = useState<Group>('next');
-  const [day, setDay] = useState('');
+  const [pickedDay, setDay] = useState('');
+  const day = pickedDay >= today ? pickedDay : ''; // 자정이 지나 어제가 된 날은 날짜 줄에 없다. 고른 것이 풀린다.
   const [open, setOpen] = useState<string | null>(null);
   const [looking, setLooking] = useState(false);
   const groups = useMemo(() => {
@@ -69,6 +72,15 @@ export function ShortBookings({ items, partial, listKey, priceOf, statusOf, acti
   const list = tab === 'next' && day ? groups.next.filter((b) => b.date.slice(0, 10) === day) : groups[tab];
   const keyOf = (b: BookingItem) => `${b.kind}:${b.id}`;
   const chosen = open ? items.find((b) => keyOf(b) === open) : undefined;
+  const aimed = focus ? items.find((b) => b.id === focus.id || b.bookingRef === focus.id) : undefined;
+  const [opened, setOpened] = useState('');
+  if (focus && aimed && opened !== `${focus.visit}:${focus.id}`) {
+    setOpened(`${focus.visit}:${focus.id}`);
+    setTab(bookingGroup(aimed, today));
+    setDay('');
+    setLooking(false);
+    setOpen(keyOf(aimed));
+  }
   const count = (key: Group) => (!partial ? groups[key].length : groups[key].length ? `${groups[key].length}+` : null);
   const wordTone = (b: BookingItem): ShortTone => ({ next: 'plain', wait: 'warn', past: 'quiet', off: 'quiet' } as const)[bookingGroup(b, today)];
 
@@ -76,8 +88,9 @@ export function ShortBookings({ items, partial, listKey, priceOf, statusOf, acti
     <>
       <ShortTabs label="예약 갈래" value={tab} onChange={(key) => { setTab(key); setDay(''); }}
         tabs={[{ key: 'next', label: '떠날 예약', count: count('next') }, { key: 'wait', label: '입금 대기', count: count('wait') }, { key: 'past', label: '지난 예약', count: count('past') }, { key: 'off', label: '취소·환불', count: count('off') }]} />
+      {focus && !aimed && <ShortWarn>알림에서 누르신 예약 {focus.id}을 목록에서 못 찾았어요{partial ? '. 못 읽은 예약 가운데 있을 수 있어요' : ''}</ShortWarn>}
       {look.length > 0 && <ShortWarn onOpen={() => setLooking(true)}>확인해 주실 예약이 {look.length}건 있어요</ShortWarn>}
-      {tab === 'next' && groups.next.length > 0 && <WeekStrip rows={groups.next} today={today} value={day} onChange={setDay} />}
+      {tab === 'next' && groups.next.length > 0 && <WeekStrip rows={groups.next} today={today} value={day} partial={partial} onChange={setDay} />}
       <PagedRows key={`${listKey}:${tab}:${day}`} label="예약 목록" items={list} keyOf={keyOf} empty={partial ? <>읽은 것 가운데에는 없어요.<br />못 읽은 예약이 있어 없다고 할 수 없어요.</> : EMPTY[tab]} render={(b) => (
         <ShortRow when={shortDay(b.date, today)} title={concertVanName(b.label) || b.label} sub={b.detail ? b.detail : undefined} value={priceOf(b).main} word={statusOf(b.status)} tone={wordTone(b)} flag={needsLook(b)} onOpen={() => setOpen(keyOf(b))} />
       )} />

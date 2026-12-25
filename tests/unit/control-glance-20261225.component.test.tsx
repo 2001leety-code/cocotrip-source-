@@ -65,6 +65,43 @@ describe('관리 첫 화면', () => {
     expect(localStorage.getItem('cocotrip.controlHome')).toBe('full');
   });
 
+  describe('방금 온 알림', () => {
+    const alert = (n: number, path: string) => ({ id: String(n).repeat(64), atMs: Date.now() - n * 60_000, title: `새 알림 ${n}`, body: `본문 ${n}`, path });
+    const withAlerts = (alerts: object[], status = 200) => {
+      const before = reply;
+      reply = (url) => (url === '/api/admin-owner-alerts' ? { status, body: { ok: status < 400, data: { alerts } } } : before(url));
+    };
+
+    it('하나면 한 줄에서 바로 그 건으로 가고, 누른 것은 사라진다', async () => {
+      withAlerts([alert(1, '/admin/ai-center?inbox=m1')]);
+      await open();
+      const link = await screen.findByRole('link', { name: /새 알림 1/ });
+      expect(link.getAttribute('href')).toBe('/admin/ai-center?inbox=m1');
+      fireEvent.click(link);
+      await waitFor(() => expect(screen.queryByText(/새 알림 1/)).toBeNull());
+      expect(await screen.findByTestId('full')).toBeTruthy(); // 누른 메일이 있는 화면
+    });
+
+    it('여럿이면 창에서 모두 보고 고른다. 모두 봤다고 하면 줄이 없어진다', async () => {
+      withAlerts([alert(1, '/admin/all-bookings?focus=CT-1'), alert(2, '/admin/claims?focus=2'), alert(3, '/admin/calendar'), alert(4, '/admin/calendar')]);
+      await open();
+      fireEvent.click(await screen.findByRole('button', { name: /방금 온 알림 4개/ }));
+      const sheet = within(screen.getByRole('dialog'));
+      expect(sheet.getAllByRole('link')).toHaveLength(4);
+      expect(sheet.getByText('본문 2')).toBeTruthy();
+      fireEvent.click(sheet.getByRole('button', { name: '모두 봤어요' }));
+      expect(screen.queryByText(/방금 온 알림/)).toBeNull();
+      expect(screen.getByText('정할 것 1개')).toBeTruthy();
+    });
+
+    it('알림을 못 읽어도 나머지 화면은 그대로 보인다', async () => {
+      withAlerts([], 500);
+      await open();
+      expect(await screen.findByText('정할 것 1개')).toBeTruthy();
+      expect(screen.queryByText(/방금 온 알림/)).toBeNull();
+    });
+  });
+
   it('정할 것과 숫자를 보인다', async () => {
     await open();
     expect(await screen.findByText('정할 것 1개')).toBeTruthy();

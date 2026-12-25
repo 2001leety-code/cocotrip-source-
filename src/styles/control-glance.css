@@ -31,6 +31,8 @@
 .cg-refresh { display: inline-flex; min-height: 44px; align-items: center; gap: 6px; font-size: 13px; color: #9aa2b1; }
 .cg-headline { position: relative; overflow: hidden; flex: none; white-space: nowrap; font-size: 32px; font-weight: 750; line-height: 1.25; letter-spacing: -0.03em; color: #fff; }
 .cg-headline span { display: block; }
+.cg-alerts { display: flex; min-width: 0; flex: 1; }
+.cg-alerts > :is(a, button) { display: flex; min-width: 0; min-height: 44px; align-items: center; gap: 6px; font-size: 15px; font-weight: 650; text-align: left; color: #c4b5fd; }
 .cg-state { display: flex; min-height: 34px; align-items: center; gap: 6px; padding-bottom: 8px; font-size: 14px; line-height: 1.4; color: #c3c8d2; text-align: left; }
 .cg-state.is-button { min-height: 44px; padding-block: 4px 8px; }
 .cg-block { padding: 14px 0 16px; border-top: 1px solid rgb(255 255 255 / 0.09); }

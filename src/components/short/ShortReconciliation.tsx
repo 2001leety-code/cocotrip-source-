@@ -79,7 +79,8 @@ export function ShortReconciliation({ current, old, stuck, settle, scanned, rang
         <ReadSheet title={open.productLabel} onClose={() => setOpen(null)}>
           <ShortFacts rows={[['받은 금액', price(open)], ['이용일', open.tourDate ? open.tourDate : '없음'], ['손님', open.userEmail], ['예약번호', open.bookingRef ? open.bookingRef : open.bookingId]]} />
           <div className="cs-read mt-3 border-t border-white/[0.09] pt-3">
-            <p className="text-amber-200">운행한 거리나 시간이 예상과 10% 넘게 다를 때만 정산합니다. 최저 요금으로 받은 하루 투어는 짧게 운행해도 환불하지 않습니다.</p>
+            <p className="text-amber-200">운행한 거리나 시간이 예상과 10% 넘게 다를 때만 정산합니다. 딱 10%는 정산이 없습니다.</p>
+            <p>카드에 없는 곳의 하루 투어를 최저 요금(9인승 343,200원, 부산 쪽 출발 450,000원)으로 받았으면 짧게 운행해도 환불하지 않습니다. 그 밖의 예약에는 해당하지 않습니다.</p>
             <p>2026-12-14 전에 동의한 예약은 10% 언저리에서 손님에게 유리하게 정산합니다.</p>
           </div>
         </ReadSheet>
