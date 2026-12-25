@@ -21,6 +21,8 @@ import { prettyProductLabel } from '@/lib/productLabel';
 import { useNow } from '@/hooks/useNow';
 import { dispatchLine, dispatchSettled, dispatchState } from '../../api/_shared/dispatch-state.js';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { PagedRows, ShortRow, ShortTabs } from '@/components/short/ShortParts';
+import { useShortView } from '@/lib/shortView';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { DriverLinkMaker } from '@/components/admin/DriverLinkMaker';
 import { joinLive, watchFresh, type LiveState } from '@/lib/watchFresh';
@@ -422,6 +424,9 @@ export default function AdminCalendar() {
 
   // 보고 있는 달의 일정. 이번 달이면 지난 날은 빼고 오늘부터 보인다.
   const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
+  const short = useShortView();
+  const [side, setSide] = useState<'month' | 'list'>('month');
+  const listOnly = short && side === 'list';
   const agendaIsCurrent = today.startsWith(monthKey);
   const agenda = allItems
     .filter((item) => item.status !== 'cancelled' && item.date.startsWith(monthKey) && (!agendaIsCurrent || item.date >= today))
@@ -627,7 +632,7 @@ export default function AdminCalendar() {
   };
 
   return (
-    <div className="min-h-screen bg-[#111318] text-white">
+    <div className={`${short ? 'cs ' : ''}min-h-screen bg-[#111318] text-white`}>
       <AdminPageHeader
         title={<>예약 캘린더{loading && <Loader2 className="ml-2 inline h-4 w-4 animate-spin text-slate-400" />}</>}
         actions={<>
@@ -635,8 +640,11 @@ export default function AdminCalendar() {
           <button onClick={() => openAddModal('booking')} className={`${HEADER_BUTTON} bg-violet-500/25`}><Plus className="h-4 w-4" />예약</button>
         </>}
       />
-      <div className="mx-auto max-w-6xl px-3 pb-6 pt-3 sm:px-4">
-        <div className="mb-3">
+      <div className={short ? 'cs-cal mx-auto max-w-6xl px-3 sm:px-4' : 'mx-auto max-w-6xl px-3 pb-6 pt-3 sm:px-4'}>
+        {short && (
+          <div className="sm:hidden"><ShortTabs label="캘린더 보기" value={side} onChange={setSide} tabs={[{ key: 'month', label: '달력' }, { key: 'list', label: agendaIsCurrent ? '다가오는 일정' : `${month + 1}월 일정` }]} /></div>
+        )}
+        <div className={short ? '' : 'mb-3'}>
           <div className="flex items-center justify-between md:justify-center gap-3 md:gap-6">
             <button onClick={prevMonth} className="p-2 hover:bg-gray-800 rounded-lg transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center" aria-label="이전 달">
               <ChevronLeft className="w-5 h-5" />
@@ -664,7 +672,7 @@ export default function AdminCalendar() {
         <StaleNote state={joinLive(bookingsLive, blocksLive)} hasOld={!loading} />
 
         {/* Calendar Grid — 모바일에서는 셀 작아짐, 점만 표시 / 데스크톱은 풀텍스트 */}
-        <div className="bg-[#181b22] border border-white/[0.08] rounded-2xl overflow-hidden">
+        <div className={`bg-[#181b22] border border-white/[0.08] rounded-2xl overflow-hidden${short ? ' cs-month-box' : ''}${listOnly ? ' is-away' : ''}`}>
           <div className="grid grid-cols-7 border-b border-white/[0.08] bg-[#1f232c]">
             {['일', '월', '화', '수', '목', '금', '토'].map((d, i) => (
               <div key={d} className={`p-2 sm:p-3 text-center text-xs sm:text-sm font-semibold ${i === 0 ? 'text-red-400' : i === 6 ? 'text-blue-400' : 'text-gray-300'}`}>
@@ -673,7 +681,7 @@ export default function AdminCalendar() {
             ))}
           </div>
 
-          <div className="grid grid-cols-7 auto-rows-[64px] sm:auto-rows-[120px]">
+          <div className={short ? 'cs-month-grid' : 'grid grid-cols-7 auto-rows-[64px] sm:auto-rows-[120px]'}>
             {days.map((day, index) => {
               if (day === null) {
                 return <div key={`empty-${index}`} className="border-r border-b border-white/[0.06] bg-[#111318]/50" />;
@@ -732,7 +740,7 @@ export default function AdminCalendar() {
         </div>
 
         {/* Legend — 모바일에서 wrap, 작게 */}
-        <div className="flex gap-3 sm:gap-4 mt-4 sm:mt-6 text-xs sm:text-sm text-gray-400 justify-start sm:justify-end flex-wrap">
+        <div className={`${short ? 'py-2.5' : 'mt-4 sm:mt-6'} ${listOnly ? 'max-sm:hidden ' : ''}flex gap-3 sm:gap-4 text-xs sm:text-sm text-gray-400 justify-start sm:justify-end flex-wrap`}>
           <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-amber-300"></span> 대기</div>
           <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-400"></span> 확정</div>
           <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-sky-400"></span> 운행종료</div>
@@ -740,7 +748,15 @@ export default function AdminCalendar() {
           <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-slate-400"></span> 막음</div>
         </div>
 
-        <section className="mt-6 border-t border-white/[0.1] pt-4 sm:hidden" aria-labelledby="calendar-agenda">
+        {listOnly && (
+          <div className="flex min-h-0 flex-1 flex-col sm:hidden">
+            <PagedRows label="일정" items={agenda} keyOf={(item) => `${item.collectionName}:${item.id}`} empty={loading ? '불러오는 중이에요.' : bookingsError || blocksError ? '못 읽어서 일정이 있는지 몰라요.' : '일정이 없어요.'} render={(item) => (
+              <ShortRow when={item.date === today ? '오늘' : `${Number(item.date.slice(5, 7))}/${Number(item.date.slice(8, 10))}`} title={prettyProductLabel(item.tourName, 'ko')} sub={item.status === 'blocked' ? undefined : `${item.customer} ${item.pax}명 · ${dispatchLine(item.dispatch, now)}`}
+                word={STATUS_LABELS[item.status]} tone={item.status === 'pending' ? 'warn' : item.status === 'confirmed' ? 'good' : 'quiet'} onOpen={() => handleDateClick(item.date)} />
+            )} />
+          </div>
+        )}
+        {!short && <section className="mt-6 border-t border-white/[0.1] pt-4 sm:hidden" aria-labelledby="calendar-agenda">
           <h2 id="calendar-agenda" className="text-lg font-bold">{agendaIsCurrent ? '다가오는 일정' : `${month + 1}월 일정`}</h2>
           {agenda.length === 0 ? (
             <p className="py-4 text-[15px] text-slate-300">{loading ? '불러오는 중입니다.' : bookingsError || blocksError ? '불러오지 못해 일정이 있는지 알 수 없습니다.' : '일정이 없습니다.'}</p>
@@ -762,7 +778,7 @@ export default function AdminCalendar() {
             </ul>
           )}
           {agenda.length > 20 && <p className="pt-2 text-[13px] text-slate-400">가까운 20건만 보입니다. 나머지는 달력에서 날짜를 눌러 보세요.</p>}
-        </section>
+        </section>}
       </div>
 
       {/* Drawer */}

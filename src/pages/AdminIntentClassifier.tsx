@@ -26,6 +26,9 @@ import {
   type WeeklyStats,
 } from '@/lib/intent-classifier-logs';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { ReadSheet } from '@/components/glance/Sheet';
+import { PagedRows, ShortFacts, ShortRow, ShortSections, ShortWarn } from '@/components/short/ShortParts';
+import { useShortView } from '@/lib/shortView';
 
 const INTENT_LABEL: Record<string, string> = {
   block_swap: '블록 교체',
@@ -138,6 +141,8 @@ export default function AdminIntentClassifier() {
   const mutatorFailureLabel = typeof ta.mutatorFailureRate === 'string' ? ta.mutatorFailureRate : 'Mutator 실패율';
   const trainingDataLabel = typeof ta.trainingDataSuggestion === 'string' ? ta.trainingDataSuggestion : 'Training data 제안 (rule keyword 추가)';
 
+  const short = useShortView();
+  const [openLog, setOpenLog] = useState<IntentClassifierLog | null>(null);
   const [stats, setStats] = useState<{ thisWeek: WeeklyStats; lastWeek: WeeklyStats } | null>(null);
   const [recentLogs, setRecentLogs] = useState<IntentClassifierLog[]>([]);
   const [fallbackSamples, setFallbackSamples] = useState<IntentClassifierLog[]>([]);
@@ -230,6 +235,118 @@ export default function AdminIntentClassifier() {
     return entries.sort((a, b) => b.count - a.count).slice(0, 15);
   }, [fallbackSamples]);
 
+  const parts = {
+    week: (
+      <section>
+        <h2 className="text-base font-bold text-white mb-3 flex items-center gap-2">
+          <BarChart3 className="w-5 h-5 text-violet-200" />
+          이번 주 핵심 지표
+        </h2>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <MetricCard
+            label="총 modify 요청"
+            value={thisWeek ? `${formatNumber(thisWeek.totalRequests)} 건` : emptyText}
+            hint={lastWeek ? `지난주 ${formatNumber(lastWeek.totalRequests)} 건` : undefined}
+          />
+          <MetricCard
+            label={llmFallbackLabel}
+            value={formatPercent(thisWeek?.llmFallbackRate)}
+            hint={thisWeek ? `${thisWeek.llmFallbackCount}/${thisWeek.totalRequests}` : undefined}
+            warning={llmFallbackWarning}
+          />
+          <MetricCard
+            label={mutatorFailureLabel}
+            value={formatPercent(thisWeek?.mutatorFailureRate)}
+            hint={thisWeek ? `${thisWeek.mutatorFailureCount}/${thisWeek.totalRequests}` : undefined}
+            warning={mutatorFailureWarning}
+          />
+          <MetricCard
+            label="평균 elapsed"
+            value={thisWeek?.avgElapsedMs ? `${formatNumber(thisWeek.avgElapsedMs)}ms` : '-'}
+            hint={`평균 rule confidence ${thisWeek && thisWeek.avgRuleConfidence != null ? thisWeek.avgRuleConfidence.toFixed(2) : '-'}`}
+            warning={elapsedWarning}
+          />
+        </div>
+      </section>
+    ),
+    intents: (
+      <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="bg-[#181b22] rounded-2xl  border border-white/[0.08] p-5">
+          <h3 className="text-sm font-bold text-white mb-3">{distributionLabel} — 이번 주</h3>
+          <BarChart data={thisWeek?.intentDistribution || {}} emptyLabel={emptyText} />
+        </div>
+        <div className="bg-[#181b22] rounded-2xl  border border-white/[0.08] p-5">
+          <h3 className="text-sm font-bold text-white mb-3">{distributionLabel} — 지난 주</h3>
+          <BarChart data={lastWeek?.intentDistribution || {}} emptyLabel={emptyText} />
+        </div>
+      </section>
+    ),
+    langs: (
+      <section className="bg-[#181b22] rounded-2xl  border border-white/[0.08] p-5">
+        <h3 className="text-sm font-bold text-white mb-3">언어 분포 (이번 주)</h3>
+        <BarChart data={thisWeek?.languageBreakdown || {}} emptyLabel={emptyText} />
+      </section>
+    ),
+    hints: (
+      <section className="bg-[#181b22] rounded-2xl  border border-white/[0.08] p-5">
+        <h3 className="text-sm font-bold text-white mb-3 flex items-center gap-2">
+          <ListChecks className="w-4 h-4 text-violet-200" />
+          {trainingDataLabel}
+        </h3>
+        {trainingHints.length === 0 ? (
+          <p className="text-sm text-slate-400 italic">{stats ? '폴백 sample 없음 — 데이터 누적 대기.' : emptyText}</p>
+        ) : (
+          <div className="overflow-x-auto max-w-full">
+            <table className="w-full min-w-[560px] text-sm">
+              <thead>
+                <tr className="text-slate-300 text-xs uppercase tracking-wider bg-white/[0.04]">
+                  <th className="text-left px-3 py-2 font-medium">후보 token</th>
+                  <th className="text-left px-3 py-2 font-medium">빈도</th>
+                  <th className="text-left px-3 py-2 font-medium">관련 intent</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/[0.08]">
+                {trainingHints.map((hint) => (
+                  <tr key={hint.text}>
+                    <td className="px-3 py-2 font-mono text-xs text-slate-200">{hint.text}</td>
+                    <td className="px-3 py-2 text-xs text-slate-300">{hint.count}</td>
+                    <td className="px-3 py-2 text-xs text-slate-300">{hint.sampleIntents.join(', ')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="text-xs text-slate-400 mt-2">
+              위 후보를 <code className="font-mono">src/ai_planner/intent-classifier.ts</code> 의 BLOCK_SWAP_KEYWORDS / STOP_SWAP_TRIGGERS / KNOWN_STOPS 등에 추가하면 폴백률이 떨어집니다.
+            </p>
+          </div>
+        )}
+      </section>
+    ),
+  };
+
+  if (short) {
+    return (
+      <div className="cs min-h-screen bg-[#111318] text-slate-100">
+        <AdminPageHeader title="수정 요청 분류" onRefresh={() => void reload()} refreshing={loading} />
+        <main className="cs-main">
+          {error && <ShortWarn onRetry={() => void reload()}>{error}</ShortWarn>}
+          <ShortSections label="수정 요청 분류 갈래" parts={[
+            { key: 'week', label: '이번 주', node: parts.week }, { key: 'intents', label: '무슨 요청', node: parts.intents }, { key: 'langs', label: '언어', node: parts.langs }, { key: 'hints', label: '놓친 말', node: parts.hints },
+            { key: 'logs', label: '기록', full: true, node: <PagedRows label="최근 100건" items={recentLogs} keyOf={(log) => String(log._docId)} empty={emptyText} render={(log) => (
+              <ShortRow title={log.raw_text} sub={`${formatTime(log.ts)} · ${log.final_intent}`} word={log.mutator_success ? '됨' : '안 됨'} tone={log.mutator_success ? 'quiet' : 'warn'} onOpen={() => setOpenLog(log)} />
+            )} /> },
+          ]} />
+          {openLog && (
+            <ReadSheet title={openLog.raw_text} onClose={() => setOpenLog(null)}>
+              <ShortFacts rows={[['때', formatTime(openLog.ts)], ['규칙이 고른 것', `${openLog.rule_intent} (${openLog.rule_confidence.toFixed(2)})`], ['AI가 고른 것', openLog.llm_intent ? `${openLog.llm_intent} (${(openLog.llm_confidence == null ? 0 : openLog.llm_confidence).toFixed(2)})` : ''],
+                ['마지막 결정', `${openLog.final_intent}${openLog.final_confidence ? ` (${openLog.final_confidence.toFixed(2)})` : ''}`], ['고치기', openLog.mutator_success ? '됨' : openLog.mutator_code ? openLog.mutator_code : '안 됨'], ['걸린 시간', openLog.elapsed_ms == null ? '' : `${openLog.elapsed_ms}ms`]]} />
+            </ReadSheet>
+          )}
+        </main>
+      </div>
+    );
+  }
+
   // 🔴 2026-07-28: 모바일 390px 에서 문서 폭이 1,809px 까지 벌어졌다.
   //   표가 페이지를 밀지 않도록 루트에서 가로 넘침을 막고, 표는 자기 컨테이너 안에서만
   //   가로 스크롤하게 한다(아래 overflow-x-auto max-w-full + table min-w).
@@ -245,90 +362,16 @@ export default function AdminIntentClassifier() {
         ) : null}
 
         {/* 최상위 지표 */}
-        <section>
-          <h2 className="text-base font-bold text-white mb-3 flex items-center gap-2">
-            <BarChart3 className="w-5 h-5 text-violet-200" />
-            이번 주 핵심 지표
-          </h2>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <MetricCard
-              label="총 modify 요청"
-              value={thisWeek ? `${formatNumber(thisWeek.totalRequests)} 건` : emptyText}
-              hint={lastWeek ? `지난주 ${formatNumber(lastWeek.totalRequests)} 건` : undefined}
-            />
-            <MetricCard
-              label={llmFallbackLabel}
-              value={formatPercent(thisWeek?.llmFallbackRate)}
-              hint={thisWeek ? `${thisWeek.llmFallbackCount}/${thisWeek.totalRequests}` : undefined}
-              warning={llmFallbackWarning}
-            />
-            <MetricCard
-              label={mutatorFailureLabel}
-              value={formatPercent(thisWeek?.mutatorFailureRate)}
-              hint={thisWeek ? `${thisWeek.mutatorFailureCount}/${thisWeek.totalRequests}` : undefined}
-              warning={mutatorFailureWarning}
-            />
-            <MetricCard
-              label="평균 elapsed"
-              value={thisWeek?.avgElapsedMs ? `${formatNumber(thisWeek.avgElapsedMs)}ms` : '-'}
-              hint={`평균 rule confidence ${thisWeek && thisWeek.avgRuleConfidence != null ? thisWeek.avgRuleConfidence.toFixed(2) : '-'}`}
-              warning={elapsedWarning}
-            />
-          </div>
-        </section>
+        {parts.week}
 
         {/* Intent 분포 — 이번 주 / 지난 주 */}
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="bg-[#181b22] rounded-2xl  border border-white/[0.08] p-5">
-            <h3 className="text-sm font-bold text-white mb-3">{distributionLabel} — 이번 주</h3>
-            <BarChart data={thisWeek?.intentDistribution || {}} emptyLabel={emptyText} />
-          </div>
-          <div className="bg-[#181b22] rounded-2xl  border border-white/[0.08] p-5">
-            <h3 className="text-sm font-bold text-white mb-3">{distributionLabel} — 지난 주</h3>
-            <BarChart data={lastWeek?.intentDistribution || {}} emptyLabel={emptyText} />
-          </div>
-        </section>
+        {parts.intents}
 
         {/* 언어 분포 */}
-        <section className="bg-[#181b22] rounded-2xl  border border-white/[0.08] p-5">
-          <h3 className="text-sm font-bold text-white mb-3">언어 분포 (이번 주)</h3>
-          <BarChart data={thisWeek?.languageBreakdown || {}} emptyLabel={emptyText} />
-        </section>
+        {parts.langs}
 
         {/* 폴백 sample 으로부터 추출한 keyword 후보 */}
-        <section className="bg-[#181b22] rounded-2xl  border border-white/[0.08] p-5">
-          <h3 className="text-sm font-bold text-white mb-3 flex items-center gap-2">
-            <ListChecks className="w-4 h-4 text-violet-200" />
-            {trainingDataLabel}
-          </h3>
-          {trainingHints.length === 0 ? (
-            <p className="text-sm text-slate-400 italic">{stats ? '폴백 sample 없음 — 데이터 누적 대기.' : emptyText}</p>
-          ) : (
-            <div className="overflow-x-auto max-w-full">
-              <table className="w-full min-w-[560px] text-sm">
-                <thead>
-                  <tr className="text-slate-300 text-xs uppercase tracking-wider bg-white/[0.04]">
-                    <th className="text-left px-3 py-2 font-medium">후보 token</th>
-                    <th className="text-left px-3 py-2 font-medium">빈도</th>
-                    <th className="text-left px-3 py-2 font-medium">관련 intent</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/[0.08]">
-                  {trainingHints.map((hint) => (
-                    <tr key={hint.text}>
-                      <td className="px-3 py-2 font-mono text-xs text-slate-200">{hint.text}</td>
-                      <td className="px-3 py-2 text-xs text-slate-300">{hint.count}</td>
-                      <td className="px-3 py-2 text-xs text-slate-300">{hint.sampleIntents.join(', ')}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p className="text-xs text-slate-400 mt-2">
-                위 후보를 <code className="font-mono">src/ai_planner/intent-classifier.ts</code> 의 BLOCK_SWAP_KEYWORDS / STOP_SWAP_TRIGGERS / KNOWN_STOPS 등에 추가하면 폴백률이 떨어집니다.
-              </p>
-            </div>
-          )}
-        </section>
+        {parts.hints}
 
         {/* 최근 100건 로그 */}
         <section className="bg-[#181b22] rounded-2xl  border border-white/[0.08] overflow-hidden">

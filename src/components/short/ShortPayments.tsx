@@ -1,0 +1,51 @@
+import { useState } from 'react';
+import type { ReactNode } from 'react';
+import type { PendingBooking, StatusFilter } from '@/pages/AdminPayments';
+import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { StaleNote } from '@/components/admin/StaleNote';
+import { ReadSheet } from '@/components/glance/Sheet';
+import { PagedRows, ShortNote, ShortRow, ShortTabs, ShortWarn, type ShortTone } from '@/components/short/ShortParts';
+import { productName } from '@/lib/controlGlance';
+import type { LiveState } from '@/lib/watchFresh';
+
+const WORD: Record<string, { word: string; tone: ShortTone }> = {
+  AWAITING_VERIFICATION: { word: '입금 대기', tone: 'warn' }, CONFIRMED: { word: '결제 완료', tone: 'plain' }, REFUNDED: { word: '환불', tone: 'quiet' }, CANCELED: { word: '취소', tone: 'quiet' },
+};
+const day = (ts?: { toMillis(): number }) => { const ms = ts?.toMillis(); if (!ms) return '때\n모름'; const iso = new Date(ms + 9 * 3_600_000).toISOString(); return `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}\n${iso.slice(11, 16)}`; };
+
+/** 결제 짧게 보기: 기다리는 입금이 먼저. 입금 확인과 환불은 그 예약의 창에서만 누르고, 확인 창은 지금 것이 그대로 뜬다. */
+export function ShortPayments({ rows, counts, filter, onFilter, state, onRetry, tests, hideTest, onHideTest, isTest, isFree, card, guide, settings }: {
+  rows: PendingBooking[]; counts: Record<string, number>; filter: StatusFilter; onFilter: (filter: StatusFilter) => void; state: LiveState; onRetry: () => void;
+  tests: number; hideTest: boolean; onHideTest: () => void; isTest: (b: PendingBooking) => boolean; isFree: (b: PendingBooking) => boolean;
+  /** 지금까지의 카드 그대로(입금 확인, 취소, 환불 단추와 잠금 포함). */
+  card: (b: PendingBooking) => ReactNode; guide: ReactNode; settings: ReactNode;
+}) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
+  const open = rows.find((b) => b.id === openId);
+  const count = (key: string) => (state === 'live' ? counts[key] || 0 : null);
+  return (
+    <div className="cs min-h-screen bg-[#111318] text-slate-100">
+      <AdminPageHeader title="결제" />
+      <main className="cs-main">
+        <ShortTabs<StatusFilter> label="결제 갈래" value={filter} onChange={onFilter} tabs={[
+          { key: 'AWAITING_VERIFICATION', label: '입금 대기', count: count('AWAITING_VERIFICATION') }, { key: 'CONFIRMED', label: '결제 완료', count: count('CONFIRMED') },
+          { key: 'REFUNDED', label: '환불', count: count('REFUNDED') }, { key: 'CANCELED', label: '취소', count: count('CANCELED') }, { key: 'all', label: '모두', count: count('all') },
+        ]} />
+        {state === 'failed' && <ShortWarn onRetry={onRetry}>{rows.length > 0 ? '새로 못 읽어 예전 목록이에요. 그동안 입금 확인과 환불은 잠가 둬요.' : '입금 목록을 못 읽었어요. 기다리는 입금이 없다는 뜻이 아니에요.'}</ShortWarn>}
+        <StaleNote state={state} hasOld={rows.length > 0} />
+        <PagedRows label="결제" items={rows} keyOf={(b) => b.id} empty={state === 'failed' ? '못 읽었어요.' : state === 'checking' ? '서버에 확인하는 중이에요.' : filter === 'AWAITING_VERIFICATION' ? '확인할 입금이 없어요.' : '이 갈래에는 예약이 없어요.'} render={(b) => (
+          <ShortRow when={day(b.createdAt)} title={productName(b.productType)} sub={b.customerEmail} value={`₩${b.priceKRW.toLocaleString('ko-KR')}`}
+            word={isTest(b) ? '시험' : isFree(b) ? '무료 쿠폰' : WORD[b.status] ? WORD[b.status].word : b.status} tone={isTest(b) ? 'quiet' : WORD[b.status] ? WORD[b.status].tone : 'plain'} onOpen={() => setOpenId(b.id)} />
+        )} />
+        <div className="cs-bar border-t border-white/[0.09]">
+          <ShortNote title="입금 확인하는 방법" label="확인하는 방법">{guide}</ShortNote>
+          <button type="button" className="min-h-[44px] shrink-0 text-[14px] font-semibold text-slate-200" aria-pressed={!hideTest} onClick={onHideTest}>{state === 'live' ? `시험 ${tests}건 ` : '시험 '}{hideTest ? '보기' : '숨기기'}</button>
+          <button type="button" className="min-h-[44px] min-w-[44px] shrink-0 text-right text-[14px] font-semibold text-violet-200" aria-haspopup="dialog" onClick={() => setMore(true)}>설정</button>
+        </div>
+      </main>
+      {open && <ReadSheet title={productName(open.productType)} onClose={() => setOpenId(null)}><div className="-mx-2">{card(open)}</div></ReadSheet>}
+      {more && <ReadSheet title="설정" onClose={() => setMore(false)}>{settings}</ReadSheet>}
+    </div>
+  );
+}

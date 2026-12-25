@@ -8,6 +8,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { PagedRows, ShortSections } from '@/components/short/ShortParts';
+import { useShortView } from '@/lib/shortView';
 
 interface MetricCell {
   stops: number;
@@ -104,6 +106,7 @@ function QualityDashboard() {
   // 2026-07-28: 관리자 화면마다 브라우저 탭 제목이 같아 탭 구분이 안 됐다.
   usePageMeta({ title: '플랜 품질 (관리자)', description: 'AI plan quality metrics and critical-issue rate.' });
   const { user } = useAuth();
+  const short = useShortView();
   const [data, setData] = useState<QualitySummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -162,11 +165,8 @@ function QualityDashboard() {
   const sortedAreas = Object.entries(data.byArea || {})
     .sort((a, b) => (a[1]?.avgScore || 0) - (b[1]?.avgScore || 0));
 
-  return (
-    <div className="min-h-screen bg-[#111318] pb-6 text-white">
-      <AdminPageHeader title="AI 플랜 품질" />
-      <div className="space-y-6 p-4">
-
+  const alerts = (
+    <>
       {/* PR-D: 수집 미작동 컬렉션 배너 (silent fail 금지 — 운영자 즉시 인지) */}
       {(data._collectionMissing || []).length === 0 && Object.keys(data._collectionErrors || {}).length > 0 && (
         <p role="alert" className="border-l-2 border-red-400 pl-3 text-sm leading-6 text-red-200">
@@ -190,36 +190,38 @@ function QualityDashboard() {
           </div>
         </section>
       )}
-
-      {/* 필터 */}
-      <div className="flex flex-wrap gap-4 items-center">
-        <label className="flex items-center gap-2 text-sm">
-          기간
-          <select
-            value={days}
-            onChange={(e) => setDays(Number(e.target.value))}
-            className="bg-white/[0.08] border border-white/15 rounded px-2 py-1 text-sm"
-          >
-            <option value={7}>7일</option>
-            <option value={30}>30일</option>
-            <option value={90}>90일</option>
-          </select>
-        </label>
-        <label className="flex items-center gap-2 text-sm">
-          최대 건수
-          <select
-            value={limit}
-            onChange={(e) => setLimit(Number(e.target.value))}
-            className="bg-white/[0.08] border border-white/15 rounded px-2 py-1 text-sm"
-          >
-            <option value={50}>50</option>
-            <option value={100}>100</option>
-            <option value={500}>500</option>
-          </select>
-        </label>
-      </div>
-
-      {/* 전체 통계 */}
+    </>
+  );
+  const filters = (
+    <div className="flex flex-wrap gap-4 items-center">
+      <label className="flex items-center gap-2 text-sm">
+        기간
+        <select
+          value={days}
+          onChange={(e) => setDays(Number(e.target.value))}
+          className="bg-white/[0.08] border border-white/15 rounded px-2 py-1 text-sm"
+        >
+          <option value={7}>7일</option>
+          <option value={30}>30일</option>
+          <option value={90}>90일</option>
+        </select>
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        최대 건수
+        <select
+          value={limit}
+          onChange={(e) => setLimit(Number(e.target.value))}
+          className="bg-white/[0.08] border border-white/15 rounded px-2 py-1 text-sm"
+        >
+          <option value={50}>50</option>
+          <option value={100}>100</option>
+          <option value={500}>500</option>
+        </select>
+      </label>
+    </div>
+  );
+  const parts = {
+    overall: (
       <section className="bg-white/[0.04] rounded-2xl p-4 border border-white/10">
         <h2 className="text-lg font-semibold mb-3">전체 통계</h2>
         <div className="grid grid-cols-3 gap-3">
@@ -235,8 +237,8 @@ function QualityDashboard() {
           기간: {data.window?.days}일 · 스캔 {data.window?.scannedTotal} · 점수가 있는 플랜 {data.window?.scoredCount}
         </p>
       </section>
-
-      {/* 가장 빈번한 약점 지표 */}
+    ),
+    weak: (
       <section className="bg-white/[0.04] rounded-2xl p-4 border border-white/10">
         <h2 className="text-lg font-semibold mb-3">가장 빈번한 약점 지표</h2>
         {sortedMetrics.length === 0 ? (
@@ -271,8 +273,8 @@ function QualityDashboard() {
           </div>
         )}
       </section>
-
-      {/* area 별 평균 */}
+    ),
+    areas: (
       <section className="bg-white/[0.04] rounded-2xl p-4 border border-white/10">
         <h2 className="text-lg font-semibold mb-3">지역별 평균 점수</h2>
         {sortedAreas.length === 0 ? (
@@ -312,8 +314,8 @@ function QualityDashboard() {
           </div>
         )}
       </section>
-
-      {/* worst plans top 10 */}
+    ),
+    worst: (
       <section className="bg-white/[0.04] rounded-2xl p-4 border border-white/10">
         <h2 className="text-lg font-semibold mb-3">가장 낮은 점수 plan top 10</h2>
         {(!data.worstPlans || data.worstPlans.length === 0) ? (
@@ -366,8 +368,8 @@ function QualityDashboard() {
           </div>
         )}
       </section>
-
-      {/* PR-D: 추가 신호 카운트 (cs_tickets / error_log / plan_complaints) */}
+    ),
+    signals: (
       <section className="bg-white/[0.04] rounded-2xl p-4 border border-white/10">
         <h2 className="text-lg font-semibold mb-3">추가 품질 신호</h2>
         <div className="grid grid-cols-3 gap-3">
@@ -381,8 +383,8 @@ function QualityDashboard() {
           (per record).
         </p>
       </section>
-
-      {/* PR-D: AI 요약 상태 카드 (실제 Gemini 호출은 주간 cron 만 — 여기는 임계값 안내) */}
+    ),
+    report: (
       <section className="bg-white/[0.04] rounded-2xl p-4 border border-white/10">
         <h2 className="text-lg font-semibold mb-3">AI 요약 (주간 리포트)</h2>
         {hasSufficientData(data) ? (
@@ -408,6 +410,53 @@ function QualityDashboard() {
           </div>
         )}
       </section>
+    ),
+  };
+
+  if (short) {
+    return (
+      <div className="cs min-h-screen bg-[#111318] text-slate-100">
+        <AdminPageHeader title="AI 플랜 품질" detail={data.generatedAt ? `${new Date(data.generatedAt).toLocaleString('ko-KR')}에 셈` : undefined} />
+        <main className="cs-main">
+          {alerts}
+          <ShortSections label="AI 플랜 품질 갈래" foot={filters} parts={[
+            { key: 'overall', label: '점수', node: <div className="space-y-3">{parts.overall}{parts.signals}</div> }, { key: 'weak', label: '약한 점', full: true, node: <PagedRows label="약한 점" items={sortedMetrics} keyOf={([metric]) => metric} rowHeight={48} empty="아직 자료가 없어요." render={([metric, m]) => (
+              <div className="cs-row !min-h-[48px]"><span className="min-w-0 flex-1"><span className="cs-title">{metric}</span><span className="cs-sub">{METRIC_UNIT_LABELS[metric]}</span></span><span className="shrink-0 text-right text-[14px] font-semibold tabular-nums">{((m?.avgRate || 0) * 100).toFixed(1)}%<span className="block text-[13px] font-normal text-slate-400">{m?.violations || 0} / {m?.stops || 0}</span></span></div>
+            )} /> }, { key: 'areas', label: '지역', node: parts.areas },
+            { key: 'worst', label: '낮은 플랜', node: parts.worst }, { key: 'report', label: '주간 요약', node: parts.report },
+          ]} />
+        </main>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#111318] pb-6 text-white">
+      <AdminPageHeader title="AI 플랜 품질" />
+      <div className="space-y-6 p-4">
+
+      {alerts}
+
+      {/* 필터 */}
+      {filters}
+
+      {/* 전체 통계 */}
+      {parts.overall}
+
+      {/* 가장 빈번한 약점 지표 */}
+      {parts.weak}
+
+      {/* area 별 평균 */}
+      {parts.areas}
+
+      {/* worst plans top 10 */}
+      {parts.worst}
+
+      {/* PR-D: 추가 신호 카운트 (cs_tickets / error_log / plan_complaints) */}
+      {parts.signals}
+
+      {/* PR-D: AI 요약 상태 카드 (실제 Gemini 호출은 주간 cron 만 — 여기는 임계값 안내) */}
+      {parts.report}
 
       <p className="text-xs text-slate-400 text-right">
         생성: {data.generatedAt ? new Date(data.generatedAt).toLocaleString('ko-KR') : '—'}

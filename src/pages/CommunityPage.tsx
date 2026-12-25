@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { ShortModeration } from '@/components/short/ShortModeration';
+import { useShortView } from '@/lib/shortView';
 import {
   ArrowLeft,
   Bell,
@@ -1433,6 +1435,7 @@ export function CommunityModerationPage() {
   const { language } = useLanguage();
   const { user } = useAuth();
   const copy = MODERATION_COPY[language];
+  const short = useShortView();
   const [queue, setQueue] = useState<ModQueueItem[]>([]);
   const [reports, setReports] = useState<ModReport[]>([]);
   const [autoHidden, setAutoHidden] = useState<ModAutoHidden[]>([]);
@@ -1504,6 +1507,59 @@ export function CommunityModerationPage() {
   // 못 읽었거나 아직 읽는 중이면 0 이라고 말하지 않는다.
   const known = !loading && !error;
 
+  const queueCard = (item: ModQueueItem) => (
+    <article key={item.postId} className="community-mod-card">
+      <header>
+        <div><strong>{item.title}</strong><small>{item.authorName}{item.authorEmail ? ` · ${item.authorEmail}` : ''} · {timeAgo(item.createdAt, COPY[language] as unknown as Copy)}</small></div>
+      </header>
+      <p className="community-mod-body">{item.body}</p>
+      {item.images.length > 0 && <div className="community-mod-thumbs">{item.images.map((src) => <img key={src} src={src} alt="" loading="lazy" />)}</div>}
+      <footer>
+        <button type="button" className="community-secondary-button" disabled={busyId === item.postId} onClick={() => act({ action: 'approve', postId: item.postId }, item.postId)}><Check size={16} />{copy.approve}</button>
+        <button type="button" className="community-danger-button" disabled={busyId === item.postId} onClick={() => act({ action: 'hide', postId: item.postId }, item.postId)}><Trash2 size={16} />{copy.hide}</button>
+      </footer>
+    </article>
+  );
+  const reportCard = (r: ModReport) => (
+    <article key={r.reportId} className="community-mod-card">
+      <header>
+        <div><strong>{r.post?.title || r.postId}</strong><small>{timeAgo(r.createdAt, COPY[language] as unknown as Copy)}</small></div>
+        <span className="community-risk-badge is-medium">{copy.reasonLabels[r.reason] || r.reason}</span>
+      </header>
+      {r.post && <p className="community-mod-body">{r.post.body}</p>}
+      <footer>
+        {r.post && r.post.status === 'active' && !r.replyId && (
+          <button type="button" className="community-danger-button" disabled={busyId === r.reportId} onClick={() => act({ action: 'hide', postId: r.postId }, r.reportId)}><Trash2 size={16} />{copy.hide}</button>
+        )}
+        <button type="button" className="community-secondary-button" disabled={busyId === r.reportId} onClick={() => act({ action: 'resolve_report', reportId: r.reportId }, r.reportId)}><Check size={16} />{copy.resolve}</button>
+      </footer>
+    </article>
+  );
+  const hiddenCard = (item: ModAutoHidden) => (
+    <article key={item.reportId} className="community-mod-card">
+      <header>
+        <div><strong>{item.replyId ? `${copy.reply}: ${item.title}` : item.title}</strong><small>{timeAgo(item.createdAt, COPY[language] as unknown as Copy)}</small></div>
+        <span className="community-risk-badge is-medium">{copy.reasonLabels[item.reason] || item.reason}</span>
+      </header>
+      <p className="community-mod-body">{item.body}</p>
+      <footer>
+        <button type="button" className="community-secondary-button" disabled={busyId === item.reportId}
+          onClick={() => act({ action: 'approve', postId: item.postId, ...(item.replyId ? { replyId: item.replyId } : {}), reportId: item.reportId }, item.reportId)}><Check size={16} />{copy.restore}</button>
+      </footer>
+    </article>
+  );
+
+  if (short) {
+    const ago = (ms: number | null) => timeAgo(ms, COPY[language] as unknown as Copy);
+    const reason = (key: string) => (copy.reasonLabels[key] ? copy.reasonLabels[key] : key);
+    return (
+      <ShortModeration title={copy.title} busy={loading} failed={error} notice={notice} onReload={() => void load()} words={copy} more={hiddenNext ? () => void moreHidden() : null} moreBusy={busyId === 'more-hidden'} counts={known ? stats : null}
+        queue={queue.map((item) => ({ key: item.postId, title: item.title, sub: `${item.authorName} · ${ago(item.createdAt)}`, word: '', card: queueCard(item) }))}
+        reports={reports.map((r) => ({ key: r.reportId, title: r.post ? r.post.title : r.postId, sub: `${r.post ? `${r.post.authorName} · ` : ''}${ago(r.createdAt)}`, word: reason(r.reason), card: reportCard(r) }))}
+        hidden={autoHidden.map((item) => ({ key: item.reportId, title: item.replyId ? `${copy.reply}: ${item.title}` : item.title, sub: ago(item.createdAt), word: reason(item.reason), card: hiddenCard(item) }))} />
+    );
+  }
+
   return (
     <div className="community-moderation-app">
       <AdminPageHeader title={copy.title} detail={copy.subtitle} onRefresh={() => void load()} refreshing={loading} />
@@ -1528,58 +1584,20 @@ export function CommunityModerationPage() {
             {queue.length > 0 && (
               <div className="community-mod-group">
                 <div className="community-section-title"><span>{copy.queue}</span><SlidersHorizontal size={17} /></div>
-                {queue.map((item) => (
-                  <article key={item.postId} className="community-mod-card">
-                    <header>
-                      <div><strong>{item.title}</strong><small>{item.authorName}{item.authorEmail ? ` · ${item.authorEmail}` : ''} · {timeAgo(item.createdAt, COPY[language] as unknown as Copy)}</small></div>
-                    </header>
-                    <p className="community-mod-body">{item.body}</p>
-                    {item.images.length > 0 && <div className="community-mod-thumbs">{item.images.map((src) => <img key={src} src={src} alt="" loading="lazy" />)}</div>}
-                    <footer>
-                      <button type="button" className="community-secondary-button" disabled={busyId === item.postId} onClick={() => act({ action: 'approve', postId: item.postId }, item.postId)}><Check size={16} />{copy.approve}</button>
-                      <button type="button" className="community-danger-button" disabled={busyId === item.postId} onClick={() => act({ action: 'hide', postId: item.postId }, item.postId)}><Trash2 size={16} />{copy.hide}</button>
-                    </footer>
-                  </article>
-                ))}
+                {queue.map((item) => queueCard(item))}
               </div>
             )}
             {reports.length > 0 && (
               <div className="community-mod-group">
                 <div className="community-section-title"><span>{copy.reportsTitle}</span><Flag size={17} /></div>
-                {reports.map((r) => (
-                  <article key={r.reportId} className="community-mod-card">
-                    <header>
-                      <div><strong>{r.post?.title || r.postId}</strong><small>{timeAgo(r.createdAt, COPY[language] as unknown as Copy)}</small></div>
-                      <span className="community-risk-badge is-medium">{copy.reasonLabels[r.reason] || r.reason}</span>
-                    </header>
-                    {r.post && <p className="community-mod-body">{r.post.body}</p>}
-                    <footer>
-                      {r.post && r.post.status === 'active' && !r.replyId && (
-                        <button type="button" className="community-danger-button" disabled={busyId === r.reportId} onClick={() => act({ action: 'hide', postId: r.postId }, r.reportId)}><Trash2 size={16} />{copy.hide}</button>
-                      )}
-                      <button type="button" className="community-secondary-button" disabled={busyId === r.reportId} onClick={() => act({ action: 'resolve_report', reportId: r.reportId }, r.reportId)}><Check size={16} />{copy.resolve}</button>
-                    </footer>
-                  </article>
-                ))}
+                {reports.map((r) => reportCard(r))}
               </div>
             )}
             {(autoHidden.length > 0 || hiddenNext) && (
               <div className="community-mod-group">
                 <div className="community-section-title"><span>{copy.autoHidden}</span><ShieldCheck size={17} /></div>
                 <p className="community-mod-body">{copy.autoHiddenDetail}</p>
-                {autoHidden.map((item) => (
-                  <article key={item.reportId} className="community-mod-card">
-                    <header>
-                      <div><strong>{item.replyId ? `${copy.reply}: ${item.title}` : item.title}</strong><small>{timeAgo(item.createdAt, COPY[language] as unknown as Copy)}</small></div>
-                      <span className="community-risk-badge is-medium">{copy.reasonLabels[item.reason] || item.reason}</span>
-                    </header>
-                    <p className="community-mod-body">{item.body}</p>
-                    <footer>
-                      <button type="button" className="community-secondary-button" disabled={busyId === item.reportId}
-                        onClick={() => act({ action: 'approve', postId: item.postId, ...(item.replyId ? { replyId: item.replyId } : {}), reportId: item.reportId }, item.reportId)}><Check size={16} />{copy.restore}</button>
-                    </footer>
-                  </article>
-                ))}
+                {autoHidden.map((item) => hiddenCard(item))}
                 {hiddenNext && <button type="button" className="community-secondary-button" disabled={busyId === 'more-hidden'} onClick={() => void moreHidden()}>{copy.more}</button>}
               </div>
             )}

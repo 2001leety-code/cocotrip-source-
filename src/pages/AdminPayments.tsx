@@ -27,13 +27,16 @@ import { db } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
 import { prettyProductLabel } from '@/lib/productLabel';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { ShortSections } from '@/components/short/ShortParts';
+import { ShortPayments } from '@/components/short/ShortPayments';
+import { useShortView } from '@/lib/shortView';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { watchFresh } from '@/lib/watchFresh';
 
-type StatusFilter = 'AWAITING_VERIFICATION' | 'CONFIRMED' | 'REFUNDED' | 'CANCELED' | 'all';
+export type StatusFilter = 'AWAITING_VERIFICATION' | 'CONFIRMED' | 'REFUNDED' | 'CANCELED' | 'all';
 const STATUS_FILTERS: readonly string[] = ['AWAITING_VERIFICATION', 'CONFIRMED', 'REFUNDED', 'CANCELED', 'all'];
 
-interface PendingBooking {
+export interface PendingBooking {
   id: string;
   bookingRef: string;
   productType: string;
@@ -124,6 +127,7 @@ export default function AdminPayments() {
   const { user } = useAuth();
   const isAdmin = user?.email === (import.meta.env.VITE_ADMIN_EMAIL || '2001leety@gmail.com');
   const [searchParams] = useSearchParams();
+  const short = useShortView();
   const [filter, setFilter] = useState<StatusFilter>(() => {
     const asked = searchParams.get('status') || '';
     return STATUS_FILTERS.includes(asked) ? asked as StatusFilter : 'AWAITING_VERIFICATION';
@@ -261,6 +265,158 @@ export default function AdminPayments() {
     );
   }
 
+  const card = (b: PendingBooking) => (
+    <article key={b.id} className="bg-white/[0.03] border border-white/[0.08] rounded-2xl p-3 sm:p-5">
+      {/* Top row: ref + status — 모바일에서는 수직 스택 */}
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-start sm:justify-between gap-2 sm:gap-3 mb-3">
+        <div className="flex items-center gap-2 min-w-0 flex-wrap">
+          <button
+            onClick={() => copyRef(b)}
+            className="font-mono text-sm font-bold text-white hover:text-[#B9A4FF] flex items-center gap-1.5 min-h-[44px]"
+            title="복사"
+          >
+            {b.bookingRef}
+            {copiedId === b.id ? <Check className="w-3 h-3 text-emerald-300" /> : <Copy className="w-3 h-3 text-slate-400" />}
+          </button>
+          {statusBadge(b.status)}
+          {isTestBooking(b)
+            ? <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">테스트</span>
+            : isPaidForReal(b) && <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">실결제</span>}
+          {isFreeCouponBooking(b) && (
+            <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-[#7C5CFC]/15 text-[#B9A4FF] border border-[#7C5CFC]/30">무료쿠폰(₩0)</span>
+          )}
+        </div>
+        <div className="text-xs text-slate-400 shrink-0">
+          신고: {formatTs(b.createdAt)}
+        </div>
+      </div>
+
+      {/* Info grid — 모바일 1열, 태블릿 2열, 데스크톱 4열 */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-3 mb-3 text-[15px]">
+        <div className="min-w-0">
+          <p className="text-xs text-slate-400 uppercase tracking-wider mb-0.5">상품</p>
+          <p className="break-words text-white">{prettyProductLabel(b.productType, 'ko')}</p>
+        </div>
+        <div className="min-w-0">
+          <p className="text-xs text-slate-400 uppercase tracking-wider mb-0.5">금액</p>
+          <p className="text-white font-bold">₩{b.priceKRW.toLocaleString('ko-KR')}</p>
+          {b.priceUSD && <p className="text-xs text-slate-400">${b.priceUSD}</p>}
+        </div>
+        <div className="min-w-0 col-span-2">
+          <p className="text-xs text-slate-400 uppercase tracking-wider mb-0.5 flex items-center gap-1">
+            <Mail className="w-2.5 h-2.5" /> 이메일
+          </p>
+          <p className="break-all text-white">{b.customerEmail}</p>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2 sm:gap-3 mb-3 text-sm sm:text-xs text-white/55">
+        {b.passengers > 0 && (<span className="flex items-center gap-1"><Users className="w-3 h-3" /> {b.passengers}인</span>)}
+        {b.dateStart && (<span className="flex items-center gap-1"><Calendar className="w-3 h-3" /> {b.dateStart}{b.dateEnd && b.dateEnd !== b.dateStart ? ` ~ ${b.dateEnd}` : ''}</span>)}
+        {b.customerPhone && (<span className="flex items-center gap-1"><Phone className="w-3 h-3" /> {b.customerPhone}</span>)}
+        {b.pickupLocation && (<span className="flex items-center gap-1 break-all"><Tag className="w-3 h-3 shrink-0" /> {b.pickupLocation}</span>)}
+        {b.language && b.language !== 'ko' && (<span className="px-1.5 py-0.5 rounded bg-[#7C5CFC]/15 text-[#B9A4FF] uppercase">{b.language}</span>)}
+      </div>
+
+      {/* Confirmed/refunded/canceled meta */}
+      {b.status === 'CONFIRMED' && (
+        <div className="text-sm sm:text-xs text-emerald-300/80 mb-3 bg-emerald-500/[0.04] border border-emerald-500/20 rounded-lg px-3 py-2 break-words">
+          결제완료: {formatTs(b.confirmedAt)}{b.paypalTransactionId ? ` · PayPal TX: ${b.paypalTransactionId}` : ''}
+        </div>
+      )}
+      {/* PayPal Smart Buttons capture 응답 — 모바일에서는 collapse 토글 */}
+      {b.rawCapturePayload && (
+        <details className="mb-3">
+          <summary className="text-xs text-slate-400 cursor-pointer hover:text-white/70 min-h-[44px] flex items-center sm:min-h-0 sm:py-1">
+            결제 디버깅 정보 (PayPal capture)
+          </summary>
+          <div className="text-xs text-slate-400 mt-1 bg-white/[0.02] border border-white/[0.06] rounded-lg px-3 py-2 font-mono leading-relaxed break-all">
+            <span className="text-white/55">capture:</span>{' '}
+            {b.rawCapturePayload.payer?.email_address || '—'}
+            {b.rawCapturePayload.amount?.value ? ` · $${b.rawCapturePayload.amount.value}` : ''}
+            {b.rawCapturePayload.captureID ? ` · ${b.rawCapturePayload.captureID}` : ''}
+          </div>
+        </details>
+      )}
+      {b.status === 'REFUNDED' && (
+        <div className="text-sm sm:text-xs text-rose-300/80 mb-3 bg-rose-500/[0.04] border border-rose-500/20 rounded-lg px-3 py-2 break-words">
+          환불완료: {formatTs(b.refundedAt)} · ₩{(b.refundedKRW || 0).toLocaleString('ko-KR')}
+          {b.refundReason ? ` · 사유: ${b.refundReason}` : ''}
+        </div>
+      )}
+      {b.status === 'CANCELED' && b.cancelReason && (
+        <div className="text-sm sm:text-xs text-white/55 mb-3 bg-white/[0.03] border border-white/[0.08] rounded-lg px-3 py-2">
+          취소 사유: {b.cancelReason}
+        </div>
+      )}
+
+      {/* Actions — 모바일에서는 수직 스택, 데스크톱은 가로 */}
+      <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 pt-1">
+        {b.paypalMeUrl && (
+          <a
+            href={b.paypalMeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-3 py-2 rounded-lg text-sm sm:text-xs font-semibold text-white/70 border border-white/[0.15] hover:bg-white/[0.05] flex items-center justify-center sm:justify-start gap-1 min-h-[44px]"
+          >
+            <ExternalLink className="w-4 h-4 sm:w-3 sm:h-3" />
+            PayPal 링크
+          </a>
+        )}
+        {b.status === 'AWAITING_VERIFICATION' && (
+          <>
+            <button
+              type="button"
+              onClick={() => handleMarkPaid(b)}
+              disabled={locked || busyId === b.bookingRef}
+              className="px-3 py-2 rounded-lg text-sm sm:text-xs font-bold text-white flex items-center justify-center sm:justify-start gap-1 disabled:opacity-50 min-h-[44px]"
+              style={{ background: '#047857' }}
+            >
+              {busyId === b.bookingRef ? <Loader2 className="w-4 h-4 sm:w-3 sm:h-3 animate-spin" /> : <CheckCircle2 className="w-4 h-4 sm:w-3 sm:h-3" />}
+              입금 확인
+            </button>
+            <button
+              type="button"
+              onClick={() => handleCancel(b)}
+              disabled={locked || busyId === b.bookingRef}
+              className="px-3 py-2 rounded-lg text-sm sm:text-xs font-bold text-white/80 border border-white/[0.15] hover:bg-white/[0.05] flex items-center justify-center sm:justify-start gap-1 disabled:opacity-50 min-h-[44px]"
+            >
+              <XCircle className="w-4 h-4 sm:w-3 sm:h-3" />
+              취소
+            </button>
+          </>
+        )}
+        {b.status === 'CONFIRMED' && (
+          <button
+            type="button"
+            onClick={() => handleRefund(b)}
+            disabled={locked || busyId === b.bookingRef}
+            className="px-3 py-2 rounded-lg text-sm sm:text-xs font-bold text-white flex items-center justify-center sm:justify-start gap-1 disabled:opacity-50 min-h-[44px]"
+            style={{ background: '#be123c' }}
+          >
+            {busyId === b.bookingRef ? <Loader2 className="w-4 h-4 sm:w-3 sm:h-3 animate-spin" /> : <RefreshCw className="w-4 h-4 sm:w-3 sm:h-3" />}
+            환불하기
+          </button>
+        )}
+      </div>
+    </article>
+  );
+  const guide = (
+    <ol className="list-decimal space-y-1 pb-2 pl-5 text-[13px] leading-6 text-slate-300">
+      <li>손님이 PayPal로 보낸 뒤 [결제 완료 신고]를 누르면 여기에 나옵니다.</li>
+      <li>PayPal 거래내역에서 예약번호나 이메일이 같은 입금을 찾습니다.</li>
+      <li>[입금 확인]을 누르면 영수증과 플랜이 손님에게 자동으로 갑니다.</li>
+    </ol>
+  );
+
+  if (short) {
+    return (
+      <ShortPayments rows={filtered} counts={counts} filter={filter} onFilter={setFilter} state={loadFailed ? 'failed' : loading || !fresh ? 'checking' : 'live'} onRetry={() => { setLoading(true); setReloadKey((key) => key + 1); }}
+        tests={rows.filter(isTestBooking).length} hideTest={hideTest} onHideTest={() => setHideTest((v) => !v)} isTest={isTestBooking} isFree={isFreeCouponBooking} card={card} guide={guide}
+        settings={<ShortSections label="설정 갈래" parts={[{ key: 'flags', label: '기능 켜고 끄기', node: <RuntimeFlagsPanel /> }, { key: 'banner', label: '배너와 팝업', node: <PromoBannerPanel /> }]} />} />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#111318] text-slate-100">
       <AdminPageHeader title="결제" detail={loadFailed ? '확인 실패' : loading ? '불러오는 중' : `총 ${counts.all || 0}건`} />
@@ -347,152 +503,13 @@ export default function AdminPayments() {
           </div>
         ) : (
           <div className="space-y-3">
-            {filtered.map((b) => (
-              <article key={b.id} className="bg-white/[0.03] border border-white/[0.08] rounded-2xl p-3 sm:p-5">
-                {/* Top row: ref + status — 모바일에서는 수직 스택 */}
-                <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-start sm:justify-between gap-2 sm:gap-3 mb-3">
-                  <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                    <button
-                      onClick={() => copyRef(b)}
-                      className="font-mono text-sm font-bold text-white hover:text-[#B9A4FF] flex items-center gap-1.5 min-h-[44px]"
-                      title="복사"
-                    >
-                      {b.bookingRef}
-                      {copiedId === b.id ? <Check className="w-3 h-3 text-emerald-300" /> : <Copy className="w-3 h-3 text-slate-400" />}
-                    </button>
-                    {statusBadge(b.status)}
-                    {isTestBooking(b)
-                      ? <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">테스트</span>
-                      : isPaidForReal(b) && <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">실결제</span>}
-                    {isFreeCouponBooking(b) && (
-                      <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-[#7C5CFC]/15 text-[#B9A4FF] border border-[#7C5CFC]/30">무료쿠폰(₩0)</span>
-                    )}
-                  </div>
-                  <div className="text-xs text-slate-400 shrink-0">
-                    신고: {formatTs(b.createdAt)}
-                  </div>
-                </div>
-
-                {/* Info grid — 모바일 1열, 태블릿 2열, 데스크톱 4열 */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-3 mb-3 text-[15px]">
-                  <div className="min-w-0">
-                    <p className="text-xs text-slate-400 uppercase tracking-wider mb-0.5">상품</p>
-                    <p className="break-words text-white">{prettyProductLabel(b.productType, 'ko')}</p>
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs text-slate-400 uppercase tracking-wider mb-0.5">금액</p>
-                    <p className="text-white font-bold">₩{b.priceKRW.toLocaleString('ko-KR')}</p>
-                    {b.priceUSD && <p className="text-xs text-slate-400">${b.priceUSD}</p>}
-                  </div>
-                  <div className="min-w-0 col-span-2">
-                    <p className="text-xs text-slate-400 uppercase tracking-wider mb-0.5 flex items-center gap-1">
-                      <Mail className="w-2.5 h-2.5" /> 이메일
-                    </p>
-                    <p className="break-all text-white">{b.customerEmail}</p>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap gap-2 sm:gap-3 mb-3 text-sm sm:text-xs text-white/55">
-                  {b.passengers > 0 && (<span className="flex items-center gap-1"><Users className="w-3 h-3" /> {b.passengers}인</span>)}
-                  {b.dateStart && (<span className="flex items-center gap-1"><Calendar className="w-3 h-3" /> {b.dateStart}{b.dateEnd && b.dateEnd !== b.dateStart ? ` ~ ${b.dateEnd}` : ''}</span>)}
-                  {b.customerPhone && (<span className="flex items-center gap-1"><Phone className="w-3 h-3" /> {b.customerPhone}</span>)}
-                  {b.pickupLocation && (<span className="flex items-center gap-1 break-all"><Tag className="w-3 h-3 shrink-0" /> {b.pickupLocation}</span>)}
-                  {b.language && b.language !== 'ko' && (<span className="px-1.5 py-0.5 rounded bg-[#7C5CFC]/15 text-[#B9A4FF] uppercase">{b.language}</span>)}
-                </div>
-
-                {/* Confirmed/refunded/canceled meta */}
-                {b.status === 'CONFIRMED' && (
-                  <div className="text-sm sm:text-xs text-emerald-300/80 mb-3 bg-emerald-500/[0.04] border border-emerald-500/20 rounded-lg px-3 py-2 break-words">
-                    결제완료: {formatTs(b.confirmedAt)}{b.paypalTransactionId ? ` · PayPal TX: ${b.paypalTransactionId}` : ''}
-                  </div>
-                )}
-                {/* PayPal Smart Buttons capture 응답 — 모바일에서는 collapse 토글 */}
-                {b.rawCapturePayload && (
-                  <details className="mb-3">
-                    <summary className="text-xs text-slate-400 cursor-pointer hover:text-white/70 min-h-[44px] flex items-center sm:min-h-0 sm:py-1">
-                      결제 디버깅 정보 (PayPal capture)
-                    </summary>
-                    <div className="text-xs text-slate-400 mt-1 bg-white/[0.02] border border-white/[0.06] rounded-lg px-3 py-2 font-mono leading-relaxed break-all">
-                      <span className="text-white/55">capture:</span>{' '}
-                      {b.rawCapturePayload.payer?.email_address || '—'}
-                      {b.rawCapturePayload.amount?.value ? ` · $${b.rawCapturePayload.amount.value}` : ''}
-                      {b.rawCapturePayload.captureID ? ` · ${b.rawCapturePayload.captureID}` : ''}
-                    </div>
-                  </details>
-                )}
-                {b.status === 'REFUNDED' && (
-                  <div className="text-sm sm:text-xs text-rose-300/80 mb-3 bg-rose-500/[0.04] border border-rose-500/20 rounded-lg px-3 py-2 break-words">
-                    환불완료: {formatTs(b.refundedAt)} · ₩{(b.refundedKRW || 0).toLocaleString('ko-KR')}
-                    {b.refundReason ? ` · 사유: ${b.refundReason}` : ''}
-                  </div>
-                )}
-                {b.status === 'CANCELED' && b.cancelReason && (
-                  <div className="text-sm sm:text-xs text-white/55 mb-3 bg-white/[0.03] border border-white/[0.08] rounded-lg px-3 py-2">
-                    취소 사유: {b.cancelReason}
-                  </div>
-                )}
-
-                {/* Actions — 모바일에서는 수직 스택, 데스크톱은 가로 */}
-                <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 pt-1">
-                  {b.paypalMeUrl && (
-                    <a
-                      href={b.paypalMeUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-3 py-2 rounded-lg text-sm sm:text-xs font-semibold text-white/70 border border-white/[0.15] hover:bg-white/[0.05] flex items-center justify-center sm:justify-start gap-1 min-h-[44px]"
-                    >
-                      <ExternalLink className="w-4 h-4 sm:w-3 sm:h-3" />
-                      PayPal 링크
-                    </a>
-                  )}
-                  {b.status === 'AWAITING_VERIFICATION' && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => handleMarkPaid(b)}
-                        disabled={locked || busyId === b.bookingRef}
-                        className="px-3 py-2 rounded-lg text-sm sm:text-xs font-bold text-white flex items-center justify-center sm:justify-start gap-1 disabled:opacity-50 min-h-[44px]"
-                        style={{ background: '#047857' }}
-                      >
-                        {busyId === b.bookingRef ? <Loader2 className="w-4 h-4 sm:w-3 sm:h-3 animate-spin" /> : <CheckCircle2 className="w-4 h-4 sm:w-3 sm:h-3" />}
-                        입금 확인
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleCancel(b)}
-                        disabled={locked || busyId === b.bookingRef}
-                        className="px-3 py-2 rounded-lg text-sm sm:text-xs font-bold text-white/80 border border-white/[0.15] hover:bg-white/[0.05] flex items-center justify-center sm:justify-start gap-1 disabled:opacity-50 min-h-[44px]"
-                      >
-                        <XCircle className="w-4 h-4 sm:w-3 sm:h-3" />
-                        취소
-                      </button>
-                    </>
-                  )}
-                  {b.status === 'CONFIRMED' && (
-                    <button
-                      type="button"
-                      onClick={() => handleRefund(b)}
-                      disabled={locked || busyId === b.bookingRef}
-                      className="px-3 py-2 rounded-lg text-sm sm:text-xs font-bold text-white flex items-center justify-center sm:justify-start gap-1 disabled:opacity-50 min-h-[44px]"
-                      style={{ background: '#be123c' }}
-                    >
-                      {busyId === b.bookingRef ? <Loader2 className="w-4 h-4 sm:w-3 sm:h-3 animate-spin" /> : <RefreshCw className="w-4 h-4 sm:w-3 sm:h-3" />}
-                      환불하기
-                    </button>
-                  )}
-                </div>
-              </article>
-            ))}
+            {filtered.map((b) => card(b))}
           </div>
         )}
 
         <details className="border-t border-white/[0.1] pt-2">
           <summary className={DETAILS_SUMMARY}>입금 확인하는 방법</summary>
-          <ol className="list-decimal space-y-1 pb-2 pl-5 text-[13px] leading-6 text-slate-300">
-            <li>손님이 PayPal로 보낸 뒤 [결제 완료 신고]를 누르면 여기에 나옵니다.</li>
-            <li>PayPal 거래내역에서 예약번호나 이메일이 같은 입금을 찾습니다.</li>
-            <li>[입금 확인]을 누르면 영수증과 플랜이 손님에게 자동으로 갑니다.</li>
-          </ol>
+          {guide}
         </details>
         {/* 가끔 쓰는 설정은 목록 아래에 접어 둔다 (예전에는 입금 목록이 이 아래 네 화면 뒤에 있었다). 열 때만 읽는다. */}
         <LazyDetails title="기능 켜고 끄기"><RuntimeFlagsPanel /></LazyDetails>
