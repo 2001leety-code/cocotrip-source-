@@ -2,7 +2,7 @@
  * 손으로 넣은 예약의 메일 주소가 그 손님 것인지 (2026-12-25).
  *
  * 운영자가 다른 손님의 주소를 잘못 붙여 넣으면 그 사람에게 호텔과 기사님 번호가 간다. 그래서 손님이 직접 쓴 기록과 맞을 때만 보낸다:
- * 사이트 문의(charter_inquiries)에 같은 주소가 있고, 이름이 같고, 여행 날짜나 전화번호도 같다. 이름만 같으면 동명이인일 수 있다.
+ * 사이트 문의(charter_inquiries) 하나에 같은 주소, 같은 이름, 같은 전화번호가 함께 적혀 있다. 이름과 여행 날짜만 같으면 같은 날 여행하는 동명이인일 수 있다.
  * 맞는 기록이 없으면 보내지 않고 운영자에게 직접 알려 달라고 한다.
  */
 import { bookingGuestName } from './booking-contact.js';
@@ -25,7 +25,8 @@ export async function isGuestsOwnAddress(db, booking) {
   const want = nameKey(bookingGuestName(booking));
   if (!email || want.length < 2) return false;
   const phone = phoneKey(booking.customerPhone);
+  if (!phone) return false;
   const snap = await db.collection('charter_inquiries').where('email', '==', email).limit(SCAN).get();
   return snap.docs.map((doc) => doc.data()).some((q) => nameKey(q.name) === want
-    && (q.eventDate === booking.tourDate || Boolean(phone && [q.phone, q.whatsapp].some((one) => phoneKey(one) === phone))));
+    && [q.phone, q.whatsapp].some((one) => phoneKey(one) === phone));
 }

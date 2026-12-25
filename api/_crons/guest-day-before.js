@@ -47,6 +47,7 @@ const MAX_PER_RUN = 10;
 const MAX_FIXES = 3; // 처음 한 통 뒤의 고친 메일
 const MAX_TRIES = 3; // 같은 내용이 확실히 안 갔을 때
 const LATE_MS = 2 * HOUR; // 픽업이 지난 뒤에도 "고친 안내가 못 갔다" 고 알리는 동안
+const SOON_MS = 45 * 60_000; // 픽업이 이만큼 가까우면 새 기사님의 답(10분)을 기다리지 않고 알린다
 const START_BUDGET_MS = 30_000; // 한 통이 길면 20초라 이 뒤엔 새로 시작하지 않는다(cron-runner 한도 60초)
 
 const lower = (value) => String(value || '').trim().toLowerCase();
@@ -77,8 +78,8 @@ function driverSettled(b, nowMs) {
 /** 이 예약에 안내를 보내도 되는가. 문서 하나만 본다. */
 export const qualifies = (id, b, { nowMs, handEntered }) => rides(id, b, { handEntered }) && driverSettled(b, nowMs) && inWindow(b, nowMs);
 
-/** 이미 안내를 보냈는데 지금은 보낼 수 없는 예약. 손님이 틀린 안내를 들고 있을 수 있다. */
-const mayBeStale = (id, b, { nowMs, handEntered }) => Boolean(memo(b).sentKey) && rides(id, b, { handEntered })
+/** 안내를 보냈거나 보내려고 했는데 지금은 보낼 수 없는 예약. 손님이 틀린 안내를 들고 있거나 아무것도 못 받았을 수 있다. */
+const mayBeStale = (id, b, { nowMs, handEntered }) => Boolean(memo(b).sentKey || memo(b).key) && rides(id, b, { handEntered })
   && inWindow(b, nowMs, LATE_MS) && !(driverSettled(b, nowMs) && inWindow(b, nowMs));
 
 /** 받는 사람. 사이트 예약은 확인 메일이 간 곳(폼 메일, 없으면 PayPal 메일). 장바구니 자식에는 메일이 없어 부모에서 읽는다. */
@@ -136,9 +137,11 @@ async function claim({ db, id, nowMs, handEntered, own }) {
       return tell(`unknown:${was.key}`, { state: '', sentKey: was.key, count: (was.count || 0) + 1 });
     }
     if (stale && !driverSettled(b, nowMs)) {
-      // 답을 기다리는 동안은 알리지 않는다. 10분 안에 수락(고친 메일)이나 답 없음(알림)으로 바뀐다.
+      if (!was.sentKey) return { do: 'nothing' }; // 받은 안내가 없으니 틀린 번호도 없다. 배차는 배차 알림이 맡는다.
       const { state } = dispatchState(b, nowMs);
-      return state === 'waiting' ? { do: 'nothing' } : tell(`stale:${was.sentKey}`);
+      if (state === 'accepted') return tell(`changed:${was.sentKey}`); // 기사님은 그대로이고 손님이 날짜나 항공편을 바꿨다
+      // 답을 기다리는 동안은 알리지 않는다. 10분 안에 수락(고친 메일)이나 답 없음(알림)으로 바뀐다. 픽업이 가까우면 기다리지 않는다.
+      return state === 'waiting' && inWindow(b, nowMs, -SOON_MS) ? { do: 'nothing' } : tell(`stale:${was.sentKey}`);
     }
     if (!to) return { do: 'nothing' };
     // 확인한 뒤에 주소나 이름, 날짜를 고쳤으면 확인하지 않은 것이다. 다음 실행이 다시 본다.
@@ -147,7 +150,8 @@ async function claim({ db, id, nowMs, handEntered, own }) {
 
     const key = createHash('sha256').update(dayBeforeKey(b, driver)).digest('hex').slice(0, 24);
     if (was.sentKey === key) return { do: 'nothing' };
-    if (stale) return tell(`late:${was.sentKey}`); // 픽업 시각이 지났다. 이제 메일은 늦다.
+    if (stale && told.includes(`failed:${was.key}`)) return { do: 'nothing' }; // 못 갔다고 이미 알렸다
+    if (stale) return tell(was.sentKey ? `late:${was.sentKey}` : `missed:${was.key}`); // 픽업 시각이 지났다. 이제 메일은 늦다.
     const count = was.count || 0;
     if (count > MAX_FIXES) return tell('too_many');
     const tries = was.key === key ? was.tries || 0 : 0;
@@ -178,9 +182,11 @@ async function settle({ db, id, atMs, make }) {
 // 굵은 곳은 디스코드에도 그대로 나간다 — 고정된 말만 쓰고, 예약 번호와 날짜는 아래 줄에 적는다(discord-safe-text.js).
 const TELL = {
   no_phone: '⚠️ <b>손님께 하루 전 안내 메일을 보내지 못했어요. 기사님 전화번호가 등록되어 있지 않아요.</b> 손님께 기사님 이름과 번호를 직접 알려 주세요. 텔레그램에 등록한 기사님이면 관리자 봇에 "기사연락처"로 번호를 넣으면 저절로 보냅니다.',
-  address: '⚠️ <b>손님께 하루 전 안내 메일을 보내지 않았어요. 적어 둔 메일 주소가 그 손님 것인지 확인하지 못했어요.</b> 이름과 주소, 그리고 여행 날짜나 전화번호가 같은 사이트 문의가 있을 때만 저절로 보냅니다. 손님께 기사님 이름과 번호를 직접 알려 주세요.',
+  address: '⚠️ <b>손님께 하루 전 안내 메일을 보내지 않았어요. 적어 둔 메일 주소가 그 손님 것인지 확인하지 못했어요.</b> 이름과 주소, 전화번호가 모두 같은 사이트 문의가 있을 때만 저절로 보냅니다. 손님께 기사님 이름과 번호를 직접 알려 주세요.',
   stale: '⚠️ <b>손님께 이미 안내한 기사님이 바뀌었거나 빠졌어요. 손님은 앞 기사님 번호를 갖고 있어요.</b> 새 기사님이 배차를 수락하면 고친 메일이 저절로 갑니다. 아니면 손님께 직접 알려 주세요.',
   late: '⚠️ <b>픽업 시각까지 고친 안내 메일이 손님께 가지 못했어요. 손님은 앞 안내를 갖고 있어요.</b> 지금 기사님과 픽업 정보를 손님께 바로 알려 주세요.',
+  changed: '⚠️ <b>하루 전 안내를 보낸 뒤 손님이 예약 내용을 바꿨어요. 고친 안내는 저절로 가지 않아요.</b> 기사님께 바뀐 내용을 알리고, 손님께 지금 기사님과 픽업 정보를 직접 알려 주세요.',
+  missed: '⚠️ <b>픽업 시각까지 하루 전 안내 메일이 손님께 가지 못했어요. 손님은 기사님 번호를 모를 수 있어요.</b> 손님께 바로 알려 주세요.',
   no_name: '⚠️ <b>손님께 하루 전 안내 메일을 보내지 못했어요. 기사님 이름이 비어 있어요.</b> 손님께 기사님 이름과 번호를 직접 알려 주세요.',
   too_many: '⚠️ <b>손님께 고친 안내 메일을 세 번 보내서 이제 저절로 보내지 않아요. 그 뒤에 또 바뀌었어요.</b> 지금 기사님과 픽업 정보를 손님께 직접 알려 주세요.',
   failed: '⚠️ <b>손님께 하루 전 안내 메일을 세 번 보냈는데 모두 안 갔어요.</b> 손님께 기사님 이름과 번호를 직접 알려 주세요.',
@@ -231,8 +237,9 @@ export async function guestDayBeforeTask({ db, dryRun = false, nowMs = Date.now(
   if (!(await getFailClosedRuntimeFlag(db, 'guest_day_before_enabled'))) return { ok: true, enabled: false };
   const handEntered = await getFailClosedRuntimeFlag(db, 'manual_booking_mails_enabled');
 
-  // 저녁 6시 뒤에는 내일 떠나는 예약도, 그 전에는 오늘 떠나는 예약만. tourDate 한 칸으로만 묻는다(색인 없이).
-  const today = kstDatePlusDays(nowMs, 0);
+  // 저녁 6시 뒤에는 내일 떠나는 예약도, 그 전에는 오늘 떠나는 예약만. 밤늦은 픽업은 자정이 지나도 LATE_MS 동안 본다.
+  // tourDate 한 칸으로만 묻는다(색인 없이).
+  const today = kstDatePlusDays(nowMs - LATE_MS, 0);
   const last = kstDatePlusDays(nowMs + 6 * HOUR, 0);
   let snap;
   try {
