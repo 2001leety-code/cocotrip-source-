@@ -19,25 +19,25 @@ const AUTO_COPY = {
     scope: '동의하는 상담 기록 범위는 시작 문구가 접수된 뒤 최대 24시간 동안의 새 메시지입니다. AI가 미리 정해 둔 안내로 자동 답장할 수 있고, 담당자가 답장을 준비할 때도 AI 보조를 사용할 수 있습니다.',
     consent: '위 상담 기록 범위와 AI가 자동으로 답장할 수 있다는 점을 이해했으며, 이 범위로 상담을 시작하는 데 동의합니다.',
     manual: '자동 답장에는 AI가 보냈다고 표시합니다. 사람과 이야기하시려면 상담 중에 "담당자"라고 보내 주세요. 담당자는 한국 시각 평일 10:00~18:00에 답해 드립니다.',
-    history: '과거 대화는 가져오지 않습니다. 개인적인 내용이나 건강, 장애, 식사, 종교에 관한 내용은 보내지 마세요. 그런 낱말이 있거나 연락처를 남기는 글은 자동 답장과 번역 AI에 보내지 않고 담당자가 읽습니다. 다만 저희가 알아보지 못한 이름이나 계정 이름은 AI가 읽을 수 있으니 꼭 필요할 때만 적어 주세요.',
+    history: '과거 대화는 가져오지 않습니다. 개인적인 내용이나 건강, 장애, 식사, 종교에 관한 내용은 보내지 마세요. AI는 보내신 글을 적힌 그대로 읽습니다(글에 적힌 이름, 숙소, 연락처도 들어갑니다). 위와 같은 내용이나 연락처로 알아본 글은 AI에 보내지 않고 담당자가 읽지만, 모두 알아보지는 못할 수 있으니 질문에 필요한 내용만 적어 주세요.',
   },
   en: {
     scope: 'The consultation-record scope you agree to covers new messages for up to 24 hours after the start phrase is received. AI may reply automatically with answers we have prepared, and may also help our team prepare replies.',
     consent: 'I understand this consultation-record scope and that AI may reply automatically, and agree to start a consultation within this scope.',
     manual: 'Automatic replies are marked as sent by AI. To talk to a person, send HUMAN during the chat. Our team replies on weekdays, 10:00 to 18:00 Korea time.',
-    history: 'Past conversations are not imported. Please do not send personal content or details about health, disability, diet or religion. Messages with such words, or that give your contact details, are not sent to AI for automatic replies or translation; our team reads them. AI may still read a name or an account name that we do not recognize, so please write one only when it is needed.',
+    history: 'Past conversations are not imported. Please do not send personal content or details about health, disability, diet or religion. AI reads your messages as you write them, including any name, hotel or contact details in them. Messages that we recognize as being about the topics above or as giving contact details are kept from AI and read by our team, but we may not recognize every one, so please write only what your question needs.',
   },
   ja: {
     scope: '同意する相談記録の範囲は、開始文の受信後、最大24時間の新しいメッセージです。あらかじめ用意した案内でAIが自動返信する場合があり、担当者が回答を準備する際にもAI支援を利用する場合があります。',
     consent: '相談記録の範囲と、AIが自動で返信する場合があることを理解し、この範囲で相談を開始することに同意します。',
     manual: '自動返信にはAIによるものと表示します。担当者とお話しになりたい場合は、相談中に「担当者」と送ってください。担当者の対応時間は平日10:00～18:00（韓国時間）です。',
-    history: '過去の会話は取り込みません。私的な内容や、健康、障害、食事、宗教に関する内容は送らないでください。そのような言葉を含むメッセージや、ご連絡先を書いたメッセージは、自動返信や翻訳のAIには送らず、担当者が読みます。ただし、当社が判別できなかったお名前やアカウント名はAIが読む場合がありますので、必要なときだけお書きください。',
+    history: '過去の会話は取り込みません。私的な内容や、健康、障害、食事、宗教に関する内容は送らないでください。AIはお送りいただいたメッセージをそのまま読みます（その中のお名前、宿泊先、ご連絡先も含みます）。上記の内容やご連絡先と判別できたメッセージはAIに送らず担当者が読みますが、すべてを判別できるとは限りませんので、ご質問に必要な内容だけをお書きください。',
   },
   zh: {
     scope: '您同意的咨询记录范围为收到开始短语后最多24小时内的新消息。AI可能会用我们预先准备的说明自动回复，工作人员准备回复时也可能使用AI辅助。',
     consent: '我理解上述咨询记录范围以及AI可能会自动回复，并同意在此范围内开始咨询。',
     manual: '自动回复会标明由AI发送。如需人工服务，请在咨询中发送“人工”。人工回复时间为工作日10:00至18:00（韩国时间）。',
-    history: '不会导入过去的对话。请勿发送私人内容，或有关健康、残疾、饮食、宗教的内容。含有此类词语或留下联系方式的消息不会发送给用于自动回复和翻译的AI，由工作人员阅读。但我们未能识别的姓名或账号名仍可能被AI读取，请仅在必要时填写。',
+    history: '不会导入过去的对话。请勿发送私人内容，或有关健康、残疾、饮食、宗教的内容。AI会按原文读取您发送的消息（包括其中的姓名、住宿和联系方式）。被识别为涉及上述内容或留下联系方式的消息不会发送给AI，由工作人员阅读，但我们可能无法识别全部，请只填写提问所需的内容。',
   },
 } as const;
 

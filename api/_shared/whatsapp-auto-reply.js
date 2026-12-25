@@ -343,10 +343,9 @@ async function answerTurn(turn, input) {
   // A reply that did not go out is not kept.
   // alertOwed: answered, but the team was not told that the rest is theirs. It is asked once more now, and then every 5 minutes.
   const owed = status === 'sent' && answer.escalate && !told;
-  if (owed) await update({ alertOwed: true }, [messageId]);
-  await update({ status, needsStaff, ...(status === 'failed' ? { text: '', textKo: '' } : {}), ...(status === 'unknown' ? {} : { unsentUntilMs: null }) });
+  await update({ status, needsStaff, alertOwed: owed, ...(status === 'failed' ? { text: '', textKo: '' } : {}), ...(status === 'unknown' ? {} : { unsentUntilMs: null }) });
   if (status !== 'sent') await tell(status === 'failed' ? 'handed' : 'unknown');
-  else if (owed && await alert(answer.reason, { count: turn.waiting }) === true) await update({ alertOwed: false }, [messageId]);
+  else if (owed && await alert(answer.reason, { count: turn.waiting }) === true) await update({ alertOwed: false });
   return { code: status === 'sent' ? 'SENT' : status === 'failed' ? 'FAILED' : 'UNKNOWN', escalated: answer.escalate };
 }
 

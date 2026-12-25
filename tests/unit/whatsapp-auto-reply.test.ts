@@ -285,23 +285,30 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     await context.ask('And how many people?');
     expect(context.sent).toHaveLength(1);
   });
-  it('the translation AI sees marks, the operator sees the number and the address', async () => {
+  it('the translation AI sees marks, the operator sees the numbers', async () => {
     const context = setup();
     context.state.translation = (input: string) => `번역 ${input.split('\n')[1]}`;
-    await context.ask('Call +82 10-1234-5678 or guest.one@example.test on 2027-01-05');
-    expect(context.translations[0].input).not.toMatch(/\d{3}|example|2027/);
-    expect(stored(context)[0][1].text).toBe('번역 Call +82 10-1234-5678 or guest.one@example.test on 2027-01-05');
+    await context.ask('Flight KE1234 on 2027-01-05, booking AB12345, how long do you wait?');
+    expect(context.translations[0].input).not.toMatch(/\d{3}|KE|AB/);
+    expect(stored(context)[0][1].text).toBe('번역 Flight KE1234 on 2027-01-05, booking AB12345, how long do you wait?');
     context.state.translation = () => '번호가 빠진 번역';
-    await context.ask('My number is 010-9999-8888');
+    await context.ask('Is flight OZ8901 fine?');
     expect(stored(context)).toHaveLength(1);
   });
-  it('a phone number in several messages, or an address with a Korean ending, reaches neither AI', async () => {
-    const context = setup();
-    context.state.translation = (input: string) => input.split('\n')[1];
-    for (const text of ['the van with 4 seats?', '010', '12 / 34', '٥٦٧٨', 'or 손님@예시.한국', 't.me/guest']) await context.post(text);
-    await context.settle();
-    expect([...context.prompts, ...context.translations.map(item => item.input)].join(' ')).not.toMatch(/010|12|34|٥٦|예시|t\.me/);
-    expect(stored(context).map(([, row]) => row.text)).toEqual(expect.arrayContaining(['12 / 34', 'or 손님@예시.한국', 'the van with 4 seats?']));
+  it('a phone number in several messages, an address, a link or an account name keeps the whole question from both AIs', async () => {
+    for (const texts of [['the van with 4 seats?', '010', '1234', '5678'], ['seats?', 'or 손님@예시.한국'], ['t.me/guest seats?'], ['write to john_kim'], ['seats? +33 6 12'], ['seats? me @ johnk'], ['My LINE 99john'],
+      ['call +82 10-1234-5678 or guest.one@example.test'], ['johnk is on discord']]) {
+      const context = setup();
+      for (const text of texts) await context.post(text);
+      await context.settle();
+      expect([...context.prompts, ...context.translations], texts.join()).toHaveLength(0);
+      expect(context.alerts[0], texts.join()).toContain(AUTO_ALERT_REASONS.personal);
+    }
+    for (const text of ['Is https://www.cocotripkr.com/tours/dmz open on 2027-01-05 at 10:30?', 'We land 2027-01-05 10:30, will the driver wait?']) {
+      const context = setup();
+      await context.ask(text);
+      expect(context.prompts, text).toHaveLength(1);
+    }
   });
   it('a guest who leaves a way to be reached is answered by a person: no AI reads it, also not the next message', async () => {
     for (const text of ['my number is 06 12 34 56 78', 'please contact me on Telegram', 'WeChat ID: abc_1', 'kakao id john99', 'you can find me on facebook John K', '제 카톡 아이디 john', '이 번호로 연락 주세요',
@@ -367,12 +374,10 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     expect(context.alerts[2]).toContain(AUTO_ALERT_REASONS.danger);
     expect(context.sent[2].text.startsWith(EMERGENCY_BLOCK.en)).toBe(true);
   });
-  it('a phone number and a mail address in the message do not reach the AI that picks the answer', async () => {
+  it('numbers in the message do not reach the AI that picks the answer', async () => {
     const context = setup();
-    await context.ask('Is there WiFi? Call +82 10-1234-5678 or guest.one@example.test, we are 4 people on 27 Dec');
-    expect(context.prompts[0]).toContain('Is there WiFi? Call [number] or [email] we are 4 people on 27 Dec');
-    await context.ask('WiFi？ ０９０－１２３４－５６７８ / (02) 123 4567 / 010·1234·5678 / 123-4567 / 7654321');
-    expect(context.prompts[1]).not.toMatch(/[\d０-９]{3}/);
+    await context.ask('Is there WiFi? Booking AB12345, flight 7８９, we are 4 people on 27 Dec, 10am');
+    expect(context.prompts[0]).toContain('Is there WiFi? Booking [number], flight [number], we are 4 people on 27 Dec, 10am');
   });
   it('somebody hurt still gets 119 and 112 first, and no AI', async () => {
     const context = setup();
@@ -428,7 +433,7 @@ describe('words that did not reach the guest', () => {
 describe('what a person must decide', () => {
   it('a price question gets the booking page and the operator is told, without the words of the guest', async () => {
     const context = setup({ model: pick('answer', 'en', 'QUOTE-1') });
-    await context.ask('How much for 9 people to Sokcho? +82 10-1111-2222');
+    await context.ask('How much for 9 people to Sokcho, booking AB1111?');
     expect(context.sent[0].text).toContain(byId.get('QUOTE-1')?.en);
     expect(context.alerts).toHaveLength(1);
     expect(context.alerts[0]).toContain(AUTO_ALERT_REASONS.quote);
