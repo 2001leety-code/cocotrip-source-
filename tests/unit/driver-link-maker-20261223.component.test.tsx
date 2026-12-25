@@ -313,6 +313,16 @@ describe('알림 받을 기사님 (2026-12-25)', () => {
     expect(JSON.parse(String(mock.mock.calls[0][1].body)).drivers).toEqual([{ name: '박기사', phone: '010-0000-0000', memberId: PARK.id }]);
   });
 
+  it('기사님을 바꿔 고르면 앞 기사님의 번호가 남지 않는다', async () => {
+    serveWith([PARK, { id: 'b'.repeat(64), name: '이기사', joined: true }], alerted(true));
+    render(<DriverLinkMaker orderID="ORD1" disabled={false} />);
+    await ready();
+    fireEvent.change(screen.getByLabelText('알림 받을 기사님'), { target: { value: PARK.id } });
+    fill();
+    fireEvent.change(screen.getByLabelText('알림 받을 기사님'), { target: { value: 'b'.repeat(64) } });
+    expect((screen.getByLabelText('기사 휴대폰 번호') as HTMLInputElement).value).toBe('');
+  });
+
   it('켠 폰이 없으면 카카오톡으로 보내라고 한다', async () => {
     serveWith([PARK], alerted(false));
     render(<DriverLinkMaker orderID="ORD1" disabled={false} />);

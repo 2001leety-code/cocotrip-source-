@@ -2,21 +2,22 @@
  * 배차 바로가기(/driver)에 들어올 수 있는 분들의 명단과, 그분들께 보내는 알림 (2026-12-25).
  *
  *   - 운영자가 초대한 구글 계정만 들어온다. 스스로 가입하는 길은 없다.
- *   - 문서 이름은 이메일의 해시다: 같은 이메일이 두 번 들어가지 않는다.
+ *   - 문서 이름은 초대할 때마다 새로 정한다: 지웠다가 같은 이메일로 다시 초대해도 앞 분의 배차가 따라오지 않는다. 같은 이메일과 같은 이름은 한 번씩만 들어간다.
  *   - 적는 것: 이메일, 이름, 초대한 때, 처음 들어올 때의 계정 번호(uid, 알림을 보낼 곳을 찾는 데만). 휴대폰 번호와 받는 금액은 적지 않는다.
  *   - 서버만 읽고 쓴다(firestore.rules 에 없는 문서는 모두 막힌다).
  */
-import { createHash } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { sendPushToUser } from '../_send-push.js';
-import { DISPATCH_MEMBERS } from './dispatch-member-keys.js';
+import { DISPATCH_APP_FLAG, DISPATCH_MEMBERS, SESSION_MS, sessionHash, sessionLeftMs } from './dispatch-member-keys.js';
+import { getFailClosedRuntimeFlag } from './runtime-flags.js';
 import { makeOfferPass } from './driver-offer.js';
 
 const EMAIL_RE = /^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/;
 const ID_RE = /^[0-9a-f]{64}$/;
 const emailOf = (value) => String(value || '').trim().toLowerCase();
-const memberIdOf = (email) => createHash('sha256').update(email).digest('hex');
 const members = (db) => db.collection(DISPATCH_MEMBERS);
 const nameOf = (value) => String(value || '').normalize('NFC').replace(/[\p{C}<>]/gu, '').trim().slice(0, 40).trim();
+const bare = (name) => name.replace(/\s/g, '');
 
 /** @returns {Promise<{ id: string, email: string, name: string, joined: boolean }[]>} joined = 한 번이라도 로그인했다 */
 export async function listMembers(db) {
@@ -29,10 +30,12 @@ export async function addMember(db, { email, name, nowMs = Date.now() }) {
   const [mail, who] = [emailOf(email), nameOf(name)];
   if (!EMAIL_RE.test(mail) || mail.length > 254) return { ok: false, code: 'INVALID_EMAIL' };
   if (!who) return { ok: false, code: 'INVALID_NAME' };
-  const ref = members(db).doc(memberIdOf(mail));
   return db.runTransaction(async (tx) => {
-    if ((await tx.get(ref)).exists) return { ok: false, code: 'ALREADY_INVITED' };
-    tx.set(ref, { email: mail, name: who, uid: '', invitedAtMs: nowMs });
+    const all = (await tx.get(members(db))).docs.map((doc) => doc.data());
+    if (all.some((one) => one.email === mail)) return { ok: false, code: 'ALREADY_INVITED' };
+    // 배차할 때 이름으로 고른다 — 같은 이름이 둘이면 다른 분께 손님 정보가 갈 수 있다
+    if (all.some((one) => bare(one.name) === bare(who))) return { ok: false, code: 'SAME_NAME' };
+    tx.set(members(db).doc(randomBytes(32).toString('hex')), { email: mail, name: who, uid: '', invitedAtMs: nowMs });
     return { ok: true };
   });
 }
@@ -53,11 +56,25 @@ export async function memberById(db, id) {
 /** 로그인한 분이 초대한 분인지. 구글이 확인한 이메일만 믿는다. 처음이거나 계정이 바뀌었으면 계정 번호를 적는다. */
 export async function memberOfLogin(db, auth) {
   if (!auth || !auth.ok || !auth.emailVerified) return null;
-  const member = await memberById(db, memberIdOf(emailOf(auth.email)));
-  if (!member) return null;
+  const [doc] = (await members(db).where('email', '==', emailOf(auth.email)).limit(1).get()).docs;
+  if (!doc) return null;
+  const member = { id: doc.id, ...doc.data() };
   if (member.uid !== auth.uid) await members(db).doc(member.id).update({ uid: auth.uid });
   return { ...member, uid: auth.uid };
 }
+
+/** 이 브라우저가 로그인한 것을 적는다. 새로 심을 쿠키 값을 준다. 이미 넉넉히 남았으면 ''. */
+export async function keepSession(db, member, session, nowMs = Date.now()) {
+  if (sessionLeftMs(member, session, nowMs) > SESSION_MS * 0.75) return '';
+  const fresh = randomBytes(32).toString('base64url');
+  await editSessions(db, member.id, (now) => [{ hash: sessionHash(fresh), untilMs: nowMs + SESSION_MS }, ...now.filter((one) => one.untilMs > nowMs && !(session && one.hash === sessionHash(session)))].slice(0, 10));
+  return fresh;
+}
+export const endSession = (db, member, session) => (session ? editSessions(db, member.id, (now) => now.filter((one) => one.hash !== sessionHash(session))) : undefined);
+const editSessions = (db, id, change) => db.runTransaction(async (tx) => {
+  const snap = await tx.get(members(db).doc(id));
+  if (snap.exists) tx.update(members(db).doc(id), { sessions: change(snap.data().sessions || []) });
+});
 
 const clock = (hour, minute) => `${hour < 12 ? '오전' : '오후'} ${hour % 12 || 12}시${minute ? ` ${minute}분` : ''}`;
 /** 잠금 화면에 뜨는 글. 지역까지만 적고, 금액과 손님 정보는 적지 않는다. */
@@ -83,6 +100,8 @@ export function offerAlertText(summary, expiresAtMs) {
 export async function alertMember({ db, member, offerId, summary, expiresAtMs, nowMs = Date.now(), push = sendPushToUser }) {
   if (!member.uid) return false;
   try {
+    // 링크를 만드는 사이에 스위치를 껐거나 초대를 지웠으면 보내지 않는다
+    if (!(await getFailClosedRuntimeFlag(db, DISPATCH_APP_FLAG)) || !(await memberById(db, member.id))) return false;
     const pass = await makeOfferPass({ db, offerId, memberId: member.id, nowMs });
     const { sent } = await push(db, member.uid, { ...offerAlertText(summary, expiresAtMs), url: `/driver/offer#t=${pass}`, tag: `dispatch-${offerId.slice(0, 16)}` });
     return sent > 0;

@@ -60,11 +60,15 @@ const Shell = ({ side, children }: { side?: string; children: ReactNode }) => (
 export default function DriverHome() {
   usePageMeta({ title: '배차 | CocoTrip', description: '초대한 기사님이 배차 알림을 받는 화면' });
   const { user, loading } = useAuth();
+  // 계정이 바뀌면 화면을 통째로 새로 만든다 — 앞 분의 배차도, 앞 분 이름으로 물어 늦게 온 답도 남지 않는다
+  return <Account key={user?.uid || ''} email={user?.email || ''} loading={loading} />;
+}
+
+function Account({ email, loading }: { email: string; loading: boolean }) {
   const [gate, setGate] = useState<Gate>('loading');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const uid = user?.uid;
   const load = useCallback(async () => {
     try {
       const res = await authFetch('/api/driver-home');
@@ -83,7 +87,7 @@ export default function DriverHome() {
     const timer = window.setInterval(read, 60_000);
     document.addEventListener('visibilitychange', read);
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', read); };
-  }, [loading, uid, load]);
+  }, [loading, load]);
 
   const login = async () => {
     setBusy(true); setError('');
@@ -97,7 +101,7 @@ export default function DriverHome() {
     return (
       <Shell>
         <h1>초대한 분만<br />들어올 수 있어요</h1>
-        <p className="dh-note">{user?.email} 계정은 명단에 없어요. 운영자에게 이 이메일을 알려 주시거나, 다른 구글 계정으로 들어와 주세요.</p>
+        <p className="dh-note">{email} 계정은 명단에 없어요. 운영자에게 이 이메일을 알려 주시거나, 다른 구글 계정으로 들어와 주세요.</p>
         <button type="button" className="dh-go" onClick={() => void signOutUser()}>다른 계정으로 들어오기</button>
       </Shell>
     );
@@ -204,7 +208,9 @@ function Home({ name, offers, onReload }: { name: string; offers: Offer[]; onRel
     setSay(sent ? '시험 알림을 보냈어요. 안 보이면 폰의 방해 금지와 소리를 확인해 주세요.' : '알림이 가지 않았어요. 알림을 껐다가 다시 켜 주세요.');
   }, '시험 알림을 보내지 못했어요. 다시 눌러 주세요.');
   const leave = () => run('leave', async () => {
-    if (alarm === 'on' && !(await push.disable())) throw new Error('failed'); // 로그아웃한 폰에 배차가 계속 뜨지 않게 먼저 끈다
+    // 로그아웃한 폰에 배차가 계속 뜨지 않게 먼저 끈다. 켜져 있는지 아직 모르면 켜진 것으로 보고 끈다
+    if (canAlarm && alarm !== 'off' && !(await push.disable())) throw new Error('failed');
+    await ask({ action: 'leave' }); // 이 브라우저에서는 받은 알림의 주소도 더 열리지 않는다
     await signOutUser();
   }, '로그아웃하지 못했어요. 다시 눌러 주세요.');
   const install = () => run('install', async () => {

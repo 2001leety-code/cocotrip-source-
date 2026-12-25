@@ -21,6 +21,8 @@
  *   - 배차 바로가기(2026-12-25, /driver): 운영자가 초대한 구글 계정으로 들어온 기사님께는 임시 열쇠(pass)를 준다. 임시 열쇠는 구글 로그인과
  *     초대 명단이 이미 본인임을 확인한 것이라 번호를 묻지 않고, 수락한 폰이 아니어도 본인 배차를 다시 볼 수 있다. 쓸 때마다 스위치와 명단을 다시 본다 —
  *     스위치를 끄거나 초대를 지우면 그 순간부터 열리지 않는다. 카톡 링크의 규칙은 그대로다.
+ *     임시 열쇠만으로는 열리지 않는다: 그 기사님으로 로그인한 브라우저의 표시(session 쿠키)가 함께 있어야 한다. 카톡 링크로 수락한 배차의 손님 정보는
+ *     바로가기에서 보이지 않는다(viaApp) — 링크를 받은 분과 바로가기에서 고른 분이 다를 수 있다.
  *
  * db·FieldValue·지금 시각을 밖에서 받는다 — 시험이 진짜 Firestore 없이 돈다.
  */
@@ -35,7 +37,7 @@ import { guestTexts, shownTexts, telOf } from './driver-guest-text.js';
 import { isMultiDay, rideAsk, rideFlight, rideMissing, rideNotes, rideProduct, rideView, tripArea } from './driver-ride-notes.js';
 import { stopCards, tourStops } from './stop-notes.js';
 import { isCalendarDate, tourDateEndKstMs } from './calendar-date.js';
-import { DISPATCH_APP_FLAG, DISPATCH_MEMBERS } from './dispatch-member-keys.js';
+import { DISPATCH_APP_FLAG, DISPATCH_MEMBERS, sessionLeftMs } from './dispatch-member-keys.js';
 import { getFailClosedRuntimeFlag } from './runtime-flags.js';
 
 export const DRIVER_OFFERS = 'driver_offers';
@@ -306,7 +308,7 @@ function describe({ offer, offerId, booking, deviceHash, nowMs, full, known }) {
     if (nowMs >= deleteDueMs(booking)) return { state: 'ended' };
     const mine = booking.dispatchStatus === 'accepted' && booking.dispatchOfferId === offerId && booking.driver === driverName;
     if (!mine) return { state: 'reassigned' };
-    if (!known && (!deviceHash || deviceHash !== offer.deviceHash)) return { state: 'other_device' };
+    if (known ? !offer.viaApp : !deviceHash || deviceHash !== offer.deviceHash) return { state: 'other_device' };
     if (!full) return { state: 'accepted', driverName };
     return { state: 'accepted', driverName, payKrw, summary: offerSummary(booking), details: offerDetails(booking, offer.shown), stops: offerStops(booking), changedAfter: offer.acceptedKey !== acceptedKeyOf(booking, offerId), closesInMs: deleteDueMs(booking) - nowMs };
   }
@@ -329,14 +331,14 @@ export async function makeOfferPass({ db, offerId, memberId, nowMs = Date.now() 
   return pass;
 }
 
-/** 임시 열쇠가 가리키는 링크. 없는 열쇠면 null. 스위치가 꺼졌거나, 초대가 지워졌거나, 시간이 지났거나, 링크의 주인이 아니면 reopen */
-async function offerByPass({ db, tx, passId, nowMs }) {
+/** 임시 열쇠가 가리키는 링크. 없는 열쇠면 null. 스위치가 꺼졌거나, 초대가 지워졌거나, 시간이 지났거나, 링크의 주인이 아니거나, 그 기사님으로 로그인한 브라우저가 아니면 reopen */
+async function offerByPass({ db, tx, passId, session, nowMs }) {
   const pass = await tx.get(db.collection(DRIVER_OFFER_PASSES).doc(passId));
   if (!pass.exists) return null;
   const { offerId, memberId, expiresAtMs } = pass.data();
   if (!(expiresAtMs > nowMs) || !(await getFailClosedRuntimeFlag(db, DISPATCH_APP_FLAG))) return { state: 'reopen' };
   const [member, offer] = [await tx.get(db.collection(DISPATCH_MEMBERS).doc(memberId)), await tx.get(db.collection(DRIVER_OFFERS).doc(offerId))];
-  if (!member.exists || !offer.exists || offer.data().memberId !== memberId) return { state: 'reopen' };
+  if (!member.exists || !sessionLeftMs(member.data(), session, nowMs) || !offer.exists || offer.data().memberId !== memberId) return { state: 'reopen' };
   return { offerId, offer };
 }
 
@@ -351,7 +353,8 @@ export async function memberOffers({ db, memberId, nowMs = Date.now() }) {
     const offer = doc.data();
     const snap = await db.collection('bookings').doc(offer.orderID).get();
     const booking = snap.exists ? snap.data() : null;
-    const { state } = describe({ offer, offerId: doc.id, booking, deviceHash: '', nowMs, known: true });
+    const now = describe({ offer, offerId: doc.id, booking, deviceHash: '', nowMs, known: true }).state;
+    const state = now === 'other_device' ? 'accepted' : now; // 카톡 링크로 수락한 배차도 목록에는 보인다. 눌러도 손님 정보는 나오지 않는다
     if (!(state === 'open' || state === 'accepted') || bookingGate(booking, nowMs) !== 'open') return null;
     return { id: doc.id, state, msLeft: state === 'open' ? offer.expiresAtMs - nowMs : 0, summary: offerSummary(booking) };
   }));
@@ -364,7 +367,7 @@ export async function memberOffers({ db, memberId, nowMs = Date.now() }) {
  * @returns {Promise<{ result: object, changed: '' | 'accepted' | 'rejected' | 'locked', nobody?: boolean, offer?: object }>}
  *   changed = 이번 요청으로 바뀐 것(운영자 알림용), nobody = 답할 수 있는 기사님이 이제 한 분도 없다
  */
-export async function handleDriverOffer({ db, FieldValue, action, token, device, seen, phone, nowMs = Date.now() }) {
+export async function handleDriverOffer({ db, FieldValue, action, token, device, seen, phone, session = '', nowMs = Date.now() }) {
   if (!isOfferSecret(token)) return { result: { state: 'invalid' }, changed: '' };
   const tokenId = sha256(token);
   const offers = db.collection(DRIVER_OFFERS);
@@ -375,7 +378,7 @@ export async function handleDriverOffer({ db, FieldValue, action, token, device,
     let offerSnap = await tx.get(offers.doc(tokenId));
     const known = !offerSnap.exists; // 링크의 열쇠가 아니면 배차 바로가기의 임시 열쇠인지 본다
     if (known) {
-      const via = await offerByPass({ db, tx, passId: tokenId, nowMs });
+      const via = await offerByPass({ db, tx, passId: tokenId, session, nowMs });
       if (!via || via.state) return { result: via || { state: 'invalid' }, changed: '' };
       ({ offerId, offer: offerSnap } = via);
     }
@@ -409,7 +412,7 @@ export async function handleDriverOffer({ db, FieldValue, action, token, device,
     if (!deviceHash) return { result: { ...now, notice: 'device' }, changed: '', known };
     if (seen !== now.seen) return { result: { ...now, notice: 'changed' }, changed: '', known };
 
-    const answer = { deviceHash, acceptedKey: acceptedKeyOf(booking, offerId) };
+    const answer = { deviceHash, acceptedKey: acceptedKeyOf(booking, offerId), ...(known ? { viaApp: true } : {}) };
     tx.update(offerRef, { ...close('accepted'), ...answer });
     // 나머지 링크를 닫는다 — 나중에 배정이 풀려도 옛 링크로 다시 수락되지 않는다
     for (const doc of others) tx.update(doc.ref, { status: 'taken', openUntilMs: FieldValue.delete() });

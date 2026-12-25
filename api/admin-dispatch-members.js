@@ -3,7 +3,7 @@
  *
  * Auth: 관리자 토큰(verifyAdminToken)
  * GET                                  → { on, members: [{ id, email, name, joined }] }   on = 스위치 dispatch_app_enabled
- * POST { action: 'add', email, name }  → { on, members }
+ * POST { action: 'add', email, name }  → { on, members }   스위치가 꺼져 있으면 409 OFF: 켜기 전에는 아무 정보도 모으지 않는다. 지우기는 된다
  * POST { action: 'remove', id }        → { on, members }   지우는 순간부터 그 계정은 들어오지 못한다
  */
 import { verifyAdminToken } from './_shared/admin-auth.js';
@@ -33,8 +33,9 @@ export default async function handler(req, res) {
       let body = req.body;
       if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
       const { action, email, name, id } = body || {};
+      if (action !== 'remove' && !(await getFailClosedRuntimeFlag(db, DISPATCH_APP_FLAG))) return send(409, { ok: false, code: 'OFF' });
       const done = action === 'add' ? await addMember(db, { email, name }) : action === 'remove' ? await removeMember(db, id) : { ok: false, code: 'INVALID_ACTION' };
-      if (!done.ok) return send(done.code === 'ALREADY_INVITED' ? 409 : 400, done);
+      if (!done.ok) return send(done.code === 'ALREADY_INVITED' || done.code === 'SAME_NAME' ? 409 : 400, done);
     }
     return send(200, { ok: true, data: { on: await getFailClosedRuntimeFlag(db, DISPATCH_APP_FLAG), members: await listMembers(db) } });
   } catch (err) {
