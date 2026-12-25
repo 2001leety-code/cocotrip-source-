@@ -76,7 +76,7 @@ dl,dd,dt,p{margin:0}
 button,a.call{display:flex;align-items:center;justify-content:center;width:100%;min-height:66px;border-radius:4px;border:0;font:inherit;font-size:24px;font-weight:800;text-decoration:none;cursor:pointer;margin:0 0 10px}
 .go,a.call{background:var(--gold);color:var(--ink)}
 .go:active,a.call:active{background:#dba700}
-.no{background:none;color:#fff;font-size:19px;font-weight:600;min-height:54px;text-decoration:underline;text-underline-offset:4px}
+.no,a.call.no{background:none;color:#fff;font-size:19px;font-weight:600;min-height:54px;text-decoration:underline;text-underline-offset:4px}
 .copy{width:auto;min-height:44px;margin:9px 0 0;padding:0 14px;font-size:16px;font-weight:600;background:none;color:#fff;border:1.5px solid #fff;border-radius:0}
 button:disabled{opacity:.55}
 button:focus-visible,a:focus-visible,summary:focus-visible,.phone:focus-visible{outline:3px solid #fff;outline-offset:3px}
@@ -126,7 +126,7 @@ h1,.lead,.note,.scene,.brand,.wait{position:relative;z-index:3}
 <script nonce="${nonce}">
 (function(){
 'use strict';
-var view=document.getElementById('view'),busy=false,timer=0,last=null,turn=0,leftText=null,typed='';
+var view=document.getElementById('view'),busy=false,timer=0,last=null,turn=0,leftText=null,typed='',inApp=false; // inApp = 배차 바로가기에서 열었다. 주소 줄도 뒤로 단추도 없는 창이라 목록으로 돌아가는 길을 둔다
 var road=null; // 달리는 길 그림. 손님 정보와 상관없는 꾸밈이다
 var closeAt=0,okAt=0,wonAt=0,scrolled=0,moved=0,soon=false,STALE=600000,KEEP=30*86400000,CHECKED=${JSON.stringify(STOP_NOTES_CHECKED)};
 // 본인 휴대폰 번호. 한 번 맞으면 이 폰에 이름과 함께 적어 두고, 같은 기사님 링크에서만 저절로 채운다(다른 분의 링크에는 채우지 않는다). 30일 동안 안 쓰면 지운다.
@@ -294,7 +294,7 @@ function render(r){
   var prev=last,old=view.querySelector('.scene'),go=!!r.just&&r.state==='covered',came=r.state==='accepted'&&!!prev&&!!prev.just,box;
   if(!go&&!came)stopRoad();
   if(go&&!road&&!calm()){if(old)pass(old);drive();}
-  last=r;leftText=null;var s=r.state,head;
+  last=r;leftText=null;inApp=inApp||!!r.known;var s=r.state,head;
   if(s==='open'){
     head=put('새 배차 요청');head.className='quiet';
     leftText=el('p','top',left(r.msLeft));view.appendChild(leftText);
@@ -305,11 +305,11 @@ function render(r){
     asks(r.summary);
     box=scene(r.summary,[['가는 지역',r.summary.to||'운영자에게 확인해 주세요'],['타는 지역',r.summary.from||'운영자에게 확인해 주세요']]);
     if(!prev)box.className+=' near-by';
-    pay(r.payKrw);view.appendChild(el('p','lead',r.driverName+' 기사님께 온 배차예요. 먼저 수락한 한 분으로 정해져요.'));phoneBox(r.driverName);
+    pay(r.payKrw);view.appendChild(el('p','lead',r.driverName+' 기사님께 온 배차예요. 먼저 수락한 한 분으로 정해져요.'));if(!r.known)phoneBox(r.driverName);
     action('수락하기','go','accept');action('이번엔 어려워요','no','reject');
     view.appendChild(el('p','fine','호텔 이름과 손님 연락처는 수락하면 보여요.'));
   }else if(s==='accepted'){
-    head=put('배차가 확정됐어요','기사님으로 정해졌어요. 이 화면은 같은 링크로 다시 볼 수 있어요.');
+    head=put('배차가 확정됐어요','기사님으로 정해졌어요. 이 화면은 '+(inApp?'배차 바로가기에서':'같은 링크로')+' 다시 볼 수 있어요.');
     if(r.changedAfter)note('수락한 뒤에 예약 내용이 바뀌었어요. 아래 내용이 지금 예약이에요.',true);
     var d=r.details;if(d.missing.length)note('예약에 '+d.missing.join(', ')+' 정보가 없어요. 운영자에게 확인해 주세요.',true);
     asks(r.summary);
@@ -339,17 +339,20 @@ function render(r){
       replaced:['새 링크가 있어요','내용이 바뀌어서 새로 보냈어요. 나중에 받은 글에서 열어 주세요.'],
       ended:['끝난 운행이에요','손님 정보는 화면에서 지웠어요.'],
       other_device:['수락한 폰에서 열어 주세요','손님 정보를 지키려고 수락한 폰에서만 보여요. 폰을 바꿨으면 운영자에게 연락해 주세요.'],
+      by_link:['카카오톡 링크로 수락한 배차예요','손님 정보는 수락할 때 연 링크에서만 보여요. 받은 카카오톡 글에서 다시 열어 주세요.'],
+      reopen:['배차 바로가기에서 다시 열어 주세요','이 화면은 오래됐거나 로그인이 바뀌었어요. 바로가기를 열고 배차를 다시 눌러 주세요.'],
       invalid:['링크를 다시 확인해 주세요','주소가 잘렸거나 지난 링크예요. 받은 글에서 다시 눌러 주세요.']
-    }[s]||['화면을 불러오지 못했어요','잠시 뒤 다시 열어 주세요.'];
+    }[r.known&&s==='other_device'?'by_link':s]||['화면을 불러오지 못했어요','잠시 뒤 다시 열어 주세요.'];
     head=put(text[0],text[1]);
   }
+  if(inApp||s==='reopen'){var back=el('a',s==='reopen'?'call':'call no','내 배차 보기');back.href='/driver';view.appendChild(back);}
   return head;
 }
 // quiet = 저절로 다시 확인. 화면을 막지 않고, 통신이 잠깐 끊기면 보던 화면을 그대로 둔다(운행 중에 주소가 사라지지 않게). 길어지면 guard 가 가린다.
 function send(what,quiet){
   if(busy)return;
   if(!quiet){
-    if((what==='accept'||what==='reject')&&!/^(82)?0?1[0-9]{8,9}$/.test(typed)){last.notice='phone';render(last).focus();again();return;}
+    if((what==='accept'||what==='reject')&&!last.known&&!/^(82)?0?1[0-9]{8,9}$/.test(typed)){last.notice='phone';render(last).focus();again();return;}
     busy=true;view.querySelectorAll('button').forEach(function(b){b.disabled=true;});
   }
   var mine=++turn,asked=Date.now(),stay=moved,shown=!!last&&last.state==='accepted';clearTimeout(timer);
@@ -362,7 +365,7 @@ function send(what,quiet){
     if(mine!==turn)return; // 그 사이 다른 단추를 눌렀거나 다른 링크를 열었다
     if(!body.ok)throw new Error('failed');
     var r=body.data,press=what==='accept'||what==='reject',just=what==='accept'&&r.state==='accepted';busy=false;if(just)wonAt=asked;
-    if(press&&(r.state==='accepted'||r.state==='rejected'))myPhone(last&&last.driverName||r.driverName,typed);
+    if(press&&typed&&(r.state==='accepted'||r.state==='rejected'))myPhone(last&&last.driverName||r.driverName,typed);
     // 손님 정보(details)는 guest 로 물은 답에만 있다. 답은 물어본 뒤의 일을 모르므로, 묻고 나서 화면을 덮었다 열었거나 5초 넘게 걸린 답은 버리고 다시 묻는다.
     // 보던 화면은 느린 확인만으로 가리지 않는다(운행 중에 주소가 사라지지 않게).
     // due = 마지막으로 확인된 때에서 10분. 그 앞에 물은 답이 그 뒤에 오면, 이미 가려진 화면에서도 버리고 다시 묻는다.
@@ -392,7 +395,7 @@ function send(what,quiet){
   })
   .then(function(){clearTimeout(limit);});
 }
-window.addEventListener('hashchange',function(){token=read();memory='';opened={};last=null;okAt=wonAt=scrolled=0;busy=false;typed='';turn++;stopRoad();put('불러오는 중이에요');send('view');}); // 앞 배차의 손님 정보를 먼저 지우고, 10분도 보던 자리도 새로 센다
+window.addEventListener('hashchange',function(){token=read();memory='';opened={};last=null;okAt=wonAt=scrolled=0;busy=false;typed='';inApp=false;turn++;stopRoad();put('불러오는 중이에요');send('view');}); // 앞 배차의 손님 정보를 먼저 지우고, 10분도 보던 자리도 새로 센다
 document.addEventListener('visibilitychange',resume);
 window.addEventListener('online',ask);
 window.addEventListener('pageshow',function(e){if(e.persisted)resume();});
