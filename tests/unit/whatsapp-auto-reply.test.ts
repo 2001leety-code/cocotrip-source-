@@ -237,6 +237,28 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
       expect(context.prompts[0]).not.toMatch(/119|swelling|peanut|sick|dietary/i);
     }
   });
+  it('an illness told in several messages stays out whole, not only the message that names it', async () => {
+    const context = setup();
+    await context.post('My mother is diabetic');
+    await context.post('she needs to eat every two hours and cannot stand long');
+    await context.settle();
+    expect(context.prompts).toEqual([]);
+    await context.ask('Is there WiFi in the van?');
+    expect(context.prompts).toHaveLength(1);
+    expect(context.prompts[0]).not.toMatch(/two hours|stand long|diabetic/);
+    expect(context.prompts[0]).toContain('Is there WiFi in the van?');
+    // The translation reads only the harmless question too, and both parts say why they have none.
+    expect(context.translations.map(item => item.input)).toEqual([expect.stringContaining('Is there WiFi in the van?')]);
+    const ids = Object.keys(context.db.__dump()).filter(path => path.startsWith('whatsapp_auto_replies/')).map(path => path.split('/')[1]);
+    expect((await Promise.all(ids.map(id => readAutoReply(context.db, id)))).filter(row => row?.personal)).toHaveLength(2);
+  });
+  it('a message to a person is still translated for the operator', async () => {
+    const context = setup();
+    await context.ask('HUMAN');
+    await context.ask('Is there WiFi in the van?');
+    expect(context.prompts).toEqual([]);
+    expect(context.translations.at(-1)?.input).toContain('Is there WiFi in the van?');
+  });
   it('119 given because of an allergy named before does not reach the AI with the next question', async () => {
     const context = setup();
     await context.ask('I have a peanut allergy');
@@ -278,8 +300,8 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     const context = setup();
     await context.ask('Is there WiFi? Call +82 10-1234-5678 or guest.one@example.test, we are 4 people on 27 Dec');
     expect(context.prompts[0]).toContain('Is there WiFi? Call [number] or [email], we are 4 people on 27 Dec');
-    await context.ask('WiFi？ ０９０－１２３４－５６７８ / (02) 123 4567 / 010·1234·5678');
-    expect(context.prompts[1]).not.toMatch(/[\d０-９]{4}/);
+    await context.ask('WiFi？ ０９０－１２３４－５６７８ / (02) 123 4567 / 010·1234·5678 / 123-4567 / 7654321');
+    expect(context.prompts[1]).not.toMatch(/[\d０-９]{3}/);
   });
   it('somebody hurt still gets 119 and 112 first, and no AI', async () => {
     const context = setup();

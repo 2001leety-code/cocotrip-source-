@@ -167,6 +167,6 @@ export async function loadExternalInboxDetail({ db, id, configs, nowMs, timeoutM
     bounded(readAutoReply(db, id), timeoutMs).catch(() => null),
     bounded(readKoreanTranslation(db, id), timeoutMs).catch(() => ''),
   ]);
-  return { ...message, ...(autoReply ? { autoReply } : {}), ...(textKo ? { textKo } : {}),
-    ...(!textKo && needsKorean(message.text) && namesPersonalMatter(message.text) ? { notForAi: true } : {}) };
+  return { ...message, ...(autoReply ? { autoReply: { ...autoReply, personal: undefined } } : {}), ...(textKo ? { textKo } : {}),
+    ...(!textKo && needsKorean(message.text) && (namesPersonalMatter(message.text) || autoReply?.personal) ? { notForAi: true } : {}) };
 }

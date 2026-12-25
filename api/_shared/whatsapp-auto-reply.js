@@ -171,30 +171,36 @@ async function claim(input) {
         texts.set(id, snapshot.exists && snapshot.data().kind === 'text' ? snapshot.data().text : '');
       }
     }
+    const asked = question.map(row => texts.get(row.id) || '').filter(text => text.trim()).join('\n');
+    const personal = namesPersonalMatter(asked);
     for (const row of waiting) {
       tx.set(db.collection(AUTO_REPLIES).doc(row.id), { status: stop ? 'handed' : 'answering', answeredBy: messageId,
-        reason: stop, needsStaff: Boolean(stop), updatedAtMs: nowMs }, { merge: true });
+        reason: stop, needsStaff: Boolean(stop), personal, updatedAtMs: nowMs }, { merge: true });
     }
-    const asked = question.map(row => texts.get(row.id) || '').filter(text => text.trim()).join('\n');
-    if (stop) return { stop, waiting: waiting.length, question: asked };
+    // For the Korean translation: only from a consultation that may be read, with the switch on, and never a part of a sensitive question.
+    const translatable = !turn.envelope || !open || personal ? [] : question.map(row => ({ messageId: row.id, text: texts.get(row.id) || '' })).filter(item => item.text.trim());
+    if (stop) return { stop, waiting: waiting.length, question: asked, translatable };
     refs.forEach(({ ref }, index) => tx.set(ref, { count: used[index] + 1, updatedAtMs: nowMs }));
-    return { stop: '', waiting: waiting.length, ids: waiting.map(row => row.id), first: inSession === 0, lastLanguage: before.length ? before.at(-1).data.language : '',
+    return { stop: '', translatable, waiting: waiting.length, ids: waiting.map(row => row.id), first: inSession === 0, lastLanguage: before.length ? before.at(-1).data.language : '',
       question: asked,
       nonText: question.some(row => !texts.get(row.id).trim()),
-      earlier: before.map(row => texts.get(row.id)) };
+      earlier: before.map(row => texts.get(row.id)),
+      // A question can name an illness in one message and go on in the next: only the whole one was judged, so its parts stay out as well.
+      earlierForAi: before.filter(row => row.data.personal !== true).map(row => texts.get(row.id)) };
   });
 }
 
 /** The AI only picks a manual number: it needs no phone number, booking number or mail address that the guest typed. */
 const withoutContacts = text => text.normalize('NFKC').replace(/[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}/gi, '[email]')
-  .replace(/\+?\(?\d(?:[^\p{L}\d\n]{0,3}\d){7,}/gu, '[number]');
+  .replace(/\+?\(?\d(?:[^\p{L}\d\n]{0,3}\d){6,}/gu, '[number]');
 
-async function askManual({ question, earlier, createModel, recordUsage }) {
+async function askManual({ question, earlier, earlierForAi, createModel, recordUsage }) {
   try {
     // Without a separate consent no AI reads words about health, a diet or a belief: not now, and not as an earlier turn.
     if (namesPersonalMatter(question)) return { ...personalMatterReply({ customerText: question, earlier }), personal: true };
     // The bot's own earlier replies stay out altogether: one of them can tell about such words too ("call 119", the entry about food).
-    const past = earlier.filter(text => !namesPersonalMatter(text)).map(text => ({ role: 'user', text: withoutContacts(text) }));
+    const safe = earlierForAi.filter(text => !namesPersonalMatter(text));
+    const past = (namesPersonalMatter([...safe, question].join('\n')) ? [] : safe).map(text => ({ role: 'user', text: withoutContacts(text) }));
     const entries = loadChatEntries();
     const model = await createModel({ model: 'gemini-2.5-flash', systemInstruction: buildChatInstruction(entries),
       generationConfig: { temperature: 0, maxOutputTokens: 200, thinkingConfig: { thinkingBudget: 0 } } });
@@ -274,7 +280,7 @@ async function sendOnce(send, envelope, text, now) {
  * Every path that leaves a question without an answer calls alert.
  */
 export async function runAutoReply({ db, sessionId, messageId, inboxConfig, now = Date.now, send, alert, createModel, recordUsage = () => {},
-  isOpen, wait = ms => new Promise(resolve => { setTimeout(resolve, ms); }), limits = AUTO_REPLY_LIMITS }) {
+  translate = async () => {}, isOpen, wait = ms => new Promise(resolve => { setTimeout(resolve, ms); }), limits = AUTO_REPLY_LIMITS }) {
   const input = { db, sessionId, messageId, now, limits, createModel, recordUsage,
     resolve: createWhatsAppReplyResolver({ db, inboxConfig, now }) };
   // Quick messages in a row are one question: the last one answers for all of them.
@@ -282,6 +288,15 @@ export async function runAutoReply({ db, sessionId, messageId, inboxConfig, now 
   // The switch once more: it may have gone off while the messages were gathered, and then no AI reads them.
   const turn = await claim({ ...input, open: await isOpen() });
   if (!turn) return { code: 'SUPERSEDED' };
+  // Beside the reply, never in its way.
+  const translating = Promise.all(turn.translatable.map(item => translate(item))).catch(() => {});
+  try {
+    return await answerTurn(turn, { ...input, send, alert, isOpen });
+  } finally { await translating; }
+}
+
+async function answerTurn(turn, input) {
+  const { db, messageId, now, send, alert, isOpen } = input;
   if (turn.stop) {
     await alert(soundsHurt(turn.question) ? 'danger' : 'handed', { count: turn.waiting });
     return { code: turn.stop };
@@ -379,6 +394,6 @@ export async function readAutoReply(db, messageId) {
   }
   return { status: ['waiting', 'answering', 'sending', 'sent', 'unknown', 'failed', 'handed'].includes(row.status) ? row.status : 'unknown',
     text: typeof row.text === 'string' ? row.text.slice(0, 4000) : '', textKo: typeof row.textKo === 'string' ? row.textKo.slice(0, 8000) : '',
-    language: LANGUAGES.includes(row.language) ? row.language : 'en', needsStaff: row.needsStaff === true,
+    language: LANGUAGES.includes(row.language) ? row.language : 'en', needsStaff: row.needsStaff === true, personal: own.personal === true,
     atMs: Number.isSafeInteger(row.updatedAtMs) ? row.updatedAtMs : 0 };
 }
