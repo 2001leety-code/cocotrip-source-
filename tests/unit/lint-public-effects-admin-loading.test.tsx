@@ -73,7 +73,7 @@ describe('admin loading lifecycle', () => {
     expect(state.subscriptions.every(({ unsubscribe }) => unsubscribe.mock.calls.length === 1)).toBe(true);
   });
 
-  it('does not subscribe for a non-admin account and retains its completed loading state across an admin transition', async () => {
+  it('does not subscribe for a non-admin account, and says it is loading (not 0) until the first answer after each admin transition', async () => {
     const view = render(<MemoryRouter><AdminPayments /></MemoryRouter>);
     expect(screen.getByText('관리자 전용 페이지입니다.')).toBeTruthy();
     expect(state.subscriptions).toHaveLength(0);
@@ -81,8 +81,9 @@ describe('admin loading lifecycle', () => {
     state.user = { email: '2001leety@gmail.com', getIdToken: async () => 'token' };
     view.rerender(<MemoryRouter><AdminPayments /></MemoryRouter>);
     await waitFor(() => expect(state.subscriptions).toHaveLength(1));
-    expect(view.container.querySelector('.animate-spin')).toBeNull();
+    expect(view.container.querySelector('.animate-spin')).not.toBeNull();
     await act(async () => { state.subscriptions[0].receive({ docs: [] }); });
+    expect(view.container.querySelector('.animate-spin')).toBeNull();
 
     state.user = null;
     view.rerender(<MemoryRouter><AdminPayments /></MemoryRouter>);
@@ -92,6 +93,6 @@ describe('admin loading lifecycle', () => {
     state.user = { email: '2001leety@gmail.com', getIdToken: async () => 'token' };
     view.rerender(<MemoryRouter><AdminPayments /></MemoryRouter>);
     await waitFor(() => expect(state.subscriptions).toHaveLength(2));
-    expect(view.container.querySelector('.animate-spin')).toBeNull();
+    expect(view.container.querySelector('.animate-spin')).not.toBeNull();
   });
 });

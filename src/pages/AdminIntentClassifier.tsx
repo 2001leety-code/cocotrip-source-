@@ -196,6 +196,8 @@ export default function AdminIntentClassifier() {
     return () => { cancelled = true; };
   }, []);
 
+  // 서버 답을 받은 적이 있을 때만 '없음' 이라고 말한다.
+  const emptyText = stats ? '데이터 없음' : loading ? '확인 중' : '확인 실패';
   const thisWeek = stats?.thisWeek;
   const lastWeek = stats?.lastWeek;
 
@@ -251,7 +253,7 @@ export default function AdminIntentClassifier() {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <MetricCard
               label="총 modify 요청"
-              value={`${formatNumber(thisWeek?.totalRequests)} 건`}
+              value={thisWeek ? `${formatNumber(thisWeek.totalRequests)} 건` : emptyText}
               hint={lastWeek ? `지난주 ${formatNumber(lastWeek.totalRequests)} 건` : undefined}
             />
             <MetricCard
@@ -269,7 +271,7 @@ export default function AdminIntentClassifier() {
             <MetricCard
               label="평균 elapsed"
               value={thisWeek?.avgElapsedMs ? `${formatNumber(thisWeek.avgElapsedMs)}ms` : '-'}
-              hint={`평균 rule confidence ${thisWeek && thisWeek.avgRuleConfidence != null ? thisWeek.avgRuleConfidence : '-'}`}
+              hint={`평균 rule confidence ${thisWeek && thisWeek.avgRuleConfidence != null ? thisWeek.avgRuleConfidence.toFixed(2) : '-'}`}
               warning={elapsedWarning}
             />
           </div>
@@ -279,18 +281,18 @@ export default function AdminIntentClassifier() {
         <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="bg-[#181b22] rounded-2xl  border border-white/[0.08] p-5">
             <h3 className="text-sm font-bold text-white mb-3">{distributionLabel} — 이번 주</h3>
-            <BarChart data={thisWeek?.intentDistribution || {}} emptyLabel="데이터 없음" />
+            <BarChart data={thisWeek?.intentDistribution || {}} emptyLabel={emptyText} />
           </div>
           <div className="bg-[#181b22] rounded-2xl  border border-white/[0.08] p-5">
             <h3 className="text-sm font-bold text-white mb-3">{distributionLabel} — 지난 주</h3>
-            <BarChart data={lastWeek?.intentDistribution || {}} emptyLabel="데이터 없음" />
+            <BarChart data={lastWeek?.intentDistribution || {}} emptyLabel={emptyText} />
           </div>
         </section>
 
         {/* 언어 분포 */}
         <section className="bg-[#181b22] rounded-2xl  border border-white/[0.08] p-5">
           <h3 className="text-sm font-bold text-white mb-3">언어 분포 (이번 주)</h3>
-          <BarChart data={thisWeek?.languageBreakdown || {}} emptyLabel="데이터 없음" />
+          <BarChart data={thisWeek?.languageBreakdown || {}} emptyLabel={emptyText} />
         </section>
 
         {/* 폴백 sample 으로부터 추출한 keyword 후보 */}
@@ -300,7 +302,7 @@ export default function AdminIntentClassifier() {
             {trainingDataLabel}
           </h3>
           {trainingHints.length === 0 ? (
-            <p className="text-sm text-slate-400 italic">폴백 sample 없음 — 데이터 누적 대기.</p>
+            <p className="text-sm text-slate-400 italic">{stats ? '폴백 sample 없음 — 데이터 누적 대기.' : emptyText}</p>
           ) : (
             <div className="overflow-x-auto max-w-full">
               <table className="w-full min-w-[560px] text-sm">
@@ -335,10 +337,10 @@ export default function AdminIntentClassifier() {
               <Database className="w-4 h-4 text-violet-200" />
               최근 100건 로그
             </h3>
-            <span className="text-xs text-slate-400">{recentLogs.length}건</span>
+            <span className="text-xs text-slate-400">{stats ? `${recentLogs.length}건` : emptyText}</span>
           </div>
           {recentLogs.length === 0 ? (
-            <div className="p-8 text-center text-slate-400 text-sm">데이터 없음</div>
+            <div className="p-8 text-center text-slate-400 text-sm">{emptyText}</div>
           ) : (
             <div className="overflow-x-auto max-w-full">
               <table className="w-full min-w-[560px] text-sm">
