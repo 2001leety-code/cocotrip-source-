@@ -45,7 +45,7 @@ const PLANS: Plan[] = [
 
 /** 진짜 저장소처럼 select 를 걸면 그 칸만 돌려준다. ignoreSelect = 예전처럼 통째로 받았을 때. */
 function fakeDb({ ignoreSelect = false, broken = '' } = {}) {
-  const calls = { selected: [] as string[][], full: [] as string[], counted: [] as string[] };
+  const calls = { selected: [] as string[][], full: [] as string[], counted: [] as string[], since: {} as Record<string, unknown> };
   const pick = (doc: Plan, fields: string[]) => {
     const out: Plan = {};
     for (const field of fields) {
@@ -58,7 +58,7 @@ function fakeDb({ ignoreSelect = false, broken = '' } = {}) {
     return out;
   };
   const query = (name: string, fields: string[] | null) => ({
-    where: () => query(name, fields), orderBy: () => query(name, fields), limit: () => query(name, fields),
+    where: (_field: string, _op: string, value: unknown) => { calls.since[name] = value; return query(name, fields); }, orderBy: () => query(name, fields), limit: () => query(name, fields),
     select: (...next: string[]) => { calls.selected.push(next); return query(name, next); },
     count: () => ({ get: async () => {
       if (name === broken) throw new Error('index missing');
@@ -103,6 +103,9 @@ describe('AI plan quality reads only what it uses', () => {
     expect(light.calls.selected).toHaveLength(1);
     expect(light.calls.selected[0]).not.toContain('days');
     expect(light.calls.counted.sort()).toEqual(['cs_tickets', 'error_log', 'plan_complaints']);
+    // 저장소는 종류가 같은 값끼리만 견준다: error_log 는 숫자, 나머지는 날짜로 저장된다
+    expect(typeof light.calls.since.error_log).toBe('number');
+    expect(light.calls.since.cs_tickets).toBeInstanceOf(Date);
   });
 
   it('a signal that cannot be counted is named, and the rest is still shown', async () => {
@@ -112,6 +115,7 @@ describe('AI plan quality reads only what it uses', () => {
     expect(body._collectionErrors).toEqual({ cs_tickets: 'index missing' });
     expect(body._collectionMissing).toEqual([]);
     expect(body.userReportCount).toBe(2);
+    expect(body.csTicketCount).toBeNull(); // 못 센 것은 0 이 아니다
   });
 });
 

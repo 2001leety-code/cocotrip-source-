@@ -168,6 +168,12 @@ function QualityDashboard() {
       <div className="space-y-6 p-4">
 
       {/* PR-D: 수집 미작동 컬렉션 배너 (silent fail 금지 — 운영자 즉시 인지) */}
+      {(data._collectionMissing || []).length === 0 && Object.keys(data._collectionErrors || {}).length > 0 && (
+        <p role="alert" className="border-l-2 border-red-400 pl-3 text-sm leading-6 text-red-200">
+          세지 못한 자료가 있습니다: {Object.keys(data._collectionErrors || {}).join(', ')}. 아래에서 줄표(—)로 보이는 것은 0 이라는 뜻이 아닙니다.
+        </p>
+      )}
+
       {data._collectionMissing && data._collectionMissing.length > 0 && (
         <section className="bg-red-500/15 border border-red-500/40 rounded-2xl p-4 flex gap-3 items-start">
           <AlertTriangle className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" />

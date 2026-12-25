@@ -167,18 +167,18 @@ async function fetchCollectionWithExistenceProbe(db, name, sinceDate) {
   }
 }
 
-// 개수만 필요할 때: 문서를 내려받지 않고 센다. 없는 컬렉션·실패 표시는 위와 같다.
-async function countWithExistenceProbe(db, name, sinceDate) {
+// 개수만 필요할 때: 문서를 내려받지 않고 센다. 못 셌으면 0 이 아니라 null 이다.
+async function countWithExistenceProbe(db, name, since) {
   try {
-    const snap = await db.collection(name).where('createdAt', '>=', sinceDate).count().get();
+    const snap = await db.collection(name).where('createdAt', '>=', since).count().get();
     return { count: snap.data().count, missing: false };
   } catch (e) {
     try {
       const probe = await db.collection(name).limit(1).get();
-      if (probe.empty) return { count: 0, missing: true, error: `empty collection: ${e.message}` };
-      return { count: 0, missing: false, error: e.message };
+      if (probe.empty) return { count: null, missing: true, error: `empty collection: ${e.message}` };
+      return { count: null, missing: false, error: e.message };
     } catch (probeErr) {
-      return { count: 0, missing: true, error: probeErr.message };
+      return { count: null, missing: true, error: probeErr.message };
     }
   }
 }
@@ -187,7 +187,8 @@ async function countWithExistenceProbe(db, name, sinceDate) {
 export async function countQualitySignals(db, sinceMs) {
   const sinceDate = new Date(sinceMs);
   const names = [QUALITY_COLLECTIONS.complaints, QUALITY_COLLECTIONS.tickets, QUALITY_COLLECTIONS.errors];
-  const results = await Promise.all(names.map((name) => countWithExistenceProbe(db, name, sinceDate)));
+  // error_log 의 createdAt 은 숫자(ms)다(telegram-throttle.js). 날짜 값과 견주면 저장소가 종류가 다르다고 모두 빼서 늘 0 이었다.
+  const results = await Promise.all(names.map((name) => countWithExistenceProbe(db, name, name === QUALITY_COLLECTIONS.errors ? sinceMs : sinceDate)));
   const _collectionMissing = names.filter((_, i) => results[i].missing);
   const _collectionErrors = Object.fromEntries(names.flatMap((name, i) => (results[i].error ? [[name, results[i].error]] : [])));
   const [complaints, tickets, errors] = results.map((r) => r.count);
