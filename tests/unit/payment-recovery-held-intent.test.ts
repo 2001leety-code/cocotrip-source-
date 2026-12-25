@@ -189,23 +189,23 @@ describe('held retry intent — single capture', () => {
     expect(cronRunnable(db.rows)).toEqual([]);
   });
 
-  it('a booking externally marked REFUND_PENDING during the mandatory checks blocks release: intent closed, no processor, non-active 202 answer, replay effect-free', async () => {
+  it('a booking externally marked REFUND_PENDING during the mandatory checks blocks release: intent closed, no processor, the order is closed as being refunded, replay effect-free', async () => {
     provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(SINGLE, '100.00') } });
     effects.promo.mockImplementation(async () => {
       db.rows.set(`bookings/${SINGLE}`, { ...db.rows.get(`bookings/${SINGLE}`), status: 'REFUND_PENDING', refundReason: 'operator' });
       return { ok: true, usedCount: 1, maxUses: 50 };
     });
     const state = await single();
-    expect(state.status).toBe(202);
-    expect(state.body).toMatchObject({ ok: false, code: 'PAYMENT_RECOVERY_PENDING', paymentStatus: 'CAPTURED', bookingStatus: 'BOOKING_STOPPED', finalized: false, retryable: false, reviewReason: 'booking_stopped' });
+    expect(state.status).toBe(409);
+    expect(state.body).toMatchObject({ ok: false, code: 'ORDER_CLOSED', paymentStatus: 'CAPTURED', closed: true, closedAs: 'refunding', finalized: true, retryable: false });
     expect(effects.processor).not.toHaveBeenCalled();
     expect(effects.refund).not.toHaveBeenCalled();
     expect(db.rows.get(`${RETRIES}/${SINGLE}`)).toMatchObject({ status: 'permanent-failure', attempts: 0, lastFailureReason: 'booking_stopped:REFUND_PENDING', payload: { orderID: SINGLE, bookingDocKeys: expect.arrayContaining(['memo']) } });
     expect(db.rows.get(`bookings/${SINGLE}`)).toMatchObject({ status: 'REFUND_PENDING', refundReason: 'operator', memo: 'ORIGINAL' });
     expect(cronRunnable(db.rows)).toEqual([]);
     const replay = await single({ orderID: SINGLE, reconcile: true });
-    expect(replay.status).toBe(202);
-    expect(replay.body).toMatchObject({ bookingStatus: 'BOOKING_STOPPED', replayed: true });
+    expect(replay.status).toBe(409);
+    expect(replay.body).toMatchObject({ code: 'ORDER_CLOSED', closed: true, replayed: true });
     expect(effects.processor).not.toHaveBeenCalled();
     expect(effects.promo).toHaveBeenCalledTimes(1);
     expect(effects.slotConfirm).not.toHaveBeenCalled();
@@ -276,13 +276,13 @@ describe('held retry intent — cart capture', () => {
     expect(cronRunnable(db.rows)).toEqual([]);
     const replay = await cart({ orderID: CART, reconcile: true });
     expect(replay.status).toBe(200);
-    expect(provider.calls).toHaveLength(1);
+    expect(provider.calls.filter((c) => c.method === 'POST')).toHaveLength(1);
     expect(effects.processor).toHaveBeenCalledTimes(2);
     expect(db.rows.get(`${RETRIES}/${CART}__L0`)).toMatchObject({ status: 'done', attempts: 0 });
     expect(db.rows.get(`${RETRIES}/${CART}__L1`)).toMatchObject({ status: 'done', attempts: 0 });
   });
 
-  it('a cancelled child blocks only its own line; a cart whose every line is stopped answers a non-active 202', async () => {
+  it('a cancelled child blocks only its own line; a cart whose every line is stopped is closed', async () => {
     provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(CART, '150.00') } });
     db.rows.set(`bookings/${CART}__L0`, { status: 'CANCELLED', bookingRef: `${CART}__L0`, memo: 'KEEP' });
     expect((await cart()).status).toBe(200);
@@ -296,11 +296,11 @@ describe('held retry intent — cart capture', () => {
     db.rows.set(`bookings/${CART}__L0`, { status: 'REFUNDED' });
     db.rows.set(`bookings/${CART}__L1`, { status: 'REFUND_PENDING' });
     const state = await cart();
-    expect(state.status).toBe(202);
-    expect(state.body).toMatchObject({ bookingStatus: 'BOOKING_STOPPED', reviewReason: 'booking_stopped', finalized: false });
+    expect(state.status).toBe(409);
+    expect(state.body).toMatchObject({ code: 'ORDER_CLOSED', closed: true, finalized: true });
     expect(effects.processor).not.toHaveBeenCalled();
     expect(cronRunnable(db.rows)).toEqual([]);
-    expect((await cart({ orderID: CART, reconcile: true })).body).toMatchObject({ bookingStatus: 'BOOKING_STOPPED', replayed: true });
+    expect((await cart({ orderID: CART, reconcile: true })).body).toMatchObject({ code: 'ORDER_CLOSED', replayed: true });
     expect(effects.processor).not.toHaveBeenCalled();
   });
 

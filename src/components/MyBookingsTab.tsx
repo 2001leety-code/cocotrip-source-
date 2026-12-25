@@ -39,6 +39,7 @@ interface Booking {
   refundedAmount: number;
   /** PayPal 이 아직 처리 중 — "환불됨"으로 보이지 않는다. 옛 응답엔 없음. */
   refundPending?: boolean;
+  seatPending?: boolean;
   /** 일부만 돌려드린 예약. 옛 응답엔 없음. */
   refundPartial?: boolean;
   canRefund: boolean;
@@ -286,7 +287,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
           <div className="flex items-start justify-between gap-3 mb-2">
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 mb-1">
-                <StatusBadge status={b.status} partial={b.refundPartial} pending={b.refundPending} i18n={i18n} copy={translations[language].bookingManage} />
+                <StatusBadge status={b.status} partial={b.refundPartial} pending={b.refundPending || b.seatPending} i18n={i18n} copy={translations[language].bookingManage} />
                 <span className="text-[11px] text-white/55 font-mono">{b.bookingRef}</span>
               </div>
               <p className="text-white text-sm font-medium customer-booking-card-title">{bookingService(b.productType, language, prettyProductLabel(b.productType, language))}</p>
@@ -734,7 +735,7 @@ function BookingDetailModal({
 
         <div className="p-5 space-y-2.5 text-sm overflow-y-auto">
           <DetailRow label={fallback.bookingRef} value={<code className="text-[#C4956A] font-mono text-xs">{booking.bookingRef}</code>} />
-          <DetailRow label={translations[language].bookingManage.bmStatus} value={<StatusBadge status={booking.status} partial={booking.refundPartial} pending={booking.refundPending} i18n={i18n} copy={translations[language].bookingManage} />} />
+          <DetailRow label={translations[language].bookingManage.bmStatus} value={<StatusBadge status={booking.status} partial={booking.refundPartial} pending={booking.refundPending || booking.seatPending} i18n={i18n} copy={translations[language].bookingManage} />} />
           {/* 예약 진행 타임라인 (가이드 P10) — b.status 실값 기반. 조작된 시각·단계 없음. */}
           <div className="pt-0.5 pb-1">
             <BookingStatusTimeline
@@ -884,7 +885,7 @@ function DetailRow({ label, value }: { label: string; value: React.ReactNode }) 
 function StatusBadge({ status, partial, pending, i18n, copy }: { status: string; partial?: boolean; pending?: boolean; i18n: ReturnType<typeof getWizardI18n>; copy: { bmStatusProcessing: string; bmStatusRefundDelayed: string; bmStatusPartlyRefunded: string } }) {
   const waiting = { label: copy.bmStatusProcessing, color: 'text-amber-300', bg: 'bg-amber-500/10 border-amber-500/25' };
   const map: Record<string, { label: string; color: string; bg: string }> = {
-    CONFIRMED: { label: i18n.statusConfirmed, color: 'text-emerald-300', bg: 'bg-emerald-500/10 border-emerald-500/25' },
+    CONFIRMED: pending ? waiting : { label: i18n.statusConfirmed, color: 'text-emerald-300', bg: 'bg-emerald-500/10 border-emerald-500/25' },
     MODIFIED:  { label: i18n.statusModified,  color: 'text-amber-300',   bg: 'bg-amber-500/10 border-amber-500/25' },
     CANCELED:  { label: i18n.statusCanceled,  color: 'text-red-300',     bg: 'bg-red-500/10 border-red-500/25' },
     // 관리자·PayPal 쪽에서 환불한 예약. 일부만 돌려드렸으면 "취소됨"이 아니다.
@@ -899,7 +900,7 @@ function StatusBadge({ status, partial, pending, i18n, copy }: { status: string;
   const entry = map[status] ?? { label: status, color: 'text-white/50', bg: 'bg-white/5 border-white/10' };
   return (
     <span className={`customer-booking-badge inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border ${entry.color} ${entry.bg}`}>
-      {status === 'CONFIRMED' && <Check size={9} />}
+      {status === 'CONFIRMED' && !pending && <Check size={9} />}
       {entry.label}
     </span>
   );

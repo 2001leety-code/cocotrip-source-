@@ -32,7 +32,7 @@ import { recordPaymentReview, buildPaymentReviewResponse } from './_shared/payme
 import { internalApiBase } from './_shared/internal-base-url.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import {
-  closeOver, refundedInFull, REFUNDED_BEFORE_BOOKING,
+  closeOver, closedAsOf, answerFromBooking, SEAT_FULL, refundedInFull, mayShowOrderDetails, withoutOrderDetails,
   isSameOrderProven, isOtherMember, mustHideContact, isGuestOrder, findLaterPaidOrder, lockPaymentStatus, isLegacyOpenSnapshot, verifyBearerUid, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
   persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, makeRetryPersister, recordProcessorResult, updateAttempt,
   releaseAttemptClaim, discardAttempt, finalizeAttempt, pendingPaymentResponse, notCapturedResponse, withBackoff,
@@ -135,6 +135,8 @@ export default async function handler(req, res) {
       res.writeHead(409, JSON_CORS);
       return res.end(JSON.stringify(_err(intentErr.message, intentErr.code || 'RECOVERY_INTENT_INVALID')));
     }
+    /** 끝난 주문의 환불 사실은 그 주문의 손님에게만 말한다(같은 브라우저를 다른 사람이 쓸 수 있다). */
+    const hideClosed = (answer, whose, later) => (answer.code !== 'ORDER_CLOSED' || mayShowOrderDetails({ snapshot, intent: whose, askerUid: verifiedUid, later }) ? answer : withoutOrderDetails(answer));
     const acquired = await acquirePaymentAttempt({
       db, orderID, flow: 'cart', environment: isSandbox ? 'sandbox' : 'live', requestKey: `${orderID}-cart-cap`, intent, userEmail, product: 'cart',
       createIfMissing: !reconcileOnly, allowRecovery: sameOrderProven, intentProven: sameOrderProven, // r22 S1
@@ -171,9 +173,13 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify(_err('Order already processed', 'DUPLICATE_ORDER')));
     }
     if (acquired.kind === 'finalized') {
-      const stored = acquired.lock.finalResponse || { status: 200, body: _ok({ orderID, message: 'Cart booking already confirmed.' }) };
+      let stored = acquired.lock.finalResponse || { status: 200, body: _ok({ orderID, message: 'Cart booking already confirmed.' }) };
+      try { stored = (await answerFromBooking({ db, orderID, flow: 'cart', lock: acquired.lock, childIDs: snapshot.lines.map((line, i) => `${orderID}__${line.lineId || `L${i}`}`) })) || stored; } catch (readErr) {
+        console.warn('[captureCartOrder] bookings not readable on replay — answered as checking:', orderID, readErr.message);
+        stored = { status: 202, body: pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: 'CAPTURED' }) };
+      }
       res.writeHead(stored.status || 200, JSON_CORS);
-      return res.end(JSON.stringify({ ...stored.body, replayed: true }));
+      return res.end(JSON.stringify({ ...hideClosed(stored.body, acquired.lock.intent, true), replayed: true }));
     }
     if (acquired.kind === 'duplicate') {
       if (acquired.lock.reviewQuarantined === true) {
@@ -307,16 +313,17 @@ export default async function handler(req, res) {
       }
     }
     if (reconciled.state !== 'captured') {
+      const paidBefore = !!(attempt.lock || {}).captureVerified; // 돈은 받은 것을 봤고, 지금도 그대로인지만 못 봤다
       console.error('[captureCartOrder] capture result UNKNOWN — lock retained:', orderID, reconciled.reason);
-      await updateAttempt(attempt, { ...(reconciled.sent ? { captureState: 'unknown' } : {}), lastUnknownReason: reconciled.reason || 'unknown', lastUnknownAtMs: Date.now() }).catch(() => {});
+      await updateAttempt(attempt, { ...(reconciled.sent && !paidBefore ? { captureState: 'unknown' } : {}), lastUnknownReason: reconciled.reason || 'unknown', lastUnknownAtMs: Date.now() }).catch(() => {});
       await releaseAttemptClaim(attempt);
-      if (laterPaid || !(settling || await settleWillFollow(db, orderID))) await settleAlert(throttledTelegramAlert({
+      if (laterPaid || !(paidBefore || settling || await settleWillFollow(db, orderID))) await settleAlert(throttledTelegramAlert({
         key: `cart-capture-unknown-${orderID}`, channel: 'admin', severity: 'warning',
         message: paymentAlertText('paymentUnknown', { ref: orderID, trip: snapshot, tech: ['CAPTURE_UNKNOWN', reconciled.reason] }),
         context: { orderID, reason: reconciled.reason },
       }));
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN' })));
+      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: paidBefore ? 'CAPTURED' : 'CAPTURE_UNKNOWN' })));
     }
     const capture = reconciled.capture || null;
     const stored = reconciled.verified || null;
@@ -341,9 +348,9 @@ export default async function handler(req, res) {
     if (!stored && attempt.recovering && refundedInFull(reconciled, expectedMinor)) {
       // 예약을 저장하기 전에 이미 전액 돌려드린 결제 — 예약도 알림도 없다(단건과 같음).
       console.warn('[captureCartOrder] refunded before a booking was made — closed:', orderID);
-      const closedBody = await closeOver(attempt, { ...REFUNDED_BEFORE_BOOKING, orderID, flow: 'cart' });
+      const closedBody = await closeOver(attempt, { orderID, flow: 'cart', finalOutcome: 'refunded_before_booking', closedAs: 'refunded' });
       res.writeHead(409, JSON_CORS);
-      return res.end(JSON.stringify(closedBody));
+      return res.end(JSON.stringify(hideClosed(closedBody, intent, true)));
     }
     const verdict = stored
       ? { ok: !stored.pending, pending: stored.pending, code: stored.pending ? 'CAPTURE_PENDING' : undefined, detail: 'replayed verified capture', captureID, amountMinor: stored.amountMinor, currency: stored.currency }
@@ -467,11 +474,13 @@ export default async function handler(req, res) {
     //   뒤에만 — 예약이 없는데 좌석만 차지하면 정원이 영구 오염된다(단건 bookingWriteOk 게이트 동형).
     //   slot 필드가 없는 라인(차터 등)은 readSlotFields 가 null → 스킵 = 기존 동작.
     //   실패해도 응답은 성공이다 — 돈은 이미 캡처됐고 예약도 확정됐다. 운영자 알림으로 남긴다.
+    const fullLines = []; // 자리가 없던 줄 — 그 줄만 확인 메일을 멈춘다
     if (batchOk) {
       for (const [index, line] of snapshot.lines.entries()) {
         const slot = readSlotFields(line && line.booking);
         if (!slot) continue;
         const stageKey = `slot_${line.lineId || 'L0'}`;
+        if (stages[stageKey] && stages[stageKey].code === 'SLOT_FULL_AT_CAPTURE') fullLines.push(`${orderID}__${line.lineId || `L${index}`}`);
         // 2026-12-25: an unfinished line is run again — confirmSlotLock(lineKey) counts one order's line once.
         if (stages[stageKey] && stages[stageKey].state !== 'started') continue;
         const marked = await withBackoff(() => markStage(stageKey, { state: 'started' }));
@@ -488,7 +497,7 @@ export default async function handler(req, res) {
             lineKey: stageKey,
             bookingId: `${orderID}__${line.lineId || `L${index}`}`,
             lockKey: slot.lockKey,
-            late: settling,
+            late: settling || attempt.recovering,
           });
           console.log('[captureCartOrder] slot confirmed:', { orderID, tourId: slot.tourId, date: slot.date, slot: slot.slotId, pax: slot.pax });
           await markStage(stageKey, { state: 'completed' }).catch(() => {});
@@ -506,6 +515,7 @@ export default async function handler(req, res) {
             context: { orderID, lineId: line.lineId || null, tourId: slot.tourId, date: slot.date, slotId: slot.slotId, pax: slot.pax, capacity: slot.capacity, code },
           }));
           await markStage(stageKey, { state: 'failed', code }).catch(() => {}); // after the alert, as in the single flow
+          if (code === 'SLOT_FULL_AT_CAPTURE') fullLines.push(`${orderID}__${line.lineId || `L${index}`}`);
         }
       }
     }
@@ -517,7 +527,7 @@ export default async function handler(req, res) {
     const timestamp = FieldValue.serverTimestamp();
     let retryStatus;
     try {
-      retryStatus = await releaseHeldIntents({ db, attempt, timestamp, intents: children.map((child) => ({ retryDocId: child.retryDocId, bookingId: child.childOrderID })) });
+      retryStatus = await releaseHeldIntents({ db, attempt, timestamp, holdForSeat: fullLines, intents: children.map((child) => ({ retryDocId: child.retryDocId, bookingId: child.childOrderID })) });
     } catch (releaseErr) {
       console.error('[captureCartOrder] held intent release failed — fan-out skipped (202):', releaseErr.message);
       if (releaseErr.code !== 'CLAIM_LOST') await releaseAttemptClaim(attempt);
@@ -541,10 +551,17 @@ export default async function handler(req, res) {
       }));
     }
     if (stoppedLines.length === children.length) {
-      const stoppedBody = { ...pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: 'CAPTURED' }), bookingStatus: 'BOOKING_STOPPED', reviewReason: 'booking_stopped' };
-      await finalizeAttempt(attempt, { finalOutcome: 'booking_stopped', finalResponse: { status: 202, body: stoppedBody } }).catch(() => {});
+      const over = await answerFromBooking({ db, orderID, flow: 'cart', lock: attempt.lock, childIDs: children.map((child) => child.childOrderID) }).catch(() => null);
+      const stoppedBody = await closeOver(attempt, { orderID, flow: 'cart', finalOutcome: 'booking_stopped', closedAs: (over && over.body.closedAs) || 'cancelled' });
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify(hideClosed(stoppedBody, intent, attempt.recovering)));
+    }
+    if (children.every((child) => [SEAT_FULL, 'stopped'].includes(retryStatus[child.retryDocId]))) {
+      // 모든 줄에 자리가 없다 — "확정"이라고 하지 않는다(단건과 같다).
+      const seatBody = { ...pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: 'CAPTURED' }), reviewReason: SEAT_FULL };
+      await finalizeAttempt(attempt, { finalOutcome: SEAT_FULL, finalResponse: { status: 202, body: seatBody } }).catch(() => {});
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(stoppedBody));
+      return res.end(JSON.stringify(seatBody));
     }
     //   A settle run only opens the intents: processor-retry-sweep sends them (it does not fit in the cron's time).
     if (!settling) await Promise.allSettled(children.filter((child) => shouldDispatchRetry(retryStatus[child.childOrderID])).map(async (child) => {

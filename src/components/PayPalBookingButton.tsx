@@ -23,7 +23,7 @@ import { fillPrice } from '@/lib/aiPlannerPrice';
 import { charterCheckoutExpectedUsd, charterUsdFromKrw } from '@/lib/charterUsd';
 import { GuestSignupNudge } from '@/components/GuestSignupNudge';
 import { CharterPlanPerkDone, CharterPlanPerkOffer } from '@/components/CharterPlanPerkNote';
-import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, shownOrderID, maskOrderID, readOrderRecovery, writePaymentRecovery, nextPointer, type CaptureOutcome, type PaymentRecovery } from '@/lib/paymentRecovery';
+import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, closedCopy, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, shownOrderID, maskOrderID, readOrderRecovery, writePaymentRecovery, nextPointer, type CaptureOutcome, type PaymentRecovery } from '@/lib/paymentRecovery';
 import type { Language } from '@/i18n';
 import { bookingPickupTime, hhmm } from '../../api/_shared/pickup-time.js';
 import { snapshotPickup, pickupForOrder, type PickupSnapshot, type PickupRide } from '@/lib/confirmedPickup';
@@ -446,7 +446,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       return;
     }
     // Server-proven full refund: terminal, not a booking — no success, no conversion; payment controls return.
-    if (outcome.kind === 'refunded') { clearRecovery(orderID); setError(outcome.message); setShowPaypal(false); setRateInfo(null); buttonsRendered.current = false; return; }
+    if (outcome.kind === 'refunded') { clearRecovery(orderID); setError(closedCopy(outcome, lang || 'en')); setShowPaypal(false); setRateInfo(null); buttonsRendered.current = false; return; }
     // Generic failure: an error code alone never proves the provider was not called. Keep the pointer; on a
     // fresh request ask the server once for durable evidence (an absent attempt record => NOT_CAPTURED).
     void posthogTrack('payment_failed', { planType: productType, reason: 'capture_rejected' });

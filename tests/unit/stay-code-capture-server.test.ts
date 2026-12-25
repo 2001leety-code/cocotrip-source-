@@ -132,7 +132,7 @@ describe('capturePaypalOrder — stayCode (hotel referral code)', () => {
 
     const retry = await call({ ...baseBody, stayCode: 'other-hotel' });
     expect(retry.status).toBe(200);
-    expect(provider.calls).toHaveLength(1);
+    expect(provider.calls.filter((c) => c.method === 'POST')).toHaveLength(1);
     expect(db.rows.get(BOOKING)).toMatchObject({ stayCode: 'gh-test-01' });
   });
 

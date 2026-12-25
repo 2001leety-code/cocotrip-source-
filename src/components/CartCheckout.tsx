@@ -30,7 +30,7 @@ import { snapshotCartPickups, cartPickupsForOrder, type CartPickupSnapshot, type
 import { CartConfirmedPickups } from '@/components/CartConfirmedPickups';
 import { bookingPlace, bookingRoute, bookingVehicle, cartReviewDetails } from '@/lib/bookingTravelLabel';
 import { cartPickupTime, cartPickupLabel } from '@/lib/cartPickupTime';
-import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, type CaptureOutcome, shownOrderID } from '@/lib/paymentRecovery';
+import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, closedCopy, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, type CaptureOutcome, shownOrderID } from '@/lib/paymentRecovery';
 
 type PaypalButtonsApi = { Buttons: (cfg: Record<string, unknown>) => { render: (sel: string) => void } };
 function getPaypal(): PaypalButtonsApi | undefined {
@@ -154,7 +154,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
     }
     if (outcome.kind === 'not_captured') { clearRecovery(orderId); setError(outcome.code === 'DATE_UNAVAILABLE' ? dayClosedCopy(language) : outcome.message); setStatus('error'); return; }
     // Server-proven full refund: terminal, not a booking — the cart is kept, no success state.
-    if (outcome.kind === 'refunded') { clearRecovery(orderId); setError(outcome.message); setStatus('error'); return; }
+    if (outcome.kind === 'refunded') { clearRecovery(orderId); setError(closedCopy(outcome, language)); setStatus('error'); return; }
     // Generic error: keep the pointer unless the server gives durable evidence of no capture.
     setError(outcome.message); setStatus('error');
     if (fresh) {

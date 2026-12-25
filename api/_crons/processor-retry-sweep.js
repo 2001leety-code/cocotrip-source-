@@ -23,7 +23,7 @@ import {
 } from '../_shared/booking-processor-trigger.js';
 import { internalApiBase } from '../_shared/internal-base-url.js';
 import { throttledTelegramAlert } from '../_shared/telegram-throttle.js';
-import { HELD_RETRY_STATUS, HELD_ORPHAN_AGE_MS } from '../_shared/payment-fulfillment-recovery.js';
+import { HELD_RETRY_STATUS, HELD_ORPHAN_AGE_MS, SEAT_FULL } from '../_shared/payment-fulfillment-recovery.js';
 import { heldIsHandled } from '../_shared/payment-settle.js';
 import { verifyCronRequest } from '../_shared/cron-auth.js';
 
@@ -44,6 +44,7 @@ export { HELD_ORPHAN_AGE_MS };
 export function heldOrphanIds(docs, nowMs = Date.now()) {
   return docs.filter((doc) => {
     const data = doc.data() || {};
+    if (data.heldReason === SEAT_FULL) return false; // 자리가 없어 일부러 멈췄고 이미 알렸다
     const updated = data.updatedAt;
     const updatedMs = updated && typeof updated.toMillis === 'function' ? updated.toMillis() : (Date.parse(updated) || 0);
     return nowMs - updatedMs > HELD_ORPHAN_AGE_MS;

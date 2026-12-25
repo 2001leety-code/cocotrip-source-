@@ -367,7 +367,9 @@ describe('Astra 첫 검사에서 나온 것', () => {
     expect(seats()).toBe(0);
     expect(h.alert).not.toHaveBeenCalled();
     const again = await pay({ body: { reconcile: true } });
-    expect(again).toMatchObject({ status: 409, body: { code: 'PAYMENT_NOT_CAPTURED' } }); // 손님 화면이 풀려 다시 결제할 수 있다
+    expect(again).toMatchObject({ status: 409, body: { code: 'ORDER_CLOSED', closed: true } }); // 손님 화면이 풀려 다시 결제할 수 있다
+    expect(JSON.stringify(again.body)).not.toMatch(/refund/i); // 같은 브라우저의 다음 사람일 수 있어 환불 얘기는 하지 않는다
+    expect(get(LOCK).finalResponse.body).toMatchObject({ closedAs: 'refunded', paymentStatus: 'REFUNDED' });
   }, 10_000);
 
   it('일부만 환불됐거나 거절로 바뀐 결제는 예약하지 않고 결제 검토로 넘긴다', async () => {
@@ -423,7 +425,8 @@ describe('Astra 첫 검사에서 나온 것', () => {
     h.db.__patch(`bookings/${ID}`, { status: 'CANCELED', refundID: 'RF-1' });
     at(4);
     const out = await pay({ body: { reconcile: true } });
-    expect(out).toMatchObject({ status: 409, body: { code: 'PAYMENT_NOT_CAPTURED', error: expect.stringContaining('cancelled') } });
+    expect(out).toMatchObject({ status: 409, body: { code: 'ORDER_CLOSED', closed: true } });
+    expect(get(LOCK).finalResponse.body).toMatchObject({ closedAs: 'refunding', paymentStatus: 'CAPTURED' }); // 낸 돈을 "안 냈다"고 하지 않는다
     expect(h.alert).not.toHaveBeenCalled();
   });
 
@@ -455,8 +458,71 @@ describe('Astra 첫 검사에서 나온 것', () => {
     h.db.__patch(`bookings/${ID}`, { status: 'CANCELED', refundSource: 'manual-pending' });
     const out = await pay({ body: { reconcile: true } });
     expect(out.status).toBe(409);
-    expect(out.body.error).toContain('cancelled');
-    expect(out.body.error).not.toContain('refunded');
+    expect(out.body).toMatchObject({ code: 'ORDER_CLOSED', closed: true });
+    expect(get(LOCK).finalResponse.body).toMatchObject({ closedAs: 'cancelled', paymentStatus: 'CAPTURED' });
+  });
+
+  it('결제를 확인한 지 1분 만에 환불됐거나 PayPal 이 안 보이면, 손님이 바로 다시 확인해도 확정하지 않는다', async () => {
+    const mend = breakBookingWrites();
+    await pay();
+    mend();
+    at(1);
+    paypal.down = true;
+    expect(await pay({ body: { reconcile: true } })).toMatchObject({ status: 202, body: { paymentStatus: 'CAPTURED' } });
+    expect(get(LOCK).captureState).toBe('captured');
+    paypal.down = false; paypal.captureStatus = 'REFUNDED';
+    expect(await pay({ body: { reconcile: true } })).toMatchObject({ status: 409, body: { code: 'ORDER_CLOSED' } });
+    expect(get(`bookings/${ID}`)).toBeUndefined();
+    expect(h.processor).not.toHaveBeenCalled();
+  }, 10_000);
+
+  it('예약은 저장됐고 확정 전에 끊긴 사이 돈이 환불됐으면, 웹훅이 예약을 멈출 때까지 확정하지 않고 기다렸다가 닫는다', async () => {
+    await pay({ dies: () => !!get(`bookings/${ID}`) });
+    paypal.captureStatus = 'REFUNDED';
+    expect(await runSweep(5)).toEqual({ waiting: 1 });
+    expect(get(`pending_processor_retries/${ID}`).status).toBe('held');
+    h.db.__patch(`bookings/${ID}`, { status: 'REFUNDED', lastRefundId: 'RF-1' }); // 웹훅
+    expect(await runSweep(10)).toEqual({ booking_stopped: 1 });
+    expect(get(`pending_processor_retries/${ID}`).status).toBe('permanent-failure');
+    expect(h.alert).not.toHaveBeenCalled();
+  });
+
+  it('끝난 결제를 다시 확인하면 지금 예약을 보고 답한다: 취소됐으면 "확정"이 아니고, 못 읽으면 확인 중이다', async () => {
+    expect((await pay()).status).toBe(200);
+    expect((await pay({ body: { reconcile: true } })).status).toBe(200);
+    h.db.__patch(`bookings/${ID}`, { status: 'CANCELED', refundID: 'RF-1' });
+    expect(await pay({ body: { reconcile: true } })).toMatchObject({ status: 409, body: { code: 'ORDER_CLOSED', closed: true } });
+    const collection = h.db.collection.bind(h.db);
+    h.db.collection = (name: string) => (name === 'bookings' ? { doc: () => ({ get: async () => { throw new Error('down'); } }) } : collection(name));
+    expect(await pay({ body: { reconcile: true } })).toMatchObject({ status: 202, body: { code: 'PAYMENT_RECOVERY_PENDING', paymentStatus: 'CAPTURED' } });
+    h.db.collection = collection;
+  });
+
+  it('늦게 끝난 결제 때문에 자리가 모자라면, 나중에 낸 손님에게 "확정"이라고 하지 않고 메일도 멈춘다. 운영자가 받으면 확정이 된다', async () => {
+    h.db.__set(SEATS, { slot_bookings: { s1: 9 }, slot_pending: {} });
+    const out = await pay();
+    expect(out).toMatchObject({ status: 202, body: { code: 'PAYMENT_RECOVERY_PENDING', paymentStatus: 'CAPTURED', reviewReason: 'seat_full' } });
+    expect(get(`bookings/${ID}`)).toMatchObject({ status: 'CONFIRMED', seatUnconfirmed: true });
+    expect(get(`pending_processor_retries/${ID}`)).toMatchObject({ status: 'held', heldReason: 'seat_full' });
+    expect(h.processor).not.toHaveBeenCalled();
+    expect(alertKeys()).toEqual([`slot-confirm-SLOT_FULL_AT_CAPTURE-${ID}`]);
+    expect(seats()).toBe(9);
+    at(120);
+    expect(await reportHeldOrphans(h.db, Date.now())).toEqual([]); // 이미 알린 일을 또 알리지 않는다
+    expect((await pay({ body: { reconcile: true } })).status).toBe(202);
+    h.db.__patch(`bookings/${ID}`, { seatUnconfirmed: false }); // 정산과 복구에서 다시 보냄
+    expect(await pay({ body: { reconcile: true } })).toMatchObject({ status: 200, body: { ok: true, finalized: true, data: { orderID: ID } } });
+  });
+
+  it('자리 표시가 없는 옛 주문을 손님이 이어서 끝내도 남이 잡아 둔 자리는 건드리지 않는다', async () => {
+    const other = { count: 2, expiresAt: new Date(START + 30 * MINUTE).toISOString() };
+    h.db.__set(SEATS, { slot_bookings: { s1: 4 }, slot_pending: { s1: { 'PRELOCK-B': other } } });
+    paypal.replies = ['timeout-after'];
+    await pay();
+    at(4);
+    expect((await pay({ body: { reconcile: true } })).status).toBe(200);
+    expect(seats()).toBe(6);
+    expect(get(SEATS).slot_pending.s1['PRELOCK-B']).toEqual(other);
   });
 
   it('스윕이 멈춰 있으면 미루지 않고 바로 알린다', async () => {

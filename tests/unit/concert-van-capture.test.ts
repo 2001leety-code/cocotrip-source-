@@ -100,7 +100,7 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
     expect((await call()).status).toBe(202);
     expect((await call({ ...LIES, memo: 'other', tourDate: '2031-01-01' })).status).toBe(200);
     expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject(expectedDoc(code));
-    expect(provider.calls).toHaveLength(1);
+    expect(provider.calls.filter((c) => c.method === 'POST')).toHaveLength(1);
   });
 
   // 24 h before: return = the 18:00 show, round trip = the 14:30 pickup, both 2 January KST.

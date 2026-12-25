@@ -93,7 +93,7 @@ describe('capturePaypalOrder — capture once, persist atomically, replay from s
     const retry = await call({ ...baseBody, memo: 'TAMPERED', userEmail: 'attacker@example.invalid', paxCount: 1 }, { cookie, authorization: 'Bearer owner-uid' }); // the order's own member (Astra extra review #2)
     expect(retry.status).toBe(200);
     expect(retry.body).toMatchObject({ ok: true, finalized: true, data: { orderID: ORDER, amount: '100.00', currency: 'USD' } });
-    expect(provider.calls).toHaveLength(1); // stored verified capture replayed — no second provider call
+    expect(provider.calls.map((c) => c.method)).toEqual(['POST', 'GET']); // charged once; PayPal is asked whether the money is still here
     expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject({ memo: 'ORIGINAL MEMO', userEmail: 'buyer@example.invalid', productType: 'airport_seoul_central', paxCount: 2, amountUSD: '100.00', amountKRW: 135000, createdAt: TS, processorStatus: 'completed' });
     // web-10-12: the retry intent names the booking-doc fields (memo …) instead of copying them; the original memo is on the booking doc.
     expect(db.rows.get(`pending_processor_retries/${ORDER}`)).toMatchObject({ status: 'done', payload: { orderID: ORDER, bookingDocKeys: expect.arrayContaining(['memo']) } });
@@ -106,7 +106,7 @@ describe('capturePaypalOrder — capture once, persist atomically, replay from s
     expect(again.status).toBe(200);
     expect(again.body).toMatchObject({ ok: true, finalized: true, replayed: true, data: { orderID: ORDER } });
     expect(effects.processor).toHaveBeenCalledTimes(1);
-    expect(provider.calls).toHaveLength(1);
+    expect(provider.calls).toHaveLength(2);
   });
 
   it('capture timeout => 202 CAPTURE_UNKNOWN with the record kept; the same order is reconciled by GET first and never re-POSTed once COMPLETED', async () => {
@@ -312,6 +312,7 @@ describe('capturePaypalOrder — verification review and promo stage safety', ()
     });
     db.rows.set(`bookings/${ORDER}`, { status: 'CONFIRMED', memo: 'ORIGINAL MEMO' });
     db.rows.set(`pending_processor_retries/${ORDER}`, { status: 'pending', attempts: 0, payload: { orderID: ORDER } });
+    provider.push({ method: 'GET', reply: { status: 200, body: completedOrder(ORDER, '100.00') } });
     const state = await call({ orderID: ORDER, reconcile: true });
     expect(state.status).toBe(202);
     expect(state.body).toMatchObject({ code: 'PAYMENT_RECOVERY_PENDING', paymentStatus: 'CAPTURED', finalized: false, reviewReason: 'promo_stage_unknown' });
@@ -453,22 +454,28 @@ describe('capturePaypalOrder — finalized replay surfaces a strict full-refund 
     expect(provider.calls).toHaveLength(0);
   });
 
-  it('(b) a proof that does not describe this capture (amountMinor differs) ⇒ stored body replayed unchanged', async () => {
+  it('(b) a proof that does not describe this capture (amountMinor differs) ⇒ closed as "being refunded", never as refunded', async () => {
     finalizedLock({ status: 409, body: PROMO_BODY });
     db.rows.set(`bookings/${ORDER}`, { status: 'REFUNDED', fullRefundProof: proof({ amountMinor: 9000 }) });
     const replay = await call({ orderID: ORDER, reconcile: true }, { cookie, authorization: 'Bearer owner-uid' });
     expect(replay.status).toBe(409);
-    expect(replay.body).toEqual({ ...PROMO_BODY, replayed: true });
+    expect(replay.body).toMatchObject({ code: 'ORDER_CLOSED', closed: true, closedAs: 'refunding', paymentStatus: 'CAPTURED', replayed: true });
   });
 
-  it('(c) a finalized non-promo (200 confirmed) record is never rewritten, even with a proof present', async () => {
+  it('(c) a confirmed record of a booking refunded since is not answered as confirmed; another visitor is not told about the refund', async () => {
     const confirmed = { ok: true, data: { orderID: ORDER, message: 'Booking confirmed.' } };
     finalizedLock({ status: 200, body: confirmed });
     db.rows.set(`bookings/${ORDER}`, { status: 'REFUNDED', fullRefundProof: proof() });
     const replay = await call({ orderID: ORDER, reconcile: true }, { cookie, authorization: 'Bearer owner-uid' });
-    expect(replay.status).toBe(200);
-    // The stored record is not rewritten; the answer only names the order's product (2026-12-22, Astra re-review #6).
-    expect(replay.body).toEqual({ ...confirmed, data: { ...confirmed.data, productType: 'airport_seoul_central' }, replayed: true });
+    expect(replay.status).toBe(409);
+    expect(replay.body).toMatchObject({ code: 'ORDER_CLOSED', closedAs: 'refunded', paymentStatus: 'REFUNDED', replayed: true });
+    const visitor = await call({ orderID: ORDER, reconcile: true }, { cookie });
+    expect(visitor.body).toMatchObject({ code: 'ORDER_CLOSED', closed: true, closedAs: 'closed' });
+    expect(JSON.stringify(visitor.body)).not.toMatch(/refund/i);
+    db.rows.set(`bookings/${ORDER}`, { status: 'CONFIRMED' });
+    const active = await call({ orderID: ORDER, reconcile: true }, { cookie, authorization: 'Bearer owner-uid' });
+    // The answer only names the order's product (2026-12-22, Astra re-review #6).
+    expect(active.body).toEqual({ ...confirmed, data: { ...confirmed.data, productType: 'airport_seoul_central' }, replayed: true });
   });
 
   it('(d) no proof (no booking doc) ⇒ stored promo body replayed unchanged', async () => {

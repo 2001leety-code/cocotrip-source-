@@ -147,6 +147,8 @@ export default async function handler(req, res) {
       body: JSON.stringify(payload),
     });
     const procJson = await procRes.json().catch(() => null);
+    // 자리가 없어 멈춰 둔 예약을 운영자가 받기로 했다 — 손님 화면도 "확정"으로.
+    if (procRes.ok && booking.seatUnconfirmed === true) await ref.update({ seatUnconfirmed: false });
 
     // 🔴 2026-07-29 (의미상 성공 계약): HTTP 200 ≠ 재처리 완료.
     //   운영자가 "재처리됨" 을 보고 손을 떼면 시트도 메일도 적립도 없는 예약이 그대로 남는다.
