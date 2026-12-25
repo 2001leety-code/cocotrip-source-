@@ -1307,7 +1307,18 @@ describe('기다리는 자리와 받기 (따로 한 검사에서 나온 것)', (
     h.promo.mockResolvedValue({ ok: false, code: 'PROMO_LIMIT_EXCEEDED', usedCount: 50, maxUses: 50 });
     await pay({ dies: () => !!get(`bookings/${ID}`) });
     at(5);
-    expect((await pay({ body: { reconcile: true } })).status).toBe(202);
+    for (let i = 0; i < 2; i += 1) {
+      const told = await pay({ body: { reconcile: true } });
+      expect(told.status).toBe(202);
+      // 손님 화면: "예약을 저장하는 중"이 아니라 "담당자가 확인 중"
+      const outcome: any = classifyCaptureResponse(told.body, ID);
+      expect(outcome).toEqual({ kind: 'review', captured: true });
+      const pointer: any = nextPointer(null, { orderID: ID, flow: 'single', paymentStatus: 'CAPTURED', review: true } as any, true, 1);
+      expect(recoveryHeadline(pointer, 'ko')).toBe('결제가 접수되어 담당자가 확인 중입니다');
+      // 그 뒤 취소하는 중이거나 돈이 돌아갔으면 "결제가 접수됐다"도 내린다.
+      expect(recoveryHeadline(nextPointer(pointer, { orderID: ID, flow: 'single', paymentStatus: 'CAPTURE_UNKNOWN', review: false, moneyMoved: true } as any, false, 2) as any, 'ko')).toBe('결제 결과를 확인 중입니다');
+      expect(told.body.error).not.toContain('being recorded');
+    }
     expect(h.refund).not.toHaveBeenCalled();
     expect(alertKeys()).toEqual([`promo-stage-AMBIGUOUS-${ID}`]);
     expect(get(`bookings/${ID}`).status).toBe('CONFIRMED');

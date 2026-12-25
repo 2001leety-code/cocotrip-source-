@@ -1423,7 +1423,9 @@ export default async function handler(req, res) {
         await (_settling ? telling : settleAlert(telling));
       }
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ captureVerified }) }), reviewReason: 'promo_stage_unknown' }));
+      // 운영자가 정할 일이다: "예약을 저장하는 중"이 아니라 "결제가 접수되어 담당자가 확인 중"이라고 한다(화면은 PAYMENT_REVIEW 를 그렇게 읽는다).
+      const waiting = pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ captureVerified }) });
+      return res.end(JSON.stringify({ ...waiting, ...(waiting.paymentStatus === 'CAPTURED' ? { bookingStatus: 'PAYMENT_REVIEW', paymentCaptured: true, error: 'Payment was received. Our team is checking your booking and will contact you — do not pay again.' } : {}), reviewReason: 'promo_stage_unknown' }));
     };
     if (_promoKnown && stages.promo && stages.promo.state !== 'completed') {
       // 운영자가 환불했거나 취소된 예약이면 끝난 일이다 — 손님에게 "예약을 저장하는 중"이라고 계속 말하지 않는다.

@@ -195,7 +195,7 @@ export function nextPointer(held: PaymentRecovery | null, value: RememberValue, 
   if (!product) delete next.productType;
   if (value.paymentStatus === 'CAPTURE_UNKNOWN' && !value.review) {
     if (held.paymentStatus === 'CAPTURED' && !moneyMoved) next.paymentStatus = 'CAPTURED';
-    if (held.review) { next.review = true; next.paymentStatus = held.paymentStatus; }
+    if (held.review && !moneyMoved) { next.review = true; next.paymentStatus = held.paymentStatus; }
   }
   // 2026-12-22 Astra re-review #1: an "unknown" answer (a check that lost its connection, a server error) never lifts a refusal.
   //   Only a server answer that this visitor proved the order (it says so with authRequired: false) or a new charge does.
