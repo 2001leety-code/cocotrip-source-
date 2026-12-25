@@ -1397,16 +1397,17 @@ export default async function handler(req, res) {
       return _promoQuarantine(attempt.lock.promoStageUnknownReason || 'stage_started_without_record', attempt.lock.promoAlert);
     }
     // 이어서 하는 결제: 그 사이 취소·환불된 예약이면 할인 횟수를 세지 않고, 한도를 넘겼어도 여기서 또 환불하지 않는다(아래 release 가 예약대로 닫는다).
-    //   취소가 진행 중이거나 예약을 못 읽었으면 아무것도 하지 않고 다음 확인 때 다시 본다.
+    //   취소나 환불이 진행 중이거나 예약을 못 읽었으면 아무것도 하지 않고 다음 확인 때 다시 본다.
     let _bookingOver = false;
     if (_promoKnown && !stages.promo && attempt.recovering) {
       const _nowBooking = await bookingNow().catch(() => null);
-      if (!_nowBooking || isCancelRunning(_nowBooking)) {
+      _bookingOver = isStoppedBookingStatus((_nowBooking || {}).status);
+      if (!_nowBooking || isCancelRunning(_nowBooking) || (!_bookingOver && _nowBooking.refundOpen === true)) {
+        console.warn('[capturePaypalOrder] promo not counted yet — booking unreadable or being cancelled/refunded:', orderID, _nowBooking && _nowBooking.status);
         await releaseAttemptClaim(attempt);
         res.writeHead(202, JSON_CORS);
         return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', ...paymentState({ captureVerified }) }), reviewReason: 'intent_release_failed' }));
       }
-      _bookingOver = isStoppedBookingStatus(_nowBooking.status);
     }
     if (_promoKnown && !stages.promo && !_bookingOver) {
       const upper = _promoUpper;

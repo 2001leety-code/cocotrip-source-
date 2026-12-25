@@ -1212,9 +1212,11 @@ describe('기다리는 자리와 받기 (따로 한 검사에서 나온 것)', (
     h.promo.mockResolvedValue({ ok: false, code: 'PROMO_LIMIT_EXCEEDED', usedCount: 50, maxUses: 50 });
     await pay({ dies: () => !!get(`bookings/${ID}`) });
     at(5);
-    h.db.__patch(`bookings/${ID}`, { status: 'REFUND_UNKNOWN', refundOpen: true });
-    expect((await pay({ body: { reconcile: true } })).status).toBe(202);
-    expect(get(LOCK)).toMatchObject({ settleOpen: true, claimUntil: 0 });
+    for (const status of ['REFUND_UNKNOWN', 'CANCELING', 'CONFIRMED']) { // CONFIRMED + refundOpen = 운영자의 환불이 진행 중
+      h.db.__patch(`bookings/${ID}`, { status, refundOpen: status !== 'CANCELING' });
+      expect((await pay({ body: { reconcile: true } })).status).toBe(202);
+      expect(get(LOCK)).toMatchObject({ settleOpen: true, claimUntil: 0 });
+    }
     expect(h.promo).not.toHaveBeenCalled();
     h.db.__patch(`bookings/${ID}`, { status: 'CANCELED', refundOpen: false, refundID: 'RF-1' });
     expect((await pay({ body: { reconcile: true } })).status).toBe(409);
