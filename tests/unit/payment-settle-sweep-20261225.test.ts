@@ -1599,3 +1599,16 @@ describe('기다리는 자리와 받기 (따로 한 검사에서 나온 것)', (
     expect(get(SEATS).slot_bookings).toEqual({ s1: 9, s2: 10 });
   });
 });
+
+it('겹치는 알림을 앱에만 보내도, 다른 예약·주문 번호가 있어야 비교할 수 있는 결제 알림은 텔레그램에 남는다', async () => {
+  const { startOwnerAlert } = await import('../../api/_shared/owner-alerts.js') as any;
+  const { paymentAlertText } = await import('../../api/_shared/payment-alert-text.js') as any;
+  const says = async (name: string, facts: string[][]) => (await startOwnerAlert('payment_issue', {
+    env: { OWNER_EVENT_PUSH_ENABLED: 'true', VERCEL_ENV: 'production' },
+    loadDb: async () => ({ collection: () => ({ add: async () => ({ id: 'row' }) }) }), text: paymentAlertText(name, { ref: 'CT-1', facts }),
+  })).says;
+  expect(await says('paidTwice', [['다른 예약', 'CT-2']])).toBe(false);
+  expect(await says('paymentUnknownPaidAgain', [['다른 주문', 'ORDER-2']])).toBe(false);
+  // 예약 하나로 할 일이 정해지는 알림은 앱만으로 충분하다.
+  for (const name of ['seatFull', 'seatClosed', 'paidMoneyGone', 'afterPaymentStuck']) expect(await says(name, []), name).toBe(true);
+});
