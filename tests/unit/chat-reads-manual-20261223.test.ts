@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildChatInput, buildChatInstruction, chatFailureReply, CHANGE, CHAT_REST, EMERGENCY_BLOCK, composeChatReply, HANDOFF_REPLY, WRONG_PAYMENT, loadChatEntries, parseChatChoice } from '../../api/_shared/support-chat.js';
+import { buildChatInput, buildChatInstruction, chatFailureReply, TAX_OR_BOOKING, CHANGE, CHAT_REST, EMERGENCY_BLOCK, composeChatReply, HANDOFF_REPLY, WRONG_PAYMENT, loadChatEntries, parseChatChoice } from '../../api/_shared/support-chat.js';
 import { loadDraftEntries } from '../../api/_shared/support-manual-draft.js';
 import { CHAT_PRICE_TOURS } from '../../api/_shared/support-manual-prices.js';
 import { MANUAL_MORE } from '../../api/_shared/support-manual-more.js';
@@ -14,7 +14,9 @@ import { COCOTRIP_WHATSAPP_URL } from '../../src/lib/charterFirst.js';
 import { buildChatTelegramMessage } from '../../api/_shared/chat-telegram-message.js';
 
 const LANGS = ['en', 'ko', 'ja', 'zh'] as const;
-const entries = loadChatEntries();
+// The day is fixed: the winter tour and answers with an end date leave the manual after it.
+const TODAY = '2026-12-27';
+const entries = loadChatEntries(TODAY);
 const byId = new Map(entries.map((item) => [item.id, item]));
 const line = (status: string, lang: string, ids: string) => `CHECK | status=${status} | lang=${lang} | entries=${ids}`;
 const LINK = /cocotripkr\.com\/(?:charter|tours)/;
@@ -23,7 +25,7 @@ const reply = (raw: string, customerText = 'question') => composeChatReply({ raw
 
 describe('one manual for the chat and the drafts', () => {
   it('has the same entries and the same sentences; only "are you an AI" and the price question differ', () => {
-    const drafts = loadDraftEntries().filter((item) => (!item.id.startsWith('PRICE-') || CHAT_PRICE_TOURS.some((key) => item.id === `PRICE-${key.toUpperCase()}`)) && item.id !== 'CHAR-5');
+    const drafts = loadDraftEntries(undefined, TODAY).filter((item) => (!item.id.startsWith('PRICE-') || CHAT_PRICE_TOURS.some((key) => item.id === `PRICE-${key.toUpperCase()}`)) && item.id !== 'CHAR-5');
     expect(entries.map((item) => item.id)).toEqual([...drafts.map((item) => item.id), 'QUOTE-1']);
     for (const item of drafts) for (const lang of LANGS) if (item.id !== 'INFO-5') expect(byId.get(item.id)?.[lang], item.id).toBe(item[lang]);
   });
@@ -135,18 +137,27 @@ describe('one answer for every price and booking question', () => {
     const words = { en: /listed as included still includes it/, ko: /포함으로 안내될 때 하신 예약에는 그대로 포함/, ja: /そのまま含まれます/, zh: /仍包含船票/ };
     for (const lang of LANGS) expect(byId.get('PRICE-NAMI-CHUNCHEON')?.[lang]).toMatch(words[lang]);
   });
-  it('a question about the tax refund of a shop is not a booking refund', () => {
+  it('the tax refund of a shop and the refund of a booking are never read as one another', () => {
     const own = byId.get('INFO-12');
-    for (const [lang, text] of [['en', 'Where do I get a tax refund?'], ['en', 'How does the VAT refund work?'], ['en', 'tax-free refund at the airport?'], ['en', 'Can I get my VAT back?'], ['en', 'can they refund the tax in the shop'],
+    for (const [lang, text] of [['en', 'Where do I get a tax refund?'], ['en', 'How does the VAT refund work?'], ['en', 'tax-free refund at the airport?'], ['en', 'Can I get my VAT back?'],
       ['ko', '세금 환불은 공항에서 받나요?'], ['ko', '택스 리펀드 어떻게 해요?'], ['ja', '免税の払い戻しはどこですか'], ['zh', '怎么退税？']] as const) {
       expect(reply(line('answer', lang, 'INFO-12'), text).reply, text).toBe(own?.[lang]);
-      // Also when the model picks the cancellation rule for it.
-      expect(reply(line('answer', lang, 'CXL-1,INFO-12'), text).reply, text).not.toContain(byId.get('CXL-1')?.[lang]);
     }
-    // A booking refund never gets the minimum of a shop, and both questions in one message get both answers.
+    // Either could be meant, or both are asked, or the model picked the other one: both answers, a sentence between them, and the team.
+    for (const [ids, text] of [['INFO-12', '쇼핑할 때 낸 부가세를 공항에서 환불받을 수 있나요?'], ['CXL-1', '쇼핑할 때 낸 부가세를 공항에서 환불받을 수 있나요?'],
+      ['INFO-12,CXL-1', 'I want to cancel my tour. And how does the tax refund work?'], ['CXL-1,INFO-12', 'Can I get my VAT back?']] as const) {
+      const result = reply(line('answer', 'en', ids), text);
+      const blocks = result.reply.split('\n\n');
+      const at = [own?.en, TAX_OR_BOOKING.en, byId.get('CXL-1')?.en].map((block) => blocks.indexOf(block || ''));
+      expect(at[0], text).toBeGreaterThan(0);
+      expect(at).toEqual([...at].sort((a, b) => a - b));
+      expect(at[1]).toBe(at[0] + 1);
+      expect(result.escalate).toBe(true);
+    }
+    // VAT in the price and the refund deadline: the deadline is not lost.
+    expect(reply(line('answer', 'ko', 'PAY-6,CXL-1'), '투어 요금에 부가세가 포함되나요? 출발 얼마 전까지 전액 돌려받을 수 있나요?').reply).toContain(byId.get('CXL-1')?.ko);
+    // A booking refund never gets the minimum of a shop.
     for (const text of ['I want a refund', '예약 환불해 주세요', '我要退款']) expect(reply(line('answer', 'en', 'INFO-12,CXL-1'), text).reply, text).not.toContain('15,000');
-    const both = reply(line('answer', 'en', 'INFO-12,CXL-1'), 'I want to cancel my tour. And how does the tax refund work?').reply;
-    expect(both).toContain(CHANGE.en); expect(both).toContain('15,000');
   });
   it('an entry that sends the guest to the page never stands without it', () => {
     for (const item of entries) {

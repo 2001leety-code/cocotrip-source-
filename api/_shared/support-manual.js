@@ -230,7 +230,7 @@ const HANDOFF_TODAY = [
   'how the ferry is paid on the day for a guest who booked the Nami Island tour while the ferry was still listed as included (never tell them to pay for it themselves)',
   'booking a hotel for the customer',
   'whether one Seoul Night Tour date already has 3 guests',
-  'exact start and end times of a tour that TOUR-19 and TOUR-23 do not name',
+  'exact start and end times of a tour that TOUR-19, TOUR-23 and TOUR-40 do not name',
   'what the Seoul Night Tour price includes besides the listed stops',
   'a cancelled or moved concert for any booking other than the Concert Private Van, or a problem on our side',
   'changing the party size or the pickup place, or the date of a Concert Private Van',
