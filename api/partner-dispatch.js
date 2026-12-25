@@ -2,9 +2,10 @@
  * /api/partner-dispatch (2026-12-25) — 초대한 사장님이 자기 배차를 올리고, 보고, 거둔다.
  *
  * Auth: Authorization: Bearer <Firebase ID token> + dispatch_members 의 company + 스위치 두 개(partnerOn). 하나라도 아니면 404 OFF / 403
- * GET                                    → { account, company, drivers: [{ id, name, joined }], dispatches: [...] }   자기 회사 것만. account = 이 초대의 번호. 폰에 적어 둔 것을 초대마다 가른다
- * POST { action: 'send', form, driver, key, againOf? }  → { id, expiresAtMs, text, alerted }   text = 카카오톡으로 보낼 글(링크 포함, 이 답에만 있다)
+ * GET                                    → { account, noteKey, company, drivers: [{ id, name, joined }], dispatches: [...] }   자기 회사 것만. account = 이 초대의 번호. noteKey = 폰에 적어 두는 것을 잠그는 열쇠(noteKeyOf)
+ * POST { action: 'send', account, form, driver, key, againOf? }  → { id, expiresAtMs, text, alerted }   text = 카카오톡으로 보낼 글(링크 포함, 이 답에만 있다)
  *   form = { to, from, pickup, dropoff, date, time, pax, payKrw, payWhen: day|next|month, carrier: rental|bus|taxi, confirmed: carrier 와 같은 값 }
+ *   account = 화면을 열 때의 초대 번호. 그 사이 다른 회사로 다시 초대됐으면 ACCOUNT_CHANGED
  *   key = 화면이 만든 값. 답을 못 받아 같은 key 로 다시 보내면 같은 답이 온다. againOf = 다시 올리는 앞 배차의 id
  *   driver = { name, phone, memberId? }   memberId 를 고른 분께만 알림이 간다
  * POST { action: 'cancel', id }          → { wasAccepted, alerted }
@@ -15,12 +16,12 @@ import { buildAdminJsonCors } from './_shared/cors.js';
 import { captureError } from './_shared/sentry.js';
 import { publicSiteOrigin } from './_shared/internal-base-url.js';
 import { alertMember, memberById, memberOfLogin, tellMember } from './_shared/dispatch-members.js';
-import { cancelPartnerDispatch, driversOf, listPartnerDispatches, PARTNER_DISPATCHES, partnerOn, sendPartnerDispatch } from './_shared/partner-dispatch.js';
+import { cancelPartnerDispatch, driversOf, listPartnerDispatches, noteKeyOf, PARTNER_DISPATCHES, partnerOn, sendPartnerDispatch } from './_shared/partner-dispatch.js';
 
 export const maxDuration = 15;
 export const config = { runtime: 'nodejs' };
 
-const STATUS = { NOT_FOUND: 404, ALREADY_CLOSED: 409, MEMBER_CHANGED: 409, TOO_MANY: 429, STILL_LIVE: 409, SAME_RIDE: 409, NOT_INVITED: 403, ALREADY_SENT: 409 };
+const STATUS = { NOT_FOUND: 404, ALREADY_CLOSED: 409, MEMBER_CHANGED: 409, TOO_MANY: 429, STILL_LIVE: 409, SAME_RIDE: 409, ACCOUNT_CHANGED: 409, NOT_INVITED: 403, ALREADY_SENT: 409 };
 
 export default async function handler(req, res) {
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...buildAdminJsonCors(req, { methods: 'GET, POST, OPTIONS' }) };
@@ -38,13 +39,14 @@ export default async function handler(req, res) {
     if (!owner || !owner.company) return send(403, { ok: false, code: 'NOT_INVITED' });
 
     if (req.method === 'GET') {
-      const [drivers, dispatches] = await Promise.all([driversOf(db, owner.id), listPartnerDispatches({ db, ownerId: owner.id })]);
-      return send(200, { ok: true, data: { account: owner.id, company: owner.company, drivers: drivers.map(({ id, name, uid }) => ({ id, name, joined: !!uid })), dispatches } });
+      const [noteKey, drivers, dispatches] = await Promise.all([noteKeyOf(db, owner), driversOf(db, owner.id), listPartnerDispatches({ db, ownerId: owner.id })]);
+      return send(200, { ok: true, data: { account: owner.id, noteKey, company: owner.company, drivers: drivers.map(({ id, name, uid }) => ({ id, name, joined: !!uid })), dispatches } });
     }
 
     let body = req.body;
     if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
-    const { action, form, driver, id, key, againOf } = body || {};
+    const { action, account, form, driver, id, key, againOf } = body || {};
+    if (account && account !== owner.id) return send(409, { ok: false, code: 'ACCOUNT_CHANGED' });
     if (action === 'send') {
       const made = await sendPartnerDispatch({ db, owner, form, driver, key, againOf, origin: publicSiteOrigin() });
       if (!made.ok) return send(STATUS[made.code] || 400, made);

@@ -9,7 +9,7 @@
  *   - 답(수락·거절)은 그 기사님만: 링크를 다른 기사님께 잘못 보내도 배정과 손님 정보가 넘어가지 않게 본인 휴대폰 번호 전체를 맞춰 본다(뒤 4자리는 다른 기사님과 겹칠 수 있다).
  *     번호는 저장하지 않고 링크 열쇠와 섞은 해시만 둔다(열쇠가 없으면 되짚을 수 없다). 다섯 번 틀리면 잠근다.
  *   - 수락 뒤: 손님 정보는 guest 물음의 답에만 있고, 물을 때마다 그 순간의 배차를 다시 본다. 수락한 폰에서만 보인다(폰이 만든 열쇠의 해시를 수락할 때 묶는다). 손님이 적은 글은 운영자가 링크를 만들며 확인한 것만 보인다(driver-guest-text.js).
- *   - 링크에는 여행 날짜를 적어 두지 않는다. 열 때마다, 지울 때마다 예약의 첫날(tourDate)과 마지막 날(tourEndDate)을 새로 읽는다.
+ *   - 링크에는 여행 날짜를 적어 두지 않는다(상황 단추를 누른 날짜 stepsDate 만은 적고, 날짜가 바뀌었는지 견주는 데만 쓴다). 열 때마다, 지울 때마다 예약의 첫날(tourDate)과 마지막 날(tourEndDate)을 새로 읽는다.
  *     여러 날 운행의 마지막 날은 운영자가 링크를 만들 때 확인해 예약에 적는다. 운영자가 본 날짜(tripKey)가 지금 예약과 다르면 적지 않고 다시 묻는다.
  *     손님이 날짜를 바꾸면(modifyBooking.js) 마지막 날도 같은 만큼 옮겨진다.
  *   - 한 예약에 한 분: bookings.dispatchStatus 를 트랜잭션에서 읽고 쓴다. 텔레그램 수락(telegram-webhook-driver.js)과 같은 칸이라
@@ -422,10 +422,11 @@ export async function handleDriverOffer({ db, FieldValue, action, token, device,
     const bookingSnap = await tx.get(bookingRef);
     const booking = bookingSnap.exists ? bookingSnap.data() : null;
     const now = describe({ offer, offerId, booking, deviceHash, nowMs, full: action === 'guest' || action === 'step', known });
-    if (action === 'step' && known && now.state === 'accepted' && now.day.open) {
+    if (action === 'step' && now.state === 'accepted') {
       // 단추의 답에는 손님 정보를 싣지 않는다. 손님 정보는 guest 로 물은 답에만 있다
-      const steps = takeStep(stepsOf(offer, booking), step, nowMs);
-      const said = { state: 'accepted', driverName: now.driverName, day: { open: true, steps: steps || now.day.steps } };
+      const open = known && now.day.open;
+      const steps = open ? takeStep(stepsOf(offer, booking), step, nowMs) : null;
+      const said = { state: 'accepted', driverName: now.driverName, ...(known ? { day: { open, steps: steps || now.day.steps } } : {}) };
       if (!steps) return { result: said, changed: '', known };
       tx.update(offerRef, { steps, stepsDate: booking.tourDate });
       return { result: said, changed: 'step', offer, known };

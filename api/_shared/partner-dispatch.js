@@ -11,7 +11,7 @@
  *
  * nextAtMs 하나로 할 일을 찾는다: 10분 무응답 알림 → 답할 시간 끝 → 주소 지우기 → 기록 지우기.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { isCalendarDate, kstDatePlusDays, tourDateEndKstMs } from './calendar-date.js';
 import { DISPATCH_APP_FLAG, DISPATCH_MEMBERS, PARTNER_FLAG, sessionLeftMs } from './dispatch-member-keys.js';
 import { DRIVER_OFFER_PASSES, isOfferSecret, mobileOf, phoneHashOf, sha256 } from './driver-offer.js';
@@ -32,11 +32,13 @@ const CARRIERS = new Set(['rental', 'bus', 'taxi']);
 const PAY_WHEN = { day: '운행한 날', next: '운행한 다음 날', month: '운행한 달 말일에' };
 
 const RECORD_DAYS = 30;
+const NOTE_DAYS = 30;
 const clean = (value, max) => String(value || '').normalize('NFC').replace(/[\p{C}<>]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max + 1);
 /** 메일이나 전화번호. 주소의 번지와 우편번호는 지나간다. */
-const hasContact = (text) => /@|\+\s?\d[\d\s().-]{6,}|(?<!\d)01[016789][\s().-]*\d{3,4}[\s().-]*\d{4}(?!\d)|(?<!\d)\d{1,4}[\s().-]+\d{3,4}[\s.-]+\d{4}(?!\d)/.test(text.normalize('NFKC'));
-/** 지역은 카톡 글과 잠금 화면, 수락 전 화면에 나온다. 숫자는 "을지로3가", "제2터미널", "1호선", "3번 출구"처럼 지역 이름에 붙는 것만 받는다. 남은 숫자는 번지나 층, 호수, 전화번호로 본다. */
-const hasStreet = (text) => /\p{N}/u.test(text.normalize('NFKC').replace(/(?<=[가-힣])\d가(?![가-힣])|(?<!\d)(?:제\s?)?\d\s?(?:여객\s?)?터미널|(?<!\d)\d{1,2}(?:호선|번\s?출구)|\bterminal\s?\d(?!\d)|\bT\d(?!\d)/gi, ' '));
+const hasContact = (text) => /@|\+\s?\d[\d\s().-]{6,}|(?<!\d)01[016789][\s().-]*\d{3,4}[\s().-]*\d{4}(?!\d)|(?<!\d)0\d{1,2}[\s().-]+\d{3,4}[\s.-]+\d{4}(?!\d)|(?<!\d)\(?\d{3}\)?([\s.-])\s?\d{3}\1\d{4}(?!\d)|\d{8,}/.test(text.normalize('NFKC'));
+/** 지역은 카톡 글과 잠금 화면, 수락 전 화면에 나온다. 숫자는 "을지로3가", "제2터미널", "1호선", "3번 출구", "제3땅굴"처럼 지역 이름에 붙는 것만 받는다. 남은 숫자는 번지나 층, 호수, 전화번호로 본다. 숫자가 없어도 사는 집 이름은 받지 않는다. */
+const HOME = /아파트|빌라|오피스텔|맨션|원룸|주택|지하(?!철|상가)|(?<![가-힣])[가나다라마바사]동(?![가-힣])|\b(?:apt|apartments?|villas?|room|unit|suite|floor|residence|condo)\b/i;
+const hasStreet = (text) => HOME.test(text) || /\p{N}/u.test(text.normalize('NFKC').replace(/(?<=[가-힣])\d가(?=역|동|[^가-힣]|$)|제\s?\d\s?땅굴|(?<!\d)63빌딩|(?<![\d.])4[.·]?19(?=\s?(?:민주|묘지|기념))|(?<!\d)(?:제\s?)?\d\s?(?:여객\s?)?터미널|(?<!\d)\d{1,2}(?:호선|번\s?출구)|\bterminal\s?\d(?!\d)|\bT\d(?!\d)/gi, ' '));
 
 /** 스위치 두 개가 다 켜져 있을 때만. 읽지 못하면 꺼짐. */
 export async function partnerOn(db) {
@@ -67,7 +69,8 @@ const startMs = ({ date, time }) => Date.parse(`${date}T${time}:00+09:00`);
 const endMs = (one) => tourDateEndKstMs(one.date);
 
 /** 답을 기다리거나 확정된 배차. 이런 배차가 있는 운행은 또 올리지 않는다. */
-const isLive = (one, nowMs) => (one.status === 'accepted' ? endMs(one) >= nowMs : one.status === 'sent' && one.expiresAtMs > nowMs);
+const liveUntil = (one) => Math.max(endMs(one), startMs(one) + 6 * 60 * MINUTE); // 밤늦은 운행은 자정이 지나도 아직 하는 중이다
+const isLive = (one, nowMs) => (one.status === 'accepted' ? liveUntil(one) >= nowMs : one.status === 'sent' && one.expiresAtMs > nowMs);
 const rideKey = (one) => JSON.stringify([one.date, one.time, one.pickup, one.dropoff].map((text) => text.replace(/[\s,.]/g, '').toLowerCase()));
 
 const areaSummary = (one) => ({ date: one.date, lastDay: '', time: one.time, afterShow: false, pax: one.pax, from: one.from, to: one.to, ask: [] });
@@ -82,7 +85,7 @@ const shareText = (one, url) => `[${one.company}] 새 배차예요.\n${dayText(o
  * 사장님이 배차 하나를 올린다. 부르는 쪽이 스위치와 사장님(owner.company)을 확인한 뒤에만 부른다.
  * driver.memberId = 이 사장님의 배차를 받기로 한 초대 기사님. 다르면 MEMBER_CHANGED
  * key = 화면이 만든 256비트 값. 같은 key 는 같은 배차다: 답을 못 받아 다시 보내도 하나만 생긴다. 적은 것이 다르면 ALREADY_SENT
- * againOf = 다시 올리는 앞 배차. 그 배차나, 그 배차에서 이어 올린 같은 날의 다른 배차가 아직 살아 있으면 STILL_LIVE
+ * againOf = 다시 올리는 앞 배차. 그 배차나, 그 배차에서 이어 올린 다른 배차가 아직 살아 있으면 STILL_LIVE. 날짜를 바꿔도 같은 운행으로 본다(자정을 넘겨 늦어진 픽업)
  * 이어 올린 것이 아니어도 날짜와 시간, 두 주소가 모두 같은 배차가 살아 있으면 SAME_RIDE
  */
 export async function sendPartnerDispatch({ db, owner, form, driver, key, againOf = '', origin, nowMs = Date.now() }) {
@@ -91,7 +94,7 @@ export async function sendPartnerDispatch({ db, owner, form, driver, key, againO
   if (code) return { ok: false, code };
   const name = clean(driver && driver.name, 40);
   const mobile = mobileOf(driver && driver.phone);
-  if (!name || name.length > 40) return { ok: false, code: 'INVALID_DRIVER' };
+  if (!name || name.length > 40 || /\d{3,}|@/.test(name.normalize('NFKC'))) return { ok: false, code: 'INVALID_DRIVER' };
   if (!mobile) return { ok: false, code: 'DRIVER_PHONE_REQUIRED' };
   let memberId = '';
   if (driver.memberId) {
@@ -123,13 +126,32 @@ export async function sendPartnerDispatch({ db, owner, form, driver, key, againO
     if (live.filter((item) => item.status === 'sent').length >= MAX_OPEN) return { ok: false, code: 'TOO_MANY' };
     const last = mine.find((item) => item.id === againOf);
     // 끝난 운행을 본으로 새로 올리면 새 운행이고, 아니면 앞 배차와 같은 운행이다
-    const ride = last && endMs(last) >= nowMs ? last.ride || last.id : id;
-    if (live.some((item) => item.id === againOf || (item.date === one.date && (item.ride || item.id) === ride))) return { ok: false, code: 'STILL_LIVE' };
+    const ride = last && liveUntil(last) >= nowMs ? last.ride || last.id : id;
+    if (live.some((item) => item.id === againOf || (item.ride || item.id) === ride)) return { ok: false, code: 'STILL_LIVE' };
     if (live.some((item) => rideKey(item) === rideKey(one))) return { ok: false, code: 'SAME_RIDE' };
+    // 고른 기사님의 초대가 지워졌는데 이름을 그대로 두고 링크로 바꿔 올리지 못하게
+    if (last && last.memberId && !memberId && last.driverName === name && !(await tx.get(db.collection(DISPATCH_MEMBERS).doc(last.memberId))).exists) return { ok: false, code: 'MEMBER_CHANGED' };
     if (last && last.status === 'sent') tx.update(last.ref, { status: 'expired', nextAtMs: keepUntil(last).address }); // 정리 작업보다 먼저 닫는다
     tx.update(ownerRef, { postedAtMs: nowMs });
     tx.set(all.doc(id), { ...one, ride });
     return made(one);
+  });
+}
+
+/**
+ * 사장님 폰에 적어 두는 기사님 번호와 링크를 잠그는 열쇠. 폰에는 잠근 글만 있고 열쇠는 여기에만 있다.
+ * 초대마다 다르고, 초대를 지우면 함께 없어지고, 30일 동안 들어오지 않으면 새로 바뀐다. 그러면 폰에 남은 글은 아무도 읽지 못한다.
+ */
+export async function noteKeyOf(db, owner, nowMs = Date.now()) {
+  if (owner.noteKey && owner.noteKeyAtMs > nowMs - DAY_MS) return owner.noteKey;
+  const ref = db.collection(DISPATCH_MEMBERS).doc(owner.id);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return '';
+    const { noteKey: old, noteKeyAtMs } = snap.data();
+    const noteKey = old && noteKeyAtMs > nowMs - NOTE_DAYS * DAY_MS ? old : randomBytes(32).toString('base64url');
+    tx.update(ref, { noteKey, noteKeyAtMs: nowMs });
+    return noteKey;
   });
 }
 
@@ -221,9 +243,9 @@ export async function handlePartnerOffer({ db, action, token, device, seen, phon
     if (one.status === 'sent' && one.memberId && !(await tx.get(db.collection(DISPATCH_MEMBERS).doc(one.memberId))).exists) return { result: { state: 'check', sender: one.company }, changed: '', known };
     const ref = all.doc(id);
     const now = describe({ one, id, deviceHash, nowMs, full: action === 'guest' || action === 'step', known });
-    if (action === 'step' && now.state === 'accepted' && now.day.open) {
-      const steps = takeStep(one.steps, step, nowMs);
-      const said = { state: 'accepted', driverName: one.driverName, sender: one.company, day: { open: true, steps: steps || now.day.steps } }; // 주소는 guest 로 물은 답에만
+    if (action === 'step' && now.state === 'accepted') {
+      const steps = now.day.open ? takeStep(one.steps, step, nowMs) : null;
+      const said = { state: 'accepted', driverName: one.driverName, sender: one.company, day: { open: now.day.open, steps: steps || now.day.steps } }; // 주소는 guest 로 물은 답에만
       if (!steps) return { result: said, changed: '', known };
       tx.update(ref, { steps });
       return { result: said, changed: step, one, id, known };

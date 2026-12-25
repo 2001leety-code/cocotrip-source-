@@ -13,7 +13,7 @@ import { usePageMeta } from '@/hooks/usePageMeta';
 import { usePushSubscription } from '@/hooks/usePushSubscription';
 import { authFetch } from '@/lib/authFetch';
 import { signInWithGoogle, signOutUser } from '@/lib/firebase-auth';
-import { askServer, clock, day, forgetPartnerNotes, koreanDate, minutesLeft, pruneNotes } from '@/pages/driver/driverText';
+import { askServer, clock, day, forgetPartnerNotes, koreanDate, minutesLeft } from '@/pages/driver/driverText';
 import { SmallSign, Step } from '@/pages/driver/driverUi';
 import { RideCalendar } from '@/pages/driver/RideCalendar';
 import { PartnerBoard } from '@/pages/driver/PartnerBoard';
@@ -60,7 +60,6 @@ function Account({ email, loading }: { email: string; loading: boolean }) {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    pruneNotes(); // 들어오지 못하거나 인터넷이 끊겨도, 이 폰에 적어 둔 것의 기한은 지킨다
     try {
       const res = await authFetch('/api/driver-home');
       const json = await res.json().catch(() => ({}));
@@ -239,7 +238,7 @@ function Home({ name, offers, company, onReload }: { name: string; offers: Offer
   };
   return (
     <Shell side={company || `${name} 기사님`}>
-      {company && <PartnerBoard onFull={setFull} />}
+      {company && <PartnerBoard onFull={setFull} onGone={onReload} />}
       {!full && <>
       {(!company || offers.length > 0) && (company ? <h2>나에게 온 배차</h2> : <h1>{waiting ? `답을 기다리는 배차 ${waiting}건` : '새 배차가 없어요'}</h1>)}
       {!waiting && !company && <p className="dh-note">{alarm === 'on' ? '새 배차가 오면 알림이 울려요.' : '알림을 켜 두면 새 배차가 올 때 폰이 울려요.'}</p>}

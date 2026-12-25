@@ -60,8 +60,9 @@ describe('지도에 넘길 주소', () => {
   it.each([
     ['서울 중구 퇴계로 77, 101동 703호 (공동현관 #1234)', '서울 중구 퇴계로 77'], ['서울 중구 봉래동2가 122-11 가짜빌딩', '서울 중구 봉래동2가 122-11'],
     ['서울 강남구 테헤란로12길 34-5 가짜빌딩 3층', '서울 강남구 테헤란로12길 34-5'], ['가짜아파트 101동 703호 비번 1234*', '가짜아파트'], ['가짜빌라 공동현관 1234', '가짜빌라'],
-    ['가짜아파트 101동 703', '가짜아파트'], ['가짜아파트 101-703', '가짜아파트'], ['가짜아파트 가동 101', '가짜아파트'], ['가짜오피스텔 A동 1502호', '가짜오피스텔'], ['가짜오피스텔 1502', '가짜오피스텔'], ['경기 양평군 양서면 가짜리 12-3 101호', '경기 양평군 양서면 가짜리 12-3'], ['부산 해운대구 우동 123', '부산 해운대구 우동'], ['김포공항 국내선 2번 게이트', '김포공항 국내선 2번 게이트'], ['명동역 6번 출구', '명동역 6번 출구'],
-    ['Fake Hotel Room 1203', 'Fake Hotel'], ['Fake Residence #1203', 'Fake Residence'], ['인천공항 제2터미널 3층 도착장', '인천공항 제2터미널'], ['서울역 1번 출구 앞', '서울역 1번 출구 앞'],
+    ['가짜아파트 101동 703', '가짜아파트'], ['가짜아파트 101-703', '가짜아파트'], ['가짜아파트 가동 101', '가짜아파트'], ['가짜오피스텔 A동 1502호', '가짜오피스텔'], ['가짜오피스텔 1502', '가짜오피스텔'], ['경기 양평군 양서면 가짜리 12-3 101호', '경기 양평군 양서면 가짜리 12-3'], ['부산 해운대구 우동 123', '부산 해운대구 우동 123'],
+    ['가짜빌라 302호, 서울 중구 퇴계로 77', '서울 중구 퇴계로 77'], ['공동현관 1234* 서울 중구 퇴계로 77', '서울 중구 퇴계로 77'], ['302호 가짜빌라', '가짜빌라'], ['703호', ''], ['Room 302, Fake Hotel, 30 Eulji-ro', 'Fake Hotel, 30 Eulji-ro'], ['Fake Residence B-302', 'Fake Residence'], ['가짜 게스트하우스 B1', '가짜 게스트하우스'], ['김포공항 국내선 2번 게이트', '김포공항 국내선 2번 게이트'], ['명동역 6번 출구', '명동역 6번 출구'],
+    ['Fake Hotel Room 1203', 'Fake Hotel'], ['Fake Residence #1203', 'Fake Residence'], ['인천공항 제2터미널 3층 도착장', '인천공항 제2터미널 도착장'], ['서울역 1번 출구 앞', '서울역 1번 출구 앞'],
     ['Lotte Fake Hotel, 30 Eulji-ro, Jung-gu, Seoul 04533', 'Lotte Fake Hotel, 30 Eulji-ro, Jung-gu, Seoul 04533'], ['', ''],
   ])('%s', (address, query) => { expect(mapQuery(address)).toBe(query); });
 });
@@ -115,6 +116,9 @@ describe('우리 예약의 배차', () => {
     expect((await w.ask('guest', pass, DAY)).result.day).toEqual({ open: true, steps: { go: DAY }, map: { pickup: '서울역', dropoff: '강릉' } });
     expect((await w.ask('step', pass, DAY + MIN, { step: 'go' })).changed).toBe('');
     expect(w.offer().steps).toEqual({ go: DAY });
+    // 시간이 지나 단추가 닫힌 뒤에도, 카톡 링크에서도 단추의 답에는 손님 정보가 없다
+    const late = DAY + 3 * 86_400_000; const old = await makeOfferPass({ db: w.db, offerId: w.id, memberId: MEMBER, nowMs: late });
+    expect((await w.ask('step', old, late, { step: 'here' })).result).toEqual({ state: 'accepted', driverName: '김가짜', known: true, day: { open: false, steps: { go: DAY } } });
     // 여행 날짜가 바뀌면 처음부터 다시 누른다
     await w.db.collection('bookings').doc('O1').update({ tourDate: '2027-01-16', tourEndDate: '2027-01-16' });
     const next = DAY + 86_400_000; const again = await makeOfferPass({ db: w.db, offerId: w.id, memberId: MEMBER, nowMs: next });

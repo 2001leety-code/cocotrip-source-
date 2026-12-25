@@ -26,7 +26,7 @@ const { default: offerApi } = await import('../../api/driver-offer.js');
 // @ts-expect-error — ESM .js
 const { default: adminMembers } = await import('../../api/admin-dispatch-members.js');
 // @ts-expect-error — ESM .js
-const { sweepPartnerDispatches, PARTNER_DISPATCHES } = await import('../../api/_shared/partner-dispatch.js');
+const { noteKeyOf, sendPartnerDispatch, sweepPartnerDispatches, PARTNER_DISPATCHES } = await import('../../api/_shared/partner-dispatch.js');
 // @ts-expect-error — ESM .js
 const { RUNTIME_FLAG_KEYS } = await import('../../api/_shared/runtime-flags.js');
 
@@ -88,7 +88,7 @@ describe('들어올 수 있는 분', () => {
     as(await invite('김가짜')); expect((await send()).status).toBe(403);
     as({ email: 'none@example.com', name: 'x' }); expect((await call(partner, 'GET')).status).toBe(403);
     as(await invite('다사장', '견본여행'));
-    expect((await call(partner, 'GET')).json.data).toEqual({ account: expect.any(String), company: '견본여행', drivers: [], dispatches: [] });
+    expect((await call(partner, 'GET')).json.data).toEqual({ account: expect.any(String), noteKey: expect.any(String), company: '견본여행', drivers: [], dispatches: [] });
     expect((await call(partner, 'POST', { action: 'cancel', id })).status).toBe(404);
     expect(stored()[0].status).toBe('sent');
   });
@@ -105,7 +105,7 @@ describe('올릴 때', () => {
   it.each<[string, any]>([
     ['INVALID_CARRIER', { carrier: '' }], ['INVALID_CARRIER', { carrier: 'own' }], ['RENTAL_NOT_GUEST', { carrier: 'rental' }], ['NOT_SAME_COMPANY', { confirmed: undefined }], ['NOT_SAME_COMPANY', { carrier: 'taxi' }],
     ['NO_GUEST_CONTACT', { pickup: '서울역 앞 010-0000-2222' }], ['NO_GUEST_CONTACT', { dropoff: '호텔 +1 202 555 0100' }], ['NO_GUEST_CONTACT', { to: 'a@b.com' }],
-    ['AREA_ONLY', { to: '퇴계로 12' }], ['AREA_ONLY', { from: '역삼동 12-3' }], ['AREA_ONLY', { to: '가짜호텔 1203호' }], ['NO_GUEST_CONTACT', { from: '서울 02-000-0000' }], ['AREA_ONLY', { to: '12 Sejong-daero' }], ['AREA_ONLY', { to: '１２ Fake-ro' }], ['AREA_ONLY', { to: '가짜아파트 7동' }], ['AREA_ONLY', { from: '서울 65 91 23 45' }], ['NO_GUEST_CONTACT', { from: '1 202 555 0100' }], ['NO_GUEST_CONTACT', { pickup: '가짜호텔 202 555 0100' }], ['INVALID_AREA', { to: ' ' }], ['INVALID_AREA', { from: '가'.repeat(21) }], ['INVALID_ADDRESS', { pickup: '' }], ['INVALID_ADDRESS', { dropoff: '가'.repeat(121) }],
+    ['AREA_ONLY', { to: '퇴계로 12' }], ['AREA_ONLY', { from: '역삼동 12-3' }], ['AREA_ONLY', { to: '가짜호텔 1203호' }], ['NO_GUEST_CONTACT', { from: '서울 02-000-0000' }], ['AREA_ONLY', { to: '12 Sejong-daero' }], ['AREA_ONLY', { to: '１２ Fake-ro' }], ['AREA_ONLY', { to: '가짜아파트 7동' }], ['AREA_ONLY', { to: 'Pine Villa Apt B' }], ['AREA_ONLY', { to: '가짜빌라 나동 지하층' }], ['NO_GUEST_CONTACT', { pickup: '가짜호텔 12025550100' }], ['AREA_ONLY', { from: '서울 65 91 23 45' }], ['NO_GUEST_CONTACT', { from: '1 202 555 0100' }], ['NO_GUEST_CONTACT', { pickup: '가짜호텔 202 555 0100' }], ['INVALID_AREA', { to: ' ' }], ['INVALID_AREA', { from: '가'.repeat(21) }], ['INVALID_ADDRESS', { pickup: '' }], ['INVALID_ADDRESS', { dropoff: '가'.repeat(121) }],
     ['INVALID_DATE', { date: soon(-1) }], ['INVALID_DATE', { date: soon(400) }], ['INVALID_DATE', { date: '2027-02-30' }], ['INVALID_TIME', { time: '24:00' }], ['INVALID_TIME', { date: soon(0), time: '00:00' }],
     ['INVALID_PAX', { pax: 0 }], ['INVALID_PAX', { pax: 1.5 }], ['PAY_REQUIRED', { payKrw: 9_999 }], ['INVALID_PAY_WHEN', { payWhen: 'toString' }],
   ])('%s: %j 는 올리지 않는다', async (code, patch) => {
@@ -116,8 +116,17 @@ describe('올릴 때', () => {
 
   it('외국인 손님 이름으로 빌린 렌터카는 올라가고, 번지와 우편번호는 막지 않는다', async () => {
     expect((await send({ carrier: 'rental', confirmed: 'rental', from: '을지로3가', to: '인천공항 제2터미널', pickup: '서울 중구 세종대로 110, 04524 3층 12호' })).status).toBe(200);
+    expect((await send({ pickup: '서울 중구 가짜로 12, 101-1203' })).status).toBe(200);
     expect((await send({}, { name: '김가짜', phone: '02-000-0000' })).json.code).toBe('DRIVER_PHONE_REQUIRED');
     expect((await send({}, { name: '', phone: DRIVER.phone })).json.code).toBe('INVALID_DRIVER');
+    expect((await send({}, { name: '김가짜 010-0000-1111', phone: DRIVER.phone })).json.code).toBe('INVALID_DRIVER');
+  });
+
+  it('이름에 숫자가 붙는 지역은 그대로 받는다', async () => {
+    let hour = 0;
+    for (const to of ['종로3가역', '을지로3가', '을지로4가역 5번 출구', '인천공항 T2', 'Incheon Terminal 1', '김포공항 1터미널', '2호선 강남역', '파주 제3땅굴', '63빌딩', '4.19 민주묘지']) {
+      expect([to, (await send({ to, time: `${String(++hour).padStart(2, '0')}:00` })).status]).toEqual([to, 200]);
+    }
   });
 
   it('보낼 글과 저장한 기록에 열쇠와 번호가 없고, 글에 금액과 정확한 주소가 없다', async () => {
@@ -236,11 +245,14 @@ describe('Astra 1회차 (2026-12-25)', () => {
   it('같은 이메일을 다른 회사로 다시 초대해도 앞 회사의 배차와 기사님이 보이지 않는다', async () => {
     await join(await invite('김가짜'));
     const { id } = (await send()).json.data;
+    const before = (await call(partner, 'GET')).json.data.noteKey;
     await call(adminMembers, 'POST', { action: 'remove', id: boss.id });
     await call(adminMembers, 'POST', { action: 'add', email: boss.email, name: '나사장', company: '견본여행' });
-    const { account, ...rest } = (await call(partner, 'GET')).json.data;
+    const { account, noteKey, ...rest } = (await call(partner, 'GET')).json.data;
     expect(rest).toEqual({ company: '견본여행', drivers: [], dispatches: [] });
-    expect(account).not.toBe(boss.id); // 폰에 적어 둔 앞 회사의 번호도 이 번호로 갈라진다
+    expect(account).not.toBe(boss.id);
+    expect(noteKey).not.toBe(before); // 폰에 적어 둔 앞 회사의 번호는 읽히지 않는다
+    expect((await send({}, DRIVER, { account: boss.id })).json.code).toBe('ACCOUNT_CHANGED'); // 앞 회사 때 열어 둔 화면
     expect((await call(partner, 'POST', { action: 'cancel', id })).json.code).toBe('NOT_FOUND');
   });
 
@@ -277,12 +289,43 @@ describe('Astra 1회차 (2026-12-25)', () => {
     const second = (await send({}, LEE, { againOf: first.id })).json.data;
     expect((await send({}, PARK, { againOf: first.id })).json.code).toBe('STILL_LIVE');
     expect((await send({ time: '09:30' }, PARK, { againOf: first.id })).json.code).toBe('STILL_LIVE');
+    expect((await send({ date: soon(6), time: '00:10' }, PARK, { againOf: first.id })).json.code).toBe('STILL_LIVE'); // 자정을 넘겨 늦어진 픽업
     expect((await send({ pickup: ' 서울 중구 가짜로 110 04524' }, PARK)).json.code).toBe('SAME_RIDE'); // 새 배차로 올려도
     await acceptBy(tokenOf(second.text), { phone: LEE.phone });
     expect((await send({}, PARK, { againOf: first.id })).json.code).toBe('STILL_LIVE');
     expect((await send({ pickup: `${FORM().pickup} 2호차` }, PARK)).status).toBe(200);
     await call(partner, 'POST', { action: 'cancel', id: second.id });
     expect((await send({}, PARK, { againOf: first.id })).status).toBe(200);
+  });
+
+  it('밤늦은 운행은 자정이 지나도 여섯 시간 동안은 살아 있는 배차다', async () => {
+    const made = (await send({ time: '23:50' })).json.data;
+    await acceptBy(tokenOf(made.text), { phone: DRIVER.phone });
+    const { data } = world.db.docs.get(`${PARTNER_DISPATCHES}/${made.id}`);
+    const start = Date.parse(`${data.date}T23:50:00+09:00`);
+    const again = (nowMs: number) => sendPartnerDispatch({ db: world.db, owner: { ...boss, company: '가짜관광' }, form: { ...FORM(), date: soon(6), time: '08:00' }, driver: DRIVER, key: newKey(), againOf: made.id, origin: 'https://x.test', nowMs });
+    expect((await again(start + 3_600_000)).code).toBe('STILL_LIVE');
+    expect((await again(start + 7 * 3_600_000)).ok).toBe(true);
+  });
+
+  it('초대가 지워진 기사님을 이름 그대로 링크로 바꿔 다시 올리지 못한다', async () => {
+    const kim = await join(await invite('김가짜'));
+    const { id, text } = (await send({}, { ...DRIVER, memberId: kim.id })).json.data;
+    await answer('reject', tokenOf(text), { phone: DRIVER.phone });
+    await call(adminMembers, 'POST', { action: 'remove', id: kim.id });
+    expect((await send({}, DRIVER, { againOf: id })).json.code).toBe('MEMBER_CHANGED');
+    expect((await send({}, { name: '이가짜', phone: '010-0000-2222' }, { againOf: id })).status).toBe(200);
+  });
+
+  it('폰에 적는 것을 잠그는 열쇠는 초대마다 다르고, 30일 동안 들어오지 않으면 바뀐다', async () => {
+    const owner = async () => ({ id: boss.id, ...world.db.docs.get(`dispatch_members/${boss.id}`).data });
+    const day = 86_400_000; const now = Date.now();
+    const key = await noteKeyOf(world.db, await owner(), now);
+    expect(key).toMatch(/^[\w-]{43}$/);
+    expect(await noteKeyOf(world.db, await owner(), now + 29 * day)).toBe(key);
+    expect(await noteKeyOf(world.db, await owner(), now + 58 * day)).toBe(key); // 29일 만에 다시 왔다
+    expect(await noteKeyOf(world.db, await owner(), now + 89 * day)).not.toBe(key);
+    expect(JSON.stringify((await call(adminMembers, 'GET')).json)).not.toContain('noteKey');
   });
 
   it('두 화면에서 같이 눌러도 한 운행에 배차 하나만 생긴다', async () => {

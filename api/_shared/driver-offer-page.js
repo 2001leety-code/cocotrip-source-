@@ -267,7 +267,8 @@ function drive(){
 var STEPS=[['go','출발했어요'],['here','타는 곳에 왔어요'],['aboard','손님 태웠어요'],['done','끝났어요']];
 function at(ms){var d=new Date(ms+324e5);return clock(('0'+d.getUTCHours()).slice(-2)+':'+('0'+d.getUTCMinutes()).slice(-2));}
 function rideDay(day){
-  var steps=day.steps,place=steps.aboard?day.map.dropoff:day.map.pickup; // 지도에는 호수와 출입 정보를 뺀 주소만 넘긴다
+  var steps=day.steps,place=day.map&&(steps.aboard?day.map.dropoff:day.map.pickup); // 지도에는 호수와 출입 정보를 뺀 주소만 넘긴다
+  if(!day.map&&!steps.done)note('지금 주소를 확인하고 있어요. 확인되면 길찾기가 나와요.');
   if(place&&!steps.done){
     var map=el('div','map');
     [['카카오맵으로 길찾기','call','https://map.kakao.com/link/search/'],['네이버 지도','call no','https://map.naver.com/p/search/']].forEach(function(one,i){
@@ -404,8 +405,8 @@ function send(what,quiet){
     guard(); // 10분을 새 답으로 고쳐 세기 전에 먼저 본다 — 1초마다 도는 확인 사이에 온 답도 가린 뒤에 온 답으로 다룬다
     if(mine!==turn)return; // 그 사이 다른 단추를 눌렀거나 다른 링크를 열었다
     if(!body.ok)throw new Error('failed');
-    // 단추의 답에는 누른 때만 있다. 보던 손님 정보는 그대로 두고 단추만 바꾼다
-    if(what==='step'&&body.data.state==='accepted'&&last&&last.state==='accepted'){busy=false;body.data.day.map=last.day.map;last.day=body.data.day;last.missed=false;render(last);again();return;}
+    // 단추의 답에는 누른 때만 있다. 보던 글은 두고 단추만 바꾼 뒤 바로 지금의 주소를 묻는다. 그 사이 주소가 바뀌었을 수 있어 길찾기는 그 답이 온 뒤에 나온다
+    if(what==='step'&&body.data.state==='accepted'&&last&&last.state==='accepted'){busy=false;last.day=body.data.day;last.missed=false;render(last);ask();return;}
     var r=body.data,press=what==='accept'||what==='reject',just=what==='accept'&&r.state==='accepted';busy=false;if(just)wonAt=asked;
     if(press&&typed&&(r.state==='accepted'||r.state==='rejected'))myPhone(last&&last.driverName||r.driverName,typed);
     // 손님 정보(details)는 guest 로 물은 답에만 있다. 답은 물어본 뒤의 일을 모르므로, 묻고 나서 화면을 덮었다 열었거나 5초 넘게 걸린 답은 버리고 다시 묻는다.
@@ -427,7 +428,7 @@ function send(what,quiet){
   })
   .catch(function(){
     if(mine!==turn)return;
-    if(quiet){again();return;}
+    if(quiet){if(last&&last.day&&!last.day.map)soon=true;again();return;}
     busy=false;
     if(last&&last.state==='covered'){render(last).focus();again();return;}
     if(what==='step'&&last&&last.state==='accepted'){last.missed=true;render(last);again();return;} // 운행 중에 주소를 거두지 않는다

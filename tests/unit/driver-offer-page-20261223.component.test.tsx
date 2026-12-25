@@ -660,9 +660,17 @@ it('운행하는 날: 길찾기가 타는 곳에서 내리는 곳으로 바뀌�
   await press('타는 곳에 왔어요');
   expect(view().textContent).toContain('알리지 못했어요');
   expect(view().textContent).toContain('가짜호텔');
-  answers = [pressed({ aboard: 1 })];
+  // 그 사이 내리는 곳이 바뀌었다: 누른 답만으로는 길찾기가 나오지 않고, 바로 다시 물은 지금의 주소로 나온다
+  answers = [pressed({ aboard: 1 })]; sent = [];
   await press('손님 태웠어요');
-  expect(map()[0]).toBe('https://map.kakao.com/link/search/가짜호텔'); // 층과 호수는 넘기지 않는다
+  expect(map()).toEqual([]);
+  expect(view().textContent).toContain('지금 주소를 확인하고 있어요');
+  expect(sent.map((one) => one.action)).toEqual(['step', 'guest']);
+  const now = ride({ aboard: 1 }, { details: { ...ACCEPTED.details, dropoff: '새가짜호텔 3층' } });
+  answers = [{ ...now, day: { open: true, steps: { aboard: 1 }, map: { pickup: '가짜공항', dropoff: '새가짜호텔' } } }];
+  await vi.advanceTimersByTimeAsync(5100);
+  expect(map()[0]).toBe('https://map.kakao.com/link/search/새가짜호텔'); // 층과 호수는 넘기지 않는다
+  expect(view().textContent).toContain('새가짜호텔 3층');
 });
 
 it('카카오톡 링크로 연 확정 화면에는 길찾기와 상황 단추가 없다', async () => {

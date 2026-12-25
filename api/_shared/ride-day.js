@@ -53,13 +53,18 @@ export function rideReminder({ summary, acceptedAtMs, sent = [], nowMs }) {
 }
 
 /**
- * 지도에 넘길 주소. 집 호수와 공동현관 번호는 지도 회사로 보내지 않는다: 도로명이나 지번이 있으면 거기까지만, 없으면 층, 호수, 출입 정보 앞까지만.
- * 나머지는 기사님 화면의 주소에 그대로 있다.
+ * 지도에 넘길 주소. 집 호수와 공동현관 번호는 지도 회사로 보내지 않는다. 나머지는 기사님 화면의 주소에 그대로 있다.
+ *   1) 도로명이나 지번이 있으면 그것과 바로 앞의 시, 구, 동만. 그 앞뒤에 적은 것은 어디에 있든 넘기지 않는다.
+ *   2) 없으면 쉼표마다 동, 층, 호를 빼고 출입 정보부터 뒤를 버린다. 남는 것이 없으면 '' 이고, 화면은 길찾기를 보이지 않는다.
  */
+const PLACE = '(?:(?:[가-힣]{1,8}(?:특별자치시|특별자치도|특별시|광역시|시|도|군|구|읍|면|동|리)|서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)[\\s,]+)';
+const STREET = new RegExp(`${PLACE}*(?:[가-힣][가-힣\\d·.]*[로길]\\s?\\d+(?:-\\d+)?(?:번?길\\s?\\d+(?:-\\d+)?)?|(?:[가-힣]{2,}\\d*[동리]|[가-힣]+\\d가|(?<=[가-힣][시군구]\\s)[가-힣]동)\\s?\\d+(?:-\\d+)?(?:번지)?)(?=[\\s,]|$)`);
+const UNIT = /(?<![가-힣])[가나다라마바사]동(?:\s*\d+\s*호?)?(?![가-힣])|[A-Za-z]동(?:\s*\d+\s*호?)?|\b(?:B\d|[A-Z]-?\d{2,4})\b|(?:지하\s*|\bB)?\d+\s*(?:동|층|호실?|F)(?![가-힣A-Za-z])/gi;
+const ENTRY = /\b\d+-\d+|\b\d{3,4}$|\d+\s*[*#]|공동|현관|출입|비밀번호|비번|[#*]|\b(?:room|rm|apt|apartment|unit|suite|floor|door|code|password|pin)\b/i;
 export function mapQuery(address) {
-  const text = String(address || '').split('\n')[0].replace(/[([{][^)\]}]*[)\]}]?/g, ' ').replace(/\s+/g, ' ').trim();
-  const street = /^.*?(?:[로길]\s?\d+(?:-\d+)?(?:번?길\s?\d+(?:-\d+)?)?|(?:[가-힣]{2,}[동리]|[동로]\d가)\s?\d+(?:-\d+)?(?:번지)?)(?=[\s,]|$)/.exec(text);
-  const kept = street ? street[0] : text.split(/[\s,]*(?:\b\d+-\d+|\b\d{3,4}$|(?<![^\s])[A-Za-z가나다라마바사]동\s*\d|(?:지하\s*|[Bb])?\d+\s*(?:동|층|호실?|[Ff])(?![가-힣A-Za-z])|공동|현관|출입|비밀번호|비번|[#*]|(?:room|rm|apt|apartment|unit|suite|floor|door|code|password|pin)\b)/i)[0];
+  const text = String(address || '').normalize('NFKC').split('\n')[0].replace(/[([{][^)\]}]*[)\]}]?/g, ' ').replace(/\s+/g, ' ').trim();
+  const street = STREET.exec(text);
+  const kept = street ? street[0] : text.split(',').map((part) => part.replace(UNIT, ' ').replace(/\s+/g, ' ').trim().split(ENTRY)[0].trim()).filter(Boolean).join(', ');
   return kept.replace(/[\s,]+$/, '').slice(0, 80);
 }
 
