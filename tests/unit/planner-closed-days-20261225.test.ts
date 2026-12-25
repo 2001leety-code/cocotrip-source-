@@ -235,6 +235,16 @@ describe('섬과 밤에 볼 곳', () => {
     expect(stopWindow('우도 땅콩 아이스크림', '2027-01-20')).toBeNull();
   });
 
+  it('늦게 시작해 우도를 못 가는 날에는 우도 안의 간식도 없다', () => {
+    const stops = course('JEJU_DAY_FULL_ACTION').stops;
+    const fit = (start: number) => fitCourseToDay(stops, { date: '2027-10-02', dayStartMin: start, tourEndMin: 21 * 60, placeMeals: true }).map((s: Stop) => s.name);
+    expect(fit(9 * 60)).toEqual(expect.arrayContaining(['우도', '우도 땅콩 아이스크림']));
+    for (const start of [11 * 60, 12 * 60, 14 * 60]) {
+      expect(fit(start).filter((n: string) => n.startsWith('우도'))).toEqual([]);
+      expect(fit(start).length).toBeGreaterThan(0);
+    }
+  });
+
   it('섬을 빼면 섬 안의 간식도 뺀다', () => {
     const block = course('JEJU_DAY_FULL_ACTION');
     const noUdo = { ...block, stops: [{ ...block.stops[0], name: '국립한글박물관' }, ...block.stops.filter((s) => s.name !== '우도')] };

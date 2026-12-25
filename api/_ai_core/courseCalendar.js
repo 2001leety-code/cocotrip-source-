@@ -44,6 +44,9 @@ export function isIslandOrphan(stop, stops) {
   return !!island && !stops.some((s) => isSight(s) && islandOf(s) === island);
 }
 
+/** 섬을 못 가게 된 날에는 그 섬 안의 간식도 뺀다. */
+const withoutIslandOrphans = (stops) => stops.filter((s) => !isIslandOrphan(s, stops));
+
 /** n일째 날짜(없으면 null). */
 // 날짜 약속(inclusive): 시작일이 Day 1, 마지막 날도 여행에 포함.
 export function tripDate(startDate, dayNumber) {
@@ -235,10 +238,11 @@ export function fitCourseToDay(stops, { date, dayStartMin, tourEndMin, deadlineM
     const original = items.map((it) => ({ it, at: it.planned }));
     if (hasMeal(original) && !hasMeal(out)) {
       const openNow = original.filter(({ it, at }) => !it.visit || (at >= it.visit.open && at <= it.visit.last));
-      return openNow.length > 0 ? openNow.map(({ it }) => it.stop) : stops;
+      const kept = withoutIslandOrphans(openNow.map(({ it }) => it.stop));
+      return kept.length > 0 ? kept : stops;
     }
   }
-  return out.map(({ it, at }) => ({ ...it.stop, start_time_offset_min: at - dayStartMin }));
+  return withoutIslandOrphans(out.map(({ it, at }) => ({ ...it.stop, start_time_offset_min: at - dayStartMin })));
 }
 
 /**
