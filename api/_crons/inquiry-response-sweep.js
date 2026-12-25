@@ -264,13 +264,13 @@ export async function inquiryResponseSweepTask(options = {}) {
 export async function whatsappAutoReplyWatch({ db = initAdminDb('whatsapp-auto-reply-watch'), notify, now = Date.now } = {}) {
   try {
     if (!db) return { ok: false, code: 'DB_UNAVAILABLE' };
-    const { alertStuckAutoReplies, buildAutoReplyAlert } = await import('../_shared/whatsapp-auto-reply.js');
+    const { alertStuckAutoReplies, buildAutoReplyAlert, clearUnsentReplies } = await import('../_shared/whatsapp-auto-reply.js');
     const send = notify || (await import('../_shared/operator-alerts.js')).notifyOperator.bind(null, 'whatsapp-inbox');
     const result = await alertStuckAutoReplies({ db, now, alert: async (reason, { count }) => {
       const receipt = await send(buildAutoReplyAlert({ reason, count, deadline: '', adminUrl: 'https://cocotripkr.com/admin/ai-center' }));
       return receipt?.ok === true;
     } });
-    return { ok: result.stuck === 0 || result.alerted, ...result };
+    return { ok: result.stuck === 0 || result.alerted, ...result, ...await clearUnsentReplies({ db, now }) };
   } catch {
     console.error('[whatsapp-auto-reply-watch] failed');
     return { ok: false, code: 'WATCH_FAILED' };

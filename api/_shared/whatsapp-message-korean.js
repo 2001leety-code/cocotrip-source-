@@ -3,7 +3,8 @@
  *
  * 관리 화면은 번역을 먼저, 원문을 그 아래에 보인다. 봇이 보낸 답은 번역하지 않는다: 매뉴얼의 한국어 문장을 그대로 쓴다(whatsapp-auto-reply.js textKo).
  * 저장 = external_inbox_translations/{메시지 문서 번호} { text, caseId, createdAtMs }. 원문과 같은 트랜잭션에서 지운다(external-inbox-retention-sweep.js).
- * 처리방침(제3·5·6조)이 이 번역을 말하는 날(AUTO_REPLY_OPEN_DATE)부터 받은 글만 번역한다.
+ * 자동 답장 스위치가 켜져 있고, 처리방침(제3·5·6조)이 이 번역을 말하는 날부터 시작한 상담만 번역한다(webhook startTranslations).
+ * 건강·장애·식사·종교 낱말이 있는 글은 AI 에 보내지 않는다(support-chat.js namesPersonalMatter).
  * 잘린 번역은 저장하지 않는다: 빠진 말이 있는데 다 있는 것처럼 보이면 안 된다.
  */
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
