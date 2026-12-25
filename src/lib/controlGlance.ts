@@ -5,7 +5,7 @@ import { prettyProductLabel } from '@/lib/productLabel';
 export type DecideKind = 'driver' | 'refund' | 'money' | 'answer' | 'quote';
 export type CronState = 'ok' | 'late' | 'failing' | 'waiting';
 
-export interface DriverChoice { id: string; name: string; vehicle: string; busy: boolean }
+export interface DriverChoice { id: string; name: string; vehicle: string; busy: boolean; /** 이 예약을 이미 물었다면 그 결과 */ asked: '' | 'rejected' | 'no_answer' | 'waiting' }
 
 export interface DecideItem {
   id: string;
@@ -78,7 +78,7 @@ export const driverName = (name: string) => (/기사$/.test(name) ? `${name}님`
 
 const waited = (hours: number) => (hours < 1 ? '방금 들어왔어요' : hours < 24 ? `${hours}시간 지났어요` : `${Math.floor(hours / 24)}일 지났어요`);
 const MOOD: Record<string, string> = { vehicle: '무드 차량', manager: '무드 매니저', airport: '무드 공항 이동' };
-export const productName = (value: string | undefined, source = '') => (!value ? '예약' : (source === 'mood_bookings' && MOOD[value]) || bookingService(value, 'ko', prettyProductLabel(value, 'ko')).replace(value.startsWith('airport_') ? / \(.*\)$/ : /$^/, ''));
+export const productName = (value: string | undefined, source = '') => (!value ? '예약' : (source === 'mood_bookings' && MOOD[value]) || bookingService(value, 'ko', prettyProductLabel(value, 'ko')).replace(/ \([^()]*\)$/, ''));
 
 /**
  * 같은 화면에서 정하는 같은 일은 한 줄로 모은다. 문의 여섯 건이 똑같은 여섯 줄이 되지 않게.
@@ -113,6 +113,13 @@ function driverText(item: DecideItem, when: string, guests: string): DecideText 
     default:
       return { title: `${trip}, 기사님이 없어요`, why: `아직 아무에게도 묻지 않았어요.${guests}`, primary: '기사님 고르기', to: item.link, secondary: { label: CALENDAR, to: item.link } };
   }
+}
+
+/** 못 읽은 원본(unread)에 있던 정할 것. 새 답에 없어도 끝난 것이 아니므로 그대로 둔다. */
+export function keepUnread(before: DecideItem[], next: Pick<GlanceData, 'decide' | 'unread'>): DecideItem[] {
+  const unread = new Set(next.unread.map((key) => ({ bookings_ahead: 'bookings', mood_ahead: 'mood_bookings' }[key] || key)));
+  const here = new Set(next.decide.map((item) => item.id));
+  return [...next.decide, ...before.filter((item) => unread.has(item.source) && !here.has(item.id))];
 }
 
 /** 정할 것 한 줄의 글. 무엇을, 왜, 어디서 정하는지. */

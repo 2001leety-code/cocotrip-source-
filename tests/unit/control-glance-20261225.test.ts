@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildGlance, DECIDE_KINDS, monthSales, salesFromMs, sortWorkItem } from '../../api/_shared/control-glance.js';
 import { amountAt, dayWord, decideRows, decideText, driverName, money, productName, salesSummary, stateLine, timeWord, whenAt, type DecideItem, type GlanceData } from '@/lib/controlGlance';
-import { isGlanceHome, onGlanceHomeChange, opensGlance, setGlanceHome } from '@/lib/controlHome';
+import { doubtGlanceHome, isGlanceHome, onGlanceHomeChange, opensGlance, setGlanceHome } from '@/lib/controlHome';
 
 const NOW = Date.parse('2026-12-25T15:00:00+09:00');
 const H = 3_600_000;
@@ -9,7 +9,7 @@ const H = 3_600_000;
 type Item = Record<string, unknown>;
 const work = (over: Item): Item => ({ workItemId: `${over.sourceSystem}:${over.sourceRecordId}`, deepLink: '/x', ageHours: 1, priority: 'P1', nextAction: '', status: 'open', title: '', ...over });
 const build = (over: Item = {}) => buildGlance({
-  nowMs: NOW, workItems: [], reservations: [], automation: [], summary: { openCs: 0 }, docs: {}, failures: [], heartbeatOn: false, ...over,
+  nowMs: NOW, workItems: [], reservations: [], summary: { openCs: 0 }, docs: {}, failures: [], heartbeatOn: false, ...over,
 } as unknown as Parameters<typeof buildGlance>[0]);
 
 describe('정할 것은 다섯 종류뿐', () => {
@@ -54,7 +54,37 @@ describe('buildGlance', () => {
     });
     expect(glance.decide).toHaveLength(1);
     expect(glance.decide[0]).toMatchObject({ kind: 'driver', urgent: true, recordId: 'A', pax: 4, date: '2026-12-28', time: '09:00' });
-    expect(glance.decide[0].drivers).toEqual([{ id: '11', name: '박기사', vehicle: '쏠라티', busy: false }, { id: '22', name: '김기사', vehicle: '스타리아', busy: true }]);
+    expect(glance.decide[0].drivers).toEqual([{ id: '11', name: '박기사', vehicle: '쏠라티', busy: false, asked: '' }, { id: '22', name: '김기사', vehicle: '스타리아', busy: true, asked: '' }]);
+  });
+
+  it('이 예약을 이미 물은 기사님은 그 결과를 달고 뒤로 간다', () => {
+    const asked = (over: Item) => ({ id: 'x', data: { orderID: 'A', sentAt: NOW - H, ...over } });
+    const four = [...driverDocs.slice(0, 2), { id: '44', data: { name: '최기사' } }, { id: '55', data: { name: '한기사' } }, { id: '66', data: { name: '홍기사' } }];
+    const glance = build({
+      workItems: [work({ type: 'reservation', sourceSystem: 'bookings', sourceRecordId: 'A', nextAction: '배차 필요' })],
+      docs: {
+        drivers: four,
+        bookings: [{ id: 'A', data: { status: 'CONFIRMED', tourDate: '2026-12-28', dispatchStatus: 'rejected', dispatchedTo: { chatId: 66, name: '홍기사' }, dispatchedAt: NOW - H, updatedAt: NOW - H / 2 } }],
+        dispatch_messages: [asked({ driverChatId: 11, status: 'rejected' }), asked({ driverChatId: 22, status: 'expired' }), asked({ driverChatId: 44, status: 'expired', closedReason: 'REPLACED' }), asked({ driverChatId: 55, status: 'sent', sentAt: NOW - 60_000 })],
+      },
+    });
+    expect(Object.fromEntries(glance.decide[0].drivers.map((row: { id: string; asked: string }) => [row.id, row.asked]))).toEqual({ 11: 'rejected', 22: 'no_answer', 44: '', 55: 'waiting', 66: 'rejected' });
+    expect(glance.decide[0].drivers[0].id).toBe('44');
+  });
+
+  it('다시 해 보는 중인 예약만 빼고, 다른 예약의 못 끝낸 일은 보인다', () => {
+    const mail = (id: string) => work({ type: 'reservation', sourceSystem: 'bookings', sourceRecordId: id, nextAction: '확인 메일 확인' });
+    const glance = build({ workItems: [mail('A'), mail('B')], docs: { pending_processor_retries: [{ id: 'A', data: { status: 'pending' } }, { id: 'C', data: { status: 'held' } }] } });
+    expect(glance.troubles.map((line: { id: string }) => line.id)).toEqual(['bookings:B']);
+  });
+
+  it('곧 떠나는 예약을 못 읽었으면 누가 비어 있는지 말하지 않는다', () => {
+    const glance = build({
+      failures: ['bookings_ahead'], workItems: [work({ type: 'reservation', sourceSystem: 'bookings', sourceRecordId: 'A', nextAction: '배차 필요' })],
+      docs: { drivers: driverDocs, bookings: [{ id: 'A', data: { tourDate: '2026-12-28' } }] },
+    });
+    expect(glance.decide[0].drivers).toBeNull();
+    expect(glance.counts.today).toBeNull();
   });
 
   it('명단을 못 읽으면 빈 명단이 아니라 모른다고 한다', () => {
@@ -222,6 +252,18 @@ describe('어느 화면부터 열까', () => {
     expect(opensGlance(at(''), true)).toBe(true);
     expect(opensGlance(at('?view=full'), true)).toBe(false);
     expect(opensGlance(at('', '#ops-inbox'), true)).toBe(false); // 알림에서 여는 길
+  });
+
+  it('서버가 답하지 않으면 지금 화면은 두고, 앱을 다시 열면 지금까지의 화면', async () => {
+    setGlanceHome(true);
+    doubtGlanceHome();
+    expect(isGlanceHome()).toBe(true);
+    vi.resetModules();
+    const again = await import('@/lib/controlHome');
+    expect(again.isGlanceHome()).toBe(false);
+    again.setGlanceHome(true); // 다시 읽어 켜져 있으면 돌아온다
+    expect(again.isGlanceHome()).toBe(true);
+    setGlanceHome(false);
   });
 
   it('서버 답을 적어 두고 바뀔 때만 알린다', () => {

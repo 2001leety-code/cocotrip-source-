@@ -7,14 +7,30 @@
 const KEY = 'cocotrip.controlHome';
 const listeners = new Set<() => void>();
 
+/** 이번에 연 앱이 새 화면으로 시작했는가. 보는 도중에 화면이 바뀌지 않게 한다. */
+let live = false;
+
 export function isGlanceHome(): boolean {
-  try { return localStorage.getItem(KEY) === 'glance'; } catch { return false; }
+  try {
+    const saved = localStorage.getItem(KEY);
+    if (saved === 'glance') live = true;
+    return saved === 'glance' || (saved === 'unsure' && live);
+  } catch { return false; }
+}
+
+/**
+ * 서버가 답하지 않아 스위치가 아직 켜져 있는지 모른다. 지금 보는 화면은 그대로 두고, 앱을 다시 열면 지금까지의 화면부터 보인다.
+ * 스위치를 껐는데도 새 화면이 남아 있지 않게 하려는 것이다.
+ */
+export function doubtGlanceHome() {
+  if (!isGlanceHome()) return;
+  try { localStorage.setItem(KEY, 'unsure'); } catch { /* 적지 못하면 그대로 둔다 */ }
 }
 
 export function setGlanceHome(on: boolean) {
-  if (on === isGlanceHome()) return;
+  const before = isGlanceHome();
   try { localStorage.setItem(KEY, on ? 'glance' : 'full'); } catch { return; }
-  listeners.forEach((listener) => listener());
+  if (on !== before) listeners.forEach((listener) => listener());
 }
 
 export function onGlanceHomeChange(listener: () => void) {

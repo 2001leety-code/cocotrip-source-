@@ -50,8 +50,10 @@ function Van() {
  * 이번 달 매출. 차가 1일부터 오늘까지 달리면 지난 자리마다 그날 매출이 올라온다. 뒤의 흐린 막대는 지난달 같은 날.
  * 손가락을 대거나 좌우 글쇠를 누르면 그날 금액이 큰 숫자 자리에 보인다.
  */
-export function SalesRoad({ sales, roomy, play }: { sales: MonthSales; roomy: boolean; play: boolean }) {
-  const [picked, setPicked] = useState<number | null>(null);
+export function SalesRoad({ sales, play }: { sales: MonthSales; play: boolean }) {
+  const [touched, setPicked] = useState<number | null>(null);
+  // 열어 둔 사이에 달이 바뀌면 고른 날이 이번 달에는 아직 없을 수 있다.
+  const picked = touched !== null && touched < sales.today ? touched : null;
   const strip = useRef<HTMLDivElement>(null);
   const sum = salesSummary(sales);
   const month = Number(sales.month.slice(5));
@@ -76,11 +78,11 @@ export function SalesRoad({ sales, roomy, play }: { sales: MonthSales; roomy: bo
   };
 
   return (
-    <section className="cg-block" aria-label={`${month}월 매출`}>
+    <section className="cg-sales" aria-label={`${month}월 매출`}>
       <div className="cg-between items-end">
         <div>
           <p className="cg-label">{picked === null ? `${month}월 매출` : `${month}월 ${picked + 1}일 매출`}</p>
-          <p className={`cg-money ${roomy ? 'is-roomy' : ''}`}>
+          <p className="cg-money">
             {day ? money(day.usd, 2) : <Amount value={sum.total} daily={sales.daily} play={play} />}
           </p>
         </div>
@@ -108,7 +110,7 @@ export function SalesRoad({ sales, roomy, play }: { sales: MonthSales; roomy: bo
         onBlur={() => setPicked(null)}
         onKeyDown={onKeyDown}
       >
-        <div ref={strip} className={`cg-bars ${roomy ? 'is-roomy' : ''}`}>
+        <div ref={strip} className="cg-bars">
           {Array.from({ length: slots }, (_, i) => {
             const now = sales.daily[i];
             const before = sales.last[i];

@@ -12,7 +12,7 @@ vi.mock('@/hooks/usePageMeta', () => ({ usePageMeta: () => undefined }));
 vi.mock('@/hooks/useLanguage', () => ({ useLanguage: () => ({ language: 'ko', changeLanguage: () => undefined }) }));
 vi.mock('@/pages/AdminAiOpsCenter', () => ({ default: () => <div data-testid="full" /> }));
 
-const driver = (id: string, name: string, busy = false) => ({ id, name, vehicle: '스타리아', busy });
+const driver = (id: string, name: string, busy = false, asked: '' | 'rejected' | 'no_answer' = '') => ({ id, name, vehicle: '스타리아', busy, asked });
 const decide = (n: number): GlanceData['decide'][number] => ({
   id: `bookings:A${n}`, kind: 'driver', link: '/admin/calendar', ageHours: 1, urgent: true, source: 'bookings', recordId: `A${n}`,
   date: '2027-01-0' + n, time: '09:00', product: '', pax: 4, usd: 0, dispatch: { state: 'none', driver: '' }, drivers: [driver('11', '김기사'), driver('22', '박기사', true)],
@@ -69,7 +69,7 @@ describe('관리 첫 화면', () => {
     await open();
     expect(await screen.findByText('정할 것 1개')).toBeTruthy();
     expect(screen.getByText('나머지는 사이트가 알아서 하고 있어요')).toBeTruthy();
-    expect(screen.getByText('오늘은 없어요.')).toBeTruthy();
+    expect(screen.getByText('오늘 떠나는 일정은 없어요.')).toBeTruthy();
   });
 
   it('정할 것이 없으면 없다고 하고, 못 읽었으면 없다고 하지 않는다', async () => {
@@ -78,6 +78,8 @@ describe('관리 첫 화면', () => {
     expect(await screen.findByText('정할 것 없음')).toBeTruthy();
     expect(screen.getByText(/못 읽은 자료가 1가지/)).toBeTruthy();
     expect(screen.getAllByText('못 읽었어요').length).toBe(4);
+    fireEvent.click(screen.getByRole('button', { name: /못 읽은 자료가/ }));
+    expect(screen.getByRole('dialog', { name: '지금 사이트 상태' }).textContent).toContain('못 읽은 것: 예약');
   });
 
   it('처음부터 못 읽으면 못 읽었다고 하고 다시 확인할 수 있다', async () => {
@@ -90,13 +92,90 @@ describe('관리 첫 화면', () => {
     expect(await screen.findByText('정할 것 1개')).toBeTruthy();
   });
 
-  it('많으면 급한 셋만 펴고 나머지는 눌러서 본다', async () => {
+  it('많아도 아래로 쌓지 않고 옆으로 넘기며, 모두 보기에서 한 줄씩 본다', async () => {
     reply = () => ({ body: { ok: true, data: data({ decide: [1, 2, 3, 4, 5].map(decide) }) } });
+    window.innerWidth = 360;
+    await open();
+    await screen.findByText('정할 것 5개');
+    const strip = screen.getByRole('list', { name: '정할 것' });
+    expect(strip.className).not.toContain('is-stacked');
+    expect(within(strip).getAllByRole('button', { name: '기사님 고르기' })).toHaveLength(5);
+    fireEvent.click(screen.getByRole('button', { name: '모두 보기' }));
+    const all = screen.getByRole('dialog', { name: '정할 것 모두' });
+    fireEvent.click(within(all).getAllByRole('button')[1]); // 둘째 줄을 누르면 바로 그 예약의 기사님 고르기
+    expect(screen.queryByRole('dialog', { name: '정할 것 모두' })).toBeNull();
+    expect(screen.getByRole('dialog', { name: '기사님 고르기' }).textContent).toContain('1월 2일');
+  });
+
+  it('넓은 화면은 높이만큼만 편다', async () => {
+    reply = () => ({ body: { ok: true, data: data({ decide: [1, 2, 3, 4, 5].map(decide) }) } });
+    window.innerWidth = 1280; window.innerHeight = 800;
     await open();
     await screen.findByText('정할 것 5개');
     expect(screen.getAllByRole('button', { name: '기사님 고르기' })).toHaveLength(3);
-    fireEvent.click(screen.getByRole('button', { name: '나머지 2개 보기' }));
-    expect(screen.getAllByRole('button', { name: '기사님 고르기' })).toHaveLength(5);
+    window.innerWidth = 360;
+  });
+
+  it('거절했거나 답이 없던 기사님을 비어 있다고 하지 않는다', async () => {
+    const item = { ...decide(1), drivers: [driver('11', '김기사'), driver('22', '박기사', false, 'rejected'), driver('33', '이기사', false, 'no_answer')] };
+    reply = () => ({ body: { ok: true, data: data({ decide: [item] }) } });
+    await open();
+    fireEvent.click(await screen.findByRole('button', { name: '기사님 고르기' }));
+    expect(screen.getByRole('button', { name: /김기사님/ }).textContent).toContain('비어 있음');
+    expect(screen.getByRole('button', { name: /박기사님/ }).textContent).toContain('거절했어요');
+    expect(screen.getByRole('button', { name: /이기사님/ }).textContent).toContain('답이 없었어요');
+    fireEvent.click(screen.getByRole('button', { name: /박기사님/ }));
+    expect(screen.getByText('이 예약을 이미 거절한 분이에요.')).toBeTruthy();
+  });
+
+  it('새로 못 읽은 예약의 일은 끝난 것으로 보지 않고 그대로 둔다', async () => {
+    const refund = { ...decide(1), id: 'bookings:R', kind: 'refund' as const, recordId: 'R', usd: 50 };
+    reply = () => ({ body: { ok: true, data: data({ decide: [refund] }) } });
+    await open();
+    await screen.findByText('정할 것 1개');
+    reply = () => ({ body: { ok: true, data: data({ decide: [], unread: ['bookings'] }) } });
+    fireEvent.click(screen.getByRole('button', { name: '다시 확인' }));
+    expect(await screen.findByText(/못 읽은 자료가 1가지/)).toBeTruthy();
+    expect(screen.getByText('정할 것 1개')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '환불 보러 가기' })).toBeTruthy();
+    expect(screen.queryByText('끝났어요')).toBeNull();
+  });
+
+  it('보내는 중에 창을 닫을 수 없고, 답을 못 받은 예약은 다시 열어도 또 보내지 않는다', async () => {
+    reply = ((before) => (url: string) => { if (url === '/api/admin-update-booking') throw new Error('network'); return before(url); })(reply);
+    await open();
+    const ask = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: '기사님 고르기' }));
+      fireEvent.click(screen.getByRole('button', { name: /김기사님/ }));
+      fireEvent.click(screen.getByRole('button', { name: '보내기' }));
+      await screen.findByRole('link', { name: '달력에서 확인하기' });
+      expect(screen.queryByRole('button', { name: '보내기' })).toBeNull();
+    };
+    await ask();
+    fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+    await ask();
+    expect(posts()).toHaveLength(1);
+  });
+
+  it('열어 둔 사이에 달이 바뀌어도 화면이 멈추지 않는다', async () => {
+    await open();
+    const road = await screen.findByRole('slider');
+    fireEvent.keyDown(road, { key: 'End' });
+    expect(road.getAttribute('aria-valuetext')).toContain('12월 2일');
+    reply = () => ({ body: { ok: true, data: data({ sales: { month: '2027-01', today: 1, days: 31, daily: [{ usd: 0, count: 0 }], last: Array.from({ length: 31 }, () => ({ usd: 1, count: 1 })) } }) } });
+    fireEvent.click(screen.getByRole('button', { name: '다시 확인' }));
+    expect(await screen.findByText('1월 매출')).toBeTruthy();
+  });
+
+  it('서버가 답하지 않으면, 지금 화면은 두되 다음에 열 때는 예전 화면부터', async () => {
+    localStorage.setItem('cocotrip.controlHome', 'glance');
+    reply = () => ({ status: 500, body: { ok: false } });
+    await open('/admin/ai-center');
+    expect(await screen.findByRole('link', { name: '예전 화면 열기' })).toBeTruthy();
+    cleanup();
+    vi.resetModules(); // 앱을 다시 연 것
+    await open('/admin/ai-center');
+    expect(await screen.findByTestId('full')).toBeTruthy();
   });
 
   it('기사님을 고르고 확인해야 보내고, 두 번 눌러도 한 번만 간다', async () => {
