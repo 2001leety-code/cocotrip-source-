@@ -63,6 +63,7 @@ const NOT_I18N = new Set([
   'pages/AdminPlans.tsx::selectedPlan.title',               // 플랜 문서의 제목(자유 입력)
   'pages/AdminQualityDashboard.tsx::json.error',            // API 오류 응답
   'pages/AdminTranslations.tsx::j.error',                   // API 오류 응답
+  'pages/DriverHome.tsx::summary.to',                       // 배차의 가는 지역(기사님 전용 한국어 화면)
   'pages/AdminZoneCourseEditor.tsx::draft.id',              // 존 코스 문서 id
   // ── MOOD 이중 확인 정산 (2026-08-22): Firestore settlementApproval 문서·톨비 증빙 행의
   //    데이터 필드. it.userEmail/c.userEmail 과 같은 부류(이메일 주소는 번역 대상이 아님).
