@@ -1329,6 +1329,21 @@ describe('기다리는 자리와 받기 (따로 한 검사에서 나온 것)', (
     expect(h.alert).toHaveBeenCalledTimes(1);
   });
 
+  it('할인 한도 때문에 멈춘 예약을 운영자가 받으면, 손님이 다시 확인할 때 확정이라고 한다', async () => {
+    h.db.__patch(`paypal_order_snapshots/${ID}`, { appliedDiscount: { promoCode: 'EARLY50' } });
+    h.promo.mockResolvedValue({ ok: false, code: 'PROMO_LIMIT_EXCEEDED', usedCount: 50, maxUses: 50 });
+    paypal.replies = ['timeout-after'];
+    await pay();
+    await runSweep(5);
+    expect((await pay({ body: { reconcile: true } })).body.bookingStatus).toBe('PAYMENT_REVIEW');
+    expect((await accept()).status).toBe(200);
+    expect((await pay({ body: { reconcile: true } })).status).toBe(200);
+    expect(get(LOCK)).toMatchObject({ finalized: true, promoStageUnknown: false });
+    expect(seats()).toBe(2);
+    expect(h.refund).not.toHaveBeenCalled();
+    expect(h.alert).toHaveBeenCalledTimes(1);
+  });
+
   it('할인 코드를 세기 전에 끊긴 예약을 손님이 이어서 끝내면 전처럼 한 번 센다', async () => {
     h.db.__patch(`paypal_order_snapshots/${ID}`, { appliedDiscount: { promoCode: 'EARLY50' } });
     await pay({ dies: () => !!get(`bookings/${ID}`) });

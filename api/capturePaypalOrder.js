@@ -1443,7 +1443,10 @@ export default async function handler(req, res) {
         res.writeHead(409, JSON_CORS);
         return res.end(JSON.stringify(mayShowOrderDetails({ snapshot: _recoverySnapshot, intent, askerUid: _askerUid, later: true }) ? provenBody : withoutOrderDetails(provenBody)));
       }
-      return _promoQuarantine(attempt.lock.promoStageUnknownReason || 'stage_started_without_record', attempt.lock.promoAlert);
+      // 운영자가 "이 예약 받기"를 눌렀으면 할인 단계는 끝난 것이다 — 아래에서 확정으로 마친다.
+      const _accepted = _own.status === 'CONFIRMED' && !!_own.seatAcceptedAt && _own.checksPending === false && _own.seatUnconfirmed !== true;
+      if (_accepted) await updateAttempt(attempt, { promoStageUnknown: false, stages: { promo: { ...stages.promo, state: 'completed', acceptedByOperator: true, atMs: Date.now() } } });
+      else return _promoQuarantine(attempt.lock.promoStageUnknownReason || 'stage_started_without_record', attempt.lock.promoAlert);
     }
     // 이어서 하는 결제: 그 사이 취소·환불된 예약이면 할인 횟수를 세지 않고, 한도를 넘겼어도 여기서 또 환불하지 않는다(아래 release 가 예약대로 닫는다).
     //   취소나 환불이 진행 중이거나 예약을 못 읽었으면 아무것도 하지 않고 다음 확인 때 다시 본다.
