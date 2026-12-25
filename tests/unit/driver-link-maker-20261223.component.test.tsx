@@ -290,7 +290,7 @@ describe('링크 만들기', () => {
 });
 
 describe('알림 받을 기사님 (2026-12-25)', () => {
-  const PARK = { id: 'a'.repeat(64), name: '박기사', joined: true };
+  const PARK = { id: 'a'.repeat(64), name: '박기사', email: 'park@example.com', joined: true };
   const serveWith = (members: unknown, mock: (url: string, init: RequestInit) => Promise<unknown>) => vi.stubGlobal('fetch', (url: string, init: RequestInit) => (init.method === 'POST'
     ? mock(url, init) : Promise.resolve({ ok: true, json: async () => ({ ok: true, data: { guestTexts: TEXTS, members } }) })));
   const alerted = (value: boolean) => reply(200, { ok: true, data: { expiresAtMs: Date.parse('2027-01-01T01:30:00Z'), offers: [{ id: 'offer1', driverName: '박기사', url: URL_, message: MESSAGE, alerted: value }] } });
@@ -313,8 +313,20 @@ describe('알림 받을 기사님 (2026-12-25)', () => {
     expect(JSON.parse(String(mock.mock.calls[0][1].body)).drivers).toEqual([{ name: '박기사', phone: '010-0000-0000', memberId: PARK.id }]);
   });
 
+  it('텔레그램에 등록된 분과 이름이 같아도 섞지 않고, 어느 계정으로 가는지 보인다', async () => {
+    const mock = alerted(true); serveWith([{ ...PARK, name: KIM.name }], mock);
+    render(<DriverLinkMaker orderID="ORD1" driver={KIM} disabled={false} />);
+    await ready();
+    fireEvent.change(screen.getByLabelText('알림 받을 기사님'), { target: { value: PARK.id } });
+    expect(screen.getByText(/park@example\.com 계정이 이 배차를 맡길 분이 맞는지.*다른 분일 수 있습니다/)).toBeTruthy();
+    fill();
+    fireEvent.click(screen.getByRole('button', { name: '링크 만들고 알림 보내기' }));
+    await screen.findByText(/알림을 보냈습니다/);
+    expect(JSON.parse(String(mock.mock.calls[0][1].body)).drivers).toEqual([{ name: KIM.name, phone: '010-0000-0000', memberId: PARK.id }]);
+  });
+
   it('기사님을 바꿔 고르면 앞 기사님의 번호가 남지 않는다', async () => {
-    serveWith([PARK, { id: 'b'.repeat(64), name: '이기사', joined: true }], alerted(true));
+    serveWith([PARK, { id: 'b'.repeat(64), name: '이기사', email: 'lee@example.com', joined: true }], alerted(true));
     render(<DriverLinkMaker orderID="ORD1" disabled={false} />);
     await ready();
     fireEvent.change(screen.getByLabelText('알림 받을 기사님'), { target: { value: PARK.id } });

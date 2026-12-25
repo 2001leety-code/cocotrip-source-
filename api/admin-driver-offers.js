@@ -73,7 +73,7 @@ export default async function handler(req, res) {
       const booking = await db.collection('bookings').doc(orderID).get();
       if (!booking.exists) return send(404, { ok: false, code: 'NOT_FOUND' });
       const raw = booking.data();
-      const members = (await getFailClosedRuntimeFlag(db, DISPATCH_APP_FLAG)) ? { members: (await listMembers(db)).map(({ id, name, joined }) => ({ id, name, joined })) } : {};
+      const members = (await getFailClosedRuntimeFlag(db, DISPATCH_APP_FLAG)) ? { members: (await listMembers(db)).map(({ id, name, email, joined }) => ({ id, name, email, joined })) } : {};
       const [key, texts] = [dispatchKey(raw), offerGuestTexts(raw)];
       return send(200, { ok: true, data: { rates, suggestedKrw: suggestDriverPay(rates, raw), guestTexts: texts, preview: { summary: offerSummary(raw), details: offerDetails(raw, texts.map((item) => item.key)) }, accepted: key ? { driverName: raw.driver || raw.driverName || '', key } : null, ...members } });
     }
@@ -90,7 +90,9 @@ export default async function handler(req, res) {
       if (!member || member.name !== String(one.name || '').trim()) return send(STATUS.MEMBER_CHANGED, { ok: false, code: 'MEMBER_CHANGED' });
       chosen.set(member.id, member);
     }
-    const made = await createDriverOffers({ db, FieldValue, orderID, drivers, payKrw, shown, lastDay, trip, replace, minutes, origin: publicSiteOrigin() });
+    // 초대 명단에서 고른 분은 이메일이 본인이다. 이름이 같은 텔레그램 기사님의 등록 번호와 차를 섞지 않는다
+    const people = Array.isArray(drivers) ? drivers.map((one) => (one && one.memberId ? { name: one.name, phone: one.phone, memberId: one.memberId } : one)) : drivers;
+    const made = await createDriverOffers({ db, FieldValue, orderID, drivers: people, payKrw, shown, lastDay, trip, replace, minutes, origin: publicSiteOrigin() });
     if (!made.ok) return send(STATUS[made.code] || 400, made);
     const offers = chosen.size ? await alertAll({ db, made, chosen, orderID }) : made.offers;
     return send(200, { ok: true, data: { expiresAtMs: made.expiresAtMs, trip: made.trip, offers } });

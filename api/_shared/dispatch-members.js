@@ -70,22 +70,37 @@ export async function memberOfLogin(db, auth) {
   const [doc] = (await members(db).where('email', '==', emailOf(auth.email)).limit(1).get()).docs;
   if (!doc) return null;
   const member = { id: doc.id, ...doc.data() };
-  if (member.uid !== auth.uid) await members(db).doc(member.id).update({ uid: auth.uid });
-  return { ...member, uid: auth.uid };
+  if (member.uid === auth.uid) return member;
+  await members(db).doc(member.id).update({ uid: auth.uid, sessions: [] }); // 계정이 새로 만들어졌으면 앞 계정의 로그인 표시는 통하지 않는다
+  return { ...member, uid: auth.uid, sessions: [] };
 }
 
-/** 이 브라우저가 로그인한 것을 적는다. 새로 심을 쿠키 값을 준다. 이미 넉넉히 남았으면 ''. */
-export async function keepSession(db, member, session, nowMs = Date.now()) {
+/**
+ * 이 브라우저가 로그인한 것을 적는다. 새로 심을 쿠키 값을 준다. 이미 넉넉히 남았거나, 이 로그인(loginAt)이 이미 로그아웃했으면 ''.
+ * loginAt = 구글로 로그인한 때(토큰의 auth_time). 로그아웃과 엇갈려 늦게 온 물음이 로그인 표시를 되살리지 못하게 로그인마다 가린다.
+ */
+export async function keepSession(db, member, session, loginAt, nowMs = Date.now()) {
   if (sessionLeftMs(member, session, nowMs) > SESSION_MS * 0.75) return '';
   const fresh = randomBytes(32).toString('base64url');
-  await editSessions(db, member.id, (now) => [{ hash: sessionHash(fresh), untilMs: nowMs + SESSION_MS }, ...now.filter((one) => one.untilMs > nowMs && !(session && one.hash === sessionHash(session)))].slice(0, 10));
-  return fresh;
+  const ref = members(db).doc(member.id);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || (snap.data().ended || []).includes(loginAt)) return '';
+    const others = (snap.data().sessions || []).filter((one) => one.untilMs > nowMs && !(session && one.hash === sessionHash(session)));
+    tx.update(ref, { sessions: [{ hash: sessionHash(fresh), untilMs: nowMs + SESSION_MS, loginAt }, ...others].slice(0, 10) });
+    return fresh;
+  });
 }
-export const endSession = (db, member, session) => (session ? editSessions(db, member.id, (now) => now.filter((one) => one.hash !== sessionHash(session))) : undefined);
-const editSessions = (db, id, change) => db.runTransaction(async (tx) => {
-  const snap = await tx.get(members(db).doc(id));
-  if (snap.exists) tx.update(members(db).doc(id), { sessions: change(snap.data().sessions || []) });
-});
+/** 이 로그인으로 심은 표시를 모두 지우고, 같은 로그인으로는 다시 심지 않는다. */
+export async function endSession(db, member, session, loginAt) {
+  const ref = members(db).doc(member.id);
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return;
+    const { sessions = [], ended = [] } = snap.data();
+    tx.update(ref, { sessions: sessions.filter((one) => one.loginAt !== loginAt && !(session && one.hash === sessionHash(session))), ended: [loginAt, ...ended.filter((one) => one !== loginAt)].slice(0, 20) });
+  });
+}
 
 const clock = (hour, minute) => `${hour < 12 ? '오전' : '오후'} ${hour % 12 || 12}시${minute ? ` ${minute}분` : ''}`;
 /** 잠금 화면에 뜨는 글. 지역까지만 적고, 금액과 손님 정보는 적지 않는다. */
