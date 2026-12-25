@@ -91,9 +91,13 @@ const TAX_REFUND = /(?:tax|vat|duty)(?:[- ]?free)?[- ]*(?:cash )?refunds?|refund
 const TAX_ENTRY = 'INFO-12';
 const TAX_WORDS = /\btax(?!i)|\bvat\b|\bgst\b|\btva\b|\biva\b|duty[- ]free|세금|부가(?:가치)?세|면세|택스|텍스 ?리|免税|免稅|タックス|消費税|付加価値税|增值税|增值稅|税金|退税|退稅/i;
 const CHANGE_WORDS = /취소|환불|환급|반환|돌려 ?(?:받|주|줘|줄|달)|변경|바꾸|바꿀|바꿔|미루|미룰|연기|cancel|refund|\b(?:money|deposit)\b.{0,12}\bback\b|\b(?:give|get|pay|send)(?: me)? back\b.{0,20}\b(?:money|deposit|payment|paid)\b|\breturn(?:ed|ing)? (?:me )?(?:my|the|our) (?:money|deposit|payment|fee)|\breimburs|\bchang(?:e|ing)|resched|postpone|キャンセル|取り消|取消|返金|払い戻|還付|(?:お金|代金|料金|予約金|内金).{0,8}(?:返し|返って|戻し|戻って)|変更|延期|退款|退还|退還|退回|退给|退給|还给我|還給我|还我(?!们)|還我(?!們)|退钱|退錢|退订|退訂|改期|改签|更改|变更|變更|推迟/i;
-// "Give me back my umbrella" is a lost thing, not a refund.
+// "Give me back my umbrella" is a lost thing, not a refund: only when nothing in the message can be about money. The team sees it either way.
 const LOST_THING = /(?<![가-힣])(?:우산|가방|짐|휴대폰|핸드폰|물건|여권|옷|카메라|안경|이어폰|충전기|유모차|캐리어)(?:을|를|은|는|도|이|가)? ?(?:(?:좀|꼭|다시|빨리) ?)*돌려 ?(?:받|주|줘|줄|달)|(?:伞|傘|包|行李|手机|手機|护照|護照|东西|東西|相机|相機|外套|衣服)(?:请|請|快)?(?:还给我|還給我|退还|退還|退回|还我|還我)/g;
-const asksChange = text => CHANGE_WORDS.test(text.replace(TAX_REFUND, ' ').replace(LOST_THING, ' '));
+const ANY_MONEY = /돈|금액|요금|비용|지갑|페이|카드|계좌|통장|원\b|환불|환급|취소|반환|钱|錢|款|费|費|支付|付|账|賬|帐|帳|卡|元|退(?!还|還|回)|money|refund|wallet|pay|paid|card|account|cancel/i;
+const asksChange = text => {
+  const rest = text.replace(TAX_REFUND, ' ');
+  return CHANGE_WORDS.test(!ANY_MONEY.test(rest) ? rest.replace(LOST_THING, ' ') : rest);
+};
 // Money the guest has already given, or a deposit, and any tax: how somebody asks for it back has no end of wordings, and the model can
 // miss that half of the message. So the word alone brings the team, whatever the model picked.
 const GAVE_MONEY = /예약금|청구|초과|차액|과금|보증금|계약금|선금|환급|입금|송금|(?:낸|냈|보낸|보냈|지불한|지불했|결제한|결제했|결제된) ?(?:던 ?)?(?:돈|금액|거|것|건|는데|어|습)|내 돈|제 돈|\bovercharg|\bdeposits?\b|\bpaid\b|\b(?:was|were|been|got|already) charged\b|\bcharged (?:me|us|my|twice)\b|\b(?:my|our) money\b|\bmoney (?:i|we)\b|予約金|内金|前金|手付|預り金|入金|振り?込|(?:払|支払)(?:った|いました|い済)|订金|訂金|定金|押金|付的钱|付的錢|付了|付过|付過|已付|已支付|支付了|交的钱|交的錢|交了|我的钱|我的錢|转账|轉賬|轉帳/i;
