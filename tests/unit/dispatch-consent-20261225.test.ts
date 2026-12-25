@@ -37,9 +37,9 @@ const DAY = 86_400_000;
 const MIN = 60_000;
 const soon = (days: number) => new Date(Date.now() + 9 * 3_600_000 + days * DAY).toISOString().slice(0, 10);
 const FORM = () => ({ to: '강릉', from: '서울역', pickup: '서울 중구 가짜로 110', dropoff: '가짜호텔 정문', date: soon(5), time: '09:00', pax: 4, payKrw: 123_000, payWhen: 'day', carrier: 'bus', confirmed: 'bus' });
-const call = async (handler: any, method: string, body?: any) => {
+const call = async (handler: any, method: string, body?: any, cookie = '') => {
   let status = 0; let text = ''; let set = '';
-  await handler({ method, body, query: {}, headers: { cookie: '' } }, { writeHead: (code: number, out: any) => { status = code; set = out['Set-Cookie'] || ''; }, end: (out: string) => { text = out || ''; } });
+  await handler({ method, body, query: {}, headers: { cookie } }, { writeHead: (code: number, out: any) => { status = code; set = out['Set-Cookie'] || ''; }, end: (out: string) => { text = out || ''; } });
   return { status, json: text ? JSON.parse(text) : null, set };
 };
 const invite = async (name: string, company = '') => {
@@ -253,10 +253,11 @@ describe('초대가 끝나면', () => {
     await removeMember(world.db, boss.id, { nowMs: at('13:00') });
     expect(names('partner_dispatches').sort()).toEqual([ride.id, silent.id].sort()); // 이미 끝난 것은 바로 지운다
     expect((await ride.ask('guest', at('13:01'))).result.details.dropoff).toBe('가짜호텔 정문');
-    expect((await silent.ask('guest', over - 2 * MIN)).result.details.dropoff).toBe('가짜호텔 정문');
+    const { details, closesInMs } = (await silent.ask('guest', over - 2 * MIN)).result;
+    expect(details.dropoff).toBe('가짜호텔 정문'); expect(closesInMs).toBeLessThanOrEqual(2 * MIN); // 열어 둔 화면도 그때 스스로 닫는다
     expect((await silent.ask('guest', over)).result).toEqual({ state: 'ended', driverName: '이가짜', sender: '가짜관광' }); // 정리하는 일이 아직 돌지 않았어도
     await world.db.collection('partner_dispatches').doc(ride.id).update({ steps: {} });
-    expect((await ride.ask('step', at('14:00'), { step: 'done' })).changed).toBe('done');
+    expect(await ride.ask('step', at('14:00'), { step: 'done' })).toMatchObject({ changed: 'done', result: { state: 'ended' } });
     expect((await ride.ask('guest', at('14:00'))).result.state).toBe('ended');
     expect(world.db.docs.get(`partner_dispatches/${ride.id}`).data).toMatchObject({ pickup: '', dropoff: '' });
     await sweepPartnerDispatches({ db: world.db, tell: async () => {}, nowMs: at('14:05') });
@@ -298,6 +299,24 @@ describe('배차 알림 끄기와 로그아웃', () => {
     expect(saved(kim.id).phones).toHaveLength(1);
     expect((await call(home, 'POST', { action: 'alerts', phone: PUSH('here') })).json.code).toBe('SIGNED_OUT');
     expect(saved(kim.id).phones).toHaveLength(1);
+  });
+
+  it('같은 폰에서 다시 로그인한 뒤 로그아웃하면 앞 로그인으로 켠 폰도 꺼지고, 앞 로그인의 늦은 요청도 받지 않는다', async () => {
+    for (const visit of [true, false]) { // 다시 로그인하고 화면을 열었거나, 바로 로그아웃했거나
+      const kim = await invite(visit ? '김가짜' : '이가짜'); await agree(kim);
+      const cookie = (set: string) => /cc_dispatch=[\w-]{43}/.exec(set)![0];
+      const first = cookie((await call(home, 'GET')).set);
+      expect((await call(home, 'POST', { action: 'alerts', phone: PUSH(kim.name) }, first)).status).toBe(200);
+      world.user.loginAt = 2;
+      const second = visit ? cookie((await call(home, 'GET', undefined, first)).set) : first;
+      expect(saved(kim.id).phones).toHaveLength(1); // 다시 로그인해도 알림은 켜진 채다
+      await call(home, 'POST', { action: 'leave' }, second);
+      expect(saved(kim.id)).toMatchObject({ phones: [], sessions: [] });
+      for (const loginAt of [1, 2]) {
+        world.user.loginAt = loginAt;
+        expect((await call(home, 'POST', { action: 'alerts', phone: PUSH(kim.name) }, first)).json.code).toBe('SIGNED_OUT');
+      }
+    }
   });
 
   it('한 폰을 두 분이 쓰면 마지막에 켠 분의 배차만 온다', async () => {

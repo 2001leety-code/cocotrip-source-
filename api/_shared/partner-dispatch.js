@@ -234,7 +234,7 @@ function describe({ one, id, deviceHash, nowMs, full, known }) {
     if (known ? !one.viaApp : !deviceHash || deviceHash !== one.deviceHash) return say('other_device');
     if (!full) return say('accepted');
     return say('accepted', {
-      payKrw: one.payKrw, payNote: payNote(one), summary: areaSummary(one), changedAfter: false, closesInMs: keepUntil(one).address - nowMs, stops: [], day: { open: stepsOpen(areaSummary(one), nowMs), steps: one.steps || {}, map: { pickup: mapQuery(one.pickup), dropoff: mapQuery(one.dropoff) } },
+      payKrw: one.payKrw, payNote: payNote(one), summary: areaSummary(one), changedAfter: false, closesInMs: (one.ownerGone ? goneAt(one) : keepUntil(one).address) - nowMs, stops: [], day: { open: stepsOpen(areaSummary(one), nowMs), steps: one.steps || {}, map: { pickup: mapQuery(one.pickup), dropoff: mapQuery(one.dropoff) } },
       details: { product: '', missing: [], guest: '', phone: '', tel: '', messenger: '', pickup: one.pickup, dropoff: one.dropoff, van: false, flight: '', notes: [] },
     });
   }
@@ -278,8 +278,9 @@ export async function handlePartnerOffer({ db, action, token, device, seen, phon
       const steps = now.day.open ? takeStep(one.steps, step, nowMs) : null;
       const said = { state: 'accepted', driverName: one.driverName, sender: one.company, day: { open: now.day.open, steps: steps || now.day.steps } }; // 주소는 guest 로 물은 답에만
       if (!steps) return { result: said, changed: '', known };
-      tx.update(ref, { steps, ...(one.ownerGone && goneAt({ ...one, steps }) <= nowMs ? { pickup: '', dropoff: '', nextAtMs: nowMs } : {}) });
-      return { result: said, changed: step, one, id, known };
+      const over = one.ownerGone && goneAt({ ...one, steps }) <= nowMs; // 볼 사장님도 없고 운행도 끝났다. 열어 둔 화면도 이 답으로 주소를 거둔다
+      tx.update(ref, { steps, ...(over ? { pickup: '', dropoff: '', nextAtMs: nowMs } : {}) });
+      return { result: over ? describe({ one: { ...one, pickup: '' }, id, deviceHash, nowMs, known }) : said, changed: step, one, id, known };
     }
     if (now.state !== 'open') return { result: now, changed: '', known };
     if (action !== 'accept' && action !== 'reject') {

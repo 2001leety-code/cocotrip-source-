@@ -250,16 +250,22 @@ async function signOffMember(db, id, uid) {
 /**
  * 이 브라우저가 로그인한 것을 적는다. 새로 심을 쿠키 값을 준다. 이미 넉넉히 남았거나, 이 로그인(loginAt)이 이미 로그아웃했으면 ''.
  * loginAt = 구글로 로그인한 때(토큰의 auth_time). 로그아웃과 엇갈려 늦게 온 물음이 로그인 표시를 되살리지 못하게 로그인마다 가린다.
+ * 같은 브라우저(session)에서 다시 로그인했으면 앞 로그인은 끝난 것으로 적고, 앞 로그인으로 켠 폰은 새 로그인의 것으로 옮긴다. 앞 로그인의 늦은 요청이 로그아웃한 뒤에 되살리지 못한다.
  */
 export async function keepSession(db, member, session, loginAt, nowMs = Date.now()) {
-  if (sessionLeftMs(member, session, nowMs) > SESSION_MS * 0.75) return '';
+  const mine = (one) => !!session && one.hash === sessionHash(session);
+  if (sessionLeftMs(member, session, nowMs) > SESSION_MS * 0.75 && !((member.sessions || []).find(mine).loginAt < loginAt)) return '';
   const fresh = randomBytes(32).toString('base64url');
   const ref = members(db).doc(member.id);
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    if (!snap.exists || (snap.data().ended || []).includes(loginAt)) return '';
-    const others = (snap.data().sessions || []).filter((one) => one.untilMs > nowMs && !(session && one.hash === sessionHash(session)));
-    tx.update(ref, { sessions: [{ hash: sessionHash(fresh), untilMs: nowMs + SESSION_MS, loginAt }, ...others].slice(0, 10) });
+    if (!snap.exists) return '';
+    const { sessions = [], ended = [], phones = [] } = snap.data();
+    if (ended.includes(loginAt)) return '';
+    const others = sessions.filter((one) => one.untilMs > nowMs && !mine(one));
+    const before = (sessions.find(mine) || {}).loginAt;
+    const again = before < loginAt ? { ended: [before, ...ended].slice(0, 20), phones: phones.map((one) => (one.loginAt === before ? { ...one, loginAt } : one)) } : {};
+    tx.update(ref, { ...again, sessions: [{ hash: sessionHash(fresh), untilMs: nowMs + SESSION_MS, loginAt }, ...others].slice(0, 10) });
     return fresh;
   });
 }
@@ -270,7 +276,10 @@ export async function endSession(db, member, session, loginAt, phone = '') {
     const snap = await tx.get(ref);
     if (!snap.exists) return;
     const { sessions = [], ended = [], phones = [] } = snap.data();
-    tx.update(ref, { phones: phones.filter((one) => one.id !== phone && one.loginAt !== loginAt), sessions: sessions.filter((one) => one.loginAt !== loginAt && !(session && one.hash === sessionHash(session))), ended: [loginAt, ...ended.filter((one) => one !== loginAt)].slice(0, 20) });
+    // 이 브라우저의 표시가 앞 로그인의 것이면(다시 로그인한 뒤 바로 로그아웃) 그 로그인도 끝낸다
+    const over = [...new Set([loginAt, ...sessions.filter((one) => session && one.hash === sessionHash(session)).map((one) => one.loginAt)])];
+    const left = (one) => !over.includes(one.loginAt);
+    tx.update(ref, { phones: phones.filter((one) => one.id !== phone && left(one)), sessions: sessions.filter(left), ended: [...over, ...ended.filter((one) => !over.includes(one))].slice(0, 20) });
   });
 }
 

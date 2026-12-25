@@ -60,7 +60,7 @@ const agreed = async (name?: string, email = MAIL) => {
 /** 자기 폰에서 로그인까지 한 기사님. session = 그 폰의 로그인 표시 */
 const invite = async (name = '김기사', email = MAIL) => {
   const one = await agreed(name, email);
-  const session = await keepSession(world.db, await memberOfLogin(world.db, { ok: true, email, uid: email === MAIL ? 'uid-kim' : 'uid-lee', emailVerified: true }), '', 1);
+  const session = await keepSession(world.db, await memberOfLogin(world.db, { ok: true, email, uid: email === MAIL ? 'uid-kim' : 'uid-lee', emailVerified: true }), '', 100);
   mine = mine || session;
   return { ...one, session };
 };
