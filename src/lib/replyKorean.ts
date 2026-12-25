@@ -37,8 +37,10 @@ export function missingNumbers(written: string, back: string): string[] {
   return [...new Set(numbers(written))].filter((value) => !there.has(value));
 }
 
-async function call<T>(token: TokenSource, body?: unknown): Promise<T> {
+async function call<T>(token: TokenSource, body?: unknown, signal?: AbortSignal): Promise<T> {
   const controller = new AbortController();
+  const stop = () => controller.abort();
+  if (signal) signal.addEventListener('abort', stop, { once: true });
   const timer = window.setTimeout(() => controller.abort(), 30_000);
   try {
     const response = await fetch('/api/admin-reply-korean', {
@@ -49,7 +51,7 @@ async function call<T>(token: TokenSource, body?: unknown): Promise<T> {
     const payload = await response.json();
     if (!response.ok || !payload.ok) throw new Error('REPLY_KOREAN_FAILED');
     return payload.data as T;
-  } finally { window.clearTimeout(timer); }
+  } finally { window.clearTimeout(timer); if (signal) signal.removeEventListener('abort', stop); }
 }
 
 /** 스위치 reply_korean_enabled 가 켜졌는지. 모르면 꺼진 것으로 보고 지금 화면을 그대로 둔다. */
@@ -65,8 +67,8 @@ export function useReplyKoreanEnabled(token: TokenSource | null): boolean {
   return on;
 }
 
-export const writeInLanguage = (token: TokenSource, korean: string, language: ReplyLanguage) =>
-  call<{ text: string; korean: string | null }>(token, { action: 'write', korean, language });
+export const writeInLanguage = (token: TokenSource, korean: string, language: ReplyLanguage, signal: AbortSignal) =>
+  call<{ text: string; korean: string | null }>(token, { action: 'write', korean, language }, signal);
 
 export interface Meaning { korean: string | null; state: 'ready' | 'loading' | 'failed' }
 

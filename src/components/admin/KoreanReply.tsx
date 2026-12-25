@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ChevronRight, Loader2 } from 'lucide-react';
 import {
@@ -48,9 +48,12 @@ export function KoreanLine({ text, token }: { text: string; token: TokenSource |
  * 손님께 나갈 글. 한국어 전체 뜻을 먼저 크게 보이고, 실제로 나가는 외국어 글(children = 지금까지의 글 상자)은 접어 둔다.
  * 고치기는 한국어로 한다: 외국어로 바꾼 뒤, 바뀐 글을 다시 한국어로 옮긴 것을 보여 줘서 뜻이 같은지 보게 한다.
  * 저장하거나 보내지 않는다. 스위치가 꺼져 있거나 한국어로 답하는 손님이면 children 만 그린다.
+ *
+ * 한국어로 쓰는 동안 value 는 아직 옛 글이다. onWriting(true) 인 동안 부르는 쪽은 저장과 발송을 막아야 한다.
+ * 다른 손님으로 바뀌는 자리에서는 key 도 손님마다 다르게 준다. 늦게 온 결과가 다른 손님의 칸에 들어가지 않게.
  */
-export function KoreanReply({ value, onChange, language, disabled, token, children }: {
-  value: string; onChange: (text: string) => void; language?: string | null; disabled: boolean; token: TokenSource | null; children: ReactNode;
+export function KoreanReply({ value, onChange, onWriting, language, disabled, token, children }: {
+  value: string; onChange: (text: string) => void; onWriting: (writing: boolean) => void; language?: string | null; disabled: boolean; token: TokenSource | null; children: ReactNode;
 }) {
   const id = useId();
   const on = useReplyKoreanEnabled(token);
@@ -77,17 +80,35 @@ export function KoreanReply({ value, onChange, language, disabled, token, childr
   const mine = made && made.text === value ? made : null;
   const numbers = mine && meaning.korean ? missingNumbers(mine.written, meaning.korean) : [];
 
+  const unsent = !plain && writing && (editing || busy || korean.trim() !== '');
+  const latest = useRef({ onChange, onWriting, disabled });
+  useEffect(() => { latest.current = { onChange, onWriting, disabled }; });
+  useEffect(() => {
+    if (!unsent) return;
+    latest.current.onWriting(true);
+    return () => latest.current.onWriting(false);
+  }, [unsent]);
+  const asking = useRef<AbortController | null>(null);
+  useEffect(() => () => { asking.current?.abort(); asking.current = null; }, []);
+
   const convert = async () => {
-    if (!token || !korean.trim() || busy || disabled) return;
+    if (!token || !korean.trim() || asking.current || disabled) return;
+    const mineOnly = new AbortController();
+    asking.current = mineOnly;
     setBusy(true);
     setFailed(false);
     try {
-      const result = await writeInLanguage(token, korean, target);
+      const result = await writeInLanguage(token, korean, target, mineOnly.signal);
+      if (asking.current !== mineOnly || latest.current.disabled) return;
       if (result.korean) rememberKorean(result.text, result.korean);
       setMade({ text: result.text, written: korean });
       setEditing(false);
-      onChange(result.text);
-    } catch { setFailed(true); } finally { setBusy(false); }
+      latest.current.onChange(result.text);
+    } catch {
+      if (asking.current === mineOnly) setFailed(true);
+    } finally {
+      if (asking.current === mineOnly) { asking.current = null; setBusy(false); }
+    }
   };
 
   return (

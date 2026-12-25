@@ -132,6 +132,8 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, ge
   const [subject, setSubject] = useState(initialResponse.subject);
   const [body, setBody] = useState(initialResponse.body);
   const [busy, setBusy] = useState('');
+  /** 한국어로 쓰는 중. body 는 아직 옛 글이라 이 동안은 보내기, 복사, 다시 만들기를 막는다. */
+  const [writing, setWriting] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error' | 'warn'; text: string } | null>(null);
 
   function applyResultWorkflow(result: InquiryResponseActionResult) {
@@ -181,7 +183,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, ge
   }
 
   async function generate() {
-    if (busy) return;
+    if (busy || writing) return;
     setBusy('generate');
     setNotice(null);
     try {
@@ -196,7 +198,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, ge
   }
 
   async function sendResponse() {
-    if (busy || !currentWorkflow?.draftRevision) return;
+    if (busy || writing || !currentWorkflow?.draftRevision) return;
     const target = email || '저장된 연락처';
     if (!window.confirm(`${target} 고객에게 이 답변을 발송하시겠습니까?\n\n발송 뒤에는 자동으로 다시 보내지 않습니다.`)) return;
     setBusy('send');
@@ -336,7 +338,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, ge
             금액·예약 확정은 자동 생성하지 않습니다. 운영자가 내용을 읽고 발송을 눌러야 고객에게 전송됩니다.
           </p>
         </div>
-        <button type="button" onClick={generate} disabled={Boolean(busy) || locked}
+        <button type="button" onClick={generate} disabled={Boolean(busy) || writing || locked}
           className={`inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-lg border border-[#7C5CFC]/35 bg-[#7C5CFC]/15 px-3 text-xs font-bold text-[#D9CCFF] disabled:opacity-40 ${FOCUS_RING}`}>
           {busy === 'generate' ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
           {hasDraft ? '답변 초안 다시 만들기' : '답변 초안 만들기'}
@@ -351,19 +353,19 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, ge
               className="min-h-[44px] w-full rounded-lg border border-white/10 bg-black/20 px-3 text-sm text-white outline-none focus:border-[#9D86FF] focus:ring-2 focus:ring-[#7C5CFC]/25 disabled:opacity-60" />
             <KoreanLine text={subject} token={koreanToken} />
           </div>
-          <KoreanReply value={body} onChange={setBody} language={currentWorkflow?.draftLanguage} disabled={locked} token={koreanToken}>
+          <KoreanReply value={body} onChange={setBody} onWriting={setWriting} language={currentWorkflow?.draftLanguage} disabled={locked || Boolean(busy)} token={koreanToken}>
             <label htmlFor={bodyId} className="mb-1.5 block text-xs font-bold text-white/60">고객에게 보낼 내용</label>
             <textarea id={bodyId} value={body} onChange={event => setBody(event.target.value)} disabled={locked}
               rows={7} className="w-full resize-y rounded-lg border border-white/10 bg-black/20 px-3 py-3 text-sm leading-6 text-white outline-none focus:border-[#9D86FF] focus:ring-2 focus:ring-[#7C5CFC]/25 disabled:opacity-60" />
           </KoreanReply>
 
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-            <button type="button" onClick={copyDraft} disabled={Boolean(busy)}
+            <button type="button" onClick={copyDraft} disabled={Boolean(busy) || writing}
               className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/[0.05] px-4 text-xs font-bold text-white/70 disabled:opacity-40 ${FOCUS_RING}`}>
               <Copy className="h-4 w-4" /> 초안 복사
             </button>
             {canSendEmail ? (
-              <button type="button" onClick={sendResponse} disabled={Boolean(busy)}
+              <button type="button" onClick={sendResponse} disabled={Boolean(busy) || writing}
                 className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-500/20 px-4 text-xs font-bold text-emerald-200 disabled:opacity-40 sm:flex-none ${FOCUS_RING}`}>
                 {busy === 'send' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                 검토 완료 · 고객 이메일 발송

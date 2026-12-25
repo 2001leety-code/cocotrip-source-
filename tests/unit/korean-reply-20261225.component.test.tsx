@@ -30,7 +30,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 function Box({ start = '', language = 'en' }: { start?: string; language?: string }) {
   const [text, setText] = useState(start);
   return (
-    <KoreanReply value={text} onChange={setText} language={language} disabled={false} token={token}>
+    <KoreanReply value={text} onChange={setText} onWriting={() => {}} language={language} disabled={false} token={token}>
       <textarea aria-label="나가는 글" value={text} onChange={(event) => setText(event.target.value)} />
     </KoreanReply>
   );

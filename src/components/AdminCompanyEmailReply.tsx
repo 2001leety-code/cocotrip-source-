@@ -133,6 +133,8 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
+  /** 한국어로 쓰는 중. draft 는 아직 옛 글이라 이 동안은 저장도 발송도 할 수 없다. */
+  const [writing, setWriting] = useState(false);
   const [uncertainLock, setUncertainLock] = useState(false);
   const [problem, setProblem] = useState<"failed" | "conflict" | "uncertain" | null>(null);
   const loadRequest = useRef<AbortController | null>(null);
@@ -213,7 +215,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
   }, [get]);
 
   async function submit(action: "draft" | "send") {
-    if (!data || busy || !keyRef.current || (action === "send" && uncertainLock)) return;
+    if (!data || busy || writing || !keyRef.current || (action === "send" && uncertainLock)) return;
     if (action === "draft" && (!data.canCompose || !draft.trim() || draft.length > 4000))
       return;
     const workflow = data.workflow;
@@ -341,8 +343,13 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
     setConfirmed(false);
   }
 
+  function koreanWriting(on: boolean) {
+    setWriting(on);
+    if (on) setConfirmed(false);
+  }
+
   async function suggestDraft() {
-    if (!canSuggest || busy || aiBusy) return;
+    if (!canSuggest || busy || aiBusy || writing) return;
     suggestRequest.current?.abort();
     const controller = new AbortController();
     suggestRequest.current = controller;
@@ -389,7 +396,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
 
   const workflow = data?.workflow || null;
   const editingDiffers = Boolean(workflow && draft !== workflow.request.text);
-  const dirty = draft.trim() !== "" && draft !== (workflow?.request.text || "");
+  const dirty = writing || (draft.trim() !== "" && draft !== (workflow?.request.text || ""));
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
@@ -460,7 +467,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
             </div>
           ) : (
             <>
-              <KoreanReply value={draft} onChange={changeDraft} disabled={busy || !data.canCompose} token={koreanToken}>
+              <KoreanReply value={draft} onChange={changeDraft} onWriting={koreanWriting} disabled={busy || aiBusy || !data.canCompose} token={koreanToken}>
                 <label className="mt-3 block text-sm font-semibold">
                   {copy.draft}
                   <textarea
@@ -485,7 +492,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
                   <button
                     type="button"
                     className={buttonClass}
-                    disabled={busy || aiBusy}
+                    disabled={busy || aiBusy || writing}
                     onClick={() => void suggestDraft()}
                   >
                     {aiBusy ? draftCopy.busy : draftCopy.button}
@@ -494,7 +501,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
                 <button
                   type="button"
                   className={buttonClass}
-                  disabled={busy || aiBusy || !data.canCompose || !draft.trim() || draft.length > 4000}
+                  disabled={busy || aiBusy || writing || !data.canCompose || !draft.trim() || draft.length > 4000}
                   onClick={() => void submit("draft")}
                 >
                   {copy.saveDraft}
@@ -528,7 +535,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
                     <input
                       type="checkbox"
                       checked={confirmed}
-                      disabled={busy}
+                      disabled={busy || writing}
                       onChange={(event) => setConfirmed(event.target.checked)}
                     />
                     {retrying ? copy.retryApprove : copy.approve}
@@ -541,7 +548,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
                   <button
                     type="button"
                     className={`${buttonClass} mt-2`}
-                    disabled={busy || uncertainLock || !confirmed}
+                    disabled={busy || writing || uncertainLock || !confirmed}
                     onClick={() => void submit("send")}
                   >
                     {busy ? copy.sending : retrying ? copy.retrySend : copy.send}
