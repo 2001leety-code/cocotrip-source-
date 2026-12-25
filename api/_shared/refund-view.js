@@ -33,3 +33,9 @@ export function refundWaiting(data) {
   if (data.refundOpen === true && data.refundRequest) return true;
   return String(data.refundStatus || '').toUpperCase() === 'PENDING' && !data.lastRefundId;
 }
+
+/** 끝난 주문을 다시 물었을 때 쓴다. 'partly' = 덜 돌아간 채로 끝났다(더 올 돈이 없다) · '' = 그 밖. */
+export function refundStage(data) {
+  if (data.refundOpen === true || refundWaiting(data)) return '';
+  return lessBack(data) || refundShown(data).partial ? 'partly' : '';
+}

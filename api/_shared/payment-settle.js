@@ -9,8 +9,8 @@ const MINUTE = 60_000;
 export const SETTLE_LOOK_AFTER_MS = 3 * MINUTE;
 /** 이때까지 결과를 못 알아내거나 예약을 못 끝내면 운영자에게 알린다. */
 export const SETTLE_ALERT_AFTER_MS = 20 * MINUTE;
-/** 남은 자리를 다른 손님이 결제하는 중이라 기다린다. 길어야 두어 번(10분씩)이면 끝나므로 이만큼 지나야 막힌 것으로 본다. */
-export const SEAT_WAIT_ALERT_AFTER_MS = 40 * MINUTE;
+/** 남은 자리를 다른 손님이 결제하는 중이라 기다린다. 보통 10분이면 끝나므로 이만큼 지나야 막힌 것으로 본다. */
+export const SEAT_WAIT_ALERT_AFTER_MS = 20 * MINUTE;
 /** 기다리는 동안은 앞서 알린 일(결제를 모름 등)도 다시 처음부터 센다: 5분마다 보고, 운영자가 먼저 확인 메일을 보내지 못한다. */
 export function seatWaitPatch(lock, nowMs = Date.now()) {
   const since = Number(lock && lock.seatWaitSinceMs) || nowMs;
@@ -75,6 +75,12 @@ export function watchForSecondPayment(nowMs = Date.now()) {
 export function followSeatAlert(nowMs = Date.now()) {
   return { settleOpen: true, settleNextLookMs: nowMs + 5 * MINUTE };
 }
+/** 자리를 받지 못한 것이 분명한 답. 자리가 찼거나, 결제하는 사이 운영자가 그 시간대를 닫거나 지웠다 → 확정하지 않고 운영자가 정한다. */
+const NO_SEAT = ['SLOT_FULL_AT_CAPTURE', 'SLOT_INACTIVE', 'SLOT_NOT_IN_TOUR', 'SLOT_TOUR_NOT_FOUND', 'SLOT_CAPACITY_UNSET', 'SLOT_PRICE_MODIFIER_INVALID'];
+export const hasNoSeat = (code) => NO_SEAT.includes(code);
+export const seatAlertName = (code) => (!code || code === 'SLOT_FULL_AT_CAPTURE' ? 'seatFull' : hasNoSeat(code) ? 'seatClosed' : code === 'SLOT_AMBIGUOUS' ? 'seatUnknown' : 'seatNotConfirmed');
+/** 정해진 답이 아니라 잠깐의 저장 오류다. 스윕이 이어서 볼 주문이면 확정하지 않고 스윕이 자리를 다시 확정한다. */
+export const seatCheckBroke = (code) => !String(code || '').startsWith('SLOT_') || code === 'SLOT_CONFIRM_FAILED';
 export const seatAlertMissing = (lock) => lock.finalized === true && lock.finalOutcome === 'seat_full' && !lock.seatToldAtMs;
 
 /**

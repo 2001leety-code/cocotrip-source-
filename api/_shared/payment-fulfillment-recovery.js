@@ -20,7 +20,7 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import { toMinorUnits } from './paypal-capture-verify.js';
 import { retryQueuePayload } from './retry-payload.js';
 import { chargeNeverLanded, isSettleRun } from './payment-settle.js';
-import { refundShown } from './refund-view.js';
+import { refundStage } from './refund-view.js';
 
 export const USED_ORDERS_COLLECTION = 'used_paypal_orders';
 export const RETRIES_COLLECTION = 'pending_processor_retries';
@@ -41,7 +41,7 @@ export const HELD_ORPHAN_AGE_MS = CLAIM_LEASE_MS;
 const STOPPED_BOOKING_STATUSES = ['REFUNDED', 'REFUND_PENDING', 'REFUND_FAILED', 'CANCELLED', 'CANCELED'];
 /** A cancel is running right now: it ends as cancelled, or as CONFIRMED again when PayPal refuses the refund. Nothing is confirmed or closed on it. */
 const CANCEL_RUNNING_STATUSES = ['CANCELING', 'REFUND_UNKNOWN'];
-const isCancelRunning = (booking) => CANCEL_RUNNING_STATUSES.includes(String((booking || {}).status || '').toUpperCase());
+export const isCancelRunning = (booking) => CANCEL_RUNNING_STATUSES.includes(String((booking || {}).status || '').toUpperCase());
 const FLOWS = ['single', 'cart'];
 const cookieName = (flow) => `cocotrip_checkout_${flow}`;
 const sha256 = (value) => createHash('sha256').update(String(value)).digest('hex');
@@ -183,6 +183,7 @@ export function withoutOrderDetails(body) {
   //   The order number stays (the browser sent it and matches the answer by it), and so does `closed` (it says a new payment may start).
   delete out.captureID;
   if (out.data && typeof out.data === 'object') delete out.data.captureID;
+  if (out.reviewReason === 'cancel_running') { delete out.reviewReason; out.paymentStatus = 'CAPTURE_UNKNOWN'; } // that the payer is cancelling is the payer's own matter
   if (out.code === 'ORDER_CLOSED') { // whether and how money went back is the payer's own matter
     delete out.paymentStatus;
     out.closedAs = 'closed';
@@ -882,9 +883,9 @@ export function closedAsOf(booking, lock) {
   if (!booking || !isStoppedBookingStatus(booking.status)) return null;
   if (String(booking.status).toUpperCase() === 'REFUND_FAILED') return 'cancelled'; // no money is on its way: "contact us", never "being processed"
   if (fullRefundProofMatchesCapture(booking.fullRefundProof, lock)) return 'refunded';
+  if (refundStage(booking) === 'partly') return 'cancelled'; // only part went back and that is done: nothing more is on its way
   const asked = booking.refundOpen === true || !!booking.refundID || !!booking.lastRefundId || ['REFUNDED', 'REFUND_PENDING'].includes(String(booking.status).toUpperCase());
-  // Only part of the money went back and that is done: nothing more is on its way either.
-  return asked && !refundShown(booking).partial ? 'refunding' : 'cancelled';
+  return asked ? 'refunding' : 'cancelled';
 }
 /** Ends an order that is over. The coupon it was paid with becomes free again, in the same write. */
 export async function closeOver(attempt, { orderID, flow, finalOutcome, closedAs, couponRef = null }) {
@@ -918,7 +919,9 @@ export async function answerFromBooking({ db, orderID, flow, lock, childIDs = []
   const booking = await readDoc(db, 'bookings', orderID);
   const closedAs = closedAsOf(booking, lock);
   // The promo refund of this very order keeps its own answer: it says why, and that the code can no longer be used.
-  if (closedAs && ((lock.finalResponse || {}).body || {}).code === 'PROMO_LIMIT_EXCEEDED' && (closedAs === 'refunded' || String(booking.status).toUpperCase() === 'REFUND_PENDING')) return null;
+  const told = (lock.finalResponse || {}).body || {};
+  if (closedAs && told.code === 'PROMO_LIMIT_EXCEEDED' && (closedAs === 'refunded' || (told.paymentStatus === 'REFUNDED' && !!told.refundID) || // PayPal's own receipt is in the stored answer
+     String(booking.status).toUpperCase() === 'REFUND_PENDING')) return null;
   if (closedAs) return { status: 409, body: closedOrderResponse({ orderID, flow, closedAs }) };
   if (isCancelRunning(booking)) return stillCancelling({ orderID, flow });
   if (outcome === SEAT_FULL && booking && booking.seatUnconfirmed !== true) return seatAccepted(orderID, 'Booking confirmed.');
@@ -1118,6 +1121,24 @@ export async function releaseHeldIntents({ db, attempt, intents, timestamp, hold
       status[item.retryDocId] = current;
     });
     return status;
+  });
+}
+
+/**
+ * 2026-12-25: the booking is stored (its mail may even be open to be sent), but PayPal now says the money is gone. Until PayPal's own news stops the
+ *   booking, the guest's screens say "processing", no voucher is given and no mail goes out. releaseHeldIntents opens it again if the money is back.
+ */
+export async function holdUnpaidBookings({ db, attempt, bookingIDs, timestamp }) {
+  return db.runTransaction(async (tx) => {
+    const lockSnap = await tx.get(attempt.ref);
+    if (!lockSnap.exists || (lockSnap.data() || {}).claimToken !== attempt.claimToken) throw codedError('Payment claim changed', 'CLAIM_LOST');
+    const refs = bookingIDs.map((id) => [db.collection('bookings').doc(id), db.collection(RETRIES_COLLECTION).doc(id)]);
+    const snaps = await Promise.all(refs.map((pair) => Promise.all(pair.map((ref) => tx.get(ref)))));
+    snaps.forEach(([booking, retry], i) => {
+      if (!booking.exists || (booking.data() || {}).status !== 'CONFIRMED') return;
+      if ((booking.data() || {}).checksPending !== true) tx.set(refs[i][0], { checksPending: true, updatedAt: timestamp }, { merge: true });
+      if (retry.exists && (retry.data() || {}).status === RUNNABLE_RETRY_STATUS) tx.set(refs[i][1], { status: HELD_RETRY_STATUS, heldReason: 'awaiting_mandatory_checks', updatedAt: timestamp }, { merge: true });
+    });
   });
 }
 

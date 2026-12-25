@@ -24,7 +24,7 @@ import { notify } from './_shared/notify.js';
 import { settleAlert } from './_shared/after-response.js';
 import { alertPaymentError } from './_shared/payment-error-alert.js';
 import { paymentAlertText, usdText } from './_shared/payment-alert-text.js';
-import { followSeatAlert, isSettleRun, seatWaitPatch, settleWillFollow, watchForSecondPayment } from './_shared/payment-settle.js';
+import { followSeatAlert, isSettleRun, seatAlertName, seatCheckBroke, seatWaitPatch, settleWillFollow, watchForSecondPayment } from './_shared/payment-settle.js';
 import { buildCartChildBookings, cartLineUsdAmounts } from './_shared/cart-capture.js';
 import { confirmSlotLock, readSlotFields } from './_shared/slot-capacity.js';
 import { toMinorUnits, verifyCaptureIntegrity } from './_shared/paypal-capture-verify.js';
@@ -34,7 +34,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import {
   closeOver, closedAsOf, answerFromBooking, SEAT_FULL, refundedInFull, mayShowOrderDetails, withoutOrderDetails,
   isSameOrderProven, isOtherMember, mustHideContact, isGuestOrder, findLaterPaidOrder, lockPaymentStatus, isLegacyOpenSnapshot, verifyBearerUid, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
-  persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, makeRetryPersister, recordProcessorResult, updateAttempt,
+  persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, holdUnpaidBookings, makeRetryPersister, recordProcessorResult, updateAttempt,
   releaseAttemptClaim, discardAttempt, finalizeAttempt, pendingPaymentResponse, notCapturedResponse, withBackoff,
   resolveAbsentAttempt, orderVoidedResponse, fetchPaypalOrder, replaceAttemptIntent,
 } from './_shared/payment-fulfillment-recovery.js';
@@ -194,7 +194,7 @@ export default async function handler(req, res) {
     }
     if (acquired.kind === 'in_progress') {
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: acquired.lock.captureVerified ? 'CAPTURED' : 'CAPTURE_UNKNOWN', inProgress: true })));
+      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: lockPaymentStatus(acquired.lock), moneyMoved: !!acquired.lock.moneyMovedAs, inProgress: true })));
     }
     if (acquired.kind === 'cross_flow') {
       res.writeHead(400, JSON_CORS);
@@ -317,6 +317,7 @@ export default async function handler(req, res) {
       const moneyMovedAs = reconciled.moneyMovedAs || (attempt.lock || {}).moneyMovedAs; // 이번에 PayPal 이 답하지 않았으면 지난번에 본 것
       console.error('[captureCartOrder] capture result UNKNOWN — lock retained:', orderID, reconciled.reason);
       await updateAttempt(attempt, { ...(reconciled.sent && !paidBefore ? { captureState: 'unknown' } : {}), lastUnknownReason: reconciled.reason || 'unknown', lastUnknownAtMs: Date.now(), ...(reconciled.moneyMovedAs ? { moneyMovedAs: reconciled.moneyMovedAs } : {}) }).catch(() => {});
+      if (reconciled.moneyMovedAs) await holdUnpaidBookings({ db, attempt, bookingIDs: snapshot.lines.map((line, i) => `${orderID}__${line.lineId || `L${i}`}`), timestamp: FieldValue.serverTimestamp() }).catch((e) => console.error('[captureCartOrder] unpaid bookings not held:', orderID, e.message));
       await releaseAttemptClaim(attempt);
       if (laterPaid || !(settling || await settleWillFollow(db, orderID))) await settleAlert(throttledTelegramAlert({
         key: `cart-capture-unknown-${orderID}`, channel: 'admin', severity: 'warning',
@@ -477,6 +478,7 @@ export default async function handler(req, res) {
     //   실패해도 응답은 성공이다 — 돈은 이미 캡처됐고 예약도 확정됐다. 운영자 알림으로 남긴다.
     const fullLines = []; // 자리가 없던 줄 — 그 줄만 확인 메일을 멈춘다
     const seatTold = []; // 그 줄의 알림이 갔는가
+    let seatBroke = false;
     let seatWaits = false; // 남은 자리를 다른 손님이 결제하는 중인 줄이 있다 — 다른 줄은 마저 확정하고 기다린다
     // 알림이 다 갔으면 적는다(스윕이 다시 알리지 않는다). 지난 실행에서 알린 줄은 이미 적혀 있다. 하나라도 못 갔으면 비워 둬 스윕이 알린다.
     const noteSeatTold = async () => {
@@ -532,11 +534,12 @@ export default async function handler(req, res) {
             seatWaits = true;
             continue;
           }
+          if (seatCheckBroke(code) && (settling || await settleWillFollow(db, orderID))) { seatBroke = true; continue; } // 단건과 같다: 저장 오류는 스윕이 다시 한다
           const telling = throttledTelegramAlert({
             key: `cart-slot-confirm-${code}-${orderID}-${stageKey}`,
             channel: 'admin',
             severity: 'critical',
-            message: paymentAlertText(code === 'SLOT_FULL_AT_CAPTURE' ? 'seatFull' : code === 'SLOT_AMBIGUOUS' ? 'seatUnknown' : 'seatNotConfirmed', {
+            message: paymentAlertText(seatAlertName(code), {
               ref: orderID, trip: { productType: line.productType }, facts: [['날짜', slot.date], ['인원', `${slot.pax}명 (정원 ${slot.capacity}명)`]],
               tech: [code, line.lineId, `${slot.tourId} / ${slot.slotId}`, (slotErr.message || '').slice(0, 200)],
             }),
@@ -551,11 +554,11 @@ export default async function handler(req, res) {
     }
 
     await settleAlert(noteSeatTold());
-    if (seatWaits) {
-      await updateAttempt(attempt, seatWaitPatch(attempt.lock)).catch(() => {});
+    if (seatWaits || seatBroke) {
+      if (seatWaits) await updateAttempt(attempt, seatWaitPatch(attempt.lock)).catch(() => {});
       await releaseAttemptClaim(attempt);
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: 'CAPTURED' }), reviewReason: 'seat_wait' }));
+      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: 'CAPTURED' }), reviewReason: seatWaits ? 'seat_wait' : 'seat_check' }));
     }
 
     // 5. 라인별 booking-processor fan-out (payload.orderID=childOrderID, retryDocId=childOrderID). Held intents

@@ -24,7 +24,7 @@ import { recordPaymentReview, buildPaymentReviewResponse } from './_shared/payme
 import { internalApiBase } from './_shared/internal-base-url.js';
 import { loadPricingSpec } from './_shared/pricing.js';
 import { paymentAlertText, usdText } from './_shared/payment-alert-text.js';
-import { followSeatAlert, isSettleRun, seatWaitPatch, settleWillFollow, watchForSecondPayment } from './_shared/payment-settle.js';
+import { followSeatAlert, hasNoSeat, isSettleRun, seatAlertName, seatCheckBroke, seatWaitPatch, settleWillFollow, watchForSecondPayment } from './_shared/payment-settle.js';
 import { bookingVehicleFromSnapshot } from './_shared/charter-extras.js';
 import { concertVanBookingFields, concertVanChargeRefusal } from './_shared/concert-van.js';
 import { loadConcerts } from './_shared/concert-list.js';
@@ -33,7 +33,7 @@ import { hhmm } from './_shared/pickup-time.js';
 import {
   closeOver, closedAsOf, answerFromBooking, SEAT_FULL, refundedInFull,
   isSameOrderProven, isOtherMember, mustHideContact, mayShowOrderDetails, withoutOrderDetails, findLaterPaidOrder, lockPaymentStatus, isLegacyOpenSnapshot, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
-  persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, recordTerminalBeforeRefund, markRefundCompleted, provenFullRefundID,
+  persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, holdUnpaidBookings, recordTerminalBeforeRefund, markRefundCompleted, provenFullRefundID,
   makeRetryPersister, recordProcessorResult, updateAttempt,
   releaseAttemptClaim, discardAttempt, finalizeAttempt, pendingPaymentResponse, notCapturedResponse, withBackoff,
   buildFullRefundProof, readFullRefundProof, fullRefundProofMatchesCapture, fetchPaypalOrder,
@@ -572,7 +572,7 @@ export default async function handler(req, res) {
     }
     if (acquired.kind === 'in_progress') {
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: acquired.lock.captureVerified ? 'CAPTURED' : 'CAPTURE_UNKNOWN', inProgress: true })));
+      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: lockPaymentStatus(acquired.lock), moneyMoved: !!acquired.lock.moneyMovedAs, inProgress: true })));
     }
     if (acquired.kind === 'cross_flow') {
       res.writeHead(400, JSON_CORS);
@@ -893,6 +893,7 @@ export default async function handler(req, res) {
       const moneyMovedAs = reconciled.moneyMovedAs || (attempt.lock || {}).moneyMovedAs; // 이번에 PayPal 이 답하지 않았으면 지난번에 본 것
       console.error('[capturePaypalOrder] capture result UNKNOWN — reservations retained:', orderID, reconciled.reason);
       await updateAttempt(attempt, { ...(reconciled.sent && !paidBefore ? { captureState: 'unknown' } : {}), lastUnknownReason: reconciled.reason || 'unknown', lastUnknownAtMs: Date.now(), ...(reconciled.moneyMovedAs ? { moneyMovedAs: reconciled.moneyMovedAs } : {}) }).catch(() => {});
+      if (reconciled.moneyMovedAs) await holdUnpaidBookings({ db: dbForLock, attempt, bookingIDs: [orderID], timestamp: FieldValue.serverTimestamp() }).catch((e) => console.error('[capturePaypalOrder] unpaid booking not held:', orderID, e.message));
       await releaseAttemptClaim(attempt);
       // The settle sweep asks PayPal again and tells the operator only if it cannot settle the order in time. Paid again with another
       //   order = maybe charged twice: that one is told at once.
@@ -1217,7 +1218,7 @@ export default async function handler(req, res) {
     // Stage markers: a completed/failed slot stage is never re-run on replay. 2026-12-25: a started-but-unfinished one is run again —
     //   confirmSlotLock(lineKey) counts one order's line once, so an interrupted confirm neither loses nor doubles the seats.
     let slotStageClaimed = false;
-    let seatFull = !!stages.slot && stages.slot.code === 'SLOT_FULL_AT_CAPTURE';
+    let seatFull = !!stages.slot && hasNoSeat(stages.slot.code);
     if (bookingWriteOk && _snapSlot && (!stages.slot || stages.slot.state === 'started')) {
       const marked = await withBackoff(() => markStage('slot', { state: 'started' }));
       // Without the marker the confirm still counts once. A lost claim = another worker owns this order and confirms its seats.
@@ -1296,8 +1297,16 @@ export default async function handler(req, res) {
           res.writeHead(202, JSON_CORS);
           return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: 'CAPTURED' }), reviewReason: 'seat_wait' }));
         }
+        // 잠깐의 저장 오류로 자리를 확정하지 못했다 → "확정"이라고 하지 않고 스윕이 5분 안에 다시 한다. 스윕이 멈춰 있으면 전처럼 알린다.
+        if (seatCheckBroke(code) && (_settling || await settleWillFollow(dbForLock, orderID))) {
+          await releaseAttemptClaim(attempt);
+          res.writeHead(202, JSON_CORS);
+          return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'single', paymentStatus: 'CAPTURED' }), reviewReason: 'seat_check' }));
+        }
+        // 첫 결제에서 운영자가 막 닫은 시간대는 전처럼 확정하고 알린다. 끊겼다가 늦게 끝나는 결제는 받을지 운영자가 정한다.
+        const noSeat = code === 'SLOT_FULL_AT_CAPTURE' || ((_settling || attempt.recovering) && hasNoSeat(code));
         // SLOT_FULL_AT_CAPTURE = overbooking risk — operator 즉시 인지 필요.
-        const severity = code === 'SLOT_FULL_AT_CAPTURE' ? 'critical' : 'high';
+        const severity = noSeat ? 'critical' : 'high';
         // ⚠️ await 필수 — 서버리스는 res.end() 뒤 실행을 중단할 수 있다(fire-and-forget = 알림 유실).
         //   throttle key 도 **주문별** — `slot-confirm-${code}` 같은 오류코드 단위 key 는 5분 창 안의
         //   서로 다른 유료 주문을 한 건으로 합쳐 뒤 주문의 orderID 를 운영자가 못 본다. 여기는
@@ -1307,14 +1316,14 @@ export default async function handler(req, res) {
           key: `slot-confirm-${code}-${orderID}`,
           channel: 'admin',
           severity,
-          message: paymentAlertText(code === 'SLOT_FULL_AT_CAPTURE' ? 'seatFull' : code === 'SLOT_AMBIGUOUS' ? 'seatUnknown' : 'seatNotConfirmed', {
+          message: paymentAlertText(noSeat ? seatAlertName(code) : code === 'SLOT_AMBIGUOUS' ? 'seatUnknown' : 'seatNotConfirmed', {
             ref: orderID, trip: _snapTrip, facts: seatFacts(_snapSlot), tech: [code, `${_snapSlot.tourId} / ${_snapSlot.slotId}`, slotErr.message?.slice(0, 200)],
           }),
           context: { orderID, tourId: _snapSlot.tourId, bookingDate: _snapSlot.date, tourSlotId: _snapSlot.slotId, paxCount: _snapSlot.pax, slotCapacity: _snapSlot.capacity, code },
-        }).then((sent) => (code === 'SLOT_FULL_AT_CAPTURE' && sent && sent.ok && sent.alerted ? updateAttempt(attempt, { seatToldAtMs: Date.now() }) : null)).catch((e) => { console.error('[capturePaypalOrder] slot-confirm 알림 실패:', e?.message); }));
+        }).then((sent) => (noSeat && sent && sent.ok && sent.alerted ? updateAttempt(attempt, { seatToldAtMs: Date.now() }) : null)).catch((e) => { console.error('[capturePaypalOrder] slot-confirm 알림 실패:', e?.message); }));
         // After the alert: a function that dies in between runs this stage again instead of leaving the refusal untold.
         await markStage('slot', { state: 'failed', code }).catch(() => {});
-        seatFull = code === 'SLOT_FULL_AT_CAPTURE';
+        seatFull = noSeat;
       }
     } else if (bookingWriteOk && !_snapSlot && _bodyClaimsSlot && !attempt.recovering) {
       // 🔴 F2 fail-closed(슬롯 한정): 클라는 슬롯 예약이라 하는데 create 스냅샷에 바인딩이 없다.

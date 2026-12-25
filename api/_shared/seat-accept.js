@@ -8,7 +8,7 @@
 import { getPaypalAccessToken } from './paypal.js';
 import { confirmSlotLock, readSlotFields } from './slot-capacity.js';
 import { settleWillFollow } from './payment-settle.js';
-import { HELD_RETRY_STATUS, RUNNABLE_RETRY_STATUS } from './payment-fulfillment-recovery.js';
+import { HELD_RETRY_STATUS, RUNNABLE_RETRY_STATUS, SEAT_FULL } from './payment-fulfillment-recovery.js';
 
 /**
  * 이 예약의 돈이 지금도 PayPal 에 있는가. 멈춰 있는 사이 환불됐거나 거절됐는데 소식(웹훅)이 아직 안 왔을 수 있다 — 받기 직전에 본다. 읽기만 한다.
@@ -44,26 +44,37 @@ async function readSeat(db, bookingId) {
   return { orderId, lineKey: `slot_${(line && line.lineId) || 'L0'}`, slot: readSlotFields(line && line.booking) };
 }
 
-/** @returns {Promise<boolean>} false = 그 사이 취소·환불된 예약이라 받지 않았다. */
+/**
+ * 자리가 없다고 이미 알린 예약(seatUnconfirmed)은 정원을 넘겨서도 받는다 — 운영자가 알고 누른다.
+ * 아직 확인이 안 끝난 예약(checksPending)은 남는 자리가 있을 때만 받는다.
+ * @returns {Promise<'accepted'|'stopped'|'held'|'full'>} stopped = 그 사이 취소·환불됨 · held = 남은 자리를 다른 손님이 결제하는 중 ·
+ *   full = 자리가 다 찼다(자리 없음으로 적었다 — 한 번 더 누르면 넘겨서 받는다)
+ */
 export async function acceptFullSeat({ db, bookingId, timestamp }) {
   const bookingRef = db.collection('bookings').doc(bookingId);
-  if (((await bookingRef.get()).data() || {}).status !== 'CONFIRMED') return false;
+  const before = (await bookingRef.get()).data() || {};
+  if (before.status !== 'CONFIRMED') return 'stopped';
   const { orderId, lineKey, slot } = await readSeat(db, bookingId);
-  if (slot) {
-    await confirmSlotLock({
-      adminDb: db, tourId: slot.tourId, date: slot.date, slotId: slot.slotId, pax: slot.pax, capacity: Infinity,
-      orderId, lineKey, bookingId, lockKey: slot.lockKey, late: true,
-    });
-  }
+  const refused = !slot ? '' : await confirmSlotLock({
+    adminDb: db, tourId: slot.tourId, date: slot.date, slotId: slot.slotId, pax: slot.pax,
+    capacity: before.seatUnconfirmed === true ? Infinity : slot.capacity,
+    orderId, lineKey, bookingId, lockKey: slot.lockKey, late: true,
+  }).then(() => '', (error) => { if (['SLOT_HELD_BY_OTHER', 'SLOT_FULL_AT_CAPTURE'].includes(error.code)) return error.code; throw error; });
+  if (refused === 'SLOT_HELD_BY_OTHER') return 'held';
   const retryRef = db.collection('pending_processor_retries').doc(bookingId);
   return db.runTransaction(async (tx) => {
     const [booking, retry] = [await tx.get(bookingRef), await tx.get(retryRef)];
-    if (!booking.exists || (booking.data() || {}).status !== 'CONFIRMED') return false;
+    if (!booking.exists || (booking.data() || {}).status !== 'CONFIRMED') return 'stopped';
+    if (refused) {
+      tx.set(bookingRef, { seatUnconfirmed: true, checksPending: false, updatedAt: timestamp }, { merge: true });
+      if (retry.exists && (retry.data() || {}).status === HELD_RETRY_STATUS) tx.set(retryRef, { heldReason: SEAT_FULL, updatedAt: timestamp }, { merge: true });
+      return 'full';
+    }
     tx.set(bookingRef, { seatUnconfirmed: false, checksPending: false, seatAcceptedAt: timestamp, updatedAt: timestamp }, { merge: true });
     if (retry.exists && (retry.data() || {}).status === HELD_RETRY_STATUS) {
       tx.set(retryRef, { status: RUNNABLE_RETRY_STATUS, heldReason: null, releasedAt: timestamp, updatedAt: timestamp }, { merge: true });
     }
-    return true;
+    return 'accepted';
   });
 }
 

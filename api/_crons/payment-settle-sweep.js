@@ -15,8 +15,8 @@
 import { initAdminDb } from '../_shared/firebase-admin.js';
 import { verifyCronRequest } from '../_shared/cron-auth.js';
 import { resolveIsSandbox } from '../_shared/paypal.js';
-import { isVoidTombstone } from '../_shared/payment-fulfillment-recovery.js';
-import { SEAT_WAIT_ALERT_AFTER_MS, SETTLE_ALERT_AFTER_MS, SETTLE_LOOK_AFTER_MS, beat, seatAlertMissing, settleRequest } from '../_shared/payment-settle.js';
+import { isCancelRunning, isVoidTombstone } from '../_shared/payment-fulfillment-recovery.js';
+import { seatAlertName, SEAT_WAIT_ALERT_AFTER_MS, SETTLE_ALERT_AFTER_MS, SETTLE_LOOK_AFTER_MS, beat, seatAlertMissing, settleRequest } from '../_shared/payment-settle.js';
 import { throttledTelegramAlert } from '../_shared/telegram-throttle.js';
 import { paymentAlertText } from '../_shared/payment-alert-text.js';
 import { captureError } from '../_shared/sentry.js';
@@ -90,18 +90,24 @@ async function watchTwin({ db, ref, orderID, lock, nowMs }) {
   return 'confirmed';
 }
 
+/** 자리가 없는 채로 남은 예약이 있는가. 취소가 진행 중이면(거절돼 되돌아올 수 있다) 'later' = 다음에 다시 본다. */
 async function stillWithoutSeat(db, orderID, flow) {
   const lines = flow === 'cart' ? (await readOrder(db, orderID, flow)).lines || [] : null;
   const ids = lines ? lines.map((line, i) => `${orderID}__${line.lineId || `L${i}`}`) : [orderID];
   const bookings = await Promise.all(ids.map(async (id) => (await db.collection('bookings').doc(id).get()).data() || {}));
-  return bookings.some((booking) => booking.seatUnconfirmed === true && !isOver(booking));
+  const seatless = bookings.filter((booking) => booking.seatUnconfirmed === true);
+  if (seatless.some((booking) => !isOver(booking) && !isCancelRunning(booking))) return true;
+  return seatless.some(isCancelRunning) ? 'later' : false;
 }
 
 /** 끝난 주문에 남은 일: 자리가 없다는 알림이 안 갔으면 보내고, 늦게 끝난 결제면 두 번 결제했는지 본다. */
 async function afterFinish({ db, ref, orderID, lock, nowMs }) {
   if (seatAlertMissing(lock)) {
     // 그 사이 운영자가 받았거나 환불했으면 "자리가 없다"고 다시 알리지 않는다.
-    if (await stillWithoutSeat(db, orderID, lock.flow) && !await alert({ db, orderID, lock, key: 'payment-settle-seat-full', name: 'seatFull', tech: ['SLOT_FULL_AT_CAPTURE'] })) return 'alert-not-sent';
+    const without = await stillWithoutSeat(db, orderID, lock.flow);
+    if (without === 'later') return 'cancel-running';
+    const code = ((lock.stages || {}).slot || {}).code || 'SLOT_FULL_AT_CAPTURE';
+    if (without && !await alert({ db, orderID, lock, key: 'payment-settle-seat-full', name: seatAlertName(code), tech: [code] })) return 'alert-not-sent';
     await patchOpen(db, ref, { seatToldAtMs: nowMs, ...(lock.settleTwinUntilMs ? {} : { settleOpen: false }) });
     return 'alerted';
   }
@@ -156,7 +162,7 @@ export async function settlePayment({ db, doc, nowMs = Date.now(), handlers = { 
     outcome = told ? 'alerted' : 'alert-not-sent';
     if (told) { alerted = name; patch.settleAlerted = name; }
   }
-  if (alerted === name) patch.settleNextLookMs = nowMs + HOUR;
+  if (alerted === name && !seatWaits) patch.settleNextLookMs = nowMs + HOUR;
   await patchOpen(db, ref, patch);
   return outcome;
 }
