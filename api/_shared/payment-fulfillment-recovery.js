@@ -710,7 +710,7 @@ export async function resolveAbsentAttempt({ db, orderID, flow, environment, pro
 }
 
 export async function finalizeAttempt(attempt, patch = {}) {
-  await updateAttempt(attempt, { ...patch, finalized: true, finalizedAtMs: Date.now(), claimUntil: 0, settleOpen: false });
+  await updateAttempt(attempt, { settleOpen: false, ...patch, finalized: true, finalizedAtMs: Date.now(), claimUntil: 0 });
 }
 
 // ── Provider reconciliation ──────────────────────────────────────────────────
@@ -841,7 +841,11 @@ async function lookUpOrCharge({ attempt, orderID, baseUrl, accessToken, postCapt
   }
   try {
     // settleOpen (2026-12-25): from here until the order is finished the settle sweep follows it (api/_crons/payment-settle-sweep.js).
-    await updateAttempt(attempt, { captureState: 'posted', capturePostedAtMs: Date.now(), settleOpen: true, settleSinceMs: Number(lock.settleSinceMs) || Date.now() });
+    //   A charge sent again after PayPal said "not charged" starts a new unknown: looked at soon, and told again if it stays unknown.
+    await updateAttempt(attempt, {
+      captureState: 'posted', capturePostedAtMs: Date.now(), settleOpen: true, settleSinceMs: Number(lock.settleSinceMs) || Date.now(), settleNextLookMs: 0,
+      ...(lock.unpaidSeenAtMs ? { unpaidSeenAtMs: 0, settleUnknownSinceMs: Date.now(), settleAlerted: '' } : {}),
+    });
   } catch (error) {
     return { state: 'unknown', reason: `intent-write-${error.code || 'failed'}`, noPost: true };
   }

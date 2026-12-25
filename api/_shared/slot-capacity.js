@@ -255,13 +255,14 @@ export async function acquireSlotLock({ adminDb, tourId, date, slotId, pax, capa
  *
  * 🔁 lineKey (2026-12-25) — 주면 같은 주문의 같은 줄은 몇 번 불러도 한 번만 센다. 결제가 중간에 끊겨 이어서 할 때,
  *   지난번에 확정됐는지 이 문서의 원장이 스스로 답한다(확정과 같은 트랜잭션에 적힌다). 취소로 푼 자리도 다시 잡지 않는다.
+ *   bookingId 를 주면 그 예약이 이미 취소·환불로 끝났을 때 자리를 잡지 않는다(취소는 자리 확정 전이라 풀 것이 없었다).
  *   줄 표시가 없는 옛 원장에 이미 좌석이 있으면 어느 줄의 것인지 알 수 없어 SLOT_AMBIGUOUS 로 멈춘다.
  *
  * @param {object} args  same shape as acquireSlotLock + paxConfirmed
  * @returns {Promise<{ ok: true, confirmed: number }>}
  * @throws  Error { code: 'SLOT_FULL_AT_CAPTURE' } (드물지만 lock 만료 + 다른 confirmed 가 채워졌을 때)
  */
-export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capacity, orderId, now, lineKey = '' }) {
+export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capacity, orderId, now, lineKey = '', bookingId = '' }) {
   if (!Number.isFinite(pax) || pax <= 0) {
     const e = new Error(`Invalid pax: ${pax}`);
     e.code = 'SLOT_INVALID_PAX';
@@ -273,6 +274,7 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
   return adminDb.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const data = snap.exists ? snap.data() : { tourId, date, status: 'available' };
+    const bookingSnap = bookingId ? await tx.get(adminDb.collection('bookings').doc(bookingId)) : null;
 
     const confirmed = Number(data.slot_bookings?.[slotId] || 0);
 
@@ -280,6 +282,8 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
     const rawSlotPending = data.slot_pending?.[slotId];
     const entries = normalizeSlotPendingEntry(rawSlotPending);
     const myKey = orderId || LEGACY_ENTRY_KEY;
+    const bookingStatus = String((bookingSnap && bookingSnap.exists && (bookingSnap.data() || {}).status) || '').toUpperCase();
+    if (['CANCELED', 'CANCELLED', 'REFUNDED', 'REFUND_PENDING'].includes(bookingStatus)) return { ok: true, confirmed, stopped: true };
     const done = lineKey ? data.slot_confirmed?.[slotId]?.[myKey] : null;
     if (done && done.lines && done.lines[lineKey]) return { ok: true, confirmed, already: true };
     if (done && !done.lines && Number(done.count) > 0) {

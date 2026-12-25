@@ -24,7 +24,7 @@ import { recordPaymentReview, buildPaymentReviewResponse } from './_shared/payme
 import { internalApiBase } from './_shared/internal-base-url.js';
 import { loadPricingSpec } from './_shared/pricing.js';
 import { paymentAlertText, usdText } from './_shared/payment-alert-text.js';
-import { isSettleRun, settleWillFollow } from './_shared/payment-settle.js';
+import { isSettleRun, settleWillFollow, watchForSecondPayment } from './_shared/payment-settle.js';
 import { bookingVehicleFromSnapshot } from './_shared/charter-extras.js';
 import { concertVanBookingFields, concertVanChargeRefusal } from './_shared/concert-van.js';
 import { loadConcerts } from './_shared/concert-list.js';
@@ -939,13 +939,14 @@ export default async function handler(req, res) {
       //   예약을 못 찾아 'unmatched' 로 흘러 → 돈은 정산되고 예약은 영영 없음.
       //   → 기존 동작대로 예약을 진행하고, 정산 대기 사실만 기록/알림한다.
       console.warn('[capturePaypalOrder] capture PENDING (정산 대기) — 예약 진행:', orderID, _verdict.detail);
-      await settleAlert(throttledTelegramAlert({
+      if (!attempt.lock.heldToldAtMs) await settleAlert(throttledTelegramAlert({
         key: `single-capture-pending-${orderID}`,
         channel: 'admin',
         severity: 'warning',
         message: paymentAlertText('paymentHeld', { ref: orderID, trip: _snapTrip, tech: [captureID, _verdict.code, _verdict.detail] }),
         context: { orderID, captureID, code: _verdict.code },
       }));
+      await updateAttempt(attempt, { heldToldAtMs: Date.now() }).catch(() => {}); // told once, however often the order is finished again
     } else if (_verdict && !_verdict.ok) {
       // 무결성 불일치 → 예약 확정 + 후속처리(booking doc·슬롯·이메일·바우처·processor) 전부 중단.
       // 일반 실패로 버리지 않는다 (사용자 재결제 = 이중청구). 자동환불도 안 함 = 운영자 판단.
@@ -1241,6 +1242,7 @@ export default async function handler(req, res) {
                 capacity: effectiveCapacity,
                 orderId: orderID,
                 lineKey: 'single',
+                bookingId: orderID,
               });
             } catch (error) {
               if (String(error?.code || '').startsWith('SLOT_')) return { refused: error };
@@ -1255,7 +1257,6 @@ export default async function handler(req, res) {
       } catch (slotErr) {
         const code = slotErr.code || 'SLOT_CONFIRM_FAILED';
         console.error('[capturePaypalOrder] slot confirm failed:', code, slotErr.message);
-        await markStage('slot', { state: 'failed', code }).catch(() => {});
         // SLOT_FULL_AT_CAPTURE = overbooking risk — operator 즉시 인지 필요.
         const severity = code === 'SLOT_FULL_AT_CAPTURE' ? 'critical' : 'high';
         // ⚠️ await 필수 — 서버리스는 res.end() 뒤 실행을 중단할 수 있다(fire-and-forget = 알림 유실).
@@ -1272,6 +1273,8 @@ export default async function handler(req, res) {
           }),
           context: { orderID, tourId: _snapSlot.tourId, bookingDate: _snapSlot.date, tourSlotId: _snapSlot.slotId, paxCount: _snapSlot.pax, slotCapacity: _snapSlot.capacity, code },
         }).catch((e) => { console.error('[capturePaypalOrder] slot-confirm 알림 실패:', e?.message); }));
+        // After the alert: a function that dies in between runs this stage again instead of leaving the refusal untold.
+        await markStage('slot', { state: 'failed', code }).catch(() => {});
       }
     } else if (bookingWriteOk && !_snapSlot && _bodyClaimsSlot && !attempt.recovering) {
       // 🔴 F2 fail-closed(슬롯 한정): 클라는 슬롯 예약이라 하는데 create 스냅샷에 바인딩이 없다.
@@ -1554,6 +1557,7 @@ export default async function handler(req, res) {
     successBody.finalized = true;
     // Minimal replay record (no contact data) for later same-order calls from the authorized caller.
     await finalizeAttempt(attempt, {
+      ...(_settling ? watchForSecondPayment() : {}),
       finalOutcome: 'confirmed', processorOutcome: processorResult.outcome || 'retryable',
       finalResponse: { status: 200, body: { ok: true, finalized: true, data: { orderID, amount, currency: 'USD', ...(_snapProductType ? { productType: _snapProductType } : {}), processorOutcome: processorResult.outcome || 'retryable', message: 'Booking confirmed.' } } },
     }).catch((finalizeErr) => { console.error('[capturePaypalOrder] finalize marker failed (booking durable; replay-safe):', finalizeErr.message); });

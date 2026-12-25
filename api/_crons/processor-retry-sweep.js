@@ -24,7 +24,7 @@ import {
 import { internalApiBase } from '../_shared/internal-base-url.js';
 import { throttledTelegramAlert } from '../_shared/telegram-throttle.js';
 import { HELD_RETRY_STATUS, HELD_ORPHAN_AGE_MS } from '../_shared/payment-fulfillment-recovery.js';
-import { settleWillFollow } from '../_shared/payment-settle.js';
+import { heldIsHandled } from '../_shared/payment-settle.js';
 import { verifyCronRequest } from '../_shared/cron-auth.js';
 
 const MAX_ATTEMPTS = 5;
@@ -68,7 +68,7 @@ export async function reportHeldOrphans(db, nowMs = Date.now()) {
   const orphans = heldOrphanIds(docs, nowMs);
   for (const orderID of orphans) {
     // 2026-12-25: 끊긴 결제는 payment-settle-sweep 이 이어서 끝낸다(못 끝내면 거기서 알린다). 장바구니 줄 = `주문번호__줄`.
-    if (await settleWillFollow(db, orderID.split('__')[0])) continue;
+    if (await heldIsHandled(db, orderID.split('__')[0])) continue;
     await throttledTelegramAlert({
       key: `held-retry-orphan-${orderID}`,
       channel: 'booking',

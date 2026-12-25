@@ -30,10 +30,29 @@ export async function settleWillFollow(db, orderID) {
   if (!db || !orderID) return false;
   try {
     const snap = await db.collection('used_paypal_orders').doc(String(orderID)).get();
-    return snap.exists && (snap.data() || {}).settleOpen === true;
+    const lock = snap.exists ? snap.data() || {} : {};
+    return lock.settleOpen === true && lock.finalized !== true;
   } catch {
     return false;
   }
+}
+
+/** 멈춘 후속처리(held)를 따로 알리지 않아도 되는가: 스윕이 이어서 끝내거나, 할인 코드 때문에 멈춘 것을 이미 그 이유로 알렸다. */
+export async function heldIsHandled(db, orderID) {
+  if (await settleWillFollow(db, orderID)) return true;
+  try {
+    return ((await db.collection('used_paypal_orders').doc(orderID).get()).data() || {}).promoStageUnknown === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 스윕이 늦게 끝낸 결제에 붙이는 표시: 하루 동안 "그 사이 다른 주문으로 또 결제했는지" 본다.
+ *   끝났다는 표시와 같은 저장에 적힌다 — 스윕이 바로 뒤에 죽어도 확인이 빠지지 않는다.
+ */
+export function watchForSecondPayment(nowMs = Date.now()) {
+  return { settleOpen: true, settleTwinUntilMs: nowMs + 24 * 60 * MINUTE, settleNextLookMs: 0 };
 }
 
 /**
@@ -46,4 +65,10 @@ export function chargeNeverLanded(lock, lookup, nowMs = Date.now()) {
   if (!postedAt || nowMs - postedAt < APPROVAL_LAPSED_MS || !lookup) return false;
   if (lookup.state === 'approved' || lookup.state === 'not_captured') return true;
   return lookup.reason === 'lookup-http-404' && Number(lock.unpaidSeenAtMs) - postedAt >= LATE_ANSWER_MS;
+}
+
+/** 아침 요약에 셀 결제인가: 20분 넘게 결과를 모르거나 예약을 못 끝낸 것. PayPal 이 방금 "안 냈다"고 한 주문은 닫히기를 기다리는 중이라 빼고, 끝난 것도 뺀다. */
+export function isStuckPayment(lock, nowMs = Date.now()) {
+  if (lock.finalized === true || nowMs - Number(lock.settleSinceMs || 0) < SETTLE_ALERT_AFTER_MS) return false;
+  return Boolean(lock.captureVerified) || nowMs - Number(lock.unpaidSeenAtMs || 0) > 60 * MINUTE;
 }

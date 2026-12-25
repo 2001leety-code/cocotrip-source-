@@ -24,7 +24,7 @@ import { notify } from './_shared/notify.js';
 import { settleAlert } from './_shared/after-response.js';
 import { alertPaymentError } from './_shared/payment-error-alert.js';
 import { paymentAlertText, usdText } from './_shared/payment-alert-text.js';
-import { isSettleRun, settleWillFollow } from './_shared/payment-settle.js';
+import { isSettleRun, settleWillFollow, watchForSecondPayment } from './_shared/payment-settle.js';
 import { buildCartChildBookings, cartLineUsdAmounts } from './_shared/cart-capture.js';
 import { confirmSlotLock, readSlotFields } from './_shared/slot-capacity.js';
 import { toMinorUnits, verifyCaptureIntegrity } from './_shared/paypal-capture-verify.js';
@@ -309,7 +309,7 @@ export default async function handler(req, res) {
       console.error('[captureCartOrder] capture result UNKNOWN — lock retained:', orderID, reconciled.reason);
       await updateAttempt(attempt, { ...(reconciled.sent ? { captureState: 'unknown' } : {}), lastUnknownReason: reconciled.reason || 'unknown', lastUnknownAtMs: Date.now() }).catch(() => {});
       await releaseAttemptClaim(attempt);
-      if (!(settling || await settleWillFollow(db, orderID))) await settleAlert(throttledTelegramAlert({
+      if (laterPaid || !(settling || await settleWillFollow(db, orderID))) await settleAlert(throttledTelegramAlert({
         key: `cart-capture-unknown-${orderID}`, channel: 'admin', severity: 'warning',
         message: paymentAlertText('paymentUnknown', { ref: orderID, trip: snapshot, tech: ['CAPTURE_UNKNOWN', reconciled.reason] }),
         context: { orderID, reason: reconciled.reason },
@@ -345,13 +345,14 @@ export default async function handler(req, res) {
       //   격리하면 booking doc 이 없어 홀드 해제 webhook 이 예약을 못 찾음 → 돈만 정산되고 예약 없음.
       //   → 기존대로 예약 확정 진행하고 정산 대기만 기록/알림.
       console.warn('[captureCartOrder] capture PENDING (정산 대기) — 예약 진행:', orderID, verdict.detail);
-      await settleAlert(throttledTelegramAlert({
+      if (!attempt.lock.heldToldAtMs) await settleAlert(throttledTelegramAlert({
         key: `cart-capture-pending-${orderID}`,
         channel: 'admin',
         severity: 'warning',
         message: paymentAlertText('paymentHeld', { ref: orderID, trip: snapshot, tech: [captureID, verdict.code, verdict.detail] }),
         context: { orderID, captureID, code: verdict.code },
       }));
+      await updateAttempt(attempt, { heldToldAtMs: Date.now() }).catch(() => {});
     } else if (!verdict.ok) {
       // durable 기록이 최우선 — 캡처된 돈의 유일한 SSOT.
       let reviewRecorded = false;
@@ -459,7 +460,7 @@ export default async function handler(req, res) {
     //   slot 필드가 없는 라인(차터 등)은 readSlotFields 가 null → 스킵 = 기존 동작.
     //   실패해도 응답은 성공이다 — 돈은 이미 캡처됐고 예약도 확정됐다. 운영자 알림으로 남긴다.
     if (batchOk) {
-      for (const line of snapshot.lines) {
+      for (const [index, line] of snapshot.lines.entries()) {
         const slot = readSlotFields(line && line.booking);
         if (!slot) continue;
         const stageKey = `slot_${line.lineId || 'L0'}`;
@@ -477,13 +478,13 @@ export default async function handler(req, res) {
             capacity: slot.capacity,
             orderId: orderID,
             lineKey: stageKey,
+            bookingId: `${orderID}__${line.lineId || `L${index}`}`,
           });
           console.log('[captureCartOrder] slot confirmed:', { orderID, tourId: slot.tourId, date: slot.date, slot: slot.slotId, pax: slot.pax });
           await markStage(stageKey, { state: 'completed' }).catch(() => {});
         } catch (slotErr) {
           const code = slotErr.code || 'SLOT_CONFIRM_FAILED';
           console.error('[captureCartOrder] slot confirm failed:', code, slotErr.message);
-          await markStage(stageKey, { state: 'failed', code }).catch(() => {});
           await settleAlert(throttledTelegramAlert({
             key: `cart-slot-confirm-${code}-${orderID}-${stageKey}`,
             channel: 'admin',
@@ -494,6 +495,7 @@ export default async function handler(req, res) {
             }),
             context: { orderID, lineId: line.lineId || null, tourId: slot.tourId, date: slot.date, slotId: slot.slotId, pax: slot.pax, capacity: slot.capacity, code },
           }));
+          await markStage(stageKey, { state: 'failed', code }).catch(() => {}); // after the alert, as in the single flow
         }
       }
     }
@@ -556,6 +558,7 @@ export default async function handler(req, res) {
     });
     successBody.finalized = true;
     await finalizeAttempt(attempt, {
+      ...(settling ? watchForSecondPayment() : {}),
       finalOutcome: 'confirmed',
       finalResponse: { status: 200, body: { ok: true, finalized: true, data: { orderID, lineCount: children.length, amount: capturedUsd, currency: 'USD', message: 'Cart booking confirmed.' } } },
     }).catch((e) => { console.error('[captureCartOrder] finalize marker failed (bookings durable; replay-safe):', e.message); });

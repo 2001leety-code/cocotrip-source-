@@ -27,6 +27,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const UNPAID_LOOK_MS = 30 * MINUTE; // PayPal 이 "안 냈다"고 한 주문은 승인이 끝날 때까지 천천히 본다
 const MAX_BATCH = 20;
+const AT_ONCE = 5; // PayPal 이 느릴 때 한 건씩 기다리면 뒤 주문의 알림이 밀린다. 주문마다 따로 맡으므로 겹치지 않는다
 const START_BUDGET_MS = 15_000; // 한 건이 PayPal 을 두 번(토큰·조회) 기다릴 수 있어 이 뒤엔 새로 시작하지 않는다
 
 /** 처리기가 답을 쓰는 곳. 답 자체는 쓰지 않는다 — 무엇이 끝났는지는 시도 기록을 다시 읽어 정한다. */
@@ -58,28 +59,35 @@ async function alert({ db, orderID, lock, key, name, facts = [], tech = [] }) {
 }
 
 /**
- * 스윕이 늦게 찾아 저장한 예약과 같은 예약을 손님이 그 사이 다른 주문으로 또 결제했는가(다른 휴대폰·브라우저).
+ * 스윕이 늦게 찾아 저장한 예약과 같은 예약을 손님이 다른 주문으로 또 결제했는가(다른 휴대폰·브라우저).
  *   돌려줄지는 사람이 정한다 — 두 자리를 산 손님일 수 있다.
  */
-async function findSameBooking(db, orderID) {
-  const mine = await db.collection('bookings').doc(orderID).get();
-  const booking = mine.exists ? mine.data() || {} : {};
-  if (!booking.payerMatchEmail || !booking.tourDate) return null;
-  const others = await db.collection('bookings').where('payerMatchEmail', '==', booking.payerMatchEmail).get();
+async function findSameBooking(db, orderID, flow) {
+  const cart = flow === 'cart';
+  const name = cart ? 'carts' : 'bookings';
+  const snap = await db.collection(name).doc(orderID).get();
+  const mine = snap.exists ? snap.data() || {} : {};
+  if (!mine.payerMatchEmail || !mine.captureID || (!cart && !mine.tourDate)) return null;
+  const others = await db.collection(name).where('payerMatchEmail', '==', mine.payerMatchEmail).get();
+  const same = cart ? ['totalKRW', 'lineCount'] : ['productType', 'tourDate'];
   const twin = others.docs.find((doc) => {
     const other = doc.data() || {};
-    return doc.id !== orderID && other.productType === booking.productType && other.tourDate === booking.tourDate
-      && other.captureID && other.captureID !== booking.captureID && !/CANCEL|REFUND/.test(String(other.status || '').toUpperCase());
+    return doc.id !== orderID && same.every((key) => other[key] === mine[key])
+      && other.captureID && other.captureID !== mine.captureID && !/CANCEL|REFUND/.test(String(other.status || '').toUpperCase());
   });
   return twin ? twin.id : null;
 }
 
-/** 두 번 결제한 것 같으면 알린다. 알림이 못 갔으면 기록을 다시 열어 다음 실행에서 또 알린다. */
-async function tellTwin({ db, ref, orderID, lock }) {
-  const twin = await findSameBooking(db, orderID);
-  const told = !twin || await alert({ db, orderID, lock, key: 'payment-settle-twice', name: 'paidTwice', facts: [['다른 예약', twin]], tech: ['SAME_BOOKING'] });
-  if (!told || lock.settleTwinOpen === true) await ref.set({ settleOpen: !told, settleTwinOpen: !told }, { merge: true });
-  return twin ? 'confirmed-twice' : 'confirmed';
+/** 늦게 끝낸 결제를 하루 동안 한 시간마다 본다. 두 번 결제한 것 같으면 한 번 알리고 닫는다(알림이 못 갔으면 다음 실행에서 또). */
+async function watchTwin({ db, ref, orderID, lock, nowMs }) {
+  const twin = await findSameBooking(db, orderID, lock.flow);
+  if (twin) {
+    if (!await alert({ db, orderID, lock, key: 'payment-settle-twice', name: 'paidTwice', facts: [['다른 예약', twin]], tech: ['SAME_BOOKING'] })) return 'alert-not-sent';
+    await patchOpen(db, ref, { settleOpen: false });
+    return 'confirmed-twice';
+  }
+  await patchOpen(db, ref, nowMs >= Number(lock.settleTwinUntilMs) ? { settleOpen: false } : { settleNextLookMs: nowMs + HOUR });
+  return 'confirmed';
 }
 
 /** 결제 한 건. 시험이 직접 부른다. */
@@ -89,8 +97,9 @@ export async function settlePayment({ db, doc, nowMs = Date.now(), handlers = { 
   const seen = (await ref.get()).data() || {};
   if (seen.settleOpen !== true) return 'closed';
   if ((seen.environment === 'sandbox') !== resolveIsSandbox()) return 'other-environment';
-  if (seen.finalized === true && seen.settleTwinOpen === true) return tellTwin({ db, ref, orderID, lock: seen }); // 지난번에 알림이 못 갔다
-  if (seen.finalized === true || seen.reviewQuarantined === true || seen.promoStageUnknown === true
+  if (seen.finalized === true && seen.settleTwinUntilMs) return watchTwin({ db, ref, orderID, lock: seen, nowMs });
+  // 결제 검토는 처리기가 알린 뒤 captured 로 적는다. 표시만 있고 captured 가 아니면 알리기 전에 끊긴 것이라 다시 한다.
+  if (seen.finalized === true || (seen.reviewQuarantined === true && seen.captureState === 'captured') || seen.promoStageUnknown === true
     || (seen.captureState === 'none' && !seen.captureVerified)) {
     // 끝났거나, 사람이 보기로 이미 알렸거나, 청구를 보낸 적이 없다.
     await patchOpen(db, ref, { settleOpen: false });
@@ -103,29 +112,29 @@ export async function settlePayment({ db, doc, nowMs = Date.now(), handlers = { 
 
   const lock = (await ref.get()).data() || {};
   if (isVoidTombstone(lock)) return 'not-charged';
-  if (lock.settleOpen !== true) {
-    if (lock.finalOutcome === 'confirmed' && lock.flow !== 'cart') return tellTwin({ db, ref, orderID, lock });
-    return lock.finalOutcome || 'handed-over';
-  }
+  if (lock.settleOpen !== true) return lock.finalOutcome || 'handed-over';
+  if (lock.finalized === true) return watchTwin({ db, ref, orderID, lock, nowMs });
   if (Number(lock.unpaidSeenAtMs) >= nowMs && !lock.captureVerified) {
-    await patchOpen(db, ref, { settleUnknownSinceMs: 0, settleNextLookMs: nowMs + UNPAID_LOOK_MS });
+    await patchOpen(db, ref, { settleUnknownSinceMs: 0, settleAlerted: '', settleNextLookMs: nowMs + UNPAID_LOOK_MS });
     return 'not-charged-yet';
   }
   // 아직 못 끝냈다. 돈이 안 나간 것을 본 적이 있으면 그 뒤로 처음 모르게 된 때부터 센다.
   const unknownSince = Number(lock.settleUnknownSinceMs) || (lock.unpaidSeenAtMs && !lock.captureVerified ? nowMs : since);
   const patch = { settleUnknownSinceMs: unknownSince };
   let outcome = 'waiting';
-  if (nowMs - unknownSince >= SETTLE_ALERT_AFTER_MS && !lock.settleAlertedAtMs) {
+  // 무엇을 알렸는지 적는다: "결제를 모름"을 알린 뒤에 "돈은 받았는데 예약이 없음"이 되면 그것도 알린다.
+  const name = lock.bookingDurable ? 'afterPaymentStuck' : lock.captureVerified ? 'bookingNotSaved' : 'paymentUnknown';
+  let alerted = lock.settleAlerted;
+  if (nowMs - unknownSince >= SETTLE_ALERT_AFTER_MS && alerted !== name) {
     const told = await alert({
-      db, orderID, lock, key: 'payment-settle-stuck',
-      name: lock.bookingDurable ? 'afterPaymentStuck' : lock.captureVerified ? 'bookingNotSaved' : 'paymentUnknown',
+      db, orderID, lock, key: `payment-settle-stuck-${name}`, name,
       facts: [['사이트가 한 일', '20분 동안 다시 해 봤어요. 앞으로도 한 시간마다 다시 해 봐요']],
       tech: ['SETTLE_STUCK', lock.captureVerified ? lock.captureVerified.captureID : lock.lastUnknownReason],
     });
     outcome = told ? 'alerted' : 'alert-not-sent';
-    if (told) patch.settleAlertedAtMs = nowMs;
+    if (told) { alerted = name; patch.settleAlerted = name; }
   }
-  if (lock.settleAlertedAtMs || patch.settleAlertedAtMs) patch.settleNextLookMs = nowMs + HOUR;
+  if (alerted === name) patch.settleNextLookMs = nowMs + HOUR;
   await patchOpen(db, ref, patch);
   return outcome;
 }
@@ -146,8 +155,7 @@ export default async function handler(req, res) {
       .slice(0, MAX_BATCH);
     const outcomes = {};
     const count = (outcome) => { outcomes[outcome] = (outcomes[outcome] || 0) + 1; };
-    for (const doc of due) {
-      if (Date.now() - startedAt > START_BUDGET_MS) { count('left-for-next-run'); continue; }
+    const settle = async (doc) => {
       try {
         await patchOpen(db, doc.ref, { settleLookedAtMs: Date.now() });
         count(await settlePayment({ db, doc }));
@@ -157,6 +165,11 @@ export default async function handler(req, res) {
         console.error('[cron:payment-settle-sweep] failed:', doc.id, error && error.message);
         await captureError(error, { tag: 'payment-settle-sweep' });
       }
+    };
+    for (let i = 0; i < due.length; i += AT_ONCE) {
+      const group = due.slice(i, i + AT_ONCE);
+      if (Date.now() - startedAt > START_BUDGET_MS) { group.forEach(() => count('left-for-next-run')); continue; }
+      await Promise.all(group.map(settle));
     }
     if (due.length) console.log('[cron:payment-settle-sweep]', JSON.stringify({ open: snap.size, ...outcomes }));
     return res.status(200).json({ ok: true, open: snap.size, outcomes });

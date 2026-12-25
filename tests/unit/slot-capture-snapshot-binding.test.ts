@@ -349,7 +349,7 @@ describe('🔴 capturePaypalOrder — 위조된 capture body 는 슬롯 확정�
     // 비교 대상에서 빼고, 나머지 인자가 정확히 슬롯 확정 필드뿐인지 먼저 고정한다.
     expect(confirmCalls[0].adminDb).toBe(dbHolder.db);
     const confirmArgs = Object.fromEntries(Object.entries(confirmCalls[0]).filter(([key]) => key !== 'adminDb'));
-    expect(Object.keys(confirmArgs).sort()).toEqual(['capacity', 'date', 'lineKey', 'orderId', 'pax', 'slotId', 'tourId']);
+    expect(Object.keys(confirmArgs).sort()).toEqual(['bookingId', 'capacity', 'date', 'lineKey', 'orderId', 'pax', 'slotId', 'tourId']);
     expect(confirmArgs.lineKey).toBe('single');
     const flat = JSON.stringify(confirmArgs);
     expect(flat).not.toContain(FORGED_SLOT.tourId);

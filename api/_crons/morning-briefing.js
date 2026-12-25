@@ -27,6 +27,7 @@ import { bookingPickupTime } from '../_shared/pickup-time.js';
 import { productDisplayLabel } from '../_shared/pricing.js';
 import { isUnassigned } from './dispatch-reminder.js';
 import { collectOperatorTodo, groupOperatorTodo } from './operator-todo-reminder.js';
+import { isStuckPayment } from '../_shared/payment-settle.js';
 
 const FALLBACK_RATE = 1450;
 
@@ -264,7 +265,7 @@ export async function morningBriefingTask(options = {}) {
     todoGroups: [],
     draftCount: pendingDocs.length - decisionDocs.length,
     openRefunds: docs(rf, '끝나지 않은 환불').filter((b) => now.getTime() - Number((b.refundRequest || {}).requestedAtMs || 0) > 1_200_000).length,
-    openPayments: docs(ps, '확인 중인 결제').filter((o) => now.getTime() - Number(o.settleSinceMs || 0) > 3_600_000).length,
+    openPayments: docs(ps, '확인 중인 결제').filter((lock) => isStuckPayment(lock, now.getTime())).length,
   };
   if (td.status === 'fulfilled') {
     extra.todoGroups = groupOperatorTodo(td.value.data);
