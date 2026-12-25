@@ -50,6 +50,10 @@ export default async function handler(req, res) {
       db.collection('error_log').where('createdAt', '>=', yStartMs).where('createdAt', '<', todayStartMs).get(), // number
       db.collection('cs_tickets').where('createdAt', '>=', sinceY).where('createdAt', '<', untilY).get(), // Timestamp(serverTimestamp) — number 쿼리시 0건 버그 fix 2026-06-15
     ]);
+    // 하나라도 못 읽으면 그 숫자는 0 이 아니라 '모름' 이다. 어느 것을 못 읽었는지 화면에 알린다.
+    const reads = { bookings: bk, plans: pl, users: us, errors: er, tickets: cs };
+    const unread = Object.keys(reads).filter((name) => reads[name].status === 'rejected');
+    for (const name of unread) console.error(`[admin-briefing] ${name} read failed:`, reads[name].reason && reads[name].reason.message);
     const docs = (r) => (r.status === 'fulfilled' ? r.value.docs.map((d) => ({ id: d.id, ...d.data() })) : []);
 
     const agg = aggregateMorningBriefing({
@@ -61,7 +65,7 @@ export default async function handler(req, res) {
     let rate = FALLBACK_RATE;
     try { const x = await getUsdToKrwRaw(); if (Number.isFinite(x) && x > 0) rate = x; } catch { /* fallback */ }
 
-    return json(req, res, 200, { ...agg, marketing, exchangeRate: rate, generatedAt: new Date().toISOString() });
+    return json(req, res, 200, { ...agg, unread, marketing, exchangeRate: rate, generatedAt: new Date().toISOString() });
   } catch (e) {
     console.error('[admin-briefing]', e && e.message);
     return json(req, res, 500, { error: e && e.message });

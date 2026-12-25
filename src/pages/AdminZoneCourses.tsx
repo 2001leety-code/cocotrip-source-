@@ -82,7 +82,7 @@ export default function AdminZoneCourses() {
       setLoadError(null);
     } catch (err) {
       setLoadError(adminErrorText(err));
-      toast.error(`불러오기 실패: ${err instanceof Error ? err.message : 'unknown'}`);
+      toast.error(`불러오기 실패: ${adminErrorText(err)}`);
     } finally {
       setLoading(false);
     }
@@ -141,7 +141,8 @@ export default function AdminZoneCourses() {
 
       <div className="mx-auto max-w-6xl space-y-5 px-4 py-4">
         <p className="text-[13px] text-slate-300">
-          모두 {counts.total}개 · 공개 중 {counts.published} · 초안 {counts.draft} · 보관됨 {counts.archived}
+          {loading ? '개수를 확인하는 중입니다' : loadError ? '개수를 확인하지 못했습니다'
+            : `모두 ${counts.total}개 · 공개 중 ${counts.published} · 초안 ${counts.draft} · 보관됨 ${counts.archived}`}
         </p>
 
         {/* 필터 */}

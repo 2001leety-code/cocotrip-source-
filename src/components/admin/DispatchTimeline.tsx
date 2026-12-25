@@ -8,6 +8,8 @@ import { kstDatePlusDays } from '@/lib/bookingDateChange';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { prettyProductLabel } from '@/lib/productLabel';
 import { assignLanes, bookingRange, clockLabel, type ScheduleBooking } from '@/lib/dispatchSchedule';
+import { dispatchLine, dispatchSettled, dispatchState } from '../../../api/_shared/dispatch-state.js';
+import { useNow } from '@/hooks/useNow';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { watchFresh, type LiveState } from '@/lib/watchFresh';
 
@@ -21,6 +23,10 @@ interface DispatchEntry {
   timeText: string;
   customer: string;
   pax: number;
+  /** 수락하지 않았거나 수락한 뒤 예약이 바뀐 배차면 그 까닭. 확정된 배차처럼 보이지 않게 한다. */
+  unsure: string;
+  /** 이 기사가 그 시간에 갈 수 있다(수락했거나 답을 기다리는 중). 아니면 겹침으로 세지 않는다. */
+  going: boolean;
 }
 
 interface DriverDoc {
@@ -40,6 +46,7 @@ interface BookingDoc extends ScheduleBooking {
   vehicleType?: string;
   status?: string;
   adminStatus?: string;
+  dispatchStatus?: string;
   concertVan?: Record<string, string>;
 }
 
@@ -48,6 +55,7 @@ function detectConflicts(entries: DispatchEntry[]) {
   for (let i = 0; i < entries.length; i++) {
     for (let j = i + 1; j < entries.length; j++) {
       const a = entries[i], b = entries[j];
+      if (!a.going || !b.going) continue;
       const sameCar = a.vehicle === b.vehicle && a.vehicle !== '-';
       if ((sameCar || a.driver === b.driver) && a.start < b.end && b.start < a.end) {
         conflicts.add(a.id);
@@ -64,6 +72,7 @@ function isCancelled(b: BookingDoc): boolean {
 }
 
 export default function DispatchTimeline() {
+  const now = useNow();
   const [dateOffset, setDateOffset] = useState(0);
   const [drivers, setDrivers] = useState<DriverDoc[]>([]);
   // 어느 날짜의 예약인지 함께 둔다. 날짜를 넘겼을 때 앞 날짜 막대가 새 날짜 아래에 남지 않게 한다.
@@ -121,19 +130,29 @@ export default function DispatchTimeline() {
     const toCheck: { id: string; reason: string; text: string }[] = [];
     const name = (b: BookingDoc) => concertVanName(b.productType) || prettyProductLabel(b.productType || '예약', 'ko');
     const customer = (b: BookingDoc) => b.bookerName || b.payerName || '-';
-    const note = (b: BookingDoc & { id: string }, reason: string) => toCheck.push({ id: b.id, reason, text: `${name(b)} · ${customer(b)} ${b.paxCount || 0}명` });
+    // 한 예약에 까닭이 둘이면 한 줄에 같이 적는다. 두 줄이면 건수가 부풀어 보인다.
+    const note = (b: BookingDoc & { id: string }, reason: string) => {
+      const same = toCheck.find((item) => item.id === b.id);
+      if (same) same.reason += ` · ${reason}`;
+      else toCheck.push({ id: b.id, reason, text: `${name(b)} · ${customer(b)} ${b.paxCount || 0}명` });
+    };
     const known = new Set(drivers.map((d) => d.name));
     for (const b of bookings) {
-      if (!b.driver) note(b, '기사 미배정');
-      else if (driversError) note(b, `기사 ${b.driver}`);
-      else if (driversLoaded && !known.has(b.driver)) note(b, `기사 목록에 없는 이름: ${b.driver}`);
+      const { driver, assigned } = dispatchState(b, now);
+      // 기사 이름은 보내는 순간 적힌다. 수락이 없으면 막대가 있어도 배정된 것이 아니다.
+      if (!driver || !dispatchSettled(b, now)) note(b, dispatchLine(b, now));
+      if (!driver || !assigned) continue;
+      if (driversError) note(b, `기사 ${driver}`);
+      else if (driversLoaded && !known.has(driver)) note(b, `기사 목록에 없는 이름: ${driver}`);
     }
     const rows = drivers.map((d) => {
-      const own = bookings.filter((b) => b.driver === d.name);
+      // 거절했거나 모두에게 보낸 배차는 누구의 줄에도 그리지 않는다. 위의 '확인할 예약' 에만 나온다.
+      const own = bookings.filter((b) => dispatchState(b, now).driver === d.name);
       const entries: DispatchEntry[] = [];
       for (const b of own) {
         const range = bookingRange(b);
         if (!range) { note(b, `픽업 시각 없음 · ${d.name}`); continue; }
+        const { state, assigned } = dispatchState(b, now);
         entries.push({
           id: b.id,
           driver: d.name,
@@ -145,13 +164,15 @@ export default function DispatchTimeline() {
           timeText: concertVanDriverLines(b)[0] || (range.estimated ? '시각 미정 (보통 시간대로 표시)' : `${clockLabel(range.start)} 픽업`),
           customer: customer(b),
           pax: b.paxCount || 0,
+          unsure: dispatchSettled(b, now) ? '' : dispatchLine(b, now),
+          going: assigned || state === 'waiting',
         });
       }
       const lanes = assignLanes(entries);
       return { key: d.chatId, driver: d.name, vehicle: d.vehicle, count: own.length, entries, lanes, laneCount: Math.max(1, ...lanes.map((lane) => lane + 1)) };
     });
     return { rows, toCheck };
-  }, [drivers, bookings, driversLoaded, driversError]);
+  }, [drivers, bookings, driversLoaded, driversError, now]);
 
   const allEntries = useMemo(() => rows.flatMap((row) => row.entries), [rows]);
   const conflicts = useMemo(() => detectConflicts(allEntries), [allEntries]);
@@ -197,7 +218,7 @@ export default function DispatchTimeline() {
 
       {toCheck.length > 0 && (
         <section aria-label="따로 확인할 예약" className="rounded-xl border border-amber-300/25 bg-amber-300/[0.06] px-3 py-2">
-          <h3 className="text-sm font-semibold text-amber-100">시간표에 넣지 못한 예약 {toCheck.length}건</h3>
+          <h3 className="text-sm font-semibold text-amber-100">확인할 예약 {toCheck.length}건</h3>
           <ul className="divide-y divide-white/[0.08]">
             {toCheck.map((item) => (
               <li key={item.id}>
@@ -249,7 +270,7 @@ export default function DispatchTimeline() {
                     key={entry.id}
                     onClick={() => setSelectedId(entry.id === selectedId ? null : entry.id)}
                     aria-pressed={entry.id === selectedId}
-                    className={`absolute flex h-11 items-center gap-1 overflow-hidden rounded-md px-2 text-left text-xs font-medium text-white ${hasConflict ? 'bg-rose-700' : 'bg-emerald-700'} ${entry.id === selectedId ? 'ring-2 ring-white' : ''}`}
+                    className={`absolute flex h-11 items-center gap-1 overflow-hidden rounded-md px-2 text-left text-xs font-medium text-white ${hasConflict ? 'bg-rose-700' : entry.unsure ? 'border border-dashed border-amber-300 bg-amber-900' : 'bg-emerald-700'} ${entry.id === selectedId ? 'ring-2 ring-white' : ''}`}
                     style={{ left: `${position(entry.start)}%`, width: `${position(entry.end) - position(entry.start)}%`, minWidth: '88px', top: `${lanes[index] * 48 + 6}px` }}
                   >
                     {hasConflict && <AlertTriangle className="h-3 w-3 shrink-0" aria-label="시간 겹침" />}
@@ -267,6 +288,7 @@ export default function DispatchTimeline() {
           <p className="font-bold text-white">{selected.tourName}</p>
           <p>{selected.timeText}</p>
           <p>{selected.customer} {selected.pax}명 · {selected.vehicle}</p>
+          {selected.unsure && <p className="font-semibold text-amber-200">{selected.unsure}</p>}
           {conflicts.has(selected.id) && <p className="font-semibold text-rose-200">같은 기사나 차량의 다른 예약과 시간이 겹칩니다.</p>}
           <Link to={`/admin/calendar?date=${dateStr}`} className="inline-flex min-h-[44px] items-center font-semibold text-violet-200">캘린더에서 열기</Link>
         </div>

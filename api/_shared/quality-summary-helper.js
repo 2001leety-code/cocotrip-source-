@@ -99,6 +99,13 @@ function planArea(p) {
   return (p.input?.area || p.area || 'unknown').toString().toLowerCase().trim() || 'unknown';
 }
 
+// 이 파일과 admin-quality-summary 가 플랜에서 읽는 칸 전부. 플랜 문서는 하루 일정이 통째로 들어 있어 하나에 수십 KB 다.
+// 100개를 통째로 받아 숫자 1KB 를 만들던 것이 관리 화면에서 가장 느렸다(2026-12-25 실측 4.7초). 읽는 칸이 늘면 여기에 더한다.
+export const QUALITY_PLAN_FIELDS = Object.freeze([
+  'createdAtMs', 'createdAt', 'qualityScore', 'input.area', 'area',
+  'isAdminBypass', 'paymentSource', 'guestEmail', 'email',
+]);
+
 /**
  * 운영자·CI 가 만든 테스트 플랜인가?
  *
@@ -158,6 +165,34 @@ async function fetchCollectionWithExistenceProbe(db, name, sinceDate) {
       return { docs: [], missing: true, error: probeErr.message };
     }
   }
+}
+
+// 개수만 필요할 때: 문서를 내려받지 않고 센다. 못 셌으면 0 이 아니라 null 이다.
+async function countWithExistenceProbe(db, name, since) {
+  try {
+    const snap = await db.collection(name).where('createdAt', '>=', since).count().get();
+    return { count: snap.data().count, missing: false };
+  } catch (e) {
+    try {
+      const probe = await db.collection(name).select().limit(1).get(); // 있는지만 본다. 문의 본문은 받지 않는다
+      if (probe.empty) return { count: null, missing: true, error: `empty collection: ${e.message}` };
+      return { count: null, missing: false, error: e.message };
+    } catch (probeErr) {
+      return { count: null, missing: true, error: probeErr.message };
+    }
+  }
+}
+
+/** 신고·문의·오류의 개수만 (관리 화면의 품질 요약). 주간 리포트는 내용도 쓰므로 collectQualityCounts 를 그대로 쓴다. */
+export async function countQualitySignals(db, sinceMs) {
+  const sinceDate = new Date(sinceMs);
+  const names = [QUALITY_COLLECTIONS.complaints, QUALITY_COLLECTIONS.tickets, QUALITY_COLLECTIONS.errors];
+  // error_log 의 createdAt 은 숫자(ms)다(telegram-throttle.js). 날짜 값과 견주면 저장소가 종류가 다르다고 모두 빼서 늘 0 이었다.
+  const results = await Promise.all(names.map((name) => countWithExistenceProbe(db, name, name === QUALITY_COLLECTIONS.errors ? sinceMs : sinceDate)));
+  const _collectionMissing = names.filter((_, i) => results[i].missing);
+  const _collectionErrors = Object.fromEntries(names.flatMap((name, i) => (results[i].error ? [[name, results[i].error]] : [])));
+  const [complaints, tickets, errors] = results.map((r) => r.count);
+  return { complaints, tickets, errors, _collectionMissing, _collectionErrors };
 }
 
 /**

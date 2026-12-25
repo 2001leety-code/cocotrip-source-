@@ -1,14 +1,18 @@
 // AdminAnalytics — 통계 대시보드 (Firestore 실데이터)
 import { useState, useEffect, useMemo } from 'react';
 import { BarChart3, TrendingUp, Users, Calendar, Map as MapIcon, ArrowUpRight, ArrowDownRight, Activity, Loader2 } from 'lucide-react';
-import { collection, query, where, getDocs } from 'firebase/firestore';
+import { collection, query, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
 import { isKnownTestBooking } from '../../api/_shared/booking-test-flags.js';
 import { CONCERT_VAN_NAMES } from '@/lib/concertVanAdmin';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { adminErrorText } from '@/lib/adminErrorText';
+import { readConfirmed, type LiveState } from '@/lib/watchFresh';
 
-// 원화는 **참고 환산** — 매출 화면과 같은 값(/api/admin-sales 응답 최상위 exchangeRate)만 쓴다(2026-10-23, PR-4).
+// 원화는 **참고 환산** — 매출 화면과 같은 환율만 쓴다(2026-10-23, PR-4).
+//   2026-12-25: 그 값을 /api/exchange-rate(krwPerUsd)에서 받는다. admin-sales 와 같은 함수·같은 하한 정책이라 값은 같고,
+//   환율 하나를 받으려고 1년치 예약을 모두 읽던 일이 없어진다.
 //   이전엔 src/lib/exchange-rate.ts 의 USD_TO_KRW(= pricing_spec policy_krw_per_usd || 1350, 고정)를 써서
 //   같은 USD 가 매출 화면과 다른 원화로 보였다. 그 값(getUsdToKrwRaw)은 6시간 캐시·하한 1450·실패 대체값이
 //   적용될 수 있어 "실시간"·"결제와 같은 환율" 이라고 쓰지 않는다. 로딩·실패·비정상 값이면 원화를 지어내지 않고 USD 만.
@@ -49,7 +53,8 @@ interface KpiCard {
   label: string;
   value: string;
   trend: string;
-  isUp: boolean;
+  /** null = 지난달과 같다. 오르내림 표시를 붙이지 않는다. */
+  isUp: boolean | null;
   icon: typeof TrendingUp;
   color: string;
   bg: string;
@@ -128,28 +133,43 @@ function bookingYM(b: BookingDoc): string {
   return ms ? new Date(ms + 9 * 60 * 60 * 1000).toISOString().slice(0, 7) : '';
 }
 
+/** 한국 날짜 기준 이번 달에서 back 달 전 (YYYY-MM). 해가 바뀌어도 이어진다. */
+function monthBack(nowMs: number, back: number): string {
+  const kst = new Date(nowMs + 9 * 60 * 60 * 1000);
+  return new Date(Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth() - back, 1)).toISOString().slice(0, 7);
+}
+
+const TREND_MONTHS = 8;
+
 function isCancelled(b: BookingDoc): boolean {
   const s = (b.adminStatus || b.status || '').toLowerCase();
   return s === 'canceled' || s === 'cancelled';
 }
 
-function formatTrend(curr: number, prev: number): { trend: string; isUp: boolean } {
+function formatTrend(curr: number, prev: number): { trend: string; isUp: boolean | null } {
+  // 같은 금액도 더한 순서가 다르면 소수 끝자리가 달라진다. 그만큼만 같은 것으로 본다.
+  if (Math.abs(curr - prev) < 1e-6) return { trend: '지난달과 같음', isUp: null };
   if (prev === 0) {
-    return { trend: curr > 0 ? '신규' : '0%', isUp: curr > 0 };
+    return { trend: '지난달 0', isUp: curr > 0 };
   }
   const pct = ((curr - prev) / prev) * 100;
   const isUp = pct >= 0;
-  return { trend: `${isUp ? '+' : ''}${pct.toFixed(1)}%`, isUp };
+  return { trend: `지난달보다 ${isUp ? '+' : ''}${pct.toFixed(1)}%`, isUp };
 }
 
 export default function AdminAnalytics() {
   const { user } = useAuth();
   const [bookings, setBookings] = useState<BookingDoc[]>([]);
-  const [loading, setLoading] = useState(true);
+  // 서버가 확인해 준 자료일 때만 숫자와 '없음' 을 말한다. 못 읽은 것을 0 으로 보이지 않는다.
+  const [state, setState] = useState<LiveState>('checking');
   const [error, setError] = useState<string | null>(null);
-  // 적용 환율(KRW per USD) — admin-sales 응답의 exchangeRate. null = 아직/실패/비정상 → USD 만 표시.
+  const [reloadKey, setReloadKey] = useState(0);
+  // 마지막으로 읽기 시작한 때. 읽는 범위와 그리는 달이 서로 어긋나지 않게 하나만 쓴다.
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  // 적용 환율(KRW per USD). null = 아직/실패/비정상 → USD 만 표시.
   //   통계(Firestore) 조회와 분리 — 환율이 실패해도 통계 오류로 만들지 않는다.
   const [exchangeRate, setExchangeRate] = useState<number | null>(null);
+  const [rateChecked, setRateChecked] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -157,41 +177,51 @@ export default function AdminAnalytics() {
     void (async () => {
       try {
         const idToken = await user.getIdToken();
-        const res = await fetch('/api/admin-sales?days=7', { headers: { Authorization: `Bearer ${idToken}` } });
+        const res = await fetch('/api/exchange-rate', { headers: { Authorization: `Bearer ${idToken}` } });
         const body = res.ok ? await res.json() : null;
-        const rate = Number(body && body.exchangeRate);
+        const rate = Number(body && body.krwPerUsd);
         if (!cancelled && Number.isFinite(rate) && rate > 0) setExchangeRate(rate);
       } catch (err) {
         console.warn('[AdminAnalytics] exchange rate unavailable — showing USD only:', err);
       }
+      if (!cancelled) setRateChecked(true);
     })();
     return () => { cancelled = true; };
   }, [user]);
 
+  const thisYM = monthBack(nowMs, 0);
+  const prevYM = monthBack(nowMs, 1);
+  const firstYM = monthBack(nowMs, TREND_MONTHS - 1);
+
   useEffect(() => {
-    const yearStart = `${new Date().getFullYear()}-01-01`;
-    // 올해 이용하는 예약 + 올해 산 예약(AI 플래너는 이용일이 없어 첫 조회에 안 잡힌다). 문서 번호로 겹침을 뺀다.
+    let cancelled = false;
+    // 1월 1일부터만 읽으면 해가 바뀐 뒤 지난달과 지난 8개월이 0 으로 보인다. 그래프가 시작하는 달부터 읽는다.
+    const from = `${firstYM}-01`;
+    // 이 기간에 이용하는 예약 + 이 기간에 산 예약(AI 플래너는 이용일이 없어 첫 조회에 안 잡힌다). 문서 번호로 겹침을 뺀다.
     Promise.all([
-      getDocs(query(collection(db, 'bookings'), where('tourDate', '>=', yearStart))),
-      getDocs(query(collection(db, 'bookings'), where('createdAt', '>=', new Date(`${yearStart}T00:00:00+09:00`)))),
+      readConfirmed(query(collection(db, 'bookings'), where('tourDate', '>=', from))),
+      readConfirmed(query(collection(db, 'bookings'), where('createdAt', '>=', new Date(`${from}T00:00:00+09:00`)))),
     ])
       .then((snaps) => {
+        if (cancelled) return;
         const byId = new Map<string, BookingDoc>();
         snaps.forEach((snap) => snap.forEach((d) => { const b = d.data() as BookingDoc; if (isKnownTestBooking(d.id, b)) return; byId.set(d.id, { ...b, productType: (b.productType || '').replace(/-/g, '_') }); }));
         setBookings([...byId.values()]);
-        setLoading(false);
+        setState('live');
       })
       .catch((err) => {
         console.error('[AdminAnalytics] load error:', err);
-        setError(err.message);
-        setLoading(false);
+        if (cancelled) return;
+        setError(adminErrorText(err));
+        setState('failed');
       });
-  }, []);
+    return () => { cancelled = true; };
+  }, [firstYM, reloadKey]);
 
-  const now = new Date();
-  const thisYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const prevYM = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+  const retry = () => { setNowMs(Date.now()); setError(null); setState('checking'); setReloadKey((key) => key + 1); };
+  const loading = state === 'checking';
+  const live = state === 'live';
+  const unknownText = state === 'failed' ? '확인 실패' : '확인 중';
 
   const validBookings = useMemo(() => bookings.filter((b) => !isCancelled(b)), [bookings]);
 
@@ -285,11 +315,9 @@ export default function AdminAnalytics() {
 
   // ── Monthly Trend (지난 8개월) ────────────────────────────────────
   const monthlyTrend: MonthBucket[] = [];
-  for (let i = 7; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const ymKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    const monthLabel = `${d.getMonth() + 1}월`;
-    monthlyTrend.push({ ymKey, monthLabel, count: 0, revenueUSD: 0 });
+  for (let i = TREND_MONTHS - 1; i >= 0; i--) {
+    const ymKey = monthBack(nowMs, i);
+    monthlyTrend.push({ ymKey, monthLabel: `${Number(ymKey.slice(5))}월`, count: 0, revenueUSD: 0 });
   }
   validBookings.forEach((b) => {
     const ym = bookingYM(b);
@@ -322,7 +350,7 @@ export default function AdminAnalytics() {
     return arr;
   }, [validBookings, thisYM]);
 
-  const isEmpty = !loading && bookings.length === 0;
+  const isEmpty = live && bookings.length === 0;
 
   return (
     <div className="min-h-screen bg-[#111318] pb-8 text-white">
@@ -330,17 +358,24 @@ export default function AdminAnalytics() {
       <div className="mx-auto max-w-6xl px-4 py-4">
         <div className="mb-5">
             <p className="text-[13px] leading-5 text-slate-400">
-              {error ? <span className="text-red-400">{error}</span> : exchangeRate
+              {exchangeRate
                 ? `원화는 1달러 ${exchangeRate.toLocaleString('ko-KR')}원으로 바꾼 참고 금액입니다.`
-                : '환율을 받지 못해 달러 금액만 보여 줍니다.'}
+                : rateChecked ? '환율을 받지 못해 달러 금액만 보여 줍니다.' : '환율을 확인하는 중입니다.'}
             </p>
             <p className="text-[13px] leading-5 text-slate-400">이용하는 날 기준입니다. 이용일이 없는 AI 플래너는 산 날로 셉니다. 매출 화면은 모두 산 날 기준이라 숫자가 다를 수 있습니다. 시험 결제는 뺍니다.</p>
         </div>
 
+        {error && (
+          <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 border-l-2 border-red-400 pl-3 text-sm leading-6 text-red-200">
+            <span>예약을 읽지 못해 숫자를 보여 드리지 않습니다. {error}</span>
+            <button type="button" onClick={retry} className="min-h-[44px] rounded-lg border border-white/20 px-4 font-semibold text-white">다시 읽기</button>
+          </div>
+        )}
+
         {isEmpty && (
           <div className="bg-[#181b22] border border-white/[0.08] rounded-2xl p-12 text-center text-gray-400 mb-6">
             <BarChart3 className="w-12 h-12 mx-auto mb-3 opacity-30" />
-            <p className="font-medium">올해 예약 데이터가 아직 없습니다.</p>
+            <p className="font-medium">지난 8개월과 앞으로의 예약이 아직 없습니다.</p>
             <p className="text-sm mt-1">첫 예약이 들어오면 자동으로 차트가 그려집니다.</p>
           </div>
         )}
@@ -350,11 +385,11 @@ export default function AdminAnalytics() {
           {kpis.map((kpi, idx) => (
             <div key={idx} className="rounded-xl border border-white/[0.08] bg-[#181b22] p-4">
               <p className="text-[13px] text-slate-300">{kpi.label}</p>
-              <p className="mt-1 text-xl font-bold tabular-nums text-white">{kpi.value}</p>
-              <p className={`mt-1 flex items-center gap-1 text-[13px] ${kpi.isUp ? 'text-emerald-300' : 'text-rose-300'}`}>
-                {kpi.isUp ? <ArrowUpRight className="h-4 w-4" aria-hidden="true" /> : <ArrowDownRight className="h-4 w-4" aria-hidden="true" />}
+              <p className="mt-1 text-xl font-bold tabular-nums text-white">{live ? kpi.value : unknownText}</p>
+              {live && <p className={`mt-1 flex items-center gap-1 text-[13px] ${kpi.isUp === null ? 'text-slate-400' : kpi.isUp ? 'text-emerald-300' : 'text-rose-300'}`}>
+                {kpi.isUp === null ? null : kpi.isUp ? <ArrowUpRight className="h-4 w-4" aria-hidden="true" /> : <ArrowDownRight className="h-4 w-4" aria-hidden="true" />}
                 {kpi.trend}
-              </p>
+              </p>}
             </div>
           ))}
         </div>
@@ -371,7 +406,7 @@ export default function AdminAnalytics() {
               <span className="text-xs text-slate-400">{thisYM}</span>
             </div>
             {topTours.length === 0 ? (
-              <div className="text-center py-12 text-slate-400 text-sm">이번 달 예약 없음</div>
+              <div className="text-center py-12 text-slate-400 text-sm">{live ? '이번 달 예약 없음' : unknownText}</div>
             ) : (
               <div className="space-y-5">
                 {topTours.map((tour, idx) => {
@@ -401,7 +436,7 @@ export default function AdminAnalytics() {
 
             <div className="flex-1 flex flex-col justify-center gap-6">
               {productShares.length === 0 ? (
-                <div className="text-center py-8 text-slate-400 text-sm">데이터 없음</div>
+                <div className="text-center py-8 text-slate-400 text-sm">{live ? '데이터 없음' : unknownText}</div>
               ) : (
                 <>
                   <div className="space-y-4">
@@ -437,7 +472,7 @@ export default function AdminAnalytics() {
             <div className="flex justify-between items-center mb-8">
               <h2 className="text-lg font-bold">월별 예약 추이 (지난 8개월)</h2>
               <div className="flex gap-2">
-                <span className="px-3 py-1 text-xs font-medium bg-[#111318] border border-white/[0.08] rounded-lg text-gray-400">{now.getFullYear()}년</span>
+                <span className="px-3 py-1 text-xs font-medium bg-[#111318] border border-white/[0.08] rounded-lg text-gray-400">{live ? `${firstYM.replace('-', '.')} ~ ${thisYM.replace('-', '.')}` : unknownText}</span>
               </div>
             </div>
 
@@ -451,8 +486,9 @@ export default function AdminAnalytics() {
                 ))}
               </div>
 
-              {/* Bars */}
-              {monthlyTrend.map((data, idx) => {
+              {/* Bars — 확인된 자료일 때만. 못 읽은 달을 0건 막대로 그리지 않는다. */}
+              {!live && <p className="absolute inset-0 flex items-center justify-center text-sm text-slate-400">{unknownText}</p>}
+              {live && monthlyTrend.map((data, idx) => {
                 const isCurrent = data.ymKey === thisYM;
                 const heightPct = trendMaxCount > 0 ? (data.count / trendMaxCount) * 100 : 0;
                 return (
