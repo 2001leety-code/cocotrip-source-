@@ -385,7 +385,7 @@ describe('손으로 넣은 예약의 4일 전 안내와 후기 부탁', () => {
     pickupLocation: 'Made Up Hotel', pickupTime: '08:00', memo: 'owner note 300000', amountUSD: 400, guestEmail: 'hand@example.com', customerPhone: '+1 202 555 0100', salesChannel: 'direct', createdAt: ts(EVE), ...more,
   });
   const MANUAL_ON = { manual_booking_mails_enabled: true };
-  const WROTE = { charter_inquiries: { Q: { name: 'Made Up', email: 'hand@example.com', whatsapp: '12025550100' } } };
+  const WROTE = { charter_inquiries: { Q: { name: 'Made Up', email: 'hand@example.com', whatsapp: '001 202 555 0100' } } };
 
   it('꺼져 있으면 답과 쓰기가 지금과 글자까지 같다', async () => {
     const paid = site({ tourDate: D4 });
@@ -444,7 +444,7 @@ describe('손으로 넣은 예약의 4일 전 안내와 후기 부탁', () => {
 describe('PC 검사 1회차에서 나온 것', () => {
   const HAND = { captureID: '', createdBy: 'admin', status: 'confirmed', adminStatus: 'confirmed', bookingRef: 'MANUAL-1', payerName: 'Made Up', payerEmail: '', guestEmail: 'hand@example.com', salesChannel: 'direct' };
   const BOTH = { guest_day_before_enabled: true, manual_booking_mails_enabled: true };
-  const wrote = (name: string, email = 'hand@example.com', more: Data = { phone: '12025550100' }) => ({ charter_inquiries: { Q: { name, email, ...more } } });
+  const wrote = (name: string, email = 'hand@example.com', more: Data = { phone: '+12025550100' }) => ({ charter_inquiries: { Q: { name, email, ...more } } });
 
   it('적어 둔 주소로 온 문의의 이름이 다르면(다른 손님의 주소) 두 메일 모두 보내지 않고 운영자에게 한 번 알린다', async () => {
     for (const more of [wrote('Other Guest'), wrote('Made Up', 'else@example.com'), wrote('Made Up', undefined, { eventDate: '2026-12-27', phone: '+1 202 555 0199', whatsapp: null }), wrote('Made Up', undefined, { eventDate: '2026-12-27', phone: null }), {}]) {
@@ -498,7 +498,7 @@ describe('PC 검사 1회차에서 나온 것', () => {
 describe('PC 검사 3회차에서 나온 것', () => {
   const HAND = { captureID: '', createdBy: 'admin', status: 'confirmed', adminStatus: 'confirmed', bookingRef: 'MANUAL-1', payerName: 'Made Up', payerEmail: '', guestEmail: 'hand@example.com', salesChannel: 'direct', tourDate: '2026-12-30' };
   const MANUAL_ON = { manual_booking_mails_enabled: true };
-  const WROTE = { charter_inquiries: { Q: { name: 'Made Up', email: 'hand@example.com', phone: '12025550100' } } };
+  const WROTE = { charter_inquiries: { Q: { name: 'Made Up', email: 'hand@example.com', phone: '+12025550100' } } };
 
   it.each([['취소', { adminStatus: 'cancelled' }], ['날짜 변경', { tourDate: '2027-01-02' }]])('주소를 확인하는 사이 %s: 4일 전 안내가 나가지 않는다', async (_n, patch) => {
     const db = setup({ M: site(HAND) }, MANUAL_ON, WROTE);
@@ -553,7 +553,7 @@ describe('PC 검사 4회차에서 나온 것', () => {
   const HAND = { captureID: '', createdBy: 'admin', status: 'confirmed', adminStatus: 'confirmed', bookingRef: 'MANUAL-1', payerName: 'Made Up', payerEmail: '', guestEmail: 'typo@example.com', salesChannel: 'direct', tourDate: '2026-12-30' };
 
   it('주소를 확인하는 사이 운영자가 주소를 바로잡으면 바로잡은 주소로 다시 확인하고 보낸다', async () => {
-    const db = setup({ M: site(HAND) }, { manual_booking_mails_enabled: true }, { charter_inquiries: { Q: { name: 'Made Up', email: 'hand@example.com', phone: '12025550100' } } });
+    const db = setup({ M: site(HAND) }, { manual_booking_mails_enabled: true }, { charter_inquiries: { Q: { name: 'Made Up', email: 'hand@example.com', phone: '+12025550100' } } });
     const real = db.collection;
     db.collection = (name: string) => (name !== 'charter_inquiries' ? real(name) : { where: (...a: [string, string, any]) => ({ limit: () => ({ get: async () => { const out = await real(name).where(...a).get(); if (a[2] === 'typo@example.com') db.patch('bookings/M', { guestEmail: 'hand@example.com' }); return out; } }) }) });
     await run(refundReminder);
@@ -601,6 +601,31 @@ describe('PC 검사 4회차에서 나온 것', () => {
     expect([h.mails.length, h.owner.length]).toEqual([1, 1]);
     expect(h.owner[0]).toContain('손님이 예약 내용을 바꿨어요');
     expect(h.owner[0]).not.toContain('기사님이 바뀌었거나');
+  });
+});
+
+describe('PC 검사 5회차에서 나온 것', () => {
+  it('고친 안내가 세 번 못 가 알린 뒤에 픽업이 또 바뀌면, 앞 실패 기록이 있어도 다시 알린다', async () => {
+    const db = setup({ B: site() });
+    await run();
+    h.send = async () => { throw smtp('EAUTH'); };
+    db.patch('bookings/B', { pickupLocation: 'Hotel B' });
+    vi.setSystemTime(at('2026-12-27T09:00'));
+    for (let i = 0; i < 4; i++) await run();
+    expect(h.owner).toHaveLength(1);
+    db.patch('bookings/B', { pickupLocation: 'Hotel C' });
+    vi.setSystemTime(at('2026-12-27T09:30'));
+    await run(); await run();
+    expect(h.owner).toHaveLength(2);
+    expect(h.owner[1]).toContain('픽업 시각까지 고친 안내');
+  });
+  it.each([
+    ['+1 202 555 0100', '+1 (202) 555-0100', true], ['010-1234-5678', '+82 10 1234 5678', true], ['+82 010-1234-5678', '821012345678', false], ['+82 010-1234-5678', '01012345678', true],
+    ['+1 202 555 0100', '+44 202 555 0100', false], ['+65 5555 0100', '+1 202 5555 0100', false], ['202 555 0100', '202 555 0100', false], ['', '', false],
+  ])('전화번호 견주기: %s 와 %s', async (mine, theirs, same) => {
+    const db = setup({}, null, { charter_inquiries: { Q: { name: 'Made Up', email: 'hand@example.com', phone: theirs } } });
+    const { isGuestsOwnAddress } = await import('../../api/_shared/hand-entered-address.js');
+    expect(await isGuestsOwnAddress(db, { createdBy: 'admin', salesChannel: 'direct', guestEmail: 'hand@example.com', payerName: 'Made Up', customerPhone: mine })).toBe(same);
   });
 });
 

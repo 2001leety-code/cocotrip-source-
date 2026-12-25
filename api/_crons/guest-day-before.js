@@ -150,7 +150,7 @@ async function claim({ db, id, nowMs, handEntered, own }) {
 
     const key = createHash('sha256').update(dayBeforeKey(b, driver)).digest('hex').slice(0, 24);
     if (was.sentKey === key) return { do: 'nothing' };
-    if (stale && told.includes(`failed:${was.key}`)) return { do: 'nothing' }; // 못 갔다고 이미 알렸다
+    if (stale && told.includes(`failed:${key}`)) return { do: 'nothing' }; // 지금 내용이 못 갔다고 이미 알렸다(그 뒤 또 바뀌었으면 다시 알린다)
     if (stale) return tell(was.sentKey ? `late:${was.sentKey}` : `missed:${was.key}`); // 픽업 시각이 지났다. 이제 메일은 늦다.
     const count = was.count || 0;
     if (count > MAX_FIXES) return tell('too_many');
