@@ -380,6 +380,15 @@ describe('기사님께 취소와 변경 알리기', () => {
     expect(sent).toHaveLength(0);
   });
 
+  it.each(['sent', 'rejected', 'expired'])('수락한 기사님께 새 날짜로 다시 묻기만 했으면(%s) 옛 날짜는 안 간다고 알리고, 운영자에게 다시 확인하라고 한다', async (status) => {
+    world({ [`bookings/${ID}`]: accepted({ tourDate: '2027-01-10', lastModifiedAt: NOON - 5000 }), [`dispatch_messages/${ID}_11`]: row(11, '가나다', { tourDate: '2027-01-10', sentAt: NOON - 1000, status }) }, NOTICE);
+    await change(accepted());
+    expect(toDriver(11)).toHaveLength(1);
+    expect(toDriver(11)[0].text).toContain('원래 날짜: 2027-01-08');
+    expect(toOwner()[0]).toContain('갈 수 있는지 다시 확인해 주세요');
+    expect(db.__get(`dispatch_messages/${ID}_11`).status).toBe(status); // 새 날짜로 물은 것은 거두지 않는다
+  });
+
   it('바꾸기 전에 보낸 요청(8일)은 날짜를 두 번 바꿔 늦게 온 알림에서도 거둔다', async () => {
     world({ [`bookings/${ID}`]: booking({ tourDate: '2027-01-12' }), [`dispatch_messages/${ID}_11`]: row(11, '가나다', { tourDate: '2027-01-08' }), [`dispatch_messages/${ID}_22`]: row(22, '라마바', { tourDate: '2027-01-10' }) }, NOTICE);
     await change(booking());
