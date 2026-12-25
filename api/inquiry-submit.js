@@ -48,35 +48,9 @@ import {
   canAccessPlanForInquiry,
   resolvePlanInquiryQuote,
 } from './_shared/inquiry-quote.js';
+import { resolveInquiryChannel } from './_shared/inquiry-telegram-channel.js';
 
 const TELEGRAM_API = 'https://api.telegram.org';
-
-/**
- * Inquiry 전용 토큰/chat_id 해석 — 4단계 fallback.
- * TELEGRAM_INQUIRY_* (1순위) → INQUIRY_* (2순위) → TELEGRAM_* (3순위, 운영자 본인 채널 폴백)
- */
-function resolveInquiryChannel() {
-  const token =
-    process.env.TELEGRAM_INQUIRY_BOT_TOKEN ||
-    process.env.INQUIRY_BOT_TOKEN ||
-    process.env.TELEGRAM_BOT_TOKEN ||
-    null;
-  const chatId =
-    process.env.TELEGRAM_INQUIRY_CHAT_ID ||
-    process.env.INQUIRY_CHAT_ID ||
-    process.env.TELEGRAM_CHAT_ID ||
-    null;
-  // 어느 변수에서 해석됐는지 디버그 로그용 — 운영자가 분리 상태 확인 가능.
-  const tokenSource = process.env.TELEGRAM_INQUIRY_BOT_TOKEN ? 'TELEGRAM_INQUIRY_BOT_TOKEN'
-    : process.env.INQUIRY_BOT_TOKEN ? 'INQUIRY_BOT_TOKEN'
-    : process.env.TELEGRAM_BOT_TOKEN ? 'TELEGRAM_BOT_TOKEN(fallback)'
-    : 'none';
-  const chatSource = process.env.TELEGRAM_INQUIRY_CHAT_ID ? 'TELEGRAM_INQUIRY_CHAT_ID'
-    : process.env.INQUIRY_CHAT_ID ? 'INQUIRY_CHAT_ID'
-    : process.env.TELEGRAM_CHAT_ID ? 'TELEGRAM_CHAT_ID(fallback)'
-    : 'none';
-  return { token, chatId, tokenSource, chatSource };
-}
 
 /** app = 운영 앱이 같은 문의를 알리는 줄. 앱이 알리면 텔레그램은 가지 않는다(owner-app-first.js). */
 async function notifyInquiry(text, app) {

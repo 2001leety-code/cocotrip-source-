@@ -107,7 +107,7 @@
     },
     {
       "path": "/api/cron-runner?job=owner-alert-retention-sweep",
-      "schedule": "11 19 * * *"
+      "schedule": "11 * * * *"
     }
   ],
   "functions": {

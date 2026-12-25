@@ -19,6 +19,8 @@ const isAlert = (item: OwnerAlert | null) => Boolean(item) && typeof item?.id ==
 const time = (atMs: number) => new Date(atMs).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: 'numeric', minute: '2-digit' });
 const day = (atMs: number) => new Date(atMs).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric' });
 const smallButton = 'min-h-[44px] rounded-lg px-2 text-[13px] font-semibold text-slate-300 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300';
+// flex 는 접기 세모를 없앤다 → 누를 수 있다는 표시로 밑줄.
+const foldButton = `${smallButton} flex cursor-pointer items-center underline underline-offset-4`;
 
 /** 결제 알림에는 "이 알림을 클로드에게 보내 주세요"가 있다 → 펼쳐서 다 읽고, 한 번에 복사한다. */
 function WholeText({ text }: { text: string }) {
@@ -27,7 +29,7 @@ function WholeText({ text }: { text: string }) {
     try { await navigator.clipboard.writeText(text); setCopied('yes'); } catch { setCopied('no'); }
   }
   return <details className="pb-2">
-    <summary className={`${smallButton} flex cursor-pointer items-center`}>전체 글 보기</summary>
+    <summary className={foldButton}>전체 글 보기</summary>
     <p className="whitespace-pre-line break-words rounded-lg bg-black/20 p-3 text-[13px] leading-6 text-slate-200">{text}</p>
     <button type="button" onClick={() => void copy()} className={smallButton}>{copied === 'yes' ? '복사했어요' : '이 글 복사하기'}</button>
     {copied === 'no' && <span role="alert" className="text-xs text-amber-100">복사가 안 됐어요. 글을 길게 눌러 복사해 주세요.</span>}
@@ -98,7 +100,7 @@ export function OwnerRecentAlerts({ refreshKey }: { refreshKey?: number | null }
       {fresh.length > SHOWN && <p className="pb-2 text-xs text-slate-400">나머지 {fresh.length - SHOWN}개는 위의 것을 보면 이어서 나와요.</p>}
     </>}
     {past.length > 0 && <details>
-      <summary className={`${smallButton} flex cursor-pointer items-center`}>지난 알림 {past.length}개</summary>
+      <summary className={foldButton}>지난 알림 {past.length}개</summary>
       <ul className="divide-y divide-white/[0.08]">{past.map((item) => <AlertRow key={item.id} item={item} past onOpen={() => markSeen([item.id])} />)}</ul>
     </details>}
   </section>;

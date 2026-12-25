@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import { HELD_DUE_MS, HELD_KEEP_MS, OWNER_HELD_COLLECTION, holdTelegram, settleHeldTelegrams } from '../../api/_shared/owner-app-first.js';
 import { ownerNotificationSweepTask } from '../../api/_crons/owner-notification-sweep.js';
 import { ownerTelegramFallbackTask } from '../../api/_crons/owner-telegram-fallback.js';
+import { createOwnerAppAnswerHandler } from '../../api/owner-app-answer.js';
+import { ownerPushSender } from '../../api/_shared/owner-native-push.js';
+import { ownerAlertRetentionSweepTask } from '../../api/_crons/owner-alert-retention-sweep.js';
 import { paymentAlertText } from '../../api/_shared/payment-alert-text.js';
 
 /**
@@ -84,12 +87,22 @@ function memory() {
 
 let store: ReturnType<typeof memory>;
 let push: ReturnType<typeof vi.fn>;
-let telegram: { chat: string; text: string }[];
+let chrome: ReturnType<typeof vi.fn>;
+let telegram: { chat: string; room: string; text: string }[];
+/** 폰: 켜져 있으면 알림을 띄우고, 앱 1.1.0 처럼 서버에 답한다. */
+let phoneOn: boolean;
+const PHONE = 'fake_installation_id_1234';
 let telegramAnswer: () => any;
 const now = () => world.now;
 const seconds = (ms: number) => ({ seconds: Math.floor(ms / 1000), nanoseconds: 0 });
 const services = () => ({ db: store.db, auth: { getUser: async () => ({ uid: UID, email: ENV.ADMIN_EMAIL, emailVerified: true, disabled: false, customClaims: {} }) }, documentId: '__name__', timestamp: (t: unknown) => t });
-const sweep = () => ownerNotificationSweepTask(any({ env: ENV, now, send: push, loadServices: async () => services() }));
+const sweep = () => ownerNotificationSweepTask(any({ env: ENV, now, loadServices: async () => services(),
+  send: ownerPushSender(any(services()), any({ sendWeb: chrome, sendNative: push })) }));
+const phoneAnswers = async (payload: any, installationId = PHONE) => {
+  if (!phoneOn || payload.ack !== true) return;
+  const res: any = { writeHead: () => res, end: () => res };
+  await createOwnerAppAnswerHandler(any({ env: ENV, now, loadDb: async () => store.db }))(any({ method: 'POST', headers: { 'content-type': 'application/json' }, body: { installationId, tag: payload.tag, shown: true, able: true, send: '' } }), res);
+};
 const fallback = () => ownerTelegramFallbackTask(any({ env: ENV, now, loadDb: async () => store.db }));
 const held = () => store.count(OWNER_HELD_COLLECTION);
 /** 5분마다 앱 점검, 3분 뒤 맡아 둔 글 처리 — 운영과 같은 차례. */
@@ -108,19 +121,22 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   world.now = START; vi.setSystemTime(START);
   store = memory(); world.db = store.db;
-  push = vi.fn(async () => ({ outcome: 'accepted' }));
+  phoneOn = true;
+  chrome = vi.fn(async () => ({ outcome: 'rejected' }));
+  push = vi.fn(async (_id: string, payload: any) => { await phoneAnswers(payload); return { outcome: 'accepted' }; });
   telegram = [];
   telegramAnswer = () => ({ ok: true, status: 200, json: async () => ({ ok: true, result: { message_id: 7 } }) });
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: any) => {
     if (!String(url).includes('api.telegram.org')) throw new Error('unexpected');
     const answer = telegramAnswer();
     const body = JSON.parse(init.body);
-    telegram.push({ chat: String(url).split('/bot')[1].split('/')[0], text: body.text });
+    telegram.push({ chat: String(url).split('/bot')[1].split('/')[0], room: body.chat_id, text: body.text });
     return answer;
   }));
   for (const [name, value] of Object.entries({ ...ENV, TELEGRAM_BOT_TOKEN: 'main', TELEGRAM_CHAT_ID: 'c', TELEGRAM_BOOKING_BOT_TOKEN: 'booking-bot', TELEGRAM_DISPATCH_BOT_TOKEN: 'dispatch-bot',
     DISCORD_WEBHOOK_URL: '', OPERATOR_ALERT_PRIMARY: '' })) vi.stubEnv(name, value);
   store.rows.set(`push_subscriptions/${SUB_ID}`, { uid: UID, endpoint: ENDPOINT, keys: { p256dh: key(65), auth: key(16) } });
+  store.rows.set('owner_notification_control/native-v1', { version: 1, uid: UID, installationId: PHONE, status: 'on', confirmed: true, updatedAtMs: START - MIN });
   await Promise.all([import('../../api/_shared/firebase-admin.js'), import('firebase-admin/auth')]);
   await sweep(); // 첫 실행은 자리만 잡는다
   world.now += 5 * MIN; vi.setSystemTime(world.now);
@@ -187,14 +203,14 @@ describe('앱이 못 알리면 텔레그램으로 간다', () => {
   const cameOnce = () => {
     expect(telegram).toHaveLength(1);
     expect(telegram[0].chat).toBe('booking-bot');
-    expect(telegram[0].text).toContain('앱 알림이 안 가서 텔레그램으로 보내요');
+    expect(telegram[0].text).toContain('폰에 앱 알림이 뜬 것을 확인하지 못해 텔레그램으로 보내요');
     expect(telegram[0].text).toContain('결제 완료');
     expect(held()).toBe(0);
   };
   it('폰으로 보내기가 실패하면 원래 글이 한 번 간다', async () => {
     expect(await start()).toMatchObject({ held: true });
     push.mockResolvedValue({ outcome: 'rejected' });
-    await pass(1);
+    await pass(3);
     cameOnce();
     await pass(4);
     expect(telegram).toHaveLength(1);
@@ -203,6 +219,32 @@ describe('앱이 못 알리면 텔레그램으로 간다', () => {
     await start();
     push.mockResolvedValue({ outcome: 'unknown' });
     await pass(1);
+    cameOnce();
+  });
+  it('폰이 꺼져 있으면: 구글이 받았다고 해도 정한 시간 뒤에 텔레그램으로 간다', async () => {
+    phoneOn = false;
+    await start();
+    await pass(1);
+    expect(push).toHaveBeenCalledTimes(1);
+    expect([...store.rows].find(([path]) => path.startsWith('owner_notification_events/'))?.[1].status).toBe('accepted');
+    expect(telegram).toEqual([]);
+    await pass(2);
+    cameOnce();
+  });
+  it('앱이 못 받아 크롬 알림으로 대신 갔으면: 떴는지 알 수 없으니 텔레그램으로도 간다', async () => {
+    await start();
+    push.mockResolvedValue({ outcome: 'rejected' });
+    chrome.mockResolvedValue({ outcome: 'accepted' });
+    await pass(3);
+    expect(chrome).toHaveBeenCalledTimes(1);
+    cameOnce();
+  });
+  it('모르는 폰이 띄웠다고 답해도 지우지 않는다', async () => {
+    phoneOn = false;
+    await start();
+    push.mockImplementation(async (_id: string, payload: any) => { await phoneAnswers(payload, 'some_other_installation_9'); return { outcome: 'accepted' }; });
+    phoneOn = true;
+    await pass(3);
     cameOnce();
   });
   it('앱 점검이 멈추면 정한 시간 뒤에 간다', async () => {
@@ -217,10 +259,11 @@ describe('앱이 못 알리면 텔레그램으로 간다', () => {
     store.rows.set('bookings/ORDER1', { ...booking(), productType: '', tourDate: '' });
     store.fail('bookings');
     await sweep(); store.fail('');
-    const events = () => [...store.rows].filter(([path]) => path.startsWith('owner_notification_events/'));
-    await pass(1);
-    for (const [path, row] of events()) { delete row.view; store.rows.set(path, row); }
-    await pass(1);
+    world.now += 5 * MIN; vi.setSystemTime(world.now);
+    await sweep();
+    expect(push).toHaveBeenCalledTimes(1);
+    for (const [path, row] of store.rows) if (path.startsWith('owner_notification_events/')) { expect(row.shownAtMs).toBeTypeOf('number'); delete row.view; }
+    await fallback();
     cameOnce();
   });
   it('앱이 이 예약을 알리지 않으면(이미 알렸거나 원천에 없으면) 정한 시간 뒤에 간다', async () => {
@@ -238,11 +281,82 @@ describe('앱이 못 알리면 텔레그램으로 간다', () => {
     telegramAnswer = () => ({ ok: true, status: 200, json: async () => ({ ok: true, result: { message_id: 1 } }) });
     await pass(1);
     expect(held()).toBe(0);
-    store.rows.set(`${OWNER_HELD_COLLECTION}/old`, { version: 1, eventKey: 'x', urgent: false, heldAtMs: world.now - HELD_KEEP_MS, leaseUntilMs: 0, tries: 5, sealed: 'broken' });
-    telegramAnswer = () => { throw new Error('down'); };
+    const before = telegram.length;
+    store.rows.set(`${OWNER_HELD_COLLECTION}/old`, { version: 1, eventKey: 'x', urgent: false, heldAtMs: world.now - HELD_KEEP_MS, leaseUntilMs: 0, sealed: 'broken' });
     expect(await fallback()).toMatchObject({ ok: false, code: 'ALERT_DROPPED' });
     expect(held()).toBe(0);
+    expect(telegram).toHaveLength(before); // 하루가 된 글은 보내지도 않는다
     expect(error.mock.calls.some(([line]) => String(line).includes('neither the app nor Telegram'))).toBe(true);
+  });
+  it('거절 두 번 뒤 통신 오류가 나도 지우지 않고, 통신 오류가 이어지면 점점 띄엄띄엄 다시 보낸다', async () => {
+    await start();
+    push.mockResolvedValue({ outcome: 'rejected' });
+    telegramAnswer = () => ({ ok: false, status: 400, json: async () => ({ ok: false, description: 'no' }) });
+    await pass(2);
+    telegramAnswer = () => { throw new Error('down'); };
+    let tries = 0;
+    const down = telegramAnswer; telegramAnswer = () => { tries++; return down(); };
+    await pass(24); // 두 시간
+    expect(held()).toBe(1);
+    expect(tries).toBeGreaterThanOrEqual(4); expect(tries).toBeLessThanOrEqual(6);
+    telegramAnswer = () => ({ ok: true, status: 200, json: async () => ({ ok: true, result: { message_id: 1 } }) });
+    const refused = telegram.length;
+    await pass(40);
+    expect(telegram).toHaveLength(refused + 1);
+    expect(held()).toBe(0);
+  });
+  it('열쇠가 잠깐 바뀌면 글을 지우지 않는다: 한 번 알리고, 열쇠가 돌아오면 원래 글이 간다', async () => {
+    await start();
+    push.mockResolvedValue({ outcome: 'rejected' });
+    await sweep();
+    const other = () => ownerTelegramFallbackTask(any({ env: { ...ENV, CRON_SECRET: 'another-fake-secret-with-32-characters!' }, now, loadDb: async () => store.db }));
+    world.now += HELD_DUE_MS; await other(); world.now += 5 * MIN; await other();
+    expect(telegram.map((one) => one.text)).toEqual([expect.stringContaining('알림 글을 읽지 못했어요')]);
+    expect(held()).toBe(1);
+    world.now += 5 * MIN; await fallback();
+    expect(telegram).toHaveLength(2);
+    expect(telegram[1].text).toContain('결제 완료');
+    expect(held()).toBe(0);
+  });
+  it('긴 글은 끊긴 조각부터 이어 보내고, 다 간 뒤에만 지운다', async () => {
+    const text = Array.from({ length: 300 }, (_, i) => `${i}번째 줄 ${'가'.repeat(30)}`).join('\n');
+    expect(await holdTelegram(receipt().appRow, { via: 'booking', text }, any({ env: ENV, now, loadServices: async () => services() }))).toBe(true);
+    let left = 2;
+    telegramAnswer = () => (left-- > 0 ? { ok: true, status: 200, json: async () => ({ ok: true, result: { message_id: 1 } }) } : { ok: false, status: 429, json: async () => ({ ok: false, description: 'slow down' }) });
+    world.now += HELD_DUE_MS; await fallback();
+    expect(held()).toBe(1);
+    expect(telegram).toHaveLength(3); // 셋째 조각이 거절됐다
+    telegram.splice(2);
+    left = 99;
+    world.now += 5 * MIN; await fallback();
+    expect(held()).toBe(0);
+    expect(telegram.map((one) => one.text).join('').endsWith(text)).toBe(true);
+    expect(telegram.every((one) => one.text.length <= 4096)).toBe(true);
+  });
+  it('견적 문의는 바로 보낼 때와 같은 봇과 방으로 간다', async () => {
+    for (const [name, value] of Object.entries({ TELEGRAM_BOT_TOKEN: '', TELEGRAM_INQUIRY_BOT_TOKEN: '', INQUIRY_BOT_TOKEN: 'old-inquiry-bot', TELEGRAM_INQUIRY_CHAT_ID: '', INQUIRY_CHAT_ID: 'inquiry-room' })) vi.stubEnv(name, value);
+    expect(await holdTelegram({ source: 'bookings', id: 'ORDER1', data: receipt().appRow.data }, { via: 'charter', text: '문의' }, any({ env: ENV, now, loadServices: async () => services() }))).toBe(true);
+    world.now += HELD_DUE_MS; await fallback();
+    expect(telegram).toMatchObject([{ chat: 'old-inquiry-bot', room: 'inquiry-room' }]);
+    expect(held()).toBe(0);
+  });
+  it('한 건이 고장 나도 다음 건은 간다', async () => {
+    await start();
+    store.rows.set(`${OWNER_HELD_COLLECTION}/first`, { version: 1, urgent: false, heldAtMs: world.now - MIN, sealed: 'x', leaseUntilMs: 0, eventKey: 'y' });
+    const send = vi.fn(async () => ({ ok: true, delivery: 'sent' }));
+    world.now += HELD_DUE_MS;
+    const db = { ...store.db, runTransaction: vi.fn(store.db.runTransaction).mockRejectedValueOnce(new Error('down')) };
+    expect(await settleHeldTelegrams(any({ db, send, secret: ENV.CRON_SECRET, now }))).toMatchObject({ ok: false, code: 'STORE_UNAVAILABLE', sent: 1 });
+  });
+  it('이 일이 통째로 멈춰도 하루가 된 글은 한 시간마다 도는 정리가 지운다', async () => {
+    await start();
+    world.now += HELD_KEEP_MS - MIN;
+    const tidy = () => ownerAlertRetentionSweepTask(any({ env: ENV, now, loadDb: async () => store.db }));
+    await tidy(); expect(held()).toBe(1);
+    world.now += MIN;
+    await tidy(); expect(held()).toBe(0);
+    const crons = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8')).crons;
+    expect(crons).toContainEqual({ path: '/api/cron-runner?job=owner-alert-retention-sweep', schedule: '11 * * * *' });
   });
   it('겹쳐 돌아도 한 통만 간다', async () => {
     await start();
@@ -259,7 +373,7 @@ describe('앱에 맡기지 않고 바로 텔레그램으로 가는 때', () => {
     change();
     expect((await now1()).held).toBeUndefined();
     expect(telegram).toHaveLength(1);
-    expect(telegram[0].text).not.toContain('앱 알림이 안 가서');
+    expect(telegram[0].text).not.toContain('폰에 앱 알림이 뜬 것을 확인하지 못해');
     expect(held()).toBe(0);
   };
   const control = () => store.rows.get('owner_notification_control/v1') as Row;
@@ -267,7 +381,8 @@ describe('앱에 맡기지 않고 바로 텔레그램으로 가는 때', () => {
   it('앱 점검이 12분 넘게 안 돌았다', () => direct(() => { control().deliveryCheckedAtMs = world.now - 13 * MIN; }));
   it('마지막 앱 알림이 실패했다', () => direct(() => { control().deliveryFailures = 1; }));
   it('예약을 읽는 데 실패하고 있다', () => direct(() => { control().sourceHealth = { bookings: { consecutiveFailures: 1 } }; }));
-  it('받을 폰이 없다', () => direct(() => { store.rows.delete(`push_subscriptions/${SUB_ID}`); }));
+  it('Control 앱이 직접 받고 있지 않다(크롬 알림뿐이면 폰에 떴는지 알 수 없다)', () => direct(() => { any(store.rows.get('owner_notification_control/native-v1')).status = 'gone'; }));
+  it('받을 폰이 없다', () => direct(() => { store.rows.delete(`push_subscriptions/${SUB_ID}`); store.rows.delete('owner_notification_control/native-v1'); }));
   it('저장소를 못 읽는다', () => direct(() => store.fail('owner_notification_control')));
   it('시험 예약이라 앱이 알리지 않는다', async () => {
     const { sendBookingPaymentAlert } = await lib();

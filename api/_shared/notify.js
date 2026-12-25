@@ -42,6 +42,7 @@ const TELEGRAM_API = 'https://api.telegram.org';
 
 import { isPreviewSuppressed, operatorSuppressedReceipt } from './preview-notification-policy.js';
 import { discordSafeText } from './discord-safe-text.js';
+import { resolveInquiryChannel } from './inquiry-telegram-channel.js';
 import { HELD_RECEIPT, heldForApp, ownerAlertKindForNotify, withOwnerAlert } from './owner-alerts.js';
 
 /** 텔레그램이 답이 없을 때 끊는 시간 — 기다리는 결제·환불 응답이 알림 하나 때문에 함수 한도까지 붙잡히지 않게. 끊긴 글은 갔는지 모른다(unknown). */
@@ -276,7 +277,7 @@ async function deliverNotify(channel, text, options, telegram) {
 }
 
 async function sendTelegram(channel, text, options) {
-  const token = resolveToken(channel);
+  const token = options.token || resolveToken(channel);
   // 2026-07-11 (3단계-A): options.chatId — 테스트 알림 분리 채널(TELEGRAM_TEST_CHAT_ID) 용
   const chatId = options.chatId || process.env.TELEGRAM_CHAT_ID;
 
@@ -376,13 +377,15 @@ async function sendChunks(channel, text, options) {
 }
 
 /**
- * 앱에 맡겨 뒀던 글을 텔레그램으로 보낸다(owner-telegram-fallback 전용). 앱에 다시 기록하지도, 디스코드에 또 보내지도 않는다.
- * @returns {Promise<{ ok: boolean, delivery: string }>} 첫 조각의 결과
+ * 앱에 맡겨 뒀던 글 한 조각을 텔레그램으로 보낸다(owner-telegram-fallback 전용). 앱에 다시 기록하지도, 디스코드에 또 보내지도 않는다.
+ * 'charter'(견적 문의)는 바로 보낼 때와 같은 봇과 방으로 간다.
+ * @returns {Promise<{ ok: boolean, delivery: string }>}
  */
 export async function sendHeldTelegram(via, text) {
   if (isPreviewSuppressed('telegram')) return operatorSuppressedReceipt('telegram', via);
-  const charterChat = via === 'charter' ? process.env.TELEGRAM_INQUIRY_CHAT_ID || process.env.INQUIRY_CHAT_ID : '';
-  return sendChunks(via === 'charter' ? 'inquiry' : via, text, charterChat ? { chatId: charterChat } : {});
+  if (via !== 'charter') return sendTelegram(via, text, {});
+  const { token, chatId } = resolveInquiryChannel();
+  return sendTelegram('inquiry', text, { token, chatId });
 }
 
 /**
