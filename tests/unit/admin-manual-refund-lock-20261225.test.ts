@@ -70,7 +70,7 @@ describe('다른 금액으로 두 번 나가지 않는다', () => {
     vi.useFakeTimers({ now: Date.now() + 11 * 60_000, toFake: ['Date'] });
     expect((await partial(60000)).body.code).toBe('REFUND_ALREADY_SENT'); // 다른 금액은 안 된다
     h.refund.mockResolvedValueOnce({ ok: false, code: 'PAYPAL_REFUND_FAILED', error: 'no', status: 502, outcomeUnknown: false });
-    expect((await partial(50000)).body.code).toBe('REFUND_RESULT_UNKNOWN'); // 다시 보낸 것이 거절돼도 첫 요청의 결과는 모른다 → 풀지 않는다
+    expect((await partial(50000)).body).toMatchObject({ code: 'REFUND_RESULT_UNKNOWN', error: expect.stringContaining('(PayPal 답: no)') }); // 다시 보낸 것이 거절돼도 첫 요청의 결과는 모른다 → 풀지 않는다
     expect((await partial(60000)).body.code).toBe('REFUND_ALREADY_SENT');
     vi.setSystemTime(Date.now() + 11 * 60_000);
     const both = await Promise.all([partial(50000), partial(50000)]);
