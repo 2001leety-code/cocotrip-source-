@@ -14,6 +14,7 @@ const { handleDriverOrder } = await import('../../api/telegram-webhook-admin.js'
 const { sweepExpiredDispatches } = await import('../../api/_shared/dispatch-sweep.js') as any;
 const { askTimeMs, sweepNextDrivers, askNextDriver, queueNextDriver } = await import('../../api/_shared/driver-auto-next.js') as any;
 const { sweepOpenNotices, tellDriverOfChange } = await import('../../api/_shared/driver-change-notice.js') as any;
+const { sendDispatchToDriver } = await import('../../api/_shared/dispatch-helpers.js') as any;
 const { dispatchState } = await import('../../api/_shared/dispatch-state.js') as any;
 
 const ID = 'CT-MADEUP-1';
@@ -213,6 +214,32 @@ describe('다음 기사님께 묻기', () => {
     expect(toOwner()).toEqual([`<b>⚠️ 다시 배차해 주세요.</b> 저절로 물어볼 기사님이 더 없어요.\n<code>${ID}</code>`]);
   });
 
+  it.each([
+    ['관리자가 일부만 환불', { status: 'REFUNDED', refundedByAdminUid: 'u', amountKRW: 100, refundedKRW: 30 }],
+    ['PayPal 에서 일부만 환불', { status: 'PARTIALLY_REFUNDED' }],
+  ])('밤에 미룬 사이 %s했어도 운행하는 예약이라 아침에 다음 분께 묻는다', async (_name, over) => {
+    const held = { atMs: NOON, queuedAtMs: NOON - 1000, fromId: '11', nowId: '11', why: 'rejected', missed: [] };
+    world({ [`dispatch_messages/${ID}_11`]: row(11, '가나다', { status: 'rejected' }), [`bookings/${ID}`]: booking({ autoNext: held, ...over }) });
+    await sweepNextDrivers({ db });
+    expect(toDriver().map((m) => m.chat)).toEqual([22]);
+    expect(toOwner()).toEqual([expect.stringContaining('라마바 기사님께 물었어요')]);
+  });
+
+  it('미룬 사이 환불 결과를 모르게 됐으면 묻지 않고 운영자에게 한 번 알리고, 전액 환불이면 조용히 거둔다', async () => {
+    const held = { atMs: NOON, queuedAtMs: NOON - 1000, fromId: '11', nowId: '11', why: 'rejected', missed: [] };
+    const over = { [`dispatch_messages/${ID}_11`]: row(11, '가나다', { status: 'rejected' }) };
+    for (const [status, alerts] of [['REFUND_UNKNOWN', 1], ['REFUND_FAILED', 1], ['REFUNDED', 0]] as const) {
+      sent = [];
+      world({ ...over, [`bookings/${ID}`]: booking({ autoNext: held, status }) });
+      await sweepNextDrivers({ db });
+      await sweepNextDrivers({ db });
+      expect(toDriver()).toHaveLength(0);
+      expect(toOwner()).toHaveLength(alerts);
+      if (alerts) expect(toOwner()[0]).toContain('운행하는 예약이면 다시 배차해 주세요.</b>');
+      expect(get().autoNext).toBeUndefined();
+    }
+  });
+
   it('봇을 막은 기사님은 건너뛰고, 갔는지 모르면 다른 분께 묻지 않고 운영자에게 묻는다', async () => {
     world();
     telegram = { 22: 'blocked' };
@@ -337,11 +364,53 @@ describe('기사님께 취소와 변경 알리기', () => {
     expect(db.__get(`dispatch_messages/${ID}_11`)).toMatchObject({ status: 'expired', closedReason: 'DATE_CHANGED' });
   });
 
+  it('바꾼 뒤 새 날짜로 보낸 요청은 그대로 두고 옛 날짜로 보낸 것만 거둔다. 이미 다시 배차했으니 다시 배차하라고 하지 않는다', async () => {
+    world({ [`bookings/${ID}`]: booking({ tourDate: '2027-01-10', lastModifiedAt: NOON - 5000 }), [`dispatch_messages/${ID}_11`]: row(11, '가나다', { tourDate: '2027-01-08' }) }, NOTICE);
+    await sendDispatchToDriver({ orderID: ID, booking: get(), driverChatId: 22 }); // 확인 메일이 나가는 사이 운영자가 새 날짜로 보냈다
+    sent = [];
+    await change(booking());
+    expect(db.__get(`dispatch_messages/${ID}_11`).status).toBe('expired');
+    expect(db.__get(`dispatch_messages/${ID}_22`)).toMatchObject({ status: 'sent', tourDate: '2027-01-10' });
+    expect(toDriver().map((m) => m.chat)).toEqual([11]);
+    expect(toOwner()).toHaveLength(0);
+    // 그 요청을 벌써 수락했어도 "날짜가 바뀌었다, 확정이 아니다" 라고 하지 않는다
+    await press(22, 'accept', db.__get(`dispatch_messages/${ID}_22`).telegramMessageId);
+    sent = [];
+    await change(booking(), 'c2');
+    expect(sent).toHaveLength(0);
+  });
+
+  it('바꾸기 전에 보낸 요청(8일)은 날짜를 두 번 바꿔 늦게 온 알림에서도 거둔다', async () => {
+    world({ [`bookings/${ID}`]: booking({ tourDate: '2027-01-12' }), [`dispatch_messages/${ID}_11`]: row(11, '가나다', { tourDate: '2027-01-08' }), [`dispatch_messages/${ID}_22`]: row(22, '라마바', { tourDate: '2027-01-10' }) }, NOTICE);
+    await change(booking());
+    expect([11, 22].map((id) => db.__get(`dispatch_messages/${ID}_${id}`).status)).toEqual(['expired', 'expired']);
+  });
+
+  it.each([
+    ['전화번호', { flightNumber: '010-0000-0000' }],
+    ['편명 뒤에 붙인 전화번호', { flightNumber: 'KE100 call +1 555 0100' }],
+    ['금액', { flightNumber: 'USD 451' }],
+    ['터미널 칸에 적은 글', { terminal: 'paid $451, +1 555 0100' }],
+    ['짐 칸에 적은 큰 숫자', { luggage: { small: 15550100 } }],
+  ])('공항 칸에 정해진 꼴이 아닌 것(%s)을 적으면 기사님께 보내지 않고, 바뀌었다고만 하고 운영자에게 맡긴다', async (_name, airport) => {
+    world({ ...acceptedRow, [`bookings/${ID}`]: accepted({ airport }) }, NOTICE);
+    await change(accepted());
+    expect(toDriver(11)[0].text).toContain('운영자가 알려 드릴게요');
+    expect(toDriver(11)[0].text).not.toMatch(/0000|0100|451|call|paid/);
+    expect(toOwner()).toEqual([`<b>기사님께 항공편이나 짐이 바뀌었다고만 알렸어요. 내용은 직접 전해 주세요.</b> 가나다 기사님\n<code>${ID}</code>`]);
+
+    sent = [];
+    world({ ...acceptedRow, [`bookings/${ID}`]: accepted({ airport, tourDate: '2027-01-10' }) }, NOTICE);
+    await change(accepted());
+    expect(toDriver(11)[0].text).not.toMatch(/0000|0100|451|call|paid/);
+    expect(toOwner()[0]).toContain('바뀐 항공편이나 짐도 직접 전해 주세요.');
+  });
+
   it('항공편은 바뀐 값을, 요청 글은 바뀌었다는 것만 알린다. 답 기다리는 요청은 그대로 둔다', async () => {
-    const air = { terminal: 'T1', flightNumber: 'XX100', luggage: { small: 0, medium: 1, large: 2 } };
+    const air = { terminal: 'T1', flightNumber: 'KE100', luggage: { small: 0, medium: 1, large: 2 } };
     world({ ...acceptedRow, [`bookings/${ID}`]: accepted({ airport: air }) }, NOTICE);
-    await change(accepted({ airport: { terminal: 'T2', flightNumber: 'XX100' } }));
-    expect(toDriver(11)[0].text).toContain('바뀐 항공편과 짐: T1 XX100 · 짐 3개');
+    await change(accepted({ airport: { terminal: 'T2', flightNumber: 'KE100' } }));
+    expect(toDriver(11)[0].text).toContain('바뀐 항공편과 짐: 1터미널 · KE100 · 짐 3개');
     expect(toOwner()).toHaveLength(0);
     expect(db.__get(`dispatch_messages/${ID}_11`).extraMessageIds).toHaveLength(1); // 배차를 풀 때 함께 지운다
 
