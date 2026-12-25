@@ -924,13 +924,13 @@ describe('changing the phone (handover through the sweep)', () => {
     Object.assign(f.env, { VAPID_PUBLIC_KEY: publicKey, VITE_VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: pair.getPrivateKey().toString('base64url') });
     for (const name of ['a', 'b', 'c']) f.records.set(`push_subscriptions/${subId(name)}`,
       { ...subscription(), endpoint: endpoint(name), vapidPublicKey: publicKey });
-    const use = (name: string, previous = '') => Object.assign(f.env, { OWNER_NOTIFICATION_SUBSCRIPTION_ID: subId(name),
+    const setPhone = (name: string, previous = '') => Object.assign(f.env, { OWNER_NOTIFICATION_SUBSCRIPTION_ID: subId(name),
       OWNER_NOTIFICATION_PREVIOUS_SUBSCRIPTION_ID: previous && subId(previous) });
     const at = async (time: number) => { f.setNow(time); return f.run(); };
     const sentTo = () => f.send.mock.calls.map((call) => (call as unknown as [{ endpoint: string }])[0].endpoint.at(-1)).join('');
     const alert = (id: string, createdAtMs: number) => f.records.set(`owner_alerts/${id}`, { kind: 'refund', createdAtMs });
-    use('a');
-    return { ...f, use, at, sentTo, alert };
+    setPhone('a');
+    return { ...f, setPhone, at, sentTo, alert };
   }
   /** Accepted history of n rows per ledger, bound to the phone in use now. */
   function history(f: ReturnType<typeof phones>, n: number, queuedAtMs: number, label: string) {
@@ -948,7 +948,7 @@ describe('changing the phone (handover through the sweep)', () => {
     history(f, 60, start - DAY, 'kept'); history(f, 30, start - 8 * DAY, 'expired');
     const kept = () => [...f.ledger(), ...f.urgent()].filter(([, row]) => row.expiresAtMs as number > f.now()).map(([name]) => name).sort();
     f.setNow(start); const before = kept(); expect(before).toHaveLength(120);
-    f.use('b', 'a');
+    f.setPhone('b', 'a');
     expect(await f.at(start)).toMatchObject({ ok: true, code: 'DEVICE_RECONNECTED' });
     expect(kept()).toEqual(before);
     for (let run = 1; run <= 3; run++) expect(await f.at(start + run * STEP)).toMatchObject({ ok: true, code: 'CHECKED' });
@@ -968,7 +968,7 @@ describe('changing the phone (handover through the sweep)', () => {
     await f.at(EPOCH + STEP); // 1 accepted, 1 unknown, 1 retry; 2 more still pending; the booking retries
     expect(f.urgent().map(([, row]) => row.status).sort()).toEqual(['accepted', 'pending', 'pending', 'retryable', 'unknown']);
     f.send.mockClear(); f.send.mockImplementation(async () => ({ outcome: 'accepted' }));
-    f.use('b', 'a');
+    f.setPhone('b', 'a');
     expect((await f.at(EPOCH + 2 * STEP)).code).toBe('DEVICE_RECONNECTED');
     expect(f.send).not.toHaveBeenCalled();
     for (let run = 3; run < 8; run++) await f.at(EPOCH + run * STEP);
@@ -983,7 +983,7 @@ describe('changing the phone (handover through the sweep)', () => {
     expect(f.sentTo()).toBe('a');
     let step = 2;
     for (const [next, previous] of [['b', 'a'], ['c', 'b'], ['a', 'c']]) {
-      f.use(next, previous);
+      f.setPhone(next, previous);
       expect((await f.at(EPOCH + step * STEP)).code).toBe('DEVICE_RECONNECTED');
       // The confirmed copy of the same reservation arrives while each phone is in use.
       f.records.set(`bookings/order-1`, { createdAt: timeAtMs(EPOCH + step * STEP), status: 'CONFIRMED' });
@@ -999,7 +999,7 @@ describe('changing the phone (handover through the sweep)', () => {
     const f = phones(); f.env.OWNER_NOTIFICATION_RETENTION_DAYS = '30'; await f.at(EPOCH);
     const at = EPOCH + 5 * DAY; await f.at(at - 20 * 3_600_000);
     f.alert('unsent', at - 19 * 3_600_000); f.alert('last-week', EPOCH + 1000);
-    f.use('b', 'a'); f.env.OWNER_NOTIFICATION_RETENTION_DAYS = '1';
+    f.setPhone('b', 'a'); f.env.OWNER_NOTIFICATION_RETENTION_DAYS = '1';
     for (let run = 0; run < 3; run++) expect((await f.at(at + run * STEP)).code).toBe('RECONNECT_CONTROL_MISMATCH');
     expect([...f.records.keys()].filter((name) => name.startsWith('owner_alerts/'))).toEqual(['owner_alerts/unsent']);
     f.env.OWNER_NOTIFICATION_RETENTION_DAYS = '30'; // the operator corrects the setting
@@ -1013,7 +1013,7 @@ describe('changing the phone (handover through the sweep)', () => {
     const control = f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`) as Row;
     delete (control.cursors as Row).owner_alerts;
     for (let i = 0; i < 13; i++) f.alert(`gap-${String(i).padStart(2, '0')}`, EPOCH + 1000 + i);
-    f.use('b', 'a');
+    f.setPhone('b', 'a');
     expect((await f.at(EPOCH + STEP)).code).toBe('DEVICE_RECONNECTED');
     for (let run = 2; run < 10; run++) await f.at(EPOCH + run * STEP);
     expect(f.sentTo()).toBe('b'.repeat(13));
@@ -1024,8 +1024,8 @@ describe('changing the phone (handover through the sweep)', () => {
     const at = EPOCH + 40 * DAY;
     history(f, 30, at - 8 * DAY, 'expired'); history(f, 2, at - DAY, 'kept');
     f.alert('expired', at - 8 * DAY); f.alert('kept', at - DAY);
-    if (reason === 'refused handover') { f.use('b', 'a'); f.records.set(`push_subscriptions/${subId('a')}`, { uid: UID }); }
-    if (reason === 'wrong previous phone') f.use('b', 'c');
+    if (reason === 'refused handover') { f.setPhone('b', 'a'); f.records.set(`push_subscriptions/${subId('a')}`, { uid: UID }); }
+    if (reason === 'wrong previous phone') f.setPhone('b', 'c');
     if (reason === 'no phone') f.records.delete(`push_subscriptions/${subId('a')}`);
     if (reason === 'rotated secret') f.env.CRON_SECRET = 'fake-rotated-secret-with-at-least-32-bytes';
     const before = structuredClone(f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`));
