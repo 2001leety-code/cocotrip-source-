@@ -2,6 +2,7 @@
  * 플래너가 문 닫은 곳으로 보내지 않는다 (2026-12-25).
  * 왜: 월요일에 창덕궁, 09:00 에 10:30 여는 도서관, 없어진 박물관, 10:58 점심이 손님 플랜에 나갔다.
  */
+import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,12 +15,12 @@ vi.mock('../../api/_shared/llm/index.js', () => ({
 import {
   expandBlocksToItinerary, expandBlocksToItineraryMultiCity, fetchAvailableBlocks, selectBlocksMultiCity, selectBlocksWithGemini,
 } from '../../api/_ai_core/blockMode.js';
-import { enforceOpenCourses, fitCourseToDay, isCourseOpen, warnClosedStops } from '../../api/_ai_core/courseCalendar.js';
+import { enforceOpenCourses, fitCourseToDay, isCourseOpen, spreadIdleBeforeDinner, stopWindow, warnClosedStops, withoutClosedStops } from '../../api/_ai_core/courseCalendar.js';
 import { findStitchViolation, stitchStartMins } from '../../api/_ai_core/agents/RouteAgent.js';
-import { closedPlacesByDate, closedReason, PLANNER_PLACES, visitWindow } from '../../api/_shared/place-hours.js';
+import { closedPlacesByDate, closedReason, PLANNER_PLACES, placeEntry, visitWindow } from '../../api/_shared/place-hours.js';
 import { PLACE_FACTS } from '../../api/_shared/place-facts.js';
 
-type Stop = { name: string; category: string; start_time: string; stay_min: number; placeholder?: string; start_time_offset_min?: number };
+type Stop = { name: string; category: string; start_time: string; stay_min: number; placeholder?: string; start_time_offset_min?: number; tips_i18n?: { ko?: string }; entry_fee?: { notes?: string } };
 type Block = { id: string; city: string; block_type?: string; dietary_options?: string[]; status?: string; stops: Stop[] };
 const DIR = 'src/data/zone_courses';
 const COURSES: Block[] = readdirSync(DIR).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(`${DIR}/${f}`, 'utf8')));
@@ -67,7 +68,30 @@ describe('쉬는 날 규칙', () => {
     ['경복궁역 카페', '2027-04-13', null], // 이름이 비슷한 다른 곳
     ['덕수궁 돌담길', '2027-04-12', null],
     ['처음 보는 곳', '2027-04-12', null],
+    ['통인시장', '2027-04-13', 'closed'],        // 화요일(도시락카페)
+    ['통인시장', '2027-04-18', 'closed'],        // 셋째 일요일
+    ['통인시장', '2027-04-11', null],
+    ['지구샵 연남점', '2027-04-13', 'closed'],
+    ['홈어스', '2027-04-11', 'closed'],          // 일요일
+    ['유치환의 우체통', '2027-04-12', 'closed'],
+    ['유치환의 우체통', '2027-05-05', 'closed'], // 공휴일에도 쉰다
+    ['국립아시아문화전당', '2027-04-12', 'closed'],
+    ['국립아시아문화전당', '2027-01-01', 'closed'],
+    ['대전근현대사전시관', '2027-04-12', 'closed'],
+    ['남산타워', '2027-02-10', 'closed'],         // 같은 곳을 부르는 다른 이름
+    ['남산 N서울타워', '2027-02-10', 'closed'],
+    ['창덕궁과 후원', '2027-04-12', 'closed'],
+    ['창경궁 대온실', '2027-04-12', 'closed'],
+    ['경복궁 야간개장', '2027-04-13', null],      // 따로 정한 날에 연다 — 낮 규칙으로 판단하지 않는다
+    ['광화문 (경복궁)', '2027-04-13', null],      // 문은 늘 밖에서 볼 수 있다
   ])('%s %s → %s', (name, date, expected) => expect(closedReason(name, date)).toBe(expected));
+
+  it('요일마다 다른 시각, 닫는 시각만 아는 곳은 30분 전까지', () => {
+    expect(visitWindow('홈어스', '2027-04-17')).toEqual({ open: 13 * 60, last: 20 * 60 }); // 토요일
+    expect(visitWindow('홈어스', '2027-04-14')).toEqual({ open: 11 * 60, last: 18 * 60 + 30 });
+    expect(visitWindow('대오서점', '2027-04-14')!.open).toBe(12 * 60);
+    expect(visitWindow('통인시장', '2027-04-14')).toEqual({ open: 11 * 60, last: 15 * 60 });
+  });
 
   it('없어진 곳은 날짜가 없어도 걸러지고, 다시 여는 곳은 그날부터 갈 수 있다', () => {
     for (const name of ['HYBE Insight', '실로암 사우나', '드래곤힐 스파', '국립한글박물관']) expect(closedReason(name, null), name).toBe('gone');
@@ -125,8 +149,6 @@ describe('코스 고르기는 날짜를 따른다', () => {
     expect(day.source_block_id).toBe(TEMPLE);
     expect(names(day)).toContain('조계사');
     expect(names(day)).not.toContain('창덕궁');
-    const allClosed = { ...course(TEMPLE), id: 'X', stops: course(TEMPLE).stops.filter((s) => s.name === '창덕궁') };
-    expect(oneDay('X', '2027-04-12', [allClosed]).stops.length).toBeGreaterThan(0);
   });
 
   it('없어진 곳: 볼 곳이 남으면 그 stop 만 빼고, 너무 적게 남으면 코스를 쓰지 않는다. 날짜가 없으면 그 밖은 거르지 않는다', () => {
@@ -170,22 +192,119 @@ describe('코스 고르기는 날짜를 따른다', () => {
   });
 });
 
+describe('볼 곳이 없는 날과 되풀이된 코스', () => {
+  afterEach(() => sdk.generateContent.mockReset());
+
+  it('가운데 날에 쉬는 곳을 빼고 볼 곳이 하나도 없으면 긴 지시문 경로로 넘긴다', () => {
+    const only = { ...course(TEMPLE), id: 'ONLY', stops: course(TEMPLE).stops.filter((s) => s.name === '창덕궁' || s.category === 'food') };
+    expect(() => oneDay('ONLY', '2027-04-12', [only])).toThrow(expect.objectContaining({ code: 'BLOCK_MODE_NO_OPEN_SIGHT' }));
+    expect(names(oneDay('ONLY', '2027-04-14', [only]))).toContain('창덕궁');
+    const allClosed = { ...only, stops: only.stops.filter((s) => s.name === '창덕궁') }; // 밥도 없는 코스 — 닫힌 곳으로 보내지 않는다
+    expect(() => oneDay('ONLY', '2027-04-12', [allClosed])).toThrow(expect.objectContaining({ code: 'BLOCK_MODE_NO_OPEN_SIGHT' }));
+    // 출국일은 밥만 있는 날이 정상이다.
+    const last = expandBlocksToItinerary({ day_selections: [{ day: 1, block_id: JONGNO }, { day: 2, block_id: 'ONLY' }] }, [course(JONGNO), only],
+      { durationDays: 2, language: 'en', area: 'seoul', startDate: '2027-04-11', foodIndex: [], dietPrefs: [] });
+    expect(last.days[1].stops.length).toBeGreaterThan(0);
+  });
+
+  it('AI 가 같은 코스를 두 번 고르면 그날 여는 코스로 바꾼다', async () => {
+    // 후보 순서상 먼저 오는 쉬는 코스(월요일의 창덕궁)를 건너뛴다.
+    const blocks = [course(MYEONGDONG), course(TEMPLE), course('SEOUL_DAY_GANGNAM_STANDARD')];
+    sdk.generateContent.mockResolvedValue({ response: { text: () => JSON.stringify({ day_selections: [{ day: 1, block_id: MYEONGDONG }, { day: 2, block_id: MYEONGDONG }] }) } });
+    const picked = await selectBlocksWithGemini(blocks, { durationDays: 2, startDate: '2027-04-11', area: 'seoul' }, { apiKey: 'x' });
+    expect(picked.day_selections.map((d: { block_id: string }) => d.block_id)).toEqual([MYEONGDONG, 'SEOUL_DAY_GANGNAM_STANDARD']);
+  });
+});
+
+describe('섬과 밤에 볼 곳', () => {
+  const at = (day: { stops: Stop[] }, name: string) => min(day.stops.find((s) => s.name === name)!.start_time);
+  const jeju = (id: string) => oneDay(id, '2027-01-20', [course(id)]);
+
+  it('우도: 오전에 들어가고, 섬 안의 간식은 바로 뒤, 점심은 14:30 전', () => {
+    const full = jeju('JEJU_DAY_FULL_ACTION');
+    expect(at(full, '우도')).toBeLessThan(12 * 60);
+    expect(names(full).indexOf('우도 땅콩 아이스크림')).toBe(names(full).indexOf('우도') + 1);
+    const packed = jeju('JEJU_DAY_SEONGSAN_PACKED');
+    expect(at(packed, '우도')).toBeLessThan(12 * 60);
+    expect(min(packed.stops.find((s) => s.name.includes('verified_lunch'))!.start_time)).toBeLessThanOrEqual(14 * 60 + 30);
+  });
+
+  it('섬을 빼면 섬 안의 간식도 뺀다', () => {
+    const block = course('JEJU_DAY_FULL_ACTION');
+    const noUdo = { ...block, stops: [{ ...block.stops[0], name: '국립한글박물관' }, ...block.stops.filter((s) => s.name !== '우도')] };
+    expect(withoutClosedStops(noUdo, null).stops.map((s: Stop) => s.name)).not.toContain('우도 땅콩 아이스크림');
+    expect(withoutClosedStops(block, null)).toBe(block);
+  });
+
+  it('길찾기까지 마친 일정에서도 우도는 오전이고, 밤에 볼 곳은 18시 뒤다', () => {
+    const script = `
+      import { readFileSync, readdirSync } from 'node:fs';
+      const say = console.log; console.log = console.info = console.warn = console.error = () => {};
+      const { installMocks } = await import('./scripts/plan-local/_mocks.mjs'); installMocks();
+      const { runOfflinePlan } = await import('./scripts/plan-local/_pipeline.mjs');
+      const all = readdirSync('${DIR}').filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync('${DIR}/' + f, 'utf8')));
+      const run = async (city, ids, startDate) => {
+        const blocks = all.filter((b) => b.city === city && (b.block_type || 'city_day') === 'city_day');
+        const { itinerary } = await runOfflinePlan({ blocks, selection: { day_selections: ids.map((block_id, i) => ({ day: i + 1, block_id })) },
+          userInput: { startDate, durationDays: 3, language: 'en', regions: [city], area: city, dietPrefs: [], pax: 2, tour_start_time: '09:00', tour_end_time: '21:00' } });
+        return itinerary.days[1].stops.map((s) => ({ name: s.name, start_time: s.start_time, category: s.category }));
+      };
+      say(JSON.stringify([
+        await run('jeju', ['JEJU_DAY_HANLIM_STANDARD', 'JEJU_DAY_FULL_ACTION', 'JEJU_DAY_JUNGMUN_PACKED'], '2027-01-19'),
+        await run('jeju', ['JEJU_DAY_HANLIM_STANDARD', 'JEJU_DAY_SEONGSAN_PACKED', 'JEJU_DAY_JUNGMUN_PACKED'], '2027-01-19'),
+        await run('seoul', ['SEOUL_DAY_HONGDAE_STANDARD', 'SEOUL_DAY_NIGHT_EXPERIENCE_STANDARD', 'SEOUL_DAY_GANGNAM_STANDARD'], '2027-04-13'),
+      ]));
+      process.exit(0);`;
+    const offline = Object.fromEntries(['GEMINI_API_KEY', 'NAVER_CLIENT_ID', 'NAVER_CLIENT_SECRET', 'NCP_CLIENT_ID', 'NCP_CLIENT_SECRET'].map((k) => [k, 'offline-harness']));
+    const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+      encoding: 'utf8', timeout: 50_000, stdio: ['ignore', 'pipe', 'ignore'],
+      env: { ...process.env, ...offline, ROUTE_TRANSIT_CACHE_ENABLED: 'true', TELEGRAM_BOT_TOKEN: '', SENTRY_DSN: '', ODSAY_API_KEY: '', GOOGLE_PLACES_API_KEY: '' },
+    });
+    const [full, packed, night] = (JSON.parse(out.trim().split('\n').pop()!) as Stop[][]).map((stops) => ({ stops }));
+    for (const day of [full, packed]) expect(at(day, '우도')).toBeLessThan(12 * 60);
+    expect(at(full, '우도 땅콩 아이스크림')).toBeLessThan(15 * 60);
+    const evening = night.stops.filter((s) => /야경|분수/.test(s.name));
+    expect(evening.length).toBeGreaterThan(0);
+    for (const s of evening) expect(min(s.start_time), s.name).toBeGreaterThanOrEqual(18 * 60);
+    expect(night.stops.some((s) => s.category === 'food' && min(s.start_time) >= 17 * 60 && min(s.start_time) <= 19 * 60 + 30)).toBe(true);
+  }, 60_000);
+
+  it('밤에 보는 곳은 여는 시각을 몰라도 18시부터', () => {
+    expect(stopWindow('제주 연동 야경', '2027-04-14')!.open).toBe(18 * 60);
+    expect(stopWindow('홍대 버스킹 + 거리 아트', null)!.open).toBe(18 * 60);
+    expect(stopWindow('조계사', '2027-04-14')).toBeNull();
+  });
+
+  it('저녁 앞에 빈 시간은 고르게 나누고, 저녁과 순서는 그대로 두며 마지막 입장을 넘기지 않는다', () => {
+    const places = [['food', 60], ['culture', 60], ['culture', 60], ['food', 60]].map(([category, stay_min]) => ({ category, stay_min, source_block_id: 'X' }));
+    const starts = [720, 800, 880, 1050];
+    const ctx = { legMins: [10, 10, 10], buffer: 10, lastMins: [NaN, NaN, 900, NaN] };
+    const out = spreadIdleBeforeDinner(places, starts, ctx);
+    expect(out[3]).toBe(1050);
+    expect(out[2]).toBeGreaterThan(880);
+    expect(out[2]).toBeLessThanOrEqual(900);
+    expect(out).toEqual([...out].sort((a, b) => a - b));
+    expect(spreadIdleBeforeDinner(places, [720, 800, 880, 960 + 60], { ...ctx, lastMins: [] })).toHaveLength(4);
+  });
+});
+
 describe('여는 시각과 밥때', () => {
   it('별마당 도서관은 10:30 전에 가지 않는다', () => {
     const day = oneDay('SEOUL_DAY_GANGNAM_STANDARD', '2027-04-14');
     expect(min(day.stops.find((s) => s.name === '별마당 도서관')!.start_time)).toBeGreaterThanOrEqual(10 * 60 + 30);
   });
 
-  it('모든 일반 코스: 점심 11:30~13:30, 저녁 17:30~19:30, 여는 시각 안, 시각은 앞으로만', () => {
+  it('모든 일반 코스: 점심 11:30~13:30(섬 뒤는 14:30), 저녁 17:00~19:30, 여는 시각 안, 밤에 볼 곳은 18시부터, 시각은 앞으로만', () => {
     for (const b of COURSES.filter((c) => (c.block_type || 'city_day') === 'city_day')) {
       const date = '2027-04-15'; // 목요일
       if (!isCourseOpen(b, date)) continue;
       const day = oneDay(b.id, date, [b]);
       const at = (kind: string) => day.stops.filter((s) => s.name.includes(`verified_${kind}`)).map((s) => min(s.start_time));
-      for (const t of at('lunch')) { expect(t, b.id).toBeGreaterThanOrEqual(690); expect(t, b.id).toBeLessThanOrEqual(810); }
-      for (const t of at('dinner')) { expect(t, b.id).toBeGreaterThanOrEqual(1050); expect(t, b.id).toBeLessThanOrEqual(1170); }
+      const lunchLast = b.stops.some((s) => s.stay_min >= 150) ? 870 : 810;
+      for (const t of at('lunch')) { expect(t, b.id).toBeGreaterThanOrEqual(690); expect(t, b.id).toBeLessThanOrEqual(lunchLast); }
+      for (const t of at('dinner')) { expect(t, b.id).toBeGreaterThanOrEqual(1020); expect(t, b.id).toBeLessThanOrEqual(1170); }
       for (const s of day.stops) {
-        const w = visitWindow(s.name, date);
+        const w = stopWindow(s.name, date);
         if (w && s.category !== 'food') { expect(min(s.start_time), `${b.id} ${s.name}`).toBeGreaterThanOrEqual(w.open); expect(min(s.start_time), `${b.id} ${s.name}`).toBeLessThanOrEqual(w.last); }
       }
       const starts = day.stops.map((s) => min(s.start_time));
@@ -242,7 +361,7 @@ describe('AI 에게 날짜를 알려 준다', () => {
   it('긴 지시문에 실을 날마다 쉬는 곳, 저장 전 운영자 경고', () => {
     const days = closedPlacesByDate('2027-04-12', 2, ['seoul']);
     expect(days[0].closed).toContain('창덕궁');
-    expect(days[1].closed).toEqual(['경복궁']);
+    expect(days[1].closed).toEqual(['경복궁', '통인시장', '지구샵 연남점']);
     const plan = { days: [{ day: 1, date: '2027-04-12', stops: [{ name: '창덕궁', category: 'culture' }, { name: '조계사', category: 'culture' }] }] } as { days: unknown[]; quality_warnings?: { kind: string }[] };
     expect(warnClosedStops(plan, undefined)).toHaveLength(1);
     expect(plan.quality_warnings![0].kind).toBe('stop_closed_on_date');
@@ -253,5 +372,13 @@ describe('코스 자료', () => {
   it('없어진 곳이 든 코스가 없다', () => {
     const files = [...COURSES, ...readdirSync(`${DIR}/templates`).map((f) => JSON.parse(readFileSync(`${DIR}/templates/${f}`, 'utf8')) as Block)];
     expect(files.flatMap((b) => b.stops.filter((s) => closedReason(s.name, null)).map((s) => `${b.id}: ${s.name}`))).toEqual([]);
+  });
+
+  it('안내 글에 쉬는 날이 적힌 곳은 규칙도 있다', () => {
+    // 정해진 쉬는 날이 없다고 적은 곳: 가게마다 다른 골목, 그때그때 인스타그램에 알리는 책방.
+    const perShop = ['망원동 빈티지·소품샵 골목', '헬로인디북스'];
+    const missing = COURSES.flatMap((b) => b.stops.filter((s) => /휴무|휴관|휴궁/.test(`${s.tips_i18n?.ko || ''} ${s.entry_fee?.notes || ''}`)
+      && !placeEntry(s.name) && !perShop.includes(s.name)).map((s) => `${b.id}: ${s.name}`));
+    expect(missing).toEqual([]);
   });
 });

@@ -7,7 +7,7 @@ import { searchTransit } from "../../_transit_provider.js";
 // BUGHUNT-LOW (2026-06-14): AREX 직통 HERO 합성을 ODsay 일 때만 발동시키는 게이트용 (TMAP native 급행 보존).
 import { getTransitProvider } from "../../_transit_provider.js";
 import { transitLegOpts, shiftHHMM, clockAt, legLeavingMin } from "../../_shared/nightBusLeg.js";
-import { visitWindow } from "../../_shared/place-hours.js";
+import { isIslandOrphan, spreadIdleBeforeDinner, stopWindow } from "../courseCalendar.js";
 import { AIRPORT_COORDS, AIRPORT_NAMES, CITY_CENTER_COORDS, airportPoint, lookupZoneCoord, SCHEDULE_BUFFER_MIN, DEFAULT_LEG_MIN, arrivalReadyMinutes, hhmmToMin, resolveTourStartTime, resolveTourEndTime, resolveArrivalTime, singleDayMealWindows, MEAL_ROLE_WINDOWS, IMMIGRATION_BUFFER_MIN, departureActivityDeadlineMin } from "../constants.js";
 // P-launch (2026-05-31): 한글 regions('부산') → 영문 키('busan') 정규화 (멀티시티 departure city 해석용).
 import { normalizeRegionKey, regionCityKey, departureCityKey } from "../responseValidator.js";
@@ -2365,6 +2365,15 @@ export class RouteAgent extends BaseAgent {
                 else { resetIncoming(places[k]); transitResults.splice(k - 1, 2, await legBetween(places[k - 1], places[k], k)); }
             };
             const removedKinds = [];
+            // 2026-12-26: 섬을 빼면 미리 만든 코스의 그 섬 안 먹을 곳도 함께 뺀다("우도" 없이 "우도 땅콩 아이스크림"만 남지 않게).
+            const removeSight = async (k, why) => {
+                const foods = places.filter((p) => p.source_block_id && stopCat(p) === 'food' && !isIslandOrphan(p, places));
+                await removeStop(k, why);
+                const mealRemoved = dayPlan._routeMealRemoved;
+                for (const p of foods) if (isIslandOrphan(p, places)) await removeStop(places.indexOf(p), 'island');
+                dayPlan._routeMealRemoved = mealRemoved; // 섬 간식은 끼니가 아니다 — 필수 끼니 검사를 새로 켜지 않는다
+                if (mealRemoved === undefined) delete dayPlan._routeMealRemoved;
+            };
             // r3: 뺄 수 있는 것 = 관광 + Day1 같은 역할 둘째 식당(카페·디저트 — stitchStartMins meals.extra).
             let extraMealIdx = new Set();
             const lastSightseeingBefore = (end) => { for (let k = end - 1; k >= 0; k--) if (isSightseeingStop(places[k]) || extraMealIdx.has(k)) return k; return -1; };
@@ -2374,7 +2383,7 @@ export class RouteAgent extends BaseAgent {
                 // r3: 바닥은 첫 관광·식당 stop 에(공항 이동·travel·숙소 표식은 앞 사슬 그대로).
                 const floorIdx = day1 ? places.findIndex((p) => isDay1FloorStop(p)) : -1;
                 // 2026-12-25: 미리 만든 코스의 여는 시각·마지막 입장 — 빼기·순서가 바뀔 수 있어 매번 다시 읽는다.
-                const visits = places.map((p) => (p.source_block_id && stopCat(p) !== 'food' ? visitWindow(p.name, dayPlan.date) : null));
+                const visits = places.map((p) => (p.source_block_id && stopCat(p) !== 'food' ? stopWindow(p.name, dayPlan.date) : null));
                 const lastMins = visits.map((w) => (w ? w.last : NaN));
                 const stitchOpts = {
                     openMins: visits.map((w) => (w ? w.open : NaN)),
@@ -2413,11 +2422,11 @@ export class RouteAgent extends BaseAgent {
                     continue;
                 }
                 if (v.kind === 'meal' && v.noWindow) { await removeStop(v.index, 'meal-no-window'); continue; }
-                if (v.kind === 'last_entry' && !(day1 && day1.pref > day1.R)) { await removeStop(v.index, 'last-entry'); continue; }
+                if (v.kind === 'last_entry' && !(day1 && day1.pref > day1.R)) { await removeSight(v.index, 'last-entry'); continue; }
                 // r2: 어떤 위반이든 Day1 선호 시각(pref)이 R 보다 늦으면 먼저 R 까지 당긴다(첫 stop 이 숙소가 아닐 때도 — stitchStartMins 0번 = pref).
                 if (day1 && day1.pref > day1.R) { day1.pref = day1.R; continue; }
                 const k = lastSightseeingBefore(v.kind === 'meal' ? v.index : places.length);
-                if (k >= 0) { await removeStop(k, v.kind); continue; }
+                if (k >= 0) { await removeSight(k, v.kind); continue; }
                 if (v.kind === 'meal') { await removeStop(v.index, 'meal-no-room'); continue; }
                 throw routeDayInfeasibleError([`Day ${dayPlan.day || dayIdx + 1}: ${places[v.index]?.name || '?'} would start or end after midnight`]);
             }
@@ -2431,7 +2440,11 @@ export class RouteAgent extends BaseAgent {
             // TSP(Phase 1.5)가 dayPlan.stops 를 다른 배열로 바꿔 둘 수 있다 — 확정된 배열로 다시 연결.
             if (dayPlan.stops) dayPlan.stops = places;
             if (dayPlan.places) dayPlan.places = places;
-            const { starts } = stitched;
+            // 2026-12-26: 저녁 앞이 오래 비면 관광을 저녁 쪽으로 고르게 옮긴다(곳을 더하지 않는다. 첫날·도시 이동일은 그대로).
+            const starts = day1 || isCityChangeDay ? stitched.starts : spreadIdleBeforeDinner(places, stitched.starts, {
+                legMins: transitResults.map((t, j) => legTransitMin(t, places[j + 1]?.transit_from_prev)), buffer: BUFFER_MIN,
+                lastMins: places.map((p) => stopWindow(p.name, dayPlan.date)?.last ?? NaN),
+            });
             const mergedIdx = new Set(stitched.merged || []);
 
             for (let i = 0; i < places.length; i++) {

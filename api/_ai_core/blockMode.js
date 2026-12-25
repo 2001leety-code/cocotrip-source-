@@ -47,7 +47,8 @@ import { stopDuplicateKey } from './qualityMetrics.js';
 import { buildCityPerDayWithBookends } from '../_shared/plannerIntentV1.js';
 import { bookendsWithDepartureAirport } from './airportInference.js';
 // 2026-12-25: 여행 날짜에 쉬는 곳·없어진 곳·여는 시각·밥때 (사실 = _shared/place-hours.js).
-import { dayCalendar, enforceOpenCourses, fitCourseToDay, openCoursesFor, tripDate, withoutClosedStops } from './courseCalendar.js';
+import { closedReason } from '../_shared/place-hours.js';
+import { dayCalendar, enforceOpenCourses, fitCourseToDay, isCourseOpen, isSight, openCoursesFor, tripDate, withoutClosedStops } from './courseCalendar.js';
 import { recordGeminiUsage } from '../_shared/apiUsageRecorder.js';
 // 식이 신뢰 등급 SSOT (.claude/rules/dietary-safety.md). 태그만 보고 "인증" 판정 금지 —
 // unverified(naver_local/ai_curated) 행은 점수 경쟁 전에 후보에서 탈락시킨다.
@@ -465,8 +466,9 @@ export async function selectBlocksWithGemini(blocks, userInput, geminiClient) {
   const activityEnabled = isActivityBlocksEnabled();
   // 2026-12-25: 없어진 곳뿐인 코스는 보여 주지 않고, 날마다 날짜·요일·못 쓰는 코스를 함께 알려 준다(답은 expand 가 다시 확인).
   const blockCards = openCoursesFor(blocks, null).map((b) => toBlockCard(b, activityEnabled));
-  const notBefore = firstDayNotBefore(userInput, userInput.area || blocks[0]?.city);
-  const calendar = Array.from({ length: durationDays }, (_, i) => dayCalendar(userInput.startDate, i + 1, blocks, notBefore[i + 1])).filter(Boolean);
+  const hours = tripHours(userInput, () => userInput.area || blocks[0]?.city, durationDays);
+  const isOpenOn = (block, day) => isCourseOpen(block, tripDate(userInput.startDate, day), hours(day));
+  const calendar = Array.from({ length: durationDays }, (_, i) => dayCalendar(userInput.startDate, i + 1, blocks, hours(i + 1))).filter(Boolean);
 
   const systemPrompt = buildBlockSelectionSystemPrompt(language, { activityEnabled });
   const userMessage = JSON.stringify({
@@ -544,7 +546,7 @@ export async function selectBlocksWithGemini(blocks, userInput, geminiClient) {
         safe.push({ day: i, block_id: fallback.id, tweak_notes: 'auto-fallback (Gemini omitted day)' });
       }
     }
-    return { day_selections: repairRepeatedBlockSelections(safe, safe.map(() => blocks)), language, cacheMetadata };
+    return { day_selections: repairRepeatedBlockSelections(safe, safe.map(() => blocks), isOpenOn), language, cacheMetadata };
   }
 
   // Validate block IDs.
@@ -561,7 +563,7 @@ export async function selectBlocksWithGemini(blocks, userInput, geminiClient) {
       tweak_notes: typeof d?.tweak_notes === 'string' ? d.tweak_notes.slice(0, 400) : '',
     };
   });
-  return { day_selections: repairRepeatedBlockSelections(cleaned, cleaned.map(() => blocks)), language, cacheMetadata };
+  return { day_selections: repairRepeatedBlockSelections(cleaned, cleaned.map(() => blocks), isOpenOn), language, cacheMetadata };
 }
 
 /** 블록 원본 stops 전체의 장소 키(카드 stops_summary 아님) — 종단 중복 게이트와 같은 정규화. */
@@ -580,7 +582,7 @@ function blockPlaceKeys(block) {
  * 서울 DMZ 블록 둘이 "임진각 평화누리공원" 을 공유해 종단 게이트가 ×2 로 막았다). 겹침 없는 후보가 없으면
  * 원본을 둔다 — 최종 일정에 중복이 남으면 기존 종단 게이트가 막는다.
  */
-function repairRepeatedBlockSelections(daySelections, blocksByDay) {
+function repairRepeatedBlockSelections(daySelections, blocksByDay, isOpenOn = () => true) {
   const reserved = new Set();
   daySelections.forEach((selection, index) => {
     const selected = (blocksByDay[index] || []).find((block) => block.id === selection.block_id);
@@ -605,10 +607,12 @@ function repairRepeatedBlockSelections(daySelections, blocksByDay) {
       return selection;
     }
 
-    const replacement = candidates.find((block) => {
+    const unused = candidates.filter((block) => {
       const type = String(block.block_type || '').toLowerCase();
       return (!type || type === 'city_day') && !reserved.has(block.id) && !used.has(block.id) && !overlapsUsed(block);
     });
+    // 2026-12-26: 그날 여는 코스를 먼저 — 없으면 아무 안 쓴 코스(펼칠 때 쉬는 곳을 다시 본다).
+    const replacement = unused.find((block) => isOpenOn(block, Number(selection.day) || index + 1)) || unused[0];
     if (!replacement) {
       keep(selected);
       return selection;
@@ -678,26 +682,46 @@ const DEFAULT_DAY_START_HHMM = '09:00';
 const DEFAULT_TOUR_END_HHMM = '21:00';
 
 /**
- * 첫날 움직이기 시작하는 시각 { 1: 분 } — 그 전에 입장이 끝나는 곳은 첫날 쓰지 않는다. 휴식일이면 1: Infinity(관광 0).
- *   expand 의 dayStart 와 같은 식(도착 준비 시각, 투어 시작, 휴식일 판정).
+ * 날마다 움직이는 시각 (day) => { from, until }(분). expand 의 dayStart·투어 종료·출국 마감과 같은 식.
+ *   첫날 from = 도착 준비와 투어 시작 중 늦은 쪽(휴식일이면 Infinity = 관광 0), 마지막 날 until = 출국 활동 마감까지.
  */
-function firstDayNotBefore(userInput, cityKey) {
+function tripHours(userInput, cityOf, totalDays) {
   const hhmm = (v, fallback) => (/^\d{1,2}:\d{2}$/.test(String(v || '')) ? String(v) : fallback);
   const start = hhmmToMin(hhmm(userInput?.tour_start_time || userInput?.tourStartTime, DEFAULT_DAY_START_HHMM));
   const end = hhmmToMin(hhmm(userInput?.tour_end_time || userInput?.tourEndTime, DEFAULT_TOUR_END_HHMM));
   const arrival = hhmm(userInput?.arrival_time || userInput?.arrivalTime, '');
-  if (!arrival) return { 1: start };
-  const ready = arrivalReadyMinutes(arrival, String(userInput?.arrival_airport || '').trim(), cityKey);
-  const at = Math.max(start, ready ?? start);
-  return { 1: userInput?.arrival_rest_day === true || at >= end ? Infinity : at };
+  const departure = hhmm(userInput?.departure_time || userInput?.departureTime, '');
+  const arrivalAirport = String(userInput?.arrival_airport || '').trim();
+  return (day) => {
+    const hours = { from: start, until: end };
+    if (day === 1 && arrival) {
+      const at = Math.max(start, arrivalReadyMinutes(arrival, arrivalAirport, cityOf(day)) ?? start);
+      hours.from = userInput?.arrival_rest_day === true || at >= end ? Infinity : at;
+    }
+    if (day === totalDays && departure) {
+      hours.until = Math.min(end, departureActivityDeadlineMin(hhmmToMin(departure), String(userInput?.departure_airport || arrivalAirport).trim(), cityOf(day)));
+    }
+    return hours;
+  };
+}
+
+/** 가운데 날인데 코스의 볼 곳이 그날 하나도 안 열면 미리 만든 코스를 포기하고 긴 지시문 경로로 넘긴다(2026-12-26). 도착일·출국일은 밥만 있는 날이 정상이다. */
+function assertDayHasSight(stops, dayNum, block, date, isEdgeDay) {
+  const isOpenSight = (s) => isSight(s) && !closedReason(s.name, date);
+  if (isEdgeDay || !block.stops.some(isSight) || stops.some(isOpenSight)) return;
+  const err = new Error(`Block-mode day ${dayNum} (${block.id}) has no sight open on that date. Falling back to legacy planner is recommended.`);
+  err.code = 'BLOCK_MODE_NO_OPEN_SIGHT';
+  err.statusCode = 422;
+  throw err;
 }
 
 /** 고른 코스를 그날 여는 코스로 바꾼 selections. AI 답·취미 배정 뒤, 펼치기 바로 앞에서 부른다(단·다도시 공용). */
-function openSelections(daySelections, blocksFor, userInput, cityKey) {
-  const notBeforeByDay = firstDayNotBefore(userInput, cityKey);
+function openSelections(daySelections, blocksFor, userInput, cityOf) {
+  const hours = tripHours(userInput, cityOf, daySelections.length);
+  const hoursByDay = Object.fromEntries(daySelections.map((sel, i) => Number(sel.day) || i + 1).map((day) => [day, hours(day)]));
   return enforceOpenCourses(daySelections, daySelections.map(blocksFor), {
-    startDate: userInput?.startDate, notBeforeByDay,
-    skipDays: new Set(notBeforeByDay[1] === Infinity ? [1] : []), placeKeys: blockPlaceKeys,
+    startDate: userInput?.startDate, hoursByDay,
+    skipDays: new Set(hoursByDay[1]?.from === Infinity ? [1] : []), placeKeys: blockPlaceKeys,
   });
 }
 
@@ -1370,7 +1394,7 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
     throw new Error('expandBlocksToItinerary: no blocks');
   }
   const blockMap = new Map(blocks.map((b) => [b.id, b]));
-  const daySelections = openSelections(blockSelections.day_selections, () => blocks, userInput, blocks[0].city || userInput?.area);
+  const daySelections = openSelections(blockSelections.day_selections, () => blocks, userInput, () => blocks[0].city || userInput?.area);
 
   // P281 (2026-05-29): placeholder fallback 카운터 — itinerary.quality_warnings 박제용.
   // Agent 2 deep-search 결과 68% (15/22 post-P245) block_mode plan 영향. 운영자 admin panel
@@ -1410,6 +1434,7 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
     ? userInput.arrival_rest_day
     : arrivalRestDayInfo({ arrivalTime, arrivalAirport: arrivalAirportInput, cityKey: arrivalRestDayCityKey({ arrivalCity: userInput?.arrival_city, regions: userInput?.regions, area }), tourEndTime }).rest);
 
+  const hours = tripHours(userInput, () => blocks[0].city || area, totalDays);
   const days = [];
   for (const sel of daySelections) {
     const dayNum = Number(sel.day) || (days.length + 1);
@@ -1452,7 +1477,7 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
     }
 
     // 2026-12-25: 바꿀 코스가 없던 날은 그날 못 가는 곳만 뺀다(빈 날은 만들지 않는다).
-    block = withoutClosedStops(block, date, isFirstDay && !arrivalRestDay ? hhmmToMin(dayStart) : 0);
+    if (!arrivalRestDay) block = withoutClosedStops(block, date, hours(dayNum));
 
     // stops expand
     const stops = [];
@@ -1639,6 +1664,7 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
 
     // PR-E SAFETY: 트레킹/러닝 블록이면 난이도/체력/hazards/부적합 대상을 day 에 보존 (표기 누락 금지).
     //   buildActivityMeta 는 city_day / 메타 부재 시 null → city_day plan 은 day shape 불변 (byte-identical).
+    assertDayHasSight(stops, dayNum, blockMap.get(sel.block_id), date, isFirstDay || isLastDay);
     const dayActivityMeta = buildActivityMeta(block);
     if (dayActivityMeta) activityDays.push({ day: dayNum, activity_type: dayActivityMeta.activity_type, difficulty: dayActivityMeta.difficulty });
 
@@ -1931,15 +1957,16 @@ export async function selectBlocksMultiCity(cityBlocksList, userInput, geminiCli
 
   // day-schedule: day 번호 → 도시 + 해당 도시 available blocks
   // 2026-12-25: 그날 쉬는 곳이 든 코스는 그날 목록에서 뺀다(답은 expand 가 다시 확인).
-  const notBefore = firstDayNotBefore(userInput, cityPerDay[0]);
+  const hours = tripHours(userInput, (day) => cityPerDay[day - 1], cityPerDay.length);
+  const isOpenOn = (block, day) => isCourseOpen(block, tripDate(userInput.startDate, day), hours(day));
   const daySchedule = cityPerDay.map((city, idx) => {
     const cityBlocks = cityBlocksList.find((c) => c.city === city)?.blocks || [];
-    const { date, weekday } = dayCalendar(userInput.startDate, idx + 1, [], notBefore[idx + 1]) || {};
+    const { date, weekday } = dayCalendar(userInput.startDate, idx + 1, []) || {};
     return {
       day: idx + 1,
       city,
       ...(date ? { date, weekday } : {}),
-      available_blocks: openCoursesFor(cityBlocks, date || null, notBefore[idx + 1]).map((b) => toBlockCard(b, activityEnabled)),
+      available_blocks: openCoursesFor(cityBlocks, date || null, hours(idx + 1)).map((b) => toBlockCard(b, activityEnabled)),
     };
   });
 
@@ -2028,7 +2055,7 @@ export async function selectBlocksMultiCity(cityBlocksList, userInput, geminiCli
   const blocksByDay = cityPerDay.map((city) =>
     cityBlocksList.find((entry) => entry.city === city)?.blocks || [],
   );
-  return { day_selections: repairRepeatedBlockSelections(safe, blocksByDay), language, cacheMetadata };
+  return { day_selections: repairRepeatedBlockSelections(safe, blocksByDay, isOpenOn), language, cacheMetadata };
 }
 
 /**
@@ -2111,7 +2138,7 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
     blockSelections.day_selections,
     (sel) => cityBlocksList.find((c) => String(c.city).toLowerCase() === String(sel.city || '').toLowerCase())?.blocks || [],
     userInput,
-    blockSelections.day_selections[0]?.city,
+    (day) => blockSelections.day_selections[day - 1]?.city,
   );
 
   const language = String(userInput?.language || 'en');
@@ -2148,6 +2175,7 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
     ? userInput.arrival_rest_day
     : arrivalRestDayInfo({ arrivalTime, arrivalAirport: mcArrivalAirport, cityKey: arrivalRestDayCityKey({ arrivalCity: userInput?.arrival_city, regions: userInput?.regions, area: userInput?.area }), tourEndTime }).rest);
 
+  const hours = tripHours(userInput, (day) => blockSelections.day_selections[day - 1]?.city, daySelections.length);
   const days = [];
   for (const sel of daySelections) {
     const dayNum = Number(sel.day) || (days.length + 1);
@@ -2195,7 +2223,7 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
     }
 
     // 2026-12-25: 바꿀 코스가 없던 날은 그날 못 가는 곳만 뺀다(빈 날은 만들지 않는다).
-    block = withoutClosedStops(block, date, isFirstDay && !arrivalRestDay ? hhmmToMin(dayStart) : 0);
+    if (!arrivalRestDay) block = withoutClosedStops(block, date, hours(dayNum));
 
     // stops expand (단도시 expandBlocksToItinerary 와 동일 로직)
     const stops = [];
@@ -2358,6 +2386,7 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
     const lodgingHint = hotelByCity[dayCityKey] || hotelByCity[block.city] || undefined;
 
     // PR-E SAFETY: 트레킹/러닝 블록이면 난이도/체력/hazards/부적합 대상 보존 (단도시 expand 와 동일).
+    assertDayHasSight(stops, dayNum, blockMap.get(sel.block_id), date, isFirstDay || isLastDay);
     const dayActivityMeta = buildActivityMeta(block);
     if (dayActivityMeta) activityDays.push({ day: dayNum, activity_type: dayActivityMeta.activity_type, difficulty: dayActivityMeta.difficulty });
 

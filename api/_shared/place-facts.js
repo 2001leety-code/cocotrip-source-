@@ -25,7 +25,7 @@ export const PLACE_FACTS = Object.freeze({
   'N서울타워 (남산)': {
     also: ['N서울타워'], feeKRW: 29000, closed: '2027년 1~3월 전망대 공사로 휴관(아래 플라자는 영업)', hours: '평일 10:00~22:30, 주말 10:00~23:00', limits: '',
     source: '한국관광공사 VisitKorea, YTN 2026-12-03 알림', checkedOn: C,
-    ruleFor: ['N서울타워', 'N서울타워 전망대', '남산서울타워'],
+    ruleFor: ['N서울타워', 'N서울타워 전망대', '남산서울타워', '남산타워', '남산 N서울타워', '남산 서울타워'],
     rule: { periods: [['2027-01-01', '2027-03-31']], hours: [{ open: '10:00', last: '22:00' }] },
   },
   '만천하스카이워크': {

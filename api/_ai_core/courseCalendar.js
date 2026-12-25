@@ -13,12 +13,32 @@ import { addDays, closedReason, isIsoDate, visitWindow, weekdayName } from '../_
 
 const LUNCH = [11 * 60 + 30, 13 * 60 + 30];
 const DINNER = [17 * 60 + 30, 19 * 60 + 30];
+const DINNER_EARLY = 17 * 60;    // 저녁 앞이 오래 비거나 저녁 뒤에 밤에 볼 곳이 있으면 이 시각부터
 const FIRST_STOP_WAIT_MAX = 120; // 하루 첫 곳은 여기까지는 늦게 시작하며 기다린다
 const LUNCH_WAIT_MAX = 60;       // 점심까지 이만큼은 순서를 두고 하루를 늦게 시작한다
 const WAIT_MAX = 30;             // 하루 중간에는 이보다 오래 비면 다른 곳을 먼저 간다
-const isSight = (s) => !!s && !['food', 'lodging', 'airport', 'airport_transfer', 'travel'].includes(s.category) && !s.placeholder;
+export const isSight = (s) => !!s && !['food', 'lodging', 'airport', 'airport_transfer', 'travel'].includes(s.category) && !s.placeholder;
 const nameOf = (s) => s?.name || s?.name_i18n?.ko || '';
 const stopsOf = (block) => (Array.isArray(block?.stops) ? block.stops : []);
+const EVENING = /야경|분수|야시장|버스킹/;
+const EVENING_FROM = 18 * 60;    // 밤에 보는 곳은 이 시각 전에 보내지 않는다
+const LONG_STAY = 150;           // 이만큼 머무는 곳(섬·등산) 앞으로 점심을 당기지 않는다
+const LONG_LUNCH_LAST = 14 * 60 + 30;
+const ISLAND = /^(우도|가파도|소매물도|외도)/; // 배로 들어가는 섬 — 섬 안의 곳끼리 붙여 둔다
+const islandOf = (s) => ISLAND.exec(nameOf(s))?.[1] || null;
+
+/** 이 곳에 들어갈 수 있는 시각(분): 여는 시각·마지막 입장에 "밤에 보는 곳은 18시부터"를 더한 것. 제한이 없으면 null. RouteAgent 도 이것을 쓴다. */
+export function stopWindow(name, date) {
+  const win = visitWindow(name, date);
+  if (!EVENING.test(String(name || ''))) return win;
+  return { open: Math.max(EVENING_FROM, win?.open ?? 0), last: win?.last ?? 24 * 60 - 1 };
+}
+
+/** 섬이 빠져 갈 까닭이 없어진 그 섬 안의 먹을 곳("우도" 없이 "우도 땅콩 아이스크림")인가. */
+export function isIslandOrphan(stop, stops) {
+  const island = stop?.category === 'food' ? islandOf(stop) : null;
+  return !!island && !stops.some((s) => isSight(s) && islandOf(s) === island);
+}
 
 /** n일째 날짜(없으면 null). */
 // 날짜 약속(inclusive): 시작일이 Day 1, 마지막 날도 여행에 포함.
@@ -27,43 +47,48 @@ export function tripDate(startDate, dayNumber) {
   return isIsoDate(start) ? addDays(start, dayNumber - 1) : null;
 }
 
-/** 이 stop 에 그날 못 가는 까닭. notBefore(분) = 그날 움직이기 시작하는 시각(도착일) — 그 전에 입장이 끝나면 'closed'. */
-function stopBlock(stop, date, notBefore = 0) {
+/**
+ * 이 stop 에 그날 못 가는 까닭. hours = 그날 움직이는 시각 { from, until }(분) — 도착 준비, 투어 종료·출국 마감.
+ *   from 전에 입장이 끝나면 'closed', until 까지 30분도 못 보면 'late'(그 stop 만 뺀다).
+ */
+function stopBlock(stop, date, { from = 0, until = Infinity } = {}) {
   const name = nameOf(stop);
   if (!name) return null; // 식당 칸(placeholder)은 이 표의 대상이 아니다
   const reason = closedReason(name, date);
   if (reason) return reason;
-  const win = visitWindow(name, date);
-  return win && win.last < notBefore ? 'closed' : null;
+  const win = stopWindow(name, date);
+  if (!win) return null;
+  return win.last < from ? 'closed' : win.open + 30 > until ? 'late' : null;
 }
 
 /**
- * 이 코스를 그날 그대로 써도 되는가: 쉬는 곳이 없고, 없어진 곳을 빼도 볼 곳이 2곳 이상.
- * 없어진 곳만 있는 코스는 그 stop 을 빼고 쓴다(운영 자료를 다시 올리기 전에도 하루가 산다).
+ * 이 코스를 그날 그대로 써도 되는가: 쉬는 곳이 없고, 없어진 곳·늦어서 못 보는 곳을 빼도 볼 곳이 2곳 이상.
+ * 그런 곳만 있는 코스는 그 stop 을 빼고 쓴다(운영 자료를 다시 올리기 전에도 하루가 산다).
  */
-export function isCourseOpen(block, date, notBefore = 0) {
-  const reasons = stopsOf(block).map((s) => stopBlock(s, date, notBefore));
+export function isCourseOpen(block, date, hours = {}) {
+  const reasons = stopsOf(block).map((s) => stopBlock(s, date, hours));
   if (reasons.includes('closed')) return false;
-  return !reasons.includes('gone') || stopsOf(block).filter((s, i) => isSight(s) && !reasons[i]).length >= 2;
+  return !reasons.some(Boolean) || stopsOf(block).filter((s, i) => isSight(s) && !reasons[i]).length >= 2;
 }
 
 /** AI 에게 보여 줄 그날의 코스. 하나도 없으면 원래 목록(뒤에서 쉬는 stop 을 뺀다). */
-export function openCoursesFor(blocks, date, notBefore = 0) {
-  const open = blocks.filter((b) => isCourseOpen(b, date, notBefore));
+export function openCoursesFor(blocks, date, hours = {}) {
+  const open = blocks.filter((b) => isCourseOpen(b, date, hours));
   return open.length > 0 ? open : blocks;
 }
 
 /** AI 메시지용 하루 달력. 날짜가 없으면 null(메시지에 넣지 않는다). */
-export function dayCalendar(startDate, dayNumber, blocks, notBefore = 0) {
+export function dayCalendar(startDate, dayNumber, blocks, hours = {}) {
   const date = tripDate(startDate, dayNumber);
   if (!date) return null;
-  const closed = blocks.filter((b) => !isCourseOpen(b, date, notBefore)).map((b) => b.id);
+  const closed = blocks.filter((b) => !isCourseOpen(b, date, hours)).map((b) => b.id);
   return { day: dayNumber, date, weekday: weekdayName(date), ...(closed.length ? { not_allowed_block_ids: closed } : {}) };
 }
 
 /** 그날 못 가는 stop 을 뺀 코스. 다 빠져 빈 날이 되면 원래대로 둔다(경고는 남는다). */
-export function withoutClosedStops(block, date, notBefore = 0) {
-  const kept = stopsOf(block).filter((s) => !stopBlock(s, date, notBefore));
+export function withoutClosedStops(block, date, hours = {}) {
+  const open = stopsOf(block).filter((s) => !stopBlock(s, date, hours));
+  const kept = open.length === stopsOf(block).length ? open : open.filter((s) => !isIslandOrphan(s, open));
   return kept.length === 0 || kept.length === stopsOf(block).length ? block : { ...block, stops: kept };
 }
 
@@ -72,12 +97,12 @@ export function withoutClosedStops(block, date, notBefore = 0) {
  *   여는 코스면 그대로 → 아니면 같은 도시의 안 쓴 일반 코스 중 그날 여는 것 → 그것도 없으면 쉬는 곳을 빼고도 볼 곳이 가장 많이 남는 코스.
  * @param {Array<{day:number, block_id:string}>} selections
  * @param {Array<Array<object>>} blocksByDay 날마다 그 도시의 후보(식이·거동 거른 뒤)
- * @param {{ startDate?: string, notBeforeByDay?: Record<number, number>, skipDays?: Set<number>, placeKeys: (block: object) => Set<string> }} opts
+ * @param {{ startDate?: string, hoursByDay?: Record<number, { from: number, until: number }>, skipDays?: Set<number>, placeKeys: (block: object) => Set<string> }} opts
  */
-export function enforceOpenCourses(selections, blocksByDay, { startDate, notBeforeByDay = {}, skipDays = new Set(), placeKeys }) {
+export function enforceOpenCourses(selections, blocksByDay, { startDate, hoursByDay = {}, skipDays = new Set(), placeKeys }) {
   const dayOf = (sel, i) => Number(sel.day) || i + 1;
   const picked = selections.map((sel, i) => (blocksByDay[i] || []).find((b) => b.id === sel.block_id));
-  const isOpenOn = (block, i) => isCourseOpen(block, tripDate(startDate, dayOf(selections[i], i)), notBeforeByDay[dayOf(selections[i], i)]);
+  const isOpenOn = (block, i) => isCourseOpen(block, tripDate(startDate, dayOf(selections[i], i)), hoursByDay[dayOf(selections[i], i)]);
   const settled = picked.map((block, i) => !block || skipDays.has(dayOf(selections[i], i)) || isOpenOn(block, i));
   if (settled.every(Boolean)) return selections;
 
@@ -101,7 +126,7 @@ export function enforceOpenCourses(selections, blocksByDay, { startDate, notBefo
     const easy = allOpen.filter((b) => !b.passport_required && !b.requires_advance_booking);
     const open = easy.length > 0 ? easy : allOpen;
     const date = tripDate(startDate, dayOf(sel, i));
-    const sightsLeft = (b) => stopsOf(b).filter((s) => isSight(s) && !stopBlock(s, date, notBeforeByDay[dayOf(sel, i)])).length;
+    const sightsLeft = (b) => stopsOf(b).filter((s) => isSight(s) && !stopBlock(s, date, hoursByDay[dayOf(sel, i)])).length;
     // sort 는 안정 정렬이라 점수가 같으면 자료 순서를 지킨다.
     const next = open.length > 0
       ? open.slice().sort((a, b) => likeness(b) - likeness(a))[0]
@@ -113,14 +138,13 @@ export function enforceOpenCourses(selections, blocksByDay, { startDate, notBefo
 }
 
 const NOT_A_MEAL = /카페|커피|시장|성심당|이성당|아이스크림|베이커리|빵/;
-const EVENING = /야경|분수|야시장|버스킹/;
 
 /** stop 마다 끼니 역할(lunch/dinner/null). 이름 있는 식당은 첫 곳이 점심, 그 뒤 마지막 곳이 저녁. 한 곳뿐이면 놓인 시각으로 가른다. */
 function mealRoles(stops, plannedAt) {
   const roles = stops.map((s) => /^verified_(lunch|dinner)$/.exec(String(s.placeholder || ''))?.[1] || null);
   if (roles.some(Boolean)) return roles;
   const named = stops.flatMap((s, i) => (s.category === 'food' && nameOf(s) && !NOT_A_MEAL.test(nameOf(s)) ? [i] : []));
-  if (named.length > 0) roles[named[0]] = named.length === 1 && plannedAt(stops[named[0]]) >= 15 * 60 ? 'dinner' : 'lunch';
+  if (named.length > 0) roles[named[0]] = named.length === 1 && plannedAt(stops[named[0]]) > LONG_LUNCH_LAST ? 'dinner' : 'lunch';
   if (named.length > 1) roles[named[named.length - 1]] = 'dinner';
   return roles;
 }
@@ -137,13 +161,16 @@ export function fitCourseToDay(stops, { date, dayStartMin, tourEndMin, deadlineM
   const offsetOf = (s) => Number(s.start_time_offset_min) || 0;
   const roles = placeMeals ? mealRoles(stops, (s) => dayStartMin + offsetOf(s)) : stops.map(() => null);
   const stayOf = (s) => Number(s.stay_min) || 0;
+  // 점심 앞에 오래 머무는 곳이 있는 코스는 점심이 14:30 까지 늦어도 된다.
+  const longBefore = (i) => stops.slice(0, i).some((s) => stayOf(s) >= LONG_STAY);
+  const dinner = stops.some((s) => EVENING.test(nameOf(s))) ? [DINNER_EARLY, DINNER[1]] : DINNER;
   const items = stops.map((stop, i) => {
-    const window = roles[i] === 'lunch' ? LUNCH : roles[i] === 'dinner' ? DINNER : null;
+    const window = roles[i] === 'lunch' ? (longBefore(i) ? [LUNCH[0], LONG_LUNCH_LAST] : LUNCH) : roles[i] === 'dinner' ? dinner : null;
     // 출국 마감이나 투어 종료 전에 못 끝내는 끼니는 밀지 않는다 — 밀면 잘려 나간다.
     const latest = (deadlineMin ?? tourEndMin) - 30 - (deadlineMin === null ? 0 : stayOf(stop));
     return {
-      stop, i, stay: stayOf(stop), planned: dayStartMin + offsetOf(stop),
-      visit: nameOf(stop) ? visitWindow(nameOf(stop), date) : null,
+      stop, i, role: roles[i], stay: stayOf(stop), planned: dayStartMin + offsetOf(stop),
+      visit: nameOf(stop) ? stopWindow(nameOf(stop), date) : null,
       meal: window && window[0] <= latest ? window : null,
       gap: i === 0 ? 0 : Math.max(0, offsetOf(stop) - offsetOf(stops[i - 1]) - stayOf(stops[i - 1])),
     };
@@ -160,17 +187,24 @@ export function fitCourseToDay(stops, { date, dayStartMin, tourEndMin, deadlineM
   };
   const ready = (it) => Math.max(arrive(it), it.visit?.open ?? 0, it.meal?.[0] ?? 0);
   const wait = (it) => ready(it) - arrive(it);
-  const tooLate = (it) => !!it.visit && ready(it) > it.visit.last;
+  // 오래 머무는 곳(등산)은 멀리 있어 길이 어림보다 길다 — 마감 한 시간 안쪽이면 못 가는 것으로 본다.
+  const tooLate = (it) => !!it.visit && ready(it) > it.visit.last - (it.stay >= LONG_STAY ? 60 : 0);
   const pick = () => {
     const first = left[0];
+    // 배로 들어간 섬에서는 그 섬 안의 곳을 먼저 다 본다.
+    const island = out.length > 0 && islandOf(out[out.length - 1].it.stop);
+    const here = island && left.find((it) => islandOf(it.stop) === island);
+    if (here) return here;
     const meal = left.find((it) => it.meal);
+    // 오전에 시작하는 섬·등산은 점심보다 먼저 — 점심을 당기면 배나 해가 끊긴 뒤에 나온다.
+    if (meal && meal !== first && first.stay >= LONG_STAY && ready(first) < 12 * 60 && !tooLate(first)) return first;
     const missesMeal = (it) => !!meal && ready(it) + it.stay + DEFAULT_LEG_MIN > meal.meal[1];
     if (meal && meal !== first && missesMeal(first) && ready(meal) <= meal.meal[1] && wait(meal) <= 60) return meal;
-    const patience = first.meal === LUNCH ? LUNCH_WAIT_MAX : out.length === 0 && !first.meal ? FIRST_STOP_WAIT_MAX : WAIT_MAX;
+    const patience = first.role === 'lunch' ? LUNCH_WAIT_MAX : out.length === 0 && !first.meal ? FIRST_STOP_WAIT_MAX : WAIT_MAX;
     if (wait(first) <= patience) return first;
     // 오래 비는 자리 — 뒤에 있는 곳(카페 포함)을 먼저. 밤에 볼 곳은 당기지 않는다.
     const early = left.find((it) => it !== first && !it.meal && !tooLate(it) && wait(it) <= WAIT_MAX && !missesMeal(it)
-      && (isSight(it.stop) || (it.stop.placeholder === 'verified_cafe' && meal?.meal === DINNER)) && !EVENING.test(nameOf(it.stop)));
+      && (isSight(it.stop) || (it.stop.placeholder === 'verified_cafe' && meal?.role === 'dinner')) && !EVENING.test(nameOf(it.stop)));
     if (early) return early;
     return meal && meal !== first && ready(meal) < ready(first) ? meal : first;
   };
@@ -178,10 +212,14 @@ export function fitCourseToDay(stops, { date, dayStartMin, tourEndMin, deadlineM
     const it = pick();
     left.splice(left.indexOf(it), 1);
     if (tooLate(it) && out.length + left.length > 0) continue; // 문 닫은 뒤에 보내지 않는다
-    const idle = wait(it);
-    out.push({ it, at: ready(it) });
+    const early = it.role === 'dinner' && it.meal && out.length > 0 && wait(it) >= 120 ? DINNER_EARLY : 0;
+    const at = early ? Math.max(arrive(it), early) : ready(it);
+    const idle = at - arrive(it);
+    out.push({ it, at });
     // 점심까지 비는 시간은 오전 중간에 두지 않고 하루를 그만큼 늦게 시작한다(마지막 입장이 허락할 때만).
-    if (it.meal === LUNCH && idle > 0 && out.length > 1) {
+    // 밤에만 볼 것이 있는 코스는 카페와 저녁부터 시작한다.
+    const starts = it.meal && (it.role === 'lunch' || out.slice(0, -1).every((o) => !isSight(o.it.stop)));
+    if (starts && idle > 0 && out.length > 1) {
       const morning = out.slice(0, -1);
       if (morning.every((o) => !o.it.visit || o.at + idle <= o.it.visit.last)) for (const o of morning) o.at += idle;
     }
@@ -197,6 +235,41 @@ export function fitCourseToDay(stops, { date, dayStartMin, tourEndMin, deadlineM
     }
   }
   return out.map(({ it, at }) => ({ ...it.stop, start_time_offset_min: at - dayStartMin }));
+}
+
+/**
+ * 저녁 앞에 오래 빈 시간을 고르게 나눈다: 점심과 저녁 사이의 곳을 뒤로, 그래도 3시간 가까이 비면 점심과 오전도 뒤로(점심은 13:30 까지).
+ * 미리 만든 코스의 곳만 옮기고, 순서와 저녁 시각은 그대로 둔다. 순수 함수 — 옮길 것이 없으면 받은 배열을 그대로 돌려준다.
+ * @param {Array<object>} places @param {number[]} starts 분
+ * @param {{ legMins: number[], buffer: number, lastMins: number[] }} ctx lastMins = 마지막 입장(없으면 NaN)
+ */
+export function spreadIdleBeforeDinner(places, starts, { legMins, buffer, lastMins }) {
+  const isFood = (p) => p?.category === 'food';
+  const dinner = places.findIndex((p, i) => isFood(p) && p.source_block_id && starts[i] >= DINNER_EARLY);
+  if (dinner < 1) return starts;
+  const out = starts.slice();
+  const idleBefore = (i) => out[i] - out[i - 1] - (Number(places[i - 1].stay_min) || 0) - legMins[i - 1] - buffer;
+  const room = (i) => (Number.isFinite(lastMins[i]) ? Math.max(0, lastMins[i] - out[i]) : Infinity);
+  let first = dinner;
+  while (first > 0 && isSight(places[first - 1]) && places[first - 1].source_block_id) first--;
+  const slack = idleBefore(dinner);
+  if (slack < 60) return starts;
+  const count = dinner - first;
+  for (let i = dinner - 1, next = Infinity; i >= first; i--) {
+    const shift = Math.min(Math.round((slack * (i - first + 1)) / (count + 1)), room(i), next);
+    out[i] += shift;
+    next = shift;
+  }
+  const lunch = first - 1;
+  if (lunch >= 0 && isFood(places[lunch]) && places[lunch].source_block_id) {
+    const wait = idleBefore(first);
+    const morning = places.slice(0, lunch);
+    if (wait > 120 && morning.every((p) => p.source_block_id || p.category === 'lodging')) {
+      const shift = Math.min(wait - 60, LUNCH[1] - out[lunch], ...morning.map((_, i) => room(i)));
+      if (shift > 0) for (let i = 0; i <= lunch; i++) out[i] += shift;
+    }
+  }
+  return out;
 }
 
 /**
