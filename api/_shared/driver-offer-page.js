@@ -86,6 +86,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible,.phone:focus-visible,
 .from{margin:0 28px 8px;border:3px solid var(--ink);outline:3px solid #fff;background:#fff;color:var(--ink);padding:6px 8px;text-align:center;font-size:19px;font-weight:700}
 .find{display:block;width:100%;min-height:52px;border:0;border-radius:4px;background:#fff;color:var(--ink);font:inherit;font-size:20px;font-weight:700;padding:0 12px;margin:0 0 8px}
 .find::placeholder{color:#66635e;opacity:1;font-weight:500}
+.tip{margin:0;font-size:17px;color:#d5cec2}
 .map{display:flex;gap:9px;margin:12px 0 4px}
 .map a.call{flex:1;min-width:0;margin:0;font-size:21px}
 .map a.no{flex:0 1 38%}
@@ -284,7 +285,7 @@ function rideDay(day,where){
     function aim(){links.forEach(function(one){one[0].href=one[1]+encodeURIComponent(box.value.trim());});}
     box.oninput=function(){mapTexts[key]=box.value;aim();};aim();
     view.appendChild(label);view.appendChild(box);
-    note('지도 앱에는 이 칸의 글만 넘어가요. 호수, 비밀번호, 손님 이름은 적지 마세요.');view.appendChild(map);
+    view.appendChild(el('p','tip','지도 앱에는 이 칸의 글만 넘어가요. 호수, 비밀번호, 손님 이름은 적지 마세요.'));view.appendChild(map);
   }
   if(!day.open&&!steps.go&&!steps.here&&!steps.aboard&&!steps.done)return;
   var pad=el('section','steps'),grid=el('div'),last=-1;
