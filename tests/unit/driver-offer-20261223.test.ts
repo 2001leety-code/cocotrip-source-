@@ -166,6 +166,14 @@ describe('수락', () => {
     expect([...w.db.docs].filter(([k]) => k.startsWith('driver_pay_records/')).map(([, d]) => [d.data.tourDate, d.data.releasedAtMs])).toEqual([['2028-01-03', NOW + MIN]]);
   });
 
+  it('기사님을 바꾸면서 마지막 날도 늘리면 앞 기사님의 금액 기록도 새 마지막 날로 남는다', async () => {
+    const w = await setup();
+    await w.accept(w.tokens[0], secret());
+    await w.db.collection('bookings').doc('ORD-1').update({ tourDate: '2027-12-31', tourEndDate: '2027-12-31' });
+    expect((await createDriverOffers({ db: w.db, FieldValue, payKrw: 88_000, orderID: 'ORD-1', drivers: [{ name: '이기사', phone: PHONE.이기사 }], origin: 'https://x.test', nowMs: NOW + MIN, replace: dispatchKey(w.booking()), lastDay: '2028-01-02', trip: tripKey(w.booking()) })).ok).toBe(true);
+    expect([...w.db.docs].filter(([k]) => k.startsWith('driver_pay_records/')).map(([, d]) => d.data.tourDate)).toEqual(['2028-01-02']);
+  });
+
   it('배차를 풀면 앞 차수에 보낸 링크와 텔레그램 요청이 모두 닫힌다', async () => {
     const w = await setup(BOOKING, ['이기사', '최기사']);
     const late = secret();

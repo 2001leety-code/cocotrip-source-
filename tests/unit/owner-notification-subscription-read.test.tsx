@@ -34,7 +34,7 @@ vi.mock('@/lib/pushSubscriptionKey', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  fake.getDoc.mockResolvedValue({ exists: () => true, data: () => ({}) });
+  fake.getDoc.mockResolvedValue({ exists: () => true });
   fake.getDocFromServer.mockResolvedValue({ exists: () => false });
   fake.setDoc.mockResolvedValue(undefined);
   fake.deleteDoc.mockResolvedValue(undefined);
@@ -81,33 +81,6 @@ describe('기존 구독 계약의 서버 확인 옵션', () => {
     expect(enabled).toBe(true);
     expect(fake.getDoc).toHaveBeenCalledTimes(1);
     expect(fake.getDocFromServer).not.toHaveBeenCalled();
-  });
-
-  it('배차 화면에서만 켠 폰은 표시해 두고, 다른 화면에는 꺼진 것으로 보인다. 다른 알림을 이미 켠 폰은 표시하지 않는다', async () => {
-    const { result } = renderHook(() => usePushSubscription());
-    const enable = async (options?: { dispatchOnly?: boolean }) => { await act(async () => { await result.current.enable(options); }); return fake.setDoc.mock.calls.at(-1)![1]; };
-    const marked = { exists: () => true, data: () => ({ dispatchOnly: true }) };
-    fake.getDoc.mockResolvedValue({ exists: () => false, data: () => undefined });
-    expect(await enable({ dispatchOnly: true })).toMatchObject({ uid: 'test-owner', dispatchOnly: true });
-    fake.getDoc.mockResolvedValue(marked);
-    expect(await enable({ dispatchOnly: true })).toMatchObject({ dispatchOnly: true });
-    const site = await enable(); // 다른 화면에서도 켜면 초대가 끝나도 주소는 남고, 받던 배차 알림도 그대로 온다
-    expect(site).not.toHaveProperty('dispatchOnly'); expect(site).toMatchObject({ dispatchToo: true });
-    fake.getDoc.mockResolvedValue({ exists: () => true, data: () => ({ dispatchToo: true }) });
-    expect(await enable()).toMatchObject({ dispatchToo: true });
-    for (const none of [{ exists: () => false, data: () => undefined }, { exists: () => true, data: () => ({ dispatchToo: false }) }]) { fake.getDoc.mockResolvedValue(none); expect(await enable()).not.toHaveProperty('dispatchToo'); }
-    fake.getDoc.mockResolvedValue(marked);
-    const seen: boolean[] = [];
-    await act(async () => { seen.push(await result.current.isEnabled(), await result.current.isEnabled({ forDispatch: true })); });
-    expect(seen).toEqual([false, true]);
-    fake.getDoc.mockResolvedValue({ exists: () => true, data: () => ({}) });
-    const both = await enable({ dispatchOnly: true });
-    expect(both).toMatchObject({ dispatchToo: true });
-    expect(both).not.toHaveProperty('dispatchOnly');
-    for (const [data, on] of [[{ dispatchToo: true }, true], [{ dispatchToo: false }, false], [{}, false]] as const) {
-      fake.getDoc.mockResolvedValue({ exists: () => true, data: () => data });
-      await act(async () => { expect([await result.current.isEnabled(), await result.current.isEnabled({ forDispatch: true })]).toEqual([true, on]); });
-    }
   });
 
   it('서버 조회 실패를 캐시 등록됨으로 대체하지 않는다', async () => {

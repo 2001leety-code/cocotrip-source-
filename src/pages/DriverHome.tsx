@@ -23,7 +23,7 @@ import '@/styles/driver-home.css';
 interface Summary { date: string; lastDay: string; time: string; afterShow: boolean; pax: number; from: string; to: string }
 interface Offer { id: string; state: 'open' | 'accepted' | 'cancelled'; msLeft: number; summary: Summary; sender?: string }
 /** consent = 아직 개인정보 글에 동의하지 않았다. 배차는 오지 않는다 */
-type Gate = 'loading' | 'failed' | 'off' | 'login' | 'stranger' | 'other' | { name: string; company?: string; offers: Offer[]; consent?: undefined } | { name: string; company?: string; consent: { text: string; declined: boolean; code?: boolean } };
+type Gate = 'loading' | 'failed' | 'off' | 'login' | 'stranger' | 'other' | { name: string; company?: string; phones: string[]; offers: Offer[]; consent?: undefined } | { name: string; company?: string; consent: { text: string; declined: boolean; code?: boolean } };
 interface InstallPrompt extends Event { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
 
 const timeOf = ({ time, afterShow }: Summary) => (afterShow ? '공연이 끝난 뒤' : /^\d{2}:\d{2}$/.test(time) ? clock(time) : '시간은 운영자에게');
@@ -126,7 +126,7 @@ function Account({ email, loading }: { email: string; loading: boolean }) {
       </Shell>
     );
   }
-  return <Home name={gate.name} offers={gate.offers} company={gate.company} onReload={load} />;
+  return <Home name={gate.name} phones={gate.phones} offers={gate.offers} company={gate.company} onReload={load} />;
 }
 
 function Login({ busy, error, onLogin }: { busy: boolean; error: string; onLogin: () => void }) {
@@ -176,9 +176,10 @@ function Login({ busy, error, onLogin }: { busy: boolean; error: string; onLogin
   );
 }
 
-function Home({ name, offers, company, onReload }: { name: string; offers: Offer[]; company?: string; onReload: () => Promise<void> }) {
+function Home({ name, phones, offers, company, onReload }: { name: string; phones: string[]; offers: Offer[]; company?: string; onReload: () => Promise<void> }) {
   const push = usePushSubscription();
-  const { isEnabled } = push;
+  const { phoneId } = push;
+  const saved = phones.join(' '); // 배차 알림을 켠 폰. 서버의 초대 문서에만 있다
   const [alarm, setAlarm] = useState<'loading' | 'on' | 'off'>('loading');
   const [shortcut, setShortcut] = useState(isShortcut);
   const [prompt, setPrompt] = useState<InstallPrompt | null>(null);
@@ -189,9 +190,9 @@ function Home({ name, offers, company, onReload }: { name: string; offers: Offer
 
   useEffect(() => {
     let live = true;
-    isEnabled({ forDispatch: true }).then((on) => { if (live) setAlarm(on ? 'on' : 'off'); }, () => { if (live) setAlarm('off'); });
+    phoneId().then((id) => { if (live) setAlarm(id && Notification.permission === 'granted' && saved.split(' ').includes(id) ? 'on' : 'off'); }, () => { if (live) setAlarm('off'); });
     return () => { live = false; };
-  }, [isEnabled]);
+  }, [phoneId, saved]);
   // 이 화면이 뜬 뒤에 온 설치 물음만 쓴다 — 그 전에 잡힌 것은 손님용 앱을 설치하는 물음일 수 있다(ManifestSwitcher)
   useEffect(() => {
     const ready = (event: Event) => { event.preventDefault(); setPrompt(event as InstallPrompt); };
@@ -201,21 +202,23 @@ function Home({ name, offers, company, onReload }: { name: string; offers: Offer
     return () => { window.removeEventListener('beforeinstallprompt', ready); window.removeEventListener('appinstalled', done); };
   }, []);
 
-  const run = async (what: string, work: () => Promise<void>, failed: string) => {
+  const run = async (what: string, work: () => Promise<void>, failed: string | ((err: Error) => string)) => {
     if (busy) return;
     setBusy(what); setSay('');
-    try { await work(); } catch { setSay(failed); } finally { setBusy(''); }
+    try { await work(); } catch (err) { setSay(typeof failed === 'string' ? failed : failed(err as Error)); } finally { setBusy(''); }
   };
   const open = (id: string) => run(id, async () => {
     try { window.location.assign((await askServer<{ url: string }>('/api/driver-home', { action: 'open', offerId: id })).url); } catch (err) { await onReload(); throw err; }
   }, '배차를 열지 못했어요. 그 사이 닫혔을 수 있어요.');
   const turnOn = () => run('alarm', async () => {
-    if (!(await push.enable({ dispatchOnly: true }))) throw new Error('blocked');
-    setAlarm('on');
-  }, '알림을 켜지 못했어요. 폰 설정에서 이 화면의 알림을 허용해 주세요.');
+    const phone = await push.subscribe();
+    if (!phone) throw new Error('blocked');
+    await askServer('/api/driver-home', { action: 'alerts', phone: { endpoint: phone.endpoint, keys: phone.keys } });
+    await onReload(); // 서버의 목록에 이 폰이 들어왔는지로 켜짐을 정한다
+  }, (err) => (err.message === 'PUSH_NOT_SUPPORTED' ? '이 브라우저의 알림은 쓸 수 없어요. 크롬이나 사파리로 열어 주세요.' : '알림을 켜지 못했어요. 폰 설정에서 이 화면의 알림을 허용해 주세요.'));
   const turnOff = () => run('alarm', async () => {
     await askServer('/api/driver-home', { action: 'quiet', phone: await push.phoneId() }); // 이 폰의 다른 알림은 그대로 둔다
-    setAlarm('off');
+    await onReload();
   }, '알림을 끄지 못했어요. 다시 눌러 주세요.');
   const test = () => run('test', async () => {
     const { sent } = await askServer<{ sent: number }>('/api/driver-home', { action: 'test' });

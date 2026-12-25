@@ -22,53 +22,53 @@ export function usePushSubscription() {
   const [state, setState] = useState<PushState>(initialPushState);
   const [busy, setBusy] = useState(false);
 
-  /** dispatchOnly = 배차 화면(/driver)에서 켰다. 초대가 끝나면 서버가 이 주소를 지운다. 이 폰에서 사이트의 다른 알림도 켰으면 그 주소는 두고 배차도 받는다고만 적는다(dispatchToo). 어느 쪽을 먼저 켜도 같다. */
-  const enable = useCallback(async (options?: { dispatchOnly?: boolean }): Promise<boolean> => {
-    if (state === 'unsupported' || !user?.uid) return false;
+  /** 알림을 허락받고 이 브라우저의 주소를 만든다. 어디에도 적지 않는다: 적는 곳은 부르는 쪽이 정한다(enable, 배차 화면). 안 되면 null. */
+  const subscribe = useCallback(async () => {
+    if (state === 'unsupported' || !user?.uid) return null;
     const configured = getConfiguredVapidPublicKey();
     if (!configured) {
       console.error('[push] VITE_VAPID_PUBLIC_KEY not set');
-      return false;
+      return null;
     }
+    const perm = await Notification.requestPermission();
+    setState(perm as PushState);
+    if (perm !== 'granted') return null;
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toArrayBuffer(configured.bytes) });
+    } else {
+      const existingKey = getPushSubscriptionApplicationServerKeyBytes(sub.options?.applicationServerKey);
+      if (!existingKey) return null;
+      if (!isSameVapidPublicKey(existingKey, configured.bytes)) {
+        if (await sub.unsubscribe() !== true) return null;
+        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toArrayBuffer(configured.bytes) });
+      }
+    }
+    const { endpoint = '', keys = {} } = sub.toJSON() as { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
+    return { endpoint, keys, vapidPublicKey: configured.value };
+  }, [state, user]);
+
+  const enable = useCallback(async (): Promise<boolean> => {
+    if (state === 'unsupported' || !user?.uid) return false;
     setBusy(true);
     try {
-      const perm = await Notification.requestPermission();
-      setState(perm as PushState);
-      if (perm !== 'granted') return false;
-      const reg = await navigator.serviceWorker.ready;
-      let sub = await reg.pushManager.getSubscription();
-      if (!sub) {
-        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toArrayBuffer(configured.bytes) });
-      } else {
-        const existingKey = getPushSubscriptionApplicationServerKeyBytes(sub.options?.applicationServerKey);
-        if (!existingKey) return false;
-        if (!isSameVapidPublicKey(existingKey, configured.bytes)) {
-          if (await sub.unsubscribe() !== true) return false;
-          sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toArrayBuffer(configured.bytes) });
-        }
-      }
-      const subJson = sub.toJSON() as { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
-      const endpoint = subJson.endpoint || '';
-      const subId = btoa(endpoint).slice(-32);
-      const [{ doc, getDoc, setDoc, serverTimestamp }, { db }] = await Promise.all([
+      const phone = await subscribe();
+      if (!phone) return false;
+      const subId = btoa(phone.endpoint).slice(-32);
+      const [{ doc, setDoc, serverTimestamp }, { db }] = await Promise.all([
         import('firebase/firestore'), import('@/lib/firebase.js'),
       ]);
-      const reference = doc(db, 'push_subscriptions', `${user.uid}_${subId}`);
-      // 앞서 켠 것을 읽고 적는다. 사이트의 알림을 켜면서 이 폰에서 받던 배차 알림을 끄지 않게
-      const before = await getDoc(reference);
-      const old = before.exists() ? before.data() : null;
-      const dispatchOnly = !!options?.dispatchOnly && (!old || old.dispatchOnly === true);
-      const dispatchToo = !dispatchOnly && (!!options?.dispatchOnly || old?.dispatchOnly === true || old?.dispatchToo === true);
-      await setDoc(reference, {
-        uid: user.uid, endpoint, keys: subJson.keys || {}, vapidPublicKey: configured.value,
-        userAgent: navigator.userAgent, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...(dispatchOnly ? { dispatchOnly } : dispatchToo ? { dispatchToo } : {}),
+      await setDoc(doc(db, 'push_subscriptions', `${user.uid}_${subId}`), {
+        uid: user.uid, endpoint: phone.endpoint, keys: phone.keys, vapidPublicKey: phone.vapidPublicKey,
+        userAgent: navigator.userAgent, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
       });
       return true;
     } catch {
       console.error('[push] enable failed');
       return false;
     } finally { setBusy(false); }
-  }, [state, user]);
+  }, [state, user, subscribe]);
 
   const disable = useCallback(async (): Promise<boolean> => {
     if (!user?.uid) return false;
@@ -91,8 +91,7 @@ export function usePushSubscription() {
     } finally { setBusy(false); }
   }, [user]);
 
-  /** 배차 화면에서만 켠 폰은 다른 화면에는 꺼진 것으로 보인다 — 거기서 켜면 배차도 함께 받는 폰(dispatchToo)이 되어 초대가 끝나도 주소는 남고 배차만 꺼진다. */
-  const isEnabled = useCallback(async (options?: { serverOnly?: boolean; forDispatch?: boolean }): Promise<boolean> => {
+  const isEnabled = useCallback(async (options?: { serverOnly?: boolean }): Promise<boolean> => {
     const configured = getConfiguredVapidPublicKey();
     if (!configured) return false;
     const permission = typeof Notification !== 'undefined' ? Notification.permission : state;
@@ -109,17 +108,17 @@ export function usePushSubscription() {
     ]);
     const reference = doc(db, 'push_subscriptions', `${user.uid}_${subId}`);
     const snap = options?.serverOnly ? await getDocFromServer(reference) : await getDoc(reference);
-    if (!snap.exists()) return false;
-    const { dispatchOnly, dispatchToo } = snap.data();
-    return options?.forDispatch ? dispatchOnly === true || dispatchToo === true : dispatchOnly !== true;
+    return snap.exists();
   }, [state, user]);
 
-  /** 이 폰의 알림 주소 문서 이름에서 계정 번호 뒤쪽. 배차 알림만 끌 때 서버에 준다(api/driver-home.js). 알림을 켠 적이 없으면 ''. */
+  /** 이 브라우저의 알림 주소를 가리키는 이름. 배차 화면이 이 폰에서 켰는지 서버의 목록과 견준다(api/_shared/dispatch-members.js phoneIdOf). 주소가 없거나 지금 열쇠로 만든 것이 아니면 ''. */
   const phoneId = useCallback(async (): Promise<string> => {
-    if (state === 'unsupported') return '';
+    const configured = getConfiguredVapidPublicKey();
+    if (state === 'unsupported' || !configured) return '';
     const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
-    return sub ? btoa((sub.toJSON() as { endpoint?: string }).endpoint || '').slice(-32) : '';
+    const key = sub && getPushSubscriptionApplicationServerKeyBytes(sub.options?.applicationServerKey);
+    return key && isSameVapidPublicKey(key, configured.bytes) ? btoa((sub.toJSON() as { endpoint?: string }).endpoint || '').slice(-32) : '';
   }, [state]);
 
-  return { state, busy, enable, disable, isEnabled, phoneId };
+  return { state, busy, enable, disable, isEnabled, subscribe, phoneId };
 }
