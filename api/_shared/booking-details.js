@@ -4,6 +4,7 @@
 // productCode / isNoRideBooking / memoWithoutAirportNote from here.
 import { loadPricingSpec } from './pricing.js';
 import { planCardHead } from './pickup-time.js';
+import { AIRLINE_CODES } from './airline-codes.js';
 
 // 공항 칸: 터미널·편명(글자)과 짐 수(0 이상 숫자)만. 남는 칸이 없으면 airport 열쇠를 아예 넣지 않는다
 // (프롬프트가 "airport 칸이 있으면"으로 가르므로 빈 칸을 주면 빈 항공편 안내를 쓸 수 있다).
@@ -154,8 +155,8 @@ export const memoWithoutPickup = (memo) => String(memo || '').split(' | ').filte
 // 알 수 없어 **운행에 필요한 정해진 꼴만** 남긴다 — 새 조각은 여기 넣기 전에는 나가지 않는다. 저장된 메모·운영자 화면·시트는 그대로이고,
 // 수락한 기사 한 명은 수락 뒤 글에서 전체 메모를 받는다(dispatch-helpers.js acceptedBookingLines). 2026-12-23
 // 조각 꼴은 TourBookingDialog fullMemo · charterGuestMemo · charterCartItem · 예약 처리기의 공항 줄이 쓰는 것과 같아야 한다(시험이 잠금).
-// 편명의 항공사 코드에는 글자가 있다 — 숫자만 적힌 것(금액·전화번호)과 통화 이름은 편명이 아니다. 두 편을 나누는 기호는 src/lib/sameFlight.ts 처럼 넓게 받는다.
-const FLIGHT = '(?!(?:KRW|USD|JPY|CNY|EUR|TWD|HKD)[ -]?\\d)(?:[A-Z]{3}|[A-Z][A-Z0-9]|[0-9][A-Z])[ -]?\\d{1,4}[A-Z]?';
+// 편명은 우리가 아는 항공사 코드로 시작할 때만 읽는다 — 꼴만 보면 예약 조회번호(ABC123)나 금액(USD300)도 편명으로 지나간다. 두 편을 나누는 기호는 src/lib/sameFlight.ts 처럼 넓게 받는다.
+const FLIGHT = `(?:${AIRLINE_CODES})[ -]?\\d{1,4}[A-Z]?`;
 const OFFER_PARTS = [
   /^\d{1,3} pax$/, /^(EN|KO|JA|ZH)(\/[A-Z]{2})* driver$/, /^Vehicle: (staria|staria_9|sprinter|bus|vip)$/, /^(Date|Last day): \d{4}-\d{2}-\d{2}$/,
   /^Stay: (Seoul|at the destination|back to Seoul every day)$/, /^Terminal: T[12]$/, /^Time: \d{2}:\d{2}$/,
@@ -231,25 +232,29 @@ const sameTyped = (a, b) => a.replace(/[ -]/g, '').toUpperCase() === b.replace(/
 
 /**
  * 기사 글과 기사 화면이 읽을 예약. 손님이 바꾼 공항 칸만 메모의 옛 조각과 갈아 끼운 사본이고, 바꾼 적이 없으면 받은 예약 그대로다. 저장된 메모는 바꾸지 않는다.
- * 바뀌었는지는 첫 수정 기록의 바꾸기 전 값과 견준다 — 공항 칸에 못 담아 메모에만 있는 긴 편명을 "지웠다"로 읽지 않게.
+ * 손님이 손댄 칸은 수정 기록의 전·후로 안다 — 공항 칸에 못 담아 메모에만 있는 긴 편명(두 편)을 "지웠다"로 읽지 않고, 정말 지웠으면 옛 편명이 되살아나지 않게.
  */
 export function withCurrentAirport(booking) {
-  const edits = booking && Array.isArray(booking.modifications) ? booking.modifications : [];
-  const first = edits.map((m) => m && m.changes && m.changes.airport).find((c) => c && c.from !== undefined);
-  if (!first) return booking;
-  const now = Object.fromEntries(Object.keys(AIR_PIECES).map((key) => [key, airValue[key](booking.airport)]));
-  const changed = Object.keys(AIR_PIECES).filter((key) => !sameTyped(airValue[key](first.from), now[key]));
+  const edits = (booking && Array.isArray(booking.modifications) ? booking.modifications : [])
+    .map((m) => m && m.changes && m.changes.airport).filter((c) => c && c.from !== undefined);
+  if (!edits.length) return booking;
+  const keys = Object.keys(AIR_PIECES);
+  const now = Object.fromEntries(keys.map((key) => [key, airValue[key](booking.airport)]));
+  const changed = keys.filter((key) => {
+    const read = airValue[key];
+    const first = read(edits[0].from);
+    if (first && sameTyped(first, now[key])) return false; // 처음 값으로 되돌렸다 → 메모가 맞다
+    return edits.some((c) => !sameTyped(read(c.from), read(c.to))) || !sameTyped(first, now[key]);
+  });
   if (!changed.length) return booking;
 
-  const parts = memoWithoutAirportNote(typeof booking.memo === 'string' ? booking.memo : '', first.from).split(' | ').filter(Boolean);
-  if (parts.length && parts[0].startsWith('✈ ')) parts.shift();
-  const notes = parts.findIndex((part) => part.startsWith('Notes:')); // 여기부터는 손님이 적은 글이다
-  const kept = parts.flatMap((part, i) => {
-    if (notes >= 0 && i >= notes) return [part];
-    const key = changed.find((k) => part.startsWith(AIR_PIECES[k]));
+  // 정해진 꼴의 조각은 어디에 있든 갈아 끼운다. 수락 전 글은 요청 글 뒤에 붙은 조각도 읽는다(memoForDriverOffer).
+  const kept = memoWithoutAirportNote(typeof booking.memo === 'string' ? booking.memo : '', edits[0].from).split(' | ').flatMap((part) => {
+    if (part.trim().startsWith('✈')) return [];
+    const key = changed.find((k) => part.trim().startsWith(AIR_PIECES[k]));
     if (key) return now[key] ? [`${AIR_PIECES[key]}${now[key]}`] : [];
     // 도착 시각은 옛 비행기의 것이다 — 예약 창(charterGuestMemo)이 쓰는 글과 같게 알린다
-    if (changed.includes('flightNumber') && /^Flight arrives: \d{2}:\d{2}$/.test(part)) return [`${part} (entered before the flight number changed)`];
+    if (changed.includes('flightNumber') && /^Flight arrives: \d{2}:\d{2}$/.test(part.trim())) return [`${part.trim()} (entered before the flight number changed)`];
     return [part];
   });
   const bags = airBags(booking.airport);

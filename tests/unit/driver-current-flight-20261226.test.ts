@@ -143,10 +143,26 @@ describe('메모의 다른 글은 건드리지 않는다', () => {
     expect(next.memo).toBe('✈ 터미널 T2 | Terminal: T2 | Flight: KE5760 / OZ5210');
   });
 
-  it('요청 글 안의 글자, 투어 이름, 맨 끝 시간대 조각은 남는다', () => {
+  it('요청 글, 투어 이름, 맨 끝 시간대 조각은 남고, 요청 글 뒤에 붙은 옛 편명 조각은 바뀐다', () => {
     const memo = `${NOTE} | Tour: Seoul City Full-Day Tour | 2 pax | EN driver | Notes: I said KE001 | Flight: KE001 | Slot: am @ 09:00`;
     const next = withCurrentAirport(changed({ airport: { ...AIRPORT, flightNumber: 'OZ202' }, memo }));
-    expect(next.memo).toBe('✈ 터미널 T1 · 편명 OZ202 · 수하물 3개(S1·M0·L2) | Tour: Seoul City Full-Day Tour | 2 pax | EN driver | Notes: I said KE001 | Flight: KE001 | Slot: am @ 09:00');
+    expect(next.memo).toBe('✈ 터미널 T1 · 편명 OZ202 · 수하물 3개(S1·M0·L2) | Tour: Seoul City Full-Day Tour | 2 pax | EN driver | Notes: I said KE001 | Flight: OZ202 | Slot: am @ 09:00');
+    expect(memoForDriverOffer(next.memo)).not.toContain('KE001');
+  });
+
+  it('두 편을 적은 손님이 편명을 바꿨다가 지우면 처음 편명이 되살아나지 않는다', async () => {
+    const memo = 'Terminal: T1 | Flight: KE5760 / OZ5210 | Flight arrives: 09:15';
+    const first = { terminal: 'T1' };
+    const booking = await guestChanges({ ...BOOKING, airport: first, memo }, { airport: { ...first, flightNumber: 'OZ202' } }, { airport: first });
+    for (const text of await dispatchAndAccept(booking)) expect(text).not.toMatch(/KE5760|OZ5210|OZ202/);
+  });
+
+  it('편명 칸에 적은 항공사 예약 조회번호는 수락 전 글에 나가지 않는다', async () => {
+    for (const typed of ['ABC123', 'QWE 4567', 'AB1234']) {
+      const booking = await guestChanges(BOOKING, { airport: { ...AIRPORT, flightNumber: typed } });
+      expect(buildDispatchText('ORD1', booking), typed).not.toContain(typed);
+      expect(acceptedBookingLines(booking).join('\n'), typed).toContain(typed);
+    }
   });
 
   it('메모가 비고 제 칸에 편명이 있는 예약도 새 값으로 나간다', () => {
