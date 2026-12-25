@@ -65,11 +65,11 @@ describe('운행종료로 바꾼 뒤 환불·취소한 예약', () => {
     const { computeAccountingData } = await vi.importActual<typeof import('@/components/admin/accountingExport')>('@/components/admin/accountingExport');
     // 거래일 원화가 저장된 예약도 매출이 되살아나지 않는다
     h.rows = [...LIVE, { ...CLOSED[0], amountKRW: 5_000_000, capturedExchangeRate: 1000 }, ...CLOSED.slice(1)];
-    h.costs = [{ id: 'plain', driverFee: 10_000 }, { id: 'refunded', driverFee: 8_000, tollCost: 500 }, { id: 'canceled', driverFee: 0 }];
+    h.costs = [{ id: 'plain', driverFee: 10_000 }, { id: 'refunded', driverFee: 8_000, tollCost: 500, overtimeKRW: 30_000 }, { id: 'canceled', driverFee: 0 }];
     show(<ProfitSettlement />);
     const line = (await screen.findByText('손님-refunded')).closest('tr')!;
     expect(within(line).getByText('$0')).toBeInTheDocument();
-    expect(within(line).getByText('취소·환불: 매출 0원, 적어 둔 금액만')).toBeInTheDocument();
+    expect(within(line).getByText('취소·환불: 매출 0원, 적어 둔 비용만')).toBeInTheDocument();
     for (const name of ['손님-canceled', '손님-calendar']) expect(screen.queryByText(name)).toBeNull(); // 적은 금액이 없으면 지어내지 않는다
     const card = (label: string) => screen.getByText(label, { selector: 'p' }).parentElement!;
     await waitFor(() => expect(card('총 매출')).toHaveTextContent('123,000원')); // 환율을 받은 뒤
@@ -81,7 +81,7 @@ describe('운행종료로 바꾼 뒤 환불·취소한 예약', () => {
     const [bookings, costs, { period, fallbackRate }] = h.exportXlsx.mock.calls[0];
     const { summary, sales } = computeAccountingData(bookings, costs, fallbackRate, period);
     expect(summary).toMatchObject({ count: 3, totalRevenueKRW: 123_000, totalCostKRW: 18_500, netProfitKRW: 104_500 });
-    expect(sales.find((row) => row.orderId === 'refunded')).toMatchObject({ amountUSD: 0, revenueKRW: 0, status: 'REFUNDED' });
+    expect(sales.find((row) => row.orderId === 'refunded')).toMatchObject({ amountUSD: 0, revenueKRW: 0, overtimeKRW: 0, status: 'REFUNDED' });
   });
 
   it('손익 정산: 환불된 예약뿐인 달은 비용까지 읽은 뒤에야 예약 없음이라고 한다', async () => {

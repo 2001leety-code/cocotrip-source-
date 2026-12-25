@@ -196,15 +196,21 @@ export default function ProfitSettlement() {
     () => bookings.filter((b) => !b.closed || Object.values(costs.get(b.bookingId) || EMPTY_COST).some((won) => won !== 0)),
     [bookings, costs],
   );
+  // 추가 요금은 받은 돈(매출)이라 돌려준 예약에서는 0원으로 센다. 적어 둔 값은 지우지 않는다(수정을 누르면 보인다).
+  const counted = useMemo(() => {
+    const out = new Map(costs);
+    for (const b of rows) if (b.closed) out.set(b.bookingId, { ...(costs.get(b.bookingId) || EMPTY_COST), overtimeKRW: 0 });
+    return out;
+  }, [rows, costs]);
 
   const enriched = useMemo(() => {
     return rows.map((b) => {
-      const c = costs.get(b.bookingId) || EMPTY_COST;
+      const c = counted.get(b.bookingId) || EMPTY_COST;
       // Bug #16 fix: 거래시점 KRW(amountKRW) 또는 거래시점 환율(capturedExchangeRate) 우선 사용.
       // 현재 라이브 환율(exchangeRate)은 두 값 모두 없는 구버전 booking 에만 폴백으로 사용됨.
       return { ...b, ...c, ...enrichBooking(b.tourPriceUSD, c, exchangeRate, b.amountKRW, b.capturedExchangeRate) };
     });
-  }, [rows, costs, exchangeRate]);
+  }, [rows, counted, exchangeRate]);
 
   const { totalRev, totalCost, totalProfit, avgMargin } = summarizeSettlement(enriched);
 
@@ -318,7 +324,7 @@ export default function ProfitSettlement() {
                   paymentMethod: b.paymentMethod,
                   closed: b.closed,
                 })),
-                costs,
+                counted,
                 { period: month, fallbackRate: exchangeRate },
               );
             } catch (err) {
@@ -378,7 +384,8 @@ export default function ProfitSettlement() {
             <tbody>
               {enriched.map((row) => {
                 const isEditing = editingId === row.bookingId && costState === 'live'; // 다시 읽는 동안에는 열어 둔 칸도 옛 금액을 보이지 않는다
-                const cell = (key: keyof CostRow) => ({ value: editDraft[key] === undefined ? row[key] : editDraft[key], onChange: (e: ChangeEvent<HTMLInputElement>) => editCell(key, row[key], Number(e.target.value)) });
+                const saved = costs.get(row.bookingId) || EMPTY_COST; // 고치는 칸은 센 값이 아니라 저장된 값
+                const cell = (key: keyof CostRow) => ({ value: editDraft[key] === undefined ? saved[key] : editDraft[key], onChange: (e: ChangeEvent<HTMLInputElement>) => editCell(key, saved[key], Number(e.target.value)) });
                 return (
                   <tr key={row.bookingId} className="border-b border-white/[0.04] hover:bg-gray-800/20 transition-colors">
                     <td data-label="예약" className="p-3">
@@ -391,7 +398,7 @@ export default function ProfitSettlement() {
                       <div className="min-w-0">
                         <div className="font-medium text-gray-200 text-xs">{row.tourName}</div>
                         <div className="text-xs text-slate-400">{row.customer}</div>
-                        {row.closed && <div className="text-xs text-amber-300">취소·환불: 매출 0원, 적어 둔 금액만</div>}
+                        {row.closed && <div className="text-xs text-amber-300">취소·환불: 매출 0원, 적어 둔 비용만</div>}
                       </div>
                     </td>
                     <td data-label="매출(달러)" className="p-3 text-right text-gray-300">${row.tourPriceUSD.toFixed(0)}</td>
