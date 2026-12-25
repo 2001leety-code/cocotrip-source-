@@ -172,6 +172,13 @@ function isSoldAddOns(part) {
 }
 // 여기부터는 손님이 적은 글이다: 예약 창은 모두 요청 글(Notes)을 뒤에 적고, 내 예약의 변경 사유(Change request)도 뒤에 붙는다(booking-memo-append.js)
 const guestTextAt = (parts) => { const at = parts.findIndex((part) => /^\s*(Notes|Change request):/.test(part)); return at < 0 ? parts.length : at; };
+/** 처음 메모가 비었던 예약의 메모는 모두 손님의 변경 사유다(booking-memo-append.js 는 그때 머리를 안 붙인다) → 읽을 때 머리를 붙여 예약 창이 적은 조각으로 읽지 않는다. */
+export function markGuestMemo(booking) {
+  const edits = booking && Array.isArray(booking.modifications) ? booking.modifications : [];
+  const first = edits.map((m) => m && m.changes && m.changes.memo).find(Boolean);
+  const blank = first && !(typeof first.from === 'string' && first.from.trim());
+  return blank && booking.memo && guestTextAt(String(booking.memo).split(' | ')) > 0 ? { ...booking, memo: `Change request: ${booking.memo}` } : booking;
+}
 /** 메모를 [예약 창이 적은 조각, 손님이 적은 글] 로 나눈다. */
 export function splitGuestText(memo) {
   const parts = String(memo || '').split(' | ');
@@ -247,7 +254,8 @@ const sameTyped = (a, b) => a.replace(/[ -]/g, '').toUpperCase() === b.replace(/
  * flightNow = 바뀐 뒤의 항공편 한 줄. 요청 글에 옛 편명이나 다른 일행의 편명이 있어도 기사가 헷갈리지 않게 따로 보인다. 저장하지 않는다.
  * 손님이 손댄 칸은 수정 기록의 전·후로 안다 — 공항 칸에 못 담아 메모에만 있는 긴 편명(두 편)을 "지웠다"로 읽지 않고, 정말 지웠으면 옛 편명이 되살아나지 않게.
  */
-export function withCurrentAirport(booking) {
+export function withCurrentAirport(stored) {
+  const booking = markGuestMemo(stored);
   const edits = (booking && Array.isArray(booking.modifications) ? booking.modifications : [])
     .map((m) => m && m.changes && m.changes.airport).filter((c) => c && c.from !== undefined);
   if (!edits.length) return booking;
@@ -263,9 +271,6 @@ export function withCurrentAirport(booking) {
 
   const parts = memoWithoutAirportNote(typeof booking.memo === 'string' ? booking.memo : '', edits[0].from).split(' | ');
   if (parts[0].startsWith('✈ ')) parts.shift();
-  // 처음 메모가 비었으면 지금 메모는 모두 손님의 변경 사유다(booking-memo-append.js)
-  const typed = booking.modifications.some((m) => m && m.changes && m.changes.memo && !m.changes.memo.from);
-  if (typed && parts[0] && guestTextAt(parts) > 0) parts[0] = `Change request: ${parts[0]}`;
   const notes = guestTextAt(parts);
   const kept = parts.flatMap((part, i) => {
     if (i >= notes) return [part]; // 요청 글에는 다른 일행의 편명이 있을 수 있다 — 한 글자도 바꾸지 않는다

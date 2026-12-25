@@ -177,6 +177,18 @@ describe('메모의 다른 글은 건드리지 않는다', () => {
     expect(withCurrentAirport(empty).memo).toBe(`✈ 편명 OZ202 | Change request: ${parents}`);
   });
 
+  it('처음 메모가 비었던 예약: 변경 사유에 적은 다른 일행의 도착 정보를 이 손님 것으로 읽지 않는다', async () => {
+    const start = { ...BOOKING, airport: null, memo: '' };
+    for (const changes of [[{ memo: 'Flight arrives: 23:50' }], [{ memo: 'Terminal: T1' }, { memo: 'Flight arrives: 23:50' }], [{ memo: 'Flight: 7C1102' }, { memo: 'Terminal: T1' }]]) {
+      const booking = await guestChanges(start, ...changes);
+      const shown = offerDetails(booking);
+      expect(shown.flight).toBe('');
+      expect(shown.notes).toEqual(['손님 요청이나 메모가 있어요. 내용은 운영자에게 확인해 주세요.']);
+      expect(buildDispatchText('ORD1', booking)).not.toMatch(/T1|23:50|7C1102/);
+      expect(acceptedBookingLines(booking).join('\n')).toContain('메모: Change request: ');
+    }
+  });
+
   it('메모가 비고 제 칸에 편명이 있는 예약도 새 값으로 나간다', () => {
     const lines = acceptedBookingLines(changed({ tourDate: '2099-03-04', memo: null, terminal: 'T1', flightNumber: 'KE001', airport: { terminal: 'T2', flightNumber: 'OZ202' } }, null)).join('\n');
     expect(lines).toContain('✈ 터미널 T2 · 편명 OZ202');
