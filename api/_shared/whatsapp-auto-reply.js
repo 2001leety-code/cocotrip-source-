@@ -343,6 +343,8 @@ async function answerTurn(turn, input) {
   // A reply that did not go out is not kept.
   await update({ status, needsStaff, ...(status === 'failed' ? { text: '', textKo: '' } : {}), ...(status === 'unknown' ? {} : { unsentUntilMs: null }) });
   if (status !== 'sent') await tell(status === 'failed' ? 'handed' : 'unknown');
+  // Answered, but the team was not told that the rest is theirs: once more now, and then every 5 minutes.
+  else if (answer.escalate && !told && await alert(answer.reason, { count: turn.waiting }) !== true) await update({ alertOwed: true }, [messageId]);
   return { code: status === 'sent' ? 'SENT' : status === 'failed' ? 'FAILED' : 'UNKNOWN', escalated: answer.escalate };
 }
 
@@ -350,15 +352,18 @@ async function answerTurn(turn, input) {
 export async function alertStuckAutoReplies({ db, now = Date.now, alert }) {
   const nowMs = now();
   const snapshot = await db.collection(AUTO_REPLIES).where('status', 'in', ['waiting', 'answering', 'sending']).limit(50).get();
-  const stuck = snapshot.docs.filter(doc => doc.data().updatedAtMs <= nowMs - STUCK_AFTER_MS);
+  const owed = await db.collection(AUTO_REPLIES).where('alertOwed', '==', true).limit(50).get();
+  const stuck = [...snapshot.docs.filter(doc => doc.data().updatedAtMs <= nowMs - STUCK_AFTER_MS), ...owed.docs];
   if (!stuck.length) return { stuck: 0 };
-  const alerted = await alert(stuck.some(doc => doc.data().reason === 'danger') ? 'danger' : stuck.some(doc => doc.data().status === 'sending') ? 'unknown' : 'stuck', { count: stuck.length });
+  const alerted = await alert(stuck.some(doc => doc.data().reason === 'danger') ? 'danger' : stuck.some(doc => doc.data().status === 'sending') ? 'unknown' : owed.docs.length ? 'handed' : 'stuck', { count: stuck.length });
   if (alerted !== true) return { stuck: stuck.length, alerted: false };
   await db.runTransaction(async tx => {
     const rows = [];
     for (const doc of stuck) rows.push(await tx.get(doc.ref));
     rows.forEach((row, index) => {
       if (!row.exists || row.data().updatedAtMs !== stuck[index].data().updatedAtMs) return;
+      // The guest has the reply: only the alert was missing.
+      if (row.data().alertOwed === true) { tx.set(stuck[index].ref, { alertOwed: false, updatedAtMs: nowMs }, { merge: true }); return; }
       tx.set(stuck[index].ref, { status: row.data().status === 'sending' ? 'unknown' : 'handed', reason: 'STUCK', needsStaff: true, updatedAtMs: nowMs }, { merge: true });
     });
   });

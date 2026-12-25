@@ -432,6 +432,15 @@ describe('what a person must decide', () => {
     expect(context.sent[0].text).toContain(chatFailureReply('en').undelivered);
     expect(context.sent[0].text).not.toContain('Our team will check');
     expect(context.rows()[0].textKo).toContain(chatFailureReply('ko').undelivered);
+    // The team hears it later, once, and the guest's reply stays as it is.
+    expect(context.alerts).toHaveLength(2);
+    expect(context.rows()[0]).toMatchObject({ status: 'sent', alertOwed: true });
+    const alert = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+    expect(await alertStuckAutoReplies({ db: context.db, now: context.now, alert })).toMatchObject({ alerted: false });
+    expect(await alertStuckAutoReplies({ db: context.db, now: context.now, alert })).toMatchObject({ stuck: 1, alerted: true });
+    expect(await alertStuckAutoReplies({ db: context.db, now: context.now, alert })).toEqual({ stuck: 0 });
+    expect(alert).toHaveBeenLastCalledWith('handed', { count: 1 });
+    expect(context.rows()[0]).toMatchObject({ status: 'sent', needsStaff: true, alertOwed: false });
   });
   it('the same reason again within ten minutes does not ring twice, somebody hurt always does', async () => {
     const context = setup({ model: pick('handoff', 'en', 'none') });
@@ -565,8 +574,9 @@ describe('a run that stopped half way', () => {
     await context.ask('my friend fell and is bleeding');
     context.advance(4 * 60_000);
     const alert = vi.fn(async () => true);
-    expect(await alertStuckAutoReplies({ db: context.db, now: context.now, alert })).toMatchObject({ stuck: 1, alerted: true });
-    expect(alert).toHaveBeenCalledWith('danger', { count: 1 });
+    expect(await alertStuckAutoReplies({ db: context.db, now: context.now, alert })).toMatchObject({ stuck: 2, alerted: true });
+    expect(alert).toHaveBeenCalledWith('danger', { count: 2 });
+    expect(context.rows()[0]).toMatchObject({ status: 'sent', needsStaff: true, alertOwed: false });
     expect(context.rows()[1]).toMatchObject({ status: 'handed', needsStaff: true });
     expect(context.sent).toHaveLength(1);
   });
