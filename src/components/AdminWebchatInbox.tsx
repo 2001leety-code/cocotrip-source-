@@ -6,7 +6,7 @@ import { useKorean, useReplyKoreanEnabled } from '@/lib/replyKorean';
 import { adminWebchatInboxCopy } from '@/lib/adminWebchatInboxCopy';
 import { isWebchatDetail, isWebchatOverview, isWebchatReply, type WebchatDetail, type WebchatOverview } from '@/lib/adminWebchatInboxContract';
 
-interface Props { language: Language; previewMode?: boolean; previewData?: WebchatOverview; previewDetails?: Record<string, WebchatDetail> }
+interface Props { language: Language; previewMode?: boolean; previewData?: WebchatOverview; previewDetails?: Record<string, WebchatDetail>; /** 알림에서 온 대화 */ openId?: string }
 type Account = { uid: string; getIdToken: () => Promise<string> } | null;
 type ReplyRequest = { sessionId: string; requestId: string; text: string; expectedLastMessageAtMs: number };
 const buttonClass = 'inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-white/20 px-3 py-2 text-sm font-semibold text-slate-100 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-50';
@@ -22,7 +22,7 @@ async function getToken(account: NonNullable<Account>, signal: AbortSignal) {
   } finally { signal.removeEventListener('abort', abort); }
 }
 
-function WebchatContent({ language, previewMode = false, previewData, previewDetails, account }: Props & { account: Account }) {
+function WebchatContent({ language, previewMode = false, previewData, previewDetails, openId = '', account }: Props & { account: Account }) {
   const copy = adminWebchatInboxCopy[language] || adminWebchatInboxCopy.en;
   const id = useId();
   const [previewAt] = useState(() => Date.now());
@@ -138,6 +138,20 @@ function WebchatContent({ language, previewMode = false, previewData, previewDet
     setWriting(on);
     if (on) setReview(false);
   }
+
+  // 알림을 눌러 왔을 때 그 대화를 한 번 연다. 목록에 없으면 아무것도 하지 않는다.
+  const openedId = useRef('');
+  const target = openId && data ? data.sessions.findIndex(item => item.sessionId === openId) : -1;
+  useEffect(() => {
+    if (target < 0 || openedId.current === openId) return;
+    const timer = window.setTimeout(() => {
+      openedId.current = openId;
+      setPage(Math.floor(target / 5));
+      void show(openId);
+      document.getElementById(`${id}-title`)?.scrollIntoView?.({ block: 'start' });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  });
 
   async function sendReply() {
     if (previewMode || !account || !detail || sending || (writing && !pending.current) || (!review && !pending.current)) return;

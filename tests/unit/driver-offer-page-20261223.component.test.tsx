@@ -7,8 +7,8 @@ import { driverOfferPage } from '../../api/_shared/driver-offer-page.js';
 const OPEN = { state: 'open', driverName: '김가짜', payKrw: 80000, seen: 's1', msLeft: 1_700_000, summary: { date: '2027-01-15', lastDay: '', ask: [], time: '14:30', pax: 4, from: '인천국제공항', to: '서울 명동' } };
 const ACCEPTED = { state: 'accepted', driverName: '김가짜', payKrw: 80000, changedAfter: false, closesInMs: 5 * 86_400_000, summary: OPEN.summary, details: { product: 'DMZ 파주 투어 (1일)', van: false, missing: [], guest: 'TEST', phone: '+82 10-0000-0000', tel: '+821000000000', messenger: '', pickup: '가짜공항', dropoff: '가짜호텔 1층', flight: '', notes: [] } };
 type Json = Record<string, unknown>;
-/** 서버처럼: 손님 정보는 guest 로 물은 답에만 있다 */
-const bare = (data: Json, action: unknown): Json => (data && data.state === 'accepted' && action !== 'guest' ? { state: 'accepted', driverName: data.driverName } : data);
+/** 서버처럼: 손님 정보는 guest 로 물은 답에만 있다. 단추(step)의 답은 시험이 적은 그대로다 */
+const bare = (data: Json, action: unknown): Json => (data && data.state === 'accepted' && action !== 'guest' && action !== 'step' ? { state: 'accepted', driverName: data.driverName } : data);
 let answers: Json[] = [];
 let sent: Json[] = [];
 
@@ -630,4 +630,136 @@ it('임시 열쇠가 지났으면 바로가기에서 다시 열라고 한다', a
 it('카카오톡 링크로 연 화면에는 바로가기 이야기가 없다', async () => {
   await open(OPEN);
   expect(view().innerHTML).not.toMatch(/바로가기|\/driver"/);
+});
+
+it('다른 회사가 보낸 배차는 누가 보냈고 누가 돈을 주는지 보이고, 운영자 대신 그 회사에 물어보라고 한다', async () => {
+  const from = { sender: '가짜관광$&', payNote: '기름값·통행료 포함. 운행한 날 가짜관광$&에서 드려요.' };
+  await open({ ...OPEN, ...from }, { ...ACCEPTED, ...from, stops: [] });
+  expect(view().querySelector('.from')!.textContent).toBe('가짜관광$&에서 보낸 배차');
+  expect(view().textContent).toContain('운행한 날 가짜관광$&에서 드려요.');
+  expect(view().textContent).not.toMatch(/운영자|먼저 수락한/);
+  type('01000000000'); await press('수락하기');
+  expect(view().textContent).toContain('가짜호텔');
+  expect(view().textContent).not.toContain('운영자');
+});
+
+it('운행하는 날: 길찾기가 타는 곳에서 내리는 곳으로 바뀌고, 누른 단추가 서버로 간다. 통신이 끊겨도 주소는 남는다', async () => {
+  const ride = (steps: Json, more = {}) => ({ ...ACCEPTED, known: true, day: { open: true, steps, map: { pickup: '가짜공항', dropoff: '가짜호텔' } }, ...more });
+  /** 단추의 답: 손님 정보도 주소도 없다 */
+  const pressed = (steps: Json) => ({ state: 'accepted', driverName: ACCEPTED.driverName, known: true, day: { open: true, steps } });
+  await open(ride({}));
+  const map = () => [...view().querySelectorAll('.map a')].map((a) => decodeURIComponent(a.getAttribute('href')!));
+  expect(map()).toEqual(['https://map.kakao.com/link/search/가짜공항', 'https://map.naver.com/p/search/가짜공항']);
+  answers = [pressed({ go: Date.parse('2027-01-15T04:05:00Z') })]; sent = [];
+  await press('출발했어요');
+  expect(view().textContent).toContain('가짜호텔 1층'); // 보던 주소는 그대로다
+  expect(sent[0]).toMatchObject({ action: 'step', step: 'go' });
+  const buttons = () => [...view().querySelectorAll('.steps button')] as HTMLButtonElement[];
+  expect(buttons().map((b) => [b.textContent, b.className, b.disabled])).toEqual([['출발했어요오후 1시 5분', 'done', true], ['타는 곳에 왔어요', 'next', false], ['손님 태웠어요', '', false], ['끝났어요', '', false]]);
+  answers = [];
+  await press('타는 곳에 왔어요');
+  expect(view().textContent).toContain('알리지 못했어요');
+  expect(view().textContent).toContain('가짜호텔');
+  // 그 사이 내리는 곳이 바뀌었다: 누른 답만으로는 길찾기가 나오지 않고, 바로 다시 물은 지금의 주소로 나온다
+  answers = [pressed({ aboard: 1 })]; sent = [];
+  await press('손님 태웠어요');
+  expect(map()).toEqual([]);
+  expect(view().textContent).toContain('지금 주소를 확인하고 있어요');
+  expect(sent.map((one) => one.action)).toEqual(['step', 'guest']);
+  const now = ride({ aboard: 1 }, { details: { ...ACCEPTED.details, dropoff: '새가짜호텔 3층' } });
+  answers = [{ ...now, day: { open: true, steps: { aboard: 1 }, map: { pickup: '가짜공항', dropoff: '새가짜호텔' } } }];
+  await vi.advanceTimersByTimeAsync(5100);
+  expect(map()[0]).toBe('https://map.kakao.com/link/search/새가짜호텔'); // 층과 호수는 넘기지 않는다
+  expect(view().textContent).toContain('새가짜호텔 3층');
+});
+
+it('지도 앱에는 칸에 보이는 글만 넘어간다. 모르는 주소면 비어 있고, 고친 말은 다시 그려도 남는다', async () => {
+  const ride = (dropoff: string, steps: Json = {}) => ({ ...ACCEPTED, known: true, details: { ...ACCEPTED.details, dropoff }, day: { open: true, steps, map: { pickup: '', dropoff: '' } } });
+  await open(ride('가짜빌라 703 비번 1234'));
+  const box = () => view().querySelector('.find') as HTMLInputElement;
+  const links = () => [...view().querySelectorAll('.map a')] as HTMLAnchorElement[];
+  expect([view().querySelector('label[for=find]')!.textContent, box().value]).toEqual(['타는 곳, 지도에서 찾을 말', '']);
+  const click = new MouseEvent('click', { bubbles: true, cancelable: true }); links()[0].dispatchEvent(click);
+  expect(click.defaultPrevented).toBe(true); // 빈칸으로는 열리지 않는다
+  box().value = ' 새견본역 '; box().dispatchEvent(new Event('input'));
+  expect(links().map((a) => decodeURIComponent(a.href))).toEqual(['https://map.kakao.com/link/search/새견본역', 'https://map.naver.com/p/search/새견본역']);
+  answers = []; await press('출발했어요');
+  expect(box().value).toBe(' 새견본역 ');
+  answers = [{ state: 'accepted', driverName: ACCEPTED.driverName, known: true, day: { open: true, steps: { aboard: 1 } } }, ride('가짜빌라 703 비번 1234', { aboard: 1 })];
+  await press('손님 태웠어요'); await vi.advanceTimersByTimeAsync(5100);
+  expect([view().querySelector('label[for=find]')!.textContent, box().value]).toEqual(['내리는 곳, 지도에서 찾을 말', '']); // 주소가 바뀌면 고친 말도 새로
+});
+
+it('주소를 통째로 붙이거나 호수, 비밀번호, 전화번호가 보이면 지도 앱을 열지 않는다. 고친 말은 다른 배차로 넘어가지 않는다', async () => {
+  const address = '가짜빌라 703 비번 1234';
+  const ride = (state = 'accepted') => ({ ...ACCEPTED, state, known: true, details: { ...ACCEPTED.details, guest: '박손님이 Jonathan Li', pickup: address, dropoff: '가짜빌라 김가짜 (2층 옆문 2468)' }, day: { open: true, steps: {}, map: { pickup: '', dropoff: '' } } });
+  await open(ride());
+  const box = () => view().querySelector('.find') as HTMLInputElement;
+  const go = (text: string) => { box().value = text; box().dispatchEvent(new Event('input')); const click = new MouseEvent('click', { bubbles: true, cancelable: true }); click.preventDefault = vi.fn(click.preventDefault.bind(click)); view().querySelector('.map a')!.dispatchEvent(click); return !click.defaultPrevented; };
+  expect([address, '가짜빌라 302호', '가짜아파트 101동', '김가짜 01000001111', '공동현관 #12', '가짜빌라/PIN2468', '서울역 앞 김가짜님', '가짜빌라 김가짜 (2층 옆문 2468)', '가짜빌라 공동문 번호 2468', '가짜빌라 jonathan', '가짜빌라 박손님이'].map(go)).toEqual(Array(11).fill(false));
+  expect(view().querySelector('.map a')!.hasAttribute('href')).toBe(false); // 길게 눌러 새 탭으로 여는 길도 없다
+  expect(view().querySelector('.tip')!.textContent).toContain('도로명이나 건물 이름만 남겨 주세요');
+  expect(['가짜빌라', '서울 중구 퇴계로 77', '2호선 강남역', '역삼1동 새견본빌딩'].map(go)).toEqual([false, true, true, true]); // 예약에 있던 말은 한 번 더 묻는다
+  answers = [ride(), ride(), ride()]; history.replaceState(null, '', `#t=${'B'.repeat(43)}`); window.dispatchEvent(new Event('hashchange'));
+  await vi.advanceTimersByTimeAsync(50);
+  expect(box().value).toBe('');
+});
+
+it('주소의 일부만 붙여도 거기 있던 숫자는 지도로 넘기지 않고, 나머지 옮긴 말은 한 번 더 묻는다', async () => {
+  const pickup = '12, Example-ro 34beon-gil, Mapo-gu, Seoul (Amy Li, gate code 2468, call when you are in front)';
+  const ride = { ...ACCEPTED, known: true, details: { ...ACCEPTED.details, guest: '', pickup, dropoff: '가짜시 견본로 15 가짜빌라 Amy Li 옆문 2468 (302호) 김영길 1357' }, day: { open: true, steps: {}, map: { pickup: '', dropoff: '' } } };
+  await open(ride);
+  const box = view().querySelector('.find') as HTMLInputElement;
+  const link = view().querySelector('.map a') as HTMLAnchorElement;
+  /** 칸에 적었을 때: 바로 열리면 open, 한 번 더 물으면 again, 막으면 no */
+  const tryText = (text: string) => {
+    box.value = text; box.dispatchEvent(new Event('input'));
+    if (link.hasAttribute('href')) return 'open';
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    return link.hasAttribute('href') ? 'again' : 'no';
+  };
+  expect(box.maxLength).toBeGreaterThan(240); // 긴 주소가 칸에서 잘려 견주지 못하는 일이 없게
+  for (const text of [pickup, pickup.slice(0, 80), pickup.slice(-60), 'Amy Li, gate 2468', '가짜빌라 Amy Li 옆문 2468', '가짜빌라 옆문으로 2468', '견본로 15 가짜빌라 2468', 'apt 2468', 'bistro 2468']) expect([text, tryText(text)]).toEqual([text, 'no']);
+  // 도로명과 번호처럼 보여도 예약에서 옮긴 숫자는 기사님이 한 번 더 본다. "김영길 1357"은 이름과 비밀번호일 수 있다
+  for (const text of ['Seoul (Amy Li', '가짜빌라 Amy Li 옆문', '가짜시 견본로 15 가짜빌라', '견본로 15', '12, Example-ro', '가짜빌라 김영길 1357', '가짜빌라', '새견본로 77']) expect([text, tryText(text)]).toEqual([text, 'again']);
+  for (const text of ['가상대로 77', '인천공항 제2터미널', '가상역 3번 출구']) expect([text, tryText(text)]).toEqual([text, 'open']);
+});
+
+it('이름과 번호 한 마디만 옮겨도 한 번 더 묻는다. 다른 주소의 글과 이어 붙여 읽지 않는다', async () => {
+  await open({ ...ACCEPTED, known: true, details: { ...ACCEPTED.details, guest: '', pickup: '가짜빌라 김영길 1357', dropoff: '여객터미널 3층' }, day: { open: true, steps: {}, map: { pickup: '', dropoff: '' } } });
+  const box = view().querySelector('.find') as HTMLInputElement;
+  const link = view().querySelector('.map a') as HTMLAnchorElement;
+  for (const text of ['김영길 1357', '영길 1357', '새길 1357']) {
+    box.value = text; box.dispatchEvent(new Event('input'));
+    expect([text, link.hasAttribute('href')]).toEqual([text, false]);
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(view().querySelector('.tip')!.textContent).toContain('비밀번호가 없으면 한 번 더');
+  }
+});
+
+it('예약에서 옮긴 말은 터미널이나 출구가 붙어 있어도, 이름만이어도, 다른 글자여도 그냥 넘어가지 않는다', async () => {
+  const pickup = '한빛빌라 김영길 1357 터미널 맞은편 (王小明, 정 가 람, 7번 출구 옆 88)';
+  await open({ ...ACCEPTED, known: true, details: { ...ACCEPTED.details, guest: '', pickup, dropoff: '2호선 가상역 9번 출구 이도령' }, day: { open: true, steps: {}, map: { pickup: '', dropoff: '' } } });
+  const box = view().querySelector('.find') as HTMLInputElement;
+  const link = view().querySelector('.map a') as HTMLAnchorElement;
+  const opens = (text: string) => { box.value = text; box.dispatchEvent(new Event('input')); return link.hasAttribute('href'); };
+  for (const text of ['김영길 1357', '김영길 1357 터미널', '1357 터미널', '김영길', '영길', '김.영.길', '王小明', '정가람', '가람', '이도령 9번 출구', '7번 출구', '88']) expect([text, opens(text)]).toEqual([text, false]);
+  for (const text of ['서울 중구 퇴계로 22', '인천공항 제1여객터미널']) expect([text, opens(text)]).toEqual([text, text.includes('퇴계로')]);
+});
+
+it('숫자 없는 주소를 통째로 적으면 한 번 더 물은 뒤에 연다', async () => {
+  await open({ ...ACCEPTED, known: true, details: { ...ACCEPTED.details, pickup: 'Pine Fake 게스트하우스' }, day: { open: true, steps: {}, map: { pickup: '', dropoff: '' } } });
+  const box = view().querySelector('.find') as HTMLInputElement;
+  const link = view().querySelector('.map a') as HTMLAnchorElement;
+  const click = () => { const event = new MouseEvent('click', { bubbles: true, cancelable: true }); link.dispatchEvent(event); return event.defaultPrevented; };
+  box.value = 'Pine Fake 게스트하우스'; box.dispatchEvent(new Event('input'));
+  expect([link.hasAttribute('href'), click(), view().querySelector('.tip')!.textContent]).toEqual([false, true, expect.stringContaining('한 번 더 눌러')]);
+  expect([decodeURIComponent(link.href), click()]).toEqual(['https://map.kakao.com/link/search/Pine Fake 게스트하우스', false]);
+  box.value = 'Pine Fake 게스트하우스 '; box.dispatchEvent(new Event('input'));
+  expect(link.hasAttribute('href')).toBe(false); // 글을 바꾸면 다시 묻는다
+});
+
+it('카카오톡 링크로 연 확정 화면에는 길찾기와 상황 단추가 없다', async () => {
+  await open(ACCEPTED);
+  expect(view().querySelector('.map, .steps')).toBeNull();
 });
