@@ -58,6 +58,8 @@ export default function ProfitSettlement() {
     setLoadedMonth(null);
     setBookings([]); // 지난번에 보던 달의 예약이 새 달 이름 아래에 남지 않게 한다
     setBookingState('checking');
+    setCostsFailed(false);
+    setError(null);
     setEditingId(null);
   }
   const loading = loadedMonth !== month;
@@ -200,9 +202,7 @@ export default function ProfitSettlement() {
         ...editDraft,
         updatedAt: serverTimestamp(),
       }, { merge: true });
-      const next = new Map(costs);
-      next.set(bookingId, { ...editDraft });
-      setCosts(next);
+      setCosts((prev) => new Map(prev).set(bookingId, { ...editDraft })); // 저장하는 사이 달을 넘겼어도 새 달의 비용을 덮지 않는다
       setEditingId(null);
     } catch (err) {
       console.error('[ProfitSettlement] save error:', err);
