@@ -228,15 +228,37 @@ it('초대가 없어지면 바깥에 알린다. 인터넷이 끊긴 것과 다�
   await waitFor(() => expect(gone).toHaveBeenCalled());
 });
 
-it('화면을 열어 두어도 운행 다음 날이 지나면 번호와 글을 버린다', async () => {
+it('화면을 열어 두면 운행 다음 날이 지났을 때, 인터넷이 끊겨 있어도 번호와 글을 버린다', async () => {
   board(); show(); fireEvent.click(await screen.findByRole('button', { name: '새 배차 올리기' }));
   type('가는 지역', '강릉'); type('타는 지역', '서울역'); type('날짜', '2099-01-15'); type('시간', '09:00'); type('인원', '4'); type(/받는 금액/, '123000');
   type(/^타는 곳/, '가짜로 1'); type(/^내리는 곳/, '가짜호텔'); type('기사님 이름', '이가짜'); type(PHONE, '01000002222');
   fireEvent.click(screen.getByLabelText('택시')); fireEvent.click(screen.getByLabelText(SAME));
   board([one({ state: 'accepted' })]); press('배차 올리기');
   await screen.findByRole('link', { name: '기사님께 전화하기' });
+  world.down = true;
   const later = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2099-01-17T00:00:01+09:00'));
   document.dispatchEvent(new Event('visibilitychange'));
   await waitFor(() => expect(screen.queryByRole('link', { name: '기사님께 전화하기' })).toBeNull());
   later.mockRestore();
+});
+
+it('초대한 기사님과 이름이 비슷하면 다른 분인지 확인받고, 이름을 바꾸면 확인이 풀린다', async () => {
+  board([], [{ id: 'm1', name: '박가짜', joined: true }]); show(); fireEvent.click(await screen.findByRole('button', { name: '새 배차 올리기' }));
+  type('가는 지역', '강릉'); type('타는 지역', '서울역'); type('날짜', '2099-01-15'); type('시간', '09:00'); type('인원', '4'); type(/받는 금액/, '123000');
+  type(/^타는 곳/, '가짜로 1'); type(/^내리는 곳/, '가짜호텔'); type('기사님 이름', '박가짜 인천'); type(PHONE, '01000002222');
+  fireEvent.click(screen.getByLabelText('택시')); fireEvent.click(screen.getByLabelText(SAME));
+  expect(screen.queryByLabelText(/다른 분이에요/)).toBeNull();
+  world.post.mockResolvedValueOnce({ ok: false, code: 'SIMILAR_DRIVER' });
+  press('배차 올리기');
+  fireEvent.click(await screen.findByLabelText('박가짜 인천 님은 초대한 기사님과 다른 분이에요'));
+  type('기사님 이름', '박가짜 부산');
+  expect(screen.queryByLabelText(/다른 분이에요/)).toBeNull();
+  type('기사님 이름', '박가짜 인천'); fireEvent.click(screen.getByLabelText(SAME));
+  world.post.mockResolvedValueOnce({ ok: false, code: 'SIMILAR_DRIVER' });
+  press('배차 올리기');
+  expect(world.post.mock.calls[1][0].driver).toEqual({ name: '박가짜 인천', phone: '01000002222' });
+  fireEvent.click(await screen.findByLabelText('박가짜 인천 님은 초대한 기사님과 다른 분이에요'));
+  press('배차 올리기');
+  await waitFor(() => expect(world.post).toHaveBeenCalledTimes(3));
+  expect(world.post.mock.calls[2][0].driver).toEqual({ name: '박가짜 인천', phone: '01000002222', other: true });
 });

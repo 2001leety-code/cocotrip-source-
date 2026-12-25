@@ -26,7 +26,7 @@ const { default: offerApi } = await import('../../api/driver-offer.js');
 // @ts-expect-error — ESM .js
 const { default: adminMembers } = await import('../../api/admin-dispatch-members.js');
 // @ts-expect-error — ESM .js
-const { memberPartnerOffers, sendPartnerDispatch, sweepPartnerDispatches, PARTNER_DISPATCHES } = await import('../../api/_shared/partner-dispatch.js');
+const { listPartnerDispatches, memberPartnerOffers, sendPartnerDispatch, sweepPartnerDispatches, PARTNER_DISPATCHES } = await import('../../api/_shared/partner-dispatch.js');
 // @ts-expect-error — ESM .js
 const { RUNTIME_FLAG_KEYS } = await import('../../api/_shared/runtime-flags.js');
 
@@ -309,7 +309,25 @@ describe('Astra 1회차 (2026-12-25)', () => {
     expect((await send({}, DRIVER, { againOf: id })).json.code).toBe('REMOVED_DRIVER');
     await call(adminMembers, 'POST', { action: 'add', email: 'again@example.com', name: '김가짜' }); // 다시 초대했어도 이 사장님과 잇기 전에는
     expect((await send({}, { name: '김 가짜', phone: DRIVER.phone })).json.code).toBe('REMOVED_DRIVER'); // 새 배차로 적어도
+    expect((await send({}, { name: '김가짜 기사님', phone: DRIVER.phone })).json.code).toBe('REMOVED_DRIVER');
+    expect((await send({}, { name: '인천 김가짜', phone: DRIVER.phone })).json.code).toBe('SIMILAR_DRIVER');
+    expect((await send({}, { name: '김가짜 기사님', phone: DRIVER.phone, other: true })).json.code).toBe('REMOVED_DRIVER'); // 같은 이름은 확인해도 안 된다
     expect((await send({}, { name: '이가짜', phone: '010-0000-2222' }, { againOf: id })).status).toBe(200);
+  });
+
+  it('초대된 기사님과 이름이 비슷하면, 사장님이 다른 분이라고 확인해야 링크로 보낸다', async () => {
+    await join(await invite('김가짜'));
+    for (const name of ['김가짜 기사님', '김가짜님', '(김가짜)']) expect((await send({}, { name, phone: DRIVER.phone })).json.code).toBe('USE_MEMBER');
+    expect((await send({}, { name: '김가짜 인천', phone: DRIVER.phone })).json.code).toBe('SIMILAR_DRIVER');
+    expect((await send({}, { name: '김가짜 인천', phone: DRIVER.phone, other: true })).status).toBe(200);
+  });
+
+  it('자정을 넘긴 확정 배차는 서버가 살아 있다고 보는 동안 사장님도 취소할 수 있다', async () => {
+    const { id } = (await send({ time: '23:50' })).json.data;
+    await world.db.collection(PARTNER_DISPATCHES).doc(id).update({ status: 'accepted' });
+    const start = Date.parse(`${FORM().date}T23:50:00+09:00`);
+    const over = async (nowMs: number) => (await listPartnerDispatches({ db: world.db, ownerId: boss.id, nowMs }))[0].over;
+    expect([await over(start + 6 * 3_600_000), await over(start + 13 * 3_600_000)]).toEqual([false, true]);
   });
 
   it('이어 올린 배차 가운데 날짜가 남은 것이 있으면, 지난 배차에서 올려도 같은 운행이다', async () => {

@@ -266,9 +266,10 @@ function drive(){
 /** 운행하는 날: 타는 곳과 내리는 곳 길찾기, 그리고 상황 단추. 위치는 묻지 않는다 — 누른 때만 알린다. */
 var STEPS=[['go','출발했어요'],['here','타는 곳에 왔어요'],['aboard','손님 태웠어요'],['done','끝났어요']];
 function at(ms){var d=new Date(ms+324e5);return clock(('0'+d.getUTCHours()).slice(-2)+':'+('0'+d.getUTCMinutes()).slice(-2));}
-function rideDay(day){
-  var steps=day.steps,place=day.map&&(steps.aboard?day.map.dropoff:day.map.pickup); // 지도에는 호수와 출입 정보를 뺀 주소만 넘긴다
+function rideDay(day,where){
+  var steps=day.steps,place=day.map&&(steps.aboard?day.map.dropoff:day.map.pickup); // 확실히 알아본 도로명, 지번, 호텔, 역 이름만 넘어온다(mapQuery)
   if(!day.map&&!steps.done)note('지금 주소를 확인하고 있어요. 확인되면 길찾기가 나와요.');
+  if(day.map&&!place&&!steps.done&&(steps.aboard?where.dropoff:where.pickup))note((steps.aboard?'내리는 곳':'타는 곳')+'은 주소 복사를 눌러 지도 앱에 붙여 찾아 주세요.');
   if(place&&!steps.done){
     var map=el('div','map');
     [['카카오맵으로 길찾기','call','https://map.kakao.com/link/search/'],['네이버 지도','call no','https://map.naver.com/p/search/']].forEach(function(one,i){
@@ -356,7 +357,7 @@ function render(r){
     box=scene(r.summary,[d.dropoff?['내리는 곳',d.dropoff,d.dropoff]:['가는 지역',d.van?'':r.summary.to||'운영자에게 확인해 주세요'],
       ['타는 곳',d.pickup||(d.van?'':'운영자에게 확인해 주세요'),d.pickup]],true);
     if(came)arrive(box);
-    if(r.day)rideDay(r.day);if(r.missed)note('통신이 끊겨 알리지 못했어요. 다시 눌러 주세요.',true);
+    if(r.day)rideDay(r.day,d);if(r.missed)note('통신이 끊겨 알리지 못했어요. 다시 눌러 주세요.',true);
     var list=el('dl','rows'),dd;view.appendChild(list);
     row(list,'손님',d.guest);row(list,'전화',d.phone);row(list,'메신저',d.messenger,true);
     row(list,'상품',d.product,true);row(list,'항공편',d.flight,true);

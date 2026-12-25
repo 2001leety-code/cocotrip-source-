@@ -673,6 +673,12 @@ it('운행하는 날: 길찾기가 타는 곳에서 내리는 곳으로 바뀌�
   expect(view().textContent).toContain('새가짜호텔 3층');
 });
 
+it('지도에 넘길 만큼 확실하지 않은 주소면 길찾기 대신 복사해 찾으라고 알려 준다', async () => {
+  await open({ ...ACCEPTED, known: true, day: { open: true, steps: {}, map: { pickup: '', dropoff: '가짜호텔' } } });
+  expect(view().querySelector('.map')).toBeNull();
+  expect(view().textContent).toContain('타는 곳은 주소 복사를 눌러 지도 앱에 붙여 찾아 주세요.');
+});
+
 it('카카오톡 링크로 연 확정 화면에는 길찾기와 상황 단추가 없다', async () => {
   await open(ACCEPTED);
   expect(view().querySelector('.map, .steps')).toBeNull();
