@@ -329,7 +329,7 @@ describe('guests who hide the phone number behind a username', () => {
       for (const [from, sender, start, bodies] of [
         [BEFORE, phone, 'COCOTRIP SUPPORT START', [...forms, `${WORD} hi`]], // Meta sent the phone number as well
         [BEFORE, {}, `${WORD} COCOTRIP SUPPORT START`, forms],
-        [OPEN, {}, 'COCOTRIP SUPPORT START', [...forms, `${WORD} hi`]], // sent before midnight, delivered after it
+        [OPEN, {}, 'COCOTRIP SUPPORT START', [...forms, `${WORD} hi`]], // the policy date has begun
         [OPEN, phone, 'COCOTRIP SUPPORT START', [...forms, `${WORD} hi`]],
       ] as const) {
         const log = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -358,6 +358,22 @@ describe('guests who hide the phone number behind a username', () => {
       const dump = db.__dump() as Record<string, Record<string, unknown>>;
       expect(Object.entries(dump).filter(([path]) => path.startsWith('external_inbox_messages/')).map(([, data]) => data)).toMatchObject([{ sender: USER_ID, text: 'my test' }]);
       expect(JSON.stringify(dump)).not.toMatch(new RegExp(`${WORD}|${guest.from_user_id}|guest question|no word`));
+    });
+    it('drops a test message that was sent just before the policy date and arrives after it', async () => {
+      const from = OPEN - 10_000;
+      const context = run(ENV, from, HASH);
+      await context.receive(incoming('wamid.s', `${WORD} COCOTRIP SUPPORT START`, 0, {}, from), 0);
+      expect(await context.receive(incoming('wamid.late', `${WORD} late`, 5, {}, from), 12)).toMatchObject({ created: 0, ignored: 1 });
+      expect(await context.receive(incoming('wamid.plain', 'after midnight', 13, {}, from), 14)).toMatchObject({ created: 1 });
+      expect(context.stored()).toMatchObject([{ sender: USER_ID, text: 'after midnight' }]);
+      expect(JSON.stringify(context.db.__dump())).not.toContain(WORD);
+    });
+    it('makes no record under the user ID when a guest with a phone number sends STOP', async () => {
+      const context = run(ENV, BEFORE, HASH);
+      await context.receive(incoming('wamid.stop', 'STOP', 0, { from: MESSAGE.from }, BEFORE), 0);
+      const dump = context.db.__dump() as Record<string, unknown>;
+      expect(JSON.stringify(dump)).not.toContain(USER_ID);
+      expect(Object.keys(dump).join()).not.toContain(sessionDocId('222', USER_ID));
     });
     it('ends the test consultation too when STOP comes with the phone number', async () => {
       const context = run(ENV, BEFORE, HASH);
