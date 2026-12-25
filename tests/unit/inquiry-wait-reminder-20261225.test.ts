@@ -6,12 +6,14 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { WAIT_COLLECTION, dueReminder, inquiryWaitReminderTask, isQuietTime, reminderText } from '../../api/_crons/inquiry-wait-reminder.js';
+import handler, { WAIT_COLLECTION, dueReminder, inquiryWaitReminderTask, isQuietTime, reminderText } from '../../api/_crons/inquiry-wait-reminder.js';
 import { externalInboxReplyDocId } from '../../api/_shared/external-inbox-reply-workflow.js';
 import { inboxCaseId, nextInboxCaseOnMessage, transitionInboxCase } from '../../api/_shared/external-inbox-retention.js';
 import { sessionDocId } from '../../api/_shared/whatsapp-support-sessions.js';
 import { discordSafeText } from '../../api/_shared/discord-safe-text.js';
 
+const authorize = vi.hoisted(() => vi.fn());
+vi.mock('../../api/_shared/cron-auth.js', () => ({ verifyCronRequest: authorize }));
 const PRIVATE = 'fake-guest-name-mail-phone-text';
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -414,5 +416,12 @@ describe('기록과 글', () => {
     const { crons } = JSON.parse(readFileSync('vercel.json', 'utf8'));
     expect(crons.filter((cron: Row) => cron.path.endsWith('job=inquiry-wait-reminder'))).toEqual([{ path: '/api/cron-runner?job=inquiry-wait-reminder', schedule: '*/5 0-12,23 * * *' }]);
     expect(readFileSync('api/cron-runner.js', 'utf8')).toMatch(/'inquiry-wait-reminder':\s+inquiryWaitReminder,/);
+  });
+  it('예약 실행이나 관리자가 아니면 401, 운영 배포가 아니면 일하지 않는다', async () => {
+    const res = { status: vi.fn(), json: vi.fn() }; res.status.mockReturnValue(res);
+    authorize.mockResolvedValueOnce({ ok: false }); await handler({ headers: {} } as any, res as any);
+    expect(res.status).toHaveBeenLastCalledWith(401);
+    authorize.mockResolvedValueOnce({ ok: true }); await handler({ headers: {} } as any, res as any);
+    expect(res.status).toHaveBeenLastCalledWith(200); expect(res.json).toHaveBeenLastCalledWith({ ok: true, code: 'PRODUCTION_ONLY' });
   });
 });
