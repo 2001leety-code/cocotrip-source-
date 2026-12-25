@@ -45,7 +45,8 @@ import { sendEmail, maskEmailForLog } from './_send-email.js';
 import { isNotificationSuppressed } from './_shared/preview-notification-policy.js';
 import { confirmBookingAsPaid } from './_shared/booking-confirm.js';
 import { refundPaypalCapture } from './_shared/paypal-refund.js';
-import { openRefundRequest, paidMinor, refundCallArgs } from './_shared/refund-request.js';
+import { claimWritten, openRefundRequest, paidMinor, refundCallArgs } from './_shared/refund-request.js';
+import { refundMailTo } from './_shared/refund-mail-to.js';
 import { releaseSlotForCanceledOrder } from './_shared/slot-capacity.js';
 import { buildAdminJsonCors } from './_shared/cors.js';
 import { resolveIsSandbox } from './_shared/paypal.js';
@@ -298,6 +299,9 @@ async function handleRefundBooking({ res, JSON_HEADERS, adminDb, adminUid, admin
     if (!f || f.status !== 'CONFIRMED') return false;
     tx.update(ref, { status: 'CANCELING', cancelClaimedAt: FieldValue.serverTimestamp(), canceledReason: reasonText, ...refundRecord });
     return true;
+  }).catch(async (claimErr) => {
+    if (await claimWritten(ref, refundRecord) === true) return true; // 적혔는데 답만 끊겼다 → 이어서 한다
+    throw claimErr;
   });
   if (!claimed) return send(409, _err('Cancellation already in progress or completed', 'CANCEL_IN_PROGRESS'));
 
@@ -326,7 +330,9 @@ async function handleRefundBooking({ res, JSON_HEADERS, adminDb, adminUid, admin
       });
     } catch (e) { restored = false; console.error('[admin-booking-action] CONFIRMED restore failed:', e.message); }
     if (!restored) { // 되돌리기는 됐는데 그 답만 못 받았을 수 있다
-      const now = (await ref.get().catch(() => null))?.data() || {};
+      const snap = await ref.get().catch(() => null);
+      if (!snap) return send(202, _err('환불 결과를 저장했는지 확인하지 못했어요. 잠시 뒤 이 예약을 다시 열어 봐 주세요.', 'REFUND_PENDING_VERIFICATION'));
+      const now = snap.data() || {};
       restored = now.status === 'CONFIRMED' && now.refundOpen === false;
     }
     // 되돌리지 못했으면 요청이 열린 채라 스윕이 이어서 한다 → 실패라고 하지 않는다.
@@ -363,7 +369,7 @@ async function handleRefundBooking({ res, JSON_HEADERS, adminDb, adminUid, admin
     : null;
 
   // 저장 — 최신 문서 기준 CAS. 웹훅이 먼저 확정했으면 상태·환불 필드는 두고 증명만 merge.
-  await adminDb.runTransaction(async (tx) => {
+  const savedAs = await adminDb.runTransaction(async (tx) => {
     const latestSnap = await tx.get(ref);
     const latest = latestSnap.exists ? (latestSnap.data() || {}) : {};
     if (latest.status === 'CANCELING') {
@@ -387,7 +393,7 @@ async function handleRefundBooking({ res, JSON_HEADERS, adminDb, adminUid, admin
         manageTokenVersion: FieldValue.increment(1), // 게스트 관리 링크 무효(②a)
         ...(fullProof ? { fullRefundProof: mergeFullRefundProof(latest.fullRefundProof, fullProof) } : {}),
       });
-      return;
+      return 'CANCELED';
     }
     console.warn('[admin-booking-action] refund-booking: status changed meanwhile — keeping it, proof merge only:', bookingRef, latest.status);
     // 환불은 이미 나갔다 → 상태와 무관하게 게스트 관리 링크는 무효화(②a).
@@ -398,7 +404,11 @@ async function handleRefundBooking({ res, JSON_HEADERS, adminDb, adminUid, admin
         ...(fullProof ? { fullRefundProof: mergeFullRefundProof(latest.fullRefundProof, fullProof) } : {}),
       });
     }
-  });
+    return latest.status || '';
+  }).catch((e) => { console.error('[admin-booking-action] refund save failed (sweep will finish):', e.message); return null; });
+  // 환불은 나갔는데 저장 답을 못 받았다 → 실패라고 하지 않는다. 요청이 열려 있어 스윕이 끝낸다.
+  if (savedAs === null) return send(202, _err('환불 결과를 확인 중이에요. 사이트가 PayPal에 다시 물어 끝낼게요. 못 끝내면 알림을 보내요.', 'REFUND_PENDING_VERIFICATION'));
+  if (savedAs === 'REFUND_FAILED') return send(502, _err('PayPal이 환불에 실패했다고 알려 왔어요. 알림을 보고 다시 환불해 주세요.', 'REFUND_FAILED')); // 알림은 웹훅이 보냈다
 
   const seatDone = await releaseSeatsAfterRefund({ adminDb, bookingRef, bookingId: bookingRef, bookingData: booking, action, refundFinal, sweepRetries: true });
 
@@ -411,9 +421,10 @@ async function handleRefundBooking({ res, JSON_HEADERS, adminDb, adminUid, admin
   keepAlive((async () => {
     const noticed = await notice.then((sent) => !(sent && sent.ok === false), () => false);
     if (refundFinal) await ref.update({ 'refundRequest.mailStarted': true }); // 보낸 뒤 기록하기 전에 죽어도 스윕이 또 보내지 않는다
-    const mailed = refundFinal && await sendCustomerNotification('refunded', {
+    const to = refundFinal ? await refundMailTo(booking).catch(() => null) : null; // null = 회원 조회가 막혔다 → 스윕이 다시 보낸다
+    const mailed = refundFinal && to !== null && await sendCustomerNotification('refunded', {
       ...booking,
-      customerEmail: booking.userEmail || booking.payerEmail,
+      customerEmail: to,
       refundedKRW,
       refundReason: reasonText,
       language: lang,

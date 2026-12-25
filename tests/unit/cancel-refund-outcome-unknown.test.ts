@@ -175,8 +175,8 @@ describe('cancelBooking — strict full-refund proof on the bookings update', ()
     const r = await cancel();
     expect(r.statusCode).toBe(200);
     expect(refundHolder.lastArgs).toMatchObject({ captureID: 'CAP-1', idempotencyKey: 'CT-1', receipt: true, isSandbox: false });
-    expect(plainUpdates[0].status).toBe('CANCELED');
-    expect(plainUpdates[0].fullRefundProof).toMatchObject({
+    expect(txUpdates.find((u) => u.status === 'CANCELED').status).toBe('CANCELED');
+    expect(txUpdates.find((u) => u.status === 'CANCELED').fullRefundProof).toMatchObject({
       captureID: 'CAP-1', currency: 'USD', amountMinor: 10000, refundIDs: ['RF-1'], source: 'cancel-api', environment: 'live',
     });
   });
@@ -188,6 +188,7 @@ describe('cancelBooking — strict full-refund proof on the bookings update', ()
     expect(bookingState.status).toBe('REFUND_UNKNOWN');
     expect(bookingState['refundRequest.noResend']).toBe(true);
     expect(plainUpdates).toEqual([]);
+    expect(txUpdates.some((u) => u.status === 'CANCELED')).toBe(false);
   });
 
   it('PayPal 이 거절했는데 그사이 웹훅이 REFUNDED 로 적었으면 "취소 실패"라고 하지 않는다 ⇒ 202', async () => {
@@ -203,14 +204,14 @@ describe('cancelBooking — strict full-refund proof on the bookings update', ()
     refundHolder.r = receipt('100.00', 'PENDING');
     const r = await cancel();
     expect(r.statusCode).toBe(200);
-    expect(plainUpdates[0]).not.toHaveProperty('fullRefundProof');
+    expect(txUpdates.find((u) => u.status === 'CANCELED')).not.toHaveProperty('fullRefundProof');
   });
 
   it('an existing proof is kept and refund ids are unioned', async () => {
     bookingState.fullRefundProof = { captureID: 'CAP-1', currency: 'USD', amountMinor: 10000, refundIDs: ['OLD-1'], source: 'webhook-authoritative', environment: 'live', provenAtMs: 1 };
     refundHolder.r = receipt('100.00');
     await cancel();
-    expect(plainUpdates[0].fullRefundProof).toMatchObject({ source: 'webhook-authoritative', provenAtMs: 1, refundIDs: ['OLD-1', 'RF-1'] });
+    expect(txUpdates.find((u) => u.status === 'CANCELED').fullRefundProof).toMatchObject({ source: 'webhook-authoritative', provenAtMs: 1, refundIDs: ['OLD-1', 'RF-1'] });
   });
 });
 

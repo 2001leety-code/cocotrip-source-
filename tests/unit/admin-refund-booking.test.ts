@@ -28,6 +28,8 @@ vi.mock('../../api/_shared/manual-payment-emails.js', () => ({
 }));
 vi.mock('../../api/_shared/booking-confirm.js', () => ({ confirmBookingAsPaid: vi.fn(async () => ({ ok: true, bookingId: 'b1' })) }));
 vi.mock('../../api/_shared/cors.js', () => ({ buildAdminJsonCors: () => ({}) }));
+const memberSpy = vi.fn(async (uid: string): Promise<any> => uid && ({ email: 'member@x.com', emailVerified: true }));
+vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({ getUser: (uid: string) => memberSpy(uid) }) }));
 vi.mock('firebase-admin/firestore', () => ({ FieldValue: FakeFieldValue }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => db }));
 
@@ -159,8 +161,46 @@ describe('refund-booking — success', () => {
     expect(saved.manageTokenVersion).toBe(1); // ②a: guest manage links invalidated
     expect(auditEntries()[0]).toMatchObject({ adminUid: 'admin1', bookingRef: REF, action: 'refund-booking', previousStatus: 'CONFIRMED', target: 'bookings' });
     expect(releaseSpy).toHaveBeenCalledTimes(1);
-    expect(sendEmailSpy).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(sendEmailSpy).toHaveBeenCalledTimes(1));
     expect((sendEmailSpy.mock.calls[0][0] as any).to).toBe('cust@x.com');
+  });
+
+  it('member booking without a stored mail → the member (verified address only), never the payer', async () => {
+    db.__patch(PATH, { userEmail: '', uid: 'u1', payerEmail: 'payer@x.com' });
+    expect((await call()).statusCode).toBe(200);
+    await vi.waitFor(() => expect(sendEmailSpy).toHaveBeenCalledTimes(1));
+    expect((sendEmailSpy.mock.calls[0][0] as any).to).toBe('member@x.com');
+    memberSpy.mockResolvedValue({ email: 'typo@x.com', emailVerified: false });
+    db.__set(PATH, { ...goodBooking(), userEmail: '', uid: 'u1', payerEmail: 'payer@x.com' });
+    expect((await call()).statusCode).toBe(200);
+    await vi.waitFor(() => expect(db.__get(PATH)).toMatchObject({ refundOpen: false }));
+    expect(sendEmailSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('the refund went out but the final save fails → "checking", not an error; the request stays open for the sweep', async () => {
+    const run = db.runTransaction.bind(db);
+    let count = 0;
+    db.runTransaction = (async (...args: any[]) => { if ((count += 1) === 2) throw new Error('blip'); return (run as any)(...args); }) as any;
+    const r = await call();
+    expect([r.statusCode, r.json.code]).toEqual([202, 'REFUND_PENDING_VERIFICATION']);
+    expect(db.__get(PATH)).toMatchObject({ status: 'CANCELING', refundOpen: true });
+  });
+
+  it('PayPal says the refund failed before we save → reported as failed, never "canceled"', async () => {
+    refundSpy.mockImplementation(async () => { db.__patch(PATH, { status: 'REFUND_FAILED' }); return { ...receipt(), final: false, pending: true }; });
+    const r = await call();
+    expect([r.statusCode, r.json.code]).toEqual([502, 'REFUND_FAILED']);
+    expect(db.__get(PATH)!.status).toBe('REFUND_FAILED');
+    expect(sendEmailSpy).not.toHaveBeenCalled();
+  });
+
+  it('the claim was saved but its answer was lost → carries on instead of an error', async () => {
+    const run = db.runTransaction.bind(db);
+    let count = 0;
+    db.runTransaction = (async (...args: any[]) => { const out = await (run as any)(...args); if ((count += 1) === 1) throw new Error('ack lost'); return out; }) as any;
+    expect((await call()).statusCode).toBe(200);
+    expect(refundSpy).toHaveBeenCalledTimes(1);
+    expect(db.__get(PATH)!.status).toBe('CANCELED');
   });
 
   it('the webhook already wrote REFUNDED meanwhile → status kept, only the proof is merged', async () => {

@@ -15,7 +15,7 @@ const h = vi.hoisted(() => ({
   mail: vi.fn<(mail: any) => Promise<any>>(async () => undefined),
   seat: vi.fn<(args: any) => Promise<any>>(async () => ({ ok: true, released: true })),
   sentry: vi.fn(async () => undefined),
-  member: vi.fn<(uid: string) => Promise<any>>(async () => ({ email: 'member@example.invalid' })),
+  member: vi.fn<(uid: string) => Promise<any>>(async () => ({ email: 'member@example.invalid', emailVerified: true })),
 }));
 vi.mock('firebase-admin/firestore', () => ({ FieldValue: FakeFieldValue }));
 vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({ getUser: h.member }) }));
@@ -599,12 +599,10 @@ describe('환불 뒤에 남은 일', () => {
 
 describe('손님에게 거짓말하지 않는다', () => {
   it('환불은 됐는데 예약 저장이 실패하면 "실패"가 아니라 "확인 중"이라고 하고, 스윕이 끝낸다', async () => {
-    const real = h.db.collection;
-    let broken = true;
-    h.db.collection = (name: string) => { const c = real.call(h.db, name); const doc = c.doc.bind(c);
-      return Object.assign(Object.create(c), c, { doc: (id: string) => { const r = doc(id); const update = r.update.bind(r); r.update = async (v: any) => { if (broken && v.status === 'CANCELED') { broken = false; throw new Error('blip'); } return update(v); }; return r; } }); };
+    const run = h.db.runTransaction.bind(h.db);
+    let calls = 0;
+    h.db.runTransaction = async (...args: any[]) => { calls += 1; if (calls === 2) throw new Error('blip'); return run(...args); };
     const out = await askCancel();
-    h.db.collection = real;
     expect(out.status).toBe(202);
     expect(out.body.code).toBe('REFUND_PENDING_VERIFICATION');
     expect(booking().status).toBe('CANCELING');
@@ -653,6 +651,7 @@ describe('스윕이 보내는 소식', () => {
     h.db.__patch(PATH, { status: 'REFUNDED', refundRequest: { ...booking().refundRequest, finalSeen: true, mailStarted: true } });
     expect(await runSweep(5)).toEqual({ finished: 1 });
     expect(h.mail).not.toHaveBeenCalled();
+    expect(alertNames()).toEqual([`refund-outcome-unknown-mail-${ID}`]); // 안 갔을 수도 있으니 한 번 알린다
   });
 
   it('메일을 20분 넘게 못 보내면 한 번 알린다', async () => {
@@ -813,5 +812,143 @@ describe('실제 결제 금액을 못 봤을 때 · 웹훅과 두 번째 조회�
     paypal.refunds[0].status = 'FAILED';
     expect(await runSweep(90)).toEqual({ 'refund-failed': 1 });
     expect(booking().status).toBe('REFUND_FAILED');
+  });
+});
+
+describe('범위를 좁힌 뒤 검사에서 나온 것', () => {
+  const pendingNews = (refundId: string) => applyRefundStatusEvent({
+    db: h.db, FieldValue: FakeFieldValue, eventId: `EV-${refundId}`, eventType: 'PAYMENT.REFUND.PENDING', bookingsDocId: ID, bookingRef: ID,
+    refundId, captureId: 'CAP-1', updates: { refundStatus: 'PENDING' }, webhookEnvironment: 'live',
+  });
+
+  it('PayPal 을 보는 동안 "처리 중" 소식이 오면 환불 실패로 닫지 않고, 다음에 그 번호를 본다', async () => {
+    paypal.replies = ['timeout-before', 'refused'];
+    await askCancel();
+    let looks = 0;
+    vi.stubGlobal('fetch', vi.fn(async (url: any, init: any) => {
+      if (!String(url).includes('/checkout/orders/')) return fakeFetch(url, init);
+      const seen = json(200, { id: ID, purchase_units: [{ payments: { captures: [{ id: 'CAP-1', status: 'COMPLETED', amount: { value: '100.00', currency_code: 'USD' } }] } }] });
+      if ((looks += 1) === 2) { paypal.make('100.00', 'PENDING'); await pendingNews('RF-1'); } // 두 번째로 보는 사이
+      return seen;
+    }));
+    expect(await runSweep(25)).toEqual({ 'changed-meanwhile': 1 });
+    expect(alertNames()).toEqual([]);
+    expect(booking().status).not.toBe('REFUND_FAILED');
+    expect(await runSweep(30)).toEqual({ pending: 1 });
+    paypal.refunds[0].status = 'COMPLETED';
+    expect(await runSweep(95)).toEqual({ finished: 1 });
+    expect(paypal.paidOut()).toBe(100);
+  });
+
+  it.each([['webhook_confirmed'], [undefined]])('다시 보낸 환불이 50센트 모자라면 전액으로 끝내지 않고 알린다(%s)', async (paymentStatus) => {
+    h.db.__patch(PATH, { ...(paymentStatus ? { paymentStatus } : {}) });
+    paypal.replies = ['timeout-before'];
+    await askCancel();
+    paypal.wholeUSD = '99.50';
+    expect(await runSweep(5)).toEqual({ odd: 1 });
+    expect(booking()).toMatchObject({ status: 'REFUND_UNKNOWN', refundOpen: false });
+    expect(h.mail).not.toHaveBeenCalled();
+    expect(h.seat).not.toHaveBeenCalled();
+    expect(alertNames()).toEqual([`refund-outcome-unknown-odd-${ID}`]);
+  });
+
+  it('다시 보낸 환불을 바로 못 보면 번호를 적어 두고, 또 보내지 않고 그 번호로 끝낸다', async () => {
+    paypal.replies = ['timeout-before'];
+    await askCancel();
+    paypal.captureDown = true;
+    expect(await runSweep(5)).toEqual({ waiting: 1 });
+    expect(booking().refundRequest.refundID).toBe('RF-1');
+    paypal.captureDown = false;
+    expect(await runSweep(10)).toEqual({ finished: 1 });
+    expect(paypal.posts).toHaveLength(2);
+    expect(paypal.paidOut()).toBe(100);
+  });
+
+  it('알리다가 죽어도 그 뒤로 환불을 다시 보내지 않는다', async () => {
+    paypal.replies = ['timeout-before'];
+    await askCancel();
+    paypal.lookupDown = true;
+    h.alert.mockRejectedValueOnce(new Error('killed'));
+    await runSweep(20);
+    paypal.lookupDown = false;
+    await runSweep(25);
+    expect(paypal.posts).toHaveLength(1);
+    expect(booking().refundRequest).toMatchObject({ noResend: true });
+  });
+
+  it('회원의 메일이 본인 것인지 확인 안 됐으면 보내지 않는다', async () => {
+    h.db.__patch(PATH, { uid: 'u1', userEmail: '', payerEmail: 'payer@example.invalid' });
+    h.member.mockResolvedValueOnce({ email: 'typo@example.invalid', emailVerified: false });
+    paypal.replies = ['timeout-after'];
+    await askCancel();
+    expect(await runSweep(5)).toEqual({ finished: 1 });
+    expect(h.mail).not.toHaveBeenCalled();
+  });
+
+  it('취소를 적었는데 그 답만 끊겼으면 "실패"라고 하지 않고 이어서 끝낸다', async () => {
+    const run = h.db.runTransaction.bind(h.db);
+    let count = 0;
+    h.db.runTransaction = async (...args: any[]) => { const out = await run(...args); if ((count += 1) === 1) throw new Error('ack lost'); return out; };
+    expect((await askCancel()).status).toBe(200);
+    expect(booking()).toMatchObject({ status: 'CANCELED', refundOpen: false });
+    expect(paypal.posts).toHaveLength(1);
+  });
+
+  it('취소가 안 적혔으면 전처럼 실패라고 하고 환불하지 않는다', async () => {
+    const run = h.db.runTransaction.bind(h.db);
+    let count = 0;
+    h.db.runTransaction = async (...args: any[]) => { if ((count += 1) === 1) throw new Error('blip'); return run(...args); };
+    expect((await askCancel()).status).toBe(500);
+    expect(booking().status).toBe('CONFIRMED');
+    expect(paypal.posts).toHaveLength(0);
+  });
+
+  it('처리 중이던 환불이 실패했다는 소식이 저장보다 먼저 오면 취소 완료로 덮지 않는다', async () => {
+    paypal.replies = ['pending'];
+    vi.stubGlobal('fetch', vi.fn(async (url: any, init: any) => {
+      const out = await fakeFetch(url, init);
+      if (String(url).endsWith('/refund')) h.db.__patch(PATH, { status: 'REFUND_FAILED', refundStatus: 'FAILED' });
+      return out;
+    }));
+    expect((await askCancel()).status).toBe(202);
+    expect(booking().status).toBe('REFUND_FAILED');
+    expect(h.mail).not.toHaveBeenCalled();
+  });
+
+  it('예전 방식으로 잠긴 예약(기록 없음)은 한 번 알리고, 돈도 상태도 건드리지 않는다', async () => {
+    h.db.__patch(PATH, { status: 'REFUND_UNKNOWN' });
+    h.alert.mockResolvedValueOnce({ ok: false, alerted: true });
+    await runSweep(5);
+    await runSweep(10);
+    await runSweep(15);
+    expect(alertNames()).toEqual([`refund-outcome-unknown-lock-${ID}`, `refund-outcome-unknown-lock-${ID}`]); // 첫 번은 못 갔다
+    expect(booking().status).toBe('REFUND_UNKNOWN');
+    expect(paypal.posts).toHaveLength(0);
+  });
+
+  it('손님 취소가 환불 실패로 끝나면 배차 취소 알림이 안 간 것도 알린다', async () => {
+    paypal.replies = ['timeout-before', 'refused'];
+    await askCancel();
+    expect(await runSweep(25)).toEqual({ 'refund-failed': 1 });
+    expect(h.alert.mock.calls.at(-1)![0].message).toContain('배차 취소 알림이 안 갔어요');
+  });
+
+  it('거절 뒤 확정으로 되돌렸는지도 못 보면 손님께 "확인 중"이라고 하고 운영자에게 알린다', async () => {
+    paypal.replies = ['refused'];
+    const run = h.db.runTransaction.bind(h.db);
+    const real = h.db.collection;
+    let count = 0;
+    h.db.runTransaction = async (...args: any[]) => {
+      const out = await run(...args);
+      if ((count += 1) !== 2) return out;
+      h.db.collection = real; blind = true;
+      throw new Error('ack lost');
+    };
+    let blind = false;
+    h.db.collection = (name: string) => { const c = real.call(h.db, name); const doc = c.doc.bind(c);
+      return Object.assign(Object.create(c), c, { doc: (id: string) => { const r = doc(id); const get = r.get.bind(r); r.get = async () => { if (blind) throw new Error('down'); return get(); }; return r; } }); };
+    expect((await askCancel()).status).toBe(202);
+    expect(booking()).toMatchObject({ status: 'CONFIRMED', refundOpen: false });
+    expect(h.alert).toHaveBeenCalledTimes(1);
   });
 });

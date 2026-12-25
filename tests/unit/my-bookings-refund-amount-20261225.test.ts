@@ -36,11 +36,12 @@ it.each<[string, Doc, Doc]>([
   ['관리자 일부 환불의 웹훅이 왔지만 끝난 것은 아직 못 봤다', { status: 'PARTIALLY_REFUNDED', refundedKRW: 50000, refundStatus: 'PENDING', lastRefundId: 'RF-1', refundOpen: true, refundRequest: { finalSeen: false } }, { refundPending: true, refundPartial: false }],
   ['스윕이 안 보는 환불인데 웹훅도 처리 중이라고 했다', { status: 'PARTIALLY_REFUNDED', refundedKRW: 50000, refundStatus: 'PENDING', lastRefundId: 'RF-1', lastRefundStatus: 'PENDING' }, { refundPending: true, refundPartial: false }],
   ['처리 중이라는 웹훅만 온 환불(다른 표시 없음)', { status: 'PARTIALLY_REFUNDED', refundedUSDTotal: 100, refundedKRWTotal: 135000, lastRefundId: 'RF-1', lastRefundStatus: 'PENDING' }, { refundPending: true, refundPartial: false }],
-  ['금액이 이상하고 아직 처리 중인 환불', { status: 'PARTIALLY_REFUNDED', refundedUSDTotal: 100, lastRefundId: 'RF-1', lastRefundStatus: 'PENDING', refundRequest: { odd: true } }, { refundPending: true }],
+  ['금액이 이상하고 아직 처리 중인 환불', { status: 'PARTIALLY_REFUNDED', refundedUSDTotal: 100, lastRefundId: 'RF-1', lastRefundStatus: 'PENDING', refundRequest: { odd: true } }, { refundPending: true, refundPartial: false }],
   ['처리 중이라는 소식이 남아 있어도 끝난 것을 본 환불', { status: 'CANCELED', refundedAmount: 175000, lastRefundId: 'RF-1', lastRefundStatus: 'PENDING', refundRequest: { finalSeen: true } }, { refundPending: false, refundedAmount: 175000 }],
   ['관리자 일부 환불이 처리 중', { status: 'REFUNDED', refundedKRW: 50000, refundStatus: 'PENDING' }, { refundPending: true, refundPartial: false }],
   ['완료라고 왔지만 금액을 못 본 환불', { status: 'CANCELED', refundedAmount: 350000, refundStatus: 'COMPLETED', refundOpen: true, refundRequest: { finalSeen: false } }, { refundPending: true }],
   ['끝난 것은 봤고 메일만 남은 환불', { status: 'CANCELED', refundedAmount: 350000, refundStatus: 'COMPLETED', refundOpen: true, refundRequest: { finalSeen: true } }, { refundPending: false }],
+  ['달러 기록이 없는 옛 전액 환불(원화가 1%보다 덜 모자람)', { status: 'REFUNDED', refundedKRWTotal: 347000, lastRefundId: 'RF-1' }, { refundPartial: false, refundedAmount: 350000 }],
   ['처리 중인 환불', { status: 'CANCELED', refundedAmount: 350000, refundStatus: 'PENDING', refundOpen: true }, { refundPending: true }],
   ['스윕이 안 보는 환불이 처리 중이었다가 웹훅이 끝을 알림', { status: 'REFUNDED', refundedUSDTotal: 259, refundStatus: 'PENDING', lastRefundId: 'RF-1' }, { refundPending: false }],
 ])('%s', async (_name, over, shown) => {

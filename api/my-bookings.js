@@ -83,11 +83,11 @@ function refundShown(data) {
   const backKRW = Number(data.refundedKRWTotal || data.refundedKRW || data.refundedAmount) || 0;
   // 아직 보내지 않은 돈(운영자가 따로 송금)·금액이 이상해 사람이 보는 환불은 금액을 말하지 않는다. 덜 돌아간 것이 보이면 일부 환불이라고는 한다.
   if (!seenDone(data) && data.refundSource === 'manual-pending') return { amountKRW: 0, partial: false };
-  if (!seenDone(data) && isOdd(data)) return { amountKRW: 0, partial: lessBack(data) };
+  if (!seenDone(data) && isOdd(data)) return { amountKRW: 0, partial: lessBack(data) && !refundWaiting(data) };
   if (data.status === 'CANCELED') return { amountKRW: Number(data.refundedAmount || data.refundedKRW) || 0, partial: false };
   if (data.status !== 'REFUNDED' && data.status !== 'PARTIALLY_REFUNDED') return { amountKRW: data.refundedAmount || 0, partial: false };
   const partial = data.status === 'PARTIALLY_REFUNDED'
-    || (!data.fullRefundProof && (backUSD > 0 && paidUSD > 0 ? backUSD < paidUSD - 0.004 : backKRW > 0 && backKRW < priceKRW));
+    || (!data.fullRefundProof && (backUSD > 0 && paidUSD > 0 ? backUSD < paidUSD - 0.004 : backKRW > 0 && backKRW < priceKRW * 0.99)) // 달러 기록이 없는 옛 환불의 원화는 되돌린 값이라 1%까지 모자란다;
   return { amountKRW: partial || !backKRW ? backKRW : priceKRW || backKRW, partial: partial && !refundWaiting(data) };
 }
 

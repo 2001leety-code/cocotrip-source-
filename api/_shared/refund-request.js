@@ -34,6 +34,17 @@ export function openRefundRequest({ source, key, captureID, refundUSD, currency,
 /** 손님이 실제로 낸 달러(센트). QR 송금은 청구액과 1%까지 다를 수 있어 받은 금액을 따로 적어 둔다(receivedUSD). */
 export const paidMinor = (booking) => toMinorUnits(booking.receivedUSD || booking.amountUSD, 'USD');
 
+/**
+ * 선점을 적었는데 그 답만 못 받았을 수 있다. 적혔으면 요청이 열려 있어 스윕이 환불한다 — 그때 손님께 "실패"라고 하면 안 된다.
+ * @returns {Promise<boolean|null>} true = 내 선점이 적혀 있다 · false = 안 적혔다 · null = 확인도 못 했다
+ */
+export async function claimWritten(ref, record) {
+  let snap;
+  try { snap = await ref.get(); } catch { return null; }
+  const now = (snap.exists && snap.data()) || {};
+  return now.refundOpen === true && Number((now.refundRequest || {}).requestedAtMs) === record.refundRequest.requestedAtMs;
+}
+
 /** 저장한 요청 → refundPaypalCapture 인자. 처음 보낼 때와 다시 보낼 때가 같은 함수를 써서 본문이 어긋나지 않는다. */
 export function refundCallArgs(request) {
   return {

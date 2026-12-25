@@ -31,7 +31,7 @@ import { buildManualPaymentEmail } from './_shared/manual-payment-emails.js';
 import { sendEmail } from './_send-email.js';
 import { resolveBookingAccess, isGuestManagedBooking } from './_shared/booking-access.js';
 import { refundPaypalCapture } from './_shared/paypal-refund.js';
-import { openRefundRequest, paidMinor, refundCallArgs } from './_shared/refund-request.js';
+import { claimWritten, openRefundRequest, paidMinor, refundCallArgs } from './_shared/refund-request.js';
 import { captureError } from './_shared/sentry.js';
 import { resolveIsSandbox } from './_shared/paypal.js';
 import { releaseSlotForCanceledOrder } from './_shared/slot-capacity.js';
@@ -345,7 +345,13 @@ export default async function handler(req, res) {
         res.writeHead(409, JSON_CORS);
         return res.end(JSON.stringify(_err('Cancellation already in progress or completed', 'CANCEL_IN_PROGRESS')));
       }
-      throw claimErr;
+      const written = await claimWritten(ref, refundRecord);
+      if (written === false) throw claimErr;
+      if (written === null) { // 취소가 적혔는지 모른다 → "실패"라고 하지 않고 운영자에게 알린다. 적혔으면 스윕이 끝낸다.
+        await alertPaymentError(claimErr, { source: 'cancelBooking', alert: 'errorBeforeRefund', ref: bookingID, trip: booking });
+        res.writeHead(202, JSON_CORS);
+        return res.end(JSON.stringify(_err('환불 처리를 확인 중입니다. 운영자가 확인 후 연락드립니다.', 'REFUND_PENDING_VERIFICATION')));
+      }
     }
 
     // PR #425 (Audit CY5 prep): shared paypal-refund helper. Same flow as
@@ -375,7 +381,7 @@ export default async function handler(req, res) {
           if (!f || f.status !== 'CANCELING') { restored = false; return; } // webhook 등이 이미 확정 — 건드리지 않는다. 되돌린 것도 아니다
           if (outcomeUnknown) {
             // 돈이 움직였는지 모른다 → CONFIRMED 로 되돌리는 것은 "환불 안 됨" 단정이므로 금지.
-            //   재시도도 막는다(멱등키 보존기간 미문서화 → 창 밖 재시도 = 진짜 이중환불).
+            //   손님의 재시도도 막는다(PayPal 은 같은 키를 45일까지만 같은 요청으로 본다 → 그 뒤의 재시도 = 진짜 이중환불).
             tx.update(ref, {
               status: 'REFUND_UNKNOWN',
               refundUnknownAt: FieldValue.serverTimestamp(),
@@ -394,7 +400,10 @@ export default async function handler(req, res) {
       } catch (e) { restored = false; console.error('[cancelBooking] post-refund state write failed:', e.message); }
 
       if (!restored && !outcomeUnknown) { // 되돌리기는 됐는데 그 답만 못 받았을 수 있다
-        const now = (await ref.get().catch(() => null))?.data() || {};
+        const snap = await ref.get().catch(() => null);
+        // 확정으로 되돌렸는지도 못 봤다 → 되돌렸다면 스윕은 안 본다. 손님은 "확인 중"이라고 듣게 되니 운영자에게 알린다.
+        if (!snap) await alertPaymentError(Object.assign(new Error('RESTORE_UNSEEN'), { code: refundResult.code }), { source: 'cancelBooking', alert: 'errorWhileRefunding', ref: bookingID, trip: booking });
+        const now = snap?.data() || {};
         restored = now.status === 'CONFIRMED' && now.refundOpen === false;
       }
       // 확정으로 되돌리지 못했으면 요청이 열린 채라 스윕이 환불을 다시 보낸다 → "실패"라고 하지 않고 확인 중이라고 한다.
@@ -441,20 +450,29 @@ export default async function handler(req, res) {
     //   2026-12-25: 관측 알림 대신 refund-settle-sweep 이 끝났는지 본다. 7일이 지나도 안 끝나면 그때 알린다.
 
     // 4. Firestore 업데이트
-    await ref.update({
-      status: 'CANCELED',
-      canceledAt: FieldValue.serverTimestamp(),
-      canceledReason: reason,
-      refundID: refundData.id,
-      refundedAmount: refundKRW,
-      refundedUSD: refundUSD,
-      refundPercent: policy.refundPercent,
-      refundStatus: refundData.status,
-      'refundRequest.finalSeen': refundFinal,
-      updatedAt: FieldValue.serverTimestamp(),
-      manageTokenVersion: FieldValue.increment(1), // 게스트 관리 링크 전부 무효(②a)
-      ...(fullProof ? { fullRefundProof: mergeFullRefundProof(booking.fullRefundProof, fullProof) } : {}),
+    const failedMeanwhile = await db.runTransaction(async (tx) => {
+      const fresh = await tx.get(ref);
+      if (fresh.exists && (fresh.data() || {}).status === 'REFUND_FAILED') return true; // 처리 중이던 환불이 실패했다는 소식이 먼저 왔다 — 취소 완료로 덮지 않는다
+      tx.update(ref, {
+        status: 'CANCELED',
+        canceledAt: FieldValue.serverTimestamp(),
+        canceledReason: reason,
+        refundID: refundData.id,
+        refundedAmount: refundKRW,
+        refundedUSD: refundUSD,
+        refundPercent: policy.refundPercent,
+        refundStatus: refundData.status,
+        'refundRequest.finalSeen': refundFinal,
+        updatedAt: FieldValue.serverTimestamp(),
+        manageTokenVersion: FieldValue.increment(1), // 게스트 관리 링크 전부 무효(②a)
+        ...(fullProof ? { fullRefundProof: mergeFullRefundProof(booking.fullRefundProof, fullProof) } : {}),
+      });
+      return false;
     });
+    if (failedMeanwhile) { // 운영자 알림은 웹훅이 보냈다
+      res.writeHead(202, JSON_CORS);
+      return res.end(JSON.stringify(_err('환불 처리를 확인 중입니다. 운영자가 확인 후 연락드립니다.', 'REFUND_PENDING_VERIFICATION')));
+    }
 
     // 4-1. 🔴 좌석 해제 (2026-08-09) — 환불이 **확정 성공**하고 예약이 CANCELED 로 확정된 뒤에만.
     //   이전엔 여기서 아무것도 하지 않아 취소된 좌석이 slot_bookings 에 영구히 남았다 → 그 좌석은
