@@ -8,7 +8,8 @@ import { createFakeFirestore, FieldValue as FakeFieldValue } from '../helpers/fa
 
 const h = vi.hoisted(() => ({ db: null as any, refund: vi.fn(), mail: vi.fn(async () => undefined), notify: vi.fn(async () => ({ ok: true })), seat: vi.fn(async () => ({ ok: true, released: true })) }));
 vi.mock('firebase-admin/firestore', () => ({ FieldValue: FakeFieldValue }));
-vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({}) }));
+const member = vi.hoisted(() => ({ email: 'member@x.invalid', emailVerified: true }));
+vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({ getUser: async () => member }) }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => h.db }));
 vi.mock('../../api/_shared/admin-auth.js', () => ({ verifyAdminToken: async () => ({ ok: true, email: 'a@x.invalid', uid: 'admin1' }) }));
 vi.mock('../../api/_shared/paypal-refund.js', () => ({ refundPaypalCapture: h.refund }));
@@ -50,13 +51,15 @@ describe('다른 금액으로 두 번 나가지 않는다', () => {
     expect(h.refund).toHaveBeenCalledTimes(1);
   });
 
-  it('답이 끊긴 뒤에는 같은 금액만 다시 보낼 수 있고(같은 키), 다른 금액이나 배차 취소는 막는다', async () => {
+  it('답이 끊긴 뒤에는 같은 금액도, 다른 금액도, 배차 취소도 다시 보내지 않는다', async () => {
     h.refund.mockResolvedValueOnce({ ok: false, code: 'PAYPAL_TIMEOUT', error: 'timeout', status: 504, outcomeUnknown: true });
     expect((await partial(50000)).status).toBe(504);
-    expect(await partial(60000)).toMatchObject({ status: 409, body: { code: 'OTHER_REFUND' } });
-    expect(await dispatchCancel()).toMatchObject({ status: 409, body: { code: 'OTHER_REFUND' } });
-    expect((await partial(50000)).status).toBe(200);
-    expect(h.refund.mock.calls.map(([a]: any) => a.idempotencyKey)).toEqual(['CT-1:34.97', 'CT-1:34.97']);
+    for (const again of [() => partial(50000), () => partial(60000), dispatchCancel]) {
+      const out = await again();
+      expect(out).toMatchObject({ status: 409, body: { code: 'REFUND_ALREADY_SENT' } });
+      expect(out.body.error).toContain('환불 50,000원');
+    }
+    expect(h.refund).toHaveBeenCalledTimes(1);
   });
 
   it('PayPal 이 분명히 거절했으면(돈이 안 나감) 다른 금액으로 다시 할 수 있다', async () => {
@@ -65,29 +68,11 @@ describe('다른 금액으로 두 번 나가지 않는다', () => {
     expect((await partial(60000)).status).toBe(200);
   });
 
-  it('앞선 요청의 결과를 모르면, 다시 누른 것이 분명히 거절돼도 다른 금액은 계속 막는다', async () => {
-    h.refund.mockResolvedValueOnce({ ok: false, code: 'PAYPAL_TIMEOUT', error: 'timeout', status: 504, outcomeUnknown: true });
-    h.refund.mockResolvedValueOnce({ ok: false, code: 'PAYPAL_AUTH_FAILED', error: 'no token', status: 502, outcomeUnknown: false });
-    await partial(50000);
-    await partial(50000);
-    const other = await partial(60000);
-    expect(other).toMatchObject({ status: 409, body: { code: 'OTHER_REFUND' } });
-    expect(other.body.error).toContain('환불 50,000원');
-    expect((await dispatchCancel()).status).toBe(409);
-    expect(h.refund).toHaveBeenCalledTimes(2);
-  });
-
-  it('같은 금액을 함께 누른 다른 사람의 요청이 아직 가는 중이면, 내 것이 거절돼도 풀지 않는다', async () => {
-    let answer: any;
-    h.refund.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
-    h.refund.mockResolvedValueOnce({ ok: false, code: 'PAYPAL_REFUND_FAILED', error: 'in progress', status: 502, outcomeUnknown: false });
-    const first = partial(50000);
-    await vi.waitFor(() => expect(h.refund).toHaveBeenCalledTimes(1));
-    expect((await partial(50000)).status).toBe(502);
-    answer({ ok: false, code: 'PAYPAL_TIMEOUT', error: 'timeout', status: 504, outcomeUnknown: true });
-    await first;
-    expect((await partial(60000)).status).toBe(409);
-    expect(h.refund).toHaveBeenCalledTimes(2);
+  it('두 사람이 같은 금액을 함께 눌러도 하나만 보낸다', async () => {
+    const both = await Promise.all([partial(50000), partial(50000)]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(h.refund).toHaveBeenCalledTimes(1);
+    expect(h.mail).toHaveBeenCalledTimes(1);
   });
 
   it('그 사이 손님 취소가 시작됐으면 보내지 않는다', async () => {
@@ -107,11 +92,32 @@ describe('끝나지 않은 환불을 끝났다고 하지 않는다', () => {
     expect(h.mail).not.toHaveBeenCalled();
   });
 
+  it('예전 손님 취소가 실패로 남은 예약이어도, 이번 환불의 실패를 덮지 않는다', async () => {
+    h.db.__patch(BOOKING, { status: 'REFUND_FAILED' }); // 스윕이 적은 예전 실패. 수동 입금 기록은 그대로 확정이다
+    h.refund.mockImplementation(async () => { h.db.__patch(PENDING, { status: 'REFUND_FAILED' }); return waiting; });
+    expect(await partial(50000)).toMatchObject({ status: 502, body: { code: 'REFUND_FAILED' } });
+    expect(h.db.__get(BOOKING).status).toBe('REFUND_FAILED');
+    expect(h.mail).not.toHaveBeenCalled();
+  });
+
+  it('예전 실패가 남은 예약도 이번 환불이 되면 환불됨으로 적는다', async () => {
+    h.db.__patch(BOOKING, { status: 'REFUND_FAILED' });
+    expect((await partial(50000)).status).toBe(200);
+    expect(h.db.__get(BOOKING).status).toBe('REFUNDED');
+  });
+
+  it('"처리 중" 답이 늦게 와도 그 사이 끝난 환불을 처리 중으로 되돌리지 않는다', async () => {
+    h.refund.mockImplementation(async () => { h.db.__patch(BOOKING, { status: 'PARTIALLY_REFUNDED', refundStatus: 'COMPLETED', lastRefundId: 'RF-1', lastRefundStatus: 'COMPLETED' }); return waiting; });
+    expect((await partial(50000)).status).toBe(200);
+    expect(h.db.__get(BOOKING).refundStatus).toBe('COMPLETED');
+    expect(subject()).toContain('환불 완료');
+  });
+
   it('PayPal 이 처리 중이면 "환불 진행 중", 끝났으면 "환불 완료" 메일', async () => {
     h.refund.mockResolvedValueOnce(waiting);
     await partial(50000);
     expect(subject()).toContain('환불 진행 중');
-    h.db.__patch(PENDING, { status: 'CONFIRMED' }); h.db.__patch(BOOKING, { status: 'CONFIRMED' });
+    h.db.__patch(PENDING, { status: 'CONFIRMED', manualRefundSent: null }); h.db.__patch(BOOKING, { status: 'CONFIRMED' });
     await partial(50000);
     expect(subject()).toContain('환불 완료');
   });
@@ -128,5 +134,22 @@ describe('끝나지 않은 환불을 끝났다고 하지 않는다', () => {
     h.refund.mockResolvedValueOnce(waiting);
     await partial(50000);
     expect((h.mail.mock.calls as any[]).at(-1)[0].html).not.toMatch(/완료|has been processed|完了|已处理|已通过/);
+  });
+});
+
+describe('손님 메일은 확인된 주소로만', () => {
+  it.each([['일부 환불', () => partial(50000)], ['배차 취소', dispatchCancel]])('%s: 회원 예약은 신청서에 적힌 주소가 아니라 회원의 확인된 주소로 보낸다', async (_name, act) => {
+    h.db.__patch(BOOKING, { uid: 'u1' });
+    member.emailVerified = true;
+    await act();
+    expect((h.mail.mock.calls as any[]).map(([m]) => m.to)).toEqual(['member@x.invalid']);
+  });
+
+  it.each([['일부 환불', () => partial(50000)], ['배차 취소', dispatchCancel]])('%s: 확인된 주소가 없으면 안 보내고 운영자 알림에 적는다', async (_name, act) => {
+    h.db.__patch(BOOKING, { uid: 'u1' });
+    member.emailVerified = false;
+    await act();
+    expect(h.mail).not.toHaveBeenCalled();
+    expect((h.notify.mock.calls as any[]).map(([, text]) => text).join('\n')).toContain('확인된 주소가 없어 안 보냈어요');
   });
 });

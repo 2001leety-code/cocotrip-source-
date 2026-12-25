@@ -47,10 +47,10 @@ function makeDb() {
         set: (...a: unknown[]) => bookingsSet(...a),
       }),
     }),
-    // 선점(manualRefundKey)은 저장과 따로 센다.
+    // 선점(manualRefundSent)은 저장과 따로 센다.
     runTransaction: async (fn: (tx: unknown) => unknown) => fn({
       get: (ref: FakeRef) => ref.get(),
-      update: (ref: FakeRef, patch: Record<string, unknown>) => (patch.manualRefundKey ? undefined : ref.update(patch)),
+      update: (ref: FakeRef, patch: Record<string, unknown>) => (patch.manualRefundSent ? undefined : ref.update(patch)),
       set: (ref: FakeRef, patch: unknown, options: unknown) => ref.set(patch, options),
     }),
   };

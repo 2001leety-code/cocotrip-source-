@@ -51,10 +51,10 @@ function makeDb() {
         set: (...a: any[]) => bookingsSet(...a),
       }),
     }),
-    // 선점(manualRefundKey)은 저장과 따로 센다.
+    // 선점(manualRefundSent)은 저장과 따로 센다.
     runTransaction: async (fn: any) => fn({
       get: (ref: any) => ref.get(),
-      update: (ref: any, patch: any) => (patch.manualRefundKey ? undefined : ref.update(patch)),
+      update: (ref: any, patch: any) => (patch.manualRefundSent ? undefined : ref.update(patch)),
       set: (ref: any, patch: any, options: any) => ref.set(patch, options),
     }),
   };
@@ -148,7 +148,7 @@ describe('dispatch-cancel — 환불 집행', () => {
     refundSpy.mockResolvedValue({ ok: false, status: 502, code: 'PAYPAL_ERROR', error: 'boom' } as any);
     const r = await call(OK_BODY);
     expect(r.statusCode).toBe(502);
-    expect(pendingUpdate).not.toHaveBeenCalled();
+    expect((pendingUpdate.mock.calls as any[]).filter(([patch]) => patch.status)).toEqual([]);
     expect(bookingsSet).not.toHaveBeenCalled();
   });
 });

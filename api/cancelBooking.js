@@ -169,6 +169,12 @@ export async function sendRefundTelegram({ bookingRef, productType, paxCount, to
   return true;
 }
 
+/** PayPal 이 환불 실패를 알려 왔다(운영자 알림은 웹훅이 보냈다). 손님께 "확인 중"이라고 하면 저절로 끝날 줄 안다. */
+function refundDelayed(res) {
+  res.writeHead(409, JSON_CORS);
+  return res.end(JSON.stringify(_err('Your refund did not go through. We are arranging it again and will contact you.', 'REFUND_DELAYED')));
+}
+
 export default async function handler(req, res) {
   if (req.method === 'OPTIONS') { res.writeHead(200, CORS); return res.end(); }
   if (req.method !== 'POST') {
@@ -374,10 +380,12 @@ export default async function handler(req, res) {
       //   재전송이 없어 복구 불능(영구 clobber). 그래서 선점 상태(CANCELING)일 때만 쓴다.
       //   (tx 안에는 외부호출 없음 — get/update 만.)
       let restored = true;
+      let failedMeanwhile = false;
       try {
         await db.runTransaction(async (tx) => {
           const fresh = await tx.get(ref);
           const f = fresh.exists ? fresh.data() : null;
+          failedMeanwhile = f?.status === 'REFUND_FAILED';
           if (!f || f.status !== 'CANCELING') { restored = false; return; } // webhook 등이 이미 확정 — 건드리지 않는다. 되돌린 것도 아니다
           if (outcomeUnknown) {
             // 돈이 움직였는지 모른다 → CONFIRMED 로 되돌리는 것은 "환불 안 됨" 단정이므로 금지.
@@ -406,6 +414,7 @@ export default async function handler(req, res) {
         const now = snap?.data() || {};
         restored = now.status === 'CONFIRMED' && now.refundOpen === false;
       }
+      if (failedMeanwhile) return refundDelayed(res);
       // 확정으로 되돌리지 못했으면 요청이 열린 채라 스윕이 환불을 다시 보낸다 → "실패"라고 하지 않고 확인 중이라고 한다.
       if (outcomeUnknown || !restored) {
         // 2026-12-25: 바로 알리지 않는다. 선점할 때 남긴 요청(refundOpen)을 refund-settle-sweep 이 PayPal 에 물어 끝내고,
@@ -469,10 +478,7 @@ export default async function handler(req, res) {
       });
       return false;
     });
-    if (failedMeanwhile) { // 운영자 알림은 웹훅이 보냈다. 손님께 "확인 중"이라고 하면 저절로 끝날 줄 안다.
-      res.writeHead(409, JSON_CORS);
-      return res.end(JSON.stringify(_err('Your refund did not go through. We are arranging it again and will contact you.', 'REFUND_DELAYED')));
-    }
+    if (failedMeanwhile) return refundDelayed(res);
 
     // 4-1. 🔴 좌석 해제 (2026-08-09) — 환불이 **확정 성공**하고 예약이 CANCELED 로 확정된 뒤에만.
     //   이전엔 여기서 아무것도 하지 않아 취소된 좌석이 slot_bookings 에 영구히 남았다 → 그 좌석은
