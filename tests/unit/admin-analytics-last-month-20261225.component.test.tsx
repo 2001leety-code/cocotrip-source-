@@ -144,10 +144,18 @@ describe('unknown is not zero', () => {
   it('the same as last month is neither up nor down', async () => {
     at('2028-01-10T03:00:00Z');
     // 같은 세 금액을 다른 순서로 더하면 소수 끝자리가 달라진다
-    h.rows = [['2027-12-24', [19.9, 49.1, 0.3]], ['2028-01-05', [0.3, 49.1, 19.9]]].flatMap(([tourDate, amounts]) => (amounts as number[]).map((amountUSD) => ({ id: `${tourDate}-${amountUSD}`, tourDate, productType: 'charter_dmz', amountUSD })));
+    h.rows = [['2027-12-24', [0.1, 0.2, 0.3]], ['2028-01-05', [0.3, 0.2, 0.1]]].flatMap(([tourDate, amounts]) => (amounts as number[]).map((amountUSD) => ({ id: `${tourDate}-${amountUSD}`, tourDate, productType: 'charter_dmz', amountUSD })));
     const view = open();
     expect(await screen.findAllByText('지난달과 같음')).toHaveLength(4);
     expect(view.container.querySelector('.lucide-arrow-up-right, .lucide-arrow-down-right')).toBeNull();
+  });
+
+  it('a small change of the AI planner share is still a change', async () => {
+    at('2028-01-10T03:00:00Z');
+    const month = (ym: string, others: number) => Array.from({ length: others + 1 }, (_, i) => ({ id: `${ym}-${i}`, tourDate: `${ym}-05`, productType: i ? 'charter_dmz' : 'ai_planner_full', amountUSD: 10 }));
+    h.rows = [...month('2027-12', 110), ...month('2028-01', 124)]; // 0.90% -> 0.80%
+    open();
+    expect(await screen.findByText('지난달보다 -11.2%')).toBeInTheDocument();
   });
 
   it('an empty answer from the phone while offline is a failed read, not an empty year', async () => {

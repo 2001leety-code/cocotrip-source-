@@ -147,8 +147,8 @@ function isCancelled(b: BookingDoc): boolean {
 }
 
 function formatTrend(curr: number, prev: number): { trend: string; isUp: boolean | null } {
-  // 센트로 견준다. 같은 금액도 더한 순서가 다르면 소수 끝자리가 달라진다.
-  if (Math.round(curr * 100) === Math.round(prev * 100)) return { trend: '지난달과 같음', isUp: null };
+  // 같은 금액도 더한 순서가 다르면 소수 끝자리가 달라진다. 그만큼만 같은 것으로 본다.
+  if (Math.abs(curr - prev) < 1e-6) return { trend: '지난달과 같음', isUp: null };
   if (prev === 0) {
     return { trend: '지난달 0', isUp: curr > 0 };
   }
