@@ -173,6 +173,12 @@ function QualityDashboard() {
       <div className="space-y-6 p-4">
 
       {/* PR-D: 수집 미작동 컬렉션 배너 (silent fail 금지 — 운영자 즉시 인지) */}
+      {(data._collectionMissing || []).length === 0 && Object.keys(data._collectionErrors || {}).length > 0 && (
+        <p role="alert" className="border-l-2 border-red-400 pl-3 text-sm leading-6 text-red-200">
+          세지 못한 자료가 있습니다: {Object.keys(data._collectionErrors || {}).join(', ')}. 아래에서 줄표(—)로 보이는 것은 0 이라는 뜻이 아닙니다.
+        </p>
+      )}
+
       {data._collectionMissing && data._collectionMissing.length > 0 && (
         <section className="bg-red-500/15 border border-red-500/40 rounded-2xl p-4 flex gap-3 items-start">
           <AlertTriangle className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" />
@@ -398,7 +404,7 @@ function QualityDashboard() {
           <div className="bg-white/[0.04] rounded-xl p-4 border border-white/10 text-sm">
             <p className="text-white/70">
               이번 주 데이터가 부족해 트렌드 분석이 어렵습니다 (plans: {data.window?.scoredCount || 0}건,
-              신호: {(data.csTicketCount || 0) + (data.errorLogCount || 0) + (data.userReportCount || 0)}건).
+              신호: {[data.csTicketCount, data.errorLogCount, data.userReportCount].some((n) => typeof n !== 'number') ? '세지 못한 자료가 있어 모름' : `${(data.csTicketCount || 0) + (data.errorLogCount || 0) + (data.userReportCount || 0)}건`}).
             </p>
             <p className="text-white/55 text-xs mt-2">
               임계값: plans ≥ {LLM_MIN_PLANS} AND (cs+error+report) ≥ {LLM_MIN_SIGNALS}.

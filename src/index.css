@@ -362,6 +362,10 @@ img {
 
 /* 운영 앱의 입력칸: 따로 색을 정하지 않은 칸만 어두운 바탕으로 맞춘다. */
 @layer base {
+  /* 띄어쓰기 없는 긴 이름·주소·메일 하나가 화면을 옆으로 밀지 않게 한다. 표는 칸 너비가 무너지지 않게 뺀다. */
+  :where(.admin-shell) { overflow-wrap: anywhere; }
+  :where(.admin-shell) :where(table, button, select) { overflow-wrap: break-word; }
+
   :where(.admin-shell) :where(select, textarea, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'])) {
     min-height: 44px;
     background-color: #111318;
