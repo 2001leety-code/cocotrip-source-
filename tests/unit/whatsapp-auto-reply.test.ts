@@ -305,7 +305,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     await context.post('나란히 앉을 수 있나요?');
     await context.settle();
     expect(context.rows().at(-1)).toMatchObject({ care: false, personal: false });
-    for (const text of ['아이가 열 나요. 투어를 바꿀 수 있나요?', '아이가 38.5 열나는데 택시 어떻게 불러요?', '39 열났어요', '38.5 열이 나요', '아이가 39 열이 계속 나요. 택시 어떻게 불러요?', '아이가 39도 열이 계속 나요', '열도 있고 기침도 해요', 'My son keeps coughing', '子供が車酔いします', '孩子晕车', '아이 체온이 39도예요', 'My kid has 38.5', 'He is running a temperature', 'She threw up', '39度熱あります', '孩子39度了', '38.5도 열나요']) {
+    for (const text of ['아이가 열 나요. 투어를 바꿀 수 있나요?', '아이가 38.5 열나는데 택시 어떻게 불러요?', '39 열났어요', '38.5 열이 나요', '아이가 39 열이 계속 나요. 택시 어떻게 불러요?', '아이가 39도 열이 계속 나요', '아이 열이39까지 올랐어요. 택시 어떻게 불러요?', '아이 열이 일주일째 안 떨어져요. 택시 어떻게 불러요?', '열이 많아요', '열도 있고 기침도 해요', 'My son keeps coughing', '子供が車酔いします', '孩子晕车', '아이 체온이 39도예요', 'My kid has 38.5', 'He is running a temperature', 'She threw up', '39度熱あります', '孩子39度了', '38.5도 열나요']) {
       const ill = setup();
       await ill.ask('We stay at the Zerqon hotel');
       await ill.ask(text);
@@ -313,13 +313,27 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
       expect(ill.sent.map(item => item.text).join('\n'), text).not.toContain(byId.get('INFO-23')?.ko);
       const first = setup();
       await first.ask(text);
+      expect(first.rows().at(-1), text).toMatchObject({ care: true, personal: true, menu: [] });
       expect([...ill.prompts, ...ill.translations, ...first.prompts, ...first.translations], text).toHaveLength(0);
     }
-    for (const text of ['미술관에 주차장이 없나요?', '스타리아 2열이나 3열에 카시트 설치되나요?', '38도선 DMZ 투어에 여권이 필요한가요?', '저희는 열 명이에요', '열 시에 출발하나요?', '膝の上でもいいですか']) {
+    for (const text of ['미술관에 주차장이 없나요?', '스타리아 2열이나 3열에 카시트 설치되나요?', '38도선 DMZ 투어에 여권이 필요한가요?', '저희는 열 명이에요', '열 시에 출발하나요?', '저희는 열두 명이에요', '몇 시에 문 열나요?', '아기를 무릎에 안고 타도 되나요?', '膝の上でもいいですか']) {
       const well = setup();
       await well.ask(text);
       expect(well.rows().at(-1), text).toMatchObject({ care: false });
     }
+  });
+  it('no list goes to a message about a child or a relative: a word list never knows every way to be ill', async () => {
+    const menuOf = async (...parts: string[]) => {
+      const context = setup();
+      await context.ask('We stay at the Zerqon hotel');
+      context.advance(30_000);
+      for (const part of parts) await context.ask(part);
+      expect(context.prompts).toHaveLength(0);
+      return context.rows().at(-1)?.menu;
+    };
+    for (const text of ['How do I call a taxi?', '택시 어떻게 불러요?', 'タクシーはどう呼びますか？大丈夫ですか', '怎么叫出租车？']) expect(await menuOf(text), text).not.toEqual([]);
+    for (const text of ['우리 아이가 눈이 풀렸어요. 택시 어떻게 불러요?', 'My daughter went limp. How do I call a taxi?', '娘の様子がおかしいです。タクシーはどう呼びますか？', '孩子叫不醒，怎么叫出租车？', 'He looks grey. How do I call a taxi?']) expect(await menuOf(text), text).toEqual([]);
+    expect(await menuOf('우리 아이가 눈이 풀렸어요', '택시 어떻게 불러요?')).toEqual([]);
   });
   it('an old message that no run ever judged counts, however many came after it', async () => {
     const context = setup();

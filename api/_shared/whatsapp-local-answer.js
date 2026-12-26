@@ -89,11 +89,11 @@ export function menuReply({ id, language, earlier = [] }) {
 }
 
 /** For a message that no AI may read because of a sign of a contact. escalate is always true: the policy says that our team reads it. */
-export function localReply({ question, earlier = [] }) {
+export function localReply({ question, earlier = [], list = true }) {
   const base = { ...personalMatterReply({ customerText: question, earlier }), personal: true, gap: false, menu: [] };
   const entries = loadChatEntries();
   // An answer can be past its last day (INFO-9). Then it is no line of the list.
-  const ids = decide(question).ids.filter(id => entries.some(item => item.id === id));
+  const ids = !list ? [] : decide(question).ids.filter(id => entries.some(item => item.id === id));
   if (!ids.length) return base;
   return { ...base, reply: `${base.reply}\n\n${menuText(ids, base.language)}`, korean: `${base.korean}\n\n${menuText(ids, 'ko')}`, menu: ids };
 }
