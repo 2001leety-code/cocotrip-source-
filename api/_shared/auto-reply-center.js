@@ -105,17 +105,23 @@ export const namesCare = text => namesPersonalMatter(text) || (EATING.test(plain
 // ── 오늘 일 ──
 // Real AI, two runs of 154 invented questions (2026-12-27): "We want to keep the van 2 more hours tonight, is that ok?" and "Has the driver arrived? We are at T2"
 // got the right entry, but in one of the two runs the model called that a whole answer, so nobody was told. Whether a person hears of such a message does not
-// depend on the model: these words decide. A hit costs one alert. The words are about now: today, tonight, where the guest or the driver is, more time with the van.
-const ON_THE_DAY = new RegExp([
-  "\\b(?:today|tonight|this (?:morning|afternoon|evening)|just (?:now|landed|arrived)|(?:have|has|we|i|flight) (?:already )?(?:landed|arrived)|(?:in|for|since) (?:about |the last )?\\d+ ?min(?:ute)?s?|since \\d{1,2}[:.]\\d\\d)\\b",
+// depend on the model. Two things decide, and a hit costs one alert: the entry that goes out (whoever is told where the driver waits, how long he waits or what more
+// hours cost may be standing there now, in words that no list knows), and words about now: today, where the guest or the driver is, a delay, more time with the van.
+const ABOUT_THE_DRIVER = new Set(['MEET-1', 'MEET-2', 'MEET-3', 'MEET-4', 'MEET-5', 'AIR-2', 'AIR-3', 'AIR-14', 'SHOW-6', 'CHAR-2', 'TOUR-15']);
+const TODAY = /\b(?:today|tonight|now|this (?:morning|afternoon|evening))\b|오늘|지금|방금|아까|今日|本日|今天|今晚|今早|今夜|现在|現在|刚才|剛才/iu;
+const ON_THE_SPOT = new RegExp([
+  "\\b(?:just (?:landed|arrived)|(?:have|has|we|i|flight) (?:already )?(?:landed|arrived)|(?:in|for|since) (?:about |the last )?\\d+ ?min(?:ute)?s?|since \\d{1,2}[:.]\\d\\d)\\b",
   "\\b(?:we|i)(?:'re|'m| are| am) (?:now |already |still |all )?(?:here|at|outside|waiting|standing|lost|late|running (?:\\d+ ?min\\w* )?late|in the|on the way)\\b|\\bstill waiting\\b|\\bwaiting (?:for (?:the|our|my) (?:driver|van|car)|outside|here|in the)\\b",
-  "\\bwhere(?:'s| is| are) (?:the|our|my|your) (?:driver|van|car|guide)|\\b(?:is|has) (?:the|our|my) (?:driver|van|car) (?:here|there|arrived|coming|on)|(?:can ?not|can'?t|could ?n[o']?t|do ?n[o']?t) (?:find|see|reach) (?:him|her|them|you|(?:the|our|my|any) (?:driver|van|car|guide|exit|gate|pick|meeting))|\\b(?:no|not a) (?:van|driver|car) (?:here|there|yet)\\b|(?:driver|van|car) (?:is ?n[o']?t|is not|has ?n[o']?t|has not|did ?n[o']?t) (?:here|there|come|arrived|show)",
+  "\\bwhere(?:'s| is| are) (?:the|our|my|your) (?:driver|van|car|guide)|\\b(?:is|has) (?:the|our|my) (?:driver|van|car) (?:here|there|arrived|coming|on)|(?:can ?not|can'?t|could ?n[o']?t|do ?n[o']?t) (?:find|see|reach) (?:him|her|them|you|(?:the|our|my|any) (?:driver|van|car|guide|exit|gate|pick|meeting))|\\b(?:no|not a) (?:van|driver|car) (?:here|there|yet)\\b|(?:driver|van|car) (?:is ?n[o']?t|is not|has ?n[o']?t|has not|did ?n[o']?t) (?:here|there|come|arrived|show|answer|pick)|\\bnobody (?:is |has )?(?:here|there|came|come)|\\bwhere are you\\b|(?:missed|left without)|\\bis (?:he|she) (?:here|coming)|\\d+ ?min(?:ute)?s? (?:late|later)\\b|(?<!\\b(?:if|when) (?:the |our |my )?)(?:driver|van|car|guide|flight|plane|train) (?:is|was|has been|got) (?:late|delayed)",
   "\\b(?:want|need|like|can|could|may) (?:we |i |to |us )*(?:keep|extend|stay)\\b.{0,30}\\b(?:hours?|longer|later|time)\\b|\\bextend (?:the|our|my) (?:tour|van|time|booking|charter|car|hours)\\b",
-  '오늘|지금|방금|아까|도착했|기다리고 ?있|기다리는 ?중|안 ?보(?:여|이|입)|못 ?찾|안 ?(?:왔|오[셨시네])|(?:왔|오셨|도착하셨|계신|계세)(?:나요|어요|는지|가요|죠)|어디(?:세요|쯤|신가|계)|연장 ?(?:하|되|할|해|이 ?되|가능)|더 ?(?:쓰|타|이용하)고 ?싶',
-  '今日|本日|今夜|今晩|今朝|ただ今|ただいま|今(?=[、。はもすどホ空ロ到着こ])|着きました|着いた|到着しました|待って(?:い)?(?:ます|る(?!間))|見(?:つか|当た)(?:ら|り)|見えな|来(?:て(?:い)?な|ませ)|今どこ|どこにい|延長(?:でき|し|をお)',
-  '今天|今晚|今早|今夜|现在|現在|刚才|剛才|刚到|剛到|刚下|剛下|[司师師]机?(?:傅)?.{0,3}(?:到了|在哪|在哪里|在哪裡|来了|來了)|(?:我们|我們|我)(?:已经|已經)?(?:在(?!.{0,8}(?:预|預|网|網))|到了)|正在等|在等|等了|找不到|看不到|没看到|沒看到|没来|沒來|还没到|還沒到|(?:延长|延長|加)(?:\\d|两|兩|一|几|幾)?个?(?:小时|小時|时间|時間)',
+  '전화를? ?안 ?받|아무도 ?(?:없|안)|(?:기사님?|차|버스)(?:은|는|이|가)? ?언제 ?(?:오|와|도착)|(?:분|시간) ?(?:정도 ?|쯤 ?)?(?:늦|지연)|지연됐|연착|놓쳤|도착했|기다리고 ?있|기다리는 ?중|안 ?보(?:여|이|입)|(?<!(?:가격|요금|홈페이지|사이트|링크|메뉴)[^.\\n]{0,14})못 ?찾|안 ?(?:왔|와|오[셨시네])|(?:왔|오셨|도착하셨|계신|계세)(?:나요|어요|는지|가요|죠)|어디(?:세요|쯤|신가|계)|연장 ?(?:하|되|할|해|이 ?되|가능)|더 ?(?:쓰|타|이용하)고 ?싶',
+  'まだ来|来ない|(?:ドライバー|運転手|ガイド|迎え|車)(?:さん)?(?:の車)?は ?(?:どこ|いつ来|まだ)|(?:分|時間)(?:ほど|くらい|ぐらい)?(?:遅れ(?!たら|る場合|た場合)|遅延)|(?:ロビー|ホテル|空港|出口|到着口)(?:の前)?にいます|誰もい|乗り遅れ|電話に出(?:ない|ませ|てくれ)|着きました|着いた|到着しました|待って(?:い)?(?:ます|る(?!間))|(?<!(?:料金|価格|値段|サイト|ページ|リンク)[^。\\n]{0,10})見(?:つか|当た)(?:ら|り)|見えな|来(?:て(?:い)?な|ませ)|今どこ|どこにい|延長(?:でき|し|をお)',
+  '(?:电话|電話)(?:打不通|没人接|沒人接|不接)|(?:迟到|遲到|晚到)|[晚迟遲].{0,3}(?:分钟|分鐘|小时|小時)|晚点了|晚點了|延误了|延誤了|[你您]们?(?:們)?在哪|没有人|沒有人|没人来|沒人來|错过了|錯過了|刚到|剛到|刚下|剛下|[司师師]机?(?:傅)?.{0,3}(?:到了|在哪|在哪里|在哪裡|来了|來了)|(?:我们|我們|我)(?:已经|已經)?(?:在(?!.{0,8}(?:预|預|网|網|考|想|计|計))|到了)|正在等|在等|等了|找不到|看不到|没看到|沒看到|没来|沒來|没到|沒到|还没到|還沒到|(?:延长|延長|加)(?:\\d|两|兩|一|几|幾)?个?(?:小时|小時|时间|時間)',
 ].join('|'), 'iu');
-export const isOnTheDay = text => ON_THE_DAY.test(plain(text));
+// A sentence can come in two messages, so it is read across the line break as well.
+const onTheSpot = text => ON_THE_SPOT.test(plain(`${text || ''}\n${joined(text)}`));
+export const isOnTheDay = text => TODAY.test(plain(text)) || onTheSpot(text);
+const THANKS = /\bthank|\bthx\b|감사|고마|ありがと|感謝|谢|謝/iu;
 
 async function askManual({ question, personal, earlier, earlierForAi, createModel, recordUsage }) {
   try {
@@ -131,15 +137,20 @@ async function askManual({ question, personal, earlier, earlierForAi, createMode
     const result = await model.generateContent(buildChatInput(withoutContacts(question), past));
     recordUsage(model, result);
     const fromChoice = raw => composeChatReply({ raw, entries, customerText: question, earlier });
-    let answer = fromChoice(finishedModelText(result));
-    // A channel takes 4,000 characters or less. The model puts the most important entry first, so the last one goes and staff is told.
-    while (answer.reply.length > MAX_REPLY && answer.entries.length > 1) {
-      answer = fromChoice(`CHECK | status=partial | lang=${answer.language} | entries=${answer.entries.slice(0, -1).join(',')}`);
+    const raw = finishedModelText(result);
+    let answer = fromChoice(raw);
+    // Without the model's own word on money the answer would tell about wrong charges and the shop's tax as well.
+    const again = (status, ids) => fromChoice(['CHECK', `status=${status}`, `lang=${answer.language}`, ...(/\bmoney=\w+/.exec(raw) || []), `entries=${ids.join(',') || 'none'}`].join(' | '));
+    const onTheDay = isOnTheDay(question);
+    if (!answer.escalate) {
+      // The same entries, with the sentence that the team looks at the rest.
+      if (answer.entries.length && (onTheDay || answer.entries.some(id => ABOUT_THE_DRIVER.has(id)))) answer = { ...again('partial', answer.entries), gap: false };
+      // The model heard only a greeting. "Thank you for today!" is one; "Hi, we're here. Where is the driver?" is not.
+      else if (!answer.entries.length && onTheDay && (onTheSpot(question) || !THANKS.test(question))) answer = { ...again('handoff', []), gap: false };
     }
-    if (!isOnTheDay(question)) return answer;
-    // The same entries, with the sentence that the team looks at the rest. Not after a mere "thanks": there is nothing to look at.
-    if (!answer.escalate && answer.entries.length) answer = { ...fromChoice(`CHECK | status=partial | lang=${answer.language} | entries=${answer.entries.join(',')}`), gap: false };
-    return { ...answer, onTheDay: true };
+    // A channel takes 4,000 characters or less. The model puts the most important entry first, so the last one goes and staff is told.
+    while (answer.reply.length > MAX_REPLY && answer.entries.length > 1) answer = again('partial', answer.entries.slice(0, -1));
+    return { ...answer, onTheDay };
   } catch (error) {
     // The code only: an SDK error can quote the request, which holds the customer's text.
     console.warn(`[AUTO_REPLY] model failed code=${/^[A-Z_]{1,40}$/.test(error?.code || '') ? error.code : 'unknown'}`);
@@ -223,8 +234,8 @@ export async function alertStuckAutoReplies({ db, now = Date.now, alert }) {
   const stuck = [...new Map([...snapshot.docs.filter(doc => doc.data().updatedAtMs <= nowMs - STUCK_AFTER_MS), ...owed.docs].map(doc => [doc.id, doc])).values()];
   if (!stuck.length) return { stuck: 0 };
   // Somebody hurt and a reply that may not have gone out are two things to look at, so neither hides the other.
-  const reasons = [['danger', doc => doc.data().reason === 'danger'], ['unknown', doc => doc.data().status === 'sending'],
-    [owed.docs.length ? 'handed' : 'stuck', doc => doc.data().reason !== 'danger' && doc.data().status !== 'sending']];
+  const reasons = [['danger', doc => doc.data().reason === 'danger'], ['now', doc => doc.data().reason === 'now' && doc.data().status !== 'sending'], ['unknown', doc => doc.data().status === 'sending'],
+    [owed.docs.length ? 'handed' : 'stuck', doc => !['danger', 'now'].includes(doc.data().reason) && doc.data().status !== 'sending']];
   // Each group on its own: one alert that fails must not repeat the ones that went out.
   // A row that belongs to two groups is told only when both went out.
   const untold = new Set(stuck.map(doc => doc.id));

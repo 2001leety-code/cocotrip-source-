@@ -19,7 +19,7 @@
  * 이 기록에는 손님 글·전화번호·이름이 없다. 봇이 보낸 매뉴얼 문장만 있고, 손님 글과 함께 지운다(external-inbox-retention-sweep.js).
  */
 import {
-  AUTO_CHANNELS, AUTO_REPLIES, AUTO_REPLY_COUNTERS, LANGUAGES, UNSENT_TEXT_MS, WANTS_PERSON, channelOpen, channelOpenMs, counterIds, decideAnswer, namesCare, receiptStatus, sendOnce,
+  AUTO_CHANNELS, AUTO_REPLIES, AUTO_REPLY_COUNTERS, LANGUAGES, UNSENT_TEXT_MS, WANTS_PERSON, channelOpen, channelOpenMs, counterIds, decideAnswer, isOnTheDay, namesCare, receiptStatus, sendOnce,
 } from './auto-reply-center.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from './external-inbox-reply-workflow.js';
@@ -214,17 +214,18 @@ async function answerTurn(turn, input) {
   // An alert that did not get out leaves the rows in an unfinished state: alertStuckAutoReplies tries again every 5 minutes.
   const tell = async reason => {
     if (await alert(reason, { count: turn.waiting }) === true) return;
-    await update({ status: reason === 'unknown' ? 'sending' : 'answering', ...(reason === 'danger' ? { reason } : {}) });
+    await update({ status: reason === 'unknown' ? 'sending' : 'answering', ...(['danger', 'now'].includes(reason) ? { reason } : {}) });
   };
   if (turn.stop) {
-    await tell(soundsHurt(turn.question) ? 'danger' : 'handed');
+    // Nobody but a person answers now, so a guest who waits for the driver rings as well, however soon after the last alert.
+    await tell(soundsHurt(turn.question) ? 'danger' : isOnTheDay(turn.question) ? 'now' : 'handed');
     return { code: turn.stop };
   }
   const answer = await decideAnswer(turn, input);
   const language = LANGUAGES.includes(answer.language) ? answer.language : 'en';
   // The promise "our team will answer" goes out only after the team has really been told.
-  // Words that no AI read: the policy says that our team reads them, so each of them rings, whatever the reason is called.
-  const ring = { count: turn.waiting, always: Boolean(answer.personal) };
+  // Words that no AI read: the policy says that our team reads them, so each of them rings, whatever the reason is called. So does anything about today.
+  const ring = { count: turn.waiting, always: Boolean(answer.personal || answer.onTheDay) };
   const told = answer.escalate ? await alert(answer.reason, ring) === true : false;
   const alone = answer.escalate && !told && Boolean(answer.undelivered);
   const text = withFooter(alone ? answer.undelivered : answer.reply, language, turn.first);
