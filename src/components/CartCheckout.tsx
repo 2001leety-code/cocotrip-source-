@@ -30,7 +30,7 @@ import { snapshotCartPickups, cartPickupsForOrder, type CartPickupSnapshot, type
 import { CartConfirmedPickups } from '@/components/CartConfirmedPickups';
 import { bookingPlace, bookingRoute, bookingVehicle, cartReviewDetails } from '@/lib/bookingTravelLabel';
 import { cartPickupTime, cartPickupLabel } from '@/lib/cartPickupTime';
-import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, type CaptureOutcome, shownOrderID } from '@/lib/paymentRecovery';
+import { usePaymentRecovery, reconcilePayment, classifyCaptureResponse, closedCopy, recoveryCopy, recoveryHeadline, isForeignPointer, foreignPointerStays, type CaptureOutcome, shownOrderID } from '@/lib/paymentRecovery';
 
 type PaypalButtonsApi = { Buttons: (cfg: Record<string, unknown>) => { render: (sel: string) => void } };
 function getPaypal(): PaypalButtonsApi | undefined {
@@ -133,6 +133,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
     // C-1: a restored single order (another tab / create-409) is not this cart: never clear the cart for it.
     const held = pendingRef.current || recovery;
     const foreign = !fresh && !!held && held.orderID === orderId && isForeignPointer(held, 'cart');
+    const emptied = !!held && held.orderID === orderId && held.emptied === true;
     if (outcome.kind === 'final' && foreign && held) {
       if (!foreignPointerStays(held)) clearRecovery(orderId);
       setNotice(rc.otherOrder); setStatus('idle'); return;
@@ -143,10 +144,10 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
       setPayerEmail(asGuest && typeof outcome.data.payerEmail === 'string' && outcome.data.payerEmail ? outcome.data.payerEmail : null);
       setConfirmedRides(cartPickupsForOrder(cartPickupRef.current, orderId));
       setConfirmedOrder(orderId);
-      clearRecovery(orderId); setStatus('success'); await clear(); return;
+      clearRecovery(orderId); setStatus('success'); if (!emptied) await clear(); return;
     }
-    if (outcome.kind === 'review') { remember({ orderID: orderId, flow: 'cart', paymentStatus: outcome.captured ? 'CAPTURED' : 'NOT_CAPTURED', review: true }); setStatus('review'); if (!foreign) await clear(); return; }
-    if (outcome.kind === 'pending') { remember({ orderID: orderId, flow: 'cart', paymentStatus: outcome.status, review: false }); setStatus('idle'); return; }
+    if (outcome.kind === 'review') { remember({ orderID: orderId, flow: 'cart', paymentStatus: outcome.captured ? 'CAPTURED' : 'NOT_CAPTURED', review: true, ...(foreign ? {} : { emptied: true }) }); setStatus('review'); if (!foreign && !emptied) await clear(); return; }
+    if (outcome.kind === 'pending') { remember({ orderID: orderId, flow: 'cart', paymentStatus: outcome.status, review: false, moneyMoved: outcome.moneyMoved }); setStatus('idle'); return; }
     if (outcome.kind === 'auth_required') {
       // 403 precedes the provider call (no charge). A fresh order never locks the flow (2026-10-10 R2).
       if (fresh) { clearRecovery(orderId); setError(rc.authRequired); setStatus('error'); return; }
@@ -154,7 +155,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
     }
     if (outcome.kind === 'not_captured') { clearRecovery(orderId); setError(outcome.code === 'DATE_UNAVAILABLE' ? dayClosedCopy(language) : outcome.message); setStatus('error'); return; }
     // Server-proven full refund: terminal, not a booking — the cart is kept, no success state.
-    if (outcome.kind === 'refunded') { clearRecovery(orderId); setError(outcome.message); setStatus('error'); return; }
+    if (outcome.kind === 'refunded') { clearRecovery(orderId); setError(closedCopy(outcome, language)); setStatus('error'); return; }
     // Generic error: keep the pointer unless the server gives durable evidence of no capture.
     setError(outcome.message); setStatus('error');
     if (fresh) {
@@ -189,7 +190,7 @@ export function CartCheckout({ onClose, onBack }: { onClose: () => void; onBack?
       });
       const json = await res.json();
       if (json.code === 'PAYMENT_RECOVERY_PENDING' && typeof json.orderID === 'string') {
-        remember({ orderID: json.orderID, flow: json.flow === 'single' ? 'single' : 'cart', paymentStatus: json.paymentStatus === 'CAPTURED' ? 'CAPTURED' : 'CAPTURE_UNKNOWN', review: false, ...(typeof json.productType === 'string' ? { productType: json.productType } : {}) });
+        remember({ orderID: json.orderID, flow: json.flow === 'single' ? 'single' : 'cart', paymentStatus: json.paymentStatus === 'CAPTURED' ? 'CAPTURED' : 'CAPTURE_UNKNOWN', review: json.bookingStatus === 'PAYMENT_REVIEW', ...(typeof json.productType === 'string' ? { productType: json.productType } : {}) });
         setStatus('idle');
       } else if (json.ok && json.data && json.data.orderID) {
         setOrderID(json.data.orderID);

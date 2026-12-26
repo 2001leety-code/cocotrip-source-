@@ -17,6 +17,7 @@ vi.mock('@/lib/firebase-auth', () => ({ signInWithGoogle: mocks.signIn, auth: { 
 vi.mock('@/lib/firebase', () => ({ auth: {}, db: {} }));
 vi.mock('@/lib/tourSlotBooking', () => ({ SLOT_REJECT_LABELS: { en: { SLOT_FULL: 'full', DATE_UNAVAILABLE: 'unavailable' } } }));
 import { CartCheckout } from '../../src/components/CartCheckout';
+import { readPaymentRecovery } from '../../src/lib/paymentRecovery';
 
 type ButtonsConfig = { onApprove: (data: { orderID: string }) => Promise<void> };
 const buttons: ButtonsConfig[] = [];
@@ -68,6 +69,26 @@ describe('CartCheckout success — guest signup nudge', () => {
     expect(screen.queryByText(obsolete)).toBeNull();
     expect(screen.queryByText('Confirmation emails are on the way.')).toBeNull();
     expect(mocks.signIn).not.toHaveBeenCalled();
+  });
+
+  it('the cart is emptied once for an order under review: what is added later stays, also when it is booked', async () => {
+    const review = { ok: false, code: 'PAYMENT_RECOVERY_PENDING', orderID: 'CART-1', flow: 'cart', paymentStatus: 'CAPTURED', bookingStatus: 'PAYMENT_REVIEW', paymentCaptured: true, finalized: false };
+    let answer: unknown = review;
+    mocks.authFetch.mockImplementation(async (url: string) => ({ ok: true, status: 200, json: async () => (url === '/api/createCartOrder' ? cartCreate : answer) }));
+    const screenOf = () => render(<CartCheckout onClose={() => {}} />);
+    screenOf();
+    fireEvent.click(screen.getByText('Confirm & pay'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    await act(async () => { await buttons[0].onApprove({ orderID: 'CART-1' }); });
+    await waitFor(() => expect(mocks.clear).toHaveBeenCalledTimes(1));
+    expect(readPaymentRecovery('cart')).toMatchObject({ orderID: 'CART-1', review: true, emptied: true });
+    for (const next of [review, cartFinal]) {
+      answer = next;
+      cleanup(); screenOf();
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Check this order' })); });
+    }
+    await waitFor(() => expect(readPaymentRecovery('cart')).toBeNull());
+    expect(mocks.clear).toHaveBeenCalledTimes(1);
   });
 
   it('guest: the optional Google button still runs the shared sign-in', async () => {

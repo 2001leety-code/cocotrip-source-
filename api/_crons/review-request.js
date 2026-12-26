@@ -74,6 +74,7 @@ export function qualifiesForReview(b, targetDate) {
   if (isCancelledByAdmin(b)) return false; // 관리자 캘린더에서 취소한 예약 — status 는 CONFIRMED 로 남아 있다
   if (b.tourDate !== targetDate) return false;
   if (b.reviewRequestSent) return false;
+  if (b.seatUnconfirmed === true || b.checksPending === true) return false; // 확정하지 않은 예약
   if (!b.payerEmail) return false;
   return true;
 }

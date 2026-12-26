@@ -47,6 +47,8 @@ interface StuckRetry {
   productLabel: string | null;
   tourDate: string | null;
   isTest: boolean;
+  /** 자리가 다 차서 일부러 멈춘 예약. 받으면 확인 메일이 나간다. */
+  seatFull?: boolean;
 }
 
 const BOOKING_STATUS_LABELS: Record<string, string> = { CONFIRMED: '확정', CANCELED: '취소', REFUNDED: '환불' };
@@ -238,7 +240,7 @@ export default function AdminReconciliation() {
     }
   };
 
-  const handleReplayOne = async (b: SuspectBooking) => {
+  const handleReplayOne = async (b: Pick<SuspectBooking, 'bookingId' | 'bookingRef' | 'state'>) => {
     const { bookingId } = b;
     if (!user) return;
     // 결과 미상 = 보냈는지 모르거나 기록이 아예 없다. 격리 마커가 있는 단계만 처리기가 막고,
@@ -363,7 +365,7 @@ export default function AdminReconciliation() {
         {scanSucceeded && !scanError && stuck && stuck.length > 0 && (
           <div className="rounded-2xl border border-white/[0.08] bg-[#181b22] p-5" data-testid="stuck-retries">
             <h2 className="mb-1 text-lg font-bold text-white">멈춘 후속처리 {stuck.length}건</h2>
-            <p className="mb-3 text-[13px] leading-5 text-slate-300">결제 뒤 메일·시트·적립 처리가 여러 번 실패해 저절로 다시 하지 않는 예약입니다. 모든 예약 화면에서 예약 상태를 확인하세요.</p>
+            <p className="mb-3 text-[13px] leading-5 text-slate-300">결제 뒤 메일·시트·적립 처리가 저절로 다시 되지 않는 예약입니다. 모든 예약 화면에서 예약 상태를 확인하세요.</p>
             <ul className="divide-y divide-white/[0.08] text-[13px] leading-5 text-slate-300">
               {stuck.map((s) => (
                 <li key={s.bookingId} className="py-3">
@@ -373,6 +375,18 @@ export default function AdminReconciliation() {
                   </p>
                   <p>{s.bookingStatus ? `${BOOKING_STATUS_LABELS[s.bookingStatus] ? BOOKING_STATUS_LABELS[s.bookingStatus] : s.bookingStatus} · ` : ''}이용일 {s.tourDate ? s.tourDate : '없음'}{s.updatedAt ? ` · 멈춘 날 ${kstDay(s.updatedAt)}` : ''}</p>
                   <p className="font-mono text-xs text-slate-400 [overflow-wrap:anywhere]">{s.bookingId}</p>
+                  {s.seatFull && (
+                    <div className="mt-2">
+                      <p className="mb-2 text-amber-200">그 시간 자리가 찼거나, 결제하는 사이 시간대를 닫아서 멈춰 둔 예약입니다. 손님은 결제했고 확인 메일은 아직 안 나갔습니다. 받을 수 없으면 모든 예약 화면에서 환불하세요.</p>
+                      <button
+                        type="button"
+                        onClick={() => { if (confirm('자리가 찼거나 닫은 시간의 예약입니다. 받으면 손님에게 확인 메일이 나갑니다.\n\n이 예약을 받을까요?')) void handleReplayOne({ bookingId: s.bookingId, bookingRef: null, state: 'failed' }); }}
+                        className="flex min-h-[44px] items-center gap-2 rounded-lg bg-violet-600 px-4 text-sm font-bold text-white hover:opacity-90"
+                      >
+                        <Send className="h-4 w-4" /> 이 예약 받기
+                      </button>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

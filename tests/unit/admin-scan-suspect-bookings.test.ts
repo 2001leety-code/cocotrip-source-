@@ -186,6 +186,17 @@ describe('stuck post-payment steps (2026-12-24): which bookings the ops center c
     expect(r.data.stuckRetries[2].bookingFound).toBe(false);
   });
 
+  it('a booking stopped because the time is full shows at once with its own mark, never as "mail unknown"; a cancelled one is gone', async () => {
+    store = { 'O-full': { ...normal(1), seatUnconfirmed: true, createdAt: new Date(Date.now() - 30 * HOUR).toISOString() }, 'O-off': { ...normal(2), status: 'CANCELED', seatUnconfirmed: true } };
+    retries = {
+      'O-full': { status: 'held', heldReason: 'seat_full', updatedAt: Date.now() },
+      'O-off': { status: 'held', heldReason: 'seat_full', updatedAt: 1 },
+    };
+    const { json: r } = await call(scanHandler, 'GET');
+    expect(r.data.stuckRetries).toMatchObject([{ bookingId: 'O-full', seatFull: true }]);
+    expect(r.data.candidates.map((c: Doc) => c.bookingId)).not.toContain('O-full');
+  });
+
   it('a failed read is null, not an empty list, and the scan itself still answers', async () => {
     store = { 'O-1': normal(1) };
     retryReadFails = true;

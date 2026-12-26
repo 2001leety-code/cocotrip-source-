@@ -292,48 +292,30 @@ describe('예약 취소·환불', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
 
-  it('환불 결과를 모를 때: 텔레그램이 멈춰도 202 가 바로 나가고 알림은 맡겨진다', async () => {
-    vercelContext(); telegramMode = 'hang';
-    h.refund.mockResolvedValue({ ok: false, code: 'PAYPAL_REFUND_TIMEOUT', error: 'timed out', status: 502 });
-    const state = await run(cancel, req);
-    expect(state.status).toBe(202);
-    expect(mem.rows.get(`bookings/${ID}`)!.status).toBe('REFUND_UNKNOWN');
-    await vi.waitFor(() => expect(releaseTelegram).toBeTypeOf('function'));
-    releaseTelegram!();
-    await Promise.all(handed);
-    expect(texts().join()).toContain('환불이 됐는지 아직 몰라요');
-  });
-
-  it('5분 안에 두 손님의 환불 결과를 모르면 두 통 모두 온다', async () => {
-    const OTHER = 'CT-20991231-002';
-    mem.rows.set(`bookings/${OTHER}`, { ...mem.rows.get(`bookings/${ID}`)!, captureID: 'CAP-2' });
-    h.refund.mockResolvedValue({ ok: false, code: 'PAYPAL_REFUND_TIMEOUT', error: 'timed out', status: 502 });
-    for (const bookingID of [ID, OTHER]) expect((await run(cancel, { ...req, body: { ...req.body, bookingID } })).status).toBe(202);
-    const unknown = texts().filter((text: string) => text.includes('환불이 됐는지 아직 몰라요'));
-    expect(unknown).toHaveLength(2);
-    expect(unknown[1]).toContain(OTHER);
-  });
-
   it.each([
-    ['PayPal 답이 이상해 돈이 나갔을 수도 있으면 알린다', true, 1],
-    ['환불이 안 된 것이 분명하면 알리지 않는다', false, 0],
-  ])('%s — 예약과 손님 답은 전과 같다', async (_n, outcomeUnknown, alerts) => {
-    h.refund.mockResolvedValue({ ok: false, code: 'PAYPAL_REFUND_FAILED', error: 'x', status: 502, outcomeUnknown });
-    const state = await run(cancel, req);
-    expect(state.status).toBe(502);
-    expect(mem.rows.get(`bookings/${ID}`)!.status).toBe('CONFIRMED');
-    expect(texts().filter((text: string) => text.includes('환불이 됐는지 아직 몰라요'))).toHaveLength(alerts as number);
-    expect(texts().join()).not.toContain('CAP-1'); // 이 알림에는 원래 PayPal 결제번호가 없었다
-    // 다시 취소했는데 이번엔 시간 초과면 그 알림도 온다 — 앞의 알림에 묶이지 않는다.
-    h.refund.mockResolvedValue({ ok: false, code: 'PAYPAL_REFUND_TIMEOUT', error: 'timed out', status: 502, outcomeUnknown: true });
+    ['시간 초과', { code: 'PAYPAL_REFUND_TIMEOUT' }],
+    ['PayPal 답이 이상해 돈이 나갔을 수도 있음', { code: 'PAYPAL_REFUND_FAILED', outcomeUnknown: true }],
+  ])('환불 결과를 모르면(%s) 바로 알리지 않고 스윕에 맡긴다 — 손님은 다시 취소할 수 없다', async (_n, result) => {
+    h.refund.mockResolvedValue({ ok: false, error: 'x', status: 502, ...result });
     expect((await run(cancel, req)).status).toBe(202);
-    expect(texts().filter((text: string) => text.includes('환불이 됐는지 아직 몰라요'))).toHaveLength((alerts as number) + 1);
+    expect(mem.rows.get(`bookings/${ID}`)).toMatchObject({ status: 'REFUND_UNKNOWN', refundOpen: true });
+    expect(texts()).toEqual([]);
+    expect((await run(cancel, req)).status).toBe(409);
+    expect(h.refund).toHaveBeenCalledTimes(1);
   });
 
-  it('맡길 문맥이 없으면 알림이 나간 뒤에 202 를 보낸다', async () => {
-    h.refund.mockResolvedValue({ ok: false, code: 'PAYPAL_REFUND_TIMEOUT', error: 'timed out', status: 502 });
-    expect((await run(cancel, req)).status).toBe(202);
-    expect(texts().join()).toContain('환불이 됐는지 아직 몰라요');
+  it('환불이 안 된 것이 분명하면 예약은 확정으로 돌아가고 다시 취소할 수 있다', async () => {
+    h.refund.mockResolvedValue({ ok: false, code: 'PAYPAL_REFUND_FAILED', error: 'x', status: 502, outcomeUnknown: false });
+    expect((await run(cancel, req)).status).toBe(502);
+    expect(mem.rows.get(`bookings/${ID}`)).toMatchObject({ status: 'CONFIRMED', refundOpen: false });
+    expect(texts()).toEqual([]);
+  });
+
+  it('결제 번호가 없어 손님이 취소를 못 하면 운영자가 안다', async () => {
+    mem.rows.set(`bookings/${ID}`, { ...mem.rows.get(`bookings/${ID}`)!, captureID: '' });
+    expect((await run(cancel, req)).status).toBe(500);
+    expect(h.refund).not.toHaveBeenCalled();
+    expect(texts().join()).toContain('손님이 예약을 취소하지 못했어요');
   });
 
   it('알림이 모두 실패해도 환불은 한 번, 예약은 취소로 끝난다', async () => {
@@ -352,12 +334,13 @@ describe('예약 취소·환불', () => {
     expect(texts().join()).toContain('<b>손님 환불:</b> 아직 보내지 않았어요');
   });
 
-  it('환불 뒤 예약 기록이 실패하면 500 과 함께 운영자가 안다 — 환불은 되풀이되지 않는다', async () => {
+  it('환불 뒤 예약 기록이 실패하면 스윕이 이어받는다 — 환불은 되풀이되지 않는다', async () => {
     h.refund.mockResolvedValue({ ok: true, final: true, refund: { id: 'RF-1', status: 'COMPLETED' } });
     mem.failNextMatching((_p, v) => !!v && v.status === 'CANCELED');
-    expect((await run(cancel, req)).status).toBe(500);
-    expect(texts().join()).toContain(ID);
-    expect(texts().join()).toContain('환불이 나갔는데 예약은 그대로일 수 있어요');
+    expect((await run(cancel, req)).status).toBe(202); // "실패"가 아니라 "확인 중" — 곧 스윕이 취소를 끝낸다
+    expect(mem.rows.get(`bookings/${ID}`)).toMatchObject({ status: 'CANCELING', refundOpen: true });
+    expect(h.captureError).toHaveBeenCalled(); // 기록은 남고, 텔레그램은 스윕이 못 끝냈을 때만
+    expect(texts()).toEqual([]);
     expect((await run(cancel, req)).status).toBe(409); // 선점 상태(CANCELING)라 다시 환불하지 않는다
     expect(h.refund).toHaveBeenCalledTimes(1);
   });
