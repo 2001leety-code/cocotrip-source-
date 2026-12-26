@@ -10,9 +10,9 @@
  * 플랜에서 온 차터 문의(charter)의 메모는 전부터 밖의 AI 로 보내지 않기로 해서(inquiry-submit.js) 여기서도 읽지 않는다.
  * 고른 답은 문의 문서의 autoAnswer 에 남는다(보낸 글과 한국어 뜻). 문의와 함께 지워진다.
  */
-import { LANGUAGES, WANTS_PERSON, decideAnswer } from './auto-reply-center.js';
+import { LANGUAGES, WANTS_PERSON, decideAnswer, namesCare } from './auto-reply-center.js';
 import { mayNameSomebody } from './guest-names.js';
-import { composeChatReply, loadChatEntries, namesPersonalMatter, soundsHurt } from './support-chat.js';
+import { composeChatReply, loadChatEntries, soundsHurt } from './support-chat.js';
 import { keepFromAi } from './whatsapp-message-korean.js';
 
 const TYPES = new Set(['bus', 'tour_custom']);
@@ -36,11 +36,11 @@ export async function answerInquiryQuestion({ data, createModel, recordUsage = (
   const language = String(data.language || '').trim().toLowerCase();
   if (data.recipientVerifiedForAutoAck !== true) return none('ADDRESS_NOT_PROVEN');
   if (!TYPES.has(data.vehicle) || !LANGUAGES.includes(language) || !question || question.length > MAX_QUESTION) return none('NOT_READ');
-  if (soundsHurt(question) || namesPersonalMatter(question)) return none('PERSONAL');
+  if (soundsHurt(question) || namesCare(question)) return none('PERSONAL');
   if (WANTS_PERSON.test(question)) return none('PERSON_ASKED');
   if (keepFromAi(question) || mayNameSomebody(question, data.name)) return none('NOT_FOR_AI');
   const answer = await decideAnswer({ question, personal: false, earlier: [], earlierForAi: [] }, { createModel, recordUsage });
-  if (['danger', 'change', 'personal', 'local', 'person'].includes(answer.reason)) return none('PERSON_NEEDED');
+  if (['danger', 'change', 'personal', 'person'].includes(answer.reason)) return none('PERSON_NEEDED');
   const entries = loadChatEntries();
   const kept = entries.filter(item => answer.entries.includes(item.id) && settles(item.id, entries)).slice(0, MAX_ANSWERS);
   if (!kept.length) return none('NOT_IN_MANUAL');

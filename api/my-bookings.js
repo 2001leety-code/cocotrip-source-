@@ -13,6 +13,7 @@
 import { evaluateRefundPolicy } from './_refund-policy.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
+import { refundShown, refundWaiting } from './_shared/refund-view.js';
 import { verifyUserToken } from './_shared/user-auth.js';
 import { bookingShowsReconciliation } from './_shared/pricing.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
@@ -24,6 +25,8 @@ import { kstDatePlusDays } from './_shared/calendar-date.js';
 import { canMoveSeat, orderSlotBindingState, seatDayRef, withConfirmedSeat } from './_shared/slot-capacity.js';
 import { seatlessTourRef, withTourSeats } from './_shared/tour-closure.js';
 import { isCartChildBooking, loadOwnedCartBookings } from './_shared/owned-cart-bookings.js';
+import { asGuestSees } from './_shared/refund-request.js';
+import { dispatchRefusal } from './_shared/dispatch-eligibility.js';
 
 export const config = { runtime: 'nodejs' };
 
@@ -178,7 +181,8 @@ export default async function handler(req, res) {
     }
 
     const now = new Date();
-    const shape = (id, data, cartReadOnly) => {
+    const shape = (id, stored, cartReadOnly) => {
+      const data = asGuestSees(stored);
       const tourDate = data.tourDate || '';
       let policy = null;
       if (!cartReadOnly && tourDate && data.status === 'CONFIRMED') {
@@ -195,6 +199,8 @@ export default async function handler(req, res) {
         bookingRef: data.bookingRef || id,
         orderID: data.orderID,
         status: data.status || 'UNKNOWN',
+        // 자리가 다 찬 시간에 들어온 결제 — 운영자가 받을지 정하기 전에는 "확정"이라고 하지 않는다.
+        seatPending: data.status === 'CONFIRMED' && (data.seatUnconfirmed === true || data.checksPending === true),
         productType: data.productType,
         // 2026-12-14: 추정가 예약 정산 배지(MyBookingsTab) — 표식 또는 상품 코드, 취소된 예약은 정산할 운행이 없어 빼기.
         requiresReconciliation: bookingShowsReconciliation(data),
@@ -210,7 +216,11 @@ export default async function handler(req, res) {
         currency: data.currency || 'USD',
         createdAt: data.createdAt || null,
         canceledAt: data.canceledAt || null,
-        refundedAmount: data.refundedAmount || 0,
+        refundedAmount: refundShown(data).amountKRW,
+        refundPartial: refundShown(data).partial,
+        refundPending: refundWaiting(data),
+        // 취소·전액 환불됐거나 환불을 확인하는 중 = 바우처와 진행 단계를 보이지 않는다(바우처 API 와 같은 판정). 일부 환불은 운행한다.
+        closed: dispatchRefusal(null, data) !== '',
         // 실시간 정책 평가
         canRefund: (refundable && policy?.canRefund) || false,
         canModify: (policy?.canModify && !isConcertVanProduct(data.productType)) || false, // 공연 전용 밴 = 공연 날짜 고정

@@ -160,7 +160,7 @@ export const MANUAL_WIDE = [
     '서울에서 출발하는 당일 투어는 서울 시내 호텔 픽업이 포함입니다. 인천이나 수원처럼 서울 밖에 묵으시면 호텔 이름, 투어, 날짜를 알려 주세요. 그곳에서 픽업이 되는지, 요금이 달라지는지 담당자가 확인하겠습니다. 부산 시티 투어와 부산 출발 경주 투어는 부산에서 출발해 부산에서 끝납니다.',
     'Day tours that start in Seoul include pickup at your hotel in Seoul. If you stay outside Seoul, for example in Incheon or Suwon, tell us the hotel, the tour and the date: our team will check whether pickup there is possible and whether the price changes. The Busan City tour and the Gyeongju tour from Busan start and end in Busan.',
     'ソウル発の日帰りツアーには、ソウル市内のホテルへのお迎えが含まれます。仁川や水原などソウル市外にご宿泊の場合は、ホテル名、ツアー名、日付をお知らせください。お迎えが可能か、料金が変わるかを担当者が確認します。釜山シティツアーと釜山発の慶州ツアーは釜山発着です。',
-    '从首尔出发的一日游包含首尔市内酒店接送。如果您住在首尔以外，例如仁川或水原，请告诉我们酒店名称、行程和日期，工作人员会确认能否在那里接您以及价格是否变化。釜山市区游和釜山出发的庆州游在釜山出发、釜山结束。',
+    '从首尔出发的一日游，包含到首尔市内酒店接您。如果您住在首尔以外，例如仁川或水原，请告诉我们酒店名称、行程和日期，工作人员会确认能否在那里接您以及价格是否变化。釜山市区游和釜山出发的庆州游在釜山出发、釜山结束。',
     ['src/data/tours.ts', 'TOUR-7']),
   wide('TOUR-42', 'tour', '설악산 투어 날 눈이 많이 오면 어떻게 되나요?',
     '설악산·속초 투어 날 눈이 많이 와서 산길이 막히면 바다 쪽 일정으로 바꿔 드립니다. 케이블카는 바람이 세거나 점검이 있으면 멈추며, 그날은 신흥사와 계곡 길을 걷습니다. 예약하신 날의 날씨가 걱정되시면 알려 주세요. 담당자가 확인하겠습니다.',

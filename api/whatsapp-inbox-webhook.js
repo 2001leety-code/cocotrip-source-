@@ -102,7 +102,7 @@ export function createAutoReplyAlert({ db, sessionId, now, notify }) {
   return async (reason, { count, always = false }) => {
     const nowMs = now();
     const key = `auto:${sessionId}:${reason}`;
-    if (!always && !['danger', 'person', 'personal', 'local'].includes(reason) && nowMs - (lastAlertAt.get(key) || 0) < ALERT_REPEAT_MS) return true;
+    if (!always && !['danger', 'person', 'personal'].includes(reason) && nowMs - (lastAlertAt.get(key) || 0) < ALERT_REPEAT_MS) return true;
     let deadline = '';
     try {
       const session = (await db.collection(WHATSAPP_SESSIONS_COLLECTION).doc(sessionId).get()).data();

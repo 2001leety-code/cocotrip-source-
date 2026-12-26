@@ -5,6 +5,7 @@
  * 가격은 pricing_spec.json(SSOT)에서 해석. sync-pricing 스크립트가 복사한
  * api/_pricing_spec.json을 런타임에 읽는다. 기존 PRODUCT_PRICES 하드코딩 제거됨.
  */
+import { randomUUID } from 'node:crypto';
 import { Buffer } from 'buffer';
 import { readFileSync } from 'fs';
 import { dirname, join } from 'path';
@@ -650,6 +651,7 @@ export default async function handler(req, res) {
         // Capacity and price modifier both come from the one trusted source read above.
         // acquireSlotLock still performs the transactional live availability check.
         const effectiveCapacity = verifiedSlotPricing.capacity;
+        const slotLockKey = `PRELOCK-${randomUUID()}-${tourSlotId}`; // 결제가 끝나면 이 이름으로 잡은 자리만 확정한다(두 손님이 같은 순간이어도 겹치지 않게)
         try {
           await acquireSlotLock({
             adminDb,
@@ -658,14 +660,12 @@ export default async function handler(req, res) {
             slotId: tourSlotId,
             pax: passengers,
             capacity: effectiveCapacity,
-            // 실제 PayPal orderId 는 아직 없음. capturePaypalOrder 가 confirmSlotLock
-            // 호출 시 같은 slot+date 의 active pending 을 자동 소비 (orderId 매칭
-            // 없이도 capacity 검증 + counter 갱신). pre-PayPal 식별자로 임시 사용.
-            orderId: `PRELOCK-${Date.now()}-${tourSlotId}`,
+            // 실제 PayPal orderId 는 아직 없다 → 임시 이름으로 잡고, 스냅샷에 남겨 capturePaypalOrder 가 그 자리를 확정한다.
+            orderId: slotLockKey,
           });
           // 잠금이 성립한 뒤에만 바인딩을 만든다 — 잠기지 않은 좌석을 capture 가 확정하면 안 된다.
           // 정원은 위 서버 재확인값(effectiveCapacity). readSlotFields 가 읽는 필드명과 동일 shape.
-          slotBooking = { tourId, tourSlotId, bookingDate, slotCapacity: effectiveCapacity, passengers, priceModifierKrw: verifiedSlotPricing.priceModifierKrw, ...(verifiedSlotPricing.startTime ? { startTime: verifiedSlotPricing.startTime } : {}) };
+          slotBooking = { tourId, tourSlotId, bookingDate, slotCapacity: effectiveCapacity, passengers, slotLockKey, priceModifierKrw: verifiedSlotPricing.priceModifierKrw, ...(verifiedSlotPricing.startTime ? { startTime: verifiedSlotPricing.startTime } : {}) };
           console.log('[createPaypalOrder] slot lock acquired:', { tourId, date: bookingDate, slot: tourSlotId, pax: passengers });
         } catch (slotErr) {
           const code = slotErr.code || 'SLOT_LOCK_FAILED';

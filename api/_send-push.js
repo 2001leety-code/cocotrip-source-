@@ -57,6 +57,16 @@ export async function sendPush(subscription, payload) {
 }
 
 /**
+ * 주소를 직접 받아 보낸다. push_subscriptions 를 읽지도 고치지도 않는다. 배차 알림이 쓴다: 켠 폰을 초대 문서가 갖고 있어 초대와 함께 사라진다(dispatch-members.js).
+ * @param {{ id: string, endpoint: string, keys: object }[]} phones
+ * @returns {Promise<{ sent: number, gone: string[] }>} gone = 더는 없는 주소. 부르는 쪽이 지운다
+ */
+export async function sendPushToPhones(phones, payload) {
+  const results = await Promise.all(phones.map(async ({ id, endpoint, keys }) => ({ id, ...(await sendPush({ endpoint, keys }, payload)) })));
+  return { sent: results.filter((one) => one.ok).length, gone: results.filter((one) => one.expired).map((one) => one.id) };
+}
+
+/**
  * 한 사용자의 모든 디바이스에 push 발송 (Firestore push_subscriptions 조회).
  *
  * PR #442 (Z-H15): 401/403 받은 subscription 은 `failedAttempts` 카운터 증가.

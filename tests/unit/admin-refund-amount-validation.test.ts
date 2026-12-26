@@ -32,6 +32,7 @@ vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () =
 const pendingHolder: { d: Record<string, unknown> } = { d: {} };
 const bookingHolder: { d: Record<string, unknown> } = { d: {} };
 
+type FakeRef = { get: () => unknown; update: (...a: unknown[]) => unknown; set: (...a: unknown[]) => unknown };
 function makeDb() {
   return {
     collection: (name: string) => ({
@@ -45,6 +46,12 @@ function makeDb() {
         update: (...a: unknown[]) => pendingUpdate(...a),
         set: (...a: unknown[]) => bookingsSet(...a),
       }),
+    }),
+    // 선점(manualRefundSent)은 저장과 따로 센다.
+    runTransaction: async (fn: (tx: unknown) => unknown) => fn({
+      get: (ref: FakeRef) => ref.get(),
+      update: (ref: FakeRef, patch: Record<string, unknown>) => (patch.manualRefundSent ? undefined : ref.update(patch)),
+      set: (ref: FakeRef, patch: unknown, options: unknown) => ref.set(patch, options),
     }),
   };
 }

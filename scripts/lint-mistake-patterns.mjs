@@ -5608,7 +5608,7 @@ function P81_refundAllSettledInspect({ changed }) {
     violations.push(`${FILE}: value.ok === false 체크 누락 — semantic failure 감지 못 함`);
   }
   // Fallback alert
-  if (!/key:\s*['"]refund-telegram-partial-fail['"]/.test(content)) {
+  if (!/key:\s*`refund-telegram-partial-fail-\$\{bookingRef\}`/.test(content)) { // 2026-12-25: 예약마다 따로(묶이면 뒤 손님 것이 사라진다)
     violations.push(`${FILE}: 'refund-telegram-partial-fail' throttledTelegramAlert 누락`);
   }
   if (!/channel:\s*['"]admin['"]/.test(content)) {

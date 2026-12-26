@@ -220,6 +220,7 @@ describe('mails that the bot leaves to a person', () => {
     ['a job title in the signature', { body: 'Is there WiFi in the van?\n\n-- \nJo, Sales, Our company' }, 'BUSINESS'],
     ['a Korean partner', { body: '안녕하세요 제휴 문의드립니다. 차에 와이파이가 있나요?' }, 'BUSINESS'],
     ['health', { body: 'My mother uses a wheelchair. Is there WiFi in the van?' }, 'PERSONAL'],
+    ['a diet in everyday words', { body: 'My son cannot drink milk. Is there WiFi in the van?' }, 'PERSONAL'],
     ['a diet, below the closing', { body: 'Is there WiFi in the van?\n\nThanks\nI am vegan' }, 'PERSONAL'],
     ['a person asked for', { body: 'I want to talk to a person.' }, 'PERSON_ASKED'],
     ['a way to reach the guest', { body: 'Is there WiFi in the van? My WhatsApp is 123456789' }, 'NOT_FOR_AI'],

@@ -73,7 +73,7 @@ export default async function handler(req, res) {
       const booking = await db.collection('bookings').doc(orderID).get();
       if (!booking.exists) return send(404, { ok: false, code: 'NOT_FOUND' });
       const raw = booking.data();
-      const members = (await getFailClosedRuntimeFlag(db, DISPATCH_APP_FLAG)) ? { members: (await listMembers(db)).map(({ id, name, email, joined }) => ({ id, name, email, joined })) } : {};
+      const members = (await getFailClosedRuntimeFlag(db, DISPATCH_APP_FLAG)) ? { members: (await listMembers(db)).map(({ id, name, email, joined, declined }) => ({ id, name, email, joined, declined })) } : {};
       const [key, texts] = [dispatchKey(raw), offerGuestTexts(raw)];
       return send(200, { ok: true, data: { rates, suggestedKrw: suggestDriverPay(rates, raw), guestTexts: texts, preview: { summary: offerSummary(raw), details: offerDetails(raw, texts.map((item) => item.key)) }, accepted: key ? { driverName: raw.driver || raw.driverName || '', key } : null, ...members } });
     }

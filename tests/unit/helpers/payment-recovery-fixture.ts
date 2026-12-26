@@ -116,14 +116,16 @@ export type ProviderScript = { method: 'POST' | 'GET'; reply?: { status: number;
 export function providerFetch(script: ProviderScript[]) {
   const calls: { method: string; url: string; headers: Record<string, string> }[] = [];
   const queue = [...script];
+  let paid: unknown = null; // like PayPal: a completed order is still there when it is looked up again
   const impl = vi.fn(async (url: string, init?: RequestInit) => {
     const method = ((init && init.method) || 'GET').toUpperCase();
     calls.push({ method, url: String(url), headers: ((init && init.headers) || {}) as Record<string, string> });
-    const next = queue.shift();
+    const next: ProviderScript | undefined = queue.shift() || (method === 'GET' && paid ? { method: 'GET', reply: { status: 200, body: paid } } : undefined);
     if (!next) throw new Error(`OFFLINE: unexpected provider call ${method} ${url}`);
     expect(method, `provider call order: ${url}`).toBe(next.method);
     if (next.throwName) { const err = new Error('offline'); err.name = next.throwName; throw err; }
     const reply = next.reply || { status: 200, body: {} };
+    if (reply.body && (reply.body as { status?: string }).status === 'COMPLETED') paid = reply.body;
     const text = reply.text !== undefined ? reply.text : JSON.stringify(reply.body);
     return { ok: reply.status >= 200 && reply.status < 300, status: reply.status, text: async () => text, json: async () => JSON.parse(text) };
   });

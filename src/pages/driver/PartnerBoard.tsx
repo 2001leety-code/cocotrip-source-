@@ -68,7 +68,7 @@ export function PartnerBoard({ onFull, onGone }: { onFull: (full: boolean) => vo
       setBoard(next); setFailed(false);
     } catch (err) {
       if (!here.current || mine < turn.current.shown) return;
-      if (['OFF', 'NOT_INVITED', 'AUTH_FAILED'].includes((err as Error).message)) { setSent({}); onGone(); return; }
+      if (['OFF', 'NOT_INVITED', 'AUTH_FAILED', 'CONSENT'].includes((err as Error).message)) { setSent({}); onGone(); return; }
       setFailed(true);
     }
   }, [onFull, onGone]);
@@ -325,7 +325,7 @@ function PartnerForm({ account, listNo, start, drivers, recent, onStale, onBack,
       {driver.memberId ? <p className="dh-note" role="status">{member ? `${member.name} 기사님은 배차 바로가기에서 답해요. 번호는 적지 않아도 돼요.` : '이 기사님은 명단에서 빠졌어요. 다시 골라 주세요.'}</p> : (
         <>
           <label className="dh-field">기사님 이름<input value={driver.name} onChange={(e) => choose({ ...driver, name: e.target.value })} maxLength={40} autoComplete="off" required /></label>
-          <label className="dh-field">기사님 휴대폰 번호 <small>어디에도 저장하지 않아요</small><input type="tel" value={driver.phone} onChange={(e) => choose({ ...driver, phone: e.target.value })} maxLength={20} autoComplete="off" placeholder="01012345678" required /></label>
+          <label className="dh-field">기사님 휴대폰 번호 <small>번호 그대로는 저장하지 않아요</small><input type="tel" value={driver.phone} onChange={(e) => choose({ ...driver, phone: e.target.value })} maxLength={20} autoComplete="off" placeholder="01012345678" required /></label>
           {contacts() && <button type="button" className="dh-line" onClick={() => void fromContacts()}>연락처에서 고르기</button>}
         </>
       )}

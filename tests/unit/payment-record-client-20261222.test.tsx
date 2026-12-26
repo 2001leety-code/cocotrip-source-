@@ -89,6 +89,12 @@ describe('pointer rules (nextPointer)', () => {
     expect(nextPointer(newer, answer, false, 5000)).toBeNull();
     expect(nextPointer(newer, { ...answer, paymentStatus: 'CAPTURED' }, false, 5000)).toBeNull();
     expect(nextPointer(newer, answer, true, 5000)).toMatchObject({ orderID: 'ORD-A', startedAt: 5000, updatedAt: 5000 });
+    // 2026-12-25: "unknown" never lowers "paid" — unless the server says PayPal no longer has that money.
+    const paid = { ...answer, paymentStatus: 'CAPTURED' as const, updatedAt: 1, startedAt: 1 };
+    expect(nextPointer(paid, { ...answer, paymentStatus: 'CAPTURE_UNKNOWN' }, false, 5000)).toMatchObject({ paymentStatus: 'CAPTURED' });
+    const moved = nextPointer(paid, { ...answer, paymentStatus: 'CAPTURE_UNKNOWN', moneyMoved: true }, false, 5000);
+    expect(moved).toMatchObject({ paymentStatus: 'CAPTURE_UNKNOWN' });
+    expect(moved).not.toHaveProperty('moneyMoved');
   });
   it('an empty place takes any answer (the AI planner re-creates its pointer after a failed issuance)', () => {
     expect(nextPointer(null, { ...answer, productType: 'ai_planner_full' }, false, 7000)).toMatchObject({ orderID: 'ORD-A', productType: 'ai_planner_full', startedAt: 7000 });

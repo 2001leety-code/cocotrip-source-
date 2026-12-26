@@ -153,6 +153,7 @@ const CASES: [string, Data, string, string?][] = [
   ['확인이 덜 끝남', ride({ checksPending: true }), 'openMark'],
   ['환불 결과를 몰랐던 기록', ride({ refundUnknownAt: ts(NOW) }), 'openMark'],
   ['환불 금액이 이상해 사람이 보는 중', ride({ refundRequest: { odd: true } }), 'openMark'],
+  ['운영자가 보낸 환불의 결과를 아직 모름', ride({ manualRefundSent: '환불' }), 'openMark'],
   ['결제 칸에 환불로 적힘', ride({ paymentStatus: 'REFUNDED' }), 'openMark'],
   ['기사 없음', ride({ driver: '', dispatchStatus: '', dispatchedAt: null, acceptedAt: null, driverChatId: null }), 'noDriver'],
   ['기사가 답하지 않음', ride({ dispatchStatus: 'sent', acceptedAt: null }), 'noDriver'],

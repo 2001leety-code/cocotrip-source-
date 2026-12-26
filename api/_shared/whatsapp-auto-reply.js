@@ -11,18 +11,18 @@
  *
  * 한 글의 길: waiting(받자마자 저장) → answering(이 답이 맡음) → sending → sent | unknown | failed. 답하지 않으면 handed(운영자에게 알림).
  * 건강·장애·식사·종교 이야기가 있을 수 있는 글은 AI 에 보내지 않는다(따로 받은 동의가 없다): 낱말 목록이 가려내고, 정해진 안내만 보낸 뒤 사람이 답한다.
- * 연락처 낌새 때문에 AI 에 보내지 않는 글은, 뜻이 분명하면 우리 코드가 낱말로 매뉴얼 답을 고르거나 번호를 보여 준다(whatsapp-local-answer.js). 이때도 담당자에게 알린다.
+ * 연락처 낌새 때문에 AI 에 보내지 않는 글은, 답을 짐작하지 않고 우리 코드가 떠올린 제목을 번호로 보여 준다(whatsapp-local-answer.js). 이때도 담당자에게 알린다.
  * 나가지 못한 답은 바로 지우고, 나갔는지 모르는 답은 7일 뒤에 지운다(처리방침 제3조 "보내지 않은 답장 초안 7일").
  * 결과를 모르는 발송은 다시 보내지 않는다. 멈춘 글은 alertStuckAutoReplies 가 5분마다 찾아 운영자에게 알린다.
  * 사람 답장 장부(external_inbox_reply_workflows)는 읽기만 한다: 봇이 답한 글에도 운영자가 따로 답장할 수 있다.
  * 이 기록에는 손님 글·전화번호·이름이 없다. 봇이 보낸 매뉴얼 문장만 있고, 손님 글과 함께 지운다(external-inbox-retention-sweep.js).
  */
 import {
-  AUTO_CHANNELS, AUTO_REPLIES, AUTO_REPLY_COUNTERS, LANGUAGES, UNSENT_TEXT_MS, WANTS_PERSON, channelOpen, channelOpenMs, counterIds, decideAnswer, receiptStatus, sendOnce,
+  AUTO_CHANNELS, AUTO_REPLIES, AUTO_REPLY_COUNTERS, LANGUAGES, UNSENT_TEXT_MS, WANTS_PERSON, channelOpen, channelOpenMs, counterIds, decideAnswer, namesCare, receiptStatus, sendOnce,
 } from './auto-reply-center.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from './external-inbox-reply-workflow.js';
-import { namesPersonalMatter, soundsHurt } from './support-chat.js';
+import { soundsHurt } from './support-chat.js';
 import { menuChoice } from './whatsapp-local-answer.js';
 import { keepFromAi } from './whatsapp-message-korean.js';
 import { readWhatsAppReplyConfig } from './whatsapp-reply-sender.js';
@@ -48,8 +48,6 @@ const MENU_MS = 30 * 60_000;
 const SESSION_ROWS = 200;
 const CONTEXT_REPLIES = 3;
 const MAX_QUESTION_ROWS = 6;
-// A message that stops before it says what ("there is a child with us who can't eat"): the next message goes on with it.
-const UNFINISHED = /(?:不吃|不能吃|吃不了|吃不得|过敏|過敏|對|对|\beat(?:ing)?|\ballergic(?: to)?|\bavoids?|\bno|아예|은|는|을|를|は|が|を)[\s.,，。、…:：]*$/iu;
 const NOT_A_QUESTION = new Set(['system', 'reaction']);
 const DONE = new Set(['sent', 'unknown', 'sending', 'answering']);
 
@@ -147,10 +145,14 @@ async function claim(input) {
     const before = turn.mine.filter(row => row.data.text && DONE.has(row.data.status)).slice(-CONTEXT_REPLIES);
     // What the guest wrote in the last two minutes and no AI was allowed to read belongs to this question as well.
     const near = turn.mine.filter(row => row.data.named === true && row.data.status !== 'waiting' && waiting[0].data.sourceAtMs - row.data.sourceAtMs <= CONTINUES_MS);
+    // One reply can answer several messages, and the reply is kept only with the last of them: the others count as well.
+    const answered = turn.mine.filter(row => row.data.status !== 'waiting' && before.some(item => item.id === (row.data.answeredBy || row.id)));
+    // A run that stopped before it judged its message left no mark: it is judged now.
+    const unjudged = turn.mine.filter(row => row.data.care === undefined && row.data.status !== 'waiting' && row.data.status !== 'ignored').slice(-10);
     const texts = new Map();
     // Also when a person answers: whether somebody may be hurt decides how the operator is told. No AI reads it then.
     if (turn.envelope) {
-      const ids = [...waiting.map(row => row.id), ...(stop ? [] : [...before, ...near].map(row => row.id))];
+      const ids = [...waiting.map(row => row.id), ...[...before, ...answered, ...near, ...unjudged].map(row => row.id)];
       for (const id of new Set(ids)) {
         const snapshot = await tx.get(db.collection(EXTERNAL_INBOX_MESSAGES_COLLECTION).doc(id));
         texts.set(id, snapshot.exists && snapshot.data().kind === 'text' ? snapshot.data().text : '');
@@ -161,13 +163,12 @@ async function claim(input) {
     // All of the waiting messages are judged as one, also those that are too many for the question itself.
     const named = keepFromAi(textOf(waiting));
     // Judged over all of it: the word about health can stand in a message that is too old for the question itself.
-    const told = [...turn.mine.filter(row => near.includes(row) || before.includes(row)), ...waiting];
-    const care = namesPersonalMatter(textOf(told));
-    // Told in two halves ("我不吃" and then "牛肉，午餐包括吗？"): the last half alone names nothing and would go to the AI.
-    const halfBefore = (texts.get(turn.mine.filter(row => near.includes(row) || before.includes(row)).at(-1)?.id) || '').trim();
-    const inHalves = care && !namesPersonalMatter(textOf(waiting))
-      && (((halfBefore.length <= 16 || UNFINISHED.test(halfBefore)) && namesPersonalMatter(halfBefore)) || !told.some(row => namesPersonalMatter(texts.get(row.id) || '')));
-    const personal = named || near.length > 0 || inHalves;
+    const told = [...turn.mine.filter(row => near.includes(row) || before.includes(row) || answered.includes(row) || unjudged.includes(row)), ...waiting];
+    // Kept on the row, so it holds for the whole consultation, also when a person was asked for, a reply did not go out or its text is gone.
+    const care = turn.mine.some(row => row.data.care === true) || namesCare(textOf(told));
+    // Whoever told us about an illness, a diet or a belief goes on about it in words that name nothing ("牛肉，午餐包括吗？"). We cannot tell from
+    // the wording, so from then on every question in this consultation is a person's, and no AI reads it.
+    const personal = named || near.length > 0 || care;
     // Only the list that just went out, for 30 minutes. After a choice it is used up: the next "1" can be a number of bags.
     // A 👍 on the list is no answer and no question: it does not use the list up.
     const listed = turn.mine.filter(row => row.data.status !== 'waiting' && row.data.status !== 'ignored').at(-1)?.data;
@@ -175,7 +176,7 @@ async function claim(input) {
     const menu = listed?.menu && listedFor >= 0 && listedFor <= MENU_MS ? listed.menu : [];
     for (const row of waiting) {
       tx.set(db.collection(AUTO_REPLIES).doc(row.id), { status: stop ? 'handed' : 'answering', answeredBy: messageId,
-        reason: stop, needsStaff: Boolean(stop), named, personal, updatedAtMs: nowMs }, { merge: true });
+        reason: stop, needsStaff: Boolean(stop), named, care, personal, updatedAtMs: nowMs }, { merge: true });
     }
     // For the Korean translation: only from a consultation that may be read, with the switch on, and never a part of a sensitive question.
     const translatable = !turn.envelope || !open || turn.full || personal ? [] : waiting.map(row => ({ messageId: row.id, text: texts.get(row.id) || '' })).filter(item => item.text.trim());
@@ -229,7 +230,7 @@ async function answerTurn(turn, input) {
   const language = LANGUAGES.includes(answer.language) ? answer.language : 'en';
   // The promise "our team will answer" goes out only after the team has really been told.
   // Words that no AI read: the policy says that our team reads them, so each of them rings, whatever the reason is called.
-  const ring = { count: turn.waiting, always: Boolean(answer.personal || answer.local) };
+  const ring = { count: turn.waiting, always: Boolean(answer.personal) };
   const told = answer.escalate ? await alert(answer.reason, ring) === true : false;
   const alone = answer.escalate && !told && Boolean(answer.undelivered);
   const text = withFooter(alone ? answer.undelivered : answer.reply, language, turn.first);

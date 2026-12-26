@@ -78,13 +78,24 @@ export const WANTS_PERSON = new RegExp([
 /** The words ask to cancel, to change or for money back: the same judgement as in the answer itself, for text that no AI is asked about. */
 export const asksForChange = text => /^취소/.test(composeChatReply({ raw: 'CHECK | status=handoff | lang=en | money=no | entries=none', entries: loadChatEntries(), customerText: text }).note);
 
+
+// ── 건강·식사 이야기 ──
+// Wider than namesPersonalMatter, and only for the bots: a hit costs no more than a person's answer (the website chat puts 119 first on such words).
+const CARE_MORE = new RegExp([
+  "\\b(?:can ?not|can'?t|must ?n[o']?t|should ?n[o']?t|not allowed to) have\\b|\\b(?:can ?not|can'?t|could ?n[o']?t|must ?n[o']?t|should ?n[o']?t|do(?:es)? ?n[o']?t|unable to|not able to|not allowed to|never|avoids?) (?:to )?(?:drink|digest|tolerate|touch)\\b|diarrh|upset stomach|stomach ?ache|temperature of \\d|\\billn|\\btummy|\\bmilk\\b|\\bdairy\\b|\\bnuts?\\b",
+  '(?<!\\d ?)(?<![가-힣])열이|열 ?(?:나|났|올)|고열|미열|발열|(?<!해)설사|배탈|탈이? ?(?:나|났)|못 ?(?:마|드[세시셔십실])|(?:마실|먹을|드실) 수 ?(?:가|는)? ?없|(?:먹으|마시|드시)면 ?(?:안|탈|배|속)|안 ?(?:맞는|받는) ?음식|우유|유당|견과',
+  '下痢|お腹(?:を|が|に)|飲めな|飲めませ|飲むと|食べると|食べては|熱(?:が|を)|発熱|苦手|牛乳|乳製品',
+  '拉肚子|腹泻|腹瀉|不耐|不能喝|喝不了|不能碰|忌口|戒口|发热|發熱|发高烧|牛奶|乳制品|乳製品|坚果|堅果',
+].join('|'), 'iu');
+export const namesCare = text => namesPersonalMatter(text) || CARE_MORE.test(String(text || '').replace(/[\u2018\u2019\u0060]/g, "'"));
+
 async function askManual({ question, personal, care, chosen, lastLanguage, earlier, earlierForAi, createModel, recordUsage }) {
   try {
-    if (chosen) return { ...menuReply({ id: chosen, language: lastLanguage, earlier }), menu: [] };
+    if (chosen && !care) return { ...menuReply({ id: chosen, language: lastLanguage, earlier }), menu: [] };
     // Without a separate consent no AI reads words about health, a diet or a belief: not now, and not as an earlier turn.
-    // The same when the guest has just told about it (care): words alone do not know what that means for the next question.
-    if (namesPersonalMatter(question) || (care && (personal || keepFromAi(question)))) return { ...personalMatterReply({ customerText: question, earlier }), personal: true, gap: false };
-    // Any other message that no AI may read: our own code looks for its answer, and our team is told in any case.
+    // The same once the guest has told about it in this consultation (care).
+    if (care || namesCare(question)) return { ...personalMatterReply({ customerText: question, earlier }), personal: true, gap: false };
+    // Any other message that no AI may read: our own code offers a numbered list, and our team is told in any case.
     if (personal || keepFromAi(question)) return localReply({ question, earlier });
     // The bot's own earlier replies stay out altogether: one of them can tell about such words too ("call 119", the entry about food).
     const safe = earlierForAi.filter(text => !keepFromAi(text));
@@ -117,7 +128,6 @@ export const AUTO_ALERT_REASONS = Object.freeze({
   missing: '봇의 안내에 답이 없는 질문입니다.',
   staff: '담당자 확인이 필요한 답입니다. 봇은 확인하겠다고 답했습니다.',
   personal: 'AI에 맡기지 않은 글입니다. 직접 읽고 답장해 주세요.',
-  local: 'AI에 맡기지 않은 글이라 봇이 낱말로 답을 골랐습니다. 맞게 답했는지 봐 주세요.',
   unread: '글이 아닌 메시지(사진·음성 등)입니다. 봇은 글로 적어 달라고 답했습니다.',
   handed: '봇이 답하지 않은 글입니다. 직접 답장해 주세요.',
   unknown: '봇의 답장이 나갔는지 확인하지 못했습니다. 대화를 보고 직접 답장해 주세요.',
@@ -158,7 +168,7 @@ export async function decideAnswer(turn, input) {
   }
   const answer = await askManual({ ...turn, createModel: input.createModel, recordUsage: input.recordUsage });
   return { ...answer, ...(turn.nonText ? { reply: `${answer.reply}\n\n${TEXT_ONLY[answer.language]}`, korean: `${answer.korean}\n\n${TEXT_ONLY.ko}` } : {}),
-    reason: !answer.escalate ? '' : !/^(?:아프거나|취소)/.test(answer.note) && (answer.personal || answer.local) ? (answer.local ? 'local' : 'personal') : reasonOf(answer.note), pause: false };
+    reason: !answer.escalate ? '' : !/^(?:아프거나|취소)/.test(answer.note) && answer.personal ? 'personal' : reasonOf(answer.note), pause: false };
 }
 
 

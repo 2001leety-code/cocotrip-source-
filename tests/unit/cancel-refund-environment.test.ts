@@ -98,7 +98,7 @@ describe('cancelBooking — refund environment must match the deployment', () =>
     const r = await cancel();
     expect(r.statusCode).toBe(200);
     expect(refundHolder.lastArgs).toMatchObject({ isSandbox: true, idempotencyKey: 'CT-ENV-1', receipt: true });
-    expect(plainUpdates[0].fullRefundProof).toMatchObject({ environment: 'sandbox', source: 'cancel-api' });
+    expect(txUpdates.find((u) => u.status === 'CANCELED').fullRefundProof).toMatchObject({ environment: 'sandbox', source: 'cancel-api' });
   });
 
   it('live runtime + legacy booking → refunds with isSandbox:false (unchanged behaviour)', async () => {
@@ -106,6 +106,6 @@ describe('cancelBooking — refund environment must match the deployment', () =>
     const r = await cancel();
     expect(r.statusCode).toBe(200);
     expect(refundHolder.lastArgs).toMatchObject({ isSandbox: false });
-    expect(plainUpdates[0].fullRefundProof).toMatchObject({ environment: 'live' });
+    expect(txUpdates.find((u) => u.status === 'CANCELED').fullRefundProof).toMatchObject({ environment: 'live' });
   });
 });

@@ -30,6 +30,7 @@ import { STEP_CLAIM_STALE_MS } from '../_shared/booking-idempotency.js';
 import { isAmbiguousSendError } from '../_shared/processor-outcome.js';
 import { dispatchState } from '../_shared/dispatch-state.js';
 import { dispatchRefusal } from '../_shared/dispatch-eligibility.js';
+import { asGuestSees } from '../_shared/refund-request.js';
 import { isCancelledByAdmin } from '../_shared/admin-cancelled.js';
 import { isKnownTestBooking } from '../_shared/booking-test-flags.js';
 import { isAdminBypassBooking } from '../_shared/admin-bypass-detector.js';
@@ -63,6 +64,7 @@ export function inWindow(booking, nowMs, lateMs = 0) {
 function rides(id, b, { handEntered }) {
   if (lower(b.status) !== 'confirmed' || isCancelledByAdmin(b) || lower(b.adminStatus) === 'completed') return false;
   if (dispatchRefusal({}, b) || b.seatUnconfirmed === true || b.checksPending === true) return false; // 환불했거나 아직 확정하지 않은 예약
+  if (asGuestSees(b).status !== b.status) return false; // 손님이 취소를 눌러 두고 환불을 기다린다
   if (isKnownTestBooking(id, b) || isAdminBypassBooking({ id, ...b }) || isNoRideBooking(b)) return false;
   // 사이트 결제 예약에는 늘 결제 번호가 있다(capturePaypalOrder · booking-confirm · cart-capture).
   if (isHandEnteredBooking(b) ? !(handEntered && isHandEnteredConfirmed(b) && handEnteredMailTo(b)) : !b.captureID) return false;

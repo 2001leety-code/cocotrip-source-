@@ -140,7 +140,7 @@ h1,.lead,.note,.scene,.brand,.wait{position:relative;z-index:3}
 <script nonce="${nonce}">
 (function(){
 'use strict';
-var view=document.getElementById('view'),busy=false,timer=0,last=null,turn=0,leftText=null,typed='',pressed='',inApp=false; // inApp = 배차 바로가기에서 열었다. 주소 줄도 뒤로 단추도 없는 창이라 목록으로 돌아가는 길을 둔다
+var view=document.getElementById('view'),busy=false,timer=0,last=null,turn=0,leftText=null,typed='',pressed='',sure=0,inApp=false; // inApp = 배차 바로가기에서 열었다. 주소 줄도 뒤로 단추도 없는 창이라 목록으로 돌아가는 길을 둔다
 var road=null; // 달리는 길 그림. 손님 정보와 상관없는 꾸밈이다
 var closeAt=0,okAt=0,wonAt=0,scrolled=0,moved=0,soon=false,STALE=600000,KEEP=30*86400000,CHECKED=${JSON.stringify(STOP_NOTES_CHECKED)};
 // 본인 휴대폰 번호. 한 번 맞으면 이 폰에 이름과 함께 적어 두고, 같은 기사님 링크에서만 저절로 채운다(다른 분의 링크에는 채우지 않는다). 30일 동안 안 쓰면 지운다.
@@ -294,6 +294,7 @@ function notForMap(text,where,guess){
   })?TWICE:'';
 }
 function rideDay(day,where){
+  sure=0;
   var steps=day.steps,side=steps.aboard?'내리는 곳':'타는 곳',address=steps.aboard?where.dropoff:where.pickup;
   if(!day.map&&!steps.done)note('지금 주소를 확인하고 있어요. 확인되면 길찾기가 나와요.');
   if(day.map&&address&&!steps.done){
@@ -322,7 +323,13 @@ function rideDay(day,where){
   STEPS.forEach(function(one,i){
     var ms=steps[one[0]],b=el('button',ms?'done':i===last+1?'next':'',one[1]);b.type='button';b.disabled=!!ms||i<last||!day.open;
     if(ms)b.appendChild(el('small','',at(ms)));
-    b.onclick=function(){pressed=one[0];send('step');};grid.appendChild(b);
+    b.onclick=function(){
+      // 끝났다는 것은 되돌릴 수 없다. 한 번 더 누를 때만 보낸다(두 번 연달아 톡톡 친 것은 한 번으로 본다)
+      var since=Date.now()-(one[0]==='done'?sure:0);
+      if(since<700)return;
+      if(one[0]==='done'&&since>15000){sure=Date.now();b.firstChild.nodeValue='한 번 더 누르면 끝나요';pad.firstChild.textContent='손님이 모두 내리셨으면 한 번 더 눌러 주세요';return;}
+      pressed=one[0];sure=0;send('step');
+    };grid.appendChild(b);
   });
   pad.appendChild(grid);view.appendChild(pad);
 }
