@@ -51,9 +51,6 @@ export function ReportPlanModal({ open, onClose, planId, userEmail = '', languag
       });
       const json = await res.json();
       if (!res.ok || !json.ok) {
-        if (json.code === 'DUPLICATE_REPORT') {
-          throw new Error(labels.duplicateError);
-        }
         throw new Error(json.error || 'Submit failed');
       }
       setSuccess(true);

@@ -7,7 +7,7 @@
  * 그래서 누가 where 를 하나 더 붙여 색인이 필요해지면 시험이 바로 실패한다. 쓰기는 add·doc.update 만 기록한다.
  */
 type Data = Record<string, unknown>;
-type Doc = { id: string; ref: { update: (patch: Data) => Promise<void> }; data: () => Data };
+type Doc = { id: string; ref: { get: () => Promise<{ exists: boolean; data: () => Data }>; update: (patch: Data) => Promise<void> }; data: () => Data };
 
 const plain = (v: unknown): unknown => {
   const at = v as { toMillis?: () => number } | null;
@@ -42,7 +42,7 @@ export function noCompositeIndexDb(collections: Record<string, Record<string, Da
         rows = rows.filter(([, data]) => data[field] !== undefined)
           .sort(([, a], [, b]) => (Number(plain(a[field])) - Number(plain(b[field]))) * (dir === 'desc' ? -1 : 1));
       }
-      const docs: Doc[] = rows.slice(0, max).map(([id, data]) => ({ id, data: () => data, ref: { update: async (patch) => { updated.push({ id, patch }); } } }));
+      const docs: Doc[] = rows.slice(0, max).map(([id, data]) => ({ id, data: () => data, ref: { get: async () => ({ exists: Boolean(collections[name]?.[id]), data: () => collections[name]?.[id] }), update: async (patch) => { updated.push({ id, patch }); } } }));
       return { docs, size: docs.length, empty: docs.length === 0, forEach: (fn: (d: Doc) => void) => docs.forEach(fn) };
     },
   });

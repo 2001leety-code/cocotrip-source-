@@ -114,6 +114,25 @@ describe('들어온 뒤', () => {
     expect(JSON.parse(world.fetch.mock.calls[0][1].body)).toEqual({ action: 'open', offerId: 'o1' });
   });
 
+  it('수락한 운행은 내 일정 달력에 초록으로 보이고, 같은 날 새 배차가 오면 알려 준다', async () => {
+    const date = new Date(Date.now() + 9 * 3_600_000 + 86_400_000).toISOString().slice(0, 10);
+    const ride = { ...OFFER, id: 'o2', state: 'accepted', msLeft: 0, sender: '가짜관광', summary: { ...OFFER.summary, date, time: '13:00', to: '수원 화성' } };
+    home([{ ...OFFER, summary: { ...OFFER.summary, date } }, ride]);
+    render(<DriverHome />);
+    await screen.findByText('내 일정');
+    expect(screen.getByLabelText(new RegExp(`^${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일, 운행$`)).className).toContain('ride');
+    expect(screen.getByText('같은 날 운행이 있어요: 오후 1시, 수원 화성')).toBeTruthy();
+    expect(screen.getByText('가짜관광')).toBeTruthy();
+  });
+
+  it('보낸 사장님이 취소한 배차는 취소됐다고 따로 보인다', async () => {
+    home([{ ...OFFER, state: 'cancelled', msLeft: 0 }]);
+    render(<DriverHome />);
+    expect(await screen.findByText('취소된 배차')).toBeTruthy();
+    expect(screen.getByText('취소됐어요').className).toBe('no');
+    expect(screen.queryByText('내 일정')).toBeNull();
+  });
+
   it('알림을 켜고, 시험 알림을 보내고, 로그아웃할 때 그 폰의 알림을 먼저 끈다', async () => {
     home();
     render(<DriverHome />);
@@ -171,6 +190,22 @@ describe('들어온 뒤', () => {
   });
 });
 
+describe('사장님으로 들어온 뒤', () => {
+  it('올리기를 누르면 그 화면만 남고, 목록으로 돌아오면 알림 안내가 다시 보인다', async () => {
+    world.user = { uid: 'u', email: 'boss@example.com' };
+    window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
+    world.fetch = vi.fn(async (url: string) => json(200, { ok: true, data: url.includes('partner') ? { company: '가짜관광', drivers: [], dispatches: [] } : { name: '나사장', company: '가짜관광', offers: [] } }));
+    render(<DriverHome />);
+    await screen.findByRole('button', { name: '알림 켜기' });
+    fireEvent.click(await screen.findByRole('button', { name: '새 배차 올리기' }));
+    await screen.findByText('표지판을 채워 주세요');
+    expect(screen.queryByRole('button', { name: '알림 켜기' })).toBeNull();
+    fireEvent.click(button('목록으로'));
+    expect(button('알림 켜기')).toBeTruthy();
+    expect(screen.queryByText('새 배차가 없어요')).toBeNull();
+  });
+});
+
 describe('초대 창', () => {
   const MEMBER = { id: 'm1', email: 'kim@example.com', name: '김가짜', joined: false };
   it('초대하고, 지울 때는 한 번 더 묻고, 꺼져 있으면 알려 준다', async () => {
@@ -183,7 +218,7 @@ describe('초대 창', () => {
     render(<DispatchMembersManager onClose={() => {}} />);
     await screen.findByRole('button', { name: '초대하기' });
     answer(200, { ok: true, data: { on: true, members: [MEMBER] } });
-    fireEvent.change(screen.getByLabelText('기사님 이름'), { target: { value: '김가짜' } });
+    fireEvent.change(screen.getByLabelText('이름'), { target: { value: '김가짜' } });
     fireEvent.change(screen.getByLabelText('구글 이메일'), { target: { value: 'kim@example.com' } });
     fireEvent.click(button('초대하기'));
     fireEvent.click(await screen.findByRole('button', { name: '김가짜 지우기' }));

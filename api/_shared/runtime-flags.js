@@ -15,6 +15,11 @@ export const RUNTIME_FLAG_KEYS = {
     desc: '켜면 초대한 구글 계정의 기사님이 /driver 에 로그인해 배차 알림을 받고, 번호를 적지 않고 수락합니다. 끄면 화면과 알림이 멈추고, 카카오톡 링크는 켜고 끄는 것과 상관없이 그대로입니다. 켜기 전에 처리방침에 기사님 계정과 알림 항목을 넣어야 합니다. 읽기 실패 시 꺼짐.',
     default: false,
   },
+  partner_dispatch_enabled: {
+    label: '사장님 배차 올리기 (초대한 다른 회사)',
+    desc: '켜면 초대할 때 회사 이름을 적은 사장님이 /driver 에서 자기 배차를 올립니다. "배차 바로가기"도 함께 켜져 있어야 합니다. 차와 기사님이 같은 회사인 일만 올릴 수 있습니다. 켜기 전에 국토교통부 답변, 이용 약속, 처리방침을 확인해야 합니다. 끄면 올린 배차의 링크도 모두 닫힙니다. 읽기 실패 시 꺼짐.',
+    default: false,
+  },
   email_ai_draft_enabled: {
     label: '메일 AI 초안',
     desc: '켜면 관리 화면 회사 메일 답장 칸에 "AI 초안" 단추가 동작합니다(제목 + 새 글 앞 1,000자를 AI 에 보냄, 저장·발송 없음, 보내기는 사람 확인 그대로). privacyVersions.ts 의 시행일 당일 한국 시간 0시부터 운영자가 켭니다. 읽기 실패 시 꺼짐.',
@@ -80,6 +85,11 @@ export const RUNTIME_FLAG_KEYS = {
   llm_use_claude: {
     label: 'AI 엔진: Claude 사용 (끄면 Gemini)',
     desc: '켜면 플래너·챗·번역 등 모든 AI 호출을 Claude 로 보냅니다. 끄면 Gemini(기본). Claude 키가 없거나 모델 생성에 실패하면 그 호출은 Gemini 로 처리하고 운영자에게 알립니다. 재배포 없이 새 요청부터 적용(서버 캐시 때문에 통상 30초 이내; 이미 시작된 호출은 그대로 끝납니다).',
+    default: false,
+  },
+  whatsapp_auto_reply_enabled: {
+    label: 'WhatsApp 자동 답장',
+    desc: '켜면 WhatsApp 상담에서 답이 매뉴얼에 있는 질문에 봇이 바로 답합니다. 가격·예약, 취소·환불, 답이 없는 질문은 봇이 안내만 하고 운영자에게 알립니다. 2026-12-27 0시(한국) 뒤에 시작한 상담에만 답하고, 손님이 사람을 찾거나 운영자가 답장하면 그 상담에서는 멈춥니다. 끄면 새 글부터 바로 멈춥니다. 읽기 실패 시 꺼짐.',
     default: false,
   },
   transfer_margin_guard_enabled: {

@@ -169,11 +169,15 @@ const reviewRequestTask = async (dryRunArg = false) => {
   let suppressedCount = 0, emailNotification = null, operatorNotification = null;
   const matched = [];
   for (const doc of snap.docs) {
-    const b = doc.data();
+    let b = doc.data();
     if (!qualifiesForReview(b, target)) { skippedCount++; continue; }
     matched.push({ id: doc.id, ref: b.bookingRef, email: b.payerEmail });
     if (dryRun) continue;
     try {
+      // 앞 손님들께 보내는 사이 취소됐을 수 있다. 보내기 바로 전에 다시 읽는다.
+      const now = await doc.ref.get();
+      b = now.exists ? now.data() : null;
+      if (!qualifiesForReview(b, target)) { skippedCount++; continue; }
       // 2026-12-13: 결제 때 저장한 손님 화면 언어가 먼저(없을 때만 이름·메일로 짐작 — refund-reminder 와 같은 줄).
       const lang = ['ko', 'en', 'ja', 'zh'].includes(b.language) ? b.language : detectLanguage(b.payerEmail, b.payerName || '');
       const email = buildReviewEmail(b, lang);

@@ -1,3 +1,4 @@
+import { OWNER_VIEW_FIELDS } from '../../api/_shared/owner-alert-view.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createECDH } from 'node:crypto';
@@ -278,9 +279,16 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
     const result = await f.run();
     expect(result).toMatchObject({ ok: true, scanned: 1, accepted: 1 });
     expect(f.ledger()).toHaveLength(1);
+    // The number of the booking is kept only sealed (owner-alert-ref.js).
     expect(JSON.stringify(f.ledger())).not.toContain(PRIVATE);
+    expect(JSON.stringify(f.send.mock.calls)).not.toContain(PRIVATE);
     expect(JSON.stringify(f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`))).not.toContain(PRIVATE);
-    for (const query of f.queries.filter((entry) => OWNER_SOURCES.some((spec) => spec.name === entry.collection)
+    // Read once by number, only for what is announced now: never the name, contact or message columns.
+    for (const query of f.queries.filter((entry) => entry.collection === 'bookings' && !entry.orders.length)) {
+      expect(query.fields).toEqual(OWNER_VIEW_FIELDS.bookings);
+      for (const field of ['customerName', 'userEmail', 'payerEmail', 'customerEmail', 'customerPhone', 'phone', 'email', 'name']) expect(query.fields).not.toContain(field);
+    }
+    for (const query of f.queries.filter((entry) => entry.orders.length && OWNER_SOURCES.some((spec) => spec.name === entry.collection)
       && !(entry.collection === 'owner_alerts' && !entry.fields.length)) /* retention cleanup, not a scan */) {
       const spec = OWNER_SOURCES.find((source) => source.name === query.collection);
       expect(query.orders).toEqual([spec?.timeField, '__name__']);
@@ -371,7 +379,7 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
       f.send.mockClear(); f.send.mockImplementation(async () => ({ outcome: 'accepted' }));
       f.setNow(EPOCH + 2 * DAY); await f.run();
       expect(f.send).toHaveBeenCalledTimes(1);
-      expect(JSON.stringify(f.send.mock.calls[0][1])).toContain('예약이 접수');
+      expect(JSON.stringify(f.send.mock.calls[0][1])).toContain('새 예약');
       expect(f.urgent()[0][1]).toMatchObject({ status: 'manual_required', outcomeCode: 'ATTEMPTS_OR_AGE_LIMIT' });
     });
 
@@ -597,6 +605,33 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
     expect(JSON.stringify(f.ledger())).not.toContain(PRIVATE);
   });
 
+  it('does not push a WhatsApp question that the bot answered and nobody has to look at, but pushes every other one', async () => {
+    const f = fixture();
+    Object.assign(f.env, {
+      WHATSAPP_INBOX_ENABLED: 'true', WHATSAPP_INBOX_PRIVACY_MODE: 'explicit_sessions_v1',
+      WHATSAPP_INBOX_WABA_ID: '111', WHATSAPP_INBOX_PHONE_NUMBER_ID: '222',
+      WHATSAPP_INBOX_APP_SECRET: 'fake-app-secret', WHATSAPP_INBOX_VERIFY_TOKEN: 'fake-verify-token',
+      WHATSAPP_INBOX_CAPTURE_START_AT: '2026-09-06T00:00:00.000Z', WHATSAPP_INBOX_RETENTION_DAYS: '7',
+    });
+    await f.run();
+    const sessionId = 'b'.repeat(64);
+    f.records.set(`whatsapp_inbox_sessions/${sessionId}`, {
+      policyVersion: 1, accountId: '222', status: 'active', startedAtMs: EPOCH - 10_000,
+      expiresAtMs: EPOCH + 3_600_000, closedAtMs: 0, updatedAtMs: EPOCH,
+    });
+    const states: Record<string, Row> = { answered: { status: 'sent', needsStaff: false }, price: { status: 'sent', needsStaff: true }, unproven: { status: 'unknown', needsStaff: true } };
+    for (const [id, state] of Object.entries(states)) {
+      f.records.set(`external_inbox_messages/${id}`, {
+        channel: 'whatsapp', accountId: '222', receivedAtMs: EPOCH + 1000, sourceAtMs: EPOCH + 1000, expiresAtMs: EPOCH + 86_400_000,
+        whatsappPolicyVersion: 1, whatsappSessionId: sessionId, sender: PRIVATE, text: PRIVATE,
+      });
+      f.records.set(`whatsapp_auto_replies/${id}`, state);
+    }
+    f.setNow(EPOCH + 300_000);
+    expect((await f.run()).accepted).toBe(2);
+    expect(f.ledger()).toHaveLength(2);
+  });
+
   it('holds the WhatsApp source cursor when its consent-session read fails', async () => {
     const f = fixture();
     Object.assign(f.env, {
@@ -631,7 +666,7 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
     f.setNow(EPOCH + 600_000); expect((await f.run()).scanned).toBe(10);
     f.setNow(EPOCH + 900_000); expect((await f.run()).scanned).toBe(3);
     expect(f.ledger()).toHaveLength(23);
-    const pages = f.queries.filter((query) => query.collection === 'bookings');
+    const pages = f.queries.filter((query) => query.collection === 'bookings' && query.orders.length);
     expect(pages[1].after).toEqual([timeAtMs(EPOCH + 1000), 'fake-009']);
     expect(pages[2].after).toEqual([timeAtMs(EPOCH + 1000), 'fake-019']);
   });
@@ -767,7 +802,9 @@ describe('metadata scanner, cutover and atomic queue/cursor', () => {
     ] }, {});
     for (const child of children) f.seed('bookings', child.childOrderID, { ...child.bookingDoc, paypalEnvironment: 'live' });
     f.setNow(EPOCH + 300_000); await f.run(); expect(f.ledger()).toHaveLength(1);
-    expect(JSON.stringify(f.ledger())).not.toMatch(/amountKRW|amountUSD|fake-cart-order|L1|L2/);
+    expect(JSON.stringify(f.send.mock.calls)).not.toMatch(/amountKRW|amountUSD|fake-cart-order|L1|L2/);
+    // One of several items: its own price is not the order's price, so no price is said.
+    expect(f.send.mock.calls[0][1].body).toBe('1명\n장바구니로 함께 산 예약이 더 있을 수 있어요.');
   });
   it.each(['responded', 'resolved', 'closed', 'rejected', 'converted'])('a new inquiry already %s before first scan is not a pending-inquiry alert', async (status) => {
     const f = fixture(); await f.run(); f.seed('charter_inquiries', 'fake-auto-handled', { status });
@@ -897,13 +934,13 @@ describe('changing the phone (handover through the sweep)', () => {
     Object.assign(f.env, { VAPID_PUBLIC_KEY: publicKey, VITE_VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: pair.getPrivateKey().toString('base64url') });
     for (const name of ['a', 'b', 'c']) f.records.set(`push_subscriptions/${subId(name)}`,
       { ...subscription(), endpoint: endpoint(name), vapidPublicKey: publicKey });
-    const use = (name: string, previous = '') => Object.assign(f.env, { OWNER_NOTIFICATION_SUBSCRIPTION_ID: subId(name),
+    const setPhone = (name: string, previous = '') => Object.assign(f.env, { OWNER_NOTIFICATION_SUBSCRIPTION_ID: subId(name),
       OWNER_NOTIFICATION_PREVIOUS_SUBSCRIPTION_ID: previous && subId(previous) });
     const at = async (time: number) => { f.setNow(time); return f.run(); };
     const sentTo = () => f.send.mock.calls.map((call) => (call as unknown as [{ endpoint: string }])[0].endpoint.at(-1)).join('');
     const alert = (id: string, createdAtMs: number) => f.records.set(`owner_alerts/${id}`, { kind: 'refund', createdAtMs });
-    use('a');
-    return { ...f, use, at, sentTo, alert };
+    setPhone('a');
+    return { ...f, setPhone, at, sentTo, alert };
   }
   /** Accepted history of n rows per ledger, bound to the phone in use now. */
   function history(f: ReturnType<typeof phones>, n: number, queuedAtMs: number, label: string) {
@@ -921,7 +958,7 @@ describe('changing the phone (handover through the sweep)', () => {
     history(f, 60, start - DAY, 'kept'); history(f, 30, start - 8 * DAY, 'expired');
     const kept = () => [...f.ledger(), ...f.urgent()].filter(([, row]) => row.expiresAtMs as number > f.now()).map(([name]) => name).sort();
     f.setNow(start); const before = kept(); expect(before).toHaveLength(120);
-    f.use('b', 'a');
+    f.setPhone('b', 'a');
     expect(await f.at(start)).toMatchObject({ ok: true, code: 'DEVICE_RECONNECTED' });
     expect(kept()).toEqual(before);
     for (let run = 1; run <= 3; run++) expect(await f.at(start + run * STEP)).toMatchObject({ ok: true, code: 'CHECKED' });
@@ -941,7 +978,7 @@ describe('changing the phone (handover through the sweep)', () => {
     await f.at(EPOCH + STEP); // 1 accepted, 1 unknown, 1 retry; 2 more still pending; the booking retries
     expect(f.urgent().map(([, row]) => row.status).sort()).toEqual(['accepted', 'pending', 'pending', 'retryable', 'unknown']);
     f.send.mockClear(); f.send.mockImplementation(async () => ({ outcome: 'accepted' }));
-    f.use('b', 'a');
+    f.setPhone('b', 'a');
     expect((await f.at(EPOCH + 2 * STEP)).code).toBe('DEVICE_RECONNECTED');
     expect(f.send).not.toHaveBeenCalled();
     for (let run = 3; run < 8; run++) await f.at(EPOCH + run * STEP);
@@ -956,7 +993,7 @@ describe('changing the phone (handover through the sweep)', () => {
     expect(f.sentTo()).toBe('a');
     let step = 2;
     for (const [next, previous] of [['b', 'a'], ['c', 'b'], ['a', 'c']]) {
-      f.use(next, previous);
+      f.setPhone(next, previous);
       expect((await f.at(EPOCH + step * STEP)).code).toBe('DEVICE_RECONNECTED');
       // The confirmed copy of the same reservation arrives while each phone is in use.
       f.records.set(`bookings/order-1`, { createdAt: timeAtMs(EPOCH + step * STEP), status: 'CONFIRMED' });
@@ -972,7 +1009,7 @@ describe('changing the phone (handover through the sweep)', () => {
     const f = phones(); f.env.OWNER_NOTIFICATION_RETENTION_DAYS = '30'; await f.at(EPOCH);
     const at = EPOCH + 5 * DAY; await f.at(at - 20 * 3_600_000);
     f.alert('unsent', at - 19 * 3_600_000); f.alert('last-week', EPOCH + 1000);
-    f.use('b', 'a'); f.env.OWNER_NOTIFICATION_RETENTION_DAYS = '1';
+    f.setPhone('b', 'a'); f.env.OWNER_NOTIFICATION_RETENTION_DAYS = '1';
     for (let run = 0; run < 3; run++) expect((await f.at(at + run * STEP)).code).toBe('RECONNECT_CONTROL_MISMATCH');
     expect([...f.records.keys()].filter((name) => name.startsWith('owner_alerts/'))).toEqual(['owner_alerts/unsent']);
     f.env.OWNER_NOTIFICATION_RETENTION_DAYS = '30'; // the operator corrects the setting
@@ -986,7 +1023,7 @@ describe('changing the phone (handover through the sweep)', () => {
     const control = f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`) as Row;
     delete (control.cursors as Row).owner_alerts;
     for (let i = 0; i < 13; i++) f.alert(`gap-${String(i).padStart(2, '0')}`, EPOCH + 1000 + i);
-    f.use('b', 'a');
+    f.setPhone('b', 'a');
     expect((await f.at(EPOCH + STEP)).code).toBe('DEVICE_RECONNECTED');
     for (let run = 2; run < 10; run++) await f.at(EPOCH + run * STEP);
     expect(f.sentTo()).toBe('b'.repeat(13));
@@ -997,8 +1034,8 @@ describe('changing the phone (handover through the sweep)', () => {
     const at = EPOCH + 40 * DAY;
     history(f, 30, at - 8 * DAY, 'expired'); history(f, 2, at - DAY, 'kept');
     f.alert('expired', at - 8 * DAY); f.alert('kept', at - DAY);
-    if (reason === 'refused handover') { f.use('b', 'a'); f.records.set(`push_subscriptions/${subId('a')}`, { uid: UID }); }
-    if (reason === 'wrong previous phone') f.use('b', 'c');
+    if (reason === 'refused handover') { f.setPhone('b', 'a'); f.records.set(`push_subscriptions/${subId('a')}`, { uid: UID }); }
+    if (reason === 'wrong previous phone') f.setPhone('b', 'c');
     if (reason === 'no phone') f.records.delete(`push_subscriptions/${subId('a')}`);
     if (reason === 'rotated secret') f.env.CRON_SECRET = 'fake-rotated-secret-with-at-least-32-bytes';
     const before = structuredClone(f.records.get(`${OWNER_CONTROL_COLLECTION}/v1`));
