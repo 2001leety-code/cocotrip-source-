@@ -23,6 +23,7 @@ import type { PlanDocument, PlanDay, PlanStop, BudgetRow } from './types';
 import { buildActivityMetaHtml } from '@/lib/activityMetaLabels';
 import { buildActivityGuideHtml } from '@/lib/activityGuides';
 import { preparePdfFonts } from '@/lib/pdfFonts';
+import { cleanPdfHtml, plainTextForPdf } from '@/lib/pdfHtml';
 import { isSameSpot } from '@/lib/sameSpot'; // PR2 r9: 화면 TransitFallback 과 같은 "같은 지점" 판정
 import { arrivalRestTitle, arrivalRestTomorrowLine, isArrivalRestDay1, nextDayStartTime } from '@/lib/arrivalRestNote.js';
 import { WHATSAPP_DISPLAY, WHATSAPP_URL } from '@/lib/contact';
@@ -471,6 +472,8 @@ export async function generatePDF(
     }
   } catch (e) { console.warn('[PDF] sanitize fail:', (e as Error).message); }
 
+  plan = plainTextForPdf(plan);
+
   const it = plan.itinerary || {};
   const days = it.days || [];
   const arrival = it.arrival_guide;
@@ -557,9 +560,10 @@ export async function generatePDF(
   // \uC218\uC815: (1) <style> \uC5D0\uC11C .pdf-day-break \uB9CC \uB0A8\uAE40 \u2014 \uB098\uBA38\uC9C0\uB294 inline style \uACFC \uC911\uBCF5
   // (2) !important \uC81C\uAC70 \u2014 \uC77C\uBC18 page-break-before \uB9CC\uC73C\uB85C \uCDA9\uBD84
   // (3) html2pdf options \uC758 windowHeight \uB97C Math.max(scrollHeight, 10000) \uAC15\uC81C (L1110)
-  let html = `<style>
+  const pdfStyle = `<style>
     .pdf-day-break { page-break-before: always; break-before: page; }
-  </style><div style="text-align:center;margin-bottom:28px;padding-bottom:20px;border-bottom:2px solid ${C.accent};">
+  </style>`;
+  let html = `<div style="text-align:center;margin-bottom:28px;padding-bottom:20px;border-bottom:2px solid ${C.accent};">
     <h1 style="font-size:26px;font-weight:800;color:${C.accent};margin:0 0 6px;">${it.tour_title || L.defaultTitle}</h1>
     <p style="color:${C.muted};font-size:13px;margin:0;">
       ${input.startDate || ''} | ${input.adults ? `${input.adults} ${L.adults}` : `${input.pax || '-'} ${L.pax}`}
@@ -1221,7 +1225,15 @@ export async function generatePDF(
     <div style="width:260px;height:6px;background:#444;border-radius:3px;"></div>
   </div>`;
 
-  container.innerHTML = html;
+  try {
+    container.innerHTML = pdfStyle + cleanPdfHtml(html);
+  } catch (e) {
+    console.error('[PDF] page markup failed:', (e as Error).message);
+    container.remove();
+    overlay.remove();
+    toast.error(toastStr.renderFail, { description: toastStr.renderFailDesc });
+    return;
+  }
 
   // 2026-05-12 (PDF P0 root cause fix): DOM settle + selector match validation.
   // Track 4 console 분석: `[PDF] all 5 days rendered` (html builder OK) 인데
