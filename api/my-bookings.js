@@ -26,6 +26,7 @@ import { canMoveSeat, orderSlotBindingState, seatDayRef, withConfirmedSeat } fro
 import { seatlessTourRef, withTourSeats } from './_shared/tour-closure.js';
 import { isCartChildBooking, loadOwnedCartBookings } from './_shared/owned-cart-bookings.js';
 import { asGuestSees } from './_shared/refund-request.js';
+import { dispatchRefusal } from './_shared/dispatch-eligibility.js';
 
 export const config = { runtime: 'nodejs' };
 
@@ -218,6 +219,8 @@ export default async function handler(req, res) {
         refundedAmount: refundShown(data).amountKRW,
         refundPartial: refundShown(data).partial,
         refundPending: refundWaiting(data),
+        // 취소·전액 환불됐거나 환불을 확인하는 중 = 바우처와 진행 단계를 보이지 않는다(바우처 API 와 같은 판정). 일부 환불은 운행한다.
+        closed: dispatchRefusal(null, data) !== '',
         // 실시간 정책 평가
         canRefund: (refundable && policy?.canRefund) || false,
         canModify: (policy?.canModify && !isConcertVanProduct(data.productType)) || false, // 공연 전용 밴 = 공연 날짜 고정

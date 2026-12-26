@@ -42,6 +42,8 @@ interface Booking {
   seatPending?: boolean;
   /** 일부만 돌려드린 예약. 옛 응답엔 없음. */
   refundPartial?: boolean;
+  /** 취소·전액 환불됐거나 환불을 확인하는 중 — 바우처 단추와 진행 단계를 보이지 않는다. */
+  closed?: boolean;
   canRefund: boolean;
   canModify: boolean;
   /** false = 날짜는 온라인으로 못 옮긴다(좌석 기록 없음) — 문의 안내. 옛 응답엔 없음 = 단추. */
@@ -664,7 +666,8 @@ function BookingDetailModal({
     return parts.length ? parts.join(' · ') : '-';
   })();
 
-  const isCanceled = booking.status === 'CANCELED';
+  const closed = booking.status === 'CANCELED' || booking.closed === true;
+  const isCanceled = booking.status === 'CANCELED' || (closed && booking.status === 'REFUNDED' && !booking.refundPartial);
   const isCompleted = booking.status === 'COMPLETED';
   const readOnly = !!booking.cartReadOnly;
   const showCancelBtn = !readOnly && booking.status === 'CONFIRMED' && booking.canRefund;
@@ -675,7 +678,7 @@ function BookingDetailModal({
   // PR #418 (Audit W-C2): query userEmail 매칭 → Authorization Bearer 로 전환.
   // 직접 <a href> 다운로드 시 헤더 못 보내므로 fetch+blob 패턴 (authDownload).
   const isAiPlanner = (booking.productType || '').toString().startsWith('ai-planner');
-  const showVoucherBtn = !readOnly && !isCanceled && !isAiPlanner && !booking.seatPending;
+  const showVoucherBtn = !readOnly && !closed && !isAiPlanner && !booking.seatPending;
   const [voucherDownloading, setVoucherDownloading] = useState(false);
   const handleVoucherDownload = async () => {
     if (voucherDownloading) return;
@@ -738,9 +741,9 @@ function BookingDetailModal({
           <DetailRow label={fallback.bookingRef} value={<code className="text-[#C4956A] font-mono text-xs">{booking.bookingRef}</code>} />
           <DetailRow label={translations[language].bookingManage.bmStatus} value={<StatusBadge status={booking.status} partial={booking.refundPartial} pending={booking.refundPending || booking.seatPending} i18n={i18n} copy={translations[language].bookingManage} />} />
           {/* 예약 진행 타임라인 (가이드 P10) — b.status 실값 기반. 조작된 시각·단계 없음. */}
-          {!booking.seatPending && <div className="pt-0.5 pb-1">
+          {!booking.seatPending && (isCanceled || !closed) && <div className="pt-0.5 pb-1">
             <BookingStatusTimeline
-              status={booking.status}
+              status={isCanceled ? 'CANCELED' : booking.status}
               language={language}
               labels={{ confirmed: i18n.statusConfirmed, completed: i18n.statusCompleted, canceled: i18n.statusCanceled }}
             />
@@ -773,6 +776,9 @@ function BookingDetailModal({
 
           {/* 환불 정책 메시지 */}
           <div className="pt-3 mt-2 border-t border-white/5">
+            {booking.status === 'REFUND_FAILED' && (
+              <p className="text-red-300 text-xs">{translations[language].bookingManage.bmRefundDelayedNote}</p>
+            )}
             {isCanceled && (
               <p className="text-red-300/80 text-xs">{fallback.canceledNote}</p>
             )}

@@ -69,3 +69,23 @@ it.each([
   expect(document.body.textContent).not.toContain(`${i18n.mbRefundedAmount} ₩135,000`);
   expect(document.body.textContent).not.toContain(hidden);
 });
+
+it.each([
+  ['보통 예약', { status: 'CONFIRMED' }, true, 'steps'],
+  ['전액 환불', { status: 'REFUNDED', closed: true }, false, 'canceled'],
+  ['환불을 확인하는 중', { status: 'REFUND_UNKNOWN', closed: true }, false, ''],
+  ['환불이 실패함', { status: 'REFUND_FAILED', closed: true }, false, ''],
+  ['일부만 환불해 운행하는 예약', { status: 'REFUNDED', refundPartial: true, closed: false }, true, 'steps'],
+  ['덜 돌아간 환불(운행 안 함)은 취소라고 하지 않는다', { status: 'REFUNDED', refundPartial: true, closed: true }, false, ''],
+])('한 건을 눌러 연 창 — %s', async (_name, state, voucher, timeline) => {
+  authFetchMock.mockImplementation(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, data: { bookings: [{
+    id: 'B3', bookingRef: 'CT-B3', productType: 'tour_gyeongbok', tourDate: '2099-12-31', pickupLocation: '', dropoffLocation: '', paxCount: 2, vehicleType: 'van',
+    amountKRW: 135000, amountUSD: '100.00', createdAt: null, canceledAt: null, refundedAmount: 0, canRefund: false, canModify: false, refundPercent: 100, hoursUntilTour: 7200, ...state,
+  }] } }) }));
+  render(<MemoryRouter><MyBookingsTab userEmail="m@example.com" language="en" /></MemoryRouter>);
+  fireEvent.click(await screen.findByText('$100.00'));
+  const modal = await waitFor(() => { const found = document.querySelector('.customer-booking-detail-modal'); expect(found).toBeTruthy(); return found!; });
+  expect(Array.from(modal.querySelectorAll('button')).some((b) => (b.textContent || '').includes(i18n.mbDetailDownloadVoucher || 'Download Voucher'))).toBe(voucher);
+  expect([!!modal.querySelector('.customer-booking-timeline'), !!modal.querySelector('.customer-booking-timeline-canceled')]).toEqual([timeline === 'steps', timeline === 'canceled']);
+  expect((modal.textContent || '').includes(en.bookingManage.bmRefundDelayedNote)).toBe(state.status === 'REFUND_FAILED');
+});
