@@ -4,6 +4,7 @@
  */
 import { LUGGAGE_MANUAL } from '../../src/lib/luggageAdvice.js';
 import { REFUND_DAYS } from '../../src/lib/refundDays.js';
+import { WHATSAPP_NUMBER } from '../../src/lib/contactInfo.js';
 
 export const MANUAL_JA_ZH = {
   'TOUR-1': ['日帰りツアーは1人あたりではなく車1台の料金で、お客様のグループだけでご利用いただけます（最大7名）。それより多い場合は大きい車両となり、料金が変わります。ソウルナイトツアーは1名様ごとの料金です。',
@@ -138,7 +139,7 @@ export const MANUAL_JA_ZH = {
     '入境规定因国籍而异，也会变动。K-ETA请在官方网站 www.k-eta.go.kr 确认，签证请向您所在国家的韩国大使馆或领事馆确认。'],
   'INFO-5': ['WhatsApp相談では、AIがCocoTripの案内マニュアルをもとにすぐお答えすることがあり、その返信にはAIによるものと表示します。メールのお返事はAIの助けを借りて下書きし、送る前に担当者が読んで確認しています。予約確認などの自動のお知らせはシステムが送ります。',
     '在WhatsApp咨询中，AI可能会根据CocoTrip的服务手册直接回复，并会标明由AI发送。邮件回复由AI协助起草，每一封在发送前都由工作人员阅读确认。预订确认等自动通知由系统发送。'],
-  'INFO-7': ['WhatsApp（wa.me/821087140611）、または cocotripkr.com のトップページのチャットからご連絡いただけます。', '您可以通过WhatsApp（wa.me/821087140611）或cocotripkr.com首页的聊天联系我们。'],
+  'INFO-7': [`WhatsApp（wa.me/${WHATSAPP_NUMBER}）、または cocotripkr.com のトップページのチャットからご連絡いただけます。`, `您可以通过WhatsApp（wa.me/${WHATSAPP_NUMBER}）或cocotripkr.com首页的聊天联系我们。`],
   'INFO-8': ['eSIMは当社では販売していません。cocotripkr.com のAI旅行プランのページに、Trip.comのeSIMへのリンクがあります。当社の車両にWiFiはありませんので、ご旅行の前にデータ通信をご用意ください。',
     '我们不直接销售eSIM。cocotripkr.com的AI行程页面有前往Trip.com eSIM的链接。我们的车辆没有WiFi，请在出行前准备好流量。'],
   'INFO-6': ['韓国で緊急の場合は、まず119（救急・消防）または112（警察）にお電話ください。担当者からご連絡します。', '在韩国遇到紧急情况，请先拨打119（急救、消防）或112（警察）。工作人员会联系您。'],

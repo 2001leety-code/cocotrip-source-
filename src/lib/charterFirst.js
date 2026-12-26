@@ -10,12 +10,13 @@
  * Night legs inside a trip point to WhatsApp instead of a booking: a charter needs the operator
  * awake, so no reply within NIGHT_WHATSAPP_REPLY_MIN minutes means no car — take a taxi.
  */
+import { WHATSAPP_URL } from './contactInfo.js';
 
 export const DAWN_FROM_MIN = 23 * 60;
 export const DAWN_UNTIL_MIN = 5 * 60;
 const DAY_MIN = 24 * 60;
 
-export const COCOTRIP_WHATSAPP_URL = 'https://wa.me/821087140611';
+export const COCOTRIP_WHATSAPP_URL = WHATSAPP_URL;
 export const NIGHT_WHATSAPP_REPLY_MIN = 20;
 
 // A leg inside the trip with no transit found: from 22:00 the last subway/bus may be gone (RouteAgent's

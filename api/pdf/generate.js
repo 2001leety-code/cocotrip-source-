@@ -25,6 +25,7 @@ import {
 } from '../_shared/pdf-sections.js';
 import { pdfFontFamily, pdfLang } from '../_shared/pdf-fonts.js';
 import { itineraryForGuest } from '../_shared/diet-dishes.js';
+import { WHATSAPP_DISPLAY } from '../../src/lib/contactInfo.js';
 
 // 일반 사용자 ID token 검증 (admin 비교 X — 본인 plan 소유자만 통과)
 // firebase-admin.js의 initAdminDb를 재사용해 multi-source env credential 지원:
@@ -416,7 +417,7 @@ export function buildPlanHtml(plan) {
     body += `</div>`;
   }
 
-  body += `<div class="footer">CocoTrip · cocotripkr.com · WhatsApp: +82-10-8714-0611</div></div>`;
+  body += `<div class="footer">CocoTrip · cocotripkr.com · WhatsApp: ${WHATSAPP_DISPLAY}</div></div>`;
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${css}</style></head><body>${body}</body></html>`;
 }

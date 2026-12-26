@@ -54,6 +54,7 @@ import { appendMemoChange } from './_shared/booking-memo-append.js';
 import { checkSharedTourDate } from './_shared/shared-tour.js';
 import { SHEET_MANUAL_LINE } from './_shared/sheet-date-lines.js';
 import { SHEET_DATE_BUDGET_MS, sheetDateNotice, sheetDateSyncOn } from './_shared/sheet-date-sync.js';
+import { WHATSAPP_DISPLAY } from '../src/lib/contactInfo.js';
 
 export const config = { runtime: 'nodejs' };
 
@@ -274,7 +275,7 @@ export default async function handler(req, res) {
     }
     // 공연 전용 밴의 날짜는 공연이 정한다(공연장·시작 시각·값이 날짜에 묶임) → 온라인 변경 없음, WhatsApp 으로 안내.
     if (hasDate && isConcertVanProduct(productType)) {
-      return send(res, 409, _err('The date of a Concert Private Van is fixed to the show. Please message us on WhatsApp (+82-10-8714-0611).', 'CONCERT_VAN_DATE_FIXED'));
+      return send(res, 409, _err(`The date of a Concert Private Van is fixed to the show. Please message us on WhatsApp (${WHATSAPP_DISPLAY}).`, 'CONCERT_VAN_DATE_FIXED'));
     }
     // 변경 가능 시점 (현재 투어일 24시간 전까지)
     // 시작 시각 = 예약 하나에 대한 공용 규칙(refund-start-time.js) — 새 날짜도 같은 시각으로 센다.

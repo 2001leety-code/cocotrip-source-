@@ -10,6 +10,7 @@ import type { PlanDocument } from '../types';
 import { getPlanDetailDict } from '../types';
 import { noMealStopsInfo } from '../lib/userPlanNotices';
 import { itineraryForGuest } from '../../../../api/_shared/diet-dishes.js';
+import { WHATSAPP_URL } from '@/lib/contact';
 
 // 차량 내부키 → 고객용 라벨 (vehicleLabel[백엔드 humanize] 없을 때만 폴백 — staria_8 같은 raw 키 노출 방지).
 const VEHICLE_LABELS: Record<string, string> = {
@@ -119,7 +120,7 @@ export function IntroSlide({ plan, planId, isTranslating, translationError, isOw
       )}
 
       {/* 상단 고객 CTA — 공유 제안서에서 바로 맞춤/문의 (전환 동선 앞당김). */}
-      <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer"
+      <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer"
         className="plan-intro-whatsapp ec-btn ec-btn-secondary mb-6 w-full">
         <MessageCircle className="h-5 w-5 text-ec-success" aria-hidden /> <span className="plan-intro-whatsapp-label">{whatsAppChunks
           ? whatsAppChunks.map((chunk, i) => <span key={i} className="plan-intro-whatsapp-chunk">{chunk}</span>)

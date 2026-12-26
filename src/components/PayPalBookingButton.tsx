@@ -36,6 +36,7 @@ import { auth as firebaseAuth } from '@/lib/firebase-auth';
 import { readEstimateConsentUpdate, type EstimateConsentUpdate } from '@/lib/estimateConsent';
 import { holdAiCheckoutInThisTab } from '@/lib/aiPlanIssuanceNotice';
 import { readAiCheckoutScope, rememberAiCheckoutScope, newAiCheckoutAttemptId, type AiCheckoutScope } from '@/lib/aiCheckoutScope';
+import { WHATSAPP_URL } from '@/lib/contact';
 
 // SDK 차단·로드 실패 시 fallback — paypal.me QR (외부 redirect, paypalobjects.com 무관).
 // lazy import 로 첫 paint 영향 0.
@@ -1268,7 +1269,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
               className="w-full min-h-[44px] rounded-xl text-sm font-semibold bg-[#7C5CFC] text-white"
             >{rl.close}</button>
             <a
-              href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer"
+              href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer"
               className="block w-full min-h-[44px] py-3 rounded-xl border border-white/10 text-white/60 text-sm font-medium text-center hover:border-white/25 hover:text-white/80 transition-all"
             >{rl.contact}</a>
           </div>
@@ -1409,7 +1410,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
               {cl.viewBooking}
             </Link>
             <div className="flex gap-3">
-              <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer"
+              <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer"
                 className="flex-1 py-3 rounded-full border border-white/10 text-white/50 text-sm font-medium text-center hover:border-white/25 hover:text-white/70 transition-all">
                 {cl.contact}
               </a>
@@ -1454,7 +1455,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
           {/* 2026-12-22: a refused check (403) keeps this button — the guest may sign in to the paying account and check again. */}
           <button type="button" onClick={checkSameOrder} disabled={reconciling || (!!concertVan && capturing)}
             className="flex-1 min-h-[40px] rounded-lg text-sm font-semibold bg-[#7C5CFC] text-white disabled:opacity-50">{reconciling ? rc.checking : rc.check}</button>
-          <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="flex-1 min-h-[40px] py-2 rounded-lg border border-white/15 text-white/70 text-sm text-center">{rc.contact}</a>
+          <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="flex-1 min-h-[40px] py-2 rounded-lg border border-white/15 text-white/70 text-sm text-center">{rc.contact}</a>
         </div>
       </div>
     );
@@ -1465,7 +1466,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
   if (aiIssuanceHalted) {
     return <div className="ec-error-note" role="alert">
       <p>{aiCheckoutBlockedMessage || 'Please check your existing AI order before starting another payment.'}</p>
-      <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="underline">
+      <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="underline">
         {typeof p.contactWhatsApp === 'string' ? p.contactWhatsApp : 'Contact us on WhatsApp'}
       </a>
     </div>;
@@ -1761,7 +1762,7 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
       {concertVan && vanRefusal && (vanRefusal.key === null || vanRefusal.key === vanAnswers) && (
         <div role="alert" className="rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-3 customer-paypal-error">
           <p className="text-sm text-red-300">{vanRefusal.text}</p>
-          <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-sm text-white/85 underline">{String(p.vanContact || 'WhatsApp')}</a>
+          <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-sm text-white/85 underline">{String(p.vanContact || 'WhatsApp')}</a>
         </div>
       )}
 
@@ -1789,8 +1790,8 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
             </button>
           </div>
           {/* QR(paypal.me) 길은 추정가 동의를 검사·기록하지 않는다 → 추정가는 QR 을 내지 않는다(동의 없이·옛 글로 송금 방지). 막힌 손님은 결제 화면의 WhatsApp 길. */}
-          {(concertVan || recheckOnly) && <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-sm text-white/85 underline">{concertVan ? String(p.vanContact || 'WhatsApp') : rc.contact}</a>}
-          {!qrOffered && !concertVan && !recheckOnly && productType !== 'charter_custom_estimate' && <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-sm text-white/85 underline">{PAY_HELP[lang as 'en'] || PAY_HELP.en}</a>}
+          {(concertVan || recheckOnly) && <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-sm text-white/85 underline">{concertVan ? String(p.vanContact || 'WhatsApp') : rc.contact}</a>}
+          {!qrOffered && !concertVan && !recheckOnly && productType !== 'charter_custom_estimate' && <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-sm text-white/85 underline">{PAY_HELP[lang as 'en'] || PAY_HELP.en}</a>}
           {qrOffered && !consentStale && !recheckOnly && !shownPaidQuestion && !(checkoutWaitMessage && error === checkoutWaitMessage) && <button
             type="button"
             disabled={promoLoading}

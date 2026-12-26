@@ -19,9 +19,10 @@ import { Footer } from '@/sections/Footer';
 import type { Language, Translations } from '@/i18n';
 import { PlanDocumentState } from './PlanDocumentState';
 import { resolveErrorStateCopy } from './errorStateCopy';
+import { WHATSAPP_URL } from '@/lib/contact';
 
 // OutroSlide / pdfGenerator 와 동일한 WhatsApp 1:1 문의 채널 (SSOT 한 곳).
-const WHATSAPP_CONTACT_URL = 'https://wa.me/821087140611';
+const WHATSAPP_CONTACT_URL = WHATSAPP_URL;
 
 interface ErrorStateProps {
   language: Language;
