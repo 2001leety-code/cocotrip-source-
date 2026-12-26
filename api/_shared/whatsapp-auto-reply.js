@@ -207,7 +207,8 @@ async function askManual({ question, personal, menu, chosen, lastLanguage, earli
   try {
     if (chosen) return { ...menuReply({ id: chosen, language: lastLanguage, earlier }), menu };
     // Without a separate consent no AI reads words about health, a diet or a belief: not now, and not as an earlier turn.
-    if (namesPersonalMatter(question)) return { ...personalMatterReply({ customerText: question, earlier }), personal: true, gap: false };
+    // The same when the guest has just told about it: words alone do not know what that means for the next question.
+    if (namesPersonalMatter(question) || ((personal || keepFromAi(question)) && earlier.some(text => namesPersonalMatter(text)))) return { ...personalMatterReply({ customerText: question, earlier }), personal: true, gap: false };
     // Any other message that no AI may read: our own code looks for its answer, and our team is told in any case.
     if (personal || keepFromAi(question)) return localReply({ question, earlier });
     // The bot's own earlier replies stay out altogether: one of them can tell about such words too ("call 119", the entry about food).

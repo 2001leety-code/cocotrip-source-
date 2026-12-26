@@ -387,6 +387,15 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     expect(context.sent[0].text).not.toContain(byId.get('CAR-3')?.en);
     expect(context.rows()).toMatchObject([{ reason: 'personal', menu: [] }]);
   });
+  it('a question right after a word about health goes to a person as well, without a picked answer or a list', async () => {
+    const context = setup();
+    await context.ask('My mother is diabetic');
+    context.advance(30_000);
+    await context.ask('How many suitcases fit in the van?');
+    expect([...context.prompts, ...context.translations]).toHaveLength(0);
+    expect(context.sent[1].text).not.toContain(byId.get('CAR-3')?.en);
+    expect(context.rows().every(row => row.reason === 'personal' && (row.menu || []).length === 0)).toBe(true);
+  });
   it('what follows within two minutes stays out too: an account can come in two messages', async () => {
     for (const first of ['myLINEID:', '제 ㅋㅌ:', '제 ㅋㅌ은', 'We stay at the Zerqon hotel', 'find me here']) {
       const context = setup();
