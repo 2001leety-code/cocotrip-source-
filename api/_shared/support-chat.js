@@ -10,6 +10,7 @@
  * 누구에게나 같은 한 가지 답이고 담당자도 부른다: 취소·변경·환불(CHANGE), 가격·예약(QUOTE-1), 아프거나 다침(119·112 먼저).
  */
 import { DIETARY, FOOD_ENTRY, cleanEntryIds, customerLanguage, loadDraftEntries } from './support-manual-draft.js';
+import { namesNight } from './night-hours.js';
 import { MANUAL_HANDOFF } from './support-manual.js';
 import { CHAT_PRICE_TOURS } from './support-manual-prices.js';
 import { COCOTRIP_WHATSAPP_URL } from '../../src/lib/charterFirst.js';
@@ -293,14 +294,7 @@ export function buildChatInstruction(entries) {
   return `${RULES}\n\nENTRIES:\n${entries.map(item => `[${item.id}] ${item.en}`).join('\n')}\n\nHAND OVER (the team answers these):\n${CHAT_HANDOFF.map(line => `- ${line}`).join('\n')}`;
 }
 
-// Late at night or early in the morning, for the question whether we drive then. A bare "3:30" can be the afternoon, so it does not count.
 const NIGHT_ENTRY = 'AIR-11';
-const AT_NIGHT = new RegExp([
-  '(?<![\\d:.])(?:12|0?[1-5])(?:[:.]\\d\\d)? ?a\\.?m\\b|(?<![\\d:.])(?:9|10|11)(?:[:.]\\d\\d)? ?p\\.?m\\b|(?<![\\d:.])(?:0[0-5]|2[1-4]):[0-5]\\d(?![\\d:])|\\bmidnight\\b|\\blate(?: at)? night\\b|\\bmiddle of the night\\b|\\bred[- ]?eye\\b|\\bovernight flight|\\bearly (?:in the )?morning\\b',
-  '새벽|심야|자정|한밤|밤늦|늦은 ?밤|밤 ?(?:9|10|11|12|아홉|열) ?시|밤 ?열(?:한|두) ?시',
-  '深夜|夜中|早朝|未明|明け方|夜遅|午前 ?[0-5０-５一二三四五] ?時|夜 ?(?:9|10|11|12) ?時',
-  '凌晨|半夜|午夜|清晨|夜里|夜裡|红眼|紅眼|晚上 ?(?:9|10|11|12|九|十|十一|十二) ?[点點]',
-].join('|'), 'i');
 
 const HISTORY_MESSAGES = 8;
 const HISTORY_CHARS = 600;
@@ -441,9 +435,11 @@ export function composeChatReply({ raw, entries, customerText, earlier = [], onT
   const picked = answers ? ids.filter(id => !(id === TAX_ENTRY && tax) && !(id === LOST_ENTRY && back) && ![EMERGENCY_ENTRY, QUOTE_ENTRY].includes(id) && !/^(?:CXL|CHG)-/.test(id)) : [];
   const kept = picked.slice(0, CHAT_MAX_ENTRIES).filter(id => !(danger && sellsOnline(byId.get(id))));
   // "Which airports?" is no answer to "can you pick us up at 2 am?": Claude picked AIR-1 without AIR-11 (2026-12-27). The night answer goes first.
-  // With four answers already there it takes the place of AIR-1, so that no other question loses its answer.
-  if (kept.includes('AIR-1') && !ids.includes(NIGHT_ENTRY) && byId.has(NIGHT_ENTRY) && !danger && !onTheSpot && AT_NIGHT.test(text)) {
-    if (kept.length >= CHAT_MAX_ENTRIES) kept.splice(kept.indexOf('AIR-1'), 1);
+  // With four answers already there it takes the place of AIR-1, so that no other question loses its answer, and our team looks at the rest.
+  let gaveWay = false;
+  if (kept.includes('AIR-1') && !ids.includes(NIGHT_ENTRY) && byId.has(NIGHT_ENTRY) && !danger && namesNight(text)) {
+    gaveWay = kept.length >= CHAT_MAX_ENTRIES;
+    if (gaveWay) kept.splice(kept.indexOf('AIR-1'), 1);
     kept.unshift(NIGHT_ENTRY);
   }
   // Food safety: a message that names a diet or an allergy always gets the entry that promises nothing.
@@ -460,7 +456,7 @@ export function composeChatReply({ raw, entries, customerText, earlier = [], onT
     ...kept.map(id => byId.get(id)),
     ...(quote ? [QUOTE] : []),
   ];
-  const partial = !known || quote || choice.status !== 'answer' || kept.length < picked.length || (dietary && !ids.includes(FOOD_ENTRY))
+  const partial = !known || quote || choice.status !== 'answer' || kept.length < picked.length || gaveWay || (dietary && !ids.includes(FOOD_ENTRY))
     || (givenMoney && !tax) || (tax && (asksBack(text) || asksRefundOrChange(text) || GAVE_MONEY.test(text.replace(TAX_REFUND, ' '))));
   const whole = !(changes || back || tax || kept.length || quote);
   if (whole) blocks.push(waiting && !danger ? ON_THE_SPOT_REST : HANDOFF_REPLY);

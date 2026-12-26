@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { waitsForTheDriver } from '../../api/_shared/auto-reply-center.js';
+import { namesNight } from '../../api/_shared/night-hours.js';
 import { composeChatReply, DRIVER_IF_SAFE, EMERGENCY_BLOCK, HANDOFF_REPLY, loadChatEntries, ON_THE_SPOT_REST, WHILE_WAITING } from '../../api/_shared/support-chat.js';
 
 const entries = loadChatEntries();
@@ -34,7 +35,8 @@ describe('a guest who waits for the driver', () => {
     'We are waiting for the driver. Someone is threatening us with a knife.',
     'Still waiting for our van and now my son is gone, we cannot find him',
   ])('is never told to stay there when the model hears an emergency: %s', question => {
-    const { reply } = answer(question, 'INFO-6');
+    const { reply, escalate } = answer(question, 'INFO-6');
+    expect(escalate).toBe(true);
     expect(reply.startsWith(EMERGENCY_BLOCK.en)).toBe(true);
     expect(reply).not.toMatch(/stay at|wait (?:in|at) the/i);
   });
@@ -83,8 +85,22 @@ describe('a pickup at night', () => {
   it('stands once when the model picked it itself, and takes no other answer away', () => {
     const once = answer('We land at Incheon at 2 am, can you pick us up?', 'AIR-11,AIR-1').reply;
     expect(once.split(text('AIR-11', 'en'))).toHaveLength(2);
-    const { reply } = answer('We land at Incheon at 2:15 am, can you pick us up? Where do we meet, do big bags fit, and I left my passport in the van yesterday', 'AIR-1,AIR-2,CAR-8,CAR-12');
+    const { reply, escalate } = answer('We land at Incheon at 2:15 am, can you pick us up? Where do we meet, do big bags fit, and I left my passport in the van yesterday', 'AIR-1,AIR-2,CAR-8,CAR-12');
     for (const id of ['AIR-11', 'AIR-2', 'CAR-8', 'CAR-12']) expect(reply).toContain(text(id, 'en'));
     expect(reply).not.toContain(text('AIR-1', 'en'));
+    expect(escalate).toBe(true);
   });
+});
+
+describe('which words name the night', () => {
+  it.each([
+    '2am', 'at 12:30 am', 'Arrival:2am at Incheon', '2 a.m. flight', '11:55 PM', '9pm', '00:40', '23:40', '24:00', 'around midnight', 'late at night', 'red-eye flight',
+    'we land 2:10 pm and leave at 3 am', '새벽 2시', '새벽 두 시', '오전 2시', '밤 11시', '밤 12시', '오후 10시', '심야에도 되나요', '새벽에 도착해요',
+    '深夜2時', '午前1時', '夜11時', '午後10時', '夜中に着きます', '凌晨一点', '凌晨2點', '晚上十一点', '晚上10点', '半夜', '早朝4時',
+  ])('night: %s', value => expect(namesNight(value)).toBe(true));
+
+  it.each([
+    '2 pm', '02:10 PM', '01:30 PM', '05:00 P.M.', '10:05 am', '2:10 pm', '11.12 am', '3:30', '14:05', '24:30', 'at 8 am in the early morning', 'If I arrive at ICN T2 am I able to get a pickup at 10:05 am?',
+    'gate 2 am I right', 'flight KE902 at 15:00', '2 adults', '새벽부터 준비해서 오전 10시 도착', '오전 7시', '오후 2시', '저녁 6시', '아침 9시', '3시', '早朝7時', '午後2時', '夕方5時', '清晨七点', '下午三点', '晚上七点', '早上8点', '',
+  ])('not night: %s', value => expect(namesNight(value)).toBe(false));
 });
