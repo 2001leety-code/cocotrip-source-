@@ -22,6 +22,14 @@ export function methodLabel(method: string | undefined, trKeys: Record<string, s
 
 const TRUSTED_TRANSIT_SOURCES = new Set(['odsay', 'tmap', 'cache']);
 
+/** 길찾기 서비스가 잰 시간인가. 출처가 없거나 모르는 출처면 짐작으로 본다. */
+export function isMeasuredTransitSource(source: unknown): boolean {
+  return typeof source === 'string' && TRUSTED_TRANSIT_SOURCES.has(source);
+}
+
+/** 옛 플랜에 남은 개발용 문구(2026-07-28). 손님 화면은 이 글이 든 문장을 보이지 않는다. */
+export const DEV_INSTRUCTION_RE = /(DB cached|zone_courses)/i;
+
 export function shouldShowFallbackWarning(
   transit: { source?: string; method?: string; _downgraded_from?: unknown } | null | undefined,
 ): boolean {
@@ -29,7 +37,7 @@ export function shouldShowFallbackWarning(
   if (transit._downgraded_from) return false;
   if (!isPublicTransitMethod(transit.method)) return false;
   if (!transit.source) return false;
-  return !TRUSTED_TRANSIT_SOURCES.has(transit.source);
+  return !isMeasuredTransitSource(transit.source);
 }
 
 interface GeoPoint { lat?: number; lng?: number; name?: string | null }

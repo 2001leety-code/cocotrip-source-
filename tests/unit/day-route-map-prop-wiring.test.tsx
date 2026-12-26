@@ -19,6 +19,8 @@ const session = vi.hoisted(() => ({
 }));
 const leaflet = vi.hoisted(() => ({ map: vi.fn(), polyline: vi.fn(), marker: vi.fn(), remove: vi.fn() }));
 
+// 하루 안내 스위치는 여기서 보는 것이 아니다. 꺼진 것으로 둔다.
+vi.mock('../../src/pages/PlanDetailPage/guide/useGuideSwitch', () => ({ useGuideSwitch: () => false }));
 vi.mock('firebase/firestore', () => firestore);
 vi.mock('../../src/lib/firebase', () => ({ db: {} }));
 vi.mock('../../src/lib/firebase-auth', () => ({ auth: { get currentUser() { return session.auth.user; } } }));
