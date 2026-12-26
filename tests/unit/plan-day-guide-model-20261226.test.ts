@@ -63,7 +63,7 @@ describe('하루의 모양', () => {
 
   it('공항은 airport 이고 그날은 돌아가는 길이 없다', () => {
     const day = oneDay([stay(), { category: 'travel', name: '김포국제공항', display_name: 'Gimpo Airport', start_time: '15:54', end_time: '15:54', tip: 'Be early.' }], { last_to_lodging: taxiFromStay });
-    expect(day.places[0]).toMatchObject({ kind: 'airport', until: null, rows: [] });
+    expect(day.places[0]).toMatchObject({ kind: 'airport', until: null, rows: [{ label: 'Tip', value: 'Be early.' }], more: [] });
     expect(day.legs[0].naverUrl).toBe(`https://map.naver.com/p/search/${encodeURIComponent('김포국제공항')}`);
     expect(day.home).toBeNull();
   });

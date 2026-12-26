@@ -429,8 +429,9 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
       // 3번 버스와 지하철 3호선이 같은 숫자로 보이지 않게 그림을 늘 앞에 둔다.
       plate.appendChild(icon(step.kind === 'walk' ? 'foot' : step.kind === 'bus' ? 'bus' : 'train', INK, '#fff'));
       if (step.line) make(plate, { tag: 'b', cls: 'pg-line-badge', text: step.line, style: { background: step.color || INK } });
+      const roomFor = Math.max(110, 230 - (step.line ? Math.max(28, textWidth(step.line, FONT.lato(15)) + 16) + 10 : 34)); // 그림과 번호판을 뺀 글자 자리
       const words = [step.kind === 'walk' ? (step.minutes === null ? copy.walk : `${copy.walk} ${leg.estimated ? copy.about(copy.minutes(step.minutes)) : copy.minutes(step.minutes)}`) : [step.from, step.to].filter(Boolean).join(' \u2192 '), step.exit ? copy.exit(step.exit) : ''].filter(Boolean).join(', ');
-      make(plate, { tag: 'span', text: words, style: { fontSize: fitText(words, { font: FONT.lato, width: step.line ? 160 : 196, height: steps.length > fits ? 28 : 36, max: steps.length > fits ? 15 : 18, min: 12, lines: 2 }).size } });
+      make(plate, { tag: 'span', text: words, style: { fontSize: fitText(words, { font: FONT.lato, width: roomFor, height: steps.length > fits ? 28 : 40, max: steps.length > fits ? 15 : 18, min: 12, lines: steps.length > fits ? 2 : 3 }).size } });
     });
     else {
       const word = place.kind === 'stay' ? copy.backToStay : isMeal(place) && !leg.naverUrl && !leg.googleUrl ? copy.pickMeal : modeWord(leg);

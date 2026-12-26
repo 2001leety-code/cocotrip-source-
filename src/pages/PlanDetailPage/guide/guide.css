@@ -113,6 +113,7 @@ body.pg-open [role='region'][class*='z-[10001]'] { top: 0; bottom: auto; }
 .pg-plates { position: absolute; left: 0; right: 0; top: 271px; padding: 0; list-style: none; display: flex; flex-direction: column; align-items: center; gap: 9px; }
 .pg-plate { width: 264px; min-height: 50px; padding: 6px 12px; display: flex; align-items: center; justify-content: center; text-align: center; background: #fff; color: #1f1e1c; border: 2.5px solid #1f1e1c; border-radius: 3px; box-shadow: 0 0 0 4px #fff, 0 10px 18px #0007; font-weight: 900; line-height: 1.12; white-space: pre-line; }
 .pg-step { width: 300px; min-height: 44px; justify-content: flex-start; gap: 10px; text-align: left; }
+.pg-step > span { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
 .pg-step svg { flex: none; width: 24px; height: 26px; }
 .pg-line-badge { flex: none; min-width: 28px; height: 28px; padding: 0 8px; border-radius: 14px; color: #fff; font-size: 15px; line-height: 28px; text-align: center; }
 .pg-plates.pg-tight { gap: 6px; }
@@ -170,9 +171,9 @@ button.pg-slip { display: flex; flex-direction: column; align-items: stretch; ju
 .pg-rows.pg-dark .pg-row { border-color: #2b2a2833; }
 .pg-row:nth-last-child(2) .pg-row-value { padding-right: 92px; }
 .pg-row-label { flex: none; min-width: 48px; font-weight: 400; }
-.pg-row-value { flex: 1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.pg-row-value { flex: 1; min-width: 0; overflow-wrap: anywhere; } /* 줄이거나 자르지 않는다: 뒤에 주의가 있을 수 있다 */
 .pg-row:nth-last-child(2):not(:only-child) { min-height: 49px; align-items: center; }
-.pg-long .pg-row-value { -webkit-line-clamp: 4; font-size: 16px; }
+.pg-long .pg-row-value { font-size: 16px; }
 .pg-stage .pg-more { position: absolute; right: 0; bottom: 0; min-width: 84px; height: 44px; padding: 0 14px; border-radius: 22px; background: var(--pg-cream); color: var(--pg-ink); font-weight: 700; font-size: 15px; text-align: center; box-shadow: 0 2px 6px #0004; }
 .pg-credit { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font-size: 10.5px; line-height: 1.2; opacity: .85; }
 .pg-add { position: absolute; left: 232px; width: 134px; height: 104px; transform: rotate(5deg); background: #fffdf9; color: var(--pg-ink); box-shadow: 0 1px 2px #0004, 0 8px 16px #2b2a2852; cursor: pointer; }

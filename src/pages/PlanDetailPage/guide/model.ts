@@ -335,7 +335,9 @@ const isEating = (kind: GuideKind) => kind === 'eat' || kind === 'cafe';
 /** 이 장소의 글 어디든 식이 이야기가 있는가. 가린 식당의 글은 우리가 쓴 안내라 세지 않는다. */
 const talksDiet = (stop: Raw) => stop._no_place !== true && NOTE_FIELDS.some((field) => DIET_TALK.test(noteText(stop[field])));
 
-const ROW_WIDTH = 630; // 두세 줄에 다 들어가는 길이(라틴 글자 70자, 한글과 한자 39자). 화면에서 말줄임이 생기지 않아야 한다
+// 첫 화면에 통째로 둘 수 있는 길이(라틴 글자 70자, 한글과 한자 39자). 화면은 이 글을 줄이거나 자르지 않는다. 공항과 숙소는 그림이 없어 조금 길어도 된다.
+const ROW_WIDTH = 630;
+const LONG_ROW_WIDTH = 900;
 const won = (krw: number) => `₩${Math.round(krw).toLocaleString('en-US')}`;
 
 function wordsFor(stop: Raw, kind: GuideKind, act: GuideAct, until: string | null, lang: GuideLang): Pick<GuidePlace, 'rows' | 'more' | 'alert'> {
@@ -356,8 +358,9 @@ function wordsFor(stop: Raw, kind: GuideKind, act: GuideAct, until: string | nul
   const [first, second, fees, booking] = NOTE_FIELDS.map((field) => noteText(stop[field]));
   const both = [...new Set([first, second].filter(Boolean))]; // 두 칸(tip, tip_en)의 글이 다르면 둘 다 싣는다
   // 글을 잘라 앞부분만 내세우지 않는다: 이 장소에 적힌 글이 짧은 도움말 하나뿐일 때만 첫 화면에 둔다. 아니면 권하는 말과 주의가 갈라진다("만두를 드셔 보세요. 땅콩이 들었어요").
-  const shown = !eating && !hidden && !alert && kind !== 'airport' && kind !== 'stay' && both.length === 1 && !fees && !booking && widthOf(both[0]) <= ROW_WIDTH;
-  if (shown) rows.push({ label: act === 'see' ? c.seeLabel : c.doLabel, value: both[0] });
+  const plain = kind === 'airport' || kind === 'stay';
+  const shown = !eating && !hidden && !alert && both.length === 1 && !fees && !booking && widthOf(both[0]) <= (plain ? LONG_ROW_WIDTH : ROW_WIDTH);
+  if (shown) rows.push({ label: plain ? c.tipLabel : act === 'see' ? c.seeLabel : c.doLabel, value: both[0] });
   if (until && kind !== 'airport') rows.push({ label: c.stayLabel, value: c.stayUntil(until) });
 
   if (hidden) add(c.checkLabel, tip);
