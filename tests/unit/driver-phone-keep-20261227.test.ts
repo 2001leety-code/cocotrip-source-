@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { FieldValue, fakeDb } from './helpers/fake-firestore';
-import { createDriverOffers, dispatchKey, handleDriverOffer, offerPhone, sweepDriverPhones } from '../../api/_shared/driver-offer.js';
+import { createDriverOffers, dispatchKey, guestDriverPhone, handleDriverOffer, sweepDriverPhones } from '../../api/_shared/driver-offer.js';
 import { driverOfferPage } from '../../api/_shared/driver-offer-page.js';
 
 const NOW = Date.parse('2027-01-10T03:00:00Z');
@@ -19,9 +19,9 @@ const PHONE = '010-0000-1111';
 const SAVED = '01000001111';
 const BOOKING = { status: 'CONFIRMED', productType: 'charter_day', tourDate: '2027-01-15', tourTime: '09:30', paxCount: 4, pickupLocation: 'Made Up Hotel, Myeongdong', bookerName: 'MADE UP' };
 
-async function setup({ on = true, booking = {}, lastDay = '' }: { on?: boolean; booking?: any; lastDay?: string } = {}) {
-  const db = fakeDb({ 'bookings/ORD-1': { ...BOOKING, ...booking }, 'admin_config/runtime_flags': { guest_day_before_enabled: on } });
-  const make = (extra: any = {}) => createDriverOffers({ db, FieldValue, payKrw: 77_000, orderID: 'ORD-1', drivers: [{ name: '김기사', phone: PHONE }], origin: 'https://x.test', nowMs: NOW, ...extra });
+async function setup({ on = true, booking = {}, lastDay = '', chatId = '', registered }: { on?: boolean; booking?: any; lastDay?: string; chatId?: string; registered?: string } = {}) {
+  const db = fakeDb({ 'bookings/ORD-1': { ...BOOKING, ...booking }, 'admin_config/runtime_flags': { guest_day_before_enabled: on }, ...(registered === undefined ? {} : { 'drivers/7': { name: '김기사', phone: registered } }) });
+  const make = (extra: any = {}) => createDriverOffers({ db, FieldValue, payKrw: 77_000, orderID: 'ORD-1', drivers: [{ name: '김기사', phone: PHONE, ...(chatId ? { chatId } : {}) }], origin: 'https://x.test', nowMs: NOW, ...extra });
   const made = await make(lastDay ? { lastDay, trip: `${BOOKING.tourDate}~` } : {});
   const token = made.offers![0].url.split('#t=')[1];
   const id = made.offers![0].id;
@@ -39,7 +39,7 @@ describe('저장하는 때', () => {
     expect((await w.accept(true)).changed).toBe('accepted');
     expect(w.offer().driverPhone).toBe(SAVED);
     expect(JSON.stringify(w.booking())).not.toContain('0000'); // 손님은 자기 예약 문서를 읽을 수 있다
-    expect(offerPhone(w.booking(), w.offer())).toBe(SAVED);
+    expect(guestDriverPhone(w.booking(), w.offer(), null)).toBe(SAVED);
   });
 
   it.each([['스위치가 꺼져 있다', false, true], ['그 말을 못 본 화면이다', true, undefined], ['참이 아닌 값이다', true, 'true']])('%s = 수락은 되고 번호는 남지 않는다', async (_n, on, told) => {
@@ -62,6 +62,28 @@ describe('저장하는 때', () => {
     const answers = [await w.accept(true), await w.call('view'), await w.call('guest')];
     expect((answers[2].result as any).details).toBeTruthy();
     expect(JSON.stringify(answers)).not.toMatch(/0000-?1111/);
+  });
+});
+
+/** 텔레그램에 등록한 기사님이 링크로 수락했다. 등록 번호는 봇에서도 콘솔에서도 고칠 수 있고, 고친 때는 남지 않는다. */
+describe('등록 번호와 다를 때', () => {
+  it.each([
+    ['등록 번호가 옛것이다', '010-5555-6666', undefined, SAVED], ['수락한 뒤 등록 번호를 고쳤다', '010-5555-6666', '010-7777-8888', '01077778888'],
+    ['같은 번호였고 수락한 뒤 고쳤다', PHONE, '010-7777-8888', '01077778888'], ['등록 번호가 없다가 수락한 뒤 적었다', '', '010-7777-8888', '01077778888'],
+    ['적는 꼴만 바꿨다', '010-5555-6666', '+82 10-5555-6666', SAVED], ['수락한 뒤 등록 번호를 지웠다', '010-5555-6666', '', SAVED],
+  ])('%s', async (_n, registered, later, want) => {
+    const w = await setup({ chatId: '7', registered });
+    await w.accept(true);
+    if (later !== undefined) w.db.docs.get('drivers/7')!.data.phone = later;
+    expect(guestDriverPhone(w.booking(), w.offer(), w.db.docs.get('drivers/7')!.data)).toBe(want);
+    expect(JSON.stringify(w.offer())).not.toContain('5555');
+  });
+
+  it('번호를 저장하지 않은 배차는 지금처럼 등록 번호를 쓴다', async () => {
+    const w = await setup({ on: false, chatId: '7', registered: '010-5555-6666' });
+    await w.accept();
+    expect(guestDriverPhone(w.booking(), w.offer(), w.db.docs.get('drivers/7')!.data)).toBe('01055556666');
+    expect(guestDriverPhone({ dispatchStatus: 'accepted', driver: '김기사' }, null, { phone: '010-5555-6666' })).toBe('01055556666'); // 텔레그램으로 수락
   });
 });
 
@@ -95,7 +117,7 @@ describe('지우는 때', () => {
     const w = await setup();
     await w.accept(true);
     Object.assign(w.booking(), patch);
-    if ('driver' in patch || 'dispatchStatus' in patch) expect(offerPhone(w.booking(), w.offer())).toBe('');
+    if ('driver' in patch || 'dispatchStatus' in patch) expect(guestDriverPhone(w.booking(), w.offer(), null)).toBe('');
     await w.sweep(NOW + 56 * MIN); // 5분 간격 점검이라 늦어도 한 시간 안에 이때가 온다
     expect(everything(w.db)).not.toContain(SAVED);
   });
@@ -128,7 +150,7 @@ describe('지우는 때', () => {
     await w.accept(true);
     expect((await w.make({ drivers: [{ name: '이기사', phone: '010-0000-2222' }], replace: dispatchKey(w.booking()), nowMs: NOW + 2 * MIN })).ok).toBe(true);
     expect(everything(w.db)).not.toContain(SAVED);
-    expect(w.offer().phoneCheckAtMs).toBeUndefined();
+    for (const key of ['phoneCheckAtMs', 'registeredKey']) expect(key in w.offer()).toBe(false);
   });
 });
 

@@ -39,7 +39,7 @@ import { bookingGuestName, cleanContactEmail } from '../_shared/booking-contact.
 import { refundStartTime } from '../_shared/refund-start-time.js';
 import { handEnteredMailTo, isHandEnteredBooking, isHandEnteredConfirmed } from '../_shared/manual-booking.js';
 import { addressFacts, isGuestsOwnAddress } from '../_shared/hand-entered-address.js';
-import { mobileOf, offerPhone } from '../_shared/driver-offer.js';
+import { guestDriverPhone } from '../_shared/driver-offer.js';
 import { buildDayBeforeEmail, dayBeforeKey } from '../_shared/guest-trip-mails.js';
 import { detectLanguage } from './review-request.js';
 
@@ -93,14 +93,12 @@ async function recipient(b, read) {
   return cart && lower(cart.status) === 'confirmed' ? cleanContactEmail(cart.payerEmail) || cleanContactEmail(cart.userEmail) : '';
 }
 
-/** 수락한 기사님. 번호는 링크로 수락하며 적은 것과 등록한 것(drivers/{chatId}) 가운데 나중에 적은 것. */
+/** 수락한 기사님. 번호는 링크로 수락하며 적은 것과 등록한 것(drivers/{chatId}) 가운데 새것. */
 async function acceptedDriver(b, read, nowMs) {
   const chatId = b.dispatchedDriverId || b.driverChatId;
   const saved = (chatId && await read('drivers', String(chatId))) || {};
   const offer = b.dispatchOfferId ? await read('driver_offers', b.dispatchOfferId) : null;
-  const typed = offerPhone(b, offer); // 기사님이 수락하며 적은 번호
-  const known = mobileOf(saved.phone);
-  const mobile = typed && !(known && saved.phoneAtMs > offer.respondedAtMs) ? typed : known; // '010…' 숫자만
+  const mobile = guestDriverPhone(b, offer, saved); // '010…' 숫자만
   return {
     name: oneLine(dispatchState(b, nowMs).driver) || oneLine(saved.name),
     phone: mobile && `+82 ${mobile.slice(1, 3)}-${mobile.slice(3, -4)}-${mobile.slice(-4)}`,

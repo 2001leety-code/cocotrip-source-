@@ -138,14 +138,6 @@ describe('링크로 수락한 기사님', () => {
     expect(h.owner).toEqual([]);
   });
 
-  it.each([
-    ['등록 번호가 언제 것인지 모른다', undefined, '+82 10-2222-3333'], ['수락한 뒤 운영자가 번호를 고쳤다', EVE - 10 * MIN, '+82 10-5555-6666'], ['수락하기 전에 적은 등록 번호다', EVE - 200 * MIN, '+82 10-2222-3333'],
-  ])('등록한 기사님이 링크로 수락했다: %s = 나중에 적은 번호를 쓴다', async (_n, phoneAtMs, want) => {
-    setup({ B: byLink({ driver: '가기사', driverName: '가기사', driverChatId: 7, dispatchedDriverId: 7 }) }, ON, { ...offer({ driverName: '가기사', respondedAtMs: EVE - 80 * MIN }), drivers: { 7: { name: '가기사', phone: '010-5555-6666', phoneAtMs } } });
-    await run();
-    expect(h.mails[0].html).toContain(want);
-  });
-
   it('번호를 저장하지 않은 링크면 등록 번호를 쓴다', async () => {
     setup({ B: byLink({ driver: '가기사', driverName: '가기사', driverChatId: 7, dispatchedDriverId: 7 }) }, ON, offer({ driverName: '가기사', driverPhone: undefined }));
     await run();
