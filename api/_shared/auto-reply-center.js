@@ -83,15 +83,15 @@ export const asksForChange = text => /^취소/.test(composeChatReply({ raw: 'CHE
 // Wider than namesPersonalMatter, and only for the bots: a hit costs no more than a person's answer (the website chat puts 119 first on such words).
 const ROW = '(?:(?:^|[^\\d.])[1-5]|몇) ?';
 const CARE_MORE = new RegExp([
-  "\\b(?:can ?not|can'?t|must ?n[o']?t|should ?n[o']?t|not allowed to) have\\b|\\b(?:can ?not|can'?t|could ?n[o']?t|must ?n[o']?t|should ?n[o']?t|do(?:es)? ?n[o']?t|unable to|not able to|not allowed to|never|avoids?) (?:to )?(?:drink|digest|tolerate|touch)\\b|diarrh|upset stomach|stomach ?ache|temperature of \\d|(?:running|has|have|got) a (?:high )?temperature|(?<![\\d.])(?:3[789]|4[01])(?:\\.\\d| ?(?:도(?!선)|度(?!線|线)|°|degrees))|(?:threw|throw(?:s|ing)?) up|feel(?:s|ing)? (?:very )?hot|(?:caught|has|have|got) a (?:bad )?cold|\\billn|\\btummy|\\bmilk\\b|\\bdairy\\b|\\bnuts?\\b",
-  // "열" is a fever unless it is a row of seats ("2열", "몇 열"), a number ("열 명") or another word ("열차").
-  `(?<!${ROW})(?:열(?:이|은|도)? ?(?:나(?!란)|났|올)|(?<![가-힣])열(?:이|은|도|을|까지)?(?= ?$|[\\s,.?!~](?! ?(?:명|시|개|살|번|분|사람|곳|일|대|쪽)))|열감|열병|신열)`,
+  "\\b(?:can ?not|can'?t|must ?n[o']?t|should ?n[o']?t|not allowed to) have\\b|\\b(?:can ?not|can'?t|could ?n[o']?t|must ?n[o']?t|should ?n[o']?t|do(?:es)? ?n[o']?t|unable to|not able to|not allowed to|never|avoids?) (?:to )?(?:drink|digest|tolerate|touch)\\b|diarrh|upset stomach|stomach ?ache|temperature of \\d|(?:running|has|have|got) a (?:high )?temperature|(?<![\\d.])(?:3[789]|4[01])(?:\\.\\d| ?(?:도(?!선)|度(?!線|线)|° ?c?|c\\b|degrees))|(?:threw|throw(?:s|ing)?) up|feel(?:s|ing)? (?:very )?hot|(?:caught|has|have|got) a (?:bad )?cold|\\billn|\\btummy|\\bmilk\\b|\\bdairy\\b|\\bnuts?\\b",
+  // Every "열" is a fever, unless it is a row of seats ("2열", "몇 열"), a number ("열 명", "열두 명") or another word ("열차", "문을 열어요").
+  `(?<!${ROW}|문을? ?|[배정진나계서])열(?! ?나란| ?(?:명|시(?!작)|개|살|번|분|사람|곳|대|쪽)|차|쇠|흘|선|띠|어|려|리|린|렸|었|고 |면|지 |람|심|정|매|기구|한|두|세|네|다섯|여[섯덟]|일곱|아홉)`,
   '고열|미열|발열|(?<!해)설사|배탈|탈이? ?(?:나|났)|못 ?(?:마|드[세시셔십실])|(?:마실|먹을|드실) 수 ?(?:가|는)? ?없|(?:먹으|마시|드시)면 ?(?:안|탈|배|속)|안 ?(?:맞는|받는) ?음식|우유|유당|견과|체온|이마가|몸살|감기',
   '下痢|お腹(?:を|が|に)|飲めな|飲めませ|飲むと|食べると|食べては|熱(?:が|を|っぽ|あり|ある|出)|発熱|風邪|苦手|牛乳|乳製品',
   '拉肚子|腹泻|腹瀉|不耐|感冒|着凉|吐了|不能喝|喝不了|不能碰|忌口|戒口|发热|發熱|发高烧|牛奶|乳制品|乳製品|坚果|堅果',
   // More of the same in each language: illnesses, injuries, medicine, a body that needs help.
   "\\bcough|\\brash(?:es)?\\b|heart (?:condition|problem|disease)|\\b(?:my|his|her|a) (?:bad )?(?:knee|leg|hip|ankle)\\b|(?:bad|sore) (?:knee|leg|hip|back|throat|foot|feet)|(?:knee|leg|hip|back) (?:is|are) (?:bad|sore)|migraine|(?:car|motion|sea|travel) ?sick|\\bflu\\b|\\bcovid|tested positive|burning up|\\bchills\\b|not (?:feeling|doing) (?:so |too |very )?well|under the weather|infect|chicken ?pox|measles|\\badhd\\b|\\b(?:cane|walker|crutch(?:es)?)\\b|(?:can ?not|can'?t|unable to) (?:walk|stand|climb)|breast ?feed|nause|cramps|\\bchemo|blood pressure|panic attack|\\banxiety|depress(?:ed|ion)|\\bfasting\\b",
-  '기침|코피|천식|치매|심장|무릎|두통|멀미|독감|코로나|확진|오한|컨디션|(?<![가-힣])속이 |메스꺼|울렁|감염|수두|자폐|지팡이|목발|못 ?걸|걷기 ?(?:힘|어려|불편)|거동|(?:다리|몸|허리)(?:가|이)? ?불편|수유|생리|항암|혈압|우울|금식|입덧|탈수|쏘였|처졌|아픈|아프|탈진',
+  '기침|코피|천식|치매|심장|무릎(?! ?(?:위|에) ?(?:에 ?)?(?:안고|안아|안으|앉))|발진|두통|멀미|독감|코로나|확진|오한|컨디션|(?<![가-힣])속이 |메스꺼|울렁|감염|수두|자폐|지팡이|목발|못 ?걸|걷기 ?(?:힘|어려|불편)|거동|(?:다리|몸|허리)(?:가|이)? ?불편|수유|생리|항암|혈압|우울|금식|입덧|탈수(?! ?(?:있|없))|쏘였|처졌|아픈|아프|탈진',
   '咳|発疹|湿疹|捻挫|捻った|鼻血|認知症|心臓|膝(?!の上)|酔い|酔う|酔っ|インフル|コロナ|陽性|寒気|気分が|感染|水疱瘡|水ぼうそう|自閉|目が見え|耳が聞こえ|杖|歩けな|歩くのが|不自由|授乳|癌|がん(?:患者|治療)|抗がん|血圧|うつ|断食|つわり|ぐったり',
   '咳|疹|鼻血|痴呆|心脏|心臟|膝盖|膝蓋|晕车|晕船|暈車|暈船|流感|新冠|阳性|发冷|發冷|恶心|噁心|想吐|急诊|急診|水痘|自闭|自閉|眼睛看不|视障|視障|听不见|聽不見|听障|聽障|拐杖|走不远|走不遠|走不动|走不動|腿脚|腿腳|哺乳|母乳|化疗|化療|血压|血壓|焦虑|焦慮|抑郁|憂鬱|孕吐|没精神|沒精神',
 ].join('|'), 'iu');
@@ -99,17 +99,17 @@ const CARE_MORE = new RegExp([
 // together. We do not try to tell: a person answers, from then on for the whole consultation. A plain question about food ("Is lunch included?") has no such word.
 const EATING = /\b(?:foods?|eat(?:s|ing)?|drinks?|meals?|lunch(?:es)?|dinner|breakfast|snacks?|menu|restaurants?|bbq|juice|alcohol|meat|beef|pork|chicken|fish|seafood|shellfish|eggs?|rice|noodles?|bread|spicy|soy|kimchi)\b|먹|마시|마실|드시|드실|음식|식사|점심|아침밥|저녁밥|밥|식당|메뉴|고기|돼지|닭|생선|해산물|계란|달걀|주스|(?<![미예기])술|매운|김치|食|飲|ご飯|ごはん|ランチ|お昼|肉|魚|卵|辛い|ジュース|酒|餐|饭|飯|吃|喝|鱼|海鲜|海鮮|鸡蛋|辣|果汁/iu;
 const LIMIT = /n't\b|\b(?:not|can ?not|cant|dont|never|no|without|avoid|only|except|instead|free|allowed|limit|special|restrict\w*)\b|못|안 |않|없|빼|말고|제외|금지|조심|제한|ない|なし|ませ|ぬき|抜き|以外|だけ|禁|不|没|沒|无|無|别|別|除了|只/iu;
-const plain = text => String(text || '').replace(/[\u2018\u2019\u0060]/g, "'");
+const plain = text => String(text || '').normalize('NFKC').replace(/[\u2018\u2019\u0060]/g, "'");
 export const namesCare = text => namesPersonalMatter(text) || (EATING.test(plain(text)) && LIMIT.test(plain(text))) || CARE_MORE.test(plain(`${text || ''}\n${joined(text)}`));
 
-async function askManual({ question, personal, care, chosen, lastLanguage, earlier, earlierForAi, createModel, recordUsage }) {
+async function askManual({ question, personal, care, list, chosen, lastLanguage, earlier, earlierForAi, createModel, recordUsage }) {
   try {
     if (chosen && !care) return { ...menuReply({ id: chosen, language: lastLanguage, earlier }), menu: [] };
     // Without a separate consent no AI reads words about health, a diet or a belief: not now, and not as an earlier turn.
     // The same once the guest has told about it in this consultation (care).
     if (care || namesCare(question)) return { ...personalMatterReply({ customerText: question, earlier }), personal: true, gap: false };
     // Any other message that no AI may read: our own code offers a numbered list, and our team is told in any case.
-    if (personal || keepFromAi(question)) return localReply({ question, earlier });
+    if (personal || keepFromAi(question)) return localReply({ question, earlier, list });
     // The bot's own earlier replies stay out altogether: one of them can tell about such words too ("call 119", the entry about food).
     const safe = earlierForAi.filter(text => !keepFromAi(text));
     const past = (keepFromAi([...safe, question].join('\n')) ? [] : safe).map(text => ({ role: 'user', text: withoutContacts(text) }));
@@ -162,7 +162,7 @@ const handover = language => {
 
 /**
  * The words of the reply, before the footer. The same judgement for every channel.
- * @param {{ question: string, personal: boolean, care?: boolean, chosen?: string, lastLanguage?: string, earlier: string[], earlierForAi: string[], wantsPerson?: boolean, nonText?: boolean }} turn
+ * @param {{ question: string, personal: boolean, care?: boolean, list?: boolean, chosen?: string, lastLanguage?: string, earlier: string[], earlierForAi: string[], wantsPerson?: boolean, nonText?: boolean }} turn
  * @returns {Promise<{ reply: string, korean: string, undelivered: string, undeliveredKorean?: string, language: string, entries: string[], escalate: boolean, reason: string, pause: boolean, gap?: boolean }>}
  *   escalate = a person must look at it too, reason = one of AUTO_ALERT_REASONS
  */
