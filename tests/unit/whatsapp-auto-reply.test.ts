@@ -396,6 +396,18 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     expect(context.sent[1].text).not.toContain(byId.get('CAR-3')?.en);
     expect(context.rows().every(row => row.reason === 'personal' && (row.menu || []).length === 0)).toBe(true);
   });
+  it('the word about health counts also when one reply answered it together with a later message', async () => {
+    const context = setup();
+    await context.post('My mother is diabetic');
+    await context.post('we are four people');
+    await context.settle();
+    expect(context.sent).toHaveLength(1);
+    context.advance(30_000);
+    await context.ask('We stay at the Zerqon hotel, how many suitcases fit in the van?');
+    expect([...context.prompts, ...context.translations]).toHaveLength(0);
+    expect(context.sent[1].text).not.toMatch(/1\. How many suitcases/);
+    expect(context.sent[1].text).not.toContain(byId.get('CAR-3')?.en);
+  });
   it('a choice does not start the 30 minutes of its list again, and a list that never went out gives no choice', async () => {
     const context = setup();
     await context.ask('We stay at the Zerqon hotel, how many suitcases fit in the van?');
