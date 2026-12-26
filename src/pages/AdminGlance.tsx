@@ -245,10 +245,10 @@ export default function AdminGlance() {
               ? <button type="button" className="cg-state is-button" aria-haspopup="dialog" onClick={() => setSheet('state')}>{stateBody}<ChevronRight className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" /></button>
               : <p className="cg-state">{stateBody}</p>)}
             {failed && (
-              <div role="alert" className="mt-1 pb-3 text-sm leading-6 text-amber-200">
+              <div role="alert" className={`text-sm leading-5 text-amber-200 ${data ? 'flex items-center justify-between gap-3 pb-2' : 'mt-1 pb-3'}`}>
                 {data ? `새로 읽지 못했어요. ${clock(read)}에 읽은 것을 보여 드려요.` : '인터넷이 끊겼거나 서버가 답하지 않아요. 정할 것이 없다는 뜻이 아니에요.'}
-                <span className="mt-2 flex gap-2">
-                  <button type="button" className="cg-button" onClick={() => { void load(); }} disabled={loading}>다시 확인</button>
+                <span className={data ? 'shrink-0' : 'mt-2 flex gap-2'}>
+                  <button type="button" className={data ? 'min-h-[44px] font-semibold underline underline-offset-4' : 'cg-button'} onClick={() => { void load(); }} disabled={loading}>다시 확인</button>
                   {!data && <Link className="cg-button" to={FULL}>예전 화면 열기</Link>}
                 </span>
               </div>

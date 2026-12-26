@@ -57,6 +57,16 @@ describe('buildGlance', () => {
     expect(glance.decide[0].drivers).toEqual([{ id: '11', name: '박기사', vehicle: '쏠라티', busy: false, asked: '' }, { id: '22', name: '김기사', vehicle: '스타리아', busy: true, asked: '' }]);
   });
 
+  it('기사님을 찾을 예약끼리는 급한 것, 그다음 먼저 떠나는 것이 앞이고, 다른 일의 자리는 그대로다', () => {
+    const trip = (id: string, tourDate: string, tourTime: string) => ({ id, data: { status: 'CONFIRMED', tourDate, tourTime } });
+    const need = (id: string, priority: string) => work({ type: 'reservation', sourceSystem: 'bookings', sourceRecordId: id, nextAction: '배차 필요', priority });
+    const glance = build({
+      workItems: [need('LATE', 'P0'), work({ type: 'cs', sourceSystem: 'cs_tickets', sourceRecordId: 'Q' }), need('EARLY', 'P0'), need('NEXT', 'P1')],
+      docs: { drivers: driverDocs, bookings: [trip('LATE', '2026-12-26', '08:00'), trip('EARLY', '2026-12-26', '06:30'), trip('NEXT', '2026-12-26', '05:00')] },
+    });
+    expect(glance.decide.map((item) => item.recordId)).toEqual(['EARLY', 'Q', 'LATE', 'NEXT']);
+  });
+
   it('이 예약을 이미 물은 기사님은 그 결과를 달고 뒤로 간다', () => {
     const asked = (over: Item) => ({ id: 'x', data: { orderID: 'A', sentAt: NOW - H, ...over } });
     const four = [...driverDocs.slice(0, 2), { id: '44', data: { name: '최기사' } }, { id: '55', data: { name: '한기사' } }, { id: '66', data: { name: '홍기사' } }];

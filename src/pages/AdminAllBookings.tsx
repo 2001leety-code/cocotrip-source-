@@ -16,6 +16,7 @@
  * 이메일로만 보내고, 응답엔 마스킹된 주소만 온다(토큰·링크는 이 화면에 오지 않는다).
  * 그 외에는 여전히 읽기 전용.
  */
+import { plainTrouble } from '@/lib/plainTrouble';
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -637,7 +638,7 @@ function DispatchCancelModal({
           {categoryOptions.map((opt) => <button key={opt.key} type="button" aria-pressed={category === opt.key} disabled={busy} onClick={() => setCategory(opt.key)}>{opt.label}</button>)}
         </div>
         <label className="cs-input">손님께 전할 이유 (꼭 적어 주세요)<textarea value={reason} disabled={busy} rows={3} onChange={(e) => setReason(e.target.value)} placeholder="예: 폭설로 차가 갈 수 없게 됐습니다. 불편을 드려 죄송합니다." /></label>
-        {err && <div role="alert" className="cs-warns"><p>{lost ? '됐는지 답을 못 받았어요. 두 번 돌려주지 않게, 닫고 새로고침해서 이 예약의 상태를 먼저 봐 주세요.' : err}</p></div>}
+        {err && <div role="alert" className="cs-warns"><p>{lost ? '됐는지 답을 못 받았어요. 두 번 돌려주지 않게, 닫고 새로고침해서 이 예약의 상태를 먼저 봐 주세요.' : plainTrouble(err)}</p></div>}
         <div className="cs-acts">
           <button type="button" className="cg-button" disabled={busy} onClick={onClose}>그만두기</button>
           {!stamped && !lost && <HoldButton busy={busy} busyText="돌려주는 중" disabled={!reason.trim()} onDone={() => { void submit(); }}>꾹 눌러 전액 환불</HoldButton>}

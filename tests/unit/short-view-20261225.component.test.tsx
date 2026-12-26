@@ -9,6 +9,7 @@ import AdminReconciliation from '@/pages/AdminReconciliation';
 import AdminSales from '@/pages/AdminSales';
 import { bookingGroup } from '@/lib/bookingGroup';
 import { kstDate } from '@/lib/controlGlance';
+import { plainTrouble } from '@/lib/plainTrouble';
 import { PagedRows } from '@/components/short/ShortParts';
 
 void React;
@@ -65,6 +66,13 @@ describe('언제 짧게 보이나', () => {
     show(<AdminAllBookings />, '/x?view=long');
     await screen.findByText('상품 A');
     expect(screen.queryByRole('tab')).toBeNull();
+  });
+});
+
+describe('쉬운 말', () => {
+  it('영어로만 온 실패는 쉬운 말로 바꾸고 원래 글을 남긴다. 한글은 그대로', () => {
+    expect(plainTrouble('PayPal refund HTTP 422: X')).toBe('PayPal이 환불을 받아 주지 않았어요. PayPal에서 이 결제를 먼저 봐 주세요. (PayPal refund HTTP 422: X)');
+    expect(plainTrouble('환불 금액이 달라요')).toBe('환불 금액이 달라요');
   });
 });
 

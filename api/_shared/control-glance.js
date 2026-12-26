@@ -162,6 +162,11 @@ export function buildGlance({ nowMs, workItems, reservations, summary, docs, fai
       out.notices.push({ ...base, label: text(data.title) || '알림', detail: text(data.summary).slice(0, 120) });
     }
   }
+  // 기사님을 찾을 예약끼리는 먼저 떠나는 것이 앞. 할 일 목록은 날짜까지만 보고 줄을 세워, 같은 날 새벽 예약이 뒤로 갈 수 있다.
+  const seats = out.decide.flatMap((item, i) => (item.kind === 'driver' ? [i] : []));
+  const leaves = (item) => `${item.date || '9999'} ${item.time || '99:99'}`;
+  seats.map((i) => out.decide[i]).sort((a, b) => Number(b.urgent) - Number(a.urgent) || leaves(a).localeCompare(leaves(b))).forEach((item, n) => { out.decide[seats[n]] = item; });
+
   const oldClaims = workItems.filter((item) => item.sourceSystem === 'pending_free_claims').length;
   if (oldClaims) out.notices.push({ id: 'old-claims', link: '/admin/claims?tab=claims', label: `예전 무료 플랜 신청 ${oldClaims}건`, detail: '새 신청은 받지 않아요. 답하지 않아도 됩니다.', ageHours: 0 });
   if (tests) out.notices.push({ id: 'tests', link: '/admin/all-bookings', label: `시험 예약 ${tests}건은 빼고 세었어요`, detail: '', ageHours: 0 });

@@ -8,6 +8,7 @@ import { GoButton, HoldButton, Stamp } from '@/components/glance/Feel';
 import { ReadSheet, Sheet } from '@/components/glance/Sheet';
 import { AllClear, PagedRows, ShortFacts, ShortLead, ShortNote, ShortRow, ShortTabs, ShortWarn, type ShortTone } from '@/components/short/ShortParts';
 import { productName } from '@/lib/controlGlance';
+import { plainTrouble } from '@/lib/plainTrouble';
 import type { LiveState } from '@/lib/watchFresh';
 
 const WORD: Record<string, { word: string; tone: ShortTone }> = {
@@ -56,7 +57,7 @@ function Receipt({ b, tags, locked, timeOf, onAct, onClose, onStamped }: {
   const close = () => { if (!busy) onClose(); };
   const shut = (word = '닫기') => <button type="button" className="cg-button" disabled={busy} onClick={step === 'look' ? close : () => setStep('look')}>{word}</button>;
   const trouble = problem && (
-    <div role="alert" className="cs-warns"><p>{problem.unsure ? '됐는지 답을 못 받았어요. 두 번 되지 않게, 닫고 목록에서 이 예약의 상태를 먼저 봐 주세요.' : `안 됐어요. ${problem.text}`}</p></div>
+    <div role="alert" className="cs-warns"><p>{problem.unsure ? '됐는지 답을 못 받았어요. 두 번 되지 않게, 닫고 목록에서 이 예약의 상태를 먼저 봐 주세요.' : `안 됐어요. ${plainTrouble(problem.text)}`}</p></div>
   );
   const word = stamp ? '' : wordOf(b).word;
 
