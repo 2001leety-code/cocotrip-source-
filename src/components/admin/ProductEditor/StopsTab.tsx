@@ -9,7 +9,7 @@
 //    하단 지도 미리보기로 위치를 눈으로 확인시킨다.
 import { useState } from 'react';
 import { Plus, Trash2, ChevronUp, ChevronDown, MapPin, Loader2, Search, X } from 'lucide-react';
-import type { Tour, TourStop, TourTransit } from '@/data/tours';
+import { priceBookTour, type Tour, type TourStop, type TourTransit } from '@/data/tours';
 import { I18nField, I18nTextarea } from './I18nField';
 import { PhotoUploader } from '@/components/admin/PhotoUploader';
 import { TourStopMap } from '@/components/tours/TourStopMap';
@@ -34,11 +34,26 @@ function defaultStop(): TourStop {
   };
 }
 
-/** 입장료 표(place-facts.js)에 있는 곳인가. 손님 화면은 늘 표의 값을 보인다. */
-const hasTableFee = (stop: TourStop) => placeFeeKrw(stop.name?.ko || '') !== null;
+/** 입장료 표(place-facts.js)의 값. 표에 없는 곳이면 null. */
+const tableFee = (stop: Pick<TourStop, 'name'>) => placeFeeKrw(stop.name?.ko || '');
+
+/** 장소가 바뀌면 앞 장소의 입장료를 비우고, 표에 있는 곳이면 표의 값을 한 번 채운다. 그 뒤 직접 고친 값은 그대로 둔다. */
+function renamed(stop: TourStop, name: TourStop['name']): Partial<TourStop> {
+  if ((name.ko || '').trim() === (stop.name?.ko || '').trim()) return { name };
+  return { name, entry_fee_krw: tableFee({ name }) || undefined, entry_fee_max_krw: undefined };
+}
+
+function feeHint(stop: TourStop, locked: boolean): string {
+  if (locked) return '입장료 표의 값이라 여기서는 고칠 수 없습니다.';
+  const fee = tableFee(stop);
+  if (fee !== null && fee !== (stop.entry_fee_krw || 0)) return `입장료 표에는 ${fee.toLocaleString()}원입니다. 다른 표를 쓸 때만 다르게 적어 주세요.`;
+  return '0이면 손님께 무료로 보입니다. 한국어 이름을 바꾸면 이 칸이 새로 채워지거나 비워집니다.';
+}
 
 export function StopsTab({ draft, tourId, onChange }: Props) {
   const stops = draft.stops || [];
+  // 이미 파는 투어의 손님 화면은 늘 표의 값을 보인다 → 잠근다. 새 상품은 적은 값이 나간다(withPriceBook).
+  const feeLocked = (stop: TourStop) => tableFee(stop) !== null && !!priceBookTour(tourId);
   const setStops = (next: TourStop[]) => onChange({ stops: next });
 
   // 좌표 검색 상태 — 한 번에 한 stop 만 (searchIdx = 검색창이 열린 stop index).
@@ -188,17 +203,18 @@ export function StopsTab({ draft, tourId, onChange }: Props) {
               <label className="block text-xs font-bold uppercase text-slate-300 mb-1">입장료 (KRW)</label>
               <input
                 type="number"
-                value={(hasTableFee(stop) ? placeFeeKrw(stop.name.ko) : stop.entry_fee_krw) || 0}
-                disabled={hasTableFee(stop)}
+                value={(feeLocked(stop) ? tableFee(stop) : stop.entry_fee_krw) || 0}
+                disabled={feeLocked(stop)}
+                aria-label={`입장료 ${i + 1}`}
                 onChange={(e) => update(i, { entry_fee_krw: parseInt(e.target.value || '0', 10) || undefined })}
                 className="w-full px-2.5 py-1.5 border border-white/15 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
               />
-              {hasTableFee(stop) && <p className="mt-1 text-xs text-slate-400">입장료 표의 값이라 여기서는 고칠 수 없습니다. 다른 표를 쓰면 한국어 이름에 표 이름을 붙여 주세요(예: 임진각 평화곤돌라 크리스탈 캐빈). 그러면 값을 적을 수 있습니다.</p>}
+              <p className="mt-1 text-xs text-slate-400">{feeHint(stop, feeLocked(stop))}</p>
             </div>
           </div>
 
           <div className="space-y-3 mb-3">
-            <I18nField label="이름" value={stop.name} onChange={(v) => update(i, { name: v })} required />
+            <I18nField label="이름" value={stop.name} onChange={(v) => update(i, renamed(stop, v))} required />
             <I18nTextarea label="설명" value={stop.description} onChange={(v) => update(i, { description: v })} rows={2} />
             <I18nField label="현지 팁 (선택)" value={stop.tip} onChange={(v) => update(i, { tip: v })} optional />
           </div>
