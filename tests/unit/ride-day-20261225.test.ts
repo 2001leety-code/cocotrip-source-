@@ -5,7 +5,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FieldValue, fakeDb } from './helpers/fake-firestore';
 // @ts-expect-error — ESM .js (Vercel serverless 모듈)
-import { sessionHash } from '../../api/_shared/dispatch-member-keys.js';
+import { CONSENT_TEXT, sessionHash } from '../../api/_shared/dispatch-member-keys.js';
 // @ts-expect-error — ESM .js
 import { mapQuery, reminderText, rideReminder, stepsOpen, takeStep } from '../../api/_shared/ride-day.js';
 // @ts-expect-error — ESM .js
@@ -18,7 +18,7 @@ const RIDE = { date: '2027-01-15', lastDay: '', time: '09:00', afterShow: false,
 const MIN = 60_000;
 const DEVICE = 'a'.repeat(43);
 const PHONE = 's'.repeat(43); // 기사님이 로그인한 폰
-const SIGNED_IN = { sessions: [{ hash: sessionHash(PHONE), untilMs: Number.MAX_SAFE_INTEGER }] };
+const SIGNED_IN = { agreedText: CONSENT_TEXT.driver, sessions: [{ hash: sessionHash(PHONE), untilMs: Number.MAX_SAFE_INTEGER }] };
 
 describe('미리 알림', () => {
   /** 5분마다 도는 점검을 처음부터 끝까지 흉내 낸다 */
