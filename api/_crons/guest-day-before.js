@@ -93,11 +93,14 @@ async function recipient(b, read) {
   return cart && lower(cart.status) === 'confirmed' ? cleanContactEmail(cart.payerEmail) || cleanContactEmail(cart.userEmail) : '';
 }
 
-/** 수락한 기사님. 번호는 등록한 것(drivers/{chatId}, 운영자가 고칠 수 있다)이 먼저고, 없으면 링크로 수락하며 적은 것. */
+/** 수락한 기사님. 번호는 링크로 수락하며 적은 것과 등록한 것(drivers/{chatId}) 가운데 나중에 적은 것. */
 async function acceptedDriver(b, read, nowMs) {
   const chatId = b.dispatchedDriverId || b.driverChatId;
   const saved = (chatId && await read('drivers', String(chatId))) || {};
-  const mobile = mobileOf(saved.phone) || (b.dispatchOfferId ? offerPhone(b, await read('driver_offers', b.dispatchOfferId)) : ''); // '010…' 숫자만
+  const offer = b.dispatchOfferId ? await read('driver_offers', b.dispatchOfferId) : null;
+  const typed = offerPhone(b, offer); // 기사님이 수락하며 적은 번호
+  const known = mobileOf(saved.phone);
+  const mobile = typed && !(known && saved.phoneAtMs > offer.respondedAtMs) ? typed : known; // '010…' 숫자만
   return {
     name: oneLine(dispatchState(b, nowMs).driver) || oneLine(saved.name),
     phone: mobile && `+82 ${mobile.slice(1, 3)}-${mobile.slice(3, -4)}-${mobile.slice(-4)}`,

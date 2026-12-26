@@ -951,7 +951,7 @@ async function handleDriverContactCommand(botToken, p) {
   }
 
   const kakao = kakaoParts.join(' ').trim();
-  const updateData = { phone };
+  const updateData = { phone, phoneAtMs: Date.now() }; // 언제 적었는지: 링크로 수락하며 적은 번호와 어느 쪽이 새것인지 가린다(guest-day-before.js)
   if (kakao) updateData.kakao = kakao;
 
   // merge:true — 다른 필드(name, vehicle, active 등) 보존
