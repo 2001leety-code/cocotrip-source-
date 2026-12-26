@@ -499,6 +499,7 @@ describe('who really sent it', () => {
     ['in quoted words', 'mx.google.com; spf=pass smtp.mailfrom="; dmarc=pass header.from=gmail.com"'],
     ['after another verdict', 'mx.google.com; spf=pass smtp.mailfrom=x dmarc=pass header.from=gmail.com'],
     ['with two domains', 'mx.google.com; dmarc=pass header.from=gmail.com header.from=evil.example'],
+    ['with two domains, one of them spaced', 'mx.google.com; dmarc=pass header.from =evil.example header.from=gmail.com'],
     ['with a comment that never ends', 'mx.google.com; spf=pass (x; dmarc=pass header.from=gmail.com'],
   ])('a verdict %s is the sender\'s own words', (_, value) => { expect(senderProven(header(value), GUEST)).toBe(false); });
   it('two verdicts in one line prove nothing', () => { expect(senderProven(header(`${proven('gmail.com')}; dmarc=pass header.from=gmail.com`), GUEST)).toBe(false); });

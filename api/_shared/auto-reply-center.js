@@ -85,7 +85,7 @@ const ROW = '(?:(?:^|[^\\d.])[1-5]|몇) ?';
 const CARE_MORE = new RegExp([
   "\\b(?:can ?not|can'?t|must ?n[o']?t|should ?n[o']?t|not allowed to) have\\b|\\b(?:can ?not|can'?t|could ?n[o']?t|must ?n[o']?t|should ?n[o']?t|do(?:es)? ?n[o']?t|unable to|not able to|not allowed to|never|avoids?) (?:to )?(?:drink|digest|tolerate|touch)\\b|diarrh|upset stomach|stomach ?ache|temperature of \\d|(?:bit of a|slight|mild) (?:temperature|fever)|on a drip|\\biv drip|(?:my|our|body|friend'?s) temperature|temperature (?:is|was|at|now|reads?|shows?|says?)? ?(?:about |over |around |at |now )?(?:3[6-9]|4[0-3]|9[89]|10[0-6])|(?:running|has|have|got) a (?:high )?temperature|(?<![\\d.])(?:3[789]|4[01])(?:\\.\\d| ?(?:도(?!선)|度(?!線|线)|° ?c?|c\\b|degrees))|(?:threw|throw(?:s|ing)?) up|feel(?:s|ing)? (?:very )?hot|(?:caught|has|have|got) a (?:bad )?cold|\\billn|\\btummy|\\bmilk\\b|\\bdairy\\b|\\bnuts?\\b",
   // Every "열" is a fever, unless it is a row of seats ("2열", "몇 열"), a number ("열 명", "열두 명") or another word ("열차", "문을 열어요").
-  `(?<!${ROW}|문을? ?|[배정진나계서])열(?! ?나란| ?(?:명|시(?!작)|개|살|번|분|사람|곳|대|쪽)|차|쇠|흘|선|띠|어|려|리|린|렸|었|고 |면|지 |람|심|정|매|기구|한|두|세|네|다섯|여[섯덟]|일곱|아홉)`,
+  `(?<!${ROW}|(?:^|[^가-힣]|[창차대앞뒤옆])문을? ?|[배정진나계서])열(?! ?나란| ?(?:명|시(?!작)|개|살|번|분|사람|곳|대|쪽)|차|쇠|흘|선|띠|어|려|리|린|렸|었|고 |면|지 |람|심|정|매|기구|한|두|세|네|다섯|여[섯덟]|일곱|아홉)`,
   '고열|미열|발열|(?<!해)설사|배탈|탈이? ?(?:나|났)|못 ?(?:마|드[세시셔십실])|(?:마실|먹을|드실) 수 ?(?:가|는)? ?없|(?:먹으|마시|드시)면 ?(?:안|탈|배|속)|안 ?(?:맞는|받는) ?음식|우유|유당|견과|체온|이마가|몸살|감기',
   '下痢|お腹(?:を|が|に)|飲めな|飲めませ|飲むと|食べると|食べては|熱(?:が|を|っぽ|あり|ある|出)|発熱|風邪|苦手|牛乳|乳製品',
   '拉肚子|腹泻|腹瀉|不耐|感冒|着凉|吐了|不能喝|喝不了|不能碰|忌口|戒口|发热|發熱|发高烧|牛奶|乳制品|乳製品|坚果|堅果',
@@ -177,8 +177,10 @@ export async function decideAnswer(turn, input) {
       escalate: true, reason: 'unread', pause: false };
   }
   const answer = await askManual({ ...turn, createModel: input.createModel, recordUsage: input.recordUsage });
-  return { ...answer, ...(turn.nonText ? { reply: `${answer.reply}\n\n${TEXT_ONLY[answer.language]}`, korean: `${answer.korean}\n\n${TEXT_ONLY.ko}` } : {}),
-    reason: !answer.escalate ? '' : !/^(?:아프거나|취소)/.test(answer.note) && answer.personal ? 'personal' : reasonOf(answer.note), pause: false };
+  const reason = !answer.escalate ? '' : !/^(?:아프거나|취소)/.test(answer.note) && answer.personal ? 'personal' : reasonOf(answer.note);
+  if (!turn.nonText) return { ...answer, reason, pause: false };
+  // Nobody has read the photo or the voice message: it can be a question of its own, so a person looks at it although the words got their answer.
+  return { ...answer, reply: `${answer.reply}\n\n${TEXT_ONLY[answer.language]}`, korean: `${answer.korean}\n\n${TEXT_ONLY.ko}`, escalate: true, reason: reason || 'unread', pause: false };
 }
 
 

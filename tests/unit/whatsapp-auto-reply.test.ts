@@ -166,6 +166,17 @@ describe('a question the manual answers', () => {
     expect(context.sent).toHaveLength(1);
     expect(context.prompts[0]).toContain('Do you have a child seat?');
   });
+  it.each([[6], [1]])('a question and %i photos: the words are answered, and a person looks at the photos', async photos => {
+    const context = setup();
+    await context.post('Is there WiFi in the van?');
+    for (let n = 0; n < photos; n += 1) await context.post({ type: 'image' });
+    await context.settle();
+    expect(context.sent).toHaveLength(1);
+    expect(context.prompts[0]).toContain('Is there WiFi in the van?');
+    expect(context.rows().every(row => row.status === 'sent' && row.needsStaff === true)).toBe(true);
+    expect(context.alerts).toHaveLength(1);
+    expect(context.alerts[0]).toContain(AUTO_ALERT_REASONS.unread);
+  });
   it('the same delivery twice is answered once', async () => {
     const context = setup();
     await context.ask('Is there WiFi in the van?', 'wamid.same');
@@ -312,7 +323,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     await context.post('나란히 앉을 수 있나요?');
     await context.settle();
     expect(context.rows().at(-1)).toMatchObject({ care: false, personal: false });
-    for (const text of ['아이가 열 나요. 투어를 바꿀 수 있나요?', '아이가 38.5 열나는데 택시 어떻게 불러요?', '39 열났어요', 'My temperature is 39. How do I call a taxi?', '친구는 T1에서 탈수 있어서 수액 맞고 있어요. 저는 T2예요. 같이 픽업 되나요?', '탈수 있어요', '몸이 뜨거워서 재 보니 39℃예요. 택시 어떻게 불러요?', '39C', '무릎에 올라온 발진이 온몸으로 번져요. 택시 어떻게 불러요?', '38.5 열이 나요', '아이가 39 열이 계속 나요. 택시 어떻게 불러요?', '아이가 39도 열이 계속 나요', '아이 열이39까지 올랐어요. 택시 어떻게 불러요?', '아이 열이 일주일째 안 떨어져요. 택시 어떻게 불러요?', '열이 많아요', '열도 있고 기침도 해요', 'My son keeps coughing', '子供が車酔いします', '孩子晕车', '아이 체온이 39도예요', 'My kid has 38.5', 'He is running a temperature', 'She threw up', '39度熱あります', '孩子39度了', '38.5도 열나요']) {
+    for (const text of ['아이가 열 나요. 투어를 바꿀 수 있나요?', '두 번째 질문 열이 나도 탑승 가능한가요?', '아이가 38.5 열나는데 택시 어떻게 불러요?', '39 열났어요', 'My temperature is 39. How do I call a taxi?', '친구는 T1에서 탈수 있어서 수액 맞고 있어요. 저는 T2예요. 같이 픽업 되나요?', '탈수 있어요', '몸이 뜨거워서 재 보니 39℃예요. 택시 어떻게 불러요?', '39C', '무릎에 올라온 발진이 온몸으로 번져요. 택시 어떻게 불러요?', '38.5 열이 나요', '아이가 39 열이 계속 나요. 택시 어떻게 불러요?', '아이가 39도 열이 계속 나요', '아이 열이39까지 올랐어요. 택시 어떻게 불러요?', '아이 열이 일주일째 안 떨어져요. 택시 어떻게 불러요?', '열이 많아요', '열도 있고 기침도 해요', 'My son keeps coughing', '子供が車酔いします', '孩子晕车', '아이 체온이 39도예요', 'My kid has 38.5', 'He is running a temperature', 'She threw up', '39度熱あります', '孩子39度了', '38.5도 열나요']) {
       const ill = setup();
       await ill.ask('We stay at the Zerqon Hotel');
       await ill.ask(text);
@@ -323,7 +334,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
       expect(first.rows().at(-1), text).toMatchObject({ care: true, personal: true });
       expect([...ill.prompts, ...ill.translations, ...first.prompts, ...first.translations], text).toHaveLength(0);
     }
-    for (const text of ['미술관에 주차장이 없나요?', '스타리아 2열이나 3열에 카시트 설치되나요?', '38도선 DMZ 투어에 여권이 필요한가요?', '저희는 열 명이에요', '열 시에 출발하나요?', '저희는 열두 명이에요', 'What is the temperature in July?', '아이를 무릎에 올리고 타도 되나요?', '일행이 모두 탈수 있을까요?', '스타리아 몇 명까지 탈수 있어요?', '열흘 동안 서울에 있어요', '좌석 배열이 어떻게 되나요?', '몇 명까지 탈수 있나요?', '몇 시에 문 열나요?', '아기를 무릎에 안고 타도 되나요?', '膝の上でもいいですか']) {
+    for (const text of ['미술관에 주차장이 없나요?', '스타리아 2열이나 3열에 카시트 설치되나요?', '38도선 DMZ 투어에 여권이 필요한가요?', '저희는 열 명이에요', '열 시에 출발하나요?', '저희는 열두 명이에요', 'What is the temperature in July?', '아이를 무릎에 올리고 타도 되나요?', '일행이 모두 탈수 있을까요?', '스타리아 몇 명까지 탈수 있어요?', '열흘 동안 서울에 있어요', '좌석 배열이 어떻게 되나요?', '몇 명까지 탈수 있나요?', '몇 시에 문 열나요?', '창문 열나요?', '아기를 무릎에 안고 타도 되나요?', '膝の上でもいいですか']) {
       const well = setup();
       await well.ask(text);
       expect(well.rows().at(-1), text).toMatchObject({ care: false });

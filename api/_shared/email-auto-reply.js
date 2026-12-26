@@ -86,7 +86,7 @@ export function senderProven(headers, address) {
   if (!/^\s*mx\.google\.com\s*;/i.test(first)) return false;
   let bare = first.replace(/"[^"]*"/g, ' ');
   for (let before = ''; before !== bare;) { before = bare; bare = bare.replace(/\([^()]*\)/g, ' '); }
-  if (/["()]/.test(bare) || (bare.match(/header\.from=/gi) || []).length !== 1) return false;
+  if (/["()]/.test(bare) || (bare.match(/header\.from\s*=/gi) || []).length !== 1) return false;
   const verdicts = [...bare.matchAll(/;\s*dmarc=([a-z]+)\b([^;]*)/gi)];
   const from = verdicts.length === 1 ? verdicts[0][2].match(/\sheader\.from=([^\s;]+)/i) : null;
   return Boolean(from) && verdicts[0][1].toLowerCase() === 'pass' && from[1].toLowerCase() === domainOf(address);
