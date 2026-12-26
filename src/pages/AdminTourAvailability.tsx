@@ -65,26 +65,27 @@ export default function AdminTourAvailability() {
   const reads = useRef(new Map<string, { started: number; shown: number }>());
   /** 차례는 투어와 달마다 따로 센다. 12월 저장이 끝났다고 1월 읽기까지 옛것으로 만들지 않는다. */
   const turnsOf = (which: string) => { const old = reads.current.get(which); if (old) return old; const fresh = { started: 0, shown: 0 }; reads.current.set(which, fresh); return fresh; };
-  /** 이 달을 읽어 달력에 넣는다. 더 새로운 것이 이미 보이면 넣지 않고 false. */
-  const loadMonth = useCallback(async (alive: () => boolean = () => true) => {
-    const turns = turnsOf(key);
-    const mine = turns.started += 1;
+  const readMonth = useCallback(() => {
+    const mine = turnsOf(key).started += 1;
     const from = Date.now();
-    const days = await fetchMonthAvailability(tourId, yearMonth, readConfirmed);
-    if (!alive() || mine < turns.shown) return false;
+    return fetchMonthAvailability(tourId, yearMonth, readConfirmed).then((days) => ({ days, mine, from }));
+  }, [tourId, yearMonth, key]);
+  /** 읽은 달을 달력에 넣는다. 더 새로운 것이 이미 보이면 넣지 않는다. */
+  const showMonth = useCallback(({ days, mine, from }: { days: Map<string, AvailabilityEntry>; mine: number; from: number }) => {
+    const turns = turnsOf(key);
+    if (mine < turns.shown) return;
     turns.shown = mine;
     setLoaded({ key, days });
     if (short) { freeJobs(`day:${key}`, from); freeDone(`day:${key}`, from); }
-    return true;
-  }, [tourId, yearMonth, key, short]);
+  }, [key, short]);
 
   useEffect(() => {
     if (!tourId) return;
     let active = true;
-    Promise.resolve().then(() => loadMonth(() => active))
+    readMonth().then((got) => { if (active) showMonth(got); })
       .catch((err) => { console.error('[AdminTourAvailability] load failed:', err); if (active) setFailedKey(key); });
     return () => { active = false; };
-  }, [tourId, key, loadMonth, reloadKey, jobsTurn]);
+  }, [tourId, key, readMonth, showMonth, reloadKey, jobsTurn]);
 
   async function cycleStatus(date: string) {
     if (!data || !user) return;
@@ -112,7 +113,7 @@ export default function AdminTourAvailability() {
       turns.shown = turns.started += 1; // 저장이 끝나기 전에 시작한 이 달의 읽기는 이제 옛것이다
       setLoaded((now) => (now.key === key ? { key, days: new Map(now.days).set(date, { ...now.days.get(date), tourId, date, status: next, updatedAt: undefined }) } : now));
       // 다시 읽어 저장된 시각까지 받은 뒤에 버튼을 푼다. 그 시각이 없으면 서버가 다시 열어 주지 않는다.
-      await loadMonth(() => keyNow.current === key).catch(() => undefined);
+      await readMonth().then((got) => { if (keyNow.current === key) showMonth(got); }).catch(() => setFailedKey(key)); // 그사이 다른 달에 갔다 왔으면 읽은 것이 없다. 못 읽었다고 말한다
       if (short) dropJob(dayJob(date)); // 제때 된 것은 위에서 이미 화면에 넣었다. 늦게 된 것만 다시 읽을 때까지 잠겨 있다
       return '';
     } catch (err) {
