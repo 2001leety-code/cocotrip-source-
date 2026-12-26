@@ -12,7 +12,7 @@ import {
   INQUIRY_AUTO_ACK_POLICY_VERSION,
   INQUIRY_SUBMISSION_PROVENANCE,
 } from './inquiry-auto-ack-constants.js';
-import { buildAutomaticInquiryAckTemplate } from './inquiry-auto-ack-template.js';
+import { buildAutomaticInquiryAckTemplate, buildGuestInquiryAckTemplate } from './inquiry-auto-ack-template.js';
 import {
   buildInquiryResponseHtml,
 } from './inquiry-response-delivery.js';
@@ -58,6 +58,31 @@ function utcDay(now) {
 
 function recipientHash(email) {
   return createHash('sha256').update(email).digest('hex');
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** 로그인으로 주소를 확인하지 못한 문의. 남의 주소를 적었을 수 있다. */
+export function isUnverifiedGuestInquiry(data = {}) {
+  return data.recipientVerifiedForAutoAck === false;
+}
+
+/** 같은 우편함으로 가는 주소를 한 주소로 본다: '+꼬리' 는 떼고, Gmail 은 점도 뺀다. 세는 데만 쓰고 보내는 주소는 그대로다. */
+function sameMailboxEmail(email) {
+  const [local, domain] = email.split('@');
+  const gmail = domain === 'gmail.com' || domain === 'googlemail.com';
+  const base = local.split('+')[0] || local;
+  return `${gmail ? base.replace(/\./g, '') : base}@${gmail ? 'gmail.com' : domain}`;
+}
+
+/**
+ * 모든 손님께 보내기가 켜졌을 때만 쓰는 '한 주소에 24시간 한 번'. 기록 문서 번호가 UTC 날짜라 어제 것까지 봐야 자정을 넘긴 두 통을 막는다.
+ * 새 표를 만들지 않는다: 이미 있는 inquiry_auto_ack_recipients(주소는 해시, 2일 뒤 privacy-retention-sweep 이 지움).
+ */
+function rollingRecipientRefs(db, email, now) {
+  const hashes = [...new Set([recipientHash(email), recipientHash(sameMailboxEmail(email))])];
+  const refsOf = (day) => hashes.map((hash) => db.collection('inquiry_auto_ack_recipients').doc(`${day}-${hash}`));
+  return { today: refsOf(utcDay(now)), yesterday: refsOf(utcDay(now - DAY_MS)) };
 }
 
 export function automaticAckSourceHash(data = {}) {
@@ -112,10 +137,11 @@ export function automaticInquiryAckEligibility(data = {}, options = {}) {
     return { ok: false, code: 'AUTO_ACK_CONTRACT_NOT_ALLOWED' };
   }
   if (data.source !== EXPECTED_SOURCE[inquiryType]) return { ok: false, code: 'AUTO_ACK_SOURCE_NOT_ALLOWED' };
+  const guest = options.includeGuests === true && isUnverifiedGuestInquiry(data);
   if (data.submissionProvenance !== INQUIRY_SUBMISSION_PROVENANCE
-    || data.autoAckEligibilityVersion !== INQUIRY_AUTO_ACK_ELIGIBILITY_VERSION
     || data.rateLimitVerifiedForAutoAck !== true
-    || data.recipientVerifiedForAutoAck !== true) {
+    || (!guest && (data.autoAckEligibilityVersion !== INQUIRY_AUTO_ACK_ELIGIBILITY_VERSION
+      || data.recipientVerifiedForAutoAck !== true))) {
     return { ok: false, code: 'AUTO_ACK_SERVER_PROVENANCE_REQUIRED' };
   }
 
@@ -129,7 +155,7 @@ export function automaticInquiryAckEligibility(data = {}, options = {}) {
     || (finalDeliveryStatus && finalDeliveryStatus !== 'not_sent')) {
     return { ok: false, code: 'AUTO_ACK_FINAL_RESPONSE_ACTIVE' };
   }
-  const template = buildAutomaticInquiryAckTemplate(data);
+  const template = guest ? buildGuestInquiryAckTemplate(language) : buildAutomaticInquiryAckTemplate(data);
   if (!template || !template.subject || !template.body || template.language !== language) {
     return { ok: false, code: 'AUTO_ACK_TEMPLATE_INVALID' };
   }
@@ -137,6 +163,8 @@ export function automaticInquiryAckEligibility(data = {}, options = {}) {
     ok: true,
     code: 'AUTO_ACK_ELIGIBLE',
     email,
+    // 확인하지 못한 주소는 발송 기록에 한 번 더 적지 않는다(문의 문서의 email 칸에만). 바뀌었는지는 sourceHash 가 본다.
+    storedRecipient: guest ? null : email,
     subject: template.subject,
     body: template.body,
     language: template.language,
@@ -241,7 +269,8 @@ async function claimAutomaticInquiryAck(db, inquiryId, options = {}) {
       return { ok: false, code: 'MANUAL_REQUIRED', workflow: manualWorkflow };
     }
 
-    if (!retry && data.autoAckCandidate !== true) {
+    const guest = options.includeGuests === true && isUnverifiedGuestInquiry(data);
+    if (!retry && !guest && data.autoAckCandidate !== true) {
       return { ok: false, code: 'AUTO_ACK_NOT_CANDIDATE', workflow };
     }
 
@@ -267,7 +296,7 @@ async function claimAutomaticInquiryAck(db, inquiryId, options = {}) {
     if (retry) {
       if (workflow.policyVersion !== INQUIRY_AUTO_ACK_POLICY_VERSION
         || workflow.sourceHash !== eligible.sourceHash
-        || workflow.recipientEmail !== eligible.email
+        || (workflow.recipientEmail || null) !== eligible.storedRecipient
         || workflow.subject !== eligible.subject
         || workflow.body !== eligible.body
         || workflow.language !== eligible.language) {
@@ -280,13 +309,27 @@ async function claimAutomaticInquiryAck(db, inquiryId, options = {}) {
         tx.update(ref, { ackWorkflow: manualWorkflow, autoAckCandidate: false, updatedAtMs: now });
         return { ok: false, code: 'AUTO_ACK_RETRY_SNAPSHOT_CHANGED', workflow: manualWorkflow };
       }
+      // 24시간은 처음 잡은 때가 아니라 마지막으로 보낸 때부터 센다(늦게 다시 보낸 뒤 24시간이 안 돼 또 가는 것을 막는다).
+      if (options.includeGuests === true) {
+        for (const sentRef of rollingRecipientRefs(db, eligible.email, now).today) {
+          tx.set(sentRef, { day: reservationDay, reservedAtMs: now });
+        }
+      }
     } else {
       const day = utcDay(now);
       reservationDay = day;
       const limitRef = db.collection('inquiry_auto_ack_limits').doc(day);
       const recipientRef = db.collection('inquiry_auto_ack_recipients')
         .doc(`${day}-${recipientHash(eligible.email)}`);
-      const [limitSnap, recipientSnap] = await Promise.all([tx.get(limitRef), tx.get(recipientRef)]);
+      const rolling = options.includeGuests === true ? rollingRecipientRefs(db, eligible.email, now) : null;
+      const [limitSnap, recipientSnap, ...rollingSnaps] = await Promise.all([
+        tx.get(limitRef), tx.get(recipientRef), ...(rolling ? [...rolling.today, ...rolling.yesterday].map((item) => tx.get(item)) : []),
+      ]);
+      // 시각을 못 읽는 기록은 '방금 보냄' 으로 본다(덜 보내는 쪽).
+      const sentWithinDay = rollingSnaps.some((item) => {
+        const reservedAtMs = item.exists ? Number((item.data() || {}).reservedAtMs) : 0;
+        return item.exists && !(reservedAtMs <= now - DAY_MS);
+      });
       const limitData = limitSnap.exists ? limitSnap.data() || {} : {};
       const currentCount = limitSnap.exists ? Number(limitData.count) : 0;
       if (!Number.isSafeInteger(currentCount) || currentCount < 0) {
@@ -309,7 +352,7 @@ async function claimAutomaticInquiryAck(db, inquiryId, options = {}) {
         tx.update(ref, { ackWorkflow: manualWorkflow, autoAckCandidate: false, updatedAtMs: now });
         return { ok: false, code: 'MANUAL_REQUIRED', reason: 'AUTO_ACK_DAILY_CAP_REACHED', workflow: manualWorkflow };
       }
-      if (recipientSnap.exists) {
+      if (recipientSnap.exists || sentWithinDay) {
         const manualWorkflow = {
           ...workflow,
           deliveryStatus: 'manual_required',
@@ -329,6 +372,9 @@ async function claimAutomaticInquiryAck(db, inquiryId, options = {}) {
         day,
         reservedAtMs: now,
       });
+      for (const extraRef of (rolling ? rolling.today : [])) {
+        if (extraRef.id !== recipientRef.id) tx.set(extraRef, { day, reservedAtMs: now });
+      }
     }
 
     const attempts = Number(workflow.deliveryAttempts || 0) + 1;
@@ -337,7 +383,7 @@ async function claimAutomaticInquiryAck(db, inquiryId, options = {}) {
       ...workflow,
       policyVersion: INQUIRY_AUTO_ACK_POLICY_VERSION,
       sourceHash: eligible.sourceHash,
-      recipientEmail: eligible.email,
+      recipientEmail: eligible.storedRecipient,
       subject: eligible.subject,
       body: eligible.body,
       language: eligible.language,
