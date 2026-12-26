@@ -125,6 +125,15 @@ it('10분 넘게 확인하지 못하면 손님 정보를 가리고, 연결되면
   expect(view().textContent).toContain('가짜호텔 1층');
 });
 
+it.each([false, true])('다른 폰에서 운행을 끝냈으면 앞서 열어 둔 폰의 주소는 1분 안에, 통신이 끊겼으면 10분 안에 사라진다 (끊김: %s)', async (cut) => {
+  await open({ ...ACCEPTED, closesInMs: 11 * 3_600_000 }); // 그 폰이 받은 기한은 그날 밤까지였다
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(view().textContent).toContain('가짜호텔 1층');
+  if (!cut) answers = [{ state: 'ended' }];
+  await vi.advanceTimersByTimeAsync((cut ? 10 : 1) * 60_000 + 1_000);
+  expect(document.body.textContent).not.toContain('가짜호텔');
+});
+
 /** 다음에 나가는 물음 하나를 붙잡아 두고, 부르면 "아직 이 기사님 배차"라는 옛 답을 준다. 그 뒤로 묻는 것은 다시 배차됐다고 답한다. */
 function holdNext() {
   const held: { answer?: () => void; asked: number } = { asked: 0 };
@@ -641,6 +650,31 @@ it('다른 회사가 보낸 배차는 누가 보냈고 누가 돈을 주는지 �
   type('01000000000'); await press('수락하기');
   expect(view().textContent).toContain('가짜호텔');
   expect(view().textContent).not.toContain('운영자');
+});
+
+it('볼 사장님이 없는 운행은 끝났다고 누른 답만으로 바로 주소를 거둔다', async () => {
+  await open({ ...ACCEPTED, known: true, day: { open: true, steps: { aboard: 1 }, map: { pickup: '', dropoff: '' } } });
+  expect(view().textContent).toContain('가짜호텔');
+  answers = [{ state: 'ended', driverName: ACCEPTED.driverName }];
+  const done = () => [...view().querySelectorAll('.steps button')].at(-1) as HTMLButtonElement;
+  done().click(); vi.setSystemTime(Date.now() + 1_000); done().click();
+  await vi.advanceTimersByTimeAsync(10);
+  expect(view().textContent).toContain('끝난 운행이에요');
+  expect(view().textContent).not.toContain('가짜호텔');
+});
+
+it('끝났어요는 한 번 더 누를 때만 간다. 연달아 톡톡 친 것과 한참 뒤에 누른 것은 다시 묻는다', async () => {
+  await open({ ...ACCEPTED, known: true, day: { open: true, steps: { aboard: 1 }, map: { pickup: '', dropoff: '' } } });
+  const done = () => [...view().querySelectorAll('.steps button')].at(-1) as HTMLButtonElement;
+  const steps = () => sent.filter((one) => one.action === 'step');
+  sent = [];
+  done().click(); done().click();
+  expect([done().textContent, steps()]).toEqual(['한 번 더 누르면 끝나요', []]);
+  expect(view().textContent).toContain('손님이 모두 내리셨으면');
+  vi.setSystemTime(Date.now() + 16_000); done().click();
+  expect(steps()).toEqual([]);
+  vi.setSystemTime(Date.now() + 1_000); done().click();
+  expect(steps()).toMatchObject([{ step: 'done' }]);
 });
 
 it('운행하는 날: 길찾기가 타는 곳에서 내리는 곳으로 바뀌고, 누른 단추가 서버로 간다. 통신이 끊겨도 주소는 남는다', async () => {

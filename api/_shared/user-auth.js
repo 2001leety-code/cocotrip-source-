@@ -53,8 +53,9 @@ export function hasHealthCheckRole(rawRoles) {
 
 /**
  * @param {object} req - HTTP request (Vercel/Next)
- * @returns {Promise<{ok: true, email: string, uid: string, emailVerified: boolean, healthCheck: boolean, loginAt: number} | {ok: false, status: number, error: string}>}
+ * @returns {Promise<{ok: true, email: string, uid: string, emailVerified: boolean, healthCheck: boolean, loginAt: number, googleId: string} | {ok: false, status: number, error: string}>}
  *   loginAt: 이 로그인을 시작한 때(초). 토큰을 새로 받아도 그대로다.
+ *   googleId: 이어 둔 구글 계정의 번호. 같은 메일 주소를 다른 사람이 이어받으면 달라진다. 없으면 ''.
  *   healthCheck: 이메일 확인됨 + 자동 검사 역할. 권한을 여는 곳이 따로 확인해야 의미가 있다.
  */
 export async function verifyUserToken(req) {
@@ -76,6 +77,7 @@ export async function verifyUserToken(req) {
       emailVerified: !!decoded.email_verified,
       healthCheck: decoded.email_verified === true && hasHealthCheckRole(decoded.roles),
       loginAt: Number(decoded.auth_time) || 0,
+      googleId: String(decoded.firebase?.identities?.['google.com']?.[0] || ''),
     };
   } catch (err) {
     return { ok: false, status: 401, error: `Token verification failed: ${err.code || err.message}` };
