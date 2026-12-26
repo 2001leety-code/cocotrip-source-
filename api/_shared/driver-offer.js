@@ -7,7 +7,9 @@
  *   - 링크를 여는 것(view)은 아무것도 바꾸지 않는다. 바꾸는 것은 accept·reject 뿐이다.
  *   - 수락 전: 날짜·시간·인원·지역 이름만(운영자 2026-12-23 "지역명은 있어야 돼"). 손님 이름·연락처·호텔·메모는 응답에 넣지 않는다.
  *   - 답(수락·거절)은 그 기사님만: 링크를 다른 기사님께 잘못 보내도 배정과 손님 정보가 넘어가지 않게 본인 휴대폰 번호 전체를 맞춰 본다(뒤 4자리는 다른 기사님과 겹칠 수 있다).
- *     번호는 저장하지 않고 링크 열쇠와 섞은 해시만 둔다(열쇠가 없으면 되짚을 수 없다). 다섯 번 틀리면 잠근다.
+ *     번호는 링크 열쇠와 섞은 해시만 둔다(열쇠가 없으면 되짚을 수 없다). 다섯 번 틀리면 잠근다.
+ *     번호 그대로는 한 경우에만 둔다(2026-12-27): 손님께 하루 전 안내를 보내는 스위치가 켜져 있고, 화면이 그 말을 보여 준 뒤 기사님이 수락했을 때.
+ *     링크 기록의 driverPhone 에만 적고(예약 문서는 손님이 읽을 수 있다) 어떤 응답에도 싣지 않는다. 운행이 끝나거나 이 기사님 배차가 아니게 되면 sweepDriverPhones 가 지운다.
  *   - 수락 뒤: 손님 정보는 guest 물음의 답에만 있고, 물을 때마다 그 순간의 배차를 다시 본다. 수락한 폰에서만 보인다(폰이 만든 열쇠의 해시를 수락할 때 묶는다). 손님이 적은 글은 운영자가 링크를 만들며 확인한 것만 보인다(driver-guest-text.js).
  *   - 링크에는 여행 날짜를 적어 두지 않는다(상황 단추를 누른 날짜 stepsDate 만은 적고, 날짜가 바뀌었는지 견주는 데만 쓴다). 열 때마다, 지울 때마다 예약의 첫날(tourDate)과 마지막 날(tourEndDate)을 새로 읽는다.
  *     여러 날 운행의 마지막 날은 운영자가 링크를 만들 때 확인해 예약에 적는다. 운영자가 본 날짜(tripKey)가 지금 예약과 다르면 적지 않고 다시 묻는다.
@@ -52,6 +54,12 @@ const PASS_MS = 12 * 60 * 60 * 1000;
 const ID_RE = /^[0-9a-f]{64}$/;
 const MAX_WRONG_PHONES = 5;
 const MAX_TRIP_DAYS = 30;
+/** 기사님 번호를 손님께 알리는 스위치. 꺼져 있으면 번호를 받아도 저장하지 않는다 */
+const PHONE_FLAG = 'guest_day_before_enabled';
+/** 마지막 운행일이 끝나고 번호를 지우기까지. 밤늦은 픽업은 자정 뒤에도 고친 안내를 볼 수 있어(guest-day-before.js LATE_MS 2시간) 그보다 길어야 한다 */
+const PHONE_AFTER_TOUR_MS = 3 * 60 * 60 * 1000;
+/** 번호를 둔 기록을 이만큼마다 다시 본다. 취소와 재배차는 여러 곳에서 일어나 여기 한 곳에서 지운다 */
+const PHONE_CHECK_MS = 60 * 60 * 1000;
 /** 링크 기록의 꼴. 이 값이 없는 기록은 닫힌 링크로 본다(여행 날짜를 링크에 적던 개발 중의 꼴, 사이트에 올라간 적 없음). */
 const OFFER_VERSION = 2;
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
@@ -107,6 +115,16 @@ function recordDueMs(booking) {
   const first = booking ? tourDateEndKstMs(booking.tourDate) : null;
   return first !== null && extraDays(booking, booking.tourEndDate) === null ? first + MAX_TRIP_DAYS * DAY_MS : deleteDueMs(booking);
 }
+/** 이 예약의 지금 배차가 이 링크로 수락한 이 기사님 것인가 */
+const holdsRide = (booking, offer, offerId) => booking.dispatchStatus === 'accepted' && booking.dispatchOfferId === offerId && booking.driver === offer.driverName;
+/** 이 시각부터 기사님 번호를 두지 않는다. 예약이 없거나, 취소됐거나, 다른 기사님 배차면 0(바로 지운다). */
+function phoneDueMs(booking, offer, offerId, nowMs) {
+  if (bookingGate(booking, nowMs) === 'cancelled' || !holdsRide(booking, offer, offerId)) return 0;
+  const end = lastDayEndMs(booking);
+  return end === null ? 0 : end + PHONE_AFTER_TOUR_MS;
+}
+/** 손님께 알릴 수 있는 기사님 번호('010…'). 지금 배차가 이 링크의 것일 때만 있다. offer = driver_offers/{booking.dispatchOfferId} */
+export const offerPhone = (booking, offer) => (offer && offer.status === 'accepted' && holdsRide(booking, offer, booking.dispatchOfferId) ? mobileOf(offer.driverPhone) : '');
 /** 운영자가 본 여행 날짜. 마지막 날을 적어 보낼 때 함께 보내, 그 사이 예약이 바뀌었으면 늦은 요청이 덮지 못하게 한다. */
 export const tripKey = (booking) => `${str(booking.tourDate)}~${str(booking.tourEndDate)}`;
 
@@ -168,6 +186,8 @@ export function offerDetails(raw, shown = []) {
 
 /** 가는 곳마다 주차·내려 줄 곳·쉬는 날. 투어로 정해진 곳만, 우리 표의 글자로만 나간다 — 손님이 고른 곳은 운영자가 확인하지 않았을 수 있어 넣지 않는다. */
 export const offerStops = (booking) => stopCards(tourStops(booking));
+
+const forgetPhone = (FieldValue) => ({ driverPhone: FieldValue.delete(), phoneCheckAtMs: FieldValue.delete() });
 
 /** 날짜가 앞당겨져도 보관 기한을 넘기지 않게 하루에 한 번은 예약을 다시 본다. */
 const nextCheckMs = (booking, nowMs) => Math.min(nowMs + DAY_MS, recordDueMs(booking));
@@ -247,6 +267,7 @@ export async function createDriverOffers({ db, FieldValue, orderID, drivers, pay
       const old = doc.data();
       const again = people.some((d) => d.name === old.driverName);
       if (old.status === 'sent' && (again || replace)) tx.update(doc.ref, { status: again ? 'replaced' : 'taken', openUntilMs: FieldValue.delete() });
+      else if (old.driverPhone) tx.update(doc.ref, forgetPhone(FieldValue)); // 앞 기사님의 배차를 풀었다
     }
     const offers = people.map((driver) => {
       const token = randomBytes(32).toString('base64url');
@@ -312,8 +333,7 @@ function describe({ offer, offerId, booking, deviceHash, nowMs, full, known }) {
   if (offer.status === 'accepted') {
     if (gate === 'cancelled' || gate === 'check') return { state: gate };
     if (nowMs >= deleteDueMs(booking)) return { state: 'ended' };
-    const mine = booking.dispatchStatus === 'accepted' && booking.dispatchOfferId === offerId && booking.driver === driverName;
-    if (!mine) return { state: 'reassigned' };
+    if (!holdsRide(booking, offer, offerId)) return { state: 'reassigned' };
     if (known ? !offer.viaApp : !deviceHash || deviceHash !== offer.deviceHash) return { state: 'other_device' };
     if (!full) return { state: 'accepted', driverName };
     const details = offerDetails(booking, offer.shown);
@@ -400,14 +420,16 @@ export async function sweepRideReminders({ db, FieldValue, remind, nowMs = Date.
 
 /**
  * 기사님 화면의 요청 하나(view | guest | accept | reject | step). step = 상황 단추(바로가기로 연 화면만). guest = 수락한 기사님이 손님 정보를 불러온다. 읽기만 한다.
+ * told = 화면이 "번호를 저장하고 손님께 안내한다" 는 말(result.keepsPhone)을 보여 준 뒤 눌렀다. 이것과 스위치가 모두 참일 때만 번호를 저장한다.
  * @returns {Promise<{ result: object, changed: '' | 'accepted' | 'rejected' | 'locked' | 'step', nobody?: boolean, offer?: object }>}
  *   changed = 이번 요청으로 바뀐 것(운영자 알림용), nobody = 답할 수 있는 기사님이 이제 한 분도 없다
  */
-export async function handleDriverOffer({ db, FieldValue, action, token, device, seen, phone, step, session = '', nowMs = Date.now() }) {
+export async function handleDriverOffer({ db, FieldValue, action, token, device, seen, phone, told, step, session = '', nowMs = Date.now() }) {
   if (!isOfferSecret(token)) return { result: { state: 'invalid' }, changed: '' };
   const tokenId = sha256(token);
   const offers = db.collection(DRIVER_OFFERS);
   const deviceHash = isOfferSecret(device) ? sha256(device) : '';
+  const keepsPhone = action !== 'guest' && action !== 'step' && await getFailClosedRuntimeFlag(db, PHONE_FLAG);
 
   const answered = await db.runTransaction(async (tx) => {
     let offerId = tokenId;
@@ -458,7 +480,8 @@ export async function handleDriverOffer({ db, FieldValue, action, token, device,
     if (seen !== now.seen) return { result: { ...now, notice: 'changed' }, changed: '', known };
 
     const answer = { deviceHash, acceptedKey: acceptedKeyOf(booking, offerId), ...(known ? { viaApp: true, remindAtMs: nowMs } : {}) };
-    tx.update(offerRef, { ...close('accepted'), ...answer });
+    const keep = !known && keepsPhone && told === true ? { driverPhone: mobile, phoneCheckAtMs: nowMs + PHONE_CHECK_MS } : {};
+    tx.update(offerRef, { ...close('accepted'), ...answer, ...keep });
     // 나머지 링크를 닫는다 — 나중에 배정이 풀려도 옛 링크로 다시 수락되지 않는다
     for (const doc of others) tx.update(doc.ref, { status: 'taken', openUntilMs: FieldValue.delete() });
     const assigned = {
@@ -483,7 +506,29 @@ export async function handleDriverOffer({ db, FieldValue, action, token, device,
     return { result: describe({ offer: { ...offer, ...answer, status: 'accepted' }, offerId, booking: { ...booking, ...assigned }, deviceHash, nowMs, known }), changed: 'accepted', offer, known };
   });
   const { known: viaApp, ...answer } = answered;
-  return viaApp ? { ...answer, result: { ...answer.result, known: true } } : answer;
+  if (viaApp) return { ...answer, result: { ...answer.result, known: true } };
+  return keepsPhone && answer.result.state === 'open' ? { ...answer, result: { ...answer.result, keepsPhone } } : answer;
+}
+
+/**
+ * 5분마다: 운행이 끝났거나, 취소됐거나, 이제 이 기사님 배차가 아닌 링크 기록에서 기사님 번호를 지운다. 스위치를 꺼도 돈다.
+ * @param {{ db: any, FieldValue: any, nowMs?: number }} args
+ */
+export async function sweepDriverPhones({ db, FieldValue, nowMs = Date.now() }) {
+  const due = await db.collection(DRIVER_OFFERS).where('phoneCheckAtMs', '<=', nowMs).limit(100).get();
+  let forgotten = 0;
+  for (const doc of due.docs) {
+    // 지금 예약의 날짜로 다시 센다. 손님이 날짜를 미뤘으면 그만큼 더 둔다
+    if (await db.runTransaction(async (tx) => {
+      const fresh = await tx.get(doc.ref);
+      if (!fresh.exists) return false;
+      const snap = await tx.get(db.collection('bookings').doc(fresh.data().orderID));
+      const until = phoneDueMs(snap.exists ? snap.data() : null, fresh.data(), doc.id, nowMs);
+      tx.update(doc.ref, until > nowMs ? { phoneCheckAtMs: Math.min(until, nowMs + PHONE_CHECK_MS) } : forgetPhone(FieldValue));
+      return until <= nowMs;
+    })) forgotten++;
+  }
+  return { forgotten };
 }
 
 /** 금액 기록을 이제 지워도 되는 마지막 해(한국 시간). 2027년 운행은 2028-03-31 신고, 2033-03-31 까지 두고 4월 1일부터 지운다. */

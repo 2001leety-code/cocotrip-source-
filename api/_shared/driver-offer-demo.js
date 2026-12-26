@@ -29,5 +29,5 @@ export function demoOffer(token, action) {
     return { state: 'accepted', driverName: '김가짜', payKrw, summary: offerSummary(BOOKING), details: offerDetails(BOOKING, offerGuestTexts(BOOKING).map((item) => item.key)), stops: offerStops({ memo: 'Tour: Seoul City Full-Day Tour' }), changedAfter: false, closesInMs: 7 * 24 * 60 * 60_000 };
   }
   if (name[1] !== 'open') return { state: 'invalid' };
-  return action === 'reject' ? { state: 'rejected' } : { state: 'open', driverName: '김가짜', payKrw, summary: offerSummary(BOOKING), seen: 'demo', msLeft: 28 * 60_000 };
+  return action === 'reject' ? { state: 'rejected' } : { state: 'open', driverName: '김가짜', payKrw, summary: offerSummary(BOOKING), seen: 'demo', keepsPhone: true, msLeft: 28 * 60_000 };
 }
