@@ -30,7 +30,7 @@ import { sendEmail } from './_send-email.js';
 import { USD_TO_KRW } from './_shared/exchange-rate.js';
 import { sendDispatchToDriver, broadcastDispatchToDrivers } from './_shared/dispatch-helpers.js';
 import { concertVanDriverLines, isConcertVanReturn } from './_shared/concert-van.js';
-import { isUnassigned } from './_crons/dispatch-reminder.js';
+import { fetchUnassignedBookings } from './_crons/dispatch-reminder.js';
 import { bookingGuestName } from './_shared/booking-contact.js';
 import { morningBriefingTask } from './_crons/morning-briefing.js';
 import { resolveDecision, DECISION_COLLECTION } from './_shared/decisionQueue.js';
@@ -927,6 +927,8 @@ function thisMonthKst() {
   return todayKstDate().slice(0, 7);
 }
 
+const BOOKINGS_LIMIT = 200;
+
 // /bookings [YYYY-MM-DD] — 특정 일자 예약 목록
 async function handleBookingsCommand(botToken, p) {
   const date = p.args[0] || todayKstDate();
@@ -939,9 +941,10 @@ async function handleBookingsCommand(botToken, p) {
   const db = initAdminDb('telegram-admin');
   if (!db) throw new Error('Firestore unavailable');
 
+  // 날짜 한 칸으로만 묻고 최신순은 코드에서 맞춘다 — orderBy('createdAt') 를 더하면 없는 복합 색인이 필요해 조회가 실패한다.
   const snap = await db.collection('bookings')
     .where('tourDate', '==', date)
-    .orderBy('createdAt', 'desc')
+    .limit(BOOKINGS_LIMIT + 1)
     .get();
 
   if (snap.empty) {
@@ -949,11 +952,15 @@ async function handleBookingsCommand(botToken, p) {
     return;
   }
 
-  const lines = [`<b>${date} 예약 (${snap.size}건)</b>\n`];
+  const more = snap.docs.length > BOOKINGS_LIMIT;
+  const docs = snap.docs.slice(0, BOOKINGS_LIMIT)
+    .sort((x, y) => (bookingCreatedMs(y.data()) || 0) - (bookingCreatedMs(x.data()) || 0));
+  const lines = [`<b>${date} 예약 (${docs.length}건${more ? ' 넘음' : ''})</b>\n`];
+  if (more) lines.push(`⚠️ 예약이 ${BOOKINGS_LIMIT}건을 넘어 일부만 보여요. 아래 매출도 일부예요. 전체는 관리자 화면에서 봐 주세요.\n`);
   let totalUSD = 0;
   let cancelledCnt = 0;
 
-  snap.forEach((doc) => {
+  docs.forEach((doc) => {
     const b = doc.data();
     const status = (b.adminStatus || b.status || '').toLowerCase();
     const isCancel = status === 'canceled' || status === 'cancelled';
@@ -964,11 +971,11 @@ async function handleBookingsCommand(botToken, p) {
       : status === 'completed' ? '✓'
       : status === 'pending' ? '⏳'
       : '●';
-    const driverInfo = b.driver ? ` | ${b.driver}` : ' | 미배정';
+    const driverInfo = b.driver ? ` | ${escapeHtmlLocal(b.driver)}` : ' | 미배정';
 
     lines.push(
       `${statusIcon} <code>${doc.id.slice(0, 18)}</code>\n` +
-      `  ${b.productType || '-'} · ${b.paxCount || '?'}명${driverInfo}\n` +
+      `  ${escapeHtmlLocal(b.productType || '-')} · ${b.paxCount || '?'}명${driverInfo}\n` +
       `  ${escapeHtmlLocal(bookingGuestName(b) || b.userEmail || '-')} · ${usdText(b)}`
     );
   });
@@ -1490,7 +1497,7 @@ async function handlePendingDispatchCommand(botToken, p) {
 }
 
 // /unassigned [일수] — 다가오는 운행 중 기사 미배정 (기본 7일, 1~30 clamp) (읽기 전용)
-//   isUnassigned SSOT = dispatch-reminder cron 과 동일 판정. 쿼리도 fetchUnassignedBookings 와 동일 패턴.
+//   조회와 판정 모두 아침·저녁 배차 알림(dispatch-reminder.js fetchUnassignedBookings)과 같은 함수다.
 export async function handleUnassignedCommand(botToken, p) {
   let days = 7;
   const arg = (p.args[0] || '').trim();
@@ -1499,38 +1506,14 @@ export async function handleUnassignedCommand(botToken, p) {
   const db = initAdminDb('telegram-admin');
   if (!db) throw new Error('Firestore unavailable');
 
-  // tourDate 범위 = today(inclusive) ~ until(inclusive). 둘 다 '>='/'<=' 라 양끝 포함.
-  const today = todayKstDate();
-  const until = addDaysKst(today, days);
-
-  let snap;
+  let result;
   try {
-    // dispatch-reminder fetchUnassignedBookings 와 동일 쿼리 (status+tourDate composite index 재사용).
-    // 인덱스 미존재/오류 시 graceful (dispatch-reminder.js L73-77 패턴).
-    snap = await db.collection('bookings')
-      .where('status', '==', 'CONFIRMED')
-      .where('tourDate', '>=', today)
-      .where('tourDate', '<=', until)
-      .get();
+    result = await fetchUnassignedBookings(db, days);
   } catch (err) {
     await sendBotMessage(botToken, p.chatId, `미배차 조회 실패: ${escapeHtmlLocal(err.message)}`);
     return;
   }
-
-  const rows = [];
-  snap.forEach((doc) => {
-    const b = doc.data();
-    if (!isUnassigned(b)) return;
-    rows.push({
-      id: doc.id,
-      bookingRef: b.bookingRef || doc.id,
-      customerName: bookingGuestName(b) || '-', // 2026-12-11 결정 d: 폼(여권) 이름 먼저 — dispatch-reminder 와 같게
-      productType: b.productType || b.product || '-',
-      tourDate: b.tourDate || '-',
-      paxCount: b.paxCount || '?',
-    });
-  });
-  rows.sort((a, b) => String(a.tourDate).localeCompare(String(b.tourDate)));
+  const { found: rows, today, until } = result; // today ~ until 양끝 포함
 
   if (rows.length === 0) {
     await sendBotMessage(botToken, p.chatId, `✅ ${today} ~ ${until} 미배정 운행 없음. 👍`);
@@ -1541,7 +1524,7 @@ export async function handleUnassignedCommand(botToken, p) {
   let curDate = '';
   rows.forEach((b) => {
     if (b.tourDate !== curDate) { curDate = b.tourDate; lines.push(`<b>${curDate}</b>`); }
-    lines.push(` <code>${String(b.bookingRef).slice(0, 20)}</code> · ${escapeHtmlLocal(b.customerName)} · ${b.productType} · ${b.paxCount}명`);
+    lines.push(` <code>${String(b.bookingRef).slice(0, 20)}</code> · ${escapeHtmlLocal(b.customerName)} · ${escapeHtmlLocal(b.productType)} · ${b.paxCount}명${b.dispatchNote ? ` · ${escapeHtmlLocal(b.dispatchNote)}` : ''}`);
   });
   await sendBotMessage(botToken, p.chatId, truncTelegram(lines.join('\n')));
 }
@@ -1938,6 +1921,8 @@ async function handleCsAdd(botToken, p) {
     `이슈: ${issue}`);
 }
 
+const WHOIS_DISPATCH_LIMIT = 500; // 7일 동안 모든 기사에게 보낸 배차
+
 // /whois <chatId> — 빠른 기사 조회
 async function handleWhois(botToken, p) {
   if (p.args.length < 1) {
@@ -1966,13 +1951,17 @@ async function handleWhois(botToken, p) {
 
   // 최근 1주일 배차 이력
   const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  // 보낸 때 한 칸으로만 묻고 이 기사 것은 코드에서 고른다 — driverChatId 를 where 에 더하면 없는 복합 색인이 필요해 조회가 실패한다.
   const dispatches = await db.collection('dispatch_messages')
-    .where('driverChatId', '==', Number(chatId))
     .where('sentAt', '>=', weekAgo)
+    .orderBy('sentAt', 'desc')
+    .limit(WHOIS_DISPATCH_LIMIT + 1)
     .get();
+  const more = dispatches.docs.length > WHOIS_DISPATCH_LIMIT;
 
   const stats = { sent: 0, accepted: 0, rejected: 0, expired: 0 };
-  dispatches.forEach((doc) => {
+  dispatches.docs.slice(0, WHOIS_DISPATCH_LIMIT).forEach((doc) => {
+    if (Number(doc.data().driverChatId) !== Number(chatId)) return;
     const s = doc.data().status || 'sent';
     if (stats[s] !== undefined) stats[s]++;
   });
@@ -1991,7 +1980,8 @@ async function handleWhois(botToken, p) {
     `발송: ${stats.sent}건\n` +
     `수락: ${stats.accepted}건\n` +
     `거절: ${stats.rejected}건\n` +
-    `만료: ${stats.expired}건`);
+    `만료: ${stats.expired}건` +
+    (more ? `\n⚠️ 배차가 많아 모든 기사 것을 합쳐 최근 ${WHOIS_DISPATCH_LIMIT}건까지만 보고 세었어요. 실제는 더 많을 수 있어요.` : ''));
 }
 
 // /cs_resolve <ticketId>
