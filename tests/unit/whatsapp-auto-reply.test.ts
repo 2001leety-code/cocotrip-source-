@@ -305,15 +305,21 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     await context.post('나란히 앉을 수 있나요?');
     await context.settle();
     expect(context.rows().at(-1)).toMatchObject({ care: false, personal: false });
-    for (const text of ['아이가 열 나요. 투어를 바꿀 수 있나요?', '아이가 38.5 열나는데 택시 어떻게 불러요?', '39 열났어요', '38.5 열이 나요', '아이 체온이 39도예요', 'My kid has 38.5', 'He is running a temperature', 'She threw up', '39度熱あります', '孩子39度了', '38.5도 열나요']) {
+    for (const text of ['아이가 열 나요. 투어를 바꿀 수 있나요?', '아이가 38.5 열나는데 택시 어떻게 불러요?', '39 열났어요', '38.5 열이 나요', '아이가 39 열이 계속 나요. 택시 어떻게 불러요?', '아이가 39도 열이 계속 나요', '열도 있고 기침도 해요', 'My son keeps coughing', '子供が車酔いします', '孩子晕车', '아이 체온이 39도예요', 'My kid has 38.5', 'He is running a temperature', 'She threw up', '39度熱あります', '孩子39度了', '38.5도 열나요']) {
       const ill = setup();
       await ill.ask('We stay at the Zerqon hotel');
       await ill.ask(text);
       expect(ill.rows().at(-1), text).toMatchObject({ care: true, personal: true, menu: [] });
+      expect(ill.sent.map(item => item.text).join('\n'), text).not.toContain(byId.get('INFO-23')?.ko);
+      const first = setup();
+      await first.ask(text);
+      expect([...ill.prompts, ...ill.translations, ...first.prompts, ...first.translations], text).toHaveLength(0);
     }
-    const museum = setup();
-    await museum.ask('미술관에 주차장이 없나요?');
-    expect(museum.rows().at(-1)).toMatchObject({ care: false });
+    for (const text of ['미술관에 주차장이 없나요?', '스타리아 2열이나 3열에 카시트 설치되나요?', '38도선 DMZ 투어에 여권이 필요한가요?', '저희는 열 명이에요', '열 시에 출발하나요?', '膝の上でもいいですか']) {
+      const well = setup();
+      await well.ask(text);
+      expect(well.rows().at(-1), text).toMatchObject({ care: false });
+    }
   });
   it('an old message that no run ever judged counts, however many came after it', async () => {
     const context = setup();
