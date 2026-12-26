@@ -10,7 +10,6 @@
  * 누구에게나 같은 한 가지 답이고 담당자도 부른다: 취소·변경·환불(CHANGE), 가격·예약(QUOTE-1), 아프거나 다침(119·112 먼저).
  */
 import { DIETARY, FOOD_ENTRY, cleanEntryIds, customerLanguage, loadDraftEntries } from './support-manual-draft.js';
-import { namesNight } from './night-hours.js';
 import { MANUAL_HANDOFF } from './support-manual.js';
 import { CHAT_PRICE_TOURS } from './support-manual-prices.js';
 import { COCOTRIP_WHATSAPP_URL } from '../../src/lib/charterFirst.js';
@@ -434,13 +433,10 @@ export function composeChatReply({ raw, entries, customerText, earlier = [], onT
   const answers = known && ['answer', 'partial'].includes(choice.status);
   const picked = answers ? ids.filter(id => !(id === TAX_ENTRY && tax) && !(id === LOST_ENTRY && back) && ![EMERGENCY_ENTRY, QUOTE_ENTRY].includes(id) && !/^(?:CXL|CHG)-/.test(id)) : [];
   const kept = picked.slice(0, CHAT_MAX_ENTRIES).filter(id => !(danger && sellsOnline(byId.get(id))));
-  // "Which airports?" is no answer to "can you pick us up at 2 am?": Claude picked AIR-1 without AIR-11 (2026-12-27). The night answer goes first.
-  // With four answers already there it takes the place of AIR-1, so that no other question loses its answer, and our team looks at the rest.
-  let gaveWay = false;
-  if (kept.includes('AIR-1') && !ids.includes(NIGHT_ENTRY) && byId.has(NIGHT_ENTRY) && !danger && namesNight(text)) {
-    gaveWay = kept.length >= CHAT_MAX_ENTRIES;
-    if (gaveWay) kept.splice(kept.indexOf('AIR-1'), 1);
-    kept.unshift(NIGHT_ENTRY);
+  // "Which airports?" (AIR-1) alone is no answer to "can you pick us up at 2 am?", and Claude picked just that (2026-12-27). No reading of clock times in four
+  // languages: whoever reads about pickups also reads when we drive and which hours cost more. Not for a guest who waits for the driver now.
+  if (kept.includes('AIR-1') && !ids.includes(NIGHT_ENTRY) && byId.has(NIGHT_ENTRY) && !danger && !onTheSpot && kept.length < CHAT_MAX_ENTRIES) {
+    kept.splice(kept.indexOf('AIR-1') + 1, 0, NIGHT_ENTRY);
   }
   // Food safety: a message that names a diet or an allergy always gets the entry that promises nothing.
   if (known && dietary && !kept.includes(FOOD_ENTRY) && byId.has(FOOD_ENTRY)) kept.push(FOOD_ENTRY);
@@ -456,7 +452,7 @@ export function composeChatReply({ raw, entries, customerText, earlier = [], onT
     ...kept.map(id => byId.get(id)),
     ...(quote ? [QUOTE] : []),
   ];
-  const partial = !known || quote || choice.status !== 'answer' || kept.length < picked.length || gaveWay || (dietary && !ids.includes(FOOD_ENTRY))
+  const partial = !known || quote || choice.status !== 'answer' || kept.length < picked.length || (dietary && !ids.includes(FOOD_ENTRY))
     || (givenMoney && !tax) || (tax && (asksBack(text) || asksRefundOrChange(text) || GAVE_MONEY.test(text.replace(TAX_REFUND, ' '))));
   const whole = !(changes || back || tax || kept.length || quote);
   if (whole) blocks.push(waiting && !danger ? ON_THE_SPOT_REST : HANDOFF_REPLY);
