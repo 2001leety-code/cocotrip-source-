@@ -2452,7 +2452,7 @@
     "mbDetailCompletedNote": "行程已完成。希望您玩得开心！",
     "mbDetailDownloadVoucher": "下载凭证",
     "mbCancelReasonPrompt": "取消原因（选填）:",
-    "mbCancelConfirm": "确定取消此预订？\n退款 {pct}% · 约 ₩{amt}\n将在7-10个工作日内通过PayPal退款。",
+    "mbCancelConfirm": "确定取消此预订？\n退款 {pct}% · 约 ₩{amt}\n将在{min}-{max}个工作日内通过PayPal退款。",
     "mbCancelModalConfirm": "是，取消预订",
     "mbCancelModalKeep": "保留预订",
     "modifyModalTitle": "修改预订",
