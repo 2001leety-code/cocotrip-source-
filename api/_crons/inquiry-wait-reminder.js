@@ -205,7 +205,9 @@ async function inboxWaits({ db, documentId }, fromMs, context) {
       let unverified = botUnknown || replies.some((reply) => !accepted.includes(reply) && !sending.includes(reply) && ['sending', 'outcome_unknown'].includes(reply.status));
       if (rows.length && rows[0].data.channel === 'email') {
         try {
-          const { sent, guest } = await gmailThread(readThread, rows[0].config, rows);
+          const { sent: allSent, guest } = await gmailThread(readThread, rows[0].config, rows);
+          // 관리 화면에서 보낸 답장은 위에서 이미 셌다. 봇의 글을 찾기 전에 먼저 빼야 봇의 글로 잘못 보지 않는다. 여기서는 Gmail 에서 직접 보낸 답만 본다.
+          const sent = allSent.filter(({ at, automatic }) => automatic || !accepted.some((reply) => at >= reply.approvedAtMs - 1000 && at <= reply.updatedAtMs + 1000));
           // 봇이 보낸 답도 Gmail 의 보낸 글이다. 사람이 답한 것으로 세면 그사이 온 손님 글의 알림이 사라진다(email-auto-reply.js 가 번호와 시각을 남긴다).
           const bot = (await Promise.all(all.slice(-30).map((row) => db.collection(AUTO_REPLIES).doc(row.id).get()))).map((mark) => mark.data()).filter((mark) => mark?.sendingAtMs);
           const botIds = new Set(bot.map((mark) => mark.sentMessageId).filter(Boolean));
@@ -220,9 +222,7 @@ async function inboxWaits({ db, documentId }, fromMs, context) {
             const last = sent.filter(({ id, at }) => at >= mark.sendingAtMs - 1000 && !botIds.has(id)).sort((x, y) => y.at - x.at)[0];
             if (last) botIds.add(last.id);
           }
-          const sentAtMs = sent.filter(({ id, automatic }) => !automatic && !botIds.has(id)).map(({ at }) => at);
-          // 관리 화면에서 보낸 답장은 위에서 이미 셌다. 여기서는 Gmail 에서 직접 보낸 답만 본다.
-          const repliedAtMs = Math.max(0, ...sentAtMs.filter((at) => !accepted.some((reply) => at >= reply.approvedAtMs - 1000 && at <= reply.updatedAtMs + 1000)));
+          const repliedAtMs = Math.max(0, ...sent.filter(({ id, automatic }) => !automatic && !botIds.has(id)).map(({ at }) => at));
           rows = rows.filter((row) => guest.has(row.data.providerMessageId) && row.at > repliedAtMs);
           unverified = unsure.length > 0;
         } catch { unverified = true; } // 놓치는 것보다 한 번 더 알리는 편이 낫다. 글에 "확인하지 못했다"고 적는다.
