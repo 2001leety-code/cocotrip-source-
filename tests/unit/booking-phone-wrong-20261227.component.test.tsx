@@ -49,6 +49,20 @@ describe('BookingInfoForm 전화 칸 안내', () => {
     expect(typing.getAttribute('aria-invalid')).toBe('true');
   });
 
+  it('국가번호를 바꾸러 나갔다 돌아와 적는 동안에는 말하지 않고, 나갈 때 다시 본다', () => {
+    const view = render(<Form lang="en" />);
+    const tel = telOf(view.container);
+    fireEvent.focus(tel);
+    fireEvent.blur(tel); // 빈 채로 나감
+    fireEvent.focus(tel);
+    fireEvent.change(tel, { target: { value: '55' } });
+    expect(view.queryByRole('alert')).toBeNull();
+    fireEvent.blur(tel);
+    expect(view.queryByRole('alert')).not.toBeNull();
+    fireEvent.focus(tel); // 고치러 돌아오면 끈다
+    expect(view.queryByRole('alert')).toBeNull();
+  });
+
   it('번호가 두 번 붙어도 알려 주고, 고치면 바로 사라진다', () => {
     const view = render(<Form lang="en" />);
     const tel = telOf(view.container);

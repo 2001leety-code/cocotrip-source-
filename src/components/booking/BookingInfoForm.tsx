@@ -476,7 +476,7 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
   }
 
   // dial 또는 번호 변경 시 합성값 emit — "+{dial} {national}" (공백 1개, leading 0 strip, 이중 prefix strip).
-  // 적고 나간 번호가 전화번호 꼴이 아니면 그 칸 바로 밑에서 알려 준다 (적는 도중에는 말하지 않는다).
+  // 적고 나간 번호가 전화번호 꼴이 아니면 그 칸 바로 밑에서 알려 준다. 다시 들어와 적는 동안에는 끈다(국가번호를 바꾸고 온 손님).
   const [phoneLeft, setPhoneLeft] = useState(false);
   const phoneWrong = phoneLeft && !!localNumber.trim() && !isValidInternationalPhone(composePhoneValue(selDial, normalizeNationalNumber(localNumber, selDial)));
   const emitPhone = (dial: string, rawNumber: string) => {
@@ -644,7 +644,7 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
                   style={{ ...C.input, flex: '1 1 auto', minWidth: 0 }}
                   aria-invalid={phoneWrong || undefined}
                   aria-describedby={phoneWrong ? `${phoneId}-wrong` : undefined}
-                  onFocus={focusable}
+                  onFocus={(e) => { focusable(e); setPhoneLeft(false); }}
                   onBlur={(e) => { blurable(e); setPhoneLeft(true); }}
                 />
               </div>
