@@ -156,6 +156,24 @@ describe('수락', () => {
     expect(paid).toEqual([['김기사', PAY, NOW + MIN], ['이기사', 88_000, 0]]);
   });
 
+  it('해를 넘겨 날짜를 바꾸고 곧바로 기사님을 바꿔도 앞 기사님의 금액 기록은 바뀐 날짜로 남는다', async () => {
+    const w = await setup();
+    await w.accept(w.tokens[0], secret());
+    await w.db.collection('bookings').doc('ORD-1').update({ tourDate: '2028-01-02', tourEndDate: '2028-01-03' });
+    const firstDay = w.booking().tourDate;
+    const again = await createDriverOffers({ db: w.db, FieldValue, payKrw: 88_000, orderID: 'ORD-1', drivers: [{ name: '이기사', phone: PHONE.이기사 }], origin: 'https://x.test', nowMs: NOW + MIN, replace: dispatchKey(w.booking()), lastDay: '2028-01-03', trip: tripKey(w.booking()) });
+    expect([firstDay, again.ok]).toEqual(['2028-01-02', true]);
+    expect([...w.db.docs].filter(([k]) => k.startsWith('driver_pay_records/')).map(([, d]) => [d.data.tourDate, d.data.releasedAtMs])).toEqual([['2028-01-03', NOW + MIN]]);
+  });
+
+  it('기사님을 바꾸면서 마지막 날도 늘리면 앞 기사님의 금액 기록도 새 마지막 날로 남는다', async () => {
+    const w = await setup();
+    await w.accept(w.tokens[0], secret());
+    await w.db.collection('bookings').doc('ORD-1').update({ tourDate: '2027-12-31', tourEndDate: '2027-12-31' });
+    expect((await createDriverOffers({ db: w.db, FieldValue, payKrw: 88_000, orderID: 'ORD-1', drivers: [{ name: '이기사', phone: PHONE.이기사 }], origin: 'https://x.test', nowMs: NOW + MIN, replace: dispatchKey(w.booking()), lastDay: '2028-01-02', trip: tripKey(w.booking()) })).ok).toBe(true);
+    expect([...w.db.docs].filter(([k]) => k.startsWith('driver_pay_records/')).map(([, d]) => d.data.tourDate)).toEqual(['2028-01-02']);
+  });
+
   it('배차를 풀면 앞 차수에 보낸 링크와 텔레그램 요청이 모두 닫힌다', async () => {
     const w = await setup(BOOKING, ['이기사', '최기사']);
     const late = secret();
@@ -853,7 +871,7 @@ describe('거절·만료·점검', () => {
     const sweep = (nowMs: number) => sweepDriverOffers({ db: w.db, FieldValue, nowMs, onNobody: async (id: string) => { told.push(id); } });
     await sweep(NOW + 29 * MIN);
     expect(told).toEqual([]);
-    expect(await sweep(NOW + 31 * MIN)).toEqual({ expired: 4, unanswered: 1, deleted: 0 });
+    expect(await sweep(NOW + 31 * MIN)).toEqual({ expired: 4, unanswered: 1, deleted: 0, payDeleted: 0 });
     await sweep(NOW + 36 * MIN);
     expect(told).toEqual(['ORD-1']);
     expect((await sweep(NOW + 11 * DAY)).deleted).toBe(0);

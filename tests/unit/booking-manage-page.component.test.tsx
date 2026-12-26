@@ -148,6 +148,18 @@ describe('/booking/manage', () => {
     expect(screen.queryByRole('button', { name: copy.bmCancelCta })).toBeNull();
   });
 
+  it('the refund already failed (409 REFUND_DELAYED) → says it is delayed, not "already handled"', async () => {
+    manageFetchMock
+      .mockResolvedValueOnce(lookupOk())
+      .mockResolvedValueOnce(lookupOk())
+      .mockResolvedValueOnce(reply(409, { ok: false, code: 'REFUND_DELAYED', error: 'x' }))
+      .mockResolvedValueOnce(lookupOk({ canRefund: false, refundPercent: 0 }));
+    renderPage();
+    await openAndConfirm();
+    expect(await screen.findByText(copy.bmRefundDelayedNote)).toBeTruthy();
+    expect(screen.queryByText(copy.bmCancelConflict)).toBeNull();
+  });
+
   it('cancel 5xx → error screen; "check again" retries the lookup only (no second cancel)', async () => {
     manageFetchMock
       .mockResolvedValueOnce(lookupOk())

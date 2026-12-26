@@ -163,6 +163,7 @@ describe('what a person answers', () => {
   it.each<[string, (context: any) => any, string]>([
     ['a photo', c => c.message('', { attachments: [{ type: 'image', payload: { url: 'https://cdn.example/x' } }] }), 'NOT_TEXT'],
     ['words about our story', c => c.message('wow', { reply_to: { story: { id: '1', url: 'https://cdn.example/s' } } }), 'NOT_TEXT'],
+    ['a diet in everyday words', c => c.message('My son cannot drink milk. Is there WiFi in the van?'), 'PERSONAL'],
     ['health', c => c.message('My mother uses a wheelchair. Is there WiFi?'), 'PERSONAL'], ['a person asked for', c => c.message('HUMAN please'), 'PERSON_ASKED'],
     ['a name', c => c.message('私は山田です。WiFiはありますか？'), 'NOT_FOR_AI'],
     ['a contact', c => c.message('Is there WiFi? My LINE is grace77'), 'NOT_FOR_AI'], ['an old message', c => c.message('Is there WiFi in the van?', {}, { at: NOW - 31 * 60_000 }), 'OLD'],

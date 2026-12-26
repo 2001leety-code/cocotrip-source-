@@ -123,6 +123,14 @@ describe('이벤트 멱등 — 같은 이벤트/같은 환불은 한 번만', ()
     expect(db.__get(`bookings/${ORDER}`)!.refundedUSDTotal).toBe(5);
   });
 
+  it('처리 중이라던 같은 환불이 끝났다고 다시 오면 금액은 그대로 두고 상태만 새로 적는다', async () => {
+    const db = createFakeFirestore(seedBooking());
+    await applyRefundEvent(ev({ db, eventId: 'EVT-1', refundId: 'REF-SAME', refundedUSD: 5, refundStatus: 'PENDING' }));
+    expect(db.__get(`bookings/${ORDER}`)!.lastRefundStatus).toBe('PENDING');
+    await applyRefundEvent(ev({ db, eventId: 'EVT-2', refundId: 'REF-SAME', refundedUSD: 5, refundStatus: 'COMPLETED' }));
+    expect(db.__get(`bookings/${ORDER}`)).toMatchObject({ lastRefundStatus: 'COMPLETED', refundedUSDTotal: 5 });
+  });
+
   it('다른 eventId 지만 같은 refundId 면 두 번 누적하지 않는다', async () => {
     const db = createFakeFirestore(seedBooking());
     const first = await applyRefundEvent(ev({ db, eventId: 'EVT-1', refundId: 'REF-SAME', refundedUSD: 5 }));

@@ -20,7 +20,7 @@
  */
 import {
   AUTO_CHANNELS, AUTO_REPLIES, AUTO_REPLY_COUNTERS, LANGUAGES, UNSENT_TEXT_MS, WANTS_PERSON, asksForChange, channelOpen, channelOpenMs,
-  counterIds, decideAnswer, receiptStatus, sendOnce, writtenSinceOpen,
+  counterIds, decideAnswer, namesCare, receiptStatus, sendOnce, writtenSinceOpen,
 } from './auto-reply-center.js';
 import { gmailClient } from './company-gmail-inbox.js';
 import { COMPANY_GMAIL_ACCOUNT, NOT_GUEST_LABELS, readCompanyGmailInboxConfig } from './company-gmail-inbox-registry.js';
@@ -31,7 +31,7 @@ import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS, externalInboxReplyDocId } from './external-inbox-reply-workflow.js';
 import { isOwnName, mayNameSomebody } from './guest-names.js';
 import { rollingRecipientRefs, sentWithinADay } from './inquiry-auto-ack.js';
-import { namesPersonalMatter, soundsHurt } from './support-chat.js';
+import { soundsHurt } from './support-chat.js';
 import { keepFromAi } from './whatsapp-message-korean.js';
 
 const FRESH_MS = 30 * 60_000;
@@ -235,7 +235,7 @@ async function answerMail(input) {
     // alertOwed: the alert did not get out, so alertStuckAutoReplies tries it again every 5 minutes.
     return hand('PERSONAL', rang === true ? {} : { reason: 'danger', alertOwed: true });
   }
-  if (namesPersonalMatter(everything)) return hand('PERSONAL');
+  if (namesCare(everything)) return hand('PERSONAL');
   if (WANTS_PERSON.test(everything) || everything.split('\n').some(line => WANTS_PERSON.test(line))) return hand('PERSON_ASKED');
   if (asksForChange(everything)) return hand('CHANGE_ASKED');
   const name = nameOf(headerValues(mail.headers, 'from')[0]);

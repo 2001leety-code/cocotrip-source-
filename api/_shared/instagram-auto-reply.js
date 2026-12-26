@@ -10,12 +10,12 @@
  * 받은 지 24시간이 넘은 글에는 보낼 수 없다(Meta 규칙). 봇은 30분이 넘은 글에 답하지 않는다.
  */
 import {
-  AUTO_CHANNELS, AUTO_REPLIES, AUTO_REPLY_COUNTERS, LANGUAGES, UNSENT_TEXT_MS, WANTS_PERSON, counterIds, decideAnswer, receiptStatus, sendOnce,
+  AUTO_CHANNELS, AUTO_REPLIES, AUTO_REPLY_COUNTERS, LANGUAGES, UNSENT_TEXT_MS, WANTS_PERSON, counterIds, decideAnswer, namesCare, receiptStatus, sendOnce,
 } from './auto-reply-center.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { mayNameSomebody } from './guest-names.js';
 import { INSTAGRAM_SENDING_MS, INSTAGRAM_WINDOW_MS, fitsInstagram, markStaffAnswer, readTalk, settleUnknownSend, wordsHash, writeTalk } from './instagram-inbox.js';
-import { namesPersonalMatter, soundsHurt } from './support-chat.js';
+import { soundsHurt } from './support-chat.js';
 import { keepFromAi } from './whatsapp-message-korean.js';
 
 const DEBOUNCE_MS = 3000;
@@ -69,7 +69,7 @@ async function claim(input) {
       : taken.some(row => nowMs - row.data.sourceAtMs > FRESH_MS) ? 'OLD'
         : taken.some(row => messages.get(row.id).kind !== 'text' || messages.get(row.id).truncated) ? 'NOT_TEXT'
           : answered.length >= AUTO_CHANNELS.instagram.limits.session ? 'LIMIT'
-            : says(namesPersonalMatter) ? 'PERSONAL' : says(text => WANTS_PERSON.test(text)) ? 'PERSON_ASKED' : says(text => keepFromAi(text) || mayNameSomebody(text)) ? 'NOT_FOR_AI' : '';
+            : says(namesCare) ? 'PERSONAL' : says(text => WANTS_PERSON.test(text)) ? 'PERSON_ASKED' : says(text => keepFromAi(text) || mayNameSomebody(text)) ? 'NOT_FOR_AI' : '';
     for (const row of taken) tx.set(row.ref, { status: stop ? 'handed' : 'answering', answeredBy: messageId, reason: stop, updatedAtMs: nowMs }, { merge: true });
     if (stop) writeTalk(tx, db, caseId, { ...talk, handedAtMs: nowMs }, nowMs);
     const earlier = answered.slice(-3).map(row => messages.get(row.id)?.text || '').filter(Boolean);

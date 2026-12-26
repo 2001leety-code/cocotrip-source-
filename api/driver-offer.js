@@ -12,9 +12,9 @@ import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
 import { notify } from './_shared/notify.js';
 import { escapeTelegram as esc } from './_shared/escape.js';
-import { memberById, tellMember } from './_shared/dispatch-members.js';
+import { memberById, renewSession, tellMember } from './_shared/dispatch-members.js';
 import { handlePartnerOffer, partnerNews } from './_shared/partner-dispatch.js';
-import { sessionOf } from './_shared/dispatch-member-keys.js';
+import { sessionCookie, sessionOf } from './_shared/dispatch-member-keys.js';
 import { handleDriverOffer } from './_shared/driver-offer.js';
 import { guestDayBeforeNow } from './_crons/guest-day-before.js';
 import { settleAlert } from './_shared/after-response.js';
@@ -34,8 +34,8 @@ const PRIVATE = {
 };
 const ACTIONS = new Set(['view', 'guest', 'accept', 'reject', 'step']);
 
-function json(res, status, payload) {
-  res.writeHead(status, { ...PRIVATE, 'Content-Type': 'application/json; charset=utf-8' });
+function json(res, status, payload, more = {}) {
+  res.writeHead(status, { ...PRIVATE, ...more, 'Content-Type': 'application/json; charset=utf-8' });
   return res.end(JSON.stringify(payload));
 }
 
@@ -71,11 +71,15 @@ export default async function handler(req, res) {
     const db = initAdminDb('driver-offer');
     if (!db) throw new Error('Firestore unavailable');
     const session = sessionOf(req);
+    const renew = async ({ known }) => { // 배차 알림으로 연 화면이다. 물을 때마다 쓴 것으로 적는다. 못 늘려도 답은 준다
+      const fresh = known ? await renewSession(db, token, session).catch(() => '') : '';
+      return fresh ? { 'Set-Cookie': sessionCookie(fresh) } : {};
+    };
     const { result, changed, nobody, offer } = await handleDriverOffer({ db, FieldValue, action, token, device, seen, phone, step, session });
     if (result.state === 'invalid') { // 우리 예약의 링크가 아니면 초대한 사장님이 올린 배차인지 본다
       const partner = await handlePartnerOffer({ db, action, token, device, seen, phone, step, session });
       if (partner.changed) await tellOwner(db, partner);
-      return json(res, 200, { ok: true, data: partner.result });
+      return json(res, 200, { ok: true, data: partner.result }, await renew(partner.result));
     }
     // 저장이 끝난 뒤에만 알린다. 알림이 실패해도 수락은 그대로다.
     if (changed === 'step') await notify('dispatch', `🚗 ${esc(offer.driverName)} 기사님이 ${stepNews(step)}\n${esc(offer.orderID)}`).catch((err) => console.warn('[driver-offer] notify 실패:', err.message));
@@ -89,7 +93,7 @@ export default async function handler(req, res) {
       await notify('dispatch', text + alone, nobody ? { ownerAlert: 'driver_unassigned' } : undefined).catch((err) => console.warn('[driver-offer] notify 실패:', err.message));
       if (changed === 'accepted') await settleAlert(guestDayBeforeNow({ db, id: offer.orderID })); // 떠나기 직전에 바뀐 기사님을 손님께 바로 알린다
     }
-    return json(res, 200, { ok: true, data: result });
+    return json(res, 200, { ok: true, data: result }, await renew(result));
   } catch (err) {
     console.error('[driver-offer] failed:', err.message); // 열쇠와 손님 정보는 남기지 않는다
     await captureError(err, { route: '/api/driver-offer', method: 'POST' });

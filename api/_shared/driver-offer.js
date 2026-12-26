@@ -37,7 +37,7 @@ import { guestTexts, shownTexts, telOf } from './driver-guest-text.js';
 import { isMultiDay, rideAsk, rideFlight, rideMissing, rideNotes, rideProduct, rideView, tripArea } from './driver-ride-notes.js';
 import { stopCards, tourStops } from './stop-notes.js';
 import { isCalendarDate, tourDateEndKstMs } from './calendar-date.js';
-import { DISPATCH_APP_FLAG, DISPATCH_MEMBERS, sessionLeftMs } from './dispatch-member-keys.js';
+import { agreedTo, DISPATCH_APP_FLAG, DISPATCH_MEMBERS, sessionLeftMs } from './dispatch-member-keys.js';
 import { getFailClosedRuntimeFlag } from './runtime-flags.js';
 import { mapQuery, rideReminder, stepsOpen, takeStep } from './ride-day.js';
 
@@ -94,6 +94,8 @@ function lastDayEndMs(booking) {
   const first = tourDateEndKstMs(booking.tourDate);
   return first === null ? null : first + (extraDays(booking, booking.tourEndDate) || 0) * DAY_MS;
 }
+/** 금액 기록에 적는 운행일. 여러 날이면 마지막 날(해를 넘기면 다음 해의 기록이다) */
+const payDay = (booking) => str(extraDays(booking, booking.tourEndDate) ? booking.tourEndDate : booking.tourDate);
 /** 이 시각부터 손님 정보를 닫고 링크 기록을 지운다. 예약이나 날짜를 읽을 수 없으면 0(바로 닫는다). */
 function deleteDueMs(booking) {
   const end = booking ? lastDayEndMs(booking) : null;
@@ -234,8 +236,8 @@ export async function createDriverOffers({ db, FieldValue, orderID, drivers, pay
         dispatchStatus: gone, dispatchOfferId: gone, dispatchedDriverId: gone, driverChatId: gone, acceptedAt: gone,
         driver: '', driverName: '', driverVehicle: '', dispatchReleasedAtMs: nowMs, updatedAt: FieldValue.serverTimestamp(),
       });
-      // 앞 기사님이 수락한 금액은 지우지 않고, 풀린 때만 적는다
-      if (booking.dispatchOfferId) tx.set(db.collection(DRIVER_PAY_RECORDS).doc(booking.dispatchOfferId), { releasedAtMs: nowMs }, { merge: true });
+      // 앞 기사님이 수락한 금액은 지우지 않고, 풀린 때만 적는다. 이 뒤로는 keepPayDay 가 맞추지 않으니 방금 적은 마지막 날까지 넣어 여기서 마지막으로 맞춘다
+      if (booking.dispatchOfferId) tx.set(db.collection(DRIVER_PAY_RECORDS).doc(booking.dispatchOfferId), { releasedAtMs: nowMs, ...(isCalendarDate(booking.tourDate) ? { tourDate: payDay(dated) } : {}) }, { merge: true });
       // 앞 차수의 텔레그램 요청도 닫는다. 답하지 않은 글로는 수락하지 못하고, 수락했던 기사 글의 손님 정보는 dispatch-sweep 이 지운다.
       for (const doc of telegram.docs) if (needsRelease(doc.data())) tx.update(doc.ref, releasePatch(doc.data(), nowMs));
     }
@@ -336,14 +338,14 @@ export async function makeOfferPass({ db, offerId, memberId, partner = false, no
   return pass;
 }
 
-/** 임시 열쇠가 가리키는 링크. 없는 열쇠면 null. 스위치가 꺼졌거나, 초대가 지워졌거나, 시간이 지났거나, 링크의 주인이 아니거나, 그 기사님으로 로그인한 브라우저가 아니면 reopen */
+/** 임시 열쇠가 가리키는 링크. 없는 열쇠면 null. 스위치가 꺼졌거나, 초대가 지워졌거나, 개인정보 글이 바뀌어 다시 동의받아야 하거나, 시간이 지났거나, 링크의 주인이 아니거나, 그 기사님으로 로그인한 브라우저가 아니면 reopen */
 async function offerByPass({ db, tx, passId, session, nowMs }) {
   const pass = await tx.get(db.collection(DRIVER_OFFER_PASSES).doc(passId));
   if (!pass.exists || pass.data().partner) return null; // 사장님 배차의 열쇠는 partner-dispatch.js 가 본다
   const { offerId, memberId, expiresAtMs } = pass.data();
   if (!(expiresAtMs > nowMs) || !(await getFailClosedRuntimeFlag(db, DISPATCH_APP_FLAG))) return { state: 'reopen' };
   const [member, offer] = [await tx.get(db.collection(DISPATCH_MEMBERS).doc(memberId)), await tx.get(db.collection(DRIVER_OFFERS).doc(offerId))];
-  if (!member.exists || !sessionLeftMs(member.data(), session, nowMs) || !offer.exists || offer.data().memberId !== memberId) return { state: 'reopen' };
+  if (!member.exists || !agreedTo(member.data(), 'driver') || !sessionLeftMs(member.data(), session, nowMs) || !offer.exists || offer.data().memberId !== memberId) return { state: 'reopen' };
   return { offerId, offer };
 }
 
@@ -476,12 +478,26 @@ export async function handleDriverOffer({ db, FieldValue, action, token, device,
       updatedAt: FieldValue.serverTimestamp(),
     });
     tx.set(db.collection(DRIVER_PAY_RECORDS).doc(offerId), {
-      orderID: offer.orderID, driverName: offer.driverName, tourDate: str(booking.tourDate), payKrw: offer.payKrw, acceptedAtMs: nowMs,
+      orderID: offer.orderID, driverName: offer.driverName, tourDate: payDay(booking), payKrw: offer.payKrw, acceptedAtMs: nowMs,
     });
     return { result: describe({ offer: { ...offer, ...answer, status: 'accepted' }, offerId, booking: { ...booking, ...assigned }, deviceHash, nowMs, known }), changed: 'accepted', offer, known };
   });
   const { known: viaApp, ...answer } = answered;
   return viaApp ? { ...answer, result: { ...answer.result, known: true } } : answer;
+}
+
+/** 금액 기록을 이제 지워도 되는 마지막 해(한국 시간). 2027년 운행은 2028-03-31 신고, 2033-03-31 까지 두고 4월 1일부터 지운다. */
+export function payYearDone(nowMs) {
+  const now = new Date(nowMs + 9 * 3_600_000);
+  return now.getUTCFullYear() - (now.getUTCMonth() >= 3 ? 6 : 7);
+}
+
+/** 수락한 뒤 예약 날짜가 바뀌었으면 금액 기록의 운행일도 맞춘다. 해가 바뀌면 지울 때도 바뀐다. 다른 기사님께 넘어간 배차의 기록은 그대로 둔다. */
+async function keepPayDay(db, offerId, booking) {
+  if (!booking || booking.dispatchOfferId !== offerId || !isCalendarDate(booking.tourDate)) return;
+  const ref = db.collection(DRIVER_PAY_RECORDS).doc(offerId);
+  const snap = await ref.get();
+  if (snap.exists && snap.data().tourDate !== payDay(booking)) await ref.update({ tourDate: payDay(booking) });
 }
 
 /**
@@ -519,11 +535,18 @@ export async function sweepDriverOffers({ db, FieldValue, onNobody, nowMs = Date
   for (const doc of check.docs) {
     const booking = await db.collection('bookings').doc(doc.data().orderID).get();
     const data = booking.exists ? booking.data() : null;
+    await keepPayDay(db, doc.id, data);
     if (recordDueMs(data) > nowMs) await doc.ref.update({ checkAtMs: nextCheckMs(data, nowMs) });
     else { await doc.ref.delete(); deleted++; }
   }
   // 지난 임시 열쇠. 열리지는 않지만 남겨 둘 까닭이 없다
   const passes = await db.collection(DRIVER_OFFER_PASSES).where('expiresAtMs', '<=', nowMs).limit(100).get();
   for (const doc of passes.docs) await doc.ref.delete();
-  return { expired, unanswered, deleted };
+  // 수락한 금액 기록. 세금 증빙이라 운행한 해의 신고 기한(이듬해 3월 31일)부터 5년을 두고 지운다(국세기본법 제85조의3)
+  const lastYear = payYearDone(nowMs);
+  // 운행일로 찾는다 — 수락한 때로 찾으면 아직 둘 기록이 앞자리를 채워 뒤의 지난 기록을 못 지운다. 운행일이 없는 기록은 수락한 때로 센다
+  const paid = await db.collection(DRIVER_PAY_RECORDS).where('tourDate', '<=', `${lastYear}-12-31`).limit(100).get();
+  let payDeleted = 0;
+  for (const doc of paid.docs) if (doc.data().tourDate || doc.data().acceptedAtMs <= Date.parse(`${lastYear}-12-31T23:59:59.999+09:00`)) { await doc.ref.delete(); payDeleted++; }
+  return { expired, unanswered, deleted, payDeleted };
 }

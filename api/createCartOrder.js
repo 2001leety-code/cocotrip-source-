@@ -7,6 +7,7 @@
  * ⚠️ flag OFF(FEATURE_CART) = 404 (현행 무영향). 실 캡처 없음(주문 생성까지) — 돈 안 빠짐.
  *    captureCartOrder(PR2d)가 캡처 + 합계 재검증 + 예약 fan-out.
  */
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
@@ -260,8 +261,9 @@ export default async function handler(req, res) {
         return res.end(JSON.stringify(_err('Could not verify the selected session — please retry', 'SLOT_VERIFY_FAILED')));
       }
       // 실제 PayPal orderId 는 아직 없다 — 단건 경로와 같은 PRELOCK 식별자 방식.
-      // captureCartOrder 의 confirmSlotLock 이 같은 slot+date 의 active pending 을 소비한다.
-      const lockOrderId = `CART-PRELOCK-${Date.now()}-${i}-${slot.slotId}`;
+      // 스냅샷의 줄에 남겨 captureCartOrder 가 그 이름의 자리만 확정한다.
+      const lockOrderId = `CART-PRELOCK-${randomUUID()}-${i}-${slot.slotId}`;
+      computed.lines[i].booking.slotLockKey = lockOrderId;
       try {
         await acquireSlotLock({
           adminDb: slotDb,
