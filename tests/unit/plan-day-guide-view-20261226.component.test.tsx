@@ -285,6 +285,17 @@ describe('기차표 화면', () => {
     expect(links()).toHaveLength(0);
   });
 
+  it('첫 곳을 건너뛰어도 기차표가 먼저 나온다', async () => {
+    const g = train(null);
+    g.days[1].legs[1] = leg();
+    await mount(g, { screen: 'here', day: 1, stop: 1, peek: true });
+    await go();
+    expect($('.pg-ticket')!.textContent).toContain('Busan Station');
+    await go();
+    expect($('.pg-ticket')).toBeNull();
+    expect(heading()).toContain('Place g');
+  });
+
   it('내린 뒤에는 첫 장소로 안내하고, 폰을 돌려도 기차표로 되돌아가지 않는다', async () => {
     const { moves } = await mount(train(null), { screen: 'way', day: 1, stop: 0 });
     await go();

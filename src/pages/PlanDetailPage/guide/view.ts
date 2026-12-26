@@ -92,7 +92,7 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
   const isDone = (i: number) => { const s = stopAt(i); return Boolean(s) && stamps.has(s!.place.key); };
   const nextStop = () => day().places.findIndex((p) => !stamps.has(p.key));
   /** 지금 서 있는 곳: 도착을 누른 곳, 아니면 이 날 마지막으로 도장을 찍은 곳. 아직 없으면 -1. */
-  let standing: { day: number; stop: number } | null = opened.screen === 'here' && !opened.peek ? { day: dayAt, stop: at.stop } : null;
+  let standing: { day: number; stop: number } | null = at.screen === 'here' && !at.peek ? { day: dayAt, stop: at.stop } : null;
   const cameFrom = (i: number): number => {
     if (standing && standing.day === dayAt && standing.stop !== i) return standing.stop;
     const keys = day().places.map((p) => p.key);
@@ -360,7 +360,9 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
     const stop = stopAt(i);
     if (!stop) { await board(); return; }
     const { place } = stop;
-    const leg = landed ? fromHere(stop.leg) : legTo(i);
+    // 도시를 옮기는 날에 첫 곳을 건너뛰어도 기차표가 먼저다.
+    const move = !landed && i > 0 && cameFrom(i) < 0 ? day().legs[0] : null;
+    const leg = landed ? fromHere(stop.leg) : move && (move.train || move.move) ? move : legTo(i);
     flying = card;
     drawBar('stop');
     const trip = leg.train || leg.move || null;
