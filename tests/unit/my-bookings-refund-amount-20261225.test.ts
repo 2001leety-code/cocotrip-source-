@@ -2,7 +2,7 @@
 import { expect, it, vi } from 'vitest';
 
 type Doc = Record<string, unknown>;
-const state = vi.hoisted(() => ({ rows: [] as Array<{ id: string; data: Record<string, unknown> }> }));
+const state = vi.hoisted(() => ({ rows: [] as Array<{ id: string; data: Record<string, unknown> }>, voucher: {} as Record<string, unknown> }));
 vi.mock('../../api/_shared/user-auth.js', () => ({ verifyUserToken: async () => ({ ok: true, email: 'b@example.com', uid: 'u', emailVerified: true }) }));
 vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn() }));
 vi.mock('../../api/_shared/owned-cart-bookings.js', async (original) => ({ ...(await original() as object), loadOwnedCartBookings: async () => [] }));
@@ -18,7 +18,10 @@ vi.mock('../../api/_shared/firebase-admin.js', () => ({
     getAll: async (...refs: unknown[]) => refs.map(() => ({ exists: false, data: () => undefined })),
   }),
 }));
+vi.mock('../../api/_ai_core/firestoreAdmin.js', () => ({ initAdminDb: () => ({ collection: () => ({ doc: () => ({ get: async () => ({ exists: true, id: 'B1', data: () => state.voucher }) }) }) }) }));
+vi.mock('../../api/_generate-voucher.js', () => ({ generateVoucherPDF: async () => Buffer.from('%PDF') }));
 const { default: handler } = await import('../../api/my-bookings.js');
+const { default: voucher } = await import('../../api/voucher.js');
 
 it.each<[string, Doc, Doc]>([
   ['전액 환불인데 웹훅 원화가 349,650원', { status: 'REFUNDED', refundedUSDTotal: 259, refundedKRWTotal: 349650, refundedKRW: 349650 }, { refundPartial: false, refundedAmount: 350000 }],
@@ -52,4 +55,28 @@ it.each<[string, Doc, Doc]>([
   let body = '';
   await handler({ method: 'GET', url: '/api/my-bookings', headers: { host: 'unit.test' } } as never, { writeHead() {}, end(b: string) { body = b || ''; } } as never);
   expect(JSON.parse(body).data.bookings[0]).toMatchObject(shown);
+});
+
+/** 닫힌 예약의 창에는 바우처 단추와 진행 단계가 없다. 바우처 API(api/voucher.js)와 같은 판정이다 (2026-12-26 폰 확인에서 나온 것). */
+it.each<[string, Doc, boolean]>([
+  ['보통 예약', { status: 'CONFIRMED' }, false],
+  ['취소', { status: 'CANCELED' }, true],
+  ['전액 환불', { status: 'REFUNDED', refundedUSDTotal: 259 }, true],
+  ['환불 결과를 확인하는 중', { status: 'REFUND_UNKNOWN' }, true],
+  ['취소를 처리하는 몇 초', { status: 'CANCELING' }, true],
+  ['환불이 실패함', { status: 'REFUND_FAILED' }, true],
+  ['취소를 눌러 두고 운영자 환불의 결과를 기다림', { status: 'CONFIRMED', cancelAskedMs: 1, manualRefundSent: '환불' }, true],
+  ['일부만 환불(운행함)', { status: 'PARTIALLY_REFUNDED', refundedUSDTotal: 60 }, false],
+  ['관리자가 일부만 환불(운행함)', { status: 'REFUNDED', refundedByAdminUid: 'a1', refundedKRW: 50000 }, false],
+])('닫힌 예약인가: %s', async (_name, over, closed) => {
+  const data = { bookingRef: 'B1', orderID: 'B1', productType: 'charter_transfer', tourDate: '2099-01-15', userEmail: 'b@example.com', uid: 'u', amountKRW: 350000, amountUSD: '259.00', ...over };
+  state.rows = [{ id: 'B1', data }];
+  let body = '';
+  await handler({ method: 'GET', url: '/api/my-bookings', headers: { host: 'unit.test' } } as never, { writeHead() {}, end(b: string) { body = b || ''; } } as never);
+  expect(JSON.parse(body).data.bookings[0].closed).toBe(closed);
+
+  state.voucher = data;
+  const res = { statusCode: 0, headers: {} as Record<string, string>, setHeader(k: string, v: string) { this.headers[k] = v; }, end() {} };
+  await voucher({ method: 'GET', url: '/api/voucher?bookingID=B1', query: { bookingID: 'B1' }, headers: { host: 'unit.test' } } as never, res as never);
+  expect(res.statusCode).toBe(closed ? 410 : 200);
 });
