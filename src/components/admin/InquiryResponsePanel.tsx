@@ -309,19 +309,23 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
       setNotice({ kind: 'ok', text: resultMessage(result.code || '') });
     } catch (error) {
       const { code, workflow: real } = (error || {}) as InquiryResponseActionResult;
-      if (code === 'NOT_OUTCOME_UNKNOWN' && real && real.deliveryStatus && !['not_sent', 'outcome_unknown'].includes(real.deliveryStatus)) {
+      if (code === 'NOT_OUTCOME_UNKNOWN' && real?.deliveryStatus === 'sent' && (real.draftRevision || 0) < (sending?.keep || 0)) {
+        setNotice({ kind: 'warn', text: '앞 답장이 간 기록만 있습니다. 나중에 쓴 답장이 갔는지는 보낸편지함에서 봐 주세요.' });
+      } else if (code === 'NOT_OUTCOME_UNKNOWN' && real && real.deliveryStatus && !['not_sent', 'outcome_unknown'].includes(real.deliveryStatus)) {
         // 서버는 결과를 알고 있다. 그 상태를 그대로 보인다. 아직 보내는 중이면 잠금을 두고, 보냈으면 된 것으로 적는다.
         if (real.deliveryStatus === 'sent') endJob(job, real.draftRevision); else if (real.deliveryStatus !== 'sending') dropJob(job);
         applyResultWorkflow({ workflow: real });
         setNotice({ kind: 'warn', text: resultMessage(code) });
       } else if (code === 'NOT_OUTCOME_UNKNOWN' && resolution === 'not_sent') {
         // 서버에는 보낸 기록이 없다 = 요청이 닿지 않았다. 충분히 기다렸고 보낸편지함에도 없으면 다시 보낼 수 있게 푼다. 적은 글은 그대로 둔다.
-        const free = freeJob(job, Date.now());
-        if (free) setCurrentWorkflow(workflow || null);
+        // 목록이 앞 초안이면 서버가 준 새 초안으로 바꾼다. 앞 초안의 '보냄'을 다시 넣으면 안 보낸 답장이 끝난 것이 된다.
+        const newer = real && (real.draftRevision || 0) > (currentWorkflow?.draftRevision || 0) ? real : null;
+        const free = (!old || Boolean(newer)) && freeJob(job, Date.now());
+        if (free && newer) applyResultWorkflow({ workflow: newer }); else if (free) setCurrentWorkflow(workflow || null);
         setNotice(free ? { kind: 'ok', text: '보내지 않은 것으로 확인했습니다. 내용을 확인한 뒤 다시 보낼 수 있습니다.' } : { kind: 'warn', text: '서버가 아직 보내는 중일 수 있습니다. 1분쯤 뒤에 다시 눌러 주세요.' });
       } else {
         // 이미 끝난 문의다. 옛 '모름' 표시가 끝났다는 표시를 가리지 않게 한다.
-        if (code === 'INQUIRY_CLOSED') { if (real?.deliveryStatus === 'sent') endJob(job, real.draftRevision); else dropJob(job); }
+        if (code === 'INQUIRY_CLOSED') { if (real?.deliveryStatus === 'sent') endJob(job, real.draftRevision); else dropJob(job); if (real) applyResultWorkflow({ workflow: real }); }
         setNotice({ kind: 'error', text: error instanceof Error ? error.message : '확인 저장 실패' });
       }
     } finally {
@@ -358,11 +362,14 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
   const old = Boolean(sending) && (currentWorkflow?.draftRevision || 0) < (sending?.keep || 0);
   useEffect(() => { if (left === 'unsure' && told === 'sent' && !old) endJob(job, currentWorkflow?.draftRevision); }, [left, told, old, job, currentWorkflow?.draftRevision]);
   // 목록이 아직 '안 보냄'이나 '다시 보낼 것'이라고 하면 장부를 믿는다. 서버가 보냄, 보내는 중, 모름이라고 적었으면 그것을 보인다.
-  const behind = !busy && (told === 'not_sent' || told === 'retryable' || old);
+  const behind = old || (!busy && (told === 'not_sent' || told === 'retryable'));
   // 앞 답장을 보낸 뒤에 새로 쓴 초안(번호가 더 큼)은 새 답장이다.
   const sentBefore = left === 'done' && (currentWorkflow?.draftRevision || 0) <= (sending?.keep || 0);
   const delivery = behind && left === 'unsure' ? 'outcome_unknown' : behind && left === 'going' ? 'sending' : behind && sentBefore ? 'sent' : told;
   const hasDraft = Boolean(subject && body && currentWorkflow?.draftRevision);
+  /** 써 둔 초안이 있다. 글을 다 지우고 다시 쓰는 동안에도 칸은 남는다. */
+  const written = Boolean(currentWorkflow?.draftRevision);
+  const oldText = old && delivery === 'outcome_unknown' ? '지금 보이는 글은 앞서 쓴 답장이에요. 보낸편지함에서는 나중에 쓴 답장을 찾아 주세요.' : '';
   const aiDraft = currentWorkflow?.draftSource === 'ai';
   // 이메일이 없는 수동 연락 문의도 AI 초안을 만들고 다듬어 복사할 수 있어야 한다.
   // 실제 상태 변경은 아래의 명시적 "답변 완료" 확인 버튼에서만 일어난다.
@@ -385,10 +392,10 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
 
   if (short) {
     return (
-      <ShortAnswer target={email || '저장된 연락처'} delivery={delivery} state={SHORT_DELIVERY[delivery] || DELIVERY_LABELS[delivery] || delivery} busy={busy} writing={writing} locked={locked} hasDraft={hasDraft} justSent={justSent && delivery === 'sent'}
-        canSend={canSendEmail} manualLabel={canMarkManual ? (email ? '밖에서 답했어요' : '전화나 왓츠앱으로 답했어요') : null} notice={notice}
+      <ShortAnswer target={email || '저장된 연락처'} delivery={delivery} state={SHORT_DELIVERY[delivery] || DELIVERY_LABELS[delivery] || delivery} busy={busy} writing={writing} locked={locked} hasDraft={written} justSent={justSent && delivery === 'sent'}
+        canSend={canSendEmail && hasDraft} manualLabel={canMarkManual ? (email ? '밖에서 답했어요' : '전화나 왓츠앱으로 답했어요') : null} notice={notice}
         ack={ackWorkflow?.deliveryStatus ? { tone: ['outcome_unknown', 'manual_required'].includes(ackWorkflow.deliveryStatus) ? 'warn' : 'plain', title: ACK_LABELS[ackWorkflow.deliveryStatus] || `자동 접수: ${ackWorkflow.deliveryStatus}`, text: ackText, sent: sentAnswer } : null}
-        retry={delivery === 'retryable' ? `메일을 보내기 전에 실패해 저절로 다시 보낼 거예요.${currentWorkflow?.nextDeliveryAttemptAtMs ? ` 다음: ${formatWhen(currentWorkflow.nextDeliveryAttemptAtMs)}` : ''}` : null}
+        retry={delivery === 'retryable' ? `메일을 보내기 전에 실패해 저절로 다시 보낼 거예요.${currentWorkflow?.nextDeliveryAttemptAtMs ? ` 다음: ${formatWhen(currentWorkflow.nextDeliveryAttemptAtMs)}` : ''}` : oldText || null}
         draftNote={currentWorkflow?.lastDraftErrorCode && currentWorkflow.draftSource !== 'ai' ? 'AI가 답하지 않아 정해 둔 글을 넣었어요. 손님 글에 맞는지 봐 주세요.' : null}
         onBack={short.onBack} onGenerate={() => { void generate(); }} onCopy={() => { void copyDraft(); }} onSend={() => { void sendResponse(true); }} onManual={() => { void markManualSent(); }} onRetry={() => { void retry(); }} onResolve={(how) => { void resolveOutcome(how); }}
         letter={(
@@ -467,7 +474,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
         </button>
       </div>
 
-      {hasDraft || delivery === 'outcome_unknown' ? (
+      {written || delivery === 'outcome_unknown' ? (
         <div className="mt-4 space-y-3">
           <div>
             <label htmlFor={subjectId} className="mb-1.5 block text-xs font-bold text-white/60">이메일 제목</label>
@@ -482,12 +489,12 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
           </KoreanReply>
 
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-            <button type="button" onClick={copyDraft} disabled={Boolean(busy) || writing}
+            <button type="button" onClick={copyDraft} disabled={Boolean(busy) || writing || !(subject || body)}
               className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/[0.05] px-4 text-xs font-bold text-white/70 disabled:opacity-40 ${FOCUS_RING}`}>
               <Copy className="h-4 w-4" /> 초안 복사
             </button>
             {canSendEmail ? (
-              <button type="button" onClick={() => { void sendResponse(); }} disabled={Boolean(busy) || writing}
+              <button type="button" onClick={() => { void sendResponse(); }} disabled={Boolean(busy) || writing || !hasDraft}
                 className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-500/20 px-4 text-xs font-bold text-emerald-200 disabled:opacity-40 sm:flex-none ${FOCUS_RING}`}>
                 {busy === 'send' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                 검토 완료 · 고객 이메일 발송
@@ -513,7 +520,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
             <div className="rounded-lg border border-amber-400/30 bg-amber-500/10 p-3">
               <div className="flex gap-2 text-xs leading-5 text-amber-100">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                <p>메일 서버에 전달한 뒤 응답을 잃었습니다. 중복 발송을 막기 위해 자동 재시도하지 않습니다. 보낸편지함에서 먼저 확인하세요.</p>
+                <p>메일 서버에 전달한 뒤 응답을 잃었습니다. 중복 발송을 막기 위해 자동 재시도하지 않습니다. 보낸편지함에서 먼저 확인하세요.{oldText && ` ${oldText}`}</p>
               </div>
               <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                 <button type="button" onClick={() => resolveOutcome('sent')} disabled={Boolean(busy)}

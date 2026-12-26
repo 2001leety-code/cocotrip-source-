@@ -147,6 +147,35 @@ describe('결제', () => {
     expect(within(sheet()).queryByRole('button', { name: '직접 송금했어요' })).toBeNull();
   });
 
+  it('직접 송금했다고 적다가 답이 끊기면, 또 송금하라고 하지 않는다', async () => {
+    put('pending_bookings', [pay({ status: 'CANCELED', refundSource: 'manual-pending' })]);
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    show(<AdminPayments />, '/admin/payments?view=short');
+    fireEvent.click(await screen.findByRole('tab', { name: /취소/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /g@example.invalid/ }));
+    fireEvent.click(within(sheet()).getByRole('button', { name: '직접 송금했어요' }));
+    const button = within(sheet()).getByRole('button', { name: /꾹 눌러/ });
+    fireEvent.click(button, { detail: 0 });
+    fireEvent.click(button, { detail: 0 });
+    await waitFor(() => expect(screen.getByRole('button', { name: /g@example.invalid/, hidden: true }).textContent).toContain('보냈는지 확인'));
+    expect(document.body.textContent).not.toContain('송금할 것');
+  });
+
+  it('긴 화면에서 기록만 된 환불은 어느 예약의 얼마인지 함께 말한다', async () => {
+    put('pending_bookings', [pay({ status: 'CONFIRMED' })]);
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, data: { refundSource: 'manual' } }) })));
+    vi.stubGlobal('alert', vi.fn());
+    vi.stubGlobal('confirm', vi.fn(() => true));
+    vi.stubGlobal('prompt', vi.fn((_text: string, first?: string) => first || ''));
+    show(<AdminPayments />, '/admin/payments?view=long');
+    fireEvent.click(await screen.findByRole('button', { name: /^전체/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /환불 처리|환불하기|^환불$/ }));
+    await waitFor(() => expect(alert).toHaveBeenCalled());
+    const said = String(vi.mocked(alert).mock.calls[0][0]);
+    expect(said).toMatch(/예약은 기록과 손님 메일만/);
+    expect(said).toMatch(/₩[\d,]+을 PayPal/);
+  });
+
   it('답을 못 받으면 됐다고도 안 됐다고도 하지 않고, 같은 단추를 다시 내지 않는다', async () => {
     put('pending_bookings', [pay()]);
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));

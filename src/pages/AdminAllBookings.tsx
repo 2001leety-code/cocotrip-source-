@@ -310,6 +310,7 @@ export default function AdminAllBookings() {
     const how = settled.get(`${b.kind}:${b.id}`);
     // 직접 보낼 돈이 남았는지는 새로 읽은 기록으로만 말한다. 보냈다고 적은 뒤에도 또 보내라고 하면 두 번 나간다.
     if (b.handRefundOwed && jobOf(refundJob(b))?.state === 'done') return <span className="text-[13px] font-semibold text-amber-200">방금 직접 송금했다고 적었어요. 목록을 새로 읽으면 상태가 바뀌어요.</span>;
+    if (b.handRefundOwed && jobOf(refundJob(b))) return <span role="alert" className="text-[13px] font-semibold leading-5 text-amber-200">직접 송금했다고 적혔는지 답을 못 받았어요. 다시 보내지 말고 이체 내역부터 봐 주세요.</span>;
     if (b.handRefundOwed) return <span role="alert" className="text-[13px] font-semibold leading-5 text-amber-200">취소만 됐고, 직접 송금했다는 기록이 아직 없어요. 이체 내역부터 봐 주세요. 보내셨으면 결제 화면의 취소 갈래에서 "직접 송금했어요"를 눌러 주세요.</span>;
     if (how && b.status === 'CONFIRMED') {
       return <span role={how === 'byHand' ? 'alert' : undefined} className="text-[13px] font-semibold text-amber-200">{how === 'byHand' ? '취소만 됐고 돈은 사이트가 보내지 않았어요. 목록이 아직 옛것이라 이미 보내셨을 수 있어요. 이체 내역과 결제 화면의 취소 갈래부터 보시고, 안 보내셨으면 직접 돌려주세요.' : '방금 취소와 환불을 마쳤어요. 목록을 새로 읽으면 상태가 바뀌어요.'}</span>;

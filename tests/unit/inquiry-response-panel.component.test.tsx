@@ -331,6 +331,35 @@ describe('InquiryResponsePanel', () => {
     expect(screen.queryByText('실제 발송 여부 확인 필요')).toBeNull();
   });
 
+  it('앞 초안의 "보냄"이 온 채로 "안 갔다"고 정하면, 답변 완료가 아니라 새 초안을 다시 보낼 수 있다', async () => {
+    const panel = (over: object) => <InquiryResponsePanel inquiryId="late2" email="stored@example.com" workflow={{ ...workflow, draftRevision: 2, ...over }} getIdToken={async () => 'admin-token'} />;
+    vi.mocked(fetch).mockImplementation((async () => { throw new TypeError('Failed to fetch'); }) as never);
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const view = render(panel({}));
+    fireEvent.click(screen.getByRole('button', { name: /고객 이메일 발송/ }));
+    await screen.findByText('실제 발송 여부 확인 필요');
+    view.rerender(panel({ draftRevision: 1, deliveryStatus: 'sent', draftBody: '앞 답장' }));
+    expect(screen.getByText(/지금 보이는 글은 앞서 쓴 답장이에요/)).toBeInTheDocument();
+    let answer: (value: unknown) => void = () => undefined;
+    vi.mocked(fetch).mockImplementation((() => new Promise((next) => { answer = next; })) as never);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60_000);
+    fireEvent.click(screen.getByRole('button', { name: '실제 발송 안 됨' }));
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.length).toBeGreaterThan(1));
+    expect(screen.queryByText('답변 완료')).toBeNull(); // 묻는 동안에도
+    answer(response(409, { ok: false, code: 'NOT_OUTCOME_UNKNOWN', workflow: { ...workflow, draftRevision: 2, deliveryStatus: 'not_sent', draftBody: '새 답장' } }));
+    expect(await screen.findByDisplayValue('새 답장')).toBeInTheDocument();
+    expect(screen.queryByText('답변 완료')).toBeNull();
+    expect(screen.getByRole('button', { name: /고객 이메일 발송/ })).toBeEnabled();
+    now.mockRestore();
+  });
+
+  it('글을 다 지워도 쓰는 칸이 남는다', () => {
+    render(<InquiryResponsePanel inquiryId="blank" email="stored@example.com" workflow={{ ...workflow, draftRevision: 1, draftBody: '지울 글' }} getIdToken={async () => 'admin-token'} />);
+    fireEvent.change(screen.getByDisplayValue('지울 글'), { target: { value: '' } });
+    expect(screen.getByLabelText('고객에게 보낼 내용')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /고객 이메일 발송/ })).toBeDisabled();
+  });
+
   it('앞 답장을 보낸 뒤 새로 쓴 초안은 보낼 수 있다', async () => {
     vi.mocked(fetch).mockImplementation((async () => response(200, { ok: true, code: 'SENT' })) as never);
     const panel = (revision: number) => <InquiryResponsePanel inquiryId="next" email="stored@example.com" workflow={{ ...workflow, draftRevision: revision }} getIdToken={async () => 'admin-token'} />;
