@@ -30,6 +30,10 @@ describe('qualifiesForReview — 대상 자격', () => {
     expect(qualifiesForReview({ ...base, status: 'CANCELED' }, target)).toBe(false);
     expect(qualifiesForReview({ ...base, status: 'PENDING' }, target)).toBe(false);
   });
+  it('아직 확정하지 않은 예약(자리 없음·확인 중) → 제외', () => {
+    expect(qualifiesForReview({ ...base, seatUnconfirmed: true }, target)).toBe(false);
+    expect(qualifiesForReview({ ...base, checksPending: true }, target)).toBe(false);
+  });
   it('이메일 없음 → 제외', () => {
     expect(qualifiesForReview({ ...base, payerEmail: '' }, target)).toBe(false);
   });

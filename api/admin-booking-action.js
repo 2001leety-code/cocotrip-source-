@@ -104,7 +104,7 @@ async function releaseSeatsAfterRefund({ adminDb, bookingRef, bookingId, booking
     }
     // NO_SNAPSHOT_BINDING = 비슬롯 상품(수동입금·차터 등)의 정상 상태 → 조용히 통과(알림 홍수 방지).
     console.warn('[admin-booking-action] slot release skipped:', release.reason, { bookingRef, action });
-    if (release.reason === 'NO_CONFIRMED_RECORD') {
+    if (release.reason === 'NO_CONFIRMED_RECORD' && !(bookingData && bookingData.seatUnconfirmed === true)) { // 자리를 못 받아 멈춰 둔 예약은 비울 자리가 없다: 알릴 것도 없다
       await settleAlert(notify('admin', paymentAlertText('seatKept', { ref: bookingRef, trip: bookingData, tech: [release.reason, action, [release.slot?.tourId, release.slot?.date, release.slot?.slotId].filter(Boolean).join(' / ')] })));
     }
     return true;

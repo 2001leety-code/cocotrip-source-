@@ -330,6 +330,10 @@ const refundReminderTask = async (dryRun = false) => {
       skippedCount++;
       continue;
     }
+    if (b.seatUnconfirmed === true || b.checksPending === true) { // 아직 확정하지 않은 예약 — 손님께 확정된 것처럼 말하지 않는다
+      skippedCount++;
+      continue;
+    }
     if (!b.payerEmail) {
       console.warn('[refund-reminder] no email, skip:', doc.id);
       skippedCount++;

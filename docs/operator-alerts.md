@@ -32,6 +32,9 @@
 환불은 사이트가 먼저 끝낸다 (2026-12-25): 취소를 누르면 예약에 요청(`refundRequest`)을 함께 남기고 `refundOpen: true` 로 연다. 답이 끊기거나 함수가 죽으면 `refund-settle-sweep`(5분마다)이 PayPal 에 환불이 있는지 묻고,
 없으면 **같은 멱등키·같은 본문**으로 다시 보내고, 예약·자리·배차 취소·손님 메일을 마저 끝낸다. 20분 안에 못 끝낸 것(처리 중인 환불은 7일)만 알린다. 알린 뒤에는 보내지 않고 보기만 한다.
 스윕이 멈추면 아침 요약에 "아직 끝나지 않은 환불 N건"이 나온다.
+결제도 사이트가 먼저 끝낸다 (2026-12-25): PayPal 에 청구를 보내기 직전 시도 기록(`used_paypal_orders`)을 `settleOpen: true` 로 연다. 답이 끊기거나 함수가 죽으면 `payment-settle-sweep`(5분마다)이 PayPal 에 **조회만** 해서,
+냈으면 저장해 둔 입력으로 예약·자리·확인 메일을 마저 끝내고, 안 냈으면 손님 승인이 끝나는 3시간 15분 뒤에 주문을 닫는다. 청구와 환불은 보내지 않는다. 20분 안에 결과를 못 알아내거나 예약을 못 끝낸 것만 알리고, 그 뒤엔 한 시간마다 다시 해 본다.
+스윕이 멈추면 아침 요약에 "아직 확인 중인 결제 N건"이 나온다.
 
 응답 뒤에 끊기지 않게: `notify`·`notifyOperator`·`throttledTelegramAlert` 로 보내는 알림은 `_shared/owner-alerts.js` 의 `withOwnerAlert()` 에서 Vercel `waitUntil` 에 맡긴다(`_telegram.js`·`telegram-bot.js`·`inquiry-submit.js` 는 텔레그램을 직접 부르므로 아니다). 결제·환불 응답 바로 앞에서는 `settleAlert()` 로 감싼다(맡겼으면 안 기다리고, 못 맡기면 3초까지).
 건별 목록과 초안 글 전체는 `/admin/decisions` 에서 본다. **예약·결제·취소/환불·오류·손님 문의 즉시 알림은 이 요약으로 옮기지 않는다**

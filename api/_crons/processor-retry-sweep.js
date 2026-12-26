@@ -23,7 +23,8 @@ import {
 } from '../_shared/booking-processor-trigger.js';
 import { internalApiBase } from '../_shared/internal-base-url.js';
 import { throttledTelegramAlert } from '../_shared/telegram-throttle.js';
-import { HELD_RETRY_STATUS, HELD_ORPHAN_AGE_MS } from '../_shared/payment-fulfillment-recovery.js';
+import { HELD_RETRY_STATUS, HELD_ORPHAN_AGE_MS, SEAT_FULL, isStoppedBookingStatus } from '../_shared/payment-fulfillment-recovery.js';
+import { heldIsHandled } from '../_shared/payment-settle.js';
 import { verifyCronRequest } from '../_shared/cron-auth.js';
 import { planLateConfirmMail, stopKnownBadAddress, sweepLateConfirmMails } from '../_shared/confirm-mail-resend.js';
 
@@ -44,6 +45,7 @@ export { HELD_ORPHAN_AGE_MS };
 export function heldOrphanIds(docs, nowMs = Date.now()) {
   return docs.filter((doc) => {
     const data = doc.data() || {};
+    if (data.heldReason === SEAT_FULL) return false; // 자리가 없어 일부러 멈췄고 이미 알렸다
     const updated = data.updatedAt;
     const updatedMs = updated && typeof updated.toMillis === 'function' ? updated.toMillis() : (Date.parse(updated) || 0);
     return nowMs - updatedMs > HELD_ORPHAN_AGE_MS;
@@ -65,8 +67,17 @@ export async function reportHeldOrphans(db, nowMs = Date.now()) {
     if (snap.size < MAX_BATCH) break;
     cursor = snap.docs[snap.size - 1];
   }
+  // 자리가 없어 멈춘 예약이 그 뒤 취소됐으면 할 일이 없다 — 멈춘 목록에 계속 남지 않게 닫는다.
+  for (const doc of docs.filter((item) => (item.data() || {}).heldReason === SEAT_FULL)) {
+    const booking = await db.collection('bookings').doc(doc.id).get().catch(() => null);
+    if (booking && booking.exists && isStoppedBookingStatus((booking.data() || {}).status)) {
+      await doc.ref.update({ status: 'done', outcome: 'booking_stopped', heldReason: null, updatedAt: new Date(nowMs).toISOString() }).catch(() => {});
+    }
+  }
   const orphans = heldOrphanIds(docs, nowMs);
   for (const orderID of orphans) {
+    // 2026-12-25: 끊긴 결제는 payment-settle-sweep 이 이어서 끝낸다(못 끝내면 거기서 알린다). 장바구니 줄 = `주문번호__줄`.
+    if (await heldIsHandled(db, orderID.split('__')[0])) continue;
     await throttledTelegramAlert({
       key: `held-retry-orphan-${orderID}`,
       channel: 'booking',
