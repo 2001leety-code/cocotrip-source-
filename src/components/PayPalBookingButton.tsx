@@ -36,6 +36,7 @@ import { auth as firebaseAuth } from '@/lib/firebase-auth';
 import { readEstimateConsentUpdate, type EstimateConsentUpdate } from '@/lib/estimateConsent';
 import { holdAiCheckoutInThisTab } from '@/lib/aiPlanIssuanceNotice';
 import { readAiCheckoutScope, rememberAiCheckoutScope, newAiCheckoutAttemptId, type AiCheckoutScope } from '@/lib/aiCheckoutScope';
+import { isMeetingPointProduct, meetingPointFor } from '@/lib/meetingPoint';
 import { WHATSAPP_URL } from '@/lib/contact';
 
 // SDK 차단·로드 실패 시 fallback — paypal.me QR (외부 redirect, paypalobjects.com 무관).
@@ -1302,7 +1303,9 @@ export function PayPalBookingButton({ productType, passengers, dateStart = '', d
     };
     const cl = CONFIRM_LABELS[lang] ?? CONFIRM_LABELS.en;
     // Concert private van: the same rule sentences as under the form, in the mail and on the voucher.
-    const nextSteps = concertVan ? [cl.step1, cl.step2, ...(successData.productType === 'concert_van_roundtrip' ? [cl.step3] : []), String(p.vanBoard || '')] : [cl.step1, cl.step2, cl.step3];
+    // Seoul night tour: guests come to the meeting point, no driver waits at a pickup. Same approved sentence as the mail and the booking page.
+    const step3 = isMeetingPointProduct(successData.productType) ? meetingPointFor(lang).note : cl.step3;
+    const nextSteps = concertVan ? [cl.step1, cl.step2, ...(successData.productType === 'concert_van_roundtrip' ? [cl.step3] : []), String(p.vanBoard || '')] : [cl.step1, cl.step2, step3];
     const serviceDate = concertVan || !details || !successData.dates ? '' : successData.dates.start;
     const serviceEnd = details && successData.dates ? successData.dates.end : '';
     // Concert van: the rows carry the pickup time already, and like the name they are for the one who ordered.

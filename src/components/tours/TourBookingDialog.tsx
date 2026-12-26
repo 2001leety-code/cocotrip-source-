@@ -899,6 +899,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
           paxText={paxText}
           thumbnailUrl={tour.thumbnail}
           isAirport={false}
+          hideFlightWait={meetsAtPoint}
           meetingLabel={meetsAtPoint ? labels.pickupNight : labels.pickup}
           baseStr={baseDisplayStr}
           meetingStr=""

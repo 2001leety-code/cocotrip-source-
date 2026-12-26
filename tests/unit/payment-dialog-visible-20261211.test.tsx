@@ -207,3 +207,24 @@ describe('Checking your payment result — the yellow panel', () => {
     expect(document.activeElement).toBe(document.body);
   });
 });
+
+describe('last step of "Next Steps" (2026-12-27: the night tour said a driver waits at the pickup, but guests come to the meeting point)', () => {
+  const stepsFor = async (productType: string) => {
+    route({ '/api/createPaypalOrder': () => created('ORD-1'), '/api/capturePaypalOrder': () => final('ORD-1') });
+    render(<PayPalBookingButton productType={productType} passengers={2} priceKRW={135000} lang="en" p={P} />);
+    fireEvent.click(screen.getByText('Book now'));
+    await waitFor(() => expect(buttons).toHaveLength(1));
+    await act(async () => { await buttons[0].onApprove({ orderID: 'ORD-1' }); });
+    return (await screen.findByRole('dialog', { name: 'Booking Confirmed!' })).textContent || '';
+  };
+
+  it('Seoul night tour: where and when to meet, no pickup', async () => {
+    const text = await stepsFor('tour_seoul_night');
+    expect(text).toContain('We meet at 6 PM at the small park beside Myeongdong Station Exit 3.');
+    expect(text).not.toContain('waiting at the pickup location');
+  });
+
+  it('other products keep the pickup sentence', async () => {
+    expect(await stepsFor(PRODUCT)).toContain('Your driver will be waiting at the pickup location');
+  });
+});

@@ -340,3 +340,23 @@ describe('api/_generate-voucher — 서울 나이트투어 집합 장소 (2026-1
     for (const bad of ['>Pickup<', 'Hotel Lotte Myeongdong', 'Hotel Lobby', 'sign with your name']) expect(html, bad).not.toContain(bad);
   });
 });
+
+// 2026-12-27 — 하차지가 없는 예약(투어)에 'Destination -' 빈 줄이 찍히던 것.
+describe('api/_generate-voucher — Destination row', () => {
+  const htmlFor = async (booking: Record<string, unknown>) => {
+    const { generateVoucherPDF } = await import('../../api/_generate-voucher.js');
+    setContentSpy.mockClear();
+    await generateVoucherPDF(booking);
+    return setContentSpy.mock.calls[0]?.[0] as string;
+  };
+
+  it('하차지가 있으면 그대로 적는다', async () => {
+    expect(await htmlFor(BASE_BOOKING)).toContain('<tr><td class="label">Destination</td><td class="value">Incheon Airport T1</td></tr>');
+  });
+
+  it.each([undefined, '', null])('하차지가 %s 이면 줄을 뺀다 (집합 장소 줄은 남는다)', async (dropoffLocation) => {
+    const html = await htmlFor({ ...BASE_BOOKING, product: 'tour_seoul_night', productType: 'tour_seoul_night', dropoffLocation });
+    expect(html).not.toContain('Destination');
+    expect(html).toContain('<td class="label">Meeting Point</td>');
+  });
+});
