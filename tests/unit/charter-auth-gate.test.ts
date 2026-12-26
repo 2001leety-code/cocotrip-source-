@@ -89,7 +89,7 @@ describe('CRITICAL-1 회귀 — 투어 메신저 배선 + memo (2026-06-29)', ()
     expect(dialog).not.toContain('`WhatsApp: ${whatsappId}`');
   });
   it('isTourStep2Complete 게이트가 messenger 요구 (못 채우는 whatsapp|line 제거)', () => {
-    expect(validation).toMatch(/fields\.messenger\.trim\(\)\.length > 0/);
+    expect(validation).toMatch(/\['messenger', !minimal && empty\(fields\.messenger\)\]/);
     expect(validation).not.toMatch(/fields\.whatsappId/);
   });
 });

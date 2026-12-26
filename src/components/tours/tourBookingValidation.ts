@@ -22,24 +22,38 @@ export const FEATURE_TOUR_BOOKING_MINIMAL =
  *   입력칸이 사라져 whatsappId/lineId 가 영구 빈값 → 이 게이트 영구 false → 투어 결제
  *   전면 차단됐음. BookingInfoForm 의 단일 messenger("WhatsApp: id" 등)로 교체.
  */
-export function isTourStep2Complete(fields: {
+export function isTourStep2Complete(fields: TourStep2Fields, minimal: boolean): boolean {
+  return tourStep2Missing(fields, minimal).length === 0;
+}
+
+export interface TourStep2Fields {
   phone: string;
   pickupAddress: string;
   messenger: string;
   memoText: string;
   /** 개인정보/이용약관 동의 여부 (BookingInfoForm 약관 카드). 항상 필수. */
   termsAgreed: boolean;
-}, minimal: boolean): boolean {
-  // 전화 형식 검증 (두 모드 공통)
-  if (!isValidInternationalPhone(fields.phone)) return false;
-  // 약관 동의 (두 모드 공통 — 결제 직전 동의 게이트. SMS 인증 제거 2026-06-30 운영자, 약관+전화형식검증 유지)
-  if (!fields.termsAgreed) return false;
-  if (minimal) return true;
-  return (
-    fields.pickupAddress.trim().length > 0 &&
-    fields.messenger.trim().length > 0 &&
-    fields.memoText.trim().length > 0
-  );
+}
+
+/** 'phoneWrong' = 적었지만 전화번호 꼴이 아님(자릿수·글자). 'phone' = 비어 있음. */
+export type TourStep2Field = 'phone' | 'phoneWrong' | 'address' | 'messenger' | 'notes' | 'terms';
+
+/** 결제 단추를 막고 있는 칸 (화면 순서). 단추 위에 이름을 적어 준다 — 2026-12-27 전에는 회색 단추뿐이라 어디가 틀렸는지 몰랐다. */
+export function tourStep2Missing(fields: TourStep2Fields, minimal: boolean): TourStep2Field[] {
+  const empty = (value: string) => value.trim().length === 0;
+  // 번호 칸이 비어 있어도 고른 국가번호("+82")는 넘어온다(composePhoneValue) — 그건 아직 안 적은 것이다.
+  const noPhone = empty(fields.phone) || /^\+\d{1,4}$/.test(fields.phone.trim());
+  const checks: Array<[TourStep2Field, boolean]> = [
+    // 전화 형식 검증 (두 모드 공통)
+    ['phone', noPhone],
+    ['phoneWrong', !noPhone && !isValidInternationalPhone(fields.phone)],
+    ['messenger', !minimal && empty(fields.messenger)],
+    ['address', !minimal && empty(fields.pickupAddress)],
+    ['notes', !minimal && empty(fields.memoText)],
+    // 약관 동의 (두 모드 공통 — 결제 직전 동의 게이트. SMS 인증 제거 2026-06-30 운영자, 약관+전화형식검증 유지)
+    ['terms', !fields.termsAgreed],
+  ];
+  return checks.filter(([, missing]) => missing).map(([field]) => field);
 }
 
 /**
