@@ -75,7 +75,7 @@ export function ShortDecisions({ items, drafts, words, loading, error, onReload,
           )}
         </Sheet>
       )}
-      {group && <ReadSheet title={todos.busy ? group.label : `${group.label} ${group.count}건`} onClose={() => setGroupKey(null)}>{!todos.busy && todos.problem && <div role="alert" className="cs-warns"><p>새로 못 읽은 것이 있어요. 아래는 앞서 읽은 것일 수 있어요.</p></div>}{todos.busy ? <p role="status" className="cs-read">새로 읽는 중이에요.</p> : group.count === 0 && <p className="cs-read">이제 남은 것이 없어요.</p>}{!todos.busy && group.count > 0 && <ul className="cs-read">{group.lines.map((line, i) => <li key={i} className="break-words">{line}</li>)}</ul>}</ReadSheet>}
+      {group && <ReadSheet title={todos.busy ? group.label : `${group.label} ${group.count}건`} onClose={() => setGroupKey(null)}>{!todos.busy && todos.problem && <div role="alert" className="cs-warns"><p>새로 못 읽은 것이 있어요. 아래는 앞서 읽은 것일 수 있어요.</p></div>}{todos.busy ? <p role="status" className="cs-read">새로 읽는 중이에요.</p> : group.count === 0 && !todos.problem && <p className="cs-read">이제 남은 것이 없어요.</p>}{!todos.busy && group.count > 0 && <ul className="cs-read">{group.lines.map((line, i) => <li key={i} className="break-words">{line}</li>)}</ul>}</ReadSheet>}
     </div>
   );
 }

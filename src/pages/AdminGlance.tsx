@@ -285,7 +285,7 @@ export default function AdminGlance() {
             )}
             <nav className="cg-counts" aria-label="숫자">
               <Count play={play} icon={CarFront} label="오늘 떠남" value={data.counts.today} unit="건" to={`${FULL}&period=today#ops-reservation`} />
-              <Count play={play} icon={CalendarDays} label="7일 안" value={data.counts.week} unit="건" to={`${FULL}&period=week#ops-reservation`} />
+              <Count play={play} icon={CalendarDays} label="오늘+7일" value={data.counts.week} unit="건" to={`${FULL}&period=week#ops-reservation`} />
               <Count play={play} icon={MessageCircle} label="답할 문의" value={data.counts.waiting} unit="건" to={`${FULL}#ops-inbox`} />
             </nav>
             <div className="cg-tiles">

@@ -6,7 +6,7 @@ import type { Did } from '@/lib/didIt';
  * 창 안에 적어 두면 창을 닫았다 열 때 잊어버려 같은 돈이나 글이 두 번 나갈 수 있다. 그래서 창 밖(이 파일)에 둔다.
  * 이름표(key)에는 무엇의 어떤 상태인지까지 적는다(예: pay:예약번호:CONFIRMED). 상태가 바뀐 것을 새로 읽으면 이름표가 달라져 저절로 풀린다.
  */
-export interface Job { /** done = 됐는데, 화면의 목록은 아직 옛것이다 */ state: 'going' | 'unsure' | 'done'; at: number; /** 서버가 함께 알려 준 말 */ said?: string; /** 직접 보내야 할 돈. 창을 닫아도 남는다 */ keep?: number }
+export interface Job { /** done = 됐는데, 화면의 목록은 아직 옛것이다 */ state: 'going' | 'unsure' | 'done'; at: number; /** 서버가 함께 알려 준 말 */ said?: string; /** 된 뒤에도 남겨 둘 수: 직접 보내야 할 돈, 보낸 초안의 번호 */ keep?: number }
 
 const jobs = new Map<string, Job>();
 const listeners = new Set<() => void>();
@@ -56,7 +56,7 @@ export function freeJobs(start: string, from: number) { for (const key of [...jo
 export function freeDone(start: string, from: number) { for (const [key, job] of [...jobs]) if (key.startsWith(start) && job.state === 'done' && from >= job.at) dropJob(key); }
 
 /** 결과가 된 것으로 정해졌다(보낸편지함에서 봤거나 서버가 알려 줬다). */
-export function endJob(key: string) { jobs.set(key, { state: 'done', at: Date.now() }); tell(); }
+export function endJob(key: string, keep?: number | null) { jobs.set(key, { state: 'done', at: Date.now(), keep: keep ? keep : 0 }); tell(); }
 
 /** 사람이 직접 보고 결과를 정했다. */
 export function dropJob(key: string) { if (jobs.delete(key)) tell(); }

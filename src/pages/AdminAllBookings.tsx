@@ -56,6 +56,8 @@ export interface BookingItem {
   detail: string;
   createdAtMs: number;
   isTest: boolean;
+  /** kind === 'pending': 취소는 됐고, 직접 송금했다는 기록이 아직 없다 */
+  handRefundOwed?: boolean;
   // kind === 'paypal' 전용
   captureID?: string | null;
   parentOrderID?: string | null;
@@ -155,6 +157,9 @@ function formatUSD(v: number | string | null): string | null {
   return Number.isFinite(n) ? `$${n.toFixed(2)}` : null;
 }
 
+/** 환불 하나의 이름표. 수동·QR 예약은 결제 화면과 같은 예약이라 같은 이름표를 써서, 한쪽에서 모르는 일을 다른 쪽에서 또 시키지 않는다. */
+const refundJob = (b: BookingItem) => `${b.kind === 'pending' ? 'pay' : `book:${b.kind}`}:${b.id}:${b.status}`;
+
 /** 결제완료인데 지금은 환불할 수 없다(연결 예약을 못 읽음, 환불 이력 등). 이런 예약은 새로 읽었어도 환불 잠금을 풀지 않는다. */
 const refundShut = (b: BookingItem) => b.kind === 'paypal' && b.status === 'CONFIRMED' && !b.refundable;
 
@@ -203,7 +208,7 @@ export default function AdminAllBookings() {
     const from = Date.now();
     try {
       const data = await fetchAllBookings(user);
-      for (const b of data.items) { if (!refundShut(b)) freeJob(`book:${b.kind}:${b.id}:${b.status}`, from); freeJob(`link:${b.kind}:${b.id}`, from); }
+      for (const b of data.items) { if (!refundShut(b)) freeJob(refundJob(b), from); freeJob(`link:${b.kind}:${b.id}`, from); }
       setItems(data.items);
       setCounts(data.counts);
       setPartialErrors(data.partialErrors || null);
@@ -303,7 +308,9 @@ export default function AdminAllBookings() {
     const isPaypal = b.kind === 'paypal';
     const blockReason = isPaypal && !b.refundable ? paypalRefundBlockReason(b) : '';
     const how = settled.get(`${b.kind}:${b.id}`);
-    if (how && (how === 'byHand' || b.status === 'CONFIRMED')) {
+    // 직접 보낼 돈이 남았는지는 새로 읽은 기록으로만 말한다. 보냈다고 적은 뒤에도 또 보내라고 하면 두 번 나간다.
+    if (short && b.handRefundOwed) return <span role="alert" className="text-[13px] font-semibold leading-5 text-amber-200">취소만 됐고, 직접 송금했다는 기록이 아직 없어요. 이체 내역부터 봐 주세요. 보내셨으면 결제 화면의 취소 갈래에서 "직접 송금했어요"를 눌러 주세요.</span>;
+    if (how && b.status === 'CONFIRMED') {
       return <span role={how === 'byHand' ? 'alert' : undefined} className="text-[13px] font-semibold text-amber-200">{how === 'byHand' ? '방금 취소만 됐어요. 돈은 아직 안 나갔으니 직접 돌려주세요. 결제 화면의 취소 갈래에 "직접 송금할 것"으로 남아 있어요.' : '방금 취소와 환불을 마쳤어요. 목록을 새로 읽으면 상태가 바뀌어요.'}</span>;
     }
     return (
@@ -622,10 +629,10 @@ function DispatchCancelModal({
   const usd = formatUSD(booking.priceUSD);
   /** 짧게 보기: 도장을 보인 뒤 닫는다. 직접 돌려줄 돈이 남았으면(byHand) 태윤 님이 닫을 때까지 둔다. */
   const [stamped, setStamped] = useState<'' | 'done' | 'byHand'>('');
-  const job = `book:${booking.kind}:${booking.id}:${booking.status}`;
-  const act = useAct(job);
+  const job = refundJob(booking);
+  const act = useAct(job, true);
   const shut = fresh && refundShut(fresh) ? paypalRefundBlockReason(fresh) : '';
-  const moved = !stamped && !act.busy && fresh !== undefined && (fresh.status !== booking.status || Boolean(shut));
+  const moved = !stamped && !act.busy && (act.finished || (fresh !== undefined && (fresh.status !== booking.status || Boolean(shut))));
   useEffect(() => {
     if (stamped !== 'done') return;
     const timer = window.setTimeout(onClose, DONE_MS);
@@ -644,9 +651,9 @@ function DispatchCancelModal({
   };
   const submitShort = async () => {
     if (!reason.trim()) return;
-    const did = await act.run(ask);
+    let byHand = false;
+    const did = await act.run(async () => { const result = await ask(); byHand = result.ok && (result.json?.data as { refundSource?: string } | undefined)?.refundSource === 'manual-pending'; return byHand ? { ...result, keep: booking.amountKRW } : result; });
     if (!did || !did.ok) return;
-    const byHand = (did.json?.data as { refundSource?: string } | undefined)?.refundSource === 'manual-pending';
     setStamped(byHand ? 'byHand' : 'done');
     onDone(byHand ? 'byHand' : 'back');
   };
@@ -697,7 +704,7 @@ function DispatchCancelModal({
           {categoryOptions.map((opt) => <button key={opt.key} type="button" aria-pressed={category === opt.key} disabled={act.busy || act.unsure || Boolean(stamped)} onClick={() => setCategory(opt.key)}>{opt.label}</button>)}
         </div>
         <label className="cs-input">손님께 전할 이유 (꼭 적어 주세요)<textarea value={reason} disabled={act.busy || act.unsure || Boolean(stamped)} rows={3} onChange={(e) => setReason(e.target.value)} placeholder="예: 폭설로 차가 갈 수 없게 됐습니다. 불편을 드려 죄송합니다." /></label>
-        {moved && <div role="alert" className="cs-warns"><p>{shut ? `지금은 환불할 수 없어요. ${shut}` : '그사이 이 예약의 상태가 바뀌었어요.'}</p><p>닫고 목록에서 지금 상태를 봐 주세요.</p></div>}
+        {moved && <div role="alert" className="cs-warns"><p>{shut ? `지금은 환불할 수 없어요. ${shut}` : act.finished ? '방금 처리한 예약이에요. 목록이 새 상태로 바뀌기를 기다려요.' : '그사이 이 예약의 상태가 바뀌었어요.'}</p><p>닫고 목록에서 지금 상태를 봐 주세요.</p></div>}
         {!moved && act.unsure && <NotSure job={job} onCheck={onCheck}>됐는지 답을 못 받았어요. 두 번 돌려주지 않게 잠가 뒀어요. 이 예약의 상태를 먼저 봐 주세요.</NotSure>}
         {act.error && <div role="alert" className="cs-warns"><p>안 됐어요. {plainTrouble(act.error)}</p></div>}
         <div className="cs-acts">

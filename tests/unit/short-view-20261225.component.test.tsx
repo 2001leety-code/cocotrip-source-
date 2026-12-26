@@ -4,7 +4,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { forgetJobs } from '@/lib/jobs';
+import { forgetJobs, runJob } from '@/lib/jobs';
 import AdminAllBookings from '@/pages/AdminAllBookings';
 import AdminReconciliation from '@/pages/AdminReconciliation';
 import AdminSales from '@/pages/AdminSales';
@@ -157,6 +157,28 @@ describe('모든 예약', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '닫기' }));
     fireEvent.click(screen.getByRole('button', { name: /상품 B/ }));
     expect((within(screen.getByRole('dialog')).getByRole('button', { name: '취소하고 전액 환불' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('취소만 된 예약은 직접 송금했다는 기록이 생길 때까지만 송금할 돈이라고 말한다', async () => {
+    bookings([booking('A', { kind: 'pending', status: 'CANCELED', handRefundOwed: true }), booking('B', { kind: 'pending', status: 'CANCELED', handRefundOwed: false })]);
+    show(<AdminAllBookings />);
+    fireEvent.click(await screen.findByRole('tab', { name: /취소·환불/ }));
+    fireEvent.click(screen.getByRole('button', { name: /상품 A/ }));
+    expect(within(screen.getByRole('dialog')).getByRole('alert').textContent).toContain('이체 내역부터 봐 주세요');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '닫기' }));
+    fireEvent.click(screen.getByRole('button', { name: /상품 B/ }));
+    expect(screen.getByRole('dialog').textContent).not.toContain('송금');
+  });
+
+  it('결제 화면에서 됐는지 모르는 환불은 모든 예약에서도 다시 시킬 수 없다', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await runJob('pay:A:CONFIRMED', async () => ({ ok: false, unsure: true }));
+    bookings([booking('A', { kind: 'pending' })]);
+    show(<AdminAllBookings />);
+    fireEvent.click(await screen.findByRole('button', { name: /상품 A/ }));
+    fireEvent.click(screen.getByRole('button', { name: '차를 못 구해 취소' }));
+    expect(screen.queryByRole('button', { name: '꾹 눌러 전액 환불' })).toBeNull();
+    expect(screen.getByRole('button', { name: '다시 읽어 확인하기' })).toBeTruthy();
   });
 
   it.each([

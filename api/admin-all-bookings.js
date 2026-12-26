@@ -88,6 +88,8 @@ function normalizeCocotrip(id, b) {
     status: String(b.status || ''),
     detail: detailParts.join(' · '),
     createdAtMs,
+    // 취소는 됐는데 직접 송금했다는 기록이 아직 없다. 기록이 생기면(mark-refunded handRefundDone) 사라진다.
+    handRefundOwed: b.status === 'CANCELED' && b.refundSource === 'manual-pending',
     // 어드민 테스트(결제 우회) 표식 — 프론트 필터용.
     isTest: b.paymentMethod === 'admin-bypass'
       || String(b.paypalTransactionId || '').startsWith('ADMIN-BYPASS-')

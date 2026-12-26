@@ -20,7 +20,7 @@ export function ShortTranslations({ items, total, limit, loading, error, lang, o
   const [words, setWords] = useState('');
   const [text, setText] = useState('');
   const [step, setStep] = useState<'edit' | 'delete'>('edit');
-  const job = open ? `translation:${open.id}:${open.translatedText}` : '';
+  const job = open ? `translation:${open.id}` : ''; // 글은 넣지 않는다: 저장하는 사이 목록의 글이 바뀌어도 잠겨 있어야 한다
   const { busy, unsure, error: problem, run, forget } = useAct(job);
   /** 이 창에서 마지막으로 본 서버의 글. 새로 읽어 달라졌으면, 손대지 않은 칸은 새 글로 바꾸고 고치던 글은 두고 알린다. */
   const [seen, setSeen] = useState('');
@@ -31,7 +31,7 @@ export function ShortTranslations({ items, total, limit, loading, error, lang, o
   const save = async () => {
     if (!open || same || busy) return;
     const words = text.trim();
-    await run(async () => { const did = await onSave(open, words); if (did.ok) { setText(words); setOther(''); done({ ...open, translatedText: words, source: 'manual' }, '고침'); } return did; });
+    await run(async () => { const did = await onSave(open, words); if (did.ok && done({ ...open, translatedText: words, source: 'manual' }, '고침')) { setText(words); setOther(''); } return did; });
   };
   return (
     <div className="cs min-h-screen text-slate-100">

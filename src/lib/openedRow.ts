@@ -17,12 +17,13 @@ export function useOpened<T>(keyOf: (item: T) => string) {
   const done = useCallback((item: T, text: string, tone: 'done' | 'back' = 'done') => {
     const key = keyOf(item);
     // 늦게 온 답이 다른 창을 밀어내지 않는다. 그사이 닫았거나 다른 것을 열었으면 도장을 찍지 않는다.
-    if (!here.current || keyOf(here.current) !== key) return;
+    if (!here.current || keyOf(here.current) !== key) return false;
     here.current = item;
     setOpen(item);
     setStamp({ key, text, tone });
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => { setStamp(null); here.current = null; setOpen(null); }, DONE_MS);
+    return true;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return { open, show, done, stamp: open && stamp && stamp.key === keyOf(open) ? stamp : null };

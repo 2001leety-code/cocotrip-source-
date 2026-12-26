@@ -1,6 +1,6 @@
 // /admin/availability — 운영자가 투어별 가용성을 일자 단위로 관리.
 // 토글 흐름: available (default, 빈 셀) → fully_booked → blackout → available
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { TOURS } from '@/data/tours';
 import { useAuth } from '@/hooks/useAuth';
 import {
@@ -55,22 +55,33 @@ export default function AdminTourAvailability() {
   const total = daysInMonth(year, month);
 
   const key = `${tourId}:${yearMonth}`;
+  const keyNow = useRef(key);
+  useEffect(() => { keyNow.current = key; }, [key]);
   const known = loaded.key === key;
   const failed = !known && failedKey === key;
   const data = known ? loaded.days : null;
 
-  const loadMonth = useCallback(() => {
-    return fetchMonthAvailability(tourId, yearMonth, readConfirmed);
-  }, [tourId, yearMonth]);
+  // 달력 읽기의 차례. 여러 곳에서 읽으므로, 먼저 시작한 읽기의 늦은 답은 어디서 왔든 버린다.
+  const reads = useRef({ started: 0, shown: 0 });
+  /** 이 달을 읽어 달력에 넣는다. 더 새로운 것이 이미 보이면 넣지 않고 false. */
+  const loadMonth = useCallback(async (alive: () => boolean = () => true) => {
+    const mine = reads.current.started += 1;
+    const from = Date.now();
+    const days = await fetchMonthAvailability(tourId, yearMonth, readConfirmed);
+    if (!alive() || mine < reads.current.shown) return false;
+    reads.current.shown = mine;
+    setLoaded({ key, days });
+    if (short) { freeJobs(`day:${key}`, from); freeDone(`day:${key}`, from); }
+    return true;
+  }, [tourId, yearMonth, key, short]);
 
   useEffect(() => {
     if (!tourId) return;
     let active = true;
-    const from = Date.now();
-    loadMonth().then(map => { if (!active) return; setLoaded({ key, days: map }); if (short) { freeJobs(`day:${key}`, from); freeDone(`day:${key}`, from); } })
+    loadMonth(() => active)
       .catch((err) => { console.error('[AdminTourAvailability] load failed:', err); if (active) setFailedKey(key); });
     return () => { active = false; };
-  }, [tourId, key, loadMonth, reloadKey, short, jobsTurn]);
+  }, [tourId, key, loadMonth, reloadKey, jobsTurn]);
 
   async function cycleStatus(date: string) {
     if (!data || !user) return;
@@ -94,9 +105,11 @@ export default function AdminTourAvailability() {
       // 연결이 끊기면 Firestore 는 실패라고 하지 않고 끝없이 기다린다. 짧은 화면은 20초 뒤 모르는 것으로 본다.
       await (short ? Promise.race([saving, new Promise<never>((_, no) => { window.setTimeout(() => no(new Error('저장됐는지 답을 못 받았어요.')), 20_000); })]) : saving);
       // 저장한 것은 바로 보이고, 다시 읽기만 실패했을 때 저장 실패로 읽히지 않게 따로 한다.
+      reads.current.shown = reads.current.started + 1; // 저장하기 전에 시작한 읽기는 이제 옛것이다
+      reads.current.started += 1;
       setLoaded((now) => (now.key === key ? { key, days: new Map(now.days).set(date, { ...now.days.get(date), tourId, date, status: next, updatedAt: undefined }) } : now));
       // 다시 읽어 저장된 시각까지 받은 뒤에 버튼을 푼다. 그 시각이 없으면 서버가 다시 열어 주지 않는다.
-      await loadMonth().then((days) => setLoaded((now) => (now.key === key ? { key, days } : now))).catch(() => undefined);
+      await loadMonth(() => keyNow.current === key).catch(() => undefined);
       if (short) dropJob(dayJob(date)); // 제때 된 것은 위에서 이미 화면에 넣었다. 늦게 된 것만 다시 읽을 때까지 잠겨 있다
       return '';
     } catch (err) {

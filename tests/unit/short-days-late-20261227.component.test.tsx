@@ -51,6 +51,37 @@ it('늦게 끝난 저장은, 그 뒤에 시작한 읽기가 될 때까지 그날
   expect(state.save).toHaveBeenCalledTimes(1);
 });
 
+it('이틀을 연달아 바꿔도, 먼저 시작한 읽기의 늦은 답이 새 달력을 덮지 않는다', async () => {
+  const saves: (() => void)[] = [];
+  const reads: ((days: Map<string, object>) => void)[] = [];
+  state.save.mockImplementation(() => new Promise<void>((next) => { saves.push(next); }));
+  state.month.mockResolvedValue(new Map());
+  render(<MemoryRouter initialEntries={['/x?view=short']}><AdminTourAvailability /></MemoryRouter>);
+  await rest();
+  const change = (name: RegExp, word: string) => {
+    fireEvent.click(screen.getByRole('button', { name }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: word }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '이대로 바꾸기' }));
+  };
+  change(/^12월 28일/, '쉬는 날');
+  await rest(20_500);
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '닫기' }));
+  await rest(100);
+  // 여기서부터 달력 읽기의 답을 손으로 준다
+  state.month.mockImplementation(() => new Promise((next) => { reads.push(next); }));
+  change(/^12월 29일/, '만석');
+  await act(async () => { saves[1](); await vi.advanceTimersByTimeAsync(10); });
+  const old = reads.length;
+  expect(old).toBeGreaterThan(0);
+  await act(async () => { saves[0](); await vi.advanceTimersByTimeAsync(10); });
+  expect(reads.length).toBeGreaterThan(old);
+  const both = new Map([...shutDay, ['2026-12-29', { tourId: 't', date: '2026-12-29', status: 'fully_booked' }]]);
+  await act(async () => { reads[reads.length - 1](both); await vi.advanceTimersByTimeAsync(10); });
+  expect(day('쉬는 날')).toBeEnabled();
+  await act(async () => { for (const answer of reads.slice(0, -1)) answer(new Map([['2026-12-29', both.get('2026-12-29')!]])); await vi.advanceTimersByTimeAsync(10); });
+  expect(day('쉬는 날')).toBeEnabled();
+});
+
 it('제때 끝난 저장은 바로 보인다', async () => {
   state.save.mockResolvedValue(undefined);
   state.month.mockResolvedValueOnce(new Map()).mockResolvedValue(shutDay);

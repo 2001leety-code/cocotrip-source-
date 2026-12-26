@@ -53,7 +53,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, json: async () => ({ ok: false, error: '못 읽음' }) })));
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
-afterEach(() => { cleanup(); forgetJobs(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+afterEach(async () => { cleanup(); forgetJobs(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); await new Promise((next) => { setTimeout(next, 30); }); }); // 창이 닫힌 뒤의 뒤로 가기 정리까지 기다린다
 
 describe('결제', () => {
   const pay = (over: Data = {}) => ({ bookingRef: 'CT-1', status: 'AWAITING_VERIFICATION', productType: 'charter_dmz', priceKRW: 250000, priceUSD: '170', customerEmail: 'g@example.invalid', passengers: 2, createdAt: at('2026-12-25T01:00:00Z'), ...over });
