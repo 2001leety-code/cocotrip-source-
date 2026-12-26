@@ -9,7 +9,7 @@ import { createInstagramInboxHandler } from '../../api/instagram-inbox-webhook.j
 import { AUTO_CHANNELS, alertStuckAutoReplies } from '../../api/_shared/auto-reply-center.js';
 import { inboxCaseId, transitionInboxCase } from '../../api/_shared/external-inbox-retention.js';
 import { INSTAGRAM_NOTICE, instagramText } from '../../api/_shared/instagram-auto-reply.js';
-import { readInstagramInboxConfig, splitForInstagram } from '../../api/_shared/instagram-inbox.js';
+import { fitsInstagram, readInstagramInboxConfig, wordsHash } from '../../api/_shared/instagram-inbox.js';
 import { externalInboxConfigs, loadExternalInbox, loadExternalInboxDetail } from '../../api/_shared/adminExternalInboxRead.js';
 import { externalInboxEventAllowed } from '../../api/_crons/owner-notification-sweep.js';
 import { loadChatEntries } from '../../api/_shared/support-chat.js';
@@ -24,7 +24,7 @@ const ENV: Record<string, string> = { VERCEL_ENV: 'production', INSTAGRAM_INBOX_
 const byId = new Map(loadChatEntries().map((item: any) => [item.id, item]));
 const pick = (status: string, ids: string, lang = 'en') => `CHECK | status=${status} | lang=${lang} | money=no | entries=${ids}`;
 
-function setup({ env = ENV, flags = { instagram_auto_reply_enabled: true } as Record<string, boolean>, model = pick('answer', 'CAR-8') as string | Error, graph = () => 200 as number, onModel, onWait, onSend, at: start = NOW }: any = {}) {
+function setup({ env = ENV, flags = { instagram_auto_reply_enabled: true } as Record<string, boolean>, model = pick('answer', 'CAR-8') as string | Error, graph = () => 200 as number, onModel, onWait, onSend, lost = false, at: start = NOW }: any = {}) {
   let clock = start;
   let sequence = 0;
   const now = () => clock;
@@ -36,6 +36,7 @@ function setup({ env = ENV, flags = { instagram_auto_reply_enabled: true } as Re
     sent.push({ url, auth: init.headers.Authorization, ...JSON.parse(init.body) });
     const status = graph(sent.length);
     await onSend?.(sent.length);
+    if (lost) throw new Error('the line broke after Meta took it');
     return new Response(JSON.stringify(status === 200 ? { recipient_id: GUEST, message_id: `out${sent.length}` } : { error: { message: 'secret words of the guest' } }), { status });
   });
   const createModel = vi.fn(async (config: any) => ({ modelId: 'fake', generateContent: async (input: string) => {
@@ -57,7 +58,7 @@ function setup({ env = ENV, flags = { instagram_auto_reply_enabled: true } as Re
   const takeBack = (mid: string, from = GUEST) => ({ sender: { id: from }, recipient: { id: US }, timestamp: clock, message: { mid, is_deleted: true } });
   const caseId = inboxCaseId({ channel: 'instagram', accountId: US, providerThreadId: GUEST });
   const paths = (name: string) => Object.entries(db.__dump()).filter(([path]) => path.startsWith(`${name}/`)).map(([path, data]) => ({ id: path.split('/')[1], ...(data as any) }));
-  return { db, handler, post, message, echo, takeBack, sent, caseId, inboxCase: () => db.__dump()[`external_inbox_cases/${caseId}`], prompts, alerts, createModel, now, advance: (ms: number) => { clock += ms; }, rows: () => paths('whatsapp_auto_replies'), stored: () => paths('external_inbox_messages'),
+  return { db, handler, post, message, echo, takeBack, sent, caseId, inboxCase: () => db.__dump()[`external_inbox_cases/${caseId}`], talk: () => db.__dump()[`instagram_talks/${caseId}`], prompts, alerts, createModel, now, advance: (ms: number) => { clock += ms; }, rows: () => paths('whatsapp_auto_replies'), stored: () => paths('external_inbox_messages'),
     configs: () => externalInboxConfigs(env, clock) };
 }
 
@@ -96,6 +97,11 @@ describe('closed by default', () => {
       expect(context.createModel).not.toHaveBeenCalled();
       expect(context.rows()).toMatchObject([{ status: 'handed', reason: 'OFF', needsStaff: true }]);
     });
+  it('echoes from before the day we connected are not noted', async () => {
+    const context = setup();
+    await context.post([context.message('Hello from us', { is_echo: true }, { from: US, to: GUEST, at: Date.parse('2026-12-31T00:00:00Z') })]);
+    expect(context.talk()).toBeUndefined();
+  });
   it('a wrong signature, a foreign account and a wrong token get nowhere', async () => {
     const context = setup();
     expect((await context.post([context.message('x')], { secret: 'another-secret' })).status).toBe(401);
@@ -234,7 +240,8 @@ describe('what a person answers', () => {
     for (const [mid, sends] of [['out1', 2], ['typed-by-us', 1]] as const) {
       const context: any = setup({ onSend: (n: number) => (n === 1 ? context.post([context.echo(context.sent[0].message.text, mid)]) : undefined) });
       await context.post([context.message('Is there WiFi in the van?')]);
-      expect(context.rows()).toMatchObject([{ status: 'sent', sentMids: ['out1'], echoes: [] }]);
+      expect(context.rows()).toMatchObject([{ status: 'sent' }]);
+      expect(context.talk()).toMatchObject({ send: null, botMids: ['out1'] });
       context.advance(60_000);
       await context.post([context.message('Is there WiFi in the van?')]);
       expect(context.sent, mid).toHaveLength(sends);
@@ -296,6 +303,13 @@ describe('what a person answers', () => {
       expect(context.sent).toEqual([]);
       expect(context.rows()).toMatchObject([{ status: 'handed', needsStaff: true }]);
     });
+  it('an old question that is delivered late together with a new one is for a person', async () => {
+    const context = setup();
+    await context.post([context.message('Is there WiFi in the van?', {}, { at: NOW - 40 * 60_000 }), context.message('Is there a USB port?')]);
+    expect(context.sent).toEqual([]);
+    expect(context.createModel).not.toHaveBeenCalled();
+    expect(context.rows().every(row => row.reason === 'OLD')).toBe(true);
+  });
   it('a question in two messages is one gap in the list, not two', async () => {
     const context = setup({ model: pick('partial', 'CAR-8') });
     await context.post([context.message('Hi', {}, { at: NOW - 1000 }), context.message('Can I bring my bike?')]);
@@ -352,7 +366,27 @@ describe('a message that the guest takes back', () => {
     await context.post([first, context.message('And a USB port?')]);
     await context.post([context.takeBack(first.message.mid)]);
     expect(context.stored()).toMatchObject([{ text: 'And a USB port?' }]);
-    expect(context.rows()).toMatchObject([{ status: 'sent', text: '', textKo: '', entries: [], sentMids: ['out1'] }]);
+    expect(context.rows()).toMatchObject([{ status: 'sent', text: '', textKo: '', entries: [] }]);
+  });
+  it('the shared answer goes also when 45 more messages came after it', async () => {
+    const context = setup();
+    const first = context.message('Is there WiFi in the van?', {}, { at: NOW - 1000 });
+    await context.post([first, context.message('And a USB port?')]);
+    context.db.collection('admin_config').doc('runtime_flags').set({ instagram_auto_reply_enabled: false });
+    for (let index = 0; index < 45; index += 1) { context.advance(1000); await context.post([context.message(`more ${index}`)]); }
+    expect(context.rows().filter(row => row.text)).toHaveLength(1);
+    await context.post([context.takeBack(first.message.mid)]);
+    expect(context.rows().filter(row => row.text || row.textKo || row.entries.length)).toEqual([]);
+    expect(context.stored()).toHaveLength(46);
+  });
+  it('taken back while the answer is on its way and the result is lost: the same question again gets no second answer', async () => {
+    const context: any = setup({ lost: true, onSend: (n: number) => (n === 1 ? context.post([context.takeBack('mid1')]) : undefined) });
+    await context.post([context.message('Is there WiFi in van?')]);
+    expect(context.rows()).toEqual([]);
+    context.advance(30_000);
+    await context.post([context.message('Is there WiFi in the van?')]);
+    expect(context.sent).toHaveLength(1);
+    expect(context.rows()).toMatchObject([{ status: 'handed', reason: 'STAFF_ACTIVE', needsStaff: true }]);
   });
   it('a new message together with its own deletion does not open a closed case', async () => {
     const context = setup({ flags: {} });
@@ -395,41 +429,53 @@ describe('a message that the guest takes back', () => {
 });
 
 describe('Instagram\'s 1,000 bytes', () => {
-  it('every manual answer fits in four messages, whole and in order, in four languages', () => {
-    for (const item of loadChatEntries() as any[]) {
-      for (const language of ['en', 'ko', 'ja', 'zh'] as const) {
-        const text = instagramText(item[language], language);
-        const parts = splitForInstagram(text);
-        expect(parts, `${item.id} ${language}`).not.toBeNull();
-        expect(parts!.every((part: string) => Buffer.byteLength(part) <= 1000)).toBe(true);
-        expect(parts!.join('').replace(/\s/g, '')).toBe(text.replace(/\s/g, ''));
-      }
-    }
+  it('one manual answer is one message, but for a few in Japanese', () => {
+    const long = (loadChatEntries() as any[]).flatMap(item => (['en', 'ko', 'ja', 'zh'] as const).filter(language => !fitsInstagram(instagramText(item[language], language))).map(language => `${item.id} ${language}`));
+    expect(long.every(name => name.endsWith(' ja'))).toBe(true);
+    expect(long.length).toBeLessThan(6);
+    expect(fitsInstagram('가'.repeat(333))).toBe(true);
+    expect(fitsInstagram('가'.repeat(334))).toBe(false);
   });
-  it('a long answer goes in parts, and when a later part fails the result is not known', async () => {
-    const long = pick('answer', 'CAR-1,CAR-2,CAR-3,CAR-8');
-    const ok = setup({ model: long });
-    await ok.post([ok.message('Is there WiFi in the van?')]);
-    expect(ok.sent.length).toBeGreaterThan(1);
-    expect(ok.sent.map(item => item.message.text).join('').replace(/\s/g, '')).toBe(ok.rows()[0].text.replace(/\s/g, ''));
-    const broken = setup({ model: long, graph: (n: number) => (n === 1 ? 200 : 500) });
-    await broken.post([broken.message('Is there WiFi in the van?')]);
-    expect(broken.sent).toHaveLength(2);
-    expect(broken.rows()).toMatchObject([{ status: 'unknown', needsStaff: true }]);
-    expect(splitForInstagram('가'.repeat(400))).toBeNull();
+  it('an answer that does not fit in one message is a person\'s, and nothing goes out', async () => {
+    const context = setup({ model: pick('answer', 'CAR-1,CAR-2,CAR-3,CAR-8') });
+    await context.post([context.message('Is there WiFi in the van?')]);
+    expect(context.sent).toEqual([]);
+    expect(context.rows()).toMatchObject([{ status: 'handed', reason: 'TOO_LONG', needsStaff: true, text: '' }]);
   });
-  it('no part is cut inside a number or an address, and no space is added or lost', () => {
-    const text = `${'A ride takes 1.5 hours. See www.cocotripkr.com/faq for more! '.repeat(30)}終わりです。次の文です。`;
-    const parts = splitForInstagram(text)!;
-    expect(parts.length).toBeGreaterThan(1);
-    for (const part of parts) expect(part).toMatch(/(?:hours\.|more!|。)$/);
-    expect(parts.join(' ')).toBe(text);
-  });
-  it('switched off, or taken back, between two parts: the rest does not go', async () => {
-    for (const stop of [(c: any) => c.db.collection('admin_config').doc('runtime_flags').set({ auto_reply_paused: true }, { merge: true }), (c: any) => c.post([c.takeBack('mid1')])]) {
-      const context: any = setup({ model: pick('answer', 'CAR-1,CAR-2,CAR-3,CAR-8'), onSend: (n: number) => (n === 1 ? stop(context) : undefined) });
+});
+
+describe('a send whose result is lost', () => {
+  const waits = (context: any) => context.rows().map((row: any) => [row.status, row.needsStaff, row.staffAtMs || 0]);
+  it.each([['right after it', 1000, false], ['words that Instagram changed', 5000, true], ['late, with the same words', 10 * 60_000, false]])(
+    'its echo is the bot\'s, so the guest still waits for a person: %s', async (_, later, changed) => {
+      const context = setup({ lost: true });
       await context.post([context.message('Is there WiFi in the van?')]);
-      expect(context.sent).toHaveLength(1);
-    }
+      expect(context.rows()).toMatchObject([{ status: 'unknown', needsStaff: true }]);
+      context.advance(later);
+      const words = context.sent[0].message.text;
+      await context.post([context.echo(changed ? words.replace('CocoTrip', 'Coco Trip') : words, 'out1')]);
+      expect(waits(context)).toEqual([['unknown', true, 0]]);
+      // The next echo is a person's.
+      context.advance(60_000);
+      await context.post([context.echo('Yes, there is WiFi.')]);
+      expect(waits(context)).toEqual([['unknown', true, context.now()]]);
+    });
+  it('an echo that comes before the line breaks is the bot\'s too', async () => {
+    const context: any = setup({ lost: true, onSend: (n: number) => (n === 1 ? context.post([context.echo(context.sent[0].message.text, 'out1')]) : undefined) });
+    await context.post([context.message('Is there WiFi in the van?')]);
+    expect(waits(context)).toEqual([['unknown', true, 0]]);
+    expect(context.talk()).toMatchObject({ send: null, botMids: ['out1'] });
+  });
+  it('a run that stopped after the send: the bot stays out, and the echo is still its own', async () => {
+    const context = setup();
+    await context.post([context.message('Is there WiFi in the van?')]);
+    const [row] = context.rows();
+    await context.db.collection('whatsapp_auto_replies').doc(row.id).set({ status: 'sending' }, { merge: true });
+    await context.db.collection('instagram_talks').doc(context.caseId).set({ ...context.talk(), botMids: [], send: { atMs: NOW, hash: wordsHash(row.text), echoes: [] } });
+    context.advance(5 * 60_000);
+    await context.post([context.message('Is there WiFi in the van?')]);
+    expect(context.sent).toHaveLength(1);
+    await context.post([context.echo(row.text, 'out1')]);
+    expect(context.talk()).toMatchObject({ send: null, staffAtMs: 0, botMids: ['out1'] });
   });
 });

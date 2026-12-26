@@ -6,7 +6,8 @@
  * 받은 글에는 손님의 이름이 없다: 우리 계정에서만 통하는 번호(IGSID)뿐이다. 이름을 따로 묻지 않는다.
  *
  * 저장하는 것: 우리에게 온 글과 종류. 우리가 보낸 글의 메아리(is_echo)는 저장하지 않고 "사람이 답했다"는 시각만 남긴다. 손님이 지운 글은 우리 사본도 지운다.
- * instagram_talks: 손님 글이 없는 짧은 기록이다. {상담 번호} = 마지막으로 사람이 답한 때와 사람에게 넘긴 때, 최근 글의 문서 번호.
+ * instagram_talks: 손님 글이 없는 짧은 기록이다. {상담 번호} = 마지막으로 사람이 답한 때와 사람에게 넘긴 때, 최근 글의 문서 번호, 봇이 보낸 글의 번호와
+ *   지금 보내는 글(send). 보낸 일은 손님 글의 줄이 아니라 여기에 적는다: 보내는 사이 손님이 질문을 지워도 봇은 자기가 보냈다는 것을 안다.
  *   gone-{글 문서 번호} = 손님이 지운 글이라는 표시(다시 배달되어도 되살리지 않는다). 둘 다 마지막으로 바뀐 날부터 30일 뒤 지운다(privacy-retention-sweep.js).
  */
 import { createHash } from 'node:crypto';
@@ -25,11 +26,17 @@ const RECENT = 40;
 export const INSTAGRAM_MAX_BYTES = 1000;
 /** How long an answer of ours in the Instagram app keeps the bot out of the conversation, and how far back a conversation is read. */
 export const INSTAGRAM_WINDOW_MS = DAY_MS;
+/** A send has its result long before this (SEND_TIMEOUT_MS). One without a result after it stopped half way: nobody knows whether it went out. */
+export const INSTAGRAM_SENDING_MS = 60_000;
+/** The echo of a send whose result is not known: this soon after it, it is the bot's also when Instagram changed the words. */
+const ECHO_SOON_MS = 2 * 60_000;
 
 const setting = (env, key) => (typeof env[PREFIX + key] === 'string' ? env[PREFIX + key] : '');
 const secret = value => value.length >= 8 && value.length <= 4096 && /^[\x21-\x7e]+$/.test(value);
 const accountOrSender = value => typeof value === 'string' && /^\d{5,64}$/.test(value);
 const messageKey = value => typeof value === 'string' && /^[\x21-\x7e]{1,512}$/.test(value);
+/** The bot's own words, to know their echo again without keeping them a second time. */
+export const wordsHash = text => createHash('sha256').update(String(text || '').replace(/\s+/g, ' ').trim()).digest('hex');
 const docIdOf = (accountId, mid) => createHash('sha256').update(JSON.stringify(['external-inbox.v1', 'instagram', accountId, mid])).digest('hex');
 
 /** Presence of the settings only. Not production or not switched on = nothing is received. */
@@ -63,7 +70,7 @@ export function extractInstagramEvents(payload, { config, nowMs }) {
     const at = event?.timestamp;
     if (!message || !messageKey(message.mid) || !accountOrSender(from) || !accountOrSender(to) || from === to || !Number.isSafeInteger(at)) continue;
     const text = typeof message.text === 'string' ? message.text : '';
-    if (from === config.accountId) { if (message.is_echo === true) found.echoes.push({ guest: to, mid: message.mid, text, atMs: Math.min(at, nowMs) }); continue; }
+    if (from === config.accountId) { if (message.is_echo === true && at >= config.captureStartAtMs) found.echoes.push({ guest: to, mid: message.mid, text, atMs: Math.min(at, nowMs) }); continue; }
     if (to !== config.accountId || message.is_echo) continue;
     if (message.is_deleted === true) { found.deleted.push({ guest: from, mid: message.mid }); continue; }
     if (seen.has(message.mid) || at < config.captureStartAtMs || at > nowMs || at + Math.min(config.retentionDays, INBOX_CLOSED_RETENTION_DAYS) * DAY_MS <= nowMs) continue;
@@ -86,13 +93,13 @@ const goneRef = (db, id) => db.collection(INSTAGRAM_TALKS).doc(`gone-${id}`);
  */
 export async function readTalk(tx, db, caseId) {
   const snapshot = await tx.get(talkRef(db, caseId));
-  const talk = { schemaVersion: 1, staffAtMs: 0, handedAtMs: 0, recent: [], before: null, ...(snapshot.exists ? snapshot.data() : {}) };
+  const talk = { schemaVersion: 1, staffAtMs: 0, handedAtMs: 0, recent: [], before: null, send: null, botMids: [], ...(snapshot.exists ? snapshot.data() : {}) };
   const docs = await Promise.all(talk.recent.map(id => tx.get(db.collection(AUTO_REPLIES).doc(id))));
   const rows = docs.filter(doc => doc.exists).map(doc => ({ id: doc.id, ref: doc.ref, data: doc.data() }))
     .sort((a, b) => a.data.sourceAtMs - b.data.sourceAtMs || (a.id < b.id ? -1 : 1));
   return { talk, rows };
 }
-export const writeTalk = (tx, db, caseId, talk, nowMs) => tx.set(talkRef(db, caseId), { ...talk, recent: talk.recent.slice(-RECENT), updatedAtMs: nowMs });
+export const writeTalk = (tx, db, caseId, talk, nowMs) => tx.set(talkRef(db, caseId), { ...talk, recent: talk.recent.slice(-RECENT), botMids: talk.botMids.slice(-RECENT), updatedAtMs: nowMs });
 
 /**
  * One transaction for each guest: the messages, their case, and one row for each message in the centre's record.
@@ -155,12 +162,19 @@ export async function noteStaffAnswers({ db, echoes, config, now }) {
     const caseId = inboxCaseId({ channel: 'instagram', accountId: config.accountId, providerThreadId: guest });
     await db.runTransaction(async tx => {
       const read = await readTalk(tx, db, caseId);
-      if (read.rows.some(row => row.data.sentMids?.includes(mid))) return;
-      // The echo can be faster than the answer that gives the bot the id. Until that is written nobody can say whose words these are: the run settles it (settleSend).
-      const sending = read.rows.find(row => row.data.status === 'sending' && row.data.answeredBy === row.id
-        && (row.data.textGone || splitForInstagram(row.data.text || '')?.includes(text.trim())));
-      if (sending) { tx.set(sending.ref, { echoes: [...(sending.data.echoes || []), { mid, atMs }].slice(-10) }, { merge: true }); return; }
-      writeTalk(tx, db, caseId, markStaffAnswer(tx, read, atMs), now());
+      const { talk } = read;
+      if (talk.botMids.includes(mid)) return;
+      const nowMs = now();
+      const same = talk.send?.hash === wordsHash(text) && atMs <= talk.send.atMs + INSTAGRAM_WINDOW_MS;
+      const running = talk.send && !talk.send.unknown && nowMs - talk.send.atMs < INSTAGRAM_SENDING_MS;
+      // The echo can be faster than the answer that gives the bot the id. Until that is written nobody can say whose words these are: the run settles it.
+      if (running && same) { writeTalk(tx, db, caseId, { ...talk, send: { ...talk.send, echoes: [...(talk.send.echoes || []), { mid, atMs }].slice(-10) } }, nowMs); return; }
+      // No result and no id: the first echo that fits is the bot's message, so the guest still waits for a person. Wrong at worst once: then the operator is told once more.
+      if (talk.send && !running && (same || (atMs >= talk.send.atMs - 1000 && atMs <= talk.send.atMs + ECHO_SOON_MS))) {
+        writeTalk(tx, db, caseId, { ...talk, send: null, handedAtMs: Math.max(talk.handedAtMs, talk.send.atMs), botMids: [...talk.botMids, mid] }, nowMs);
+        return;
+      }
+      writeTalk(tx, db, caseId, markStaffAnswer(tx, read, atMs), nowMs);
     });
   }
 }
@@ -178,14 +192,16 @@ export async function forgetDeletedMessages({ db, deleted, config, now }) {
       const [message, own, inboxCase] = await Promise.all([[EXTERNAL_INBOX_MESSAGES_COLLECTION, id], [AUTO_REPLIES, id], [INBOX_CASES_COLLECTION, caseId]]
         .map(([name, key]) => tx.get(db.collection(name).doc(key))));
       if (message.exists && (message.data().channel !== 'instagram' || message.data().sender !== guest)) return;
-      const { talk, rows } = await readTalk(tx, db, caseId);
+      const { talk } = await readTalk(tx, db, caseId);
+      // The answer stands with the last message of its group, however long ago that was.
+      const group = own.exists && own.data().answeredBy !== id ? own.data().answeredBy : '';
+      const answer = group ? await tx.get(db.collection(AUTO_REPLIES).doc(group)) : null;
       tx.set(goneRef(db, id), { schemaVersion: 1, updatedAtMs: nowMs });
       if (!message.exists) return;
       const record = inboxCase.exists ? inboxCase.data() : null;
       if (record?.status === 'protected') { if (own.exists) tx.set(own.ref, { takenBackAtMs: nowMs }, { merge: true }); return; }
       for (const name of [EXTERNAL_INBOX_MESSAGES_COLLECTION, AUTO_REPLIES, INBOX_TRANSLATIONS]) tx.delete(db.collection(name).doc(id));
-      const group = own.exists ? own.data().answeredBy : '';
-      for (const row of rows) if (group && row.id !== id && row.data.answeredBy === group) tx.set(row.ref, { text: '', textKo: '', entries: [], textGone: true }, { merge: true });
+      if (answer?.exists && answer.data().caseId === caseId) tx.set(answer.ref, { text: '', textKo: '', entries: [] }, { merge: true });
       // The messages that opened a closed case again are all gone, and nobody has touched the case since: its old day of deletion counts again.
       const before = talk.before?.revision === record?.revision && talk.before?.ids.includes(id) ? { ...talk.before, ids: talk.before.ids.filter(key => key !== id) } : talk.before;
       const back = before && before !== talk.before && !before.ids.length ? { ...before.record, revision: record.revision + 1 } : null;
@@ -195,47 +211,27 @@ export async function forgetDeletedMessages({ db, deleted, config, now }) {
   }
 }
 
-/** Whole paragraphs, then whole sentences, in as few messages as the 1,000 bytes allow. null = one sentence alone is too long. */
-export function splitForInstagram(text, limit = INSTAGRAM_MAX_BYTES) {
-  const fits = value => Buffer.byteLength(value.trim(), 'utf8') <= limit;
-  // A point inside a number or an address ends no sentence. Every piece keeps the space after it, so joined pieces read as they were written.
-  const parts = text.split(/\n{2,}/).flatMap(paragraph => (fits(paragraph) ? [paragraph] : paragraph.match(/[\s\S]+?(?:[.!?]+["'”’)）]*(?=\s|$)|[。！？]+["'”’)）」』]*|\n|$)\s*/g) || [])
-    .map((piece, index) => ({ text: piece, join: index ? '' : '\n\n' }))).filter(part => part.text.trim());
-  const messages = [];
-  for (const part of parts) {
-    if (!fits(part.text)) return null;
-    const joined = messages.length ? `${messages.at(-1)}${part.join}${part.text}` : '';
-    if (joined && fits(joined)) messages[messages.length - 1] = joined; else messages.push(part.text);
-  }
-  return messages.map(message => message.trim());
-}
-
 /**
- * sendOnce's shape, with the ids that Instagram gave the parts. They go one after another; when a later one fails, or must not go any more (goOn),
- * the guest has half an answer, so the result is "not known" and a person looks.
+ * One answer is one message. An answer in several messages could go on after a person had answered in the app, and could stop half way:
+ * whatever does not fit is a person's to answer (one manual answer fits, but for a few in Japanese).
  */
+export const fitsInstagram = text => !!text.trim() && Buffer.byteLength(text, 'utf8') <= INSTAGRAM_MAX_BYTES;
+
+/** sendOnce's shape, with the id that Instagram gave the message. */
 export function createInstagramSender({ env = process.env, fetchImpl = globalThis.fetch, now = Date.now } = {}) {
-  return async ({ envelope, text, signal, goOn = async () => true } = {}) => {
+  return async ({ envelope, text, signal } = {}) => {
     const config = readInstagramInboxConfig(env, now());
-    const parts = typeof text === 'string' ? splitForInstagram(text) : null;
-    if (!config.sendReady || !parts?.length || signal?.aborted || !accountOrSender(envelope?.recipient) || envelope.accountId !== config.accountId) return { status: 'failed_pre_send' };
-    const messageIds = [];
+    if (!config.sendReady || typeof text !== 'string' || !fitsInstagram(text) || signal?.aborted || !accountOrSender(envelope?.recipient) || envelope.accountId !== config.accountId) return { status: 'failed_pre_send' };
     try {
-      for (const part of parts) {
-        if (messageIds.length && !await goOn()) return { status: 'outcome_unknown', messageIds };
-        const response = await fetchImpl(`https://graph.instagram.com/${GRAPH_VERSION}/${config.accountId}/messages`, { method: 'POST',
-          headers: { Authorization: `Bearer ${setting(env, 'ACCESS_TOKEN')}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ recipient: { id: envelope.recipient }, message: { text: part } }),
-          signal, redirect: 'error', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
-        const data = response.ok ? await response.json() : null;
-        if (!messageKey(data?.message_id)) {
-          // Meta's error text can quote the guest: the HTTP status only.
-          console.warn(`[IG_REPLY] provider refused http=${response.status}`);
-          return { status: 'outcome_unknown', messageIds };
-        }
-        messageIds.push(data.message_id);
-      }
-      return { status: 'provider_accepted', messageIds };
-    } catch { return { status: 'outcome_unknown', messageIds }; }
+      const response = await fetchImpl(`https://graph.instagram.com/${GRAPH_VERSION}/${config.accountId}/messages`, { method: 'POST',
+        headers: { Authorization: `Bearer ${setting(env, 'ACCESS_TOKEN')}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ recipient: { id: envelope.recipient }, message: { text } }),
+        signal, redirect: 'error', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
+      const data = response.ok ? await response.json() : null;
+      if (messageKey(data?.message_id)) return { status: 'provider_accepted', messageId: data.message_id };
+      // Meta's error text can quote the guest: the HTTP status only.
+      console.warn(`[IG_REPLY] provider refused http=${response.status}`);
+      return { status: 'outcome_unknown' };
+    } catch { return { status: 'outcome_unknown' }; }
   };
 }

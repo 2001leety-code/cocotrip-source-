@@ -626,6 +626,23 @@ async function deleteChatSession(run, sessionDoc, seen) {
   return removed ? null : 'heldNewMessage';
 }
 
+/**
+ * 인스타그램 대화의 시각 기록과 '손님이 지운 글' 표시(instagram-inbox.js). 손님 글은 없다. 지우기 직전에 다시 읽는다: 그 사이 손님이나 담당자가 쓴 대화는 남는다.
+ * 끝난 상담이 새 글로 다시 열려 있으면(before) 그 상담이 바뀔 때까지 남긴다: 손님이 새 글을 지울 때 원래 지울 날로 돌아가려면 이 기록이 있어야 한다.
+ * @returns {Promise<string|null>} 남긴 이유, 지웠으면 null
+ */
+const deleteInstagramTalk = (run, doc) => run.db.runTransaction(async tx => {
+  const fresh = await tx.get(doc.ref);
+  if (!fresh.exists || !fresh.updateTime.isEqual(doc.updateTime)) return 'heldChanged';
+  const { before } = fresh.data();
+  if (before) {
+    const inboxCase = await tx.get(run.db.collection('external_inbox_cases').doc(doc.id));
+    if (inboxCase.exists && inboxCase.data().status === 'open' && inboxCase.data().revision === before.revision) return 'heldOpenCase';
+  }
+  tx.delete(doc.ref);
+  return null;
+});
+
 /** 처리 안 끝난 일정 신고가 걸린 일정 번호 — 분쟁 증거라 남긴다. */
 async function openComplaintPlanIds(run) {
   const ids = new Set();
@@ -649,6 +666,8 @@ function wholeDocTargets(run, ctx) {
       baseOf: d => R.latestMs(d.updatedAtMs, d.updatedAt, d.createdAt), hold: d => (R.inquiryClosed(d.status) ? null : 'heldOpen') }),
     target('chat_sessions', 'lastMessageAt', cutoffDate(run, MONTH), MONTH, {
       baseOf: d => d.lastMessageAt, remove: (doc, d) => deleteChatSession(run, doc, d) }),
+    target('instagram_talks', 'updatedAtMs', cutoffMs(run, THIRTY_DAYS), THIRTY_DAYS, {
+      baseOf: d => d.updatedAtMs, remove: doc => deleteInstagramTalk(run, doc) }),
     // 재시도 대기열: 끝난(done) 것만. 정상 경로는 sweptAt 없이 completedAt·updatedAt 만 남긴다 → 가장 늦은 시각.
     // 사람이 봐야 하는 것(manual-intervention 등)은 done 이 아니라 아예 안 잡힌다.
     ...['pending_email_retries', 'pending_processor_retries', 'pending_ai_planner_retries'].map(name => [name, {
@@ -713,8 +732,6 @@ function lowPriorityTargets(run) {
     // 문서 번호 = IP·회원 해시, 창 1시간(checkIpRateLimit 기본값, 늘린 곳 없음) 또는 1분(대화 새로고침) → 1일.
     ...IP_RATE_LIMIT_COLLECTIONS.map(name => target(name, name, 'lastSeenAtMs', ONE_DAY)),
     target('inquiry_auto_ack_recipients', 'inquiry_auto_ack_recipients', 'reservedAtMs', TWO_DAYS),
-    // 인스타그램 대화의 시각 기록과 '손님이 지운 글' 표시(instagram-inbox.js). 손님 글은 없다.
-    target('instagram_talks', 'instagram_talks', 'updatedAtMs', THIRTY_DAYS),
   ];
 }
 

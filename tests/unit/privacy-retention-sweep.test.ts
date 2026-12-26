@@ -691,6 +691,21 @@ describe('날짜 경계 (한국 자정)', () => {
     expect(await at(`${from}T00:00:00`)).toEqual({ due: 1 });
   });
 
+  it('인스타그램 대화 기록: 지우려는 사이 바뀐 것과, 끝난 상담을 다시 연 새 글을 기억하는 것은 남긴다', async () => {
+    const old = { updatedAtMs: kst('2026-10-01T00:00:00') };
+    const before = { ids: ['m'], revision: 5, record: { status: 'closed' } };
+    const make = () => makeDb({ instagram_talks: { quiet: { ...old }, busy: { ...old }, reopened: { ...old, before }, closedAgain: { ...old, before } },
+      external_inbox_cases: { reopened: { status: 'open', revision: 5 }, closedAgain: { status: 'closed', revision: 6 } } });
+    const fake = make();
+    const db = { ...fake.db, runTransaction: async (fn: (tx: any) => Promise<unknown>) => {
+      if (fake.col('instagram_talks').get('busy')!.updatedAtMs === old.updatedAtMs) fake.col('instagram_talks').set('busy', { updatedAtMs: NOW });
+      return fake.db.runTransaction(fn);
+    } };
+    const result = await run(fake, { PRIVACY_RETENTION_DELETE_ENABLED: 'true' }, { db });
+    expect([...fake.col('instagram_talks').keys()].sort()).toEqual(['busy', 'reopened']);
+    expect(result.counts.instagram_talks).toMatchObject({ due: 4, applied: 2, heldChanged: 1, heldOpenCase: 1 });
+  });
+
   it('300건 넘게도 끝까지 넘겨 센다', async () => {
     const leads = Object.fromEntries(Array.from({ length: 305 }, (_, i) => [`l${String(i).padStart(3, '0')}`, { lastSeenAtMs: kst('2026-09-01T00:00:00') + i }]));
     const result = await run(makeDb({ preview_leads: leads }));

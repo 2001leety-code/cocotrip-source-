@@ -5,6 +5,7 @@
  *   - 손님이 인스타그램 앱에서 우리 사람과도 이야기한다. 사람이 24시간 안에 답했거나, 24시간 안에 사람에게 넘긴 글(보냈는지 모르는 답도)이 있으면
  *     그 대화에는 봇이 끼어들지 않는다. 24시간은 답한 때와 넘긴 때부터 센다. 봇이 답을 고르는 사이 새 글이 오면 그 글까지 함께 다시 본다.
  *   - "확인하고 답하겠다"는 글을 봇이 보내지 않는다. 매뉴얼이 다 답하지 못하면 아무것도 보내지 않고 운영자 앱에 알림이 간다(owner-notification-sweep.js).
+ *   - 봇의 답은 언제나 글 하나다. 1,000바이트가 넘는 답은 사람에게 넘긴다: 나눠 보내면 그 사이 사람이 답하거나 반만 나갈 수 있다.
  *   - 인사와 감사에는 답한다. 건강·식사·종교, 연락처, 모르는 이름, 사람을 찾는 말, 사진과 스토리 답장은 사람이 본다.
  * 받은 지 24시간이 넘은 글에는 보낼 수 없다(Meta 규칙). 봇은 30분이 넘은 글에 답하지 않는다.
  */
@@ -13,13 +14,12 @@ import {
 } from './auto-reply-center.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { mayNameSomebody } from './guest-names.js';
-import { INSTAGRAM_WINDOW_MS, markStaffAnswer, readTalk, splitForInstagram, writeTalk } from './instagram-inbox.js';
+import { INSTAGRAM_SENDING_MS, INSTAGRAM_WINDOW_MS, fitsInstagram, markStaffAnswer, readTalk, wordsHash, writeTalk } from './instagram-inbox.js';
 import { namesPersonalMatter, soundsHurt } from './support-chat.js';
 import { keepFromAi } from './whatsapp-message-korean.js';
 
 const DEBOUNCE_MS = 3000;
 const FRESH_MS = 30 * 60_000;
-const MAX_PARTS = 4;
 /** Another answer to the same guest is on its way: how long the next one waits for its result. */
 const BUSY_WAIT_MS = 2000;
 const BUSY_TRIES = 6;
@@ -41,8 +41,10 @@ async function readConversation(tx, { db, caseId, messageId, now }) {
   const nowMs = now();
   const recent = atMs => nowMs - atMs < INSTAGRAM_WINDOW_MS;
   const rows = read.rows.filter(row => recent(row.data.sourceAtMs) || recent(row.data.updatedAtMs));
-  return { ...read, nowMs, rows, own: rows.find(row => row.id === messageId),
-    staff: recent(read.talk.staffAtMs) || recent(read.talk.handedAtMs) || rows.some(row => WITH_A_PERSON.has(row.data.status) && recent(row.data.updatedAtMs)) };
+  const { send } = read.talk;
+  const running = !!send && !send.unknown && nowMs - send.atMs < INSTAGRAM_SENDING_MS;
+  return { ...read, nowMs, rows, own: rows.find(row => row.id === messageId), running,
+    staff: (send && !running && recent(send.atMs)) || recent(read.talk.staffAtMs) || recent(read.talk.handedAtMs) || rows.some(row => WITH_A_PERSON.has(row.data.status) && recent(row.data.updatedAtMs)) };
 }
 
 /**
@@ -64,7 +66,7 @@ async function claim(input) {
     // Each message by itself too: "HUMAN" is a request for a person also when another message stands above it.
     const says = test => [question, ...texts].some(text => test(text));
     const stop = !open ? 'OFF' : taken.some(row => !messages.get(row.id) || row.data.takenBackAtMs) ? 'CHANGED' : read.staff ? 'STAFF_ACTIVE'
-      : nowMs - read.own.data.sourceAtMs > FRESH_MS ? 'OLD'
+      : taken.some(row => nowMs - row.data.sourceAtMs > FRESH_MS) ? 'OLD'
         : taken.some(row => messages.get(row.id).kind !== 'text' || messages.get(row.id).truncated) ? 'NOT_TEXT'
           : answered.length >= AUTO_CHANNELS.instagram.limits.session ? 'LIMIT'
             : says(namesPersonalMatter) ? 'PERSONAL' : says(text => WANTS_PERSON.test(text)) ? 'PERSON_ASKED' : says(text => keepFromAi(text) || mayNameSomebody(text)) ? 'NOT_FOR_AI' : '';
@@ -80,7 +82,7 @@ async function claim(input) {
  * The last look, in the transaction that writes "sending". An answer of ours or a taken-back question stops it. A message that arrived meanwhile stops it too:
  * nobody has read that one yet, and it may change what the right answer is. Its own run takes these questions over (SUPERSEDED).
  */
-async function approve({ db, caseId, messageId, now, open, ids, patch }) {
+async function approve({ db, caseId, messageId, now, open, ids, patch, hash }) {
   const { limits } = AUTO_CHANNELS.instagram;
   return db.runTransaction(async tx => {
     const read = await readConversation(tx, { db, caseId, messageId, now });
@@ -90,12 +92,13 @@ async function approve({ db, caseId, messageId, now, open, ids, patch }) {
     for (const counter of counters) { const snapshot = await tx.get(counter); used.push(Number.isSafeInteger(snapshot.data()?.count) ? snapshot.data().count : 0); }
     const others = read.rows.filter(row => !ids.includes(row.id));
     if (others.some(row => row.data.status === 'waiting') || read.rows.some(row => ids.includes(row.id) && row.data.answeredBy !== messageId)) return 'SUPERSEDED';
-    if (others.some(row => row.data.status === 'sending')) return 'BUSY';
+    if (read.running || others.some(row => row.data.status === 'sending')) return 'BUSY';
     const own = read.rows.filter(row => ids.includes(row.id) && row.data.status === 'answering' && !row.data.takenBackAtMs);
     const stop = !open ? 'OFF' : own.length !== ids.length ? 'CHANGED' : read.staff ? 'STAFF_ACTIVE' : used[0] >= limits.day || used[1] >= limits.month ? 'LIMIT' : '';
     if (stop) return stop;
     for (const row of own) tx.set(row.ref, { status: 'sending', updatedAtMs: nowMs, ...(row.id === messageId ? { ...patch, unsentUntilMs: nowMs + UNSENT_TEXT_MS } : {}) }, { merge: true });
     counters.forEach((counter, index) => tx.set(counter, { count: used[index] + 1, updatedAtMs: nowMs }));
+    writeTalk(tx, db, caseId, { ...read.talk, send: { atMs: nowMs, hash, echoes: [] } }, nowMs);
     return '';
   });
 }
@@ -107,19 +110,26 @@ export async function runInstagramReply({ db, caseId, messageId, now = Date.now,
   const base = { db, caseId, messageId, now };
   const turn = await claim({ ...base, open: await isOpen() });
   if (!turn) return 'SUPERSEDED';
+  let sentId = '';
   // Only the rows that are still this run's: one that is gone was taken back by the guest and must not come back, and a newer run may have taken them over.
-  const settle = (patch, { from, ownPatch = {}, held = false, sentMids } = {}) => db.runTransaction(async tx => {
+  const settle = (patch, { from, ownPatch = {} }) => db.runTransaction(async tx => {
     const read = await readTalk(tx, db, caseId);
     const nowMs = now();
     const mine = read.rows.filter(row => turn.ids.includes(row.id) && row.data.answeredBy === messageId && from.includes(row.data.status));
     for (const row of mine) tx.set(row.ref, { ...patch, ...(row.id === messageId ? ownPatch : {}), updatedAtMs: nowMs }, { merge: true });
-    // An echo that came before the ids did and is none of ours: a person wrote the same words.
-    const foreign = !held && sentMids ? (read.rows.find(row => row.id === messageId)?.data.echoes || []).filter(echo => !sentMids.includes(echo.mid)) : [];
+    if (patch.status === 'handed') { if (mine.length) writeTalk(tx, db, caseId, { ...read.talk, handedAtMs: nowMs }, nowMs); return; }
+    // The result of a send stands with the conversation, also when the guest took the question back meanwhile.
+    const { send } = read.talk;
+    const echoes = send?.echoes || [];
+    // Without an id the first echo of these words is the bot's. Another one is a person's who wrote the same words.
+    const id = patch.status === 'sent' ? sentId : patch.status === 'unknown' ? echoes[0]?.mid || '' : '';
+    const foreign = echoes.filter(echo => echo.mid !== id);
     const talk = foreign.length ? markStaffAnswer(tx, read, Math.max(...foreign.map(echo => echo.atMs))) : read.talk;
-    if ((held && mine.length) || foreign.length) writeTalk(tx, db, caseId, { ...talk, ...(held ? { handedAtMs: nowMs } : {}) }, nowMs);
+    writeTalk(tx, db, caseId, { ...talk, ...(patch.status === 'sent' ? {} : { handedAtMs: nowMs }), send: patch.status === 'unknown' && !id && send ? { ...send, unknown: true, echoes: [] } : null,
+      botMids: id ? [...talk.botMids, id] : talk.botMids }, nowMs);
   });
   const hand = async (reason, more = {}, ownPatch = {}) => {
-    await settle({ status: 'handed', reason, needsStaff: true, ...more }, { from: ['answering', 'handed'], ownPatch, held: true });
+    await settle({ status: 'handed', reason, needsStaff: true, ...more }, { from: ['answering', 'handed'], ownPatch });
     return reason;
   };
   if (turn.hurt) {
@@ -133,23 +143,20 @@ export async function runInstagramReply({ db, caseId, messageId, now = Date.now,
     const answer = await decideAnswer({ question: turn.question, personal: false, earlier: turn.earlier, earlierForAi: turn.earlier, lastLanguage: turn.lastLanguage }, { createModel, recordUsage });
     if (answer.escalate || !answer.reply || !LANGUAGES.includes(answer.language)) return await hand('NOT_CERTAIN', {}, { gap: answer.gap === true });
     const text = instagramText(answer.reply, answer.language);
-    const parts = splitForInstagram(text);
-    if (!parts || parts.length > MAX_PARTS) return await hand('TOO_LONG');
+    if (!fitsInstagram(text)) return await hand('TOO_LONG');
     const patch = { text, textKo: instagramText(answer.korean, 'ko'), language: answer.language, entries: answer.entries, reason: '' };
     let stop = 'BUSY';
     for (let tries = 0; stop === 'BUSY' && tries < BUSY_TRIES; tries += 1) {
       if (tries) await wait(BUSY_WAIT_MS);
-      stop = await approve({ ...base, open: await isOpen(), ids: turn.ids, patch });
+      stop = await approve({ ...base, open: await isOpen(), ids: turn.ids, patch, hash: wordsHash(text) });
     }
     if (stop === 'SUPERSEDED') return stop;
     if (stop) return await hand(stop === 'BUSY' ? 'STAFF_ACTIVE' : stop);
-    // Between two parts: still switched on, and nothing taken back.
-    const goOn = async () => await isOpen() && (await Promise.all(turn.ids.map(id => db.collection(AUTO_REPLIES).doc(id).get()))).every(row => row.data()?.status === 'sending' && !row.data().takenBackAtMs);
-    const receipt = await sendOnce(input => send({ ...input, goOn }), { recipient: turn.recipient, accountId: turn.accountId }, text, now);
+    const receipt = await sendOnce(send, { recipient: turn.recipient, accountId: turn.accountId }, text, now);
     const status = receiptStatus(receipt);
-    const sentMids = Array.isArray(receipt?.messageIds) ? receipt.messageIds : [];
-    await settle({ status, needsStaff: status !== 'sent' }, { from: ['sending'], held: status !== 'sent', sentMids,
-      ownPatch: { sentMids, echoes: [], ...(status === 'unknown' ? {} : { unsentUntilMs: null }), ...(status === 'failed' ? { text: '', textKo: '' } : {}) } });
+    sentId = typeof receipt?.messageId === 'string' ? receipt.messageId : '';
+    await settle({ status, needsStaff: status !== 'sent' }, { from: ['sending'],
+      ownPatch: { ...(status === 'unknown' ? {} : { unsentUntilMs: null }), ...(status === 'failed' ? { text: '', textKo: '' } : {}) } });
     return status.toUpperCase();
   } finally { await translating; }
 }
