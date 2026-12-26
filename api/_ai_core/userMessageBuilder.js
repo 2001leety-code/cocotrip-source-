@@ -36,7 +36,8 @@ import { getHotelContextForPrompt } from '../_hotel_helper.js';       // P241
 // 도착일 "투어 시작 가능" 시각 — block_mode 와 **같은 계산**을 쓴다(constants 단일 원천).
 import { arrivalReadyHHMM, arrivalRestDayInfo } from './constants.js';
 // 도시 키(한글 '부산' → 'busan', arrival_city → regions[0] → area). responseValidator 는 constants·헬퍼만 import 하므로 순환 없음.
-import { arrivalRestDayCityKey, mealWindowsFromRequest } from './responseValidator.js';
+import { arrivalRestDayCityKey, mealWindowsFromRequest, regionCityKey } from './responseValidator.js';
+import { closedPlacesByDate, koreanDate } from '../_shared/place-hours.js';
 
 // P241: Kbeauty/DMZ/Haenyeo/Jjimjilbang/HangangBike
 const P241_ACTIVITY_STYLES = new Set(['Kbeauty', 'Dmz', 'Haenyeo', 'Jjimjilbang', 'HangangBike']);
@@ -134,11 +135,16 @@ export function buildUserMessage({
     buildAccommodationBlock({ wantAccom, accomBudget });
 
   // (3) DYNAMIC SUFFIX — 사용자 입력 JSON (매 요청 unique)
+  const closedPlaces = closedPlacesByDate(
+    koreanDate(startDate), durationDays, (regions?.length ? regions : [area]).map(regionCityKey),
+  ).filter((d) => d.closed.length > 0);
   const userInputJson = JSON.stringify({
     guest_name: guestName,
     guest_count: pax,
     date: startDate,
     duration_days: durationDays,
+    // 2026-12-25: 날마다 요일과 그날 쉬는 곳(서버가 계산) — 모델이 요일·공휴일을 세지 않게 한다.
+    closed_places_do_not_visit: closedPlaces.length > 0 ? closedPlaces : undefined,
     styles,
     area,
     // 2026-05-10 (P0-1): regions array — 다도시 plan 시 buildPrompt MULTI-CITY

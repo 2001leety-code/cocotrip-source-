@@ -41,7 +41,10 @@ const COPY = {
   },
 };
 
-export function buildAutomaticInquiryAckTemplate(inquiry = {}) {
+/** The manual's answer to a question in the inquiry (inquiry-auto-answer.js), in the same mail as the receipt. Only the manual's own sentences, only to an address that a sign-in has proven. */
+const answerOf = (inquiry) => (typeof inquiry?.autoAnswer?.text === 'string' && inquiry.autoAnswer.entries?.length ? inquiry.autoAnswer.text : '');
+
+export function buildAutomaticInquiryAckTemplate(inquiry = {}, { withAnswer = false } = {}) {
   const language = String(inquiry.language || '').trim().toLowerCase();
   const inquiryType = String(inquiry.vehicle || '').trim();
   const copy = COPY[language];
@@ -49,9 +52,10 @@ export function buildAutomaticInquiryAckTemplate(inquiry = {}) {
   const referenceEstimate = inquiryType === 'charter' && inquiry.contractVersion === 'inquiry.v2'
     ? ` ${copy.referenceEstimate}`
     : '';
+  const answer = withAnswer ? answerOf(inquiry) : '';
   return {
     subject: copy.subject,
-    body: `${copy[inquiryType]}${referenceEstimate} ${copy.price}\n\n${copy.closing}`,
+    body: `${copy[inquiryType]}${referenceEstimate} ${copy.price}\n\n${answer ? `${answer}\n\n` : ''}${copy.closing}`,
     language,
   };
 }
@@ -59,6 +63,7 @@ export function buildAutomaticInquiryAckTemplate(inquiry = {}) {
 /**
  * 주소를 확인하지 못한 손님용. 주소를 잘못 적으면 모르는 사람이 받는다 → 문의 칸에서 온 것은 아무것도 싣지 않는다
  * (날짜, 문의 종류, 이름, 요청사항, 전화, 문의번호). 문의 문서를 받지 않고 언어만 받는 것도 그래서다.
+ * 질문에 맞춘 매뉴얼 답도 싣지 않는다: 우리 문장이라도 무엇을 물었는지가 드러난다.
  * 답하는 시각은 약속하지 않는다.
  */
 const GUEST_COPY = {

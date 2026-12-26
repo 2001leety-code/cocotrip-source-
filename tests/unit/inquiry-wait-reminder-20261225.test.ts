@@ -127,19 +127,24 @@ function world(at = NOON) {
   const run = () => inquiryWaitReminderTask({ env, now: () => { const was = current; current += step; return was; }, loadServices, fetchImpl: gmail, send, notify } as any) as Promise<Row>;
 
   const quote = (id: string, createdMs: number, data: Row = {}) => records.set(`charter_inquiries/${id}`, { status: 'NEW', createdAt: ts(createdMs), name: PRIVATE, email: PRIVATE, details: PRIVATE, ...data });
-  const inbox = (channel: 'email' | 'whatsapp', name: string, sourceAtMs: number, data: Row = {}, thread = 'thread1') => {
-    const accountId = data.accountId || (channel === 'email' ? 'cocotripkr@gmail.com' : ACCOUNT);
+  const inbox = (channel: 'email' | 'whatsapp' | 'instagram', name: string, sourceAtMs: number, data: Row = {}, thread = 'thread1') => {
+    const accountId = data.accountId || (channel === 'email' ? 'cocotripkr@gmail.com' : ACCOUNT); // Instagram: the same fake number
     const providerThreadId = channel === 'email' ? thread : GUEST_NUMBER;
     const base = { channel, accountId, providerThreadId, providerMessageId: name, sourceAtMs, receivedAtMs: sourceAtMs + 1000, sender: PRIVATE, subject: PRIVATE, text: PRIVATE,
       kind: channel === 'email' ? 'email' : 'text', retentionPolicyVersion: 2, expiresAtMs: 0, expiresAt: null };
     const row: Row = { ...base, caseId: inboxCaseId(base), ...(channel === 'whatsapp' ? { whatsappPolicyVersion: 1, whatsappSessionId: sessionDocId(ACCOUNT, GUEST_NUMBER) }
-      : { gmailReply: { autoSubmitted: false, listHeader: false, noReply: false, recipient: 'guest@example.invalid' } }), ...data };
+      : channel === 'instagram' ? {} : { gmailReply: { autoSubmitted: false, listHeader: false, noReply: false, recipient: 'guest@example.invalid' } }), ...data };
     const id = createHash('sha256').update(JSON.stringify(['external-inbox.v1', channel, accountId, name])).digest('hex');
     records.set(`external_inbox_messages/${id}`, row);
     const casePath = `external_inbox_cases/${row.caseId}`;
     records.set(casePath, nextInboxCaseOnMessage(records.get(casePath) || null, row, row.receivedAtMs));
     if (channel === 'email') threads.set(thread, [...(threads.get(thread) || []), { id: name, at: sourceAtMs, labelIds: ['INBOX', 'CATEGORY_PERSONAL', 'UNREAD'] }]);
     return { id, casePath };
+  };
+  const instagram = (name: string, atMs: number) => {
+    Object.assign(env, { INSTAGRAM_INBOX_ENABLED: 'true', INSTAGRAM_INBOX_ACCOUNT_ID: ACCOUNT, INSTAGRAM_INBOX_APP_SECRET: 'fake-secret', INSTAGRAM_INBOX_VERIFY_TOKEN: 'fake-token',
+      INSTAGRAM_INBOX_CAPTURE_START_AT: '2026-12-01T00:00:00Z', INSTAGRAM_INBOX_RETENTION_DAYS: '30' });
+    return inbox('instagram', name, atMs);
   };
   const mail = (name: string, atMs: number, data: Row = {}, thread?: string) => inbox('email', name, atMs, data, thread);
   const session = (startedAtMs: number, data: Row = {}) => records.set(`whatsapp_inbox_sessions/${sessionDocId(ACCOUNT, GUEST_NUMBER)}`, { policyVersion: 1, accountId: ACCOUNT, sender: GUEST_NUMBER,
@@ -152,18 +157,32 @@ function world(at = NOON) {
   };
   const reply = (channel: string, id: string, status: string, atMs: number, approvedAtMs = atMs) => records.set(`external_inbox_reply_workflows/${externalInboxReplyDocId({ channel, messageId: id })}`, { status, updatedAtMs: atMs, approval: { approvedAtMs }, text: PRIVATE });
   const close = (casePath: string, atMs: number) => { const row = records.get(casePath)!; records.set(casePath, transitionInboxCase(row, { action: 'close', expectedRevision: row.revision, confirmation: 'ordinary_no_evidence', nowMs: atMs })); };
-  return { records, broken, queries, writes, env, threads, gmail, send, notify, loadServices, run, quote, mail, whatsapp, session, chat, reply, close,
+  return { records, broken, queries, writes, env, threads, gmail, send, notify, loadServices, run, quote, mail, whatsapp, instagram, session, chat, reply, close,
     ticking: (ms: number) => { step = ms; },
     at: async (ms: number) => { current = ms; return run(); }, said: () => send.mock.calls.map(([, payload]) => payload as { title: string; body: string }) };
 }
 let w: ReturnType<typeof world>;
 beforeEach(() => { w = world(); });
 
+it('인스타그램 앱에서 이미 답한 쪽지는 알리지 않는다', async () => {
+  const { id } = w.instagram('mid1', NOON);
+  w.records.set(`whatsapp_auto_replies/${id}`, { status: 'handed', staffAtMs: NOON + 3 * MIN });
+  expect(await w.at(NOON + 10 * MIN)).toMatchObject({ code: 'NOTHING_DUE' });
+});
+
+it('인스타그램에서 봇의 답이 나갔는지 모르면 알림에 그렇게 적는다', async () => {
+  const { id } = w.instagram('mid1', NOON);
+  w.records.set(`whatsapp_auto_replies/${id}`, { status: 'unknown' });
+  expect(await w.at(NOON + 10 * MIN)).toMatchObject({ code: 'REMINDED' });
+  expect(w.said()[0].body).toMatch(/확인하지 못/);
+});
+
 describe('10분에 한 번, 60분에 한 번 더, 그 뒤에는 없다', () => {
   const waiting: [string, () => void, string][] = [
     ['견적', () => w.quote('q1', NOON), '견적 문의가'],
     ['메일', () => w.mail('m1', NOON), '메일 문의가'],
     ['왓츠앱', () => w.whatsapp('wamid1', NOON), '왓츠앱 문의가'],
+    ['인스타그램', () => w.instagram('mid1', NOON), '인스타그램 문의가'],
     ['사이트 채팅', () => w.chat('s1', [['customer', NOON - 1000], ['ai', NOON, true]]), '사이트 채팅 문의가'],
   ];
   it.each(waiting)('%s', async (_name, seed, title) => {
@@ -366,6 +385,54 @@ describe('손님 문의가 아닌 것', () => {
   it.each(['SPAM', 'TRASH', 'CATEGORY_PROMOTIONS', 'CATEGORY_UPDATES', 'SENT'])('Gmail 이 %s 로 나눈 메일', async (label) => {
     w.mail('m1', NOON); w.threads.get('thread1')![0].labelIds.push(label); await w.at(NOON + 20 * MIN); expect(w.send).not.toHaveBeenCalled();
   });
+  it('봇이 보낸 답은 사람의 답이 아니다: 봇이 답하는 사이 온 추가 글은 그대로 알린다', async () => {
+    for (const mark of [{ status: 'sent', sentMessageId: 'bot1', sendingAtMs: NOON + 2 * MIN }, { status: 'unknown', sentMessageId: '', sendingAtMs: NOON + 2 * MIN }]) {
+      const w = world();
+      w.mail('m1', NOON); w.mail('m2', NOON + MIN);
+      const [first] = [...w.records].filter(([path]) => path.startsWith('external_inbox_messages/')).map(([path]) => path.split('/')[1]);
+      w.records.set(`whatsapp_auto_replies/${first}`, { ...mark, needsStaff: mark.status !== 'sent' });
+      w.threads.get('thread1')!.push({ id: 'bot1', labelIds: ['SENT'], at: NOON + 2 * MIN + 3000 });
+      expect(await w.at(NOON + 20 * MIN)).toMatchObject({ ok: true, code: 'REMINDED' });
+    }
+    // 번호를 받지 못했고 Gmail 이 한참 뒤의 시각으로 적은 봇의 답. 그 뒤에 사람이 답하면 끝난 문의다.
+    for (const [people, code] of [[[], 'REMINDED'], [[{ id: 'person', labelIds: ['SENT'], at: NOON + 9 * MIN }], 'NOTHING_DUE']] as const) {
+      const w = world();
+      const { id } = w.mail('m1', NOON);
+      w.mail('m2', NOON + 2 * MIN + 2000);
+      w.records.set(`whatsapp_auto_replies/${id}`, { status: 'unknown', sentMessageId: '', sendingAtMs: NOON + 2 * MIN, needsStaff: true });
+      w.threads.get('thread1')!.push({ id: 'bot1', labelIds: ['SENT'], at: NOON + 2 * MIN + 10_000 }, ...people);
+      expect(await w.at(NOON + 20 * MIN)).toMatchObject({ ok: true, code });
+      if (code === 'REMINDED') expect(w.said()[0].body).toMatch(/확인하지 못/);
+    }
+    const w = world();
+    w.mail('m1', NOON);
+    w.threads.get('thread1')!.push({ id: 'person', labelIds: ['SENT'], at: NOON + 2 * MIN });
+    expect(await w.at(NOON + 20 * MIN)).toMatchObject({ ok: true, code: 'NOTHING_DUE' });
+  });
+  it.each([['표시가 보인다', [{ name: 'Auto-Submitted', value: 'auto-replied' }], false], ['표시가 보이지 않는다', undefined, true]])('사람이 먼저 답한 뒤에 봇의 답이 늦게 적혀도, 그 사이 온 손님 글을 알린다(%s)', async (_name, headers, unsure) => {
+    const { id } = w.mail('m1', NOON);
+    w.mail('m2', NOON + 5 * MIN);
+    w.records.set(`whatsapp_auto_replies/${id}`, { status: 'unknown', sentMessageId: '', sendingAtMs: NOON + 2 * MIN, needsStaff: true });
+    w.threads.get('thread1')!.push({ id: 'person', labelIds: ['SENT'], at: NOON + 3 * MIN }, { id: 'bot1', labelIds: ['SENT'], at: NOON + 6 * MIN, ...(headers ? { payload: { headers } } : {}) });
+    expect(await w.at(NOON + 20 * MIN)).toMatchObject({ ok: true, code: 'REMINDED' });
+    expect(/확인하지 못/.test(w.said()[0].body)).toBe(unsure);
+  });
+  it('관리 화면에서 보낸 답을 봇의 답으로 잘못 고르지 않는다: 늦게 들어온 추가 글도 알린다', async () => {
+    const { id } = w.mail('m1', NOON);
+    w.mail('m2', NOON + 2 * MIN + 2000, { receivedAtMs: NOON + 5 * MIN });
+    w.records.set(`whatsapp_auto_replies/${id}`, { status: 'unknown', sentMessageId: '', sendingAtMs: NOON + 2 * MIN, needsStaff: true });
+    w.reply('email', id, 'provider_accepted', NOON + 3 * MIN);
+    w.threads.get('thread1')!.push({ id: 'bot1', labelIds: ['SENT'], at: NOON + 2 * MIN + 10_000 }, { id: 'console', labelIds: ['SENT'], at: NOON + 3 * MIN });
+    expect(await w.at(NOON + 20 * MIN)).toMatchObject({ ok: true, code: 'REMINDED' });
+  });
+  it('표시로 봇의 답을 알아보면 사람의 답은 그대로 센다. "Auto-Submitted: no" 는 사람의 글이다', async () => {
+    const { id } = w.mail('m1', NOON);
+    w.mail('m2', NOON + 5 * MIN);
+    w.records.set(`whatsapp_auto_replies/${id}`, { status: 'unknown', sentMessageId: '', sendingAtMs: NOON + 2 * MIN, needsStaff: true });
+    w.threads.get('thread1')!.push({ id: 'bot1', labelIds: ['SENT'], at: NOON + 6 * MIN, payload: { headers: [{ name: 'Auto-Submitted', value: 'auto-replied' }] } },
+      { id: 'person', labelIds: ['SENT'], at: NOON + 7 * MIN, payload: { headers: [{ name: 'Auto-Submitted', value: 'no' }] } });
+    expect(await w.at(NOON + 20 * MIN)).toMatchObject({ ok: true, code: 'NOTHING_DUE' });
+  });
   it('보관함으로 치운 메일, 지운 대화', async () => {
     w.mail('m1', NOON); w.threads.get('thread1')![0].labelIds = ['CATEGORY_PERSONAL'];
     w.mail('m2', NOON, {}, 'thread2'); w.threads.set('thread2', null);
@@ -381,7 +448,8 @@ describe('손님 문의가 아닌 것', () => {
     const fields = w.queries.flatMap((query) => query.fields);
     for (const field of ['name', 'email', 'phone', 'sender', 'subject', 'text', 'details', 'gmailReply']) expect(fields).not.toContain(field);
     const thread = w.gmail.mock.calls.map(([url]) => String(url)).find((url) => url.includes('/threads/'))!;
-    expect(new URL(thread).searchParams.get('fields')).toBe('messages(id,labelIds,internalDate)');
+    expect(new URL(thread).searchParams.get('fields')).toBe('messages(id,labelIds,internalDate,payload/headers)');
+    expect(new URL(thread).searchParams.getAll('metadataHeaders')).toEqual(['Auto-Submitted']);
   });
 });
 

@@ -3,51 +3,42 @@
   "city": "seoul",
   "zone": "Yongsan",
   "block_type": "city_day",
-  "theme": "K-pop + 외국인 거리",
+  "theme": "용산역 쇼핑몰 + 외국인 거리",
   "theme_i18n": {
-    "ko": "K-pop + 외국인 거리",
-    "en": "K-pop + International District",
-    "ja": "K-pop + 国際的な街",
-    "zh": "K-pop + 国际街区"
+    "ko": "용산역 쇼핑몰 + 외국인 거리",
+    "en": "Yongsan Mall + International District",
+    "ja": "龍山のモール + 国際的な街",
+    "zh": "龙山购物中心 + 国际街区"
   },
   "intensity": "standard",
-  "best_for": ["k_pop_fan", "foreigner_friendly", "foodie"],
+  "best_for": ["shopper", "foreigner_friendly", "foodie"],
   "unsuitable_for": [],
   "dietary_options": ["halal", "vegan", "vegetarian"],
   "passport_required": false,
   "requires_advance_booking": false,
   "source": "cocotrip_curated",
   "verified_by": "operator",
-  "notes": "Yongsan/Itaewon — halal/vegan 풍부. HYBE 인접. ODsay/Naver API key 없을 시 mock transit, 운영자 재실행 의무.",
+  "notes": "Yongsan/Itaewon — halal/vegan 풍부. HYBE Insight 는 2023년 1월 문을 닫아 아이파크몰로 바꿈(2026-12-25). ODsay/Naver API key 없을 시 mock transit, 운영자 재실행 의무.",
   "stops": [
     {
       "order": 1,
-      "category": "culture",
-      "name": "HYBE Insight",
+      "category": "shopping",
+      "name": "아이파크몰 용산점",
       "name_i18n": {
-        "ko": "HYBE Insight",
-        "en": "HYBE Insight",
-        "ja": "HYBE Insight",
-        "zh": "HYBE Insight"
+        "ko": "아이파크몰 용산점",
+        "en": "I'Park Mall Yongsan",
+        "ja": "アイパークモール龍山店",
+        "zh": "I'Park Mall 龙山店"
       },
-      "address": "서울특별시 용산구 한강대로 42 HYBE",
+      "address": "서울특별시 용산구 한강대로23길 55",
       "stay_min": 90,
-      "entry_fee_krw": 22000,
-      "entry_fee": {
-        "adult": 22000,
-        "child": 16000,
-        "senior": 22000,
-        "toddler": 0,
-        "free_with": [],
-        "reservation_required_for_group": true,
-        "notes": "사전 예약 필수. 만 7세 이상 입장."
-      },
-      "reservation_required": true,
+      "entry_fee_krw": 0,
+      "reservation_required": false,
       "tips_i18n": {
-        "ko": "HYBE 본사 전시관 — BTS / 세븐틴 / 르세라핌. 사전 예약 필수.",
-        "en": "HYBE HQ exhibition — BTS / SEVENTEEN / LE SSERAFIM. Advance booking required.",
-        "ja": "HYBE 本社展示館 — BTS / SEVENTEEN / LE SSERAFIM。事前予約必須。",
-        "zh": "HYBE 总部展览馆 — BTS / SEVENTEEN / LE SSERAFIM。需提前预约。"
+        "ko": "용산역과 바로 이어진 큰 쇼핑몰. 패션·생활 매장, 서점, 영화관이 함께 있어요. 10:30에 문을 열어요.",
+        "en": "A large mall joined to Yongsan Station, with fashion and lifestyle shops, a bookstore and a cinema. Opens at 10:30.",
+        "ja": "龍山駅直結の大型ショッピングモール。ファッション・生活雑貨、書店、映画館があります。10:30開店。",
+        "zh": "与龙山站直接相连的大型购物中心，有时尚与生活店铺、书店和电影院。10:30开门。"
       }
     },
     {

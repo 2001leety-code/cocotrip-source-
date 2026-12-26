@@ -8,7 +8,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { INBOX_CLOSED_RETENTION_DAYS, INBOX_DRAFT_RETENTION_DAYS } from '../../api/_shared/external-inbox-retention.js';
-import { AUTO_REPLY_OPEN_DATE, WANTS_PERSON } from '../../api/_shared/whatsapp-auto-reply.js';
+import { WANTS_PERSON } from '../../api/_shared/auto-reply-center.js';
+import { AUTO_REPLY_OPEN_DATE } from '../../api/_shared/whatsapp-auto-reply.js';
 import { WHATSAPP_AUTO_REPLY_OPEN_DATE } from '../../src/lib/whatsappSupportCopy';
 import { SESSION_DURATION_MS, supportCommand } from '../../api/_shared/whatsapp-support-sessions.js';
 

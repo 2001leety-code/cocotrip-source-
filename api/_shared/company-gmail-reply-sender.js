@@ -52,7 +52,8 @@ function eligible(envelope, text, attemptId, nowMs) {
   return check.code === 'HUMAN_APPROVAL_REQUIRED';
 }
 
-export async function buildCompanyGmailReplyRaw({ envelope, text, attemptId, nowMs }) {
+/** automatic = nobody read it before it goes: RFC 3834 asks for the mark, so that no other machine answers it. */
+export async function buildCompanyGmailReplyRaw({ envelope, text, attemptId, nowMs, automatic = false }) {
   if (!eligible(envelope, text, attemptId, nowMs)) throw new Error('REPLY_CONTENT_INVALID');
   const email = envelope.policy.email;
   const references = [...email.references];
@@ -62,6 +63,7 @@ export async function buildCompanyGmailReplyRaw({ envelope, text, attemptId, now
     from: COMPANY_GMAIL_ACCOUNT, to: envelope.recipient, subject: email.subject, text,
     inReplyTo: email.rfcMessageId, references, date: new Date(nowMs),
     messageId: `<cocotrip-${attemptId}@cocotripkr.com>`,
+    ...(automatic ? { headers: { 'Auto-Submitted': 'auto-replied', 'X-Auto-Response-Suppress': 'All' } } : {}),
     disableFileAccess: true, disableUrlAccess: true, newline: 'windows',
   }).compile();
   const raw = await new Promise((resolve, reject) => message.build((error, result) => error ? reject(error) : resolve(result)));
@@ -95,7 +97,7 @@ function exactScopes(scope) {
 }
 
 /** Separate sender OAuth client; never expands/reuses the readonly receiver credential. */
-export function createCompanyGmailSender({ env = process.env, fetchImpl = globalThis.fetch, now = Date.now } = {}) {
+export function createCompanyGmailSender({ env = process.env, fetchImpl = globalThis.fetch, now = Date.now, automatic = false } = {}) {
   return async ({ envelope, text, attemptId, authorizationExpiresAtMs, signal } = {}) => {
     let attempted = false;
     try {
@@ -104,7 +106,7 @@ export function createCompanyGmailSender({ env = process.env, fetchImpl = global
       if (!config.dispatchEnabled || !signal || signal.aborted || typeof fetchImpl !== 'function'
         || !Number.isSafeInteger(authorizationExpiresAtMs) || authorizationExpiresAtMs <= startedAtMs
         || authorizationExpiresAtMs > startedAtMs + 300_000 || !eligible(envelope, text, attemptId, startedAtMs)) return notAttempted();
-      const raw = await buildCompanyGmailReplyRaw({ envelope, text, attemptId, nowMs: startedAtMs });
+      const raw = await buildCompanyGmailReplyRaw({ envelope, text, attemptId, nowMs: startedAtMs, automatic });
       const request = (url, options) => fetchImpl(url, { ...options, signal, redirect: 'error',
         cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
       const tokenResponse = await request(TOKEN_URL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
