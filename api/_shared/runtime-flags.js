@@ -99,7 +99,7 @@ export const RUNTIME_FLAG_KEYS = {
   },
   inquiry_auto_answer_enabled: {
     label: '견적 문의 자동 답',
-    desc: '켜면 사이트에서 버스나 맞춤 투어를 문의한 손님의 글에 매뉴얼로 답할 수 있는 질문이 있을 때, 접수 메일 한 통 안에 그 답을 함께 넣습니다. 메일을 따로 더 보내지 않습니다. 값과 일정, 취소·환불, 건강 이야기는 넣지 않고 사람이 답합니다. 접수 메일이 켜져 있어야 하고, 처리방침에 들어가 시행되기 전에는 켜도 넣지 않습니다. 읽기 실패 시 꺼짐.',
+    desc: '켜면 로그인하고 버스나 맞춤 투어를 문의한 손님의 글에 매뉴얼로 답할 수 있는 질문이 있을 때, 접수 메일 한 통 안에 그 답을 함께 넣습니다. 메일을 따로 더 보내지 않습니다. 로그인하지 않은 손님께는 주소가 맞는지 알 수 없어 접수 확인만 보냅니다. 값과 일정, 취소·환불, 건강 이야기는 넣지 않고 사람이 답합니다. 접수 메일이 켜져 있어야 하고, 처리방침에 들어가 시행되기 전에는 켜도 넣지 않습니다. 읽기 실패 시 꺼짐.',
     default: false,
   },
   instagram_auto_reply_enabled: {
@@ -170,6 +170,22 @@ export async function getFailClosedRuntimeFlag(adminDb, key) {
     return data[key] === true;
   } catch (err) {
     console.warn('[runtime-flags] 외부 자동화 플래그 read 실패 → OFF:', err.message);
+    return false;
+  }
+}
+
+/**
+ * 켜는 스위치와 멈추는 스위치를 문서 하나에서 한 번에 읽는다(무캐시). 멈추는 스위치를 따로 읽어 뒤집으면, 못 읽었을 때 "안 멈춤"이 된다.
+ * 읽지 못했거나, 켜는 쪽이 true 가 아니거나, 멈추는 쪽이 꺼짐(false 또는 없음)이 아니면 모두 닫힘.
+ */
+export async function isOnAndNotStopped(adminDb, key, stopKey) {
+  if (!adminDb || RUNTIME_FLAG_KEYS[key]?.default !== false || !RUNTIME_FLAG_KEYS[stopKey]) return false;
+  try {
+    const snap = await adminDb.collection(COLLECTION).doc(DOC_ID).get();
+    const data = snap?.exists ? snap.data() || {} : {};
+    return data[key] === true && (data[stopKey] === undefined || data[stopKey] === false);
+  } catch {
+    console.warn('[runtime-flags] 외부 자동화 플래그 read 실패 → OFF');
     return false;
   }
 }

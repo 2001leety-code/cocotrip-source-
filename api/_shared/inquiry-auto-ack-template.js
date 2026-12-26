@@ -41,10 +41,10 @@ const COPY = {
   },
 };
 
-/** The manual's answer to a question in the inquiry (inquiry-auto-answer.js), in the same mail as the receipt. Only the manual's own sentences. */
+/** The manual's answer to a question in the inquiry (inquiry-auto-answer.js), in the same mail as the receipt. Only the manual's own sentences, only to an address that a sign-in has proven. */
 const answerOf = (inquiry) => (typeof inquiry?.autoAnswer?.text === 'string' && inquiry.autoAnswer.entries?.length ? inquiry.autoAnswer.text : '');
 
-export function buildAutomaticInquiryAckTemplate(inquiry = {}) {
+export function buildAutomaticInquiryAckTemplate(inquiry = {}, { withAnswer = false } = {}) {
   const language = String(inquiry.language || '').trim().toLowerCase();
   const inquiryType = String(inquiry.vehicle || '').trim();
   const copy = COPY[language];
@@ -52,9 +52,10 @@ export function buildAutomaticInquiryAckTemplate(inquiry = {}) {
   const referenceEstimate = inquiryType === 'charter' && inquiry.contractVersion === 'inquiry.v2'
     ? ` ${copy.referenceEstimate}`
     : '';
+  const answer = withAnswer ? answerOf(inquiry) : '';
   return {
     subject: copy.subject,
-    body: `${copy[inquiryType]}${referenceEstimate} ${copy.price}\n\n${answerOf(inquiry) ? `${answerOf(inquiry)}\n\n` : ''}${copy.closing}`,
+    body: `${copy[inquiryType]}${referenceEstimate} ${copy.price}\n\n${answer ? `${answer}\n\n` : ''}${copy.closing}`,
     language,
   };
 }
@@ -62,7 +63,7 @@ export function buildAutomaticInquiryAckTemplate(inquiry = {}) {
 /**
  * 주소를 확인하지 못한 손님용. 주소를 잘못 적으면 모르는 사람이 받는다 → 문의 칸에서 온 것은 아무것도 싣지 않는다
  * (날짜, 문의 종류, 이름, 요청사항, 전화, 문의번호). 문의 문서를 받지 않고 언어만 받는 것도 그래서다.
- * 둘째 값은 매뉴얼에서 고른 우리 문장뿐이다(손님 글은 한 글자도 없다).
+ * 질문에 맞춘 매뉴얼 답도 싣지 않는다: 우리 문장이라도 무엇을 물었는지가 드러난다.
  * 답하는 시각은 약속하지 않는다.
  */
 const GUEST_COPY = {
@@ -108,14 +109,9 @@ const GUEST_COPY = {
   },
 };
 
-/**
- * @param {unknown} inquiryLanguage 문의에서 쓰는 단 하나의 값
- * @param {{ entries?: string[], text?: string } | null} [autoAnswer] 우리가 쓴 매뉴얼 답
- */
-export function buildGuestInquiryAckTemplate(inquiryLanguage, autoAnswer = null) {
+/** @param {unknown} inquiryLanguage 문의에서 쓰는 단 하나의 값 */
+export function buildGuestInquiryAckTemplate(inquiryLanguage) {
   const language = String(inquiryLanguage || '').trim().toLowerCase();
   const copy = Object.hasOwn(GUEST_COPY, language) ? GUEST_COPY[language] : null;
-  if (!copy) return null;
-  const answer = answerOf({ autoAnswer });
-  return { subject: copy.subject, body: [...copy.body.slice(0, 2), ...(answer ? [answer] : []), ...copy.body.slice(2)].join('\n\n'), language };
+  return copy ? { subject: copy.subject, body: copy.body.join('\n\n'), language } : null;
 }

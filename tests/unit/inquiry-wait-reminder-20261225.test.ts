@@ -378,6 +378,20 @@ describe('손님 문의가 아닌 것', () => {
   it.each(['SPAM', 'TRASH', 'CATEGORY_PROMOTIONS', 'CATEGORY_UPDATES', 'SENT'])('Gmail 이 %s 로 나눈 메일', async (label) => {
     w.mail('m1', NOON); w.threads.get('thread1')![0].labelIds.push(label); await w.at(NOON + 20 * MIN); expect(w.send).not.toHaveBeenCalled();
   });
+  it('봇이 보낸 답은 사람의 답이 아니다: 봇이 답하는 사이 온 추가 글은 그대로 알린다', async () => {
+    for (const mark of [{ status: 'sent', sentMessageId: 'bot1', sendingAtMs: NOON + 2 * MIN }, { status: 'unknown', sentMessageId: '', sendingAtMs: NOON + 2 * MIN, sentByMs: NOON + 2 * MIN + 8000 }]) {
+      const w = world();
+      w.mail('m1', NOON); w.mail('m2', NOON + MIN);
+      const [first] = [...w.records].filter(([path]) => path.startsWith('external_inbox_messages/')).map(([path]) => path.split('/')[1]);
+      w.records.set(`whatsapp_auto_replies/${first}`, { ...mark, needsStaff: mark.status !== 'sent' });
+      w.threads.get('thread1')!.push({ id: 'bot1', labelIds: ['SENT'], at: NOON + 2 * MIN + 3000 });
+      expect(await w.at(NOON + 20 * MIN)).toMatchObject({ ok: true, code: 'REMINDED' });
+    }
+    const w = world();
+    w.mail('m1', NOON);
+    w.threads.get('thread1')!.push({ id: 'person', labelIds: ['SENT'], at: NOON + 2 * MIN });
+    expect(await w.at(NOON + 20 * MIN)).toMatchObject({ ok: true, code: 'NOTHING_DUE' });
+  });
   it('보관함으로 치운 메일, 지운 대화', async () => {
     w.mail('m1', NOON); w.threads.get('thread1')![0].labelIds = ['CATEGORY_PERSONAL'];
     w.mail('m2', NOON, {}, 'thread2'); w.threads.set('thread2', null);

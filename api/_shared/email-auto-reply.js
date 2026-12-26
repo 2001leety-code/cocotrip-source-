@@ -9,14 +9,17 @@
  *   - 우리 글, 자동 응답, 목록, 광고, 스팸. 답장 고리를 막는 표시(RFC 3834: Auto-Submitted, List-*, Precedence, 빈 Return-Path)
  *   - Gmail 이 보낸 이를 확인하지 못한 메일(맨 위 Authentication-Results 의 dmarc=pass 가 From 주소와 맞아야 한다), Reply-To 가 다른 메일
  *   - 개인 메일 회사 주소가 아닌 곳(여행사, 거래처, 판매 사이트), 받는 사람이나 참조가 더 있는 메일
+ *   - 처리방침이 자동 답장을 말하는 날(openDate) 전에 쓴 메일. 본문이 여럿이거나 무엇인지 알 수 없는 조각이 있는 메일
  *   - 이어진 대화: Re/Fwd, References, 인용. 한 대화에 한 번만 답하므로 손님이 다시 쓰면 언제나 사람이 답한다 = 답장이 되풀이되지 않는다
  *   - 첨부가 있거나, 길거나, 30분이 지난 메일. 같은 주소에 24시간 안에 이미 답한 메일
- *   - 제휴·광고·견적서 말, 건강·장애·식사·종교, 연락처나 모르는 이름, 사람을 찾는 말, 돈·취소·변경, 가격 견적(중앙의 판단)
- * 기록은 다른 채널과 같은 AUTO_REPLIES 에 남고 손님 메일과 함께 지운다. 손님 글과 주소는 적지 않는다(주소는 되돌릴 수 없는 값으로만).
+ *   - 제휴·광고·견적서 말, 건강·장애·식사·종교, 연락처나 이름(guest-names.js), 사람을 찾는 말, 돈·취소·변경, 가격 견적(중앙의 판단)
+ * 건강, 취소·변경, 사람을 찾는 말은 아무것도 덜어 내지 않은 메일 전체에서 먼저 본다. 질문에서 덜어 내는 것은 인사말, 맺음말, 보낸 이 자신의 이름뿐이다.
+ * 기록은 다른 채널과 같은 AUTO_REPLIES 에 남고 손님 메일과 함께 지운다. 손님 글과 주소는 적지 않는다. 한 주소 24시간 한 번은 접수 메일과 같은
+ * inquiry_auto_ack_recipients 에 되돌릴 수 없는 값으로 적고 2일 뒤 지운다(privacy-retention-sweep.js).
  */
-import { createHash } from 'node:crypto';
 import {
-  AUTO_CHANNELS, AUTO_REPLIES, AUTO_REPLY_COUNTERS, LANGUAGES, UNSENT_TEXT_MS, WANTS_PERSON, channelOpen, channelOpenMs, counterIds, decideAnswer, receiptStatus, sendOnce,
+  AUTO_CHANNELS, AUTO_REPLIES, AUTO_REPLY_COUNTERS, LANGUAGES, UNSENT_TEXT_MS, WANTS_PERSON, asksForChange, channelOpen, channelOpenMs,
+  counterIds, decideAnswer, receiptStatus, sendOnce, writtenSinceOpen,
 } from './auto-reply-center.js';
 import { gmailClient } from './company-gmail-inbox.js';
 import { COMPANY_GMAIL_ACCOUNT, NOT_GUEST_LABELS, readCompanyGmailInboxConfig } from './company-gmail-inbox-registry.js';
@@ -25,13 +28,15 @@ import { readCompanyGmailReplyConfig } from './company-gmail-reply-sender.js';
 import { createCompanyGmailReplyResolver } from './company-gmail-reply-source.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS, externalInboxReplyDocId } from './external-inbox-reply-workflow.js';
+import { isOwnName, mayNameSomebody } from './guest-names.js';
+import { rollingRecipientRefs, sentWithinADay } from './inquiry-auto-ack.js';
 import { namesPersonalMatter, soundsHurt } from './support-chat.js';
 import { keepFromAi } from './whatsapp-message-korean.js';
 
 const FRESH_MS = 30 * 60_000;
-const SAME_SENDER_MS = 24 * 3_600_000;
 const GMAIL_READ_MS = 8_000;
-const READ_LIMIT = 50;
+const PAGE = 50;
+const MAX_PAGES = 6;
 
 // ── 손님에게 붙이는 글 ──
 export const EMAIL_HELLO = {
@@ -88,8 +93,9 @@ export function refusedByCopy(data, nowMs) {
   if (data.channel !== 'email' || data.accountId !== COMPANY_GMAIL_ACCOUNT || data.kind !== 'email') return 'OTHER_INBOX';
   if (mail.contextVerified !== true) return 'AUTOMATIC_OR_UNCLEAR';
   if (nowMs - data.sourceAtMs > FRESH_MS) return 'OLD';
+  if (!writtenSinceOpen('email', data.sourceAtMs)) return 'BEFORE_OPEN_DAY';
   if (!Array.isArray(mail.references) || mail.references.length || REPLY_SUBJECT.test(mail.subject)) return 'CONVERSATION';
-  if (!PRIVATE_MAIL.test(domainOf(mail.recipient))) return 'NOT_A_PRIVATE_ADDRESS';
+  if (mail.recipient.toLowerCase() === COMPANY_GMAIL_ACCOUNT || !PRIVATE_MAIL.test(domainOf(mail.recipient))) return 'NOT_A_PRIVATE_ADDRESS';
   return '';
 }
 
@@ -99,7 +105,9 @@ export function refusedByMail(mail, address) {
   const values = name => headerValues(headers, name);
   if (!labelIds.includes('INBOX') || labelIds.some(label => NOT_GUEST_LABELS.has(label))) return 'NOT_GUEST_MAIL';
   const from = values('from').flatMap(addressesIn);
-  if (from.length !== 1 || from[0] !== address.toLowerCase() || values('reply-to').flatMap(addressesIn).some(item => item !== from[0])) return 'OTHER_REPLY_ADDRESS';
+  const replyTo = values('reply-to');
+  if (values('from').length !== 1 || from.length !== 1 || from[0] !== address.toLowerCase()
+    || replyTo.some(value => { const found = addressesIn(value); return found.length !== 1 || found[0] !== from[0]; })) return 'OTHER_REPLY_ADDRESS';
   if (!senderProven(headers, address)) return 'SENDER_NOT_PROVEN';
   const auto = [...values('auto-submitted').filter(value => value.trim().toLowerCase() !== 'no'), ...values('x-auto-response-suppress'), ...values('x-autoreply'), ...values('x-autorespond'),
     ...values('precedence'), ...values('feedback-id'), ...values('return-path').filter(value => /^\s*<\s*>\s*$/.test(value))];
@@ -108,29 +116,40 @@ export function refusedByMail(mail, address) {
   if (to.length !== 1 || !(to[0] === COMPANY_GMAIL_ACCOUNT || to[0].endsWith('@cocotripkr.com')) || values('cc').length) return 'MORE_RECIPIENTS';
   if (values('references').length || values('in-reply-to').length || mail.quoted) return 'CONVERSATION';
   if (mail.hasAttachment) return 'ATTACHMENT';
+  if (mail.unclear) return 'UNCLEAR_PARTS';
   if (!mail.text || mail.cut) return 'TEXT_TOO_LONG_OR_EMPTY';
   if (BUSINESS.test(`${values('subject')[0] || ''}\n${mail.whole}`)) return 'BUSINESS';
   return '';
 }
 
 // ── 물은 것만 꺼내기 ──
-const GREETING = /^(?:(?:hi|hello|hey|dear|greetings|good (?:morning|afternoon|evening|day))\b[^?\n]{0,40}|안녕하세요[^?\n]{0,20}|(?:こんにちは|こんばんは|おはようございます|はじめまして)[^？?\n]{0,20}|(?:您好|你好|早上好)[^？?\n]{0,20})$/i;
+/** Nothing but a greeting, to us or to nobody. "Hi, please cancel my tour." is not one: it stays, whole. */
+const US_CALLED = '(?:the )?(?:coco ?trip(?:kr| korea)?|ココトリップ|코코트립)';
+const GREETING = new RegExp(`^(?:${[
+  `(?:hi|hello|hey|dear|greetings|good (?:morning|afternoon|evening|day))(?:[ ,]+(?:there|all|team|everyone|sir|madam|sir or madam|sir\\/madam|sirs|${US_CALLED}(?: team| staff| support)?))*`,
+  `(?:안녕하세요|안녕하십니까|반갑습니다|안녕)(?:[ ,.]*${US_CALLED})?(?: ?(?:팀|담당자|관계자|여러분))?(?:님)?(?:께)?`, `${US_CALLED} ?(?:팀|담당자|관계자)?(?:님)?(?:께)?`,
+  `(?:こんにちは|こんばんは|おはようございます|はじめまして|お世話になっております|お世話になります)(?:[、。, ]*${US_CALLED})?(?: ?(?:の?(?:皆様|皆さま|ご担当者様?|担当者様)|様|さん))?`, `${US_CALLED} ?(?:ご担当者様|御中|様)`,
+  `(?:您好|你好|早上好|下午好|晚上好|尊敬的)(?:[，, ]*${US_CALLED})?(?: ?(?:团队|團隊|工作人员|工作人員|客服))?`,
+].join('|')})[\\s,.!~。！、，:：]*$`, 'i');
 const CLOSING = /^(?:(?:many |with )?thanks?(?: you)?(?: (?:so|very) much| a lot| again| in advance)?|(?:best|kind|warm|many)?(?: |-)?(?:regards|wishes)|best|cheers|sincerely|yours(?: (?:sincerely|truly|faithfully))?|감사합니다|고맙습니다|よろしくお願い(?:いた)?します|ありがとうございます|谢谢|謝謝|祝好|此致)[\s,.!。！~]*$/i;
-const PHONE_MARK = /^(?:sent from (?:my|outlook|yahoo|mail)\b.{0,40}|나의 (?:iphone|ipad)에서 보냄|iphoneから送信|发自我的.{0,20}|從我的 ?iphone ?傳送)$/i;
-/** A line that holds nothing but a name: up to three words with a capital, or a few letters of the other scripts. */
-const NAME_LINE = /^(?!.*\b(?:please|cancel|change|refund|urgent|asap|help|call|wait|not?)\b)(?:\p{Lu}[\p{L}'’.-]*(?: \p{Lu}[\p{L}'’.-]*){0,2}|[\p{Script=Hangul}]{2,4}(?: ?드림| ?올림)?|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]{2,6})$/iu;
-const capitalised = line => !/[a-z]/i.test(line) || line.split(' ').every(word => /^\p{Lu}/u.test(word));
+const PHONE_MARK = /^(?:sent from (?:my (?:iphone|ipad|galaxy|samsung(?: galaxy)?(?: smartphone| device)?|android(?: phone| device)?|phone|mobile(?: phone| device)?)|outlook for (?:ios|android)|yahoo mail(?: for iphone| on android)?|mail for windows(?: 1\d)?)|나의 (?:iphone|ipad)에서 보냄|iphoneから送信|发自我的 ?(?:iphone|ipad|手机|小米手机|华为手机)|從我的 ?iphone ?傳送)[.。]?$/i;
 
-/** The mail without "Hi CocoTrip team," and without the closing and the name under it. Anything that is not clearly one of these stays, and is judged. */
-export function guestQuestion(text) {
+/**
+ * The mail without "Hi CocoTrip team,", without the closing, and without the writer's own name under it (name = as the mailbox shows it). Whatever is
+ * not exactly one of these stays and is judged: "환불요청" under "감사합니다" is no name.
+ */
+export function guestQuestion(text, name = '') {
   const lines = text.split('\n').map(line => line.trim());
-  if (GREETING.test(lines[0] || '')) lines.shift();
+  while (lines.length && (!lines[0] || GREETING.test(lines[0]))) lines.shift();
   while (lines.length && (!lines.at(-1) || PHONE_MARK.test(lines.at(-1)))) lines.pop();
   const closing = lines.findLastIndex(line => CLOSING.test(line));
   const under = closing < 0 ? [] : lines.slice(closing + 1).filter(Boolean);
-  if (closing >= 0 && under.length <= 2 && under.every(line => NAME_LINE.test(line) && capitalised(line))) lines.length = closing;
+  if (closing >= 0 && under.length <= 2 && under.every(line => isOwnName(line, name))) lines.length = closing;
+  while (lines.length && (!lines.at(-1) || isOwnName(lines.at(-1), name))) lines.pop();
   return lines.join('\n').trim();
 }
+/** "Grace Park" of "Grace Park <grace@…>", '' when the mailbox shows none. */
+const nameOf = from => from.replace(/<[^>]*>/g, ' ').replace(/[^\s]+@[^\s]+/g, ' ').replace(/["']/g, ' ').trim();
 
 // ── 켜짐 ──
 /** Every gate but the switches: no database read. */
@@ -138,8 +157,6 @@ export function emailAutoReplyConfigured({ env, nowMs }) {
   return Number.isSafeInteger(nowMs) && nowMs >= channelOpenMs('email')
     && readCompanyGmailReplyConfig(env, readCompanyGmailInboxConfig(env, nowMs)).dispatchEnabled === true;
 }
-
-const senderKey = address => createHash('sha256').update(JSON.stringify(['auto-reply.sender.v1', address.toLowerCase()])).digest('hex');
 
 /** The row that takes the mail, once: two runs at the same time cannot both answer it. */
 async function claim({ db, messageId, data, now }) {
@@ -153,6 +170,18 @@ async function claim({ db, messageId, data, now }) {
   });
 }
 
+const SENDER_KIND = 'email-';
+/** One automatic answer for one address in 24 hours, counted from the send itself. Kept while it is under way or not known, taken back only when it surely did not go out. */
+function markSender(refs, reservedAtMs, set) {
+  for (const ref of refs) set([ref, { day: ref.id.slice(0, 10), reservedAtMs }]);
+}
+async function settleSender({ db, data, now, status }) {
+  const nowMs = now();
+  const work = [];
+  markSender(rollingRecipientRefs(db, data.gmailReply.recipient.toLowerCase(), nowMs, SENDER_KIND).today, status === 'failed' ? 0 : nowMs, ([ref, row]) => work.push(ref.set(row)));
+  await Promise.all(work);
+}
+
 /** The last look, in one transaction with the row that says "sending": everything that may have changed while the answer was chosen. */
 async function approve({ db, messageId, data, resolve, now, open, answer, language, text }) {
   const { limits } = AUTO_CHANNELS.email;
@@ -161,19 +190,21 @@ async function approve({ db, messageId, data, resolve, now, open, answer, langua
     const row = await tx.get(ref);
     const envelope = await resolve(tx, { channel: 'email', messageId });
     const staff = await tx.get(db.collection(EXTERNAL_INBOX_REPLY_WORKFLOWS).doc(externalInboxReplyDocId({ channel: 'email', messageId })));
-    const key = senderKey(data.gmailReply.recipient);
-    const sameSender = await tx.get(db.collection(AUTO_REPLIES).where('senderKey', '==', key).limit(50));
     const nowMs = now();
+    const sender = rollingRecipientRefs(db, data.gmailReply.recipient.toLowerCase(), nowMs, SENDER_KIND);
+    const earlier = [];
+    for (const item of [...sender.today, ...sender.yesterday]) earlier.push(await tx.get(item));
     const counters = counterIds('email', nowMs).map(id => db.collection(AUTO_REPLY_COUNTERS).doc(id));
     const used = [];
     for (const counter of counters) { const snapshot = await tx.get(counter); used.push(snapshot.exists && Number.isSafeInteger(snapshot.data().count) ? snapshot.data().count : 0); }
     const stop = !row.exists || row.data().status !== 'answering' || !envelope ? 'CHANGED' : !open ? 'OFF' : staff.exists ? 'STAFF_ACTIVE'
-      : sameSender.docs.some(doc => doc.id !== messageId && nowMs - doc.data().createdAtMs < SAME_SENDER_MS) ? 'SAME_SENDER'
+      : sentWithinADay(earlier, nowMs) ? 'SAME_SENDER'
         : used[0] >= limits.day || used[1] >= limits.month ? 'LIMIT' : '';
     if (stop) return { stop };
-    tx.set(ref, { status: 'sending', senderKey: key, text, textKo: mailText(answer.korean, 'ko'), language, entries: answer.entries, reason: '', needsStaff: false,
+    tx.set(ref, { status: 'sending', sendingAtMs: nowMs, text, textKo: mailText(answer.korean, 'ko'), language, entries: answer.entries, reason: '', needsStaff: false,
       unsentUntilMs: nowMs + UNSENT_TEXT_MS, updatedAtMs: nowMs }, { merge: true });
     counters.forEach((counter, index) => tx.set(counter, { count: used[index] + 1, updatedAtMs: nowMs }));
+    markSender(sender.today, nowMs, item => tx.set(...item));
     return { stop: '', envelope };
   });
 }
@@ -194,12 +225,18 @@ async function answerMail(input) {
   if (refused) return hand(refused);
   // The whole mail, the signature too, decides whether a person must read it. Only the question itself may reach the AI.
   const everything = `${data.gmailReply.subject}\n${mail.whole}`;
-  if (soundsHurt(everything)) await alert('danger', { count: 1, channel: 'email' }).catch(() => {});
+  if (soundsHurt(everything)) {
+    const rang = await alert('danger', { count: 1, channel: 'email' }).catch(() => false);
+    // alertOwed: the alert did not get out, so alertStuckAutoReplies tries it again every 5 minutes.
+    return hand('PERSONAL', rang === true ? {} : { reason: 'danger', alertOwed: true });
+  }
   if (namesPersonalMatter(everything)) return hand('PERSONAL');
-  if (WANTS_PERSON.test(everything)) return hand('PERSON_ASKED');
-  const asked = guestQuestion(mail.text);
+  if (WANTS_PERSON.test(everything) || everything.split('\n').some(line => WANTS_PERSON.test(line))) return hand('PERSON_ASKED');
+  if (asksForChange(everything)) return hand('CHANGE_ASKED');
+  const name = nameOf(headerValues(mail.headers, 'from')[0]);
+  const asked = guestQuestion(mail.text, name);
   const question = `${data.gmailReply.subject}\n${asked}`;
-  if (!asked || keepFromAi(question)) return hand('NOT_FOR_AI');
+  if (!asked || keepFromAi(question) || mayNameSomebody(question, name)) return hand('NOT_FOR_AI');
   if (!await isOpen()) return hand('OFF');
   const translating = translate({ messageId, text: asked, storedText: data.text }).catch(() => {});
   try {
@@ -216,8 +253,11 @@ async function answerMail(input) {
     const text = mailText(answer.reply, answer.language);
     const { stop, envelope } = await approve({ ...input, open: await isOpen(), answer, language: answer.language, text });
     if (stop) return await hand(stop);
-    const status = receiptStatus(await sendOnce(send, envelope, text, now));
-    await update({ status, needsStaff: status !== 'sent', ...(status === 'failed' ? { text: '', textKo: '' } : {}), ...(status === 'unknown' ? {} : { unsentUntilMs: null }) });
+    const receipt = await sendOnce(send, envelope, text, now);
+    const status = receiptStatus(receipt);
+    // sentMessageId, or without it the time of the send: the reminder about waiting guests must not take this mail for a person's answer (inquiry-wait-reminder.js).
+    await update({ status, sentMessageId: receipt?.providerMessageId || '', sentByMs: now(), needsStaff: status !== 'sent', ...(status === 'failed' ? { text: '', textKo: '' } : {}), ...(status === 'unknown' ? {} : { unsentUntilMs: null }) });
+    await settleSender({ db, data, now, status }).catch(() => {}); // the time of the approval stays then: seconds earlier
     return status.toUpperCase();
   } finally { await translating; }
 }
@@ -233,9 +273,16 @@ export async function answerNewMails({ loadDb, env = process.env, now = Date.now
   if (!db || !await isOpen()) return { code: 'CLOSED' };
   const nowMs = now();
   const config = readCompanyGmailInboxConfig(env, nowMs);
-  const recent = await db.collection(EXTERNAL_INBOX_MESSAGES_COLLECTION).where('receivedAtMs', '>=', nowMs - FRESH_MS).orderBy('receivedAtMs', 'asc').limit(READ_LIMIT).get();
+  // Page after page: the messages of the other channels stand in the same collection and must not push a mail out.
+  const query = db.collection(EXTERNAL_INBOX_MESSAGES_COLLECTION).where('receivedAtMs', '>=', nowMs - FRESH_MS).orderBy('receivedAtMs', 'asc').limit(PAGE);
+  const recent = [];
+  for (let page = query, read = 0; page && read < MAX_PAGES; read += 1) {
+    const { docs } = await page.get();
+    recent.push(...docs);
+    page = docs.length === PAGE ? query.startAfter(docs.at(-1)) : null;
+  }
   const result = { code: 'DONE', taken: 0, sent: 0 };
-  for (const doc of recent.docs) {
+  for (const doc of recent) {
     const data = doc.data();
     if (refusedByCopy(data, now())) continue;
     if (!hasTime()) return { ...result, code: 'MORE' };

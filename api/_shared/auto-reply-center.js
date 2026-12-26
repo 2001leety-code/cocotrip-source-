@@ -13,7 +13,7 @@
  * 홈페이지 채팅(api/chat.js)도 같은 매뉴얼과 같은 composeChatReply 로 답한다. 스위치와 기록은 전부터 있던 것을 그대로 쓴다.
  */
 import { randomUUID } from 'node:crypto';
-import { getFailClosedRuntimeFlag } from './runtime-flags.js';
+import { isOnAndNotStopped } from './runtime-flags.js';
 import { finishedModelText } from './support-manual-draft.js';
 import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, loadChatEntries, namesPersonalMatter, personalMatterReply, soundsHurt } from './support-chat.js';
 import { localReply, menuReply } from './whatsapp-local-answer.js';
@@ -39,11 +39,12 @@ export const channelOpenMs = channel => {
   const day = AUTO_CHANNELS[channel].openDate;
   return day ? Date.parse(`${day}T00:00:00+09:00`) : Infinity;
 };
-/** The channel's day, its switch, and the switch that stops every channel. Not readable = closed. */
+/** The channel's day, its switch, and the switch that stops every channel, both read at once. Not readable = closed. */
 export async function channelOpen(db, channel, nowMs) {
-  return Number.isSafeInteger(nowMs) && nowMs >= channelOpenMs(channel) && await getFailClosedRuntimeFlag(db, AUTO_CHANNELS[channel].flag)
-    && !await getFailClosedRuntimeFlag(db, AUTO_REPLY_PAUSE_FLAG);
+  return Number.isSafeInteger(nowMs) && nowMs >= channelOpenMs(channel) && await isOnAndNotStopped(db, AUTO_CHANNELS[channel].flag, AUTO_REPLY_PAUSE_FLAG);
 }
+/** Written on or after that day. What a guest wrote before it, no AI reads: the policy did not name it yet. */
+export const writtenSinceOpen = (channel, writtenAtMs) => Number.isFinite(writtenAtMs) && writtenAtMs >= channelOpenMs(channel);
 
 export const LANGUAGES = ['en', 'ko', 'ja', 'zh'];
 const SEND_TIMEOUT_MS = 8000;
@@ -74,6 +75,9 @@ export const WANTS_PERSON = new RegExp([
   '^\\s*(?:担当者|オペレーター|スタッフ|人間|有人)[^\\p{L}\\p{N}]*$|(?:担当者|オペレーター|スタッフ|人間|人)(?:と|に|へ)(?:直接)?(?:話|つな|繋|代わ|替わ|かわ|連絡|相談)|ボットではなく|AIではなく',
   '^\\s*(?:人工|人工客服|客服|真人)[^\\p{L}\\p{N}]*$|(?:转|轉|找|要|联系|聯繫|接)(?:一下)?(?:人工|真人|客服)|(?:和|跟|与)(?:真人|客服|工作人员|工作人員)|(?:不要|不想).{0,4}(?:机器人|機器人)',
 ].join('|'), 'iu');
+
+/** The words ask to cancel, to change or for money back: the same judgement as in the answer itself, for text that no AI is asked about. */
+export const asksForChange = text => /^취소/.test(composeChatReply({ raw: 'CHECK | status=handoff | lang=en | money=no | entries=none', entries: loadChatEntries(), customerText: text }).note);
 
 async function askManual({ question, personal, care, chosen, lastLanguage, earlier, earlierForAi, createModel, recordUsage }) {
   try {
@@ -175,31 +179,32 @@ export async function alertStuckAutoReplies({ db, now = Date.now, alert }) {
   const nowMs = now();
   const snapshot = await db.collection(AUTO_REPLIES).where('status', 'in', ['waiting', 'answering', 'sending']).limit(50).get();
   const owed = await db.collection(AUTO_REPLIES).where('alertOwed', '==', true).limit(50).get();
-  const stuck = [...snapshot.docs.filter(doc => doc.data().updatedAtMs <= nowMs - STUCK_AFTER_MS), ...owed.docs];
+  const stuck = [...new Map([...snapshot.docs.filter(doc => doc.data().updatedAtMs <= nowMs - STUCK_AFTER_MS), ...owed.docs].map(doc => [doc.id, doc])).values()];
   if (!stuck.length) return { stuck: 0 };
   // Somebody hurt and a reply that may not have gone out are two things to look at, so neither hides the other.
   const reasons = [['danger', doc => doc.data().reason === 'danger'], ['unknown', doc => doc.data().status === 'sending'],
     [owed.docs.length ? 'handed' : 'stuck', doc => doc.data().reason !== 'danger' && doc.data().status !== 'sending']];
-  let alerted = true;
+  // Each group on its own: one alert that fails must not repeat the ones that went out.
+  const told = [];
   for (const channel of Object.keys(AUTO_CHANNELS)) {
     const own = stuck.filter(doc => (doc.data().channel || 'whatsapp') === channel);
     for (const [reason, belongs] of reasons) {
-      const count = own.filter(belongs).length;
-      if (count && await alert(reason, { count, channel }) !== true) alerted = false;
+      const rows = own.filter(belongs);
+      if (rows.length && await alert(reason, { count: rows.length, channel }) === true) told.push(...rows);
     }
   }
-  if (!alerted) return { stuck: stuck.length, alerted: false };
+  if (!told.length) return { stuck: stuck.length, alerted: false };
   await db.runTransaction(async tx => {
     const rows = [];
-    for (const doc of stuck) rows.push(await tx.get(doc.ref));
+    for (const doc of told) rows.push(await tx.get(doc.ref));
     rows.forEach((row, index) => {
-      if (!row.exists || row.data().updatedAtMs !== stuck[index].data().updatedAtMs) return;
+      if (!row.exists || row.data().updatedAtMs !== told[index].data().updatedAtMs) return;
       // The guest has the reply: only the alert was missing.
-      if (row.data().alertOwed === true) { tx.set(stuck[index].ref, { alertOwed: false, updatedAtMs: nowMs }, { merge: true }); return; }
-      tx.set(stuck[index].ref, { status: row.data().status === 'sending' ? 'unknown' : 'handed', reason: 'STUCK', needsStaff: true, updatedAtMs: nowMs }, { merge: true });
+      if (row.data().alertOwed === true) { tx.set(told[index].ref, { alertOwed: false, updatedAtMs: nowMs }, { merge: true }); return; }
+      tx.set(told[index].ref, { status: row.data().status === 'sending' ? 'unknown' : 'handed', reason: 'STUCK', needsStaff: true, updatedAtMs: nowMs }, { merge: true });
     });
   });
-  return { stuck: stuck.length, alerted: true };
+  return { stuck: stuck.length, alerted: told.length === stuck.length };
 }
 
 /**

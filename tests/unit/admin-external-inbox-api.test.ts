@@ -49,7 +49,7 @@ function fakeDb(documents: { id: string; data: Row; caseData?: Row }[] = []) {
           if (hangDetail) return new Promise<never>(() => {});
           const found = name === 'external_inbox_cases'
             ? documents.find(doc => doc.data.caseId === id && doc.caseData)
-            : documents.find(doc => doc.id === id);
+            : name === 'external_inbox_messages' ? documents.find(doc => doc.id === id) : undefined; // a reply or a translation of the bot is no copy of the mail
           return { id, exists: Boolean(found), data: () => name === 'external_inbox_cases' ? found?.caseData : found?.data }; },
         set: writes, update: writes, delete: writes,
       }),
@@ -153,6 +153,7 @@ describe('live helper wiring against synthetic storage only', () => {
   it('returns stored plain preview only for an explicit valid message ID', async () => {
     enable(); const doc = record(); const f = fakeDb([doc]); dependencies.init.mockReturnValue(f.db);
     const result = await request('GET', `?id=${doc.id}`); expect(result.status).toBe(200); expect(result.body.data.text).toBe(PRIVATE);
+    for (const key of ['autoReply', 'textKo']) expect(result.body.data).not.toHaveProperty(key);
     expect(f.reads).toEqual([`external_inbox_messages/${doc.id}`, `external_inbox_cases/${doc.data.caseId}`, `whatsapp_auto_replies/${doc.id}`, `external_inbox_translations/${doc.id}`]); expect(f.writes).not.toHaveBeenCalled(); expect(fetch).not.toHaveBeenCalled();
     expect(result.headers['Cache-Control']).toBe('no-store');
   });

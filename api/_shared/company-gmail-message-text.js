@@ -36,6 +36,10 @@ function walk(part, found) {
   const mimeType = typeof part.mimeType === 'string' ? part.mimeType.toLowerCase() : '';
   if (typeof part.filename === 'string' && part.filename) { found.hasAttachment = true; return; }
   const body = part.body && typeof part.body === 'object' ? part.body : {};
+  // For the automatic reply: a second text of its own, a part without a file name that is no text, or a text marked as an attachment. Which of them the
+  // guest means is then a person's call. The parts themselves are read as before.
+  if (!mimeType.startsWith('multipart/') && (!['text/plain', 'text/html'].includes(mimeType) || body.attachmentId || found[mimeType.slice(5)]
+    || (Array.isArray(part.headers) && part.headers.some(item => /^content-disposition$/i.test(item?.name || '') && /^\s*attachment/i.test(item?.value || ''))))) found.unclear = true;
   if (mimeType === 'text/plain' && !found.plain) found.plain = { data: body.data, charset: charsetOf(part) };
   if (mimeType === 'text/html' && !found.html) found.html = { data: body.data, charset: charsetOf(part) };
   if (Array.isArray(part.parts)) for (const child of part.parts) walk(child, found);
@@ -94,7 +98,8 @@ export function stripQuotesAndSignature(input) {
  *   source: { providerMessageId: string, providerThreadId: string, sourceAtMs: number }, get?: Function, evidence?: boolean }} input
  *   get = a gmailClient that the caller already opened. evidence = also what the automatic reply judges (email-auto-reply.js): the headers, the
  *   labels, the words before anything was taken out, and whether a former mail stands below.
- * @returns {Promise<{ text: string, cut: boolean, hasAttachment: boolean, headers?: Array<{ name: string, value: string }>, labelIds?: string[], whole?: string, quoted?: boolean } | null>} null = not this message.
+ * @returns {Promise<{ text: string, cut: boolean, hasAttachment: boolean, headers?: Array<{ name: string, value: string }>, labelIds?: string[], whole?: string, quoted?: boolean, unclear?: boolean } | null>} null = not this message.
+ *   whole = the words of the plain part and of the HTML part; unclear = more than one text, or parts we cannot tell apart.
  *   text '' = read fine, but nothing new (only quotes, a bare forward or attachments): the caller must not call the AI.
  * Throws the gmailClient error codes (READONLY_SCOPE_REQUIRED, GMAIL_TIMEOUT, ...). The caller falls back to the snippet.
  */
@@ -105,14 +110,15 @@ export async function readCompanyGmailMessageText({ env, config, fetchImpl, now,
   // Same-message check (like the sweep): a different or replaced message is never used.
   if (!message || message.id !== source.providerMessageId || message.threadId !== source.providerThreadId
     || typeof message.internalDate !== 'string' || Number(message.internalDate) !== source.sourceAtMs) return null;
-  const found = { plain: null, html: null, hasAttachment: false };
+  const found = { plain: null, html: null, hasAttachment: false, unclear: false };
   walk(message.payload, found);
   const plainBytes = found.plain ? bytesOf(found.plain.data) : null;
-  const htmlBytes = !plainBytes && found.html ? bytesOf(found.html.data) : null;
+  const htmlBytes = (!plainBytes || evidence) && found.html ? bytesOf(found.html.data) : null;
   const html = htmlBytes ? decodeBodyBytes(htmlBytes, found.html.charset) : '';
   const raw = plainBytes ? decodeBodyBytes(plainBytes, found.plain.charset) : htmlToText(html);
+  const whole = plainBytes && html ? `${raw}\n${htmlToText(html)}` : raw;
   const proof = evidence ? { headers: Array.isArray(message.payload?.headers) ? message.payload.headers : [], labelIds: Array.isArray(message.labelIds) ? message.labelIds : [],
-    whole: raw.slice(0, 20_000), quoted: /<blockquote\b|gmail_quote/i.test(html) || holdsFormerMail(raw) } : {};
+    whole: whole.slice(0, 20_000), unclear: found.unclear || whole.length > 20_000, quoted: /<blockquote\b|gmail_quote/i.test(html) || holdsFormerMail(raw) } : {};
   const clean = Array.from(stripQuotesAndSignature(raw)).filter(character => {
     const code = character.charCodeAt(0);
     return !((code < 32 && code !== 9 && code !== 10) || code === 127);

@@ -48,6 +48,8 @@ const MENU_MS = 30 * 60_000;
 const SESSION_ROWS = 200;
 const CONTEXT_REPLIES = 3;
 const MAX_QUESTION_ROWS = 6;
+// A message that stops before it says what ("there is a child with us who can't eat"): the next message goes on with it.
+const UNFINISHED = /(?:不吃|不能吃|吃不了|吃不得|过敏|過敏|對|对|\beat(?:ing)?|\ballergic(?: to)?|\bavoids?|\bno|아예|은|는|을|를|は|が|を)[\s.,，。、…:：]*$/iu;
 const NOT_A_QUESTION = new Set(['system', 'reaction']);
 const DONE = new Set(['sent', 'unknown', 'sending', 'answering']);
 
@@ -158,11 +160,17 @@ async function claim(input) {
     const asked = textOf(question);
     // All of the waiting messages are judged as one, also those that are too many for the question itself.
     const named = keepFromAi(textOf(waiting));
-    const personal = named || near.length > 0;
     // Judged over all of it: the word about health can stand in a message that is too old for the question itself.
-    const care = namesPersonalMatter(textOf([...turn.mine.filter(row => near.includes(row) || before.includes(row)), ...waiting]));
+    const told = [...turn.mine.filter(row => near.includes(row) || before.includes(row)), ...waiting];
+    const care = namesPersonalMatter(textOf(told));
+    // Told in two halves ("我不吃" and then "牛肉，午餐包括吗？"): the last half alone names nothing and would go to the AI.
+    const halfBefore = (texts.get(turn.mine.filter(row => near.includes(row) || before.includes(row)).at(-1)?.id) || '').trim();
+    const inHalves = care && !namesPersonalMatter(textOf(waiting))
+      && (((halfBefore.length <= 16 || UNFINISHED.test(halfBefore)) && namesPersonalMatter(halfBefore)) || !told.some(row => namesPersonalMatter(texts.get(row.id) || '')));
+    const personal = named || near.length > 0 || inHalves;
     // Only the list that just went out, for 30 minutes. After a choice it is used up: the next "1" can be a number of bags.
-    const listed = turn.mine.filter(row => row.data.status !== 'waiting').at(-1)?.data;
+    // A 👍 on the list is no answer and no question: it does not use the list up.
+    const listed = turn.mine.filter(row => row.data.status !== 'waiting' && row.data.status !== 'ignored').at(-1)?.data;
     const listedFor = listed?.status === 'sent' && listed.menuAtMs ? waiting[0].data.sourceAtMs - listed.menuAtMs : -1;
     const menu = listed?.menu && listedFor >= 0 && listedFor <= MENU_MS ? listed.menu : [];
     for (const row of waiting) {

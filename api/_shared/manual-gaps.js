@@ -8,6 +8,7 @@
  */
 import { externalInboxConfigs, loadExternalInboxDetail } from './adminExternalInboxRead.js';
 import { AUTO_REPLIES } from './auto-reply-center.js';
+import { withoutContacts } from './whatsapp-message-korean.js';
 
 export const MANUAL_GAPS = 'manual_gaps';
 const READ_LIMIT = 200;
@@ -37,8 +38,10 @@ export async function listManualGaps(db, { nowMs = Date.now(), readWhatsApp = id
     const messages = (await Promise.all(parts.map(part => readWhatsApp(part.id)))).filter(message => ['text', 'email'].includes(message?.kind));
     if (!messages.length) return null;
     // "Answered in part" only when the answer really went out.
-    return row(source, id, data.status === 'sent' ? data : { ...data, entries: [] }, messages.map(message => message.text).join('\n'),
-      messages.some(message => message.textKo) ? messages.map(message => message.textKo || message.text).join('\n') : '');
+    // A mail is kept with its first lines, the signature too: its numbers and addresses are not a part of the question.
+    const shownText = message => (message.kind === 'email' ? withoutContacts(message.text || '') : message.text);
+    return row(source, id, data.status === 'sent' ? data : { ...data, entries: [] }, messages.map(shownText).join('\n'),
+      messages.some(message => message.textKo) ? messages.map(message => message.textKo || shownText(message)).join('\n') : '');
   }));
   const shown = items.filter(item => item && item.text);
   // more = something may be missing: an older page, or a question whose words are gone or may not be shown.

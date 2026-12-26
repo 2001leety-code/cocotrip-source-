@@ -3,7 +3,7 @@ import type { Language } from "@/i18n";
 export const adminExternalInboxCopy = {
   ko: {
     title: "회사 메일 · WhatsApp",
-    subtitle: "받은 문의를 한곳에서 확인합니다. 메일은 자동으로 보내지 않습니다.",
+    subtitle: "받은 문의를 한곳에서 확인합니다. 봇은 스위치를 켰을 때만 답합니다.",
     email: "회사 Gmail",
     emailAccounts: {
       primary: "CocoTrip",
@@ -112,7 +112,7 @@ export const adminExternalInboxCopy = {
   },
   en: {
     title: "Company email · WhatsApp",
-    subtitle: "Check incoming inquiries together. Emails are never sent automatically.",
+    subtitle: "Check incoming inquiries together. The bot replies only while its switch is on.",
     email: "Company Gmail",
     emailAccounts: {
       primary: "CocoTrip",
@@ -219,7 +219,7 @@ export const adminExternalInboxCopy = {
   },
   ja: {
     title: "業務メール · WhatsApp",
-    subtitle: "受信したお問い合わせをまとめて確認。メールは自動送信しません。",
+    subtitle: "受信したお問い合わせをまとめて確認。ボットはスイッチがオンのときだけ返信します。",
     email: "業務用 Gmail",
     emailAccounts: {
       primary: "CocoTrip",
@@ -327,7 +327,7 @@ export const adminExternalInboxCopy = {
   },
   zh: {
     title: "公司邮件 · WhatsApp",
-    subtitle: "集中查看收到的咨询。邮件不会自动发送。",
+    subtitle: "集中查看收到的咨询。机器人仅在开关开启时回复。",
     email: "公司 Gmail",
     emailAccounts: {
       primary: "CocoTrip",

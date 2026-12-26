@@ -1,6 +1,7 @@
 /**
  * 사이트 견적 문의에 적힌 질문의 자동 답 (운영자 2026-12-26 "접수메일 켜 대신에 자동으로 답장하는것도 만들어줘").
  *
+ * 로그인으로 메일 주소가 확인된 손님께만 넣는다. 주소를 잘못 적은 손님이면 무엇을 물었는지가 모르는 사람에게 드러나기 때문이다(접수 확인만 간다).
  * 메일을 따로 보내지 않는다. 접수 메일(inquiry-auto-ack.js) 한 통 안에 매뉴얼 답을 넣는다. 그래서 두 통이 겹치지 않고, 한 주소 24시간 한 번,
  * 하루 상한, 결과를 모르면 다시 보내지 않는 규칙이 그대로 적용된다. 견적 문의는 값과 일정을 사람이 짜야 하므로 "담당자가 읽고 답한다"는 말은 언제나 남는다.
  *
@@ -10,6 +11,7 @@
  * 고른 답은 문의 문서의 autoAnswer 에 남는다(보낸 글과 한국어 뜻). 문의와 함께 지워진다.
  */
 import { LANGUAGES, WANTS_PERSON, decideAnswer } from './auto-reply-center.js';
+import { mayNameSomebody } from './guest-names.js';
 import { composeChatReply, loadChatEntries, namesPersonalMatter, soundsHurt } from './support-chat.js';
 import { keepFromAi } from './whatsapp-message-korean.js';
 
@@ -32,10 +34,11 @@ export async function answerInquiryQuestion({ data, createModel, recordUsage = (
   const none = reason => ({ entries: [], reason });
   const question = typeof data.details === 'string' ? data.details.trim() : '';
   const language = String(data.language || '').trim().toLowerCase();
+  if (data.recipientVerifiedForAutoAck !== true) return none('ADDRESS_NOT_PROVEN');
   if (!TYPES.has(data.vehicle) || !LANGUAGES.includes(language) || !question || question.length > MAX_QUESTION) return none('NOT_READ');
   if (soundsHurt(question) || namesPersonalMatter(question)) return none('PERSONAL');
   if (WANTS_PERSON.test(question)) return none('PERSON_ASKED');
-  if (keepFromAi(question)) return none('NOT_FOR_AI');
+  if (keepFromAi(question) || mayNameSomebody(question, data.name)) return none('NOT_FOR_AI');
   const answer = await decideAnswer({ question, personal: false, earlier: [], earlierForAi: [] }, { createModel, recordUsage });
   if (['danger', 'change', 'personal', 'local', 'person'].includes(answer.reason)) return none('PERSON_NEEDED');
   const entries = loadChatEntries();

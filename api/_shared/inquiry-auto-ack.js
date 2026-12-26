@@ -35,7 +35,7 @@ const EXPECTED_SOURCE = {
   tour_custom: 'tour_custom_modal',
 };
 
-function timestampToMs(value) {
+export function timestampToMs(value) {
   if (value && typeof value.toMillis === 'function') {
     const millis = Number(value.toMillis());
     return Number.isFinite(millis) ? millis : null;
@@ -79,10 +79,28 @@ function sameMailboxEmail(email) {
  * 모든 손님께 보내기가 켜졌을 때만 쓰는 '한 주소에 24시간 한 번'. 기록 문서 번호가 UTC 날짜라 어제 것까지 봐야 자정을 넘긴 두 통을 막는다.
  * 새 표를 만들지 않는다: 이미 있는 inquiry_auto_ack_recipients(주소는 해시, 2일 뒤 privacy-retention-sweep 이 지움).
  */
-function rollingRecipientRefs(db, email, now) {
+export function rollingRecipientRefs(db, email, now, kind = '') {
   const hashes = [...new Set([recipientHash(email), recipientHash(sameMailboxEmail(email))])];
-  const refsOf = (day) => hashes.map((hash) => db.collection('inquiry_auto_ack_recipients').doc(`${day}-${hash}`));
+  const refsOf = (day) => hashes.map((hash) => db.collection('inquiry_auto_ack_recipients').doc(`${day}-${kind}${hash}`));
   return { today: refsOf(utcDay(now)), yesterday: refsOf(utcDay(now - DAY_MS)) };
+}
+
+/** 시각을 못 읽는 기록은 '방금 보냄' 으로 본다(덜 보내는 쪽). */
+export function sentWithinADay(snapshots, now) {
+  return snapshots.some((item) => {
+    const reservedAtMs = item.exists ? Number((item.data() || {}).reservedAtMs) : 0;
+    return item.exists && !(reservedAtMs <= now - DAY_MS);
+  });
+}
+
+/** AI 에 묻기 전에 본다: 하루 상한이나 한 주소 상한 때문에 접수 메일이 나가지 않을 문의의 글은 읽히지 않는다. 마지막 판정은 claim 이 한다. */
+export async function automaticAckLimitReached(db, data, { now, dailyCap, includeGuests }) {
+  const email = validInquiryResponseEmail(data.email);
+  if (!email) return true;
+  const rolling = rollingRecipientRefs(db, email, now);
+  const [limit, own, ...rest] = await Promise.all([db.collection('inquiry_auto_ack_limits').doc(utcDay(now)), rolling.today[0],
+    ...(includeGuests === true ? [...rolling.today.slice(1), ...rolling.yesterday] : [])].map((ref) => ref.get()));
+  return Number(limit.exists ? (limit.data() || {}).count : 0) >= Number(dailyCap) || own.exists || sentWithinADay(rest, now);
 }
 
 export function automaticAckSourceHash(data = {}) {
@@ -155,7 +173,8 @@ export function automaticInquiryAckEligibility(data = {}, options = {}) {
     || (finalDeliveryStatus && finalDeliveryStatus !== 'not_sent')) {
     return { ok: false, code: 'AUTO_ACK_FINAL_RESPONSE_ACTIVE' };
   }
-  const template = guest ? buildGuestInquiryAckTemplate(language, data.autoAnswer) : buildAutomaticInquiryAckTemplate(data);
+  // 매뉴얼 답은 주소가 확인된 손님께만, claim 이 넣으라고 했을 때만 넣는다.
+  const template = guest ? buildGuestInquiryAckTemplate(language) : buildAutomaticInquiryAckTemplate(data, { withAnswer: options.withAnswer === true });
   if (!template || !template.subject || !template.body || template.language !== language) {
     return { ok: false, code: 'AUTO_ACK_TEMPLATE_INVALID' };
   }
@@ -274,7 +293,10 @@ async function claimAutomaticInquiryAck(db, inquiryId, options = {}) {
       return { ok: false, code: 'AUTO_ACK_NOT_CANDIDATE', workflow };
     }
 
-    const eligible = automaticInquiryAckEligibility(data, options);
+    // 저장해 둔 매뉴얼 답(autoAnswer)은 보내기 직전에 스위치를 다시 읽고 켜져 있을 때만 싣는다. 그사이 꺼졌으면 접수 확인만 보내고 답은 지운다.
+    const answer = !guest && data.autoAnswer?.entries?.length ? data.autoAnswer.text : '';
+    const withAnswer = Boolean(answer) && typeof options.answerOpen === 'function' && await options.answerOpen() === true;
+    const eligible = automaticInquiryAckEligibility(data, { ...options, withAnswer });
     if (!eligible.ok) {
       if (retry && eligible.code !== 'AUTO_ACK_DISABLED') {
         const manualWorkflow = {
@@ -294,11 +316,14 @@ async function claimAutomaticInquiryAck(db, inquiryId, options = {}) {
 
     let reservationDay = workflow.reservationDay || null;
     if (retry) {
+      // 첫 시도 때 실었던 답을 이번에는 뺄 수 있다(첫 시도는 나가지 않은 것이 확인된 것만 다시 한다). 그 밖에는 한 글자도 달라지면 안 된다.
+      const before = answer && !withAnswer && String(workflow.body || '').includes(answer)
+        ? automaticInquiryAckEligibility(data, { ...options, withAnswer: true }) : eligible;
       if (workflow.policyVersion !== INQUIRY_AUTO_ACK_POLICY_VERSION
         || workflow.sourceHash !== eligible.sourceHash
         || (workflow.recipientEmail || null) !== eligible.storedRecipient
         || workflow.subject !== eligible.subject
-        || workflow.body !== eligible.body
+        || workflow.body !== before.body
         || workflow.language !== eligible.language) {
         const manualWorkflow = {
           ...workflow,
@@ -325,11 +350,7 @@ async function claimAutomaticInquiryAck(db, inquiryId, options = {}) {
       const [limitSnap, recipientSnap, ...rollingSnaps] = await Promise.all([
         tx.get(limitRef), tx.get(recipientRef), ...(rolling ? [...rolling.today, ...rolling.yesterday].map((item) => tx.get(item)) : []),
       ]);
-      // 시각을 못 읽는 기록은 '방금 보냄' 으로 본다(덜 보내는 쪽).
-      const sentWithinDay = rollingSnaps.some((item) => {
-        const reservedAtMs = item.exists ? Number((item.data() || {}).reservedAtMs) : 0;
-        return item.exists && !(reservedAtMs <= now - DAY_MS);
-      });
+      const sentWithinDay = sentWithinADay(rollingSnaps, now);
       const limitData = limitSnap.exists ? limitSnap.data() || {} : {};
       const currentCount = limitSnap.exists ? Number(limitData.count) : 0;
       if (!Number.isSafeInteger(currentCount) || currentCount < 0) {
@@ -397,7 +418,8 @@ async function claimAutomaticInquiryAck(db, inquiryId, options = {}) {
       reservationDay,
       configuredDailyCap: Number(options.dailyCap),
     };
-    tx.update(ref, { ackWorkflow: nextWorkflow, autoAckCandidate: false, updatedAtMs: now });
+    tx.update(ref, { ackWorkflow: nextWorkflow, autoAckCandidate: false, updatedAtMs: now,
+      ...(answer && !withAnswer ? { autoAnswer: { entries: [], reason: 'OFF', atMs: now } } : {}) });
     return {
       ok: true,
       inquiryId,
