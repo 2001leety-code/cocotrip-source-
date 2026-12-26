@@ -14,7 +14,7 @@ import {
 } from './auto-reply-center.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { mayNameSomebody } from './guest-names.js';
-import { INSTAGRAM_SENDING_MS, INSTAGRAM_WINDOW_MS, fitsInstagram, markStaffAnswer, readTalk, settleUnknownSend, wordsHash, writeTalk } from './instagram-inbox.js';
+import { INSTAGRAM_SENDING_MS, INSTAGRAM_WINDOW_MS, fitsInstagram, markStaffAnswer, readTalk, settleUnknownSend, writeTalk } from './instagram-inbox.js';
 import { soundsHurt } from './support-chat.js';
 import { keepFromAi } from './whatsapp-message-korean.js';
 
@@ -44,7 +44,7 @@ async function readConversation(tx, { db, caseId, messageId, now }) {
   const { send } = read.talk;
   const running = !!send && !send.unknown && nowMs - send.atMs < INSTAGRAM_SENDING_MS;
   return { ...read, nowMs, rows, own: rows.find(row => row.id === messageId), running,
-    staff: (send && !running && recent(Math.max(send.atMs, ...(send.echoes || []).map(echo => echo.atMs)))) || recent(read.talk.staffAtMs) || recent(read.talk.handedAtMs) || rows.some(row => WITH_A_PERSON.has(row.data.status) && recent(row.data.updatedAtMs)) };
+    staff: (send && !running && recent(Math.max(send.atMs, ...send.echoes.map(echo => echo.atMs)))) || recent(read.talk.staffAtMs) || recent(read.talk.handedAtMs) || rows.some(row => WITH_A_PERSON.has(row.data.status) && recent(row.data.updatedAtMs)) };
 }
 
 /**
@@ -83,7 +83,7 @@ async function claim(input) {
  * The last look, in the transaction that writes "sending". An answer of ours or a taken-back question stops it. A message that arrived meanwhile stops it too:
  * nobody has read that one yet, and it may change what the right answer is. Its own run takes these questions over (SUPERSEDED).
  */
-async function approve({ db, caseId, messageId, now, open, ids, patch, hash }) {
+async function approve({ db, caseId, messageId, now, open, ids, patch }) {
   const { limits } = AUTO_CHANNELS.instagram;
   return db.runTransaction(async tx => {
     const read = await readConversation(tx, { db, caseId, messageId, now });
@@ -99,7 +99,7 @@ async function approve({ db, caseId, messageId, now, open, ids, patch, hash }) {
     if (stop) return stop;
     for (const row of own) tx.set(row.ref, { status: 'sending', updatedAtMs: nowMs, ...(row.id === messageId ? { ...patch, unsentUntilMs: nowMs + UNSENT_TEXT_MS } : {}) }, { merge: true });
     counters.forEach((counter, index) => tx.set(counter, { count: used[index] + 1, updatedAtMs: nowMs }));
-    writeTalk(tx, db, caseId, { ...read.talk, send: { atMs: nowMs, hash, echoes: [] } }, nowMs);
+    writeTalk(tx, db, caseId, { ...read.talk, send: { atMs: nowMs, echoes: [] } }, nowMs);
     return '';
   });
 }
@@ -121,13 +121,11 @@ export async function runInstagramReply({ db, caseId, messageId, now = Date.now,
     if (patch.status === 'handed') { if (mine.length) writeTalk(tx, db, caseId, { ...read.talk, handedAtMs: nowMs }, nowMs); return; }
     // The result of a send stands with the conversation, also when the guest took the question back meanwhile.
     const { send } = read.talk;
-    const echoes = send?.echoes || [];
     if (patch.status === 'unknown') {
-      const talk = echoes.length ? settleUnknownSend(tx, read, echoes) : { ...read.talk, send: send ? { ...send, unknown: true } : null };
-      writeTalk(tx, db, caseId, { ...talk, handedAtMs: Math.max(nowMs, talk.handedAtMs) }, nowMs);
+      writeTalk(tx, db, caseId, { ...(send ? settleUnknownSend(tx, read) : read.talk), handedAtMs: nowMs }, nowMs);
       return;
     }
-    const foreign = echoes.filter(echo => echo.mid !== sentId);
+    const foreign = (send?.echoes || []).filter(echo => echo.mid !== sentId);
     const talk = foreign.length ? markStaffAnswer(tx, read, Math.max(...foreign.map(echo => echo.atMs))) : read.talk;
     writeTalk(tx, db, caseId, { ...talk, send: null, ...(patch.status === 'sent' ? {} : { handedAtMs: nowMs }), botMids: sentId ? [...talk.botMids, sentId] : talk.botMids }, nowMs);
   });
@@ -151,7 +149,7 @@ export async function runInstagramReply({ db, caseId, messageId, now = Date.now,
     let stop = 'BUSY';
     for (let tries = 0; stop === 'BUSY' && tries < BUSY_TRIES; tries += 1) {
       if (tries) await wait(BUSY_WAIT_MS);
-      stop = await approve({ ...base, open: await isOpen(), ids: turn.ids, patch, hash: wordsHash(text) });
+      stop = await approve({ ...base, open: await isOpen(), ids: turn.ids, patch });
     }
     if (stop === 'SUPERSEDED') return stop;
     if (stop) return await hand(stop === 'BUSY' ? 'STAFF_ACTIVE' : stop);

@@ -7,7 +7,7 @@
  *
  * 저장하는 것: 우리에게 온 글과 종류. 우리가 보낸 글의 메아리(is_echo)는 저장하지 않고 "사람이 답했다"는 시각만 남긴다. 손님이 지운 글은 우리 사본도 지운다.
  * instagram_talks: 손님 글이 없는 짧은 기록이다. {상담 번호} = 마지막으로 사람이 답한 때와 사람에게 넘긴 때, 최근 글의 문서 번호, 봇이 보낸 글의 번호와
- *   지금 보내는 글(send). 보낸 일은 손님 글의 줄이 아니라 여기에 적는다: 보내는 사이 손님이 질문을 지워도 봇은 자기가 보냈다는 것을 안다.
+ *   지금 보내는 글(send: 시작한 때, 결과를 모르는지, 그 뒤에 온 메아리의 번호와 시각). 보낸 일은 손님 글의 줄이 아니라 여기에 적는다: 보내는 사이 손님이 질문을 지워도 봇은 자기가 보냈다는 것을 안다.
  *   gone-{글 문서 번호} = 손님이 지운 글이라는 표시(다시 배달되어도 되살리지 않는다). 둘 다 마지막으로 바뀐 날부터 30일 뒤 지운다(privacy-retention-sweep.js).
  */
 import { createHash } from 'node:crypto';
@@ -28,15 +28,11 @@ export const INSTAGRAM_MAX_BYTES = 1000;
 export const INSTAGRAM_WINDOW_MS = DAY_MS;
 /** A send has its result long before this (SEND_TIMEOUT_MS). One without a result after it stopped half way: nobody knows whether it went out. */
 export const INSTAGRAM_SENDING_MS = 60_000;
-/** The echo of a send whose result is not known: only this soon after it can it be the bot's when the words are not the same. */
-const ECHO_SOON_MS = 2 * 60_000;
 
 const setting = (env, key) => (typeof env[PREFIX + key] === 'string' ? env[PREFIX + key] : '');
 const secret = value => value.length >= 8 && value.length <= 4096 && /^[\x21-\x7e]+$/.test(value);
 const accountOrSender = value => typeof value === 'string' && /^\d{5,64}$/.test(value);
 const messageKey = value => typeof value === 'string' && /^[\x21-\x7e]{1,512}$/.test(value);
-/** The bot's own words, to know their echo again without keeping them a second time. */
-export const wordsHash = text => createHash('sha256').update(String(text || '').replace(/\s+/g, ' ').trim()).digest('hex');
 const docIdOf = (accountId, mid) => createHash('sha256').update(JSON.stringify(['external-inbox.v1', 'instagram', accountId, mid])).digest('hex');
 
 /** Presence of the settings only. Not production or not switched on = nothing is received. */
@@ -70,7 +66,7 @@ export function extractInstagramEvents(payload, { config, nowMs }) {
     const at = event?.timestamp;
     if (!message || !messageKey(message.mid) || !accountOrSender(from) || !accountOrSender(to) || from === to || !Number.isSafeInteger(at)) continue;
     const text = typeof message.text === 'string' ? message.text : '';
-    if (from === config.accountId) { if (message.is_echo === true && at >= config.captureStartAtMs) found.echoes.push({ guest: to, mid: message.mid, text, atMs: Math.min(at, nowMs) }); continue; }
+    if (from === config.accountId) { if (message.is_echo === true && at >= config.captureStartAtMs) found.echoes.push({ guest: to, mid: message.mid, atMs: Math.min(at, nowMs) }); continue; }
     if (to !== config.accountId || message.is_echo) continue;
     if (message.is_deleted === true) { found.deleted.push({ guest: from, mid: message.mid }); continue; }
     if (seen.has(message.mid) || at < config.captureStartAtMs || at > nowMs || at + Math.min(config.retentionDays, INBOX_CLOSED_RETENTION_DAYS) * DAY_MS <= nowMs) continue;
@@ -157,39 +153,32 @@ export function markStaffAnswer(tx, { talk, rows }, atMs) {
 }
 
 /**
- * A send whose result nobody knows, and the echoes that came since. The one with the same words is the bot's, and the others are a person's.
- * Until that one comes nobody can say whose the echoes of these two minutes are, but at most one of them is the bot's. So a person has surely answered
- * up to the last but one of them, and not surely up to the last: what the guest wrote in between still counts as waiting (at worst the operator is told
- * once more). The talk keeps them, and the bot keeps out for 24 hours from the last of them on (readConversation).
+ * A send whose result nobody knows, and the echoes that came since. Neither the words nor the time say whose an echo is: a person can copy the bot's words,
+ * and Instagram can change them. But at most one of all these echoes is the bot's. So a person has surely answered up to the last but one of them, and not
+ * surely up to the last: what the guest wrote in between still counts as waiting (at worst the operator is told once more). The talk keeps them until the
+ * bot's next send, and that can only be 24 hours after the last of them (readConversation).
  */
-export function settleUnknownSend(tx, read, echoes) {
+export function settleUnknownSend(tx, read, more = []) {
   const { send } = read.talk;
-  const own = echoes.find(echo => echo.same);
-  const open = own ? [] : echoes.filter(echo => echo.atMs >= send.atMs - 1000 && echo.atMs <= send.atMs + ECHO_SOON_MS).sort((a, b) => a.atMs - b.atMs);
-  const persons = echoes.filter(echo => echo !== own && echo !== open.at(-1)).map(echo => echo.atMs);
-  const talk = persons.length ? markStaffAnswer(tx, read, Math.max(...persons)) : read.talk;
-  if (!own) return { ...talk, send: { ...send, unknown: true, echoes: open.slice(-10) } };
-  return { ...talk, send: null, handedAtMs: Math.max(talk.handedAtMs, send.atMs), botMids: [...talk.botMids, own.mid] };
+  const echoes = [...send.echoes, ...more].sort((a, b) => a.atMs - b.atMs).slice(-10);
+  const talk = echoes.length > 1 ? markStaffAnswer(tx, read, echoes.at(-2).atMs) : read.talk;
+  return { ...talk, send: { ...send, unknown: true, echoes } };
 }
 
 /** An answer that a person wrote in the Instagram app (or that Instagram's own quick replies sent). Our bot's own messages come back too: they are told apart by their ids. */
 export async function noteStaffAnswers({ db, echoes, config, now }) {
-  for (const { guest, mid, text, atMs } of echoes) {
+  for (const { guest, mid, atMs } of echoes) {
     const caseId = inboxCaseId({ channel: 'instagram', accountId: config.accountId, providerThreadId: guest });
     await db.runTransaction(async tx => {
       const read = await readTalk(tx, db, caseId);
       const { talk } = read;
       const { send } = talk;
-      const held = send?.echoes || [];
-      if (talk.botMids.includes(mid) || held.some(echo => echo.mid === mid)) return;
+      if (talk.botMids.includes(mid) || send?.echoes.some(echo => echo.mid === mid)) return;
       const nowMs = now();
-      // Written before the send = not the bot's, also when a person used the same words.
-      const echo = { mid, atMs, same: !!send && send.hash === wordsHash(text) && atMs >= send.atMs - 1000 && atMs <= send.atMs + INSTAGRAM_WINDOW_MS };
-      // The echo can be faster than the answer that gives the bot the id, and Instagram can change the words. Until the result is written nobody can say
-      // whose words these are, whatever they say: the run settles it.
+      // The echo can be faster than the answer that gives the bot the id. Until the result is written nobody can say whose words these are: the run settles it.
       const running = send && !send.unknown && nowMs - send.atMs < INSTAGRAM_SENDING_MS;
-      writeTalk(tx, db, caseId, running ? { ...talk, send: { ...send, echoes: [...held, echo].slice(-10) } }
-        : send ? settleUnknownSend(tx, read, [...held, echo]) : markStaffAnswer(tx, read, atMs), nowMs);
+      writeTalk(tx, db, caseId, running ? { ...talk, send: { ...send, echoes: [...send.echoes, { mid, atMs }].slice(-10) } }
+        : send ? settleUnknownSend(tx, read, [{ mid, atMs }]) : markStaffAnswer(tx, read, atMs), nowMs);
     });
   }
 }
