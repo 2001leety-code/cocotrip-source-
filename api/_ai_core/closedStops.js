@@ -18,6 +18,7 @@ import { normalizeRegionKey } from './responseValidator.js';
 const NOT_A_PLACE = new Set(['lodging', 'airport', 'airport_transfer', 'travel']);
 const SWAP_MAX_KM = 8; // 이보다 멀면 다른 날로 옮기지 않는다(그날 동선이 갈라진다)
 const DINNER_FROM = 17 * 60;
+const FULL_DAY_STAY = 180;
 const SHORTEST_STAY = 20; // 이보다 짧게는 줄이지 않는다(들렀다고 할 수 없다)
 
 const daysOf = (itinerary) => (Array.isArray(itinerary?.days) ? itinerary.days : []);
@@ -135,7 +136,7 @@ function warn(itinerary, kind, severity, items, message) {
 }
 
 /**
- * 마지막 확인: 그날 쉬는 곳이 남았는지, 볼 곳이 하나도 없는 가운데 날이 있는지, 공휴일을 아직 모르는 날짜인지 운영자 경고로 적는다(막지 않는다).
+ * 마지막 확인: 그날 쉬는 곳이 남았는지, 볼 곳이 하나도 없거나 하나뿐인 가운데 날이 있는지, 공휴일을 아직 모르는 날짜인지 운영자 경고로 적는다(막지 않는다).
  * @returns {Array<{day: number, date: string|null, stop: string, reason: string}>} 남은 쉬는 곳
  */
 export function warnClosedStops(itinerary, startDate) {
@@ -151,6 +152,12 @@ export function warnClosedStops(itinerary, startDate) {
   }
   const empty = days.flatMap((day, i) => (i > 0 && i < days.length - 1 && !stopsOf(day).some(isSight) ? [{ day: dayNo(day, i), date: dates[i] }] : []));
   if (empty.length > 0) warn(itinerary, 'day_without_sight', 'high', empty, `볼 곳이 하나도 없는 날: ${empty.map((e) => `Day${e.day}`).join(', ')}`);
+  // 겹치거나 닫힌 곳을 빼서 볼 곳이 하나만 남은 가운데 날(등산·섬처럼 오래 머무는 곳은 하나로도 하루다).
+  const thin = days.flatMap((day, i) => {
+    const sights = i > 0 && i < days.length - 1 ? stopsOf(day).filter(isSight) : [];
+    return sights.length === 1 && (Number(sights[0].stay_min) || 0) < FULL_DAY_STAY ? [{ day: dayNo(day, i), date: dates[i], stop: sights[0].name || sights[0].name_ko }] : [];
+  });
+  if (thin.length > 0) warn(itinerary, 'thin_day', 'medium', thin, `볼 곳이 하나뿐인 날(곳을 더할지 확인): ${thin.map((t) => `Day${t.day} ${t.stop}`).join(', ')}`);
   const unknown = days.flatMap((day, i) => (dates[i] && !isHolidayKnown(dates[i]) ? [{ day: dayNo(day, i), date: dates[i] }] : []));
   if (unknown.length > 0) {
     warn(itinerary, 'holiday_unknown', 'medium', unknown, `공휴일 표가 끝난 뒤의 날짜라 쉬는 날을 다 알지 못합니다: ${unknown[0].date}부터 ${unknown.length}일`);

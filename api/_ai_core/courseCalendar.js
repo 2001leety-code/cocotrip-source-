@@ -92,18 +92,25 @@ export function isCourseOpen(block, date, hours = {}) {
   return !reasons.some(Boolean) || stopsOf(block).filter((s, i) => isSight(s) && !reasons[i]).length >= 2;
 }
 
-/** AI 에게 보여 줄 그날의 코스. 하나도 없으면 원래 목록(뒤에서 쉬는 stop 을 뺀다). */
+const hasFood = (block) => stopsOf(block).some((s) => s.category === 'food');
+
+/**
+ * AI 에게 보여 줄 그날의 코스. 하나도 없으면 원래 목록(뒤에서 쉬는 stop 을 뺀다).
+ * 여는 코스가 밥 없는 코스(달리기)뿐이면 밥이 있는 코스도 함께 둔다 — 저녁에 도착한 손님이 저녁 대신 달리기만 받지 않게.
+ */
 export function openCoursesFor(blocks, date, hours = {}) {
   const open = blocks.filter((b) => isCourseOpen(b, date, hours));
-  return open.length > 0 ? open : blocks;
+  if (open.length === 0) return blocks;
+  return open.some(hasFood) ? open : blocks.filter((b) => open.includes(b) || hasFood(b));
 }
 
 /** AI 메시지용 하루 달력. 날짜가 없으면 null(메시지에 넣지 않는다). 모든 코스가 닫는 날에는 지킬 수 없는 금지 목록을 싣지 않는다. */
 export function dayCalendar(startDate, dayNumber, blocks, hours = {}) {
   const date = tripDate(startDate, dayNumber);
   if (!date) return null;
-  const closed = blocks.filter((b) => !isCourseOpen(b, date, hours)).map((b) => b.id);
-  return { day: dayNumber, date, weekday: weekdayName(date), ...(closed.length && closed.length < blocks.length ? { not_allowed_block_ids: closed } : {}) };
+  const usable = new Set(openCoursesFor(blocks, date, hours));
+  const closed = blocks.filter((b) => !usable.has(b)).map((b) => b.id);
+  return { day: dayNumber, date, weekday: weekdayName(date), ...(closed.length ? { not_allowed_block_ids: closed } : {}) };
 }
 
 /** 그날 못 가는 stop 을 뺀 코스. 다 빠지면 빈 코스다 — 닫힌 곳을 되살리지 않는다(빈 날의 처리는 blockMode.assertDayUsable). */
@@ -144,14 +151,16 @@ export function enforceOpenCourses(selections, blocksByDay, { startDate, hoursBy
     const kinds = new Set(stopsOf(mine).filter(isSight).map((s) => s.category));
     const likeness = (b) => [...tagsOf(b)].filter((x) => likes.has(x)).length * 2
       + stopsOf(b).filter((s) => isSight(s) && kinds.has(s.category)).length + (b.intensity === mine.intensity ? 1 : 0);
-    const mealsIn = (b) => stopsOf(b).filter((s) => s.category === 'food').length > 1; // 점심과 저녁이 있는 코스 대신 밥이 없는 코스(달리기)를 넣지 않는다
-    const open = free.filter((b) => isOpenOn(b, i) && (mealsIn(b) || !mealsIn(mine)));
+    // 끼니 수가 줄지 않게 한다(두 끼까지) — 저녁이 있는 코스 대신 밥이 없는 코스(달리기)를 넣지 않는다.
+    const mealsIn = (b) => Math.min(2, stopsOf(b).filter((s) => s.category === 'food').length);
+    const fed = free.filter((b) => mealsIn(b) >= mealsIn(mine));
+    const open = fed.filter((b) => isOpenOn(b, i));
     const date = tripDate(startDate, dayOf(sel, i));
     const sightsLeft = (b) => stopsOf(b).filter((s) => isSight(s) && !stopBlock(s, date, hoursByDay[dayOf(sel, i)])).length;
     // sort 는 안정 정렬이라 점수가 같으면 자료 순서를 지킨다.
     const next = open.length > 0
       ? open.slice().sort((a, b) => likeness(b) - likeness(a))[0]
-      : [mine, ...free].sort((a, b) => sightsLeft(b) - sightsLeft(a))[0];
+      : [mine, ...fed].sort((a, b) => sightsLeft(b) - sightsLeft(a))[0];
     result[i] = next;
     // 다른 코스가 되면 AI 가 앞 코스를 두고 쓴 설명은 버린다.
     return next === mine ? sel : { ...sel, block_id: next.id, tweak_notes: '' };
@@ -171,16 +180,40 @@ function mealRoles(stops, plannedAt) {
 }
 
 /**
+ * 못 먹는 것을 적은 손님용 코스: 이름이 정해진 음식을 식당 칸으로 바꾼다(첫 끼 점심, 마지막 끼 저녁). 간식·카페는 뺀다.
+ *   그 음식을 설명하던 글도 지운다. 어떤 재료가 괜찮은지는 판단하지 않는다 — 식당 칸은 다른 코스와 같은 규칙으로 채운다.
+ */
+export function withoutNamedFood(block) {
+  const isNamed = (s) => s.category === 'food' && !!s.name && !s.placeholder; // 칸 이름이 붙은 것(자유 선택)은 음식이 정해진 것이 아니다
+  const stops = stopsOf(block);
+  if (!stops.some(isNamed)) return block;
+  // 이미 점심·저녁 칸이 있는 코스면 이름 있는 음식은 간식이다. 시장은 끼니로 본다.
+  const meals = stops.some((s) => /^verified_(lunch|dinner)$/.test(String(s.placeholder || ''))) ? []
+    : stops.flatMap((s, i) => (isNamed(s) && (nameOf(s).includes('시장') || !NOT_A_MEAL.test(nameOf(s))) ? [i] : []));
+  const roles = { [meals[meals.length - 1]]: 'dinner', [meals[0]]: 'lunch' };
+  return { ...block, stops: stops.flatMap((s, i) => {
+    if (!isNamed(s)) return [s];
+    const place = { ...s };
+    for (const field of ['name', 'name_i18n', 'address', 'tip', 'tips_i18n', 'local_tag', 'preferred_dietary']) delete place[field]; // 주소도 음식 거리 이름이다. 좌표는 가까운 식당을 고르는 데 쓴다
+    return roles[i] ? [{ ...place, placeholder: `verified_${roles[i]}` }] : [];
+  }) };
+}
+
+/**
  * 코스의 순서와 시각을 그날에 맞춘다. 고칠 것이 없으면 받은 배열을 그대로 돌려준다.
  *   여는 시각 전이면 기다리거나 다른 곳을 먼저, 마지막 입장이 지나면 뺀다. 점심 11:30~13:30, 저녁 17:30~19:30.
- * @param {Array<object>} stops 코스 stop (start_time_offset_min = dayStart 기준)
- * @param {{ date: string|null, dayStartMin: number, tourEndMin: number, deadlineMin?: number|null, placeMeals: boolean, movesCity?: boolean }} ctx
+ * @param {Array<object>} course 코스 stop (start_time_offset_min = dayStart 기준)
+ * @param {{ date: string|null, dayStartMin: number, tourEndMin: number, deadlineMin?: number|null, placeMeals: boolean, movesCity?: boolean, earlyMeal?: boolean }} ctx
  *   deadlineMin = 출국일 활동 마감. placeMeals=false = 도착이 늦은 날(끼니는 기존 첫날 규칙이 놓는다).
+ *   earlyMeal = 식이 손님의 저녁 출국일(최종 검사가 11시 전 끼니를 요구한다).
  *   movesCity = 도시를 옮기는 날. 실제로는 여기 시각보다 늦게 시작하므로 하나뿐인 끼니를 점심으로 당기지 않는다(당기면 오후 4시쯤 먹고 저녁이 없다).
  */
-export function fitCourseToDay(stops, { date, dayStartMin, tourEndMin, deadlineMin = null, placeMeals, movesCity = false }) {
-  if (stops.length === 0) return stops;
+export function fitCourseToDay(course, { date, dayStartMin, tourEndMin, deadlineMin = null, placeMeals, movesCity = false, earlyMeal = false }) {
+  if (course.length === 0) return course;
   const offsetOf = (s) => Number(s.start_time_offset_min) || 0;
+  // 늦게 도착한 날 앞의 곳이 닫혀 빠졌으면 그만큼 당긴다 — 그대로 두면 두 시간을 비우고 밤 10시에 저녁을 먹는다.
+  const lead = placeMeals ? 0 : offsetOf(course[0]);
+  const stops = lead > 0 ? course.map((s) => ({ ...s, start_time_offset_min: offsetOf(s) - lead })) : course;
   const planned = placeMeals ? mealRoles(stops, (s) => dayStartMin + offsetOf(s)) : [];
   const onlyLunch = movesCity && planned.filter(Boolean).length === 1 && planned.includes('lunch');
   const roles = stops.map((_, i) => (onlyLunch ? null : planned[i] || null));
@@ -189,13 +222,16 @@ export function fitCourseToDay(stops, { date, dayStartMin, tourEndMin, deadlineM
   const longBefore = (i) => stops.slice(0, i).some((s) => stayOf(s) >= LONG_STAY);
   const dinner = stops.some((s) => EVENING.test(nameOf(s))) ? [DINNER_EARLY, DINNER[1]] : DINNER;
   const items = stops.map((stop, i) => {
-    const window = roles[i] === 'lunch' ? (longBefore(i) ? [LUNCH[0], LONG_LUNCH_LAST] : LUNCH) : roles[i] === 'dinner' ? dinner : null;
+    const at = dayStartMin + offsetOf(stop);
+    // 도착일은 하루가 늦게 시작해 저녁 칸이 오후 3~5시에 놓이기도 한다 — 그때만 17시까지 늦춘다.
+    const lateDinner = !placeMeals && stop.placeholder === 'verified_dinner' && at >= 15 * 60 && at < DINNER_EARLY;
+    const window = lateDinner ? [DINNER_EARLY, DINNER[1]] : roles[i] === 'lunch' ? (longBefore(i) ? [LUNCH[0], LONG_LUNCH_LAST] : LUNCH) : roles[i] === 'dinner' ? dinner : null;
     // 출국 마감이나 투어 종료 전에 못 끝내는 끼니는 밀지 않는다 — 밀면 잘려 나간다.
     const latest = (deadlineMin ?? tourEndMin) - 30 - (deadlineMin === null ? 0 : stayOf(stop));
     return {
-      stop, i, role: roles[i], stay: stayOf(stop), planned: dayStartMin + offsetOf(stop),
+      stop, i, role: roles[i], stay: stayOf(stop), planned: at,
       visit: nameOf(stop) ? stopWindow(stop, date) : null,
-      meal: window && window[0] <= latest ? window : null,
+      meal: window && window[0] <= latest ? [window[0], deadlineMin === null ? Math.min(window[1], latest) : window[1]] : null, // 투어 종료 뒤로 밀린 저녁은 잘려 나간다
       gap: i === 0 ? 0 : Math.max(0, offsetOf(stop) - offsetOf(stops[i - 1]) - stayOf(stops[i - 1])),
     };
   });
@@ -250,7 +286,9 @@ export function fitCourseToDay(stops, { date, dayStartMin, tourEndMin, deadlineM
   }
 
   // 출국일: 여는 시각을 기다리다 마감 안에 끼니가 하나도 안 남으면, 원래 시각을 두고 그 시각에 안 여는 곳만 뺀다.
-  const hasMeal = (rows) => rows.some(({ it, at }) => it.stop.category === 'food' && at + it.stay <= deadlineMin);
+  //   earlyMeal 이면 11시 전 끼니도 같이 지킨다 — 밀어서 없어지면 최종 끼니 검사가 일정 전체를 거부한다.
+  const mealBy = (rows, until) => rows.some(({ it, at }) => it.stop.category === 'food' && at < until && at + it.stay <= deadlineMin);
+  const hasMeal = (rows) => mealBy(rows, Infinity) && (!earlyMeal || mealBy(rows, 11 * 60));
   if (deadlineMin !== null) {
     const original = items.map((it) => ({ it, at: it.planned }));
     if (hasMeal(original) && !hasMeal(out)) {

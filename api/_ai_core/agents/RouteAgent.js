@@ -1025,6 +1025,9 @@ export function stitchStartMins(places, { firstMin, legMins = [], buffer = SCHED
     return { starts, meals, merged };
 }
 
+const LUNCH_OVER_MIN = 14 * 60 + 30;
+const LATE_LUNCH_MIN = 15 * 60;
+
 /**
  * B단계 위반 찾기(순서대로 첫 위반). 순수.
  *   Day1: 배치 불가 식사 → 'meal', 관광 시작 ≥ 투어 종료 → 'tour_end'.
@@ -1032,7 +1035,7 @@ export function stitchStartMins(places, { firstMin, legMins = [], buffer = SCHED
  *   lastMins[i] = 마지막 입장(분) — 지나서 도착하면 'last_entry'. 그날 볼 곳이 그곳뿐이어도 마찬가지다.
  *   dinnerBy = 첫날이 아닌 날의 투어 종료(분) — 미리 만든 코스의 하나뿐인 저녁이 그 뒤로 밀리면 'late_dinner'(그대로 두면 저녁이 잘려 나간다).
  *     앞에서 뺄 볼 곳이 둘 이상이거나 카페가 있을 때만 — 볼 곳이 하나면 그대로 둔다.
- * @returns {null | {kind: 'meal'|'tour_end'|'midnight'|'last_entry'|'late_dinner', index: number, noWindow?: boolean}}
+ * @returns {null | {kind: 'meal'|'tour_end'|'midnight'|'last_entry'|'late_dinner'|'late_lunch', index: number, noWindow?: boolean}}
  */
 export function findStitchViolation(places, { starts, meals }, { day1TourEndMin = null, lastReturnMin = 0, lastMins = [], dinnerBy = null } = {}) {
     const mealAt = new Map(meals.map((m) => [m.i, m]));
@@ -1057,17 +1060,21 @@ export function findStitchViolation(places, { starts, meals }, { day1TourEndMin 
         const late = places.findIndex((p, i) => p.source_block_id && isMeal(p) && starts[i] >= dinnerBy);
         const hasDinner = places.some((p, i) => isMeal(p) && starts[i] >= MEAL_ROLE_WINDOWS.dinner[0] && starts[i] < dinnerBy);
         const before = places.slice(0, Math.max(0, late));
-        if (late >= 0 && !hasDinner && (before.some(isBlockCafe) || before.filter((p) => isSightseeingStop(p)).length > 1)) return { kind: 'late_dinner', index: late };
+        if (late >= 0 && !hasDinner) {
+            // 오후 늦게 밀린 점심이 있으면 그것부터 뺀다 — 4시에 점심을 먹고 저녁이 잘리는 날이 되지 않게(볼 곳도 남는다).
+            const lateLunch = before.findIndex((p, i) => p.source_block_id && isMeal(p) && starts[i] >= LATE_LUNCH_MIN);
+            if (lateLunch >= 0) return { kind: 'late_lunch', index: lateLunch };
+            if (before.some(isBlockCafe) || before.filter((p) => isSightseeingStop(p)).length > 1) return { kind: 'late_dinner', index: late };
+        }
     }
     return null;
 }
 
-const LUNCH_OVER_MIN = 14 * 60 + 30;
 const DINNER_WAIT_MAX = 120;
 
 /**
  * 도시를 옮긴 날 하나뿐인 끼니가 점심때를 지나 17시 전에 놓이면 17시까지 늦춘다(두 시간까지만) — 오후 3~4시에 먹고 저녁이 없는 날이 되지 않게.
- *   늦춰서 다른 곳이 마지막 입장이나 투어 종료를 넘기면 그대로 둔다. 순수.
+ *   늦춰서 다른 곳이 마지막 입장이나 투어 종료를 새로 넘기면 그대로 둔다. 순수.
  */
 export function withLoneMealAsDinner(places, stitched, stitchOpts, tourEndMin) {
     const mealsAt = places.flatMap((p, i) => (stopCat(p) === 'food' && !isBlockCafe(p) ? [i] : []));
@@ -1075,8 +1082,20 @@ export function withLoneMealAsDinner(places, stitched, stitchOpts, tourEndMin) {
     const dinner = MEAL_ROLE_WINDOWS.dinner[0];
     if (mealsAt.length !== 1 || !places[i].source_block_id || stitched.starts[i] < LUNCH_OVER_MIN || stitched.starts[i] >= dinner || dinner - stitched.starts[i] > DINNER_WAIT_MAX) return stitched;
     const later = stitchStartMins(places, { ...stitchOpts, mealOrigins: places.map((_, k) => (k === i ? dinner : stitchOpts.mealOrigins[k])) });
-    const ok = later.starts.every((at, k) => k < i || stopCat(places[k]) === 'lodging' || (at < tourEndMin && !(at > stitchOpts.lastMins[k])));
+    const ok = later.starts.every((at, k) => k < i || stopCat(places[k]) === 'lodging' || (k > i && stitched.starts[k] >= tourEndMin) || (at < tourEndMin && !(at > stitchOpts.lastMins[k])));
     return ok ? later : stitched;
+}
+
+/**
+ * 도시를 옮겨 온 출국일에 끼니가 모두 활동 마감 뒤에 끝날 때, 끼니를 살리려고 뺄 볼 곳의 자리(없으면 -1). 순수.
+ *   끼니 바로 앞의 볼 곳을 빼면 끼니가 마감 안에 끝나고 다른 볼 곳이 하나는 남을 때만 — 그대로 두면 점심 없이 떠난다.
+ */
+export function sightToDropForMeal(places, starts, deadlineMin) {
+    const isMeal = (p) => stopCat(p) === 'food' && !isBlockCafe(p) && !!p.source_block_id;
+    const at = places.findIndex(isMeal);
+    if (at < 1 || !isSightseeingStop(places[at - 1]) || places.slice(0, at).filter((p) => isSightseeingStop(p)).length < 2) return -1;
+    if (places.some((p, i) => isMeal(p) && starts[i] + stayOf(p) <= deadlineMin)) return -1;
+    return starts[at - 1] >= 11 * 60 && starts[at - 1] + stayOf(places[at]) + SCHEDULE_BUFFER_MIN <= deadlineMin ? at - 1 : -1;
 }
 
 const FIRST_TRAIN_MIN = 5 * 60 + 30; // 이보다 이른 열차·비행기는 권하지 않는다(우리 계획 기준, 시간표 아님)
@@ -2425,7 +2444,8 @@ export class RouteAgent extends BaseAgent {
                 removedStops.push(`${gone?.name || gone?.display_name || '?'}(${why})`);
                 removedKinds.push(why);
                 // r2: 식사를 뺀 날은 식이 손님이 아니어도 종단 게이트가 필수 끼니를 검사한다(finalItineraryGate — 이 표식).
-                if (stopCat(gone) === 'food') dayPlan._routeMealRemoved = true;
+                //   카페는 끼니가 아니다 — 카페를 뺐다고 필수 끼니 검사를 새로 켜면 저장되던 일정이 거부된다.
+                if (stopCat(gone) === 'food' && !isBlockCafe(gone)) dayPlan._routeMealRemoved = true;
                 // r2: 새로 이어진 구간의 도착 stop — 빠진 장소에서 오던 옛 이동 안내(모델 문구·걸어서 n분 등)를 지우고 재조회 결과로만 채운다.
                 const resetIncoming = (p) => { if (p) { delete p.transit_from_prev; delete p.travelFromPrev; p._transitReset = true; } };
                 if (k === 0) { transitResults.splice(0, 1); resetIncoming(places[0]); await runHotelToFirst(true); refineCityChangeStart(); }
@@ -2450,18 +2470,20 @@ export class RouteAgent extends BaseAgent {
                 return true;
             };
             // 2026-12-26: 섬을 빼면 미리 만든 코스의 그 섬 안 먹을 곳도 함께 뺀다("우도" 없이 "우도 땅콩 아이스크림"만 남지 않게).
+            const removeKeepingMealCheck = async (k, why) => { // 필수 끼니 검사를 새로 켜지 않고 뺀다
+                const before = dayPlan._routeMealRemoved;
+                await removeStop(k, why);
+                if (before === undefined) delete dayPlan._routeMealRemoved;
+            };
             const removeSight = async (k, why) => {
                 const foods = places.filter((p) => p.source_block_id && stopCat(p) === 'food' && !isIslandOrphan(p, places));
                 await removeStop(k, why);
-                const mealRemoved = dayPlan._routeMealRemoved;
-                for (const p of foods) if (isIslandOrphan(p, places)) await removeStop(places.indexOf(p), 'island');
-                dayPlan._routeMealRemoved = mealRemoved; // 섬 간식은 끼니가 아니다 — 필수 끼니 검사를 새로 켜지 않는다
-                if (mealRemoved === undefined) delete dayPlan._routeMealRemoved;
+                for (const p of foods) if (isIslandOrphan(p, places)) await removeKeepingMealCheck(places.indexOf(p), 'island'); // 섬 간식은 끼니가 아니다
             };
             // r3: 뺄 수 있는 것 = 관광 + Day1 같은 역할 둘째 식당(카페·디저트 — stitchStartMins meals.extra).
             let extraMealIdx = new Set();
             const lastSightseeingBefore = (end) => { for (let k = end - 1; k >= 0; k--) if (isSightseeingStop(places[k]) || isBlockCafe(places[k]) || extraMealIdx.has(k)) return k; return -1; };
-            const placementPassLimit = 2 * places.length + 3; // 삭제 전 개수로 고정해 연속 삭제 중 상한이 줄지 않게 한다.
+            const placementPassLimit = 2 * places.length + 4; // 삭제 전 개수로 고정해 연속 삭제 중 상한이 줄지 않게 한다.
             let stitched = null;
             for (let guard = 0; guard <= placementPassLimit; guard++) {
                 // r3: 바닥은 첫 관광·식당 stop 에(공항 이동·travel·숙소 표식은 앞 사슬 그대로).
@@ -2493,6 +2515,11 @@ export class RouteAgent extends BaseAgent {
                 const v = findStitchViolation(places, candidate, { day1TourEndMin: day1 ? day1.tourEndMin : null, lastReturnMin: dayPlan.last_to_lodging?.est_min, lastMins, dinnerBy: day1 ? null : hhmmToMin(resolveTourEndTime(data)) });
                 // 2026-11-16: 장소 검색 좌표가 위반을 만들거나 식사를 옮기면 그 좌표를 지우고 main 입력으로 다시 계산 — 빼기·422 보다 먼저.
                 if (undoLocalGeo && (v || localGeoHurtsMeal(candidate, stitchOpts))) { const undo = undoLocalGeo; undoLocalGeo = null; await undo(); continue; }
+                if (!v && isCityChangeDay && !day1 && dayIdx === daysList.length - 1 && hhmmToMin(data.flight_departure_time) >= 0) {
+                    const deadline = departureActivityDeadlineMin(hhmmToMin(data.flight_departure_time), departureAirportKey, normalizeRegionKey(dayPlan.city || ''));
+                    const drop = sightToDropForMeal(places, candidate.starts, deadline);
+                    if (drop >= 0) { _mealOriginMins[drop + 1] = 11 * 60; await removeSight(drop, 'departure-meal'); continue; }
+                }
                 if (!v) { stitched = isCityChangeDay && !day1 && (dayIdx < daysList.length - 1 || hhmmToMin(data.flight_departure_time) < 0) ? withLoneMealAsDinner(places, candidate, stitchOpts, hhmmToMin(resolveTourEndTime(data))) : candidate; break; }
                 if (v.kind === 'order') throw routeDayInfeasibleError([`Day ${dayPlan.day || dayIdx + 1}: stop times would run backwards`]);
                 // 2026-11-16 재검토: 좌표 없던 출국 공항 stop 을 고정한 진짜 구간이 자정을 넘기면 고정을 풀고 예전 기본값 구간으로 다시 계산(= main).
@@ -2509,6 +2536,12 @@ export class RouteAgent extends BaseAgent {
                 if (v.kind === 'last_entry' && !(day1 && day1.pref > day1.R)) {
                     const onlySight = places.filter((p) => isSightseeingStop(p)).length === 1;
                     if (!(onlySight && await moveToFront(v.index))) await removeSight(v.index, 'last-entry');
+                    continue;
+                }
+                if (v.kind === 'late_lunch') { await removeKeepingMealCheck(v.index, 'late-lunch'); continue; }
+                // 도착일 오후 늦게(16시 뒤) 놓인 점심은 저녁으로 본다 — 점심때에 맞추려고 앞의 볼 곳을 모두 빼면 밥 한 끼만 남는다.
+                if (v.kind === 'meal' && daysList.length > 1 && day1.meal.dinner && places[v.index].source_block_id && _mealOriginMins[v.index] >= 16 * 60 && _mealOriginMins[v.index] < MEAL_ROLE_WINDOWS.dinner[0]) {
+                    _mealOriginMins[v.index] = MEAL_ROLE_WINDOWS.dinner[0];
                     continue;
                 }
                 // r2: 어떤 위반이든 Day1 선호 시각(pref)이 R 보다 늦으면 먼저 R 까지 당긴다(첫 stop 이 숙소가 아닐 때도 — stitchStartMins 0번 = pref).

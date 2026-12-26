@@ -42,13 +42,14 @@ import {
   estimateAirportTransitMinFrom, hhmmToMin, arrivalReadyMinutes, arrivalRestDayInfo, departureActivityDeadlineMin,
   MEAL_ROLE_WINDOWS, SCHEDULE_BUFFER_MIN, DEFAULT_LEG_MIN,
 } from './constants.js';
-import { repairAndParseJSON, normalizeRegionKey, arrivalRestDayCityKey, regionCityKey } from './responseValidator.js';
+import { checkRequiredMeals, repairAndParseJSON, normalizeRegionKey, arrivalRestDayCityKey, regionCityKey } from './responseValidator.js';
+import { hasSafetyDiet, tripTimesFrom } from './finalItineraryGate.js';
 import { stopDuplicateKey } from './qualityMetrics.js';
 import { buildCityPerDayWithBookends } from '../_shared/plannerIntentV1.js';
 import { bookendsWithDepartureAirport } from './airportInference.js';
 // 2026-12-25: 여행 날짜에 쉬는 곳·없어진 곳·여는 시각·밥때 (사실 = _shared/place-hours.js).
 import { closedReason } from '../_shared/place-hours.js';
-import { dayCalendar, enforceOpenCourses, fitCourseToDay, isCourseOpen, isSight, openCoursesFor, tripDate, withoutClosedStops } from './courseCalendar.js';
+import { dayCalendar, enforceOpenCourses, fitCourseToDay, isCourseOpen, isSight, openCoursesFor, tripDate, withoutClosedStops, withoutNamedFood } from './courseCalendar.js';
 import { recordGeminiUsage } from '../_shared/apiUsageRecorder.js';
 // 식이 신뢰 등급 SSOT (.claude/rules/dietary-safety.md). 태그만 보고 "인증" 판정 금지 —
 // unverified(naver_local/ai_curated) 행은 점수 경쟁 전에 후보에서 탈락시킨다.
@@ -139,8 +140,8 @@ const ALLERGY_WORDS = /\bnuts?\b|anaphyla|epi-?pen|intoleran|땅콩|견과|ナ�
 /**
  * 손님이 적은 조건에 맞는 코스만 남긴다. 코스 후보는 AI 가 고를 때도, 쉬는 날 때문에 코드가 바꿀 때도 이 목록에서만 나온다.
  *   거동 제약(칸 또는 특별 요청) → unsuitable_for 에 거동 제약이 적힌 코스를 뺀다.
- *   못 먹는 것을 적은 손님 → 음식 이름이 정해진 코스를 뺀다. 재료 자료가 없어 어떤 음식이 괜찮은지 판단하지 않는다
- *   (식당 칸이 비어 있는 코스는 남고, 안전을 약속하지 않는다).
+ *   못 먹는 것을 적은 손님 → 이름이 정해진 음식을 식당 칸으로 바꾼다(withoutNamedFood). 재료 자료가 없어 어떤 음식이 괜찮은지
+ *   판단하지 않고, 안전을 약속하지 않는다. 코스를 통째로 빼면 코스가 적은 도시의 손님이 모두 긴 지시문 경로로 갔다.
  * @param {Array<object>} blocks @param {{mobility?: string, guestText?: string}} guest
  */
 export function coursesForGuest(blocks, { mobility, guestText = '' } = {}) {
@@ -148,8 +149,19 @@ export function coursesForGuest(blocks, { mobility, guestText = '' } = {}) {
   const foodCare = DIETARY.test(guestText) || ALLERGY_WORDS.test(guestText);
   if (!limited && !foodCare) return blocks;
   const listed = (b) => (Array.isArray(b.unsuitable_for) ? b.unsuitable_for : []).map((x) => String(x).toLowerCase());
-  return blocks.filter((b) => !(limited && listed(b).some((x) => UNSUITABLE_FOR_LIMITED.has(x)))
-    && !(foodCare && (b.stops || []).some((s) => s.category === 'food' && s.name)));
+  const fit = limited ? blocks.filter((b) => !listed(b).some((x) => UNSUITABLE_FOR_LIMITED.has(x))) : blocks;
+  return foodCare ? fit.map(withoutNamedFood) : fit;
+}
+
+// 알레르기를 적은 손님에게 그 재료가 주인공인 가게(횟집·땅콩 가게)는 고르지 않는다. 자료의 이름과 종류만 본다 — 안전을 약속하는 것이 아니다.
+const AVOID_ROWS = [
+  [/shellfish|shrimp|prawn|\bcrabs?\b|lobster|oyster|clam|갑각류|조개|새우|해산물|甲殻|貝類|エビ|海老|カニ|虾|蝦|蟹|贝类|貝類/i, /seafood|sushi|sashimi|shrimp|crab|oyster|해물|해산물|해선|수산|횟집|생선회|초밥|스시|조개|새우|게장|대게|낙지|주꾸미|꼼장어|굴국|굴밥/i],
+  [/\bnuts?\b|peanut|땅콩|견과|ナッツ|ピーナ|落花生|花生|坚果|堅果/i, /\bnuts?\b|peanut|땅콩|견과|호두|잣/i],
+];
+export function restaurantsForGuest(foodIndex, guestText = '') {
+  const rows = Array.isArray(foodIndex) ? foodIndex : [];
+  const avoid = DIETARY.test(guestText) || ALLERGY_WORDS.test(guestText) ? AVOID_ROWS.filter(([said]) => said.test(guestText)).map(([, row]) => row) : [];
+  return avoid.length === 0 ? rows : rows.filter((r) => !avoid.some((re) => re.test([r?.name, r?.nameEn, r?.type, r?.category, r?.cuisine].filter(Boolean).join(' '))));
 }
 
 /** 손님이 직접 쓴 글(특별 요청 + 수정 요청). */
@@ -740,6 +752,28 @@ function assertDayUsable(stops, dayNum, block, date, { from, until }, isEdgeDay)
   throw err;
 }
 
+/**
+ * 저장 직전 검사가 어차피 거부할 일정이면 여기서 긴 지시문 경로로 넘긴다 — 그대로 두면 손님은 일정 대신 거부를 받는다.
+ *   1) 코스를 바꾸고 겹치는 곳을 빼도 같은 볼 곳이 두 번 남은 일정(코스가 서너 개뿐인 도시).
+ *   2) 식이 손님의 출국일에 끼니가 빈 일정. 길찾기는 끼니를 앞당기지 않으므로 뒤에서도 비어 있다. 다른 날은 길찾기가 옮길 수 있어 보지 않는다.
+ */
+function assertSavable(itinerary, userInput) {
+  const fail = (code, why) => {
+    const err = new Error(`Block-mode plan would be refused at save (${why}). Falling back to legacy planner is recommended.`);
+    err.code = code;
+    err.statusCode = 422;
+    throw err;
+  };
+  const sights = itinerary.days.flatMap((d) => d.stops.filter(isSight)).map(stopDuplicateKey).filter(Boolean);
+  if (new Set(sights).size < sights.length) fail('BLOCK_MODE_REPEATED_SIGHT', 'repeated sight');
+  const last = itinerary.days.length;
+  if (last > 1 && hasSafetyDiet(userInput?.dietPrefs)) {
+    const missing = checkRequiredMeals(itinerary, tripTimesFrom(userInput)).filter((m) => m.startsWith(`Day ${last} `));
+    if (missing.length > 0) fail('BLOCK_MODE_DIETARY_UNSATISFIED', missing[0]);
+  }
+  return itinerary;
+}
+
 /** 고른 코스를 그날 여는 코스로 바꾼 selections. AI 답·취미 배정 뒤, 펼치기 바로 앞에서 부른다(단·다도시 공용). */
 function openSelections(daySelections, blocksFor, userInput, cityOf) {
   const hours = tripHours(userInput, cityOf, daySelections.length);
@@ -1151,6 +1185,9 @@ export function reorderArrivalStopsByLodgingProximity(blockStops, opts = {}) {
   return result;
 }
 
+const NOT_MEAL_CUISINE = /cafe|dessert|bakery|카페|디저트|베이커리/i;
+const MEAL_NEAR_KM = 15; // 카페 대신 고를 식당은 이 거리 안에서만(더 멀면 동선이 깨진다)
+
 export function matchFoodPlaceholder(placeholderStop, foodIndex, city, userDietPrefs = [], excludeNames = null, recentNames = null, todayNames = null) {
   if (!placeholderStop || !placeholderStop.placeholder) return null;
   if (!Array.isArray(foodIndex) || foodIndex.length === 0) return null;
@@ -1255,7 +1292,14 @@ export function matchFoodPlaceholder(placeholderStop, foodIndex, city, userDietP
     const dist = hasRC ? foodDistanceKm(aLat, aLng, rLat, rLng) : 50; // 좌표 없는 후보 = 멀리 취급(배제 아님, sparse graceful)
     return base / (1 + dist / DECAY_KM);
   };
-  candidates.sort((a, b) => scoreOf(b) - scoreOf(a));
+  // 2026-12-26: 점심·저녁 칸에는 가까운 식당을 카페보다 먼저 둔다(저녁이 찻집이 되지 않게). 가까운 식당이 없으면 종전 순서.
+  const isNearMeal = (r) => {
+    if (isCafe || NOT_MEAL_CUISINE.test(String(r.type || r.category || r.cuisine || ''))) return false;
+    if (!hasAnchor) return true;
+    return Number(r.lat) !== 0 && Number.isFinite(Number(r.lat)) && foodDistanceKm(aLat, aLng, Number(r.lat), Number(r.lng)) <= MEAL_NEAR_KM;
+  };
+  const mealFirst = new Map(candidates.map((r) => [r, isNearMeal(r) ? 1 : 0]));
+  candidates.sort((a, b) => mealFirst.get(b) - mealFirst.get(a) || scoreOf(b) - scoreOf(a));
 
   // 중복 방지 (2026-06-02, plan 4d214e83 신고 "같은 식당 6번 반복"): 이미 배정한 식당 제외하고
   // 차순위 선택. 전부 소진(작은 도시 식당 부족) 시에만 1순위 재사용 허용 (graceful).
@@ -1435,7 +1479,7 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
   const language = String(userInput?.language || 'en');
   const dietPrefs = Array.isArray(userInput?.dietPrefs) ? userInput.dietPrefs : [];
   const dietCritical = dietPrefs.filter((d) => /halal|vegan|vegetarian/i.test(String(d || '')));
-  const foodIndex = Array.isArray(userInput?.foodIndex) ? userInput.foodIndex : [];
+  const foodIndex = restaurantsForGuest(userInput?.foodIndex, guestTextOf(userInput));
   const recentFoodNames = new Set(Array.isArray(userInput?.recentFoodNames) ? userInput.recentFoodNames.filter((n) => typeof n === 'string' && n.trim()).map((n) => n.trim()).slice(0, 20) : []);
   const area = String(userInput?.area || '').toLowerCase();
   const startDate = userInput?.startDate || null;
@@ -1528,6 +1572,7 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
       deadlineMin: isLastDay && /^\d{1,2}:\d{2}$/.test(departureTime)
         ? departureActivityDeadlineMin(hhmmToMin(departureTime), departureAirportInput, block.city || area) : null,
       placeMeals: (block.block_type || 'city_day') === 'city_day' && dayStart === tourStartTime,
+      earlyMeal: isLastDay && days.length > 0 && dietCritical.length > 0 && hhmmToMin(departureTime) >= 17 * 60,
     });
     // 2026-06-10: 식당 placeholder 근접 매칭 앵커. matchFoodPlaceholder 의 근접 가중(score=
     //   base/(1+dist/DECAY))은 placeholderStop.lat/lng 가 있어야 작동하는데, seed 블록의 food
@@ -1823,7 +1868,7 @@ export async function runBlockModePipeline({ adminDb, city, userInput, geminiCli
   const selections = await selectBlocksWithGemini(blocks, userInput, geminiClient);
   // (2026-06-03) 선택한 취미 = 전용 day 보장 (flag OFF 기본 = no-op). 단도시는 city 무시 단일 pool.
   pinActivityDays(selections, () => blocks, userInput);
-  const itinerary = expandBlocksToItinerary(selections, blocks, userInput);
+  const itinerary = assertSavable(expandBlocksToItinerary(selections, blocks, userInput), userInput);
   // P278 (2026-05-29): block_mode 의 _cache_metadata 측정 (P266 chain layer 1 호환).
   // handlerCore:400 가 itinerary?._cache_metadata 를 explicit pass-through → P266 chain layer 2-5
   // (savePlan / Inngest dispatch / worker / planPersister _debug.cacheMetrics) 자동 작동.
@@ -2172,7 +2217,7 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
   const language = String(userInput?.language || 'en');
   const dietPrefs = Array.isArray(userInput?.dietPrefs) ? userInput.dietPrefs : [];
   const dietCritical = dietPrefs.filter((d) => /halal|vegan|vegetarian/i.test(String(d || '')));
-  const foodIndex = Array.isArray(userInput?.foodIndex) ? userInput.foodIndex : [];
+  const foodIndex = restaurantsForGuest(userInput?.foodIndex, guestTextOf(userInput));
   const recentFoodNames = new Set(Array.isArray(userInput?.recentFoodNames) ? userInput.recentFoodNames.filter((n) => typeof n === 'string' && n.trim()).map((n) => n.trim()).slice(0, 20) : []);
   const startDate = userInput?.startDate || null;
   const arrivalTime = String(userInput?.arrival_time || userInput?.arrivalTime || '');
@@ -2267,6 +2312,7 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
       deadlineMin: isLastDay && /^\d{1,2}:\d{2}$/.test(departureTime)
         ? departureActivityDeadlineMin(hhmmToMin(departureTime), mcDepartureAirportHoisted, dayCityKey || block.city) : null,
       placeMeals: (block.block_type || 'city_day') === 'city_day' && dayStart === tourStartTime,
+      earlyMeal: isLastDay && days.length > 0 && dietCritical.length > 0 && hhmmToMin(departureTime) >= 17 * 60,
       movesCity: days.length > 0 && days[days.length - 1].city !== (dayCityKey || block.city),
     });
     // 2026-06-10: 식당 placeholder 근접 앵커 — 단도시 expandBlocksToItinerary 와 동일.
@@ -2517,7 +2563,7 @@ export async function runBlockModeMultiCity({ adminDb, cities, userInput, gemini
   const selections = await selectBlocksMultiCity(cityBlocksList, userInput, geminiClient, cityPerDay);
   // (2026-06-03) 선택한 취미 = 전용 day 보장 (flag OFF 기본 = no-op). 도시별 후보에서 매칭 → city 정합 가드 통과.
   pinActivityDays(selections, (cityKey) => (cityBlocksList.find((c) => String(c.city).toLowerCase() === cityKey)?.blocks || []), userInput);
-  const itinerary = expandBlocksToItineraryMultiCity(selections, cityBlocksList, userInput);
+  const itinerary = assertSavable(expandBlocksToItineraryMultiCity(selections, cityBlocksList, userInput), userInput);
   // P278 (2026-05-29): multi-city block_mode cache_metadata attach (P266 chain layer 1 호환).
   if (selections.cacheMetadata) {
     itinerary._cache_metadata = selections.cacheMetadata;
