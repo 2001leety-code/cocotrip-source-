@@ -15,7 +15,7 @@
 import { randomUUID } from 'node:crypto';
 import { isOnAndNotStopped } from './runtime-flags.js';
 import { finishedModelText } from './support-manual-draft.js';
-import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, joined, loadChatEntries, namesPersonalMatter, personalMatterReply, soundsHurt } from './support-chat.js';
+import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, joined, loadChatEntries, namesPersonalMatter, parseChatChoice, personalMatterReply, soundsHurt } from './support-chat.js';
 import { keepFromAi, withoutContacts } from './whatsapp-message-korean.js';
 
 /** One record for every channel. The name is from the days when only WhatsApp had a bot; the document id is the inbox message id, which no two channels share. */
@@ -102,7 +102,38 @@ const LIMIT = /n't\b|\b(?:not|can ?not|cant|dont|never|no|without|avoid|only|exc
 const plain = text => String(text || '').normalize('NFKC').replace(/[\u2018\u2019\u0060]/g, "'");
 export const namesCare = text => namesPersonalMatter(text) || (EATING.test(plain(text)) && LIMIT.test(plain(text))) || CARE_MORE.test(plain(`${text || ''}\n${joined(text)}`));
 
-async function askManual({ question, personal, earlier, earlierForAi, createModel, recordUsage }) {
+// ── 오늘 일 ──
+// Real AI, two runs of 154 invented questions (2026-12-27): "We want to keep the van 2 more hours tonight, is that ok?" and "Has the driver arrived? We are at T2"
+// got the right entry, but in one of the two runs the model called that a whole answer, so nobody was told. Whether a person hears of such a message does not
+// depend on the model. Two things decide, and a hit costs one alert: the entry that goes out (whoever is told where the driver waits, how long he waits or what more
+// hours cost may be standing there now, in words that no list knows), and words about now: today, where the guest or the driver is, a delay, more time with the van.
+const ABOUT_THE_DRIVER = new Set(['MEET-1', 'MEET-2', 'MEET-3', 'MEET-4', 'MEET-5', 'AIR-2', 'AIR-3', 'AIR-14', 'SHOW-6', 'CHAR-2', 'TOUR-15']);
+const TODAY = /\b(?:today|tonight|now|this (?:morning|afternoon|evening))\b|오늘|지금|방금|아까|今日|本日|今朝|今晩|ただ今|ただいま|今(?![度回年月週後ま頃ご])|今天|今晚|今早|今夜|现在|現在|刚才|剛才/iu;
+const ON_THE_SPOT = new RegExp([
+  "\\b(?:just (?:landed|arrived)|(?:have|has|we|i|flight) (?:already )?(?:landed|arrived)|(?:we|i)'ve (?:just |already |now )?(?:landed|arrived)|(?:in|for|since) (?:about |the last )?\\d{1,3} ?min(?:ute)?s?|since \\d{1,2}[:.]\\d\\d)\\b",
+  "\\b(?:we|i)(?:'re|'m| are| am) (?:now |already |still |all )?(?:here|at|outside|waiting|standing|lost|late|running (?:\\d{1,3} ?min\\w* )?late|in the|on the way)\\b|\\bstill waiting\\b|\\bwaiting (?:for (?:the|our|my) (?:driver|van|car)|outside|here|in the)\\b",
+  "\\bwhere(?:'s| is| are) (?:the|our|my|your) (?:driver|van|car|guide)|\\b(?:is|has) (?:the|our|my) (?:driver|van|car) (?:here|there|arrived|coming|on)|(?:can ?not|can'?t|could ?n[o']?t|do ?n[o']?t) (?:find|see|reach) (?:him|her|them|you|(?:the|our|my|any) (?:driver|van|car|guide|exit|gate|pick|meeting))|\\b(?:no|not a) (?:van|driver|car) (?:here|there|yet)\\b|(?:driver|van|car) (?:is ?n[o']?t|is not|has ?n[o']?t|has not|did ?n[o']?t) (?:here|there|come|arrived|show|answer|pick)|\\bnobody (?:is |has )?(?:here|there|came|come)|\\bwhere (?:are|r) (?:you|u)\\b(?! (?:located|based|from))|\\bwhere is (?:he|she)\\b|\\bstill no (?:driver|van|car)|\\bno sign of\\b|\\b(?:no ?one is|he(?:'s| is) not|she(?:'s| is) not) here\\b|\\bready to go\\b|\\bjust got (?:here|there)\\b|(?:do ?n'?t|do not|can'?t|cannot) see (?:any ?(?:one|body|driver|van|car)|him|her)\\b|\\b(?:driver|van|car|pick ?up)(?: (?:is )?not here| late)\\b|^[^\\p{L}\\p{N}]*(?:(?:the |our |my )?driver|waiting)[^\\p{L}\\p{N}]*$|(?:missed|left without)|\\bis (?:he|she) (?:here|coming)|\\d{1,3} ?min(?:ute)?s? (?:late|later)\\b|(?<!\\b(?:if|when) (?:the |our |my )?)(?:driver|van|car|guide|pick ?up|flight|plane|train) (?:is|was|has been|got) (?:late|delayed)",
+  "\\b(?:want|need|like|can|could|may) (?:we |i |to |us )*(?:keep|extend|stay)\\b.{0,30}\\b(?:hours?|longer|later|time)\\b|\\bextend (?:the|our|my) (?:tour|van|time|booking|charter|car|hours)\\b",
+  '전화를? ?안 ?받|아무도 ?(?:없|안)|(?:기사님?|차|버스)(?:은|는|이|가)? ?언제 ?(?:오|와|도착)|(?:분|시간) ?(?:정도 ?|쯤 ?)?(?:늦|지연)|지연됐|연착|놓쳤|도착했|기다리고 ?있|기다리는 ?중|안 ?보(?:여|이|입)|(?<!(?:가격|요금|홈페이지|사이트|링크|메뉴)[^.\\n]{0,14})못 ?찾|안 ?(?:왔|와|오[셨시세네는])|(?:왔|오셨|도착하셨|계신|계세)(?:나요|어요|는지|가요|죠)|어디(?:세요|쯤|신가|계)|안 ?계[세시]|차가 ?없|(?:로비|호텔 ?앞|공항|출구|정문|입구)(?:에|앞에)? ?(?:있어요|있습니다|나왔|왔)|(?:기사님?|가이드님?|차량?|버스)(?:은|는|이|가)? ?어디(?!서|에서)|연장 ?(?:하|되|할|해|이 ?되|가능)|더 ?(?:쓰|타|이용하)고 ?싶',
+  'まだ来|来ない|(?:ドライバー|運転手|ガイド|迎え|車)(?:さん)?(?:の車)?は ?(?:どこ|いつ来|まだ)|(?:分|時間)(?:ほど|くらい|ぐらい)?(?:遅れ(?!たら|る場合|た場合)|遅延)|(?:ロビー|ホテル|空港|出口|到着口)(?:の前)?にいます|誰もい|乗り遅れ|電話に出(?:ない|ませ|てくれ)|到着(?=[^\\p{L}\\p{N}]*$)|着きました|着いた|着いて(?:い)?ます|到着しました|到着して(?:い)?ます|まだですか|(?:車|ドライバー|運転手|迎え)(?:さん)?[がはも] ?いませ|待って(?:い)?(?:ます|る(?!間))|(?<!(?:料金|価格|値段|サイト|ページ|リンク)[^。\\n]{0,10})見(?:つか|当た)(?:ら|り)|見えな|来(?:て(?:い)?な|ませ)|今どこ|どこにい|延長(?:でき|し|をお)',
+  '^[^\\p{L}\\p{N}]*到了[^\\p{L}\\p{N}]*$|[司师師].{0,2}(?:呢|到哪)|[司师師].{0,2}(?:什么时候|什麼時候)(?:到|来|來)|(?:电话|電話)(?:打不通|没人接|沒人接|不接)|(?:迟到|遲到|晚到)|[晚迟遲].{0,3}(?:分钟|分鐘|小时|小時)|晚点了|晚點了|延误了|延誤了|[你您]们?(?:們)?在哪|没有人|沒有人|没人来|沒人來|错过了|錯過了|刚到|剛到|刚下|剛下|[司师師]机?(?:傅)?.{0,3}(?:到了|在哪|在哪里|在哪裡|来了|來了)|(?:我们|我們|我)(?:已经|已經)?(?:在(?!.{0,8}(?:预|預|网|網|考|想|计|計))|到了)|正在等|在等|等了|找不到|看不到|没看到|沒看到|没来|沒來|没到|沒到|还没到|還沒到|(?:延长|延長|加)(?:\\d|两|兩|一|几|幾)?个?(?:小时|小時|时间|時間)',
+].join('|'), 'imu');
+// A sentence can come in two messages, so it is read across the line break as well.
+const onTheSpot = text => ON_THE_SPOT.test(plain(`${text || ''}\n${joined(text)}`));
+export const isOnTheDay = text => TODAY.test(plain(text)) || onTheSpot(text);
+// Names the driver, the van or the place where they meet. Few words and no wording: beside a hand-over or a mere greeting that is enough to ring.
+const DRIVER_OR_PLACE = /\b(?:driver|van|minivan|car|bus|guide|pick(?:ed|ing)?[- ]?up|lobby|exit|gate|arrivals?)\b|기사|가이드|차량|차[가는를도]|버스|픽업|로비|출구|ドライバー|運転手|ガイド|車|バス|迎え|ロビー|出口|司机|司機|师傅|師傅|导游|導遊|车|車|接机|接機|大堂|大厅|大廳/iu;
+export const namesDriverOrPlace = text => DRIVER_OR_PLACE.test(plain(text));
+// For the wording only (ON_THE_SPOT_REST). A late flight, another day or a plan: that guest reads the usual hand-over with the whole cancellation rule.
+const NOT_YET = /\bbook|\bplan|예약|일정|플래너|予約|预订|預訂|预约|預約|安排|\btomorrow\b|\bday after\b|\bnext (?:day|week|month)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\bflights?\b|\bplane\b|\btrain\b|\bferry\b|\bmiss(?:ed)?\b|make it|내일|모레|다음 ?(?:주|달|날)|[월화수목금토일]요일|비행기|항공|연착|결항|기차|ktx|놓쳤|못 ?(?:가|갈|갑|타|탈)|明日|明後日|あさって|来週|翌日|曜日|飛行機|フライト|便|電車|列車|乗り遅れ|行けな|明天|后天|後天|下周|下週|周[一二三四五六日]|星期|飞机|飛機|航班|火车|火車|高铁|高鐵|错过|錯過|去不了|赶不上|趕不上/iu;
+const waitsForTheDriver = text => onTheSpot(text) && namesDriverOrPlace(text) && !NOT_YET.test(plain(text));
+// Only thanks: nothing is left when the words of thanks are taken out. So whatever stands beside them, in any wording, reaches a person:
+// "We need the van for two more hours tonight, thanks".
+const THANKS = /\bthank|\bthx\b|감사|고마|고맙|ありがと|感謝|谢|謝/iu;
+const WORDS_OF_THANKS = /\bfor (?:(?:the|our|your|this|today's|a|an|such|very|great|good|nice|wonderful|amazing|lovely|perfect|best) )*(?:tour|trip|day|time|help|service)\b|\b(?:great|good|nice|wonderful|amazing|lovely|perfect|best) (?:tour|trip|day|time|night|evening)\b|\b(?:thanks?|thank you|thx|you|so|very|much|a lot|guys|all|for|the|our|your|my|a|an|and|it|was|were|had|we|i|really|great|good|nice|wonderful|amazing|lovely|perfect|best|fun|enjoyed|today|tonight|everything|good ?bye|bye)\b|(?:투어|여행)(?:도|가|는|를)?(?= ?(?:정말 ?|너무 ?|진짜 ?)*(?:감사|고마|고맙|좋았|즐거))|감사(?:합니다|했습니다|해요|했어요|드려요|드립니다)?|고(?:마|맙)[가-힣]*|정말|너무|진짜|많이|오늘|덕분에|즐거웠[가-힣]*|좋았[가-힣]*|좋은 ?(?:하루|밤|저녁)|(?:되|보내|계|가)세요|안녕히|ありがとう?(?:ございま(?:す|した))?|感謝(?:します|いたします)?|どうも|本当|今日|本日|とても|楽しかったです|最高でした|さようなら|[にはをのも]|谢+|謝+|感谢|感謝|多谢|多謝|非常|今天|[你您]们?|[你您]們|再见|再見|开心|開心|[很的了太]/giu;
+const onlyThanks = text => THANKS.test(text) && !/[?？]/.test(text) && !/\p{L}|\p{N}/u.test(plain(text).replace(WORDS_OF_THANKS, ' '));
+
+async function askManual({ question, personal, earlier, earlierForAi, today = false, createModel, recordUsage }) {
   try {
     // Without a separate consent no AI reads words about health, a diet or a belief: not now, and not as an earlier turn. The same for any other
     // message that no AI may read, and for the whole consultation once the guest has told about an illness, a diet or a belief: a person answers.
@@ -115,17 +146,26 @@ async function askManual({ question, personal, earlier, earlierForAi, createMode
       generationConfig: { temperature: 0, maxOutputTokens: 200, thinkingConfig: { thinkingBudget: 0 } } });
     const result = await model.generateContent(buildChatInput(withoutContacts(question), past));
     recordUsage(model, result);
-    const fromChoice = raw => composeChatReply({ raw, entries, customerText: question, earlier });
-    let answer = fromChoice(finishedModelText(result));
-    // A channel takes 4,000 characters or less. The model puts the most important entry first, so the last one goes and staff is told.
-    while (answer.reply.length > MAX_REPLY && answer.entries.length > 1) {
-      answer = fromChoice(`CHECK | status=partial | lang=${answer.language} | entries=${answer.entries.slice(0, -1).join(',')}`);
+    const fromChoice = raw => composeChatReply({ raw, entries, customerText: question, earlier, onTheSpot: waitsForTheDriver(question) });
+    const raw = finishedModelText(result);
+    let answer = fromChoice(raw);
+    // Without the model's own word on money the answer would tell about wrong charges and the shop's tax as well.
+    const again = (status, ids) => fromChoice(['CHECK', `status=${status}`, `lang=${answer.language}`, `money=${parseChatChoice(raw)?.money || ''}`, `entries=${ids.join(',') || 'none'}`].join(' | '));
+    const onTheDay = today || isOnTheDay(question);
+    const aboutTheDriver = answer.entries.some(id => ABOUT_THE_DRIVER.has(id));
+    if (!answer.escalate) {
+      // The same entries, with the sentence that the team looks at the rest.
+      if (answer.entries.length && (onTheDay || aboutTheDriver)) answer = { ...again('partial', answer.entries), gap: false };
+      // The model heard only a greeting. "Thank you for today!" is one; "Hi, we're here. Where is the driver?" is not.
+      else if (!answer.entries.length && (onTheDay || namesDriverOrPlace(question)) && !onlyThanks(question)) answer = { ...again('handoff', []), gap: false };
     }
-    return answer;
+    // A channel takes 4,000 characters or less. The model puts the most important entry first, so the last one goes and staff is told.
+    while (answer.reply.length > MAX_REPLY && answer.entries.length > 1) answer = again('partial', answer.entries.slice(0, -1));
+    return { ...answer, onTheDay, everyTime: onTheDay || aboutTheDriver || namesDriverOrPlace(question) };
   } catch (error) {
     // The code only: an SDK error can quote the request, which holds the customer's text.
     console.warn(`[AUTO_REPLY] model failed code=${/^[A-Z_]{1,40}$/.test(error?.code || '') ? error.code : 'unknown'}`);
-    return chatFailureReply('en', question, earlier);
+    return { ...chatFailureReply('en', question, earlier), onTheDay: today || isOnTheDay(question), everyTime: today || isOnTheDay(question) };
   }
 }
 
@@ -133,6 +173,7 @@ async function askManual({ question, personal, earlier, earlierForAi, createMode
 export const AUTO_ALERT_REASONS = Object.freeze({
   person: '손님이 사람과 이야기하고 싶어 합니다. 이 상담에는 봇이 더 답하지 않습니다.',
   danger: '손님이 아프거나 다쳤을 수 있습니다. 먼저 봐 주세요.',
+  now: '오늘 일이나 지금 일을 묻는 글입니다. 먼저 봐 주세요.',
   change: '취소·변경·환불 문의입니다. 봇은 규칙만 안내했습니다.',
   quote: '가격이나 예약 문의입니다. 봇은 예약 화면을 안내했습니다.',
   missing: '봇의 안내에 답이 없는 질문입니다.',
@@ -159,9 +200,9 @@ const handover = language => {
 
 /**
  * The words of the reply, before the footer. The same judgement for every channel.
- * @param {{ question: string, personal: boolean, lastLanguage?: string, earlier: string[], earlierForAi: string[], wantsPerson?: boolean, nonText?: boolean }} turn
- * @returns {Promise<{ reply: string, korean: string, undelivered: string, undeliveredKorean?: string, language: string, entries: string[], escalate: boolean, reason: string, pause: boolean, gap?: boolean }>}
- *   escalate = a person must look at it too, reason = one of AUTO_ALERT_REASONS
+ * @param {{ question: string, personal: boolean, lastLanguage?: string, earlier: string[], earlierForAi: string[], wantsPerson?: boolean, nonText?: boolean, today?: boolean }} turn
+ * @returns {Promise<{ reply: string, korean: string, undelivered: string, undeliveredKorean?: string, language: string, entries: string[], escalate: boolean, reason: string, pause: boolean, gap?: boolean, everyTime?: boolean }>}
+ *   escalate = a person must look at it too, reason = one of AUTO_ALERT_REASONS, everyTime = it rings although the same reason has just rung
  */
 export async function decideAnswer(turn, input) {
   if (turn.wantsPerson || WANTS_PERSON.test(turn.question)) {
@@ -177,7 +218,8 @@ export async function decideAnswer(turn, input) {
       escalate: true, reason: 'unread', pause: false };
   }
   const answer = await askManual({ ...turn, createModel: input.createModel, recordUsage: input.recordUsage });
-  const reason = !answer.escalate ? '' : !/^(?:아프거나|취소)/.test(answer.note) && answer.personal ? 'personal' : reasonOf(answer.note);
+  const found = !answer.escalate ? '' : !/^(?:아프거나|취소)/.test(answer.note) && answer.personal ? 'personal' : reasonOf(answer.note);
+  const reason = answer.onTheDay && ['quote', 'staff', 'missing'].includes(found) ? 'now' : found;
   if (!turn.nonText) return { ...answer, reason, pause: false };
   // Nobody has read the photo or the voice message: it can be a question of its own, so a person looks at it although the words got their answer.
   return { ...answer, reply: `${answer.reply}\n\n${TEXT_ONLY[answer.language]}`, korean: `${answer.korean}\n\n${TEXT_ONLY.ko}`, escalate: true, reason: reason || 'unread', pause: false };
@@ -203,8 +245,8 @@ export async function alertStuckAutoReplies({ db, now = Date.now, alert }) {
   const stuck = [...new Map([...snapshot.docs.filter(doc => doc.data().updatedAtMs <= nowMs - STUCK_AFTER_MS), ...owed.docs].map(doc => [doc.id, doc])).values()];
   if (!stuck.length) return { stuck: 0 };
   // Somebody hurt and a reply that may not have gone out are two things to look at, so neither hides the other.
-  const reasons = [['danger', doc => doc.data().reason === 'danger'], ['unknown', doc => doc.data().status === 'sending'],
-    [owed.docs.length ? 'handed' : 'stuck', doc => doc.data().reason !== 'danger' && doc.data().status !== 'sending']];
+  const reasons = [['danger', doc => doc.data().reason === 'danger'], ['now', doc => doc.data().reason === 'now' && doc.data().status !== 'sending'], ['unknown', doc => doc.data().status === 'sending'],
+    [owed.docs.length ? 'handed' : 'stuck', doc => !['danger', 'now'].includes(doc.data().reason) && doc.data().status !== 'sending']];
   // Each group on its own: one alert that fails must not repeat the ones that went out.
   // A row that belongs to two groups is told only when both went out.
   const untold = new Set(stuck.map(doc => doc.id));
