@@ -305,7 +305,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     await context.post('나란히 앉을 수 있나요?');
     await context.settle();
     expect(context.rows().at(-1)).toMatchObject({ care: false, personal: false });
-    for (const text of ['아이가 열 나요. 투어를 바꿀 수 있나요?', '아이가 38.5 열나는데 택시 어떻게 불러요?', '39 열났어요', '38.5도 열나요']) {
+    for (const text of ['아이가 열 나요. 투어를 바꿀 수 있나요?', '아이가 38.5 열나는데 택시 어떻게 불러요?', '39 열났어요', '38.5 열이 나요', '아이 체온이 39도예요', 'My kid has 38.5', 'He is running a temperature', 'She threw up', '39度熱あります', '孩子39度了', '38.5도 열나요']) {
       const ill = setup();
       await ill.ask('We stay at the Zerqon hotel');
       await ill.ask(text);
