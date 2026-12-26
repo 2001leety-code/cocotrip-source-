@@ -238,6 +238,9 @@ describe('mails that the bot leaves to a person', () => {
     ['the HTML says more than the plain text', { parts: [{ mimeType: 'multipart/alternative', parts: [['text/plain', 'Is there WiFi in the van?'], ['text/html', '<p>Is there WiFi in the van?</p><p>My son has an allergy</p>']].map(([mimeType, value]) => ({ mimeType, body: { data: Buffer.from(value).toString('base64url') } })) }] }, 'PERSONAL'],
     ['the HTML asks one more thing', { parts: [{ mimeType: 'multipart/alternative', parts: [['text/plain', 'Is there WiFi in the van?'], ['text/html', '<p>Is there WiFi in the van?</p><p>Can you pick us up at the airport too?</p>']].map(([mimeType, value]) => ({ mimeType, body: { data: Buffer.from(value).toString('base64url') } })) }] }, 'UNCLEAR_PARTS'],
     ['one more question under the signature mark', { body: 'Is there WiFi in the van?\n--\nCan you pick us up at the airport too?' }, 'MORE_BELOW'],
+    ['an account with the own name in it under the signature mark', { from: `Grace Park <${GUEST}>`, body: 'Is there WiFi in the van?\n-- \n@grace_park' }, 'MORE_BELOW'],
+    ['the same account under the closing', { from: `Grace Park <${GUEST}>`, body: 'Is there WiFi in the van?\n\nThanks\n@grace_park' }, 'NOT_FOR_AI'],
+    ['a guest who gives a name after the greeting', { from: `G <${GUEST}>`, body: '안녕하세요, 김하나입니다.\n차에 와이파이가 있나요?' }, 'NOT_FOR_AI'],
     ['a number under the signature mark', { body: 'Is there WiFi in the van?\n-- \nGrace Park\nMy WhatsApp is 123456789' }, 'MORE_BELOW'],
     ['the HTML holds a former mail', { parts: [{ mimeType: 'multipart/alternative', parts: [['text/plain', 'Is there WiFi in the van?'], ['text/html', '<p>Is there WiFi in the van?</p><blockquote>old</blockquote>']].map(([mimeType, value]) => ({ mimeType, body: { data: Buffer.from(value).toString('base64url') } })) }] }, 'CONVERSATION'],
     ['a Reply-To that cannot be read', { headers: [['Reply-To', 'somebody else']] }, null],
@@ -446,6 +449,9 @@ describe('a name in Korean, Japanese or Chinese looks like any other word', () =
     expect(isOwnName('Grace cancel', 'Grace Park')).toBe(false);
     expect(isOwnName('환불요청', '김하나')).toBe(false);
     expect(isOwnName('Grace', '')).toBe(false);
+    expect(isOwnName('- G. Park,', 'G Park')).toBe(true);
+    expect(isOwnName("Grace O'Neil", "Grace O'Neil")).toBe(true);
+    for (const contact of ['@grace_park', 'grace_park', 'grace.park', 'grace/park', '#grace', 'Grace: Park', 'Ｇｒａｃｅ＿Park']) expect(isOwnName(contact, 'Grace Park')).toBe(false);
   });
 });
 

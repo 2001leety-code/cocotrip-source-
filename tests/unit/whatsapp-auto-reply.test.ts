@@ -555,7 +555,7 @@ describe('words that did not reach the guest', () => {
     expect(context.rows()[0].text).toContain('WiFi');
     context.advance(120_000);
     expect(await clearUnsentReplies({ db: context.db, now: context.now })).toEqual({ cleared: 1 });
-    expect(context.rows()).toMatchObject([{ status: 'unknown', needsStaff: true, text: '', textKo: '' }]);
+    expect(context.rows()).toMatchObject([{ status: 'unknown', needsStaff: true, text: '', textKo: '', language: '', entries: [] }]);
     const id = Object.keys(context.db.__dump()).filter(path => path.startsWith('whatsapp_auto_replies/'))[0].split('/')[1];
     expect(await readAutoReply(context.db, id)).toMatchObject({ status: 'unknown', text: '' });
     expect(await clearUnsentReplies({ db: context.db, now: context.now })).toEqual({ cleared: 0 });
