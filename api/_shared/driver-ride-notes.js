@@ -7,11 +7,12 @@
  * 표에 없는 조각은 내용을 보내지 않고, 요청 글이 있다는 것만 알려 운영자에게 묻게 한다. 새 조각은 이 표에 넣기 전에는 나가지 않는다.
  * 조각 꼴은 TourBookingDialog fullMemo · charterGuestMemo · charterCartItem 이 쓰는 것과 같다.
  */
-import { airportDetails, memoHasCustomerRequest, productCode } from './booking-details.js';
+import { airportDetails, memoHasCustomerRequest, markGuestMemo, productCode, splitGuestText, withCurrentAirport } from './booking-details.js';
 import { customerServiceLabel } from './customer-labels.js';
 import { dispatchArea } from './dispatch-area.js';
 import { customerDropoffLabel } from './place-labels.js';
 import { memoValue, rideAddress } from './driver-guest-text.js';
+import { planCardHead } from './pickup-time.js';
 
 // 편명은 한국에 오는 항공사 코드로 시작할 때만 읽는다. 글자 꼴만 보면 "AED 451"·"USD 451" 같은 결제금액이 편명으로 나간다.
 // 표에 없는 항공사는 보이지 않고 운영자에게 묻게 된다 → 그때 표에 더한다.
@@ -57,7 +58,7 @@ const KNOWN_PART = /^(Tour|Charter|Name|Phone|Messenger|Pickup|Pickup address|Dr
 /** @param {{ hotel: string, hidden: string[] }} texts 운영자가 확인한 숙소, 확인하지 않아 가린 칸의 이름 @returns {string[]} */
 export function rideNotes(booking, { hotel, hidden }) {
   const memo = typeof booking.memo === 'string' ? booking.memo : '';
-  const lines = memo.split(' | ').map((part) => {
+  const lines = splitGuestText(memo)[0].split(' | ').map((part) => { // 요청 글의 도착 시각은 다른 일행의 것일 수 있다
     for (const [re, line] of RIDE_PARTS) { const m = re.exec(part.trim()); if (m) return line(m[1]); }
     return '';
   }).filter(Boolean);
@@ -99,8 +100,8 @@ export function tripArea(booking) {
 
 export const isMultiDay = (booking) => /multi_?day/.test(productCode(booking));
 const isAirportRide = (booking) => /^airport(?:_|$)/.test(productCode(booking));
-/** 공항 칸 → 빠른 예약의 바깥 자리 → 메모 차례로 읽는다. */
-const airField = (booking, key, memoName) => String((booking.airport && booking.airport[key]) || booking[key] || memoValue(booking, memoName) || '').trim();
+/** 공항 칸 → 빠른 예약의 바깥 자리 → 메모 차례로 읽는다. 요청 글에 적힌 다른 일행의 편명은 이 손님 것이 아니다. */
+const airField = (booking, key, memoName) => String((booking.airport && booking.airport[key]) || booking[key] || memoValue({ memo: splitGuestText(booking.memo)[0] }, memoName) || '').trim();
 
 const TERMINALS = { GMP_DOM: '국내선', GMP_INT: '국제선', 국내선: '국내선', 국제선: '국제선' };
 function terminalText(booking) {
@@ -129,15 +130,19 @@ function planAirport(booking) {
 /**
  * 예약을 기사님께 맞게 읽는다.
  * 1) 손님이 내 예약에서 고친 까닭을 적으면 메모가 통째로 바뀐다(modifyBooking). 처음 메모는 수정 이력에 있어서 그것으로 읽고, 새 글은 요청이 있다고만 알린다.
- * 2) 플랜 화면의 예약(InlineBookingCard)은 '타는 곳' 칸을 믿을 수 없다. 공항 픽업은 그 칸에 내릴 지역 이름이 들어 있다. 어느 공항인지 모르면 비워 운영자에게 묻게 한다.
+ * 2) 플랜 화면의 예약(InlineBookingCard)은 '타는 곳' 칸을 믿을 수 없다. 공항 픽업은 그 칸에 내릴 지역 이름이 들어 있다. 어느 공항인지 모르면 비워 운영자에게 묻게 한다(planPlaces).
+ * 3) 손님이 편명이나 터미널을 바꾸면 메모의 옛 편명과 도착 시각을 읽지 않는다(withCurrentAirport).
  */
 export function rideView(source) {
   if (!source) return source;
-  const raw = source;
+  const raw = markGuestMemo(source);
   const edits = Array.isArray(raw.modifications) ? raw.modifications : [];
-  const first = edits.map((m) => m && m.changes && m.changes.memo).find((c) => c && typeof c.from === 'string' && c.from.trim());
-  const booking = first && raw.memo !== first.from ? { ...raw, memo: `${first.from} | Notes: 고침` } : raw;
-  if (booking.dropoffLocation || !/^Inline booking from plan /.test(String(booking.memo || ''))) return booking;
+  const first = edits.map((m) => m && m.changes && m.changes.memo).find(Boolean); // 처음 메모가 비었으면 그 뒤의 '전' 값은 손님 글이다
+  return planPlaces(withCurrentAirport(first && typeof first.from === 'string' && first.from.trim() && raw.memo !== first.from ? { ...raw, memo: `${first.from} | Notes: 고침` } : raw));
+}
+/** 플랜 화면 예약의 타는 곳·내리는 곳. 기사 텔레그램 글(dispatch-helpers.js)도 쓴다. 다른 예약은 그대로 돌려준다. */
+export function planPlaces(booking) {
+  if (booking.dropoffLocation || planCardHead(String(booking.memo || '').split(' | ')) < 0) return booking;
   // 차터·콤보 카드는 손님이 주소를 비우면 타는 곳 칸에 상품 이름이 들어간다
   if (!isAirportRide(booking)) return memoValue(booking, 'Pickup') ? booking : { ...booking, pickupLocation: '' };
   return { ...booking, pickupLocation: planAirport(booking), dropoffLocation: booking.pickupLocation, dropoffIsRegion: true };
