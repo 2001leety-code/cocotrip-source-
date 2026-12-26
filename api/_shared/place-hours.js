@@ -14,14 +14,34 @@
  *  periods: [[부터, 까지]] · openMonths: 여는 달 · gone: 없어짐(until 이 있으면 그날까지)
  *  hours: [{ months?, weekdays?, open, last?, close? }] 먼저 맞는 줄. last = 마지막 입장(모르면 비움).
  *   마지막 입장 안내가 없고 닫는 시각만 알면 close 에 적는다 — 닫기 30분 전까지만 보낸다(우리 계획 기준).
+ *   닫는 시각을 모르고 last 만 알면 last 1시간 뒤를 넘겨 머물지 않는다(여기 적힌 안내 가운데 가장 긴 간격이 1시간이다).
+ *  entryOnly: last 가 닫는 시각과 상관없는 곳(입산 마감, 표 파는 마감) — 머무는 시간을 따지지 않는다.
+ *
+ * 공휴일 표(closed-days.js)가 끝난 뒤의 날짜는 "공휴일이 아닌 날"이 아니라 "모르는 날"이다. EXPECTED_HOLIDAYS 는 닫는 쪽으로만 쓴다.
  */
 import { PLACE_FACTS } from './place-facts.js';
-import { PUBLIC_HOLIDAYS } from './closed-days.js';
+import { HOLIDAYS_THROUGH, PUBLIC_HOLIDAYS } from './closed-days.js';
 
 const C = '2026-12-25';
 const MONDAY_SHIFT = { weekly: [1], holiday: 'shift', yearly: ['01-01'] };
 const MONDAY_SHIFT_HOLIDAYS = { ...MONDAY_SHIFT, seollal: 'day', chuseok: 'day' };
 const LAW = '국립박물관 전시품 관람규칙 제2조(월요일 휴관, 공휴일이면 그 뒤 첫 평일)';
+
+/**
+ * 2028년에 쉴 것으로 보는 날. 월력요항이 나오기 전이라 확정이 아니다 — 문 닫는 쪽으로만 쓰고, 투어 예약 표에는 넣지 않는다.
+ * 근거: 관공서의 공휴일에 관한 규정(날짜가 정해진 공휴일, 대체공휴일, 임기 만료 선거일)과 음력(설 1/27, 부처님오신날 5/2, 추석 10/3).
+ */
+const EXPECTED_THROUGH = '2028-12-31';
+const EXPECTED_HOLIDAYS = Object.freeze({
+  ...PUBLIC_HOLIDAYS,
+  '2028-01-01': 'public',
+  '2028-01-26': 'seollal', '2028-01-27': 'seollal', '2028-01-28': 'seollal',
+  '2028-03-01': 'public', '2028-04-12': 'public',
+  '2028-05-01': 'public', '2028-05-02': 'public', '2028-05-05': 'public',
+  '2028-06-06': 'public', '2028-07-17': 'public', '2028-08-15': 'public',
+  '2028-10-02': 'chuseok', '2028-10-03': 'chuseok', '2028-10-04': 'chuseok', '2028-10-05': 'public',
+  '2028-10-09': 'public', '2028-12-25': 'public',
+});
 
 /** 플래너만 가는 곳. city = 도시 키(긴 지시문에 그 도시 것만 싣는다). */
 export const PLANNER_PLACES = Object.freeze({
@@ -35,24 +55,24 @@ export const PLANNER_PLACES = Object.freeze({
   '국립현대미술관 서울관': { city: 'seoul', source: '국립현대미술관 mmca.go.kr', checkedOn: C, rule: { yearly: ['01-01'], seollal: 'day', chuseok: 'day', hours: [{ open: '10:00', last: '17:00' }] } },
   '서울시립미술관': { also: ['서울시립미술관 서소문본관'], city: 'seoul', source: '서울시립미술관 sema.seoul.go.kr', checkedOn: C, rule: { weekly: [1], holiday: 'open', yearly: ['01-01'], hours: [{ open: '10:00', last: '17:00' }] } },
   '서울공예박물관': { city: 'seoul', source: '서울공예박물관 craftmuseum.seoul.go.kr', checkedOn: C, rule: { weekly: [1], holiday: 'open', yearly: ['01-01'], hours: [{ open: '10:00', last: '17:30' }] } },
-  '운현궁': { city: 'seoul', source: '한국관광공사 VisitKorea', checkedOn: C, rule: { weekly: [1], holiday: 'shift', hours: [{ months: [11, 12, 1, 2, 3], open: '09:00', last: '17:30' }, { open: '09:00', last: '18:30' }] } },
+  '운현궁': { city: 'seoul', source: '한국관광공사 VisitKorea', checkedOn: C, rule: { weekly: [1], holiday: 'shift', hours: [{ months: [11, 12, 1, 2, 3], open: '09:00', last: '17:30', close: '18:00' }, { open: '09:00', last: '18:30', close: '19:00' }] } },
   // 공휴일인 월요일에 여는지는 안내에 없다 — 쉬는 것으로 본다.
-  '종로구립 박노수미술관': { also: ['박노수미술관'], city: 'seoul', source: '문화체육관광부 문화예술공연 안내(2026-12-06까지 전시)', checkedOn: C, rule: { weekly: [1], hours: [{ open: '10:00', last: '17:30' }] } },
-  '디뮤지엄': { also: ['디뮤지엄 성수'], city: 'seoul', source: '전시 안내 글(aither.kr). 공식 화면은 못 읽음', official: false, checkedOn: C, rule: { weekly: [1], yearly: ['01-01'], hours: [{ open: '11:00', last: '17:00' }] } },
+  '종로구립 박노수미술관': { also: ['박노수미술관'], city: 'seoul', source: '문화체육관광부 문화예술공연 안내(2026-12-06까지 전시)', checkedOn: C, rule: { weekly: [1], hours: [{ open: '10:00', last: '17:30', close: '18:00' }] } },
+  '디뮤지엄': { also: ['디뮤지엄 성수'], city: 'seoul', source: '전시 안내 글(aither.kr). 공식 화면은 못 읽음', official: false, checkedOn: C, rule: { weekly: [1], yearly: ['01-01'], hours: [{ open: '11:00', last: '17:00', close: '18:00' }] } },
   '별마당 도서관': { also: ['스타필드 코엑스몰 별마당 도서관', '코엑스 별마당 도서관', '별마당 도서관 COEX', '스타필드 별마당 도서관'], city: 'seoul', source: '한국관광공사 access.visitkorea.or.kr', checkedOn: C, rule: { hours: [{ open: '10:30', last: '21:00' }] } },
   // 마지막 입장은 안내에 없다(매장마다 다름 / 21:00 닫음). 서울관광재단 안내의 시각(06:30~22:00)과 달라 좁은 쪽을 쓴다.
-  '아이파크몰 용산점': { city: 'seoul', source: '한국관광공사 access.visitkorea.or.kr', checkedOn: C, rule: { hours: [{ open: '10:30' }] } },
-  '숲속한방랜드': { city: 'seoul', source: '한국관광공사 VisitKorea(쉬는 날 없음, 08:00~21:00)', checkedOn: C, rule: { hours: [{ open: '08:00' }] } },
+  '아이파크몰 용산점': { city: 'seoul', source: '한국관광공사 access.visitkorea.or.kr', checkedOn: C, rule: { hours: [{ open: '10:30', close: '21:00' }] } },
+  '숲속한방랜드': { city: 'seoul', source: '한국관광공사 VisitKorea(쉬는 날 없음, 08:00~21:00)', checkedOn: C, rule: { hours: [{ open: '08:00', close: '21:00' }] } },
   // 시장 길은 늘 열려 있다. 코스가 권하는 도시락카페(엽전 도시락)의 쉬는 날과 엽전 파는 시각(평일 15시, 주말 16시까지)이다.
-  '통인시장': { also: ['통인시장 도시락카페'], city: 'seoul', source: '서울시 내 손안에 서울 mediahub.seoul.go.kr/archives/2014553', checkedOn: C, rule: { weekly: [2], nth: [{ weekday: 0, n: [3] }], hours: [{ weekdays: [0, 6], open: '11:00', last: '16:00' }, { open: '11:00', last: '15:00' }] } },
+  '통인시장': { also: ['통인시장 도시락카페'], city: 'seoul', source: '서울시 내 손안에 서울 mediahub.seoul.go.kr/archives/2014553', checkedOn: C, rule: { weekly: [2], nth: [{ weekday: 0, n: [3] }], entryOnly: true, hours: [{ weekdays: [0, 6], open: '11:00', last: '16:00' }, { open: '11:00', last: '15:00' }] } },
   // 쉬는 날은 안내에 없다.
   '대오서점': { city: 'seoul', source: '한국관광공사 english.visitkorea.or.kr', checkedOn: C, rule: { hours: [{ open: '12:00', close: '21:00' }] } },
   '지구샵 연남점': { also: ['지구샵 제로웨이스트 홈', '지구샵 제로웨이스트홈'], city: 'seoul', source: '헤이팝 heypop.kr/place/78286(2024-01 안내). 가게 화면은 못 읽음', official: false, checkedOn: C, rule: { weekly: [2], hours: [{ open: '11:00', close: '21:30' }] } },
   '홈어스': { city: 'seoul', source: '코스 안내 글에 적힌 시각. 가게 화면이나 다른 안내를 찾지 못함', official: false, checkedOn: C, rule: { weekly: [0], hours: [{ weekdays: [6], open: '13:00', close: '20:30' }, { open: '11:00', close: '19:00' }] } },
   // 2026년 6월 "63스카이피크닉"으로 다시 열었다. 쉬는 날 없음, 표는 21:30 까지.
-  '여의도 63빌딩': { also: ['63빌딩', '63스퀘어', '63스퀘어 전망대', '63빌딩 전망대', '63스카이피크닉'], city: 'seoul', source: '서울관광재단 english.visitseoul.net', checkedOn: C, rule: { hours: [{ open: '10:00', last: '21:30' }] } },
+  '여의도 63빌딩': { also: ['63빌딩', '63스퀘어', '63스퀘어 전망대', '63빌딩 전망대', '63스카이피크닉'], city: 'seoul', source: '서울관광재단 english.visitseoul.net', checkedOn: C, rule: { hours: [{ open: '10:00', last: '21:30', close: '22:00' }] } },
   // 설날은 안내가 서로 달라 쉬는 것으로 본다. 표는 14:30 까지 판다.
-  '제3땅굴': { also: ['도라전망대', '도라산전망대'], city: 'seoul', source: '파주시 DMZ 평화관광 dmz.paju.go.kr', checkedOn: C, rule: { weekly: [1], holiday: 'closed', yearly: ['01-01'], seollal: 'day', chuseok: 'day', hours: [{ open: '09:00', last: '14:30' }] } },
+  '제3땅굴': { also: ['도라전망대', '도라산전망대'], city: 'seoul', source: '파주시 DMZ 평화관광 dmz.paju.go.kr', checkedOn: C, rule: { weekly: [1], holiday: 'closed', yearly: ['01-01'], seollal: 'day', chuseok: 'day', entryOnly: true, hours: [{ open: '09:00', last: '14:30' }] } },
   '국립한글박물관': { city: 'seoul', source: '뉴시스 2026-01-29(2028년 10월 다시 여는 계획). 박물관 화면은 내용을 못 읽음', official: false, checkedOn: C, rule: { gone: true, until: '2028-09-30' } },
   'HYBE Insight': { also: ['하이브 인사이트', 'HYBE INSIGHT 하이브 인사이트'], city: 'seoul', source: '밴드왜건·필리핀 스타 라이프(2023년 1월 문 닫음)', official: false, checkedOn: C, rule: { gone: true } },
   '실로암 사우나': { also: ['실로암사우나 찜질방'], city: 'seoul', source: '뉴스포스트 2020-12, 블로그(이름을 밝힌 공식 글은 없음)', official: false, checkedOn: C, rule: { gone: true } },
@@ -91,7 +111,7 @@ export const PLANNER_PLACES = Object.freeze({
   '오죽헌': { also: ['강릉 오죽헌'], city: 'gangneung', source: '강릉시 오죽헌·시립박물관 gn.go.kr(쉬는 날 없음, 1월 1일·설·추석은 실내만 쉼)', checkedOn: C, rule: { hours: [{ open: '09:00', last: '17:00' }] } },
   '성산일출봉': { city: 'jeju', source: '제주관광공사 visitjeju.net', checkedOn: C, rule: { nth: [{ weekday: 1, n: [1], shift: true }], hours: [{ months: [11, 12, 1, 2], open: '06:00', last: '17:00' }, { open: '05:00', last: '18:00' }] } },
   // 입산 마감이다. 한라산국립공원관리소가 2026-09-28 에 알린 시각(10~3월 12시, 여름 15시)을 보도로 확인했다(공원 화면은 못 읽음). 4~9월은 15시로 본다.
-  '한라산 영실': { also: ['한라산 영실코스', '한라산 영실 코스', '영실 탐방로'], city: 'jeju', source: '파이낸셜뉴스·경북매일 2026-09-28(한라산국립공원관리소 발표)', official: false, checkedOn: C, rule: { hours: [{ months: [10, 11, 12, 1, 2, 3], open: '05:00', last: '12:00' }, { open: '05:00', last: '15:00' }] } },
+  '한라산 영실': { also: ['한라산 영실코스', '한라산 영실 코스', '영실 탐방로'], city: 'jeju', source: '파이낸셜뉴스·경북매일 2026-09-28(한라산국립공원관리소 발표)', official: false, checkedOn: C, rule: { entryOnly: true, hours: [{ months: [10, 11, 12, 1, 2, 3], open: '05:00', last: '12:00' }, { open: '05:00', last: '15:00' }] } },
   // 여름은 19:00 까지지만 몇 월부터인지 안내에 없어 늘 18:00 으로 본다.
   '오설록 티 뮤지엄': { also: ['오설록 티뮤지엄', '오설록'], city: 'jeju', source: '여행 안내 글 ktriptips.com(쉬는 날 없음). 오설록 화면은 못 읽음', official: false, checkedOn: C, rule: { hours: [{ open: '09:00', close: '18:00' }] } },
   '국립제주박물관': { also: ['제주국립박물관'], city: 'jeju', source: `한국관광공사 VisitKorea, ${LAW}`, checkedOn: C, rule: { ...MONDAY_SHIFT_HOLIDAYS, hours: [{ open: '09:00', last: '17:30' }] } },
@@ -99,7 +119,7 @@ export const PLANNER_PLACES = Object.freeze({
 });
 
 /** place-facts 의 rule 항목이 속한 도시(긴 지시문용). */
-const TOUR_PLACE_CITY = { '경복궁': 'seoul', 'N서울타워 (남산)': 'seoul', '오두산 통일전망대': 'seoul', '반포한강공원과 잠수교': 'seoul', '만천하스카이워크': 'danyang', '경기전': 'jeonju', '국제시장': 'busan', '자갈치시장 + 점심': 'busan' };
+const TOUR_PLACE_CITY = { '경복궁': 'seoul', 'N서울타워 (남산)': 'seoul', '오두산 통일전망대': 'seoul', '임진각 평화곤돌라': 'seoul', '반포한강공원과 잠수교': 'seoul', '만천하스카이워크': 'danyang', '경기전': 'jeonju', '국제시장': 'busan', '자갈치시장 + 점심': 'busan' };
 
 /** 운영 자료의 이름은 띄어쓰기·괄호가 조금씩 다르다 — 글자와 숫자만 남겨 견준다. */
 const norm = (name) => String(name || '').replace(/\([^)]*\)/g, '').normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
@@ -113,14 +133,15 @@ for (const [key, f] of Object.entries(PLACE_FACTS)) {
 }
 for (const [key, f] of Object.entries(PLANNER_PLACES)) add([key, ...(f.also || [])], { name: key, city: f.city, rule: f.rule });
 
-/** 이 이름의 규칙. 모르는 곳이면 null. "경복궁 + 한복 체험"처럼 이어 쓴 이름은 앞에서부터 아는 곳을 찾는다. */
-export function placeEntry(name) {
+/** 이 이름에 든 아는 곳들의 규칙. "경복궁 + 창덕궁"처럼 이어 쓴 이름은 둘 다 본다(하나라도 닫으면 그 이름대로는 못 간다). */
+function placeEntries(name) {
   const lookup = (n) => { const k = norm(n); return BY_NAME.get(k) || BY_NAME.get(k.replace(SAME_PLACE_SUFFIX, '')) || null; };
   const whole = lookup(name);
-  if (whole) return whole;
-  for (const part of String(name || '').split(/[+&,/·→]/)) { const hit = lookup(part); if (hit) return hit; }
-  return null;
+  return whole ? [whole] : [...new Set(String(name || '').split(/[+&,/·→]/).map(lookup).filter(Boolean))];
 }
+
+/** 이 이름의 규칙. 모르는 곳이면 null. 이어 쓴 이름은 앞에서부터 처음 아는 곳. */
+export const placeEntry = (name) => placeEntries(name)[0] || null;
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 export function isIsoDate(value) {
@@ -134,20 +155,23 @@ export function addDays(iso, n) {
 }
 const weekdayOf = (iso) => new Date(`${iso}T00:00:00Z`).getUTCDay();
 const nthOf = (iso) => Math.ceil(Number(iso.slice(8)) / 7);
-const isOffDay = (iso) => Boolean(PUBLIC_HOLIDAYS[iso]) || weekdayOf(iso) === 0 || weekdayOf(iso) === 6;
-/** 명절 당일 = 연휴 둘째 날(전날·당일·다음 날 순서의 표). */
-const isFeastDay = (iso, kind) => PUBLIC_HOLIDAYS[iso] === kind && PUBLIC_HOLIDAYS[addDays(iso, -1)] === kind && PUBLIC_HOLIDAYS[addDays(iso, -2)] !== kind;
+/** 공휴일 표가 아는 날짜인가. 아니면 공휴일 여부를 모르는 날이다. */
+export const isHolidayKnown = (iso) => iso <= HOLIDAYS_THROUGH;
 
-function closedByRule(rule, iso) {
+/** @param {Record<string, string>} holidays 공휴일 표(확정 표 또는 EXPECTED_HOLIDAYS) */
+function closedByRule(rule, iso, holidays) {
+  const isOffDay = (d) => Boolean(holidays[d]) || weekdayOf(d) === 0 || weekdayOf(d) === 6;
+  /** 명절 당일 = 연휴 둘째 날(전날·당일·다음 날 순서의 표). */
+  const isFeastDay = (kind) => holidays[iso] === kind && holidays[addDays(iso, -1)] === kind && holidays[addDays(iso, -2)] !== kind;
   const month = Number(iso.slice(5, 7));
   const inMonths = (list) => !list || list.includes(month);
   if ((rule.periods || []).some(([from, to]) => iso >= from && iso <= to)) return true;
   if (!inMonths(rule.openMonths)) return true;
   if ((rule.yearly || []).includes(iso.slice(5))) return true;
   for (const kind of ['seollal', 'chuseok']) {
-    if (rule[kind] === 'all' ? PUBLIC_HOLIDAYS[iso] === kind : rule[kind] === 'day' && isFeastDay(iso, kind)) return true;
+    if (rule[kind] === 'all' ? holidays[iso] === kind : rule[kind] === 'day' && isFeastDay(kind)) return true;
   }
-  const holiday = Boolean(PUBLIC_HOLIDAYS[iso]);
+  const holiday = Boolean(holidays[iso]);
   const weekday = weekdayOf(iso);
   if (holiday && (rule.holiday === 'all' || (rule.holiday === 'closed' && weekday >= 1 && weekday <= 5))) return true;
   const regular = (d) => (inMonths(rule.weeklyMonths) && (rule.weekly || []).includes(weekdayOf(d)))
@@ -156,8 +180,16 @@ function closedByRule(rule, iso) {
   if (regular(iso)) return !(holiday && (shifts || rule.holiday === 'open'));
   if (!shifts || isOffDay(iso)) return false;
   // 연휴 때문에 미뤄진 쉬는 날 — 바로 앞에 이어진 쉬는 날들 가운데 "공휴일이라 연 정기 휴무일"이 있으면 오늘 쉰다.
-  for (let d = addDays(iso, -1); isOffDay(d); d = addDays(d, -1)) if (PUBLIC_HOLIDAYS[d] && regular(d)) return true;
+  for (let d = addDays(iso, -1); isOffDay(d); d = addDays(d, -1)) if (holidays[d] && regular(d)) return true;
   return false;
+}
+
+/** 확정 표로 닫는 날. 표 밖의 날은 공휴일일 수도 아닐 수도 있어, 어느 쪽으로든 닫을 수 있으면 닫는 날로 본다. */
+function isClosedOn(rule, iso) {
+  if (closedByRule(rule, iso, PUBLIC_HOLIDAYS)) return true;
+  if (isHolidayKnown(iso)) return false;
+  if (iso <= EXPECTED_THROUGH) return closedByRule(rule, iso, EXPECTED_HOLIDAYS);
+  return ['closed', 'all'].includes(rule.holiday) || Boolean(rule.seollal || rule.chuseok);
 }
 
 /**
@@ -168,30 +200,49 @@ function closedByRule(rule, iso) {
  * @returns {'gone'|'closed'|null}
  */
 export function closedReason(name, dateISO) {
-  const rule = placeEntry(name)?.rule;
-  if (!rule) return null;
   const iso = isIsoDate(dateISO) ? dateISO : null;
-  if (rule.gone) return rule.until && iso && iso > rule.until ? null : 'gone';
-  return iso && closedByRule(rule, iso) ? 'closed' : null;
+  const reasons = placeEntries(name).map(({ rule }) => {
+    if (rule.gone) return rule.until && iso && iso > rule.until ? null : 'gone';
+    return iso && isClosedOn(rule, iso) ? 'closed' : null;
+  });
+  return reasons.find(Boolean) || null;
 }
 
 const toMin = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
-/**
- * 그날 들어갈 수 있는 시각(분). 모르는 곳이나 날짜가 없으면 null.
- * @returns {{ open: number, last: number }|null}
- */
-export function visitWindow(name, dateISO) {
+const LAST_MIN = 24 * 60 - 1;
+const CLOSE_AFTER_LAST_MAX = 60;
+const hoursOn = (rule, iso) => (rule.hours || []).find((h) => (!h.months || h.months.includes(Number(iso.slice(5, 7)))) && (!h.weekdays || h.weekdays.includes(weekdayOf(iso))));
+
+/** 그날 늦어도 나와야 하는 시각(분). 모르는 곳이면 null. */
+export function closingMin(name, dateISO) {
   if (!isIsoDate(dateISO)) return null;
-  const month = Number(dateISO.slice(5, 7));
-  const row = (placeEntry(name)?.rule.hours || []).find((h) => (!h.months || h.months.includes(month)) && (!h.weekdays || h.weekdays.includes(weekdayOf(dateISO))));
-  return row ? { open: toMin(row.open), last: row.last ? toMin(row.last) : row.close ? toMin(row.close) - 30 : 24 * 60 - 1 } : null;
+  const ends = placeEntries(name).flatMap(({ rule }) => {
+    const row = hoursOn(rule, dateISO);
+    if (!row || rule.entryOnly) return [];
+    return row.close ? [toMin(row.close)] : row.last ? [Math.min(LAST_MIN, toMin(row.last) + CLOSE_AFTER_LAST_MAX)] : [];
+  });
+  return ends.length > 0 ? Math.min(...ends) : null;
 }
 
-/** 여행 날마다 그 도시에서 쉬는 곳 이름(긴 지시문용). 날짜가 없으면 빈 목록. */
+/**
+ * 그날 들어갈 수 있는 시각(분). 모르는 곳이나 날짜가 없으면 null.
+ * @param {number} [stay] 거기서 적어도 머물 시간(분) — 문 닫기 전에 그만큼 볼 수 있는 때까지만 들어간다.
+ * @returns {{ open: number, last: number }|null}
+ */
+export function visitWindow(name, dateISO, stay = 0) {
+  if (!isIsoDate(dateISO)) return null;
+  const rows = placeEntries(name).map(({ rule }) => hoursOn(rule, dateISO)).filter(Boolean);
+  if (rows.length === 0) return null;
+  const close = closingMin(name, dateISO);
+  const last = Math.min(...rows.map((row) => (row.last ? toMin(row.last) : row.close ? toMin(row.close) - 30 : LAST_MIN)));
+  return { open: Math.max(...rows.map((row) => toMin(row.open))), last: close === null ? last : Math.min(last, close - stay) };
+}
+
+/** 여행 날마다 그 도시에서 쉬는 곳과 없어진 곳의 이름(긴 지시문용). 날짜가 없으면 빈 목록. */
 export function closedPlacesByDate(startDate, days, cities) {
   if (!isIsoDate(startDate)) return [];
   const wanted = new Set(cities);
-  const places = [...new Set(BY_NAME.values())].filter((p) => wanted.has(p.city) && !p.rule.gone);
+  const places = [...new Set(BY_NAME.values())].filter((p) => wanted.has(p.city));
   return Array.from({ length: Math.max(0, Math.min(14, Number(days) || 0)) }, (_, i) => {
     const date = addDays(startDate, i);
     return { day: i + 1, date, weekday: weekdayName(date), closed: places.filter((p) => closedReason(p.name, date)).map((p) => p.name) };

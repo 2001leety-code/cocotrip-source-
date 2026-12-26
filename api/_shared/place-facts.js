@@ -20,17 +20,17 @@ export const PLACE_FACTS = Object.freeze({
     feeKRW: 3000, closed: '화요일(공휴일이면 열고, 공휴일이 끝난 첫날에 쉼)', hours: '11~2월 09:00~17:00, 마지막 입장 16:00', limits: '',
     source: '궁능유적본부 royal.khs.go.kr', checkedOn: C,
     // 3~10월 시각은 같은 공식 화면에서 2026-12-25 에 더 확인했다.
-    rule: { weekly: [2], holiday: 'shift', hours: [{ months: [11, 12, 1, 2], open: '09:00', last: '16:00' }, { months: [6, 7, 8], open: '09:00', last: '17:30' }, { open: '09:00', last: '17:00' }] },
+    rule: { weekly: [2], holiday: 'shift', hours: [{ months: [11, 12, 1, 2], open: '09:00', last: '16:00', close: '17:00' }, { months: [6, 7, 8], open: '09:00', last: '17:30' }, { open: '09:00', last: '17:00' }] },
   },
   'N서울타워 (남산)': {
     also: ['N서울타워'], feeKRW: 29000, closed: '2027년 1~3월 전망대 공사로 휴관(아래 플라자는 영업)', hours: '평일 10:00~22:30, 주말 10:00~23:00', limits: '',
     source: '한국관광공사 VisitKorea, YTN 2026-12-03 알림', checkedOn: C,
     ruleFor: ['N서울타워', 'N서울타워 전망대', '남산서울타워', '남산타워', '남산 N서울타워', '남산 서울타워'],
-    rule: { periods: [['2027-01-01', '2027-03-31']], hours: [{ open: '10:00', last: '22:00' }] },
+    rule: { periods: [['2027-01-01', '2027-03-31']], hours: [{ open: '10:00', last: '22:00', close: '22:30' }] },
   },
   '만천하스카이워크': {
     feeKRW: 4000, closed: '화요일(공휴일이면 엶)', hours: '겨울 09:00~17:00, 매표 16:00까지', limits: '당일 현장 발권만', source: '단양관광공사 dytc.or.kr', checkedOn: C,
-    rule: { weekly: [2], holiday: 'open', hours: [{ open: '09:00', last: '16:00' }] },
+    rule: { weekly: [2], holiday: 'open', hours: [{ open: '09:00', last: '16:00', close: '17:00' }] },
   },
   '고수동굴': { feeKRW: 11000, closed: '없음', hours: '09:00부터, 마지막 입장 17:00', limits: '', source: '한국관광공사 2026-07', checkedOn: C },
   '단양강 잔도': { feeKRW: 0, closed: '없음', hours: '', limits: '', source: '한국관광공사', checkedOn: C },
@@ -40,12 +40,14 @@ export const PLACE_FACTS = Object.freeze({
   '임진각 평화곤돌라': {
     also: ['임진각_평화곤돌라'], feeKRW: 12000, closed: '분기 점검(3·6·9·12월 첫 월요일), 국가안전점검 2027-01-18~20 (closed-days.js)', hours: '09:00~18:00, 매표 17:30까지',
     limits: '일반 캐빈 왕복. 어린이 10,000, 크리스탈 캐빈 15,000/13,000. 보안서약서와 신분증(외국인은 여권)이 필요하고 강한 바람에는 멈춤', source: '파주임진각평화곤돌라 dmzgondola.com', checkedOn: C,
+    ruleFor: ['임진각 평화곤돌라', '파주임진각평화곤돌라', '평화곤돌라', 'DMZ 평화곤돌라'],
+    rule: { nth: [{ weekday: 1, n: [1], months: [3, 6, 9, 12] }], periods: [['2027-01-18', '2027-01-20']], hours: [{ open: '09:00', last: '17:30', close: '18:00' }] },
   },
   '오두산 통일전망대': {
     also: ['오두산통일전망대'], feeKRW: 0, closed: '월요일. 1월 1일·설·추석은 확인 못 함', hours: '11~2월 09:00~16:30, 3~10월 09:00~17:00',
     limits: '2024-01-01부터 무료. 위 주차장이 좁아 주말이나 붐비는 날은 차가 못 올라갈 수 있음', source: '국립평화통일민주교육원, 한국관광공사 VisitKorea', checkedOn: C,
     // 월요일이 공휴일이면 다음 날 쉼·늦게 여는 시각은 경기관광공사 ggtour.or.kr 안내(2026-12-25). 두 안내의 시각이 달라 좁은 쪽을 쓴다.
-    rule: { weekly: [1], holiday: 'shift', hours: [{ months: [11, 12, 1, 2], open: '10:00', last: '16:00' }, { open: '09:30', last: '16:30' }] },
+    rule: { weekly: [1], holiday: 'shift', hours: [{ months: [11, 12, 1, 2], open: '10:00', last: '16:00', close: '16:30' }, { open: '09:30', last: '16:30', close: '17:00' }] },
   },
   '점심 — 통일동산': unchecked,
   '파주 프리미엄 아울렛': { feeKRW: 0, closed: '설날과 추석 당일', hours: '겨울 월~목 10:30~20:30, 금~일·공휴일 10:30~21:00, 식당 11:00부터', limits: '', source: '신세계사이먼 premiumoutlets.co.kr, 한국관광공사', checkedOn: C },
@@ -63,14 +65,14 @@ export const PLACE_FACTS = Object.freeze({
   '대릉원·첨성대': { feeKRW: 0, closed: '없음', hours: '09:00~22:00, 마지막 입장 21:30', limits: '천마총 안만 3,000원', source: '경주시 gyeongju.go.kr', checkedOn: C },
   '동궁과 월지 (안압지)': { also: ['동궁과 월지'], feeKRW: 3000, closed: '없음', hours: '09:00~22:00, 마지막 입장 21:30', limits: '', source: '경주시 gyeongju.go.kr', checkedOn: C },
   // 올인원 패스가 들르는 곳.
-  '경기전': { feeKRW: 3000, closed: '1월 1일', hours: '11~2월 09:00~18:00, 문 닫기 1시간 전까지 입장', limits: '정전 구역은 2026-03-26부터 2027년까지 공사로 닫음(끝나는 날 추후 안내)', source: '전주시 어진박물관 jeonju.go.kr/eojinmuseum', checkedOn: C, rule: { yearly: ['01-01'], hours: [{ open: '09:00', last: '17:00' }] } },
+  '경기전': { feeKRW: 3000, closed: '1월 1일', hours: '11~2월 09:00~18:00, 문 닫기 1시간 전까지 입장', limits: '정전 구역은 2026-03-26부터 2027년까지 공사로 닫음(끝나는 날 추후 안내)', source: '전주시 어진박물관 jeonju.go.kr/eojinmuseum', checkedOn: C, rule: { yearly: ['01-01'], hours: [{ open: '09:00', last: '17:00', close: '18:00' }] } },
   '전동성당': { feeKRW: 0, closed: '없음(미사 때는 안을 볼 수 없음)', hours: '09:00~17:00', limits: '미사 화~금 11:00, 토 16:00·18:00, 일 여러 번', source: '전주한옥마을 hanok.jeonju.go.kr', checkedOn: C },
   '전주한옥마을': { feeKRW: 0, closed: '없음', hours: '', limits: '', source: '전주한옥마을 hanok.jeonju.go.kr', checkedOn: C },
   '첨성대': { feeKRW: 0, closed: '없음', hours: '겨울 21:00까지, 여름 22:00까지', limits: '', source: '경주시 gyeongju.go.kr', checkedOn: C },
   '해동용궁사': { feeKRW: 0, closed: '없음', hours: '04:30~19:20, 입장 18:50까지', limits: '', source: '한국관광공사, 부산관광공사 visitbusan.net', checkedOn: C },
   '국제시장': { feeKRW: 0, closed: '일요일', hours: '09:00~20:00', limits: '', source: '한국관광공사, 부산관광공사 visitbusan.net', checkedOn: C, rule: { weekly: [0] } },
   '서울숲': { feeKRW: 0, closed: '없음', hours: '', limits: '', source: '서울의 공원 parks.seoul.go.kr', checkedOn: C },
-  '용두산공원·부산타워': { feeKRW: 12000, closed: '없음', hours: '10:00~22:00, 매표 21:30까지', limits: '공원은 무료, 타워만 12,000원', source: '부산관광공사 visitbusan.net', checkedOn: C, ruleFor: ['부산타워', '부산 다이아몬드타워'], rule: { hours: [{ open: '10:00', last: '21:30' }] } },
+  '용두산공원·부산타워': { feeKRW: 12000, closed: '없음', hours: '10:00~22:00, 매표 21:30까지', limits: '공원은 무료, 타워만 12,000원', source: '부산관광공사 visitbusan.net', checkedOn: C, ruleFor: ['부산타워', '부산 다이아몬드타워'], rule: { hours: [{ open: '10:00', last: '21:30', close: '22:00' }] } },
   '감천문화마을': { feeKRW: 0, closed: '없음', hours: '겨울 09:00~17:00 방문 권장', limits: '주민이 사는 마을이라 조용히', source: '부산관광공사 visitbusan.net', checkedOn: C },
   '자갈치시장 + 점심': { feeKRW: 0, closed: '첫째, 셋째, 다섯째 화요일', hours: '05:00~22:00', limits: '', source: '한국관광공사 2026-12-18, 부산관광공사', checkedOn: C, ruleFor: ['자갈치시장'], rule: { nth: [{ weekday: 2, n: [1, 3, 5] }] } },
   '반포한강공원과 잠수교': {
