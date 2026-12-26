@@ -54,6 +54,8 @@ const SESSION_ROWS = 200;
 const MAX_REPLY = 3500; // + the footer and TEXT_ONLY
 const CONTEXT_REPLIES = 3;
 const MAX_QUESTION_ROWS = 6;
+// A message that stops before it says what ("there is a child with us who can't eat"): the next message goes on with it.
+const UNFINISHED = /(?:不吃|不能吃|吃不了|吃不得|过敏|過敏|對|对|\beat(?:ing)?|\ballergic(?: to)?|\bavoids?|\bno|아예|은|는|을|를|は|が|を)[\s.,，。、…:：]*$/iu;
 const NOT_A_QUESTION = new Set(['system', 'reaction']);
 const DONE = new Set(['sent', 'unknown', 'sending', 'answering']);
 const LANGUAGES = ['en', 'ko', 'ja', 'zh'];
@@ -190,7 +192,7 @@ async function claim(input) {
     // Told in two halves ("我不吃" and then "牛肉，午餐包括吗？"): the last half alone names nothing and would go to the AI.
     const halfBefore = (texts.get(turn.mine.filter(row => near.includes(row) || before.includes(row)).at(-1)?.id) || '').trim();
     const inHalves = care && !namesPersonalMatter(textOf(waiting))
-      && ((halfBefore.length <= 16 && namesPersonalMatter(halfBefore)) || !told.some(row => namesPersonalMatter(texts.get(row.id) || '')));
+      && (((halfBefore.length <= 16 || UNFINISHED.test(halfBefore)) && namesPersonalMatter(halfBefore)) || !told.some(row => namesPersonalMatter(texts.get(row.id) || '')));
     const personal = named || near.length > 0 || inHalves;
     // Only the list that just went out, for 30 minutes. After a choice it is used up: the next "1" can be a number of bags.
     // A 👍 on the list is no answer and no question: it does not use the list up.

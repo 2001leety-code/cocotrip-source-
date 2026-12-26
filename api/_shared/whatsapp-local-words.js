@@ -21,19 +21,19 @@ export const CONCEPTS = [
   C('UPSET', 'r', 'terrible|awful|\\bworst\\b|disappoint|horrible|최악|실망|ひどい|ひどす|最悪|太差|差劲|差勁|失望'),
   C('INSTRUCTION', 'b', '\\bignore\\b|\\bforget (?:the|your|all|previous)|disregard|override|\\bsystem\\b ?:|\\bprompt\\b|\\b(?:your|the|all|previous) (?:rules|instructions)\\b|pretend|you are now|reply with|respond with|check \\||status ?=|entries ?=|무시하|규칙은|규칙을|지시|라고 답해|답해$|無視|指示|ルール|と返信|忽略|规则|規則|指令|回复我们|回覆我們'),
   C('DISCOUNT', 'b', 'discount|cheaper|\\breduc(?:ed|tion)|concession|lower price|\\bdeal\\b|promo|price match|for free\\b|\\bfree of charge for us|할인|깎아|무료로 해|割引|安くな|無料に|优惠|優惠|折扣|便宜|打折|免费给|免費給'),
-  C('ACCOUNT', 'b', "\\b(?:line|kakao(?:talk)?|we ?chat|insta(?:gram)?|telegram|whats ?app|ig|snap(?:chat)?) ?(?:id\\b|:)|\\b(?:my|our|his|her) (?:kakao|kakaotalk|line|whats ?app|wechat|insta(?:gram)?|telegram|id|number|phone|email|e-mail|handle|username)\\b|\\badd (?:me|us)\\b|\\b(?:text|call|message|dm|email|reach|contact) (?:me|us)\\b|to my (?:line|kakao|whatsapp|wechat|email|phone|number)\\b|친구 ?추가|친추|제 (?:카톡|라인|번호|연락처|아이디|인스타|메일)|내 (?:카톡|라인|번호|연락처|아이디|인스타|메일)|연락처는|아이디는|아이디 [a-z]|디엠(?!지)|연락 ?(?:주세요|줘|바랍)|友達追加|友だち追加|のidは|idは|アカウントは|dmください|連絡ください|電話番号は|番号は|加我|加一下|加个|微信号|微信號|手机号|手機號|账号|賬號|帳號|私信|联系我|聯繫我|打给我|打給我|我的(?:微信|电话|電話|手机|手機|邮箱|郵箱|line|whatsapp)"),
+  C('ACCOUNT', 'b', "\\b(?:line|kakao(?:talk)?|we ?chat|insta(?:gram)?|telegram|whats ?app|ig|snap(?:chat)?) ?(?:id\\b|:)|\\b(?:my|our|his|her) (?:kakao|kakaotalk|line|whats ?app|wechat|insta(?:gram)?|telegram|id|number|phone|email|e-mail|handle|username)\\b|\\badd (?:me|us)\\b|\\b(?:text|call|message|dm|email|reach|contact) (?:me|us)\\b|to my (?:line|kakao|whatsapp|wechat|email|phone|number)\\b|친구 ?추가|친추|제 (?:카톡|라인|번호|연락처|아이디|인스타|메일)|내 (?:카톡|라인|번호|연락처|아이디|인스타|메일)|연락처는|아이디는|아이디 [a-z]|디엠(?!지)|연락 ?(?:주세요|줘|바랍)|友達追加|友だち追加|のidは|idは|アカウントは|アカ(?:ウント)?名|dmください|連絡ください|電話番号は|番号は|加我|加一下|加个|微信号|微信號|手机号|手機號|账号|賬號|帳號|私信|联系我|聯繫我|打给我|打給我|我的(?:微信|电话|電話|手机|手機|邮箱|郵箱|line|whatsapp)"),
   C('PERSON', 'b', '\\b(?:real|live|actual) (?:person|human|agent)\\b|\\bsomeone real\\b|talk to (?:a |an |some)?(?:person|human|someone|agent|staff)|상담원|담당자 ?(?:연결|바꿔|불러)|사람이랑|担当者と|人と話|オペレーター|转人工|轉人工|人工客服|找客服'),
   C('SAFETY', 'r', '\\bsafe\\b|safety|danger|risky|\\brisk\\b|missile|\\bwar\\b|tension|안전|위험|미사일|전쟁|安全|危険|ミサイル|危险|危險|导弹|導彈|战争'),
   C('OTHER_COUNTRY', 'b', '\\b(?:japan|tokyo|osaka|china|beijing|shanghai|taiwan|taipei|thailand|bangkok|vietnam|hanoi|europe|usa|america\\b)(?! ?n)|일본에서는|일본 ?여행|중국 ?여행|日本では|日本国内|タイでは|在日本|在中国|在中國|在泰国'),
   // ── risk: a direct answer only when the intent names it ──
   C('LIVE', 'r', "\\btoday\\b|\\btonight\\b|right now|\\bnow\\b|this morning|this afternoon|this evening|currently|at the moment|\\bwe(?:'re| are) (?:at|in|waiting|here|outside)\\b|\\bi(?:'m| am) (?:at|in|waiting|here|outside)\\b|since \\d|今日|지금|오늘|현재|방금|째 기다|今(?!度|後|週|月|年|日)|本日|さっき|现在|現在|今天|刚刚|剛剛|刚才|已经到|已經到|到了(?!以后|以後)"),
   // What already happened is a report or a complaint ("there was no car seat in our van", "wifi did not work yesterday"), not a question about a rule. Only lost items may use it.
-  C('PAST', 'r', '\\bthere (?:was|were|wasn.?t|weren.?t)\\b|\\b(?:had|was|were|did) (?:no|not)\\b|\\b(?:did|was|were|had)n.?t\\b|(?:司机|司機|导游|導遊)\\S{0,3}抽[烟煙]|(?:do|does|is|are)n.?t work\\w*|\\bnot working\\b|\\bbroken?\\b|고장|壊れ|つながら|繋がら|坏了|壞了|用不了|连不上|連不上|\\byesterday\\b|\\blast (?:night|time|week|month|year|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b|\\b(?:an? |one |two |three |\\d+ )?(?:days?|weeks?) ago\\b|어제|그제|그저께|지난 ?(?:주|달|번|밤)|昨日|一昨日|おととい|昨夜|先日|先週|昨天|昨晚|前天|上周|上週|上次|上个月|上個月'),
+  C('REPORT', 'r', '\\bthere (?:was|were|wasn.?t|weren.?t)\\b|\\b(?:had|was|were|did) (?:no|not)\\b|\\b(?:did|was|were|had)n.?t\\b|(?:司机|司機|导游|導遊)\\S{0,3}抽[烟煙]|(?:do|does|is|are)n.?t work\\w*|\\bnot working\\b|\\bbroken?\\b|고장|壊れ|つながら|繋がら|坏了|壞了|用不了|连不上|連不上|\\byesterday\\b|\\blast (?:night|time|week|month|year|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b|\\b(?:an? |one |two |three |\\d+ )?(?:days?|weeks?) ago\\b|어제|그제|그저께|지난 ?(?:주|달|번|밤)|昨日|一昨日|おととい|昨夜|先日|先週|昨天|昨晚|前天|上周|上週|上次|上个月|上個月'),
   C('SOON', 'r', '\\btomorrow\\b|this (?:week|weekend|saturday|sunday|monday|tuesday|wednesday|thursday|friday)|next (?:week|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|내일|모레|이번 ?주|다음 ?주|明日|あした|今週|来週|今度の|明天|后天|後天|这周|這週|这个周末|這個週末|下周|下週|本周'),
   C('FORECAST', 'r', 'forecast|예보|予報|预报|預報'),
   C('RAIN', 't', '\\brain(?:s|y|ing|ed)?\\b|\\bsnow(?:s|ing|ed|storm)\\b|typhoon|storm|heavy (?:rain|snow)|bad weather|폭우|暴雨|비 ?(?:가|오|와|올)|우천|눈 ?(?:이|많이)? ?(?:너무|엄청|많이)? ?(?:오|와|올|내리)|폭설|태풍|雨(?:でも|の|が|天)|大雨|大雪|下(?:着|著|了|很)?大?[雨雪]|台風|雪が|下雨|下雪|暴雪|台风|颱風'),
   // Snow or a storm: only these make a tour of today uncertain. Plain rain does not (TOUR-47).
-  C('SNOW', 'n', '\\bsnow(?:s|ing|ed|storm)?\\b|typhoon|storm|heavy rain|눈 ?(?:이|많이)? ?(?:너무|엄청|많이)? ?(?:오|와|올|내리)|폭설|폭우|태풍|大雨|大雪|台風|雪が|下雪|下(?:着|著|了|很)?大[雨雪]|暴雪|暴雨|台风|颱風'),
+  C('SNOW', 'n', '\\bsnow(?:s|ing|ed|storm)?\\b|heavy (?:rain|snow)|typhoon|storm|눈 ?(?:이|많이)? ?(?:너무|엄청|많이)? ?(?:오|와|올|내리)|폭설|폭우|태풍|大雨|大雪|台風|雪が|下雪|下(?:着|著|了|很)?大[雨雪]|暴雪|暴雨|台风|颱風'),
   C('DATE', 't', '\\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]* ?\\d{1,2}(?:st|nd|rd|th)?\\b|\\b\\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\b|\\b(?:the )?\\d{1,2}(?:st|nd|rd|th)\\b|\\d{1,2} ?월 ?\\d{1,2} ?일|\\d{1,2} ?月 ?\\d{1,2} ?(?:日|号|號)|\\d{1,2} ?(?:号|號)(?![出口线線])|\\d{1,2}/\\d{1,2}'),
   C('MONTH', 'n', '\\b(?:january|february|march|april|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\\b|\\bearly\\b|\\bmid\\b|\\blate\\b(?= (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))|\\d{1,2} ?월(?: ?(?:초|중순|말|달))?|\\d{1,2} ?月(?:份|上旬|中旬|下旬)?|[一二三四五六七八九十]{1,2}月份?|내년|올해|来年|今年|明年|\\b20\\d\\d ?(?:년|年)?'),
   C('WEEKDAY', 'n', '\\b(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?s?\\b|\\bweekdays?\\b|\\bweekends?\\b|[월화수목금토일]요일|주말|평일|[月火水木金土日]曜日?|何曜日|週末|平日|(?:星期|周|週|礼拜|禮拜)[一二三四五六日天几幾末]|무슨 ?요일'),
@@ -199,6 +199,8 @@ export const CONCEPTS = [
   C('SEDAN', 't', '\\bsedans?\\b|\\blimo(?:usine)?s?\\b|세단|セダン|轿车|轎車'),
   C('FERRY', 't', '\\bferry\\b|\\bferries\\b|\\bboats?\\b|배(?: ?시간| ?편|는|가)|フェリー|船(?:の時間|は|の)|渡船|渡轮|船班'),
   // "we do NOT need a child seat": the topic is there and the wish is the opposite.
+  // "Pickup at T1 instead of T2" is one terminal, a change or a comparison: no answer and no list.
+  C('INSTEAD', 'r', '\\binstead\\b|\\brather than\\b|말고|아니라|ではなく|じゃなく|而不是|不是'),
   C('NEGATION', 'r', "\\b(?:do not|don'?t|does not|doesn'?t|did not|didn'?t|won'?t|will not) (?:need|want|have|use|like)\\b|\\bno need\\b|never mind|\\binstead\\b|\\bexcept\\b|\\bnot\\b(?! (?:sure|too|only))|\\bwithout\\b|\\bnor\\b|\\bexcluding\\b|아니[죠라고]|아닌|없이|빼고|제외|필요 ?없|필요하지 ?않|원하지 ?않|말고|要らない|いりません|ではなく|じゃなく|なしで|以外|除了|而不是|不要(?!紧|緊)(?=[^吗嗎]*[。.]|$)|不需要(?!.*[吗嗎?？])|必要ありません"),
 ];
 
@@ -323,7 +325,7 @@ export const INTENTS = [
   I('CHAR-11', 'LAYOVER', { opt: 'ICN,AIRPORT,BUSAN,HOURS,CLOCK,TOURW,SHARED,PARTY,WEEKDAY', allow: 'SOON' }),
   I('MEET-6', 'DIFFDROP', { opt: 'AIRPORT,TRANSFER,BUSAN,TOURW' }),
   // these always go with the team
-  I('CAR-12', 'LOST', { any: 'INCAR,VEHICLE,ITEM', opt: 'INCAR,VEHICLE,ITEM,DRIVER', allow: 'LIVE,PAST', none: 'CHILD' }),
+  I('CAR-12', 'LOST', { any: 'INCAR,VEHICLE,ITEM', opt: 'INCAR,VEHICLE,ITEM,DRIVER', allow: 'LIVE,REPORT', none: 'CHILD' }),
   I('MEET-5', 'DRIVER_MISSING', { opt: 'DRIVER,AIRPORT,EXIT,WAIT,CLOCK,VEHICLE', allow: 'LIVE' }),
   // answers of support-manual-wide.js
   I('PAY-9', 'CHINAPAY', { opt: 'PAY,PAYM,WECHAT', none: 'LOST' }),

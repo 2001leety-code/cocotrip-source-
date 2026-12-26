@@ -409,14 +409,18 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     expect(context.sent[1].text).not.toContain(byId.get('CAR-3')?.en);
   });
   it('a diet told in two halves, each answered on its own, reaches neither the AI nor a list', async () => {
-    const context = setup();
-    await context.ask('我不吃');
-    const before = context.prompts.length;
-    context.advance(5 * 60_000);
-    await context.ask('牛肉，午餐包括吗？');
-    expect(context.prompts).toHaveLength(before);
-    expect(context.rows().at(-1)).toMatchObject({ reason: 'personal', personal: true, menu: [] });
-    expect(JSON.stringify(context.translations)).not.toContain('牛肉');
+    for (const [first, second, word] of [['我不吃', '牛肉，午餐包括吗？', '牛肉'], ['我们这次一起去的客人里面有一个小朋友不吃', '牛肉，午餐包括吗？', '牛肉'],
+      ['There is somebody in our group of four who really cannot eat', 'beef, is lunch included?', 'beef']]) {
+      FROM = String(Number(FROM) + 1); SESSION = sessionDocId('222', FROM);
+      const context = setup();
+      await context.ask(first);
+      const before = context.prompts.length;
+      context.advance(5 * 60_000);
+      await context.ask(second);
+      expect(context.prompts, second).toHaveLength(before);
+      expect(context.rows().at(-1), first).toMatchObject({ reason: 'personal', personal: true, menu: [] });
+      expect(JSON.stringify(context.translations)).not.toContain(word);
+    }
   });
   it('a thumbs-up on the list does not use the list up', async () => {
     const context = setup();

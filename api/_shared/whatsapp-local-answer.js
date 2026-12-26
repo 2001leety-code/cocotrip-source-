@@ -27,6 +27,7 @@ const COMPILED = CONCEPTS.map(c => ({ ...c, re: new RegExp(longestFirst(MORE[c.n
 const FILL = Object.fromEntries(Object.entries(FILLER).map(([lang, re]) => [lang, new RegExp(longestFirst(re.source), 'gu')]));
 // A long wording hides a shorter one inside it, but never a word that stops an answer ("T1改到T2" is a change, not two terminals). The one real exception:
 const BLOCK_INSIDE = { CHANGE: 'MONEYCHANGE' };
+const ALWAYS = new Set(['SNOW', 'RAINFALL', 'INSTEAD', 'REPORT']);
 const KIND = new Map(CONCEPTS.map(c => [c.name, c.kind]));
 // A way to reach somebody, by its shape: no answer and no menu, a person reads it.
 const CONTACT_SHAPE = /@|https?:|\bwww\.|[a-z0-9]_[a-z0-9]|\d(?:[\s().-]{0,2}\d){6,}|\b[a-z]{2,}\d{2,}\b|\b\d{3,}[a-z]{2,}\b|\b[a-z]+[.-][a-z]+\b(?<!wi-fi|e-arrival|k-eta|t-money|e-sim|check-in|drop-off|pick-up|full-day|day-trip|one-time|one-off|auto-renew)/iu;
@@ -34,17 +35,18 @@ const WORD_END = /^(?:'?s|es|e?d|ing|e?rs?|ly|'s)?$/;
 const PARTY = /\b(?:family|group|party) of (\d{1,2})\b(?! ?(?:people|adults?|guests?|friends?))|\b(?:for |are |were )?(\d{1,2}) ?(?:people|persons?|adults?|pax|guests?|of us|girls|boys|friends|ppl)\b|(?:大人|성인|어른)? ?(\d{1,2}) ?(?:명|인(?!승)|名|人|位|个人|個人)/giu;
 const CJK_LETTER = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu;
 const OTHER_LETTER = /(?![\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}a-z])\p{L}/gu;
-// The fixed price of a day tour is for one Staria with up to 7 guests. A larger number, a larger vehicle or a number that nobody explains: the booking page and our team.
+// The fixed price of a day tour is for one Staria with up to 7 guests. A large number, a larger vehicle or a number that nobody explains: the booking page and our team.
 const BIG_PARTY = /\b(?:eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|eighteen|twenty|thirty|dozen|sprinters?|solati|minibus|mini ?bus|bus(?:es)?|coach)\b|스프린터|쏠라티|버스|여덟|아홉|열 ?\S{0,2} ?(?:명|분|사람)|스무|단체|スプリンター|バス|団体|[八九十百]\S? ?(?:人|名|位|个|個)|大巴|中巴|巴士|团体|團體/u;
 // A second group of people ("6 people and two more guests"): the sum is a person's work.
 const COUNT_WORD = /\b(?:one|two|three|four|five|six|seven)\b|(?:[한두세네]|다섯|여섯|일곱) ?(?:명|분|사람)|[一二两兩三四五六七] ?(?:人|名|位|个人|個人)/gu;
 // With a number of people in the message, any other word for people can mean more of them: "6 friends and the two of us", "6명하고 부모님".
-const OTHER_PEOPLE = /\b(?:more|plus|another|extra|additional|us|me|myself|ourselves|people|persons?|adults?|kids?|child\w*|bab(?:y|ies)|toddlers?|infants?|guests?|friends?|parents|couples?|wife|husband|partner|spouse|girlfriend|boyfriend|seniors?|famil(?:y|ies)|brothers?|sisters?|siblings|cousins?|aunts?|uncles?|teen\w*|mother|father|mom|mum|dad|son|sons|daughters?|grand\w+|colleagues?|others)\b|[+&]|(?:명|분|인) ?(?:더|하고|이랑|랑|과|와|에다|이서)|추가|친구|부모|엄마|아빠|어머니|아버지|아이|아기|가족|남편|아내|동생|언니|오빠|누나|もう|さらに|追加|名(?:と|に|、)|人と|私|友達|友人|家族|両親|子ども|子供|夫|妻|再加|另外|还有|還有|加上|[和跟带帶加连連]我|我[和跟]|朋友|父母|家人|家庭|孩子|小孩|老公|老婆|太太/u;
+const OTHER_PEOPLE = /\b(?:more|plus|another|extra|additional|us|me|myself|ourselves|people|persons?|adults?|kids?|child\w*|bab(?:y|ies)|toddlers?|infants?|guests?|friends?|parents|couples?|wife|husband|partner|spouse|girlfriend|boyfriend|seniors?|famil(?:y|ies)|brothers?|sisters?|siblings|cousins?|aunts?|uncles?|teen\w*|mother|father|mom|mum|dad|son|sons|daughters?|grand\w+|colleagues?|others|years? old|year-olds?|strollers?|(?:car|booster|baby) seats?)\b|유모차|카시트|\d ?(?:살|세|개월)|\d ?(?:歳|才|か月|岁|歲|个月|個月)|ベビーカー|チャイルドシート|婴儿|嬰兒|座椅|[+&]|(?:명|분|인) ?(?:더|하고|이랑|랑|과|와|에다|이서)|추가|친구|부모|엄마|아빠|어머니|아버지|아이|아기|가족|남편|아내|동생|언니|오빠|누나|もう|さらに|追加|名(?:と|に|、)|人と|私|友達|友人|家族|両親|子ども|子供|夫|妻|再加|另外|还有|還有|加上|[和跟带帶加连連]我|我[和跟]|朋友|父母|家人|家庭|孩子|小孩|老公|老婆|太太/u;
 const COUNTED = /\b(?:one|two|three|four|five|six|seven) (?:people|persons?|adults?|guests?|friends?|of us)\b/u;
 const ONLY_TALK = /\b(?:tell|let|give|send|show|help|quote|email|inform) (?:us|me)\b|\bfor (?:us|me)\b(?! (?:and|plus))/gu;
-// One vehicle takes seven. Up to six the guest who writes still fits in, whether counted or not. With seven the message must not leave that open: "my 7 friends and I", "a group of 7 with me", "7명 데리고" are eight.
-const SEVEN = /(?<!\d)7(?!\d)|\bseven\b|일곱|七/u;
-const MAYBE_ONE_MORE = /\b(?:i|me|my|mine|with|bring\w*|tak(?:e|es|ing)|hav(?:e|ing)|has|lead\w*|guid\w*|escort\w*|join\w*|friends?|guests?|girls|boys|clients?|customers?|students?)\b|저(?!희)|제가|제 |나[는도와랑]|내가|데리|데려|모시|私(?!たち|達)|僕(?!たち|ら)|俺|連れ|案内|我(?!们|們)|带|帶/u;
+// One vehicle takes seven, and guests leave themselves or a baby out of the number ("나하고 성인 7명", "7 adults and a 2 year old").
+// So a price goes out by itself only for up to five: with the one or two who were forgotten they still fit. Six and seven get the booking page and our team.
+const SURE_PARTY = 5;
+const SIX_OR_SEVEN = /\b(?:six|seven)\b|여섯|일곱|[六七] ?(?:人|名|位|个|個)/u;
 const languageOf = t => (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(t) ? 'ja' : /\p{Script=Hangul}/u.test(t) ? 'ko' : /\p{Script=Han}/u.test(t) ? 'zh' : 'en');
 
 function analyse(text) {
@@ -59,8 +61,8 @@ function analyse(text) {
   for (const s of spans) if (!kept.some(k => k.from <= s.from && k.to >= s.to && (k.to - k.from) > (s.to - s.from))) kept.push(s);
   const found = new Set(kept.map(s => s.name));
   for (const s of spans) if (KIND.get(s.name) === 'b' && !kept.some(k => k.name === BLOCK_INSIDE[s.name] && k.from <= s.from && k.to >= s.to)) found.add(s.name);
-  // "Pickup at T1 instead of T2" is one terminal, though the two terminals are one long wording.
-  if (/\binstead\b|\brather than\b|말고|아니라|ではなく|じゃなく|而不是|不是/u.test(t)) found.add('NEGATION');
+  // These say what kind of day or question it is, so they count also inside a longer wording ("heavy snow", "T1 instead of T2").
+  for (const s of spans) if (ALWAYS.has(s.name)) found.add(s.name);
   const covered = new Uint8Array(t.length);
   for (const s of kept) covered.fill(1, s.from, s.to);
   // What nobody explains.
@@ -86,7 +88,7 @@ function analyse(text) {
   const groups = parties.length + (rest.match(COUNT_WORD) || []).length;
   let others = t.replace(ONLY_TALK, ' ').replace(COUNTED, ' ');
   for (const s of parties) others = others.replace(t.slice(s.from, s.to), ' ');
-  const smallParty = groups < 2 && (!groups || !OTHER_PEOPLE.test(others)) && parties.every(s => s.n > 0 && s.n <= 7) && !BIG_PARTY.test(t) && !/\d/.test(rest) && !(SEVEN.test(t) && MAYBE_ONE_MORE.test(t));
+  const smallParty = groups < 2 && (!groups || !OTHER_PEOPLE.test(others)) && parties.every(s => s.n > 0 && s.n <= SURE_PARTY) && !BIG_PARTY.test(t) && !SIX_OR_SEVEN.test(t) && !/\d/.test(rest);
   return { lang, found, left, cjkLeft, smallParty, contact: CONTACT_SHAPE.test(t) || numbers.length > 0 };
 }
 
@@ -127,8 +129,9 @@ export function decide(text) {
   const ids = [...new Set(fired.flatMap(i => i.ids))].slice(0, MAX_IDS);
   if (fired.length && !unused.length && !risky.length && !left) return { decision: 'answer', why: 'full', lang: a.lang, ids };
   const why = !fired.length ? 'nothing-fired' : unused.length ? `unused:${unused.join(',')}` : risky.length ? `risk:${risky.join(',')}` : `left:${left}`;
-  // Never a menu beside something live. A price is never offered: a person reads what the trip is.
-  const options = a.found.has('LIVE') ? [] : ids.filter(id => TITLES[id]);
+  // Never a menu beside something live, a report ("your WiFi doesn't work") or a comparison. A price is never offered: a person reads what the trip is.
+  const quiet = a.found.has('LIVE') || a.found.has('INSTEAD') || (a.found.has('REPORT') && !a.found.has('LOST'));
+  const options = quiet ? [] : ids.filter(id => TITLES[id]);
   return options.length ? { decision: 'menu', why, lang: a.lang, ids: options } : none(why);
 }
 

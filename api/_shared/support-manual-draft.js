@@ -78,7 +78,7 @@ const CHAT = { en: 'Please write to us any time you have a question.', ko: '궁�
   ja: 'ご不明な点がありましたら、いつでもご連絡ください。', zh: '如有任何问题，欢迎随时给我们留言。' };
 
 // Food safety: a message that names a diet or an allergy always gets the entry that promises nothing.
-export const DIETARY = /halal|vegan|peanut|shellfish|(?:can ?not|can['’]?t) eat|(?:do not|don['’]?t|does not|doesn['’]?t|never) eat|못 ?먹|(?:고기|소고기|해산물|생선|계란|달걀|유제품|견과류?|매운).{0,8}안 ?먹|안 ?먹(?:어요|습니다|는|고|음)|食べられ|食べれな|(?:肉|魚|卵|海鮮|乳製品|ナッツ|辛いもの).{0,4}食べ(?:ない|ません)|不能吃|吃不了|不吃(?![饭飯早午晚中])|吃素|吃斋|吃齋|全素|vegetarian|allerg|alergi|gluten|c(?:o?e)liac|lactose|kosher|pork|할랄|비건|채식|알레르기|알러지|글루텐|유당|돼지고기|ハラール|ハラル|ヴィーガン|ビーガン|ベジタリアン|アレルギー|グルテン|乳糖|豚肉|清真|素食|纯素|純素|过敏|過敏|麸质|猪肉|豬肉/i;
+export const DIETARY = /halal|vegan|peanut|shellfish|(?:can ?not|can['’]?t) eat|(?:do not|don['’]?t|does not|doesn['’]?t|never) eat|못 ?먹|(?:고기|소고기|해산물|생선|계란|달걀|유제품|견과류?|매운).{0,8}안 ?먹|안 ?먹(?:어요|습니다|는|고|음)|食べられ|食べれな|(?:肉|魚|卵|海鮮|乳製品|ナッツ|辛いもの).{0,4}食べ(?:ない|ません)|不能吃|吃不了|不吃(?!饭|飯|[早午晚中](?:[饭飯]|餐(?!肉)))|吃素|吃斋|吃齋|全素|vegetarian|allerg|alergi|gluten|c(?:o?e)liac|lactose|kosher|pork|할랄|비건|채식|알레르기|알러지|글루텐|유당|돼지고기|ハラール|ハラル|ヴィーガン|ビーガン|ベジタリアン|アレルギー|グルテン|乳糖|豚肉|清真|素食|纯素|純素|过敏|過敏|麸质|猪肉|豬肉/i;
 export const FOOD_ENTRY = 'FOOD-2';
 // Money back and date changes: whatever the model picked, staff must check the product and the reason before sending.
 const REFUND_ENTRY = /^(?:CXL|CHG)-|^(?:TOUR-16|TOUR-47|TOUR-48|AIR-10|AIR-11|PAY-10|SHOW-4|SHOW-5|CHAR-8|PAY-2|PLAN-2|PLAN-3)$/;
