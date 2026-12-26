@@ -91,7 +91,7 @@ async function notifyOperatorDefault(text) {
 // Own daily ledger: a busy WhatsApp day never uses up the calls of the website chat, and the other way round.
 async function createChatModel(config) {
   const { createLlmModel, resolveLlmApiKey } = await import('./_shared/llm/index.js');
-  return createLlmModel(config, { role: 'chat', stage: 'whatsapp-auto', apiKey: resolveLlmApiKey('chat'), timeoutMs: AUTO_REPLY_LLM_TIMEOUT_MS, ledger: 'whatsapp' });
+  return createLlmModel(config, { role: 'chat', stage: 'whatsapp-auto', apiKey: resolveLlmApiKey('chat'), timeoutMs: AUTO_REPLY_LLM_TIMEOUT_MS, ledger: 'whatsapp', noThinking: true });
 }
 function recordChatUsage(model, result) {
   import('./_shared/apiUsageRecorder.js').then(m => m.recordUsageFromResponse('chat', model.modelId, result.response)).catch(() => {});
