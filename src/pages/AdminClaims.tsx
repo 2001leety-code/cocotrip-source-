@@ -103,6 +103,8 @@ export interface ClaimRow {
   } | null;
   responseWorkflow?: InquiryResponseWorkflow | null;
   ackWorkflow?: InquiryAckWorkflow | null;
+  /** 접수 메일에 함께 넣은 매뉴얼 답과 그 한국어 뜻(api/_shared/inquiry-auto-answer.js). */
+  autoAnswer?: { textKo?: string; text?: string } | null;
 }
 
 function formatTs(ts?: { toMillis(): number }): string {
@@ -446,6 +448,7 @@ export default function AdminClaims() {
       email={row.email}
       workflow={row.responseWorkflow}
       ackWorkflow={row.ackWorkflow}
+      autoAnswer={row.autoAnswer}
       short={onBack ? { onBack } : undefined}
       getIdToken={async () => {
         const token = await user?.getIdToken();

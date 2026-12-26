@@ -161,7 +161,7 @@ function InboxContent({
   const [detailLoading, setDetailLoading] = useState(false);
   const [page, setPage] = useState(0);
   const [channelFilter, setChannelFilter] = useState<
-    "all" | "email" | "whatsapp"
+    "all" | "email" | "whatsapp" | "instagram"
   >("all");
   const [query, setQuery] = useState("");
   const [order, setOrder] = useState<"newest" | "oldest">("newest");
@@ -231,7 +231,10 @@ function InboxContent({
             open && !next.messages.some((item) => item.id === open)
               ? prev.messages.find((item) => item.id === open)
               : undefined;
-          return kept ? { ...next, messages: [...next.messages, kept] } : next;
+          // An Instagram message that is gone from a complete list was taken back by the guest: its words must not stay on the screen.
+          return kept && (kept.channel !== "instagram" || next.possiblyTruncated)
+            ? { ...next, messages: [...next.messages, kept] }
+            : next;
         });
       }
     } catch {
@@ -561,6 +564,7 @@ function InboxContent({
                     <option value="all">{copy.allChannels}</option>
                     <option value="email">{copy.email}</option>
                     <option value="whatsapp">{copy.whatsapp}</option>
+                    {data.channels.some((item) => item.channel === "instagram") && <option value="instagram">{copy.instagram}</option>}
                   </select>
                 </label>
                 <label className="min-w-0 text-xs text-slate-300">
@@ -706,7 +710,7 @@ function InboxContent({
                               <p className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-100 [overflow-wrap:anywhere]">
                                 {detail.text || copy.emptyText}
                               </p>
-                              {detail.channel === "whatsapp" && isForeignText(detail.text) && (
+                              {detail.channel !== "email" && isForeignText(detail.text) && (
                                 <p className="mt-1 text-[13px] leading-5 text-slate-300">
                                   {detail.notForAi ? copy.notForAi : copy.noTranslation}
                                 </p>
@@ -756,6 +760,9 @@ function InboxContent({
                               transport={companyEmailReplyTransport}
                               onDirtyChange={setReplyDirty}
                             />
+                          )}
+                          {detail.channel === "instagram" && (
+                            <p className="mt-3 text-[13px] leading-5 text-slate-300">{copy.instagramReply}</p>
                           )}
                           {detail.channel === "whatsapp" &&
                             (!previewMode || whatsappReplyTransport) && (

@@ -48,6 +48,7 @@ interface Props {
   email?: string | null;
   workflow?: InquiryResponseWorkflow | null;
   ackWorkflow?: InquiryAckWorkflow | null;
+  autoAnswer?: { textKo?: string; text?: string } | null;
   getIdToken: () => Promise<string>;
   /** DEV 하네스 전용. 운영 빌드에서는 전달돼도 무시하고 인증 API만 사용한다. */
   devActionHandler?: InquiryResponseDevActionHandler;
@@ -127,7 +128,7 @@ export default function InquiryResponsePanel(props: Props) {
   return <InquiryResponsePanelState key={workflowVersion} {...props} justSent={justSent} onSent={() => setJustSent(true)} />;
 }
 
-function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, getIdToken, devActionHandler, short, justSent, onSent }: Props & { justSent: boolean; onSent: () => void }) {
+function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, autoAnswer, getIdToken, devActionHandler, short, justSent, onSent }: Props & { justSent: boolean; onSent: () => void }) {
   const subjectId = useId();
   const bodyId = useId();
   const initialResponse = visibleResponse(workflow);
@@ -296,18 +297,22 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, ge
     || (!email && !['sent', 'sending', 'outcome_unknown'].includes(delivery));
 
   const ackText = !ackWorkflow?.deliveryStatus ? '' : ackWorkflow.deliveryStatus === 'sent'
-    ? '접수 확인만 발송했습니다. 최종 견적·상담 답변은 아래에서 별도로 검토해 보내야 합니다.'
+    ? autoAnswer?.textKo
+      ? '접수 확인과 아래 안내를 한 통으로 보냈습니다. 최종 견적·상담 답변은 따로 보내야 합니다.'
+      : '접수 확인만 발송했습니다. 최종 견적·상담 답변은 아래에서 별도로 검토해 보내야 합니다.'
     : ackWorkflow.deliveryStatus === 'outcome_unknown'
       ? '접수 확인 메일의 결과만 불명확합니다. 최종 답변 완료로 처리되지 않았으며 자동 재발송도 하지 않습니다.'
       : ackWorkflow.deliveryStatus === 'manual_required'
         ? '자동 접수 확인은 중단됐습니다. 문의 내용과 연락처를 확인해 직접 처리하세요.'
         : '최종 견적·상담 답변 상태와는 별도로 관리됩니다.';
 
+  const sentAnswer = autoAnswer?.textKo && ackWorkflow?.deliveryStatus && ['sent', 'sending', 'outcome_unknown'].includes(ackWorkflow.deliveryStatus) ? autoAnswer : null;
+
   if (short) {
     return (
       <ShortAnswer target={email || '저장된 연락처'} delivery={delivery} state={SHORT_DELIVERY[delivery] || DELIVERY_LABELS[delivery] || delivery} busy={busy} writing={writing} locked={locked} hasDraft={hasDraft} justSent={justSent && delivery === 'sent'}
         canSend={canSendEmail} manualLabel={canMarkManual ? (email ? '밖에서 답했어요' : '전화나 왓츠앱으로 답했어요') : null} notice={notice}
-        ack={ackWorkflow?.deliveryStatus ? { tone: ['outcome_unknown', 'manual_required'].includes(ackWorkflow.deliveryStatus) ? 'warn' : 'plain', title: ACK_LABELS[ackWorkflow.deliveryStatus] || `자동 접수: ${ackWorkflow.deliveryStatus}`, text: ackText } : null}
+        ack={ackWorkflow?.deliveryStatus ? { tone: ['outcome_unknown', 'manual_required'].includes(ackWorkflow.deliveryStatus) ? 'warn' : 'plain', title: ACK_LABELS[ackWorkflow.deliveryStatus] || `자동 접수: ${ackWorkflow.deliveryStatus}`, text: ackText, sent: sentAnswer } : null}
         retry={delivery === 'retryable' ? `메일을 보내기 전에 실패해 저절로 다시 보낼 거예요.${currentWorkflow?.nextDeliveryAttemptAtMs ? ` 다음: ${formatWhen(currentWorkflow.nextDeliveryAttemptAtMs)}` : ''}` : null}
         draftNote={currentWorkflow?.lastDraftErrorCode && currentWorkflow.draftSource !== 'ai' ? 'AI가 답하지 않아 정해 둔 글을 넣었어요. 손님 글에 맞는지 봐 주세요.' : null}
         onBack={short.onBack} onGenerate={() => { void generate(); }} onCopy={() => { void copyDraft(); }} onSend={() => { void sendResponse(true); }} onManual={() => { void markManualSent(); }} onRetry={() => { void retry(); }} onResolve={(how) => { void resolveOutcome(how); }}
@@ -349,6 +354,15 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, ge
           <p className="mt-1 text-xs leading-5 opacity-80">
             {ackText}
           </p>
+          {sentAnswer && (
+            <div className="mt-2 border-t border-white/15 pt-2 text-[13px] leading-6">
+              <p className="font-semibold">접수 메일에 함께 넣은 안내 (한국어 뜻)</p>
+              <p className="whitespace-pre-wrap break-words">{sentAnswer.textKo}</p>
+              {sentAnswer.text && sentAnswer.text !== sentAnswer.textKo && (
+                <p className="mt-2 whitespace-pre-wrap break-words border-l-2 border-white/20 pl-3 opacity-80">{sentAnswer.text}</p>
+              )}
+            </div>
+          )}
           {ackWorkflow.lastDeliveryErrorCode && (
             <p className="mt-1 break-words text-xs opacity-70">코드: {ackWorkflow.lastDeliveryErrorCode}</p>
           )}

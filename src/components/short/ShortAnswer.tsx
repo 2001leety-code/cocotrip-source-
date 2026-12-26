@@ -14,7 +14,7 @@ export function ShortAnswer({ target, delivery, state, busy, writing, locked, ha
   justSent: boolean; canSend: boolean;
   /** 메일로 못 보내는 문의: 밖에서 답한 뒤 끝났다고 적는 단추. 없으면 null */
   manualLabel: string | null;
-  letter: ReactNode; ack: { tone: 'plain' | 'warn'; title: string; text: string } | null; retry: string | null; notice: AnswerNotice | null; draftNote: string | null;
+  letter: ReactNode; ack: { tone: 'plain' | 'warn'; title: string; text: string; sent?: { textKo?: string; text?: string } | null } | null; retry: string | null; notice: AnswerNotice | null; draftNote: string | null;
   onBack?: () => void; onGenerate: () => void; onCopy: () => void; onSend: () => void; onManual: () => void; onRetry: () => void; onResolve: (how: 'sent' | 'not_sent') => void;
 }) {
   const [sure, setSure] = useState(false);
@@ -41,7 +41,12 @@ export function ShortAnswer({ target, delivery, state, busy, writing, locked, ha
   return (
     <section className="cs-step-in" aria-label="문의 답변 준비">
       <h2 className="cg-sheet-title">답장<span className="ml-2 text-[14px] font-semibold text-slate-300">{state}</span></h2>
-      {ack && <div role={ack.tone === 'warn' ? 'alert' : 'status'} className={ack.tone === 'warn' ? 'cs-warns' : 'mt-2 text-[13px] leading-5 text-slate-300'}><p className="font-semibold">{ack.title}</p><p>{ack.text}</p></div>}
+      {ack && <div role={ack.tone === 'warn' ? 'alert' : 'status'} className={ack.tone === 'warn' ? 'cs-warns' : 'mt-2 text-[13px] leading-5 text-slate-300'}><p className="font-semibold">{ack.title}</p><p>{ack.text}</p>{ack.sent && (
+        <details className="mt-1"><summary className="cs-link">접수 메일에 함께 넣은 안내</summary>
+          <p className="whitespace-pre-wrap break-words">{ack.sent.textKo}</p>
+          {ack.sent.text && ack.sent.text !== ack.sent.textKo && <p className="cs-tag mt-2 whitespace-pre-wrap break-words">나간 글 그대로: {ack.sent.text}</p>}
+        </details>
+      )}</div>}
       {hasDraft ? (
         <>
           <div className={`cs-paper cs-letter ${justSent ? 'is-done' : ''}`}>{letter}{justSent && <Stamp text="보냄" />}</div>
