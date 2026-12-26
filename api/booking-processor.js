@@ -555,6 +555,10 @@ const originalHandler = async (event) => {
     // 2026-12-14 (web-10-12): 추정가 상품이면 글에 표식이 없어도 참 — 결제 첫 메일·바우처·지갑·옛 재시도 문서 모두 한 곳에서.
     requiresReconciliation: !!requiresReconciliation || !!(storedBooking && storedBooking.requiresReconciliation)
       || isCustomEstimateProduct((storedBooking && storedBooking.productType) || product),
+    // 운영 앱이 이 예약을 새 예약으로 알리면 결제 영수증은 텔레그램으로 가지 않는다(owner-app-first.js, 결과는 sent). 배차 글은 그대로 간다.
+    //   앱이 읽는 칸만 넘긴다. 예약 문서를 못 읽었으면 null = 텔레그램으로 간다.
+    appRow: storedBooking && { source: 'bookings', id: orderID, data: Object.fromEntries(
+      ['status', 'isTest', 'testMode', 'paypalEnvironment', 'parentOrderID', 'bookingRef'].map((name) => [name, storedBooking[name]])) },
   };
 
   // 2026-07-17: 고객이 결제한 화면의 실제 UI 언어를 우선 사용. 미전달(구 클라이언트·2026-12-20 이전 장바구니 주문)

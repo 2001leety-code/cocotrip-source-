@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto';
 
 import { OWNER_ALERT_FRESH_MS, OWNER_ALERT_KINDS } from './owner-alerts.js';
+import { safeOwnerView } from './owner-alert-view.js';
 
 export const OWNER_PUSH_URL = '/admin/ai-center';
 const SOURCE_BASE_FIELDS = ['createdAt', 'status', 'isTest', 'testMode'];
@@ -19,10 +20,10 @@ export const OWNER_SOURCES = Object.freeze([
   // lack this marker and are intentionally never backfilled into owner push.
   { name: 'chat_sessions', timeField: 'ownerNotificationAt', numericTime: false, introducedVersion: 2,
     fields: ['ownerNotificationAt', 'ownerNotificationEligible'] },
-  // Urgent operator events (owner-alerts.js). The row is a kind and a time, nothing else. `standalone`: read first in
+  // Urgent operator events (owner-alerts.js). The row is a kind, a time and a short note without guest details. `standalone`: read first in
   // every run, outside the rotation, and a missing cursor starts at standaloneStartMs(). The stored schema version and
   // nextSource therefore keep the values an older deployment accepts, so a rollback does not stop owner push.
-  { name: 'owner_alerts', timeField: 'createdAtMs', numericTime: true, standalone: true, fields: ['createdAtMs', 'kind'] },
+  { name: 'owner_alerts', timeField: 'createdAtMs', numericTime: true, standalone: true, fields: ['createdAtMs', 'kind', 'note'] },
 ]);
 export const OWNER_ROTATING_SOURCES = Object.freeze(OWNER_SOURCES.filter((spec) => !spec.standalone));
 export const OWNER_STANDALONE_SOURCES = Object.freeze(OWNER_SOURCES.filter((spec) => spec.standalone));
@@ -191,9 +192,12 @@ export function eventFromSource(source, id, data) {
   return { kind: 'booking', eventKey: ownerHash('booking', source === 'mood_bookings' ? 'mood' : 'web', canonical) };
 }
 
-export function ownerPayload(kind, eventKey, language) {
+/** view = 무엇에 대한 알림인지(owner-alert-view.js, 한국어만). 없거나 문을 못 지나면 고정 문구. */
+export function ownerPayload(kind, eventKey, language, view = null) {
   if (!['booking', 'inquiry', ...OWNER_ALERT_KINDS].includes(kind) || !HEX.test(eventKey) || !Object.hasOwn(COPY, language)) return null;
   const copy = COPY[language];
+  const own = language === 'ko' ? safeOwnerView(view) : null;
+  if (own) return { title: own.title, body: own.body, url: OWNER_PUSH_URL, tag: `owner-${eventKey}` };
   return { title: copy.title, body: copy[kind], url: OWNER_PUSH_URL, tag: `owner-${eventKey}` };
 }
 

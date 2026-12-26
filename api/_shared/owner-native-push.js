@@ -156,11 +156,14 @@ async function markGone(db, record) {
 }
 
 export const OWNER_ASK_MS = 10 * 60_000;
+const EVENT_TAG = /^owner-([a-f0-9]{64})$/;
 const sameId = (known, given) => typeof known === 'string' && known.length === given.length && timingSafeEqual(Buffer.from(known), Buffer.from(given));
 
 /**
  * What the app says about a message it got. The installation ID is the proof: only the app and this record know it.
  * shown: the phone that the owner confirmed (record.asking) showed the last message, so it takes over now, not earlier.
+ *   For a real alert it is the only proof that the phone really showed it: Google accepts alerts for a phone that is off.
+ *   Telegram texts of the same alert are dropped only on this proof (owner-app-first.js).
  * not shown: its alerts were switched off, and Google did not know yet. The alert goes back into the queue for whoever
  *   receives alerts by then, also when the link changed meanwhile. send names the one delivery it is about, so that an
  *   answer that comes twice or days later never rings again. The link ends only while this phone still cannot show
@@ -168,7 +171,7 @@ const sameId = (known, given) => typeof known === 'string' && known.length === g
  * later: the alert cannot be looked up while Chrome's registration is being replaced; the app keeps it and asks again.
  */
 export async function answerFromOwnerApp({ db }, config, { installationId, tag, shown, able, send }, now) {
-  const eventKey = /^owner-([a-f0-9]{64})$/.exec(tag)?.[1];
+  const eventKey = EVENT_TAG.exec(tag)?.[1];
   return db.runTransaction(async (tx) => {
     const ref = ownerNativeRef(db);
     const record = (await tx.get(ref)).data();
@@ -179,6 +182,28 @@ export async function answerFromOwnerApp({ db }, config, { installationId, tag, 
     const { asking, next, ...rest } = record;
     const asked = sameId(asking?.installationId, installationId);
     const updatedAtMs = Math.max(now, record.updatedAtMs + 1);
+    const known = current || sameId(next?.installationId, installationId) || sameId(record.before?.installationId, installationId);
+    /** The ledger rows of this alert. null: not to be told now, while Chrome's registration is being replaced. */
+    const alertRows = async () => {
+      const state = control.data();
+      const previous = state?.version === 1 && state.scope === config.scope ? previousOwnerDevices(state, config, now) : null;
+      if (!previous) return null;
+      const rows = [];
+      // Also an alert queued before Chrome's registration was replaced.
+      const ids = ownerEventIds({ eventKey }, config, { deviceHash: state.deviceHash, previous });
+      for (const name of [OWNER_URGENT_EVENT_COLLECTION, OWNER_EVENT_COLLECTION]) for (const id of ids) {
+        const event = db.collection(name).doc(id);
+        rows.push([event, (await tx.get(event)).data()]);
+      }
+      return rows;
+    };
+    if (shown && eventKey) {
+      // Only the phone that receives alerts now: a late answer of an earlier phone says nothing about what was sent since.
+      const rows = linked ? await alertRows() : [];
+      if (!rows) return { linked, later: true };
+      for (const [event, row] of rows) if (['sending', 'accepted', 'unknown'].includes(row?.status) && row.shownAtMs === undefined) tx.update(event, { shownAtMs: now });
+      return { linked };
+    }
     if (shown) {
       if (!asked || asking.tag !== tag || !(now - asking.atMs <= OWNER_ASK_MS)) return { linked };
       tx.set(ref, { ...rest, installationId, testedAtMs: asking.testedAtMs, tested: true, status: 'on', confirmed: true, updatedAtMs,
@@ -188,19 +213,9 @@ export async function answerFromOwnerApp({ db }, config, { installationId, tag, 
       return { linked: true };
     }
     const testing = sameId(next?.installationId, installationId);
-    if (!current && !testing && !sameId(record.before?.installationId, installationId)) return { linked: false };
-    const state = control.data();
-    const rows = [];
-    if (eventKey) {
-      const previous = state?.version === 1 && state.scope === config.scope ? previousOwnerDevices(state, config, now) : null;
-      if (!previous) return { linked, later: true };
-      // Also an alert queued before Chrome's registration was replaced.
-      const ids = ownerEventIds({ eventKey }, config, { deviceHash: state.deviceHash, previous });
-      for (const name of [OWNER_URGENT_EVENT_COLLECTION, OWNER_EVENT_COLLECTION]) for (const id of ids) {
-        const event = db.collection(name).doc(id);
-        rows.push([event, (await tx.get(event)).data()]);
-      }
-    }
+    if (!known) return { linked: false };
+    const rows = eventKey ? await alertRows() : [];
+    if (!rows) return { linked, later: true };
     const about = rows.filter(([, row]) => row?.attemptToken === send
       && (row.status === 'sending' ? row.heldWhileSending !== true : ['accepted', 'unknown'].includes(row.status)));
     for (const [event, row] of about) {
@@ -219,11 +234,11 @@ export async function answerFromOwnerApp({ db }, config, { installationId, tag, 
   });
 }
 
-/** Alerts of the last day that surely or maybe reached nobody, for the link page. Kind and time only. Telegram has them all. */
+/** Alerts of the last day that surely or maybe reached nobody, for the link page. Kind and time only. Telegram has them. */
 export async function undeliveredOwnerAlerts({ db }, now) {
   const found = await Promise.all([OWNER_URGENT_EVENT_COLLECTION, OWNER_EVENT_COLLECTION].map((name) =>
     db.collection(name).where('status', 'in', ['manual_required', 'unknown']).limit(200).get()));
-  return found.flatMap((snap) => snap.docs.map((doc) => doc.data()))
+  return found.flatMap((snap) => snap.docs.map((doc) => doc.data())).filter((row) => row.shownAtMs === undefined)
     .map((row) => ({ kind: row.kind, atMs: Number.isSafeInteger(row.occurredAtMs) ? row.occurredAtMs : row.queuedAtMs }))
     .filter(({ atMs }) => atMs > now - 86_400_000).sort((a, b) => b.atMs - a.atMs).slice(0, 10);
 }
@@ -256,7 +271,8 @@ export function ownerPushSender({ db }, { sendWeb = sendSingleOwnerPush, sendNat
     } catch { again = true; logger.warn('[owner-native-push]', { outcome: 'web', code: 'RECORD_UNREADABLE' }); }
     finally { clearTimeout(timer); }
     if (!record) { gone = !again; return sendFallback(); }
-    const native = await sendNative(record.installationId, { ...payload, linked: true }, ...rest);
+    // A real alert asks the phone to say that it showed (answerFromOwnerApp).
+    const native = await sendNative(record.installationId, { ...payload, linked: true, ...(EVENT_TAG.test(payload.tag) ? { ack: true } : {}) }, ...rest);
     if (native?.outcome !== 'rejected') return native;
     again = true;
     gone = native.code === 'PHONE_GONE';
