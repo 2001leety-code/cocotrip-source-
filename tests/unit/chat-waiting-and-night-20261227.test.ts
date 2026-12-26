@@ -12,7 +12,7 @@ const text = (id: string, lang: 'en' | 'ko' | 'ja' | 'zh') => String(entries.fin
 const answer = (customerText: string, ids: string, { lang = 'en', status = 'answer' } = {}) => composeChatReply({
   raw: `CHECK | status=${status} | lang=${lang} | money=no | entries=${ids}`, entries, customerText, earlier: [], onTheSpot: waitsForTheDriver(customerText) });
 
-const NO_VAN = 'hi we are at the hotel entrance since 8:50 and theres no van here. where is the driver??';
+const NO_VAN = 'hi we are at the hotel entrance since 8:50 and theres no van here. where is the driver?';
 
 describe('a guest who waits for the driver', () => {
   it.each(['answer', 'partial', 'handoff'])('reads to contact the driver also when the model picked only the emergency numbers (%s)', status => {
