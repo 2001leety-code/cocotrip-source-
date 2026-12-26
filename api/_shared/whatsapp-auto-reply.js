@@ -19,7 +19,7 @@
  * 이 기록에는 손님 글·전화번호·이름이 없다. 봇이 보낸 매뉴얼 문장만 있고, 손님 글과 함께 지운다(external-inbox-retention-sweep.js).
  */
 import {
-  AUTO_CHANNELS, AUTO_REPLIES, AUTO_REPLY_COUNTERS, LANGUAGES, UNSENT_TEXT_MS, WANTS_PERSON, channelOpen, channelOpenMs, counterIds, decideAnswer, isOnTheDay, namesCare, receiptStatus, sendOnce,
+  AUTO_CHANNELS, AUTO_REPLIES, AUTO_REPLY_COUNTERS, LANGUAGES, UNSENT_TEXT_MS, WANTS_PERSON, channelOpen, channelOpenMs, counterIds, decideAnswer, isOnTheDay, namesCare, namesDriverOrPlace, receiptStatus, sendOnce,
 } from './auto-reply-center.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from './external-inbox-reply-workflow.js';
@@ -213,13 +213,13 @@ async function answerTurn(turn, input) {
     for (const id of ids) tx.set(db.collection(AUTO_REPLIES).doc(id), { ...patch, updatedAtMs: now() }, { merge: true });
   });
   // An alert that did not get out leaves the rows in an unfinished state: alertStuckAutoReplies tries again every 5 minutes.
-  const tell = async reason => {
-    if (await alert(reason, { count: turn.waiting }) === true) return;
+  const tell = async (reason, always = false) => {
+    if (await alert(reason, { count: turn.waiting, always }) === true) return;
     await update({ status: reason === 'unknown' ? 'sending' : 'answering', ...(['danger', 'now'].includes(reason) ? { reason } : {}) });
   };
   if (turn.stop) {
     // Nobody but a person answers now, so a guest who waits for the driver rings as well, however soon after the last alert.
-    await tell(soundsHurt(turn.question) ? 'danger' : turn.today ? 'now' : 'handed');
+    await tell(soundsHurt(turn.question) ? 'danger' : turn.today ? 'now' : 'handed', namesDriverOrPlace(turn.question));
     return { code: turn.stop };
   }
   const answer = await decideAnswer(turn, input);

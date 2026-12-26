@@ -82,8 +82,8 @@ export const CHAT_REST = {
   zh: '其余内容由我们的工作人员确认后回复您。人工回复时间为工作日10:00至18:00（韩国时间）。如遇紧急情况，请先拨打119或112。',
 };
 /**
- * For a guest who is out there now ("where is the driver?", "two more hours tonight?"): the weekday hours alone sound like "nobody until Monday", and the
- * cancellation rule is not what they wait for. It says only what is true: the alert has gone out, and outside the hours a reply can take longer.
+ * For a guest who is out there now ("where is the driver?", "two more hours with the van tonight?"): the weekday hours alone sound like "nobody until Monday",
+ * and their 24 hours for a free cancellation are over. It says only what is true: the alert has gone out, and outside the hours a reply can take longer.
  */
 export const ON_THE_SPOT_REST = {
   ko: '보내신 내용을 방금 담당자에게 알렸습니다. 담당자 근무 시간은 한국 시각 평일 10:00~18:00이라, 그 밖의 시간에는 답이 늦을 수 있습니다. 기사를 기다리고 계신다면 안내받으신 기사 연락처로도 바로 연락해 주시고, 만나기로 한 곳에 계셔 주세요. 급한 사고나 질병이라면 먼저 119나 112에 전화해 주세요.',
@@ -384,7 +384,7 @@ export function chatFailureReply(language, customerText = '', earlier = []) {
 
 /**
  * @param {{ raw: string, entries: Array<{id: string, en: string, ko: string, ja: string, zh: string}>, customerText: string, earlier?: string[], onTheSpot?: boolean }} input
- *   earlier = the customer's former messages, read only to put an allergy and the food together; onTheSpot = the guest is out there now, waiting for us
+ *   earlier = the customer's former messages, read only to put an allergy and the food together; onTheSpot = the guest stands there now and waits for the driver, so no free cancellation is left to lose
  * @returns {{ reply: string, korean: string, undelivered: string, undeliveredKorean: string, escalate: boolean, language: string, note: string, entries: string[], gap: boolean }}
  *   korean = the same reply in Korean for the operator; note = why it was handed over; entries = the ids the model picked;
  *   gap = the manual did not answer all of it (listed for the operator: manual-gaps.js)
