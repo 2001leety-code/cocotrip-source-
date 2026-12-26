@@ -28,10 +28,10 @@ export const CONCEPTS = [
   // ── risk: a direct answer only when the intent names it ──
   C('LIVE', 'r', "\\btoday\\b|\\btonight\\b|right now|\\bnow\\b|this morning|this afternoon|this evening|currently|at the moment|\\bwe(?:'re| are) (?:at|in|waiting|here|outside)\\b|\\bi(?:'m| am) (?:at|in|waiting|here|outside)\\b|since \\d|今日|지금|오늘|현재|방금|째 기다|今(?!度|後|週|月|年|日)|本日|さっき|现在|現在|今天|刚刚|剛剛|刚才|已经到|已經到|到了(?!以后|以後)"),
   // What already happened is a report or a complaint ("there was no car seat in our van", "wifi did not work yesterday"), not a question about a rule. Only lost items may use it.
-  C('PAST', 'r', '\\bthere (?:was|were|wasn.?t|weren.?t)\\b|\\b(?:had|was|were|did) (?:no|not)\\b|\\b(?:did|was|were|had)n.?t\\b|(?:司机|司機|导游|導遊)\\S{0,3}抽[烟煙]|\\byesterday\\b|\\blast (?:night|time|week|month|year|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b|\\b(?:an? |one |two |three |\\d+ )?(?:days?|weeks?) ago\\b|어제|그제|그저께|지난 ?(?:주|달|번|밤)|昨日|一昨日|おととい|昨夜|先日|先週|昨天|昨晚|前天|上周|上週|上次|上个月|上個月'),
+  C('PAST', 'r', '\\bthere (?:was|were|wasn.?t|weren.?t)\\b|\\b(?:had|was|were|did) (?:no|not)\\b|\\b(?:did|was|were|had)n.?t\\b|(?:司机|司機|导游|導遊)\\S{0,3}抽[烟煙]|(?:do|does|is|are)n.?t work\\w*|\\bnot working\\b|\\bbroken?\\b|고장|壊れ|つながら|繋がら|坏了|壞了|用不了|连不上|連不上|\\byesterday\\b|\\blast (?:night|time|week|month|year|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b|\\b(?:an? |one |two |three |\\d+ )?(?:days?|weeks?) ago\\b|어제|그제|그저께|지난 ?(?:주|달|번|밤)|昨日|一昨日|おととい|昨夜|先日|先週|昨天|昨晚|前天|上周|上週|上次|上个月|上個月'),
   C('SOON', 'r', '\\btomorrow\\b|this (?:week|weekend|saturday|sunday|monday|tuesday|wednesday|thursday|friday)|next (?:week|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|내일|모레|이번 ?주|다음 ?주|明日|あした|今週|来週|今度の|明天|后天|後天|这周|這週|这个周末|這個週末|下周|下週|本周'),
   C('FORECAST', 'r', 'forecast|예보|予報|预报|預報'),
-  C('RAIN', 't', '\\brain(?:s|y|ing|ed)?\\b|\\bsnow(?:s|ing|ed|storm)\\b|typhoon|storm|heavy rain|bad weather|폭우|暴雨|비 ?(?:가|오|와|올)|우천|눈 ?(?:이|많이)? ?(?:너무|엄청|많이)? ?(?:오|와|올|내리)|폭설|태풍|雨(?:でも|の|が|天)|大雨|大雪|下(?:着|著|了|很)?大?[雨雪]|台風|雪が|下雨|下雪|暴雪|台风|颱風'),
+  C('RAIN', 't', '\\brain(?:s|y|ing|ed)?\\b|\\bsnow(?:s|ing|ed|storm)\\b|typhoon|storm|heavy (?:rain|snow)|bad weather|폭우|暴雨|비 ?(?:가|오|와|올)|우천|눈 ?(?:이|많이)? ?(?:너무|엄청|많이)? ?(?:오|와|올|내리)|폭설|태풍|雨(?:でも|の|が|天)|大雨|大雪|下(?:着|著|了|很)?大?[雨雪]|台風|雪が|下雨|下雪|暴雪|台风|颱風'),
   // Snow or a storm: only these make a tour of today uncertain. Plain rain does not (TOUR-47).
   C('SNOW', 'n', '\\bsnow(?:s|ing|ed|storm)?\\b|typhoon|storm|heavy rain|눈 ?(?:이|많이)? ?(?:너무|엄청|많이)? ?(?:오|와|올|내리)|폭설|폭우|태풍|大雨|大雪|台風|雪が|下雪|下(?:着|著|了|很)?大[雨雪]|暴雪|暴雨|台风|颱風'),
   C('DATE', 't', '\\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]* ?\\d{1,2}(?:st|nd|rd|th)?\\b|\\b\\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\b|\\b(?:the )?\\d{1,2}(?:st|nd|rd|th)\\b|\\d{1,2} ?월 ?\\d{1,2} ?일|\\d{1,2} ?月 ?\\d{1,2} ?(?:日|号|號)|\\d{1,2} ?(?:号|號)(?![出口线線])|\\d{1,2}/\\d{1,2}'),
@@ -122,6 +122,8 @@ export const CONCEPTS = [
   C('GROUPSIZE', 't', "max(?:imum)? (?:group|people|guests|number)|minimum (?:number|people|guests|group)|group size|how many people|최소 ?인원|최대 ?인원|몇 명까지|최대 몇|最少催行|催行人数|最大何|何人まで|最多几|最多幾|最少几|几人成团|幾人成團|最多.{0,2}人"),
   C('SKYWALK', 't', 'skywalk|mancheonha|만천하|스카이워크|スカイウォーク|天空步道|万天下|萬天下'),
   C('DANYANG', 't', 'danyang|단양|丹陽|丹阳'),
+  // Rain on the way to Seoraksan is not the snow that closes the mountain road (TOUR-42).
+  C('RAINFALL', 'n', '\\brain(?:s|y|ing|ed)?\\b|heavy rain|typhoon|폭우|暴雨|비 ?(?:가|오|와|올)|우천|태풍|雨(?:でも|の|が|天)|大雨|下(?:着|著|了|很)?大?雨|台風|台风|颱風'),
   C('SEORAK', 't', 'seorak\\w*|설악산?|雪岳山?'),
   C('HIKE', 't', "\\bhik(?:e|es|ing)\\b|\\bclimb(?:s|ing)?\\b|\\btrek(?:king)?\\b|\\bstairs\\b|\\bsteps\\b|등산|산행|계단|登山|ハイキング|階段|爬山|徒步|台阶|臺階|楼梯"),
   C('ELDER', 'n', "(?:my |our )?(?:parents|mom|mum|mother|dad|father|grand(?:ma|pa|mother|father|parents))(?: (?:is|are))?(?: in (?:their|her|his) \\d0s)?|\\belderly\\b|\\bseniors?\\b|\\b\\d0s\\b|부모님|어머니|아버지|어르신|\\d0대|両親|高齢|お年寄り|\\d0代|老人|父母|长辈|長輩|老年人"),
@@ -332,7 +334,8 @@ export const INTENTS = [
   I('TOUR-47', 'RAIN,LIVE,TOURW,RUNQ', { opt: 'WEEKDAY,DMZ', allow: 'LIVE,FORECAST', none: 'SNOW,WEAR,NAMI,SEORAK,NIGHT_TOUR,WINTERTOUR,DRIVER_MISSING' }),
   I('TOUR-44', 'NAMI,RAIN', { opt: 'OPENQ,RUNQ,FERRY,TOURW', none: 'LIVE' }),
   I('TOUR-45', 'NAMI,FERRY', { opt: 'OPENQ,WHEN,RUNQ,HOURS', none: 'RAIN,INCLUDED,TICKET,PRICEQ' }),
-  I('TOUR-42', 'SEORAK,RAIN', { opt: 'RUNQ,TOURW,CABLECAR', none: 'LIVE' }),
+  I('TOUR-42', 'SEORAK,RAIN', { opt: 'RUNQ,TOURW,CABLECAR', none: 'LIVE,RAINFALL' }),
+  I('TOUR-47', 'SEORAK,RAINFALL', { any: 'RUNQ,TOURW', opt: 'RAIN,RUNQ,TOURW', allow: 'SOON,FORECAST', none: 'LIVE,WEAR,CABLECAR,WINTERTOUR' }),
   I('CAR-14', 'LUGGAGE,STORE', { opt: 'INCAR,VEHICLE,PARTY,TOURW,HOWMANY', allow: 'SAFETY', none: 'LOCKER,LOST,NIGHT_TOUR,AIRPORT' }),
   I('INFO-25', 'LOCKER', { opt: 'LUGGAGE,STORE' }),
   I('INFO-23', 'TAXI', { opt: 'PAY,PAYM', none: 'LOST,PRICEQ,AIRPORT,TRANSFER,CONCERT' }),

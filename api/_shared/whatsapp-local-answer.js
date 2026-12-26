@@ -41,7 +41,10 @@ const COUNT_WORD = /\b(?:one|two|three|four|five|six|seven)\b|(?:[한두세네]|
 // With a number of people in the message, any other word for people can mean more of them: "6 friends and the two of us", "6명하고 부모님".
 const OTHER_PEOPLE = /\b(?:more|plus|another|extra|additional|us|me|myself|ourselves|people|persons?|adults?|kids?|child\w*|bab(?:y|ies)|toddlers?|infants?|guests?|friends?|parents|couples?|wife|husband|partner|spouse|girlfriend|boyfriend|seniors?|famil(?:y|ies)|brothers?|sisters?|siblings|cousins?|aunts?|uncles?|teen\w*|mother|father|mom|mum|dad|son|sons|daughters?|grand\w+|colleagues?|others)\b|[+&]|(?:명|분|인) ?(?:더|하고|이랑|랑|과|와|에다|이서)|추가|친구|부모|엄마|아빠|어머니|아버지|아이|아기|가족|남편|아내|동생|언니|오빠|누나|もう|さらに|追加|名(?:と|に|、)|人と|私|友達|友人|家族|両親|子ども|子供|夫|妻|再加|另外|还有|還有|加上|[和跟带帶加连連]我|我[和跟]|朋友|父母|家人|家庭|孩子|小孩|老公|老婆|太太/u;
 const COUNTED = /\b(?:one|two|three|four|five|six|seven) (?:people|persons?|adults?|guests?|friends?|of us)\b/u;
-const ONLY_TALK = /\b(?:tell|let|give|send|show|help|quote|email|inform) (?:us|me)\b|\b(?:for|with) (?:us|me)\b(?! (?:and|plus))/gu;
+const ONLY_TALK = /\b(?:tell|let|give|send|show|help|quote|email|inform) (?:us|me)\b|\bfor (?:us|me)\b(?! (?:and|plus))/gu;
+// One vehicle takes seven. Up to six the guest who writes still fits in, whether counted or not. With seven the message must not leave that open: "my 7 friends and I", "a group of 7 with me", "7명 데리고" are eight.
+const SEVEN = /(?<!\d)7(?!\d)|\bseven\b|일곱|七/u;
+const MAYBE_ONE_MORE = /\b(?:i|me|my|mine|with|bring\w*|tak(?:e|es|ing)|hav(?:e|ing)|has|lead\w*|guid\w*|escort\w*|join\w*|friends?|guests?|girls|boys|clients?|customers?|students?)\b|저(?!희)|제가|제 |나[는도와랑]|내가|데리|데려|모시|私(?!たち|達)|僕(?!たち|ら)|俺|連れ|案内|我(?!们|們)|带|帶/u;
 const languageOf = t => (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(t) ? 'ja' : /\p{Script=Hangul}/u.test(t) ? 'ko' : /\p{Script=Han}/u.test(t) ? 'zh' : 'en');
 
 function analyse(text) {
@@ -56,6 +59,8 @@ function analyse(text) {
   for (const s of spans) if (!kept.some(k => k.from <= s.from && k.to >= s.to && (k.to - k.from) > (s.to - s.from))) kept.push(s);
   const found = new Set(kept.map(s => s.name));
   for (const s of spans) if (KIND.get(s.name) === 'b' && !kept.some(k => k.name === BLOCK_INSIDE[s.name] && k.from <= s.from && k.to >= s.to)) found.add(s.name);
+  // "Pickup at T1 instead of T2" is one terminal, though the two terminals are one long wording.
+  if (/\binstead\b|\brather than\b|말고|아니라|ではなく|じゃなく|而不是|不是/u.test(t)) found.add('NEGATION');
   const covered = new Uint8Array(t.length);
   for (const s of kept) covered.fill(1, s.from, s.to);
   // What nobody explains.
@@ -81,7 +86,7 @@ function analyse(text) {
   const groups = parties.length + (rest.match(COUNT_WORD) || []).length;
   let others = t.replace(ONLY_TALK, ' ').replace(COUNTED, ' ');
   for (const s of parties) others = others.replace(t.slice(s.from, s.to), ' ');
-  const smallParty = groups < 2 && (!groups || !OTHER_PEOPLE.test(others)) && parties.every(s => s.n > 0 && s.n <= 7) && !BIG_PARTY.test(t) && !/\d/.test(rest);
+  const smallParty = groups < 2 && (!groups || !OTHER_PEOPLE.test(others)) && parties.every(s => s.n > 0 && s.n <= 7) && !BIG_PARTY.test(t) && !/\d/.test(rest) && !(SEVEN.test(t) && MAYBE_ONE_MORE.test(t));
   return { lang, found, left, cjkLeft, smallParty, contact: CONTACT_SHAPE.test(t) || numbers.length > 0 };
 }
 
