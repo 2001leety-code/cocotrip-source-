@@ -56,9 +56,14 @@ export async function resolveDecision(db, id, status) {
   }
 }
 
-/** 지금은 의미 없는 카드 — 하루 한도가 없는 교통 서비스(TMAP 유료 등)를 쓰는데 남아 있는 "교통 API 한도 임박" 카드. */
+/**
+ * 지금은 의미 없는 카드 — 하루 한도가 없는 교통 서비스(TMAP 유료 등)를 쓰는데 남아 있는 "교통 API 한도 임박" 카드,
+ * 그리고 옛 "날짜 미기록" 카드(2026-12-25부터 아침 요약 dateWatch.js 가 매달 1일에 말한다).
+ */
 export function isObsoleteDecision(d, env = process.env) {
-  if (!String((d && d.dedupeKey) || '').startsWith('transit-quota-')) return false;
+  const dedupeKey = String((d && d.dedupeKey) || '');
+  if (dedupeKey.startsWith('service-undated-')) return true;
+  if (!dedupeKey.startsWith('transit-quota-')) return false;
   const service = TRANSIT_SERVICES[activeServiceKey(env)];
   return !!service && !service.dailyQuotaCalls;
 }

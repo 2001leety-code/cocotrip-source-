@@ -46,6 +46,9 @@ describe('2026-12-22 — 묵은 카드 제외 · 돈 카드 먼저 · 긴 글', 
     expect(isObsoleteDecision(card, { TRANSIT_PROVIDER: 'tmap', TMAP_PAID: 'false' })).toBe(false);
     expect(isObsoleteDecision(card, {})).toBe(false);
   });
+  it('옛 "날짜 미기록" 카드는 묵은 카드 — 아침 요약이 매달 1일에 말한다', () => {
+    expect(isObsoleteDecision({ dedupeKey: 'service-undated-domain' }, {})).toBe(true);
+  });
   it('다른 카드는 어떤 경우에도 묵은 카드로 보지 않는다', () => {
     for (const dedupeKey of ['overcharge-1', 'integrity-1', 'plan-stuck-1', 'transit-expiry-critical', undefined]) {
       expect(isObsoleteDecision({ dedupeKey }, { TRANSIT_PROVIDER: 'tmap' })).toBe(false);
