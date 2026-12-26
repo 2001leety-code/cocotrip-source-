@@ -325,7 +325,7 @@ function pointOf(lat: unknown, lng: unknown): { lat: number; lng: number } | nul
 }
 
 /** 기사님이 찾아갈 수 있는 번지까지 있는 주소인가. "명동2가", "을지로3가"의 숫자는 번지가 아니다. */
-export const hasStreetNumber = (address: string) => /(?:로|길|동|가|리)\s*\d+(?:-\d+)*(?![\d가-힣-])|\d번지/.test(address);
+export const hasStreetNumber = (address: string) => /(?:로|길|동|가|리)\s*\d+(?:-\d+)*(?![\d가-힣·.-])|\d번지/.test(address);
 // 도시의 대략의 네모(위도 둘, 경도 둘). 숙소 주소와 길 자료의 좌표가 서로 다른 도시인지만 본다.
 const CITY_BOX: [RegExp, number, number, number, number][] = [
   [/^서울/, 37.4, 37.72, 126.75, 127.2], [/^부산/, 34.85, 35.42, 128.7, 129.35], [/^제주/, 33, 34.1, 126, 127.1], [/^인천/, 36.9, 38, 124.5, 126.85], [/^대구/, 35.6, 36.35, 128.3, 128.8],
@@ -333,6 +333,11 @@ const CITY_BOX: [RegExp, number, number, number, number][] = [
 const sameCity = (point: { lat: number; lng: number } | null, address: string | null) => {
   const box = point && address && CITY_BOX.find(([city]) => city.test(address));
   return box && point && (point.lat < box[1] || point.lat > box[2] || point.lng < box[3] || point.lng > box[4]) ? null : point;
+};
+/** 길 자료가 다른 도시의 숙소에서 잰 것인가. 그러면 시간과 갈아타는 곳도 쓰지 않는다. */
+const fromOtherCity = (leg: Raw, address: string | null) => {
+  const anchor = pointOf(leg.anchor_lat, leg.anchor_lng);
+  return anchor !== null && sameCity(anchor, address) === null;
 };
 
 // 식이를 말하는 글("matched to diet" 같은 코스 글 포함).
@@ -445,10 +450,8 @@ function buildStay(stop: Raw, day: Raw, input: Raw, leg: Raw, lang: GuideLang): 
   const byCity = raw(input.hotelByCity)[String(day.city || '').trim().toLowerCase()];
   const known = !CENTER_ANCHOR.test(String(leg.anchor_source || ''));
   const anchor = known ? leg.anchor_label : '';
-  // 그날 주소가 동네까지만이면, 같은 동네로 시작하는 여행 전체 숙소 주소에서 번지를 채운다.
-  const today = koreanAddress(stop.address, lodging.address);
-  const typed = koreanAddress(input.hotel_address);
-  const address = today && typed && !hasStreetNumber(today) && typed.startsWith(today) ? typed : today;
+  // 그날 자료 안에서만, 번지까지 있는 주소를 먼저. 다른 날의 숙소 주소로 번지를 채우지 않는다(같은 길의 다른 호텔로 간다).
+  const address = [stop.address, lodging.address].map(plainText).find((a) => HANGUL.test(a) && hasStreetNumber(a)) || koreanAddress(stop.address, lodging.address);
   const point = pointOf(stop.lat, stop.lng) || (known ? sameCity(pointOf(leg.anchor_lat, leg.anchor_lng), address) : null);
   // 여행 전체에 하나 적힌 숙소는 다른 도시의 것일 수 있다: 그날 주소를 알면 쓰지 않는다(기사님 종이에 두 도시가 함께 보이지 않게).
   const wholeTrip = address ? '' : firstText(input.hotel_address, input.recommended_zone_address);
@@ -530,7 +533,7 @@ function buildDay(value: unknown, index: number, plan: { input: Raw; itinerary: 
     place.key = `d${index + 1}:home`;
     const to = spotOf(place, cityKo);
     const city = places.length === 0 && move ? buildCityLeg(move, to, lang) : null;
-    home = { place, leg: city || buildLeg(saved, spots[spots.length - 1] || null, to, lang) };
+    home = { place, leg: city || buildLeg(saved, spots[spots.length - 1] || null, to, lang, fromOtherCity(saved, place.addressKo)) };
   }
   return { index, date, ...dayNames(date, index, cityName(cityToken, lang), lang), places, legs, home };
 }

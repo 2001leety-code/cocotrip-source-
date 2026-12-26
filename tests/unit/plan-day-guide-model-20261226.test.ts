@@ -67,11 +67,13 @@ describe('하루의 모양', () => {
     expect(made.days[0].home!.place).toMatchObject({ name: 'Fake Bay Hotel', nameKo: '부산 해운대구 가짜로 1', addressKo: '부산 해운대구 가짜로 1', lat: null, lng: null }); // 길 자료의 좌표는 서울 명동이라 버린다
   });
 
-  it('그날 숙소 주소가 동네까지만이면 같은 동네의 번지로 채운다', () => {
-    const home = (hotel: string) => guide({ ...planOf([dayOf([palace(), stay({ name: 'Fake Inn', display_name: 'Fake Inn', address: '서울 중구 명동2가' })], { last_to_lodging: taxiFromStay })]), input: { ...(full as Any).input, hotel_address: hotel } } as never).days[0].home!.place;
-    expect(home('서울 중구 명동2가 12-3')).toMatchObject({ addressKo: '서울 중구 명동2가 12-3', lat: 37.5635 });
-    expect(home('부산 해운대구 가짜로 1').addressKo).toBe('서울 중구 명동2가');
-    for (const [address, found] of [['서울 중구 명동2가', false], ['서울 중구 을지로3가', false], ['서울 중구 명동2가 12-3', true], ['서울 종로구 사직로 161', true], ['서울 강남구 테헤란로8길 5', true], ['부산 중구 가짜동 3번지', true], ['서울 마포구 양화로 45 가짜호텔', true]] as const) expect(hasStreetNumber(address), address).toBe(found);
+  it('번지는 그날 자료에서만 찾는다. 다른 날 숙소의 번지로 채우지 않는다', () => {
+    const home = (hotel: string, lodging: Any = {}) => guide({ ...planOf([dayOf([palace(), stay({ name: 'Fake Inn', display_name: 'Fake Inn', address: '서울 중구 가짜로' })], { last_to_lodging: taxiFromStay, lodging })]), input: { ...(full as Any).input, hotel_address: hotel } } as never).days[0].home!;
+    expect(home('서울 중구 가짜로 30', { address: '서울 중구 가짜로 281' }).place.addressKo).toBe('서울 중구 가짜로 281');
+    expect(home('서울 중구 가짜로 30').place.addressKo).toBe('서울 중구 가짜로');
+    const far = guide(planOf([dayOf([palace(), stay({ name: 'Fake Bay Hotel', display_name: 'Fake Bay Hotel', address: '부산 해운대구 가짜로 1' })], { last_to_lodging: taxiFromStay })])).days[0].home!;
+    expect(far.leg.minutes).toBeNull(); // 서울에서 잰 시간이라 비운다
+    for (const [address, found] of [['서울 중구 명동2가', false], ['서울 종로구 종로1·2·3·4가', false], ['서울 중구 을지로3가', false], ['서울 중구 명동2가 12-3', true], ['서울 종로구 사직로 161', true], ['서울 강남구 테헤란로8길 5', true], ['부산 중구 가짜동 3번지', true], ['서울 마포구 양화로 45 가짜호텔', true]] as const) expect(hasStreetNumber(address), address).toBe(found);
   });
 
   it('공항은 airport 이고 그날은 돌아가는 길이 없다', () => {

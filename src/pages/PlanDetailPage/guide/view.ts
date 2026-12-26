@@ -59,6 +59,8 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
   const at = samePlace(opened);
   let spot: GuideSpot = { ...at, day: dayAt };
   let busy = false;
+  /** 다 올라온 빨간 단추를 움직임 중에 누르면 기억했다가, 움직임이 끝나자마자 한다. */
+  let waiting: HTMLElement | null = null;
   let closed = false;
   let flying: Card | null = null;
   let closeSheet: (() => void) | null = null;
@@ -138,14 +140,21 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
   const press = (run: () => Promise<void> | void) => async () => {
     if (busy) { clock.hurry(); return; }
     busy = true;
-    try { await run(); } catch (cause) { onError(cause); } finally { busy = false; }
+    try { await run(); } catch (cause) { onError(cause); } finally { free(); }
+  };
+  const free = () => {
+    busy = false;
+    const next = waiting;
+    waiting = null;
+    if (next?.isConnected) next.click();
   };
   /** 하던 것을 버리고 새 화면을 그린다. 옛 화면의 뒷일이 새 화면 위에 그려지지 않게. */
   const jump = (draw: () => Promise<void>) => {
     clock.abandon();
+    waiting = null;
     busy = true;
     setStyle(world, { transform: 'none' });
-    draw().catch((cause) => onError(cause)).finally(() => { busy = false; still = false; });
+    draw().catch((cause) => onError(cause)).finally(() => { still = false; free(); });
   };
   const lay = (cls: string) => { const n = make(null, { cls: `pg-lay ${cls}` }); world.insertBefore(n, world.firstChild); return n; };
   const others = (keep: Element) => ([...world.children] as HTMLElement[]).filter((n) => n !== keep);
@@ -190,17 +199,18 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
     const fit = fitText(name, { font: FONT.lato, width: 186, height: 40, max: 27, min: 17, lines: 2, leading: 1.05 });
     make(b, { cls: 'pg-go-name', text: fit.lines.join('\n'), style: { fontSize: fit.size, top: fit.lines.length > 1 ? 33 : 37 } });
     b.appendChild(icon(flag ? 'flag' : 'arrow', CREAM, 'none', `pg-nudge${flag ? ' pg-flag' : ''}`));
-    b.onclick = press(async () => {
+    const go = press(async () => {
       haptic('tap');
       await tween(BEAT / 4, (u) => setStyle(b, { transform: `scale(${1 - 0.04 * Math.sin(u * Math.PI)})` }), EASE.line);
       await run();
     });
+    b.onclick = () => { if (busy && b.dataset.up) waiting = b; void go(); };
     return b;
   }
   const rise = (n: HTMLElement, wait = 0) => tween(0.5, (u) => setStyle(n, { transform: `translateY(${(1 - u) * 150}px)` }), EASE.in, wait);
   /** 길 화면의 아래 단추들. last() 는 읽는 순서를 종이 뒤로 돌려놓는다. */
   const goButtons = (maps: HTMLElement | null, go: HTMLElement) => ({
-    ready: Promise.all([maps ? rise(maps) : null, rise(go, BEAT / 4)]),
+    ready: Promise.all([maps ? rise(maps) : null, rise(go, BEAT / 4).then(() => { go.dataset.up = '1'; })]),
     last: () => { if (maps) ui.appendChild(maps); ui.appendChild(go); },
   });
 
