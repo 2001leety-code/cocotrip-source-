@@ -434,12 +434,14 @@ function buildStay(stop: Raw, day: Raw, input: Raw, leg: Raw, lang: GuideLang): 
   const byCity = raw(input.hotelByCity)[String(day.city || '').trim().toLowerCase()];
   const known = !CENTER_ANCHOR.test(String(leg.anchor_source || ''));
   const anchor = known ? leg.anchor_label : '';
-  const named = displayName(stop, lang) || firstText(lodging.name, lodging.address, byCity, input.hotel_address, input.recommended_zone_address, anchor);
   const point = pointOf(stop.lat, stop.lng) || (known ? pointOf(leg.anchor_lat, leg.anchor_lng) : null);
   const address = koreanAddress(stop.address, lodging.address);
+  // 여행 전체에 하나 적힌 숙소는 다른 도시의 것일 수 있다: 그날 주소를 알면 쓰지 않는다(기사님 종이에 두 도시가 함께 보이지 않게).
+  const wholeTrip = address ? '' : firstText(input.hotel_address, input.recommended_zone_address);
+  const named = displayName(stop, lang) || firstText(lodging.name, lodging.address, byCity, wholeTrip, anchor, address);
   const hidden = (!named || isStayWord(named)) && !point && !address;
   const name = !named || isStayWord(named) ? GUIDE_COPY[lang].yourStay : named;
-  const korean = [koreanName(stop), lodging.name, byCity, input.hotel_address, anchor].map(plainText).find((n) => HANGUL.test(n) && !isStayWord(n));
+  const korean = [koreanName(stop), lodging.name, byCity, ...(address ? [] : [input.hotel_address, anchor])].map(plainText).find((n) => HANGUL.test(n) && !isStayWord(n));
   return {
     key: '', kind: 'stay', act: 'rest', name, short: shortName(name),
     nameKo: hidden ? '' : korean || address || (isStayWord(named) ? '' : named),

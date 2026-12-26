@@ -438,6 +438,8 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
       const fit = fitText(word, { font: FONT.lato, width: 226, height: 44, max: 24, min: 15, lines: 2 });
       make(plates, { tag: 'li', cls: 'pg-plate', text: fit.lines.join('\n'), style: { fontSize: fit.size } });
     }
+    // 이름이 길어 어림보다 높아졌으면 그린 높이를 보고 밀 수 있게 한다. 지도 단추 뒤로 들어가지 않는다.
+    if (plates.offsetHeight > room + 12) { plates.classList.add('pg-scroll'); setStyle(plates, { maxHeight: room + 12 }); plates.setAttribute('tabindex', '0'); }
 
     const lift = -430;
     setStyle(sign, { transform: `translateY(${lift}px)` });

@@ -316,7 +316,7 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     notHalalCertified: 'ハラール認証は確認できていません。先に店員さんに聞いてください。',
     notVeganPlace: 'ヴィーガン専門店とは確認できていません。料理ごとに材料を聞いてください。',
     notChecked: '私たちが確認できていない店です。住所をもう一度見てください。',
-    sayThis: '食べられないものがあれば店員さんに',
+    sayThis: '食べられない時は店員さんに見せてね',
     unnamed: '名称不明',
     allDetails: '全部の予定を見る',
     yourPhoto: 'あなたの写真',

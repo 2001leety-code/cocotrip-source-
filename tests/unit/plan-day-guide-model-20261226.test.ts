@@ -61,6 +61,12 @@ describe('하루의 모양', () => {
     expect(day.home).toBeNull();
   });
 
+  it('그날 숙소의 주소를 알면 여행 전체에 하나 적힌 다른 도시 주소를 쓰지 않는다', () => {
+    const busan = stay({ name: 'Fake Bay Hotel', display_name: 'Fake Bay Hotel', address: '부산 해운대구 가짜로 1' });
+    const made = guide({ ...planOf([dayOf([palace(), busan], { last_to_lodging: taxiFromStay })]), input: { ...(full as Any).input, hotel_address: '서울 중구 가짜대로 9' } } as never);
+    expect(made.days[0].home!.place).toMatchObject({ name: 'Fake Bay Hotel', nameKo: '부산 해운대구 가짜로 1', addressKo: '부산 해운대구 가짜로 1' });
+  });
+
   it('공항은 airport 이고 그날은 돌아가는 길이 없다', () => {
     const day = oneDay([stay(), { category: 'travel', name: '김포국제공항', display_name: 'Gimpo Airport', start_time: '15:54', end_time: '15:54', tip: 'Be early.' }], { last_to_lodging: taxiFromStay });
     expect(day.places[0]).toMatchObject({ kind: 'airport', until: null, rows: [{ label: 'Tip', value: 'Be early.' }], more: [] });
