@@ -7,7 +7,8 @@ import { composeChatReply, loadChatEntries, namesPersonalMatter } from '../../ap
 import { decide, localReply, LOCAL_NOTE, menuChoice, menuReply } from '../../api/_shared/whatsapp-local-answer.js';
 import { CONCEPTS, INTENTS, MORE, PRICE_TOURS, TITLES } from '../../api/_shared/whatsapp-local-words.js';
 
-const byId = new Map(loadChatEntries(undefined).map(item => [item.id, item]));
+// The day of these tests: INFO-9 goes out of the manual on January 7, 2027.
+const byId = new Map(loadChatEntries('2026-12-26').map(item => [item.id, item]));
 
 describe('the word table', () => {
   it('names only concepts and answers that exist', () => {
@@ -53,6 +54,35 @@ describe('what a person decides gets no answer and no list', () => {
   ])('%s', text => { expect(decide(text)).toMatchObject({ decision: 'none', ids: [] }); });
 });
 
+describe('what the first review found (2026-12-26)', () => {
+  it('the fixed price is for one party of up to 7 in one Staria: everything else goes to the booking page', () => {
+    for (const text of ['How much is the DMZ tour for 4 people?', 'DMZ 투어 5명 얼마예요?']) expect(decide(text).ids, text).toContain('PRICE-DMZ');
+    for (const text of ['How much is the DMZ tour for eight people?', 'DMZ tour price for a group of 9?', 'DMZツアーは4名＋4名でいくらですか？', 'DMZ tour price for a Sprinter?', 'DMZ 투어 여덟 명 얼마예요?', 'DMZ 투어 12명 얼마예요?', '八个人去DMZ行程多少钱？',
+      'DMZ tour price for 5 adults and 4 guests']) expect(decide(text).ids, text).not.toContain('PRICE-DMZ');
+  });
+  it('the weather alone is not a question about a tour that leaves today', () => {
+    for (const text of ['오늘 비 와요?', 'Is it raining in Seoul today?', 'is it snowing at nami now', '今天下雨吗？']) expect(decide(text), text).toMatchObject({ decision: 'none', ids: [] });
+    expect(decide('오늘 눈이 많이 오는데 투어 하나요?').ids).toEqual(['TOUR-48']);
+  });
+  it('a word that stops an answer stops it also inside a longer wording', () => {
+    for (const text of ['Do you have a promo code?', '有优惠券吗？', 'T1改到T2可以吗', 'Is there a reduced price for the DMZ tour?', 'Your guide was terrible', 'LINE ID: wifi', '기사님 정말 최악']) expect(decide(text), text).toMatchObject({ decision: 'none', ids: [] });
+    expect(decide('I want to change some money at the airport first and then meet the driver').ids).toEqual(['AIR-14']);
+  });
+  it('a word that is only partly known, a "not" and another script are not understood', () => {
+    for (const text of ['How much for a driver, not a guide?', 'tour without a guide how much', 'Есть WiFi в машине? wifi in the van']) expect(decide(text).decision, text).not.toBe('answer');
+    expect(decide('Does the driver sell eSIMs at the airport?').ids).not.toContain('AIR-14');
+  });
+  it('an answer that is past its last day is neither given nor listed', () => {
+    vi.useFakeTimers({ now: new Date('2027-01-20T03:00:00Z'), toFake: ['Date'] });
+    try {
+      expect(loadChatEntries().some(item => item.id === 'INFO-9')).toBe(false);
+      const answer = localReply({ question: 'is there a form to fill in before landing in korea? someone told me about e arrival card' });
+      expect(answer).toMatchObject({ escalate: true, menu: [] });
+      expect(answer.reply).not.toContain(LOCAL_NOTE.en);
+    } finally { vi.useRealTimers(); }
+  });
+});
+
 describe('the replies', () => {
   it('call no network and stay below the limit of WhatsApp in every language', () => {
     vi.stubGlobal('fetch', vi.fn(() => { throw new Error('NETWORK_FORBIDDEN'); }));
@@ -72,15 +102,16 @@ describe('the replies', () => {
     expect(answer.undelivered).not.toContain('積める荷物の数');
   });
   it('reads the number in the ways that guests write it', () => {
-    for (const text of ['1', ' 1 ', '1.', '1번', '1️⃣', '#1', '１', 'No. 1', '1号']) expect(menuChoice(text, ['CAR-3', 'CAR-1']), text).toBe('CAR-3');
-    for (const text of ['3', '0', '11', '1 van', 'one', '', '1?']) expect(menuChoice(text, ['CAR-3', 'CAR-1']), text).toBe('');
+    for (const text of ['1', ' 1 ', '1.', '1번', '1️⃣', '#1', '１', 'No. 1']) expect(menuChoice(text, ['CAR-3', 'CAR-1']), text).toBe('CAR-3');
+    for (const text of ['3', '0', '11', '1 van', 'one', '', '1?', '1号', '1 people']) expect(menuChoice(text, ['CAR-3', 'CAR-1']), text).toBe('');
     expect(menuReply({ id: 'CAR-3', language: 'zh' })).toMatchObject({ entries: ['CAR-3'], language: 'zh', escalate: false });
   });
 });
 
 describe('words about an illness', () => {
   it('knows epilepsy in the four languages, and does not take "where is it" for something stuck', () => {
-    for (const text of ['my son has epilepsy', '아이가 뇌전증이 있어요', '息子はてんかんがあります', '孩子有癫痫', '鱼刺卡在喉咙了', '卡在这里了']) expect(namesPersonalMatter(text), text).toBe(true);
+    for (const text of ['my son has epilepsy', '아이가 뇌전증이 있어요', '息子はてんかんがあります', '孩子有癫痫', '鱼刺卡在喉咙了', '卡在这里了', '孩子吞了硬币，不知道卡在哪里，怎么叫出租车？', '不知道卡在哪里', '아이가 동전을 삼켰어요', '子供がコインを飲み込んだ',
+      '땅콩 못먹어요. 식사 포함인가요?', '我吃素，午餐包括吗？', '고기는 안 먹어요', '牛肉は食べません', '我不吃猪肉', "we don't eat meat"]) expect(namesPersonalMatter(text), text).toBe(true);
     for (const text of ['T-money交通卡在哪里买', '交通卡在什么地方充值']) expect(namesPersonalMatter(text), text).toBe(false);
   });
 });

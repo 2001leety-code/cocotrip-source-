@@ -396,6 +396,27 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     expect(context.sent[1].text).not.toContain(byId.get('CAR-3')?.en);
     expect(context.rows().every(row => row.reason === 'personal' && (row.menu || []).length === 0)).toBe(true);
   });
+  it('a choice does not start the 30 minutes of its list again, and a list that never went out gives no choice', async () => {
+    const context = setup();
+    await context.ask('We stay at the Zerqon hotel, how many suitcases fit in the van?');
+    context.advance(20 * 60_000);
+    await context.ask('1');
+    expect(context.sent[1].text).toContain(byId.get('CAR-3')?.en);
+    context.advance(20 * 60_000);
+    await context.ask('1');
+    expect(context.sent[2].text).not.toContain(byId.get('CAR-3')?.en);
+    const failed = setup();
+    await failed.ask('We stay at the Zerqon hotel, how many suitcases fit in the van?');
+    const id = failed.rows().length && Object.keys(failed.db.__dump()).filter(path => path.startsWith('whatsapp_auto_replies/'))[0].split('/')[1];
+    await failed.db.collection('whatsapp_auto_replies').doc(String(id)).set({ status: 'unknown' }, { merge: true });
+    failed.advance(60_000);
+    await failed.ask('1');
+    expect(failed.sent[1].text).not.toContain(byId.get('CAR-3')?.en);
+  });
+  it('knows a request for a person in "I need a human", and not in "do we need a guide"', () => {
+    for (const text of ['I need a human', 'get me an agent please', 'I want to talk to a human']) expect(WANTS_PERSON.test(text), text).toBe(true);
+    for (const text of ['do we need an english guide', 'are you a human or a bot?', 'do I need a visa']) expect(WANTS_PERSON.test(text), text).toBe(false);
+  });
   it('what follows within two minutes stays out too: an account can come in two messages', async () => {
     for (const first of ['myLINEID:', '제 ㅋㅌ:', '제 ㅋㅌ은', 'We stay at the Zerqon hotel', 'find me here']) {
       const context = setup();

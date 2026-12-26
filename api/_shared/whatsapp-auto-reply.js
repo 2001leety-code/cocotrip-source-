@@ -83,7 +83,7 @@ export const TEXT_ONLY = {
 export const WANTS_PERSON = new RegExp([
   '^\\s*(?:(?:a |real )?(?:human|agent|person|staff|operator)(?:[ ,]*please)?|please[ ,]*(?:human|agent|staff|operator))[^\\p{L}\\p{N}]*$',
   '\\b(?:talk|speak|chat|connect(?: me)?|transfer(?: me)?|get me|contact) (?:to|with|through to) (?:an? |the |your |some)?(?:real |live |actual )?(?:human|person|someone|somebody|agent|staff|operator|representative|team member|one)\\b',
-  '\\b(?:real|live|actual) (?:human|person|agent)\\b|\\bhuman (?:agent|help|support|please)\\b|not (?:a |an )?(?:bot|robot|ai)\\b',
+  '\\b(?:need|want|get|give|prefer) (?:me )?(?:to (?:talk|speak) (?:to|with) )?(?:an? |the )?(?:human|agent|operator|representative|staff member)\\b(?! (?:guide|driver))|\\b(?:real|live|actual) (?:human|person|agent)\\b|\\bhuman (?:agent|help|support|please)\\b|not (?:a |an )?(?:bot|robot|ai)\\b',
   '^\\s*(?:담당자|상담원|상담사|직원|사람)(?:님|분)?(?:요|이요)?[^\\p{L}\\p{N}]*$|(?:담당자|상담원|상담사|직원)(?:님|분)?(?:이랑|랑|하고|과|와|에게|한테|을|를|으로|로)? ?.{0,8}(?:연결|바꿔|불러|통화|얘기|이야기|대화|상담|부탁|계신|계시|계세)|(?<![\\d몇한두세네섯곱덟홉열] ?)사람(?:(?:이랑|랑|하고|과|와|에게|한테|을|를|으로|로) ?.{0,8}| ?(?:좀 ?)?)(?:연결|바꿔|불러|통화|얘기|이야기|대화|상담|부탁)|(?:봇|로봇|ai|에이아이) ?말고',
   '^\\s*(?:担当者|オペレーター|スタッフ|人間|有人)[^\\p{L}\\p{N}]*$|(?:担当者|オペレーター|スタッフ|人間|人)(?:と|に|へ)(?:直接)?(?:話|つな|繋|代わ|替わ|かわ|連絡|相談)|ボットではなく|AIではなく',
   '^\\s*(?:人工|人工客服|客服|真人)[^\\p{L}\\p{N}]*$|(?:转|轉|找|要|联系|聯繫|接)(?:一下)?(?:人工|真人|客服)|(?:和|跟|与)(?:真人|客服|工作人员|工作人員)|(?:不要|不想).{0,4}(?:机器人|機器人)',
@@ -169,11 +169,13 @@ async function claim(input) {
       : turn.full || inSession >= limits.session || used[0] >= limits.day || used[1] >= limits.month ? 'LIMIT' : '';
     const question = waiting.slice(-MAX_QUESTION_ROWS);
     const before = turn.mine.filter(row => row.data.text && DONE.has(row.data.status)).slice(-CONTEXT_REPLIES);
+    // What the guest wrote in the last two minutes and no AI was allowed to read belongs to this question as well.
+    const near = turn.mine.filter(row => row.data.named === true && row.data.status !== 'waiting' && waiting[0].data.sourceAtMs - row.data.sourceAtMs <= CONTINUES_MS);
     const texts = new Map();
     // Also when a person answers: whether somebody may be hurt decides how the operator is told. No AI reads it then.
     if (turn.envelope) {
-      const ids = [...waiting.map(row => row.id), ...(stop ? [] : before.map(row => row.id))];
-      for (const id of ids) {
+      const ids = [...waiting.map(row => row.id), ...(stop ? [] : [...before, ...near].map(row => row.id))];
+      for (const id of new Set(ids)) {
         const snapshot = await tx.get(db.collection(EXTERNAL_INBOX_MESSAGES_COLLECTION).doc(id));
         texts.set(id, snapshot.exists && snapshot.data().kind === 'text' ? snapshot.data().text : '');
       }
@@ -182,9 +184,13 @@ async function claim(input) {
     const asked = textOf(question);
     // All of the waiting messages are judged as one, also those that are too many for the question itself.
     const named = keepFromAi(textOf(waiting));
-    const personal = named || turn.mine.some(row => row.data.named === true && row.data.status !== 'waiting' && waiting[0].data.sourceAtMs - row.data.sourceAtMs <= CONTINUES_MS);
+    const personal = named || near.length > 0;
+    // Judged over all of it: the word about health can stand in a message that is too old for the question itself.
+    const care = namesPersonalMatter(textOf([...near, ...before, ...waiting]));
+    // Only a list that went out, and only from the time it went out: a choice from it does not start the time again.
     const listed = before.at(-1)?.data;
-    const menu = listed?.menu && waiting[0].data.sourceAtMs - listed.updatedAtMs <= MENU_MS ? listed.menu : [];
+    const listedFor = listed?.status === 'sent' && listed.menuAtMs ? waiting[0].data.sourceAtMs - listed.menuAtMs : -1;
+    const menu = listed?.menu && listedFor >= 0 && listedFor <= MENU_MS ? listed.menu : [];
     for (const row of waiting) {
       tx.set(db.collection(AUTO_REPLIES).doc(row.id), { status: stop ? 'handed' : 'answering', answeredBy: messageId,
         reason: stop, needsStaff: Boolean(stop), named, personal, updatedAtMs: nowMs }, { merge: true });
@@ -194,8 +200,8 @@ async function claim(input) {
     const ids = waiting.map(row => row.id);
     if (stop) return { stop, ids, waiting: waiting.length, question: textOf(waiting), translatable };
     refs.forEach(({ ref }, index) => tx.set(ref, { count: used[index] + 1, updatedAtMs: nowMs }));
-    return { stop: '', translatable, waiting: waiting.length, ids, personal, first: inSession === 0, lastLanguage: before.length ? before.at(-1).data.language : '',
-      question: asked, menu, chosen: menuChoice(asked, menu), wantsPerson: waiting.some(row => WANTS_PERSON.test(texts.get(row.id) || '')),
+    return { stop: '', translatable, waiting: waiting.length, ids, personal, care, first: inSession === 0, lastLanguage: before.length ? before.at(-1).data.language : '',
+      question: asked, menu, menuAtMs: menu.length ? listed.menuAtMs : null, chosen: menuChoice(asked, menu), wantsPerson: waiting.some(row => WANTS_PERSON.test(texts.get(row.id) || '')),
       nonText: question.some(row => !texts.get(row.id).trim()),
       earlier: before.map(row => texts.get(row.id)),
       // A question can name an illness in one message and go on in the next: only the whole one was judged, so its parts stay out as well.
@@ -203,12 +209,12 @@ async function claim(input) {
   });
 }
 
-async function askManual({ question, personal, menu, chosen, lastLanguage, earlier, earlierForAi, createModel, recordUsage }) {
+async function askManual({ question, personal, care, menu, menuAtMs, chosen, lastLanguage, earlier, earlierForAi, createModel, recordUsage }) {
   try {
-    if (chosen) return { ...menuReply({ id: chosen, language: lastLanguage, earlier }), menu };
+    if (chosen) return { ...menuReply({ id: chosen, language: lastLanguage, earlier }), menu, menuAtMs };
     // Without a separate consent no AI reads words about health, a diet or a belief: not now, and not as an earlier turn.
-    // The same when the guest has just told about it: words alone do not know what that means for the next question.
-    if (namesPersonalMatter(question) || ((personal || keepFromAi(question)) && earlier.some(text => namesPersonalMatter(text)))) return { ...personalMatterReply({ customerText: question, earlier }), personal: true, gap: false };
+    // The same when the guest has just told about it (care): words alone do not know what that means for the next question.
+    if (namesPersonalMatter(question) || (care && (personal || keepFromAi(question)))) return { ...personalMatterReply({ customerText: question, earlier }), personal: true, gap: false };
     // Any other message that no AI may read: our own code looks for its answer, and our team is told in any case.
     if (personal || keepFromAi(question)) return localReply({ question, earlier });
     // The bot's own earlier replies stay out altogether: one of them can tell about such words too ("call 119", the entry about food).
@@ -326,7 +332,9 @@ async function answerTurn(turn, input) {
   const answer = await compose(turn, input);
   const language = LANGUAGES.includes(answer.language) ? answer.language : 'en';
   // The promise "our team will answer" goes out only after the team has really been told.
-  const told = answer.escalate ? await alert(answer.reason, { count: turn.waiting }) === true : false;
+  // Words that no AI read: the policy says that our team reads them, so each of them rings, whatever the reason is called.
+  const ring = { count: turn.waiting, always: Boolean(answer.personal || answer.local) };
+  const told = answer.escalate ? await alert(answer.reason, ring) === true : false;
   const alone = answer.escalate && !told && Boolean(answer.undelivered);
   const text = withFooter(alone ? answer.undelivered : answer.reply, language, turn.first);
   // The same manual sentences in Korean, for the admin screen: not a machine translation.
@@ -338,7 +346,7 @@ async function answerTurn(turn, input) {
     const allowed = open && latest.envelope && latest.own?.data.status === 'answering' && latest.own.data.answeredBy === messageId
       && !latest.staffActive && !latest.paused;
     tx.set(db.collection(AUTO_REPLIES).doc(messageId), allowed
-      ? { status: 'sending', text, textKo, language, entries: answer.entries, menu: alone ? [] : answer.menu || [], reason: answer.reason, needsStaff: answer.escalate, pause: answer.pause, gap: answer.gap === true, unsentUntilMs: now() + UNSENT_TEXT_MS, updatedAtMs: now() }
+      ? { status: 'sending', text, textKo, language, entries: answer.entries, menu: alone ? [] : answer.menu || [], menuAtMs: answer.menuAtMs || now(), reason: answer.reason, needsStaff: answer.escalate, pause: answer.pause, gap: answer.gap === true, unsentUntilMs: now() + UNSENT_TEXT_MS, updatedAtMs: now() }
       : { status: 'handed', reason: 'CHANGED', needsStaff: true, updatedAtMs: now() }, { merge: true });
     return allowed ? latest.envelope : null;
   });
@@ -354,9 +362,9 @@ async function answerTurn(turn, input) {
   // A reply that did not go out is not kept.
   // alertOwed: answered, but the team was not told that the rest is theirs. It is asked once more now, and then every 5 minutes.
   const owed = status === 'sent' && answer.escalate && !told;
-  await update({ status, needsStaff, alertOwed: owed, ...(status === 'failed' ? { text: '', textKo: '' } : {}), ...(status === 'unknown' ? {} : { unsentUntilMs: null }) });
+  await update({ status, needsStaff, alertOwed: owed, ...(status === 'failed' ? { text: '', textKo: '', menu: [] } : {}), ...(status === 'unknown' ? {} : { unsentUntilMs: null }) });
   if (status !== 'sent') await tell(status === 'failed' ? 'handed' : 'unknown');
-  else if (owed && await alert(answer.reason, { count: turn.waiting }) === true) await update({ alertOwed: false });
+  else if (owed && await alert(answer.reason, ring) === true) await update({ alertOwed: false });
   return { code: status === 'sent' ? 'SENT' : status === 'failed' ? 'FAILED' : 'UNKNOWN', escalated: answer.escalate };
 }
 
@@ -401,7 +409,7 @@ export async function clearUnsentReplies({ db, now = Date.now }) {
     await db.runTransaction(async tx => {
       const row = await tx.get(doc.ref);
       if (!row.exists || row.data().unsentUntilMs === null) return;
-      tx.set(doc.ref, { text: '', textKo: '', unsentUntilMs: null }, { merge: true });
+      tx.set(doc.ref, { text: '', textKo: '', menu: [], unsentUntilMs: null }, { merge: true });
       cleared += 1;
     });
   }

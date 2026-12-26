@@ -25,11 +25,17 @@ function longestFirst(source) {
 }
 const COMPILED = CONCEPTS.map(c => ({ ...c, re: new RegExp(longestFirst(MORE[c.name] ? `${c.source}|${MORE[c.name]}` : c.source), 'giu') }));
 const FILL = Object.fromEntries(Object.entries(FILLER).map(([lang, re]) => [lang, new RegExp(longestFirst(re.source), 'gu')]));
+// A long wording hides a shorter one inside it, but never a word that stops an answer ("T1改到T2" is a change, not two terminals). The one real exception:
+const BLOCK_INSIDE = { CHANGE: 'MONEYCHANGE' };
 const KIND = new Map(CONCEPTS.map(c => [c.name, c.kind]));
 // A way to reach somebody, by its shape: no answer and no menu, a person reads it.
 const CONTACT_SHAPE = /@|https?:|\bwww\.|[a-z0-9]_[a-z0-9]|\d(?:[\s().-]{0,2}\d){6,}|\b[a-z]{2,}\d{2,}\b|\b\d{3,}[a-z]{2,}\b|\b[a-z]+[.-][a-z]+\b(?<!wi-fi|e-arrival|k-eta|t-money|e-sim|check-in|drop-off|pick-up|full-day|day-trip|one-time|one-off|auto-renew)/iu;
+const WORD_END = /^(?:'?s|es|e?d|ing|e?rs?|ly|'s)?$/;
 const PARTY = /\b(?:for |are |were )?(\d{1,2}) ?(?:people|persons?|adults?|pax|guests?|of us|girls|boys|friends|ppl)\b|(?:大人|성인|어른)? ?(\d{1,2}) ?(?:명|인(?!승)|名|人|位|个人|個人)/giu;
 const CJK_LETTER = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu;
+const OTHER_LETTER = /(?![\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}a-z])\p{L}/gu;
+// The fixed price of a day tour is for one Staria with up to 7 guests. A larger number, a larger vehicle or a number that nobody explains: the booking page and our team.
+const BIG_PARTY = /\b(?:eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|eighteen|twenty|thirty|dozen|sprinters?|solati|minibus|mini ?bus|bus(?:es)?|coach)\b|스프린터|쏠라티|버스|여덟|아홉|열 ?\S{0,2} ?(?:명|분|사람)|스무|단체|スプリンター|バス|団体|[八九十百]\S? ?(?:人|名|位|个|個)|大巴|中巴|巴士|团体|團體/u;
 const languageOf = t => (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(t) ? 'ja' : /\p{Script=Hangul}/u.test(t) ? 'ko' : /\p{Script=Han}/u.test(t) ? 'zh' : 'en');
 
 function analyse(text) {
@@ -43,35 +49,42 @@ function analyse(text) {
   const kept = [];
   for (const s of spans) if (!kept.some(k => k.from <= s.from && k.to >= s.to && (k.to - k.from) > (s.to - s.from))) kept.push(s);
   const found = new Set(kept.map(s => s.name));
+  for (const s of spans) if (KIND.get(s.name) === 'b' && !kept.some(k => k.name === BLOCK_INSIDE[s.name] && k.from <= s.from && k.to >= s.to)) found.add(s.name);
   const covered = new Uint8Array(t.length);
   for (const s of kept) covered.fill(1, s.from, s.to);
   // What nobody explains.
   const left = [];
   for (const m of t.matchAll(/[a-z][a-z']*/g)) {
-    if (covered[m.index] || covered[m.index + m[0].length - 1]) continue;
     const word = m[0].replace(/'s$|'$/g, '').replace(/'/g, '');
     if (!word || STOP_EN.has(word)) continue;
+    // "refunds" is explained by "refund", "reduced" is not explained by "red".
+    let last = m[0].length - 1;
+    while (last >= 0 && !covered[m.index + last]) last -= 1;
+    if (last >= 0 && covered[m.index] && WORD_END.test(m[0].slice(last + 1))) continue;
+    if (last === m[0].length - 1 && covered[m.index]) continue;
     left.push(word);
   }
   let rest = '';
   for (let i = 0; i < t.length; i += 1) rest += covered[i] ? ' ' : t[i];
   if (lang !== 'en') rest = rest.replace(FILL[lang], ' ');
-  const cjkLeft = (rest.match(CJK_LETTER) || []).join('');
+  // Letters of another script are nobody's words here.
+  const cjkLeft = `${(rest.match(CJK_LETTER) || []).join('')}${(rest.match(OTHER_LETTER) || []).join('')}`;
   const numbers = [];
   for (const m of t.matchAll(/\d+/g)) if (!covered[m.index] && !(m[0].length <= 2 || /^20\d\d$/.test(m[0]))) numbers.push(m[0]);
-  const party = Math.max(0, ...kept.filter(s => s.name === 'PARTY').map(s => s.n));
-  return { lang, found, left, cjkLeft, party, contact: CONTACT_SHAPE.test(t) || numbers.length > 0 };
+  const parties = kept.filter(s => s.name === 'PARTY');
+  const smallParty = parties.length < 2 && parties.every(s => s.n > 0 && s.n <= 7) && !BIG_PARTY.test(t) && !/\d/.test(rest);
+  return { lang, found, left, cjkLeft, smallParty, contact: CONTACT_SHAPE.test(t) || numbers.length > 0 };
 }
 
 const fires = (intent, found) => intent.all.every(n => found.has(n)) && (!intent.any.length || intent.any.some(n => found.has(n))) && !intent.none.some(n => found.has(n));
 
-function priceIntent(found, party) {
+function priceIntent(found, smallParty) {
   if (!found.has('PRICEQ') && !found.has('BOOKREQ')) return null;
   const tours = PRICE_TOURS.filter(([name]) => found.has(name));
   const other = NOT_A_DAY_TOUR.some(n => found.has(n)) || found.has('GYEONGJU') || found.has('BUSAN') || found.has('PLACE_OTHER') || found.has('NIGHT_TOUR');
   const generic = ['PRICEQ', 'BOOKREQ', 'PARTY', 'PERPERSON', 'TOURW', 'VEHICLE', 'CHARTER', 'ROUTE', 'TRANSFER', 'AIRPORT', 'ICN', 'AIRPORT2', 'DATE', 'MONTH', 'DEST_ICN', 'CONCERT',
     'PLACE_OTHER', 'BUSAN', 'GYEONGJU', 'HOURS', 'LUGGAGE', 'HOWMANY', ...PRICE_TOURS.map(([name]) => name)];
-  if (found.has('PRICEQ') && tours.length === 1 && !other && party <= 7 && (found.has('TOURW') || found.has('PERPERSON')) && !found.has('BOOKREQ')) {
+  if (found.has('PRICEQ') && tours.length === 1 && !other && smallParty && (found.has('TOURW') || found.has('PERPERSON')) && !found.has('BOOKREQ')) {
     return { ids: [tours[0][1], ...(found.has('PERPERSON') ? ['TOUR-1'] : [])], all: ['PRICEQ', tours[0][0]], any: [], none: [], opt: ['PARTY', 'PERPERSON', 'TOURW', 'VEHICLE'], allow: [] };
   }
   // Every other price or booking: the one answer that fits them all, and the team.
@@ -90,7 +103,7 @@ export function decide(text) {
   if (a.contact) return none('contact');
   const fired = INTENTS.filter(i => fires(i, a.found));
   const priced = a.found.has('PRICEQ') && fired.some(i => [...i.all, ...i.any, ...i.opt].includes('PRICEQ'));
-  const price = priced && !a.found.has('BOOKREQ') ? null : priceIntent(a.found, a.party);
+  const price = priced && !a.found.has('BOOKREQ') ? null : priceIntent(a.found, a.smallParty);
   if (price) fired.push(price);
   const used = new Set(fired.flatMap(i => [...i.all, ...i.any, ...i.opt]));
   const unused = [...a.found].filter(n => KIND.get(n) === 't' && !used.has(n));
@@ -115,7 +128,7 @@ function menuText(options, language) {
 }
 /** The guest's answer to a menu: a number alone, also as a keycap emoji. Anything else is a new question. */
 export function menuChoice(text, options) {
-  const found = String(text || '').normalize('NFKC').trim().match(/^(?:no\.? ?|#)?([1-9])\uFE0F?\u20E3?[.)번番号號]?$/iu);
+  const found = String(text || '').normalize('NFKC').trim().match(/^(?:no\.? ?|#)?([1-9])\uFE0F?\u20E3?[.)번番]?$/iu);
   return (found && options[Number(found[1]) - 1]) || '';
 }
 
@@ -136,8 +149,12 @@ export function menuReply({ id, language, earlier = [] }) {
 /** For a message that no AI may read because of a sign of a contact. escalate is always true: the policy says that our team reads it. */
 export function localReply({ question, earlier = [] }) {
   const found = decide(question);
+  const entries = loadChatEntries();
+  // An answer can be past its last day (INFO-9). Then it is no answer and no line of the menu.
+  const known = found.ids.filter(id => entries.some(item => item.id === id));
+  if (known.length < found.ids.length) Object.assign(found, { ids: known, decision: found.decision === 'menu' && known.length ? 'menu' : 'none' });
   if (found.decision === 'answer') {
-    const answer = composeChatReply({ raw: line('answer', found.lang, found.ids), entries: loadChatEntries(), customerText: question, earlier });
+    const answer = composeChatReply({ raw: line('answer', found.lang, found.ids), entries, customerText: question, earlier });
     return { ...answer, reply: `${answer.reply}\n\n${LOCAL_NOTE[answer.language]}`, korean: `${answer.korean}\n\n${LOCAL_NOTE.ko}`, escalate: true, gap: false, menu: [], local: true };
   }
   const base = { ...personalMatterReply({ customerText: question, earlier }), personal: true, gap: false, menu: [] };
