@@ -29,6 +29,7 @@ import { CHARTER_PLAN_PERK_PATH, charterPlanPerkCopy, isCharterPlanPerkPeriod, i
 import { checkGmailQuota, incrementGmailSentCount, GMAIL_QUOTA_EXCEEDED } from './_shared/gmail-quota.js';
 import { isPreviewSuppressed, isPreviewEmailSuppressedFor, emailSuppressedReceipt } from './_shared/preview-notification-policy.js';
 import { SMTP_NOT_SENT_CODES } from './_shared/processor-outcome.js';
+import { WHATSAPP_DISPLAY, WHATSAPP_URL } from '../src/lib/contactInfo.js';
 
 // ── Gmail Transporter ──────────────────────────────────────────────────
 function createTransporter() {
@@ -274,8 +275,7 @@ export async function sendRetargetingEmail(toEmail, emailContent) {
 // ── 예약 확인 메일 틀 (안 C v2 "탑승권 카드", 2026-12-13) ─────────────────
 // 표 + 줄 안 CSS 만(이모지·느낌표·display:flex·순백/순흑 없음). 색·글꼴 = api/_shared/mail-theme.js(hex 를 여기 적지 않는다).
 // 손님 값은 쓰는 자리에서 escapeHtml/escapeAttr. 편명·터미널·짐·차종은 꼴 검사를 지난 값만, memo 는 투어 이름(닫힌 목록)만 읽는다.
-const WHATSAPP_URL = 'https://wa.me/821087140611';
-const WHATSAPP_TEXT = 'WhatsApp +82-10-8714-0611';
+const WHATSAPP_TEXT = `WhatsApp ${WHATSAPP_DISPLAY}`;
 const SUPPORT_EMAIL = 'cocotripkr@gmail.com';
 const SITE_URL = 'https://cocotripkr.com/?utm_source=email&utm_medium=footer&utm_campaign=transactional';
 const PERK_URL = `https://cocotripkr.com${CHARTER_PLAN_PERK_PATH}`;
@@ -681,7 +681,7 @@ ${MANAGE_SLOT}${footer}
 ${f.noRide ? '' : `${L.keep}\n`}
 ${kv(L.bookingRef, bookingRef)}${kv(L.service, f.service)}${f.date ? kv(L.tourDate, f.date) : ''}${f.time ? kv(L.pickupTime, `${f.time}${L.koreaTime}`) : ''}${f.pickup ? kv(f.pickupLabel, f.pickup) : ''}${f.dropoff ? kv(L.dropoff, f.dropoff) : ''}${f.flight ? kv(L.flight, f.flight) : ''}${f.terminal ? kv(L.terminal, f.terminal) : ''}${kv(L.guests, f.guests)}${kv(L.paid, f.paid)}${f.details.map(([k, v]) => kv(k, v)).join('')}
 ${L.contact}
-WhatsApp: +82-10-8714-0611
+WhatsApp: ${WHATSAPP_DISPLAY}
 ${L.emailLabel}: ${SUPPORT_EMAIL}
 ${booking.requiresReconciliation ? `\n${R.title}\n${R.body}\n` : ''}
 ${notes.length ? `${L.beforeTitle}:\n${notes.map((n) => `- ${n}`).join('\n')}\n` : ''}${walletUrl ? `

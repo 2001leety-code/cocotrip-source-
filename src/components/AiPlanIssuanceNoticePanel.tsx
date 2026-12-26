@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom';
 import { useAiPlanNotices } from '../hooks/useAiPlanNotices';
+import { WHATSAPP_URL } from '@/lib/contact';
 type Notice = ReturnType<typeof useAiPlanNotices>['notices'][number];
 const SAFE_PLAN_ID = /^[A-Za-z0-9_-]{1,160}$/;
-const CONTACT = 'https://wa.me/821087140611';
+const CONTACT = WHATSAPP_URL;
 interface Props { uid: string | null | undefined; p: {aiIssuanceTitle?:string;aiIssuanceBody?:string;aiIssuanceStorageWarning?:string;aiIssuanceOpenPlan?:string;aiIssuanceOrder?:string;aiIssuanceCheckoutBlocked?:string;contactWhatsApp?:string} }
 export function AiPlanIssuanceNoticePanel({ uid, p }: Props) {
   const { notices, storageUnavailable, tabHold } = useAiPlanNotices(uid);

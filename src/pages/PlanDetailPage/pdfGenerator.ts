@@ -25,6 +25,7 @@ import { buildActivityGuideHtml } from '@/lib/activityGuides';
 import { preparePdfFonts } from '@/lib/pdfFonts';
 import { isSameSpot } from '@/lib/sameSpot'; // PR2 r9: 화면 TransitFallback 과 같은 "같은 지점" 판정
 import { arrivalRestTitle, arrivalRestTomorrowLine, isArrivalRestDay1, nextDayStartTime } from '@/lib/arrivalRestNote.js';
+import { WHATSAPP_DISPLAY, WHATSAPP_URL } from '@/lib/contact';
 
 // Sprint 1 Step 4 — 카테고리별 카드 좌측 accent bar 색 (web `CAT_COLORS.bar` parity, #136).
 // PDF는 dark theme 토큰을 못 쓰므로 web bar gradient의 진한 쪽 hex 만 추출.
@@ -1209,7 +1210,7 @@ export async function generatePDF(
 
   // Footer
   html += `<div style="text-align:center;border-top:1px solid ${C.border};padding-top:16px;margin-top:20px;">
-    <p style="font-size:11px;color:${C.muted};margin:0;">WhatsApp: +82-10-8714-0611 | cocotripkr.com</p>
+    <p style="font-size:11px;color:${C.muted};margin:0;">WhatsApp: ${WHATSAPP_DISPLAY} | cocotripkr.com</p>
     <p style="font-size:9px;color:#bbb;margin:4px 0 0;">\u00A9 CocoTrip \u00B7 Korea Private Tour Specialist</p>
   </div>`;
 
@@ -1301,7 +1302,7 @@ export async function generatePDF(
         ? (window.location.pathname.match(/my-plans\/([^/?#]+)/)?.[1] || '')
         : '');
       const fontFailMsg = `Hi CocoTrip! Korean font failed to load for my PDF${fontPlanId ? ` (plan ${fontPlanId})` : ''}. Could you send it manually?`;
-      const fontFailUrl = `https://wa.me/821087140611?text=${encodeURIComponent(fontFailMsg)}`;
+      const fontFailUrl = `${WHATSAPP_URL}?text=${encodeURIComponent(fontFailMsg)}`;
       toast.error(toastStr.fontFail, {
         description: toastStr.fontFailDesc,
         action: { label: toastStr.openWhatsApp, onClick: () => window.open(fontFailUrl, '_blank') },
@@ -1442,7 +1443,7 @@ export async function generatePDF(
       ? (window.location.pathname.match(/my-plans\/([^/?#]+)/)?.[1] || '')
       : '');
     const tooLongMsg = `Hi CocoTrip! My plan${tooLongPlanId ? ` (${tooLongPlanId})` : ''} is too long for in-browser PDF (${scrollH}px). Could you send it manually?`;
-    const tooLongUrl = `https://wa.me/821087140611?text=${encodeURIComponent(tooLongMsg)}`;
+    const tooLongUrl = `${WHATSAPP_URL}?text=${encodeURIComponent(tooLongMsg)}`;
     document.body.removeChild(container);
     document.body.removeChild(overlay);
     toast.warning(toastStr.tooLong, {
@@ -1531,7 +1532,7 @@ export async function generatePDF(
 
     // server 도 실패하면 그제야 WhatsApp fallback (수동 개입 경로).
     const cutMsg = `Hi CocoTrip! PDF capture cut-off detected for my plan${cutPlanId ? ` (${cutPlanId})` : ''} — auto-recovery also failed. Could you send it manually?`;
-    const cutUrl = `https://wa.me/821087140611?text=${encodeURIComponent(cutMsg)}`;
+    const cutUrl = `${WHATSAPP_URL}?text=${encodeURIComponent(cutMsg)}`;
     toast.error(toastStr.missingDays, {
       description: toastStr.missingDaysDesc,
       action: { label: toastStr.requestWhatsApp, onClick: () => window.open(cutUrl, '_blank') },
@@ -1549,7 +1550,7 @@ export async function generatePDF(
     ? (window.location.pathname.match(/my-plans\/([^/?#]+)/)?.[1] || '')
     : '');
   const fallbackMsg = `Hi CocoTrip! PDF download failed for my plan${planIdFromUrl ? ` (${planIdFromUrl})` : ''}. Could you send it manually?`;
-  const whatsappFallback = `https://wa.me/821087140611?text=${encodeURIComponent(fallbackMsg)}`;
+  const whatsappFallback = `${WHATSAPP_URL}?text=${encodeURIComponent(fallbackMsg)}`;
   // Replaces blocking confirm() — sonner toast with action button feels modern
   // and doesn't yank focus / require modal dismissal.
   const offerWhatsapp = (reason: string) => {

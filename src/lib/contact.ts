@@ -1,31 +1,19 @@
 /**
- * One place for the public contact details (design update 2026-12-19, package 0c).
+ * Public contact details for the screens (design update 2026-12-19, package 0c; whole site since 2026-12-26).
  *
- * The values are copied from the code the live site serves today:
- *   - WhatsApp: Footer.tsx, ChatWidget.tsx, CharterPage.tsx (`wa.me/…`)
- *   - Email:    CookieBanner.tsx, Privacy.tsx, LinksPage.tsx
- * They are NOT new numbers. When the operator confirms a new WhatsApp number is
- * registered, change the constants below in one small PR — but only after the
- * other call sites have moved here too (plan chapter 9, package W), otherwise
- * only the home would show the new number.
- *
- * The home V3 tree reads contact details from this file only:
- * `tests/unit/contact-single-source.test.ts` fails if a phone number is typed
- * under `src/sections/home/v3`.
+ * The numbers are typed once, in `contactInfo.js`, because the server and the mails read them too. Screens import
+ * from here. `tests/unit/contact-single-source.test.ts` fails when a number, a `wa.me/…` or a `tel:…` link is typed
+ * anywhere else under `src/`, `api/` or `public/`.
  */
+import { WHATSAPP_URL } from './contactInfo.js';
 
-/** Digits only, country code first — the form `https://wa.me/<number>` wants. */
-export const WHATSAPP_NUMBER = '821087140611';
-
-/** Number as shown to people (same spelling the chat widget's error text uses). */
-export const WHATSAPP_DISPLAY = '+82-10-8714-0611';
+export { PHONE_DISPLAY, PHONE_NUMBER, PHONE_URL, WHATSAPP_DISPLAY, WHATSAPP_NUMBER, WHATSAPP_URL } from './contactInfo.js';
 
 export const CONTACT_EMAIL = 'cocotripkr@gmail.com';
 
 /** WhatsApp chat link, optionally with a pre-filled greeting. */
 export function whatsappUrl(text?: string): string {
-  const base = `https://wa.me/${WHATSAPP_NUMBER}`;
-  return text ? `${base}?text=${encodeURIComponent(text)}` : base;
+  return text ? `${WHATSAPP_URL}?text=${encodeURIComponent(text)}` : WHATSAPP_URL;
 }
 
 /** `mailto:` link to the public inbox, optionally with a subject line. */

@@ -20,6 +20,7 @@ import { MANUAL_JA_ZH } from './support-manual-ja-zh.js';
 import { MANUAL_MORE } from './support-manual-more.js';
 import { MANUAL_NEXT } from './support-manual-next.js';
 import { AI_PLANNER_FULL_USD } from './pricing.js';
+import { WHATSAPP_NUMBER } from '../../src/lib/contactInfo.js';
 
 export const MANUAL_TOPICS = {
   tour: '투어', charter: '차터', airport: '공항 픽업', concert: '공연 밴', vehicle: '차와 짐', payment: '결제',
@@ -197,8 +198,8 @@ export const SUPPORT_MANUAL = [
     'Entry rules depend on your nationality and change. Please check K-ETA on its official website, www.k-eta.go.kr, and visas with the Korean embassy or consulate in your country.', ['K-ETA 공식 사이트']),
   entry('INFO-5', 'contact', 'AI 가 답하나요?', 'WhatsApp 상담에는 AI가 CocoTrip 안내 매뉴얼에 있는 내용으로 바로 답하기도 하며, 그런 답장에는 AI가 보냈다고 표시합니다. 메일 답장은 AI의 도움을 받아 초안을 쓰고, 보내기 전에 직원이 읽고 확인합니다. 예약 확인 같은 자동 안내는 시스템이 보냅니다.',
     'In WhatsApp support, AI can answer at once from the CocoTrip guest manual, and such a reply says that it was sent by AI. Email replies are drafted with the help of AI, and a staff member reads and checks each one before it is sent. Automatic notices, such as a booking confirmation, are sent by our system.', ['api/_shared/whatsapp-auto-reply.js', 'api/_shared/whatsapp-draft-suggest.js']),
-  entry('INFO-7', 'contact', '어디로 연락하나요?', '저희에게는 WhatsApp(wa.me/821087140611)이나 cocotripkr.com 첫 화면의 채팅으로 연락하실 수 있습니다.',
-    'You can reach us on WhatsApp (wa.me/821087140611) or in the chat on the home page of cocotripkr.com.', ['src/lib/charterFirst.js']),
+  entry('INFO-7', 'contact', '어디로 연락하나요?', `저희에게는 WhatsApp(wa.me/${WHATSAPP_NUMBER})이나 cocotripkr.com 첫 화면의 채팅으로 연락하실 수 있습니다.`,
+    `You can reach us on WhatsApp (wa.me/${WHATSAPP_NUMBER}) or in the chat on the home page of cocotripkr.com.`, ['src/lib/contactInfo.js']),
   entry('INFO-8', 'contact', 'eSIM도 파나요?', '저희는 eSIM을 직접 판매하지 않습니다. cocotripkr.com 의 AI 여행 플랜 화면에 Trip.com eSIM으로 가는 링크가 있습니다. 저희 차량에는 WiFi가 없으니 여행 전에 데이터를 준비해 주세요.',
     'We do not sell eSIMs ourselves. The AI trip plan on cocotripkr.com has a link to eSIMs on Trip.com. Our vehicles have no WiFi, so please arrange mobile data before your trip.', ['src/pages/PlanDetailPage/components/ads/EsimAd.tsx', '운영자 결정 2026-12-23']),
   entry('INFO-6', 'contact', '사고가 났거나 몸이 아파요', '한국에서 급한 일이 생기면 먼저 119(구급·화재)나 112(경찰)에 전화해 주세요. 담당자가 연락드리겠습니다.',

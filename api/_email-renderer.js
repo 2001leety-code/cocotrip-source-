@@ -5,6 +5,7 @@
  * JSON itinerary → 아름다운 HTML 이메일 변환
  * 모든 날것의 JSON(lat/lng/naverUrl 등)은 이 함수에서 처리하지 않음
  */
+import { WHATSAPP_DISPLAY, WHATSAPP_URL } from '../src/lib/contactInfo.js';
 
 const VEHICLE_LABELS = {
   staria_8: 'Staria Van (1-7 pax)',
@@ -283,7 +284,7 @@ export function renderBookingEmail({ guestName, orderID, tourTitle, tourDate, ve
           : `${amountKRW ? `<div style="font-size:26px;font-weight:900;color:#1a1a2e;margin-bottom:4px;">${formatKRW(amountKRW)}</div>` : ''}
              ${amountUSD ? `<div style="font-size:13px;color:#888;margin-bottom:16px;">~$${amountUSD} USD · ${vehicleLabel(vehicle)}</div>` : ''}`
         }
-        <a href="https://wa.me/821087140611" style="display:inline-block;padding:14px 40px;background:linear-gradient(135deg,#a855f7,#ec4899);color:white;text-decoration:none;border-radius:30px;font-weight:700;font-size:14px;letter-spacing:0.5px;">💬 WhatsApp Your Driver</a>
+        <a href="${WHATSAPP_URL}" style="display:inline-block;padding:14px 40px;background:linear-gradient(135deg,#a855f7,#ec4899);color:white;text-decoration:none;border-radius:30px;font-weight:700;font-size:14px;letter-spacing:0.5px;">💬 WhatsApp Your Driver</a>
         ${promoSection}
       </td></tr>
     </table>
@@ -292,7 +293,7 @@ export function renderBookingEmail({ guestName, orderID, tourTitle, tourDate, ve
     <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:8px;">
       <tr>
         <td style="font-size:12px;color:#666;line-height:1.8;">
-          📞 WhatsApp: <a href="https://wa.me/821087140611" style="color:#a855f7;text-decoration:none;">+82-10-8714-0611</a><br>
+          📞 WhatsApp: <a href="${WHATSAPP_URL}" style="color:#a855f7;text-decoration:none;">${WHATSAPP_DISPLAY}</a><br>
           🌐 <a href="https://cocotripkr.com/?utm_source=email&utm_medium=footer&utm_campaign=transactional" style="color:#a855f7;text-decoration:none;">cocotripkr.com</a><br>
           ✉️ <a href="mailto:info@cocotripkr.com" style="color:#a855f7;text-decoration:none;">info@cocotripkr.com</a>
         </td>
@@ -306,7 +307,7 @@ export function renderBookingEmail({ guestName, orderID, tourTitle, tourDate, ve
     <div style="font-size:11px;color:rgba(255,255,255,0.4);line-height:1.8;">
       CocoTripKR · Korea Private Tour & Transfer<br>
       <a href="https://cocotripkr.com/?utm_source=email&utm_medium=footer&utm_campaign=transactional" style="color:rgba(255,255,255,0.3);text-decoration:none;">cocotripkr.com</a> · 
-      Kakao: cocotripkr · WhatsApp: +82-10-8714-0611<br>
+      Kakao: cocotripkr · WhatsApp: ${WHATSAPP_DISPLAY}<br>
       <span style="color:rgba(255,255,255,0.2);font-size:10px;">This itinerary was curated by CocoTrip AI and may be adjusted based on traffic conditions.</span>
     </div>
   </td></tr>
@@ -352,7 +353,7 @@ export function renderBookingEmailText({ guestName, orderID, tourTitle, tourDate
   lines.push(`✓ Private Vehicle & Driver`);
   lines.push(`✓ Fuel, Tolls, Parking`);
   lines.push(`✗ Meals, Entrance Fees`);
-  lines.push(`\nWhatsApp: +82-10-8714-0611`);
+  lines.push(`\nWhatsApp: ${WHATSAPP_DISPLAY}`);
   lines.push(`cocotripkr.com`);
 
   return lines.filter(Boolean).join('\n');

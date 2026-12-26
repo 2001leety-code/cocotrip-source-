@@ -2,6 +2,7 @@ import { MessageCircle } from 'lucide-react';
 import { useIsMobile } from '@/hooks/use-mobile';
 import type { Translations } from '@/i18n';
 import { MotionSection } from '@/components/MotionSection';
+import { WHATSAPP_URL } from '@/lib/contact';
 
 interface CTAProps {
   t: Translations;
@@ -21,7 +22,7 @@ export function CTA({ t }: CTAProps) {
         </h2>
         
         <a
-          href="https://wa.me/821087140611"
+          href={WHATSAPP_URL}
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex items-center gap-3 px-8 py-4 sm:px-10 sm:py-5 bg-[#25D366] text-white rounded-full font-bold text-base sm:text-lg hover:bg-[#128C7E] transition-all duration-300 shadow-lg hover:shadow-xl transform hover:-translate-y-1"

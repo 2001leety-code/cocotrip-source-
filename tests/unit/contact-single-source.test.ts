@@ -1,17 +1,17 @@
 /**
- * Contact details have one source (design update 2026-12-19, package 0c).
+ * Contact details have one source (design update 2026-12-19, package 0c; whole site and mails since 2026-12-26).
  *
- *   1. `src/lib/contact.ts` holds the number the live site uses today.
- *   2. Nothing under `src/sections/home/v3` types a phone number or a wa.me link.
- *   3. The new number from the V3 draft is nowhere in `src/` (operator default:
- *      "the new number must not appear anywhere in the code" until it is
- *      confirmed as registered on WhatsApp).
+ *   1. `src/lib/contactInfo.js` holds the number the live site uses today; screens read it through `contact.ts`.
+ *   2. Nothing else under `src/`, `api/` or `public/` types the number, a `wa.me/<digits>` or a `tel:<digits>` link.
+ *      `index.html` is static, so it keeps one copy and this file checks that it is the same number.
+ *   3. The bot number is only in `whatsappSupportCopy.ts`.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { WHATSAPP_NUMBER, CONTACT_EMAIL, whatsappUrl, mailtoUrl } from '../../src/lib/contact';
+import { CONTACT_EMAIL, PHONE_DISPLAY, PHONE_NUMBER, PHONE_URL, WHATSAPP_DISPLAY, WHATSAPP_NUMBER, whatsappUrl, mailtoUrl } from '../../src/lib/contact';
+import { WHATSAPP_DISPLAY_SPACED } from '../../src/lib/contactInfo.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (rel: string) => readFileSync(path.join(ROOT, rel), 'utf8');
@@ -25,14 +25,14 @@ function walk(dir: string): string[] {
 }
 
 describe('연락처 상수 — 지금 운영 값과 같다', () => {
-  it('왓츠앱 번호는 지금 운영 화면(바닥글·채팅·전세차량)이 쓰는 값이다', () => {
-    for (const file of [
-      'src/sections/Footer.tsx',
-      'src/components/ChatWidget.tsx',
-      'src/pages/CharterPage.tsx',
-    ]) {
-      expect(read(file), file).toContain(`wa.me/${WHATSAPP_NUMBER}`);
-    }
+  // 운영자가 새 번호를 정해 바꾸는 날에는 contactInfo.js 와 이 시험, index.html 세 곳만 고친다.
+  it('손님에게 나가는 번호와 적는 꼴은 그대로다', () => {
+    expect(PHONE_NUMBER).toBe('821087140611');
+    expect(WHATSAPP_NUMBER).toBe('821087140611');
+    expect(WHATSAPP_DISPLAY).toBe('+82-10-8714-0611');
+    expect(WHATSAPP_DISPLAY_SPACED).toBe('+82 10-8714-0611');
+    expect(PHONE_DISPLAY).toBe('+82 10-8714-0611');
+    expect(PHONE_URL).toBe('tel:+821087140611');
   });
 
   it('메일은 쿠키 안내·처리방침이 쓰는 값이다', () => {
@@ -47,6 +47,31 @@ describe('연락처 상수 — 지금 운영 값과 같다', () => {
     );
     expect(mailtoUrl()).toBe(`mailto:${CONTACT_EMAIL}`);
     expect(mailtoUrl('Group inquiry')).toBe(`mailto:${CONTACT_EMAIL}?subject=Group%20inquiry`);
+  });
+});
+
+describe('번호는 contactInfo.js 한 곳에만 적는다', () => {
+  const TEXT = /\.(ts|tsx|js|jsx|mjs|cjs|css|json|html|txt|xml|webmanifest)$/;
+  const SOURCE = 'src/lib/contactInfo.js';
+  const files = ['src', 'api', 'public'].flatMap((dir) => walk(path.join(ROOT, dir)))
+    .filter((f) => TEXT.test(f))
+    .map((f) => path.relative(ROOT, f).replace(/\\/g, '/'))
+    .filter((f) => f !== SOURCE);
+  // 국가 번호를 뺀 끝 여덟 자리를 어떤 구분 기호로 적어도 찾는다.
+  const typed = [PHONE_NUMBER, WHATSAPP_NUMBER].map((n) => new RegExp(`${n.slice(4, 8)}\\D{0,3}${n.slice(8)}(?!\\d)`));
+
+  it('화면, 서버, 메일, 공개 파일에 같은 번호를 손으로 적은 곳이 없다', () => {
+    expect(files.length).toBeGreaterThan(500);
+    expect(files.filter((f) => { const text = read(f); return typed.some((re) => re.test(text)); })).toEqual([]);
+  });
+
+  it('wa.me 와 tel: 뒤에 숫자를 바로 적지 않는다 (봇 번호 파일만 예외)', () => {
+    expect(files.filter((f) => /wa\.me\/\+?\d|tel:\+?\d/i.test(read(f)))).toEqual(['src/lib/whatsappSupportCopy.ts']);
+  });
+
+  it('index.html 의 회사 정보에 적힌 번호도 같다', () => {
+    const phones = [...read('index.html').matchAll(/"telephone":\s*"([^"]+)"/g)].map((m) => m[1].replace(/\D/g, ''));
+    expect(phones).toEqual([PHONE_NUMBER]);
   });
 });
 
