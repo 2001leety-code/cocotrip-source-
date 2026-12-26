@@ -55,11 +55,11 @@ describe('저녁 칸에는 진짜 식당', () => {
     expect(pick({ ...anchor, placeholder: 'verified_lunch' }, [cafe, meal])).toBe('동네 밥집');
     expect(pick({ ...anchor, placeholder: 'verified_cafe' }, [cafe, meal])).toBe('유명 찻집');
   });
-  it('가까운 식당이 없거나 식이에 맞는 곳이 카페뿐이면 카페라도 고른다', () => {
-    expect(pick(anchor, [cafe])).toBe('유명 찻집');
-    expect(pick(anchor, [cafe, { ...meal, lat: 37.75, lng: 127.1 }])).toBe('유명 찻집');
+  it('밥집이 없거나 식이에 맞는 곳이 카페뿐이면 카페로 채우지 않고 비워 둔다(손님에게는 자유 선택으로 간다)', () => {
+    expect(pick(anchor, [cafe])).toBeUndefined();
     const vegan = { ...cafe, name: '비건 카페', tag: 'vegan', dietary_claim: 'vegan', verification_status: 'vegan_restaurant' };
-    expect(pick(anchor, [vegan, meal], ['Vegan'])).toBe('비건 카페');
+    expect(pick(anchor, [vegan, meal], ['Vegan'])).toBeUndefined();
+    expect(pick(anchor, [vegan, { ...vegan, name: '비건 밥집', cuisine: 'Vegan' }], ['Vegan'])).toBe('비건 밥집');
   });
 });
 

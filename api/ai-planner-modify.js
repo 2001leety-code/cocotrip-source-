@@ -32,6 +32,8 @@ import {
   expandBlocksToItinerary,
   matchFoodPlaceholder,
   markReturnToAirport,
+  guestTextOf,
+  restaurantsForGuest,
 } from './_ai_core/blockMode.js';
 import { loadFoodIndex } from './_ai_core/geminiPipeline.js';
 import { backfillStopEndTimes, applyArrivalRestNote, applyDepartureMealNote } from './_ai_core/planPersister.js';
@@ -287,7 +289,7 @@ export function checkDietary(stop, dietPrefs) {
 /**
  * block_swap — Day 의 모든 stops 를 새 block 의 stops 로 교체.
  */
-async function applyBlockSwap({ itinerary, classified, dietPrefs, language, city, area, foodIndex }) {
+async function applyBlockSwap({ itinerary, classified, dietPrefs, language, city, area, foodIndex, guestText }) {
   const dayIndex = classified.target?.day_index;
   if (!dayIndex || dayIndex < 1) {
     return { ok: false, code: 'MISSING_DAY_INDEX', message: 'Specify a day index (e.g. "Day 2") to swap.' };
@@ -296,7 +298,7 @@ async function applyBlockSwap({ itinerary, classified, dietPrefs, language, city
     return { ok: false, code: 'INVALID_DAY', message: `Day ${dayIndex} does not exist in plan.` };
   }
   // 후보 blocks 가져오기 (city 의 city_day blocks)
-  const blocks = await fetchAvailableBlocks(adminDb, city, { dietaryRequired: dietPrefs });
+  const blocks = await fetchAvailableBlocks(adminDb, city, { dietaryRequired: dietPrefs, guestText });
   if (blocks.length === 0) {
     return { ok: false, code: 'NO_BLOCKS', message: `No alternative blocks available for ${city}.` };
   }
@@ -316,7 +318,7 @@ async function applyBlockSwap({ itinerary, classified, dietPrefs, language, city
   }
   // 단일 day expand
   const selections = { day_selections: [{ day: dayIndex, block_id: chosen.id, tweak_notes: classified.raw_text.slice(0, 200) }] };
-  const partial = expandBlocksToItinerary(selections, blocks, { durationDays: 1, dietPrefs, language, area, foodIndex });
+  const partial = expandBlocksToItinerary(selections, blocks, { durationDays: 1, dietPrefs, language, area, foodIndex, special_request: guestText });
   const newDay = partial.days[0];
   if (!newDay) return { ok: false, code: 'EXPAND_FAILED', message: 'Block expansion failed.' };
   // preserve day.date / day.day from original.
@@ -689,13 +691,18 @@ export default async function handler(req, res) {
     const city = String(area).split('_')[0].toLowerCase();
     let foodIndex = [];
     try { foodIndex = await loadFoodIndex(); } catch {}
+    // 2026-12-26: 새로 넣는 식당은 손님이 글로 적은 알레르기와 빼 달라고 한 곳을 지킨다(처음 만들 때와 같은 목록).
+    const intent = planData.planner_intent_v1 || {};
+    const avoidStopNames = Array.isArray(intent.revision?.avoidStopNames) ? intent.revision.avoidStopNames : [];
+    const guestText = guestTextOf({ special_request: planData.input?.special_request || intent.specialRequest, revision: intent.revision });
+    const pickFrom = restaurantsForGuest(foodIndex, guestText, avoidStopNames);
 
     // ── apply mutator
     let mutResult;
     if (classified.intent === 'block_swap') {
-      mutResult = await applyBlockSwap({ itinerary, classified, dietPrefs, language, city, area, foodIndex });
+      mutResult = await applyBlockSwap({ itinerary, classified, dietPrefs, language, city, area, foodIndex: pickFrom, guestText });
     } else if (classified.intent === 'stop_swap') {
-      mutResult = applyStopSwap({ itinerary, classified, dietPrefs, foodIndex, area: cityOfTarget(itinerary, classified) || city, language });
+      mutResult = applyStopSwap({ itinerary, classified, dietPrefs, foodIndex: pickFrom, area: cityOfTarget(itinerary, classified) || city, language });
     } else if (classified.intent === 'stop_add') {
       mutResult = applyStopAdd({ itinerary, classified });
     } else if (classified.intent === 'stop_remove') {
@@ -807,7 +814,7 @@ export default async function handler(req, res) {
     //   소진이면 다른 날 재방문 표시) + 안내 재부착 + 같은 판정. 이 API 는 이동 구간을 재계산하지 않으므로(기존 swap 과 동일)
     //   교체된 stop 의 앞뒤 구간은 비운다(옛 식당 기준 이동·교통비가 남지 않게). 승인되지 않는 반복은 기존처럼 422(저장 안 함).
     {
-      const revisitCtx = { foodIndex, dietary: dietPrefs, language, avoidStopNames: Array.isArray(planData.planner_intent_v1?.revision?.avoidStopNames) ? planData.planner_intent_v1.revision.avoidStopNames : [] };
+      const revisitCtx = { foodIndex, dietary: dietPrefs, language, avoidStopNames, pickFrom };
       const { changes } = normalizeRevisits(itinerary, revisitCtx, { mode: 'replace' });
       clearReplacedLegs(itinerary, changes);
       // SAFETY (2026-12-23): 저장 직전 마지막 확인 — 이번 수정으로 새로 들어온 식당은 모두 손님의 식이 제한을 지켜야 한다.

@@ -37,7 +37,7 @@ import { getHotelContextForPrompt } from '../_hotel_helper.js';       // P241
 import { arrivalReadyHHMM, arrivalRestDayInfo } from './constants.js';
 // 도시 키(한글 '부산' → 'busan', arrival_city → regions[0] → area). responseValidator 는 constants·헬퍼만 import 하므로 순환 없음.
 import { arrivalRestDayCityKey, mealWindowsFromRequest, regionCityKey } from './responseValidator.js';
-import { closedPlacesByDate } from '../_shared/place-hours.js';
+import { closedPlacesByDate, koreanDate } from '../_shared/place-hours.js';
 
 // P241: Kbeauty/DMZ/Haenyeo/Jjimjilbang/HangangBike
 const P241_ACTIVITY_STYLES = new Set(['Kbeauty', 'Dmz', 'Haenyeo', 'Jjimjilbang', 'HangangBike']);
@@ -136,7 +136,7 @@ export function buildUserMessage({
 
   // (3) DYNAMIC SUFFIX — 사용자 입력 JSON (매 요청 unique)
   const closedPlaces = closedPlacesByDate(
-    String(startDate || '').slice(0, 10), durationDays, (regions?.length ? regions : [area]).map(regionCityKey),
+    koreanDate(startDate), durationDays, (regions?.length ? regions : [area]).map(regionCityKey),
   ).filter((d) => d.closed.length > 0);
   const userInputJson = JSON.stringify({
     guest_name: guestName,

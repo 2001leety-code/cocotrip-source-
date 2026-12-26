@@ -9,7 +9,7 @@
  * 사실은 place-hours.js 만 본다. 후보 코스는 부르는 쪽이 식이·거동으로 이미 거른 목록이고, 여기서 넓히지 않는다.
  */
 import { DEFAULT_LEG_MIN } from './constants.js';
-import { addDays, closedReason, closingMin, isIsoDate, visitWindow, weekdayName } from '../_shared/place-hours.js';
+import { addDays, closedReason, closingMin, isIsoDate, koreanDate, visitWindow, weekdayName } from '../_shared/place-hours.js';
 
 const LUNCH = [11 * 60 + 30, 13 * 60 + 30];
 const DINNER = [17 * 60 + 30, 19 * 60 + 30];
@@ -45,6 +45,19 @@ export function stopWindow(stop, date) {
   return { open: Math.max(EVENING_FROM, win?.open ?? 0), last: win?.last ?? 24 * 60 - 1 };
 }
 
+const SHORT_VISIT = 30; // AI 가 직접 고른 곳은 계획한 시간이 어림이라, 이만큼 볼 수 있으면 보낸다
+/**
+ * 길찾기 뒤에 다시 보는 마지막 입장(분). 모르면 NaN.
+ *   미리 만든 코스는 stopWindow 그대로, AI 가 직접 고른 곳은 이름을 아는 곳만 본다. 시각을 예약한 곳은 건드리지 않는다.
+ */
+export function lastEntryMin(stop, date) {
+  if (!stop || stop.category === 'food') return NaN;
+  if (stop.source_block_id) return stopWindow(stop, date)?.last ?? NaN;
+  if (stop.reservation_required || !isSight(stop)) return NaN;
+  const wins = ['name', 'name_ko', 'display_name', 'name_en'].map((f) => stop[f]).filter((n) => typeof n === 'string' && n).map((n) => visitWindow(n, date, SHORT_VISIT));
+  return wins.find(Boolean)?.last ?? NaN;
+}
+
 /** 그 시각에 들어가 문 닫기 전까지 머물 수 있는 시간(분). 닫는 시각을 모르면 계획한 그대로. */
 export function stayUntilClose(stop, date, startMin) {
   const stay = Number(stop?.stay_min) || 0;
@@ -64,7 +77,7 @@ const withoutIslandOrphans = (stops) => stops.filter((s) => !isIslandOrphan(s, s
 /** n일째 날짜(없으면 null). */
 // 날짜 약속(inclusive): 시작일이 Day 1, 마지막 날도 여행에 포함.
 export function tripDate(startDate, dayNumber) {
-  const start = typeof startDate === 'string' ? startDate.slice(0, 10) : '';
+  const start = koreanDate(startDate);
   return isIsoDate(start) ? addDays(start, dayNumber - 1) : null;
 }
 
@@ -152,9 +165,10 @@ export function enforceOpenCourses(selections, blocksByDay, { startDate, hoursBy
     const likeness = (b) => [...tagsOf(b)].filter((x) => likes.has(x)).length * 2
       + stopsOf(b).filter((s) => isSight(s) && kinds.has(s.category)).length + (b.intensity === mine.intensity ? 1 : 0);
     // 끼니 수가 줄지 않게 한다(두 끼까지) — 저녁이 있는 코스 대신 밥이 없는 코스(달리기)를 넣지 않는다.
-    const mealsIn = (b) => Math.min(2, stopsOf(b).filter((s) => s.category === 'food').length);
+    const mealsIn = (b) => Math.min(2, stopsOf(b).filter((s) => s.category === 'food' && s.placeholder !== 'verified_cafe' && (nameOf(s).includes('시장') || !NOT_A_MEAL.test(nameOf(s)))).length);
     const fed = free.filter((b) => mealsIn(b) >= mealsIn(mine));
-    const open = fed.filter((b) => isOpenOn(b, i));
+    // 끼니까지 맞는 여는 코스가 없으면 한 끼라도 있는 여는 코스를 쓴다 — 닫힌 곳이 든 코스보다 낫다.
+    const open = [fed, free.filter((b) => mealsIn(b) > 0)].map((rows) => rows.filter((b) => isOpenOn(b, i))).find((rows) => rows.length > 0) || [];
     const date = tripDate(startDate, dayOf(sel, i));
     const sightsLeft = (b) => stopsOf(b).filter((s) => isSight(s) && !stopBlock(s, date, hoursByDay[dayOf(sel, i)])).length;
     // sort 는 안정 정렬이라 점수가 같으면 자료 순서를 지킨다.
@@ -188,9 +202,14 @@ export function withoutNamedFood(block) {
   const stops = stopsOf(block);
   if (!stops.some(isNamed)) return block;
   // 이미 점심·저녁 칸이 있는 코스면 이름 있는 음식은 간식이다. 시장은 끼니로 본다.
-  const meals = stops.some((s) => /^verified_(lunch|dinner)$/.test(String(s.placeholder || ''))) ? []
-    : stops.flatMap((s, i) => (isNamed(s) && (nameOf(s).includes('시장') || !NOT_A_MEAL.test(nameOf(s))) ? [i] : []));
-  const roles = { [meals[meals.length - 1]]: 'dinner', [meals[0]]: 'lunch' };
+  const slots = stops.map((s) => /^verified_(lunch|dinner)$/.exec(String(s.placeholder || ''))?.[1]);
+  const meals = slots.includes('lunch') && slots.includes('dinner') ? [] : stops.flatMap((s, i) => (isNamed(s) && (nameOf(s).includes('시장') || !NOT_A_MEAL.test(nameOf(s))) ? [i] : []));
+  // 점심 칸만 있으면 그 뒤 마지막 끼니가 저녁이고, 저녁 칸만 있으면 그 앞 첫 끼니가 점심이다 — 이름을 지우다 끼니를 잃지 않게.
+  const before = slots.includes('dinner') ? meals.filter((i) => i < slots.indexOf('dinner')) : meals;
+  const after = slots.includes('lunch') ? meals.filter((i) => i > slots.indexOf('lunch')) : meals;
+  const roles = {};
+  if (!slots.includes('dinner') && after.length > 0) roles[after[after.length - 1]] = 'dinner';
+  if (!slots.includes('lunch') && before.length > 0) roles[before[0]] = 'lunch';
   return { ...block, stops: stops.flatMap((s, i) => {
     if (!isNamed(s)) return [s];
     const place = { ...s };

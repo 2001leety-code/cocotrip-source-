@@ -303,7 +303,8 @@ function applyRow(stop, row, diets, language) {
  *   (c) 그것도 없으면 그대로(게이트가 거부).
  * 첫 방문 stop 에 남은 revisit/revisit_note/_revisit_note 는 제거한다.
  * @param {object} itinerary — in place
- * @param {{foodIndex?: object[], dietary?: string[], avoidStopNames?: string[], language?: string}} [ctx]
+ * @param {{foodIndex?: object[], dietary?: string[], avoidStopNames?: string[], language?: string, pickFrom?: object[]}} [ctx]
+ *   pickFrom = 새로 골라 넣어도 되는 행(손님이 적은 알레르기·빼 달라고 한 곳을 뺀 목록, 없으면 foodIndex 전체).
  * @param {{mode?: 'replace'|'markOnly'}} [opts]
  * @returns {{changes: Array<{day: number, action: 'replace'|'mark'|'unmark', from: string, to: string, stop?: object}>}}
  *   replace 항목은 교체된 stop 참조를 함께 준다 — 동선 계산 뒤 호출부가 그 stop 의 이동 구간을 비우는 데 쓴다.
@@ -313,6 +314,8 @@ export function normalizeRevisits(itinerary, ctx, { mode = 'replace' } = {}) {
   const c = validCtx(ctx);
   const language = (ctx && ctx.language) || 'en';
   const { eligibleFor } = makeWalker(c);
+  const pickable = Array.isArray(ctx?.pickFrom) ? new Set(ctx.pickFrom) : null;
+  const usable = (rows) => (pickable ? rows.filter((r) => pickable.has(r)) : rows);
   const seenRows = new Set();
   const seenNames = new Set();
   const state = { visitedBefore: new Set(), visitedToday: new Set() };
@@ -339,8 +342,8 @@ export function normalizeRevisits(itinerary, ctx, { mode = 'replace' } = {}) {
       const eligible = eligibleFor(entry.dayCity);
       const anchor = prevWithCoord || dayAnchor;
       const unused = eligible.filter((r) => !state.visitedBefore.has(r) && !state.visitedToday.has(r) && !seenRows.has(r));
-      if (unused.length > 0 && mode === 'replace') {
-        const pick = nearest(unused, anchor);
+      if (usable(unused).length > 0 && mode === 'replace') {
+        const pick = nearest(usable(unused), anchor);
         const from = rowName(row);
         applyRow(stop, pick, c.diets, language);
         clearRevisit(stop);
@@ -348,7 +351,7 @@ export function normalizeRevisits(itinerary, ctx, { mode = 'replace' } = {}) {
         finalRow = pick;
         changes.push({ day: dayNo, action: 'replace', from, to: rowName(pick), stop });
       } else if (unused.length === 0 && entry.minute !== null) {
-        const todayFree = eligible.filter((r) => !state.visitedToday.has(r));
+        const todayFree = usable(eligible.filter((r) => !state.visitedToday.has(r)));
         const exhausted = eligible.every((r) => state.visitedBefore.has(r));
         if (exhausted && eligible.includes(row) && !state.visitedToday.has(row)) {
           if (stop.revisit !== true || stop.verified !== true) {

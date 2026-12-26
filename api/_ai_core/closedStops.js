@@ -9,9 +9,9 @@
  * 3) warnClosedStops — 마지막 확인과 운영자 경고.
  */
 import { closedReason, isHolidayKnown } from '../_shared/place-hours.js';
-import { matchFoodPlaceholder } from './blockMode.js';
+import { matchFoodPlaceholder, restaurantsForGuest } from './blockMode.js';
 import { haversineKm, hhmmToMin } from './constants.js';
-import { isSight, stayUntilClose, stopWindow, tripDate } from './courseCalendar.js';
+import { isSight, lastEntryMin, stayUntilClose, stopWindow, tripDate } from './courseCalendar.js';
 import { applyFoodRowToStop } from './revisitPolicy.js';
 import { normalizeRegionKey } from './responseValidator.js';
 
@@ -77,24 +77,27 @@ function swapDay(days, dates, i, k) {
 
 /**
  * 쉬는 곳을 고친다: 볼 곳은 여는 날과 맞바꾸고, 안 되면 빼고 손님에게 까닭을 적는다. 식사 자리는 같은 도시의 식당으로 바꾼다(식이 조건 그대로).
+ *   바꿔 넣는 식당은 처음 고를 때와 같은 손님 조건을 지킨다(guestText = 손님이 쓴 글, avoidNames = 빼 달라고 한 이름).
  * @returns {Array<{day: number, date: string|null, stop: string, reason: string, action: 'moved'|'replaced'|'removed'}>}
  */
-export function fixClosedStops(itinerary, { startDate, area, language = 'en', dietPrefs = [], foodIndex = [] } = {}) {
+export function fixClosedStops(itinerary, { startDate, area, language = 'en', dietPrefs = [], foodIndex = [], guestText = '', avoidNames = [] } = {}) {
   const days = daysOf(itinerary);
   const dates = days.map((day, i) => dateOf(day, i, startDate));
+  days.forEach((day, i) => { if (dates[i] && day.date !== dates[i]) day.date = dates[i]; }); // 길찾기가 마지막 입장을 이 날짜로 본다
+  const allowed = restaurantsForGuest(foodIndex, guestText, avoidNames);
   const fixed = [];
   days.forEach((day, i) => {
     for (let k = 0; k < stopsOf(day).length; k++) {
       const stop = day.stops[k];
       const reason = stopClosedReason(stop, dates[i]);
       if (!reason) continue;
-      const name = stop.display_name || stop.name;
+      const name = stop.display_name || namesOf(stop)[0];
       const record = (action) => fixed.push({ day: Number(day.day) || i + 1, date: dates[i], stop: name, reason, action });
       if (stop.category === 'food') {
         const used = new Set(days.flatMap(stopsOf).flatMap(namesOf));
         const city = normalizeRegionKey(day.city || '') || normalizeRegionKey(area || '');
         const row = matchFoodPlaceholder({ placeholder: hhmmToMin(stop.start_time) >= DINNER_FROM ? 'verified_dinner' : 'verified_lunch', lat: stop.lat, lng: stop.lng },
-          foodIndex, city, dietPrefs, used);
+          allowed, city, dietPrefs, used);
         if (row && !row.revisit && !used.has(row.name) && !closedReason(row.name, dates[i])) {
           applyFoodRowToStop(stop, row, { diets: dietPrefs.map((d) => String(d).toLowerCase()), language });
           resetRoute(stop);
@@ -150,6 +153,8 @@ export function warnClosedStops(itinerary, startDate) {
   if (found.length > 0) {
     warn(itinerary, 'stop_closed_on_date', 'high', found, `그날 쉬거나 없어진 곳 ${found.length}건: ${found.map((f) => `Day${f.day} ${f.stop}(${f.reason})`).join(', ')}`);
   }
+  const late = days.flatMap((day, i) => stopsOf(day).flatMap((s) => (hhmmToMin(s?.start_time) > lastEntryMin(s, dates[i]) ? [{ day: dayNo(day, i), date: dates[i], stop: namesOf(s)[0] }] : [])));
+  if (late.length > 0) warn(itinerary, 'stop_after_last_entry', 'high', late, `마지막 입장이 지난 뒤 닿는 곳 ${late.length}건: ${late.map((l) => `Day${l.day} ${l.stop}`).join(', ')}`);
   const empty = days.flatMap((day, i) => (i > 0 && i < days.length - 1 && !stopsOf(day).some(isSight) ? [{ day: dayNo(day, i), date: dates[i] }] : []));
   if (empty.length > 0) warn(itinerary, 'day_without_sight', 'high', empty, `볼 곳이 하나도 없는 날: ${empty.map((e) => `Day${e.day}`).join(', ')}`);
   // 겹치거나 닫힌 곳을 빼서 볼 곳이 하나만 남은 가운데 날(등산·섬처럼 오래 머무는 곳은 하나로도 하루다).

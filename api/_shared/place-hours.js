@@ -147,6 +147,15 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 export function isIsoDate(value) {
   return typeof value === 'string' && ISO.test(value) && !Number.isNaN(new Date(`${value}T00:00:00Z`).getTime());
 }
+/** 여행 날짜(한국 날짜). 날짜만 오면 그대로, 시간대가 붙은 시각이면 한국 날짜로 바꾼다(UTC 15시 = 한국 다음 날 0시). 못 읽으면 ''. */
+export function koreanDate(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(text)) {
+    const at = new Date(text).getTime();
+    if (Number.isFinite(at)) return new Date(at + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  }
+  return isIsoDate(text.slice(0, 10)) ? text.slice(0, 10) : '';
+}
 // 날짜 약속(inclusive): 시작일이 1일째다. n일째 = addDays(시작일, n-1). periods·until 의 마지막 날도 포함.
 export function addDays(iso, n) {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -184,12 +193,17 @@ function closedByRule(rule, iso, holidays) {
   return false;
 }
 
+const FIXED_HOLIDAYS = ['01-01', '03-01', '05-01', '05-05', '06-06', '07-17', '08-15', '10-03', '10-09', '12-25'];
+const fixedHolidaysAround = (iso) => Object.fromEntries([Number(iso.slice(0, 4)) - 1, Number(iso.slice(0, 4))]
+  .flatMap((year) => FIXED_HOLIDAYS.map((day) => [`${year}-${day}`, 'public'])));
+
 /** 확정 표로 닫는 날. 표 밖의 날은 공휴일일 수도 아닐 수도 있어, 어느 쪽으로든 닫을 수 있으면 닫는 날로 본다. */
 function isClosedOn(rule, iso) {
+  // 예상표도 끝난 뒤의 해는 날짜가 정해진 공휴일만 안다(음력 명절과 대체공휴일은 모른다). 아는 것으로만 가르고, 나머지는 운영자 경고(holiday_unknown)로 알린다.
+  if (iso > EXPECTED_THROUGH) return closedByRule(rule, iso, fixedHolidaysAround(iso));
   if (closedByRule(rule, iso, PUBLIC_HOLIDAYS)) return true;
   if (isHolidayKnown(iso)) return false;
-  if (iso <= EXPECTED_THROUGH) return closedByRule(rule, iso, EXPECTED_HOLIDAYS);
-  return ['closed', 'all'].includes(rule.holiday) || Boolean(rule.seollal || rule.chuseok);
+  return closedByRule(rule, iso, EXPECTED_HOLIDAYS);
 }
 
 /**

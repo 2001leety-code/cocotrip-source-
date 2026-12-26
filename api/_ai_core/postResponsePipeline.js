@@ -35,7 +35,7 @@ import { enrichItineraryWithRoute } from './routeEnrichment.js';
 import { calcPrice } from './vehicleAndPrice.js';
 import { throttledTelegramAlert } from '../_shared/telegram-throttle.js';
 import { applyBlockModeDietaryWarnings, normalizeRegionKey, arrivalRestDayCityKey, departureCityKey, mealWindowsFromCtx } from './responseValidator.js';
-import { applyDepartureDayFlightCap, settleUnroutedRescuedMeals } from './blockMode.js';
+import { applyDepartureDayFlightCap, guestTextOf, restaurantsForGuest, settleUnroutedRescuedMeals } from './blockMode.js';
 import { assertFinalItineraryValid, assertNoDuplicateStops, tripTimesFrom } from './finalItineraryGate.js';
 import { resolveTourEndTime, arrivalRestDayInfo, isAirportHomeMetro } from './constants.js';
 import { fitStaysToClosing, fixClosedStops, warnClosedStops } from './closedStops.js';
@@ -129,8 +129,10 @@ export async function runRouteEnrichment(itinerary, ctx) {
   } = ctx;
 
   // ── 2026-12-26: 그날 쉬는 곳·없어진 곳을 길찾기 전에 고친다 — 이동 안내·시각·교통비가 고친 순서로 계산된다. HTTP·Inngest 둘 다 지난다.
+  const guestText = guestTextOf({ special_request: body?.special_request || body?.message, revision: { note: body?.revisionNote || body?.planner_intent_v1?.revision?.note } });
   fixClosedStops(itinerary, {
     startDate: body?.date || body?.startDate, area: body?.area || body?.regions?.[0], language, dietPrefs: dietPrefs || [], foodIndex: await loadFoodIndex().catch(() => []),
+    guestText, avoidNames: avoidStopNames,
   });
 
   // ── 2026-12-07 (운영자 "기본 길과 같게"): legacy 여러 날 여행은 출국 컷을 길찾기 **전**에 — blockMode(expand 안 컷)와 같은 순서.
@@ -150,7 +152,7 @@ export async function runRouteEnrichment(itinerary, ctx) {
   if (Array.isArray(dietPrefs) && dietPrefs.length > 0) {
     try {
       const foodIndex = await loadFoodIndex();
-      const { changes } = normalizeRevisits(itinerary, { foodIndex, dietary: dietPrefs, avoidStopNames, language }, { mode: 'replace' });
+      const { changes } = normalizeRevisits(itinerary, { foodIndex, dietary: dietPrefs, avoidStopNames, language, pickFrom: restaurantsForGuest(foodIndex, guestText, avoidStopNames) }, { mode: 'replace' });
       if (changes.length > 0) console.log('[planner] revisit normalize (pre-route):', changes.map((c) => `D${c.day} ${c.action} ${c.from}→${c.to}`).join(' | '));
     } catch (e) {
       // 정규화 실패는 판정 완화가 아니다 — 종단 게이트가 같은 판정기로 다시 막는다.
