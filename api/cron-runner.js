@@ -41,6 +41,7 @@ import inquiryResponseSweep from './_crons/inquiry-response-sweep.js';
 import ownerNotificationSweep from './_crons/owner-notification-sweep.js';
 import inquiryWaitReminder from './_crons/inquiry-wait-reminder.js';
 import ownerAlertRetentionSweep from './_crons/owner-alert-retention-sweep.js';
+import ownerTelegramFallback from './_crons/owner-telegram-fallback.js';
 import companyGmailInboxSweep from './_crons/company-gmail-inbox-sweep.js';
 import externalInboxRetentionSweep from './_crons/external-inbox-retention-sweep.js';
 // 2026-11-21 — 개인정보 보관 기간(처리방침 제3조). 🔒 PRIVACY_RETENTION_DELETE_ENABLED OFF = 개수만 셈.
@@ -88,8 +89,10 @@ const JOBS = {
   'owner-notification-sweep':    ownerNotificationSweep,
   // 10분·60분 넘게 답이 없는 손님 문의를 운영자에게만 다시 알린다. 한국 시간 08~22시.
   'inquiry-wait-reminder':       inquiryWaitReminder,
-  // 앱 알림을 꺼 두어도 이미 남은 알림 기록은 보관 기간 뒤에 지운다(하루 한 번).
+  // 앱 알림을 꺼 두어도 이미 남은 알림 기록은 보관 기간 뒤에 지운다(한 시간마다).
   'owner-alert-retention-sweep': ownerAlertRetentionSweep,
+  // 앱이 못 알린 일은 맡아 둔 글 그대로 텔레그램으로 보낸다(5분마다).
+  'owner-telegram-fallback':     ownerTelegramFallback,
   // Explicit company-only cutover/retention + read-only OAuth; OFF performs no worker I/O.
   'company-gmail-inbox-sweep':   companyGmailInboxSweep,
   'external-inbox-retention-sweep': externalInboxRetentionSweep,

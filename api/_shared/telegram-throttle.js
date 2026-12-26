@@ -100,7 +100,7 @@ export function __resetInMemoryThrottleForTests() {
 export async function throttledTelegramAlert(alert) {
   // 운영 앱에는 결제·환불·좌석 문제 key 만 알린다 (AI 일정 오류까지 폰을 울리지 않게). 5분 묶음과 따로, 같은 일은 하루 한 번.
   const kind = process.env.LLM_COMPARE_OFFLINE === '1' ? null : ownerAlertKindForKey(alert.key);
-  return withOwnerAlert(kind, () => sendThrottled(alert), { once: ownerAlertOnce(alert.key, alert.context), text: alert.message });
+  return withOwnerAlert(kind, (app) => sendThrottled(alert, app), { once: ownerAlertOnce(alert.key, alert.context), text: alert.message });
 }
 
 async function sendThrottled({
@@ -109,7 +109,7 @@ async function sendThrottled({
   channel = 'error',
   severity = 'medium',
   context = {},
-}) {
+}, app) {
   if (isPreviewSuppressed('telegram')) return { ...operatorSuppressedReceipt('telegram', channel), alerted: false };
   // 2026-10-24: 비교 하네스의 무료 채점(--judge-plan/--dump-prompts)은 검증기(repairAndParseJSON 등)를 그대로 돌린다 —
   //   운영 키가 있는 셸에서도 외부 알림이 나가면 안 된다. LLM_COMPARE_OFFLINE=1 이면 로그만 남기고 끝.
@@ -128,7 +128,7 @@ async function sendThrottled({
       return { ok: true, alerted: false, throttled: true, fallback: true, error: 'no_key' };
     }
     logger.warn('[telegram-throttle] missing key — falling back to direct notify (in-memory throttled)');
-    await notify(channel, message, { ownerAlert: null });
+    await notify(channel, message, { ownerAlert: null, app });
     return { ok: true, alerted: true, fallback: true, error: 'no_key' };
   }
 
@@ -146,7 +146,7 @@ async function sendThrottled({
       return { ok: true, alerted: false, throttled: true, fallback: true, error: 'no_admin_db' };
     }
     logger.warn(`[telegram-throttle] adminDb unavailable — direct notify (in-memory throttled, key=${key})`);
-    const r = await notify(channel, message, { ownerAlert: null });
+    const r = await notify(channel, message, { ownerAlert: null, app });
     return { ok: !!r.ok, alerted: true, fallback: true, error: 'no_admin_db' };
   }
 
@@ -199,7 +199,7 @@ async function sendThrottled({
       return { ok: true, alerted: false, throttled: true, fallback: true, error: e.message };
     }
     logger.warn(`[telegram-throttle] transaction failed: ${e.message} — fail-open notify (in-memory throttled, key=${key})`);
-    const r = await notify(channel, message, { ownerAlert: null });
+    const r = await notify(channel, message, { ownerAlert: null, app });
     return { ok: !!r.ok, alerted: true, fallback: true, error: e.message };
   }
 
@@ -211,7 +211,7 @@ async function sendThrottled({
     result.prevAccumulated > 0
       ? `${message}\n\n<i>(직전 5분 누적: ${result.prevAccumulated}건 — 우리용: <code>${escapeHtml(key)}</code>)</i>`
       : message;
-  const r = await notify(channel, finalMsg, { ownerAlert: null });
+  const r = await notify(channel, finalMsg, { ownerAlert: null, app });
   return { ok: !!r.ok, alerted: true, throttled: false, totalCount: 1 };
 }
 

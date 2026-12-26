@@ -49,11 +49,13 @@ export async function recordInquiryMessage({ telegramMessageId, sessionId, langu
  * @param {string} [args.adminName]
  * @param {string} [args.originalText] — 운영자 원문 (번역 전 한국어). 감사용
  * @param {string} [args.language] — 텍스트의 언어 (ko/en/ja/zh)
+ * @param {{ entries: string[] }} [args.gap] — 매뉴얼로 답하지 못한 질문이면 봇이 고른 번호
  * @param {boolean} [args.translationFailed] — 번역 시도가 실패했는지 (운영자 한글이 그대로 노출됨)
  * @param {boolean} [args.staffNeeded] — 챗봇이 담당자에게 넘긴 답인지
  * @param {number} [args.replyStartedAtMs] — 담당자 답장을 받은 때. 번역하고 저장하는 사이 들어온 질문은 이 답이 답한 것이 아니다
+ * @returns {Promise<string|boolean>} 저장했으면 true, gap 이 있으면 그 글의 문서 번호
  */
-export async function saveChatMessage({ sessionId, from, text, adminName, originalText, language, translationFailed, ownerFields, staffNeeded, replyStartedAtMs }) {
+export async function saveChatMessage({ sessionId, from, text, adminName, originalText, language, translationFailed, ownerFields, gap, staffNeeded, replyStartedAtMs }) {
   if (!sessionId || !from || !text) return false;
   const db = initAdminDb('chat-relay');
   if (!db) return false;
@@ -75,6 +77,8 @@ export async function saveChatMessage({ sessionId, from, text, adminName, origin
 
   await Promise.all([
     msgRef.set(payload),
+    // 매뉴얼로 답하지 못한 질문: 자리만 적는다. 손님 글은 옮기지 않는다(manual-gaps.js).
+    ...(gap ? [db.collection('manual_gaps').doc(msgRef.id).set({ schemaVersion: 1, sessionId, entries: gap.entries, createdAtMs: Date.now() })] : []),
     sessionRef.set({
       lastMessageAt: FieldValue.serverTimestamp(),
       lastMessageFrom: from,
@@ -88,6 +92,14 @@ export async function saveChatMessage({ sessionId, from, text, adminName, origin
       ...(ownerFields || {}),
     }, { merge: true }),
   ]);
+  return gap ? msgRef.id : true;
+}
+
+/** 손님 글의 한국어 번역을 그 글과 같은 문서에 둔다: 함께 보이고 함께 지워진다. */
+export async function saveChatMessageKorean({ sessionId, messageId, textKo }) {
+  const db = initAdminDb('chat-relay');
+  if (!db || !sessionId || !messageId || !textKo) return false;
+  await db.collection('chat_sessions').doc(sessionId).collection('messages').doc(messageId).update({ textKo });
   return true;
 }
 
