@@ -401,7 +401,7 @@ export const MORE = {
 // Never add a word here that can say how somebody is, that something went wrong, or a "no" ("hot", "pain", "can't", "안", "不").
 export const STOP_EN = new Set(`honest honestly a an the this that these those there here it its is are am was were be been being do does did done doing have has had having will would can could
 should shall may might must i me my mine we us our ours you your yours he she they them their his her and or so if then than as of to in on at by for with from about into
-over after before during up out off yes ok okay please pls plz thanks thank thx hi hello hey hiya dear good morning afternoon evening greetings sir madam
+over after before during up yes ok okay please pls plz thanks thank thx hi hello hey hiya dear good morning afternoon evening greetings sir madam
 what whats which who where when how whether also too either both just really very quite still even already yet ever any some all each every one two three four five six seven eight nine ten
 tell know let get got gets getting give need needs needed want wants wanted like would use using used go goes going come coming bring bringing brought take takes taking make makes
 see say said ask asking wondering wonder check question questions q quick thing things something anything stuff way kind sort lot lots bit
@@ -443,5 +443,8 @@ export const FILLER = {
     '韩国|韓國|首尔|首爾|旅游|旅遊|行程|价格|價格|一个人|一個人|个|個|位|天|里面|裡面|上|中|里|裡|时|時|好|哪|站|最多|店|那|制|人',
   ].join('|'), 'gu'),
 };
-/** The name of a place to stay is a word that nobody can know ("at the Zerqon hotel"), and so is a house without a lobby. */
-export const KNOWN_PHRASE = /\b(?:at|in|from|near|to) (?:the )?(?:[a-z][a-z'&.-]* ){1,3}(?:hotel|hostel|guest ?house|residence|inn)\b|[a-z][a-z'&.-]*(?: [a-z][a-z'&.-]*){0,2} ?(?:ホテル|호텔|酒店|饭店|飯店)|\b(?:no|without a) (?:hotel )?lobby\b/gu;
+/**
+ * The name of a place to stay is a word that nobody can know ("at the Zerqon Hotel"). It must be written as a name, with a capital:
+ * "from an unsafe hotel" says something else. Read on the text as the guest wrote it. A house without a lobby is known too.
+ */
+export const KNOWN_PHRASE = /\b(?:[Aa]t|[Ii]n|[Ff]rom|[Nn]ear|[Tt]o) (?:the )?(?:[A-Z][a-z'&.-]*[a-z] ){1,3}(?:[Hh]otel|[Hh]ostel|[Gg]uest ?house|[Rr]esidence|[Ii]nn)\b|[A-Z][a-z'&.-]*[a-z](?: [A-Z][a-z'&.-]*[a-z]){0,2} ?(?:ホテル|호텔|酒店|饭店|飯店)|\b(?:[Nn]o|[Ww]ithout a) (?:hotel )?lobby\b/gu;

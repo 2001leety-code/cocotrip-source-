@@ -38,14 +38,14 @@ describe('the lines that a message brings', () => {
     ["I don't have WhatsApp, how do I contact the driver?", 'INFO-26'],
     ['Where do we meet the driver at Incheon airport?', 'AIR-2'], ['비행기가 지연되면 기다려 주시나요', 'AIR-3'], ['钱包忘在车上了', 'CAR-12'], ['Is this a scam?', 'INFO-3'],
     ['오늘 비가 와도 투어 하나요?', 'TOUR-47'], ['눈 오면 설악산 투어 하나요?', 'TOUR-42'], ['Does the Nami Island ferry run in heavy rain?', 'TOUR-44'],
-    ['I want to change some money at the airport first and then meet the driver', 'AIR-14'], ['We stay at the Zerqon hotel, how many suitcases fit in the van?', 'CAR-3'],
+    ['I want to change some money at the airport first and then meet the driver', 'AIR-14'], ['We stay at the Zerqon Hotel, how many suitcases fit in the van?', 'CAR-3'],
   ])('%s → %s', (text, id) => { expect(decide(text).ids).toContain(id); });
   it('one unknown word and no list goes out: nobody can write down every way to say that somebody is ill or in danger', () => {
     const TAXI = { en: 'How do I call a taxi?', ko: '택시 어떻게 불러요?', ja: 'タクシーはどう呼びますか？', zh: '怎么叫出租车？' };
     for (const text of Object.values(TAXI)) expect(decide(text), text).toMatchObject({ ids: ['INFO-23'] });
     const told = {
-      en: ['I feel hot, 39℃', 'He looks grey', 'She went limp', "I'm ill", 'Somebody is following us', 'We had an accident', 'be honest, it was a terrible experience', 'It hurts at the hotel', 'with sunnykim'],
-      ko: ['몸이 뜨거워서 재 보니 39℃예요', '무릎에 올라온 발진이 온몸으로 번져요', '열이 일주일째 안 떨어져요', '눈이 풀렸어요', '사람이 쓰러졌어요', '남자가 따라와요', '사고가 났어요'],
+      en: ['I feel hot, 39℃', 'He looks grey', 'She went limp', "I'm ill", 'Somebody is following us', 'We had an accident', 'be honest, it was a terrible experience', 'It hurts at the hotel', 'in shock at our hotel', 'she is out', 'My temperature is 39', 'It is 39 now', 'I need to leave this unsafe hotel', 'I come from unsafe hotel', 'in shock at our hotel', 'she is out', 'with sunnykim'],
+      ko: ['몸이 뜨거워서 재 보니 39℃예요', '무릎에 올라온 발진이 온몸으로 번져요', '열이 일주일째 안 떨어져요', '눈이 풀렸어요', '사람이 쓰러졌어요', '남자가 따라와요', '사고가 났어요', '친구는 T1에서 수액 맞고 있어요. 저는 T2예요'],
       ja: ['体が熱くて測ったら39℃です', '様子がおかしいです', '事故です', '助けて'], zh: ['身上很烫，39℃', '叫不醒', '出事了', '有人跟着我'],
     };
     for (const [lang, texts] of Object.entries(told)) for (const text of texts) {
