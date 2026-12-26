@@ -224,7 +224,7 @@ export async function clearUnsentReplies({ db, now = Date.now }) {
     await db.runTransaction(async tx => {
       const row = await tx.get(doc.ref);
       if (!row.exists || row.data().unsentUntilMs === null) return;
-      tx.set(doc.ref, { text: '', textKo: '', menu: [], unsentUntilMs: null }, { merge: true });
+      tx.set(doc.ref, { text: '', textKo: '', language: '', entries: [], menu: [], unsentUntilMs: null }, { merge: true });
       cleared += 1;
     });
   }

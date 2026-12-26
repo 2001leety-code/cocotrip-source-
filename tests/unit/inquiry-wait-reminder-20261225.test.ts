@@ -409,6 +409,22 @@ describe('손님 문의가 아닌 것', () => {
     w.threads.get('thread1')!.push({ id: 'person', labelIds: ['SENT'], at: NOON + 2 * MIN });
     expect(await w.at(NOON + 20 * MIN)).toMatchObject({ ok: true, code: 'NOTHING_DUE' });
   });
+  it.each([['표시가 보인다', [{ name: 'Auto-Submitted', value: 'auto-replied' }], false], ['표시가 보이지 않는다', undefined, true]])('사람이 먼저 답한 뒤에 봇의 답이 늦게 적혀도, 그 사이 온 손님 글을 알린다(%s)', async (_name, headers, unsure) => {
+    const { id } = w.mail('m1', NOON);
+    w.mail('m2', NOON + 5 * MIN);
+    w.records.set(`whatsapp_auto_replies/${id}`, { status: 'unknown', sentMessageId: '', sendingAtMs: NOON + 2 * MIN, needsStaff: true });
+    w.threads.get('thread1')!.push({ id: 'person', labelIds: ['SENT'], at: NOON + 3 * MIN }, { id: 'bot1', labelIds: ['SENT'], at: NOON + 6 * MIN, ...(headers ? { payload: { headers } } : {}) });
+    expect(await w.at(NOON + 20 * MIN)).toMatchObject({ ok: true, code: 'REMINDED' });
+    expect(/확인하지 못/.test(w.said()[0].body)).toBe(unsure);
+  });
+  it('표시로 봇의 답을 알아보면 사람의 답은 그대로 센다. "Auto-Submitted: no" 는 사람의 글이다', async () => {
+    const { id } = w.mail('m1', NOON);
+    w.mail('m2', NOON + 5 * MIN);
+    w.records.set(`whatsapp_auto_replies/${id}`, { status: 'unknown', sentMessageId: '', sendingAtMs: NOON + 2 * MIN, needsStaff: true });
+    w.threads.get('thread1')!.push({ id: 'bot1', labelIds: ['SENT'], at: NOON + 6 * MIN, payload: { headers: [{ name: 'Auto-Submitted', value: 'auto-replied' }] } },
+      { id: 'person', labelIds: ['SENT'], at: NOON + 7 * MIN, payload: { headers: [{ name: 'Auto-Submitted', value: 'no' }] } });
+    expect(await w.at(NOON + 20 * MIN)).toMatchObject({ ok: true, code: 'NOTHING_DUE' });
+  });
   it('보관함으로 치운 메일, 지운 대화', async () => {
     w.mail('m1', NOON); w.threads.get('thread1')![0].labelIds = ['CATEGORY_PERSONAL'];
     w.mail('m2', NOON, {}, 'thread2'); w.threads.set('thread2', null);
@@ -424,7 +440,8 @@ describe('손님 문의가 아닌 것', () => {
     const fields = w.queries.flatMap((query) => query.fields);
     for (const field of ['name', 'email', 'phone', 'sender', 'subject', 'text', 'details', 'gmailReply']) expect(fields).not.toContain(field);
     const thread = w.gmail.mock.calls.map(([url]) => String(url)).find((url) => url.includes('/threads/'))!;
-    expect(new URL(thread).searchParams.get('fields')).toBe('messages(id,labelIds,internalDate)');
+    expect(new URL(thread).searchParams.get('fields')).toBe('messages(id,labelIds,internalDate,payload/headers)');
+    expect(new URL(thread).searchParams.getAll('metadataHeaders')).toEqual(['Auto-Submitted']);
   });
 });
 

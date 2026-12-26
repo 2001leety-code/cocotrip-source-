@@ -11,11 +11,16 @@ const CJK = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Kataka
 /** What stands after a name under a letter: "김하나 드림", "山田 拝", "王小明 敬上". */
 const SIGNED = /\s*(?:드림|올림|배상|拝|より|敬上|谨上|謹上)$/u;
 
+/** "grace.park" is an id or a site, "G. Park" is a name. */
+const LINKED = /[\p{L}\p{M}]{2,}\.[\p{L}\p{M}]{2,}/u;
+/** A name and the marks that stand in one. Any other mark ("@grace_park", "grace/park", "#grace") may be a contact, and tokensOf would drop it. */
+const ONLY_A_NAME = /^[\p{L}\p{M}\s.,'’・·~-]+$/u;
+
 /** The line holds the writer's own name (as the mailbox or the form gives it) and nothing else. */
 export function isOwnName(line, name) {
   const own = tokensOf(name);
   const words = tokensOf(normal(line).replace(SIGNED, ''));
-  if (!own.length || !words.length || /[?!\d]/.test(normal(line))) return false;
+  if (!own.length || !words.length || !ONLY_A_NAME.test(normal(line)) || LINKED.test(normal(line))) return false;
   if (words.every(word => own.includes(word))) return true;
   const whole = words.join('');
   // "김하나" for "하나 김", and "하나" for "김하나".
@@ -26,8 +31,8 @@ const INTRODUCES = new RegExp([
   '(?:^|[\\s,.])(?:저는|전|나는|제 ?이름은)\\s*[가-힣]{2,5}\\s*(?:입니다|이?라고|이에요|예요|이고|인데)', '[가-힣]{2,5}(?:이?라고) ?(?:합니다|해요|불러)',
   '(?:私|わたし|僕|ぼく|俺)は?[^\\n。、]{1,14}(?:です|と申|といい|と言)', '(?:と申します|といいます|と言います|と申す)', '我(?:是|叫|姓|的名)|叫我|本人',
 ].join('|'), 'u');
-/** "김하나입니다." / "山田太郎です。" at the start of a sentence, with the name in the first group. */
-const SAYS_NAME = /(?:^|[\n.!?。！？]\s*)(?:([가-힣]{2,4})(?:입니다|이에요|예요)|([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー々・ ]{2,8}?)(?:です|でございます))(?=[\s.,!。、！]|$)/gu;
+/** "김하나입니다." / "안녕하세요, 김하나입니다." / "山田太郎です。" at the start of a sentence or after a comma, with the name in the first group. */
+const SAYS_NAME = /(?:^|[\n.,!?。、，！？]\s*)(?:([가-힣]{2,4})(?:입니다|이에요|예요)|([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー々・ ]{2,8}?)(?:です|でございます))(?=[\s.,!。、！]|$)/gu;
 /** Two to ten letters of Korean, Japanese or Chinese alone on a line, with no mark and nothing that makes it a question or a topic. */
 const NAME_SHAPED = /^(?=.{2,10}$)(?:[가-힣]{2,5}|[가-힣]{1,2} [가-힣]{1,3}|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー々・ ]{2,10})$/u;
 const NOT_A_NAME = new RegExp([
