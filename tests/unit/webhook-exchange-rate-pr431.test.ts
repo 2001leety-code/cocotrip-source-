@@ -54,10 +54,10 @@ async function partialRefund(krw: number, booking: object) {
     [`pending_bookings/${REF}`]: { status: 'CONFIRMED', priceKRW: 350_000, paypalTransactionId: 'TX-1' },
     'bookings/TX-1': { status: 'CONFIRMED', amountKRW: 350_000, captureID: 'CAP-1', currency: 'USD', ...booking },
   });
+  h.refund.mockClear();
   const { out, res } = answer();
   await adminAction({ method: 'POST', url: '/api/admin-booking-action', headers: { host: 'unit.test' }, body: { action: 'mark-refunded', bookingRef: REF, refundedKRW: krw } }, res);
-  expect(out.status).toBe(200);
-  return h.refund.mock.calls.at(-1)![0].refundUSD;
+  return out.status === 200 ? h.refund.mock.calls.at(-1)![0].refundUSD : { ...out.body, sent: h.refund.mock.calls.length };
 }
 
 beforeEach(() => {
@@ -92,9 +92,16 @@ describe('Payment files use the price book rate when no dollar amount is stored'
     expect(await paid('259.26', { priceKRW: 350_000, priceUSD: 250 })).toBe('amount_mismatch');
   });
 
-  it('partial refund: by share of the paid dollars; price book rate only when they are missing', async () => {
+  it('partial refund: a share of the dollars the guest paid, never a guess from a rate', async () => {
     expect(await partialRefund(175_000, { amountUSD: '259.00' })).toBe('129.50');
-    expect(await partialRefund(135_000, {})).toBe('100.00');
+    expect(await partialRefund(175_000, { receivedUSD: 244.76 })).toBe('122.38'); // sold at an older rate
+    expect(await partialRefund(175_000, { amountUSD: '259.00', receivedUSD: 258 })).toBe('129.50');
+  });
+
+  it('partial refund: with no dollar amount at all nothing is sent', async () => {
+    for (const booking of [{}, { amountUSD: null }, { amountUSD: 'x' }]) {
+      expect(await partialRefund(135_000, booking)).toMatchObject({ code: 'REFUND_USD_UNKNOWN', sent: 0 });
+    }
   });
 });
 

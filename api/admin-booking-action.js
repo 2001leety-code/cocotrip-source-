@@ -40,7 +40,6 @@ import { settleAlert, keepAlive } from './_shared/after-response.js';
 import { paymentAlertText, krwText } from './_shared/payment-alert-text.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
-import { USD_TO_KRW } from './_shared/exchange-rate.js';
 import { notify } from './_shared/notify.js';
 import { buildManualPaymentEmail } from './_shared/manual-payment-emails.js';
 import { sendEmail, maskEmailForLog } from './_send-email.js';
@@ -937,12 +936,16 @@ export default async function handler(req, res) {
         // refundKrw → refundUSD 환산. 부분환불 (refundedKRW < priceKRW) 일 때 비례 계산.
         let refundUSD = null;
         if (originalKRW > 0 && refundKrw < originalKRW) {
-          const originalUSD = parseFloat(bookingData.amountUSD || '0');
-          if (originalUSD > 0) {
-            refundUSD = (originalUSD * (refundKrw / originalKRW)).toFixed(2);
-          } else {
-            refundUSD = (refundKrw / USD_TO_KRW).toFixed(2); // 달러 기록이 없는 예약만: 가격표 환율
+          // 손님이 낸 달러에서 비율로 돌려준다. 예약 금액이 없으면 실제로 들어온 달러(receivedUSD)를 쓴다.
+          // 둘 다 없으면 보내지 않는다 — 환율로 어림하면 받은 돈보다 많이 나갈 수 있다 (2026-12-26, 전에는 1,430원으로 나눴다).
+          const originalUSD = Number(bookingData.amountUSD) > 0 ? Number(bookingData.amountUSD) : Number(bookingData.receivedUSD);
+          if (!(originalUSD > 0)) {
+            res.writeHead(400, JSON_HEADERS);
+            return res.end(JSON.stringify(_err(
+              '손님이 낸 달러 금액이 적혀 있지 않아 일부 환불 금액을 셈할 수 없습니다. PayPal에서 받은 금액을 확인하고 거기서 직접 환불해 주세요.',
+              'REFUND_USD_UNKNOWN')));
           }
+          refundUSD = (originalUSD * (refundKrw / originalKRW)).toFixed(2);
         }
         const refundCall = {
           key: `${bookingRef}:${refundUSD || 'full'}`,
