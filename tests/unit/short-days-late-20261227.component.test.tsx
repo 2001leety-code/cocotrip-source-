@@ -82,6 +82,23 @@ it('이틀을 연달아 바꿔도, 먼저 시작한 읽기의 늦은 답이 새 
   expect(day('쉬는 날')).toBeEnabled();
 });
 
+it('긴 화면에서 저장하는 사이 다음 달로 넘어가도 그 달이 읽힌다', async () => {
+  let finish: () => void = () => undefined;
+  const reads: { month: string; answer: (days: Map<string, object>) => void }[] = [];
+  state.save.mockImplementation(() => new Promise<void>((next) => { finish = next; }));
+  state.month.mockResolvedValue(new Map());
+  render(<MemoryRouter initialEntries={['/x?view=long']}><AdminTourAvailability /></MemoryRouter>);
+  await rest();
+  state.month.mockImplementation((_tour: string, month: string) => new Promise((answer) => { reads.push({ month, answer }); }));
+  fireEvent.click(screen.getByRole('button', { name: '28 가능' }));
+  fireEvent.click(screen.getByRole('button', { name: '→' }));
+  await rest(10);
+  expect(reads.map((read) => read.month)).toContain('2027-01');
+  await act(async () => { finish(); await vi.advanceTimersByTimeAsync(10); });
+  await act(async () => { for (const read of reads) read.answer(read.month === '2027-01' ? new Map([['2027-01-05', { tourId: 't', date: '2027-01-05', status: 'blackout' }]]) : new Map()); await vi.advanceTimersByTimeAsync(10); });
+  expect(screen.getByRole('button', { name: '5 휴업' })).toBeEnabled();
+});
+
 it('제때 끝난 저장은 바로 보인다', async () => {
   state.save.mockResolvedValue(undefined);
   state.month.mockResolvedValueOnce(new Map()).mockResolvedValue(shutDay);

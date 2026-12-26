@@ -41,6 +41,7 @@ export function GlanceAlerts({ refreshKey, today }: { refreshKey: number; today:
       </button>
       {open && (
         <ReadSheet title={fresh.length ? `방금 온 알림 ${fresh.length}개` : `지난 알림 ${past.length}개`} onClose={() => setOpen(false)}>
+          {failed && <p role="alert" className="text-sm leading-6 text-amber-200">새 알림을 못 읽었어요. 아래는 앞서 읽은 것이에요.</p>}
           {(fresh.length ? fresh : past).map((item) => row(item, !fresh.length))}
           {fresh.length > 0 && past.length > 0 && (
             <details className="cg-more"><summary><span className="flex-1 text-[15px] font-semibold text-white">지난 알림 {past.length}개</span><ChevronRight className="cg-arrow h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" /></summary>{past.map((item) => row(item, true))}</details>

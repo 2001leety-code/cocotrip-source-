@@ -128,7 +128,7 @@ export default function InquiryResponsePanel(props: Props) {
   ].join(':');
   // 보내면 서버 기록이 바뀌어 아래 칸이 새로 그려진다. 방금 보냈다는 것은 그보다 위에서 기억한다.
   const [justSent, setJustSent] = useState(false);
-  return <InquiryResponsePanelState key={workflowVersion} {...props} job={`reply:${props.inquiryId}`} justSent={justSent} onSent={() => setJustSent(true)} />;
+  return <InquiryResponsePanelState key={`${props.inquiryId}:${workflowVersion}`} {...props} job={`reply:${props.inquiryId}`} justSent={justSent} onSent={() => setJustSent(true)} />;
 }
 
 function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, autoAnswer, getIdToken, devActionHandler, short, job, justSent, onSent }: Props & { /** 이 문의에 보내는 일의 이름표. 초안 번호를 넣지 않는다: 목록이 뒤늦게 바뀌어도 풀리면 안 된다 */ job: string; justSent: boolean; onSent: () => void }) {
@@ -231,9 +231,9 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
     if (left === 'done') dropJob(job); // 앞 답장은 끝났고, 이것은 그 뒤에 새로 쓴 초안이다
     await runJob(job, async () => {
       // 서버가 "모른다, 보내는 중이다"라고 답한 것도 연결이 끊긴 것과 같다. 목록이 옛것인 채로 다시 열어도 잠겨 있어야 한다.
-      const read = (code?: string) => (code === 'OUTCOME_UNKNOWN' || code === 'SEND_IN_PROGRESS' ? { ok: false, unsure: true } : { ok: code === 'SENT' || code === 'ALREADY_SENT', last: true, keep: currentWorkflow?.draftRevision || 0 });
+      const read = (code?: string) => (code === 'OUTCOME_UNKNOWN' || code === 'SEND_IN_PROGRESS' ? { ok: false, unsure: true } : { ok: code === 'SENT' || code === 'ALREADY_SENT', last: true });
       try { result = await callMail(payload); return read(result.code); } catch (error) { failure = error; return read((error as { code?: string })?.code); }
-    });
+    }, false, currentWorkflow?.draftRevision || 0);
     if (failure) throw failure;
     return result;
   }
@@ -304,14 +304,14 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
       const result = await callAction({ action: 'resolve-outcome', resolution });
       // 답이 깨져 있으면 적혔는지 모른다. 잠금을 그대로 두고 다시 확인하게 한다.
       if (result.code !== (resolution === 'sent' ? 'SENT_CONFIRMED' : 'NOT_SENT_CONFIRMED')) throw new Error('확인한 것이 적혔는지 답을 못 받았습니다. 다시 눌러 주세요.');
-      if (resolution === 'sent') endJob(job, currentWorkflow?.draftRevision); else dropJob(job);
+      if (resolution === 'sent') endJob(job, result.workflow?.draftRevision); else dropJob(job);
       applyResultWorkflow(result);
       setNotice({ kind: 'ok', text: resultMessage(result.code || '') });
     } catch (error) {
       const { code, workflow: real } = (error || {}) as InquiryResponseActionResult;
       if (code === 'NOT_OUTCOME_UNKNOWN' && real && real.deliveryStatus && !['not_sent', 'outcome_unknown'].includes(real.deliveryStatus)) {
         // 서버는 결과를 알고 있다. 그 상태를 그대로 보인다. 아직 보내는 중이면 잠금을 두고, 보냈으면 된 것으로 적는다.
-        if (real.deliveryStatus === 'sent') endJob(job, real.draftRevision || currentWorkflow?.draftRevision); else if (real.deliveryStatus !== 'sending') dropJob(job);
+        if (real.deliveryStatus === 'sent') endJob(job, real.draftRevision); else if (real.deliveryStatus !== 'sending') dropJob(job);
         applyResultWorkflow({ workflow: real });
         setNotice({ kind: 'warn', text: resultMessage(code) });
       } else if (code === 'NOT_OUTCOME_UNKNOWN' && resolution === 'not_sent') {
@@ -321,7 +321,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
         setNotice(free ? { kind: 'ok', text: '보내지 않은 것으로 확인했습니다. 내용을 확인한 뒤 다시 보낼 수 있습니다.' } : { kind: 'warn', text: '서버가 아직 보내는 중일 수 있습니다. 1분쯤 뒤에 다시 눌러 주세요.' });
       } else {
         // 이미 끝난 문의다. 옛 '모름' 표시가 끝났다는 표시를 가리지 않게 한다.
-        if (code === 'INQUIRY_CLOSED') { if (real?.deliveryStatus === 'sent') endJob(job, real.draftRevision || currentWorkflow?.draftRevision); else dropJob(job); }
+        if (code === 'INQUIRY_CLOSED') { if (real?.deliveryStatus === 'sent') endJob(job, real.draftRevision); else dropJob(job); }
         setNotice({ kind: 'error', text: error instanceof Error ? error.message : '확인 저장 실패' });
       }
     } finally {
@@ -353,6 +353,8 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
   }
 
   const told = currentWorkflow?.deliveryStatus || (email ? 'not_sent' : 'manual_required');
+  // 서버 기록에 '보냄'이 떴으면 그 답장은 끝났다. 다음 초안까지 '모름'으로 붙잡지 않는다.
+  useEffect(() => { if (left === 'unsure' && told === 'sent') endJob(job, currentWorkflow?.draftRevision); }, [left, told, job, currentWorkflow?.draftRevision]);
   // 목록이 아직 '안 보냄'이나 '다시 보낼 것'이라고 하면 장부를 믿는다. 서버가 보냄, 보내는 중, 모름이라고 적었으면 그것을 보인다.
   const behind = !busy && (told === 'not_sent' || told === 'retryable');
   // 앞 답장을 보낸 뒤에 새로 쓴 초안(번호가 더 큼)은 새 답장이다.

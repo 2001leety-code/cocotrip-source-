@@ -163,7 +163,10 @@ export default function AdminGlance() {
   const [openedDay] = useState(day);
   useEffect(() => {
     if (day === openedDay) return;
-    const next = window.setTimeout(() => { void load(); }, 0);
+    // 앞의 읽기가 아직 도는 중이면 끝난 뒤에 한 번 더 읽는다. 그 답은 어제 것일 수 있다.
+    let next = 0;
+    const again = () => { if (busy.current) next = window.setTimeout(again, 1000); else void load(); };
+    next = window.setTimeout(again, 0);
     return () => window.clearTimeout(next);
   }, [day, openedDay, load]);
 

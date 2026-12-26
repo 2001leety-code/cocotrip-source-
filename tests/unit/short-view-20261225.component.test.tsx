@@ -170,6 +170,15 @@ describe('모든 예약', () => {
     expect(screen.getByRole('dialog').textContent).not.toContain('송금');
   });
 
+  it('긴 화면에서도 직접 송금할 예약은 기록이 생길 때까지 그렇게 적혀 있다', async () => {
+    bookings([booking('A', { kind: 'pending', status: 'CANCELED', handRefundOwed: true })]);
+    show(<AdminAllBookings />, '/x?view=long');
+    expect(await screen.findByText(/직접 송금했다는 기록이 아직 없어요/)).toBeTruthy();
+    bookings([booking('A', { kind: 'pending', status: 'CANCELED', handRefundOwed: false })]);
+    fireEvent.click(screen.getByRole('button', { name: /새로고침|Refresh/ }));
+    await waitFor(() => expect(screen.queryByText(/직접 송금했다는 기록이 아직 없어요/)).toBeNull());
+  });
+
   it('결제 화면에서 됐는지 모르는 환불은 모든 예약에서도 다시 시킬 수 없다', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     await runJob('pay:A:CONFIRMED', async () => ({ ok: false, unsure: true }));

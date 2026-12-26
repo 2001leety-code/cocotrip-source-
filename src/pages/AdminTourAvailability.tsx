@@ -62,14 +62,17 @@ export default function AdminTourAvailability() {
   const data = known ? loaded.days : null;
 
   // 달력 읽기의 차례. 여러 곳에서 읽으므로, 먼저 시작한 읽기의 늦은 답은 어디서 왔든 버린다.
-  const reads = useRef({ started: 0, shown: 0 });
+  const reads = useRef(new Map<string, { started: number; shown: number }>());
+  /** 차례는 투어와 달마다 따로 센다. 12월 저장이 끝났다고 1월 읽기까지 옛것으로 만들지 않는다. */
+  const turnsOf = (which: string) => { const old = reads.current.get(which); if (old) return old; const fresh = { started: 0, shown: 0 }; reads.current.set(which, fresh); return fresh; };
   /** 이 달을 읽어 달력에 넣는다. 더 새로운 것이 이미 보이면 넣지 않고 false. */
   const loadMonth = useCallback(async (alive: () => boolean = () => true) => {
-    const mine = reads.current.started += 1;
+    const turns = turnsOf(key);
+    const mine = turns.started += 1;
     const from = Date.now();
     const days = await fetchMonthAvailability(tourId, yearMonth, readConfirmed);
-    if (!alive() || mine < reads.current.shown) return false;
-    reads.current.shown = mine;
+    if (!alive() || mine < turns.shown) return false;
+    turns.shown = mine;
     setLoaded({ key, days });
     if (short) { freeJobs(`day:${key}`, from); freeDone(`day:${key}`, from); }
     return true;
@@ -78,7 +81,7 @@ export default function AdminTourAvailability() {
   useEffect(() => {
     if (!tourId) return;
     let active = true;
-    loadMonth(() => active)
+    Promise.resolve().then(() => loadMonth(() => active))
       .catch((err) => { console.error('[AdminTourAvailability] load failed:', err); if (active) setFailedKey(key); });
     return () => { active = false; };
   }, [tourId, key, loadMonth, reloadKey, jobsTurn]);
@@ -105,8 +108,8 @@ export default function AdminTourAvailability() {
       // 연결이 끊기면 Firestore 는 실패라고 하지 않고 끝없이 기다린다. 짧은 화면은 20초 뒤 모르는 것으로 본다.
       await (short ? Promise.race([saving, new Promise<never>((_, no) => { window.setTimeout(() => no(new Error('저장됐는지 답을 못 받았어요.')), 20_000); })]) : saving);
       // 저장한 것은 바로 보이고, 다시 읽기만 실패했을 때 저장 실패로 읽히지 않게 따로 한다.
-      reads.current.shown = reads.current.started + 1; // 저장하기 전에 시작한 읽기는 이제 옛것이다
-      reads.current.started += 1;
+      const turns = turnsOf(key);
+      turns.shown = turns.started += 1; // 저장이 끝나기 전에 시작한 이 달의 읽기는 이제 옛것이다
       setLoaded((now) => (now.key === key ? { key, days: new Map(now.days).set(date, { ...now.days.get(date), tourId, date, status: next, updatedAt: undefined }) } : now));
       // 다시 읽어 저장된 시각까지 받은 뒤에 버튼을 푼다. 그 시각이 없으면 서버가 다시 열어 주지 않는다.
       await loadMonth(() => keyNow.current === key).catch(() => undefined);

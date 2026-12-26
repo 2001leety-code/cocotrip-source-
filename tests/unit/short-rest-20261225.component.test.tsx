@@ -160,7 +160,7 @@ describe('결제', () => {
     // 목록이 아직 옛것일 때 다시 열어도 보낼 돈을 잊지 않는다
     fireEvent.click(within(sheet()).getByRole('button', { name: '닫기' }));
     fireEvent.click(await screen.findByRole('button', { name: /g@example.invalid/ }));
-    expect(within(sheet()).getByRole('alert').textContent).toContain('PayPal에서 ₩250,000을 직접 돌려주세요');
+    expect(within(sheet()).getByRole('alert').textContent).toContain('이체 내역부터 봐 주세요. 안 보내셨으면 ₩250,000을 직접 돌려주세요');
     expect(within(sheet()).queryByRole('button', { name: '환불하기' })).toBeNull();
   });
 

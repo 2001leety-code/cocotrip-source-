@@ -90,6 +90,23 @@ describe('꾹 누르는 단추', () => {
     act(() => { vi.advanceTimersByTime(2000); });
     expect(done).not.toHaveBeenCalled();
   });
+  it('손가락을 단추 밖으로 끌면 처음으로 돌아가고, 조금 흔들리는 것은 괜찮다', () => {
+    vi.useFakeTimers();
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ left: 100, right: 300, top: 100, bottom: 160 } as DOMRect);
+    const done = vi.fn();
+    render(<HoldButton onDone={done}>환불</HoldButton>);
+    const button = screen.getByRole('button');
+    const move = (clientX: number, clientY: number) => fireEvent(button, new MouseEvent('pointermove', { bubbles: true, clientX, clientY }));
+    fireEvent.pointerDown(button, { button: 0 });
+    act(() => { vi.advanceTimersByTime(500); });
+    move(200, 400);
+    act(() => { vi.advanceTimersByTime(2000); });
+    expect(done).not.toHaveBeenCalled();
+    fireEvent.pointerDown(button, { button: 0 });
+    move(205, 130);
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(done).toHaveBeenCalledTimes(1);
+  });
   it('손을 떼거나 화면이 손가락을 가져가면(스크롤) 처음으로 돌아간다', () => {
     vi.useFakeTimers();
     const done = vi.fn();

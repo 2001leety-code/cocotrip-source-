@@ -55,9 +55,15 @@ export function HoldButton({ busy = false, busyText = '하는 중', disabled = f
   };
   const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); if (!event.repeat) start(); } };
   const onPointerDown = (event: PointerEvent) => { if (event.button === 0) start(); };
+  // 손가락으로 누르면 단추 밖으로 끌어도 '나갔다'는 신호가 안 오는 폰이 있다. 자리를 직접 본다.
+  const onPointerMove = (event: PointerEvent) => {
+    if (!timer.current) return;
+    const box = event.currentTarget.getBoundingClientRect();
+    if (event.clientX < box.left - 12 || event.clientX > box.right + 12 || event.clientY < box.top - 12 || event.clientY > box.bottom + 12) stop();
+  };
   return (
     <button type="button" className={`cg-button is-danger cg-hold ${busy ? 'is-going' : ''}`} disabled={off} data-holding={holding ? '' : undefined}
-      onPointerDown={onPointerDown} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop} onKeyDown={onKeyDown} onKeyUp={(event) => { if (event.key === ' ') event.preventDefault(); stop(); }} onBlur={() => { stop(); setArmed(false); }}
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop} onKeyDown={onKeyDown} onKeyUp={(event) => { if (event.key === ' ') event.preventDefault(); stop(); }} onBlur={() => { stop(); setArmed(false); }}
       onContextMenu={(event) => event.preventDefault()} onClick={(event) => { if (event.detail !== 0 || off || timer.current) return; if (armed) { setArmed(false); onDone(); } else setArmed(true); }}>
       {busy ? <><span className="cg-going" aria-hidden="true"><Van size={30} /></span><span role="status">{busyText}</span></> : <><i aria-hidden="true" /><span role={armed ? 'status' : undefined}>{armed ? `한 번 더 누르면 돼요 (${label.replace('꾹 눌러 ', '')})` : holding ? '그대로 누르고 계세요' : children}</span></>}
     </button>

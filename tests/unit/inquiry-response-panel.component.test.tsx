@@ -289,6 +289,30 @@ describe('InquiryResponsePanel', () => {
     expect(screen.queryByText('실제 발송 여부 확인 필요')).toBeNull();
   });
 
+  it('옛 초안이 보이는 목록에서 "보냈음"을 눌러도, 실제로 보낸 초안의 번호로 끝난 것이 된다', async () => {
+    const panel = (over: object) => <InquiryResponsePanel inquiryId="rev" email="stored@example.com" workflow={{ ...workflow, draftRevision: 1, ...over }} getIdToken={async () => 'admin-token'} />;
+    // 1번이 보이는 목록에서 2번 초안을 만들어 바로 보낸다
+    vi.mocked(fetch).mockImplementation((async () => response(200, { ok: true, code: 'DRAFT_READY', workflow: { ...workflow, draftRevision: 2 } })) as never);
+    const view = render(panel({}));
+    fireEvent.click(screen.getByRole('button', { name: /초안.*(만들|생성)|다시 (만들|생성)/ }));
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalled());
+    vi.mocked(fetch).mockImplementation((async () => response(202, { ok: false, code: 'OUTCOME_UNKNOWN' })) as never);
+    await waitFor(() => expect(screen.getByRole('button', { name: /고객 이메일 발송/ })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: /고객 이메일 발송/ }));
+    await screen.findByText('실제 발송 여부 확인 필요');
+    view.unmount();
+    // 아직 1번인 목록에서 다시 열어 보냈다고 적는다
+    const next = render(panel({}));
+    vi.mocked(fetch).mockImplementation((async () => response(200, { ok: true, code: 'SENT_CONFIRMED', workflow: { ...workflow, draftRevision: 2, deliveryStatus: 'sent' } })) as never);
+    fireEvent.click(screen.getByRole('button', { name: '실제 발송됨' }));
+    await waitFor(() => expect(screen.queryByText('실제 발송 여부 확인 필요')).toBeNull());
+    // 보내기 직전의 2번 기록이 뒤늦게 와도 다시 보내기를 내지 않는다
+    next.rerender(panel({ draftRevision: 2 }));
+    expect(screen.queryByRole('button', { name: /고객 이메일 발송/ })).toBeNull();
+    next.rerender(panel({ draftRevision: 3 }));
+    expect(screen.getByRole('button', { name: /고객 이메일 발송/ })).toBeEnabled();
+  });
+
   it('앞 답장을 보낸 뒤 새로 쓴 초안은 보낼 수 있다', async () => {
     vi.mocked(fetch).mockImplementation((async () => response(200, { ok: true, code: 'SENT' })) as never);
     const panel = (revision: number) => <InquiryResponsePanel inquiryId="next" email="stored@example.com" workflow={{ ...workflow, draftRevision: revision }} getIdToken={async () => 'admin-token'} />;

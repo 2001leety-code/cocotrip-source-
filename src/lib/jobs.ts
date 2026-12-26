@@ -25,16 +25,17 @@ export const isHeld = (key: string) => jobs.has(key);
 
 /**
  * 하나를 시킨다. 이미 하는 중이거나 됐는지 모르는 일이면 시키지 않고 null 을 돌려준다.
+ * mark: 시키는 순간부터 끝까지 이름표에 남길 수(보낸 초안의 번호).
  * once: 그 상태에서 한 번뿐인 일(입금 확인, 환불). 됐어도 이름표를 남겨, 목록이 새 상태로 바뀌기 전에 다시 누르지 못하게 한다.
  */
-export async function runJob(key: string, work: () => Promise<Did>, once = false): Promise<Did | null> {
+export async function runJob(key: string, work: () => Promise<Did>, once = false, mark?: number): Promise<Did | null> {
   if (jobs.has(key)) return null;
-  jobs.set(key, { state: 'going', at: Date.now() });
+  jobs.set(key, { state: 'going', at: Date.now(), keep: mark });
   tell();
   let did: Did;
   try { did = await work(); } catch (e) { console.error('[control]', key, e); did = { ok: false, unsure: true, error: '' }; }
-  if (!did.ok && did.unsure) jobs.set(key, { state: 'unsure', at: Date.now(), said: did.json && typeof did.json.error === 'string' ? did.json.error : undefined });
-  else if (did.ok && (once || did.last)) jobs.set(key, { state: 'done', at: Date.now(), keep: did.keep }); else jobs.delete(key);
+  if (!did.ok && did.unsure) jobs.set(key, { state: 'unsure', at: Date.now(), said: did.json && typeof did.json.error === 'string' ? did.json.error : undefined, keep: mark });
+  else if (did.ok && (once || did.last)) jobs.set(key, { state: 'done', at: Date.now(), keep: did.keep === undefined ? mark : did.keep }); else jobs.delete(key);
   tell();
   return did;
 }
@@ -56,7 +57,11 @@ export function freeJobs(start: string, from: number) { for (const key of [...jo
 export function freeDone(start: string, from: number) { for (const [key, job] of [...jobs]) if (key.startsWith(start) && job.state === 'done' && from >= job.at) dropJob(key); }
 
 /** 결과가 된 것으로 정해졌다(보낸편지함에서 봤거나 서버가 알려 줬다). */
-export function endJob(key: string, keep?: number | null) { jobs.set(key, { state: 'done', at: Date.now(), keep: keep ? keep : 0 }); tell(); }
+export function endJob(key: string, keep?: number | null) {
+  const before = jobs.get(key);
+  jobs.set(key, { state: 'done', at: Date.now(), keep: Math.max(keep || 0, before && before.keep ? before.keep : 0) });
+  tell();
+}
 
 /** 사람이 직접 보고 결과를 정했다. */
 export function dropJob(key: string) { if (jobs.delete(key)) tell(); }
