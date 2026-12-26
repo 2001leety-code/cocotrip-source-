@@ -174,13 +174,13 @@ const reviewsReported = reviewDocs.length;
 // DB 규모 — 전체 플랜 수.
 let totalPlans = '?';
 try { const c = await db.collection('plans').count().get(); totalPlans = c.data().count; } catch { /* ignore */ }
-// 환율 — live (실패 시 1450 폴백).
-let rate = 1450;
+// 실제 환율. 못 받았으면 null — 원화를 지어내지 않는다.
+let rate = null;
 try {
-  const { getUsdToKrwRaw } = await import('../api/_exchange-rate.js');
-  const r = await getUsdToKrwRaw();
-  if (Number.isFinite(r) && r > 0) rate = r;
-} catch { /* fallback */ }
+  const { getBooksRate } = await import('../api/_exchange-rate.js');
+  const books = await getBooksRate();
+  if (books) rate = books.krwPerUsd;
+} catch { /* 원화 없이 달러만 */ }
 // 📣 방문자(PostHog) — 로컬 env 없으면 graceful skip.
 let visitors = null;
 try {
@@ -190,7 +190,7 @@ try {
 } catch { /* skip */ }
 
 const usd = (n) => `$${(Number(n) || 0).toFixed(2)}`;
-const krw = (n) => `₩${Math.round((Number(n) || 0) * rate).toLocaleString()}`;
+const krw = (n) => (rate ? `₩${Math.round((Number(n) || 0) * rate).toLocaleString()}` : '원화 모름');
 const krwAmt = (n) => `₩${Math.round(Number(n) || 0).toLocaleString()}`;
 const stamp = `${todayISO} ${pad(new Date(nowMs + 9 * 3600 * 1000).getUTCHours())}:${pad(new Date(nowMs + 9 * 3600 * 1000).getUTCMinutes())} KST`;
 const productLines = Object.entries(agg.byProduct || {})
@@ -231,7 +231,7 @@ const out = [
   `📥 결정 대기: ${decisions.total}건${decisions.total ? ' (cocotripkr.com/admin/decisions)' : ' ✅'}`,
   ...(decisions.top && decisions.top.length ? decisions.top.map((d) => `   - ${d.title}`) : []),
   '',
-  `📦 DB: 전체 플랜 ${totalPlans}건 · 환율 ₩${rate.toLocaleString()}/$`,
+  `📦 DB: 전체 플랜 ${totalPlans}건 · 환율 ${rate ? `₩${rate.toLocaleString()}/$` : '못 받음'}`,
 ];
 console.log(out.join('\n'));
 process.exit(0);

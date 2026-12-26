@@ -3,7 +3,7 @@
  * 관리자 통계·매출 화면 환율 표시 통일 (2026-10-23, PR-4 + Astra 명세 검토 r1).
  * 잠그는 것:
  *   - 통계(AdminAnalytics)는 관리자 인증을 붙여 /api/exchange-rate 를 새로 호출하고 응답 krwPerUsd 로 원화 참고 환산.
- *     (2026-12-25: 전에는 /api/admin-sales. 두 API 는 같은 getExchangeRate + applyRatePolicy 라 값이 같다 — 아래에서 잠근다.)
+ *     (2026-12-25: 전에는 /api/admin-sales. 두 API 는 같은 getBooksRate 라 값이 같다 — 아래에서 잠근다.)
  *   - 문구 "참고 환산 · 적용 환율 N원/USD" — "실시간"·"(고정)" 표기 없음(6시간 캐시·하한 정책이 적용될 수 있다).
  *   - 통계 데이터보다 늦게 온 환율도 반영(KPI 의존 목록), 환율 실패는 통계 오류와 분리,
  *     로딩·실패·0·음수·NaN·문자열 환율은 USD 만(가짜 원화 금지).
@@ -119,7 +119,7 @@ describe('AdminAnalytics — reference KRW from the shared exchange rate', () =>
 });
 
 describe('AdminSales — same wording and the same KRW for the same USD', () => {
-  it('shows "참고 환산 · 적용 환율 N원/USD" and the month KPI KRW equals the Analytics value', async () => {
+  it('shows the rate it used and the month KPI KRW equals the Analytics value', async () => {
     const bucket = (usd: number, count: number) => ({ usd, count });
     fetchMock.mockResolvedValueOnce(reply({
       kpi: { today: bucket(0, 0), week: bucket(0, 0), month: bucket(MONTH_USD, 2), ytd: bucket(0, 0) },
@@ -127,7 +127,7 @@ describe('AdminSales — same wording and the same KRW for the same USD', () => 
     }));
     render(<MemoryRouter><AdminSales /></MemoryRouter>);
     expect(await screen.findByText(`참고 ${KRW} · 2건`)).toBeInTheDocument();
-    expect(screen.getByText(/참고 환산 · 적용 환율 1,480원\/USD/)).toBeInTheDocument();
+    expect(screen.getByText(/원화는 1달러 1,480원으로 바꾼 참고 금액/)).toBeInTheDocument();
     expect(screen.queryByText(/실시간/)).toBeNull();
 
     cleanup();
@@ -137,13 +137,25 @@ describe('AdminSales — same wording and the same KRW for the same USD', () => 
   });
 });
 
+describe('AdminSales — no real rate that day', () => {
+  it('shows dollars only and says why', async () => {
+    const bucket = { usd: 100, count: 1 };
+    fetchMock.mockResolvedValueOnce(reply({
+      kpi: { today: bucket, week: bucket, month: bucket, ytd: bucket }, daily: [{ date: '2026-12-26', usd: 100, count: 1 }],
+      byProduct: { tour: bucket }, recent: [], exchangeRate: null, exchangeRateAt: null, totalBookings: 1, generatedAt: new Date().toISOString(),
+    }));
+    render(<MemoryRouter><AdminSales /></MemoryRouter>);
+    expect(await screen.findByText(/실제 환율을 받지 못해 달러 금액만/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/₩|NaN/);
+  });
+});
+
 describe('constants other callers rely on', () => {
   const read = (p: string) => readFileSync(resolve(process.cwd(), p), 'utf8');
 
-  it('the statistics rate and the sales rate come from the same function and the same floor', () => {
-    expect(read('api/exchange-rate.js')).toMatch(/applyRatePolicy\(krwPerUsd\)/);
-    expect(read('api/admin-sales.js')).toMatch(/const exchangeRate = await getUsdToKrwRaw\(\)/);
-    expect(read('api/_exchange-rate.js')).toMatch(/export async function getUsdToKrwRaw\(\) \{[\s\S]{0,160}getExchangeRate\(\);[\s\S]{0,120}applyRatePolicy\(krwPerUsd\)/);
+  it('the statistics rate and the sales rate come from the same function', () => {
+    expect(read('api/exchange-rate.js')).toMatch(/await getBooksRate\(\)/);
+    expect(read('api/admin-sales.js')).toMatch(/await getBooksRate\(\)/);
   });
 
   it('AdminAnalytics no longer imports the fixed USD_TO_KRW', () => {
