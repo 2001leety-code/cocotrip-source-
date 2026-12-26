@@ -19,7 +19,7 @@
  *     12. 약관 동의 + 전화형식 OK 면 통과 (SMS 인증 없이).
  */
 import { describe, it, expect } from 'vitest';
-import { isTourStep2Complete, FEATURE_TOUR_BOOKING_MINIMAL } from '../../src/components/tours/tourBookingValidation';
+import { isTourStep2Complete, tourStep2Missing, FEATURE_TOUR_BOOKING_MINIMAL } from '../../src/components/tours/tourBookingValidation';
 
 // --- 테스트용 보조 헬퍼 ---
 // 2026-06-30 (SMS 본인인증 제거 운영자): 트립닷컴식 예약정보 게이트 = 약관 동의 + 전화형식검증.
@@ -126,6 +126,31 @@ describe('isTourStep2Complete — minimal=false (기본/OFF)', () => {
 
   it('8c. memoText 공백만이면 차단', () => {
     expect(isTourStep2Complete({ ...allFilled, memoText: '\t\n' }, false)).toBe(false);
+  });
+});
+
+// --- 무엇이 빠졌는지 이름을 돌려준다 (2026-12-27: 회색 단추만 있어 손님이 틀린 칸을 못 찾았다) ---
+describe('tourStep2Missing', () => {
+  it('다 채우면 빈 목록 — 단추가 열리는 조건과 같다', () => {
+    expect(tourStep2Missing(allFilled, false)).toEqual([]);
+    expect(tourStep2Missing(onlyPhone, true)).toEqual([]);
+  });
+
+  it('빈 전화와 잘못 적은 전화를 나눠 알려 준다', () => {
+    expect(tourStep2Missing(noPhone, true)).toEqual(['phone']);
+    expect(tourStep2Missing({ ...onlyPhone, phone: '+82' }, true)).toEqual(['phone']); // 국가번호만 고른 상태
+    expect(tourStep2Missing({ ...onlyPhone, phone: '+82 1234' }, true)).toEqual(['phoneWrong']);
+    // 번호를 두 번 붙여 적은 것(시험 결제 때 실제로 있던 일)
+    expect(tourStep2Missing({ ...onlyPhone, phone: '+8210123456781012345678' }, true)).toEqual(['phoneWrong']);
+  });
+
+  it('약관만 남으면 약관만', () => {
+    expect(tourStep2Missing({ ...onlyPhone, termsAgreed: false }, true)).toEqual(['terms']);
+  });
+
+  it('칸이 여럿 비면 화면 순서대로 모두', () => {
+    expect(tourStep2Missing({ phone: '', pickupAddress: ' ', messenger: '', memoText: '', termsAgreed: false }, false))
+      .toEqual(['phone', 'messenger', 'address', 'notes', 'terms']);
   });
 });
 
