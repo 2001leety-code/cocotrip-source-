@@ -5,6 +5,7 @@
 // 사고가 난다. 컴포넌트 파일에 두면 상수 export 가 react-refresh/only-export-components 에
 // 걸려 별도 데이터 파일로 뺐다.
 import type { Language } from '@/i18n';
+import { REFUND_DAYS } from '@/lib/refundDays.js';
 
 export const COL_HEADERS: Record<Language, { period: string; refund: string }> = {
   ko: { period: '취소 시점',      refund: '환불' },
@@ -32,21 +33,21 @@ export const NOTES: Record<Language, string[]> = {
   ko: [
     '투어 시작 시각(KST 기준) 대비 잔여 시간으로 산정합니다.',
     '전 고객 동일 정책입니다 (회원 등급별 차등 없음).',
-    '환불은 PayPal 원결제 수단으로 7~10영업일 내 처리됩니다.',
+    `환불은 PayPal 원결제 수단으로 ${REFUND_DAYS.min}~${REFUND_DAYS.max}영업일 내 처리됩니다.`,
   ],
   en: [
     'Hours are counted from the tour start time (KST).',
     'Same policy for all customers (no loyalty-tier difference).',
-    'Refunds are processed to the original PayPal account within 7-10 business days.',
+    `Refunds are processed to the original PayPal account within ${REFUND_DAYS.min}-${REFUND_DAYS.max} business days.`,
   ],
   ja: [
     'ツアー開始時刻（KST）からの残り時間で計算されます。',
     '全てのお客様に同一のポリシーです（会員ランクによる差はありません）。',
-    'PayPal原決済手段に7~10営業日以内に返金されます。',
+    `PayPal原決済手段に${REFUND_DAYS.min}~${REFUND_DAYS.max}営業日以内に返金されます。`,
   ],
   zh: [
     '按照旅游开始时间（韩国时间）计算剩余时间。',
     '所有客户政策相同（无会员等级差异）。',
-    '退款将在7-10个工作日内退至原PayPal账户。',
+    `退款将在${REFUND_DAYS.min}-${REFUND_DAYS.max}个工作日内退至原PayPal账户。`,
   ],
 };

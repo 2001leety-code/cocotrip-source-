@@ -11,6 +11,7 @@
 
 import { escapeHtml } from './escape.js';
 import { customerServiceLabel } from './customer-labels.js';
+import { REFUND_DAYS } from '../../src/lib/refundDays.js';
 
 function commonStyles() {
   return `
@@ -93,7 +94,7 @@ const TEMPLATES = {
           <p style="margin:6px 0 0"><strong>환불 금액:</strong> ₩${(b.refundedKRW || 0).toLocaleString('ko-KR')}</p>
           ${b.refundReason ? `<p style="margin:6px 0 0"><strong>사유:</strong> ${b.refundReason}</p>` : ''}
         </div>
-        <p>실제 PayPal 계정으로 입금되기까지 영업일 기준 2-5일 소요될 수 있습니다.</p>`,
+        <p>환불금은 PayPal을 통해 결제하신 원래 결제 수단으로 ${REFUND_DAYS.min}~${REFUND_DAYS.max}영업일 안에 돌아갑니다.</p>`,
     },
     en: {
       subject: (ref) => `[CocoTrip] Refund Processed — ${ref}`,
@@ -106,7 +107,7 @@ const TEMPLATES = {
           <p style="margin:6px 0 0"><strong>Refund amount:</strong> ₩${(b.refundedKRW || 0).toLocaleString('en-US')}</p>
           ${b.refundReason ? `<p style="margin:6px 0 0"><strong>Reason:</strong> ${b.refundReason}</p>` : ''}
         </div>
-        <p>Funds typically arrive in your PayPal balance within 2-5 business days.</p>`,
+        <p>The money goes back through PayPal to your original payment method within ${REFUND_DAYS.min} to ${REFUND_DAYS.max} business days.</p>`,
     },
     ja: {
       subject: (ref) => `[CocoTrip] 返金処理完了 — ${ref}`,
@@ -119,7 +120,7 @@ const TEMPLATES = {
           <p style="margin:6px 0 0"><strong>返金額:</strong> ₩${(b.refundedKRW || 0).toLocaleString('ja-JP')}</p>
           ${b.refundReason ? `<p style="margin:6px 0 0"><strong>理由:</strong> ${b.refundReason}</p>` : ''}
         </div>
-        <p>PayPal口座への着金まで営業日で2〜5日かかる場合があります。</p>`,
+        <p>PayPalを通じて元のお支払い方法に${REFUND_DAYS.min}～${REFUND_DAYS.max}営業日以内に返金されます。</p>`,
     },
     zh: {
       subject: (ref) => `[CocoTrip] 退款已处理 — ${ref}`,
@@ -132,7 +133,7 @@ const TEMPLATES = {
           <p style="margin:6px 0 0"><strong>退款金额:</strong> ₩${(b.refundedKRW || 0).toLocaleString('zh-CN')}</p>
           ${b.refundReason ? `<p style="margin:6px 0 0"><strong>原因:</strong> ${b.refundReason}</p>` : ''}
         </div>
-        <p>资金通常在 2-5 个工作日内到账您的 PayPal 余额。</p>`,
+        <p>款项会在${REFUND_DAYS.min}至${REFUND_DAYS.max}个工作日内通过PayPal退回原付款方式。</p>`,
     },
   },
   // 환불을 시작했지만 아직 끝나지 않았을 때(PayPal 처리 중·직접 송금 전) — "처리되었습니다"라고 하지 않는다.

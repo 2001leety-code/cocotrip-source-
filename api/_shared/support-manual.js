@@ -16,6 +16,7 @@
 import { CHARTER_VEHICLE_CUTOFF_HOURS, CONCERT_VAN_CUTOFF_HOURS, TOUR_CUTOFF_HOURS } from './booking-cutoff.js';
 import { loadInquiryPricingSpec } from './inquiry-quote.js';
 import { LUGGAGE_MANUAL } from '../../src/lib/luggageAdvice.js';
+import { REFUND_DAYS } from '../../src/lib/refundDays.js';
 import { MANUAL_JA_ZH } from './support-manual-ja-zh.js';
 import { MANUAL_MORE } from './support-manual-more.js';
 import { MANUAL_NEXT } from './support-manual-next.js';
@@ -154,8 +155,8 @@ export const SUPPORT_MANUAL = [
     'For tours and vehicle bookings, cancel 24 hours or more before the start (Korea time) for a full (100%) refund. With less than 24 hours left, or if you do not come, there is no refund. This rule does not decide cases caused by the weather, a cancelled flight, a strike, a disaster, an emergency such as illness, a show or concert that is cancelled or moved, or a problem on our side: our team checks those one by one and gets back to you.', ['api/_refund-policy.js', 'src/pages/Terms.tsx', '운영자 결정 2026-12-23']),
   entry('CXL-2', 'cancel', '어떻게 취소하나요?', '투어와 차량 예약은 마이페이지나 메일로 보내 드린 예약 관리 링크에서 취소하실 수 있습니다. 링크는 결제하신 PayPal 계정의 메일로 갑니다. 환불 여부는 시작까지 남은 시간에 따라 다릅니다. 24시간 이상 남았는데 화면에서 취소되지 않거나, 날씨나 항공편 취소, 공연 취소, 긴급한 사정 때문이라면 시작 전에 저희에게 알려 주세요.',
     'You can cancel a tour or vehicle booking in My Page, or with the booking management link we emailed you. The link goes to the email address of your PayPal account. The refund depends on the time left before the start. If the page does not let you cancel although 24 hours or more remain, or the reason is the weather, a cancelled flight, a cancelled show or concert, or an emergency, please write to us before the start.', ['api/_send-email.js', 'src/pages/BookingManagePage.tsx']),
-  entry('CXL-3', 'cancel', '환불은 언제 들어오나요?', '환불되는 예약은 PayPal로 결제하신 원래 결제 수단으로 7~10영업일 안에 환불금이 돌아갑니다.',
-    'When a booking is refunded, the money goes back through PayPal to your original payment method within 7 to 10 business days.', ['src/components/tours/refundPolicyData.ts']),
+  entry('CXL-3', 'cancel', '환불은 언제 들어오나요?', `환불되는 예약은 PayPal로 결제하신 원래 결제 수단으로 ${REFUND_DAYS.min}~${REFUND_DAYS.max}영업일 안에 환불금이 돌아갑니다.`,
+    `When a booking is refunded, the money goes back through PayPal to your original payment method within ${REFUND_DAYS.min} to ${REFUND_DAYS.max} business days.`, ['src/lib/refundDays.js']),
   entry('CXL-4', 'cancel', '차를 못 구하면요?', '저희가 차량이나 기사를 배정하지 못하면 예약을 취소하고 전액 환불해 드립니다.',
     'If we cannot assign a vehicle or driver, we cancel the booking and refund it in full.', ['src/components/tours/TourBookingDialog.tsx']),
 

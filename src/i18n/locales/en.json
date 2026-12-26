@@ -2451,7 +2451,7 @@
     "mbDetailCompletedNote": "Tour completed. Hope you enjoyed it!",
     "mbDetailDownloadVoucher": "Download Voucher",
     "mbCancelReasonPrompt": "Cancellation reason (optional):",
-    "mbCancelConfirm": "Cancel this booking?\nRefund {pct}% · approx ₩{amt}\nRefund via PayPal in 7-10 business days.",
+    "mbCancelConfirm": "Cancel this booking?\nRefund {pct}% · approx ₩{amt}\nRefund via PayPal in {min}-{max} business days.",
     "mbCancelModalConfirm": "Yes, cancel booking",
     "mbCancelModalKeep": "Keep booking",
     "modifyModalTitle": "Modify Booking",
