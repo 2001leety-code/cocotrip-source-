@@ -266,18 +266,29 @@ describe('보이는 줄과 더 보기', () => {
   const rowsOf = (stop: Any, lang: GuideLang = 'en') => oneDay([stop], {}, lang).places[0];
   const more = (stop: Any, lang: GuideLang = 'en') => rowsOf(stop, lang).more.map((m) => m.value);
 
-  it('팁의 첫 문장과 떠나는 시각, 나머지는 더 보기', () => {
+  it('짧은 도움말은 통째로, 떠나는 시각과 함께 첫 화면에', () => {
     const p = rowsOf(palace());
-    expect(p.rows).toEqual([{ label: 'See', value: 'See the guard change.' }, { label: 'Stay', value: 'until 11:00 am' }]);
-    expect(p.more).toEqual([{ label: 'Tip', value: 'See the guard change. It starts at 10 am and 2 pm.' }, { label: 'Ticket', value: '₩3,000' }]);
+    expect(p.rows).toEqual([{ label: 'See', value: 'See the guard change. It starts at 10 am and 2 pm.' }, { label: 'Stay', value: 'until 11:00 am' }]);
+    expect(p.more).toEqual([{ label: 'Ticket', value: '₩3,000' }]);
     expect(rowsOf(palace({ category: 'nature', tip: 'Walk by the river.' })).rows[0].label).toBe('Do');
   });
 
-  it('긴 첫 문장은 줄에 넣지 않고 통째로 더 보기에 둔다', () => {
+  it('긴 글이나 다른 글이 함께 있는 곳은 앞부분만 내세우지 않고 통째로 더 보기에 둔다', () => {
     const tip = 'This is a very long sentence that a small phone screen can never show on one line.';
     const p = rowsOf(palace({ tip, end_time: '', stay_min: 0 }));
     expect(p.rows).toEqual([]);
     expect(p.more[0].value).toBe(tip);
+    // 시장: 권하는 말과 주의가 갈라지지 않는다
+    const market = (stop: Any) => rowsOf(palace({ category: 'market', tip_en: '', ...stop }));
+    const long = 'Try the dumplings at the first stall. The filling contains peanuts and shrimp.';
+    expect(market({ tip: long }).rows.map((x) => x.label)).toEqual(['Stay']);
+    expect(market({ tip: long }).more).toContainEqual({ label: 'Tip', value: long });
+    expect(market({ tip: 'Try the dumplings. The filling contains peanuts.' }).rows[0].value).toBe('Try the dumplings. The filling contains peanuts.');
+    for (const other of [{ tip_en: 'Contains peanuts.' }, { reservation_note: 'Contains peanuts.' }, { entry_fee_note: 'Contains peanuts.' }]) {
+      const p2 = market({ tip: 'Try the dumplings.', ...other });
+      expect(p2.rows.map((x) => x.label)).toEqual(['Stay']);
+      expect(p2.more.map((m) => m.value).join(' ')).toContain('Contains peanuts.');
+    }
   });
 
   it('입장료를 모르면 무료라고 하지 않고, 0 이면 무료다. 예약은 적혀 있을 때만', () => {
@@ -350,15 +361,14 @@ describe('보이는 줄과 더 보기', () => {
       const p = rowsOf(noodles({ tip: 'Try the house noodles.', tip_en: '', recommended_items: ['House noodles'], reservation_required, [field]: note }));
       expect([GUIDE_COPY.en.askStaff, GUIDE_COPY.en.foodNote], note).toContain(p.alert);
       expect(p.rows.map((x) => x.label), note).toEqual(['Stay']);
-      expect(p.more.slice(0, 2), note).toEqual(['Try the house noodles.', note].map((value) => ({ label: GUIDE_COPY.en.planSays, value })));
+      expect(p.more.slice(0, 2), note).toEqual((field === 'tip_en' ? ['Try the house noodles.', note] : [note, 'Try the house noodles.']).map((value) => ({ label: GUIDE_COPY.en.planSays, value })));
       expect(p.more.map((m) => m.value), note).not.toContain('House noodles');
     }
     expect(rowsOf(noodles({ tip: 'Same.', tip_en: 'Same.' })).more.filter((m) => m.value === 'Same.')).toHaveLength(1);
-    // 구경하는 곳은 지금처럼 한 줄 소개를 보여 주고, 두 칸이 다르면 둘 다 싣는다
+    // 구경하는 곳도 글이 여럿이면 모두 더 보기에 싣는다
     const sight = rowsOf(palace({ tip: 'See the guard change.', tip_en: late, reservation_note: '동굴 안은 미끄러우니 조심하세요.' }));
     expect(sight.alert).toBeNull();
-    expect(sight.rows[0]).toEqual({ label: 'See', value: 'See the guard change.' });
-    expect(sight.more).toContainEqual({ label: 'Tip', value: late });
+    expect(sight.more).toEqual(expect.arrayContaining(['See the guard change.', late].map((value) => ({ label: 'Tip', value }))));
     expect(sight.more).toContainEqual({ label: 'Book', value: '동굴 안은 미끄러우니 조심하세요.' });
   });
 
@@ -382,10 +392,10 @@ describe('보이는 줄과 더 보기', () => {
     expect(p.more[0]).toEqual({ label: GUIDE_COPY.en.planSays, value: 'Cafe street with sweets.' });
   });
 
-  it('줄은 두 개까지, 60자까지', () => {
+  it('줄은 두 개까지, 70자까지', () => {
     for (const lang of LANGS) for (const place of guide(full, lang).days[0].places) {
       expect(place.rows.length).toBeLessThanOrEqual(2);
-      for (const row of place.rows) expect(Array.from(row.value).length).toBeLessThanOrEqual(60);
+      for (const row of place.rows) expect(Array.from(row.value).length).toBeLessThanOrEqual(70);
     }
   });
 });

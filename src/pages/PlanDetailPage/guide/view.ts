@@ -393,7 +393,8 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
 
     const sign = make(scene, { cls: 'pg-board' });
     make(sign, { cls: 'pg-board-line' });
-    const shape: IconName = leg.mode === 'walk' ? 'foot' : leg.mode === 'transit' ? 'train' : leg.mode === 'ride' || leg.mode === 'driver' ? 'car' : 'pin';
+    const rides = leg.steps.filter((step) => step.kind !== 'walk');
+    const shape: IconName = leg.mode === 'walk' ? 'foot' : leg.mode === 'transit' ? (rides.length > 0 && rides.every((step) => step.kind === 'bus') ? 'bus' : 'train') : leg.mode === 'ride' || leg.mode === 'driver' ? 'car' : 'pin';
     if (leg.minutes !== null) {
       const { before, after } = minutesParts(leg.minutes);
       const digits = String(leg.minutes);
@@ -425,10 +426,11 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
     }
     if (steps.length > 0) steps.forEach((step) => {
       const plate = make(plates, { tag: 'li', cls: 'pg-plate pg-step' });
+      // 3번 버스와 지하철 3호선이 같은 숫자로 보이지 않게 그림을 늘 앞에 둔다.
+      plate.appendChild(icon(step.kind === 'walk' ? 'foot' : step.kind === 'bus' ? 'bus' : 'train', INK, '#fff'));
       if (step.line) make(plate, { tag: 'b', cls: 'pg-line-badge', text: step.line, style: { background: step.color || INK } });
-      else plate.appendChild(icon(step.kind === 'walk' ? 'foot' : step.kind === 'bus' ? 'bus' : 'train', INK, '#fff'));
       const words = [step.kind === 'walk' ? (step.minutes === null ? copy.walk : `${copy.walk} ${leg.estimated ? copy.about(copy.minutes(step.minutes)) : copy.minutes(step.minutes)}`) : [step.from, step.to].filter(Boolean).join(' \u2192 '), step.exit ? copy.exit(step.exit) : ''].filter(Boolean).join(', ');
-      make(plate, { tag: 'span', text: words, style: { fontSize: fitText(words, { font: FONT.lato, width: 196, height: steps.length > fits ? 28 : 36, max: steps.length > fits ? 15 : 18, min: 12, lines: 2 }).size } });
+      make(plate, { tag: 'span', text: words, style: { fontSize: fitText(words, { font: FONT.lato, width: step.line ? 160 : 196, height: steps.length > fits ? 28 : 36, max: steps.length > fits ? 15 : 18, min: 12, lines: 2 }).size } });
     });
     else {
       const word = place.kind === 'stay' ? copy.backToStay : isMeal(place) && !leg.naverUrl && !leg.googleUrl ? copy.pickMeal : modeWord(leg);
@@ -645,9 +647,6 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
 
   /** 아래쪽 두 줄과 "더 보기". 높이를 돌려준다. */
   function rowsOf(place: GuidePlace, light: boolean): number {
-    const tip = place.more.find((m) => m.label === copy.tipLabel);
-    const known = place.rows.filter((r) => r.label !== copy.stayLabel);
-    const rows = known.length === 0 && tip && !isMeal(place) && !place.alert ? [{ label: tip.label, value: tip.value }, ...place.rows] : place.rows;
     const box = make(ui, { cls: `pg-rows${light ? '' : ' pg-dark'}${place.kind === 'airport' ? ' pg-long' : ''}` });
     // 주문하기 전에 봐야 할 말은 줄이지 않고 맨 위에 둔다.
     if (place.alert) {
@@ -655,7 +654,7 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
       make(warn, { cls: 'pg-alert-label', text: copy.checkLabel });
       make(warn, { text: place.alert });
     }
-    rows.slice(0, 2).forEach((r) => {
+    place.rows.slice(0, 2).forEach((r) => {
       const line = make(box, { cls: 'pg-row' });
       make(line, { tag: 'span', cls: 'pg-row-label', text: r.label });
       make(line, { tag: 'span', cls: 'pg-row-value', text: r.value });

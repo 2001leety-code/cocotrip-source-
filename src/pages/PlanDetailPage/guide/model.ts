@@ -38,7 +38,6 @@ export function plainText(value: unknown): string {
 }
 
 const firstText = (...values: unknown[]): string => values.map(plainText).find(Boolean) || '';
-const lettersOf = (text: string) => Array.from(text).length;
 
 // 한글·한자는 넓어서 9자, 라틴 글자는 16자까지 → 둘 다 144.
 const widthOf = (text: string) => Array.from(text).reduce((sum, ch) => sum + (CJK.test(ch) || ch === '\u30fc' ? 16 : 9), 0);
@@ -327,8 +326,6 @@ function pointOf(lat: unknown, lng: unknown): { lat: number; lng: number } | nul
 
 // 식이를 말하는 글("matched to diet" 같은 코스 글 포함).
 const DIET_TALK = /halal|haram|muslim|vegan|vegetarian|plant[- ]based|allerg|gluten|dietary|\bdiets?\b|할랄|무슬림|비건|채식|알레르기|알러지|글루텐|식이\s?(?:제약|제한|조건|요법|선호)|ハラール|ハラル|ムスリム|ヴィーガン|ビーガン|ベジタリアン|アレルギー|グルテン|食事制限|清真|穆斯林|纯素|純素|素食|过敏|過敏|麸质|饮食(?:偏好|要求|限制)/i;
-const SENTENCES = /[^.!?。！？]*(?:[.!?](?!\s|$)[^.!?。！？]*)*(?:[.!?。！？]+\s*|$)/g;
-const sentencesOf = (text: string) => (text.match(SENTENCES) || []).map((s) => s.trim()).filter(Boolean);
 // 음식 주의는 글에서 찾아내지 않는다. 낱말과 재료 이름으로 골라 보니 늘 놓치는 말이 있었고, 그때 추천과 주문 문구가 주의보다 앞에 섰다(검사 여섯 번).
 // 그래서 모든 식당에서 똑같이: 첫 화면에 "먼저 직원에게 물어보세요", 추천 메뉴와 권하는 한 줄은 없음, 플랜의 글은 "플랜에 적힌 글, 확인 안 됨"으로 더 보기에 그대로.
 // 코스 자료가 동네 소개 끝에 기계로 붙인 꼬리("matched to diet"). 맞췄다는 뜻이 될 수 있고 주의도 아니어서 이 꼬리만 떼어 낸다.
@@ -338,7 +335,7 @@ const isEating = (kind: GuideKind) => kind === 'eat' || kind === 'cafe';
 /** 이 장소의 글 어디든 식이 이야기가 있는가. 가린 식당의 글은 우리가 쓴 안내라 세지 않는다. */
 const talksDiet = (stop: Raw) => stop._no_place !== true && NOTE_FIELDS.some((field) => DIET_TALK.test(noteText(stop[field])));
 
-const ROW_LETTERS = 60;
+const ROW_WIDTH = 630; // 두세 줄에 다 들어가는 길이(라틴 글자 70자, 한글과 한자 39자). 화면에서 말줄임이 생기지 않아야 한다
 const won = (krw: number) => `₩${Math.round(krw).toLocaleString('en-US')}`;
 
 function wordsFor(stop: Raw, kind: GuideKind, act: GuideAct, until: string | null, lang: GuideLang): Pick<GuidePlace, 'rows' | 'more' | 'alert'> {
@@ -356,18 +353,16 @@ function wordsFor(stop: Raw, kind: GuideKind, act: GuideAct, until: string | nul
   const alerts = !eating ? [mentioned ? c.foodNote : ''] : hidden ? [tip]
     : [unproven.includes('muslim_friendly') ? c.notHalalCertified : '', unproven.includes('vegan_options') ? c.notVeganPlace : '', mentioned ? c.foodNote : c.askStaff, stop.verified === false ? c.notChecked : ''];
   const alert = alerts.filter(Boolean).join(' ') || null;
-  const lead = sentencesOf(tip)[0] || '';
-  // 주의할 것이 있으면 권하는 한 줄을 내세우지 않는다(글 전체는 더 보기에 있다).
-  const shown = !eating && !hidden && !alert && kind !== 'airport' && kind !== 'stay' && lead !== '' && lettersOf(lead) <= ROW_LETTERS;
-  if (shown) rows.push({ label: act === 'see' ? c.seeLabel : c.doLabel, value: lead });
+  const [first, second, fees, booking] = NOTE_FIELDS.map((field) => noteText(stop[field]));
+  const both = [...new Set([first, second].filter(Boolean))]; // 두 칸(tip, tip_en)의 글이 다르면 둘 다 싣는다
+  // 글을 잘라 앞부분만 내세우지 않는다: 이 장소에 적힌 글이 짧은 도움말 하나뿐일 때만 첫 화면에 둔다. 아니면 권하는 말과 주의가 갈라진다("만두를 드셔 보세요. 땅콩이 들었어요").
+  const shown = !eating && !hidden && !alert && kind !== 'airport' && kind !== 'stay' && both.length === 1 && !fees && !booking && widthOf(both[0]) <= ROW_WIDTH;
+  if (shown) rows.push({ label: act === 'see' ? c.seeLabel : c.doLabel, value: both[0] });
   if (until && kind !== 'airport') rows.push({ label: c.stayLabel, value: c.stayUntil(until) });
 
-  // 도움말 두 칸(tip, tip_en)의 글이 다르면 둘 다 싣는다: 한쪽에만 주의나 예약 시각이 있을 수 있다.
-  const [first, second, fees, booking] = NOTE_FIELDS.map((field) => noteText(stop[field]));
-  const both = [...new Set([first, second])];
   if (hidden) add(c.checkLabel, tip);
-  else if (eating) for (const text of [...new Set([...both, booking, fees])]) add(c.planSays, text);
-  else for (const text of both) if (!shown || text !== lead) add(mentioned ? c.planSays : c.tipLabel, text);
+  else if (eating) for (const text of new Set([booking, fees, ...both])) add(c.planSays, text); // 예약 안내에 주의가 많아 먼저
+  else if (!shown) for (const text of both) add(mentioned ? c.planSays : c.tipLabel, text);
   const fee = stop.entry_fee_krw;
   const feeNote = eating ? '' : fees;
   const feeText = typeof fee === 'number' && Number.isFinite(fee) && fee > 0 ? won(fee) : fee === 0 && kind === 'place' ? c.free : '';
