@@ -283,7 +283,7 @@ describe('claude provider — request/response mapping (pure)', () => {
 // 호출부가 ctx.noThinking=true 로 부탁하면 Claude Haiku 5.5 에서만 thinking: { type: 'disabled' } 를 보낸다
 // (Haiku 5.5 는 effort high 이하에서 disabled 를 받고, Fable·Opus 5.5·Sonnet 5.5 는 400 → 모델 이름으로 막는다).
 // noThinking 이 없으면 요청이 예전과 한 글자도 같다 — thinkingBudget 0 은 표시가 아니다(그 값을 넘기는 다른 기능으로 번지지 않게).
-describe('claude provider — noThinking (place batch translation only, Haiku 5.5 only)', () => {
+describe('claude provider — noThinking (Haiku 5.5 only)', () => {
   const JSON_CFG = { generationConfig: { temperature: 0.1, maxOutputTokens: 2400, responseMimeType: 'application/json' } };
   const build = (modelId: string, extra: Record<string, unknown> = {}, config: Record<string, unknown> = JSON_CFG) =>
     buildClaudeRequest({ modelId, role: 'translate', config, request: 'p', maxTokensCap: 32000, ...extra });

@@ -142,11 +142,13 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
     busy = true;
     try { await run(); } catch (cause) { onError(cause); } finally { free(); }
   };
+  let misfit = false;
   const free = () => {
     busy = false;
     const next = waiting;
     waiting = null;
     if (next?.isConnected) next.click();
+    if (misfit && !busy) refit();
   };
   /** 하던 것을 버리고 새 화면을 그린다. 옛 화면의 뒷일이 새 화면 위에 그려지지 않게. */
   const jump = (draw: () => Promise<void>) => {
@@ -871,10 +873,12 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
   function showDriver(place: GuidePlace) {
     // 폰을 세워 들면 종이를 눕히고, 이미 눕혔으면(또는 넓은 화면) 그대로 가득 채운다.
     const flat = root.clientWidth > root.clientHeight;
-    const box = sheet(flat ? 'pg-driver pg-flat' : 'pg-driver', copy.aria.openTaxi(place.name), () => showDriver(place), flat ? root : stage);
-    const scale = root.clientHeight / 390;
-    const long = flat ? root.clientWidth / scale : H;
-    const paper = make(box, { cls: 'pg-driver-paper', style: flat ? { width: long, transform: `scale(${scale})` } : { width: long, marginLeft: -long / 2 }, attrs: { lang: 'ko' } });
+    // 자리가 낮아 화면을 밀어야 하는 폰에서는 종이만 보이는 자리에 맞춘다(이름이 잘리지 않게).
+    const low = !flat && phone.offsetHeight > root.clientHeight;
+    const box = sheet(flat ? 'pg-driver pg-flat' : 'pg-driver', copy.aria.openTaxi(place.name), () => showDriver(place), flat || low ? root : stage);
+    const scale = (flat ? root.clientHeight : root.clientWidth) / 390;
+    const long = flat ? root.clientWidth / scale : low ? root.clientHeight / scale : H;
+    const paper = make(box, { cls: 'pg-driver-paper', style: flat ? { width: long, transform: `scale(${scale})` } : { width: long, marginLeft: -long / 2, ...(low ? { transform: `rotate(90deg) scale(${scale})` } : {}) }, attrs: { lang: 'ko' } });
     make(paper, { cls: 'pg-driver-ask', text: '기사님, 여기로 가 주세요' });
     make(paper, { cls: 'pg-checks', style: { top: 58 } });
     const name = fitText(place.nameKo, { font: FONT.korean, width: long - 60, height: 176, max: 150, min: 44, lines: 2, leading: 1.08 });
@@ -925,12 +929,20 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
     });
   }
   let shape = '';
-  listen(window, 'resize', () => {
+  function refit() {
+    misfit = false;
     const now = `${root.clientWidth}x${Math.round(root.clientHeight / 24)}`;
     if (now === shape) return;
     shape = now;
     redraw();
-  });
+  }
+  listen(window, 'resize', refit);
+  // 쿠키 안내가 뜨거나 닫히면 창 크기는 그대로인데 이 자리만 달라진다. 넘어가는 중이면 끝난 뒤에 맞춘다(방금 누른 "도착"이 되돌아가지 않게).
+  if (typeof ResizeObserver !== 'undefined') {
+    const watch = new ResizeObserver(() => { misfit = true; if (!busy) refit(); });
+    watch.observe(root);
+    off.push(() => watch.disconnect());
+  }
   listen(document, 'keydown', (e) => { if ((e as KeyboardEvent).key === 'Escape') closeSheet?.(); });
   let noteTimer = 0;
   const online = () => { note.textContent = navigator.onLine === false ? copy.offline : ''; };
