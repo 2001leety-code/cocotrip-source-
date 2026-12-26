@@ -83,11 +83,16 @@ export const asksForChange = text => /^취소/.test(composeChatReply({ raw: 'CHE
 // Wider than namesPersonalMatter, and only for the bots: a hit costs no more than a person's answer (the website chat puts 119 first on such words).
 const CARE_MORE = new RegExp([
   "\\b(?:can ?not|can'?t|must ?n[o']?t|should ?n[o']?t|not allowed to) have\\b|\\b(?:can ?not|can'?t|could ?n[o']?t|must ?n[o']?t|should ?n[o']?t|do(?:es)? ?n[o']?t|unable to|not able to|not allowed to|never|avoids?) (?:to )?(?:drink|digest|tolerate|touch)\\b|diarrh|upset stomach|stomach ?ache|temperature of \\d|\\billn|\\btummy|\\bmilk\\b|\\bdairy\\b|\\bnuts?\\b",
-  '(?<!\\d ?)(?<![가-힣])열이|열 ?(?:나|났|올)|고열|미열|발열|(?<!해)설사|배탈|탈이? ?(?:나|났)|못 ?(?:마|드[세시셔십실])|(?:마실|먹을|드실) 수 ?(?:가|는)? ?없|(?:먹으|마시|드시)면 ?(?:안|탈|배|속)|안 ?(?:맞는|받는) ?음식|우유|유당|견과',
+  '(?<!\\d ?)(?<![가-힣])열이|(?<!\\d ?)열 ?(?:나|났|올)|고열|미열|발열|(?<!해)설사|배탈|탈이? ?(?:나|났)|못 ?(?:마|드[세시셔십실])|(?:마실|먹을|드실) 수 ?(?:가|는)? ?없|(?:먹으|마시|드시)면 ?(?:안|탈|배|속)|안 ?(?:맞는|받는) ?음식|우유|유당|견과',
   '下痢|お腹(?:を|が|に)|飲めな|飲めませ|飲むと|食べると|食べては|熱(?:が|を)|発熱|苦手|牛乳|乳製品',
   '拉肚子|腹泻|腹瀉|不耐|不能喝|喝不了|不能碰|忌口|戒口|发热|發熱|发高烧|牛奶|乳制品|乳製品|坚果|堅果',
 ].join('|'), 'iu');
-export const namesCare = text => namesPersonalMatter(text) || CARE_MORE.test(`${text || ''}\n${joined(text)}`.replace(/[\u2018\u2019\u0060]/g, "'"));
+// Food in a consultation that also holds a "no", a "without" or an "only" can be a diet or an allergy, in whichever message, order or wording it comes. We do not
+// try to tell: a person answers. A plain question about food ("Is lunch included?") has no such word.
+const EATING = /\b(?:foods?|eat(?:s|ing)?|drinks?|meals?|lunch(?:es)?|dinner|breakfast|snacks?|menu|restaurants?|bbq|juice|alcohol|meat|beef|pork|chicken|fish|seafood|shellfish|eggs?|rice|noodles?|bread|spicy|soy|kimchi)\b|먹|마시|마실|드시|드실|음식|식사|점심|아침밥|저녁밥|밥|식당|메뉴|고기|돼지|닭|생선|해산물|계란|달걀|주스|술|매운|김치|食|飲|ご飯|ごはん|ランチ|お昼|肉|魚|卵|辛い|ジュース|酒|餐|饭|飯|吃|喝|鱼|海鲜|海鮮|鸡蛋|辣|果汁/iu;
+const LIMIT = /n't\b|\b(?:not|can ?not|cant|dont|never|no|without|avoid|only|except|instead|free|allowed|limit|special|restrict\w*)\b|못|안 |않|없|빼|말고|제외|금지|조심|제한|ない|なし|ませ|ぬき|抜き|以外|だけ|禁|不|没|沒|无|無|别|別|除了|只/iu;
+const plain = text => String(text || '').replace(/[\u2018\u2019\u0060]/g, "'");
+export const namesCare = text => namesPersonalMatter(text) || (EATING.test(plain(text)) && LIMIT.test(plain(text))) || CARE_MORE.test(plain(`${text || ''}\n${joined(text)}`));
 
 async function askManual({ question, personal, care, chosen, lastLanguage, earlier, earlierForAi, createModel, recordUsage }) {
   try {

@@ -270,6 +270,58 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
       expect([...context.prompts, ...context.translations], parts[0]).toHaveLength(0);
     }
   });
+  it('two messages of the same second are judged both ways round', async () => {
+    for (const parts of [["My daughter can't", 'drink orange juice. Is breakfast included?'], ['아이가 주스를 마실', '수 없어요. 점심 포함인가요?'], ['午餐包括吗？孩子不能', '喝奶'], ['孩子不能', '喝果汁，午餐包括吗？']]) {
+      for (const turned of [false, true]) {
+        const context = setup();
+        await context.ask('We stay at the Zerqon hotel');
+        context.advance(60_000);
+        const timestamp = String(Math.floor(context.now() / 1000));
+        for (const body of turned ? [...parts].reverse() : parts) await context.post({ type: 'text', text: { body }, timestamp } as { type: string });
+        await context.settle();
+        expect(context.rows().filter(row => row.care === true).length, `${parts[0]} ${turned}`).toBeGreaterThan(0);
+        context.advance(30_000);
+        await context.ask('1');
+        expect(context.sent.map(item => item.text).join('\n'), `${parts[0]} ${turned}`).not.toContain(byId.get('FOOD-1')?.en);
+        expect([...context.prompts, ...context.translations], `${parts[0]} ${turned}`).toHaveLength(0);
+      }
+    }
+  });
+  it('food with a "no", a "without" or an "only" in the same consultation is a person\'s, in any order; a plain question about food is not', async () => {
+    for (const parts of [['There is one thing he must not have', 'Is lunch included?'], ['Lunch is included, right?', 'He is not allowed any'], ['식당은 어디로 가나요?', '아이가 안 되는 것이 있어요'], ['お昼は付きますか？', '子供にだめなものはないです'], ['午餐包括吗？', '有些东西孩子不行']]) {
+      const context = setup();
+      for (const part of parts) { await context.ask(part); context.advance(3 * 60_000); }
+      expect(context.rows().at(-1), parts[0]).toMatchObject({ care: true, personal: true, needsStaff: true });
+    }
+    for (const text of ['Is lunch included?', '점심 포함인가요?', '昼食は込みですか？', '午餐包括吗？']) {
+      const context = setup();
+      await context.ask(text);
+      expect(context.rows().at(-1), text).toMatchObject({ care: false, personal: false });
+    }
+  });
+  it('the second row of seats is no fever, and a real one still is', async () => {
+    const context = setup();
+    await context.post('스타리아 2열');
+    await context.post('나란히 앉을 수 있나요?');
+    await context.settle();
+    expect(context.rows().at(-1)).toMatchObject({ care: false, personal: false });
+    const ill = setup();
+    await ill.ask('아이가 열 나요. 투어를 바꿀 수 있나요?');
+    expect(ill.rows().at(-1)).toMatchObject({ care: true, personal: true });
+  });
+  it('an old message that no run ever judged counts, however many came after it', async () => {
+    const context = setup();
+    await context.post('My daughter has a food allergy');
+    for (let n = 0; n < 11; n += 1) await context.post(`Hello ${n}`);
+    context.works.length = 0;
+    for (const path of Object.keys(context.db.__dump()).filter(item => item.startsWith('whatsapp_auto_replies/'))) {
+      await context.db.collection('whatsapp_auto_replies').doc(path.split('/')[1]).set({ status: 'handed' }, { merge: true });
+    }
+    context.advance(20 * 60_000);
+    await context.ask('Beef. Is lunch included?');
+    expect(context.rows().at(-1)).toMatchObject({ care: true, personal: true });
+    expect(JSON.stringify([...context.prompts, ...context.translations])).not.toMatch(/Beef|allergy/);
+  });
   it('also when a person was asked for in between, when the reply did not go out, and when the sentence came in pieces', async () => {
     const context = setup();
     await context.ask('My daughter has a food allergy');
