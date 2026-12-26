@@ -45,7 +45,12 @@ describe('day guide photos', () => {
     const row = readFileSync(resolve(PUBLIC, 'home-v3/ASSET-SOURCES.md'), 'utf-8').split('\n').find((line) => line.includes(RECORDED_ELSEWHERE));
     expect(row).toContain('KOGL Type 1');
     const listed = GUIDE_PHOTO_PLACES.flatMap(({ slug }) => [`${slug}.webp`, `${slug}-s.webp`]);
-    expect(readdirSync(resolve(PUBLIC, 'plan-guide')).sort()).toEqual([...listed, 'ASSET-SOURCES.md'].sort());
+    expect(readdirSync(resolve(PUBLIC, 'plan-guide')).sort()).toEqual([...listed, 'ASSET-SOURCES.md', 'paper'].sort());
+  });
+
+  it('records where the paper, road and mark pictures come from', () => {
+    const notes = readFileSync(resolve(PUBLIC, 'plan-guide/ASSET-SOURCES.md'), 'utf-8');
+    for (const file of readdirSync(resolve(PUBLIC, 'plan-guide/paper'))) expect(notes, file).toContain(`paper/${file}`);
   });
 
   it('gives a name to one place only', () => {

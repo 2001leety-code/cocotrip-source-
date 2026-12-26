@@ -10,8 +10,10 @@ function read<T>(key: string): T | null {
   try { return JSON.parse(localStorage.getItem(key) || 'null') as T | null; } catch { return null; }
 }
 function write(key: string, value: unknown): void {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* 가득 찼거나 막힘: 화면에만 둔다 */ }
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* 가득 찼거나 막힘: 이 페이지가 열려 있는 동안만 둔다 */ }
 }
+/** 저장이 막힌 휴대폰에서도 페이지를 닫기 전까지는 손님 사진이 보이게. */
+const held = new Map<string, OwnPhoto>();
 
 /** 한국 날짜로 오늘. */
 export function koreaToday(now: Date = new Date()): string {
@@ -35,11 +37,15 @@ export function createStamps(planId: string, today: () => string = koreaToday) {
 }
 
 export function readOwnPhoto(planId: string, place: string): OwnPhoto | null {
-  const photo = read<OwnPhoto>(photoKey(planId, place));
+  const photo = held.get(photoKey(planId, place)) || read<OwnPhoto>(photoKey(planId, place));
   return photo && typeof photo.src === 'string' && photo.src.startsWith('data:image/jpeg') && photo.width > 0 && photo.height > 0 ? photo : null;
 }
-export const writeOwnPhoto = (planId: string, place: string, photo: OwnPhoto) => write(photoKey(planId, place), photo);
+export function writeOwnPhoto(planId: string, place: string, photo: OwnPhoto): void {
+  held.set(photoKey(planId, place), photo);
+  write(photoKey(planId, place), photo);
+}
 export function removeOwnPhoto(planId: string, place: string): void {
+  held.delete(photoKey(planId, place));
   try { localStorage.removeItem(photoKey(planId, place)); } catch { /* 막힘 */ }
 }
 

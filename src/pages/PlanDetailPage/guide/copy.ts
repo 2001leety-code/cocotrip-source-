@@ -12,12 +12,9 @@ export interface GuideCopy {
   allDone: string;
   closeTheDay: string;
   whatADay: string;
-  stampsLabel: (n: number) => string;
-  keepThisDay: string;
   dayOf: (n: number, total: number) => string;
   prevDay: string;
   nextDay: string;
-  chooseDay: string;
   dayBoard: string;
   noPlaces: string;
   // 길
@@ -38,7 +35,6 @@ export interface GuideCopy {
   planeTo: (city: string) => string;
   busTo: (city: string) => string;
   exit: (no: string) => string;
-  getOffAt: (station: string) => string;
   backToStay: string;
   yourStay: string;
   noRoute: string;
@@ -46,7 +42,6 @@ export interface GuideCopy {
   // 큰 영어 낱말의 뜻
   eatWord: string;
   cafeWord: string;
-  taxiWord: string;
   trainWord: string;
   // 장소
   seeLabel: string;
@@ -55,9 +50,7 @@ export interface GuideCopy {
   stayLabel: string;
   /** stayLabel 옆에 놓는 값. */
   stayUntil: (time: string) => string;
-  openLabel: string;
   more: string;
-  close: string;
   tipLabel: string;
   entryLabel: string;
   free: string;
@@ -71,23 +64,14 @@ export interface GuideCopy {
   unverified: string;
   goodToTry: string;
   sayThis: string;
-  saySound: string;
-  sayMeaning: string;
   unnamed: string;
   // 그 밖
   allDetails: string;
-  openGuide: string;
   yourPhoto: string;
-  photoCredit: (name: string) => string;
-  readySaveNote: string;
   offline: string;
+  photoFailed: string;
   aria: {
     guide: string;
-    dayList: string;
-    openDay: (label: string) => string;
-    openPlace: (name: string) => string;
-    openRoad: (name: string) => string;
-    markHere: (name: string) => string;
     stamped: (name: string) => string;
     openMap: (app: string, name: string) => string;
     openTaxi: (name: string) => string;
@@ -109,14 +93,11 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     allDone: 'All done!',
     closeTheDay: 'Finish the day',
     whatADay: 'What a day!',
-    stampsLabel: (n) => (n === 1 ? '1 stamp' : `${n} stamps`),
-    keepThisDay: 'Keep this day',
     dayOf: (n, total) => `Day ${n} of ${total}`,
     prevDay: 'Day before',
     nextDay: 'Next day',
-    chooseDay: 'Choose a day',
     dayBoard: "Today's list",
-    noPlaces: 'Nothing to visit today. Rest well.',
+    noPlaces: 'No stops planned today.',
     walk: 'Walk',
     ride: 'Subway or bus',
     minutes: (n) => `${n} min`,
@@ -133,23 +114,19 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     planeTo: (city) => `Plane to ${city}`,
     busTo: (city) => `Bus to ${city}`,
     exit: (no) => `Exit ${no}`,
-    getOffAt: (station) => `Get off at ${station}`,
     backToStay: 'Back to your stay',
     yourStay: 'Your stay',
     noRoute: 'Open the map to find the way',
     showWay: 'Show the way',
     eatWord: 'Eat',
     cafeWord: 'Cafe',
-    taxiWord: 'Taxi',
     trainWord: 'Train',
     seeLabel: 'See',
     doLabel: 'Do',
     eatLabel: 'Eat',
     stayLabel: 'Stay',
     stayUntil: (time) => `until ${time}`,
-    openLabel: 'Open',
     more: 'More',
-    close: 'Close',
     tipLabel: 'Tip',
     entryLabel: 'Ticket',
     free: 'Free',
@@ -162,23 +139,14 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     checkLabel: 'Please check',
     unverified: 'Not found in our verified restaurant database. Please double-check the address before visiting.',
     goodToTry: 'Good to try',
-    sayThis: 'Point and say',
-    saySound: 'Sounds like',
-    sayMeaning: 'It means',
+    sayThis: 'Point at the menu',
     unnamed: 'Unnamed stop',
     allDetails: 'See the full plan',
-    openGuide: 'Open day guide',
     yourPhoto: 'Your photo',
-    photoCredit: (name) => `Photo: ${name}`,
-    readySaveNote: 'Your picture is ready. Save it to your phone.',
     offline: "No internet. You can still see today's plan.",
+    photoFailed: 'That photo did not open. Try another one.',
     aria: {
       guide: 'Day guide',
-      dayList: 'Days of your trip',
-      openDay: (label) => `Open ${label}`,
-      openPlace: (name) => `Open ${name}`,
-      openRoad: (name) => `Show the way to ${name}`,
-      markHere: (name) => `I am at ${name}. Get a stamp`,
       stamped: (name) => `${name}, visited`,
       openMap: (app, name) => `Open ${app} for ${name}`,
       openTaxi: (name) => `Show ${name} in Korean to a taxi driver`,
@@ -198,14 +166,11 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     allDone: '다 했어요!',
     closeTheDay: '하루 마치기',
     whatADay: '멋진 하루였어요!',
-    stampsLabel: (n) => `도장 ${n}개`,
-    keepThisDay: '오늘 간직하기',
     dayOf: (n, total) => `${total}일 중 ${n}일째`,
     prevDay: '전날',
     nextDay: '다음 날',
-    chooseDay: '날짜 고르기',
     dayBoard: '오늘 갈 곳',
-    noPlaces: '오늘은 갈 곳이 없어요. 푹 쉬세요.',
+    noPlaces: '오늘은 정해진 곳이 없어요.',
     walk: '걷기',
     ride: '지하철이나 버스',
     minutes: (n) => `${n}분`,
@@ -222,23 +187,19 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     planeTo: (city) => `비행기로 ${city}까지`,
     busTo: (city) => `버스로 ${city}까지`,
     exit: (no) => `${no}번 출구`,
-    getOffAt: (station) => `${station}에서 내려요`,
     backToStay: '숙소로 돌아가기',
     yourStay: '숙소',
     noRoute: '지도를 열어 길을 찾아요',
     showWay: '가는 길 보기',
     eatWord: '먹기',
     cafeWord: '카페',
-    taxiWord: '택시',
     trainWord: '기차',
     seeLabel: '보기',
     doLabel: '하기',
     eatLabel: '먹기',
     stayLabel: '머물기',
     stayUntil: (time) => `${time}까지`,
-    openLabel: '여는 시간',
     more: '더 보기',
-    close: '닫기',
     tipLabel: '도움말',
     entryLabel: '입장료',
     free: '무료',
@@ -251,23 +212,14 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     checkLabel: '꼭 확인하세요',
     unverified: '검증된 맛집 DB에서 확인되지 않았습니다. 방문 전 주소를 꼭 재확인해 주세요.',
     goodToTry: '먹어 볼 만한 것',
-    sayThis: '가리키며 말해요',
-    saySound: '소리',
-    sayMeaning: '뜻',
+    sayThis: '메뉴를 가리키며',
     unnamed: '이름 없는 장소',
     allDetails: '전체 일정 보기',
-    openGuide: '하루 안내 열기',
     yourPhoto: '내 사진',
-    photoCredit: (name) => `사진: ${name}`,
-    readySaveNote: '그림이 준비됐어요. 휴대폰에 저장하세요.',
     offline: '인터넷이 끊겼어요. 오늘 일정은 볼 수 있어요.',
+    photoFailed: '그 사진은 열리지 않아요. 다른 사진을 골라 주세요.',
     aria: {
       guide: '하루 안내',
-      dayList: '여행 날짜',
-      openDay: (label) => `${label} 열기`,
-      openPlace: (name) => `${name} 열기`,
-      openRoad: (name) => `${name} 가는 길 보기`,
-      markHere: (name) => `${name} 도착, 도장 받기`,
       stamped: (name) => `${name}, 다녀옴`,
       openMap: (app, name) => `${app}에서 ${name} 열기`,
       openTaxi: (name) => `택시 기사님께 ${name} 보여 주기`,
@@ -287,14 +239,11 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     allDone: 'ぜんぶ完了！',
     closeTheDay: '今日を終える',
     whatADay: 'すてきな一日！',
-    stampsLabel: (n) => `スタンプ${n}個`,
-    keepThisDay: '今日を残す',
-    dayOf: (n, total) => `${total}日のうち${n}日目`,
+    dayOf: (n, total) => `${n}日目／全${total}日`,
     prevDay: '前の日',
     nextDay: '次の日',
-    chooseDay: '日をえらぶ',
     dayBoard: '今日行くところ',
-    noPlaces: '今日は行くところがありません。ゆっくり休んでね。',
+    noPlaces: '今日行くところは決まっていません。',
     walk: '歩く',
     ride: '地下鉄かバス',
     minutes: (n) => `${n}分`,
@@ -311,23 +260,19 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     planeTo: (city) => `飛行機で${city}へ`,
     busTo: (city) => `バスで${city}へ`,
     exit: (no) => `${no}番出口`,
-    getOffAt: (station) => `${station}で降りる`,
     backToStay: '宿にもどる',
     yourStay: '宿泊先',
     noRoute: '地図を開いて道をさがそう',
     showWay: '行き方を見る',
     eatWord: '食べる',
     cafeWord: 'カフェ',
-    taxiWord: 'タクシー',
     trainWord: '電車',
     seeLabel: '見る',
     doLabel: 'する',
     eatLabel: '食べる',
-    stayLabel: 'ここに',
+    stayLabel: '滞在',
     stayUntil: (time) => `${time}まで`,
-    openLabel: '開いている時間',
     more: 'もっと見る',
-    close: 'とじる',
     tipLabel: 'ヒント',
     entryLabel: '入場料',
     free: '無料',
@@ -340,23 +285,14 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     checkLabel: '確認してください',
     unverified: '当社の検証済みレストランDBで確認できませんでした。訪問前に住所を再確認してください。',
     goodToTry: 'おすすめ',
-    sayThis: '指でさして言おう',
-    saySound: '読み方',
-    sayMeaning: '意味',
+    sayThis: 'メニューを指さして',
     unnamed: '名称不明',
     allDetails: '全部の予定を見る',
-    openGuide: '一日ガイドを開く',
     yourPhoto: 'あなたの写真',
-    photoCredit: (name) => `写真：${name}`,
-    readySaveNote: '画像ができました。スマホに保存してね。',
     offline: 'インターネットがありません。今日の予定は見られます。',
+    photoFailed: 'その写真は開けませんでした。別の写真を選んでね。',
     aria: {
       guide: '一日ガイド',
-      dayList: '旅行の日',
-      openDay: (label) => `${label}を開く`,
-      openPlace: (name) => `${name}を開く`,
-      openRoad: (name) => `${name}への行き方を見る`,
-      markHere: (name) => `${name}に着いた。スタンプをもらう`,
       stamped: (name) => `${name}、訪問済み`,
       openMap: (app, name) => `${app}で${name}を開く`,
       openTaxi: (name) => `タクシーの運転手さんに${name}を韓国語で見せる`,
@@ -376,14 +312,11 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     allDone: '全部完成！',
     closeTheDay: '结束今天',
     whatADay: '真棒的一天！',
-    stampsLabel: (n) => `${n}个印章`,
-    keepThisDay: '留住今天',
     dayOf: (n, total) => `第${n}天，共${total}天`,
     prevDay: '前一天',
     nextDay: '后一天',
-    chooseDay: '选择日期',
     dayBoard: '今天要去的地方',
-    noPlaces: '今天没有要去的地方，好好休息吧。',
+    noPlaces: '今天没有安排地点。',
     walk: '步行',
     ride: '地铁或公交',
     minutes: (n) => `${n}分钟`,
@@ -400,23 +333,19 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     planeTo: (city) => `坐飞机去${city}`,
     busTo: (city) => `坐大巴去${city}`,
     exit: (no) => `${no}号出口`,
-    getOffAt: (station) => `在${station}下车`,
     backToStay: '回住处',
     yourStay: '住处',
     noRoute: '打开地图找路',
     showWay: '看看怎么走',
     eatWord: '吃饭',
     cafeWord: '咖啡馆',
-    taxiWord: '出租车',
     trainWord: '火车',
     seeLabel: '看',
     doLabel: '玩',
     eatLabel: '吃',
     stayLabel: '停留',
     stayUntil: (time) => `到${time}`,
-    openLabel: '开放时间',
     more: '更多',
-    close: '关闭',
     tipLabel: '小提示',
     entryLabel: '门票',
     free: '免费',
@@ -429,23 +358,14 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     checkLabel: '请确认',
     unverified: '未在我们验证过的餐厅数据库中找到，请在前往前再次确认地址。',
     goodToTry: '可以尝尝',
-    sayThis: '指着说',
-    saySound: '读音',
-    sayMeaning: '意思',
+    sayThis: '指着菜单说',
     unnamed: '未命名地点',
     allDetails: '查看完整行程',
-    openGuide: '打开每日指南',
     yourPhoto: '你的照片',
-    photoCredit: (name) => `图片：${name}`,
-    readySaveNote: '图片做好了，保存到手机吧。',
     offline: '没有网络。今天的行程还可以看。',
+    photoFailed: '这张照片打不开，请换一张。',
     aria: {
       guide: '每日指南',
-      dayList: '旅行日期',
-      openDay: (label) => `打开${label}`,
-      openPlace: (name) => `打开${name}`,
-      openRoad: (name) => `查看去${name}的路`,
-      markHere: (name) => `我到${name}了，领取印章`,
       stamped: (name) => `${name}，已去过`,
       openMap: (app, name) => `用${app}打开${name}`,
       openTaxi: (name) => `用韩语给出租车司机看${name}`,

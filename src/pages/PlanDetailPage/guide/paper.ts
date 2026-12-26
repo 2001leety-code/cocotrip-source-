@@ -138,9 +138,9 @@ export function slotRect(i: number, count: number, H: number): Rect {
   const rows = Math.ceil(count / cols);
   const pitch = (H - TOP - BOTTOM) / rows;
   const label = cols === 1 ? 66 : cols === 2 ? 64 : 50;
-  const h = Math.max(30, Math.min(pitch - label, cols === 1 ? 240 : 200));
+  const h = Math.max(30, Math.min(pitch - label, count === 1 ? 300 : cols === 1 ? 240 : 200));
   const cell = (STAGE_W - 20) / cols;
-  const w = Math.min(cols === 1 ? 236 : cols === 2 ? 142 : cell - 26, h * 1.9);
+  const w = Math.min(count === 1 ? 300 : cols === 1 ? 236 : cols === 2 ? 142 : cell - 26, h * 1.9);
   const col = i % cols;
   const row = Math.floor(i / cols);
   // 마지막 줄이 덜 차면 가운데로 모은다.
@@ -148,7 +148,7 @@ export function slotRect(i: number, count: number, H: number): Rect {
   const shift = cols > 2 ? ((cols - inRow) * cell) / 2 : 0;
   return {
     x: 10 + shift + col * cell + (cell - w) / 2,
-    y: TOP + 10 + row * pitch + (cols === 2 && col ? 9 : 0),
+    y: TOP + 10 + (count === 1 ? Math.max(0, pitch - label - h) / 3 : 0) + row * pitch + (cols === 2 && col ? 9 : 0),
     w, h, r: TILT[i % 6] * (cols > 2 ? 0.7 : 1), b: cols > 2 ? 4 : 6,
   };
 }

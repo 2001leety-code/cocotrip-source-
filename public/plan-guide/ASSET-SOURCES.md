@@ -55,3 +55,14 @@ Each row has two files: `<name>.webp` and the small `<name>-s.webp` (240x280, cu
 | `jeonju-gyeonggijeon.webp`, `jeonju-gyeonggijeon-s.webp` | 경기전 | a hall and the wall of the shrine | `/전주/전주 (1).jpg` | bsWh0a | 김지호 | list | 1110, 0, 2767, 3591 | 1080x2340 |
 | `jeonju-jeondong.webp`, `jeonju-jeondong-s.webp` | 전동성당 | the cathedral tower seen over the wall of Gyeonggijeon | `/전주/전주 (1).jpg` | bsWh0a | 김지호 | list | 2834, 0, 4491, 3591 | 1080x2340 |
 | `jeju-seongsan.webp`, `jeju-seongsan-s.webp` | 성산일출봉 | the peak seen from Gwangchigi beach | `/blog-images/2026/jeju-no-car-1.webp` | not recorded | 정희준 | home-v3 | 387, 0, 1111, 852 | 724x852 |
+
+## Paper, road and mark (`paper/`)
+
+No photos. Made by us for the approved design of 2026-12-26.
+
+| File | What | Source |
+|---|---|---|
+| `paper/hanji.webp` | paper texture of the notebook | drawn by our own script (random fibres), 2026-12-23 |
+| `paper/sheet.webp` | paper texture of the slips | the same script |
+| `paper/road.webp` | asphalt texture | drawn by our own script (random grain), 2026-12-25 |
+| `paper/mark.webp` | CocoTrip flower mark | our own mark, smaller copy of `/brand/flower-mark-512.png` |

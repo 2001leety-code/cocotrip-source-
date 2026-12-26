@@ -400,8 +400,8 @@ describe('글', () => {
 
   it('영어 단추는 18자 안이다', () => {
     const c = GUIDE_COPY.en;
-    for (const text of [c.startHere, c.next, c.imHere, c.closeTheDay, c.keepThisDay, c.prevDay, c.nextDay, c.chooseDay, c.walkWithMap, c.transitWithMap,
-      c.naverMap, c.googleMaps, c.takeTaxi, c.showDriver, c.backToStay, c.more, c.close, c.allDetails, c.openGuide, c.yourPhoto]) expect(text.length, text).toBeLessThanOrEqual(18);
+    for (const text of [c.startHere, c.next, c.imHere, c.closeTheDay, c.prevDay, c.nextDay, c.walkWithMap, c.transitWithMap,
+      c.naverMap, c.googleMaps, c.takeTaxi, c.showDriver, c.backToStay, c.more, c.allDetails, c.yourPhoto]) expect(text.length, text).toBeLessThanOrEqual(18);
   });
 
   it('유명한 곳의 귀띔은 그곳에만, 영어 30자 안', () => {

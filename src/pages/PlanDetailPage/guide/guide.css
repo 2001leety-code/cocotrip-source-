@@ -6,6 +6,8 @@
   font-family: Lato, var(--pg-local), sans-serif; color: var(--pg-ink); }
 /* 하단 탭은 이 화면이 열려 있는 동안 숨긴다(빨간 단추와 겹치지 않게). */
 body.pg-open .mobile-bottom-nav { display: none; }
+/* 처음 온 손님의 쿠키 안내는 빨간 단추를 가리지 않게 위로 올린다(내용과 단추는 그대로). */
+body.pg-open [role='region'][class*='z-[10001]'] { top: 0; bottom: auto; }
 .pg-phone { position: relative; flex: none; overflow: hidden; background: var(--pg-ink); }
 .pg-phone.pg-wide { margin: 12px 0; border-radius: 28px; box-shadow: 0 0 0 8px #1c1b1a, 0 24px 50px #2b2a2855; }
 .pg-stage { position: absolute; left: 0; top: 0; width: 390px; transform-origin: 0 0; overflow: hidden; color: var(--pg-cream); background: var(--pg-ink); user-select: none; -webkit-user-select: none; touch-action: manipulation; }
@@ -24,8 +26,8 @@ body.pg-open .mobile-bottom-nav { display: none; }
 .pg-air { z-index: 5; pointer-events: none; }
 .pg-ui { z-index: 10; pointer-events: none; }
 .pg-ui > :is(button, a, label, .pg-maps, .pg-rows) { pointer-events: auto; }
-.pg-hanji { background: #efe7d5 url('/plan-guide/tex-hanji.webp') center / cover; color: var(--pg-ink); }
-.pg-sage { background: var(--pg-sage); }
+.pg-hanji { background: #efe7d5 url('/plan-guide/paper/hanji.webp') center / cover; color: var(--pg-ink); }
+.pg-sage { background: linear-gradient(var(--pg-sage) 50%, #4f6b63 74%); }
 .pg-gold { background: var(--pg-gold); }
 .pg-ink { background: var(--pg-ink); }
 
@@ -36,7 +38,7 @@ body.pg-open .mobile-bottom-nav { display: none; }
 .pg-logo img { width: 23px; height: 23px; }
 .pg-corner { position: absolute; top: 1px; width: 48px; height: 48px; display: grid; place-items: center; pointer-events: auto; }
 .pg-stage .pg-corner svg { width: 26px; height: 26px; }
-.pg-corner[aria-label] svg[viewBox='0 0 46 46'] { width: 44px; height: 44px; }
+.pg-stage .pg-corner svg[viewBox='0 0 46 46'] { width: 44px; height: 44px; }
 .pg-left { left: 6px; }
 .pg-right { right: 6px; }
 .pg-note { position: absolute; left: 56px; right: 56px; top: 8px; z-index: 31; }
@@ -61,7 +63,7 @@ body.pg-open .mobile-bottom-nav { display: none; }
 .pg-marker { position: absolute; font-family: 'Covered By Your Grace', var(--pg-local), cursive; line-height: 1; white-space: nowrap; word-spacing: -.08em; }
 .pg-cjk .pg-marker { font-weight: 800; letter-spacing: -.03em; }
 .pg-red { color: var(--pg-red); }
-.pg-empty { position: absolute; font-weight: 700; font-size: 24px; line-height: 1.35; }
+.pg-empty { position: absolute; text-align: center; font-weight: 700; font-size: 24px; line-height: 1.35; }
 .pg-list { list-style: none; padding: 0; }
 .pg-stage .pg-slot { position: absolute; }
 .pg-count { position: absolute; width: 30px; height: 30px; border-radius: 50%; background: var(--pg-ink); color: #fffdf9; font-weight: 900; font-size: 18px; line-height: 30px; text-align: center; }
@@ -89,7 +91,7 @@ body.pg-open .mobile-bottom-nav { display: none; }
 .pg-ground::after { content: ''; position: absolute; inset: auto 0 0; height: 230px; background: linear-gradient(#2b2a2800, #2b2a28cc); }
 .pg-camera { position: absolute; inset: 0; perspective: 360px; perspective-origin: 50% 0%; }
 .pg-plane { position: absolute; left: 50%; bottom: 0; width: 1000px; height: 1500px; margin-left: -500px; transform-origin: 50% 100%; transform: rotateX(68deg); }
-.pg-asphalt { position: absolute; inset: -300px 0 0; background: url('/plan-guide/tex-road.webp') 0 0 / 300px 300px; animation: pg-road 3.33s linear infinite; }
+.pg-asphalt { position: absolute; inset: -300px 0 0; background: url('/plan-guide/paper/road.webp') 0 0 / 300px 300px; animation: pg-road 3.33s linear infinite; }
 .pg-line { position: absolute; top: 0; bottom: 0; width: 13px; background: #ece7da; }
 .pg-dashes { position: absolute; left: 491px; width: 18px; inset-block: -300px 0; background: repeating-linear-gradient(#ffc917 0 140px, #ffc91700 140px 300px); animation: pg-road 3.33s linear infinite; }
 .pg-lamp { position: absolute; left: -60px; right: -60px; top: 20px; height: 330px; background: radial-gradient(closest-side, #fff3cf2e, #fff3cf14 55%, #fff3cf00); }
@@ -109,7 +111,7 @@ body.pg-open .mobile-bottom-nav { display: none; }
 .pg-board-guest { font-weight: 700; line-height: 1.08; white-space: pre; }
 .pg-board-ko { margin-top: 3px; font-weight: 700; line-height: 1.15; white-space: nowrap; }
 .pg-plates { position: absolute; left: 0; right: 0; top: 271px; padding: 0; list-style: none; display: flex; flex-direction: column; align-items: center; gap: 9px; }
-.pg-plate { width: 264px; min-height: 50px; padding: 6px 12px; display: flex; align-items: center; justify-content: center; text-align: center; background: #fff; color: #1f1e1c; border: 2.5px solid #1f1e1c; border-radius: 3px; box-shadow: 0 0 0 4px #fff, 0 10px 18px #0007; font-weight: 900; line-height: 1.12; }
+.pg-plate { width: 264px; min-height: 50px; padding: 6px 12px; display: flex; align-items: center; justify-content: center; text-align: center; background: #fff; color: #1f1e1c; border: 2.5px solid #1f1e1c; border-radius: 3px; box-shadow: 0 0 0 4px #fff, 0 10px 18px #0007; font-weight: 900; line-height: 1.12; white-space: pre-line; }
 .pg-step { width: 300px; min-height: 44px; justify-content: flex-start; gap: 10px; text-align: left; }
 .pg-step svg { flex: none; width: 24px; height: 26px; }
 .pg-line-badge { flex: none; min-width: 28px; height: 28px; padding: 0 8px; border-radius: 14px; color: #fff; font-size: 15px; line-height: 28px; text-align: center; }
@@ -129,10 +131,10 @@ body.pg-open .mobile-bottom-nav { display: none; }
 .pg-checks { position: absolute; left: 0; right: 0; height: 20px; background: conic-gradient(#2b2a28 25%, #ffc917 0 50%, #2b2a28 0 75%, #ffc917 0) 0 0 / 20px 20px; }
 .pg-under { position: absolute; left: 0; right: 0; bottom: 0; height: 260px; background: linear-gradient(#2b2a2800, #2b2a28d0 70%); }
 .pg-under.pg-tall { height: 340px; }
-.pg-stage .pg-slip { position: absolute; padding: 14px 18px; background: #fbf7ee url('/plan-guide/tex-sheet.webp') center / cover; color: var(--pg-ink); box-shadow: 0 1px 2px #0003, 0 12px 20px #0005; text-align: left; }
+.pg-stage .pg-slip { position: absolute; padding: 14px 18px; background: #fbf7ee url('/plan-guide/paper/sheet.webp') center / cover; color: var(--pg-ink); box-shadow: 0 1px 2px #0003, 0 12px 20px #0005; text-align: left; }
 button.pg-slip { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; }
 .pg-slip-kicker { display: flex; align-items: center; justify-content: space-between; height: 32px; font-weight: 900; font-size: 18px; }
-.pg-slip-kicker svg { width: 32px; height: 32px; }
+.pg-slip-kicker svg { width: 92px; height: 31px; }
 .pg-slip-soon { font-weight: 700; font-size: 16px; }
 .pg-slip-ask { margin-top: 4px; font-weight: 700; font-size: 17px; line-height: 1.2; color: var(--pg-red); }
 .pg-slip-name { margin-top: 6px; font-family: var(--pg-hangul), sans-serif; font-weight: 900; line-height: 1.12; letter-spacing: -.02em; white-space: pre; }
@@ -147,7 +149,7 @@ button.pg-slip { display: flex; flex-direction: column; align-items: stretch; ju
 .pg-track::after { content: ''; flex: 1; border-top: 3px dashed #2b2a2866; }
 
 /* 3 도착한 곳 */
-.pg-dusk { position: absolute; inset: 0; background: linear-gradient(#14222be0, #14222bb0 14%, #14222b78 24%, #14222b00 38%, #14222b00 58%, #14222bb0 71%, #14222bd8 80%, #14222bf4 88%, #14222b); }
+.pg-dusk { position: absolute; inset: 0; background: linear-gradient(#14222be0, #14222bc4 150px, #14222ba6 235px, #14222b00 330px), linear-gradient(#14222b00 56%, #14222bb0 71%, #14222bd8 80%, #14222bf4 88%, #14222b); }
 .pg-title { position: absolute; left: 22px; top: 54px; right: 12px; font-family: Italiana, Georgia, serif; font-weight: 400; line-height: 1.02; letter-spacing: -.01em; -webkit-text-stroke: .034em currentColor; white-space: pre; text-shadow: 0 1px 14px #2b2a2866; }
 .pg-cjk .pg-title { font-family: var(--pg-local), Lato, sans-serif; font-weight: 800; -webkit-text-stroke: 0; }
 .pg-dark { color: var(--pg-ink); }
@@ -163,6 +165,7 @@ button.pg-slip { display: flex; flex-direction: column; align-items: stretch; ju
 .pg-row:nth-last-child(2) .pg-row-value { padding-right: 92px; }
 .pg-row-label { flex: none; min-width: 48px; font-weight: 400; }
 .pg-row-value { flex: 1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.pg-row:nth-last-child(2):not(:only-child) { min-height: 49px; align-items: center; }
 .pg-long .pg-row-value { -webkit-line-clamp: 4; font-size: 16px; }
 .pg-stage .pg-more { position: absolute; right: 0; bottom: 0; min-width: 84px; height: 44px; padding: 0 14px; border-radius: 22px; background: var(--pg-cream); color: var(--pg-ink); font-weight: 700; font-size: 15px; text-align: center; box-shadow: 0 2px 6px #0004; }
 .pg-credit { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font-size: 10.5px; line-height: 1.2; opacity: .85; }
@@ -193,10 +196,14 @@ button.pg-slip { display: flex; flex-direction: column; align-items: stretch; ju
 .pg-sheet-x svg, .pg-driver-x svg { width: 24px; height: 24px; }
 .pg-driver { position: absolute; inset: 0; overflow: hidden; background: #fffdf9; color: var(--pg-ink); }
 .pg-driver-paper { position: absolute; left: 50%; top: 50%; height: 390px; margin-top: -195px; transform: rotate(90deg); font-family: var(--pg-hangul), sans-serif; text-align: center; }
+.pg-veil-root { position: fixed; inset: 0; z-index: 60; color: var(--pg-ink); }
+.pg-veil-root button { border: 0; background: none; padding: 0; cursor: pointer; }
+.pg-flat .pg-driver-paper { left: 0; top: 0; margin: 0; transform-origin: 0 0; }
 .pg-driver-ask { height: 58px; background: var(--pg-gold); font-weight: 900; font-size: 32px; line-height: 56px; }
 .pg-driver-name { position: absolute; left: 0; right: 0; top: 78px; height: 200px; display: flex; align-items: center; justify-content: center; font-weight: 900; line-height: 1.08; letter-spacing: -.03em; white-space: pre; }
 .pg-driver-where { position: absolute; left: 0; right: 0; top: 278px; height: 104px; display: flex; align-items: center; justify-content: center; font-weight: 700; line-height: 1.2; white-space: pre; }
-.pg-stage .pg-driver-x { position: absolute; right: 5px; bottom: 6px; width: 50px; height: 50px; display: grid; place-items: center; }
+.pg-driver-x { position: absolute; right: 5px; bottom: 6px; width: 50px; height: 50px; display: grid; place-items: center; }
+.pg-flat .pg-driver-x { right: 6px; top: 4px; bottom: auto; }
 
 
 @media (prefers-reduced-motion: reduce) {

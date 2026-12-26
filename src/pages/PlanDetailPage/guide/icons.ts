@@ -8,8 +8,6 @@ const CAR = '<path d="M26 1h12v6H26z" fill="C"/><path d="M18 8h26l9 9 8 2q2 1 2 
 const SHAPES = {
   arrow: ['0 0 44 38', '<path d="M2 14h20V3l20 16-20 16V24H2z" fill="C"/>'],
   flag: ['0 0 60 60', '<path d="M14 6v50" stroke="C" stroke-width="6" stroke-linecap="round"/><path d="M17 8h34l-9 12 9 12H17z" fill="C"/>'],
-  book: ['0 0 46 46', `<rect x="7" y="6" width="32" height="34" rx="2" fill="#fffdf9" stroke="${INK}" stroke-width="1.500"/><path d="M11 10h11v7H11zM24 10h11v7H24zM11 19.500h11v7H11zM24 19.500h11v7H24zM11 29h11v7H11zM24 29h11v7H24z" fill="#1c6b57"/>`],
-  list: ['0 0 46 46', '<path d="M9 14h4M9 23h4M9 32h4M18 14h19M18 23h19M18 32h19" stroke="C" stroke-width="4" stroke-linecap="round"/>'],
   bus: ['0 0 30 32', `<path d="M5 3h20q3 0 3 3v18q0 2-2 2v3h-5v-3H9v3H4v-3q-2 0-2-2V6q0-3 3-3z" fill="C"/><path d="M5.500 7h19v9h-19z" fill="B"/><circle cx="8" cy="21" r="1.900" fill="B"/><circle cx="22" cy="21" r="1.900" fill="B"/>`],
   foot: ['0 0 40 46', `<g fill="C"><path d="${FOOT}"/><path transform="translate(18 -7)" d="${FOOT}"/></g>`],
   walk: ['0 0 40 46', `<g fill="C"><path d="${FOOT}"/><path transform="translate(18 -7)" d="${FOOT}"/></g>`],
@@ -20,7 +18,7 @@ const SHAPES = {
   rest: ['0 0 50 50', '<path d="M4 10h5v18h37v14h-5v-7H9v7H4z" fill="C"/><circle cx="16" cy="21" r="5" fill="C"/><path d="M23 16h16q7 0 7 10H23z" fill="C"/>'],
   airport: ['0 0 50 50', '<path d="M22 4q3-4 6 0v14l19 12v5l-19-6v10l6 5v4l-9-3-9 3v-4l6-5V29L3 35v-5l19-12z" fill="C"/>'],
   train: ['0 0 40 46', '<path d="M8 2h24q5 0 5 6v22q0 5-5 5H8q-5 0-5-5V8q0-6 5-6z" fill="C"/><path d="M8 9h24v11H8z" fill="B"/><circle cx="11" cy="27" r="2.600" fill="B"/><circle cx="29" cy="27" r="2.600" fill="B"/><path d="M11 37 6 45M29 37l5 8" stroke="C" stroke-width="4" stroke-linecap="round"/>'],
-  steer: ['0 0 40 40', '<circle cx="20" cy="20" r="16" fill="none" stroke="C" stroke-width="5"/><path d="M6 18h28M20 20v15" stroke="C" stroke-width="5"/>'],
+  show: ['0 0 118 40', '<rect x="3" y="2" width="20" height="36" rx="3.500" fill="C"/><rect x="6" y="7" width="14" height="24" fill="B"/><path d="M34 16h22V8l16 12-16 12v-8H34z" fill="#c23b2a"/><circle cx="97" cy="20" r="16" fill="none" stroke="C" stroke-width="5"/><path d="M83 18h28M97 20v15" stroke="C" stroke-width="5"/>'],
   cab: ['0 0 64 34', CAR.replace(/F/g, '#fec917')],
   car: ['0 0 64 34', CAR.replace(/F/g, 'none')],
   camera: ['0 0 100 80', '<path d="M8 18h20l7-10h30l7 10h20v56H8z" fill="none" stroke="C" stroke-width="5" stroke-linejoin="round"/><circle cx="50" cy="45" r="16" fill="none" stroke="C" stroke-width="5"/>'],
@@ -43,9 +41,30 @@ export function icon(name: IconName, color: string = INK, back: string = PAPER, 
   return svg;
 }
 
+const NS = 'http://www.w3.org/2000/svg';
+/** 작은 수첩: 다녀온 칸은 초록, 지금 갈 칸은 빨강, 나머지는 흐리게. */
+export function bookIcon(cells: ('done' | 'now' | 'later')[]): SVGSVGElement {
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 46 46');
+  svg.setAttribute('aria-hidden', 'true');
+  const box = (x: number, y: number, w: number, h: number, fill: string) => {
+    const r = document.createElementNS(NS, 'rect');
+    for (const [k, v] of Object.entries({ x, y, width: w, height: h, rx: 1.5, fill })) r.setAttribute(k, String(v));
+    svg.appendChild(r);
+    return r;
+  };
+  box(6, 5, 34, 36, '#fffdf9').setAttribute('stroke', INK);
+  const cols = cells.length <= 6 ? 2 : 3;
+  const rows = Math.max(1, Math.ceil(cells.length / cols));
+  const w = (28 - (cols - 1) * 2) / cols;
+  const h = Math.min(13, (30 - (rows - 1) * 2) / rows);
+  const top = 23 - (rows * (h + 2) - 2) / 2;
+  cells.forEach((cell, i) => box(9 + (i % cols) * (w + 2), top + Math.floor(i / cols) * (h + 2), w, h, cell === 'done' ? '#1c6b57' : cell === 'now' ? '#c23b2a' : '#cfc6b8'));
+  return svg;
+}
+
 /** 다음 갈 곳에 그리는 빨간 동그라미(그어지는 선). */
 export function ringPath(w: number, h: number): { svg: SVGSVGElement; path: SVGPathElement } {
-  const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('width', String(w));
   svg.setAttribute('height', String(h));

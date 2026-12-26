@@ -37,6 +37,8 @@ export interface Clock {
   rest: (seconds: number) => Promise<void>;
   /** 지금 움직이는 것을 모두 끝으로 보낸다(손님이 화면을 눌러 재촉할 때). */
   hurry: () => void;
+  /** 하던 움직임을 버린다. 기다리던 다음 일도 일어나지 않는다(뒤로 가기, 화면 돌리기). */
+  abandon: () => void;
   stop: () => void;
 }
 
@@ -76,6 +78,7 @@ export function createClock(isStill: () => boolean): Clock {
     tween,
     rest: (seconds) => tween(isStill() ? 0.01 : seconds, () => {}, EASE.line),
     hurry: () => { for (const run of [...running]) run(Infinity); },
+    abandon: () => running.clear(),
     stop: () => { closed = true; if (frame) cancelAnimationFrame(frame); frame = 0; running.clear(); },
   };
 }

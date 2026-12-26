@@ -12,8 +12,20 @@ import './guide.css';
 // 우리 사이트가 글꼴을 받는 방식 그대로(Google Fonts, 서비스워커가 저장). 이 화면을 열 때만 받는다.
 const FONTS_HREF = 'https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@700&family=Covered+By+Your+Grace&family=Italiana&family=Lato:wght@400;700;900&family=Noto+Sans+KR:wght@700;900&family=Nothing+You+Could+Do&display=swap';
 const FONT_WAIT_MS = 1500;
+// 전체 일정을 보고 돌아오면 보던 날로. 페이지를 새로 열면 오늘부터.
+const lastDay = new Map<string, number>();
 
-function loadFonts(): Promise<unknown> {
+const LOCAL_FONT: Partial<Record<string, string>> = { ja: 'Noto+Sans+JP', zh: 'Noto+Sans+SC' }; // 폰에 자기 글꼴이 있으면 받지 않는다
+
+function loadFonts(lang: string): Promise<unknown> {
+  const local = LOCAL_FONT[lang];
+  if (local && !document.querySelector(`link[data-plan-guide-local="${lang}"]`)) {
+    const extra = document.createElement('link');
+    extra.rel = 'stylesheet';
+    extra.href = `https://fonts.googleapis.com/css2?family=${local}:wght@400;700;900&display=swap`;
+    extra.setAttribute('data-plan-guide-local', lang);
+    document.head.appendChild(extra);
+  }
   if (!document.querySelector('link[data-plan-guide-fonts]')) {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
@@ -58,13 +70,13 @@ export default function PlanGuide({ plan, planId, language, onFullPlan }: PlanGu
     let view: { destroy: () => void } | null = null;
     let gone = false;
     const current = JSON.parse(same) as GuidePlan;
-    void loadFonts().then(() => {
+    void loadFonts(current.lang).then(() => {
       if (gone) return;
-      const at = spot.current || { screen: 'board' as const, day: pickStartDay(current), stop: 0 };
-      view = mountGuide(root, { guide: current, at, onMove: (next) => { spot.current = next; }, onFullPlan: () => full.current() });
+      const at = spot.current || { screen: 'board' as const, day: lastDay.get(planId) || (lastDay.has(planId) ? 0 : pickStartDay(current)), stop: 0 };
+      view = mountGuide(root, { guide: current, at, onMove: (next) => { spot.current = next; lastDay.set(planId, next.day); }, onFullPlan: () => full.current() });
     }).catch(() => { if (!gone) full.current(); }); // 그리다 멈추면 지금까지의 화면으로
     return () => { gone = true; view?.destroy(); };
-  }, [same]);
+  }, [same, planId]);
 
   useEffect(() => {
     document.body.classList.add('pg-open');

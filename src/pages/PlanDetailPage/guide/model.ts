@@ -304,7 +304,7 @@ function displayName(stop: Raw, lang: GuideLang): string {
   return plainText(sanitizeStopName(firstText(...NAME_FIELDS.map((f) => stop[f])), lang));
 }
 function koreanName(stop: Raw): string {
-  const names = [stop.name, stop.name_ko, stop.display_name].map(plainText).filter(Boolean);
+  const names = ['name', 'name_ko', 'display_name'].map((field) => plainText(stop[field])).filter(Boolean);
   const korean = names.find((n) => HANGUL.test(n));
   return korean ? plainText(sanitizeStopName(korean, 'ko')) : names[0] || '';
 }
@@ -334,7 +334,7 @@ function wordsFor(stop: Raw, kind: GuideKind, act: GuideAct, until: string | nul
   const add = (label: string, value: string) => { if (value) more.push({ label, value }); };
 
   // 가린 식당의 글은 "숨겼습니다" 안내라 그대로 둔다.
-  const tip = stop._no_place === true ? plainText(stop.tip) : noteText(firstText(stop.tip, stop.tip_en));
+  const tip = stop._no_place === true ? plainText(stop.tip) : noteText(stop.tip || stop.tip_en);
   // 코스의 빈 식사 자리에 확인된 식당을 채우면 팁은 그 식당이 아니라 동네 이야기로 남는다 → 한 줄로 내세우지 않는다.
   const areaTip = eating && Boolean(stop.source_block_id) && stop.verified === true;
   const lead = sentencesOf(tip)[0] || '';
