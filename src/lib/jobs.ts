@@ -21,6 +21,8 @@ export const useJob = (key: string): Job | undefined => useSyncExternalStore(wat
 export const isGoing = (key: string) => jobs.get(key)?.state === 'going';
 /** 장부가 바뀔 때마다 커지는 수. 여러 이름표를 함께 보는 화면(달력)이 다시 그리고 다시 읽는 데 쓴다. */
 export const useJobsTurn = () => useSyncExternalStore(watch, () => turn, () => 0);
+/** 목록처럼 여러 이름표를 한꺼번에 볼 때. useJobsTurn 과 함께 쓴다. */
+export const jobOf = (key: string) => jobs.get(key);
 export const isHeld = (key: string) => jobs.has(key);
 
 /**

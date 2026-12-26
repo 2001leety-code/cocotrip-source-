@@ -170,6 +170,21 @@ describe('모든 예약', () => {
     expect(screen.getByRole('dialog').textContent).not.toContain('송금');
   });
 
+  it('긴 화면에서 취소만 되고 목록을 못 읽어도, 직접 송금하라는 창이 뜬다', async () => {
+    bookings([booking('A', { kind: 'pending' })]);
+    vi.stubGlobal('alert', vi.fn());
+    show(<AdminAllBookings />, '/x?view=long');
+    fireEvent.click(await screen.findByRole('button', { name: '배차실패 취소' }));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '시험' } });
+    answers = {};
+    vi.mocked(fetch).mockImplementation(async (_url, init) => (init?.method === 'POST' ? new Response(JSON.stringify({ ok: true, data: { refundSource: 'manual-pending' } }), { status: 200 }) : new Response('{"ok":false}', { status: 500 })));
+    const go = screen.getAllByRole('button').filter((node) => /취소/.test(node.textContent || '') && !(node as HTMLButtonElement).disabled);
+    fireEvent.click(go[go.length - 1]);
+    await waitFor(() => expect(vi.mocked(alert).mock.calls.length + screen.queryAllByRole('button', { name: /맞|확정|실행|진행/ }).length).toBeGreaterThan(0));
+    if (!vi.mocked(alert).mock.calls.length) fireEvent.click(screen.getAllByRole('button', { name: /맞|확정|실행|진행/ })[0]);
+    await waitFor(() => expect(vi.mocked(alert).mock.calls[0]?.[0]).toContain('직접 돌려주세요'));
+  });
+
   it('긴 화면에서도 직접 송금할 예약은 기록이 생길 때까지 그렇게 적혀 있다', async () => {
     bookings([booking('A', { kind: 'pending', status: 'CANCELED', handRefundOwed: true })]);
     show(<AdminAllBookings />, '/x?view=long');

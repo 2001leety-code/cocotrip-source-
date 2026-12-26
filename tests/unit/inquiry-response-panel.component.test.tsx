@@ -313,6 +313,24 @@ describe('InquiryResponsePanel', () => {
     expect(screen.getByRole('button', { name: /고객 이메일 발송/ })).toBeEnabled();
   });
 
+  it('앞 초안의 "보냄"이 뒤늦게 와도, 갔는지 모르는 새 답장을 보냈다고 하지 않는다', async () => {
+    const panel = (over: object) => <InquiryResponsePanel inquiryId="late" email="stored@example.com" workflow={{ ...workflow, draftRevision: 2, ...over }} getIdToken={async () => 'admin-token'} />;
+    vi.mocked(fetch).mockImplementation((async () => { throw new TypeError('Failed to fetch'); }) as never);
+    const view = render(panel({}));
+    fireEvent.click(screen.getByRole('button', { name: /고객 이메일 발송/ }));
+    await screen.findByText('실제 발송 여부 확인 필요');
+    view.rerender(panel({ draftRevision: 1, deliveryStatus: 'sent' }));
+    expect(screen.getByText('실제 발송 여부 확인 필요')).toBeInTheDocument();
+    view.rerender(panel({}));
+    expect(screen.getByText('실제 발송 여부 확인 필요')).toBeInTheDocument();
+    // 초안이 아직 없는 옛 목록에서도 결과를 적을 단추가 있다
+    view.rerender(panel({ draftRevision: 0, draftSubject: '', draftBody: '' }));
+    expect(screen.getByRole('button', { name: '실제 발송됨' })).toBeInTheDocument();
+    // 그 초안의 "보냄"이 오면 끝난다
+    view.rerender(panel({ deliveryStatus: 'sent' }));
+    expect(screen.queryByText('실제 발송 여부 확인 필요')).toBeNull();
+  });
+
   it('앞 답장을 보낸 뒤 새로 쓴 초안은 보낼 수 있다', async () => {
     vi.mocked(fetch).mockImplementation((async () => response(200, { ok: true, code: 'SENT' })) as never);
     const panel = (revision: number) => <InquiryResponsePanel inquiryId="next" email="stored@example.com" workflow={{ ...workflow, draftRevision: revision }} getIdToken={async () => 'admin-token'} />;

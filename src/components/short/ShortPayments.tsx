@@ -8,7 +8,7 @@ import { GoButton, HoldButton, Stamp } from '@/components/glance/Feel';
 import { ReadSheet, Sheet } from '@/components/glance/Sheet';
 import { AllClear, NotSure, PagedRows, ShortFacts, ShortLead, ShortNote, ShortRow, ShortTabs, ShortWarn, type ShortTone } from '@/components/short/ShortParts';
 import { productName } from '@/lib/controlGlance';
-import { useAct } from '@/lib/jobs';
+import { jobOf, useJobsTurn, useAct } from '@/lib/jobs';
 import { DONE_MS } from '@/lib/openedRow';
 import { plainTrouble } from '@/lib/plainTrouble';
 import type { LiveState } from '@/lib/watchFresh';
@@ -24,7 +24,14 @@ const owed = (b: PendingBooking) => b.status === 'CANCELED' && b.refundSource ==
 /** PayPal 이 아니라 직접 돌려줘야 했던 환불. 보냈는지는 기록에 없다. */
 const byHandRefund = (b: PendingBooking) => b.status === 'REFUNDED' && b.refundSource === 'manual' && b.priceKRW > 0;
 const wordOf = (b: PendingBooking) => (byHandRefund(b) ? { word: '환불, 직접 송금', tone: 'warn' as ShortTone } : owed(b) ? { word: '직접 송금할 것', tone: 'bad' as ShortTone } : WORD[b.status] ? WORD[b.status] : { word: b.status, tone: 'plain' as ShortTone });
-const todo = (b: PendingBooking) => b.status === 'AWAITING_VERIFICATION' || b.status === 'REFUND_FAILED' || owed(b);
+const payJob = (b: PendingBooking) => `pay:${b.id}:${b.status}`;
+/** 됐는데 목록만 아직 옛것인 예약은 옛 상태로 부르지 않는다. 끝난 송금을 또 하라고 하면 두 번 나간다. */
+const nameOf = (b: PendingBooking) => {
+  const job = jobOf(payJob(b));
+  if (!job || job.state !== 'done') return wordOf(b);
+  return job.keep === undefined ? { word: '방금 마침', tone: 'quiet' as ShortTone } : { word: '직접 송금 확인', tone: 'warn' as ShortTone };
+};
+const todo = (b: PendingBooking) => jobOf(payJob(b))?.state !== 'done' && (b.status === 'AWAITING_VERIFICATION' || b.status === 'REFUND_FAILED' || owed(b));
 const LEAD: Record<StatusFilter, string> = { AWAITING_VERIFICATION: '확인을 기다려요', CONFIRMED: '받았어요', REFUNDED: '환불한 예약의 값', CANCELED: '취소한 예약의 값', all: '모두 더한 값' };
 
 type Step = 'look' | 'paid' | 'refund' | 'cancel' | 'sent';
@@ -39,7 +46,7 @@ function Receipt({ b, held, onHold, tags, locked, timeOf, onAct, onCheck, onClos
   const [text, setText] = useState('');
   const [amount, setAmount] = useState('');
   // 상태까지 이름표에 넣는다. 상태가 바뀐 것을 읽으면 그 상태에서 할 일은 새 일이다.
-  const job = `pay:${b.id}:${b.status}`;
+  const job = payJob(b);
   const { busy, unsure, finished, kept, error, run, forget } = useAct(job, true);
   const stamp = held && held.stamp ? held.stamp : '';
   // 확인하는 사이 다른 곳에서 상태가 바뀌었으면, 이제 할 수 없는 일의 걸음에 머물지 않는다.
@@ -63,7 +70,7 @@ function Receipt({ b, held, onHold, tags, locked, timeOf, onAct, onCheck, onClos
   const shut = (word = '닫기') => <button type="button" className="cg-button" disabled={busy} onClick={step === 'look' ? close : () => setStep('look')}>{word}</button>;
   const doubt = <NotSure job={job} onCheck={() => onCheck(b)}>됐는지 답을 못 받았어요. 두 번 되지 않게 잠가 뒀어요. 이 예약의 상태를 먼저 봐 주세요.</NotSure>;
   const trouble = unsure ? doubt : error ? <div role="alert" className="cs-warns"><p>안 됐어요. {plainTrouble(error)}</p></div> : null;
-  const word = stamp ? '' : wordOf(b).word;
+  const word = stamp ? '' : nameOf(b).word;
 
   return (
     <Sheet title={productName(b.productType)} onClose={close}>
@@ -92,7 +99,7 @@ function Receipt({ b, held, onHold, tags, locked, timeOf, onAct, onCheck, onClos
             </details>
             {stamp && <Stamp text={stamp} tone={stamp === '입금 확인' ? 'done' : 'back'} />}
           </div>
-          {held && held.byHand !== undefined && <div role="alert" className="cs-warns"><p>돈은 아직 안 나갔어요. 기록과 손님 메일만 됐어요.</p><p>PayPal에서 {won(held.byHand)}을 직접 돌려주세요.</p></div>}
+          {held && held.byHand !== undefined && <div role="alert" className="cs-warns"><p>돈은 아직 안 나갔어요. 기록과 손님 메일만 됐어요.</p><p>PayPal에서 {won(held.byHand)}을 직접 돌려주세요. 이미 보내셨으면 닫으셔도 돼요.</p></div>}
           {moved && <div role="alert" className="cs-warns"><p>그사이 이 예약의 상태가 바뀌었어요. 지금 상태를 보고 다시 골라 주세요.</p></div>}
           {!stamp && unsure && doubt}
           {!stamp && finished && (b.status === 'AWAITING_VERIFICATION' || b.status === 'CONFIRMED' || owed(b)) && <div role={kept === undefined ? 'status' : 'alert'} className="cs-warns">{kept !== undefined && <><p>사이트는 돈을 보내지 않았어요. 기록과 손님 메일만 됐어요.</p><p>이미 보내셨을 수 있으니 이체 내역부터 봐 주세요. 안 보내셨으면 {won(kept)}을 직접 돌려주세요.</p></>}<p>{kept === undefined ? '방금 마친 예약이에요. ' : ''}목록이 새 상태로 바뀌기를 기다려요. 여기서 다시 누르실 것은 없어요.</p></div>}
@@ -168,6 +175,7 @@ export function ShortPayments({ rows, find, onCheck, counts, filter, onFilter, s
   const [opened, setOpened] = useState<string | null>(null);
   const [held, setHeld] = useState<Held | null>(null);
   const [more, setMore] = useState(false);
+  useJobsTurn(); // 됐다고 적히면 목록의 말도 바로 바뀐다
   const open = opened === null ? undefined : held && held.b.id === opened ? held.b : find(opened);
   const close = () => { setOpened(null); setHeld(null); };
   // 도장을 보인 뒤 저절로 닫는다. 직접 돌려줄 돈이 남았으면 태윤 님이 닫을 때까지 둔다.
@@ -191,7 +199,7 @@ export function ShortPayments({ rows, find, onCheck, counts, filter, onFilter, s
         {rows.length > 0 && <ShortLead value={real.reduce((all, b) => all + b.priceKRW, 0)} format={won} note={LEAD[filter]} />}
         <PagedRows key={`${filter}:${hideTest}`} label="결제" items={rows} rowHeight={rows.some(todo) ? 88 : 62} grow={rows.every(todo) ? 128 : 0} keyOf={(b) => b.id} empty={state === 'failed' ? '못 읽었어요.' : state === 'checking' ? '서버에 확인하는 중이에요.' : filter === 'AWAITING_VERIFICATION' ? <AllClear>확인할 입금이 없어요.</AllClear> : '이 갈래에는 예약이 없어요.'} render={(b) => (
           <ShortRow when={day(b.createdAt)} title={productName(b.productType)} sub={b.customerEmail} value={won(b.priceKRW)} todo={todo(b) && !isTest(b)}
-            word={isTest(b) ? '시험' : isFree(b) ? '무료 쿠폰' : wordOf(b).word} tone={isTest(b) ? 'quiet' : wordOf(b).tone} onOpen={() => { setHeld(null); setOpened(b.id); }} />
+            word={isTest(b) ? '시험' : isFree(b) ? '무료 쿠폰' : nameOf(b).word} tone={isTest(b) ? 'quiet' : nameOf(b).tone} onOpen={() => { setHeld(null); setOpened(b.id); }} />
         )} />
         <div className="cs-bar border-t border-white/[0.09]">
           <ShortNote title="입금 확인하는 방법" label="확인하는 방법">{guide}</ShortNote>

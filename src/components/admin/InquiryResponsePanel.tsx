@@ -304,7 +304,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
       const result = await callAction({ action: 'resolve-outcome', resolution });
       // 답이 깨져 있으면 적혔는지 모른다. 잠금을 그대로 두고 다시 확인하게 한다.
       if (result.code !== (resolution === 'sent' ? 'SENT_CONFIRMED' : 'NOT_SENT_CONFIRMED')) throw new Error('확인한 것이 적혔는지 답을 못 받았습니다. 다시 눌러 주세요.');
-      if (resolution === 'sent') endJob(job, result.workflow?.draftRevision); else dropJob(job);
+      if (resolution === 'sent') endJob(job, result.workflow?.draftRevision || currentWorkflow?.draftRevision); else dropJob(job);
       applyResultWorkflow(result);
       setNotice({ kind: 'ok', text: resultMessage(result.code || '') });
     } catch (error) {
@@ -354,9 +354,11 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
 
   const told = currentWorkflow?.deliveryStatus || (email ? 'not_sent' : 'manual_required');
   // 서버 기록에 '보냄'이 떴으면 그 답장은 끝났다. 다음 초안까지 '모름'으로 붙잡지 않는다.
-  useEffect(() => { if (left === 'unsure' && told === 'sent') endJob(job, currentWorkflow?.draftRevision); }, [left, told, job, currentWorkflow?.draftRevision]);
+  // 앞 초안의 '보냄'이 뒤늦게 온 것이면 지금 모르는 초안의 결과가 아니다.
+  const old = Boolean(sending) && (currentWorkflow?.draftRevision || 0) < (sending?.keep || 0);
+  useEffect(() => { if (left === 'unsure' && told === 'sent' && !old) endJob(job, currentWorkflow?.draftRevision); }, [left, told, old, job, currentWorkflow?.draftRevision]);
   // 목록이 아직 '안 보냄'이나 '다시 보낼 것'이라고 하면 장부를 믿는다. 서버가 보냄, 보내는 중, 모름이라고 적었으면 그것을 보인다.
-  const behind = !busy && (told === 'not_sent' || told === 'retryable');
+  const behind = !busy && (told === 'not_sent' || told === 'retryable' || old);
   // 앞 답장을 보낸 뒤에 새로 쓴 초안(번호가 더 큼)은 새 답장이다.
   const sentBefore = left === 'done' && (currentWorkflow?.draftRevision || 0) <= (sending?.keep || 0);
   const delivery = behind && left === 'unsure' ? 'outcome_unknown' : behind && left === 'going' ? 'sending' : behind && sentBefore ? 'sent' : told;
@@ -465,7 +467,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
         </button>
       </div>
 
-      {hasDraft ? (
+      {hasDraft || delivery === 'outcome_unknown' ? (
         <div className="mt-4 space-y-3">
           <div>
             <label htmlFor={subjectId} className="mb-1.5 block text-xs font-bold text-white/60">이메일 제목</label>

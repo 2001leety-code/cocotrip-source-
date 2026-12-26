@@ -37,7 +37,7 @@ it('늦게 끝난 저장은, 그 뒤에 시작한 읽기가 될 때까지 그날
   await rest(20_500);
   expect(screen.getByRole('alert').textContent).toContain('저장됐는지 답을 못 받았어요');
   expect(day('모름')).toBeDisabled();
-  expect(document.body.textContent).toContain('저장됐는지 모르는 날이 1일');
+  expect(document.body.textContent).toContain('다시 읽어야 할 날이 1일');
   expect(document.body.textContent).not.toContain('모든 날에 예약을 받아요');
   // 늦게 됐는데 다시 읽기는 끊겼다
   state.month.mockRejectedValue(new Error('unavailable'));
@@ -97,6 +97,25 @@ it('긴 화면에서 저장하는 사이 다음 달로 넘어가도 그 달이 �
   await act(async () => { finish(); await vi.advanceTimersByTimeAsync(10); });
   await act(async () => { for (const read of reads) read.answer(read.month === '2027-01' ? new Map([['2027-01-05', { tourId: 't', date: '2027-01-05', status: 'blackout' }]]) : new Map()); await vi.advanceTimersByTimeAsync(10); });
   expect(screen.getByRole('button', { name: '5 휴업' })).toBeEnabled();
+});
+
+it('다른 달의 읽기가 늦게 실패해도 지금 달의 다시 읽기 단추가 남는다', async () => {
+  let finish: () => void = () => undefined;
+  const reads: { month: string; fail: (error: Error) => void }[] = [];
+  state.save.mockImplementation(() => new Promise<void>((next) => { finish = next; }));
+  state.month.mockResolvedValue(new Map());
+  render(<MemoryRouter initialEntries={['/x?view=long']}><AdminTourAvailability /></MemoryRouter>);
+  await rest();
+  state.month.mockImplementation((_tour: string, month: string) => new Promise((_, fail) => { reads.push({ month, fail }); }));
+  fireEvent.click(screen.getByRole('button', { name: '28 가능' }));
+  fireEvent.click(screen.getByRole('button', { name: '→' }));
+  await rest(10);
+  await act(async () => { finish(); await vi.advanceTimersByTimeAsync(10); });
+  const fail = async (month: string) => act(async () => { for (const read of reads.filter((item) => item.month === month)) read.fail(new Error('unavailable')); await vi.advanceTimersByTimeAsync(10); });
+  await fail('2027-01');
+  expect(screen.getByRole('button', { name: /다시 불러오기/ })).toBeTruthy();
+  await fail('2026-12');
+  expect(screen.getByRole('button', { name: /다시 불러오기/ })).toBeTruthy();
 });
 
 it('제때 끝난 저장은 바로 보인다', async () => {

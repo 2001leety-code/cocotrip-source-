@@ -232,7 +232,7 @@ export default function AdminPayments() {
     return true;
   };
   /** 긴 화면은 지금처럼 알림 창으로 말한다. */
-  const actLoud = async (...args: Parameters<typeof callAction>) => { const done = await callAction(...args); if (!done.ok) alert(done.unsure ? `됐는지 확인하지 못했습니다. 다시 누르기 전에 이 예약의 상태와 PayPal을 먼저 봐 주세요.\n\n${done.error}` : `작업 실패: ${done.error}`); };
+  const actLoud = async (...args: Parameters<typeof callAction>) => { const done = await callAction(...args); if (done.ok && done.byHand && !args[2]?.handRefundDone) alert('기록과 손님 메일만 됐습니다. 돈은 아직 나가지 않았습니다.\n\nPayPal이나 은행에서 직접 돌려주세요.'); if (!done.ok) alert(done.unsure ? `됐는지 확인하지 못했습니다. 다시 누르기 전에 이 예약의 상태와 PayPal을 먼저 봐 주세요.\n\n${done.error}` : `작업 실패: ${done.error}`); };
 
   async function handleMarkPaid(b: PendingBooking) {
     const txId = window.prompt(

@@ -17,7 +17,7 @@
  * 그 외에는 여전히 읽기 전용.
  */
 import { readDid, type Did } from '@/lib/didIt';
-import { freeJob, runJob, useAct } from '@/lib/jobs';
+import { freeJob, jobOf, runJob, useAct } from '@/lib/jobs';
 import { DONE_MS, dayTime } from '@/lib/openedRow';
 import { plainTrouble } from '@/lib/plainTrouble';
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
@@ -309,6 +309,7 @@ export default function AdminAllBookings() {
     const blockReason = isPaypal && !b.refundable ? paypalRefundBlockReason(b) : '';
     const how = settled.get(`${b.kind}:${b.id}`);
     // 직접 보낼 돈이 남았는지는 새로 읽은 기록으로만 말한다. 보냈다고 적은 뒤에도 또 보내라고 하면 두 번 나간다.
+    if (b.handRefundOwed && jobOf(refundJob(b))?.state === 'done') return <span className="text-[13px] font-semibold text-amber-200">방금 직접 송금했다고 적었어요. 목록을 새로 읽으면 상태가 바뀌어요.</span>;
     if (b.handRefundOwed) return <span role="alert" className="text-[13px] font-semibold leading-5 text-amber-200">취소만 됐고, 직접 송금했다는 기록이 아직 없어요. 이체 내역부터 봐 주세요. 보내셨으면 결제 화면의 취소 갈래에서 "직접 송금했어요"를 눌러 주세요.</span>;
     if (how && b.status === 'CONFIRMED') {
       return <span role={how === 'byHand' ? 'alert' : undefined} className="text-[13px] font-semibold text-amber-200">{how === 'byHand' ? '취소만 됐고 돈은 사이트가 보내지 않았어요. 목록이 아직 옛것이라 이미 보내셨을 수 있어요. 이체 내역과 결제 화면의 취소 갈래부터 보시고, 안 보내셨으면 직접 돌려주세요.' : '방금 취소와 환불을 마쳤어요. 목록을 새로 읽으면 상태가 바뀌어요.'}</span>;
@@ -676,8 +677,11 @@ function DispatchCancelModal({
       });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.ok) throw new Error(json?.error || `취소 실패 (HTTP ${res.status})`);
-      onDone(json?.data?.refundSource === 'manual-pending' ? 'byHand' : 'back');
+      const byHand = json?.data?.refundSource === 'manual-pending';
+      onDone(byHand ? 'byHand' : 'back');
       onClose();
+      // 이어지는 목록 읽기가 실패해도 놓치지 않게, 닫아야 사라지는 창으로 말한다.
+      if (byHand) alert(`취소와 손님 메일만 됐습니다. 돈은 아직 나가지 않았습니다.\n\n${booking.bookingRef}, ${bookingKRW(booking)}을 PayPal이나 은행에서 직접 돌려주세요. 보낸 뒤 결제 화면에서 "직접 송금했어요"를 눌러 주세요.`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : '오류');
     } finally {
@@ -695,7 +699,7 @@ function DispatchCancelModal({
           <p className="cs-tag">{booking.bookingRef}</p>
           {stamped && <Stamp text={stamped === 'byHand' ? '취소만 함' : '취소, 전액 환불'} tone="back" />}
         </div>
-        {stamped === 'byHand' && <div role="alert" className="cs-warns"><p>돈은 아직 안 나갔어요. 취소와 손님 메일만 됐어요.</p><p>{bookingKRW(booking)}을 PayPal이나 은행에서 직접 돌려주세요. 보낸 뒤에는 결제 화면의 취소 갈래에서 "직접 송금했어요"를 눌러 주세요.</p></div>}
+        {stamped === 'byHand' && <div role="alert" className="cs-warns"><p>돈은 아직 안 나갔어요. 취소와 손님 메일만 됐어요.</p><p>{bookingKRW(booking)}을 PayPal이나 은행에서 직접 돌려주세요. 이미 보내셨으면 결제 화면의 취소 갈래에서 "직접 송금했어요"를 눌러 주세요.</p></div>}
         <div className="cs-warns">
           {isPaypal ? <p>PayPal로 전액이 돌아가요. 아래 이유는 손님께 전달돼요.</p>
             : <p>우리 쪽 사정으로 취소하는 것이라 취소 정책과 상관없이 전액 환불돼요. 아래 이유는 손님 메일에 그대로 실려요. 결제 번호가 없는 예약은 취소와 메일만 되고, 돈은 직접 돌려주셔야 해요.</p>}

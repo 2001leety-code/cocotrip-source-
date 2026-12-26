@@ -35,6 +35,7 @@ export function GlanceAlerts({ refreshKey, today }: { refreshKey: number; today:
             <Bell className="cg-bell h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="min-w-0 truncate"><span className="sr-only">방금 온 알림 {fresh.length}개, {alertTime(fresh[0].atMs)} </span>{fresh[0].title}</span>
             {fresh.length > 1 && <span className="shrink-0 text-[13px]">외 {fresh.length - 1}개</span>}
+            {failed && <span className="shrink-0 text-[13px] text-amber-200">새로 못 읽음</span>}
           </>
         ) : <span className="min-w-0 truncate">{today}, {failed ? '새 알림을 못 읽었어요' : `지난 알림 ${past.length}개`}</span>}
         <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />

@@ -14,7 +14,7 @@ import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { readConfirmed } from '@/lib/watchFresh';
 import { ShortOpenDays } from '@/components/short/ShortOpenDays';
-import { dropJob, freeDone, freeJobs, isHeld, runJob, useJobsTurn } from '@/lib/jobs';
+import { freeDone, freeJobs, isHeld, runJob, useJobsTurn } from '@/lib/jobs';
 import { useKstToday, useShortView } from '@/lib/shortView';
 
 const STATUS_CYCLE: AvailabilityStatus[] = ['available', 'fully_booked', 'blackout'];
@@ -112,9 +112,8 @@ export default function AdminTourAvailability() {
       const turns = turnsOf(key);
       turns.shown = turns.started += 1; // 저장이 끝나기 전에 시작한 이 달의 읽기는 이제 옛것이다
       setLoaded((now) => (now.key === key ? { key, days: new Map(now.days).set(date, { ...now.days.get(date), tourId, date, status: next, updatedAt: undefined }) } : now));
-      // 다시 읽어 저장된 시각까지 받은 뒤에 버튼을 푼다. 그 시각이 없으면 서버가 다시 열어 주지 않는다.
-      await readMonth().then((got) => { if (keyNow.current === key) showMonth(got); }).catch(() => setFailedKey(key)); // 그사이 다른 달에 갔다 왔으면 읽은 것이 없다. 못 읽었다고 말한다
-      if (short) dropJob(dayJob(date)); // 제때 된 것은 위에서 이미 화면에 넣었다. 늦게 된 것만 다시 읽을 때까지 잠겨 있다
+      // 다시 읽어 저장된 시각까지 받은 뒤에 버튼을 푼다. 그 시각이 없으면 서버가 다시 열어 주지 않는다. 짧은 화면은 못 읽었으면 그날을 잠가 둔다.
+      await readMonth().then((got) => { if (keyNow.current === key) showMonth(got); }).catch(() => { if (keyNow.current === key) setFailedKey(key); }); // 그사이 다른 달에 갔다 왔으면 읽은 것이 없다. 못 읽었다고 말한다
       return '';
     } catch (err) {
       console.error('[AdminTourAvailability] save failed:', err);

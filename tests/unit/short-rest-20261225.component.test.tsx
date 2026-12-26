@@ -126,6 +126,27 @@ describe('결제', () => {
     expect(within(sheet()).getByRole('button', { name: /꾹 눌러/ })).toBeDisabled();
   });
 
+  it('직접 송금했다고 적은 뒤에는, 목록이 아직 옛것이어도 또 송금하라고 하지 않는다', async () => {
+    put('pending_bookings', [pay({ status: 'CANCELED', refundSource: 'manual-pending' })]);
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, data: { refundSource: 'manual' } }) })));
+    show(<AdminPayments />, '/admin/payments?view=short');
+    fireEvent.click(await screen.findByRole('tab', { name: /취소/ }));
+    expect((await screen.findByRole('button', { name: /g@example.invalid/ })).textContent).toContain('직접 송금할 것');
+    fireEvent.click(screen.getByRole('button', { name: /g@example.invalid/ }));
+    fireEvent.click(within(sheet()).getByRole('button', { name: '직접 송금했어요' }));
+    const button = within(sheet()).getByRole('button', { name: /꾹 눌러/ });
+    fireEvent.click(button, { detail: 0 });
+    fireEvent.click(button, { detail: 0 });
+    await waitFor(() => expect(document.querySelector('.cg-stamp')).toBeTruthy());
+    fireEvent.click(within(sheet()).getByRole('button', { name: '닫기' }));
+    const row = await screen.findByRole('button', { name: /g@example.invalid/ });
+    expect(row.textContent).toContain('방금 마침');
+    expect(row.textContent).not.toContain('송금할 것');
+    fireEvent.click(row);
+    expect(sheet().textContent).not.toContain('송금할 것');
+    expect(within(sheet()).queryByRole('button', { name: '직접 송금했어요' })).toBeNull();
+  });
+
   it('답을 못 받으면 됐다고도 안 됐다고도 하지 않고, 같은 단추를 다시 내지 않는다', async () => {
     put('pending_bookings', [pay()]);
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
