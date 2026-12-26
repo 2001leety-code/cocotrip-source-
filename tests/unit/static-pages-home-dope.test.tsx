@@ -90,10 +90,10 @@ describe('static pages on the home-dope vocabulary', () => {
 
   // The privacy policy (2026-11-20) also links inside the page: the upcoming-change notice to the previous
   // version (until the effective date), and the cookie article to the overseas transfer article — once in the
-  // current text and once in each of the 2026-12-17 and 2026-11-30 versions kept below it.
+  // current text and once in each of the 2026-12-27, 2026-12-17 and 2026-11-30 versions kept below it.
   it.each([
     ['terms', Terms, 5, []],
-    ['privacy', Privacy, 12, ['#privacy-previous', '#article-6', '#article-6', '#article-6']],
+    ['privacy', Privacy, 12, ['#privacy-previous', '#article-6', '#article-6', '#article-6', '#article-6']],
     ['travel-terms', TravelTerms, 7, []],
   ] as const)(
     '%s: no hrefs of its own beyond the table of contents (each row anchoring an article) and in-page links',

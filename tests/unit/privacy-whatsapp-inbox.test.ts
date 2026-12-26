@@ -13,6 +13,7 @@ import { WHATSAPP_AUTO_REPLY_OPEN_DATE } from '../../src/lib/whatsappSupportCopy
 import { SESSION_DURATION_MS, supportCommand } from '../../api/_shared/whatsapp-support-sessions.js';
 
 const src = readFileSync(resolve(__dirname, '../..', 'src/pages/Privacy.tsx'), 'utf-8');
+const frozen = readFileSync(resolve(__dirname, '../..', 'src/pages/privacy20261227.ts'), 'utf-8');
 const count = (needle: string) => src.split(needle).length - 1;
 const HOUR = 3_600_000;
 
@@ -49,7 +50,9 @@ describe('privacy policy: WhatsApp support inbox', () => {
     expect(count(t.kept)).toBeGreaterThanOrEqual(1);
     expect(count(t.draft)).toBe(1);
     expect(count(t.stop)).toBe(1);
-    for (const line of [t.auto, t.person, t.late]) expect(count(line), line).toBe(1);
+    for (const line of [t.auto, t.person]) expect(count(line), line).toBe(1);
+    // The notice that said this was late went into the previous version with the text of 2026-12-27.
+    expect(frozen.split(t.late)).toHaveLength(2);
     expect(count(t.row)).toBe(1);
     // Article 6 refusal: a message without START still reaches our server (it is just not stored).
     expect(count(t.refuse)).toBe(1);
@@ -57,12 +60,12 @@ describe('privacy policy: WhatsApp support inbox', () => {
     expect(count(t.ai)).toBe(4);
   });
 
-  // 2026-12-23: guests who use a username (articles 1, 3 and 6, the notice, and the article 12 entry that stays after the notice goes away).
+  // 2026-12-23: guests who use a username (articles 1, 3 and 6, and the article 12 entry that stays after the notice of the 2026-12-27 revision went away).
   it.each([
-    ['ko', ['그 대신 WhatsApp이 정한 사용자 번호)', '글, 전화번호, 사용자 번호를 넣지 않습니다', '진행 기록(전화번호 또는 사용자 번호,', "'WhatsApp 전화번호 또는 사용자 번호, 상담 글과", '전화번호 대신 WhatsApp이 정한 사용자 번호를 저장합니다', '전화번호 대신 저장하는 WhatsApp 사용자 번호를 더했습니다. 제1·3·5·6조:']],
-    ['en', ['the user ID that WhatsApp assigns to you instead)', 'the message, your phone number or your user ID.', 'status records (phone number or user ID,', "'WhatsApp phone number or user ID, support messages", 'keeps the user ID that WhatsApp assigns instead of the phone number', 'which WhatsApp support keeps in place of the phone number. Articles 1, 3, 5 and 6:']],
-    ['ja', ['代わりにWhatsAppが割り当てたユーザーID）', 'メッセージ、電話番号、ユーザーIDを含めません', '進行記録（電話番号またはユーザーID、', "'WhatsAppの電話番号またはユーザーID、相談", '電話番号の代わりにWhatsAppが割り当てたユーザーIDを保存します', '電話番号に代えて保存するユーザーID（WhatsAppが割り当てたもの）を加えました。第1条・第3条・第5条・第6条：']],
-    ['zh', ['则改为WhatsApp分配给您的用户ID）', '您的电话号码及用户ID。', '进行记录（电话号码或用户ID、', "'WhatsApp电话号码或用户ID、咨询消息", '保存WhatsApp分配的用户ID来代替电话号码', '代替电话号码保存的用户ID（由WhatsApp分配）。第一条、第三条、第五条、第六条：']],
+    ['ko', ['그 대신 WhatsApp이 정한 사용자 번호)', '글, 전화번호, 사용자 번호를 넣지 않습니다', '진행 기록(전화번호 또는 사용자 번호,', "'WhatsApp 전화번호 또는 사용자 번호, 상담 글과", '전화번호 대신 저장하는 WhatsApp 사용자 번호를 더했습니다. 제1·3·5·6조:']],
+    ['en', ['the user ID that WhatsApp assigns to you instead)', 'the message, your phone number or your user ID.', 'status records (phone number or user ID,', "'WhatsApp phone number or user ID, support messages", 'which WhatsApp support keeps in place of the phone number. Articles 1, 3, 5 and 6:']],
+    ['ja', ['代わりにWhatsAppが割り当てたユーザーID）', 'メッセージ、電話番号、ユーザーIDを含めません', '進行記録（電話番号またはユーザーID、', "'WhatsAppの電話番号またはユーザーID、相談", '電話番号に代えて保存するユーザーID（WhatsAppが割り当てたもの）を加えました。第1条・第3条・第5条・第6条：']],
+    ['zh', ['则改为WhatsApp分配给您的用户ID）', '您的电话号码及用户ID。', '进行记录（电话号码或用户ID、', "'WhatsApp电话号码或用户ID、咨询消息", '代替电话号码保存的用户ID（由WhatsApp分配）。第一条、第三条、第五条、第六条：']],
   ])('%s: names the user ID of a guest whose phone number is not passed on', (_lang, parts) => {
     for (const part of parts) expect(count(part), part).toBe(1);
   });
@@ -79,5 +82,22 @@ describe('privacy policy: WhatsApp support inbox', () => {
     expect(AUTO_REPLY_OPEN_DATE).toBe(WHATSAPP_AUTO_REPLY_OPEN_DATE);
     for (const lang of ['ko', 'en', 'ja', 'zh']) expect(count(`formatPolicyDate('${AUTO_REPLY_OPEN_DATE}', '${lang}')`), lang).toBe(3);
     for (const word of ['HUMAN', '담당자', '担当者', '人工']) expect(WANTS_PERSON.test(word), word).toBe(true);
+  });
+});
+
+/** Automatic replies to emails and quote inquiries (operator 2026-12-26 "처리방침에 함께 넣기"): the same facts in every language. */
+describe('privacy policy: automatic replies to emails and quote inquiries', () => {
+  it.each([
+    ['ko', '`메일과 견적 문의: ${DATE.ko}부터, ', '자동으로 온 메일에 답장하시면 사람이 읽고 답합니다.', "문의와 그 한국어 번역, '회사'가 자동으로 보낸 답장", '나갔는지 확인되지 않은 자동 답장은 만든 날부터 7일', '문의·메일 분류, 답장 초안 작성과 자동 답장에 쓸 안내 고르기', '번역(문의·메일·WhatsApp 상담 글', "제1·3·5·6조: 메일과 홈페이지 견적 문의의 질문에"],
+    ['en', '`Email and quote inquiries: From ${DATE.en}, ', 'If you reply to an automatic email, a person reads it and answers.', "their Korean translation, and automatic replies the 'Company' sent", 'whose sending could not be confirmed: 7 days after they were made', 'sorting inquiries and emails, drafting replies and choosing the prepared answer for automatic replies', 'translation (inquiries, emails, WhatsApp support messages', 'Articles 1, 3, 5 and 6: added automatic replies to questions sent by email'],
+    ['ja', '`メールとお見積もりのお問い合わせ：${DATE.ja}から、', '自動で届いたメールにご返信いただくと、担当者が読んでお答えします。', 'お問い合わせとその韓国語訳、当社が自動で送った返信', '送信を確認できなかった自動返信は、作成した日から7日', 'お問い合わせ・メールの分類、返信の下書き作成と自動返信に使う案内の選択', '翻訳（お問い合わせ・メール・WhatsApp相談メッセージ', '第1条・第3条・第5条・第6条：メールとウェブサイトのお見積もり'],
+    ['zh', '`邮件与报价咨询：自${DATE.zh}起，', '您回复自动发送的邮件后，将由工作人员阅读并答复。', '咨询及其韩语译文、本公司自动发送的回复', '未能确认是否已发送的自动回复，自创建之日起7日', '咨询及邮件的分类、回复草稿的撰写及自动回复所用说明的选择', '翻译（咨询内容、邮件、WhatsApp咨询消息', '第一条、第三条、第五条、第六条：新增对于通过邮件或网站报价咨询'],
+  ])('%s: from the day of this revision, a reply reaches a person, both periods, four AI lines, the notice and article 12', (_lang, start, person, kept, unsure, ai, translated, change) => {
+    for (const line of [start, person, kept, unsure]) expect(count(line), line).toBe(1);
+    for (const line of [ai, translated]) expect(count(line), line).toBe(4);
+    expect(count(change), change).toBe(2);
+  });
+  it('Instagram is not connected, so the policy does not name its messages', () => {
+    expect(src.slice(src.indexOf('const CONTENT'))).not.toMatch(/Instagram (?:messages|DM)|인스타그램 (?:쪽지|메시지)|Instagram(?:のメッセージ|私信)/);
   });
 });

@@ -35,11 +35,19 @@
  *    2026-12-23: the WhatsApp user ID of guests who use a username (articles 1, 3, 6) joined this same pending revision
  *    (operator 2026-12-23 "12월 27일부터 받기", knowingly: less than 7 days of notice). USERNAME_SENDERS_OPEN_DATE in
  *    api/_shared/whatsapp-inbox.js is the same day, written out there; at the next change do not touch it.
+ *    2026-12-25: the 2026-12-27 text is frozen as privacy20261227.ts. The new revision (the dispatch page for invited drivers and partner
+ *    companies, Apple Inc., retention of driver records; articles 1, 2, 3, 5, 6, 7, 10, 12) is a DRAFT: '2027-01-04' assumes a release on
+ *    2026-12-28 in Korea. 🔴 On the release day set PRIVACY_EFFECTIVE_DATE to that day + 7. Do not release before 2026-12-27: the page
+ *    announces one upcoming revision at a time. The runtime flag dispatch_app_enabled stays off until this revision applies, and the
+ *    code of claude/dispatch-consent-20261225 (agreement, deletion periods) must be live by then, because articles 1 and 3 describe it.
+ *    2026-12-26: automatic replies to emails and quote inquiries (articles 1, 3, 5, 6, 12) joined this same draft (operator 2026-12-26 "처리방침에 함께 넣기").
+ *    🔴 When the date here changes, the email and inquiry openDate in api/_shared/auto-reply-center.js (#1732) must be the same day.
  */
 import { PRIVACY_20261130 } from './privacy20261130';
 import { PRIVACY_20261217 } from './privacy20261217';
+import { PRIVACY_20261227 } from './privacy20261227';
 
-export const PRIVACY_EFFECTIVE_DATE = '2026-12-27';
+export const PRIVACY_EFFECTIVE_DATE = '2027-01-04';
 
 const LOCALES = { en: 'en-US', ko: 'ko-KR', ja: 'ja-JP', zh: 'zh-CN' } as const;
 export type PolicyLang = keyof typeof LOCALES;
@@ -273,7 +281,8 @@ export const PREVIOUS_PRIVACY = {
 
 /** Older versions, newest first. Each applied until the day before `nextEffective` (Korea time). */
 export const PREVIOUS_VERSIONS = [
-  { nextEffective: PRIVACY_EFFECTIVE_DATE, text: PRIVACY_20261217 },
+  { nextEffective: PRIVACY_EFFECTIVE_DATE, text: PRIVACY_20261227 },
+  { nextEffective: '2026-12-27', text: PRIVACY_20261217 },
   { nextEffective: '2026-12-17', text: PRIVACY_20261130 },
   { nextEffective: '2026-11-30', text: PREVIOUS_PRIVACY },
 ];

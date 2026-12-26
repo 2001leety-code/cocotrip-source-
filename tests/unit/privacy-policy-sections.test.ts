@@ -16,6 +16,7 @@ import { VISIT_COUNT_START } from '../../src/lib/visitCount';
 import { USERNAME_SENDERS_OPEN_DATE } from '../../api/_shared/whatsapp-inbox.js';
 import { PRIVACY_20261130 } from '../../src/pages/privacy20261130';
 import { PRIVACY_20261217 } from '../../src/pages/privacy20261217';
+import { PRIVACY_20261227 } from '../../src/pages/privacy20261227';
 
 const read = (p: string) => readFileSync(resolve(__dirname, '../..', p), 'utf-8');
 const src = read('src/pages/Privacy.tsx');
@@ -140,10 +141,10 @@ describe('privacy policy articles', () => {
   // from being counted); the item wording (sender name and email address) is in the article 6 Anthropic row once.
   // 2026-12-09 (must-visit links): "finding places in pasted links" sits between that wording and the bracket.
   it.each([
-    ['en', 'sorting inquiries and emails and drafting replies, finding the places named in links or shop names you paste (', 'sender name and email address, subject and content'],
-    ['ko', '문의·메일 분류와 답장 초안 작성, 손님이 붙여 넣은 링크·가게 이름에서 장소 찾기(', '보낸 사람 이름·이메일 주소, 제목, 내용'],
-    ['ja', 'お問い合わせ・メールの分類と返信の下書き作成、お客様が貼り付けたリンク・店名からの場所の検索（', '送信者の氏名・メールアドレス、件名、内容'],
-    ['zh', '咨询及邮件的分类与回复草稿的撰写、从您粘贴的链接或店名中查找地点（', '发件人姓名及电子邮箱、标题、内容'],
+    ['en', 'sorting inquiries and emails, drafting replies and choosing the prepared answer for automatic replies, finding the places named in links or shop names you paste (', 'sender name and email address, subject and content'],
+    ['ko', '문의·메일 분류, 답장 초안 작성과 자동 답장에 쓸 안내 고르기, 손님이 붙여 넣은 링크·가게 이름에서 장소 찾기(', '보낸 사람 이름·이메일 주소, 제목, 내용'],
+    ['ja', 'お問い合わせ・メールの分類、返信の下書き作成と自動返信に使う案内の選択、お客様が貼り付けたリンク・店名からの場所の検索（', '送信者の氏名・メールアドレス、件名、内容'],
+    ['zh', '咨询及邮件的分类、回复草稿的撰写及自动回复所用说明的选择、从您粘贴的链接或店名中查找地点（', '发件人姓名及电子邮箱、标题、内容'],
   ])('articles 5 and 6 name inquiry and email sorting and reply drafting in every language (%s)', (_lang, purpose, items) => {
     expect(count(purpose)).toBe(4);
     expect(count(items)).toBe(1);
@@ -272,8 +273,10 @@ describe('privacy policy articles', () => {
     expect(sha(PRIVACY_20261130)).toBe('69dfe433c612058f');
     // 2026-12-17 text (origin/main b79ca794 Privacy.tsx CONTENT with its date), frozen when the 2026-12-27 revision was made.
     expect(sha(PRIVACY_20261217)).toBe('35230c4eb1b42d1f');
-    expect(PREVIOUS_VERSIONS.map((v) => v.nextEffective)).toEqual([PRIVACY_EFFECTIVE_DATE, '2026-12-17', '2026-11-30']);
-    expect(PREVIOUS_VERSIONS.map((v) => v.text)).toEqual([PRIVACY_20261217, PRIVACY_20261130, PREVIOUS_PRIVACY]);
+    // 2026-12-27 text (origin/main c8f5b996 Privacy.tsx CONTENT with its dates, WhatsApp automatic replies included), frozen when the dispatch page revision was made.
+    expect(sha(PRIVACY_20261227)).toBe('79fae853d91ac625');
+    expect(PREVIOUS_VERSIONS.map((v) => v.nextEffective)).toEqual([PRIVACY_EFFECTIVE_DATE, '2026-12-27', '2026-12-17', '2026-11-30']);
+    expect(PREVIOUS_VERSIONS.map((v) => v.text)).toEqual([PRIVACY_20261227, PRIVACY_20261217, PRIVACY_20261130, PREVIOUS_PRIVACY]);
   });
 
   // The must-visit rows are in the 2026-12-17 revision (operator 2026-12-13), the one right after the 11/30 text. Opening
@@ -286,16 +289,15 @@ describe('privacy policy articles', () => {
     expect(SERVER_LINK_PLACES_OPEN_DATE).toBe(start);
   });
 
-  // Visit counting without cookies (Vercel Web Analytics). At the next revision PRIVACY_EFFECTIVE_DATE moves on: write
-  // '2026-12-27' here then, and leave VISIT_COUNT_START alone.
+  // Visit counting without cookies (Vercel Web Analytics) is covered by the 2026-12-27 revision. Later revisions leave it alone.
   it('visit counting starts on the day the revision that covers it takes effect', () => {
-    expect(VISIT_COUNT_START).toBe(PRIVACY_EFFECTIVE_DATE);
+    expect(VISIT_COUNT_START).toBe('2026-12-27');
   });
 
-  // Same rule for guests who use a WhatsApp username: their user ID is stored only once the policy names it. At the next
-  // revision write '2026-12-27' here too, and leave USERNAME_SENDERS_OPEN_DATE alone.
+  // Same rule for guests who use a WhatsApp username: their user ID is stored only once the policy names it. That is
+  // the 2026-12-27 revision; later revisions leave USERNAME_SENDERS_OPEN_DATE alone.
   it('WhatsApp guests without a phone number are received on the day the revision that names the user ID takes effect', () => {
-    expect(USERNAME_SENDERS_OPEN_DATE).toBe(PRIVACY_EFFECTIVE_DATE);
+    expect(USERNAME_SENDERS_OPEN_DATE).toBe('2026-12-27');
   });
 
   // Facts: src/lib/visitCount.ts (no storage, names only, dismissed/revoked = off, European time zone = only after consent).

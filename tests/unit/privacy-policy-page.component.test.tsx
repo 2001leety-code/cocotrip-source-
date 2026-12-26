@@ -58,11 +58,12 @@ describe('privacy policy page', () => {
   // for records on the 'Company' servers (errors and change requests; request limits and auto-reply checks);
   // 2026-12-04 added recovery copies of AI itineraries the 'Company' deleted; 2026-12-08 added two WhatsApp support rows
   // (messages and replies; status and not-accepted-number records) and the WhatsApp LLC overseas transfer row;
-  // 2026-12-10 added the two map background rows (CARTO, OpenFreeMap); 2026-12-27 revision added the Discord row.
-  it.each(LANGS)('%s: retention table 26 × 2, overseas transfer table 16 × 6', (lang) => {
+  // 2026-12-10 added the two map background rows (CARTO, OpenFreeMap); 2026-12-27 revision added the Discord row;
+  // the dispatch page revision (2026-12-25) added seven retention rows and the Apple row.
+  it.each(LANGS)('%s: retention table 33 × 2, overseas transfer table 17 × 6', (lang) => {
     show(lang);
-    expect(cellsPerRow(3)).toEqual(Array(26).fill(2));
-    expect(cellsPerRow(6)).toEqual(Array(16).fill(6));
+    expect(cellsPerRow(3)).toEqual(Array(33).fill(2));
+    expect(cellsPerRow(6)).toEqual(Array(17).fill(6));
     expect(document.querySelectorAll('#article-6 thead th[scope="col"]')).toHaveLength(6);
     // A table wider than the screen scrolls inside its own box; the box takes keyboard focus and is named by its article.
     const box = document.querySelector('#article-6 [role="region"]')!;
@@ -101,17 +102,14 @@ describe('privacy policy page', () => {
     expect(cart).toHaveLength(1);
     expect(cart[0]).not.toContain(VAN[lang][0]);
     for (const word of [CART_PERIOD[lang], VAN[lang][5]]) expect(cart[0]).toContain(word);
-    // Until then the notice says it too, with the "still being checked" exception (Astra 25).
-    const note = document.querySelector('[role="note"]')!.textContent;
-    for (const word of [VAN[lang][0], VAN[lang][4], VAN[lang][5]]) expect(note).toContain(word);
   });
 
   it('on a phone every table row becomes a card labelled by the column names', () => {
     show('ko', true);
     expect(document.querySelector('table')).toBeNull();
-    expect(document.querySelectorAll('#article-3 dl')).toHaveLength(26);
+    expect(document.querySelectorAll('#article-3 dl')).toHaveLength(33);
     const cards = document.querySelectorAll('#article-6 dl');
-    expect(cards).toHaveLength(16);
+    expect(cards).toHaveLength(17);
     expect([...cards[0].querySelectorAll('dt')].map((dt) => dt.textContent)).toEqual([
       '이전받는 자(연락처)', '이전되는 나라', '이전 시기·방법', '이전 항목', '이용 목적', '보유·이용 기간',
     ]);
@@ -134,15 +132,16 @@ describe('privacy policy page', () => {
     expect(document.getElementById('privacy-previous')).not.toBeNull();
   });
 
-  // Newest first: the 2026-12-17 version (opened by the notice), the 2026-11-30 version (12 articles each), then the one before them (4).
+  // Newest first: the 2026-12-27 version (opened by the notice), the 2026-12-17 and 2026-11-30 versions (12 articles each), then the one before them (4).
   it.each(LANGS)('%s: every previous version keeps its articles and says until when it applied', (lang) => {
     show(lang);
     const versions = [...document.querySelectorAll('details')];
-    expect(versions.map((d) => d.querySelectorAll('h3').length)).toEqual([12, 12, 4]);
+    expect(versions.map((d) => d.querySelectorAll('h3').length)).toEqual([12, 12, 12, 4]);
     expect(versions[0].id).toBe('privacy-previous');
     expect(versions[0].querySelector('summary')!.textContent).toContain(formatPolicyDate(PRIVACY_EFFECTIVE_DATE, lang, -1));
-    expect(versions[1].querySelector('summary')!.textContent).toContain(formatPolicyDate('2026-12-16', lang));
-    expect(versions[2].querySelector('summary')!.textContent).toContain(formatPolicyDate('2026-11-29', lang));
+    expect(versions[1].querySelector('summary')!.textContent).toContain(formatPolicyDate('2026-12-26', lang));
+    expect(versions[2].querySelector('summary')!.textContent).toContain(formatPolicyDate('2026-12-16', lang));
+    expect(versions[3].querySelector('summary')!.textContent).toContain(formatPolicyDate('2026-11-29', lang));
     expect(document.getElementById('article-12')!.textContent).toContain(formatPolicyDate(PRIVACY_EFFECTIVE_DATE, lang));
   });
 
@@ -265,14 +264,14 @@ describe('privacy policy page', () => {
   });
 
   // 2026-12-27 revision (2026-12-19): Discord gets operator alerts without anything that identifies the customer, and dispatch
-  // requests go through a messenger the 'Company' cannot delete from. The notice, articles 5-7 and article 12 all say it.
+  // requests go through a messenger the 'Company' cannot delete from. Articles 5-7 and article 12 all say it.
   const MESSENGER: Record<PolicyLang, { messenger: string; notSent: string; flight: string; sign: string; signNote: string; gone: string; items: string }> = {
     en: { messenger: 'through a messenger such as KakaoTalk', notSent: 'names, contact details, email addresses, addresses and requests are not sent', flight: '(for airport transfers) flight number, terminal and number of bags', sign: '(when the driver holds a name sign) the name on the sign, given only to the driver who takes the booking', signNote: 'when the driver holds a name sign, the name on it', gone: "removed from the driver's chat", items: 'Booking number, PayPal order number, product, date and time of use, number of travelers, vehicle type, payment and refund amounts, booking and payment status' },
     ko: { messenger: '카카오톡 같은 메신저로 전달하', notSent: '이름·연락처·이메일·주소·요청사항은 보내지 않음', flight: '(공항 이동 시) 항공편명·터미널·짐 개수', sign: '(기사가 이름 피켓을 드는 경우) 예약을 맡은 기사에게만 피켓에 적을 이름', signNote: '기사가 이름 피켓을 드는 경우 피켓에 적을 이름', gone: '기사의 대화창에서 지워집니다', items: '예약 번호, PayPal 주문 번호, 상품, 이용 날짜·시각, 인원, 차종, 결제·환불 금액, 예약·결제 처리 상태' },
     ja: { messenger: 'カカオトークなどのメッセンジャーで送り', notSent: '氏名・連絡先・メールアドレス・住所・リクエストは送信しません', flight: '（空港送迎の場合）フライト番号・ターミナル・荷物の数', sign: '（ドライバーがネームボードを持つ場合）予約を担当するドライバーにのみ、ボードに書くお名前', signNote: 'ドライバーがネームボードを持つ場合', gone: 'ドライバーのチャットから削除されます', items: '予約番号、PayPal注文番号、商品、利用日と時刻、人数、車種、決済・返金の金額、予約・決済の処理状況' },
     zh: { messenger: '通过KakaoTalk等即时通讯软件发送', notSent: '不发送姓名、联系方式、电子邮箱、地址及需求', flight: '（机场接送时）航班号、航站楼、行李件数', sign: '（司机举接机牌时）仅向负责该预订的司机提供接机牌上的姓名', signNote: '司机举接机牌时还包括接机牌上的姓名', gone: '从司机的聊天窗口中删除', items: '预订编号、PayPal订单号、产品、使用日期及时间、人数、车型、付款及退款金额、预订及付款的处理状态' },
   };
-  it.each(LANGS)('%s: Discord alerts and messenger dispatch are in articles 5 to 7, the notice and article 12', (lang) => {
+  it.each(LANGS)('%s: Discord alerts and messenger dispatch are in articles 5 to 7 and article 12', (lang) => {
     vi.setSystemTime(EFFECTIVE - 1000);
     show(lang);
     const t = MESSENGER[lang];
@@ -287,11 +286,65 @@ describe('privacy policy page', () => {
     expect(text('article-7')).toContain(t.flight);
     expect(text('article-7')).toContain(t.sign); // the tour confirmation mail promises a name sign (noteSign in api/_send-email.js)
     expect(text('article-7')).not.toContain(t.gone);
-    for (const place of [document.querySelector('[role="note"]')!.textContent!, text('article-12')]) {
-      expect(place).toContain('Discord Inc.');
-      expect(place).toContain(t.signNote);
-      expect(place).toContain(t.messenger);
-    }
+    for (const word of ['Discord Inc.', t.signNote, t.messenger]) expect(text('article-12')).toContain(word);
+  });
+
+  // Dispatch page revision (2026-12-25): what /driver collects is named before the page opens. The periods are the ones in
+  // api/_shared/dispatch-members.js (1 year), driver-offer.js (7 days, 5 years after the filing deadline) and partner-dispatch.js (7 and 30 days).
+  const DISPATCH: Record<PolicyLang, { who: string[]; year: string; pay: string; partner: string; page: string; cookie: string; law: string }> = {
+    en: { who: ['invited drivers', 'answer through a link', 'partner companies who post dispatches'], year: 'after 1 year without a visit', pay: '5 years from the tax filing deadline', partner: '30 days after the day of the ride', page: "on the 'Company' dispatch page", cookie: 'a cookie that identifies that browser is kept for 30 days', law: '85-3' },
+    ko: { who: ['초대받은 기사', '링크로 답하는 기사', '배차를 올리는 협력 회사의 담당자'], year: '1년 동안 들어오지 않으면', pay: '세금 신고 기한부터 5년', partner: '운행한 날이 지난 뒤 30일', page: "'회사'의 배차 화면으로도", cookie: '쿠키를 30일 동안', law: '제85조의3' },
+    ja: { who: ['招待されたドライバー', 'リンクで回答するドライバー', '配車を登録する協力会社の担当者'], year: '1年間アクセスがない場合', pay: '税務申告期限から5年', partner: '運行日の翌日から30日', page: '当社の配車ページでも', cookie: 'Cookieを30日間', law: '第85条の3' },
+    zh: { who: ['受邀司机', '通过链接回复的司机', '发布派车的合作公司负责人'], year: '1年未访问', pay: '报税期限起5年', partner: '行驶日结束后30日', page: '本公司的派车页面', cookie: 'Cookie 30日', law: '第85条之3' },
+  };
+  // Astra 2026-12-26: what the text promised and the code did not do (or did and the text did not say).
+  const DISPATCH_FACTS: Record<PolicyLang, { invited: string; before: string; invitedOnly: string; opened: string; session: string; accepted: string; choice: string; hour: string; guest: string; venue: string; push: string }> = {
+    en: { invited: 'the company name of partner company staff, when it sends an invitation', before: 'even before the driver answers', invitedOnly: 'only the name is stored', opened: 'that partner company can also see this', session: 'extended to 30 days again', accepted: 'time of acceptance', choice: '1 year after that choice', hour: 'when the driver presses that it has ended', guest: "the customer's name and contact details (phone number, messenger ID), given only to the driver who accepts", venue: 'the name of the venue', push: 'delivery of dispatch alerts received in Chrome' },
+    ko: { invited: "협력 회사 담당자의 회사 이름은 '회사'가 초대할 때", before: '답하기 전에도', invitedOnly: '번호를 넣지 않아 이름만 저장됩니다', opened: '그 협력 회사도 볼 수 있습니다', session: '다시 30일로 늘어납니다', accepted: '수락한 때와', choice: '그렇게 고른 때부터 1년', hour: '기사가 끝났다고 누르면', guest: '배차를 수락한 기사에게만 손님 이름과 연락처(전화번호, 메신저 아이디)', venue: '공연장 이름도 보입니다', push: '크롬 등에서 받는 배차 알림 전달' },
+    ja: { invited: '協力会社の担当者の会社名は当社が招待する際', before: '回答する前でも', invitedOnly: '氏名のみ保存されます', opened: 'その協力会社も見ることができます', session: '再び30日に延長されます', accepted: '承諾した時刻と', choice: '選んだ時から1年', hour: '終了ボタンを押した時', guest: '配車を承諾したドライバーにのみ、お客様のお名前と連絡先（電話番号、メッセンジャーID）', venue: '会場名も表示します', push: 'Chromeなどで受け取る配車通知の配信' },
+    zh: { invited: '合作公司负责人的公司名称由本公司在邀请时填写', before: '在司机回复之前也会保存', invitedOnly: '仅保存姓名', opened: '该合作公司也可以看到', session: '重新延长至30日', accepted: '接受时间及', choice: '自选择之时起1年', hour: '司机按下结束按钮时删除', guest: '仅向接受派车的司机提供客人的姓名及联系方式（电话号码、即时通讯软件账号）', venue: '还会显示场馆名称', push: '在Chrome等浏览器中接收的派车通知的传送' },
+  };
+  it.each(LANGS)('%s: the dispatch text says what the code really does', (lang) => {
+    show(lang);
+    const t = DISPATCH_FACTS[lang];
+    const text = (id: string) => document.getElementById(id)!.textContent!;
+    for (const word of [t.invited, t.before, t.invitedOnly, t.opened]) expect(text('article-1')).toContain(word);
+    for (const word of [t.session, t.accepted, t.choice, t.hour]) expect(text('article-3')).toContain(word);
+    for (const word of [t.guest, t.venue]) expect(text('article-7')).toContain(word);
+    expect(text('article-10')).toContain(t.session);
+    const google = [...document.querySelectorAll('#article-6 tbody tr')].filter((tr) => /^Google LLC ?[(（]/.test(tr.textContent!));
+    expect(google).toHaveLength(1);
+    expect(google[0].textContent).toContain(t.push);
+  });
+
+  // Astra 2026-12-26: article 1 names the time of consent and the browser value; article 3 says when both go (dispatch-members.js NO_LOGIN, removeMember, endSession).
+  it.each([
+    ['en', 'time of consent to this processing', 'the time of consent are deleted as soon as they choose', 'a value that recognizes the browser', 'deleted when you sign out, choose KakaoTalk links, or the invitation ends'],
+    ['ko', '이 정보의 처리에 동의한 때', '동의한 때는 고른 때 바로 지웁니다', '로그인한 브라우저를 알아보는 값', '로그아웃하거나 카카오톡 링크로 받기로 하거나 초대가 끝나면 지웁니다'],
+    ['ja', 'この情報の処理に同意した時', '同意した時は選んだ時にすぐ削除します', 'ログインしたブラウザを識別する値', 'ログアウトするか、カカオトークのリンクで受け取ることを選ぶか、招待が終わると削除します'],
+    ['zh', '同意处理这些信息的时间', '同意时间在选择时立即删除', '用于识别登录浏览器的值', '退出登录、选择通过KakaoTalk链接接收或邀请结束时删除'],
+  ] as const)('%s: article 3 says when the time of consent and the browser value are deleted', (lang, consent, consentGoes, browser, browserGoes) => {
+    show(lang);
+    const rows = [...document.querySelectorAll('#article-3 tbody tr')].map((tr) => tr.textContent!);
+    expect(rows.filter((row) => row.includes(consent) && row.includes(consentGoes))).toHaveLength(1);
+    expect(rows.filter((row) => row.includes(browser) && row.includes(browserGoes))).toHaveLength(1);
+  });
+
+  it.each(LANGS)('%s: the dispatch page is in articles 1, 3, 5, 6, 7, 10, the notice and article 12', (lang) => {
+    show(lang);
+    const t = DISPATCH[lang];
+    const text = (id: string) => document.getElementById(id)!.textContent!;
+    for (const word of t.who) expect(text('article-1')).toContain(word);
+    for (const word of [t.year, t.pay, t.partner]) expect(text('article-3')).toContain(word);
+    expect([...document.querySelectorAll('#article-3 tbody tr')].filter((tr) => tr.textContent!.includes(t.law))).toHaveLength(2); // tax books, driver pay
+    expect(text('article-5')).toContain('Apple Inc.');
+    const apple = [...document.querySelectorAll('#article-6 tbody tr')].filter((tr) => tr.textContent!.includes('Apple Inc.'));
+    expect(apple).toHaveLength(1);
+    expect(text('article-7')).toContain(t.page);
+    expect(text('article-10')).toContain(t.cookie);
+    for (const place of [document.querySelector('[role="note"]')!.textContent!, text('article-12')]) expect(place).toContain('Google');
+    expect(document.querySelector('[role="note"]')!.textContent).toContain('Apple');
+    expect(text('article-12')).toContain('Apple');
   });
 
   it.each(LANGS)('%s: the cookie article links to the overseas transfer article', (lang) => {
