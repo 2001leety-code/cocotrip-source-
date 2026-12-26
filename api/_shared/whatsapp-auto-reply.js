@@ -21,7 +21,7 @@ import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from './external-inbox-reply-workflow.js';
 import { getFailClosedRuntimeFlag } from './runtime-flags.js';
 import { finishedModelText } from './support-manual-draft.js';
-import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, loadChatEntries, namesPersonalMatter, personalMatterReply, soundsHurt } from './support-chat.js';
+import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, joined, loadChatEntries, namesPersonalMatter, personalMatterReply, soundsHurt } from './support-chat.js';
 import { localReply, menuChoice, menuReply } from './whatsapp-local-answer.js';
 import { keepFromAi, withoutContacts } from './whatsapp-message-korean.js';
 import { readWhatsAppReplyConfig } from './whatsapp-reply-sender.js';
@@ -61,7 +61,7 @@ const CARE_MORE = new RegExp([
   '下痢|お腹(?:を|が|に)|飲めな|飲めませ|飲むと|食べると|食べては|熱(?:が|を)|発熱|苦手|牛乳|乳製品',
   '拉肚子|腹泻|腹瀉|不耐|不能喝|喝不了|不能碰|忌口|戒口|发热|發熱|发高烧|牛奶|乳制品|乳製品|坚果|堅果',
 ].join('|'), 'iu');
-const namesCare = text => namesPersonalMatter(text) || CARE_MORE.test(String(text || '').replace(/[\u2018\u2019\u0060]/g, "'"));
+const namesCare = text => namesPersonalMatter(text) || CARE_MORE.test(`${text || ''}\n${joined(text)}`.replace(/[\u2018\u2019\u0060]/g, "'"));
 const NOT_A_QUESTION = new Set(['system', 'reaction']);
 const DONE = new Set(['sent', 'unknown', 'sending', 'answering']);
 const LANGUAGES = ['en', 'ko', 'ja', 'zh'];
@@ -182,7 +182,7 @@ async function claim(input) {
     // One reply can answer several messages, and the reply is kept only with the last of them: the others count as well.
     const answered = turn.mine.filter(row => row.data.status !== 'waiting' && before.some(item => item.id === (row.data.answeredBy || row.id)));
     // A run that stopped before it judged its message left no mark: it is judged now.
-    const unjudged = turn.mine.filter(row => row.data.care === undefined && row.data.status !== 'waiting' && row.data.status !== 'ignored').slice(-10);
+    const unjudged = turn.mine.filter(row => row.data.care === undefined && row.data.status !== 'waiting' && row.data.status !== 'ignored');
     const texts = new Map();
     // Also when a person answers: whether somebody may be hurt decides how the operator is told. No AI reads it then.
     if (turn.envelope) {

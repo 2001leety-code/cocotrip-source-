@@ -256,6 +256,20 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     await stopped.ask('Beef. Is lunch included?');
     expect([...stopped.prompts, ...stopped.translations]).toHaveLength(0);
   });
+  it('a sentence cut into two messages is read as one, also for the wide words of this bot', async () => {
+    for (const parts of [["My daughter can't", 'drink orange juice. Is breakfast included?'], ['아이가 우유를 마실', '수 없어요. 점심 포함인가요?'], ['孩子对牛', '奶不耐受，午餐包括吗？'], ['子供はお', '腹を壊しています。昼食は込みですか？']]) {
+      const context = setup();
+      await context.ask('We stay at the Zerqon hotel');
+      context.advance(60_000);
+      for (const part of parts) await context.post(part);
+      await context.settle();
+      expect(context.rows().at(-1), parts[0]).toMatchObject({ care: true, personal: true, menu: [] });
+      context.advance(30_000);
+      await context.ask('1');
+      expect(context.sent.at(-1)?.text, parts[0]).not.toContain(byId.get('FOOD-1')?.en);
+      expect([...context.prompts, ...context.translations], parts[0]).toHaveLength(0);
+    }
+  });
   it('also when a person was asked for in between, when the reply did not go out, and when the sentence came in pieces', async () => {
     const context = setup();
     await context.ask('My daughter has a food allergy');
