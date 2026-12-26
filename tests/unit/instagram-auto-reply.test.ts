@@ -23,8 +23,8 @@ const ENV: Record<string, string> = { VERCEL_ENV: 'production', INSTAGRAM_INBOX_
 const byId = new Map(loadChatEntries().map((item: any) => [item.id, item]));
 const pick = (status: string, ids: string, lang = 'en') => `CHECK | status=${status} | lang=${lang} | money=no | entries=${ids}`;
 
-function setup({ env = ENV, flags = { instagram_auto_reply_enabled: true } as Record<string, boolean>, model = pick('answer', 'CAR-8') as string | Error, graph = () => 200 as number, onModel }: any = {}) {
-  let clock = NOW;
+function setup({ env = ENV, flags = { instagram_auto_reply_enabled: true } as Record<string, boolean>, model = pick('answer', 'CAR-8') as string | Error, graph = () => 200 as number, onModel, at: start = NOW }: any = {}) {
+  let clock = start;
   let sequence = 0;
   const now = () => clock;
   const db = createFakeFirestore({ 'admin_config/runtime_flags': flags }) as any;
@@ -74,6 +74,15 @@ describe('closed by default', () => {
     const context = setup();
     expect(await (await context.post([context.message('Is there WiFi in the van?')])).json()).toEqual({ ok: true, code: 'NOT_OPEN' });
     expect([context.stored(), context.rows(), context.sent]).toEqual([[], [], []]);
+  });
+  it('a message written before that day and delivered after midnight is not kept', async () => {
+    AUTO_CHANNELS.instagram.openDate = '2027-02-03';
+    const midnight = Date.parse('2027-02-03T00:00:00+09:00');
+    const context = setup({ at: midnight + 60_000 });
+    await context.post([context.message('Is there WiFi in the van?', {}, { at: midnight - 60_000 })]);
+    expect([context.stored(), context.rows(), context.sent]).toEqual([[], [], []]);
+    await context.post([context.message('Is there WiFi in the van?', {}, { at: midnight + 30_000 })]);
+    expect(context.sent).toHaveLength(1);
   });
   it.each([['the switch is off', { flags: {} }], ['everything is paused', { flags: { instagram_auto_reply_enabled: true, auto_reply_paused: true } }], ['sending is not allowed', { env: { ...ENV, INSTAGRAM_INBOX_SEND_ENABLED: 'false' } }]])(
     '%s: the message is kept for a person', async (_, options) => {
@@ -145,6 +154,7 @@ describe('what a person answers', () => {
     ['a photo', c => c.message('', { attachments: [{ type: 'image', payload: { url: 'https://cdn.example/x' } }] }), 'NOT_TEXT'],
     ['words about our story', c => c.message('wow', { reply_to: { story: { id: '1', url: 'https://cdn.example/s' } } }), 'NOT_TEXT'],
     ['health', c => c.message('My mother uses a wheelchair. Is there WiFi?'), 'PERSONAL'], ['a person asked for', c => c.message('HUMAN please'), 'PERSON_ASKED'],
+    ['a name', c => c.message('私は山田です。WiFiはありますか？'), 'NOT_FOR_AI'],
     ['a contact', c => c.message('Is there WiFi? My LINE is grace77'), 'NOT_FOR_AI'], ['an old message', c => c.message('Is there WiFi in the van?', {}, { at: NOW - 31 * 60_000 }), 'OLD'],
   ])('%s: no AI reads it', async (_, event, reason) => {
     const context = await leaves(event, reason);

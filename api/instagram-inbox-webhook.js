@@ -2,7 +2,7 @@
  * 인스타그램 쪽지 웹훅. 확인(GET)과 서명된 알림(POST)만 받는다. 꺼짐이 기본: INSTAGRAM_INBOX_ENABLED, 처리방침 시행일(AUTO_CHANNELS.instagram.openDate).
  * 시행일 전에는 서명이 맞아도 아무것도 저장하지 않는다.
  */
-import { AUTO_CHANNELS, buildAutoReplyAlert, channelOpen, channelOpenMs } from './_shared/auto-reply-center.js';
+import { AUTO_CHANNELS, buildAutoReplyAlert, channelOpen, channelOpenMs, writtenSinceOpen } from './_shared/auto-reply-center.js';
 import { handToWaitUntil } from './_shared/after-response.js';
 import { runInstagramReply } from './_shared/instagram-auto-reply.js';
 import {
@@ -48,6 +48,8 @@ export function createInstagramInboxHandler({ getEnv = () => process.env, now = 
     let events;
     try { events = extractInstagramEvents(JSON.parse(raw.toString('utf8')), { config, nowMs: now() }); } catch { return reply(400, 'PAYLOAD_INVALID'); }
     if (now() < channelOpenMs('instagram')) return reply(200, 'NOT_OPEN');
+    // Written before the policy named these messages: not kept, not read, also when Meta delivers them after midnight.
+    events.messages = events.messages.filter(message => writtenSinceOpen('instagram', message.sourceAtMs));
     if (!events.messages.length && !events.echoes.length && !events.deleted.length) return reply(200, 'NOTHING_NEW');
     let db;
     let runs;

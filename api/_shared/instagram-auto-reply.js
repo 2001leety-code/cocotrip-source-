@@ -11,6 +11,7 @@ import {
   AUTO_CHANNELS, AUTO_REPLIES, AUTO_REPLY_COUNTERS, LANGUAGES, UNSENT_TEXT_MS, WANTS_PERSON, counterIds, decideAnswer, receiptStatus, sendOnce,
 } from './auto-reply-center.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
+import { mayNameSomebody } from './guest-names.js';
 import { INSTAGRAM_WINDOW_MS, splitForInstagram } from './instagram-inbox.js';
 import { namesPersonalMatter, soundsHurt } from './support-chat.js';
 import { keepFromAi } from './whatsapp-message-korean.js';
@@ -53,7 +54,7 @@ async function claim(input) {
       : talk.nowMs - talk.own.data.sourceAtMs > FRESH_MS ? 'OLD'
         : waiting.some(row => messages.get(row.id).kind !== 'text' || messages.get(row.id).truncated) ? 'NOT_TEXT'
           : answered.length >= AUTO_CHANNELS.instagram.limits.session ? 'LIMIT'
-            : namesPersonalMatter(question) ? 'PERSONAL' : WANTS_PERSON.test(question) ? 'PERSON_ASKED' : keepFromAi(question) ? 'NOT_FOR_AI' : '';
+            : namesPersonalMatter(question) ? 'PERSONAL' : WANTS_PERSON.test(question) ? 'PERSON_ASKED' : keepFromAi(question) || mayNameSomebody(question) ? 'NOT_FOR_AI' : '';
     for (const row of waiting) tx.set(db.collection(AUTO_REPLIES).doc(row.id), { status: stop ? 'handed' : 'answering', answeredBy: messageId, reason: stop, updatedAtMs: talk.nowMs }, { merge: true });
     const earlier = answered.slice(-3).map(row => messages.get(row.id)?.text || '').filter(Boolean);
     return { stop, ids: waiting.map(row => row.id), question, earlier, recipient: messages.get(messageId)?.sender || '', accountId: messages.get(messageId)?.accountId || '',
@@ -95,7 +96,11 @@ export async function runInstagramReply({ db, caseId, messageId, now = Date.now,
     for (const ref of alive) tx.set(ref, { ...patch, updatedAtMs: now() }, { merge: true });
   });
   const hand = async (reason, more = {}) => { await update({ status: 'handed', reason, needsStaff: true, ...more }); return reason; };
-  if (soundsHurt(turn.question)) await alert('danger', { count: 1, channel: 'instagram' }).catch(() => {});
+  if (soundsHurt(turn.question)) {
+    const rang = await alert('danger', { count: 1, channel: 'instagram' }).catch(() => false);
+    // alertOwed: the alert did not get out, so alertStuckAutoReplies tries it again every 5 minutes.
+    return hand(turn.stop || 'PERSONAL', rang === true ? {} : { reason: 'danger', alertOwed: true });
+  }
   if (turn.stop) return turn.stop;
   const translating = Promise.all(turn.texts.map(item => translate(item))).catch(() => {});
   try {
