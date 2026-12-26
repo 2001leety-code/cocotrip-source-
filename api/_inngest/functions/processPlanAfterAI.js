@@ -52,7 +52,6 @@ import {
   arrivalRestDayFromCtx,
 } from '../../_ai_core/postResponsePipeline.js';
 import { triggerPass3BackgroundIfPending } from '../../_ai_core/backgroundPipelines.js';
-import { guestTextOfBody } from '../../_shared/guest-food-care.js';
 import { keepCheckedFoodText, applyRevisitNotes } from '../../_ai_core/revisitPolicy.js';
 import { tripTitleForGuest } from '../../_shared/diet-dishes.js';
 import { savePlanSkeleton } from '../../_ai_core/planPersister.js'; // P231: stub → full skeleton 업그레이드
@@ -469,7 +468,6 @@ export const processPlanAfterAI = inngest.createFunction(
         meal_windows: mealWindows, // 2026-10-26 (첫날 도착 PR1): 1일 끼니 창
       }),
       avoidStopNames: Array.isArray(ctx.avoidStopNames) ? ctx.avoidStopNames : [], // 2026-10-24 재방문 정책: 같은 적격 집합
-      guestText: guestTextOfBody(ctx.body), // 2026-12-26: 글로 적은 알레르기도 같은 적격 집합
     });
 
     // step 안에서 고친 제목은 다시 돌 때 사라질 수 있다 → 메일과 알림에 쓰는 제목은 여기서 한 번 더 거른다.

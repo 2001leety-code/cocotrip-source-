@@ -38,14 +38,13 @@ describe('expandBlocksToItinerary — 크로스-day 식당 dedup (단도시)', (
     expect(new Set(names).size).toBe(3); // 전부 distinct = 크로스-day dedup 작동 ("6번 반복" 회귀 차단)
   });
 
-  it('식당 < day 수 → 소진 후 손님이 고르는 칸 (crash 없음, 앞 3개는 distinct)', () => {
+  it('식당 < day 수 → 소진 후 graceful 재사용 (crash 없음, 앞 3개는 distinct)', () => {
     const sel = { day_selections: [1, 2, 3, 4].map((day) => ({ day, block_id: 'BLK_LUNCH', tweak_notes: '' })) };
     const itin = expandBlocksToItinerary(sel, [lunchBlock], { durationDays: 4, area: 'seoul', foodIndex: seoulFood, language: 'en', dietPrefs: [] });
     const names = foodNamesOf(itin);
-    expect(names).toHaveLength(3);
+    expect(names).toHaveLength(4);
     expect(new Set(names.slice(0, 3)).size).toBe(3); // 1~3일 distinct
-    // 2026-12-26: 같은 식당을 또 넣으면 저장 직전 중복 검사가 일정 전체를 거부한다 — 가게 이름 없이 고르는 칸으로 둔다.
-    expect((itin as Itinerary).days![3].stops![0].name).toMatch(/^\[추천 /);
+    expect(names[3]).toBe('식당A'); // 소진 → 1순위 재사용 (graceful)
   });
 });
 

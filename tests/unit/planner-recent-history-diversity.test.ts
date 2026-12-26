@@ -151,7 +151,7 @@ describe('recent plan history reaches actual block selector and food expansion',
     });
     const exhaustedNames = exhausted.days.map((d) => d.stops.find((s) => s.category === 'food')?.name);
     expect(new Set(exhaustedNames.slice(0, 2)).size).toBe(2);
-    expect(exhaustedNames[2]).toMatch(/^\[추천 /); // 2026-12-26: 다 쓴 식당을 또 넣지 않는다(저장 직전 중복 검사가 거부한다)
+    expect(exhaustedNames[2]).toBe(exhaustedNames[0]);
 
     expect(() => expandBlocksToItinerary(selections(['SYN_A']), [repeatBlock], {
       ...input, dietPrefs: ['vegan'], foodIndex: foodIndex.map((f) => ({ ...f, dietary_tags: [] })), recentFoodNames: ['Synthetic Restaurant 1'],

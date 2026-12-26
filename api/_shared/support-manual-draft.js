@@ -6,7 +6,6 @@
  * 남는 위험 = 맞는 문장이지만 질문과 안 맞는 번호를 고르는 것. 그래서 사람이 읽고 보내는 단계를 없애면 안 된다.
  * 저장·발송 코드가 없다.
  */
-import { DIETARY } from './food-care-words.js';
 import { loadInquiryPricingSpec } from './inquiry-quote.js';
 import { priceEntries } from './support-manual-prices.js';
 import { loadSupportManual, MANUAL_HANDOFF } from './support-manual.js';
@@ -79,7 +78,7 @@ const CHAT = { en: 'Please write to us any time you have a question.', ko: '궁�
   ja: 'ご不明な点がありましたら、いつでもご連絡ください。', zh: '如有任何问题，欢迎随时给我们留言。' };
 
 // Food safety: a message that names a diet or an allergy always gets the entry that promises nothing.
-export { DIETARY };
+export const DIETARY = /halal|vegan|peanut|shellfish|(?:can ?not|can['’]?t) eat|못 먹|食べられ|不能吃|vegetarian|allerg|alergi|gluten|c(?:o?e)liac|lactose|kosher|pork|할랄|비건|채식|알레르기|알러지|글루텐|유당|돼지고기|ハラール|ハラル|ヴィーガン|ビーガン|ベジタリアン|アレルギー|グルテン|乳糖|豚肉|清真|素食|纯素|純素|过敏|過敏|麸质|猪肉|豬肉/i;
 export const FOOD_ENTRY = 'FOOD-2';
 // Money back and date changes: whatever the model picked, staff must check the product and the reason before sending.
 const REFUND_ENTRY = /^(?:CXL|CHG)-|^(?:TOUR-16|SHOW-4|SHOW-5|CHAR-8|PAY-2|PLAN-2|PLAN-3)$/;

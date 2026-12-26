@@ -23,7 +23,6 @@ import { REPLACED_REASON, plainTripTitle } from '../_shared/diet-dishes.js';
 import { isRowCityConsistent } from '../_shared/food-row-provenance.js';
 import { resolveUiCityKey } from '../_shared/cityResolver.js';
 import { avoidKey } from '../_shared/plannerIntentV1.js';
-import { restaurantsForGuest } from '../_shared/guest-food-care.js';
 import { revisitNote, stripRevisitNote } from '../../src/lib/revisitNote.js';
 
 const SAFETY_DIETS = ['halal', 'vegan', 'vegetarian'];
@@ -46,16 +45,13 @@ export function parseStrictHHMM(value) {
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 }
 
-/** 손님이 고르는 식사 칸("[추천 verified_lunch - 전주시]", "… (자유 선택)") — 가게가 아니라서 여러 날에 있어도 같은 곳을 또 가는 것이 아니다. */
-export const isFreeChoiceMeal = (stop) => stop?.category === 'food' && /^\[추천 |\(자유 선택\)$/.test(String(stop.name || stop.display_name || stop.name_ko || '').trim());
-
 /**
  * 종단 중복 판정 키 — 숙소·빈 이름은 ''(비교 제외). 이름은 신·구 필드 폴백 → trim → 소문자.
  * 신 스키마(name/display_name)만 본다(CLAUDE.md B-2). 레거시 필드 폴백은 qualityMetrics.stopDuplicateKey 가 갖고,
  * 그 키는 ctx.labelOf 로 주입된다(qualityMetrics → revisitPolicy 단방향 — 순환 import 없음).
  */
 export function stopDuplicateKey(stop) {
-  if (!stop || stop.category === 'lodging' || isFreeChoiceMeal(stop)) return '';
+  if (!stop || stop.category === 'lodging') return '';
   return String(stop.name || stop.display_name || '').trim().toLowerCase();
 }
 
@@ -70,9 +66,7 @@ function validCtx(ctx) {
   const foodIndex = ctx && Array.isArray(ctx.foodIndex) && ctx.foodIndex.length > 0 ? ctx.foodIndex : null;
   if (!foodIndex || diets.length === 0) return null;
   const avoidKeys = (Array.isArray(ctx.avoidStopNames) ? ctx.avoidStopNames : []).map((n) => avoidKey(n)).filter(Boolean);
-  // 손님이 글로 적은 알레르기에 맞지 않는 행은 처음부터 후보가 아니다 — 고를 때와 "다 썼는가"를 볼 때가 같은 목록이어야 한다.
-  const pickable = ctx.guestText ? new Set(restaurantsForGuest(foodIndex, ctx.guestText)) : null;
-  return { foodIndex, diets, avoidKeys, pickable };
+  return { foodIndex, diets, avoidKeys };
 }
 
 function isAvoidedRow(row, avoidKeys) {
@@ -137,7 +131,7 @@ function makeWalker(c, keyFn = stopDuplicateKey) {
   const eligibleCache = new Map();
   const eligibleFor = (city) => {
     if (!c) return [];
-    if (!eligibleCache.has(city)) eligibleCache.set(city, eligibleRows(c.foodIndex, city, c.diets, { avoidKeys: c.avoidKeys }).filter((r) => !c.pickable || c.pickable.has(r)));
+    if (!eligibleCache.has(city)) eligibleCache.set(city, eligibleRows(c.foodIndex, city, c.diets, { avoidKeys: c.avoidKeys }));
     return eligibleCache.get(city);
   };
   const rowIndex = new Map();
@@ -309,7 +303,7 @@ function applyRow(stop, row, diets, language) {
  *   (c) 그것도 없으면 그대로(게이트가 거부).
  * 첫 방문 stop 에 남은 revisit/revisit_note/_revisit_note 는 제거한다.
  * @param {object} itinerary — in place
- * @param {{foodIndex?: object[], dietary?: string[], avoidStopNames?: string[], language?: string, guestText?: string}} [ctx]
+ * @param {{foodIndex?: object[], dietary?: string[], avoidStopNames?: string[], language?: string}} [ctx]
  * @param {{mode?: 'replace'|'markOnly'}} [opts]
  * @returns {{changes: Array<{day: number, action: 'replace'|'mark'|'unmark', from: string, to: string, stop?: object}>}}
  *   replace 항목은 교체된 stop 참조를 함께 준다 — 동선 계산 뒤 호출부가 그 stop 의 이동 구간을 비우는 데 쓴다.

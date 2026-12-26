@@ -487,7 +487,6 @@ regions 있으면 도시 블록 분리 + city-change day에 intercity_transit �
 ### 2. 각 Day city 필드 (필수)
 - \`days[].city\` = 'Seoul'|'Busan'|'Jeju'|'Gyeongju'|'Jeonju' 등. theme에 city prefix 권장.
 - \`days[].lodging_city\` 명시 (보통 day.city 동일; city-change day는 to_city).
-- **출국 공항이 다른 도시이고 비행기가 오후 3시보다 이르면 출국 전날 그 도시로 옮긴다** — 출국일 아침 첫 열차로는 비행기를 놓친다.
 - **(P119)** \`days[].lodging\` 객체 (name+address) 반드시 명시 — stops[0].name과 동일. 누락 시 RouteAgent intercity bookend 생성 실패.
 
 ### 3. 도시가 바뀌는 day 처리 (CRITICAL)

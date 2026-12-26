@@ -144,12 +144,6 @@ export function estimateAirportTransitMinFrom(cityKey, airport) {
   return Math.max(baseline, intercity);
 }
 
-/** 도시에서 도시까지 걸리는 시간(분) 어림 — 위와 같은 식. 좌표를 모르면 null. 순수. */
-export function estimateIntercityMin(fromKey, toKey) {
-  const km = haversineKm(CITY_CENTER_COORDS[String(fromKey || '').toLowerCase().trim()], CITY_CENTER_COORDS[String(toKey || '').toLowerCase().trim()]);
-  return km == null ? null : Math.round(INTERCITY_OVERHEAD_MIN + (km * 60) / INTERCITY_EFFECTIVE_KMH);
-}
-
 /** 그날 도시가 공항 자체 권역(도시 중심 ↔ 공항 SAME_METRO_KM 안)인가 — 위와 같은 판정. 좌표를 모르면 false(보수적). 순수. */
 export function isAirportHomeMetro(cityKey, airport) {
   const km = haversineKm(
@@ -462,7 +456,6 @@ export function lookupZoneCoord(zone) {
 // qualityMetrics.tight_schedule 이 같은 값을 기준으로 촉박 여부를 판정하므로
 // 두 곳에 따로 적지 않는다 (한쪽만 바뀌면 지표가 조용히 어긋난다).
 export const SCHEDULE_BUFFER_MIN = 5;
-export const FIRST_TRAIN_MIN = 5 * 60 + 30; // 이보다 이른 열차·비행기는 권하지 않는다(우리 계획 기준, 시간표 아님)
 /** 구간 이동 기본값(분) — 실제 경로·모델 추정이 없을 때. RouteAgent.legTransitMin 과 경로 실패 정리(blockMode)가 같은 값을 쓴다. */
 export const DEFAULT_LEG_MIN = 25;
 

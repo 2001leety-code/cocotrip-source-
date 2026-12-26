@@ -42,19 +42,19 @@ const INLINE_COPY: Record<'ko' | 'en' | 'ja' | 'zh', ErrorStateCopy> = {
 // 2026-10-26 (첫날 도착 PR2 r2): 실패 사유별 안내(plan._streaming_error_code) — 일반 안내 앞에 붙인다(4개 언어 인라인, 같은 패턴).
 const REASON_COPY: Record<'ko' | 'en' | 'ja' | 'zh', Record<string, string>> = {
   ko: {
-    ROUTE_DAY_INFEASIBLE: '이 시각으로는 여행 중 하루를 자정이나 비행기 시각 전에 마칠 수 없어요. 도착·출국 시각이나 일정 길이를 바꿔 다시 만들어 주세요.',
+    ROUTE_DAY_INFEASIBLE: '이 시각으로는 여행 중 하루가 자정 전에 끝나지 않았어요. 도착 시각이나 일정 길이를 바꿔 다시 만들어 주세요.',
     DIETARY_MEAL_COVERAGE_FAILED: '여행 중 하루에 꼭 필요한 식사를 넣지 못했어요. 도착 시각이나 일정 길이를 바꿔 다시 만들어 주세요.',
   },
   en: {
-    ROUTE_DAY_INFEASIBLE: "One day of this trip can't finish before midnight or before your flight with these times. Please change the flight times or the trip length and create the plan again.",
+    ROUTE_DAY_INFEASIBLE: "One day of this trip couldn't finish before midnight with these times. Please change the arrival time or the trip length and create the plan again.",
     DIETARY_MEAL_COVERAGE_FAILED: "We couldn't fit a required meal into one of the days. Please change the arrival time or the trip length and create the plan again.",
   },
   ja: {
-    ROUTE_DAY_INFEASIBLE: 'この時刻では旅程のある日が深夜0時、または帰りの便に間に合いません。到着・出発時刻か旅行日数を変更して、もう一度作成してください。',
+    ROUTE_DAY_INFEASIBLE: 'この時刻では旅程のある日が深夜0時までに終わりませんでした。到着時刻か旅行日数を変更して、もう一度作成してください。',
     DIETARY_MEAL_COVERAGE_FAILED: '旅程のある日に必要な食事を入れられませんでした。到着時刻か旅行日数を変更して、もう一度作成してください。',
   },
   zh: {
-    ROUTE_DAY_INFEASIBLE: '按这些时间，行程中有一天无法在午夜或航班起飞前完成。请修改到达、出发时间或行程天数后重新生成。',
+    ROUTE_DAY_INFEASIBLE: '按这些时间，行程中有一天无法在午夜前结束。请修改到达时间或行程天数后重新生成。',
     DIETARY_MEAL_COVERAGE_FAILED: '行程中有一天无法安排必需的用餐。请修改到达时间或行程天数后重新生成。',
   },
 };
