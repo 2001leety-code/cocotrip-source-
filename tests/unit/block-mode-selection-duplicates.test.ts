@@ -178,7 +178,8 @@ describe('block-mode repair — overlapping places across different blocks', () 
     const original = { day_selections: [{ day: 1, block_id: dmzOdusan.id }, { day: 2, block_id: dmzTour.id }] };
     const originalGate = runDuplicateStopGate(expandBlocksToItinerary(original, blocks, input));
     expect(originalGate.ok).toBe(false);
-    expect(originalGate.duplicates).toContainEqual({ name: '임진각 평화누리공원', count: 2 });
+    // 2026-12-26: 볼 곳(평화누리공원)은 펼칠 때 둘째 날에서 빠진다 — 게이트에 남는 것은 두 코스가 함께 쓰는 점심 자리.
+    expect(originalGate.duplicates).toEqual([{ name: '임진각 근처 점심 (자유 선택)', count: 2 }]);
 
     respond([
       { day: 1, block_id: dmzOdusan.id, tweak_notes: 'dmz' },
@@ -262,7 +263,7 @@ describe('block-mode repair — overlapping places across different blocks', () 
     expect(selected.day_selections[1].tweak_notes).toBe('kept');
     const gate = runDuplicateStopGate(expandBlocksToItinerary(selected, blocks, input));
     expect(gate.ok).toBe(false);
-    expect(gate.duplicates).toContainEqual({ name: '임진각 평화누리공원', count: 2 });
+    expect(gate.duplicates).toEqual([{ name: '임진각 근처 점심 (자유 선택)', count: 2 }]);
   });
 
   it('a later valid choice stays reserved: an overlapping day is not given a block another day picked', async () => {

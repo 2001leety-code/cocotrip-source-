@@ -15,7 +15,8 @@ vi.mock('../../api/_shared/llm/index.js', () => ({
 import {
   expandBlocksToItinerary, expandBlocksToItineraryMultiCity, fetchAvailableBlocks, selectBlocksMultiCity, selectBlocksWithGemini,
 } from '../../api/_ai_core/blockMode.js';
-import { enforceOpenCourses, fitCourseToDay, isCourseOpen, spreadIdleBeforeDinner, stopWindow, warnClosedStops, withoutClosedStops } from '../../api/_ai_core/courseCalendar.js';
+import { warnClosedStops } from '../../api/_ai_core/closedStops.js';
+import { enforceOpenCourses, fitCourseToDay, isCourseOpen, spreadIdleBeforeDinner, stopWindow, withoutClosedStops } from '../../api/_ai_core/courseCalendar.js';
 import { findStitchViolation, stitchStartMins } from '../../api/_ai_core/agents/RouteAgent.js';
 import { closedPlacesByDate, closedReason, PLANNER_PLACES, placeEntry, visitWindow } from '../../api/_shared/place-hours.js';
 import { PLACE_FACTS } from '../../api/_shared/place-facts.js';
@@ -201,9 +202,9 @@ describe('볼 곳이 없는 날과 되풀이된 코스', () => {
     expect(names(oneDay('ONLY', '2027-04-14', [only]))).toContain('창덕궁');
     const allClosed = { ...only, stops: only.stops.filter((s) => s.name === '창덕궁') }; // 밥도 없는 코스 — 닫힌 곳으로 보내지 않는다
     expect(() => oneDay('ONLY', '2027-04-12', [allClosed])).toThrow(expect.objectContaining({ code: 'BLOCK_MODE_NO_OPEN_SIGHT' }));
-    // 출국일은 밥만 있는 날이 정상이다.
+    // 낮 비행기로 떠나는 출국일은 밥만 있는 날이 정상이다.
     const last = expandBlocksToItinerary({ day_selections: [{ day: 1, block_id: JONGNO }, { day: 2, block_id: 'ONLY' }] }, [course(JONGNO), only],
-      { durationDays: 2, language: 'en', area: 'seoul', startDate: '2027-04-11', foodIndex: [], dietPrefs: [] });
+      { durationDays: 2, language: 'en', area: 'seoul', startDate: '2027-04-11', departure_time: '15:00', departure_airport: 'ICN_T1', foodIndex: [], dietPrefs: [] });
     expect(last.days[1].stops.length).toBeGreaterThan(0);
   });
 
@@ -230,9 +231,9 @@ describe('섬과 밤에 볼 곳', () => {
   });
 
   it('우도는 13시가 넘어 닿는 날(이동하는 날)에는 보내지 않는다 — 배 시간표를 확인하기 전까지의 안전 기준', () => {
-    expect(stopWindow('우도', '2027-01-20')!.last).toBe(13 * 60);
-    expect(stopWindow('우도', null)!.last).toBe(13 * 60);
-    expect(stopWindow('우도 땅콩 아이스크림', '2027-01-20')).toBeNull();
+    expect(stopWindow({ name: '우도' }, '2027-01-20')!.last).toBe(13 * 60);
+    expect(stopWindow({ name: '우도' }, null)!.last).toBe(13 * 60);
+    expect(stopWindow({ name: '우도 땅콩 아이스크림' }, '2027-01-20')).toBeNull();
   });
 
   it('늦게 시작해 우도를 못 가는 날에는 우도 안의 간식도 없다', () => {
@@ -286,9 +287,9 @@ describe('섬과 밤에 볼 곳', () => {
   }, 60_000);
 
   it('밤에 보는 곳은 여는 시각을 몰라도 18시부터', () => {
-    expect(stopWindow('제주 연동 야경', '2027-04-14')!.open).toBe(18 * 60);
-    expect(stopWindow('홍대 버스킹 + 거리 아트', null)!.open).toBe(18 * 60);
-    expect(stopWindow('조계사', '2027-04-14')).toBeNull();
+    expect(stopWindow({ name: '제주 연동 야경' }, '2027-04-14')!.open).toBe(18 * 60);
+    expect(stopWindow({ name: '홍대 버스킹 + 거리 아트' }, null)!.open).toBe(18 * 60);
+    expect(stopWindow({ name: '조계사' }, '2027-04-14')).toBeNull();
   });
 
   it('저녁 앞에 빈 시간은 고르게 나누고, 저녁과 순서는 그대로 두며 마지막 입장을 넘기지 않는다', () => {
@@ -320,11 +321,12 @@ describe('여는 시각과 밥때', () => {
       for (const t of at('lunch')) { expect(t, b.id).toBeGreaterThanOrEqual(690); expect(t, b.id).toBeLessThanOrEqual(lunchLast); }
       for (const t of at('dinner')) { expect(t, b.id).toBeGreaterThanOrEqual(1020); expect(t, b.id).toBeLessThanOrEqual(1170); }
       for (const s of day.stops) {
-        const w = stopWindow(s.name, date);
+        const w = stopWindow(s, date);
         if (w && s.category !== 'food') { expect(min(s.start_time), `${b.id} ${s.name}`).toBeGreaterThanOrEqual(w.open); expect(min(s.start_time), `${b.id} ${s.name}`).toBeLessThanOrEqual(w.last); }
       }
       const starts = day.stops.map((s) => min(s.start_time));
       expect(starts, b.id).toEqual([...starts].sort((x, y) => x - y));
+      day.stops.slice(1).forEach((s, i) => expect(min(s.start_time), `${b.id} ${s.name}`).toBeGreaterThanOrEqual(starts[i] + day.stops[i].stay_min)); // 앞 곳을 다 보기 전에 시작하지 않는다
     }
   });
 
@@ -377,7 +379,7 @@ describe('AI 에게 날짜를 알려 준다', () => {
   it('긴 지시문에 실을 날마다 쉬는 곳, 저장 전 운영자 경고', () => {
     const days = closedPlacesByDate('2027-04-12', 2, ['seoul']);
     expect(days[0].closed).toContain('창덕궁');
-    expect(days[1].closed).toEqual(['경복궁', '통인시장', '지구샵 연남점']);
+    expect(days[1].closed.filter((n: string) => closedReason(n, null) !== 'gone')).toEqual(['경복궁', '통인시장', '지구샵 연남점']);
     const plan = { days: [{ day: 1, date: '2027-04-12', stops: [{ name: '창덕궁', category: 'culture' }, { name: '조계사', category: 'culture' }] }] } as { days: unknown[]; quality_warnings?: { kind: string }[] };
     expect(warnClosedStops(plan, undefined)).toHaveLength(1);
     expect(plan.quality_warnings![0].kind).toBe('stop_closed_on_date');
