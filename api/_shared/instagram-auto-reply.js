@@ -99,7 +99,8 @@ async function approve({ db, caseId, messageId, now, open, ids, patch }) {
     if (stop) return stop;
     for (const row of own) tx.set(row.ref, { status: 'sending', updatedAtMs: nowMs, ...(row.id === messageId ? { ...patch, unsentUntilMs: nowMs + UNSENT_TEXT_MS } : {}) }, { merge: true });
     counters.forEach((counter, index) => tx.set(counter, { count: used[index] + 1, updatedAtMs: nowMs }));
-    writeTalk(tx, db, caseId, { ...read.talk, send: { atMs: nowMs, echoes: [] } }, nowMs);
+    // The echoes of an older send stay known: Instagram can bring one of them a second time, and then it would count as an echo of this send.
+    writeTalk(tx, db, caseId, { ...read.talk, botMids: [...read.talk.botMids, ...(read.talk.send?.echoes || []).map(echo => echo.mid)], send: { atMs: nowMs, echoes: [] } }, nowMs);
     return '';
   });
 }

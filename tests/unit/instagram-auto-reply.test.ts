@@ -573,4 +573,15 @@ describe('a send whose result is lost', () => {
     await context.post([context.echo(row.text, 'out1')]);
     expect(context.talk()).toMatchObject({ send: { unknown: true, echoes: [{ mid: 'out1' }] }, staffAtMs: 0 });
   });
+  it('an echo of an older send that comes a second time is no echo of the next one', async () => {
+    const context = setup();
+    await context.post([context.message('Is there WiFi in the van?')]);
+    await context.db.collection('instagram_talks').doc(context.caseId).set({ ...context.talk(), botMids: [], send: { atMs: NOW, unknown: true, echoes: [{ mid: 'old', atMs: NOW + 500 }] } });
+    context.advance(25 * 60 * 60_000);
+    await context.post([context.message('Is there a charger in the van?')]);
+    expect(context.sent).toHaveLength(2);
+    const before = context.talk();
+    await context.post([context.echo('Yes, there is.', 'old')]);
+    expect(context.talk()).toEqual(before);
+  });
 });
