@@ -36,6 +36,9 @@ const CJK_LETTER = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script
 const OTHER_LETTER = /(?![\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}a-z])\p{L}/gu;
 // The fixed price of a day tour is for one Staria with up to 7 guests. A larger number, a larger vehicle or a number that nobody explains: the booking page and our team.
 const BIG_PARTY = /\b(?:eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|eighteen|twenty|thirty|dozen|sprinters?|solati|minibus|mini ?bus|bus(?:es)?|coach)\b|스프린터|쏠라티|버스|여덟|아홉|열 ?\S{0,2} ?(?:명|분|사람)|스무|단체|スプリンター|バス|団体|[八九十百]\S? ?(?:人|名|位|个|個)|大巴|中巴|巴士|团体|團體/u;
+// A second group of people ("6 people and two more guests"): the sum is a person's work.
+const COUNT_WORD = /\b(?:one|two|three|four|five|six|seven)\b(?! of us)|(?:[한두세네]|다섯|여섯|일곱) ?(?:명|분|사람)|[一二两兩三四五六七] ?(?:人|名|位|个人|個人)/gu;
+const MORE_PEOPLE = /\b(?:more|plus|another|extra|additional)\b|[+&]|\band\b(?= (?:[\w'-]+ ){0,3}(?:people|persons?|adults?|kids?|child\w*|bab\w+|toddlers?|infants?|guests?|friends?|parents|couples?|wife|husband|seniors?|family|brothers?|sisters?|cousins?|teen\w*|mother|father|mom|dad|grand\w+)\b)|명 ?더|추가|[랑과와] ?(?:친구|부모|아이|가족)|もう|さらに|追加|再加|另外|还有|還有|加上/u;
 const languageOf = t => (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(t) ? 'ja' : /\p{Script=Hangul}/u.test(t) ? 'ko' : /\p{Script=Han}/u.test(t) ? 'zh' : 'en');
 
 function analyse(text) {
@@ -72,7 +75,8 @@ function analyse(text) {
   const numbers = [];
   for (const m of t.matchAll(/\d+/g)) if (!covered[m.index] && !(m[0].length <= 2 || /^20\d\d$/.test(m[0]))) numbers.push(m[0]);
   const parties = kept.filter(s => s.name === 'PARTY');
-  const smallParty = parties.length < 2 && parties.every(s => s.n > 0 && s.n <= 7) && !BIG_PARTY.test(t) && !/\d/.test(rest);
+  const groups = parties.length + (rest.match(COUNT_WORD) || []).length;
+  const smallParty = groups < 2 && !MORE_PEOPLE.test(t) && parties.every(s => s.n > 0 && s.n <= 7) && !BIG_PARTY.test(t) && !/\d/.test(rest);
   return { lang, found, left, cjkLeft, smallParty, contact: CONTACT_SHAPE.test(t) || numbers.length > 0 };
 }
 

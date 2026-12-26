@@ -231,7 +231,7 @@ const UNWELL = new RegExp([
   // ja
   '怪我|ケガ|けが|骨折|転[んび]|転倒|落ちま|ひかれ|捻挫|頭を打|やけど|火傷|出血|血が|血を|(?<!遊び)倒れ(?!るまで)|(?<![休利消])(?<!ため)息(?:を|も)|(?<![休利消])(?<!ため)息が(?:でき|苦|止|荒)|息苦し|呼吸|アナフィラ|エピペン|(?:じん|蕁)(?:ましん|麻疹)|アレルギー(?:反応|症状|発作)|(?:喉|のど|顔|舌|唇).{0,6}(?:腫れ|詰ま|塞|締)|痛[いくみ]|体調|具合が|病気|発作|けいれん|痙攣|てんかん|飲み込ん|誤飲|意識(?:が(?!高)|を)|気を失|胸が(?:痛|苦し)|脳卒中|食中毒|吐[いき]|高熱|頭痛|めまい|滑って|度の熱|熱が|陣痛|破水|病院|救急|火事|死にたい|迷子',
   // zh
-  '受伤|受傷|摔|跌倒|流血|出血|血止不住|扭伤|扭傷|崴|烫伤|燙傷|烧伤|割伤|割傷|骨折|撞[了车車]|车祸|車禍|喘|呼吸|过敏(?:反应|性休克|发作)|過敏(?:反應|性休克|發作)|(?:喉咙|喉嚨|脸|臉|舌头|舌頭|嘴唇).{0,6}[肿腫堵卡紧緊]|(?<!交通|电话|電話|流量|上网|上網|入境|sim|money ?)卡在|卡在(?!哪|什么|什麼)|吞(?:了|下|进|進)|误吞|誤吞|荨麻疹|蕁麻疹|休克|昏迷|昏倒|失去意识|抽搐|抽筋|癫痫|癲癇|[痛疼]|胸(?:口|部)?[闷悶]|生病|病了|不舒服|心脏病|中风|哮喘|晕倒|暈倒|食物中毒|呕吐|发烧|高烧|头痛|头晕|滑倒|發燒|救护车|救護車|医院|醫院|急救|着火|自杀|自殺|走丢',
+  '受伤|受傷|摔|跌倒|流血|出血|血止不住|扭伤|扭傷|崴|烫伤|燙傷|烧伤|割伤|割傷|骨折|撞[了车車]|车祸|車禍|喘|呼吸|过敏(?:反应|性休克|发作)|過敏(?:反應|性休克|發作)|(?:喉咙|喉嚨|脸|臉|舌头|舌頭|嘴唇).{0,6}[肿腫堵卡紧緊]|(?<!交通|信用|银行|銀行|储值|会员|會員|房|门|門|礼品|电话|電話|流量|上网|上網|入境|这张|這張|sim|money ?)卡在|卡在(?!哪|什么|什麼)|吞(?:了|下|进|進)|误吞|誤吞|荨麻疹|蕁麻疹|休克|昏迷|昏倒|失去意识|抽搐|抽筋|癫痫|癲癇|[痛疼]|胸(?:口|部)?[闷悶]|生病|病了|不舒服|心脏病|中风|哮喘|晕倒|暈倒|食物中毒|呕吐|发烧|高烧|头痛|头晕|滑倒|發燒|救护车|救護車|医院|醫院|急救|着火|自杀|自殺|走丢',
   // life in danger, en ko ja zh
   '(?:can(?:no|[\'’]?)t|cant|not|trouble|difficulty|struggling to|hard to) (?:breath|swallow)|not breathing|(?:throat|airway|chest) .{0,14}(?:clos|tight|swell|swollen|block)|swollen (?:throat|tongue|face)|(?:face|tongue|lips?) .{0,14}swell|chok(?:ing|ed)|anaphyla|severe allergic|unconscious|not responding|passed out|collapsed|won[\'’]?t wake|not waking|having a (?:stroke|seizure|heart attack)|(?:won[\'’]?t|not) stop bleeding|bleeding (?:badly|heavily|a lot)|call (?:an )?ambulance',
   '(?<!한)숨(?:을|이|도)? ?(?:잘 ?)?(?:못|안 ?쉬|막혀|막혔|막힌다)|호흡 ?곤란|목(?:이|에|구멍이)? ?.{0,6}(?:막혀|막혔|막히[고는네]|걸렸|걸려|조여|부었|부어)|아나필락|의식(?:이|을)? ?(?:없|잃)|쓰러졌|쓰러지[셨시]|심장마비|뇌졸중|경련(?:을|이)|피가 ?.{0,4}(?:안 ?멈|멈추지)|구급차 ?(?:불|좀)|119 ?(?:불|좀)',
@@ -319,7 +319,8 @@ function answerFrom(parts, language, escalate, note = '', entries = [], gap = fa
 const maybeUnwell = (value, earlier) => {
   const text = String(value || '').slice(0, 4000);
   const recent = [...earlier.slice(-2).map(one => one.slice(0, 4000)), text].join('\n');
-  return UNWELL.test(text) || INCIDENT.test(text) || (ALLERGY.test(recent) && CONSUMED.test(recent));
+  const oneLine = text.replace(/\s*\n\s*/g, ' ');
+  return UNWELL.test(text) || INCIDENT.test(text) || UNWELL.test(oneLine) || INCIDENT.test(oneLine) || (ALLERGY.test(recent) && CONSUMED.test(recent));
 };
 
 // Health, disability, diet, belief: sensitive information, for which the policy promises a separate consent. The WhatsApp consent has none.
@@ -331,12 +332,17 @@ const BELIEF_OR_CARE = new RegExp([
 ].join('|'), 'i');
 /** Words about health, a disability, a diet or a belief, in the guest's own message. By a list, not by an AI: such a message must not reach one. */
 export const namesPersonalMatter = value => {
-  const text = String(value || '');
+  // Guests send one sentence in two messages ("고기는" / "안 먹어요"): the line between them must not hide the word.
+  const text = `${value || ''}\n${String(value || '').replace(/\s*\n\s*/g, ' ')}`;
   return DIETARY.test(text) || UNWELL.test(text) || INCIDENT.test(text) || BELIEF_OR_CARE.test(text);
 };
 /** For the alert: somebody may be hurt or ill, by the same words that put 119 and 112 first. */
 export const soundsHurt = (value, earlier = []) => maybeUnwell(value, earlier.filter(text => typeof text === 'string'));
-/** The answer to such a message without an AI: the entry about food or wheelchairs when its word is there, the hand-over, and 119 and 112 first. */
+/**
+ * The answer to such a message without an AI: the hand-over, 119 and 112 first, and the entry about food (FOOD-2) or wheelchairs (CAR-6) when its word is there.
+ * FOOD-2 is part of the hand-over on purpose, not an answer to the question: it says that our team checks the food together with the guest and that we cannot
+ * promise that a restaurant is certified or suitable. No other entry, no price and no menu goes to such a message, and our team is always told.
+ */
 export function personalMatterReply({ customerText, earlier = [] }) {
   const text = String(customerText || '');
   const ids = /wheel ?chair|휠체어|車椅子|車いす|轮椅|輪椅/i.test(text) ? 'CAR-6' : 'none';

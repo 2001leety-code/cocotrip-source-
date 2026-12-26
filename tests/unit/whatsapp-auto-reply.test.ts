@@ -408,13 +408,13 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     expect(context.sent[1].text).not.toMatch(/1\. How many suitcases/);
     expect(context.sent[1].text).not.toContain(byId.get('CAR-3')?.en);
   });
-  it('a choice does not start the 30 minutes of its list again, and a list that never went out gives no choice', async () => {
+  it('a choice uses its list up, and a list that never went out gives no choice', async () => {
     const context = setup();
     await context.ask('We stay at the Zerqon hotel, how many suitcases fit in the van?');
     context.advance(20 * 60_000);
     await context.ask('1');
     expect(context.sent[1].text).toContain(byId.get('CAR-3')?.en);
-    context.advance(20 * 60_000);
+    context.advance(60_000);
     await context.ask('1');
     expect(context.sent[2].text).not.toContain(byId.get('CAR-3')?.en);
     const failed = setup();
@@ -426,7 +426,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     expect(failed.sent[1].text).not.toContain(byId.get('CAR-3')?.en);
   });
   it('knows a request for a person in "I need a human", and not in "do we need a guide"', () => {
-    for (const text of ['I need a human', 'get me an agent please', 'I want to talk to a human']) expect(WANTS_PERSON.test(text), text).toBe(true);
+    for (const text of ['I need a human', "I'd like a human", 'get me an agent please', 'I want to talk to a human']) expect(WANTS_PERSON.test(text), text).toBe(true);
     for (const text of ['do we need an english guide', 'are you a human or a bot?', 'do I need a visa']) expect(WANTS_PERSON.test(text), text).toBe(false);
   });
   it('what follows within two minutes stays out too: an account can come in two messages', async () => {
