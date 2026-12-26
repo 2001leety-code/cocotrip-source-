@@ -367,8 +367,14 @@ describe('보이는 줄과 더 보기', () => {
     expect(both({ tip: 'Not matched to diet.' })[0]).toEqual(says('Not matched to diet.'));
     expect(both({ tip: '육수에 새우가 들어가요.' })[0]).toEqual(says('육수에 새우가 들어가요.'));
     expect(both({ tip: 'Not matched to dietary restrictions.' })[0]).toEqual(says('Not matched to dietary restrictions.'));
-    // 재료 자랑은 주의가 아니다
-    for (const tip of ['Famous for shrimp dumplings.', '새우튀김이 유명해요.', '黒豚が名物です。']) { const p = rowsOf(noodles({ tip, tip_en: '' })); expect(p.alert, tip).toBeNull(); expect(p.say, tip).not.toBeNull(); }
+    // 어떤 말투든 알레르기 재료가 나오면 권하지 않는다. 자랑이어도 같다
+    for (const tip of ['Do not order if you are sensitive to peanuts.', '땅콩은 빼 드릴 수 없습니다.', 'Famous for shrimp dumplings.', '새우튀김이 유명해요.', 'えびが名物です。', '招牌是花生面。']) {
+      expect(both({ tip })[0], tip).toEqual(says(tip));
+      expect(both({ tip: 'Try the house noodles.', tip_en: tip }).slice(0, 2), tip).toEqual([says(tip), says('Try the house noodles.')]);
+    }
+    // 고기 자랑은 주의가 아니고, 조심하라는 말까지 있으면 주의다
+    for (const tip of ['Famous for beef bulgogi.', '돼지갈비가 유명해요.', '黒豚が名物です。']) { const p = rowsOf(noodles({ tip, tip_en: '' })); expect(p.alert, tip).toBeNull(); expect(p.say, tip).not.toBeNull(); }
+    expect(both({ tip: 'The broth contains pork.' })[0]).toEqual(says('The broth contains pork.'));
     // 구경하는 곳의 술(미술관), 굴(동굴), 물고기 이야기는 음식 주의가 아니다
     for (const reservation_note of ['미술관은 예약이 필요해요. 동굴 안은 미끄러우니 조심하세요.', 'Fish feeding show tickets sell out.']) {
       expect(rowsOf(noodles({ category: 'culture', tip: '', tip_en: '', reservation_required: true, reservation_note })).alert, reservation_note).toBeNull();
@@ -377,6 +383,7 @@ describe('보이는 줄과 더 보기', () => {
     const p = guide(planOf([dayOf([noodles({ recommended_items: ['House noodles'] })])], { input: { ...full.input, allergies: ['peanut'] } })).days[0].places[0];
     expect(p.say).toBeNull();
     expect(p.more.map((m) => m.value)).not.toContain('House noodles');
+    expect(p.more.filter((m) => m.label === 'Tip')).toEqual([]); // 도움말도 확인 안 된 글로
   });
 
   it('인증이 아닌 곳, 확인하지 못한 곳, 식이를 적은 손님의 식당은 첫 화면에서 알린다', () => {

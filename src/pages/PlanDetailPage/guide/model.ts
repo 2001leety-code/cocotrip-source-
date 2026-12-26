@@ -340,14 +340,15 @@ const FOOD_LIMIT = /\b(?:pork|beef|shellfish|shrimp|peanuts?|nuts?|lactose|dairy
 // 코스 자료가 동네 소개 끝에 기계로 붙인 꼬리("matched to diet"). 맞췄다는 뜻이 될 수 있고 주의도 아니어서 이 꼬리만 떼어 낸다.
 const COURSE_TAIL = /[\s,]*[(（]?\s*(?:(?<!\bnot )matched (?:to|by) (?:dietary needs|diet)|(?:중\s*)?식이 제약 매칭|[をと]?食事制限と?マッチング|按饮食偏好匹配)\s*[)）]?(?=\s*[.。]?\s*$)/i;
 const noteText = (value: unknown) => plainText(value).replace(COURSE_TAIL, '').replace(/^[\s.。]+$/, '').replace(/\s+[\u2013\u2014]+\s+/g, ', ');
-// 재료를 조심하라는 말. 도움말은 재료 자랑일 때가 많고("새우튀김이 유명해요") 구경하는 곳은 먹는 이야기가 아닐 때가 많아("수족관 물고기") 조심하라는 낱말까지 있을 때만,
-// 식당의 예약과 입장 안내는 재료 이름만 있어도 주의로 본다.
-const INGREDIENT = /\b(?:pork|beef|lard|shellfish|shrimps?|prawns?|crab|oysters?|clams?|fish|seafood|peanuts?|(?:tree\s?)?nuts?|cashews?|almonds?|walnuts?|pistachios?|sesame|soy|wheat|flour|buckwheat|dairy|lactose|milk|cheese|eggs?|honey|alcohol)\b|돼지고기|소고기|쇠고기|땅콩|견과|캐슈|아몬드|호두|갑각류|새우|조개|해산물|생선|참깨|대두|밀가루|메밀|우유|유제품|유당|치즈|계란|달걀|(?<![가-힣])(?:굴|잣|꿀|술)|豚|牛肉|落花生|ピーナッツ|ナッツ|えび|エビ|海老|かに|カニ|貝|魚|ごま|大豆|小麦|そば|牛乳|乳製品|卵|猪肉|花生|坚果|虾|蟹|贝|海鲜|芝麻|小麦|荞麦|牛奶|乳制品|鸡蛋/i;
+// 식당 글에 알레르기를 잘 일으키는 재료가 나오면 말투를 따지지 않는다. 자랑("새우만두가 유명해요")인지 주의("땅콩은 빼 드릴 수 없어요")인지 낱말로 가르면 늘 놓치는 말이 있었다.
+// 고기와 술, 그리고 구경하는 곳의 글("수족관 물고기")은 조심하라는 낱말까지 있을 때만 주의로 본다.
+const ALLERGEN = /\b(?:shellfish|shrimps?|prawns?|crab|oysters?|clams?|fish|seafood|peanuts?|(?:tree\s?)?nuts?|cashews?|almonds?|walnuts?|pistachios?|sesame|soy|wheat|flour|buckwheat|dairy|lactose|milk|cheese|eggs?|honey|squid|octopus|abalone|mackerel|tofu)\b|땅콩|견과|캐슈|아몬드|호두|갑각류|새우|조개|해산물|생선|고등어|오징어|문어|낙지|전복|게장|꽃게|대게|두부|참깨|대두|밀가루|메밀|우유|유제품|유당|치즈|계란|달걀|(?<![가-힣])(?:굴|잣|꿀)|落花生|ピーナッツ|ナッツ|えび|エビ|海老|かに|カニ|貝|魚|ごま|大豆|小麦|そば|牛乳|乳製品|卵|花生|坚果|虾|蟹|贝|海鲜|芝麻|小麦|荞麦|牛奶|乳制品|鸡蛋/i;
 const WARNING = /\bwarning\b|\bcaution\b|\b(?:made|cooked|fried|prepared|served) (?:with|in|from)\b|\bused?\b|\buses\b|\bincludes?\b|\bcontains?\b|\bcontaining\b|\btraces?\b|\bavoid\b|\bcareful\b|\bbeware\b|\bintoleran|(?:can(?:no|')?t|do(?:n't| not)|never|not)\s+(?:eat|have|safe)|못\s?(?:먹|드)|안\s?(?:먹|드)|경고|써요|씁니다|사용|피하|주의|조심|들어\s?(?:있|가|갑)|함유|포함|含|警告|使用|使って|使い|用了|入って|避け|注意|食べられ|食べない|不能吃|不吃|忌|避免|小心/i;
-const talksFood = (field: string, text: string, eating: boolean) => DIET_TALK.test(text) || (INGREDIENT.test(text) && ((eating && !field.startsWith('tip')) || WARNING.test(text)));
+const MEAT = /\b(?:pork|beef|lard|chicken|alcohol|wine)\b|돼지|소고기|쇠고기|닭고기|(?<![가-힣])술|豚|牛肉|鶏|酒|猪肉|鸡肉/i;
+const talksFood = (text: string, eating: boolean) => DIET_TALK.test(text) || (eating && ALLERGEN.test(text)) || (WARNING.test(text) && (ALLERGEN.test(text) || MEAT.test(text)));
 const isEating = (kind: GuideKind) => kind === 'eat' || kind === 'cafe';
 /** 이 장소의 글 어디든 음식을 가리는 이야기가 있는가. 가린 식당의 글은 우리가 쓴 안내라 세지 않는다. */
-const talksDiet = (stop: Raw) => stop._no_place !== true && NOTE_FIELDS.some((field) => talksFood(field, noteText(stop[field]), isEating(kindOf(stop))));
+const talksDiet = (stop: Raw) => stop._no_place !== true && NOTE_FIELDS.some((field) => talksFood(noteText(stop[field]), isEating(kindOf(stop))));
 
 const ROW_LETTERS = 60;
 const won = (krw: number) => `₩${Math.round(krw).toLocaleString('en-US')}`;
@@ -366,12 +367,12 @@ function wordsFor(stop: Raw, kind: GuideKind, act: GuideAct, until: string | nul
   // 서버 등급 가운데 "인증 아님"을 알리는 두 문구만 옮긴다. 인증했다는 문구는 싣지 않는다.
   const unproven = [...new Set(list(stop.dietary_evidence).map((e) => raw(e).verification_status))].filter((s) => s === 'muslim_friendly' || s === 'vegan_options');
   const mentioned = talksDiet(stop);
-  // 음식을 가리는 글은 맨 위에 "플랜에 적힌 글, 확인 안 됨"이라는 이름으로 싣고 빈 글을 돌려준다. 그런 식당의 도움말도 권하는 글일 수 있어 같은 이름을 붙인다.
+  // 음식을 가리는 글은 맨 위에 "플랜에 적힌 글, 확인 안 됨"이라는 이름으로 싣고 빈 글을 돌려준다. 그런 식당과 못 먹는 것을 적은 손님의 도움말은 권하는 글일 수 있어 같은 이름을 붙인다.
   const warnings: string[] = [];
   const others: string[] = [];
   const asWritten = (field: string) => {
     const text = noteText(stop[field]);
-    const into = talksFood(field, text, eating) ? warnings : mentioned && eating && field.startsWith('tip') ? others : null;
+    const into = talksFood(text, eating) ? warnings : (mentioned || dietGuest) && eating && field.startsWith('tip') ? others : null;
     if (into && text && !into.includes(text)) into.push(text);
     return into ? '' : text;
   };
