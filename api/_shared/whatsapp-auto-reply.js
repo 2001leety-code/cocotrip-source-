@@ -47,7 +47,6 @@ const CONTINUES_MS = 2 * 60_000;
 const MENU_MS = 30 * 60_000;
 const SESSION_ROWS = 200;
 const CONTEXT_REPLIES = 3;
-const MAX_QUESTION_ROWS = 6;
 const NOT_A_QUESTION = new Set(['system', 'reaction']);
 const DONE = new Set(['sent', 'unknown', 'sending', 'answering']);
 
@@ -142,7 +141,6 @@ async function claim(input) {
     const inSession = turn.mine.filter(row => row.data.text && DONE.has(row.data.status)).length;
     const stop = !turn.envelope ? 'NOT_ALLOWED' : !open ? 'OFF' : turn.staffActive ? 'STAFF_ACTIVE' : turn.paused ? 'PERSON_ASKED'
       : turn.full || inSession >= limits.session || used[0] >= limits.day || used[1] >= limits.month ? 'LIMIT' : '';
-    const question = waiting.slice(-MAX_QUESTION_ROWS);
     const before = turn.mine.filter(row => row.data.text && DONE.has(row.data.status)).slice(-CONTEXT_REPLIES);
     // What the guest wrote in the last two minutes and no AI was allowed to read belongs to this question as well.
     const near = turn.mine.filter(row => row.data.named === true && row.data.status !== 'waiting' && waiting[0].data.sourceAtMs - row.data.sourceAtMs <= CONTINUES_MS);
@@ -162,10 +160,10 @@ async function claim(input) {
     const textOf = rows => rows.map(row => texts.get(row.id) || '').filter(text => text.trim()).join('\n');
     // Even that order can be wrong within one second, so there every two messages are judged both ways round.
     const inAnyOrder = (rows, judge) => judge(textOf(rows)) || rows.some(a => rows.some(b => a !== b && a.data.sourceAtMs === b.data.sourceAtMs && judge(textOf([a, b]))));
-    const asked = textOf(question);
-    // All of the waiting messages are judged as one, also those that are too many for the question itself.
+    // All of the waiting messages are judged and answered as one: an answer to a part of them would close the rest as well.
+    const asked = textOf(waiting);
     const named = inAnyOrder(waiting, keepFromAi);
-    // Judged over all of it: the word about health can stand in a message that is too old for the question itself.
+    // Judged over all of it: the word about health can stand in an earlier message.
     const told = [...turn.mine.filter(row => near.includes(row) || before.includes(row) || answered.includes(row) || unjudged.includes(row)), ...waiting];
     // Kept on the row, so it holds for the whole consultation, also when a person was asked for, a reply did not go out or its text is gone.
     const care = turn.mine.some(row => row.data.care === true) || inAnyOrder(told, namesCare);
@@ -188,7 +186,7 @@ async function claim(input) {
     refs.forEach(({ ref }, index) => tx.set(ref, { count: used[index] + 1, updatedAtMs: nowMs }));
     return { stop: '', translatable, waiting: waiting.length, ids, personal, care, first: inSession === 0, lastLanguage: before.length ? before.at(-1).data.language : '',
       question: asked, chosen: menuChoice(asked, menu), wantsPerson: waiting.some(row => WANTS_PERSON.test(texts.get(row.id) || '')),
-      nonText: question.some(row => !texts.get(row.id).trim()),
+      nonText: waiting.some(row => !texts.get(row.id).trim()),
       earlier: before.map(row => texts.get(row.id)),
       // A question can name an illness in one message and go on in the next: only the whole one was judged, so its parts stay out as well.
       earlierForAi: before.filter(row => row.data.personal !== true).map(row => texts.get(row.id)) };

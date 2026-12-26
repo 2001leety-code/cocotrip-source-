@@ -298,6 +298,7 @@ describe('mails that the bot leaves to a person', () => {
   });
   it('somebody may be hurt: it rings at once, without the guest\'s words', async () => {
     const context = await leaves({ body: 'There was an accident and my son is bleeding' }, 'PERSONAL');
+    expect(context.rows()).toMatchObject([{ personal: true }]);
     expect(context.alerts).toHaveLength(1);
     expect(context.alerts[0]).toContain('메일 답이 필요한 글 1건');
     expect(context.alerts[0]).toContain('다쳤을 수 있습니다');
@@ -321,6 +322,8 @@ describe('no loop, no second voice', () => {
     await context.run();
     expect(context.box.sent).toHaveLength(1);
     expect(context.rows().filter(row => row.status === 'handed')).toMatchObject([{ reason: 'CONVERSATION' }]);
+    // No AI has read the second one: not for the answer and not for the translation.
+    expect([context.prompts.length, context.translations.length]).toEqual([1, 1]);
   });
   it('the name alone under the signature mark, and an HTML part that says the same, are no reason to leave it', async () => {
     const context = setup();
@@ -494,6 +497,7 @@ describe('who really sent it', () => {
     ['in a comment inside a comment', 'mx.google.com; spf=pass (a (b) ; dmarc=pass header.from=gmail.com) smtp.mailfrom=x@evil.example'],
     ['in quoted words', 'mx.google.com; spf=pass smtp.mailfrom="; dmarc=pass header.from=gmail.com"'],
     ['after another verdict', 'mx.google.com; spf=pass smtp.mailfrom=x dmarc=pass header.from=gmail.com'],
+    ['with two domains', 'mx.google.com; dmarc=pass header.from=gmail.com header.from=evil.example'],
     ['with a comment that never ends', 'mx.google.com; spf=pass (x; dmarc=pass header.from=gmail.com'],
   ])('a verdict %s is the sender\'s own words', (_, value) => { expect(senderProven(header(value), GUEST)).toBe(false); });
   it('two verdicts in one line prove nothing', () => { expect(senderProven(header(`${proven('gmail.com')}; dmarc=pass header.from=gmail.com`), GUEST)).toBe(false); });

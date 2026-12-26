@@ -86,7 +86,7 @@ export function senderProven(headers, address) {
   if (!/^\s*mx\.google\.com\s*;/i.test(first)) return false;
   let bare = first.replace(/"[^"]*"/g, ' ');
   for (let before = ''; before !== bare;) { before = bare; bare = bare.replace(/\([^()]*\)/g, ' '); }
-  if (/["()]/.test(bare)) return false;
+  if (/["()]/.test(bare) || (bare.match(/header\.from=/gi) || []).length !== 1) return false;
   const verdicts = [...bare.matchAll(/;\s*dmarc=([a-z]+)\b([^;]*)/gi)];
   const from = verdicts.length === 1 ? verdicts[0][2].match(/\sheader\.from=([^\s;]+)/i) : null;
   return Boolean(from) && verdicts[0][1].toLowerCase() === 'pass' && from[1].toLowerCase() === domainOf(address);
@@ -237,9 +237,9 @@ async function answerMail(input) {
   if (soundsHurt(everything)) {
     const rang = await alert('danger', { count: 1, channel: 'email' }).catch(() => false);
     // alertOwed: the alert did not get out, so alertStuckAutoReplies tries it again every 5 minutes.
-    return hand('PERSONAL', rang === true ? {} : { reason: 'danger', alertOwed: true });
+    return hand('PERSONAL', { personal: true, ...(rang === true ? {} : { reason: 'danger', alertOwed: true }) });
   }
-  if (namesCare(everything)) return hand('PERSONAL');
+  if (namesCare(everything)) return hand('PERSONAL', { personal: true });
   if (WANTS_PERSON.test(everything) || everything.split('\n').some(line => WANTS_PERSON.test(line))) return hand('PERSON_ASKED');
   if (asksForChange(everything)) return hand('CHANGE_ASKED');
   const name = nameOf(headerValues(mail.headers, 'from')[0]);
@@ -249,19 +249,21 @@ async function answerMail(input) {
   const asked = guestQuestion(mail.text, name);
   const question = `${data.gmailReply.subject}\n${asked}`;
   if (!asked || keepFromAi(question) || mayNameSomebody(question, name)) return hand('NOT_FOR_AI');
+  // Somebody may have answered in Gmail itself, or the guest wrote again: such a conversation is a person's. Asked before any AI reads the mail, and once more before the send.
+  const alone = async () => {
+    try {
+      const thread = await (await openGmail())(`threads/${encodeURIComponent(data.providerThreadId)}`, [['format', 'minimal'], ['fields', 'messages(id)']], 'thread');
+      return Array.isArray(thread?.messages) && thread.messages.length === 1 && thread.messages[0]?.id === data.providerMessageId;
+    } catch { return false; } // not known = not alone
+  };
+  if (!await alone()) return hand('CONVERSATION');
   if (!await isOpen()) return hand('OFF');
   const translating = translate({ messageId, text: asked, storedText: data.text }).catch(() => {});
   try {
     const answer = await decideAnswer({ question, personal: false, earlier: [], earlierForAi: [] }, { createModel, recordUsage });
     // Certain = the manual answers all of it and nobody has to look at it. A half answer or "our team will check" is a person's work here.
     if (answer.escalate || !answer.entries.length || !LANGUAGES.includes(answer.language)) return await hand('NOT_CERTAIN', { gap: answer.gap === true });
-    // Somebody may have answered in Gmail itself, or the guest wrote again. The read is the last one before the send.
-    let alone = false;
-    try {
-      const thread = await (await openGmail())(`threads/${encodeURIComponent(data.providerThreadId)}`, [['format', 'minimal'], ['fields', 'messages(id)']], 'thread');
-      alone = Array.isArray(thread?.messages) && thread.messages.length === 1 && thread.messages[0]?.id === data.providerMessageId;
-    } catch { /* not known = not alone */ }
-    if (!alone) return await hand('CONVERSATION');
+    if (!await alone()) return await hand('CONVERSATION');
     const text = mailText(answer.reply, answer.language);
     const { stop, envelope, approvedAtMs } = await approve({ ...input, open: await isOpen(), answer, language: answer.language, text });
     if (stop) return await hand(stop);

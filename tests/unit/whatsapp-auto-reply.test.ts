@@ -159,6 +159,13 @@ describe('a question the manual answers', () => {
     expect(context.rows().map(row => row.status)).toEqual(['sent', 'sent', 'sent']);
     expect(context.rows().every(row => row.needsStaff === false)).toBe(true);
   });
+  it('a question before seven more messages is read with them, because the reply closes them all', async () => {
+    const context = setup();
+    for (const text of ['Do you have a child seat?', 'Also', 'one more thing', 'please', 'tell me', 'when you can', 'thank you', 'is there WiFi?']) await context.post(text);
+    await context.settle();
+    expect(context.sent).toHaveLength(1);
+    expect(context.prompts[0]).toContain('Do you have a child seat?');
+  });
   it('the same delivery twice is answered once', async () => {
     const context = setup();
     await context.ask('Is there WiFi in the van?', 'wamid.same');
