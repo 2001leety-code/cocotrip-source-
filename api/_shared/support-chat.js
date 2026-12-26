@@ -283,6 +283,15 @@ export function buildChatInstruction(entries) {
   return `${RULES}\n\nENTRIES:\n${entries.map(item => `[${item.id}] ${item.en}`).join('\n')}\n\nHAND OVER (the team answers these):\n${CHAT_HANDOFF.map(line => `- ${line}`).join('\n')}`;
 }
 
+// Late at night or early in the morning, for the question whether we drive then. A bare "3:30" can be the afternoon, so it does not count.
+const NIGHT_ENTRY = 'AIR-11';
+const AT_NIGHT = new RegExp([
+  '\\b(?:12|0?[1-5])(?:[:.]\\d\\d)? ?a\\.?m\\b|\\b(?:9|10|11)(?:[:.]\\d\\d)? ?p\\.?m\\b|(?<![\\d:.])(?:0[0-5]|2[1-4]):[0-5]\\d(?![\\d:])|\\bmidnight\\b|\\blate(?: at)? night\\b|\\bmiddle of the night\\b|\\bred[- ]?eye\\b|\\bovernight flight|\\bearly (?:in the )?morning\\b',
+  '새벽|심야|자정|한밤|밤늦|늦은 ?밤|밤 ?(?:9|10|11|12|아홉|열) ?시|밤 ?열(?:한|두) ?시',
+  '深夜|夜中|早朝|未明|明け方|夜遅|午前 ?[0-5０-５一二三四五] ?時|夜 ?(?:9|10|11|12) ?時',
+  '凌晨|半夜|午夜|清晨|夜里|夜裡|红眼|紅眼|晚上 ?(?:9|10|11|12|九|十|十一|十二) ?[点點]',
+].join('|'), 'i');
+
 const HISTORY_MESSAGES = 8;
 const HISTORY_CHARS = 600;
 /** 앞 대화는 화면이 보낸 글이라 믿지 않는다: 짧게 잘라 자료로만 준다. */
@@ -403,7 +412,11 @@ export function composeChatReply({ raw, entries, customerText, earlier = [], onT
   const byId = new Map(entries.map(item => [item.id, item]));
   const known = Boolean(choice) && choice.ids.every(id => byId.has(id));
   const ids = known ? choice.ids : [];
-  const danger = Boolean(choice?.ids.includes(EMERGENCY_ENTRY)) || maybeUnwell(text, said(earlier));
+  const unwell = maybeUnwell(text, said(earlier));
+  const danger = Boolean(choice?.ids.includes(EMERGENCY_ENTRY)) || unwell;
+  // "We are at the hotel since 8:50 and there is no van": Claude picked INFO-6 for it (2026-12-27). 119 and 112 stay on top; under them the guest still reads
+  // to contact the driver and to wait there. With words of a hurt or an ill person it stays the usual hand-over.
+  const waiting = onTheSpot && !unwell;
   // The shop's tax answer goes out when the model picked it or the message says "tax refund" itself. A tax word further away ("is VAT included? until when
   // do I get it all back?") can be the tax in our own price: then GIVE_BACK, where the shop's tax is one of the cases.
   const tax = (ids.includes(TAX_ENTRY) || text.search(TAX_REFUND) !== -1) && byId.has(TAX_ENTRY);
@@ -418,6 +431,11 @@ export function composeChatReply({ raw, entries, customerText, earlier = [], onT
   const answers = known && ['answer', 'partial'].includes(choice.status);
   const picked = answers ? ids.filter(id => !(id === TAX_ENTRY && tax) && !(id === LOST_ENTRY && back) && ![EMERGENCY_ENTRY, QUOTE_ENTRY].includes(id) && !/^(?:CXL|CHG)-/.test(id)) : [];
   const kept = picked.slice(0, CHAT_MAX_ENTRIES).filter(id => !(danger && sellsOnline(byId.get(id))));
+  // "Which airports?" is no answer to "can you pick us up at 2 am?": Claude picked AIR-1 without AIR-11 (2026-12-27). The night answer goes first.
+  if (kept.includes('AIR-1') && !ids.includes(NIGHT_ENTRY) && byId.has(NIGHT_ENTRY) && !danger && !waiting && AT_NIGHT.test(text)) {
+    kept.unshift(NIGHT_ENTRY);
+    kept.length = Math.min(kept.length, CHAT_MAX_ENTRIES);
+  }
   // Food safety: a message that names a diet or an allergy always gets the entry that promises nothing.
   if (known && dietary && !kept.includes(FOOD_ENTRY) && byId.has(FOOD_ENTRY)) kept.push(FOOD_ENTRY);
   const quote = answers && !danger && (ids.includes(QUOTE_ENTRY) || kept.some(id => sellsOnline(byId.get(id))));
@@ -435,9 +453,9 @@ export function composeChatReply({ raw, entries, customerText, earlier = [], onT
   const partial = !known || quote || choice.status !== 'answer' || kept.length < picked.length || (dietary && !ids.includes(FOOD_ENTRY))
     || (givenMoney && !tax) || (tax && (asksBack(text) || asksRefundOrChange(text) || GAVE_MONEY.test(text.replace(TAX_REFUND, ' '))));
   const whole = !(changes || back || tax || kept.length || quote);
-  if (whole) blocks.push(onTheSpot && !danger ? ON_THE_SPOT_REST : HANDOFF_REPLY);
+  if (whole) blocks.push(waiting ? ON_THE_SPOT_REST : HANDOFF_REPLY);
   if (givenMoney && !tax && !changes && !back) blocks.push(...(TAX_WORDS.test(text) ? [SHOP_TAX, WRONG_CHARGE, OWN_CANCEL] : [WRONG_CHARGE, OWN_CANCEL, SHOP_TAX]));
-  if (!whole && partial && !quote && !changes && !back) blocks.push(onTheSpot && !danger ? ON_THE_SPOT_REST : CHAT_REST);
+  if (!whole && partial && !quote && !changes && !back) blocks.push(waiting ? ON_THE_SPOT_REST : CHAT_REST);
   const staff = whole || changes || back || tax || partial || danger || givenMoney || kept.some(id => NEEDS_STAFF.has(id));
   const shown = [...(tax && !changes ? [TAX_ENTRY] : []), ...kept];
   const why = !choice ? 'AI 답 형식이 맞지 않아 넘김' : !known ? '매뉴얼에 없는 번호를 골라 넘김' : danger ? '아프거나 다쳤을 수 있음'
