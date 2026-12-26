@@ -207,7 +207,7 @@ button.pg-slip { display: flex; flex-direction: column; align-items: stretch; ju
 .pg-sheet-x svg, .pg-driver-x svg { width: 24px; height: 24px; }
 .pg-driver { position: absolute; inset: 0; overflow: hidden; background: #fffdf9; color: var(--pg-ink); }
 .pg-driver-paper { position: absolute; left: 50%; top: 50%; height: 390px; margin-top: -195px; transform: rotate(90deg); font-family: var(--pg-hangul), sans-serif; text-align: center; }
-.pg-veil-root { position: fixed; inset: 0; z-index: 60; color: var(--pg-ink); }
+.pg-veil-root { position: fixed; inset: var(--cookie-notice-height, 0px) 0 0; z-index: 60; color: var(--pg-ink); }
 .pg-veil-root button { border: 0; background: none; padding: 0; cursor: pointer; }
 .pg-flat .pg-driver-paper { left: 0; top: 0; margin: 0; transform-origin: 0 0; }
 .pg-driver-ask { height: 58px; background: var(--pg-gold); font-weight: 900; font-size: 32px; line-height: 56px; }

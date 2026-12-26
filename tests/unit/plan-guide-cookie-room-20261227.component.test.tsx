@@ -39,8 +39,12 @@ describe('쿠키 안내와 하루 안내', () => {
     expect(readConsent()).toBe('dismissed');
   });
 
-  it('하루 안내는 그 높이만큼 아래에서 시작한다', () => {
+  it('하루 안내와 기사님께 보이는 종이는 그 높이만큼 아래에서 시작한다', () => {
     const css = readFileSync('src/pages/PlanDetailPage/guide/guide.css', 'utf8');
+    // 화면을 새로 덮는 것은 모두 안내를 비켜야 한다. 종이만 맨 위에서 시작하면 주소와 닫기 단추가 가린다.
+    const covers = css.match(/position: fixed; inset: [^;]+;/g)!;
+    expect(covers).toHaveLength(2);
+    for (const cover of covers) expect(cover).toContain('var(--cookie-notice-height, 0px) 0 0');
     expect(css).toMatch(/\.pg-root \{[^}]*position: fixed; inset: var\(--cookie-notice-height, 0px\) 0 0;/);
   });
 
@@ -57,13 +61,36 @@ describe('쿠키 안내와 하루 안내', () => {
     await new Promise((done) => { setTimeout(done, 20); });
     const tall = () => (root.querySelector('.pg-phone') as HTMLElement).style.height;
     expect(tall()).toBe('780px');
+    // 넘어가는 중에 안내가 뜨면 넘어간 뒤에 맞춘다.
+    (root.querySelector('.pg-corner') as HTMLElement).click();
     height = 610;
     watchers.find((w) => w.node === root)!.run();
+    expect(tall()).toBe('780px');
     await new Promise((done) => { setTimeout(done, 20); });
     expect(tall()).toBe('610px');
-    expect(root.querySelector('h1')!.textContent).toContain('Day two');
+    expect(root.querySelector('h1')!.textContent).toContain('Day one');
     view.destroy();
     expect(watchers.some((w) => w.node === root)).toBe(false);
+    root.remove();
+  });
+
+  it('낮은 폰에서는 기사님께 보이는 종이를 보이는 자리에 맞춘다', async () => {
+    vi.useRealTimers();
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(554);
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    Object.defineProperty(root, 'clientWidth', { get: () => 360 });
+    Object.defineProperty(root, 'clientHeight', { get: () => 450 });
+    const place = { key: 'a', kind: 'place', act: 'see', name: 'A', short: 'A', nameKo: '지어낸 곳', time: '', until: null, lat: null, lng: null, addressKo: '지어낸로 1', photo: null, rows: [], more: [], alert: null, say: null } as unknown as GuidePlan['days'][0]['places'][0];
+    const leg = { mode: 'ride', minutes: 7, estimated: true, steps: [], naverUrl: null, googleUrl: null, train: null, fromHere: { naverUrl: null, googleUrl: null } } as unknown as GuidePlan['days'][0]['legs'][0];
+    const view = mountGuide(root, { guide: { planId: 'invented', lang: 'en', days: [{ index: 0, date: null, title: 'Day', label: 'Day 1', places: [place], legs: [leg], home: null }] }, who: 'u-me', at: { screen: 'way', day: 0, stop: 0 }, onMove: () => undefined, onFullPlan: () => undefined });
+    await new Promise((done) => { setTimeout(done, 40); });
+    (root.querySelector('.pg-slip') as HTMLElement).click();
+    const paper = root.querySelector('.pg-driver-paper') as HTMLElement;
+    expect(paper.closest('.pg-veil-root')).toBeTruthy();
+    expect(Math.round(parseFloat(paper.style.width) * (360 / 390))).toBe(450);
+    view.destroy();
     root.remove();
   });
 });
