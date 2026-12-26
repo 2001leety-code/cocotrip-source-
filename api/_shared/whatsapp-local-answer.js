@@ -31,14 +31,17 @@ const KIND = new Map(CONCEPTS.map(c => [c.name, c.kind]));
 // A way to reach somebody, by its shape: no answer and no menu, a person reads it.
 const CONTACT_SHAPE = /@|https?:|\bwww\.|[a-z0-9]_[a-z0-9]|\d(?:[\s().-]{0,2}\d){6,}|\b[a-z]{2,}\d{2,}\b|\b\d{3,}[a-z]{2,}\b|\b[a-z]+[.-][a-z]+\b(?<!wi-fi|e-arrival|k-eta|t-money|e-sim|check-in|drop-off|pick-up|full-day|day-trip|one-time|one-off|auto-renew)/iu;
 const WORD_END = /^(?:'?s|es|e?d|ing|e?rs?|ly|'s)?$/;
-const PARTY = /\b(?:for |are |were )?(\d{1,2}) ?(?:people|persons?|adults?|pax|guests?|of us|girls|boys|friends|ppl)\b|(?:大人|성인|어른)? ?(\d{1,2}) ?(?:명|인(?!승)|名|人|位|个人|個人)/giu;
+const PARTY = /\b(?:family|group|party) of (\d{1,2})\b(?! ?(?:people|adults?|guests?|friends?))|\b(?:for |are |were )?(\d{1,2}) ?(?:people|persons?|adults?|pax|guests?|of us|girls|boys|friends|ppl)\b|(?:大人|성인|어른)? ?(\d{1,2}) ?(?:명|인(?!승)|名|人|位|个人|個人)/giu;
 const CJK_LETTER = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu;
 const OTHER_LETTER = /(?![\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}a-z])\p{L}/gu;
 // The fixed price of a day tour is for one Staria with up to 7 guests. A larger number, a larger vehicle or a number that nobody explains: the booking page and our team.
 const BIG_PARTY = /\b(?:eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|eighteen|twenty|thirty|dozen|sprinters?|solati|minibus|mini ?bus|bus(?:es)?|coach)\b|스프린터|쏠라티|버스|여덟|아홉|열 ?\S{0,2} ?(?:명|분|사람)|스무|단체|スプリンター|バス|団体|[八九十百]\S? ?(?:人|名|位|个|個)|大巴|中巴|巴士|团体|團體/u;
 // A second group of people ("6 people and two more guests"): the sum is a person's work.
-const COUNT_WORD = /\b(?:one|two|three|four|five|six|seven)\b(?! of us)|(?:[한두세네]|다섯|여섯|일곱) ?(?:명|분|사람)|[一二两兩三四五六七] ?(?:人|名|位|个人|個人)/gu;
-const MORE_PEOPLE = /\b(?:more|plus|another|extra|additional)\b|[+&]|\band\b(?= (?:[\w'-]+ ){0,3}(?:people|persons?|adults?|kids?|child\w*|bab\w+|toddlers?|infants?|guests?|friends?|parents|couples?|wife|husband|seniors?|family|brothers?|sisters?|cousins?|teen\w*|mother|father|mom|dad|grand\w+)\b)|명 ?더|추가|[랑과와] ?(?:친구|부모|아이|가족)|もう|さらに|追加|再加|另外|还有|還有|加上/u;
+const COUNT_WORD = /\b(?:one|two|three|four|five|six|seven)\b|(?:[한두세네]|다섯|여섯|일곱) ?(?:명|분|사람)|[一二两兩三四五六七] ?(?:人|名|位|个人|個人)/gu;
+// With a number of people in the message, any other word for people can mean more of them: "6 friends and the two of us", "6명하고 부모님".
+const OTHER_PEOPLE = /\b(?:more|plus|another|extra|additional|us|me|myself|ourselves|people|persons?|adults?|kids?|child\w*|bab(?:y|ies)|toddlers?|infants?|guests?|friends?|parents|couples?|wife|husband|partner|spouse|girlfriend|boyfriend|seniors?|famil(?:y|ies)|brothers?|sisters?|siblings|cousins?|aunts?|uncles?|teen\w*|mother|father|mom|mum|dad|son|sons|daughters?|grand\w+|colleagues?|others)\b|[+&]|(?:명|분|인) ?(?:더|하고|이랑|랑|과|와|에다|이서)|추가|친구|부모|엄마|아빠|어머니|아버지|아이|아기|가족|남편|아내|동생|언니|오빠|누나|もう|さらに|追加|名(?:と|に|、)|人と|私|友達|友人|家族|両親|子ども|子供|夫|妻|再加|另外|还有|還有|加上|[和跟带帶加连連]我|我[和跟]|朋友|父母|家人|家庭|孩子|小孩|老公|老婆|太太/u;
+const COUNTED = /\b(?:one|two|three|four|five|six|seven) (?:people|persons?|adults?|guests?|friends?|of us)\b/u;
+const ONLY_TALK = /\b(?:tell|let|give|send|show|help|quote|email|inform) (?:us|me)\b|\b(?:for|with) (?:us|me)\b(?! (?:and|plus))/gu;
 const languageOf = t => (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(t) ? 'ja' : /\p{Script=Hangul}/u.test(t) ? 'ko' : /\p{Script=Han}/u.test(t) ? 'zh' : 'en');
 
 function analyse(text) {
@@ -46,7 +49,7 @@ function analyse(text) {
   const lang = languageOf(t);
   const spans = [];
   for (const c of COMPILED) for (const m of t.matchAll(c.re)) if (m[0]) spans.push({ name: c.name, from: m.index, to: m.index + m[0].length });
-  for (const m of t.matchAll(PARTY)) spans.push({ name: 'PARTY', from: m.index, to: m.index + m[0].length, n: Number(m[1] || m[2]) });
+  for (const m of t.matchAll(PARTY)) spans.push({ name: 'PARTY', from: m.index, to: m.index + m[0].length, n: Number(m[1] || m[2] || m[3]) });
   // The longer wording wins: "night tour" is not "night", "transport card" is not a "card". The same words can be two concepts.
   spans.sort((a, b) => (b.to - b.from) - (a.to - a.from));
   const kept = [];
@@ -76,7 +79,9 @@ function analyse(text) {
   for (const m of t.matchAll(/\d+/g)) if (!covered[m.index] && !(m[0].length <= 2 || /^20\d\d$/.test(m[0]))) numbers.push(m[0]);
   const parties = kept.filter(s => s.name === 'PARTY');
   const groups = parties.length + (rest.match(COUNT_WORD) || []).length;
-  const smallParty = groups < 2 && !MORE_PEOPLE.test(t) && parties.every(s => s.n > 0 && s.n <= 7) && !BIG_PARTY.test(t) && !/\d/.test(rest);
+  let others = t.replace(ONLY_TALK, ' ').replace(COUNTED, ' ');
+  for (const s of parties) others = others.replace(t.slice(s.from, s.to), ' ');
+  const smallParty = groups < 2 && (!groups || !OTHER_PEOPLE.test(others)) && parties.every(s => s.n > 0 && s.n <= 7) && !BIG_PARTY.test(t) && !/\d/.test(rest);
   return { lang, found, left, cjkLeft, smallParty, contact: CONTACT_SHAPE.test(t) || numbers.length > 0 };
 }
 

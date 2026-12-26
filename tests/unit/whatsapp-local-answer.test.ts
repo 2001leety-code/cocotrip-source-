@@ -56,23 +56,25 @@ describe('what a person decides gets no answer and no list', () => {
 
 describe('what the first review found (2026-12-26)', () => {
   it('the fixed price is for one party of up to 7 in one Staria: everything else goes to the booking page', () => {
-    for (const text of ['How much is the DMZ tour for 4 people?', 'DMZ 투어 5명 얼마예요?', '디엠지 투어 4명 얼마예요?', 'How much is the DMZ tour for three people?']) expect(decide(text).ids, text).toContain('PRICE-DMZ');
+    for (const text of ['How much is the DMZ tour for 4 people?', 'DMZ 투어 5명 얼마예요?', '디엠지 투어 4명 얼마예요?', 'How much is the DMZ tour for three people?', 'Can you tell me the DMZ tour price for 4 people?', 'How much is the DMZ tour for the two of us?', 'what does the DMZ tour cost for a family of 5']) expect(decide(text).ids, text).toContain('PRICE-DMZ');
     for (const text of ['How much is the DMZ tour for eight people?', 'DMZ tour price for a group of 9?', 'DMZツアーは4名＋4名でいくらですか？', 'DMZ tour price for a Sprinter?', 'DMZ 투어 여덟 명 얼마예요?', 'DMZ 투어 12명 얼마예요?', '八个人去DMZ行程多少钱？',
-      'DMZ tour price for 5 adults and 4 guests', 'How much is the DMZ tour for 6 people and two more guests?', 'DMZ tour price for 5 people and my parents', 'DMZ 투어 6명에 두 명 더 얼마예요?', 'DMZツアー6名ともう二人でいくらですか？']) expect(decide(text).ids, text).not.toContain('PRICE-DMZ');
+      'DMZ tour price for 5 adults and 4 guests', 'How much is the DMZ tour for 6 people and two more guests?', 'DMZ tour price for 5 people and my parents', 'DMZ 투어 6명에 두 명 더 얼마예요?', 'DMZツアー6名ともう二人でいくらですか？',
+      'How much is the DMZ tour for 6 friends and the two of us?', '디엠지 투어 6명하고 부모님까지 얼마예요?', 'DMZ tour price for 7 people and me', 'DMZツアーは6名と私たちでいくらですか？', '我和朋友6人去DMZ行程多少钱？']) expect(decide(text).ids, text).not.toContain('PRICE-DMZ');
   });
   it('the weather alone is not a question about a tour that leaves today', () => {
     for (const text of ['오늘 비 와요?', 'Is it raining in Seoul today?', 'is it snowing at nami now', '今天下雨吗？']) expect(decide(text), text).toMatchObject({ decision: 'none', ids: [] });
     for (const text of ['오늘 눈이 많이 오는데 투어 하나요?', '今日は大雪ですがツアーは催行されますか']) expect(decide(text).ids, text).toEqual(['TOUR-48']);
+    expect(decide('Does the Nami Island ferry run in heavy rain?').ids).toEqual(['TOUR-44']);
     // Plain rain changes nothing about where to meet.
     for (const text of ['今日、雨でも明洞の18時のツアーは催行されますか？', '오늘 비가 와도 투어 하나요?']) expect(decide(text).ids, text).toEqual(['TOUR-47']);
     for (const lang of ['ko', 'en', 'ja', 'zh'] as const) expect(byId.get('TOUR-48')?.[lang], lang).toMatch(/명동역|Myeongdong|明洞/);
   });
   it('a word that stops an answer stops it also inside a longer wording', () => {
-    for (const text of ['Do you have a promo code?', '有优惠券吗？', 'T1改到T2可以吗', 'Is there a reduced price for the DMZ tour?', 'Your guide was terrible', 'LINE ID: wifi', '기사님 정말 최악']) expect(decide(text), text).toMatchObject({ decision: 'none', ids: [] });
+    for (const text of ['Do you have a promo code?', '有优惠券吗？', 'T1改到T2可以吗', 'Is there a reduced price for the DMZ tour?', 'Your guide was terrible', 'LINE ID: wifi', '기사님 정말 최악', 'Your WiFi was terrible.']) expect(decide(text), text).toMatchObject({ decision: 'none', ids: [] });
     expect(decide('I want to change some money at the airport first and then meet the driver').ids).toEqual(['AIR-14']);
   });
   it('a word that is only partly known, a "not" and another script are not understood', () => {
-    for (const text of ['How much for a driver, not a guide?', 'tour without a guide how much', 'Pickup at T1, not T2', 'Есть WiFi в машине? wifi in the van']) expect(decide(text).decision, text).not.toBe('answer');
+    for (const text of ['How much for a driver, not a guide?', 'tour without a guide how much', 'Pickup at T1, not T2', 'Pickup at T1 without a stop at T2', 'Есть WiFi в машине? wifi in the van']) expect(decide(text).decision, text).not.toBe('answer');
     expect(decide('Does the driver sell eSIMs at the airport?').ids).not.toContain('AIR-14');
   });
   it('an answer that is past its last day is neither given nor listed', () => {
@@ -114,7 +116,7 @@ describe('the replies', () => {
 describe('words about an illness', () => {
   it('knows epilepsy in the four languages, and does not take "where is it" for something stuck', () => {
     for (const text of ['my son has epilepsy', '아이가 뇌전증이 있어요', '息子はてんかんがあります', '孩子有癫痫', '鱼刺卡在喉咙了', '卡在这里了', '孩子吞了硬币，不知道卡在哪里，怎么叫出租车？', '不知道卡在哪里', '아이가 동전을 삼켰어요', '子供がコインを飲み込んだ',
-      '땅콩 못먹어요. 식사 포함인가요?', '我吃素，午餐包括吗？', '고기는 안 먹어요', '牛肉は食べません', '我不吃猪肉', "we don't eat meat", '고기는\n안 먹어요. 식사 포함인가요?', '信用卡被孩子吞了']) expect(namesPersonalMatter(text), text).toBe(true);
+      '땅콩 못먹어요. 식사 포함인가요?', '我吃素，午餐包括吗？', '고기는 안 먹어요', '牛肉は食べません', '我不吃猪肉', "we don't eat meat", '고기는\n안 먹어요. 식사 포함인가요?', '我不吃\n牛肉，午餐包括吗？', '信用卡被孩子吞了']) expect(namesPersonalMatter(text), text).toBe(true);
     for (const text of ['T-money交通卡在哪里买', '交通卡在什么地方充值', '信用卡在哪里可以用？']) expect(namesPersonalMatter(text), text).toBe(false);
   });
 });

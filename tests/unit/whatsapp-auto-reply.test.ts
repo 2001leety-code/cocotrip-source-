@@ -425,6 +425,17 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     await failed.ask('1');
     expect(failed.sent[1].text).not.toContain(byId.get('CAR-3')?.en);
   });
+  it('a list does not come back when the reply to the choice failed', async () => {
+    const context = setup();
+    await context.ask('We stay at the Zerqon hotel, how many suitcases fit in the van?');
+    context.advance(60_000);
+    await context.ask('1');
+    const id = Object.entries(context.db.__dump()).filter(([path]) => path.startsWith('whatsapp_auto_replies/')).sort(([, a], [, b]) => (b as { sourceAtMs: number }).sourceAtMs - (a as { sourceAtMs: number }).sourceAtMs)[0][0].split('/')[1];
+    await context.db.collection('whatsapp_auto_replies').doc(id).set({ status: 'failed', text: '', menu: [] }, { merge: true });
+    context.advance(60_000);
+    await context.ask('1');
+    expect(context.sent.at(-1)?.text).not.toContain(byId.get('CAR-3')?.en);
+  });
   it('knows a request for a person in "I need a human", and not in "do we need a guide"', () => {
     for (const text of ['I need a human', "I'd like a human", 'get me an agent please', 'I want to talk to a human']) expect(WANTS_PERSON.test(text), text).toBe(true);
     for (const text of ['do we need an english guide', 'are you a human or a bot?', 'do I need a visa']) expect(WANTS_PERSON.test(text), text).toBe(false);

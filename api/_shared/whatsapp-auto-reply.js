@@ -186,9 +186,9 @@ async function claim(input) {
     const named = keepFromAi(textOf(waiting));
     const personal = named || near.length > 0;
     // Judged over all of it: the word about health can stand in a message that is too old for the question itself.
-    const care = namesPersonalMatter(textOf([...near, ...before, ...waiting]));
+    const care = namesPersonalMatter(textOf([...turn.mine.filter(row => near.includes(row) || before.includes(row)), ...waiting]));
     // Only the list that just went out, for 30 minutes. After a choice it is used up: the next "1" can be a number of bags.
-    const listed = before.at(-1)?.data;
+    const listed = turn.mine.filter(row => row.data.status !== 'waiting').at(-1)?.data;
     const listedFor = listed?.status === 'sent' && listed.menuAtMs ? waiting[0].data.sourceAtMs - listed.menuAtMs : -1;
     const menu = listed?.menu && listedFor >= 0 && listedFor <= MENU_MS ? listed.menu : [];
     for (const row of waiting) {

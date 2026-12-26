@@ -319,7 +319,7 @@ function answerFrom(parts, language, escalate, note = '', entries = [], gap = fa
 const maybeUnwell = (value, earlier) => {
   const text = String(value || '').slice(0, 4000);
   const recent = [...earlier.slice(-2).map(one => one.slice(0, 4000)), text].join('\n');
-  const oneLine = text.replace(/\s*\n\s*/g, ' ');
+  const oneLine = joined(text);
   return UNWELL.test(text) || INCIDENT.test(text) || UNWELL.test(oneLine) || INCIDENT.test(oneLine) || (ALLERGY.test(recent) && CONSUMED.test(recent));
 };
 
@@ -330,10 +330,12 @@ const BELIEF_OR_CARE = new RegExp([
   '車椅子|車いす|障害|障がい|妊娠|妊婦|糖尿|インスリン|薬を|服薬|持病|病気|手術|病院|透析|ムスリム|イスラム|礼拝|お祈り|宗教|キリスト教|ラマダン',
   '轮椅|輪椅|残疾|殘疾|残障|怀孕|懷孕|孕妇|孕婦|糖尿|胰岛素|吃药|吃藥|服药|疾病|手术|手術|医院|醫院|透析|忌口|穆斯林|伊斯兰|伊斯蘭|礼拜|禮拜|祷告|禱告|宗教|基督|斋月',
 ].join('|'), 'i');
+// Two messages as one line: without a gap between letters that need none ("我不吃" / "牛肉"), with one everywhere else.
+function joined(value) { return String(value || '').replace(/([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])\s*\n\s*(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])/gu, '$1').replace(/\s*\n\s*/g, ' '); }
 /** Words about health, a disability, a diet or a belief, in the guest's own message. By a list, not by an AI: such a message must not reach one. */
 export const namesPersonalMatter = value => {
   // Guests send one sentence in two messages ("고기는" / "안 먹어요"): the line between them must not hide the word.
-  const text = `${value || ''}\n${String(value || '').replace(/\s*\n\s*/g, ' ')}`;
+  const text = `${value || ''}\n${joined(value)}`;
   return DIETARY.test(text) || UNWELL.test(text) || INCIDENT.test(text) || BELIEF_OR_CARE.test(text);
 };
 /** For the alert: somebody may be hurt or ill, by the same words that put 119 and 112 first. */
