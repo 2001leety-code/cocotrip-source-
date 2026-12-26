@@ -25,7 +25,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { stripUndefined } from '@/lib/firestore-safe';
-import type { Tour, TourPhoto, TourStatus, I18nString } from '@/data/tours';
+import { withPriceBook, type Tour, type TourPhoto, type TourStatus, type I18nString } from '@/data/tours';
 
 const COL_TOURS = 'tours';
 const COL_DRAFTS = 'tours_drafts';
@@ -40,6 +40,7 @@ function isPermissionDenied(error: unknown): boolean {
  *  - serverTimestamp() 가 Timestamp 으로 와서 ms epoch 으로 변환
  *  - source='firestore' 마킹 (정적 폴백과 구분)
  *  - id 가 doc.id 로 강제 (Firestore doc id = 운영자가 정한 slug-like)
+ *  - 값과 입장료는 문서에 적힌 것이 아니라 가격표와 사실표에서 온다(withPriceBook)
  */
 function normalizeTour(docId: string, data: DocumentData): Tour {
   const tsToMs = (v: unknown): number | undefined => {
@@ -47,14 +48,14 @@ function normalizeTour(docId: string, data: DocumentData): Tour {
     if (typeof v === 'number') return v;
     return undefined;
   };
-  return {
+  return withPriceBook({
     ...(data as Tour),
     id: docId,
     source: 'firestore',
     createdAt: tsToMs(data.createdAt),
     updatedAt: tsToMs(data.updatedAt),
     publishedAt: tsToMs(data.publishedAt),
-  };
+  });
 }
 
 /** 단일 투어 read — slug 또는 docId 매칭. published 만 공개. */
