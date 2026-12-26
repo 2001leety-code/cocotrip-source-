@@ -4,10 +4,17 @@
 export function refundShownUSD(data) {
   const shown = refundShown(data);
   if (!(shown.amountKRW > 0)) return 0;
-  const back = Number(data.refundedUSDTotal) || Number(data.refundedUSD) || 0;
-  if (back > 0 || shown.partial) return back;
-  return data.fullRefundProof ? Number(data.receivedUSD || data.amountUSD) || 0 : 0;
+  const seen = Number(data.refundedUSDTotal) || 0; // PayPal 이 알려 온 누계
+  if (seen > 0) return seen;
+  const paid = paidUSDShown(data);
+  if (!shown.partial && (data.fullRefundProof || Number(data.refundPercent) === 100)) return paid;
+  // refundedUSD 는 예약 금액으로 적힌 것이 있다(받은 돈과 다를 수 있는 QR 송금) → 받은 돈보다 많이 말하지 않는다.
+  const noted = Number(data.refundedUSD) || 0;
+  return paid > 0 ? Math.min(noted, paid) : noted;
 }
+
+/** 손님이 실제로 낸 달러(refund-request.js paidMinor 와 같은 규칙). QR 송금은 예약 금액과 다를 수 있다. 모르면 0. */
+export const paidUSDShown = (data) => Number(data.receivedUSD || data.amountUSD) || 0;
 
 /**
  * 손님에게 보일 환불액(원)과 일부 환불인지. 웹훅이 적는 원화는 달러에서 되돌린 값이라 전액이어도 조금 모자란다 → 누계 달러로 가른다.

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { refundAmountText } from '../../src/lib/refundAmount.js';
 import { buildManualPaymentEmail } from '../../api/_shared/manual-payment-emails.js';
-import { refundShownUSD } from '../../api/_shared/refund-view.js';
+import { paidUSDShown, refundShownUSD } from '../../api/_shared/refund-view.js';
 import { getWizardI18n } from '../../src/components/charter/wizard-i18n';
 
 const LANGS = ['ko', 'en', 'ja', 'zh'] as const;
@@ -55,10 +55,21 @@ describe('내 예약의 환불 달러', () => {
     ['전액 환불이 확인됐고 달러 누계가 없으면 받은 금액', { status: 'REFUNDED', refundedKRW: 79650, receivedUSD: 58.5, fullRefundProof: { refundIDs: ['R'] } }, 58.5],
     ['아직 송금 전이면 원화처럼 달러도 말하지 않는다', { status: 'CANCELED', refundedKRW: 79650, refundedUSD: 59, refundSource: 'manual-pending' }, 0],
     ['금액이 이상해 사람이 보는 중', { status: 'CANCELED', refundedAmount: 79650, refundedUSD: 59, refundRequest: { odd: true } }, 0],
+    // QR 송금은 받은 돈이 예약 금액과 다를 수 있고, refundedUSD 에는 예약 금액이 적힌 것이 있다 (PC 검사 2026-12-27)
+    ['덜 받은 예약의 전액 취소는 받은 금액', { status: 'CANCELED', refundedAmount: 79650, refundedUSD: 59, receivedUSD: 58.6, refundPercent: 100 }, 58.6],
+    ['더 받은 예약의 전액 취소도 받은 금액', { status: 'CANCELED', refundedAmount: 79650, refundedUSD: 59, receivedUSD: 59.4, refundPercent: 100 }, 59.4],
+    ['PayPal 이 알려 온 누계가 있으면 그것', { status: 'REFUNDED', refundedKRWTotal: 75000, refundedUSDTotal: 55, refundedUSD: 59, refundPercent: 100, fullRefundProof: { refundIDs: ['R'] } }, 55],
+    ['비율을 모르면 받은 돈보다 많이 말하지 않는다', { status: 'CANCELED', refundedAmount: 79650, refundedUSD: 59, receivedUSD: 56 }, 56],
     ['취소하지 않은 예약', { status: 'CONFIRMED' }, 0],
   ])('%s', (_name, over, usd) => {
     expect(refundShownUSD({ ...paid, ...over })).toBe(usd);
   });
+});
+
+it('취소 창이 쓰는 낸 달러 = 실제로 받은 달러, 없으면 예약 금액', () => {
+  expect(paidUSDShown({ amountUSD: '100.00', receivedUSD: 99.6 })).toBe(99.6);
+  expect(paidUSDShown({ amountUSD: '100.00' })).toBe(100);
+  expect(paidUSDShown({})).toBe(0);
 });
 
 it('취소 창의 글은 네 언어 모두 금액을 그대로 한 번만 넣는다(₩ 가 두 번 나오지 않는다)', () => {

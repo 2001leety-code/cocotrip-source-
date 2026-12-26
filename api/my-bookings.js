@@ -13,7 +13,7 @@
 import { evaluateRefundPolicy } from './_refund-policy.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
-import { refundShown, refundShownUSD, refundWaiting } from './_shared/refund-view.js';
+import { paidUSDShown, refundShown, refundShownUSD, refundWaiting } from './_shared/refund-view.js';
 import { verifyUserToken } from './_shared/user-auth.js';
 import { bookingShowsReconciliation } from './_shared/pricing.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
@@ -213,6 +213,7 @@ export default async function handler(req, res) {
         vehicleType: data.vehicleType || '',
         amountKRW: data.amountKRW || 0,
         amountUSD: data.amountUSD || '0',
+        paidUSD: paidUSDShown(data),
         currency: data.currency || 'USD',
         createdAt: data.createdAt || null,
         canceledAt: data.canceledAt || null,
