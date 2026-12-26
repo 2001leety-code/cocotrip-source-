@@ -649,7 +649,7 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
                 />
               </div>
               {phoneWrong
-                ? <div id={`${phoneId}-wrong`} role="alert" style={{ ...C.req, fontSize: 14, marginTop: 6 }}>{s.phoneWrong}</div>
+                ? <div id={`${phoneId}-wrong`} role="alert" className="booking-field-wrong" style={{ ...C.req, fontSize: 14, marginTop: 6 }}>{s.phoneWrong}</div>
                 : <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.35)', marginTop: 6 }}>{s.phoneHint}</div>}
             </div>
             <div>
