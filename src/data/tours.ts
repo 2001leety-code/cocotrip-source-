@@ -1591,15 +1591,13 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
 };
 
 /** 입장료는 사실표(api/_shared/place-facts.js)가 정한다. 아래 일정에 적힌 숫자는 표에 없는 곳에만 쓰인다. */
-function withPlaceFees(stops: TourStop[] | undefined, keepTyped = false): TourStop[] | undefined {
+function withPlaceFees(stops: TourStop[] | undefined): TourStop[] | undefined {
   return stops?.map((saved) => {
     // 주말 값은 표에만 있다. 저장된 글에 남은 앞 장소의 주말 값은 버린다.
     const stop = { ...saved };
     delete stop.entry_fee_max_krw;
     const fee = placeFeeKrw(stop.name.ko);
     const max = placeFeeMaxKrw(stop.name.ko);
-    // 새 상품: 적은 값을 지키고(같은 곳의 다른 표가 있다), 표와 같은 값일 때만 주말 값을 붙인다.
-    if (keepTyped) return max && fee === stop.entry_fee_krw ? { ...stop, entry_fee_max_krw: max } : stop;
     if (max) return { ...stop, entry_fee_krw: fee === null ? stop.entry_fee_krw : fee, entry_fee_max_krw: max };
     return fee === null || fee === stop.entry_fee_krw ? stop : { ...stop, entry_fee_krw: fee };
   });
@@ -1630,15 +1628,17 @@ export function priceBookTour(tourId: string | undefined): Tour | undefined {
 
 /**
  * 관리 화면에서 공개한 투어(Firestore `tours/{id}`)에 값과 입장료를 원본에서 다시 넣는다.
- * 가격표에 없는 새 상품은 관리 화면에서 적은 값과 입장료를 그대로 쓴다.
+ * 가격표에 없는 새 상품은 관리 화면에서 적은 그대로다(입장료 표를 붙이지 않는다: 같은 곳에도 다른 표가 있고, 빈 칸이 무료인지 안 적은 것인지 알 수 없다).
  * 그 문서는 공개한 날의 값을 그대로 들고 있어서, 가격표를 고친 뒤에는 상세 화면만 옛 값을 보이고 결제는 새 값으로 나갔다.
  */
 export function withPriceBook(tour: Tour): Tour {
   const book = priceBookTour(tour.id);
+  if (!book) return tour;
   return {
     ...tour,
-    ...(tour.stops ? { stops: withPlaceFees(tour.stops, !book) } : {}),
-    ...(book ? { priceFrom: book.priceFrom, priceUnit: book.priceUnit } : {}),
+    ...(tour.stops ? { stops: withPlaceFees(tour.stops) } : {}),
+    priceFrom: book.priceFrom,
+    priceUnit: book.priceUnit,
   };
 }
 

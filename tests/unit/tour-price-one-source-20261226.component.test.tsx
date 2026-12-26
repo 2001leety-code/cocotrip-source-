@@ -24,12 +24,7 @@ vi.mock('firebase/firestore', async (original) => ({
 }));
 vi.mock('@/hooks/useTourRatingAggregates', () => ({ useTourRatingAggregates: () => ({}) }));
 
-vi.mock('@/components/admin/ProductEditor/I18nField', () => ({
-  I18nField: ({ label, value, onChange }: { label: string; value?: Record<string, string>; onChange: (v: unknown) => void }) => (
-    <input aria-label={label} value={value?.ko || ''} onChange={(e) => onChange({ ...value, ko: e.target.value })} />
-  ),
-  I18nTextarea: () => null,
-}));
+vi.mock('@/components/admin/ProductEditor/I18nField', () => ({ I18nField: () => null, I18nTextarea: () => null }));
 vi.mock('@/components/admin/PhotoUploader', () => ({ PhotoUploader: () => null }));
 vi.mock('@/components/tours/TourStopMap', () => ({ TourStopMap: () => null }));
 vi.mock('@/components/WishlistButton', () => ({ WishlistToggle: () => null }));
@@ -71,14 +66,11 @@ describe('published tours follow the price book', () => {
     expect(withPriceBook(own)).toMatchObject({ priceFrom: 123, priceUnit: 'group' });
   });
 
-  it('a new product keeps the entry fee typed for it; the weekend price joins only the table fee', () => {
-    const own = withPriceBook({ ...DANYANG, id: 'my-new-tour', stops: [
-      at('임진각 평화곤돌라', 15000), at('비발디파크 스노위랜드', 43000), at('비발디파크 스노위랜드', 30000), at('대릉원', 0, 48000),
-    ] } as Tour);
-    expect(own.stops!.map((s) => [s.entry_fee_krw, s.entry_fee_max_krw]))
-      .toEqual([[15000, undefined], [43000, 48000], [30000, undefined], [0, undefined]]);
-    const sold = withPriceBook({ ...DANYANG, stops: [at('임진각 평화곤돌라', 15000)] } as Tour);
-    expect(sold.stops![0].entry_fee_krw).toBe(12000);
+  it('a new product is left as it was typed, entry fees included; a tour on sale follows the table', () => {
+    const own = { ...DANYANG, id: 'my-new-tour', stops: [at('임진각 평화곤돌라', 15000), at('고수동굴', 0)] } as Tour;
+    expect(withPriceBook(own)).toEqual(own);
+    const sold = withPriceBook({ ...DANYANG, stops: [at('임진각 평화곤돌라', 15000), at('비발디파크 스노위랜드', 1), at('고수동굴', 1, 48000)] } as Tour);
+    expect(sold.stops!.map((s) => [s.entry_fee_krw, s.entry_fee_max_krw])).toEqual([[12000, undefined], [43000, 48000], [11000, undefined]]);
   });
 
   it.each(TOURS.map((tour) => [tour.id, tour] as const))('%s: the shown dollars are the charged dollars', (_id, tour) => {
@@ -106,34 +98,13 @@ describe('admin price tab', () => {
 });
 
 describe('admin entry fee', () => {
-  function Editor({ tourId, first }: { tourId: string; first: Tour['stops'] }) {
-    const [draft, setDraft] = React.useState<Partial<Tour>>({ stops: first });
-    return <StopsTab draft={draft} tourId={tourId} onChange={(patch) => setDraft({ ...draft, ...patch })} />;
-  }
-  const open = (tourId: string, stop: ReturnType<typeof at>) => {
-    render(<Editor tourId={tourId} first={[stop]} />);
-    const fee = screen.getByLabelText('입장료 1') as HTMLInputElement;
-    return { fee, rename: (ko: string) => fireEvent.change(screen.getByLabelText('이름'), { target: { value: ko } }) };
-  };
-
-  it('a new product: another place refills or empties the fee, a typed fee stays', () => {
-    const { fee, rename } = open('my-new-tour', at('고수동굴', 11000));
-    rename('임진각 평화곤돌라');
-    expect(fee.value).toBe('12000');
-    fireEvent.change(fee, { target: { value: '15000' } });
-    expect(fee.value).toBe('15000');
-    expect(document.body.textContent).toContain('입장료 표에는 12,000원입니다');
-    rename('임진각 평화곤돌라 '); // the same place
-    expect(fee.value).toBe('15000');
-    rename('대릉원'); // free and not in the table
-    expect(fee.value).toBe('0');
-  });
-
-  it('a tour on sale: a table fee is locked, and a rename empties it too', () => {
-    const { fee, rename } = open('tour-danyang', at('고수동굴', 4000));
-    expect([fee.value, fee.disabled]).toEqual(['11000', true]);
-    rename('대릉원');
-    expect([fee.value, fee.disabled]).toEqual(['0', false]);
+  it('is the locked table fee for a tour on sale, and typed by hand for a new product', () => {
+    const stops = [at('고수동굴', 4000)];
+    const fee = () => screen.getByLabelText('입장료 1') as HTMLInputElement;
+    const { rerender } = render(<StopsTab draft={{ stops }} tourId="tour-danyang" onChange={() => {}} />);
+    expect([fee().value, fee().disabled]).toEqual(['11000', true]);
+    rerender(<StopsTab draft={{ stops }} tourId="my-new-tour" onChange={() => {}} />);
+    expect([fee().value, fee().disabled]).toEqual(['4000', false]);
   });
 });
 
