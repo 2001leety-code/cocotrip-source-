@@ -240,7 +240,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
         await context.ask('Is there WiFi in the van?');
       }
       expect([...context.prompts, ...context.translations], first).toHaveLength(0);
-      expect(context.rows().every(row => row.personal === true && row.needsStaff === true && (row.menu || []).length === 0), first).toBe(true);
+      expect(context.rows().every(row => row.personal === true && row.needsStaff === true), first).toBe(true);
     }
   });
   it('counts before a number is read as a choice, and also when the run that should have judged it stopped', async () => {
@@ -270,7 +270,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
       context.advance(60_000);
       for (const part of parts) await context.post(part);
       await context.settle();
-      expect(context.rows().at(-1), parts[0]).toMatchObject({ care: true, personal: true, menu: [] });
+      expect(context.rows().at(-1), parts[0]).toMatchObject({ care: true, personal: true });
       context.advance(30_000);
       await context.ask('1');
       expect(context.sent.at(-1)?.text, parts[0]).not.toContain(byId.get('FOOD-1')?.en);
@@ -316,31 +316,18 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
       const ill = setup();
       await ill.ask('We stay at the Zerqon Hotel');
       await ill.ask(text);
-      expect(ill.rows().at(-1), text).toMatchObject({ care: true, personal: true, menu: [] });
+      expect(ill.rows().at(-1), text).toMatchObject({ care: true, personal: true });
       expect(ill.sent.map(item => item.text).join('\n'), text).not.toContain(byId.get('INFO-23')?.ko);
       const first = setup();
       await first.ask(text);
-      expect(first.rows().at(-1), text).toMatchObject({ care: true, personal: true, menu: [] });
+      expect(first.rows().at(-1), text).toMatchObject({ care: true, personal: true });
       expect([...ill.prompts, ...ill.translations, ...first.prompts, ...first.translations], text).toHaveLength(0);
     }
-    for (const text of ['미술관에 주차장이 없나요?', '스타리아 2열이나 3열에 카시트 설치되나요?', '38도선 DMZ 투어에 여권이 필요한가요?', '저희는 열 명이에요', '열 시에 출발하나요?', '저희는 열두 명이에요', 'What is the temperature in July?', '아이를 무릎에 올리고 타도 되나요?', '일행이 모두 탈수 있을까요?', '열흘 동안 서울에 있어요', '좌석 배열이 어떻게 되나요?', '몇 명까지 탈수 있나요?', '몇 시에 문 열나요?', '아기를 무릎에 안고 타도 되나요?', '膝の上でもいいですか']) {
+    for (const text of ['미술관에 주차장이 없나요?', '스타리아 2열이나 3열에 카시트 설치되나요?', '38도선 DMZ 투어에 여권이 필요한가요?', '저희는 열 명이에요', '열 시에 출발하나요?', '저희는 열두 명이에요', 'What is the temperature in July?', '아이를 무릎에 올리고 타도 되나요?', '일행이 모두 탈수 있을까요?', '스타리아 몇 명까지 탈수 있어요?', '열흘 동안 서울에 있어요', '좌석 배열이 어떻게 되나요?', '몇 명까지 탈수 있나요?', '몇 시에 문 열나요?', '아기를 무릎에 안고 타도 되나요?', '膝の上でもいいですか']) {
       const well = setup();
       await well.ask(text);
       expect(well.rows().at(-1), text).toMatchObject({ care: false });
     }
-  });
-  it('no list goes to a message about a child or a relative: a word list never knows every way to be ill', async () => {
-    const menuOf = async (...parts: string[]) => {
-      const context = setup();
-      await context.ask('We stay at the Zerqon Hotel');
-      context.advance(30_000);
-      for (const part of parts) await context.ask(part);
-      expect(context.prompts).toHaveLength(0);
-      return context.rows().at(-1)?.menu;
-    };
-    for (const text of ['How do I call a taxi?', '택시 어떻게 불러요?', 'タクシーはどう呼びますか？大丈夫ですか', '怎么叫出租车？']) expect(await menuOf(text), text).toEqual(['INFO-23']);
-    for (const text of ['우리 아이가 눈이 풀렸어요. 택시 어떻게 불러요?', 'My daughter went limp. How do I call a taxi?', '娘の様子がおかしいです。タクシーはどう呼びますか？', '孩子叫不醒，怎么叫出租车？', '婴儿叫不醒，怎么叫出租车？', 'He looks grey. How do I call a taxi?']) expect(await menuOf(text), text).toEqual([]);
-    for (const parts of [['우리 아이가 눈이 풀렸어요', '택시 어떻게 불러요?'], ['We had a crash', 'How do I call a taxi?'], ['몸이 이상해요', '택시 어떻게 불러요?']]) expect(await menuOf(...parts), parts[0]).toEqual([]);
   });
   it('an old message that no run ever judged counts, however many came after it', async () => {
     const context = setup();
@@ -371,7 +358,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     expect([...failed.prompts, ...failed.translations]).toHaveLength(0);
     const pieces = setup();
     for (const text of ["My daughter can't", 'eat beef', 'Even a little', 'We stay at the Zerqon Hotel', 'Is lunch included?']) { await pieces.ask(text); pieces.advance(3 * 60_000); }
-    expect(pieces.rows().at(-1)).toMatchObject({ personal: true, menu: [] });
+    expect(pieces.rows().at(-1)).toMatchObject({ personal: true });
     expect(JSON.stringify([...pieces.prompts, ...pieces.translations])).not.toMatch(/beef|Even|lunch/);
   });
   it('an illness told in several messages stays out whole, not only the message that names it', async () => {
@@ -444,7 +431,6 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
       expect(context.rows()[1], text).toMatchObject({ personal: true });
     }
     // No exceptions: the same words in a harmless question, our own link, a date in figures or a flight number reach no AI and a person reads them too.
-    // Some of them get a numbered list from our own code (whatsapp-local-answer.js).
     for (const text of ['Will the driver contact me?', 'What is your phone number?', '기사님이 언제 연락 주시나요?', 'Do I need an ID card?', '카카오페이로 결제 되나요?', '可以用微信或者支付宝付款吗？', '運転手の電話番号は教えてもらえますか', '온라인으로 예약하나요?', 'can we add an English guide?',
       'Is https://www.cocotripkr.com/tours/dmz open?', 'We land 2027-01-05', 'Flight KE1234 lands at 5pm', 'sunny.kim is me', 'sunny88 here', '제 친구 추가해 주세요', '搜索 sunnykim', 'text sunnykim', 'My IGID is sunnykim', '我的IGID是sunnykim', '私のIDharukaです', '私のidharukaです', 'myid sunnykim', 'IGharuka', 'my x is sunnykim', 'katalk sunnykim', '加v sunnykim', '薇信 sunnykim', 'write to me, sunnykim', 'dm sunnykim', 'myigid: sunnykim', 'MyLineId: haruka', '我的insid是sunnykim', 'Please PM sunnykim', 'PM: driver', 'myusername: sunnykim', 'MyUsername: driver', 'I am sunnykim', '제 인스 홍길동', '제 사용자명은 K-POP이에요', '私のユーザ名はK-POPです', '私のユーザ名はWi-Fiです', '제 이름은 WiFi', '我叫 wifi', '저 wifi 예요', '제 ㅋㅌ sunny', '我的賬號是kpop-vip', '我的帐號是vip', '계정은 vip 예요', 'kpop-vip 예요', '我的電话是 card', 'my app: driver', '垢は さくら', '我的网名是小明', '홍길동으로 검색', 'known as sunny', '微 sunny', '저는 happy sunny 예요', 'Group of 4 pm me on Snap: sunny', '4pm me, sunny', 'on snap: sunny', '我的ins是sunny.88', 'ins sunny', 'sunny-88', 'my whats is sunny', 'sunnykim', '저는 sunnykim 이에요', 's u n n y', 'Меня зовут Анна', '私のアカ名はWiFi', '私のアカ名はWiFi。', '私のアカ名は「WiFi」です。', '私は『wifi』', 'WiFiって言います', 'WiFiと申します', '「WiFi」です', '我叫 wifi。', '我叫“wifi”！', '我是《wifi》', '저는 “wifi”', '제 이름은 (wifi)…', 'wifi라고 해요', "저 'wifi'입니다", 'DMZ 투어는 WiFi 되나요?', 'seats for sunnykim7']) {
       const context = setup();
@@ -458,58 +444,29 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
       expect(context.prompts, text).toHaveLength(1);
     }
   });
-  it('a clear question that no AI may read gets the title of its answer, the team is told, and the number brings the answer', async () => {
-    const context = setup();
-    await context.ask('Can I fly my drone at Nami island? its a DJI mini');
-    expect(context.sent[0].text).not.toContain(byId.get('TOUR-46')?.en);
-    expect(context.sent[0].text).toContain(AUTO_INTRO.en);
-    expect(context.rows()).toMatchObject([{ status: 'sent', needsStaff: true, reason: 'personal', entries: [], menu: ['TOUR-46'], personal: true, gap: false }]);
-    context.advance(20_000);
-    await context.ask('1');
-    expect(context.sent[1].text).toContain(byId.get('TOUR-46')?.en);
-    expect(context.rows()[1].textKo).toContain(byId.get('TOUR-46')?.ko);
-    expect([...context.prompts, ...context.translations]).toHaveLength(0);
-    // This answer itself promises a check by our team, so it rings once more.
-    expect(context.alerts).toEqual([expect.stringContaining(AUTO_ALERT_REASONS.personal), expect.stringContaining(AUTO_ALERT_REASONS.staff)]);
-  });
-  it('a question that no AI may read because of a name gets a numbered list, and the number brings the answer without an AI', async () => {
-    const context = setup();
-    await context.ask('We stay at the Zerqon Hotel, how many suitcases fit in the van?');
-    expect(context.rows()).toMatchObject([{ status: 'sent', reason: 'personal', menu: ['CAR-3'] }]);
-    expect(context.sent[0].text).toContain(HANDOFF_REPLY.en);
-    expect(context.sent[0].text).toMatch(/\n1\. How many suitcases fit\n/);
-    expect(context.sent[0].text).not.toContain(byId.get('CAR-3')?.en);
-    context.advance(60_000);
-    await context.ask('1');
-    expect([...context.prompts, ...context.translations]).toHaveLength(0);
-    expect(context.sent[1].text).toContain(byId.get('CAR-3')?.en);
-    // Only the first message called the team.
-    expect(context.alerts).toEqual([expect.stringContaining(AUTO_ALERT_REASONS.personal)]);
-  });
-  it('a number counts as a choice only for the list just sent, for 30 minutes, and only when it is on the list', async () => {
-    for (const [text, minutes] of [['1', 31], ['2', 1], ['1 van', 3]] as const) {
+  it('a question that no AI may read gets no picked answer, no list and no number to choose: the team is told', async () => {
+    for (const text of ['We stay at the Zerqon Hotel, how many suitcases fit in the van?', 'Can I fly my drone at Nami island? its a DJI mini', 'I have a bit of a temperature (38/39). How do I call a taxi?', '친구는 T1에서 수액 맞고 있어요. 저는 T2예요. 같이 픽업 되나요?']) {
       const context = setup();
-      await context.ask('We stay at the Zerqon Hotel, how many suitcases fit in the van?');
-      context.advance(minutes * 60_000);
       await context.ask(text);
-      expect(context.sent[1].text, text).not.toContain(byId.get('CAR-3')?.en);
+      context.advance(60_000);
+      await context.ask('1');
+      expect([...context.prompts, ...context.translations], text).toHaveLength(0);
+      expect(context.rows(), text).toMatchObject([{ status: 'sent', reason: 'personal', entries: [], personal: true }, { reason: 'personal', entries: [], personal: true }]);
+      for (const { text: sent } of context.sent) { expect(sent, text).not.toMatch(/^\d\. /m); for (const id of ['CAR-3', 'TOUR-46', 'INFO-16', 'INFO-23', 'AIR-12']) expect(sent, text).not.toContain(byId.get(id)?.en.slice(0, 40)); }
+      expect(context.alerts[0], text).toContain(AUTO_ALERT_REASONS.personal);
     }
-    const context = setup();
-    await context.ask('Is there WiFi in the van?');
-    await context.ask('1');
-    expect(context.prompts).toHaveLength(2);
   });
   it('a list that says "our team reads it" does not go out when the team was not told', async () => {
     const context = setup({ alertOk: false });
     await context.ask('We stay at the Zerqon Hotel, how many suitcases fit in the van?');
     expect(context.sent[0].text).not.toMatch(/our team reads|1\. How many/);
-    expect(context.rows()).toMatchObject([{ menu: [], alertOwed: true }]);
+    expect(context.rows()).toMatchObject([{ alertOwed: true }]);
   });
   it('health and diet never reach that code: their fixed answer stays', async () => {
     const context = setup();
     await context.ask('My mother is diabetic, how many suitcases fit in the van?');
     expect(context.sent[0].text).not.toContain(byId.get('CAR-3')?.en);
-    expect(context.rows()).toMatchObject([{ reason: 'personal', menu: [] }]);
+    expect(context.rows()).toMatchObject([{ reason: 'personal' }]);
   });
   it('a question right after a word about health goes to a person as well, without a picked answer or a list', async () => {
     const context = setup();
@@ -518,7 +475,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     await context.ask('How many suitcases fit in the van?');
     expect([...context.prompts, ...context.translations]).toHaveLength(0);
     expect(context.sent[1].text).not.toContain(byId.get('CAR-3')?.en);
-    expect(context.rows().every(row => row.reason === 'personal' && (row.menu || []).length === 0)).toBe(true);
+    expect(context.rows().every(row => row.reason === 'personal')).toBe(true);
   });
   it('the word about health counts also when one reply answered it together with a later message', async () => {
     const context = setup();
@@ -544,47 +501,9 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
       context.advance(5 * 60_000);
       await context.ask(second);
       expect(context.prompts, second).toHaveLength(before);
-      expect(context.rows().at(-1), first).toMatchObject({ reason: 'personal', personal: true, menu: [] });
+      expect(context.rows().at(-1), first).toMatchObject({ reason: 'personal', personal: true });
       expect(JSON.stringify(context.translations)).not.toContain(word);
     }
-  });
-  it('a thumbs-up on the list does not use the list up', async () => {
-    const context = setup();
-    await context.ask('KSPOの近くのZerqonホテルです。スーツケースは何個まで載せられますか');
-    expect(context.rows()).toMatchObject([{ menu: ['CAR-3'] }]);
-    context.advance(30_000);
-    await context.ask({ type: 'reaction' });
-    context.advance(30_000);
-    await context.ask('1');
-    expect(context.rows().at(-1)).toMatchObject({ entries: ['CAR-3'] });
-  });
-  it('a choice uses its list up, and a list that never went out gives no choice', async () => {
-    const context = setup();
-    await context.ask('We stay at the Zerqon Hotel, how many suitcases fit in the van?');
-    context.advance(20 * 60_000);
-    await context.ask('1');
-    expect(context.sent[1].text).toContain(byId.get('CAR-3')?.en);
-    context.advance(60_000);
-    await context.ask('1');
-    expect(context.sent[2].text).not.toContain(byId.get('CAR-3')?.en);
-    const failed = setup();
-    await failed.ask('We stay at the Zerqon Hotel, how many suitcases fit in the van?');
-    const id = failed.rows().length && Object.keys(failed.db.__dump()).filter(path => path.startsWith('whatsapp_auto_replies/'))[0].split('/')[1];
-    await failed.db.collection('whatsapp_auto_replies').doc(String(id)).set({ status: 'unknown' }, { merge: true });
-    failed.advance(60_000);
-    await failed.ask('1');
-    expect(failed.sent[1].text).not.toContain(byId.get('CAR-3')?.en);
-  });
-  it('a list does not come back when the reply to the choice failed', async () => {
-    const context = setup();
-    await context.ask('We stay at the Zerqon Hotel, how many suitcases fit in the van?');
-    context.advance(60_000);
-    await context.ask('1');
-    const id = Object.entries(context.db.__dump()).filter(([path]) => path.startsWith('whatsapp_auto_replies/')).sort(([, a], [, b]) => (b as { sourceAtMs: number }).sourceAtMs - (a as { sourceAtMs: number }).sourceAtMs)[0][0].split('/')[1];
-    await context.db.collection('whatsapp_auto_replies').doc(id).set({ status: 'failed', text: '', menu: [] }, { merge: true });
-    context.advance(60_000);
-    await context.ask('1');
-    expect(context.sent.at(-1)?.text).not.toContain(byId.get('CAR-3')?.en);
   });
   it('knows a request for a person in "I need a human", and not in "do we need a guide"', () => {
     for (const text of ['I need a human', "I'd like a human", 'get me an agent please', 'I want to talk to a human']) expect(WANTS_PERSON.test(text), text).toBe(true);

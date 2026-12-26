@@ -11,7 +11,8 @@
  *
  * 한 글의 길: waiting(받자마자 저장) → answering(이 답이 맡음) → sending → sent | unknown | failed. 답하지 않으면 handed(운영자에게 알림).
  * 건강·장애·식사·종교 이야기가 있을 수 있는 글은 AI 에 보내지 않는다(따로 받은 동의가 없다): 낱말 목록이 가려내고, 정해진 안내만 보낸 뒤 사람이 답한다.
- * 연락처 낌새 때문에 AI 에 보내지 않는 글은, 답을 짐작하지 않고 우리 코드가 떠올린 제목을 번호로 보여 준다(whatsapp-local-answer.js). 이때도 담당자에게 알린다.
+ * 연락처 낌새 때문에 AI 에 보내지 않는 글도 받았다는 안내만 보내고 사람이 답한다. 낱말로 답을 떠올려 번호로 보여 주는 길은 만들었다가 뺐다(2026-12-26):
+ * 일곱 번의 검사에서 매번 병을 말하는 새로운 문장에 보기가 나갔다.
  * 나가지 못한 답은 바로 지우고, 나갔는지 모르는 답은 7일 뒤에 지운다(처리방침 제3조 "보내지 않은 답장 초안 7일").
  * 결과를 모르는 발송은 다시 보내지 않는다. 멈춘 글은 alertStuckAutoReplies 가 5분마다 찾아 운영자에게 알린다.
  * 사람 답장 장부(external_inbox_reply_workflows)는 읽기만 한다: 봇이 답한 글에도 운영자가 따로 답장할 수 있다.
@@ -23,7 +24,6 @@ import {
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from './external-inbox-reply-workflow.js';
 import { soundsHurt } from './support-chat.js';
-import { menuChoice, onlyKnownWords } from './whatsapp-local-answer.js';
 import { keepFromAi } from './whatsapp-message-korean.js';
 import { readWhatsAppReplyConfig } from './whatsapp-reply-sender.js';
 import { createWhatsAppReplyResolver } from './whatsapp-reply-source.js';
@@ -43,13 +43,8 @@ export const AUTO_REPLY_LIMITS = AUTO_CHANNELS.whatsapp.limits;
 const DEBOUNCE_MS = 3000;
 // What a guest writes this soon after a message that no AI may read (health, a diet, a belief, an account, a word we do not know) is taken as more of the same.
 const CONTINUES_MS = 2 * 60_000;
-// A number that comes this soon after a numbered list is the guest's choice from it.
-const MENU_MS = 30 * 60_000;
 const SESSION_ROWS = 200;
 const CONTEXT_REPLIES = 3;
-// Somebody of the guest's own party. Our word lists will never know every way to say that a child or a mother is ill. So a message that no AI may read gets no
-// numbered list when it, or what we read with it, names such a person: our team answers, and the list stays for questions about places, cars and papers.
-const FAMILY = /\b(?:kids?|child(?:ren)?|bab(?:y|ies)|toddlers?|infants?|sons?|daughters?|wife|husband|mom|mum|mother|father|dad|parents?|grand(?:ma|pa|mother|father|parents?)|sister|brother|aunt|uncle|niece|nephew|he|she|him|her)\b|아이(?!폰|패드|디|스)|애가|애들|애기|아기|아들|딸|엄마|어머니|아빠|아버지|부모|할머니|할아버지|남편|아내|와이프|子供|子ども|こども|の子|赤ちゃん|息子|娘|妻|(?<!丈)夫|母|父|両親|祖母|祖父|おばあ|おじい|유아|영아|신생아|乳児|幼児|婴儿(?!车)|嬰兒(?!車)|宝贝|寶貝|孩子|小孩|宝宝|寶寶|儿子|兒子|女儿|女兒|老婆|老公|(?<!大)丈夫|妈|媽|爸|爷爷|爺爺|奶奶|外婆|外公|老人/iu;
 const NOT_A_QUESTION = new Set(['system', 'reaction']);
 const DONE = new Set(['sent', 'unknown', 'sending', 'answering']);
 
@@ -173,11 +168,6 @@ async function claim(input) {
     // Whoever told us about an illness, a diet or a belief goes on about it in words that name nothing ("牛肉，午餐包括吗？"). We cannot tell from
     // the wording, so from then on every question in this consultation is a person's, and no AI reads it.
     const personal = named || near.length > 0 || care;
-    // Only the list that just went out, for 30 minutes. After a choice it is used up: the next "1" can be a number of bags.
-    // A 👍 on the list is no answer and no question: it does not use the list up.
-    const listed = turn.mine.filter(row => row.data.status !== 'waiting' && row.data.status !== 'ignored').at(-1)?.data;
-    const listedFor = listed?.status === 'sent' && listed.menuAtMs ? waiting[0].data.sourceAtMs - listed.menuAtMs : -1;
-    const menu = listed?.menu && listedFor >= 0 && listedFor <= MENU_MS ? listed.menu : [];
     for (const row of waiting) {
       tx.set(db.collection(AUTO_REPLIES).doc(row.id), { status: stop ? 'handed' : 'answering', answeredBy: messageId,
         reason: stop, needsStaff: Boolean(stop), named, care, personal, updatedAtMs: nowMs }, { merge: true });
@@ -187,8 +177,8 @@ async function claim(input) {
     const ids = waiting.map(row => row.id);
     if (stop) return { stop, ids, waiting: waiting.length, question: textOf(waiting), translatable };
     refs.forEach(({ ref }, index) => tx.set(ref, { count: used[index] + 1, updatedAtMs: nowMs }));
-    return { stop: '', translatable, waiting: waiting.length, ids, personal, care, list: !FAMILY.test(textOf(told)) && onlyKnownWords(textOf(told)), first: inSession === 0, lastLanguage: before.length ? before.at(-1).data.language : '',
-      question: asked, chosen: menuChoice(asked, menu), wantsPerson: waiting.some(row => WANTS_PERSON.test(texts.get(row.id) || '')),
+    return { stop: '', translatable, waiting: waiting.length, ids, personal, first: inSession === 0, lastLanguage: before.length ? before.at(-1).data.language : '',
+      question: asked, wantsPerson: waiting.some(row => WANTS_PERSON.test(texts.get(row.id) || '')),
       nonText: waiting.some(row => !texts.get(row.id).trim()),
       earlier: before.map(row => texts.get(row.id)),
       // A question can name an illness in one message and go on in the next: only the whole one was judged, so its parts stay out as well.
@@ -247,7 +237,7 @@ async function answerTurn(turn, input) {
     const allowed = open && latest.envelope && latest.own?.data.status === 'answering' && latest.own.data.answeredBy === messageId
       && !latest.staffActive && !latest.paused;
     tx.set(db.collection(AUTO_REPLIES).doc(messageId), allowed
-      ? { status: 'sending', text, textKo, language, entries: answer.entries, menu: alone ? [] : answer.menu || [], menuAtMs: now(), reason: answer.reason, needsStaff: answer.escalate, pause: answer.pause, gap: answer.gap === true, unsentUntilMs: now() + UNSENT_TEXT_MS, updatedAtMs: now() }
+      ? { status: 'sending', text, textKo, language, entries: answer.entries, reason: answer.reason, needsStaff: answer.escalate, pause: answer.pause, gap: answer.gap === true, unsentUntilMs: now() + UNSENT_TEXT_MS, updatedAtMs: now() }
       : { status: 'handed', reason: 'CHANGED', needsStaff: true, updatedAtMs: now() }, { merge: true });
     return allowed ? latest.envelope : null;
   });
@@ -263,7 +253,7 @@ async function answerTurn(turn, input) {
   // A reply that did not go out is not kept.
   // alertOwed: answered, but the team was not told that the rest is theirs. It is asked once more now, and then every 5 minutes.
   const owed = status === 'sent' && answer.escalate && !told;
-  await update({ status, needsStaff, alertOwed: owed, ...(status === 'failed' ? { text: '', textKo: '', menu: [] } : {}), ...(status === 'unknown' ? {} : { unsentUntilMs: null }) });
+  await update({ status, needsStaff, alertOwed: owed, ...(status === 'failed' ? { text: '', textKo: '' } : {}), ...(status === 'unknown' ? {} : { unsentUntilMs: null }) });
   if (status !== 'sent') await tell(status === 'failed' ? 'handed' : 'unknown');
   else if (owed && await alert(answer.reason, ring) === true) await update({ alertOwed: false });
   return { code: status === 'sent' ? 'SENT' : status === 'failed' ? 'FAILED' : 'UNKNOWN', escalated: answer.escalate };
