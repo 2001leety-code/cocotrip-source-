@@ -42,7 +42,7 @@ const CHECK_BUDGET_MS = 25_000;
 /** 한 번에 읽는 수. 오래된 것부터 MAX_PAGES 쪽까지 읽고, 그래도 남으면 글에 "이상"이라고 적는다. */
 const LIMIT = { quote: 100, inbox: 300, chat: 100, chatMessages: 300 };
 const MAX_PAGES = 5;
-const CHANNELS = { whatsapp: '왓츠앱', email: '메일', chat: '사이트 채팅', quote: '견적' };
+const CHANNELS = { whatsapp: '왓츠앱', email: '메일', instagram: '인스타그램', chat: '사이트 채팅', quote: '견적' };
 /** 보내기 시작한 지 이만큼 지나도 끝나지 않으면 "보내는 중"이 아니라 결과를 모르는 답장이다. */
 const SENDING_MS = 10 * MIN;
 /** 글이 아닌 왓츠앱 신호 (external-inbox-store.js NOT_A_QUESTION 과 같다). */
@@ -165,7 +165,7 @@ async function inboxWaits({ db, documentId }, fromMs, context) {
   for (const doc of docs) {
     const data = doc.data();
     if (!isOwnerSourceCandidate(EXTERNAL_INBOX_MESSAGES_COLLECTION, data) || !data.caseId || data.sourceAtMs < fromMs || NOT_A_QUESTION.has(data.kind)) continue;
-    const config = data.channel === 'email' ? companyGmailInboxConfigForAccount(configs, data.accountId) : configs.whatsapp;
+    const config = data.channel === 'email' ? companyGmailInboxConfigForAccount(configs, data.accountId) : configs[data.channel];
     if (!config?.ready) continue;
     if (data.channel === 'email') {
       const mail = data.gmailReply || {};
@@ -195,7 +195,14 @@ async function inboxWaits({ db, documentId }, fromMs, context) {
       rows = rows.filter((row) => !coveredBy(accepted)(row));
       const answering = rows.filter(coveredBy(sending));
       rows = rows.filter((row) => !answering.includes(row));
-      let unverified = replies.some((reply) => !accepted.includes(reply) && !sending.includes(reply) && ['sending', 'outcome_unknown'].includes(reply.status));
+      let botUnknown = false; // 봇의 답이 나갔는지 모르는 글: 알림에 "확인하지 못했다"고 적는다.
+      if (rows.length && rows[0].data.channel === 'instagram') {
+        // 인스타그램 앱에서 쓴 답은 메아리로 온다: 시각만 자동 답장 기록에 남는다(instagram-inbox.js noteStaffAnswers).
+        const marks = new Map(await Promise.all(rows.map(async (row) => [row.id, (await db.collection(AUTO_REPLIES).doc(row.id).get()).data()])));
+        rows = rows.filter((row) => !(marks.get(row.id)?.staffAtMs >= row.at));
+        botUnknown = rows.some((row) => marks.get(row.id)?.status === 'unknown');
+      }
+      let unverified = botUnknown || replies.some((reply) => !accepted.includes(reply) && !sending.includes(reply) && ['sending', 'outcome_unknown'].includes(reply.status));
       if (rows.length && rows[0].data.channel === 'email') {
         try {
           const { sent: allSent, guest } = await gmailThread(readThread, rows[0].config, rows);
@@ -248,7 +255,7 @@ async function chatWaits({ db }, fromMs, context) {
 
 const SOURCES = [
   { read: quoteWaits, channels: ['quote'] },
-  { read: inboxWaits, channels: ['whatsapp', 'email'] },
+  { read: inboxWaits, channels: ['whatsapp', 'email', 'instagram'] },
   { read: chatWaits, channels: ['chat'] },
 ];
 
@@ -346,7 +353,7 @@ export async function inquiryWaitReminderTask(options = {}) {
   const reads = await Promise.allSettled(SOURCES.map(async ({ read }) => read(services, nowMs - DAY, context)));
   let more = false;
   const groups = reads.flatMap((result, index) => {
-    if (result.status === 'rejected') { SOURCES[index].channels.forEach((channel) => failed.add(channel)); return []; }
+    if (result.status === 'rejected') { SOURCES[index].channels.filter((channel) => channel !== 'instagram' || context.configs.instagram).forEach((channel) => failed.add(channel)); return []; }
     more ||= result.value.more;
     return result.value.groups;
   });

@@ -2,14 +2,14 @@
 export function selectInboxMessages<
   T extends {
     id: string;
-    channel: 'email' | 'whatsapp';
+    channel: 'email' | 'whatsapp' | 'instagram';
     sourceAtMs: number;
     sender: string;
     subject: string;
   }
 >(
   messages: readonly T[],
-  filter: { channel: 'all' | 'email' | 'whatsapp'; query: string; order: 'newest' | 'oldest' }
+  filter: { channel: 'all' | 'email' | 'whatsapp' | 'instagram'; query: string; order: 'newest' | 'oldest' }
 ): T[] {
   const query = (filter.query || '').trim().normalize('NFC').slice(0, 160).toLowerCase();
   const matches = messages.filter(message => {
