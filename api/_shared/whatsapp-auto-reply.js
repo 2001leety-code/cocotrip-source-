@@ -49,7 +49,7 @@ const SESSION_ROWS = 200;
 const CONTEXT_REPLIES = 3;
 // Somebody of the guest's own party. Our word lists will never know every way to say that a child or a mother is ill. So a message that no AI may read gets no
 // numbered list when it, or what we read with it, names such a person: our team answers, and the list stays for questions about places, cars and papers.
-const FAMILY = /\b(?:kids?|child(?:ren)?|bab(?:y|ies)|toddlers?|infants?|sons?|daughters?|wife|husband|mom|mum|mother|father|dad|parents?|grand(?:ma|pa|mother|father|parents?)|sister|brother|aunt|uncle|niece|nephew|he|she|him|her)\b|아이(?!폰|패드|디|스)|애가|애들|애기|아기|아들|딸|엄마|어머니|아빠|아버지|부모|할머니|할아버지|남편|아내|와이프|子供|子ども|こども|の子|赤ちゃん|息子|娘|妻|(?<!丈)夫|母|父|両親|祖母|祖父|おばあ|おじい|유아|영아|신생아|乳児|幼児|婴儿|嬰兒|宝贝|寶貝|孩子|小孩|宝宝|寶寶|儿子|兒子|女儿|女兒|老婆|老公|(?<!大)丈夫|妈|媽|爸|爷爷|爺爺|奶奶|外婆|外公|老人/iu;
+const FAMILY = /\b(?:kids?|child(?:ren)?|bab(?:y|ies)|toddlers?|infants?|sons?|daughters?|wife|husband|mom|mum|mother|father|dad|parents?|grand(?:ma|pa|mother|father|parents?)|sister|brother|aunt|uncle|niece|nephew|he|she|him|her)\b|아이(?!폰|패드|디|스)|애가|애들|애기|아기|아들|딸|엄마|어머니|아빠|아버지|부모|할머니|할아버지|남편|아내|와이프|子供|子ども|こども|の子|赤ちゃん|息子|娘|妻|(?<!丈)夫|母|父|両親|祖母|祖父|おばあ|おじい|유아|영아|신생아|乳児|幼児|婴儿(?!车)|嬰兒(?!車)|宝贝|寶貝|孩子|小孩|宝宝|寶寶|儿子|兒子|女儿|女兒|老婆|老公|(?<!大)丈夫|妈|媽|爸|爷爷|爺爺|奶奶|外婆|外公|老人/iu;
 const NOT_A_QUESTION = new Set(['system', 'reaction']);
 const DONE = new Set(['sent', 'unknown', 'sending', 'answering']);
 

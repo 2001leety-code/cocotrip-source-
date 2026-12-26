@@ -23,7 +23,9 @@ function longestFirst(source) {
   parts.push(source.slice(from));
   return parts.filter(Boolean).sort((a, b) => b.length - a.length).join('|');
 }
-const COMPILED = CONCEPTS.map(c => ({ ...c, re: new RegExp(longestFirst(MORE[c.name] ? `${c.source}|${MORE[c.name]}` : c.source), 'giu') }));
+// "T1 ... T2" also matches what stands in between. Those free parts are captured, so that they explain nothing: "friend at T1 is on a drip, I am at T2".
+const GAP = /\(\?:\(\?![^()]*\)\.\)\{\d+,\d+\}|(?<!\\)\.\{\d+,?\d*\}[?]?|\\S(?:\{\d+,\d+\}|[*+])[?]?|(?:\\w|\[\\w-\])\+/g;
+const COMPILED = CONCEPTS.map(c => ({ ...c, re: new RegExp(longestFirst(MORE[c.name] ? `${c.source}|${MORE[c.name]}` : c.source).replace(GAP, '($&)'), 'dgiu') }));
 const KIND = new Map(CONCEPTS.map(c => [c.name, c.kind]));
 // A long wording hides a shorter one inside it, but never a word that stops the list ("T1改到T2" is a change, not two terminals). The one real exception:
 const BLOCK_INSIDE = { CHANGE: 'MONEYCHANGE' };
@@ -34,10 +36,16 @@ const CONTACT_SHAPE = /@|https?:|\bwww\.|[a-z0-9]_[a-z0-9]|\d(?:[\s().-]{0,2}\d)
 const FILL = Object.fromEntries(Object.entries(FILLER).map(([lang, re]) => [lang, new RegExp(longestFirst(re.source), 'gu')]));
 const WORD_END = /^(?:'?s|es|e?d|ing|e?rs?|ly)?$/;
 /** Is there a word that neither a concept nor the list of harmless words explains? */
-function hasUnknown(t, lang, spans) {
+function hasUnknown(t, raw, lang, spans) {
   const covered = new Uint8Array(t.length);
-  for (const s of spans) covered.fill(1, s.from, s.to);
-  for (const m of t.matchAll(KNOWN_PHRASE)) covered.fill(1, m.index, m.index + m[0].length);
+  for (const s of spans) {
+    let at = s.from;
+    for (const [from, to] of s.gaps) { if (from > at) covered.fill(1, at, from); at = Math.max(at, to); }
+    if (s.to > at) covered.fill(1, at, s.to);
+  }
+  if (raw.length === t.length) for (const m of raw.matchAll(KNOWN_PHRASE)) covered.fill(1, m.index, m.index + m[0].length);
+  // A bare number of the size of a body temperature ("it is 39 now") that no wording explains.
+  for (const m of t.matchAll(/\d+/g)) if (/^(?:3[6-9]|4[0-3]|9[89]|10[0-6])$/.test(m[0]) && !covered[m.index]) return true;
   for (const m of t.matchAll(/[a-z][a-z']*/g)) {
     const word = m[0].replace(/'s$|'$/g, '').replace(/'/g, '');
     if (!word || m[0] === "i'll" || STOP_EN.has(word)) continue;
@@ -54,9 +62,10 @@ function hasUnknown(t, lang, spans) {
 const languageOf = t => (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(t) ? 'ja' : /\p{Script=Hangul}/u.test(t) ? 'ko' : /\p{Script=Han}/u.test(t) ? 'zh' : 'en');
 
 function analyse(text) {
-  const t = String(text || '').normalize('NFKC').toLowerCase().replace(/[\u2019\u0060\u2018]/g, "'");
+  const raw = String(text || '').normalize('NFKC');
+  const t = raw.toLowerCase().replace(/[\u2019\u0060\u2018]/g, "'");
   const spans = [];
-  for (const c of COMPILED) for (const m of t.matchAll(c.re)) if (m[0]) spans.push({ name: c.name, from: m.index, to: m.index + m[0].length });
+  for (const c of COMPILED) for (const m of t.matchAll(c.re)) if (m[0]) spans.push({ name: c.name, from: m.index, to: m.index + m[0].length, gaps: m.indices.slice(1).filter(Boolean).sort((a, b) => a[0] - b[0]) });
   // The longer wording wins: "night tour" is not "night", "transport card" is not a "card". The same words can be two concepts.
   spans.sort((a, b) => (b.to - b.from) - (a.to - a.from));
   const kept = [];
@@ -66,7 +75,7 @@ function analyse(text) {
   // A long number that no wording explains can be a number to reach somebody.
   const number = [...t.matchAll(/\d+/g)].some(m => m[0].length > 2 && !/^20\d\d$/.test(m[0]) && !kept.some(k => k.from <= m.index && k.to > m.index));
   const lang = languageOf(t);
-  return { lang, found, contact: CONTACT_SHAPE.test(t) || number, unknown: hasUnknown(t, lang, spans) };
+  return { lang, found, contact: CONTACT_SHAPE.test(t) || number, unknown: hasUnknown(t, raw, lang, spans) };
 }
 
 /** Also what the guest wrote just before must hold known words only: "we had an accident" and then "how do I call a taxi?". */
