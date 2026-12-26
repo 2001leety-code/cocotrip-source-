@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const writes: Array<{ id: string; data: Record<string, unknown> }> = [];
+const updates: Array<{ id: string; data: Record<string, unknown> }> = [];
+let translated: Record<string, unknown> = {};
 const verifyIdentity = vi.fn();
 const planDocs = new Map<string, Record<string, unknown>>();
 let forcedCollisions = 0;
@@ -24,6 +26,7 @@ vi.mock('../../api/_shared/firebase-admin.js', () => ({
           }
           writes.push({ id, data });
         },
+        update: async (data: Record<string, unknown>) => { updates.push({ id, data }); },
       }),
     }),
   }),
@@ -33,7 +36,7 @@ vi.mock('../../api/_shared/ip-rate-limit.js', () => ({
   getClientIp: () => '127.0.0.1',
 }));
 vi.mock('../../api/_shared/translator.js', () => ({
-  detectAndTranslate: async () => ({ sourceLang: 'en', isOriginal: true, translation: null }),
+  detectAndTranslate: async () => translated,
 }));
 vi.mock('../../api/_shared/user-auth.js', () => ({
   verifyFirebaseIdentityToken: (...args: unknown[]) => verifyIdentity(...args),
@@ -67,6 +70,8 @@ const oldTelegramEnv = new Map<string, string | undefined>();
 
 beforeEach(() => {
   writes.length = 0;
+  updates.length = 0;
+  translated = { sourceLang: 'en', isOriginal: true, translation: null };
   planDocs.clear();
   forcedCollisions = 0;
   rateLimitResult = { ok: true };
@@ -97,6 +102,20 @@ afterEach(() => {
 });
 
 describe('POST /api/inquiry-submit canonical contract', () => {
+  it('텔레그램에만 있던 한국어 번역과 고른 것을 문의에도 남긴다(관리자 화면이 보여 준다). 못 남겨도 접수는 된다', async () => {
+    verifyIdentity.mockResolvedValue({ ok: false, reason: 'missing' });
+    translated = { sourceLang: 'en', isOriginal: false, translation: '공항에서 단체로 이동해요' };
+    const body = { email: 'guest@example.com', name: 'Guest', phone: '+82 10 1234 5678', eventDate: '2026-09-02', pax: 20, vehicle: 'bus', details: 'Airport group transfer', language: 'en',
+      source: 'charter_wizard', wizardSnapshot: { origin: 'Incheon Airport', service: 'airport-transfer', destinationKey: 'seoul', destinationCustom: 'Hotel', pickupTime: '09:30', address: 'Fixture Hotel', messenger: 'LINE: fixture' } };
+    expect((await call(body)).status).toBe(200);
+    expect(updates).toHaveLength(1);
+    expect(updates[0].id).toBe(writes[0].id);
+    expect(updates[0].data.detailsKo).toBe('공항에서 단체로 이동해요');
+    expect(updates[0].data.chosenKo).toEqual([expect.stringMatching(/^고른 경로: .+ → /), '픽업 시각: 09:30', '적은 주소: Fixture Hotel', '메신저: LINE: fixture']);
+    updates.push = () => { throw new Error('down'); };
+    try { expect((await call(body)).status).toBe(200); } finally { delete (updates as { push?: unknown }).push; }
+  });
+
   it('accepts the bus inquiry shape and writes bounded canonical NEW fields', async () => {
     verifyIdentity.mockResolvedValue({
       ok: true,
