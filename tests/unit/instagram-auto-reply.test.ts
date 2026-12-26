@@ -584,4 +584,14 @@ describe('a send whose result is lost', () => {
     await context.post([context.echo('Yes, there is.', 'old')]);
     expect(context.talk()).toEqual(before);
   });
+  it('an old echo that comes again while the next send runs and gets lost: no person has answered', async () => {
+    const context: any = setup({ lost: true, onSend: (n: number) => (n === 2 ? context.post([context.echo('Yes, there is.', 'old'), context.echo(context.sent[1].message.text, 'out2')]) : undefined) });
+    await context.post([context.message('Is there WiFi in the van?')]);
+    await context.db.collection('instagram_talks').doc(context.caseId).set({ ...context.talk(), botMids: [], send: { atMs: NOW, unknown: true, echoes: [{ mid: 'old', atMs: NOW + 500 }] } });
+    context.advance(25 * 60 * 60_000);
+    await context.post([context.message('Is there a charger in the van?')]);
+    expect(context.sent).toHaveLength(2);
+    expect(context.talk()).toMatchObject({ staffAtMs: 0, send: { unknown: true, echoes: [{ mid: 'out2' }] } });
+    expect(context.rows().at(-1)).toMatchObject({ status: 'unknown', needsStaff: true });
+  });
 });
