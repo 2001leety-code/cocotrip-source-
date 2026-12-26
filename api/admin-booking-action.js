@@ -195,6 +195,10 @@ async function casFromCanceling(adminDb, ref, patch) {
 
 /** 같은 결제의 환불이 이미 진행 중인가(손님 취소·관리자 환불). 다른 키로 또 환불하면 두 번 나가거나 금액이 섞인다. */
 const refundUnderway = (booking) => ['CANCELING', 'REFUND_UNKNOWN'].includes(booking.status) || booking.refundOpen === true;
+/** 손님이 낸 달러: 예약 금액, 없으면 실제로 들어온 달러. 일부 환불은 여기서 비율로 돌려준다. */
+const dollarsPaid = (booking) => (Number(booking.amountUSD) > 0 ? Number(booking.amountUSD) : Number(booking.receivedUSD));
+/** 낸 달러를 모르면 보내지 않는다 — 환율로 어림하면 받은 돈보다 많이 나갈 수 있다 (2026-12-26, 전에는 1,430원으로 나눴다). */
+const REFUND_USD_UNKNOWN = _err('손님이 낸 달러 금액이 적혀 있지 않아 일부 환불 금액을 셈할 수 없습니다. PayPal에서 받은 금액을 확인하고 거기서 직접 환불해 주세요.', 'REFUND_USD_UNKNOWN');
 const REFUND_BUSY = _err('이 예약은 이미 환불을 처리하는 중이에요. 끝난 뒤에 다시 봐 주세요.', 'CANCEL_IN_PROGRESS');
 
 const RETRY_AFTER_MS = 10 * 60 * 1000;
@@ -933,18 +937,15 @@ export default async function handler(req, res) {
       let paypalRefund = null;
       let refundFinal = false;   // 좌석 해제 게이트 — COMPLETED(final)만 종단 성공
       if (captureID) {
-        const usdToKrw = Number(process.env.KRW_USD_RATE)
-          || Number(process.env.VITE_USD_KRW_RATE)
-          || 1430;
         // refundKrw → refundUSD 환산. 부분환불 (refundedKRW < priceKRW) 일 때 비례 계산.
         let refundUSD = null;
         if (originalKRW > 0 && refundKrw < originalKRW) {
-          const originalUSD = parseFloat(bookingData.amountUSD || '0');
-          if (originalUSD > 0) {
-            refundUSD = (originalUSD * (refundKrw / originalKRW)).toFixed(2);
-          } else {
-            refundUSD = (refundKrw / usdToKrw).toFixed(2);
+          const originalUSD = dollarsPaid(bookingData);
+          if (!(originalUSD > 0)) {
+            res.writeHead(400, JSON_HEADERS);
+            return res.end(JSON.stringify(REFUND_USD_UNKNOWN));
           }
+          refundUSD = (originalUSD * (refundKrw / originalKRW)).toFixed(2);
         }
         const refundCall = {
           key: `${bookingRef}:${refundUSD || 'full'}`,

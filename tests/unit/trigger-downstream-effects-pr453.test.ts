@@ -20,8 +20,8 @@
  *     key='ai-planner-itinerary-missing'.
  *   - Outer try/catch: throttledTelegramAlert with
  *     key='booking-confirm-downstream-throw'.
- *   - Drive-by P55: replaced stale 1380 fallback rate with env
- *     precedence KRW_USD_RATE > VITE_USD_KRW_RATE > 1430.
+ *   - Drive-by P55: the fallback rate comes from the price book
+ *     (typed 1380, then 1430, until 2026-12-26).
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -102,12 +102,9 @@ describe('PR #453 Z-H7 — booking-confirm wire-up', () => {
     expect(confirmSrc).toMatch(/key:\s*['"]booking-confirm-downstream-throw['"]/);
   });
 
-  it('P55 drive-by: replaced stale 1380 fallback with env precedence + 1430', () => {
-    // No bare `/ 1380` literal remains
-    expect(confirmSrc).not.toMatch(/\/\s*1380(?![0-9])/);
-    expect(confirmSrc).toMatch(/Number\(\s*process\.env\.KRW_USD_RATE\s*\)/);
-    expect(confirmSrc).toMatch(/Number\(\s*process\.env\.VITE_USD_KRW_RATE\s*\)/);
-    expect(confirmSrc).toMatch(/\|\|\s*1430/);
+  it('P55 drive-by: the fallback rate is the price book rate, not a typed one', () => {
+    expect(confirmSrc).not.toMatch(/\b(?:1380|1430)\b|KRW_USD_RATE|USD_KRW_RATE/);
+    expect(confirmSrc).toContain('Number(booking.amountKRW) / USD_TO_KRW');
   });
 });
 

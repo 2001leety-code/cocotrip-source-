@@ -9,6 +9,8 @@ const state = vi.hoisted(() => ({
  uiError:null as null|((error:unknown)=>void), completionError:null as null|((error:unknown)=>void),
  uiUnsub:vi.fn(), completionUnsub:vi.fn(), throwCompletion:false, refs:[] as unknown[],
 }));
+// 하루 안내 스위치는 여기서 보는 것이 아니다. 꺼진 것으로 둔다.
+vi.mock('../../src/pages/PlanDetailPage/guide/useGuideSwitch', () => ({ useGuideSwitch: () => false }));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:state.user,loading:false})}));
 vi.mock('@/hooks/useLanguage',async()=>{const {default:en}=await import('@/i18n/locales/en.json');return {useLanguage:()=>({languages:['en','ja','zh'],language:state.language,t:en,changeLanguage:vi.fn()})};});
 vi.mock('@/hooks/useWishlist',()=>({useWishlist:()=>({toggle:vi.fn(),isWishlisted:()=>false,items:[],loading:false})}));
