@@ -26,6 +26,7 @@ import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { notify } from './_shared/notify.js';
 import { notifyOperator } from './_shared/operator-alerts.js';
+import { startOwnerAlert } from './_shared/owner-alerts.js';
 import { productDisplayLabel } from './_shared/pricing.js';
 import { buildManualPaymentEmail } from './_shared/manual-payment-emails.js';
 import { sendEmail } from './_send-email.js';
@@ -35,6 +36,7 @@ import { resolveIsSandbox } from './_shared/paypal.js';
 import { releaseSlotForCanceledOrder } from './_shared/slot-capacity.js';
 import { throttledTelegramAlert } from './_shared/telegram-throttle.js';
 import { toMinorUnits } from './_shared/paypal-capture-verify.js';
+import { tellDriverOfChange } from './_shared/driver-change-notice.js';
 import { buildFullRefundProof, mergeFullRefundProof, provenFullRefundID } from './_shared/payment-fulfillment-recovery.js';
 
 export const maxDuration = 30;
@@ -123,10 +125,12 @@ async function sendRefundTelegram({ bookingRef, productType, paxCount, tourDate,
   // saw the refund alerts even though refund itself succeeded.
   // Now: per-channel inspection, fallback alert via admin channel (separate
   // token) so at least one path delivers.
+  // 2026-12-26: 환불 글 두 통은 한 가지 일이다 → 운영 앱에는 한 줄만 남기고, 앱이 알리면 둘 다 텔레그램으로 가지 않는다. 배차 취소는 그대로 간다.
+  const app = startOwnerAlert('refund', { once: ['text', refundMsg], text: refundMsg });
   const [bookingResult, dispatchResult, operatorResult] = await Promise.allSettled([
-    notify('booking',  refundMsg),
+    notify('booking',  refundMsg, { app }),
     notify('dispatch', dispatchMsg),
-    notifyOperator('refund', operatorMsg).catch((err) => {
+    notifyOperator('refund', operatorMsg, { app }).catch((err) => {
       console.error('[cancelBooking] notifyOperator failed (silent fail 방지):', err.message);
       return { ok: false, error: err.message };
     }),
@@ -526,6 +530,7 @@ export default async function handler(req, res) {
       }
     })();
 
+    await settleAlert(tellDriverOfChange({ db, bookingID })); // 가기로 한 기사님께 취소를 알린다(driver_change_notice_enabled)
     res.writeHead(200, JSON_CORS);
     return res.end(JSON.stringify(_ok({
       bookingID,

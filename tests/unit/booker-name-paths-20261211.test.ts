@@ -136,7 +136,10 @@ describe('배차 미입력 알림 이름 — 달력·배차표와 같게', () =>
 describe('어드민 봇 다른 조회도 폼 값 먼저 (소스 잠금 — 오늘 예약·검색·상세·다가오는 운행·이슈 자동 채움)', () => {
   it('PayPal 이름을 먼저 고르는 줄이 남지 않고, 검색은 폼 이름·이메일로도 찾는다', () => {
     expect(adminBotSrc).not.toMatch(/\bb\.payerName \|\|/);
-    expect((adminBotSrc.match(/bookingGuestName\(b\)/g) || []).length).toBeGreaterThanOrEqual(6);
+    // 미배차 목록의 이름은 배차 알림과 같은 함수(dispatch-reminder.js)가 고른다(2026-12-25) → 두 파일을 합쳐 센다.
+    const reminderSrc = readFileSync(resolve(process.cwd(), 'api/_crons/dispatch-reminder.js'), 'utf8');
+    expect(reminderSrc).toContain('customerName: bookingGuestName(b)');
+    expect(((adminBotSrc + reminderSrc).match(/bookingGuestName\(b\)/g) || []).length).toBeGreaterThanOrEqual(6);
     expect(adminBotSrc).toMatch(/doc\.id, b\.bookerName, b\.payerName, b\.customerName,\s*b\.bookerEmail, b\.userEmail/);
     // 상세: 폼 이메일 먼저, 다르면 PayPal 주소도(관리 링크·환불이 가는 곳). 이름·이메일·CS 손님 칸은 escape.
     expect(adminBotSrc).toContain("const shownEmail = b.bookerEmail || b.userEmail || b.payerEmail || b.customerEmail || '-';");

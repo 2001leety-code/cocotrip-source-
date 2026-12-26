@@ -72,13 +72,13 @@ describe('홈 V3 폴더에는 전화번호를 직접 적지 않는다', () => {
   );
 });
 
-describe('V3 시안의 새 번호는 코드 어디에도 없다', () => {
+describe('봇 번호는 상담 안내 화면의 링크에만 있다', () => {
   // 코드에 번호를 그대로 적지 않으려고 조각으로 맞춘다.
   const newNumberParts = ['7795', '1467'];
   const compact = newNumberParts.join('');
   const hyphen = newNumberParts.join('-');
 
-  it('src 전체에 없다', () => {
+  it('whatsappSupportCopy.ts 밖에는 없다', () => {
     const hits = walk(path.join(ROOT, 'src'))
       .filter((f) => /\.(ts|tsx|js|jsx|css|json|html)$/.test(f))
       .filter((f) => {
@@ -86,6 +86,6 @@ describe('V3 시안의 새 번호는 코드 어디에도 없다', () => {
         return text.includes(compact) || text.includes(hyphen) || text.includes(newNumberParts.join(' '));
       })
       .map((f) => path.relative(ROOT, f));
-    expect(hits).toEqual([]);
+    expect(hits.map((f) => f.replace(/\\/g, '/'))).toEqual(['src/lib/whatsappSupportCopy.ts']);
   });
 });

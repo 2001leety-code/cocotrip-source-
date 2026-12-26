@@ -203,7 +203,7 @@ describe('DMZ 파주 새 코스: 임진각, 곤돌라, 오두산, 점심, 아울
     const entries = loadChatEntries();
     const ask = 'The Peace Gondola stopped because of strong wind. Can I get a refund for the DMZ tour?';
     for (const picked of ['CXL-1', 'TOUR-9', 'TOUR-9,CXL-2', 'none']) {
-      const answer = composeChatReply({ raw: `CHECK | status=answer | lang=en | entries=${picked}`, entries, customerText: ask });
+      const answer = composeChatReply({ raw: `CHECK | status=answer | lang=en | money=no | entries=${picked}`, entries, customerText: ask });
       expect(answer.escalate, picked).toBe(true);
       expect(answer.reply, picked).toMatch(/weather[^\n]*(?:our team|we)[^\n]*/i);
     }

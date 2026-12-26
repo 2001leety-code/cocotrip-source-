@@ -547,8 +547,9 @@ async function sweepFreeClaims(run, storage, buckets) {
 /**
  * baseOf(data) = 기준 시각, 또는 baseYmd(data, id) = 기준 한국 날짜. hold(data, id) = 건너뛸 이유 또는 null.
  * holdWhenDue(data, id) = 때가 된 문서만 한 번 더 보는 (비싼) 확인, 건너뛸 이유 또는 null. countOnly = 세기만.
+ * remove(doc, data) = 지우는 법이 따로 있을 때. 남겼으면 그 이유를, 지웠으면 null 을 돌려준다.
  */
-async function sweepWholeDocs(run, T, { query, orderField, period, baseOf, baseYmd = null, hold = () => null, holdWhenDue = null, countOnly = false, before = null }) {
+async function sweepWholeDocs(run, T, { query, orderField, period, baseOf, baseYmd = null, hold = () => null, holdWhenDue = null, countOnly = false, remove = null }) {
   await scan(run, T, query, orderField, async (doc, d) => {
     const reason = hold(d, doc.id);
     if (reason) return run.tally(T, reason);
@@ -559,9 +560,8 @@ async function sweepWholeDocs(run, T, { query, orderField, period, baseOf, baseY
     if (dueReason) return run.tally(T, dueReason);
     if (countOnly) return run.tally(T, 'dueCountOnly');
     if (!run.claim(T)) return;
-    if (before) await before(doc);
-    await doc.ref.delete();
-    run.tally(T, 'applied');
+    const kept = remove ? await remove(doc, d) : await doc.ref.delete().then(() => null);
+    run.tally(T, kept || 'applied');
   });
 }
 
@@ -596,13 +596,34 @@ async function sweepRateLimitDocs(run, T, { query, orderField, period, baseOf })
   }
 }
 
-async function deleteChatChildren(run, sessionDoc) {
+/**
+ * 대화 하나를 글·전달 기록·못 답한 질문 자리와 함께 지운다. 한 달 넘게 조용하던 손님이 바로 이때 다시 쓰면 새 글은 남아야 한다:
+ * 하루 안에 생긴 것은 지우지 않고, 세션은 훑을 때 본 마지막 시각이 그대로일 때만 지운다(트랜잭션). 달라졌으면 세션과 새 글이 남는다.
+ * @returns {Promise<string|null>} 남긴 이유, 지웠으면 null
+ */
+async function deleteChatSession(run, sessionDoc, seen) {
+  const lastMs = data => R.latestMs(data?.lastMessageAt);
+  const same = snapshot => snapshot.exists && lastMs(snapshot.data()) === lastMs(seen);
+  if (!same(await sessionDoc.ref.get())) return 'heldNewMessage';
+  const isNew = ms => ms !== null && ms > run.nowMs - 24 * 3_600_000;
   // ponytail: 하나씩 지움 — 한 대화 메시지가 수백 개를 넘으면 batch 로 바꿀 것.
-  const messages = await sessionDoc.ref.collection('messages').get();
-  for (const message of messages.docs) await message.ref.delete();
-  const relays = await run.db.collection('inquiry_messages').where('sessionId', '==', sessionDoc.id).get();
-  for (const relay of relays.docs) await relay.ref.delete();
-  run.tally('chat_sessions', 'childrenDeleted', messages.size + relays.size);
+  let children = 0;
+  const removeOld = async (snapshot, atOf) => {
+    for (const child of snapshot.docs) if (!isNew(atOf(child.data() || {}))) { await child.ref.delete(); children += 1; }
+  };
+  const bySession = name => run.db.collection(name).where('sessionId', '==', sessionDoc.id).get();
+  await removeOld(await sessionDoc.ref.collection('messages').get(), d => R.latestMs(d.ts));
+  await removeOld(await bySession('inquiry_messages'), d => R.latestMs(d.sentAt));
+  await removeOld(await bySession('manual_gaps'), d => R.latestMs(d.createdAtMs));
+  const removed = await run.db.runTransaction(async tx => {
+    if (!same(await tx.get(sessionDoc.ref))) return false;
+    // A message that stands without a new lastMessageAt keeps its session too: a message is never left without one.
+    if (!(await tx.get(sessionDoc.ref.collection('messages').limit(1))).empty) return false;
+    tx.delete(sessionDoc.ref);
+    return true;
+  });
+  run.tally('chat_sessions', 'childrenDeleted', children);
+  return removed ? null : 'heldNewMessage';
 }
 
 /** 처리 안 끝난 일정 신고가 걸린 일정 번호 — 분쟁 증거라 남긴다. */
@@ -627,7 +648,7 @@ function wholeDocTargets(run, ctx) {
     target('charter_inquiries', 'createdAt', cutoffDate(run, THIRTY_DAYS), THIRTY_DAYS, {
       baseOf: d => R.latestMs(d.updatedAtMs, d.updatedAt, d.createdAt), hold: d => (R.inquiryClosed(d.status) ? null : 'heldOpen') }),
     target('chat_sessions', 'lastMessageAt', cutoffDate(run, MONTH), MONTH, {
-      baseOf: d => d.lastMessageAt, before: doc => deleteChatChildren(run, doc) }),
+      baseOf: d => d.lastMessageAt, remove: (doc, d) => deleteChatSession(run, doc, d) }),
     // 재시도 대기열: 끝난(done) 것만. 정상 경로는 sweptAt 없이 completedAt·updatedAt 만 남긴다 → 가장 늦은 시각.
     // 사람이 봐야 하는 것(manual-intervention 등)은 done 이 아니라 아예 안 잡힌다.
     ...['pending_email_retries', 'pending_processor_retries', 'pending_ai_planner_retries'].map(name => [name, {
