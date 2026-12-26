@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { FieldValue, fakeDb } from './helpers/fake-firestore';
-import { createDriverOffers, dispatchKey, guestDriverPhone, handleDriverOffer, sweepDriverPhones } from '../../api/_shared/driver-offer.js';
+import { createDriverOffers, dispatchKey, guestDriverPhone, handleDriverOffer, registeredPhone, sweepDriverPhones } from '../../api/_shared/driver-offer.js';
 import { driverOfferPage } from '../../api/_shared/driver-offer-page.js';
 
 const NOW = Date.parse('2027-01-10T03:00:00Z');
@@ -83,9 +83,23 @@ describe('등록 번호와 다를 때', () => {
     const w = await setup({ chatId: '7', registered: '010-5555-6666' });
     await w.accept(true);
     const driver = w.db.docs.get('drivers/7')!.data;
-    expect(guestDriverPhone(w.booking(), w.offer(), { ...driver, phoneAtMs: NOW + HOUR })).toBe('01055556666');
-    expect(guestDriverPhone(w.booking(), w.offer(), { ...driver, phoneAtMs: NOW })).toBe(SAVED);
-    expect(readFileSync('api/telegram-webhook-admin.js', 'utf8')).toContain('const updateData = { phone, phoneAtMs: Date.now() };');
+    const edit = (phone: string, nowMs: number) => Object.assign(driver, registeredPhone(driver.phone, phone, nowMs));
+    edit('010-9999-0000', NOW - HOUR); edit('010-5555-6666', NOW);
+    expect(guestDriverPhone(w.booking(), w.offer(), driver)).toBe(SAVED);
+    edit(PHONE, NOW + HOUR); edit('010-5555-6666', NOW + 2 * HOUR);
+    expect(guestDriverPhone(w.booking(), w.offer(), driver)).toBe('01055556666');
+  });
+
+  it('카톡 아이디만 고치며 같은 번호를 다시 적으면 고친 것으로 보지 않는다', async () => {
+    const w = await setup({ chatId: '7', registered: '010-5555-6666' });
+    await w.accept(true);
+    const driver = { ...w.db.docs.get('drivers/7')!.data, ...registeredPhone('010-5555-6666', '+82 10 5555 6666', NOW + HOUR) };
+    expect(driver).toMatchObject({ phone: '+82 10 5555 6666' });
+    expect('phoneAtMs' in driver).toBe(false);
+    expect(guestDriverPhone(w.booking(), w.offer(), driver)).toBe(SAVED);
+    expect(registeredPhone(undefined, '02-123-4567', 5)).toEqual({ phone: '02-123-4567', phoneAtMs: 5 });
+    expect(registeredPhone('02-123-4567', '021234567', 5)).toEqual({ phone: '021234567' });
+    expect(readFileSync('api/telegram-webhook-admin.js', 'utf8')).toContain('const updateData = registeredPhone(driverDoc.data().phone, phone);');
   });
 
   it('번호를 저장하지 않은 배차는 지금처럼 등록 번호를 쓴다', async () => {

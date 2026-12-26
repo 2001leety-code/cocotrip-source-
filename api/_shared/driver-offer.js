@@ -125,6 +125,11 @@ function phoneDueMs(booking, offer, offerId, nowMs) {
 }
 /** 등록 번호(drivers/{chatId}.phone)가 수락한 뒤 바뀌었는지 견주는 값. 고친 때(phoneAtMs)는 봇에서 고칠 때만 남아 콘솔에서 고친 것은 내용으로 안다 */
 const registeredKey = (offerId, driver) => phoneHashOf(offerId, mobileOf(driver && driver.phone));
+/** 봇에서 등록 번호를 적을 때 저장할 것. 고친 때(phoneAtMs)는 번호가 정말 바뀌었을 때만 남긴다. 카톡 아이디만 고쳐도 번호를 함께 적기 때문이다 */
+export function registeredPhone(before, phone, nowMs = Date.now()) {
+  const digits = (value) => mobileOf(value) || String(value || '').replace(/\D/g, '');
+  return { phone, ...(digits(before) === digits(phone) ? {} : { phoneAtMs: nowMs }) };
+}
 /**
  * 손님께 알릴 기사님 번호('010…'). 기사님이 이 링크로 수락하며 적은 것이 먼저고, 그 뒤에 운영자가 등록 번호를 바꿨으면 바꾼 것이다. 모르면 ''.
  * offer = driver_offers/{booking.dispatchOfferId}, driver = drivers/{chatId}. 없으면 null

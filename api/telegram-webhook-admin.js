@@ -24,6 +24,7 @@ import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { aggregateAdminSales } from './_shared/adminSalesAggregate.js';
 import { sweepExpiredDispatches } from './_shared/dispatch-sweep.js';
+import { registeredPhone } from './_shared/driver-offer.js';
 import { productDisplayLabel } from './_shared/pricing.js';
 import { relayAdminReply } from './_shared/chat-relay.js';
 import { sendEmail } from './_send-email.js';
@@ -951,7 +952,7 @@ async function handleDriverContactCommand(botToken, p) {
   }
 
   const kakao = kakaoParts.join(' ').trim();
-  const updateData = { phone, phoneAtMs: Date.now() }; // 고친 때: 바꿨다가 되돌려도 수락한 뒤의 일인지 안다(driver-offer.js guestDriverPhone)
+  const updateData = registeredPhone(driverDoc.data().phone, phone);
   if (kakao) updateData.kakao = kakao;
 
   // merge:true — 다른 필드(name, vehicle, active 등) 보존
