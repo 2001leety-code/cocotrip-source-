@@ -539,8 +539,7 @@ export async function applyRecommendedRestaurants(itinerary, ctx) {
  */
 export function computePricing(vehicle, durationDays) {
   const priceKRW = calcPrice(vehicle, durationDays);
-  const exchangeRate = Number(process.env.KRW_USD_RATE) || USD_TO_KRW;
-  const priceUSD = Math.round(priceKRW / exchangeRate * 100) / 100;
+  const priceUSD = Math.round(priceKRW / USD_TO_KRW * 100) / 100;
   return { priceKRW, priceUSD };
 }
 

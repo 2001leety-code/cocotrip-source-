@@ -40,6 +40,7 @@ import { settleAlert, keepAlive } from './_shared/after-response.js';
 import { paymentAlertText, krwText } from './_shared/payment-alert-text.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
+import { USD_TO_KRW } from './_shared/exchange-rate.js';
 import { notify } from './_shared/notify.js';
 import { buildManualPaymentEmail } from './_shared/manual-payment-emails.js';
 import { sendEmail, maskEmailForLog } from './_send-email.js';
@@ -933,9 +934,6 @@ export default async function handler(req, res) {
       let paypalRefund = null;
       let refundFinal = false;   // 좌석 해제 게이트 — COMPLETED(final)만 종단 성공
       if (captureID) {
-        const usdToKrw = Number(process.env.KRW_USD_RATE)
-          || Number(process.env.VITE_USD_KRW_RATE)
-          || 1430;
         // refundKrw → refundUSD 환산. 부분환불 (refundedKRW < priceKRW) 일 때 비례 계산.
         let refundUSD = null;
         if (originalKRW > 0 && refundKrw < originalKRW) {
@@ -943,7 +941,7 @@ export default async function handler(req, res) {
           if (originalUSD > 0) {
             refundUSD = (originalUSD * (refundKrw / originalKRW)).toFixed(2);
           } else {
-            refundUSD = (refundKrw / usdToKrw).toFixed(2);
+            refundUSD = (refundKrw / USD_TO_KRW).toFixed(2); // 달러 기록이 없는 예약만: 가격표 환율
           }
         }
         const refundCall = {
