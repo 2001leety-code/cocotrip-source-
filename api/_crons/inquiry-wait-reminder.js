@@ -18,7 +18,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { logger } from '../_shared/log.js';
-import { companyGmailInboxConfigForAccount } from '../_shared/company-gmail-inbox-registry.js';
+import { companyGmailInboxConfigForAccount, NOT_GUEST_LABELS } from '../_shared/company-gmail-inbox-registry.js';
 import { gmailClient } from '../_shared/company-gmail-inbox.js';
 import { externalInboxConfigs } from '../_shared/adminExternalInboxRead.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from '../_shared/external-inbox-store.js';
@@ -46,8 +46,6 @@ const CHANNELS = { whatsapp: '왓츠앱', email: '메일', chat: '사이트 채�
 const SENDING_MS = 10 * MIN;
 /** 글이 아닌 왓츠앱 신호 (external-inbox-store.js NOT_A_QUESTION 과 같다). */
 const NOT_A_QUESTION = new Set(['reaction', 'system']);
-/** Gmail 이 스스로 나눈 광고·자동 알림·영수증, 우리가 쓴 글, 지운 글. */
-const NOT_GUEST_LABELS = new Set(['SENT', 'DRAFT', 'SPAM', 'TRASH', 'CATEGORY_PROMOTIONS', 'CATEGORY_SOCIAL', 'CATEGORY_FORUMS', 'CATEGORY_UPDATES']);
 const INBOX_FIELDS = [...OWNER_SOURCES.find((spec) => spec.name === EXTERNAL_INBOX_MESSAGES_COLLECTION).fields, 'kind',
   'gmailReply.autoSubmitted', 'gmailReply.listHeader', 'gmailReply.noReply', 'gmailReply.recipient'];
 

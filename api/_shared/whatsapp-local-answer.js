@@ -5,7 +5,7 @@
  * - 답한다: 글의 모든 낱말이 설명될 때만. 모르는 낱말이 하나라도 남으면 답하지 않는다.
  * - 번호를 보여 준다: 답은 떠올랐지만 남는 낱말이 있을 때. 손님이 번호를 보내면 그 답이 나간다.
  * - 아무것도 하지 않는다: 돈을 돌려받는 일, 취소, 연락처, 불만, 위험한 말. 지금처럼 사람이 답한다.
- * 건강·장애·식사·종교 글은 여기 오지 않는다(whatsapp-auto-reply.js askManual). 낱말표 = whatsapp-local-words.js.
+ * 건강·장애·식사·종교 글은 여기 오지 않는다(auto-reply-center.js askManual). 낱말표 = whatsapp-local-words.js.
  */
 import { composeChatReply, loadChatEntries, personalMatterReply } from './support-chat.js';
 import { CONCEPTS, FILLER, INTENTS, MORE, NOT_A_DAY_TOUR, PRICE_TOURS, STOP_EN, TITLES } from './whatsapp-local-words.js';

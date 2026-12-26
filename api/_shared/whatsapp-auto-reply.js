@@ -1,5 +1,6 @@
 /**
  * WhatsApp 자동 답장 (운영자 2026-12-25 "바로보낼수있는건 바로보내야지 왜 봇을쓰냐").
+ * 무엇을 답할지, 켜고 끄기, 보낸 답의 기록은 중앙(auto-reply-center.js)에 있다. 이 파일은 WhatsApp 상담을 거기에 잇는 연결이다.
  *
  * 답이 매뉴얼에 있는 질문에는 봇이 바로 답하고, 사람이 정할 일만 운영자에게 알린다.
  * 손님에게 가는 글은 support-chat.js 가 만든다: AI 는 매뉴얼 번호만 고르고, 글은 매뉴얼 문장 그대로다. 여기서 새로 쓰는 글은
@@ -16,47 +17,39 @@
  * 사람 답장 장부(external_inbox_reply_workflows)는 읽기만 한다: 봇이 답한 글에도 운영자가 따로 답장할 수 있다.
  * 이 기록에는 손님 글·전화번호·이름이 없다. 봇이 보낸 매뉴얼 문장만 있고, 손님 글과 함께 지운다(external-inbox-retention-sweep.js).
  */
-import { randomUUID } from 'node:crypto';
+import {
+  AUTO_CHANNELS, AUTO_REPLIES, AUTO_REPLY_COUNTERS, LANGUAGES, UNSENT_TEXT_MS, WANTS_PERSON, channelOpen, channelOpenMs, counterIds, decideAnswer, receiptStatus, sendOnce,
+} from './auto-reply-center.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from './external-inbox-reply-workflow.js';
-import { getFailClosedRuntimeFlag } from './runtime-flags.js';
-import { finishedModelText } from './support-manual-draft.js';
-import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, loadChatEntries, namesPersonalMatter, personalMatterReply, soundsHurt } from './support-chat.js';
-import { localReply, menuChoice, menuReply } from './whatsapp-local-answer.js';
-import { keepFromAi, withoutContacts } from './whatsapp-message-korean.js';
+import { namesPersonalMatter, soundsHurt } from './support-chat.js';
+import { menuChoice } from './whatsapp-local-answer.js';
+import { keepFromAi } from './whatsapp-message-korean.js';
 import { readWhatsAppReplyConfig } from './whatsapp-reply-sender.js';
 import { createWhatsAppReplyResolver } from './whatsapp-reply-source.js';
 import { WHATSAPP_SESSIONS_COLLECTION, validateSupportSession } from './whatsapp-support-sessions.js';
 
-export const AUTO_REPLIES = 'whatsapp_auto_replies';
-export const AUTO_REPLY_COUNTERS = 'whatsapp_auto_reply_counters';
-export const AUTO_REPLY_FLAG = 'whatsapp_auto_reply_enabled';
 /**
- * The day the privacy policy and the support page say that replies can be automatic (operator 2026-12-25 "12월 27일로 준비해"). Written out,
- * not taken from PRIVACY_EFFECTIVE_DATE: that date moves with the next revision. Pair: WHATSAPP_AUTO_REPLY_OPEN_DATE in
+ * The day the privacy policy and the support page say that replies can be automatic (operator 2026-12-25 "12월 27일로 준비해"). Written out in
+ * AUTO_CHANNELS, not taken from PRIVACY_EFFECTIVE_DATE: that date moves with the next revision. Pair: WHATSAPP_AUTO_REPLY_OPEN_DATE in
  * src/lib/whatsappSupportCopy.ts (a test keeps them equal).
  */
-export const AUTO_REPLY_OPEN_DATE = '2026-12-27';
-export const AUTO_REPLY_OPEN_MS = Date.parse(`${AUTO_REPLY_OPEN_DATE}T00:00:00+09:00`);
+export const AUTO_REPLY_OPEN_DATE = AUTO_CHANNELS.whatsapp.openDate;
+export const AUTO_REPLY_OPEN_MS = channelOpenMs('whatsapp');
 
 // Meta delivers 1,000 free service messages a month to a number without a payment method and drops the rest, staff replies included
 // (developers.facebook.com pricing page, read 2026-12-25). The bot stops well before that, so staff can always answer.
-export const AUTO_REPLY_LIMITS = Object.freeze({ session: 20, day: 100, month: 800 });
+export const AUTO_REPLY_LIMITS = AUTO_CHANNELS.whatsapp.limits;
 const DEBOUNCE_MS = 3000;
-const SEND_TIMEOUT_MS = 8000;
-const STUCK_AFTER_MS = 3 * 60_000;
-const UNSENT_TEXT_MS = 7 * 86_400_000;
 // What a guest writes this soon after a message that no AI may read (health, a diet, a belief, an account, a word we do not know) is taken as more of the same.
 const CONTINUES_MS = 2 * 60_000;
 // A number that comes this soon after a numbered list is the guest's choice from it.
 const MENU_MS = 30 * 60_000;
 const SESSION_ROWS = 200;
-const MAX_REPLY = 3500; // + the footer and TEXT_ONLY
 const CONTEXT_REPLIES = 3;
 const MAX_QUESTION_ROWS = 6;
 const NOT_A_QUESTION = new Set(['system', 'reaction']);
 const DONE = new Set(['sent', 'unknown', 'sending', 'answering']);
-const LANGUAGES = ['en', 'ko', 'ja', 'zh'];
 
 // ── 손님에게 붙이는 글 ──
 /** On the first reply of a consultation: who answers, how to reach a person, how to stop. */
@@ -73,22 +66,6 @@ export const AUTO_LABEL = {
   ja: '🤖 CocoTrip AI · 担当者をご希望の場合は「担当者」',
   zh: '🤖 CocoTrip AI · 需要人工服务请发送“人工”',
 };
-export const TEXT_ONLY = {
-  en: 'I can only read text here. I cannot open photos, voice messages or files, so please write your question in words.',
-  ko: '여기서는 글만 읽을 수 있습니다. 사진, 음성, 파일은 열 수 없으니 궁금한 점을 글로 적어 주세요.',
-  ja: 'こちらではテキストのみ読むことができます。写真、音声、ファイルは開けませんので、ご質問を文章でお送りください。',
-  zh: '这里只能阅读文字，无法打开照片、语音或文件。请用文字写下您的问题。',
-};
-/** A request for a person, alone or inside a sentence. After it the bot stays silent in this consultation. */
-export const WANTS_PERSON = new RegExp([
-  '^\\s*(?:(?:a |real )?(?:human|agent|person|staff|operator)(?:[ ,]*please)?|please[ ,]*(?:human|agent|staff|operator))[^\\p{L}\\p{N}]*$',
-  '\\b(?:talk|speak|chat|connect(?: me)?|transfer(?: me)?|get me|contact) (?:to|with|through to) (?:an? |the |your |some)?(?:real |live |actual )?(?:human|person|someone|somebody|agent|staff|operator|representative|team member|one)\\b',
-  '\\b(?:need|want|get|give|prefer|like) (?:me )?(?:to (?:talk|speak) (?:to|with) )?(?:an? |the )?(?:human|agent|operator|representative|staff member)\\b(?! (?:guide|driver))|\\b(?:real|live|actual) (?:human|person|agent)\\b|\\bhuman (?:agent|help|support|please)\\b|not (?:a |an )?(?:bot|robot|ai)\\b',
-  '^\\s*(?:담당자|상담원|상담사|직원|사람)(?:님|분)?(?:요|이요)?[^\\p{L}\\p{N}]*$|(?:담당자|상담원|상담사|직원)(?:님|분)?(?:이랑|랑|하고|과|와|에게|한테|을|를|으로|로)? ?.{0,8}(?:연결|바꿔|불러|통화|얘기|이야기|대화|상담|부탁|계신|계시|계세)|(?<![\\d몇한두세네섯곱덟홉열] ?)사람(?:(?:이랑|랑|하고|과|와|에게|한테|을|를|으로|로) ?.{0,8}| ?(?:좀 ?)?)(?:연결|바꿔|불러|통화|얘기|이야기|대화|상담|부탁)|(?:봇|로봇|ai|에이아이) ?말고',
-  '^\\s*(?:担当者|オペレーター|スタッフ|人間|有人)[^\\p{L}\\p{N}]*$|(?:担当者|オペレーター|スタッフ|人間|人)(?:と|に|へ)(?:直接)?(?:話|つな|繋|代わ|替わ|かわ|連絡|相談)|ボットではなく|AIではなく',
-  '^\\s*(?:人工|人工客服|客服|真人)[^\\p{L}\\p{N}]*$|(?:转|轉|找|要|联系|聯繫|接)(?:一下)?(?:人工|真人|客服)|(?:和|跟|与)(?:真人|客服|工作人员|工作人員)|(?:不要|不想).{0,4}(?:机器人|機器人)',
-].join('|'), 'iu');
-
 const withFooter = (text, language, first) => `${text}\n\n${(first ? AUTO_INTRO : AUTO_LABEL)[language]}`;
 
 // ── 켜짐 ──
@@ -98,10 +75,8 @@ export function autoReplyConfigured({ env, inboxConfig, nowMs }) {
     && readWhatsAppReplyConfig(env, inboxConfig).dispatchEnabled === true;
 }
 export async function autoReplyOpen({ db, env, inboxConfig, nowMs }) {
-  return autoReplyConfigured({ env, inboxConfig, nowMs }) && await getFailClosedRuntimeFlag(db, AUTO_REPLY_FLAG);
+  return autoReplyConfigured({ env, inboxConfig, nowMs }) && await channelOpen(db, 'whatsapp', nowMs);
 }
-
-const kstDay = ms => new Date(ms + 9 * 3_600_000).toISOString().slice(0, 10);
 
 /**
  * Before the webhook answers Meta: one waiting row for each stored message the bot may answer, so that nothing is lost when the
@@ -120,7 +95,7 @@ export async function queueAutoReplies({ db, created, accountId, nowMs }) {
   if (sessionIds.some(id => !(sessions.get(id)?.startedAtMs >= AUTO_REPLY_OPEN_MS))) return null;
   await db.runTransaction(async tx => {
     for (const { docId, data } of created) {
-      tx.set(db.collection(AUTO_REPLIES).doc(docId), { schemaVersion: 1, sessionId: data.whatsappSessionId, caseId: data.caseId,
+      tx.set(db.collection(AUTO_REPLIES).doc(docId), { schemaVersion: 1, channel: 'whatsapp', sessionId: data.whatsappSessionId, caseId: data.caseId,
         sessionStartedAtMs: sessions.get(data.whatsappSessionId).startedAtMs, sourceAtMs: data.sourceAtMs,
         createdAtMs: nowMs, updatedAtMs: nowMs, status: NOT_A_QUESTION.has(data.kind) ? 'ignored' : 'waiting', answeredBy: '', text: '', textKo: '', language: '', entries: [],
         reason: '', needsStaff: false, pause: false, gap: false });
@@ -159,8 +134,7 @@ async function claim(input) {
     if (!turn.own || turn.own.data.status !== 'waiting') return null;
     const waiting = turn.rows.filter(row => row.data.status === 'waiting' && row.data.sessionStartedAtMs === turn.own.data.sessionStartedAtMs);
     if (waiting.at(-1).id !== messageId) return null;
-    const refs = ['day', 'month'].map(name => ({ name,
-      ref: db.collection(AUTO_REPLY_COUNTERS).doc(`${name}-${name === 'day' ? kstDay(nowMs) : kstDay(nowMs).slice(0, 7)}`) }));
+    const refs = counterIds('whatsapp', nowMs).map(id => ({ ref: db.collection(AUTO_REPLY_COUNTERS).doc(id) }));
     const counts = [];
     for (const { ref } of refs) counts.push(await tx.get(ref));
     const used = counts.map(snapshot => (snapshot.exists && Number.isSafeInteger(snapshot.data().count) ? snapshot.data().count : 0));
@@ -209,92 +183,6 @@ async function claim(input) {
   });
 }
 
-async function askManual({ question, personal, care, chosen, lastLanguage, earlier, earlierForAi, createModel, recordUsage }) {
-  try {
-    if (chosen) return { ...menuReply({ id: chosen, language: lastLanguage, earlier }), menu: [] };
-    // Without a separate consent no AI reads words about health, a diet or a belief: not now, and not as an earlier turn.
-    // The same when the guest has just told about it (care): words alone do not know what that means for the next question.
-    if (namesPersonalMatter(question) || (care && (personal || keepFromAi(question)))) return { ...personalMatterReply({ customerText: question, earlier }), personal: true, gap: false };
-    // Any other message that no AI may read: our own code looks for its answer, and our team is told in any case.
-    if (personal || keepFromAi(question)) return localReply({ question, earlier });
-    // The bot's own earlier replies stay out altogether: one of them can tell about such words too ("call 119", the entry about food).
-    const safe = earlierForAi.filter(text => !keepFromAi(text));
-    const past = (keepFromAi([...safe, question].join('\n')) ? [] : safe).map(text => ({ role: 'user', text: withoutContacts(text) }));
-    const entries = loadChatEntries();
-    const model = await createModel({ model: 'gemini-2.5-flash', systemInstruction: buildChatInstruction(entries),
-      generationConfig: { temperature: 0, maxOutputTokens: 200, thinkingConfig: { thinkingBudget: 0 } } });
-    const result = await model.generateContent(buildChatInput(withoutContacts(question), past));
-    recordUsage(model, result);
-    const fromChoice = raw => composeChatReply({ raw, entries, customerText: question, earlier });
-    let answer = fromChoice(finishedModelText(result));
-    // WhatsApp takes 4,000 characters. The model puts the most important entry first, so the last one goes and staff is told.
-    while (answer.reply.length > MAX_REPLY && answer.entries.length > 1) {
-      answer = fromChoice(`CHECK | status=partial | lang=${answer.language} | entries=${answer.entries.slice(0, -1).join(',')}`);
-    }
-    return answer;
-  } catch (error) {
-    // The code only: an SDK error can quote the request, which holds the customer's text.
-    console.warn(`[WA_AUTO] model failed code=${/^[A-Z_]{1,40}$/.test(error?.code || '') ? error.code : 'unknown'}`);
-    return chatFailureReply('en', question, earlier);
-  }
-}
-
-/** composeChatReply's note is Korean with entry ids. The alert carries one of these fixed sentences instead. */
-export const AUTO_ALERT_REASONS = Object.freeze({
-  person: '손님이 사람과 이야기하고 싶어 합니다. 이 상담에는 봇이 더 답하지 않습니다.',
-  danger: '손님이 아프거나 다쳤을 수 있습니다. 먼저 봐 주세요.',
-  change: '취소·변경·환불 문의입니다. 봇은 규칙만 안내했습니다.',
-  quote: '가격이나 예약 문의입니다. 봇은 예약 화면을 안내했습니다.',
-  missing: '봇의 안내에 답이 없는 질문입니다.',
-  staff: '담당자 확인이 필요한 답입니다. 봇은 확인하겠다고 답했습니다.',
-  personal: 'AI에 맡기지 않은 글입니다. 직접 읽고 답장해 주세요.',
-  local: 'AI에 맡기지 않은 글이라 봇이 낱말로 답을 골랐습니다. 맞게 답했는지 봐 주세요.',
-  unread: '글이 아닌 메시지(사진·음성 등)입니다. 봇은 글로 적어 달라고 답했습니다.',
-  handed: '봇이 답하지 않은 글입니다. 직접 답장해 주세요.',
-  unknown: '봇의 답장이 나갔는지 확인하지 못했습니다. 대화를 보고 직접 답장해 주세요.',
-  stuck: '봇이 답하다가 멈춘 글입니다. 직접 답장해 주세요.',
-});
-const reasonOf = note => (note.startsWith('아프거나') ? 'danger' : note.startsWith('취소') ? 'change' : note.startsWith('가격') ? 'quote'
-  : note.startsWith('담당자') ? 'staff' : 'missing');
-
-/** Fixed sentences, a count, a deadline and the admin link: never the customer's text, number or name (it is mirrored to Discord). */
-export function buildAutoReplyAlert({ reason, count, deadline, adminUrl }) {
-  return [`WhatsApp 답이 필요한 글 ${count}건`, AUTO_ALERT_REASONS[reason],
-    ...(deadline ? [`답할 수 있는 마감: ${deadline}`] : []), `관리 화면: ${adminUrl} (AI 센터 → 회사 메일 · WhatsApp)`].join('\n');
-}
-
-const handover = language => {
-  const { reply, korean, undelivered, undeliveredKorean } = chatFailureReply(language);
-  return { reply, korean, undelivered, undeliveredKorean };
-};
-
-/** The words of the reply, before the footer. */
-async function compose(turn, input) {
-  if (turn.wantsPerson || WANTS_PERSON.test(turn.question)) {
-    // No model: the hand-over, with 119 and 112 or the cancellation rule on top when the words call for them.
-    const base = composeChatReply({ raw: '', entries: [], customerText: turn.question });
-    const short = turn.question.trim().split(/\s+/).length < 3;
-    const language = /担当者|オペレーター|スタッフ|有人/.test(turn.question) ? 'ja' : short && turn.lastLanguage ? turn.lastLanguage : base.language;
-    const answer = language === base.language ? base : { ...base, ...handover(language) };
-    return { ...answer, language, reason: soundsHurt(turn.question, turn.earlier) ? 'danger' : 'person', escalate: true, pause: true };
-  }
-  if (!turn.question) {
-    return { reply: TEXT_ONLY[turn.lastLanguage || 'en'], korean: TEXT_ONLY.ko, undelivered: '', language: turn.lastLanguage || 'en', entries: [],
-      escalate: true, reason: 'unread', pause: false };
-  }
-  const answer = await askManual({ ...turn, createModel: input.createModel, recordUsage: input.recordUsage });
-  return { ...answer, ...(turn.nonText ? { reply: `${answer.reply}\n\n${TEXT_ONLY[answer.language]}`, korean: `${answer.korean}\n\n${TEXT_ONLY.ko}` } : {}),
-    reason: !answer.escalate ? '' : !/^(?:아프거나|취소)/.test(answer.note) && (answer.personal || answer.local) ? (answer.local ? 'local' : 'personal') : reasonOf(answer.note), pause: false };
-}
-
-async function sendOnce(send, envelope, text, now) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), SEND_TIMEOUT_MS);
-  try {
-    return await send({ envelope, text, attemptId: randomUUID(), authorizationExpiresAtMs: now() + 60_000, signal: controller.signal });
-  } catch { return { status: 'outcome_unknown' }; } finally { clearTimeout(timer); }
-}
-
 /**
  * Answers one consultation. alert(reason, { count, deadlineMs }) → true only when the operator's alert really went out.
  * Every path that leaves a question without an answer calls alert.
@@ -329,7 +217,7 @@ async function answerTurn(turn, input) {
     await tell(soundsHurt(turn.question) ? 'danger' : 'handed');
     return { code: turn.stop };
   }
-  const answer = await compose(turn, input);
+  const answer = await decideAnswer(turn, input);
   const language = LANGUAGES.includes(answer.language) ? answer.language : 'en';
   // The promise "our team will answer" goes out only after the team has really been told.
   // Words that no AI read: the policy says that our team reads them, so each of them rings, whatever the reason is called.
@@ -357,7 +245,7 @@ async function answerTurn(turn, input) {
     return { code: 'CHANGED' };
   }
   const receipt = await sendOnce(send, envelope, text, now);
-  const status = receipt?.status === 'provider_accepted' ? 'sent' : receipt?.status === 'failed_pre_send' ? 'failed' : 'unknown';
+  const status = receiptStatus(receipt);
   const needsStaff = answer.escalate || status !== 'sent';
   // A reply that did not go out is not kept.
   // alertOwed: answered, but the team was not told that the rest is theirs. It is asked once more now, and then every 5 minutes.
@@ -368,72 +256,3 @@ async function answerTurn(turn, input) {
   return { code: status === 'sent' ? 'SENT' : status === 'failed' ? 'FAILED' : 'UNKNOWN', escalated: answer.escalate };
 }
 
-/** Every 5 minutes: a run that stopped half way left its question without an answer. Counts and codes only. */
-export async function alertStuckAutoReplies({ db, now = Date.now, alert }) {
-  const nowMs = now();
-  const snapshot = await db.collection(AUTO_REPLIES).where('status', 'in', ['waiting', 'answering', 'sending']).limit(50).get();
-  const owed = await db.collection(AUTO_REPLIES).where('alertOwed', '==', true).limit(50).get();
-  const stuck = [...snapshot.docs.filter(doc => doc.data().updatedAtMs <= nowMs - STUCK_AFTER_MS), ...owed.docs];
-  if (!stuck.length) return { stuck: 0 };
-  // Somebody hurt and a reply that may not have gone out are two things to look at, so neither hides the other.
-  const reasons = [['danger', doc => doc.data().reason === 'danger'], ['unknown', doc => doc.data().status === 'sending'],
-    [owed.docs.length ? 'handed' : 'stuck', doc => doc.data().reason !== 'danger' && doc.data().status !== 'sending']];
-  let alerted = true;
-  for (const [reason, belongs] of reasons) {
-    const count = stuck.filter(belongs).length;
-    if (count && await alert(reason, { count }) !== true) alerted = false;
-  }
-  if (!alerted) return { stuck: stuck.length, alerted: false };
-  await db.runTransaction(async tx => {
-    const rows = [];
-    for (const doc of stuck) rows.push(await tx.get(doc.ref));
-    rows.forEach((row, index) => {
-      if (!row.exists || row.data().updatedAtMs !== stuck[index].data().updatedAtMs) return;
-      // The guest has the reply: only the alert was missing.
-      if (row.data().alertOwed === true) { tx.set(stuck[index].ref, { alertOwed: false, updatedAtMs: nowMs }, { merge: true }); return; }
-      tx.set(stuck[index].ref, { status: row.data().status === 'sending' ? 'unknown' : 'handed', reason: 'STUCK', needsStaff: true, updatedAtMs: nowMs }, { merge: true });
-    });
-  });
-  return { stuck: stuck.length, alerted: true };
-}
-
-/**
- * A reply that nobody saw delivered may be one that was never sent: its words go after the 7 days of an unsent draft. The state stays.
- * unsentUntilMs is set before the send and is null (which no range finds) once the result is known, so every row that this finds is due, also one that stopped half way.
- */
-export async function clearUnsentReplies({ db, now = Date.now }) {
-  const nowMs = now();
-  const due = await db.collection(AUTO_REPLIES).where('unsentUntilMs', '<=', nowMs).orderBy('unsentUntilMs', 'asc').limit(200).get();
-  let cleared = 0;
-  for (const doc of due.docs) {
-    await db.runTransaction(async tx => {
-      const row = await tx.get(doc.ref);
-      if (!row.exists || row.data().unsentUntilMs === null) return;
-      tx.set(doc.ref, { text: '', textKo: '', menu: [], unsentUntilMs: null }, { merge: true });
-      cleared += 1;
-    });
-  }
-  return { cleared };
-}
-
-/** For the phone push: true when the bot answered this message and nobody has to do anything. */
-export async function answeredWithoutStaff(db, messageId) {
-  const snapshot = await db.collection(AUTO_REPLIES).doc(messageId).get();
-  return snapshot.exists && ['sent', 'ignored'].includes(snapshot.data().status) && snapshot.data().needsStaff === false;
-}
-
-/** What the admin screen shows under a guest's message. The bot's own words and state; null when the bot did nothing. */
-export async function readAutoReply(db, messageId) {
-  const snapshot = await db.collection(AUTO_REPLIES).doc(messageId).get();
-  if (!snapshot.exists || snapshot.data().status === 'ignored') return null;
-  const own = snapshot.data();
-  let row = own;
-  if (!own.text && own.answeredBy && own.answeredBy !== messageId) {
-    const answer = await db.collection(AUTO_REPLIES).doc(own.answeredBy).get();
-    if (answer.exists && answer.data().sessionId === own.sessionId) row = answer.data();
-  }
-  return { status: ['waiting', 'answering', 'sending', 'sent', 'unknown', 'failed', 'handed'].includes(row.status) ? row.status : 'unknown',
-    text: typeof row.text === 'string' ? row.text.slice(0, 4000) : '', textKo: typeof row.textKo === 'string' ? row.textKo.slice(0, 8000) : '',
-    language: LANGUAGES.includes(row.language) ? row.language : 'en', needsStaff: row.needsStaff === true, personal: own.personal === true,
-    atMs: Number.isSafeInteger(row.updatedAtMs) ? row.updatedAtMs : 0 };
-}

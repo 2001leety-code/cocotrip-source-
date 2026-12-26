@@ -8,9 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
 import { createWhatsAppInboxHandler } from '../../api/whatsapp-inbox-webhook.js';
 import {
-  alertStuckAutoReplies, answeredWithoutStaff, AUTO_ALERT_REASONS, AUTO_INTRO, AUTO_LABEL, AUTO_REPLY_LIMITS, AUTO_REPLY_OPEN_DATE,
-  AUTO_REPLY_OPEN_MS, buildAutoReplyAlert, clearUnsentReplies, readAutoReply, TEXT_ONLY, WANTS_PERSON,
-} from '../../api/_shared/whatsapp-auto-reply.js';
+  alertStuckAutoReplies, answeredWithoutStaff, AUTO_ALERT_REASONS, buildAutoReplyAlert, clearUnsentReplies, readAutoReply, TEXT_ONLY, WANTS_PERSON,
+} from '../../api/_shared/auto-reply-center.js';
+import { AUTO_INTRO, AUTO_LABEL, AUTO_REPLY_LIMITS, AUTO_REPLY_OPEN_DATE, AUTO_REPLY_OPEN_MS } from '../../api/_shared/whatsapp-auto-reply.js';
 import { whatsappAutoReplyWatch } from '../../api/_crons/inquiry-response-sweep.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from '../../api/_shared/external-inbox-reply-workflow.js';
 import { CHANGE, chatFailureReply, EMERGENCY_BLOCK, HANDOFF_REPLY, loadChatEntries, namesPersonalMatter, WHILE_WAITING } from '../../api/_shared/support-chat.js';
@@ -588,7 +588,7 @@ describe('what a person must decide', () => {
     expect(await alertStuckAutoReplies({ db: context.db, now: context.now, alert })).toMatchObject({ alerted: false });
     expect(await alertStuckAutoReplies({ db: context.db, now: context.now, alert })).toMatchObject({ stuck: 1, alerted: true });
     expect(await alertStuckAutoReplies({ db: context.db, now: context.now, alert })).toEqual({ stuck: 0 });
-    expect(alert).toHaveBeenLastCalledWith('handed', { count: 1 });
+    expect(alert).toHaveBeenLastCalledWith('handed', { count: 1, channel: 'whatsapp' });
     expect(context.rows()[0]).toMatchObject({ status: 'sent', needsStaff: true, alertOwed: false });
   });
   it('the same reason again within ten minutes does not ring twice, somebody hurt always does', async () => {
@@ -700,7 +700,7 @@ describe('a run that stopped half way', () => {
     expect(await whatsappAutoReplyWatch({ db: context.db, notify, now: context.now })).toMatchObject({ ok: true, stuck: 0 });
     context.advance(4 * 60_000);
     expect(await whatsappAutoReplyWatch({ db: context.db, notify, now: context.now })).toMatchObject({ ok: true, stuck: 1 });
-    expect(notify).toHaveBeenCalledWith(expect.stringContaining(AUTO_ALERT_REASONS.stuck));
+    expect(notify).toHaveBeenCalledWith('whatsapp-inbox', expect.stringContaining(AUTO_ALERT_REASONS.stuck));
     expect(await whatsappAutoReplyWatch({ db: context.db, notify, now: context.now })).toMatchObject({ stuck: 0 });
     // The run wakes up late: the operator already has the question, so the bot stays silent.
     await context.settle();
@@ -715,7 +715,7 @@ describe('a run that stopped half way', () => {
     expect(await alertStuckAutoReplies({ db: context.db, now: context.now, alert: async () => false })).toMatchObject({ alerted: false });
     const alert = vi.fn(async () => true);
     await alertStuckAutoReplies({ db: context.db, now: context.now, alert });
-    expect(alert).toHaveBeenCalledWith('unknown', { count: 1 });
+    expect(alert).toHaveBeenCalledWith('unknown', { count: 1, channel: 'whatsapp' });
     expect(context.rows()[0]).toMatchObject({ status: 'unknown', needsStaff: true });
   });
   it('an alert that failed while a person has the consultation is tried again', async () => {
@@ -725,7 +725,7 @@ describe('a run that stopped half way', () => {
     context.advance(4 * 60_000);
     const alert = vi.fn(async () => true);
     expect(await alertStuckAutoReplies({ db: context.db, now: context.now, alert })).toMatchObject({ stuck: 2, alerted: true });
-    expect(alert.mock.calls).toEqual([['danger', { count: 1 }], ['handed', { count: 1 }]]);
+    expect(alert.mock.calls).toEqual([['danger', { count: 1, channel: 'whatsapp' }], ['handed', { count: 1, channel: 'whatsapp' }]]);
     expect(context.rows()[0]).toMatchObject({ status: 'sent', needsStaff: true, alertOwed: false });
     expect(context.rows()[1]).toMatchObject({ status: 'handed', needsStaff: true });
     expect(context.sent).toHaveLength(1);

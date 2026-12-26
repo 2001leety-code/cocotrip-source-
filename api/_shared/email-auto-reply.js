@@ -1,0 +1,248 @@
+/**
+ * 회사 메일 자동 답장 (운영자 2026-12-26 "메일로 문의오는것들도 자동화 되지않아?"). 무엇을 답할지는 중앙(auto-reply-center.js)이 정한다.
+ * 이 파일은 메일에만 있는 일을 한다: 답해도 되는 메일인지 가리고, 새 글만 꺼내고, 같은 대화에 답장으로 보낸다.
+ *
+ * 메일에는 WhatsApp 과 달리 "확인하고 답하겠다"는 안내를 저절로 보내지 않는다. 광고, 거래처, 남의 주소를 쓴 메일에도 나갈 수 있기 때문이다.
+ * 그래서 매뉴얼이 물은 것에 모두 답하고 사람이 더 볼 것이 없을 때만 보낸다. 나머지는 지금 그대로다: 폰 알림이 오고, 10분 뒤 다시 알리고, 사람이 답한다.
+ *
+ * 답하지 않는 메일 (하나라도 맞으면 사람에게)
+ *   - 우리 글, 자동 응답, 목록, 광고, 스팸. 답장 고리를 막는 표시(RFC 3834: Auto-Submitted, List-*, Precedence, 빈 Return-Path)
+ *   - Gmail 이 보낸 이를 확인하지 못한 메일(맨 위 Authentication-Results 의 dmarc=pass 가 From 주소와 맞아야 한다), Reply-To 가 다른 메일
+ *   - 개인 메일 회사 주소가 아닌 곳(여행사, 거래처, 판매 사이트), 받는 사람이나 참조가 더 있는 메일
+ *   - 이어진 대화: Re/Fwd, References, 인용. 한 대화에 한 번만 답하므로 손님이 다시 쓰면 언제나 사람이 답한다 = 답장이 되풀이되지 않는다
+ *   - 첨부가 있거나, 길거나, 30분이 지난 메일. 같은 주소에 24시간 안에 이미 답한 메일
+ *   - 제휴·광고·견적서 말, 건강·장애·식사·종교, 연락처나 모르는 이름, 사람을 찾는 말, 돈·취소·변경, 가격 견적(중앙의 판단)
+ * 기록은 다른 채널과 같은 AUTO_REPLIES 에 남고 손님 메일과 함께 지운다. 손님 글과 주소는 적지 않는다(주소는 되돌릴 수 없는 값으로만).
+ */
+import { createHash } from 'node:crypto';
+import {
+  AUTO_CHANNELS, AUTO_REPLIES, AUTO_REPLY_COUNTERS, LANGUAGES, UNSENT_TEXT_MS, WANTS_PERSON, channelOpen, channelOpenMs, counterIds, decideAnswer, receiptStatus, sendOnce,
+} from './auto-reply-center.js';
+import { gmailClient } from './company-gmail-inbox.js';
+import { COMPANY_GMAIL_ACCOUNT, NOT_GUEST_LABELS, readCompanyGmailInboxConfig } from './company-gmail-inbox-registry.js';
+import { readCompanyGmailMessageText } from './company-gmail-message-text.js';
+import { readCompanyGmailReplyConfig } from './company-gmail-reply-sender.js';
+import { createCompanyGmailReplyResolver } from './company-gmail-reply-source.js';
+import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
+import { EXTERNAL_INBOX_REPLY_WORKFLOWS, externalInboxReplyDocId } from './external-inbox-reply-workflow.js';
+import { namesPersonalMatter, soundsHurt } from './support-chat.js';
+import { keepFromAi } from './whatsapp-message-korean.js';
+
+const FRESH_MS = 30 * 60_000;
+const SAME_SENDER_MS = 24 * 3_600_000;
+const GMAIL_READ_MS = 8_000;
+const READ_LIMIT = 50;
+
+// ── 손님에게 붙이는 글 ──
+export const EMAIL_HELLO = {
+  en: 'Hello, thank you for writing to CocoTrip.', ko: '안녕하세요, CocoTrip에 문의해 주셔서 감사합니다.',
+  ja: 'CocoTripへお問い合わせいただき、ありがとうございます。', zh: '您好，感谢您联系CocoTrip。',
+};
+/** Above the answer: who wrote it, and that every reply to it reaches a person. Both must stay true. */
+export const EMAIL_NOTICE = {
+  en: 'This answer was sent automatically by CocoTrip\'s AI assistant, from our guest guide. If you need anything else, just reply to this email: a member of our team reads it and answers on weekdays, 10:00 to 18:00 Korea time.',
+  ko: '이 답장은 CocoTrip AI 상담 도우미가 저희 안내 매뉴얼에 있는 내용으로 자동으로 보냈습니다. 더 필요하신 것이 있으면 이 메일에 답장해 주세요. 담당자가 직접 읽고 한국 시각 평일 10:00~18:00에 답해 드립니다.',
+  ja: 'この返信は、CocoTripのAIアシスタントが当社の案内マニュアルをもとに自動でお送りしたものです。ほかにご用件がありましたら、このメールにご返信ください。担当者が直接読み、平日10:00～18:00（韓国時間）にお答えします。',
+  zh: '本回复由CocoTrip的AI助手根据我们的服务手册自动发送。如需其他帮助，请直接回复此邮件，工作人员会亲自阅读，并在工作日10:00至18:00（韩国时间）答复您。',
+};
+export const mailText = (reply, language) => [EMAIL_HELLO[language], EMAIL_NOTICE[language], reply, 'CocoTrip'].join('\n\n');
+
+// ── 답해도 되는 메일인가 ──
+/** Addresses that a private person has. A guest who writes from a company's address is answered by a person, and so are agencies, partners and booking sites. */
+const PRIVATE_MAIL = new RegExp(`^(?:${[
+  'gmail\\.com', 'googlemail\\.com', 'yahoo\\.(?:com|ca|fr|de|it|es|in|co\\.(?:jp|uk|id|in|kr|th|nz)|com\\.(?:tw|hk|sg|my|ph|vn|au|br|mx|ar))', 'ymail\\.com', 'rocketmail\\.com',
+  '(?:hotmail|outlook|live)\\.(?:com|fr|de|it|es|nl|be|se|dk|jp|kr|sg|my|ph|co\\.(?:uk|jp|kr|th|id)|com\\.(?:tw|hk|au|br|my|sg))', 'msn\\.com', 'icloud\\.com', 'me\\.com', 'mac\\.com', 'aol\\.com',
+  'proton\\.me', 'protonmail\\.com', 'pm\\.me', 'gmx\\.(?:com|net|de|at|ch)', 'web\\.de', 't-online\\.de', 'orange\\.fr', 'free\\.fr', 'wanadoo\\.fr', 'libero\\.it',
+  'comcast\\.net', 'btinternet\\.com', 'qq\\.com', 'foxmail\\.com', '163\\.com', '126\\.com', 'yeah\\.net', 'sina\\.(?:com|cn)', 'sohu\\.com',
+  'naver\\.com', 'daum\\.net', 'hanmail\\.net', 'kakao\\.com', 'nate\\.com', 'docomo\\.ne\\.jp', 'ezweb\\.ne\\.jp', 'au\\.com', 'softbank\\.ne\\.jp', 'i\\.softbank\\.jp',
+].join('|')})$`, 'i');
+/** Somebody who wants to work with us or to sell something. A guest who uses one of these words gets a person's answer, which is never wrong. */
+const BUSINESS = new RegExp([
+  '\\b(?:partner|partners|partnership|collab\\w*|affiliate\\w*|commissions?|b2b|net rates?|wholesale\\w*|resell\\w*|suppl(?:y|ier|iers)|vendors?|distribut\\w*|sponsor\\w*|influencers?|creators?|bloggers?|journalists?|press|invoices?|proposals?|seo|back ?links?|marketing|advertis\\w*|promot\\w*|leads|website design|web design|app development|outsourc\\w*|unsubscribe|newsletter|recruit\\w*|vacanc\\w*|job|resume|cv|internship)\\b',
+  '\\b(?:my|our|the) (?:company|agency|clients?|customers?|firm|platform)\\b|\\bon behalf of\\b|\\btravel (?:agent|agency|agencies|company|trade)\\b|\\btour (?:operator|company|agency)\\b|\\bDMC\\b|\\bOTA\\b',
+  '제휴|협업|협력|입점|여행사|대리점|거래처|수수료|커미션|견적서|세금 ?계산서|제안서|광고|홍보|마케팅|협찬|체험단|인플루언서|취재|기자|채용|이력서|저희 ?(?:회사|업체|고객)|당사',
+  '提携|業務|代理店|旅行会社|取引|手数料|見積書|請求書|広告|宣伝|取材|採用|弊社|当社|御社|貴社|インフルエンサー',
+  '合作|旅行社|代理|供应商|供應商|佣金|报价单|報價單|发票|發票|推广|推廣|广告|廣告|营销|行銷|招聘|简历|我司|贵司|貴司|贵公司|貴公司|我们公司|我們公司|网红|網紅',
+].join('|'), 'iu');
+const REPLY_SUBJECT = /^\s*(?:\[[^\]]*\]\s*)?(?:re|fw|fwd|aw|wg|sv|tr|rv|回复|回覆|答复|转发|轉寄|回信|返信|転送|답장|회신|전달)\s*(?:\[\d+\])?\s*[:：]/i;
+
+const headerValues = (headers, name) => headers.filter(item => item && typeof item.name === 'string' && typeof item.value === 'string' && item.name.toLowerCase() === name).map(item => item.value);
+const domainOf = address => address.slice(address.lastIndexOf('@') + 1).toLowerCase();
+const addressesIn = value => (value.match(/[^\s<>,;:"'()]+@[^\s<>,;:"'()]+/g) || []).map(item => item.toLowerCase());
+
+/**
+ * Gmail's own verdict on who sent the mail. Only the topmost Authentication-Results counts, and only when Gmail wrote it: a sender can add
+ * more of them below. DMARC passes when SPF or DKIM belongs to the very domain that From names.
+ */
+export function senderProven(headers, address) {
+  const first = headerValues(headers, 'authentication-results')[0] || '';
+  if (!/^\s*mx\.google\.com\s*;/i.test(first)) return false;
+  const verdicts = [...first.matchAll(/(?:^|[;\s])dmarc=([a-z]+)([^;]*)/gi)];
+  const from = verdicts.length === 1 ? verdicts[0][2].match(/header\.from=([^\s;)]+)/i) : null;
+  return Boolean(from) && verdicts[0][1].toLowerCase() === 'pass' && from[1].toLowerCase() === domainOf(address);
+}
+
+/** What the inbox copy alone can tell. '' = go on reading. No provider call. */
+export function refusedByCopy(data, nowMs) {
+  const mail = data.gmailReply || {};
+  if (data.channel !== 'email' || data.accountId !== COMPANY_GMAIL_ACCOUNT || data.kind !== 'email') return 'OTHER_INBOX';
+  if (mail.contextVerified !== true) return 'AUTOMATIC_OR_UNCLEAR';
+  if (nowMs - data.sourceAtMs > FRESH_MS) return 'OLD';
+  if (!Array.isArray(mail.references) || mail.references.length || REPLY_SUBJECT.test(mail.subject)) return 'CONVERSATION';
+  if (!PRIVATE_MAIL.test(domainOf(mail.recipient))) return 'NOT_A_PRIVATE_ADDRESS';
+  return '';
+}
+
+/** What the mail itself tells: its headers, its labels and what stands around the question. '' = a guest's own first question. */
+export function refusedByMail(mail, address) {
+  const { headers, labelIds } = mail;
+  const values = name => headerValues(headers, name);
+  if (!labelIds.includes('INBOX') || labelIds.some(label => NOT_GUEST_LABELS.has(label))) return 'NOT_GUEST_MAIL';
+  const from = values('from').flatMap(addressesIn);
+  if (from.length !== 1 || from[0] !== address.toLowerCase() || values('reply-to').flatMap(addressesIn).some(item => item !== from[0])) return 'OTHER_REPLY_ADDRESS';
+  if (!senderProven(headers, address)) return 'SENDER_NOT_PROVEN';
+  const auto = [...values('auto-submitted').filter(value => value.trim().toLowerCase() !== 'no'), ...values('x-auto-response-suppress'), ...values('x-autoreply'), ...values('x-autorespond'),
+    ...values('precedence'), ...values('feedback-id'), ...values('return-path').filter(value => /^\s*<\s*>\s*$/.test(value))];
+  if (auto.length || headers.some(item => /^list-/i.test(item?.name || ''))) return 'AUTOMATIC_OR_UNCLEAR';
+  const to = values('to').flatMap(addressesIn);
+  if (to.length !== 1 || !(to[0] === COMPANY_GMAIL_ACCOUNT || to[0].endsWith('@cocotripkr.com')) || values('cc').length) return 'MORE_RECIPIENTS';
+  if (values('references').length || values('in-reply-to').length || mail.quoted) return 'CONVERSATION';
+  if (mail.hasAttachment) return 'ATTACHMENT';
+  if (!mail.text || mail.cut) return 'TEXT_TOO_LONG_OR_EMPTY';
+  if (BUSINESS.test(`${values('subject')[0] || ''}\n${mail.whole}`)) return 'BUSINESS';
+  return '';
+}
+
+// ── 물은 것만 꺼내기 ──
+const GREETING = /^(?:(?:hi|hello|hey|dear|greetings|good (?:morning|afternoon|evening|day))\b[^?\n]{0,40}|안녕하세요[^?\n]{0,20}|(?:こんにちは|こんばんは|おはようございます|はじめまして)[^？?\n]{0,20}|(?:您好|你好|早上好)[^？?\n]{0,20})$/i;
+const CLOSING = /^(?:(?:many |with )?thanks?(?: you)?(?: (?:so|very) much| a lot| again| in advance)?|(?:best|kind|warm|many)?(?: |-)?(?:regards|wishes)|best|cheers|sincerely|yours(?: (?:sincerely|truly|faithfully))?|감사합니다|고맙습니다|よろしくお願い(?:いた)?します|ありがとうございます|谢谢|謝謝|祝好|此致)[\s,.!。！~]*$/i;
+const PHONE_MARK = /^(?:sent from (?:my|outlook|yahoo|mail)\b.{0,40}|나의 (?:iphone|ipad)에서 보냄|iphoneから送信|发自我的.{0,20}|從我的 ?iphone ?傳送)$/i;
+/** A line that holds nothing but a name: up to three words with a capital, or a few letters of the other scripts. */
+const NAME_LINE = /^(?!.*\b(?:please|cancel|change|refund|urgent|asap|help|call|wait|not?)\b)(?:\p{Lu}[\p{L}'’.-]*(?: \p{Lu}[\p{L}'’.-]*){0,2}|[\p{Script=Hangul}]{2,4}(?: ?드림| ?올림)?|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]{2,6})$/iu;
+const capitalised = line => !/[a-z]/i.test(line) || line.split(' ').every(word => /^\p{Lu}/u.test(word));
+
+/** The mail without "Hi CocoTrip team," and without the closing and the name under it. Anything that is not clearly one of these stays, and is judged. */
+export function guestQuestion(text) {
+  const lines = text.split('\n').map(line => line.trim());
+  if (GREETING.test(lines[0] || '')) lines.shift();
+  while (lines.length && (!lines.at(-1) || PHONE_MARK.test(lines.at(-1)))) lines.pop();
+  const closing = lines.findLastIndex(line => CLOSING.test(line));
+  const under = closing < 0 ? [] : lines.slice(closing + 1).filter(Boolean);
+  if (closing >= 0 && under.length <= 2 && under.every(line => NAME_LINE.test(line) && capitalised(line))) lines.length = closing;
+  return lines.join('\n').trim();
+}
+
+// ── 켜짐 ──
+/** Every gate but the switches: no database read. */
+export function emailAutoReplyConfigured({ env, nowMs }) {
+  return Number.isSafeInteger(nowMs) && nowMs >= channelOpenMs('email')
+    && readCompanyGmailReplyConfig(env, readCompanyGmailInboxConfig(env, nowMs)).dispatchEnabled === true;
+}
+
+const senderKey = address => createHash('sha256').update(JSON.stringify(['auto-reply.sender.v1', address.toLowerCase()])).digest('hex');
+
+/** The row that takes the mail, once: two runs at the same time cannot both answer it. */
+async function claim({ db, messageId, data, now }) {
+  return db.runTransaction(async tx => {
+    const ref = db.collection(AUTO_REPLIES).doc(messageId);
+    if ((await tx.get(ref)).exists) return false;
+    const nowMs = now();
+    tx.set(ref, { schemaVersion: 1, channel: 'email', sessionId: data.caseId, caseId: data.caseId, sessionStartedAtMs: data.sourceAtMs, sourceAtMs: data.sourceAtMs,
+      createdAtMs: nowMs, updatedAtMs: nowMs, status: 'answering', answeredBy: messageId, text: '', textKo: '', language: '', entries: [], reason: '', needsStaff: true, pause: false, gap: false });
+    return true;
+  });
+}
+
+/** The last look, in one transaction with the row that says "sending": everything that may have changed while the answer was chosen. */
+async function approve({ db, messageId, data, resolve, now, open, answer, language, text }) {
+  const { limits } = AUTO_CHANNELS.email;
+  return db.runTransaction(async tx => {
+    const ref = db.collection(AUTO_REPLIES).doc(messageId);
+    const row = await tx.get(ref);
+    const envelope = await resolve(tx, { channel: 'email', messageId });
+    const staff = await tx.get(db.collection(EXTERNAL_INBOX_REPLY_WORKFLOWS).doc(externalInboxReplyDocId({ channel: 'email', messageId })));
+    const key = senderKey(data.gmailReply.recipient);
+    const sameSender = await tx.get(db.collection(AUTO_REPLIES).where('senderKey', '==', key).limit(50));
+    const nowMs = now();
+    const counters = counterIds('email', nowMs).map(id => db.collection(AUTO_REPLY_COUNTERS).doc(id));
+    const used = [];
+    for (const counter of counters) { const snapshot = await tx.get(counter); used.push(snapshot.exists && Number.isSafeInteger(snapshot.data().count) ? snapshot.data().count : 0); }
+    const stop = !row.exists || row.data().status !== 'answering' || !envelope ? 'CHANGED' : !open ? 'OFF' : staff.exists ? 'STAFF_ACTIVE'
+      : sameSender.docs.some(doc => doc.id !== messageId && nowMs - doc.data().createdAtMs < SAME_SENDER_MS) ? 'SAME_SENDER'
+        : used[0] >= limits.day || used[1] >= limits.month ? 'LIMIT' : '';
+    if (stop) return { stop };
+    tx.set(ref, { status: 'sending', senderKey: key, text, textKo: mailText(answer.korean, 'ko'), language, entries: answer.entries, reason: '', needsStaff: false,
+      unsentUntilMs: nowMs + UNSENT_TEXT_MS, updatedAtMs: nowMs }, { merge: true });
+    counters.forEach((counter, index) => tx.set(counter, { count: used[index] + 1, updatedAtMs: nowMs }));
+    return { stop: '', envelope };
+  });
+}
+
+/** Answers one mail or leaves it to a person. Never throws for the mail's sake: a mail without a sent answer keeps today's alerts. */
+async function answerMail(input) {
+  const { db, messageId, data, env, config, fetchImpl, now, send, alert, createModel, recordUsage, translate, isOpen } = input;
+  const update = patch => db.collection(AUTO_REPLIES).doc(messageId).set({ ...patch, updatedAtMs: now() }, { merge: true });
+  const hand = async (reason, more = {}) => { await update({ status: 'handed', reason, needsStaff: true, ...more }); return reason; };
+  if (!await claim(input)) return 'TAKEN';
+  const source = { providerMessageId: data.providerMessageId, providerThreadId: data.providerThreadId, sourceAtMs: data.sourceAtMs };
+  const openGmail = () => gmailClient(env, config, fetchImpl, { now, deadline: now() + GMAIL_READ_MS });
+  const address = data.gmailReply.recipient;
+  let mail;
+  try { mail = await readCompanyGmailMessageText({ source, get: await openGmail(), evidence: true }); } catch { return hand('UNREADABLE'); } // Never log the provider error.
+  if (!mail) return hand('UNREADABLE');
+  const refused = refusedByMail(mail, address);
+  if (refused) return hand(refused);
+  // The whole mail, the signature too, decides whether a person must read it. Only the question itself may reach the AI.
+  const everything = `${data.gmailReply.subject}\n${mail.whole}`;
+  if (soundsHurt(everything)) await alert('danger', { count: 1, channel: 'email' }).catch(() => {});
+  if (namesPersonalMatter(everything)) return hand('PERSONAL');
+  if (WANTS_PERSON.test(everything)) return hand('PERSON_ASKED');
+  const asked = guestQuestion(mail.text);
+  const question = `${data.gmailReply.subject}\n${asked}`;
+  if (!asked || keepFromAi(question)) return hand('NOT_FOR_AI');
+  if (!await isOpen()) return hand('OFF');
+  const translating = translate({ messageId, text: asked, storedText: data.text }).catch(() => {});
+  try {
+    const answer = await decideAnswer({ question, personal: false, earlier: [], earlierForAi: [] }, { createModel, recordUsage });
+    // Certain = the manual answers all of it and nobody has to look at it. A half answer or "our team will check" is a person's work here.
+    if (answer.escalate || !answer.entries.length || !LANGUAGES.includes(answer.language)) return await hand('NOT_CERTAIN', { gap: answer.gap === true });
+    // Somebody may have answered in Gmail itself, or the guest wrote again. The read is the last one before the send.
+    let alone = false;
+    try {
+      const thread = await (await openGmail())(`threads/${encodeURIComponent(data.providerThreadId)}`, [['format', 'minimal'], ['fields', 'messages(id)']], 'thread');
+      alone = Array.isArray(thread?.messages) && thread.messages.length === 1 && thread.messages[0]?.id === data.providerMessageId;
+    } catch { /* not known = not alone */ }
+    if (!alone) return await hand('CONVERSATION');
+    const text = mailText(answer.reply, answer.language);
+    const { stop, envelope } = await approve({ ...input, open: await isOpen(), answer, language: answer.language, text });
+    if (stop) return await hand(stop);
+    const status = receiptStatus(await sendOnce(send, envelope, text, now));
+    await update({ status, needsStaff: status !== 'sent', ...(status === 'failed' ? { text: '', textKo: '' } : {}), ...(status === 'unknown' ? {} : { unsentUntilMs: null }) });
+    return status.toUpperCase();
+  } finally { await translating; }
+}
+
+/**
+ * After each sweep of the company inbox: the mails of the last half hour that nobody took yet, the oldest first. Closed = no read at all.
+ * @returns {Promise<{ code: string, taken?: number, sent?: number }>} counts only
+ */
+export async function answerNewMails({ loadDb, env = process.env, now = Date.now, fetchImpl = globalThis.fetch, send, alert, createModel, recordUsage = () => {}, translate = async () => {}, hasTime = () => true }) {
+  if (!emailAutoReplyConfigured({ env, nowMs: now() })) return { code: 'CLOSED' };
+  const db = await loadDb();
+  const isOpen = () => channelOpen(db, 'email', now());
+  if (!db || !await isOpen()) return { code: 'CLOSED' };
+  const nowMs = now();
+  const config = readCompanyGmailInboxConfig(env, nowMs);
+  const recent = await db.collection(EXTERNAL_INBOX_MESSAGES_COLLECTION).where('receivedAtMs', '>=', nowMs - FRESH_MS).orderBy('receivedAtMs', 'asc').limit(READ_LIMIT).get();
+  const result = { code: 'DONE', taken: 0, sent: 0 };
+  for (const doc of recent.docs) {
+    const data = doc.data();
+    if (refusedByCopy(data, now())) continue;
+    if (!hasTime()) return { ...result, code: 'MORE' };
+    const outcome = await answerMail({ db, messageId: doc.id, data, env, config, fetchImpl, now, send, alert, createModel, recordUsage, translate, isOpen,
+      resolve: createCompanyGmailReplyResolver({ db, inboxConfig: config, now }) });
+    if (outcome !== 'TAKEN') result.taken += 1;
+    if (outcome === 'SENT') result.sent += 1;
+  }
+  return result;
+}

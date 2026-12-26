@@ -294,17 +294,17 @@ export async function inquiryResponseSweepTask(options = {}) {
   return result;
 }
 
-/** WhatsApp questions whose automatic reply stopped half way. Never changes the result of the inquiry worker. */
+/** Questions of every channel (auto-reply-center.js) whose automatic reply stopped half way. Never changes the result of the inquiry worker. */
 export async function whatsappAutoReplyWatch({ db = initAdminDb('whatsapp-auto-reply-watch'), notify, now = Date.now } = {}) {
   if (!db) return { ok: false, code: 'DB_UNAVAILABLE' };
   // On its own: an alert that fails must not keep words longer than the policy says.
-  const cleaned = await import('../_shared/whatsapp-auto-reply.js').then(m => m.clearUnsentReplies({ db, now }))
+  const cleaned = await import('../_shared/auto-reply-center.js').then(m => m.clearUnsentReplies({ db, now }))
     .catch(() => { console.error('[whatsapp-auto-reply-watch] clean-up failed'); return null; });
   try {
-    const { alertStuckAutoReplies, buildAutoReplyAlert } = await import('../_shared/whatsapp-auto-reply.js');
-    const send = notify || (await import('../_shared/operator-alerts.js')).notifyOperator.bind(null, 'whatsapp-inbox');
-    const result = await alertStuckAutoReplies({ db, now, alert: async (reason, { count }) => {
-      const receipt = await send(buildAutoReplyAlert({ reason, count, deadline: '', adminUrl: 'https://cocotripkr.com/admin/ai-center' }));
+    const { AUTO_CHANNELS, alertStuckAutoReplies, buildAutoReplyAlert } = await import('../_shared/auto-reply-center.js');
+    const send = notify || (await import('../_shared/operator-alerts.js')).notifyOperator;
+    const result = await alertStuckAutoReplies({ db, now, alert: async (reason, { count, channel }) => {
+      const receipt = await send(AUTO_CHANNELS[channel].alertCategory, buildAutoReplyAlert({ reason, count, channel, deadline: '', adminUrl: 'https://cocotripkr.com/admin/ai-center' }));
       return receipt?.ok === true;
     } });
     return { ok: cleaned !== null && (result.stuck === 0 || result.alerted), ...result, cleared: cleaned ? cleaned.cleared : 0 };

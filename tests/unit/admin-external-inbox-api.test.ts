@@ -153,7 +153,7 @@ describe('live helper wiring against synthetic storage only', () => {
   it('returns stored plain preview only for an explicit valid message ID', async () => {
     enable(); const doc = record(); const f = fakeDb([doc]); dependencies.init.mockReturnValue(f.db);
     const result = await request('GET', `?id=${doc.id}`); expect(result.status).toBe(200); expect(result.body.data.text).toBe(PRIVATE);
-    expect(f.reads).toEqual([`external_inbox_messages/${doc.id}`, `external_inbox_cases/${doc.data.caseId}`]); expect(f.writes).not.toHaveBeenCalled(); expect(fetch).not.toHaveBeenCalled();
+    expect(f.reads).toEqual([`external_inbox_messages/${doc.id}`, `external_inbox_cases/${doc.data.caseId}`, `whatsapp_auto_replies/${doc.id}`, `external_inbox_translations/${doc.id}`]); expect(f.writes).not.toHaveBeenCalled(); expect(fetch).not.toHaveBeenCalled();
     expect(result.headers['Cache-Control']).toBe('no-store');
   });
   it.each([
