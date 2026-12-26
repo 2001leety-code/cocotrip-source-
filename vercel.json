@@ -90,6 +90,10 @@
       "schedule": "0 2 * * *"
     },
     {
+      "path": "/api/cron-runner?job=guest-day-before",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron-runner?job=content-draft",
       "schedule": "0 23 * * *"
     },
