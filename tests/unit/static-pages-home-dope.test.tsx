@@ -79,6 +79,9 @@ describe('static pages on the home-dope vocabulary', () => {
   });
 
   it('/whatsapp-support keeps its hrefs (START link only after consent)', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    // Before the open day; from that day the link is the bot number (whatsapp-support-page.component.test.tsx).
+    vi.setSystemTime(new Date('2026-12-26T00:00:00+09:00'));
     view(WhatsAppSupportPage, '/whatsapp-support');
     expect(hrefs()).toEqual(['/']);
     fireEvent.click(document.querySelector('input[type=checkbox]')!);

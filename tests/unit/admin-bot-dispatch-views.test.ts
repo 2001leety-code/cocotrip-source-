@@ -8,8 +8,7 @@
  *   - 배차현황: todayKstDate()(문자열)를 Timestamp range 쿼리에 직접 쓰면 안 됨 →
  *               KST 자정의 실제 UTC 시각(Date.UTC 계산)으로 sentAt range 조회
  *   - 대기배차: status === 'sent' 만 조회 (응답 대기 중인 것)
- *   - 미배차: isUnassigned SSOT 재사용 (dispatch-reminder cron 동일 판정) +
- *            CONFIRMED + tourDate range (cron fetchUnassignedBookings 동일 쿼리)
+ *   - 미배차: 조회와 판정 모두 dispatch-reminder cron 의 fetchUnassignedBookings 재사용
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -67,21 +66,20 @@ describe('admin bot 배차 운영 조회 — 구현 불변식 (조용히 틀리�
     expect(body).toMatch(/expiresAt[\s\S]{0,40}toMillis/);
   });
 
-  it('미배차: isUnassigned import + CONFIRMED + tourDate range (cron SSOT 동일 쿼리)', () => {
-    // dispatch-reminder.js 에서 isUnassigned import
-    expect(src).toMatch(/import\s*\{[^}]*isUnassigned[^}]*\}\s*from\s*'\.\/_crons\/dispatch-reminder\.js'/);
+  it('미배차: 조회와 판정을 배차 알림과 같은 함수로 한다 (움직임은 silent-alerts-20261225.test.ts)', () => {
+    expect(src).toMatch(/import\s*\{[^}]*fetchUnassignedBookings[^}]*\}\s*from\s*'\.\/_crons\/dispatch-reminder\.js'/);
     const body = src.slice(
       src.indexOf('function handleUnassignedCommand'),
       src.indexOf('// /sales'),
     );
-    expect(body).toMatch(/where\('status',\s*'==',\s*'CONFIRMED'\)/);
-    expect(body).toMatch(/where\('tourDate',\s*'>='/);
-    expect(body).toMatch(/where\('tourDate',\s*'<='/);
-    expect(body).toContain('isUnassigned(');
+    expect(body).toContain('fetchUnassignedBookings(db, days)');
+    // 여기서 따로 묻지 않는다 — status + tourDate 조회는 없는 복합 색인이 필요해 늘 실패했다(2026-12-25)
+    expect(body).not.toMatch(/\.where\(/);
   });
 
-  it('dispatch-reminder.js 가 isUnassigned 를 export', () => {
+  it('dispatch-reminder.js 가 isUnassigned 와 fetchUnassignedBookings 를 export', () => {
     expect(reminderSrc).toMatch(/export\s+function\s+isUnassigned\s*\(/);
+    expect(reminderSrc).toMatch(/export\s+async\s+function\s+fetchUnassignedBookings\s*\(/);
   });
 
   it('전부 읽기 전용 — 3개 핸들러 블록에 금융/상태변경 호출 없음', () => {

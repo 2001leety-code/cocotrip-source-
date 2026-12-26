@@ -141,10 +141,10 @@ describe('privacy policy articles', () => {
   // from being counted); the item wording (sender name and email address) is in the article 6 Anthropic row once.
   // 2026-12-09 (must-visit links): "finding places in pasted links" sits between that wording and the bracket.
   it.each([
-    ['en', 'sorting inquiries and emails and drafting replies, finding the places named in links or shop names you paste (', 'sender name and email address, subject and content'],
-    ['ko', '문의·메일 분류와 답장 초안 작성, 손님이 붙여 넣은 링크·가게 이름에서 장소 찾기(', '보낸 사람 이름·이메일 주소, 제목, 내용'],
-    ['ja', 'お問い合わせ・メールの分類と返信の下書き作成、お客様が貼り付けたリンク・店名からの場所の検索（', '送信者の氏名・メールアドレス、件名、内容'],
-    ['zh', '咨询及邮件的分类与回复草稿的撰写、从您粘贴的链接或店名中查找地点（', '发件人姓名及电子邮箱、标题、内容'],
+    ['en', 'sorting inquiries and emails, drafting replies and choosing the prepared answer for automatic replies, finding the places named in links or shop names you paste (', 'sender name and email address, subject and content'],
+    ['ko', '문의·메일 분류, 답장 초안 작성과 자동 답장에 쓸 안내 고르기, 손님이 붙여 넣은 링크·가게 이름에서 장소 찾기(', '보낸 사람 이름·이메일 주소, 제목, 내용'],
+    ['ja', 'お問い合わせ・メールの分類、返信の下書き作成と自動返信に使う案内の選択、お客様が貼り付けたリンク・店名からの場所の検索（', '送信者の氏名・メールアドレス、件名、内容'],
+    ['zh', '咨询及邮件的分类、回复草稿的撰写及自动回复所用说明的选择、从您粘贴的链接或店名中查找地点（', '发件人姓名及电子邮箱、标题、内容'],
   ])('articles 5 and 6 name inquiry and email sorting and reply drafting in every language (%s)', (_lang, purpose, items) => {
     expect(count(purpose)).toBe(4);
     expect(count(items)).toBe(1);
@@ -273,8 +273,8 @@ describe('privacy policy articles', () => {
     expect(sha(PRIVACY_20261130)).toBe('69dfe433c612058f');
     // 2026-12-17 text (origin/main b79ca794 Privacy.tsx CONTENT with its date), frozen when the 2026-12-27 revision was made.
     expect(sha(PRIVACY_20261217)).toBe('35230c4eb1b42d1f');
-    // 2026-12-27 text (origin/main 200af63c Privacy.tsx CONTENT with its dates), frozen when the dispatch page revision was made.
-    expect(sha(PRIVACY_20261227)).toBe('d0c05499e30989bb');
+    // 2026-12-27 text (origin/main c8f5b996 Privacy.tsx CONTENT with its dates, WhatsApp automatic replies included), frozen when the dispatch page revision was made.
+    expect(sha(PRIVACY_20261227)).toBe('79fae853d91ac625');
     expect(PREVIOUS_VERSIONS.map((v) => v.nextEffective)).toEqual([PRIVACY_EFFECTIVE_DATE, '2026-12-27', '2026-12-17', '2026-11-30']);
     expect(PREVIOUS_VERSIONS.map((v) => v.text)).toEqual([PRIVACY_20261227, PRIVACY_20261217, PRIVACY_20261130, PREVIOUS_PRIVACY]);
   });

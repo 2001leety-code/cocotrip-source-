@@ -99,7 +99,9 @@
 .dh-track .now time{color:#ffc916}
 
 /* 처음 들어온 분께 보이는 개인정보 글 */
-.dh-terms{margin:18px 0 14px}
-.dh-terms div{display:flex;gap:12px;border-top:1px solid #5d5a55;padding:12px 0}
-.dh-terms dt{flex:0 0 84px;font-size:17px;font-weight:700;color:#ffc916}
-.dh-terms dd{flex:1;min-width:0;margin:0;font-size:18px}
+.dh-terms{margin:8px 0;line-height:1.4}
+.dh-terms div{display:flex;gap:10px;border-top:1px solid #5d5a55;padding:7px 0}
+.dh-terms dt{flex:0 0 72px;font-size:17px;font-weight:700;color:#ffc916}
+.dh-terms dd{flex:1;min-width:0;margin:0;font-size:17px}
+/* 동의와 거절 단추가 한 화면에 함께 보여야 한다 (412x783 가상 폰) */
+.dh-terms+.dh-note{margin-bottom:8px;font-size:16px;line-height:1.4}

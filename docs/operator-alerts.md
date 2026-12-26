@@ -26,6 +26,7 @@
 | 4 | 쿠폰 race 경고 | `capturePaypalOrder.js` 가 couponWarning 마킹 직후 | 즉시 | `[운영자 알림 · 쿠폰 경고]` |
 | 5 | 뜻밖의 결제·환불 오류 (2026-12-25) | 결제 만들기·받기(단건, 장바구니)와 `cancelBooking.js` 의 예상 못 한 오류 — `_shared/payment-error-alert.js` 가 Sentry 와 함께 보낸다 | 즉시 (같은 주문은 5분에 1번, 청구 전 오류는 처리기마다 5분에 1번) | `🚨 결제를 받다가 오류가 났어요` 등 |
 | 6 | 결제·환불 급한 알림 | 결제 결과를 모름, 예약 저장 실패, 금액 다름, 환불 실패, 확인 메일 결과 모름 등 | 즉시 | 무슨 일인지 한 문장 (`_shared/payment-alert-text.js`) |
+| 7 | 답을 기다리는 문의 (2026-12-25) | 견적·회사 메일·왓츠앱·담당자에게 넘긴 사이트 채팅에 사람이 10분 동안 답하지 않음 (`_crons/inquiry-wait-reminder.js`) | 10분에 한 번, 60분에 한 번 더. 밤 10시~아침 8시 것은 8시에 한 통 | 폰 알림 `왓츠앱 문의가 10분 넘게 답을 기다려요`. 폰에 못 보내면 이 채널 |
 
 2026-12-22: 모닝 리포트(07:00)·콘텐츠 초안(08:00)·일일 to-do(10:00)를 따로 보내지 않고 2번 한 통에 모았다.
 응답 뒤에 끊기지 않게: `notify`·`notifyOperator`·`throttledTelegramAlert` 로 보내는 알림은 `_shared/owner-alerts.js` 의 `withOwnerAlert()` 에서 Vercel `waitUntil` 에 맡긴다(`_telegram.js`·`telegram-bot.js`·`inquiry-submit.js` 는 텔레그램을 직접 부르므로 아니다). 결제·환불 응답 바로 앞에서는 `settleAlert()` 로 감싼다(맡겼으면 안 기다리고, 못 맡기면 3초까지).

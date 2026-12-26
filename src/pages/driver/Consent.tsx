@@ -80,7 +80,7 @@ export function Consent({ text, declined, code: needCode, onDone, onLeave }: { t
     <>
       <h1>{company ? '배차를 올리려면' : '배차를 받으려면'}{' '}<br />이 정보가 필요해요</h1>
       <dl className="dh-terms">{(company ? PARTNER : DRIVER).map(([name, words]) => <div key={name}><dt>{name}</dt><dd>{words}</dd></div>)}</dl>
-      <p className="dh-note">{company ? '동의하지 않으셔도 괜찮아요. 그때는 이 화면을 쓰지 않고 지금처럼 하시면 돼요.' : '동의하지 않으셔도 괜찮아요. 그때는 지금처럼 카카오톡 링크로 보내 드려요.'}</p>
+      <p className="dh-note">{company ? '동의하지 않으셔도 괜찮아요. 지금처럼 하시면 돼요.' : '동의하지 않으셔도 괜찮아요. 그때는 지금처럼 카카오톡 링크로 보내 드려요.'}</p>
       {error && <p className="dh-err" role="alert">{error}</p>}
       <button type="button" className="dh-go" disabled={busy} onClick={() => void answer('agree')}>확인했고 동의해요</button>
       <button type="button" className="dh-line" disabled={busy} onClick={() => void answer('decline')}>{company ? '쓰지 않을게요' : '카카오톡 링크로 받을게요'}</button>

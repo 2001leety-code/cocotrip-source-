@@ -16,12 +16,14 @@ import { memberById, renewSession, tellMember } from './_shared/dispatch-members
 import { handlePartnerOffer, partnerNews } from './_shared/partner-dispatch.js';
 import { sessionCookie, sessionOf } from './_shared/dispatch-member-keys.js';
 import { handleDriverOffer } from './_shared/driver-offer.js';
+import { guestDayBeforeNow } from './_crons/guest-day-before.js';
+import { settleAlert } from './_shared/after-response.js';
 import { stepNews } from './_shared/ride-day.js';
 import { payText } from './_shared/driver-pay.js';
 import { driverOfferPage } from './_shared/driver-offer-page.js';
 import { demoOffer } from './_shared/driver-offer-demo.js';
 
-export const maxDuration = 15;
+export const maxDuration = 30; // 수락 뒤 손님 안내 메일이 길면 20초
 export const config = { runtime: 'nodejs' };
 
 const PRIVATE = {
@@ -69,8 +71,8 @@ export default async function handler(req, res) {
     const db = initAdminDb('driver-offer');
     if (!db) throw new Error('Firestore unavailable');
     const session = sessionOf(req);
-    const renew = async ({ known }) => { // 배차 알림으로 열었다. 못 늘려도 답은 준다
-      const fresh = known && action === 'view' ? await renewSession(db, token, session).catch(() => '') : '';
+    const renew = async ({ known }) => { // 배차 알림으로 연 화면이다. 물을 때마다 쓴 것으로 적는다. 못 늘려도 답은 준다
+      const fresh = known ? await renewSession(db, token, session).catch(() => '') : '';
       return fresh ? { 'Set-Cookie': sessionCookie(fresh) } : {};
     };
     const { result, changed, nobody, offer } = await handleDriverOffer({ db, FieldValue, action, token, device, seen, phone, step, session });
@@ -89,6 +91,7 @@ export default async function handler(req, res) {
           : `✗ 배차 거절 (링크)\n${esc(offer.orderID)} ← ${esc(offer.driverName)}`;
       const alone = nobody ? '\n이제 답할 기사님이 없어요. 다시 배차해 주세요.' : '';
       await notify('dispatch', text + alone, nobody ? { ownerAlert: 'driver_unassigned' } : undefined).catch((err) => console.warn('[driver-offer] notify 실패:', err.message));
+      if (changed === 'accepted') await settleAlert(guestDayBeforeNow({ db, id: offer.orderID })); // 떠나기 직전에 바뀐 기사님을 손님께 바로 알린다
     }
     return json(res, 200, { ok: true, data: result }, await renew(result));
   } catch (err) {

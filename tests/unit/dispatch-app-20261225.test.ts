@@ -221,13 +221,13 @@ describe('남의 손에 간 알림 주소 (2026-12-25 Astra)', () => {
     expect((await answer('guest', next, { nowMs: Date.now() + 29 * 86_400_000 })).result.state).toBe('accepted');
   });
 
-  it('로그인 표시는 화면이 읽지 못하는 쿠키로 한 번만 심고, 로그아웃하면 그 폰의 알림 주소도 닫힌다', async () => {
+  it('로그인 표시는 화면이 읽지 못하는 쿠키로 심고, 로그아웃하면 그 폰의 알림 주소도 닫힌다', async () => {
     const own = await agreed(); login();
     const first = await call(home, 'GET');
-    expect(first.set).toMatch(/^cc_dispatch=[\w-]{43}; Path=\/api; Max-Age=2592600; HttpOnly; Secure; SameSite=Strict$/);
+    expect(first.set).toMatch(/^cc_dispatch=[\w-]{43}; Path=\/api; Max-Age=2592000; HttpOnly; Secure; SameSite=Strict$/);
     const session = first.set.slice(12, 55); const cookie = `a=1; cc_dispatch=${session}; b=2`;
     expect(JSON.stringify([...world.db.docs])).not.toContain(session);
-    expect((await call(home, 'GET', { cookie })).set).toBe('');
+    expect((await call(home, 'GET', { cookie })).set.slice(12, 55)).toBe(session); // 다시 들어와도 값은 그대로 두고 기한만 늘린다
     await postOffer([kim(own.id)]);
     const pass = passOf(world.push.mock.calls[0][1].url);
     expect((await answer('view', pass, { session })).result.state).toBe('open');
@@ -302,7 +302,7 @@ describe('바로가기 화면의 목록', () => {
     expect(data.offers).toEqual([{ id: expect.any(String), state: 'open', msLeft: expect.any(Number), summary: expect.objectContaining({ date: '2099-01-15', time: '09:30', pax: 4, to: '평창' }) }]);
     clean(data);
     const opened = await call(home, 'POST', { body: { action: 'open', offerId: data.offers[0].id }, cookie: `cc_dispatch=${mine}` });
-    expect(opened.set).toBe('');
+    expect(opened.set.slice(12, 55)).toBe(mine);
     const pass = passOf(opened.json.data.url);
     const { result } = await answer('view', pass);
     await answer('accept', pass, { seen: result.seen });
