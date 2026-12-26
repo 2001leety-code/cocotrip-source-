@@ -73,6 +73,13 @@ describe('what the first review found (2026-12-26)', () => {
     for (const text of ['Do you have a promo code?', '有优惠券吗？', 'T1改到T2可以吗', 'Is there a reduced price for the DMZ tour?', 'Your guide was terrible', 'LINE ID: wifi', '기사님 정말 최악', 'Your WiFi was terrible.']) expect(decide(text), text).toMatchObject({ decision: 'none', ids: [] });
     expect(decide('I want to change some money at the airport first and then meet the driver').ids).toEqual(['AIR-14']);
   });
+
+  it('gives a report about the past to a person instead of a rule, except for a lost item', () => {
+    for (const text of ['On our tour yesterday there was no car seat', 'there was no car seat in our van', 'The van had no wifi', 'yesterday wifi did not work', '司机在车上抽烟', '昨天的车没有儿童座椅', '어제 투어에서 카시트가 없었어요', '昨日の車にチャイルドシートがなかった'])
+      expect(decide(text).decision, text).not.toBe('answer');
+    expect(decide('I left my wallet in the van yesterday')).toMatchObject({ decision: 'answer', ids: ['CAR-12'] });
+    expect(decide('is there wifi in the van')).toMatchObject({ decision: 'answer', ids: ['CAR-8'] });
+  });
   it('a word that is only partly known, a "not" and another script are not understood', () => {
     for (const text of ['How much for a driver, not a guide?', 'tour without a guide how much', 'Pickup at T1, not T2', 'Pickup at T1 without a stop at T2', 'Есть WiFi в машине? wifi in the van']) expect(decide(text).decision, text).not.toBe('answer');
     expect(decide('Does the driver sell eSIMs at the airport?').ids).not.toContain('AIR-14');

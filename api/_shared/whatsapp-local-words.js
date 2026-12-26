@@ -27,6 +27,8 @@ export const CONCEPTS = [
   C('OTHER_COUNTRY', 'b', '\\b(?:japan|tokyo|osaka|china|beijing|shanghai|taiwan|taipei|thailand|bangkok|vietnam|hanoi|europe|usa|america\\b)(?! ?n)|일본에서는|일본 ?여행|중국 ?여행|日本では|日本国内|タイでは|在日本|在中国|在中國|在泰国'),
   // ── risk: a direct answer only when the intent names it ──
   C('LIVE', 'r', "\\btoday\\b|\\btonight\\b|right now|\\bnow\\b|this morning|this afternoon|this evening|currently|at the moment|\\bwe(?:'re| are) (?:at|in|waiting|here|outside)\\b|\\bi(?:'m| am) (?:at|in|waiting|here|outside)\\b|since \\d|今日|지금|오늘|현재|방금|째 기다|今(?!度|後|週|月|年|日)|本日|さっき|现在|現在|今天|刚刚|剛剛|刚才|已经到|已經到|到了(?!以后|以後)"),
+  // What already happened is a report or a complaint ("there was no car seat in our van", "wifi did not work yesterday"), not a question about a rule. Only lost items may use it.
+  C('PAST', 'r', '\\bthere (?:was|were|wasn.?t|weren.?t)\\b|\\b(?:had|was|were|did) (?:no|not)\\b|\\b(?:did|was|were|had)n.?t\\b|(?:司机|司機|导游|導遊)\\S{0,3}抽[烟煙]|\\byesterday\\b|\\blast (?:night|time|week|month|year|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b|\\b(?:an? |one |two |three |\\d+ )?(?:days?|weeks?) ago\\b|어제|그제|그저께|지난 ?(?:주|달|번|밤)|昨日|一昨日|おととい|昨夜|先日|先週|昨天|昨晚|前天|上周|上週|上次|上个月|上個月'),
   C('SOON', 'r', '\\btomorrow\\b|this (?:week|weekend|saturday|sunday|monday|tuesday|wednesday|thursday|friday)|next (?:week|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|내일|모레|이번 ?주|다음 ?주|明日|あした|今週|来週|今度の|明天|后天|後天|这周|這週|这个周末|這個週末|下周|下週|本周'),
   C('FORECAST', 'r', 'forecast|예보|予報|预报|預報'),
   C('RAIN', 't', '\\brain(?:s|y|ing|ed)?\\b|\\bsnow(?:s|ing|ed|storm)\\b|typhoon|storm|heavy rain|bad weather|폭우|暴雨|비 ?(?:가|오|와|올)|우천|눈 ?(?:이|많이)? ?(?:너무|엄청|많이)? ?(?:오|와|올|내리)|폭설|태풍|雨(?:でも|の|が|天)|大雨|大雪|下(?:着|著|了|很)?大?[雨雪]|台風|雪が|下雨|下雪|暴雪|台风|颱風'),
@@ -147,7 +149,7 @@ export const CONCEPTS = [
   C('WEAR', 't', "what (?:to|should (?:i|we)|do (?:i|we)) (?:wear|bring|pack)|\\bwear\\b|dress code|\\bclothes\\b|clothing|outfit|\\bpack\\b|복장|옷차림|뭘 입|무엇을 입|챙겨|준비물|服装|持ち物|何を着|着れば|穿什么|穿什麼|怎么穿|衣服|带什么|帶什麼"),
   C('WEATHER', 't', "\\bweather\\b|climate|temperatures?|how cold|how hot|날씨|기온|天気|気温|天气|天氣|气温|氣溫|冷不冷|冷吗"),
   C('LOST', 't', "\\b(?:left|forgot|lost|dropped)\\b|left behind|lost (?:and|&) found|두고 ?내|놓고 ?내|잃어버|분실|忘れ物|忘れて|置き忘れ|落とし|落在|忘在|丢在|丟在|丢了|丟了|遗失|遺失|忘了拿"),
-  C('ITEM', 'n', "airpods?|earbuds|headphones|wallet|scarf|umbrella|jacket|coat|glasses|sunglasses|charger|camera|backpack|purse|\\b(?:case|black|white|gr[ae]y|blue|red)\\b|yesterday|에어팟|지갑|목도리|우산|안경|가방|어제|イヤホン|財布|マフラー|傘|眼鏡|昨日|耳机|耳機|钱包|錢包|围巾|圍巾|雨伞|雨傘|眼镜|昨天|灰色的?|黑色的?"),
+  C('ITEM', 'n', "airpods?|earbuds|headphones|wallet|scarf|umbrella|jacket|coat|glasses|sunglasses|charger|camera|backpack|purse|\\b(?:case|black|white|gr[ae]y|blue|red)\\b|에어팟|지갑|목도리|우산|안경|가방|イヤホン|財布|マフラー|傘|眼鏡|耳机|耳機|钱包|錢包|围巾|圍巾|雨伞|雨傘|眼镜|灰色的?|黑色的?"),
   C('DRIVER_MISSING', 't', "(?:no|not|isn'?t|is not|can'?t (?:see|find)|cannot (?:see|find)|don'?t see|where(?: is|'s| are)) (?:the |our |a |any )?(?:driver|van|car|vehicle)|driver (?:is not|isn'?t|hasn'?t|has not|not) (?:here|arrived|come|answering|picking)|(?:driver|van) .{0,12}(?:not here|no show|late)|기사님?(?:이|께서|은)? ?(?:안 ?(?:보|오|와|계|받)|전화를? ?안|없)|차(?:가|를|량이)? ?(?:안 ?(?:보|오|와)|못 ?찾|없)|ドライバー(?:さん)?が(?:いません|見つかりません|来ません|来ていません)|車が見つかりません|車が(?:来ません|いません)|没看到司机|沒看到司機|没见到司机|找不到司机|找不到司機|找不到车|找不到車|司机(?:没|沒|还没|還沒)(?:来|來|到)|司机在哪|司機在哪|司机到了吗|司機到了嗎"),
   C('PRICEQ', 't', "how much|\\bprices?\\b|\\bcosts?\\b|\\brates?\\b|\\bfare\\b|\\bquote\\b|pricing|얼마|가격|요금|비용|견적|いくら|料金|値段|お値段|見積|多少钱|多少錢|价格|價格|费用|費用|报价|報價|怎么收费|怎麼收費|收费|收費|价钱"),
   C('PERPERSON', 'n', "多少钱一个人|多少錢一個人|一个人多少钱|per person|per head|each person|per pax|per vehicle|per van|whole van|for the (?:whole )?(?:van|group)|1인당|인당|차 한 ?대|一人あたり|1人あたり|お一人様|一台|每人|人均|一个人多少|按人|按车"),
@@ -319,7 +321,7 @@ export const INTENTS = [
   I('CHAR-11', 'LAYOVER', { opt: 'ICN,AIRPORT,BUSAN,HOURS,CLOCK,TOURW,SHARED,PARTY,WEEKDAY', allow: 'SOON' }),
   I('MEET-6', 'DIFFDROP', { opt: 'AIRPORT,TRANSFER,BUSAN,TOURW' }),
   // these always go with the team
-  I('CAR-12', 'LOST', { any: 'INCAR,VEHICLE,ITEM', opt: 'INCAR,VEHICLE,ITEM,DRIVER', allow: 'LIVE', none: 'CHILD' }),
+  I('CAR-12', 'LOST', { any: 'INCAR,VEHICLE,ITEM', opt: 'INCAR,VEHICLE,ITEM,DRIVER', allow: 'LIVE,PAST', none: 'CHILD' }),
   I('MEET-5', 'DRIVER_MISSING', { opt: 'DRIVER,AIRPORT,EXIT,WAIT,CLOCK,VEHICLE', allow: 'LIVE' }),
   // answers of support-manual-wide.js
   I('PAY-9', 'CHINAPAY', { opt: 'PAY,PAYM,WECHAT', none: 'LOST' }),
