@@ -13,8 +13,9 @@ import { isClosedBooking } from '../../../api/_shared/admin-cancelled.js';
 import { useNow } from '@/hooks/useNow';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { watchFresh, type LiveState } from '@/lib/watchFresh';
+import { ShortDispatchDay } from '@/components/short/ShortDispatchDay';
 
-interface DispatchEntry {
+export interface DispatchEntry {
   id: string;
   driver: string;
   vehicle: string;
@@ -67,7 +68,7 @@ function detectConflicts(entries: DispatchEntry[]) {
   return conflicts;
 }
 
-export default function DispatchTimeline() {
+export default function DispatchTimeline({ short = false }: { short?: boolean }) {
   const now = useNow();
   const [dateOffset, setDateOffset] = useState(0);
   const [drivers, setDrivers] = useState<DriverDoc[]>([]);
@@ -178,6 +179,8 @@ export default function DispatchTimeline() {
   const lastHour = Math.max(23, ...allEntries.map((entry) => Math.ceil(entry.end)));
   const hours = Array.from({ length: lastHour - firstHour }, (_, i) => firstHour + i);
   const position = (hour: number) => ((hour - firstHour) / (lastHour - firstHour)) * 100;
+
+  if (short) return <ShortDispatchDay date={dateStr} offset={dateOffset} onMove={changeDate} loading={loading} live={live} error={error} noDrivers={driversLoaded && drivers.length === 0} toCheck={toCheck} rows={rows} conflicts={conflicts} hours={[firstHour, lastHour]} />;
 
   return (
     <div className="space-y-4">

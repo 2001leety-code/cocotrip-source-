@@ -27,7 +27,7 @@ import {
 } from '@/lib/intent-classifier-logs';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { ReadSheet } from '@/components/glance/Sheet';
-import { PagedRows, ShortFacts, ShortRow, ShortSections, ShortWarn } from '@/components/short/ShortParts';
+import { PagedRows, ShortBar, ShortFacts, ShortLines, ShortRow, ShortSections, ShortWarn } from '@/components/short/ShortParts';
 import { useShortView } from '@/lib/shortView';
 
 // 화면에 보이는 이름만 한글이다. 저장된 값(block_swap 등)은 그대로 둔다. 뜻은 api/ai-planner-modify.js 가 실제로 하는 일에 맞췄다.
@@ -353,13 +353,24 @@ export default function AdminIntentClassifier() {
   };
 
   if (short) {
+    const bars = (label: string, all: Record<string, number> | undefined, nameOf: (key: string) => string, before: (key: string) => string = () => '') => {
+      const rows = Object.entries(all || {}).sort((a, b) => b[1] - a[1]);
+      return <PagedRows label={label} items={rows} keyOf={([key]) => key} rowHeight={54} empty={emptyText} render={([key, n]) => <ShortBar name={nameOf(key)} value={`${before(key)}${n}건`} part={n / Math.max(1, rows[0][1])} />} />;
+    };
     return (
       <div className="cs min-h-screen bg-[#111318] text-slate-100">
         <AdminPageHeader title="수정 요청 분류" onRefresh={() => void reload()} refreshing={loading} />
         <main className="cs-main">
           {error && <ShortWarn onRetry={() => void reload()}>{error}</ShortWarn>}
           <ShortSections label="수정 요청 분류 갈래" parts={[
-            { key: 'week', label: '이번 주', node: parts.week }, { key: 'intents', label: '무슨 요청', node: parts.intents }, { key: 'langs', label: '언어', node: parts.langs },
+            { key: 'week', label: '이번 주', full: true, node: thisWeek ? <>
+              <p className="cs-lead"><b>{formatNumber(thisWeek.totalRequests)}건</b><span>고쳐 달라는 요청{lastWeek && <><br />지난주 {formatNumber(lastWeek.totalRequests)}건</>}</span></p>
+              <div className="flex min-h-0 flex-1 flex-col border-t border-white/[0.09]"><ShortLines rows={[
+                { name: llmFallbackLabel, note: `${thisWeek.totalRequests}건 중 ${thisWeek.llmFallbackCount}건`, value: formatPercent(thisWeek.llmFallbackRate), bad: llmFallbackWarning },
+                { name: mutatorFailureLabel, note: `${thisWeek.totalRequests}건 중 ${thisWeek.mutatorFailureCount}건`, value: formatPercent(thisWeek.mutatorFailureRate), bad: mutatorFailureWarning },
+                { name: '고치는 데 걸린 시간', note: thisWeek.avgRuleConfidence != null ? `규칙의 ${sure(thisWeek.avgRuleConfidence)}` : undefined, value: thisWeek.avgElapsedMs ? `평균 ${seconds(thisWeek.avgElapsedMs)}` : '-', bad: elapsedWarning }]} /></div></> : <div className="cs-empty">{emptyText}</div> },
+            { key: 'intents', label: '무슨 요청', full: true, node: bars(distributionLabel, thisWeek && { ...Object.fromEntries(Object.keys(lastWeek ? lastWeek.intentDistribution : {}).map((key) => [key, 0])), ...thisWeek.intentDistribution }, intentName, (key) => (lastWeek ? `지난주 ${lastWeek.intentDistribution[key] || 0}건, ` : '')) },
+            { key: 'langs', label: '언어', full: true, node: bars('요청의 언어', thisWeek && thisWeek.languageBreakdown, languageName) },
             { key: 'hints', label: '놓친 말', full: true, node: <PagedRows label="규칙이 놓친 말" items={trainingHints} keyOf={(hint) => hint.text} rowHeight={52} empty={stats ? '두 번 이상 놓친 말이 아직 없어요.' : emptyText} render={(hint) => (
               <div className="cs-row"><span className="min-w-0 flex-1"><span className="cs-title">{hint.text}</span><span className="cs-sub">{hint.sampleIntents.map(intentName).join(', ')}</span></span><span className="shrink-0 text-[14px] font-semibold tabular-nums">{hint.count}번</span></div>
             )} /> },

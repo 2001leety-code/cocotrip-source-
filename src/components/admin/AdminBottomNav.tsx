@@ -1,10 +1,12 @@
-import { useSyncExternalStore } from 'react';
+import { useLayoutEffect, useSyncExternalStore } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { CalendarDays, ChartNoAxesColumn, CreditCard, Inbox, LayoutGrid, ListChecks } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
 import { adminNavCopy } from '@/lib/adminNavCopy';
 import { isGlanceHome, onGlanceHomeChange } from '@/lib/controlHome';
 import { useShortView } from '@/lib/shortView';
+import { feelPresses } from '@/lib/pressFeel';
+import '@/styles/control-skin.css';
 
 const ITEMS = [
   { key: 'today', to: '/admin/ai-center', icon: ListChecks },
@@ -48,7 +50,13 @@ export function AdminBottomNav() {
   const active = glance ? glanceKey(pathname) : activeKey(pathname, hash);
   const items = glance ? GLANCE_ITEMS : ITEMS;
   /** 새 모습의 화면(미리 보기도)에서는 메뉴도 같은 밤길 색. */
-  const warm = useShortView() || glance || search.includes('view=glance');
+  const warm = useShortView() || (glance && !search.includes('view=long')) || search.includes('view=glance');
+  useLayoutEffect(() => {
+    if (!warm) return;
+    document.documentElement.dataset.warm = '';
+    feelPresses();
+    return () => { delete document.documentElement.dataset.warm; };
+  }, [warm]);
   return (
     <nav aria-label={copy.nav} translate="no"
       className={`fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.1] bg-[#111318] pb-[env(safe-area-inset-bottom)] md:hidden ${warm ? 'cg-nav' : ''}`}>

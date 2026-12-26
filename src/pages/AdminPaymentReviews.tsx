@@ -13,8 +13,12 @@ import { AlertTriangle } from 'lucide-react';
 import { authFetch } from '@/lib/authFetch';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { ShortMismatch } from '@/components/short/ShortMismatch';
+import { askServer, type Did } from '@/lib/didIt';
+import { useShortView } from '@/lib/shortView';
+import { useAuth } from '@/hooks/useAuth';
 
-interface PaymentReviewItem {
+export interface PaymentReviewItem {
   orderID: string;
   flow: string | null;
   mismatchCode: string | null;
@@ -32,7 +36,7 @@ interface PaymentReviewItem {
 
 // 서버 화이트리스트(PAYMENT_REVIEW_RESOLUTION)와 같은 3개. 서버가 재검증하므로 여기 값이
 // 어긋나면 400 INVALID_RESOLUTION 으로 즉시 드러난다(조용히 틀리지 않는다).
-type Resolution = 'MANUALLY_CONFIRMED' | 'REFUNDED' | 'REJECTED';
+export type Resolution = 'MANUALLY_CONFIRMED' | 'REFUNDED' | 'REJECTED';
 
 const ACTIONS: { resolution: Resolution; label: string; hint: string; bg: string; fg: string }[] = [
   {
@@ -82,6 +86,8 @@ function formatWhen(ms: number): string {
 }
 
 export default function AdminPaymentReviews() {
+  const short = useShortView();
+  const { user } = useAuth();
   const [items, setItems] = useState<PaymentReviewItem[] | null>(null);
   const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -144,6 +150,16 @@ export default function AdminPaymentReviews() {
       setBusy(null);
     }
   }, [notes]);
+
+  /** 짧은 화면: 적은 것이 정말 들어갔을 때만 됐다고 한다. 이미 정리된 주문이면 이번 기록은 안 들어간 것이다. */
+  const record = async (orderID: string, resolution: Resolution, note: string): Promise<Did> => {
+    if (!user) return { ok: false, error: '로그인이 풀렸어요. 다시 로그인해 주세요.' };
+    const did = await askServer(() => user.getIdToken(), '/api/admin-payment-reviews', 'POST', { orderID, resolution, auditNote: note || undefined });
+    if (did.ok && did.json?.alreadyResolved) return { ok: false, error: '이미 정리된 주문이라 이번 기록은 들어가지 않았어요. 목록을 다시 읽어 주세요.' };
+    return did;
+  };
+
+  if (short) return <ShortMismatch items={items} truncated={truncated} loading={loading} error={error} onReload={() => { void reload(); }} money={formatMinor} onResolve={record} onGone={(orderID) => setItems((prev) => (prev || []).filter((it) => it.orderID !== orderID))} />;
 
   return (
     <div className="min-h-screen bg-[#111318] text-slate-100">

@@ -10,7 +10,7 @@ export function feelPresses() {
   on = true;
   document.addEventListener('pointerdown', (event) => {
     const at = event.target instanceof Element ? event.target.closest('button, a') : null;
-    if (at && at.closest('.cg, .cs, .cg-sheet') && !(at instanceof HTMLButtonElement && at.disabled)) haptic('tap');
+    if (at && at.closest('.cg, .cs, .cg-sheet, html[data-warm]') && !(at instanceof HTMLButtonElement && at.disabled)) haptic('tap');
   }, { passive: true });
 }
 

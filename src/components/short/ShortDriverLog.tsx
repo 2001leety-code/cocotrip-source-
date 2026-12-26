@@ -3,7 +3,7 @@ import type { LogType, TelegramLogEntry } from '@/components/admin/TelegramLogs'
 import { ReadSheet } from '@/components/glance/Sheet';
 import { PagedRows, ShortFacts, ShortRow, ShortTabs, ShortWarn, type ShortTone } from '@/components/short/ShortParts';
 import { StaleNote } from '@/components/admin/StaleNote';
-import { liveCount, type LiveState } from '@/lib/watchFresh';
+import { type LiveState } from '@/lib/watchFresh';
 
 type Tab = 'all' | LogType;
 const WORD: Record<LogType, { word: string; tone: ShortTone }> = {
@@ -33,7 +33,7 @@ export function ShortDriverLog({ logs, drivers, live, loading, error, filter, on
       {error && <ShortWarn>기사 연락을 못 읽었어요. 없다는 뜻이 아니에요. {error}</ShortWarn>}
       <StaleNote state={live} hasOld={!loading} />
       <PagedRows label="기사 연락" items={list} keyOf={(log) => log.id}
-        empty={live !== 'live' ? `${liveCount(live, 0)}이에요.` : narrowed ? '찾는 기록이 없어요.' : tab === 'all' ? '아직 배차 기록이 없어요.' : '이 갈래에는 기록이 없어요.'}
+        empty={live !== 'live' ? (live === 'failed' ? '못 읽었어요.' : '서버에 확인하는 중이에요.') : narrowed ? '찾는 기록이 없어요.' : tab === 'all' ? '아직 배차 기록이 없어요.' : '이 갈래에는 기록이 없어요.'}
         render={(log) => <ShortRow when={when(log.timestamp)} title={log.driver} sub={log.messagePreview} word={WORD[log.type].word} tone={WORD[log.type].tone} onOpen={() => setOpen(log)} />} />
       <div className="cs-bar border-t border-white/[0.09]">
         <input type="search" aria-label="예약번호나 내용으로 찾기" placeholder="예약번호로 찾기" className="cs-find" value={search} onChange={(event) => onSearch(event.target.value)} />

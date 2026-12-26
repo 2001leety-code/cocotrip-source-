@@ -168,7 +168,7 @@ describe('예약 캘린더', () => {
     show(<AdminCalendar />, '/admin/calendar?view=short');
     fireEvent.click(await screen.findByRole('tab', { name: '다가오는 일정' }));
     fireEvent.click(await screen.findByRole('button', { name: /손님하나 2명/ }));
-    expect(await screen.findByText(`${today} 일정`)).toBeTruthy();
+    expect(await screen.findByText(new Date(`${today}T00:00:00`).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }))).toBeTruthy();
     expect(screen.getByRole('button', { name: '일정 삭제' })).toBeTruthy();
     expect(store.updates).toEqual([]);
   });

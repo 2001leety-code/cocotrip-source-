@@ -9,7 +9,7 @@ import { usePageMeta } from '@/hooks/usePageMeta';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { ReadSheet } from '@/components/glance/Sheet';
-import { PagedRows, ShortFacts, ShortRow, ShortSections } from '@/components/short/ShortParts';
+import { PagedRows, ShortFacts, ShortLines, ShortRow, ShortSections, ShortWarn } from '@/components/short/ShortParts';
 import { useShortView } from '@/lib/shortView';
 
 interface MetricCell {
@@ -127,6 +127,7 @@ function QualityDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [days, setDays] = useState(30);
   const [limit, setLimit] = useState(100);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -156,8 +157,19 @@ function QualityDashboard() {
     }
     void fetchSummary();
     return () => { cancelled = true; };
-  }, [days, limit, user]);
+  }, [days, limit, user, reloadKey]);
 
+  if (short && (loading || error || !data)) {
+    return (
+      <div className="cs min-h-screen bg-[#111318] text-slate-100">
+        <AdminPageHeader title="AI 플랜 품질" onRefresh={() => setReloadKey((n) => n + 1)} refreshing={loading} />
+        <main className="cs-main">
+          {error && !loading && <ShortWarn onRetry={() => setReloadKey((n) => n + 1)}>플랜 점수를 못 읽었어요. 0점이라는 뜻이 아니에요.</ShortWarn>}
+          <div className="cs-empty">{loading ? '서버에 확인하는 중이에요.' : '못 읽었어요.'}</div>
+        </main>
+      </div>
+    );
+  }
   if (loading) {
     return (
       <div className="min-h-screen bg-[#111318] p-4 text-white">
@@ -423,13 +435,19 @@ function QualityDashboard() {
   };
 
   if (short) {
+    const score = (value: number | null | undefined) => (typeof value === 'number' ? `${formatScore(value)}점` : '모름');
+    const cases = (value: number | null | undefined) => (typeof value === 'number' ? `${value}건` : '모름');
     return (
       <div className="cs min-h-screen bg-[#111318] text-slate-100">
         <AdminPageHeader title="AI 플랜 품질" detail={data.generatedAt ? `${new Date(data.generatedAt).toLocaleString('ko-KR')}에 셈` : undefined} />
         <main className="cs-main">
           {alerts}
           <ShortSections label="AI 플랜 품질 갈래" foot={filters} parts={[
-            { key: 'overall', label: '점수', node: <div className="space-y-3">{parts.overall}{parts.signals}</div> },
+            { key: 'overall', label: '점수', full: true, node: <>
+              <p className="cs-lead"><b>{score(data.overall?.avgScore)}</b><span>평균 점수<br />최근 {data.window?.days}일, 플랜 {data.window?.scoredCount}개</span></p>
+              <div className="flex min-h-0 flex-1 flex-col border-t border-white/[0.09]"><ShortLines rows={[
+                { name: '가장 낮은 점수', value: score(overallMin), bad: typeof overallMin === 'number' && overallMin < 60 }, { name: '가장 높은 점수', value: score(data.overall?.maxScore) },
+                { name: '손님 신고', value: cases(data.userReportCount) }, { name: '예약 손님 문의', value: cases(data.csTicketCount) }, { name: '사이트 오류', value: cases(data.errorLogCount) }]} /></div></> },
             { key: 'weak', label: '어긋난 것', full: true, node: <PagedRows label="자주 어긋난 항목" items={sortedMetrics} keyOf={([metric]) => metric} rowHeight={48} empty="아직 자료가 없어요." render={([metric, m]) => (
               <div className="cs-row !min-h-[48px]"><span className="min-w-0 flex-1"><span className="cs-title">{metricName(metric)}</span><span className="cs-sub">{METRIC_TEXT[metric]?.[1]}</span></span><span className="shrink-0 text-right text-[14px] font-semibold tabular-nums">{((m?.avgRate || 0) * 100).toFixed(1)}%<span className="block text-[13px] font-normal text-slate-400">{m?.stops || 0} 중 {m?.violations || 0}</span></span></div>
             )} /> },
@@ -440,7 +458,9 @@ function QualityDashboard() {
               <ShortRow when={p.createdAt ? new Date(p.createdAt).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' }) : '—'} title={areaName(p.area)} sub={(p.topMetrics || []).length ? p.topMetrics.map((m) => `${metricName(m.metric)} ${m.count}건`).join(', ') : '어긋난 것 없음'}
                 word={`${p.score}점`} tone={p.score < 50 ? 'bad' : 'plain'} onOpen={() => setOpenPlan(p)} />
             )} /> },
-            { key: 'report', label: '주간 요약', node: parts.report },
+            { key: 'report', label: '주간 요약', node: hasSufficientData(data)
+              ? <div className="cs-read pt-3"><p className="cs-ask">요약할 만큼 자료가 모였어요</p><p className="mt-2">매주 월요일 아침 9시에 텔레그램으로 가요. AI 요약은 자동 요약을 켜 두었을 때만 붙어요.</p></div>
+              : <div className="cs-read pt-3"><p className="cs-ask">아직 자료가 적어 요약하지 않아요</p><p className="mt-2">점수가 있는 플랜은 {data.window?.scoredCount || 0}개예요. 플랜이 {LLM_MIN_PLANS}개, 신고와 문의와 오류를 더해 {LLM_MIN_SIGNALS}건이 넘으면 요약해요. 자료가 적으면 엉뚱한 요약이 나올 수 있어서예요.</p></div> },
           ]} />
           {openPlan && (
             <ReadSheet title={`${areaName(openPlan.area)} · ${openPlan.score}점`} onClose={() => setOpenPlan(null)}>

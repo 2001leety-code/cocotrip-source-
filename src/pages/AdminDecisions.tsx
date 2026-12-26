@@ -5,8 +5,11 @@ import { adminErrorText } from '@/lib/adminErrorText';
 import { Link } from 'react-router-dom';
 import type { User } from 'firebase/auth';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { ShortDecisions } from '@/components/short/ShortDecisions';
+import { askServer, type Did } from '@/lib/didIt';
+import { useShortView } from '@/lib/shortView';
 
-interface DecisionItem {
+export interface DecisionItem {
   id: string;
   type: string;
   title: string;
@@ -16,7 +19,7 @@ interface DecisionItem {
   createdAtMs: number;
 }
 
-interface TodoGroup {
+export interface TodoGroup {
   key: string;
   label: string;
   count: number;
@@ -54,11 +57,13 @@ async function fetchTodo(user: User): Promise<{ groups: TodoGroup[]; missing: nu
   return { groups: json.groups || [], missing: (json.collectionMissing || []).length };
 }
 
-function TodoSection({ user }: { user: User }) {
-  const [groups, setGroups] = useState<TodoGroup[]>([]);
+/** 챙길 일. groups 가 null 이면 아직 못 읽은 것이다. */
+function useTodo(user: User | null) {
+  const [groups, setGroups] = useState<TodoGroup[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!user) return;
     let cancelled = false;
     void fetchTodo(user)
       .then((r) => {
@@ -70,6 +75,12 @@ function TodoSection({ user }: { user: User }) {
     return () => { cancelled = true; };
   }, [user]);
 
+  return { groups, problem };
+}
+
+function TodoSection({ todos }: { todos: ReturnType<typeof useTodo> }) {
+  const { problem } = todos;
+  const groups = todos.groups || [];
   if (groups.length === 0 && !problem) return null;
   return (
     <section className="mb-6">
@@ -93,6 +104,8 @@ function TodoSection({ user }: { user: User }) {
 
 export default function AdminDecisions() {
   const { user } = useAuth();
+  const short = useShortView();
+  const todos = useTodo(user);
   const [items, setItems] = useState<DecisionItem[] | null>(null);
   const [loading, setLoading] = useState(!!user);
   const [error, setError] = useState<string | null>(null);
@@ -189,11 +202,21 @@ export default function AdminDecisions() {
     </div>
   );
 
+  if (short) {
+    const decide = async (item: DecisionItem, action: 'approve' | 'reject'): Promise<Did> => {
+      if (!user) return { ok: false, error: '로그인이 풀렸어요. 다시 로그인해 주세요.' };
+      const did = await askServer(() => user.getIdToken(), '/api/admin-decisions', 'POST', { id: item.id, action });
+      if (did.ok) setItems((prev) => (prev || []).filter((it) => it.id !== item.id));
+      return did;
+    };
+    return <ShortDecisions items={items ? others : null} drafts={drafts} words={TYPE_LABEL} loading={loading} error={error} onReload={() => { void reload(); }} todos={todos} onDecide={decide} />;
+  }
+
   return (
     <div className="min-h-screen bg-[#111318] text-slate-100">
       <AdminPageHeader title="결정할 일" onRefresh={reload} refreshing={loading} />
       <div className="mx-auto max-w-3xl px-4 py-4">
-        {user && <TodoSection user={user} />}
+        {user && <TodoSection todos={todos} />}
 
         <h2 className="mb-1 text-lg font-bold text-white">승인을 기다리는 일</h2>
         <p className="mb-3 text-[13px] text-slate-400">AI 사무실이 올린 일입니다. 여기서는 승인이나 거절만 적습니다. 실제 처리는 따로 이어집니다.</p>

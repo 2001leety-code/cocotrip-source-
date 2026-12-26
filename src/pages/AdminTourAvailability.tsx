@@ -13,6 +13,8 @@ import { CheckCircle, XCircle, AlertTriangle } from 'lucide-react';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { readConfirmed } from '@/lib/watchFresh';
+import { ShortOpenDays } from '@/components/short/ShortOpenDays';
+import { useKstToday, useShortView } from '@/lib/shortView';
 
 const STATUS_CYCLE: AvailabilityStatus[] = ['available', 'fully_booked', 'blackout'];
 const STATUS_COLOR: Record<AvailabilityStatus, { bg: string; color: string; border: string }> = {
@@ -33,6 +35,8 @@ function daysInMonth(year: number, month: number) { return new Date(year, month 
 
 export default function AdminTourAvailability() {
   const { user } = useAuth();
+  const short = useShortView();
+  const kstToday = useKstToday();
   const today = new Date();
   const [tourId, setTourId] = useState<string>(TOURS[0]?.id || '');
   const [year, setYear] = useState<number>(today.getFullYear());
@@ -68,7 +72,12 @@ export default function AdminTourAvailability() {
     if (!data || !user) return;
     const current = data.get(date)?.status || 'available';
     const idx = STATUS_CYCLE.indexOf(current);
-    const next = STATUS_CYCLE[(idx + 1) % STATUS_CYCLE.length];
+    await setStatus(date, STATUS_CYCLE[(idx + 1) % STATUS_CYCLE.length]);
+  }
+
+  /** 그날을 고른 상태로 바꾼다. 못 바꾸면 까닭을 돌려준다. */
+  async function setStatus(date: string, next: AvailabilityStatus): Promise<string> {
+    if (!data || !user) return '아직 읽지 못해 바꿀 수 없어요.';
     setBusy(date);
     setSaveError('');
     try {
@@ -77,13 +86,21 @@ export default function AdminTourAvailability() {
       setLoaded((now) => (now.key === key ? { key, days: new Map(now.days).set(date, { ...now.days.get(date), tourId, date, status: next, updatedAt: undefined }) } : now));
       // 다시 읽어 저장된 시각까지 받은 뒤에 버튼을 푼다. 그 시각이 없으면 서버가 다시 열어 주지 않는다.
       await loadMonth().then((days) => setLoaded((now) => (now.key === key ? { key, days } : now))).catch(() => undefined);
+      return '';
     } catch (err) {
       console.error('[AdminTourAvailability] save failed:', err);
       setReloadKey((n) => n + 1); // 다른 곳에서 바뀌었을 수 있으니 지금 상태를 다시 읽어 보인다
-      setSaveError(`${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일을 바꾸지 못했습니다. ${adminErrorText(err, '다시 눌러 주세요.')}`);
+      const why = `${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일을 바꾸지 못했습니다. ${adminErrorText(err, '다시 눌러 주세요.')}`;
+      setSaveError(why);
+      return why;
     } finally {
       setBusy('');
     }
+  }
+
+  if (short) {
+    const move = (step: number) => { const to = new Date(year, month + step, 1); setYear(to.getFullYear()); setMonth(to.getMonth()); };
+    return <ShortOpenDays tours={TOURS.map((t) => ({ id: t.id, name: t.title.ko }))} tour={tourId} onTour={setTourId} year={year} month={month} onMove={move} today={kstToday} statusOf={(date) => data?.get(date)?.status || 'available'} known={known} failed={failed} onRetry={() => { setFailedKey(''); setReloadKey((n) => n + 1); }} onSave={setStatus} />;
   }
 
   return (

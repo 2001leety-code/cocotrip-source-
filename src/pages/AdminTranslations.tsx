@@ -13,8 +13,11 @@ import { Edit2, Trash2, Save, X, Search } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { ShortTranslations } from '@/components/short/ShortTranslations';
+import { askServer, type Did } from '@/lib/didIt';
+import { useShortView } from '@/lib/shortView';
 
-interface TranslationItem {
+export interface TranslationItem {
   id: string;
   lang: 'en' | 'ja' | 'zh';
   originalText: string;
@@ -51,6 +54,7 @@ const LANG_LABEL: Record<string, string> = {
 };
 
 function AdminTranslations() {
+  const short = useShortView();
   const { user } = useAuth();
   const [items, setItems] = useState<TranslationItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -183,6 +187,19 @@ function AdminTranslations() {
   }, [user]);
 
   // ── 렌더 ─────────────────────────────────────────────────────────────────
+  if (short) {
+    const write = async (method: 'PATCH' | 'DELETE', body: Record<string, unknown>): Promise<Did> => {
+      if (!user) return { ok: false, error: '로그인이 풀렸어요. 다시 로그인해 주세요.' };
+      const did = await askServer(() => user.getIdToken(), '/api/admin-translations', method, body);
+      if (did.ok) setReloadKey((k) => k + 1);
+      return did;
+    };
+    return (
+      <ShortTranslations items={items} total={total} limit={limit} loading={loading} error={error} lang={filterLang} onLang={setFilterLang} source={filterSource} onSource={setFilterSource} langs={LANG_LABEL} onSearch={setSearch} onReload={() => setReloadKey((k) => k + 1)}
+        onSave={(it, text) => write('PATCH', { originalText: it.originalText, lang: it.lang, translatedText: text })} onDelete={(it) => write('DELETE', { docId: it.id })} />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#111318] pb-6 text-white">
       <AdminPageHeader title="번역 고치기" onRefresh={() => setReloadKey((k) => k + 1)} refreshing={loading} />

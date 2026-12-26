@@ -39,7 +39,7 @@ export default function AdminOpsHub() {
           </select>
         )} />
         <main key={activeTab} className="cs-main">
-          {activeTab === 'dispatch' && <div className="py-3"><DispatchTimeline /></div>}
+          {activeTab === 'dispatch' && <DispatchTimeline short />}
           {activeTab === 'telegram' && <TelegramLogs short />}
           {activeTab === 'profit' && <ProfitSettlement short />}
           {activeTab === 'funnel' && <ConversionFunnel short />}

@@ -14,7 +14,7 @@ import { Loader2, TrendingUp, Users, Ticket } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
-import { PagedRows, ShortSections, ShortWarn } from '@/components/short/ShortParts';
+import { PagedRows, ShortBar, ShortLines, ShortNote, ShortSections, ShortWarn } from '@/components/short/ShortParts';
 import { useShortView } from '@/lib/shortView';
 
 interface CouponBucket {
@@ -290,15 +290,20 @@ export default function AdminPromoStats() {
 
   if (short) {
     const plans = data ? data.recentFreePlans : [];
+    const paid = data ? data.conversion : null;
+    const count = (n: number) => n.toLocaleString();
+    const listed = (all: Record<string, number>) => Object.entries(all).sort((a, b) => b[1] - a[1]).map(([name, n]) => `${name} ${n}`).join(', ') || '없음';
     return (
       <div className="cs min-h-screen bg-[#111318] text-slate-100">
         <AdminPageHeader title="쿠폰 통계" detail={data ? `${formatTs(data.generatedAt)}에 셈` : undefined} onRefresh={() => void load()} refreshing={loading} />
         <main className="cs-main">
           {error && <ShortWarn onRetry={() => void load()}>{data ? '새로 못 읽었어요. 앞서 읽은 것을 보여 드려요.' : '쿠폰 기록을 못 읽었어요. 0장이라는 뜻이 아니에요.'} {error}</ShortWarn>}
           {data ? <ShortSections label="쿠폰 통계 갈래" parts={[
-            { key: 'signup', label: '가입 쿠폰', node: signups(data) },
-            { key: 'paid', label: '결제까지', node: data.conversion ? conversion(data) : <p className="py-6 text-center text-[15px] text-slate-300">아직 센 것이 없어요.</p> },
-            { key: 'kinds', label: '종류별', node: kinds(data) },
+            { key: 'signup', label: '가입 쿠폰', full: true, node: <ShortLines rows={[{ name: '쿠폰 받은 새 회원', value: count(data.kpi.promoSignups) }, { name: '무료 플랜 쿠폰을 쓴 수', value: count(data.kpi.aiCouponUsed) }, { name: '돈을 안 받고 만든 플랜', value: count(data.kpi.freePlanCount) }, { name: '무료 사용률', note: '가입한 분 가운데 무료 플랜을 쓴 분', value: `${data.kpi.freePlanUsageRate}%` }]} /> },
+            { key: 'paid', label: '결제까지', full: true, node: paid ? <><ShortLines rows={[{ name: '무료 플랜을 쓴 분', note: '같은 이메일은 한 분', value: count(paid.freeUserBase) }, { name: '그 뒤 결제한 분', note: '차터와 투어', value: count(paid.converted30d) }, { name: '7일 안에 결제', value: `${paid.rate7d}%` }, { name: '30일 안에 결제', value: `${paid.rate30d}%` }]} />
+              <div className="cs-bar border-t border-white/[0.09]"><ShortNote title="어디서, 무엇을" label="어디서 와서 무엇을 샀는지"><p><b>온 곳:</b> {listed(paid.byChannel)}</p><p><b>산 것:</b> {listed(paid.byProduct)}</p><p>{paid.note}</p></ShortNote></div></> : <div className="cs-empty">아직 센 것이 없어요.</div> },
+            { key: 'kinds', label: '종류별', full: true, node: <><p className="cs-lead"><b>{count(data.coupons.total.issued)}장</b><span>{count(data.coupons.total.used)}장 썼어요<br />가입할 때 준 쿠폰</span></p>
+              <div className="border-t border-white/[0.09]">{([['AI 플랜 무료', data.coupons.aiPlan], ['차터 5% 할인', data.coupons.charter], ['투어 5% 할인', data.coupons.tourPackage]] as const).map(([name, bucket]) => <ShortBar key={name} name={name} value={`${count(bucket.issued)}장 중 ${count(bucket.used)}장, ${bucket.rate}%`} part={bucket.rate / 100} />)}</div></> },
             { key: 'recent', label: '최근 무료', node: <PagedRows label="최근 무료 플랜" items={plans} keyOf={(plan) => plan.planId} empty="최근 무료 플랜이 없어요." render={(plan) => (
               <div className="cs-row"><span className="min-w-0 flex-1"><span className="cs-title">{plan.region ? plan.region : '지역 모름'}{plan.days != null ? ` ${plan.days}일` : ''}</span><span className="cs-sub">{plan.userEmail ? plan.userEmail : '이메일 없음'} · {plan.planId.slice(0, 8)}</span></span><span className="shrink-0 text-[13px] text-slate-400">{formatTs(plan.createdAt)}</span></div>
             )} />, full: true },

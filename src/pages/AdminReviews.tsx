@@ -11,8 +11,12 @@ import { authFetch } from '@/lib/authFetch';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { ShortReviewGate } from '@/components/short/ShortReviewGate';
+import { useAuth } from '@/hooks/useAuth';
+import { askServer, type Did } from '@/lib/didIt';
+import { useShortView } from '@/lib/shortView';
 
-interface ReportedReview {
+export interface ReportedReview {
   id: string;
   authorUid: string;
   authorName: string;
@@ -42,6 +46,8 @@ export default function AdminReviews() {
   //   탭을 여러 개 띄우면 구분이 안 됐다.
   usePageMeta({ title: '리뷰 관리 (관리자)', description: 'Reported review moderation.' });
   const { t } = useLanguage();
+  const short = useShortView();
+  const { user } = useAuth();
   const ta = t.admin;
   const tr = ta.reviews;
   const [reviews, setReviews] = useState<ReportedReview[]>([]);
@@ -169,6 +175,18 @@ export default function AdminReviews() {
     }
   };
 
+  /** 짧은 화면: 처리한 뒤의 목록은 위와 같게 바꾸고, 됐는지는 돌려준다. */
+  const decide = async (review: ReportedReview, decision: 'keep' | 'hide' | 'delete'): Promise<Did> => {
+    if (!user) return { ok: false, error: '로그인이 풀렸어요. 다시 로그인해 주세요.' };
+    const did = await askServer(() => user.getIdToken(), '/api/reviews', 'POST', { action: 'moderate', reviewId: review.id, decision });
+    if (did.ok) {
+      const nextStatus = decision === 'keep' ? 'published' : 'hidden';
+      const stays = decision !== 'delete' && (filterRef.current === 'all' || filterRef.current === nextStatus);
+      setReviews((prev) => (stays ? prev.map((r) => (r.id === review.id ? { ...r, status: nextStatus } : r)) : prev.filter((r) => r.id !== review.id)));
+    }
+    return did;
+  };
+
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 3000);
@@ -187,6 +205,8 @@ export default function AdminReviews() {
     if (status === 'published') return tr.statusBadge.published;
     return status;
   };
+
+  if (short) return <ShortReviewGate reviews={reviews} loading={loading} error={error} filter={filter} onFilter={changeFilter} onReload={() => { void fetchReviews(); }} onDecide={decide} token={user ? () => user.getIdToken() : null} />;
 
   return (
     <div className="min-h-screen bg-[#111318] pb-6 text-slate-100">

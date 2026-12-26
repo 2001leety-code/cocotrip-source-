@@ -130,13 +130,18 @@
 .cs-kpis a { display: flex; min-height: 64px; min-width: 0; flex-direction: column; justify-content: center; padding: 6px 2px; }
 .cs-kpis b { overflow: hidden; font-size: 19px; font-weight: 700; line-height: 1.3; letter-spacing: -0.03em; text-overflow: ellipsis; white-space: nowrap; }
 .cs-kpis span { font-size: 12px; line-height: 1.35; color: var(--cg-dim); }
-.cs-menu { display: grid; flex: 1; align-content: start; grid-template-columns: 1fr 1fr; column-gap: 20px; }
-@media (min-width: 640px) { .cs-menu { grid-template-columns: repeat(3, 1fr); column-gap: 40px; } }
+.cs-menu { display: grid; min-height: 0; flex: 1 1 auto; max-height: calc(var(--two) * 88px); grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(62px, 1fr); column-gap: 14px; }
+@media (min-width: 640px) { .cs-menu { max-height: calc(var(--three) * 88px); grid-template-columns: repeat(3, 1fr); column-gap: 40px; } }
 .cs-menu li { min-width: 0; border-bottom: 1px solid rgb(244 239 231 / 0.1); }
-.cs-menu a, .cs-menu button { display: flex; width: 100%; min-height: 62px; flex-direction: column; justify-content: center; text-align: left; }
-.cs-menu a:active, .cs-menu button:active { background: rgb(255 255 255 / 0.05); }
-.cs-menu strong { font-size: 16px; font-weight: 650; line-height: 1.4; color: #fff; }
-.cs-menu span { overflow: hidden; font-size: 13px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; color: var(--cg-dim); }
+.cs-menu :is(a, button) { display: flex; width: 100%; height: 100%; min-height: 62px; align-items: center; gap: 10px; text-align: left; transition: transform 0.16s var(--cg-pop); }
+.cs-menu :is(a, button):active { transform: scale(0.95); }
+.cs-menu i { display: grid; width: 40px; height: 40px; flex: none; place-items: center; border-radius: 10px; background: #3a3733; color: var(--cg-paper); transition: background 0.16s, color 0.16s; }
+.cs-menu i svg { width: 20px; height: 20px; }
+.cs-menu :is(a, button):active i { background: var(--cg-yellow); color: var(--cg-ink); }
+.cs-menu span { min-width: 0; }
+@media (max-height: 700px) { .cs-menu { grid-auto-rows: minmax(54px, 1fr); } .cs-menu :is(a, button) { min-height: 54px; } .cs-menu i { width: 36px; height: 36px; } }
+.cs-menu strong { display: block; font-size: 15px; font-weight: 700; line-height: 1.35; letter-spacing: -0.02em; color: #fff; }
+.cs-menu small { display: block; overflow: hidden; font-size: 13px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; color: var(--cg-dim); }
 
 /* 통계: 달마다 막대. 누르면 그 달의 건수와 금액 */
 .cs-months { display: flex; margin-inline: -16px; min-height: 110px; max-height: 420px; flex: 1 1 0; }
@@ -150,9 +155,7 @@
 /* 예약 캘린더: 달력이 남은 높이를 고르게 나눠 가진다 */
 .cs-cal { display: flex; width: 100%; min-height: 0; flex: 1 1 auto; flex-direction: column; }
 .cs-month-box { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; }
-.cs-month-grid { display: grid; flex: 1 1 auto; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: minmax(46px, 1fr); }
-@media (min-width: 640px) { .cs-month-grid { grid-auto-rows: minmax(72px, 1fr); } }
-@media (max-width: 639px) { .cs-month-box { max-height: 520px; } .cs-month-box.is-away { display: none; } }
+@media (max-width: 639px) { .cs-month-box.is-away { display: none; } }
 
 /* ── 창 안의 종이: 영수증과 편지. 상자를 겹치지 않고 종이 한 장만 둔다 ── */
 .cs-paper { position: relative; margin-top: 12px; padding: 14px 16px; border-radius: 10px; background: var(--cg-paper); color: var(--cg-ink); }
@@ -196,3 +199,61 @@
 .cs-letter :is(textarea, select) { border-color: rgb(110 94 74 / 0.4); background: #fff; color: var(--cg-ink); }
 .cs-letter button { border-color: var(--cg-brown); }
 .cs-letter details { border-color: rgb(110 94 74 / 0.3); }
+
+/* 쿠폰 한 장: 양옆이 뜯긴 표 */
+.cs-coupon { flex: none; margin-top: 16px; padding: 16px 26px 18px; text-align: center; -webkit-mask: radial-gradient(circle 9px at 0 50%, #0000 98%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(circle 9px at 100% 50%, #0000 98%, #000) 100% 0 / 51% 100% no-repeat; mask: radial-gradient(circle 9px at 0 50%, #0000 98%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(circle 9px at 100% 50%, #0000 98%, #000) 100% 0 / 51% 100% no-repeat; }
+.cs-coupon hr { margin-inline: -8px; }
+.cs-coupon .cs-big { margin-top: 2px; font-size: 40px; }
+
+/* 이름과 큰 숫자 한 줄씩: 남은 높이를 고르게 나눠 가진다 */
+.cs-lines { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; }
+.cs-lines li { display: flex; min-height: 50px; max-height: 84px; flex: 1 1 0; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid rgb(244 239 231 / 0.1); font-size: 15px; font-weight: 600; color: var(--cg-paper); }
+.cs-lines li:last-child { border-bottom: 0; }
+.cs-lines small { display: block; font-size: 13px; font-weight: 500; line-height: 1.4; color: var(--cg-dim); }
+.cs-lines b { flex: none; font-size: 21px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: #fff; }
+.cs-lines .is-bad b { color: var(--cg-yellow); }
+
+/* 투어 가능한 날: 막은 날만 종이와 표지판으로 */
+.cs-month { display: grid; min-height: 0; max-height: 620px; flex: 1 1 auto; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: 26px; grid-auto-rows: minmax(46px, 1fr); gap: 4px; padding-bottom: 8px; }
+.cs-weekday { font-size: 13px; font-weight: 650; text-align: center; color: var(--cg-dim); }
+.cs-date { position: relative; display: flex; min-width: 0; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--cg-line); font-size: 13px; line-height: 1.2; color: var(--cg-paper); transition: transform 0.16s var(--cg-pop); }
+.cs-date:active { transform: scale(0.9); }
+.cs-date b { font-size: 17px; font-weight: 700; }
+.cs-date i { font-style: normal; font-weight: 750; }
+.cs-date.is-gone { opacity: 0.45; }
+.cs-date.is-today { box-shadow: inset 0 0 0 2px var(--cg-yellow); }
+.cs-date.is-full { background: var(--cg-red); color: #fff; }
+.cs-date.is-rest { background: var(--cg-paper); color: var(--cg-ink); }
+
+.cs-new { display: inline-flex; min-height: 44px; flex: none; align-items: center; padding: 0 12px; font-size: 15px; font-weight: 750; color: var(--cg-yellow); }
+.cs-pic { display: block; width: 60px; height: 46px; flex: none; overflow: hidden; border-radius: 7px; background: #3a3733; }
+.cs-pic img { width: 100%; height: 100%; object-fit: cover; }
+.cs-photo { width: 100%; max-height: 210px; margin: 12px 0 4px; border-radius: 10px; object-fit: cover; }
+.cs-count { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.cs-count .cg-button { max-width: 72px; }
+.cs-count output { flex: 1; font-size: 40px; font-weight: 850; line-height: 1; letter-spacing: -0.03em; text-align: center; font-variant-numeric: tabular-nums; color: #fff; }
+
+/* 배차 시간표: 기사님의 하루가 길 하나 */
+.cs-hours { position: relative; height: 24px; flex: none; margin-inline: 8px 26px; font-size: 12px; color: var(--cg-dim); }
+.cs-hours span { position: absolute; bottom: 2px; white-space: nowrap; transform: translateX(-50%); }
+.cs-hours span:first-child { transform: none; margin-left: -8px; }
+.cs-lane { position: relative; margin-top: 5px; border-radius: 6px; background: repeating-linear-gradient(90deg, rgb(255 201 23 / 0.5) 0 9px, transparent 9px 18px) 0 50% / auto 2px repeat-x, #34312d; }
+.cs-lane > i { position: absolute; inset-block: 0; width: 1px; background: rgb(244 239 231 / 0.1); }
+.cs-lane > button { position: absolute; display: flex; height: 44px; align-items: center; gap: 5px; overflow: hidden; padding: 0 7px; border: 2px solid #34312d; border-radius: 9px; background: var(--cg-green); font-size: 13px; line-height: 1.2; white-space: nowrap; color: #fff; transition: transform 0.16s var(--cg-pop); }
+.cs-lane > button:active { transform: scale(0.95); }
+.cs-lane > button span { overflow: hidden; text-overflow: ellipsis; }
+.cs-lane > .is-unsure { background: var(--cg-paper); color: var(--cg-ink); }
+.cs-lane > .is-clash { background: var(--cg-red); color: #fff; }
+.cs-keys { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--cg-dim); }
+.cs-keys i { width: 12px; height: 12px; border-radius: 3px; background: var(--cg-green); }
+.cs-keys i:not(:first-child) { margin-left: 8px; }
+.cs-keys .is-unsure { background: var(--cg-paper); } .cs-keys .is-clash { background: var(--cg-red); }
+.cs-date.is-set { background: var(--cg-green); color: #fff; }
+.cs-date.is-shut { background-image: repeating-linear-gradient(135deg, rgb(168 160 148 / 0.4) 0 4px, transparent 4px 9px); }
+.cs-date.is-today:is(.is-set, .is-rest, .is-full) { box-shadow: 0 0 0 2.5px var(--cg-yellow); }
+.cs-keys .is-shut { background: repeating-linear-gradient(135deg, rgb(168 160 148 / 0.7) 0 3px, transparent 3px 6px); }
+.cs-names { display: none; }
+@media (min-width: 768px) {
+  .cs-names { display: block; width: 100%; padding: 2px 8px 0; font-size: 12px; font-weight: 600; }
+  .cs-names > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

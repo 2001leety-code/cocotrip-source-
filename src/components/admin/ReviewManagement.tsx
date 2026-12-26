@@ -227,7 +227,7 @@ export default function ReviewManagement({ short = false }: { short?: boolean })
       setShowCsModal(false);
     } catch (err) {
       console.error('[ReviewManagement] create ticket failed:', err);
-      alert('티켓 생성 실패: ' + (err instanceof Error ? err.message : 'unknown'));
+      alert('문의를 적어 넣지 못했습니다: ' + (err instanceof Error ? err.message : 'unknown'));
     } finally {
       setCsSubmitting(false);
     }
@@ -314,23 +314,23 @@ export default function ReviewManagement({ short = false }: { short?: boolean })
             />
           </div>
           <div>
-            <label className="text-xs text-gray-400 mb-1 block">우선순위</label>
+            <label className="text-xs text-gray-400 mb-1 block">얼마나 급한가요</label>
             <select
               value={newTicket.priority}
               onChange={(e) => setNewTicket({ ...newTicket, priority: e.target.value as CSPriority })}
               className="w-full bg-[#111318] border border-white/[0.08] rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FBBF24]"
             >
-              <option value="low">low — 일반 문의</option>
-              <option value="medium">medium — 응대 필요</option>
-              <option value="high">high — 긴급</option>
-              <option value="critical">critical — 환불/분쟁</option>
+              <option value="low">낮음, 일반 문의</option>
+              <option value="medium">보통, 답이 필요함</option>
+              <option value="high">급함</option>
+              <option value="critical">매우 급함, 환불이나 다툼</option>
             </select>
           </div>
           <div>
-            <label className="text-xs text-gray-400 mb-1 block">이슈 내용</label>
+            <label className="text-xs text-gray-400 mb-1 block">무슨 일인가요</label>
             <textarea
               rows={3}
-              placeholder="ex) 픽업 시간 30분 지연 / 차량 에어컨 불량 / 결제 금액 오차"
+              placeholder="예: 픽업이 30분 늦음, 에어컨 고장, 결제 금액이 다름"
               value={newTicket.issue}
               onChange={(e) => setNewTicket({ ...newTicket, issue: e.target.value })}
               className="w-full bg-[#111318] border border-white/[0.08] rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#FBBF24] resize-none"
@@ -343,7 +343,7 @@ export default function ReviewManagement({ short = false }: { short?: boolean })
             className="w-full min-h-[44px] bg-[#FBBF24] hover:bg-[#FBBF24]/90 text-black rounded-lg text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-50"
           >
             {csSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
-            티켓 생성
+            문의 적어 넣기
           </button>
         </div>
       </div>

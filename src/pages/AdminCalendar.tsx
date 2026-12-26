@@ -22,6 +22,7 @@ import { dispatchLine, dispatchSettled, dispatchState } from '../../api/_shared/
 import { isClosedByStatus } from '../../api/_shared/admin-cancelled.js';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { PagedRows, ShortRow, ShortTabs } from '@/components/short/ShortParts';
+import { ShortMonth, type MonthDay } from '@/components/short/ShortMonth';
 import { useBackCloses } from '@/hooks/useBackCloses';
 import { useKstToday, useShortView } from '@/lib/shortView';
 import { StaleNote } from '@/components/admin/StaleNote';
@@ -645,13 +646,24 @@ export default function AdminCalendar() {
     }
   };
 
+  /** 짧은 달력의 하루: 몇 건인지, 태윤 님이 하실 것(기사님이나 입금)이 남았는지, 막아 둔 날인지. */
+  const dayOf = (date: string): MonthDay => {
+    const here = allItems.filter((b) => b.date === date);
+    const trips = here.filter((b) => b.status !== 'blocked' && b.status !== 'cancelled');
+    return {
+      trips: trips.length, shut: here.some((b) => b.status === 'blocked'), off: here.filter((b) => b.status === 'cancelled').length,
+      waiting: date >= today && trips.some((b) => b.status === 'pending' || (b.status === 'confirmed' && !dispatchSettled(b.dispatch, now))),
+      names: trips.map((b) => prettyProductLabel(b.tourName, 'ko')),
+    };
+  };
+
   return (
     <div className={`${short ? 'cs ' : ''}min-h-screen bg-[#111318] text-white`}>
       <AdminPageHeader
         title={<>예약 캘린더{loading && <Loader2 className="ml-2 inline h-4 w-4 animate-spin text-slate-400" />}</>}
         actions={<>
           <button onClick={() => openAddModal('block')} className={HEADER_BUTTON}>막기</button>
-          <button onClick={() => openAddModal('booking')} className={`${HEADER_BUTTON} bg-violet-500/25`}><Plus className="h-4 w-4" />예약</button>
+          <button onClick={() => openAddModal('booking')} className={short ? 'cs-new gap-1' : `${HEADER_BUTTON} bg-violet-500/25`}><Plus className="h-4 w-4" />예약</button>
         </>}
       />
       <div className={short ? 'cs-cal mx-auto max-w-6xl px-3 sm:px-4' : 'mx-auto max-w-6xl px-3 pb-6 pt-3 sm:px-4'}>
@@ -685,8 +697,9 @@ export default function AdminCalendar() {
 
         <StaleNote state={joinLive(bookingsLive, blocksLive)} hasOld={!loading} />
 
+        {short ? <ShortMonth year={year} month={month} days={days} today={today} dayOf={dayOf} known={!loading && !bookingsError && !blocksError} away={listOnly} onOpen={handleDateClick} /> : <>
         {/* Calendar Grid — 모바일에서는 셀 작아짐, 점만 표시 / 데스크톱은 풀텍스트 */}
-        <div className={`bg-[#181b22] border border-white/[0.08] rounded-2xl overflow-hidden${short ? ' cs-month-box' : ''}${listOnly ? ' is-away' : ''}`}>
+        <div className="bg-[#181b22] border border-white/[0.08] rounded-2xl overflow-hidden">
           <div className="grid grid-cols-7 border-b border-white/[0.08] bg-[#1f232c]">
             {['일', '월', '화', '수', '목', '금', '토'].map((d, i) => (
               <div key={d} className={`p-2 sm:p-3 text-center text-xs sm:text-sm font-semibold ${i === 0 ? 'text-red-400' : i === 6 ? 'text-blue-400' : 'text-gray-300'}`}>
@@ -695,7 +708,7 @@ export default function AdminCalendar() {
             ))}
           </div>
 
-          <div className={short ? 'cs-month-grid' : 'grid grid-cols-7 auto-rows-[64px] sm:auto-rows-[120px]'}>
+          <div className="grid grid-cols-7 auto-rows-[64px] sm:auto-rows-[120px]">
             {days.map((day, index) => {
               if (day === null) {
                 return <div key={`empty-${index}`} className="border-r border-b border-white/[0.06] bg-[#111318]/50" />;
@@ -754,13 +767,14 @@ export default function AdminCalendar() {
         </div>
 
         {/* Legend — 모바일에서 wrap, 작게 */}
-        <div className={`${short ? 'py-2.5' : 'mt-4 sm:mt-6'} ${listOnly ? 'max-sm:hidden ' : ''}flex gap-3 sm:gap-4 text-xs sm:text-sm text-gray-400 justify-start sm:justify-end flex-wrap`}>
+        <div className="mt-4 sm:mt-6 flex gap-3 sm:gap-4 text-xs sm:text-sm text-gray-400 justify-start sm:justify-end flex-wrap">
           <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-amber-300"></span> 대기</div>
           <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-400"></span> 확정</div>
           <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-sky-400"></span> 운행종료</div>
           <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-rose-400"></span> 취소</div>
           <div className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-slate-400"></span> 막음</div>
         </div>
+        </>}
 
         {listOnly && (
           <div className="flex min-h-0 flex-1 flex-col sm:hidden">
@@ -811,7 +825,7 @@ export default function AdminCalendar() {
             >
               <div className="p-4 sm:p-6 border-b border-white/[0.08] flex justify-between items-center bg-[#111318]">
                 <div>
-                  <h2 className="text-lg sm:text-xl font-bold text-white">{selectedDate} 일정</h2>
+                  <h2 className="text-lg sm:text-xl font-bold text-white">{short && selectedDate ? new Date(`${selectedDate}T00:00:00`).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }) : `${selectedDate} 일정`}</h2>
                   <p className="text-gray-400 text-xs sm:text-sm mt-1">{bookingsError ? '예약 건수 확인 실패' : `총 ${allItems.filter(b => b.date === selectedDate).length}건`}</p>
                 </div>
                 <div className="flex gap-2">
@@ -954,7 +968,7 @@ export default function AdminCalendar() {
                         {booking.collectionName === 'bookings' && booking.status !== 'cancelled' && (
                           <button
                             onClick={() => openDispatchModal(booking)}
-                            className="w-full py-2 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 rounded-lg text-sm font-medium transition-colors border border-emerald-500/30 flex items-center justify-center gap-2 min-h-[44px]"
+                            className={short && !booking.driverChatId ? 'cg-button is-filled w-full gap-2' : 'w-full py-2 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 rounded-lg text-sm font-medium transition-colors border border-emerald-500/30 flex items-center justify-center gap-2 min-h-[44px]'}
                           >
                             <Send className="w-4 h-4" />
                             {booking.driverChatId ? '배차 수정' : '배차 입력'}
