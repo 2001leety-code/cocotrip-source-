@@ -307,6 +307,8 @@ function actOf(kind: GuideKind, category: string): GuideAct {
   return /nature|park|beach|trekking|trail|hiking|running/.test(category) ? 'walk' : 'see';
 }
 
+/** 손님에게 갈 수 있는 글 칸(옛 플랜의 칸 포함) — 식이 이야기가 있는지만 본다. */
+const NOTE_FIELDS = ['tip', 'tip_en', 'entry_fee_note', 'reservation_note'];
 const NAME_FIELDS = ['display_name', 'name_en', 'name', 'name_ko'];
 function displayName(stop: Raw, lang: GuideLang): string {
   if (lang === 'ko' && HANGUL.test(koreanName(stop))) return koreanName(stop);
@@ -352,7 +354,7 @@ function wordsFor(stop: Raw, kind: GuideKind, act: GuideAct, until: string | nul
   const hidden = stop._no_place === true;
   // 서버 등급 가운데 "인증 아님"을 알리는 두 문구만 옮긴다. 인증했다는 문구는 싣지 않는다.
   const unproven = [...new Set(list(stop.dietary_evidence).map((e) => raw(e).verification_status))].filter((s) => s === 'muslim_friendly' || s === 'vegan_options');
-  const mentioned = !hidden && [stop.tip, stop.tip_en, stop.entry_fee_note, stop.reservation_note].some((note) => DIET_TALK.test(plainText(note)));
+  const mentioned = !hidden && NOTE_FIELDS.some((field) => DIET_TALK.test(plainText(stop[field])));
   const alerts = !eating ? [mentioned ? c.askStaff : ''] : hidden ? [tip]
     : [unproven.includes('muslim_friendly') ? c.notHalalCertified : '', unproven.includes('vegan_options') ? c.notVeganPlace : '', unproven.length === 0 && (mentioned || dietGuest) ? c.askStaff : '', stop.verified === false ? c.notChecked : ''];
   const alert = alerts.filter(Boolean).join(' ') || null;
