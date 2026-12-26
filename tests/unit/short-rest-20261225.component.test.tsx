@@ -4,6 +4,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { forgetJobs } from '@/lib/jobs';
 
 void React;
 type Data = Record<string, unknown>;
@@ -52,7 +53,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, json: async () => ({ ok: false, error: '못 읽음' }) })));
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); forgetJobs(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
 describe('결제', () => {
   const pay = (over: Data = {}) => ({ bookingRef: 'CT-1', status: 'AWAITING_VERIFICATION', productType: 'charter_dmz', priceKRW: 250000, priceUSD: '170', customerEmail: 'g@example.invalid', passengers: 2, createdAt: at('2026-12-25T01:00:00Z'), ...over });
@@ -71,6 +72,7 @@ describe('결제', () => {
     fireEvent.click(within(sheet()).getByRole('button', { name: '뒤로' }));
     expect(vi.mocked(fetch).mock.calls).toHaveLength(before);
     fireEvent.click(within(sheet()).getByRole('button', { name: '입금 확인' }));
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 409, json: async () => ({ ok: false, error: 'state' }) })));
     fireEvent.click(within(sheet()).getByRole('button', { name: '네, 받았어요' }));
     // 서버가 안 됐다고 하면 도장을 찍지 않는다
     expect((await within(sheet()).findByRole('alert')).textContent).toContain('안 됐어요');
@@ -102,6 +104,28 @@ describe('결제', () => {
     fireEvent.click(within(sheet()).getByRole('button', { name: '네, 받았어요' }));
     expect((await within(sheet()).findByRole('alert')).textContent).toContain('됐는지 답을 못 받았어요');
     expect(within(sheet()).queryByRole('button', { name: '네, 받았어요' })).toBeNull();
+    // 창을 닫았다 다시 열어도 잠겨 있다
+    fireEvent.click(within(sheet()).getByRole('button', { name: '뒤로' }));
+    fireEvent.click(within(sheet()).getByRole('button', { name: '닫기' }));
+    fireEvent.click(await screen.findByRole('button', { name: /g@example.invalid/ }));
+    expect(within(sheet()).queryByRole('button', { name: '입금 확인' })).toBeNull();
+    expect(within(sheet()).getByRole('alert').textContent).toContain('잠가 뒀어요');
+  });
+
+  it('돈을 PayPal 이 아니라 직접 돌려줘야 하는 환불에는 환불했다는 도장을 찍지 않는다', async () => {
+    put('pending_bookings', [pay({ status: 'CONFIRMED' })]);
+    show(<AdminPayments />, '/admin/payments?view=short');
+    fireEvent.click(await screen.findByRole('tab', { name: /결제 완료/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /g@example.invalid/ }));
+    fireEvent.click(within(sheet()).getByRole('button', { name: '환불하기' }));
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, data: { refundSource: 'manual' } }) })));
+    const button = within(sheet()).getByRole('button', { name: /꾹 눌러/ });
+    fireEvent.click(button, { detail: 0 });
+    expect(actions()).toHaveLength(0);
+    fireEvent.click(button, { detail: 0 });
+    await waitFor(() => expect(document.querySelector('.cg-stamp')?.textContent).toBe('환불 기록만'));
+    expect(sheet().textContent).toContain('돈은 아직 안 나갔어요');
+    expect(sheet().textContent).toContain('₩250,000을 직접 돌려주세요');
   });
 
   it('환불은 짧게 스친 손가락으로는 안 되고, 꾹 눌러야 한 번 나간다', async () => {

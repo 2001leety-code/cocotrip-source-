@@ -49,8 +49,9 @@ export function AdminBottomNav() {
   const glance = useSyncExternalStore(onGlanceHomeChange, isGlanceHome, () => false);
   const active = glance ? glanceKey(pathname) : activeKey(pathname, hash);
   const items = glance ? GLANCE_ITEMS : ITEMS;
+  const view = new URLSearchParams(search).get('view');
   /** 새 모습의 화면(미리 보기도)에서는 메뉴도 같은 밤길 색. */
-  const warm = useShortView() || (glance && !search.includes('view=long')) || search.includes('view=glance');
+  const warm = useShortView() || (glance && view !== 'long') || view === 'glance';
   useLayoutEffect(() => {
     if (!warm) return;
     document.documentElement.dataset.warm = '';

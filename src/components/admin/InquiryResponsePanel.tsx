@@ -97,6 +97,8 @@ function resultMessage(code: string) {
     MANUAL_SENT_CONFIRMED: '수동 연락 완료로 기록했습니다.',
     INQUIRY_CLOSED: '이미 종료된 문의라 답변 상태를 바꿀 수 없습니다.',
     MANUAL_NOT_ALLOWED: '자동 발송 가능한 문의입니다. 검토 후 고객 이메일 발송을 사용하세요.',
+    NOT_OUTCOME_UNKNOWN: '서버에는 결과가 이미 적혀 있습니다. 화면을 새로 열어 지금 상태를 확인하세요.',
+    FIRESTORE_UNAVAILABLE: '자료 저장소가 응답하지 않아 보내지 않았습니다. 잠시 뒤 다시 눌러 주세요.',
     NOT_APPROVED: '운영자 승인 본문이 없어 재시도할 수 없습니다.',
     RETRY_NOT_DUE: '안전 재시도 시간이 아직 되지 않았습니다.',
   };
@@ -190,6 +192,34 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
     return data;
   }
 
+  /**
+   * 메일이 나가는 요청. 서버가 "이렇게 됐다"고 분명히 답한 것만 그대로 믿는다.
+   * 연결이 끊겼거나, 답이 비었거나, 까닭 없는 서버 오류면 나갔는지 모르는 것이다. 보냈다고도, 안 됐다고도 하지 않고 다시 보내기를 잠근다.
+   */
+  async function callMail(payload: Record<string, unknown>): Promise<InquiryResponseActionResult> {
+    if (import.meta.env.DEV && devActionHandler) return devActionHandler({ inquiryId, ...payload });
+    const token = await getIdToken();
+    let status = 0;
+    let data: InquiryResponseActionResult | null = null;
+    try {
+      const response = await fetch('/api/admin-inquiry-response', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ inquiryId, ...payload }),
+      });
+      status = response.status;
+      data = await response.json();
+    } catch { data = null; }
+    const code = data && typeof data === 'object' && typeof data.code === 'string' ? data.code : '';
+    if (!data || !code || (status >= 500 && code !== 'FIRESTORE_UNAVAILABLE')) return { ok: false, code: 'OUTCOME_UNKNOWN' };
+    if (status !== 200 && status !== 202) {
+      if (data.workflow) applyResultWorkflow(data);
+      else if (code === 'OUTCOME_UNKNOWN' || code === 'SEND_IN_PROGRESS') applyResultWorkflow({ code });
+      throw new Error(resultMessage(code));
+    }
+    return data;
+  }
+
   async function generate() {
     if (busy || writing) return;
     setBusy('generate');
@@ -213,13 +243,13 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
     setBusy('send');
     setNotice(null);
     try {
-      const result = await callAction({
+      const result = await callMail({
         action: 'send',
         expectedDraftRevision: currentWorkflow.draftRevision,
         subject,
         body,
       });
-      const code = result.code || 'SENT';
+      const code = result.code || 'OUTCOME_UNKNOWN';
       if (code === 'SENT' || code === 'ALREADY_SENT') onSent();
       applyResultWorkflow(result);
       setNotice({ kind: code === 'OUTCOME_UNKNOWN' ? 'warn' : 'ok', text: resultMessage(code) });
@@ -235,9 +265,9 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
     setBusy('retry');
     setNotice(null);
     try {
-      const result = await callAction({ action: 'retry' });
+      const result = await callMail({ action: 'retry' });
       applyResultWorkflow(result);
-      setNotice({ kind: result.code === 'OUTCOME_UNKNOWN' ? 'warn' : 'ok', text: resultMessage(result.code || 'SENT') });
+      setNotice({ kind: result.code === 'OUTCOME_UNKNOWN' ? 'warn' : 'ok', text: resultMessage(result.code || 'OUTCOME_UNKNOWN') });
     } catch (error) {
       setNotice({ kind: 'error', text: error instanceof Error ? error.message : '재시도 실패' });
     } finally {

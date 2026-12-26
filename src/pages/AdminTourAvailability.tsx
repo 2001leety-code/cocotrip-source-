@@ -37,10 +37,9 @@ export default function AdminTourAvailability() {
   const { user } = useAuth();
   const short = useShortView();
   const kstToday = useKstToday();
-  const today = new Date();
   const [tourId, setTourId] = useState<string>(TOURS[0]?.id || '');
-  const [year, setYear] = useState<number>(today.getFullYear());
-  const [month, setMonth] = useState<number>(today.getMonth());
+  const [year, setYear] = useState<number>(() => Number(kstToday.slice(0, 4)));
+  const [month, setMonth] = useState<number>(() => Number(kstToday.slice(5, 7)) - 1);
   // 어느 투어의 어느 달을 읽은 것인지 함께 둔다. 읽지 못했거나 읽는 중인 달을 '가능' 으로 보이지 않게 한다.
   const [loaded, setLoaded] = useState<{ key: string; days: Map<string, AvailabilityEntry> }>({ key: '', days: new Map() });
   const [failedKey, setFailedKey] = useState('');
@@ -81,7 +80,9 @@ export default function AdminTourAvailability() {
     setBusy(date);
     setSaveError('');
     try {
-      await setAvailability(tourId, date, next, () => user.getIdToken(), data.get(date));
+      const saving = setAvailability(tourId, date, next, () => user.getIdToken(), data.get(date));
+      // 연결이 끊기면 Firestore 는 실패라고 하지 않고 끝없이 기다린다. 짧은 화면은 20초 뒤 모르는 것으로 본다.
+      await (short ? Promise.race([saving, new Promise<never>((_, no) => { window.setTimeout(() => no(new Error('답을 못 받았어요. 바뀌었는지 다시 읽어 봐요.')), 20_000); })]) : saving);
       // 저장한 것은 바로 보이고, 다시 읽기만 실패했을 때 저장 실패로 읽히지 않게 따로 한다.
       setLoaded((now) => (now.key === key ? { key, days: new Map(now.days).set(date, { ...now.days.get(date), tourId, date, status: next, updatedAt: undefined }) } : now));
       // 다시 읽어 저장된 시각까지 받은 뒤에 버튼을 푼다. 그 시각이 없으면 서버가 다시 열어 주지 않는다.
@@ -89,6 +90,8 @@ export default function AdminTourAvailability() {
       return '';
     } catch (err) {
       console.error('[AdminTourAvailability] save failed:', err);
+      // 저장됐는데 답만 끊겼을 수 있다. 앞서 읽은 상태를 '가능'으로 보이지 않게 이 달을 모르는 것으로 돌리고 다시 읽는다.
+      if (short) { setFailedKey(''); setLoaded({ key: '', days: new Map() }); }
       setReloadKey((n) => n + 1); // 다른 곳에서 바뀌었을 수 있으니 지금 상태를 다시 읽어 보인다
       const why = `${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일을 바꾸지 못했습니다. ${adminErrorText(err, '다시 눌러 주세요.')}`;
       setSaveError(why);

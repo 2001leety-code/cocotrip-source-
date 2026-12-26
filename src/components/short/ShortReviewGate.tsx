@@ -5,9 +5,10 @@ import { KoreanFirst } from '@/components/admin/KoreanReply';
 import { GoButton, Stamp } from '@/components/glance/Feel';
 import { Sheet } from '@/components/glance/Sheet';
 import { dayTime, useOpened } from '@/lib/openedRow';
-import { ActStep, AllClear, PagedRows, ShortFacts, ShortRow, ShortTabs, ShortWarn, type ShortTone } from '@/components/short/ShortParts';
+import { ActStep, AllClear, NotSure, PagedRows, ShortFacts, ShortRow, ShortTabs, ShortWarn, type ShortTone } from '@/components/short/ShortParts';
 import { productName } from '@/lib/controlGlance';
 import type { Did } from '@/lib/didIt';
+import { isGoing, useAct } from '@/lib/jobs';
 import { useKorean, useReplyKoreanEnabled, type TokenSource } from '@/lib/replyKorean';
 
 type Filter = 'reported' | 'hidden' | 'all';
@@ -26,22 +27,21 @@ function Words({ text, token }: { text: string; token: TokenSource | null }) {
 }
 
 /** 후기 관리 짧게 보기: 신고된 후기는 종이로. 그대로 두기와 숨기기는 언제든 되돌리고, 지우기만 꾹 눌러야 된다. */
-export function ShortReviewGate({ reviews, loading, error, filter, onFilter, onReload, onDecide, token }: {
-  reviews: ReportedReview[]; loading: boolean; error: string | null; filter: Filter; onFilter: (filter: Filter) => void; onReload: () => void;
+export function ShortReviewGate({ reviews, loading, error, filter, onFilter, onReload, onCheck, onDecide, token }: {
+  reviews: ReportedReview[]; loading: boolean; error: string | null; filter: Filter; onFilter: (filter: Filter) => void; onReload: () => void; onCheck: () => Promise<boolean>;
   onDecide: (review: ReportedReview, decision: Decision) => Promise<Did>; token: TokenSource | null;
 }) {
-  const { open, show, done, stamp } = useOpened<ReportedReview>((review) => review.id);
+  const { open: picked, show, done, stamp } = useOpened<ReportedReview>((review) => review.id);
+  /** 다시 읽으면 창도 새 상태로 바뀐다. */
+  const open = picked && !stamp ? reviews.find((review) => review.id === picked.id) || picked : picked;
+  const gone = open !== null && !stamp && !loading && !error && !reviews.some((review) => review.id === open.id);
   const [step, setStep] = useState<Decision | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<Did | null>(null);
-  const look = (review: ReportedReview | null) => { if (busy) return; setStep(null); setProblem(null); show(review); };
+  const job = open ? `review:${open.id}:${open.status}` : '';
+  const { busy, unsure, error: problem, run, forget } = useAct(job);
+  const look = (review: ReportedReview | null) => { if (isGoing(job)) return; setStep(null); forget(); show(review); };
   const decide = async (review: ReportedReview, decision: Decision) => {
-    setBusy(true);
-    setProblem(null);
     const did = await onDecide(review, decision);
-    setBusy(false);
     if (did.ok) done(review, decision === 'keep' ? '공개' : decision === 'hide' ? '숨김' : '지움', decision === 'keep' ? 'done' : 'back');
-    else setProblem(did);
     return did;
   };
   const wordOf = (review: ReportedReview) => (STATUS[review.status] ? STATUS[review.status] : { word: review.status, tone: 'plain' as ShortTone });
@@ -58,8 +58,8 @@ export function ShortReviewGate({ reviews, loading, error, filter, onFilter, onR
       </main>
       {open && (
         <Sheet key={open.id} title="후기" onClose={() => look(null)}>
-          {step === 'delete' && !stamp ? (
-            <ActStep hold ask="이 후기를 지울까요?" why={(open.text ? open.text : '글 없이 별점만').slice(0, 80)} warns={['지우면 되돌릴 수 없어요. 안 보이게만 하시려면 숨기기를 써 주세요.']} label="꾹 눌러 지우기" busyText="지우는 중" onBack={() => setStep(null)} onDo={() => decide(open, 'delete')} />
+          {step === 'delete' && !stamp && !gone ? (
+            <ActStep job={job} onCheck={onCheck} hold ask="이 후기를 지울까요?" why={(open.text ? open.text : '글 없이 별점만').slice(0, 80)} warns={['지우면 되돌릴 수 없어요. 안 보이게만 하시려면 숨기기를 써 주세요.']} label="꾹 눌러 지우기" busyText="지우는 중" onBack={() => setStep(null)} onDo={() => decide(open, 'delete')} />
           ) : (
             <>
               <h2 className="cg-sheet-title">{open.authorName ? open.authorName : '이름 없음'}<span className="ml-2 text-[14px] font-semibold text-slate-300">{stamp ? '' : wordOf(open).word}</span></h2>
@@ -71,12 +71,14 @@ export function ShortReviewGate({ reviews, loading, error, filter, onFilter, onR
                 <ShortFacts rows={[['신고 이유', why.join(', ')], ['남긴 때', dayTime(open.createdAt).replace('\n', ' ')], ['플랜', open.targetType === 'plan' ? <a key="plan" href={`/my-plans/${open.targetId}`} target="_blank" rel="noopener" className="underline underline-offset-4">열어 보기</a> : '']]} />
                 {stamp && <Stamp text={stamp.text} tone={stamp.tone} />}
               </div>
-              {problem && <div role="alert" className="cs-warns"><p>{problem.unsure ? '됐는지 답을 못 받았어요. 목록을 다시 읽어 먼저 봐 주세요.' : `안 됐어요. ${problem.error}`}</p></div>}
-              {!stamp && !problem?.unsure && (
+              {unsure && <NotSure job={job} onCheck={onCheck}>됐는지 답을 못 받았어요. 이 후기는 잠가 뒀어요. 목록을 다시 읽어 먼저 봐 주세요.</NotSure>}
+              {problem && <div role="alert" className="cs-warns"><p>안 됐어요. {problem}</p></div>}
+              {gone && <div role="status" className="cs-warns"><p>다시 읽어 보니 이 갈래에 없어요. 이미 처리됐어요. 모두 갈래에서 지금 상태를 볼 수 있어요.</p></div>}
+              {!stamp && !unsure && !gone && (
                 <div className="cs-acts">
-                  <button type="button" className="cg-button is-minor" disabled={busy} onClick={() => { setProblem(null); setStep('delete'); }}>지우기</button>
-                  {open.status !== 'hidden' && <button type="button" className="cg-button" disabled={busy} onClick={() => { void decide(open, 'hide'); }}>숨기기</button>}
-                  {open.status !== 'published' && <GoButton className="flex-[1.5]" disabled={busy} busy={busy} busyText="적는 중" onClick={() => { void decide(open, 'keep'); }}>{open.status === 'hidden' ? '다시 보이기' : '그대로 두기'}</GoButton>}
+                  <button type="button" className="cg-button is-minor" disabled={busy} onClick={() => { forget(); setStep('delete'); }}>지우기</button>
+                  {open.status !== 'hidden' && <button type="button" className="cg-button" disabled={busy} onClick={() => { void run(() => decide(open, 'hide')); }}>숨기기</button>}
+                  {open.status !== 'published' && <GoButton className="flex-[1.5]" disabled={busy} busy={busy} busyText="적는 중" onClick={() => { void run(() => decide(open, 'keep')); }}>{open.status === 'hidden' ? '다시 보이기' : '그대로 두기'}</GoButton>}
                 </div>
               )}
               <button type="button" className="cg-button mt-3 w-full" disabled={busy} onClick={() => look(null)}>닫기</button>

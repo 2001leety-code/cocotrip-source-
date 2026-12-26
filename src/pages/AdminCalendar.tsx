@@ -652,7 +652,7 @@ export default function AdminCalendar() {
     const trips = here.filter((b) => b.status !== 'blocked' && b.status !== 'cancelled');
     return {
       trips: trips.length, shut: here.some((b) => b.status === 'blocked'), off: here.filter((b) => b.status === 'cancelled').length,
-      waiting: date >= today && trips.some((b) => b.status === 'pending' || (b.status === 'confirmed' && !dispatchSettled(b.dispatch, now))),
+      waiting: trips.some((b) => b.status === 'pending' || (b.status === 'confirmed' && !dispatchSettled(b.dispatch, now))),
       names: trips.map((b) => prettyProductLabel(b.tourName, 'ko')),
     };
   };

@@ -4,6 +4,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { forgetJobs } from '@/lib/jobs';
 import AdminAllBookings from '@/pages/AdminAllBookings';
 import AdminReconciliation from '@/pages/AdminReconciliation';
 import AdminSales from '@/pages/AdminSales';
@@ -45,7 +46,7 @@ beforeEach(() => {
     return { ok: body !== undefined, status: body === undefined ? 500 : 200, json: async () => body ?? { ok: false, error: '서버가 답하지 않음' } };
   }));
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); forgetJobs(); vi.unstubAllGlobals(); });
 
 const show = (page: React.ReactNode, path = '/x?view=short') => render(<MemoryRouter initialEntries={[path]}>{page}</MemoryRouter>);
 const tab = (name: RegExp) => screen.getByRole('tab', { name });
@@ -71,7 +72,7 @@ describe('언제 짧게 보이나', () => {
 
 describe('쉬운 말', () => {
   it('영어로만 온 실패는 쉬운 말로 바꾸고 원래 글을 남긴다. 한글은 그대로', () => {
-    expect(plainTrouble('PayPal refund HTTP 422: X')).toBe('PayPal이 환불을 받아 주지 않았어요. PayPal에서 이 결제를 먼저 봐 주세요. (PayPal refund HTTP 422: X)');
+    expect(plainTrouble('PayPal refund HTTP 422: X')).toBe('PayPal에서 환불이 안 됐어요. PayPal에서 이 결제를 먼저 봐 주세요. (PayPal refund HTTP 422: X)');
     expect(plainTrouble('환불 금액이 달라요')).toBe('환불 금액이 달라요');
   });
 });
@@ -143,9 +144,13 @@ describe('모든 예약', () => {
     fireEvent.click(screen.getByRole('button', { name: '취소하고 전액 환불' }));
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '시험' } });
     answers = {};
-    fireEvent.click(screen.getByRole('button', { name: '꾹 눌러 전액 환불' }));
+    const hold = screen.getByRole('button', { name: '꾹 눌러 전액 환불' });
+    fireEvent.click(hold, { detail: 0 });
+    expect(posts).toHaveLength(0);
+    fireEvent.click(hold, { detail: 0 });
     await screen.findByText(/새로 읽지 못했어요/, undefined, { timeout: 4000 });
     expect(posts).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: 4000 });
     fireEvent.click(screen.getByRole('button', { name: /상품 A/ }));
     expect(within(screen.getByRole('dialog')).queryByRole('button', { name: '취소하고 전액 환불' })).toBeNull();
     expect(within(screen.getByRole('dialog')).getByText(/방금 취소와 환불을 마쳤어요/)).toBeTruthy();

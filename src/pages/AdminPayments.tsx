@@ -16,7 +16,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import type { ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { collection, query, orderBy, type DocumentData } from 'firebase/firestore';
+import { collection, query, orderBy, where, type DocumentData } from 'firebase/firestore';
 import { RuntimeFlagsPanel } from '@/components/admin/RuntimeFlagsPanel';
 import { PromoBannerPanel } from '@/components/admin/PromoBannerPanel';
 import {
@@ -31,13 +31,15 @@ import { ShortSections } from '@/components/short/ShortParts';
 import { ShortPayments } from '@/components/short/ShortPayments';
 import { useShortView } from '@/lib/shortView';
 import { StaleNote } from '@/components/admin/StaleNote';
-import { watchFresh } from '@/lib/watchFresh';
+import { readDid, type Did } from '@/lib/didIt';
+import { readConfirmed, watchFresh } from '@/lib/watchFresh';
 
 export type StatusFilter = 'AWAITING_VERIFICATION' | 'CONFIRMED' | 'REFUNDED' | 'CANCELED' | 'all';
 const STATUS_FILTERS: readonly string[] = ['AWAITING_VERIFICATION', 'CONFIRMED', 'REFUNDED', 'CANCELED', 'all'];
 
 /** unsure = 보냈지만 답을 못 받았다. 됐는지 모르므로 그 자리에서 다시 누르게 하지 않는다. */
-export type PaymentResult = { ok: true } | { ok: false; error: string; unsure?: boolean };
+/** byHand = 기록과 메일만 됐고, 돈은 직접 돌려줘야 한다(PayPal 결제 번호가 없는 예약). */
+export type PaymentResult = Did & { byHand?: boolean };
 export type PaymentAct = (bookingRef: string, action: 'mark-paid' | 'mark-refunded' | 'mark-canceled', extra?: { paypalTransactionId?: string; refundedKRW?: number; reason?: string; handRefundDone?: boolean }) => Promise<PaymentResult>;
 
 export interface PendingBooking {
@@ -209,9 +211,9 @@ export default function AdminPayments() {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
         body: JSON.stringify({ bookingRef, action, ...extra }),
       });
-      const json = await res.json();
       // 성공 시 onSnapshot 이 자동 갱신해서 별도 setState 불필요
-      return res.ok && json.ok ? { ok: true } : { ok: false, error: json.error || `${action} failed` };
+      const did = await readDid(res);
+      return did.ok ? { ok: true, byHand: (did.json?.data as { refundSource?: string } | undefined)?.refundSource === 'manual' } : { ok: false, unsure: did.unsure, error: did.error || `${action} failed` };
     } catch (e) {
       console.error(`[admin-payments] ${action} failed:`, e);
       // 보낸 뒤에 답을 못 받았으면 됐는지 모른다. 안 됐다고 말하면 같은 돈을 두 번 돌려줄 수 있다.
@@ -436,8 +438,8 @@ export default function AdminPayments() {
 
   if (short) {
     return (
-      <ShortPayments rows={filtered} counts={counts} filter={filter} onFilter={setFilter} state={loadFailed ? 'failed' : loading || !fresh ? 'checking' : 'live'} onRetry={() => { setLoading(true); setReloadKey((key) => key + 1); }}
-        tests={rows.filter(isTestBooking).length} hideTest={hideTest} onHideTest={() => setHideTest((v) => !v)} isTest={isTestBooking} isFree={isFreeCouponBooking} isReal={isPaidForReal} timeOf={formatTs} locked={locked || busyId !== null} onAct={callAction} guide={guide}
+      <ShortPayments rows={filtered} find={(id) => rows.find((b) => b.id === id)} onCheck={(b) => readConfirmed(query(collection(db, 'pending_bookings'), where('bookingRef', '==', b.bookingRef))).then(() => true)} counts={counts} filter={filter} onFilter={setFilter} state={loadFailed ? 'failed' : loading || !fresh ? 'checking' : 'live'} onRetry={() => { setLoading(true); setReloadKey((key) => key + 1); }}
+        tests={rows.filter(isTestBooking).length} hideTest={hideTest} onHideTest={() => setHideTest((v) => !v)} isTest={isTestBooking} isFree={isFreeCouponBooking} isReal={isPaidForReal} timeOf={formatTs} locked={locked} onAct={callAction} guide={guide}
         settings={<ShortSections label="설정 갈래" parts={[{ key: 'flags', label: '기능 켜고 끄기', node: <RuntimeFlagsPanel /> }, { key: 'banner', label: '배너와 팝업', node: <PromoBannerPanel /> }]} />} />
     );
   }

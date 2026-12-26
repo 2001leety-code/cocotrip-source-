@@ -227,7 +227,7 @@ export default function ReviewManagement({ short = false }: { short?: boolean })
       setShowCsModal(false);
     } catch (err) {
       console.error('[ReviewManagement] create ticket failed:', err);
-      alert('문의를 적어 넣지 못했습니다: ' + (err instanceof Error ? err.message : 'unknown'));
+      alert((short ? '문의를 적어 넣지 못했습니다: ' : '티켓 생성 실패: ') + (err instanceof Error ? err.message : 'unknown'));
     } finally {
       setCsSubmitting(false);
     }

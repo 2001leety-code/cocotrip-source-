@@ -7,6 +7,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { askServer, type Did } from '@/lib/didIt';
+import { forgetJobs } from '@/lib/jobs';
 import { ShortMismatch } from '@/components/short/ShortMismatch';
 import { ShortCoupon } from '@/components/short/ShortCoupon';
 import { ShortOpenDays } from '@/components/short/ShortOpenDays';
@@ -25,8 +26,12 @@ import type { ReportedReview } from '@/pages/AdminReviews';
 void React;
 const show = (node: React.ReactNode) => render(<MemoryRouter>{node}</MemoryRouter>);
 const sheet = () => screen.getByRole('dialog');
-/** 꾹 누르기: 글쇠와 보조 기기로 누른 것과 같다 */
-const press = (name: string | RegExp) => fireEvent.click(within(sheet()).getByRole('button', { name }), { detail: 0 });
+/** 꾹 누르는 단추는 화면 읽기 프로그램으로 두 번 눌러야 된다. */
+const press = (name: string | RegExp) => {
+  const button = within(sheet()).getByRole('button', { name });
+  fireEvent.click(button, { detail: 0 });
+  if (button.textContent === '한 번 더 누르면 돼요') fireEvent.click(button, { detail: 0 });
+};
 const stamped = (text: string) => waitFor(() => expect(document.querySelector('.cg-stamp')?.textContent).toBe(text));
 const yes = async (): Promise<Did> => ({ ok: true });
 const lost = async (): Promise<Did> => ({ ok: false, unsure: true, error: '연결 끊김' });
@@ -36,21 +41,27 @@ beforeEach(() => {
   HTMLDialogElement.prototype.close = function close() { this.open = false; };
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(async () => { cleanup(); forgetJobs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); await new Promise((next) => { setTimeout(next, 30); }); });
 
 describe('서버에 시킨 일의 답', () => {
   const token = async () => 'fake';
   const answer = (status: number, body: string) => async () => new Response(body, { status });
   it('됐다, 안 됐다(까닭), 모른다를 나눈다', async () => {
-    expect(await askServer(token, '/x', 'POST', {}, answer(200, '{"ok":true}'))).toMatchObject({ ok: true });
-    expect(await askServer(token, '/x', 'POST', {}, answer(409, '{"ok":false,"error":"이미 끝남"}'))).toMatchObject({ ok: false, error: '이미 끝남' });
-    expect((await askServer(token, '/x', 'POST', {}, answer(409, '{"ok":false}'))).unsure).toBeUndefined();
-    expect(await askServer(token, '/x', 'POST', {}, answer(504, '<html>'))).toMatchObject({ ok: false, unsure: true });
-    expect(await askServer(token, '/x', 'POST', {}, async () => { throw new TypeError('Failed to fetch'); })).toMatchObject({ ok: false, unsure: true });
+    expect(await askServer(token, '/x', 'POST', {}, { send: answer(200, '{"ok":true}') })).toMatchObject({ ok: true });
+    expect(await askServer(token, '/x', 'POST', {}, { send: answer(409, '{"ok":false,"error":"이미 끝남"}') })).toMatchObject({ ok: false, error: '이미 끝남' });
+    expect((await askServer(token, '/x', 'POST', {}, { send: answer(409, '{"ok":false}') })).unsure).toBe(false);
+    expect(await askServer(token, '/x', 'POST', {}, { send: answer(504, '<html>') })).toMatchObject({ ok: false, unsure: true });
+    expect(await askServer(token, '/x', 'POST', {}, { send: async () => { throw new TypeError('Failed to fetch'); } })).toMatchObject({ ok: false, unsure: true });
+  });
+  it('까닭 없는 5xx, 빈 답, 증거 없는 200 은 모르는 것이고, 돈이 안 나갔다고 아는 까닭만 안 된 것이다', async () => {
+    const ask = (status: number, body: string, proof?: (json: Record<string, unknown>) => boolean) => askServer(token, '/x', 'POST', {}, { send: answer(status, body), proof });
+    for (const [status, body] of [[500, '{"ok":false,"error":"x"}'], [200, ''], [200, '{}'], [200, '[]'], [202, '{"ok":true}'], [408, '{"ok":false}'], [409, '{"ok":false,"code":"REFUND_RESULT_UNKNOWN"}'], [502, '{"ok":false,"code":"REFUND_RESULT_UNKNOWN"}']] as const) expect(await ask(status, body), body).toMatchObject({ ok: false, unsure: true });
+    expect(await ask(502, '{"ok":false,"code":"PAYPAL_REFUND_FAILED"}')).toMatchObject({ ok: false, unsure: false });
+    expect(await ask(200, '{"ok":true}', (json) => typeof json.couponId === 'string')).toMatchObject({ ok: false, unsure: true });
   });
   it('보내기도 전에 막히면 안 보낸 것이다', async () => {
     const send = vi.fn();
-    expect(await askServer(async () => { throw new Error('로그인 끝남'); }, '/x', 'POST', {}, send)).toMatchObject({ ok: false, unsure: false });
+    expect(await askServer(async () => { throw new Error('로그인 끝남'); }, '/x', 'POST', {}, { send })).toMatchObject({ ok: false, unsure: false });
     expect(send).not.toHaveBeenCalled();
   });
 });
@@ -157,7 +168,8 @@ describe('투어 가능한 날', () => {
     fireEvent.click(screen.getByRole('button', { name: '12월 28일 가능' }));
     fireEvent.click(within(sheet()).getByRole('button', { name: '만석' }));
     fireEvent.click(within(sheet()).getByRole('button', { name: '이대로 바꾸기' }));
-    expect((await within(sheet()).findByRole('alert')).textContent).toBe('권한이 없어요');
+    expect((await within(sheet()).findByRole('alert')).textContent).toContain('권한이 없어요');
+    expect(sheet().textContent).toContain("지금은 '가능'이에요");
     expect(document.querySelector('.cg-stamp')).toBeNull();
   });
   it('못 읽은 달은 물음표이고 누를 수 없다', () => {
@@ -183,9 +195,23 @@ describe('AI 플랜 찾기', () => {
     await within(sheet()).findByRole('alert');
     press('뒤로');
     expect(within(sheet()).queryByRole('button', { name: '수정 횟수 고치기' })).toBeNull();
-    press('다시 읽기');
+    // 방금 끊긴 일은 서버가 아직 하는 중일 수 있다. 1분이 지나 읽은 것만 믿는다.
+    press('다시 읽어 확인하기');
     await waitFor(() => expect(sheet().textContent).toContain('3번더 고칠 수 있어요'));
+    expect(within(sheet()).queryByRole('button', { name: '수정 횟수 고치기' })).toBeNull();
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61_000);
+    press('다시 읽어 확인하기');
+    await waitFor(() => expect(within(sheet()).queryByRole('button', { name: '수정 횟수 고치기' })).toBeTruthy());
     expect(within(sheet()).getByRole('button', { name: '수정 횟수 고치기' })).toBeTruthy();
+  });
+  it('번호로 찾아 지운 뒤, 그 손님의 플랜이 다 없어졌다고 말하지 않는다', async () => {
+    await page();
+    press('플랜 지우기');
+    press('꾹 눌러 지우기');
+    await stamped('지움');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: 3000 });
+    expect(document.body.textContent).not.toContain('그 손님의 플랜이 없어요');
+    expect(document.body.textContent).toContain('다른 플랜은 이메일로 찾아 주세요');
   });
   it('지우기는 사본을 남기는지 말하고, 손님이 부탁한 때만 안 남긴다', async () => {
     const onDelete = vi.fn(yes);
@@ -246,9 +272,31 @@ describe('상품, 배차 시간표, 달력, 메뉴', () => {
     fireEvent.click(screen.getByRole('button', { name: /서울 하루/ }));
     expect(within(sheet()).getByRole('button', { name: '꾹 눌러 덮어쓰기' })).toBeDisabled();
   });
+  it('이미 가져온 투어인지는 창이 열린 채로도 새로 안다', () => {
+    const goods = (already: boolean, loading: boolean) => <MemoryRouter><ShortGoods title="상품 관리" name="상품" goods={[]} base={[{ id: 'b', name: '서울 하루', sub: '', already }]} loading={loading} failed={false} onReload={() => undefined} onNew={() => undefined} onEdit={() => undefined} onBring={yes} /></MemoryRouter>;
+    const page = render(goods(false, true));
+    fireEvent.click(screen.getByRole('tab', { name: /기본 투어/ }));
+    fireEvent.click(screen.getByRole('button', { name: /서울 하루/ }));
+    expect(within(sheet()).getAllByRole('button').at(-1)).toBeDisabled();
+    page.rerender(goods(true, false));
+    expect(within(sheet()).getByRole('button', { name: '꾹 눌러 덮어쓰기' })).toBeEnabled();
+  });
+  it('기사님 목록을 읽는 동안에는 배차가 없다고 하지 않고, 날짜를 넘기면 앞날의 창이 닫힌다', () => {
+    const entry = { id: '1', start: 22, end: 24, tourName: '밤투어', timeText: '22:00', customer: '손님', pax: 2, driver: '김기사', vehicle: '카니발', unsure: '', going: true };
+    const page = (date: string, loading: boolean, entries: object[]) => <MemoryRouter><ShortDispatchDay date={date} offset={0} onMove={() => undefined} loading={loading} live="live" error={null} noDrivers={false} toCheck={[]} rows={entries.length ? [{ key: 'k', driver: '김기사', vehicle: '카니발', count: 1, entries: entries as never }] : []} conflicts={new Set()} hours={[6, 24]} /></MemoryRouter>;
+    const view = render(page('2026-12-27', true, []));
+    expect(document.body.textContent).not.toContain('배차가 없어요');
+    view.rerender(page('2026-12-27', false, [{ ...entry, id: '0', start: 21, tourName: '저녁투어' }, entry]));
+    const bars = screen.getAllByRole('button', { name: /투어/ });
+    expect(bars.map((bar) => bar.style.top)).toEqual(['1px', '47px']);
+    fireEvent.click(bars[1]);
+    expect(sheet().textContent).toContain('밤투어');
+    view.rerender(page('2026-12-28', false, [{ ...entry, tourName: '다른 투어' }]));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
   it('겹친 배차는 접지 않고 말한다', () => {
     const entry = (id: string) => ({ id, start: 9, end: 12, tourName: `투어${id}`, timeText: '09:00', customer: '손님', pax: 2, driver: '김기사', vehicle: '카니발', unsure: '' });
-    show(<ShortDispatchDay date="2026-12-27" offset={0} onMove={() => undefined} loading={false} live="live" error={null} noDrivers={false} toCheck={[]} rows={[{ key: 'k', driver: '김기사', vehicle: '카니발', count: 2, entries: [entry('1'), entry('2')] as never, lanes: [0, 1], laneCount: 2 }]} conflicts={new Set(['1', '2'])} hours={[6, 24]} />);
+    show(<ShortDispatchDay date="2026-12-27" offset={0} onMove={() => undefined} loading={false} live="live" error={null} noDrivers={false} toCheck={[]} rows={[{ key: 'k', driver: '김기사', vehicle: '카니발', count: 2, entries: [entry('1'), entry('2')] as never }]} conflicts={new Set(['1', '2'])} hours={[6, 24]} />);
     expect(screen.getByRole('alert').textContent).toContain('시간이 겹친 예약이 2건 있어요');
     fireEvent.click(screen.getByRole('button', { name: /투어1, 시간 겹침/ }));
     expect(sheet().textContent).toContain('다른 예약과 시간이 겹쳐요');
@@ -261,6 +309,9 @@ describe('상품, 배차 시간표, 달력, 메뉴', () => {
     page.unmount();
     show(<ShortMonth year={2026} month={11} days={[27]} today="2026-12-27" dayOf={dayOf} known={false} away={false} onOpen={() => undefined} />);
     expect(screen.queryByRole('button', { name: /예약 없음/ })).toBeNull();
+    cleanup();
+    show(<ShortMonth year={2026} month={11} days={[28]} today="2026-12-27" dayOf={(date) => ({ ...dayOf(date), waiting: false })} known={false} away={false} onOpen={() => undefined} />);
+    expect(screen.getByRole('button', { name: /예약 2건/ }).className).not.toContain('is-set');
   });
   it('메뉴에는 관리 화면이 하나도 빠지지 않는다', () => {
     const none = () => undefined;

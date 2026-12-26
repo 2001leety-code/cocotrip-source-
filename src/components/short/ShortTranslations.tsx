@@ -4,30 +4,30 @@ import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { GoButton, Stamp } from '@/components/glance/Feel';
 import { Sheet } from '@/components/glance/Sheet';
 import { useOpened } from '@/lib/openedRow';
-import { ActStep, PagedRows, ShortNote, ShortRow, ShortWarn, type ShortTone } from '@/components/short/ShortParts';
+import { ActStep, NotSure, PagedRows, ShortNote, ShortRow, ShortWarn, type ShortTone } from '@/components/short/ShortParts';
 import type { Did } from '@/lib/didIt';
+import { isGoing, useAct } from '@/lib/jobs';
 
 const FROM: Record<TranslationItem['source'], { word: string; tone: ShortTone }> = { mapping: { word: '정해 둔 이름', tone: 'quiet' }, gemini: { word: 'AI가 옮김', tone: 'plain' }, manual: { word: '직접 고침', tone: 'good' } };
 
 /** 번역 고치기: 한국 이름이 먼저, 손님께 보이는 이름이 아래. 누르면 그 자리에서 고친다. */
-export function ShortTranslations({ items, total, limit, loading, error, lang, onLang, source, onSource, langs, onSearch, onReload, onSave, onDelete }: {
+export function ShortTranslations({ items, total, limit, loading, error, lang, onLang, source, onSource, langs, onSearch, onReload, onCheck, onSave, onDelete }: {
   items: TranslationItem[]; total: number; limit: number; loading: boolean; error: string | null; lang: string; onLang: (lang: string) => void; source: string; onSource: (source: string) => void; langs: Record<string, string>;
-  onSearch: (words: string) => void; onReload: () => void; onSave: (item: TranslationItem, text: string) => Promise<Did>; onDelete: (item: TranslationItem) => Promise<Did>;
+  onSearch: (words: string) => void; onReload: () => void; /** 이 번역 하나를 서버에서 새로 읽는다 */ onCheck: (item: TranslationItem) => Promise<boolean>; onSave: (item: TranslationItem, text: string) => Promise<Did>; onDelete: (item: TranslationItem) => Promise<Did>;
 }) {
-  const { open, show, done, stamp } = useOpened<TranslationItem>((item) => item.id);
+  const { open: picked, show, done, stamp } = useOpened<TranslationItem>((item) => item.id);
+  const open = picked && !stamp ? items.find((item) => item.id === picked.id) || picked : picked;
   const [words, setWords] = useState('');
   const [text, setText] = useState('');
   const [step, setStep] = useState<'edit' | 'delete'>('edit');
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState('');
-  const look = (item: TranslationItem | null) => { if (busy) return; setStep('edit'); setProblem(''); setText(item ? item.translatedText : ''); show(item); };
+  const job = open ? `translation:${open.id}:${open.translatedText}` : '';
+  const { busy, unsure, error: problem, run, forget } = useAct(job);
+  const look = (item: TranslationItem | null) => { if (isGoing(job)) return; setStep('edit'); forget(); setText(item ? item.translatedText : ''); show(item); };
   const same = !open || !text.trim() || text.trim() === open.translatedText;
   const save = async () => {
     if (!open || same || busy) return;
-    setBusy(true); setProblem('');
-    const did = await onSave(open, text.trim());
-    setBusy(false);
-    if (did.ok) done({ ...open, translatedText: text.trim(), source: 'manual' }, '고침'); else setProblem(did.unsure ? '저장됐는지 답을 못 받았어요. 목록을 다시 읽어 봐 주세요.' : `안 됐어요. ${did.error}`);
+    const words = text.trim();
+    await run(async () => { const did = await onSave(open, words); if (did.ok) done({ ...open, translatedText: words, source: 'manual' }, '고침'); return did; });
   };
   return (
     <div className="cs min-h-screen text-slate-100">
@@ -51,17 +51,18 @@ export function ShortTranslations({ items, total, limit, loading, error, lang, o
       {open && (
         <Sheet key={open.id} title={open.originalText} onClose={() => look(null)}>
           {step === 'delete' && !stamp ? (
-            <ActStep hold ask="이 번역을 지울까요?" why={`${open.originalText}, ${open.translatedText}`} warns={['지우면 다음에 쓸 때 AI가 새로 옮겨요. 고쳐 두신 이름은 사라져요.']} label="꾹 눌러 지우기" busyText="지우는 중" onBack={() => setStep('edit')} onDo={async () => { const did = await onDelete(open); if (did.ok) done(open, '지움', 'back'); return did; }} />
+            <ActStep job={job} onCheck={() => onCheck(open)} hold ask="이 번역을 지울까요?" why={`${open.originalText}, ${open.translatedText}`} warns={['지우면 다음에 쓸 때 AI가 새로 옮겨요. 고쳐 두신 이름은 사라져요.']} label="꾹 눌러 지우기" busyText="지우는 중" onBack={() => setStep('edit')} onDo={async () => { const did = await onDelete(open); if (did.ok) done(open, '지움', 'back'); return did; }} />
           ) : (
             <>
               <h2 className="cg-sheet-title">{open.originalText}</h2>
               <div className={`cs-paper ${stamp ? 'is-done' : ''}`}>
-                <label className="cs-tag block">손님께 보이는 이름 ({langs[open.lang] || open.lang})<textarea rows={2} className="cs-field-paper" value={text} disabled={busy || Boolean(stamp)} onChange={(event) => setText(event.target.value)} /></label>
+                <label className="cs-tag block">손님께 보이는 이름 ({langs[open.lang] || open.lang})<textarea rows={2} className="cs-field-paper" value={text} disabled={busy || unsure || Boolean(stamp)} onChange={(event) => setText(event.target.value)} /></label>
                 <p className="cs-tag mt-2">{FROM[open.source].word}</p>
                 {stamp && <Stamp text={stamp.text} tone={stamp.tone} />}
               </div>
-              {problem && <div role="alert" className="cs-warns"><p>{problem}</p></div>}
-              {!stamp && <div className="cs-acts"><button type="button" className="cg-button is-minor" disabled={busy} onClick={() => setStep('delete')}>지우기</button><GoButton className="flex-[1.7]" disabled={same} busy={busy} busyText="고치는 중" onClick={() => { void save(); }}>이대로 고치기</GoButton></div>}
+              {unsure && <NotSure job={job} onCheck={() => onCheck(open)}>저장됐는지 답을 못 받았어요. 적으신 글은 이 창에 그대로 있어요.</NotSure>}
+              {problem && <div role="alert" className="cs-warns"><p>안 됐어요. {problem}</p></div>}
+              {!stamp && !unsure && <div className="cs-acts"><button type="button" className="cg-button is-minor" disabled={busy} onClick={() => setStep('delete')}>지우기</button><GoButton className="flex-[1.7]" disabled={same} busy={busy} busyText="고치는 중" onClick={() => { void save(); }}>이대로 고치기</GoButton></div>}
               <button type="button" className="cg-button mt-3 w-full" disabled={busy} onClick={() => look(null)}>닫기</button>
             </>
           )}

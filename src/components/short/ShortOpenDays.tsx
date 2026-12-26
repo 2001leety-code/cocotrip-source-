@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { AvailabilityStatus } from '@/lib/tour-availability-store';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
@@ -19,19 +19,23 @@ export function ShortOpenDays({ tours, tour, onTour, year, month, onMove, today,
   statusOf: (date: string) => AvailabilityStatus; known: boolean; failed: boolean; onRetry: () => void;
   /** 바꾸지 못하면 까닭을 돌려준다 */ onSave: (date: string, next: AvailabilityStatus) => Promise<string>;
 }) {
-  const [open, setOpen] = useState<{ date: string; was: AvailabilityStatus } | null>(null);
+  const [open, setOpen] = useState<{ date: string; tour: string } | null>(null);
   const [next, setNext] = useState<AvailabilityStatus>('available');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const [stamp, setStamp] = useState('');
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   const iso = (day: number) => `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   const total = new Date(year, month + 1, 0).getDate();
   const first = new Date(year, month, 1).getDay();
   const days = Array.from({ length: total }, (_, i) => iso(i + 1));
   const shut = known ? days.filter((date) => statusOf(date) !== 'available').length : null;
-  const close = () => { if (!busy) { setOpen(null); setStamp(''); setProblem(''); } };
+  const close = () => { if (!busy) { window.clearTimeout(timer.current); setOpen(null); setStamp(''); setProblem(''); } };
+  /** 저장하기 직전의 상태. 새로 읽으면 바뀐다. */
+  const was = open ? statusOf(open.date) : null;
   const save = async () => {
-    if (!open || busy) return;
+    if (!open || busy || !known || open.tour !== tour) return;
     const { date } = open;
     setBusy(true);
     setProblem('');
@@ -39,7 +43,8 @@ export function ShortOpenDays({ tours, tour, onTour, year, month, onMove, today,
     setBusy(false);
     if (bad) { setProblem(bad); return; }
     setStamp(NAME[next].word);
-    window.setTimeout(() => { setOpen((now) => (now && now.date === date ? null : now)); setStamp(''); }, DONE_MS);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => { setOpen(null); setStamp(''); }, DONE_MS);
   };
   return (
     <div className="cs min-h-screen text-slate-100">
@@ -59,7 +64,7 @@ export function ShortOpenDays({ tours, tour, onTour, year, month, onMove, today,
             const status = statusOf(date);
             return (
               <button key={date} type="button" disabled={!known} className={`cs-date ${known && status !== 'available' ? (status === 'blackout' ? 'is-rest' : 'is-full') : ''} ${date === today ? 'is-today' : date < today ? 'is-gone' : ''}`} aria-haspopup="dialog"
-                aria-label={`${month + 1}월 ${i + 1}일 ${known ? NAME[status].word : '모름'}`} onClick={() => { setNext(status); setProblem(''); setStamp(''); setOpen({ date, was: status }); }}>
+                aria-label={`${month + 1}월 ${i + 1}일 ${known ? NAME[status].word : '모름'}`} onClick={() => { window.clearTimeout(timer.current); setNext(status); setProblem(''); setStamp(''); setOpen({ date, tour }); }}>
                 <b>{i + 1}</b>{!known ? <i>?</i> : status !== 'available' && <i>{status === 'blackout' ? '쉼' : '만석'}</i>}
               </button>
             );
@@ -70,10 +75,17 @@ export function ShortOpenDays({ tours, tour, onTour, year, month, onMove, today,
       {open && (
         <Sheet title="이날 예약을 받을까요?" onClose={close}>
           <h2 className="cs-ask">{Number(open.date.slice(5, 7))}월 {Number(open.date.slice(8))}일, 예약을 받을까요?</h2>
+          <p className="cg-why mt-1">{open.date.slice(0, 4)}년, {tours.find((item) => item.id === open.tour)?.name}</p>
           <div className={`cs-paper flex items-center gap-3 ${stamp ? 'is-done min-h-[96px]' : ''}`}><When text={`${Number(open.date.slice(5, 7))}/${Number(open.date.slice(8))}\n${WEEKDAYS[new Date(`${open.date}T00:00:00Z`).getUTCDay()]}요일`} /><p className="text-[15px] font-semibold leading-6">{NAME[next].means}</p>{stamp && <Stamp text={stamp} tone={next === 'available' ? 'done' : 'back'} />}</div>
           {!stamp && <div className="cs-choice" role="group" aria-label="이날 상태">{ORDER.map((key) => <button key={key} type="button" disabled={busy} aria-pressed={next === key} onClick={() => setNext(key)}>{NAME[key].word}</button>)}</div>}
-          {problem && <div role="alert" className="cs-warns"><p>{problem}</p></div>}
-          <div className="cs-acts"><button type="button" className="cg-button" disabled={busy} onClick={close}>닫기</button>{!stamp && <GoButton className="flex-[1.7]" disabled={busy || next === open.was || !known} busy={busy} busyText="바꾸는 중" onClick={() => { void save(); }}>이대로 바꾸기</GoButton>}</div>
+          {problem && (
+            <div role="alert" className="cs-warns">
+              <p>{problem}</p>
+              <p>{known && was ? `이날을 새로 읽었어요. 지금은 '${NAME[was].word}'이에요.` : failed ? '지금 막혔는지 열렸는지 몰라요. 다시 읽을 때까지 잠가 둬요.' : '지금 상태를 새로 읽고 있어요.'}</p>
+              {failed && <button type="button" className="cs-link" onClick={onRetry}>다시 읽기</button>}
+            </div>
+          )}
+          <div className="cs-acts"><button type="button" className="cg-button" disabled={busy} onClick={close}>닫기</button>{!stamp && <GoButton className="flex-[1.7]" disabled={busy || next === was || !known} busy={busy} busyText="바꾸는 중" onClick={() => { void save(); }}>이대로 바꾸기</GoButton>}</div>
         </Sheet>
       )}
     </div>

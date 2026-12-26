@@ -116,7 +116,7 @@ function AdminCoupons() {
     const preset = PRESETS.find((p) => p.key === key);
     if (!preset) return { ok: false, error: '쿠폰 종류를 다시 골라 주세요.' };
     if (!user) return { ok: false, error: '로그인이 풀렸어요. 다시 로그인해 주세요.' };
-    const did = await askServer(() => user.getIdToken(), '/api/admin-issue-coupon', 'POST', { type: preset.type, value: preset.value, expiryDays: days, ...(preset.type === 'fixed' ? { currency: preset.currency || 'USD' } : {}), ...(to.includes('@') ? { targetEmail: to } : { targetUid: to }) });
+    const did = await askServer(() => user.getIdToken(), '/api/admin-issue-coupon', 'POST', { type: preset.type, value: preset.value, expiryDays: days, ...(preset.type === 'fixed' ? { currency: preset.currency || 'USD' } : {}), ...(to.includes('@') ? { targetEmail: to } : { targetUid: to }) }, { proof: (json) => json.ok === true && typeof (json.data as IssuedCoupon | undefined)?.couponId === 'string' });
     if (!did.ok) return did;
     const data = did.json?.data as IssuedCoupon;
     setIssued((prev) => [data, ...prev].slice(0, 10));

@@ -29,11 +29,14 @@ function Reject({ row, busy, onBack, onReject }: { row: ClaimRow; busy: boolean;
   const [reason, setReason] = useState('');
   const [problem, setProblem] = useState('');
   const [done, setDone] = useState(false);
+  const gone = row.status !== 'pending';
   return (
     <div className="cs-step-in">
       <h2 className="cs-ask">이 문의를 거절할까요?</h2>
       <p className="cg-why mt-1 break-all">{inquiryContact(row)}</p>
-      {done ? <div className="cs-paper h-24"><Stamp text="거절" tone="back" /></div> : (
+      {done ? <div className="cs-paper h-24"><Stamp text="거절" tone="back" /></div> : gone ? (
+        <div role="alert" className="cs-warns"><p>그사이 이 문의의 상태가 바뀌었어요. 거절하지 않았어요. 뒤로 가서 지금 상태를 봐 주세요.</p></div>
+      ) : (
         <>
           <label className="cs-input">거절 이유 (안 적어도 돼요)<input value={reason} disabled={busy} onChange={(event) => setReason(event.target.value)} /></label>
           <p className="cg-why mt-3">기록에만 남아요. 손님께는 아무것도 안 나가요.</p>
@@ -42,7 +45,7 @@ function Reject({ row, busy, onBack, onReject }: { row: ClaimRow; busy: boolean;
       )}
       <div className="cs-acts">
         <button type="button" className="cg-button" onClick={onBack}>뒤로</button>
-        {!done && <HoldButton busy={busy} disabled={busy} onDone={() => { void onReject(row, reason.trim() || null).then((bad) => { setProblem(bad); setDone(!bad); }); }}>꾹 눌러 거절</HoldButton>}
+        {!done && !gone && <HoldButton busy={busy} disabled={busy} onDone={() => { void onReject(row, reason.trim() || null).then((bad) => { setProblem(bad); setDone(!bad); }); }}>꾹 눌러 거절</HoldButton>}
       </div>
     </div>
   );
@@ -61,7 +64,9 @@ export function ShortClaims({ rows, other, tab: kindTab, onTab, live, onRetry, k
 }) {
   const [past, setPast] = useState(false);
   const [status, setStatus] = useState('all');
-  const [side, setSide] = useState<'info' | 'answer' | 'no'>('info');
+  // 어느 문의의 쪽인지 함께 둔다. 알림을 눌러 다른 문의로 바뀌면 거절 쪽이 따라가지 않는다.
+  const [page, setPage] = useState<{ id: string; side: 'info' | 'answer' | 'no' }>({ id: '', side: 'info' });
+  const side = opened && page.id === opened.id ? page.side : 'info';
   const [more, setMore] = useState(false);
   const [looking, setLooking] = useState(false);
   const of = (which: Kind) => (which === kindTab ? rows : other);
@@ -69,7 +74,7 @@ export function ShortClaims({ rows, other, tab: kindTab, onTab, live, onRetry, k
   const now = live[kindTab];
   // 다시 읽지 못했거나 신청 갈래를 보고 있어도 이 경고는 남긴다. 앞서 읽은 것이라도 사라지면 두 번 보낼 수 있다.
   const doubtful = of('inquiries').filter(unsure);
-  const check = (row: ClaimRow) => { setLooking(false); setSide('answer'); if (kindTab !== 'inquiries') onTab('inquiries'); onOpen(row.id); };
+  const check = (row: ClaimRow) => { setLooking(false); setPage({ id: row.id, side: 'answer' }); if (kindTab !== 'inquiries') onTab('inquiries'); onOpen(row.id); };
   const list = rows.filter((row) => (row.status !== 'pending') === past && (!past || status === 'all' || row.status === status) && (kindTab === 'claims' || kind === 'all' || inquiryKind(row) === kind));
   const word = (row: ClaimRow): { word: string; tone: ShortTone } => {
     if (unsure(row)) return { word: '갔는지 모름', tone: 'warn' };
@@ -98,7 +103,7 @@ export function ShortClaims({ rows, other, tab: kindTab, onTab, live, onRetry, k
         {doubtful.length > 0 && <ShortWarn onOpen={() => { if (doubtful.length === 1) check(doubtful[0]); else setLooking(true); }}>{live.inquiries === 'live' ? '' : '앞서 읽었을 때 '}답장이 갔는지 모르는 문의가 {doubtful.length}건 {live.inquiries === 'live' ? '있어요' : '있었어요'}. 보낸편지함을 먼저 봐 주세요</ShortWarn>}
         <StaleNote state={now} hasOld={rows.length > 0} />
         <PagedRows key={`${kindTab}:${past}`} label={name} items={list} rowHeight={past ? 62 : 88} grow={past ? 0 : 118} keyOf={(row) => row.id} empty={now === 'failed' ? '못 읽었어요.' : now !== 'live' ? '서버에 확인하는 중이에요.' : kindTab === 'claims' ? (past ? '지난 신청이 없어요.' : '새 신청이 없어요.') : past ? '지난 문의가 없어요.' : <AllClear>답할 문의가 없어요.</AllClear>}
-          render={(row) => <ShortRow when={received(row)} title={kindTab === 'claims' ? row.email : what(row)} sub={kindTab === 'claims' ? sub(row) : [tripDay(row), inquiryContact(row)].filter(Boolean).join(', ')} flag={unsure(row)} todo={!past} {...word(row)} onOpen={() => { setSide('info'); onOpen(row.id); }} />} />
+          render={(row) => <ShortRow when={received(row)} title={kindTab === 'claims' ? row.email : what(row)} sub={kindTab === 'claims' ? sub(row) : [tripDay(row), inquiryContact(row)].filter(Boolean).join(', ')} flag={unsure(row)} todo={!past} {...word(row)} onOpen={() => { setPage({ id: row.id, side: 'info' }); onOpen(row.id); }} />} />
         <div className="cs-bar border-t border-white/[0.09]">
           <div className="flex min-w-0 gap-2">
           {past && (
@@ -133,13 +138,13 @@ export function ShortClaims({ rows, other, tab: kindTab, onTab, live, onRetry, k
             </div>
             <div className="cs-acts">
               <button type="button" className="cg-button" onClick={() => onOpen(null)}>닫기</button>
-              {row.status === 'pending' && <button type="button" className="cg-button" disabled={busy || now !== 'live'} onClick={() => setSide('no')}>거절</button>}
-              {row.status !== 'rejected' && <button type="button" className="cg-button is-filled flex-[1.7]" onClick={() => setSide('answer')}>{row.responseWorkflow?.deliveryStatus === 'sent' ? '보낸 답장 보기' : '답장 쓰기'}</button>}
+              {row.status === 'pending' && <button type="button" className="cg-button" disabled={busy || now !== 'live'} onClick={() => setPage({ id: row.id, side: 'no' })}>거절</button>}
+              {row.status !== 'rejected' && <button type="button" className="cg-button is-filled flex-[1.7]" onClick={() => setPage({ id: row.id, side: 'answer' })}>{row.responseWorkflow?.deliveryStatus === 'sent' ? '보낸 답장 보기' : '답장 쓰기'}</button>}
             </div>
           </div>
-          {row.status !== 'rejected' && <div hidden={side !== 'answer'}>{answer(row, () => setSide('info'))}</div>}
+          {row.status !== 'rejected' && <div hidden={side !== 'answer'}>{answer(row, () => setPage({ id: row.id, side: 'info' }))}</div>}
           {/* 거절하면 상태가 바로 바뀐다. 도장을 보고 뒤로 갈 때까지 이 칸을 남긴다. */}
-          {row.id === opened?.id && side === 'no' && <Reject row={row} busy={busy || now !== 'live'} onBack={() => setSide('info')} onReject={onReject} />}
+          {row.id === opened?.id && side === 'no' && <Reject row={row} busy={busy || now !== 'live'} onBack={() => setPage({ id: row.id, side: 'info' })} onReject={onReject} />}
         </Sheet>
       ))}
       {looking && !opened && (

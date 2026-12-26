@@ -29,6 +29,7 @@ export interface DispatchEntry {
   unsure: string;
   /** 이 기사가 그 시간에 갈 수 있다(수락했거나 답을 기다리는 중). 아니면 겹침으로 세지 않는다. */
   going: boolean;
+  /** 시각이 안 적혀 보통 시간대로 그린 것 */ guessed?: boolean;
 }
 
 interface DriverDoc {
@@ -158,6 +159,7 @@ export default function DispatchTimeline({ short = false }: { short?: boolean })
           start: range.start,
           end: range.end,
           // 공연 전용 밴: "호텔 픽업: …" 또는 "공연 시작: …". 귀가만의 시각이 픽업으로 읽히지 않게.
+          guessed: range.estimated,
           timeText: concertVanDriverLines(b)[0] || (range.estimated ? '시각 미정 (보통 시간대로 표시)' : `${clockLabel(range.start)} 픽업`),
           customer: customer(b),
           pax: b.paxCount || 0,
@@ -180,7 +182,7 @@ export default function DispatchTimeline({ short = false }: { short?: boolean })
   const hours = Array.from({ length: lastHour - firstHour }, (_, i) => firstHour + i);
   const position = (hour: number) => ((hour - firstHour) / (lastHour - firstHour)) * 100;
 
-  if (short) return <ShortDispatchDay date={dateStr} offset={dateOffset} onMove={changeDate} loading={loading} live={live} error={error} noDrivers={driversLoaded && drivers.length === 0} toCheck={toCheck} rows={rows} conflicts={conflicts} hours={[firstHour, lastHour]} />;
+  if (short) return <ShortDispatchDay date={dateStr} offset={dateOffset} onMove={changeDate} loading={loading || !(driversLoaded || driversError)} live={live} error={error} noDrivers={driversLoaded && drivers.length === 0} toCheck={toCheck} rows={rows} conflicts={conflicts} hours={[firstHour, lastHour]} />;
 
   return (
     <div className="space-y-4">

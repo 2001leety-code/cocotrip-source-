@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Check, ChevronLeft, ChevronRight, Info, TriangleAlert } from 'lucide-react';
 import { CountUp, GoButton, HoldButton, Leaf } from '@/components/glance/Feel';
 import { ReadSheet } from '@/components/glance/Sheet';
 import type { Did } from '@/lib/didIt';
+import { freeJob, useAct, useJob } from '@/lib/jobs';
 import { plainTrouble } from '@/lib/plainTrouble';
 import { feelPresses, still } from '@/lib/pressFeel';
 import '@/styles/control-glance.css';
@@ -180,38 +181,56 @@ export function ShortSections({ label, parts, foot }: { label: string; parts: Sh
 }
 
 /**
- * 창 안의 한 걸음: 무엇을 할지 다시 묻고, 경고를 접지 않고 보이고, 단추는 하나만 둔다.
- * hold = 돈이 나가거나 되돌릴 수 없는 일(1초쯤 꾹). 답을 못 받으면 됐다고 하지 않고, 두 번 되지 않게 단추를 거둔다.
+ * 됐는지 답을 못 받은 일. 두 번 되지 않게 단추를 거두고, 서버를 새로 읽어 확인한 뒤에만 다시 풀어 준다.
+ * onCheck 는 서버를 새로 읽고, 읽었으면 true 를 돌려준다. 확인할 곳이 이 화면에 없으면 비워 둔다(잠근 채로 둔다).
  */
-export function ActStep({ ask, why, warns = [], hold = false, label, busyText, unsureText = '됐는지 답을 못 받았어요. 두 번 되지 않게, 닫고 목록을 다시 읽어 먼저 봐 주세요.', disabled = false, children, onBack, onDo }: {
-  ask: string; why?: ReactNode; warns?: ReactNode[]; hold?: boolean; label: ReactNode; busyText: string; unsureText?: string; disabled?: boolean; children?: ReactNode; onBack: () => void; onDo: () => Promise<Did>;
-}) {
+export function NotSure({ job, children, onCheck }: { job: string; children: ReactNode; onCheck?: () => Promise<boolean> }) {
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<Did | null>(null);
-  const here = useRef(true);
-  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
-  const run = async () => {
-    if (busy || disabled) return;
+  const [note, setNote] = useState('');
+  const said = useJob(job)?.said;
+  const check = async () => {
+    if (!onCheck || busy) return;
     setBusy(true);
-    setProblem(null);
-    const did = await onDo();
-    if (!here.current) return;
+    setNote('');
+    const from = Date.now();
+    const read = await onCheck().catch(() => false);
     setBusy(false);
-    if (!did.ok) setProblem(did);
+    setNote(!read ? '새로 못 읽었어요. 다시 눌러 주세요.' : freeJob(job, from) ? '' : '서버가 아직 하는 중일 수 있어요. 1분쯤 뒤에 다시 눌러 주세요.');
   };
-  const unsure = problem?.unsure === true;
+  return (
+    <div role="alert" className="cs-warns">
+      <p>{children}</p>
+      {said && /[가-힣]/.test(said) && <p>{said}</p>}
+      {note && <p>{note}</p>}
+      {onCheck && <button type="button" className="cs-link" disabled={busy} onClick={() => { void check(); }}>{busy ? '읽는 중' : '다시 읽어 확인하기'}</button>}
+    </div>
+  );
+}
+
+const UNSURE = '됐는지 답을 못 받았어요. 두 번 되지 않게 잠가 뒀어요.';
+
+/**
+ * 창 안의 한 걸음: 무엇을 할지 다시 묻고, 경고를 접지 않고 보이고, 단추는 하나만 둔다.
+ * hold = 돈이 나가거나 되돌릴 수 없는 일(1초쯤 꾹). 답을 못 받으면 됐다고 하지 않고, 창을 닫았다 열어도 단추를 거둔 채로 둔다(lib/jobs.ts).
+ */
+export function ActStep({ job, ask, why, warns = [], hold = false, label, busyText, unsureText = UNSURE, disabled = false, children, onBack, onCheck, onDo }: {
+  /** 무엇을 하는 일인지의 이름표 */ job: string; ask: string; why?: ReactNode; warns?: ReactNode[]; hold?: boolean; label: ReactNode; busyText: string; unsureText?: string; disabled?: boolean; children?: ReactNode; onBack: () => void; onCheck?: () => Promise<boolean>; onDo: () => Promise<Did>;
+}) {
+  const { busy, unsure, error, run } = useAct(job);
+  const go = () => { if (!disabled) void run(onDo); };
   return (
     <div className="cs-step-in">
       <h2 className="cs-ask">{ask}</h2>
       {why && <p className="cg-why mt-1 break-words">{why}</p>}
       <fieldset className="contents" disabled={busy || unsure}>{children}</fieldset>
       {warns.length > 0 && <div className="cs-warns">{warns.map((warn, i) => <p key={i}>{warn}</p>)}</div>}
-      {problem && <div role="alert" className="cs-warns"><p>{unsure ? unsureText : `안 됐어요. ${plainTrouble(problem.error || '')}`}</p></div>}
+      {unsure && <NotSure job={job} onCheck={onCheck}>{unsureText}</NotSure>}
+      {error && <div role="alert" className="cs-warns"><p>안 됐어요. {plainTrouble(error)}</p></div>}
       <div className="cs-acts">
         <button type="button" className="cg-button" disabled={busy} onClick={onBack}>뒤로</button>
         {!unsure && (hold
-          ? <HoldButton busy={busy} busyText={busyText} disabled={disabled} onDone={() => { void run(); }}>{label}</HoldButton>
-          : <GoButton className="flex-[1.7]" busy={busy} busyText={busyText} disabled={disabled} onClick={() => { void run(); }}>{label}</GoButton>)}
+          ? <HoldButton busy={busy} busyText={busyText} disabled={disabled} onDone={go}>{label}</HoldButton>
+          : <GoButton className="flex-[1.7]" busy={busy} busyText={busyText} disabled={disabled} onClick={go}>{label}</GoButton>)}
       </div>
     </div>
   );

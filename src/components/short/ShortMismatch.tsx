@@ -6,6 +6,7 @@ import { Sheet } from '@/components/glance/Sheet';
 import { dayTime, useOpened } from '@/lib/openedRow';
 import { ActStep, AllClear, PagedRows, ShortFacts, ShortRow, ShortWarn } from '@/components/short/ShortParts';
 import type { Did } from '@/lib/didIt';
+import { isGoing } from '@/lib/jobs';
 
 const STEP: Record<Resolution, { name: string; ask: string; label: string; stamp: string; back: boolean; warns: string[] }> = {
   MANUALLY_CONFIRMED: { name: '정상으로 적기', ask: 'PayPal에서 결제가 정상인 것을 보셨나요?', label: '꾹 눌러 정상 확정', stamp: '정상 확정', back: false, warns: ['AI 플랜만 풀려요. 투어와 차터 예약은 만들어지지 않으니 캘린더에서 직접 추가해 주세요.', '한 번 적으면 되돌릴 수 없어요.'] },
@@ -20,24 +21,33 @@ const WHY: Record<string, string> = {
   NO_CAPTURE_NODE: 'PayPal 답에 결제 내용이 없어요', NO_CAPTURE_ID: 'PayPal 답에 결제 번호가 없어요', PU_CARDINALITY: '주문이 한 건이 아니에요', CAPTURE_CARDINALITY: '결제가 한 번이 아니에요', CAPTURED_AFTER_VOID: '막아 둔 주문인데 돈이 들어왔어요',
 };
 
+/** PayPal이 결제 상태를 알려 줬는가. 답이 없었으면 돈이 들어왔는지 모르는 것이지 "안 받음"이 아니다. */
+const answered = (it: PaymentReviewItem) => it.paymentCaptured || Boolean(it.captureStatus);
+const gotWord = (it: PaymentReviewItem) => (it.paymentCaptured ? { word: '돈 받음', long: '받은 돈', tone: 'bad' as const } : answered(it) ? { word: '돈 안 받음', long: '아직 안 받음', tone: 'warn' as const } : { word: '받았는지 모름', long: '받았는지 모름', tone: 'bad' as const });
+
 /** 무엇이 어긋났는지 한 줄로. 통화가 같을 때만 얼마 차이인지 말한다. */
 function gapOf(it: PaymentReviewItem, money: (minor: number | null, currency: string | null) => string) {
+  if (!answered(it)) return '돈을 받았는지 몰라요';
   if (it.expectedCurrency && it.actualCurrency && it.expectedCurrency !== it.actualCurrency) return `통화가 달라요 (${it.expectedCurrency} 대신 ${it.actualCurrency})`;
   if (typeof it.expectedAmountMinor !== 'number' || typeof it.actualAmountMinor !== 'number') return '금액을 확인하지 못했어요';
+  if (!it.expectedCurrency || !it.actualCurrency) return '어느 나라 돈인지 몰라 견줄 수 없어요';
   const gap = it.actualAmountMinor - it.expectedAmountMinor;
   return gap === 0 ? '금액은 같아요. 까닭을 봐 주세요' : `${money(Math.abs(gap), it.actualCurrency)} ${gap < 0 ? '덜' : '더'} 받았어요`;
 }
 
 /** 금액이 안 맞는 결제 짧게 보기: 여기서는 적기만 한다. 돈이 움직이지 않는다는 말을 접지 않는다. */
-export function ShortMismatch({ items, truncated, loading, error, onReload, money, onResolve, onGone }: {
-  items: PaymentReviewItem[] | null; truncated: boolean; loading: boolean; error: string | null; onReload: () => void;
+export function ShortMismatch({ items, truncated, loading, error, onReload, onCheck, money, onResolve, onGone }: {
+  items: PaymentReviewItem[] | null; truncated: boolean; loading: boolean; error: string | null; onReload: () => void; onCheck: () => Promise<boolean>;
   money: (minor: number | null, currency: string | null) => string; onResolve: (orderID: string, resolution: Resolution, note: string) => Promise<Did>; onGone: (orderID: string) => void;
 }) {
   const { open, show, done, stamp } = useOpened<PaymentReviewItem>((it) => it.orderID);
   const [step, setStep] = useState<Resolution | null>(null);
   const [note, setNote] = useState('');
   const list = items ? items : [];
-  const look = (it: PaymentReviewItem | null) => { setStep(null); setNote(''); show(it); };
+  /** 다시 읽었더니 목록에 없다. 이미 정리된 것이라 다시 적지 않는다. */
+  const gone = open !== null && !stamp && !loading && items !== null && !truncated && !list.some((it) => it.orderID === open.orderID);
+  const job = open ? `mismatch:${open.orderID}` : '';
+  const look = (it: PaymentReviewItem | null) => { if (isGoing(job)) return; setStep(null); setNote(''); show(it); };
   return (
     <div className="cs min-h-screen text-slate-100">
       <AdminPageHeader title="금액이 안 맞는 결제" onRefresh={onReload} refreshing={loading} />
@@ -46,15 +56,15 @@ export function ShortMismatch({ items, truncated, loading, error, onReload, mone
         {truncated && <ShortWarn>50건까지만 보여요. 정리한 뒤 다시 읽으면 나머지가 나와요.</ShortWarn>}
         {list.length > 0 && <div className="cs-warns"><p>예약을 확정하지 않은 주문이에요. 손님 돈은 이미 빠져나갔을 수 있어요.</p><p>여기서는 적기만 해요. 환불도 예약도 저절로 되지 않고, 결제 화면의 환불 단추도 이 주문에는 못 써요.</p></div>}
         <PagedRows label="금액이 안 맞는 결제" items={list} rowHeight={88} grow={118} keyOf={(it) => it.orderID} empty={items === null ? (error ? '못 읽었어요.' : '서버에 확인하는 중이에요.') : <AllClear>금액이 안 맞는 결제가 없어요.</AllClear>}
-          render={(it) => <ShortRow todo when={dayTime(it.createdAtMs)} title={gapOf(it, money)} sub={[`받은 돈 ${money(it.actualAmountMinor, it.actualCurrency)}`, it.userEmail ? it.userEmail : '손님 모름'].join(', ')} word={it.paymentCaptured ? '돈 받음' : '돈 안 받음'} tone={it.paymentCaptured ? 'bad' : 'warn'} onOpen={() => look(it)} />} />
+          render={(it) => <ShortRow todo when={dayTime(it.createdAtMs)} title={gapOf(it, money)} sub={[`받은 돈 ${money(it.actualAmountMinor, it.actualCurrency)}`, it.userEmail ? it.userEmail : '손님 모름'].join(', ')} word={gotWord(it).word} tone={gotWord(it).tone} onOpen={() => look(it)} />} />
       </main>
       {open && (
         <Sheet key={open.orderID} title="금액이 안 맞는 결제" onClose={() => look(null)}>
-          {!step || stamp ? (
+          {!step || stamp || gone ? (
             <>
               <h2 className="cg-sheet-title">{gapOf(open, money)}</h2>
               <div className={`cs-paper ${stamp ? 'is-done' : ''}`}>
-                <p className="cs-big">{money(open.actualAmountMinor, open.actualCurrency)}<small>{open.paymentCaptured ? '받은 돈' : '아직 안 받음'}</small></p>
+                <p className="cs-big">{money(open.actualAmountMinor, open.actualCurrency)}<small>{gotWord(open).long}</small></p>
                 <hr />
                 <ShortFacts rows={[
                   ['받았어야 할 돈', money(open.expectedAmountMinor, open.expectedCurrency)], ['손님', open.userEmail ? open.userEmail : '모름'], ['주문', open.flow === 'cart' ? '장바구니' : '한 건'], ['온 때', dayTime(open.createdAtMs).replace('\n', ' ')],
@@ -62,19 +72,20 @@ export function ShortMismatch({ items, truncated, loading, error, onReload, mone
                 ]} />
                 {stamp && <Stamp text={stamp.text} tone={stamp.tone} />}
               </div>
-              {!stamp && (
+              {gone && <div role="status" className="cs-warns"><p>다시 읽어 보니 이미 정리된 주문이에요. 여기서 더 하실 것은 없어요.</p></div>}
+              {!stamp && !gone && (
                 <>
-                  <div className="cs-warns"><p>PayPal에서 이 결제를 먼저 보고 골라 주세요. 여기서는 돈이 움직이지 않아요.</p></div>
+                  <div className="cs-warns">{!answered(open) && <p>PayPal이 답하지 않아 돈이 빠져나갔는지 몰라요. 안 받았다는 뜻이 아니에요.</p>}<p>PayPal에서 이 결제를 먼저 보고 골라 주세요. 여기서는 돈이 움직이지 않아요.</p></div>
                   <div className="cs-acts flex-wrap">{(Object.keys(STEP) as Resolution[]).map((key) => <button key={key} type="button" className="cg-button" onClick={() => setStep(key)}>{STEP[key].name}</button>)}</div>
                 </>
               )}
               <button type="button" className="cg-button mt-3 w-full" onClick={() => look(null)}>닫기</button>
             </>
           ) : (
-            <ActStep hold ask={STEP[step].ask} why={`${open.userEmail ? open.userEmail : '손님 모름'}, 받은 돈 ${money(open.actualAmountMinor, open.actualCurrency)}`} warns={STEP[step].warns} label={STEP[step].label} busyText="적는 중" onBack={() => setStep(null)}
+            <ActStep job={job} onCheck={onCheck} hold ask={STEP[step].ask} why={`${open.orderID}, ${open.userEmail ? open.userEmail : '손님 모름'}, 받은 돈 ${money(open.actualAmountMinor, open.actualCurrency)}`} warns={STEP[step].warns} label={STEP[step].label} busyText="적는 중" onBack={() => setStep(null)}
               onDo={async () => {
                 const did = await onResolve(open.orderID, step, note.trim());
-                if (did.ok) { onGone(open.orderID); done(open, STEP[step].stamp, STEP[step].back ? 'back' : 'done'); }
+                if (did.ok) { done(open, STEP[step].stamp, STEP[step].back ? 'back' : 'done'); onGone(open.orderID); }
                 return did;
               }}>
               <label className="cs-input">왜 그렇게 보셨는지 (안 적어도 돼요)<input value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} /></label>

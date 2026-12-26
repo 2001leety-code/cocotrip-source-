@@ -20,7 +20,10 @@ export function useOwnerAlerts(refreshKey?: number | null) {
   const { user } = useAuth();
   const [alerts, setAlerts] = useState<OwnerAlert[]>([]);
   const [seen, setSeen] = useState(readSeen);
-  const [loadedAt, setLoadedAt] = useState(0);
+  const [now, setNow] = useState(0);
+
+  // 켜 둔 채 하루가 지나면 '방금'에서 빠지게 지금 시각을 5분마다 다시 본다.
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 5 * 60_000); return () => window.clearInterval(timer); }, []);
 
   useEffect(() => {
     if (!user) return;
@@ -32,7 +35,7 @@ export function useOwnerAlerts(refreshKey?: number | null) {
         const payload = await response.json();
         if (!controller.signal.aborted && response.ok && payload?.ok === true && Array.isArray(payload.data?.alerts)) {
           setAlerts(payload.data.alerts.filter(isAlert));
-          setLoadedAt(Date.now());
+          setNow(Date.now());
         }
       } catch { /* 화면이 새로 읽을 때 함께 다시 읽는다. */ }
     })();
@@ -46,6 +49,6 @@ export function useOwnerAlerts(refreshKey?: number | null) {
   }
 
   // 하루가 지난 것은 안 눌렀어도 "방금"이 아니다. 기준은 가장 새로운 알림이 아니라 지금이다.
-  const isFresh = (item: OwnerAlert) => !seen.includes(item.id) && loadedAt - item.atMs < DAY_MS;
+  const isFresh = (item: OwnerAlert) => !seen.includes(item.id) && now - item.atMs < DAY_MS;
   return { fresh: alerts.filter(isFresh), past: alerts.filter((item) => !isFresh(item)), markSeen };
 }

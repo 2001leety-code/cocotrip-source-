@@ -32,6 +32,7 @@ export function ShortProfit({ month, onMonth, loading, rows, bookingState, costS
   const blind = (row: Row) => !(rate > 0) && needsRate(row);
   /** 비용을 하나도 안 적은 예약은 마진 100% 로 보인다. 진짜 남은 돈으로 읽히지 않게 적는다. */
   const noCost = (row: Row) => COSTS.every(([key]) => row[key] === 0);
+  const unpaid = costState === 'live' ? rows.filter(noCost).length : 0;
   const close = () => { setOpenId(null); editing.stop(); };
   return (
     <>
@@ -48,13 +49,13 @@ export function ShortProfit({ month, onMonth, loading, rows, bookingState, costS
       <StaleNote state={problem ? 'failed' : bookingState} hasOld={!loading} />
       <div className="cs-four border-t border-white/[0.12]">
         <div><span>매출</span><b>{wonUnknown ? RATE : known(bookingState, won(totals.revenue))}</b></div>
-        <div><span>비용</span><b>{known(allState, won(totals.cost))}</b></div>
+        <div><span>비용{unpaid > 0 && <em className="not-italic text-amber-200"> ({unpaid}건 안 적음)</em>}</span><b>{known(allState, won(totals.cost))}</b></div>
         <div><span>순이익</span><b className={!wonUnknown && allState === 'live' && totals.profit < 0 ? 'is-minus' : ''}>{wonUnknown ? RATE : known(allState, signed(totals.profit))}</b></div>
         <div><span>평균 마진</span><b>{wonUnknown ? RATE : known(allState, `${totals.margin}%`)}</b></div>
       </div>
       <ShortTabs label="정산 보기" value={tab} onChange={setTab} tabs={[{ key: 'rows', label: `예약 ${known(bookingState, `${rows.length}건`)}` }, { key: 'costs', label: '비용 합계' }]} />
       {tab === 'rows' && (
-        <PagedRows label="이달 예약" items={rows} keyOf={(row) => row.bookingId} empty={bookingState === 'live' ? `${Number(month.slice(5, 7))}월에는 예약이 없어요.` : bookingState === 'failed' ? '못 읽었어요.' : '예약을 확인하는 중이에요.'} render={(row) => (
+        <PagedRows label="이달 예약" items={rows} keyOf={(row) => row.bookingId} empty={costState === 'failed' ? '비용을 못 읽었어요. 취소한 예약에 적은 비용이 있을 수 있어요.' : bookingState === 'live' ? `${Number(month.slice(5, 7))}월에는 예약이 없어요.` : bookingState === 'failed' ? '못 읽었어요.' : '예약을 확인하는 중이에요.'} render={(row) => (
           <ShortRow when={row.date ? `${Number(row.date.slice(5, 7))}/${Number(row.date.slice(8, 10))}` : '날짜\n없음'} title={productName(row.tourName)} sub={row.closed ? `${row.customer} · 취소·환불, 비용만` : `${row.customer} · 받은 돈 ${blind(row) ? money(row.tourPriceUSD, 2) : won(row.revenueKRW)}`}
             value={blind(row) ? RATE : known(costState, signed(row.netProfit))} word={costState !== 'live' ? undefined : noCost(row) ? '비용 안 적음' : blind(row) ? undefined : `마진 ${row.margin}%`} tone={noCost(row) ? 'warn' : row.margin >= 20 ? 'quiet' : 'bad'} onOpen={() => setOpenId(row.bookingId)} />
         )} />
@@ -74,7 +75,7 @@ export function ShortProfit({ month, onMonth, loading, rows, bookingState, costS
       {open && (
         <ReadSheet title={productName(open.tourName)} onClose={close}>
           {open.closed && <p className="pb-3 text-sm font-semibold text-amber-200">취소·환불: 매출 0원, 적어 둔 비용만</p>}
-          <ShortFacts rows={editing.id === open.bookingId ? [['손님', `${open.customer} · ${open.date}`]] : [['이용일', open.date], ['손님', open.customer], ['예약번호', open.bookingId], ['받은 돈', blind(open) ? money(open.tourPriceUSD, 2) : `${won(open.revenueKRW)} (${money(open.tourPriceUSD, 2)})`], ['순이익', blind(open) ? RATE : known(costState, `${signed(open.netProfit)} · 마진 ${open.margin}%`)]]} />
+          <ShortFacts rows={editing.id === open.bookingId ? [['손님', `${open.customer} · ${open.date}`]] : [['이용일', open.date], ['손님', open.customer], ['예약번호', open.bookingId], ['받은 돈', blind(open) ? money(open.tourPriceUSD, 2) : `${won(open.revenueKRW)} (${money(open.tourPriceUSD, 2)})`], ['순이익', blind(open) ? RATE : known(costState, noCost(open) ? `${signed(open.netProfit)} (비용 안 적음)` : `${signed(open.netProfit)} · 마진 ${open.margin}%`)]]} />
           {editing.id === open.bookingId ? (
             <form onSubmit={(event) => { event.preventDefault(); void editing.save(open.bookingId); }}>
               {COSTS.map(([key, name]) => (

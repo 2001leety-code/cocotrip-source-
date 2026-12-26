@@ -212,6 +212,30 @@ describe('InquiryResponsePanel', () => {
     expect(screen.queryByRole('button', { name: /고객 이메일 발송/ })).toBeNull();
   });
 
+  it.each([
+    ['연결이 끊김', async () => { throw new TypeError('Failed to fetch'); }],
+    ['읽을 수 없는 답', async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('x'); } })],
+    ['빈 답', async () => response(200, {})],
+    ['까닭을 모르는 서버 오류', async () => response(500, { ok: false, code: 'INTERNAL_ERROR' })],
+    ['시간 초과', async () => ({ ok: false, status: 504, json: async () => { throw new SyntaxError('x'); } })],
+  ])('보내다가 %s: 보냈다고도 안 됐다고도 하지 않고 다시 보내기를 잠근다', async (_name, answer) => {
+    vi.mocked(fetch).mockImplementation(answer as never);
+    render(<InquiryResponsePanel inquiryId="lost" email="stored@example.com" workflow={workflow} getIdToken={async () => 'admin-token'} />);
+    fireEvent.click(screen.getByRole('button', { name: /고객 이메일 발송/ }));
+    expect(await screen.findByText('실제 발송 여부 확인 필요')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /고객 이메일 발송/ })).toBeNull();
+    expect(screen.queryByText(/발송이 확인되었습니다/)).toBeNull();
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('admin-inquiry-response'))).toHaveLength(1);
+  });
+
+  it('보내기도 전에 막힌 것(로그인, 저장소)은 다시 보낼 수 있다', async () => {
+    vi.mocked(fetch).mockResolvedValue(response(503, { ok: false, code: 'FIRESTORE_UNAVAILABLE' }));
+    render(<InquiryResponsePanel inquiryId="db" email="stored@example.com" workflow={workflow} getIdToken={async () => 'admin-token'} />);
+    fireEvent.click(screen.getByRole('button', { name: /고객 이메일 발송/ }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /고객 이메일 발송/ })).toBeEnabled();
+  });
+
   it('자동 발송 불가 응답의 workflow도 즉시 반영해 수동 완료 경로로 전환한다', async () => {
     const fetchMock = vi.mocked(fetch);
     fetchMock.mockResolvedValue(response(422, {

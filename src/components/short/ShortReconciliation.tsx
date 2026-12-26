@@ -26,7 +26,8 @@ export function ShortReconciliation({ current, old, stuck, settle, scanned, rang
   const setOpen = (b: SuspectBooking | null) => setOpenId(b ? b.bookingId : null);
   const open = openId ? (tab === 'settle' ? settle || [] : [...current, ...old]).find((b) => b.bookingId === openId) : undefined;
   const unsureOld = old.some((b) => !b.pastTrip);
-  const [halted, setHalted] = useState<StuckRetry | null>(null);
+  const [haltedId, setHaltedId] = useState<string | null>(null);
+  const halted = haltedId && stuck ? stuck.find((s) => s.bookingId === haltedId) : undefined;
   const row = (b: SuspectBooking) => (
     <ShortRow when={md(b.tourDate)} title={b.productLabel} sub={missingOf(b) ? `빠진 일: ${missingOf(b)}` : undefined} value={price(b)}
       word={b.pastTrip ? '다시 안 보냄' : b.state === 'unknown' ? '보냈는지 모름' : '실패'} tone={b.pastTrip ? 'quiet' : b.state === 'unknown' ? 'warn' : 'bad'} onOpen={() => setOpen(b)} />
@@ -45,7 +46,7 @@ export function ShortReconciliation({ current, old, stuck, settle, scanned, rang
       {tab === 'stuck' && (
         <PagedRows label="멈춘 예약" items={stuck || []} keyOf={(s) => s.bookingId} empty={stuck ? '멈춘 일이 없어요.' : '못 읽었어요.'} render={(s) => (
           <ShortRow when={md(s.tourDate)} title={s.bookingFound ? (s.productLabel ? s.productLabel : '상품 기록 없음') : '예약 기록이 없어요'} sub={s.updatedAt ? `${md(new Date(Date.parse(s.updatedAt) + 9 * 3_600_000).toISOString())}에 멈춤${s.isTest ? ', 시험 결제' : ''}` : undefined}
-            word={s.seatFull ? '자리 참, 정할 것' : s.bookingStatus ? statusOf(s.bookingStatus) : ''} tone={s.seatFull ? 'warn' : 'plain'} onOpen={() => setHalted(s)} />
+            word={s.seatFull ? '자리 참, 정할 것' : s.bookingStatus ? statusOf(s.bookingStatus) : ''} tone={s.seatFull ? 'warn' : 'plain'} onOpen={() => setHaltedId(s.bookingId)} />
         )} />
       )}
       {tab === 'settle' && settle && settle.length > 0 && <ShortWarn>10% 넘게 다르면 운행 뒤 1영업일 안에, 내역서를 먼저 보내고 정산해요</ShortWarn>}
@@ -88,9 +89,9 @@ export function ShortReconciliation({ current, old, stuck, settle, scanned, rang
         </ReadSheet>
       ) : <ReadSheet title="빠진 일이 있는 예약" onClose={() => setOpen(null)}><ul className="-mx-5">{detailOf(open, () => setOpen(null))}</ul></ReadSheet>)}
       {halted && (
-        <ReadSheet title={halted.productLabel ? halted.productLabel : '멈춘 예약'} onClose={() => setHalted(null)} note={halted.seatFull ? undefined : '저절로 다시 하지 않아요. 모든 예약 화면에서 상태를 확인해 주세요.'}>
+        <ReadSheet title={halted.productLabel ? halted.productLabel : '멈춘 예약'} onClose={() => setHaltedId(null)} note={halted.seatFull ? undefined : '저절로 다시 하지 않아요. 모든 예약 화면에서 상태를 확인해 주세요.'}>
           <ShortFacts rows={[['상태', halted.bookingStatus ? statusOf(halted.bookingStatus) : '기록 없음'], ['이용일', halted.tourDate ? halted.tourDate : '없음'], ['예약번호', halted.bookingId], ['시험 결제', halted.isTest ? '예' : '']]} />
-          <div className="text-sm">{seatOf(halted, () => setHalted(null))}</div>
+          <div className="text-sm">{seatOf(halted, () => setHaltedId(null))}</div>
         </ReadSheet>
       )}
     </>

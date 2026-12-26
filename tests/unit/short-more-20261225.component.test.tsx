@@ -4,6 +4,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { forgetJobs } from '@/lib/jobs';
 
 void React;
 type Data = Record<string, unknown>;
@@ -21,7 +22,7 @@ vi.mock('firebase/firestore', () => {
     updateDoc: async (...args: unknown[]) => { store.updates.push(args); },
     getDocs: async (source: { name: string }) => { if (store.lists[source.name] === null) throw new Error('permission-denied'); return snap(source.name); },
     onSnapshot: (source: { name: string }, _options: unknown, next: (s: unknown) => void, fail: (e: Error) => void) => { queueMicrotask(() => act(() => { if (store.lists[source.name] === null) fail(new Error('permission-denied')); else next(snap(source.name)); })); return () => undefined; },
-    runTransaction: async (_db: unknown, work: (tx: unknown) => Promise<void>) => work({ get: async () => ({ data: () => ({ driverFee: 100000 }) }), set: (...args: unknown[]) => { store.writes.push(args); } }),
+    runTransaction: async (_db: unknown, work: (tx: unknown) => Promise<void>) => work({ update: (...args: unknown[]) => { store.updates.push(args); }, get: async (ref: { name: string; id: string }) => ({ data: () => { const row = (store.lists[ref.name] || []).find((item) => item.id === ref.id); return row ? row.data : { driverFee: 100000 }; } }), set: (...args: unknown[]) => { store.writes.push(args); } }),
   };
 });
 
@@ -45,7 +46,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, json: async () => ({ ok: false, error: '못 읽음' }) })));
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); forgetJobs(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
 describe('전체 메뉴', () => {
   it('지금 메뉴에 있는 곳은 짧은 메뉴에도 하나도 빠지지 않는다', async () => {
@@ -144,7 +145,9 @@ describe('신청과 문의', () => {
     expect(within(now).getByLabelText('메일 제목')).toHaveValue('둘째 답장');
     fireEvent.click(within(now).getByRole('button', { name: '거절', hidden: true }));
     fireEvent.change(within(now).getByLabelText(/거절 이유/), { target: { value: '시험' } });
-    fireEvent.click(within(now).getByRole('button', { name: '꾹 눌러 거절' }));
+    const hold = within(now).getByRole('button', { name: '꾹 눌러 거절' });
+    fireEvent.click(hold, { detail: 0 });
+    fireEvent.click(hold, { detail: 0 });
     await waitFor(() => expect(store.updates).toHaveLength(1));
     expect(store.updates[0][0]).toEqual({ name: 'charter_inquiries', id: 'charter_inquiries-1' });
   });
@@ -179,6 +182,19 @@ describe('신청과 문의', () => {
     fireEvent.click(within(sheet()).getAllByRole('button', { name: '뒤로' }).at(-1)!);
     fireEvent.click(within(sheet()).getByRole('button', { name: '답장 쓰기' }));
     expect(within(sheet()).getByLabelText('메일 제목')).toHaveValue('고친 제목');
+  });
+
+  it('거절을 누르는 순간 이미 답한 문의면 거절로 덮지 않는다', async () => {
+    put('charter_inquiries', [ask({ responseWorkflow: { draftRevision: 1, draftSubject: 'Hello', draftBody: 'Draft', deliveryStatus: 'not_sent' } })]);
+    show(<AdminClaims />, '/admin/claims?view=short');
+    fireEvent.click(await screen.findByRole('button', { name: /g@example.invalid/ }));
+    fireEvent.click(within(sheet()).getByRole('button', { name: '거절' }));
+    put('charter_inquiries', [ask({ status: 'responded' })]);
+    const hold = within(sheet()).getByRole('button', { name: '꾹 눌러 거절' });
+    fireEvent.click(hold, { detail: 0 });
+    fireEvent.click(hold, { detail: 0 });
+    expect((await within(sheet()).findByRole('alert')).textContent).toContain('이미 처리된 문의');
+    expect(store.updates).toEqual([]);
   });
 
   it('못 읽으면 수 대신 물음표와 경고', async () => {

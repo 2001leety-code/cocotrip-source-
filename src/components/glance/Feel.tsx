@@ -29,26 +29,33 @@ const HOLD_MS = 900;
 
 /**
  * 돈이 나가거나 되돌릴 수 없는 일. 잘못 스쳐서 눌리지 않게 1초쯤 꾹 눌러야 된다.
- * 손을 떼면 처음으로 돌아간다. 글쇠판은 Enter 나 빈칸을 누르고 있으면 된다. 화면 읽기 프로그램의 '누르기'는 한 번으로 된다(앞에서 이미 한 번 확인한 뒤에만 나오는 단추다).
+ * 손을 떼거나, 누르는 사이에 단추가 잠기면 처음으로 돌아간다. 글쇠판은 Enter 나 빈칸을 누르고 있으면 된다. 화면 읽기 프로그램은 꾹 누를 수 없어 두 번 눌러야 된다.
  */
 export function HoldButton({ busy = false, busyText = '하는 중', disabled = false, onDone, children }: { busy?: boolean; busyText?: string; disabled?: boolean; onDone: () => void; children: ReactNode }) {
   const [holding, setHolding] = useState(false);
+  const [armed, setArmed] = useState(false);
   const timer = useRef(0);
   const off = disabled || busy;
+  // 누르기 시작한 때의 것이 아니라 지금 것으로 한다. 그사이 잠겼으면 하지 않는다.
+  const now = useRef({ off, onDone });
+  useEffect(() => { now.current = { off, onDone }; });
   useEffect(() => () => window.clearTimeout(timer.current), []);
+  if (off && (holding || armed)) { setHolding(false); setArmed(false); }
+  useEffect(() => { if (off) { window.clearTimeout(timer.current); timer.current = 0; } }, [off]);
+  useEffect(() => { if (!armed) return; const calm = window.setTimeout(() => setArmed(false), 6000); return () => window.clearTimeout(calm); }, [armed]);
   const stop = () => { window.clearTimeout(timer.current); timer.current = 0; setHolding(false); };
   const start = () => {
     if (off || timer.current) return;
     setHolding(true);
-    timer.current = window.setTimeout(() => { stop(); haptic('success'); onDone(); }, HOLD_MS);
+    timer.current = window.setTimeout(() => { stop(); if (now.current.off) return; haptic('success'); now.current.onDone(); }, HOLD_MS);
   };
   const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); if (!event.repeat) start(); } };
   const onPointerDown = (event: PointerEvent) => { if (event.button === 0) start(); };
   return (
     <button type="button" className={`cg-button is-danger cg-hold ${busy ? 'is-going' : ''}`} disabled={off} data-holding={holding ? '' : undefined}
-      onPointerDown={onPointerDown} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop} onKeyDown={onKeyDown} onKeyUp={stop} onBlur={stop}
-      onContextMenu={(event) => event.preventDefault()} onClick={(event) => { if (event.detail === 0 && !off && !timer.current) onDone(); }}>
-      {busy ? <><span className="cg-going" aria-hidden="true"><Van size={30} /></span><span role="status">{busyText}</span></> : <><i aria-hidden="true" /><span>{holding ? '그대로 누르고 계세요' : children}</span></>}
+      onPointerDown={onPointerDown} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop} onKeyDown={onKeyDown} onKeyUp={(event) => { if (event.key === ' ') event.preventDefault(); stop(); }} onBlur={stop}
+      onContextMenu={(event) => event.preventDefault()} onClick={(event) => { if (event.detail !== 0 || off || timer.current) return; if (armed) { setArmed(false); onDone(); } else setArmed(true); }}>
+      {busy ? <><span className="cg-going" aria-hidden="true"><Van size={30} /></span><span role="status">{busyText}</span></> : <><i aria-hidden="true" /><span role={armed ? 'status' : undefined}>{armed ? '한 번 더 누르면 돼요' : holding ? '그대로 누르고 계세요' : children}</span></>}
     </button>
   );
 }

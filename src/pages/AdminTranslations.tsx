@@ -196,6 +196,15 @@ function AdminTranslations() {
     };
     return (
       <ShortTranslations items={items} total={total} limit={limit} loading={loading} error={error} lang={filterLang} onLang={setFilterLang} source={filterSource} onSource={setFilterSource} langs={LANG_LABEL} onSearch={setSearch} onReload={() => setReloadKey((k) => k + 1)}
+        onCheck={async (it) => {
+          if (!user) return false;
+          const res = await fetch(`/api/admin-translations?${new URLSearchParams({ lang: it.lang, search: it.originalText, limit: String(limit) }).toString()}`, { headers: { Authorization: `Bearer ${await user.getIdToken()}` } });
+          const got = await res.json() as ListResponse;
+          if (!res.ok || !Array.isArray(got.items)) return false;
+          const now = got.items.find((item) => item.id === it.id);
+          setItems((list) => (now ? list.map((item) => (item.id === it.id ? now : item)) : list.filter((item) => item.id !== it.id)));
+          return true;
+        }}
         onSave={(it, text) => write('PATCH', { originalText: it.originalText, lang: it.lang, translatedText: text })} onDelete={(it) => write('DELETE', { docId: it.id })} />
     );
   }

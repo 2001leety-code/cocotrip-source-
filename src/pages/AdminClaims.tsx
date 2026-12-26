@@ -10,7 +10,8 @@
  */
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
-import { collection, query, orderBy, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { adminErrorText } from '@/lib/adminErrorText';
+import { collection, query, orderBy, doc, runTransaction, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { Shield, CheckCircle2, XCircle, Loader2, ExternalLink, Gift } from 'lucide-react';
 import { db } from '@/lib/firebase';
 import { watchFresh, type LiveState } from '@/lib/watchFresh';
@@ -210,6 +211,26 @@ export default function AdminClaims() {
       return '';
     } catch (err) {
       return err instanceof Error ? err.message : '처리 실패';
+    } finally {
+      setBusyId(null);
+    }
+  }, [user]);
+
+  /** 짧게 보기의 거절: 적는 순간에도 대기인지 서버에서 다시 본다. 그사이 답한 문의를 거절로 덮지 않는다. */
+  const rejectFresh = useCallback(async (row: ClaimRow, reason: string | null): Promise<string> => {
+    setBusyId(row.id);
+    try {
+      const ref = doc(db, 'charter_inquiries', row.id);
+      return await runTransaction(db, async (tx) => {
+        const now = (await tx.get(ref)).data();
+        const mail = now?.responseWorkflow?.deliveryStatus;
+        if (!now || normalizeInquiryStatus(now.status as string) !== 'pending') return '그사이 이미 처리된 문의예요. 거절하지 않았어요.';
+        if (mail === 'sending' || mail === 'outcome_unknown') return '답장이 나갔는지 확인 중인 문의예요. 거절하지 않았어요.';
+        tx.update(ref, { status: 'rejected', reviewedAt: serverTimestamp(), reviewedBy: user?.email || 'admin', ...(reason ? { rejectReason: reason } : {}) });
+        return '';
+      });
+    } catch (err) {
+      return adminErrorText(err, '적혔는지 답을 못 받았어요. 목록에서 지금 상태를 봐 주세요.');
     } finally {
       setBusyId(null);
     }
@@ -498,7 +519,7 @@ export default function AdminClaims() {
         live={{ claims: claimsError ? 'failed' : claimsLoading ? 'checking' : claimsLive, inquiries: inquiriesError ? 'failed' : inquiriesLoading ? 'checking' : inquiriesLive }}
         onRetry={() => { if (tab === 'claims') setClaimsReloadKey((value) => value + 1); else setInquiriesReloadKey((value) => value + 1); }}
         kind={kindFilter} onKind={setKindFilter} kindLabels={KIND_LABELS} statusLabels={STATUS_LABELS} opened={opened} onOpen={setOpenId} info={info} decision={decision} answer={answer} words={words} busy={busyId !== null}
-        onReject={(row, reason) => decide('charter_inquiries', row.id, 'rejected', reason)}
+        onReject={rejectFresh}
         settings={<><RuntimeFlagsPanel onlyKeys={['inquiry_auto_ack_enabled']} /><h3 className="mt-5 pb-2 text-[15px] font-semibold text-white">가입 쿠폰을 못 받은 회원에게 주기</h3>{couponFix}</>} />
     );
   }

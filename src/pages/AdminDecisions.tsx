@@ -58,9 +58,10 @@ async function fetchTodo(user: User): Promise<{ groups: TodoGroup[]; missing: nu
 }
 
 /** 챙길 일. groups 가 null 이면 아직 못 읽은 것이다. */
-function useTodo(user: User | null) {
+function useTodo(user: User | null, readKey: number) {
   const [groups, setGroups] = useState<TodoGroup[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [readFor, setReadFor] = useState(-1);
 
   useEffect(() => {
     if (!user) return;
@@ -71,11 +72,12 @@ function useTodo(user: User | null) {
         setGroups(r.groups);
         setProblem(r.missing > 0 ? '일부 항목을 불러오지 못했어요. 0건이라는 뜻이 아니에요.' : null);
       })
-      .catch((e) => { if (!cancelled) setProblem(adminErrorText(e, '챙길 일을 불러오지 못했어요.')); });
+      .catch((e) => { if (!cancelled) setProblem(adminErrorText(e, '챙길 일을 불러오지 못했어요.')); })
+      .finally(() => { if (!cancelled) setReadFor(readKey); });
     return () => { cancelled = true; };
-  }, [user]);
+  }, [user, readKey]);
 
-  return { groups, problem };
+  return { groups, problem, /** 새로 읽는 중. 앞서 읽은 0건을 '없음'으로 보이지 않는다 */ busy: readFor !== readKey };
 }
 
 function TodoSection({ todos }: { todos: ReturnType<typeof useTodo> }) {
@@ -105,7 +107,9 @@ function TodoSection({ todos }: { todos: ReturnType<typeof useTodo> }) {
 export default function AdminDecisions() {
   const { user } = useAuth();
   const short = useShortView();
-  const todos = useTodo(user);
+  // 새로고침하면 승인할 일과 챙길 일을 함께 다시 읽는다.
+  const [readKey, setReadKey] = useState(0);
+  const todos = useTodo(user, readKey);
   const [items, setItems] = useState<DecisionItem[] | null>(null);
   const [loading, setLoading] = useState(!!user);
   const [error, setError] = useState<string | null>(null);
@@ -120,13 +124,16 @@ export default function AdminDecisions() {
   }
 
   const reload = useCallback(async () => {
-    if (!user) return;
+    if (!user) return false;
     setLoading(true); setError(null);
+    setReadKey((n) => n + 1);
     try {
       const next = await fetchDecisions(user);
       setItems(next);
+      return true;
     } catch (e) {
       setError(adminErrorText(e));
+      return false;
     } finally {
       setLoading(false);
     }
@@ -209,7 +216,7 @@ export default function AdminDecisions() {
       if (did.ok) setItems((prev) => (prev || []).filter((it) => it.id !== item.id));
       return did;
     };
-    return <ShortDecisions items={items ? others : null} drafts={drafts} words={TYPE_LABEL} loading={loading} error={error} onReload={() => { void reload(); }} todos={todos} onDecide={decide} />;
+    return <ShortDecisions items={items ? others : null} drafts={drafts} words={TYPE_LABEL} loading={loading} error={error} onReload={() => { void reload(); }} onCheck={reload} todos={todos} onDecide={decide} />;
   }
 
   return (

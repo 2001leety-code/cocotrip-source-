@@ -14,10 +14,10 @@ export function ShortMonth({ year, month, days, today, dayOf, known, away, onOpe
           if (day === null) return <span key={`none-${i}`} />;
           const date = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
           const it = dayOf(date);
-          const says = [it.trips ? `예약 ${it.trips}건${it.waiting ? ', 정할 것이 남음' : ''}` : known ? '예약 없음' : '예약을 아직 모름', it.shut ? '막은 날' : '', it.off ? `취소 ${it.off}건` : ''].filter(Boolean).join(', ');
+          const says = [it.trips ? `예약 ${it.trips}건${it.waiting ? ', 정할 것이 남음' : ''}${known ? '' : ', 다시 확인하는 중'}` : known ? '예약 없음' : '예약을 아직 모름', it.shut ? '막은 날' : '', it.off ? `취소 ${it.off}건` : ''].filter(Boolean).join(', ');
           return (
             <button key={date} type="button" aria-haspopup="dialog" aria-current={date === today ? 'date' : undefined} aria-label={`${month + 1}월 ${day}일 ${says}`} onClick={() => onOpen(date)}
-              className={`cs-date ${it.trips ? (it.waiting ? 'is-rest' : 'is-set') : ''} ${it.shut ? 'is-shut' : ''} ${date === today ? 'is-today' : date < today ? 'is-gone' : ''}`}>
+              className={`cs-date ${it.trips ? (it.waiting ? 'is-rest' : known ? 'is-set' : '') : ''} ${it.shut ? 'is-shut' : ''} ${date === today ? 'is-today' : date < today ? 'is-gone' : ''}`}>
               <b>{day}</b>
               {it.trips > 0 ? <i>{it.trips}건</i> : !known && <i>?</i>}
               {it.names.length > 0 && <span className="cs-names">{it.names.slice(0, 2).map((name, at) => <span key={at}>{name}</span>)}</span>}

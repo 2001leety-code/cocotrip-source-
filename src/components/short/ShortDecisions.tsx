@@ -7,21 +7,24 @@ import { ReadSheet, Sheet } from '@/components/glance/Sheet';
 import { dayTime, useOpened } from '@/lib/openedRow';
 import { ActStep, AllClear, PagedRows, ShortNote, ShortRow, ShortTabs, ShortWarn } from '@/components/short/ShortParts';
 import type { Did } from '@/lib/didIt';
+import { isGoing } from '@/lib/jobs';
 
 type Tab = 'ask' | 'todo' | 'draft';
 
 /** 결정할 일 짧게 보기: 승인할 것은 종이로, 챙길 일과 저절로 쌓이는 맛집 글은 옆 갈래. */
-export function ShortDecisions({ items, drafts, words, loading, error, onReload, todos, onDecide }: {
-  /** null = 아직 못 읽음 */ items: DecisionItem[] | null; drafts: DecisionItem[]; words: Record<string, string>; loading: boolean; error: string | null; onReload: () => void;
-  todos: { groups: TodoGroup[] | null; problem: string | null }; onDecide: (item: DecisionItem, action: 'approve' | 'reject') => Promise<Did>;
+export function ShortDecisions({ items, drafts, words, loading, error, onReload, onCheck, todos, onDecide }: {
+  /** null = 아직 못 읽음 */ items: DecisionItem[] | null; drafts: DecisionItem[]; words: Record<string, string>; loading: boolean; error: string | null; onReload: () => void; onCheck: () => Promise<boolean>;
+  todos: { groups: TodoGroup[] | null; problem: string | null; busy: boolean }; onDecide: (item: DecisionItem, action: 'approve' | 'reject') => Promise<Did>;
 }) {
   const [tab, setTab] = useState<Tab>('ask');
   const { open, show, done, stamp } = useOpened<DecisionItem>((item) => item.id);
   const [step, setStep] = useState<'approve' | 'reject' | null>(null);
   const [group, setGroup] = useState<TodoGroup | null>(null);
-  const look = (item: DecisionItem | null) => { setStep(null); show(item); };
+  const job = open ? `decision:${open.id}` : '';
+  const look = (item: DecisionItem | null) => { if (isGoing(job)) return; setStep(null); show(item); };
+  const gone = open !== null && !stamp && !loading && !error && items !== null && ![...items, ...drafts].some((item) => item.id === open.id);
   const kind = (item: DecisionItem) => (words[item.type] ? words[item.type] : item.type);
-  const todoCount = todos.groups && !todos.problem ? todos.groups.reduce((all, item) => all + item.count, 0) : null;
+  const todoCount = todos.groups && !todos.problem && !todos.busy ? todos.groups.reduce((all, item) => all + item.count, 0) : null;
   const waiting = items === null ? (error ? '못 읽었어요.' : '서버에 확인하는 중이에요.') : null;
   const act = async (item: DecisionItem, action: 'approve' | 'reject') => {
     const did = await onDecide(item, action);
@@ -36,19 +39,19 @@ export function ShortDecisions({ items, drafts, words, loading, error, onReload,
         {error && <ShortWarn onRetry={onReload}>{items ? '새로 못 읽어 앞서 읽은 목록이에요.' : '못 읽었어요. 기다리는 일이 없다는 뜻이 아니에요.'}</ShortWarn>}
         {todos.problem && tab === 'todo' && <ShortWarn>{todos.problem}</ShortWarn>}
         {tab === 'todo' ? (
-          <PagedRows key="todo" label="챙길 일" items={todos.groups ? todos.groups.filter((item) => item.count > 0) : []} keyOf={(item) => item.key} empty={todos.problem ? '다 읽지는 못했어요.' : todos.groups ? <AllClear>챙길 일이 없어요.</AllClear> : '서버에 확인하는 중이에요.'}
+          <PagedRows key="todo" label="챙길 일" items={todos.groups ? todos.groups.filter((item) => item.count > 0) : []} keyOf={(item) => item.key} empty={todos.problem ? '다 읽지는 못했어요.' : todos.busy ? '서버에 확인하는 중이에요.' : todos.groups ? <AllClear>챙길 일이 없어요.</AllClear> : '서버에 확인하는 중이에요.'}
             render={(item) => <ShortRow title={item.label} sub={item.lines[0]} value={`${item.count}건`} onOpen={() => setGroup(item)} />} />
         ) : (
           <PagedRows key={tab} label={tab === 'ask' ? '승인할 일' : '맛집 글'} items={tab === 'ask' ? (items ? items : []) : drafts} rowHeight={tab === 'ask' ? 88 : 62} grow={tab === 'ask' ? 118 : 0} keyOf={(item) => item.id}
-            empty={waiting || (tab === 'ask' ? <AllClear>기다리는 일이 없어요.</AllClear> : '쌓인 글이 없어요.')}
+            empty={waiting || (error ? '새로 못 읽었어요. 없다는 뜻이 아니에요.' : tab === 'ask' ? <AllClear>기다리는 일이 없어요.</AllClear> : '쌓인 글이 없어요.')}
             render={(item) => <ShortRow todo={tab === 'ask'} when={dayTime(item.createdAtMs)} title={item.title} sub={item.summary} word={tab === 'ask' ? undefined : kind(item)} tone="quiet" onOpen={() => look(item)} />} />
         )}
         <div className="cs-bar border-t border-white/[0.09]"><ShortNote title="결정할 일" label="승인하면 어떻게 되나요"><p>여기서는 승인이나 거절만 적어요. 실제 일은 그다음에 따로 이어져요.</p><p>맛집 글은 매일 하나씩 저절로 쌓여요. 급한 일이 아니라 할 일로 세지 않아요.</p></ShortNote></div>
       </main>
       {open && (
         <Sheet key={open.id} title={open.title} onClose={() => look(null)}>
-          {step && !stamp ? (
-            <ActStep hold={step === 'reject'} ask={step === 'approve' ? '승인할까요?' : '거절할까요?'} why={open.title} warns={[step === 'approve' ? '승인으로 적으면 이어지는 일이 따로 진행돼요. 목록에서는 사라져요.' : '거절로 적고 목록에서 사라져요. 여기서 다시 꺼낼 수는 없어요.']} label={step === 'approve' ? '네, 승인' : '꾹 눌러 거절'} busyText="적는 중" onBack={() => setStep(null)} onDo={() => act(open, step)} />
+          {step && !stamp && !gone ? (
+            <ActStep job={job} onCheck={onCheck} hold={step === 'reject'} ask={step === 'approve' ? '승인할까요?' : '거절할까요?'} why={open.title} warns={[step === 'approve' ? '승인으로 적으면 이어지는 일이 따로 진행돼요. 목록에서는 사라져요.' : '거절로 적고 목록에서 사라져요. 여기서 다시 꺼낼 수는 없어요.']} label={step === 'approve' ? '네, 승인' : '꾹 눌러 거절'} busyText="적는 중" onBack={() => setStep(null)} onDo={() => act(open, step)} />
           ) : (
             <>
               <h2 className="cg-sheet-title">{kind(open)}</h2>
@@ -58,7 +61,8 @@ export function ShortDecisions({ items, drafts, words, loading, error, onReload,
                 {open.detail && <><hr /><p className="whitespace-pre-wrap break-words text-[15px] leading-6">{open.detail}</p></>}
                 {stamp && <Stamp text={stamp.text} tone={stamp.tone} />}
               </div>
-              {!stamp && (
+              {gone && <div role="status" className="cs-warns"><p>다시 읽어 보니 이미 정리된 일이에요. 여기서 더 하실 것은 없어요.</p></div>}
+              {!stamp && !gone && (
                 <div className="cs-acts">
                   <button type="button" className="cg-button is-minor" onClick={() => setStep('reject')}>거절</button>
                   {open.link && <Link to={open.link} className="cg-button">보러 가기</Link>}

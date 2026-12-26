@@ -16,6 +16,9 @@
  * 이메일로만 보내고, 응답엔 마스킹된 주소만 온다(토큰·링크는 이 화면에 오지 않는다).
  * 그 외에는 여전히 읽기 전용.
  */
+import { readDid, type Did } from '@/lib/didIt';
+import { freeJobs, runJob, useAct } from '@/lib/jobs';
+import { DONE_MS } from '@/lib/openedRow';
 import { plainTrouble } from '@/lib/plainTrouble';
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
@@ -32,7 +35,7 @@ import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { GoButton, HoldButton, Stamp } from '@/components/glance/Feel';
 import { Sheet } from '@/components/glance/Sheet';
 import { ShortBookings } from '@/components/short/ShortBookings';
-import { ShortWarn } from '@/components/short/ShortParts';
+import { NotSure, ShortWarn } from '@/components/short/ShortParts';
 import { useShortView } from '@/lib/shortView';
 
 type Source = 'cocotrip' | 'mood';
@@ -189,17 +192,23 @@ export default function AdminAllBookings() {
     }
   }
 
+  /** 새로 읽었으면 true. 됐는지 몰라 잠가 둔 일은 새로 읽은 뒤에 푼다. */
   const reload = useCallback(async () => {
-    if (!user) return;
+    if (!user) return false;
     setLoading(true);
     setError(null);
+    const from = Date.now();
     try {
       const data = await fetchAllBookings(user);
+      freeJobs('book:', from);
+      freeJobs('link:', from);
       setItems(data.items);
       setCounts(data.counts);
       setPartialErrors(data.partialErrors || null);
+      return true;
     } catch (e) {
       setError(adminErrorText(e));
+      return false;
     } finally {
       setLoading(false);
     }
@@ -248,6 +257,19 @@ export default function AdminAllBookings() {
   const resendManageLink = async (b: BookingItem) => {
     if (!user || resendingId !== null) return;
     setResendingId(b.id);
+    if (short) {
+      const did = await runJob(`link:${b.kind}:${b.id}`, async () => {
+        const idToken = await user.getIdToken().catch(() => '');
+        if (!idToken) return { ok: false, error: '로그인이 풀렸어요. 다시 로그인해 주세요.' };
+        return readDid(await fetch('/api/admin-booking-action', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` }, body: JSON.stringify({ bookingRef: b.bookingRef, action: 'resend-manage-link' }) }));
+      });
+      setResendingId(null);
+      setResendTarget((now) => (now === b ? null : now));
+      if (did && did.ok) { toast.success(`${(did.json?.data as { recipientMasked?: string } | undefined)?.recipientMasked || '저장된 주소'} 로 관리 링크를 보냈습니다`); void reload(); }
+      else if (!did || did.unsure) toast.error('링크가 갔는지 답을 못 받았어요. 손님이 두 번 받지 않게 잠가 뒀어요. 1분쯤 뒤 새로고침하면 풀려요.');
+      else toast.error(did.error ? did.error : '재발송 실패');
+      return;
+    }
     try {
       // 이 화면의 기존 관례(DispatchCancelModal 과 같은 Bearer 첨부) — useAuth 의 user 토큰.
       const idToken = await user.getIdToken();
@@ -471,14 +493,15 @@ export default function AdminAllBookings() {
 
       {cancelTarget && (
         <DispatchCancelModal
+          key={`${cancelTarget.kind}:${cancelTarget.id}`}
           short={short}
           booking={cancelTarget}
-          onClose={() => setCancelTarget(null)}
+          onClose={() => setCancelTarget((now) => (now === cancelTarget ? null : now))}
           onDone={() => {
             setSettled((now) => new Set(now).add(`${cancelTarget.kind}:${cancelTarget.id}`));
-            setCancelTarget(null);
             void reload();
           }}
+          onCheck={reload}
           getIdToken={() => user!.getIdToken()}
         />
       )}
@@ -571,12 +594,15 @@ function ResendLinkConfirmModal({
  * 고객 이메일에 실린다. 그래서 확인 단계에서 환불액과 문구를 다시 보여준다.
  */
 function DispatchCancelModal({
-  booking, onClose, onDone, getIdToken, short,
+  booking, onClose, onDone, onCheck, getIdToken, short,
 }: {
   short: boolean;
   booking: BookingItem;
   onClose: () => void;
+  /** 취소와 환불이 됐다. 창은 닫지 않는다. */
   onDone: () => void;
+  /** 목록을 새로 읽는다 */
+  onCheck: () => Promise<boolean>;
   getIdToken: () => Promise<string>;
 }) {
   // 2026-10-23: PayPal 직접 결제 예약은 같은 모달로 refund-booking(전액 환불)을 보낸다.
@@ -587,10 +613,33 @@ function DispatchCancelModal({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const usd = formatUSD(booking.priceUSD);
-  /** 짧게 보기: 도장을 보인 뒤 닫는다. 닫히기 전에 화면을 떠나도 onDone 은 이미 불렸다. */
-  const [stamped, setStamped] = useState(false);
-  /** 답을 못 받았다. 이미 돌려줬을 수 있어 같은 단추를 다시 내지 않는다. */
-  const [lost, setLost] = useState(false);
+  /** 짧게 보기: 도장을 보인 뒤 닫는다. 직접 돌려줄 돈이 남았으면(byHand) 태윤 님이 닫을 때까지 둔다. */
+  const [stamped, setStamped] = useState<'' | 'done' | 'byHand'>('');
+  const job = `book:${booking.kind}:${booking.id}:${booking.status}`;
+  const act = useAct(job);
+  useEffect(() => {
+    if (stamped !== 'done') return;
+    const timer = window.setTimeout(onClose, DONE_MS);
+    return () => window.clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stamped]);
+
+  const ask = async (): Promise<Did> => {
+    const idToken = await getIdToken().catch(() => '');
+    if (!idToken) return { ok: false, error: '로그인이 풀렸어요. 다시 로그인해 주세요.' };
+    return readDid(await fetch('/api/admin-booking-action', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+      body: JSON.stringify({ bookingRef: booking.bookingRef, action: isPaypal ? 'refund-booking' : 'dispatch-cancel', cancelCategory: category, reason: reason.trim() }),
+    }));
+  };
+  const submitShort = async () => {
+    if (!reason.trim()) return;
+    const did = await act.run(ask);
+    if (!did || !did.ok) return;
+    setStamped((did.json?.data as { refundSource?: string } | undefined)?.refundSource === 'manual-pending' ? 'byHand' : 'done');
+    onDone();
+  };
 
   const submit = async () => {
     if (!reason.trim()) { setErr('사유를 입력해주세요 (고객에게 그대로 전달됩니다)'); return; }
@@ -610,10 +659,9 @@ function DispatchCancelModal({
       });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.ok) throw new Error(json?.error || `취소 실패 (HTTP ${res.status})`);
-      if (short) { setStamped(true); await new Promise((r) => window.setTimeout(r, 1500)); }
       onDone();
+      onClose();
     } catch (e) {
-      if (short && e instanceof TypeError) setLost(true);
       setErr(e instanceof Error ? e.message : '오류');
     } finally {
       setBusy(false);
@@ -622,26 +670,28 @@ function DispatchCancelModal({
 
   if (short) {
     return (
-      <Sheet title="취소와 전액 환불" onClose={() => { if (!busy) onClose(); }}>
+      <Sheet title="취소와 전액 환불" onClose={() => { if (!act.busy) onClose(); }}>
         <div className={`cs-paper !mt-0 ${stamped ? 'is-done' : ''}`}>
           <p className="cs-big">{isPaypal && usd ? <>{usd}<small>{bookingKRW(booking)}</small></> : bookingKRW(booking)}</p>
           <p className="cs-tag mt-1">{concertVanName(booking.label) || booking.label}, {booking.date}</p>
           {booking.detail && <p className="cs-tag">{booking.detail}</p>}
           <p className="cs-tag">{booking.bookingRef}</p>
-          {stamped && <Stamp text="취소, 전액 환불" tone="back" />}
+          {stamped && <Stamp text={stamped === 'byHand' ? '취소만 함' : '취소, 전액 환불'} tone="back" />}
         </div>
+        {stamped === 'byHand' && <div role="alert" className="cs-warns"><p>돈은 아직 안 나갔어요. 취소와 손님 메일만 됐어요.</p><p>{bookingKRW(booking)}을 PayPal이나 은행에서 직접 돌려주세요. 보낸 뒤에는 결제 화면의 취소 갈래에서 "직접 송금했어요"를 눌러 주세요.</p></div>}
         <div className="cs-warns">
           {isPaypal ? <p>PayPal로 전액이 돌아가요. 아래 이유는 손님께 전달돼요.</p>
             : <p>우리 쪽 사정으로 취소하는 것이라 취소 정책과 상관없이 전액 환불돼요. 아래 이유는 손님 메일에 그대로 실려요.</p>}
         </div>
         <div className="cs-choice" role="group" aria-label="이유의 종류">
-          {categoryOptions.map((opt) => <button key={opt.key} type="button" aria-pressed={category === opt.key} disabled={busy} onClick={() => setCategory(opt.key)}>{opt.label}</button>)}
+          {categoryOptions.map((opt) => <button key={opt.key} type="button" aria-pressed={category === opt.key} disabled={act.busy || act.unsure || Boolean(stamped)} onClick={() => setCategory(opt.key)}>{opt.label}</button>)}
         </div>
-        <label className="cs-input">손님께 전할 이유 (꼭 적어 주세요)<textarea value={reason} disabled={busy} rows={3} onChange={(e) => setReason(e.target.value)} placeholder="예: 폭설로 차가 갈 수 없게 됐습니다. 불편을 드려 죄송합니다." /></label>
-        {err && <div role="alert" className="cs-warns"><p>{lost ? '됐는지 답을 못 받았어요. 두 번 돌려주지 않게, 닫고 새로고침해서 이 예약의 상태를 먼저 봐 주세요.' : plainTrouble(err)}</p></div>}
+        <label className="cs-input">손님께 전할 이유 (꼭 적어 주세요)<textarea value={reason} disabled={act.busy || act.unsure || Boolean(stamped)} rows={3} onChange={(e) => setReason(e.target.value)} placeholder="예: 폭설로 차가 갈 수 없게 됐습니다. 불편을 드려 죄송합니다." /></label>
+        {act.unsure && <NotSure job={job} onCheck={onCheck}>됐는지 답을 못 받았어요. 두 번 돌려주지 않게 잠가 뒀어요. 이 예약의 상태를 먼저 봐 주세요.</NotSure>}
+        {act.error && <div role="alert" className="cs-warns"><p>안 됐어요. {plainTrouble(act.error)}</p></div>}
         <div className="cs-acts">
-          <button type="button" className="cg-button" disabled={busy} onClick={onClose}>그만두기</button>
-          {!stamped && !lost && <HoldButton busy={busy} busyText="돌려주는 중" disabled={!reason.trim()} onDone={() => { void submit(); }}>꾹 눌러 전액 환불</HoldButton>}
+          <button type="button" className="cg-button" disabled={act.busy} onClick={onClose}>{stamped ? '닫기' : '그만두기'}</button>
+          {!stamped && !act.unsure && <HoldButton busy={act.busy} busyText="돌려주는 중" disabled={!reason.trim()} onDone={() => { void submitShort(); }}>꾹 눌러 전액 환불</HoldButton>}
         </div>
       </Sheet>
     );

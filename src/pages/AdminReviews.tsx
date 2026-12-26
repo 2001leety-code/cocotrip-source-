@@ -91,7 +91,7 @@ export default function AdminReviews() {
         const serverMsg = typeof body?.error === 'string' ? body.error : res.statusText;
         throw new Error(`HTTP ${res.status}: ${serverMsg}`);
       }
-      if (request !== requestRef.current) return;
+      if (request !== requestRef.current) return false;
       const reviewList = body?.data?.reviews;
       // A1-5: array 가 아니면 명시적 error — undefined → [] silent fallback 차단.
       // (0건은 빈 배열로 정상 도달한다 = "신고 없음" 화면, 실패와 구분됨)
@@ -99,13 +99,15 @@ export default function AdminReviews() {
         throw new Error(`Unexpected response shape: ${JSON.stringify(body).slice(0, 100)}`);
       }
       setReviews(reviewList as ReportedReview[]);
+      return true;
     } catch (err) {
-      if (request !== requestRef.current) return;
+      if (request !== requestRef.current) return false;
       // A1-5: catch (err) — error 변수 잡고 console.error + setError.
       // Before: catch {} → console 에 아무것도 안 찍히고 UI 알림 없음.
       console.error('[AdminReviews] fetchReviews failed:', err);
       setError(adminErrorText(err));
       setReviews([]);
+      return false;
     } finally {
       if (request === requestRef.current) setLoading(false);
     }
@@ -206,7 +208,7 @@ export default function AdminReviews() {
     return status;
   };
 
-  if (short) return <ShortReviewGate reviews={reviews} loading={loading} error={error} filter={filter} onFilter={changeFilter} onReload={() => { void fetchReviews(); }} onDecide={decide} token={user ? () => user.getIdToken() : null} />;
+  if (short) return <ShortReviewGate reviews={reviews} loading={loading} error={error} filter={filter} onFilter={changeFilter} onReload={() => { void fetchReviews(); }} onCheck={fetchReviews} onDecide={decide} token={user ? () => user.getIdToken() : null} />;
 
   return (
     <div className="min-h-screen bg-[#111318] pb-6 text-slate-100">
