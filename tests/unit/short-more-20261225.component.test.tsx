@@ -102,10 +102,10 @@ describe('신청과 문의', () => {
     put('charter_inquiries', [ask(), ask({ email: 'x@example.invalid', status: 'responded' }), ask({ email: 'u@example.invalid', responseWorkflow: { deliveryStatus: 'outcome_unknown', draftRevision: 1, draftSubject: 's', draftBody: 'b' } })]);
     put('pending_free_claims', [{ email: 'c@example.invalid', status: 'pending' }]);
     show(<AdminClaims />, '/admin/claims?view=short');
-    await screen.findByText('g@example.invalid');
+    await screen.findByText(/g@example.invalid/);
     expect(screen.getAllByRole('tab').map((node) => node.textContent)).toEqual(['2새 문의', '1지난 문의', '1무료 신청', '0지난 신청']);
     fireEvent.click(screen.getByRole('button', { name: /답장이 갔는지 모르는 문의가 1건/ }));
-    expect(within(sheet()).getByRole('button', { name: '실제 발송 안 됨' })).toBeVisible();
+    expect(within(sheet()).getByRole('button', { name: '안 갔어요' })).toBeVisible();
   });
 
   it('갔는지 모르는 문의가 여럿이면 모두 고를 수 있고, 다른 갈래를 보고 있어도 경고가 남는다', async () => {
@@ -113,22 +113,22 @@ describe('신청과 문의', () => {
     put('charter_inquiries', [ask({ email: 'one@example.invalid', responseWorkflow: lost }), ask({ email: 'two@example.invalid', responseWorkflow: lost })]);
     put('pending_free_claims', []);
     show(<AdminClaims />, '/admin/claims?view=short');
-    await screen.findByText('one@example.invalid');
+    await screen.findByText(/one@example.invalid/);
     fireEvent.click(screen.getByRole('tab', { name: /무료 신청/ }));
     fireEvent.click(screen.getByRole('button', { name: /답장이 갔는지 모르는 문의가 2건/ }));
     expect(within(sheet()).getAllByRole('button', { name: /example.invalid/ })).toHaveLength(2);
     fireEvent.click(within(sheet()).getByRole('button', { name: /two@example.invalid/ }));
     expect(await screen.findByRole('dialog', { name: 'two@example.invalid' })).toBeTruthy();
-    expect(within(sheet()).getByRole('button', { name: '실제 발송 안 됨' })).toBeVisible();
+    expect(within(sheet()).getByRole('button', { name: '안 갔어요' })).toBeVisible();
   });
 
   it('새 문의에서 고른 종류가 지난 문의에 숨어 남지 않는다', async () => {
     put('charter_inquiries', [ask({ vehicle: 'bus' }), ask({ email: 'old@example.invalid', status: 'responded' })]);
     show(<AdminClaims />, '/admin/claims?view=short');
-    await screen.findByText('g@example.invalid');
+    await screen.findByText(/g@example.invalid/);
     fireEvent.change(screen.getByRole('combobox', { name: '문의 종류' }), { target: { value: 'bus' } });
     fireEvent.click(screen.getByRole('tab', { name: /지난 문의/ }));
-    expect(screen.getByText('old@example.invalid')).toBeTruthy();
+    expect(screen.getByText(/old@example.invalid/)).toBeTruthy();
     expect(screen.getByRole('combobox', { name: '문의 종류' })).toHaveValue('all');
   });
 
@@ -138,12 +138,13 @@ describe('신청과 문의', () => {
     const Next = () => { const go = useNavigate(); return <button type="button" onClick={() => go('/admin/claims?view=short&tab=inquiries&focus=charter_inquiries-1')}>둘째 알림</button>; };
     show(<><Next /><AdminClaims /></>, '/admin/claims?view=short&tab=inquiries&focus=charter_inquiries-0');
     await screen.findByRole('dialog', { name: 'one@example.invalid' });
-    fireEvent.change(within(sheet()).getByLabelText('이메일 제목'), { target: { value: '고친 첫째' } });
+    fireEvent.change(within(sheet()).getByLabelText('메일 제목'), { target: { value: '고친 첫째' } });
     fireEvent.click(screen.getByRole('button', { name: '둘째 알림', hidden: true }));
     const now = await screen.findByRole('dialog', { name: 'two@example.invalid' });
-    expect(within(now).getByLabelText('이메일 제목')).toHaveValue('둘째 답장');
-    vi.mocked(prompt).mockReturnValue('시험');
+    expect(within(now).getByLabelText('메일 제목')).toHaveValue('둘째 답장');
     fireEvent.click(within(now).getByRole('button', { name: '거절', hidden: true }));
+    fireEvent.change(within(now).getByLabelText(/거절 이유/), { target: { value: '시험' } });
+    fireEvent.click(within(now).getByRole('button', { name: '꾹 눌러 거절' }));
     await waitFor(() => expect(store.updates).toHaveLength(1));
     expect(store.updates[0][0]).toEqual({ name: 'charter_inquiries', id: 'charter_inquiries-1' });
   });
@@ -154,29 +155,30 @@ describe('신청과 문의', () => {
     const Alert = ({ n }: { n: number }) => { const go = useNavigate(); return <button type="button" onClick={() => go(`/admin/claims?view=short&tab=inquiries&focus=charter_inquiries-${n}`)}>{`알림 ${n}`}</button>; };
     show(<><Alert n={0} /><Alert n={1} /><AdminClaims /></>, '/admin/claims?view=short&tab=inquiries&focus=charter_inquiries-0');
     await screen.findByRole('dialog', { name: 'one@example.invalid' });
-    fireEvent.change(within(sheet()).getByLabelText('이메일 제목'), { target: { value: '고친 첫째' } });
+    fireEvent.change(within(sheet()).getByLabelText('메일 제목'), { target: { value: '고친 첫째' } });
     fireEvent.click(within(sheet()).getByRole('button', { name: '닫기' }));
     fireEvent.click(screen.getByRole('button', { name: /two@example.invalid/ }));
     fireEvent.click(screen.getByRole('button', { name: '알림 0', hidden: true }));
-    expect(within(await screen.findByRole('dialog', { name: 'one@example.invalid' })).getByLabelText('이메일 제목')).toHaveValue('고친 첫째');
+    expect(within(await screen.findByRole('dialog', { name: 'one@example.invalid' })).getByLabelText('메일 제목')).toHaveValue('고친 첫째');
     fireEvent.click(screen.getByRole('button', { name: '알림 1', hidden: true }));
     await screen.findByRole('dialog', { name: 'two@example.invalid' });
     fireEvent.click(screen.getByRole('button', { name: '알림 0', hidden: true }));
-    expect(within(await screen.findByRole('dialog', { name: 'one@example.invalid' })).getByLabelText('이메일 제목')).toHaveValue('고친 첫째');
+    expect(within(await screen.findByRole('dialog', { name: 'one@example.invalid' })).getByLabelText('메일 제목')).toHaveValue('고친 첫째');
   });
 
   it('고치던 답장은 문의 내용을 보고 와도 남아 있고, 거절은 이유를 묻고 나서만 된다', async () => {
     put('charter_inquiries', [ask({ responseWorkflow: { draftRevision: 1, draftSubject: 'Hello', draftBody: 'Draft', deliveryStatus: 'not_sent' } })]);
     show(<AdminClaims />, '/admin/claims?view=short');
     fireEvent.click(await screen.findByRole('button', { name: /g@example.invalid/ }));
-    fireEvent.click(within(sheet()).getByRole('tab', { name: '답장' }));
-    fireEvent.change(within(sheet()).getByLabelText('이메일 제목'), { target: { value: '고친 제목' } });
-    fireEvent.click(within(sheet()).getByRole('tab', { name: '문의 내용' }));
+    fireEvent.click(within(sheet()).getByRole('button', { name: '답장 쓰기' }));
+    fireEvent.change(within(sheet()).getByLabelText('메일 제목'), { target: { value: '고친 제목' } });
+    fireEvent.click(within(sheet()).getByRole('button', { name: '뒤로' }));
     fireEvent.click(within(sheet()).getByRole('button', { name: '거절' }));
-    expect(prompt).toHaveBeenCalledTimes(1);
+    expect(within(sheet()).getByText(/손님께는 아무것도 안 나가요/)).toBeTruthy();
     expect(store.updates).toEqual([]);
-    fireEvent.click(within(sheet()).getByRole('tab', { name: '답장' }));
-    expect(within(sheet()).getByLabelText('이메일 제목')).toHaveValue('고친 제목');
+    fireEvent.click(within(sheet()).getAllByRole('button', { name: '뒤로' }).at(-1)!);
+    fireEvent.click(within(sheet()).getByRole('button', { name: '답장 쓰기' }));
+    expect(within(sheet()).getByLabelText('메일 제목')).toHaveValue('고친 제목');
   });
 
   it('못 읽으면 수 대신 물음표와 경고', async () => {

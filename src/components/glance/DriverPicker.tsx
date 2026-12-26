@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
+import { CarFront } from 'lucide-react';
+import { GoButton } from '@/components/glance/Feel';
 import { Sheet } from '@/components/glance/Sheet';
 import { dayWord, driverName, productName, timeWord, type DecideItem, type DriverChoice } from '@/lib/controlGlance';
 
@@ -53,9 +54,7 @@ export function DriverPicker({ item, nowMs, onAsk, onClose, onAsked }: {
             ) : (
               <>
                 <button type="button" className={PLAIN} disabled={busy} onClick={() => { setProblem(''); setChosen(null); }}>아니요</button>
-                <button type="button" className={`${FILLED} flex-[2]`} disabled={busy} onClick={() => { void send(); }}>
-                  {busy ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> 보내는 중</> : '보내기'}
-                </button>
+                <GoButton className="flex-[2]" busy={busy} onClick={() => { void send(); }}>보내기</GoButton>
               </>
             )}
           </div>
@@ -71,8 +70,9 @@ export function DriverPicker({ item, nowMs, onAsk, onClose, onAsked }: {
               {drivers.map((driver) => (
                 <li key={driver.id} className="border-t border-white/[0.09]">
                   <button type="button" className="cg-pick" onClick={() => setChosen(driver)}>
-                    <span className="min-w-0"><span className="block truncate text-base font-semibold text-white">{driverName(driver.name)}</span><span className="cg-label block truncate">{driver.vehicle ? driver.vehicle : '차 정보 없음'}</span></span>
-                    <span className={`shrink-0 text-[13px] font-semibold ${driver.asked || driver.busy ? 'text-amber-200' : 'text-slate-300'}`}>{choiceWord(driver)}</span>
+                    <span className={`cg-pic is-small ${driver.asked || driver.busy ? 'is-off' : 'is-green'}`}><CarFront aria-hidden="true" /></span>
+                    <span className="min-w-0 flex-1"><span className="block truncate text-base font-semibold text-white">{driverName(driver.name)}</span><span className="cg-label block truncate">{driver.vehicle ? driver.vehicle : '차 정보 없음'}</span></span>
+                    <span className={`cg-chip ${driver.asked === 'waiting' ? 'is-wait' : driver.asked || driver.busy ? 'is-none' : 'is-set'}`}>{choiceWord(driver)}</span>
                   </button>
                 </li>
               ))}

@@ -4,6 +4,7 @@ import { CalendarDays, ChartNoAxesColumn, CreditCard, Inbox, LayoutGrid, ListChe
 import { useLanguage } from '@/hooks/useLanguage';
 import { adminNavCopy } from '@/lib/adminNavCopy';
 import { isGlanceHome, onGlanceHomeChange } from '@/lib/controlHome';
+import { useShortView } from '@/lib/shortView';
 
 const ITEMS = [
   { key: 'today', to: '/admin/ai-center', icon: ListChecks },
@@ -41,14 +42,16 @@ function glanceKey(pathname: string): Key {
 
 /** 폰에서 엄지로 닿는 아래 메뉴. 넓은 화면에서는 숨긴다. */
 export function AdminBottomNav() {
-  const { pathname, hash } = useLocation();
+  const { pathname, hash, search } = useLocation();
   const copy = adminNavCopy[useLanguage().language];
   const glance = useSyncExternalStore(onGlanceHomeChange, isGlanceHome, () => false);
   const active = glance ? glanceKey(pathname) : activeKey(pathname, hash);
   const items = glance ? GLANCE_ITEMS : ITEMS;
+  /** 새 모습의 화면(미리 보기도)에서는 메뉴도 같은 밤길 색. */
+  const warm = useShortView() || glance || search.includes('view=glance');
   return (
     <nav aria-label={copy.nav} translate="no"
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.1] bg-[#111318] pb-[env(safe-area-inset-bottom)] md:hidden">
+      className={`fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.1] bg-[#111318] pb-[env(safe-area-inset-bottom)] md:hidden ${warm ? 'cg-nav' : ''}`}>
       <ul className={`grid ${glance ? 'grid-cols-4' : 'grid-cols-5'}`}>
         {items.map(({ key, to, icon: Icon }) => (
           <li key={key}>

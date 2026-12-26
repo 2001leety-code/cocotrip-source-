@@ -38,6 +38,8 @@ const put = (name: string, rows: Data[]) => { store.lists[name] = rows.map((data
 const at = (iso: string) => ({ toMillis: () => Date.parse(iso) });
 const show = (page: React.ReactNode, path: string) => render(<MemoryRouter initialEntries={[path]}>{page}</MemoryRouter>);
 const sheet = () => screen.getByRole('dialog');
+/** 결제 화면에서 서버로 나간 요청(예약에 적는 것만) */
+const actions = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('admin-booking-action')).map(([, init]) => JSON.parse(String(init!.body)));
 
 beforeEach(() => {
   localStorage.clear();
@@ -57,16 +59,65 @@ describe('결제', () => {
 
   it('기다리는 입금이 먼저이고, 입금 확인은 창에서 두 번 물은 뒤에만 나간다', async () => {
     put('pending_bookings', [pay(), pay({ bookingRef: 'CT-2', status: 'CONFIRMED' }), pay({ bookingRef: 'CT-3', paymentMethod: 'admin-bypass' })]);
-    vi.stubGlobal('prompt', vi.fn(() => ''));
     show(<AdminPayments />, '/admin/payments?view=short');
     await waitFor(() => expect(screen.getAllByRole('tab').map((node) => node.textContent)).toEqual(['1입금 대기', '1결제 완료', '0환불', '0취소', '2모두']));
     expect(screen.getByRole('button', { name: '시험 1건 보기' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /g@example.invalid/ }));
     const before = vi.mocked(fetch).mock.calls.length;
     fireEvent.click(within(sheet()).getByRole('button', { name: '입금 확인' }));
-    expect(prompt).toHaveBeenCalledTimes(1);
-    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(within(sheet()).getByRole('heading', { name: '₩250,000, 받은 것이 맞나요?' })).toBeTruthy();
+    expect(sheet().textContent).toContain('손님께 영수증과 플랜 메일이 바로 나가요');
     expect(vi.mocked(fetch).mock.calls).toHaveLength(before);
+    fireEvent.click(within(sheet()).getByRole('button', { name: '뒤로' }));
+    expect(vi.mocked(fetch).mock.calls).toHaveLength(before);
+    fireEvent.click(within(sheet()).getByRole('button', { name: '입금 확인' }));
+    fireEvent.click(within(sheet()).getByRole('button', { name: '네, 받았어요' }));
+    // 서버가 안 됐다고 하면 도장을 찍지 않는다
+    expect((await within(sheet()).findByRole('alert')).textContent).toContain('안 됐어요');
+    expect(actions()).toEqual([expect.objectContaining({ bookingRef: 'CT-1', action: 'mark-paid' })]);
+  });
+
+  it('서버가 됐다고 해야 도장이 찍히고, 두 번 빨리 눌러도 한 번만 나간다', async () => {
+    put('pending_bookings', [pay()]);
+    let done: (value: unknown) => void = () => undefined;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { done = resolve; })));
+    show(<AdminPayments />, '/admin/payments?view=short');
+    fireEvent.click(await screen.findByRole('button', { name: /g@example.invalid/ }));
+    fireEvent.click(within(sheet()).getByRole('button', { name: '입금 확인' }));
+    const yes = within(sheet()).getByRole('button', { name: '네, 받았어요' });
+    fireEvent.click(yes); fireEvent.click(yes);
+    await waitFor(() => expect(actions()).toHaveLength(1));
+    expect(within(sheet()).getByRole('status').textContent).toBe('확인하는 중');
+    done({ ok: true, status: 200, json: async () => ({ ok: true, data: {} }) });
+    await waitFor(() => expect(within(sheet()).getByRole('status').textContent).toBe('입금 확인'));
+    expect(within(sheet()).queryByRole('button', { name: '네, 받았어요' })).toBeNull();
+  });
+
+  it('답을 못 받으면 됐다고도 안 됐다고도 하지 않고, 같은 단추를 다시 내지 않는다', async () => {
+    put('pending_bookings', [pay()]);
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    show(<AdminPayments />, '/admin/payments?view=short');
+    fireEvent.click(await screen.findByRole('button', { name: /g@example.invalid/ }));
+    fireEvent.click(within(sheet()).getByRole('button', { name: '입금 확인' }));
+    fireEvent.click(within(sheet()).getByRole('button', { name: '네, 받았어요' }));
+    expect((await within(sheet()).findByRole('alert')).textContent).toContain('됐는지 답을 못 받았어요');
+    expect(within(sheet()).queryByRole('button', { name: '네, 받았어요' })).toBeNull();
+  });
+
+  it('환불은 짧게 스친 손가락으로는 안 되고, 꾹 눌러야 한 번 나간다', async () => {
+    put('pending_bookings', [pay({ status: 'CONFIRMED' })]);
+    show(<AdminPayments />, '/admin/payments?view=short');
+    fireEvent.click(await screen.findByRole('tab', { name: /결제 완료/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /g@example.invalid/ }));
+    fireEvent.click(within(sheet()).getByRole('button', { name: '환불하기' }));
+    const hold = () => within(sheet()).getByRole('button', { name: /꾹 눌러|그대로 누르고/ });
+    fireEvent.pointerDown(hold(), { button: 0 });
+    fireEvent.pointerUp(hold());
+    fireEvent.click(hold(), { detail: 1 });
+    await new Promise((r) => setTimeout(r, 1000));
+    expect(actions()).toHaveLength(0);
+    fireEvent.pointerDown(hold(), { button: 0 });
+    await waitFor(() => expect(actions()).toEqual([expect.objectContaining({ action: 'mark-refunded', refundedKRW: 250000 })]), { timeout: 2000 });
   });
 
   it('환불 창은 돈이 저절로 돌아가는 예약과 직접 돌려줘야 하는 예약을 둘 다 말한다', async () => {
@@ -75,7 +126,7 @@ describe('결제', () => {
     fireEvent.click(await screen.findByRole('tab', { name: /결제 완료/ }));
     fireEvent.click(await screen.findByRole('button', { name: /g@example.invalid/ }));
     expect(within(sheet()).getByRole('button', { name: '환불하기' })).toBeTruthy();
-    expect(sheet().textContent).toMatch(/결제 번호가 있으면: 환불하기를 누르는 즉시 돈이 실제로 돌아가요/);
+    expect(sheet().textContent).toMatch(/결제 번호가 있으면: 환불하는 즉시 돈이 실제로 돌아가요. PayPal에서 따로 환불하지 마세요/);
     expect(sheet().textContent).toMatch(/결제 번호가 없으면: 기록과 손님 메일만 나가요. 돈은 PayPal에서 직접 돌려주셔야 해요/);
   });
 

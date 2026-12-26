@@ -59,10 +59,10 @@ const FAIL_TEXT: Record<string, string> = {
   PROTECTED: '처음과 끝 숙소는 못 뺌',
   TOO_FEW_STOPS: '빼면 그날 갈 곳이 너무 적음',
   PATTERN_VIOLATION: '고친 일정이 규칙에 안 맞음',
-  MUTATION_FAILED: '까닭이 적혀 있지 않음',
+  MUTATION_FAILED: '이유가 적혀 있지 않음',
 };
 /** 표에 없는 값은 그대로 덧붙인다. 새 까닭이 생긴 것을 숨기지 않는다. */
-const failText = (code: string | null | undefined) => (!code ? FAIL_TEXT.MUTATION_FAILED : FAIL_TEXT[code] ? FAIL_TEXT[code] : `모르는 까닭 (${code})`);
+const failText = (code: string | null | undefined) => (!code ? FAIL_TEXT.MUTATION_FAILED : FAIL_TEXT[code] ? FAIL_TEXT[code] : `모르는 이유 (${code})`);
 
 /** 0~1 로 저장된 확신을 백분율로. */
 const sure = (value: number | null | undefined) => (typeof value === 'number' && Number.isFinite(value) ? `확신 ${Math.round(value * 100)}%` : '');

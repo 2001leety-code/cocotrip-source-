@@ -195,6 +195,24 @@ export default function AdminClaims() {
 
   // 2026-05-03: confirm() prompt before destructive ops + optional reject reason.
   // 2026-05-04: 한국어 운영 — admin 본인이 한국 사용자라 영문 prompt/confirm 가독성 떨어짐.
+  /** 짧게 보기는 창 안에서 묻고 이 함수로 바로 적는다. 안 되면 까닭을 돌려준다. */
+  const decide = useCallback(async (collectionName: string, id: string, status: ReviewAction, rejectReason: string | null): Promise<string> => {
+    setBusyId(id);
+    try {
+      await updateDoc(doc(db, collectionName, id), {
+        status,
+        reviewedAt: serverTimestamp(),
+        reviewedBy: user?.email || 'admin',
+        ...(rejectReason ? { rejectReason } : {}),
+      });
+      return '';
+    } catch (err) {
+      return err instanceof Error ? err.message : '처리 실패';
+    } finally {
+      setBusyId(null);
+    }
+  }, [user]);
+
   const handleAction = useCallback(async (collectionName: string, id: string, email: string, status: ReviewAction) => {
     let rejectReason: string | null = null;
     if (status === 'rejected') {
@@ -205,21 +223,9 @@ export default function AdminClaims() {
       const ok = window.confirm(`${email} 의 신청을 승인할까요?\n\n승인으로만 표시되고, 플랜은 자동으로 나가지 않습니다. 플랜은 따로 보내 주세요.`);
       if (!ok) return;
     }
-    setBusyId(id);
-    try {
-      await updateDoc(doc(db, collectionName, id), {
-        status,
-        reviewedAt: serverTimestamp(),
-        reviewedBy: user?.email || 'admin',
-        ...(rejectReason ? { rejectReason } : {}),
-      });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '처리 실패';
-      alert(msg);
-    } finally {
-      setBusyId(null);
-    }
-  }, [user]);
+    const problem = await decide(collectionName, id, status, rejectReason);
+    if (problem) alert(problem);
+  }, [decide]);
 
   // 회원가입 쿠폰 0건 회원 보정 — uid 또는 email 입력 → /api/admin-coupon-fix 호출
   const handleCouponFix = useCallback(async () => {
@@ -421,12 +427,26 @@ export default function AdminClaims() {
       </button>
     </div>
   );
-  const answer = (row: ClaimRow) => tab === 'inquiries' && row.status !== 'rejected' && (
+  /** 손님이 쓴 글: 한국어가 크게, 원문은 그 아래. */
+  const words = (row: ClaimRow) => {
+    const wrote = row.details || row.notes || '';
+    return (
+      <>
+        {Array.isArray(row.chosenKo) && row.chosenKo.map((line) => <p key={line} className="cs-tag break-words">{line}</p>)}
+        {row.detailsKo ? <><p className="cs-say whitespace-pre-line break-words">{row.detailsKo}</p>{wrote && <details className="cs-tag"><summary className="flex min-h-[44px] cursor-pointer items-center underline underline-offset-4">손님이 쓴 글 그대로</summary><p className="whitespace-pre-line break-words font-normal leading-6">{wrote}</p></details>}</>
+          : !wrote ? <p className="cs-tag">적은 글이 없어요.</p>
+            : koreanOn && requests.includes(wrote) ? <KoreanFirst text={wrote} meaning={korean.of(wrote)} onRetry={korean.retry} className="cs-say whitespace-pre-line break-words" />
+              : <p className="cs-say whitespace-pre-line break-words">{wrote}</p>}
+      </>
+    );
+  };
+  const answer = (row: ClaimRow, onBack?: () => void) => tab === 'inquiries' && row.status !== 'rejected' && (
     <InquiryResponsePanel
       inquiryId={row.id}
       email={row.email}
       workflow={row.responseWorkflow}
       ackWorkflow={row.ackWorkflow}
+      short={onBack ? { onBack } : undefined}
       getIdToken={async () => {
         const token = await user?.getIdToken();
         if (!token) throw new Error('관리자 로그인이 필요합니다.');
@@ -474,7 +494,8 @@ export default function AdminClaims() {
       <ShortClaims rows={list} other={tab === 'claims' ? inquiries : claims} tab={tab} onTab={(next) => { setTab(next); setOpenId(null); setKindFilter('all'); }}
         live={{ claims: claimsError ? 'failed' : claimsLoading ? 'checking' : claimsLive, inquiries: inquiriesError ? 'failed' : inquiriesLoading ? 'checking' : inquiriesLive }}
         onRetry={() => { if (tab === 'claims') setClaimsReloadKey((value) => value + 1); else setInquiriesReloadKey((value) => value + 1); }}
-        kind={kindFilter} onKind={setKindFilter} kindLabels={KIND_LABELS} statusLabels={STATUS_LABELS} opened={opened} onOpen={setOpenId} info={info} decision={decision} answer={answer}
+        kind={kindFilter} onKind={setKindFilter} kindLabels={KIND_LABELS} statusLabels={STATUS_LABELS} opened={opened} onOpen={setOpenId} info={info} decision={decision} answer={answer} words={words} busy={busyId !== null}
+        onReject={(row, reason) => decide('charter_inquiries', row.id, 'rejected', reason)}
         settings={<><RuntimeFlagsPanel onlyKeys={['inquiry_auto_ack_enabled']} /><h3 className="mt-5 pb-2 text-[15px] font-semibold text-white">가입 쿠폰을 못 받은 회원에게 주기</h3>{couponFix}</>} />
     );
   }

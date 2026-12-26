@@ -101,10 +101,11 @@ describe('모든 예약', () => {
     bookings([booking('A')]);
     show(<AdminAllBookings />);
     fireEvent.click(await screen.findByRole('button', { name: /상품 A/ }));
-    fireEvent.click(within(screen.getByRole('dialog', { name: '상품 A' })).getByRole('button', { name: '취소 + 전액 환불' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: '상품 A' })).getByRole('button', { name: '취소하고 전액 환불' }));
     expect(screen.queryByRole('dialog', { name: '상품 A' })).toBeNull();
-    expect(screen.getByRole('heading', { name: '취소 + 전액 환불 (PayPal)' })).toBeTruthy();
-    expect(screen.getByText('전액 환불')).toBeTruthy();
+    const ask = within(screen.getByRole('dialog', { name: '취소와 전액 환불' }));
+    expect(ask.getByText(/PayPal로 전액이 돌아가요/)).toBeTruthy();
+    expect(ask.getByRole('button', { name: '꾹 눌러 전액 환불' })).toBeDisabled(); // 까닭을 적기 전에는 안 눌린다
     expect(posts).toHaveLength(0);
   });
 
@@ -131,18 +132,18 @@ describe('모든 예약', () => {
     bookings([booking('A'), booking('B')]);
     show(<AdminAllBookings />);
     fireEvent.click(await screen.findByRole('button', { name: /상품 A/ }));
-    fireEvent.click(screen.getByRole('button', { name: '취소 + 전액 환불' }));
+    fireEvent.click(screen.getByRole('button', { name: '취소하고 전액 환불' }));
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '시험' } });
     answers = {};
-    fireEvent.click(screen.getByRole('button', { name: '취소 + 전액 환불' }));
-    await screen.findByText(/새로 읽지 못했어요/);
+    fireEvent.click(screen.getByRole('button', { name: '꾹 눌러 전액 환불' }));
+    await screen.findByText(/새로 읽지 못했어요/, undefined, { timeout: 4000 });
     expect(posts).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: /상품 A/ }));
-    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: '취소 + 전액 환불' })).toBeNull();
+    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: '취소하고 전액 환불' })).toBeNull();
     expect(within(screen.getByRole('dialog')).getByText(/방금 취소와 환불을 마쳤어요/)).toBeTruthy();
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '닫기' }));
     fireEvent.click(screen.getByRole('button', { name: /상품 B/ }));
-    expect((within(screen.getByRole('dialog')).getByRole('button', { name: '취소 + 전액 환불' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(screen.getByRole('dialog')).getByRole('button', { name: '취소하고 전액 환불' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('자정이 지나면 "오늘"이 저절로 바뀐다', async () => {

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react';
+import { Van } from '@/components/glance/Feel';
+import { still } from '@/lib/pressFeel';
 import { amountAt, money, salesSummary, whenAt, type MonthSales } from '@/lib/controlGlance';
 
 const DRIVE_MS = 1500;
 const CHANGE_MS = 600;
-
-const still = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** 처음 열 때는 차가 지난 날까지 더해 올라가고, 뒤에 값이 바뀌면 옛 값에서 새 값으로 짧게 바뀐다. */
 function Amount({ value, daily, play }: { value: number; daily: MonthSales['daily']; play: boolean }) {
@@ -32,18 +32,6 @@ function Amount({ value, daily, play }: { value: number; daily: MonthSales['dail
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
   return <span ref={node}>{money(Math.round(value))}</span>;
-}
-
-function Van() {
-  return (
-    <svg viewBox="0 0 34 17" width="34" height="17" aria-hidden="true">
-      <path fill="#eceef2" d="M2 3.6C2 2 3 1.2 4.6 1.2h15.9c2.9 0 4.7.8 6.5 2.9l3 3.3c2 .6 2.8 1.6 2.8 3.4v1.6c0 .8-.5 1.2-1.2 1.2H2.9c-.7 0-1.3-.5-1.3-1.3z" />
-      <path fill="#1d2230" d="M4.4 3.5h5.8v3.9H4.1zM11.6 3.5h6.8v3.9h-6.8zM19.8 3.5H21c1.7 0 2.9.5 4 1.8l1.8 2.1h-7z" />
-      <rect fill="#c4b5fd" x="30.6" y="9.2" width="2.1" height="1.8" rx=".6" />
-      <circle fill="#0b0d11" cx="8.6" cy="13.4" r="3.3" /><circle fill="#0b0d11" cx="25.6" cy="13.4" r="3.3" />
-      <circle fill="#8f97a6" cx="8.6" cy="13.4" r="1.35" /><circle fill="#8f97a6" cx="25.6" cy="13.4" r="1.35" />
-    </svg>
-  );
 }
 
 /**

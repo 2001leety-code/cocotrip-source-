@@ -13,8 +13,11 @@ const NOW = Date.parse('2027-01-14T00:12:00Z'); // 한국 09:12
 
 /** 분 시 일 월 요일. 이 저장소가 쓰는 꼴(숫자, *, 별표나누기n)만 안다. */
 function longestGapMin(schedules: string[]) {
-  const match = (field: string, value: number) => field === '*'
-    || (field.startsWith('*/') ? value % Number(field.slice(2)) === 0 : Number(field) === value);
+  const match = (field: string, value: number) => field.split(',').some((part) => {
+    const [range, step = '1'] = part.split('/');
+    const [from, to = from] = range === '*' ? ['0', '59'] : range.split('-');
+    return value >= Number(from) && value <= Number(to) && (value - Number(from)) % Number(step) === 0;
+  });
   const hits: number[] = [];
   for (let t = Date.UTC(2027, 0, 1); t < Date.UTC(2027, 3, 1); t += MIN) {
     const d = new Date(t);

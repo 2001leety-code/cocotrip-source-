@@ -205,9 +205,9 @@ describe('수정 요청 분류', () => {
       expect(english([])).toEqual([]);
     });
   }
-  it('모르는 까닭은 숨기지 않고 적는다', async () => {
+  it('모르는 이유은 숨기지 않고 적는다', async () => {
     logs.weekly = { thisWeek: week, lastWeek: week }; logs.recent = [log({ mutator_code: 'BRAND_NEW' })]; logs.fallback = [];
     open(<AdminIntentClassifier />, '/admin/intent-classifier?view=long');
-    expect(await screen.findByText('모르는 까닭 (BRAND_NEW)')).toBeTruthy();
+    expect(await screen.findByText('모르는 이유 (BRAND_NEW)')).toBeTruthy();
   });
 });

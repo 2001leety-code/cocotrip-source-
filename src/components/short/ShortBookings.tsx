@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { BookingItem } from '@/pages/AdminAllBookings';
 import { ReadSheet } from '@/components/glance/Sheet';
-import { PagedRows, ShortFacts, ShortRow, ShortTabs, ShortWarn, type ShortTone } from '@/components/short/ShortParts';
+import { AllClear, PagedRows, ShortFacts, ShortRow, ShortTabs, ShortWarn, type ShortTone, When } from '@/components/short/ShortParts';
 import { concertVanName } from '@/lib/concertVanAdmin';
 import { bookingGroup, type BookingGroup as Group } from '@/lib/bookingGroup';
 import { useKstToday } from '@/lib/shortView';
@@ -95,8 +95,8 @@ export function ShortBookings({ items, partial, listKey, focus, priceOf, statusO
       {focus && !aimed && <ShortWarn>알림에서 누르신 예약 {focus.id}을 목록에서 못 찾았어요{partial ? '. 못 읽은 예약 가운데 있을 수 있어요' : ''}</ShortWarn>}
       {look.length > 0 && <ShortWarn onOpen={() => setLooking(true)}>확인해 주실 예약이 {look.length}건 있어요</ShortWarn>}
       {tab === 'next' && groups.next.length > 0 && <WeekStrip rows={groups.next} today={today} value={day} partial={partial} onChange={setDay} />}
-      <PagedRows key={`${listKey}:${tab}:${day}`} label="예약 목록" items={list} keyOf={keyOf} empty={partial ? <>읽은 것 가운데에는 없어요.<br />못 읽은 예약이 있어 없다고 할 수 없어요.</> : EMPTY[tab]} render={(b) => (
-        <ShortRow when={shortDay(b.date, today)} title={concertVanName(b.label) || b.label} sub={b.detail ? b.detail : undefined} value={priceOf(b).main} word={statusOf(b.status)} tone={wordTone(b)} flag={needsLook(b)} onOpen={() => setOpen(keyOf(b))} />
+      <PagedRows key={`${listKey}:${tab}:${day}`} label="예약 목록" items={list} keyOf={keyOf} empty={partial ? <>읽은 것 가운데에는 없어요.<br />못 읽은 예약이 있어 없다고 할 수 없어요.</> : tab === 'wait' ? <AllClear>{EMPTY.wait}</AllClear> : EMPTY[tab]} rowHeight={tab === 'wait' ? 88 : 62} grow={tab === 'wait' ? 118 : 0} render={(b) => (
+        <ShortRow when={shortDay(b.date, today)} title={concertVanName(b.label) || b.label} sub={b.detail ? b.detail : undefined} value={priceOf(b).main} word={statusOf(b.status)} tone={wordTone(b)} flag={needsLook(b)} todo={tab === 'wait'} onOpen={() => setOpen(keyOf(b))} />
       )} />
       {bar}
       {looking && !chosen && (
@@ -106,12 +106,16 @@ export function ShortBookings({ items, partial, listKey, focus, priceOf, statusO
       )}
       {chosen && (
         <ReadSheet title={concertVanName(chosen.label) || chosen.label} onClose={() => setOpen(null)}>
-          {needsLook(chosen) && <p className="pb-2 text-sm font-semibold text-amber-200">{lookWhy(chosen)}.</p>}
-          <ShortFacts rows={[
-            ['날짜', chosen.date], ['상태', `${statusOf(chosen.status)}${chosen.isTest ? ', 시험 예약' : ''}`], ['금액', [priceOf(chosen).main, priceOf(chosen).other].filter(Boolean).join(' · ')],
-            ['손님', chosen.detail], ['어디서', chosen.source === 'mood' ? '무드' : chosen.kind === 'paypal' ? '코코트립, PayPal 결제' : '코코트립'], ['예약번호', chosen.bookingRef],
-          ]} />
-          <div className="mt-3 flex flex-wrap items-center gap-2">{actionsOf(chosen, () => setOpen(null))}</div>
+          {needsLook(chosen) && <div className="cs-warns"><p>{lookWhy(chosen)}.</p></div>}
+          <div className="cs-paper">
+            <div className="flex items-center gap-3"><When text={shortDay(chosen.date, today)} /><p className="cs-big">{priceOf(chosen).main}{priceOf(chosen).other && <small>{priceOf(chosen).other}</small>}</p></div>
+            <hr />
+            <ShortFacts rows={[
+              ['날짜', chosen.date], ['상태', `${statusOf(chosen.status)}${chosen.isTest ? ', 시험 예약' : ''}`],
+              ['손님', chosen.detail], ['어디서', chosen.source === 'mood' ? '무드' : chosen.kind === 'paypal' ? '코코트립, PayPal 결제' : '코코트립'], ['예약번호', chosen.bookingRef],
+            ]} />
+          </div>
+          <div className="cs-acts flex-wrap items-center">{actionsOf(chosen, () => setOpen(null))}</div>
         </ReadSheet>
       )}
     </>

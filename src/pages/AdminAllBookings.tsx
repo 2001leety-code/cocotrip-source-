@@ -28,6 +28,8 @@ import {
 } from '@/components/ui/alert-dialog';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { GoButton, HoldButton, Stamp } from '@/components/glance/Feel';
+import { Sheet } from '@/components/glance/Sheet';
 import { ShortBookings } from '@/components/short/ShortBookings';
 import { ShortWarn } from '@/components/short/ShortParts';
 import { useShortView } from '@/lib/shortView';
@@ -286,9 +288,9 @@ export default function AdminAllBookings() {
           <button
             onClick={() => { onPress(); setCancelTarget(b); }}
             disabled={hold}
-            className="px-3.5 rounded-lg text-[13px] font-semibold border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors min-h-[44px] disabled:opacity-50"
+            className={short ? 'cg-button is-minor' : 'px-3.5 rounded-lg text-[13px] font-semibold border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors min-h-[44px] disabled:opacity-50'}
           >
-            배차실패 취소
+            {short ? '차를 못 구해 취소' : '배차실패 취소'}
           </button>
         )}
         {/* PayPal 직접 결제 — 환불 가능할 때만 버튼, 아니면 이유. */}
@@ -296,9 +298,9 @@ export default function AdminAllBookings() {
           <button
             onClick={() => { onPress(); setCancelTarget(b); }}
             disabled={hold}
-            className="px-3.5 rounded-lg text-[13px] font-semibold border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors min-h-[44px] disabled:opacity-50"
+            className={short ? 'cg-button is-minor' : 'px-3.5 rounded-lg text-[13px] font-semibold border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors min-h-[44px] disabled:opacity-50'}
           >
-            취소 + 전액 환불
+            {short ? '취소하고 전액 환불' : '취소 + 전액 환불'}
           </button>
         )}
         {blockReason && <span className="text-xs text-slate-400">{blockReason}</span>}
@@ -315,7 +317,7 @@ export default function AdminAllBookings() {
               onClick={() => { if (hold) return; onPress(); setResendTarget(b); }}
               disabled={resendingId !== null}
               aria-disabled={hold}
-              className="px-3.5 rounded-lg text-[13px] font-semibold border border-sky-500/40 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20 transition-colors min-h-[44px] disabled:opacity-50 aria-disabled:opacity-50"
+              className={short ? 'cg-button aria-disabled:opacity-50' : 'px-3.5 rounded-lg text-[13px] font-semibold border border-sky-500/40 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20 transition-colors min-h-[44px] disabled:opacity-50 aria-disabled:opacity-50'}
             >
               {resendingId === b.id ? '보내는 중…' : '관리 링크 재발송'}
             </button>
@@ -468,6 +470,7 @@ export default function AdminAllBookings() {
 
       {cancelTarget && (
         <DispatchCancelModal
+          short={short}
           booking={cancelTarget}
           onClose={() => setCancelTarget(null)}
           onDone={() => {
@@ -479,7 +482,18 @@ export default function AdminAllBookings() {
         />
       )}
 
-      {resendTarget && (
+      {resendTarget && short && (
+        <Sheet title="관리 링크 다시 보내기" onClose={() => { if (resendingId === null) setResendTarget(null); }}>
+          <h2 className="cs-ask">관리 링크를 다시 보낼까요?</h2>
+          <p className="cg-why mt-1">{resendTarget.label}, {resendTarget.bookingRef}</p>
+          <div className="cs-warns"><p>누르면 예약에 저장된 결제자 이메일로만 바로 나가요. 보낸 주소는 가려서 알려 드려요.</p><p>이전 메일의 링크도 계속 쓸 수 있어요.</p></div>
+          <div className="cs-acts">
+            <button type="button" className="cg-button" disabled={resendingId !== null} onClick={() => setResendTarget(null)}>아니요</button>
+            <GoButton className="flex-[1.7]" busy={resendingId !== null} onClick={() => { void resendManageLink(resendTarget); }}>네, 보내기</GoButton>
+          </div>
+        </Sheet>
+      )}
+      {resendTarget && !short && (
         <ResendLinkConfirmModal
           booking={resendTarget}
           busy={resendingId !== null}
@@ -556,8 +570,9 @@ function ResendLinkConfirmModal({
  * 고객 이메일에 실린다. 그래서 확인 단계에서 환불액과 문구를 다시 보여준다.
  */
 function DispatchCancelModal({
-  booking, onClose, onDone, getIdToken,
+  booking, onClose, onDone, getIdToken, short,
 }: {
+  short: boolean;
   booking: BookingItem;
   onClose: () => void;
   onDone: () => void;
@@ -571,6 +586,10 @@ function DispatchCancelModal({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const usd = formatUSD(booking.priceUSD);
+  /** 짧게 보기: 도장을 보인 뒤 닫는다. 닫히기 전에 화면을 떠나도 onDone 은 이미 불렸다. */
+  const [stamped, setStamped] = useState(false);
+  /** 답을 못 받았다. 이미 돌려줬을 수 있어 같은 단추를 다시 내지 않는다. */
+  const [lost, setLost] = useState(false);
 
   const submit = async () => {
     if (!reason.trim()) { setErr('사유를 입력해주세요 (고객에게 그대로 전달됩니다)'); return; }
@@ -590,13 +609,42 @@ function DispatchCancelModal({
       });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.ok) throw new Error(json?.error || `취소 실패 (HTTP ${res.status})`);
+      if (short) { setStamped(true); await new Promise((r) => window.setTimeout(r, 1500)); }
       onDone();
     } catch (e) {
+      if (short && e instanceof TypeError) setLost(true);
       setErr(e instanceof Error ? e.message : '오류');
     } finally {
       setBusy(false);
     }
   };
+
+  if (short) {
+    return (
+      <Sheet title="취소와 전액 환불" onClose={() => { if (!busy) onClose(); }}>
+        <div className={`cs-paper !mt-0 ${stamped ? 'is-done' : ''}`}>
+          <p className="cs-big">{isPaypal && usd ? <>{usd}<small>{bookingKRW(booking)}</small></> : bookingKRW(booking)}</p>
+          <p className="cs-tag mt-1">{concertVanName(booking.label) || booking.label}, {booking.date}</p>
+          {booking.detail && <p className="cs-tag">{booking.detail}</p>}
+          <p className="cs-tag">{booking.bookingRef}</p>
+          {stamped && <Stamp text="취소, 전액 환불" tone="back" />}
+        </div>
+        <div className="cs-warns">
+          {isPaypal ? <p>PayPal로 전액이 돌아가요. 아래 이유는 손님께 전달돼요.</p>
+            : <p>우리 쪽 사정으로 취소하는 것이라 취소 정책과 상관없이 전액 환불돼요. 아래 이유는 손님 메일에 그대로 실려요.</p>}
+        </div>
+        <div className="cs-choice" role="group" aria-label="이유의 종류">
+          {categoryOptions.map((opt) => <button key={opt.key} type="button" aria-pressed={category === opt.key} disabled={busy} onClick={() => setCategory(opt.key)}>{opt.label}</button>)}
+        </div>
+        <label className="cs-input">손님께 전할 이유 (꼭 적어 주세요)<textarea value={reason} disabled={busy} rows={3} onChange={(e) => setReason(e.target.value)} placeholder="예: 폭설로 차가 갈 수 없게 됐습니다. 불편을 드려 죄송합니다." /></label>
+        {err && <div role="alert" className="cs-warns"><p>{lost ? '됐는지 답을 못 받았어요. 두 번 돌려주지 않게, 닫고 새로고침해서 이 예약의 상태를 먼저 봐 주세요.' : err}</p></div>}
+        <div className="cs-acts">
+          <button type="button" className="cg-button" disabled={busy} onClick={onClose}>그만두기</button>
+          {!stamped && !lost && <HoldButton busy={busy} busyText="돌려주는 중" disabled={!reason.trim()} onDone={() => { void submit(); }}>꾹 눌러 전액 환불</HoldButton>}
+        </div>
+      </Sheet>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.7)' }}>

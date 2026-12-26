@@ -36,6 +36,10 @@ import { watchFresh } from '@/lib/watchFresh';
 export type StatusFilter = 'AWAITING_VERIFICATION' | 'CONFIRMED' | 'REFUNDED' | 'CANCELED' | 'all';
 const STATUS_FILTERS: readonly string[] = ['AWAITING_VERIFICATION', 'CONFIRMED', 'REFUNDED', 'CANCELED', 'all'];
 
+/** unsure = 보냈지만 답을 못 받았다. 됐는지 모르므로 그 자리에서 다시 누르게 하지 않는다. */
+export type PaymentResult = { ok: true } | { ok: false; error: string; unsure?: boolean };
+export type PaymentAct = (bookingRef: string, action: 'mark-paid' | 'mark-refunded' | 'mark-canceled', extra?: { paypalTransactionId?: string; refundedKRW?: number; reason?: string; handRefundDone?: boolean }) => Promise<PaymentResult>;
+
 export interface PendingBooking {
   id: string;
   bookingRef: string;
@@ -193,28 +197,31 @@ export default function AdminPayments() {
     bookingRef: string,
     action: 'mark-paid' | 'mark-refunded' | 'mark-canceled',
     extra: { paypalTransactionId?: string; refundedKRW?: number; reason?: string; handRefundDone?: boolean } = {},
-  ) => {
-    if (!user) return;
+  ): Promise<PaymentResult> => {
+    if (!user) return { ok: false, error: '로그인이 풀렸어요. 다시 로그인해 주세요.' };
     setBusyId(bookingRef);
+    let asked = false;
     try {
       const idToken = await user.getIdToken();
+      asked = true;
       const res = await fetch('/api/admin-booking-action', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
         body: JSON.stringify({ bookingRef, action, ...extra }),
       });
       const json = await res.json();
-      if (!res.ok || !json.ok) {
-        throw new Error(json.error || `${action} failed`);
-      }
       // 성공 시 onSnapshot 이 자동 갱신해서 별도 setState 불필요
+      return res.ok && json.ok ? { ok: true } : { ok: false, error: json.error || `${action} failed` };
     } catch (e) {
       console.error(`[admin-payments] ${action} failed:`, e);
-      alert(`작업 실패: ${e instanceof Error ? e.message : 'unknown'}`);
+      // 보낸 뒤에 답을 못 받았으면 됐는지 모른다. 안 됐다고 말하면 같은 돈을 두 번 돌려줄 수 있다.
+      return { ok: false, unsure: asked, error: e instanceof Error ? e.message : 'unknown' };
     } finally {
       setBusyId(null);
     }
   }, [user]);
+  /** 긴 화면은 지금처럼 알림 창으로 말한다. */
+  const actLoud = async (...args: Parameters<typeof callAction>) => { const done = await callAction(...args); if (!done.ok) alert(`작업 실패: ${done.error}`); };
 
   async function handleMarkPaid(b: PendingBooking) {
     const txId = window.prompt(
@@ -223,7 +230,7 @@ export default function AdminPayments() {
     );
     if (txId === null) return; // cancel
     if (!confirm(`${b.bookingRef} 예약의 입금을 확인할까요?\n\n예약이 확정되고, 손님에게 영수증과 플랜 메일이 바로 나갑니다. 텔레그램에도 알림이 갑니다.`)) return;
-    await callAction(b.bookingRef, 'mark-paid', { paypalTransactionId: txId.trim() || undefined });
+    await actLoud(b.bookingRef, 'mark-paid', { paypalTransactionId: txId.trim() || undefined });
   }
 
   // 2026-05-14(PR #425)부터 서버는 PayPal 결제 번호가 있으면 이 버튼에서 실제로 환불한다.
@@ -242,19 +249,19 @@ export default function AdminPayments() {
     const reason = window.prompt('환불 이유 (안 적어도 됩니다)', '');
     if (reason === null) return;
     if (!confirm(`${b.bookingRef} 예약을 ₩${amount.toLocaleString('ko-KR')} 환불할까요?\n\nPayPal 결제 번호가 있는 예약은 누르는 즉시 PayPal에서 돈이 실제로 돌아갑니다. PayPal에서 따로 환불하지 마세요.\n\n결제 번호가 없는 예약은 기록과 손님 안내 메일만 나갑니다. 돈은 PayPal에서 직접 돌려줘야 합니다.`)) return;
-    await callAction(b.bookingRef, 'mark-refunded', { refundedKRW: amount, reason: reason.trim() || undefined });
+    await actLoud(b.bookingRef, 'mark-refunded', { refundedKRW: amount, reason: reason.trim() || undefined });
   }
 
   async function handleHandRefundDone(b: PendingBooking) {
     if (!confirm(`${b.bookingRef} 예약의 환불을 직접 송금하셨나요?\n\n누르면 끝난 환불로 적고 손님에게 환불 완료 메일이 나갑니다. 돈은 여기서 나가지 않습니다.`)) return;
-    await callAction(b.bookingRef, 'mark-refunded', { handRefundDone: true });
+    await actLoud(b.bookingRef, 'mark-refunded', { handRefundDone: true });
   }
 
   async function handleCancel(b: PendingBooking) {
     const reason = window.prompt(`${b.bookingRef} 취소 이유 (안 적어도 됩니다)`, '');
     if (reason === null) return;
     if (!confirm(`이 예약을 취소할까요?\n\n손님에게는 결제가 안 된 예약으로 보이고, 환불은 하지 않습니다.`)) return;
-    await callAction(b.bookingRef, 'mark-canceled', { reason: reason.trim() || undefined });
+    await actLoud(b.bookingRef, 'mark-canceled', { reason: reason.trim() || undefined });
   }
 
   function copyRef(b: PendingBooking) {
@@ -430,7 +437,7 @@ export default function AdminPayments() {
   if (short) {
     return (
       <ShortPayments rows={filtered} counts={counts} filter={filter} onFilter={setFilter} state={loadFailed ? 'failed' : loading || !fresh ? 'checking' : 'live'} onRetry={() => { setLoading(true); setReloadKey((key) => key + 1); }}
-        tests={rows.filter(isTestBooking).length} hideTest={hideTest} onHideTest={() => setHideTest((v) => !v)} isTest={isTestBooking} isFree={isFreeCouponBooking} card={card} guide={guide}
+        tests={rows.filter(isTestBooking).length} hideTest={hideTest} onHideTest={() => setHideTest((v) => !v)} isTest={isTestBooking} isFree={isFreeCouponBooking} isReal={isPaidForReal} timeOf={formatTs} locked={locked || busyId !== null} onAct={callAction} guide={guide}
         settings={<ShortSections label="설정 갈래" parts={[{ key: 'flags', label: '기능 켜고 끄기', node: <RuntimeFlagsPanel /> }, { key: 'banner', label: '배너와 팝업', node: <PromoBannerPanel /> }]} />} />
     );
   }

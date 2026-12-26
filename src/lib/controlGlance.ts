@@ -96,22 +96,24 @@ export function decideRows(items: DecideItem[]): DecideItem[] {
   return [...rows.values()];
 }
 
-export interface DecideText { title: string; why: string; primary: string; to: string; secondary?: { label: string; to: string } }
+export interface DecideText {
+  title: string; why: string; primary: string; to: string; secondary?: { label: string; to: string };
+  /** 표지판에 나눠 크게 보이는 글. title 과 why 와 같은 내용이다. 없으면 title 과 why 를 그대로 쓴다. */
+  sign?: { plate: string; big: string; small: string };
+}
 
 const CALENDAR = '달력에서 보기';
 
 function driverText(item: DecideItem, when: string, guests: string): DecideText {
   const who = item.dispatch && item.dispatch.driver ? driverName(item.dispatch.driver) : '';
-  const trip = `${when} ${productName(item.product, item.source)}`;
+  const product = productName(item.product, item.source);
+  const say = (big: string, why: string) => ({ title: `${when} ${product}, ${big}`, why: `${why}${guests}`, sign: { plate: when, big, small: `${product}${item.pax ? `, 손님 ${item.pax}명` : ''}. ${why}` } });
+  const pick = { primary: '기사님 고르기', to: item.link, secondary: { label: CALENDAR, to: item.link } };
   switch (item.dispatch ? item.dispatch.state : 'none') {
-    case 'mismatch':
-      return { title: `${trip}, 기사님이 겹쳤어요`, why: `다른 기사님이 이미 수락했는데 ${who || '다른 분'}께 다시 보냈어요.${guests}`, primary: CALENDAR, to: item.link };
-    case 'rejected':
-      return { title: `${trip}, 기사님이 없어요`, why: `거절한 기사님이 있어요.${guests}`, primary: '기사님 고르기', to: item.link, secondary: { label: CALENDAR, to: item.link } };
-    case 'no_answer':
-      return { title: `${trip}, 기사님이 없어요`, why: `${who ? `${who}이` : '물어본 기사님이'} 답이 없어요.${guests}`, primary: '기사님 고르기', to: item.link, secondary: { label: CALENDAR, to: item.link } };
-    default:
-      return { title: `${trip}, 기사님이 없어요`, why: `아직 아무에게도 묻지 않았어요.${guests}`, primary: '기사님 고르기', to: item.link, secondary: { label: CALENDAR, to: item.link } };
+    case 'mismatch': return { ...say('기사님이 겹쳤어요', `다른 기사님이 이미 수락했는데 ${who || '다른 분'}께 다시 보냈어요.`), primary: CALENDAR, to: item.link };
+    case 'rejected': return { ...say('기사님이 없어요', '거절한 기사님이 있어요.'), ...pick };
+    case 'no_answer': return { ...say('기사님이 없어요', `${who ? `${who}이` : '물어본 기사님이'} 답이 없어요.`), ...pick };
+    default: return { ...say('기사님이 없어요', '아직 아무에게도 묻지 않았어요.'), ...pick };
   }
 }
 

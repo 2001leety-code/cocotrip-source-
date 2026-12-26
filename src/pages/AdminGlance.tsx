@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, Check, ChevronRight, CircleDashed, RefreshCw, TriangleAlert } from 'lucide-react';
+import { Bell, CalendarDays, CarFront, Check, ChevronRight, CircleDashed, MessageCircle, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useNow } from '@/hooks/useNow';
 import { GlanceAlerts } from '@/components/glance/GlanceAlerts';
@@ -8,14 +8,18 @@ import { usePageMeta } from '@/hooks/usePageMeta';
 import { AdminSideNav } from '@/components/admin/AdminBottomNav';
 import { AllDecisions, DecideCards, type DecideCard } from '@/components/glance/DecideCards';
 import { DriverPicker, type AskDriver } from '@/components/glance/DriverPicker';
+import { CountUp } from '@/components/glance/Feel';
 import { SalesRoad } from '@/components/glance/SalesRoad';
 import { ReadSheet } from '@/components/glance/Sheet';
 import { Tally } from '@/components/glance/Tally';
 import { doubtGlanceHome, setGlanceHome } from '@/lib/controlHome';
+import { feelPresses } from '@/lib/pressFeel';
 import { decideRows, driverName, headline, keepUnread, kstDate, productName, stateLine, type DecideItem, type GlanceData, type StateTone } from '@/lib/controlGlance';
 import '@/styles/control-glance.css';
 
-const LEAVE_MS = 1500; // 끝난 카드가 '물어봤어요' 를 보이는 시간
+feelPresses();
+
+const LEAVE_MS = 1800; // 끝난 카드가 '물어봤어요' 를 보이는 시간
 const KEEP_MS = 10 * 60 * 1000;
 const FULL = '/admin/ai-center?view=full';
 
@@ -27,7 +31,7 @@ let shownOnce = false;
 const asking = new Set<string>();
 
 /** 한 화면에 정할 것을 몇 장 펼 수 있나. 폰은 한 장씩 옆으로 넘기고, 두 줄로 나뉘는 화면(640px 부터)은 남는 높이만큼 편다. */
-const roomNow = () => (window.innerWidth < 640 ? 1 : Math.max(1, Math.floor((window.innerHeight - 330) / 145)));
+const roomNow = () => (window.innerWidth < 640 ? 1 : Math.max(1, Math.floor((window.innerHeight - 270) / (window.innerWidth < 1100 ? 227 : 206))));
 
 function useRoom() {
   const [room, setRoom] = useState(roomNow);
@@ -39,14 +43,17 @@ function useRoom() {
   return room;
 }
 
+/** 글 가운데 숫자만 노랑으로. */
+const lit = (text: string) => text.split(/(\d+)/).map((part, i) => (i % 2 ? <em key={i}>{part}</em> : part));
+
 /** 수가 바뀌면 옛 글씨가 위로 밀려나고 새 글씨가 올라온다. */
 function Headline({ text }: { text: string }) {
   const [seen, setSeen] = useState({ text, before: '' });
   if (seen.text !== text) setSeen({ text, before: seen.text });
   return (
     <h1 className="cg-headline">
-      {seen.before && <span key={`${seen.before}>`} className="cg-roll-out" aria-hidden="true">{seen.before}</span>}
-      <span key={text} className={seen.before ? 'cg-roll-in' : ''}>{text}</span>
+      {seen.before && <span key={`${seen.before}>`} className="cg-roll-out" aria-hidden="true">{lit(seen.before)}</span>}
+      <span key={text} className={seen.before ? 'cg-roll-in' : ''}>{lit(text)}</span>
     </h1>
   );
 }
@@ -59,8 +66,8 @@ const TONE: Record<StateTone, { icon: typeof Check; className: string }> = {
 };
 
 const DISPATCH_WORDS: Record<string, [string, string]> = {
-  accepted: ['수락', 'text-slate-200'], by_hand: ['정해짐', 'text-slate-200'], waiting: ['답 기다림', 'text-slate-400'],
-  no_answer: ['답 없음', 'text-amber-200'], rejected: ['거절', 'text-amber-200'], mismatch: ['겹침', 'text-amber-200'], none: ['기사님 없음', 'text-amber-200'],
+  accepted: ['수락', 'is-set'], by_hand: ['정해짐', 'is-set'], waiting: ['답 기다림', 'is-wait'],
+  no_answer: ['답 없음', 'is-none'], rejected: ['거절', 'is-none'], mismatch: ['겹침', 'is-none'], none: ['기사님 없음', 'is-none'],
 };
 const JOB_WORDS = { ok: '잘 돌았어요', waiting: '아직 잘 끝난 기록이 없어요', late: '제때 안 돌았어요', failing: '실패했어요' } as const;
 
@@ -76,12 +83,12 @@ const checked = (ms: number, now: number) => {
   return minutes < 1 ? '방금 확인' : minutes < 60 ? `${minutes}분 전 확인` : `${clock(ms)} 확인`;
 };
 
-function Count({ label, value, unit, to }: { label: string; value: number | null; unit: string; to: string }) {
+function Count({ label, icon: Icon, value, unit, to, play }: { label: string; icon: typeof Bell; value: number | null; unit: string; to: string; play: boolean }) {
   return (
     <Link to={to} className="cg-count">
-      <span className="cg-label block">{label}</span>
+      <span className="cg-label flex items-center gap-1.5"><Icon className="h-4 w-4 shrink-0" aria-hidden="true" />{label}</span>
       {value === null ? <span className="cg-number !text-[15px] !text-amber-200">못 읽었어요</span>
-        : <span className="cg-number">{value}<small>{unit}</small></span>}
+        : <span className="cg-number"><CountUp value={value} from={play ? 0 : value} /><small>{unit}</small></span>}
     </Link>
   );
 }
@@ -217,7 +224,7 @@ export default function AdminGlance() {
   const stateBody = state && <><Icon className={`h-4 w-4 shrink-0 ${TONE[state.tone].className}`} aria-hidden="true" /><span className="min-w-0">{state.text}</span></>;
 
   return (
-    <div className="cg min-h-screen bg-[#111318] text-slate-100">
+    <div className="cg min-h-screen text-slate-100">
       <AdminSideNav />
       <main className="cg-page">
         <div className="cg-column">
@@ -248,7 +255,7 @@ export default function AdminGlance() {
             )}
           </header>
 
-          {data && <DecideCards cards={cards} room={room} nowMs={now} onPick={pick} />}
+          {data && <DecideCards cards={cards} room={room} nowMs={now} play={play} onPick={pick} />}
 
           {data && (
             <section className="cg-trips" aria-label="오늘 일정">
@@ -259,7 +266,7 @@ export default function AdminGlance() {
                     return (
                       <li key={trip.id}>
                         <Link to={trip.link} className="cg-trip">
-                          <span className="flex items-baseline gap-1.5"><b>{trip.time ? trip.time : '시각 모름'}</b><span className={`text-[13px] font-semibold ${tone}`}>{word}</span></span>
+                          <span className="flex items-baseline gap-1.5"><b>{trip.time ? trip.time : '시각 모름'}</b>{word && <span className={`cg-chip ${tone}`}>{word}</span>}</span>
                           <span className="cg-label block truncate">{productName(trip.product, trip.source)}{trip.driver && `, ${driverName(trip.driver)}`}</span>
                         </Link>
                       </li>
@@ -275,9 +282,9 @@ export default function AdminGlance() {
               <section className="cg-sales"><p className="cg-label">{Number(kstDate(now).slice(5, 7))}월 매출</p><p className="mt-1 text-2xl font-bold text-amber-200">못 읽었어요</p><p className="cg-label mt-1">0원이라는 뜻이 아니에요.</p></section>
             )}
             <nav className="cg-counts" aria-label="숫자">
-              <Count label="오늘 떠남" value={data.counts.today} unit="건" to={`${FULL}&period=today#ops-reservation`} />
-              <Count label="7일 안" value={data.counts.week} unit="건" to={`${FULL}&period=week#ops-reservation`} />
-              <Count label="답할 문의" value={data.counts.waiting} unit="건" to={`${FULL}#ops-inbox`} />
+              <Count play={play} icon={CarFront} label="오늘 떠남" value={data.counts.today} unit="건" to={`${FULL}&period=today#ops-reservation`} />
+              <Count play={play} icon={CalendarDays} label="7일 안" value={data.counts.week} unit="건" to={`${FULL}&period=week#ops-reservation`} />
+              <Count play={play} icon={MessageCircle} label="답할 문의" value={data.counts.waiting} unit="건" to={`${FULL}#ops-inbox`} />
             </nav>
             <div className="cg-tiles">
               <button type="button" aria-haspopup="dialog" onClick={() => setSheet('done')}>

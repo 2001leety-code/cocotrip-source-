@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Copy, Loader2, Mail, RefreshCw, Send } from 'lucide-react';
 import { KoreanLine, KoreanReply } from '@/components/admin/KoreanReply';
+import { ShortAnswer } from '@/components/short/ShortAnswer';
 
 export interface InquiryResponseWorkflow {
   draftStatus?: string | null;
@@ -50,6 +51,8 @@ interface Props {
   getIdToken: () => Promise<string>;
   /** DEV 하네스 전용. 운영 빌드에서는 전달돼도 무시하고 인증 API만 사용한다. */
   devActionHandler?: InquiryResponseDevActionHandler;
+  /** 짧게 보기: 상자 없이 편지 한 장과 단추 하나. onBack 은 문의 글로 돌아간다. */
+  short?: { onBack: () => void };
 }
 
 const DELIVERY_LABELS: Record<string, string> = {
@@ -61,6 +64,8 @@ const DELIVERY_LABELS: Record<string, string> = {
   manual_required: '수동 연락 필요',
   cancelled: '종료된 문의',
 };
+/** 짧게 보기의 쉬운 말. 여기 없는 것은 위의 말을 쓴다. */
+const SHORT_DELIVERY: Record<string, string> = { not_sent: '아직 안 보냈어요', sending: '보내는 중', retryable: '저절로 다시 보낼 거예요', sent: '보냈어요', outcome_unknown: '갔는지 몰라요', manual_required: '직접 연락해 주세요' };
 const ACK_LABELS: Record<string, string> = {
   not_sent: '자동 접수: 미발송',
   sending: '자동 접수: 발송 확인 중',
@@ -117,10 +122,12 @@ export default function InquiryResponsePanel(props: Props) {
     workflow?.deliveryAttempts || 0,
     workflow?.deliveredAtMs || 0,
   ].join(':');
-  return <InquiryResponsePanelState key={workflowVersion} {...props} />;
+  // 보내면 서버 기록이 바뀌어 아래 칸이 새로 그려진다. 방금 보냈다는 것은 그보다 위에서 기억한다.
+  const [justSent, setJustSent] = useState(false);
+  return <InquiryResponsePanelState key={workflowVersion} {...props} justSent={justSent} onSent={() => setJustSent(true)} />;
 }
 
-function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, getIdToken, devActionHandler }: Props) {
+function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, getIdToken, devActionHandler, short, justSent, onSent }: Props & { justSent: boolean; onSent: () => void }) {
   const subjectId = useId();
   const bodyId = useId();
   const initialResponse = visibleResponse(workflow);
@@ -197,10 +204,11 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, ge
     }
   }
 
-  async function sendResponse() {
+  /** 짧게 보기는 창 안에서 이미 한 번 물었다(asked). 긴 화면은 지금처럼 확인 창을 띄운다. */
+  async function sendResponse(asked = false) {
     if (busy || writing || !currentWorkflow?.draftRevision) return;
     const target = email || '저장된 연락처';
-    if (!window.confirm(`${target} 고객에게 이 답변을 발송하시겠습니까?\n\n발송 뒤에는 자동으로 다시 보내지 않습니다.`)) return;
+    if (!asked && !window.confirm(`${target} 고객에게 이 답변을 발송하시겠습니까?\n\n발송 뒤에는 자동으로 다시 보내지 않습니다.`)) return;
     setBusy('send');
     setNotice(null);
     try {
@@ -211,6 +219,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, ge
         body,
       });
       const code = result.code || 'SENT';
+      if (code === 'SENT' || code === 'ALREADY_SENT') onSent();
       applyResultWorkflow(result);
       setNotice({ kind: code === 'OUTCOME_UNKNOWN' ? 'warn' : 'ok', text: resultMessage(code) });
     } catch (error) {
@@ -286,6 +295,36 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, ge
   const canMarkManual = delivery === 'manual_required'
     || (!email && !['sent', 'sending', 'outcome_unknown'].includes(delivery));
 
+  const ackText = !ackWorkflow?.deliveryStatus ? '' : ackWorkflow.deliveryStatus === 'sent'
+    ? '접수 확인만 발송했습니다. 최종 견적·상담 답변은 아래에서 별도로 검토해 보내야 합니다.'
+    : ackWorkflow.deliveryStatus === 'outcome_unknown'
+      ? '접수 확인 메일의 결과만 불명확합니다. 최종 답변 완료로 처리되지 않았으며 자동 재발송도 하지 않습니다.'
+      : ackWorkflow.deliveryStatus === 'manual_required'
+        ? '자동 접수 확인은 중단됐습니다. 문의 내용과 연락처를 확인해 직접 처리하세요.'
+        : '최종 견적·상담 답변 상태와는 별도로 관리됩니다.';
+
+  if (short) {
+    return (
+      <ShortAnswer target={email || '저장된 연락처'} delivery={delivery} state={SHORT_DELIVERY[delivery] || DELIVERY_LABELS[delivery] || delivery} busy={busy} writing={writing} locked={locked} hasDraft={hasDraft} justSent={justSent && delivery === 'sent'}
+        canSend={canSendEmail} manualLabel={canMarkManual ? (email ? '밖에서 답했어요' : '전화나 왓츠앱으로 답했어요') : null} notice={notice}
+        ack={ackWorkflow?.deliveryStatus ? { tone: ['outcome_unknown', 'manual_required'].includes(ackWorkflow.deliveryStatus) ? 'warn' : 'plain', title: ACK_LABELS[ackWorkflow.deliveryStatus] || `자동 접수: ${ackWorkflow.deliveryStatus}`, text: ackText } : null}
+        retry={delivery === 'retryable' ? `메일을 보내기 전에 실패해 저절로 다시 보낼 거예요.${currentWorkflow?.nextDeliveryAttemptAtMs ? ` 다음: ${formatWhen(currentWorkflow.nextDeliveryAttemptAtMs)}` : ''}` : null}
+        draftNote={currentWorkflow?.lastDraftErrorCode && currentWorkflow.draftSource !== 'ai' ? 'AI가 답하지 않아 정해 둔 글을 넣었어요. 손님 글에 맞는지 봐 주세요.' : null}
+        onBack={short.onBack} onGenerate={() => { void generate(); }} onCopy={() => { void copyDraft(); }} onSend={() => { void sendResponse(true); }} onManual={() => { void markManualSent(); }} onRetry={() => { void retry(); }} onResolve={(how) => { void resolveOutcome(how); }}
+        letter={(
+          <>
+            <KoreanReply value={body} onChange={setBody} onWriting={setWriting} language={currentWorkflow?.draftLanguage} disabled={locked || Boolean(busy)} token={koreanToken}>
+              <label htmlFor={subjectId} className="cs-tag block">메일 제목</label>
+              <input id={subjectId} value={subject} onChange={event => setSubject(event.target.value)} disabled={locked} className="cs-field-paper" />
+              <KoreanLine text={subject} token={koreanToken} />
+              <label htmlFor={bodyId} className="cs-tag mt-3 block">손님께 나가는 글</label>
+              <textarea id={bodyId} value={body} onChange={event => setBody(event.target.value)} disabled={locked} rows={7} className="cs-field-paper" />
+            </KoreanReply>
+          </>
+        )} />
+    );
+  }
+
   return (
     <section className="mt-4 rounded-xl border border-[#7C5CFC]/25 bg-[#7C5CFC]/[0.06] p-3 sm:p-4" aria-label="문의 답변 준비">
       {ackWorkflow?.deliveryStatus && (
@@ -308,13 +347,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, ge
             )}
           </div>
           <p className="mt-1 text-xs leading-5 opacity-80">
-            {ackWorkflow.deliveryStatus === 'sent'
-              ? '접수 확인만 발송했습니다. 최종 견적·상담 답변은 아래에서 별도로 검토해 보내야 합니다.'
-              : ackWorkflow.deliveryStatus === 'outcome_unknown'
-                ? '접수 확인 메일의 결과만 불명확합니다. 최종 답변 완료로 처리되지 않았으며 자동 재발송도 하지 않습니다.'
-                : ackWorkflow.deliveryStatus === 'manual_required'
-                  ? '자동 접수 확인은 중단됐습니다. 문의 내용과 연락처를 확인해 직접 처리하세요.'
-                  : '최종 견적·상담 답변 상태와는 별도로 관리됩니다.'}
+            {ackText}
           </p>
           {ackWorkflow.lastDeliveryErrorCode && (
             <p className="mt-1 break-words text-xs opacity-70">코드: {ackWorkflow.lastDeliveryErrorCode}</p>
@@ -365,7 +398,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, ge
               <Copy className="h-4 w-4" /> 초안 복사
             </button>
             {canSendEmail ? (
-              <button type="button" onClick={sendResponse} disabled={Boolean(busy) || writing}
+              <button type="button" onClick={() => { void sendResponse(); }} disabled={Boolean(busy) || writing}
                 className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-500/20 px-4 text-xs font-bold text-emerald-200 disabled:opacity-40 sm:flex-none ${FOCUS_RING}`}>
                 {busy === 'send' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                 검토 완료 · 고객 이메일 발송

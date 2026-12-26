@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import type { PendingBooking, StatusFilter } from '@/pages/AdminPayments';
+import { Check, Copy } from 'lucide-react';
+import type { PaymentAct, PendingBooking, StatusFilter } from '@/pages/AdminPayments';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { StaleNote } from '@/components/admin/StaleNote';
-import { ReadSheet } from '@/components/glance/Sheet';
-import { PagedRows, ShortNote, ShortRow, ShortTabs, ShortWarn, type ShortTone } from '@/components/short/ShortParts';
+import { GoButton, HoldButton, Stamp } from '@/components/glance/Feel';
+import { ReadSheet, Sheet } from '@/components/glance/Sheet';
+import { AllClear, PagedRows, ShortFacts, ShortLead, ShortNote, ShortRow, ShortTabs, ShortWarn, type ShortTone } from '@/components/short/ShortParts';
 import { productName } from '@/lib/controlGlance';
 import type { LiveState } from '@/lib/watchFresh';
 
@@ -12,24 +14,162 @@ const WORD: Record<string, { word: string; tone: ShortTone }> = {
   AWAITING_VERIFICATION: { word: '입금 대기', tone: 'warn' }, CONFIRMED: { word: '결제 완료', tone: 'plain' }, REFUNDED: { word: '환불', tone: 'quiet' }, REFUND_FAILED: { word: '환불 실패', tone: 'bad' }, CANCELED: { word: '취소', tone: 'quiet' },
 };
 const day = (ts?: { toMillis(): number }) => { const ms = ts?.toMillis(); if (!ms) return '때\n모름'; const iso = new Date(ms + 9 * 3_600_000).toISOString(); return `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}\n${iso.slice(11, 16)}`; };
+const won = (n: number) => `₩${n.toLocaleString('ko-KR')}`;
 
 /** 취소는 됐는데 돈은 태윤 님이 직접 보내야 하는 예약. 취소 갈래에 묻히지 않게 말을 다르게 한다. */
 const owed = (b: PendingBooking) => b.status === 'CANCELED' && b.refundSource === 'manual-pending';
 const wordOf = (b: PendingBooking) => (owed(b) ? { word: '직접 송금할 것', tone: 'bad' as ShortTone } : WORD[b.status] ? WORD[b.status] : { word: b.status, tone: 'plain' as ShortTone });
+const todo = (b: PendingBooking) => b.status === 'AWAITING_VERIFICATION' || b.status === 'REFUND_FAILED' || owed(b);
+const LEAD: Record<StatusFilter, string> = { AWAITING_VERIFICATION: '확인을 기다려요', CONFIRMED: '받았어요', REFUNDED: '환불한 예약의 값', CANCELED: '취소한 예약의 값', all: '모두 더한 값' };
 
-/** 결제 짧게 보기: 기다리는 입금이 먼저. 입금 확인과 환불은 그 예약의 창에서만 누르고, 확인 창은 지금 것이 그대로 뜬다. */
-export function ShortPayments({ rows, counts, filter, onFilter, state, onRetry, tests, hideTest, onHideTest, isTest, isFree, card, guide, settings }: {
-  rows: PendingBooking[]; counts: Record<string, number>; filter: StatusFilter; onFilter: (filter: StatusFilter) => void; state: LiveState; onRetry: () => void;
-  tests: number; hideTest: boolean; onHideTest: () => void; isTest: (b: PendingBooking) => boolean; isFree: (b: PendingBooking) => boolean;
-  /** 지금까지의 카드 그대로(입금 확인, 취소, 환불 단추와 잠금 포함). */
-  card: (b: PendingBooking) => ReactNode; guide: ReactNode; settings: ReactNode;
+type Step = 'look' | 'paid' | 'refund' | 'cancel' | 'sent';
+const DONE_MS = 1700;
+
+/** 한 예약의 창: 종이 영수증 한 장, 그 아래 할 일 하나. 돈이 움직이는 일은 한 걸음 더 들어가 다시 보고, 꾹 눌러야 된다. */
+function Receipt({ b, tags, locked, timeOf, onAct, onClose, onStamped }: {
+  b: PendingBooking; tags: string[]; locked: boolean; timeOf: (ts?: { toMillis(): number }) => string; onAct: PaymentAct; onClose: () => void;
+  /** 도장이 찍힌 뒤에도 잠깐 이 영수증을 보인다. 목록에서는 이미 빠졌다. */
+  onStamped: () => void;
 }) {
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [more, setMore] = useState(false);
-  const open = rows.find((b) => b.id === openId);
-  const count = (key: string) => (state === 'live' ? counts[key] || 0 : null);
+  const [step, setStep] = useState<Step>('look');
+  const [text, setText] = useState('');
+  const [amount, setAmount] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<{ text: string; unsure: boolean } | null>(null);
+  const [stamp, setStamp] = useState('');
+  const [copied, setCopied] = useState<'' | 'yes' | 'no'>('');
+  const sum = Number(amount);
+  const badSum = !amount.trim() || !Number.isFinite(sum) || sum <= 0;
+  const go = (next: Step) => { setProblem(null); setText(''); setAmount(String(b.priceKRW)); setStep(next); };
+  const act = async (done: string, ...args: Parameters<PaymentAct>) => {
+    if (busy || locked) return;
+    setBusy(true);
+    setProblem(null);
+    const result = await onAct(...args);
+    setBusy(false);
+    if (!result.ok) { setProblem({ text: result.error, unsure: result.unsure === true }); return; }
+    setStamp(done);
+    setStep('look');
+    onStamped();
+  };
+  const copy = () => { void navigator.clipboard.writeText(b.bookingRef).then(() => { setCopied('yes'); window.setTimeout(() => setCopied(''), 1500); }, () => setCopied('no')); };
+  const close = () => { if (!busy) onClose(); };
+  const shut = (word = '닫기') => <button type="button" className="cg-button" disabled={busy} onClick={step === 'look' ? close : () => setStep('look')}>{word}</button>;
+  const trouble = problem && (
+    <div role="alert" className="cs-warns"><p>{problem.unsure ? '됐는지 답을 못 받았어요. 두 번 되지 않게, 닫고 목록에서 이 예약의 상태를 먼저 봐 주세요.' : `안 됐어요. ${problem.text}`}</p></div>
+  );
+  const word = stamp ? '' : wordOf(b).word;
+
   return (
-    <div className="cs min-h-screen bg-[#111318] text-slate-100">
+    <Sheet title={productName(b.productType)} onClose={close}>
+      {step === 'look' && (
+        <>
+          <h2 className="cg-sheet-title">{productName(b.productType)}{word && <span className="ml-2 text-[14px] font-semibold text-slate-300">{word}</span>}</h2>
+          <div className={`cs-paper ${stamp ? 'is-done' : ''}`}>
+            <p className="cs-big">{won(b.priceKRW)}{b.priceUSD && <small>${b.priceUSD}</small>}</p>
+            {tags.length > 0 && <p className="cs-tag mt-1">{tags.join(' · ')}</p>}
+            <hr />
+            <ShortFacts rows={[
+              ['여행', [b.dateStart && b.dateEnd && b.dateEnd !== b.dateStart ? `${b.dateStart}부터 ${b.dateEnd}` : b.dateStart, b.passengers > 0 ? `${b.passengers}명` : ''].filter(Boolean).join(', ')],
+              ['손님', b.customerEmail], ['전화', b.customerPhone], ['타는 곳', b.pickupLocation],
+              ['예약번호', <button key="ref" type="button" className="inline-flex items-center gap-1.5 underline underline-offset-4" onClick={copy}>{b.bookingRef}{copied === 'yes' ? <Check className="h-3.5 w-3.5" aria-label="복사했어요" /> : <Copy className="h-3.5 w-3.5" aria-label="복사" />}</button>],
+              ['', copied === 'no' ? '복사하지 못했어요. 길게 눌러 주세요.' : ''],
+              ['환불', b.status === 'REFUNDED' ? `${timeOf(b.refundedAt)}, ${won(b.refundedKRW || 0)}${b.refundReason ? `, ${b.refundReason}` : ''}` : ''],
+              ['취소 이유', b.status === 'CANCELED' ? b.cancelReason : ''],
+            ]} />
+            <details className="cs-tag">
+              <summary className="flex min-h-[44px] cursor-pointer items-center underline underline-offset-4">더 보기</summary>
+              <ShortFacts rows={[
+                ['신고한 때', timeOf(b.createdAt)], ['확인한 때', timeOf(b.confirmedAt)], ['PayPal 거래', b.paypalTransactionId], ['손님 말', b.language && b.language !== 'ko' ? b.language.toUpperCase() : ''],
+                ['PayPal 기록', b.rawCapturePayload ? [b.rawCapturePayload.payer?.email_address, b.rawCapturePayload.amount?.value ? `$${b.rawCapturePayload.amount.value}` : '', b.rawCapturePayload.captureID].filter(Boolean).join(' · ') : ''],
+                ['PayPal 링크', b.paypalMeUrl ? <a key="link" href={b.paypalMeUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">열기</a> : ''],
+              ]} />
+            </details>
+            {stamp && <Stamp text={stamp} tone={stamp.startsWith('환불') || stamp.startsWith('취소') ? 'back' : 'done'} />}
+          </div>
+          {!stamp && b.status === 'AWAITING_VERIFICATION' && <div className="cs-warns"><p>입금 확인을 누르면 예약이 확정되고 손님께 영수증과 플랜 메일이 바로 나가요.</p></div>}
+          {!stamp && b.status === 'CONFIRMED' && <div className="cs-warns"><p>PayPal 결제 번호가 있으면: 환불하는 즉시 돈이 실제로 돌아가요. PayPal에서 따로 환불하지 마세요.</p><p>결제 번호가 없으면: 기록과 손님 메일만 나가요. 돈은 PayPal에서 직접 돌려주셔야 해요.</p></div>}
+          {!stamp && owed(b) && <div className="cs-warns"><p>손님께 돈을 아직 안 보냈어요. 직접 송금한 뒤에 눌러 주세요. 누르면 손님께 환불 완료 메일이 나가요.</p></div>}
+          <div className="cs-acts">
+            {shut()}
+            {!stamp && b.status === 'AWAITING_VERIFICATION' && <button type="button" className="cg-button" disabled={locked} onClick={() => go('cancel')}>취소</button>}
+            {!stamp && b.status === 'AWAITING_VERIFICATION' && <GoButton className="flex-[1.7]" disabled={locked} onClick={() => go('paid')}>입금 확인</GoButton>}
+            {!stamp && b.status === 'CONFIRMED' && <button type="button" className="cg-button is-minor" disabled={locked} onClick={() => go('refund')}>환불하기</button>}
+            {!stamp && owed(b) && <GoButton className="flex-[1.7]" disabled={locked} onClick={() => go('sent')}>직접 송금했어요</GoButton>}
+          </div>
+        </>
+      )}
+      {step === 'paid' && (
+        <div className="cs-step-in">
+          <h2 className="cs-ask">{won(b.priceKRW)}, 받은 것이 맞나요?</h2>
+          <p className="cg-why mt-1">{productName(b.productType)}, {b.customerEmail}</p>
+          <label className="cs-input">PayPal 거래 번호 (없으면 비워 두세요)<input value={text} disabled={busy} onChange={(event) => setText(event.target.value)} autoCapitalize="characters" autoComplete="off" /></label>
+          <div className="cs-warns"><p>예약이 확정되고, 손님께 영수증과 플랜 메일이 바로 나가요. 텔레그램에도 알림이 가요.</p></div>
+          {trouble}
+          <div className="cs-acts">{shut('뒤로')}{!problem?.unsure && <GoButton className="flex-[1.7]" busy={busy} busyText="확인하는 중" disabled={locked} onClick={() => { void act('입금 확인', b.bookingRef, 'mark-paid', { paypalTransactionId: text.trim() || undefined }); }}>네, 받았어요</GoButton>}</div>
+        </div>
+      )}
+      {step === 'refund' && (
+        <div className="cs-step-in">
+          <h2 className="cs-ask">얼마를 돌려줄까요?</h2>
+          <p className="cg-why mt-1">{productName(b.productType)}, {b.customerEmail}. 전액은 {won(b.priceKRW)}이에요.</p>
+          <label className="cs-input">환불할 금액 (원)<input value={amount} disabled={busy} inputMode="numeric" onChange={(event) => setAmount(event.target.value)} /></label>
+          <label className="cs-input">환불 이유 (안 적어도 돼요)<input value={text} disabled={busy} onChange={(event) => setText(event.target.value)} /></label>
+          <div className="cs-warns">
+            {amount.trim() !== '' && badSum && <p role="alert">금액이 올바르지 않아요.</p>}
+            <p>PayPal 결제 번호가 있는 예약은 누르는 즉시 PayPal에서 돈이 실제로 돌아가요. PayPal에서 따로 환불하지 마세요.</p>
+            <p>결제 번호가 없는 예약은 기록과 손님 안내 메일만 나가요. 돈은 PayPal에서 직접 돌려줘야 해요.</p>
+          </div>
+          {trouble}
+          <div className="cs-acts">{shut('뒤로')}{!problem?.unsure && <HoldButton busy={busy} busyText="돌려주는 중" disabled={locked || badSum} onDone={() => { void act('환불', b.bookingRef, 'mark-refunded', { refundedKRW: sum, reason: text.trim() || undefined }); }}>꾹 눌러 {badSum ? '' : `${won(sum)} `}환불</HoldButton>}</div>
+        </div>
+      )}
+      {step === 'cancel' && (
+        <div className="cs-step-in">
+          <h2 className="cs-ask">이 예약을 취소할까요?</h2>
+          <p className="cg-why mt-1">{b.bookingRef}, {won(b.priceKRW)}</p>
+          <label className="cs-input">취소 이유 (안 적어도 돼요)<input value={text} disabled={busy} onChange={(event) => setText(event.target.value)} /></label>
+          <div className="cs-warns"><p>손님에게는 결제가 안 된 예약으로 보이고, 환불은 하지 않아요.</p></div>
+          {trouble}
+          <div className="cs-acts">{shut('뒤로')}{!problem?.unsure && <HoldButton busy={busy} busyText="취소하는 중" disabled={locked} onDone={() => { void act('취소', b.bookingRef, 'mark-canceled', { reason: text.trim() || undefined }); }}>꾹 눌러 취소</HoldButton>}</div>
+        </div>
+      )}
+      {step === 'sent' && (
+        <div className="cs-step-in">
+          <h2 className="cs-ask">환불할 돈을 직접 송금하셨나요?</h2>
+          <p className="cg-why mt-1">{b.bookingRef}, {b.customerEmail}</p>
+          <div className="cs-warns"><p>누르면 끝난 환불로 적고 손님께 환불 완료 메일이 나가요. 돈은 여기서 나가지 않아요.</p></div>
+          {trouble}
+          <div className="cs-acts">{shut('뒤로')}{!problem?.unsure && <HoldButton busy={busy} busyText="적는 중" disabled={locked} onDone={() => { void act('환불 끝', b.bookingRef, 'mark-refunded', { handRefundDone: true }); }}>꾹 눌러 끝내기</HoldButton>}</div>
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+/** 결제 짧게 보기: 기다리는 입금은 종이 표로 크게. 입금 확인과 환불은 그 예약의 창에서만 누른다. */
+export function ShortPayments({ rows, counts, filter, onFilter, state, onRetry, tests, hideTest, onHideTest, isTest, isFree, isReal, timeOf, locked, onAct, guide, settings }: {
+  rows: PendingBooking[]; counts: Record<string, number>; filter: StatusFilter; onFilter: (filter: StatusFilter) => void; state: LiveState; onRetry: () => void;
+  tests: number; hideTest: boolean; onHideTest: () => void; isTest: (b: PendingBooking) => boolean; isFree: (b: PendingBooking) => boolean; isReal: (b: PendingBooking) => boolean;
+  timeOf: (ts?: { toMillis(): number }) => string;
+  /** 다시 읽는 중이거나 다른 예약을 처리하는 중. 그동안 돈이 움직이는 단추를 잠근다. */
+  locked: boolean; onAct: PaymentAct; guide: ReactNode; settings: ReactNode;
+}) {
+  const [opened, setOpened] = useState<PendingBooking | null>(null);
+  /** 방금 도장을 찍은 예약. 목록에서 빠지거나 상태가 바뀌어도 창은 찍을 때의 영수증을 보인다. */
+  const [stamped, setStamped] = useState<PendingBooking | null>(null);
+  const [more, setMore] = useState(false);
+  const open = stamped ? stamped : opened ? rows.find((b) => b.id === opened.id) : undefined;
+  const close = () => { setOpened(null); setStamped(null); };
+  // 도장을 보인 뒤 저절로 닫는다. 그사이 다른 예약을 열었으면 그 창은 그대로 둔다.
+  const stampedNow = (b: PendingBooking) => {
+    setStamped(b);
+    window.setTimeout(() => { setStamped((now) => (now && now.id === b.id ? null : now)); setOpened((now) => (now && now.id === b.id ? null : now)); }, DONE_MS);
+  };
+  const count = (key: string) => (state === 'live' ? counts[key] || 0 : null);
+  const real = rows.filter((b) => !isTest(b));
+  return (
+    <div className="cs min-h-screen text-slate-100">
       <AdminPageHeader title="결제" />
       <main className="cs-main">
         <ShortTabs<StatusFilter> label="결제 갈래" value={filter} onChange={onFilter} tabs={[
@@ -38,9 +178,10 @@ export function ShortPayments({ rows, counts, filter, onFilter, state, onRetry, 
         ]} />
         {state === 'failed' && <ShortWarn onRetry={onRetry}>{rows.length > 0 ? '새로 못 읽어 예전 목록이에요. 그동안 입금 확인과 환불은 잠가 둬요.' : '입금 목록을 못 읽었어요. 기다리는 입금이 없다는 뜻이 아니에요.'}</ShortWarn>}
         <StaleNote state={state} hasOld={rows.length > 0} />
-        <PagedRows key={`${filter}:${hideTest}`} label="결제" items={rows} keyOf={(b) => b.id} empty={state === 'failed' ? '못 읽었어요.' : state === 'checking' ? '서버에 확인하는 중이에요.' : filter === 'AWAITING_VERIFICATION' ? '확인할 입금이 없어요.' : '이 갈래에는 예약이 없어요.'} render={(b) => (
-          <ShortRow when={day(b.createdAt)} title={productName(b.productType)} sub={b.customerEmail} value={`₩${b.priceKRW.toLocaleString('ko-KR')}`}
-            word={isTest(b) ? '시험' : isFree(b) ? '무료 쿠폰' : wordOf(b).word} tone={isTest(b) ? 'quiet' : wordOf(b).tone} onOpen={() => setOpenId(b.id)} />
+        {rows.length > 0 && <ShortLead value={real.reduce((all, b) => all + b.priceKRW, 0)} format={won} note={LEAD[filter]} />}
+        <PagedRows key={`${filter}:${hideTest}`} label="결제" items={rows} rowHeight={rows.some(todo) ? 88 : 62} grow={rows.every(todo) ? 128 : 0} keyOf={(b) => b.id} empty={state === 'failed' ? '못 읽었어요.' : state === 'checking' ? '서버에 확인하는 중이에요.' : filter === 'AWAITING_VERIFICATION' ? <AllClear>확인할 입금이 없어요.</AllClear> : '이 갈래에는 예약이 없어요.'} render={(b) => (
+          <ShortRow when={day(b.createdAt)} title={productName(b.productType)} sub={b.customerEmail} value={won(b.priceKRW)} todo={todo(b) && !isTest(b)}
+            word={isTest(b) ? '시험' : isFree(b) ? '무료 쿠폰' : wordOf(b).word} tone={isTest(b) ? 'quiet' : wordOf(b).tone} onOpen={() => setOpened(b)} />
         )} />
         <div className="cs-bar border-t border-white/[0.09]">
           <ShortNote title="입금 확인하는 방법" label="확인하는 방법">{guide}</ShortNote>
@@ -48,7 +189,8 @@ export function ShortPayments({ rows, counts, filter, onFilter, state, onRetry, 
           <button type="button" className="min-h-[44px] min-w-[44px] shrink-0 text-right text-[14px] font-semibold text-violet-200" aria-haspopup="dialog" onClick={() => setMore(true)}>설정</button>
         </div>
       </main>
-      {open && <ReadSheet title={productName(open.productType)} onClose={() => setOpenId(null)}>{open.status === 'AWAITING_VERIFICATION' && <p className="pb-3 text-sm font-semibold text-amber-200">입금 확인을 누르면 예약이 확정되고 손님께 영수증과 플랜 메일이 바로 나가요.</p>}{open.status === 'CONFIRMED' && <div className="space-y-1 pb-3 text-sm font-semibold text-amber-200"><p>PayPal 결제 번호가 있으면: 환불하기를 누르는 즉시 돈이 실제로 돌아가요. PayPal에서 따로 환불하지 마세요.</p><p>결제 번호가 없으면: 기록과 손님 메일만 나가요. 돈은 PayPal에서 직접 돌려주셔야 해요.</p></div>}{owed(open) && <p className="pb-3 text-sm font-semibold text-amber-200">손님께 돈을 아직 안 보냈어요. 직접 송금한 뒤에 눌러 주세요. 누르면 손님께 환불 완료 메일이 나가요.</p>}<div className="-mx-2">{card(open)}</div></ReadSheet>}
+      {open && <Receipt key={open.id} b={open} tags={[isTest(open) ? '시험 결제' : '', isReal(open) ? '실결제' : '', isFree(open) ? '무료 쿠폰 (₩0)' : ''].filter(Boolean)} locked={locked} timeOf={timeOf} onAct={onAct} onClose={close}
+        onStamped={() => stampedNow(open)} />}
       {more && <ReadSheet title="설정" onClose={() => setMore(false)}>{settings}</ReadSheet>}
     </div>
   );

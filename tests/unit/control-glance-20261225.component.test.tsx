@@ -93,7 +93,7 @@ describe('관리 첫 화면', () => {
       expect(sheet.getByText('본문 2')).toBeTruthy();
       fireEvent.click(sheet.getByRole('button', { name: '모두 봤어요' }));
       expect(screen.queryByText(/방금 온 알림/)).toBeNull();
-      expect(screen.getByText('정할 것 1개')).toBeTruthy();
+      expect(screen.getByRole('heading', { name: '정할 것 1개' })).toBeTruthy();
     });
 
     it('첫 화면을 못 읽어도 새 알림은 다시 확인한다', async () => {
@@ -109,7 +109,7 @@ describe('관리 첫 화면', () => {
     it('알림을 못 읽어도 나머지 화면은 그대로 보인다', async () => {
       withAlerts([], 500);
       await open();
-      expect(await screen.findByText('정할 것 1개')).toBeTruthy();
+      expect(await screen.findByRole('heading', { name: '정할 것 1개' })).toBeTruthy();
       expect(screen.queryByText(/방금 온 알림/)).toBeNull();
     });
   });
@@ -117,7 +117,7 @@ describe('관리 첫 화면', () => {
   it('켜 둔 채 자정이 지나면 새로 읽는다', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: Date.parse('2026-12-25T14:59:00Z') });
     await open();
-    await vi.waitFor(() => screen.getByText('정할 것 1개'));
+    await vi.waitFor(() => screen.getByRole('heading', { name: '정할 것 1개' }));
     const reads = () => calls.filter((call) => call.url.includes('view=glance')).length;
     const before = reads();
     act(() => { vi.setSystemTime(Date.parse('2026-12-25T15:00:10Z')); vi.advanceTimersByTime(30_000); });
@@ -127,7 +127,7 @@ describe('관리 첫 화면', () => {
 
   it('정할 것과 숫자를 보인다', async () => {
     await open();
-    expect(await screen.findByText('정할 것 1개')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: '정할 것 1개' })).toBeTruthy();
     expect(screen.getByText('나머지는 사이트가 알아서 하고 있어요')).toBeTruthy();
     expect(screen.getByText('오늘 떠나는 일정은 없어요.')).toBeTruthy();
   });
@@ -136,7 +136,7 @@ describe('관리 첫 화면', () => {
     reply = () => ({ body: { ok: true, data: data({ decide: [], sales: null, counts: { today: null, week: null, waiting: null }, unread: ['bookings'] }) } });
     await open();
     expect(await screen.findByText('다 읽지 못했어요')).toBeTruthy();
-    expect(screen.queryByText('정할 것 없음')).toBeNull();
+    expect(screen.queryByRole('heading', { name: '정할 것 없음' })).toBeNull();
     expect(screen.getByText(/못 읽은 자료가 1가지/)).toBeTruthy();
     expect(screen.getAllByText('못 읽었어요').length).toBe(4);
     fireEvent.click(screen.getByRole('button', { name: /못 읽은 자료가/ }));
@@ -150,14 +150,14 @@ describe('관리 첫 화면', () => {
     expect(screen.getByRole('alert').textContent).toContain('정할 것이 없다는 뜻이 아니에요');
     reply = () => ({ body: { ok: true, data: data() } });
     fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: '다시 확인' }));
-    expect(await screen.findByText('정할 것 1개')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: '정할 것 1개' })).toBeTruthy();
   });
 
   it('많아도 아래로 쌓지 않고 옆으로 넘기며, 모두 보기에서 한 줄씩 본다', async () => {
     reply = () => ({ body: { ok: true, data: data({ decide: [1, 2, 3, 4, 5].map(decide) }) } });
     window.innerWidth = 360;
     await open();
-    await screen.findByText('정할 것 5개');
+    await screen.findByRole('heading', { name: '정할 것 5개' });
     const strip = screen.getByRole('list', { name: '정할 것' });
     expect(strip.className).not.toContain('is-stacked');
     expect(within(strip).getAllByRole('button', { name: '기사님 고르기' })).toHaveLength(5);
@@ -172,8 +172,8 @@ describe('관리 첫 화면', () => {
     reply = () => ({ body: { ok: true, data: data({ decide: [1, 2, 3, 4, 5].map(decide) }) } });
     window.innerWidth = 1280; window.innerHeight = 800;
     await open();
-    await screen.findByText('정할 것 5개');
-    expect(screen.getAllByRole('button', { name: '기사님 고르기' })).toHaveLength(3);
+    await screen.findByRole('heading', { name: '정할 것 5개' });
+    expect(screen.getAllByRole('button', { name: '기사님 고르기' })).toHaveLength(2);
     window.innerWidth = 360;
   });
 
@@ -193,11 +193,11 @@ describe('관리 첫 화면', () => {
     const refund = { ...decide(1), id: 'bookings:R', kind: 'refund' as const, recordId: 'R', usd: 50 };
     reply = () => ({ body: { ok: true, data: data({ decide: [refund] }) } });
     await open();
-    await screen.findByText('정할 것 1개');
+    await screen.findByRole('heading', { name: '정할 것 1개' });
     reply = () => ({ body: { ok: true, data: data({ decide: [], unread: ['bookings'] }) } });
     fireEvent.click(screen.getByRole('button', { name: '다시 확인' }));
     expect(await screen.findByText(/못 읽은 자료가 1가지/)).toBeTruthy();
-    expect(screen.getByText('정할 것 1개')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '정할 것 1개' })).toBeTruthy();
     expect(screen.getByRole('link', { name: '환불 보러 가기' })).toBeTruthy();
     expect(screen.queryByText('끝났어요')).toBeNull();
   });
@@ -252,7 +252,7 @@ describe('관리 첫 화면', () => {
     expect(await screen.findByText('김기사님께 물어봤어요')).toBeTruthy();
     expect(posts()).toHaveLength(1);
     expect(JSON.parse(String(posts()[0].init!.body))).toEqual({ orderID: 'A1', action: 'dispatch', driverChatId: '11' });
-    expect(await screen.findByText('정할 것 없음')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: '정할 것 없음' })).toBeTruthy();
     await waitFor(() => expect(screen.queryByText('김기사님께 물어봤어요')).toBeNull(), { timeout: 3000 });
   });
 
@@ -264,7 +264,7 @@ describe('관리 첫 화면', () => {
     expect(screen.getByText('이분은 그날 다른 일이 있어요.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '보내기' }));
     expect((await screen.findByRole('alert')).textContent).toContain('텔레그램에 글이 안 갔어요');
-    expect(screen.getByText('정할 것 1개')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '정할 것 1개' })).toBeTruthy();
   });
 
   it('답을 못 받으면 보냈다고도 안 보냈다고도 하지 않는다', async () => {
