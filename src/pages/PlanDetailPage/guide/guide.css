@@ -2,12 +2,14 @@
    무대는 가로 390 으로 그리고 view.ts 가 통째로 늘이거나 줄인다. 색과 종이는 승인된 시안(2026-12-26) 그대로. */
 .pg-root { --pg-ink: #2b2a28; --pg-cream: #f4efe7; --pg-sage: #6f8f86; --pg-gold: #ffc917; --pg-red: #c23b2a; --pg-green: #0b5f40;
   --pg-hangul: 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic'; --pg-local: var(--pg-hangul);
-  position: fixed; inset: 0; z-index: 205; overflow: hidden auto; background: #e8dfd4; display: flex; justify-content: center; overscroll-behavior: contain;
+  position: fixed; inset: var(--cookie-notice-height, 0px) 0 0; z-index: 205; overflow: hidden auto; background: #e8dfd4; display: flex; justify-content: center; overscroll-behavior: contain;
   font-family: Lato, var(--pg-local), sans-serif; color: var(--pg-ink); }
 /* 하단 탭은 이 화면이 열려 있는 동안 숨긴다(빨간 단추와 겹치지 않게). */
 body.pg-open .mobile-bottom-nav { display: none; }
-/* 처음 온 손님의 쿠키 안내는 빨간 단추를 가리지 않게 위로 올린다(내용과 단추는 그대로). */
-body.pg-open [role='region'][class*='z-[10001]'] { top: 0; bottom: auto; }
+/* 처음 온 손님의 쿠키 안내는 빨간 단추를 가리지 않게 위로 올리고, 화면은 그 아래에서 시작한다(날짜와 첫 장소가 가리지 않게). 내용과 단추는 그대로, 빈 자리만 줄인다. */
+body.pg-open [role='region'][class*='z-[10001]'] { top: 0; bottom: auto; padding: 6px; background: #e8dfd4; }
+body.pg-open [role='region'][class*='z-[10001]'] > div { padding: 10px 12px; box-shadow: none; }
+body.pg-open [role='region'][class*='z-[10001]'] .mt-3 { margin-top: 6px; }
 .pg-phone { position: relative; flex: none; overflow: hidden; background: var(--pg-ink); }
 .pg-phone.pg-wide { margin: 12px 0; border-radius: 28px; box-shadow: 0 0 0 8px #1c1b1a, 0 24px 50px #2b2a2855; }
 .pg-stage { position: absolute; left: 0; top: 0; width: 390px; transform-origin: 0 0; overflow: hidden; color: var(--pg-cream); background: var(--pg-ink); user-select: none; -webkit-user-select: none; touch-action: manipulation; }
@@ -205,7 +207,7 @@ button.pg-slip { display: flex; flex-direction: column; align-items: stretch; ju
 .pg-sheet-x svg, .pg-driver-x svg { width: 24px; height: 24px; }
 .pg-driver { position: absolute; inset: 0; overflow: hidden; background: #fffdf9; color: var(--pg-ink); }
 .pg-driver-paper { position: absolute; left: 50%; top: 50%; height: 390px; margin-top: -195px; transform: rotate(90deg); font-family: var(--pg-hangul), sans-serif; text-align: center; }
-.pg-veil-root { position: fixed; inset: 0; z-index: 60; color: var(--pg-ink); }
+.pg-veil-root { position: fixed; inset: var(--cookie-notice-height, 0px) 0 0; z-index: 60; color: var(--pg-ink); }
 .pg-veil-root button { border: 0; background: none; padding: 0; cursor: pointer; }
 .pg-flat .pg-driver-paper { left: 0; top: 0; margin: 0; transform-origin: 0 0; }
 .pg-driver-ask { height: 58px; background: var(--pg-gold); font-weight: 900; font-size: 32px; line-height: 56px; }
