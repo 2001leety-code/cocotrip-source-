@@ -818,6 +818,27 @@ describe("open reply survives inbox refreshes and asks before discarding", () =>
     );
   });
 
+  it("drops an open Instagram message that the guest took back, and keeps one that only left a cut list", async () => {
+    vi.useFakeTimers();
+    const own = { ...messageTwo, channel: "instagram" as const, sender: "900000000000001" };
+    let list = { ...fixture, messages: [own], possiblyTruncated: false };
+    network.mockImplementation(async (url: string) =>
+      url.includes("?id=") ? ok({ ...own, text: "SYNTHETIC BODY" }) : ok(list),
+    );
+    render(<AdminExternalInbox language="ko" />);
+    await tick(1);
+    fireEvent.click(screen.getAllByRole("button", { name: copy.show })[0]);
+    await tick(1);
+    await tick(1);
+    expect(screen.getByText("SYNTHETIC BODY")).toBeTruthy();
+    list = { ...list, messages: [message as never], possiblyTruncated: true };
+    await tick(60_000);
+    expect(screen.getByText("SYNTHETIC BODY")).toBeTruthy();
+    list = { ...list, possiblyTruncated: false };
+    await tick(60_000);
+    expect(screen.queryByText("SYNTHETIC BODY")).toBeNull();
+  });
+
   it("asks before search, filters, paging or another inquiry discard a typed reply", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const messages = many(7, "b", NOW);
