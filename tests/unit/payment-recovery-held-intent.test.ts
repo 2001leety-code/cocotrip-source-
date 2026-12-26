@@ -189,23 +189,23 @@ describe('held retry intent — single capture', () => {
     expect(cronRunnable(db.rows)).toEqual([]);
   });
 
-  it('a booking externally marked REFUND_PENDING during the mandatory checks blocks release: intent closed, no processor, non-active 202 answer, replay effect-free', async () => {
+  it('a booking externally marked REFUND_PENDING during the mandatory checks blocks release: intent closed, no processor, the order is closed as being refunded, replay effect-free', async () => {
     provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(SINGLE, '100.00') } });
     effects.promo.mockImplementation(async () => {
       db.rows.set(`bookings/${SINGLE}`, { ...db.rows.get(`bookings/${SINGLE}`), status: 'REFUND_PENDING', refundReason: 'operator' });
       return { ok: true, usedCount: 1, maxUses: 50 };
     });
     const state = await single();
-    expect(state.status).toBe(202);
-    expect(state.body).toMatchObject({ ok: false, code: 'PAYMENT_RECOVERY_PENDING', paymentStatus: 'CAPTURED', bookingStatus: 'BOOKING_STOPPED', finalized: false, retryable: false, reviewReason: 'booking_stopped' });
+    expect(state.status).toBe(409);
+    expect(state.body).toMatchObject({ ok: false, code: 'ORDER_CLOSED', paymentStatus: 'CAPTURED', closed: true, closedAs: 'refunding', finalized: true, retryable: false });
     expect(effects.processor).not.toHaveBeenCalled();
     expect(effects.refund).not.toHaveBeenCalled();
     expect(db.rows.get(`${RETRIES}/${SINGLE}`)).toMatchObject({ status: 'permanent-failure', attempts: 0, lastFailureReason: 'booking_stopped:REFUND_PENDING', payload: { orderID: SINGLE, bookingDocKeys: expect.arrayContaining(['memo']) } });
     expect(db.rows.get(`bookings/${SINGLE}`)).toMatchObject({ status: 'REFUND_PENDING', refundReason: 'operator', memo: 'ORIGINAL' });
     expect(cronRunnable(db.rows)).toEqual([]);
     const replay = await single({ orderID: SINGLE, reconcile: true });
-    expect(replay.status).toBe(202);
-    expect(replay.body).toMatchObject({ bookingStatus: 'BOOKING_STOPPED', replayed: true });
+    expect(replay.status).toBe(409);
+    expect(replay.body).toMatchObject({ code: 'ORDER_CLOSED', closed: true, replayed: true });
     expect(effects.processor).not.toHaveBeenCalled();
     expect(effects.promo).toHaveBeenCalledTimes(1);
     expect(effects.slotConfirm).not.toHaveBeenCalled();
@@ -276,13 +276,13 @@ describe('held retry intent — cart capture', () => {
     expect(cronRunnable(db.rows)).toEqual([]);
     const replay = await cart({ orderID: CART, reconcile: true });
     expect(replay.status).toBe(200);
-    expect(provider.calls).toHaveLength(1);
+    expect(provider.calls.filter((c) => c.method === 'POST')).toHaveLength(1);
     expect(effects.processor).toHaveBeenCalledTimes(2);
     expect(db.rows.get(`${RETRIES}/${CART}__L0`)).toMatchObject({ status: 'done', attempts: 0 });
     expect(db.rows.get(`${RETRIES}/${CART}__L1`)).toMatchObject({ status: 'done', attempts: 0 });
   });
 
-  it('a cancelled child blocks only its own line; a cart whose every line is stopped answers a non-active 202', async () => {
+  it('a cancelled child blocks only its own line; a cart whose every line is stopped is closed', async () => {
     provider.push({ method: 'POST', reply: { status: 201, body: completedOrder(CART, '150.00') } });
     db.rows.set(`bookings/${CART}__L0`, { status: 'CANCELLED', bookingRef: `${CART}__L0`, memo: 'KEEP' });
     expect((await cart()).status).toBe(200);
@@ -296,11 +296,11 @@ describe('held retry intent — cart capture', () => {
     db.rows.set(`bookings/${CART}__L0`, { status: 'REFUNDED' });
     db.rows.set(`bookings/${CART}__L1`, { status: 'REFUND_PENDING' });
     const state = await cart();
-    expect(state.status).toBe(202);
-    expect(state.body).toMatchObject({ bookingStatus: 'BOOKING_STOPPED', reviewReason: 'booking_stopped', finalized: false });
+    expect(state.status).toBe(409);
+    expect(state.body).toMatchObject({ code: 'ORDER_CLOSED', closed: true, finalized: true });
     expect(effects.processor).not.toHaveBeenCalled();
     expect(cronRunnable(db.rows)).toEqual([]);
-    expect((await cart({ orderID: CART, reconcile: true })).body).toMatchObject({ bookingStatus: 'BOOKING_STOPPED', replayed: true });
+    expect((await cart({ orderID: CART, reconcile: true })).body).toMatchObject({ code: 'ORDER_CLOSED', replayed: true });
     expect(effects.processor).not.toHaveBeenCalled();
   });
 
@@ -336,7 +336,7 @@ describe('held retry intent — helper contract', () => {
     rows.set(`${RETRIES}/H5`, { status: HELD_RETRY_STATUS, attempts: 0 }); rows.set('bookings/H5', { status: 'REFUND_PENDING', memo: 'KEEP' });
     rows.set(`${RETRIES}/H6`, { status: 'pending', attempts: 4 }); rows.set('bookings/H6', { status: 'CANCELLED' });
     rows.set(`${RETRIES}/H7`, { status: 'done', attempts: 1, sweptAt: 'OLD' }); rows.set('bookings/H7', { status: 'REFUNDED' });
-    expect(await release(acquired.attempt, ['H5', 'H6', 'H7'])).toEqual({ H5: 'stopped', H6: 'stopped', H7: 'done' });
+    expect(await release(acquired.attempt, ['H5', 'H6', 'H7'])).toEqual({ H5: 'stopped', H6: 'stopped', H7: 'stopped' }); // 메일까지 끝난 기록이어도 취소된 예약을 "확정"이라고 답하지 않는다
     expect(rows.get(`${RETRIES}/H5`)).toMatchObject({ status: 'permanent-failure', attempts: 0, lastFailureReason: 'booking_stopped:REFUND_PENDING' });
     expect(rows.get(`${RETRIES}/H6`)).toMatchObject({ status: 'permanent-failure', attempts: 4, lastFailureReason: 'booking_stopped:CANCELLED' });
     expect(rows.get(`${RETRIES}/H7`)).toEqual({ status: 'done', attempts: 1, sweptAt: 'OLD' });
@@ -349,11 +349,22 @@ describe('held retry intent — helper contract', () => {
     expect(rows.get(`${RETRIES}/H1`)).toMatchObject({ status: 'permanent-failure', attempts: 5 });
     expect(rows.get(`${RETRIES}/H2`)).toEqual({ status: 'done', attempts: 2 });
     expect(rows.get('used_paypal_orders/H1')).toMatchObject({ finalized: true, finalOutcome: 'promo_refund_required' });
-    expect(await release(acquired.attempt, ['H1'])).toEqual({ H1: 'permanent-failure' });
+    expect(await release(acquired.attempt, ['H1'])).toEqual({ H1: 'stopped' });
     expect(cronRunnable(rows)).toEqual([`${RETRIES}/H3`]);
 
+    // 저장은 됐는데 답이 끊겨 저장소가 같은 일을 다시 돌렸다: 자기가 적은 것을 남의 취소로 보지 않는다(환불이 나가야 한다).
+    expect(rows.get('bookings/H1')).toMatchObject({ status: 'REFUND_PENDING' });
+    await recordTerminalBeforeRefund({ db: raw, attempt: acquired.attempt, orderID: 'H1', retryDocIds: ['H1'], refundReason: 'PROMO_LIMIT_EXCEEDED', timestamp: 'TS', lockPatch: { finalOutcome: 'promo_refund_required' } });
     rows.set('bookings/H1', { status: 'REFUNDED', memo: 'KEEP' });
-    await recordTerminalBeforeRefund({ db: raw, attempt: acquired.attempt, orderID: 'H1', retryDocIds: [], refundReason: 'PROMO_LIMIT_EXCEEDED', timestamp: 'TS', lockPatch: {} });
+    // 이미 취소·환불됐거나 진행 중인 예약: 아무것도 적지 않고 거절한다 — 부른 쪽은 환불을 보내지 않는다.
+    const again = () => recordTerminalBeforeRefund({ db: raw, attempt: acquired.attempt, orderID: 'H1', retryDocIds: [], refundReason: 'PROMO_LIMIT_EXCEEDED', timestamp: 'TS', lockPatch: { finalOutcome: 'promo_refund_required' } }); // 그 사이 남이 환불을 끝냈으면, 다시 돌아도 환불을 보내지 않는다
+    await expect(again()).rejects.toMatchObject({ code: 'BOOKING_OVER' });
     expect(rows.get('bookings/H1')).toEqual({ status: 'REFUNDED', memo: 'KEEP' });
+    for (const running of [{ status: 'CANCELING' }, { status: 'CONFIRMED', refundOpen: true }]) {
+      rows.set('bookings/H1', { ...running });
+      await expect(again()).rejects.toMatchObject({ code: 'BOOKING_CHANGING' });
+      expect(rows.get('bookings/H1')).toEqual(running);
+    }
+    expect(rows.get('used_paypal_orders/H1')).toMatchObject({ finalOutcome: 'promo_refund_required' });
   });
 });

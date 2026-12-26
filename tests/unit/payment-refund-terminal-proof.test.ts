@@ -10,7 +10,7 @@ vi.mock('@/lib/authFetch', () => ({ authFetch: vi.fn() }));
 
 import { refundPaypalCapture } from '../../api/_shared/paypal-refund.js';
 import { provenFullRefundID } from '../../api/_shared/payment-fulfillment-recovery.js';
-import { classifyCaptureResponse } from '../../src/lib/paymentRecovery';
+import { classifyCaptureResponse, closedCopy } from '../../src/lib/paymentRecovery';
 
 const calls: { headers: Record<string, string> }[] = [];
 function reply(status: number, body: Record<string, unknown>) {
@@ -57,5 +57,20 @@ describe('classifyCaptureResponse — refunded', () => {
     for (const bad of [{ orderID: 'ORD-2' }, { ok: true }, { finalized: false }, { paymentStatus: 'REFUND_PENDING' }, { refundID: '' }, { code: 'DUPLICATE_ORDER' }]) {
       expect(classifyCaptureResponse({ ...proof, ...bad }, 'ORD-1').kind).not.toBe('refunded');
     }
+  });
+});
+
+describe('ORDER_CLOSED — a paid order that is over (2026-12-25)', () => {
+  const body = { ok: false, code: 'ORDER_CLOSED', orderID: 'O', finalized: true, closed: true, paymentStatus: 'CAPTURED', closedAs: 'refunding', error: 'server text' };
+  it('lets the screen go of the order and never says "not charged"', () => {
+    const outcome = classifyCaptureResponse(body, 'O');
+    expect(outcome).toMatchObject({ kind: 'refunded', closedAs: 'refunding' });
+    expect(classifyCaptureResponse(body, 'OTHER').kind).not.toBe('refunded');
+    expect(classifyCaptureResponse({ ...body, closedAs: 'unheard-of' }, 'O')).toMatchObject({ closedAs: 'closed' });
+  });
+  it('speaks the guest\'s language; a visitor who may not be the payer reads nothing about a refund', () => {
+    for (const closedAs of ['refunding', 'unpaid'] as const) expect(new Set(['ko', 'en', 'ja', 'zh'].map((lang) => closedCopy({ message: 'server text', closedAs }, lang))).size).toBe(4);
+    expect(closedCopy({ message: 'server text', closedAs: 'closed' }, 'en')).not.toMatch(/refund/i);
+    expect(closedCopy({ message: 'server text' }, 'ko')).toBe('server text');
   });
 });

@@ -9,6 +9,7 @@ import { adminErrorText } from '@/lib/adminErrorText';
 import { prettyProductLabel } from '@/lib/productLabel';
 import { assignLanes, bookingRange, clockLabel, type ScheduleBooking } from '@/lib/dispatchSchedule';
 import { dispatchLine, dispatchSettled, dispatchState } from '../../../api/_shared/dispatch-state.js';
+import { isClosedBooking } from '../../../api/_shared/admin-cancelled.js';
 import { useNow } from '@/hooks/useNow';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { watchFresh, type LiveState } from '@/lib/watchFresh';
@@ -66,11 +67,6 @@ function detectConflicts(entries: DispatchEntry[]) {
   return conflicts;
 }
 
-function isCancelled(b: BookingDoc): boolean {
-  const s = (b.adminStatus || b.status || '').toLowerCase();
-  return s === 'canceled' || s === 'cancelled';
-}
-
 export default function DispatchTimeline() {
   const now = useNow();
   const [dateOffset, setDateOffset] = useState(0);
@@ -115,7 +111,7 @@ export default function DispatchTimeline() {
       (snap) => {
         const list: Array<BookingDoc & { id: string }> = [];
         snap.forEach((d) => list.push({ id: d.id, ...(d.data() as BookingDoc) }));
-        setLoaded({ date: dateStr, list: list.filter((b) => !isCancelled(b)), error: null });
+        setLoaded({ date: dateStr, list: list.filter((b) => !isClosedBooking(b)), error: null });
       },
       setLive,
       (err) => {

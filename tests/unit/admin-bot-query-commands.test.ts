@@ -74,10 +74,10 @@ describe('admin bot 조회 확장 — 검증노트 불변식 (조용히 틀리�
     expect(body).toMatch(/c\.message\s*\|\|\s*c\.notes\s*\|\|\s*c\.details\s*\|\|\s*c\.route/);
   });
 
-  it('운행: status lowercase 후 canceled 만 제외 (CONFIRMED 하드필터 금지)', () => {
+  it('운행: 취소·전액 환불만 제외 (CONFIRMED 하드필터 금지)', () => {
     const body = src.slice(src.indexOf('function handleUpcomingCommand'), src.indexOf('function handleTrendCommand'));
-    expect(body).toMatch(/adminStatus\s*\|\|\s*b\.status[\s\S]{0,40}toLowerCase\(\)/);
-    expect(body).toMatch(/canceled|cancelled/);
+    expect(body).toMatch(/if \(isClosedBooking\(b\)\) return;/);
+    expect(body).not.toMatch(/['"]confirmed['"]/i);
     // tourDate 문자열 범위 쿼리 사용 (composite index 불필요한 단일필드 range)
     expect(body).toMatch(/where\('tourDate',\s*'>='/);
   });

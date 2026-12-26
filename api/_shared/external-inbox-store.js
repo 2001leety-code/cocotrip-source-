@@ -100,6 +100,7 @@ export async function writeExternalInboxMessage({ db, message, nowMs, now, reten
 /**
  * Session reads and receipt/control writes share one transaction; no private unknown record is prepared.
  * stats.unstarted = how many ordinary messages were dropped because no consultation was open. A count only: no text, number or id.
+ * stats.createdMessages = [] asks for the rows this call stored ({ docId, data }), for the automatic reply in the same request.
  */
 export async function writeExternalInboxMessages({ db, messages, nowMs, now = Date.now, retentionDays, captureStartAtMs, stats = {} }) {
   if (!Array.isArray(messages) || messages.length < 1 || messages.length > 1000) throw invalid('INBOX_BATCH_INVALID');
@@ -205,12 +206,13 @@ export async function writeExternalInboxMessages({ db, messages, nowMs, now = Da
           lastSuccessAtMs: Math.max(commitAtMs, previousReceived), lastReceivedAtMs: Math.max(commitAtMs, previousReceived),
           lastErrorCode: '', captureStartAtMs, retentionDays }, { merge: true });
       }
-      return { created: eligibleFresh.length, duplicate: allowed.length - fresh.length, ignored, unstarted };
+      return { created: eligibleFresh.length, duplicate: allowed.length - fresh.length, ignored, unstarted, rows: committedFresh };
     });
     counts.created += result.created;
     counts.duplicate += result.duplicate;
     counts.ignored += result.ignored;
     stats.unstarted += result.unstarted;
+    if (Array.isArray(stats.createdMessages)) stats.createdMessages.push(...result.rows);
   }
   return counts;
 }

@@ -96,7 +96,7 @@
 
 ### 급한 일 다섯 가지 (`owner_alerts`)
 
-- 취소(`cancellation`), 환불(`refund`), 결제·예약 처리 문제(`payment_issue`), 예약 변경(`booking_change`), 기사 미배정(`driver_unassigned`)은 텔레그램을 보내는 공용 함수가 `owner_alerts`에 `{ kind, createdAtMs }`만 함께 남긴다. 예약번호·이름·연락처·금액·본문은 받지도 저장하지도 않는다. 텔레그램 발송은 그대로다.
+- 취소(`cancellation`), 환불(`refund`), 결제·예약 처리 문제(`payment_issue`), 예약 변경(`booking_change`), 기사 미배정(`driver_unassigned`)은 텔레그램을 보내는 공용 함수가 `owner_alerts`에 `{ kind, createdAtMs }`만 함께 남긴다. 예약번호·이름·연락처·금액·본문은 받지도 저장하지도 않는다. (2026-12-25부터 잠근 예약번호와 짧은 쪽지가 함께 남고, 2026-12-26부터 앱과 겹치는 텔레그램은 앱이 못 알릴 때만 간다: `docs/operator-alerts.md`.)
 - 어떤 알림이 어떤 종류인지는 `api/_shared/owner-alerts.js` 한 곳에서 정한다. 결제 파일은 이 때문에 고치지 않는다.
 - 기록은 2초까지만 기다리고 실패해도 취소·결제·텔레그램을 막지 않는다. 그래서 텔레그램에는 왔는데 앱에는 안 오는 경우가 있을 수 있다. 텔레그램을 끄기 전에 실제 폰에서 종류별 도착을 확인한다.
 - 앱에 가지 않는 것: 기사님 봇의 배차 거절 답(`telegram-webhook-driver.js`), PayPal 화면에서 직접 한 환불 통지, 아침 요약, AI 일정·PDF 오류.

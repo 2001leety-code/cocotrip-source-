@@ -82,6 +82,9 @@ interface ClaimRow {
   whatsapp?: string | null;
   eventDate?: string | null;
   details?: string | null;
+  /** 요청사항의 한국어 번역과, 손님이 고른 것("고른 경로: …"). inquiry-submit.js 가 덧붙인다. */
+  detailsKo?: string | null;
+  chosenKo?: string[] | null;
   region?: string | null;
   theme?: string | null;
   budget?: string | null;
@@ -475,7 +478,9 @@ export default function AdminClaims() {
                           </p>
                         )}
                         {/* 요청사항 — 차터(notes) / tour_custom·bus(details) 폴백 */}
-                        {(row.details || row.notes) && <p className="text-white/50 break-words">요청사항: {row.details || row.notes}</p>}
+                        {Array.isArray(row.chosenKo) && row.chosenKo.map((line) => <p key={line} className="break-words">{line}</p>)}
+                        {row.detailsKo && <p className="whitespace-pre-line break-words text-white/80">요청사항(한국어): {row.detailsKo}</p>}
+                        {(row.details || row.notes) && <p className="text-white/50 break-words">{row.detailsKo ? '손님이 쓴 글' : '요청사항'}: {row.details || row.notes}</p>}
                         {row.planId && (
                           <p className="break-all">플랜: <a href={`/my-plans/${row.planId}`} target="_blank" rel="noopener noreferrer" className="text-cyan-300 underline">{row.planId}</a></p>
                         )}

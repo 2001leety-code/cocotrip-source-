@@ -181,6 +181,7 @@ export async function applyRefundEvent({
   authoritativeCaptureStatus,
   webhookEnvironment,
   refundCurrency,
+  refundStatus = '',
   nowMs,
 }) {
   if (!db) throw new Error('refund-ledger: db required');
@@ -254,6 +255,10 @@ export async function applyRefundEvent({
         detail: { reason: 'duplicate_refund_id', refundId: refundId || null, captureId: captureId || null },
         receivedAtMs: now,
       }, { merge: true });
+      // 처리 중이던 같은 환불이 끝났다는 소식일 수 있다 — 손님 화면이 "처리 중"에 머물지 않게 상태만 새로 적는다.
+      if (refundStatus && bookingData && bookingData.lastRefundId === refundId && bookingData.lastRefundStatus !== 'COMPLETED') {
+        tx.set(bookingDocRef, { lastRefundStatus: refundStatus }, { merge: true });
+      }
       return { applied: false, reason: 'duplicate_refund' };
     }
 
@@ -366,6 +371,7 @@ export async function applyRefundEvent({
       updatedAt: FieldValue.serverTimestamp(),
       lastRefundEventId: eventId,
       lastRefundId: refundId || null,
+      lastRefundStatus: refundStatus || null, // PENDING 이면 아직 끝난 환불이 아니다(손님 화면이 이 값을 본다)
       lastRefundCaptureId: captureId || null,
       lastRefundEnvironment: String(webhookEnvironment || 'live').toLowerCase(),
     };
@@ -646,7 +652,10 @@ export async function applyRefundStatusEvent({
       return { applied: false, reason: 'environment_mismatch', bookingEnvironment: envMatch.bookingEnvironment };
     }
 
-    tx.set(bookingDocRef, updates, { merge: true });
+    // 결과를 모르는 채 스윕이 보고 있는 환불의 번호를 PayPal 이 먼저 알려 왔다 → 적어 둔다. 스윕은 그 번호의 결과를 본 뒤에만 끝내고, 다시 보내지 않는다.
+    const booking = bookingSnap.data() || {};
+    const known = refundId && booking.refundOpen === true && ['CANCELING', 'REFUND_UNKNOWN'].includes(booking.status) && !(booking.refundRequest || {}).refundID;
+    tx.set(bookingDocRef, { ...updates, ...(known ? { refundRequest: { refundID: refundId } } : {}) }, { merge: true });
     if (pendingData) tx.set(pendingDocRef, updates, { merge: true });
 
     tx.set(logRef, {

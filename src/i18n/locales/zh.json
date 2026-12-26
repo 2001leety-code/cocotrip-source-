@@ -1799,8 +1799,7 @@
       "successTitle": "报告已接收",
       "successBody": "感谢您的反馈。我们将审核并改进。",
       "closeBtn": "关闭",
-      "errorPrefix": "错误",
-      "duplicateError": "您已在 24 小时内报告过此行程。"
+      "errorPrefix": "错误"
     },
     "ui": {
       "whyChose": "为什么推荐这里",
@@ -2560,6 +2559,11 @@
     "bmCanceling": "正在取消…",
     "bmResultCanceled": "您的预订已取消。退款通知将发送至您的邮箱。",
     "bmResultPending": "正在确认退款，我们的团队会尽快与您联系。",
+    "bmRefund": "退款",
+    "bmStatusPartlyRefunded": "已部分退款",
+    "bmRefundProcessing": "退款处理中，银行可能需要几天时间。",
+    "bmStatusRefundDelayed": "退款延迟",
+    "bmRefundDelayedNote": "退款尚未成功，我们会重新处理并与您联系。",
     "bmResultError": "出现问题，请稍后重试或联系我们。",
     "bmContact": "需要帮助？cocotripkr@gmail.com",
     "bmCancelConflict": "此预订已处理或已超过可取消时间。已重新加载最新状态。",

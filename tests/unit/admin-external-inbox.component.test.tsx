@@ -472,6 +472,35 @@ describe("company inbox read-only interaction", () => {
     });
     expect(screen.queryByText("LATE PRIVATE BODY")).toBeNull();
   });
+  it("shows the guest's words and the bot's reply in Korean first, with the originals under them", async () => {
+    render(<AdminExternalInbox language="ko" />);
+    await screen.findByText("SYNTHETIC inquiry");
+    network.mockResolvedValueOnce(ok({ ...messageTwo, text: "Is there WiFi in the van?", textKo: "차 안에 와이파이가 있나요?",
+      autoReply: { status: "sent", text: "Our vans have no WiFi.", textKo: "저희 차량에는 와이파이가 없습니다.", language: "en", needsStaff: false, atMs: NOW } }));
+    fireEvent.click(screen.getAllByRole("button", { name: "내용 보기" })[1]);
+    const order = [];
+    for (const text of ["차 안에 와이파이가 있나요?", "Is there WiFi in the van?", "봇의 답장", "저희 차량에는 와이파이가 없습니다.", "Our vans have no WiFi.", "봇이 보냈습니다."]) order.push(await screen.findByText(text));
+    for (let index = 1; index < order.length; index += 1) expect(order[index - 1].compareDocumentPosition(order[index]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText(adminExternalInboxCopy.ko.noTranslation)).toBeNull();
+  });
+  it("says so when there is no translation, and never shows unsent words as the bot's reply", async () => {
+    render(<AdminExternalInbox language="ko" />);
+    await screen.findByText("SYNTHETIC inquiry");
+    network.mockResolvedValueOnce(ok({ ...messageTwo, text: "Can I get a discount?",
+      autoReply: { status: "handed", text: "UNSENT WORDS", textKo: "UNSENT KOREAN", language: "en", needsStaff: true, atMs: NOW } }));
+    fireEvent.click(screen.getAllByRole("button", { name: "내용 보기" })[1]);
+    await screen.findByText(adminExternalInboxCopy.ko.noTranslation);
+    expect(screen.getByText(adminExternalInboxCopy.ko.botReplyStatus.handed)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/UNSENT/);
+  });
+  it("says why a message about health or a diet has no translation", async () => {
+    render(<AdminExternalInbox language="ko" />);
+    await screen.findByText("SYNTHETIC inquiry");
+    network.mockResolvedValueOnce(ok({ ...messageTwo, text: "I have a peanut allergy", notForAi: true }));
+    fireEvent.click(screen.getAllByRole("button", { name: "내용 보기" })[1]);
+    await screen.findByText(adminExternalInboxCopy.ko.notForAi);
+    expect(screen.queryByText(adminExternalInboxCopy.ko.noTranslation)).toBeNull();
+  });
   it("uses a fixed error for expired details and keeps the summary available", async () => {
     render(<AdminExternalInbox language="ko" />);
     await screen.findByText("SYNTHETIC inquiry");

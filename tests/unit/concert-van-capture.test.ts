@@ -100,7 +100,7 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
     expect((await call()).status).toBe(202);
     expect((await call({ ...LIES, memo: 'other', tourDate: '2031-01-01' })).status).toBe(200);
     expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject(expectedDoc(code));
-    expect(provider.calls).toHaveLength(1);
+    expect(provider.calls.filter((c) => c.method === 'POST')).toHaveLength(1);
   });
 
   // 24 h before: return = the 18:00 show, round trip = the 14:30 pickup, both 2 January KST.
@@ -328,9 +328,10 @@ describe.each([RETURN, ROUND] as const)('%s', (code) => {
     for (let i = 0; i < 3; i++) db.failNext('bookings/');
     expect((await call()).status).toBe(202);
     at(line + 3_600_000);
+    provider.push({ method: 'GET', reply: { status: 200, body: completedOrder(ORDER, '74.00') } }); // an hour later: is the money still here?
     expect((await call()).status).toBe(200);
     expect(db.rows.get(`bookings/${ORDER}`)).toMatchObject(expectedDoc(code));
-    expect(provider.calls).toHaveLength(1);
+    expect(provider.calls.map((c: { method: string }) => c.method)).toEqual(['POST', 'GET']);
   });
 
   it('an e-mail that is not text cannot break the booking after the payment', async () => {

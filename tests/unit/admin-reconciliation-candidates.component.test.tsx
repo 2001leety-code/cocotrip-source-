@@ -55,6 +55,15 @@ async function renderPage(scan: unknown = SCAN) {
 
 describe('AdminReconciliation — stuck post-payment steps', () => {
   const stuck = { bookingId: 'ORD-STUCK', updatedAt: '2026-08-02T00:00:00.000Z', bookingFound: true, bookingStatus: 'CONFIRMED', productLabel: '공항 픽업/이동', tourDate: '2026-08-01', isTest: true };
+  it('a booking stopped because the time is full can be taken from the list', async () => {
+    await renderPage({ ok: true, data: { ...EMPTY.data, stuckRetries: [{ ...stuck, bookingId: 'ORD-FULL', isTest: false, seatFull: true }] } });
+    const box = await screen.findByTestId('stuck-retries');
+    expect(box.textContent).toContain('자리가 찼거나');
+    fetchMock.mockResolvedValue(json({ ok: true, data: { replayed: true } }));
+    fireEvent.click(within(box).getByRole('button', { name: '이 예약 받기' }));
+    await waitFor(() => expect(fetchMock.mock.calls[1][0]).toBe('/api/admin-replay-booking-notifications'));
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ bookingId: 'ORD-FULL' });
+  });
   it('names the bookings behind the ops center count, with no send button', async () => {
     await renderPage({ ok: true, data: { ...EMPTY.data, stuckRetries: [stuck] } });
     const box = await screen.findByTestId('stuck-retries');

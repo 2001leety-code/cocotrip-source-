@@ -24,6 +24,7 @@ import { notify } from './_shared/notify.js';
 import { settleAlert } from './_shared/after-response.js';
 import { alertPaymentError } from './_shared/payment-error-alert.js';
 import { paymentAlertText, usdText } from './_shared/payment-alert-text.js';
+import { followSeatAlert, hasNoSeat, isSettleRun, seatAlertName, seatCheckBroke, seatWaitPatch, settleWillFollow, watchForSecondPayment } from './_shared/payment-settle.js';
 import { buildCartChildBookings, cartLineUsdAmounts } from './_shared/cart-capture.js';
 import { confirmSlotLock, readSlotFields } from './_shared/slot-capacity.js';
 import { toMinorUnits, verifyCaptureIntegrity } from './_shared/paypal-capture-verify.js';
@@ -31,8 +32,9 @@ import { recordPaymentReview, buildPaymentReviewResponse } from './_shared/payme
 import { internalApiBase } from './_shared/internal-base-url.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import {
-  isSameOrderProven, isOtherMember, mustHideContact, isGuestOrder, findLaterPaidOrder, lockPaymentStatus, isLegacyOpenSnapshot, verifyBearerUid, validateIntent, acquirePaymentAttempt, reconcileCapture, summarizeVerifiedCapture,
-  persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, makeRetryPersister, recordProcessorResult, updateAttempt,
+  closeOver, closedAsOf, answerFromBooking, SEAT_FULL, refundedInFull, mayShowOrderDetails, withoutOrderDetails,
+  isSameOrderProven, isOtherMember, mustHideContact, isGuestOrder, findLaterPaidOrder, waitsForOperator, seatStageHeld, paymentState, isLegacyOpenSnapshot, verifyBearerUid, validateIntent, acquirePaymentAttempt, reconcileCapture, endsWithoutPaypal, summarizeVerifiedCapture,
+  persistBookingsAtomically, shouldDispatchRetry, releaseHeldIntents, holdUnpaidBookings, notTaken, wasRefused, makeRetryPersister, recordProcessorResult, updateAttempt,
   releaseAttemptClaim, discardAttempt, finalizeAttempt, pendingPaymentResponse, notCapturedResponse, withBackoff,
   resolveAbsentAttempt, orderVoidedResponse, fetchPaypalOrder, replaceAttemptIntent,
 } from './_shared/payment-fulfillment-recovery.js';
@@ -54,13 +56,15 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') { res.writeHead(405, JSON_CORS); return res.end(JSON.stringify(_err('Method not allowed', 'METHOD_NOT_ALLOWED'))); }
 
   // 🔴 켜기 전에 docs/KNOWN-RISKS.md §12 "장바구니를 켜기(FEATURE_CART) 전에 꼭 고칠 일"을 먼저 고친다.
-  if (!featureEnabled(process.env.FEATURE_CART)) {
+  //   The settle sweep (2026-12-25) still finishes a cart that was charged before the switch went off.
+  const settling = isSettleRun(req);
+  if (!settling && !featureEnabled(process.env.FEATURE_CART)) {
     res.writeHead(404, JSON_CORS);
     return res.end(JSON.stringify(_err('Cart checkout not enabled', 'CART_DISABLED')));
   }
 
   // r22: claimed attempt not yet handed to the capture POST — an unexpected exception deletes an UNPROVEN request's record.
-  const preCapture = { attempt: null, proven: false, orderID: null, mayCharge: false, trip: null };
+  const preCapture = { db: null, attempt: null, proven: false, orderID: null, mayCharge: false, trip: null };
   try {
     let body = req.body;
     if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
@@ -78,6 +82,7 @@ export default async function handler(req, res) {
     }
 
     const db = initAdminDb('captureCartOrder');
+    preCapture.db = db;
     if (!db) throw new Error('Firestore unavailable — check FIREBASE_* env vars');
 
     // 0. cart_orders 스냅샷 로드 (서버 재계산 SSOT — 라인 amount + 합계 신뢰원).
@@ -130,6 +135,8 @@ export default async function handler(req, res) {
       res.writeHead(409, JSON_CORS);
       return res.end(JSON.stringify(_err(intentErr.message, intentErr.code || 'RECOVERY_INTENT_INVALID')));
     }
+    /** 끝난 주문의 환불 사실은 그 주문의 손님에게만 말한다(같은 브라우저를 다른 사람이 쓸 수 있다). */
+    const hideClosed = (answer, whose, later) => ((answer.code !== 'ORDER_CLOSED' && answer.reviewReason !== 'cancel_running') || mayShowOrderDetails({ snapshot, intent: whose, askerUid: verifiedUid, later }) ? answer : withoutOrderDetails(answer));
     const acquired = await acquirePaymentAttempt({
       db, orderID, flow: 'cart', environment: isSandbox ? 'sandbox' : 'live', requestKey: `${orderID}-cart-cap`, intent, userEmail, product: 'cart',
       createIfMissing: !reconcileOnly, allowRecovery: sameOrderProven, intentProven: sameOrderProven, // r22 S1
@@ -166,9 +173,13 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify(_err('Order already processed', 'DUPLICATE_ORDER')));
     }
     if (acquired.kind === 'finalized') {
-      const stored = acquired.lock.finalResponse || { status: 200, body: _ok({ orderID, message: 'Cart booking already confirmed.' }) };
+      let stored = acquired.lock.finalResponse || { status: 200, body: _ok({ orderID, message: 'Cart booking already confirmed.' }) };
+      try { stored = (await answerFromBooking({ db, orderID, flow: 'cart', lock: acquired.lock, childIDs: snapshot.lines.map((line, i) => `${orderID}__${line.lineId || `L${i}`}`) })) || stored; } catch (readErr) {
+        console.warn('[captureCartOrder] bookings not readable on replay — answered as checking:', orderID, readErr.message);
+        stored = { status: 202, body: pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState(acquired.lock) }) };
+      }
       res.writeHead(stored.status || 200, JSON_CORS);
-      return res.end(JSON.stringify({ ...stored.body, replayed: true }));
+      return res.end(JSON.stringify({ ...hideClosed(stored.body, acquired.lock.intent, true), replayed: true }));
     }
     if (acquired.kind === 'duplicate') {
       if (acquired.lock.reviewQuarantined === true) {
@@ -183,7 +194,7 @@ export default async function handler(req, res) {
     }
     if (acquired.kind === 'in_progress') {
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: acquired.lock.captureVerified ? 'CAPTURED' : 'CAPTURE_UNKNOWN', inProgress: true })));
+      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState(acquired.lock), inProgress: true })));
     }
     if (acquired.kind === 'cross_flow') {
       res.writeHead(400, JSON_CORS);
@@ -208,6 +219,7 @@ export default async function handler(req, res) {
     // 🔴 2026-12-20: a record written before this change can hold ANOTHER member's input — never replayed (same rule as the single flow).
     const savedByOther = !!attempt.recovering && isOtherMember(snapshot, attempt.lock.intent && attempt.lock.intent.uid);
     if (savedByOther && !noPostYet) {
+      if (attempt.lock.settleOpen === true) await updateAttempt(attempt, { settleOpen: false }).catch(() => {}); // the operator decides — not the settle sweep
       await releaseAttemptClaim(attempt);
       await settleAlert(throttledTelegramAlert({
         key: `cart-other-member-${orderID}`, channel: 'admin', severity: 'critical',
@@ -215,7 +227,7 @@ export default async function handler(req, res) {
         context: { orderID },
       }));
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: lockPaymentStatus(attempt.lock) })));
+      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState(attempt.lock), review: true })));
     }
     //   r23: only an EXPLICIT false is unproven (pre-r22 records without the field replay like main). Cart inputs carry no coupon.
     if (noPostYet && reconcileOnly && (attempt.lock.intentProven === false || savedByOther)) {
@@ -233,9 +245,10 @@ export default async function handler(req, res) {
       }
     }
     const savedEmail = attempt.recovering && !beforePost ? ((attempt.lock.intent.body && attempt.lock.intent.body.userEmail) || '') : userEmail;
+    const bookingIDs = snapshot.lines.map((line, i) => `${orderID}__${line.lineId || `L${i}`}`);
     let accessToken; let PAYPAL_BASE_URL;
     try {
-      ({ accessToken, baseUrl: PAYPAL_BASE_URL } = await getPaypalAccessToken(isSandbox));
+      if (!(await endsWithoutPaypal(attempt, bookingIDs).catch(() => false))) ({ accessToken, baseUrl: PAYPAL_BASE_URL } = await getPaypalAccessToken(isSandbox));
     } catch (tokenErr) {
       // no POST happened — r21: proven = release the claim (same-order retry); unproven = delete (no stranger's record left)
       if (sameOrderProven) await releaseAttemptClaim(attempt);
@@ -276,7 +289,7 @@ export default async function handler(req, res) {
       return null;
     };
     const refuseCharge = async () => (await blockedTrip() ? 'DATE_UNAVAILABLE' : null);
-    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: lookupOnly || !!laterPaid, refuseCharge });
+    const reconciled = await reconcileCapture({ attempt, orderID, baseUrl: PAYPAL_BASE_URL, accessToken, postCapture, forbidPost: lookupOnly || !!laterPaid, refuseCharge, settling, bookingIDs });
     if (reconciled.state === 'not_captured') {
       // r19: tombstone (claim-checked). A failed void is never answered NOT_CAPTURED — UNKNOWN keeps the lock.
       //   r20: tombstone only with same-order proof; without it the attempt is just deleted (orderID alone voids nothing).
@@ -301,16 +314,19 @@ export default async function handler(req, res) {
       }
     }
     if (reconciled.state !== 'captured') {
+      const paidBefore = !!(attempt.lock || {}).captureVerified; // 돈은 받은 것을 봤고, 지금도 그대로인지만 못 봤다
+      const moneyMovedAs = reconciled.moneyMovedAs || (attempt.lock || {}).moneyMovedAs; // 이번에 PayPal 이 답하지 않았으면 지난번에 본 것
       console.error('[captureCartOrder] capture result UNKNOWN — lock retained:', orderID, reconciled.reason);
-      await updateAttempt(attempt, { ...(reconciled.sent ? { captureState: 'unknown' } : {}), lastUnknownReason: reconciled.reason || 'unknown', lastUnknownAtMs: Date.now() }).catch(() => {});
+      await updateAttempt(attempt, { ...(reconciled.sent && !paidBefore ? { captureState: 'unknown' } : {}), lastUnknownReason: reconciled.reason || 'unknown', lastUnknownAtMs: Date.now(), ...(reconciled.moneyMovedAs ? { moneyMovedAs: reconciled.moneyMovedAs } : {}) }).catch(() => {});
+      if (reconciled.moneyMovedAs) await holdUnpaidBookings({ db, attempt, bookingIDs, timestamp: FieldValue.serverTimestamp() }).catch((e) => console.error('[captureCartOrder] unpaid bookings not held:', orderID, e.message));
       await releaseAttemptClaim(attempt);
-      await settleAlert(throttledTelegramAlert({
+      if (laterPaid || !(settling || await settleWillFollow(db, orderID))) await settleAlert(throttledTelegramAlert({
         key: `cart-capture-unknown-${orderID}`, channel: 'admin', severity: 'warning',
-        message: paymentAlertText('paymentUnknown', { ref: orderID, trip: snapshot, tech: ['CAPTURE_UNKNOWN', reconciled.reason] }),
+        message: paymentAlertText(moneyMovedAs ? 'paidMoneyGone' : !paidBefore ? 'paymentUnknown' : attempt.lock.bookingDurable ? 'afterPaymentStuck' : 'bookingNotSaved', { ref: orderID, trip: snapshot, tech: ['CAPTURE_UNKNOWN', reconciled.reason] }),
         context: { orderID, reason: reconciled.reason },
       }));
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: 'CAPTURE_UNKNOWN' })));
+      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', ...(paidBefore && !moneyMovedAs ? paymentState(attempt.lock) : { paymentStatus: 'CAPTURE_UNKNOWN', moneyMoved: !!moneyMovedAs }) })));
     }
     const capture = reconciled.capture || null;
     const stored = reconciled.verified || null;
@@ -332,6 +348,13 @@ export default async function handler(req, res) {
     //      돈은 이미 캡처됐으므로 일반 실패로 버리지 않는다(사용자 재결제 = 이중청구).
     //      자동환불도 하지 않는다 — 운영자 판단(cocotrip-money-safety).
     const expectedMinor = toMinorUnits(snapshot.usdAmount, 'USD');
+    if (!stored && attempt.recovering && refundedInFull(reconciled, expectedMinor)) {
+      // 예약을 저장하기 전에 이미 전액 돌려드린 결제 — 예약도 알림도 없다(단건과 같음).
+      console.warn('[captureCartOrder] refunded before a booking was made — closed:', orderID);
+      const closedBody = await closeOver(attempt, { orderID, flow: 'cart', finalOutcome: 'refunded_before_booking', closedAs: 'refunded' });
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify(hideClosed(closedBody, intent, true)));
+    }
     const verdict = stored
       ? { ok: !stored.pending, pending: stored.pending, code: stored.pending ? 'CAPTURE_PENDING' : undefined, detail: 'replayed verified capture', captureID, amountMinor: stored.amountMinor, currency: stored.currency }
       : verifyCaptureIntegrity({ capture, expectedAmountMinor: expectedMinor, expectedCurrency: 'USD' });
@@ -340,13 +363,14 @@ export default async function handler(req, res) {
       //   격리하면 booking doc 이 없어 홀드 해제 webhook 이 예약을 못 찾음 → 돈만 정산되고 예약 없음.
       //   → 기존대로 예약 확정 진행하고 정산 대기만 기록/알림.
       console.warn('[captureCartOrder] capture PENDING (정산 대기) — 예약 진행:', orderID, verdict.detail);
-      await settleAlert(throttledTelegramAlert({
+      if (!attempt.lock.heldToldAtMs) await settleAlert(throttledTelegramAlert({
         key: `cart-capture-pending-${orderID}`,
         channel: 'admin',
         severity: 'warning',
         message: paymentAlertText('paymentHeld', { ref: orderID, trip: snapshot, tech: [captureID, verdict.code, verdict.detail] }),
         context: { orderID, captureID, code: verdict.code },
       }));
+      await updateAttempt(attempt, { heldToldAtMs: Date.now() }).catch(() => {});
     } else if (!verdict.ok) {
       // durable 기록이 최우선 — 캡처된 돈의 유일한 SSOT.
       let reviewRecorded = false;
@@ -380,7 +404,7 @@ export default async function handler(req, res) {
         }),
         context: { orderID, captureID, code: verdict.code, reviewRecorded },
       }).catch((e) => { console.error('[captureCartOrder] mismatch 알림 실패:', e?.message); });
-      await updateAttempt(attempt, { status: 'captured', captureState: 'captured', reviewQuarantined: true, captureID, claimUntil: 0 }).catch(() => {});
+      await updateAttempt(attempt, { status: 'captured', captureState: 'captured', reviewQuarantined: true, captureID, claimUntil: 0, settleOpen: false, moneyMovedAs: notTaken(capture) }).catch(() => {});
 
       // 202 Accepted — 예약 미확정. retryable:false (재결제 = 이중청구).
       // paymentCaptured 는 실제 capture status 파생 (돈 안 움직인 verdict 에 "결제됨" 이라 하지 않음).
@@ -425,7 +449,7 @@ export default async function handler(req, res) {
       const batchErr = persisted.error || new Error('unknown');
       await updateAttempt(attempt, { status: 'captured', captureState: 'captured', captureVerified, captureID }).catch(() => {});
       await releaseAttemptClaim(attempt);
-      await settleAlert(throttledTelegramAlert({
+      if (!(settling || await settleWillFollow(db, orderID))) await settleAlert(throttledTelegramAlert({
         key: `cart-bookings-write-fail-${orderID}`,
         channel: 'admin',
         severity: 'critical',
@@ -434,7 +458,7 @@ export default async function handler(req, res) {
       }));
       console.error('[captureCartOrder] mandatory persistence failed → fan-out 스킵(유령예약 방지):', orderID);
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: 'CAPTURED' })));
+      return res.end(JSON.stringify(pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified, stages, seatToldAtMs: attempt.lock.seatToldAtMs }) })));
     }
     // 돈을 받은 예약이 막힌 날에 걸렸으면 예약은 그대로 두고 운영자에게 알린다.
     const paidOnBlocked = await blockedTrip();
@@ -453,51 +477,94 @@ export default async function handler(req, res) {
     //   뒤에만 — 예약이 없는데 좌석만 차지하면 정원이 영구 오염된다(단건 bookingWriteOk 게이트 동형).
     //   slot 필드가 없는 라인(차터 등)은 readSlotFields 가 null → 스킵 = 기존 동작.
     //   실패해도 응답은 성공이다 — 돈은 이미 캡처됐고 예약도 확정됐다. 운영자 알림으로 남긴다.
+    const fullLines = []; // 자리가 없던 줄 — 그 줄만 확인 메일을 멈춘다
+    const seatTold = []; // 그 줄의 알림이 갔는가
+    let seatBroke = false;
+    let seatWaits = false; // 남은 자리를 다른 손님이 결제하는 중인 줄이 있다 — 다른 줄은 마저 확정하고 기다린다
+    // 알림이 다 갔으면 적는다(스윕이 다시 알리지 않는다). 지난 실행에서 알린 줄은 이미 적혀 있다. 하나라도 못 갔으면 비워 둬 스윕이 알린다.
+    const noteSeatTold = async () => {
+      if (!seatTold.length) return;
+      const allSent = (await Promise.all(seatTold)).every((sent) => sent && sent.ok && sent.alerted);
+      const earlierTold = seatTold.length === fullLines.length || !!(attempt.lock || {}).seatToldAtMs;
+      await updateAttempt(attempt, { seatToldAtMs: allSent && earlierTold ? Date.now() : null });
+    };
     if (batchOk) {
-      for (const line of snapshot.lines) {
+      for (const [index, line] of snapshot.lines.entries()) {
         const slot = readSlotFields(line && line.booking);
         if (!slot) continue;
         const stageKey = `slot_${line.lineId || 'L0'}`;
-        if (stages[stageKey]) {
-          if (stages[stageKey].state === 'started') {
-            await settleAlert(throttledTelegramAlert({ key: `cart-slot-AMBIGUOUS-${orderID}-${stageKey}`, channel: 'admin', severity: 'high', message: paymentAlertText('seatUnknown', { ref: orderID, trip: { productType: line.productType }, facts: [['날짜', slot.date], ['인원', `${slot.pax}명 (정원 ${slot.capacity}명)`]], tech: ['SLOT_AMBIGUOUS', line.lineId] }), context: { orderID, lineId: line.lineId || null } }));
-          }
-          continue;
-        }
+        if (stages[stageKey] && stages[stageKey].state === 'failed' && seatStageHeld(stages[stageKey])) fullLines.push(`${orderID}__${line.lineId || `L${index}`}`);
+        // 2026-12-25: an unfinished line is run again — confirmSlotLock(lineKey) counts one order's line once.
+        if (stages[stageKey] && stages[stageKey].state !== 'started') continue;
+        const marked = await withBackoff(() => markStage(stageKey, { state: 'started' }));
+        if (!marked.ok && marked.error?.code === 'CLAIM_LOST') continue; // another worker owns this order and confirms its seats
         try {
-          await markStage(stageKey, { state: 'started' });
-        } catch (markErr) {
-          console.error('[captureCartOrder] slot stage marker failed — confirm skipped (ambiguity guard):', markErr.message);
-          continue;
-        }
-        try {
-          await confirmSlotLock({
-            adminDb: db,
-            tourId: slot.tourId,
-            date: slot.date,
-            slotId: slot.slotId,
-            pax: slot.pax,
-            capacity: slot.capacity,
-            orderId: orderID,
+          // 단건과 같다: 잠깐의 저장 오류만 다시 하고, 정해진 답(SLOT_*)은 다시 묻지 않는다.
+          const confirmedSeat = await withBackoff(async () => {
+            try {
+              return await confirmSlotLock({
+                adminDb: db,
+                tourId: slot.tourId,
+                date: slot.date,
+                slotId: slot.slotId,
+                pax: slot.pax,
+                capacity: slot.capacity,
+                orderId: orderID,
+                lineKey: stageKey,
+                bookingId: `${orderID}__${line.lineId || `L${index}`}`,
+                lockKey: slot.lockKey,
+                late: settling || attempt.recovering,
+              });
+            } catch (error) {
+              if (String(error?.code || '').startsWith('SLOT_')) return { refused: error };
+              throw error;
+            }
           });
+          if (!confirmedSeat.ok) throw confirmedSeat.error;
+          if (confirmedSeat.value?.refused) throw confirmedSeat.value.refused;
           console.log('[captureCartOrder] slot confirmed:', { orderID, tourId: slot.tourId, date: slot.date, slot: slot.slotId, pax: slot.pax });
-          await markStage(stageKey, { state: 'completed' }).catch(() => {});
+          await markStage(stageKey, { state: 'completed', code: '' }).catch(() => {});
         } catch (slotErr) {
-          const code = slotErr.code || 'SLOT_CONFIRM_FAILED';
+          let code = slotErr.code || 'SLOT_CONFIRM_FAILED';
           console.error('[captureCartOrder] slot confirm failed:', code, slotErr.message);
-          await markStage(stageKey, { state: 'failed', code }).catch(() => {});
-          await settleAlert(throttledTelegramAlert({
+          if (code === 'SLOT_HELD_BY_OTHER') { // 단건과 같다: 남은 자리를 다른 손님이 결제하는 중 — 길어야 10분 뒤 스윕이 이어서 정한다
+            if (!(settling || await settleWillFollow(db, orderID))) await settleAlert(throttledTelegramAlert({
+              key: `cart-slot-confirm-${code}-${orderID}-${stageKey}`, channel: 'admin', severity: 'high',
+              message: paymentAlertText('seatNotConfirmed', { ref: orderID, trip: { productType: line.productType }, facts: [['날짜', slot.date]], tech: [code, line.lineId] }), context: { orderID, code },
+            }));
+            seatWaits = true;
+            continue;
+          }
+          if (seatCheckBroke(code) && (settling || await settleWillFollow(db, orderID))) { seatBroke = true; continue; } // 단건과 같다: 저장 오류는 스윕이 다시 한다
+          if (seatCheckBroke(code) && seatStageHeld(stages[stageKey])) code = stages[stageKey].code; // as in the single flow: "no seat" never turns into "confirmed"
+          // Before the alert, as in the single flow. This line's alert is not out yet, also when another line's was (seatToldAtMs).
+          const noSeat = hasNoSeat(code);
+          const noted = noSeat ? await withBackoff(() => updateAttempt(attempt, { stages: { [stageKey]: { state: 'started', code, atMs: Date.now() } }, seatToldAtMs: null })) : { ok: true };
+          if (noSeat) fullLines.push(`${orderID}__${line.lineId || `L${index}`}`);
+          if (!noted.ok && (settling || await settleWillFollow(db, orderID))) { seatBroke = true; continue; } // 표시를 못 적었으면 아직 알리지 않는다: 스윕이 다시 하고 그때 알린다
+          const telling = throttledTelegramAlert({
             key: `cart-slot-confirm-${code}-${orderID}-${stageKey}`,
             channel: 'admin',
             severity: 'critical',
-            message: paymentAlertText(code === 'SLOT_FULL_AT_CAPTURE' ? 'seatFull' : 'seatNotConfirmed', {
+            message: paymentAlertText(seatAlertName(code), {
               ref: orderID, trip: { productType: line.productType }, facts: [['날짜', slot.date], ['인원', `${slot.pax}명 (정원 ${slot.capacity}명)`]],
               tech: [code, line.lineId, `${slot.tourId} / ${slot.slotId}`, (slotErr.message || '').slice(0, 200)],
             }),
             context: { orderID, lineId: line.lineId || null, tourId: slot.tourId, date: slot.date, slotId: slot.slotId, pax: slot.pax, capacity: slot.capacity, code },
-          }));
+          });
+          if (noSeat) seatTold.push(telling);
+          await settleAlert(telling);
+          await markStage(stageKey, { state: 'failed', code }).catch(() => {}); // after the alert, as in the single flow
         }
       }
+    }
+
+    await settleAlert(noteSeatTold());
+    if (seatWaits || seatBroke) {
+      if (seatWaits) await updateAttempt(attempt, seatWaitPatch(attempt.lock)).catch(() => {});
+      await releaseAttemptClaim(attempt);
+      res.writeHead(202, JSON_CORS);
+      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified }), review: fullLines.length > 0 || waitsForOperator(attempt.lock) }), reviewReason: seatWaits ? 'seat_wait' : 'seat_check' }));
     }
 
     // 5. 라인별 booking-processor fan-out (payload.orderID=childOrderID, retryDocId=childOrderID). Held intents
@@ -507,19 +574,22 @@ export default async function handler(req, res) {
     const timestamp = FieldValue.serverTimestamp();
     let retryStatus;
     try {
-      retryStatus = await releaseHeldIntents({ db, attempt, timestamp, intents: children.map((child) => ({ retryDocId: child.retryDocId, bookingId: child.childOrderID })) });
+      retryStatus = await releaseHeldIntents({ db, attempt, timestamp, holdForSeat: fullLines, intents: children.map((child) => ({ retryDocId: child.retryDocId, bookingId: child.childOrderID })) });
     } catch (releaseErr) {
       console.error('[captureCartOrder] held intent release failed — fan-out skipped (202):', releaseErr.message);
       if (releaseErr.code !== 'CLAIM_LOST') await releaseAttemptClaim(attempt);
+      // 모든 줄이 취소됐거나 취소하는 중이면 "예약을 저장하는 중"이라고 하지 않는다.
+      const now = releaseErr.code === 'BOOKING_CHANGING' ? await answerFromBooking({ db, orderID, flow: 'cart', lock: { ...attempt.lock, captureVerified }, childIDs: bookingIDs }).catch(() => null) : null;
       res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: 'CAPTURED' }), reviewReason: releaseErr.code === 'CLAIM_LOST' ? 'claim_lost' : 'intent_release_failed' }));
+      if (now && now.body.reviewReason === 'cancel_running') return res.end(JSON.stringify(hideClosed(now.body, intent, attempt.recovering)));
+      return res.end(JSON.stringify({ ...pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified }), review: fullLines.length > 0 || waitsForOperator(attempt.lock) }), reviewReason: releaseErr.code === 'CLAIM_LOST' ? 'claim_lost' : 'intent_release_failed' }));
     }
     const stoppedLines = children.filter((child) => retryStatus[child.retryDocId] === 'stopped');
     if (stoppedLines.length > 0) {
       console.warn('[captureCartOrder] stopped child bookings not dispatched:', orderID, stoppedLines.map((c) => c.childOrderID));
       // 멈춘 예약의 몫만 적는다 — 장바구니 전체 금액을 적으면 정상 예약까지 환불할 수 있다.
       const sum = (pick) => stoppedLines.reduce((total, c) => total + (Number(pick(c)) || 0), 0);
-      await settleAlert(throttledTelegramAlert({
+      if (!wasRefused(attempt.lock)) await settleAlert(throttledTelegramAlert({ // PayPal 이 거절해 돈이 없으면 돌려줄 것도 없다
         key: `cart-booking-stopped-at-release-${orderID}`, channel: 'admin', severity: 'high',
         message: paymentAlertText(stoppedLines.length < children.length ? 'paidOnStoppedCartItem' : 'paidOnStoppedBooking', {
           ref: orderID,
@@ -531,12 +601,13 @@ export default async function handler(req, res) {
       }));
     }
     if (stoppedLines.length === children.length) {
-      const stoppedBody = { ...pendingPaymentResponse({ orderID, flow: 'cart', paymentStatus: 'CAPTURED' }), bookingStatus: 'BOOKING_STOPPED', reviewReason: 'booking_stopped' };
-      await finalizeAttempt(attempt, { finalOutcome: 'booking_stopped', finalResponse: { status: 202, body: stoppedBody } }).catch(() => {});
-      res.writeHead(202, JSON_CORS);
-      return res.end(JSON.stringify(stoppedBody));
+      const over = await answerFromBooking({ db, orderID, flow: 'cart', lock: attempt.lock, childIDs: children.map((child) => child.childOrderID) }).catch(() => null);
+      const stoppedBody = await closeOver(attempt, { orderID, flow: 'cart', finalOutcome: 'booking_stopped', closedAs: (over && over.body.closedAs) || 'cancelled' });
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify(hideClosed(stoppedBody, intent, attempt.recovering)));
     }
-    await Promise.allSettled(children.filter((child) => shouldDispatchRetry(retryStatus[child.childOrderID])).map(async (child) => {
+    //   A settle run only opens the intents: processor-retry-sweep sends them (it does not fit in the cron's time).
+    if (!settling) await Promise.allSettled(children.filter((child) => shouldDispatchRetry(retryStatus[child.childOrderID])).map(async (child) => {
       const result = await triggerBookingProcessor({
         db, siteUrl, payload: child.processorPayload, source: 'captureCartOrder', notify, retryDocId: child.retryDocId,
         persistRetry: makeRetryPersister({ db, timestamp }),
@@ -545,6 +616,14 @@ export default async function handler(req, res) {
         console.error('[captureCartOrder] processor state persist failed:', child.childOrderID, e.message);
       });
     }));
+
+    if (children.some((child) => retryStatus[child.retryDocId] === SEAT_FULL)) {
+      // 자리가 없는 줄이 있다 — 장바구니 전체를 "확정"이라고 하지 않는다(단건과 같다). 자리가 있는 줄의 확인 메일은 위에서 나갔다.
+      const seatBody = { ...pendingPaymentResponse({ orderID, flow: 'cart', ...paymentState({ captureVerified }), review: true }), reviewReason: SEAT_FULL };
+      await finalizeAttempt(attempt, { ...(attempt.recovering ? watchForSecondPayment() : {}), ...followSeatAlert(), finalOutcome: SEAT_FULL, finalResponse: { status: 202, body: seatBody } }).catch(() => {});
+      res.writeHead(202, JSON_CORS);
+      return res.end(JSON.stringify(seatBody));
+    }
 
     // 6. 응답 (+ minimal replay record for later authorized same-order calls — no contact data).
     const successBody = _ok({
@@ -557,6 +636,7 @@ export default async function handler(req, res) {
     });
     successBody.finalized = true;
     await finalizeAttempt(attempt, {
+      ...(attempt.recovering ? watchForSecondPayment() : {}),
       finalOutcome: 'confirmed',
       finalResponse: { status: 200, body: { ok: true, finalized: true, data: { orderID, lineCount: children.length, amount: capturedUsd, currency: 'USD', message: 'Cart booking confirmed.' } } },
     }).catch((e) => { console.error('[captureCartOrder] finalize marker failed (bookings durable; replay-safe):', e.message); });
@@ -570,6 +650,7 @@ export default async function handler(req, res) {
     }
     const beforeMoney = !preCapture.mayCharge && !preCapture.proven;
     await alertPaymentError(err, {
+      quiet: settling || await settleWillFollow(preCapture.db, preCapture.orderID),
       source: 'captureCartOrder', alert: beforeMoney ? 'errorBeforeCharge' : 'errorWhileCharging', ref: preCapture.orderID, trip: preCapture.trip, beforeMoney,
     });
     // r22 S3: fixed text — the original message stays in the log only.

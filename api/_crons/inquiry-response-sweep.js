@@ -22,6 +22,7 @@ import {
 } from '../_shared/inquiry-response-delivery.js';
 import {
   automaticallyAcknowledgeInquiry,
+  isUnverifiedGuestInquiry,
   recoverStaleAutomaticInquiryAck,
   retryAutomaticInquiryAck,
 } from '../_shared/inquiry-auto-ack.js';
@@ -118,6 +119,8 @@ export async function inquiryResponseSweepTask(options = {}) {
   const autoAckEnabled = autoAckRequested
     && !autoAckConfigurationError
     && runtimeAutoAckEnabled;
+  // 로그인하지 않은 손님께도 보내기. 위 스위치와 환경변수가 모두 통과했을 때만 읽는다(읽기 실패 = 꺼짐).
+  const includeGuests = autoAckEnabled && await getFailClosedRuntimeFlag(db, 'inquiry_ack_all_guests_enabled');
   const result = {
     ok: true,
     disabled: !workerEnabled && !autoAckEnabled,
@@ -203,6 +206,7 @@ export async function inquiryResponseSweepTask(options = {}) {
           activationAtMs,
           maxAgeMs,
           dailyCap,
+          includeGuests,
           send: options.send,
         });
         accountAutomaticResult(result, automatic);
@@ -224,6 +228,7 @@ export async function inquiryResponseSweepTask(options = {}) {
           activationAtMs,
           maxAgeMs,
           dailyCap,
+          includeGuests,
           send: options.send,
         });
         accountAutomaticResult(result, automatic);
@@ -231,6 +236,35 @@ export async function inquiryResponseSweepTask(options = {}) {
     } catch {
       // 자동 접수용 색인·쿼리 장애가 기존 최종 답변 재시도를 막지 않게 격리한다.
       recordAutomaticAckFailure(result, 'AUTO_ACK_SWEEP_FAILED');
+    }
+  }
+
+  // 로그인하지 않은 손님(2026-12-25). 문의 저장 쪽은 손대지 않는다: 문의 문서에 이미 있는 서버 표식만 보고 고른다.
+  if (includeGuests) {
+    try {
+      const guestSnap = await db.collection('charter_inquiries')
+        .where('createdAt', '>=', new Date(Math.max(Number(activationAtMs), now - Number(maxAgeMs))))
+        .orderBy('createdAt', 'desc')
+        .limit(100)
+        .get();
+      for (const doc of guestSnap.docs) {
+        if (result.autoSent + result.autoDeferred + result.needsOperator >= limit) break;
+        const data = doc.data() || {};
+        if (!isUnverifiedGuestInquiry(data) || (data.ackWorkflow && data.ackWorkflow.deliveryStatus)) continue;
+        result.autoAttempted += 1;
+        const automatic = await automaticallyAcknowledgeInquiry(db, doc.id, {
+          gateEnabled: true,
+          now,
+          activationAtMs,
+          maxAgeMs,
+          dailyCap,
+          includeGuests,
+          send: options.send,
+        });
+        accountAutomaticResult(result, automatic);
+      }
+    } catch {
+      recordAutomaticAckFailure(result, 'AUTO_ACK_GUEST_SWEEP_FAILED');
     }
   }
 
@@ -260,12 +294,33 @@ export async function inquiryResponseSweepTask(options = {}) {
   return result;
 }
 
+/** WhatsApp questions whose automatic reply stopped half way. Never changes the result of the inquiry worker. */
+export async function whatsappAutoReplyWatch({ db = initAdminDb('whatsapp-auto-reply-watch'), notify, now = Date.now } = {}) {
+  if (!db) return { ok: false, code: 'DB_UNAVAILABLE' };
+  // On its own: an alert that fails must not keep words longer than the policy says.
+  const cleaned = await import('../_shared/whatsapp-auto-reply.js').then(m => m.clearUnsentReplies({ db, now }))
+    .catch(() => { console.error('[whatsapp-auto-reply-watch] clean-up failed'); return null; });
+  try {
+    const { alertStuckAutoReplies, buildAutoReplyAlert } = await import('../_shared/whatsapp-auto-reply.js');
+    const send = notify || (await import('../_shared/operator-alerts.js')).notifyOperator.bind(null, 'whatsapp-inbox');
+    const result = await alertStuckAutoReplies({ db, now, alert: async (reason, { count }) => {
+      const receipt = await send(buildAutoReplyAlert({ reason, count, deadline: '', adminUrl: 'https://cocotripkr.com/admin/ai-center' }));
+      return receipt?.ok === true;
+    } });
+    return { ok: cleaned !== null && (result.stuck === 0 || result.alerted), ...result, cleared: cleaned ? cleaned.cleared : 0 };
+  } catch {
+    console.error('[whatsapp-auto-reply-watch] failed');
+    return { ok: false, code: 'WATCH_FAILED' };
+  }
+}
+
 export default async function handler(req, res) {
   const auth = await verifyCronRequest(req);
   if (!auth.ok) {
     return res.status(auth.status).json({ ok: false, code: 'AUTH_REQUIRED', error: auth.error });
   }
   try {
+    await whatsappAutoReplyWatch();
     const result = await inquiryResponseSweepTask();
     return res.status(result.ok ? 200 : 503).json(result);
   } catch (error) {

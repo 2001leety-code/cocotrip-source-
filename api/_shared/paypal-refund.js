@@ -156,6 +156,7 @@ export async function refundPaypalCapture({ captureID, idempotencyKey, refundUSD
       code: 'PAYPAL_REFUND_FAILED',
       error: `PayPal refund ${refundData.status || `HTTP ${res.status}`}: ${refundData.message || refundData.name || ''}`,
       status: 502,
+      httpStatus: res.status,
       outcomeUnknown: !confirmedFailure,
     };
   } catch (e) {

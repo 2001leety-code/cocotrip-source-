@@ -23,8 +23,10 @@ import {
 } from '../_shared/booking-processor-trigger.js';
 import { internalApiBase } from '../_shared/internal-base-url.js';
 import { throttledTelegramAlert } from '../_shared/telegram-throttle.js';
-import { HELD_RETRY_STATUS, HELD_ORPHAN_AGE_MS } from '../_shared/payment-fulfillment-recovery.js';
+import { HELD_RETRY_STATUS, HELD_ORPHAN_AGE_MS, SEAT_FULL, isStoppedBookingStatus } from '../_shared/payment-fulfillment-recovery.js';
+import { heldIsHandled } from '../_shared/payment-settle.js';
 import { verifyCronRequest } from '../_shared/cron-auth.js';
+import { planLateConfirmMail, stopKnownBadAddress, sweepLateConfirmMails } from '../_shared/confirm-mail-resend.js';
 
 const MAX_ATTEMPTS = 5;
 const MAX_BATCH = 10;
@@ -43,6 +45,7 @@ export { HELD_ORPHAN_AGE_MS };
 export function heldOrphanIds(docs, nowMs = Date.now()) {
   return docs.filter((doc) => {
     const data = doc.data() || {};
+    if (data.heldReason === SEAT_FULL) return false; // 자리가 없어 일부러 멈췄고 이미 알렸다
     const updated = data.updatedAt;
     const updatedMs = updated && typeof updated.toMillis === 'function' ? updated.toMillis() : (Date.parse(updated) || 0);
     return nowMs - updatedMs > HELD_ORPHAN_AGE_MS;
@@ -64,8 +67,17 @@ export async function reportHeldOrphans(db, nowMs = Date.now()) {
     if (snap.size < MAX_BATCH) break;
     cursor = snap.docs[snap.size - 1];
   }
+  // 자리가 없어 멈춘 예약이 그 뒤 취소됐으면 할 일이 없다 — 멈춘 목록에 계속 남지 않게 닫는다.
+  for (const doc of docs.filter((item) => (item.data() || {}).heldReason === SEAT_FULL)) {
+    const booking = await db.collection('bookings').doc(doc.id).get().catch(() => null);
+    if (booking && booking.exists && isStoppedBookingStatus((booking.data() || {}).status)) {
+      await doc.ref.update({ status: 'done', outcome: 'booking_stopped', heldReason: null, updatedAt: new Date(nowMs).toISOString() }).catch(() => {});
+    }
+  }
   const orphans = heldOrphanIds(docs, nowMs);
   for (const orderID of orphans) {
+    // 2026-12-25: 끊긴 결제는 payment-settle-sweep 이 이어서 끝낸다(못 끝내면 거기서 알린다). 장바구니 줄 = `주문번호__줄`.
+    if (await heldIsHandled(db, orderID.split('__')[0])) continue;
     await throttledTelegramAlert({
       key: `held-retry-orphan-${orderID}`,
       channel: 'booking',
@@ -99,13 +111,24 @@ export default async function handler(req, res) {
       return [];
     });
 
+    // 못 간 확인 메일을 나중에 다시 보내기(기본 꺼짐). 꺼져 있으면 null 이고 답도 지금까지와 같다.
+    const startedMs = Date.now();
+    const lateMails = async () => {
+      if (Date.now() - startedMs > 30_000) return {}; // cron 60초 가운데 처리기 한 번(25초)이 들어갈 자리가 없으면 다음 번에
+      const late = await sweepLateConfirmMails({ db, siteUrl, trigger: triggerBookingProcessor }).catch((error) => {
+        console.error('[cron:processor-retry-sweep] late confirm mail failed:', error && error.message);
+        return null;
+      });
+      return late ? { lateMails: late } : {};
+    };
+
     const snap = await db.collection(PENDING_PROCESSOR_RETRIES_COLLECTION)
       .where('status', '==', 'pending')
       .limit(MAX_BATCH)
       .get();
 
     if (snap.empty) {
-      res.status(200).json({ ok: true, swept: 0, heldOrphans: heldOrphans.length });
+      res.status(200).json({ ok: true, swept: 0, heldOrphans: heldOrphans.length, ...(await lateMails()) });
       return;
     }
 
@@ -126,6 +149,14 @@ export default async function handler(req, res) {
           lastFailureReason: 'malformed-payload',
         });
         escalated++;
+        continue;
+      }
+
+      const badAddress = await stopKnownBadAddress({ db, orderID, data }); // 스위치가 꺼져 있으면 null
+      if (badAddress) {
+        await doc.ref.update({ status: 'manual-intervention', ...badAddress.patch });
+        escalated++;
+        await badAddress.alert();
         continue;
       }
 
@@ -167,6 +198,19 @@ export default async function handler(req, res) {
         }), { ownerAlert: 'payment_issue' }).catch(() => {});
       } else {
         const nextAttempts = attempts + 1;
+        const late = await planLateConfirmMail({ db, orderID, data, result, givingUp: nextAttempts >= MAX_ATTEMPTS });
+        if (late) {
+          await doc.ref.update({
+            status: 'manual-intervention',
+            attempts: nextAttempts,
+            lastFailureAt: FieldValue.serverTimestamp(),
+            lastFailureReason: result.reason,
+            ...late.patch,
+          });
+          escalated++;
+          await late.alert();
+          continue;
+        }
         if (nextAttempts >= MAX_ATTEMPTS) {
           await doc.ref.update({
             status: 'manual-intervention',
@@ -191,7 +235,7 @@ export default async function handler(req, res) {
     }
 
     console.log(`[cron:processor-retry-sweep] swept ok=${ok} fail=${failed} escalated=${escalated} of ${snap.size} held-orphans=${heldOrphans.length}`);
-    res.status(200).json({ ok: true, swept: snap.size, succeeded: ok, retryAgain: failed, escalated, heldOrphans: heldOrphans.length });
+    res.status(200).json({ ok: true, swept: snap.size, succeeded: ok, retryAgain: failed, escalated, heldOrphans: heldOrphans.length, ...(await lateMails()) });
   } catch (err) {
     console.error('[cron:processor-retry-sweep] error:', err);
     res.status(500).json({ ok: false, error: err.message });

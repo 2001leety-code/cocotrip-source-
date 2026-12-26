@@ -53,7 +53,7 @@ describe('1. 즉시 알림은 그대로 나간다', () => {
 
   it('결제·예약 뒤처리 점검은 계속 5분마다, 배차 확인은 하루 두 번 돈다', () => {
     for (const job of ['dispatch-timeout-sweep', 'processor-retry-sweep', 'email-retry-sweep', 'inquiry-response-sweep',
-      'owner-notification-sweep', 'ai-planner-retry-sweep', 'slot-pending-sweep', 'plan-streaming-sweep']) {
+      'owner-notification-sweep', 'ai-planner-retry-sweep', 'slot-pending-sweep', 'plan-streaming-sweep', 'refund-settle-sweep']) {
       expect(schedulesOf(job), job).toEqual(['*/5 * * * *']);
     }
     expect(schedulesOf('dispatch-reminder')).toEqual(['0 0 * * *', '0 9 * * *']);
@@ -64,8 +64,8 @@ describe('1. 즉시 알림은 그대로 나간다', () => {
     expect(immediateFindings(urgent, new Set(urgent))).toEqual(urgent);
   });
 
-  it('감시원: 교통·서비스 만료는 카드에 남았을 때만 아침까지 기다리고, 저장 실패면 즉시', () => {
-    const later = ['transit-expiry', 'transit-quota', 'service-renewal'].map((kind) => ({ severity: 'critical', kind }));
+  it('감시원: 교통 만료는 카드에 남았을 때만 아침까지 기다리고, 저장 실패면 즉시', () => {
+    const later = ['transit-expiry', 'transit-quota'].map((kind) => ({ severity: 'critical', kind }));
     expect(immediateFindings(later, new Set(later))).toEqual([]);
     expect(immediateFindings(later, new Set())).toEqual(later);
     expect(immediateFindings([{ severity: 'warning', kind: 'overcharge' }], new Set())).toEqual([]);
@@ -109,6 +109,12 @@ describe('3. 한 통의 글', () => {
   it('조용한 날은 한 줄로 끝나고 "0건" 이 없다', () => {
     const msg = buildMessage(agg(), 1450, NO_PH, NONE, { totalUsd: 0.4, byModel: {} }, []);
     expect(msg).toBe('☀️ <b>코코트립 아침 요약</b>\n📅 12월 23일 (수)\n\n어제는 새 예약·가입·문의·오류가 없었어요.\n\n🌐 cocotripkr.com/admin');
+  });
+
+  it('한 시간 넘게 안 끝난 환불은 챙길 일 맨 위에 한 줄, 없으면 줄도 없다', () => {
+    const make = (openRefunds: number) => buildMessage(agg(), 1450, NO_PH, NONE, null, [], undefined, { openRefunds });
+    expect(make(2)).toContain('📌 챙길 일\n  · 아직 끝나지 않은 환불 <b>2건</b>');
+    expect(make(0)).not.toContain('환불');
   });
 
   it('조회에 실패하면 "없었어요" 라고 하지 않고 못 불러온 것을 적는다', () => {
@@ -176,6 +182,11 @@ describe('morningBriefingTask — 실제 조회부터 발송까지', () => {
       const q: any = {
         where: (f: string, op: string, v: any) => { conds.push([f, op, v]); return q; },
         limit: () => q, startAfter: () => q,
+        doc: (id: string) => ({ get: async () => {
+          if (broken.includes(name)) throw new Error('unavailable');
+          const row = (byName[name] || []).find((d) => d.id === id);
+          return { exists: Boolean(row), data: () => row };
+        } }),
         get: async () => {
           if (broken.includes(name)) throw new Error('unavailable');
           const rows = (byName[name] || []).filter((d) => conds.every(([f, op, v]) => (op === '==' ? d[f] === v : op === 'in' ? v.includes(d[f]) : op === '!=' ? d[f] !== undefined && d[f] !== v : true)));
@@ -206,6 +217,22 @@ describe('morningBriefingTask — 실제 조회부터 발송까지', () => {
     expect(msg).not.toContain('교통 API 한도');
     expect(msg).toContain('🗂 SNS 글 초안 <b>1건</b>');
     expect(msg).not.toContain('못 불러온 것');
+  });
+
+  it('곧 끝나는 것과 손님 정보 정리: 따로 한 칸, 잘 끝났으면 정리 줄은 없다', async () => {
+    vi.setSystemTime(new Date('2027-02-04T23:30:00Z')); // KST 2/5 (금) 08:30
+    const done = { id: 'last', ok: true, timedOut: false, checkedAtMs: Date.now() - 4 * 3_600_000 };
+    state.db = db({ privacy_retention_state: [done] });
+    await morningBriefingTask();
+    const msg = notifyLong.mock.calls[0][1];
+    expect(msg).toContain('\n\n🗓 곧 끝나거나 다시 볼 것\n  · 2월 6일(1일 뒤): 맛집 지도 맛보기');
+    expect(msg).not.toMatch(/손님 정보 정리|못 불러온 것/);
+  });
+
+  it('손님 정보 정리 결과를 못 읽으면 글은 나가고 못 불러온 것에 적는다', async () => {
+    state.db = db({}, ['privacy_retention_state']);
+    await expect(morningBriefingTask()).resolves.toMatchObject({ statusCode: 200 });
+    expect(notifyLong.mock.calls[0][1]).toMatch(/못 불러온 것: .*손님 정보 정리 결과/);
   });
 
   it('예약 조회가 깨져도 글은 나가고, 깨졌다고 적는다', async () => {
