@@ -63,13 +63,13 @@ describe('PR #457 Y-H13 — fallback admin-channel alert on partial fail', () =>
   });
 
   it('uses stable dedup key + admin channel + critical severity', () => {
-    expect(src).toMatch(/key:\s*['"]refund-telegram-partial-fail['"]/);
+    expect(src).toMatch(/key:\s*`refund-telegram-partial-fail-\$\{bookingRef\}`/);
     expect(src).toMatch(/channel:\s*['"]admin['"]/);
     expect(src).toMatch(/severity:\s*['"]critical['"]/);
   });
 
   it('alert payload includes bookingRef + refundUSD + the failing channel list (recoverable diagnostics)', () => {
-    const alertIdx = src.indexOf("'refund-telegram-partial-fail'");
+    const alertIdx = src.indexOf('`refund-telegram-partial-fail-');
     expect(alertIdx).toBeGreaterThan(-1);
     const block = src.slice(alertIdx, alertIdx + 2500);
     expect(block).toMatch(/bookingRef/);

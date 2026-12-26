@@ -74,7 +74,7 @@ describe('captureCartOrder — parent + every stable child + each intent commit 
     const retry = await call({ orderID: ORDER, userEmail: 'someone-else@example.invalid', reconcile: true });
     expect(retry.status).toBe(200);
     expect(retry.body).toMatchObject({ ok: true, finalized: true, data: { orderID: ORDER, lineCount: 2, amount: '150.00' } });
-    expect(provider.calls).toHaveLength(1);
+    expect(provider.calls.filter((c) => c.method === 'POST')).toHaveLength(1);
     expect(db.rows.get(`bookings/${ORDER}__L0`)).toMatchObject({ parentOrderID: ORDER, lineId: 'L0', amountUSD: '100.00', memo: 'LINE0', captureID: 'CAP-1', createdAt: TS, paymentVerified: true });
     expect(db.rows.get(`bookings/${ORDER}__L1`)).toMatchObject({ parentOrderID: ORDER, lineId: 'L1', amountUSD: '50.00', memo: 'LINE1', paymentVerified: true });
     expect(db.rows.get(`bookings/${ORDER}__L0`).userEmail).toBeUndefined(); // cart-child refund guard preserved
@@ -179,7 +179,7 @@ describe('captureCartOrder — parent + every stable child + each intent commit 
     else db.rows.set(`cart_orders/${ORDER}`, { ...snapshot, status: guard });
     await call({ orderID: ORDER, reconcile: true });
     for (const lineId of ['L0', 'L1']) expect(db.rows.get(`bookings/${ORDER}__${lineId}`)?.paymentVerified).not.toBe(true);
-    expect(provider.calls).toHaveLength(1);
+    expect(provider.calls.filter((c) => c.method === 'POST')).toHaveLength(1);
   });
 
   it('repair preserves an existing unverified child and closed intent instead of backfilling historical bookings', async () => {

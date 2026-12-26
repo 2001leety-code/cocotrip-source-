@@ -50,6 +50,9 @@ function deepMerge(target: DocData, patch: DocData): DocData {
  *   - merge:true 는 **깊은** 병합 (슬롯 계열 결함이 전부 여기서 났다).
  */
 function makeStore(initial: Record<string, DocData> = {}) {
+  // Firestore 처럼 겹친 거래는 하나씩 끝난다(동시에 읽고 둘 다 쓰는 일이 없다).
+  let last: Promise<unknown> = Promise.resolve();
+  const inTurn = (run: () => Promise<unknown>) => { const mine = last.then(run, run); last = mine.catch(() => undefined); return mine; };
   const store = new Map<string, DocData>();
   for (const [p, d] of Object.entries(initial)) store.set(p, structuredClone(d));
   const adds: Array<{ path: string; data: DocData }> = [];
@@ -78,11 +81,11 @@ function makeStore(initial: Record<string, DocData> = {}) {
       doc: (id: string) => docRef(`${name}/${id}`),
       add: async (data: DocData) => { adds.push({ path: name, data }); },
     }),
-    runTransaction: async (fn: (tx: any) => Promise<unknown>) => fn({
+    runTransaction: (fn: (tx: any) => Promise<unknown>) => inTurn(() => fn({
       get: async (ref: { path: string }) => snapOf(ref.path),
       set: (ref: { path: string }, data: DocData, opts: { merge?: boolean } = {}) => write(ref.path, data, opts.merge),
       update: (ref: { path: string }, patch: DocData) => write(ref.path, patch, true),
-    }),
+    })),
   };
 }
 
@@ -261,7 +264,8 @@ const dbHolder: { db: any } = { db: null };
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => dbHolder.db }));
 vi.mock('../../api/_shared/user-auth.js', () => ({ verifyUserToken: async () => authHolder.r }));
 vi.mock('../../api/_shared/admin-auth.js', () => ({ verifyAdminToken: async () => adminAuthHolder.r }));
-vi.mock('../../api/_shared/paypal-refund.js', () => ({ refundPaypalCapture: async () => refundHolder.r }));
+const refundCalls = vi.hoisted(() => [] as unknown[]);
+vi.mock('../../api/_shared/paypal-refund.js', () => ({ refundPaypalCapture: async (args: unknown) => { refundCalls.push(args); return refundHolder.r; } }));
 vi.mock('../../api/_shared/telegram-throttle.js', () => ({ throttledTelegramAlert: (...a: any[]) => alertSpy(...(a as [])) }));
 vi.mock('../../api/_shared/notify.js', () => ({ notify: (...a: any[]) => adminNotify(...(a as [])) }));
 vi.mock('../../api/_shared/operator-alerts.js', () => ({ notifyOperator: vi.fn(async () => ({ ok: true })) }));
@@ -315,7 +319,7 @@ async function cancel(bookingID = ORDER_ID) {
 beforeEach(() => {
   authHolder.r = { ok: true, email: 'cust@x.com', uid: 'u1', emailVerified: true };
   adminAuthHolder.r = { ok: true, email: 'admin@cocotrip.kr', uid: 'admin1' };
-  refundHolder.r = { ok: true, final: true, refund: { id: 'RF-1', status: 'COMPLETED' } };
+  refundHolder.r = { ok: true, final: true, refund: { id: 'RF-1', status: 'COMPLETED', amount: { value: '100.00', currency_code: 'USD' } } };
   alertSpy.mockClear();
   adminNotify.mockClear();
 });
@@ -380,15 +384,15 @@ describe('cancelBooking — 환불 성공 후 좌석을 정확히 한 번 해제
     expect(alertSpy).not.toHaveBeenCalled(); // 정상 상품마다 알림이 울리면 안 된다
   });
 
-  it('🔴 좌석 해제가 터져도 취소 응답은 200 (돈은 이미 나갔다) + 운영자 알림', async () => {
+  it('🔴 좌석 해제가 터져도 취소 응답은 200 (돈은 이미 나갔다) + 스윕이 다시 풀게 열어 둔다', async () => {
     const db = await seedSlotBooking({ [`bookings/${ORDER_ID}`]: { ...CONFIRMED_BOOKING } });
-    // 예약 CAS(1번째 트랜잭션)는 통과시키고 좌석 해제 트랜잭션만 폭파시킨다.
+    // 예약 선점·취소 저장(1·2번째 트랜잭션)은 통과시키고 좌석 해제 트랜잭션만 폭파시킨다.
     let txCalls = 0;
     dbHolder.db = {
       ...db,
       runTransaction: async (fn: any) => {
         txCalls += 1;
-        if (txCalls === 1) return db.runTransaction(fn);
+        if (txCalls <= 2) return db.runTransaction(fn);
         throw new Error('firestore blip');
       },
     };
@@ -397,7 +401,8 @@ describe('cancelBooking — 환불 성공 후 좌석을 정확히 한 번 해제
 
     expect(r.statusCode).toBe(200);
     expect(db._peek(AVAIL)!.slot_bookings[SLOT]).toBe(2); // 해제 실패 = 좌석 유지 (임의 조작 금지)
-    expect(alertSpy).toHaveBeenCalled();
+    expect(alertSpy).not.toHaveBeenCalled(); // 2026-12-25: 20분 안에 스윕도 못 풀면 그때 알린다
+    await vi.waitFor(() => expect(db._peek(`bookings/${ORDER_ID}`)).toMatchObject({ refundOpen: true }));
   });
 
   it('확정 원장이 없는 슬롯 예약(레거시·confirm 실패분) → 좌석 미변경 + 운영자 알림', async () => {
@@ -414,6 +419,19 @@ describe('cancelBooking — 환불 성공 후 좌석을 정확히 한 번 해제
     expect(r.statusCode).toBe(200);
     expect(db._peek(AVAIL)!.slot_bookings[SLOT]).toBe(5); // 남의 좌석을 깎지 않는다
     expect(alertSpy).toHaveBeenCalled();
+  });
+
+  it('자리가 없어 멈춰 둔 예약(seatUnconfirmed)의 환불은 "자리를 비우지 않았다"고 알리지 않는다 — 비울 자리가 없었다', async () => {
+    const db = makeStore({
+      'users/u1': { tier: 'Bronze' },
+      [`paypal_order_snapshots/${ORDER_ID}`]: { slotBooking: SLOT_BOOKING },
+      [`bookings/${ORDER_ID}`]: { ...CONFIRMED_BOOKING, seatUnconfirmed: true },
+      [AVAIL]: { tourId: TOUR, date: DATE, status: 'available', slot_bookings: { [SLOT]: 5 } },
+    });
+    dbHolder.db = db;
+    expect((await cancel()).statusCode).toBe(200);
+    expect(db._peek(AVAIL)!.slot_bookings[SLOT]).toBe(5);
+    expect(alertSpy).not.toHaveBeenCalled();
   });
 });
 
@@ -455,6 +473,14 @@ describe('admin-booking-action — 환불/배차취소 성공 후 좌석 해제'
     expect(db._peek(AVAIL)!.slot_bookings[SLOT]).toBe(0);
   });
 
+  it.each([[true, 0], [false, 1]])('자리를 못 받은 예약을 운영자가 환불하면 자리 알림이 없다 (자리를 못 받음 %s → 알림 %i)', async (seatUnconfirmed, told) => {
+    const db = await seedAdmin({ seatUnconfirmed });
+    (db as any)._store.set(AVAIL, { tourId: TOUR, date: DATE, status: 'available', slot_bookings: { [SLOT]: 5 } });
+    adminNotify.mockClear();
+    expect((await adminCall({ bookingRef: PENDING_REF, action: 'mark-refunded' })).statusCode).toBe(200);
+    expect(adminNotify.mock.calls.filter((call: any[]) => JSON.stringify(call).includes('자리는 비우지 않았어요'))).toHaveLength(told);
+  });
+
   it('🔴 mark-refunded PayPal 실패 → 좌석 미해제', async () => {
     const db = await seedAdmin();
     refundHolder.r = { ok: false, code: 'PAYPAL_REFUND_FAILED', error: 'declined', status: 502 };
@@ -465,8 +491,22 @@ describe('admin-booking-action — 환불/배차취소 성공 후 좌석 해제'
     expect(db._peek(AVAIL)!.slot_bookings[SLOT]).toBe(2);
   });
 
+  it.each([
+    [{ status: 'CANCELING' }, 'mark-refunded'], [{ status: 'REFUND_UNKNOWN' }, 'mark-refunded'], [{ refundOpen: true }, 'mark-refunded'], [{ refundOpen: true }, 'dispatch-cancel'],
+  ])('🔴 같은 결제의 환불이 진행 중(%j)이면 %s 는 다른 키로 또 환불하지 않는다', async (state, action) => {
+    const db = await seedAdmin(state);
+    refundCalls.length = 0;
+    const r = await adminCall({ bookingRef: PENDING_REF, action, refundedKRW: 50000, cancelCategory: 'no_vehicle', reason: '사유' });
+    expect(r.statusCode).toBe(409);
+    expect(r.json.code).toBe('CANCEL_IN_PROGRESS');
+    expect(refundCalls).toHaveLength(0);
+    expect(db._peek(`pending_bookings/${PENDING_REF}`)!.status).toBe('CONFIRMED');
+    expect(db._peek(AVAIL)!.slot_bookings[SLOT]).toBe(2);
+  });
+
   it('🔴 부분환불은 좌석을 풀지 않는다 (예약이 살아있을 수 있다 — 보류 + 기록)', async () => {
     const db = await seedAdmin();
+    refundHolder.r = { ok: true, final: true, refund: { id: 'RF-1', status: 'COMPLETED', amount: { value: '34.97', currency_code: 'USD' } } };
     const r = await adminCall({ bookingRef: PENDING_REF, action: 'mark-refunded', refundedKRW: 50000 });
 
     expect(r.statusCode).toBe(200);
@@ -504,6 +544,7 @@ describe('admin-booking-action — 환불/배차취소 성공 후 좌석 해제'
 
   it('mark-canceled(결제 전 취소) → 좌석 로직 무발화 (확정석이 존재하지 않는 경로)', async () => {
     const db = await seedAdmin();
+    await db.collection('pending_bookings').doc(PENDING_REF).update({ status: 'AWAITING_VERIFICATION' });
     const r = await adminCall({ bookingRef: PENDING_REF, action: 'mark-canceled', reason: '노쇼' });
 
     expect(r.statusCode).toBe(200);

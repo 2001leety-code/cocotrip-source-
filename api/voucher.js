@@ -12,7 +12,7 @@
  *   - 이제 Authorization Bearer 검증 후 verified `auth.email` 로 booking 비교.
  *   - 직접 `<a href>` 다운로드 시 헤더 못 보내므로 client 는 fetch+blob 패턴
  *     (`src/lib/authFetch.ts` 의 `authDownload`).
- *   - status 검사: CANCELED → 410, CONFIRMED/MODIFIED/COMPLETED 만 발급.
+ *   - status 검사: 취소·전액 환불·환불 확인 중 → 410, CONFIRMED/MODIFIED/COMPLETED 만 발급.
  *   - Cache-Control: private, no-store — voucher 는 PII 포함, 절대 캐시 금지.
  *
  * Vercel maxDuration: PR #424 (CZ5) 이후 Puppeteer + @sparticuz/chromium 사용 —
@@ -24,6 +24,8 @@ import { generateVoucherPDF } from './_generate-voucher.js';
 import { captureError } from './_shared/sentry.js';
 import { bookingGuestName } from './_shared/booking-contact.js';
 import { isMemberBooking } from './_shared/booking-access.js';
+import { asGuestSees } from './_shared/refund-request.js';
+import { dispatchRefusal } from './_shared/dispatch-eligibility.js';
 import { verifyUserToken } from './_shared/user-auth.js';
 
 export const config = { maxDuration: 30 };
@@ -102,8 +104,14 @@ export default async function handler(req, res) {
   }
 
   // 취소된 booking 은 voucher 발급 불가 — 사용자가 환불 받았는데 voucher 다시 받는 케이스 차단.
-  if (booking.status === 'CANCELED') {
+  // 전액 환불과 결과를 확인하는 중인 환불도 같다. 일부만 환불한 예약은 운행하므로 발급한다.
+  if (dispatchRefusal(null, asGuestSees(booking))) {
     return jsonErr(res, 410, 'Booking canceled — voucher unavailable', 'CANCELED');
+  }
+
+  // 자리가 없어 멈췄거나 자리·할인 코드 확인이 안 끝난 예약은 아직 확정이 아니다.
+  if (booking.seatUnconfirmed === true || booking.checksPending === true) {
+    return jsonErr(res, 409, 'Booking is not confirmed yet', 'NOT_CONFIRMED');
   }
 
   // PDF 생성 — 한·중·일 글꼴은 vercel.json 이 이 함수에 싣는 fonts/ 에서 온다. 언어는 예약 문서의 language.

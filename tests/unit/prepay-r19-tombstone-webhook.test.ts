@@ -92,6 +92,15 @@ describe('A6 — verified CAPTURED webhook for a voided order', () => {
     expect(r.json).toMatchObject({ status: 'unmatched' });
   });
 
+  it('2026-12-25: a payment still being settled keeps what the webhook said and is looked at right away — it can no longer be closed as unpaid', async () => {
+    db = createFakeFirestore({ [`used_paypal_orders/${ORDER}`]: { status: 'pending', captureState: 'unknown', flow: 'single', environment: 'live', claimToken: 'mine', settleOpen: true, settleNextLookMs: Date.now() + 1e6, unpaidSeenAtMs: Date.now() },
+      'ops_heartbeats/payment-settle-sweep': { atMs: Date.now() } });
+    expect((await fire('txn-r19-4')).json).toMatchObject({ status: 'unmatched' });
+    expect(notifySpy).not.toHaveBeenCalled();
+    expect(db.__get(`used_paypal_orders/${ORDER}`)).toMatchObject({ paidEvidenceCaptureID: 'CAP-R19', unpaidSeenAtMs: 0, settleNextLookMs: 0 });
+    await expect(discardAttempt({ db, ref: db.collection('used_paypal_orders').doc(ORDER), claimToken: 'mine' } as any, 'x')).rejects.toMatchObject({ code: 'CLAIM_LOST' });
+  });
+
   it('a tombstone from the other environment is left alone', async () => {
     const mem = memoryDb();
     mem.rows.set(`used_paypal_orders/${ORDER}`, { ...TOMB, environment: 'sandbox' });
@@ -117,6 +126,7 @@ describe('preservation — confirmed, captured or booked records are never overw
     ['finalized', { finalized: true }],
     ['verified capture', { captureVerified: { captureID: 'C1' } }],
     ['durable booking', { bookingDurable: true }],
+    ['told paid by PayPal (webhook)', { paidEvidenceAtMs: 5 }],
   ])('discardAttempt refuses a %s record (CLAIM_LOST) and leaves it unchanged', async (_k, extra) => {
     const mem = memoryDb();
     const ref = mem.db.collection('used_paypal_orders').doc(ORDER);

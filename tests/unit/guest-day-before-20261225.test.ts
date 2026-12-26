@@ -178,7 +178,7 @@ describe('누구에게, 언제', () => {
 
   const NO: [string, string, Data][] = [
     ['취소', 'B', { status: 'CANCELED' }], ['캘린더에서 취소', 'B', { adminStatus: 'cancelled' }], ['운행종료', 'B', { adminStatus: 'completed' }], ['환불됨', 'B', { paymentStatus: 'REFUNDED' }],
-    ['확정 전', 'B', { status: 'PENDING' }], ['자리 확인 중(#1699)', 'B', { seatUnconfirmed: true }], ['시험 결제', 'B', { paypalEnvironment: 'sandbox' }], ['관리자 우회', 'B', { orderID: 'ADMIN-BYPASS-1' }], ['시험 번호', 'TEST-1', {}],
+    ['확정 전', 'B', { status: 'PENDING' }], ['자리 확인 중(#1699)', 'B', { seatUnconfirmed: true }], ['손님이 취소를 눌러 두고 환불을 기다림', 'B', { cancelAskedMs: EVE, manualRefundSent: '환불' }], ['시험 결제', 'B', { paypalEnvironment: 'sandbox' }], ['관리자 우회', 'B', { orderID: 'ADMIN-BYPASS-1' }], ['시험 번호', 'TEST-1', {}],
     ['차 없는 상품', 'B', { productType: 'ai_planner_full' }], ['메일 없음', 'B', { payerEmail: '' }], ['결제 기록 없음', 'B', { captureID: '' }], ['모레 출발', 'B', { tourDate: '2026-12-28' }],
     ['거절', 'B', { dispatchStatus: 'rejected', updatedAt: ts(EVE) }], ['답 기다림', 'B', { dispatchStatus: '' }], ['이름만 적음', 'B', { dispatchStatus: '', dispatchedAt: null, acceptedAt: null }],
     ['수락한 분과 적힌 분이 다름', 'B', { driverChatId: 8, driver: '나기사' }], ['손으로 넣음(스위치 꺼짐)', 'B', { createdBy: 'admin', guestEmail: 'a@example.com', salesChannel: 'direct' }],
@@ -462,6 +462,12 @@ describe('PC 검사 1회차에서 나온 것', () => {
     setup({ M: site(HAND) }, BOTH, wrote('UP  made'));
     await run();
     expect(h.mails.map((m) => m.to)).toEqual(['hand@example.com']);
+  });
+  it('4일 전 안내: 앞 손님께 보내는 사이 취소를 누른 손님께 "아직 취소할 수 있다"고 보내지 않는다', async () => {
+    const db = setup({ A: site({ tourDate: '2026-12-30' }), B: site({ tourDate: '2026-12-30', payerEmail: 'second@example.com' }) }, null);
+    h.send = async () => { db.patch('bookings/B', { cancelAskedMs: EVE, manualRefundSent: '환불' }); return { messageId: 'm' }; };
+    expect((await run(refundReminder)).body).toMatchObject({ sentCount: 1, cancelledCount: 1 });
+    expect(h.mails.map((m) => m.to)).toEqual(['guest@example.com']);
   });
   it('취소했다가 대기로 돌린 손 예약에는 두 메일 모두 가지 않는다', async () => {
     setup({ M: site({ ...HAND, adminStatus: 'pending' }) }, BOTH, wrote('Made Up'));
