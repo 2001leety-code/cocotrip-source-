@@ -71,7 +71,7 @@ import type { WizardDict } from '@/components/WizardForm/types';
 import { DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
 
-// 하루 안내(새 화면). 스위치 plan_day_guide_enabled 가 켜졌을 때만 받는다. 꺼져 있으면 이 페이지는 예전과 같다.
+// 하루 안내(새 화면). 스위치 plan_day_guide_enabled 가 켜졌거나 운영자 본인일 때만 받는다. 아니면 이 페이지는 예전과 같다.
 const GUIDE_OPEN_LABEL: Record<string, string> = { en: 'Open day guide', ko: '하루 안내 열기', ja: '一日ガイドを開く', zh: '打开每日指南' };
 // 새 화면 파일을 다 받을 때까지, 그리고 받지 못하면(배포 직후의 옛 탭, 끊긴 인터넷) 지금까지의 화면을 그대로 보여 준다.
 
@@ -93,7 +93,7 @@ export default function PlanDetailPage() {
   const [addStopDay, setAddStopDay] = useState<number | null>(null);
   const [isOwner, setIsOwner] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
-  const guideOn = useGuideSwitch() === true;
+  const guideOn = useGuideSwitch(user) === true;
   const [fullPlan, setFullPlan] = useState(false);
   const [PlanGuide, setPlanGuide] = useState<ComponentType<PlanGuideProps> | null>(null);
   const guideOpen = guideOn && PlanGuide !== null;

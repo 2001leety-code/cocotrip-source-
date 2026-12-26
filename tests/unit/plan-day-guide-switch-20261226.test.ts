@@ -1,7 +1,9 @@
 /** 하루 안내 스위치(2026-12-26): 기본 꺼짐, 못 읽으면 꺼짐, 화면은 오류와 3초 넘김을 모두 꺼짐으로 본다. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const env = vi.hoisted(() => ({ preview: false, get: null as null | (() => Promise<unknown>), dbThrows: false }));
+const env = vi.hoisted(() => ({ preview: false, get: null as null | (() => Promise<unknown>), dbThrows: false, admin: null as null | (() => unknown), adminAsked: 0 }));
+vi.mock('../../src/lib/authFetch', () => ({ authFetch: vi.fn() }));
+vi.mock('../../api/_shared/admin-auth.js', () => ({ verifyAdminToken: async () => { env.adminAsked += 1; return env.admin ? env.admin() : { ok: false, status: 401 }; } }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({
   isIsolatedPreview: () => env.preview,
   initAdminDb: () => {
@@ -14,17 +16,17 @@ import { RUNTIME_FLAG_KEYS } from '../../api/_shared/runtime-flags.js';
 import { readGuideSwitch, resetGuideSwitch } from '../../src/pages/PlanDetailPage/guide/useGuideSwitch';
 
 const flags = (data: unknown) => { env.get = async () => ({ exists: true, data: () => data }); };
-async function call(method = 'GET') {
+async function call(method = 'GET', url = '/api/plan-guide') {
   let status = 0; let body = ''; let headers: Record<string, string> = {};
-  await handler({ method, headers: {} } as never, { writeHead: (s: number, h: Record<string, string>) => { status = s; headers = h; }, end: (b: string) => { body = b; } } as never);
+  await handler({ method, url, headers: {} } as never, { writeHead: (s: number, h: Record<string, string>) => { status = s; headers = h; }, end: (b: string) => { body = b; } } as never);
   return { status, json: JSON.parse(body), cache: headers['Cache-Control'] };
 }
 
 beforeEach(() => {
-  env.preview = false; env.get = null; env.dbThrows = false;
+  env.preview = false; env.get = null; env.dbThrows = false; env.admin = null; env.adminAsked = 0;
   vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.spyOn(console, 'error').mockImplementation(() => {});
 });
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); resetGuideSwitch(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.useRealTimers(); resetGuideSwitch(); });
 
 describe('GET /api/plan-guide', () => {
   it('조종석에 한국어 이름과 설명이 있고 기본은 꺼짐이다', () => {
@@ -53,6 +55,38 @@ describe('GET /api/plan-guide', () => {
     env.preview = true; env.dbThrows = true;
     expect((await call()).status).toBe(200);
     expect(await call('POST')).toEqual({ status: 405, json: { ok: false, code: 'METHOD_NOT_ALLOWED' }, cache: 'no-store' });
+  });
+});
+
+describe('GET /api/plan-guide?mine=1: 손님께 켜기 전에 운영자 본인만', () => {
+  const MINE = '/api/plan-guide?mine=1';
+  const closed = { status: 404, json: { ok: false, code: 'NOT_OPEN' }, cache: 'private, no-store' };
+  beforeEach(() => { vi.stubEnv('ADMIN_EMAIL', 'Me@Example.com'); });
+
+  it('스위치가 꺼져 있어도 본인이면 열리고, 그 답은 저장하지 않는다', async () => {
+    flags({ plan_day_guide_enabled: false });
+    env.admin = () => ({ ok: true, email: 'me@example.com', uid: 'u' });
+    expect(await call('GET', MINE)).toEqual({ status: 200, json: { open: true }, cache: 'private, no-store' });
+    // 본인이 본 뒤에도 손님이 묻는 주소는 그대로 닫혀 있다.
+    env.adminAsked = 0;
+    expect((await call()).status).toBe(404);
+    expect(env.adminAsked).toBe(0);
+  });
+
+  it.each([
+    ['로그인 안 함', () => ({ ok: false, status: 401 })],
+    ['손님 계정', () => ({ ok: false, status: 403 })],
+    ['관리 역할만 받은 다른 계정', () => ({ ok: true, email: 'staff@example.com', uid: 's' })],
+    ['확인하다 던짐', () => { throw new Error('auth down'); }],
+  ])('%s 이면 닫혀 있다', async (_name, admin) => {
+    env.admin = admin;
+    expect(await call('GET', MINE)).toEqual(closed);
+  });
+
+  it('운영자 메일이 정해져 있지 않으면 아무에게도 열지 않는다', async () => {
+    vi.stubEnv('ADMIN_EMAIL', ''); vi.stubEnv('VITE_ADMIN_EMAIL', '');
+    env.admin = () => ({ ok: true, email: '', uid: 'u' });
+    expect(await call('GET', MINE)).toEqual(closed);
   });
 });
 
