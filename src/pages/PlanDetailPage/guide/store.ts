@@ -20,6 +20,7 @@ export function koreaToday(now: Date = new Date()): string {
   return new Date(now.getTime() + 9 * 3_600_000).toISOString().slice(0, 10);
 }
 
+const NIGHT_MS = 5 * 3_600_000;
 /** 도장은 그날에만 저장한다. 여행 전에 미리 넘겨 본 것은 다음에 열 때 남지 않는다. */
 export function createStamps(planId: string, today: () => string = koreaToday) {
   const saved = read<unknown>(stampKey(planId));
@@ -29,7 +30,8 @@ export function createStamps(planId: string, today: () => string = koreaToday) {
     has: (key: string) => done.has(key),
     add: (key: string, day: GuideDay) => {
       done.add(key);
-      if (day.date !== null && day.date !== today()) return;
+      // 자정을 넘겨 끝나는 밤(새벽 다섯 시 전)도 그날로 친다.
+      if (day.date !== null && day.date !== today() && day.date !== koreaToday(new Date(Date.now() - NIGHT_MS))) return;
       kept.add(key);
       write(stampKey(planId), [...kept]);
     },

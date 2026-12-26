@@ -52,7 +52,7 @@ body.pg-open [role='region'][class*='z-[10001]'] { top: 0; bottom: auto; }
 .pg-paper.pg-sign-eat { background: #34322f; }
 .pg-sign-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; white-space: pre-line; text-align: center; color: #fffdf9; font-family: var(--pg-hangul), sans-serif; font-weight: 900; line-height: 1.12; letter-spacing: -.03em; text-shadow: 0 .03em 0 #46615a, 0 .05em .08em #2b2a2866; }
 .pg-sign-eat ~ .pg-face .pg-sign-text { color: #f7e7c4; text-shadow: 0 .04em 0 #0007; }
-.pg-later { opacity: .72; filter: saturate(.6); }
+.pg-later { opacity: .84; filter: saturate(.7); }
 .pg-tape { position: absolute; height: 18px; background: #e8d9a8d9; box-shadow: 0 1px 2px #0002; clip-path: polygon(0 0, 3% 12%, 0 25%, 3% 40%, 0 55%, 3% 70%, 0 85%, 2% 100%, 98% 100%, 100% 85%, 97% 70%, 100% 55%, 97% 40%, 100% 25%, 97% 12%, 100% 0); }
 .pg-stamp { position: absolute; }
 .pg-stamp svg { width: 100%; height: 100%; display: block; }

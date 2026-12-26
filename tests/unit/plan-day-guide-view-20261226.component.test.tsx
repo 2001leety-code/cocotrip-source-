@@ -119,7 +119,7 @@ describe('모든 화면', () => {
     const { moves } = await mount(trip());
     root.querySelectorAll<HTMLElement>('.pg-slot')[3].click();
     await tick();
-    expect(moves.at(-1)).toEqual({ screen: 'here', day: 0, stop: 3 });
+    expect(moves.at(-1)).toEqual({ screen: 'here', day: 0, stop: 3, peek: true });
     expect(reds()).toHaveLength(1);
     await go();
     expect(moves.at(-1)).toEqual({ screen: 'way', day: 0, stop: 3 });
@@ -179,7 +179,7 @@ describe('도장', () => {
     expect(saved()).toEqual(['a']);
   });
 
-  it.each([['지난 날', -1], ['앞으로 올 날', 5]])('%s 의 도장은 화면에만 있고 다음에 열면 없다', async (_name, days) => {
+  it.each([['지난 날', -2], ['앞으로 올 날', 5]])('%s 의 도장은 화면에만 있고 다음에 열면 없다', async (_name, days) => {
     const date = koreaToday(new Date(Date.now() + days * 86_400_000));
     const { view } = await mount(trip('en', date));
     await stampFirst();

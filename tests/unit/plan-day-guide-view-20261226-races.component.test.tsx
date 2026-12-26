@@ -110,3 +110,27 @@ it('기사님께 보이는 종이는 폰을 옆으로 돌려도 닫히지 않는
   await play(500);
   expect(root.querySelector('.pg-driver')).not.toBeNull();
 });
+
+describe('미리 보기', () => {
+  it('화면을 돌려도 미리 보기로 남고, 가지 않은 곳에 도장이 찍히지 않는다', async () => {
+    (root.querySelectorAll<HTMLElement>('.pg-slot')[1]).click();
+    await flush();
+    await play(2500);
+    expect(reds()[0].textContent).toContain('Show the way');
+    expect(spots.at(-1)).toMatchObject({ screen: 'here', stop: 1, peek: true });
+    width = 844;
+    window.dispatchEvent(new Event('resize'));
+    await flush();
+    await play(2500);
+    width = 390;
+    window.dispatchEvent(new Event('resize'));
+    await flush();
+    await play(2500);
+    expect(reds()[0].textContent).toContain('Show the way');
+    red();
+    await flush();
+    await play(3000);
+    expect(spots.at(-1)).toMatchObject({ screen: 'way', stop: 1 });
+    expect(localStorage.getItem('plan-guide:invented')).toBeNull();
+  });
+});

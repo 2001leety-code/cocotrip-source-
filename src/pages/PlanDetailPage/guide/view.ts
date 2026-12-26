@@ -17,7 +17,7 @@ const GREEN = '#1c6b57';
 const STAMP_TURN = [-14, 8, 22, -6, 13, -20];
 const TAPES = [[34, 58, -6], [58, 70, 3], [50, 52, -9], [22, 64, 5], [66, 56, -3], [40, 72, 8]];
 
-export interface GuideSpot { screen: 'board' | 'way' | 'here'; day: number; stop: number }
+export interface GuideSpot { screen: 'board' | 'way' | 'here'; day: number; stop: number; /** 수첩에서 미리 보는 중(아직 가지 않은 곳). */ peek?: boolean }
 export interface GuideViewOptions {
   guide: GuidePlan;
   /** 처음 펼칠 자리. */
@@ -306,7 +306,8 @@ export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, o
     return leg.estimated ? copy.about(text) : text;
   };
   const modeWord = (leg: GuideLeg) => ({ walk: copy.walk, transit: copy.ride, ride: copy.takeTaxi, driver: copy.driverTakesYou, train: copy.trainWord, none: copy.noRoute })[leg.mode];
-  const hasTaxiCard = (p: GuidePlace) => Boolean(p.nameKo) && Boolean(p.addressKo) && p.kind !== 'stay';
+  /** 숙소는 번지까지 아는 주소일 때만. 동네 이름만 보이면 기사님이 갈 수 없다. */
+  const hasTaxiCard = (p: GuidePlace) => Boolean(p.nameKo) && Boolean(p.addressKo) && (p.kind !== 'stay' || /\d/.test(p.addressKo!));
 
   const hereButton = (i: number, place: GuidePlace) => redButton({ label: copy.tapWhenThere, name: copy.imHere, thumb: place, flag: true, spoken: `${copy.imHere}. ${place.name}`, run: () => arrive(i) });
 
@@ -336,7 +337,8 @@ export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, o
     settle({ screen: 'way', day: dayAt, stop: i });
     if (trip) await ticket(i, card, from, clear);
     else if (leg.mode === 'ride' && hasTaxiCard(place)) await taxi(i, card, from, clear);
-    else await roadSign(i, card, from, clear);
+    // 차로 잰 시간인데 기사님께 보일 주소가 없으면 시간을 비운다. 큰 단추(지하철과 버스)의 시간으로 읽히기 때문이다.
+    else await roadSign(i, card, from, clear, leg.mode === 'ride' ? { ...leg, mode: 'none', minutes: null } : leg);
   }
 
   async function roadSign(i: number, card: Card, from: Rect, clear: Clear, leg: GuideLeg = stopAt(i)!.leg): Promise<void> {
@@ -412,7 +414,7 @@ export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, o
   function bigWord(word: string, meaning: string, max: number, color: string): number {
     const font = Math.min(max, (362 / textWidth(word, FONT.wide(100))) * 100);
     const row = make(ui, { cls: 'pg-word', style: { fontSize: font, color } });
-    const stretch = Math.min(1.8, 362 / Math.max(1, textWidth(word, FONT.wide(font))));
+    const stretch = Math.min(2.2, 362 / Math.max(1, textWidth(word, FONT.wide(font))));
     setStyle(row, { transform: `scaleX(${stretch})` });
     row.setAttribute('role', 'img');
     row.setAttribute('aria-label', meaning);
@@ -558,7 +560,7 @@ export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, o
     if (!card) { card = makeCard(place, photo, false); air.replaceChildren(card.node); flying = card; }
     drawBar('stop');
     say([place.name, place.time].filter(Boolean).join(', '));
-    settle({ screen: 'here', day: dayAt, stop: i });
+    settle({ screen: 'here', day: dayAt, stop: i, peek: peeking });
     const wide = photo?.fit === 'full';
     tone(isMeal(place) || wide);
     const back = isMeal(place) ? lay('pg-sage') : wide ? null : lay('pg-hanji');
@@ -644,7 +646,7 @@ export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, o
     const room = Math.max(90, bottom - y);
     if (photo) {
       if (photo.credit) make(ui, { cls: 'pg-credit pg-dark', text: photo.credit });
-      const w = Math.min(314, (room * photo.width) / photo.height * 1.25);
+      const w = Math.min(314, Math.max(220, ((room * photo.width) / photo.height) * 1.25));
       return { x: (W - w) / 2, y, w, h: room, r: -2, b: 9 };
     }
     const h = Math.min(room - 6, 290);
@@ -778,7 +780,13 @@ export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, o
     place.rows.filter((r) => !shown.has(r.label)).forEach((r) => add(r.label, r.value));
     place.more.forEach((m) => add(m.label, m.value));
     if (place.say) add(copy.sayThis, `${place.say.ko} (${place.say.sound})\n${place.say.meaning}`);
-    if (place.addressKo && place.nameKo) {
+    if (spot.screen === 'here' && !spot.peek) {
+      const way = make(box, { tag: 'button', cls: 'pg-sheet-act' });
+      way.appendChild(icon('pin', '#0b5f40', '#fbf7ee'));
+      make(way, { tag: 'span', text: copy.showWay });
+      way.onclick = () => { closeSheet?.(); jump(() => fromPeek(spot.stop)); };
+    }
+    if (hasTaxiCard(place)) {
       const b = make(box, { tag: 'button', cls: 'pg-sheet-act' });
       b.appendChild(icon('cab'));
       make(b, { tag: 'span', text: copy.showDriver });
@@ -835,9 +843,9 @@ export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, o
     air.replaceChildren();
     world.replaceChildren();
     flying = null;
-    const { screen, stop } = spot;
+    const { screen, stop, peek } = spot;
     jump(async () => {
-      if (screen === 'here' && stopAt(stop)) await here(stop, null);
+      if (screen === 'here' && stopAt(stop)) await here(stop, null, peek);
       else if (screen === 'way' && stopAt(stop)) {
         const place = stopAt(stop)!.place;
         const card = makeCard(place, photoOf(place), false);
@@ -875,6 +883,7 @@ export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, o
     destroy() {
       closed = true;
       clock.stop();
+      hideSheet?.();
       off.forEach((run) => run());
       phone.remove();
     },

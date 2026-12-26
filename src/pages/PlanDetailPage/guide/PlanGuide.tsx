@@ -5,6 +5,7 @@ import type { PlanDocument } from '../types';
 import { GUIDE_COPY } from './copy';
 import { buildGuidePlan, pickStartDay } from './model';
 import { guidePhotoFor } from './photos';
+import { koreaToday } from './store';
 import { mountGuide, type GuideSpot } from './view';
 import type { GuideLang, GuidePlan } from './types';
 import './guide.css';
@@ -12,8 +13,12 @@ import './guide.css';
 // 우리 사이트가 글꼴을 받는 방식 그대로(Google Fonts, 서비스워커가 저장). 이 화면을 열 때만 받는다.
 const FONTS_HREF = 'https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@700&family=Covered+By+Your+Grace&family=Italiana&family=Lato:wght@400;700;900&family=Noto+Sans+KR:wght@700;900&family=Nothing+You+Could+Do&display=swap';
 const FONT_WAIT_MS = 1500;
-// 전체 일정을 보고 돌아오면 보던 날로. 페이지를 새로 열면 오늘부터.
-const lastDay = new Map<string, number>();
+// 전체 일정을 보고 돌아오면 보던 날로. 페이지를 새로 열거나 날이 바뀌면 오늘부터.
+const lastDay = new Map<string, { day: number; on: string }>();
+function startDay(planId: string, guide: GuidePlan): number {
+  const last = lastDay.get(planId);
+  return last && last.on === koreaToday() ? last.day : pickStartDay(guide);
+}
 
 const LOCAL_FONT: Partial<Record<string, string>> = { ja: 'Noto+Sans+JP', zh: 'Noto+Sans+SC' }; // 폰에 자기 글꼴이 있으면 받지 않는다
 
@@ -72,8 +77,8 @@ export default function PlanGuide({ plan, planId, language, onFullPlan }: PlanGu
     const current = JSON.parse(same) as GuidePlan;
     void loadFonts(current.lang).then(() => {
       if (gone) return;
-      const at = spot.current || { screen: 'board' as const, day: lastDay.get(planId) || (lastDay.has(planId) ? 0 : pickStartDay(current)), stop: 0 };
-      view = mountGuide(root, { guide: current, at, onMove: (next) => { spot.current = next; lastDay.set(planId, next.day); }, onFullPlan: () => full.current() });
+      const at = spot.current || { screen: 'board' as const, day: startDay(planId, current), stop: 0 };
+      view = mountGuide(root, { guide: current, at, onMove: (next) => { spot.current = next; lastDay.set(planId, { day: next.day, on: koreaToday() }); }, onFullPlan: () => full.current() });
     }).catch(() => { if (!gone) full.current(); }); // 그리다 멈추면 지금까지의 화면으로
     return () => { gone = true; view?.destroy(); };
   }, [same, planId]);

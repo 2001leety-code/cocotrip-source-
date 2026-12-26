@@ -44,11 +44,12 @@ const lettersOf = (text: string) => Array.from(text).length;
 // 한글·한자는 넓어서 9자, 라틴 글자는 16자까지 → 둘 다 144.
 const widthOf = (text: string) => Array.from(text).reduce((sum, ch) => sum + (CJK.test(ch) || ch === '\u30fc' ? 16 : 9), 0);
 const SHORT_WIDTH = 144;
+const MEAL_WIDTH = 216;
 const GENERIC_TAIL = /[\s,]+(?:(?:hanok|folk|culture|cultural|traditional|walking|shopping|cafe|food|night|national|observation)\s+)?(?:village|street|alley|road|district|area|museum|library|aquarium|observatory|deck|fountain|center|centre|complex|square|plaza|beach|park|market|한옥마을|문화마을|마을|거리|해수욕장|전망대|박물관|미술관|도서관|韓屋村|韩屋村)$/i;
 const DANGLING = /[\s,·・&+:]+$|\s+(?:of|the|and|at|in|de|&)$/i;
 
 /** 단추와 수첩에 쓰는 짧은 이름. 괄호와 지점 이름을 빼고, 길면 흔한 끝말을 뺀 뒤 낱말 사이에서 자른다. */
-export function shortName(name: string): string {
+export function shortName(name: string, limit = SHORT_WIDTH): string {
   const full = name.trim();
   let text = full.replace(/\s*[([（【［][^)\]）】］]*[)\]）】］]\s*/g, ' ').replace(/\s+/g, ' ').trim() || full;
   const branch = text
@@ -59,21 +60,21 @@ export function shortName(name: string): string {
     .replace(/,\s+[A-Z][A-Za-z-]+$/, '') // "Haeundae, Busan" 의 도시
     .trim();
   if (branch) text = branch;
-  while (widthOf(text) > SHORT_WIDTH) {
+  while (widthOf(text) > limit) {
     const cut = text.replace(GENERIC_TAIL, '').trim();
     if (!cut || cut === text) break;
     text = cut;
   }
-  if (widthOf(text) > SHORT_WIDTH) {
+  if (widthOf(text) > limit) {
     let fit = '';
     for (const word of text.match(/[^\s・·]+[\s・·]*/g) || []) {
-      if (widthOf((fit + word).trim()) > SHORT_WIDTH) break;
+      if (widthOf((fit + word).trim()) > limit) break;
       fit += word;
     }
     fit = fit.trim();
     if (!fit) {
       for (const ch of Array.from(text)) {
-        if (widthOf(`${fit}${ch}`) + 9 > SHORT_WIDTH) break;
+        if (widthOf(`${fit}${ch}`) + 9 > limit) break;
         fit += ch;
       }
       return `${fit}…`;
@@ -391,7 +392,7 @@ function buildPlace(stop: Raw, lang: GuideLang): GuidePlace {
     kind,
     act,
     name,
-    short: shortName(name),
+    short: shortName(name, kind === 'eat' || kind === 'cafe' ? MEAL_WIDTH : SHORT_WIDTH), // 식당 이름은 덜 자른다: 첫 낱말만 남으면 동네 이름처럼 읽힌다
     nameKo: hidden ? '' : koreanName(stop),
     time: clock(start, lang),
     until,
