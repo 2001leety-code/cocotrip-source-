@@ -21,7 +21,11 @@ async function play(ms: number) {
   }
 }
 // 정한 시간이 아니라 뒤로 간 일이 실제로 온 때까지 기다린다(시험이 몰리면 늦게 온다).
-const arrived = () => new Promise<void>((done) => { const stop = setTimeout(done, 3000); window.addEventListener('popstate', () => { clearTimeout(stop); setTimeout(done, 0); }, { once: true }); });
+const arrived = () => new Promise<void>((done, fail) => {
+  const came = () => { clearTimeout(stop); setTimeout(done, 0); };
+  const stop = setTimeout(() => { window.removeEventListener('popstate', came); fail(new Error('뒤로 가지 않았다')); }, 4000);
+  window.addEventListener('popstate', came, { once: true });
+});
 const popped = async () => { await arrived(); await flush(); };
 
 let root: HTMLElement;

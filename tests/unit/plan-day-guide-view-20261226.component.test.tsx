@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PlanGuide from '../../src/pages/PlanDetailPage/guide/PlanGuide';
 import { GUIDE_COPY } from '../../src/pages/PlanDetailPage/guide/copy';
 import { buildGuidePlan } from '../../src/pages/PlanDetailPage/guide/model';
-import { createStamps, guideWho, koreaToday, readOwnPhoto, writeOwnPhoto } from '../../src/pages/PlanDetailPage/guide/store';
+import { createStamps, createTrail, guideWho, koreaToday, readOwnPhoto, writeOwnPhoto } from '../../src/pages/PlanDetailPage/guide/store';
 import { mountGuide, type GuideSpot } from '../../src/pages/PlanDetailPage/guide/view';
 import type { GuideLang, GuideLeg, GuidePlace, GuidePlan } from '../../src/pages/PlanDetailPage/guide/types';
 import type { PlanDocument } from '../../src/pages/PlanDetailPage/types';
@@ -51,7 +51,7 @@ const open: { destroy: () => void }[] = [];
 const $ = (sel: string) => root.querySelector<HTMLElement>(sel);
 const reds = () => [...root.querySelectorAll<HTMLElement>('.pg-ui .pg-go')];
 const heading = () => $('h1')!.textContent || '';
-async function mount(guide: GuidePlan, at: GuideSpot = { screen: 'board', day: 0, stop: 0 }, onFullPlan = vi.fn(), who = 'me') {
+async function mount(guide: GuidePlan, at: GuideSpot = { screen: 'board', day: 0, stop: 0 }, onFullPlan = vi.fn(), who = 'u-me') {
   const moves: GuideSpot[] = [];
   const view = mountGuide(root, { guide, who, at, onMove: (s) => { moves.push(s); }, onFullPlan });
   open.push(view);
@@ -60,7 +60,12 @@ async function mount(guide: GuidePlan, at: GuideSpot = { screen: 'board', day: 0
 }
 async function go() { reds()[0].click(); await tick(); }
 // 정한 시간이 아니라 뒤로 간 일이 실제로 온 때까지 기다린다(시험이 몰리면 늦게 온다).
-const arrived = () => new Promise<void>((done) => { const stop = setTimeout(done, 3000); window.addEventListener('popstate', () => { clearTimeout(stop); setTimeout(done, 0); }, { once: true }); });
+const arrived = () => new Promise<void>((done, fail) => {
+  const came = () => { clearTimeout(stop); setTimeout(done, 0); };
+  const stop = setTimeout(() => { window.removeEventListener('popstate', came); fail(new Error('뒤로 가지 않았다')); }, 4000);
+  window.addEventListener('popstate', came, { once: true });
+});
+const tap = async (i: number) => { root.querySelectorAll<HTMLElement>('.pg-slot')[i].click(); await tick(); };
 async function back() { window.history.back(); await arrived(); await tick(5); }
 
 beforeEach(() => {
@@ -174,7 +179,7 @@ describe('플랜의 글은 글자로만', () => {
 
 describe('도장', () => {
   const stampFirst = async () => { await go(); await go(); await go(); };
-  const saved = () => JSON.parse(localStorage.getItem('plan-guide:me:invented') || 'null');
+  const saved = () => JSON.parse(localStorage.getItem('plan-guide:u-me:invented') || 'null');
 
   it('여행 날에 찍은 도장만 이 휴대폰에 남는다', async () => {
     const { moves } = await mount(trip('en', koreaToday()));
@@ -196,22 +201,50 @@ describe('도장', () => {
   });
 
   it('저장된 것이 엉뚱한 모양이거나 저장이 막혀 있어도 그린다', async () => {
-    localStorage.setItem('plan-guide:me:invented', '{"a":1}');
-    localStorage.setItem('plan-guide-photo:me:invented:a', '{"src":"javascript:1","width":1,"height":1}');
+    localStorage.setItem('plan-guide:u-me:invented', '{"a":1}');
+    localStorage.setItem('plan-guide-photo:u-me:invented:a', '{"src":"javascript:1","width":1,"height":1}');
     const { view } = await mount(trip('en', koreaToday()));
     expect(reds()).toHaveLength(1);
     expect(root.innerHTML).not.toContain('javascript:');
     view.destroy();
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
-    const { moves } = await mount(trip('en', koreaToday()));
+    const blocked = { ...trip('en', koreaToday()), planId: 'blocked' };
+    const again = await mount(blocked);
     await stampFirst();
-    expect(moves.at(-1)).toEqual({ screen: 'way', day: 0, stop: 1, key: 'b' });
+    expect(again.moves.at(-1)).toEqual({ screen: 'way', day: 0, stop: 1, key: 'b' });
+    // 저장이 막혀도 전체 일정에 다녀오면 도장과 서 있는 곳이 남아 있다
+    await back();
+    await tap(2); await go(); await go(); // b 를 건너뛰고 c 에 도착
+    await back();
+    again.view.destroy();
+    await mount(blocked);
+    expect(root.querySelectorAll('.pg-stamp')).toHaveLength(1);
+    await tap(1); await go();
+    expect($('.pg-minutes')).toBeNull();
+    expect(root.querySelector('.pg-map')!.getAttribute('href')).toContain('query=here');
   });
 });
 
 describe('한 휴대폰을 여럿이 쓸 때', () => {
   const mine = { src: 'data:image/jpeg;base64,AAAA', width: 10, height: 10 };
+  it('초대 링크로 온 사람의 도장과 서 있는 곳은 창을 닫으면 지워지고, 날짜 없는 플랜의 하차도 그렇다', async () => {
+    const link = guideWho(null, 'secret-token');
+    const day = { ...trip().days[0], date: koreaToday() };
+    const use = (who: string, d = day) => { const own = { planId: 'invented', who }; createStamps(own).add('a', d); createTrail(own).stand(d, 'b'); createTrail(own).land(d); };
+    use(link);
+    expect(Object.keys(localStorage)).toEqual([]);
+    expect(createTrail({ planId: 'invented', who: link }).landed(day)).toBe(true); // 같은 창에서는 이어진다
+    sessionStorage.clear(); // 창을 닫았다
+    expect(createStamps({ planId: 'invented', who: link }).order()).toEqual([]);
+    expect(createTrail({ planId: 'invented', who: link }).landed(day)).toBe(false);
+    const undated = { ...day, date: null };
+    use('u-me'); use('u-me', undated);
+    sessionStorage.clear();
+    expect(createTrail({ planId: 'invented', who: 'u-me' }).landed(day)).toBe(true);
+    expect(createTrail({ planId: 'invented', who: 'u-me' }).landed(undated)).toBe(false);
+  });
+
   it('사진과 도장은 계정마다, 초대 링크마다 따로이고, 계정 번호와 링크 열쇠는 저장 이름에 없다', async () => {
     const [a, b] = [guideWho('uid-of-A', null), guideWho('uid-of-B', null)];
     const link = guideWho(null, 'secret-token');
@@ -221,8 +254,7 @@ describe('한 휴대폰을 여럿이 쓸 때', () => {
       createStamps({ planId: 'invented', who }).add('a', { ...trip().days[0], date: null });
     }
     expect(Object.keys(localStorage).join(' ')).not.toMatch(/uid-of|secret|token/);
-    expect(Object.keys(localStorage).filter((k) => k.startsWith('plan-guide-photo:') && k.includes(link))).toEqual([]);
-    expect(Object.keys(localStorage).filter((k) => k.startsWith('plan-guide:') && k.includes(link))).toHaveLength(1); // 어디까지 갔는지는 남는다
+    expect(Object.keys(localStorage).filter((k) => k.includes(link))).toEqual([]);
     expect(readOwnPhoto({ planId: 'invented', who: a }, 'a')).toEqual(mine);
     expect(readOwnPhoto({ planId: 'invented', who: b }, 'a')).toBeNull();
     await mount(trip(), undefined, vi.fn(), b);
@@ -320,6 +352,21 @@ describe('기차표 화면', () => {
     await go();
     expect($('.pg-ticket')).toBeNull();
     expect(heading()).toContain('Place g');
+  });
+
+  it('저장이 막힌 휴대폰에서도 내린 뒤 전체 일정에 다녀오면 기차표로 돌아가지 않는다', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    for (const date of [null, koreaToday()]) {
+      const g = { ...train(null), planId: `blocked-train-${date}` };
+      g.days[1].date = date;
+      const first = await mount(g, { screen: 'way', day: 1, stop: 0 });
+      await go();
+      expect($('.pg-ticket')).toBeNull();
+      first.view.destroy();
+      const second = await mount(g, { screen: 'way', day: 1, stop: 0 });
+      expect($('.pg-ticket')).toBeNull();
+      second.view.destroy();
+    }
   });
 
   it('내린 뒤에 수첩이나 전체 일정에 다녀와 첫 곳을 건너뛰어도 기차표로 돌아가지 않는다', async () => {

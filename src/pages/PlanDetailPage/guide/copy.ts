@@ -68,6 +68,9 @@ export interface GuideCopy {
   unverified: string;
   /** 첫 화면에 바로 보이는 짧은 주의. */
   askStaff: string;
+  /** 식이 이야기가 적힌 글의 이름과, 그것을 읽으라는 첫 화면의 말. */
+  planSays: string;
+  foodNote: string;
   notHalalCertified: string;
   notVeganPlace: string;
   notChecked: string;
@@ -151,6 +154,8 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     checkLabel: 'Please check',
     unverified: 'Not found in our verified restaurant database. Please double-check the address before visiting.',
     askStaff: 'Allergy or diet? Ask the staff before you order.',
+    planSays: 'Written in your plan, not checked by us',
+    foodNote: 'Read the food note in More, and ask the staff first.',
     notHalalCertified: 'Halal is not confirmed here. Ask the staff first.',
     notVeganPlace: 'Not confirmed as a vegan place. Ask about every dish.',
     notChecked: 'We have not checked this place. Look at the address again.',
@@ -231,6 +236,8 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     checkLabel: '꼭 확인하세요',
     unverified: '검증된 맛집 DB에서 확인되지 않았습니다. 방문 전 주소를 꼭 재확인해 주세요.',
     askStaff: '알레르기나 못 먹는 것이 있으면 주문 전에 직원에게 물어보세요.',
+    planSays: '플랜에 적힌 글 (저희가 확인한 것은 아니에요)',
+    foodNote: '더 보기에 있는 음식 글을 읽고, 먼저 직원에게 물어보세요.',
     notHalalCertified: '할랄 인증은 확인되지 않았어요. 먼저 직원에게 물어보세요.',
     notVeganPlace: '비건 전문점으로 확인된 곳이 아니에요. 음식마다 재료를 물어보세요.',
     notChecked: '저희가 확인하지 못한 곳이에요. 주소를 다시 살펴보세요.',
@@ -311,6 +318,8 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     checkLabel: '確認してください',
     unverified: '当社の検証済みレストランDBで確認できませんでした。訪問前に住所を再確認してください。',
     askStaff: 'アレルギーや食べられないものがあれば、注文の前に店員さんに聞いてください。',
+    planSays: 'プランに書かれた文（未確認）',
+    foodNote: '「もっと見る」の食事のメモを読んで、先にスタッフに聞いてください。',
     notHalalCertified: 'ハラール認証は確認できていません。先に店員さんに聞いてください。',
     notVeganPlace: 'ヴィーガン専門店とは確認できていません。料理ごとに材料を聞いてください。',
     notChecked: '私たちが確認できていない店です。住所をもう一度見てください。',
@@ -391,6 +400,8 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     checkLabel: '请确认',
     unverified: '未在我们验证过的餐厅数据库中找到，请在前往前再次确认地址。',
     askStaff: '有过敏或忌口的话，点餐前请先问店员。',
+    planSays: '行程里写的说明（未经我们核实）',
+    foodNote: '请先看“更多”里的饮食说明，再问工作人员。',
     notHalalCertified: '这里的清真认证尚未确认，请先问店员。',
     notVeganPlace: '尚未确认是纯素餐厅，每道菜都请问清食材。',
     notChecked: '这家店我们没有核实过，请再看一下地址。',

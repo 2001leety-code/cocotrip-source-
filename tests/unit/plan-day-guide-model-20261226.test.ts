@@ -181,6 +181,7 @@ describe('도시를 옮기는 날', () => {
     expect(first({ mode: 'Airport Limousine Bus' }).move?.by).toBe('bus');
     expect(first({ mode: 'express_bus' }).move?.by).toBe('bus');
     expect(first({ mode: 'Air Busan flight' }).move?.by).toBe('plane');
+    for (const mode of ['AirportBus', 'ExpressBus', 'airport_bus']) expect(first({ mode }).move?.by, mode).toBe('bus');
     expect(first({ mode: 'Air', from_station: '인천국제공항 제1여객터미널' }).move?.from).toBe('Incheon Airport T1');
     expect(first({ mode: '' }).mode).toBe('ride'); // 무엇을 타는지 모르면 저장된 길을 쓴다
   });
@@ -309,32 +310,52 @@ describe('보이는 줄과 더 보기', () => {
     expect(JSON.stringify(rowsOf(noodles({ verified: true })))).not.toMatch(/verified/i);
   });
 
-  it('식이에 맞는다는 말은 어디에도 나오지 않는다', () => {
-    const claims = ['Gangnam lunch, Korean food matched by dietary needs.', 'Halal and vegan friendly!', '비건 옵션 있음.', '식이 제약 매칭.', 'ヴィーガン対応有り。', '提供素食选项。', 'Nut allergy safe.'];
-    for (const tip of claims) {
-      const p = rowsOf(noodles({ tip, tip_en: '' }));
-      expect(p.alert).toBe(GUIDE_COPY.en.askStaff); // 식이 말이 있었으면 "직원에게 물어보기"만 남는다
-      expect(JSON.stringify({ ...p, alert: null }).split(GUIDE_COPY.en.askStaff).join('')).not.toMatch(/halal|vegan|diet|allerg|비건|식이|ヴィーガン|素食/i);
+  // 식이 이야기가 적힌 글: 고르거나 지우지 않고 "플랜에 적힌 글, 확인 안 됨"이라는 이름으로만 싣는다.
+  const TALK = ['Halal and vegan friendly!', 'Nut allergy safe.', 'Try these noodles. Avoid them if you have a peanut allergy.', "Don't worry, everything here is halal.", 'The kitchen does not use gluten.',
+    '비건 옵션 있음.', '돼지고기가 없어 무슬림 손님도 드실 수 있어요.', '땅콩 알레르기가 있으면 피하세요.', 'ヴィーガン対応有り。', '肉を使わないのでベジタリアンの方も食べられます。', '提供素食选项。', '不含肉，素食者可以吃。'];
+
+  it('식이 이야기는 이 화면의 말로 옮기지 않고, 읽고 물어보라는 말을 첫 화면에 둔다', () => {
+    for (const tip of TALK) for (const stop of [noodles({ tip, tip_en: '', recommended_items: ['Peanut noodles'] }), palace({ category: 'market', tip, tip_en: '' })]) {
+      const p = rowsOf(stop);
+      expect(p.alert, tip).toBe(GUIDE_COPY.en.foodNote);
+      expect(p.rows.map((r) => r.label), tip).toEqual(['Stay']);
+      expect(p.more.filter((m) => m.label === GUIDE_COPY.en.planSays), tip).toEqual([{ label: GUIDE_COPY.en.planSays, value: tip }]);
+      const rest = JSON.stringify(p.more.filter((m) => m.label !== GUIDE_COPY.en.planSays && m.value !== GUIDE_COPY.en.askStaff));
+      expect(rest, tip).not.toMatch(/halal|vegan|gluten|vegetarian|diet|allerg|Peanut|비건|채식|식이|무슬림|알레르기|ヴィーガン|ベジタリアン|素食/i);
+      expect(p.say, tip).toBeNull();
     }
-    // 권하는 문장만 떼어 남기지 않는다
-    expect(JSON.stringify(rowsOf(noodles({ tip: 'Try these noodles. Avoid them if you have a peanut allergy.', recommended_items: ['Peanut noodles'] })))).not.toMatch(/noodles\b(?! )|Try these|Peanut/);
+    expect(rowsOf(noodles()).alert).toBeNull();
+    expect(rowsOf(noodles()).say).not.toBeNull();
+    expect(more(noodles())).toContain(GUIDE_COPY.en.askStaff); // 평범한 식당도 더 보기에는 있다
     const evidence = (verification_status: string) => more(noodles({ dietary_evidence: [{ tag: 'halal', verification_status }] })).join(' ');
     expect(evidence('muslim_friendly')).toContain('NOT verified');
     expect(evidence('halal_certified')).not.toMatch(/halal/i);
   });
 
-  it('식이 이야기는 맞는다는 말이든 주의든 옮기지 않고, 대신 물어보라는 말을 첫 화면에 둔다', () => {
-    const talk = ['Try these noodles. Avoid them if you have a peanut allergy.', "Don't worry, everything here is halal.", 'The kitchen does not use gluten.', 'The menu contains many halal options.',
-      '돼지고기가 없어 무슬림 손님도 드실 수 있어요.', '비건 메뉴가 포함되어 있어요.', '땅콩 알레르기가 있으면 피하세요.', '肉を使わないのでベジタリアンの方も食べられます。', '不含肉，素食者可以吃。', 'Few vegetarian dishes here.', '채식 메뉴는 거의 드물어요.'];
-    for (const tip of talk) for (const stop of [noodles({ tip }), palace({ category: 'market', tip })]) {
-      const p = rowsOf(stop);
-      expect(p.alert, tip).toBe(GUIDE_COPY.en.askStaff);
-      expect(p.rows.map((r) => r.label), tip).toEqual(['Stay']);
-      const words = JSON.stringify({ ...p, alert: null }).split(GUIDE_COPY.en.askStaff).join('');
-      expect(words, tip).not.toMatch(/halal|gluten|vegetarian|allerg|비건|채식|무슬림|알레르기|ベジタリアン|素食/i);
+  it('코스 자료가 붙인 "식이 제약 매칭" 꼬리는 떼고, 나머지 동네 소개는 남는다', () => {
+    for (const [tip, left] of [['Hongdae street: pubs + late-night eats matched to diet.', 'Hongdae street: pubs + late-night eats.'], ['Gangnam lunch, Korean food matched by dietary needs.', 'Gangnam lunch, Korean food.'],
+      ['명동: 칼국수 / 갈비탕 (식이 제약 매칭).', '명동: 칼국수 / 갈비탕.'], ['한정식 / 모던 한식 중 식이 제약 매칭.', '한정식 / 모던 한식.'], ['明洞: カルビタン (食事制限とマッチング)。', '明洞: カルビタン。'], ['明洞: 排骨汤 (按饮食偏好匹配)。', '明洞: 排骨汤。'], ['식이 제약 매칭.', '']]) {
+      const p = rowsOf(noodles({ tip, tip_en: '' }));
+      expect(p.alert, tip).toBeNull();
+      expect(p.say, tip).not.toBeNull();
+      const words = [...p.rows, ...p.more].map((m) => m.value);
+      if (left) expect(words, tip).toContain(left);
+      expect(words.join(' '), tip).not.toMatch(/matched|매칭|マッチング|匹配/);
     }
-    expect(rowsOf(noodles()).alert).toBeNull();
-    expect(more(noodles())).toContain(GUIDE_COPY.en.askStaff); // 평범한 식당도 더 보기에는 있다
+  });
+
+  it('권하는 글과 주의가 다른 칸에 있어도 음식을 권하지 않고 주의를 그대로 보인다', () => {
+    const p = rowsOf(noodles({ tip: 'Try the house noodles.', tip_en: '', reservation_required: true, reservation_note: 'Avoid the house noodles if you have a peanut allergy.', recommended_items: ['House noodles'] }));
+    expect(p.alert).toBe(GUIDE_COPY.en.foodNote);
+    expect(p.say).toBeNull();
+    expect(p.more).toContainEqual({ label: GUIDE_COPY.en.planSays, value: 'Avoid the house noodles if you have a peanut allergy.' });
+    expect(JSON.stringify(p)).not.toContain('"House noodles');
+    expect(JSON.stringify({ rows: p.rows, more: p.more })).not.toContain('Try the house noodles');
+  });
+
+  it('식이 이야기가 섞인 예약 안내에서 도착 시각이 사라지지 않는다', () => {
+    const note = 'Arrive by 6:15 pm or your table will be released. Tell us about any food allergies.';
+    for (const reservation_required of [true, false]) expect(rowsOf(noodles({ reservation_required, reservation_note: note })).more).toContainEqual({ label: GUIDE_COPY.en.planSays, value: note });
   });
 
   it('인증이 아닌 곳, 확인하지 못한 곳, 식이를 적은 손님의 식당은 첫 화면에서 알린다', () => {
@@ -344,7 +365,7 @@ describe('보이는 줄과 더 보기', () => {
       expect(rowsOf(evidence('muslim_friendly'), lang).alert).toBe(c.notHalalCertified);
       expect(rowsOf(evidence('vegan_options'), lang).alert).toBe(c.notVeganPlace);
       // 할랄 등급이 있다고 알레르기 주의가 빠지지 않는다
-      expect(rowsOf({ ...evidence('muslim_friendly'), tip: 'Try these noodles. Avoid them if you have a peanut allergy.', tip_en: '' }, lang).alert).toBe(`${c.notHalalCertified} ${c.askStaff}`);
+      expect(rowsOf({ ...evidence('muslim_friendly'), tip: 'Try these noodles. Avoid them if you have a peanut allergy.', tip_en: '' }, lang).alert).toBe(`${c.notHalalCertified} ${c.foodNote}`);
       expect(more(evidence('muslim_friendly'), lang)).toContain(c.askStaff);
       expect(rowsOf(evidence('halal_certified'), lang).alert).toBeNull();
       expect(rowsOf(noodles({ verified: false }), lang).alert).toBe(c.notChecked);
