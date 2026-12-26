@@ -126,7 +126,8 @@ const DRIVER_OR_PLACE = /\b(?:driver|van|minivan|car|bus|guide|pick(?:ed|ing)?[-
 export const namesDriverOrPlace = text => DRIVER_OR_PLACE.test(plain(text));
 // For the wording only (ON_THE_SPOT_REST). A late flight, another day or a plan: that guest reads the usual hand-over with the whole cancellation rule.
 const NOT_YET = /\bbook|\bplan|예약|일정|플래너|予約|预订|預訂|预约|預約|安排|\btomorrow\b|\bday after\b|\bnext (?:day|week|month)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\bflights?\b|\bplane\b|\btrain\b|\bferry\b|\bmiss(?:ed)?\b|make it|내일|모레|다음 ?(?:주|달|날)|[월화수목금토일]요일|비행기|항공|연착|결항|기차|ktx|놓쳤|못 ?(?:가|갈|갑|타|탈)|明日|明後日|あさって|来週|翌日|曜日|飛行機|フライト|便|電車|列車|乗り遅れ|行けな|明天|后天|後天|下周|下週|周[一二三四五六日]|星期|飞机|飛機|航班|火车|火車|高铁|高鐵|错过|錯過|去不了|赶不上|趕不上/iu;
-const waitsForTheDriver = text => onTheSpot(text) && namesDriverOrPlace(text) && !NOT_YET.test(plain(text));
+export const mayWaitForTheDriver = text => onTheSpot(text) && namesDriverOrPlace(text);
+export const waitsForTheDriver = text => mayWaitForTheDriver(text) && !NOT_YET.test(plain(text));
 // Only thanks: nothing is left when the words of thanks are taken out. So whatever stands beside them, in any wording, reaches a person:
 // "We need the van for two more hours tonight, thanks".
 const THANKS = /\bthank|\bthx\b|감사|고마|고맙|ありがと|感謝|谢|謝/iu;
@@ -146,7 +147,7 @@ async function askManual({ question, personal, earlier, earlierForAi, today = fa
       generationConfig: { temperature: 0, maxOutputTokens: 200, thinkingConfig: { thinkingBudget: 0 } } });
     const result = await model.generateContent(buildChatInput(withoutContacts(question), past));
     recordUsage(model, result);
-    const fromChoice = raw => composeChatReply({ raw, entries, customerText: question, earlier, onTheSpot: waitsForTheDriver(question) });
+    const fromChoice = raw => composeChatReply({ raw, entries, customerText: question, earlier, onTheSpot: waitsForTheDriver(question), maybeWaiting: mayWaitForTheDriver(question) });
     const raw = finishedModelText(result);
     let answer = fromChoice(raw);
     // Without the model's own word on money the answer would tell about wrong charges and the shop's tax as well.
