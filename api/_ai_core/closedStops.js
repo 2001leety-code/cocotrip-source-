@@ -66,16 +66,16 @@ const addTip = (stop, text) => { if (!String(stop.tip || '').includes(text)) sto
  * 위치는 넣지 않는다: 어디가 갈 만한지 짐작하지 않는다. 이름에 날짜를 넣어 다른 날의 자유 시간과 겹치지 않게 하고, 장소 검색을 타지 않게 분류를 activity 로 둔다.
  */
 const FREE_TIME = {
-  ko: { name: (m, d) => `${m}월 ${d}일 자유 시간`, why: (name) => `${name}은(는) 이날 문을 열지 않아 자유 시간으로 두었습니다.` },
-  en: { name: (m, d) => `Free time (${m}/${d})`, why: (name) => `${name} is not open on this date, so this is free time.` },
-  ja: { name: (m, d) => `${m}月${d}日の自由時間`, why: (name) => `${name}はこの日は営業していないため、自由時間にしました。` },
-  zh: { name: (m, d) => `${m}月${d}日自由活动`, why: (name) => `${name}当天不开放，因此安排为自由活动。` },
+  ko: { name: (m, d) => `${m}월 ${d}일 자유 시간`, undated: (n) => `${n}일째 자유 시간`, why: (name) => `${name}은(는) 이날 문을 열지 않아 자유 시간으로 두었습니다.` },
+  en: { name: (m, d) => `Free time (${m}/${d})`, undated: (n) => `Free time (Day ${n})`, why: (name) => `${name} is not open on this date, so this is free time.` },
+  ja: { name: (m, d) => `${m}月${d}日の自由時間`, undated: (n) => `${n}日目の自由時間`, why: (name) => `${name}はこの日は営業していないため、自由時間にしました。` },
+  zh: { name: (m, d) => `${m}月${d}日自由活动`, undated: (n) => `第${n}天自由活动`, why: (name) => `${name}当天不开放，因此安排为自由活动。` },
 };
 function freeTime(stop, date, dayNumber, language) {
   const words = FREE_TIME[language] || FREE_TIME.en;
-  const [month, day] = date ? [Number(date.slice(5, 7)), Number(date.slice(8))] : [0, dayNumber];
+  const named = (w) => (date ? w.name(Number(date.slice(5, 7)), Number(date.slice(8))) : w.undated(dayNumber));
   return { ...(stop.order === undefined ? {} : { order: stop.order }), start_time: stop.start_time, category: 'activity', stay_min: stop.stay_min,
-    name: FREE_TIME.ko.name(month, day), display_name: words.name(month, day), tip: words.why(stop.display_name || stop.name_en || namesOf(stop)[0]),
+    name: named(FREE_TIME.ko), display_name: named(words), tip: words.why(stop.display_name || stop.name_en || namesOf(stop)[0]),
     entry_fee_krw: 0, reservation_required: false };
 }
 
@@ -86,7 +86,7 @@ export function noteClosedPlaces(stops, date, language) {
     if (reason !== 'partly' && !(stop?.category === 'food' && reason === 'closed')) continue;
     const place = namesOf(stop).map(placeEntry).find(Boolean);
     const inside = [...new Set(namesOf(stop).flatMap((name) => closedWithin(name, date)))].join(', ');
-    const text = place ? (stop.category !== 'food' ? PARTLY_CLOSED : isMarket(place) ? FOOD_CLOSED : SHOP_CLOSED) : ONE_CLOSED;
+    const text = place ? (stop.category !== 'food' ? PARTLY_CLOSED : isMarket(place) ? FOOD_CLOSED : SHOP_CLOSED) : inside ? ONE_CLOSED : PARTLY_CLOSED;
     const words = text[language] || text.en;
     addTip(stop, typeof words === 'function' ? words(inside) : words);
   }

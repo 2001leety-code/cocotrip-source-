@@ -50,14 +50,16 @@ export function dayCalendar(startDate, dayNumber, blocks) {
     ...(partly.length > 0 ? { one_place_closed_block_ids: partly } : {}) };
 }
 
-/** 손님의 하루(분) 안에 끝나는 끼니 칸들 — 그 밖의 끼니는 나중에 잘린다. 카페는 끼니로 세지 않는다. */
-export const mealsWithin = (block, dayMinutes) => stopsOf(block).filter((s) => s.category === 'food' && s.placeholder !== 'verified_cafe'
-  && (Number(s.start_time_offset_min) || 0) + (Number(s.stay_min) || 0) <= dayMinutes).map((s) => s.placeholder || '');
-/** 대신 넣는 코스가 끼니를 줄이지 않는가: 원래 먹을 수 있던 점심과 저녁 칸이 하나하나 남고, 밥의 수도 줄지 않는다. 하루 전체와 손님의 하루 안 둘 다 본다. */
+/** 손님의 하루(분) 안에 끝나는 끼니들 — 그 밖의 끼니는 나중에 잘린다. 카페는 끼니로 세지 않는다. */
+const mealsWithin = (block, dayMinutes) => stopsOf(block).filter((s) => s.category === 'food' && s.placeholder !== 'verified_cafe')
+  .map((s) => ({ slot: s.placeholder || '', from: Number(s.start_time_offset_min) || 0, stay: Number(s.stay_min) || 0 })).filter((m) => m.from + m.stay <= dayMinutes);
+/** 같은 끼니인가: 점심·저녁 칸이면 칸으로, 식당 이름만 적혀 칸을 모르면 시작이 한 시간 반 안일 때만. */
+const sameMeal = (a, b) => (a.slot && b.slot ? a.slot === b.slot : Math.abs(a.from - b.from) <= 90);
+/** 대신 넣는 코스가 끼니를 줄이지 않는가: 원래 먹을 수 있던 끼니가 하나하나 남고, 밥의 수도 줄지 않는다. 하루 전체와 손님의 하루 안 둘 다 본다. */
 function keepsMeals(next, mine, dayMinutes) {
   return [Infinity, dayMinutes].every((limit) => {
     const [a, b] = [mealsWithin(next, limit), mealsWithin(mine, limit)];
-    return a.length >= b.length && b.every((slot) => !slot || a.includes(slot));
+    return a.length >= b.length && b.every((meal) => a.some((other) => sameMeal(meal, other)));
   });
 }
 

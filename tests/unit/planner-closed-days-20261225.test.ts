@@ -105,14 +105,22 @@ describe('쉬는 날 규칙', () => {
   });
 
   it.each([
-    ['경복궁 + 북촌한옥마을 산책', '2027-04-13', ['경복궁']], ['창덕궁 + DDP', '2027-04-12', ['창덕궁']], ['창덕궁, DDP', '2027-04-12', ['창덕궁']], ['창덕궁 & 창경궁', '2027-04-12', ['창덕궁', '창경궁']],
+    ['경복궁 + 북촌한옥마을 산책', '2027-04-13', ['경복궁']], ['창덕궁 + DDP', '2027-04-12', ['창덕궁']], ['창덕궁, DDP', '2027-04-12', ['창덕궁']],
     ['창덕궁 / Changdeokgung Palace', '2027-04-12', ['창덕궁']], ['Changdeokgung Palace (창덕궁) 관람', '2027-04-12', ['창덕궁']], ['HYBE Insight + BTS 굿즈 쇼핑', '2027-04-12', ['HYBE Insight']],
     ['Gyeongbokgung Palace (경복궁) + Changdeokgung Palace (창덕궁)', '2027-04-12', ['창덕궁']], ['Gyeongbokgung Palace (경복궁) + Changdeokgung Palace (창덕궁)', '2027-04-13', ['경복궁']],
-    ['N Seoul Tower Plaza (N서울타워)', '2027-02-10', ['N서울타워']],
+    ['N Seoul Tower Plaza (N서울타워)', '2027-02-10', []], // 전망대만 공사하고 아래 플라자는 연다
+    ['도라전망대 + 임진각 평화공원', '2027-04-12', ['도라전망대']], // 규칙을 같이 쓰는 제3땅굴이라고 적지 않는다
     ['경복궁역 카페', '2027-04-13', []], ['북촌 카페 (창덕궁)', '2027-04-12', []], ['Bukchon cafe (창덕궁 옆)', '2027-04-12', []], ['창덕궁 + DDP', '2027-04-14', []],
   ])('이어 쓴 이름은 빼지 않고 쉬는 곳의 이름만 알린다: %s %s → %s', (name, date, expected) => {
     expect(closedWithin(name, date)).toEqual(expected);
     expect(closedReason(name, date)).toBe(expected.length ? 'partly' : null);
+  });
+
+  it('적힌 곳이 모두 아는 곳이고 모두 쉬면 뺀다. 길은 열린 시장은 이름을 대고 쉰다고 하지 않는다', () => {
+    expect(closedReason('창덕궁 & 창경궁', '2027-04-12')).toBe('closed');
+    expect(closedReason('창덕궁 & 창경궁', '2027-04-13')).toBeNull();
+    expect(closedReason('통인시장 + 서촌 산책', '2027-04-13')).toBe('partly');
+    expect(closedWithin('통인시장 + 서촌 산책', '2027-04-13')).toEqual([]);
   });
 
   // 공휴일 표가 끝난 뒤는 "여는 날"이 아니라 "모르는 날" — 어느 쪽으로든 닫으면 닫는다.
@@ -228,6 +236,12 @@ describe('코스 고르기는 날짜를 따른다', () => {
     expect(pick(300, 270)).toBe('MINE'); // 09:00~13:30 손님: 바꾸면 점심(14시)이 잘린다
     expect(pick(180, 270)).toBe('NEXT');
     expect(pick(300, 600)).toBe('NEXT');
+    // 칸 표시가 없는 식당: 아침이 생겼다고 점심을 잃어도 되는 것은 아니다
+    const named = { ...mine, stops: [...mine.stops.filter((s) => s.category !== 'food'), { name: '통인시장 도시락카페', category: 'food', start_time_offset_min: 180, stay_min: 60 }] };
+    const withMeals = (from: number[]) => ({ ...course('NEXT', ['조계사', '인사동'], 0), stops: [...course('NEXT', ['조계사', '인사동'], 0).stops.filter((s) => s.category !== 'food'), ...from.map((start) => ({ name: '밥집', category: 'food', start_time_offset_min: start, stay_min: 60 }))] });
+    const pickNamed = (from: number[]) => settleClosedCourses([{ day: 1, block_id: 'MINE' }], [[named, withMeals(from)]] as never, { startDate: '2027-04-12', dayMinutes: 270, canReplace: () => true, placeKeys: () => new Set<string>() })[0].block_id;
+    expect(pickNamed([0, 300])).toBe('MINE');
+    expect(pickNamed([0, 200])).toBe('NEXT');
   });
 
   it('식이로 거른 후보 밖으로는 바꾸지 않는다', async () => {
@@ -337,11 +351,20 @@ describe('AI 가 직접 짠 일정: 닫힌 곳을 저장하지 않는다', () =>
 
   it('이어 쓴 이름은 남기고 어디가 쉬는지 적는다. 쉬는 날의 밥집 하나는 쉰다고 적는다', () => {
     const plan: Plan = { days: [{ day: 1, city: 'seoul', stops: [at('조계사', '10:00', 1), at('창덕궁 + DDP', '11:00', 1), at('경복궁 + 북촌한옥마을 산책', '15:00', 1)] },
-      { day: 2, city: 'seoul', stops: [at('조계사', '10:00', 1), at('통인시장 도시락카페', '12:00', 1, { category: 'food' })] }] };
+      { day: 2, city: 'seoul', stops: [at('조계사', '10:00', 1), at('통인시장 + 서촌 산책', '11:00', 1), at('통인시장 도시락카페', '12:00', 1, { category: 'food' })] }] };
     expect(fixClosedStops(plan, { startDate: '2027-04-12', language: 'en' })).toEqual([]);
     expect(plan.days[0].stops[1].tip).toContain('창덕궁: not open on this date');
     expect(plan.days[0].stops[2].tip || '').not.toContain('not open');
-    expect(plan.days[1].stops[1].tip).toContain('This place is closed on this date');
+    expect(plan.days[1].stops[1].tip).toContain('Part of this stop is closed');
+    expect(plan.days[1].stops[2].tip).toContain('This place is closed on this date');
+  });
+
+  it('여행 날짜를 모르면 자유 시간에 며칠째인지 적는다', () => {
+    for (const [language, shown] of [['ko', '1일째 자유 시간'], ['en', 'Free time (Day 1)'], ['ja', '1日目の自由時間'], ['zh', '第1天自由活动']]) {
+      const plan: Plan = { days: [{ day: 1, city: 'seoul', stops: [at('HYBE Insight', '10:00', 1)] }] };
+      fixClosedStops(plan, { language });
+      expect(plan.days[0].stops[0]).toMatchObject({ name: '1일째 자유 시간', display_name: shown });
+    }
   });
 
   it('자유 시간이 든 날도 길찾기와 뒷정리를 지나 저장할 수 있다', async () => {

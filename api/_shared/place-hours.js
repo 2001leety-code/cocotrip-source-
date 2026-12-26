@@ -12,6 +12,7 @@
  *  holiday: weekly 날이 공휴일일 때 — 'shift'(열고, 연휴 뒤 첫 평일에 쉼) · 'open'(그냥 엶) · 'closed'(평일 공휴일에도 쉼) · 'all'(주말 공휴일에도 쉼) · 없으면 그대로 쉼
  *  nth: [{ weekday, n: [몇째], months?, shift? }] · yearly: ['MM-DD'] · seollal/chuseok: 'day'(당일) | 'all'(연휴 전체)
  *  periods: [[부터, 까지]] · openMonths: 여는 달 · gone: 없어짐(until 이 있으면 그날까지)
+ *  partOnly: 그 시설의 일부(전망대)만 쉰다 — 다른 이름과 이어 쓰였으면 알리지 않는다
  *  street: 쉬는 날에도 길은 열려 있는 시장 — 빼지 않고 안내만 붙인다('partly')
  *  hours: 아직 읽는 코드가 없다(여는 시각과 마지막 입장을 맞추는 다음 초안에서 쓴다). 확인한 값을 출처와 함께 적어 둔다.
  *   [{ months?, weekdays?, open, last?, close? }] 먼저 맞는 줄. last = 마지막 입장(모르면 비움).
@@ -145,10 +146,10 @@ const lookup = (name) => { const k = norm(name); return BY_NAME.get(k) || BY_NAM
 /** 이 이름과 똑같은 곳의 규칙. 모르는 곳이거나 여러 곳을 이어 쓴 이름이면 null — 어느 조각이 장소이고 번역인지 짐작하지 않는다(짐작하면 열린 곳까지 빠진다). */
 export const placeEntry = (name) => lookup(name);
 /**
- * 이어 쓴 이름이나 괄호 속에 이름 그대로 든 아는 곳들("창덕궁 + DDP", "Changdeokgung Palace (창덕궁) 관람" → 창덕궁). 안내에만 쓴다.
+ * 이어 쓴 이름의 조각들("창덕궁 + DDP", "Gyeongbokgung Palace (경복궁) + 인사동"). place = 이름이 똑같은 아는 곳(없으면 null), label = 적힌 그대로.
  * 한국어 이름 뒤의 괄호는 대개 동네 설명이라("북촌 카페 (창덕궁)") 보지 않는다.
  */
-const placesWithin = (name) => (lookup(name) ? [] : [...new Set(String(name || '').replace(/([가-힣]\s*)\([^)]*\)/g, '$1').split(/[+&,/·→()]/).map(lookup).filter(Boolean))]);
+const piecesOf = (name) => String(name || '').replace(/([가-힣]\s*)\([^)]*\)/g, '$1').split(/[+&,/·→()]/).map((part) => part.trim()).filter(Boolean).map((label) => ({ label, place: lookup(label) }));
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 export function isIsoDate(value) {
@@ -233,10 +234,14 @@ export function closedReason(name, dateISO) {
   const iso = isIsoDate(dateISO) ? dateISO : null;
   const place = lookup(name);
   if (place) return reasonBy(place, iso);
-  return placesWithin(name).some((p) => reasonBy(p, iso)) ? 'partly' : null;
+  const pieces = piecesOf(name);
+  const reasons = pieces.map((p) => (p.place ? reasonBy(p.place, iso) : null));
+  if (pieces.length > 1 && reasons.every((r) => r === 'closed' || r === 'gone')) return reasons.every((r) => r === 'gone') ? 'gone' : 'closed'; // 적힌 곳이 모두 아는 곳이고 모두 쉰다("창덕궁 & 창경궁")
+  return reasons.some((r, i) => r && !pieces[i].place.rule.partOnly) ? 'partly' : null;
 }
-/** 이어 쓴 이름에 든, 그날 못 가는 곳의 이름들(안내에 적는다). */
-export const closedWithin = (name, dateISO) => placesWithin(name).filter((p) => reasonBy(p, isIsoDate(dateISO) ? dateISO : null)).map((p) => p.name);
+/** 이어 쓴 이름에 든, 그날 못 가는 곳을 적힌 그대로(안내에 적는다). 길은 열린 시장과 일부만 쉬는 시설은 "쉰다"고 적지 않는다. */
+export const closedWithin = (name, dateISO) => (lookup(name) ? [] : piecesOf(name)
+  .filter(({ place }) => place && !place.rule.partOnly && ['closed', 'gone'].includes(reasonBy(place, isIsoDate(dateISO) ? dateISO : null))).map((p) => p.label));
 
 /** 여행 날마다 그 도시에서 쉬는 곳과 없어진 곳의 이름(긴 지시문용). 날짜가 없으면 빈 목록. */
 export function closedPlacesByDate(startDate, days, cities) {
