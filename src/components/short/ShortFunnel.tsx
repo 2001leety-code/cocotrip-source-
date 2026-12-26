@@ -1,6 +1,8 @@
 import type { FunnelData } from '@/components/admin/ConversionFunnel';
 import { ShortNote } from '@/components/short/ShortParts';
 
+/** 서버 이름은 짧고 어려운 말이라, 여기서는 손님이 한 일로 적는다. */
+const DID: Record<string, string> = { wizard_seen: 'AI 플래너를 열어 봄', preview_success: '미리 보기를 받음', payment_started: '결제를 누름', payment_completed: '결제를 끝냄', planner_complete: '플랜을 받음' };
 const percent = (n: number) => `${(n * 100).toFixed(1)}%`;
 
 /** 방문과 결제 짧게 보기: 단계마다 한 줄. 가장 많이 떠나는 자리만 색을 준다. */
@@ -18,7 +20,7 @@ export function ShortFunnel({ data, total, worst, worstRate, when }: { data: Fun
           const lost = i > 0 && i === worst;
           return (
             <li key={step.id} className={`cs-step ${lost ? 'is-lost' : ''}`}>
-              <span><strong>{step.label}</strong><b>{step.count.toLocaleString()}명</b></span>
+              <span><strong>{DID[step.id] ? DID[step.id] : step.label}</strong><b>{step.count.toLocaleString()}명</b></span>
               <i style={{ width: `${Math.max(1, (step.count / most) * 100)}%` }} />
               {i > 0 && <small>{before === 0 ? '앞 단계가 0명이라 비율이 없어요' : lost ? `앞 단계에서 ${percent(worstRate)}가 떠났어요. 가장 많이 떠나는 자리예요` : `앞 단계의 ${percent(step.count / before)}`}</small>}
             </li>

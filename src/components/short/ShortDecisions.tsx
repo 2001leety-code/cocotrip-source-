@@ -42,7 +42,7 @@ export function ShortDecisions({ items, drafts, words, loading, error, onReload,
         ) : (
           <PagedRows key={tab} label={tab === 'ask' ? '승인할 일' : '맛집 글'} items={tab === 'ask' ? (items ? items : []) : drafts} rowHeight={tab === 'ask' ? 88 : 62} grow={tab === 'ask' ? 118 : 0} keyOf={(item) => item.id}
             empty={waiting || (tab === 'ask' ? <AllClear>기다리는 일이 없어요.</AllClear> : '쌓인 글이 없어요.')}
-            render={(item) => <ShortRow todo={tab === 'ask'} when={dayTime(item.createdAtMs)} title={item.title} sub={item.summary} word={kind(item)} tone={tab === 'ask' ? 'warn' : 'quiet'} onOpen={() => look(item)} />} />
+            render={(item) => <ShortRow todo={tab === 'ask'} when={dayTime(item.createdAtMs)} title={item.title} sub={item.summary} word={tab === 'ask' ? undefined : kind(item)} tone="quiet" onOpen={() => look(item)} />} />
         )}
         <div className="cs-bar border-t border-white/[0.09]"><ShortNote title="결정할 일" label="승인하면 어떻게 되나요"><p>여기서는 승인이나 거절만 적어요. 실제 일은 그다음에 따로 이어져요.</p><p>맛집 글은 매일 하나씩 저절로 쌓여요. 급한 일이 아니라 할 일로 세지 않아요.</p></ShortNote></div>
       </main>

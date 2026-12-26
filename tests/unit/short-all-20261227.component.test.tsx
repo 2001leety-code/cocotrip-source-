@@ -122,6 +122,14 @@ describe('쿠폰 한 장', () => {
     fireEvent.change(screen.getByPlaceholderText('guest@example.com'), { target: { value: 'b@example.invalid' } });
     expect(screen.getByRole('button', { name: '이 쿠폰 보내기' })).toBeEnabled();
   });
+  it('가입하지 않은 이메일이면 쉬운 말로 알려 주고 도장을 찍지 않는다', async () => {
+    show(<ShortCoupon kinds={kinds} sent={[]} onSend={async () => ({ ok: false, error: '이메일로 사용자를 찾지 못함: a@example.invalid' })} />);
+    fill();
+    fireEvent.click(screen.getByRole('button', { name: '이 쿠폰 보내기' }));
+    press('꾹 눌러 보내기');
+    expect((await within(sheet()).findByRole('alert')).textContent).toContain('이 이메일로 가입한 손님이 없어요');
+    expect(screen.queryByText('보냄')).toBeNull();
+  });
   it('기간이 이상하면 보내지 않는다', () => {
     show(<ShortCoupon kinds={kinds} sent={[]} onSend={yes} />);
     fill();
