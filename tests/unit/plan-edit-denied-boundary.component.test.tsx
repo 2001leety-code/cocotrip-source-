@@ -17,6 +17,8 @@ const session = vi.hoisted(() => ({
   language: { language: 'en', t: {}, changeLanguage: () => {} },
 }));
 const effects = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), authFetch: vi.fn(), optimizeRejected: vi.fn() }));
+// 하루 안내 스위치는 여기서 보는 것이 아니다. 꺼진 것으로 둔다.
+vi.mock('../../src/pages/PlanDetailPage/guide/useGuideSwitch', () => ({ useGuideSwitch: () => false }));
 vi.mock('sonner', () => ({ toast: { error: effects.error, success: effects.success } }));
 vi.mock('@/lib/authFetch', () => ({ authFetch: effects.authFetch }));
 

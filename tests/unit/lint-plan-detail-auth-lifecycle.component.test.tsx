@@ -9,6 +9,8 @@ void React;
 let authLoading = true;
 const fetchMock = vi.fn();
 
+// 하루 안내 스위치는 여기서 보는 것이 아니다. 꺼진 것으로 둔다.
+vi.mock('../../src/pages/PlanDetailPage/guide/useGuideSwitch', () => ({ useGuideSwitch: () => false }));
 vi.mock('../../src/hooks/useAuth', () => ({
   useAuth: () => ({ user: null, loading: authLoading }),
 }));
