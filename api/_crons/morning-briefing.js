@@ -21,6 +21,7 @@ import { aggregateDecisionSummary, isObsoleteDecision, DECISION_COLLECTION, DECI
 import { aggregateApiUsage } from '../_shared/apiPricing.js';
 import { mergeOpsV1IntoBriefing } from '../_shared/opsBriefingBridge.js';
 import { verifyCronRequest } from '../_shared/cron-auth.js';
+import { monthlyBooksForBriefing } from '../_shared/monthly-books.js';
 import { hasExplicitTestSignal } from '../_shared/booking-test-flags.js';
 import { SHARED_TOUR, isSharedTourGuest, isSharedTourProduct } from '../_shared/shared-tour.js';
 import { bookingPickupTime } from '../_shared/pickup-time.js';
@@ -177,7 +178,7 @@ export function buildMessage(agg, rate, marketing, decisions, apiCost, failedSec
     if (opsTotal === 0 || Number(decisions.queueTotal) > 0) decisionLink = true;
   }
 
-  const rest = [];
+  const rest = [...((extra && extra.monthlyBooks) || [])]; // 📒 지난달 장부 (1일·8일, monthly-books.js)
   if (draftCount > 0) { rest.push(`🗂 SNS 글 초안 <b>${draftCount}건</b>`); decisionLink = true; }
   // AI 사용료는 $1 넘을 때만(몇 센트를 매일 적지 않는다).
   if (apiCost && apiCost.totalUsd >= 1) rest.push(`💸 이번달 AI 사용료 <b>${fmtUsd(apiCost.totalUsd)}</b> (${fmtKrw(apiCost.totalUsd, rate)})`);
@@ -217,6 +218,9 @@ export async function morningBriefingTask(options = {}) {
 
   const todayISO = isoKST(todayStartMs);
   const nextDays = [0, 1, 2].map((d) => isoKST(todayStartMs + d * 24 * 3600 * 1000));
+
+  // 📒 지난달 장부 — 1일과 8일에만 읽는다. 다른 조회와 같이 시작하고, 오류가 나거나 느려도 나머지 요약은 그대로 간다.
+  const booksRead = monthlyBooksForBriefing(db, todayISO);
 
   const [bk, pl, us, er, cs, dq, au, tb, tm, td, st] = await Promise.allSettled([
     db.collection('bookings').where('createdAt', '>=', sinceTrend).get(),                                  // 추세용 ~한달치
@@ -275,6 +279,10 @@ export async function morningBriefingTask(options = {}) {
 
   let rate = FALLBACK_RATE;
   try { const r = await getUsdToKrwRaw(); if (Number.isFinite(r) && r > 0) rate = r; } catch { /* fallback */ }
+
+  const books = await booksRead; // 못 읽은 것은 "못 불러온 것" 에 남는다
+  extra.monthlyBooks = books.lines;
+  failed.push(...books.failed);
 
   const msg = buildMessage(briefing.agg, rate, marketing, briefing.decisions, apiCost, failed, briefing.ops, extra);
   const result = await notifyOperatorLong('todo', msg, { skipPrefix: true });
