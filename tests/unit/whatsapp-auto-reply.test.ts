@@ -887,6 +887,12 @@ describe('never twice, never over a person, never after STOP', () => {
     expect(context.sent).toEqual([]);
     expect(context.deps.createModel).not.toHaveBeenCalled();
     expect(context.alerts[0]).toContain(AUTO_ALERT_REASONS.handed);
+    // The person who answers hears of each further message, not of one in ten minutes.
+    const before = context.alerts.length;
+    await context.ask('ok');
+    await context.ask('and tomorrow?');
+    expect(context.alerts).toHaveLength(before + 2);
+    expect(context.sent).toEqual([]);
   });
   it('a person who answered an earlier consultation does not silence this one', async () => {
     const context = setup({ seed: { [`${EXTERNAL_INBOX_REPLY_WORKFLOWS}/reply-x`]: { status: 'provider_accepted', envelope: { sourceAtMs: NOW - 90_000_000, policy: { whatsapp: { sessionId: SESSION } } } } } });

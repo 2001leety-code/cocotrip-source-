@@ -97,7 +97,7 @@ function recordChatUsage(model, result) {
   import('./_shared/apiUsageRecorder.js').then(m => m.recordUsageFromResponse('chat', model.modelId, result.response)).catch(() => {});
 }
 
-/** One alert per reason and consultation in 10 minutes, except a person asked for, somebody hurt, something about today, or words that no AI read (nobody judged how urgent they are). true = the operator knows. */
+/** One alert per reason and consultation in 10 minutes, except a person asked for, somebody hurt, something about today, or words that no AI read (nobody judged how urgent they are). always = the caller knows that each message counts: a person answers this consultation, or the guest waits for the driver. true = the operator knows. */
 export function createAutoReplyAlert({ db, sessionId, now, notify }) {
   return async (reason, { count, always = false }) => {
     const nowMs = now();
