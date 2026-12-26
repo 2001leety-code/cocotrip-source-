@@ -12,6 +12,7 @@
 import { escapeHtml } from './escape.js';
 import { customerServiceLabel } from './customer-labels.js';
 import { REFUND_DAYS } from '../../src/lib/refundDays.js';
+import { refundAmountText } from '../../src/lib/refundAmount.js';
 
 function commonStyles() {
   return `
@@ -87,11 +88,11 @@ const TEMPLATES = {
       subject: (ref) => `[CocoTrip] 환불 완료 — ${ref}`,
       title: '환불 처리 완료',
       body: (b) => `
-        <p>안녕하세요,</p>
+        <p>${b.hello}</p>
         <p>요청하신 환불이 PayPal 을 통해 처리되었습니다.</p>
         <div class="total">
           <p style="margin:0"><strong>예약번호:</strong> <span class="ref">${b.bookingRef}</span></p>
-          <p style="margin:6px 0 0"><strong>환불 금액:</strong> ₩${(b.refundedKRW || 0).toLocaleString('ko-KR')}</p>
+          <p style="margin:6px 0 0"><strong>환불 금액:</strong> ${refundAmountText(b.refundedUSD, b.refundedKRW, 'ko')}</p>
           ${b.refundReason ? `<p style="margin:6px 0 0"><strong>사유:</strong> ${b.refundReason}</p>` : ''}
         </div>
         <p>환불금은 PayPal을 통해 결제하신 원래 결제 수단으로 ${REFUND_DAYS.min}~${REFUND_DAYS.max}영업일 안에 돌아갑니다.</p>`,
@@ -100,11 +101,11 @@ const TEMPLATES = {
       subject: (ref) => `[CocoTrip] Refund Processed — ${ref}`,
       title: 'Refund Processed',
       body: (b) => `
-        <p>Hi there,</p>
+        <p>${b.hello}</p>
         <p>Your refund has been processed via PayPal.</p>
         <div class="total">
           <p style="margin:0"><strong>Booking ref:</strong> <span class="ref">${b.bookingRef}</span></p>
-          <p style="margin:6px 0 0"><strong>Refund amount:</strong> ₩${(b.refundedKRW || 0).toLocaleString('en-US')}</p>
+          <p style="margin:6px 0 0"><strong>Refund amount:</strong> ${refundAmountText(b.refundedUSD, b.refundedKRW, 'en')}</p>
           ${b.refundReason ? `<p style="margin:6px 0 0"><strong>Reason:</strong> ${b.refundReason}</p>` : ''}
         </div>
         <p>The money goes back through PayPal to your original payment method within ${REFUND_DAYS.min} to ${REFUND_DAYS.max} business days.</p>`,
@@ -113,11 +114,11 @@ const TEMPLATES = {
       subject: (ref) => `[CocoTrip] 返金処理完了 — ${ref}`,
       title: '返金処理が完了しました',
       body: (b) => `
-        <p>こんにちは,</p>
+        <p>${b.hello}</p>
         <p>PayPalによる返金処理が完了しました。</p>
         <div class="total">
           <p style="margin:0"><strong>予約番号:</strong> <span class="ref">${b.bookingRef}</span></p>
-          <p style="margin:6px 0 0"><strong>返金額:</strong> ₩${(b.refundedKRW || 0).toLocaleString('ja-JP')}</p>
+          <p style="margin:6px 0 0"><strong>返金額:</strong> ${refundAmountText(b.refundedUSD, b.refundedKRW, 'ja')}</p>
           ${b.refundReason ? `<p style="margin:6px 0 0"><strong>理由:</strong> ${b.refundReason}</p>` : ''}
         </div>
         <p>PayPalを通じて元のお支払い方法に${REFUND_DAYS.min}～${REFUND_DAYS.max}営業日以内に返金されます。</p>`,
@@ -126,11 +127,11 @@ const TEMPLATES = {
       subject: (ref) => `[CocoTrip] 退款已处理 — ${ref}`,
       title: '退款已处理',
       body: (b) => `
-        <p>您好,</p>
+        <p>${b.hello}</p>
         <p>您的退款已通过 PayPal 处理。</p>
         <div class="total">
           <p style="margin:0"><strong>预订编号:</strong> <span class="ref">${b.bookingRef}</span></p>
-          <p style="margin:6px 0 0"><strong>退款金额:</strong> ₩${(b.refundedKRW || 0).toLocaleString('zh-CN')}</p>
+          <p style="margin:6px 0 0"><strong>退款金额:</strong> ${refundAmountText(b.refundedUSD, b.refundedKRW, 'zh')}</p>
           ${b.refundReason ? `<p style="margin:6px 0 0"><strong>原因:</strong> ${b.refundReason}</p>` : ''}
         </div>
         <p>款项会在${REFUND_DAYS.min}至${REFUND_DAYS.max}个工作日内通过PayPal退回原付款方式。</p>`,
@@ -142,11 +143,11 @@ const TEMPLATES = {
       subject: (ref) => `[CocoTrip] 환불 진행 중 — ${ref}`,
       title: '환불을 진행하고 있습니다',
       body: (b) => `
-        <p>안녕하세요,</p>
+        <p>${b.hello}</p>
         <p>예약하신 상품의 환불을 진행하고 있습니다.</p>
         <div class="total">
           <p style="margin:0"><strong>예약번호:</strong> <span class="ref">${b.bookingRef}</span></p>
-          <p style="margin:6px 0 0"><strong>환불할 금액:</strong> ₩${(b.refundedKRW || 0).toLocaleString('ko-KR')}</p>
+          <p style="margin:6px 0 0"><strong>환불할 금액:</strong> ${refundAmountText(b.refundedUSD, b.refundedKRW, 'ko')}</p>
           ${b.refundReason ? `<p style="margin:6px 0 0"><strong>사유:</strong> ${b.refundReason}</p>` : ''}
         </div>
         <p>끝나면 결제하신 방법으로 돌려드립니다. 며칠 걸릴 수 있습니다.</p>`,
@@ -155,11 +156,11 @@ const TEMPLATES = {
       subject: (ref) => `[CocoTrip] Refund in Progress — ${ref}`,
       title: 'Your refund is in progress',
       body: (b) => `
-        <p>Hi there,</p>
+        <p>${b.hello}</p>
         <p>We are refunding your booking.</p>
         <div class="total">
           <p style="margin:0"><strong>Booking ref:</strong> <span class="ref">${b.bookingRef}</span></p>
-          <p style="margin:6px 0 0"><strong>Amount to be refunded:</strong> ₩${(b.refundedKRW || 0).toLocaleString('en-US')}</p>
+          <p style="margin:6px 0 0"><strong>Amount to be refunded:</strong> ${refundAmountText(b.refundedUSD, b.refundedKRW, 'en')}</p>
           ${b.refundReason ? `<p style="margin:6px 0 0"><strong>Reason:</strong> ${b.refundReason}</p>` : ''}
         </div>
         <p>The money goes back to the way you paid. This can take a few days.</p>`,
@@ -168,11 +169,11 @@ const TEMPLATES = {
       subject: (ref) => `[CocoTrip] 返金手続き中 — ${ref}`,
       title: '返金の手続きを進めています',
       body: (b) => `
-        <p>こんにちは,</p>
+        <p>${b.hello}</p>
         <p>ご予約の返金手続きを進めています。</p>
         <div class="total">
           <p style="margin:0"><strong>予約番号:</strong> <span class="ref">${b.bookingRef}</span></p>
-          <p style="margin:6px 0 0"><strong>返金予定額:</strong> ₩${(b.refundedKRW || 0).toLocaleString('ja-JP')}</p>
+          <p style="margin:6px 0 0"><strong>返金予定額:</strong> ${refundAmountText(b.refundedUSD, b.refundedKRW, 'ja')}</p>
           ${b.refundReason ? `<p style="margin:6px 0 0"><strong>理由:</strong> ${b.refundReason}</p>` : ''}
         </div>
         <p>お支払い方法へ返金いたします。数日かかる場合があります。</p>`,
@@ -181,11 +182,11 @@ const TEMPLATES = {
       subject: (ref) => `[CocoTrip] 退款处理中 — ${ref}`,
       title: '正在为您办理退款',
       body: (b) => `
-        <p>您好,</p>
+        <p>${b.hello}</p>
         <p>我们正在为您的预订办理退款。</p>
         <div class="total">
           <p style="margin:0"><strong>预订编号:</strong> <span class="ref">${b.bookingRef}</span></p>
-          <p style="margin:6px 0 0"><strong>退款金额:</strong> ₩${(b.refundedKRW || 0).toLocaleString('zh-CN')}</p>
+          <p style="margin:6px 0 0"><strong>退款金额:</strong> ${refundAmountText(b.refundedUSD, b.refundedKRW, 'zh')}</p>
           ${b.refundReason ? `<p style="margin:6px 0 0"><strong>原因:</strong> ${b.refundReason}</p>` : ''}
         </div>
         <p>款项将退回您的付款方式,可能需要几天时间。</p>`,
@@ -243,6 +244,14 @@ const TEMPLATES = {
   },
 };
 
+// 이름을 모르면 지금까지의 인사 그대로.
+const HELLO = {
+  ko: (name) => (name ? `${name}님, 안녕하세요.` : '안녕하세요,'),
+  en: (name) => `Hi ${name || 'there'},`,
+  ja: (name) => (name ? `${name} 様` : 'こんにちは,'),
+  zh: (name) => (name ? `${name}，您好：` : '您好,'),
+};
+
 const FOOTERS = {
   ko: '<p>— CocoTrip 팀</p><p>본 메일은 자동 발송된 안내 메일입니다.</p>',
   en: '<p>— The CocoTrip Team</p><p>This is an automated notification.</p>',
@@ -259,6 +268,8 @@ function stripHtml(html) {
 /**
  * 4-lang 이메일 빌더.
  *
+ * 환불 메일(refunded·refundStarted)은 refundedUSD 를 주면 달러를 먼저 적는다. 실제로 돌아간 달러를 아는 호출부만 준다.
+ *
  * @param {'confirmed'|'refunded'|'refundStarted'|'canceled'} kind
  * @param {object} booking pending_bookings doc 데이터
  * @returns {{ subject: string, html: string, text: string }}
@@ -270,7 +281,8 @@ export function buildManualPaymentEmail(kind, booking) {
   const subject = t.subject(booking.bookingRef);
   // 2026-12-13: 상품 칸 = 내부 코드 대신 손님 언어 이름(이스케이프해서 넣는다).
   const productType = escapeHtml(customerServiceLabel({ productType: booking.productType, memo: booking.memo }, lang));
-  const bodyHtml = t.body({ ...booking, productType });
+  const guest = escapeHtml(String(booking.bookerName || '').trim().slice(0, 80)); // 손님이 예약 칸에 적은 이름만. 대신 결제한 사람의 이름은 쓰지 않는다
+  const bodyHtml = t.body({ ...booking, productType, hello: HELLO[lang](guest) });
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8">${commonStyles()}</head><body><div class="container"><h1>${t.title}</h1>${bodyHtml}<div class="footer">${FOOTERS[lang] || FOOTERS.en}</div></div></body></html>`;
   const text = stripHtml(`${t.title}\n\n${bodyHtml}\n\n${FOOTERS[lang] || FOOTERS.en}`);
   return { subject, html, text };

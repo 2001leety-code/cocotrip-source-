@@ -244,6 +244,8 @@ describe('tour booking UI → actual createPaypalOrder pricing', () => {
     fireEvent.click(view.getByRole('button', { name: 'Continue to payment' }));
     fillActualRequiredFields(view, false);
     expect(view.getByRole('button', { name: 'Please fill in all required fields' }).hasAttribute('disabled')).toBe(true);
+    // The guest is told which field still blocks payment, not only that one does.
+    expect(view.getByTestId('tour-step2-missing').textContent).toBe('Still needed before you continue: Required agreements');
     expect(document.querySelector('.cocotrip-mobile-paypal button')).toBeNull();
     expect(paymentCalls()).toEqual([]);
   });

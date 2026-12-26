@@ -1,5 +1,14 @@
 /** 환불을 손님에게 어떻게 말할까 (2026-12-25). "내 예약"과 "끝난 주문" 답이 같은 판단을 쓴다. 읽기만 한다. */
 
+/** 돌아간 달러. 기록이 없으면 0 = 화면은 원화만 보인다. 원화를 말하지 않는 환불은 달러도 말하지 않는다. */
+export function refundShownUSD(data) {
+  const shown = refundShown(data);
+  if (!(shown.amountKRW > 0)) return 0;
+  const back = Number(data.refundedUSDTotal) || Number(data.refundedUSD) || 0;
+  if (back > 0 || shown.partial) return back;
+  return data.fullRefundProof ? Number(data.receivedUSD || data.amountUSD) || 0 : 0;
+}
+
 /**
  * 손님에게 보일 환불액(원)과 일부 환불인지. 웹훅이 적는 원화는 달러에서 되돌린 값이라 전액이어도 조금 모자란다 → 누계 달러로 가른다.
  */

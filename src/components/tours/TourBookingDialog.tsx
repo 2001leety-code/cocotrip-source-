@@ -33,7 +33,8 @@ import { CartAddButton } from '@/components/CartButton';
 import { BookingInfoForm } from '@/components/booking/BookingInfoForm';
 import { guardianMemoLine, type GuardianConsent } from '@/lib/guardianConsent';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
-import { FEATURE_TOUR_BOOKING_MINIMAL, isTourStep2Complete, computeTourBookingTotalKRW, clampHanbokCount } from './tourBookingValidation';
+import { FEATURE_TOUR_BOOKING_MINIMAL, tourStep2Missing, computeTourBookingTotalKRW, clampHanbokCount } from './tourBookingValidation';
+import { STEP5_FIELD_LABEL, STEP5_MISSING_TITLE } from '@/components/charter/charterStep5Missing';
 import { SlotPicker } from '@/components/tours/SlotPicker';
 import { resolveSlotCapacity, tourSlotBody } from '@/lib/tourSlotBooking';
 import { useAuth } from '@/hooks/useAuth';
@@ -129,7 +130,7 @@ const I18N: Record<Language, {
   whatsapp: string; whatsappPh: string;
   line: string; linePh: string;
   memo: string; memoPh: string;
-  required: string; missingFields: string;
+  required: string; missingFields: string; phoneWrong: string; messenger: string;
   /** PR-F: 선택 필드 표기 — 플래그 ON 시에만 사용 */
   optional: string;
   /** 2026-06-30 운영자 확정: 투어 애드온=무료/현장결제. 총액 미포함 인지용 라벨. */
@@ -153,6 +154,7 @@ const I18N: Record<Language, {
         line: 'LINE ID', linePh: 'cocotrip_user',
         memo: '특별 요청 / 메모', memoPh: '카시트, 접근성, 시간 변경, 픽업 위치 등',
         required: '필수', missingFields: '필수 항목을 모두 입력해주세요',
+        phoneWrong: '휴대폰 번호 (번호를 다시 확인해 주세요)', messenger: '메신저 연락처',
         optional: '선택',
         addonOnsite: '선택 옵션 · 현장 결제 (총액 미포함)',
         hanbokCount: '한복 대여 2시간 (인원)',
@@ -170,6 +172,7 @@ const I18N: Record<Language, {
         line: 'LINE ID', linePh: 'cocotrip_user',
         memo: 'Special requests / notes', memoPh: 'Kids, accessibility, pickup details, etc.',
         required: 'required', missingFields: 'Please fill in all required fields',
+        phoneWrong: 'Mobile number (please check the digits)', messenger: 'Messenger contact',
         optional: 'optional',
         addonOnsite: 'Optional · pay on-site (not included in total)',
         hanbokCount: 'Hanbok rental, 2 hours (count)',
@@ -187,6 +190,7 @@ const I18N: Record<Language, {
         line: 'LINE ID', linePh: 'cocotrip_user',
         memo: '特別なリクエスト / メモ', memoPh: 'チャイルドシート、バリアフリー、時間変更、ピックアップ場所など',
         required: '必須', missingFields: '必須項目をすべて入力してください',
+        phoneWrong: '携帯番号（番号をご確認ください）', messenger: 'メッセンジャー連絡先',
         optional: '任意',
         addonOnsite: '任意オプション · 現地払い（合計に含まれません）',
         hanbokCount: '韓服レンタル 2時間（人数）',
@@ -204,6 +208,7 @@ const I18N: Record<Language, {
         line: 'LINE ID', linePh: 'cocotrip_user',
         memo: '特别要求 / 备注', memoPh: '儿童座椅、无障碍需求、时间调整、接送地点等',
         required: '必填', missingFields: '请填写所有必填项',
+        phoneWrong: '手机号码（请检查号码）', messenger: '即时通讯联系方式',
         optional: '选填',
         addonOnsite: '可选项 · 现场支付（不含在总额内）',
         hanbokCount: '韩服租赁 2小时（人数）',
@@ -473,12 +478,13 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
   //   activeSlots.length > 1 이면 사용자가 직접 선택 필요.
   const slotRequirementMet = activeSlots.length === 0 || !!selectedSlotId;
   const canAdvanceStep1 = productType !== null && totalKRW > 0 && !!date && availability.available && !sharedDateBlocked && slotRequirementMet;
-  // Step 2 → checkout gate. isTourStep2Complete 헬퍼에 위임 (테스트 가능).
+  // Step 2 → checkout gate. tourStep2Missing 헬퍼에 위임 (테스트 가능).
   // PR-F: minimal=true = 전화 1개만 필수. minimal=false = 5개 전부 필수 (기본).
-  const step2Complete = isTourStep2Complete(
+  const step2Missing = tourStep2Missing(
     { phone, pickupAddress, messenger, memoText, termsAgreed },
     FEATURE_TOUR_BOOKING_MINIMAL,
   );
+  const step2Complete = step2Missing.length === 0;
 
   // Bundled memo payload — backend's PayPalBookingButton accepts `memo` and
   // logs/persists the full string. No API contract change required.
@@ -1075,6 +1081,19 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                   />
                 </>
               ) : (
+                <>
+                <p data-testid="tour-step2-missing" aria-live="polite" className="text-[14px] leading-5 text-white/70 break-keep">
+                  <b>{STEP5_MISSING_TITLE[langKey]}</b>
+                  {': '}
+                  {step2Missing.map((field) => ({
+                    phone: labels.phone,
+                    phoneWrong: labels.phoneWrong,
+                    messenger: labels.messenger,
+                    address: meetsAtPoint ? labels.pickupNight : labels.pickup,
+                    notes: labels.memo,
+                    terms: STEP5_FIELD_LABEL.terms[langKey],
+                  })[field]).join(' · ')}
+                </p>
                 <button
                   type="button"
                   disabled
@@ -1083,6 +1102,7 @@ export function TourBookingDialog({ tour, language, trigger }: Props) {
                 >
                   {labels.missingFields}
                 </button>
+                </>
               )}
               <button
                 type="button"

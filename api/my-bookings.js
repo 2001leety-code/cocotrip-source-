@@ -13,7 +13,7 @@
 import { evaluateRefundPolicy } from './_refund-policy.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
-import { refundShown, refundWaiting } from './_shared/refund-view.js';
+import { refundShown, refundShownUSD, refundWaiting } from './_shared/refund-view.js';
 import { verifyUserToken } from './_shared/user-auth.js';
 import { bookingShowsReconciliation } from './_shared/pricing.js';
 import { bookingPickupTime } from './_shared/pickup-time.js';
@@ -217,6 +217,7 @@ export default async function handler(req, res) {
         createdAt: data.createdAt || null,
         canceledAt: data.canceledAt || null,
         refundedAmount: refundShown(data).amountKRW,
+        refundedUSD: refundShownUSD(data),
         refundPartial: refundShown(data).partial,
         refundPending: refundWaiting(data),
         // 취소·전액 환불됐거나 환불을 확인하는 중 = 바우처와 진행 단계를 보이지 않는다(바우처 API 와 같은 판정). 일부 환불은 운행한다.
