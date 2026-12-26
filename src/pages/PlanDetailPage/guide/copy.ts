@@ -38,6 +38,10 @@ export interface GuideCopy {
   backToStay: string;
   yourStay: string;
   noRoute: string;
+  /** 가린 식당: 갈 곳을 손님이 고른다. */
+  pickMeal: string;
+  /** 기차를 타러 역으로. */
+  goTo: (name: string) => string;
   showWay: string;
   // 큰 영어 낱말의 뜻
   eatWord: string;
@@ -62,6 +66,11 @@ export interface GuideCopy {
   checkHours: string;
   checkLabel: string;
   unverified: string;
+  /** 첫 화면에 바로 보이는 짧은 주의. */
+  askStaff: string;
+  notHalalCertified: string;
+  notVeganPlace: string;
+  notChecked: string;
   goodToTry: string;
   sayThis: string;
   unnamed: string;
@@ -70,6 +79,7 @@ export interface GuideCopy {
   yourPhoto: string;
   offline: string;
   photoFailed: string;
+  photoNotKept: string;
   aria: {
     guide: string;
     stamped: (name: string) => string;
@@ -117,6 +127,8 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     backToStay: 'Back to your stay',
     yourStay: 'Your stay',
     noRoute: 'Open the map to find the way',
+    pickMeal: 'Choose a place to eat',
+    goTo: (name) => `Go to ${name}`,
     showWay: 'Show the way',
     eatWord: 'Eat',
     cafeWord: 'Cafe',
@@ -138,6 +150,10 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     checkHours: 'Please check opening hours with the venue before visiting',
     checkLabel: 'Please check',
     unverified: 'Not found in our verified restaurant database. Please double-check the address before visiting.',
+    askStaff: 'Allergy or diet? Ask the staff before you order.',
+    notHalalCertified: 'Halal is not confirmed here. Ask the staff first.',
+    notVeganPlace: 'Not confirmed as a vegan place. Ask about every dish.',
+    notChecked: 'We have not checked this place. Look at the address again.',
     goodToTry: 'Good to try',
     sayThis: 'Point at the menu',
     unnamed: 'Unnamed stop',
@@ -145,6 +161,7 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     yourPhoto: 'Your photo',
     offline: "No internet. You can still see today's plan.",
     photoFailed: 'That photo did not open. Try another one.',
+    photoNotKept: 'This photo stays only until you close this page.',
     aria: {
       guide: 'Day guide',
       stamped: (name) => `${name}, visited`,
@@ -190,6 +207,8 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     backToStay: '숙소로 돌아가기',
     yourStay: '숙소',
     noRoute: '지도를 열어 길을 찾아요',
+    pickMeal: '먹을 곳을 골라요',
+    goTo: (name) => `${name} 가기`,
     showWay: '가는 길 보기',
     eatWord: '먹기',
     cafeWord: '카페',
@@ -211,6 +230,10 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     checkHours: '영업시간은 방문 전 매장에 확인해 주세요',
     checkLabel: '꼭 확인하세요',
     unverified: '검증된 맛집 DB에서 확인되지 않았습니다. 방문 전 주소를 꼭 재확인해 주세요.',
+    askStaff: '알레르기나 못 먹는 것이 있으면 주문 전에 직원에게 물어보세요.',
+    notHalalCertified: '할랄 인증은 확인되지 않았어요. 먼저 직원에게 물어보세요.',
+    notVeganPlace: '비건 전문점으로 확인된 곳이 아니에요. 음식마다 재료를 물어보세요.',
+    notChecked: '저희가 확인하지 못한 곳이에요. 주소를 다시 살펴보세요.',
     goodToTry: '먹어 볼 만한 것',
     sayThis: '메뉴를 가리키며',
     unnamed: '이름 없는 장소',
@@ -218,6 +241,7 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     yourPhoto: '내 사진',
     offline: '인터넷이 끊겼어요. 오늘 일정은 볼 수 있어요.',
     photoFailed: '그 사진은 열리지 않아요. 다른 사진을 골라 주세요.',
+    photoNotKept: '이 사진은 이 화면을 닫을 때까지만 보여요.',
     aria: {
       guide: '하루 안내',
       stamped: (name) => `${name}, 다녀옴`,
@@ -263,6 +287,8 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     backToStay: '宿にもどる',
     yourStay: '宿泊先',
     noRoute: '地図を開いて道をさがそう',
+    pickMeal: '食べるお店を選ぼう',
+    goTo: (name) => `${name}へ行く`,
     showWay: '行き方を見る',
     eatWord: '食べる',
     cafeWord: 'カフェ',
@@ -284,6 +310,10 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     checkHours: '営業時間は訪問前に店舗へご確認ください',
     checkLabel: '確認してください',
     unverified: '当社の検証済みレストランDBで確認できませんでした。訪問前に住所を再確認してください。',
+    askStaff: 'アレルギーや食べられないものがあれば、注文の前に店員さんに聞いてください。',
+    notHalalCertified: 'ハラール認証は確認できていません。先に店員さんに聞いてください。',
+    notVeganPlace: 'ヴィーガン専門店とは確認できていません。料理ごとに材料を聞いてください。',
+    notChecked: '私たちが確認できていない店です。住所をもう一度見てください。',
     goodToTry: 'おすすめ',
     sayThis: 'メニューを指さして',
     unnamed: '名称不明',
@@ -291,6 +321,7 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     yourPhoto: 'あなたの写真',
     offline: 'インターネットがありません。今日の予定は見られます。',
     photoFailed: 'その写真は開けませんでした。別の写真を選んでね。',
+    photoNotKept: 'この写真は、この画面を閉じるまでしか残りません。',
     aria: {
       guide: '一日ガイド',
       stamped: (name) => `${name}、訪問済み`,
@@ -336,6 +367,8 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     backToStay: '回住处',
     yourStay: '住处',
     noRoute: '打开地图找路',
+    pickMeal: '选一家吃饭的地方',
+    goTo: (name) => `去${name}`,
     showWay: '看看怎么走',
     eatWord: '吃饭',
     cafeWord: '咖啡馆',
@@ -357,6 +390,10 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     checkHours: '营业时间请在前往之前向店铺确认',
     checkLabel: '请确认',
     unverified: '未在我们验证过的餐厅数据库中找到，请在前往前再次确认地址。',
+    askStaff: '有过敏或忌口的话，点餐前请先问店员。',
+    notHalalCertified: '这里的清真认证尚未确认，请先问店员。',
+    notVeganPlace: '尚未确认是纯素餐厅，每道菜都请问清食材。',
+    notChecked: '这家店我们没有核实过，请再看一下地址。',
     goodToTry: '可以尝尝',
     sayThis: '指着菜单说',
     unnamed: '未命名地点',
@@ -364,6 +401,7 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     yourPhoto: '你的照片',
     offline: '没有网络。今天的行程还可以看。',
     photoFailed: '这张照片打不开，请换一张。',
+    photoNotKept: '关闭本页后，这张照片就不会保留。',
     aria: {
       guide: '每日指南',
       stamped: (name) => `${name}，已去过`,

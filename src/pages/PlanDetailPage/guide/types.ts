@@ -44,7 +44,9 @@ export interface GuidePlace {
   rows: { label: string; value: string }[];
   /** 더 보기 종이에 나오는 글(입장료, 예약, 긴 안내). 없으면 빈 배열. */
   more: { label: string; value: string }[];
-  /** 먹는 곳에서 가리키며 할 말. */
+  /** 주문하기 전에 꼭 봐야 할 말(가린 식당, 인증 아님, 알레르기 주의). 첫 화면에 그대로 보인다. */
+  alert: string | null;
+  /** 먹는 곳에서 가리키며 할 말. 가린 식당은 null. */
   say: { ko: string; sound: string; meaning: string } | null;
 }
 
@@ -72,6 +74,10 @@ export interface GuideLeg {
   /** 걷기는 네이버가 먼저, 지하철·버스는 구글이 먼저. 좌표를 모르면 null. */
   naverUrl: string | null;
   googleUrl: string | null;
+  /** 지금 있는 곳에서 찾는 링크. 순서를 건너뛰어 앞 장소를 모를 때 쓴다. */
+  fromHere: { naverUrl: string | null; googleUrl: string | null };
+  /** 기차·비행기·버스를 타러 가는 곳(역, 공항). 이름을 모르면 null = 단추 없음. */
+  boarding?: { name: string; naverUrl: string | null; googleUrl: string | null } | null;
   /** 도시 사이 기차: 역과 시각. */
   train: { from: string; to: string; depart: string | null; arrive: string | null } | null;
   /** 도시 사이를 기차가 아닌 비행기·버스로 갈 때만. 이때 mode 는 none 이다. */

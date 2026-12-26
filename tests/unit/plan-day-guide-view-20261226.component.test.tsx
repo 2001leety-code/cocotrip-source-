@@ -6,17 +6,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PlanGuide from '../../src/pages/PlanDetailPage/guide/PlanGuide';
 import { GUIDE_COPY } from '../../src/pages/PlanDetailPage/guide/copy';
 import { buildGuidePlan } from '../../src/pages/PlanDetailPage/guide/model';
-import { koreaToday } from '../../src/pages/PlanDetailPage/guide/store';
+import { createStamps, guideWho, koreaToday, readOwnPhoto, writeOwnPhoto } from '../../src/pages/PlanDetailPage/guide/store';
 import { mountGuide, type GuideSpot } from '../../src/pages/PlanDetailPage/guide/view';
 import type { GuideLang, GuideLeg, GuidePlace, GuidePlan } from '../../src/pages/PlanDetailPage/guide/types';
 import type { PlanDocument } from '../../src/pages/PlanDetailPage/types';
 
 const LANGS: GuideLang[] = ['en', 'ko', 'ja', 'zh'];
 const EVIL = '<img src=x onerror="window.__pwned=1"><b>마커</b>';
-const leg = (more: Partial<GuideLeg> = {}): GuideLeg => ({ mode: 'walk', minutes: 7, estimated: true, steps: [], naverUrl: 'https://map.naver.com/p/search/a', googleUrl: 'https://www.google.com/maps/search/?api=1&query=a', train: null, ...more });
+const leg = (more: Partial<GuideLeg> = {}): GuideLeg => ({ mode: 'walk', minutes: 7, estimated: true, steps: [], naverUrl: 'https://map.naver.com/p/search/a', googleUrl: 'https://www.google.com/maps/search/?api=1&query=a', fromHere: { naverUrl: 'https://map.naver.com/p/search/here', googleUrl: 'https://www.google.com/maps/search/?api=1&query=here' }, train: null, ...more });
 const place = (key: string, more: Partial<GuidePlace> = {}): GuidePlace => ({
   key, kind: 'place', act: 'see', name: `Place ${key}`, short: `Place ${key}`, nameKo: `장소 ${key}`, time: '9:30 am', until: null, lat: null, lng: null,
-  addressKo: '서울특별시 지어낸로 1', photo: null, rows: [{ label: 'See', value: 'A thing' }], more: [{ label: 'Entry', value: 'Free' }], say: null, ...more,
+  addressKo: '서울특별시 지어낸로 1', photo: null, rows: [{ label: 'See', value: 'A thing' }], more: [{ label: 'Entry', value: 'Free' }], alert: null, say: null, ...more,
 });
 const photo = { src: '/plan-guide/none.webp', small: '/plan-guide/none-s.webp', width: 1080, height: 2340, focus: [0.5, 0.5] as [number, number], credit: 'Credit', fit: 'full' as const };
 const say = { ko: '이거 주세요', sound: 'ee-guh', meaning: 'This one' };
@@ -51,9 +51,9 @@ const open: { destroy: () => void }[] = [];
 const $ = (sel: string) => root.querySelector<HTMLElement>(sel);
 const reds = () => [...root.querySelectorAll<HTMLElement>('.pg-ui .pg-go')];
 const heading = () => $('h1')!.textContent || '';
-async function mount(guide: GuidePlan, at: GuideSpot = { screen: 'board', day: 0, stop: 0 }, onFullPlan = vi.fn()) {
+async function mount(guide: GuidePlan, at: GuideSpot = { screen: 'board', day: 0, stop: 0 }, onFullPlan = vi.fn(), who = 'me') {
   const moves: GuideSpot[] = [];
-  const view = mountGuide(root, { guide, at, onMove: (s) => { moves.push(s); }, onFullPlan });
+  const view = mountGuide(root, { guide, who, at, onMove: (s) => { moves.push(s); }, onFullPlan });
   open.push(view);
   await tick();
   return { view, moves, onFullPlan };
@@ -63,6 +63,7 @@ async function back() { window.history.back(); await tick(30); }
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   window.history.replaceState(null, '', '/my-plans/invented');
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: /reduce/.test(query), media: query, addEventListener() {}, removeEventListener() {} }));
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
@@ -119,10 +120,10 @@ describe('모든 화면', () => {
     const { moves } = await mount(trip());
     root.querySelectorAll<HTMLElement>('.pg-slot')[3].click();
     await tick();
-    expect(moves.at(-1)).toEqual({ screen: 'here', day: 0, stop: 3, peek: true });
+    expect(moves.at(-1)).toEqual({ screen: 'here', day: 0, stop: 3, peek: true, key: 'd' });
     expect(reds()).toHaveLength(1);
     await go();
-    expect(moves.at(-1)).toEqual({ screen: 'way', day: 0, stop: 3 });
+    expect(moves.at(-1)).toEqual({ screen: 'way', day: 0, stop: 3, key: 'd' });
   });
 });
 
@@ -137,6 +138,7 @@ describe('플랜의 글은 글자로만', () => {
       [...d.places, ...(d.home ? [d.home.place] : [])].forEach((p) => {
         Object.assign(p, { name: EVIL, short: EVIL, time: EVIL, rows: [{ label: EVIL, value: EVIL }], more: [{ label: EVIL, value: EVIL }] });
         if (p.nameKo) { p.nameKo = EVIL; p.addressKo = EVIL; }
+        p.alert = EVIL;
         if (p.say) p.say = { ko: EVIL, sound: EVIL, meaning: EVIL };
         if (p.photo) p.photo = { ...p.photo, credit: EVIL };
       });
@@ -170,12 +172,12 @@ describe('플랜의 글은 글자로만', () => {
 
 describe('도장', () => {
   const stampFirst = async () => { await go(); await go(); await go(); };
-  const saved = () => JSON.parse(localStorage.getItem('plan-guide:invented') || 'null');
+  const saved = () => JSON.parse(localStorage.getItem('plan-guide:me:invented') || 'null');
 
   it('여행 날에 찍은 도장만 이 휴대폰에 남는다', async () => {
     const { moves } = await mount(trip('en', koreaToday()));
     await stampFirst();
-    expect(moves.at(-1)).toEqual({ screen: 'way', day: 0, stop: 1 });
+    expect(moves.at(-1)).toEqual({ screen: 'way', day: 0, stop: 1, key: 'b' });
     expect(saved()).toEqual(['a']);
   });
 
@@ -192,8 +194,8 @@ describe('도장', () => {
   });
 
   it('저장된 것이 엉뚱한 모양이거나 저장이 막혀 있어도 그린다', async () => {
-    localStorage.setItem('plan-guide:invented', '{"a":1}');
-    localStorage.setItem('plan-guide-photo:invented:a', '{"src":"javascript:1","width":1,"height":1}');
+    localStorage.setItem('plan-guide:me:invented', '{"a":1}');
+    localStorage.setItem('plan-guide-photo:me:invented:a', '{"src":"javascript:1","width":1,"height":1}');
     const { view } = await mount(trip('en', koreaToday()));
     expect(reds()).toHaveLength(1);
     expect(root.innerHTML).not.toContain('javascript:');
@@ -202,8 +204,132 @@ describe('도장', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
     const { moves } = await mount(trip('en', koreaToday()));
     await stampFirst();
-    expect(moves.at(-1)).toEqual({ screen: 'way', day: 0, stop: 1 });
+    expect(moves.at(-1)).toEqual({ screen: 'way', day: 0, stop: 1, key: 'b' });
   });
+});
+
+describe('한 휴대폰을 여럿이 쓸 때', () => {
+  const mine = { src: 'data:image/jpeg;base64,AAAA', width: 10, height: 10 };
+  it('사진과 도장은 계정마다, 초대 링크마다 따로이고, 계정 번호와 링크 열쇠는 저장 이름에 없다', async () => {
+    const [a, b] = [guideWho('uid-of-A', null), guideWho('uid-of-B', null)];
+    const link = guideWho(null, 'secret-token');
+    expect(new Set([a, b, link, guideWho(null, 'other-token')]).size).toBe(4);
+    for (const who of [a, link]) {
+      expect(writeOwnPhoto({ planId: 'invented', who }, 'a', mine)).toBe(true);
+      createStamps({ planId: 'invented', who }).add('a', { ...trip().days[0], date: null });
+    }
+    expect(Object.keys(localStorage).join(' ')).not.toMatch(/uid-of|secret|token/);
+    expect(readOwnPhoto({ planId: 'invented', who: a }, 'a')).toEqual(mine);
+    expect(readOwnPhoto({ planId: 'invented', who: b }, 'a')).toBeNull();
+    await mount(trip(), undefined, vi.fn(), b);
+    expect(root.querySelectorAll('.pg-stamp')).toHaveLength(0);
+    expect(root.innerHTML).not.toContain(mine.src);
+  });
+
+  it('누구인지 모르면 이 창에만 남고, 오래 남지 않는다고 알린다', () => {
+    const visitor = { planId: 'invented', who: guideWho(null, null) };
+    expect(visitor.who).toBe('');
+    expect(writeOwnPhoto(visitor, 'z', mine)).toBe(false);
+    createStamps(visitor).add('z', { ...trip().days[0], date: null });
+    expect(localStorage).toHaveLength(0);
+    expect(sessionStorage.length).toBe(2);
+  });
+});
+
+describe('순서를 건너뛴 길', () => {
+  const href = (n: number) => root.querySelectorAll<HTMLAnchorElement>('.pg-map')[n]?.getAttribute('href') || '';
+  const pick = async (i: number) => { root.querySelectorAll<HTMLElement>('.pg-slot')[i].click(); await tick(); await go(); };
+
+  it('앞 장소에서 온 것이 아니면 시간, 환승, 출발지를 비우고 지금 있는 곳에서 찾는다', async () => {
+    await mount(trip());
+    await pick(1); // a 에 가지 않고 b 로
+    expect($('.pg-minutes')).toBeNull();
+    expect($('.pg-line-badge')).toBeNull();
+    expect($('.pg-plates')!.textContent).toMatch(/^Open the map\s+to find the way$/);
+    expect(href(0)).toContain('query=here');
+  });
+
+  it('바로 앞 장소에서 오면 플랜의 길을 그대로 쓴다', async () => {
+    await mount(trip());
+    await go(); await go(); await go(); // a 로, 도착, 도장 찍고 b 로
+    expect($('.pg-minutes')!.textContent).toContain('7');
+    expect($('.pg-line-badge')!.textContent).toBe('3');
+    expect(href(0)).toContain('query=a');
+  });
+
+  it('앞 장소에 다녀온 뒤 하나를 건너뛰어도, 되돌아가도 옛 길을 쓰지 않는다', async () => {
+    await mount(trip());
+    await go(); await go(); // a 도착
+    await back();
+    await pick(2); // b 를 건너뛰고 c
+    expect($('.pg-gold .pg-slip-soon, .pg-slip-foot')).toBeNull(); // 택시 주소는 맞지만 시간은 모른다
+    expect($('button.pg-slip')).not.toBeNull();
+    expect(href(0)).toContain('query=here');
+    await go(); await go(); // c 도착, 도장 → 남은 b 로 되돌아간다
+    expect($('.pg-line-badge')).toBeNull();
+    expect(href(0)).toContain('query=here');
+  });
+});
+
+describe('기차표 화면', () => {
+  const train = (boarding: GuideLeg['boarding']) => { const g = trip(); g.days[1].legs[0] = { ...g.days[1].legs[0], boarding }; return g; };
+  const links = () => [...root.querySelectorAll<HTMLAnchorElement>('.pg-map')].map((a) => a.getAttribute('href') || '');
+
+  it('타기 전에는 타는 역으로만 안내하고, 역을 모르면 지도 단추가 없다', async () => {
+    const { view } = await mount(train({ name: 'Seoul Station', naverUrl: 'https://map.naver.com/p/search/station', googleUrl: 'https://www.google.com/maps/search/?api=1&query=station' }), { screen: 'way', day: 1, stop: 0 });
+    expect(links()).toHaveLength(2);
+    expect(links().every((url) => url.includes('station'))).toBe(true);
+    expect($('.pg-map')!.textContent).toContain('Go to Seoul Station');
+    view.destroy();
+    await mount(train(null), { screen: 'way', day: 1, stop: 0 });
+    expect(links()).toHaveLength(0);
+  });
+
+  it('내린 뒤에는 첫 장소로 안내하고, 폰을 돌려도 기차표로 되돌아가지 않는다', async () => {
+    const { moves } = await mount(train(null), { screen: 'way', day: 1, stop: 0 });
+    await go();
+    expect(links()[0]).toContain('query=here');
+    expect(moves.at(-1)).toMatchObject({ screen: 'way', stop: 0, landed: true });
+    Object.defineProperty(root, 'clientWidth', { configurable: true, value: 500 });
+    window.dispatchEvent(new Event('resize'));
+    await tick();
+    expect($('.pg-ticket')).toBeNull();
+    expect(links()[0]).toContain('query=here');
+  });
+});
+
+it('갈아타는 곳은 화면이 낮아도 하나도 빠지지 않는다', async () => {
+  const g = trip();
+  const ride = (line: string) => ({ kind: 'subway' as const, line, color: null, from: `from${line}`, to: `to${line}`, exit: null, minutes: 5 });
+  const walk = { kind: 'walk' as const, line: null, color: null, from: null, to: null, exit: null, minutes: 3 };
+  g.days[0].legs[0] = leg({ mode: 'transit', steps: [walk, ride('1'), ride('2'), ride('3'), ride('4'), ride('5')] });
+  Object.defineProperty(root, 'clientWidth', { configurable: true, value: 390 });
+  Object.defineProperty(root, 'clientHeight', { configurable: true, value: 600 });
+  await mount(g, { screen: 'way', day: 0, stop: 0 });
+  expect([...root.querySelectorAll('.pg-line-badge')].map((n) => n.textContent)).toEqual(['1', '2', '3', '4', '5']);
+  expect($('.pg-plates')!.getAttribute('tabindex')).toBe('0');
+});
+
+it('주문 전에 볼 주의는 더 보기를 누르지 않아도 보인다', async () => {
+  const g = trip();
+  g.days[0].places[1] = { ...g.days[0].places[1], alert: 'We hid the restaurant.', say: null };
+  await mount(g, { screen: 'here', day: 0, stop: 1 });
+  expect($('.pg-alert')!.textContent).toContain('We hid the restaurant.');
+  expect($('.pg-say')).toBeNull();
+  g.days[0].legs[1] = leg({ mode: 'none', minutes: null, naverUrl: null, googleUrl: null, fromHere: { naverUrl: null, googleUrl: null } });
+  await mount(g, { screen: 'way', day: 0, stop: 1 });
+  expect(root.querySelectorAll('.pg-map')).toHaveLength(0);
+  expect(root.textContent).toContain(GUIDE_COPY.en.pickMeal);
+});
+
+it('플랜이 바뀌어 번호가 밀리면 보던 장소를 찾아가고, 없어졌으면 수첩을 편다', async () => {
+  const g = trip();
+  g.days[0].places.unshift(place('new')); g.days[0].legs.unshift(leg());
+  const first = await mount(g, { screen: 'here', day: 0, stop: 0, key: 'a' });
+  expect(first.moves.at(-1)).toMatchObject({ screen: 'here', stop: 1, key: 'a' });
+  first.view.destroy();
+  const second = await mount(trip(), { screen: 'here', day: 0, stop: 0, key: 'gone' });
+  expect(second.moves.at(-1)!.screen).toBe('board');
 });
 
 describe('뒤로 가기와 종이', () => {
@@ -287,7 +413,7 @@ describe('PlanGuide 껍데기', () => {
   const phones = () => document.querySelectorAll('.pg-phone');
 
   it('StrictMode 에서도 화면은 하나이고, 같은 내용이 다시 오면 새로 그리지 않고, 바뀌면 있던 자리에서 다시 그린다', async () => {
-    const show = (plan: PlanDocument, language = 'en') => <StrictMode><PlanGuide plan={plan} planId="invented" language={language} onFullPlan={() => {}} /></StrictMode>;
+    const show = (plan: PlanDocument, language = 'en') => <StrictMode><PlanGuide plan={plan} planId="invented" language={language} who="me" onFullPlan={() => {}} /></StrictMode>;
     const ui = render(show(doc('One')));
     await settleFonts();
     expect(phones()).toHaveLength(1);

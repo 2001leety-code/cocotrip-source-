@@ -17,9 +17,11 @@ const GREEN = '#1c6b57';
 const STAMP_TURN = [-14, 8, 22, -6, 13, -20];
 const TAPES = [[34, 58, -6], [58, 70, 3], [50, 52, -9], [22, 64, 5], [66, 56, -3], [40, 72, 8]];
 
-export interface GuideSpot { screen: 'board' | 'way' | 'here'; day: number; stop: number; /** 수첩에서 미리 보는 중(아직 가지 않은 곳). */ peek?: boolean }
+export interface GuideSpot { screen: 'board' | 'way' | 'here'; day: number; stop: number; /** 수첩에서 미리 보는 중(아직 가지 않은 곳). */ peek?: boolean; /** 기차에서 내려 첫 장소로 가는 중. */ landed?: boolean; /** 그 장소의 이름표. 플랜이 바뀌어 번호가 밀렸는지 본다. */ key?: string }
 export interface GuideViewOptions {
   guide: GuidePlan;
+  /** 보는 사람의 칸(store.guideWho). 도장과 사진을 사람마다 나눈다. */
+  who?: string;
   /** 처음 펼칠 자리. */
   at: GuideSpot;
   onMove?: (spot: GuideSpot) => void;
@@ -30,10 +32,18 @@ export interface GuideViewOptions {
 }
 export interface GuideView { destroy: () => void }
 
-export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, onError = onFullPlan }: GuideViewOptions): GuideView {
+export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onMove, onFullPlan, onError = onFullPlan }: GuideViewOptions): GuideView {
   const copy = GUIDE_COPY[guide.lang];
-  const stamps = createStamps(guide.planId);
+  const own = { planId: guide.planId, who };
+  const stamps = createStamps(own);
   let still = false;
+  /** 플랜이 바뀌어 다시 열렸을 때 보던 장소를 이름표로 찾는다. 없어졌으면 수첩부터. */
+  function samePlace(was: GuideSpot): GuideSpot {
+    const d = guide.days[dayAt];
+    if (was.screen === 'board' || was.key === undefined || !d) return was;
+    const now = [...d.places, ...(d.home ? [d.home.place] : [])].findIndex((p) => p.key === was.key);
+    return now < 0 ? { screen: 'board', day: dayAt, stop: 0 } : { ...was, stop: now };
+  }
   const clock = createClock(() => still || prefersReducedMotion());
   const { tween, rest } = clock;
   const off: (() => void)[] = [];
@@ -43,7 +53,8 @@ export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, o
   };
 
   let H = 844;
-  let dayAt = Math.min(Math.max(0, at.day), Math.max(0, guide.days.length - 1));
+  let dayAt = Math.min(Math.max(0, opened.day), Math.max(0, guide.days.length - 1));
+  const at = samePlace(opened);
   let spot: GuideSpot = { ...at, day: dayAt };
   let busy = false;
   let closed = false;
@@ -80,9 +91,23 @@ export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, o
   const count = () => day().places.length;
   const isDone = (i: number) => { const s = stopAt(i); return Boolean(s) && stamps.has(s!.place.key); };
   const nextStop = () => day().places.findIndex((p) => !stamps.has(p.key));
+  /** 지금 서 있는 곳: 도착을 누른 곳, 아니면 이 날 마지막으로 도장을 찍은 곳. 아직 없으면 -1. */
+  let standing: { day: number; stop: number } | null = opened.screen === 'here' && !opened.peek ? { day: dayAt, stop: at.stop } : null;
+  const cameFrom = (i: number): number => {
+    if (standing && standing.day === dayAt && standing.stop !== i) return standing.stop;
+    const keys = day().places.map((p) => p.key);
+    const last = stamps.order().map((key) => keys.indexOf(key)).filter((k) => k >= 0 && k !== i).pop();
+    return last === undefined ? -1 : last;
+  };
+  /** 플랜의 길은 바로 앞 장소에서 출발할 때만 맞다(기사님께 보이는 주소는 어디서 떠나도 맞다). 건너뛰었으면 시간과 갈아타는 곳을 비우고 지금 있는 곳에서 찾게 한다. */
+  const legTo = (i: number): GuideLeg => {
+    const { leg } = stopAt(i)!;
+    return cameFrom(i) === i - 1 ? leg : fromHere(leg);
+  };
+  const fromHere = (leg: GuideLeg): GuideLeg => ({ ...leg, ...leg.fromHere, mode: leg.mode === 'ride' || leg.mode === 'driver' ? leg.mode : 'none', minutes: null, steps: [], train: null, move: undefined });
   const photoOf = (place: GuidePlace): GuidePhoto | null => {
-    const own = readOwnPhoto(guide.planId, place.key);
-    return own ? { src: own.src, small: own.src, width: own.width, height: own.height, focus: [0.5, 0.5], credit: '', fit: 'print' } : place.photo;
+    const mine = readOwnPhoto(own, place.key);
+    return mine ? { src: mine.src, small: mine.src, width: mine.width, height: mine.height, focus: [0.5, 0.5], credit: '', fit: 'print' } : place.photo;
   };
   const HANGUL = /[\uac00-\ud7a3]/;
   /** 한글 이름뿐인 식당은 읽을 수 없으므로 "먹기"라고 부른다. 한글은 곁의 간판에 있다. */
@@ -94,8 +119,9 @@ export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, o
   const tone = (light: boolean) => stage.classList.toggle('pg-light', light);
   const say = (text: string) => { heading.textContent = text; };
   const settle = (next: GuideSpot) => {
-    spot = next;
-    onMove?.(next);
+    const there = next.screen === 'board' ? null : stopAt(next.stop);
+    spot = there ? { ...next, key: there.place.key } : next;
+    onMove?.(spot);
     trap(next.screen !== 'board');
     if (!root.contains(document.activeElement) || !stage.querySelector('[role="dialog"]')) heading.focus({ preventScroll: true });
   };
@@ -280,19 +306,23 @@ export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, o
   // ── 2 가는 길 ──
   type Clear = () => Promise<unknown>;
   const nothing: Clear = async () => {};
-  function mapButtons(place: GuidePlace, leg: GuideLeg): HTMLElement | null {
+  /** board: 기차를 타기 전에는 첫 장소가 아니라 타는 역으로만 안내한다. */
+  function mapButtons(place: GuidePlace, leg: GuideLeg, board: GuideLeg['boarding'] = undefined): HTMLElement | null {
+    if (board === null) return null;
+    const { naverUrl, googleUrl } = board || leg;
+    const goal = board ? board.name : place.name;
     const walking = leg.mode === 'walk';
-    const naver = leg.naverUrl ? { url: naverHref(leg.naverUrl, navigator.userAgent), app: copy.naverMap, shape: (walking ? 'foot' : 'pin') as IconName, color: '#0b5f40' } : null;
-    const google = leg.googleUrl ? { url: leg.googleUrl, app: copy.googleMaps, shape: 'bus' as IconName, color: INK } : null;
+    const naver = naverUrl ? { url: naverHref(naverUrl, navigator.userAgent), app: copy.naverMap, shape: (walking ? 'foot' : 'pin') as IconName, color: '#0b5f40' } : null;
+    const google = googleUrl ? { url: googleUrl, app: copy.googleMaps, shape: 'bus' as IconName, color: INK } : null;
     // 걷는 길은 네이버만 그려 준다. 지하철과 버스는 구글이 손님 말로 나온다.
     const list = (walking ? [naver, google] : [google, naver]).filter((m) => m !== null);
     if (list.length === 0) return null;
     const box = make(ui, { cls: 'pg-maps' });
     list.forEach((m, k) => {
-      const a = make(box, { tag: 'a', cls: `pg-map${k === 0 ? ' pg-map-main' : ''}${list.length === 1 ? ' pg-map-only' : ''}`, attrs: { href: m.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `${copy.aria.openMap(m.app, place.name)}. ${copy.aria.newTab}` } });
+      const a = make(box, { tag: 'a', cls: `pg-map${k === 0 ? ' pg-map-main' : ''}${list.length === 1 ? ' pg-map-only' : ''}`, attrs: { href: m.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `${copy.aria.openMap(m.app, goal)}. ${copy.aria.newTab}` } });
       a.appendChild(icon(m.shape, m.color, CREAM));
       const words = make(a, { cls: 'pg-map-words' });
-      const verb = walking ? copy.walkWithMap : leg.mode === 'ride' && hasTaxiCard(place) ? copy.ride : copy.transitWithMap;
+      const verb = board ? copy.goTo(board.name) : walking ? copy.walkWithMap : leg.mode === 'ride' && hasTaxiCard(place) ? copy.ride : copy.transitWithMap;
       if (k === 0) make(words, { cls: 'pg-map-verb', text: verb, style: { fontSize: fitText(verb, { font: FONT.lato, width: 150, max: 21, min: 14, lines: 2, height: 46 }).size } });
       make(words, { cls: 'pg-map-app', text: m.app });
     });
@@ -326,22 +356,23 @@ export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, o
       page?.remove();
     });
   }
-  async function travel(i: number, card: Card, from: Rect, clear: Clear): Promise<void> {
+  async function travel(i: number, card: Card, from: Rect, clear: Clear, landed = false): Promise<void> {
     const stop = stopAt(i);
     if (!stop) { await board(); return; }
-    const { place, leg } = stop;
+    const { place } = stop;
+    const leg = landed ? fromHere(stop.leg) : legTo(i);
     flying = card;
     drawBar('stop');
     const trip = leg.train || leg.move || null;
     say([trip ? trip.to : place.name, modeWord(leg), spokenMinutes(leg)].filter(Boolean).join('. '));
-    settle({ screen: 'way', day: dayAt, stop: i });
-    if (trip) await ticket(i, card, from, clear);
-    else if (leg.mode === 'ride' && hasTaxiCard(place)) await taxi(i, card, from, clear);
+    settle({ screen: 'way', day: dayAt, stop: i, ...(landed ? { landed } : {}) });
+    if (trip) await ticket(i, card, from, clear, leg);
+    else if (leg.mode === 'ride' && hasTaxiCard(place)) await taxi(i, card, from, clear, leg);
     // 차로 잰 시간인데 기사님께 보일 주소가 없으면 시간을 비운다. 큰 단추(지하철과 버스)의 시간으로 읽히기 때문이다.
     else await roadSign(i, card, from, clear, leg.mode === 'ride' ? { ...leg, mode: 'none', minutes: null } : leg);
   }
 
-  async function roadSign(i: number, card: Card, from: Rect, clear: Clear, leg: GuideLeg = stopAt(i)!.leg): Promise<void> {
+  async function roadSign(i: number, card: Card, from: Rect, clear: Clear, leg: GuideLeg): Promise<void> {
     const { place } = stopAt(i)!;
     const horizon = Math.round(H * 0.43);
     const scene = lay('pg-road');
@@ -378,17 +409,23 @@ export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, o
     }
 
     const plates = make(scene, { tag: 'ul', cls: 'pg-plates' });
-    const fits = Math.max(1, Math.floor((H - 491) / 53));
-    const steps = (leg.steps.length <= fits ? leg.steps : leg.steps.filter((step) => step.kind !== 'walk')).slice(0, fits);
+    // 자리가 모자라면 걷는 것을 빼고, 그래도 모자라면 판을 낮추고, 그래도 넘치면 판만 위아래로 민다. 타고 내리는 곳은 빼지 않는다.
+    const room = H - 491;
+    const fits = Math.max(1, Math.floor(room / 53));
+    const steps = leg.steps.length <= fits ? leg.steps : leg.steps.filter((step) => step.kind !== 'walk');
+    if (steps.length > fits) {
+      plates.classList.add('pg-tight');
+      if (steps.length * 38 > room + 12) { plates.classList.add('pg-scroll'); setStyle(plates, { maxHeight: room + 12 }); plates.setAttribute('tabindex', '0'); }
+    }
     if (steps.length > 0) steps.forEach((step) => {
       const plate = make(plates, { tag: 'li', cls: 'pg-plate pg-step' });
       if (step.line) make(plate, { tag: 'b', cls: 'pg-line-badge', text: step.line, style: { background: step.color || INK } });
       else plate.appendChild(icon(step.kind === 'walk' ? 'foot' : step.kind === 'bus' ? 'bus' : 'train', INK, '#fff'));
-      const words = [step.kind === 'walk' ? (step.minutes === null ? copy.walk : `${copy.walk} ${copy.minutes(step.minutes)}`) : [step.from, step.to].filter(Boolean).join(' \u2192 '), step.exit ? copy.exit(step.exit) : ''].filter(Boolean).join(', ');
-      make(plate, { tag: 'span', text: words, style: { fontSize: fitText(words, { font: FONT.lato, width: 196, height: 36, max: 18, min: 12, lines: 2 }).size } });
+      const words = [step.kind === 'walk' ? (step.minutes === null ? copy.walk : `${copy.walk} ${leg.estimated ? copy.about(copy.minutes(step.minutes)) : copy.minutes(step.minutes)}`) : [step.from, step.to].filter(Boolean).join(' \u2192 '), step.exit ? copy.exit(step.exit) : ''].filter(Boolean).join(', ');
+      make(plate, { tag: 'span', text: words, style: { fontSize: fitText(words, { font: FONT.lato, width: 196, height: steps.length > fits ? 28 : 36, max: steps.length > fits ? 15 : 18, min: 12, lines: 2 }).size } });
     });
     else {
-      const word = place.kind === 'stay' ? copy.backToStay : modeWord(leg);
+      const word = place.kind === 'stay' ? copy.backToStay : isMeal(place) && !leg.naverUrl && !leg.googleUrl ? copy.pickMeal : modeWord(leg);
       const fit = fitText(word, { font: FONT.lato, width: 226, height: 44, max: 24, min: 15, lines: 2 });
       make(plates, { tag: 'li', cls: 'pg-plate', text: fit.lines.join('\n'), style: { fontSize: fit.size } });
     }
@@ -425,8 +462,8 @@ export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, o
     return 46 + font * 1.06;
   }
 
-  async function taxi(i: number, card: Card, from: Rect, clear: Clear): Promise<void> {
-    const { place, leg } = stopAt(i)!;
+  async function taxi(i: number, card: Card, from: Rect, clear: Clear, leg: GuideLeg): Promise<void> {
+    const { place } = stopAt(i)!;
     lay('pg-gold');
     const target: Rect = place.photo ? { x: 0, y: H * 0.58, w: W, h: H * 0.42, r: 0, b: 0 } : { x: 60, y: H * 0.42, w: 270, h: 190, r: -1.5, b: 6 };
     await Promise.all([clear(), tween(0.62, (u) => card.set(mixRect(from, target, u)), EASE.inOut)]);
@@ -437,6 +474,8 @@ export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, o
     const checks = make(ui, { cls: 'pg-checks', style: { top: wordEnd }, attrs: { 'aria-hidden': 'true' } });
     void tween(0.5, (u) => setStyle(checks, { clipPath: `inset(0 ${100 - u * 100}% 0 0)` }), EASE.inOut, BEAT * 1.5);
     if (place.photo) make(ui, { cls: 'pg-under' });
+    const shot = photoOf(place);
+    if (shot?.credit) make(ui, { cls: 'pg-credit', text: shot.credit });
     const top = wordEnd + 34;
     const height = Math.min(300, H - 244 - top);
     const slip = make(ui, { tag: 'button', cls: 'pg-slip', style: { left: 20, top, width: 350, height }, attrs: { 'aria-label': copy.aria.openTaxi(place.name) } });
@@ -465,8 +504,8 @@ export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, o
   }
 
   /** 도시 사이: 기차표 한 장. 시각표에서 온 것이 아니면 "약". */
-  async function ticket(i: number, card: Card, from: Rect, clear: Clear): Promise<void> {
-    const { place, leg } = stopAt(i)!;
+  async function ticket(i: number, card: Card, from: Rect, clear: Clear, leg: GuideLeg): Promise<void> {
+    const { place } = stopAt(i)!;
     const by = leg.train ? 'train' : leg.move!.by;
     const trip = leg.train || leg.move!;
     lay('pg-ink');
@@ -489,7 +528,7 @@ export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, o
     if (leg.minutes !== null) make(track, { tag: 'span', text: spokenMinutes(leg) });
     end(trip.to, trip.arrive, 'pg-end-to');
     void tween(0.5, (u) => setStyle(slip, { transform: `translateY(${(1 - u) * 140}px) rotate(${mix(4, -1, u)}deg)`, opacity: Math.min(1, u * 3) }), EASE.pop, BEAT * 1.5);
-    const maps = mapButtons(place, leg);
+    const maps = mapButtons(place, leg, leg.boarding || null);
     // 내린 곳은 역이다. 첫 장소까지는 길 화면이 한 번 더 있다.
     const go = redButton({ label: copy.tapWhenThere, name: trip.to, shape: by === 'train' ? 'train' : by === 'plane' ? 'airport' : 'bus', flag: true, run: () => fromStation(i) });
     if (maps) void rise(maps, BEAT * 1.5);
@@ -498,25 +537,23 @@ export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, o
 
   async function fromStation(i: number): Promise<void> {
     haptic('select');
-    const { place, leg } = stopAt(i)!;
+    const { place } = stopAt(i)!;
     const old = [...world.children] as HTMLElement[];
     await clearUi();
     const card = makeCard(place, photoOf(place), false);
     air.replaceChildren(card.node);
-    flying = card;
     const from: Rect = { x: W + 30, y: 120, w: 120, h: 158, r: 8, b: 4 };
     card.set(from);
-    say([place.name, copy.noRoute].join('. '));
-    heading.focus({ preventScroll: true });
     // 역에서 첫 장소까지 걸리는 시간은 자료에 없다. 비워 두고 지도를 연다.
-    await roadSign(i, card, from, async () => {
+    await travel(i, card, from, async () => {
       await tween(0.3, (u) => old.forEach((n) => setStyle(n, { opacity: 1 - u })), EASE.line);
       old.forEach((n) => n.remove());
-    }, { ...leg, mode: 'none', minutes: null, steps: [], train: null, move: undefined });
+    }, true);
   }
 
   async function arrive(i: number): Promise<void> {
     haptic('select');
+    standing = { day: dayAt, stop: i };
     const sign = world.querySelector<HTMLElement>('.pg-board');
     const card = flying;
     if (!card) { await here(i, null); return; }
@@ -554,7 +591,7 @@ export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, o
     const stop = stopAt(i);
     if (!stop) { await board(); return; }
     const { place } = stop;
-    if (i >= count()) { stamps.add(place.key, day()); await board(); return; }
+    if (i >= count()) { standing = null; stamps.add(place.key, day()); await board(); return; }
     const photo = photoOf(place);
     let card = flying;
     if (!card) { card = makeCard(place, photo, false); air.replaceChildren(card.node); flying = card; }
@@ -603,14 +640,20 @@ export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, o
   function rowsOf(place: GuidePlace, light: boolean): number {
     const tip = place.more.find((m) => m.label === copy.tipLabel);
     const known = place.rows.filter((r) => r.label !== copy.stayLabel);
-    const rows = known.length === 0 && tip && !isMeal(place) ? [{ label: tip.label, value: tip.value }, ...place.rows] : place.rows;
+    const rows = known.length === 0 && tip && !isMeal(place) && !place.alert ? [{ label: tip.label, value: tip.value }, ...place.rows] : place.rows;
     const box = make(ui, { cls: `pg-rows${light ? '' : ' pg-dark'}${place.kind === 'airport' ? ' pg-long' : ''}` });
+    // 주문하기 전에 봐야 할 말은 줄이지 않고 맨 위에 둔다.
+    if (place.alert) {
+      const warn = make(box, { cls: 'pg-alert' });
+      make(warn, { cls: 'pg-alert-label', text: copy.checkLabel });
+      make(warn, { text: place.alert });
+    }
     rows.slice(0, 2).forEach((r) => {
       const line = make(box, { cls: 'pg-row' });
       make(line, { tag: 'span', cls: 'pg-row-label', text: r.label });
       make(line, { tag: 'span', cls: 'pg-row-value', text: r.value });
     });
-    if (place.more.length > 0 || place.addressKo) {
+    if (place.more.length > 0 || place.addressKo || photoOf(place)) {
       const more = make(box, { tag: 'button', cls: 'pg-more', text: copy.more, attrs: { 'aria-label': copy.aria.openMore(place.name) } });
       more.onclick = () => showMore(place);
     }
@@ -657,11 +700,12 @@ export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, o
     const input = make(label, { tag: 'input', attrs: { type: 'file', accept: 'image/*', 'aria-label': copy.aria.addPhoto(place.name) } }) as HTMLInputElement;
     input.onchange = async () => {
       const file = input.files?.[0];
-      const own = file ? await shrinkPhoto(file) : null;
+      const picked = file ? await shrinkPhoto(file) : null;
       if (closed) return;
-      if (!own) { tell(copy.photoFailed); return; }
-      writeOwnPhoto(guide.planId, place.key, own);
+      if (!picked) { tell(copy.photoFailed); return; }
+      const kept = writeOwnPhoto(own, place.key, picked);
       redraw();
+      if (!kept) tell(copy.photoNotKept);
     };
     return { x: 38, y, w: 300, h, r: -2.5, b: 9 };
   }
@@ -679,8 +723,9 @@ export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, o
     if (photo) make(ui, { cls: 'pg-under pg-tall' });
     const rows = rowsOf(place, true);
     const bottom = H - 132 - rows - 14;
-    const ask = place.say ? 88 : 0;
-    if (place.say) {
+    // 낮은 화면에서 자리가 모자라면 식당 간판이 먼저다. 말하는 법은 더 보기에도 있다.
+    const ask = place.say && (photo || bottom - 88 - y - 26 >= 70) ? 88 : 0;
+    if (place.say && ask) {
       const slip = make(ui, { cls: 'pg-slip pg-say', style: { left: 26, top: bottom - ask, width: 338, height: ask, rotate: '-1.5deg' } });
       make(slip, { cls: 'pg-say-ko', text: place.say.ko, attrs: { lang: 'ko' } });
       make(slip, { cls: 'pg-say-sound', text: `\u201C${place.say.sound}\u201D` });
@@ -697,8 +742,9 @@ export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, o
   /** 도장을 찍고 다음으로. */
   async function leave(i: number): Promise<void> {
     const card = flying;
-    if (!card) { stamps.add(day().places[i].key, day()); await board(); return; }
+    if (!card) { standing = null; stamps.add(day().places[i].key, day()); await board(); return; }
     const slot = rectOf(i);
+    standing = null;
     stamps.add(day().places[i].key, day()); // 움직이는 도중에 나가도 도장은 남는다
     await clearUi();
     tone(false);
@@ -792,9 +838,9 @@ export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, o
       make(b, { tag: 'span', text: copy.showDriver });
       b.onclick = () => showDriver(place);
     }
-    if (readOwnPhoto(guide.planId, place.key)) {
+    if (readOwnPhoto(own, place.key)) {
       const b = make(box, { tag: 'button', cls: 'pg-sheet-act', text: copy.aria.removePhoto(place.name) });
-      b.onclick = () => { removeOwnPhoto(guide.planId, place.key); closeSheet?.(); redraw(); };
+      b.onclick = () => { removeOwnPhoto(own, place.key); closeSheet?.(); redraw(); };
     } else if (place.photo) make(box, { tag: 'a', cls: 'pg-sheet-credit', text: place.photo.credit, attrs: { href: KOGL_PHOTO_SOURCE_URL, target: '_blank', rel: 'noopener noreferrer' } });
     closeButton(box, 'pg-sheet-x');
   }
@@ -843,14 +889,14 @@ export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan, o
     air.replaceChildren();
     world.replaceChildren();
     flying = null;
-    const { screen, stop, peek } = spot;
+    const { screen, stop, peek, landed } = spot;
     jump(async () => {
       if (screen === 'here' && stopAt(stop)) await here(stop, null, peek);
       else if (screen === 'way' && stopAt(stop)) {
         const place = stopAt(stop)!.place;
         const card = makeCard(place, photoOf(place), false);
         air.appendChild(card.node);
-        await travel(stop, card, full(), nothing);
+        await travel(stop, card, full(), nothing, landed);
       } else await board();
       again?.();
     });

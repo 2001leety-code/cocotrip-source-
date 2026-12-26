@@ -5,6 +5,7 @@ import { sanitizeStopName } from '@/lib/sanitizeName';
 import { isSameSpot } from '@/lib/sameSpot';
 import { normalizeRecommendedItem } from '@/types/plan';
 import { canonicalCityDisplayName, resolveUiCityKey } from '../../../../api/_shared/cityResolver.js';
+import { safetyDietName, savedPlanDiets } from '../../../../api/_shared/diet-dishes.js';
 import { describeDietaryEvidence } from '../../../../api/_shared/dietary-evidence-notes.js';
 import { localizeLineName, romanizeStation } from '../../../../api/_transit_localization.js';
 import { formatDayLabel } from '../lib/dayLabel';
@@ -149,7 +150,8 @@ const HUBS: Record<string, [string, string, string]> = {
   김포: ['Gimpo', '金浦', '金浦'], 김해: ['Gimhae', '金海', '金海'], 인천: ['Incheon', '仁川', '仁川'], 평창: ['Pyeongchang', '平昌', '平昌'],
 };
 const HUB_KIND: [RegExp, [string, string, string]][] = [
-  [/(?:국제)?공항$/, ['Airport', '空港', '机场']],
+  // 공항의 여객터미널은 버스터미널이 아니다. 터미널 번호는 아래에서 T1, T2 로 붙인다.
+  [/(?:국제)?공항(?:\s*제?\s*\d?\s*(?:여객)?\s*터미널)?$/, ['Airport', '空港', '机场']],
   [/(?:종합|시외|고속|공용)*버스터미널$|터미널$/, ['Bus Terminal', 'バスターミナル', '客运站']],
   [/역$/, ['Station', '駅', '站']],
 ];
@@ -164,7 +166,8 @@ function hubName(value: unknown, lang: GuideLang): string {
   const base = text.replace(kind[0], '').trim();
   const cityKey = cityKeyOf(base);
   const local = Object.keys(HUBS).includes(base) ? HUBS[base][at] : cityKey ? cityName(cityKey, lang) : romanOf(base) || base;
-  return local + (at === 0 || !CJK.test(local) ? ' ' : '') + kind[1][at];
+  const gate = /공항\s*제?\s*(\d)\s*(?:여객)?\s*터미널$/.exec(text);
+  return local + (at === 0 || !CJK.test(local) ? ' ' : '') + kind[1][at] + (gate ? ` T${gate[1]}` : '');
 }
 
 // ── 길 ──────────────────────────────────────────────────────────────────────
@@ -221,9 +224,9 @@ function buildSteps(value: unknown, lang: GuideLang): GuideStep[] {
     steps.push({ kind, line, color: /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : null, from, to, exit: exitNumber(step.toExit), minutes });
   }
   if (steps.length <= MAX_STEPS) return steps;
-  // 넘치면 갈아타며 걷는 것부터 뺀다: 타고 내리는 곳이 먼저다.
+  // 넘치면 걷는 것만 뺀다. 타고 내리는 곳은 하나도 빼지 않는다: 마지막 환승이 빠지면 엉뚱한 역에서 내린다.
   const ends = steps.filter((s, i) => s.kind !== 'walk' || i === 0 || i === steps.length - 1);
-  return (ends.length <= MAX_STEPS ? ends : steps.filter((s) => s.kind !== 'walk')).slice(0, MAX_STEPS);
+  return ends.length <= MAX_STEPS ? ends : steps.filter((s) => s.kind !== 'walk');
 }
 
 function links(mode: GuideMode, from: MapSpot | null, to: MapSpot | null): Pick<GuideLeg, 'naverUrl' | 'googleUrl'> {
@@ -252,6 +255,7 @@ function buildLeg(value: unknown, from: MapSpot | null, to: MapSpot | null, lang
     estimated: mode !== 'none' && !isMeasuredTransitSource(leg.source),
     steps: mode === 'transit' ? buildSteps(leg.steps_detail, lang) : [],
     ...links(mode, from, to),
+    fromHere: links('transit', null, to),
     train: null,
   };
 }
@@ -259,11 +263,12 @@ function buildLeg(value: unknown, from: MapSpot | null, to: MapSpot | null, lang
 function buildCityLeg(move: Raw, to: MapSpot | null, lang: GuideLang): GuideLeg | null {
   const by = String(move.mode || move.method || '');
   const kind = /ktx|srt|itx|train|rail|mugunghwa|saemaeul|기차|열차/i.test(by) ? 'train'
-    : /air|flight|plane|항공/i.test(by) ? 'plane' : /bus|coach|버스/i.test(by) ? 'bus' : null;
+    : /bus|coach|limousine|버스/i.test(by) ? 'bus' : /air|flight|plane|항공/i.test(by) ? 'plane' : null; // "Airport Limousine Bus" 는 버스다
   const end = (station: unknown, display: unknown, city: unknown) => hubName(station, lang) || cityName(display, lang) || cityName(city, lang);
   const start = end(move.from_station, move.from_city_display, move.from_city);
   const goal = end(move.to_station, move.to_city_display, move.to_city);
   if (!kind || !start || !goal) return null;
+  const board = plainText(move.from_station);
   const trip = { from: start, to: goal, depart: formatGuideTime(move.recommended_depart, lang), arrive: formatGuideTime(move.arrival_at, lang) };
   return {
     mode: kind === 'train' ? 'train' : 'none',
@@ -272,6 +277,9 @@ function buildCityLeg(move: Raw, to: MapSpot | null, lang: GuideLang): GuideLeg 
     estimated: true,
     steps: [],
     ...links('train', null, to), // 역에서 내린 뒤 여는 링크라 출발지는 지금 있는 곳
+    fromHere: links('train', null, to),
+    // 타기 전에는 타는 역으로만 안내한다. 역 이름이 없으면(도시 이름뿐이면) 단추를 두지 않는다.
+    boarding: board ? { name: start, ...links('train', null, { lat: null, lng: null, name: board, query: board }) } : null,
     train: kind === 'train' ? trip : null,
     ...(kind === 'train' ? {} : { move: { by: kind, ...trip } }),
   };
@@ -322,12 +330,22 @@ const DIET_TALK = /halal|haram|muslim|vegan|vegetarian|plant[- ]based|allerg|glu
 const SENTENCES = /[^.!?。！？]*(?:[.!?](?!\s|$)[^.!?。！？]*)*(?:[.!?。！？]+\s*|$)/g;
 const sentencesOf = (text: string) => (text.match(SENTENCES) || []).map((s) => s.trim()).filter(Boolean);
 const withoutDietTalk = (text: string) => sentencesOf(text).filter((s) => !DIET_TALK.test(s)).join(' ');
+// 식이 문장 가운데 조심하라는 말. 맞는다는 말("nut-free", "contains no gluten")이 섞이면 옮기지 않고 "직원에게 물어보기"로 대신한다.
+const DIET_WARNING = /\b(?:avoid|not|cannot|contains?|cautio(?:n|us)|careful|warning|beware|check|confirm|ask|may|might|unverified|unsafe|limited|risk)\b|n't\b|주의|조심|피하|확인|않|없|못|들어\s?(?:있|간)|포함|注意|避け|確認|含ま?[れみむ]|ない|ません|避免|确认|確认|確認|含有|可能|不|未/i;
+const DIET_CLAIM = /[- ]free\b|\bno\s+(?:\w+\s+){0,2}(?:allerg|gluten|diet)|\b(?:safe|suitable|perfect|great|good|ideal|certified|friendly|matched)\b|안심|안전|인증|맞는|맞춘|친화|걱정\s?없|安心|安全|認証|认证|友好|适合|適合|不用担心|放心/i;
+/** 글에 든 식이 이야기: 옮겨도 되는 주의, 아니면 식이 말이 있었다는 것만. */
+function dietTalkIn(text: string): { warning: string; mentioned: boolean } {
+  const talk = sentencesOf(text).filter((s) => DIET_TALK.test(s));
+  const warnings = talk.filter((s) => DIET_WARNING.test(s) && !DIET_CLAIM.test(s));
+  return { warning: warnings.join(' '), mentioned: talk.length > 0 };
+}
 const noteText = (value: unknown) => withoutDietTalk(plainText(value).replace(/\s+[\u2013\u2014]+\s+/g, ', '));
 
 const ROW_LETTERS = 60;
+const ALERT_LETTERS = 150;
 const won = (krw: number) => `₩${Math.round(krw).toLocaleString('en-US')}`;
 
-function wordsFor(stop: Raw, kind: GuideKind, act: GuideAct, until: string | null, lang: GuideLang): Pick<GuidePlace, 'rows' | 'more'> {
+function wordsFor(stop: Raw, kind: GuideKind, act: GuideAct, until: string | null, lang: GuideLang, dietGuest: boolean): Pick<GuidePlace, 'rows' | 'more' | 'alert'> {
   const c = GUIDE_COPY[lang];
   const eating = kind === 'eat' || kind === 'cafe';
   const rows: GuidePlace['rows'] = [];
@@ -338,12 +356,22 @@ function wordsFor(stop: Raw, kind: GuideKind, act: GuideAct, until: string | nul
   const tip = stop._no_place === true ? plainText(stop.tip) : noteText(stop.tip || stop.tip_en);
   // 코스의 빈 식사 자리에 확인된 식당을 채우면 팁은 그 식당이 아니라 동네 이야기로 남는다 → 한 줄로 내세우지 않는다.
   const areaTip = eating && Boolean(stop.source_block_id) && stop.verified === true;
+  const hidden = stop._no_place === true;
+  // 서버 등급 가운데 "인증 아님"을 알리는 두 문구만 옮긴다. 인증했다는 문구는 싣지 않는다.
+  const unproven = [...new Set(list(stop.dietary_evidence).map((e) => raw(e).verification_status))].filter((s) => s === 'muslim_friendly' || s === 'vegan_options');
+  const talk = dietTalkIn(plainText(hidden ? '' : stop.tip || stop.tip_en).replace(/\s+[\u2013\u2014]+\s+/g, ', '));
+  const asked = talk.warning && lettersOf(talk.warning) <= ALERT_LETTERS ? talk.warning : talk.mentioned || dietGuest ? c.askStaff : '';
+  const alerts = !eating ? [talk.warning] : hidden ? [tip]
+    : [unproven.includes('muslim_friendly') ? c.notHalalCertified : '', unproven.includes('vegan_options') ? c.notVeganPlace : '', unproven.length > 0 && !talk.warning ? '' : asked, stop.verified === false ? c.notChecked : ''];
+  const alert = alerts.filter(Boolean).join(' ') || null;
   const lead = sentencesOf(tip)[0] || '';
-  const shown = stop._no_place !== true && !areaTip && kind !== 'airport' && kind !== 'stay' && lead !== '' && lettersOf(lead) <= ROW_LETTERS;
+  // 주의할 것이 있으면 권하는 한 줄을 내세우지 않는다(글 전체는 더 보기에 있다).
+  const shown = !hidden && !alert && !areaTip && kind !== 'airport' && kind !== 'stay' && lead !== '' && lettersOf(lead) <= ROW_LETTERS;
   if (shown) rows.push({ label: eating ? c.eatLabel : act === 'see' ? c.seeLabel : c.doLabel, value: lead });
   if (until && kind !== 'airport') rows.push({ label: c.stayLabel, value: c.stayUntil(until) });
 
-  if (!shown || lead !== tip) add(c.tipLabel, tip);
+  if (talk.warning) add(c.checkLabel, talk.warning);
+  if (!shown || lead !== tip) add(hidden ? c.checkLabel : c.tipLabel, tip);
   const fee = stop.entry_fee_krw;
   const feeNote = noteText(stop.entry_fee_note);
   const feeText = typeof fee === 'number' && Number.isFinite(fee) && fee > 0 ? won(fee) : fee === 0 && kind === 'place' ? c.free : '';
@@ -358,15 +386,13 @@ function wordsFor(stop: Raw, kind: GuideKind, act: GuideAct, until: string | nul
       .filter((item) => item.name && !DIET_TALK.test(item.name));
     add(c.goodToTry, items.map((item) => (item.price ? `${item.name} ${won(item.price)}` : item.name)).join(', '));
     add(c.mealLabel, c.mealCost);
-    if (stop._no_place !== true) {
+    if (!hidden) {
       add(c.hoursLabel, c.checkHours);
-      // 서버 등급 가운데 "인증 아님"을 알리는 두 문구만 그대로 옮긴다. 인증했다는 문구는 싣지 않는다.
-      const statuses = [...new Set(list(stop.dietary_evidence).map((e) => raw(e).verification_status))];
-      for (const status of statuses) if (status === 'muslim_friendly' || status === 'vegan_options') add(c.checkLabel, describeDietaryEvidence(status, lang));
+      for (const status of unproven) add(c.checkLabel, describeDietaryEvidence(status as string, lang));
       if (stop.verified === false) add(c.checkLabel, c.unverified);
     }
   }
-  return { rows: rows.slice(0, 2), more };
+  return { rows: rows.slice(0, 2), more, alert };
 }
 
 const SAY: Record<GuideLang, { sound: string; meaning: string }> = {
@@ -376,7 +402,7 @@ const SAY: Record<GuideLang, { sound: string; meaning: string }> = {
   zh: { sound: 'yi-geo ju-se-yo', meaning: '请给我这个' },
 };
 
-function buildPlace(stop: Raw, lang: GuideLang): GuidePlace {
+function buildPlace(stop: Raw, lang: GuideLang, dietGuest: boolean): GuidePlace {
   const kind = kindOf(stop);
   const act = actOf(kind, categoryOf(stop));
   const hidden = stop._no_place === true;
@@ -400,8 +426,8 @@ function buildPlace(stop: Raw, lang: GuideLang): GuidePlace {
     lng: point ? point.lng : null,
     addressKo: hidden ? null : koreanAddress(stop.address),
     photo: null,
-    ...wordsFor(stop, kind, act, until, lang),
-    say: kind === 'eat' || kind === 'cafe' ? { ko: '이거 주세요', ...SAY[lang] } : null,
+    ...wordsFor(stop, kind, act, until, lang, dietGuest),
+    say: !hidden && (kind === 'eat' || kind === 'cafe') ? { ko: '이거 주세요', ...SAY[lang] } : null,
   };
 }
 
@@ -425,7 +451,7 @@ function buildStay(stop: Raw, day: Raw, input: Raw, leg: Raw, lang: GuideLang): 
     nameKo: hidden ? '' : korean || address || (isStayWord(named) ? '' : named),
     time: formatGuideTime(stop.start_time, lang), until: null,
     lat: point ? point.lat : null, lng: point ? point.lng : null,
-    addressKo: address, photo: null, rows: [], more: [], say: null,
+    addressKo: address, photo: null, rows: [], more: [], alert: null, say: null,
   };
 }
 
@@ -438,6 +464,9 @@ function spotOf(place: GuidePlace, cityKo: string): MapSpot | null {
   const plain = !cityKo || elsewhere || place.kind === 'airport' || name.includes(cityKo) || !HANGUL.test(name);
   return { lat: place.lat, lng: place.lng, name, query: plain ? name : `${cityKo} ${name}` };
 }
+
+/** 손님이 식이나 알레르기를 적은 여행인가. */
+const dietsOfPlan = (input: Raw) => savedPlanDiets(input).some((d) => Boolean(safetyDietName(d))) || firstText(input.allergies, ...list(input.allergies)) !== '';
 
 function buildDay(value: unknown, index: number, plan: { input: Raw; itinerary: Raw; date: string | null; lang: GuideLang }): GuideDay {
   const { input, lang } = plan;
@@ -458,7 +487,8 @@ function buildDay(value: unknown, index: number, plan: { input: Raw; itinerary: 
   const tail = stops[stops.length - 1];
   const returning = tail && isStay(tail) ? tail : null; // 하루가 숙소뿐이어도 그 숙소가 돌아갈 곳이다
 
-  const places = visits.map((stop) => buildPlace(stop, lang));
+  const dietGuest = dietsOfPlan(input);
+  const places = visits.map((stop) => buildPlace(stop, lang, dietGuest));
   const seen = new Map<string, number>();
   places.forEach((place, i) => {
     const base = visits[i]._no_place === true ? 'meal' : place.nameKo || (place.kind === 'stay' ? 'stay' : `stop${i + 1}`);
@@ -484,9 +514,11 @@ function buildDay(value: unknown, index: number, plan: { input: Raw; itinerary: 
   // 숙소로 돌아가는 길. 공항에서 끝나는 날은 숙소 칸이 뒤에 있을 때만 있다.
   const lastVisit = places[places.length - 1];
   let home: GuideDay['home'] = null;
-  if (returning || (isRaw(day.last_to_lodging) && places.length > 0 && lastVisit.kind !== 'airport')) {
-    const guide = raw(plan.itinerary.arrival_guide);
-    const arriving = index === 0 && (!lastVisit || (places.length === 1 && lastVisit.kind === 'airport'));
+  const guide = raw(plan.itinerary.arrival_guide);
+  const arriving = index === 0 && (!lastVisit || (places.length === 1 && lastVisit.kind === 'airport'));
+  // 첫날이 공항뿐이면 숙소 가는 길은 도착 안내에만 있다.
+  const fromAirport = arriving && places.length === 1 && isRaw(guide.route_to_hotel);
+  if (returning || fromAirport || (isRaw(day.last_to_lodging) && places.length > 0 && lastVisit.kind !== 'airport')) {
     const saved = [day.last_to_lodging, raw(returning).transit_from_prev, arriving ? guide.route_to_hotel : null].find(isRaw) || {};
     const place = buildStay(raw(returning), day, input, saved, lang);
     place.key = `d${index + 1}:home`;

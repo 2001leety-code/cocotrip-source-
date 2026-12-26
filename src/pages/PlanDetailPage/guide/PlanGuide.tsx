@@ -53,18 +53,27 @@ function withPhotos(guide: GuidePlan, cities: (string | null)[]): GuidePlan {
   };
 }
 
-export interface PlanGuideProps { plan: PlanDocument; planId: string; language: string; onFullPlan: () => void }
+export interface PlanGuideProps {
+  plan: PlanDocument;
+  planId: string;
+  language: string;
+  /** 보는 사람의 칸(store.guideWho). */
+  who: string;
+  onFullPlan: () => void;
+}
 
-export default function PlanGuide({ plan, planId, language, onFullPlan }: PlanGuideProps) {
+export default function PlanGuide({ plan, planId, language, who, onFullPlan }: PlanGuideProps) {
   const host = useRef<HTMLDivElement>(null);
   const spot = useRef<GuideSpot | null>(null);
   const full = useRef(onFullPlan);
   useEffect(() => { full.current = onFullPlan; }, [onFullPlan]);
 
   const guide = useMemo(() => {
-    const built = buildGuidePlan(plan, { planId, lang: language as GuideLang });
-    const days = (plan.itinerary?.days || []) as { city?: unknown }[];
-    return withPhotos(built, built.days.map((_, i) => (typeof days[i]?.city === 'string' ? (days[i].city as string) : null)));
+    try {
+      const built = buildGuidePlan(plan, { planId, lang: language as GuideLang });
+      const days = (plan.itinerary?.days || []) as { city?: unknown }[];
+      return withPhotos(built, built.days.map((_, i) => (typeof days[i]?.city === 'string' ? (days[i].city as string) : null)));
+    } catch { return null; } // 바꾸다 멈추면 지금까지의 화면으로
   }, [plan, planId, language]);
   // 같은 내용이 다시 오면(저장소가 같은 플랜을 또 보내는 일이 잦다) 화면을 새로 그리지 않는다.
   const same = JSON.stringify(guide);
@@ -74,14 +83,15 @@ export default function PlanGuide({ plan, planId, language, onFullPlan }: PlanGu
     if (!root) return;
     let view: { destroy: () => void } | null = null;
     let gone = false;
-    const current = JSON.parse(same) as GuidePlan;
+    const current = JSON.parse(same) as GuidePlan | null;
+    if (!current) { full.current(); return; }
     void loadFonts(current.lang).then(() => {
       if (gone) return;
       const at = spot.current || { screen: 'board' as const, day: startDay(planId, current), stop: 0 };
-      view = mountGuide(root, { guide: current, at, onMove: (next) => { spot.current = next; lastDay.set(planId, { day: next.day, on: koreaToday() }); }, onFullPlan: () => full.current() });
+      view = mountGuide(root, { guide: current, who, at, onMove: (next) => { spot.current = next; lastDay.set(planId, { day: next.day, on: koreaToday() }); }, onFullPlan: () => full.current() });
     }).catch(() => { if (!gone) full.current(); }); // 그리다 멈추면 지금까지의 화면으로
     return () => { gone = true; view?.destroy(); };
-  }, [same, planId]);
+  }, [same, planId, who]);
 
   useEffect(() => {
     document.body.classList.add('pg-open');
@@ -91,7 +101,7 @@ export default function PlanGuide({ plan, planId, language, onFullPlan }: PlanGu
   }, []);
 
   return createPortal(
-    <section ref={host} className="pg-root ec-no-print" aria-label={GUIDE_COPY[guide.lang].aria.guide} data-testid="plan-guide" />,
+    <section ref={host} className="pg-root ec-no-print" aria-label={GUIDE_COPY[guide ? guide.lang : 'en'].aria.guide} data-testid="plan-guide" />,
     document.body,
   );
 }

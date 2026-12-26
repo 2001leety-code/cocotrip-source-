@@ -6,7 +6,7 @@ import { settleAiPlanNoticesFromOwnerRead } from '@/lib/aiPlanIssuanceNotice';
 //   - auto-translate useEffect  -> ./useAutoTranslate.ts
 //   - handleDownloadPDF body    -> ./pdfGenerator.ts
 // PDF button keeps `disabled={isPdfGenerating || isTranslating}` exactly as before.
-import { lazy, Suspense, useEffect, useState, useCallback, useMemo, useRef, type ComponentType } from 'react';
+import { useEffect, useState, useCallback, useMemo, useRef, type ComponentType } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
@@ -32,6 +32,7 @@ import '@/styles/plan-result-night.css';
 
 import { useAutoTranslate } from './useAutoTranslate';
 import { useGuideSwitch } from './guide/useGuideSwitch';
+import { guideWho } from './guide/store';
 import type { PlanGuideProps } from './guide/PlanGuide';
 import { projectPublicPlan } from '@/lib/publicPlanProjection.js';
 import { generatePDF } from './pdfGenerator';
@@ -72,13 +73,7 @@ import type { DragEndEvent } from '@dnd-kit/core';
 
 // 하루 안내(새 화면). 스위치 plan_day_guide_enabled 가 켜졌을 때만 받는다. 꺼져 있으면 이 페이지는 예전과 같다.
 const GUIDE_OPEN_LABEL: Record<string, string> = { en: 'Open day guide', ko: '하루 안내 열기', ja: '一日ガイドを開く', zh: '打开每日指南' };
-// 새 화면 파일을 받지 못하면(배포 직후의 옛 탭, 끊긴 인터넷) 지금까지의 화면을 그대로 보여 준다.
-const PlanGuide = lazy((): Promise<{ default: ComponentType<PlanGuideProps> }> => import('./guide/PlanGuide').catch(() => ({ default: GuideMissing })));
-function GuideMissing({ onFullPlan }: PlanGuideProps) {
-  const leave = useRef(onFullPlan);
-  useEffect(() => { leave.current(); }, []);
-  return null;
-}
+// 새 화면 파일을 다 받을 때까지, 그리고 받지 못하면(배포 직후의 옛 탭, 끊긴 인터넷) 지금까지의 화면을 그대로 보여 준다.
 
 export default function PlanDetailPage() {
   const { planId } = useParams();
@@ -98,8 +93,10 @@ export default function PlanDetailPage() {
   const [addStopDay, setAddStopDay] = useState<number | null>(null);
   const [isOwner, setIsOwner] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
-  const guideOpen = useGuideSwitch() === true;
+  const guideOn = useGuideSwitch() === true;
   const [fullPlan, setFullPlan] = useState(false);
+  const [PlanGuide, setPlanGuide] = useState<ComponentType<PlanGuideProps> | null>(null);
+  const guideOpen = guideOn && PlanGuide !== null;
   // P225: streaming hang timeout — 스트리밍 시작 시각 + timed-out 플래그
   const streamingStartRef = useRef<number | null>(null);
   const [streamingTimedOut, setStreamingTimedOut] = useState(false);
@@ -151,6 +148,7 @@ export default function PlanDetailPage() {
   }, [language]);
   const dataIdentity = `${planId || ''}\u0000${token || ''}\u0000${uid || ''}\u0000${localScenario || ''}`;
   const editor = usePlanEditor(planId || '', storedPlan, setPlan, editSource?.identity === dataIdentity ? editSource.context : null);
+  const guideOwner = useMemo(() => guideWho(uid, token), [uid, token]);
   const requestIdentity = `${dataIdentity}\u0000${authLoading}`;
   const [previousRequest, setPreviousRequest] = useState(() => ({ requestIdentity, dataIdentity }));
   // 경로/공유 토큰/사용자 전환은 새 읽기 상태를 즉시 보여 주되, 인증 복구 중에는
@@ -378,6 +376,21 @@ export default function PlanDetailPage() {
 
   // PDF download (locked module - see pdfGenerator.ts for invariants)
   const [isPdfGenerating, setIsPdfGenerating] = useState(false);
+
+  // 손님이 이미 고치거나 읽어 내려가는 중이면 새 화면으로 바꾸지 않는다. 위의 단추로 직접 열 수 있다.
+  const inHand = editMode || addStopDay !== null || reportOpen || isPdfGenerating || editor.editState !== 'idle';
+  const inHandRef = useRef(inHand);
+  useEffect(() => { inHandRef.current = inHand; }, [inHand]);
+  useEffect(() => {
+    if (!guideOn) return;
+    let gone = false;
+    import('./guide/PlanGuide').then((page) => {
+      if (gone) return;
+      if (inHandRef.current || window.scrollY > 200) setFullPlan(true);
+      setPlanGuide(() => page.default);
+    }).catch(() => { /* 지금까지의 화면 그대로 */ });
+    return () => { gone = true; };
+  }, [guideOn]);
   const handleDownloadPDF = useCallback(async () => {
     if (!plan) return;
     // P207 Layer 2 — button-level streaming guard (OutroSlide disabled prop 보완).
@@ -544,12 +557,8 @@ export default function PlanDetailPage() {
     );
   }
 
-  if (guideOpen && !fullPlan && !isStreamingInProgress) {
-    return (
-      <Suspense fallback={<div className="ec-root plan-result-night min-h-screen" />}>
-        <PlanGuide plan={plan} planId={planId || ''} language={language} onFullPlan={() => { setFullPlan(true); window.scrollTo(0, 0); }} />
-      </Suspense>
-    );
+  if (guideOpen && PlanGuide && !fullPlan && !isStreamingInProgress) {
+    return <PlanGuide plan={plan} planId={planId || ''} language={language} who={guideOwner} onFullPlan={() => { setFullPlan(true); window.scrollTo(0, 0); }} />;
   }
 
   // days already defined above via useMemo

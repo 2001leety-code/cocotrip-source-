@@ -142,12 +142,13 @@ describe('길', () => {
     expect(ride({ mode: 'subway', lineKo: 'DB cached: subway (zone_courses)', from: 'zone_courses' })).toBeUndefined();
   });
 
-  it('단계는 네 개까지, 탈것을 먼저 남긴다', () => {
+  it('단계가 많으면 걷는 것만 빼고, 타고 내리는 곳은 모두 남긴다', () => {
     const ride = (n: number) => ({ mode: 'subway', lineKo: `${n}호선`, from: '강남', to: '역삼', duration: 3 });
     const walk = { mode: 'walk', duration: 2 };
     const steps = leg({ ...subway, steps_detail: [walk, ride(1), walk, ride(2), walk, ride(3), walk] }).steps;
     expect(steps).toHaveLength(3);
     expect(steps.map((s) => s.line)).toEqual(['1', '2', '3']);
+    expect(leg({ ...subway, steps_detail: [1, 2, 3, 4, 5, 6].map(ride) }).steps.map((s) => s.line)).toEqual(['1', '2', '3', '4', '5', '6']);
     expect(leg({ ...subway, steps_detail: [walk, ride(1), walk, ride(2), walk] }).steps.map((s) => s.kind)).toEqual(['walk', 'subway', 'subway', 'walk']);
   });
 });
@@ -162,6 +163,9 @@ describe('도시를 옮기는 날', () => {
     expect(first({}, 'zh').train).toMatchObject({ from: '首尔站', to: '釜山站' });
     expect(first({ to_station: '동대구역' }).train?.to).toBe('Dongdaegu Station');
     expect(first({}).googleUrl).not.toContain('origin=');
+    // 타기 전의 지도는 타는 역이고, 역 이름이 없으면 없다.
+    expect(first({}).boarding).toMatchObject({ name: 'Seoul Station', naverUrl: `https://map.naver.com/p/search/${encodeURIComponent('서울역')}` });
+    expect(first({ from_station: '' })).toMatchObject({ boarding: null, train: { from: 'Seoul' } });
   });
 
   it('기차 시각은 시간표가 아니므로 언제나 estimated 다', () => {
@@ -174,6 +178,8 @@ describe('도시를 옮기는 날', () => {
     const plane = first({ mode: 'Air', from_station: '김포국제공항', to_station: '제주국제공항' });
     expect(plane).toMatchObject({ mode: 'none', train: null, move: { by: 'plane', from: 'Gimpo Airport', to: 'Jeju Airport' } });
     expect(first({ mode: 'Bus', from_station: '부산종합버스터미널' }, 'ko').move).toMatchObject({ by: 'bus', from: '부산종합버스터미널' });
+    expect(first({ mode: 'Airport Limousine Bus' }).move?.by).toBe('bus');
+    expect(first({ mode: 'Air', from_station: '인천국제공항 제1여객터미널' }).move?.from).toBe('Incheon Airport T1');
     expect(first({ mode: '' }).mode).toBe('ride'); // 무엇을 타는지 모르면 저장된 길을 쓴다
   });
 });
@@ -303,11 +309,42 @@ describe('보이는 줄과 더 보기', () => {
 
   it('식이에 맞는다는 말은 어디에도 나오지 않는다', () => {
     const claims = ['Gangnam lunch, Korean food matched by dietary needs.', 'Halal and vegan friendly!', '비건 옵션 있음.', '식이 제약 매칭.', 'ヴィーガン対応有り。', '提供素食选项。', 'Nut allergy safe.'];
-    for (const tip of claims) expect(JSON.stringify(rowsOf(noodles({ tip, tip_en: '' })))).not.toMatch(/halal|vegan|diet|allerg|비건|식이|ヴィーガン|素食/i);
-    expect(rowsOf(noodles({ tip: 'Sit by the window. Halal food.' })).rows[0].value).toBe('Sit by the window.');
+    for (const tip of claims) {
+      const p = rowsOf(noodles({ tip, tip_en: '' }));
+      expect(p.alert).toBe(GUIDE_COPY.en.askStaff); // 식이 말이 있었으면 "직원에게 물어보기"만 남는다
+      expect(JSON.stringify({ ...p, alert: null })).not.toMatch(/halal|vegan|diet|allerg|비건|식이|ヴィーガン|素食/i);
+    }
+    expect(more(noodles({ tip: 'Sit by the window. Halal food.' }))).toContain('Sit by the window.');
     const evidence = (verification_status: string) => more(noodles({ dietary_evidence: [{ tag: 'halal', verification_status }] })).join(' ');
     expect(evidence('muslim_friendly')).toContain('NOT verified');
     expect(evidence('halal_certified')).not.toMatch(/halal/i);
+  });
+
+  it('알레르기 주의는 지우지 않고 첫 화면에 두고, 그때는 먹어 보라는 말을 내세우지 않는다', () => {
+    const p = rowsOf(noodles({ tip: 'Try these noodles. Avoid them if you have a peanut allergy.' }));
+    expect(p.alert).toBe('Avoid them if you have a peanut allergy.');
+    expect(p.rows.map((r) => r.label)).toEqual(['Stay']);
+    expect(p.more[0]).toEqual({ label: GUIDE_COPY.en.checkLabel, value: 'Avoid them if you have a peanut allergy.' });
+    expect(rowsOf(noodles({ tip: '국물이 진해요. 땅콩 알레르기가 있으면 피하세요.' }), 'ko').alert).toBe('땅콩 알레르기가 있으면 피하세요.');
+    // 맞는다는 말이 섞인 문장은 옮기지 않는다.
+    expect(rowsOf(noodles({ tip: 'Gluten-free, no allergy to worry about, just ask!' })).alert).toBe(GUIDE_COPY.en.askStaff);
+    expect(rowsOf(palace({ tip: 'Street food here may contain nuts, be careful with allergies.' })).alert).toContain('may contain nuts');
+    expect(rowsOf(noodles()).alert).toBeNull();
+  });
+
+  it('인증이 아닌 곳, 확인하지 못한 곳, 식이를 적은 손님의 식당은 첫 화면에서 알린다', () => {
+    const evidence = (status: string) => noodles({ dietary_evidence: [{ tag: 'halal', verification_status: status }] });
+    for (const lang of LANGS) {
+      const c = GUIDE_COPY[lang];
+      expect(rowsOf(evidence('muslim_friendly'), lang).alert).toBe(c.notHalalCertified);
+      expect(rowsOf(evidence('vegan_options'), lang).alert).toBe(c.notVeganPlace);
+      expect(rowsOf(evidence('halal_certified'), lang).alert).toBeNull();
+      expect(rowsOf(noodles({ verified: false }), lang).alert).toBe(c.notChecked);
+    }
+    const plan = (input: Any) => guide(planOf([dayOf([noodles(), palace()])], { input: { ...full.input, ...input } })).days[0].places.map((p) => p.alert);
+    expect(plan({ dietaryRestrictions: ['Vegan'] })).toEqual([GUIDE_COPY.en.askStaff, null]);
+    expect(plan({ allergies: ['peanut'] })).toEqual([GUIDE_COPY.en.askStaff, null]);
+    expect(plan({ dietPrefs: ['Korean BBQ'] })).toEqual([null, null]);
   });
 
   it('코스 자리에 채운 식당은 동네 팁을 그 식당 자랑으로 내세우지 않는다', () => {
@@ -340,6 +377,9 @@ describe('가린 자료', () => {
     const meal = guide(plan).days[0].places[1];
     expect(meal).toMatchObject({ kind: 'eat', nameKo: '', addressKo: null, lat: null, key: 'd1:meal' });
     expect(meal.more[0].value).toContain('We hid the restaurant');
+    expect(meal.alert).toContain('We hid the restaurant');
+    expect(meal.say).toBeNull();
+    expect(meal.rows.map((r) => r.label)).not.toContain('Eat');
     expect(guide(plan).days[0].legs[1]).toMatchObject({ mode: 'none', naverUrl: null, googleUrl: null });
     expect(JSON.stringify(guide(plan))).not.toContain('가짜국수');
   });

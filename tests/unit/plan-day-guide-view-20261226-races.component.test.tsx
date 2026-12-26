@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountGuide, type GuideSpot } from '../../src/pages/PlanDetailPage/guide/view';
 import type { GuideLeg, GuidePlace, GuidePlan } from '../../src/pages/PlanDetailPage/guide/types';
 
-const place = (key: string): GuidePlace => ({ key, kind: 'place', act: 'see', name: `Place ${key}`, short: `Place ${key}`, nameKo: `장소 ${key}`, time: null, until: null, lat: null, lng: null, addressKo: '지어낸로 1', photo: null, rows: [], more: [], say: null });
-const leg = (mode: 'walk' | 'ride'): GuideLeg => ({ mode, minutes: 7, estimated: true, steps: [], naverUrl: 'https://map.naver.com/p/search/a', googleUrl: null, train: null });
+const place = (key: string): GuidePlace => ({ key, kind: 'place', act: 'see', name: `Place ${key}`, short: `Place ${key}`, nameKo: `장소 ${key}`, time: null, until: null, lat: null, lng: null, addressKo: '지어낸로 1', photo: null, rows: [], more: [], alert: null, say: null });
+const leg = (mode: 'walk' | 'ride'): GuideLeg => ({ mode, minutes: 7, estimated: true, steps: [], naverUrl: 'https://map.naver.com/p/search/a', googleUrl: null, fromHere: { naverUrl: null, googleUrl: null }, train: null });
 const trip: GuidePlan = { planId: 'invented', lang: 'en', days: [{ index: 0, date: null, title: 'Day', label: 'Day 1', places: ['a', 'b', 'c'].map(place), legs: [leg('ride'), leg('walk'), leg('ride')], home: null }] };
 
 // 한 장면씩 손으로 돌리는 시계.
@@ -38,6 +38,7 @@ function expectOneScreen(what: string) {
 beforeEach(async () => {
   queue = []; now = 0; spots = []; width = 390;
   localStorage.clear();
+  sessionStorage.clear();
   window.history.replaceState(null, '', '/my-plans/invented');
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => queue.push(f));
