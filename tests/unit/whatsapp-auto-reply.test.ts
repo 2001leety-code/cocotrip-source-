@@ -271,7 +271,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     }
   });
   it('two messages of the same second are judged both ways round', async () => {
-    for (const parts of [["My daughter can't", 'drink orange juice. Is breakfast included?'], ['아이가 주스를 마실', '수 없어요. 점심 포함인가요?'], ['午餐包括吗？孩子不能', '喝奶'], ['孩子不能', '喝果汁，午餐包括吗？']]) {
+    for (const parts of [["My daughter can't", 'drink orange juice. Is breakfast included?'], ['아이가 주스를 마실', '수 없어요. 점심 포함인가요?'], ['午餐包括吗？孩子不能', '喝奶'], ['孩子不能', '喝果汁，午餐包括吗？'], ['아이가 열', '나요. 택시 어떻게 불러요?']]) {
       for (const turned of [false, true]) {
         const context = setup();
         await context.ask('We stay at the Zerqon hotel');
@@ -305,9 +305,15 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     await context.post('나란히 앉을 수 있나요?');
     await context.settle();
     expect(context.rows().at(-1)).toMatchObject({ care: false, personal: false });
-    const ill = setup();
-    await ill.ask('아이가 열 나요. 투어를 바꿀 수 있나요?');
-    expect(ill.rows().at(-1)).toMatchObject({ care: true, personal: true });
+    for (const text of ['아이가 열 나요. 투어를 바꿀 수 있나요?', '아이가 38.5 열나는데 택시 어떻게 불러요?', '39 열났어요', '38.5도 열나요']) {
+      const ill = setup();
+      await ill.ask('We stay at the Zerqon hotel');
+      await ill.ask(text);
+      expect(ill.rows().at(-1), text).toMatchObject({ care: true, personal: true, menu: [] });
+    }
+    const museum = setup();
+    await museum.ask('미술관에 주차장이 없나요?');
+    expect(museum.rows().at(-1)).toMatchObject({ care: false });
   });
   it('an old message that no run ever judged counts, however many came after it', async () => {
     const context = setup();
