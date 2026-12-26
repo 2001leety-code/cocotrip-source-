@@ -78,13 +78,17 @@ const addressesIn = value => (value.match(/[^\s<>,;:"'()]+@[^\s<>,;:"'()]+/g) ||
 
 /**
  * Gmail's own verdict on who sent the mail. Only the topmost Authentication-Results counts, and only when Gmail wrote it: a sender can add
- * more of them below. DMARC passes when SPF or DKIM belongs to the very domain that From names.
+ * more of them below. DMARC passes when SPF or DKIM belongs to the very domain that From names. Comments and quoted words can hold the sender's
+ * own text, so they are no part of the verdict, and a verdict stands only at the start of its own part.
  */
 export function senderProven(headers, address) {
   const first = headerValues(headers, 'authentication-results')[0] || '';
   if (!/^\s*mx\.google\.com\s*;/i.test(first)) return false;
-  const verdicts = [...first.matchAll(/(?:^|[;\s])dmarc=([a-z]+)([^;]*)/gi)];
-  const from = verdicts.length === 1 ? verdicts[0][2].match(/header\.from=([^\s;)]+)/i) : null;
+  let bare = first.replace(/"[^"]*"/g, ' ');
+  for (let before = ''; before !== bare;) { before = bare; bare = bare.replace(/\([^()]*\)/g, ' '); }
+  if (/["()]/.test(bare)) return false;
+  const verdicts = [...bare.matchAll(/;\s*dmarc=([a-z]+)\b([^;]*)/gi)];
+  const from = verdicts.length === 1 ? verdicts[0][2].match(/\sheader\.from=([^\s;]+)/i) : null;
   return Boolean(from) && verdicts[0][1].toLowerCase() === 'pass' && from[1].toLowerCase() === domainOf(address);
 }
 

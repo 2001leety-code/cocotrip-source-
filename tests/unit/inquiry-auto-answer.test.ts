@@ -149,7 +149,7 @@ describe('only the receipt, as before', () => {
     expect((await plain(signedIn())).asked).toEqual([]);
   });
   it.each([
-    ['health', 'My mother uses a wheelchair. Is there WiFi?'], ['a diet in everyday words', 'My son cannot drink milk. Is there WiFi?'], ['a diet', 'I am vegan. Is there WiFi?'], ['a person asked for', 'I want to talk to a person.'], ['a contact', 'Is there WiFi? My LINE is grace77'],
+    ['health', 'My mother uses a wheelchair. Is there WiFi?'], ['a diet in everyday words', 'My son cannot drink milk. Is there WiFi?'], ['a diet', 'I am vegan. Is there WiFi?'], ['a diet in Korean', '고기는 빼 주세요. 와이파이 있나요?'], ['a diet in Japanese', '肉抜きでお願いします。WiFiはありますか？'], ['a diet in Chinese', '午餐不要肉。有WiFi吗？'], ['a person asked for', 'I want to talk to a person.'], ['a contact', 'Is there WiFi? My LINE is grace77'],
     ['the name of the form', 'Guest NameさんはWiFiを使えますか？'], ['a Japanese name', '車内にWiFiはありますか？\n山田太郎'], ['an accident', 'There was an accident, he is bleeding'], ['no question', ''], ['a very long text', 'Is there WiFi in the van? '.repeat(60)],
   ])('no AI reads it: %s', async (_, details) => { expect((await plain(signedIn({ details }))).asked).toEqual([]); });
   it('no AI reads the note of a plan inquiry', async () => {
