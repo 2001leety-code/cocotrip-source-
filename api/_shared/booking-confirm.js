@@ -15,7 +15,7 @@ const CLOSED_QUEUE_STATES = ['done', 'manual-intervention', 'permanent-failure']
 // REFUND_PENDING (terminal-before-refund) is stopped too: never reconfirmed, never dispatched.
 const STOPPED_BOOKING_STATES = ['CANCELLED', 'CANCELED', 'REFUNDED', 'REFUND_PENDING'];
 
-function bookingMirror(pending, bookingRef, bookingId, source, adminUid) {
+function bookingMirror(pending, bookingRef, bookingId, source, adminUid, receivedUSD) {
   const originalSource = pending.confirmedBySource || source;
   return {
     captureID: bookingId,
@@ -25,6 +25,7 @@ function bookingMirror(pending, bookingRef, bookingId, source, adminUid) {
     paymentStatus: originalSource === 'webhook' ? 'webhook_confirmed' : 'manual_confirmed',
     amountKRW: pending.priceKRW,
     amountUSD: pending.priceUSD || null,
+    ...(receivedUSD > 0 ? { receivedUSD } : {}), // 실제로 들어온 달러 — 환불이 전액인지는 이 금액으로 본다
     userEmail: pending.customerEmail,
     customerPhone: pending.customerPhone || null,
     productType: pending.productType,
@@ -154,7 +155,7 @@ async function dispatchIntent({ db, pendingRef, queueRef, bookingId, bookingRef,
 }
 
 /** Callers retain admin/webhook authorization and payment verification. */
-export async function confirmBookingAsPaid({ db, bookingRef, paypalTransactionId, source, adminUid = null, adminEmail = null }) {
+export async function confirmBookingAsPaid({ db, bookingRef, paypalTransactionId, source, adminUid = null, adminEmail = null, receivedUSD = null }) {
   if (!db) return { ok: false, code: 'NO_DB', error: 'Firestore admin db required' };
   if (!bookingRef) return { ok: false, code: 'MISSING_BOOKING_REF', error: 'bookingRef required' };
   if (source !== 'admin' && source !== 'webhook') {
@@ -182,7 +183,7 @@ export async function confirmBookingAsPaid({ db, bookingRef, paypalTransactionId
       || (existingBooking?.captureID && existingBooking.captureID !== bookingId)
       || (queue?.payload?.orderID && queue.payload.orderID !== bookingId)) return { error: 'CONFIRMATION_CONFLICT' };
 
-    const original = queue?.bookingSnapshot || bookingMirror(pending, bookingRef, bookingId, source, adminUid);
+    const original = queue?.bookingSnapshot || bookingMirror(pending, bookingRef, bookingId, source, adminUid, receivedUSD);
     const booking = existingBooking || { ...original };
     // Legacy = confirmed before this contract: no fulfilment record and no queue. A fresh concurrent
     // confirmation (fulfilment/queue present) is NOT legacy — its voucher must stay sendable.

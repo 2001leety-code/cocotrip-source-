@@ -21,13 +21,15 @@ export type PaymentRecovery = {
   updatedAt: number;
   /** When this browser started charging this order (2026-12-22). Kept across later answers for the same order. */
   startedAt?: number;
+  /** This browser emptied the cart for this order once: what the guest adds afterwards is never removed because of it. */
+  emptied?: boolean;
 };
 export type CaptureOutcome =
   | { kind: 'final'; data: Record<string, unknown> }
-  | { kind: 'pending'; status: PaymentStatus; answered?: boolean } // answered = the server said so (not a lost connection)
+  | { kind: 'pending'; status: PaymentStatus; answered?: boolean; moneyMoved?: boolean } // answered = the server said so (not a lost connection)
   | { kind: 'review'; captured: boolean }
   | { kind: 'not_captured'; message: string; code?: string } // code = why nothing was charged (server preCaptureCode)
-  | { kind: 'refunded'; message: string; refundID: string }
+  | { kind: 'refunded'; message: string; refundID: string; closedAs?: ClosedAs }
   | { kind: 'auth_required' }
   | { kind: 'error'; message: string; code?: string };
 
@@ -46,6 +48,7 @@ function parsePointer(raw: string | null): PaymentRecovery | null {
       productType: typeof value.productType === 'string' ? value.productType : undefined,
       updatedAt: Number(value.updatedAt) || 0,
       ...(Number(value.startedAt) > 0 ? { startedAt: Number(value.startedAt) } : {}),
+      ...(value.emptied === true ? { emptied: true } : {}),
     };
   } catch {
     return null; // unreadable pointer: the server cookie record still blocks new orders
@@ -167,13 +170,14 @@ export function maskOrderID(orderID: string): string {
   return `****${orderID.slice(-4)}`;
 }
 
-type RememberValue = Omit<PaymentRecovery, 'updatedAt' | 'startedAt'> & { updatedAt?: number };
+type RememberValue = Omit<PaymentRecovery, 'updatedAt' | 'startedAt'> & { updatedAt?: number; moneyMoved?: boolean };
 
 /**
  * 2026-12-22 the rules for writing the pointer (KNOWN-RISKS §14 way 4), given the pointer as it stands right now:
  *   1. Only the start of a charge may replace ANOTHER order's pointer. Every other answer writes into an empty place or onto
  *      the same order — a late answer of an old order never overwrites a newer one.
  *   2. "Unknown" never lowers the same order's "paid" or "under review".
+ *      Except when the server says PayPal no longer has that money (moneyMoved): "paid" is then not true any more.
  *   3. A refused check (403) only adds the refusal mark; the start time stays (the 10-minute wait counts from it).
  * Returns the pointer to keep, or null = write nothing.
  */
@@ -182,7 +186,8 @@ export function nextPointer(held: PaymentRecovery | null, value: RememberValue, 
   if (held && !same && !start) return null;
   // 2026-12-22 Astra 3rd review #5: the same order keeps WHEN it started — an old record without a start time counts from its last
   //   answer, never from now (a late answer would otherwise put an old order in front of a newer charge).
-  const base: PaymentRecovery = { ...value, updatedAt: now, startedAt: same && held ? startOf(held) || now : now };
+  const { moneyMoved, ...kept } = value; // moneyMoved is said once, never stored
+  const base: PaymentRecovery = { ...kept, updatedAt: now, startedAt: same && held ? startOf(held) || now : now };
   if (start) delete base.authRequired;
   if (!same || !held) return base;
   // 2026-12-09 C-1: the same order seen again keeps the flow and product of the screen that started it.
@@ -191,8 +196,10 @@ export function nextPointer(held: PaymentRecovery | null, value: RememberValue, 
   const product = productFromServer && value.productType ? value.productType : held.productType;
   const next: PaymentRecovery = { ...base, flow: held.flow, productType: product };
   if (!product) delete next.productType;
-  if (value.paymentStatus === 'CAPTURE_UNKNOWN' && !value.review) {
-    if (held.paymentStatus === 'CAPTURED') next.paymentStatus = 'CAPTURED';
+  if (held.emptied) next.emptied = true;
+  if (!value.review && !moneyMoved) {
+    if (value.paymentStatus === 'CAPTURE_UNKNOWN' && held.paymentStatus === 'CAPTURED') next.paymentStatus = 'CAPTURED';
+    // "Our team is checking it" stays until the order ends (booked, closed): a check that ran at the same time may still say "being recorded".
     if (held.review) { next.review = true; next.paymentStatus = held.paymentStatus; }
   }
   // 2026-12-22 Astra re-review #1: an "unknown" answer (a check that lost its connection, a server error) never lifts a refusal.
@@ -229,11 +236,17 @@ export function classifyCaptureResponse(json: Record<string, unknown> | null, or
   if (json.code === 'PROMO_LIMIT_EXCEEDED' && json.ok === false && json.finalized === true && json.closed === true && json.orderID === orderID) {
     return { kind: 'refunded', message: typeof json.error === 'string' ? json.error : 'This order is closed.', refundID: '' };
   }
+  // 2026-12-25: this order is over (refunded, or its booking was cancelled). Only 'unpaid' (PayPal refused it) says that no money was
+  //   taken: otherwise the guest must ask about the first payment before paying again.
+  if (json.code === 'ORDER_CLOSED' && json.ok === false && json.closed === true && json.orderID === orderID) {
+    const closedAs = (['refunded', 'refunding', 'cancelled', 'unpaid'] as const).find((as) => as === json.closedAs) || 'closed';
+    return { kind: 'refunded', message: typeof json.error === 'string' ? json.error : 'This order is closed.', refundID: '', closedAs };
+  }
   if (json.bookingStatus === 'PAYMENT_REVIEW') {
     return { kind: 'review', captured: json.paymentCaptured !== false };
   }
   if (json.code === 'PAYMENT_RECOVERY_PENDING' || json.finalized === false) {
-    return { kind: 'pending', status: json.paymentStatus === 'CAPTURED' ? 'CAPTURED' : 'CAPTURE_UNKNOWN', answered: true };
+    return { kind: 'pending', status: json.paymentStatus === 'CAPTURED' ? 'CAPTURED' : 'CAPTURE_UNKNOWN', answered: true, ...(json.moneyMoved === true ? { moneyMoved: true } : {}) };
   }
   if (json.code === 'RECOVERY_AUTH_REQUIRED') return { kind: 'auth_required' };
   return { kind: 'error', message: typeof json.error === 'string' ? json.error : 'Payment failed', ...(typeof json.code === 'string' ? { code: json.code } : {}) };
@@ -323,6 +336,18 @@ export function foreignPointerStays(pointer: PaymentRecovery): boolean {
   return pointer.flow === 'cart' || !pointer.productType || isAiPlannerType(pointer.productType);
 }
 
+/** How an order that had a booking ended. 'closed' = the asker is not known to be its payer, so no word about the refund. */
+export type ClosedAs = 'refunded' | 'refunding' | 'cancelled' | 'unpaid' | 'closed';
+const CLOSED_COPY: Record<string, Record<ClosedAs, string>> = {
+  ko: { refunded: '이 결제는 환불됐고 예약은 없습니다. 새로 예약하실 수 있습니다.', refunding: '이 예약은 취소됐고 환불을 진행하고 있습니다. 환불을 확인한 뒤에 다시 결제해 주세요.', cancelled: '이 예약은 취소됐습니다. 다시 결제하기 전에 결제가 됐는지 저희에게 확인해 주세요.', unpaid: '이 예약은 취소됐고 결제는 이루어지지 않았습니다. 새로 예약하실 수 있습니다.', closed: '이 주문은 끝났습니다. 확인 메일을 보시거나 문의해 주세요.' },
+  en: { refunded: 'This payment was refunded and there is no booking. You can make a new booking.', refunding: 'This booking was cancelled and the refund is being processed. Please check your refund before you pay again.', cancelled: 'This booking was cancelled. Please contact us about your payment before you pay again.', unpaid: 'This booking was cancelled and the payment was not completed. You can make a new booking.', closed: 'This order is closed. Please check your confirmation e-mail or contact us.' },
+  ja: { refunded: 'このお支払いは返金済みで、ご予約はありません。新しくご予約いただけます。', refunding: 'このご予約はキャンセルされ、返金手続き中です。返金をご確認のうえ、改めてお支払いください。', cancelled: 'このご予約はキャンセルされました。再度お支払いになる前に、お支払いの状況についてお問い合わせください。', unpaid: 'このご予約はキャンセルされ、お支払いは完了していません。新しくご予約いただけます。', closed: 'このご注文は終了しました。確認メールをご覧いただくか、お問い合わせください。' },
+  zh: { refunded: '这笔付款已退款，没有预订。您可以重新预订。', refunding: '此预订已取消，正在办理退款。请确认退款后再重新付款。', cancelled: '此预订已取消。再次付款前，请先联系我们确认付款情况。', unpaid: '此预订已取消，付款未完成。您可以重新预订。', closed: '此订单已结束。请查看确认邮件或联系我们。' },
+};
+export function closedCopy(outcome: { message: string; closedAs?: ClosedAs }, language: string): string {
+  return outcome.closedAs ? (CLOSED_COPY[language] || CLOSED_COPY.en)[outcome.closedAs] : outcome.message;
+}
+
 export const PAYMENT_RECOVERY_COPY = {
   ko: { unknown: '결제 결과를 확인 중입니다', captured: '결제는 접수됐으며 예약을 저장하는 중입니다', review: '결제가 접수되어 담당자가 확인 중입니다', authRequired: '이 주문은 결제를 시작한 기기에서만 확인할 수 있습니다. 문의해 주세요.', detail: '같은 주문의 결제·예약 상태를 다시 확인해 주세요. 확인 전에는 새 결제를 만들 수 없습니다.', warn: '다시 결제하지 마세요. 중복 청구될 수 있습니다.', check: '같은 주문 확인', checking: '확인 중…', order: '주문 번호', contact: '문의하기', notCaptured: '결제가 완료되지 않았습니다. 다시 결제할 수 있습니다.', otherOrder: '이 주문은 결제가 확인됐지만 이 화면의 상품이 아닙니다. 그 주문은 다시 결제하지 마시고 예약 내역이나 처음 결제한 화면에서 확인해 주세요.', inputChanged: '예약 내용이 바뀌어 이전 결제 창을 닫았습니다. 아직 청구되지 않았습니다. 바뀐 내용으로 다시 예약해 주세요.', waiting: '보통 10초 안에 끝납니다. 창을 닫지 마세요.', authSignIn: '회원으로 결제하셨다면 그 계정으로 로그인한 뒤 다시 확인해 주세요.', authPaypal: 'PayPal 앱이나 메일에서 이 결제가 됐는지 확인해 주세요. 결제가 없거나 잘 모르겠으면 WhatsApp으로 문의해 주세요.', paidSame: '이 브라우저에서 같은 종류의 상품을 이미 결제했어요. 예약 확인 메일을 확인해 주세요.', paidDate: '이용일', paidRefund: '그 결제는 환불을 확인하고 있어요.', viewBookings: '내 예약 보기', bookAgain: '한 번 더 예약', checkUnavailable: '이전 결제 기록을 지금 확인하지 못했어요. 이미 결제됐을 수 있으니 다른 방법으로 결제하지 마시고, 잠시 뒤 다시 시도하거나 문의해 주세요.' },
   en: { unknown: 'Checking your payment result', captured: 'Payment received; your booking is being recorded', review: 'Payment received; our team is verifying it', authRequired: 'This order can only be checked from the device that started the payment. Please contact us.', detail: 'Check the payment and booking status of this same order. A new payment cannot start until it is resolved.', warn: 'Do not pay again. It may result in a duplicate charge.', check: 'Check this order', checking: 'Checking…', order: 'Order No.', contact: 'Contact us', notCaptured: 'Payment was not completed. You can pay again.', otherOrder: 'This payment is confirmed, but it is for a different booking than this page. Do not pay for that booking again — check My bookings or the page where you started that payment.', inputChanged: 'Your booking details changed, so the previous payment window was closed. You have not been charged. Please book again with the updated details.', waiting: 'This usually takes less than 10\u00a0seconds. Please keep this window open.', authSignIn: 'If you paid while signed in, sign in to that account and check again.', authPaypal: 'Check your PayPal app or e-mail for this payment. If there is none or you are not sure, message us on WhatsApp.', paidSame: 'This browser has already paid for the same kind of booking. Please check your booking confirmation e-mail.', paidDate: 'Service date', paidRefund: 'We are checking the refund for that payment.', viewBookings: 'View my bookings', bookAgain: 'Book one more', checkUnavailable: 'We could not check your earlier payments right now. You may already have paid, so please do not pay another way. Try again shortly or contact us.' },
@@ -337,6 +362,6 @@ export function recoveryCopy(language: string) {
 export function recoveryHeadline(recovery: PaymentRecovery, language: string): string {
   const copy = recoveryCopy(language);
   if (recovery.authRequired) return copy.authRequired;
-  if (recovery.review) return copy.review;
+  if (recovery.review) return recovery.paymentStatus === 'NOT_CAPTURED' ? copy.unknown : copy.review; // 거절된 결제를 "받았다"고 하지 않는다
   return recovery.paymentStatus === 'CAPTURED' ? copy.captured : copy.unknown;
 }

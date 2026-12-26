@@ -1,7 +1,7 @@
 /**
  * 예약이 취소되거나 바뀌면 가기로 한 기사님께 텔레그램으로 알린다 (2026-12-25, 스위치 driver_change_notice_enabled, 처음엔 꺼짐).
  *
- * 부르는 곳은 돈과 예약 저장이 모두 끝난 뒤 한 줄(settleAlert 안)이다: cancelBooking · modifyBooking · admin-booking-action.
+ * 부르는 곳은 돈과 예약 저장이 모두 끝난 뒤 한 줄(settleAlert 안)이다: cancelBooking · modifyBooking · admin-booking-action, 답이 끊긴 환불은 refund-settle-sweep.
  * 무엇을 알릴지는 부른 쪽 말이 아니라 저장된 예약을 새로 읽어 정한다(일부 환불이면 운행하므로 알리지 않는다).
  *
  * 규칙

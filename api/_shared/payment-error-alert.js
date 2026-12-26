@@ -45,6 +45,7 @@ function withoutText(err, name) {
  * @param {{ source: string, alert: string, ref?: unknown, trip?: object, beforeMoney?: boolean }} info
  *   source = 처리기 이름, alert = 알림 글 이름(payment-alert-text.js), trip = 주문 사본·예약(상품·날짜·금액만 읽는다).
  *   ref = 주문·예약 번호. 돈이 움직였을 수 있으면 번호마다 따로 알린다.
+ *   quiet = 이 주문을 사이트가 스스로 이어서 끝낸다(payment-settle-sweep) — Sentry 에만 남기고 텔레그램은 보내지 않는다. 못 끝내면 스윕이 알린다.
  *   beforeMoney = 돈이 움직이기 전 — 처리기마다 5분에 한 번으로 묶는다(저장소 장애 때 쏟아지지 않게). 뒤이은 돈 문제 알림을 가리지 않도록 key 도 다르다.
  */
 export async function alertPaymentError(err, info) {
@@ -55,17 +56,17 @@ export async function alertPaymentError(err, info) {
   }
 }
 
-async function sendPaymentError(err, { source, alert, ref, trip, beforeMoney = false }) {
+async function sendPaymentError(err, { source, alert, ref, trip, beforeMoney = false, quiet = false }) {
   const known = typeof ref === 'string' && REF_PATTERN.test(ref) ? ref : '';
   const name = [label(err && err.name), codeOf(err)].filter(Boolean).join(' ') || 'Error';
   await settleAlert(Promise.allSettled([
     captureError(withoutText(err, name), { route: `/api/${source}`, ...(known ? { orderID: known } : {}) }),
-    throttledTelegramAlert({
+    ...(quiet ? [] : [throttledTelegramAlert({
       key: `payment-error-${source}${beforeMoney ? '-before' : known ? `-${known}` : ''}`,
       channel: 'admin',
       severity: 'critical',
       message: paymentAlertText(alert, { ref: known, trip, tech: [name, `/api/${source}`, '자리 = Sentry, 원문 = Vercel 기록'] }),
       context: { ...(known ? { orderID: known } : {}), route: `/api/${source}`, errorCode: name },
-    }),
+    })]),
   ]));
 }

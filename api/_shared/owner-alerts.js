@@ -16,7 +16,7 @@ import { logger } from './log.js';
 import { handToWaitUntil, keepAlive } from './after-response.js';
 import { ownerAlertNote, sealOwnerNote } from './owner-alert-view.js';
 import { ownerRefSecret } from './owner-alert-ref.js';
-import { PAYMENT_ALERT_ONLY_RECORDS } from './payment-alert-text.js';
+import { PAYMENT_ALERT_NEEDS_FULL_TEXT, PAYMENT_ALERT_ONLY_RECORDS } from './payment-alert-text.js';
 
 export const OWNER_ALERT_COLLECTION = 'owner_alerts';
 export const OWNER_ALERT_KINDS = Object.freeze(['cancellation', 'refund', 'payment_issue', 'booking_change', 'driver_unassigned']);
@@ -37,7 +37,7 @@ const PAYMENT_ISSUE_KEY = new RegExp(`^(?:${[
   'single-', 'cart-', 'bookings-doc-write-fail-', 'slot-confirm-', 'slot-release-', 'promo-stage-',
   'booking-stopped-at-release-', 'booking-amount-nan$', 'booking-processor-fail:', 'held-retry-orphan-',
   'refund-outcome-unknown(?:-|$)', 'refund-pending-observed(?:-|$)', 'booking-confirm-downstream-throw$', 'booking-confirm-dispatch-unknown$',
-  'ai-planner-itinerary-missing$', 'payment-error-',
+  'ai-planner-itinerary-missing$', 'payment-error-', 'payment-settle-',
 ].join('|')})`);
 
 export function ownerAlertKindForCategory(category) {
@@ -101,8 +101,8 @@ export function startOwnerAlert(kind, options = {}) {
  * 이 일은 앱 알림만 보고도 다 알 수 있는가. 아니면 텔레그램도 보낸다.
  * 기사 미배정(여러 예약의 목록)·예약 변경(무엇이 바뀌었는지, 시트 손보기)·하나뿐인 기록은 늘 텔레그램에도 남긴다.
  */
-function appSaysAll(kind, note) {
-  if (!note) return false;
+function appSaysAll(kind, note, text) {
+  if (!note || PAYMENT_ALERT_NEEDS_FULL_TEXT.test(text)) return false;
   if (kind === 'payment_issue') return Boolean(note.what && note.detail) && !PAYMENT_ALERT_ONLY_RECORDS.has(note.what);
   return (kind === 'cancellation' || kind === 'refund') && Boolean(note.ref || note.mood) && Boolean(note.money || note.what);
 }
@@ -120,7 +120,7 @@ async function writeOwnerAlert(kind, { env = process.env, loadDb = defaultLoadDb
       if (!db) return null;
       const read = ownerAlertNote(text);
       const note = sealOwnerNote(read, ownerRefSecret(env)); // 못 읽으면 null — 예전 고정 문구로 간다
-      const says = appSaysAll(kind, read);
+      const says = appSaysAll(kind, read, text);
       const row = { kind, createdAtMs: now(), ...(note ? { note } : {}) };
       if (!once) {
         const added = await db.collection(OWNER_ALERT_COLLECTION).add(row);

@@ -37,6 +37,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { captureError } from './_shared/sentry.js';
 import { settleAlert } from './_shared/after-response.js';
+import { settleWillFollow } from './_shared/payment-settle.js';
 import { paymentAlertText, usdText } from './_shared/payment-alert-text.js';
 import { notify } from './_shared/notify.js';
 import { getPaypalAccessToken, resolveIsSandbox } from './_shared/paypal.js';
@@ -46,7 +47,7 @@ import {
   ensureFullRefundProof,
 } from './_shared/refund-ledger.js';
 import { releaseSlotForCanceledOrder } from './_shared/slot-capacity.js';
-import { quarantineVoidedCapture, markVoidConflictAlerted } from './_shared/payment-fulfillment-recovery.js';
+import { notePaidEvidence, quarantineVoidedCapture, markVoidConflictAlerted } from './_shared/payment-fulfillment-recovery.js';
 import { recordPaymentReview } from './_shared/payment-review.js';
 import { activateAiPlannerPurchase } from './_shared/ai-purchase-benefits.js';
 import { isAiPlannerProduct } from './_shared/ai-planner-policy.js';
@@ -372,7 +373,7 @@ async function releaseSeatsAfterRefundWebhook({
     // NO_SNAPSHOT_BINDING = 비슬롯 상품(AI 플래너·수동입금 등)의 정상 상태 → 조용히 통과(알림 홍수 방지).
     // ALREADY_RELEASED = cancelBooking·admin 이 먼저 풀고 웹훅이 뒤따라온 정상 경로.
     console.warn('[paypal-webhook] slot release skipped:', release.reason, { bookingRef });
-    if (release.reason === 'NO_CONFIRMED_RECORD') {
+    if (release.reason === 'NO_CONFIRMED_RECORD' && !(bookingData && bookingData.seatUnconfirmed === true)) { // 자리를 못 받아 멈춰 둔 예약은 비울 자리가 없다: 알릴 것도 없다
       await alertAdmin(paymentAlertText('seatKept', { ref: bookingRef, trip: bookingData, tech: [captureId, release.reason, [release.slot?.tourId, release.slot?.date, release.slot?.slotId].filter(Boolean).join(' / ')] }));
     }
     return false;
@@ -698,9 +699,11 @@ export default async function handler(req, res) {
           }
           // r19: verified CAPTURED for an order we voided (tombstone) — keep the payment evidence, quarantine for review,
           //   alert. No booking, no refund (the operator decides). Store failure => PayPal retries the event.
+          // 2026-12-25: first keep "PayPal says it was paid" on the payment record — from then on nothing can close the order as unpaid.
           let conflict = null;
           try {
-            conflict = await quarantineVoidedCapture({ db: adminDb, orderID: paypalOrderId, captureID: paypalTxId, amountValue: amountUSD, currency, eventId, environment: verifiedEnvironment });
+            const noted = await notePaidEvidence({ db: adminDb, orderID: paypalOrderId, captureID: paypalTxId, environment: verifiedEnvironment });
+            if (!noted) conflict = await quarantineVoidedCapture({ db: adminDb, orderID: paypalOrderId, captureID: paypalTxId, amountValue: amountUSD, currency, eventId, environment: verifiedEnvironment });
             if (conflict) {
               await recordPaymentReview({
                 db: adminDb, serverTimestamp: FieldValue.serverTimestamp(), flow: conflict.flow, orderID: paypalOrderId,
@@ -754,7 +757,8 @@ export default async function handler(req, res) {
           status: 'unmatched',
           detail: { reason: 'no_booking_ref', amountUSD, currency, paypalTxId, paypalOrderId },
         });
-        await alertAdmin(paymentAlertText('paidNoBookingNumber', { facts: [['들어온 돈', receivedText(amountUSD, currency)]], tech: [paypalTxId, paypalOrderId, 'NO_BOOKING_REF'] }));
+        // 2026-12-25: our own checkout is still finishing this order (or the settle sweep will) — no alert now, the sweep tells if it cannot.
+        if (!await settleWillFollow(adminDb, paypalOrderId)) await alertAdmin(paymentAlertText('paidNoBookingNumber', { facts: [['들어온 돈', receivedText(amountUSD, currency)]], tech: [paypalTxId, paypalOrderId, 'NO_BOOKING_REF'] }));
         res.writeHead(200, JSON_HEADERS);
         return res.end(JSON.stringify({ ok: true, status: 'unmatched' }));
       }
@@ -825,6 +829,7 @@ export default async function handler(req, res) {
         bookingRef,
         paypalTransactionId: paypalTxId,
         source: 'webhook',
+        receivedUSD: String(currency).toUpperCase() === 'USD' ? amountUSD : null,
       });
       if (!result.ok) {
         await logWebhookEvent({
@@ -1014,6 +1019,7 @@ export default async function handler(req, res) {
         // 🔴 검증에 실제로 통과한 PayPal 환경. 예약 문서의 환경과 다르면 원장이 격리한다.
         webhookEnvironment: verifiedEnvironment,
         refundCurrency,
+        refundStatus: String(event?.resource?.status || '').toUpperCase(),
       });
 
       // 2026-10-21 (review item C): proof-only reinforcement on the bookings doc — an earlier run of this event may

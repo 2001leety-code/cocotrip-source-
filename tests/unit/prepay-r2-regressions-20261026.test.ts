@@ -176,7 +176,7 @@ describe('capture state machine after a pre-capture refusal (adversarial seq + A
   };
   /** 첫 capture: 커버리지 통과 → POST timeout → 202, 시도 기록 captureState='unknown'. */
   async function unknownAttempt() {
-    dbHolder.db = memDb({ [`paypal_order_snapshots/${ORDER}`]: snapshot() });
+    dbHolder.db = memDb({ [`paypal_order_snapshots/${ORDER}`]: snapshot(), 'ops_heartbeats/payment-settle-sweep': { atMs: Date.now() } });
     const calls = paypal({ post: 'timeout' });
     const out = await call({ orderID: ORDER });
     expect(out.status).toBe(202);
@@ -223,7 +223,7 @@ describe('capture state machine after a pre-capture refusal (adversarial seq + A
     expect((dbHolder.db as ReturnType<typeof memDb>)._store.has(`bookings/${ORDER}`)).toBe(true);
   });
 
-  it('r3 Astra repro: POST timeout → 125 s later APPROVED → record KEPT (elapsed time is not proof), operator alerted → late COMPLETED is recorded, never no_attempt_record', async () => {
+  it('r3 Astra repro: POST timeout → 125 s later APPROVED → record KEPT (elapsed time is not proof), left open for the settle sweep (no alert yet) → late COMPLETED is recorded, never no_attempt_record', async () => {
     await unknownAttempt();
     foodHolder.rows = [];
     ageLock(125_000);
@@ -233,7 +233,9 @@ describe('capture state machine after a pre-capture refusal (adversarial seq + A
     expect(out.body).toMatchObject({ code: 'PAYMENT_RECOVERY_PENDING', paymentStatus: 'CAPTURE_UNKNOWN' });
     expect(calls).toEqual(['GET']);
     expect(lockOf()).toMatchObject({ captureState: 'unknown' });
-    expect(observed.alerts).toContain(`single-capture-unknown-${ORDER}`);
+    // 2026-12-25: the settle sweep asks PayPal again and alerts only when it cannot settle the order in time.
+    expect(lockOf()).toMatchObject({ settleOpen: true });
+    expect(observed.alerts).not.toContain(`single-capture-unknown-${ORDER}`);
 
     calls = paypal({ gets: ['COMPLETED'] });
     const late = await call({ orderID: ORDER, reconcile: true });
@@ -276,7 +278,7 @@ describe('capture state machine after a pre-capture refusal (adversarial seq + A
     expect(lockOf()).toBeDefined();
   });
 
-  it('H: lookup unknown (network) after a refusal on a POSTED attempt → 202, captureState=unknown + lastUnknownAtMs recorded, operator alerted, no POST', async () => {
+  it('H: lookup unknown (network) after a refusal on a POSTED attempt → 202, captureState=unknown + lastUnknownAtMs recorded, left to the settle sweep (a record it does not follow = operator alerted), no POST', async () => {
     await unknownAttempt();
     const store = (dbHolder.db as ReturnType<typeof memDb>)._store;
     store.set(`used_paypal_orders/${ORDER}`, { ...lockOf(), captureState: 'posted', lastUnknownAtMs: undefined, capturePostedAtMs: Date.now() - 200_000 });
@@ -288,6 +290,13 @@ describe('capture state machine after a pre-capture refusal (adversarial seq + A
     expect(calls).toEqual(['GET']);
     expect(lockOf()).toMatchObject({ captureState: 'unknown' });
     expect(typeof lockOf()!.lastUnknownAtMs).toBe('number');
+    expect(lockOf()).toMatchObject({ settleOpen: true });
+    expect(observed.alerts).toEqual([]);
+
+    // A record from before the settle sweep is not followed: told at once, as before.
+    store.set(`used_paypal_orders/${ORDER}`, { ...lockOf(), settleOpen: undefined });
+    paypal({ gets: ['NETWORK'] });
+    await call({ orderID: ORDER, reconcile: true });
     expect(observed.alerts).toEqual([`single-capture-unknown-${ORDER}`]);
   });
 
