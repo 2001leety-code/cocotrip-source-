@@ -12,8 +12,8 @@ const byId = new Map(loadChatEntries('2026-12-26').map(item => [item.id, item]))
 
 describe('the word table', () => {
   it('names only concepts and answers that exist', () => {
-    const names = new Set([...CONCEPTS.map(item => item.name), 'PARTY']);
-    expect(names.size).toBe(CONCEPTS.length + 1);
+    const names = new Set([...CONCEPTS.map(item => item.name), 'PARTY', 'BIG_GROUP']);
+    expect(names.size).toBe(CONCEPTS.length + 2);
     for (const name of Object.keys(MORE)) expect(names, name).toContain(name);
     for (const intent of INTENTS) for (const name of [...intent.all, ...intent.any, ...intent.none, ...intent.opt, ...intent.allow]) expect(names, `${intent.ids}: ${name}`).toContain(name);
     for (const id of [...INTENTS.flatMap(intent => intent.ids), ...PRICE_TOURS.map(([, id]) => id), ...Object.keys(TITLES)]) expect(byId.has(id), id).toBe(true);
@@ -161,9 +161,26 @@ describe('a word that turns the sentence round never gets an answer at once', ()
   ])('%s', (_, texts) => {
     for (const text of texts) expect(decide(text).decision, text).not.toBe('answer');
   });
+  // The second round, 1,965 questions, mostly ko, ja and zh: a fixed answer belongs under a question, not under what a guest tells us.
+  it('what a guest tells us is read by a person', () => {
+    for (const text of [
+      '기사님은 안 와도 돼요 저희가 직접 가요', '토요일에는 차 안 와도 돼요', '저희 택시로 가요', '我们坐出租车去', 'We\'ll go by taxi', '航班延误到星期三了',
+      '비행기가 일요일로 지연돼요', 'Our flight is delayed until Sunday', '司机晚到了，我们的航班怎么办', '기사님이 늦어지는데 비행기가 3시예요', '차가 늦어지는데 비행기는 어떻게 하나요', 'ドライバーが遅れています。飛行機は3時です',
+      'van is delayed and our flight is at 6', '我们10个人5个行李箱，一辆车可以吗', '大人8人、スーツケース5個、スタリアで大丈夫ですか', '10명인데 캐리어 몇 개까지 되나요 차 한 대', '9 people with 6 suitcases, Staria ok?', '我们用信用卡付款了',
+      '我们给司机现金了', '用支付宝付款了', 'card payment done', 'I did the bank transfer', '行程规划自动续费了', '行程规划又自动续费了，怎么办',
+      'The planner auto renewed', 'You have a recurring charge for the planner on my card', '司机带我们去购物店了', '你们强制消费', '免税店に連れて行かれた', '你们是骗子',
+      '이거 사기예요', '来的是轿车', '怎么是轿车', 'we got a sedan', '有人在车里抽烟', 'Someone is smoking in the car',
+      '나이트투어 어디서 내려 주나요', 'ナイトツアーはどこで降ろしてもらえますか', 'where do we get off the night tour', '인천공항 어디에서 내려 주나요', '仁川空港のどこで降ろしてもらえますか', 'where do we get off at the airport',
+      '공항에서 몇 시에 출발하나요', '接机几点出发', '从仁川机场几点出发去首尔', '空港からツアーは何時に出ますか', 'What time do we leave Incheon for Seoul', '你们的咨询电话是多少',
+      '你们公司的咨询电话', '御社の電話窓口を教えてください', 'What is your company hotline?', '怎么注册', '需要注册吗', '网站怎么注册',
+      'Do I need to be registered?', '토요일에 차가 없나요?', '일요일에 기사님 없나요', '日曜日はドライバーさんがいませんか', 'There is no van on Saturday?', '我的充电器还在车上',
+      '휴대폰 충전기가 차에 있어요', '私の充電器が車の中にあります', 'My charger is in the van', '我们的导游来了吗', '导游什么时候来', 'When will the guide come?',
+      '기사님 지연인데 비행기 5시예요', 'This is a scam', 'There is a recurring charge for the planner', 'Is there a hotline for your company'])
+      expect(decide(text).decision, text).not.toBe('answer');
+  });
   it('the plain question beside it still gets its answer', () => {
     for (const [text, id] of [['Where do we meet the driver at Incheon airport?', 'AIR-2'], ['My flight is delayed, can you wait?', 'AIR-3'], ['Can we smoke in the van?', 'CAR-7'], ['Can I pay by card?', 'PAY-1'],
-      ['What language does the driver speak?', 'TOUR-4'], ['Do you pick up at T1 and T2?', 'AIR-12'], ['The driver is late', 'MEET-5'], ['투어비가 얼마예요?', 'QUOTE-1']]) expect(decide(text), text).toMatchObject({ decision: 'answer', ids: [id] });
+      ['What language does the driver speak?', 'TOUR-4'], ['Do you pick up at T1 and T2?', 'AIR-12'], ['The driver is late', 'MEET-5'], ['투어비가 얼마예요?', 'QUOTE-1'], ['비행기가 지연되면 기다려 주시나요', 'AIR-3'], ['기사님이 안 와요', 'MEET-5'], ['钱包忘在车上了', 'CAR-12'], ['왓츠앱 안 써요', 'INFO-26'], ['有儿童座椅吗', 'CAR-4'], ['領収書もらえますか', 'PAY-7'], ['Is this a scam?', 'INFO-3']]) expect(decide(text), text).toMatchObject({ decision: 'answer', ids: [id] });
   });
 });
 

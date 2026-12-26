@@ -27,7 +27,7 @@ const COMPILED = CONCEPTS.map(c => ({ ...c, re: new RegExp(longestFirst(MORE[c.n
 const FILL = Object.fromEntries(Object.entries(FILLER).map(([lang, re]) => [lang, new RegExp(longestFirst(re.source), 'gu')]));
 // A long wording hides a shorter one inside it, but never a word that stops an answer ("T1改到T2" is a change, not two terminals). The one real exception:
 const BLOCK_INSIDE = { CHANGE: 'MONEYCHANGE' };
-const ALWAYS = new Set(['SNOW', 'RAINFALL', 'INSTEAD', 'REPORT', 'CORRECTION', 'MULTIDAY', 'AHEAD', 'OUTBOUND', 'TO_SHOW', 'OTHER_SIDE', 'ADVICE', 'WHYQ', 'WHEREIS', 'AFTER_TOUR', 'WE_LATE', 'INKOREA', 'FAR', 'PICKUP', 'JEJU']);
+const ALWAYS = new Set(['SNOW', 'RAINFALL', 'INSTEAD', 'REPORT', 'CORRECTION', 'MULTIDAY', 'AHEAD', 'OUTBOUND', 'TO_SHOW', 'OTHER_SIDE', 'ADVICE', 'WHYQ', 'WHEREIS', 'AFTER_TOUR', 'WE_LATE', 'INKOREA', 'FAR', 'PICKUP', 'JEJU', 'DROPW', 'FROM_AIRPORT', 'DRIVER_LATE', 'OUR_PHONE']);
 const KIND = new Map(CONCEPTS.map(c => [c.name, c.kind]));
 // A way to reach somebody, by its shape: no answer and no menu, a person reads it.
 const CONTACT_SHAPE = /@|https?:|\bwww\.|[a-z0-9]_[a-z0-9]|\d(?:[\s().-]{0,2}\d){6,}|\b[a-z]{2,}\d{2,}\b|\b\d{3,}[a-z]{2,}\b|\b[a-z]+[.-][a-z]+\b(?<!wi-fi|e-arrival|k-eta|t-money|e-sim|check-in|drop-off|pick-up|full-day|day-trip|one-time|one-off|auto-renew)/iu;
@@ -49,6 +49,13 @@ const SURE_PARTY = 5;
 const SIX_OR_SEVEN = /\b(?:six|seven)\b|여섯|일곱|[六七] ?(?:人|名|位|个|個)/u;
 // "No heavy snow today, just rain", "비는 안 와요": what the weather is not. No answer about weather then.
 const NO_WEATHER = /\b(?:no|not|never|without|isn't|won't|doesn't|stopped|instead|unless)\b|없|아니|않|안 ?(?:오|와|옵|올|내)|그쳤|그치|멈|ない|なく|ません|止ん|やん|没|沒|不(?=下|是|大|会|會)|停(?:了|雨|雪)/u;
+// A fixed answer belongs under a question. "We go by taxi", "支付宝付款了", "my charger is in the van" tell us something: a person reads that.
+const ASKS = {
+  en: /\?|(?:^|[.,!;:\n]\s*|\b(?:and|so|or|also|hi|hello|hey|please|thanks)\s+)(?:is|are|do|does|can|could|may|shall|should|will|would|any|must)\b|\b(?:how|what|which|where|who)\b|\bwhen (?:do|does|is|are|will|can|should|to)\b|\b(?:tell me|let me know|like to know|want to know|wondering|wonder if|please (?:confirm|advise|explain))\b/u,
+  ko: /\?|나요|까요|(?:인|은|는|한|던|된|될|할|건)가요|인지|는지|은지|을지|ㄹ지|할지|될지|되는지|습니까|합니까|됩니까|입니까|얼마|언제|어디|어느|어떤|어떻게|무엇|뭐|몇|알려|궁금|문의|여쭤/u,
+  ja: /[?？]|か(?:[。、！!\s]|ね|な|$)|いくら|どこ|いつ|何|どう|どの|どれ|どちら|教えて|知りたい|お聞き|伺い/u,
+  zh: /[?？]|吗|嗎|呢|么$|多少|几|幾|什么|什麼|怎么|怎麼|怎样|怎樣|哪|多久|多远|多長|多长|能不能|可不可以|会不会|會不會|有没有|有沒有|是不是|要不要|需不需要|包不包|是否|请问|請問|想问|想問|告诉|告訴/u,
+};
 const languageOf = t => (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(t) ? 'ja' : /\p{Script=Hangul}/u.test(t) ? 'ko' : /\p{Script=Han}/u.test(t) ? 'zh' : 'en');
 
 function analyse(text) {
@@ -92,7 +99,8 @@ function analyse(text) {
   for (const s of parties) others = others.replace(t.slice(s.from, s.to), ' ');
   const smallParty = groups < 2 && (!groups || !OTHER_PEOPLE.test(others)) && parties.every(s => s.n > 0 && s.n <= SURE_PARTY) && !BIG_PARTY.test(t) && !SIX_OR_SEVEN.test(t) && !/\d/.test(rest);
   const people = parties.length > 0 || groups > 0 || OTHER_PEOPLE.test(others) || BIG_PARTY.test(t) || SIX_OR_SEVEN.test(t);
-  return { lang, found, left, cjkLeft, smallParty, people, noWeather: found.has('RAIN') && NO_WEATHER.test(t), contact: CONTACT_SHAPE.test(t) || numbers.length > 0 };
+  if (parties.some(s => s.n > 6) || BIG_PARTY.test(t)) found.add('BIG_GROUP');
+  return { lang, found, left, cjkLeft, smallParty, people, asks: ASKS[lang].test(t), noWeather: found.has('RAIN') && NO_WEATHER.test(t), contact: CONTACT_SHAPE.test(t) || numbers.length > 0 };
 }
 
 const fires = (intent, found) => intent.all.every(n => found.has(n)) && (!intent.any.length || intent.any.some(n => found.has(n))) && !intent.none.some(n => found.has(n));
@@ -133,8 +141,9 @@ export function decide(text) {
   const risky = risks.filter(r => !fired.length || fired.some(i => !i.allow.includes(r)));
   const left = `${a.left.join(' ')}${a.cjkLeft}`;
   const ids = [...new Set(fired.flatMap(i => i.ids))].slice(0, MAX_IDS);
-  if (fired.length && !unused.length && !risky.length && !left) return { decision: 'answer', why: 'full', lang: a.lang, ids };
-  const why = !fired.length ? 'nothing-fired' : unused.length ? `unused:${unused.join(',')}` : risky.length ? `risk:${risky.join(',')}` : `left:${left}`;
+  const told = !a.asks && !fired.every(i => i.said);
+  if (fired.length && !unused.length && !risky.length && !left && !told) return { decision: 'answer', why: 'full', lang: a.lang, ids };
+  const why = !fired.length ? 'nothing-fired' : unused.length ? `unused:${unused.join(',')}` : risky.length ? `risk:${risky.join(',')}` : left ? `left:${left}` : 'told';
   // Never a menu beside something live, a report ("your WiFi doesn't work") or a comparison. A price is never offered: a person reads what the trip is.
   const quiet = a.found.has('LIVE') || a.found.has('INSTEAD') || (a.found.has('REPORT') && !ids.every(id => id === 'CAR-12'));
   const options = quiet ? [] : ids.filter(id => TITLES[id]);

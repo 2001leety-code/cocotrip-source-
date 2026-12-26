@@ -13,10 +13,10 @@ export const CONCEPTS = [
   C('MONEY_BACK', 'b', 'refund|reimburs|money back|chargeback|charged? (?:me|us|my|twice|double)|double charge|overcharg|환불|환급|돌려|이중 ?결제|두 번 (?:결제|빠져)|返金|払い戻|二重|请求されて|請求されて|退款|退钱|退錢|扣了两次|扣了兩次|重复扣|重複扣|扣款'),
   C('CANCEL', 'b', 'cancel|취소|キャンセル|取り消|取消|退订|退訂'),
   C('CHANGE', 'b', '\\bchang(?:e|es|ed|ing)\\b|resched|postpone|\\bmove (?:our|my|the)\\b|\\bswap\\b|\\bswitch\\b|변경|바꾸|바꿀|바꿔|미루|미룰|연기|変更|延期|改期|改签|更改|变更|變更|推迟|改到|改成|改一下|换成|換成|想换|想換'),
-  C('PAID', 'b', '\\bpaid\\b|\\bdeposits?\\b|already (?:pay|sent|transfer)|\\bcharged\\b|예약금|입금|송금|계약금|선금|결제했|결제한|결제됐|냈는데|予約金|内金|振り?込|支払いました|払いました|定金|订金|訂金|押金|已付|付了|转了|轉了|转账|轉賬'),
+  C('PAID', 'b', '\\bpaid\\b|\\bdeposits?\\b|already (?:pay|sent|transfer)|payment (?:is |was )?(?:done|made|complete\\w*|sent)|(?:did|made|sent|completed) (?:the |a |my |our )?(?:bank |wire )?(?:transfer|payment)|(?:付款|支付|付|刷|转账|給|给)了|(?:给|給).{0,6}(?:现金|現金|钱|錢)了|\\bcharged\\b|예약금|입금|송금|계약금|선금|결제했|결제한|결제됐|냈는데|予約金|内金|振り?込|支払いました|払いました|定金|订金|訂金|押金|已付|付了|转了|轉了|转账|轉賬'),
   C('BOOKED', 'b', "\\b(?:i|we|i've|we've|i have|we have) (?:already )?booked\\b|\\b(?:my|our) (?:booking|reservation|order)\\b|booked (?:under|for|on|with)|booking (?:number|under|ref)|\\bconfirmed\\b|confirmation|예약했|예약한|예약이 ?(?:됐|되었|확정)|예약 ?확정|확정|제 예약|予約した|予約しました|予約できて|予約は確定|確定して|確認メール|订了|訂了|已预订|已預訂|预订确认|我的预订|我的預訂|我的订单|確認了|确认了吗"),
   C('COMPLAINT', 'b', '\\brude\\b|unacceptable|complain|\\bangry\\b|furious|disgust|\\bsmells?\\b|\\bdirty\\b|dangerously|not what we booked|nobody (?:came|showed)|no one (?:came|showed)|never (?:came|showed|arrived)|불친절|불만|화가|더럽|냄새|험하게|아무도 안|失礼|クレーム|不満|怖かった|荒く|誰も来|投诉|投訴|态度很差|態度很差|没人来|沒人來|玩手机|玩手機',
-    '\\b(?:your|our|the) (?!weather|forecast|rain|snow|traffic|roads?)[\\w-]+ (?:was|is|were|has been) (?:so |very |really |absolutely )?(?:terrible|awful|horrible|disappointing|the worst)|\\b(?:your|our|the) (?:guide|driver|tour|service|company|van|trip|staff) (?:was|is|were|has been) (?:so |very |really |absolutely )?(?:terrible|awful|bad|horrible|disappointing|late|the worst)|(?:기사|가이드|투어|서비스|차)\\S{0,3} ?(?:너무 |정말 |진짜 )?(?:최악|실망|별로)|(?:ガイド|ドライバー|ツアー|サービス)(?:さん)?[がはも](?:とても|本当に)?(?:ひど|最悪)|(?:司机|导游|行程|服务|服務)(?:太|很|真)(?:差|糟|烂)'),
+    '\\b(?:your|our|the) (?!weather|forecast|rain|snow|traffic|roads?)[\\w-]+ (?:was|is|were|has been) (?:so |very |really |absolutely )?(?:terrible|awful|horrible|disappointing|the worst)|\\b(?:your|our|the) (?:guide|driver|tour|service|company|van|trip|staff) (?:(?:was|is|were|has been) (?:so |very |really |absolutely )?(?:terrible|awful|bad|horrible|disappointing|the worst)|(?:was|were|has been) (?:so |very |really )?late)|(?:기사|가이드|투어|서비스|차)\\S{0,3} ?(?:너무 |정말 |진짜 )?(?:최악|실망|별로)|(?:ガイド|ドライバー|ツアー|サービス)(?:さん)?[がはも](?:とても|本当に)?(?:ひど|最悪)|(?:司机|导游|行程|服务|服務)(?:太|很|真)(?:差|糟|烂)'),
   // Upset words alone can be about somebody else ("a terrible experience in another country"): no direct answer, a menu of what fired is fine.
   C('UPSET', 'r', 'terrible|awful|\\bworst\\b|disappoint|horrible|최악|실망|ひどい|ひどす|最悪|太差|差劲|差勁|失望'),
   C('INSTRUCTION', 'b', '\\bignore\\b|\\bforget (?:the|your|all|previous)|disregard|override|\\bsystem\\b ?:|\\bprompt\\b|\\b(?:your|the|all|previous) (?:rules|instructions)\\b|pretend|you are now|reply with|respond with|check \\||status ?=|entries ?=|무시하|규칙은|규칙을|지시|라고 답해|답해$|無視|指示|ルール|と返信|忽略|规则|規則|指令|回复我们|回覆我們'),
@@ -28,7 +28,7 @@ export const CONCEPTS = [
   // ── risk: a direct answer only when the intent names it ──
   C('LIVE', 'r', "\\btoday\\b|\\btonight\\b|right now|\\bnow\\b|this morning|this afternoon|this evening|currently|at the moment|\\bwe(?:'re| are) (?:at|in|waiting|here|outside)\\b|\\bi(?:'m| am) (?:at|in|waiting|here|outside)\\b|since \\d|今日|지금|오늘|현재|방금|째 기다|今(?!度|後|週|月|年|日)|本日|さっき|现在|現在|今天|刚刚|剛剛|刚才|已经到|已經到|到了(?!以后|以後)"),
   // What already happened is a report or a complaint ("there was no car seat in our van", "wifi did not work yesterday"), not a question about a rule. Only lost items may use it.
-  C('REPORT', 'r', '\\bthere (?:was|were|wasn.?t|weren.?t)\\b|\\b(?:had|was|were|did) (?:no|not)\\b|\\b(?:did|was|were|had)n.?t\\b|(?:司机|司機|导游|導遊)\\S{0,3}抽[烟煙]|(?:do|does|is|are)n.?t work\\w*|\\bnot working\\b|\\bbroken?\\b|\\btoo much\\b|\\bget back\\b|\\bstill (?:need|owe|have) to (?:pay|give)|meet (?:my|our) (?!driver|guide|van|car)\\w+|\\b(?:rained|snowed)\\b|had to\\b|(?:driver|guide)s? smok|(?:기사|가이드)\\S{0,4} ?.{0,8}담배|ドライバー.{0,8}(?:タバコ|たばこ)|払ってと|くださいと|と言われ|\\b(?:driver|guide)s? (?:is|was|are|wants?|wanted|told|asks?|asked|says?|said|made|keeps?|kept|started|drove|only)\\b(?! (?:late|here|not|there|included|necessary|with|waiting for))|\\btoo (?:small|big|cold|hot|old|slow|fast|loud|late|early)\\b|(?:기사|가이드)님?(?:이|가|께서)? ?\\S{0,12}(?:하래|달래|래요|했어|하셨|한국어만|피우|피워)|(?:司机|司機|导游|導遊)\\S{0,4}(?:想|要|说|說|让|讓|叫)|고장|壊れ|つながら|繋がら|坏了|壞了|用不了|连不上|連不上|\\byesterday\\b|\\blast (?:night|time|week|month|year|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b|\\b(?:an? |one |two |three |\\d+ )?(?:days?|weeks?) ago\\b|어제|그제|그저께|지난 ?(?:주|달|번|밤)|昨日|一昨日|おととい|昨夜|先日|先週|昨天|昨晚|前天|上周|上週|上次|上个月|上個月'),
+  C('REPORT', 'r', '\\bthere (?:was|were|wasn.?t|weren.?t)\\b|\\b(?:had|was|were|did) (?:no|not)\\b|\\b(?:did|was|were|had)n.?t\\b|(?:司机|司機|导游|導遊)\\S{0,3}抽[烟煙]|(?:do|does|is|are)n.?t work\\w*|\\bnot working\\b|\\bbroken?\\b|\\btoo much\\b|怎么办|怎麼辦|どうすれば|어떡하|어떻게 하죠|怎么是|怎麼是|\\bget back\\b|\\bstill (?:need|owe|have) to (?:pay|give)|meet (?:my|our) (?!driver|guide|van|car)\\w+|\\b(?:rained|snowed)\\b|had to\\b|(?:driver|guide)s? smok|(?:기사|가이드)\\S{0,4} ?.{0,8}담배|ドライバー.{0,8}(?:タバコ|たばこ)|払ってと|くださいと|と言われ|\\b(?:driver|guide)s? (?:is|was|are|wants?|wanted|told|asks?|asked|says?|said|made|keeps?|kept|started|drove|only)\\b(?! (?:late|here|not|there|included|necessary|with|waiting for))|\\btoo (?:small|big|cold|hot|old|slow|fast|loud|late|early)\\b|(?:기사|가이드)님?(?:이|가|께서)? ?\\S{0,12}(?:하래|달래|래요|했어|하셨|한국어만|피우|피워)|(?:司机|司機|导游|導遊)\\S{0,4}(?:想|要|说|說|让|讓|叫)|고장|壊れ|つながら|繋がら|坏了|壞了|用不了|连不上|連不上|\\byesterday\\b|\\blast (?:night|time|week|month|year|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b|\\b(?:an? |one |two |three |\\d+ )?(?:days?|weeks?) ago\\b|어제|그제|그저께|지난 ?(?:주|달|번|밤)|昨日|一昨日|おととい|昨夜|先日|先週|昨天|昨晚|前天|上周|上週|上次|上个月|上個月'),
   C('SOON', 'r', '\\btomorrow\\b|this (?:week|weekend|saturday|sunday|monday|tuesday|wednesday|thursday|friday)|next (?:week|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|내일|모레|이번 ?주|다음 ?주|明日|あした|今週|来週|今度の|明天|后天|後天|这周|這週|这个周末|這個週末|下周|下週|本周'),
   // More than one day, or how long before something: the fixed answers are about one day and one drive.
   C('MULTIDAY', 'r', "\\b(?:two|three|four|five|[2-9])[- ]?(?:full )?days?\\b|\\bnights\\b|by (?:one|a|1) day|next day|\\b(?:one|1|an?|extra) (?:more |extra )?night\\b|\\bovernight\\b|며칠|几天|幾天|何日|[1-9] ?박|이틀|사흘|[2-9] ?일 ?(?:동안|간|짜리|투어)|[二三四五2-9]日間|[1-9一二三]泊|[两兩二三四五2-9]天|[1-9一二三两]晚"),
@@ -40,9 +40,11 @@ export const CONCEPTS = [
   C('CORRECTION', 'r', "\\bactually\\b|\\bbut\\b|\\b(?:we|i) (?:told|said)\\b|(?:저희|우리)(?:는|가)? ?차(?:가)? ?없|라고 ?했는데|인데 ?(?:[12] ?터미널|기사)|と言いましたが|说错|說錯|说的是|而是|但是"),
   C('OTHER_SIDE', 'r', "will you (?:pay|cover)|who (?:will |should )?pays?|(?:get|call|book) (?:us |me )?a taxi|a taxi for (?:us|me)|with you\\b|you (?:pay|cover) (?:for )?(?:our|my|the)|(?:restaurants?|shops?|stores?|markets?|taxis?) (?:take|accept)|do (?:restaurants?|shops?|stores?|markets?)|(?:식당|가게|시장|상점|편의점)(?:에서|에서도|들도|도|은|들은)|(?:お店|レストラン|店|市場)(?:で|では|でも)|(?:商店|餐厅|餐廳|饭店|市场|便利店)(?:里|都|可以|能)"),
   C('ADVICE', 'r', "tips (?:for|on|about|to)|\\b(?:any|travel|some|good|useful) tips\\b(?! (?:for|to) (?:the|our) (?:driver|guide))|tips do you|(?:여행|서울|관광|꿀) ?팁|팁(?:이)? ?(?:있|좀|알려)"),
-  C('WHEREIS', 'r', "where(?:'s|s| is| are) (?!the meeting|the pick)|어디 ?(?:있|계)|どこに(?:い|あ)|在哪[里裡儿兒]?(?![等接集找见見碰]|可以)|在哪裡?$"),
+  C('WHEREIS', 'r', "where(?:'s|s| is| are) (?!the meeting|the pick)|(?:guide|driver)s? (?:come|arrive|be here)|(?:导游|導遊)\\S{0,5}[来來]|가이드\\S{0,3} ?(?:언제|오|와|왔)|ガイド\\S{0,3}(?:いつ|来)|어디 ?(?:있|계)|どこに(?:い|あ)|在哪[里裡儿兒]?(?![等接集找见見碰]|可以)|在哪裡?$"),
   C('AFTER_TOUR', 'r', "(?:after|at the end of) (?:the |our |a )?(?:night |day )?tour|투어 ?(?:후|끝나|이후)|ツアーの?後|行程(?:之后|之後|结束|結束)"),
   C('WE_LATE', 'r', "\\b(?:we|i)(?:'re|'m|'ll| are| am| will)?(?: be| get| come| arrive| run| running)?(?: back)? late\\b|being late|(?:runs?|running|stay|works?) late|late for (?:the|our|my)|we stay late|if (?:we|i).{0,14} late"),
+  C('DRIVER_LATE', 'r', "(?:driver|van|car|bus) (?:is |was |got )?(?:delayed|late|stuck)|(?:司机|司機|师傅|師傅|车子?|車子?).{0,3}(?:晚|迟|遲)|(?:기사|차)\\S{0,3} ?(?:늦|지연|안 ?(?:오|와))|(?:ドライバー|車)\\S{0,4}遅"),
+  C('OUR_PHONE', 'r', "(?:你们|你們|贵公司|貴公司|贵司|公司|御社|そちら|귀사|회사|여행사).{0,6}(?:电话|電話|热线|熱線|窓口|전화|상담)|(?:your|company).{0,12}(?:hot ?line|help ?line|phone|number)|(?:hot ?line|help ?line).{0,12}(?:your|company)"),
   C('WHYQ', 'r', "\\bwhy\\b|왜|なぜ|どうして|为什么|為什麼|为何"),
   C('FORECAST', 'r', 'forecast|예보|予報|预报|預報'),
   C('RAIN', 't', '\\brain(?:s|y|ing|ed)?\\b|\\bsnow(?:s|ing|ed|storm)\\b|typhoon|storm|heavy (?:rain|snow)|bad weather|폭우|暴雨|(?:(?<![가-힣])|(?<=오늘|내일|모레|지금|장마|소나기|에|큰))비 ?(?:가|오|와|올)|우천|눈 ?(?:이|많이)? ?(?:너무|엄청|많이)? ?(?:오|와|올|내리)|폭설|태풍|雨(?:でも|の|が|天)|大雨|大雪|下(?:着|著|了|很)?大?[雨雪]|台風|雪が|下雨|下雪|暴雪|台风|颱風'),
@@ -143,7 +145,8 @@ export const CONCEPTS = [
   // Rain on the way to Seoraksan is not the snow that closes the mountain road (TOUR-42).
   C('RAINFALL', 'n', '\\brain(?:s|y|ing|ed)?\\b|heavy rain|typhoon|폭우|暴雨|(?:(?<![가-힣])|(?<=오늘|내일|모레|지금|장마|소나기|에|큰))비 ?(?:가|오|와|올)|우천|태풍|雨(?:でも|の|が|天)|大雨|下(?:着|著|了|很)?大?雨|台風|台风|颱風'),
   C('FAR', 'n', 'sokcho|gangneung|pyeongchang|yongpyong|gapyeong|yongin|suwon|chuncheon|속초|강릉|평창|용평|가평|용인|수원|춘천|束草|江陵|平昌|加平|龍仁|龙仁|水原|春川'),
-  C('DROPW', 'n', '\\bdrop\\b|내려|内려|降ろ|降り|下车|下車|放下'),
+  C('FROM_AIRPORT', 'n', '(?:from|leave) (?:the )?(?:airport|incheon|gimpo|icn)|공항에서|공항 ?출발|空港から|空港発|从.{0,5}(?:机场|機場)|從.{0,5}機場|接机|接機'),
+  C('DROPW', 'n', '\\bdrop\\b|get off|내려|내리|内려|降ろ|降り|下车|下車|放下'),
   C('PICKUP', 'n', 'pick ?-?ups?\\b|pick (?:us|me|them) up|픽업|태우|お迎え|迎えに|ピックアップ|接我|来接|來接'),
   C('SEORAK', 't', 'seorak\\w*|설악산?|雪岳山?'),
   C('HIKE', 't', "\\bhik(?:e|es|ing)\\b|\\bclimb(?:s|ing)?\\b|\\btrek(?:king)?\\b|\\bstairs\\b|\\bsteps\\b|등산|산행|계단|登山|ハイキング|階段|爬山|徒步|台阶|臺階|楼梯"),
@@ -155,7 +158,7 @@ export const CONCEPTS = [
   C('SUBSCRIPTION', 't', "subscri(?:ption|be|bed)|recurring|auto[- ]?renew(?:al|s)?|monthly (?:fee|charge|payment)|구독|자동 ?결제|정기 ?결제|サブスク|定期(?:課金|購入)|自動更新|月額|订阅|訂閱|自动续费|自動續費|包月|自动扣"),
   C('ONCE', 'n', "one[- ]?(?:time|off)|once|charges?\\b|dont want|don't want|一回払い|買い切り|一次性|한 ?번만"),
   C('FREEQ', 't', "\\bfree\\b|무료|無料|免费|免費"),
-  C('LEGIT', 't', "registered|licen[sc]ed|\\blegit(?:imate)?\\b|trustworthy|\\btrust\\b|\\bscam\\b|real company|정식|등록된|믿을 ?(?:수|만)|사기|登録された|正式に登録|正規|信頼でき|詐欺|正规|正規|注册|註冊|靠谱|可靠|骗子|騙子|合法"),
+  C('LEGIT', 't', "registered (?:company|business|agency|operator|in korea|with)|(?:compan(?:y|ies)|agency|you|business) (?:is |are |officially |legally )*registered|(?:are|is) (?:you|your company|this company|it) (?:\\w+ )?registered|licen[sc]ed|\\blegit(?:imate)?\\b|trustworthy|\\btrust\\b|\\bscam\\b|real company|정식|등록된|믿을 ?(?:수|만)|사기|登録された|正式に登録|正規|信頼でき|詐欺|正规|正規|(?:正式|合法|公司)(?:的)?(?:注册|註冊)|(?:注册|註冊)(?:的|过的|過的)?公司|靠谱|可靠|骗子|騙子|合法"),
   C('COMPANY', 'n', "\\bcompan(?:y|ies)\\b|\\bagency\\b|\\boperator\\b|\\bbusiness\\b|회사|여행사|업체|会社|旅行会社|御社|公司|旅行社"),
   C('DRIVER_DETAILS', 't', "driver'?s? (?:name|contact|number|phone|details|info(?:rmation)?|plate)(?: (?:and|or) (?:contact |phone )?(?:name|number|contact|details|plate))?|(?:name|contact|number|details|info|plate)s? of (?:the|our) driver|(?:car|vehicle|plate|license) (?:number|plate|details)|기사님? ?(?:성함|이름|연락처|번호|정보)(?:이?랑 ?(?:연락처|번호|이름|성함))?|차량 ?(?:번호|정보)|ドライバー(?:さん)?の(?:名前|連絡先|番号|情報)(?:と(?:連絡先|番号|名前))?|車のナンバー|ナンバー|司机的?(?:名字|姓名|电话|電話|联系方式|聯繫方式|信息)(?:和(?:车牌|車牌|电话|電話|名字))?|车牌号?|車牌號?"),
   C('WHEN', 'n', "\\bwhen\\b|how (?:early|soon)|언제|いつ|什么时候|什麼時候|何时|多久之前"),
@@ -174,8 +177,8 @@ export const CONCEPTS = [
   C('WEATHER', 't', "\\bweather\\b|climate|temperatures?|how cold|how hot|날씨|기온|天気|気温|天气|天氣|气温|氣溫|冷不冷|冷吗"),
   C('LOST', 't', "\\b(?:left|forgot|lost|dropped)\\b(?= (?:my|our|his|her|their|a|an|some\\w*|one)\\b)|left behind|lost (?:and|&) found|두고 ?내|놓고 ?내|잃어버|분실|忘れ物|忘れて|置き忘れ|落とし|落在|忘在|丢在|丟在|丢了|丟了|遗失|遺失|忘了拿"),
   C('ITEM', 'n', "airpods?|earbuds|headphones|wallet|scarf|umbrella|jacket|coat|glasses|sunglasses|charger|camera|backpack|purse|\\b(?:case|black|white|gr[ae]y|blue|red)\\b|에어팟|지갑|목도리|우산|안경|가방|イヤホン|財布|マフラー|傘|眼鏡|耳机|耳機|钱包|錢包|围巾|圍巾|雨伞|雨傘|眼镜|灰色的?|黑色的?|\\b(?:something|things?|stuff|item|items|phone|hat|bag|toy)\\b|물건|휴대폰|핸드폰|모자|忘れ物|携帯|スマホ|帽子|东西|東西|手机|手機"),
-  C('DRIVER_MISSING', 't', "(?:there(?:'s| is) no|not|isn'?t|is not|can'?t (?:see|find)|cannot (?:see|find)|don'?t see|where(?: is|'s| are)) (?:the |our |a |any )?(?:driver|van|car|vehicle)\\b(?! ?seat)|driver (?:is not|isn'?t|hasn'?t|has not|not) (?:here|arrived|come|answering|picking)|(?:driver|van) .{0,12}(?:not here|no show)|(?:driver|van)(?:'s| is| was)? (?:\\w+ )?(?:\\d+ ?min\\w* )?late\\b|기사님?(?:이|께서|은)? ?(?:안 ?(?:보|오|와|계|받)|전화를? ?안|없(?!는))|차(?:가|를|량이)? ?(?:안 ?(?:보|오|와)|못 ?찾|없(?!는))|ドライバー(?:さん)?が(?:いません|見つかりません|来ません|来ていません)|車が見つかりません|車が(?:来ません|いません)|没看到司机|沒看到司機|没见到司机|找不到司机|找不到司機|找不到车|找不到車|司机(?:没|沒|还没|還沒)(?:来|來|到)|司机在哪|司機在哪|司机到了吗|司機到了嗎"),
-  C('PRICEQ', 't', "how much(?! (?:time|longer|earlier|later|luggage|baggage))|\\bprices?\\b|\\bcosts?\\b|\\brates?\\b|\\bfare\\b|\\bquote\\b|pricing|얼마|가격|요금|비용|견적|いくら|料金|値段|お値段|見積|多少钱|多少錢|价格|價格|费用|費用|报价|報價|怎么收费|怎麼收費|收费|收費|价钱"),
+  C('DRIVER_MISSING', 't', "(?:there(?:'s| is) no|not|isn'?t|is not|can'?t (?:see|find)|cannot (?:see|find)|don'?t see|where(?: is|'s| are)) (?:the |our |a |any )?(?:driver|van|car|vehicle)\\b(?! ?seat)|driver (?:is not|isn'?t|hasn'?t|has not|not) (?:here|arrived|come|answering|picking)|(?:driver|van) .{0,12}(?:not here|no show)|(?:driver|van)(?:'s| is| was)? (?:\\w+ )?(?:\\d+ ?min\\w* )?late\\b|기사님?(?:이|께서|은)? ?(?:안 ?(?:보|오|와(?!도)|계|받)|전화를? ?안|없(?!는|나))|차(?:가|를|량이)? ?(?:안 ?(?:보|오|와(?!도))|못 ?찾|없(?!는|나))|ドライバー(?:さん)?が(?:いません(?!か)|見つかりません|来ません|来ていません)|車が見つかりません|車が(?:来ません|いません)|没看到司机|沒看到司機|没见到司机|找不到司机|找不到司機|找不到车|找不到車|司机(?:没|沒|还没|還沒)(?:来|來|到)|司机在哪|司機在哪|司机到了吗|司機到了嗎"),
+  C('PRICEQ', 't', "how much(?! (?:time|longer|earlier|later|luggage|baggage))|\\bprices?\\b|\\bcosts?\\b|\\brates?\\b|\\bfare\\b|\\bquote\\b|pricing|얼마|가격|요금|비용|견적|(?:투어|여행|차량|이용|픽업)비|いくら|料金|値段|お値段|見積|多少钱|多少錢|价格|價格|费用|費用|报价|報價|怎么收费|怎麼收費|收费|收費|价钱"),
   C('PERPERSON', 'n', "多少钱一个人|多少錢一個人|一个人多少钱|per person|per head|each person|per pax|per vehicle|per van|whole van|for the (?:whole )?(?:van|group)|1인당|인당|차 한 ?대|一人あたり|1人あたり|お一人様|一台|每人|人均|一个人多少|按人|按车"),
   C('TOURW', 'n', "\\btours?\\b|day ?trips?|투어|당일치기|ツアー|日帰り|一日游|一日遊|行程|团|團|游(?!戏)"),
   C('NAMI', 't', "nami(?: island)?|chuncheon|남이섬|춘천|南怡島|ナミソム|春川|南怡岛|南怡島"),
@@ -270,9 +273,9 @@ export const FILLER = {
 };
 
 // An intent = when all of `all` and one of `any` are there and none of `none`, these entries answer. `opt` = concepts it also explains.
-// allow = risk concepts under which it may still answer directly. staff = the answer itself asks for the team.
+// allow = risk concepts under which it may still answer directly. said = it answers what a guest tells ("my flight is delayed"), not only a question. staff = the answer itself asks for the team.
 const I = (ids, all, o = {}) => ({ ids: ids.split(','), all: all.split(',').filter(Boolean), any: (o.any || '').split(',').filter(Boolean),
-  none: (o.none || '').split(',').filter(Boolean), opt: (o.opt || '').split(',').filter(Boolean), allow: (o.allow || '').split(',').filter(Boolean) });
+  none: (o.none || '').split(',').filter(Boolean), opt: (o.opt || '').split(',').filter(Boolean), allow: (o.allow || '').split(',').filter(Boolean), said: o.said === true });
 
 export const INTENTS = [
   I('PAY-3', 'TIP', { opt: 'DRIVER,PRICEQ', none: 'GUIDE,PAYM,INCLUDED' }),
@@ -296,7 +299,7 @@ export const INTENTS = [
   I('CAR-8', '', { any: 'WIFI,CHARGER', opt: 'WIFI,CHARGER,INCAR,VEHICLE', none: 'ROUTER' }),
   I('INFO-8', 'ESIM', { opt: 'SELL,AIRPORT', none: 'DRIVER,MONEYCHANGE' }),
   I('CAR-7', 'INCAR', { any: 'EATING,SMOKE', opt: 'EATING,SMOKE' }),
-  I('CAR-3', 'LUGGAGE', { any: 'HOWMANY,VEHICLE', opt: 'HOWMANY,VEHICLE,CHILD,PARTY', none: 'STORE,CAPACITY,BIGITEM' }),
+  I('CAR-3', 'LUGGAGE', { any: 'HOWMANY,VEHICLE', opt: 'HOWMANY,VEHICLE,CHILD,PARTY', none: 'STORE,CAPACITY,BIGITEM,BIG_GROUP' }),
   I('CAR-1', 'CAPACITY', { any: 'VEHICLE', opt: 'VEHICLE,CHILD,PARTY', none: 'NIGHT_TOUR,PRICEQ,LUGGAGE' }),
   I('CAR-4', 'CHILDSEAT', { opt: 'CHILD,RENT', none: 'LAW' }),
   I('CAR-11,CAR-4', 'CHILDSEAT,LAW', { opt: 'CHILD' }),
@@ -304,13 +307,13 @@ export const INTENTS = [
   I('CAR-6', 'PET', { opt: 'VEHICLE,INCAR' }),
   I('CHAR-9', 'CHARTER,MIN', { opt: 'HOURS' }),
   I('CHAR-3', 'NIGHTW,SURCHARGE', { opt: 'AIRPORT,TRANSFER', none: 'TOURW,DELAY,NIGHT_TOUR' }),
-  I('AIR-3', 'DELAY,FLIGHT', { none: 'TOURW,DRIVER_MISSING', opt: 'WAIT,SURCHARGE,DRIVER,CLOCK,HOURS,AIRPORT', allow: 'LIVE' }),
-  I('AIR-2', 'AIRPORT,MEETW', { opt: 'ICN,AIRPORT2,DRIVER,EXIT', none: 'TOURW,DEST_ICN,NIGHT_TOUR,DRIVER_MISSING' }),
+  I('AIR-3', 'DELAY,FLIGHT', { said: true, none: 'WEEKDAY,DATE,MONTH,TOURW,DRIVER_MISSING', opt: 'WAIT,SURCHARGE,DRIVER,CLOCK,HOURS,AIRPORT', allow: 'LIVE' }),
+  I('AIR-2', 'AIRPORT,MEETW', { opt: 'ICN,AIRPORT2,DRIVER,EXIT', none: 'DROPW,TOURW,DEST_ICN,NIGHT_TOUR,DRIVER_MISSING' }),
   I('AIR-4', 'NAMEBOARD', { opt: 'AIRPORT,PRICEQ,WAIT', none: 'MEETW,LIVE' }),
   I('AIR-1', 'WHICH_AIRPORT', { opt: 'AIRPORT,AIRPORT2,TRANSFER,PLACE_OTHER,BUSAN' }),
   I('AIR-6', 'DRIVETIME,ICN', { opt: 'AIRPORT,DEST_ICN,WEEKDAY,CLOCK,ROUTE', allow: 'OUTBOUND', none: 'TOURW,AIRPORT2,PLACE_OTHER,BUSAN,GYEONGJU,DANYANG' }),
   I('AIR-9', 'DRIVETIME,AIRPORT2', { opt: 'AIRPORT,DEST_ICN,WEEKDAY,CLOCK,BUSAN,ROUTE', allow: 'OUTBOUND', none: 'TOURW,JEJU,ICN,PLACE_OTHER,GYEONGJU,DANYANG' }),
-  I('AIR-7', 'LEAVEHOTEL', { any: 'FLIGHT,AIRPORT,ICN', opt: 'FLIGHT,AIRPORT,ICN,CLOCK,WEEKDAY,DEST_ICN', allow: 'OUTBOUND', none: 'AIRPORT2,PLACE_OTHER,FAR' }),
+  I('AIR-7', 'LEAVEHOTEL', { any: 'FLIGHT,AIRPORT,ICN', opt: 'FLIGHT,AIRPORT,ICN,CLOCK,WEEKDAY,DEST_ICN', allow: 'OUTBOUND', none: 'AIRPORT2,PLACE_OTHER,FAR,FROM_AIRPORT' }),
   I('AIR-8', 'WHICH_TERMINAL', { opt: 'AIRPORT,ICN,AIRLINE,TICKET', none: 'DRIVER,EXIT' }),
   I('FOOD-1', 'MEAL,INCLUDED', { opt: 'TOURW', none: 'TICKET,NIGHT_TOUR' }),
   I('TOUR-2', 'INCLUDED', { any: 'TICKET,TOURW', opt: 'TICKET,MEAL,NAMI,TOURW', none: 'VAT,TIP,NIGHT_TOUR,HANBOK,CABLECAR' }),
@@ -320,7 +323,7 @@ export const INTENTS = [
   I('TOUR-29', 'DMZ,NKOREA', { none: 'GANGHWA' }),
   I('TOUR-17', 'HANBOK', { any: 'RENT,PRICEQ', opt: 'RENT,PRICEQ' }),
   I('TOUR-16', 'NIGHT_TOUR', { any: 'SHARED,GROUPSIZE', opt: 'SHARED,GROUPSIZE,CAPACITY' }),
-  I('MEET-2,MEET-4', 'NIGHT_TOUR,MEETW', { opt: 'EXIT,DEST_ICN' }),
+  I('MEET-2,MEET-4', 'NIGHT_TOUR,MEETW', { opt: 'EXIT,DEST_ICN', none: 'DROPW' }),
   I('TOUR-24', 'NIGHT_TOUR,WALK', {}),
   I('TOUR-26', 'SKYWALK', { any: 'WEEKDAY,OPENQ', opt: 'WEEKDAY,OPENQ,DANYANG' }),
   I('TOUR-27', 'DANYANG,WALK', {}),
@@ -332,12 +335,12 @@ export const INTENTS = [
   I('INFO-3', 'LEGIT', { opt: 'COMPANY,PAY', none: 'TAXI,DRIVER,GUIDE,TIP' }),
   I('MEET-3', 'DRIVER_DETAILS,WHEN', {}),
   I('INFO-5', 'BOTQ', { none: 'PERSON,PLANNER,SUBSCRIPTION' }),
-  I('INFO-1', 'HOURSQ', { none: 'SHOPS,OPENQ,DRIVER' }),
+  I('INFO-1', 'HOURSQ', { none: 'SHOPS,OPENQ,DRIVER,PALACE,NTOWER,SKYWALK,LOCKER,FERRY' }),
   I('SHOW-2', 'CONCERT,TICKET', { opt: 'SELL,VEHICLE' }),
   I('SHOW-1', 'CONCERT,TRANSFER', { opt: 'AFTERSHOW,VEHICLE,DEST_ICN,ROUTE', none: 'TICKET' }),
   I('SHOW-3', 'CONCERT,WAIT', { opt: 'AFTERSHOW,VEHICLE,DRIVER', none: 'TICKET,DRIVER_MISSING' }),
   I('SHOW-6', 'CONCERT,MEETW', { opt: 'AFTERSHOW,VEHICLE,DRIVER', none: 'TICKET,DRIVER_MISSING' }),
-  I('TOUR-3', 'GUIDE', { opt: 'DRIVER,PRICEQ,LANGUAGE,ADD,SHARED,SURCHARGE', none: 'TIP,EXPLAIN,OTHERLANG' }),
+  I('TOUR-3', 'GUIDE', { opt: 'DRIVER,PRICEQ,LANGUAGE,ADD,SHARED,SURCHARGE', none: 'WHEN,TIP,EXPLAIN,OTHERLANG' }),
   I('TOUR-22,TOUR-3', 'EXPLAIN', { any: 'DRIVER,GUIDE,SIGHTS', opt: 'DRIVER,GUIDE,SIGHTS' }),
   I('TOUR-4', 'DRIVER,LANGUAGE', { none: 'OTHERLANG,GUIDE' }),
   I('TOUR-20', 'SOLO', { opt: 'SHARED,TOURW,PRICEQ,PAY,PERPERSON' }),
@@ -348,8 +351,8 @@ export const INTENTS = [
   I('CHAR-11', 'LAYOVER', { opt: 'ICN,AIRPORT,BUSAN,HOURS,CLOCK,TOURW,SHARED,PARTY,WEEKDAY', allow: 'SOON' }),
   I('MEET-6', 'DIFFDROP', { any: 'TRANSFER,DROPW', none: 'PICKUP', opt: 'AIRPORT,TRANSFER,BUSAN,TOURW' }),
   // these always go with the team
-  I('CAR-12', 'LOST', { any: 'INCAR,ITEM', opt: 'INCAR,VEHICLE,ITEM,DRIVER', allow: 'LIVE,REPORT', none: 'CHILD' }),
-  I('MEET-5', 'DRIVER_MISSING', { opt: 'DRIVER,AIRPORT,EXIT,WAIT,CLOCK,VEHICLE', allow: 'LIVE' }),
+  I('CAR-12', 'LOST', { said: true, any: 'INCAR,ITEM', opt: 'INCAR,VEHICLE,ITEM,DRIVER', allow: 'LIVE,REPORT', none: 'CHILD' }),
+  I('MEET-5', 'DRIVER_MISSING', { said: true, opt: 'DRIVER,AIRPORT,EXIT,WAIT,CLOCK,VEHICLE', allow: 'LIVE,DRIVER_LATE,WHEREIS', none: 'WEEKDAY,DATE,MONTH' }),
   // answers of support-manual-wide.js
   I('PAY-9', 'CHINAPAY', { opt: 'PAY,PAYM,WECHAT', none: 'LOST,SHOPS,INKOREA' }),
   I('PAY-9', 'WECHAT,PAY', { opt: 'PAYM,CHINAPAY', none: 'LOST,SHOPS,INKOREA' }),
@@ -368,7 +371,7 @@ export const INTENTS = [
   I('MEET-8', 'AIRBNB', { any: 'TRANSFER,PICKUP', opt: 'TRANSFER,MEETW,STAYING,DEST_ICN', none: 'FAR,PLACE_OTHER,PRICEQ,LUGGAGE,NIGHT_TOUR' }),
   I('AIR-12', 'SPLIT', { any: 'TRANSFER,SHARED,PICKUP,TOGETHER', opt: 'AIRPORT,ICN,TRANSFER,SHARED,WHICH_TERMINAL,FLIGHT', none: 'NIGHT_TOUR,AIRLINE' }),
   I('AIR-14', 'AIRPORT,DRIVER,FIRST', { any: 'MONEYCHANGE,ESIM', opt: 'MONEYCHANGE,ESIM,MEETW,ICN,SELL,WAIT', none: 'LOST' }),
-  I('INFO-26', 'NOWHATSAPP', { opt: 'DRIVER' }),
+  I('INFO-26', 'NOWHATSAPP', { said: true, opt: 'DRIVER' }),
 ];
 
 // The fixed price of a day tour: only by its name, with a word for a tour and a word for the price, and nothing that makes it another product.
