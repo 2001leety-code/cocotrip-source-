@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   operator: [] as { category: string; text: string; options: any }[],
   bot: [] as string[],
   mails: [] as string[],
+  onMail: (() => {}) as () => void,
   notify: (async () => ({ ok: true })) as (channel: string, text: string) => Promise<any>,
 }));
 
@@ -23,7 +24,7 @@ vi.mock('../../api/_shared/cron-auth.js', () => ({ verifyCronRequest: async () =
 vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn(async () => {}) }));
 vi.mock('../../api/_shared/dispatch-sweep.js', () => ({ sweepExpiredDispatches: vi.fn(async () => ({})) }));
 vi.mock('../../api/_shared/ip-rate-limit.js', () => ({ checkIpRateLimit: async () => ({ ok: true }), getClientIp: () => '127.0.0.1' }));
-vi.mock('../../api/_send-email.js', () => ({ sendEmail: vi.fn(async ({ to }: any) => { h.mails.push(to); return { ok: true }; }) }));
+vi.mock('../../api/_send-email.js', () => ({ sendEmail: vi.fn(async ({ to }: any) => { h.mails.push(to); h.onMail(); return { ok: true }; }) }));
 vi.mock('../../api/_shared/operator-alerts.js', () => {
   const send = vi.fn(async (category: string, text: string, options: any = {}) => { h.operator.push({ category, text, options }); return { ok: true }; });
   return { notifyOperator: send, notifyOperatorLong: send };
@@ -207,6 +208,18 @@ describe('캘린더에서 취소한 예약의 손님에게는 메일이 가지 �
     expect(db.updated.map((u) => u.id)).toEqual(['LIVE', 'SHOWN']);
     expect(JSON.stringify(out.body.matched)).not.toContain('gone');
   });
+
+  it.each([
+    ['투어 4일 전 안내', refundReminder, '2026-12-30'],
+    ['후기 부탁', reviewRequest, '2026-12-25'],
+  ] as const)('%s: 앞 손님께 보내는 사이 취소한 예약에도 가지 않는다', async (_name, handler, tourDate) => {
+    const rows = { A: booking({ tourDate, payerEmail: 'a@example.invalid' }), B: booking({ tourDate, payerEmail: 'b@example.invalid' }), C: booking({ tourDate, payerEmail: 'c@example.invalid' }) };
+    h.db = noCompositeIndexDb({ bookings: rows });
+    h.onMail = () => { rows.B = { ...rows.B, adminStatus: 'cancelled' }; rows.C = { ...rows.C, status: 'REFUNDED' }; };
+    const out = await call(handler).finally(() => { h.onMail = () => {}; });
+    expect(out.body).toMatchObject({ sentCount: 1, errorCount: 0 });
+    expect(h.mails).toEqual(['a@example.invalid']);
+  });
 });
 
 describe('플랜 신고', () => {
@@ -220,22 +233,12 @@ describe('플랜 신고', () => {
     expect(h.db.added[0].data).toMatchObject({ planId: 'plan-1', userEmail: 'a@example.invalid', status: 'open' });
   });
 
-  it('24시간 안의 같은 신고만 막는다', async () => {
-    h.db = noCompositeIndexDb(before(ts(NOW - 23 * 3_600_000)));
-    expect((await post({ userEmail: 'a@example.invalid' })).body).toMatchObject({ code: 'DUPLICATE_REPORT' });
-    expect(h.db.added).toHaveLength(0);
-
-    h.db = noCompositeIndexDb(before(ts(NOW - 25 * 3_600_000)));
-    expect((await post({ userEmail: 'a@example.invalid' })).status).toBe(200);
+  it('같은 플랜·메일로 이미 신고가 있어도 없을 때와 똑같이 답하고 저장한다(누가 신고했는지 드러내지 않는다)', async () => {
+    h.db = noCompositeIndexDb({});
+    const fresh = await post({ userEmail: 'a@example.invalid' });
     h.db = noCompositeIndexDb(before(ts(NOW - 3_600_000)));
-    expect((await post({ userEmail: 'other@example.invalid' })).status).toBe(200);
-  });
-
-  it('중복 확인이 실패해도 신고는 저장한다', async () => {
-    const real = noCompositeIndexDb({});
-    h.db = { collection: () => { const q: any = { where: () => q, limit: () => q, get: async () => { throw new Error('boom'); }, add: real.collection('plan_complaints').add }; return q; } };
-    expect((await post({ userEmail: 'a@example.invalid' })).status).toBe(200);
-    expect(real.added).toHaveLength(1);
+    expect(await post({ userEmail: 'a@example.invalid' })).toEqual(fresh);
+    expect(h.db.added).toHaveLength(1);
   });
 
   it('답하기 전에 알림을 기다리고, 알림이 실패해도 접수로 답한다', async () => {

@@ -21,11 +21,13 @@ import { aggregateDecisionSummary, isObsoleteDecision, DECISION_COLLECTION, DECI
 import { aggregateApiUsage } from '../_shared/apiPricing.js';
 import { mergeOpsV1IntoBriefing } from '../_shared/opsBriefingBridge.js';
 import { verifyCronRequest } from '../_shared/cron-auth.js';
+import { monthlyBooksForBriefing } from '../_shared/monthly-books.js';
 import { hasExplicitTestSignal } from '../_shared/booking-test-flags.js';
 import { SHARED_TOUR, isSharedTourGuest, isSharedTourProduct } from '../_shared/shared-tour.js';
 import { bookingPickupTime } from '../_shared/pickup-time.js';
 import { productDisplayLabel } from '../_shared/pricing.js';
 import { isCancelledByAdmin } from '../_shared/admin-cancelled.js';
+import { collectDateWatch } from '../_shared/dateWatch.js';
 import { isUnassigned } from './dispatch-reminder.js';
 import { collectOperatorTodo, groupOperatorTodo } from './operator-todo-reminder.js';
 
@@ -108,7 +110,7 @@ export function buildSharedTourLines(bookingDocs = [], dayISOs = []) {
 
 /**
  * 아침 한 통. 0건인 줄은 쓰지 않는다.
- * @param {object} extra { trips, sharedTourLines, todoGroups, draftCount }
+ * @param {object} extra { trips, sharedTourLines, todoGroups, draftCount, dateWatch }
  */
 export function buildMessage(agg, rate, marketing, decisions, apiCost, failedSections, ops, extra) {
   const { revenue, trends, byProduct, aiPlanner, newUsers, errors, customer, window } = agg;
@@ -177,15 +179,19 @@ export function buildMessage(agg, rate, marketing, decisions, apiCost, failedSec
     if (opsTotal === 0 || Number(decisions.queueTotal) > 0) decisionLink = true;
   }
 
-  const rest = [];
+  const rest = [...((extra && extra.monthlyBooks) || [])]; // 📒 지난달 장부 (1일·8일, monthly-books.js)
   if (draftCount > 0) { rest.push(`🗂 SNS 글 초안 <b>${draftCount}건</b>`); decisionLink = true; }
   // AI 사용료는 $1 넘을 때만(몇 센트를 매일 적지 않는다).
   if (apiCost && apiCost.totalUsd >= 1) rest.push(`💸 이번달 AI 사용료 <b>${fmtUsd(apiCost.totalUsd)}</b> (${fmtKrw(apiCost.totalUsd, rate)})`);
   if (failed.length) rest.push(`⚠️ 못 불러온 것: ${failed.map(esc).join(', ')} (0건이라는 뜻이 아니에요)`);
 
   if (quietYesterday && failed.length === 0) yesterday.unshift('어제는 새 예약·가입·문의·오류가 없었어요.');
+  // 🗓 곧 끝나거나 낡는 것 (dateWatch.js)
+  const { lines: watchLines = [], privacy = null } = (extra && extra.dateWatch) || {};
+  const watch = [...(privacy ? [esc(privacy)] : []), ...(watchLines.length ? ['🗓 곧 끝나거나 다시 볼 것', ...watchLines.map((line) => `  · ${esc(line)}`)] : [])];
+
   const L = ['☀️ <b>코코트립 아침 요약</b>', `📅 ${dayLabelKST(window.todayStartMs)}`];
-  for (const part of [today, yesterday, todo.length ? ['📌 챙길 일', ...todo] : [], rest]) if (part.length) L.push('', ...part);
+  for (const part of [today, yesterday, todo.length ? ['📌 챙길 일', ...todo] : [], watch, rest]) if (part.length) L.push('', ...part);
   L.push('', decisionLink ? '🌐 cocotripkr.com/admin/decisions' : '🌐 cocotripkr.com/admin');
   return L.join('\n');
 }
@@ -217,6 +223,9 @@ export async function morningBriefingTask(options = {}) {
 
   const todayISO = isoKST(todayStartMs);
   const nextDays = [0, 1, 2].map((d) => isoKST(todayStartMs + d * 24 * 3600 * 1000));
+
+  // 📒 지난달 장부 — 1일과 8일에만 읽는다. 다른 조회와 같이 시작하고, 오류가 나거나 느려도 나머지 요약은 그대로 간다.
+  const booksRead = monthlyBooksForBriefing(db, todayISO);
 
   const [bk, pl, us, er, cs, dq, au, tb, tm, td, st] = await Promise.allSettled([
     db.collection('bookings').where('createdAt', '>=', sinceTrend).get(),                                  // 추세용 ~한달치
@@ -270,11 +279,19 @@ export async function morningBriefingTask(options = {}) {
     failed.push('챙길 일');
   }
 
+  // 🗓 곧 끝나거나 낡는 것 — 던지지 않는다. 못 읽은 표는 "못 불러온 것" 에 남는다.
+  extra.dateWatch = await collectDateWatch(db, todayISO, now.getTime());
+  failed.push(...extra.dateWatch.failed);
+
   // 마케팅 — graceful (네트워크).
   const marketing = await fetchMarketingMetrics(yStartMs, todayStartMs).catch((e) => ({ skipped: true, reason: (e && e.message) || 'error' }));
 
   let rate = FALLBACK_RATE;
   try { const r = await getUsdToKrwRaw(); if (Number.isFinite(r) && r > 0) rate = r; } catch { /* fallback */ }
+
+  const books = await booksRead; // 못 읽은 것은 "못 불러온 것" 에 남는다
+  extra.monthlyBooks = books.lines;
+  failed.push(...books.failed);
 
   const msg = buildMessage(briefing.agg, rate, marketing, briefing.decisions, apiCost, failed, briefing.ops, extra);
   const result = await notifyOperatorLong('todo', msg, { skipPrefix: true });

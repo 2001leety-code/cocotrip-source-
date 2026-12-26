@@ -14,7 +14,7 @@ const DEFAULT_DAYS = 30; // 보관 일수 설정까지 없어졌을 때. 운영�
 
 export async function ownerAlertRetentionSweepTask({ env = process.env, now = Date.now, loadDb } = {}) {
   if (env.VERCEL_ENV !== 'production') return { ok: true, code: 'RETENTION_NOT_ACTIVE', removed: 0 };
-  const days = Number(String(env.OWNER_NOTIFICATION_RETENTION_DAYS ?? '').trim());
+  const days = Number(String(env.OWNER_NOTIFICATION_RETENTION_DAYS || '').trim());
   const keepMs = Math.max((Number.isInteger(days) && days >= 1 && days <= 90 ? days : DEFAULT_DAYS) * 86_400_000, OWNER_ALERT_FRESH_MS);
   const started = now();
   const more = () => now() - started < BUDGET_MS;

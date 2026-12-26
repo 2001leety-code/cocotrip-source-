@@ -13,6 +13,7 @@
 
 import { isPreviewSuppressed, sheetsSuppressedReceipt } from './_shared/preview-notification-policy.js';
 import { concertVanDriverLines } from './_shared/concert-van.js';
+import { sheetDateYmd } from './_shared/privacy-retention.js';
 
 const SHEETS_BASE_URL = 'https://sheets.googleapis.com/v4/spreadsheets';
 const SHEET_NAME = '시트1';
@@ -316,6 +317,31 @@ export async function updateBookingStatus(transactionId, status) {
   if (updateData.error) throw new Error(`상태 업데이트 실패: ${updateData.error.message}`);
   console.log('[google-sheets] 상태 업데이트:', transactionId, '→', status);
   return true;
+}
+
+// ── 투어날짜(F열) 읽기 ─────────────────────────────────────────────────
+/** 날짜 하나만 적힌 칸의 날짜. "12-01 ~ 12-03" 처럼 덧붙인 글이나 시각이 있으면 null. */
+const DATE_ONLY = /^\d{4}\s*[-./]\s*\d{1,2}\s*[-./]\s*\d{1,2}\.?$/;
+const tourDateCell = (value) => (Number.isInteger(value) || DATE_ONLY.test(String(value ?? '').trim()) ? sheetDateYmd(value) : null);
+
+/**
+ * 예약번호(N열)가 같은 줄의 투어날짜와 메모. F~R열만 읽는다(이름·메일·전화 칸은 빼고). 읽기만 한다.
+ * F열을 고치는 함수는 일부러 없다(sheet-date-sync.js 머리 글).
+ * @returns {Promise<{ state: 'found', date: string|null, memo: string } | { state: 'not_found'|'duplicate' }>} 읽기 실패는 throw.
+ */
+export async function readBookingSheetDate({ transactionId, signal }) {
+  const spreadsheetId = sheetIdOrSkip();
+  const key = String(transactionId || '').trim();
+  if (!key) return { state: 'not_found' };
+  const accessToken = await getAccessToken();
+  const res = await fetch(
+    `${SHEETS_BASE_URL}/${spreadsheetId}/values/${encodeURIComponent(`${SHEET_NAME}!F:R`)}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`,
+    { headers: { Authorization: `Bearer ${accessToken}` }, signal }
+  );
+  if (!res.ok) throw Object.assign(new Error(`SHEETS_READ_${res.status}`), { code: `SHEETS_READ_${res.status}` });
+  const rows = ((await res.json()).values || []).filter((cells) => String(cells[8] || '').trim() === key); // cells: 0=F 투어날짜 · 8=N 예약번호 · 12=R 메모
+  if (rows.length !== 1) return { state: rows.length ? 'duplicate' : 'not_found' };
+  return { state: 'found', date: tourDateCell(rows[0][0]), memo: String(rows[0][12] || '') };
 }
 
 // ── 어제 예약 데이터 읽기 (일일 리포트용) ────────────────────────────────
