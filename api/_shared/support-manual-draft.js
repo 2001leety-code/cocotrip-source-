@@ -81,7 +81,7 @@ const CHAT = { en: 'Please write to us any time you have a question.', ko: '궁�
 export const DIETARY = /halal|vegan|peanut|shellfish|(?:can ?not|can['’]?t) eat|못 먹|食べられ|不能吃|vegetarian|allerg|alergi|gluten|c(?:o?e)liac|lactose|kosher|pork|할랄|비건|채식|알레르기|알러지|글루텐|유당|돼지고기|ハラール|ハラル|ヴィーガン|ビーガン|ベジタリアン|アレルギー|グルテン|乳糖|豚肉|清真|素食|纯素|純素|过敏|過敏|麸质|猪肉|豬肉/i;
 export const FOOD_ENTRY = 'FOOD-2';
 // Money back and date changes: whatever the model picked, staff must check the product and the reason before sending.
-const REFUND_ENTRY = /^(?:CXL|CHG)-|^(?:TOUR-16|SHOW-4|SHOW-5|CHAR-8|PAY-2|PLAN-2|PLAN-3)$/;
+const REFUND_ENTRY = /^(?:CXL|CHG)-|^(?:TOUR-16|TOUR-47|TOUR-48|AIR-11|PAY-10|SHOW-4|SHOW-5|CHAR-8|PAY-2|PLAN-2|PLAN-3)$/;
 
 /**
  * @param {{ raw: string, entries: Array<{id: string, en: string, ko: string, ja: string, zh: string}>, customerText: string, channel?: string }} input

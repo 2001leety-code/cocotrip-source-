@@ -14,6 +14,7 @@ import {
 import { whatsappAutoReplyWatch } from '../../api/_crons/inquiry-response-sweep.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from '../../api/_shared/external-inbox-reply-workflow.js';
 import { CHANGE, chatFailureReply, EMERGENCY_BLOCK, HANDOFF_REPLY, loadChatEntries, namesPersonalMatter, WHILE_WAITING } from '../../api/_shared/support-chat.js';
+import { LOCAL_NOTE } from '../../api/_shared/whatsapp-local-answer.js';
 import { discordSafeText } from '../../api/_shared/discord-safe-text.js';
 import { RUNTIME_FLAG_KEYS } from '../../api/_shared/runtime-flags.js';
 import { sessionDocId, SESSION_DURATION_MS } from '../../api/_shared/whatsapp-support-sessions.js';
@@ -320,19 +321,71 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
       expect(context.alerts[0], text).toContain(AUTO_ALERT_REASONS.personal);
       expect(context.rows()[1], text).toMatchObject({ personal: true });
     }
-    // No exceptions: the same words in a harmless question, our own link, a date in figures or a flight number go to a person too.
+    // No exceptions: the same words in a harmless question, our own link, a date in figures or a flight number reach no AI and a person reads them too.
+    // Some of them are answered by our own code (whatsapp-local-answer.js). Then the alert says so.
     for (const text of ['Will the driver contact me?', 'What is your phone number?', '기사님이 언제 연락 주시나요?', 'Do I need an ID card?', '카카오페이로 결제 되나요?', '可以用微信或者支付宝付款吗？', '運転手の電話番号は教えてもらえますか', '온라인으로 예약하나요?', 'can we add an English guide?',
       'Is https://www.cocotripkr.com/tours/dmz open?', 'We land 2027-01-05', 'Flight KE1234 lands at 5pm', 'sunny.kim is me', 'sunny88 here', '제 친구 추가해 주세요', '搜索 sunnykim', 'text sunnykim', 'My IGID is sunnykim', '我的IGID是sunnykim', '私のIDharukaです', '私のidharukaです', 'myid sunnykim', 'IGharuka', 'my x is sunnykim', 'katalk sunnykim', '加v sunnykim', '薇信 sunnykim', 'write to me, sunnykim', 'dm sunnykim', 'myigid: sunnykim', 'MyLineId: haruka', '我的insid是sunnykim', 'Please PM sunnykim', 'PM: driver', 'myusername: sunnykim', 'MyUsername: driver', 'I am sunnykim', '제 인스 홍길동', '제 사용자명은 K-POP이에요', '私のユーザ名はK-POPです', '私のユーザ名はWi-Fiです', '제 이름은 WiFi', '我叫 wifi', '저 wifi 예요', '제 ㅋㅌ sunny', '我的賬號是kpop-vip', '我的帐號是vip', '계정은 vip 예요', 'kpop-vip 예요', '我的電话是 card', 'my app: driver', '垢は さくら', '我的网名是小明', '홍길동으로 검색', 'known as sunny', '微 sunny', '저는 happy sunny 예요', 'Group of 4 pm me on Snap: sunny', '4pm me, sunny', 'on snap: sunny', '我的ins是sunny.88', 'ins sunny', 'sunny-88', 'my whats is sunny', 'sunnykim', '저는 sunnykim 이에요', 's u n n y', 'Меня зовут Анна', '私のアカ名はWiFi', '私のアカ名はWiFi。', '私のアカ名は「WiFi」です。', '私は『wifi』', 'WiFiって言います', 'WiFiと申します', '「WiFi」です', '我叫 wifi。', '我叫“wifi”！', '我是《wifi》', '저는 “wifi”', '제 이름은 (wifi)…', 'wifi라고 해요', "저 'wifi'입니다", 'DMZ 투어는 WiFi 되나요?', 'seats for sunnykim7']) {
       const context = setup();
       await context.ask(text);
       expect([...context.prompts, ...context.translations], text).toHaveLength(0);
-      expect(context.alerts[0], text).toContain(AUTO_ALERT_REASONS.personal);
+      expect([AUTO_ALERT_REASONS.personal, AUTO_ALERT_REASONS.local].some(reason => context.alerts[0].includes(reason)), text).toBe(true);
     }
     for (const text of ['Is there WiFi in the van?', 'We are 7 adults and 2 kids, one van?', 'Can you pick us up at 10:30?', '투어는 몇 시에 끝나요?', 'ホテルまで送ってもらえますか', '几点出发？', 'Can we book online?', 'Does the DMZ tour end at 5 pm?', "We're 4 adults, isn't it too cold in January?", 'Is the pickup at 10am from Hongdae or Myeongdong?', 'DMZ 투어 때 WiFi 되나요?', 'いいね、KTXの駅まで送迎できますか', '인스파이어 리조트에서 타나요?', '10pm에 끝나나요? ㅋㅋㅋ ㅎㅎ', '와이파이 되나요 ㅠㅠ', 'バンにWi-Fiはありますか', '15号有DMZ行程吗', '一共10kg的行李可以吗', 'Can the guide tell us about it, we have a kid?']) {
       const context = setup();
       await context.ask(text);
       expect(context.prompts, text).toHaveLength(1);
     }
+  });
+  it('a clear question that no AI may read is answered by our own code, marked, and the team is told', async () => {
+    const context = setup();
+    await context.ask('Can I fly my drone at Nami island? its a DJI mini');
+    expect([...context.prompts, ...context.translations]).toHaveLength(0);
+    expect(context.sent).toHaveLength(1);
+    expect(context.sent[0].text).toContain(byId.get('TOUR-46')?.en);
+    expect(context.sent[0].text).toContain(LOCAL_NOTE.en);
+    expect(context.sent[0].text).toContain(AUTO_INTRO.en);
+    expect(context.alerts).toEqual([expect.stringContaining(AUTO_ALERT_REASONS.local)]);
+    expect(context.rows()).toMatchObject([{ status: 'sent', needsStaff: true, reason: 'local', entries: ['TOUR-46'], menu: [], personal: true, gap: false }]);
+    expect(context.rows()[0].textKo).toContain(byId.get('TOUR-46')?.ko);
+  });
+  it('a question that is only half understood gets a numbered list, and the number brings the answer without an AI', async () => {
+    const context = setup();
+    await context.ask('We stay at the Zerqon hotel, how many suitcases fit in the van?');
+    expect(context.rows()).toMatchObject([{ status: 'sent', reason: 'personal', menu: ['CAR-3'] }]);
+    expect(context.sent[0].text).toContain(HANDOFF_REPLY.en);
+    expect(context.sent[0].text).toMatch(/\n1\. How many suitcases fit\n/);
+    expect(context.sent[0].text).not.toContain(byId.get('CAR-3')?.en);
+    context.advance(60_000);
+    await context.ask('1');
+    expect([...context.prompts, ...context.translations]).toHaveLength(0);
+    expect(context.sent[1].text).toContain(byId.get('CAR-3')?.en);
+    // Only the first message called the team.
+    expect(context.alerts).toEqual([expect.stringContaining(AUTO_ALERT_REASONS.personal)]);
+  });
+  it('a number counts as a choice only for the list just sent, for 30 minutes, and only when it is on the list', async () => {
+    for (const [text, minutes] of [['1', 31], ['2', 1], ['1 van', 3]] as const) {
+      const context = setup();
+      await context.ask('We stay at the Zerqon hotel, how many suitcases fit in the van?');
+      context.advance(minutes * 60_000);
+      await context.ask(text);
+      expect(context.sent[1].text, text).not.toContain(byId.get('CAR-3')?.en);
+    }
+    const context = setup();
+    await context.ask('Is there WiFi in the van?');
+    await context.ask('1');
+    expect(context.prompts).toHaveLength(2);
+  });
+  it('a list that says "our team reads it" does not go out when the team was not told', async () => {
+    const context = setup({ alertOk: false });
+    await context.ask('We stay at the Zerqon hotel, how many suitcases fit in the van?');
+    expect(context.sent[0].text).not.toMatch(/our team reads|1\. How many/);
+    expect(context.rows()).toMatchObject([{ menu: [], alertOwed: true }]);
+  });
+  it('health and diet never reach that code: their fixed answer stays', async () => {
+    const context = setup();
+    await context.ask('My mother is diabetic, how many suitcases fit in the van?');
+    expect(context.sent[0].text).not.toContain(byId.get('CAR-3')?.en);
+    expect(context.rows()).toMatchObject([{ reason: 'personal', menu: [] }]);
   });
   it('what follows within two minutes stays out too: an account can come in two messages', async () => {
     for (const first of ['myLINEID:', '제 ㅋㅌ:', '제 ㅋㅌ은', 'We stay at the Zerqon hotel', 'find me here']) {
