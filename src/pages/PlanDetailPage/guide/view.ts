@@ -1,0 +1,825 @@
+// 하루 안내의 화면들: 하루 수첩 → 가는 길(도로 표지판·택시·기차) → 도착한 곳. 한 화면에 빨간 단추는 하나.
+// 방향을 모르므로 화살표는 그리지 않는다. 짐작한 시간에는 "약"을 붙이고, 모르는 것은 비워 둔다.
+import { haptic } from '@/lib/haptic';
+import { KOGL_PHOTO_SOURCE_URL } from '@/lib/koglPhotos';
+import { prefersReducedMotion } from '@/lib/motion';
+import { GUIDE_BIG_WORDS, GUIDE_COPY, placeWhisper } from './copy';
+import { BEAT, EASE, createClock, make, mix, setStyle } from './engine';
+import { icon, ringPath, type IconName } from './icons';
+import { naverHref } from './mapLinks';
+import { FONT, STAGE_W as W, fitText, makeCard, mixRect, slotLabelSize, slotRect, textWidth, type Card, type Rect } from './paper';
+import { createStamps, readOwnPhoto, removeOwnPhoto, shrinkPhoto, writeOwnPhoto } from './store';
+import type { GuideLeg, GuidePhoto, GuidePlace, GuidePlan } from './types';
+
+const INK = '#2b2a28';
+const CREAM = '#f4efe7';
+const GREEN = '#1c6b57';
+const STAMP_TURN = [-14, 8, 22, -6, 13, -20];
+const TAPES = [[34, 58, -6], [58, 70, 3], [50, 52, -9], [22, 64, 5], [66, 56, -3], [40, 72, 8]];
+
+export interface GuideSpot { screen: 'board' | 'way' | 'here'; day: number; stop: number }
+export interface GuideViewOptions {
+  guide: GuidePlan;
+  /** 처음 펼칠 자리. */
+  at: GuideSpot;
+  onMove?: (spot: GuideSpot) => void;
+  /** 전체 일정(지금까지의 긴 화면)으로. */
+  onFullPlan: () => void;
+}
+export interface GuideView { destroy: () => void }
+
+export function mountGuide(root: HTMLElement, { guide, at, onMove, onFullPlan }: GuideViewOptions): GuideView {
+  const copy = GUIDE_COPY[guide.lang];
+  const stamps = createStamps(guide.planId);
+  let still = false;
+  const clock = createClock(() => still || prefersReducedMotion());
+  const { tween, rest } = clock;
+  const off: (() => void)[] = [];
+  const listen = (target: EventTarget, type: string, run: (e: Event) => void, options?: AddEventListenerOptions | boolean) => {
+    target.addEventListener(type, run, options);
+    off.push(() => target.removeEventListener(type, run, options));
+  };
+
+  let H = 844;
+  let dayAt = Math.min(Math.max(0, at.day), Math.max(0, guide.days.length - 1));
+  let spot: GuideSpot = { ...at, day: dayAt };
+  let busy = false;
+  let closed = false;
+  let flying: Card | null = null;
+  let closeSheet: (() => void) | null = null;
+
+  // ── 무대 ──
+  const phone = make(root, { cls: 'pg-phone' });
+  const stage = make(phone, { cls: `pg-stage${guide.lang === 'en' ? '' : ' pg-cjk'}`, attrs: { lang: guide.lang === 'zh' ? 'zh-Hans' : guide.lang } });
+  const heading = make(stage, { tag: 'h1', cls: 'pg-sr', attrs: { tabindex: '-1' } });
+  const world = make(stage, { cls: 'pg-lay pg-world' });
+  const air = make(stage, { cls: 'pg-lay pg-air', attrs: { 'aria-hidden': 'true' } });
+  const ui = make(stage, { cls: 'pg-lay pg-ui' });
+  const bar = make(stage, { cls: 'pg-bar' });
+  const note = make(stage, { cls: 'pg-note', attrs: { role: 'status' } });
+
+  function size() {
+    const wide = root.clientWidth > 700;
+    // 가로로 눕힌 폰이나 아주 낮은 화면은 줄이지 않고 위아래로 민다.
+    const width = wide ? Math.min(390, Math.max(320, ((root.clientHeight - 24) * 390) / 844)) : root.clientWidth;
+    const scale = width / W;
+    H = Math.max(600, (wide ? Math.min(root.clientHeight - 24, 844 * scale) : root.clientHeight) / scale);
+    phone.classList.toggle('pg-wide', wide);
+    setStyle(phone, { width, height: H * scale });
+    setStyle(stage, { height: H, transform: `scale(${scale})` });
+  }
+
+  const day = () => guide.days[dayAt];
+  const stopAt = (i: number): { place: GuidePlace; leg: GuideLeg } | null => {
+    const d = day();
+    if (i < d.places.length) return { place: d.places[i], leg: d.legs[i] };
+    return i === d.places.length ? d.home : null;
+  };
+  const count = () => day().places.length;
+  const isDone = (i: number) => { const s = stopAt(i); return Boolean(s) && stamps.has(s!.place.key); };
+  const nextStop = () => day().places.findIndex((p) => !stamps.has(p.key));
+  const photoOf = (place: GuidePlace): GuidePhoto | null => {
+    const own = readOwnPhoto(guide.planId, place.key);
+    return own ? { src: own.src, small: own.src, width: own.width, height: own.height, focus: [0.5, 0.5], credit: '', fit: 'print' } : place.photo;
+  };
+  const isMeal = (p: GuidePlace) => p.kind === 'eat' || p.kind === 'cafe';
+  const full = (): Rect => ({ x: 0, y: 0, w: W, h: H, r: 0, b: 0 });
+
+  // ── 함께 쓰는 것 ──
+  const tone = (light: boolean) => stage.classList.toggle('pg-light', light);
+  const say = (text: string) => { heading.textContent = text; };
+  const settle = (next: GuideSpot) => {
+    spot = next;
+    onMove?.(next);
+    trap(next.screen !== 'board');
+    if (!root.contains(document.activeElement) || !stage.querySelector('[role="dialog"]')) heading.focus({ preventScroll: true });
+  };
+  const clearUi = async () => {
+    const old = [...ui.children] as HTMLElement[];
+    await tween(0.16, (u) => old.forEach((n) => setStyle(n, { opacity: 1 - u })), EASE.line);
+    old.forEach((n) => n.remove());
+  };
+  /** 누른 것 하나만 한다. 움직이는 동안 또 누르면 움직임을 끝까지 보낸다. */
+  const press = (run: () => Promise<void> | void) => async () => {
+    if (busy) { clock.hurry(); return; }
+    busy = true;
+    try { await run(); } finally { busy = false; }
+  };
+  const lay = (cls: string) => { const n = make(null, { cls: `pg-lay ${cls}` }); world.insertBefore(n, world.firstChild); return n; };
+  const others = (keep: Element) => ([...world.children] as HTMLElement[]).filter((n) => n !== keep);
+
+  function drawBar(mode: 'board' | 'stop') {
+    bar.replaceChildren();
+    if (mode === 'stop') {
+      const logo = make(bar, { cls: 'pg-logo', attrs: { 'aria-hidden': 'true' } });
+      make(logo, { tag: 'img', attrs: { src: '/plan-guide/mark.webp', alt: '' } });
+      make(logo, { tag: 'span', text: 'CocoTrip' });
+      const book = make(bar, { tag: 'button', cls: 'pg-corner pg-right', attrs: { 'aria-label': copy.dayBoard } });
+      book.appendChild(icon('book'));
+      book.onclick = press(() => toBoard());
+      return;
+    }
+    const days = guide.days.length;
+    const label = make(bar, { cls: 'pg-logo' });
+    make(label, { tag: 'img', attrs: { src: '/plan-guide/mark.webp', alt: '' } });
+    make(label, { tag: 'span', text: [days > 1 ? copy.dayOf(dayAt + 1, days) : 'CocoTrip', day().date ? day().label : ''].filter(Boolean).join('  \u00B7  ') });
+    const turn = (step: number, name: string, side: string, shape: IconName) => {
+      if (!guide.days[dayAt + step]) return;
+      const b = make(bar, { tag: 'button', cls: `pg-corner ${side}`, attrs: { 'aria-label': `${name}: ${guide.days[dayAt + step].label}` } });
+      b.appendChild(icon(shape));
+      b.onclick = press(() => turnDay(dayAt + step));
+    };
+    turn(-1, copy.prevDay, 'pg-left', 'left');
+    turn(1, copy.nextDay, 'pg-right', 'right');
+  }
+
+  interface GoOptions { label: string; name: string; thumb?: GuidePlace | null; shape?: IconName; flag?: boolean; run: () => Promise<void> | void; spoken?: string }
+  function redButton({ label, name, thumb, shape, flag, run, spoken }: GoOptions): HTMLElement {
+    const b = make(ui, { tag: 'button', cls: 'pg-go' });
+    if (spoken) b.setAttribute('aria-label', spoken);
+    const pic = make(b, { cls: 'pg-thumb', attrs: { 'aria-hidden': 'true' } });
+    if (thumb) {
+      const card = makeCard(thumb, photoOf(thumb), true);
+      pic.appendChild(card.node);
+      card.set({ x: 5, y: 5, w: 66, h: 78, r: 0, b: 0 });
+    } else { pic.classList.add('pg-bare'); if (shape) pic.appendChild(icon(shape, CREAM, 'none')); }
+    make(b, { cls: 'pg-go-label', text: label });
+    const fit = fitText(name, { font: FONT.lato, width: 186, height: 40, max: 27, min: 17, lines: 2, leading: 1.05 });
+    make(b, { cls: 'pg-go-name', text: fit.lines.join('\n'), style: { fontSize: fit.size, top: fit.lines.length > 1 ? 33 : 37 } });
+    b.appendChild(icon(flag ? 'flag' : 'arrow', CREAM, 'none', `pg-nudge${flag ? ' pg-flag' : ''}`));
+    b.onclick = press(async () => {
+      haptic('tap');
+      await tween(BEAT / 4, (u) => setStyle(b, { transform: `scale(${1 - 0.04 * Math.sin(u * Math.PI)})` }), EASE.line);
+      await run();
+    });
+    return b;
+  }
+  const rise = (n: HTMLElement, wait = 0) => tween(0.5, (u) => setStyle(n, { transform: `translateY(${(1 - u) * 150}px)` }), EASE.in, wait);
+
+  // ── 1 하루 수첩 ──
+  const rectOf = (i: number) => slotRect(i, count(), H);
+  function tapeOn(parent: HTMLElement, i: number, x: number, y: number, w: number) {
+    const [left, width, turn] = TAPES[i % 6];
+    const k = Math.min(1, w / 142);
+    make(parent, { cls: 'pg-tape', style: { left: x + (left - 10) * k, top: y - 14, width: width * k, transform: `rotate(${turn}deg)` } });
+  }
+  const stampSize = (r: Rect) => Math.min(72, Math.max(34, r.h * 0.62));
+  function stampOn(parent: HTMLElement, i: number, r: Rect, x: number, y: number) {
+    const s = stampSize(r);
+    const n = make(parent, { cls: 'pg-stamp', style: { left: x + r.w - s * 0.7, top: y + r.h - s * 0.86, width: s, height: s, transform: `rotate(${STAMP_TURN[i % 6]}deg)` } });
+    n.appendChild(icon('stamp', GREEN, CREAM));
+    return n;
+  }
+  /** 수첩 한 장을 그린다. hide 번째는 비워 둔다(지금 날아오는 사진의 자리). */
+  function notebook(target: number, hide = -1): HTMLElement {
+    const d = day();
+    const page = lay('pg-hanji');
+    const allDone = count() > 0 && nextStop() < 0 && target < 0;
+    const title = allDone ? copy.whatADay : d.title;
+    const fit = fitText(title, { font: FONT.marker, width: 340, max: guide.lang === 'en' ? 46 : 34, min: 22, lines: 1 });
+    make(page, { cls: `pg-marker${allDone ? ' pg-red' : ''}`, text: title, style: { left: 24, top: 52, fontSize: fit.size } });
+    if (count() === 0) make(page, { cls: 'pg-empty', text: copy.noPlaces, style: { left: 28, top: 220, width: 334 } });
+    const list = make(page, { tag: 'ol', cls: 'pg-list', attrs: { 'aria-label': copy.dayBoard } });
+    const label = slotLabelSize(count());
+    d.places.forEach((place, i) => {
+      const r = rectOf(i);
+      if (i !== hide) {
+        const card = makeCard(place, photoOf(place), true);
+        if (!isDone(i) && i !== target) card.node.classList.add('pg-later');
+        card.set(isDone(i) ? r : { ...r, b: place.photo ? 0 : 3 });
+        page.insertBefore(card.node, list);
+      }
+      const item = make(list, { tag: 'li' });
+      const slot = make(item, { tag: 'button', cls: 'pg-slot', style: { left: r.x - 8, top: r.y - 12, width: r.w + 16, height: Math.max(44, r.h + 16 + label * 2.4) } });
+      slot.setAttribute('aria-label', [isDone(i) ? copy.aria.stamped(place.name) : place.name, place.time].filter(Boolean).join(', '));
+      if (i === target) slot.setAttribute('aria-current', 'step');
+      if (isDone(i) && i !== hide) { tapeOn(slot, i, 8, 12, r.w); stampOn(slot, i, r, 8, 12); }
+      make(slot, { cls: 'pg-count', text: String(i + 1), style: { left: -4, top: 0 } });
+      const name = fitText(place.short, { font: (px) => FONT.lato(px).replace('900', '700'), width: r.w + 22, height: label * 2, max: label, min: label * 0.8, lines: 1 });
+      make(slot, { cls: 'pg-slot-name', text: name.lines[0], style: { top: r.h + 24, fontSize: name.size } });
+      if (place.time) make(slot, { cls: 'pg-slot-time', text: place.time, style: { top: r.h + 27 + label, fontSize: label - 1 } });
+      slot.onclick = press(() => peek(i));
+    });
+    return page;
+  }
+  function ringOn(parent: HTMLElement, i: number, wait = 0) {
+    const r = rectOf(i);
+    const w = r.w + 32;
+    const h = r.h + 24;
+    const holder = make(parent, { cls: 'pg-ring', style: { left: r.x - 16, top: r.y - 13, width: w, height: h }, attrs: { 'aria-hidden': 'true' } });
+    const { svg, path } = ringPath(w, h);
+    holder.appendChild(svg);
+    return tween(0.5, (u) => { path.style.strokeDashoffset = String(1 - u); }, EASE.inOut, wait);
+  }
+
+  /** 수첩 화면. 다음 할 일을 빨간 단추 하나로 준다. */
+  async function board(): Promise<void> {
+    tone(false);
+    drawBar('board');
+    const d = day();
+    const next = nextStop();
+    say(`${d.title}. ${guide.days.length > 1 ? copy.dayOf(dayAt + 1, guide.days.length) : ''}`);
+    ui.replaceChildren();
+    air.replaceChildren();
+    flying = null;
+    const page = notebook(next);
+    others(page).forEach((n) => n.remove());
+    const link = make(ui, { tag: 'button', cls: 'pg-full', text: copy.allDetails });
+    link.onclick = () => onFullPlan();
+    const moving: Promise<void>[] = [];
+    if (next >= 0) {
+      const p = d.places[next];
+      const go = redButton({ label: next === 0 ? copy.startHere : copy.next, name: p.short, thumb: p, run: () => depart(next) });
+      moving.push(rise(go, 0.1), ringOn(ui, next, BEAT));
+    } else if (d.home && !isDone(count())) {
+      moving.push(rise(redButton({ label: copy.next, name: copy.backToStay, shape: 'rest', run: () => depart(count()) })));
+    } else if (guide.days[dayAt + 1]) {
+      const after = dayAt + 1;
+      moving.push(rise(redButton({ label: copy.nextDay, name: guide.days[after].label, shape: 'book', run: () => turnDay(after) })));
+    } else {
+      moving.push(rise(redButton({ label: copy.allDone, name: copy.allDetails, shape: 'stamp', run: () => onFullPlan() })));
+    }
+    settle({ screen: 'board', day: dayAt, stop: 0 });
+    preload(next);
+    await Promise.all(moving);
+  }
+  async function toBoard(): Promise<void> {
+    closeSheet?.();
+    clock.hurry();
+    await board();
+  }
+  async function turnDay(to: number): Promise<void> {
+    dayAt = to;
+    await board();
+  }
+
+  // 오늘 볼 사진을 미리 받아 둔다. 길에서 인터넷이 끊겨도 화면이 비지 않게. 데이터를 아끼는 폰은 다음 한 장만.
+  const loaded = new Set<string>();
+  function preload(next: number) {
+    const saver = Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
+    const list = day().places.slice(Math.max(0, next), saver ? next + 1 : undefined);
+    const timer = window.setTimeout(() => {
+      for (const p of list) if (p.photo && !loaded.has(p.photo.src)) { loaded.add(p.photo.src); new Image().src = p.photo.src; }
+    }, 1200);
+    off.push(() => window.clearTimeout(timer));
+  }
+
+  // ── 2 가는 길 ──
+  type Clear = () => Promise<unknown>;
+  const nothing: Clear = async () => {};
+  function mapButtons(place: GuidePlace, leg: GuideLeg): HTMLElement | null {
+    const walking = leg.mode === 'walk';
+    const naver = leg.naverUrl ? { url: naverHref(leg.naverUrl, navigator.userAgent), app: copy.naverMap, shape: (walking ? 'foot' : 'pin') as IconName, color: '#0b5f40' } : null;
+    const google = leg.googleUrl ? { url: leg.googleUrl, app: copy.googleMaps, shape: 'bus' as IconName, color: INK } : null;
+    // 걷는 길은 네이버만 그려 준다. 지하철과 버스는 구글이 손님 말로 나온다.
+    const list = (walking ? [naver, google] : [google, naver]).filter((m) => m !== null);
+    if (list.length === 0) return null;
+    const box = make(ui, { cls: 'pg-maps' });
+    list.forEach((m, k) => {
+      const a = make(box, { tag: 'a', cls: `pg-map${k === 0 ? ' pg-map-main' : ''}${list.length === 1 ? ' pg-map-only' : ''}`, attrs: { href: m.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `${copy.aria.openMap(m.app, place.name)}. ${copy.aria.newTab}` } });
+      a.appendChild(icon(m.shape, m.color, CREAM));
+      const words = make(a, { cls: 'pg-map-words' });
+      const verb = walking ? copy.walkWithMap : leg.mode === 'ride' ? copy.ride : copy.transitWithMap;
+      if (k === 0) make(words, { cls: 'pg-map-verb', text: verb, style: { fontSize: fitText(verb, { font: FONT.lato, width: 150, max: 21, min: 14, lines: 2, height: 46 }).size } });
+      make(words, { cls: 'pg-map-app', text: m.app });
+    });
+    return box;
+  }
+  const minutesParts = (n: number) => { const [before, after] = copy.minutes(n).split(String(n)); return { before, after }; };
+  const about = copy.about('').trim();
+  const spokenMinutes = (leg: GuideLeg) => {
+    if (leg.minutes === null) return '';
+    const text = leg.minutes < 90 ? copy.minutes(leg.minutes) : copy.hours(Math.floor(leg.minutes / 60), leg.minutes % 60);
+    return leg.estimated ? copy.about(text) : text;
+  };
+  const modeWord = (leg: GuideLeg) => ({ walk: copy.walk, transit: copy.ride, ride: copy.takeTaxi, driver: copy.driverTakesYou, train: copy.trainWord, none: copy.noRoute })[leg.mode];
+  const hasTaxiCard = (p: GuidePlace) => Boolean(p.nameKo) && Boolean(p.addressKo) && p.kind !== 'stay';
+
+  const hereButton = (i: number, place: GuidePlace) => redButton({ label: copy.tapWhenThere, name: copy.imHere, thumb: place, flag: true, spoken: `${copy.imHere}. ${place.name}`, run: () => arrive(i) });
+
+  /** 수첩의 i 번째 사진을 들어 길 화면으로 옮긴다. */
+  async function depart(i: number): Promise<void> {
+    const stop = stopAt(i);
+    if (!stop) return;
+    const page = world.firstElementChild as HTMLElement | null;
+    const from: Rect = i < count() ? rectOf(i) : { x: 36, y: H + 20, w: 120, h: 158, r: 4, b: 6 };
+    await clearUi();
+    const card = makeCard(stop.place, photoOf(stop.place), false);
+    air.replaceChildren(card.node);
+    card.set(from);
+    await travel(i, card, from, async () => {
+      if (page) await tween(0.55, (u) => setStyle(page, { transform: `translateY(${u * (H + 40)}px)` }), EASE.inOut);
+      page?.remove();
+    });
+  }
+  async function travel(i: number, card: Card, from: Rect, clear: Clear): Promise<void> {
+    const stop = stopAt(i);
+    if (!stop) { await board(); return; }
+    const { place, leg } = stop;
+    flying = card;
+    drawBar('stop');
+    const trip = leg.train || leg.move || null;
+    say([trip ? trip.to : place.name, modeWord(leg), spokenMinutes(leg)].filter(Boolean).join('. '));
+    settle({ screen: 'way', day: dayAt, stop: i });
+    if (trip) await ticket(i, card, from, clear);
+    else if (leg.mode === 'ride' && hasTaxiCard(place)) await taxi(i, card, from, clear);
+    else await roadSign(i, card, from, clear);
+  }
+
+  async function roadSign(i: number, card: Card, from: Rect, clear: Clear): Promise<void> {
+    const { place, leg } = stopAt(i)!;
+    const horizon = Math.round(H * 0.43);
+    const scene = lay('pg-road');
+    const ground = make(scene, { cls: 'pg-ground', style: { top: horizon }, attrs: { 'aria-hidden': 'true' } });
+    const plane = make(make(ground, { cls: 'pg-camera' }), { cls: 'pg-plane' });
+    make(plane, { cls: 'pg-asphalt' });
+    make(plane, { cls: 'pg-line', style: { left: 150 } });
+    make(plane, { cls: 'pg-line', style: { left: 837 } });
+    make(plane, { cls: 'pg-dashes' });
+    make(ground, { cls: 'pg-lamp' });
+    for (const x of [78, 302]) make(scene, { cls: 'pg-post', style: { left: x, top: 240, height: horizon - 222 } });
+
+    const sign = make(scene, { cls: 'pg-board' });
+    make(sign, { cls: 'pg-board-line' });
+    const shape: IconName = leg.mode === 'walk' ? 'foot' : leg.mode === 'transit' ? 'train' : leg.mode === 'ride' || leg.mode === 'driver' ? 'car' : 'pin';
+    if (leg.minutes !== null) {
+      const { before, after } = minutesParts(leg.minutes);
+      const digits = String(leg.minutes);
+      const row = make(sign, { cls: 'pg-minutes', style: { fontSize: digits.length > 2 ? 78 : 108 } });
+      if (before.trim()) make(row, { tag: 'span', cls: 'pg-unit', text: before.trim() });
+      make(row, { tag: 'span', text: digits });
+      make(row, { tag: 'span', cls: 'pg-unit', text: after.trim() });
+      if (leg.estimated && about) make(sign, { cls: 'pg-about', text: about });
+      sign.appendChild(icon(shape, '#fff', '#0b5f40', 'pg-board-icon'));
+    } else sign.appendChild(icon(shape, '#fff', '#0b5f40', 'pg-board-icon pg-big-icon'));
+    const onlyKorean = place.name === place.nameKo;
+    const name = fitText(onlyKorean ? place.nameKo : place.short, { font: FONT.lato, width: 168, height: 40, max: 24, min: 13, lines: 2, leading: 1.08 });
+    const to = make(sign, { cls: 'pg-board-name' });
+    make(to, { cls: 'pg-board-guest', text: name.lines.join('\n'), style: { fontSize: name.size } });
+    if (place.nameKo && !onlyKorean) {
+      const ko = fitText(place.nameKo, { font: FONT.korean, width: 168, height: 24, max: 18, min: 12, lines: 1 });
+      make(to, { cls: 'pg-board-ko', text: place.nameKo, style: { fontSize: ko.size }, attrs: { lang: 'ko' } });
+    }
+
+    const plates = make(scene, { tag: 'ul', cls: 'pg-plates' });
+    const fits = Math.max(1, Math.floor((H - 491) / 53));
+    const steps = (leg.steps.length <= fits ? leg.steps : leg.steps.filter((step) => step.kind !== 'walk')).slice(0, fits);
+    if (steps.length > 0) steps.forEach((step) => {
+      const plate = make(plates, { tag: 'li', cls: 'pg-plate pg-step' });
+      if (step.line) make(plate, { tag: 'b', cls: 'pg-line-badge', text: step.line, style: { background: step.color || INK } });
+      else plate.appendChild(icon(step.kind === 'walk' ? 'foot' : step.kind === 'bus' ? 'bus' : 'train', INK, '#fff'));
+      const words = [step.kind === 'walk' ? (step.minutes === null ? copy.walk : `${copy.walk} ${copy.minutes(step.minutes)}`) : [step.from, step.to].filter(Boolean).join(' \u2192 '), step.exit ? copy.exit(step.exit) : ''].filter(Boolean).join(', ');
+      make(plate, { tag: 'span', text: words, style: { fontSize: fitText(words, { font: FONT.lato, width: 196, height: 36, max: 18, min: 12, lines: 2 }).size } });
+    });
+    else {
+      const word = place.kind === 'stay' ? copy.backToStay : modeWord(leg);
+      make(plates, { tag: 'li', cls: 'pg-plate', text: word, style: { fontSize: fitText(word, { font: FONT.lato, width: 236, height: 44, max: 24, min: 15, lines: 2 }).size } });
+    }
+
+    const lift = -430;
+    setStyle(sign, { transform: `translateY(${lift}px)` });
+    setStyle(plates, { transform: `translateY(${lift}px)` });
+    const hang: Rect = { x: 36, y: 82, w: 120, h: 158, r: 0, b: 3 };
+    await Promise.all([clear(), tween(0.62, (u) => card.set(mixRect(from, hang, u)), EASE.inOut)]);
+    tone(true);
+    await Promise.all([
+      tween(0.5, (u) => setStyle(sign, { transform: `translateY(${(1 - u) * lift}px)` }), EASE.pop),
+      tween(0.5, (u) => setStyle(plates, { transform: `translateY(${(1 - u) * lift}px)` }), EASE.pop, BEAT / 4),
+    ]);
+    const maps = mapButtons(place, leg);
+    const go = hereButton(i, place);
+    if (maps) void rise(maps);
+    await rise(go, BEAT / 4);
+  }
+
+  /** 낮은 화면에서는 큰 낱말을 먼저 줄여 종이의 글자를 지킨다. */
+  const wordSize = () => Math.min(178, (H - 600) * 0.4 + 88);
+  function bigWord(word: string, meaning: string, max: number, color: string): number {
+    const font = Math.min(max, (362 / textWidth(word, FONT.wide(100))) * 100);
+    const row = make(ui, { cls: 'pg-word', style: { fontSize: font, color } });
+    const stretch = Math.min(1.8, 362 / Math.max(1, textWidth(word, FONT.wide(font))));
+    setStyle(row, { transform: `scaleX(${stretch})` });
+    row.setAttribute('role', 'img');
+    row.setAttribute('aria-label', meaning);
+    [...word].forEach((letter, k) => {
+      const n = make(row, { tag: 'span', text: letter, attrs: { 'aria-hidden': 'true' } });
+      void tween(BEAT * 0.6, (u) => setStyle(n, { transform: `translateY(${(1 - u) * -60}px)`, opacity: u > 0.02 ? 1 : 0 }), EASE.in, (k * BEAT) / 2);
+    });
+    return 46 + font * 1.06;
+  }
+
+  async function taxi(i: number, card: Card, from: Rect, clear: Clear): Promise<void> {
+    const { place, leg } = stopAt(i)!;
+    lay('pg-gold');
+    const target: Rect = place.photo ? { x: 0, y: H * 0.58, w: W, h: H * 0.42, r: 0, b: 0 } : { x: 60, y: H * 0.42, w: 270, h: 190, r: -1.5, b: 6 };
+    await Promise.all([clear(), tween(0.62, (u) => card.set(mixRect(from, target, u)), EASE.inOut)]);
+    // 사진이 없는 곳의 간판은 기사님께 보일 종이로 바뀐다.
+    if (!place.photo) void tween(0.25, (u) => setStyle(card.node, { opacity: 1 - u }), EASE.line, BEAT * 2);
+    tone(false);
+    const wordEnd = bigWord(GUIDE_BIG_WORDS.taxi, copy.takeTaxi, wordSize(), INK);
+    const checks = make(ui, { cls: 'pg-checks', style: { top: wordEnd }, attrs: { 'aria-hidden': 'true' } });
+    void tween(0.5, (u) => setStyle(checks, { clipPath: `inset(0 ${100 - u * 100}% 0 0)` }), EASE.inOut, BEAT * 1.5);
+    if (place.photo) make(ui, { cls: 'pg-under' });
+    const top = wordEnd + 34;
+    const height = Math.min(300, H - 244 - top);
+    const slip = make(ui, { tag: 'button', cls: 'pg-slip', style: { left: 20, top, width: 350, height }, attrs: { 'aria-label': copy.aria.openTaxi(place.name) } });
+    const kicker = make(slip, { cls: 'pg-slip-kicker' });
+    make(kicker, { tag: 'span', text: copy.showDriver });
+    const low = height < 230;
+    if (low && leg.minutes !== null) make(kicker, { tag: 'span', cls: 'pg-slip-soon', text: spokenMinutes(leg) });
+    else kicker.appendChild(icon('steer'));
+    make(slip, { cls: 'pg-slip-ask', text: '기사님, 여기로 가 주세요', attrs: { lang: 'ko' } });
+    const room = height - 100 - (leg.minutes === null || low ? 0 : 48);
+    const name = fitText(place.nameKo, { font: FONT.korean, width: 312, height: room * 0.56, max: 50, min: 22, lines: 2, leading: 1.12 });
+    make(slip, { cls: 'pg-slip-name', text: name.lines.join('\n'), style: { fontSize: name.size }, attrs: { lang: 'ko' } });
+    const where = fitText(place.addressKo || '', { font: (px) => FONT.korean(px).replace('900', '700'), width: 312, height: room * 0.44, max: 27, min: 14, lines: 2, leading: 1.25 });
+    make(slip, { cls: 'pg-slip-where', text: where.lines.join('\n'), style: { fontSize: where.size }, attrs: { lang: 'ko' } });
+    if (leg.minutes !== null && !low) {
+      const foot = make(slip, { cls: 'pg-slip-foot' });
+      foot.appendChild(icon('cab'));
+      make(foot, { tag: 'span', text: spokenMinutes(leg) });
+    }
+    slip.onclick = () => showDriver(place);
+    void tween(0.5, (u) => setStyle(slip, { transform: `translateY(${(1 - u) * 140}px) rotate(${mix(5, -1.5, u)}deg)`, opacity: Math.min(1, u * 3) }), EASE.pop, BEAT * 2);
+    const maps = mapButtons(place, leg);
+    const go = hereButton(i, place);
+    if (maps) void rise(maps, BEAT * 2);
+    await rise(go, BEAT * 2.25);
+  }
+
+  /** 도시 사이: 기차표 한 장. 시각표에서 온 것이 아니면 "약". */
+  async function ticket(i: number, card: Card, from: Rect, clear: Clear): Promise<void> {
+    const { place, leg } = stopAt(i)!;
+    const by = leg.train ? 'train' : leg.move!.by;
+    const trip = leg.train || leg.move!;
+    lay('pg-ink');
+    await Promise.all([clear(), tween(0.4, (u) => card.set(mixRect(from, { x: W + 40, y: H * 0.4, w: 120, h: 158, r: 8, b: 4 }, u)), EASE.inOut)]);
+    tone(true);
+    const meaning = by === 'train' ? copy.trainTo(trip.to) : by === 'plane' ? copy.planeTo(trip.to) : copy.busTo(trip.to);
+    const top = bigWord(GUIDE_BIG_WORDS[by], meaning, wordSize(), CREAM) + 22;
+    const height = Math.min(290, H - 238 - top);
+    const slip = make(ui, { cls: 'pg-slip pg-ticket', style: { left: 20, top, width: 350, height } });
+    const timeText = (time: string | null) => (time === null ? '' : leg.estimated ? copy.about(time) : time);
+    const end = (name: string, time: string | null, cls: string) => {
+      const row = make(slip, { cls: `pg-end ${cls}` });
+      const fit = fitText(name, { font: FONT.lato, width: 306, height: (height - 70) / 2 - (time ? 26 : 0), max: 34, min: 17, lines: 2, leading: 1.08 });
+      if (time) make(row, { cls: 'pg-end-time', text: timeText(time) });
+      make(row, { cls: 'pg-end-name', text: fit.lines.join('\n'), style: { fontSize: fit.size } });
+    };
+    end(trip.from, trip.depart, 'pg-end-from');
+    const track = make(slip, { cls: 'pg-track' });
+    track.appendChild(icon(by === 'train' ? 'train' : by === 'plane' ? 'airport' : 'bus', '#c23b2a', '#fffdf9'));
+    if (leg.minutes !== null) make(track, { tag: 'span', text: spokenMinutes(leg) });
+    end(trip.to, trip.arrive, 'pg-end-to');
+    void tween(0.5, (u) => setStyle(slip, { transform: `translateY(${(1 - u) * 140}px) rotate(${mix(4, -1, u)}deg)`, opacity: Math.min(1, u * 3) }), EASE.pop, BEAT * 1.5);
+    const maps = mapButtons(place, leg);
+    const go = hereButton(i, place);
+    if (maps) void rise(maps, BEAT * 1.5);
+    await rise(go, BEAT * 1.75);
+  }
+
+  async function arrive(i: number): Promise<void> {
+    haptic('select');
+    const sign = world.querySelector<HTMLElement>('.pg-board');
+    const card = flying;
+    if (!card) { await here(i, null); return; }
+    const old = [...world.children] as HTMLElement[];
+    setStyle(card.node, { opacity: 1 });
+    await clearUi();
+    if (sign) {
+      // 표지판이 다가와 그 사진 속으로 들어간다.
+      const a = card.rect;
+      setStyle(world, { transformOrigin: '96px 161px' });
+      await tween(0.42, (u) => {
+        const k = 1 + u * 1.1;
+        setStyle(world, { transform: `scale(${k})` });
+        card.set({ ...a, w: a.w * k, h: a.h * k, x: 96 - (a.w * k) / 2, y: 161 - (a.h * k) / 2 });
+      }, EASE.out);
+    }
+    const fresh = here(i, card.rect);
+    old.forEach((n) => n.remove());
+    setStyle(world, { transform: 'none' });
+    await fresh;
+  }
+
+  // ── 3 도착한 곳 ──
+  /** 수첩에서 눌러 미리 보기. */
+  async function peek(i: number): Promise<void> {
+    await clearUi();
+    const card = makeCard(day().places[i], photoOf(day().places[i]), false);
+    air.replaceChildren(card.node);
+    flying = card;
+    card.set(rectOf(i));
+    await here(i, rectOf(i), true);
+  }
+
+  async function here(i: number, from: Rect | null, peeking = false): Promise<void> {
+    const stop = stopAt(i);
+    if (!stop) { await board(); return; }
+    const { place } = stop;
+    if (i >= count()) { stamps.add(place.key, day()); await board(); return; }
+    const photo = photoOf(place);
+    let card = flying;
+    if (!card) { card = makeCard(place, photo, false); air.replaceChildren(card.node); flying = card; }
+    drawBar('stop');
+    say([place.name, place.time].filter(Boolean).join(', '));
+    settle({ screen: 'here', day: dayAt, stop: i });
+    const wide = photo?.fit === 'full';
+    tone(isMeal(place) || wide);
+    const back = isMeal(place) ? lay('pg-sage') : wide ? null : lay('pg-hanji');
+    const target = isMeal(place) ? mealWords(place, photo) : placeWords(place, photo);
+    const start = from || target;
+    const words = [...ui.children] as HTMLElement[];
+    words.forEach((n) => setStyle(n, { visibility: 'hidden' }));
+    if (back) { const old = others(back); void tween(from ? 0.3 : 0.01, (u) => setStyle(back, { opacity: u }), EASE.line).then(() => old.forEach((n) => n.remove())); }
+    await tween(from ? 0.62 : 0.01, (u) => card.set(mixRect(start, target, u)), EASE.inOut);
+    if (!back) world.replaceChildren();
+    words.forEach((n) => setStyle(n, { visibility: 'visible' }));
+    const entering = words.map((n, k) => tween(0.4, (u) => setStyle(n, { opacity: u, translate: `0 ${(1 - u) * 14}px` }), EASE.in, Math.min(k, 6) * (BEAT / 4)));
+
+    const next = nextStop();
+    let go: HTMLElement;
+    if (peeking && !isDone(i)) go = redButton({ label: copy.showWay, name: place.short, thumb: place, run: () => fromPeek(i) });
+    else if (isDone(i)) go = redButton(next >= 0
+      ? { label: copy.next, name: day().places[next].short, thumb: day().places[next], run: () => board() }
+      : { label: copy.dayBoard, name: day().label, shape: 'book', run: () => board() });
+    else {
+      const after = day().places.findIndex((p, k) => k !== i && !stamps.has(p.key));
+      go = after >= 0
+        ? redButton({ label: copy.next, name: day().places[after].short, thumb: day().places[after], run: () => leave(i) })
+        : redButton({ label: copy.allDone, name: copy.closeTheDay, shape: 'stamp', run: () => leave(i) });
+    }
+    await Promise.all([...entering, rise(go, BEAT / 2)]);
+  }
+  async function fromPeek(i: number): Promise<void> {
+    const card = flying;
+    if (!card) { await depart(i); return; }
+    const old = [...world.children] as HTMLElement[];
+    await clearUi();
+    await travel(i, card, card.rect, async () => {
+      await tween(0.3, (u) => old.forEach((n) => setStyle(n, { opacity: 1 - u })), EASE.line);
+      old.forEach((n) => n.remove());
+    });
+  }
+
+  /** 아래쪽 두 줄과 "더 보기". 높이를 돌려준다. */
+  function rowsOf(place: GuidePlace, light: boolean): number {
+    const tip = place.more.find((m) => m.label === copy.tipLabel);
+    const known = place.rows.filter((r) => r.label !== copy.stayLabel);
+    const rows = known.length === 0 && tip && !isMeal(place) ? [{ label: tip.label, value: tip.value }, ...place.rows] : place.rows;
+    const box = make(ui, { cls: `pg-rows${light ? '' : ' pg-dark'}${place.kind === 'airport' ? ' pg-long' : ''}` });
+    rows.slice(0, 2).forEach((r) => {
+      const line = make(box, { cls: 'pg-row' });
+      make(line, { tag: 'span', cls: 'pg-row-label', text: r.label });
+      make(line, { tag: 'span', cls: 'pg-row-value', text: r.value });
+    });
+    if (place.more.length > 0 || place.addressKo) {
+      const more = make(box, { tag: 'button', cls: 'pg-more', text: copy.more, attrs: { 'aria-label': copy.aria.openMore(place.name) } });
+      more.onclick = () => showMore(place);
+    }
+    return box.offsetHeight || 96;
+  }
+
+  function placeWords(place: GuidePlace, photo: GuidePhoto | null): Rect {
+    const wide = photo?.fit === 'full';
+    if (wide) make(ui, { cls: 'pg-dusk', attrs: { 'aria-hidden': 'true' } });
+    const shade = wide ? '' : ' pg-dark';
+    const latin = guide.lang === 'en';
+    const title = fitText(place.name, { font: latin ? FONT.title : FONT.plain, width: 342, height: 124, max: latin ? 64 : 46, min: 30, lines: 2, leading: 1.02 });
+    make(ui, { cls: `pg-title${shade}`, text: title.lines.join('\n'), style: { fontSize: title.size }, attrs: { 'aria-hidden': 'true' } });
+    let y = 54 + title.lines.length * title.size * 1.02 + 10;
+    make(ui, { cls: 'pg-act', style: { top: y } }).appendChild(icon(place.kind === 'airport' ? 'airport' : place.act));
+    if (place.nameKo && place.nameKo !== place.name) {
+      const ko = fitText(place.nameKo, { font: FONT.korean, width: 270, max: 20, min: 14, lines: 1 });
+      make(ui, { cls: `pg-ko${shade}`, text: place.nameKo, style: { top: y, fontSize: ko.size }, attrs: { lang: 'ko' } });
+      y += 30;
+    }
+    const whisper = placeWhisper(place.nameKo, guide.lang);
+    if (whisper) {
+      make(ui, { cls: `pg-hand${shade}`, text: whisper, style: { top: y + 2, fontSize: latin ? Math.min(26, (256 / textWidth(whisper, '400 26px "Nothing You Could Do", cursive')) * 26) : 17 } });
+      y += 34;
+    }
+    const rows = rowsOf(place, wide);
+    if (wide) {
+      make(ui, { cls: 'pg-credit', text: photo.credit });
+      return full();
+    }
+    y = Math.max(y, 54 + title.lines.length * title.size * 1.02 + 72) + 16;
+    const bottom = H - 132 - rows - 22;
+    const room = Math.max(90, bottom - y);
+    if (photo) {
+      if (photo.credit) make(ui, { cls: 'pg-credit pg-dark', text: photo.credit });
+      const w = Math.min(314, (room * photo.width) / photo.height * 1.25);
+      return { x: (W - w) / 2, y, w, h: room, r: -2, b: 9 };
+    }
+    const h = Math.min(room - 6, 290);
+    const label = make(ui, { tag: 'label', cls: 'pg-add', style: { top: y + h - 74 } });
+    const lens = make(label, { cls: 'pg-add-icon' });
+    lens.appendChild(icon('camera'));
+    make(label, { cls: 'pg-add-text', text: copy.yourPhoto });
+    const input = make(label, { tag: 'input', attrs: { type: 'file', accept: 'image/*', 'aria-label': copy.aria.addPhoto(place.name) } }) as HTMLInputElement;
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      const own = file ? await shrinkPhoto(file) : null;
+      if (!own || closed) return;
+      writeOwnPhoto(guide.planId, place.key, own);
+      redraw();
+    };
+    return { x: 38, y, w: 300, h, r: -2.5, b: 9 };
+  }
+
+  function mealWords(place: GuidePlace, photo: GuidePhoto | null): Rect {
+    const cafe = place.kind === 'cafe';
+    const wordEnd = bigWord(cafe ? GUIDE_BIG_WORDS.cafe : GUIDE_BIG_WORDS.eat, cafe ? copy.cafeWord : copy.eatWord, Math.min(photo ? 230 : 190, H * 0.5 - 200), CREAM);
+    let y = wordEnd + 8;
+    if (place.nameKo !== place.name || photo) {
+      const name = fitText(place.name, { font: FONT.narrow, width: 344, height: 52, max: 27, min: 18, lines: 2, leading: 1 });
+      make(ui, { cls: 'pg-eat-name', text: name.lines.join('\n'), style: { top: y, fontSize: name.size } });
+      y += name.lines.length * name.size + 6;
+      if (photo && place.nameKo !== place.name) { make(ui, { cls: 'pg-eat-ko', text: place.nameKo, style: { top: y }, attrs: { lang: 'ko' } }); y += 24; }
+    }
+    if (photo) make(ui, { cls: 'pg-under pg-tall' });
+    const rows = rowsOf(place, true);
+    const bottom = H - 132 - rows - 14;
+    const ask = place.say ? 88 : 0;
+    if (place.say) {
+      const slip = make(ui, { cls: 'pg-slip pg-say', style: { left: 26, top: bottom - ask, width: 338, height: ask, rotate: '-1.5deg' } });
+      make(slip, { cls: 'pg-say-ko', text: place.say.ko, attrs: { lang: 'ko' } });
+      make(slip, { cls: 'pg-say-sound', text: `\u201C${place.say.sound}\u201D` });
+      make(slip, { cls: 'pg-say-how', text: copy.sayThis });
+    }
+    if (photo) {
+      if (photo.credit) make(ui, { cls: 'pg-credit', text: photo.credit });
+      return { x: 0, y: y + 8, w: W, h: H - y - 8, r: 0, b: 0 };
+    }
+    const room = bottom - ask - y - 26;
+    return { x: 40, y: y + 12, w: 310, h: Math.max(70, Math.min(room, 230)), r: -1.5, b: 8 };
+  }
+
+  /** 도장을 찍고 다음으로. */
+  async function leave(i: number): Promise<void> {
+    const card = flying;
+    if (!card) { stamps.add(day().places[i].key, day()); await board(); return; }
+    const slot = rectOf(i);
+    await clearUi();
+    tone(false);
+    drawBar('board');
+    const old = [...world.children] as HTMLElement[];
+    const page = notebook(i, i);
+    old.forEach((n) => void tween(0.3, (u) => setStyle(n, { opacity: 1 - u }), EASE.line).then(() => n.remove()));
+    const a = card.rect;
+    await tween(0.62, (u) => card.set(mixRect(a, slot, u)), EASE.inOut);
+    const over = make(air, { cls: 'pg-lay' });
+    tapeOn(over, i, slot.x, slot.y, slot.w);
+    const stamp = stampOn(over, i, slot, slot.x, slot.y);
+    let hit = false;
+    await tween(BEAT * 0.8, (u) => {
+      setStyle(stamp, { transform: `rotate(${STAMP_TURN[i % 6]}deg) scale(${mix(2.6, 1, u)})`, opacity: Math.min(1, u * 2) });
+      if (u > 0.98 && !hit) { hit = true; haptic('success'); }
+    }, EASE.stamp, BEAT / 4);
+    stamps.add(day().places[i].key, day());
+    const next = nextStop();
+    if (next < 0) { await rest(BEAT); await board(); return; }
+    await ringOn(over, next);
+    await rest(BEAT / 2);
+    const place = day().places[next];
+    const lifted = makeCard(place, photoOf(place), false);
+    air.appendChild(lifted.node);
+    const from = rectOf(next);
+    lifted.set(from);
+    await tween(0.2, (u) => setStyle(lifted.node, { opacity: u }), EASE.line);
+    await travel(next, lifted, from, async () => {
+      await tween(0.55, (u) => [page, card.node, over].forEach((n) => setStyle(n, { transform: `translateY(${u * (H + 40)}px)` })), EASE.inOut);
+      [page, card.node, over].forEach((n) => n.remove());
+    });
+  }
+
+  // ── 종이 한 장 더: 더 보기, 기사님께 보여 주기 ──
+  function sheet(cls: string, label: string): HTMLElement {
+    closeSheet?.();
+    const before = document.activeElement as HTMLElement | null;
+    const layers = [world, ui, bar, heading];
+    layers.forEach((n) => n.setAttribute('inert', ''));
+    const veil = make(stage, { cls: 'pg-veil' });
+    const box = make(veil, { cls, attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': label } });
+    trap(true);
+    closeSheet = () => {
+      closeSheet = null;
+      layers.forEach((n) => n.removeAttribute('inert'));
+      veil.remove();
+      if (spot.screen === 'board') trap(false);
+      before?.focus?.({ preventScroll: true });
+    };
+    veil.onclick = (e) => { if (e.target === veil) closeSheet?.(); };
+    void tween(0.25, (u) => setStyle(veil, { opacity: u }), EASE.line);
+    return box;
+  }
+  function closeButton(parent: HTMLElement, cls: string) {
+    const b = make(parent, { tag: 'button', cls, attrs: { 'aria-label': copy.aria.closePanel } });
+    b.appendChild(icon('cross'));
+    b.onclick = () => closeSheet?.();
+    b.focus({ preventScroll: true });
+  }
+  function showMore(place: GuidePlace) {
+    const box = sheet('pg-sheet', copy.aria.openMore(place.name));
+    make(box, { tag: 'h2', cls: 'pg-sheet-title', text: place.name });
+    if (place.nameKo && place.nameKo !== place.name) make(box, { cls: 'pg-sheet-ko', text: place.nameKo, attrs: { lang: 'ko' } });
+    const list = make(box, { tag: 'dl' });
+    const add = (label: string, value: string, lang = '') => {
+      const row = make(list, { cls: 'pg-sheet-row' });
+      make(row, { tag: 'dt', text: label });
+      make(row, { tag: 'dd', text: value, attrs: lang ? { lang } : {} });
+    };
+    const shown = new Set(place.more.map((m) => m.label));
+    place.rows.filter((r) => !shown.has(r.label)).forEach((r) => add(r.label, r.value));
+    place.more.forEach((m) => add(m.label, m.value));
+    if (place.say) add(copy.sayThis, `${place.say.ko} (${place.say.sound})\n${place.say.meaning}`);
+    if (place.addressKo && place.nameKo) {
+      const b = make(box, { tag: 'button', cls: 'pg-sheet-act' });
+      b.appendChild(icon('cab'));
+      make(b, { tag: 'span', text: copy.showDriver });
+      b.onclick = () => showDriver(place);
+    }
+    if (readOwnPhoto(guide.planId, place.key)) {
+      const b = make(box, { tag: 'button', cls: 'pg-sheet-act', text: copy.aria.removePhoto(place.name) });
+      b.onclick = () => { removeOwnPhoto(guide.planId, place.key); closeSheet?.(); redraw(); };
+    } else if (place.photo) make(box, { tag: 'a', cls: 'pg-sheet-credit', text: place.photo.credit, attrs: { href: KOGL_PHOTO_SOURCE_URL, target: '_blank', rel: 'noopener noreferrer' } });
+    closeButton(box, 'pg-sheet-x');
+  }
+  /** 기사님이 읽는 종이: 옆으로 돌려 화면 가득. */
+  function showDriver(place: GuidePlace) {
+    const box = sheet('pg-driver', copy.aria.openTaxi(place.name));
+    const paper = make(box, { cls: 'pg-driver-paper', style: { width: H, marginLeft: -H / 2 }, attrs: { lang: 'ko' } });
+    make(paper, { cls: 'pg-driver-ask', text: '기사님, 여기로 가 주세요' });
+    make(paper, { cls: 'pg-checks', style: { top: 58 } });
+    const name = fitText(place.nameKo, { font: FONT.korean, width: H - 60, height: 176, max: 150, min: 44, lines: 2, leading: 1.08 });
+    make(paper, { cls: 'pg-driver-name', text: name.lines.join('\n'), style: { fontSize: name.size } });
+    const where = fitText(place.addressKo || '', { font: (px) => FONT.korean(px).replace('900', '700'), width: H - 60, height: 96, max: 50, min: 22, lines: 2, leading: 1.2 });
+    make(paper, { cls: 'pg-driver-where', text: where.lines.join('\n'), style: { fontSize: where.size } });
+    closeButton(box, 'pg-driver-x');
+  }
+
+  // ── 폰의 뒤로 가기: 종이를 닫고, 그다음 수첩으로. 수첩에서 한 번 더 누르면 이 화면을 나간다. ──
+  let trapped = (window.history.state as { planGuide?: number } | null)?.planGuide === 1; // 다시 그리거나 새로고침해도 이어서
+  let leaving = false;
+  function trap(want: boolean) {
+    if (closed || want === trapped) return;
+    trapped = want;
+    if (want) window.history.pushState({ ...window.history.state, planGuide: 1 }, '');
+    else { leaving = true; window.history.back(); }
+  }
+  listen(window, 'popstate', () => {
+    if (leaving) { leaving = false; return; }
+    if (!trapped) return;
+    trapped = false;
+    if (closeSheet) { closeSheet(); if (spot.screen !== 'board') trap(true); return; }
+    clock.hurry();
+    void toBoard();
+  });
+
+  // ── 크기, 글쇠, 인터넷 ──
+  function redraw() {
+    still = true;
+    closeSheet?.();
+    clock.hurry();
+    size();
+    ui.replaceChildren();
+    air.replaceChildren();
+    world.replaceChildren();
+    flying = null;
+    const { screen, stop } = spot;
+    const done = () => { still = false; };
+    if (screen === 'here' && stopAt(stop)) void here(stop, null).then(done, done);
+    else if (screen === 'way' && stopAt(stop)) {
+      const place = stopAt(stop)!.place;
+      const card = makeCard(place, photoOf(place), false);
+      air.appendChild(card.node);
+      void travel(stop, card, full(), nothing).then(done, done);
+    } else void board().then(done, done);
+  }
+  let shape = '';
+  listen(window, 'resize', () => {
+    const now = `${root.clientWidth}x${Math.round(root.clientHeight / 24)}`;
+    if (now === shape) return;
+    shape = now;
+    redraw();
+  });
+  listen(root, 'keydown', (e) => { if ((e as KeyboardEvent).key === 'Escape' && closeSheet) { e.stopPropagation(); closeSheet(); } });
+  const online = () => { note.textContent = navigator.onLine === false ? copy.offline : ''; };
+  listen(window, 'online', online);
+  listen(window, 'offline', online);
+
+  size();
+  shape = `${root.clientWidth}x${Math.round(root.clientHeight / 24)}`;
+  online();
+  if (at.screen === 'board') { busy = true; void board().finally(() => { busy = false; }); } else redraw();
+
+  return {
+    destroy() {
+      closed = true;
+      clock.stop();
+      off.forEach((run) => run());
+      phone.remove();
+    },
+  };
+}

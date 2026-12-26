@@ -6,7 +6,7 @@ import { settleAiPlanNoticesFromOwnerRead } from '@/lib/aiPlanIssuanceNotice';
 //   - auto-translate useEffect  -> ./useAutoTranslate.ts
 //   - handleDownloadPDF body    -> ./pdfGenerator.ts
 // PDF button keeps `disabled={isPdfGenerating || isTranslating}` exactly as before.
-import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import { lazy, Suspense, useEffect, useState, useCallback, useMemo, useRef, type ComponentType } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
@@ -31,6 +31,8 @@ import { EcLoading } from '@/components/ui/states';
 import '@/styles/plan-result-night.css';
 
 import { useAutoTranslate } from './useAutoTranslate';
+import { useGuideSwitch } from './guide/useGuideSwitch';
+import type { PlanGuideProps } from './guide/PlanGuide';
 import { projectPublicPlan } from '@/lib/publicPlanProjection.js';
 import { generatePDF } from './pdfGenerator';
 import { DayTimeline } from './components/DayTimeline';
@@ -68,6 +70,16 @@ import type { WizardDict } from '@/components/WizardForm/types';
 import { DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import type { DragEndEvent } from '@dnd-kit/core';
 
+// 하루 안내(새 화면). 스위치 plan_day_guide_enabled 가 켜졌을 때만 받는다. 꺼져 있으면 이 페이지는 예전과 같다.
+const GUIDE_OPEN_LABEL: Record<string, string> = { en: 'Open day guide', ko: '하루 안내 열기', ja: '一日ガイドを開く', zh: '打开每日指南' };
+// 새 화면 파일을 받지 못하면(배포 직후의 옛 탭, 끊긴 인터넷) 지금까지의 화면을 그대로 보여 준다.
+const PlanGuide = lazy((): Promise<{ default: ComponentType<PlanGuideProps> }> => import('./guide/PlanGuide').catch(() => ({ default: GuideMissing })));
+function GuideMissing({ onFullPlan }: PlanGuideProps) {
+  const leave = useRef(onFullPlan);
+  useEffect(() => { leave.current(); }, []);
+  return null;
+}
+
 export default function PlanDetailPage() {
   const { planId } = useParams();
   const [searchParams] = useSearchParams();
@@ -86,6 +98,8 @@ export default function PlanDetailPage() {
   const [addStopDay, setAddStopDay] = useState<number | null>(null);
   const [isOwner, setIsOwner] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const guideOpen = useGuideSwitch() === true;
+  const [fullPlan, setFullPlan] = useState(false);
   // P225: streaming hang timeout — 스트리밍 시작 시각 + timed-out 플래그
   const streamingStartRef = useRef<number | null>(null);
   const [streamingTimedOut, setStreamingTimedOut] = useState(false);
@@ -530,6 +544,14 @@ export default function PlanDetailPage() {
     );
   }
 
+  if (guideOpen && !fullPlan && !isStreamingInProgress) {
+    return (
+      <Suspense fallback={<div className="ec-root plan-result-night min-h-screen" />}>
+        <PlanGuide plan={plan} planId={planId || ''} language={language} onFullPlan={() => { setFullPlan(true); window.scrollTo(0, 0); }} />
+      </Suspense>
+    );
+  }
+
   // days already defined above via useMemo
 
   // Render each slide based on type
@@ -622,6 +644,9 @@ export default function PlanDetailPage() {
         regionNames={((t as unknown as { planner?: { regionNames?: Record<string, string> } }).planner?.regionNames) || {}}
       />
       <main data-testid="plan-document-ready" className="ec-container-wide py-8 md:py-12">
+        {guideOpen && !isStreamingInProgress && (
+          <button type="button" className="ec-btn ec-btn-primary mb-6" onClick={() => setFullPlan(false)}>{GUIDE_OPEN_LABEL[language] || GUIDE_OPEN_LABEL.en}</button>
+        )}
         {isOwner && addStopDay === null && editor.editState !== 'idle' && (
           <div role="status" className="mb-4 rounded-xl border border-ec-border bg-ec-surface p-4 text-[14px]">
             <p>{editor.editState === 'uncertain'

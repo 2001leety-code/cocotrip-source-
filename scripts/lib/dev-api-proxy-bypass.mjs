@@ -18,5 +18,5 @@ export function devApiProxyBypass(req) {
     return false;
   }
   // Preserve local serving of source modules used by the browser build.
-  return /^\/api\/_shared\/[^?]+\.js(\?|$)/.test(raw) ? raw : undefined;
+  return /^\/api\/(?:_shared\/[^?]+|_[a-z_]+)\.js(\?|$)/.test(raw) ? raw : undefined;
 }

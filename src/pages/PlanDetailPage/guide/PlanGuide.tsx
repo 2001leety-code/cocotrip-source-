@@ -1,0 +1,80 @@
+// 하루 안내를 페이지에 거는 껍데기. 그림과 움직임은 view.ts, 자료는 model.ts 가 맡는다.
+import { useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import type { PlanDocument } from '../types';
+import { GUIDE_COPY } from './copy';
+import { buildGuidePlan, pickStartDay } from './model';
+import { guidePhotoFor } from './photos';
+import { mountGuide, type GuideSpot } from './view';
+import type { GuideLang, GuidePlan } from './types';
+import './guide.css';
+
+// 우리 사이트가 글꼴을 받는 방식 그대로(Google Fonts, 서비스워커가 저장). 이 화면을 열 때만 받는다.
+const FONTS_HREF = 'https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@700&family=Covered+By+Your+Grace&family=Italiana&family=Lato:wght@400;700;900&family=Noto+Sans+KR:wght@700;900&family=Nothing+You+Could+Do&display=swap';
+const FONT_WAIT_MS = 1500;
+
+function loadFonts(): Promise<unknown> {
+  if (!document.querySelector('link[data-plan-guide-fonts]')) {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = FONTS_HREF;
+    link.setAttribute('data-plan-guide-fonts', '');
+    document.head.appendChild(link);
+  }
+  const wait = new Promise((resolve) => { setTimeout(resolve, FONT_WAIT_MS); });
+  const link = document.querySelector('link[data-plan-guide-fonts]') as HTMLLinkElement;
+  const sheet = link.sheet ? Promise.resolve() : new Promise((resolve) => { link.addEventListener('load', resolve, { once: true }); link.addEventListener('error', resolve, { once: true }); });
+  const faces = ['46px "Covered By Your Grace"', '26px "Nothing You Could Do"', '64px Italiana', '90px Anton', '700 40px "Barlow Condensed"', '700 18px Lato', '900 27px Lato'];
+  const ready = sheet.then(() => Promise.all(faces.map((f) => document.fonts.load(f)))).catch(() => undefined);
+  return Promise.race([ready, wait]);
+}
+
+function withPhotos(guide: GuidePlan, cities: (string | null)[]): GuidePlan {
+  return {
+    ...guide,
+    days: guide.days.map((day, i) => ({ ...day, places: day.places.map((p) => ({ ...p, photo: guidePhotoFor(p.nameKo, cities[i], guide.lang) })) })),
+  };
+}
+
+export interface PlanGuideProps { plan: PlanDocument; planId: string; language: string; onFullPlan: () => void }
+
+export default function PlanGuide({ plan, planId, language, onFullPlan }: PlanGuideProps) {
+  const host = useRef<HTMLDivElement>(null);
+  const spot = useRef<GuideSpot | null>(null);
+  const full = useRef(onFullPlan);
+  useEffect(() => { full.current = onFullPlan; }, [onFullPlan]);
+
+  const guide = useMemo(() => {
+    const built = buildGuidePlan(plan, { planId, lang: language as GuideLang });
+    const days = (plan.itinerary?.days || []) as { city?: unknown }[];
+    return withPhotos(built, built.days.map((_, i) => (typeof days[i]?.city === 'string' ? (days[i].city as string) : null)));
+  }, [plan, planId, language]);
+  // 같은 내용이 다시 오면(저장소가 같은 플랜을 또 보내는 일이 잦다) 화면을 새로 그리지 않는다.
+  const same = JSON.stringify(guide);
+
+  useEffect(() => {
+    const root = host.current;
+    if (!root) return;
+    let view: { destroy: () => void } | null = null;
+    let gone = false;
+    const current = JSON.parse(same) as GuidePlan;
+    void loadFonts().then(() => {
+      if (gone) return;
+      const at = spot.current || { screen: 'board' as const, day: pickStartDay(current), stop: 0 };
+      view = mountGuide(root, { guide: current, at, onMove: (next) => { spot.current = next; }, onFullPlan: () => full.current() });
+    }).catch(() => { if (!gone) full.current(); }); // 그리다 멈추면 지금까지의 화면으로
+    return () => { gone = true; view?.destroy(); };
+  }, [same]);
+
+  useEffect(() => {
+    document.body.classList.add('pg-open');
+    const before = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.classList.remove('pg-open'); document.body.style.overflow = before; };
+  }, []);
+
+  return createPortal(
+    <section ref={host} className="pg-root ec-no-print" aria-label={GUIDE_COPY[guide.lang].aria.guide} data-testid="plan-guide" />,
+    document.body,
+  );
+}
