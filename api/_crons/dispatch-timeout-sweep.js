@@ -16,7 +16,7 @@ import { sweepExpiredDispatches } from '../_shared/dispatch-sweep.js';
 import { DISPATCH_APP_FLAG } from '../_shared/dispatch-member-keys.js';
 import { getFailClosedRuntimeFlag } from '../_shared/runtime-flags.js';
 import { reminderText } from '../_shared/ride-day.js';
-import { sweepDriverOffers, sweepRideReminders } from '../_shared/driver-offer.js';
+import { sweepDriverOffers, sweepDriverPhones, sweepRideReminders } from '../_shared/driver-offer.js';
 import { memberById, remindMember, sweepMembers, tellMember } from '../_shared/dispatch-members.js';
 import { partnerNews, partnerOn, sweepPartnerDispatches, sweepPartnerReminders } from '../_shared/partner-dispatch.js';
 import { initAdminDb } from '../_shared/firebase-admin.js';
@@ -46,6 +46,17 @@ async function sweepOffers() {
     });
   } catch (err) {
     console.error('[cron:dispatch-timeout-sweep] driver offers:', err.message);
+    return { error: err.message };
+  }
+}
+
+/** 운행이 끝난 기사님 번호 지우기. 위 점검이 실패해도 따로 돈다. */
+async function sweepPhones() {
+  try {
+    const db = initAdminDb('driver-phone-sweep');
+    return db ? await sweepDriverPhones({ db, FieldValue }) : { skipped: 'no db' };
+  } catch (err) {
+    console.error('[cron:dispatch-timeout-sweep] driver phones:', err.message);
     return { error: err.message };
   }
 }
@@ -105,11 +116,12 @@ export default async function handler(req, res) {
     });
     await sweepDriverAutomation();
     const offers = await sweepOffers();
+    const phones = await sweepPhones();
     const partners = await sweepPartners();
     const reminders = await sendReminders();
     const invitations = await sweepInvitations();
-    console.log('[cron:dispatch-timeout-sweep] result:', result, 'offers:', offers, 'partners:', partners, 'reminders:', reminders, 'invitations:', invitations);
-    res.status(200).json({ ok: true, result, offers, partners, reminders, invitations });
+    console.log('[cron:dispatch-timeout-sweep] result:', result, 'offers:', offers, 'phones:', phones, 'partners:', partners, 'reminders:', reminders, 'invitations:', invitations);
+    res.status(200).json({ ok: true, result, offers, phones, partners, reminders, invitations });
   } catch (err) {
     console.error('[cron:dispatch-timeout-sweep] error:', err);
     res.status(500).json({ ok: false, error: err.message });

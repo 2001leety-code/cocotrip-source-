@@ -10,7 +10,7 @@
  *   - 확실히 안 간 실패만 다시 보낸다(세 번까지). 갔는지 모르면 다시 보내지 않고 운영자에게 알린다.
  *   - 손으로 넣은 예약은 주소가 그 손님 것이라는 기록이 있을 때만 보낸다(hand-entered-address.js).
  *   - 이름이나 전화번호가 없으면 반쪽 메일을 보내지 않고 운영자에게 예약마다 한 번 알린다.
- *     텔레그램 없이 링크로만 수락한 기사님은 번호를 저장하지 않으므로(driver-offer.js phoneHash) 이 경우에 든다.
+ *     링크로 수락한 기사님의 번호는 수락할 때 이 스위치가 켜져 있었을 때만 있다(driver-offer.js driverPhone). 그 전에 수락했으면 이 경우에 든다.
  *   - 안내를 보낸 뒤 그 내용이 틀리게 됐는데 고친 메일이 갈 수 없으면(기사님이 빠짐·운영자가 이름만 적음·픽업 시각이 지남) 운영자에게 알린다.
  *   - 수락한 뒤 손님이 날짜나 항공편을 바꿨으면 보내지 않는다. 기사님이 옛 내용으로 알고 있을 수 있어 운영 화면이 먼저 알린다(dispatch-state.js).
  *
@@ -39,7 +39,7 @@ import { bookingGuestName, cleanContactEmail } from '../_shared/booking-contact.
 import { refundStartTime } from '../_shared/refund-start-time.js';
 import { handEnteredMailTo, isHandEnteredBooking, isHandEnteredConfirmed } from '../_shared/manual-booking.js';
 import { addressFacts, isGuestsOwnAddress } from '../_shared/hand-entered-address.js';
-import { mobileOf } from '../_shared/driver-offer.js';
+import { guestDriverPhone } from '../_shared/driver-offer.js';
 import { buildDayBeforeEmail, dayBeforeKey } from '../_shared/guest-trip-mails.js';
 import { detectLanguage } from './review-request.js';
 
@@ -93,11 +93,12 @@ async function recipient(b, read) {
   return cart && lower(cart.status) === 'confirmed' ? cleanContactEmail(cart.payerEmail) || cleanContactEmail(cart.userEmail) : '';
 }
 
-/** 수락한 기사님. 번호는 등록한 기사님(drivers/{chatId})에게만 있다. */
+/** 수락한 기사님. 번호는 링크로 수락하며 적은 것과 등록한 것(drivers/{chatId}) 가운데 새것. */
 async function acceptedDriver(b, read, nowMs) {
   const chatId = b.dispatchedDriverId || b.driverChatId;
   const saved = (chatId && await read('drivers', String(chatId))) || {};
-  const mobile = mobileOf(saved.phone); // '010…' 숫자만
+  const offer = b.dispatchOfferId ? await read('driver_offers', b.dispatchOfferId) : null;
+  const mobile = guestDriverPhone(b, offer, saved); // '010…' 숫자만
   return {
     name: oneLine(dispatchState(b, nowMs).driver) || oneLine(saved.name),
     phone: mobile && `+82 ${mobile.slice(1, 3)}-${mobile.slice(3, -4)}-${mobile.slice(-4)}`,

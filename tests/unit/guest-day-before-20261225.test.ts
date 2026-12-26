@@ -125,6 +125,34 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
+/** 카카오톡 링크로 수락한 기사님(텔레그램 없음). 번호는 링크 기록에만 있다. */
+describe('링크로 수락한 기사님', () => {
+  const byLink = (more: Data = {}) => site({ driverChatId: undefined, dispatchedDriverId: undefined, dispatchedAt: undefined, dispatchOfferId: 'OFF', driver: '마기사', driverName: '마기사', driverVehicle: '스타리아 56다7890', ...more });
+  const offer = (more: Data = {}) => ({ driver_offers: { OFF: { status: 'accepted', driverName: '마기사', orderID: 'B', driverPhone: '01022223333', ...more } } });
+
+  it('저장한 번호로 손님께 안내한다', async () => {
+    setup({ B: byLink() }, ON, offer());
+    await run();
+    expect(h.mails).toHaveLength(1);
+    expect(h.mails[0].html).toContain('+82 10-2222-3333');
+    expect(h.owner).toEqual([]);
+  });
+
+  it('번호를 저장하지 않은 링크면 등록 번호를 쓴다', async () => {
+    setup({ B: byLink({ driver: '가기사', driverName: '가기사', driverChatId: 7, dispatchedDriverId: 7 }) }, ON, offer({ driverName: '가기사', driverPhone: undefined }));
+    await run();
+    expect(h.mails[0].html).toContain('+82 10-1234-5678');
+  });
+
+  it.each([['번호를 저장하지 않았다', { driverPhone: undefined }], ['다른 기사님의 링크다', { driverName: '바기사' }], ['수락한 링크가 아니다', { status: 'taken' }]])('%s = 보내지 않고 운영자에게 알린다', async (_n, more) => {
+    setup({ B: byLink() }, ON, offer(more));
+    await run();
+    expect(h.mails).toHaveLength(0);
+    expect(h.owner.join()).toContain('기사님 전화번호');
+    expect(h.owner.join()).not.toContain('2222');
+  });
+});
+
 describe('스위치', () => {
   it.each([['문서 없음', null], ['꺼짐', { guest_day_before_enabled: false }], ['글자 true', { guest_day_before_enabled: 'true' }], ['손으로 넣은 예약만 켬', { manual_booking_mails_enabled: true }]])('%s = 예약을 읽지도, 쓰지도, 보내지도 않는다', async (_n, flags) => {
     const db = setup({ B: site() }, flags as any);
