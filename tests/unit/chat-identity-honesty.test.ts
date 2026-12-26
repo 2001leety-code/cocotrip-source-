@@ -7,10 +7,10 @@ const source = readFileSync('api/chat.js', 'utf8') + buildChatInstruction(entrie
 describe('chat identity honesty contract', () => {
   it('says it is an AI, in every language, and never claims a human reads each chat answer first', () => {
     for (const [lang, words] of [['en', 'I am an AI assistant'], ['ko', 'AI 상담 도우미'], ['ja', 'AIアシスタント'], ['zh', '我是AI助手']]) {
-      const { reply } = composeChatReply({ raw: `CHECK | status=answer | lang=${lang} | entries=INFO-5`, entries, customerText: 'Are you a real person?' });
+      const { reply } = composeChatReply({ raw: `CHECK | status=answer | lang=${lang} | money=no | entries=INFO-5`, entries, customerText: 'Are you a real person?' });
       expect(reply).toContain(words);
       expect(reply).not.toMatch(/reads and checks|하나하나 읽고/);
-      expect(composeChatReply({ raw: `CHECK | status=hello | lang=${lang} | entries=none`, entries, customerText: 'hi' }).reply).toContain('AI');
+      expect(composeChatReply({ raw: `CHECK | status=hello | lang=${lang} | money=no | entries=none`, entries, customerText: 'hi' }).reply).toContain('AI');
     }
   });
   it('keeps no fabricated human identity or experience', () => {

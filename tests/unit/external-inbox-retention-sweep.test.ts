@@ -5,6 +5,7 @@ import { prepareExternalInboxMessage } from '../../api/_shared/external-inbox-st
 import {
   INBOX_CASES_COLLECTION, nextInboxCaseOnMessage, transitionInboxCase,
 } from '../../api/_shared/external-inbox-retention.js';
+import { sessionDocId } from '../../api/_shared/whatsapp-support-sessions.js';
 import { EXTERNAL_INBOX_REPLY_POLICY_VERSION } from '../../api/_shared/external-inbox-reply-policy.js';
 import {
   approveExternalInboxReplyDraft, dispatchExternalInboxReply, EXTERNAL_INBOX_REPLY_WORKFLOWS, prepareExternalInboxReplyDraft,
@@ -222,6 +223,18 @@ describe('external inbox retention sweep', () => {
     expect(await purgeExpiredExternalInboxCopies({ db, configs: CONFIGS, now: () => inboxCase.deleteAfterMs, messageLimit: 10 }))
       .toMatchObject({ ok: true, purged: 4, blocked: 0 });
     expect(db.__paths()).toEqual([globalPath]);
+  });
+
+  it('deletes the bot\'s own reply and the Korean translation together with the WhatsApp message it answered, and no other one', async () => {
+    const accountId = '222'; const sender = '821012345678'; const at = NOW - 30 * DAY - 1;
+    const first = prepareExternalInboxMessage({ channel: 'whatsapp', accountId, providerMessageId: 'wamid.a', providerThreadId: sender, sourceAtMs: at - 1, sender,
+      subject: '', text: 'Synthetic', kind: 'text', truncated: false, whatsappPolicyVersion: 1, whatsappSessionId: sessionDocId(accountId, sender) }, { nowMs: at, retentionDays: 90 });
+    const inboxCase = closedCase(first);
+    const own = `whatsapp_auto_replies/${first.docId}`; const other = `whatsapp_auto_replies/${'f'.repeat(64)}`;
+    const db = memoryDb({ ...seedCase(inboxCase, [first]), [own]: { status: 'sent', text: 'Synthetic' }, [`external_inbox_translations/${first.docId}`]: { text: '가짜' }, [other]: { status: 'sent', text: 'Synthetic' } });
+    const configs = { ...CONFIGS, whatsapp: { ready: true, accountId, captureStartAtMs: NOW - 90 * DAY } };
+    expect(await purgeExpiredExternalInboxCopies({ db, configs, now: () => inboxCase.deleteAfterMs, messageLimit: 10 })).toMatchObject({ ok: true, purged: 1 });
+    expect(db.__paths()).toEqual([other]);
   });
 
   it('blocks oversized, uncertain, newer-than-closure and malformed reply ledgers without deleting their sources', async () => {
