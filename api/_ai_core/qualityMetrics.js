@@ -59,7 +59,7 @@
  * ══════════════════════════════════════════════════════════════════════════
  */
 import { SCHEDULE_BUFFER_MIN, AIRPORT_ARRIVE_BEFORE_MIN } from './constants.js';
-import { judgeRepeats } from './revisitPolicy.js';
+import { isFreeChoiceMeal, judgeRepeats } from './revisitPolicy.js';
 import { isMergedLodgingStop } from './mergedLodging.js'; // PR2 r10
 
 // ── Configuration ──────────────────────────────────────────────────────────
@@ -247,7 +247,7 @@ function countBadAddressPrefix(stopsList) {
  * DMZ 블록 둘이 "임진각 평화누리공원" 을 공유해 이 게이트에서 ×2 로 막힌 사례.
  */
 export function stopDuplicateKey(stop) {
-  if (isLodging(stop)) return '';
+  if (isLodging(stop) || isFreeChoiceMeal(stop)) return '';
   return String(stopLabel(stop)).trim().toLowerCase();
 }
 

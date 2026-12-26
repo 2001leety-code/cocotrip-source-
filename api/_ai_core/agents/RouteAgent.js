@@ -8,7 +8,7 @@ import { searchTransit } from "../../_transit_provider.js";
 import { getTransitProvider } from "../../_transit_provider.js";
 import { transitLegOpts, shiftHHMM, clockAt, legLeavingMin } from "../../_shared/nightBusLeg.js";
 import { isIslandOrphan, lastEntryMin, spreadIdleBeforeDinner, stopWindow } from "../courseCalendar.js";
-import { AIRPORT_ARRIVE_BEFORE_MIN, AIRPORT_COORDS, AIRPORT_NAMES, CITY_CENTER_COORDS, airportPoint, lookupZoneCoord, SCHEDULE_BUFFER_MIN, DEFAULT_LEG_MIN, FIRST_TRAIN_MIN, arrivalReadyMinutes, hhmmToMin, resolveTourStartTime, resolveTourEndTime, resolveArrivalTime, singleDayMealWindows, MEAL_ROLE_WINDOWS, IMMIGRATION_BUFFER_MIN, departureActivityDeadlineMin } from "../constants.js";
+import { AIRPORT_ARRIVE_BEFORE_MIN, AIRPORT_COORDS, AIRPORT_NAMES, CITY_CENTER_COORDS, airportPoint, lookupZoneCoord, SCHEDULE_BUFFER_MIN, DEFAULT_LEG_MIN, FIRST_TRAIN_MIN, arrivalReadyMinutes, hhmmToMin, resolveTourStartTime, resolveTourEndTime, resolveArrivalTime, singleDayMealWindows, MEAL_ROLE_WINDOWS, IMMIGRATION_BUFFER_MIN, departureActivityDeadlineMin, estimateAirportTransitMinFrom } from "../constants.js";
 // P-launch (2026-05-31): 한글 regions('부산') → 영문 키('busan') 정규화 (멀티시티 departure city 해석용).
 import { normalizeRegionKey, regionCityKey, departureCityKey } from "../responseValidator.js";
 import { AREX_EXPRESS_FARE_KRW, AREX_EXPRESS_MIN } from "../../../src/lib/arexExpress.js"; // 공식 요금·시간 한 곳(2026-12-23)
@@ -2213,7 +2213,9 @@ export class RouteAgent extends BaseAgent {
                 // arrival_at 도 동시 stitch (depart + KTX duration).
                 const flightMin = dayIdx === daysList.length - 1 && departureAirportKey ? hhmmToMin(data.flight_departure_time) : -1;
                 const airportBy = flightMin >= 0 ? departureActivityDeadlineMin(flightMin, departureAirportKey, normalizeRegionKey(it.to_city || dayPlan.city || '')) : Infinity;
-                if (missesFlight(Number(it.est_min) || 0, airportBy)) {
+                // 앞 도시에서 공항으로 바로 가면 되는 날(서울에서 자고 인천으로)은 놓치는 것이 아니다.
+                const direct = flightMin - AIRPORT_ARRIVE_BEFORE_MIN - estimateAirportTransitMinFrom(normalizeRegionKey(it.from_city || ''), departureAirportKey);
+                if (missesFlight(Number(it.est_min) || 0, airportBy) && missesFlight(0, direct)) {
                     throw routeDayInfeasibleError([`Day ${dayPlan.day || dayIdx + 1}: the earliest ${it.mode || 'train'} from ${it.from_city || 'the previous city'} cannot reach the ${data.flight_departure_time} flight`]);
                 }
                 // 도착역에서 숙소에 들르는 날은 그 시간까지 앞당긴다.

@@ -35,7 +35,8 @@ import { enrichItineraryWithRoute } from './routeEnrichment.js';
 import { calcPrice } from './vehicleAndPrice.js';
 import { throttledTelegramAlert } from '../_shared/telegram-throttle.js';
 import { applyBlockModeDietaryWarnings, normalizeRegionKey, arrivalRestDayCityKey, departureCityKey, mealWindowsFromCtx } from './responseValidator.js';
-import { applyDepartureDayFlightCap, guestTextOf, restaurantsForGuest, settleUnroutedRescuedMeals } from './blockMode.js';
+import { guestTextOfBody, restaurantsForGuest } from '../_shared/guest-food-care.js';
+import { applyDepartureDayFlightCap, settleUnroutedRescuedMeals } from './blockMode.js';
 import { assertFinalItineraryValid, assertNoDuplicateStops, tripTimesFrom } from './finalItineraryGate.js';
 import { resolveTourEndTime, arrivalRestDayInfo, isAirportHomeMetro } from './constants.js';
 import { fitStaysToClosing, fixClosedStops, warnClosedStops } from './closedStops.js';
@@ -129,7 +130,7 @@ export async function runRouteEnrichment(itinerary, ctx) {
   } = ctx;
 
   // ── 2026-12-26: 그날 쉬는 곳·없어진 곳을 길찾기 전에 고친다 — 이동 안내·시각·교통비가 고친 순서로 계산된다. HTTP·Inngest 둘 다 지난다.
-  const guestText = guestTextOf({ special_request: body?.special_request || body?.message, revision: { note: body?.revisionNote || body?.planner_intent_v1?.revision?.note } });
+  const guestText = guestTextOfBody(body);
   fixClosedStops(itinerary, {
     startDate: body?.date || body?.startDate, area: body?.area || body?.regions?.[0], language, dietPrefs: dietPrefs || [], foodIndex: await loadFoodIndex().catch(() => []),
     guestText, avoidNames: avoidStopNames,
@@ -152,7 +153,7 @@ export async function runRouteEnrichment(itinerary, ctx) {
   if (Array.isArray(dietPrefs) && dietPrefs.length > 0) {
     try {
       const foodIndex = await loadFoodIndex();
-      const { changes } = normalizeRevisits(itinerary, { foodIndex, dietary: dietPrefs, avoidStopNames, language, pickFrom: restaurantsForGuest(foodIndex, guestText, avoidStopNames) }, { mode: 'replace' });
+      const { changes } = normalizeRevisits(itinerary, { foodIndex, dietary: dietPrefs, avoidStopNames, language, guestText }, { mode: 'replace' });
       if (changes.length > 0) console.log('[planner] revisit normalize (pre-route):', changes.map((c) => `D${c.day} ${c.action} ${c.from}→${c.to}`).join(' | '));
     } catch (e) {
       // 정규화 실패는 판정 완화가 아니다 — 종단 게이트가 같은 판정기로 다시 막는다.
@@ -469,6 +470,7 @@ export function applyBackfillsAndTmoney(itinerary, ctx) {
  */
 export async function applyRecommendedRestaurants(itinerary, ctx) {
   const { area, dietPrefs, regions, blockModeUsed, language, styles, avoidStopNames } = ctx;
+  const guestText = ctx.guestText || guestTextOfBody(ctx.body);
   // 2026-10-24 (식이 준수 P3): 종단 게이트의 필수 끼니 판정에 출국·도착 시각 — sync 경로는 shaped 값,
   //   worker 경로는 body(camel/snake) 에서 같은 방식으로 읽는다.
   //   2026-10-26: 도착 휴식일 판정 입력(공항·도시·투어 종료) — 모든 실행 경로가 같은 값을 넘긴다.
@@ -494,7 +496,7 @@ export async function applyRecommendedRestaurants(itinerary, ctx) {
     // 2026-05-11 (B-3 fix): regions array forward — 다도시 plan 시 도시별
     // 추천 식당 분배 (5+5 또는 4+3+3). 단도시는 regions=[area] → 기존 10개 동일.
     itinerary.recommended_restaurants = pickRecommendedRestaurantsByStyle(
-      foodIndex, itinerary, area, dietPrefs, regions,
+      restaurantsForGuest(foodIndex, guestText), itinerary, area, dietPrefs, regions,
     );
     const _bucketSizes = Object.entries(itinerary.recommended_restaurants)
       .map(([k, v]) => `${k}=${Array.isArray(v) ? v.length : 0}`).join(' ');
@@ -540,7 +542,7 @@ export async function applyRecommendedRestaurants(itinerary, ctx) {
   //   같은 지점(저장 전 마지막 mutation 뒤)에서 관광지·식당 중복도 fail-closed.
   //   2026-10-24 재방문 정책: 동선 계산 뒤라 교체 없이 표시만 정리(markOnly — 항공 컷 등으로 첫 방문이 지워진
   //   stop 의 revisit 표시 제거, 소진된 다른 날 반복 표시) → 같은 ctx 로 판정. 교체가 필요한 반복은 그대로 거부(422).
-  const revisitCtx = { foodIndex: foodIndexForQuality, dietary: dietPrefs, avoidStopNames, language };
+  const revisitCtx = { foodIndex: foodIndexForQuality, dietary: dietPrefs, avoidStopNames, language, guestText };
   normalizeRevisits(itinerary, revisitCtx, { mode: 'markOnly' });
   applyRevisitNotes(itinerary, { language }); // 정규화 결과 재방문에만 안내 1문장(기존 안내 제거 후 — R6)
   assertNoDuplicateStops(itinerary, blockModeUsed ? 'block_mode' : 'post_response', revisitCtx);

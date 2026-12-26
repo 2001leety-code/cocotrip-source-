@@ -144,6 +144,12 @@ export function estimateAirportTransitMinFrom(cityKey, airport) {
   return Math.max(baseline, intercity);
 }
 
+/** 도시에서 도시까지 걸리는 시간(분) 어림 — 위와 같은 식. 좌표를 모르면 null. 순수. */
+export function estimateIntercityMin(fromKey, toKey) {
+  const km = haversineKm(CITY_CENTER_COORDS[String(fromKey || '').toLowerCase().trim()], CITY_CENTER_COORDS[String(toKey || '').toLowerCase().trim()]);
+  return km == null ? null : Math.round(INTERCITY_OVERHEAD_MIN + (km * 60) / INTERCITY_EFFECTIVE_KMH);
+}
+
 /** 그날 도시가 공항 자체 권역(도시 중심 ↔ 공항 SAME_METRO_KM 안)인가 — 위와 같은 판정. 좌표를 모르면 false(보수적). 순수. */
 export function isAirportHomeMetro(cityKey, airport) {
   const km = haversineKm(

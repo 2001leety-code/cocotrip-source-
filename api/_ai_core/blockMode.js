@@ -39,7 +39,7 @@ import {
   // 도착·출국 계산 — buildPrompt(Gemini 경로)와 같은 값을 쓰기 위해 constants 로 옮겼다.
   // 거리 보정판(estimateAirportTransitMinFrom)은 출국일에만 배선돼 있었는데 도착일도
   // 같이 쓰게 되면서 leaf 로 올렸다(2026-08-04).
-  estimateAirportTransitMinFrom, hhmmToMin, arrivalReadyMinutes, arrivalRestDayInfo, departureActivityDeadlineMin,
+  estimateAirportTransitMinFrom, estimateIntercityMin, hhmmToMin, arrivalReadyMinutes, arrivalRestDayInfo, departureActivityDeadlineMin,
   MEAL_ROLE_WINDOWS, SCHEDULE_BUFFER_MIN, DEFAULT_LEG_MIN, FIRST_TRAIN_MIN,
 } from './constants.js';
 import { checkRequiredMeals, repairAndParseJSON, normalizeRegionKey, arrivalRestDayCityKey, regionCityKey } from './responseValidator.js';
@@ -54,7 +54,9 @@ import { recordGeminiUsage } from '../_shared/apiUsageRecorder.js';
 // 식이 신뢰 등급 SSOT (.claude/rules/dietary-safety.md). 태그만 보고 "인증" 판정 금지 —
 // unverified(naver_local/ai_curated) 행은 점수 경쟁 전에 후보에서 탈락시킨다.
 import { dietaryEvidenceFor, dietaryTagsOfRow, describeDietaryEvidence } from '../_shared/dietary-trust.js';
-import { DIETARY } from '../_shared/food-care-words.js';
+import { guestFoodCare, restaurantsForGuest } from '../_shared/guest-food-care.js';
+
+export { restaurantsForGuest };
 
 /** 2026-10-26: 블록 도시 키 = 공용 responseValidator.regionCityKey(ja/zh 표시명 → 영문 키, 쉼표 값은 종전 정규화). */
 export const blockCityKey = regionCityKey;
@@ -137,13 +139,15 @@ const MOBILITY_WORDS = new RegExp([
   /(?:trouble|difficult(?:y|ies)?|problems?|pain)(?: with| in| when| while)? walking|walking (?:is |are )?(?:very |so |a bit |quite )?(?:difficult|hard|problem|issue|stick|cane|frame|painful)/,
   /(?:can ?not|can['’]?t|could ?n['’]?t|unable to|not able to|does ?n['’]?t|do ?n['’]?t|hard (?:for \w+ )?to|difficult (?:for \w+ )?to|struggles? to)(?: really)? (?:walk|climb|do stairs)|walks? (?:very |quite |a bit )?(?:slow|poorly)|(?:bad|weak|sore|injured) (?:knee|leg|hip|back|ankle|foot|feet)|(?:knee|hip|leg) (?:pain|problem|surgery|injury|replacement)/,
   /휠체어|목발|지팡이|보행기|보행 ?(?:이|에)? ?(?:힘|어려|불편|장애)|거동|장애(?:가|인)|(?:못|힘들게|불편하게|천천히만) ?[걷걸]/,
-  /걷지(?:를|는|도)? ?(?:잘 ?)?못|걷(?:기(?:가|를|에|도)?|는 ?(?:게|것이|것을|것도|거|데)(?:가|에)?) ?(?:너무 |많이 |좀 |조금 |아주 |매우 )?(?:힘|어려|불편|싫|아프)|걸을 ?수(?:가|는|도)? ?없|(?:무릎|다리|허리|발목|관절)(?:이|가|을|를|도|에)? ?(?:많이 |너무 |좀 |조금 |매우 )?(?:아프|아파|아픈|안 ?좋|불편|다[쳤치]|수술|약하|통증)/,
-  /車椅子|車いす|松葉杖|歩行(?:器|が|に|困難)|歩け(?:な|ま?せん)|歩くこと(?:が|は)(?:でき(?:な|ま?せん)|難|困難)|歩く(?:の|こと)(?:が|は)(?:困難|大変|つら|辛|難し|苦手|遅|きつ)|(?:膝|ひざ|足|腰)(?:が|の)(?:悪|痛|弱|不自由|手術)/,
-  /轮椅|輪椅|拐杖|助行|行动不[便方]|行動不[便方]|(?:走|步|腿脚|腿腳)(?:路|行)?(?:有)?(?:困难|困難|不便|不方便|不好|不了|不动|不動|很慢|吃力)|(?:不能|无法|無法|没法|不太能)(?:长时间|長時間|走|步行|多|久)|膝(?:盖|蓋)(?:疼|痛|不好|受伤|受傷|手术|手術)/,
+  /(?:knee|leg|hip|back|ankle)s? (?:is|are|isn['’]?t|aren['’]?t) (?:\w+ )?(?:bad|weak|sore|good|great|strong|injured)|can only walk (?:for )?(?:a |\d)/,
+  /걷지(?:를|는|도)? ?(?:잘 ?)?못|걷(?:기(?:가|를|에|도)?|는 ?(?:게|건|것이|것은|것을|것도|거|데)(?:가|에)?) ?(?:너무 |많이 |좀 |조금 |아주 |매우 )?(?:힘|어려|불편|싫|아프)|걸을 ?수(?:가|는|도)? ?없|계단(?:을|은|도)? ?(?:못|힘|어려)|(?:무릎|다리|허리|발목|관절)(?:이|가|을|를|도|에)? ?(?:많이 |너무 |좀 |조금 |매우 )?(?:아프|아파|아픈|안 ?좋|불편|다[쳤치]|수술|약하|통증)/,
+  /車椅子|車いす|松葉杖|杖をつ|杖を使|歩行(?:器|が|に|困難)|歩け(?:な|ま?せん)|歩くこと(?:が|は)(?:でき(?:な|ま?せん)|難|困難)|歩く(?:の|こと)(?:が|は)(?:困難|大変|つら|辛|難し|苦手|遅|きつ)|(?:膝|ひざ|足|腰)(?:が|の)(?:悪|痛|弱|不自由|手術)/,
+  /轮椅|輪椅|拐杖|助行|行动不[便方]|行動不[便方]|(?:走路|步行|行走|腿脚|腿腳|腿)(?:有)?(?:困难|困難|不便|不方便|不好|很慢|吃力)|走不(?:动|動|远|遠|了(?:太|多|远|遠|路))|(?:不能|无法|無法|没法|不太能)(?:长时间|長時間|太多|多|久)?(?:走|步行|站)|膝(?:盖|蓋)(?:疼|痛|不好|受伤|受傷|手术|手術)/,
 ].map((r) => r.source).join('|'), 'i');
+// "걷는 데 문제 없어요", "can't walk past a bakery" 는 제약이 아니다. 문장마다 따로 본다.
+const WALKS_FINE = /\b(?:no|not (?:a|any)|without)(?: \w+)? (?:problems?|issues?|trouble|difficult(?:y|ies))|walk (?:past|by)|힘들지 ?않|불편하지 ?않|어렵지 ?않|문제 ?없|괜찮|問題(?:ない|ありません)|大丈夫|没问题|沒問題|不困难/i;
+const saysHardToWalk = (text) => String(text || '').split(/[.!?\n;。！？；]+/).some((s) => MOBILITY_WORDS.test(s) && !WALKS_FINE.test(s));
 const UNSUITABLE_FOR_LIMITED = new Set(['wheelchair_user', 'severe_mobility_limitation', 'mobility_limited', 'mobility_impaired']);
-// DIETARY(손님 응대와 같은 목록)에 없는, 알레르기를 적을 때 쓰는 말.
-const ALLERGY_WORDS = /(?:do ?n['’]?t|do not|does ?n['’]?t|does not|never|avoid(?:ing)?|no) (?:eat |eating )?(?:any |raw )?(?:meat|fish|sea ?food|beef|chicken|eggs?|dairy|milk|gluten|spicy|shrimp|crab|oysters?|garlic|onions?|alcohol)|(?:안|못) ?(?:먹|드시|드세)|빼 ?주세요|食べません|食べない|不吃|\bnuts?\b|anaphyla|epi-?pen|intoleran|땅콩|견과|ナッツ|ピーナ|落花生|花生|坚果|堅果/i;
 
 /**
  * 손님이 적은 조건에 맞는 코스만 남긴다. 코스 후보는 AI 가 고를 때도, 쉬는 날 때문에 코드가 바꿀 때도 이 목록에서만 나온다.
@@ -153,55 +157,16 @@ const ALLERGY_WORDS = /(?:do ?n['’]?t|do not|does ?n['’]?t|does not|never|av
  * @param {Array<object>} blocks @param {{mobility?: string, guestText?: string}} guest
  */
 export function coursesForGuest(blocks, { mobility, guestText = '' } = {}) {
-  const limited = isLimitedMobility(mobility) || MOBILITY_WORDS.test(guestText);
-  const foodCare = saysFoodCare(guestText);
+  const limited = isLimitedMobility(mobility) || saysHardToWalk(guestText);
+  const foodCare = guestFoodCare(guestText).any;
   if (!limited && !foodCare) return blocks;
   const listed = (b) => (Array.isArray(b.unsuitable_for) ? b.unsuitable_for : []).map((x) => String(x).toLowerCase());
   const fit = limited ? blocks.filter((b) => !listed(b).some((x) => UNSUITABLE_FOR_LIMITED.has(x))) : blocks;
   return foodCare ? fit.map(withoutNamedFood) : fit;
 }
 
-// 못 먹는 것을 글로 적은 손님에게 그 재료가 주인공인 가게(횟집·땅콩 가게)는 고르지 않는다. 자료의 이름과 종류만 본다 — 안전을 약속하는 것이 아니다.
-//   [손님 글에 나오는 말, 가게 이름과 종류에 나오는 말]. 적은 말이 넓으면(해산물, 유제품) 넓게 뺀다.
-const SEA_ROWS = /sea ?food|fish|sushi|sashimi|shrimp|prawn|crab|oyster|lobster|clam|\beels?\b|octopus|squid|해물|해산물|해선|수산|횟집|회센터|생선|초밥|스시|사시미|조개|새우|게장|게요리|대게|꽃게|킹크랩|랍스터|낙지|주꾸미|쭈꾸미|오징어|문어|꼼장어|장어|굴국|굴밥|굴요리|굴전|굴구이|(?<![가-힣])굴(?![가-힣])|전복|아귀|복어|복국|추어|매운탕|물회|멸치|고등어|갈치|어묵|바지락|홍합|가리비|코다리|동태|명태|대구탕/i;
-const AVOID_ROWS = [
-  [/sea ?food|shellfish|crustacean|mollus|shrimp|prawn|\bcrabs?\b|lobster|oyster|clam|mussel|scallop|squid|octopus|\bfish\b|갑각류|조개|새우|해산물|해물|생선|(?<![가-힣])게(?:는|를|와|랑|도)?(?![가-힣])|(?<![가-힣])굴|오징어|문어|甲殻|貝|魚|海鮮|シーフード|エビ|海老|えび|カニ|かに|イカ|タコ|海鲜|虾|蝦|蟹|贝|魚|鱼/i, SEA_ROWS],
-  [/\bnuts?\b|peanut|almond|cashew|walnut|땅콩|견과|호두|아몬드|ナッツ|ピーナ|落花生|くるみ|花生|坚果|堅果|核桃/i, /\bnuts?\b|peanut|땅콩|견과|호두|아몬드|잣|Thai|태국|베트남|동남아|SEA\b/i],
-  [/\beggs?\b|계란|달걀|卵|玉子|たまご|鸡蛋|雞蛋|蛋类/i, /\beggs?\b|omelet|계란|달걀|에그|오믈렛|오므라이스|토스트|Brunch|브런치|Bakery|베이커리|Dessert|디저트/i],
-  [/dairy|\bmilk\b|lactose|cheese|butter|유제품|우유|유당|치즈|乳製品|牛乳|乳糖|チーズ|乳制品|牛奶|奶制品|奶製品/i, /dairy|milk|cheese|pizza|cream|우유|치즈|피자|크림|파스타|이탈리아|Western|양식|Dessert|디저트|Bakery|베이커리|Brunch|브런치/i],
-  [/gluten|wheat|c(?:o?e)liac|flour|글루텐|밀가루|(?<![가-힣])밀(?![가-힣])|셀리악|グルテン|小麦|麸质|麩質|小麥|面粉|麵粉/i, /noodle|ramen|udon|pasta|pizza|burger|sandwich|bakery|brunch|dumpling|국수|칼국수|만두|라멘|라면|우동|파스타|피자|햄버거|버거|샌드위치|베이커리|빵|토스트|브런치|돈가스|돈까스|막국수|밀면|수제비|짜장|짬뽕|치킨|Chicken|Noodles|Western|Chinese|중식/i],
-  [/\bpork\b|돼지|豚|猪肉|豬肉|halal|할랄|ハラ[ール]|清真|muslim|무슬림|이슬람|ムスリム|穆斯林|kosher|코셔/i, /pork|samgyeop|jokbal|bossam|gopchang|sundae|돼지|삼겹|족발|보쌈|순대|곱창|막창|제육|돈가스|돈까스|국밥|감자탕|부대찌개|흑돼지|수육|오겹|목살|갈매기살|편육|두루치기|머릿고기|\bBBQ\b|고기요리|Gopchang/i],
-  [/\bbeef\b|소고기|쇠고기|牛肉/i, /beef|bulgogi|hanwoo|galbi|소고기|쇠고기|한우|불고기|갈비|육회|설렁탕|곰탕|우육|소머리|차돌|Gopchang|곱창|\bBBQ\b|햄버거|버거|스테이크/i],
-  [/(?:no|avoid|allerg\w*(?: to)?|can ?not eat|can['’]?t eat|without) (?:\w+ )?chicken|chicken allerg|닭(?:고기)?[^.\n]{0,8}(?:못|안|알레|알러)|鶏肉|鸡肉|雞肉/i, /chicken|닭|치킨|삼계|찜닭/i],
-  [/sesame|깨 ?알레|참깨|ごま|ゴマ|芝麻/i, /sesame|참깨|들깨|막국수/i],
-  [/buckwheat|\bsoba\b|메밀|そば|蕎麦|荞麦|蕎麥/i, /buckwheat|soba|메밀|막국수|소바|냉면|Naengmyeon/i],
-  [/\bsoy|콩 ?알레|대두|大豆|黄豆|黃豆/i, /soy|tofu|두부|콩국수|순두부|청국장/i],
-];
-// 글로만 적은 식이(할랄·비건·채식)도 고르는 칸과 같은 근거(신뢰 등급)가 있는 가게만 남긴다. 없으면 가게 이름 없이 "자유 선택"이 된다.
-const SAID_DIETS = [
-  ['halal', /halal|할랄|ハラ[ーール]|清真|muslim|무슬림|ムスリム|穆斯林/i],
-  ['vegan', /\bvegans?\b|비건|ヴィーガン|ビーガン|纯素|純素|全素/i],
-  ['vegetarian', /vegetarian|(?:do ?n['’]?t|do not|never|no) (?:eat )?(?:any )?meat\b|(?<![가-힣])고기(?:는|를|도)? ?(?:못|안) ?먹|채식|ベジタリアン|素食|吃素/i],
-];
-/** 손님 글이 못 먹는 것을 말하는가. 재료 이름만 있고 "좋아해요"라고 적은 글로는 가게를 빼지 않는다. */
-const saysFoodCare = (text) => DIETARY.test(text) || ALLERGY_WORDS.test(text);
-/**
- * 이 손님에게 고를 수 있는 식당. 처음 고를 때, 쉬는 식당을 바꿀 때, 겹치는 식당을 바꿀 때 모두 이 목록에서만 고른다.
- * @param {Array<object>} foodIndex @param {string} guestText 손님이 직접 쓴 글 @param {string[]} [avoidNames] 빼 달라고 한 이름
- */
-export function restaurantsForGuest(foodIndex, guestText = '', avoidNames = []) {
-  let rows = Array.isArray(foodIndex) ? foodIndex : [];
-  const banned = new Set((avoidNames || []).map((n) => String(n || '').trim()).filter(Boolean));
-  if (banned.size > 0) rows = rows.filter((r) => ![r?.name, r?.nameEn, r?.name_ko].some((n) => banned.has(String(n || '').trim())));
-  if (!saysFoodCare(guestText)) return rows;
-  const avoid = AVOID_ROWS.filter(([said]) => said.test(guestText)).map(([, row]) => row);
-  const diets = SAID_DIETS.filter(([, said]) => said.test(guestText)).map(([diet]) => diet);
-  if (diets.length > 0) rows = rows.filter((r) => { const tags = dietaryTagsOf(r); return diets.every((d) => dietaryEvidenceFor(r, d, tags)); });
-  return avoid.length === 0 ? rows : rows.filter((r) => !avoid.some((re) => re.test([r?.name, r?.nameEn, r?.type, r?.category, r?.cuisine, r?.cuisineKo].filter(Boolean).join(' '))));
-}
-
 /** 손님이 직접 쓴 글(특별 요청 + 수정 요청). */
-export const guestTextOf = (userInput) => [userInput?.special_request, userInput?.revision?.note].filter((t) => typeof t === 'string').join('\n');
+const guestTextOf = (userInput) => [userInput?.special_request, userInput?.revision?.note].filter((t) => typeof t === 'string').join('\n');
 
 /**
  * 출국일 공항 복귀 메타 주입 (2026-07-03 Daily Sentinel B-15 fix).
@@ -1637,7 +1602,9 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
           ? { ...bs, lat: lastAnchorLat, lng: lastAnchorLng }
           : bs;
         const matched = matchFoodPlaceholder(anchorBs, foodIndex, area, dietPrefs, usedFoodNames, recentFoodNames, todayFoodNames);
-        if (matched) {
+        // 이미 간 식당뿐이면(재방문 허용이 아닐 때) 같은 이름을 또 넣지 않고 손님이 고르는 칸으로 둔다 — 그대로 두면 저장 직전 중복 검사가 일정을 거부한다.
+        const repeated = matched && !matched.revisit && dietCritical.length === 0 && usedFoodNames.has(String(matched.name || matched.name_ko || matched.display_name || '').trim());
+        if (matched && !repeated) {
           resolvedName = matched.name || matched.name_ko || matched.display_name || '';
           resolvedDisplay = matched.display_name || matched.name_en || resolvedName;
           resolvedAddress = matched.address || resolvedAddress;
@@ -1989,7 +1956,9 @@ export function moveEarlierForFlight(cityPerDay, { departureTime, departureAirpo
   const last = cityPerDay.length - 1;
   const flight = hhmmToMin(String(departureTime || ''));
   if (last < 1 || flight < 0 || !departureAirport || cityPerDay[last] === cityPerDay[last - 1]) return cityPerDay;
-  const morningMove = FIRST_TRAIN_MIN + estimateAirportTransitMinFrom(cityPerDay[last - 1], departureAirport) <= flight - AIRPORT_ARRIVE_BEFORE_MIN;
+  // 마지막 날 앞 도시 → 그날 도시 → 공항. 길찾기의 확인(missesFlight)과 같은 길이다.
+  const ride = estimateIntercityMin(cityPerDay[last - 1], cityPerDay[last]) ?? 0;
+  const morningMove = FIRST_TRAIN_MIN + ride <= departureActivityDeadlineMin(flight, departureAirport, cityPerDay[last]);
   if (morningMove || cityPerDay.filter((c) => c === cityPerDay[last - 1]).length < 2) return cityPerDay;
   return cityPerDay.map((c, i) => (i === last - 1 ? cityPerDay[last] : c));
 }
@@ -2385,7 +2354,9 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
           ? { ...bs, lat: lastAnchorLat, lng: lastAnchorLng }
           : bs;
         const matched = matchFoodPlaceholder(anchorBs, foodIndex, dayCityKey, dietPrefs, usedFoodNames, recentFoodNames, todayFoodNames);
-        if (matched) {
+        // 이미 간 식당뿐이면(재방문 허용이 아닐 때) 같은 이름을 또 넣지 않고 손님이 고르는 칸으로 둔다 — 그대로 두면 저장 직전 중복 검사가 일정을 거부한다.
+        const repeated = matched && !matched.revisit && dietCritical.length === 0 && usedFoodNames.has(String(matched.name || matched.name_ko || matched.display_name || '').trim());
+        if (matched && !repeated) {
           resolvedName = matched.name || matched.name_ko || matched.display_name || '';
           resolvedDisplay = matched.display_name || matched.name_en || resolvedName;
           resolvedAddress = matched.address || resolvedAddress;

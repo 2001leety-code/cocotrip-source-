@@ -32,9 +32,8 @@ import {
   expandBlocksToItinerary,
   matchFoodPlaceholder,
   markReturnToAirport,
-  guestTextOf,
-  restaurantsForGuest,
 } from './_ai_core/blockMode.js';
+import { restaurantsForGuest } from './_shared/guest-food-care.js';
 import { loadFoodIndex } from './_ai_core/geminiPipeline.js';
 import { backfillStopEndTimes, applyArrivalRestNote, applyDepartureMealNote } from './_ai_core/planPersister.js';
 import { stripDepartureMealExemptionIfMealAdded } from '../src/lib/departureMealNote.js';
@@ -694,7 +693,7 @@ export default async function handler(req, res) {
     // 2026-12-26: 새로 넣는 식당은 손님이 글로 적은 알레르기와 빼 달라고 한 곳을 지킨다(처음 만들 때와 같은 목록).
     const intent = planData.planner_intent_v1 || {};
     const avoidStopNames = Array.isArray(intent.revision?.avoidStopNames) ? intent.revision.avoidStopNames : [];
-    const guestText = guestTextOf({ special_request: planData.input?.special_request || intent.specialRequest, revision: intent.revision });
+    const guestText = [planData.input?.special_request || intent.specialRequest, intent.revision?.note].filter((t) => typeof t === 'string').join('\n');
     const pickFrom = restaurantsForGuest(foodIndex, guestText, avoidStopNames);
 
     // ── apply mutator
@@ -814,7 +813,7 @@ export default async function handler(req, res) {
     //   소진이면 다른 날 재방문 표시) + 안내 재부착 + 같은 판정. 이 API 는 이동 구간을 재계산하지 않으므로(기존 swap 과 동일)
     //   교체된 stop 의 앞뒤 구간은 비운다(옛 식당 기준 이동·교통비가 남지 않게). 승인되지 않는 반복은 기존처럼 422(저장 안 함).
     {
-      const revisitCtx = { foodIndex, dietary: dietPrefs, language, avoidStopNames, pickFrom };
+      const revisitCtx = { foodIndex, dietary: dietPrefs, language, avoidStopNames, guestText };
       const { changes } = normalizeRevisits(itinerary, revisitCtx, { mode: 'replace' });
       clearReplacedLegs(itinerary, changes);
       // SAFETY (2026-12-23): 저장 직전 마지막 확인 — 이번 수정으로 새로 들어온 식당은 모두 손님의 식이 제한을 지켜야 한다.

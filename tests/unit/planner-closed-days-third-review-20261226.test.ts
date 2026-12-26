@@ -16,6 +16,7 @@ import { coursesForGuest, expandBlocksToItinerary, moveEarlierForFlight, restaur
 import { fixClosedStops, warnClosedStops } from '../../api/_ai_core/closedStops.js';
 import { enforceOpenCourses, tripDate, withoutNamedFood } from '../../api/_ai_core/courseCalendar.js';
 import { runRouteEnrichment } from '../../api/_ai_core/postResponsePipeline.js';
+import { runDuplicateStopGate } from '../../api/_ai_core/finalItineraryGate.js';
 import { normalizeRevisits } from '../../api/_ai_core/revisitPolicy.js';
 import { closedReason, koreanDate } from '../../api/_shared/place-hours.js';
 
@@ -54,10 +55,18 @@ describe('1~2. 손님이 적은 음식 조건은 식당을 고르는 모든 곳�
     expect(left(text)).not.toContain(gone);
     expect(left(text)).toContain('두부집');
   });
-  it('좋아한다고 적은 음식은 빼지 않는다', () => { expect(left('We love seafood')).toHaveLength(4); });
+  it.each(['We love seafood and pork BBQ', 'No allergies. We love seafood', 'No spicy food. We love seafood', '해산물 좋아해요. 박물관은 빼주세요', '알레르기는 없어요. 돼지고기랑 회 좋아해요', '不吃辣，喜欢海鲜和烤肉', '没有过敏，喜欢吃海鲜', '豚肉が大好き', "We don't need halal food", 'Not vegetarian, we eat everything', '알레르기 없음'])('%s → 아무 가게도 빼지 않는다', (text) => {
+    expect(left(text)).toHaveLength(4);
+  });
+  it.each([
+    ["I can't have seafood", '자갈치 해산물'], ['My son cannot have shrimp or crab, he gets hives', '자갈치 해산물'], ['We do not like seafood', '자갈치 해산물'], ['회를 못 먹어요', '자갈치 해산물'], ['魚が苦手', '자갈치 해산물'], ['忌口海鲜', '자갈치 해산물'],
+    ['No allergies except shrimp', '자갈치 해산물'], ['We love pork but my wife is allergic to fish', '자갈치 해산물'], ['새우, 게, 땅콩 알레르기가 있어요', '자갈치 해산물'], ['알레르기는 없지만 새우는 안 먹어요', '자갈치 해산물'],
+    ['egg-free please', '계란집'], ["I don't eat red meat", '돼지국밥집'], ['pescatarian', '돼지국밥집'],
+  ])('%s → %s을 고르지 않는다', (text, gone) => { expect(left(text)).not.toContain(gone); expect(left(text)).toContain('두부집'); });
+  it.each(['Muslim couple', 'Muslim family, need prayer room', '穆斯林', '무슬림이에요', "I don't eat meat"])('%s → 근거가 없는 가게는 고르지 않는다', (text) => { expect(left(text)).toEqual([]); });
   it('글로만 적은 할랄도 근거가 있는 가게만 남긴다', () => {
-    const halal = row('할랄 식당', 'Halal', { tag: 'halal', dietary_claim: 'halal', verification_status: 'kto_certified' });
-    expect((restaurantsForGuest([...rows, halal], 'Halal only, no pork') as Stop[]).every((r) => r.name === '할랄 식당')).toBe(true);
+    const halal = row('할랄 식당', 'Halal', { tag: 'halal', dietary_claim: 'halal', verification_status: 'halal_certified' });
+    expect((restaurantsForGuest([...rows, halal], 'Halal only, no pork') as Stop[]).map((r) => r.name)).toEqual(['할랄 식당']);
   });
 
   it('쉬는 식당을 바꿀 때 알레르기와 빼 달라고 한 곳을 지킨다', async () => {
@@ -71,18 +80,38 @@ describe('1~2. 손님이 적은 음식 조건은 식당을 고르는 모든 곳�
     const vegan = (name: string, lat: number) => ({ name, city: 'seoul', cuisine: 'Vegan', tag: 'vegan', dietary_claim: 'vegan', verification_status: 'vegan_restaurant', rating: 4, lat, lng: 126.98 });
     const index = [vegan('첫 집', 37.56), vegan('땅콩 비건', 37.561), vegan('먼 비건', 37.6)];
     const plan = { days: [1, 2].map((day) => ({ day, city: 'seoul', stops: [food('첫 집', '12:00', own)] })) };
-    normalizeRevisits(plan, { foodIndex: index, dietary: ['Vegan'], pickFrom: restaurantsForGuest(index, 'peanut allergy') }, { mode: 'replace' });
+    normalizeRevisits(plan, { foodIndex: index, dietary: ['Vegan'], guestText: 'peanut allergy' }, { mode: 'replace' });
     expect(plan.days[1].stops[0].name).toBe('먼 비건');
+  });
+});
+
+describe('적은 조건 때문에 고를 식당이 모자라도 일정은 나간다', () => {
+  it('이미 간 식당뿐이면 같은 이름을 또 넣지 않고 자유 선택으로 두고, 자유 선택은 중복으로 세지 않는다', () => {
+    const halal = { name: '하나뿐인 할랄', city: 'seoul', cuisine: 'Halal', tag: 'halal', dietary_claim: 'halal', verification_status: 'halal_certified', rating: 4, reviewCount: 10, lat: 37.56, lng: 126.98 };
+    const block = (id: string) => ({ id, city: 'seoul', stops: [{ ...sight(`${id} 거리`, ''), start_time_offset_min: 0 }, { category: 'food', placeholder: 'verified_lunch', stay_min: 60, start_time_offset_min: 180 }, { category: 'food', placeholder: 'verified_dinner', stay_min: 60, start_time_offset_min: 540 }] });
+    const plan = expandBlocksToItinerary({ day_selections: ['A', 'B', 'C'].map((block_id, i) => ({ day: i + 1, block_id })) }, ['A', 'B', 'C'].map(block),
+      { startDate: '2027-04-13', language: 'en', foodIndex: [halal], dietPrefs: [], area: 'seoul', special_request: 'Halal only' }) as Plan;
+    expect(plan.days.flatMap((d) => names(d.stops)).filter((n) => n === '하나뿐인 할랄')).toHaveLength(1);
+    expect(runDuplicateStopGate(plan)).toMatchObject({ ok: true });
+    expect(runDuplicateStopGate({ days: [1, 2].map((day) => ({ day, city: 'seoul', stops: [food('같은 집', '12:00')] })) }).ok).toBe(false);
+  });
+  it('식이 칸과 글로 적은 알레르기를 함께 지키면서 다 쓴 식당은 다른 날 다시 간다', () => {
+    const vegan = (name: string) => ({ name, city: 'jeju', cuisine: 'Vegan', tag: 'vegan', dietary_claim: 'vegan', verification_status: 'vegan_restaurant', rating: 4, lat: 33.5, lng: 126.5 });
+    const ctx = { foodIndex: [vegan('비건 밥집'), vegan('땅콩 비건')], dietary: ['Vegan'], guestText: 'peanut allergy' };
+    const plan = { days: [1, 2].map((day) => ({ day, city: 'jeju', stops: [food('비건 밥집', '12:00', { ...own, verified: true })] })) };
+    normalizeRevisits(plan, ctx, { mode: 'replace' });
+    expect(plan.days[1].stops[0]).toMatchObject({ name: '비건 밥집', revisit: true });
+    expect(runDuplicateStopGate(plan, ctx).ok).toBe(true);
   });
 });
 
 describe('3. 걷기 힘들다는 말', () => {
   const blocks = [{ id: 'HIKE', stops: [], unsuitable_for: ['mobility_limited'] }, { id: 'CITY', stops: [] }];
   const kept = (guestText: string) => (coursesForGuest(blocks, { guestText }) as Array<{ id: string }>).map((b) => b.id);
-  it.each(['어머니가 오래 걷지 못하세요', '오래 걸을 수 없어요', '할머니가 잘 걷지 못합니다', '무릎이 안 좋으세요', '걷는 게 불편해요', "Mom can't walk long distances", 'My father walks slowly', 'She is not able to walk far', 'bad knees', '母は長く歩けません', '足が悪いです', '妈妈走路不方便', '腿脚不好'])('%s', (text) => {
+  it.each(['어머니가 오래 걷지 못하세요', '오래 걸을 수 없어요', '할머니가 잘 걷지 못합니다', '무릎이 안 좋으세요', '걷는 게 불편해요', "Mom can't walk long distances", 'My father walks slowly', 'She is not able to walk far', 'bad knees', '母は長く歩けません', '足が悪いです', '妈妈走路不方便', '腿脚不好', '腿不好', 'My knees are bad', 'She can only walk 10 minutes', '많이 걷는 건 힘들어요'])('%s', (text) => {
     expect(kept(text)).toEqual(['CITY']);
   });
-  it.each(['걷기 좋아해요', '걷고 싶어요', 'We love walking', '散歩が好きです', '喜欢走路'])('%s → 조건이 아니다', (text) => { expect(kept(text)).toEqual(['HIKE', 'CITY']); });
+  it.each(['걷기 좋아해요', '걷고 싶어요', 'We love walking', '散歩が好きです', '喜欢走路', 'We have no problem walking', 'We have no mobility issues', "We can't walk past a bakery", '걷기 힘들지 않아요', '不能长时间坐车'])('%s → 조건이 아니다', (text) => { expect(kept(text)).toEqual(['HIKE', 'CITY']); });
 });
 
 describe('4~5. 도시를 옮기는 날과 비행기', () => {
@@ -106,6 +135,7 @@ describe('4~5. 도시를 옮기는 날과 비행기', () => {
     expect(moveEarlierForFlight(['busan', 'busan', 'seoul'], icn('09:00'))).toEqual(['busan', 'seoul', 'seoul']);
     expect(moveEarlierForFlight(['busan', 'busan', 'seoul'], icn('20:00'))).toEqual(['busan', 'busan', 'seoul']);
     expect(moveEarlierForFlight(['seoul', 'busan', 'seoul'], icn('09:00'))).toEqual(['seoul', 'busan', 'seoul']);
+    expect(moveEarlierForFlight(['seoul', 'seoul', 'busan'], icn('13:00'))).toEqual(['seoul', 'busan', 'busan']); // 앞 도시 → 그날 도시 → 공항을 다 셈한다
   });
 });
 
