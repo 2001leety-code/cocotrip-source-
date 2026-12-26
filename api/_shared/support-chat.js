@@ -93,8 +93,8 @@ export const ON_THE_SPOT_REST = {
 };
 /** Under it, in place of the whole rule: words cannot tell for certain that the tour is today, so the deadline that a guest could lose is never left out. */
 export const SHORT_DEADLINE = {
-  ko: '시작까지 24시간 넘게 남은 투어나 차량 예약은, 시작 24시간 전(한국 시각)까지 취소하시면 전액 환불됩니다. 예약은 마이페이지나 예약 확인 메일의 예약 관리 링크에서 보실 수 있습니다.',
-  en: 'A tour or vehicle booking that starts more than 24 hours from now can be cancelled for a full refund until 24 hours before the start (Korea time). You can see your booking in My Page or with the booking management link in the confirmation email.',
+  ko: '시작까지 24시간 이상 남은 투어나 차량 예약은, 시작 24시간 전(한국 시각)까지 취소하시면 전액 환불됩니다. 예약은 마이페이지나 예약 확인 메일의 예약 관리 링크에서 보실 수 있습니다.',
+  en: 'A tour or vehicle booking that starts 24 hours or more from now can be cancelled for a full refund until 24 hours before the start (Korea time). You can see your booking in My Page or with the booking management link in the confirmation email.',
   ja: '開始まで24時間以上あるツアーや車のご予約は、開始の24時間前（韓国時間）までにキャンセルされますと全額返金いたします。ご予約はマイページ、または予約確認メールの予約管理リンクからご覧いただけます。',
   zh: '距离开始还有24小时以上的行程或用车预订，在开始前24小时（韩国时间）之前取消，可全额退款。预订可在我的页面或预订确认邮件中的预订管理链接查看。',
 };

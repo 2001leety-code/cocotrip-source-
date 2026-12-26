@@ -716,12 +716,12 @@ describe('what a person must decide', () => {
     await both.ask('Can you pick us up now? Thanks!');
     expect(both.rows()[0]).toMatchObject({ needsStaff: true, reason: 'now' });
     expect(both.alerts).toHaveLength(1);
-    for (const text of ['오늘 공항 픽업 부탁드립니다. 감사합니다.', '本日の送迎お願いします。ありがとうございます', '今天请来接我们，谢谢', '오늘 10분만 기다려 주시면 감사하겠습니다', 'We need the van for two more hours tonight, thanks']) {
+    for (const text of ['오늘 공항 픽업 부탁드립니다. 감사합니다.', '本日の送迎お願いします。ありがとうございます', '今天请来接我们，谢谢', '오늘 10분만 기다려 주시면 감사하겠습니다', 'We need the van for two more hours tonight, thanks', 'Tour time today, thanks!', 'tour today thanks', 'Help today! thanks', '오늘 투어 시간 감사합니다']) {
       const asked = setup({ model: pick('thanks', 'ko', 'none') });
       await asked.ask(text);
       expect(asked.alerts, text).toHaveLength(1);
     }
-    for (const text of ['오늘 감사했습니다!', '今日はありがとうございました。', '今天谢谢你们！再见', 'Thank you so much for the wonderful tour today, bye!']) {
+    for (const text of ['오늘 감사했습니다!', '今日はありがとうございました。', '今天谢谢你们！再见', 'Thank you so much for the wonderful tour today, bye!', 'Thanks for the great tour today!', '오늘 정말 감사했어요! 좋은 밤 보내세요', '오늘 투어 정말 좋았어요 감사합니다']) {
       const only = setup({ model: pick('thanks', 'ko', 'none') });
       await only.ask(text);
       expect(only.alerts, text).toEqual([]);
@@ -819,10 +819,21 @@ describe('what a person must decide', () => {
       expect(context.alerts.at(-1)).toContain(AUTO_ALERT_REASONS.now);
     }
   });
+  it('a sentence that goes on in the next second is heard as well, while the bot answers', async () => {
+    const context = setup({ model: pick('handoff', 'ko', 'none') });
+    await context.ask('학생 할인 있나요?');
+    context.advance(20_000);
+    const second = Math.floor(context.now() / 1000);
+    for (const [body, timestamp] of [['10분', second], ['죄송해요', second], ['늦을 것 같아요', second + 1]] as const) await context.post({ type: 'text', text: { body }, timestamp: String(timestamp) } as { type: string });
+    await context.settle();
+    expect(context.alerts).toHaveLength(2);
+    expect(context.alerts[1]).toContain(AUTO_ALERT_REASONS.now);
+    expect(context.rows().at(-1)).toMatchObject({ reason: 'now', needsStaff: true });
+  });
   it('hears "now" in four languages, and not in the questions of somebody who plans', () => {
     for (const text of ['Our driver is not here yet', 'We just landed, which exit?', 'can we extend the tour by one hour?', "We've been waiting for 20 minutes", 'we are running 15 minutes late',
       '기사님 어디세요?', '로비에 나왔는데 차가 안 보여요', '두 시간 더 쓰고 싶은데 되나요?', '시간 연장 가능한가요', '運転手さんが来ません', 'ロビーで待っています', '1時間延長できますか', '今どこですか',
-      "We've arrived.", '기사님 어디예요?', '今、空港です。', '今すぐ迎えに来てください', '今朝から待機中です', '기사님이 안 오세요', 'Driver not here', '今駅にいます', '司机到哪了？', 'Our pickup is late', 'pick up is late', 'pickup is not here', '차 안 오는데요', 'We just got here', '空港に到着', '到了', '今晩の車を延ばしたいです', '司机呢？', 'still no driver', 'no one is here', 'where r u', '로비에 있어요', '기사님 안 계세요', '車がいません', 'もう着いてます',
+      "We've arrived.", '기사님 어디예요?', '今、空港です。', '今すぐ迎えに来てください', '今朝から待機中です', '기사님이 안 오세요', 'Driver not here', '今駅にいます', '司机到哪了？', 'Our pickup is late', 'pick up is late', 'pickup is not here', 'Waiting 😭', 'Waiting ⏳', 'Driver? 😥', '차 안 오는데요', 'We just got here', '空港に到着', '到了', '今晩の車を延ばしたいです', '司机呢？', 'still no driver', 'no one is here', 'where r u', '로비에 있어요', '기사님 안 계세요', '車がいません', 'もう着いてます',
       '司机还没来', '可以加两个小时吗', '司機在哪裡？我們在大廳',
       'Can you pick us up now?', '차가 아직 안 와요', '車が来ないです', '司机没到', "I can't find\nthe driver", '기사님이\n안 보여요', '運転手さんが電話に出ません',
       'Driver is not answering', 'nobody is here', 'hello? where are you', 'the van left without us', 'We missed the van', 'is he coming?', 'Can the driver come 30 minutes later?', 'our flight is delayed by 3 hours',
@@ -927,6 +938,13 @@ describe('never twice, never over a person, never after STOP', () => {
     await context.ask('Is there WiFi in the van?');
     expect(context.sent).toEqual([]);
     expect(context.alerts[0]).toContain(AUTO_ALERT_REASONS.handed);
+    // The bot is silent, and a guest left behind rings although a plain question rang just now.
+    const before = context.alerts.length;
+    await context.ask('Is lunch included?');
+    expect(context.alerts).toHaveLength(before);
+    await context.ask('기사님이 그냥 가셨어요');
+    await context.ask('Waiting 😭');
+    expect(context.alerts).toHaveLength(before + 2);
   });
   it('stays below the 1,000 service messages a month that Meta delivers without a payment method', () => {
     expect(AUTO_REPLY_LIMITS.month).toBeLessThanOrEqual(800);
