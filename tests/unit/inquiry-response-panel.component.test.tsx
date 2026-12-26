@@ -396,6 +396,25 @@ describe('InquiryResponsePanel', () => {
     expect(screen.getByDisplayValue('셋째 답장')).toBeInTheDocument();
   });
 
+  it('다른 기기에서 원문 그대로 보냈으면, 여기서 고치다 만 글을 보낸 글처럼 보이지 않는다', () => {
+    const panel = (over: object) => <InquiryResponsePanel inquiryId="other" email="stored@example.com" workflow={{ ...workflow, draftRevision: 2, draftBody: '9시에 가요', ...over }} getIdToken={async () => 'admin-token'} />;
+    const view = render(panel({}));
+    fireEvent.change(screen.getByDisplayValue('9시에 가요'), { target: { value: '10시에 가요' } });
+    view.unmount();
+    render(panel({ deliveryStatus: 'sent' }));
+    expect(screen.getByDisplayValue('9시에 가요')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('10시에 가요')).toBeNull();
+  });
+
+  it('짧은 화면: 보내는 사이 초안이 바뀌면 "보낼까요?"를 닫고 새 글부터 보인다', async () => {
+    render(<InquiryResponsePanel inquiryId="stale" email="stored@example.com" short={{ onBack: () => undefined }} workflow={{ ...workflow, draftRevision: 2 }} getIdToken={async () => 'admin-token'} />);
+    vi.mocked(fetch).mockImplementation((async () => response(409, { ok: false, code: 'STALE_DRAFT', workflow: { ...workflow, draftRevision: 3, draftBody: '셋째 답장', deliveryStatus: 'not_sent' } })) as never);
+    fireEvent.click(screen.getByRole('button', { name: '보내기' }));
+    fireEvent.click(screen.getByRole('button', { name: '네, 보내기' }));
+    expect(await screen.findByDisplayValue('셋째 답장')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '네, 보내기' })).toBeNull();
+  });
+
   it('이미 사라진 칸의 늦은 답이 와도, 뒤이어 온 새 초안을 보인다', async () => {
     const panel = (over: object) => <InquiryResponsePanel inquiryId="ghost" email="stored@example.com" workflow={{ ...workflow, draftRevision: 1, ...over }} getIdToken={async () => 'admin-token'} />;
     vi.spyOn(window, 'confirm').mockReturnValue(true);
@@ -407,7 +426,9 @@ describe('InquiryResponsePanel', () => {
     view.rerender(panel({ deliveryStatus: 'sent' }));
     const second = { ...workflow, draftRevision: 2, draftBody: '둘째 답장', deliveryStatus: 'not_sent' };
     answer(response(409, { ok: false, code: 'STALE_DRAFT', workflow: second }));
-    await new Promise((next) => { setTimeout(next, 20); });
+    // 목록이 아직 앞 초안이어도, 서버가 준 더 새 초안을 바로 보인다
+    expect(await screen.findByDisplayValue('둘째 답장')).toBeInTheDocument();
+    expect(screen.queryByText('답변 완료')).toBeNull();
     view.rerender(panel(second));
     expect(screen.getByDisplayValue('둘째 답장')).toBeInTheDocument();
     expect(screen.queryByText('답변 완료')).toBeNull();

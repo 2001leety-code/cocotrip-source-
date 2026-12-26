@@ -8,8 +8,9 @@ export interface AnswerNotice { kind: 'ok' | 'error' | 'warn'; text: string }
  * 문의 답장 짧게 보기: 편지 한 장과 보내기 하나. 하는 일과 막는 규칙은 InquiryResponsePanel 이 그대로 정한다.
  * 보내기는 한 번 더 묻고, 서버가 보냈다고 답한 뒤에만 도장이 찍힌다.
  */
-export function ShortAnswer({ target, delivery, state, busy, writing, locked, hasDraft, justSent, canSend, manualLabel, letter, ack, retry, notice, draftNote, onBack, onGenerate, onCopy, onSend, onManual, onRetry, onResolve }: {
-  target: string; delivery: string; state: string; busy: string; writing: boolean; locked: boolean; hasDraft: boolean;
+export function ShortAnswer({ draftKey, target, delivery, state, busy, writing, locked, hasDraft, justSent, canSend, manualLabel, letter, ack, retry, notice, draftNote, onBack, onGenerate, onCopy, onSend, onManual, onRetry, onResolve }: {
+  /** 지금 보이는 초안의 이름표. 바뀌면 '보낼까요?'를 처음부터 다시 묻는다 */
+  draftKey: string; target: string; delivery: string; state: string; busy: string; writing: boolean; locked: boolean; hasDraft: boolean;
   /** 이번에 눌러서 막 보냈다. 예전에 보낸 답에는 도장을 다시 찍지 않는다. */
   justSent: boolean; canSend: boolean;
   /** 메일로 못 보내는 문의: 밖에서 답한 뒤 끝났다고 적는 단추. 없으면 null */
@@ -17,9 +18,10 @@ export function ShortAnswer({ target, delivery, state, busy, writing, locked, ha
   letter: ReactNode; ack: { tone: 'plain' | 'warn'; title: string; text: string; sent?: { textKo?: string; text?: string } | null } | null; retry: string | null; notice: AnswerNotice | null; draftNote: string | null;
   onBack?: () => void; onGenerate: () => void; onCopy: () => void; onSend: () => void; onManual: () => void; onRetry: () => void; onResolve: (how: 'sent' | 'not_sent') => void;
 }) {
-  const [sure, setSure] = useState(false);
+  const [sureOf, setSureOf] = useState<string | null>(null);
+  const sure = sureOf === draftKey;
   // 한 번 못 보내게 되면 '보낼까요?'는 끝난 것이다. 다시 보낼 수 있게 돼도 글부터 다시 보여 준다. 못 본 글이 나가면 안 된다.
-  if (sure && !canSend) setSure(false);
+  if (sureOf !== null && (!sure || !canSend)) setSureOf(null);
   const off = Boolean(busy);
   const back = onBack && <button type="button" className="cg-button" disabled={off} onClick={onBack}>뒤로</button>;
   const says = notice && notice.kind !== 'ok'
@@ -33,7 +35,7 @@ export function ShortAnswer({ target, delivery, state, busy, writing, locked, ha
         <div className="cs-warns"><p>누르면 손님께 바로 나가요. 보낸 뒤에는 되돌릴 수 없고, 자동으로 다시 보내지도 않아요.</p></div>
         {says}
         <div className="cs-acts">
-          <button type="button" className="cg-button" disabled={off} onClick={() => setSure(false)}>아니요</button>
+          <button type="button" className="cg-button" disabled={off} onClick={() => setSureOf(null)}>아니요</button>
           <GoButton className="flex-[1.7]" busy={busy === 'send'} disabled={off || writing} onClick={onSend}>네, 보내기</GoButton>
         </div>
       </div>
@@ -69,7 +71,7 @@ export function ShortAnswer({ target, delivery, state, busy, writing, locked, ha
       <div className="cs-acts">
         {back}
         {!hasDraft && !locked && <GoButton className="flex-[1.7]" busy={busy === 'generate'} busyText="쓰는 중" disabled={off || writing} onClick={onGenerate}>초안 쓰기</GoButton>}
-        {hasDraft && canSend && !justSent && <GoButton className="flex-[1.7]" disabled={off || writing} onClick={() => setSure(true)}>보내기</GoButton>}
+        {hasDraft && canSend && !justSent && <GoButton className="flex-[1.7]" disabled={off || writing} onClick={() => setSureOf(draftKey)}>보내기</GoButton>}
         {hasDraft && !canSend && manualLabel && <GoButton className="flex-[1.7]" disabled={off} onClick={onManual}>{manualLabel}</GoButton>}
         {delivery === 'retryable' && <GoButton className="flex-[1.7]" busy={busy === 'retry'} disabled={off} onClick={onRetry}>지금 다시 보내기</GoButton>}
         {delivery === 'outcome_unknown' && <><button type="button" className="cg-button" disabled={off} onClick={() => onResolve('not_sent')}>안 갔어요</button><button type="button" className="cg-button" disabled={off} onClick={() => onResolve('sent')}>갔어요</button></>}

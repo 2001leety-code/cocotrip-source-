@@ -137,6 +137,8 @@ const versionOf = (workflow?: InquiryResponseWorkflow | null) => [
 /** 고치던 글. 어느 초안의 어떤 글에서 고친 것인지 함께 적는다. */
 interface Edit { base: string; subject: string; body: string }
 const baseOf = (workflow?: InquiryResponseWorkflow | null) => { const text = visibleResponse(workflow); return JSON.stringify([revisionOf(workflow), text.subject, text.body]); };
+/** 보냈거나 보내는 중이면 손님께 간 글은 서버에 있는 글이다. 여기서 고치던 글을 그 자리에 보이지 않는다. */
+const canEdit = (workflow?: InquiryResponseWorkflow | null) => !['sent', 'sending', 'retryable', 'outcome_unknown'].includes(workflow?.deliveryStatus || '');
 
 export default function InquiryResponsePanel(props: Props) {
   const { inquiryId } = props;
@@ -152,14 +154,19 @@ export default function InquiryResponsePanel(props: Props) {
   // 보내면 서버 기록이 바뀌어 아래 칸이 새로 그려진다. 방금 보냈다는 것은 그보다 위에서 기억한다.
   const [justSent, setJustSent] = useState(false);
   return <InquiryResponsePanelState key={`${inquiryId}:${view.turn}`} {...props} workflow={shown} job={`reply:${inquiryId}`} justSent={justSent} onSent={() => setJustSent(true)}
-    onHeld={(workflow) => { noteNewest(inquiryId, workflow); setView((now) => (now.inquiryId === inquiryId && now.turn === view.turn ? { ...now, held: versionOf(workflow) } : now)); }} />; // 이미 사라진 칸의 늦은 답은 지금 칸이 보이는 것이 아니다
+    onHeld={(workflow) => { noteNewest(inquiryId, workflow); setView((now) => {
+      if (now.inquiryId !== inquiryId) return now;
+      if (now.turn === view.turn) return { ...now, held: versionOf(workflow) };
+      // 이미 사라진 칸의 늦은 답이다. 지금 칸보다 새 초안이면 그것으로 다시 그리고, 아니면 지금 칸을 그대로 둔다.
+      return revisionOf(workflow) > Number(now.held.split(':')[0]) ? { ...now, held: versionOf(workflow), turn: now.turn + 1 } : now;
+    }); }} />;
 }
 
 function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, autoAnswer, getIdToken, devActionHandler, short, job, justSent, onSent, onHeld }: Props & { /** 이 문의에 보내는 일의 이름표. 초안 번호를 넣지 않는다: 목록이 뒤늦게 바뀌어도 풀리면 안 된다 */ job: string; justSent: boolean; onSent: () => void; /** 서버가 준 기록으로 칸을 바꿨다 */ onHeld: (workflow: InquiryResponseWorkflow) => void }) {
   const subjectId = useId();
   const bodyId = useId();
   // 고치던 글은 칸이 새로 그려지거나 창을 닫았다 열어도 남는다. 다른 초안이 되면 버린다.
-  const [initialResponse] = useState(() => { const base = visibleResponse(workflow); const edit = recall<Edit | null>(`edit:${inquiryId}`); return edit && edit.base === baseOf(workflow) ? edit : base; });
+  const [initialResponse] = useState(() => { const base = visibleResponse(workflow); const edit = recall<Edit | null>(`edit:${inquiryId}`); return edit && canEdit(workflow) && edit.base === baseOf(workflow) ? edit : base; });
   // 부르는 쪽이 그릴 때마다 새 함수를 줘도 한 번만 묻게 한다.
   const tokenRef = useRef(getIdToken);
   useEffect(() => { tokenRef.current = getIdToken; }, [getIdToken]);
@@ -176,9 +183,11 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error' | 'warn'; text: string } | null>(null);
 
   useEffect(() => {
-    const base = visibleResponse(currentWorkflow);
-    const same = (subject === base.subject && body === base.body) || (!subject && !body);
-    remember(`edit:${inquiryId}`, same ? null : { base: baseOf(currentWorkflow), subject, body } satisfies Edit);
+    if (!canEdit(currentWorkflow)) return;
+    const base = baseOf(currentWorkflow);
+    const text = visibleResponse(currentWorkflow);
+    if (subject !== text.subject || body !== text.body) remember(`edit:${inquiryId}`, { base, subject, body } satisfies Edit);
+    else if (recall<Edit | null>(`edit:${inquiryId}`)?.base === base) remember(`edit:${inquiryId}`, null); // 처음 글로 되돌렸다
   }, [inquiryId, currentWorkflow, subject, body]);
 
   function applyResultWorkflow(result: InquiryResponseActionResult) {
@@ -424,7 +433,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
 
   if (short) {
     return (
-      <ShortAnswer target={email || '저장된 연락처'} delivery={delivery} state={SHORT_DELIVERY[delivery] || DELIVERY_LABELS[delivery] || delivery} busy={busy} writing={writing} locked={locked} hasDraft={written} justSent={justSent && delivery === 'sent'}
+      <ShortAnswer draftKey={baseOf(currentWorkflow)} target={email || '저장된 연락처'} delivery={delivery} state={SHORT_DELIVERY[delivery] || DELIVERY_LABELS[delivery] || delivery} busy={busy} writing={writing} locked={locked} hasDraft={written} justSent={justSent && delivery === 'sent'}
         canSend={canSendEmail && hasDraft} manualLabel={canMarkManual ? (email ? '밖에서 답했어요' : '전화나 왓츠앱으로 답했어요') : null} notice={notice}
         ack={ackWorkflow?.deliveryStatus ? { tone: ['outcome_unknown', 'manual_required'].includes(ackWorkflow.deliveryStatus) ? 'warn' : 'plain', title: ACK_LABELS[ackWorkflow.deliveryStatus] || `자동 접수: ${ackWorkflow.deliveryStatus}`, text: ackText, sent: sentAnswer } : null}
         retry={delivery === 'retryable' ? `메일을 보내기 전에 실패해 저절로 다시 보낼 거예요.${currentWorkflow?.nextDeliveryAttemptAtMs ? ` 다음: ${formatWhen(currentWorkflow.nextDeliveryAttemptAtMs)}` : ''}` : null}
