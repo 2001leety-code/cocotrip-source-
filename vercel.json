@@ -139,6 +139,10 @@
       "maxDuration": 60,
       "includeFiles": "src/data/kpopConcerts.json"
     },
+    "api/telegram-webhook-admin.js": {
+      "maxDuration": 30,
+      "includeFiles": "src/data/kpopConcerts.json"
+    },
     "api/social-media-upload.js": {
       "maxDuration": 60,
       "memory": 512
