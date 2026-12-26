@@ -3,9 +3,8 @@ import type { TranslationItem } from '@/pages/AdminTranslations';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { GoButton, Stamp } from '@/components/glance/Feel';
 import { Sheet } from '@/components/glance/Sheet';
-import { ActStep } from '@/components/short/ShortAct';
 import { useOpened } from '@/lib/openedRow';
-import { PagedRows, ShortNote, ShortRow, ShortWarn, type ShortTone } from '@/components/short/ShortParts';
+import { ActStep, PagedRows, ShortNote, ShortRow, ShortWarn, type ShortTone } from '@/components/short/ShortParts';
 import type { Did } from '@/lib/didIt';
 
 const FROM: Record<TranslationItem['source'], { word: string; tone: ShortTone }> = { mapping: { word: '정해 둔 이름', tone: 'quiet' }, gemini: { word: 'AI가 옮김', tone: 'plain' }, manual: { word: '직접 고침', tone: 'good' } };

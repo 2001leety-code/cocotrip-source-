@@ -30,6 +30,8 @@ export function ShortProfit({ month, onMonth, loading, rows, bookingState, costS
   const sums = COSTS.map(([key, name]) => ({ key, name, sum: rows.reduce((all, row) => all + row[key], 0) }));
   const most = Math.max(1, ...sums.map((item) => item.sum));
   const blind = (row: Row) => !(rate > 0) && needsRate(row);
+  /** 비용을 하나도 안 적은 예약은 마진 100% 로 보인다. 진짜 남은 돈으로 읽히지 않게 적는다. */
+  const noCost = (row: Row) => COSTS.every(([key]) => row[key] === 0);
   const close = () => { setOpenId(null); editing.stop(); };
   return (
     <>
@@ -54,7 +56,7 @@ export function ShortProfit({ month, onMonth, loading, rows, bookingState, costS
       {tab === 'rows' && (
         <PagedRows label="이달 예약" items={rows} keyOf={(row) => row.bookingId} empty={bookingState === 'live' ? `${Number(month.slice(5, 7))}월에는 예약이 없어요.` : bookingState === 'failed' ? '못 읽었어요.' : '예약을 확인하는 중이에요.'} render={(row) => (
           <ShortRow when={row.date ? `${Number(row.date.slice(5, 7))}/${Number(row.date.slice(8, 10))}` : '날짜\n없음'} title={productName(row.tourName)} sub={row.closed ? `${row.customer} · 취소·환불, 비용만` : `${row.customer} · 받은 돈 ${blind(row) ? money(row.tourPriceUSD, 2) : won(row.revenueKRW)}`}
-            value={blind(row) ? RATE : known(costState, signed(row.netProfit))} word={costState === 'live' && !blind(row) ? `마진 ${row.margin}%` : undefined} tone={row.margin >= 20 ? 'quiet' : 'bad'} onOpen={() => setOpenId(row.bookingId)} />
+            value={blind(row) ? RATE : known(costState, signed(row.netProfit))} word={costState !== 'live' ? undefined : noCost(row) ? '비용 안 적음' : blind(row) ? undefined : `마진 ${row.margin}%`} tone={noCost(row) ? 'warn' : row.margin >= 20 ? 'quiet' : 'bad'} onOpen={() => setOpenId(row.bookingId)} />
         )} />
       )}
       {tab === 'costs' && (

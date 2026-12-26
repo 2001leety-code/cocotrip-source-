@@ -2,8 +2,7 @@ import { useState } from 'react';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { GoButton, Stamp } from '@/components/glance/Feel';
 import { ReadSheet, Sheet } from '@/components/glance/Sheet';
-import { ActStep } from '@/components/short/ShortAct';
-import { ShortFacts, ShortNote } from '@/components/short/ShortParts';
+import { ActStep, ShortFacts, ShortNote } from '@/components/short/ShortParts';
 import type { Did } from '@/lib/didIt';
 
 export interface CouponKind { key: string; name: string }

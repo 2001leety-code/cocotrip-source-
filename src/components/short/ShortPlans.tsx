@@ -4,9 +4,8 @@ import type { PlanDetail, PlanSummary } from '@/pages/AdminPlans';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { GoButton, Stamp } from '@/components/glance/Feel';
 import { Sheet } from '@/components/glance/Sheet';
-import { ActStep } from '@/components/short/ShortAct';
 import { DONE_MS } from '@/lib/openedRow';
-import { PagedRows, ShortFacts, ShortRow } from '@/components/short/ShortParts';
+import { ActStep, PagedRows, ShortFacts, ShortRow } from '@/components/short/ShortParts';
 import type { Did } from '@/lib/didIt';
 
 const PAID: Record<string, string> = { paid: '결제함', completed: '결제함', free: '무료', pending: '결제 전', refunded: '환불함' };

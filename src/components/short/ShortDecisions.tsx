@@ -4,9 +4,8 @@ import type { DecisionItem, TodoGroup } from '@/pages/AdminDecisions';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { GoButton, Stamp } from '@/components/glance/Feel';
 import { ReadSheet, Sheet } from '@/components/glance/Sheet';
-import { ActStep } from '@/components/short/ShortAct';
 import { dayTime, useOpened } from '@/lib/openedRow';
-import { AllClear, PagedRows, ShortNote, ShortRow, ShortTabs, ShortWarn } from '@/components/short/ShortParts';
+import { ActStep, AllClear, PagedRows, ShortNote, ShortRow, ShortTabs, ShortWarn } from '@/components/short/ShortParts';
 import type { Did } from '@/lib/didIt';
 
 type Tab = 'ask' | 'todo' | 'draft';

@@ -3,9 +3,8 @@ import type { PaymentReviewItem, Resolution } from '@/pages/AdminPaymentReviews'
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { Stamp } from '@/components/glance/Feel';
 import { Sheet } from '@/components/glance/Sheet';
-import { ActStep } from '@/components/short/ShortAct';
 import { dayTime, useOpened } from '@/lib/openedRow';
-import { AllClear, PagedRows, ShortFacts, ShortRow, ShortWarn } from '@/components/short/ShortParts';
+import { ActStep, AllClear, PagedRows, ShortFacts, ShortRow, ShortWarn } from '@/components/short/ShortParts';
 import type { Did } from '@/lib/didIt';
 
 const STEP: Record<Resolution, { name: string; ask: string; label: string; stamp: string; back: boolean; warns: string[] }> = {

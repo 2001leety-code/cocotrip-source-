@@ -3,8 +3,7 @@ import type { ReactNode } from 'react';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { GoButton } from '@/components/glance/Feel';
 import { Sheet } from '@/components/glance/Sheet';
-import { ActStep } from '@/components/short/ShortAct';
-import { PagedRows, ShortFacts, ShortNote, ShortRow, ShortTabs, ShortWarn, type ShortTone } from '@/components/short/ShortParts';
+import { ActStep, PagedRows, ShortFacts, ShortNote, ShortRow, ShortTabs, ShortWarn, type ShortTone } from '@/components/short/ShortParts';
 import type { Did } from '@/lib/didIt';
 
 export type GoodState = 'published' | 'draft' | 'archived';
