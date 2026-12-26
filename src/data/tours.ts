@@ -1625,13 +1625,15 @@ export function priceBookTour(tourId: string | undefined): Tour | undefined {
 
 /**
  * 관리 화면에서 공개한 투어(Firestore `tours/{id}`)에 값과 입장료를 원본에서 다시 넣는다.
+ * 가격표에 없는 새 상품은 관리자가 적은 입장료를 지킨다(같은 곳의 다른 표, 예: 임진각 크리스탈 곤돌라 15,000원). 빈 칸만 표로 채운다.
  * 그 문서는 공개한 날의 값을 그대로 들고 있어서, 가격표를 고친 뒤에는 상세 화면만 옛 값을 보이고 결제는 새 값으로 나갔다.
  */
 export function withPriceBook(tour: Tour): Tour {
   const book = priceBookTour(tour.id);
+  const filled = withPlaceFees(tour.stops);
   return {
     ...tour,
-    ...(tour.stops ? { stops: withPlaceFees(tour.stops) } : {}),
+    ...(filled ? { stops: book ? filled : filled.map((stop, i) => (tour.stops![i].entry_fee_krw ? tour.stops![i] : stop)) } : {}),
     ...(book ? { priceFrom: book.priceFrom, priceUnit: book.priceUnit } : {}),
   };
 }

@@ -9,7 +9,7 @@
 //    하단 지도 미리보기로 위치를 눈으로 확인시킨다.
 import { useState } from 'react';
 import { Plus, Trash2, ChevronUp, ChevronDown, MapPin, Loader2, Search, X } from 'lucide-react';
-import type { Tour, TourStop, TourTransit } from '@/data/tours';
+import { priceBookTour, type Tour, type TourStop, type TourTransit } from '@/data/tours';
 import { I18nField, I18nTextarea } from './I18nField';
 import { PhotoUploader } from '@/components/admin/PhotoUploader';
 import { TourStopMap } from '@/components/tours/TourStopMap';
@@ -34,11 +34,13 @@ function defaultStop(): TourStop {
   };
 }
 
-/** 입장료 표(place-facts.js)에 있는 곳인가. 손님 화면은 늘 표의 값을 보인다. */
-const hasTableFee = (stop: TourStop) => placeFeeKrw(stop.name?.ko || '') !== null;
+/** 입장료 표(place-facts.js)의 값. 표에 없는 곳이면 null. */
+const tableFee = (stop: TourStop) => placeFeeKrw(stop.name?.ko || '');
 
 export function StopsTab({ draft, tourId, onChange }: Props) {
   const stops = draft.stops || [];
+  // 이미 파는 투어의 손님 화면은 늘 표의 값을 보인다 → 잠근다. 새 상품은 적은 값이 이긴다(withPriceBook).
+  const feeLocked = (stop: TourStop) => tableFee(stop) !== null && !!priceBookTour(tourId);
   const setStops = (next: TourStop[]) => onChange({ stops: next });
 
   // 좌표 검색 상태 — 한 번에 한 stop 만 (searchIdx = 검색창이 열린 stop index).
@@ -188,12 +190,12 @@ export function StopsTab({ draft, tourId, onChange }: Props) {
               <label className="block text-xs font-bold uppercase text-slate-300 mb-1">입장료 (KRW)</label>
               <input
                 type="number"
-                value={(hasTableFee(stop) ? placeFeeKrw(stop.name.ko) : stop.entry_fee_krw) || 0}
-                disabled={hasTableFee(stop)}
+                value={(feeLocked(stop) ? tableFee(stop) : stop.entry_fee_krw || tableFee(stop)) || 0}
+                disabled={feeLocked(stop)}
                 onChange={(e) => update(i, { entry_fee_krw: parseInt(e.target.value || '0', 10) || undefined })}
                 className="w-full px-2.5 py-1.5 border border-white/15 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-[#7C5CFC]/20 focus:border-[#7C5CFC]"
               />
-              {hasTableFee(stop) && <p className="mt-1 text-xs text-slate-400">입장료 표의 값이라 여기서는 고칠 수 없습니다.</p>}
+              {feeLocked(stop) && <p className="mt-1 text-xs text-slate-400">입장료 표의 값이라 여기서는 고칠 수 없습니다.</p>}
             </div>
           </div>
 

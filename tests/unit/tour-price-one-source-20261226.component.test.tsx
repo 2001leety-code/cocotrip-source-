@@ -25,6 +25,8 @@ vi.mock('firebase/firestore', async (original) => ({
 vi.mock('@/hooks/useTourRatingAggregates', () => ({ useTourRatingAggregates: () => ({}) }));
 
 vi.mock('@/components/admin/ProductEditor/I18nField', () => ({ I18nField: () => null, I18nTextarea: () => null }));
+vi.mock('@/components/admin/PhotoUploader', () => ({ PhotoUploader: () => null }));
+vi.mock('@/components/tours/TourStopMap', () => ({ TourStopMap: () => null }));
 vi.mock('@/components/WishlistButton', () => ({ WishlistToggle: () => null }));
 
 import spec from '@/data/pricing_spec.json';
@@ -33,6 +35,7 @@ import { fetchDraft, fetchTourById } from '@/lib/tours-firestore';
 import { charterUsdFromKrw } from '@/lib/charterUsd';
 import { KRW_PER_USD } from '@/lib/exchange-rate';
 import { PricingTab } from '@/components/admin/ProductEditor/PricingTab';
+import { StopsTab } from '@/components/admin/ProductEditor/StopsTab';
 import { TourCard } from '@/components/tours/TourCard';
 
 const DANYANG = priceBookTour('tour-danyang')!;
@@ -59,6 +62,23 @@ describe('published tours follow the price book', () => {
   it('a new product that is not in the price book keeps its own price', () => {
     const own = { ...DANYANG, id: 'my-new-tour', priceFrom: 123, priceUnit: 'group' } as Tour;
     expect(withPriceBook(own)).toMatchObject({ priceFrom: 123, priceUnit: 'group' });
+  });
+
+  it('a new product keeps an entry fee typed for another ticket at the same place; an empty one is filled from the table', () => {
+    const stop = (entry_fee_krw?: number) => ({ ...DANYANG.stops![0], name: { ...DANYANG.stops![0].name, ko: '임진각 평화곤돌라' }, entry_fee_krw });
+    const own = withPriceBook({ ...DANYANG, id: 'my-new-tour', stops: [stop(15000), stop()] } as Tour);
+    expect(own.stops!.map((s) => s.entry_fee_krw)).toEqual([15000, 12000]);
+    expect(withPriceBook({ ...DANYANG, stops: [stop(15000)] } as Tour).stops![0].entry_fee_krw).toBe(12000);
+  });
+
+  it('the editor locks a table fee for a tour on sale only', () => {
+    const stops = [{ ...DANYANG.stops![0], name: { ...DANYANG.stops![0].name, ko: '임진각 평화곤돌라' }, entry_fee_krw: 15000 }];
+    const fee = (value: string) => screen.getByDisplayValue(value) as HTMLInputElement;
+    const view = render(<StopsTab draft={{ stops }} tourId="tour-danyang" onChange={() => {}} />);
+    expect(fee('12000').disabled).toBe(true);
+    view.unmount();
+    render(<StopsTab draft={{ stops }} tourId="my-new-tour" onChange={() => {}} />);
+    expect(fee('15000').disabled).toBe(false);
   });
 
   it.each(TOURS.map((tour) => [tour.id, tour] as const))('%s: the shown dollars are the charged dollars', (_id, tour) => {
