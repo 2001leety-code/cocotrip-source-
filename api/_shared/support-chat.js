@@ -227,7 +227,7 @@ const UNWELL = new RegExp([
   '(?:we|car|van|bus|taxi|driver) (?:has |have |was |just )?crashed|(?:car|van|bus) crash|collision|breath(?:e|ing)?\\b(?!taking)|throat .{0,14}(?:clos|tight)|anaphyla|epi-?pen|allergic (?:reaction|shock)|allergy attack|asthma|swell|swollen|chok(?:ing|ed)|\\bhives\\b|seizure|\\bstroke\\b|heart (?:attack|is racing)|passed out|\\bfaint|collapsed|not responding|wo(?:n[\'’]?t|nt) wake|not waking|dizzy|vomit|throwing up|food poisoning|\\bfever|\\blabou?r\\b|water (?:just )?broke|ambulance|(?:need|find|see) an? (?:doctor|hospital)|to (?:a|the) hospital|there is a fire|kill myself|suicid|following me|robbed|\\bmissing\\b',
   // ko
   '다치|다쳤|다쳐|다친|부상을|쓰러|넘어지[셨시]|넘어졌|넘어져|부러[지졌진]|(?<!커)피가 (?:나|많|안 ?멈)|통증|아(?:파|프(?!리카)|팠)|몸이 ?.{0,4}(?:안 ?좋|이상)|삐[었끗]|접질|치였|치이|부딪|화상|데[였었]|(?:교통|차량?|접촉|추돌) ?사고(?! ?싶)',
-  '(?<!한)숨(?:을|이|도)? ?(?:잘 ?)?(?:못|안 ?쉬|막(?!히(?:는|게))|차|가쁘|쉬기)|호흡(?!기)|아나필락|에피펜|두드러기|(?:알레르기|알러지) ?(?:반응|쇼크|증상|가 ?(?:올라|났|생겼|심))|(?:목|얼굴|혀|입술)(?:이|가|도)? ?.{0,6}(?:부었|부어|붓|조여)|목(?:이|에|구멍이)? ?.{0,4}(?:막혀|막혔|막히|걸)|발작|경련|뇌전증|간질|삼켰|삼킨|삼켜|기절|의식(?:이|을)? ?(?:없|잃)|가슴이 ?.{0,4}(?:아|답답)|심장마비|뇌졸중|식중독|토하|토해|어지[러럽]|미끄러[졌져]|토했|구토|열이 ?.{0,6}(?:높|많|도)|(?<![\\d가-힣])(?<![\\d한두세네몇] )열이 ?(?:나(?:요|서|고|는|면|네)|났|올라)|(?:아이|아기|애|딸|아들|엄마|아빠|어머니|아버지|부모님|제|저)(?:가|이|는|은)? ?열이 ?있|고열(?!량)|발열|진통|양수|병원에|응급|구급차|119|불이 ?났|죽고 ?싶|잃어버렸는데 ?아이|아이를 ?잃',
+  '(?<!한)숨(?:을|이|도)? ?(?:잘 ?)?(?:못|안 ?쉬|막(?!히(?:는|게))|차|가쁘|쉬기)|호흡(?!기)|아나필락|에피펜|두드러기|(?:알레르기|알러지) ?(?:반응|쇼크|증상|가 ?(?:올라|났|생겼|심))|(?:목|얼굴|혀|입술)(?:이|가|도)? ?.{0,6}(?:부었|부어|붓|조여)|목(?:이|에|구멍이)? ?.{0,4}(?:막혀|막혔|막히|걸)|발작|경련|뇌전증|간질|삼켰|삼킨|삼켜|기절|의식(?:이|을)? ?(?:없|잃)|가슴이 ?.{0,4}(?:아|답답)|심장마비|뇌졸중|식중독|토하|토해|어지[러럽]|미끄러[졌져]|토했|구토|열이 ?.{0,6}(?:높|많|도)|진통|양수|병원에|응급|구급차|119|불이 ?났|죽고 ?싶|잃어버렸는데 ?아이|아이를 ?잃',
   // ja
   '怪我|ケガ|けが|骨折|転[んび]|転倒|落ちま|ひかれ|捻挫|頭を打|やけど|火傷|出血|血が|血を|(?<!遊び)倒れ(?!るまで)|(?<![休利消])(?<!ため)息(?:を|も)|(?<![休利消])(?<!ため)息が(?:でき|苦|止|荒)|息苦し|呼吸|アナフィラ|エピペン|(?:じん|蕁)(?:ましん|麻疹)|アレルギー(?:反応|症状|発作)|(?:喉|のど|顔|舌|唇).{0,6}(?:腫れ|詰ま|塞|締)|痛[いくみ]|体調|具合が|病気|発作|けいれん|痙攣|てんかん|飲み込ん|誤飲|意識(?:が(?!高)|を)|気を失|胸が(?:痛|苦し)|脳卒中|食中毒|吐[いき]|高熱|頭痛|めまい|滑って|度の熱|熱が|陣痛|破水|病院|救急|火事|死にたい|迷子',
   // zh
@@ -325,7 +325,7 @@ const maybeUnwell = (value, earlier) => {
 
 // Health, disability, diet, belief: sensitive information, for which the policy promises a separate consent. The WhatsApp consent has none.
 const BELIEF_OR_CARE = new RegExp([
-  '\\bwheel ?chair|\\bdiarrh|\\bupset stomach|설사|배탈|下痢|腹泻|腹瀉|拉肚子|\\bdisab(?:led|ility)|\\bpregnan|\\bdiabet|\\binsulin|\\bmedic(?:ine|ation|al)|\\bepilep|\\bautis|\\bdementia|\\bcancer\\b|\\bdisease|\\bsurgery|\\bhospital|\\bdoctor|\\bblind\\b|\\bdeaf\\b|\\bdialysis|\\bintoleran|\\bdiet(?:s|ary)?\\b|\\bmuslim|\\bislam|\\bjewish|\\bchristian|\\bcatholic|\\bbuddhist|\\bhindu|\\bpray(?:er|ing)?\\b|\\bmosque|\\breligio|\\bramadan',
+  '\\bwheel ?chair|\\bdisab(?:led|ility)|\\bpregnan|\\bdiabet|\\binsulin|\\bmedic(?:ine|ation|al)|\\bepilep|\\bautis|\\bdementia|\\bcancer\\b|\\bdisease|\\bsurgery|\\bhospital|\\bdoctor|\\bblind\\b|\\bdeaf\\b|\\bdialysis|\\bintoleran|\\bdiet(?:s|ary)?\\b|\\bmuslim|\\bislam|\\bjewish|\\bchristian|\\bcatholic|\\bbuddhist|\\bhindu|\\bpray(?:er|ing)?\\b|\\bmosque|\\breligio|\\bramadan',
   '휠체어|장애(?!물)|임신|임산부|당뇨|인슐린|복용|(?<![예계])약(?:을|이) ?(?:먹|있|필요)|의료|지병|질병|질환|수술|병원|의사 ?선생|투석|암 ?환자|못 ?드시|식이|무슬림|이슬람|기독교|천주교|불교 ?신자|기도|예배|종교|라마단',
   '車椅子|車いす|障害|障がい|妊娠|妊婦|糖尿|インスリン|薬を|服薬|持病|病気|手術|病院|透析|ムスリム|イスラム|礼拝|お祈り|宗教|キリスト教|ラマダン',
   '轮椅|輪椅|残疾|殘疾|残障|怀孕|懷孕|孕妇|孕婦|糖尿|胰岛素|吃药|吃藥|服药|疾病|手术|手術|医院|醫院|透析|忌口|穆斯林|伊斯兰|伊斯蘭|礼拜|禮拜|祷告|禱告|宗教|基督|斋月',

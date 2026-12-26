@@ -224,7 +224,8 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     expect(context.rows()).toMatchObject([{ status: 'sent', needsStaff: true, reason: 'personal', language, gap: false }]);
   });
   it('every question after it is a person\'s for the whole consultation: no AI answers or translates', async () => {
-    for (const first of ['My mother uses a wheelchair', 'I ate peanuts and my throat is swelling, I have an allergy', 'I am sick, please cancel my tour', '아이가 우유를 못 마십니다. 점심 포함인가요?', '아이가 고열로 못 가면 투어 비용은 어떻게 되나요?', '孩子喝牛奶会拉肚子，一日游多少钱？']) {
+    for (const first of ['My mother uses a wheelchair', 'I ate peanuts and my throat is swelling, I have an allergy', 'I am sick, please cancel my tour', '아이가 우유를 못 마십니다. 점심 포함인가요?', '아이가 고열로 못 가면 투어 비용은 어떻게 되나요?', '孩子喝牛奶会拉肚子，一日游多少钱？',
+      '아이가 열이 좀 있어서 못 가면 투어 비용은 어떻게 되나요?', '아이가 갑자기 열이 올랐어요. 투어 비용은 어떻게 되나요?', '아이가 우유를 마실 수 없어요. 남이섬 투어 얼마예요?', "My daughter can't have dairy. Is lunch included?", '孩子对牛奶不耐受，一日游多少钱？', '子供は牛乳を飲むとお腹を壊します。ツアー料金はいくらですか？']) {
       const context = setup();
       await context.ask(first);
       for (let n = 0; n < 6; n += 1) {
@@ -234,6 +235,26 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
       expect([...context.prompts, ...context.translations], first).toHaveLength(0);
       expect(context.rows().every(row => row.personal === true && row.needsStaff === true && (row.menu || []).length === 0), first).toBe(true);
     }
+  });
+  it('counts before a number is read as a choice, and also when the run that should have judged it stopped', async () => {
+    const context = setup();
+    await context.ask('We stay at the Zerqon hotel, how many suitcases fit in the van?');
+    context.advance(60_000);
+    await context.post('My son has a nut allergy');
+    for (let n = 0; n < 5; n += 1) await context.post({ type: 'image' });
+    await context.post('1');
+    await context.settle();
+    expect(context.sent.at(-1)?.text).not.toContain(byId.get('CAR-3')?.en);
+    expect(context.rows().at(-1)).toMatchObject({ personal: true, needsStaff: true });
+    const stopped = setup();
+    await stopped.ask('My daughter has a food allergy');
+    const id = Object.keys(stopped.db.__dump()).filter(path => path.startsWith('whatsapp_auto_replies/'))[0].split('/')[1];
+    const row = (await stopped.db.collection('whatsapp_auto_replies').doc(id).get()).data() as Record<string, unknown>;
+    const left = Object.fromEntries(Object.entries(row).filter(([key]) => !['care', 'named', 'personal'].includes(key)));
+    await stopped.db.collection('whatsapp_auto_replies').doc(id).set({ ...left, status: 'handed', text: '' });
+    stopped.advance(5 * 60_000);
+    await stopped.ask('Beef. Is lunch included?');
+    expect([...stopped.prompts, ...stopped.translations]).toHaveLength(0);
   });
   it('also when a person was asked for in between, when the reply did not go out, and when the sentence came in pieces', async () => {
     const context = setup();

@@ -54,6 +54,14 @@ const SESSION_ROWS = 200;
 const MAX_REPLY = 3500; // + the footer and TEXT_ONLY
 const CONTEXT_REPLIES = 3;
 const MAX_QUESTION_ROWS = 6;
+// Wider than namesPersonalMatter, and only for this bot: a hit costs no more than a person's answer (the website chat puts 119 first on such words).
+const CARE_MORE = new RegExp([
+  "\\b(?:can ?not|can'?t|must ?n[o']?t|should ?n[o']?t|not allowed to) have\\b|\\b(?:can ?not|can'?t|could ?n[o']?t|must ?n[o']?t|should ?n[o']?t|do(?:es)? ?n[o']?t|unable to|not able to|not allowed to|never|avoids?) (?:to )?(?:drink|digest|tolerate|touch)\\b|diarrh|upset stomach|stomach ?ache|temperature of \\d|\\billn|\\btummy|\\bmilk\\b|\\bdairy\\b|\\bnuts?\\b",
+  '(?<!\\d ?)(?<![가-힣])열이|열 ?(?:나|났|올)|고열|미열|발열|(?<!해)설사|배탈|탈이? ?(?:나|났)|못 ?(?:마|드[세시셔십실])|(?:마실|먹을|드실) 수 ?(?:가|는)? ?없|(?:먹으|마시|드시)면 ?(?:안|탈|배|속)|안 ?(?:맞는|받는) ?음식|우유|유당|견과',
+  '下痢|お腹(?:を|が|に)|飲めな|飲めませ|飲むと|食べると|食べては|熱(?:が|を)|発熱|苦手|牛乳|乳製品',
+  '拉肚子|腹泻|腹瀉|不耐|不能喝|喝不了|不能碰|忌口|戒口|发热|發熱|发高烧|牛奶|乳制品|乳製品|坚果|堅果',
+].join('|'), 'iu');
+const namesCare = text => namesPersonalMatter(text) || CARE_MORE.test(String(text || '').replace(/[\u2018\u2019\u0060]/g, "'"));
 const NOT_A_QUESTION = new Set(['system', 'reaction']);
 const DONE = new Set(['sent', 'unknown', 'sending', 'answering']);
 const LANGUAGES = ['en', 'ko', 'ja', 'zh'];
@@ -173,10 +181,12 @@ async function claim(input) {
     const near = turn.mine.filter(row => row.data.named === true && row.data.status !== 'waiting' && waiting[0].data.sourceAtMs - row.data.sourceAtMs <= CONTINUES_MS);
     // One reply can answer several messages, and the reply is kept only with the last of them: the others count as well.
     const answered = turn.mine.filter(row => row.data.status !== 'waiting' && before.some(item => item.id === (row.data.answeredBy || row.id)));
+    // A run that stopped before it judged its message left no mark: it is judged now.
+    const unjudged = turn.mine.filter(row => row.data.care === undefined && row.data.status !== 'waiting' && row.data.status !== 'ignored').slice(-10);
     const texts = new Map();
     // Also when a person answers: whether somebody may be hurt decides how the operator is told. No AI reads it then.
     if (turn.envelope) {
-      const ids = [...waiting.map(row => row.id), ...[...before, ...answered, ...near].map(row => row.id)];
+      const ids = [...waiting.map(row => row.id), ...[...before, ...answered, ...near, ...unjudged].map(row => row.id)];
       for (const id of new Set(ids)) {
         const snapshot = await tx.get(db.collection(EXTERNAL_INBOX_MESSAGES_COLLECTION).doc(id));
         texts.set(id, snapshot.exists && snapshot.data().kind === 'text' ? snapshot.data().text : '');
@@ -187,9 +197,9 @@ async function claim(input) {
     // All of the waiting messages are judged as one, also those that are too many for the question itself.
     const named = keepFromAi(textOf(waiting));
     // Judged over all of it: the word about health can stand in a message that is too old for the question itself.
-    const told = [...turn.mine.filter(row => near.includes(row) || before.includes(row) || answered.includes(row)), ...waiting];
+    const told = [...turn.mine.filter(row => near.includes(row) || before.includes(row) || answered.includes(row) || unjudged.includes(row)), ...waiting];
     // Kept on the row, so it holds for the whole consultation, also when a person was asked for, a reply did not go out or its text is gone.
-    const care = turn.mine.some(row => row.data.care === true) || namesPersonalMatter(textOf(told));
+    const care = turn.mine.some(row => row.data.care === true) || namesCare(textOf(told));
     // Whoever told us about an illness, a diet or a belief goes on about it in words that name nothing ("牛肉，午餐包括吗？"). We cannot tell from
     // the wording, so from then on every question in this consultation is a person's, and no AI reads it.
     const personal = named || near.length > 0 || care;
@@ -218,10 +228,10 @@ async function claim(input) {
 
 async function askManual({ question, personal, care, chosen, lastLanguage, earlier, earlierForAi, createModel, recordUsage }) {
   try {
-    if (chosen) return { ...menuReply({ id: chosen, language: lastLanguage, earlier }), menu: [] };
+    if (chosen && !care) return { ...menuReply({ id: chosen, language: lastLanguage, earlier }), menu: [] };
     // Without a separate consent no AI reads words about health, a diet or a belief: not now, and not as an earlier turn.
     // The same once the guest has told about it in this consultation (care).
-    if (care || namesPersonalMatter(question)) return { ...personalMatterReply({ customerText: question, earlier }), personal: true, gap: false };
+    if (care) return { ...personalMatterReply({ customerText: question, earlier }), personal: true, gap: false };
     // Any other message that no AI may read: our own code offers a numbered list, and our team is told in any case.
     if (personal || keepFromAi(question)) return localReply({ question, earlier });
     // The bot's own earlier replies stay out altogether: one of them can tell about such words too ("call 119", the entry about food).
