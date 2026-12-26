@@ -105,6 +105,20 @@ describe('the switch counts at the send, not when the answer was picked', () => 
   });
 });
 
+it('a read that fails while the answer is prepared leaves out that answer, and no receipt', async () => {
+  const store = createFakeFirestore({ 'admin_config/runtime_flags': ON, 'charter_inquiries/a': signedIn(), 'charter_inquiries/b': signedIn({ email: 'other@example.com', createdAt: new At(NOW - 2 * MIN) }) }) as any;
+  const collection = store.collection.bind(store);
+  let broken = 1;
+  store.collection = (name: string) => {
+    const real = collection(name);
+    if (name !== 'inquiry_auto_ack_limits') return real;
+    return { ...real, doc: (id: string) => { const ref = real.doc(id); if (!broken) return ref; broken -= 1; return Object.assign(Object.create(ref), { get: async () => { throw new Error('unavailable'); } }); } };
+  };
+  await inquiryResponseSweepTask({ db: store, now: NOW, send, limit: 5, createModel: async () => ({ modelId: 'fake', generateContent: async () => ({ response: { candidates: [{ finishReason: 'STOP' }], text: () => pick('answer', 'CAR-8') } }) }) });
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send.mock.calls.map(([mail]) => mail.text.includes(INQUIRY_ANSWER_INTRO.en))).toEqual([false, true]);
+});
+
 describe('only the receipt, as before', () => {
   const plain = async (inquiry: any, options: any = {}) => {
     const result = await run(inquiry, options);

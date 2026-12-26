@@ -184,14 +184,19 @@ export async function alertStuckAutoReplies({ db, now = Date.now, alert }) {
   const reasons = [['danger', doc => doc.data().reason === 'danger'], ['unknown', doc => doc.data().status === 'sending'],
     [owed.docs.length ? 'handed' : 'stuck', doc => doc.data().reason !== 'danger' && doc.data().status !== 'sending']];
   // Each group on its own: one alert that fails must not repeat the ones that went out.
-  const told = [];
+  // A row that belongs to two groups is told only when both went out.
+  const untold = new Set(stuck.map(doc => doc.id));
+  const missed = new Set();
   for (const channel of Object.keys(AUTO_CHANNELS)) {
     const own = stuck.filter(doc => (doc.data().channel || 'whatsapp') === channel);
     for (const [reason, belongs] of reasons) {
       const rows = own.filter(belongs);
-      if (rows.length && await alert(reason, { count: rows.length, channel }) === true) told.push(...rows);
+      if (!rows.length) continue;
+      const rang = await alert(reason, { count: rows.length, channel }) === true;
+      for (const doc of rows) { untold.delete(doc.id); if (!rang) missed.add(doc.id); }
     }
   }
+  const told = stuck.filter(doc => !untold.has(doc.id) && !missed.has(doc.id));
   if (!told.length) return { stuck: stuck.length, alerted: false };
   await db.runTransaction(async tx => {
     const rows = [];

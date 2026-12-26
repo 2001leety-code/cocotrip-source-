@@ -77,13 +77,23 @@ const QUOTE_HEAD = [
 /** A former mail or a forwarded one stands in the text, whether or not stripQuotesAndSignature takes all of it out. */
 const holdsFormerMail = raw => /^On\b.{0,200}\n?.{0,200}\bwrote:\s*$/m.test(raw) || raw.split('\n').some(line => /^\s*>/.test(line) || QUOTE_HEAD.some(pattern => pattern.test(line.trim())));
 
+const SIGNATURE_MARK = /^--\s*$/;
+/** What stands below the first signature mark. A signature, or words that the guest wrote there. */
+const belowSignature = raw => {
+  const lines = raw.replace(/\r\n?/g, '\n').split('\n');
+  const mark = lines.findIndex(line => SIGNATURE_MARK.test(line.trim()));
+  return mark < 0 ? '' : lines.slice(mark + 1).join('\n').trim();
+};
+/** The words alone, for "do the plain part and the HTML part say the same?": without spaces, line ends and the marks that a mail program adds. */
+const wordsOnly = text => text.normalize('NFKC').replace(/[\s*_\u200b-\u200f\u2060\ufeff]+/g, '');
+
 export function stripQuotesAndSignature(input) {
   const lines = input.replace(/\r\n?/g, '\n').split('\n');
   const kept = [];
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index].trimEnd(); // not /\s+$/: that regex is quadratic on long blank runs
     const trimmed = line.trim();
-    if (/^--\s*$/.test(trimmed)) break; // signature separator "-- "
+    if (SIGNATURE_MARK.test(trimmed)) break; // signature separator "-- "
     if (QUOTE_HEAD.some(pattern => pattern.test(trimmed))) break;
     // "On Mon, 9 Dec 2026 ... <x@y> wrote:" may wrap onto the next line.
     if (/^On\b/.test(trimmed) && /\bwrote:\s*$/.test(`${trimmed} ${(lines[index + 1] || '').trim()}`)) break;
@@ -98,8 +108,9 @@ export function stripQuotesAndSignature(input) {
  *   source: { providerMessageId: string, providerThreadId: string, sourceAtMs: number }, get?: Function, evidence?: boolean }} input
  *   get = a gmailClient that the caller already opened. evidence = also what the automatic reply judges (email-auto-reply.js): the headers, the
  *   labels, the words before anything was taken out, and whether a former mail stands below.
- * @returns {Promise<{ text: string, cut: boolean, hasAttachment: boolean, headers?: Array<{ name: string, value: string }>, labelIds?: string[], whole?: string, quoted?: boolean, unclear?: boolean } | null>} null = not this message.
- *   whole = the words of the plain part and of the HTML part; unclear = more than one text, or parts we cannot tell apart.
+ * @returns {Promise<{ text: string, cut: boolean, hasAttachment: boolean, headers?: Array<{ name: string, value: string }>, labelIds?: string[], whole?: string, below?: string, quoted?: boolean, unclear?: boolean, differs?: boolean } | null>} null = not this message.
+ *   whole = the words of the plain part and of the HTML part; below = what stands under the signature mark, which text leaves out;
+ *   unclear = more than one text, or parts we cannot tell apart; differs = the plain part and the HTML part do not say the same.
  *   text '' = read fine, but nothing new (only quotes, a bare forward or attachments): the caller must not call the AI.
  * Throws the gmailClient error codes (READONLY_SCOPE_REQUIRED, GMAIL_TIMEOUT, ...). The caller falls back to the snippet.
  */
@@ -116,9 +127,10 @@ export async function readCompanyGmailMessageText({ env, config, fetchImpl, now,
   const htmlBytes = (!plainBytes || evidence) && found.html ? bytesOf(found.html.data) : null;
   const html = htmlBytes ? decodeBodyBytes(htmlBytes, found.html.charset) : '';
   const raw = plainBytes ? decodeBodyBytes(plainBytes, found.plain.charset) : htmlToText(html);
-  const whole = plainBytes && html ? `${raw}\n${htmlToText(html)}` : raw;
+  const other = plainBytes && html ? htmlToText(html) : '';
+  const whole = other ? `${raw}\n${other}` : raw;
   const proof = evidence ? { headers: Array.isArray(message.payload?.headers) ? message.payload.headers : [], labelIds: Array.isArray(message.labelIds) ? message.labelIds : [],
-    whole: whole.slice(0, 20_000), unclear: found.unclear || whole.length > 20_000, quoted: /<blockquote\b|gmail_quote/i.test(html) || holdsFormerMail(raw) } : {};
+    whole: whole.slice(0, 20_000), below: belowSignature(raw), unclear: found.unclear || whole.length > 20_000, differs: Boolean(plainBytes && html) && wordsOnly(raw) !== wordsOnly(other), quoted: /<blockquote\b|gmail_quote/i.test(html) || holdsFormerMail(raw) } : {};
   const clean = Array.from(stripQuotesAndSignature(raw)).filter(character => {
     const code = character.charCodeAt(0);
     return !((code < 32 && code !== 9 && code !== 10) || code === 127);

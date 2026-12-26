@@ -140,11 +140,12 @@ export async function inquiryResponseSweepTask(options = {}) {
   // 스위치는 문의마다, AI 를 부르기 전과 보내기 직전에 다시 읽는다. 처리방침 시행일 전에 쓴 글은 읽지 않는다.
   const answerOpen = () => channelOpen(db, 'inquiry', now);
   const prepareAnswer = async (doc) => {
-    const data = doc.data() || {};
-    if (data.recipientVerifiedForAutoAck !== true || !writtenSinceOpen('inquiry', timestampToMs(data.createdAt))
-      || !automaticInquiryAckEligibility(data, { gateEnabled: true, now, activationAtMs, maxAgeMs, dailyCap, includeGuests }).ok) return;
-    if (!await answerOpen() || await automaticAckLimitReached(db, data, { now, dailyCap, includeGuests })) return;
+    // Everything stands inside the try: a read that fails here leaves out this one answer, never this receipt or the ones after it.
     try {
+      const data = doc.data() || {};
+      if (data.recipientVerifiedForAutoAck !== true || !writtenSinceOpen('inquiry', timestampToMs(data.createdAt))
+        || !automaticInquiryAckEligibility(data, { gateEnabled: true, now, activationAtMs, maxAgeMs, dailyCap, includeGuests }).ok) return;
+      if (!await answerOpen() || await automaticAckLimitReached(db, data, { now, dailyCap, includeGuests })) return;
       await prepareInquiryAnswer({ db, inquiryId: doc.id, data, now, createModel: options.createModel || createInquiryModel, recordUsage: recordInquiryUsage });
     } catch { console.warn('[inquiry-auto-answer] failed'); } // Never the error itself: it can quote the guest.
   };

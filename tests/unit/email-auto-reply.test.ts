@@ -236,6 +236,9 @@ describe('mails that the bot leaves to a person', () => {
     ['an attachment without a file name', { parts: [{ mimeType: 'text/plain', body: { data: Buffer.from('Is there WiFi in the van?').toString('base64url') } }, { mimeType: 'image/png', body: { attachmentId: 'x' } }] }, 'UNCLEAR_PARTS'],
     ['a text that is marked as an attachment', { parts: [{ mimeType: 'text/plain', headers: [{ name: 'Content-Disposition', value: 'attachment' }], body: { data: Buffer.from('Is there WiFi in the van?').toString('base64url') } }] }, 'UNCLEAR_PARTS'],
     ['the HTML says more than the plain text', { parts: [{ mimeType: 'multipart/alternative', parts: [['text/plain', 'Is there WiFi in the van?'], ['text/html', '<p>Is there WiFi in the van?</p><p>My son has an allergy</p>']].map(([mimeType, value]) => ({ mimeType, body: { data: Buffer.from(value).toString('base64url') } })) }] }, 'PERSONAL'],
+    ['the HTML asks one more thing', { parts: [{ mimeType: 'multipart/alternative', parts: [['text/plain', 'Is there WiFi in the van?'], ['text/html', '<p>Is there WiFi in the van?</p><p>Can you pick us up at the airport too?</p>']].map(([mimeType, value]) => ({ mimeType, body: { data: Buffer.from(value).toString('base64url') } })) }] }, 'UNCLEAR_PARTS'],
+    ['one more question under the signature mark', { body: 'Is there WiFi in the van?\n--\nCan you pick us up at the airport too?' }, 'MORE_BELOW'],
+    ['a number under the signature mark', { body: 'Is there WiFi in the van?\n-- \nGrace Park\nMy WhatsApp is 123456789' }, 'MORE_BELOW'],
     ['the HTML holds a former mail', { parts: [{ mimeType: 'multipart/alternative', parts: [['text/plain', 'Is there WiFi in the van?'], ['text/html', '<p>Is there WiFi in the van?</p><blockquote>old</blockquote>']].map(([mimeType, value]) => ({ mimeType, body: { data: Buffer.from(value).toString('base64url') } })) }] }, 'CONVERSATION'],
     ['a Reply-To that cannot be read', { headers: [['Reply-To', 'somebody else']] }, null],
     ['our own address', { from: `CocoTrip <${US}>` }, null],
@@ -309,11 +312,30 @@ describe('no loop, no second voice', () => {
     expect(context.box.sent).toHaveLength(1);
     expect(context.rows().filter(row => row.status === 'handed')).toMatchObject([{ reason: 'CONVERSATION' }]);
   });
+  it('the name alone under the signature mark, and an HTML part that says the same, are no reason to leave it', async () => {
+    const context = setup();
+    const body = 'Hi,\n\nIs there WiFi in the van?\n\nThanks\n-- \nGrace Park\nSent from my iPhone';
+    context.box.add({ parts: [{ mimeType: 'multipart/alternative', parts: [['text/plain', body], ['text/html', `<div>${body.replace(/\n/g, '<br>')}</div>`]].map(([mimeType, value]) => ({ mimeType, body: { data: Buffer.from(value).toString('base64url') } })) }] });
+    await context.run();
+    expect(context.box.sent).toHaveLength(1);
+  });
+  it('the run ends right after Gmail took the mail: the address stays closed for the whole 24 hours', async () => {
+    const context = setup();
+    context.box.add({ subject: 'One' });
+    await context.run();
+    // Only what the approval wrote is there: nothing was written after the send.
+    const [row] = context.rows();
+    await context.db.collection('whatsapp_auto_replies').doc(row.id).set({ status: 'sending', sentMessageId: '' }, { merge: true });
+    context.advance(24 * 3_600_000 + 1000);
+    context.box.add({ subject: 'Two', agoMs: 500 });
+    await context.run();
+    expect(context.box.sent).toHaveLength(1);
+  });
   it('one automatic answer for one address in 24 hours', async () => {
     const context = setup();
     context.box.add({ subject: 'One' });
     await context.run();
-    for (const [ms, count] of [[3_600_000, 1], [24 * 3_600_000, 2]]) {
+    for (const [ms, count] of [[3_600_000, 1], [23.5 * 3_600_000, 2]]) {
       context.advance(ms);
       context.box.add({ subject: 'Two' });
       await context.run();
@@ -412,10 +434,10 @@ describe('only the greeting and the name are taken away', () => {
 });
 
 describe('a name in Korean, Japanese or Chinese looks like any other word', () => {
-  it.each(['山田太郎', '王小明', '김하나 드림', '私は山田です', '我叫王小明', '저는 김하나예요', '佐藤と申します', '김하나라고 합니다'])('%s: may name somebody', text => {
+  it.each(['山田太郎', '王小明', '김하나 드림', '私は山田です', '我叫王小明', '저는 김하나예요', '佐藤と申します', '김하나라고 합니다', '김하나입니다. 차에 와이파이가 있나요?', '山田太郎です。車内にWiFiはありますか？'])('%s: may name somebody', text => {
     expect(mayNameSomebody(`車内にWiFiはありますか？\n${text}`)).toBe(true);
   });
-  it.each(['차에 와이파이가 있나요?', '와이파이 문의', '공항에서 몇 시간 걸리나요?', '車内にWiFiはありますか', '荷物はいくつまで載せられますか？', '车上有WiFi吗', '请问接送时间', '감사합니다', 'Is there WiFi in the van?'])('%s: names nobody', text => {
+  it.each(['차에 와이파이가 있나요?', '와이파이 문의', '공항에서 몇 시간 걸리나요?', '車内にWiFiはありますか', '荷物はいくつまで載せられますか？', '车上有WiFi吗', '请问接送时间', '감사합니다', '공항입니다. 버스가 있나요?', 'Is there WiFi in the van?'])('%s: names nobody', text => {
     expect(mayNameSomebody(text)).toBe(false);
   });
   it('the own name only when the line holds nothing else', () => {
