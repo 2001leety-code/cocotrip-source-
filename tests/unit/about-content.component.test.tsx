@@ -21,6 +21,7 @@ import { MemoryRouter } from 'react-router-dom';
 
 import { ABOUT_COPY, pickAboutCopy, type AboutCopy } from '../../src/pages/aboutCopy';
 import { pickHomeCopy } from '../../src/sections/home/homeCopy';
+import { PHONE_DISPLAY } from '../../src/lib/contact';
 import en from '../../src/i18n/locales/en.json';
 import ko from '../../src/i18n/locales/ko.json';
 import ja from '../../src/i18n/locales/ja.json';
@@ -138,9 +139,10 @@ describe('/about 렌더', () => {
     const { container } = renderAbout('en');
     const text = mainText(container as HTMLElement);
     const footer = (en as unknown as { footer: Record<string, string> }).footer;
-    for (const key of ['company', 'address', 'businessNo', 'mailOrderNo', 'tourNo', 'email', 'phone', 'hours']) {
+    for (const key of ['company', 'address', 'businessNo', 'mailOrderNo', 'tourNo', 'email', 'hours']) {
       expect(text, `footer.${key}`).toContain(footer[key]);
     }
+    expect(text).toContain(PHONE_DISPLAY); // 2026-12-26: 번호의 원천은 src/lib/contactInfo.js 하나
   });
 
   // 2026-11-19 (operator): numbers copied from the mail-order sales report (Yongsan-gu, 2026-05-14) and the
