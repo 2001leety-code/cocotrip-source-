@@ -223,23 +223,21 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     expect(context.alerts).toEqual([expect.stringContaining(AUTO_ALERT_REASONS.personal)]);
     expect(context.rows()).toMatchObject([{ status: 'sent', needsStaff: true, reason: 'personal', language, gap: false }]);
   });
-  it('the next question goes to the AI without those words, and without the answer to them', async () => {
-    const context = setup();
-    await context.ask('My mother uses a wheelchair');
-    context.advance(3 * 60_000);
-    await context.ask('Is there WiFi in the van?');
-    expect(context.prompts).toHaveLength(1);
-    expect(context.prompts[0]).not.toMatch(/wheelchair/i);
-    expect(context.sent[1].text).toContain(byId.get('CAR-8')?.en);
-  });
-  it('the advice given to somebody hurt or with an allergy does not reach the AI later either', async () => {
-    for (const first of ['I ate peanuts and my throat is swelling, I have an allergy', 'I am sick, please cancel my tour']) {
+  it('every question after it is a person\'s, until three more replies have gone out; then the AI reads the new question alone', async () => {
+    for (const first of ['My mother uses a wheelchair', 'I ate peanuts and my throat is swelling, I have an allergy', 'I am sick, please cancel my tour']) {
       const context = setup();
       await context.ask(first);
+      for (let n = 0; n < 3; n += 1) {
+        context.advance(3 * 60_000);
+        await context.ask('Is there WiFi in the van?');
+        expect([...context.prompts, ...context.translations], `${first} ${n}`).toHaveLength(0);
+        expect(context.rows().at(-1), first).toMatchObject({ personal: true, needsStaff: true });
+      }
       context.advance(3 * 60_000);
       await context.ask('Is there WiFi in the van?');
-      expect(context.prompts).toHaveLength(1);
-      expect(context.prompts[0]).not.toMatch(/119|swelling|peanut|sick|dietary/i);
+      expect(context.prompts, first).toHaveLength(1);
+      expect(context.prompts[0]).not.toMatch(/119|wheelchair|swelling|peanut|sick|dietary/i);
+      expect(context.sent.at(-1)?.text).toContain(byId.get('CAR-8')?.en);
     }
   });
   it('an illness told in several messages stays out whole, not only the message that names it', async () => {
@@ -249,6 +247,9 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     await context.settle();
     expect(context.prompts).toEqual([]);
     context.advance(3 * 60_000);
+    // The word stands in the first message, the reply is kept with the second: it counts all the same.
+    for (let n = 0; n < 3; n += 1) { await context.ask('Is there WiFi in the van?'); context.advance(3 * 60_000); }
+    expect([...context.prompts, ...context.translations]).toEqual([]);
     await context.ask('Is there WiFi in the van?');
     expect(context.prompts).toHaveLength(1);
     expect(context.prompts[0]).not.toMatch(/two hours|stand long|diabetic/);
@@ -256,7 +257,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     // The translation reads only the harmless question too, and both parts say why they have none.
     expect(context.translations.map(item => item.input)).toEqual([expect.stringContaining('Is there WiFi in the van?')]);
     const ids = Object.keys(context.db.__dump()).filter(path => path.startsWith('whatsapp_auto_replies/')).map(path => path.split('/')[1]);
-    expect((await Promise.all(ids.map(id => readAutoReply(context.db, id)))).filter(row => row?.personal)).toHaveLength(2);
+    expect((await Promise.all(ids.map(id => readAutoReply(context.db, id)))).filter(row => row?.personal)).toHaveLength(5);
   });
   it('ten messages are judged as one, and what follows within two minutes is taken as more of the same', async () => {
     const context = setup();
@@ -267,8 +268,10 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     expect(context.prompts).toEqual([]);
     expect(context.translations).toEqual([]);
     expect(context.sent).toHaveLength(2);
-    // Two minutes count from the words themselves, so one mention does not silence the bot for the rest of a lively chat.
-    context.advance(110_000);
+    // Three replies count from the words themselves, so one mention does not silence the bot for the rest of a lively chat.
+    for (let n = 0; n < 2; n += 1) { context.advance(110_000); await context.ask('Is there WiFi in the van?'); }
+    expect(context.prompts).toEqual([]);
+    context.advance(130_000);
     await context.ask('Is there WiFi in the van?');
     expect(context.prompts).toHaveLength(1);
   });
@@ -412,7 +415,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
   it('a diet told in two halves, each answered on its own, reaches neither the AI nor a list', async () => {
     for (const [first, second, word] of [['我不吃', '牛肉，午餐包括吗？', '牛肉'], ['我们这次一起去的客人里面有一个小朋友不吃', '牛肉，午餐包括吗？', '牛肉'],
       ['There is somebody in our group of four who really cannot eat', 'beef, is lunch included?', 'beef'], ['My daughter unfortunately has an allergy to', 'beef, is lunch included?', 'beef'],
-      ['我想提前告诉你们，我们家孩子有食物过敏：', '牛肉，午餐包括吗？', '牛肉'], ['我想提前告诉你们一下，我们家孩子有过敏', '牛肉，午餐包括吗？', '牛肉'], ['I should tell you before the tour that my little son is allergic', 'beef, is lunch included?', 'beef'],
+      ['我想提前告诉你们，我们家孩子有食物过敏：', '牛肉，午餐包括吗？', '牛肉'], ['我们家孩子对一种食物过敏，情况比较严重的是', '牛肉，午餐包括吗？', '牛肉'], ['My daughter has a food allergy', 'Beef. Is lunch included?', 'Beef'], ['我想提前告诉你们一下，我们家孩子有过敏', '牛肉，午餐包括吗？', '牛肉'], ['I should tell you before the tour that my little son is allergic', 'beef, is lunch included?', 'beef'],
       ['미리 말씀드리면 저희 아이가 음식 알레르기가', '소고기요. 점심 포함인가요?', '소고기']]) {
       FROM = String(Number(FROM) + 1); SESSION = sessionDocId('222', FROM);
       const context = setup();
@@ -495,7 +498,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     expect(context.sent[1].text.startsWith(EMERGENCY_BLOCK.en)).toBe(true);
     context.advance(3 * 60_000);
     await context.ask('Is there WiFi in the van?');
-    expect(context.prompts.at(-1)).not.toMatch(/119|allergy|emergency/i);
+    expect(context.prompts).toEqual([]);
   });
   it('the switch goes off while the messages are gathered: no AI reads them, and the operator is told', async () => {
     const context = setup();

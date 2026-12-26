@@ -27,7 +27,7 @@ const KIND = new Map(CONCEPTS.map(c => [c.name, c.kind]));
 // A long wording hides a shorter one inside it, but never a word that stops the list ("T1改到T2" is a change, not two terminals). The one real exception:
 const BLOCK_INSIDE = { CHANGE: 'MONEYCHANGE' };
 // These say what kind of day or question it is, so they count also inside a longer wording ("heavy snow", "T1 instead of T2").
-const ALWAYS = new Set(['SNOW', 'RAINFALL', 'INSTEAD', 'REPORT', 'INKOREA', 'FAR', 'PICKUP', 'JEJU', 'DROPW', 'FROM_AIRPORT']);
+const ALWAYS = new Set(['SNOW', 'RAINFALL', 'INSTEAD', 'REPORT', 'ICN', 'AIRPORT2', 'INKOREA', 'FAR', 'PICKUP', 'JEJU', 'DROPW', 'FROM_AIRPORT']);
 // A way to reach somebody, by its shape: no list, a person reads it.
 const CONTACT_SHAPE = /@|https?:|\bwww\.|[a-z0-9]_[a-z0-9]|\d(?:[\s().-]{0,2}\d){6,}|\b[a-z]{2,}\d{2,}\b|\b\d{3,}[a-z]{2,}\b|\b[a-z]+[.-][a-z]+\b(?<!wi-fi|e-arrival|k-eta|t-money|e-sim|check-in|drop-off|pick-up|full-day|day-trip|one-time|one-off|auto-renew)/iu;
 const languageOf = t => (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(t) ? 'ja' : /\p{Script=Hangul}/u.test(t) ? 'ko' : /\p{Script=Han}/u.test(t) ? 'zh' : 'en');

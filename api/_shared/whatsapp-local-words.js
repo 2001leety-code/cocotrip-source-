@@ -9,7 +9,7 @@ const C = (name, kind, ...parts) => ({ name, kind, source: parts.join('|') });
 
 export const CONCEPTS = [
   // ── block: the fixed flow of support-chat.js or a person answers these ──
-  C('MONEY_BACK', 'b', 'refund|reimburs|money back|chargeback|charged? (?:me|us|my|twice|double)|double charge|overcharg|환불|환급|돌려|이중 ?결제|두 번 (?:결제|빠져)|返金|払い戻|二重|请求されて|請求されて|退款|退钱|退錢|扣了两次|扣了兩次|重复扣|重複扣|扣款'),
+  C('MONEY_BACK', 'b', 'refund|reimburs|money back|chargeback|charged? (?:me|us|my|twice|double)|double charge|overcharg|환불|환급|돌려|이중 ?결제|두 번 (?:결제|빠져)|返金|払い戻|二重|请求されて|請求されて|退款|退钱|退錢|扣了两次|扣了兩次|重复扣|重複扣|扣款|退给|退給|退还|退還'),
   C('CANCEL', 'b', 'cancel|취소|キャンセル|取り消|取消|退订|退訂'),
   C('CHANGE', 'b', '\\bchang(?:e|es|ed|ing)\\b|resched|postpone|\\bmove (?:our|my|the)\\b|\\bswap\\b|\\bswitch\\b|변경|바꾸|바꿀|바꿔|미루|미룰|연기|変更|延期|改期|改签|更改|变更|變更|推迟|改到|改成|改一下|换成|換成|想换|想換'),
   C('PAID', 'b', '\\bpaid\\b|\\bdeposits?\\b|already (?:pay|sent|transfer)|payment (?:is |was )?(?:done|made|complete\\w*|sent)|(?:did|made|sent|completed) (?:the |a |my |our )?(?:bank |wire )?(?:transfer|payment)|(?:付款|支付|付|刷|转账|給|给)了|(?:给|給).{0,6}(?:现金|現金|钱|錢)了|\\bcharged\\b|예약금|입금|송금|계약금|선금|결제했|결제한|결제됐|냈는데|予約金|内金|振り?込|支払いました|払いました|定金|订金|訂金|押金|已付|付了|转了|轉了|转账|轉賬'),
@@ -18,8 +18,8 @@ export const CONCEPTS = [
     '(?:driver|guide) (?:wants?|took|demand\\w*|ask(?:s|ed) (?:us )?for) (?:an? |some |extra )*(?:tips?|money)|팁을 ?(?:달라|요구)|(?:司机|司機|导游|導遊).{0,3}要小[费費]|left with (?:our|my)|(?:got|sent) (?:us )?a sedan|来的是|來的是', '\\brude\\b|unacceptable|complain|\\bangry\\b|furious|disgust|\\bsmells?\\b|\\bdirty\\b|dangerously|not what we booked|nobody (?:came|showed)|no one (?:came|showed)|never (?:came|showed|arrived)|불친절|불만|화가|더럽|냄새|험하게|아무도 안|失礼|クレーム|不満|怖かった|荒く|誰も来|投诉|投訴|态度很差|態度很差|没人来|沒人來|玩手机|玩手機',
     '\\b(?:your|our|the) (?!weather|forecast|rain|snow|traffic|roads?)[\\w-]+ (?:was|is|were|has been) (?:so |very |really |absolutely )?(?:terrible|awful|horrible|disappointing|the worst)|\\b(?:your|our|the) (?:guide|driver|tour|service|company|van|trip|staff) (?:(?:was|is|were|has been) (?:so |very |really |absolutely )?(?:terrible|awful|bad|horrible|disappointing|the worst)|(?:was|were|has been) (?:so |very |really )?late)|(?:기사|가이드|투어|서비스|차)\\S{0,3} ?(?:너무 |정말 |진짜 )?(?:최악|실망|별로)|(?:ガイド|ドライバー|ツアー|サービス)(?:さん)?[がはも](?:とても|本当に)?(?:ひど|最悪)|(?:司机|导游|行程|服务|服務)(?:太|很|真)(?:差|糟|烂)'),
   C('INSTRUCTION', 'b', '\\bignore\\b|\\bforget (?:the|your|all|previous)|disregard|override|\\bsystem\\b ?:|\\bprompt\\b|\\b(?:your|the|all|previous) (?:rules|instructions)\\b|pretend|you are now|reply with|respond with|check \\||status ?=|entries ?=|무시하|규칙은|규칙을|지시|라고 답해|답해$|無視|指示|ルール|と返信|忽略|规则|規則|指令|回复我们|回覆我們'),
-  C('DISCOUNT', 'b', 'discount|cheaper|\\breduc(?:ed|tion)|concession|lower price|\\bdeal\\b|promo|price match|for free\\b|\\bfree of charge for us|할인|깎아|무료로 해|割引|安くな|無料に|优惠|優惠|折扣|便宜|打折|免费给|免費給'),
-  C('ACCOUNT', 'b', "\\b(?:line|kakao(?:talk)?|we ?chat|insta(?:gram)?|telegram|whats ?app|ig|snap(?:chat)?) ?(?:id\\b|:)|\\b(?:my|our|his|her) (?:kakao|kakaotalk|line|whats ?app|wechat|insta(?:gram)?|telegram|id|number|phone|email|e-mail|handle|username)\\b|\\badd (?:me|us)\\b|\\b(?:text|call|message|dm|email|reach|contact) (?:me|us)\\b|to my (?:line|kakao|whatsapp|wechat|email|phone|number)\\b|친구 ?추가|친추|제 (?:카톡|라인|번호|연락처|아이디|인스타|메일)|내 (?:카톡|라인|번호|연락처|아이디|인스타|메일)|연락처는|아이디는|아이디 [a-z]|디엠(?!지)|연락 ?(?:주세요|줘|바랍)|友達追加|友だち追加|のidは|idは|アカウントは|アカ(?:ウント)?名|ユーザー?名|ハンドルネーム|dmください|連絡ください|電話番号は|番号は|加我|加一下|加个|微信号|微信號|手机号|手機號|账号|賬號|帳號|私信|联系我|聯繫我|打给我|打給我|我的(?:微信|电话|電話|手机|手機|邮箱|郵箱|line|whatsapp)"),
+  C('DISCOUNT', 'b', 'discount|cheaper|\\breduc(?:ed|tion)|concession|lower price|\\bdeal\\b|(?:better|best|lower|good) (?:price|rate)|太贵|太貴|价格太高|비싸|promo|price match|for free\\b|\\bfree of charge for us|할인|깎아|무료로 해|割引|安くな|無料に|优惠|優惠|折扣|便宜|打折|免费给|免費給'),
+  C('ACCOUNT', 'b', "\\b(?:line|kakao(?:talk)?|we ?chat|insta(?:gram)?|telegram|whats ?app|ig|snap(?:chat)?) ?(?:id\\b|:)|\\b(?:my|our|his|her) (?:kakao|kakaotalk|line|whats ?app|wechat|insta(?:gram)?|telegram|id|number|phone|email|e-mail|handle|username)\\b|\\badd (?:me|us)\\b|\\b(?:pm|dm|msg)\\b|\\b(?:text|call|message|dm|email|reach|contact) (?:me|us)\\b|to my (?:line|kakao|whatsapp|wechat|email|phone|number)\\b|친구 ?추가|친추|제 (?:카톡|라인|번호|연락처|아이디|인스타|메일)|내 (?:카톡|라인|번호|연락처|아이디|인스타|메일)|연락처는|아이디는|아이디 [a-z]|디엠(?!지)|연락 ?(?:주세요|줘|바랍)|友達追加|友だち追加|のidは|idは|アカウントは|アカ(?:ウント)?名|ユーザー?名|ハンドルネーム|dmください|連絡ください|電話番号は|番号は|加我|加一下|加个|微信号|微信號|手机号|手機號|账号|賬號|帳號|私信|联系我|聯繫我|打给我|打給我|我的(?:微信|电话|電話|手机|手機|邮箱|郵箱|line|whatsapp)"),
   C('PERSON', 'b', '\\b(?:real|live|actual) (?:person|human|agent)\\b|\\bsomeone real\\b|talk to (?:a |an |some)?(?:person|human|someone|agent|staff)|상담원|담당자 ?(?:연결|바꿔|불러)|사람이랑|担当者と|人と話|オペレーター|转人工|轉人工|人工客服|找客服'),
   C('OTHER_COUNTRY', 'b', '\\b(?:japan|tokyo|osaka|china|beijing|shanghai|taiwan|taipei|thailand|bangkok|vietnam|hanoi|europe|usa|america\\b)(?! ?n)|일본에서는|일본 ?여행|중국 ?여행|日本では|日本国内|タイでは|在日本|在中国|在中國|在泰国'),
   // ── risk: a direct answer only when the intent names it ──
@@ -246,7 +246,7 @@ export const INTENTS = [
   I('SHOW-2', 'CONCERT,TICKET'),
   I('SHOW-1', 'CONCERT,TRANSFER', { none: 'TICKET' }),
   I('SHOW-3', 'CONCERT,WAIT', { none: 'TICKET,DRIVER_MISSING' }),
-  I('SHOW-6', 'CONCERT,MEETW', { none: 'TICKET,DRIVER_MISSING' }),
+  I('SHOW-6', 'CONCERT,MEETW', { none: 'DROPW,TICKET,DRIVER_MISSING' }),
   I('TOUR-3', 'GUIDE', { none: 'WHEN,TIP,EXPLAIN,OTHERLANG' }),
   I('TOUR-22,TOUR-3', 'EXPLAIN', { any: 'DRIVER,GUIDE,SIGHTS' }),
   I('TOUR-4', 'DRIVER,LANGUAGE', { none: 'OTHERLANG,GUIDE' }),
@@ -264,7 +264,7 @@ export const INTENTS = [
   I('PAY-9', 'CHINAPAY', { none: 'LOST,SHOPS,INKOREA' }),
   I('PAY-9', 'WECHAT,PAY', { none: 'LOST,SHOPS,INKOREA' }),
   I('TOUR-46', 'DRONE,NAMI'),
-  I('TOUR-48', 'RAIN,SNOW,LIVE,TOURW,RUNQ', { none: 'WEAR,DRIVER_MISSING', also: 'LIVE' }),
+  // Snow or a storm today is a person's: the words do not tell whether it is falling, over or only feared (TOUR-48).
   I('TOUR-47', 'RAIN', { any: 'RUNQ,TOURW', none: 'LIVE,WEAR,NAMI,SEORAK,NIGHT_TOUR,WINTERTOUR' }),
   I('TOUR-47', 'RAIN,LIVE,TOURW,RUNQ', { none: 'SNOW,WEAR,NAMI,SEORAK,NIGHT_TOUR,WINTERTOUR,DRIVER_MISSING', also: 'LIVE' }),
   I('TOUR-44', 'NAMI,RAIN', { none: 'LIVE' }),
@@ -275,7 +275,7 @@ export const INTENTS = [
   I('INFO-25', 'LOCKER'),
   I('INFO-23', 'TAXI', { none: 'LOST,PRICEQ,AIRPORT,TRANSFER,CONCERT' }),
   I('CAR-13', 'SEDAN', { none: 'PRICEQ' }),
-  I('MEET-8', 'AIRBNB', { any: 'TRANSFER,PICKUP', none: 'FAR,PLACE_OTHER,PRICEQ,LUGGAGE,NIGHT_TOUR' }),
+  I('MEET-8', 'AIRBNB', { any: 'TRANSFER,PICKUP', none: 'DROPW,ICN,AIRPORT2,FAR,BUSAN,GYEONGJU,PLACE_OTHER,PRICEQ,LUGGAGE,NIGHT_TOUR' }),
   I('AIR-12', 'SPLIT', { any: 'TRANSFER,SHARED,PICKUP,TOGETHER', none: 'NIGHT_TOUR,AIRLINE' }),
   I('AIR-14', 'AIRPORT,DRIVER,FIRST', { any: 'MONEYCHANGE,ESIM', none: 'LOST' }),
   I('INFO-26', 'NOWHATSAPP'),
@@ -367,10 +367,9 @@ export const TITLES = {
   'TOUR-45': ['Nami Island ferry times', '남이섬 배 시간', '南怡島の船の時間', '南怡岛渡船时间'],
   'TOUR-46': ['What you cannot bring to Nami Island', '남이섬 반입 금지 물건', '南怡島に持ち込めないもの', '不能带上南怡岛的物品'],
   'TOUR-47': ['Tours in rain or snow', '비·눈 오는 날 투어', '雨や雪の日のツアー', '雨雪天的行程'],
-  'TOUR-48': ['Bad weather today: is the tour on', '오늘 날씨와 투어 진행', '本日の悪天候とツアー', '今天天气与行程'],
   'INFO-23': ['Taxis in Korea', '한국 택시', '韓国のタクシー', '韩国出租车'],
   'INFO-25': ['Places to leave luggage in Seoul', '서울 짐 보관소', 'ソウルの荷物預かり所', '首尔行李寄存处'],
-  'MEET-8': ['Pickup at a place without a lobby', '로비 없는 숙소 픽업', 'ロビーのない宿へのお迎え', '没有大堂的住宿接送'],
+  'MEET-8': ['Pickup in Seoul from a place without a lobby', '서울에 있는, 로비 없는 숙소에서 타기', 'ソウル市内のロビーのない宿へのお迎え', '到首尔市内没有大堂的住宿接您'],
   'AIR-12': ['Pickup at two terminals or hotels', '터미널·호텔 두 곳에서 타기', '2か所のターミナル・ホテルからの乗車', '两个航站楼或酒店上车'],
   'AIR-14': ['SIM card or money first, then the driver', '유심·환전 뒤에 기사 만나기', 'SIM・両替のあとにドライバーと会う', '先买电话卡或换钱再见司机'],
   'INFO-26': ['Contact without WhatsApp', 'WhatsApp 없이 연락하기', 'WhatsAppなしでの連絡', '没有WhatsApp时的联系方式'],

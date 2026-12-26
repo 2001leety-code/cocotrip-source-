@@ -54,8 +54,6 @@ const SESSION_ROWS = 200;
 const MAX_REPLY = 3500; // + the footer and TEXT_ONLY
 const CONTEXT_REPLIES = 3;
 const MAX_QUESTION_ROWS = 6;
-// A message that stops before it says what ("there is a child with us who can't eat"): the next message goes on with it.
-const UNFINISHED = /(?:不吃|不能吃|吃不了|吃不得|對|对|\beat(?:ing)?|\ballergic(?: to)?|\ballerg(?:y|ies) to|过敏|過敏|알레르기(?:가|는)?|알러지(?:가|는)?|アレルギー(?:が|は)?|[:：…]|\bavoids?|\bno|아예|은|는|을|를|は|が|を)[\s.,，。、…:：]*$/iu;
 const NOT_A_QUESTION = new Set(['system', 'reaction']);
 const DONE = new Set(['sent', 'unknown', 'sending', 'answering']);
 const LANGUAGES = ['en', 'ko', 'ja', 'zh'];
@@ -173,10 +171,12 @@ async function claim(input) {
     const before = turn.mine.filter(row => row.data.text && DONE.has(row.data.status)).slice(-CONTEXT_REPLIES);
     // What the guest wrote in the last two minutes and no AI was allowed to read belongs to this question as well.
     const near = turn.mine.filter(row => row.data.named === true && row.data.status !== 'waiting' && waiting[0].data.sourceAtMs - row.data.sourceAtMs <= CONTINUES_MS);
+    // One reply can answer several messages, and the reply is kept only with the last of them: the others count as well.
+    const answered = turn.mine.filter(row => row.data.status !== 'waiting' && before.some(item => item.id === (row.data.answeredBy || row.id)));
     const texts = new Map();
     // Also when a person answers: whether somebody may be hurt decides how the operator is told. No AI reads it then.
     if (turn.envelope) {
-      const ids = [...waiting.map(row => row.id), ...(stop ? [] : [...before, ...near].map(row => row.id))];
+      const ids = [...waiting.map(row => row.id), ...(stop ? [] : [...before, ...answered, ...near].map(row => row.id))];
       for (const id of new Set(ids)) {
         const snapshot = await tx.get(db.collection(EXTERNAL_INBOX_MESSAGES_COLLECTION).doc(id));
         texts.set(id, snapshot.exists && snapshot.data().kind === 'text' ? snapshot.data().text : '');
@@ -187,13 +187,11 @@ async function claim(input) {
     // All of the waiting messages are judged as one, also those that are too many for the question itself.
     const named = keepFromAi(textOf(waiting));
     // Judged over all of it: the word about health can stand in a message that is too old for the question itself.
-    const told = [...turn.mine.filter(row => near.includes(row) || before.includes(row)), ...waiting];
+    const told = [...turn.mine.filter(row => near.includes(row) || before.includes(row) || answered.includes(row)), ...waiting];
     const care = namesPersonalMatter(textOf(told));
-    // Told in two halves ("我不吃" and then "牛肉，午餐包括吗？"): the last half alone names nothing and would go to the AI.
-    const halfBefore = (texts.get(turn.mine.filter(row => near.includes(row) || before.includes(row)).at(-1)?.id) || '').trim();
-    const inHalves = care && !namesPersonalMatter(textOf(waiting))
-      && (((halfBefore.length <= 16 || UNFINISHED.test(halfBefore)) && namesPersonalMatter(halfBefore)) || !told.some(row => namesPersonalMatter(texts.get(row.id) || '')));
-    const personal = named || near.length > 0 || inHalves;
+    // Whoever told us about an illness, a diet or a belief goes on about it in words that name nothing ("牛肉，午餐包括吗？"). We cannot tell from
+    // the wording, so until three more replies have gone out every question is a person's, and no AI reads it.
+    const personal = named || near.length > 0 || care;
     // Only the list that just went out, for 30 minutes. After a choice it is used up: the next "1" can be a number of bags.
     // A 👍 on the list is no answer and no question: it does not use the list up.
     const listed = turn.mine.filter(row => row.data.status !== 'waiting' && row.data.status !== 'ignored').at(-1)?.data;
@@ -221,8 +219,8 @@ async function askManual({ question, personal, care, chosen, lastLanguage, earli
   try {
     if (chosen) return { ...menuReply({ id: chosen, language: lastLanguage, earlier }), menu: [] };
     // Without a separate consent no AI reads words about health, a diet or a belief: not now, and not as an earlier turn.
-    // The same when the guest has just told about it (care): words alone do not know what that means for the next question.
-    if (namesPersonalMatter(question) || (care && (personal || keepFromAi(question)))) return { ...personalMatterReply({ customerText: question, earlier }), personal: true, gap: false };
+    // The same when the guest has just told about it (care).
+    if (care || namesPersonalMatter(question)) return { ...personalMatterReply({ customerText: question, earlier }), personal: true, gap: false };
     // Any other message that no AI may read: our own code offers a numbered list, and our team is told in any case.
     if (personal || keepFromAi(question)) return localReply({ question, earlier });
     // The bot's own earlier replies stay out altogether: one of them can tell about such words too ("call 119", the entry about food).
