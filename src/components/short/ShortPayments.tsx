@@ -40,7 +40,7 @@ function Receipt({ b, held, onHold, tags, locked, timeOf, onAct, onCheck, onClos
   const [amount, setAmount] = useState('');
   // 상태까지 이름표에 넣는다. 상태가 바뀐 것을 읽으면 그 상태에서 할 일은 새 일이다.
   const job = `pay:${b.id}:${b.status}`;
-  const { busy, unsure, finished, error, run, forget } = useAct(job, true);
+  const { busy, unsure, finished, kept, error, run, forget } = useAct(job, true);
   const stamp = held && held.stamp ? held.stamp : '';
   // 확인하는 사이 다른 곳에서 상태가 바뀌었으면, 이제 할 수 없는 일의 걸음에 머물지 않는다.
   const can: Record<Step, boolean> = { look: true, paid: b.status === 'AWAITING_VERIFICATION', cancel: b.status === 'AWAITING_VERIFICATION', refund: b.status === 'CONFIRMED', sent: owed(b) };
@@ -48,14 +48,14 @@ function Receipt({ b, held, onHold, tags, locked, timeOf, onAct, onCheck, onClos
   const moved = !stamp && !finished && picked !== 'look' && !can[picked];
   const [copied, setCopied] = useState<'' | 'yes' | 'no'>('');
   const sum = Number(amount);
-  const tooMuch = b.priceKRW > 0 && sum > b.priceKRW;
+  const tooMuch = (b.priceKRW > 0 || tags.some((tag) => tag.startsWith('무료 쿠폰'))) && sum > b.priceKRW;
   const badSum = !amount.trim() || !Number.isFinite(sum) || sum <= 0 || tooMuch;
   const go = (next: Step) => { forget(); setText(''); setAmount(String(b.priceKRW)); setStep(next); };
   const act = async (done: string, ...args: Parameters<PaymentAct>) => {
     if (locked) return;
     let byHand = false;
     onHold({ b });
-    const did = await run(async () => { const result = await onAct(...args); byHand = picked === 'refund' && result.byHand === true; return result; });
+    const did = await run(async () => { const result = await onAct(...args); byHand = picked === 'refund' && result.byHand === true; return byHand ? { ...result, keep: sum } : result; });
     if (did && did.ok) { onHold({ b, stamp: byHand ? '환불 기록만' : done, byHand: byHand ? sum : undefined }); setStep('look'); } else onHold(null);
   };
   const copy = () => { void navigator.clipboard.writeText(b.bookingRef).then(() => { setCopied('yes'); window.setTimeout(() => setCopied(''), 1500); }, () => setCopied('no')); };
@@ -95,7 +95,7 @@ function Receipt({ b, held, onHold, tags, locked, timeOf, onAct, onCheck, onClos
           {held && held.byHand !== undefined && <div role="alert" className="cs-warns"><p>돈은 아직 안 나갔어요. 기록과 손님 메일만 됐어요.</p><p>PayPal에서 {won(held.byHand)}을 직접 돌려주세요.</p></div>}
           {moved && <div role="alert" className="cs-warns"><p>그사이 이 예약의 상태가 바뀌었어요. 지금 상태를 보고 다시 골라 주세요.</p></div>}
           {!stamp && unsure && doubt}
-          {!stamp && finished && (b.status === 'AWAITING_VERIFICATION' || b.status === 'CONFIRMED' || owed(b)) && <div role="status" className="cs-warns"><p>방금 마친 예약이에요. 목록이 새 상태로 바뀌기를 기다려요. 다시 누르실 것은 없어요.</p></div>}
+          {!stamp && finished && (b.status === 'AWAITING_VERIFICATION' || b.status === 'CONFIRMED' || owed(b)) && <div role={kept === undefined ? 'status' : 'alert'} className="cs-warns">{kept !== undefined && <><p>돈은 아직 안 나갔어요. 기록과 손님 메일만 됐어요.</p><p>PayPal에서 {won(kept)}을 직접 돌려주세요.</p></>}<p>방금 마친 예약이에요. 목록이 새 상태로 바뀌기를 기다려요. 여기서 다시 누르실 것은 없어요.</p></div>}
           {!stamp && byHandRefund(b) && <div className="cs-warns"><p>사이트가 돈을 보내지 않은 환불이에요. 기록과 손님 메일만 나갔어요.</p><p>{typeof b.refundedKRW === 'number' ? won(b.refundedKRW) : '환불할 돈'}을 직접 돌려주셨는지 PayPal이나 이체 내역에서 봐 주세요.</p></div>}
           {!stamp && !finished && b.status === 'AWAITING_VERIFICATION' && <div className="cs-warns"><p>입금 확인을 누르면 예약이 확정되고 손님께 영수증과 플랜 메일이 바로 나가요.</p></div>}
           {!stamp && !finished && b.status === 'CONFIRMED' && <div className="cs-warns"><p>PayPal 결제 번호가 있으면: 환불하는 즉시 돈이 실제로 돌아가요. PayPal에서 따로 환불하지 마세요.</p><p>결제 번호가 없으면: 기록과 손님 메일만 나가요. 돈은 PayPal에서 직접 돌려주셔야 해요.</p></div>}

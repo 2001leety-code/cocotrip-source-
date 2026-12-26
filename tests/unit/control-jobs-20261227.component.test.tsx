@@ -80,6 +80,16 @@ describe('꾹 누르는 단추', () => {
     act(() => { vi.advanceTimersByTime(2000); });
     expect(done).not.toHaveBeenCalled();
   });
+  it('누르고 있는 사이에 금액이 바뀌면 바뀐 금액으로 나가지 않는다', () => {
+    vi.useFakeTimers();
+    const done = vi.fn();
+    const page = render(<HoldButton onDone={done}>꾹 눌러 {'₩10,000 '}환불</HoldButton>);
+    fireEvent.pointerDown(screen.getByRole('button'), { button: 0 });
+    act(() => { vi.advanceTimersByTime(500); });
+    page.rerender(<HoldButton onDone={done}>꾹 눌러 {'₩90,000 '}환불</HoldButton>);
+    act(() => { vi.advanceTimersByTime(2000); });
+    expect(done).not.toHaveBeenCalled();
+  });
   it('손을 떼거나 화면이 손가락을 가져가면(스크롤) 처음으로 돌아간다', () => {
     vi.useFakeTimers();
     const done = vi.fn();

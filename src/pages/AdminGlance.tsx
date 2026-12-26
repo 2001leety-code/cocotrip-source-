@@ -180,7 +180,7 @@ export default function AdminGlance() {
       });
       const result: { ok?: boolean; partial?: boolean; error?: string } = await response.json();
       // 까닭을 모르는 서버 오류는 기사님께 나갔는지 모르는 것이다. 다시 묻게 하지 않는다.
-      if (response.status >= 500) throw new Error(`HTTP ${response.status}`);
+      if (response.status >= 500 || response.status === 408) throw new Error(`HTTP ${response.status}`);
       asking.delete(item.id);
       if (!response.ok || !result.ok) return { ok: false, warning: `보내지 못했어요. ${result.error || ''}`.trim() };
       if (result.partial) return { ok: false, warning: `${driverName(driver.name)} 텔레그램에 글이 안 갔어요. 전화로 알려 주시거나 다른 분을 골라 주세요.` };

@@ -262,6 +262,29 @@ describe('InquiryResponsePanel', () => {
     expect(screen.queryByRole('button', { name: /고객 이메일 발송/ })).toBeNull();
   });
 
+  it.each([[202, 'OUTCOME_UNKNOWN', '실제 발송 여부 확인 필요'], [409, 'SEND_IN_PROGRESS', '실제 발송 여부 확인 필요']] as const)('서버가 %i %s 라고 답한 뒤에도, 목록이 옛것인 채로 다시 열면 잠겨 있다', async (status, code, text) => {
+    vi.mocked(fetch).mockImplementation((async () => response(status, { ok: false, code })) as never);
+    const panel = () => render(<InquiryResponsePanel inquiryId="told" email="stored@example.com" workflow={workflow} getIdToken={async () => 'admin-token'} />);
+    panel();
+    fireEvent.click(screen.getByRole('button', { name: /고객 이메일 발송/ }));
+    await screen.findByText(text);
+    cleanup();
+    panel();
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /고객 이메일 발송/ })).toBeNull();
+  });
+
+  it('보낸 답장은 목록이 옛것인 채로 다시 열어도 또 보낼 수 없다', async () => {
+    vi.mocked(fetch).mockImplementation((async () => response(200, { ok: true, code: 'SENT' })) as never);
+    const panel = () => render(<InquiryResponsePanel inquiryId="sent" email="stored@example.com" workflow={workflow} getIdToken={async () => 'admin-token'} />);
+    panel();
+    fireEvent.click(screen.getByRole('button', { name: /고객 이메일 발송/ }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /고객 이메일 발송/ })).toBeNull());
+    cleanup();
+    panel();
+    expect(screen.queryByRole('button', { name: /고객 이메일 발송/ })).toBeNull();
+  });
+
   it('보내는 중에 칸을 닫았다 열면 아직 보내는 중이고, 같은 답장이 또 나가지 않는다', async () => {
     vi.mocked(fetch).mockImplementation((() => new Promise(() => undefined)) as never);
     const panel = () => render(<InquiryResponsePanel inquiryId="slow" email="stored@example.com" workflow={workflow} getIdToken={async () => 'admin-token'} />);

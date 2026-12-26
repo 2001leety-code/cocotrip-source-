@@ -18,7 +18,7 @@
  */
 import { readDid, type Did } from '@/lib/didIt';
 import { freeJob, runJob, useAct } from '@/lib/jobs';
-import { DONE_MS } from '@/lib/openedRow';
+import { DONE_MS, dayTime } from '@/lib/openedRow';
 import { plainTrouble } from '@/lib/plainTrouble';
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
@@ -155,6 +155,9 @@ function formatUSD(v: number | string | null): string | null {
   return Number.isFinite(n) ? `$${n.toFixed(2)}` : null;
 }
 
+/** 결제완료인데 지금은 환불할 수 없다(연결 예약을 못 읽음, 환불 이력 등). 이런 예약은 새로 읽었어도 환불 잠금을 풀지 않는다. */
+const refundShut = (b: BookingItem) => b.kind === 'paypal' && b.status === 'CONFIRMED' && !b.refundable;
+
 /** PayPal 행이 환불 불가일 때 버튼 대신 보여줄 이유. 결제완료가 아니면 상태 뱃지로 충분하다. */
 function paypalRefundBlockReason(b: BookingItem): string {
   if (b.linkLookupFailed) return '연결 예약 확인 실패 — 환불 보류';
@@ -200,7 +203,7 @@ export default function AdminAllBookings() {
     const from = Date.now();
     try {
       const data = await fetchAllBookings(user);
-      for (const b of data.items) { freeJob(`book:${b.kind}:${b.id}:${b.status}`, from); freeJob(`link:${b.kind}:${b.id}`, from); }
+      for (const b of data.items) { if (!refundShut(b)) freeJob(`book:${b.kind}:${b.id}:${b.status}`, from); freeJob(`link:${b.kind}:${b.id}`, from); }
       setItems(data.items);
       setCounts(data.counts);
       setPartialErrors(data.partialErrors || null);
@@ -299,8 +302,9 @@ export default function AdminAllBookings() {
   const rowActions = (b: BookingItem, onPress: () => void = () => {}) => {
     const isPaypal = b.kind === 'paypal';
     const blockReason = isPaypal && !b.refundable ? paypalRefundBlockReason(b) : '';
-    if (settled.has(`${b.kind}:${b.id}`) && b.status === 'CONFIRMED') {
-      return <span className="text-[13px] font-semibold text-amber-200">{settled.get(`${b.kind}:${b.id}`) === 'byHand' ? '방금 취소만 됐어요. 돈은 아직 안 나갔으니 직접 돌려주세요. 결제 화면의 취소 갈래에 "직접 송금할 것"으로 남아 있어요.' : '방금 취소와 환불을 마쳤어요. 목록을 새로 읽으면 상태가 바뀌어요.'}</span>;
+    const how = settled.get(`${b.kind}:${b.id}`);
+    if (how && (how === 'byHand' || b.status === 'CONFIRMED')) {
+      return <span role={how === 'byHand' ? 'alert' : undefined} className="text-[13px] font-semibold text-amber-200">{how === 'byHand' ? '방금 취소만 됐어요. 돈은 아직 안 나갔으니 직접 돌려주세요. 결제 화면의 취소 갈래에 "직접 송금할 것"으로 남아 있어요.' : '방금 취소와 환불을 마쳤어요. 목록을 새로 읽으면 상태가 바뀌어요.'}</span>;
     }
     return (
       <>
@@ -329,6 +333,7 @@ export default function AdminAllBookings() {
         {/* 게스트 예약 — 관리 링크 재발송. pending = 날짜 변경 뒤 새 링크 메일 실패(또는 삭제 실패), 또는 첫 결제 뒤 PayPal 주소로 따로 보내는 링크가 아직 안 감(2026-12-11). */}
         {b.guestManaged && b.status === 'CONFIRMED' && (
           <>
+            {short && b.manageLinkResentAt && <span className="text-[13px] text-slate-300">링크를 마지막으로 다시 보낸 때: {dayTime(b.manageLinkResentAt).replace('\n', ' ')}</span>}
             {b.manageLinkPending && (
               <span className="inline-block px-2 py-0.5 rounded-md text-xs font-semibold border bg-amber-500/15 text-amber-300 border-amber-500/40">
                 링크 전달 확인 필요
@@ -496,12 +501,12 @@ export default function AdminAllBookings() {
           short={short}
           booking={cancelTarget}
           onClose={() => setCancelTarget((now) => (now === cancelTarget ? null : now))}
-          status={items?.find((b) => b.kind === cancelTarget.kind && b.id === cancelTarget.id)?.status}
+          fresh={items?.find((b) => b.kind === cancelTarget.kind && b.id === cancelTarget.id)}
           onDone={(how) => {
             setSettled((now) => new Map(now).set(`${cancelTarget.kind}:${cancelTarget.id}`, how));
             void reload();
           }}
-          onCheck={() => reload().then((list) => Boolean(list && list.some((b) => b.kind === cancelTarget.kind && b.id === cancelTarget.id)))}
+          onCheck={() => reload().then((list) => Boolean(list && list.some((b) => b.kind === cancelTarget.kind && b.id === cancelTarget.id && !refundShut(b))))}
           getIdToken={() => user!.getIdToken()}
         />
       )}
@@ -594,12 +599,12 @@ function ResendLinkConfirmModal({
  * 고객 이메일에 실린다. 그래서 확인 단계에서 환불액과 문구를 다시 보여준다.
  */
 function DispatchCancelModal({
-  booking, status, onClose, onDone, onCheck, getIdToken, short,
+  booking, fresh, onClose, onDone, onCheck, getIdToken, short,
 }: {
   short: boolean;
   booking: BookingItem;
-  /** 지금 목록에 있는 상태 */
-  status?: string;
+  /** 지금 목록에 있는 그 예약 */
+  fresh?: BookingItem;
   onClose: () => void;
   /** 취소와 환불이 됐다(byHand = 취소만 됐고 돈은 직접). 창은 닫지 않는다. */
   onDone: (how: 'back' | 'byHand') => void;
@@ -619,7 +624,8 @@ function DispatchCancelModal({
   const [stamped, setStamped] = useState<'' | 'done' | 'byHand'>('');
   const job = `book:${booking.kind}:${booking.id}:${booking.status}`;
   const act = useAct(job);
-  const moved = !stamped && status !== undefined && status !== booking.status;
+  const shut = fresh && refundShut(fresh) ? paypalRefundBlockReason(fresh) : '';
+  const moved = !stamped && !act.busy && fresh !== undefined && (fresh.status !== booking.status || Boolean(shut));
   useEffect(() => {
     if (stamped !== 'done') return;
     const timer = window.setTimeout(onClose, DONE_MS);
@@ -691,7 +697,7 @@ function DispatchCancelModal({
           {categoryOptions.map((opt) => <button key={opt.key} type="button" aria-pressed={category === opt.key} disabled={act.busy || act.unsure || Boolean(stamped)} onClick={() => setCategory(opt.key)}>{opt.label}</button>)}
         </div>
         <label className="cs-input">손님께 전할 이유 (꼭 적어 주세요)<textarea value={reason} disabled={act.busy || act.unsure || Boolean(stamped)} rows={3} onChange={(e) => setReason(e.target.value)} placeholder="예: 폭설로 차가 갈 수 없게 됐습니다. 불편을 드려 죄송합니다." /></label>
-        {moved && <div role="alert" className="cs-warns"><p>그사이 이 예약의 상태가 바뀌었어요. 닫고 목록에서 지금 상태를 봐 주세요.</p></div>}
+        {moved && <div role="alert" className="cs-warns"><p>{shut ? `지금은 환불할 수 없어요. ${shut}` : '그사이 이 예약의 상태가 바뀌었어요.'}</p><p>닫고 목록에서 지금 상태를 봐 주세요.</p></div>}
         {!moved && act.unsure && <NotSure job={job} onCheck={onCheck}>됐는지 답을 못 받았어요. 두 번 돌려주지 않게 잠가 뒀어요. 이 예약의 상태를 먼저 봐 주세요.</NotSure>}
         {act.error && <div role="alert" className="cs-warns"><p>안 됐어요. {plainTrouble(act.error)}</p></div>}
         <div className="cs-acts">

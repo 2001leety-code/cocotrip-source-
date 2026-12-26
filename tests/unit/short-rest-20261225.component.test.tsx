@@ -157,6 +157,11 @@ describe('결제', () => {
     await waitFor(() => expect(document.querySelector('.cg-stamp')?.textContent).toBe('환불 기록만'));
     expect(sheet().textContent).toContain('돈은 아직 안 나갔어요');
     expect(sheet().textContent).toContain('₩250,000을 직접 돌려주세요');
+    // 목록이 아직 옛것일 때 다시 열어도 보낼 돈을 잊지 않는다
+    fireEvent.click(within(sheet()).getByRole('button', { name: '닫기' }));
+    fireEvent.click(await screen.findByRole('button', { name: /g@example.invalid/ }));
+    expect(within(sheet()).getByRole('alert').textContent).toContain('PayPal에서 ₩250,000을 직접 돌려주세요');
+    expect(within(sheet()).queryByRole('button', { name: '환불하기' })).toBeNull();
   });
 
   it('환불은 짧게 스친 손가락으로는 안 되고, 꾹 눌러야 한 번 나간다', async () => {

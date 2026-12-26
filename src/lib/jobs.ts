@@ -6,7 +6,7 @@ import type { Did } from '@/lib/didIt';
  * 창 안에 적어 두면 창을 닫았다 열 때 잊어버려 같은 돈이나 글이 두 번 나갈 수 있다. 그래서 창 밖(이 파일)에 둔다.
  * 이름표(key)에는 무엇의 어떤 상태인지까지 적는다(예: pay:예약번호:CONFIRMED). 상태가 바뀐 것을 새로 읽으면 이름표가 달라져 저절로 풀린다.
  */
-export interface Job { /** done = 됐는데, 화면의 목록은 아직 옛것이다 */ state: 'going' | 'unsure' | 'done'; at: number; /** 서버가 함께 알려 준 말 */ said?: string }
+export interface Job { /** done = 됐는데, 화면의 목록은 아직 옛것이다 */ state: 'going' | 'unsure' | 'done'; at: number; /** 서버가 함께 알려 준 말 */ said?: string; /** 직접 보내야 할 돈. 창을 닫아도 남는다 */ keep?: number }
 
 const jobs = new Map<string, Job>();
 const listeners = new Set<() => void>();
@@ -34,7 +34,7 @@ export async function runJob(key: string, work: () => Promise<Did>, once = false
   let did: Did;
   try { did = await work(); } catch (e) { console.error('[control]', key, e); did = { ok: false, unsure: true, error: '' }; }
   if (!did.ok && did.unsure) jobs.set(key, { state: 'unsure', at: Date.now(), said: did.json && typeof did.json.error === 'string' ? did.json.error : undefined });
-  else if (did.ok && once) jobs.set(key, { state: 'done', at: Date.now() }); else jobs.delete(key);
+  else if (did.ok && (once || did.last)) jobs.set(key, { state: 'done', at: Date.now(), keep: did.keep }); else jobs.delete(key);
   tell();
   return did;
 }
@@ -52,6 +52,12 @@ export function freeJob(key: string, from: number): boolean {
 /** 목록을 통째로 새로 읽었을 때: 이 이름으로 시작하는 것 가운데 풀 수 있는 것을 모두 푼다. */
 export function freeJobs(start: string, from: number) { for (const key of [...jobs.keys()]) if (key.startsWith(start)) freeJob(key, from); }
 
+/** 된 일이 담긴 새 목록을 읽었을 때: 된 뒤에 읽기 시작한 것이라야 푼다. */
+export function freeDone(start: string, from: number) { for (const [key, job] of [...jobs]) if (key.startsWith(start) && job.state === 'done' && from >= job.at) dropJob(key); }
+
+/** 결과가 된 것으로 정해졌다(보낸편지함에서 봤거나 서버가 알려 줬다). */
+export function endJob(key: string) { jobs.set(key, { state: 'done', at: Date.now() }); tell(); }
+
 /** 사람이 직접 보고 결과를 정했다. */
 export function dropJob(key: string) { if (jobs.delete(key)) tell(); }
 
@@ -68,5 +74,5 @@ export function useAct(key: string, once = false) {
     if (did && !did.ok && !did.unsure) setFail({ key, error: did.error ? did.error : '까닭을 못 받았어요.' });
     return did;
   }, [key, once]);
-  return { busy: job?.state === 'going', unsure: job?.state === 'unsure', finished: job?.state === 'done', error: fail && fail.key === key ? fail.error : '', run, forget: () => setFail(null) };
+  return { busy: job?.state === 'going', unsure: job?.state === 'unsure', finished: job?.state === 'done', kept: job?.state === 'done' ? job.keep : undefined, error: fail && fail.key === key ? fail.error : '', run, forget: () => setFail(null) };
 }

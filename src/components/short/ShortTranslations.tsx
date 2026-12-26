@@ -31,7 +31,7 @@ export function ShortTranslations({ items, total, limit, loading, error, lang, o
   const save = async () => {
     if (!open || same || busy) return;
     const words = text.trim();
-    await run(async () => { const did = await onSave(open, words); if (did.ok) done({ ...open, translatedText: words, source: 'manual' }, '고침'); return did; });
+    await run(async () => { const did = await onSave(open, words); if (did.ok) { setText(words); setOther(''); done({ ...open, translatedText: words, source: 'manual' }, '고침'); } return did; });
   };
   return (
     <div className="cs min-h-screen text-slate-100">
@@ -65,7 +65,7 @@ export function ShortTranslations({ items, total, limit, loading, error, lang, o
                 {stamp && <Stamp text={stamp.text} tone={stamp.tone} />}
               </div>
               {unsure && <NotSure job={job} onCheck={() => onCheck(open)}>저장됐는지 답을 못 받았어요. 적으신 글은 이 창에 그대로 있어요.</NotSure>}
-              {other && !stamp && <div role="status" className="cs-warns"><p>지금 손님께는 "{other}"로 보여요. 적으신 글과 달라요.</p><button type="button" className="cs-link" onClick={() => { setText(other); setOther(''); }}>지금 글로 두기</button></div>}
+              {other && !stamp && <div role="status" className="cs-warns"><p>지금 손님께는 "{other}"로 보여요. 적으신 글과 달라요.</p><button type="button" className="cs-link" disabled={busy || unsure} onClick={() => { setText(other); setOther(''); }}>지금 글로 두기</button></div>}
               {problem && <div role="alert" className="cs-warns"><p>안 됐어요. {problem}</p></div>}
               {!stamp && !unsure && <div className="cs-acts"><button type="button" className="cg-button is-minor" disabled={busy} onClick={() => setStep('delete')}>지우기</button><GoButton className="flex-[1.7]" disabled={same} busy={busy} busyText="고치는 중" onClick={() => { void save(); }}>이대로 고치기</GoButton></div>}
               <button type="button" className="cg-button mt-3 w-full" disabled={busy} onClick={() => look(null)}>닫기</button>

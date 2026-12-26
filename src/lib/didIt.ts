@@ -1,7 +1,7 @@
 import { adminErrorText } from '@/lib/adminErrorText';
 
 /** 서버에 시킨 일의 답은 셋이다: 됐다, 안 됐다(까닭), 됐는지 모른다. 모를 때는 같은 단추를 다시 내지 않는다. */
-export interface Did { ok: boolean; error?: string; unsure?: boolean; json?: Record<string, unknown> }
+export interface Did { ok: boolean; error?: string; unsure?: boolean; json?: Record<string, unknown>; /** 그 상태에서 한 번뿐인 일이 됐다. 장부에 된 것으로 남긴다 */ last?: boolean; /** 된 뒤에도 잊으면 안 되는 돈(직접 보낼 금액) */ keep?: number }
 
 type Send = (url: string, init: RequestInit) => Promise<Response>;
 

@@ -12,9 +12,9 @@ const dayOf = (atMs: number) => new Date(atMs).toLocaleDateString('ko-KR', { tim
  * 누르면 창에서 알림의 글을 끝까지 읽고 그 건으로 간다. 새로 온 것이 없으면 날짜와 지난 알림 수가 보인다.
  */
 export function GlanceAlerts({ refreshKey, today }: { refreshKey: number; today: string }) {
-  const { fresh, past, markSeen } = useOwnerAlerts(refreshKey);
+  const { fresh, past, failed, markSeen } = useOwnerAlerts(refreshKey);
   const [open, setOpen] = useState(false);
-  if (!fresh.length && !past.length) return <span className="cg-label font-semibold">{today}</span>;
+  if (!fresh.length && !past.length) return <span className="cg-label font-semibold">{today}{failed && ', 알림을 못 읽었어요'}</span>;
   const row = (item: OwnerAlert, old: boolean) => (
     <div key={item.id} className="cg-alert">
       <Link to={item.path} onClick={() => markSeen([item.id])} className="cg-line">

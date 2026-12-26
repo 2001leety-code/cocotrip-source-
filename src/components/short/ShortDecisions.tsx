@@ -41,7 +41,7 @@ export function ShortDecisions({ items, drafts, words, loading, error, onReload,
         {todos.problem && tab === 'todo' && <ShortWarn>{todos.problem}</ShortWarn>}
         {tab === 'todo' ? (
           <PagedRows key="todo" label="챙길 일" items={todos.groups ? todos.groups.filter((item) => item.count > 0) : []} keyOf={(item) => item.key} empty={todos.problem ? '다 읽지는 못했어요.' : todos.busy ? '서버에 확인하는 중이에요.' : todos.groups ? <AllClear>챙길 일이 없어요.</AllClear> : '서버에 확인하는 중이에요.'}
-            render={(item) => <ShortRow title={item.label} sub={item.lines[0]} value={todos.busy ? '확인 중' : `${item.count}건`} onOpen={() => setGroupKey(item.key)} />} />
+            render={(item) => <ShortRow title={item.label} sub={todos.busy ? '' : item.lines[0]} value={todos.busy ? '확인 중' : `${item.count}건`} onOpen={() => setGroupKey(item.key)} />} />
         ) : (
           <PagedRows key={tab} label={tab === 'ask' ? '승인할 일' : '맛집 글'} items={tab === 'ask' ? (items ? items : []) : drafts} rowHeight={tab === 'ask' ? 88 : 62} grow={tab === 'ask' ? 118 : 0} keyOf={(item) => item.id}
             empty={waiting || (error ? '새로 못 읽었어요. 없다는 뜻이 아니에요.' : tab === 'ask' ? <AllClear>기다리는 일이 없어요.</AllClear> : '쌓인 글이 없어요.')}
@@ -75,7 +75,7 @@ export function ShortDecisions({ items, drafts, words, loading, error, onReload,
           )}
         </Sheet>
       )}
-      {group && <ReadSheet title={todos.busy ? group.label : `${group.label} ${group.count}건`} onClose={() => setGroupKey(null)}>{todos.busy ? <p role="status" className="cs-read">새로 읽는 중이에요.</p> : group.count === 0 && <p className="cs-read">이제 남은 것이 없어요.</p>}{!todos.busy && group.count > 0 && <ul className="cs-read">{group.lines.map((line, i) => <li key={i} className="break-words">{line}</li>)}</ul>}</ReadSheet>}
+      {group && <ReadSheet title={todos.busy ? group.label : `${group.label} ${group.count}건`} onClose={() => setGroupKey(null)}>{!todos.busy && todos.problem && <div role="alert" className="cs-warns"><p>새로 못 읽은 것이 있어요. 아래는 앞서 읽은 것일 수 있어요.</p></div>}{todos.busy ? <p role="status" className="cs-read">새로 읽는 중이에요.</p> : group.count === 0 && <p className="cs-read">이제 남은 것이 없어요.</p>}{!todos.busy && group.count > 0 && <ul className="cs-read">{group.lines.map((line, i) => <li key={i} className="break-words">{line}</li>)}</ul>}</ReadSheet>}
     </div>
   );
 }

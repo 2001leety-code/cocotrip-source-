@@ -40,9 +40,9 @@ export function HoldButton({ busy = false, busyText = '하는 중', disabled = f
   const label = Children.toArray(children).filter((part) => typeof part === 'string' || typeof part === 'number').join('');
   const [shown, setShown] = useState(label);
   if (shown !== label) { setShown(label); setArmed(false); }
-  // 누르기 시작한 때의 것이 아니라 지금 것으로 한다. 그사이 잠겼으면 하지 않는다.
-  const now = useRef({ off, onDone });
-  useEffect(() => { now.current = { off, onDone }; });
+  // 누르기 시작한 때의 것이 아니라 지금 것으로 한다. 그사이 잠겼거나 금액이 바뀌었으면 하지 않는다.
+  const now = useRef({ off, onDone, label });
+  useEffect(() => { now.current = { off, onDone, label }; });
   useEffect(() => () => window.clearTimeout(timer.current), []);
   if (off && (holding || armed)) { setHolding(false); setArmed(false); }
   useEffect(() => { if (off) { window.clearTimeout(timer.current); timer.current = 0; } }, [off]);
@@ -51,7 +51,7 @@ export function HoldButton({ busy = false, busyText = '하는 중', disabled = f
   const start = () => {
     if (off || timer.current) return;
     setHolding(true);
-    timer.current = window.setTimeout(() => { stop(); if (now.current.off) return; haptic('success'); now.current.onDone(); }, HOLD_MS);
+    timer.current = window.setTimeout(() => { stop(); if (now.current.off || now.current.label !== label) return; haptic('success'); now.current.onDone(); }, HOLD_MS);
   };
   const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); if (!event.repeat) start(); } };
   const onPointerDown = (event: PointerEvent) => { if (event.button === 0) start(); };

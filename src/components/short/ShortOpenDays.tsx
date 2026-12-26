@@ -30,7 +30,9 @@ export function ShortOpenDays({ tours, tour, onTour, year, month, onMove, today,
   const total = new Date(year, month + 1, 0).getDate();
   const first = new Date(year, month, 1).getDay();
   const days = Array.from({ length: total }, (_, i) => iso(i + 1));
-  const shut = known ? days.filter((date) => statusOf(date) !== 'available').length : null;
+  const shut = known ? days.filter((date) => !heldOf(date) && statusOf(date) !== 'available').length : null;
+  /** 저장 결과를 모르는 날. 있으면 이 달 전체를 두고 "모든 날에 받아요"라고 하지 않는다. */
+  const unknown = known ? days.filter(heldOf).length : 0;
   const close = () => { if (!busy) { window.clearTimeout(timer.current); setOpen(null); setStamp(''); setProblem(''); } };
   /** 저장하기 직전의 상태. 새로 읽으면 바뀐다. */
   const was = open ? statusOf(open.date) : null;
@@ -72,7 +74,7 @@ export function ShortOpenDays({ tours, tour, onTour, year, month, onMove, today,
             );
           })}
         </div>
-        <div className="cs-bar border-t border-white/[0.09]"><span className="cg-label">{known ? (shut ? `막은 날 ${shut}일. 나머지는 예약을 받아요.` : '막은 날이 없어요. 모든 날에 예약을 받아요.') : failed ? '못 읽었어요.' : '서버에 확인하는 중이에요.'}</span></div>
+        <div className="cs-bar border-t border-white/[0.09]"><span className="cg-label">{unknown ? `저장됐는지 모르는 날이 ${unknown}일 있어요.${shut ? ` 막은 날은 ${shut}일.` : ''}` : known ? (shut ? `막은 날 ${shut}일. 나머지는 예약을 받아요.` : '막은 날이 없어요. 모든 날에 예약을 받아요.') : failed ? '못 읽었어요.' : '서버에 확인하는 중이에요.'}</span>{unknown > 0 && <button type="button" className="min-h-[44px] shrink-0 text-[14px] font-semibold text-violet-200" onClick={onRetry}>다시 읽기</button>}</div>
       </main>
       {open && (
         <Sheet title="이날 예약을 받을까요?" onClose={close}>

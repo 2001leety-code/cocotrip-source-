@@ -306,6 +306,21 @@ describe('후기, 번역, 결정할 일', () => {
     expect(sheet().textContent).toContain('"Palace B"로 보여요');
     press('지금 글로 두기');
     expect(box().value).toBe('Palace B');
+    expect(sheet().textContent).not.toContain('적으신 글과 달라요');
+  });
+  it('저장하는 동안에는 적은 글을 바꿀 수 없고, 도장 옆에는 저장한 글이 보인다', async () => {
+    const item = { id: 't1', originalText: '경복궁', translatedText: 'Palace A', lang: 'en', source: 'gemini' };
+    let finish: (did: Did) => void = () => undefined;
+    const page = (translatedText: string) => <MemoryRouter><ShortTranslations items={[{ ...item, translatedText }] as never} total={1} limit={100} loading={false} error={null} lang="" onLang={() => undefined} source="" onSource={() => undefined} langs={{ en: '영어' }} onSearch={() => undefined} onReload={() => undefined} onCheck={async () => true} onSave={() => new Promise((next) => { finish = next; })} onDelete={yes} /></MemoryRouter>;
+    const view = render(page('Palace A'));
+    fireEvent.click(screen.getByRole('button', { name: /경복궁/ }));
+    fireEvent.change(within(sheet()).getByRole('textbox'), { target: { value: 'My words' } });
+    view.rerender(page('Palace B'));
+    press('이대로 고치기');
+    await waitFor(() => expect(within(sheet()).getByRole('button', { name: '지금 글로 두기' })).toBeDisabled());
+    finish({ ok: true });
+    await stamped('고침');
+    expect((within(sheet()).getByRole('textbox') as HTMLTextAreaElement).value).toBe('My words');
   });
   it('챙길 일을 새로 읽으면 열린 창도 새 수가 되고, 읽는 중에는 옛 수를 말하지 않는다', () => {
     const page = (count: number, busy: boolean) => <MemoryRouter><ShortDecisions items={[]} drafts={[]} words={{}} loading={false} error={null} onReload={() => undefined} onCheck={async () => true} todos={{ groups: [{ key: 'a', label: '밀린 답장', count, lines: count ? ['첫째 줄'] : [], to: '/x' }] as never, problem: null, busy }} onDecide={yes} /></MemoryRouter>;

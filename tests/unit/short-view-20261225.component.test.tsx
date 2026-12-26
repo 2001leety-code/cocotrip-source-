@@ -159,7 +159,10 @@ describe('모든 예약', () => {
     expect((within(screen.getByRole('dialog')).getByRole('button', { name: '취소하고 전액 환불' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('됐는지 모르는 환불은 그 예약이 빠진 답으로는 풀리지 않는다', async () => {
+  it.each([
+    ['상태는 그대로인데 이제 환불할 수 없으면', { refundable: false, linkLookupFailed: true }, /지금은 환불할 수 없어요. 연결 예약 확인 실패/],
+    ['상태가 바뀌었으면', { status: 'REFUNDED', refundable: false }, /그사이 이 예약의 상태가 바뀌었어요/],
+  ])('됐는지 모르는 환불은 그 예약이 빠진 답으로는 풀리지 않고, 다시 읽어 %s 단추를 내지 않는다', async (_name, over, words) => {
     bookings([booking('A'), booking('B')]);
     show(<AdminAllBookings />);
     fireEvent.click(await screen.findByRole('button', { name: /상품 A/ }));
@@ -177,10 +180,9 @@ describe('모든 예약', () => {
     fireEvent.click(check);
     await screen.findByText(/새로 확인하지 못했어요/);
     expect(screen.queryByRole('button', { name: '꾹 눌러 전액 환불' })).toBeNull();
-    // 그 예약이 바뀐 상태로 읽히면 환불 단추를 내지 않는다
-    bookings([booking('A', { status: 'REFUNDED', refundable: false }), booking('B')]);
+    bookings([booking('A', over), booking('B')]);
     fireEvent.click(screen.getByRole('button', { name: '다시 읽어 확인하기' }));
-    await screen.findByText(/그사이 이 예약의 상태가 바뀌었어요/);
+    await screen.findByText(words);
     expect(screen.queryByRole('button', { name: '꾹 눌러 전액 환불' })).toBeNull();
     vi.restoreAllMocks();
   });
