@@ -158,8 +158,9 @@ describe('결제', () => {
     fireEvent.click(button, { detail: 0 });
     fireEvent.click(button, { detail: 0 });
     await waitFor(() => expect(sheet().textContent).toContain('됐는지 답을 못 받았어요'));
-    expect(sheet().textContent).not.toContain('보내신 것이 맞으면');
     fireEvent.click(within(sheet()).getByRole('button', { name: '뒤로' }));
+    expect(sheet().textContent).toContain('다시 보내지 마세요');
+    expect(sheet().textContent).not.toContain('보내신 것이 맞으면');
     fireEvent.click(within(sheet()).getByRole('button', { name: '닫기' }));
     expect((await screen.findByRole('button', { name: /g@example.invalid/ })).textContent).toContain('보냈는지 확인');
     expect(document.body.textContent).not.toContain('송금할 것');

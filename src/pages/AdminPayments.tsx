@@ -224,11 +224,12 @@ export default function AdminPayments() {
   }, [user]);
   /** 이 예약 하나를 서버에서 새로 읽어 목록에 넣는다. 그 예약을 못 찾으면 확인한 것이 아니다. */
   const checkOne = async (b: PendingBooking) => {
+    const before = rows.find((row) => row.id === b.id);
     const snap = await readConfirmed(query(collection(db, 'pending_bookings'), where('bookingRef', '==', b.bookingRef)));
     const now = snap.docs.find((d) => d.id === b.id);
     if (!now) return false;
     const next = { id: now.id, ...(now.data() as DocumentData) } as PendingBooking;
-    setRows((list) => list.map((row) => (row.id === next.id ? next : row)));
+    setRows((list) => list.map((row) => (row.id === next.id && row === before ? next : row))); // 그사이 목록이 새로 왔으면 그것이 더 새것이다
     return true;
   };
   /** 긴 화면은 지금처럼 알림 창으로 말한다. */

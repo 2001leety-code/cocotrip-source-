@@ -295,7 +295,7 @@ export default function AdminGlance() {
             </nav>
             <div className="cg-tiles">
               <button type="button" aria-haspopup="dialog" onClick={() => setSheet('done')}>
-                <span>저절로 한 일{recorded && <b> {data.done.total}</b>}</span><Tally count={data.done.total} play={play} />
+                <span>저절로 한 일{recorded && <b> {oldDay ? '?' : data.done.total}</b>}</span><Tally count={oldDay ? 0 : data.done.total} play={play} />
               </button>
               <button type="button" aria-haspopup="dialog" onClick={() => setSheet('notices')}>
                 <Bell className="h-4 w-4 text-slate-400" aria-hidden="true" /><span>알아 둘 일{data.notices.length > 0 && <b> {data.notices.length}</b>}</span>
@@ -322,7 +322,7 @@ export default function AdminGlance() {
         </ReadSheet>
       )}
       {data && sheet === 'done' && (
-        <ReadSheet title={recorded ? `오늘 저절로 한 일 ${data.done.total}` : '오늘 저절로 한 일'} onClose={() => setSheet(null)}
+        <ReadSheet title={oldDay ? '어제 저절로 한 일' : recorded ? `오늘 저절로 한 일 ${data.done.total}` : '오늘 저절로 한 일'} onClose={() => setSheet(null)}
           note={data.cron.jobs.length ? `자동 작업 ${data.cron.total}개 가운데 ${data.cron.checked}개가 제때 잘 끝났어요.` : data.cron.status === 'off' ? '자동 작업 기록을 켜면 여기에 쌓여요.' : ''}>
           {data.done.items.map((item) => <p key={item.key} className="cg-pair"><span>{item.label}</span><b>{item.count}</b></p>)}
           {data.cron.jobs.length > 0 && (

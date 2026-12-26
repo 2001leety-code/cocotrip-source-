@@ -339,7 +339,7 @@ describe('InquiryResponsePanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /고객 이메일 발송/ }));
     await screen.findByText('실제 발송 여부 확인 필요');
     view.rerender(panel({ draftRevision: 1, deliveryStatus: 'sent', draftBody: '앞 답장' }));
-    expect(screen.getByText(/지금 보이는 글은 앞서 쓴 답장이에요/)).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('앞 답장')).toBeNull(); // 뒤로 간 목록을 따라가지 않는다
     let answer: (value: unknown) => void = () => undefined;
     vi.mocked(fetch).mockImplementation((() => new Promise((next) => { answer = next; })) as never);
     const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60_000);
@@ -347,7 +347,7 @@ describe('InquiryResponsePanel', () => {
     await waitFor(() => expect(vi.mocked(fetch).mock.calls.length).toBeGreaterThan(1));
     expect(screen.queryByText('답변 완료')).toBeNull(); // 묻는 동안에도
     answer(response(409, { ok: false, code: 'NOT_OUTCOME_UNKNOWN', workflow: { ...workflow, draftRevision: 2, deliveryStatus: 'not_sent', draftBody: '새 답장' } }));
-    expect(await screen.findByDisplayValue('새 답장')).toBeInTheDocument();
+    await screen.findByText(/보내지 않은 것으로 확인했습니다/);
     expect(screen.queryByText('답변 완료')).toBeNull();
     expect(screen.getByRole('button', { name: /고객 이메일 발송/ })).toBeEnabled();
     now.mockRestore();
@@ -356,6 +356,29 @@ describe('InquiryResponsePanel', () => {
     render(panel({ draftRevision: 1, deliveryStatus: 'sent', draftBody: '앞 답장' }));
     expect(screen.getByDisplayValue('새 답장')).toBeInTheDocument();
     expect(screen.queryByText('답변 완료')).toBeNull();
+  });
+
+  it('"안 갔다"고 정한 뒤에 앞 초안의 "보냄"이 와도 답변 완료로 돌아가지 않고, 고치던 글도 그대로다', async () => {
+    const panel = (over: object) => <InquiryResponsePanel inquiryId="late3" email="stored@example.com" workflow={{ ...workflow, draftRevision: 2, draftBody: '9시에 가요', ...over }} getIdToken={async () => 'admin-token'} />;
+    vi.mocked(fetch).mockImplementation((async () => { throw new TypeError('Failed to fetch'); }) as never);
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const view = render(panel({}));
+    fireEvent.click(screen.getByRole('button', { name: /고객 이메일 발송/ }));
+    await screen.findByText('실제 발송 여부 확인 필요');
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60_000);
+    vi.mocked(fetch).mockImplementation((async () => response(409, { ok: false, code: 'NOT_OUTCOME_UNKNOWN', workflow: { ...workflow, draftRevision: 2, draftBody: '9시에 가요', deliveryStatus: 'not_sent' } })) as never);
+    fireEvent.click(screen.getByRole('button', { name: '실제 발송 안 됨' }));
+    await screen.findByText(/보내지 않은 것으로 확인했습니다/);
+    fireEvent.change(screen.getByDisplayValue('9시에 가요'), { target: { value: '10시에 가요' } });
+    view.rerender(panel({ draftRevision: 1, deliveryStatus: 'sent', draftBody: '앞 답장' }));
+    expect(screen.queryByText('답변 완료')).toBeNull();
+    expect(screen.getByDisplayValue('10시에 가요')).toBeInTheDocument();
+    view.rerender(panel({ deliveryStatus: 'not_sent' }));
+    expect(screen.getByDisplayValue('10시에 가요')).toBeInTheDocument();
+    // 진짜로 새 초안이 오면 그것을 보인다
+    view.rerender(panel({ draftRevision: 3, draftBody: '셋째 답장' }));
+    expect(screen.getByDisplayValue('셋째 답장')).toBeInTheDocument();
+    now.mockRestore();
   });
 
   it('글을 다 지워도 쓰는 칸이 남는다', () => {

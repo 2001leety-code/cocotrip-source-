@@ -127,13 +127,14 @@ describe('관리 첫 화면', () => {
 
   it('자정 뒤 새로 못 읽으면 어제 일정과 수를 오늘 것이라고 하지 않는다', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: Date.parse('2026-12-25T14:59:00Z') });
-    reply = () => ({ body: { ok: true, data: data({ generatedAt: '2026-12-25T14:59:00Z' }) } });
+    reply = () => ({ body: { ok: true, data: data({ generatedAt: '2026-12-25T14:59:00Z', counts: { today: 3, week: 8, waiting: 1 } }) } });
     await open();
     await vi.waitFor(() => screen.getByText('오늘 떠나는 일정은 없어요.'));
     reply = () => ({ status: 500, body: { ok: false } });
     act(() => { vi.setSystemTime(Date.parse('2026-12-25T15:00:10Z')); vi.advanceTimersByTime(30_000); });
     await vi.waitFor(() => expect(screen.getByText('오늘 일정을 못 읽었어요.')).toBeTruthy());
     expect(screen.queryByText('오늘 떠나는 일정은 없어요.')).toBeNull();
+    for (const label of ['오늘 떠남', '오늘+7일']) expect(screen.getByText(label).closest('a')?.textContent).toContain('못 읽었어요');
     vi.useRealTimers();
   });
 

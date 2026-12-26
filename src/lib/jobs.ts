@@ -68,8 +68,13 @@ export function endJob(key: string, keep?: number | null) {
 /** 사람이 직접 보고 결과를 정했다. */
 export function dropJob(key: string) { if (jobs.delete(key)) tell(); }
 
+const seen = new Map<string, unknown>();
+/** 화면을 닫아도, 목록이 뒤로 가도 남아야 할 가장 새 기록. 앱을 닫으면 사라진다. */
+export const remember = (key: string, value: unknown) => { seen.set(key, value); };
+export const recall = <T>(key: string) => seen.get(key) as T | undefined;
+
 /** 시험에서만 쓴다. */
-export function forgetJobs() { jobs.clear(); tell(); }
+export function forgetJobs() { jobs.clear(); seen.clear(); tell(); }
 
 /** 한 건에 시키는 일 하나. busy, unsure 는 창을 닫았다 열어도 그대로다. */
 export function useAct(key: string, once = false) {

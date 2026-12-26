@@ -86,6 +86,7 @@ export default function AdminTourAvailability() {
     readMonth().then((got) => { if (active) showMonth(got); })
       .catch((err) => { console.error('[AdminTourAvailability] load failed:', err); if (!active || turnsOf(key).shown > mine) return; // 그 뒤에 읽거나 저장한 것이 이미 보인다
         // 앞서 읽은 달력을 지금 것처럼 두지 않는다. 그사이 막은 날을 열린 날로 볼 수 있다.
+        turnsOf(key).shown = mine; // 이보다 먼저 시작한 읽기가 뒤늦게 돼도 넣지 않는다
         setLoaded((now) => (now.key === key ? { key: '', days: new Map() } : now)); setFailedKey(key); });
     return () => { active = false; };
   }, [tourId, key, readMonth, showMonth, reloadKey, jobsTurn]);
@@ -116,7 +117,8 @@ export default function AdminTourAvailability() {
       turns.shown = turns.started += 1; // 저장이 끝나기 전에 시작한 이 달의 읽기는 이제 옛것이다
       setLoaded((now) => (now.key === key ? { key, days: new Map(now.days).set(date, { ...now.days.get(date), tourId, date, status: next, updatedAt: undefined }) } : now));
       // 다시 읽어 저장된 시각까지 받은 뒤에 버튼을 푼다. 그 시각이 없으면 서버가 다시 열어 주지 않는다. 짧은 화면은 못 읽었으면 그날을 잠가 둔다.
-      await readMonth().then((got) => { if (keyNow.current === key) showMonth(got); }).catch(() => { if (keyNow.current === key) setFailedKey(key); }); // 그사이 다른 달에 갔다 왔으면 읽은 것이 없다. 못 읽었다고 말한다
+      const asked = turns.started + 1;
+      await readMonth().then((got) => { if (keyNow.current === key) showMonth(got); }).catch(() => { turns.shown = Math.max(turns.shown, asked); if (keyNow.current === key) setFailedKey(key); }); // 그사이 다른 달에 갔다 왔으면 읽은 것이 없다. 못 읽었다고 말한다
       return '';
     } catch (err) {
       console.error('[AdminTourAvailability] save failed:', err);
