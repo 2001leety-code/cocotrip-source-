@@ -57,6 +57,8 @@ export interface BookingInfoFormProps {
   usdStr: string;
   ctaLabel: string;       // 예: "결제 진행"
   defaultPhoneDial?: string; // 국가번호 표시 (기본 +82)
+  /** 정해진 곳에 모여 떠나는 투어 — "항공편 지연 시 무료 대기" 줄은 맞지 않아 뺀다. */
+  hideFlightWait?: boolean;
   /** 국가명·라벨 표시 언어 (휴대폰 국가번호 드롭다운 4언어). 미제공 시 'ko'. */
   lang?: DialLang;
   /** 전화번호 입력 placeholder — 국가코드 포함 국제 예시(외국인이 +82 칸 믿고 국내번호 입력해 SMS 오발송하는 것 방지).
@@ -884,7 +886,7 @@ export function BookingInfoForm(props: BookingInfoFormProps) {
         <div style={{ ...C.card, padding: '18px 20px', background: 'rgba(255,255,255,0.03)' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <Trust title={s.trust1} sub={s.trust1Sub} />
-            <Trust title={s.trust2} sub={s.trust2Sub} />
+            {!props.hideFlightWait && <Trust title={s.trust2} sub={s.trust2Sub} />}
             <Trust title={s.trust3} sub={s.trust3Sub} />
           </div>
         </div>

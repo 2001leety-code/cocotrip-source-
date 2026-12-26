@@ -63,6 +63,9 @@ function ymdKst(ms) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
 }
 
+/** 손님 메일, 알림, PayPal 에 적힌 번호와 견줄 수 있게 줄 끝에 적는다. */
+const orderNumber = (ref) => `주문 ${ref}`;
+
 // ── 코코트립 (pending_bookings) → 공통 스키마 ──────────────────────────
 // AdminPayments 와 동일 컬렉션. 상품명·금액·고객 정보 보유.
 function normalizeCocotrip(id, b) {
@@ -74,6 +77,7 @@ function normalizeCocotrip(id, b) {
   if (b.customerEmail) detailParts.push(String(b.customerEmail));
   if (Number(b.passengers) > 0) detailParts.push(`${b.passengers}인`);
   if (b.pickupLocation) detailParts.push(String(b.pickupLocation));
+  detailParts.push(orderNumber(b.bookingRef || id));
 
   return {
     source: 'cocotrip',
@@ -147,7 +151,7 @@ function normalizePaypalBooking(id, b) {
     priceUSD: b.amountUSD ? Number(b.amountUSD) : null,
     status: String(b.status || ''),
     // 2026-12-11 (운영자 결정 c): 예약자(폼) 이름·이메일 먼저, 없으면 예전 값(PayPal·계정).
-    detail: [b.bookerName || b.payerName, b.bookerEmail || b.userEmail || b.payerEmail, pax].filter(Boolean).join(' · '),
+    detail: [b.bookerName || b.payerName, b.bookerEmail || b.userEmail || b.payerEmail, pax, orderNumber(id)].filter(Boolean).join(' · '),
     createdAtMs,
     isTest: isKnownTestBooking(id, b),
     captureID: b.captureID || null,
