@@ -198,7 +198,7 @@ export default wrapHandler(async function handler(req, res) {
   let answer;
   try {
     const entries = loadChatEntries();
-    // noThinking: Claude 는 속생각도 200토큰에서 쓴다. 켜 두면 고른 번호가 잘려 모든 글이 담당자에게 넘어간다(2026-12-27 운영 실측 out=200).
+    // noThinking: Claude 는 속생각도 200토큰에서 쓴다. 속생각이 길어지면 고른 번호가 잘려 그 글이 담당자에게 넘어간다(2026-12-27 운영 실측: 같은 질문이 out=30 이다가 out=200).
     const model = createLlmModel({
       model: 'gemini-2.5-flash',
       systemInstruction: buildChatInstruction(entries),

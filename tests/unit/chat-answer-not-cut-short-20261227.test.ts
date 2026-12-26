@@ -1,5 +1,5 @@
-// 2026-12-27 운영 실측: "AI 엔진: Claude 사용" 이 켜진 동안 [LLM_USAGE] provider=claude role=chat … out=200.
-// 속생각이 200토큰을 다 써서 고른 번호가 잘리고(MAX_TOKENS), 매뉴얼에 답이 있는 글까지 모두 담당자에게 넘어갔다.
+// 2026-12-27 운영 실측: "AI 엔진: Claude 사용" 이 켜진 동안 [LLM_USAGE] provider=claude role=chat … out=200 (다섯 번 가운데 두 번, 나머지는 29~30).
+// 그때는 속생각이 200토큰을 다 써서 고른 번호가 잘리고(MAX_TOKENS), 매뉴얼에 답이 있는 글이 담당자에게 넘어갔다.
 // 매뉴얼 번호만 고르는 다섯 곳은 모두 noThinking 을 부탁해야 한다.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
