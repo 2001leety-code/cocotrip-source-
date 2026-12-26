@@ -2,11 +2,10 @@ import { Link } from 'react-router-dom';
 import { ChevronRight, Clock, Images, Languages, Moon, Star, Users } from 'lucide-react';
 import { WishlistToggle } from '@/components/WishlistButton';
 import { getSeasonalTip } from '@/data/tourSeasons';
-import { publicBadgeTag } from '@/data/tours';
+import { getTourPriceKRW, publicBadgeTag } from '@/data/tours';
 import type { DriverLanguage, I18nString, Tour, TourTag } from '@/data/tours';
 import { useTourRatingAggregates } from '@/hooks/useTourRatingAggregates';
 import { translations, type Language } from '@/i18n';
-import { CALCULATOR_KRW_PER_USD } from '@/lib/calculator';
 import { formatPrice } from '@/lib/exchange-rate';
 import { TOUR_CARD_IMAGE_SIZES } from '@/lib/responsiveTourImage';
 import { ResponsiveTourImage } from '@/components/ResponsiveTourImage';
@@ -107,6 +106,7 @@ export function TourCard({ tour, language, onFirstScreen }: TourCardProps) {
   const detailLabel = language === 'ko' ? '자세히 보기' : language === 'ja' ? '詳しく見る' : language === 'zh' ? '查看详情' : 'View Details';
   const primaryTag = publicBadgeTag(tour.tags);
   const isNight = tour.isNightTour === true;
+  const priceKRW = getTourPriceKRW(tour.id, tour.priceFrom, tour.priceUnit); // 가격표의 원화. 반올림한 달러에서 되돌려 세면 350,000이 349,650이 된다
   const badgeLabel = primaryTag && !(isNight && primaryTag === 'Night Tour')
     ? tagLabel(primaryTag, language)
     : null;
@@ -167,8 +167,8 @@ export function TourCard({ tour, language, onFirstScreen }: TourCardProps) {
             </strong>
             <small>
               ≈ {language === 'en'
-                ? `₩${Math.round(tour.priceFrom * CALCULATOR_KRW_PER_USD).toLocaleString('ko-KR')}`
-                : formatPrice(tour.priceFrom * CALCULATOR_KRW_PER_USD, language)}
+                ? `₩${priceKRW.toLocaleString('ko-KR')}`
+                : formatPrice(priceKRW, language)}
               {tour.priceUnit === 'per_person' ? PER_PERSON_LABEL[language] : ''}
             </small>
           </div>

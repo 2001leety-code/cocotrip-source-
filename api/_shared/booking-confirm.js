@@ -10,6 +10,7 @@ import { triggerAiPlanner } from './ai-planner-trigger.js';
 import { internalApiBase } from './internal-base-url.js';
 import { throttledTelegramAlert } from './telegram-throttle.js';
 import { paymentAlertText } from './payment-alert-text.js';
+import { USD_TO_KRW } from './exchange-rate.js';
 
 const CLOSED_QUEUE_STATES = ['done', 'manual-intervention', 'permanent-failure'];
 // REFUND_PENDING (terminal-before-refund) is stopped too: never reconfirmed, never dispatched.
@@ -51,12 +52,11 @@ function bookingMirror(pending, bookingRef, bookingId, source, adminUid, receive
 }
 
 function processorPayload(booking, bookingId) {
-  const usdToKrwFallback = Number(process.env.KRW_USD_RATE) || Number(process.env.VITE_USD_KRW_RATE) || 1430;
   return {
     orderID: bookingId,
     payerEmail: booking.userEmail,
     payerName: (booking.userEmail || '').split('@')[0],
-    amount: booking.amountUSD || (Number(booking.amountKRW) / usdToKrwFallback).toFixed(2),
+    amount: booking.amountUSD || (Number(booking.amountKRW) / USD_TO_KRW).toFixed(2),
     product: booking.productType,
     tourDate: booking.tourDate || '',
     pickupLocation: booking.pickupLocation || '',

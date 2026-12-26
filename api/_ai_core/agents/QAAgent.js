@@ -1,4 +1,5 @@
 import { BaseAgent } from "./BaseAgent.js";
+import { vehicleDayPrices } from "../vehicleAndPrice.js";
 export class QAAgent extends BaseAgent {
     constructor(apiKey) {
         super(apiKey, "qa");
@@ -25,6 +26,7 @@ export class QAAgent extends BaseAgent {
         let totalPlaces = 0;
         let transportCost = 0;
         let mealsCost = 0;
+        const dayPrices = vehicleDayPrices();
         const itinerary = data.itinerary || [];
         const totalDays = itinerary.length;
         for (const day of itinerary) {
@@ -46,11 +48,11 @@ export class QAAgent extends BaseAgent {
             }
             // 식사/휴식시간 평균 2시간(120분) 추가
             const totalDayTimeMin = dayTotalMin + 120;
-            let dailyCost = 350000;
-            // 8시간(480분) 초과시 시간당 33,000원 산정
+            let dailyCost = dayPrices.staria_8;
+            // 8시간(480분) 초과시 가격표의 시간당 추가 요금 산정
             if (totalDayTimeMin > 480) {
                 const overtimeHours = Math.ceil((totalDayTimeMin - 480) / 60);
-                dailyCost += (overtimeHours * 33000);
+                dailyCost += (overtimeHours * dayPrices.overtimePerHour);
                 warnings.push(`Day ${day.day || '?'}: 예상 투어 시간이 ${totalDayTimeMin}분으로 8시간을 초과하여 초과요금이 적용되었습니다.`);
             }
             transportCost += dailyCost;

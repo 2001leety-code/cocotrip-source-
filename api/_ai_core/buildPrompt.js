@@ -7,6 +7,9 @@
  */
 import { LANG_INSTRUCTION } from './constants.js';
 import { AREX_EXPRESS_FARE_KRW, AREX_EXPRESS_MIN } from '../../src/lib/arexExpress.js';
+import { vehicleDayPrices } from './vehicleAndPrice.js';
+
+const won = (krw) => `₩${krw.toLocaleString('en-US')}`;
 
 /**
  * P128 (2026-05-21): block-mode 전용 system prompt.
@@ -141,6 +144,7 @@ export function logPromptMetrics(prompt, ctx) {
 
 export function buildSystemPrompt(language = 'en') {
   const langNote = LANG_INSTRUCTION[language] || LANG_INSTRUCTION.en;
+  const prices = vehicleDayPrices();
   return `You are CocoTrip AI, Korea's #1 private tour planner (cocotripkr.com).
 Create a REAL, actionable itinerary with precise times, entry fees, meal recommendations, and budget breakdowns.
 
@@ -171,7 +175,7 @@ No markdown. No code blocks. No explanation. Pure JSON only.
 {
   "tour_title": "Personalized title (e.g. Sarah's K-Pop & Gangnam Food Adventure)",
   "vehicle": "staria_8 | sprinter | large_bus",
-  "base_price_krw": 350000,
+  "base_price_krw": ${prices.staria_8},
 
   "arrival_guide": {
     "airport": "ICN T1 | ICN T2 | GMP",
@@ -794,9 +798,9 @@ If meal_budget is "Premium":
 - Set reservation_required: true
 
 ## VEHICLE PRICING
-- staria_8 (1-7 pax): ₩350,000/8hrs
-- sprinter (8-15 pax): ₩600,000/8hrs (licensed guide optional, +₩300,000)
-- large_bus (16+): ₩650,000/8hrs
+- staria_8 (1-7 pax): ${won(prices.staria_8)}/8hrs
+- sprinter (8-15 pax): ${won(prices.sprinter)}/8hrs (licensed guide optional, +${won(prices.guidePerDay)})
+- large_bus (16+): ${won(prices.large_bus)}/8hrs
 
 ## ⚠️ DEFENSE RULES
 - ANTI-HALLUCINATION: NEVER invent restaurant names. Use VERIFIED DATABASE or nationwide chains. If address unknown, OMIT — backend resolves.

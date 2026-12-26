@@ -5,6 +5,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { AffiliatePerformance } from '@/components/admin/AffiliatePerformance';
 import { adminErrorText } from '@/lib/adminErrorText';
+import { booksRateNote, booksWon, type BooksRate } from '@/lib/booksRate';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 
 interface Bucket { usd: number; count: number }
@@ -29,7 +30,9 @@ interface SalesResponse {
   daily: DailyEntry[];
   byProduct: Record<string, Bucket>;
   recent: RecentEntry[];
-  exchangeRate: number;
+  /** 실제로 받은 환율. 못 받았으면 null — 달러만 보인다. */
+  exchangeRate: BooksRate;
+  exchangeRateAt?: string | null;
   totalBookings: number;
   // A1-7-1 (2026-05-24): 매출 집계에서 제외된 건수 — 운영자 본인 테스트 결제 + 취소.
   // 서버 응답이 구버전이면 undefined.
@@ -38,7 +41,6 @@ interface SalesResponse {
 }
 
 const fmtUSD = (n: number) => `$${n.toFixed(2)}`;
-const fmtKRW = (n: number) => `₩${Math.round(n).toLocaleString()}`;
 const fmtCount = (n: number) => n.toLocaleString();
 
 const cardStyle = {
@@ -62,19 +64,19 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
-function KpiCard({ title, bucket, rate }: { title: string; bucket: Bucket; rate: number }) {
+function KpiCard({ title, bucket, rate }: { title: string; bucket: Bucket; rate: BooksRate }) {
   return (
     <div className="rounded-2xl p-5" style={cardStyle}>
       <p className="text-xs font-semibold text-white/50 mb-2 uppercase tracking-wider">{title}</p>
       <p className="text-[24px] font-black text-white tabular-nums">{fmtUSD(bucket.usd)}</p>
       <p className="text-[12px] text-white/50 tabular-nums mt-1">
-        참고 {fmtKRW(bucket.usd * rate)} · {fmtCount(bucket.count)}건
+        {rate ? `참고 ${booksWon(bucket.usd, rate)} · ` : ''}{fmtCount(bucket.count)}건
       </p>
     </div>
   );
 }
 
-function DailyBarChart({ daily, rate }: { daily: DailyEntry[]; rate: number }) {
+function DailyBarChart({ daily, rate }: { daily: DailyEntry[]; rate: BooksRate }) {
   const max = Math.max(1, ...daily.map((d) => d.usd));
   const barW = 14;
   const gap = 4;
@@ -123,13 +125,13 @@ function DailyBarChart({ daily, rate }: { daily: DailyEntry[]; rate: number }) {
         </svg>
       </div>
       <p className="text-xs text-white/55 mt-2">
-        총 {fmtUSD(daily.reduce((s, d) => s + d.usd, 0))} ({fmtKRW(daily.reduce((s, d) => s + d.usd, 0) * rate)})
+        총 {fmtUSD(daily.reduce((s, d) => s + d.usd, 0))}{rate ? ` (${booksWon(daily.reduce((s, d) => s + d.usd, 0), rate)})` : ''}
       </p>
     </div>
   );
 }
 
-function ProductDistribution({ byProduct, rate }: { byProduct: Record<string, Bucket>; rate: number }) {
+function ProductDistribution({ byProduct, rate }: { byProduct: Record<string, Bucket>; rate: BooksRate }) {
   const entries = Object.entries(byProduct).sort((a, b) => b[1].usd - a[1].usd);
   const max = Math.max(1, ...entries.map(([, b]) => b.usd));
   const total = entries.reduce((s, [, b]) => s + b.usd, 0);
@@ -162,7 +164,7 @@ function ProductDistribution({ byProduct, rate }: { byProduct: Record<string, Bu
             );
           })}
           <p className="text-xs text-white/55 pt-2 border-t border-white/10">
-            합계 {fmtUSD(total)} ({fmtKRW(total * rate)})
+            합계 {fmtUSD(total)}{rate ? ` (${booksWon(total, rate)})` : ''}
           </p>
         </div>
       )}
@@ -342,8 +344,8 @@ export default function AdminSales() {
 
             <p className="text-xs text-white/55 text-center mt-6">
               {/* 2026-10-23 (PR-4): 통계 대시보드와 같은 표기 — 원화는 참고 환산(결제·정산 금액 아님).
-                  getUsdToKrwRaw 는 6시간 캐시·하한 1450·실패 대체값이 적용될 수 있어 "실시간" 이라고 쓰지 않는다. */}
-              전체 예약(취소 포함): {data.totalBookings.toLocaleString()}건 · 참고 환산 · 적용 환율 {data.exchangeRate.toLocaleString('ko-KR')}원/USD (캐시·정책 하한 적용 가능)
+                  2026-12-26: 하한 1,450원을 없앴다. 실제로 받은 환율과 받은 날을 그대로 적는다. */}
+              전체 예약(취소 포함): {data.totalBookings.toLocaleString()}건 · {booksRateNote(data.exchangeRate, data.exchangeRateAt)}
             </p>
           </>
         ) : null}

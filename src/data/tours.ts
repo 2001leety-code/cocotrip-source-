@@ -1592,7 +1592,10 @@ const TOUR_STOPS_BY_ID: Record<string, TourStop[]> = {
 
 /** 입장료는 사실표(api/_shared/place-facts.js)가 정한다. 아래 일정에 적힌 숫자는 표에 없는 곳에만 쓰인다. */
 function withPlaceFees(stops: TourStop[] | undefined): TourStop[] | undefined {
-  return stops?.map((stop) => {
+  return stops?.map((saved) => {
+    // 주말 값은 표에만 있다. 저장된 글에 남은 앞 장소의 주말 값은 버린다.
+    const stop = { ...saved };
+    delete stop.entry_fee_max_krw;
     const fee = placeFeeKrw(stop.name.ko);
     const max = placeFeeMaxKrw(stop.name.ko);
     if (max) return { ...stop, entry_fee_krw: fee === null ? stop.entry_fee_krw : fee, entry_fee_max_krw: max };
@@ -1602,11 +1605,10 @@ function withPlaceFees(stops: TourStop[] | undefined): TourStop[] | undefined {
 
 export const TOURS: Tour[] = TOURS_RAW.map((t) => {
   const priceKRW = getTourPriceKRW(t.id, t.priceFrom, t.priceUnit);
-  // priceFrom (USD) 도 spec 기반으로 자동 갱신. spec 없으면 raw priceFrom 유지.
-  // priceUnit='per_person' 투어는 spec 무시하고 raw priceFrom (USD) 그대로 사용.
-  const priceFromUSD = (t.priceUnit !== 'per_person' && TOUR_TO_CHARTER_KEY[t.id])
-    ? Math.round(priceKRW / CHARTER_USD_FIX_RATE)
-    : t.priceFrom;
+  // priceFrom (USD) 도 가격표에서 온다. 1인 값(나이트투어)은 fixed_usd_products 의 달러 값. 표에 없으면 raw priceFrom 유지.
+  const priceFromUSD = t.priceUnit === 'per_person'
+    ? fixedUsdAmountForProduct(getTourProductType(t.id) || '', 1) || t.priceFrom
+    : TOUR_TO_CHARTER_KEY[t.id] ? Math.round(priceKRW / CHARTER_USD_FIX_RATE) : t.priceFrom;
   return {
     ...t,
     ...TOUR_META[t.id],
@@ -1615,6 +1617,30 @@ export const TOURS: Tour[] = TOURS_RAW.map((t) => {
     priceFrom: priceFromUSD,
   };
 });
+
+/**
+ * 가격표가 값을 정하는 투어이면 그 값(코드의 투어), 아니면 undefined (2026-12-26).
+ * 결제(createPaypalOrder)는 가격표만 본다 → 관리 화면은 이런 투어의 값을 고치지 못한다(PricingTab).
+ */
+export function priceBookTour(tourId: string | undefined): Tour | undefined {
+  return TOURS.find((t) => t.id === tourId);
+}
+
+/**
+ * 관리 화면에서 공개한 투어(Firestore `tours/{id}`)에 값과 입장료를 원본에서 다시 넣는다.
+ * 가격표에 없는 새 상품은 관리 화면에서 적은 그대로다(입장료 표를 붙이지 않는다: 같은 곳에도 다른 표가 있고, 빈 칸이 무료인지 안 적은 것인지 알 수 없다).
+ * 그 문서는 공개한 날의 값을 그대로 들고 있어서, 가격표를 고친 뒤에는 상세 화면만 옛 값을 보이고 결제는 새 값으로 나갔다.
+ */
+export function withPriceBook(tour: Tour): Tour {
+  const book = priceBookTour(tour.id);
+  if (!book) return tour;
+  return {
+    ...tour,
+    ...(tour.stops ? { stops: withPlaceFees(tour.stops) } : {}),
+    priceFrom: book.priceFrom,
+    priceUnit: book.priceUnit,
+  };
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 유틸 함수

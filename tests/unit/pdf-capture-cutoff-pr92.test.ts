@@ -73,7 +73,8 @@ describe('P92 —pdfGenerator capture cut-off prevention (frontend)', () => {
     // 잠금 의도(에러 토스트 존재)는 사전 키 + toast.error 호출로 검증.
     expect(generatorSrc).toMatch(/toast\.error\(\s*toastStr\.missingDays/);
     expect(generatorSrc).toMatch(/missingDays:\s*'PDF generated with missing days'/);
-    expect(generatorSrc).toMatch(/wa\.me\/821087140611/);
+    expect(generatorSrc).toMatch(/const tooLongUrl = `\$\{WHATSAPP_URL\}\?text=/);
+    expect(generatorSrc).toMatch(/const cutUrl = `\$\{WHATSAPP_URL\}\?text=/);
   });
 
   it('auto-escalates to server PDF endpoint on cut-off (VITE flag bypassed)', () => {

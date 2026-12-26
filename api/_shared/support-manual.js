@@ -16,10 +16,12 @@
 import { CHARTER_VEHICLE_CUTOFF_HOURS, CONCERT_VAN_CUTOFF_HOURS, TOUR_CUTOFF_HOURS } from './booking-cutoff.js';
 import { loadInquiryPricingSpec } from './inquiry-quote.js';
 import { LUGGAGE_MANUAL } from '../../src/lib/luggageAdvice.js';
+import { REFUND_DAYS } from '../../src/lib/refundDays.js';
 import { MANUAL_JA_ZH } from './support-manual-ja-zh.js';
 import { MANUAL_MORE } from './support-manual-more.js';
 import { MANUAL_NEXT } from './support-manual-next.js';
 import { AI_PLANNER_FULL_USD } from './pricing.js';
+import { WHATSAPP_NUMBER } from '../../src/lib/contactInfo.js';
 
 export const MANUAL_TOPICS = {
   tour: '투어', charter: '차터', airport: '공항 픽업', concert: '공연 밴', vehicle: '차와 짐', payment: '결제',
@@ -153,8 +155,8 @@ export const SUPPORT_MANUAL = [
     'For tours and vehicle bookings, cancel 24 hours or more before the start (Korea time) for a full (100%) refund. With less than 24 hours left, or if you do not come, there is no refund. This rule does not decide cases caused by the weather, a cancelled flight, a strike, a disaster, an emergency such as illness, a show or concert that is cancelled or moved, or a problem on our side: our team checks those one by one and gets back to you.', ['api/_refund-policy.js', 'src/pages/Terms.tsx', '운영자 결정 2026-12-23']),
   entry('CXL-2', 'cancel', '어떻게 취소하나요?', '투어와 차량 예약은 마이페이지나 메일로 보내 드린 예약 관리 링크에서 취소하실 수 있습니다. 링크는 결제하신 PayPal 계정의 메일로 갑니다. 환불 여부는 시작까지 남은 시간에 따라 다릅니다. 24시간 이상 남았는데 화면에서 취소되지 않거나, 날씨나 항공편 취소, 공연 취소, 긴급한 사정 때문이라면 시작 전에 저희에게 알려 주세요.',
     'You can cancel a tour or vehicle booking in My Page, or with the booking management link we emailed you. The link goes to the email address of your PayPal account. The refund depends on the time left before the start. If the page does not let you cancel although 24 hours or more remain, or the reason is the weather, a cancelled flight, a cancelled show or concert, or an emergency, please write to us before the start.', ['api/_send-email.js', 'src/pages/BookingManagePage.tsx']),
-  entry('CXL-3', 'cancel', '환불은 언제 들어오나요?', '환불되는 예약은 PayPal로 결제하신 원래 결제 수단으로 7~10영업일 안에 환불금이 돌아갑니다.',
-    'When a booking is refunded, the money goes back through PayPal to your original payment method within 7 to 10 business days.', ['src/components/tours/refundPolicyData.ts']),
+  entry('CXL-3', 'cancel', '환불은 언제 들어오나요?', `환불되는 예약은 PayPal로 결제하신 원래 결제 수단으로 ${REFUND_DAYS.min}~${REFUND_DAYS.max}영업일 안에 환불금이 돌아갑니다.`,
+    `When a booking is refunded, the money goes back through PayPal to your original payment method within ${REFUND_DAYS.min} to ${REFUND_DAYS.max} business days.`, ['src/lib/refundDays.js']),
   entry('CXL-4', 'cancel', '차를 못 구하면요?', '저희가 차량이나 기사를 배정하지 못하면 예약을 취소하고 전액 환불해 드립니다.',
     'If we cannot assign a vehicle or driver, we cancel the booking and refund it in full.', ['src/components/tours/TourBookingDialog.tsx']),
 
@@ -197,8 +199,8 @@ export const SUPPORT_MANUAL = [
     'Entry rules depend on your nationality and change. Please check K-ETA on its official website, www.k-eta.go.kr, and visas with the Korean embassy or consulate in your country.', ['K-ETA 공식 사이트']),
   entry('INFO-5', 'contact', 'AI 가 답하나요?', 'WhatsApp 상담에는 AI가 CocoTrip 안내 매뉴얼에 있는 내용으로 바로 답하기도 하며, 그런 답장에는 AI가 보냈다고 표시합니다. 메일 답장은 AI의 도움을 받아 초안을 쓰고, 보내기 전에 직원이 읽고 확인합니다. 예약 확인 같은 자동 안내는 시스템이 보냅니다.',
     'In WhatsApp support, AI can answer at once from the CocoTrip guest manual, and such a reply says that it was sent by AI. Email replies are drafted with the help of AI, and a staff member reads and checks each one before it is sent. Automatic notices, such as a booking confirmation, are sent by our system.', ['api/_shared/whatsapp-auto-reply.js', 'api/_shared/whatsapp-draft-suggest.js']),
-  entry('INFO-7', 'contact', '어디로 연락하나요?', '저희에게는 WhatsApp(wa.me/821087140611)이나 cocotripkr.com 첫 화면의 채팅으로 연락하실 수 있습니다.',
-    'You can reach us on WhatsApp (wa.me/821087140611) or in the chat on the home page of cocotripkr.com.', ['src/lib/charterFirst.js']),
+  entry('INFO-7', 'contact', '어디로 연락하나요?', `저희에게는 WhatsApp(wa.me/${WHATSAPP_NUMBER})이나 cocotripkr.com 첫 화면의 채팅으로 연락하실 수 있습니다.`,
+    `You can reach us on WhatsApp (wa.me/${WHATSAPP_NUMBER}) or in the chat on the home page of cocotripkr.com.`, ['src/lib/contactInfo.js']),
   entry('INFO-8', 'contact', 'eSIM도 파나요?', '저희는 eSIM을 직접 판매하지 않습니다. cocotripkr.com 의 AI 여행 플랜 화면에 Trip.com eSIM으로 가는 링크가 있습니다. 저희 차량에는 WiFi가 없으니 여행 전에 데이터를 준비해 주세요.',
     'We do not sell eSIMs ourselves. The AI trip plan on cocotripkr.com has a link to eSIMs on Trip.com. Our vehicles have no WiFi, so please arrange mobile data before your trip.', ['src/pages/PlanDetailPage/components/ads/EsimAd.tsx', '운영자 결정 2026-12-23']),
   entry('INFO-6', 'contact', '사고가 났거나 몸이 아파요', '한국에서 급한 일이 생기면 먼저 119(구급·화재)나 112(경찰)에 전화해 주세요. 담당자가 연락드리겠습니다.',

@@ -10,7 +10,7 @@ import { isAutoRefundBlocked, isKnownTestBooking } from '../../api/_shared/booki
 let docs: Record<string, any> = {};
 vi.mock('../../api/_shared/admin-auth.js', () => ({ verifyAdminToken: async () => ({ ok: true }) }));
 vi.mock('../../api/_shared/cors.js', () => ({ buildAdminCors: () => ({}), buildAdminJsonCors: () => ({}) }));
-vi.mock('../../api/_exchange-rate.js', () => ({ getUsdToKrwRaw: async () => 1450 }));
+vi.mock('../../api/_exchange-rate.js', () => ({ getBooksRate: async () => ({ krwPerUsd: 1450, source: 'test', fetchedAt: new Date() }) }));
 vi.mock('firebase-admin/firestore', () => ({ Timestamp: { fromDate: (d: Date) => d } }));
 vi.mock('../../api/_shared/firebase-admin.js', () => ({
   initAdminDb: () => ({ collection: () => ({ where: () => ({ get: async () => ({
