@@ -95,7 +95,7 @@ export const CONCEPTS = [
   C('WHICH_TERMINAL', '', "which terminal|what terminal|terminal (?:1|2|one|two) or|t1 or t2|어느 터미널|몇 터미널|무슨 터미널|どのターミナル|第何ターミナル|哪个航站楼|哪個航廈|几号航站楼|哪个t|t1还是t2"),
   C('AIRLINE', '', 'korean air|asiana|\\bkal\\b|대한항공|아시아나|大韓航空|アシアナ|大韩航空|韩亚'),
   // Food can be about a diet: beside it no list is offered.
-  C('MEAL', 'b', '\\blunch\\b|\\bdinner\\b|\\bmeals?\\b|\\bbreakfast\\b|점심|저녁 ?식사|식사|밥|昼食|夕食|食事|ランチ|お昼|午餐|晚餐|午饭|午飯|餐(?:食|费|費)?'),
+  C('MEAL', 'b', '\\bfoods?\\b|음식|食べ物|食物|\\blunch\\b|\\bdinner\\b|\\bmeals?\\b|\\bbreakfast\\b|점심|저녁 ?식사|식사|밥|昼食|夕食|食事|ランチ|お昼|午餐|晚餐|午饭|午飯|餐(?:食|费|費)?'),
   C('INCLUDED', '', "includ(?:e|es|ed|ing)\\b|what'?s in the price|covered|포함|들어 ?있|含ま|込み|入って|包含|包括|含(?!税)|包不包"),
   C('TICKET', '', 'tickets?\\b|entrance(?: fees?)?|admission|entry fees?|입장료|입장권|티켓|표(?:는|도|를| |$)|入場料|チケット|门票|門票|票'),
   C('DMZ', '', '\\bdmz\\b|디엠지|비무장|非武装|三八线'),
