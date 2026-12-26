@@ -35,6 +35,7 @@ import { bookingGuestName } from './_shared/booking-contact.js';
 import { morningBriefingTask } from './_crons/morning-briefing.js';
 import { resolveDecision, DECISION_COLLECTION } from './_shared/decisionQueue.js';
 import { isQuickBookForm, mayHoldQuickBook, isCommandText, parseQuickBookForm, tableFareNote, quickBookGuide, QUICK_BOOK_TEMPLATE } from './_shared/quick-book-form.js';
+import { isClosedBooking, shownStatus } from './_shared/admin-cancelled.js';
 import { toMs } from './_shared/privacy-retention.js';
 import { hoursUntilDeparture } from './_shared/booking-cutoff.js';
 
@@ -1010,8 +1011,8 @@ async function handleBookingsCommand(botToken, p) {
 
   docs.forEach((doc) => {
     const b = doc.data();
-    const status = (b.adminStatus || b.status || '').toLowerCase();
-    const isCancel = status === 'canceled' || status === 'cancelled';
+    const status = shownStatus(b).toLowerCase();
+    const isCancel = isClosedBooking(b);
     if (isCancel) cancelledCnt++;
     else totalUSD += parseFloat(String(b.amountUSD || 0));
 
@@ -1029,7 +1030,7 @@ async function handleBookingsCommand(botToken, p) {
   });
 
   lines.push(``);
-  lines.push(`매출: <b>$${totalUSD.toFixed(2)}</b>${cancelledCnt > 0 ? ` (취소 ${cancelledCnt}건 제외)` : ''}`);
+  lines.push(`매출: <b>$${totalUSD.toFixed(2)}</b>${cancelledCnt > 0 ? ` (취소·환불 ${cancelledCnt}건 제외)` : ''}`);
 
   // 4096자 초과 방지
   const text = lines.join('\n');
@@ -1166,7 +1167,7 @@ async function handleBookingDetailCommand(botToken, p) {
     return;
   }
   const b = snap.data();
-  const status = b.adminStatus || b.status || '-';
+  const status = shownStatus(b) || '-';
   const shownEmail = b.bookerEmail || b.userEmail || b.payerEmail || b.customerEmail || '-';
   const van = concertVanDriverLines(b);
   const lines = [
@@ -1239,12 +1240,11 @@ async function handleUpcomingCommand(botToken, p) {
     return;
   }
 
-  // status 는 대/소문자·빈값 혼재(CONFIRMED/confirmed/legacy) → lowercase 후 취소만 제외
+  // status 는 대/소문자·빈값 혼재(CONFIRMED/confirmed/legacy) → 취소·전액 환불만 제외
   const rows = [];
   snap.forEach((doc) => {
     const b = doc.data();
-    const st = (b.adminStatus || b.status || '').toLowerCase();
-    if (st === 'canceled' || st === 'cancelled') return;
+    if (isClosedBooking(b)) return;
     rows.push({ id: doc.id, ...b });
   });
   rows.sort((a, b2) => String(a.tourDate).localeCompare(String(b2.tourDate)));
@@ -1407,7 +1407,7 @@ async function handleRefundsCommand(botToken, p) {
   let refundKRW = 0;
   snap.forEach((doc) => {
     const b = doc.data();
-    const st = String(b.adminStatus || b.status || '').toUpperCase();
+    const st = shownStatus(b).toUpperCase();
     if (st === 'CANCELED' || st === 'CANCELLED') {
       canceled.push({ id: doc.id, ...b });
     } else if (st.includes('REFUND')) {
@@ -1612,8 +1612,7 @@ async function handleSalesCommand(botToken, p) {
 
   snap.forEach((doc) => {
     const b = doc.data();
-    const status = (b.adminStatus || b.status || '').toLowerCase();
-    if (status === 'canceled' || status === 'cancelled') {
+    if (isClosedBooking(b)) {
       cancelledCnt++;
       return;
     }
@@ -1632,7 +1631,7 @@ async function handleSalesCommand(botToken, p) {
   const lines = [
     `<b>${month} 매출 요약</b>`,
     ``,
-    `유효 예약: <b>${count}건</b> (취소 ${cancelledCnt}건 별도)`,
+    `유효 예약: <b>${count}건</b> (취소·환불 ${cancelledCnt}건 별도)`,
     `총 인원: <b>${pax}명</b>`,
     `매출: <b>$${totalUSD.toFixed(2)}</b> ≈ <b>₩${totalKRW.toLocaleString()}</b>`,
     `평균 단가: $${count > 0 ? (totalUSD / count).toFixed(2) : '0'}`,

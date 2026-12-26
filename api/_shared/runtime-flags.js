@@ -44,12 +44,12 @@ export const RUNTIME_FLAG_KEYS = {
   },
   inquiry_ack_all_guests_enabled: {
     label: '접수 메일을 모든 손님께',
-    desc: '켜면 로그인하지 않은 손님께도 견적 문의를 남긴 바로 뒤에 "잘 받았어요" 메일을 한 번 보냅니다. 한 주소에 하루 한 번만 보냅니다. "문의 자동 접수확인"도 켜져 있어야 합니다.',
+    desc: '켜면 로그인하지 않은 손님께도 견적 문의를 남긴 뒤 5분쯤 안에 "문의가 들어왔어요" 메일을 한 번 보냅니다. 한 주소에 24시간 한 번만 보내고, 하루 전체 한도도 같이 셉니다. "문의 자동 접수확인"도 켜져 있어야 합니다.',
     default: false,
   },
   confirm_mail_auto_resend_enabled: {
     label: '못 간 확인 메일 다시 보내기',
-    desc: '켜면 메일 회사가 "못 보냈다"고 답한 예약 확인 메일만 저절로 다시 보냅니다. 갔는지 알 수 없는 메일은 다시 보내지 않습니다.',
+    desc: '켜면 여러 번 해도 못 보낸 예약 확인 메일을 1시간, 6시간, 24시간 뒤에 저절로 다시 보냅니다. 갔는지 알 수 없는 메일은 다시 보내지 않습니다. 메일 주소가 틀렸으면 다시 보내지 않고 운영자에게 알립니다.',
     default: false,
   },
   manual_booking_mails_enabled: {
@@ -74,7 +74,7 @@ export const RUNTIME_FLAG_KEYS = {
   },
   auto_complete_rides_enabled: {
     label: '지난 운행을 끝남으로',
-    desc: '켜면 여행 다음 날, 취소가 아닌 예약을 "운행 끝남"으로 바꿉니다. 예약 캘린더에서 되돌릴 수 있습니다.',
+    desc: '켜면 여행이 끝난 다음 날 새벽 5시쯤, 확정 예약을 예약 캘린더의 "운행종료"로 바꿉니다. 기사님이 안 정해졌거나 환불이 덜 끝난 예약은 그대로 둡니다. 캘린더에서 되돌릴 수 있고, 되돌린 예약은 다시 바꾸지 않습니다.',
     default: false,
   },
   llm_kill_switch: {
@@ -85,6 +85,11 @@ export const RUNTIME_FLAG_KEYS = {
   llm_use_claude: {
     label: 'AI 엔진: Claude 사용 (끄면 Gemini)',
     desc: '켜면 플래너·챗·번역 등 모든 AI 호출을 Claude 로 보냅니다. 끄면 Gemini(기본). Claude 키가 없거나 모델 생성에 실패하면 그 호출은 Gemini 로 처리하고 운영자에게 알립니다. 재배포 없이 새 요청부터 적용(서버 캐시 때문에 통상 30초 이내; 이미 시작된 호출은 그대로 끝납니다).',
+    default: false,
+  },
+  whatsapp_auto_reply_enabled: {
+    label: 'WhatsApp 자동 답장',
+    desc: '켜면 WhatsApp 상담에서 답이 매뉴얼에 있는 질문에 봇이 바로 답합니다. 가격·예약, 취소·환불, 답이 없는 질문은 봇이 안내만 하고 운영자에게 알립니다. 2026-12-27 0시(한국) 뒤에 시작한 상담에만 답하고, 손님이 사람을 찾거나 운영자가 답장하면 그 상담에서는 멈춥니다. 끄면 새 글부터 바로 멈춥니다. 읽기 실패 시 꺼짐.',
     default: false,
   },
   transfer_margin_guard_enabled: {

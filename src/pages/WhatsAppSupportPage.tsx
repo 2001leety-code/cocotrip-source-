@@ -6,7 +6,7 @@ import { MessageCircle } from 'lucide-react';
 import { useLanguage } from '@/hooks/useLanguage';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import type { Language } from '@/i18n';
-import { WHATSAPP_SUPPORT_START, WHATSAPP_SUPPORT_STOP, WHATSAPP_SUPPORT_URL, whatsappSupportCopy } from '@/lib/whatsappSupportCopy';
+import { WHATSAPP_SUPPORT_START, WHATSAPP_SUPPORT_STOP, whatsappSupportPage } from '@/lib/whatsappSupportCopy';
 import { customerThemeClass } from '@/lib/customerNight';
 import { PageHead, type HeadPhoto } from '@/components/page-head/PageHead';
 import '@/lib/creamFonts';
@@ -24,9 +24,11 @@ const HEAD_PHOTO: HeadPhoto = {
   kogl: true,
 };
 
-/** The number already inside WHATSAPP_SUPPORT_URL, shown as "+82 10-8714-0611". */
-const SUPPORT_DIGITS = new URL(WHATSAPP_SUPPORT_URL).pathname.slice(1);
-const SUPPORT_NUMBER = `+${SUPPORT_DIGITS.slice(0, 2)} ${SUPPORT_DIGITS.slice(2, 4)}-${SUPPORT_DIGITS.slice(4, 8)}-${SUPPORT_DIGITS.slice(8)}`;
+/** The number already inside the link, shown as "+82 10-1234-5678". */
+function shownNumber(url: string) {
+  const digits = new URL(url).pathname.slice(1);
+  return `+${digits.slice(0, 2)} ${digits.slice(2, 4)}-${digits.slice(4, 8)}-${digits.slice(8)}`;
+}
 
 const LANGUAGE_LABELS: { code: Language; label: string }[] = [
   { code: 'ko', label: '한국어' }, { code: 'en', label: 'English' }, { code: 'ja', label: '日本語' }, { code: 'zh', label: '中文' },
@@ -35,7 +37,9 @@ const LANGUAGE_LABELS: { code: Language; label: string }[] = [
 // 2026-10-11: Home 어휘(하늘 히어로 + 패스 카드 1장). 동의 전 링크 비활성·언어 변경 시 동의 해제는 그대로.
 export default function WhatsAppSupportPage() {
   const { language, languages, changeLanguage } = useLanguage();
-  const copy = whatsappSupportCopy[language] || whatsappSupportCopy.en;
+  // Fixed while the page is open: the words a guest agrees to and the number behind the button never change under the finger.
+  const [openedAt] = useState(() => new Date());
+  const { copy, url: supportUrl } = whatsappSupportPage(language, openedAt);
   const consentId = useId();
   const [consentedLanguage, setConsentedLanguage] = useState<Language | null>(null);
   const consented = consentedLanguage === language;
@@ -84,14 +88,14 @@ export default function WhatsAppSupportPage() {
         </div>
         <div>
           <p className="info-card__label">WhatsApp</p>
-          <p className="info-card__value ec-figure">{SUPPORT_NUMBER}</p>
+          <p className="info-card__value ec-figure">{shownNumber(supportUrl)}</p>
         </div>
         <div className="info-wa__consent">
           <label htmlFor={consentId} className="info-wa__check">
             <input id={consentId} type="checkbox" checked={consented} onChange={event => setConsentedLanguage(event.target.checked ? language : null)} />
             <span>{copy.consent}</span>
           </label>
-          <a role="link" href={consented ? WHATSAPP_SUPPORT_URL : undefined} target="_blank" rel="noopener noreferrer" aria-disabled={!consented} tabIndex={consented ? 0 : -1}
+          <a role="link" href={consented ? supportUrl : undefined} target="_blank" rel="noopener noreferrer" aria-disabled={!consented} tabIndex={consented ? 0 : -1}
             onClick={event => { if (!consented) event.preventDefault(); }}
             className={`info-btn ${consented ? 'info-btn--primary' : 'info-btn--off'}`}>
             {copy.open}
@@ -157,7 +161,7 @@ export default function WhatsAppSupportPage() {
 
               <div>
                 <p className="home-dope-pass__label">WhatsApp</p>
-                <p className="home-dope-pass__value ec-figure">{SUPPORT_NUMBER}</p>
+                <p className="home-dope-pass__value ec-figure">{shownNumber(supportUrl)}</p>
               </div>
 
               <div className="home-dope-pass__cta">
@@ -165,7 +169,7 @@ export default function WhatsAppSupportPage() {
                   <input id={consentId} type="checkbox" checked={consented} onChange={event => setConsentedLanguage(event.target.checked ? language : null)} className="mt-1 h-5 w-5 shrink-0 accent-violet-300" />
                   <span>{copy.consent}</span>
                 </label>
-                <a role="link" href={consented ? WHATSAPP_SUPPORT_URL : undefined} target="_blank" rel="noopener noreferrer" aria-disabled={!consented} tabIndex={consented ? 0 : -1}
+                <a role="link" href={consented ? supportUrl : undefined} target="_blank" rel="noopener noreferrer" aria-disabled={!consented} tabIndex={consented ? 0 : -1}
                   onClick={event => { if (!consented) event.preventDefault(); }}
                   className={`home-dope-btn min-h-[48px] w-full ${consented ? 'home-dope-btn--primary' : 'home-dope-btn--ghost cursor-not-allowed opacity-60'}`}>
                   {copy.open}

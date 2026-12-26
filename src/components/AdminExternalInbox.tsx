@@ -3,6 +3,9 @@ import { useAuth } from "@/hooks/useAuth";
 import type { Language } from "@/i18n";
 import {
   adminExternalInboxCopy,
+  botReplyState,
+  botReplyText,
+  isForeignText,
   externalInboxAccountId,
   externalInboxChannelKey,
   externalInboxEmailAccountIds,
@@ -10,6 +13,7 @@ import {
   isExternalInboxDetail,
   isExternalInboxOverview,
   isExternalInboxRetention,
+  type ExternalInboxBotReply,
   type ExternalInboxMessage,
   type ExternalInboxOverview,
   type ExternalInboxRetention,
@@ -60,6 +64,16 @@ const EMPTY_PREVIEW: ExternalInboxOverview = {
   possiblyTruncated: false,
   listStatus: "not_connected",
 };
+
+/** Korean first; what was really written or sent stays readable right under it. */
+function OriginalText({ label, text }: { label: string; text: string }) {
+  return (
+    <div className="mt-2 border-l-2 border-white/20 pl-3">
+      <p className="text-[13px] font-semibold leading-5 text-slate-300">{label}</p>
+      <p className="whitespace-pre-wrap break-words text-[13px] leading-6 text-slate-300 [overflow-wrap:anywhere]">{text}</p>
+    </div>
+  );
+}
 
 async function accountToken(
   account: NonNullable<Account>,
@@ -133,6 +147,9 @@ function InboxContent({
     | (ExternalInboxMessage & {
         text: string;
         retention?: ExternalInboxRetention;
+        autoReply?: ExternalInboxBotReply;
+        textKo?: string;
+        notForAi?: boolean;
       })
     | null
   >(null);
@@ -674,9 +691,49 @@ function InboxContent({
                       )}
                       {detail && (
                         <>
-                          <p className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-100 [overflow-wrap:anywhere]">
-                            {detail.text || copy.emptyText}
-                          </p>
+                          {detail.textKo ? (
+                            <>
+                              <p className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-100 [overflow-wrap:anywhere]">
+                                {detail.textKo}
+                              </p>
+                              <p className="mt-1 text-[13px] leading-5 text-slate-300">
+                                {copy.translationNote}
+                              </p>
+                              <OriginalText label={copy.originalText} text={detail.text} />
+                            </>
+                          ) : (
+                            <>
+                              <p className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-100 [overflow-wrap:anywhere]">
+                                {detail.text || copy.emptyText}
+                              </p>
+                              {detail.channel === "whatsapp" && isForeignText(detail.text) && (
+                                <p className="mt-1 text-[13px] leading-5 text-slate-300">
+                                  {detail.notForAi ? copy.notForAi : copy.noTranslation}
+                                </p>
+                              )}
+                            </>
+                          )}
+                          {detail.autoReply && (
+                            <div className="mt-3 rounded-xl border border-white/15 p-3">
+                              <p className="text-[13px] font-semibold leading-5 text-slate-200">
+                                {copy.botReplyTitle}
+                              </p>
+                              {botReplyText(detail.autoReply).korean && (
+                                <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-slate-100 [overflow-wrap:anywhere]">
+                                  {botReplyText(detail.autoReply).korean}
+                                </p>
+                              )}
+                              {botReplyText(detail.autoReply).original && (
+                                <OriginalText label={copy.originalText} text={botReplyText(detail.autoReply).original} />
+                              )}
+                              <p className="mt-2 text-[13px] leading-5 text-slate-300">
+                                {copy.botReplyStatus[botReplyState(detail.autoReply)]}
+                                {detail.autoReply.needsStaff &&
+                                  botReplyState(detail.autoReply) === "sent" &&
+                                  ` ${copy.botReplyNeedsStaff}`}
+                              </p>
+                            </div>
+                          )}
                           {isSecondaryEmail(detail) && (
                             <p className="mt-3 text-xs leading-5 text-slate-300">
                               {copy.secondaryReceiveOnly}
