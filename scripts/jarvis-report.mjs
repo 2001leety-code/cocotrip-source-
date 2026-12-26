@@ -19,6 +19,7 @@ import {
 } from '../api/_shared/morningBriefingAggregate.js';
 import { isAdminBypassBooking, isOperatorTestEmail } from '../api/_shared/admin-bypass-detector.js';
 import { aggregateDecisionSummary, DECISION_COLLECTION } from '../api/_shared/decisionQueue.js';
+import { BOOKS_RATE_FLOOR } from '../src/lib/booksRate.js';
 
 // ── .env 로더 (multi-line PEM 처리, dotenv 의존성 없이) — audit-transit.mjs 패턴 ──
 for (const file of ['.env', '.env.local', '.env.admin.local', '.env.test.local']) {
@@ -175,7 +176,7 @@ const reviewsReported = reviewDocs.length;
 let totalPlans = '?';
 try { const c = await db.collection('plans').count().get(); totalPlans = c.data().count; } catch { /* ignore */ }
 // 환율 — live (실패 시 1450 폴백).
-let rate = 1450;
+let rate = BOOKS_RATE_FLOOR;
 try {
   const { getUsdToKrwRaw } = await import('../api/_exchange-rate.js');
   const r = await getUsdToKrwRaw();

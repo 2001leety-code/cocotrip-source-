@@ -31,8 +31,7 @@ import { collectDateWatch } from '../_shared/dateWatch.js';
 import { isUnassigned } from './dispatch-reminder.js';
 import { collectOperatorTodo, groupOperatorTodo } from './operator-todo-reminder.js';
 import { isStuckPayment } from '../_shared/payment-settle.js';
-
-const FALLBACK_RATE = 1450;
+import { BOOKS_RATE_FLOOR } from '../../src/lib/booksRate.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const fmtUsd = (n) => `$${(Number(n) || 0).toFixed(2)}`;
@@ -293,7 +292,7 @@ export async function morningBriefingTask(options = {}) {
   // 마케팅 — graceful (네트워크).
   const marketing = await fetchMarketingMetrics(yStartMs, todayStartMs).catch((e) => ({ skipped: true, reason: (e && e.message) || 'error' }));
 
-  let rate = FALLBACK_RATE;
+  let rate = BOOKS_RATE_FLOOR;
   try { const r = await getUsdToKrwRaw(); if (Number.isFinite(r) && r > 0) rate = r; } catch { /* fallback */ }
 
   const books = await booksRead; // 못 읽은 것은 "못 불러온 것" 에 남는다

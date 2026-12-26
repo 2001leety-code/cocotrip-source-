@@ -25,13 +25,15 @@
  *   - 캐시 만료/조회 실패 시 외부 API 호출 → 캐시 갱신
  */
 
+import { BOOKS_RATE_FLOOR } from '../src/lib/booksRate.js';
+
 // 운영자 정책 2026-05-13: floor 1450 (운영자 보호) + 위로는 실시세. sanity max 2000.
 // 이전 (5/13 PR #386): cap 1500 (실시세 cap 위로 못 올라감) — 1492.50 실시세 시점 cap 99.5% 소진.
 // 새 정책: live rate 가 1450 이하 (USD 강세 → KRW 약세 → 사용자 USD 가격이 underprice 보임) 만 floor 적용.
 //          1450 위 (KRW 약세 → USD 가격 자연스럽게 비싸짐) 는 실시세 그대로 — 운영자 입장 정상.
-const RATE_FLOOR = 1450;
+const RATE_FLOOR = BOOKS_RATE_FLOOR;
 const RATE_SANITY_MAX = 2000;
-const FALLBACK_RATE = 1450;
+const FALLBACK_RATE = BOOKS_RATE_FLOOR;
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6h
 const FETCH_TIMEOUT_MS = 4500;
 

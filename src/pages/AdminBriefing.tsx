@@ -3,6 +3,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import type { User } from 'firebase/auth';
 import { adminErrorText } from '@/lib/adminErrorText';
+import { BOOKS_RATE_FLOOR } from '@/lib/booksRate';
 import { LoadFailed } from '@/components/admin/LoadFailed';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 
@@ -88,7 +89,7 @@ export default function AdminBriefing() {
   }, [user]);
 
   const known = (name: string) => !data?.unread?.includes(name);
-  const rate = data?.exchangeRate || 1450;
+  const rate = data?.exchangeRate || BOOKS_RATE_FLOOR;
   const products = data ? Object.entries(data.byProduct).filter(([, v]) => v.count > 0) : [];
 
   return (

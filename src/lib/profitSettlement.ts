@@ -12,6 +12,8 @@
  *   값/계수/공식 변경 0 — coverage 목적.
  */
 
+import { BOOKS_RATE_FLOOR } from '@/lib/booksRate';
+
 /** 운영자 편집 가능한 건별 비용 (KRW). ProfitSettlement.tsx CostRow 와 동일. */
 export interface CostRow {
   overtimeKRW: number;
@@ -39,7 +41,7 @@ export const EMPTY_COST: CostRow = {
  * ❌ 출시 초기 잔재였던 stale 1380 으로 되돌리지 말 것 — 실시세·정책과 불일치해 두 화면이 다른
  * 환율을 보이는 drift 의 원인이었음 (2026-06-02 운영자 "환율은 실시간 아냐?" 지적으로 정정).
  */
-export const DEFAULT_KRW_PER_USD = 1450;
+export const DEFAULT_KRW_PER_USD = BOOKS_RATE_FLOOR;
 
 /** enrichBooking 가 계산하는 건별 손익 파생값 (KRW). */
 export interface EnrichedFinancials {
