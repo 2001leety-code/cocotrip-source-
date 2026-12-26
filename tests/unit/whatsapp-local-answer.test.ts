@@ -26,7 +26,7 @@ describe('the lines that a message brings', () => {
   it.each([
     ['Do we need to bring our actual passports for the DMZ or is a photo on the phone ok', 'TOUR-10'],
     ['is there a form to fill in before landing in korea? someone told me about e arrival card', 'INFO-9'],
-    ['be honest, do you take people to ginseng shops or cosmetics stores? had a terrible experience in another country w that', 'TOUR-39'],
+    ['be honest, do you take people to ginseng shops or cosmetics stores?', 'TOUR-39'],
     ['Is there a guide on the private tour or only a driver? If only driver can we add a english guide and how much', 'TOUR-3'],
     ['コンサートの後、KSPO DOMEから弘大まで送ってもらえますか？終わる時間がはっきり分からないのですが待ってもらえますか', 'SHOW-1'],
     ['Can I fly my drone at Nami island? its a DJI mini', 'TOUR-46'],
@@ -38,8 +38,20 @@ describe('the lines that a message brings', () => {
     ["I don't have WhatsApp, how do I contact the driver?", 'INFO-26'],
     ['Where do we meet the driver at Incheon airport?', 'AIR-2'], ['비행기가 지연되면 기다려 주시나요', 'AIR-3'], ['钱包忘在车上了', 'CAR-12'], ['Is this a scam?', 'INFO-3'],
     ['오늘 비가 와도 투어 하나요?', 'TOUR-47'], ['눈 오면 설악산 투어 하나요?', 'TOUR-42'], ['Does the Nami Island ferry run in heavy rain?', 'TOUR-44'],
-    ['I want to change some money at the airport first and then meet the driver', 'AIR-14'], ['Can I fly my drone at Nami island with sunnykim?', 'TOUR-46'],
+    ['I want to change some money at the airport first and then meet the driver', 'AIR-14'], ['We stay at the Zerqon hotel, how many suitcases fit in the van?', 'CAR-3'],
   ])('%s → %s', (text, id) => { expect(decide(text).ids).toContain(id); });
+  it('one unknown word and no list goes out: nobody can write down every way to say that somebody is ill or in danger', () => {
+    const TAXI = { en: 'How do I call a taxi?', ko: '택시 어떻게 불러요?', ja: 'タクシーはどう呼びますか？', zh: '怎么叫出租车？' };
+    for (const text of Object.values(TAXI)) expect(decide(text), text).toMatchObject({ ids: ['INFO-23'] });
+    const told = {
+      en: ['I feel hot, 39℃', 'He looks grey', 'She went limp', "I'm ill", 'Somebody is following us', 'We had an accident', 'be honest, it was a terrible experience', 'It hurts at the hotel', 'with sunnykim'],
+      ko: ['몸이 뜨거워서 재 보니 39℃예요', '무릎에 올라온 발진이 온몸으로 번져요', '열이 일주일째 안 떨어져요', '눈이 풀렸어요', '사람이 쓰러졌어요', '남자가 따라와요', '사고가 났어요'],
+      ja: ['体が熱くて測ったら39℃です', '様子がおかしいです', '事故です', '助けて'], zh: ['身上很烫，39℃', '叫不醒', '出事了', '有人跟着我'],
+    };
+    for (const [lang, texts] of Object.entries(told)) for (const text of texts) {
+      expect(decide(`${text}. ${TAXI[lang as keyof typeof TAXI]}`).ids, text).toEqual([]);
+    }
+  });
   it('never the price of one tour, whatever the number of people: the line leads to the booking page', () => {
     for (const text of ['How much is the DMZ tour?', 'We are 8. How much is the DMZ tour?', 'DMZ 투어 5명 얼마예요?', '八个人去DMZ行程多少钱？', 'DMZツアーは大人3名でいくらですか？', '투어비가 얼마예요?', 'My 7 friends and I are going on the DMZ tour. How much is it?']) expect(decide(text).ids, text).toEqual(['QUOTE-1']);
   });

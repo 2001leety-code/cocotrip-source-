@@ -23,7 +23,7 @@ import {
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from './external-inbox-reply-workflow.js';
 import { soundsHurt } from './support-chat.js';
-import { menuChoice } from './whatsapp-local-answer.js';
+import { menuChoice, onlyKnownWords } from './whatsapp-local-answer.js';
 import { keepFromAi } from './whatsapp-message-korean.js';
 import { readWhatsAppReplyConfig } from './whatsapp-reply-sender.js';
 import { createWhatsAppReplyResolver } from './whatsapp-reply-source.js';
@@ -47,7 +47,9 @@ const CONTINUES_MS = 2 * 60_000;
 const MENU_MS = 30 * 60_000;
 const SESSION_ROWS = 200;
 const CONTEXT_REPLIES = 3;
-const MAX_QUESTION_ROWS = 6;
+// Somebody of the guest's own party. Our word lists will never know every way to say that a child or a mother is ill. So a message that no AI may read gets no
+// numbered list when it, or what we read with it, names such a person: our team answers, and the list stays for questions about places, cars and papers.
+const FAMILY = /\b(?:kids?|child(?:ren)?|bab(?:y|ies)|toddlers?|infants?|sons?|daughters?|wife|husband|mom|mum|mother|father|dad|parents?|grand(?:ma|pa|mother|father|parents?)|sister|brother|aunt|uncle|niece|nephew|he|she|him|her)\b|아이(?!폰|패드|디|스)|애가|애들|애기|아기|아들|딸|엄마|어머니|아빠|아버지|부모|할머니|할아버지|남편|아내|와이프|子供|子ども|こども|の子|赤ちゃん|息子|娘|妻|(?<!丈)夫|母|父|両親|祖母|祖父|おばあ|おじい|유아|영아|신생아|乳児|幼児|婴儿|嬰兒|宝贝|寶貝|孩子|小孩|宝宝|寶寶|儿子|兒子|女儿|女兒|老婆|老公|(?<!大)丈夫|妈|媽|爸|爷爷|爺爺|奶奶|外婆|外公|老人/iu;
 const NOT_A_QUESTION = new Set(['system', 'reaction']);
 const DONE = new Set(['sent', 'unknown', 'sending', 'answering']);
 
@@ -142,7 +144,6 @@ async function claim(input) {
     const inSession = turn.mine.filter(row => row.data.text && DONE.has(row.data.status)).length;
     const stop = !turn.envelope ? 'NOT_ALLOWED' : !open ? 'OFF' : turn.staffActive ? 'STAFF_ACTIVE' : turn.paused ? 'PERSON_ASKED'
       : turn.full || inSession >= limits.session || used[0] >= limits.day || used[1] >= limits.month ? 'LIMIT' : '';
-    const question = waiting.slice(-MAX_QUESTION_ROWS);
     const before = turn.mine.filter(row => row.data.text && DONE.has(row.data.status)).slice(-CONTEXT_REPLIES);
     // What the guest wrote in the last two minutes and no AI was allowed to read belongs to this question as well.
     const near = turn.mine.filter(row => row.data.named === true && row.data.status !== 'waiting' && waiting[0].data.sourceAtMs - row.data.sourceAtMs <= CONTINUES_MS);
@@ -162,10 +163,10 @@ async function claim(input) {
     const textOf = rows => rows.map(row => texts.get(row.id) || '').filter(text => text.trim()).join('\n');
     // Even that order can be wrong within one second, so there every two messages are judged both ways round.
     const inAnyOrder = (rows, judge) => judge(textOf(rows)) || rows.some(a => rows.some(b => a !== b && a.data.sourceAtMs === b.data.sourceAtMs && judge(textOf([a, b]))));
-    const asked = textOf(question);
-    // All of the waiting messages are judged as one, also those that are too many for the question itself.
+    // All of the waiting messages are judged and answered as one: an answer to a part of them would close the rest as well.
+    const asked = textOf(waiting);
     const named = inAnyOrder(waiting, keepFromAi);
-    // Judged over all of it: the word about health can stand in a message that is too old for the question itself.
+    // Judged over all of it: the word about health can stand in an earlier message.
     const told = [...turn.mine.filter(row => near.includes(row) || before.includes(row) || answered.includes(row) || unjudged.includes(row)), ...waiting];
     // Kept on the row, so it holds for the whole consultation, also when a person was asked for, a reply did not go out or its text is gone.
     const care = turn.mine.some(row => row.data.care === true) || inAnyOrder(told, namesCare);
@@ -186,9 +187,9 @@ async function claim(input) {
     const ids = waiting.map(row => row.id);
     if (stop) return { stop, ids, waiting: waiting.length, question: textOf(waiting), translatable };
     refs.forEach(({ ref }, index) => tx.set(ref, { count: used[index] + 1, updatedAtMs: nowMs }));
-    return { stop: '', translatable, waiting: waiting.length, ids, personal, care, first: inSession === 0, lastLanguage: before.length ? before.at(-1).data.language : '',
+    return { stop: '', translatable, waiting: waiting.length, ids, personal, care, list: !FAMILY.test(textOf(told)) && onlyKnownWords(textOf(told)), first: inSession === 0, lastLanguage: before.length ? before.at(-1).data.language : '',
       question: asked, chosen: menuChoice(asked, menu), wantsPerson: waiting.some(row => WANTS_PERSON.test(texts.get(row.id) || '')),
-      nonText: question.some(row => !texts.get(row.id).trim()),
+      nonText: waiting.some(row => !texts.get(row.id).trim()),
       earlier: before.map(row => texts.get(row.id)),
       // A question can name an illness in one message and go on in the next: only the whole one was judged, so its parts stay out as well.
       earlierForAi: before.filter(row => row.data.personal !== true).map(row => texts.get(row.id)) };

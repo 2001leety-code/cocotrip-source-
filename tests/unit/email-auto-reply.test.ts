@@ -222,6 +222,10 @@ describe('mails that the bot leaves to a person', () => {
     ['a Korean partner', { body: '안녕하세요 제휴 문의드립니다. 차에 와이파이가 있나요?' }, 'BUSINESS'],
     ['health', { body: 'My mother uses a wheelchair. Is there WiFi in the van?' }, 'PERSONAL'],
     ['a diet in everyday words', { body: 'My son cannot drink milk. Is there WiFi in the van?' }, 'PERSONAL'],
+    ['a diet in Korean', { body: '고기는 빼 주세요. 차에 와이파이가 있나요?' }, 'PERSONAL'],
+    ['a diet in Japanese', { body: '昼食は肉抜きでお願いします。車内にWiFiはありますか？' }, 'PERSONAL'],
+    ['a diet in Chinese', { body: '午餐不要肉。车上有WiFi吗？' }, 'PERSONAL'],
+    ['a diet in two places', { subject: 'Lunch', body: 'Only vegetables for my wife. Is there WiFi in the van?' }, 'PERSONAL'],
     ['a diet, below the closing', { body: 'Is there WiFi in the van?\n\nThanks\nI am vegan' }, 'PERSONAL'],
     ['a person asked for', { body: 'I want to talk to a person.' }, 'PERSON_ASKED'],
     ['a way to reach the guest', { body: 'Is there WiFi in the van? My WhatsApp is 123456789' }, 'NOT_FOR_AI'],
@@ -295,6 +299,7 @@ describe('mails that the bot leaves to a person', () => {
   });
   it('somebody may be hurt: it rings at once, without the guest\'s words', async () => {
     const context = await leaves({ body: 'There was an accident and my son is bleeding' }, 'PERSONAL');
+    expect(context.rows()).toMatchObject([{ personal: true }]);
     expect(context.alerts).toHaveLength(1);
     expect(context.alerts[0]).toContain('메일 답이 필요한 글 1건');
     expect(context.alerts[0]).toContain('다쳤을 수 있습니다');
@@ -318,6 +323,8 @@ describe('no loop, no second voice', () => {
     await context.run();
     expect(context.box.sent).toHaveLength(1);
     expect(context.rows().filter(row => row.status === 'handed')).toMatchObject([{ reason: 'CONVERSATION' }]);
+    // No AI has read the second one: not for the answer and not for the translation.
+    expect([context.prompts.length, context.translations.length]).toEqual([1, 1]);
   });
   it('the name alone under the signature mark, and an HTML part that says the same, are no reason to leave it', async () => {
     const context = setup();
@@ -486,6 +493,14 @@ describe('who really sent it', () => {
     expect(senderProven(header(proven('gmail.com')), GUEST)).toBe(true);
     expect(senderProven([], GUEST)).toBe(false);
   });
+  it.each([
+    ['in a comment', 'mx.google.com; spf=pass (x; dmarc=pass header.from=gmail.com) smtp.mailfrom=x@evil.example'],
+    ['in a comment inside a comment', 'mx.google.com; spf=pass (a (b) ; dmarc=pass header.from=gmail.com) smtp.mailfrom=x@evil.example'],
+    ['in quoted words', 'mx.google.com; spf=pass smtp.mailfrom="; dmarc=pass header.from=gmail.com"'],
+    ['after another verdict', 'mx.google.com; spf=pass smtp.mailfrom=x dmarc=pass header.from=gmail.com'],
+    ['with two domains', 'mx.google.com; dmarc=pass header.from=gmail.com header.from=evil.example'],
+    ['with a comment that never ends', 'mx.google.com; spf=pass (x; dmarc=pass header.from=gmail.com'],
+  ])('a verdict %s is the sender\'s own words', (_, value) => { expect(senderProven(header(value), GUEST)).toBe(false); });
   it('two verdicts in one line prove nothing', () => { expect(senderProven(header(`${proven('gmail.com')}; dmarc=pass header.from=gmail.com`), GUEST)).toBe(false); });
   it('two senders are refused', () => {
     expect(refusedByMail({ headers: [{ name: 'From', value: `${GUEST}, other@gmail.com` }], labelIds: ['INBOX'], text: 'x', whole: 'x', cut: false, hasAttachment: false, quoted: false }, GUEST)).toBe('OTHER_REPLY_ADDRESS');

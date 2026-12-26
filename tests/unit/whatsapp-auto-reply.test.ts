@@ -159,6 +159,13 @@ describe('a question the manual answers', () => {
     expect(context.rows().map(row => row.status)).toEqual(['sent', 'sent', 'sent']);
     expect(context.rows().every(row => row.needsStaff === false)).toBe(true);
   });
+  it('a question before seven more messages is read with them, because the reply closes them all', async () => {
+    const context = setup();
+    for (const text of ['Do you have a child seat?', 'Also', 'one more thing', 'please', 'tell me', 'when you can', 'thank you', 'is there WiFi?']) await context.post(text);
+    await context.settle();
+    expect(context.sent).toHaveLength(1);
+    expect(context.prompts[0]).toContain('Do you have a child seat?');
+  });
   it('the same delivery twice is answered once', async () => {
     const context = setup();
     await context.ask('Is there WiFi in the van?', 'wamid.same');
@@ -271,7 +278,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     }
   });
   it('two messages of the same second are judged both ways round', async () => {
-    for (const parts of [["My daughter can't", 'drink orange juice. Is breakfast included?'], ['아이가 주스를 마실', '수 없어요. 점심 포함인가요?'], ['午餐包括吗？孩子不能', '喝奶'], ['孩子不能', '喝果汁，午餐包括吗？']]) {
+    for (const parts of [["My daughter can't", 'drink orange juice. Is breakfast included?'], ['아이가 주스를 마실', '수 없어요. 점심 포함인가요?'], ['午餐包括吗？孩子不能', '喝奶'], ['孩子不能', '喝果汁，午餐包括吗？'], ['아이가 열', '나요. 택시 어떻게 불러요?']]) {
       for (const turned of [false, true]) {
         const context = setup();
         await context.ask('We stay at the Zerqon hotel');
@@ -305,9 +312,35 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     await context.post('나란히 앉을 수 있나요?');
     await context.settle();
     expect(context.rows().at(-1)).toMatchObject({ care: false, personal: false });
-    const ill = setup();
-    await ill.ask('아이가 열 나요. 투어를 바꿀 수 있나요?');
-    expect(ill.rows().at(-1)).toMatchObject({ care: true, personal: true });
+    for (const text of ['아이가 열 나요. 투어를 바꿀 수 있나요?', '아이가 38.5 열나는데 택시 어떻게 불러요?', '39 열났어요', '몸이 뜨거워서 재 보니 39℃예요. 택시 어떻게 불러요?', '39C', '무릎에 올라온 발진이 온몸으로 번져요. 택시 어떻게 불러요?', '38.5 열이 나요', '아이가 39 열이 계속 나요. 택시 어떻게 불러요?', '아이가 39도 열이 계속 나요', '아이 열이39까지 올랐어요. 택시 어떻게 불러요?', '아이 열이 일주일째 안 떨어져요. 택시 어떻게 불러요?', '열이 많아요', '열도 있고 기침도 해요', 'My son keeps coughing', '子供が車酔いします', '孩子晕车', '아이 체온이 39도예요', 'My kid has 38.5', 'He is running a temperature', 'She threw up', '39度熱あります', '孩子39度了', '38.5도 열나요']) {
+      const ill = setup();
+      await ill.ask('We stay at the Zerqon hotel');
+      await ill.ask(text);
+      expect(ill.rows().at(-1), text).toMatchObject({ care: true, personal: true, menu: [] });
+      expect(ill.sent.map(item => item.text).join('\n'), text).not.toContain(byId.get('INFO-23')?.ko);
+      const first = setup();
+      await first.ask(text);
+      expect(first.rows().at(-1), text).toMatchObject({ care: true, personal: true, menu: [] });
+      expect([...ill.prompts, ...ill.translations, ...first.prompts, ...first.translations], text).toHaveLength(0);
+    }
+    for (const text of ['미술관에 주차장이 없나요?', '스타리아 2열이나 3열에 카시트 설치되나요?', '38도선 DMZ 투어에 여권이 필요한가요?', '저희는 열 명이에요', '열 시에 출발하나요?', '저희는 열두 명이에요', '열흘 동안 서울에 있어요', '좌석 배열이 어떻게 되나요?', '몇 명까지 탈수 있나요?', '몇 시에 문 열나요?', '아기를 무릎에 안고 타도 되나요?', '膝の上でもいいですか']) {
+      const well = setup();
+      await well.ask(text);
+      expect(well.rows().at(-1), text).toMatchObject({ care: false });
+    }
+  });
+  it('no list goes to a message about a child or a relative: a word list never knows every way to be ill', async () => {
+    const menuOf = async (...parts: string[]) => {
+      const context = setup();
+      await context.ask('We stay at the Zerqon hotel');
+      context.advance(30_000);
+      for (const part of parts) await context.ask(part);
+      expect(context.prompts).toHaveLength(0);
+      return context.rows().at(-1)?.menu;
+    };
+    for (const text of ['How do I call a taxi?', '택시 어떻게 불러요?', 'タクシーはどう呼びますか？大丈夫ですか', '怎么叫出租车？']) expect(await menuOf(text), text).toEqual(['INFO-23']);
+    for (const text of ['우리 아이가 눈이 풀렸어요. 택시 어떻게 불러요?', 'My daughter went limp. How do I call a taxi?', '娘の様子がおかしいです。タクシーはどう呼びますか？', '孩子叫不醒，怎么叫出租车？', '婴儿叫不醒，怎么叫出租车？', 'He looks grey. How do I call a taxi?']) expect(await menuOf(text), text).toEqual([]);
+    for (const parts of [['우리 아이가 눈이 풀렸어요', '택시 어떻게 불러요?'], ['We had a crash', 'How do I call a taxi?'], ['몸이 이상해요', '택시 어떻게 불러요?']]) expect(await menuOf(...parts), parts[0]).toEqual([]);
   });
   it('an old message that no run ever judged counts, however many came after it', async () => {
     const context = setup();
@@ -439,7 +472,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     // This answer itself promises a check by our team, so it rings once more.
     expect(context.alerts).toEqual([expect.stringContaining(AUTO_ALERT_REASONS.personal), expect.stringContaining(AUTO_ALERT_REASONS.staff)]);
   });
-  it('a question with a word that nobody knows gets a numbered list, and the number brings the answer without an AI', async () => {
+  it('a question that no AI may read because of a name gets a numbered list, and the number brings the answer without an AI', async () => {
     const context = setup();
     await context.ask('We stay at the Zerqon hotel, how many suitcases fit in the van?');
     expect(context.rows()).toMatchObject([{ status: 'sent', reason: 'personal', menu: ['CAR-3'] }]);
