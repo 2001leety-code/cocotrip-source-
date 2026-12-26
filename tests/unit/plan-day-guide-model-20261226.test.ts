@@ -344,18 +344,31 @@ describe('보이는 줄과 더 보기', () => {
     }
   });
 
-  it('권하는 글과 주의가 다른 칸에 있어도 음식을 권하지 않고 주의를 그대로 보인다', () => {
-    const p = rowsOf(noodles({ tip: 'Try the house noodles.', tip_en: '', reservation_required: true, reservation_note: 'Avoid the house noodles if you have a peanut allergy.', recommended_items: ['House noodles'] }));
-    expect(p.alert).toBe(GUIDE_COPY.en.foodNote);
+  it('주의가 어느 칸에 있든 음식을 권하지 않고, 어느 칸의 글도 지우지 않는다', () => {
+    const says = (value: string) => ({ label: GUIDE_COPY.en.planSays, value });
+    const both = (stop: Any) => { const p = rowsOf(noodles({ tip_en: '', recommended_items: ['House noodles'], ...stop })); expect(p.alert).toBe(GUIDE_COPY.en.foodNote); expect(p.say).toBeNull(); expect(p.rows.map((x) => x.label)).toEqual(['Stay']); expect(p.more.map((m) => m.value)).not.toContain('House noodles'); return p.more; };
+    const late = 'Arrive by 6:15 pm or your table will be released.';
+    for (const reservation_required of [true, false]) {
+      const more1 = both({ tip: 'Try the house noodles.', reservation_required, reservation_note: 'Contains peanuts. Do not eat if you cannot eat peanuts.' });
+      expect(more1[0]).toEqual(says('Contains peanuts. Do not eat if you cannot eat peanuts.')); // 주의가 맨 위
+      expect(more1).toContainEqual({ label: 'Tip', value: 'Try the house noodles.' });
+      expect(both({ tip: late, reservation_required, reservation_note: 'Tell us about any food allergies.' })).toContainEqual({ label: 'Tip', value: late });
+      expect(both({ reservation_required, reservation_note: `${late} Tell us about any food allergies.` })[0]).toEqual(says(`${late} Tell us about any food allergies.`));
+      expect(rowsOf(noodles({ reservation_required, reservation_note: late })).more.map((m) => m.value).join(' ')).toContain(late);
+    }
+    expect(both({ tip: 'A small noodle house.', tip_en: 'Avoid if you have a nut allergy.' })[0]).toEqual(says('Avoid if you have a nut allergy.'));
+    expect(both({ tip: '육수에 새우가 들어가요.' })[0]).toEqual(says('육수에 새우가 들어가요.'));
+    expect(both({ tip: 'Not matched to dietary restrictions.' })[0]).toEqual(says('Not matched to dietary restrictions.'));
+    // 재료 자랑은 주의가 아니다
+    for (const tip of ['Famous for shrimp dumplings.', '새우튀김이 유명해요.', '黒豚が名物です。']) { const p = rowsOf(noodles({ tip, tip_en: '' })); expect(p.alert, tip).toBeNull(); expect(p.say, tip).not.toBeNull(); }
+    // 구경하는 곳의 술(미술관), 굴(동굴), 물고기 이야기는 음식 주의가 아니다
+    for (const reservation_note of ['미술관은 예약이 필요해요. 동굴 안은 미끄러우니 조심하세요.', 'Fish feeding show tickets sell out.']) {
+      expect(rowsOf(noodles({ category: 'culture', tip: '', tip_en: '', reservation_required: true, reservation_note })).alert, reservation_note).toBeNull();
+    }
+    // 못 먹는 것을 적은 손님에게는 주의가 없는 식당에서도 음식을 권하지 않는다
+    const p = guide(planOf([dayOf([noodles({ recommended_items: ['House noodles'] })])], { input: { ...full.input, allergies: ['peanut'] } })).days[0].places[0];
     expect(p.say).toBeNull();
-    expect(p.more).toContainEqual({ label: GUIDE_COPY.en.planSays, value: 'Avoid the house noodles if you have a peanut allergy.' });
-    expect(JSON.stringify(p)).not.toContain('"House noodles');
-    expect(JSON.stringify({ rows: p.rows, more: p.more })).not.toContain('Try the house noodles');
-  });
-
-  it('식이 이야기가 섞인 예약 안내에서 도착 시각이 사라지지 않는다', () => {
-    const note = 'Arrive by 6:15 pm or your table will be released. Tell us about any food allergies.';
-    for (const reservation_required of [true, false]) expect(rowsOf(noodles({ reservation_required, reservation_note: note })).more).toContainEqual({ label: GUIDE_COPY.en.planSays, value: note });
+    expect(p.more.map((m) => m.value)).not.toContain('House noodles');
   });
 
   it('인증이 아닌 곳, 확인하지 못한 곳, 식이를 적은 손님의 식당은 첫 화면에서 알린다', () => {
