@@ -730,13 +730,13 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
     if (photo) make(ui, { cls: 'pg-under pg-tall' });
     const rows = rowsOf(place, true);
     const bottom = H - 132 - rows - 14;
-    // 낮은 화면에서 자리가 모자라면 식당 간판이 먼저다. 말하는 법은 더 보기에도 있다.
+    // 낮은 화면에서 자리가 모자라면 식당 간판이 먼저다. 보여 줄 말과 소리는 더 보기에도 있다.
     const ask = place.say && (photo || bottom - 88 - y - 26 >= 70) ? 88 : 0;
     if (place.say && ask) {
       const slip = make(ui, { cls: 'pg-slip pg-say', style: { left: 26, top: bottom - ask, width: 338, height: ask, rotate: '-1.5deg' } });
-      make(slip, { cls: 'pg-say-ko', text: place.say.ko, attrs: { lang: 'ko' } });
-      make(slip, { cls: 'pg-say-sound', text: `\u201C${place.say.sound}\u201D` });
       make(slip, { cls: 'pg-say-how', text: copy.sayThis });
+      make(slip, { cls: 'pg-say-ko', text: place.say.ko, attrs: { lang: 'ko' } });
+      make(slip, { cls: 'pg-say-mean', text: place.say.meaning });
     }
     if (photo) {
       if (photo.credit) make(ui, { cls: 'pg-credit', text: photo.credit });

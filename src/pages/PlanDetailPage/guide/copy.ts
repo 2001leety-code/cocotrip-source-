@@ -50,7 +50,6 @@ export interface GuideCopy {
   // 장소
   seeLabel: string;
   doLabel: string;
-  eatLabel: string;
   stayLabel: string;
   /** stayLabel 옆에 놓는 값. */
   stayUntil: (time: string) => string;
@@ -74,7 +73,6 @@ export interface GuideCopy {
   notHalalCertified: string;
   notVeganPlace: string;
   notChecked: string;
-  goodToTry: string;
   sayThis: string;
   unnamed: string;
   // 그 밖
@@ -138,7 +136,6 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     trainWord: 'Train',
     seeLabel: 'See',
     doLabel: 'Do',
-    eatLabel: 'Eat',
     stayLabel: 'Stay',
     stayUntil: (time) => `until ${time}`,
     more: 'More',
@@ -159,8 +156,7 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     notHalalCertified: 'Halal is not confirmed here. Ask the staff first.',
     notVeganPlace: 'Not confirmed as a vegan place. Ask about every dish.',
     notChecked: 'We have not checked this place. Look at the address again.',
-    goodToTry: 'Good to try',
-    sayThis: 'Point at the menu',
+    sayThis: 'Show this to the staff',
     unnamed: 'Unnamed stop',
     allDetails: 'See the full plan',
     yourPhoto: 'Your photo',
@@ -220,7 +216,6 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     trainWord: '기차',
     seeLabel: '보기',
     doLabel: '하기',
-    eatLabel: '먹기',
     stayLabel: '머물기',
     stayUntil: (time) => `${time}까지`,
     more: '더 보기',
@@ -241,8 +236,7 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     notHalalCertified: '할랄 인증은 확인되지 않았어요. 먼저 직원에게 물어보세요.',
     notVeganPlace: '비건 전문점으로 확인된 곳이 아니에요. 음식마다 재료를 물어보세요.',
     notChecked: '저희가 확인하지 못한 곳이에요. 주소를 다시 살펴보세요.',
-    goodToTry: '먹어 볼 만한 것',
-    sayThis: '메뉴를 가리키며',
+    sayThis: '직원에게 보여 주세요',
     unnamed: '이름 없는 장소',
     allDetails: '전체 일정 보기',
     yourPhoto: '내 사진',
@@ -302,7 +296,6 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     trainWord: '電車',
     seeLabel: '見る',
     doLabel: 'する',
-    eatLabel: '食べる',
     stayLabel: '滞在',
     stayUntil: (time) => `${time}まで`,
     more: 'もっと見る',
@@ -323,8 +316,7 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     notHalalCertified: 'ハラール認証は確認できていません。先に店員さんに聞いてください。',
     notVeganPlace: 'ヴィーガン専門店とは確認できていません。料理ごとに材料を聞いてください。',
     notChecked: '私たちが確認できていない店です。住所をもう一度見てください。',
-    goodToTry: 'おすすめ',
-    sayThis: 'メニューを指さして',
+    sayThis: '店員さんに見せてください',
     unnamed: '名称不明',
     allDetails: '全部の予定を見る',
     yourPhoto: 'あなたの写真',
@@ -384,7 +376,6 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     trainWord: '火车',
     seeLabel: '看',
     doLabel: '玩',
-    eatLabel: '吃',
     stayLabel: '停留',
     stayUntil: (time) => `到${time}`,
     more: '更多',
@@ -405,8 +396,7 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     notHalalCertified: '这里的清真认证尚未确认，请先问店员。',
     notVeganPlace: '尚未确认是纯素餐厅，每道菜都请问清食材。',
     notChecked: '这家店我们没有核实过，请再看一下地址。',
-    goodToTry: '可以尝尝',
-    sayThis: '指着菜单说',
+    sayThis: '请给店员看',
     unnamed: '未命名地点',
     allDetails: '查看完整行程',
     yourPhoto: '你的照片',

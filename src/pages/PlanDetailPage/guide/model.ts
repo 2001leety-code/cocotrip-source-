@@ -3,9 +3,7 @@
 import { isAirportStop } from '@/lib/airportStop.js';
 import { sanitizeStopName } from '@/lib/sanitizeName';
 import { isSameSpot } from '@/lib/sameSpot';
-import { normalizeRecommendedItem } from '@/types/plan';
 import { canonicalCityDisplayName, resolveUiCityKey } from '../../../../api/_shared/cityResolver.js';
-import { safetyDietName, savedPlanDiets } from '../../../../api/_shared/diet-dishes.js';
 import { describeDietaryEvidence } from '../../../../api/_shared/dietary-evidence-notes.js';
 import { localizeLineName, romanizeStation } from '../../../../api/_transit_localization.js';
 import { formatDayLabel } from '../lib/dayLabel';
@@ -331,29 +329,19 @@ function pointOf(lat: unknown, lng: unknown): { lat: number; lng: number } | nul
 const DIET_TALK = /halal|haram|muslim|vegan|vegetarian|plant[- ]based|allerg|gluten|dietary|\bdiets?\b|할랄|무슬림|비건|채식|알레르기|알러지|글루텐|식이\s?(?:제약|제한|조건|요법|선호)|ハラール|ハラル|ムスリム|ヴィーガン|ビーガン|ベジタリアン|アレルギー|グルテン|食事制限|清真|穆斯林|纯素|純素|素食|过敏|過敏|麸质|饮食(?:偏好|要求|限制)/i;
 const SENTENCES = /[^.!?。！？]*(?:[.!?](?!\s|$)[^.!?。！？]*)*(?:[.!?。！？]+\s*|$)/g;
 const sentencesOf = (text: string) => (text.match(SENTENCES) || []).map((s) => s.trim()).filter(Boolean);
-// 맞는다는 말인지 조심하라는 말인지 낱말로는 가를 수 없고, 골라 지우면 주의나 예약 시각까지 사라진다 → 고르지 않는다.
-// 식이 말이 있는 글은 "플랜에 적힌 글, 확인 안 됨"이라는 이름으로 더 보기에 그대로 싣고, 첫 화면에는 그것을 읽고 물어보라는 말만 둔다.
-// 식이 말이 없는 다른 칸의 글도 지우지 않는다(예약 시각이 거기 있을 수 있다).
-// 그런 곳과 못 먹는 것을 적은 손님에게는 이 화면이 음식을 권하지 않는다: 추천 메뉴와 "이거 주세요"를 뺀다.
-// 손님이 적은 부탁에서 못 먹는 것이 있다는 말. 넓게 잡는다: 틀려도 물어보라는 말이 한 줄 더 나올 뿐이다.
-const FOOD_LIMIT = /\b(?:pork|beef|shellfish|shrimp|peanuts?|nuts?|lactose|dairy|milk|eggs?|seafood|celiac|coeliac|kosher|pescatarian|intoleran\w+)\b|(?:can(?:no|')?t|do(?:n't| not)|never)\s+eat|못\s?먹|안\s?먹|돼지고기|땅콩|견과|갑각류|새우|유당|유제품|食べられ|食べない|豚肉|ナッツ|落花生|えび|エビ|不能吃|不吃|忌口|猪肉|花生|坚果|海鲜/i;
+// 음식 주의는 글에서 찾아내지 않는다. 낱말과 재료 이름으로 골라 보니 늘 놓치는 말이 있었고, 그때 추천과 주문 문구가 주의보다 앞에 섰다(검사 여섯 번).
+// 그래서 모든 식당에서 똑같이: 첫 화면에 "먼저 직원에게 물어보세요", 추천 메뉴와 권하는 한 줄은 없음, 플랜의 글은 "플랜에 적힌 글, 확인 안 됨"으로 더 보기에 그대로.
 // 코스 자료가 동네 소개 끝에 기계로 붙인 꼬리("matched to diet"). 맞췄다는 뜻이 될 수 있고 주의도 아니어서 이 꼬리만 떼어 낸다.
 const COURSE_TAIL = /[\s,]*[(（]?\s*(?:(?<!\bnot )matched (?:to|by) (?:dietary needs|diet)|(?:중\s*)?식이 제약 매칭|[をと]?食事制限と?マッチング|按饮食偏好匹配)\s*[)）]?(?=\s*[.。]?\s*$)/i;
 const noteText = (value: unknown) => plainText(value).replace(COURSE_TAIL, '').replace(/^[\s.。]+$/, '').replace(/\s+[\u2013\u2014]+\s+/g, ', ');
-// 식당 글에 알레르기를 잘 일으키는 재료가 나오면 말투를 따지지 않는다. 자랑("새우만두가 유명해요")인지 주의("땅콩은 빼 드릴 수 없어요")인지 낱말로 가르면 늘 놓치는 말이 있었다.
-// 고기와 술, 그리고 구경하는 곳의 글("수족관 물고기")은 조심하라는 낱말까지 있을 때만 주의로 본다.
-const ALLERGEN = /\b(?:shellfish|shrimps?|prawns?|crab|oysters?|clams?|fish|seafood|peanuts?|(?:tree\s?)?nuts?|cashews?|almonds?|walnuts?|pistachios?|sesame|soy|wheat|flour|buckwheat|dairy|lactose|milk|cheese|eggs?|honey|squid|octopus|abalone|mackerel|tofu)\b|땅콩|견과|캐슈|아몬드|호두|갑각류|새우|조개|해산물|생선|고등어|오징어|문어|낙지|전복|게장|꽃게|대게|두부|참깨|대두|밀가루|메밀|우유|유제품|유당|치즈|계란|달걀|(?<![가-힣])(?:굴|잣|꿀)|落花生|ピーナッツ|ナッツ|えび|エビ|海老|かに|カニ|貝|魚|ごま|大豆|小麦|そば|牛乳|乳製品|卵|花生|坚果|虾|蟹|贝|海鲜|芝麻|小麦|荞麦|牛奶|乳制品|鸡蛋/i;
-const WARNING = /\bwarning\b|\bcaution\b|\b(?:made|cooked|fried|prepared|served) (?:with|in|from)\b|\bused?\b|\buses\b|\bincludes?\b|\bcontains?\b|\bcontaining\b|\btraces?\b|\bavoid\b|\bcareful\b|\bbeware\b|\bintoleran|(?:can(?:no|')?t|do(?:n't| not)|never|not)\s+(?:eat|have|safe)|못\s?(?:먹|드)|안\s?(?:먹|드)|경고|써요|씁니다|사용|피하|주의|조심|들어\s?(?:있|가|갑)|함유|포함|含|警告|使用|使って|使い|用了|入って|避け|注意|食べられ|食べない|不能吃|不吃|忌|避免|小心/i;
-const MEAT = /\b(?:pork|beef|lard|chicken|alcohol|wine)\b|돼지|소고기|쇠고기|닭고기|(?<![가-힣])술|豚|牛肉|鶏|酒|猪肉|鸡肉/i;
-const talksFood = (text: string, eating: boolean) => DIET_TALK.test(text) || (eating && ALLERGEN.test(text)) || (WARNING.test(text) && (ALLERGEN.test(text) || MEAT.test(text)));
 const isEating = (kind: GuideKind) => kind === 'eat' || kind === 'cafe';
-/** 이 장소의 글 어디든 음식을 가리는 이야기가 있는가. 가린 식당의 글은 우리가 쓴 안내라 세지 않는다. */
-const talksDiet = (stop: Raw) => stop._no_place !== true && NOTE_FIELDS.some((field) => talksFood(noteText(stop[field]), isEating(kindOf(stop))));
+/** 이 장소의 글 어디든 식이 이야기가 있는가. 가린 식당의 글은 우리가 쓴 안내라 세지 않는다. */
+const talksDiet = (stop: Raw) => stop._no_place !== true && NOTE_FIELDS.some((field) => DIET_TALK.test(noteText(stop[field])));
 
 const ROW_LETTERS = 60;
 const won = (krw: number) => `₩${Math.round(krw).toLocaleString('en-US')}`;
 
-function wordsFor(stop: Raw, kind: GuideKind, act: GuideAct, until: string | null, lang: GuideLang, dietGuest: boolean): Pick<GuidePlace, 'rows' | 'more' | 'alert'> {
+function wordsFor(stop: Raw, kind: GuideKind, act: GuideAct, until: string | null, lang: GuideLang): Pick<GuidePlace, 'rows' | 'more' | 'alert'> {
   const c = GUIDE_COPY[lang];
   const eating = isEating(kind);
   const rows: GuidePlace['rows'] = [];
@@ -361,53 +349,36 @@ function wordsFor(stop: Raw, kind: GuideKind, act: GuideAct, until: string | nul
   const add = (label: string, value: string) => { if (value) more.push({ label, value }); };
   // 가린 식당의 글은 "숨겼습니다" 안내라 그대로 둔다.
   const tip = stop._no_place === true ? plainText(stop.tip) : noteText(stop.tip || stop.tip_en);
-  // 코스의 빈 식사 자리에 확인된 식당을 채우면 팁은 그 식당이 아니라 동네 이야기로 남는다 → 한 줄로 내세우지 않는다.
-  const areaTip = eating && Boolean(stop.source_block_id) && stop.verified === true;
   const hidden = stop._no_place === true;
   // 서버 등급 가운데 "인증 아님"을 알리는 두 문구만 옮긴다. 인증했다는 문구는 싣지 않는다.
   const unproven = [...new Set(list(stop.dietary_evidence).map((e) => raw(e).verification_status))].filter((s) => s === 'muslim_friendly' || s === 'vegan_options');
   const mentioned = talksDiet(stop);
-  // 음식을 가리는 글은 맨 위에 "플랜에 적힌 글, 확인 안 됨"이라는 이름으로 싣고 빈 글을 돌려준다. 그런 식당과 못 먹는 것을 적은 손님의 도움말은 권하는 글일 수 있어 같은 이름을 붙인다.
-  const warnings: string[] = [];
-  const others: string[] = [];
-  const asWritten = (field: string) => {
-    const text = noteText(stop[field]);
-    const into = talksFood(text, eating) ? warnings : (mentioned || dietGuest) && eating && field.startsWith('tip') ? others : null;
-    if (into && text && !into.includes(text)) into.push(text);
-    return into ? '' : text;
-  };
-  const ask = mentioned ? c.foodNote : dietGuest ? c.askStaff : '';
-  const alerts = !eating ? [mentioned ? ask : ''] : hidden ? [tip]
-    : [unproven.includes('muslim_friendly') ? c.notHalalCertified : '', unproven.includes('vegan_options') ? c.notVeganPlace : '', ask, stop.verified === false ? c.notChecked : ''];
+  const alerts = !eating ? [mentioned ? c.foodNote : ''] : hidden ? [tip]
+    : [unproven.includes('muslim_friendly') ? c.notHalalCertified : '', unproven.includes('vegan_options') ? c.notVeganPlace : '', mentioned ? c.foodNote : c.askStaff, stop.verified === false ? c.notChecked : ''];
   const alert = alerts.filter(Boolean).join(' ') || null;
   const lead = sentencesOf(tip)[0] || '';
   // 주의할 것이 있으면 권하는 한 줄을 내세우지 않는다(글 전체는 더 보기에 있다).
-  const shown = !hidden && !alert && !areaTip && kind !== 'airport' && kind !== 'stay' && lead !== '' && lettersOf(lead) <= ROW_LETTERS;
-  if (shown) rows.push({ label: eating ? c.eatLabel : act === 'see' ? c.seeLabel : c.doLabel, value: lead });
+  const shown = !eating && !hidden && !alert && kind !== 'airport' && kind !== 'stay' && lead !== '' && lettersOf(lead) <= ROW_LETTERS;
+  if (shown) rows.push({ label: act === 'see' ? c.seeLabel : c.doLabel, value: lead });
   if (until && kind !== 'airport') rows.push({ label: c.stayLabel, value: c.stayUntil(until) });
 
+  // 도움말 두 칸(tip, tip_en)의 글이 다르면 둘 다 싣는다: 한쪽에만 주의나 예약 시각이 있을 수 있다.
+  const [first, second, fees, booking] = NOTE_FIELDS.map((field) => noteText(stop[field]));
+  const both = [...new Set([first, second])];
   if (hidden) add(c.checkLabel, tip);
-  else {
-    // 도움말 두 칸(tip, tip_en)의 글이 다르면 둘 다 싣는다: 한쪽에만 주의나 예약 시각이 있을 수 있고, 낱말로는 다 알아볼 수 없다.
-    const both = [...new Set([asWritten('tip'), asWritten('tip_en')])];
-    for (const text of both) if (!shown || text !== lead) add(c.tipLabel, text);
-  }
+  else if (eating) for (const text of [...new Set([...both, booking, fees])]) add(c.planSays, text);
+  else for (const text of both) if (!shown || text !== lead) add(mentioned ? c.planSays : c.tipLabel, text);
   const fee = stop.entry_fee_krw;
-  const feeNote = asWritten('entry_fee_note');
+  const feeNote = eating ? '' : fees;
   const feeText = typeof fee === 'number' && Number.isFinite(fee) && fee > 0 ? won(fee) : fee === 0 && kind === 'place' ? c.free : '';
   add(c.entryLabel, [feeText, feeNote].filter(Boolean).join('. '));
-  const bookNote = asWritten('reservation_note');
+  const bookNote = eating ? '' : booking;
   if (stop.reservation_required === true) {
     add(c.bookLabel, [c.bookFirst, bookNote, plainText(stop.reservation_phone)].filter(Boolean).join('. '));
   } else {
     add(c.bookLabel, bookNote);
   }
   if (eating) {
-    const items = list(stop.recommended_items)
-      .filter((item) => typeof item === 'string' || typeof raw(item).name === 'string').map(normalizeRecommendedItem)
-      .map((item) => ({ name: plainText(item.name), price: positive(item.price_krw) }))
-      .filter((item) => item.name && !DIET_TALK.test(item.name));
-    if (!mentioned && !dietGuest) add(c.goodToTry, items.map((item) => (item.price ? `${item.name} ${won(item.price)}` : item.name)).join(', '));
     add(c.mealLabel, c.mealCost);
     if (!hidden) {
       add(c.checkLabel, c.askStaff);
@@ -416,17 +387,17 @@ function wordsFor(stop: Raw, kind: GuideKind, act: GuideAct, until: string | nul
       if (stop.verified === false) add(c.checkLabel, c.unverified);
     }
   }
-  return { rows: rows.slice(0, 2), more: [...[...warnings, ...others].map((value) => ({ label: c.planSays, value })), ...more], alert };
+  return { rows: rows.slice(0, 2), more, alert };
 }
 
 const SAY: Record<GuideLang, { sound: string; meaning: string }> = {
-  en: { sound: 'ee-guh joo-seh-yo', meaning: 'This one, please' },
-  ko: { sound: '이거 주세요', meaning: '이것을 달라는 말이에요' },
-  ja: { sound: 'イゴ ジュセヨ', meaning: 'これをください' },
-  zh: { sound: 'yi-geo ju-se-yo', meaning: '请给我这个' },
+  en: { sound: 'mon meong-neun ge i-sseo-yo', meaning: "There is something I can't eat" },
+  ko: { sound: '몬 멍는 게 이써요', meaning: '못 먹는 음식이 있다고 알리는 말이에요' },
+  ja: { sound: 'モン モンヌン ゲ イッソヨ', meaning: '食べられないものがあります' },
+  zh: { sound: 'mon meong-neun ge i-sseo-yo', meaning: '我有不能吃的东西' },
 };
 
-function buildPlace(stop: Raw, lang: GuideLang, dietGuest: boolean): GuidePlace {
+function buildPlace(stop: Raw, lang: GuideLang): GuidePlace {
   const kind = kindOf(stop);
   const act = actOf(kind, categoryOf(stop));
   const hidden = stop._no_place === true;
@@ -451,8 +422,8 @@ function buildPlace(stop: Raw, lang: GuideLang, dietGuest: boolean): GuidePlace 
     lng: point ? point.lng : null,
     addressKo: hidden ? null : koreanAddress(stop.address),
     photo: null,
-    ...wordsFor(stop, kind, act, until, lang, dietGuest),
-    say: !hidden && !dietGuest && !talksDiet(stop) && isEating(kind) ? { ko: '이거 주세요', ...SAY[lang] } : null,
+    ...wordsFor(stop, kind, act, until, lang),
+    say: !hidden && isEating(kind) ? { ko: '못 먹는 게 있어요', ...SAY[lang] } : null,
   };
 }
 
@@ -490,10 +461,6 @@ function spotOf(place: GuidePlace, cityKo: string): MapSpot | null {
   return { lat: place.lat, lng: place.lng, name, query: plain ? name : `${cityKo} ${name}` };
 }
 
-/** 손님이 식이나 알레르기를 적은 여행인가. */
-const dietsOfPlan = (input: Raw) => savedPlanDiets(input).some((d) => Boolean(safetyDietName(d))) || firstText(input.allergies, ...list(input.allergies)) !== ''
-  || [input.specialRequest, raw(input.planner_intent_v1).specialRequest].map(plainText).some((ask) => DIET_TALK.test(ask) || FOOD_LIMIT.test(ask));
-
 function buildDay(value: unknown, index: number, plan: { input: Raw; itinerary: Raw; date: string | null; lang: GuideLang }): GuideDay {
   const { input, lang } = plan;
   const day = raw(value);
@@ -513,8 +480,7 @@ function buildDay(value: unknown, index: number, plan: { input: Raw; itinerary: 
   const tail = stops[stops.length - 1];
   const returning = tail && isStay(tail) ? tail : null; // 하루가 숙소뿐이어도 그 숙소가 돌아갈 곳이다
 
-  const dietGuest = dietsOfPlan(input);
-  const places = visits.map((stop) => buildPlace(stop, lang, dietGuest));
+  const places = visits.map((stop) => buildPlace(stop, lang));
   const seen = new Map<string, number>();
   places.forEach((place, i) => {
     const base = visits[i]._no_place === true ? 'meal' : place.nameKo || (place.kind === 'stay' ? 'stay' : `stop${i + 1}`);

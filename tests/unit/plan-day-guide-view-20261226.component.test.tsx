@@ -19,7 +19,7 @@ const place = (key: string, more: Partial<GuidePlace> = {}): GuidePlace => ({
   addressKo: '서울특별시 지어낸로 1', photo: null, rows: [{ label: 'See', value: 'A thing' }], more: [{ label: 'Entry', value: 'Free' }], alert: null, say: null, ...more,
 });
 const photo = { src: '/plan-guide/none.webp', small: '/plan-guide/none-s.webp', width: 1080, height: 2340, focus: [0.5, 0.5] as [number, number], credit: 'Credit', fit: 'full' as const };
-const say = { ko: '이거 주세요', sound: 'ee-guh', meaning: 'This one' };
+const say = { ko: '못 먹는 게 있어요', sound: 'mon', meaning: 'Something I cannot eat' };
 
 /** 길 여섯 가지와 곳 다섯 가지가 한 번씩 나오는 여행. */
 function trip(lang: GuideLang = 'en', date: string | null = null): GuidePlan {
