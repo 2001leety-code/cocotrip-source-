@@ -245,7 +245,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
   });
   it('counts before a number is read as a choice, and also when the run that should have judged it stopped', async () => {
     const context = setup();
-    await context.ask('We stay at the Zerqon hotel, how many suitcases fit in the van?');
+    await context.ask('We stay at the Zerqon Hotel, how many suitcases fit in the van?');
     context.advance(60_000);
     await context.post('My son has a nut allergy');
     for (let n = 0; n < 5; n += 1) await context.post({ type: 'image' });
@@ -266,7 +266,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
   it('a sentence cut into two messages is read as one, also for the wide words of this bot', async () => {
     for (const parts of [["My daughter can't", 'drink orange juice. Is breakfast included?'], ['아이가 우유를 마실', '수 없어요. 점심 포함인가요?'], ['孩子对牛', '奶不耐受，午餐包括吗？'], ['子供はお', '腹を壊しています。昼食は込みですか？']]) {
       const context = setup();
-      await context.ask('We stay at the Zerqon hotel');
+      await context.ask('We stay at the Zerqon Hotel');
       context.advance(60_000);
       for (const part of parts) await context.post(part);
       await context.settle();
@@ -281,7 +281,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     for (const parts of [["My daughter can't", 'drink orange juice. Is breakfast included?'], ['아이가 주스를 마실', '수 없어요. 점심 포함인가요?'], ['午餐包括吗？孩子不能', '喝奶'], ['孩子不能', '喝果汁，午餐包括吗？'], ['아이가 열', '나요. 택시 어떻게 불러요?']]) {
       for (const turned of [false, true]) {
         const context = setup();
-        await context.ask('We stay at the Zerqon hotel');
+        await context.ask('We stay at the Zerqon Hotel');
         context.advance(60_000);
         const timestamp = String(Math.floor(context.now() / 1000));
         for (const body of turned ? [...parts].reverse() : parts) await context.post({ type: 'text', text: { body }, timestamp } as { type: string });
@@ -312,9 +312,9 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     await context.post('나란히 앉을 수 있나요?');
     await context.settle();
     expect(context.rows().at(-1)).toMatchObject({ care: false, personal: false });
-    for (const text of ['아이가 열 나요. 투어를 바꿀 수 있나요?', '아이가 38.5 열나는데 택시 어떻게 불러요?', '39 열났어요', '몸이 뜨거워서 재 보니 39℃예요. 택시 어떻게 불러요?', '39C', '무릎에 올라온 발진이 온몸으로 번져요. 택시 어떻게 불러요?', '38.5 열이 나요', '아이가 39 열이 계속 나요. 택시 어떻게 불러요?', '아이가 39도 열이 계속 나요', '아이 열이39까지 올랐어요. 택시 어떻게 불러요?', '아이 열이 일주일째 안 떨어져요. 택시 어떻게 불러요?', '열이 많아요', '열도 있고 기침도 해요', 'My son keeps coughing', '子供が車酔いします', '孩子晕车', '아이 체온이 39도예요', 'My kid has 38.5', 'He is running a temperature', 'She threw up', '39度熱あります', '孩子39度了', '38.5도 열나요']) {
+    for (const text of ['아이가 열 나요. 투어를 바꿀 수 있나요?', '아이가 38.5 열나는데 택시 어떻게 불러요?', '39 열났어요', 'My temperature is 39. How do I call a taxi?', '친구는 T1에서 탈수 있어서 수액 맞고 있어요. 저는 T2예요. 같이 픽업 되나요?', '탈수 있어요', '몸이 뜨거워서 재 보니 39℃예요. 택시 어떻게 불러요?', '39C', '무릎에 올라온 발진이 온몸으로 번져요. 택시 어떻게 불러요?', '38.5 열이 나요', '아이가 39 열이 계속 나요. 택시 어떻게 불러요?', '아이가 39도 열이 계속 나요', '아이 열이39까지 올랐어요. 택시 어떻게 불러요?', '아이 열이 일주일째 안 떨어져요. 택시 어떻게 불러요?', '열이 많아요', '열도 있고 기침도 해요', 'My son keeps coughing', '子供が車酔いします', '孩子晕车', '아이 체온이 39도예요', 'My kid has 38.5', 'He is running a temperature', 'She threw up', '39度熱あります', '孩子39度了', '38.5도 열나요']) {
       const ill = setup();
-      await ill.ask('We stay at the Zerqon hotel');
+      await ill.ask('We stay at the Zerqon Hotel');
       await ill.ask(text);
       expect(ill.rows().at(-1), text).toMatchObject({ care: true, personal: true, menu: [] });
       expect(ill.sent.map(item => item.text).join('\n'), text).not.toContain(byId.get('INFO-23')?.ko);
@@ -323,7 +323,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
       expect(first.rows().at(-1), text).toMatchObject({ care: true, personal: true, menu: [] });
       expect([...ill.prompts, ...ill.translations, ...first.prompts, ...first.translations], text).toHaveLength(0);
     }
-    for (const text of ['미술관에 주차장이 없나요?', '스타리아 2열이나 3열에 카시트 설치되나요?', '38도선 DMZ 투어에 여권이 필요한가요?', '저희는 열 명이에요', '열 시에 출발하나요?', '저희는 열두 명이에요', '열흘 동안 서울에 있어요', '좌석 배열이 어떻게 되나요?', '몇 명까지 탈수 있나요?', '몇 시에 문 열나요?', '아기를 무릎에 안고 타도 되나요?', '膝の上でもいいですか']) {
+    for (const text of ['미술관에 주차장이 없나요?', '스타리아 2열이나 3열에 카시트 설치되나요?', '38도선 DMZ 투어에 여권이 필요한가요?', '저희는 열 명이에요', '열 시에 출발하나요?', '저희는 열두 명이에요', 'What is the temperature in July?', '아이를 무릎에 올리고 타도 되나요?', '일행이 모두 탈수 있을까요?', '열흘 동안 서울에 있어요', '좌석 배열이 어떻게 되나요?', '몇 명까지 탈수 있나요?', '몇 시에 문 열나요?', '아기를 무릎에 안고 타도 되나요?', '膝の上でもいいですか']) {
       const well = setup();
       await well.ask(text);
       expect(well.rows().at(-1), text).toMatchObject({ care: false });
@@ -332,7 +332,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
   it('no list goes to a message about a child or a relative: a word list never knows every way to be ill', async () => {
     const menuOf = async (...parts: string[]) => {
       const context = setup();
-      await context.ask('We stay at the Zerqon hotel');
+      await context.ask('We stay at the Zerqon Hotel');
       context.advance(30_000);
       for (const part of parts) await context.ask(part);
       expect(context.prompts).toHaveLength(0);
@@ -370,7 +370,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     await failed.ask('Beef. Is lunch included?');
     expect([...failed.prompts, ...failed.translations]).toHaveLength(0);
     const pieces = setup();
-    for (const text of ["My daughter can't", 'eat beef', 'Even a little', 'We stay at the Zerqon hotel', 'Is lunch included?']) { await pieces.ask(text); pieces.advance(3 * 60_000); }
+    for (const text of ["My daughter can't", 'eat beef', 'Even a little', 'We stay at the Zerqon Hotel', 'Is lunch included?']) { await pieces.ask(text); pieces.advance(3 * 60_000); }
     expect(pieces.rows().at(-1)).toMatchObject({ personal: true, menu: [] });
     expect(JSON.stringify([...pieces.prompts, ...pieces.translations])).not.toMatch(/beef|Even|lunch/);
   });
@@ -474,7 +474,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
   });
   it('a question that no AI may read because of a name gets a numbered list, and the number brings the answer without an AI', async () => {
     const context = setup();
-    await context.ask('We stay at the Zerqon hotel, how many suitcases fit in the van?');
+    await context.ask('We stay at the Zerqon Hotel, how many suitcases fit in the van?');
     expect(context.rows()).toMatchObject([{ status: 'sent', reason: 'personal', menu: ['CAR-3'] }]);
     expect(context.sent[0].text).toContain(HANDOFF_REPLY.en);
     expect(context.sent[0].text).toMatch(/\n1\. How many suitcases fit\n/);
@@ -489,7 +489,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
   it('a number counts as a choice only for the list just sent, for 30 minutes, and only when it is on the list', async () => {
     for (const [text, minutes] of [['1', 31], ['2', 1], ['1 van', 3]] as const) {
       const context = setup();
-      await context.ask('We stay at the Zerqon hotel, how many suitcases fit in the van?');
+      await context.ask('We stay at the Zerqon Hotel, how many suitcases fit in the van?');
       context.advance(minutes * 60_000);
       await context.ask(text);
       expect(context.sent[1].text, text).not.toContain(byId.get('CAR-3')?.en);
@@ -501,7 +501,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
   });
   it('a list that says "our team reads it" does not go out when the team was not told', async () => {
     const context = setup({ alertOk: false });
-    await context.ask('We stay at the Zerqon hotel, how many suitcases fit in the van?');
+    await context.ask('We stay at the Zerqon Hotel, how many suitcases fit in the van?');
     expect(context.sent[0].text).not.toMatch(/our team reads|1\. How many/);
     expect(context.rows()).toMatchObject([{ menu: [], alertOwed: true }]);
   });
@@ -527,7 +527,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     await context.settle();
     expect(context.sent).toHaveLength(1);
     context.advance(30_000);
-    await context.ask('We stay at the Zerqon hotel, how many suitcases fit in the van?');
+    await context.ask('We stay at the Zerqon Hotel, how many suitcases fit in the van?');
     expect([...context.prompts, ...context.translations]).toHaveLength(0);
     expect(context.sent[1].text).not.toMatch(/1\. How many suitcases/);
     expect(context.sent[1].text).not.toContain(byId.get('CAR-3')?.en);
@@ -560,7 +560,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
   });
   it('a choice uses its list up, and a list that never went out gives no choice', async () => {
     const context = setup();
-    await context.ask('We stay at the Zerqon hotel, how many suitcases fit in the van?');
+    await context.ask('We stay at the Zerqon Hotel, how many suitcases fit in the van?');
     context.advance(20 * 60_000);
     await context.ask('1');
     expect(context.sent[1].text).toContain(byId.get('CAR-3')?.en);
@@ -568,7 +568,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     await context.ask('1');
     expect(context.sent[2].text).not.toContain(byId.get('CAR-3')?.en);
     const failed = setup();
-    await failed.ask('We stay at the Zerqon hotel, how many suitcases fit in the van?');
+    await failed.ask('We stay at the Zerqon Hotel, how many suitcases fit in the van?');
     const id = failed.rows().length && Object.keys(failed.db.__dump()).filter(path => path.startsWith('whatsapp_auto_replies/'))[0].split('/')[1];
     await failed.db.collection('whatsapp_auto_replies').doc(String(id)).set({ status: 'unknown' }, { merge: true });
     failed.advance(60_000);
@@ -577,7 +577,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
   });
   it('a list does not come back when the reply to the choice failed', async () => {
     const context = setup();
-    await context.ask('We stay at the Zerqon hotel, how many suitcases fit in the van?');
+    await context.ask('We stay at the Zerqon Hotel, how many suitcases fit in the van?');
     context.advance(60_000);
     await context.ask('1');
     const id = Object.entries(context.db.__dump()).filter(([path]) => path.startsWith('whatsapp_auto_replies/')).sort(([, a], [, b]) => (b as { sourceAtMs: number }).sourceAtMs - (a as { sourceAtMs: number }).sourceAtMs)[0][0].split('/')[1];
@@ -591,7 +591,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     for (const text of ['do we need an english guide', 'are you a human or a bot?', 'do I need a visa']) expect(WANTS_PERSON.test(text), text).toBe(false);
   });
   it('what follows within two minutes stays out too: an account can come in two messages', async () => {
-    for (const first of ['myLINEID:', '제 ㅋㅌ:', '제 ㅋㅌ은', 'We stay at the Zerqon hotel', 'find me here']) {
+    for (const first of ['myLINEID:', '제 ㅋㅌ:', '제 ㅋㅌ은', 'We stay at the Zerqon Hotel', 'find me here']) {
       const context = setup();
       await context.ask(first);
       context.advance(10_000);
