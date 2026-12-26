@@ -102,6 +102,21 @@ const LIMIT = /n't\b|\b(?:not|can ?not|cant|dont|never|no|without|avoid|only|exc
 const plain = text => String(text || '').normalize('NFKC').replace(/[\u2018\u2019\u0060]/g, "'");
 export const namesCare = text => namesPersonalMatter(text) || (EATING.test(plain(text)) && LIMIT.test(plain(text))) || CARE_MORE.test(plain(`${text || ''}\n${joined(text)}`));
 
+// ── 오늘 일 ──
+// Real AI, two runs of 154 invented questions (2026-12-27): "We want to keep the van 2 more hours tonight, is that ok?" and "Has the driver arrived? We are at T2"
+// got the right entry, but in one of the two runs the model called that a whole answer, so nobody was told. Whether a person hears of such a message does not
+// depend on the model: these words decide. A hit costs one alert. The words are about now: today, tonight, where the guest or the driver is, more time with the van.
+const ON_THE_DAY = new RegExp([
+  "\\b(?:today|tonight|this (?:morning|afternoon|evening)|just (?:now|landed|arrived)|(?:have|has|we|i|flight) (?:already )?(?:landed|arrived)|(?:in|for|since) (?:about |the last )?\\d+ ?min(?:ute)?s?|since \\d{1,2}[:.]\\d\\d)\\b",
+  "\\b(?:we|i)(?:'re|'m| are| am) (?:now |already |still |all )?(?:here|at|outside|waiting|standing|lost|late|running (?:\\d+ ?min\\w* )?late|in the|on the way)\\b|\\bstill waiting\\b|\\bwaiting (?:for (?:the|our|my) (?:driver|van|car)|outside|here|in the)\\b",
+  "\\bwhere(?:'s| is| are) (?:the|our|my|your) (?:driver|van|car|guide)|\\b(?:is|has) (?:the|our|my) (?:driver|van|car) (?:here|there|arrived|coming|on)|(?:can ?not|can'?t|could ?n[o']?t|do ?n[o']?t) (?:find|see|reach) (?:him|her|them|you|(?:the|our|my|any) (?:driver|van|car|guide|exit|gate|pick|meeting))|\\b(?:no|not a) (?:van|driver|car) (?:here|there|yet)\\b|(?:driver|van|car) (?:is ?n[o']?t|is not|has ?n[o']?t|has not|did ?n[o']?t) (?:here|there|come|arrived|show)",
+  "\\b(?:want|need|like|can|could|may) (?:we |i |to |us )*(?:keep|extend|stay)\\b.{0,30}\\b(?:hours?|longer|later|time)\\b|\\bextend (?:the|our|my) (?:tour|van|time|booking|charter|car|hours)\\b",
+  '오늘|지금|방금|아까|도착했|기다리고 ?있|기다리는 ?중|안 ?보(?:여|이|입)|못 ?찾|안 ?(?:왔|오[셨시네])|(?:왔|오셨|도착하셨|계신|계세)(?:나요|어요|는지|가요|죠)|어디(?:세요|쯤|신가|계)|연장 ?(?:하|되|할|해|이 ?되|가능)|더 ?(?:쓰|타|이용하)고 ?싶',
+  '今日|本日|今夜|今晩|今朝|ただ今|ただいま|今(?=[、。はもすどホ空ロ到着こ])|着きました|着いた|到着しました|待って(?:い)?(?:ます|る(?!間))|見(?:つか|当た)(?:ら|り)|見えな|来(?:て(?:い)?な|ませ)|今どこ|どこにい|延長(?:でき|し|をお)',
+  '今天|今晚|今早|今夜|现在|現在|刚才|剛才|刚到|剛到|刚下|剛下|[司师師]机?(?:傅)?.{0,3}(?:到了|在哪|在哪里|在哪裡|来了|來了)|(?:我们|我們|我)(?:已经|已經)?(?:在(?!.{0,8}(?:预|預|网|網))|到了)|正在等|在等|等了|找不到|看不到|没看到|沒看到|没来|沒來|还没到|還沒到|(?:延长|延長|加)(?:\\d|两|兩|一|几|幾)?个?(?:小时|小時|时间|時間)',
+].join('|'), 'iu');
+export const isOnTheDay = text => ON_THE_DAY.test(plain(text));
+
 async function askManual({ question, personal, earlier, earlierForAi, createModel, recordUsage }) {
   try {
     // Without a separate consent no AI reads words about health, a diet or a belief: not now, and not as an earlier turn. The same for any other
@@ -121,11 +136,14 @@ async function askManual({ question, personal, earlier, earlierForAi, createMode
     while (answer.reply.length > MAX_REPLY && answer.entries.length > 1) {
       answer = fromChoice(`CHECK | status=partial | lang=${answer.language} | entries=${answer.entries.slice(0, -1).join(',')}`);
     }
-    return answer;
+    if (!isOnTheDay(question)) return answer;
+    // The same entries, with the sentence that the team looks at the rest. Not after a mere "thanks": there is nothing to look at.
+    if (!answer.escalate && answer.entries.length) answer = { ...fromChoice(`CHECK | status=partial | lang=${answer.language} | entries=${answer.entries.join(',')}`), gap: false };
+    return { ...answer, onTheDay: true };
   } catch (error) {
     // The code only: an SDK error can quote the request, which holds the customer's text.
     console.warn(`[AUTO_REPLY] model failed code=${/^[A-Z_]{1,40}$/.test(error?.code || '') ? error.code : 'unknown'}`);
-    return chatFailureReply('en', question, earlier);
+    return { ...chatFailureReply('en', question, earlier), onTheDay: isOnTheDay(question) };
   }
 }
 
@@ -133,6 +151,7 @@ async function askManual({ question, personal, earlier, earlierForAi, createMode
 export const AUTO_ALERT_REASONS = Object.freeze({
   person: '손님이 사람과 이야기하고 싶어 합니다. 이 상담에는 봇이 더 답하지 않습니다.',
   danger: '손님이 아프거나 다쳤을 수 있습니다. 먼저 봐 주세요.',
+  now: '오늘 일이나 지금 일을 묻는 글입니다. 먼저 봐 주세요.',
   change: '취소·변경·환불 문의입니다. 봇은 규칙만 안내했습니다.',
   quote: '가격이나 예약 문의입니다. 봇은 예약 화면을 안내했습니다.',
   missing: '봇의 안내에 답이 없는 질문입니다.',
@@ -177,7 +196,8 @@ export async function decideAnswer(turn, input) {
       escalate: true, reason: 'unread', pause: false };
   }
   const answer = await askManual({ ...turn, createModel: input.createModel, recordUsage: input.recordUsage });
-  const reason = !answer.escalate ? '' : !/^(?:아프거나|취소)/.test(answer.note) && answer.personal ? 'personal' : reasonOf(answer.note);
+  const found = !answer.escalate ? '' : !/^(?:아프거나|취소)/.test(answer.note) && answer.personal ? 'personal' : reasonOf(answer.note);
+  const reason = answer.onTheDay && ['quote', 'staff', 'missing'].includes(found) ? 'now' : found;
   if (!turn.nonText) return { ...answer, reason, pause: false };
   // Nobody has read the photo or the voice message: it can be a question of its own, so a person looks at it although the words got their answer.
   return { ...answer, reply: `${answer.reply}\n\n${TEXT_ONLY[answer.language]}`, korean: `${answer.korean}\n\n${TEXT_ONLY.ko}`, escalate: true, reason: reason || 'unread', pause: false };

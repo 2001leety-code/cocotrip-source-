@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
 import { createWhatsAppInboxHandler } from '../../api/whatsapp-inbox-webhook.js';
 import {
-  alertStuckAutoReplies, answeredWithoutStaff, AUTO_ALERT_REASONS, buildAutoReplyAlert, clearUnsentReplies, readAutoReply, TEXT_ONLY, WANTS_PERSON,
+  alertStuckAutoReplies, answeredWithoutStaff, AUTO_ALERT_REASONS, buildAutoReplyAlert, clearUnsentReplies, isOnTheDay, readAutoReply, TEXT_ONLY, WANTS_PERSON,
 } from '../../api/_shared/auto-reply-center.js';
 import { AUTO_INTRO, AUTO_LABEL, AUTO_REPLY_LIMITS, AUTO_REPLY_OPEN_DATE, AUTO_REPLY_OPEN_MS } from '../../api/_shared/whatsapp-auto-reply.js';
 import { whatsappAutoReplyWatch } from '../../api/_crons/inquiry-response-sweep.js';
@@ -670,6 +670,29 @@ describe('what a person must decide', () => {
     expect(await alertStuckAutoReplies({ db: context.db, now: context.now, alert })).toEqual({ stuck: 0 });
     expect(alert).toHaveBeenLastCalledWith('handed', { count: 1, channel: 'whatsapp' });
     expect(context.rows()[0]).toMatchObject({ status: 'sent', needsStaff: true, alertOwed: false });
+  });
+  // Real AI, two runs on 2026-12-27: it called these whole answers in one of the two, and then nobody was told.
+  it.each([
+    ['We want to keep the van 2 more hours tonight, is that ok? how much extra', 'en', 'CHAR-2'],
+    ['司机到了吗？我们在T2到达大厅，不知道是几号出口', 'zh', 'AIR-2'],
+  ])('a message about today is answered and always rings, whatever the model calls it: %s', async (question, lang, id) => {
+    const context = setup({ model: pick('answer', lang, id) });
+    await context.ask(question);
+    expect(context.sent).toHaveLength(1);
+    expect(context.sent[0].text).toContain((byId.get(id) as unknown as Record<string, string>)[lang]);
+    expect(context.alerts).toHaveLength(1);
+    expect(context.alerts[0]).toContain(AUTO_ALERT_REASONS.now);
+    expect(context.rows()[0]).toMatchObject({ status: 'sent', needsStaff: true, reason: 'now', gap: false });
+    // The driver is still missing two minutes later: it rings again.
+    await context.ask(question);
+    expect(context.alerts).toHaveLength(2);
+  });
+  it('hears "now" in four languages, and not in the questions of somebody who plans', () => {
+    for (const text of ['Our driver is not here yet', 'We just landed, which exit?', 'can we extend the tour by one hour?', "We've been waiting for 20 minutes", 'we are running 15 minutes late',
+      '기사님 어디세요?', '로비에 나왔는데 차가 안 보여요', '두 시간 더 쓰고 싶은데 되나요?', '시간 연장 가능한가요', '運転手さんが来ません', 'ロビーで待っています', '1時間延長できますか', '今どこですか',
+      '司机还没来', '可以加两个小时吗', '司機在哪裡？我們在大廳']) expect(isOnTheDay(text), text).toBe(true);
+    for (const text of ['Is lunch included in the tour?', 'How long does the driver wait at the airport?', 'Where do we meet the driver?', 'We are 4 adults', "I can't find the price of the DMZ tour",
+      'What happens if our flight is late?', '나이트투어 만나는 장소가 어디예요?', '투어는 몇 시에 시작하나요', '待ち合わせ場所はどこですか', '飛行機が遅れたら待ってくれますか', '司机会说英文吗', '在哪里上车？']) expect(isOnTheDay(text), text).toBe(false);
   });
   it('the same reason again within ten minutes does not ring twice, somebody hurt always does', async () => {
     const context = setup({ model: pick('handoff', 'en', 'none') });
