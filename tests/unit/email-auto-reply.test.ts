@@ -240,6 +240,8 @@ describe('mails that the bot leaves to a person', () => {
     ['the HTML asks one more thing', { parts: [{ mimeType: 'multipart/alternative', parts: [['text/plain', 'Is there WiFi in the van?'], ['text/html', '<p>Is there WiFi in the van?</p><p>Can you pick us up at the airport too?</p>']].map(([mimeType, value]) => ({ mimeType, body: { data: Buffer.from(value).toString('base64url') } })) }] }, 'UNCLEAR_PARTS'],
     ['one more question under the signature mark', { body: 'Is there WiFi in the van?\n--\nCan you pick us up at the airport too?' }, 'MORE_BELOW'],
     ['an account with the own name in it under the signature mark', { from: `Grace Park <${GUEST}>`, body: 'Is there WiFi in the van?\n-- \n@grace_park' }, 'MORE_BELOW'],
+    ['an account that is written just like the name of the mailbox', { from: `G.Park <${GUEST}>`, body: 'Is there WiFi in the van?\n-- \ng.park' }, 'MORE_BELOW'],
+    ['the same one under the closing', { from: `Grace.Park <${GUEST}>`, body: 'Is there WiFi in the van?\n\nThanks\ngrace.park' }, 'NOT_FOR_AI'],
     ['the same account under the closing', { from: `Grace Park <${GUEST}>`, body: 'Is there WiFi in the van?\n\nThanks\n@grace_park' }, 'NOT_FOR_AI'],
     ['a guest who gives a name after the greeting', { from: `G <${GUEST}>`, body: '안녕하세요, 김하나입니다.\n차에 와이파이가 있나요?' }, 'NOT_FOR_AI'],
     ['a number under the signature mark', { body: 'Is there WiFi in the van?\n-- \nGrace Park\nMy WhatsApp is 123456789' }, 'MORE_BELOW'],
@@ -429,6 +431,8 @@ describe('no loop, no second voice', () => {
     context.advance(120_000);
     expect(await clearUnsentReplies({ db: context.db, now: context.now })).toEqual({ cleared: 1 });
     expect(context.rows()).toMatchObject([{ status: 'unknown', needsStaff: true, text: '', textKo: '', language: '', entries: [] }]);
+    const id = Object.keys(context.db.__dump()).filter(path => path.startsWith('whatsapp_auto_replies/'))[0].split('/')[1];
+    expect(await readAutoReply(context.db, id)).toMatchObject({ status: 'unknown', needsStaff: true, text: '', textKo: '', language: '' });
   });
   it('a reply that went out keeps its words after 7 days', async () => {
     const context = setup();
@@ -466,7 +470,7 @@ describe('a name in Korean, Japanese or Chinese looks like any other word', () =
     expect(isOwnName('환불요청', '김하나')).toBe(false);
     expect(isOwnName('Grace', '')).toBe(false);
     expect(isOwnName('- G. Park,', 'G Park')).toBe(true);
-    expect(isOwnName('g.park', 'G Park')).toBe(false);
+    for (const [id, name] of [['g.park', 'G Park'], ['g.park', 'G.Park'], ['grace.park', 'Grace.Park'], ['grace.park', 'grace.park'], ['grace-park', 'Grace-Park'], ['grace-park', 'grace-park']]) expect(isOwnName(id, name)).toBe(false);
     expect(isOwnName('grace.p', 'Grace P')).toBe(false);
     expect(isOwnName('- Mary-Jane', 'Mary-Jane Watson')).toBe(true);
     expect(isOwnName("Grace O'Neil", "Grace O'Neil")).toBe(true);

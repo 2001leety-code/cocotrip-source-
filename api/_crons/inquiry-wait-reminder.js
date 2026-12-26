@@ -224,7 +224,7 @@ async function inboxWaits({ db, documentId }, fromMs, context) {
           }
           const repliedAtMs = Math.max(0, ...sent.filter(({ id, automatic }) => !automatic && !botIds.has(id)).map(({ at }) => at));
           rows = rows.filter((row) => guest.has(row.data.providerMessageId) && row.at > repliedAtMs);
-          unverified = unsure.length > 0;
+          unverified ||= unsure.length > 0;
         } catch { unverified = true; } // 놓치는 것보다 한 번 더 알리는 편이 낫다. 글에 "확인하지 못했다"고 적는다.
       }
       return { waiting: rows.map(({ at, seenAt }) => ({ at, seenAt })), unverified, undecided: answering.length > 0 };

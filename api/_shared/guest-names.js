@@ -11,7 +11,9 @@ const CJK = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Kataka
 /** What stands after a name under a letter: "김하나 드림", "山田 拝", "王小明 敬上". */
 const SIGNED = /\s*(?:드림|올림|배상|拝|より|敬上|谨上|謹上)$/u;
 
-/** Letters joined by a mark with no space, "g.park" or "grace-park", may be an id or a site. "G. Park" is a name, and so is "Mary-Jane" when the mailbox writes it that way. */
+/** A dot between two letters makes an id or a site, also when the mailbox shows the same one: "g.park" from "G.Park". */
+const DOTTED = /[\p{L}\p{M}]\.[\p{L}\p{M}]/u;
+/** Letters joined by another mark with no space, "grace-park", may be an id. "G. Park" is a name, and so is "Mary-Jane" when it has its capitals and the mailbox writes it that way. */
 const JOINED = /[\p{L}\p{M}]+(?:[^\p{L}\p{M}\s]+[\p{L}\p{M}]+)+/gu;
 /** A name and the marks that stand in one. Any other mark ("@grace_park", "grace/park", "#grace") may be a contact, and tokensOf would drop it. */
 const ONLY_A_NAME = /^[\p{L}\p{M}\s.,'’・·~-]+$/u;
@@ -20,8 +22,8 @@ const ONLY_A_NAME = /^[\p{L}\p{M}\s.,'’・·~-]+$/u;
 export function isOwnName(line, name) {
   const own = tokensOf(name);
   const words = tokensOf(normal(line).replace(SIGNED, ''));
-  if (!own.length || !words.length || !ONLY_A_NAME.test(normal(line))) return false;
-  if ((normal(line).match(JOINED) || []).some(part => !normal(name).toLowerCase().split(/\s+/).includes(part.toLowerCase()))) return false;
+  if (!own.length || !words.length || !ONLY_A_NAME.test(normal(line)) || DOTTED.test(normal(line))) return false;
+  if ((normal(line).match(JOINED) || []).some(part => (/[a-z]/.test(part) && part === part.toLowerCase()) || !normal(name).toLowerCase().split(/\s+/).includes(part.toLowerCase()))) return false;
   if (words.every(word => own.includes(word))) return true;
   const whole = words.join('');
   // "김하나" for "하나 김", and "하나" for "김하나".
