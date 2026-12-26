@@ -8,6 +8,7 @@
  */
 import { PAYMENT_ALERT_LINES } from './payment-alert-text.js';
 import { loadPricingSpec, productDisplayLabel } from './pricing.js';
+import { SHEET_DATE_LABEL, SHEET_DATE_LINES } from './sheet-date-lines.js';
 
 // 예약 번호는 주소에 넣지 않는다. owner-notification-policy.js OWNER_PUSH_URL 과 같은 화면.
 const ADMIN_LINE = '자세히: https://cocotripkr.com/admin/ai-center';
@@ -22,7 +23,7 @@ const STAT_LABELS = [
   '날짜', '시간', '인원', '일수', 'pax', '대상일', '답할 수 있는 마감',
   '금액', '결제 금액', '결제', '예상', '원화 환산', '환불액', '이번 환불', '누적 환불', '사용', '받은 금액', '들어온 돈', '환불할 금액', '직전',
   '대상', '발송', '발송 성공', '이미 발송됨', '스킵', '수신거부 스킵', '이미 전환', '오류', '건수', '오늘 발송',
-  'WhatsApp 새 상담 글', 'WhatsApp 받지 못한 글', 'WhatsApp 사용자 이름으로 온 글', 'D-0', 'D-1', 'D-2', 'D-3',
+  'WhatsApp 새 상담 글', 'WhatsApp 답이 필요한 글', 'WhatsApp 받지 못한 글', 'WhatsApp 사용자 이름으로 온 글', 'D-0', 'D-1', 'D-2', 'D-3',
   '수동 환불 대상', '미답변 CS 티켓', '미응답 plan 신고', '가입 쿠폰 0건 회원', 'booking-processor 처리 누락',
   '오래된 미처리', '환불 요청 미처리', '미답변 차터 문의',
   '무료 Quick', '유료 Full', '채팅', 'Gemini 총 호출', 'AI 플래너 매출', '전환율', '이번주', '회원',
@@ -32,6 +33,7 @@ const STAT_LABELS = [
   // 2026-12-22 아침 요약 한 통 — 모두 '이름표 N건' 꼴.
   '오늘 출발', '미답변 문의', '미응답 일정 신고', '가입 쿠폰 못 받은 회원', '바우처 처리 누락', '오래된 미처리 예약', 'SNS 글 초안', '이번달 AI 사용료',
   '남은 공연', '마지막 공연까지', '지난 공연',
+  SHEET_DATE_LABEL, // 날짜 변경 뒤 시트에 적을 날짜(sheet-date-sync.js)
   '공연 시작', '호텔 픽업', // 공연 전용 밴 배차 글 — 날짜·시각만. 호텔·공연 이름 줄은 목록에 없어 빠진다.
 ];
 const STAT_LABEL_SET = new Set(STAT_LABELS);
@@ -50,10 +52,23 @@ const VEHICLE = /^(?:hyundai )?(?:staria|sprinter|bus)(?:[ _]\d{1,2})?$/i;
 export const FIXED_LINES = new Set([
   '본문은 생략했습니다.',
   '⚠️ 시트 수동 갱신 필요',
+  ...Object.values(SHEET_DATE_LINES), // 날짜 변경 뒤 시트 결과 — 바뀌지 않는 글
   // whatsapp-inbox-webhook.js buildWhatsAppMissedAlert
   '상담 중이 아닐 때 왔거나 시작 글과 동시에 온 글입니다.',
   '전화번호가 없어 받을 수 없는 글입니다.',
   '저장하지 않아서 내용을 볼 수 없고 답장할 수 없습니다.',
+  // whatsapp-auto-reply.js AUTO_ALERT_REASONS (글자 그대로. whatsapp-auto-reply.test.ts 가 잠금)
+  '손님이 사람과 이야기하고 싶어 합니다. 이 상담에는 봇이 더 답하지 않습니다.',
+  '손님이 아프거나 다쳤을 수 있습니다. 먼저 봐 주세요.',
+  '취소·변경·환불 문의입니다. 봇은 규칙만 안내했습니다.',
+  '가격이나 예약 문의입니다. 봇은 예약 화면을 안내했습니다.',
+  '봇의 안내에 답이 없는 질문입니다.',
+  '담당자 확인이 필요한 답입니다. 봇은 확인하겠다고 답했습니다.',
+  'AI에 맡기지 않은 글입니다. 직접 읽고 답장해 주세요.',
+  '글이 아닌 메시지(사진·음성 등)입니다. 봇은 글로 적어 달라고 답했습니다.',
+  '봇이 답하지 않은 글입니다. 직접 답장해 주세요.',
+  '봇의 답장이 나갔는지 확인하지 못했습니다. 대화를 보고 직접 답장해 주세요.',
+  '봇이 답하다가 멈춘 글입니다. 직접 답장해 주세요.',
 ]);
 
 // 상품 이름은 관리자가 손으로 쓴 것일 수 있다("○○님 투어") → 아는 상품만. 목록에 없으면 줄이 빠진다.

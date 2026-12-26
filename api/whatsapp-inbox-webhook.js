@@ -2,16 +2,27 @@ import {
   extractWhatsAppInboxMessages, readWhatsAppInboxConfig, readWhatsAppInboxRawBody, readWhatsAppInboxVerificationConfig,
   verifyWhatsAppInboxChallenge, verifyWhatsAppInboxSignature,
 } from './_shared/whatsapp-inbox.js';
+import { handToWaitUntil } from './_shared/after-response.js';
+import { storeKoreanTranslation } from './_shared/whatsapp-message-korean.js';
+import { autoReplyConfigured, autoReplyOpen, buildAutoReplyAlert, queueAutoReplies, runAutoReply } from './_shared/whatsapp-auto-reply.js';
+import { createWhatsAppReplySender } from './_shared/whatsapp-reply-sender.js';
 import { writeExternalInboxMessages } from './_shared/external-inbox-store.js';
 import { WHATSAPP_SESSIONS_COLLECTION, sessionDocId, supportCommand, validateSupportSession } from './_shared/whatsapp-support-sessions.js';
 
 const ALERT_BUDGET_MS = 2000;
 const ALERT_REPEAT_MS = 10 * 60_000;
+const AUTO_REPLY_LLM_TIMEOUT_MS = 10_000;
 const ADMIN_INBOX_URL = 'https://cocotripkr.com/admin/ai-center';
 // ponytail: per-instance memory, so N warm instances may each alert once per sender window. Move to Firestore if that gets noisy.
 const lastAlertAt = new Map();
 let lastMissedAlertAt = 0;
 let heldMissed = { unstarted: 0, nonPhoneSender: 0 };
+
+function rememberAlert(key, nowMs) {
+  lastAlertAt.delete(key);
+  lastAlertAt.set(key, nowMs);
+  while (lastAlertAt.size > 500) lastAlertAt.delete(lastAlertAt.keys().next().value);
+}
 
 function response(status, code, counts = {}) {
   return Response.json({ ok: status === 200, code, ...counts }, {
@@ -76,6 +87,63 @@ async function notifyOperatorDefault(text) {
   return notifyOperator('whatsapp-inbox', text);
 }
 
+// Own daily ledger: a busy WhatsApp day never uses up the calls of the website chat, and the other way round.
+async function createChatModel(config) {
+  const { createLlmModel, resolveLlmApiKey } = await import('./_shared/llm/index.js');
+  return createLlmModel(config, { role: 'chat', stage: 'whatsapp-auto', apiKey: resolveLlmApiKey('chat'), timeoutMs: AUTO_REPLY_LLM_TIMEOUT_MS, ledger: 'whatsapp' });
+}
+function recordChatUsage(model, result) {
+  import('./_shared/apiUsageRecorder.js').then(m => m.recordUsageFromResponse('chat', model.modelId, result.response)).catch(() => {});
+}
+
+/** One alert per reason and consultation in 10 minutes, except a person asked for, somebody hurt, or words that no AI read (nobody judged how urgent they are). true = the operator knows. */
+export function createAutoReplyAlert({ db, sessionId, now, notify }) {
+  return async (reason, { count }) => {
+    const nowMs = now();
+    const key = `auto:${sessionId}:${reason}`;
+    if (!['danger', 'person', 'personal'].includes(reason) && nowMs - (lastAlertAt.get(key) || 0) < ALERT_REPEAT_MS) return true;
+    let deadline = '';
+    try {
+      const session = (await db.collection(WHATSAPP_SESSIONS_COLLECTION).doc(sessionId).get()).data();
+      if (session?.status === 'active' && session.expiresAtMs > nowMs) deadline = kst(session.expiresAtMs);
+    } catch { /* The alert goes out without the deadline. */ }
+    try {
+      const receipt = await notify(buildAutoReplyAlert({ reason, count, deadline, adminUrl: ADMIN_INBOX_URL }));
+      if (receipt?.ok !== true) return false;
+    } catch { console.warn('[WA_AUTO] alert failed'); return false; }
+    rememberAlert(key, nowMs);
+    return true;
+  };
+}
+
+/**
+ * Hands the stored questions to the bot. true = the bot takes care of them, alerts included.
+ * false = the bot is off, not ready, or cannot run after the response: the caller sends today's alert.
+ */
+async function startAutoReplies({ db, env, inboxConfig, created, now, notify, deps }) {
+  const nowMs = now();
+  if (!created.length || !autoReplyConfigured({ env, inboxConfig, nowMs })) return false;
+  const isOpen = () => autoReplyOpen({ db, env, inboxConfig, nowMs: now() });
+  try {
+    if (!await isOpen()) return false;
+    const runs = await queueAutoReplies({ db, created, accountId: inboxConfig.accountId, nowMs });
+    if (!runs) return false;
+    const work = Promise.all(runs.map(run => runAutoReply({ db, ...run, inboxConfig, now, isOpen,
+      send: createWhatsAppReplySender({ env, now }), alert: createAutoReplyAlert({ db, sessionId: run.sessionId, now, notify }),
+      createModel: createChatModel, recordUsage: recordChatUsage,
+      translate: item => storeKoreanTranslation({ db, ...item, now, recordUsage: recordChatUsage, createModel: deps.createTranslator || createChatModel }), ...deps })
+      // The waiting row stays: alertStuckAutoReplies tells the operator within minutes.
+      .catch(error => console.error(`[WA_AUTO] run failed: ${error?.code || error?.name || 'unknown'}`))));
+    // Without a request context nothing may run after the response, so the answer to Meta waits for it.
+    if (!runs.length || handToWaitUntil(work)) return true;
+    await work;
+    return true;
+  } catch {
+    console.warn('[WA_AUTO] could not queue');
+    return false;
+  }
+}
+
 /** After a committed write only. Reads the senders' session documents for the deadline; never reads message text. */
 async function alertNewMessages({ db, messages, created, nowMs, notify }) {
   const accountId = messages[0].accountId;
@@ -96,8 +164,7 @@ async function alertNewMessages({ db, messages, created, nowMs, notify }) {
   } catch { replyDeadlineMs = 0; }
   await notify(buildWhatsAppInboxAlert({ created, replyDeadlineMs }));
   // Mark only after the alert went out, so a failed or slow alert does not silence the next 10 minutes.
-  for (const { id } of pending) { lastAlertAt.delete(id); lastAlertAt.set(id, nowMs); }
-  while (lastAlertAt.size > 500) lastAlertAt.delete(lastAlertAt.keys().next().value);
+  for (const { id } of pending) rememberAlert(id, nowMs);
 }
 
 /** The webhook answer never waits longer than budgetMs and never fails because of the alert. */
@@ -111,7 +178,8 @@ async function alertWithinBudget(work, budgetMs) {
 }
 
 export function createWhatsAppInboxHandler({ getEnv = () => process.env, now = Date.now, loadDb = loadDatabase, readBody = readWhatsAppInboxRawBody,
-  notify = notifyOperatorDefault, alertBudgetMs = ALERT_BUDGET_MS, testWordSha256 = undefined } = {}) {
+  notify = notifyOperatorDefault, alertBudgetMs = ALERT_BUDGET_MS, testWordSha256 = undefined,
+  autoReplyDeps = {} } = {}) {
   return async request => {
     if (!['GET', 'POST'].includes(request.method)) return response(405, 'METHOD_NOT_ALLOWED');
     const env = getEnv();
@@ -147,7 +215,7 @@ export function createWhatsAppInboxHandler({ getEnv = () => process.env, now = D
     } catch (error) {
       return response(error.code === 'BATCH_TOO_LARGE' ? 413 : 400, error.code === 'BATCH_TOO_LARGE' ? 'BATCH_TOO_LARGE' : 'PAYLOAD_INVALID');
     }
-    const missed = { unstarted: 0, nonPhoneSender: batch.nonPhoneSender };
+    const missed = { unstarted: 0, nonPhoneSender: batch.nonPhoneSender, createdMessages: [] };
     const reportMissed = () => alertWithinBudget(alertMissed({ missed, nowMs, notify }), alertBudgetMs);
     if (!batch.messages.length && missed.nonPhoneSender) await reportMissed();
     if (!batch.messages.length) return response(200, 'NO_NEW_MESSAGES', { created: 0, duplicate: 0, ignored: batch.ignored });
@@ -163,7 +231,8 @@ export function createWhatsAppInboxHandler({ getEnv = () => process.env, now = D
       return response(503, 'INBOX_STORAGE_FAILED');
     }
     if (counts.created > 0) {
-      await alertWithinBudget(alertNewMessages({ db, messages: batch.messages, created: counts.created, nowMs, notify }), alertBudgetMs);
+      const taken = await startAutoReplies({ db, env, inboxConfig: config, created: missed.createdMessages, now, notify, deps: autoReplyDeps });
+      if (!taken) await alertWithinBudget(alertNewMessages({ db, messages: batch.messages, created: counts.created, nowMs, notify }), alertBudgetMs);
     } else if (missed.unstarted || missed.nonPhoneSender) {
       await reportMissed();
     }

@@ -7,7 +7,7 @@ vi.mock('firebase-admin/firestore', () => ({ FieldValue: { serverTimestamp: () =
 vi.mock('../../api/_shared/telegram-bot.js', async () => ({
   ...await vi.importActual('../../api/_shared/telegram-bot.js'), sendBotMessage: mocks.send,
 }));
-import { relayAdminReply, confirmAdminReply } from '../../api/_shared/chat-relay.js';
+import { relayAdminReply, confirmAdminReply, saveChatMessage } from '../../api/_shared/chat-relay.js';
 import { TELEGRAM_REPLY_RECEIPTS, telegramReplyIdentity, sendTelegramReplyConfirmation } from '../../api/_shared/telegram-reply-delivery.js';
 import inquiryWebhook from '../../api/telegram-webhook-inquiry.js';
 
@@ -257,5 +257,25 @@ describe('inquiry webhook auth, idempotency input and retry status', () => {
     vi.stubEnv('TELEGRAM_CHAT_ID', '');
     expect((await invoke()).statusCode).toBe(200);
     expect(mocks.database).not.toHaveBeenCalled(); expect(mocks.send).not.toHaveBeenCalled();
+  });
+});
+
+describe('hand-over marker for inquiry-wait-reminder', () => {
+  it('a reply keeps the time it was received, before translation, so a question that arrives meanwhile stays unanswered', async () => {
+    db = createFakeFirestore({ 'inquiry_messages/50': { sessionId: 'synthetic-session', language: 'en' } });
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+    mocks.translate.mockImplementation(async () => { clock.mockReturnValue(9_000); return 'Synthetic translation'; });
+    await relayAdminReply(input);
+    clock.mockReturnValue(1_000);
+    await relayAdminReply({ replyToMessageId: 50, text: 'Synthetic reply', adminName: 'Synthetic operator' }); // main bot
+    expect(messages().map(([, row]) => (row as Record<string, unknown>).replyStartedAtMs)).toEqual([1_000, 1_000]);
+  });
+  it('only a reply that hands the guest to the team carries it, on the session and on the message', async () => {
+    await saveChatMessage({ sessionId: 'asked', from: 'ai', text: 'Synthetic', staffNeeded: true });
+    await saveChatMessage({ sessionId: 'answered', from: 'ai', text: 'Synthetic', staffNeeded: false });
+    expect(db.__get('chat_sessions/asked').staffNeededAtMs).toBeGreaterThan(0);
+    expect(db.__get('chat_sessions/answered')).not.toHaveProperty('staffNeededAtMs');
+    expect(messages().map(([path, row]) => [path.split('/')[1], (row as Record<string, unknown>).staffNeeded]))
+      .toEqual(expect.arrayContaining([['asked', true], ['answered', undefined]]));
   });
 });

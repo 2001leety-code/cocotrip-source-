@@ -15,7 +15,7 @@ import Privacy from '../../src/pages/Privacy';
 import Terms from '../../src/pages/Terms';
 import TravelTerms from '../../src/pages/TravelTerms';
 import WhatsAppSupportPage from '../../src/pages/WhatsAppSupportPage';
-import { whatsappSupportCopy } from '../../src/lib/whatsappSupportCopy';
+import { whatsappSupportPage } from '../../src/lib/whatsappSupportCopy';
 import { translations } from '../../src/i18n';
 void React;
 
@@ -145,7 +145,7 @@ describe('/links', () => {
 
 describe('/whatsapp-support in cream', () => {
   it('keeps the consent before the link, clears it when the language changes, and the folded text is in the page', () => {
-    const copy = whatsappSupportCopy.en;
+    const { copy } = whatsappSupportPage('en');
     draw(WhatsAppSupportPage, '/whatsapp-support');
     expect(document.querySelector('header.page-head')).toBeTruthy();
     const link = screen.getByRole('link', { name: copy.open });
