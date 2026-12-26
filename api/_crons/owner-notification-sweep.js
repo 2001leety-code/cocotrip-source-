@@ -1,4 +1,4 @@
-import { answeredWithoutStaff } from '../_shared/whatsapp-auto-reply.js';
+import { answeredWithoutStaff } from '../_shared/auto-reply-center.js';
 import { randomUUID } from 'node:crypto';
 import { logger } from '../_shared/log.js';
 import { ownerSweepDiagnostic } from '../_shared/owner-notification-diagnostics.js';
@@ -80,7 +80,11 @@ export async function externalInboxEventAllowed(db, id, data, nowMs, configs) {
     }
     if (!inboxCaseAllowsRead(record.data(), data.caseId, nowMs, data)) return false;
   } else if (data.retentionPolicyVersion !== undefined || data.expiresAtMs <= nowMs) return false;
-  if (data.channel !== 'whatsapp') return data.channel === 'email';
+  if (data.channel === 'email') {
+    // The bot answered it and nobody has to do anything. Not readable = tell the operator: a mail must not go unnoticed.
+    return !await answeredWithoutStaff(db, id).catch(() => false);
+  }
+  if (data.channel !== 'whatsapp') return false;
   if (data.whatsappPolicyVersion !== 1 || typeof data.whatsappSessionId !== 'string') return false;
   if (data.retentionPolicyVersion === 2 && (!validSupportSender(data.providerThreadId)
     || data.whatsappSessionId !== sessionDocId(data.accountId, data.providerThreadId))) return false;

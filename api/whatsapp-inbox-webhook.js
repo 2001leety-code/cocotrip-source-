@@ -4,7 +4,8 @@ import {
 } from './_shared/whatsapp-inbox.js';
 import { handToWaitUntil } from './_shared/after-response.js';
 import { storeKoreanTranslation } from './_shared/whatsapp-message-korean.js';
-import { autoReplyConfigured, autoReplyOpen, buildAutoReplyAlert, queueAutoReplies, runAutoReply } from './_shared/whatsapp-auto-reply.js';
+import { buildAutoReplyAlert } from './_shared/auto-reply-center.js';
+import { autoReplyConfigured, autoReplyOpen, queueAutoReplies, runAutoReply } from './_shared/whatsapp-auto-reply.js';
 import { createWhatsAppReplySender } from './_shared/whatsapp-reply-sender.js';
 import { writeExternalInboxMessages } from './_shared/external-inbox-store.js';
 import { WHATSAPP_SESSIONS_COLLECTION, sessionDocId, supportCommand, validateSupportSession } from './_shared/whatsapp-support-sessions.js';

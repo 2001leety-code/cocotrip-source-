@@ -18,8 +18,9 @@
  */
 import { randomUUID } from 'node:crypto';
 import { logger } from '../_shared/log.js';
-import { companyGmailInboxConfigForAccount } from '../_shared/company-gmail-inbox-registry.js';
+import { companyGmailInboxConfigForAccount, NOT_GUEST_LABELS } from '../_shared/company-gmail-inbox-registry.js';
 import { gmailClient } from '../_shared/company-gmail-inbox.js';
+import { AUTO_REPLIES } from '../_shared/auto-reply-center.js';
 import { externalInboxConfigs } from '../_shared/adminExternalInboxRead.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from '../_shared/external-inbox-store.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS, externalInboxReplyDocId } from '../_shared/external-inbox-reply-workflow.js';
@@ -46,8 +47,6 @@ const CHANNELS = { whatsapp: '왓츠앱', email: '메일', chat: '사이트 채�
 const SENDING_MS = 10 * MIN;
 /** 글이 아닌 왓츠앱 신호 (external-inbox-store.js NOT_A_QUESTION 과 같다). */
 const NOT_A_QUESTION = new Set(['reaction', 'system']);
-/** Gmail 이 스스로 나눈 광고·자동 알림·영수증, 우리가 쓴 글, 지운 글. */
-const NOT_GUEST_LABELS = new Set(['SENT', 'DRAFT', 'SPAM', 'TRASH', 'CATEGORY_PROMOTIONS', 'CATEGORY_SOCIAL', 'CATEGORY_FORUMS', 'CATEGORY_UPDATES']);
 const INBOX_FIELDS = [...OWNER_SOURCES.find((spec) => spec.name === EXTERNAL_INBOX_MESSAGES_COLLECTION).fields, 'kind',
   'gmailReply.autoSubmitted', 'gmailReply.listHeader', 'gmailReply.noReply', 'gmailReply.recipient'];
 
@@ -140,13 +139,15 @@ async function quoteWaits({ db }, fromMs, context) {
   return { groups, more };
 }
 
-/** 메일은 대부분 Gmail 에서 바로 답하므로 그 대화의 표식과 시각만 본다(제목·글·주소는 요청하지 않는다). */
+/** 메일은 대부분 Gmail 에서 바로 답하므로 그 대화의 표식과 시각, 자동 글인지만 본다(제목·글·주소는 요청하지 않는다). */
 async function gmailThread(readThread, config, rows) {
   const data = await readThread(config, rows[0].data.providerThreadId);
-  if (!data) return { sentAtMs: [], guest: new Set() }; // 지운 대화
+  if (!data) return { sent: [], guest: new Set() }; // 지운 대화
   if (!Array.isArray(data.messages) || data.messages.some((m) => !m || !Array.isArray(m.labelIds) || !/^\d+$/.test(m.internalDate || ''))) throw new Error('GMAIL_THREAD_INVALID');
   return {
-    sentAtMs: data.messages.filter((m) => m.labelIds.includes('SENT')).map((m) => Number(m.internalDate)),
+    // automatic = 자동으로 나간 글의 표시(RFC 3834). 우리 자동 답장은 늘 이 표시를 달고 나간다(company-gmail-reply-sender.js).
+    sent: data.messages.filter((m) => m.labelIds.includes('SENT')).map((m) => ({ id: m.id, at: Number(m.internalDate),
+      automatic: (m.payload?.headers || []).some((header) => /^auto-submitted$/i.test(header?.name || '') && !/^\s*no\s*(?:;|$)/i.test(header.value || '')) })),
     // 보관함으로 치웠거나(받은편지함 표식 없음) 광고·자동 알림이면 답을 기다리는 문의가 아니다.
     // 두 번째 메일함은 운영자가 직접 고른 표식이라 Gmail 의 분류(CATEGORY_)는 보지 않는다.
     guest: new Set(data.messages.filter((m) => m.labelIds.includes(config.labelId)
@@ -197,11 +198,26 @@ async function inboxWaits({ db, documentId }, fromMs, context) {
       let unverified = replies.some((reply) => !accepted.includes(reply) && !sending.includes(reply) && ['sending', 'outcome_unknown'].includes(reply.status));
       if (rows.length && rows[0].data.channel === 'email') {
         try {
-          const { sentAtMs, guest } = await gmailThread(readThread, rows[0].config, rows);
-          // 관리 화면에서 보낸 답장은 위에서 이미 셌다. 여기서는 Gmail 에서 직접 보낸 답만 본다.
-          const repliedAtMs = Math.max(0, ...sentAtMs.filter((at) => !accepted.some((reply) => at >= reply.approvedAtMs - 1000 && at <= reply.updatedAtMs + 1000)));
+          const { sent: allSent, guest } = await gmailThread(readThread, rows[0].config, rows);
+          // 관리 화면에서 보낸 답장은 위에서 이미 셌다. 봇의 글을 찾기 전에 먼저 빼야 봇의 글로 잘못 보지 않는다. 여기서는 Gmail 에서 직접 보낸 답만 본다.
+          const sent = allSent.filter(({ at, automatic }) => automatic || !accepted.some((reply) => at >= reply.approvedAtMs - 1000 && at <= reply.updatedAtMs + 1000));
+          // 봇이 보낸 답도 Gmail 의 보낸 글이다. 사람이 답한 것으로 세면 그사이 온 손님 글의 알림이 사라진다(email-auto-reply.js 가 번호와 시각을 남긴다).
+          const bot = (await Promise.all(all.slice(-30).map((row) => db.collection(AUTO_REPLIES).doc(row.id).get()))).map((mark) => mark.data()).filter((mark) => mark?.sendingAtMs);
+          const botIds = new Set(bot.map((mark) => mark.sentMessageId).filter(Boolean));
+          // 번호를 받지 못한 봇의 답은 자동 글의 표시로 알아본다. 표시도 보이지 않으면 어느 글이 봇의 것인지 알 수 없다(Gmail 이 적은 시각은 사람 답보다 늦을 수도 있다).
+          // 그때는 보내기 시작한 뒤 가장 늦게 나간 글을 봇의 것으로 본다: 사람 답이었다면 알림이 한 번 더 갈 뿐이고, 기다리는 손님을 놓치지 않는다.
+          const unsure = bot.filter((mark) => !mark.sentMessageId && mark.status !== 'failed').filter((mark) => {
+            const own = sent.find(({ id, at, automatic }) => automatic && at >= mark.sendingAtMs - 1000 && !botIds.has(id));
+            if (own) botIds.add(own.id);
+            return !own;
+          });
+          for (const mark of unsure) {
+            const last = sent.filter(({ id, at }) => at >= mark.sendingAtMs - 1000 && !botIds.has(id)).sort((x, y) => y.at - x.at)[0];
+            if (last) botIds.add(last.id);
+          }
+          const repliedAtMs = Math.max(0, ...sent.filter(({ id, automatic }) => !automatic && !botIds.has(id)).map(({ at }) => at));
           rows = rows.filter((row) => guest.has(row.data.providerMessageId) && row.at > repliedAtMs);
-          unverified = false;
+          unverified ||= unsure.length > 0;
         } catch { unverified = true; } // 놓치는 것보다 한 번 더 알리는 편이 낫다. 글에 "확인하지 못했다"고 적는다.
       }
       return { waiting: rows.map(({ at, seenAt }) => ({ at, seenAt })), unverified, undecided: answering.length > 0 };
@@ -308,7 +324,7 @@ function threadReader(env, fetchImpl, context) {
   return async (config, threadId) => {
     if (!clients.has(config.accountId)) clients.set(config.accountId, gmailClient(env, config, fetchImpl, context));
     const get = await clients.get(config.accountId);
-    return get(`threads/${encodeURIComponent(threadId)}`, [['format', 'minimal'], ['fields', 'messages(id,labelIds,internalDate)']], 'message');
+    return get(`threads/${encodeURIComponent(threadId)}`, [['format', 'metadata'], ['metadataHeaders', 'Auto-Submitted'], ['fields', 'messages(id,labelIds,internalDate,payload/headers)']], 'message');
   };
 }
 

@@ -92,6 +92,21 @@ export const RUNTIME_FLAG_KEYS = {
     desc: '켜면 WhatsApp 상담에서 답이 매뉴얼에 있는 질문에 봇이 바로 답합니다. 가격·예약, 취소·환불, 답이 없는 질문은 봇이 안내만 하고 운영자에게 알립니다. 2026-12-27 0시(한국) 뒤에 시작한 상담에만 답하고, 손님이 사람을 찾거나 운영자가 답장하면 그 상담에서는 멈춥니다. 끄면 새 글부터 바로 멈춥니다. 읽기 실패 시 꺼짐.',
     default: false,
   },
+  email_auto_reply_enabled: {
+    label: '메일 자동 답장',
+    desc: '켜면 회사 메일(cocotripkr@gmail.com)로 처음 온 손님 메일 가운데, 매뉴얼에 답이 모두 있는 질문에만 봇이 5분쯤 안에 답합니다. 견적·예약, 취소·환불, 건강, 회사 주소에서 온 메일, 광고와 자동 메일, 이어진 대화, 조금이라도 애매한 것에는 답하지 않고 지금처럼 알림만 갑니다. 한 대화에 한 번만 답합니다. 처리방침에 메일 자동 답장이 들어가고 시행일이 되기 전에는 켜도 답하지 않습니다. 읽기 실패 시 꺼짐.',
+    default: false,
+  },
+  inquiry_auto_answer_enabled: {
+    label: '견적 문의 자동 답',
+    desc: '켜면 로그인하고 버스나 맞춤 투어를 문의한 손님의 글에 매뉴얼로 답할 수 있는 질문이 있을 때, 접수 메일 한 통 안에 그 답을 함께 넣습니다. 메일을 따로 더 보내지 않습니다. 로그인하지 않은 손님께는 주소가 맞는지 알 수 없어 접수 확인만 보냅니다. 값과 일정, 취소·환불, 건강 이야기는 넣지 않고 사람이 답합니다. 접수 메일이 켜져 있어야 하고, 처리방침에 들어가 시행되기 전에는 켜도 넣지 않습니다. 읽기 실패 시 꺼짐.',
+    default: false,
+  },
+  auto_reply_paused: {
+    label: '자동 답장 모두 멈추기',
+    desc: '켜면 WhatsApp, 메일, 견적 문의의 자동 답장이 한꺼번에 멈춥니다(각 스위치는 그대로 둡니다). 새 글은 알림만 오고 사람이 답합니다. 홈페이지 채팅은 이 스위치와 상관없습니다.',
+    default: false,
+  },
   transfer_margin_guard_enabled: {
     label: 'transfer 최소마진 가드',
     desc: '켜면 transfer 결제가 추정원가×배수 미달 시 차단(협의). ⚠️ 원가모델=추정치 — 실 기사일당/연료 교체 후 권장.',
@@ -150,6 +165,22 @@ export async function getFailClosedRuntimeFlag(adminDb, key) {
     return data[key] === true;
   } catch (err) {
     console.warn('[runtime-flags] 외부 자동화 플래그 read 실패 → OFF:', err.message);
+    return false;
+  }
+}
+
+/**
+ * 켜는 스위치와 멈추는 스위치를 문서 하나에서 한 번에 읽는다(무캐시). 멈추는 스위치를 따로 읽어 뒤집으면, 못 읽었을 때 "안 멈춤"이 된다.
+ * 읽지 못했거나, 켜는 쪽이 true 가 아니거나, 멈추는 쪽이 꺼짐(false 또는 없음)이 아니면 모두 닫힘.
+ */
+export async function isOnAndNotStopped(adminDb, key, stopKey) {
+  if (!adminDb || RUNTIME_FLAG_KEYS[key]?.default !== false || !RUNTIME_FLAG_KEYS[stopKey]) return false;
+  try {
+    const snap = await adminDb.collection(COLLECTION).doc(DOC_ID).get();
+    const data = snap?.exists ? snap.data() || {} : {};
+    return data[key] === true && (data[stopKey] === undefined || data[stopKey] === false);
+  } catch {
+    console.warn('[runtime-flags] 외부 자동화 플래그 read 실패 → OFF');
     return false;
   }
 }

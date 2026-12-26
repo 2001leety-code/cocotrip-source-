@@ -90,8 +90,11 @@ function maskContacts(text) {
   return { found, masked: text.normalize('NFKC').replace(/[⟦⟧]/g, ' ').replace(CONTACT, value => `⟦${found.push(value)}⟧`) };
 }
 
-/** @returns {Promise<boolean>} true when a complete translation was stored */
-export async function storeKoreanTranslation({ db, messageId, text, createModel, now = Date.now, recordUsage = () => {} }) {
+/**
+ * storedText = what the inbox keeps of the message. A mail is kept as its first 200 characters, and text is the whole question.
+ * @returns {Promise<boolean>} true when a complete translation was stored
+ */
+export async function storeKoreanTranslation({ db, messageId, text, storedText = text, createModel, now = Date.now, recordUsage = () => {} }) {
   if (!needsKorean(text)) return false;
   try {
     const model = await createModel({ model: 'gemini-2.5-flash', systemInstruction: RULES,
@@ -107,7 +110,7 @@ export async function storeKoreanTranslation({ db, messageId, text, createModel,
     return await db.runTransaction(async tx => {
       const source = await tx.get(db.collection(EXTERNAL_INBOX_MESSAGES_COLLECTION).doc(messageId));
       // Never a translation without its message: it would outlive the retention of the original.
-      if (!source.exists || source.data().text !== text) return false;
+      if (!source.exists || source.data().text !== storedText) return false;
       tx.set(db.collection(INBOX_TRANSLATIONS).doc(messageId), { schemaVersion: 1, caseId: source.data().caseId, text: korean, createdAtMs: now() });
       return true;
     });
