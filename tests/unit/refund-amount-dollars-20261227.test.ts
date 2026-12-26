@@ -59,6 +59,7 @@ describe('내 예약의 환불 달러', () => {
     ['덜 받은 예약의 전액 취소는 받은 금액', { status: 'CANCELED', refundedAmount: 79650, refundedUSD: 59, receivedUSD: 58.6, refundPercent: 100 }, 58.6],
     ['더 받은 예약의 전액 취소도 받은 금액', { status: 'CANCELED', refundedAmount: 79650, refundedUSD: 59, receivedUSD: 59.4, refundPercent: 100 }, 59.4],
     ['PayPal 이 알려 온 누계가 있으면 그것', { status: 'REFUNDED', refundedKRWTotal: 75000, refundedUSDTotal: 55, refundedUSD: 59, refundPercent: 100, fullRefundProof: { refundIDs: ['R'] } }, 55],
+    ['배차 실패로 취소하고 손으로 보낸 돈은 원화만', { status: 'CANCELED', refundedKRW: 79650, refundPercent: 100, refundSource: 'manual' }, 0],
     ['비율을 모르면 받은 돈보다 많이 말하지 않는다', { status: 'CANCELED', refundedAmount: 79650, refundedUSD: 59, receivedUSD: 56 }, 56],
     ['취소하지 않은 예약', { status: 'CONFIRMED' }, 0],
   ])('%s', (_name, over, usd) => {

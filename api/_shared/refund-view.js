@@ -6,6 +6,7 @@ export function refundShownUSD(data) {
   if (!(shown.amountKRW > 0)) return 0;
   const seen = Number(data.refundedUSDTotal) || 0; // PayPal 이 알려 온 누계
   if (seen > 0) return seen;
+  if (data.refundSource === 'manual' && !data.fullRefundProof) return 0; // 운영자가 손으로 보낸 돈은 달러였는지 모른다 (메일과 같은 규칙)
   const paid = paidUSDShown(data);
   if (!shown.partial && (data.fullRefundProof || Number(data.refundPercent) === 100)) return paid;
   // refundedUSD 는 예약 금액으로 적힌 것이 있다(받은 돈과 다를 수 있는 QR 송금) → 받은 돈보다 많이 말하지 않는다.
