@@ -12,7 +12,7 @@ import { Timestamp } from 'firebase-admin/firestore';
 import { initAdminDb } from '../_shared/firebase-admin.js';
 import { isNotificationSuppressed } from '../_shared/preview-notification-policy.js';
 import { notifyOperatorLong } from '../_shared/operator-alerts.js';
-import { getUsdToKrwRaw } from '../_exchange-rate.js';
+import { getBooksRate } from '../_exchange-rate.js';
 import {
   aggregateMorningBriefing, kstYesterdayWindow, kstWeekStartMs, kstMonthStartMs,
 } from '../_shared/morningBriefingAggregate.js';
@@ -31,11 +31,11 @@ import { collectDateWatch } from '../_shared/dateWatch.js';
 import { isUnassigned } from './dispatch-reminder.js';
 import { collectOperatorTodo, groupOperatorTodo } from './operator-todo-reminder.js';
 import { isStuckPayment } from '../_shared/payment-settle.js';
-import { BOOKS_RATE_FLOOR } from '../../src/lib/booksRate.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const fmtUsd = (n) => `$${(Number(n) || 0).toFixed(2)}`;
-const fmtKrw = (usd, rate) => `₩${Math.round((Number(usd) || 0) * rate).toLocaleString()}`;
+/** " (₩133,910)". 실제 환율을 못 받은 날에는 원화를 지어내지 않고 비운다. */
+const krwNote = (usd, rate) => (rate ? ` (₩${Math.round((Number(usd) || 0) * rate).toLocaleString()})` : '');
 
 /** 실 epoch → KST 날짜 "2026-12-23". */
 function isoKST(ms) {
@@ -132,7 +132,7 @@ export function buildMessage(agg, rate, marketing, decisions, apiCost, failedSec
   const yesterday = [];
   if (revenue.count > 0) {
     const month = trends.month.count > 0 ? ` · 이번달 ${fmtUsd(trends.month.usd)}(${trends.month.count}건)` : '';
-    yesterday.push(`💰 어제 매출 <b>${fmtUsd(revenue.usd)}</b> · ${revenue.count}건 (${fmtKrw(revenue.usd, rate)})${month}`);
+    yesterday.push(`💰 어제 매출 <b>${fmtUsd(revenue.usd)}</b> · ${revenue.count}건${krwNote(revenue.usd, rate)}${month}`);
     yesterday.push(...Object.entries(byProduct).filter(([, v]) => v.count > 0).map(([k, v]) => `  · ${esc(k)} ${v.count}건 ${fmtUsd(v.usd)}`));
   }
   if (aiPlanner.paidCount > 0) yesterday.push(`🤖 AI 플래너 유료 <b>${aiPlanner.paidCount}건</b>`);
@@ -184,7 +184,7 @@ export function buildMessage(agg, rate, marketing, decisions, apiCost, failedSec
   const rest = [...((extra && extra.monthlyBooks) || [])]; // 📒 지난달 장부 (1일·8일, monthly-books.js)
   if (draftCount > 0) { rest.push(`🗂 SNS 글 초안 <b>${draftCount}건</b>`); decisionLink = true; }
   // AI 사용료는 $1 넘을 때만(몇 센트를 매일 적지 않는다).
-  if (apiCost && apiCost.totalUsd >= 1) rest.push(`💸 이번달 AI 사용료 <b>${fmtUsd(apiCost.totalUsd)}</b> (${fmtKrw(apiCost.totalUsd, rate)})`);
+  if (apiCost && apiCost.totalUsd >= 1) rest.push(`💸 이번달 AI 사용료 <b>${fmtUsd(apiCost.totalUsd)}</b>${krwNote(apiCost.totalUsd, rate)}`);
   if (failed.length) rest.push(`⚠️ 못 불러온 것: ${failed.map(esc).join(', ')} (0건이라는 뜻이 아니에요)`);
 
   if (quietYesterday && failed.length === 0) yesterday.unshift('어제는 새 예약·가입·문의·오류가 없었어요.');
@@ -292,8 +292,8 @@ export async function morningBriefingTask(options = {}) {
   // 마케팅 — graceful (네트워크).
   const marketing = await fetchMarketingMetrics(yStartMs, todayStartMs).catch((e) => ({ skipped: true, reason: (e && e.message) || 'error' }));
 
-  let rate = BOOKS_RATE_FLOOR;
-  try { const r = await getUsdToKrwRaw(); if (Number.isFinite(r) && r > 0) rate = r; } catch { /* fallback */ }
+  const realRate = await getBooksRate();
+  const rate = realRate ? realRate.krwPerUsd : null;
 
   const books = await booksRead; // 못 읽은 것은 "못 불러온 것" 에 남는다
   extra.monthlyBooks = books.lines;

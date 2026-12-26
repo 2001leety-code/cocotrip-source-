@@ -1,41 +1,35 @@
 /**
- * _exchange-rate.js — 환율 조회 공통 유틸
+ * _exchange-rate.js — 실제 환율(1달러에 몇 원) 조회
  *
- * 사용처: applyPromoCode, booking-processor, createPaypalOrder, daily-report
- * 비즈니스 로직:
- *   - getExchangeRate() — 풀 메타데이터 (source/fetchedAt 포함) + Firestore 6h 캐시
- *   - getUsdToKrw({cap}) — 쿠폰 보호용 cap 적용 — legacy
- *   - getUsdToKrwRaw() — 결제 KRW 환산용 — floor 1450 적용 (운영자 정책 2026-05-13)
+ * 관리자 매출·통계·손익·브리핑 화면의 "참고 원화"에만 쓴다. 손님에게 받는 값은 가격표 환율(_shared/exchange-rate.js)이다.
  *
- * 환율 정책 (운영자 결정 2026-05-13):
- *   - floor 1450 — live rate < 1450 → 1450 사용 (운영자 보호: USD 가격 underprice 방지)
- *   - 위로는 cap 없음 — live rate >= 1450 → live rate 그대로 (실시세 반영)
- *   - sanity max 2000 — fetch 오류로 비정상 spike (예: 5000) 차단
+ *   - getBooksRate()    — 관리자 화면용. 실제로 받은 환율과 받은 때. 믿을 환율이 없으면 null (화면은 달러만 보인다)
+ *   - getExchangeRate() — 텔레그램 /rate · /stats · 일일 보고용. 끝까지 못 받으면 가격표 환율에 source 'fallback-hardcoded'
+ *   - getUsdToKrw()     — 쿠폰 확인(applyPromoCode)용 숫자 하나
  *
- * API 호출 순서 (fallback chain):
- *   1. exchangerate-api.com (env EXCHANGE_RATE_API_KEY 사용 시 안정 — 1500 req/month 무료)
- *   2. exchangerate-api.com (open free tier, 키 없이)
- *   3. frankfurter.app (ECB 기반 무료, 평일만 갱신)
- *   4. Naver Finance scraping (의존성 없음, fragile)
- *   5. fallback hardcoded 1450 (마지막 안전망 — floor 와 동일)
+ * 2026-12-26 운영자 결정 "실제 환율로 바꿔": 2026-05-13 의 하한 1,450원을 없앴다. 그 하한은 실시간 환율로 달러 값을
+ *   만들던 때 결제를 지키려던 것이다. 2026-09-24 부터 손님 값은 고정 1,350원이라 매출의 원화만 크게 보이게 했다.
  *
- * 캐시:
- *   - Firestore `system/exchange_rate` 도큐먼트
- *   - TTL 6h (fetchedAt 비교)
- *   - 캐시 만료/조회 실패 시 외부 API 호출 → 캐시 갱신
+ * 받는 순서: exchangerate-api(키) → exchangerate-api(공개) → frankfurter(ECB) → 네이버 금융.
+ *   900~2,000원을 벗어난 값은 잘못 받은 것으로 보고 다음 곳에 묻는다.
+ * 모두 실패하면 마지막으로 받은 실제 환율(7일 안)을 받은 날짜와 함께 쓴다. 그것도 없으면 지어내지 않는다.
+ *
+ * 캐시: Firestore `system/exchange_rate`, 6시간.
  */
 
-import { BOOKS_RATE_FLOOR } from '../src/lib/booksRate.js';
+import { USD_TO_KRW } from './_shared/exchange-rate.js';
 
-// 운영자 정책 2026-05-13: floor 1450 (운영자 보호) + 위로는 실시세. sanity max 2000.
-// 이전 (5/13 PR #386): cap 1500 (실시세 cap 위로 못 올라감) — 1492.50 실시세 시점 cap 99.5% 소진.
-// 새 정책: live rate 가 1450 이하 (USD 강세 → KRW 약세 → 사용자 USD 가격이 underprice 보임) 만 floor 적용.
-//          1450 위 (KRW 약세 → USD 가격 자연스럽게 비싸짐) 는 실시세 그대로 — 운영자 입장 정상.
-const RATE_FLOOR = BOOKS_RATE_FLOOR;
-const RATE_SANITY_MAX = 2000;
-const FALLBACK_RATE = BOOKS_RATE_FLOOR;
+const RATE_MIN = 900;
+const RATE_MAX = 2000;
+const LAST_KNOWN_MAX_MS = 7 * 24 * 60 * 60 * 1000;
+const FALLBACK_SOURCE = 'fallback-hardcoded';
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6h
 const FETCH_TIMEOUT_MS = 4500;
+
+/** 1달러에 900~2,000원 사이의 숫자인가. 벗어나면 잘못 받은 값이다. */
+export function isRealRate(rate) {
+  return Number.isFinite(rate) && rate >= RATE_MIN && rate <= RATE_MAX;
+}
 
 // ── Firestore 캐시 ───────────────────────────────────────────────────────
 async function readCache() {
@@ -68,7 +62,6 @@ async function writeCache({ krwPerUsd, usdPerKrw, source, fetchedAt }) {
     if (!db) return;
     const ref = db.collection('system').doc('exchange_rate');
     // 급변 감지: 직전 캐시 rate 대비 3%+ 변화 시 운영자 알림 (가격·마케팅 타이밍 판단용).
-    // floor 1450/sanity 2000 은 결제 보호일 뿐 "급변 사실"은 안 알려줌 → 여기서 통지. throttle 로 dedup.
     try {
       const prev = await ref.get();
       const prevRate = prev.exists ? Number(prev.data()?.krwPerUsd) : 0;
@@ -175,7 +168,7 @@ async function fetchFromNaverFinance(timeout) {
 }
 
 // ── 메인 fetch (캐시 우선) ──────────────────────────────────────────────
-async function fetchFresh() {
+async function fetchFresh(cached) {
   const fetchers = [
     fetchFromExchangerateApiKeyed,
     fetchFromExchangerateApiOpen,
@@ -186,7 +179,7 @@ async function fetchFresh() {
   for (const fn of fetchers) {
     try {
       const result = await fn(FETCH_TIMEOUT_MS);
-      if (result && result.krwPerUsd > 0) {
+      if (result && isRealRate(result.krwPerUsd)) {
         const fetchedAt = new Date();
         const out = {
           krwPerUsd: result.krwPerUsd,
@@ -203,13 +196,10 @@ async function fetchFresh() {
     }
   }
 
-  // 모두 실패 → fallback
-  return {
-    krwPerUsd: FALLBACK_RATE,
-    usdPerKrw: 1 / FALLBACK_RATE,
-    source: 'fallback-hardcoded',
-    fetchedAt: new Date(),
-  };
+  // 모두 실패 → 마지막으로 받은 실제 환율. 받은 때를 그대로 넘겨 화면이 며칠 것인지 말할 수 있게 한다.
+  if (cached && isRealRate(cached.krwPerUsd) && Date.now() - cached.fetchedAt.getTime() <= LAST_KNOWN_MAX_MS) return cached;
+
+  return { krwPerUsd: USD_TO_KRW, usdPerKrw: 1 / USD_TO_KRW, source: FALLBACK_SOURCE, fetchedAt: new Date() };
 }
 
 /**
@@ -218,55 +208,32 @@ async function fetchFresh() {
  */
 export async function getExchangeRate() {
   const cached = await readCache();
-  if (cached && isCacheFresh(cached.fetchedAt)) {
+  if (cached && isCacheFresh(cached.fetchedAt) && isRealRate(cached.krwPerUsd)) {
     return cached;
   }
-  return fetchFresh();
+  return fetchFresh(cached);
 }
 
 /**
- * floor/sanity 정책 적용 — 운영자 결정 2026-05-13.
- * live rate < RATE_FLOOR (1450) → RATE_FLOOR 사용
- * RATE_FLOOR <= live rate <= RATE_SANITY_MAX → live rate 그대로
- * live rate > RATE_SANITY_MAX (2000) → fetch 오류로 간주 → FALLBACK_RATE
- *
- * @param {number} rate live rate (외부 API 또는 캐시)
- * @returns {number} 정책 적용 환율
+ * 관리자 화면의 참고 원화용 실제 환율. 실제로 받은 값이 없으면 null — 다른 숫자로 채우지 않는다.
+ * @returns {Promise<{ krwPerUsd: number, source: string, fetchedAt: Date } | null>}
  */
-export function applyRatePolicy(rate) {
-  if (!Number.isFinite(rate) || rate <= 0) return FALLBACK_RATE;
-  if (rate > RATE_SANITY_MAX) return FALLBACK_RATE; // 비정상 spike 차단
-  if (rate < RATE_FLOOR) return RATE_FLOOR;          // floor 적용
-  return rate;                                       // 실시세 그대로
-}
-
-/**
- * USD→KRW 환율 조회 (cap 적용 — legacy)
- * @param {{ cap?: number, timeout?: number }} opts
- * @returns {Promise<number>} 환율 (cap된 값)
- */
-export async function getUsdToKrw(opts = {}) {
-  const cap = opts.cap || RATE_SANITY_MAX; // mojibake guard 정책: nullish 대신 || (cap 은 항상 양수)
+export async function getBooksRate() {
   try {
-    const { krwPerUsd } = await getExchangeRate();
-    if (krwPerUsd && krwPerUsd > 0) return Math.min(applyRatePolicy(krwPerUsd), cap);
+    const { krwPerUsd, source, fetchedAt } = await getExchangeRate();
+    if (source !== FALLBACK_SOURCE && isRealRate(krwPerUsd)) return { krwPerUsd, source, fetchedAt };
+  } catch (e) {
+    console.warn('[exchange-rate] getBooksRate failed:', e.message);
+  }
+  return null;
+}
+
+/** 쿠폰 확인용 숫자 하나. 차터·투어 쿠폰은 가격표 환율을 따로 쓰므로 손님 값에는 닿지 않는다. */
+export async function getUsdToKrw() {
+  try {
+    return (await getExchangeRate()).krwPerUsd;
   } catch (e) {
     console.warn('[exchange-rate] getUsdToKrw failed:', e.message);
   }
-  return Math.min(FALLBACK_RATE, cap);
-}
-
-/**
- * USD→KRW 환율 조회 (booking-processor용 실제 환율 + floor 정책 적용).
- * 운영자 정책 2026-05-13: floor 1450 + 위로 실시세 그대로.
- * @returns {Promise<number>}
- */
-export async function getUsdToKrwRaw() {
-  try {
-    const { krwPerUsd } = await getExchangeRate();
-    if (krwPerUsd && krwPerUsd > 0) return applyRatePolicy(krwPerUsd);
-  } catch (e) {
-    console.warn('[exchange-rate] getUsdToKrwRaw failed:', e.message);
-  }
-  return FALLBACK_RATE;
+  return USD_TO_KRW;
 }

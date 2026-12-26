@@ -16,7 +16,7 @@ const notifyLong = vi.hoisted(() => vi.fn<(category: string, msg: string, opts?:
 vi.mock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => state.db }));
 vi.mock('../../api/_shared/operator-alerts.js', () => ({ notifyOperatorLong: notifyLong, notifyOperator: vi.fn(async () => ({ ok: true })) }));
 vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn(async () => undefined) }));
-vi.mock('../../api/_exchange-rate.js', () => ({ getUsdToKrwRaw: async () => 1450 }));
+vi.mock('../../api/_exchange-rate.js', () => ({ getBooksRate: async () => ({ krwPerUsd: 1450, source: 'test', fetchedAt: new Date() }) }));
 vi.mock('../../api/onboarding-coupons.js', () => ({ isOnboardingPromoOpen: () => true }));
 
 const { collectMonthlyBooks, monthlyBooksGaps, isBookedRide, isRefundUnclear, lastMonthOf, COST_FIELDS, READ_LIMIT, BOOKS_LIMIT_MS } = await import('../../api/_shared/monthly-books.js') as any;

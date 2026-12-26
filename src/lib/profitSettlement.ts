@@ -12,8 +12,6 @@
  *   값/계수/공식 변경 0 — coverage 목적.
  */
 
-import { BOOKS_RATE_FLOOR } from '@/lib/booksRate';
-
 /** 운영자 편집 가능한 건별 비용 (KRW). ProfitSettlement.tsx CostRow 와 동일. */
 export interface CostRow {
   overtimeKRW: number;
@@ -31,17 +29,12 @@ export const EMPTY_COST: CostRow = {
 };
 
 /**
- * USD→KRW 환율 폴백 (실시간 fetch 실패 시에만 사용).
- *
- * ⚠️ 정상 동작 시 ProfitSettlement 는 마운트 시 `/api/exchange-rate` 로 **실시간 환율**을 받아
- * 기본값을 채운다 (매출 대시보드 admin-sales / 결제 createPaypalOrder 와 동일 SSOT =
- * backend `api/_exchange-rate.js`). 이 상수는 그 fetch 가 실패했을 때의 안전망일 뿐.
- *
- * 값 1450 = 운영자 환율 정책 floor (`_exchange-rate.js` RATE_FLOOR / FALLBACK_RATE, 2026-05-13).
- * ❌ 출시 초기 잔재였던 stale 1380 으로 되돌리지 말 것 — 실시세·정책과 불일치해 두 화면이 다른
- * 환율을 보이는 drift 의 원인이었음 (2026-06-02 운영자 "환율은 실시간 아냐?" 지적으로 정정).
+ * 결제한 때의 원화도 환율도 적혀 있지 않아, 지금 환율로 어림해야 하는 예약인가.
+ * 실제 환율을 못 받은 날 이런 예약을 0원이나 지어낸 값으로 세지 않으려고 화면이 묻는다 (2026-12-26, 전에는 1,450원으로 채웠다).
  */
-export const DEFAULT_KRW_PER_USD = BOOKS_RATE_FLOOR;
+export function needsRate(b: { tourPriceUSD: number; amountKRW?: number; capturedExchangeRate?: number }): boolean {
+  return b.tourPriceUSD > 0 && !((b.amountKRW || 0) > 0) && !((b.capturedExchangeRate || 0) > 0);
+}
 
 /** enrichBooking 가 계산하는 건별 손익 파생값 (KRW). */
 export interface EnrichedFinancials {
@@ -66,7 +59,7 @@ export interface SettlementTotals {
  *
  * @param tourPriceUSD 투어가 (USD)
  * @param cost 건별 비용 (KRW). 미입력 시 EMPTY_COST.
- * @param exchangeRate USD→KRW 환율 폴백 (화면 라이브 환율 또는 DEFAULT_KRW_PER_USD).
+ * @param exchangeRate USD→KRW 환율 폴백 (화면이 받은 실제 환율). 못 받았으면 0 — 화면이 needsRate 로 가려야 한다.
  *   거래시점 값이 있을 때는 아래 옵션 인자가 우선하고 이 값은 무시된다.
  * @param capturedAmountKRW (옵션) capturePaypalOrder 가 저장한 실제 청구 KRW.
  *   있으면 USD×환율 재환산 없이 이 값을 그대로 revenueKRW 로 사용 (가장 정확).

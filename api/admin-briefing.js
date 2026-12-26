@@ -7,8 +7,7 @@
 import { verifyAdminToken } from './_shared/admin-auth.js';
 import { buildAdminCors, buildAdminJsonCors } from './_shared/cors.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
-import { getUsdToKrwRaw } from './_exchange-rate.js';
-import { BOOKS_RATE_FLOOR } from '../src/lib/booksRate.js';
+import { getBooksRate } from './_exchange-rate.js';
 import {
   aggregateMorningBriefing, kstYesterdayWindow, kstWeekStartMs, kstMonthStartMs,
 } from './_shared/morningBriefingAggregate.js';
@@ -62,10 +61,9 @@ export default async function handler(req, res) {
 
     const marketing = await fetchMarketingMetrics(yStartMs, todayStartMs).catch(() => ({ skipped: true, reason: 'error' }));
 
-    let rate = BOOKS_RATE_FLOOR;
-    try { const x = await getUsdToKrwRaw(); if (Number.isFinite(x) && x > 0) rate = x; } catch { /* fallback */ }
+    const rate = await getBooksRate();
 
-    return json(req, res, 200, { ...agg, unread, marketing, exchangeRate: rate, generatedAt: new Date().toISOString() });
+    return json(req, res, 200, { ...agg, unread, marketing, exchangeRate: rate ? rate.krwPerUsd : null, exchangeRateAt: rate && rate.fetchedAt ? new Date(rate.fetchedAt).toISOString() : null, generatedAt: new Date().toISOString() });
   } catch (e) {
     console.error('[admin-briefing]', e && e.message);
     return json(req, res, 500, { error: e && e.message });
