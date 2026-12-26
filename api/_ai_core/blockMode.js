@@ -139,14 +139,16 @@ const MOBILITY_WORDS = new RegExp([
   /(?:trouble|difficult(?:y|ies)?|problems?|pain)(?: with| in| when| while)? walking|walking (?:is |are )?(?:very |so |a bit |quite )?(?:difficult|hard|problem|issue|stick|cane|frame|painful)/,
   /(?:can ?not|can['’]?t|could ?n['’]?t|unable to|not able to|does ?n['’]?t|do ?n['’]?t|hard (?:for \w+ )?to|difficult (?:for \w+ )?to|struggles? to)(?: really)? (?:walk|climb|do stairs)|walks? (?:very |quite |a bit )?(?:slow|poorly)|(?:bad|weak|sore|injured) (?:knee|leg|hip|back|ankle|foot|feet)|(?:knee|hip|leg) (?:pain|problem|surgery|injury|replacement)/,
   /휠체어|목발|지팡이|보행기|보행 ?(?:이|에)? ?(?:힘|어려|불편|장애)|거동|장애(?:가|인)|(?:못|힘들게|불편하게|천천히만) ?[걷걸]/,
-  /(?:knee|leg|hip|back|ankle)s? (?:is|are|isn['’]?t|aren['’]?t) (?:\w+ )?(?:bad|weak|sore|good|great|strong|injured)|can only walk (?:for )?(?:a |\d)/,
-  /걷지(?:를|는|도)? ?(?:잘 ?)?못|걷(?:기(?:가|를|에|도)?|는 ?(?:게|건|것이|것은|것을|것도|거|데)(?:가|에)?) ?(?:너무 |많이 |좀 |조금 |아주 |매우 )?(?:힘|어려|불편|싫|아프)|걸을 ?수(?:가|는|도)? ?없|계단(?:을|은|도)? ?(?:못|힘|어려)|(?:무릎|다리|허리|발목|관절)(?:이|가|을|를|도|에)? ?(?:많이 |너무 |좀 |조금 |매우 )?(?:아프|아파|아픈|안 ?좋|불편|다[쳤치]|수술|약하|통증)/,
-  /車椅子|車いす|松葉杖|杖をつ|杖を使|歩行(?:器|が|に|困難)|歩け(?:な|ま?せん)|歩くこと(?:が|は)(?:でき(?:な|ま?せん)|難|困難)|歩く(?:の|こと)(?:が|は)(?:困難|大変|つら|辛|難し|苦手|遅|きつ)|(?:膝|ひざ|足|腰)(?:が|の)(?:悪|痛|弱|不自由|手術)/,
-  /轮椅|輪椅|拐杖|助行|行动不[便方]|行動不[便方]|(?:走路|步行|行走|腿脚|腿腳|腿)(?:有)?(?:困难|困難|不便|不方便|不好|很慢|吃力)|走不(?:动|動|远|遠|了(?:太|多|远|遠|路))|(?:不能|无法|無法|没法|不太能)(?:长时间|長時間|太多|多|久)?(?:走|步行|站)|膝(?:盖|蓋)(?:疼|痛|不好|受伤|受傷|手术|手術)/,
+  /(?:knee|leg|hip|back|ankle)s? (?:is|are|isn['’]?t|aren['’]?t) (?:\w+ )?(?:bad|weak|sore|good|great|strong|injured)|can only walk (?:for )?(?:a |\d)|(?:can ?not|can['’]?t) (?:do|handle|manage) (?:\w+ ){0,4}walking|(?:minimal|minimum|little|less|limited) walking|not (?:too |so )?much walking|no long walks?|(?:difficult\w*|trouble|problems?) with (?:stairs|steps|walking)|arthritis/,
+  /걷지(?:를|는|도)? ?(?:잘 ?)?못|걷(?:기(?:가|를|에|도)?|는 ?(?:게|건|것이|것은|것을|것도|거|데)(?:가|에)?) ?(?:너무 |많이 |좀 |조금 |아주 |매우 )?(?:힘|어려|불편|싫|아프)|걸을 ?수(?:가|는|도)? ?없|계단(?:을|은|도|이)? ?(?:많은 ?(?:곳|데)(?:은|는)? ?)?(?:못|힘|어려)|걷는 ?(?:거|것|걸)(?:은|를|을)? ?(?:최소|적게|줄)|(?:무릎|다리|허리|발목|관절)(?:이|가|을|를|도|에)? ?(?:많이 |너무 |좀 |조금 |매우 )?(?:아프|아파|아픈|안 ?좋|불편|다[쳤치]|수술|약하|통증)/,
+  /車椅子|車いす|松葉杖|杖をつ|杖を使|歩きたくな|階段(?:が|は)(?:苦手|つら|辛|きつ|無理)|歩く(?:の|こと)(?:は|が)無理|歩行(?:器|が|に|困難)|歩け(?:な|ま?せん)|歩くこと(?:が|は)(?:でき(?:な|ま?せん)|難|困難)|歩く(?:の|こと)(?:が|は)(?:困難|大変|つら|辛|難し|苦手|遅|きつ)|(?:膝|ひざ|足|腰)(?:が|の)(?:悪|痛|弱|不自由|手術)/,
+  /轮椅|輪椅|拐杖|助行|行动不[便方]|行動不[便方]|(?:走路|步行|行走|腿脚|腿腳|腿)(?:有)?(?:困难|困難|不便|不方便|不好|很慢|吃力)|走不(?:动|動|远|遠|了(?:太|多|远|遠|路))|不想走(?:太|很)?多|少走路|(?:不能|无法|無法|没法|不太能)(?:长时间|長時間|太多|多|久)?(?:走|步行|站)|膝(?:盖|蓋)(?:疼|痛|不好|受伤|受傷|手术|手術)/,
 ].map((r) => r.source).join('|'), 'i');
 // "걷는 데 문제 없어요", "can't walk past a bakery" 는 제약이 아니다. 문장마다 따로 본다.
 const WALKS_FINE = /\b(?:no|not (?:a|any)|without)(?: \w+)? (?:problems?|issues?|trouble|difficult(?:y|ies))|walk (?:past|by)|힘들지 ?않|불편하지 ?않|어렵지 ?않|문제 ?없|괜찮|問題(?:ない|ありません)|大丈夫|没问题|沒問題|不困难/i;
-const saysHardToWalk = (text) => String(text || '').split(/[.!?\n;。！？；]+/).some((s) => MOBILITY_WORDS.test(s) && !WALKS_FINE.test(s));
+// 휠체어·무릎처럼 분명한 말은 "짧은 거리는 괜찮아요"가 붙어도 제약이다.
+const CLEARLY_LIMITED = /wheel ?chair|crutch|knee|arthritis|휠체어|목발|지팡이|무릎|관절|車椅子|車いす|杖|膝|轮椅|輪椅|拐杖|膝盖/i;
+const saysHardToWalk = (text) => String(text || '').split(/[.!?\n;。！？；]+/).some((s) => CLEARLY_LIMITED.test(s) || (MOBILITY_WORDS.test(s) && !WALKS_FINE.test(s)));
 const UNSUITABLE_FOR_LIMITED = new Set(['wheelchair_user', 'severe_mobility_limitation', 'mobility_limited', 'mobility_impaired']);
 
 /**
@@ -164,6 +166,15 @@ export function coursesForGuest(blocks, { mobility, guestText = '' } = {}) {
   const fit = limited ? blocks.filter((b) => !listed(b).some((x) => UNSUITABLE_FOR_LIMITED.has(x))) : blocks;
   return foodCare ? fit.map(withoutNamedFood) : fit;
 }
+
+/** 가게를 정하지 못한 끼니를 손님에게 보여 주는 말. name 은 운영자가 찾아 고치는 표시라 그대로 둔다. */
+const FREE_MEAL = {
+  en: { lunch: 'Lunch: pick a place you like', dinner: 'Dinner: pick a place you like', cafe: 'Cafe: pick a place you like' },
+  ko: { lunch: '점심: 마음에 드는 곳을 고르세요', dinner: '저녁: 마음에 드는 곳을 고르세요', cafe: '카페: 마음에 드는 곳을 고르세요' },
+  ja: { lunch: '昼食：お好きなお店をお選びください', dinner: '夕食：お好きなお店をお選びください', cafe: 'カフェ：お好きなお店をお選びください' },
+  zh: { lunch: '午餐：请选择您喜欢的餐厅', dinner: '晚餐：请选择您喜欢的餐厅', cafe: '咖啡：请选择您喜欢的店' },
+};
+const freeMealLabel = (placeholder, language) => (FREE_MEAL[language] || FREE_MEAL.en)[/^verified_(lunch|dinner|cafe)$/.exec(String(placeholder))?.[1]] || '';
 
 /** 손님이 직접 쓴 글(특별 요청 + 수정 요청). */
 const guestTextOf = (userInput) => [userInput?.special_request, userInput?.revision?.note].filter((t) => typeof t === 'string').join('\n');
@@ -1638,7 +1649,7 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
           const placeholderType = bs.placeholder || 'venue';
           const addrShort = String(bs.address || area || '').split(' ').slice(0, 2).join(' ') || area;
           resolvedName = `[추천 ${placeholderType} - ${addrShort}]`;
-          resolvedDisplay = resolvedName;
+          resolvedDisplay = freeMealLabel(placeholderType, language) || resolvedName; // 손님에게는 읽을 수 있는 말로
           placeholderSynthesizedCount++;
         }
       }
@@ -2387,7 +2398,7 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
           const placeholderType = bs.placeholder || 'venue';
           const addrShort = String(bs.address || dayCityKey || '').split(' ').slice(0, 2).join(' ') || dayCityKey;
           resolvedName = `[추천 ${placeholderType} - ${addrShort}]`;
-          resolvedDisplay = resolvedName;
+          resolvedDisplay = freeMealLabel(placeholderType, language) || resolvedName;
         }
       }
 

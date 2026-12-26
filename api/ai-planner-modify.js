@@ -33,7 +33,7 @@ import {
   matchFoodPlaceholder,
   markReturnToAirport,
 } from './_ai_core/blockMode.js';
-import { restaurantsForGuest } from './_shared/guest-food-care.js';
+import { restaurantsForGuest, savedGuestFood } from './_shared/guest-food-care.js';
 import { loadFoodIndex } from './_ai_core/geminiPipeline.js';
 import { backfillStopEndTimes, applyArrivalRestNote, applyDepartureMealNote } from './_ai_core/planPersister.js';
 import { stripDepartureMealExemptionIfMealAdded } from '../src/lib/departureMealNote.js';
@@ -691,9 +691,7 @@ export default async function handler(req, res) {
     let foodIndex = [];
     try { foodIndex = await loadFoodIndex(); } catch {}
     // 2026-12-26: 새로 넣는 식당은 손님이 글로 적은 알레르기와 빼 달라고 한 곳을 지킨다(처음 만들 때와 같은 목록).
-    const intent = planData.planner_intent_v1 || {};
-    const avoidStopNames = Array.isArray(intent.revision?.avoidStopNames) ? intent.revision.avoidStopNames : [];
-    const guestText = [planData.input?.special_request || intent.specialRequest, intent.revision?.note].filter((t) => typeof t === 'string').join('\n');
+    const { guestText, avoidStopNames } = savedGuestFood(planData);
     const pickFrom = restaurantsForGuest(foodIndex, guestText, avoidStopNames);
 
     // ── apply mutator

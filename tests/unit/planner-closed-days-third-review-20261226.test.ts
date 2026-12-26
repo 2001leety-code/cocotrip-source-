@@ -17,6 +17,7 @@ import { fixClosedStops, warnClosedStops } from '../../api/_ai_core/closedStops.
 import { enforceOpenCourses, tripDate, withoutNamedFood } from '../../api/_ai_core/courseCalendar.js';
 import { runRouteEnrichment } from '../../api/_ai_core/postResponsePipeline.js';
 import { runDuplicateStopGate } from '../../api/_ai_core/finalItineraryGate.js';
+import { savedGuestFood } from '../../api/_shared/guest-food-care.js';
 import { normalizeRevisits } from '../../api/_ai_core/revisitPolicy.js';
 import { closedReason, koreanDate } from '../../api/_shared/place-hours.js';
 
@@ -55,12 +56,15 @@ describe('1~2. 손님이 적은 음식 조건은 식당을 고르는 모든 곳�
     expect(left(text)).not.toContain(gone);
     expect(left(text)).toContain('두부집');
   });
-  it.each(['We love seafood and pork BBQ', 'No allergies. We love seafood', 'No spicy food. We love seafood', '해산물 좋아해요. 박물관은 빼주세요', '알레르기는 없어요. 돼지고기랑 회 좋아해요', '不吃辣，喜欢海鲜和烤肉', '没有过敏，喜欢吃海鲜', '豚肉が大好き', "We don't need halal food", 'Not vegetarian, we eat everything', '알레르기 없음'])('%s → 아무 가게도 빼지 않는다', (text) => {
+  it.each(['We love seafood and pork BBQ', 'No allergies. We love seafood', 'No spicy food. We love seafood', '해산물 좋아해요. 박물관은 빼주세요', '알레르기는 없어요. 돼지고기랑 회 좋아해요', '不吃辣，喜欢海鲜和烤肉', '没有过敏，喜欢吃海鲜', '豚肉が大好き', "We don't want to miss the fish market", "We can't wait to eat pork soup", '박물관 빼주시고 해산물 식당 넣어주세요', '가리는 거 없이 다 잘 먹어요. 특히 해산물', "We don't need halal food", 'Not vegetarian, we eat everything', '알레르기 없음'])('%s → 아무 가게도 빼지 않는다', (text) => {
     expect(left(text)).toHaveLength(4);
   });
   it.each([
     ["I can't have seafood", '자갈치 해산물'], ['My son cannot have shrimp or crab, he gets hives', '자갈치 해산물'], ['We do not like seafood', '자갈치 해산물'], ['회를 못 먹어요', '자갈치 해산물'], ['魚が苦手', '자갈치 해산물'], ['忌口海鲜', '자갈치 해산물'],
     ['No allergies except shrimp', '자갈치 해산물'], ['We love pork but my wife is allergic to fish', '자갈치 해산물'], ['새우, 게, 땅콩 알레르기가 있어요', '자갈치 해산물'], ['알레르기는 없지만 새우는 안 먹어요', '자갈치 해산물'],
+    // 못 먹는다는 말투를 하나씩 알아듣지 못해도 지킨다 — 좋아한다고 말하지 않은 재료는 뺀다.
+    ['Allergies:\n- shrimp\n- peanuts', '자갈치 해산물'], ['아이가 알레르기가 있어요. 새우랑 게요.', '자갈치 해산물'], ['过敏原：\n海鲜', '자갈치 해산물'], ['Any food except shellfish is fine', '자갈치 해산물'], ['海鮮以外は大丈夫です', '자갈치 해산물'], ['해산물 빼고 다 잘 먹어요', '자갈치 해산물'], ['seafood makes me sick', '자갈치 해산물'],
+    ['We eat everything except pork', '돼지국밥집'], ['돼지고기는 안 됩니다', '돼지국밥집'], ['돼지고기는 피해주세요', '돼지국밥집'], ['除了猪肉什么都可以', '돼지국밥집'], ['pork is not allowed for us', '돼지국밥집'],
     ['egg-free please', '계란집'], ["I don't eat red meat", '돼지국밥집'], ['pescatarian', '돼지국밥집'],
   ])('%s → %s을 고르지 않는다', (text, gone) => { expect(left(text)).not.toContain(gone); expect(left(text)).toContain('두부집'); });
   it.each(['Muslim couple', 'Muslim family, need prayer room', '穆斯林', '무슬림이에요', "I don't eat meat"])('%s → 근거가 없는 가게는 고르지 않는다', (text) => { expect(left(text)).toEqual([]); });
@@ -75,6 +79,11 @@ describe('1~2. 손님이 적은 음식 조건은 식당을 고르는 모든 곳�
     await route(plan, { area: 'busan', regions: ['busan'], date: '2027-04-06', special_request: '새우 알레르기가 있어요' }, { blockMode: false, avoidStopNames: ['지난번 그 집'] });
     expect(names(plan.days[0].stops)).toContain('밥집');
     expect(names(plan.days[0].stops)).not.toContain('새우 전문점');
+  });
+  it('저장된 플랜을 고칠 때도 손님이 적은 글과 빼 달라고 한 곳을 읽는다', () => {
+    const saved = { input: { specialRequest: '새우 알레르기', planner_intent_v1: { specialRequest: '새우 알레르기', revision: { note: 'no pork', avoidStopNames: ['자갈치시장'] } } } };
+    expect(savedGuestFood(saved)).toEqual({ guestText: '새우 알레르기\nno pork', avoidStopNames: ['자갈치시장'] });
+    expect(savedGuestFood({})).toEqual({ guestText: '', avoidStopNames: [] });
   });
   it('겹치는 식당을 바꿀 때도 고를 수 있는 목록에서만 고른다', () => {
     const vegan = (name: string, lat: number) => ({ name, city: 'seoul', cuisine: 'Vegan', tag: 'vegan', dietary_claim: 'vegan', verification_status: 'vegan_restaurant', rating: 4, lat, lng: 126.98 });
@@ -92,6 +101,7 @@ describe('적은 조건 때문에 고를 식당이 모자라도 일정은 나간
     const plan = expandBlocksToItinerary({ day_selections: ['A', 'B', 'C'].map((block_id, i) => ({ day: i + 1, block_id })) }, ['A', 'B', 'C'].map(block),
       { startDate: '2027-04-13', language: 'en', foodIndex: [halal], dietPrefs: [], area: 'seoul', special_request: 'Halal only' }) as Plan;
     expect(plan.days.flatMap((d) => names(d.stops)).filter((n) => n === '하나뿐인 할랄')).toHaveLength(1);
+    expect(plan.days[1].stops.find((s) => s.category === 'food')!.display_name).toBe('Lunch: pick a place you like'); // 손님에게 "[추천 verified_lunch …]" 를 보이지 않는다
     expect(runDuplicateStopGate(plan)).toMatchObject({ ok: true });
     expect(runDuplicateStopGate({ days: [1, 2].map((day) => ({ day, city: 'seoul', stops: [food('같은 집', '12:00')] })) }).ok).toBe(false);
   });
@@ -108,7 +118,7 @@ describe('적은 조건 때문에 고를 식당이 모자라도 일정은 나간
 describe('3. 걷기 힘들다는 말', () => {
   const blocks = [{ id: 'HIKE', stops: [], unsuitable_for: ['mobility_limited'] }, { id: 'CITY', stops: [] }];
   const kept = (guestText: string) => (coursesForGuest(blocks, { guestText }) as Array<{ id: string }>).map((b) => b.id);
-  it.each(['어머니가 오래 걷지 못하세요', '오래 걸을 수 없어요', '할머니가 잘 걷지 못합니다', '무릎이 안 좋으세요', '걷는 게 불편해요', "Mom can't walk long distances", 'My father walks slowly', 'She is not able to walk far', 'bad knees', '母は長く歩けません', '足が悪いです', '妈妈走路不方便', '腿脚不好', '腿不好', 'My knees are bad', 'She can only walk 10 minutes', '많이 걷는 건 힘들어요'])('%s', (text) => {
+  it.each(['어머니가 오래 걷지 못하세요', '오래 걸을 수 없어요', '할머니가 잘 걷지 못합니다', '무릎이 안 좋으세요', '걷는 게 불편해요', "Mom can't walk long distances", 'My father walks slowly', 'She is not able to walk far', 'bad knees', '母は長く歩けません', '足が悪いです', '妈妈走路不方便', '腿脚不好', '腿不好', 'My knees are bad', 'She can only walk 10 minutes', '많이 걷는 건 힘들어요', 'Wheelchair user, but short walks are no problem', '무릎이 안 좋은데 짧은 거리는 괜찮아요', 'minimal walking please', '계단이 많은 곳은 힘들어요', '階段が苦手', '不想走太多路'])('%s', (text) => {
     expect(kept(text)).toEqual(['CITY']);
   });
   it.each(['걷기 좋아해요', '걷고 싶어요', 'We love walking', '散歩が好きです', '喜欢走路', 'We have no problem walking', 'We have no mobility issues', "We can't walk past a bakery", '걷기 힘들지 않아요', '不能长时间坐车'])('%s → 조건이 아니다', (text) => { expect(kept(text)).toEqual(['HIKE', 'CITY']); });
