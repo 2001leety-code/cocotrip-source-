@@ -449,6 +449,9 @@ async function sendRefundMail({ ref, id, booking, request }) {
   try {
     const { subject, html, text } = buildManualPaymentEmail('refunded', {
       bookingRef: booking.bookingRef || id, refundedKRW: (request.finish || {}).refundedAmount,
+      // 끝난 환불이 이 금액과 같은 것을 본 뒤에만 여기 온다. 직접 보낸 돈(QR)은 받은 금액이 다를 수 있어 원화만 적는다.
+      refundedUSD: paidByHand(booking) ? null : (wantedMinor(booking, request) || 0) / 100,
+      bookerName: booking.bookerName,
       refundReason: booking.canceledReason || null, language: booking.language || 'en',
     });
     await sendEmail({ to, subject, html, text });

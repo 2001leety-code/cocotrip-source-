@@ -33,6 +33,7 @@ const dispatchCancel = () => call({ action: 'dispatch-cancel', cancelCategory: '
 const done = { ok: true, final: true, refund: { id: 'RF-1', status: 'COMPLETED' } };
 const waiting = { ok: true, final: false, pending: true, refund: { id: 'RF-1', status: 'PENDING' } };
 const subject = () => (h.mail.mock.calls as any[]).at(-1)?.[0].subject;
+const mailText = () => (h.mail.mock.calls as any[]).at(-1)?.[0].text;
 
 beforeEach(() => {
   vi.useRealTimers();
@@ -171,6 +172,7 @@ describe('끝나지 않은 환불을 끝났다고 하지 않는다', () => {
     h.db.__patch(PENDING, { status: 'CONFIRMED', manualRefundSent: null }); h.db.__patch(BOOKING, { status: 'CONFIRMED' });
     await partial(50000);
     expect(subject()).toContain('환불 완료');
+    expect(mailText()).toContain('$34.97 (약 ₩50,000)'); // PayPal 에 청한 달러(100 × 50,000 ÷ 143,000)
   });
 
   it('결제 번호가 없는 예약의 배차 취소는 아직 송금 전이라 "환불 진행 중"', async () => {

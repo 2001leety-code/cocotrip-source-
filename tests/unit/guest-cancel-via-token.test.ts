@@ -22,7 +22,7 @@ vi.mock('../../api/_shared/telegram-throttle.js', () => ({ throttledTelegramAler
 vi.mock('../../api/_shared/notify.js', () => ({ notify: vi.fn(async () => ({ ok: true })) }));
 vi.mock('../../api/_shared/operator-alerts.js', () => ({ notifyOperator: vi.fn(async () => ({ ok: true })) }));
 vi.mock('../../api/_send-email.js', () => ({ sendEmail: (args: any) => sendEmailSpy(args) }));
-vi.mock('../../api/_shared/manual-payment-emails.js', () => ({ buildManualPaymentEmail: () => ({ subject: 's', html: '', text: '' }) }));
+vi.mock('../../api/_shared/manual-payment-emails.js', () => ({ buildManualPaymentEmail: (_kind: string, b: any) => ({ subject: 's', html: '', text: `usd=${b.refundedUSD} krw=${b.refundedKRW}` }) }));
 vi.mock('../../api/_shared/pricing.js', () => ({ productDisplayLabel: (x: string) => x }));
 vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn() }));
 vi.mock('firebase-admin/firestore', () => ({ FieldValue: FakeFieldValue }));
@@ -102,6 +102,7 @@ describe('guest cancel — existing refund path', () => {
     expect(verifyUserTokenSpy).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(sendEmailSpy).toHaveBeenCalledTimes(1));
     expect((sendEmailSpy.mock.calls[0][0] as any).to).toBe('guest@x.com');
+    expect((sendEmailSpy.mock.calls[0][0] as any).text).toBe(`usd=${Number(doc.amountUSD)} krw=${doc.amountKRW}`); // 낸 돈이 달러와 원화 모두 그대로 적힌다
 
     const again = await cancel({ bookingID: ID, manageToken });
     expect(again.statusCode).toBe(401);
