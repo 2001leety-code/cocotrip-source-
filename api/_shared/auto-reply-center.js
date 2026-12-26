@@ -248,6 +248,6 @@ export async function readAutoReply(db, messageId) {
   }
   return { status: ['waiting', 'answering', 'sending', 'sent', 'unknown', 'failed', 'handed'].includes(row.status) ? row.status : 'unknown',
     text: typeof row.text === 'string' ? row.text.slice(0, 4000) : '', textKo: typeof row.textKo === 'string' ? row.textKo.slice(0, 8000) : '',
-    language: LANGUAGES.includes(row.language) ? row.language : 'en', needsStaff: row.needsStaff === true, personal: own.personal === true,
+    language: LANGUAGES.includes(row.language) ? row.language : '', needsStaff: row.needsStaff === true, personal: own.personal === true,
     atMs: Number.isSafeInteger(row.updatedAtMs) ? row.updatedAtMs : 0 };
 }

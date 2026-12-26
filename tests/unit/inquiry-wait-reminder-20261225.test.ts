@@ -398,6 +398,14 @@ describe('손님 문의가 아닌 것', () => {
     expect(await w.at(NOON + 20 * MIN)).toMatchObject({ ok: true, code: 'REMINDED' });
     expect(/확인하지 못/.test(w.said()[0].body)).toBe(unsure);
   });
+  it('관리 화면에서 보낸 답을 봇의 답으로 잘못 고르지 않는다: 늦게 들어온 추가 글도 알린다', async () => {
+    const { id } = w.mail('m1', NOON);
+    w.mail('m2', NOON + 2 * MIN + 2000, { receivedAtMs: NOON + 5 * MIN });
+    w.records.set(`whatsapp_auto_replies/${id}`, { status: 'unknown', sentMessageId: '', sendingAtMs: NOON + 2 * MIN, needsStaff: true });
+    w.reply('email', id, 'provider_accepted', NOON + 3 * MIN);
+    w.threads.get('thread1')!.push({ id: 'bot1', labelIds: ['SENT'], at: NOON + 2 * MIN + 10_000 }, { id: 'console', labelIds: ['SENT'], at: NOON + 3 * MIN });
+    expect(await w.at(NOON + 20 * MIN)).toMatchObject({ ok: true, code: 'REMINDED' });
+  });
   it('표시로 봇의 답을 알아보면 사람의 답은 그대로 센다. "Auto-Submitted: no" 는 사람의 글이다', async () => {
     const { id } = w.mail('m1', NOON);
     w.mail('m2', NOON + 5 * MIN);

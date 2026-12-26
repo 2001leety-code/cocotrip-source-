@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
-import { AUTO_CHANNELS, alertStuckAutoReplies, buildAutoReplyAlert, channelOpen, readAutoReply } from '../../api/_shared/auto-reply-center.js';
+import { AUTO_CHANNELS, alertStuckAutoReplies, buildAutoReplyAlert, channelOpen, clearUnsentReplies, readAutoReply } from '../../api/_shared/auto-reply-center.js';
 import { EMAIL_HELLO, EMAIL_NOTICE, guestQuestion, mailText, refusedByMail, senderProven } from '../../api/_shared/email-auto-reply.js';
 import { answerNewMailsTask, companyGmailInboxSweepsTask } from '../../api/_crons/company-gmail-inbox-sweep.js';
 import { externalInboxEventAllowed } from '../../api/_crons/owner-notification-sweep.js';
@@ -421,6 +421,21 @@ describe('no loop, no second voice', () => {
     await context.answer();
     expect(context.box.sent).toHaveLength(1);
     expect(context.rows()).toMatchObject([{ status: 'unknown', needsStaff: true }]);
+    // Its words go after 7 days, and the state stays.
+    context.advance(7 * 86_400_000 - 60_000);
+    expect(await clearUnsentReplies({ db: context.db, now: context.now })).toEqual({ cleared: 0 });
+    expect(context.rows()[0].text).toContain('WiFi');
+    context.advance(120_000);
+    expect(await clearUnsentReplies({ db: context.db, now: context.now })).toEqual({ cleared: 1 });
+    expect(context.rows()).toMatchObject([{ status: 'unknown', needsStaff: true, text: '', textKo: '', language: '', entries: [] }]);
+  });
+  it('a reply that went out keeps its words after 7 days', async () => {
+    const context = setup();
+    context.box.add();
+    await context.run();
+    context.advance(8 * 86_400_000);
+    expect(await clearUnsentReplies({ db: context.db, now: context.now })).toEqual({ cleared: 0 });
+    expect(context.rows()).toMatchObject([{ status: 'sent', text: expect.stringContaining('WiFi') }]);
   });
 });
 
@@ -450,8 +465,11 @@ describe('a name in Korean, Japanese or Chinese looks like any other word', () =
     expect(isOwnName('환불요청', '김하나')).toBe(false);
     expect(isOwnName('Grace', '')).toBe(false);
     expect(isOwnName('- G. Park,', 'G Park')).toBe(true);
+    expect(isOwnName('g.park', 'G Park')).toBe(false);
+    expect(isOwnName('grace.p', 'Grace P')).toBe(false);
+    expect(isOwnName('- Mary-Jane', 'Mary-Jane Watson')).toBe(true);
     expect(isOwnName("Grace O'Neil", "Grace O'Neil")).toBe(true);
-    for (const contact of ['@grace_park', 'grace_park', 'grace.park', 'grace/park', '#grace', 'Grace: Park', 'Ｇｒａｃｅ＿Park']) expect(isOwnName(contact, 'Grace Park')).toBe(false);
+    for (const contact of ['@grace_park', 'grace_park', 'grace.park', 'grace/park', '#grace', 'g.park', 'grace-park', 'grace.p', 'Grace: Park', 'Ｇｒａｃｅ＿Park']) expect(isOwnName(contact, 'Grace Park')).toBe(false);
   });
 });
 
