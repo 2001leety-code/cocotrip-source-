@@ -50,8 +50,8 @@ export function createClock(isStill: () => boolean): Clock {
   const running = new Set<(t: number) => void>();
 
   const tick = (now: number) => {
-    // 탭이 가려졌다 돌아와도 한 번에 건너뛰지 않는다.
-    time += Math.min(0.05, Math.max(0, (now - last) / 1000));
+    // 탭이 가려졌다 돌아와도 한 번에 건너뛰지 않는다. 느린 폰에서 그림이 드문드문 그려져도 걸리는 시간은 늘어나지 않는다.
+    time += Math.min(0.25, Math.max(0, (now - last) / 1000));
     last = now;
     for (const run of [...running]) run(time);
     frame = running.size > 0 && !closed ? requestAnimationFrame(tick) : 0;

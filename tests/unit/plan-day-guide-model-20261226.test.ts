@@ -7,7 +7,7 @@ import { projectPublicPlan } from '../../src/lib/publicPlanProjection.js';
 import { planForGuest } from '../../api/_shared/diet-dishes.js';
 import { GUIDE_COPY, placeWhisper } from '../../src/pages/PlanDetailPage/guide/copy';
 import { naverHref } from '../../src/pages/PlanDetailPage/guide/mapLinks';
-import { buildGuidePlan, formatGuideTime, pickStartDay, plainText, shortName } from '../../src/pages/PlanDetailPage/guide/model';
+import { buildGuidePlan, formatGuideTime, hasStreetNumber, pickStartDay, plainText, shortName } from '../../src/pages/PlanDetailPage/guide/model';
 import type { GuideLang, GuidePlan } from '../../src/pages/PlanDetailPage/guide/types';
 import type { PlanDocument } from '../../src/pages/PlanDetailPage/types';
 import en from '../../src/i18n/locales/en.json';
@@ -64,7 +64,14 @@ describe('하루의 모양', () => {
   it('그날 숙소의 주소를 알면 여행 전체에 하나 적힌 다른 도시 주소를 쓰지 않는다', () => {
     const busan = stay({ name: 'Fake Bay Hotel', display_name: 'Fake Bay Hotel', address: '부산 해운대구 가짜로 1' });
     const made = guide({ ...planOf([dayOf([palace(), busan], { last_to_lodging: taxiFromStay })]), input: { ...(full as Any).input, hotel_address: '서울 중구 가짜대로 9' } } as never);
-    expect(made.days[0].home!.place).toMatchObject({ name: 'Fake Bay Hotel', nameKo: '부산 해운대구 가짜로 1', addressKo: '부산 해운대구 가짜로 1' });
+    expect(made.days[0].home!.place).toMatchObject({ name: 'Fake Bay Hotel', nameKo: '부산 해운대구 가짜로 1', addressKo: '부산 해운대구 가짜로 1', lat: null, lng: null }); // 길 자료의 좌표는 서울 명동이라 버린다
+  });
+
+  it('그날 숙소 주소가 동네까지만이면 같은 동네의 번지로 채운다', () => {
+    const home = (hotel: string) => guide({ ...planOf([dayOf([palace(), stay({ name: 'Fake Inn', display_name: 'Fake Inn', address: '서울 중구 명동2가' })], { last_to_lodging: taxiFromStay })]), input: { ...(full as Any).input, hotel_address: hotel } } as never).days[0].home!.place;
+    expect(home('서울 중구 명동2가 12-3')).toMatchObject({ addressKo: '서울 중구 명동2가 12-3', lat: 37.5635 });
+    expect(home('부산 해운대구 가짜로 1').addressKo).toBe('서울 중구 명동2가');
+    for (const [address, found] of [['서울 중구 명동2가', false], ['서울 중구 을지로3가', false], ['서울 중구 명동2가 12-3', true], ['서울 종로구 사직로 161', true], ['서울 강남구 테헤란로8길 5', true], ['부산 중구 가짜동 3번지', true], ['서울 마포구 양화로 45 가짜호텔', true]] as const) expect(hasStreetNumber(address), address).toBe(found);
   });
 
   it('공항은 airport 이고 그날은 돌아가는 길이 없다', () => {

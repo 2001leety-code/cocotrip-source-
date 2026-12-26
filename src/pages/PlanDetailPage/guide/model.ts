@@ -324,6 +324,17 @@ function pointOf(lat: unknown, lng: unknown): { lat: number; lng: number } | nul
   return typeof lat === 'number' && typeof lng === 'number' && lat >= 32 && lat <= 39.5 && lng >= 123.5 && lng <= 132.5 ? { lat, lng } : null;
 }
 
+/** 기사님이 찾아갈 수 있는 번지까지 있는 주소인가. "명동2가", "을지로3가"의 숫자는 번지가 아니다. */
+export const hasStreetNumber = (address: string) => /(?:로|길|동|가|리)\s*\d+(?:-\d+)*(?![\d가-힣-])|\d번지/.test(address);
+// 도시의 대략의 네모(위도 둘, 경도 둘). 숙소 주소와 길 자료의 좌표가 서로 다른 도시인지만 본다.
+const CITY_BOX: [RegExp, number, number, number, number][] = [
+  [/^서울/, 37.4, 37.72, 126.75, 127.2], [/^부산/, 34.85, 35.42, 128.7, 129.35], [/^제주/, 33, 34.1, 126, 127.1], [/^인천/, 36.9, 38, 124.5, 126.85], [/^대구/, 35.6, 36.35, 128.3, 128.8],
+];
+const sameCity = (point: { lat: number; lng: number } | null, address: string | null) => {
+  const box = point && address && CITY_BOX.find(([city]) => city.test(address));
+  return box && point && (point.lat < box[1] || point.lat > box[2] || point.lng < box[3] || point.lng > box[4]) ? null : point;
+};
+
 // 식이를 말하는 글("matched to diet" 같은 코스 글 포함).
 const DIET_TALK = /halal|haram|muslim|vegan|vegetarian|plant[- ]based|allerg|gluten|dietary|\bdiets?\b|할랄|무슬림|비건|채식|알레르기|알러지|글루텐|식이\s?(?:제약|제한|조건|요법|선호)|ハラール|ハラル|ムスリム|ヴィーガン|ビーガン|ベジタリアン|アレルギー|グルテン|食事制限|清真|穆斯林|纯素|純素|素食|过敏|過敏|麸质|饮食(?:偏好|要求|限制)/i;
 // 음식 주의는 글에서 찾아내지 않는다. 낱말과 재료 이름으로 골라 보니 늘 놓치는 말이 있었고, 그때 추천과 주문 문구가 주의보다 앞에 섰다(검사 여섯 번).
@@ -434,8 +445,11 @@ function buildStay(stop: Raw, day: Raw, input: Raw, leg: Raw, lang: GuideLang): 
   const byCity = raw(input.hotelByCity)[String(day.city || '').trim().toLowerCase()];
   const known = !CENTER_ANCHOR.test(String(leg.anchor_source || ''));
   const anchor = known ? leg.anchor_label : '';
-  const point = pointOf(stop.lat, stop.lng) || (known ? pointOf(leg.anchor_lat, leg.anchor_lng) : null);
-  const address = koreanAddress(stop.address, lodging.address);
+  // 그날 주소가 동네까지만이면, 같은 동네로 시작하는 여행 전체 숙소 주소에서 번지를 채운다.
+  const today = koreanAddress(stop.address, lodging.address);
+  const typed = koreanAddress(input.hotel_address);
+  const address = today && typed && !hasStreetNumber(today) && typed.startsWith(today) ? typed : today;
+  const point = pointOf(stop.lat, stop.lng) || (known ? sameCity(pointOf(leg.anchor_lat, leg.anchor_lng), address) : null);
   // 여행 전체에 하나 적힌 숙소는 다른 도시의 것일 수 있다: 그날 주소를 알면 쓰지 않는다(기사님 종이에 두 도시가 함께 보이지 않게).
   const wholeTrip = address ? '' : firstText(input.hotel_address, input.recommended_zone_address);
   const named = displayName(stop, lang) || firstText(lodging.name, lodging.address, byCity, wholeTrip, anchor, address);

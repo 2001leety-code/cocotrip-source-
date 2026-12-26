@@ -7,6 +7,7 @@ import { GUIDE_BIG_WORDS, GUIDE_COPY, placeWhisper } from './copy';
 import { BEAT, EASE, createClock, make, mix, setStyle } from './engine';
 import { bookIcon, icon, ringPath, type IconName } from './icons';
 import { naverHref } from './mapLinks';
+import { hasStreetNumber } from './model';
 import { FONT, STAGE_W as W, fitText, makeCard, mixRect, slotLabelSize, slotRect, textWidth, type Card, type Rect } from './paper';
 import { createStamps, createTrail, readOwnPhoto, removeOwnPhoto, shrinkPhoto, writeOwnPhoto } from './store';
 import type { GuideLeg, GuidePhoto, GuidePlace, GuidePlan } from './types';
@@ -197,6 +198,11 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
     return b;
   }
   const rise = (n: HTMLElement, wait = 0) => tween(0.5, (u) => setStyle(n, { transform: `translateY(${(1 - u) * 150}px)` }), EASE.in, wait);
+  /** 길 화면의 아래 단추들. last() 는 읽는 순서를 종이 뒤로 돌려놓는다. */
+  const goButtons = (maps: HTMLElement | null, go: HTMLElement) => ({
+    ready: Promise.all([maps ? rise(maps) : null, rise(go, BEAT / 4)]),
+    last: () => { if (maps) ui.appendChild(maps); ui.appendChild(go); },
+  });
 
   // ── 1 하루 수첩 ──
   const rectOf = (i: number) => slotRect(i, count(), H);
@@ -340,7 +346,7 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
   };
   const modeWord = (leg: GuideLeg) => ({ walk: copy.walk, transit: copy.ride, ride: copy.takeTaxi, driver: copy.driverTakesYou, train: copy.trainWord, none: copy.noRoute })[leg.mode];
   /** 숙소는 번지까지 아는 주소일 때만. 동네 이름만 보이면 기사님이 갈 수 없다. */
-  const hasTaxiCard = (p: GuidePlace) => Boolean(p.nameKo) && Boolean(p.addressKo) && (p.kind !== 'stay' || /\d/.test(p.addressKo!));
+  const hasTaxiCard = (p: GuidePlace) => Boolean(p.nameKo) && Boolean(p.addressKo) && (p.kind !== 'stay' || hasStreetNumber(p.addressKo!));
 
   const hereButton = (i: number, place: GuidePlace) => redButton({ label: copy.tapWhenThere, name: copy.imHere, thumb: place, flag: true, spoken: `${copy.imHere}. ${place.name}`, run: () => arrive(i) });
 
@@ -438,23 +444,24 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
       const fit = fitText(word, { font: FONT.lato, width: 226, height: 44, max: 24, min: 15, lines: 2 });
       make(plates, { tag: 'li', cls: 'pg-plate', text: fit.lines.join('\n'), style: { fontSize: fit.size } });
     }
-    // 이름이 길어 어림보다 높아졌으면 그린 높이를 보고 밀 수 있게 한다. 지도 단추 뒤로 들어가지 않는다.
-    if (plates.offsetHeight > room + 12) { plates.classList.add('pg-scroll'); setStyle(plates, { maxHeight: room + 12 }); plates.setAttribute('tabindex', '0'); }
 
     const lift = -430;
     setStyle(sign, { transform: `translateY(${lift}px)` });
     setStyle(plates, { transform: `translateY(${lift}px)` });
     const hang: Rect = { x: 36, y: 82, w: 120, h: 158, r: 0, b: 3 };
+    // 단추는 사진이 날아가는 동안 먼저 온다. 길에서 급한 손님이 기다리지 않게.
+    const maps = mapButtons(place, leg);
+    const buttons = goButtons(maps, hereButton(i, place));
+    // 이름이 길어 어림보다 높아졌으면 그린 높이를 보고 밀 수 있게 한다. 지도 단추는 폰 아래 여백만큼 올라오므로 그 자리도 잰다.
+    const most = maps ? Math.min(room + 12, maps.offsetTop - 275) : room + 12;
+    if (plates.offsetHeight > most) { plates.classList.add('pg-scroll'); setStyle(plates, { maxHeight: most }); plates.setAttribute('tabindex', '0'); }
     await Promise.all([clear(), tween(0.62, (u) => card.set(mixRect(from, hang, u)), EASE.inOut)]);
     tone(true);
     await Promise.all([
       tween(0.5, (u) => setStyle(sign, { transform: `translateY(${(1 - u) * lift}px)` }), EASE.pop),
       tween(0.5, (u) => setStyle(plates, { transform: `translateY(${(1 - u) * lift}px)` }), EASE.pop, BEAT / 4),
+      buttons.ready,
     ]);
-    const maps = mapButtons(place, leg);
-    const go = hereButton(i, place);
-    if (maps) void rise(maps);
-    await rise(go, BEAT / 4);
   }
 
   /** 낮은 화면에서는 큰 낱말을 먼저 줄여 종이의 글자를 지킨다. */
@@ -477,13 +484,14 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
     const { place } = stopAt(i)!;
     lay('pg-gold');
     const target: Rect = place.photo ? { x: 0, y: H * 0.58, w: W, h: H * 0.42, r: 0, b: 0 } : { x: 60, y: H * 0.42, w: 270, h: 190, r: -1.5, b: 6 };
+    const buttons = goButtons(mapButtons(place, leg), hereButton(i, place));
     await Promise.all([clear(), tween(0.62, (u) => card.set(mixRect(from, target, u)), EASE.inOut)]);
     // 사진이 없는 곳의 간판은 기사님께 보일 종이로 바뀐다.
-    if (!place.photo) void tween(0.25, (u) => setStyle(card.node, { opacity: 1 - u }), EASE.line, BEAT * 2);
+    if (!place.photo) void tween(0.25, (u) => setStyle(card.node, { opacity: 1 - u }), EASE.line, BEAT);
     tone(false);
     const wordEnd = bigWord(GUIDE_BIG_WORDS.taxi, copy.takeTaxi, wordSize(), INK);
     const checks = make(ui, { cls: 'pg-checks', style: { top: wordEnd }, attrs: { 'aria-hidden': 'true' } });
-    void tween(0.5, (u) => setStyle(checks, { clipPath: `inset(0 ${100 - u * 100}% 0 0)` }), EASE.inOut, BEAT * 1.5);
+    void tween(0.5, (u) => setStyle(checks, { clipPath: `inset(0 ${100 - u * 100}% 0 0)` }), EASE.inOut, BEAT);
     if (place.photo) make(ui, { cls: 'pg-under' });
     const shot = photoOf(place);
     if (shot?.credit) make(ui, { cls: 'pg-credit', text: shot.credit });
@@ -507,11 +515,8 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
       make(foot, { tag: 'span', text: spokenMinutes(leg) });
     }
     slip.onclick = () => showDriver(place);
-    void tween(0.5, (u) => setStyle(slip, { transform: `translateY(${(1 - u) * 140}px) rotate(${mix(5, -1.5, u)}deg)`, opacity: Math.min(1, u * 3) }), EASE.pop, BEAT * 2);
-    const maps = mapButtons(place, leg);
-    const go = hereButton(i, place);
-    if (maps) void rise(maps, BEAT * 2);
-    await rise(go, BEAT * 2.25);
+    buttons.last();
+    await Promise.all([buttons.ready, tween(0.5, (u) => setStyle(slip, { transform: `translateY(${(1 - u) * 140}px) rotate(${mix(5, -1.5, u)}deg)`, opacity: Math.min(1, u * 3) }), EASE.pop, BEAT / 2)]);
   }
 
   /** 도시 사이: 기차표 한 장. 시각표에서 온 것이 아니면 "약". */
@@ -520,6 +525,9 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
     const by = leg.train ? 'train' : leg.move!.by;
     const trip = leg.train || leg.move!;
     lay('pg-ink');
+    // 내린 곳은 역이다. 첫 장소까지는 길 화면이 한 번 더 있다.
+    const go = redButton({ label: copy.tapWhenThere, name: trip.to, shape: by === 'train' ? 'train' : by === 'plane' ? 'airport' : 'bus', flag: true, run: () => fromStation(i) });
+    const buttons = goButtons(mapButtons(place, leg, leg.boarding || null), go);
     await Promise.all([clear(), tween(0.4, (u) => card.set(mixRect(from, { x: W + 40, y: H * 0.4, w: 120, h: 158, r: 8, b: 4 }, u)), EASE.inOut)]);
     tone(true);
     const meaning = by === 'train' ? copy.trainTo(trip.to) : by === 'plane' ? copy.planeTo(trip.to) : copy.busTo(trip.to);
@@ -538,12 +546,8 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
     track.appendChild(icon(by === 'train' ? 'train' : by === 'plane' ? 'airport' : 'bus', '#c23b2a', '#fffdf9'));
     if (leg.minutes !== null) make(track, { tag: 'span', text: spokenMinutes(leg) });
     end(trip.to, trip.arrive, 'pg-end-to');
-    void tween(0.5, (u) => setStyle(slip, { transform: `translateY(${(1 - u) * 140}px) rotate(${mix(4, -1, u)}deg)`, opacity: Math.min(1, u * 3) }), EASE.pop, BEAT * 1.5);
-    const maps = mapButtons(place, leg, leg.boarding || null);
-    // 내린 곳은 역이다. 첫 장소까지는 길 화면이 한 번 더 있다.
-    const go = redButton({ label: copy.tapWhenThere, name: trip.to, shape: by === 'train' ? 'train' : by === 'plane' ? 'airport' : 'bus', flag: true, run: () => fromStation(i) });
-    if (maps) void rise(maps, BEAT * 1.5);
-    await rise(go, BEAT * 1.75);
+    buttons.last();
+    await Promise.all([buttons.ready, tween(0.5, (u) => setStyle(slip, { transform: `translateY(${(1 - u) * 140}px) rotate(${mix(4, -1, u)}deg)`, opacity: Math.min(1, u * 3) }), EASE.pop, BEAT / 2)]);
   }
 
   async function fromStation(i: number): Promise<void> {
@@ -635,7 +639,7 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
         ? redButton({ label: copy.next, name: callName(day().places[after]), thumb: day().places[after], run: () => leave(i) })
         : redButton({ label: copy.allDone, name: copy.closeTheDay, shape: 'stamp', run: () => leave(i) });
     }
-    await Promise.all([...entering, rise(go, BEAT / 2)]);
+    await Promise.all([...entering, rise(go)]);
   }
   async function fromPeek(i: number): Promise<void> {
     const card = flying;
@@ -762,25 +766,25 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
     const page = notebook(i, i);
     old.forEach((n) => void tween(0.3, (u) => setStyle(n, { opacity: 1 - u }), EASE.line).then(() => n.remove()));
     const a = card.rect;
-    await tween(0.62, (u) => card.set(mixRect(a, slot, u)), EASE.inOut);
+    await tween(0.46, (u) => card.set(mixRect(a, slot, u)), EASE.inOut);
     const over = make(air, { cls: 'pg-lay' });
     tapeOn(over, i, slot.x, slot.y, slot.w);
     const stamp = stampOn(over, i, slot, slot.x, slot.y);
     let hit = false;
-    await tween(BEAT * 0.8, (u) => {
+    const next = nextStop();
+    const stamped = tween(BEAT * 0.8, (u) => {
       setStyle(stamp, { transform: `rotate(${STAMP_TURN[i % 6]}deg) scale(${mix(2.6, 1, u)})`, opacity: Math.min(1, u * 2) });
       if (u > 0.98 && !hit) { hit = true; haptic('success'); }
-    }, EASE.stamp, BEAT / 4);
-    const next = nextStop();
-    if (next < 0) { await rest(BEAT); await board(); return; }
-    await ringOn(page, next);
-    await rest(BEAT / 2);
+    }, EASE.stamp);
+    if (next < 0) { await stamped; await rest(BEAT); await board(); return; }
+    // 도장이 닿는 박자에 다음 곳의 동그라미가 그려진다.
+    await Promise.all([stamped, ringOn(page, next, BEAT / 2)]);
     const place = day().places[next];
     const lifted = makeCard(place, photoOf(place), false);
     air.appendChild(lifted.node);
     const from = rectOf(next);
     lifted.set(from);
-    await tween(0.2, (u) => setStyle(lifted.node, { opacity: u }), EASE.line);
+    await tween(0.12, (u) => setStyle(lifted.node, { opacity: u }), EASE.line);
     await travel(next, lifted, from, async () => {
       await tween(0.55, (u) => [page, card.node, over].forEach((n) => setStyle(n, { transform: `translateY(${u * (H + 40)}px)` })), EASE.inOut);
       [page, card.node, over].forEach((n) => n.remove());
