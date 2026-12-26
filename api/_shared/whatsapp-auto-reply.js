@@ -175,9 +175,10 @@ async function claim(input) {
     // For the Korean translation: only from a consultation that may be read, with the switch on, and never a part of a sensitive question.
     const translatable = !turn.envelope || !open || turn.full || personal ? [] : waiting.map(row => ({ messageId: row.id, text: texts.get(row.id) || '' })).filter(item => item.text.trim());
     const ids = waiting.map(row => row.id);
-    if (stop) return { stop, ids, waiting: waiting.length, question: textOf(waiting), translatable };
+    const today = inAnyOrder(waiting, isOnTheDay);
+    if (stop) return { stop, ids, today, waiting: waiting.length, question: textOf(waiting), translatable };
     refs.forEach(({ ref }, index) => tx.set(ref, { count: used[index] + 1, updatedAtMs: nowMs }));
-    return { stop: '', translatable, waiting: waiting.length, ids, personal, first: inSession === 0, lastLanguage: before.length ? before.at(-1).data.language : '',
+    return { stop: '', today, translatable, waiting: waiting.length, ids, personal, first: inSession === 0, lastLanguage: before.length ? before.at(-1).data.language : '',
       question: asked, wantsPerson: waiting.some(row => WANTS_PERSON.test(texts.get(row.id) || '')),
       nonText: waiting.some(row => !texts.get(row.id).trim()),
       earlier: before.map(row => texts.get(row.id)),
@@ -218,14 +219,14 @@ async function answerTurn(turn, input) {
   };
   if (turn.stop) {
     // Nobody but a person answers now, so a guest who waits for the driver rings as well, however soon after the last alert.
-    await tell(soundsHurt(turn.question) ? 'danger' : isOnTheDay(turn.question) ? 'now' : 'handed');
+    await tell(soundsHurt(turn.question) ? 'danger' : turn.today ? 'now' : 'handed');
     return { code: turn.stop };
   }
   const answer = await decideAnswer(turn, input);
   const language = LANGUAGES.includes(answer.language) ? answer.language : 'en';
   // The promise "our team will answer" goes out only after the team has really been told.
-  // Words that no AI read: the policy says that our team reads them, so each of them rings, whatever the reason is called. So does anything about today.
-  const ring = { count: turn.waiting, always: Boolean(answer.personal || answer.onTheDay) };
+  // Words that no AI read: the policy says that our team reads them, so each of them rings, whatever the reason is called. So does anything about today or about where the driver is.
+  const ring = { count: turn.waiting, always: Boolean(answer.personal || answer.everyTime) };
   const told = answer.escalate ? await alert(answer.reason, ring) === true : false;
   const alone = answer.escalate && !told && Boolean(answer.undelivered);
   const text = withFooter(alone ? answer.undelivered : answer.reply, language, turn.first);
@@ -254,7 +255,7 @@ async function answerTurn(turn, input) {
   // A reply that did not go out is not kept.
   // alertOwed: answered, but the team was not told that the rest is theirs. It is asked once more now, and then every 5 minutes.
   const owed = status === 'sent' && answer.escalate && !told;
-  await update({ status, needsStaff, alertOwed: owed, ...(status === 'failed' ? { text: '', textKo: '' } : {}), ...(status === 'unknown' ? {} : { unsentUntilMs: null }) });
+  await update({ status, needsStaff, alertOwed: owed, ...(owed ? { reason: answer.reason } : {}), ...(status === 'failed' ? { text: '', textKo: '' } : {}), ...(status === 'unknown' ? {} : { unsentUntilMs: null }) });
   if (status !== 'sent') await tell(status === 'failed' ? 'handed' : 'unknown');
   else if (owed && await alert(answer.reason, ring) === true) await update({ alertOwed: false });
   return { code: status === 'sent' ? 'SENT' : status === 'failed' ? 'FAILED' : 'UNKNOWN', escalated: answer.escalate };

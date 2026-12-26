@@ -81,6 +81,16 @@ export const CHAT_REST = {
   ja: 'そのほかの内容は、担当者が確認のうえご返信いたします。担当者の対応時間は、平日10:00～18:00（韓国時間）です。緊急の場合は、まず119または112にお電話ください。',
   zh: '其余内容由我们的工作人员确认后回复您。人工回复时间为工作日10:00至18:00（韩国时间）。如遇紧急情况，请先拨打119或112。',
 };
+/**
+ * For a guest who is out there now ("where is the driver?", "two more hours tonight?"): the weekday hours alone sound like "nobody until Monday", and the
+ * cancellation rule is not what they wait for. It says only what is true: the alert has gone out, and outside the hours a reply can take longer.
+ */
+export const ON_THE_SPOT_REST = {
+  ko: '보내신 내용을 방금 담당자에게 알렸습니다. 담당자 근무 시간은 한국 시각 평일 10:00~18:00이라, 그 밖의 시간에는 답이 늦을 수 있습니다. 기사를 기다리고 계신다면 안내받으신 기사 연락처로도 바로 연락해 주시고, 만나기로 한 곳에 계셔 주세요. 급한 사고나 질병이라면 먼저 119나 112에 전화해 주세요.',
+  en: 'We have just alerted our team to your message. Their hours are weekdays, 10:00 to 18:00 Korea time, so at other times a reply can take longer. If you are waiting for your driver, please also contact the driver directly with the contact details you were given, and stay at the meeting place. In an emergency, please call 119 or 112 first.',
+  ja: 'いただいた内容を、ただいま担当者に知らせました。担当者の対応時間は平日10:00～18:00（韓国時間）のため、それ以外の時間はお返事が遅くなることがあります。ドライバーをお待ちの場合は、ご案内済みのドライバーの連絡先にも直接ご連絡のうえ、待ち合わせ場所でお待ちください。緊急の場合は、まず119または112にお電話ください。',
+  zh: '我们刚刚已将您的消息通知工作人员。人工服务时间为工作日10:00至18:00（韩国时间），其他时间回复可能会较慢。如果您正在等司机，也请直接通过已告知您的司机联系方式联系司机，并在约定地点等候。如遇紧急情况，请先拨打119或112。',
+};
 // Every cancellation, change and refund gets the same reply, whatever the reason and whatever the model picked: the hand-over, then
 // WRONG_PAYMENT, the rule CXL-1 (24 hours, and the cases our team decides) and where the guest sees the booking. Nothing here reads
 // what the money was for: the reply answers "is it free to cancel?" and "I was charged twice" at once, each with its own sentence.
@@ -304,7 +314,7 @@ function withoutPromises(blocks, lang) {
 function answerFrom(parts, language, escalate, note = '', entries = [], gap = false) {
   // Everybody who waits for a person reads the deadline, whatever the reply is made of.
   const team = escalate || parts.some(block => LANGUAGES.some(lang => TEAM[lang].test(block[lang])));
-  const blocks = team && !parts.some(block => block === OWN_CANCEL || block.id === 'CXL-1') ? [...parts, WHILE_WAITING] : parts;
+  const blocks = team && !parts.some(block => block === OWN_CANCEL || block === ON_THE_SPOT_REST || block.id === 'CXL-1') ? [...parts, WHILE_WAITING] : parts;
   const write = lang => blocks.map(block => block[lang]).join('\n\n');
   // CONTACT names 119 and 112, so it stands above everything but INFO-6 itself: above every booking link too.
   const first = blocks[0] === EMERGENCY_BLOCK ? 1 : 0;
@@ -373,13 +383,13 @@ export function chatFailureReply(language, customerText = '', earlier = []) {
 }
 
 /**
- * @param {{ raw: string, entries: Array<{id: string, en: string, ko: string, ja: string, zh: string}>, customerText: string, earlier?: string[] }} input
- *   earlier = the customer's former messages, read only to put an allergy and the food together
+ * @param {{ raw: string, entries: Array<{id: string, en: string, ko: string, ja: string, zh: string}>, customerText: string, earlier?: string[], onTheSpot?: boolean }} input
+ *   earlier = the customer's former messages, read only to put an allergy and the food together; onTheSpot = the guest is out there now, waiting for us
  * @returns {{ reply: string, korean: string, undelivered: string, undeliveredKorean: string, escalate: boolean, language: string, note: string, entries: string[], gap: boolean }}
  *   korean = the same reply in Korean for the operator; note = why it was handed over; entries = the ids the model picked;
  *   gap = the manual did not answer all of it (listed for the operator: manual-gaps.js)
  */
-export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
+export function composeChatReply({ raw, entries, customerText, earlier = [], onTheSpot = false }) {
   const text = String(customerText || '');
   const choice = parseChatChoice(raw);
   const language = choice && LANGUAGES.includes(choice.lang) ? choice.lang : customerLanguage(text.slice(0, 4000));
@@ -418,9 +428,9 @@ export function composeChatReply({ raw, entries, customerText, earlier = [] }) {
   const partial = !known || quote || choice.status !== 'answer' || kept.length < picked.length || (dietary && !ids.includes(FOOD_ENTRY))
     || (givenMoney && !tax) || (tax && (asksBack(text) || asksRefundOrChange(text) || GAVE_MONEY.test(text.replace(TAX_REFUND, ' '))));
   const whole = !(changes || back || tax || kept.length || quote);
-  if (whole) blocks.push(HANDOFF_REPLY);
+  if (whole) blocks.push(onTheSpot && !danger ? ON_THE_SPOT_REST : HANDOFF_REPLY);
   if (givenMoney && !tax && !changes && !back) blocks.push(...(TAX_WORDS.test(text) ? [SHOP_TAX, WRONG_CHARGE, OWN_CANCEL] : [WRONG_CHARGE, OWN_CANCEL, SHOP_TAX]));
-  if (!whole && partial && !quote && !changes && !back) blocks.push(CHAT_REST);
+  if (!whole && partial && !quote && !changes && !back) blocks.push(onTheSpot && !danger ? ON_THE_SPOT_REST : CHAT_REST);
   const staff = whole || changes || back || tax || partial || danger || givenMoney || kept.some(id => NEEDS_STAFF.has(id));
   const shown = [...(tax && !changes ? [TAX_ENTRY] : []), ...kept];
   const why = !choice ? 'AI 답 형식이 맞지 않아 넘김' : !known ? '매뉴얼에 없는 번호를 골라 넘김' : danger ? '아프거나 다쳤을 수 있음'

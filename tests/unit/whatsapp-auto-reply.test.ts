@@ -13,7 +13,7 @@ import {
 import { AUTO_INTRO, AUTO_LABEL, AUTO_REPLY_LIMITS, AUTO_REPLY_OPEN_DATE, AUTO_REPLY_OPEN_MS } from '../../api/_shared/whatsapp-auto-reply.js';
 import { whatsappAutoReplyWatch } from '../../api/_crons/inquiry-response-sweep.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from '../../api/_shared/external-inbox-reply-workflow.js';
-import { CHANGE, CHAT_REST, chatFailureReply, EMERGENCY_BLOCK, HANDOFF_REPLY, loadChatEntries, namesPersonalMatter, SHOP_TAX, WHILE_WAITING, WRONG_CHARGE } from '../../api/_shared/support-chat.js';
+import { CHANGE, chatFailureReply, EMERGENCY_BLOCK, HANDOFF_REPLY, loadChatEntries, namesPersonalMatter, ON_THE_SPOT_REST, SHOP_TAX, WHILE_WAITING, WRONG_CHARGE } from '../../api/_shared/support-chat.js';
 import { discordSafeText } from '../../api/_shared/discord-safe-text.js';
 import { RUNTIME_FLAG_KEYS } from '../../api/_shared/runtime-flags.js';
 import { sessionDocId, SESSION_DURATION_MS } from '../../api/_shared/whatsapp-support-sessions.js';
@@ -690,8 +690,13 @@ describe('what a person must decide', () => {
   it('the reply about today holds the entry and the sentence about our team, and nothing about payments or taxes', async () => {
     const context = setup({ model: pick('answer', 'en', 'CHAR-2') });
     await context.ask('We want to keep the van 2 more hours tonight, is that ok? how much extra');
-    expect(context.sent[0].text).toBe(`${byId.get('CHAR-2')?.en}\n\n${CHAT_REST.en}\n\n${WHILE_WAITING.en}\n\n${AUTO_INTRO.en}`);
-    expect(context.rows()[0].textKo).toBe(`${byId.get('CHAR-2')?.ko}\n\n${CHAT_REST.ko}\n\n${WHILE_WAITING.ko}\n\n${AUTO_INTRO.ko}`);
+    expect(context.sent[0].text).toBe(`${byId.get('CHAR-2')?.en}\n\n${ON_THE_SPOT_REST.en}\n\n${AUTO_INTRO.en}`);
+    expect(context.rows()[0].textKo).toBe(`${byId.get('CHAR-2')?.ko}\n\n${ON_THE_SPOT_REST.ko}\n\n${AUTO_INTRO.ko}`);
+    for (const money of ['money = no', 'MONEY=NO']) {
+      const spaced = setup({ model: pick('answer', 'en', 'CHAR-2').replace('money=no', money) });
+      await spaced.ask('We want to keep the van 2 more hours tonight, is that ok? how much extra');
+      expect(spaced.sent[0].text).toBe(context.sent[0].text);
+    }
     const airport = setup({ model: pick('answer', 'zh', 'AIR-2') });
     await airport.ask('司机到了吗？我们在T2到达大厅，不知道是几号出口');
     for (const block of [WRONG_CHARGE, SHOP_TAX]) expect(airport.sent[0].text).not.toContain(block.zh);
@@ -699,13 +704,18 @@ describe('what a person must decide', () => {
   it('a greeting with "where is the driver" in it is not a greeting; thanks for today is only thanks', async () => {
     const context = setup({ model: pick('hello', 'en', 'none') });
     await context.ask("Hi, we're here. Where is the driver?");
-    expect(context.sent[0].text).toContain(HANDOFF_REPLY.en);
+    expect(context.sent[0].text).toContain(ON_THE_SPOT_REST.en);
     expect(context.rows()[0]).toMatchObject({ needsStaff: true, reason: 'now', gap: false });
     expect(context.alerts).toHaveLength(1);
     const thanks = setup({ model: pick('thanks', 'en', 'none') });
     await thanks.ask('Thank you so much for today!');
     expect(thanks.rows()[0]).toMatchObject({ needsStaff: false });
     expect(thanks.alerts).toEqual([]);
+    // Thanks beside a request is a request.
+    const both = setup({ model: pick('thanks', 'en', 'none') });
+    await both.ask('Can you pick us up now? Thanks!');
+    expect(both.rows()[0]).toMatchObject({ needsStaff: true, reason: 'now' });
+    expect(both.alerts).toHaveLength(1);
     const hello = setup({ model: pick('hello', 'en', 'none') });
     await hello.ask('Hello!');
     expect(hello.alerts).toEqual([]);
@@ -752,10 +762,27 @@ describe('what a person must decide', () => {
     expect(context.sent[0].text).toContain((byId.get('AIR-2') as unknown as Record<string, string>).en);
     expect(context.alerts).toHaveLength(1);
     expect(context.rows()[0]).toMatchObject({ needsStaff: true, reason: 'staff', gap: false });
+    // Each of them says that our team looks at it, so each of them rings.
+    await context.ask('And he has no name sign');
+    expect(context.alerts).toHaveLength(2);
+  });
+  it('a sentence in two messages of one second is heard both ways round, also when a person has been asked for', async () => {
+    for (const parts of [["We can't", 'find the driver'], ['로비인데 차가 안', '보여요']]) for (const turned of [false, true]) for (const person of [false, true]) {
+      const context = setup({ model: pick('answer', 'en', 'TOUR-1') });
+      if (person) { await context.ask('HUMAN'); await context.ask('Is there WiFi in the van?'); }
+      const before = context.alerts.length;
+      context.advance(20_000);
+      const timestamp = String(Math.floor(context.now() / 1000));
+      for (const body of turned ? [...parts].reverse() : parts) await context.post({ type: 'text', text: { body }, timestamp } as { type: string });
+      await context.settle();
+      expect(context.alerts.length - before, `${parts[0]} ${turned} ${person}`).toBe(1);
+      expect(context.alerts.at(-1)).toContain(AUTO_ALERT_REASONS.now);
+    }
   });
   it('hears "now" in four languages, and not in the questions of somebody who plans', () => {
     for (const text of ['Our driver is not here yet', 'We just landed, which exit?', 'can we extend the tour by one hour?', "We've been waiting for 20 minutes", 'we are running 15 minutes late',
       '기사님 어디세요?', '로비에 나왔는데 차가 안 보여요', '두 시간 더 쓰고 싶은데 되나요?', '시간 연장 가능한가요', '運転手さんが来ません', 'ロビーで待っています', '1時間延長できますか', '今どこですか',
+      "We've arrived.", '기사님 어디예요?', '今、空港です。', '今すぐ迎えに来てください', '今朝から待機中です', '今晩の車を延ばしたいです', '司机呢？', 'still no driver', 'no one is here', 'where r u', '로비에 있어요', '기사님 안 계세요', '車がいません', 'もう着いてます',
       '司机还没来', '可以加两个小时吗', '司機在哪裡？我們在大廳',
       'Can you pick us up now?', '차가 아직 안 와요', '車が来ないです', '司机没到', "I can't find\nthe driver", '기사님이\n안 보여요', '運転手さんが電話に出ません',
       'Driver is not answering', 'nobody is here', 'hello? where are you', 'the van left without us', 'We missed the van', 'is he coming?', 'Can the driver come 30 minutes later?', 'our flight is delayed by 3 hours',
@@ -763,7 +790,7 @@ describe('what a person must decide', () => {
       '誰もいません', '迎えの車はどこですか', '司机电话打不通', '我们迟到十分钟', '你们在哪里', '没有人来接我们', '飞机晚点了，大概晚两个小时到']) expect(isOnTheDay(text), text).toBe(true);
     for (const text of ['Is lunch included in the tour?', 'How long does the driver wait at the airport?', 'Where do we meet the driver?', 'We are 4 adults', "I can't find the price of the DMZ tour",
       'What happens if our flight is late?', '나이트투어 만나는 장소가 어디예요?', '투어는 몇 시에 시작하나요', '待ち合わせ場所はどこですか', '飛行機が遅れたら待ってくれますか', '司机会说英文吗', '在哪里上车？',
-      '홈페이지에서 가격을 못 찾겠어요', '料金が見つかりません', '我在考虑明年的行程']) expect(isOnTheDay(text), text).toBe(false);
+      '홈페이지에서 가격을 못 찾겠어요', '料金が見つかりません', '我在考虑明年的行程', 'Where are you located?', '기사님 어디서 만나요?', '차는 어디에서 타나요?', 'ドライバーは英語を話せますか', '司机会等多久', 'We arrive at 9pm on Friday']) expect(isOnTheDay(text), text).toBe(false);
   });
   it('the same reason again within ten minutes does not ring twice, somebody hurt always does', async () => {
     const context = setup({ model: pick('handoff', 'en', 'none') });
@@ -940,6 +967,7 @@ describe('words', () => {
     const context = setup({ model: pick('answer', 'en', longest.join(',')) });
     await context.ask('Tell me everything');
     await context.ask('Tell me everything about today');
+    expect(context.sent).toHaveLength(2);
     for (const { text } of context.sent) {
       expect(text.length).toBeLessThanOrEqual(4000);
       expect(text).toContain(byId.get(longest[0])?.en);
