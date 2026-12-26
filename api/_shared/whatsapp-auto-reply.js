@@ -55,7 +55,7 @@ const MAX_REPLY = 3500; // + the footer and TEXT_ONLY
 const CONTEXT_REPLIES = 3;
 const MAX_QUESTION_ROWS = 6;
 // A message that stops before it says what ("there is a child with us who can't eat"): the next message goes on with it.
-const UNFINISHED = /(?:不吃|不能吃|吃不了|吃不得|过敏|過敏|對|对|\beat(?:ing)?|\ballergic(?: to)?|\bavoids?|\bno|아예|은|는|을|를|は|が|を)[\s.,，。、…:：]*$/iu;
+const UNFINISHED = /(?:不吃|不能吃|吃不了|吃不得|對|对|\beat(?:ing)?|\ballerg(?:ic|y|ies) to|\bavoids?|\bno|아예|은|는|을|를|は|が|を)[\s.,，。、…:：]*$/iu;
 const NOT_A_QUESTION = new Set(['system', 'reaction']);
 const DONE = new Set(['sent', 'unknown', 'sending', 'answering']);
 const LANGUAGES = ['en', 'ko', 'ja', 'zh'];

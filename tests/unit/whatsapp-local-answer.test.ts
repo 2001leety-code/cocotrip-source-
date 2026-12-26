@@ -67,13 +67,23 @@ describe('what the first review found (2026-12-26)', () => {
       '나하고 성인 7명, DMZ 투어 얼마예요?', 'How much is the DMZ tour for 7 adults and a 2 year old in a stroller?', 'How much is the DMZ tour for 6 people?', 'DMZ 투어 일곱 명 얼마예요?', '六个人去DMZ行程多少钱', 'How much is the DMZ tour for 5 adults, a 2 year old, a 4 year old and a 6 year old?', 'DMZ 투어 5명, 2살 4살 6살 아기 얼마예요?'])
       expect(decide(text).ids, text).not.toContain('PRICE-DMZ');
   });
+  it('a price goes out only when the message is about nothing else, and not when an earlier message told how many they are', () => {
+    for (const text of ['How much is the DMZ tour for 5 adults, a 2yo, a 4yo and a 6yo? How many suitcases fit?', 'How much is the DMZ tour for 4 people, is lunch included?', 'How much is the DMZ tour for 5 of us plus kids (2, 4, 6)?']) expect(decide(text).ids, text).not.toContain('PRICE-DMZ');
+    expect(localReply({ question: 'How much is the DMZ tour?', earlier: ['Hello! Is there WiFi in the van?'] }).entries).toContain('PRICE-DMZ');
+    for (const earlier of ['we are 8 people, my line is kim_88', 'traveling with my parents and two kids']) expect(localReply({ question: 'How much is the DMZ tour?', earlier: [earlier] }).entries, earlier).toEqual(['QUOTE-1']);
+  });
+  it('weather that is not there gets no answer about weather, and a lobby is not rain', () => {
+    for (const text of ['No heavy snow today, just rain. Will the tour still run?', 'The snow stopped today. Is the tour on?', '오늘 눈은 안 오고 비만 와요. 투어 하나요?', '今日は大雪ではなく雨です。ツアーは催行されますか？', '今天没有下大雪，只下雨。行程还走吗？']) expect(decide(text), text).toMatchObject({ decision: 'none', ids: [] });
+    expect(decide('로비가 없는 에어비앤비에서 설악산 투어 픽업 되나요?').ids.filter(id => /TOUR-4[278]/.test(id))).toEqual([]);
+    expect(decide("The WiFi didn't work and I left my wallet in the van."), 'a report beside a lost item').toMatchObject({ decision: 'none', ids: [] });
+  });
   it('heavy snow today is the question about today, in whatever words', () => {
     for (const text of ['Will the tour run today in heavy snow?', 'Will the tour go ahead today? It is snowing a lot', '오늘 폭설인데 투어 하나요?', '今日は大雪ですがツアーは催行されますか']) expect(decide(text), text).toMatchObject({ decision: 'answer', ids: ['TOUR-48'] });
   });
   it('rain is not the snow that closes the road to Seoraksan, one terminal instead of another is not two, a WiFi that does not work is a report', () => {
     for (const text of ['Will the Seoraksan tour run in heavy rain?', '비 오면 설악산 투어 하나요?', '下雨的话雪岳山行程还去吗']) expect(decide(text).ids, text).toEqual(['TOUR-47']);
     for (const text of ['Will the Seoraksan tour run in heavy snow?', '눈 오면 설악산 투어 하나요?']) expect(decide(text).ids, text).toEqual(['TOUR-42']);
-    for (const text of ['Pickup at T1 instead of T2', "Your WiFi doesn't work.", 'The van had no WiFi.', '私のアカ名はWiFi']) expect(decide(text), text).toMatchObject({ decision: 'none', ids: [] });
+    for (const text of ['Pickup at T1 instead of T2', "Your WiFi doesn't work.", 'The van had no WiFi.', '私のアカ名はWiFi', '私のユーザ名はWi-Fiです']) expect(decide(text), text).toMatchObject({ decision: 'none', ids: [] });
   });
   it('the weather alone is not a question about a tour that leaves today', () => {
     for (const text of ['오늘 비 와요?', 'Is it raining in Seoul today?', 'is it snowing at nami now', '今天下雨吗？']) expect(decide(text), text).toMatchObject({ decision: 'none', ids: [] });
@@ -131,6 +141,29 @@ describe('the replies', () => {
     for (const text of ['1', ' 1 ', '1.', '1번', '1️⃣', '#1', '１', 'No. 1']) expect(menuChoice(text, ['CAR-3', 'CAR-1']), text).toBe('CAR-3');
     for (const text of ['3', '0', '11', '1 van', 'one', '', '1?', '1号', '1 people']) expect(menuChoice(text, ['CAR-3', 'CAR-1']), text).toBe('');
     expect(menuReply({ id: 'CAR-3', language: 'zh' })).toMatchObject({ entries: ['CAR-3'], language: 'zh', escalate: false });
+  });
+});
+
+// 1,150 awkward questions were tried by hand and by machine before the eighth review. These went out with a wrong answer: a person reads them now.
+describe('a word that turns the sentence round never gets an answer at once', () => {
+  it.each([
+    ['left somewhere', ['The van left us', 'Our van left early', 'The van left and we are still here']],
+    ['leaving, not arriving', ['Where do we meet the driver to go to the airport?', '공항으로 가는 차는 어디서 만나요?', '去机场在哪里等司机？', 'Where do we meet the driver before the concert?', '去演唱会在哪里集合？']],
+    ['late for a tour', ['ツアーに遅れます', '투어 시간에 늦어지면 기다려 주나요?', "We're delayed, will the driver wait?", 'Can we delay the tour by 1 hour?', 'Flight delayed, can we do the tour tomorrow?']],
+    ['something is missing', ["We can't see the name board", 'There is no name board', '接机牌在哪里', "The guide isn't here yet", '가이드가 안 와요', 'Where is our guide?', 'The van has no child seat', "There's no car seat"]],
+    ['a correction', ['We told you T1 but it is T2', '1터미널이라고 했는데 2터미널이에요', 'Driver is at T2 but we are at T1', 'T1と言いましたがT2です', 'How do I get from T1 to T2?']],
+    ['we are not coming', ["Our flight is delayed so we can't come to the tour today", "We can't join the night tour on Friday", "We won't join the night tour", "We can't make the DMZ tour on Friday"]],
+    ['about our driver', ["Our driver doesn't speak English", 'The driver only speaks Korean', '기사님이 한국어만 해요', 'The driver is smoking in the van', 'The driver wants a tip', '司机要小费', 'Our driver told us to pay cash', 'The guide wants extra money']],
+    ['about money', ['Why are you charging us more?', 'Are you charging per person?', "I can't pay with my card", "My card isn't accepted", '카드 결제가 안 돼요', 'Why did my card pay two times?', 'Will you pay for our taxi?', 'the DMZ tour price is too much', 'Is there an extra charge if we are late?']],
+    ['longer than a day, or how long before', ['How much is a two day Seoraksan tour?', 'How much time do we get on the DMZ tour?', 'Can we stay one extra night?', 'How many hours before my flight should I be at Incheon Airport?', 'Can you keep our luggage for 2 days?']],
+    ['another place', ['What time should we leave Sokcho for a flight at 6pm?', 'Our Airbnb is in Sokcho, can you pick us up there?', 'What are the opening hours of the restaurants?', 'お店の営業時間は？', 'Do restaurants take cards?', '商店可以用支付宝吗']],
+    ['another meaning', ['Any tips for visiting Korea?', '서울 여행 팁 있나요?', 'Can I rent a car with no driver?', '저희는 차가 없는데 투어 가능한가요?', 'Can you explain how it works?', 'Can you show me where we meet?', 'Will the driver wait if I am late?']],
+  ])('%s', (_, texts) => {
+    for (const text of texts) expect(decide(text).decision, text).not.toBe('answer');
+  });
+  it('the plain question beside it still gets its answer', () => {
+    for (const [text, id] of [['Where do we meet the driver at Incheon airport?', 'AIR-2'], ['My flight is delayed, can you wait?', 'AIR-3'], ['Can we smoke in the van?', 'CAR-7'], ['Can I pay by card?', 'PAY-1'],
+      ['What language does the driver speak?', 'TOUR-4'], ['Do you pick up at T1 and T2?', 'AIR-12'], ['The driver is late', 'MEET-5'], ['투어비가 얼마예요?', 'QUOTE-1']]) expect(decide(text), text).toMatchObject({ decision: 'answer', ids: [id] });
   });
 });
 

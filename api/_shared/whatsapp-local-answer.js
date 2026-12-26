@@ -27,7 +27,7 @@ const COMPILED = CONCEPTS.map(c => ({ ...c, re: new RegExp(longestFirst(MORE[c.n
 const FILL = Object.fromEntries(Object.entries(FILLER).map(([lang, re]) => [lang, new RegExp(longestFirst(re.source), 'gu')]));
 // A long wording hides a shorter one inside it, but never a word that stops an answer ("T1改到T2" is a change, not two terminals). The one real exception:
 const BLOCK_INSIDE = { CHANGE: 'MONEYCHANGE' };
-const ALWAYS = new Set(['SNOW', 'RAINFALL', 'INSTEAD', 'REPORT']);
+const ALWAYS = new Set(['SNOW', 'RAINFALL', 'INSTEAD', 'REPORT', 'CORRECTION', 'MULTIDAY', 'AHEAD', 'OUTBOUND', 'TO_SHOW', 'OTHER_SIDE', 'ADVICE', 'WHYQ', 'WHEREIS', 'AFTER_TOUR', 'WE_LATE', 'INKOREA', 'FAR', 'PICKUP', 'JEJU']);
 const KIND = new Map(CONCEPTS.map(c => [c.name, c.kind]));
 // A way to reach somebody, by its shape: no answer and no menu, a person reads it.
 const CONTACT_SHAPE = /@|https?:|\bwww\.|[a-z0-9]_[a-z0-9]|\d(?:[\s().-]{0,2}\d){6,}|\b[a-z]{2,}\d{2,}\b|\b\d{3,}[a-z]{2,}\b|\b[a-z]+[.-][a-z]+\b(?<!wi-fi|e-arrival|k-eta|t-money|e-sim|check-in|drop-off|pick-up|full-day|day-trip|one-time|one-off|auto-renew)/iu;
@@ -36,7 +36,7 @@ const PARTY = /\b(?:family|group|party) of (\d{1,2})\b(?! ?(?:people|adults?|gue
 const CJK_LETTER = /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu;
 const OTHER_LETTER = /(?![\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}a-z])\p{L}/gu;
 // The fixed price of a day tour is for one Staria with up to 7 guests. A large number, a larger vehicle or a number that nobody explains: the booking page and our team.
-const BIG_PARTY = /\b(?:eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|eighteen|twenty|thirty|dozen|sprinters?|solati|minibus|mini ?bus|bus(?:es)?|coach)\b|스프린터|쏠라티|버스|여덟|아홉|열 ?\S{0,2} ?(?:명|분|사람)|스무|단체|スプリンター|バス|団体|[八九十百]\S? ?(?:人|名|位|个|個)|大巴|中巴|巴士|团体|團體/u;
+const BIG_PARTY = /\b(?:eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|eighteen|twenty|thirty|dozen|sprinters?|solati|minibus|mini ?bus|bus(?:es)?|coach|(?:two|2|three|3) (?:vans?|cars?|vehicles?))\b|스프린터|쏠라티|버스|여덟|아홉|열 ?\S{0,2} ?(?:명|분|사람)|스무|단체|スプリンター|バス|団体|[八九十百]\S? ?(?:人|名|位|个|個)|大巴|中巴|巴士|团体|團體/u;
 // A second group of people ("6 people and two more guests"): the sum is a person's work.
 const COUNT_WORD = /\b(?:one|two|three|four|five|six|seven)\b|(?:[한두세네]|다섯|여섯|일곱) ?(?:명|분|사람)|[一二两兩三四五六七] ?(?:人|名|位|个人|個人)/gu;
 // With a number of people in the message, any other word for people can mean more of them: "6 friends and the two of us", "6명하고 부모님".
@@ -47,6 +47,8 @@ const ONLY_TALK = /\b(?:tell|let|give|send|show|help|quote|email|inform) (?:us|m
 // So a price goes out by itself only for up to five: with the one or two who were forgotten they still fit. Six and seven get the booking page and our team.
 const SURE_PARTY = 5;
 const SIX_OR_SEVEN = /\b(?:six|seven)\b|여섯|일곱|[六七] ?(?:人|名|位|个|個)/u;
+// "No heavy snow today, just rain", "비는 안 와요": what the weather is not. No answer about weather then.
+const NO_WEATHER = /\b(?:no|not|never|without|isn't|won't|doesn't|stopped|instead|unless)\b|없|아니|않|안 ?(?:오|와|옵|올|내)|그쳤|그치|멈|ない|なく|ません|止ん|やん|没|沒|不(?=下|是|大|会|會)|停(?:了|雨|雪)/u;
 const languageOf = t => (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(t) ? 'ja' : /\p{Script=Hangul}/u.test(t) ? 'ko' : /\p{Script=Han}/u.test(t) ? 'zh' : 'en');
 
 function analyse(text) {
@@ -89,7 +91,8 @@ function analyse(text) {
   let others = t.replace(ONLY_TALK, ' ').replace(COUNTED, ' ');
   for (const s of parties) others = others.replace(t.slice(s.from, s.to), ' ');
   const smallParty = groups < 2 && (!groups || !OTHER_PEOPLE.test(others)) && parties.every(s => s.n > 0 && s.n <= SURE_PARTY) && !BIG_PARTY.test(t) && !SIX_OR_SEVEN.test(t) && !/\d/.test(rest);
-  return { lang, found, left, cjkLeft, smallParty, contact: CONTACT_SHAPE.test(t) || numbers.length > 0 };
+  const people = parties.length > 0 || groups > 0 || OTHER_PEOPLE.test(others) || BIG_PARTY.test(t) || SIX_OR_SEVEN.test(t);
+  return { lang, found, left, cjkLeft, smallParty, people, noWeather: found.has('RAIN') && NO_WEATHER.test(t), contact: CONTACT_SHAPE.test(t) || numbers.length > 0 };
 }
 
 const fires = (intent, found) => intent.all.every(n => found.has(n)) && (!intent.any.length || intent.any.some(n => found.has(n))) && !intent.none.some(n => found.has(n));
@@ -100,7 +103,9 @@ function priceIntent(found, smallParty) {
   const other = NOT_A_DAY_TOUR.some(n => found.has(n)) || found.has('GYEONGJU') || found.has('BUSAN') || found.has('PLACE_OTHER') || found.has('NIGHT_TOUR');
   const generic = ['PRICEQ', 'BOOKREQ', 'PARTY', 'PERPERSON', 'TOURW', 'VEHICLE', 'CHARTER', 'ROUTE', 'TRANSFER', 'AIRPORT', 'ICN', 'AIRPORT2', 'DATE', 'MONTH', 'DEST_ICN', 'CONCERT',
     'PLACE_OTHER', 'BUSAN', 'GYEONGJU', 'HOURS', 'LUGGAGE', 'HOWMANY', ...PRICE_TOURS.map(([name]) => name)];
-  if (found.has('PRICEQ') && tours.length === 1 && !other && smallParty && (found.has('TOURW') || found.has('PERPERSON')) && !found.has('BOOKREQ')) {
+  // Only when the price is all that the message is about: a child, a bag or a second question can hide more people.
+  const alone = [...found].every(n => ['PRICEQ', 'PARTY', 'PERPERSON', 'TOURW', 'VEHICLE', tours[0]?.[0]].includes(n));
+  if (alone && tours.length === 1 && !other && smallParty && (found.has('TOURW') || found.has('PERPERSON')) && !found.has('BOOKREQ')) {
     return { ids: [tours[0][1], ...(found.has('PERPERSON') ? ['TOUR-1'] : [])], all: ['PRICEQ', tours[0][0]], any: [], none: [], opt: ['PARTY', 'PERPERSON', 'TOURW', 'VEHICLE'], allow: [] };
   }
   // Every other price or booking: the one answer that fits them all, and the team.
@@ -119,6 +124,7 @@ export function decide(text) {
   if (a.contact) return none('contact');
   const fired = INTENTS.filter(i => fires(i, a.found));
   const priced = a.found.has('PRICEQ') && fired.some(i => [...i.all, ...i.any, ...i.opt].includes('PRICEQ'));
+  if (a.noWeather) return none('no-weather');
   const price = priced && !a.found.has('BOOKREQ') ? null : priceIntent(a.found, a.smallParty);
   if (price) fired.push(price);
   const used = new Set(fired.flatMap(i => [...i.all, ...i.any, ...i.opt]));
@@ -130,7 +136,7 @@ export function decide(text) {
   if (fired.length && !unused.length && !risky.length && !left) return { decision: 'answer', why: 'full', lang: a.lang, ids };
   const why = !fired.length ? 'nothing-fired' : unused.length ? `unused:${unused.join(',')}` : risky.length ? `risk:${risky.join(',')}` : `left:${left}`;
   // Never a menu beside something live, a report ("your WiFi doesn't work") or a comparison. A price is never offered: a person reads what the trip is.
-  const quiet = a.found.has('LIVE') || a.found.has('INSTEAD') || (a.found.has('REPORT') && !a.found.has('LOST'));
+  const quiet = a.found.has('LIVE') || a.found.has('INSTEAD') || (a.found.has('REPORT') && !ids.every(id => id === 'CAR-12'));
   const options = quiet ? [] : ids.filter(id => TITLES[id]);
   return options.length ? { decision: 'menu', why, lang: a.lang, ids: options } : none(why);
 }
@@ -166,6 +172,8 @@ export function menuReply({ id, language, earlier = [] }) {
 /** For a message that no AI may read because of a sign of a contact. escalate is always true: the policy says that our team reads it. */
 export function localReply({ question, earlier = [] }) {
   const found = decide(question);
+  // How many they are can stand in an earlier message: then the booking page and our team give the price.
+  if (found.ids.some(id => id.startsWith('PRICE-')) && earlier.some(text => analyse(text).people)) found.ids = [...new Set(found.ids.map(id => (id.startsWith('PRICE-') ? 'QUOTE-1' : id)))];
   const entries = loadChatEntries();
   // An answer can be past its last day (INFO-9). Then it is no answer and no line of the menu.
   const known = found.ids.filter(id => entries.some(item => item.id === id));

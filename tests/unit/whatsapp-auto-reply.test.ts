@@ -410,7 +410,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
   });
   it('a diet told in two halves, each answered on its own, reaches neither the AI nor a list', async () => {
     for (const [first, second, word] of [['我不吃', '牛肉，午餐包括吗？', '牛肉'], ['我们这次一起去的客人里面有一个小朋友不吃', '牛肉，午餐包括吗？', '牛肉'],
-      ['There is somebody in our group of four who really cannot eat', 'beef, is lunch included?', 'beef']]) {
+      ['There is somebody in our group of four who really cannot eat', 'beef, is lunch included?', 'beef'], ['My daughter unfortunately has an allergy to', 'beef, is lunch included?', 'beef']]) {
       FROM = String(Number(FROM) + 1); SESSION = sessionDocId('222', FROM);
       const context = setup();
       await context.ask(first);
