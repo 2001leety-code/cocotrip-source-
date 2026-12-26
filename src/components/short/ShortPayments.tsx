@@ -23,7 +23,7 @@ const won = (n: number) => `₩${n.toLocaleString('ko-KR')}`;
 const owed = (b: PendingBooking) => b.status === 'CANCELED' && b.refundSource === 'manual-pending';
 /** PayPal 이 아니라 직접 돌려줘야 했던 환불. 보냈는지는 기록에 없다. */
 const byHandRefund = (b: PendingBooking) => b.status === 'REFUNDED' && b.refundSource === 'manual' && b.priceKRW > 0;
-const wordOf = (b: PendingBooking) => (byHandRefund(b) ? { word: '환불, 직접 송금', tone: 'warn' as ShortTone } : owed(b) ? { word: '직접 송금할 것', tone: 'bad' as ShortTone } : WORD[b.status] ? WORD[b.status] : { word: b.status, tone: 'plain' as ShortTone });
+const wordOf = (b: PendingBooking) => (byHandRefund(b) ? { word: '환불, 직접 송금', tone: 'warn' as ShortTone } : owed(b) ? { word: '송금 확인할 것', tone: 'bad' as ShortTone } : WORD[b.status] ? WORD[b.status] : { word: b.status, tone: 'plain' as ShortTone });
 const payJob = (b: PendingBooking) => `pay:${b.id}:${b.status}`;
 /** 됐는데 목록만 아직 옛것인 예약은 옛 상태로 부르지 않는다. 끝난 송금을 또 하라고 하면 두 번 나간다. */
 const nameOf = (b: PendingBooking) => {
@@ -109,7 +109,7 @@ function Receipt({ b, held, onHold, tags, locked, timeOf, onAct, onCheck, onClos
           {!stamp && byHandRefund(b) && <div className="cs-warns"><p>사이트가 돈을 보내지 않은 환불이에요. 기록과 손님 메일만 나갔어요.</p><p>{typeof b.refundedKRW === 'number' ? won(b.refundedKRW) : '환불할 돈'}을 직접 돌려주셨는지 PayPal이나 이체 내역에서 봐 주세요.</p></div>}
           {!stamp && !finished && b.status === 'AWAITING_VERIFICATION' && <div className="cs-warns"><p>입금 확인을 누르면 예약이 확정되고 손님께 영수증과 플랜 메일이 바로 나가요.</p></div>}
           {!stamp && !finished && b.status === 'CONFIRMED' && <div className="cs-warns"><p>PayPal 결제 번호가 있으면: 환불하는 즉시 돈이 실제로 돌아가요. PayPal에서 따로 환불하지 마세요.</p><p>결제 번호가 없으면: 기록과 손님 메일만 나가요. 돈은 PayPal에서 직접 돌려주셔야 해요.</p></div>}
-          {!stamp && !finished && owed(b) && <div className="cs-warns"><p>{unsure ? '송금했다고 적혔는지 몰라요. 다시 보내지 마세요.' : '직접 송금했다는 기록이 아직 없어요.'} 이미 보내셨을 수 있으니 이체 내역부터 봐 주세요.</p><p>보내신 것이 맞으면 눌러 주세요. 누르면 손님께 환불 완료 메일이 나가요. 돈은 여기서 나가지 않아요.</p></div>}
+          {!stamp && !finished && owed(b) && <div className="cs-warns"><p>{unsure ? '송금했다고 적혔는지 몰라요. 다시 보내지 마세요.' : '직접 송금했다는 기록이 아직 없어요.'} 이미 보내셨을 수 있으니 이체 내역부터 봐 주세요.</p>{!unsure && <p>보내신 것이 맞으면 눌러 주세요. 누르면 손님께 환불 완료 메일이 나가요. 돈은 여기서 나가지 않아요.</p>}</div>}
           <div className="cs-acts">
             {shut()}
             {!stamp && !unsure && !finished && b.status === 'AWAITING_VERIFICATION' && <button type="button" className="cg-button" disabled={locked} onClick={() => go('cancel')}>취소</button>}

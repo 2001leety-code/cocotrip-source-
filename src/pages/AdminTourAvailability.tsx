@@ -82,8 +82,11 @@ export default function AdminTourAvailability() {
   useEffect(() => {
     if (!tourId) return;
     let active = true;
+    const mine = turnsOf(key).started + 1;
     readMonth().then((got) => { if (active) showMonth(got); })
-      .catch((err) => { console.error('[AdminTourAvailability] load failed:', err); if (active) setFailedKey(key); });
+      .catch((err) => { console.error('[AdminTourAvailability] load failed:', err); if (!active || turnsOf(key).shown > mine) return; // 그 뒤에 읽거나 저장한 것이 이미 보인다
+        // 앞서 읽은 달력을 지금 것처럼 두지 않는다. 그사이 막은 날을 열린 날로 볼 수 있다.
+        setLoaded((now) => (now.key === key ? { key: '', days: new Map() } : now)); setFailedKey(key); });
     return () => { active = false; };
   }, [tourId, key, readMonth, showMonth, reloadKey, jobsTurn]);
 

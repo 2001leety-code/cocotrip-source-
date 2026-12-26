@@ -118,6 +118,19 @@ it('다른 달의 읽기가 늦게 실패해도 지금 달의 다시 읽기 단�
   expect(screen.getByRole('button', { name: /다시 불러오기/ })).toBeTruthy();
 });
 
+it('다시 온 달을 못 읽으면 앞서 읽은 달력을 지금 것처럼 두지 않는다', async () => {
+  state.month.mockResolvedValue(new Map());
+  render(<MemoryRouter initialEntries={['/x?view=long']}><AdminTourAvailability /></MemoryRouter>);
+  await rest();
+  state.month.mockRejectedValue(new Error('unavailable'));
+  fireEvent.click(screen.getByRole('button', { name: '→' }));
+  await rest(10);
+  fireEvent.click(screen.getByRole('button', { name: '←' }));
+  await rest(10);
+  expect(screen.getByRole('button', { name: /다시 불러오기/ })).toBeTruthy();
+  expect((screen.getByRole('button', { name: /^28/ }) as HTMLButtonElement).disabled).toBe(true);
+});
+
 it('제때 끝난 저장은 바로 보인다', async () => {
   state.save.mockResolvedValue(undefined);
   state.month.mockResolvedValueOnce(new Map()).mockResolvedValue(shutDay);

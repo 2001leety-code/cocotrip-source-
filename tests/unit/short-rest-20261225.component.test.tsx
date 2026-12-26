@@ -131,7 +131,7 @@ describe('결제', () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, data: { refundSource: 'manual' } }) })));
     show(<AdminPayments />, '/admin/payments?view=short');
     fireEvent.click(await screen.findByRole('tab', { name: /취소/ }));
-    expect((await screen.findByRole('button', { name: /g@example.invalid/ })).textContent).toContain('직접 송금할 것');
+    expect((await screen.findByRole('button', { name: /g@example.invalid/ })).textContent).toContain('송금 확인할 것');
     fireEvent.click(screen.getByRole('button', { name: /g@example.invalid/ }));
     fireEvent.click(within(sheet()).getByRole('button', { name: '직접 송금했어요' }));
     const button = within(sheet()).getByRole('button', { name: /꾹 눌러/ });
@@ -157,7 +157,11 @@ describe('결제', () => {
     const button = within(sheet()).getByRole('button', { name: /꾹 눌러/ });
     fireEvent.click(button, { detail: 0 });
     fireEvent.click(button, { detail: 0 });
-    await waitFor(() => expect(screen.getByRole('button', { name: /g@example.invalid/, hidden: true }).textContent).toContain('보냈는지 확인'));
+    await waitFor(() => expect(sheet().textContent).toContain('됐는지 답을 못 받았어요'));
+    expect(sheet().textContent).not.toContain('보내신 것이 맞으면');
+    fireEvent.click(within(sheet()).getByRole('button', { name: '뒤로' }));
+    fireEvent.click(within(sheet()).getByRole('button', { name: '닫기' }));
+    expect((await screen.findByRole('button', { name: /g@example.invalid/ })).textContent).toContain('보냈는지 확인');
     expect(document.body.textContent).not.toContain('송금할 것');
   });
 
@@ -172,8 +176,8 @@ describe('결제', () => {
     fireEvent.click(await screen.findByRole('button', { name: /환불 처리|환불하기|^환불$/ }));
     await waitFor(() => expect(alert).toHaveBeenCalled());
     const said = String(vi.mocked(alert).mock.calls[0][0]);
-    expect(said).toMatch(/예약은 기록과 손님 메일만/);
-    expect(said).toMatch(/₩[\d,]+을 PayPal/);
+    expect(said).toContain(`${pay({}).bookingRef} 예약은 기록과 손님 메일만`);
+    expect(said).toContain(`₩${pay({}).priceKRW.toLocaleString('ko-KR')}을 PayPal`);
   });
 
   it('답을 못 받으면 됐다고도 안 됐다고도 하지 않고, 같은 단추를 다시 내지 않는다', async () => {

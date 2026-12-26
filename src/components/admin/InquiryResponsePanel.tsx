@@ -116,6 +116,13 @@ function visibleResponse(workflow?: InquiryResponseWorkflow | null) {
   };
 }
 
+/** 서버에서 직접 받은 가장 새 답장 기록. 창을 닫았다 열 때 목록이 아직 앞 초안이면 이것으로 연다. */
+const newest = new Map<string, InquiryResponseWorkflow>();
+const newestOf = (id: string, listed?: InquiryResponseWorkflow | null) => {
+  const known = newest.get(id);
+  return known && (known.draftRevision || 0) > (listed?.draftRevision || 0) ? known : listed || null;
+};
+
 export default function InquiryResponsePanel(props: Props) {
   const workflow = props.workflow;
   const workflowVersion = [
@@ -134,7 +141,8 @@ export default function InquiryResponsePanel(props: Props) {
 function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, autoAnswer, getIdToken, devActionHandler, short, job, justSent, onSent }: Props & { /** 이 문의에 보내는 일의 이름표. 초안 번호를 넣지 않는다: 목록이 뒤늦게 바뀌어도 풀리면 안 된다 */ job: string; justSent: boolean; onSent: () => void }) {
   const subjectId = useId();
   const bodyId = useId();
-  const initialResponse = visibleResponse(workflow);
+  const [opened] = useState(() => newestOf(inquiryId, workflow));
+  const initialResponse = visibleResponse(opened);
   // 부르는 쪽이 그릴 때마다 새 함수를 줘도 한 번만 묻게 한다.
   const tokenRef = useRef(getIdToken);
   useEffect(() => { tokenRef.current = getIdToken; }, [getIdToken]);
@@ -142,7 +150,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
   // 갔는지 모르는 답장은 이 칸을 닫았다 열어도, 목록이 뒤늦게 '안 보냄'으로 바뀌어도 잠겨 있어야 한다. 보낸편지함을 보고 정하거나 서버가 결과를 적은 뒤에만 풀린다.
   const sending = useJob(job);
   const left = sending?.state;
-  const [currentWorkflow, setCurrentWorkflow] = useState<InquiryResponseWorkflow | null>(workflow || null);
+  const [currentWorkflow, setCurrentWorkflow] = useState<InquiryResponseWorkflow | null>(opened);
   const [subject, setSubject] = useState(initialResponse.subject);
   const [body, setBody] = useState(initialResponse.body);
   const [busy, setBusy] = useState('');
@@ -152,6 +160,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
 
   function applyResultWorkflow(result: InquiryResponseActionResult) {
     if (result.workflow) {
+      if ((result.workflow.draftRevision || 0) >= (newest.get(inquiryId)?.draftRevision || 0)) newest.set(inquiryId, result.workflow);
       const nextResponse = visibleResponse(result.workflow);
       setCurrentWorkflow(result.workflow);
       setSubject(nextResponse.subject);
@@ -321,7 +330,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
         // 목록이 앞 초안이면 서버가 준 새 초안으로 바꾼다. 앞 초안의 '보냄'을 다시 넣으면 안 보낸 답장이 끝난 것이 된다.
         const newer = real && (real.draftRevision || 0) > (currentWorkflow?.draftRevision || 0) ? real : null;
         const free = (!old || Boolean(newer)) && freeJob(job, Date.now());
-        if (free && newer) applyResultWorkflow({ workflow: newer }); else if (free) setCurrentWorkflow(workflow || null);
+        if (free && newer) applyResultWorkflow({ workflow: newer }); else if (free) setCurrentWorkflow(newestOf(inquiryId, workflow));
         setNotice(free ? { kind: 'ok', text: '보내지 않은 것으로 확인했습니다. 내용을 확인한 뒤 다시 보낼 수 있습니다.' } : { kind: 'warn', text: '서버가 아직 보내는 중일 수 있습니다. 1분쯤 뒤에 다시 눌러 주세요.' });
       } else {
         // 이미 끝난 문의다. 옛 '모름' 표시가 끝났다는 표시를 가리지 않게 한다.

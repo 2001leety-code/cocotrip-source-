@@ -221,6 +221,8 @@ export default function AdminGlance() {
   const state = data ? stateLine(data) : null;
   const Icon = state ? TONE[state.tone].icon : CircleDashed;
   const read = data ? Date.parse(data.generatedAt) : 0;
+  /** 날이 바뀌었는데 아직 새로 못 읽었다. 어제 일정과 수를 오늘 것이라고 하지 않는다. */
+  const oldDay = Boolean(data) && kstDate(read) !== day;
   const today = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', weekday: 'long' }).format(now);
   const stopped = data ? [...data.troubles.map((line) => ({ id: line.id, to: line.link, label: line.label, detail: line.detail })),
     ...data.cron.troubles.map((job) => ({ id: job.job, to: '/admin/reconciliation', label: job.label, detail: `${JOB_WORDS[job.state]}. ${job.lastOkAtMs ? `마지막으로 잘 끝난 때 ${clock(job.lastOkAtMs)}` : '잘 끝난 기록이 없어요'}` }))] : [];
@@ -264,7 +266,7 @@ export default function AdminGlance() {
 
           {data && (
             <section className="cg-trips" aria-label="오늘 일정">
-              {data.trips === null ? <p className="cg-why !text-amber-200">오늘 일정을 못 읽었어요.</p>
+              {data.trips === null || oldDay ? <p className="cg-why !text-amber-200">오늘 일정을 못 읽었어요.</p>
                 : data.trips.length === 0 ? <p className="cg-why">오늘 떠나는 일정은 없어요.</p>
                   : <ul className="cg-strip">{data.trips.map((trip) => {
                     const [word, tone] = DISPATCH_WORDS[trip.dispatch] || ['', ''];
@@ -287,8 +289,8 @@ export default function AdminGlance() {
               <section className="cg-sales"><p className="cg-label">{Number(kstDate(now).slice(5, 7))}월 매출</p><p className="mt-1 text-2xl font-bold text-amber-200">못 읽었어요</p><p className="cg-label mt-1">0원이라는 뜻이 아니에요.</p></section>
             )}
             <nav className="cg-counts" aria-label="숫자">
-              <Count play={play} icon={CarFront} label="오늘 떠남" value={data.counts.today} unit="건" to={`${FULL}&period=today#ops-reservation`} />
-              <Count play={play} icon={CalendarDays} label="오늘+7일" value={data.counts.week} unit="건" to={`${FULL}&period=week#ops-reservation`} />
+              <Count play={play} icon={CarFront} label="오늘 떠남" value={oldDay ? null : data.counts.today} unit="건" to={`${FULL}&period=today#ops-reservation`} />
+              <Count play={play} icon={CalendarDays} label="오늘+7일" value={oldDay ? null : data.counts.week} unit="건" to={`${FULL}&period=week#ops-reservation`} />
               <Count play={play} icon={MessageCircle} label="답할 문의" value={data.counts.waiting} unit="건" to={`${FULL}#ops-inbox`} />
             </nav>
             <div className="cg-tiles">

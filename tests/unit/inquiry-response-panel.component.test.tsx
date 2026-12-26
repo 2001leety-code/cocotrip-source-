@@ -351,6 +351,11 @@ describe('InquiryResponsePanel', () => {
     expect(screen.queryByText('답변 완료')).toBeNull();
     expect(screen.getByRole('button', { name: /고객 이메일 발송/ })).toBeEnabled();
     now.mockRestore();
+    // 목록이 새로 오기 전에 닫았다 열어도 앞 초안의 '보냄'으로 돌아가지 않는다
+    view.unmount();
+    render(panel({ draftRevision: 1, deliveryStatus: 'sent', draftBody: '앞 답장' }));
+    expect(screen.getByDisplayValue('새 답장')).toBeInTheDocument();
+    expect(screen.queryByText('답변 완료')).toBeNull();
   });
 
   it('글을 다 지워도 쓰는 칸이 남는다', () => {
