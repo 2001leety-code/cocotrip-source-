@@ -20,7 +20,7 @@ async function loadDatabase() {
 }
 async function createChatModel(config) {
   const { createLlmModel, resolveLlmApiKey } = await import('./_shared/llm/index.js');
-  return createLlmModel(config, { role: 'chat', stage: 'instagram-auto', apiKey: resolveLlmApiKey('chat'), timeoutMs: 10_000, ledger: 'instagram' });
+  return createLlmModel(config, { role: 'chat', stage: 'instagram-auto', apiKey: resolveLlmApiKey('chat'), timeoutMs: 10_000, ledger: 'instagram', noThinking: true });
 }
 function recordChatUsage(model, result) {
   import('./_shared/apiUsageRecorder.js').then(m => m.recordUsageFromResponse('chat', model.modelId, result.response)).catch(() => {});

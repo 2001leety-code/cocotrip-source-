@@ -26,13 +26,30 @@ export const maxDuration = 15;
 const ALLOWED_HOST_SUFFIXES = [
   'tripadvisor.com',
   'tacdn.com',              // Tripadvisor's image CDN
-  'googleusercontent.com',  // Google-hosted static/user image CDN
   'gstatic.com',            // Google static assets
   'cocotripkr.com',
   'cloudflare.com',         // some CDN'd assets
   'cdninstagram.com',       // user-provided photos
   'fbcdn.net',
 ];
+
+// Google user-image CDN: photo hosts only (lh3 … lh6, yt3, ci3 …), not every name under the domain.
+const GOOGLE_IMAGE_HOST_RE = /^(?:lh|yt|ci|gp)\d{1,2}\.(?:googleusercontent|ggpht)\.com$/;
+
+// Photos only. The response is rebuilt from this list, never from what the upstream wrote.
+const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
+
+/** The photo format the bytes really are, or null. The upstream's label alone is not enough. */
+function imageTypeOf(buf) {
+  const text = (from, to) => buf.toString('latin1', from, to);
+  if (buf.length < 12) return null;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (text(0, 8) === '\x89PNG\r\n\x1a\n') return 'image/png';
+  if (text(0, 6) === 'GIF87a' || text(0, 6) === 'GIF89a') return 'image/gif';
+  if (text(0, 4) === 'RIFF' && text(8, 12) === 'WEBP') return 'image/webp';
+  if (text(4, 8) === 'ftyp' && /avif|avis/.test(text(8, Math.min(buf.length, 40)))) return 'image/avif';
+  return null;
+}
 
 // SSRF allow only http/https schemes.
 const ALLOWED_PROTOCOLS = new Set(['http:', 'https:']);
@@ -68,7 +85,7 @@ function isAllowedUrl(target) {
     const host = u.hostname.toLowerCase();
     // Reject IP-literal hosts to avoid private-range bypass.
     if (/^\d+\.\d+\.\d+\.\d+$/.test(host) || host.includes(':')) return false;
-    return ALLOWED_HOST_SUFFIXES.some((suffix) =>
+    return GOOGLE_IMAGE_HOST_RE.test(host) || ALLOWED_HOST_SUFFIXES.some((suffix) =>
       host === suffix || host.endsWith(`.${suffix}`),
     );
   } catch {
@@ -126,6 +143,8 @@ async function fetchWithValidatedRedirects(initialUrl, options) {
 function send(res, status, body, headers = {}) {
   res.writeHead(status, {
     'Cache-Control': 'no-store',
+    'Content-Type': 'text/plain; charset=utf-8',
+    'X-Content-Type-Options': 'nosniff',
     ...headers,
   });
   return res.end(body);
@@ -159,11 +178,10 @@ export default async function handler(req, res) {
       return send(res, upstream.status, `upstream ${upstream.status}`);
     }
 
-    const contentType = upstream.headers.get('content-type') || 'application/octet-stream';
-    // Sanity: must be an image.
-    if (!contentType.startsWith('image/')) {
-      console.warn('[image-proxy] non-image content-type:', contentType, redactUrlForLog(finalUrl));
-      return send(res, 415, `unsupported content-type: ${contentType}`);
+    const labelled = String(upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (!IMAGE_TYPES.has(labelled)) {
+      console.warn('[image-proxy] unsupported content-type:', labelled.slice(0, 80), redactUrlForLog(finalUrl));
+      return send(res, 415, 'unsupported content-type');
     }
 
     const arrayBuffer = await upstream.arrayBuffer();
@@ -171,13 +189,21 @@ export default async function handler(req, res) {
       return send(res, 413, `image too large: ${arrayBuffer.byteLength} bytes`);
     }
 
-    return send(res, 200, Buffer.from(arrayBuffer), {
+    const image = Buffer.from(arrayBuffer);
+    const contentType = imageTypeOf(image);
+    if (!contentType) {
+      console.warn('[image-proxy] bytes are not a photo:', redactUrlForLog(finalUrl));
+      return send(res, 415, 'unsupported content-type');
+    }
+
+    return send(res, 200, image, {
       'Content-Type': contentType,
       // 24h CDN-side + browser cache. Image bytes for a given URL are
       // effectively immutable for the kind of CDN hosts we proxy.
       'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800',
       // Hairnet against MIME confusion attacks.
       'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
       // Allow same-origin html2canvas to read the pixels.
       'Access-Control-Allow-Origin': '*',
     });
