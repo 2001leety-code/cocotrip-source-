@@ -176,7 +176,7 @@ async function claim(input) {
     const texts = new Map();
     // Also when a person answers: whether somebody may be hurt decides how the operator is told. No AI reads it then.
     if (turn.envelope) {
-      const ids = [...waiting.map(row => row.id), ...(stop ? [] : [...before, ...answered, ...near].map(row => row.id))];
+      const ids = [...waiting.map(row => row.id), ...[...before, ...answered, ...near].map(row => row.id)];
       for (const id of new Set(ids)) {
         const snapshot = await tx.get(db.collection(EXTERNAL_INBOX_MESSAGES_COLLECTION).doc(id));
         texts.set(id, snapshot.exists && snapshot.data().kind === 'text' ? snapshot.data().text : '');
@@ -188,9 +188,10 @@ async function claim(input) {
     const named = keepFromAi(textOf(waiting));
     // Judged over all of it: the word about health can stand in a message that is too old for the question itself.
     const told = [...turn.mine.filter(row => near.includes(row) || before.includes(row) || answered.includes(row)), ...waiting];
-    const care = namesPersonalMatter(textOf(told));
+    // Kept on the row, so it holds for the whole consultation, also when a person was asked for, a reply did not go out or its text is gone.
+    const care = turn.mine.some(row => row.data.care === true) || namesPersonalMatter(textOf(told));
     // Whoever told us about an illness, a diet or a belief goes on about it in words that name nothing ("牛肉，午餐包括吗？"). We cannot tell from
-    // the wording, so until three more replies have gone out every question is a person's, and no AI reads it.
+    // the wording, so from then on every question in this consultation is a person's, and no AI reads it.
     const personal = named || near.length > 0 || care;
     // Only the list that just went out, for 30 minutes. After a choice it is used up: the next "1" can be a number of bags.
     // A 👍 on the list is no answer and no question: it does not use the list up.
@@ -199,7 +200,7 @@ async function claim(input) {
     const menu = listed?.menu && listedFor >= 0 && listedFor <= MENU_MS ? listed.menu : [];
     for (const row of waiting) {
       tx.set(db.collection(AUTO_REPLIES).doc(row.id), { status: stop ? 'handed' : 'answering', answeredBy: messageId,
-        reason: stop, needsStaff: Boolean(stop), named, personal, updatedAtMs: nowMs }, { merge: true });
+        reason: stop, needsStaff: Boolean(stop), named, care, personal, updatedAtMs: nowMs }, { merge: true });
     }
     // For the Korean translation: only from a consultation that may be read, with the switch on, and never a part of a sensitive question.
     const translatable = !turn.envelope || !open || turn.full || personal ? [] : waiting.map(row => ({ messageId: row.id, text: texts.get(row.id) || '' })).filter(item => item.text.trim());
@@ -219,7 +220,7 @@ async function askManual({ question, personal, care, chosen, lastLanguage, earli
   try {
     if (chosen) return { ...menuReply({ id: chosen, language: lastLanguage, earlier }), menu: [] };
     // Without a separate consent no AI reads words about health, a diet or a belief: not now, and not as an earlier turn.
-    // The same when the guest has just told about it (care).
+    // The same once the guest has told about it in this consultation (care).
     if (care || namesPersonalMatter(question)) return { ...personalMatterReply({ customerText: question, earlier }), personal: true, gap: false };
     // Any other message that no AI may read: our own code offers a numbered list, and our team is told in any case.
     if (personal || keepFromAi(question)) return localReply({ question, earlier });

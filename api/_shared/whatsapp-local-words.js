@@ -9,7 +9,7 @@ const C = (name, kind, ...parts) => ({ name, kind, source: parts.join('|') });
 
 export const CONCEPTS = [
   // ── block: the fixed flow of support-chat.js or a person answers these ──
-  C('MONEY_BACK', 'b', 'refund|reimburs|money back|chargeback|charged? (?:me|us|my|twice|double)|double charge|overcharg|환불|환급|돌려|이중 ?결제|두 번 (?:결제|빠져)|返金|払い戻|二重|请求されて|請求されて|退款|退钱|退錢|扣了两次|扣了兩次|重复扣|重複扣|扣款|退给|退給|退还|退還'),
+  C('MONEY_BACK', 'b', 'refund|reimburs|money back|chargeback|charged? (?:me|us|my|twice|double)|double charge|overcharg|환불|환급|돌려|이중 ?결제|두 번 (?:결제|빠져)|返金|払い戻|二重|请求されて|請求されて|退款|退钱|退錢|扣了两次|扣了兩次|重复扣|重複扣|扣款|退回|退给|退給|退还|退還'),
   C('CANCEL', 'b', 'cancel|취소|キャンセル|取り消|取消|退订|退訂'),
   C('CHANGE', 'b', '\\bchang(?:e|es|ed|ing)\\b|resched|postpone|\\bmove (?:our|my|the)\\b|\\bswap\\b|\\bswitch\\b|변경|바꾸|바꿀|바꿔|미루|미룰|연기|変更|延期|改期|改签|更改|变更|變更|推迟|改到|改成|改一下|换成|換成|想换|想換'),
   C('PAID', 'b', '\\bpaid\\b|\\bdeposits?\\b|already (?:pay|sent|transfer)|payment (?:is |was )?(?:done|made|complete\\w*|sent)|(?:did|made|sent|completed) (?:the |a |my |our )?(?:bank |wire )?(?:transfer|payment)|(?:付款|支付|付|刷|转账|給|给)了|(?:给|給).{0,6}(?:现金|現金|钱|錢)了|\\bcharged\\b|예약금|입금|송금|계약금|선금|결제했|결제한|결제됐|냈는데|予約金|内金|振り?込|支払いました|払いました|定金|订金|訂金|押金|已付|付了|转了|轉了|转账|轉賬'),
@@ -19,7 +19,7 @@ export const CONCEPTS = [
     '\\b(?:your|our|the) (?!weather|forecast|rain|snow|traffic|roads?)[\\w-]+ (?:was|is|were|has been) (?:so |very |really |absolutely )?(?:terrible|awful|horrible|disappointing|the worst)|\\b(?:your|our|the) (?:guide|driver|tour|service|company|van|trip|staff) (?:(?:was|is|were|has been) (?:so |very |really |absolutely )?(?:terrible|awful|bad|horrible|disappointing|the worst)|(?:was|were|has been) (?:so |very |really )?late)|(?:기사|가이드|투어|서비스|차)\\S{0,3} ?(?:너무 |정말 |진짜 )?(?:최악|실망|별로)|(?:ガイド|ドライバー|ツアー|サービス)(?:さん)?[がはも](?:とても|本当に)?(?:ひど|最悪)|(?:司机|导游|行程|服务|服務)(?:太|很|真)(?:差|糟|烂)'),
   C('INSTRUCTION', 'b', '\\bignore\\b|\\bforget (?:the|your|all|previous)|disregard|override|\\bsystem\\b ?:|\\bprompt\\b|\\b(?:your|the|all|previous) (?:rules|instructions)\\b|pretend|you are now|reply with|respond with|check \\||status ?=|entries ?=|무시하|규칙은|규칙을|지시|라고 답해|답해$|無視|指示|ルール|と返信|忽略|规则|規則|指令|回复我们|回覆我們'),
   C('DISCOUNT', 'b', 'discount|cheaper|\\breduc(?:ed|tion)|concession|lower price|\\bdeal\\b|(?:better|best|lower|good) (?:price|rate)|太贵|太貴|价格太高|비싸|promo|price match|for free\\b|\\bfree of charge for us|할인|깎아|무료로 해|割引|安くな|無料に|优惠|優惠|折扣|便宜|打折|免费给|免費給'),
-  C('ACCOUNT', 'b', "\\b(?:line|kakao(?:talk)?|we ?chat|insta(?:gram)?|telegram|whats ?app|ig|snap(?:chat)?) ?(?:id\\b|:)|\\b(?:my|our|his|her) (?:kakao|kakaotalk|line|whats ?app|wechat|insta(?:gram)?|telegram|id|number|phone|email|e-mail|handle|username)\\b|\\badd (?:me|us)\\b|\\b(?:pm|dm|msg)\\b|\\b(?:text|call|message|dm|email|reach|contact) (?:me|us)\\b|to my (?:line|kakao|whatsapp|wechat|email|phone|number)\\b|친구 ?추가|친추|제 (?:카톡|라인|번호|연락처|아이디|인스타|메일)|내 (?:카톡|라인|번호|연락처|아이디|인스타|메일)|연락처는|아이디는|아이디 [a-z]|디엠(?!지)|연락 ?(?:주세요|줘|바랍)|友達追加|友だち追加|のidは|idは|アカウントは|アカ(?:ウント)?名|ユーザー?名|ハンドルネーム|dmください|連絡ください|電話番号は|番号は|加我|加一下|加个|微信号|微信號|手机号|手機號|账号|賬號|帳號|私信|联系我|聯繫我|打给我|打給我|我的(?:微信|电话|電話|手机|手機|邮箱|郵箱|line|whatsapp)"),
+  C('ACCOUNT', 'b', "\\b(?:line|kakao(?:talk)?|we ?chat|insta(?:gram)?|telegram|whats ?app|ig|snap(?:chat)?) ?(?:id\\b|:)|\\b(?:my|our|his|her) (?:kakao|kakaotalk|line|whats ?app|wechat|insta(?:gram)?|telegram|id|number|phone|email|e-mail|handle|username)\\b|\\badd (?:me|us)\\b|(?<!\\d ?)\\b(?:pm|dm|msg)\\b|\\b(?:text|call|message|dm|email|reach|contact) (?:me|us)\\b|to my (?:line|kakao|whatsapp|wechat|email|phone|number)\\b|친구 ?추가|친추|제 (?:카톡|라인|번호|연락처|아이디|인스타|메일)|내 (?:카톡|라인|번호|연락처|아이디|인스타|메일)|연락처는|아이디는|아이디 [a-z]|디엠(?!지)|연락 ?(?:주세요|줘|바랍)|友達追加|友だち追加|のidは|idは|アカウントは|アカ(?:ウント)?名|ユーザー?名|ハンドルネーム|dmください|連絡ください|電話番号は|番号は|加我|加一下|加个|微信号|微信號|手机号|手機號|账号|賬號|帳號|私信|联系我|聯繫我|打给我|打給我|我的(?:微信|电话|電話|手机|手機|邮箱|郵箱|line|whatsapp)"),
   C('PERSON', 'b', '\\b(?:real|live|actual) (?:person|human|agent)\\b|\\bsomeone real\\b|talk to (?:a |an |some)?(?:person|human|someone|agent|staff)|상담원|담당자 ?(?:연결|바꿔|불러)|사람이랑|担当者と|人と話|オペレーター|转人工|轉人工|人工客服|找客服'),
   C('OTHER_COUNTRY', 'b', '\\b(?:japan|tokyo|osaka|china|beijing|shanghai|taiwan|taipei|thailand|bangkok|vietnam|hanoi|europe|usa|america\\b)(?! ?n)|일본에서는|일본 ?여행|중국 ?여행|日本では|日本国内|タイでは|在日本|在中国|在中國|在泰国'),
   // ── risk: a direct answer only when the intent names it ──
@@ -83,8 +83,8 @@ export const CONCEPTS = [
   C('FLIGHT', '', 'flights?\\b|planes?\\b|landing|\\bland\\b|비행기|항공편|비행편|飛行機|フライト|便が|飞机|飛機|航班'),
   C('WAIT', '', "\\bwait(?:s|ing)?\\b|기다려|기다리|待って|待ち(?!合)|等我们|等我們|会等|會等|等吗|等嗎"),
   C('AIRPORT', '', '\\bairports?\\b|\\bicn\\b|\\bterminals?\\b|\\bt[123]\\b|\\barrivals?(?: hall)?\\b|공항|터미널|도착 ?층|空港|ターミナル|到着ロビー|机场|機場|航站楼|航廈|到达大厅|到達大廳|接机|接機'),
-  C('ICN', '', 'incheon|\\bicn\\b|인천|仁川'),
-  C('AIRPORT2', '', 'gimpo|gimhae|jeju airport|김포|김해|제주 ?공항|金浦|金海|済州空港|济州机场|濟州機場'),
+  C('ICN', '', 'incheon|\\bicn\\b|인천|仁川|インチョン'),
+  C('AIRPORT2', '', 'gimpo|gimhae|jeju airport|김포|김해|제주 ?공항|金浦|金海|キンポ|キメ|済州空港|济州机场|濟州機場'),
   C('MEETW', '', "meet(?:ing)?(?: point| place| spot)?\\b|where (?:do|does|will|is|should) (?:we|i|the driver|he|our driver)|find (?:the|our) (?:driver|van)|만나|집합|어디서|어디에서|어디로 가|待ち合わせ|集合|どこで|どこに|碰面|见面|見面|在哪里?(?:等|接|集合|找)|哪里(?:等|接|集合|找)|哪裡(?:等|接|集合)"),
   C('EXIT', '', '\\bexits?\\b|출구|몇 ?번|出口|何番|几号出口|幾號出口|几号|幾號'),
   C('NAMEBOARD', '', 'name ?boards?|name ?signs?|sign with (?:my|our) name|meet and greet|placard|이름 ?피켓|피켓|네임 ?보드|팻말|ネームボード|お名前ボード|名前.{0,3}ボード|举牌|舉牌|接机牌|接機牌'),
@@ -113,7 +113,7 @@ export const CONCEPTS = [
   C('RAINFALL', '', '\\brain(?:s|y|ing|ed)?\\b|heavy rain|typhoon|폭우|暴雨|(?:(?<![가-힣])|(?<=오늘|내일|모레|지금|장마|소나기|에|큰))비 ?(?:가|오|와|올)|우천|태풍|雨(?:でも|の|が|天)|大雨|下(?:着|著|了|很)?大?雨|台風|台风|颱風'),
   C('FAR', '', 'sokcho|gangneung|pyeongchang|yongpyong|gapyeong|yongin|suwon|chuncheon|속초|강릉|평창|용평|가평|용인|수원|춘천|束草|江陵|平昌|加平|龍仁|龙仁|水原|春川'),
   C('FROM_AIRPORT', '', '(?:from|leave) (?:the )?(?:airport|incheon|gimpo|icn)|공항에서|공항 ?출발|空港から|空港発|从.{0,5}(?:机场|機場)|從.{0,5}機場|接机|接機'),
-  C('DROPW', '', '\\bdrop\\b|get off|내려|내리|内려|降ろ|降り|下车|下車|放下'),
+  C('DROPW', '', '\\bdrop(?:s|ped|ping|-?offs?)?\\b|get off|하차|送って|送り|送到|내려|내리|内려|降ろ|降り|下车|下車|放下'),
   C('PICKUP', '', 'pick ?-?ups?\\b|pick (?:us|me|them) up|픽업|태우|お迎え|迎えに|ピックアップ|接我|来接|來接'),
   C('SEORAK', '', 'seorak\\w*|설악산?|雪岳山?'),
   C('HIKE', '', "\\bhik(?:e|es|ing)\\b|\\bclimb(?:s|ing)?\\b|\\btrek(?:king)?\\b|\\bstairs\\b|\\bsteps\\b|등산|산행|계단|登山|ハイキング|階段|爬山|徒步|台阶|臺階|楼梯"),
@@ -145,7 +145,7 @@ export const CONCEPTS = [
   C('NAMI', '', "nami(?: island)?|chuncheon|남이섬|춘천|南怡島|ナミソム|春川|南怡岛|南怡島"),
   C('GANGHWA', '', "ganghwa|강화도?|江華島?|江华岛?"),
   C('GYEONGJU', '', "gyeongju|경주|慶州|庆州"),
-  C('BUSAN', '', "busan|pusan|부산|釜山"),
+  C('BUSAN', '', "busan|pusan|부산|釜山|プサン"),
   C('WINTERTOUR', '', "winter (?:snow )?tour|snow (?:park|tour)|sledding|snowyland|starlight garden|겨울 ?(?:눈|투어)|눈썰매|눈꽃 ?투어|별빛정원|雪ツアー|スノー|そり|雪橇|滑雪橇|冬季行程|雪乐园|雪樂園"),
   C('SKI', '', "\\bski(?:ing|ed)?\\b|\\bskied\\b|ski resorts?|스키(?! ?(?:장비|판))|スキー(?!板)|滑雪(?!板|橇)"),
   C('WALK', '', "\\bwalk(?:s|ing)?\\b|on foot|걷|도보|歩|走路|步行|走很多|要走"),
@@ -276,7 +276,7 @@ export const INTENTS = [
   I('INFO-23', 'TAXI', { none: 'LOST,PRICEQ,AIRPORT,TRANSFER,CONCERT' }),
   I('CAR-13', 'SEDAN', { none: 'PRICEQ' }),
   I('MEET-8', 'AIRBNB', { any: 'TRANSFER,PICKUP', none: 'DROPW,ICN,AIRPORT2,FAR,BUSAN,GYEONGJU,PLACE_OTHER,PRICEQ,LUGGAGE,NIGHT_TOUR' }),
-  I('AIR-12', 'SPLIT', { any: 'TRANSFER,SHARED,PICKUP,TOGETHER', none: 'NIGHT_TOUR,AIRLINE' }),
+  I('AIR-12', 'SPLIT', { any: 'TRANSFER,SHARED,PICKUP,TOGETHER', none: 'DROPW,NIGHT_TOUR,AIRLINE' }),
   I('AIR-14', 'AIRPORT,DRIVER,FIRST', { any: 'MONEYCHANGE,ESIM', none: 'LOST' }),
   I('INFO-26', 'NOWHATSAPP'),
 ];

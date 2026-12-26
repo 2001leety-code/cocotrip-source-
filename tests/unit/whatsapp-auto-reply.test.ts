@@ -223,41 +223,47 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     expect(context.alerts).toEqual([expect.stringContaining(AUTO_ALERT_REASONS.personal)]);
     expect(context.rows()).toMatchObject([{ status: 'sent', needsStaff: true, reason: 'personal', language, gap: false }]);
   });
-  it('every question after it is a person\'s, until three more replies have gone out; then the AI reads the new question alone', async () => {
-    for (const first of ['My mother uses a wheelchair', 'I ate peanuts and my throat is swelling, I have an allergy', 'I am sick, please cancel my tour']) {
+  it('every question after it is a person\'s for the whole consultation: no AI answers or translates', async () => {
+    for (const first of ['My mother uses a wheelchair', 'I ate peanuts and my throat is swelling, I have an allergy', 'I am sick, please cancel my tour', '아이가 우유를 못 마십니다. 점심 포함인가요?', '아이가 고열로 못 가면 투어 비용은 어떻게 되나요?', '孩子喝牛奶会拉肚子，一日游多少钱？']) {
       const context = setup();
       await context.ask(first);
-      for (let n = 0; n < 3; n += 1) {
-        context.advance(3 * 60_000);
+      for (let n = 0; n < 6; n += 1) {
+        context.advance(10 * 60_000);
         await context.ask('Is there WiFi in the van?');
-        expect([...context.prompts, ...context.translations], `${first} ${n}`).toHaveLength(0);
-        expect(context.rows().at(-1), first).toMatchObject({ personal: true, needsStaff: true });
       }
-      context.advance(3 * 60_000);
-      await context.ask('Is there WiFi in the van?');
-      expect(context.prompts, first).toHaveLength(1);
-      expect(context.prompts[0]).not.toMatch(/119|wheelchair|swelling|peanut|sick|dietary/i);
-      expect(context.sent.at(-1)?.text).toContain(byId.get('CAR-8')?.en);
+      expect([...context.prompts, ...context.translations], first).toHaveLength(0);
+      expect(context.rows().every(row => row.personal === true && row.needsStaff === true && (row.menu || []).length === 0), first).toBe(true);
     }
+  });
+  it('also when a person was asked for in between, when the reply did not go out, and when the sentence came in pieces', async () => {
+    const context = setup();
+    await context.ask('My daughter has a food allergy');
+    await context.ask('HUMAN');
+    context.advance(5 * 60_000);
+    await context.ask('Beef. Is lunch included?');
+    expect(JSON.stringify([...context.prompts, ...context.translations])).not.toMatch(/Beef|allergy/);
+    const failed = setup();
+    await failed.ask('My daughter has a food allergy');
+    const id = Object.keys(failed.db.__dump()).filter(path => path.startsWith('whatsapp_auto_replies/'))[0].split('/')[1];
+    await failed.db.collection('whatsapp_auto_replies').doc(id).set({ status: 'failed', text: '' }, { merge: true });
+    failed.advance(5 * 60_000);
+    await failed.ask('Beef. Is lunch included?');
+    expect([...failed.prompts, ...failed.translations]).toHaveLength(0);
+    const pieces = setup();
+    for (const text of ["My daughter can't", 'eat beef', 'Even a little', 'We stay at the Zerqon hotel', 'Is lunch included?']) { await pieces.ask(text); pieces.advance(3 * 60_000); }
+    expect(pieces.rows().at(-1)).toMatchObject({ personal: true, menu: [] });
+    expect(JSON.stringify([...pieces.prompts, ...pieces.translations])).not.toMatch(/beef|Even|lunch/);
   });
   it('an illness told in several messages stays out whole, not only the message that names it', async () => {
     const context = setup();
     await context.post('My mother is diabetic');
     await context.post('she needs to eat every two hours and cannot stand long');
     await context.settle();
-    expect(context.prompts).toEqual([]);
-    context.advance(3 * 60_000);
     // The word stands in the first message, the reply is kept with the second: it counts all the same.
-    for (let n = 0; n < 3; n += 1) { await context.ask('Is there WiFi in the van?'); context.advance(3 * 60_000); }
+    for (let n = 0; n < 5; n += 1) { context.advance(3 * 60_000); await context.ask('Is there WiFi in the van?'); }
     expect([...context.prompts, ...context.translations]).toEqual([]);
-    await context.ask('Is there WiFi in the van?');
-    expect(context.prompts).toHaveLength(1);
-    expect(context.prompts[0]).not.toMatch(/two hours|stand long|diabetic/);
-    expect(context.prompts[0]).toContain('Is there WiFi in the van?');
-    // The translation reads only the harmless question too, and both parts say why they have none.
-    expect(context.translations.map(item => item.input)).toEqual([expect.stringContaining('Is there WiFi in the van?')]);
     const ids = Object.keys(context.db.__dump()).filter(path => path.startsWith('whatsapp_auto_replies/')).map(path => path.split('/')[1]);
-    expect((await Promise.all(ids.map(id => readAutoReply(context.db, id)))).filter(row => row?.personal)).toHaveLength(5);
+    expect((await Promise.all(ids.map(id => readAutoReply(context.db, id)))).filter(row => row?.personal)).toHaveLength(7);
   });
   it('ten messages are judged as one, and what follows within two minutes is taken as more of the same', async () => {
     const context = setup();
@@ -268,12 +274,6 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     expect(context.prompts).toEqual([]);
     expect(context.translations).toEqual([]);
     expect(context.sent).toHaveLength(2);
-    // Three replies count from the words themselves, so one mention does not silence the bot for the rest of a lively chat.
-    for (let n = 0; n < 2; n += 1) { context.advance(110_000); await context.ask('Is there WiFi in the van?'); }
-    expect(context.prompts).toEqual([]);
-    context.advance(130_000);
-    await context.ask('Is there WiFi in the van?');
-    expect(context.prompts).toHaveLength(1);
   });
   it('ten harmless messages are all translated', async () => {
     const context = setup();
