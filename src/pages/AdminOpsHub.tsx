@@ -5,6 +5,8 @@ import ProfitSettlement from '@/components/admin/ProfitSettlement';
 import ConversionFunnel from '@/components/admin/ConversionFunnel';
 import ReviewManagement from '@/components/admin/ReviewManagement';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { useShortView } from '@/lib/shortView';
+import '@/styles/control-short.css';
 
 const TABS = [
   { id: 'dispatch', label: '배차' },
@@ -19,6 +21,7 @@ type TabId = typeof TABS[number]['id'];
 export default function AdminOpsHub() {
   // 탭은 주소가 정한다: 다른 화면에 갔다가 뒤로 와도 보던 탭이 그대로 남는다.
   const [searchParams, setSearchParams] = useSearchParams();
+  const short = useShortView();
   const tabParam = searchParams.get('tab');
   const activeTab: TabId = TABS.some((t) => t.id === tabParam) ? (tabParam as TabId) : 'dispatch';
   const setActiveTab = (next: TabId) => {
@@ -26,6 +29,25 @@ export default function AdminOpsHub() {
     params.set('tab', next);
     setSearchParams(params, { replace: true });
   };
+
+  if (short) {
+    return (
+      <div className="cs min-h-screen bg-[#111318] text-slate-100">
+        <AdminPageHeader title="배차와 정산" actions={(
+          <select aria-label="볼 화면" className="cs-pickbox shrink-0 pr-1" value={activeTab} onChange={(event) => setActiveTab(event.target.value as TabId)}>
+            {TABS.map((tab) => <option key={tab.id} value={tab.id}>{tab.label}</option>)}
+          </select>
+        )} />
+        <main key={activeTab} className="cs-main">
+          {activeTab === 'dispatch' && <DispatchTimeline short />}
+          {activeTab === 'telegram' && <TelegramLogs short />}
+          {activeTab === 'profit' && <ProfitSettlement short />}
+          {activeTab === 'funnel' && <ConversionFunnel short />}
+          {activeTab === 'review' && <ReviewManagement short />}
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#111318] text-white">

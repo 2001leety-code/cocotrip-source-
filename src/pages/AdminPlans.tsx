@@ -5,8 +5,12 @@ import { Search, Plus, Minus, ExternalLink, Loader2, AlertTriangle, Trash2 } fro
 import { Toaster, toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { ShortPlans } from '@/components/short/ShortPlans';
+import { adminErrorText } from '@/lib/adminErrorText';
+import { askServer, type Did } from '@/lib/didIt';
+import { useShortView } from '@/lib/shortView';
 
-interface PlanSummary {
+export interface PlanSummary {
   planId: string;
   userEmail: string | null;
   title: string | null;
@@ -29,7 +33,7 @@ interface ComplaintEntry {
   createdAt: string | null;
 }
 
-interface PlanDetail extends PlanSummary {
+export interface PlanDetail extends PlanSummary {
   itinerary: unknown;
   complaints: ComplaintEntry[];
 }
@@ -44,6 +48,7 @@ const REASON_LABELS_KO: Record<string, string> = {
 
 export default function AdminPlans() {
   const { user, loading } = useAuth();
+  const short = useShortView();
   const [searchEmail, setSearchEmail] = useState('');
   const [searchPlanId, setSearchPlanId] = useState('');
   const [searchLoading, setSearchLoading] = useState(false);
@@ -160,8 +165,36 @@ export default function AdminPlans() {
     }
   };
 
-  if (loading) {
+  if (loading && !short) {
     return <div className="min-h-screen flex items-center justify-center bg-[#111318] text-slate-300">로딩...</div>;
+  }
+
+  if (short) {
+    const OUT = { ok: false, error: '로그인이 풀렸어요. 다시 로그인해 주세요.' };
+    const read = async (query: string) => {
+      if (!user) return { error: OUT.error };
+      try {
+        const idToken = await user.getIdToken();
+        const res = await fetch(`/api/admin-plan-lookup?${query}`, { headers: { Authorization: `Bearer ${idToken}` } });
+        const json = await res.json();
+        if (res.status === 404) return { error: '그 번호의 플랜이 없어요. 번호를 다시 봐 주세요.' };
+        return json.ok ? { data: json.data } : { error: adminErrorText(json.error, '플랜을 못 읽었어요. 다시 찾아 주세요.') };
+      } catch (err) { return { error: adminErrorText(err) }; }
+    };
+    const write = (body: Record<string, unknown>): Promise<Did> => (user ? askServer(() => user.getIdToken(), '/api/admin-plan-lookup', 'POST', body) : Promise.resolve(OUT));
+    const readOne = async (planId: string) => { const got = await read(`planId=${encodeURIComponent(planId)}`); return got.data ? { plan: got.data as PlanDetail } : { error: got.error }; };
+    return (
+      <ShortPlans reasons={REASON_LABELS_KO} onRead={readOne}
+        onFind={async (words) => { if (!words.includes('@')) return readOne(words); const got = await read(`email=${encodeURIComponent(words)}`); return got.data ? { plans: (got.data.plans || []) as PlanSummary[] } : { error: got.error }; }}
+        onCredits={async (planId, change) => { const did = await write({ planId, action: 'addCredits', credits: change }); return did.ok ? { ok: true, json: did.json?.data as Record<string, unknown> } : did; }}
+        onDelete={async (planId, noCopyNow) => {
+          const did = await write({ planId, action: 'delete', confirm: true, keepCopy: !noCopyNow });
+          if (!did.ok) return did;
+          // 서버 답으로 정한다. 서버가 옛 판이면 사본을 남기지 말라고 해도 남는다.
+          const copied = (did.json?.data as { backedUpTo?: string } | undefined)?.backedUpTo === 'admin_delete_audit';
+          return { ok: true, note: copied && noCopyNow ? `지웠지만 사본이 남았어요. 플랜 번호 ${planId}의 사본을 따로 지워야 해요.` : copied ? '지웠어요. 되살릴 사본은 30일 동안 있어요.' : '지웠어요. 사본은 없어요.' };
+        }} />
+    );
   }
 
   return (

@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Language } from "@/i18n";
+import { KoreanReply } from "@/components/admin/KoreanReply";
+import { rememberKorean, useReplyKoreanEnabled } from "@/lib/replyKorean";
 import {
   adminCompanyEmailReplyCopy,
   adminWhatsAppDraftCopy,
@@ -124,10 +126,15 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
   const endpoint = channel === "whatsapp" ? "/api/admin-whatsapp-reply" : "/api/admin-company-email-reply";
   const titleId = useId();
   const [data, setData] = useState<CompanyEmailReplyDetail<C> | null>(null);
+  const loaded = data !== null;
+  const koreanToken = useMemo(() => (account && !transport && loaded ? () => account.getIdToken() : null), [account, loaded, transport]);
+  const koreanOn = useReplyKoreanEnabled(koreanToken);
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
+  /** 한국어로 쓰는 중. draft 는 아직 옛 글이라 이 동안은 저장도 발송도 할 수 없다. */
+  const [writing, setWriting] = useState(false);
   const [uncertainLock, setUncertainLock] = useState(false);
   const [problem, setProblem] = useState<"failed" | "conflict" | "uncertain" | null>(null);
   const loadRequest = useRef<AbortController | null>(null);
@@ -208,7 +215,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
   }, [get]);
 
   async function submit(action: "draft" | "send") {
-    if (!data || busy || !keyRef.current || (action === "send" && uncertainLock)) return;
+    if (!data || busy || writing || !keyRef.current || (action === "send" && uncertainLock)) return;
     if (action === "draft" && (!data.canCompose || !draft.trim() || draft.length > 4000))
       return;
     const workflow = data.workflow;
@@ -336,8 +343,13 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
     setConfirmed(false);
   }
 
+  function koreanWriting(on: boolean) {
+    setWriting(on);
+    if (on) setConfirmed(false);
+  }
+
   async function suggestDraft() {
-    if (!canSuggest || busy || aiBusy) return;
+    if (!canSuggest || busy || aiBusy || writing) return;
     suggestRequest.current?.abort();
     const controller = new AbortController();
     suggestRequest.current = controller;
@@ -368,6 +380,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
           })();
       if (!isWhatsAppDraftSuggestion(result)) throw new Error("DRAFT_UNAVAILABLE");
       if (mounted.current && suggestRequest.current === controller) {
+        if (result.koreanGloss) rememberKorean(result.text, result.koreanGloss);
         changeDraft(result.text);
         setAiWarnings(result.warnings);
         setAiGloss(result.koreanGloss || "");
@@ -383,7 +396,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
 
   const workflow = data?.workflow || null;
   const editingDiffers = Boolean(workflow && draft !== workflow.request.text);
-  const dirty = draft.trim() !== "" && draft !== (workflow?.request.text || "");
+  const dirty = writing || (draft.trim() !== "" && draft !== (workflow?.request.text || ""));
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
@@ -454,17 +467,19 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
             </div>
           ) : (
             <>
-              <label className="mt-3 block text-sm font-semibold">
-                {copy.draft}
-                <textarea
-                  className="ph-no-capture mt-1 min-h-32 w-full rounded-xl border border-white/20 bg-bg-card p-3 text-sm font-normal leading-6 text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-50"
-                  value={draft}
-                  maxLength={4000}
-                  placeholder={copy.placeholder}
-                  disabled={busy || !data.canCompose}
-                  onChange={(event) => changeDraft(event.target.value)}
-                />
-              </label>
+              <KoreanReply value={draft} onChange={changeDraft} onWriting={koreanWriting} disabled={busy || aiBusy || !data.canCompose} token={koreanToken}>
+                <label className="mt-3 block text-sm font-semibold">
+                  {copy.draft}
+                  <textarea
+                    className="ph-no-capture mt-1 min-h-32 w-full rounded-xl border border-white/20 bg-bg-card p-3 text-sm font-normal leading-6 text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-50"
+                    value={draft}
+                    maxLength={4000}
+                    placeholder={copy.placeholder}
+                    disabled={busy || !data.canCompose}
+                    onChange={(event) => changeDraft(event.target.value)}
+                  />
+                </label>
+              </KoreanReply>
               <p className="mt-2 text-xs leading-5 text-slate-300">{copy.draftHint}</p>
               {channel === "whatsapp" && !data.canSend && data.reason && (
                 <p className="mt-2 text-sm leading-6 text-amber-100">{blockedReason}</p>
@@ -477,7 +492,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
                   <button
                     type="button"
                     className={buttonClass}
-                    disabled={busy || aiBusy}
+                    disabled={busy || aiBusy || writing}
                     onClick={() => void suggestDraft()}
                   >
                     {aiBusy ? draftCopy.busy : draftCopy.button}
@@ -486,7 +501,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
                 <button
                   type="button"
                   className={buttonClass}
-                  disabled={busy || aiBusy || !data.canCompose || !draft.trim() || draft.length > 4000}
+                  disabled={busy || aiBusy || writing || !data.canCompose || !draft.trim() || draft.length > 4000}
                   onClick={() => void submit("draft")}
                 >
                   {copy.saveDraft}
@@ -508,7 +523,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
                   </ul>
                 </div>
               )}
-              {aiGloss && (
+              {aiGloss && !koreanOn && (
                 <div role="note" aria-label={draftCopy.gloss} className="mt-2 rounded-lg border border-white/15 p-2 text-xs leading-5 text-slate-200">
                   <p className="font-semibold">{draftCopy.gloss}</p>
                   <p className="ph-no-capture mt-1 whitespace-pre-wrap">{aiGloss}</p>
@@ -520,7 +535,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
                     <input
                       type="checkbox"
                       checked={confirmed}
-                      disabled={busy}
+                      disabled={busy || writing}
                       onChange={(event) => setConfirmed(event.target.checked)}
                     />
                     {retrying ? copy.retryApprove : copy.approve}
@@ -533,7 +548,7 @@ export function AdminCompanyEmailReply<C extends ManualReplyChannel = "email">({
                   <button
                     type="button"
                     className={`${buttonClass} mt-2`}
-                    disabled={busy || uncertainLock || !confirmed}
+                    disabled={busy || writing || uncertainLock || !confirmed}
                     onClick={() => void submit("send")}
                   >
                     {busy ? copy.sending : retrying ? copy.retrySend : copy.send}

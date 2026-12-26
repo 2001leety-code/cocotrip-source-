@@ -206,6 +206,7 @@ export default defineConfig({
           //   설치 시 751KB 를 받았다(전체 precache 5.56MB 중 13%).
           //   PDF 다운로드는 어차피 네트워크가 필요하므로(서버 PDF 우선) 오프라인 대상이 아니다.
           //   → precache 제외. 필요할 때 네트워크에서 받아 runtime 캐시에 남는다.
+          '**/control-lib-*.js', // 관리자 화면에서만 쓴다. 손님 폰에 미리 받지 않는다.
           '**/html2pdf-*.js',
           // 2026-12-10: 지도 엔진 maplibre(압축 전 약 1.1MB + CSS)도 같은 까닭으로 precache 제외.
           //   지도 상자가 화면 가까이 올 때만 dynamic import 하고, 지도 조각은 어차피 네트워크가 필요하다.
@@ -303,6 +304,9 @@ export default defineConfig({
           // 2026-12-10: 지도 3곳 MapLibre 길 — mapEngine 의 dynamic import 로만 온다(entry 무관). maplibre-gl 은
           //   dist 단일 파일이라 끌고 오는 다른 패키지가 없다. 워커는 ?url 로 따로 나온다(maplibre-gl-worker-*.mjs).
           if (id.includes('node_modules/maplibre-gl')) return 'maplibre';
+          // 관리 화면만 쓰는 작은 도구들. 조각마다 이름이 첫 묶음의 목록에 올라 손님 첫 화면이 무거워지므로 한 조각으로 묶는다.
+          //   여기에 다른 lib 을 부르는 파일을 넣지 않는다. 그 lib 까지 끌려와 손님 화면이 이 조각을 받게 된다.
+          if (/src\/lib\/(adminErrorText|booksRate|controlHome|didIt|jobs|openedRow|plainTrouble)\.ts$/.test(id)) return 'control-lib';
           return undefined;
         },
       },

@@ -53,6 +53,7 @@ import privacyRetentionSweep from './_crons/privacy-retention-sweep.js';
 // 2026-12-25 — 하루 전 기사님 안내 메일 (🔒 guest_day_before_enabled OFF = 플래그만 읽고 끝).
 import guestDayBefore from './_crons/guest-day-before.js';
 import { verifyCronRequest } from './_shared/cron-auth.js';
+import { runWithHeartbeat } from './_shared/cron-heartbeat.js';
 
 export const maxDuration = 60;
 export const config = { runtime: 'nodejs' };
@@ -147,5 +148,7 @@ export default async function handler(req, res) {
   }
 
   console.log(`[cron-runner] executing job: ${job} (source=${auth.source})`);
-  return JOBS[job](req, res);
+  // 사람이 손으로 돌린 것은 적지 않는다 — '제때 저절로 돌았나' 를 보는 기록이다.
+  if (auth.source !== 'vercel-cron') return JOBS[job](req, res);
+  return runWithHeartbeat({ job, handler: JOBS[job], req, res });
 }

@@ -18,6 +18,10 @@ import { TOURS } from '@/data/tours';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { readConfirmed } from '@/lib/watchFresh';
+import { ShortGoods, type Good } from '@/components/short/ShortGoods';
+import { regionName } from '@/lib/regionName';
+import type { Did } from '@/lib/didIt';
+import { useShortView } from '@/lib/shortView';
 
 async function fetchTours() {
   try {
@@ -32,6 +36,7 @@ async function fetchTours() {
 
 export default function AdminProducts() {
   const navigate = useNavigate();
+  const short = useShortView();
   const { user, loading: authLoading } = useAuth();
   const [items, setItems] = useState<Array<Tour & { _docId: string }>>([]);
   const [loading, setLoading] = useState(true);
@@ -50,9 +55,11 @@ export default function AdminProducts() {
       const list = await fetchTours();
       setItems(list);
       setLoadFailed(false);
+      return true;
     } catch (err) {
       setLoadFailed(true);
       toast.error(adminErrorText(err));
+      return false;
     } finally {
       setLoading(false);
     }
@@ -91,12 +98,29 @@ export default function AdminProducts() {
   // Firestore 에 이미 등록된 정적 투어 id set — UI 에 "이미 가져옴" 표시
   const importedIds = new Set(items.map((it) => it._docId));
 
-  if (authLoading) {
+  if (authLoading && !short) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#111318] text-sm text-slate-300">
         불러오는 중...
       </div>
     );
+  }
+
+  if (short) {
+    const lines = (tour: Tour) => [regionName(tour.region), tour.durationDays ? `${tour.durationDays}일` : ''].filter(Boolean).join(', ');
+    const goods = items.map((tour): Good => ({ id: tour._docId, name: tour.title?.ko || tour.title?.en || tour._docId, sub: lines(tour), state: tour.status || 'draft', pic: photoOf(tour), see: tour.slug && tour.status === 'published' ? `/tours/${tour.slug}` : undefined, keep: tour.do_not_delete }));
+    const bring = async (id: string, already: boolean): Promise<Did> => {
+      const tour = TOURS.find((it) => it.id === id);
+      if (!tour || !user || loading || loadFailed) return { ok: false, error: '목록을 확인하지 못해 가져오지 않았어요.' };
+      // 다른 화면에서 그사이 가져와 고쳤을 수 있다. 덮어쓰기를 물은 적이 없으면 쓰지 않는다.
+      const now = await fetchTours().catch(() => null);
+      if (!now) return { ok: false, error: '목록을 새로 못 읽어 가져오지 않았어요. 다시 눌러 주세요.' };
+      setItems(now);
+      if (!already && now.some((it) => it._docId === id)) return { ok: false, error: '그사이 이미 가져온 투어예요. 덮어쓸지 다시 봐 주세요.' };
+      try { navigate(`/admin/products/edit/${await importStaticTour(tour, user.uid)}`); return { ok: true }; } catch (err) { return { ok: false, unsure: true, error: adminErrorText(err) }; }
+    };
+    return <ShortGoods title="상품 관리" name="상품" goods={goods} loading={loading || authLoading} failed={loadFailed} onReload={() => { void reload(); }} onNew={() => navigate('/admin/products/new')} onEdit={(id) => navigate(`/admin/products/edit/${id}`)} onBring={bring} onCheck={reload}
+      base={TOURS.map((tour) => ({ id: tour.id, name: tour.title.ko, sub: lines(tour), pic: tour.thumbnail, already: importedIds.has(tour.id) }))} />;
   }
 
   return (
@@ -209,11 +233,16 @@ export default function AdminProducts() {
   );
 }
 
-function ProductRow({ tour }: { tour: Tour & { _docId: string } }) {
-  const navigate = useNavigate();
-  const thumb = tour.thumbnail_photo
+/** 목록에 보일 사진 한 장. */
+function photoOf(tour: Tour): string {
+  return tour.thumbnail_photo
     ? resolvePhotoUrl(tour.thumbnail_photo)
     : tour.thumbnail || (tour.photos?.[0] ? resolvePhotoUrl(tour.photos[0]) : '');
+}
+
+function ProductRow({ tour }: { tour: Tour & { _docId: string } }) {
+  const navigate = useNavigate();
+  const thumb = photoOf(tour);
 
   const status: TourStatus = tour.status ?? 'draft';
   const statusLabel = { draft: '초안', published: '공개 중', archived: '보관됨' }[status];

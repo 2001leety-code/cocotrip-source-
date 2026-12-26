@@ -15,6 +15,7 @@ import { notify } from './_shared/notify.js';
 import { checkIpRateLimit, getClientIp } from './_shared/ip-rate-limit.js';
 import { verifyUserToken } from './_shared/user-auth.js';
 import { detectLanguage } from './_shared/translator.js';
+import { applyReportRule } from './_shared/community-report-rule.js';
 
 export const maxDuration = 15;
 export const config = { runtime: 'nodejs' };
@@ -89,15 +90,21 @@ export default async function handler(req, res) {
       const postDoc = await postRef.get();
       if (!postDoc.exists) return json(res, 404, _err('Post not found', 'NOT_FOUND'));
 
+      const replyId = typeof body.replyId === 'string' ? body.replyId : null;
       const reportRef = await db.collection('community_reports').add({
         postId,
-        replyId: typeof body.replyId === 'string' ? body.replyId : null,
+        replyId,
         reason,
         status: 'open', // open | reviewed | actioned
         createdAt: FieldValue.serverTimestamp(),
       });
-      void notify('booking',
+      // 규칙이 실패해도 신고는 이미 받았다 — 열린 신고로 남아 운영자가 본다.
+      const outcome = await applyReportRule(db, { postId, replyId, reportId: reportRef.id, reason })
+        .catch((error) => { console.error('[community-post-actions] report rule:', error); return 'off'; });
+      // 이미 숨은 글이나 두기로 한 글의 신고는 할 일이 없어 알리지 않는다.
+      if (outcome !== 'already_off' && outcome !== 'kept') void notify('booking',
         `🚩 <b>커뮤니티 신고</b>\n사유: ${reason}\n글: ${String(postDoc.data().title || '').slice(0, 60)}\n` +
+        (outcome === 'hidden_by_rule' ? '먼저 숨겼어요. 되돌리기: 관리 › 커뮤니티\n' : '') +
         `→ <code>community_reports/${reportRef.id}</code> / <code>community_posts/${postId}</code>`
       ).catch(() => {});
       return json(res, 200, _ok({ reportId: reportRef.id }));

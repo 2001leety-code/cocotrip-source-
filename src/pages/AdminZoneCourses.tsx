@@ -16,6 +16,8 @@ import {
 } from '@/lib/zone-courses-firestore';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { adminErrorText } from '@/lib/adminErrorText';
+import { ShortGoods, type Good } from '@/components/short/ShortGoods';
+import { useShortView } from '@/lib/shortView';
 
 const CITY_FILTERS: Array<ZoneCourseCity | 'all'> = [
   'all',
@@ -62,6 +64,7 @@ const STATUS: Record<ZoneCourseStatus, { label: string; tone: string }> = {
 
 export default function AdminZoneCourses() {
   const navigate = useNavigate();
+  const short = useShortView();
   const { user, loading: authLoading } = useAuth();
   const [items, setItems] = useState<ZoneCourseDoc[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -109,7 +112,7 @@ export default function AdminZoneCourses() {
     return c;
   }, [items]);
 
-  if (authLoading) {
+  if (authLoading && !short) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#111318] text-sm text-slate-300">
         불러오는 중...
@@ -117,11 +120,27 @@ export default function AdminZoneCourses() {
     );
   }
 
-  if (!user) {
+  if (!user && !short) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#111318] text-sm text-slate-300">
         로그인이 필요합니다.
       </div>
+    );
+  }
+
+  if (short) {
+    const goods = items.map((block): Good => {
+      const id = block._docId || block.id || '';
+      return { id, name: block.theme || id, state: block.status || 'draft', sub: [CITY_LABEL[block.city || ''] || block.city, block.zone, block.duration_min ? `${Math.round(block.duration_min / 6) / 10}시간` : '', block.stops ? `${block.stops.length}곳` : ''].filter(Boolean).join(', ') };
+    });
+    return (
+      <ShortGoods title="지역 코스" name="코스" goods={goods} loading={loading || authLoading} failed={Boolean(loadError)} onReload={() => { void reload(); }} onNew={() => navigate('/admin/zone-courses/new')} onEdit={(id) => navigate(`/admin/zone-courses/edit/${id}`)}
+        bar={(
+          <>
+            <select aria-label="도시" className="cs-pickbox" value={cityFilter} onChange={(e) => { setLoading(true); setCityFilter(e.target.value as ZoneCourseCity | 'all'); }}>{CITY_FILTERS.map((c) => <option key={c} value={c}>{c === 'all' ? '모든 도시' : CITY_LABEL[c] || c}</option>)}</select>
+            <select aria-label="누가 확인했는지" className="cs-pickbox" value={sourceFilter} onChange={(e) => { setLoading(true); setSourceFilter(e.target.value as ZoneCourseSource | 'all'); }}>{SOURCE_FILTERS.map((s) => <option key={s} value={s}>{s === 'all' ? '누가 확인했든' : SOURCE_LABEL[s] || s}</option>)}</select>
+          </>
+        )} />
     );
   }
 

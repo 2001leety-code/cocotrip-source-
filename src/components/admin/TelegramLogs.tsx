@@ -5,10 +5,11 @@ import { db } from '@/lib/firebase';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { liveCount, watchFresh, type LiveState } from '@/lib/watchFresh';
+import { ShortDriverLog } from '@/components/short/ShortDriverLog';
 
-type LogType = 'dispatch_sent' | 'inquiry_accepted' | 'inquiry_rejected' | 'inquiry_timeout' | 'pii_deleted';
+export type LogType = 'dispatch_sent' | 'inquiry_accepted' | 'inquiry_rejected' | 'inquiry_timeout' | 'pii_deleted';
 
-interface TelegramLogEntry {
+export interface TelegramLogEntry {
   id: string;
   timestamp: number;       // ms epoch
   type: LogType;
@@ -34,7 +35,7 @@ const TYPE_CONFIG: Record<LogType, { icon: React.ElementType; label: string; col
   inquiry_accepted:  { icon: CheckCircle, label: '배차 수락',  color: 'text-green-400' },
   inquiry_rejected:  { icon: XCircle,     label: '배차 거절',  color: 'text-red-400' },
   inquiry_timeout:   { icon: Clock,       label: '10분 초과',  color: 'text-orange-400' },
-  pii_deleted:       { icon: Shield,      label: 'PII 파기',  color: 'text-emerald-400' },
+  pii_deleted:       { icon: Shield,      label: '손님 정보 지움',  color: 'text-emerald-400' },
 };
 
 function statusToLogType(status: string | undefined): LogType {
@@ -53,11 +54,11 @@ function buildPreview(d: DispatchMessageDoc): string {
   if (d.status === 'sent') parts.push('기사 응답 대기 중');
   if (d.status === 'accepted') parts.push('기사 수락 완료');
   if (d.status === 'rejected') parts.push('기사 거절 — 재배차 필요');
-  if (d.status === 'expired') parts.push('10분 무응답 자동 취소 + PII 파기');
+  if (d.status === 'expired') parts.push('10분 무응답 자동 취소, 손님 정보 지움');
   return parts.join(' · ') || '배차 메시지';
 }
 
-export default function TelegramLogs() {
+export default function TelegramLogs({ short = false }: { short?: boolean }) {
   const [logs, setLogs] = useState<TelegramLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -117,6 +118,10 @@ export default function TelegramLogs() {
     rejected: logs.filter((l) => l.type === 'inquiry_rejected').length,
     expired: logs.filter((l) => l.type === 'inquiry_timeout').length,
   };
+
+  if (short) {
+    return <ShortDriverLog logs={filtered} drivers={drivers} live={live} loading={loading} error={error} filter={filter} onFilter={setFilter} search={search} onSearch={setSearch} />;
+  }
 
   return (
     <div className="space-y-4">

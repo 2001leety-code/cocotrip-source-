@@ -17,6 +17,8 @@ void React;
 
 const authFetchMock = vi.fn();
 
+// 짧은 화면의 단추가 로그인한 분의 열쇠를 쓴다. 여기서는 옛(긴) 화면을 시험하므로 없는 것으로 둔다.
+vi.mock('../../src/hooks/useAuth', () => ({ useAuth: () => ({ user: null, loading: false, error: null }) }));
 vi.mock('../../src/lib/authFetch', () => ({ authFetch: (...a: unknown[]) => authFetchMock(...a) }));
 vi.mock('../../src/sections/Header', () => ({ Header: () => null }));
 vi.mock('../../src/hooks/useLanguage', () => ({

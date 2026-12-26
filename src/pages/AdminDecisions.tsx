@@ -5,8 +5,11 @@ import { adminErrorText } from '@/lib/adminErrorText';
 import { Link } from 'react-router-dom';
 import type { User } from 'firebase/auth';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { ShortDecisions } from '@/components/short/ShortDecisions';
+import { askServer, type Did } from '@/lib/didIt';
+import { useShortView } from '@/lib/shortView';
 
-interface DecisionItem {
+export interface DecisionItem {
   id: string;
   type: string;
   title: string;
@@ -16,7 +19,7 @@ interface DecisionItem {
   createdAtMs: number;
 }
 
-interface TodoGroup {
+export interface TodoGroup {
   key: string;
   label: string;
   count: number;
@@ -54,11 +57,14 @@ async function fetchTodo(user: User): Promise<{ groups: TodoGroup[]; missing: nu
   return { groups: json.groups || [], missing: (json.collectionMissing || []).length };
 }
 
-function TodoSection({ user }: { user: User }) {
-  const [groups, setGroups] = useState<TodoGroup[]>([]);
+/** 챙길 일. groups 가 null 이면 아직 못 읽은 것이다. */
+function useTodo(user: User | null, readKey: number) {
+  const [groups, setGroups] = useState<TodoGroup[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [readFor, setReadFor] = useState(-1);
 
   useEffect(() => {
+    if (!user) return;
     let cancelled = false;
     void fetchTodo(user)
       .then((r) => {
@@ -66,10 +72,17 @@ function TodoSection({ user }: { user: User }) {
         setGroups(r.groups);
         setProblem(r.missing > 0 ? '일부 항목을 불러오지 못했어요. 0건이라는 뜻이 아니에요.' : null);
       })
-      .catch((e) => { if (!cancelled) setProblem(adminErrorText(e, '챙길 일을 불러오지 못했어요.')); });
+      .catch((e) => { if (!cancelled) setProblem(adminErrorText(e, '챙길 일을 불러오지 못했어요.')); })
+      .finally(() => { if (!cancelled) setReadFor(readKey); });
     return () => { cancelled = true; };
-  }, [user]);
+  }, [user, readKey]);
 
+  return { groups, problem, /** 새로 읽는 중. 앞서 읽은 0건을 '없음'으로 보이지 않는다 */ busy: readFor !== readKey };
+}
+
+function TodoSection({ todos }: { todos: ReturnType<typeof useTodo> }) {
+  const { problem } = todos;
+  const groups = todos.groups || [];
   if (groups.length === 0 && !problem) return null;
   return (
     <section className="mb-6">
@@ -93,6 +106,10 @@ function TodoSection({ user }: { user: User }) {
 
 export default function AdminDecisions() {
   const { user } = useAuth();
+  const short = useShortView();
+  // 새로고침하면 승인할 일과 챙길 일을 함께 다시 읽는다.
+  const [readKey, setReadKey] = useState(0);
+  const todos = useTodo(user, readKey);
   const [items, setItems] = useState<DecisionItem[] | null>(null);
   const [loading, setLoading] = useState(!!user);
   const [error, setError] = useState<string | null>(null);
@@ -107,13 +124,16 @@ export default function AdminDecisions() {
   }
 
   const reload = useCallback(async () => {
-    if (!user) return;
+    if (!user) return false;
     setLoading(true); setError(null);
+    setReadKey((n) => n + 1);
     try {
       const next = await fetchDecisions(user);
       setItems(next);
+      return true;
     } catch (e) {
       setError(adminErrorText(e));
+      return false;
     } finally {
       setLoading(false);
     }
@@ -189,11 +209,21 @@ export default function AdminDecisions() {
     </div>
   );
 
+  if (short) {
+    const decide = async (item: DecisionItem, action: 'approve' | 'reject'): Promise<Did> => {
+      if (!user) return { ok: false, error: '로그인이 풀렸어요. 다시 로그인해 주세요.' };
+      const did = await askServer(() => user.getIdToken(), '/api/admin-decisions', 'POST', { id: item.id, action });
+      if (did.ok) setItems((prev) => (prev || []).filter((it) => it.id !== item.id));
+      return did;
+    };
+    return <ShortDecisions items={items ? others : null} drafts={drafts} words={TYPE_LABEL} loading={loading} error={error} onReload={() => { void reload(); }} onCheck={reload} todos={todos} onDecide={decide} />;
+  }
+
   return (
     <div className="min-h-screen bg-[#111318] text-slate-100">
       <AdminPageHeader title="결정할 일" onRefresh={reload} refreshing={loading} />
       <div className="mx-auto max-w-3xl px-4 py-4">
-        {user && <TodoSection user={user} />}
+        {user && <TodoSection todos={todos} />}
 
         <h2 className="mb-1 text-lg font-bold text-white">승인을 기다리는 일</h2>
         <p className="mb-3 text-[13px] text-slate-400">AI 사무실이 올린 일입니다. 여기서는 승인이나 거절만 적습니다. 실제 처리는 따로 이어집니다.</p>

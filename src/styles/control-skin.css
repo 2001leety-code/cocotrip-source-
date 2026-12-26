@@ -1,0 +1,40 @@
+/* 옛 관리 화면의 색만 새 모습으로 바꾼다 (2026-12-27). 하는 일과 글은 그대로다.
+   스위치가 켜졌거나 미리 볼 때만 html 에 data-warm 이 붙는다(AdminBottomNav). 손님 화면에는 이 파일이 가지 않는다.
+   :where 로 힘을 낮춰, 종이(.cs-paper) 안처럼 이미 새로 그린 곳의 색을 덮지 않는다. */
+:where(html[data-warm]) { background: #1c1b19; }
+:where(html[data-warm]) :is([class^='bg-[#111318]'], [class*=' bg-[#111318]']) { background-color: #1c1b19; }
+:where(html[data-warm]) :is(:is([class^='bg-[#181b22]'], [class*=' bg-[#181b22]']), :is([class^='bg-[#1a1d2e]'], [class*=' bg-[#1a1d2e]']), :is([class^='bg-[#1a1a1a]'], [class*=' bg-[#1a1a1a]']), :is([class^='bg-[#1f232c]'], [class*=' bg-[#1f232c]'])) { background-color: #2b2926; }
+:where(html[data-warm]) :is(.bg-gray-800, :is([class^='bg-gray-800/'], [class*=' bg-gray-800/']), .bg-gray-900) { background-color: #3a3733; }
+:where(html[data-warm]) :is(.text-slate-100, .text-slate-200, .text-gray-200) { color: #f4efe7; }
+:where(html[data-warm]) :is(.text-slate-300, .text-gray-300) { color: #cfc8bc; }
+:where(html[data-warm]) :is(.text-slate-400, .text-slate-500, .text-gray-400, .text-gray-500) { color: #a8a094; }
+:where(html[data-warm]) :is(.border-white\/15, .border-white\/20, :is([class^='border-white/[0.1'], [class*=' border-white/[0.1'])) { border-color: rgb(244 239 231 / 0.2); }
+/* 보라: 누를 것은 노랑, 옅은 바탕은 옅은 노랑 */
+:where(html[data-warm]) :is(.text-violet-100, .text-violet-200, .text-violet-300, .text-purple-200, .text-purple-300, .text-purple-400, .text-indigo-400, :is([class^='text-[#7C5CFC]'], [class*=' text-[#7C5CFC]']), :is([class^='text-[#B9A4FF]'], [class*=' text-[#B9A4FF]']), :is([class^='text-[#B668FC]'], [class*=' text-[#B668FC]'])) { color: #ffc917; }
+:where(html[data-warm]) :is(.bg-violet-500, .bg-violet-600, .bg-violet-700, .bg-purple-600, .bg-\[\#7C5CFC\], .bg-\[\#B668FC\], .bg-\[\#6d28d9\]) { background-color: #ffc917; color: #23211f; }
+:where(html[data-warm]) :is(:is([class^='bg-violet-4'], [class*=' bg-violet-4']), :is([class^='bg-violet-500/'], [class*=' bg-violet-500/']), :is([class^='bg-purple-500/'], [class*=' bg-purple-500/']), :is([class^='bg-[#7C5CFC]/'], [class*=' bg-[#7C5CFC]/']), :is([class^='bg-[#B668FC]/'], [class*=' bg-[#B668FC]/'])) { background-color: rgb(255 201 23 / 0.14); color: #ffc917; }
+:where(html[data-warm]) :is(:is([class^='border-violet'], [class*=' border-violet']), :is([class^='border-purple'], [class*=' border-purple']), :is([class^='border-[#7C5CFC]'], [class*=' border-[#7C5CFC]']), :is([class^='border-[#B668FC]'], [class*=' border-[#B668FC]'])) { border-color: rgb(255 201 23 / 0.45); }
+:where(html[data-warm]) :is(.rounded-2xl, .rounded-xl):not(button, a, .cs *, .cg *) { border-radius: 12px; }
+/* 아무 바탕도 정하지 않은 칸 */
+:where(html[data-warm]) :is(input, select, textarea):not([class*='bg-'], :is(.cs, .cg, .cg-sheet) *) { background-color: #1c1b19; }
+:where(html[data-warm]) :is(input, select, textarea):focus { border-color: #ffc917; }
+:where(html[data-warm]) :is(input[type='checkbox'], input[type='radio']) { accent-color: #ffc917; }
+/* 채운 단추는 두께가 있고, 어느 단추든 누르면 들어간다 */
+:where(html[data-warm]) button:is(.bg-violet-500, .bg-violet-600, .bg-violet-700, .bg-\[\#7C5CFC\], .bg-\[\#B668FC\]) { box-shadow: 0 4px 0 #b58a00; font-weight: 800; }
+:where(html[data-warm]) :is(button, a):not(.cs *, .cg *, .cg-sheet *):active { transform: translateY(2px); }
+:where(html[data-warm]) button:is(.bg-violet-500, .bg-violet-600, .bg-violet-700, .bg-\[\#7C5CFC\], .bg-\[\#B668FC\]):active { transform: translateY(4px); box-shadow: 0 0 0 #b58a00; }
+/* 초록 채움: 하나뿐인 할 일은 노랑, 곁에 있는 것은 어두운 단추 */
+:where(html[data-warm]) button:is(.bg-emerald-600, .bg-emerald-500) { background-color: #ffc917; box-shadow: 0 4px 0 #b58a00; color: #23211f; }
+:where(html[data-warm]) button.bg-emerald-600\/90 { background-color: #3a3733; color: #f4efe7; }
+html[data-warm] button[style*='linear-gradient(135deg, rgb(234, 83, 126)'] { background: #ffc917 !important; box-shadow: 0 4px 0 #b58a00; color: #23211f; }
+html[data-warm] *:focus-visible { outline-color: #ffc917; }
+/* 신고된 글은 종이 한 장으로 */
+html[data-warm] .cg-sheet .community-mod-card { border: 0; background: #f4efe7; color: #23211f; }
+html[data-warm] .cg-sheet .community-mod-card > header strong { font-size: 16px; color: #23211f; }
+html[data-warm] .cg-sheet .community-mod-card > header small { font-size: 13px; color: #6e5e4a; }
+html[data-warm] .cg-sheet .community-mod-body { font-size: 16px; color: #23211f; }
+html[data-warm] .cg-sheet .community-mod-card > footer { gap: 10px; }
+html[data-warm] .cg-sheet .community-mod-card > footer button { min-height: 48px; flex: 1; justify-content: center; border: 0; border-radius: 10px; font-size: 15px; font-weight: 750; }
+html[data-warm] .cg-sheet .community-mod-card .community-secondary-button { background: #3a3733; box-shadow: 0 4px 0 #1c1b19; color: #f4efe7; }
+html[data-warm] .cg-sheet .community-mod-card .community-danger-button { background: #b3261e; box-shadow: 0 4px 0 #7c1a14; color: #fff; }
+html[data-warm] .cg-sheet .community-mod-card .community-risk-badge { min-height: 0; padding: 3px 8px; background: #b3261e; font-size: 13px; color: #fff; }

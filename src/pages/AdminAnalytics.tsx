@@ -8,6 +8,9 @@ import { isKnownTestBooking } from '../../api/_shared/booking-test-flags.js';
 import { isClosedBooking } from '../../api/_shared/admin-cancelled.js';
 import { CONCERT_VAN_NAMES } from '@/lib/concertVanAdmin';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { ShortWarn } from '@/components/short/ShortParts';
+import { ShortStats } from '@/components/short/ShortStats';
+import { useShortView } from '@/lib/shortView';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { readConfirmed, type LiveState } from '@/lib/watchFresh';
 
@@ -30,27 +33,27 @@ interface BookingDoc {
   userEmail?: string;
 }
 
-interface MonthBucket {
+export interface MonthBucket {
   ymKey: string;            // YYYY-MM
   monthLabel: string;       // 1월, 2월…
   count: number;
   revenueUSD: number;
 }
 
-interface TourCount {
+export interface TourCount {
   productType: string;
   displayName: string;
   count: number;
 }
 
-interface ShareSlice {
+export interface ShareSlice {
   category: string;
   color: string;
   count: number;
   percent: number;
 }
 
-interface KpiCard {
+export interface KpiCard {
   label: string;
   value: string;
   trend: string;
@@ -155,6 +158,7 @@ function formatTrend(curr: number, prev: number): { trend: string; isUp: boolean
 
 export default function AdminAnalytics() {
   const { user } = useAuth();
+  const short = useShortView();
   const [bookings, setBookings] = useState<BookingDoc[]>([]);
   // 서버가 확인해 준 자료일 때만 숫자와 '없음' 을 말한다. 못 읽은 것을 0 으로 보이지 않는다.
   const [state, setState] = useState<LiveState>('checking');
@@ -347,6 +351,18 @@ export default function AdminAnalytics() {
   }, [validBookings, thisYM]);
 
   const isEmpty = live && bookings.length === 0;
+
+  if (short) {
+    return (
+      <div className="cs min-h-screen bg-[#111318] text-slate-100">
+        <AdminPageHeader title="통계" onRefresh={retry} refreshing={loading} />
+        <main className="cs-main">
+          {error && <ShortWarn onRetry={retry}>예약을 못 읽어 숫자를 보여 드리지 않아요. {error}</ShortWarn>}
+          <ShortStats kpis={kpis} live={live} unknown={unknownText} months={monthlyTrend} tours={topTours} shares={productShares} rate={exchangeRate} rateChecked={rateChecked} empty={isEmpty} />
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#111318] pb-8 text-white">
