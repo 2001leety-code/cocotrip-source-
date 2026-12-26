@@ -78,28 +78,28 @@
     },
     {
       "order": 4,
-      "category": "culture",
-      "name": "국립한글박물관",
+      "category": "nature",
+      "name": "용산가족공원",
       "name_i18n": {
-        "ko": "국립한글박물관",
-        "en": "National Hangeul Museum",
-        "ja": "国立ハングル博物館",
-        "zh": "国立韩文博物馆"
+        "ko": "용산가족공원",
+        "en": "Yongsan Family Park",
+        "ja": "龍山家族公園",
+        "zh": "龙山家族公园"
       },
-      "address": "서울특별시 용산구 서빙고로 139",
+      "address": "서울특별시 용산구 서빙고로 137 (용산동6가)",
       "stay_min": 60,
       "entry_fee_krw": 0,
       "reservation_required": false,
-      "lat": 37.524,
-      "lng": 126.9821,
+      "lat": 37.52088,
+      "lng": 126.97996,
       "start_time_offset_min": 300,
       "tips_i18n": {
-        "ko": "국립중앙박물관 바로 옆. 한국어의 창제 원리 체험 가능.",
-        "en": "Right next to National Museum. Interactive exhibits on Hangul creation.",
-        "ja": "国立中央博物館のすぐ隣。ハングル創制の原理が体験できます。",
-        "zh": "紧邻国立中央博物馆。可互动体验韩文创制原理。"
+        "ko": "국립중앙박물관 옆 공원. 넓은 잔디밭과 연못, 산책로가 있고 늘 열려 있어요.",
+        "en": "A park next to the National Museum with a wide lawn, a pond and walking paths. Always open, free.",
+        "ja": "国立中央博物館の隣の公園。広い芝生と池、散策路があり、いつでも入れます。",
+        "zh": "紧邻国立中央博物馆的公园，有大草坪、池塘和步道，全天开放。"
       },
-      "local_tag": "korean_language | korean_writing_history"
+      "local_tag": "park | walk"
     },
     {
       "order": 5,
