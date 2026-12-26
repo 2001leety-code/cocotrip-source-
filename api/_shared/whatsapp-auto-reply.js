@@ -10,6 +10,8 @@
  *
  * 한 글의 길: waiting(받자마자 저장) → answering(이 답이 맡음) → sending → sent | unknown | failed. 답하지 않으면 handed(운영자에게 알림).
  * 건강·장애·식사·종교 이야기가 있을 수 있는 글은 AI 에 보내지 않는다(따로 받은 동의가 없다): 낱말 목록이 가려내고, 정해진 안내만 보낸 뒤 사람이 답한다.
+ * 연락처 낌새 때문에 AI 에 보내지 않는 글도 받았다는 안내만 보내고 사람이 답한다. 낱말로 답을 떠올려 번호로 보여 주는 길은 만들었다가 뺐다(2026-12-26):
+ * 일곱 번의 검사에서 매번 병을 말하는 새로운 문장에 보기가 나갔다.
  * 나가지 못한 답은 바로 지우고, 나갔는지 모르는 답은 7일 뒤에 지운다(처리방침 제3조 "보내지 않은 답장 초안 7일").
  * 결과를 모르는 발송은 다시 보내지 않는다. 멈춘 글은 alertStuckAutoReplies 가 5분마다 찾아 운영자에게 알린다.
  * 사람 답장 장부(external_inbox_reply_workflows)는 읽기만 한다: 봇이 답한 글에도 운영자가 따로 답장할 수 있다.
@@ -20,7 +22,7 @@ import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from './external-inbox-reply-workflow.js';
 import { getFailClosedRuntimeFlag } from './runtime-flags.js';
 import { finishedModelText } from './support-manual-draft.js';
-import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, loadChatEntries, personalMatterReply, soundsHurt } from './support-chat.js';
+import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, joined, loadChatEntries, namesPersonalMatter, personalMatterReply, soundsHurt } from './support-chat.js';
 import { keepFromAi, withoutContacts } from './whatsapp-message-korean.js';
 import { readWhatsAppReplyConfig } from './whatsapp-reply-sender.js';
 import { createWhatsAppReplyResolver } from './whatsapp-reply-source.js';
@@ -50,6 +52,27 @@ const SESSION_ROWS = 200;
 const MAX_REPLY = 3500; // + the footer and TEXT_ONLY
 const CONTEXT_REPLIES = 3;
 const MAX_QUESTION_ROWS = 6;
+// Wider than namesPersonalMatter, and only for this bot: a hit costs no more than a person's answer (the website chat puts 119 first on such words).
+const ROW = '(?:(?:^|[^\\d.])[1-5]|몇) ?';
+const CARE_MORE = new RegExp([
+  "\\b(?:can ?not|can'?t|must ?n[o']?t|should ?n[o']?t|not allowed to) have\\b|\\b(?:can ?not|can'?t|could ?n[o']?t|must ?n[o']?t|should ?n[o']?t|do(?:es)? ?n[o']?t|unable to|not able to|not allowed to|never|avoids?) (?:to )?(?:drink|digest|tolerate|touch)\\b|diarrh|upset stomach|stomach ?ache|temperature of \\d|(?:bit of a|slight|mild) (?:temperature|fever)|on a drip|\\biv drip|(?:my|our|body|friend'?s) temperature|temperature (?:is|was|at|now|reads?|shows?|says?)? ?(?:about |over |around |at |now )?(?:3[6-9]|4[0-3]|9[89]|10[0-6])|(?:running|has|have|got) a (?:high )?temperature|(?<![\\d.])(?:3[789]|4[01])(?:\\.\\d| ?(?:도(?!선)|度(?!線|线)|° ?c?|c\\b|degrees))|(?:threw|throw(?:s|ing)?) up|feel(?:s|ing)? (?:very )?hot|(?:caught|has|have|got) a (?:bad )?cold|\\billn|\\btummy|\\bmilk\\b|\\bdairy\\b|\\bnuts?\\b",
+  // Every "열" is a fever, unless it is a row of seats ("2열", "몇 열"), a number ("열 명", "열두 명") or another word ("열차", "문을 열어요").
+  `(?<!${ROW}|문을? ?|[배정진나계서])열(?! ?나란| ?(?:명|시(?!작)|개|살|번|분|사람|곳|대|쪽)|차|쇠|흘|선|띠|어|려|리|린|렸|었|고 |면|지 |람|심|정|매|기구|한|두|세|네|다섯|여[섯덟]|일곱|아홉)`,
+  '고열|미열|발열|(?<!해)설사|배탈|탈이? ?(?:나|났)|못 ?(?:마|드[세시셔십실])|(?:마실|먹을|드실) 수 ?(?:가|는)? ?없|(?:먹으|마시|드시)면 ?(?:안|탈|배|속)|안 ?(?:맞는|받는) ?음식|우유|유당|견과|체온|이마가|몸살|감기',
+  '下痢|お腹(?:を|が|に)|飲めな|飲めませ|飲むと|食べると|食べては|熱(?:が|を|っぽ|あり|ある|出)|発熱|風邪|苦手|牛乳|乳製品',
+  '拉肚子|腹泻|腹瀉|不耐|感冒|着凉|吐了|不能喝|喝不了|不能碰|忌口|戒口|发热|發熱|发高烧|牛奶|乳制品|乳製品|坚果|堅果',
+  // More of the same in each language: illnesses, injuries, medicine, a body that needs help.
+  "\\bcough|\\brash(?:es)?\\b|heart (?:condition|problem|disease)|\\b(?:my|his|her|a) (?:bad )?(?:knee|leg|hip|ankle)\\b|(?:bad|sore) (?:knee|leg|hip|back|throat|foot|feet)|(?:knee|leg|hip|back) (?:is|are) (?:bad|sore)|migraine|(?:car|motion|sea|travel) ?sick|\\bflu\\b|\\bcovid|tested positive|burning up|\\bchills\\b|not (?:feeling|doing) (?:so |too |very )?well|under the weather|infect|chicken ?pox|measles|\\badhd\\b|\\b(?:cane|walker|crutch(?:es)?)\\b|(?:can ?not|can'?t|unable to) (?:walk|stand|climb)|breast ?feed|nause|cramps|\\bchemo|blood pressure|panic attack|\\banxiety|depress(?:ed|ion)|\\bfasting\\b",
+  '기침|코피|천식|치매|심장|무릎(?! ?(?:위|에) ?(?:에 ?)?(?:안고|안아|안으|앉|올리고|올려))|발진|두통|멀미|독감|코로나|확진|오한|컨디션|(?<![가-힣])속이 |메스꺼|울렁|감염|수두|자폐|지팡이|목발|못 ?걸|걷기 ?(?:힘|어려|불편)|거동|(?:다리|몸|허리)(?:가|이)? ?불편|수유|생리|항암|혈압|우울|금식|입덧|탈수(?! ?(?:있|없)(?:나요|을까|습니까|는지|어요 ?\\?))|(?<!(?:명|명이|명도|까지|까지는|다|모두|같이|함께) ?)탈수|쏘였|처졌|아픈|아프|탈진|수액|링거',
+  '咳|発疹|湿疹|捻挫|捻った|鼻血|認知症|心臓|膝(?!の上)|酔い|酔う|酔っ|インフル|コロナ|陽性|寒気|気分が|感染|水疱瘡|水ぼうそう|自閉|目が見え|耳が聞こえ|杖|歩けな|歩くのが|不自由|授乳|癌|がん(?:患者|治療)|抗がん|血圧|うつ|断食|つわり|ぐったり',
+  '咳|疹|鼻血|痴呆|心脏|心臟|膝盖|膝蓋|晕车|晕船|暈車|暈船|流感|新冠|阳性|发冷|發冷|恶心|噁心|想吐|急诊|急診|水痘|自闭|自閉|眼睛看不|视障|視障|听不见|聽不見|听障|聽障|拐杖|走不远|走不遠|走不动|走不動|腿脚|腿腳|哺乳|母乳|化疗|化療|血压|血壓|焦虑|焦慮|抑郁|憂鬱|孕吐|没精神|沒精神',
+].join('|'), 'iu');
+// Food beside a "no", a "without" or an "only" can be a diet or an allergy, in whichever order or wording it comes, also in different messages that we read
+// together. We do not try to tell: a person answers, from then on for the whole consultation. A plain question about food ("Is lunch included?") has no such word.
+const EATING = /\b(?:foods?|eat(?:s|ing)?|drinks?|meals?|lunch(?:es)?|dinner|breakfast|snacks?|menu|restaurants?|bbq|juice|alcohol|meat|beef|pork|chicken|fish|seafood|shellfish|eggs?|rice|noodles?|bread|spicy|soy|kimchi)\b|먹|마시|마실|드시|드실|음식|식사|점심|아침밥|저녁밥|밥|식당|메뉴|고기|돼지|닭|생선|해산물|계란|달걀|주스|(?<![미예기])술|매운|김치|食|飲|ご飯|ごはん|ランチ|お昼|肉|魚|卵|辛い|ジュース|酒|餐|饭|飯|吃|喝|鱼|海鲜|海鮮|鸡蛋|辣|果汁/iu;
+const LIMIT = /n't\b|\b(?:not|can ?not|cant|dont|never|no|without|avoid|only|except|instead|free|allowed|limit|special|restrict\w*)\b|못|안 |않|없|빼|말고|제외|금지|조심|제한|ない|なし|ませ|ぬき|抜き|以外|だけ|禁|不|没|沒|无|無|别|別|除了|只/iu;
+const plain = text => String(text || '').normalize('NFKC').replace(/[\u2018\u2019\u0060]/g, "'");
+const namesCare = text => namesPersonalMatter(text) || (EATING.test(plain(text)) && LIMIT.test(plain(text))) || CARE_MORE.test(plain(`${text || ''}\n${joined(text)}`));
 const NOT_A_QUESTION = new Set(['system', 'reaction']);
 const DONE = new Set(['sent', 'unknown', 'sending', 'answering']);
 const LANGUAGES = ['en', 'ko', 'ja', 'zh'];
@@ -79,7 +102,7 @@ export const TEXT_ONLY = {
 export const WANTS_PERSON = new RegExp([
   '^\\s*(?:(?:a |real )?(?:human|agent|person|staff|operator)(?:[ ,]*please)?|please[ ,]*(?:human|agent|staff|operator))[^\\p{L}\\p{N}]*$',
   '\\b(?:talk|speak|chat|connect(?: me)?|transfer(?: me)?|get me|contact) (?:to|with|through to) (?:an? |the |your |some)?(?:real |live |actual )?(?:human|person|someone|somebody|agent|staff|operator|representative|team member|one)\\b',
-  '\\b(?:real|live|actual) (?:human|person|agent)\\b|\\bhuman (?:agent|help|support|please)\\b|not (?:a |an )?(?:bot|robot|ai)\\b',
+  '\\b(?:need|want|get|give|prefer|like) (?:me )?(?:to (?:talk|speak) (?:to|with) )?(?:an? |the )?(?:human|agent|operator|representative|staff member)\\b(?! (?:guide|driver))|\\b(?:real|live|actual) (?:human|person|agent)\\b|\\bhuman (?:agent|help|support|please)\\b|not (?:a |an )?(?:bot|robot|ai)\\b',
   '^\\s*(?:담당자|상담원|상담사|직원|사람)(?:님|분)?(?:요|이요)?[^\\p{L}\\p{N}]*$|(?:담당자|상담원|상담사|직원)(?:님|분)?(?:이랑|랑|하고|과|와|에게|한테|을|를|으로|로)? ?.{0,8}(?:연결|바꿔|불러|통화|얘기|이야기|대화|상담|부탁|계신|계시|계세)|(?<![\\d몇한두세네섯곱덟홉열] ?)사람(?:(?:이랑|랑|하고|과|와|에게|한테|을|를|으로|로) ?.{0,8}| ?(?:좀 ?)?)(?:연결|바꿔|불러|통화|얘기|이야기|대화|상담|부탁)|(?:봇|로봇|ai|에이아이) ?말고',
   '^\\s*(?:担当者|オペレーター|スタッフ|人間|有人)[^\\p{L}\\p{N}]*$|(?:担当者|オペレーター|スタッフ|人間|人)(?:と|に|へ)(?:直接)?(?:話|つな|繋|代わ|替わ|かわ|連絡|相談)|ボットではなく|AIではなく',
   '^\\s*(?:人工|人工客服|客服|真人)[^\\p{L}\\p{N}]*$|(?:转|轉|找|要|联系|聯繫|接)(?:一下)?(?:人工|真人|客服)|(?:和|跟|与)(?:真人|客服|工作人员|工作人員)|(?:不要|不想).{0,4}(?:机器人|機器人)',
@@ -128,7 +151,8 @@ export async function queueAutoReplies({ db, created, accountId, nowMs }) {
   return [...last].map(([sessionId, messageId]) => ({ sessionId, messageId }));
 }
 
-const byTime = (a, b) => a.data.sourceAtMs - b.data.sourceAtMs || (a.id < b.id ? -1 : 1);
+// WhatsApp counts in whole seconds: two messages of one second stand in the order in which they reached us.
+const byTime = (a, b) => a.data.sourceAtMs - b.data.sourceAtMs || a.data.createdAtMs - b.data.createdAtMs || (a.id < b.id ? -1 : 1);
 
 /** Reads only. Everything that decides whether the bot may still answer, inside the caller's transaction. */
 async function readTurn(tx, { db, resolve, sessionId, messageId }) {
@@ -165,23 +189,37 @@ async function claim(input) {
       : turn.full || inSession >= limits.session || used[0] >= limits.day || used[1] >= limits.month ? 'LIMIT' : '';
     const question = waiting.slice(-MAX_QUESTION_ROWS);
     const before = turn.mine.filter(row => row.data.text && DONE.has(row.data.status)).slice(-CONTEXT_REPLIES);
+    // What the guest wrote in the last two minutes and no AI was allowed to read belongs to this question as well.
+    const near = turn.mine.filter(row => row.data.named === true && row.data.status !== 'waiting' && waiting[0].data.sourceAtMs - row.data.sourceAtMs <= CONTINUES_MS);
+    // One reply can answer several messages, and the reply is kept only with the last of them: the others count as well.
+    const answered = turn.mine.filter(row => row.data.status !== 'waiting' && before.some(item => item.id === (row.data.answeredBy || row.id)));
+    // A run that stopped before it judged its message left no mark: it is judged now.
+    const unjudged = turn.mine.filter(row => row.data.care === undefined && row.data.status !== 'waiting' && row.data.status !== 'ignored');
     const texts = new Map();
     // Also when a person answers: whether somebody may be hurt decides how the operator is told. No AI reads it then.
     if (turn.envelope) {
-      const ids = [...waiting.map(row => row.id), ...(stop ? [] : before.map(row => row.id))];
-      for (const id of ids) {
+      const ids = [...waiting.map(row => row.id), ...[...before, ...answered, ...near, ...unjudged].map(row => row.id)];
+      for (const id of new Set(ids)) {
         const snapshot = await tx.get(db.collection(EXTERNAL_INBOX_MESSAGES_COLLECTION).doc(id));
         texts.set(id, snapshot.exists && snapshot.data().kind === 'text' ? snapshot.data().text : '');
       }
     }
     const textOf = rows => rows.map(row => texts.get(row.id) || '').filter(text => text.trim()).join('\n');
+    // Even that order can be wrong within one second, so there every two messages are judged both ways round.
+    const inAnyOrder = (rows, judge) => judge(textOf(rows)) || rows.some(a => rows.some(b => a !== b && a.data.sourceAtMs === b.data.sourceAtMs && judge(textOf([a, b]))));
     const asked = textOf(question);
     // All of the waiting messages are judged as one, also those that are too many for the question itself.
-    const named = keepFromAi(textOf(waiting));
-    const personal = named || turn.mine.some(row => row.data.named === true && row.data.status !== 'waiting' && waiting[0].data.sourceAtMs - row.data.sourceAtMs <= CONTINUES_MS);
+    const named = inAnyOrder(waiting, keepFromAi);
+    // Judged over all of it: the word about health can stand in a message that is too old for the question itself.
+    const told = [...turn.mine.filter(row => near.includes(row) || before.includes(row) || answered.includes(row) || unjudged.includes(row)), ...waiting];
+    // Kept on the row, so it holds for the whole consultation, also when a person was asked for, a reply did not go out or its text is gone.
+    const care = turn.mine.some(row => row.data.care === true) || inAnyOrder(told, namesCare);
+    // Whoever told us about an illness, a diet or a belief goes on about it in words that name nothing ("牛肉，午餐包括吗？"). We cannot tell from
+    // the wording, so from then on every question in this consultation is a person's, and no AI reads it.
+    const personal = named || near.length > 0 || care;
     for (const row of waiting) {
       tx.set(db.collection(AUTO_REPLIES).doc(row.id), { status: stop ? 'handed' : 'answering', answeredBy: messageId,
-        reason: stop, needsStaff: Boolean(stop), named, personal, updatedAtMs: nowMs }, { merge: true });
+        reason: stop, needsStaff: Boolean(stop), named, care, personal, updatedAtMs: nowMs }, { merge: true });
     }
     // For the Korean translation: only from a consultation that may be read, with the switch on, and never a part of a sensitive question.
     const translatable = !turn.envelope || !open || turn.full || personal ? [] : waiting.map(row => ({ messageId: row.id, text: texts.get(row.id) || '' })).filter(item => item.text.trim());
@@ -199,7 +237,8 @@ async function claim(input) {
 
 async function askManual({ question, personal, earlier, earlierForAi, createModel, recordUsage }) {
   try {
-    // Without a separate consent no AI reads words about health, a diet or a belief: not now, and not as an earlier turn.
+    // Without a separate consent no AI reads words about health, a diet or a belief: not now, and not as an earlier turn. The same for any other
+    // message that no AI may read, and for the whole consultation once the guest has told about an illness, a diet or a belief: a person answers.
     if (personal || keepFromAi(question)) return { ...personalMatterReply({ customerText: question, earlier }), personal: true, gap: false };
     // The bot's own earlier replies stay out altogether: one of them can tell about such words too ("call 119", the entry about food).
     const safe = earlierForAi.filter(text => !keepFromAi(text));
@@ -267,7 +306,7 @@ async function compose(turn, input) {
   }
   const answer = await askManual({ ...turn, createModel: input.createModel, recordUsage: input.recordUsage });
   return { ...answer, ...(turn.nonText ? { reply: `${answer.reply}\n\n${TEXT_ONLY[answer.language]}`, korean: `${answer.korean}\n\n${TEXT_ONLY.ko}` } : {}),
-    reason: !answer.escalate ? '' : answer.personal && !answer.note.startsWith('아프거나') && !answer.note.startsWith('취소') ? 'personal' : reasonOf(answer.note), pause: false };
+    reason: !answer.escalate ? '' : !/^(?:아프거나|취소)/.test(answer.note) && answer.personal ? 'personal' : reasonOf(answer.note), pause: false };
 }
 
 async function sendOnce(send, envelope, text, now) {
@@ -315,7 +354,9 @@ async function answerTurn(turn, input) {
   const answer = await compose(turn, input);
   const language = LANGUAGES.includes(answer.language) ? answer.language : 'en';
   // The promise "our team will answer" goes out only after the team has really been told.
-  const told = answer.escalate ? await alert(answer.reason, { count: turn.waiting }) === true : false;
+  // Words that no AI read: the policy says that our team reads them, so each of them rings, whatever the reason is called.
+  const ring = { count: turn.waiting, always: Boolean(answer.personal) };
+  const told = answer.escalate ? await alert(answer.reason, ring) === true : false;
   const alone = answer.escalate && !told && Boolean(answer.undelivered);
   const text = withFooter(alone ? answer.undelivered : answer.reply, language, turn.first);
   // The same manual sentences in Korean, for the admin screen: not a machine translation.
@@ -345,7 +386,7 @@ async function answerTurn(turn, input) {
   const owed = status === 'sent' && answer.escalate && !told;
   await update({ status, needsStaff, alertOwed: owed, ...(status === 'failed' ? { text: '', textKo: '' } : {}), ...(status === 'unknown' ? {} : { unsentUntilMs: null }) });
   if (status !== 'sent') await tell(status === 'failed' ? 'handed' : 'unknown');
-  else if (owed && await alert(answer.reason, { count: turn.waiting }) === true) await update({ alertOwed: false });
+  else if (owed && await alert(answer.reason, ring) === true) await update({ alertOwed: false });
   return { code: status === 'sent' ? 'SENT' : status === 'failed' ? 'FAILED' : 'UNKNOWN', escalated: answer.escalate };
 }
 

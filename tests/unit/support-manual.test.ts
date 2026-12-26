@@ -32,7 +32,7 @@ const draft = (customerText: string, raw: string, channel = 'whatsapp') => compo
 const pick = (status: string, ids: string, lang = 'en') => `CHECK | status=${status} | lang=${lang} | entries=${ids}`;
 
 // "January to March" and "April to October" are written with digits in ko, ja and zh
-const MONTHS: Record<string, number[]> = { 'TOUR-6': [3], 'TOUR-14': [3, 10], 'TOUR-30': [11], 'INFO-10': [12], 'INFO-16': [4, 5, 6, 7, 8, 9, 11, 12], 'INFO-17': [9], 'INFO-22': [3] };
+const MONTHS: Record<string, number[]> = { 'TOUR-6': [3], 'TOUR-14': [3, 10], 'TOUR-30': [11], 'TOUR-43': [3, 10], 'INFO-10': [12], 'INFO-16': [4, 5, 6, 7, 8, 9, 11, 12], 'INFO-17': [9], 'INFO-22': [3] };
 
 describe('manual content', () => {
   it('has unique ids, a known topic, four languages and a source for every entry, and no entry drops out', () => {
