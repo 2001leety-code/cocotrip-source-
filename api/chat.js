@@ -198,6 +198,7 @@ export default wrapHandler(async function handler(req, res) {
   let answer;
   try {
     const entries = loadChatEntries();
+    // noThinking: Claude 는 속생각도 200토큰에서 쓴다. 켜 두면 고른 번호가 잘려 모든 글이 담당자에게 넘어간다(2026-12-27 운영 실측 out=200).
     const model = createLlmModel({
       model: 'gemini-2.5-flash',
       systemInstruction: buildChatInstruction(entries),
@@ -206,7 +207,7 @@ export default wrapHandler(async function handler(req, res) {
         maxOutputTokens: 200,
         thinkingConfig: { thinkingBudget: 0 },
       },
-    }, { role: 'chat', stage: 'chat', apiKey });
+    }, { role: 'chat', stage: 'chat', apiKey, noThinking: true });
     const result = await model.generateContent(buildChatInput(message, messages));
     // 사용량 실측 기록(비용 가시화 2026-07-09) — fire-and-forget, 실패해도 채팅 흐름 영향 0.
     import('./_shared/apiUsageRecorder.js').then((m) => m.recordUsageFromResponse('chat', model.modelId, result.response)).catch(() => {});

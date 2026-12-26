@@ -23,7 +23,7 @@ export async function answerNewMailsTask({ startedAtMs = Date.now(), now = Date.
     // Own daily ledger, like the other channels.
     const createModel = async config => {
       const { createLlmModel, resolveLlmApiKey } = await import('../_shared/llm/index.js');
-      return createLlmModel(config, { role: 'chat', stage: 'email-auto', apiKey: resolveLlmApiKey('chat'), timeoutMs: 10_000, ledger: 'email' });
+      return createLlmModel(config, { role: 'chat', stage: 'email-auto', apiKey: resolveLlmApiKey('chat'), timeoutMs: 10_000, ledger: 'email', noThinking: true });
     };
     const recordUsage = (model, result) => { import('../_shared/apiUsageRecorder.js').then(m => m.recordUsageFromResponse('chat', model.modelId, result.response)).catch(() => {}); };
     return await answerNewMails({ env, now, fetchImpl, loadDb, createModel, recordUsage, send: createCompanyGmailSender({ env, fetchImpl, now, automatic: true }),

@@ -38,7 +38,7 @@ const DEFAULT_BATCH = 3;
 // Own daily ledger, like the other channels.
 async function createInquiryModel(config) {
   const { createLlmModel, resolveLlmApiKey } = await import('../_shared/llm/index.js');
-  return createLlmModel(config, { role: 'chat', stage: 'inquiry-auto', apiKey: resolveLlmApiKey('chat'), timeoutMs: 8_000, ledger: 'inquiry' });
+  return createLlmModel(config, { role: 'chat', stage: 'inquiry-auto', apiKey: resolveLlmApiKey('chat'), timeoutMs: 8_000, ledger: 'inquiry', noThinking: true });
 }
 function recordInquiryUsage(model, result) {
   import('../_shared/apiUsageRecorder.js').then((m) => m.recordUsageFromResponse('chat', model.modelId, result.response)).catch(() => {});
