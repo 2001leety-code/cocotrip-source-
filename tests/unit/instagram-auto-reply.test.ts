@@ -311,6 +311,14 @@ describe('what a person answers', () => {
     expect(context.createModel).not.toHaveBeenCalled();
     expect(context.rows().every(row => row.reason === 'OLD')).toBe(true);
   });
+  it.each([['我不能', '喝。午餐包括吗？'], ['My son cannot', 'drink milk']])('a diet told in two halves with the same time is a person\'s, in whichever order they are read: %s / %s', async (first, second) => {
+    for (const halves of [[first, second], [second, first]]) {
+      const context = setup();
+      await context.post(halves.map(text => context.message(text)));
+      expect(context.createModel).not.toHaveBeenCalled();
+      expect(context.rows().map((row: any) => row.reason)).toEqual(['PERSONAL', 'PERSONAL']);
+    }
+  });
   it('a question in two messages is one gap in the list, not two', async () => {
     const context = setup({ model: pick('partial', 'CAR-8') });
     await context.post([context.message('Hi', {}, { at: NOW - 1000 }), context.message('Can I bring my bike?')]);

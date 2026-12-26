@@ -64,7 +64,8 @@ async function claim(input) {
     const texts = taken.map(row => messages.get(row.id)?.text || '').filter(text => text.trim());
     const question = texts.join('\n');
     // Each message by itself too: "HUMAN" is a request for a person also when another message stands above it.
-    const says = test => [question, ...texts].some(text => test(text));
+    // And in the other order: two halves of one sentence can carry the same time, and then nobody knows which came first.
+    const says = test => [question, [...texts].reverse().join('\n'), ...texts].some(text => test(text));
     const stop = !open ? 'OFF' : taken.some(row => !messages.get(row.id) || row.data.takenBackAtMs) ? 'CHANGED' : read.staff ? 'STAFF_ACTIVE'
       : taken.some(row => nowMs - row.data.sourceAtMs > FRESH_MS) ? 'OLD'
         : taken.some(row => messages.get(row.id).kind !== 'text' || messages.get(row.id).truncated) ? 'NOT_TEXT'
