@@ -576,6 +576,8 @@ export default async function handler(req, res) {
         const { subject, html, text } = buildManualPaymentEmail('refunded', {
           bookingRef: booking.bookingRef || bookingID,
           refundedKRW: refundKRW,
+          refundedUSD: receivedMinor / 100, // PayPal 이 돌려줬다고 답한 금액(요청한 금액과 같은 것을 위에서 봤다)
+          bookerName: booking.bookerName,
           refundReason: reason || null,
           language: booking.language || 'en',
         });

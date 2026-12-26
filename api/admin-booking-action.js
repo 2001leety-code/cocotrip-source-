@@ -195,6 +195,13 @@ async function casFromCanceling(adminDb, ref, patch) {
 
 /** 같은 결제의 환불이 이미 진행 중인가(손님 취소·관리자 환불). 다른 키로 또 환불하면 두 번 나가거나 금액이 섞인다. */
 const refundUnderway = (booking) => ['CANCELING', 'REFUND_UNKNOWN'].includes(booking.status) || booking.refundOpen === true;
+/** 메일에 적을 환불 달러: PayPal 답의 금액, 없으면 청한 금액. 직접 송금했거나 둘 다 모르면 null = 원화만 적는다. */
+const refundedDollars = (refund, askedUSD = null) => {
+  if (!refund) return null;
+  const amount = refund.amount || {};
+  const usd = amount.currency_code === 'USD' ? Number(amount.value) : Number(askedUSD);
+  return usd > 0 ? usd : null;
+};
 /** 손님이 낸 달러: 예약 금액, 없으면 실제로 들어온 달러. 일부 환불은 여기서 비율로 돌려준다. */
 const dollarsPaid = (booking) => (Number(booking.amountUSD) > 0 ? Number(booking.amountUSD) : Number(booking.receivedUSD));
 /** 낸 달러를 모르면 보내지 않는다 — 환율로 어림하면 받은 돈보다 많이 나갈 수 있다 (2026-12-26, 전에는 1,430원으로 나눴다). */
@@ -329,7 +336,7 @@ async function finishHandRefund({ res, JSON_HEADERS, adminDb, adminUid, bookingR
   const mailTo = await manualMailTo(pending, booking);
   await settleAlert(notify('booking', ['💸 <b>직접 송금한 환불을 끝났다고 적었어요</b>', '', `<b>예약번호:</b> <code>${bookingRef}</code>`,
     `<b>환불액:</b> ${krwText(refundKrw)}`, `<b>손님 메일:</b> ${mailTo ? '환불 완료 메일을 보내요' : NO_MAIL}`].join('\n')));
-  keepAlive(sendCustomerNotification('refunded', { ...pending, customerEmail: mailTo, refundedKRW: refundKrw, refundReason: pending.cancelReason || null }).catch(() => {}));
+  keepAlive(sendCustomerNotification('refunded', { ...pending, customerEmail: mailTo, refundedKRW: refundKrw, refundedUSD: null, refundReason: pending.cancelReason || null }).catch(() => {}));
   return send(200, { ok: true, data: { bookingRef, status: 'CANCELED', refundedKRW: refundKrw, refundSource: 'manual' } });
 }
 
@@ -570,6 +577,7 @@ async function handleRefundBooking({ res, JSON_HEADERS, adminDb, adminUid, admin
       ...booking,
       customerEmail: to,
       refundedKRW,
+      refundedUSD: fullAmountMinor / 100, // PayPal 답이 결제 전액과 같은 것을 위에서 봤다
       refundReason: reasonText,
       language: lang,
     }) : false;
@@ -935,6 +943,7 @@ export default async function handler(req, res) {
       // captureID 가 있을 때만 PayPal 에 보낸다. 없으면(QR 송금 등) 운영자가 따로 환불한다.
       let what = '환불';
       let paypalRefund = null;
+      let askedUSD = null; // 일부 환불로 PayPal 에 청한 달러(답에 금액이 없을 때 메일에 쓴다)
       let refundFinal = false;   // 좌석 해제 게이트 — COMPLETED(final)만 종단 성공
       if (captureID) {
         // refundKrw → refundUSD 환산. 부분환불 (refundedKRW < priceKRW) 일 때 비례 계산.
@@ -972,6 +981,7 @@ export default async function handler(req, res) {
           return res.end(JSON.stringify(refused ? _err(result.error + asked, result.code) : manualRefundUnknown(what, result.outcomeUnknown === false ? result.error : '')));
         }
         paypalRefund = result.refund;
+        askedUSD = sendCall.refundUSD;
         refundFinal = result.final === true;
         // 🟠 F3c-lite (옵션 B, 2026-07-16): PENDING 은 비종단 — REFUNDED 종단은 유지하되 운영자에게
         //   관측 알럿. FAILED 뒤집힘은 F4 webhook(REFUND_FAILED)이 치유. strict 전환은 샌드박스 실측 후.
@@ -1043,6 +1053,7 @@ export default async function handler(req, res) {
         ...pending,
         customerEmail: mailTo,
         refundedKRW: refundKrw,
+        refundedUSD: refundedDollars(paypalRefund, askedUSD),
         refundReason: reason || null,
       }).catch(() => {});
 
@@ -1168,6 +1179,7 @@ export default async function handler(req, res) {
         ...pending,
         customerEmail: mailTo,
         refundedKRW: refundKrw,
+        refundedUSD: refundedDollars(paypalRefund),
         refundReason: reasonText,
         language: lang,
       }).catch(() => {});
