@@ -103,6 +103,18 @@ afterEach(() => {
 });
 
 describe('AdminClaims 조회 상태', () => {
+  it('문의에 한국어 번역과 손님이 고른 것이 보인다. 없으면 예전처럼 쓴 글만', async () => {
+    renderPage('/admin/claims');
+    await waitFor(() => expect(testState.listeners).toHaveLength(2));
+    const row = (id: string, extra: Record<string, unknown>) => ({ id, data: () => ({ status: 'NEW', vehicle: 'bus', email: 'guest@test.invalid', details: `SYNTHETIC ${id}`, createdAt: { toMillis: () => 1 }, ...extra }) });
+    await emitSuccess('charter_inquiries', [row('a', { detailsKo: '공항에서 단체로 이동해요', chosenKo: ['고른 경로: 인천공항 → 서울', '픽업 시각: 09:30'] }), row('b', {})]);
+    expect(screen.getByText('요청사항(한국어): 공항에서 단체로 이동해요')).toBeInTheDocument();
+    expect(screen.getByText('손님이 쓴 글: SYNTHETIC a')).toBeInTheDocument();
+    expect(screen.getByText('고른 경로: 인천공항 → 서울')).toBeInTheDocument();
+    expect(screen.getByText('픽업 시각: 09:30')).toBeInTheDocument();
+    expect(screen.getByText('요청사항: SYNTHETIC b')).toBeInTheDocument();
+  });
+
   it('탭을 고르지 않고 열면 문의부터 보여준다 (무료 신청은 새로 들어오지 않는다)', async () => {
     renderPage('/admin/claims');
     await waitFor(() => expect(testState.listeners).toHaveLength(2));

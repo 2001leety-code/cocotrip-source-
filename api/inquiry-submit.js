@@ -30,6 +30,7 @@
  */
 import { isPreviewSuppressed, operatorSuppressedReceipt } from './_shared/preview-notification-policy.js';
 import { deliverOperatorAlert, discordMirrorText } from './_shared/notify.js';
+import { heldForApp } from './_shared/owner-alerts.js';
 import { captureError } from './_shared/sentry.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
@@ -47,37 +48,12 @@ import {
   canAccessPlanForInquiry,
   resolvePlanInquiryQuote,
 } from './_shared/inquiry-quote.js';
+import { resolveInquiryChannel } from './_shared/inquiry-telegram-channel.js';
 
 const TELEGRAM_API = 'https://api.telegram.org';
 
-/**
- * Inquiry 전용 토큰/chat_id 해석 — 4단계 fallback.
- * TELEGRAM_INQUIRY_* (1순위) → INQUIRY_* (2순위) → TELEGRAM_* (3순위, 운영자 본인 채널 폴백)
- */
-function resolveInquiryChannel() {
-  const token =
-    process.env.TELEGRAM_INQUIRY_BOT_TOKEN ||
-    process.env.INQUIRY_BOT_TOKEN ||
-    process.env.TELEGRAM_BOT_TOKEN ||
-    null;
-  const chatId =
-    process.env.TELEGRAM_INQUIRY_CHAT_ID ||
-    process.env.INQUIRY_CHAT_ID ||
-    process.env.TELEGRAM_CHAT_ID ||
-    null;
-  // 어느 변수에서 해석됐는지 디버그 로그용 — 운영자가 분리 상태 확인 가능.
-  const tokenSource = process.env.TELEGRAM_INQUIRY_BOT_TOKEN ? 'TELEGRAM_INQUIRY_BOT_TOKEN'
-    : process.env.INQUIRY_BOT_TOKEN ? 'INQUIRY_BOT_TOKEN'
-    : process.env.TELEGRAM_BOT_TOKEN ? 'TELEGRAM_BOT_TOKEN(fallback)'
-    : 'none';
-  const chatSource = process.env.TELEGRAM_INQUIRY_CHAT_ID ? 'TELEGRAM_INQUIRY_CHAT_ID'
-    : process.env.INQUIRY_CHAT_ID ? 'INQUIRY_CHAT_ID'
-    : process.env.TELEGRAM_CHAT_ID ? 'TELEGRAM_CHAT_ID(fallback)'
-    : 'none';
-  return { token, chatId, tokenSource, chatSource };
-}
-
-async function notifyInquiry(text) {
+/** app = 운영 앱이 같은 문의를 알리는 줄. 앱이 알리면 텔레그램은 가지 않는다(owner-app-first.js). */
+async function notifyInquiry(text, app) {
   if (isPreviewSuppressed('telegram')) return operatorSuppressedReceipt('telegram', 'inquiry');
   const channel = resolveInquiryChannel();
   return deliverOperatorAlert({
@@ -85,6 +61,7 @@ async function notifyInquiry(text) {
     discordText: discordMirrorText('inquiry', text) && '📩 <b>새 견적 문의 도착</b>',
     telegramReady: Boolean(channel.token && channel.chatId),
     telegram: () => postInquiryTelegram(text, channel),
+    hold: () => heldForApp(app, { via: 'charter', text }),
   });
 }
 
@@ -170,6 +147,18 @@ async function createInquiryWithoutOverwrite(adminDb, data) {
   const error = new Error('Could not allocate inquiry id');
   error.cause = collisionError;
   throw error;
+}
+
+/** 문의 문서에 한국어 번역과 손님의 선택을 덧붙인다(문서와 함께 지워진다). 2초 안에 못 쓰면 false. */
+async function saveOperatorView(adminDb, inquiryId, fields) {
+  if (!Object.keys(fields).length) return true;
+  let timer;
+  try {
+    return await Promise.race([
+      adminDb.collection('charter_inquiries').doc(inquiryId).update(fields).then(() => true),
+      new Promise((resolve) => { timer = setTimeout(() => resolve(false), 2000); }),
+    ]);
+  } catch { return false; } finally { clearTimeout(timer); }
 }
 
 export default async function handler(req, res) {
@@ -475,6 +464,7 @@ export default async function handler(req, res) {
       // parse_mode HTML 에 사용자 입력 그대로 넣으면 '<' 하나로 Telegram 400 → 알림 통째 유실.
       const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+      const chosen = []; // 텔레그램과 관리자 화면이 같은 말로 보여 주는 손님의 선택
       const lines = [
         isPlanCharter
           ? '🚐 <b>새 플랜 차터 견적 문의</b>'
@@ -500,11 +490,12 @@ export default async function handler(req, res) {
         const w = normalizedWizardSnapshot;
         const from = customerPickupLabel(w.origin || '', 'ko');
         const to = customerDropoffLabel(w.destinationCustom || w.destinationKey || '', 'ko');
-        if (from || to) lines.push(`<b>고른 경로:</b> ${esc(from) || '(직접 입력)'} → ${esc(to) || '(미입력)'}`);
-        if (w.pickupTime) lines.push(`<b>픽업 시각:</b> ${esc(w.pickupTime)}`);
-        if (w.endDate) lines.push(`<b>마지막 날:</b> ${esc(w.endDate)}`);
-        if (w.address) lines.push(`<b>적은 주소:</b> ${esc(w.address)}`);
-        if (w.messenger) lines.push(`<b>메신저:</b> ${esc(w.messenger)}`);
+        if (from || to) chosen.push(['고른 경로', `${from || '(직접 입력)'} → ${to || '(미입력)'}`]);
+        if (w.pickupTime) chosen.push(['픽업 시각', w.pickupTime]);
+        if (w.endDate) chosen.push(['마지막 날', w.endDate]);
+        if (w.address) chosen.push(['적은 주소', w.address]);
+        if (w.messenger) chosen.push(['메신저', w.messenger]);
+        lines.push(...chosen.map(([label, value]) => `<b>${label}:</b> ${esc(value)}`));
       }
       if (isTourCustom) {
         lines.push(
@@ -538,7 +529,18 @@ export default async function handler(req, res) {
       );
       const text = lines.join('\n');
 
-      await notifyInquiry(text);
+      // 앱에서 누르면 관리자 문의 화면이 열린다. 거기서도 한국어로 다 읽을 수 있을 때만 앱에 맡긴다.
+      if (isTourCustom) {
+        if (trimmedTravelStyle) chosen.push(['여행 스타일', trimmedTravelStyle]);
+        if (trimmedDuration) chosen.push(['기간', trimmedDuration]);
+      }
+      const operatorView = {
+        ...(detailsKo ? { detailsKo } : {}),
+        ...(chosen.length ? { chosenKo: chosen.map(([label, value]) => `${label}: ${String(value).slice(0, 300)}`) } : {}),
+      };
+      const readable = !translateFailed && !(isPlanCharter && trimmedDetails && !/[가-힣]/.test(trimmedDetails))
+        && await saveOperatorView(adminDb, inquiryId, operatorView);
+      await notifyInquiry(text, readable ? { source: 'charter_inquiries', id: inquiryId, data: { status: 'NEW' } } : null);
     } catch (notifyErr) {
       // 알림 실패해도 저장은 성공 — silent log (사용자에겐 success 응답).
       console.warn('[inquiry-submit] telegram notify failed:', notifyErr.message);
