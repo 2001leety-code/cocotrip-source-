@@ -35,6 +35,8 @@ interface Booking {
   vehicleType: string;
   amountKRW: number;
   amountUSD: string;
+  /** 실제로 받은 달러. 전액 환불은 이 금액이 돌아간다. 옛 응답엔 없음. */
+  paidUSD?: number;
   createdAt: unknown;
   canceledAt: unknown;
   refundedAmount: number;
@@ -481,7 +483,9 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
             <p className="text-white/80 text-sm whitespace-pre-line leading-relaxed mb-4">
               {live(cancelTarget).canRefund
                 ? i18n.mbCancelConfirm(live(cancelTarget).refundPercent, refundAmountText(
-                  (Number(cancelTarget.amountUSD) * live(cancelTarget).refundPercent) / 100,
+                  live(cancelTarget).refundPercent === 100
+                    ? cancelTarget.paidUSD || cancelTarget.amountUSD
+                    : (Number(cancelTarget.amountUSD) * live(cancelTarget).refundPercent) / 100,
                   Math.round((cancelTarget.amountKRW * live(cancelTarget).refundPercent) / 100),
                   language,
                 ))
