@@ -4,13 +4,13 @@
 // 어떤 번호를 고르든 두 안내가 나가는지, 다친 손님 글은 그대로인지 본다.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { waitsForTheDriver } from '../../api/_shared/auto-reply-center.js';
-import { composeChatReply, DRIVER_IF_SAFE, EMERGENCY_BLOCK, HANDOFF_REPLY, loadChatEntries, ON_THE_SPOT_REST, WHILE_WAITING } from '../../api/_shared/support-chat.js';
+import { mayWaitForTheDriver, waitsForTheDriver } from '../../api/_shared/auto-reply-center.js';
+import { composeChatReply, DRIVER_IF_SAFE, DRIVER_IF_WAITING, EMERGENCY_BLOCK, HANDOFF_REPLY, loadChatEntries, ON_THE_SPOT_REST, WHILE_WAITING } from '../../api/_shared/support-chat.js';
 
 const entries = loadChatEntries();
 const text = (id: string, lang: 'en' | 'ko' | 'ja' | 'zh') => String(entries.find(item => item.id === id)?.[lang]);
 const answer = (customerText: string, ids: string, { lang = 'en', status = 'answer' } = {}) => composeChatReply({
-  raw: `CHECK | status=${status} | lang=${lang} | money=no | entries=${ids}`, entries, customerText, earlier: [], onTheSpot: waitsForTheDriver(customerText) });
+  raw: `CHECK | status=${status} | lang=${lang} | money=no | entries=${ids}`, entries, customerText, earlier: [], onTheSpot: waitsForTheDriver(customerText), maybeWaiting: mayWaitForTheDriver(customerText) });
 
 const NO_VAN = 'hi we are at the hotel entrance since 8:50 and theres no van here. where is the driver?';
 
@@ -52,7 +52,7 @@ describe('a guest who waits for the driver', () => {
   });
 
   it('gets the same words in the chat of the site', () => {
-    expect(readFileSync('api/chat.js', 'utf8')).toContain('onTheSpot: waitsForTheDriver(message)');
+    expect(readFileSync('api/chat.js', 'utf8')).toContain('onTheSpot: waitsForTheDriver(message), maybeWaiting: mayWaitForTheDriver(message)');
   });
 });
 
@@ -83,40 +83,51 @@ describe('a question about airport pickup', () => {
 
   it.each([
     ['ko', '새벽 2시에 인천공항에 도착했을 때도 픽업 가능한가요?'],
+    ['ko', '내일 새벽 2시에는 공항버스가 없어요. 인천공항 픽업 가능한가요?'],
+    ['ko', '새벽 2시 인천공항 픽업 예약 가능한가요? 혹시 기사님이 안 오시면 어디로 연락해요?'],
     ['en', "If we're at Incheon at 2 am, is airport pickup available?"],
     ['ja', '深夜2時に仁川空港に着いたら、迎えに来てもらえますか？'],
-    ['zh', '我们在凌晨两点抵达仁川机场，可以接机吗？'],
-  ] as const)('a plan is no waiting guest (%s)', (lang, question) => {
+    ['zh', '明天凌晨2点仁川机场可以接机吗？司机在哪里等我？'],
+  ] as const)('gets them for a plan too, whatever other words stand there (%s: %s)', (lang, question) => {
     expect(answer(question, 'AIR-1', { lang }).reply).toContain(text('AIR-11', lang));
   });
 
   it.each([
     ['en', 'We are waiting for the driver at Incheon for our pickup. Where is he?'],
-    ['en', 'I booked a pickup at Incheon at 2 am and my flight landed. Where is the driver?'],
+    ['en', "I booked a pickup. My flight just landed at Incheon, but I can't find my driver."],
+    ['en', "We just landed at Incheon and can't find our driver."],
     ['ko', '새벽 2시 인천공항 픽업을 예약했는데 30분째 기다리고 있어요. 기사님 어디세요?'],
+    ['ko', '인천공항 픽업 예약했는데 30분째 기다리고 있어요. 기사님을 못 찾겠어요.'],
     ['ja', '深夜2時の仁川空港の迎えを予約しましたが、30分待っています。ドライバーさんがまだ来ません'],
     ['zh', '我预订了凌晨2点仁川机场接机，已经等了30分钟，司机在哪？'],
-  ] as const)('is not what a guest reads who waits for the driver now, booked or not (%s: %s)', (lang, question) => {
+  ] as const)('a guest who waits now reads first to contact the driver, booked or not (%s: %s)', (lang, question) => {
     const { reply, escalate } = answer(question, 'AIR-1', { lang, status: 'partial' });
-    expect(reply).not.toContain(text('AIR-11', lang));
-    expect(reply).toContain(DRIVER_IF_SAFE[lang]);
+    expect(reply.startsWith(`${HANDOFF_REPLY[lang]}\n\n${DRIVER_IF_WAITING[lang]}`)).toBe(true);
     expect(escalate).toBe(true);
+    expect(answer(question, 'INFO-6', { lang }).reply).toContain(DRIVER_IF_SAFE[lang]);
   });
 
-  it.each(['Where is the driver contact in my booking for Friday?', '내일 픽업 예약했는데 기사님 연락처가 안 왔어요', 'We booked for tomorrow. What if the driver is not there?'])('another day keeps the usual words: %s', question => {
-    expect(waitsForTheDriver(question)).toBe(false);
+  it('a question from home reads nothing about a driver', () => {
+    expect(answer('Can you pick us up at Incheon at 2 am?', 'AIR-1').reply).not.toContain(DRIVER_IF_WAITING.en);
   });
 });
 
-describe('a fire', () => {
-  it.each([['en', 'We are waiting for the driver in the lobby. The lobby is on fire'], ['ko', '기사님 기다리는 중인데 호텔 로비에 불이 났어요'], ['ja', 'ロビーで火事が起きています。ドライバーさんはどこですか'], ['zh', '我们在大堂等司机，酒店着火了']] as const)('puts the emergency numbers first whatever the model picked (%s)', (lang, question) => {
+describe('a fire, a missing child, a threat', () => {
+  it.each([['en', 'We are waiting for the driver in the lobby. The lobby is on fire'], ['ko', '기사님 기다리는 중인데 호텔 로비에 불이 났어요'], ['ja', 'ロビーで火事が起きています。ドライバーさんはどこですか'], ['zh', '我们在大堂等司机，酒店着火了'],
+    ['ko', '예약한 기사님이 아직 안 왔어요. 로비에서 아이가 사라졌어요. 도와주세요.'], ['ko', '호텔에 화재가 났어요. 기사님 어디세요?'], ['en', 'The driver is not here yet and we cannot find our son'], ['en', 'Our driver is not here. A man with a knife is threatening us'],
+    ['ja', 'ドライバーさんを待っていますが、子供がいなくなりました'], ['zh', '司机还没到，孩子不见了']] as const)('puts the emergency numbers first whatever the model picked (%s: %s)', (lang, question) => {
     const { reply, escalate } = answer(question, 'none', { lang, status: 'handoff' });
     expect(reply.startsWith(EMERGENCY_BLOCK[lang])).toBe(true);
     expect(reply).not.toContain(ON_THE_SPOT_REST[lang]);
     expect(escalate).toBe(true);
   });
 
-  it.each(['Is there a fire show in Busan?', 'Where can we see fireworks?', '불꽃놀이 투어도 있나요?'])('is not heard in: %s', question => {
+  it.each(['Is there a fire show in Busan?', 'Where can we see fireworks?', '불꽃놀이 투어도 있나요?', '문화재가 많은 경주로 하루 차량을 대절하면 얼마인가요?', '이 투어 가격이 119,000원 맞나요?', '我们想一起火锅吃晚饭',
+    'We cannot find my child seat option', 'My son lost his phone in the van', 'My mother is gone to the hotel already, can we start?', '아이가 창밖이 안 보여요, 앞자리 되나요?'])('is not heard in: %s', question => {
     expect(answer(question, 'none', { status: 'handoff' }).reply).not.toContain(EMERGENCY_BLOCK.en);
+  });
+
+  it('a call for 119 is still heard', () => {
+    expect(answer('119 좀 불러 주세요', 'none', { lang: 'ko', status: 'handoff' }).reply.startsWith(EMERGENCY_BLOCK.ko)).toBe(true);
   });
 });

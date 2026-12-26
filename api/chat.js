@@ -16,7 +16,7 @@ import { resolveChatSessionForPost } from './_shared/chat-session-auth.js';
 import { GUEST_FREE_QUESTIONS } from './_shared/guest-chat-limit.js';
 import { buildChatTelegramMessage } from './_shared/chat-telegram-message.js';
 import { finishedModelText } from './_shared/support-manual-draft.js';
-import { waitsForTheDriver } from './_shared/auto-reply-center.js';
+import { mayWaitForTheDriver, waitsForTheDriver } from './_shared/auto-reply-center.js';
 import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, loadChatEntries } from './_shared/support-chat.js';
 
 // ── Firebase Admin (카운터 전용, 공유 헬퍼 사용) ──────────────────────
@@ -213,7 +213,7 @@ export default wrapHandler(async function handler(req, res) {
     // 사용량 실측 기록(비용 가시화 2026-07-09) — fire-and-forget, 실패해도 채팅 흐름 영향 0.
     import('./_shared/apiUsageRecorder.js').then((m) => m.recordUsageFromResponse('chat', model.modelId, result.response)).catch(() => {});
     answer = composeChatReply({
-      raw: finishedModelText(result), entries, customerText: message, earlier, onTheSpot: waitsForTheDriver(message),
+      raw: finishedModelText(result), entries, customerText: message, earlier, onTheSpot: waitsForTheDriver(message), maybeWaiting: mayWaitForTheDriver(message),
     });
   } catch (err) {
     console.error('[chat] AI error:', err.message);
