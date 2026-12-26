@@ -141,32 +141,14 @@ for (const [key, f] of Object.entries(PLACE_FACTS)) {
 }
 for (const [key, f] of Object.entries(PLANNER_PLACES)) add([key, ...(f.also || [])], { name: key, city: f.city, rule: f.rule });
 
-/** 이 이름에 든 아는 곳들의 규칙. "경복궁 + 창덕궁"처럼 이어 쓴 이름은 조각마다 본다. 모르는 조각은 빈 규칙(늘 엶)이다. */
-const UNKNOWN = { name: '', rule: {} };
-const hangul = (text) => /[가-힣]/.test(text);
-/** 장소 이름 없이 하는 일만 적은 조각("굿즈 쇼핑", "산책"). "북촌한옥마을 산책"은 장소가 들어 있어 여기 들지 않는다. */
-const ONLY_ACTIVITY = /^(?:(?:굿즈|기념품|소품|한복|전시|내부|외부|외관|주변|근처|야간|인증|기념|가벼운|간단한|자유|시장)\s*)*(?:쇼핑|산책|관람|구경|체험|투어|견학|촬영|사진|인증샷|식사|점심|저녁|브런치|카페|간식|휴식)$/;
 const lookup = (name) => { const k = norm(name); return BY_NAME.get(k) || BY_NAME.get(k.replace(SAME_PLACE_SUFFIX, '')) || null; };
-/** 한 조각에서 아는 곳. 영어를 먼저 적고 괄호에 한국어를 넣은 이름("Changdeokgung Palace (창덕궁)")은 괄호 안을 본다. */
-function lookupPart(part) {
-  const found = lookup(part);
-  if (found || hangul(part.replace(/\([^)]*\)/g, ''))) return found;
-  return [...part.matchAll(/\(([^)]*)\)/g)].map((m) => lookup(m[1])).find(Boolean) || null;
-}
-/** + & · → 로 이은 것은 서로 다른 곳이다("창덕궁 + DDP"). / 와 쉼표 뒤의 외국어는 같은 곳의 번역이나 주소로 본다("창덕궁 / Changdeokgung Palace"). */
-function placeEntries(name) {
-  const whole = lookupPart(String(name || ''));
-  if (whole) return [whole];
-  const entries = String(name || '').split(/[+&·→]/).filter((g) => /[\p{L}\p{N}]/u.test(g)).flatMap((group) => {
-    const parts = group.split(/[,/]/).map((p) => p.trim()).filter(Boolean);
-    const known = parts.some((p) => lookupPart(p));
-    return parts.map((p) => lookupPart(p) || ((hangul(p) || !known) && !ONLY_ACTIVITY.test(p) ? UNKNOWN : null)).filter(Boolean);
-  });
-  return entries.some((e) => e !== UNKNOWN) ? [...new Set(entries)] : [];
-}
-
-/** 이 이름의 규칙. 모르는 곳이면 null. 이어 쓴 이름은 앞에서부터 처음 아는 곳. */
-export const placeEntry = (name) => placeEntries(name).find((p) => p !== UNKNOWN) || null;
+/** 이 이름과 똑같은 곳의 규칙. 모르는 곳이거나 여러 곳을 이어 쓴 이름이면 null — 어느 조각이 장소이고 번역인지 짐작하지 않는다(짐작하면 열린 곳까지 빠진다). */
+export const placeEntry = (name) => lookup(name);
+/**
+ * 이어 쓴 이름이나 괄호 속에 이름 그대로 든 아는 곳들("창덕궁 + DDP", "Changdeokgung Palace (창덕궁) 관람" → 창덕궁). 안내에만 쓴다.
+ * 한국어 이름 뒤의 괄호는 대개 동네 설명이라("북촌 카페 (창덕궁)") 보지 않는다.
+ */
+const placesWithin = (name) => (lookup(name) ? [] : [...new Set(String(name || '').replace(/([가-힣]\s*)\([^)]*\)/g, '$1').split(/[+&,/·→()]/).map(lookup).filter(Boolean))]);
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 export function isIsoDate(value) {
@@ -235,24 +217,26 @@ function isClosedOn(rule, iso) {
   return closedByRule(rule, iso, EXPECTED_HOLIDAYS);
 }
 
+/** 규칙 하나가 그날 못 가는 까닭. street = 길은 열려 있고 가게마다 다른 시장. */
+function reasonBy({ rule }, iso) {
+  if (rule.gone) return rule.until && iso && iso > rule.until ? null : 'gone';
+  if (!iso || !isClosedOn(rule, iso)) return null;
+  return rule.street ? 'partly' : 'closed';
+}
 /**
- * 그날 이곳에 못 가는 까닭. 갈 수 있거나 모르는 곳이면 null.
- * 날짜가 없으면 없어진 곳만 거른다.
+ * 그날 이곳에 못 가는 까닭. 갈 수 있거나 모르는 곳이면 null. 날짜가 없으면 없어진 곳만 거른다.
  * @param {string} name 한국어 이름
  * @param {string|null|undefined} dateISO YYYY-MM-DD
- * @returns {'gone'|'closed'|'partly'|null} partly = 이어 쓴 이름의 일부만 닫거나, 길은 열린 시장의 쉬는 날
+ * @returns {'gone'|'closed'|'partly'|null} partly = 빼지 않고 알리기만 할 것(이어 쓴 이름에 쉬는 곳이 들었거나, 길은 열린 시장의 쉬는 날)
  */
 export function closedReason(name, dateISO) {
   const iso = isIsoDate(dateISO) ? dateISO : null;
-  const reasons = placeEntries(name).map(({ rule }) => {
-    if (rule.gone) return rule.until && iso && iso > rule.until ? null : 'gone';
-    if (!iso || !isClosedOn(rule, iso)) return null;
-    return rule.street ? 'partly' : 'closed';
-  });
-  if (!reasons.some(Boolean)) return null;
-  if (!reasons.every((r) => r && r !== 'partly')) return 'partly';
-  return reasons.every((r) => r === 'gone') ? 'gone' : 'closed';
+  const place = lookup(name);
+  if (place) return reasonBy(place, iso);
+  return placesWithin(name).some((p) => reasonBy(p, iso)) ? 'partly' : null;
 }
+/** 이어 쓴 이름에 든, 그날 못 가는 곳의 이름들(안내에 적는다). */
+export const closedWithin = (name, dateISO) => placesWithin(name).filter((p) => reasonBy(p, isIsoDate(dateISO) ? dateISO : null)).map((p) => p.name);
 
 /** 여행 날마다 그 도시에서 쉬는 곳과 없어진 곳의 이름(긴 지시문용). 날짜가 없으면 빈 목록. */
 export function closedPlacesByDate(startDate, days, cities) {

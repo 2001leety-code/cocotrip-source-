@@ -50,17 +50,15 @@ export function dayCalendar(startDate, dayNumber, blocks) {
     ...(partly.length > 0 ? { one_place_closed_block_ids: partly } : {}) };
 }
 
-const mealsOf = (block) => {
-  const food = stopsOf(block).filter((s) => s.category === 'food' && s.placeholder !== 'verified_cafe');
-  return { count: food.length, slots: food.map((s) => s.placeholder).filter(Boolean) };
-};
-/** 마지막 끼니가 끝나는 때(하루 시작부터 분). 끼니가 없으면 0. */
-export const lastMealEnd = (block) => Math.max(0, ...stopsOf(block).filter((s) => s.category === 'food' && s.placeholder !== 'verified_cafe')
-  .map((s) => (Number(s.start_time_offset_min) || 0) + (Number(s.stay_min) || 0)));
-/** 대신 넣는 코스가 끼니를 줄이지 않는가: 점심·저녁 칸이 그대로 있고 밥의 수도 줄지 않는다. */
-function keepsMeals(next, mine) {
-  const [a, b] = [mealsOf(next), mealsOf(mine)];
-  return a.count >= b.count && b.slots.every((slot) => a.slots.includes(slot));
+/** 손님의 하루(분) 안에 끝나는 끼니 칸들 — 그 밖의 끼니는 나중에 잘린다. 카페는 끼니로 세지 않는다. */
+export const mealsWithin = (block, dayMinutes) => stopsOf(block).filter((s) => s.category === 'food' && s.placeholder !== 'verified_cafe'
+  && (Number(s.start_time_offset_min) || 0) + (Number(s.stay_min) || 0) <= dayMinutes).map((s) => s.placeholder || '');
+/** 대신 넣는 코스가 끼니를 줄이지 않는가: 원래 먹을 수 있던 점심과 저녁 칸이 하나하나 남고, 밥의 수도 줄지 않는다. 하루 전체와 손님의 하루 안 둘 다 본다. */
+function keepsMeals(next, mine, dayMinutes) {
+  return [Infinity, dayMinutes].every((limit) => {
+    const [a, b] = [mealsWithin(next, limit), mealsWithin(mine, limit)];
+    return a.length >= b.length && b.every((slot) => !slot || a.includes(slot));
+  });
 }
 
 /**
@@ -70,7 +68,7 @@ function keepsMeals(next, mine) {
  * @param {Array<{day:number, block_id:string}>} selections
  * @param {Array<Array<object>>} blocksByDay 날마다 그 도시의 후보(식이로 거른 뒤)
  * @param {{ startDate?: string, skipDays?: Set<number>, dayMinutes?: number, canReplace: (block: object) => boolean, placeKeys: (block: object) => Set<string> }} opts
- *   dayMinutes = 손님의 하루 길이(분): 고른 코스의 끼니가 그 안에 끝나면 대신 넣는 코스의 끼니도 그 안에 끝나야 한다.
+ *   dayMinutes = 손님의 하루 길이(분): 고른 코스에서 그 안에 끝나던 끼니가 대신 넣는 코스에서도 그 안에 끝나야 한다.
  *   canReplace = 이 손님에게 AI 대신 코드가 골라 줘도 되는 코스인가(거동·글로 적은 부탁은 부르는 쪽이 안다).
  */
 export function settleClosedCourses(selections, blocksByDay, { startDate, skipDays = new Set(), dayMinutes = Infinity, canReplace, placeKeys }) {
@@ -90,8 +88,7 @@ export function settleClosedCourses(selections, blocksByDay, { startDate, skipDa
     const next = (blocksByDay[i] || []).filter((b) => b !== mine && (b.block_type || 'city_day') === 'city_day'
       && (mine.passport_required || !b.passport_required) && (mine.requires_advance_booking || !b.requires_advance_booking) && canReplace(b)
       && !usedIds.has(b.id) && ![...placeKeys(b)].some((k) => usedKeys.has(k))
-      && hasEnough(b, date) && openSights(b, date) > openSights(mine, date) && keepsMeals(b, mine)
-      && (lastMealEnd(mine) > dayMinutes || lastMealEnd(b) <= dayMinutes))
+      && hasEnough(b, date) && openSights(b, date) > openSights(mine, date) && keepsMeals(b, mine, dayMinutes))
       .sort((a, b) => Number(!!b.passport_required) - Number(!!a.passport_required) || closedCount(a, date) - closedCount(b, date) || likeness(b) - likeness(a))[0]; // 안정 정렬 — 점수가 같으면 자료 순서
     if (!next) return same;
     result[i] = next;

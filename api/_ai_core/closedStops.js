@@ -6,7 +6,7 @@
  *  2) warnClosedStops — 저장 전 마지막 확인. 남은 것은 운영자에게 알린다(막지 않는다).
  * 여는 시각과 마지막 입장은 아직 보지 않는다.
  */
-import { closedReason, isHolidayKnown } from '../_shared/place-hours.js';
+import { closedReason, closedWithin, isHolidayKnown, placeEntry } from '../_shared/place-hours.js';
 import { isSight, tripDate } from './courseCalendar.js';
 
 const NOT_A_PLACE = new Set(['lodging', 'airport', 'airport_transfer', 'travel']);
@@ -43,46 +43,57 @@ const PARTLY_CLOSED = {
   ja: 'この日は、ここの一部がお休みです。行く前にご確認ください。',
   zh: '这一天此处有部分地点不开放，请先确认。',
 };
+/** 가게 하나로 된 밥집이 쉬는 날. 다른 식당을 코드가 고르지 않는다(식이와 부탁을 모른다). */
+const SHOP_CLOSED = {
+  ko: '이날은 쉬는 날이에요. 가까운 다른 식당을 골라 주세요.',
+  en: 'This place is closed on this date. Please pick another restaurant nearby.',
+  ja: 'この日は定休日です。近くの別のお店をお選びください。',
+  zh: '这一天休息，请选择附近的其他餐厅。',
+};
+/** 이어 쓴 이름에 쉬는 곳이 들었을 때 — 어디가 쉬는지 이름을 적는다. */
+const ONE_CLOSED = {
+  ko: (names) => `${names}은(는) 이날 문을 열지 않아요. 가기 전에 확인해 주세요.`,
+  en: (names) => `${names}: not open on this date. Please check before you go.`,
+  ja: (names) => `${names}はこの日は営業していません。行く前にご確認ください。`,
+  zh: (names) => `${names}这一天不开放，请先确认。`,
+};
+const isMarket = (place) => Boolean(place) && (Boolean(place.rule.street) || /(?:시장|청년몰)(?:\s*\+|$)/.test(place.name));
+const forgetLeg = (stop) => { if (stop) { delete stop.transit_from_prev; delete stop.travelFromPrev; } }; // 앞 자리가 바뀌면 거기서 오던 이동 안내도 틀리다
 const addTip = (stop, text) => { if (!String(stop.tip || '').includes(text)) stop.tip = [stop.tip, text].filter(Boolean).join(' '); };
 
 /**
  * 하루에 하나뿐인 볼 곳이 쉬면 그 자리를 비우지 않고 자유 시간으로 둔다 — 빈 하루도, 닫힌 문 앞도 만들지 않는다.
- * 위치는 닫힌 곳이 아니라 바로 앞뒤의 갈 수 있는 곳(식당 등)으로 잡는다. 그런 곳이 없으면 위치를 비워 길찾기 목적지에서 뺀다.
+ * 위치는 넣지 않는다: 어디가 갈 만한지 짐작하지 않는다. 이름에 날짜를 넣어 다른 날의 자유 시간과 겹치지 않게 하고, 장소 검색을 타지 않게 분류를 activity 로 둔다.
  */
 const FREE_TIME = {
-  ko: { near: (at) => `${at} 근처 자유 시간`, instead: (name) => `${name} 대신 자유 시간`, why: (name) => `${name}은(는) 이날 문을 열지 않아 자유 시간으로 두었습니다.` },
-  en: { near: (at) => `Free time near ${at}`, instead: (name) => `Free time instead of ${name}`, why: (name) => `${name} is not open on this date, so this is free time.` },
-  ja: { near: (at) => `${at}周辺で自由時間`, instead: (name) => `${name}の代わりに自由時間`, why: (name) => `${name}はこの日は営業していないため、自由時間にしました。` },
-  zh: { near: (at) => `${at}附近自由活动`, instead: (name) => `自由活动（代替${name}）`, why: (name) => `${name}当天不开放，因此安排为自由活动。` },
+  ko: { name: (m, d) => `${m}월 ${d}일 자유 시간`, why: (name) => `${name}은(는) 이날 문을 열지 않아 자유 시간으로 두었습니다.` },
+  en: { name: (m, d) => `Free time (${m}/${d})`, why: (name) => `${name} is not open on this date, so this is free time.` },
+  ja: { name: (m, d) => `${m}月${d}日の自由時間`, why: (name) => `${name}はこの日は営業していないため、自由時間にしました。` },
+  zh: { name: (m, d) => `${m}月${d}日自由活动`, why: (name) => `${name}当天不开放，因此安排为自由活动。` },
 };
-const located = (stop) => Number.isFinite(stop?.lat) && Number.isFinite(stop?.lng);
-/** 이어 쓴 이름과 괄호는 첫 이름만("자갈치시장 + 점심" → "자갈치시장"). */
-const firstName = (name) => String(name || '').split(/[+&,/·→(]/)[0].trim();
-function freeTime(stops, k, language) {
+function freeTime(stop, date, dayNumber, language) {
   const words = FREE_TIME[language] || FREE_TIME.en;
-  const stop = stops[k];
-  const closed = stop.display_name || stop.name_en || namesOf(stop)[0];
-  const korean = (s, other) => namesOf(s).map(firstName).find((n) => /[가-힣]/.test(n)) || other;
-  const around = stops.map((s, i) => [Math.abs(i - k), s]).filter(([far, s]) => far > 0 && s && !NOT_A_PLACE.has(s.category) && firstName(namesOf(s)[0])).sort((a, b) => a[0] - b[0]).map(([, s]) => s);
-  const near = around.find(located) || around[0];
-  const at = near && firstName(near.display_name || near.name_en || namesOf(near)[0]);
-  return { ...(stop.order === undefined ? {} : { order: stop.order }), start_time: stop.start_time, category: stop.category, stay_min: stop.stay_min,
-    ...(near ? { lat: near.lat, lng: near.lng, address: near.address } : {}),
-    name: near ? FREE_TIME.ko.near(korean(near, at)) : FREE_TIME.ko.instead(korean(stop, closed)), display_name: near ? words.near(at) : words.instead(closed),
-    tip: words.why(closed), entry_fee_krw: 0, reservation_required: false };
+  const [month, day] = date ? [Number(date.slice(5, 7)), Number(date.slice(8))] : [0, dayNumber];
+  return { ...(stop.order === undefined ? {} : { order: stop.order }), start_time: stop.start_time, category: 'activity', stay_min: stop.stay_min,
+    name: FREE_TIME.ko.name(month, day), display_name: words.name(month, day), tip: words.why(stop.display_name || stop.name_en || namesOf(stop)[0]),
+    entry_fee_krw: 0, reservation_required: false };
 }
 
-/** 일부만 쉬는 곳, 쉬는 날의 시장이 밥 먹는 곳인 것은 빼지 않고 알린다 — 길은 열려 있고 여는 집도 있다. 다른 식당을 코드가 고르지 않는다(식이와 부탁을 모른다). */
+/** 빼지 않고 알리기만 하는 것: 이어 쓴 이름에 든 쉬는 곳, 길은 열린 시장, 쉬는 날의 밥집. */
 export function noteClosedPlaces(stops, date, language) {
   for (const stop of stops) {
     const reason = stopClosedReason(stop, date);
-    const text = stop?.category === 'food' && ['closed', 'partly'].includes(reason) ? FOOD_CLOSED : reason === 'partly' && PARTLY_CLOSED;
-    if (text) addTip(stop, text[language] || text.en);
+    if (reason !== 'partly' && !(stop?.category === 'food' && reason === 'closed')) continue;
+    const place = namesOf(stop).map(placeEntry).find(Boolean);
+    const inside = [...new Set(namesOf(stop).flatMap((name) => closedWithin(name, date)))].join(', ');
+    const text = place ? (stop.category !== 'food' ? PARTLY_CLOSED : isMarket(place) ? FOOD_CLOSED : SHOP_CLOSED) : ONE_CLOSED;
+    const words = text[language] || text.en;
+    addTip(stop, typeof words === 'function' ? words(inside) : words);
   }
 }
 
 /**
- * 쉬는 볼 곳과 없어진 식당을 빼고 손님에게 까닭을 적는다. 그날 하나뿐인 볼 곳이면 자유 시간으로 바꾼다. 쉬는 날의 시장이 밥 자리면 안내만 붙인다.
+ * 쉬는 볼 곳과 없어진 식당을 빼고 손님에게 까닭을 적는다. 그날 하나뿐인 볼 곳이면 자유 시간으로 바꾼다. 쉬는 날의 밥 자리에는 안내만 붙인다.
  * 손님이 고른 날짜를 알면 날마다의 날짜도 그것으로 맞춘다(모델이 틀리게 적으면 쉬는 날 계산과 화면, 교통 시간표가 갈라진다).
  * @returns {Array<{day: number, date: string|null, stop: string, reason: string}>}
  */
@@ -100,9 +111,9 @@ export function fixClosedStops(itinerary, { startDate, language = 'en' } = {}) {
       if (!reason || reason === 'partly' || (stop.category === 'food' && reason === 'closed')) continue;
       const name = stop.display_name || namesOf(stop)[0];
       fixed.push({ day: Number(day.day) || i + 1, date: dates[i], stop: name, reason });
-      if (isSight(stop) && day.stops.filter(isSight).length === 1) { day.stops[k] = freeTime(day.stops, k, language); continue; }
+      if (isSight(stop) && day.stops.filter(isSight).length === 1) { day.stops[k] = freeTime(stop, dates[i], i + 1, language); forgetLeg(day.stops[k + 1]); continue; }
       day.stops.splice(k, 1);
-      if (day.stops[k]) { delete day.stops[k].transit_from_prev; delete day.stops[k].travelFromPrev; }
+      forgetLeg(day.stops[k]);
       day.stops.forEach((s, n) => { if (typeof s?.order === 'number') s.order = n + 1; });
       notes.push([k, (LEFT_OUT[language] || LEFT_OUT.en)(name)]);
       k--;
