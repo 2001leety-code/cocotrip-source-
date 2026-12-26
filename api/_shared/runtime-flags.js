@@ -74,7 +74,7 @@ export const RUNTIME_FLAG_KEYS = {
   },
   auto_complete_rides_enabled: {
     label: '지난 운행을 끝남으로',
-    desc: '켜면 여행 다음 날, 취소가 아닌 예약을 "운행 끝남"으로 바꿉니다. 예약 캘린더에서 되돌릴 수 있습니다.',
+    desc: '켜면 여행이 끝난 다음 날 새벽 5시쯤, 확정 예약을 예약 캘린더의 "운행종료"로 바꿉니다. 기사님이 안 정해졌거나 환불이 덜 끝난 예약은 그대로 둡니다. 캘린더에서 되돌릴 수 있고, 되돌린 예약은 다시 바꾸지 않습니다.',
     default: false,
   },
   llm_kill_switch: {

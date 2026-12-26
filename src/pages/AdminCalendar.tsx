@@ -20,6 +20,7 @@ import { todayKstISO } from '@/lib/bookingCutoff';
 import { prettyProductLabel } from '@/lib/productLabel';
 import { useNow } from '@/hooks/useNow';
 import { dispatchLine, dispatchSettled, dispatchState } from '../../api/_shared/dispatch-state.js';
+import { isClosedByStatus } from '../../api/_shared/admin-cancelled.js';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { DriverLinkMaker } from '@/components/admin/DriverLinkMaker';
@@ -142,8 +143,8 @@ interface FirestoreBooking {
 }
 
 function mapFirestoreToBooking(id: string, data: FirestoreBooking): Booking {
-  // adminStatus가 있으면 그것 우선 (어드민이 수동으로 confirmed→completed로 진행)
-  const status = normalizeStatus(data.adminStatus || data.status);
+  // adminStatus가 있으면 그것 우선 (어드민이 수동으로 confirmed→completed로 진행). 실제로 취소·환불된 예약은 언제나 취소로 보인다.
+  const status = isClosedByStatus(data) ? 'cancelled' : normalizeStatus(data.adminStatus || data.status);
   const priceUSD = parseFloat(String(data.amountUSD || 0));
   return {
     id,
@@ -931,7 +932,8 @@ export default function AdminCalendar() {
                           </button>
                         )}
                         <div className="flex flex-wrap gap-2">
-                          {NEXT_STATUSES[booking.status].map(({ to, label }) => (
+                          {/* 실제로 취소·환불된 예약은 달력 표시만 되살릴 수 없다 */}
+                          {(isClosedByStatus(booking.dispatch) ? [] : NEXT_STATUSES[booking.status]).map(({ to, label }) => (
                             <button
                               key={to}
                               onClick={() => handleStatusChange(booking, to)}
