@@ -19,7 +19,7 @@
  * 이 기록에는 손님 글·전화번호·이름이 없다. 봇이 보낸 매뉴얼 문장만 있고, 손님 글과 함께 지운다(external-inbox-retention-sweep.js).
  */
 import {
-  AUTO_CHANNELS, AUTO_REPLIES, AUTO_REPLY_COUNTERS, LANGUAGES, UNSENT_TEXT_MS, WANTS_PERSON, channelOpen, channelOpenMs, counterIds, decideAnswer, isOnTheDay, namesCare, namesDriverOrPlace, receiptStatus, sendOnce,
+  AUTO_CHANNELS, AUTO_REPLIES, AUTO_REPLY_COUNTERS, LANGUAGES, UNSENT_TEXT_MS, WANTS_PERSON, channelOpen, channelOpenMs, counterIds, decideAnswer, isOnTheDay, namesCare, receiptStatus, sendOnce,
 } from './auto-reply-center.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from './external-inbox-reply-workflow.js';
@@ -176,7 +176,7 @@ async function claim(input) {
     const translatable = !turn.envelope || !open || turn.full || personal ? [] : waiting.map(row => ({ messageId: row.id, text: texts.get(row.id) || '' })).filter(item => item.text.trim());
     const ids = waiting.map(row => row.id);
     const today = inAnyOrder(waiting, isOnTheDay);
-    if (stop) return { stop, ids, today, waiting: waiting.length, question: textOf(waiting), translatable };
+    if (stop) return { stop, ids, today, full: turn.full, waiting: waiting.length, question: textOf(waiting), translatable };
     refs.forEach(({ ref }, index) => tx.set(ref, { count: used[index] + 1, updatedAtMs: nowMs }));
     return { stop: '', today, translatable, waiting: waiting.length, ids, personal, first: inSession === 0, lastLanguage: before.length ? before.at(-1).data.language : '',
       question: asked, wantsPerson: waiting.some(row => WANTS_PERSON.test(texts.get(row.id) || '')),
@@ -218,8 +218,8 @@ async function answerTurn(turn, input) {
     await update({ status: reason === 'unknown' ? 'sending' : 'answering', ...(['danger', 'now'].includes(reason) ? { reason } : {}) });
   };
   if (turn.stop) {
-    // Nobody but a person answers now, so a guest who waits for the driver rings as well, however soon after the last alert.
-    await tell(soundsHurt(turn.question) ? 'danger' : turn.today ? 'now' : 'handed', namesDriverOrPlace(turn.question));
+    // Nobody but a person answers now, so each message rings, like in any messenger. No list of urgent words could tell which one may wait.
+    await tell(soundsHurt(turn.question) ? 'danger' : turn.today ? 'now' : 'handed', ['PERSON_ASKED', 'STAFF_ACTIVE'].includes(turn.stop) && !turn.full);
     return { code: turn.stop };
   }
   const answer = await decideAnswer(turn, input);
