@@ -123,7 +123,7 @@ function phoneDueMs(booking, offer, offerId, nowMs) {
   const end = lastDayEndMs(booking);
   return end === null ? 0 : end + PHONE_AFTER_TOUR_MS;
 }
-/** 등록 번호(drivers/{chatId}.phone)가 수락한 뒤 바뀌었는지 견주는 값. 운영자가 어디에서 고쳐도(봇, 콘솔) 알 수 있게 때가 아니라 내용을 견준다 */
+/** 등록 번호(drivers/{chatId}.phone)가 수락한 뒤 바뀌었는지 견주는 값. 고친 때(phoneAtMs)는 봇에서 고칠 때만 남아 콘솔에서 고친 것은 내용으로 안다 */
 const registeredKey = (offerId, driver) => phoneHashOf(offerId, mobileOf(driver && driver.phone));
 /**
  * 손님께 알릴 기사님 번호('010…'). 기사님이 이 링크로 수락하며 적은 것이 먼저고, 그 뒤에 운영자가 등록 번호를 바꿨으면 바꾼 것이다. 모르면 ''.
@@ -132,7 +132,7 @@ const registeredKey = (offerId, driver) => phoneHashOf(offerId, mobileOf(driver 
 export function guestDriverPhone(booking, offer, driver) {
   const registered = mobileOf(driver && driver.phone);
   const mine = offer && offer.status === 'accepted' && holdsRide(booking, offer, booking.dispatchOfferId) ? mobileOf(offer.driverPhone) : '';
-  const changed = registered && offer && offer.registeredKey !== registeredKey(booking.dispatchOfferId, driver);
+  const changed = registered && offer && (offer.registeredKey !== registeredKey(booking.dispatchOfferId, driver) || driver.phoneAtMs > offer.respondedAtMs);
   return mine && !changed ? mine : registered;
 }
 /** 운영자가 본 여행 날짜. 마지막 날을 적어 보낼 때 함께 보내, 그 사이 예약이 바뀌었으면 늦은 요청이 덮지 못하게 한다. */
@@ -489,9 +489,10 @@ export async function handleDriverOffer({ db, FieldValue, action, token, device,
     if (!deviceHash) return { result: { ...now, notice: 'device' }, changed: '', known };
     if (seen !== now.seen) return { result: { ...now, notice: 'changed' }, changed: '', known };
 
-    const registered = offer.driverChatId ? await tx.get(db.collection('drivers').doc(String(offer.driverChatId))) : null;
+    const saves = !known && keepsPhone && told === true;
+    const registered = saves && offer.driverChatId ? await tx.get(db.collection('drivers').doc(String(offer.driverChatId))) : null;
     const answer = { deviceHash, acceptedKey: acceptedKeyOf(booking, offerId), ...(known ? { viaApp: true, remindAtMs: nowMs } : {}) };
-    const keep = !known && keepsPhone && told === true ? { driverPhone: mobile, registeredKey: registeredKey(offerId, registered && registered.data()), phoneCheckAtMs: nowMs + PHONE_CHECK_MS } : {};
+    const keep = saves ? { driverPhone: mobile, registeredKey: registeredKey(offerId, registered && registered.data()), phoneCheckAtMs: nowMs + PHONE_CHECK_MS } : {};
     tx.update(offerRef, { ...close('accepted'), ...answer, ...keep });
     // 나머지 링크를 닫는다 — 나중에 배정이 풀려도 옛 링크로 다시 수락되지 않는다
     for (const doc of others) tx.update(doc.ref, { status: 'taken', openUntilMs: FieldValue.delete() });

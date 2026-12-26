@@ -79,6 +79,15 @@ describe('등록 번호와 다를 때', () => {
     expect(JSON.stringify(w.offer())).not.toContain('5555');
   });
 
+  it('봇에서 임시 번호로 바꿨다가 되돌려도 되돌린 번호를 쓴다. 수락하기 전에 고친 것은 상관없다', async () => {
+    const w = await setup({ chatId: '7', registered: '010-5555-6666' });
+    await w.accept(true);
+    const driver = w.db.docs.get('drivers/7')!.data;
+    expect(guestDriverPhone(w.booking(), w.offer(), { ...driver, phoneAtMs: NOW + HOUR })).toBe('01055556666');
+    expect(guestDriverPhone(w.booking(), w.offer(), { ...driver, phoneAtMs: NOW })).toBe(SAVED);
+    expect(readFileSync('api/telegram-webhook-admin.js', 'utf8')).toContain('const updateData = { phone, phoneAtMs: Date.now() };');
+  });
+
   it('번호를 저장하지 않은 배차는 지금처럼 등록 번호를 쓴다', async () => {
     const w = await setup({ on: false, chatId: '7', registered: '010-5555-6666' });
     await w.accept();
