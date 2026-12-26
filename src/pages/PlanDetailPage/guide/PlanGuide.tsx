@@ -15,8 +15,9 @@ const FONTS_HREF = 'https://fonts.googleapis.com/css2?family=Anton&family=Barlow
 const FONT_WAIT_MS = 1500;
 // 전체 일정을 보고 돌아오면 보던 날로. 페이지를 새로 열거나 날이 바뀌면 오늘부터.
 const lastDay = new Map<string, { day: number; on: string }>();
-function startDay(planId: string, guide: GuidePlan): number {
-  const last = lastDay.get(planId);
+const dayKey = (who: string, planId: string) => `${who}:${planId}`; // 앞사람이 펼쳐 둔 날이 다음 사람에게 나오지 않게
+function startDay(key: string, guide: GuidePlan): number {
+  const last = lastDay.get(key);
   return last && last.on === koreaToday() ? last.day : pickStartDay(guide);
 }
 
@@ -87,8 +88,8 @@ export default function PlanGuide({ plan, planId, language, who, onFullPlan }: P
     if (!current) { full.current(); return; }
     void loadFonts(current.lang).then(() => {
       if (gone) return;
-      const at = spot.current || { screen: 'board' as const, day: startDay(planId, current), stop: 0 };
-      view = mountGuide(root, { guide: current, who, at, onMove: (next) => { spot.current = next; lastDay.set(planId, { day: next.day, on: koreaToday() }); }, onFullPlan: () => full.current() });
+      const at = spot.current || { screen: 'board' as const, day: startDay(dayKey(who, planId), current), stop: 0 };
+      view = mountGuide(root, { guide: current, who, at, onMove: (next) => { spot.current = next; lastDay.set(dayKey(who, planId), { day: next.day, on: koreaToday() }); }, onFullPlan: () => full.current() });
     }).catch(() => { if (!gone) full.current(); }); // 그리다 멈추면 지금까지의 화면으로
     return () => { gone = true; view?.destroy(); };
   }, [same, planId, who]);

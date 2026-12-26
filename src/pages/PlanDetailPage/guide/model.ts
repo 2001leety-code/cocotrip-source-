@@ -263,7 +263,7 @@ function buildLeg(value: unknown, from: MapSpot | null, to: MapSpot | null, lang
 function buildCityLeg(move: Raw, to: MapSpot | null, lang: GuideLang): GuideLeg | null {
   const by = String(move.mode || move.method || '');
   const kind = /ktx|srt|itx|train|rail|mugunghwa|saemaeul|기차|열차/i.test(by) ? 'train'
-    : /bus|coach|limousine|버스/i.test(by) ? 'bus' : /air|flight|plane|항공/i.test(by) ? 'plane' : null; // "Airport Limousine Bus" 는 버스다
+    : /(?<![a-z])bus(?![a-z])|coach|limousine|버스/i.test(by) ? 'bus' : /air|flight|plane|항공/i.test(by) ? 'plane' : null; // "Airport Limousine Bus" 는 버스, "Air Busan" 은 비행기다
   const end = (station: unknown, display: unknown, city: unknown) => hubName(station, lang) || cityName(display, lang) || cityName(city, lang);
   const start = end(move.from_station, move.from_city_display, move.from_city);
   const goal = end(move.to_station, move.to_city_display, move.to_city);
@@ -331,11 +331,11 @@ function pointOf(lat: unknown, lng: unknown): { lat: number; lng: number } | nul
 const DIET_TALK = /halal|haram|muslim|vegan|vegetarian|plant[- ]based|allerg|gluten|dietary|\bdiets?\b|할랄|무슬림|비건|채식|알레르기|알러지|글루텐|식이\s?(?:제약|제한|조건|요법|선호)|ハラール|ハラル|ムスリム|ヴィーガン|ビーガン|ベジタリアン|アレルギー|グルテン|食事制限|清真|穆斯林|纯素|純素|素食|过敏|過敏|麸质|饮食(?:偏好|要求|限制)/i;
 const SENTENCES = /[^.!?。！？]*(?:[.!?](?!\s|$)[^.!?。！？]*)*(?:[.!?。！？]+\s*|$)/g;
 const sentencesOf = (text: string) => (text.match(SENTENCES) || []).map((s) => s.trim()).filter(Boolean);
-const withoutDietTalk = (text: string) => sentencesOf(text).filter((s) => !DIET_TALK.test(s)).join(' ');
-// 맞는다는 말인지 조심하라는 말인지 낱말로는 가를 수 없다("고기가 없어 채식하는 분도") → 어느 쪽도 옮기지 않고, 식이 말이 있었으면 "직원에게 물어보기"를 첫 화면에 둔다.
+// 맞는다는 말인지 조심하라는 말인지 낱말로는 가를 수 없다("고기가 없어 채식하는 분도") → 어느 쪽도 옮기지 않는다.
+// 주의가 섞인 글에서 권하는 문장만 떼어 보이지도 않는다: 식이 말이 한 번이라도 나오면 그 글을 통째로 빼고 "직원에게 물어보기"를 첫 화면에 둔다.
 // 손님이 적은 부탁에서 못 먹는 것이 있다는 말. 넓게 잡는다: 틀려도 물어보라는 말이 한 줄 더 나올 뿐이다.
 const FOOD_LIMIT = /\b(?:pork|beef|shellfish|shrimp|peanuts?|nuts?|lactose|dairy|milk|eggs?|seafood|celiac|coeliac|kosher|pescatarian|intoleran\w+)\b|(?:can(?:no|')?t|do(?:n't| not)|never)\s+eat|못\s?먹|안\s?먹|돼지고기|땅콩|견과|갑각류|새우|유당|유제품|食べられ|食べない|豚肉|ナッツ|落花生|えび|エビ|不能吃|不吃|忌口|猪肉|花生|坚果|海鲜/i;
-const noteText = (value: unknown) => withoutDietTalk(plainText(value).replace(/\s+[\u2013\u2014]+\s+/g, ', '));
+const noteText = (value: unknown) => { const text = plainText(value); return DIET_TALK.test(text) ? '' : text.replace(/\s+[\u2013\u2014]+\s+/g, ', '); };
 
 const ROW_LETTERS = 60;
 const won = (krw: number) => `₩${Math.round(krw).toLocaleString('en-US')}`;
@@ -356,7 +356,7 @@ function wordsFor(stop: Raw, kind: GuideKind, act: GuideAct, until: string | nul
   const unproven = [...new Set(list(stop.dietary_evidence).map((e) => raw(e).verification_status))].filter((s) => s === 'muslim_friendly' || s === 'vegan_options');
   const mentioned = !hidden && NOTE_FIELDS.some((field) => DIET_TALK.test(plainText(stop[field])));
   const alerts = !eating ? [mentioned ? c.askStaff : ''] : hidden ? [tip]
-    : [unproven.includes('muslim_friendly') ? c.notHalalCertified : '', unproven.includes('vegan_options') ? c.notVeganPlace : '', unproven.length === 0 && (mentioned || dietGuest) ? c.askStaff : '', stop.verified === false ? c.notChecked : ''];
+    : [unproven.includes('muslim_friendly') ? c.notHalalCertified : '', unproven.includes('vegan_options') ? c.notVeganPlace : '', mentioned || dietGuest ? c.askStaff : '', stop.verified === false ? c.notChecked : ''];
   const alert = alerts.filter(Boolean).join(' ') || null;
   const lead = sentencesOf(tip)[0] || '';
   // 주의할 것이 있으면 권하는 한 줄을 내세우지 않는다(글 전체는 더 보기에 있다).
@@ -377,10 +377,10 @@ function wordsFor(stop: Raw, kind: GuideKind, act: GuideAct, until: string | nul
       .filter((item) => typeof item === 'string' || typeof raw(item).name === 'string').map(normalizeRecommendedItem)
       .map((item) => ({ name: plainText(item.name), price: positive(item.price_krw) }))
       .filter((item) => item.name && !DIET_TALK.test(item.name));
-    add(c.goodToTry, items.map((item) => (item.price ? `${item.name} ${won(item.price)}` : item.name)).join(', '));
+    if (!mentioned) add(c.goodToTry, items.map((item) => (item.price ? `${item.name} ${won(item.price)}` : item.name)).join(', '));
     add(c.mealLabel, c.mealCost);
     if (!hidden) {
-      if (unproven.length === 0) add(c.checkLabel, c.askStaff);
+      add(c.checkLabel, c.askStaff);
       add(c.hoursLabel, c.checkHours);
       for (const status of unproven) add(c.checkLabel, describeDietaryEvidence(status as string, lang));
       if (stop.verified === false) add(c.checkLabel, c.unverified);
@@ -405,7 +405,8 @@ function buildPlace(stop: Raw, lang: GuideLang, dietGuest: boolean): GuidePlace 
   const stay = positive(stop.stay_min);
   const planned = minutesOfDay(stop.end_time);
   const end = planned !== null ? planned : start !== null && stay && start + stay < 1440 ? start + stay : null;
-  const until = end !== null && end !== start ? clock(end, lang) : null;
+  const ends = end !== null && end !== start ? clock(end, lang) : null;
+  const until = ends && planned === null ? GUIDE_COPY[lang].about(ends) : ends; // 우리가 더해 본 시각은 "약"
   const point = hidden ? null : pointOf(stop.lat, stop.lng);
   return {
     key: '',

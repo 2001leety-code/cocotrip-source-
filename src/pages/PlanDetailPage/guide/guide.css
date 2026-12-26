@@ -165,6 +165,7 @@ button.pg-slip { display: flex; flex-direction: column; align-items: stretch; ju
 .pg-rows { position: absolute; left: 22px; right: 22px; bottom: calc(126px + env(safe-area-inset-bottom, 0px) / 2); min-height: 48px; font-weight: 700; font-size: 17px; line-height: 1.25; }
 .pg-alert { margin-bottom: 10px; padding: 9px 12px 10px; border-radius: 3px; background: #fffdf9; color: var(--pg-ink); font-size: 16px; line-height: 1.28; box-shadow: 0 3px 8px #0003; }
 .pg-alert-label { color: var(--pg-red); font-size: 13px; font-weight: 900; }
+.pg-alert:nth-last-child(2) { margin-bottom: 52px; } /* 주의만 있을 때 더 보기 단추가 글을 가리지 않게 */
 .pg-row { display: flex; gap: 10px; padding: 9px 0 10px; border-top: 1px solid #f4efe74d; }
 .pg-rows.pg-dark .pg-row { border-color: #2b2a2833; }
 .pg-row:nth-last-child(2) .pg-row-value { padding-right: 92px; }

@@ -8,7 +8,7 @@ import { BEAT, EASE, createClock, make, mix, setStyle } from './engine';
 import { bookIcon, icon, ringPath, type IconName } from './icons';
 import { naverHref } from './mapLinks';
 import { FONT, STAGE_W as W, fitText, makeCard, mixRect, slotLabelSize, slotRect, textWidth, type Card, type Rect } from './paper';
-import { createStamps, readOwnPhoto, removeOwnPhoto, shrinkPhoto, writeOwnPhoto } from './store';
+import { createStamps, createTrail, readOwnPhoto, removeOwnPhoto, shrinkPhoto, writeOwnPhoto } from './store';
 import type { GuideLeg, GuidePhoto, GuidePlace, GuidePlan } from './types';
 
 const INK = '#2b2a28';
@@ -36,6 +36,7 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
   const copy = GUIDE_COPY[guide.lang];
   const own = { planId: guide.planId, who };
   const stamps = createStamps(own);
+  const trail = createTrail(own);
   let still = false;
   /** 플랜이 바뀌어 다시 열렸을 때 보던 장소를 이름표로 찾는다. 없어졌으면 수첩부터. */
   function samePlace(was: GuideSpot): GuideSpot {
@@ -92,10 +93,12 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
   const isDone = (i: number) => { const s = stopAt(i); return Boolean(s) && stamps.has(s!.place.key); };
   const nextStop = () => day().places.findIndex((p) => !stamps.has(p.key));
   /** 지금 서 있는 곳: 도착을 누른 곳, 아니면 이 날 마지막으로 도장을 찍은 곳. 아직 없으면 -1. */
-  let standing: { day: number; stop: number } | null = at.screen === 'here' && !at.peek ? { day: dayAt, stop: at.stop } : null;
+  const stand = (i: number | null) => trail.stand(day(), i === null ? null : stopAt(i)!.place.key);
+  if (at.screen === 'here' && !at.peek && stopAt(at.stop)) stand(at.stop);
   const cameFrom = (i: number): number => {
-    if (standing && standing.day === dayAt && standing.stop !== i) return standing.stop;
     const keys = day().places.map((p) => p.key);
+    const here = keys.indexOf(trail.at(day()) || '');
+    if (here >= 0 && here !== i) return here;
     const last = stamps.order().map((key) => keys.indexOf(key)).filter((k) => k >= 0 && k !== i).pop();
     return last === undefined ? -1 : last;
   };
@@ -356,11 +359,12 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
       page?.remove();
     });
   }
-  async function travel(i: number, card: Card, from: Rect, clear: Clear, landed = false): Promise<void> {
+  async function travel(i: number, card: Card, from: Rect, clear: Clear, off = false): Promise<void> {
     const stop = stopAt(i);
     if (!stop) { await board(); return; }
     const { place } = stop;
-    // 도시를 옮기는 날에 첫 곳을 건너뛰어도 기차표가 먼저다.
+    // 도시를 옮기는 날에 첫 곳을 건너뛰어도 기차표가 먼저다. 이미 내렸으면 수첩에 다녀와도 기차표로 돌아가지 않는다.
+    const landed = off || (trail.landed(day()) && cameFrom(i) < 0);
     const move = !landed && i > 0 && cameFrom(i) < 0 ? day().legs[0] : null;
     const leg = landed ? fromHere(stop.leg) : move && (move.train || move.move) ? move : legTo(i);
     flying = card;
@@ -539,6 +543,7 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
 
   async function fromStation(i: number): Promise<void> {
     haptic('select');
+    trail.land(day());
     const { place } = stopAt(i)!;
     const old = [...world.children] as HTMLElement[];
     await clearUi();
@@ -555,7 +560,7 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
 
   async function arrive(i: number): Promise<void> {
     haptic('select');
-    standing = { day: dayAt, stop: i };
+    stand(i);
     const sign = world.querySelector<HTMLElement>('.pg-board');
     const card = flying;
     if (!card) { await here(i, null); return; }
@@ -593,7 +598,7 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
     const stop = stopAt(i);
     if (!stop) { await board(); return; }
     const { place } = stop;
-    if (i >= count()) { standing = null; stamps.add(place.key, day()); await board(); return; }
+    if (i >= count()) { stand(null); stamps.add(place.key, day()); await board(); return; }
     const photo = photoOf(place);
     let card = flying;
     if (!card) { card = makeCard(place, photo, false); air.replaceChildren(card.node); flying = card; }
@@ -744,9 +749,9 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
   /** 도장을 찍고 다음으로. */
   async function leave(i: number): Promise<void> {
     const card = flying;
-    if (!card) { standing = null; stamps.add(day().places[i].key, day()); await board(); return; }
+    if (!card) { stand(null); stamps.add(day().places[i].key, day()); await board(); return; }
     const slot = rectOf(i);
-    standing = null;
+    stand(null);
     stamps.add(day().places[i].key, day()); // 움직이는 도중에 나가도 도장은 남는다
     await clearUi();
     tone(false);

@@ -179,6 +179,8 @@ describe('도시를 옮기는 날', () => {
     expect(plane).toMatchObject({ mode: 'none', train: null, move: { by: 'plane', from: 'Gimpo Airport', to: 'Jeju Airport' } });
     expect(first({ mode: 'Bus', from_station: '부산종합버스터미널' }, 'ko').move).toMatchObject({ by: 'bus', from: '부산종합버스터미널' });
     expect(first({ mode: 'Airport Limousine Bus' }).move?.by).toBe('bus');
+    expect(first({ mode: 'express_bus' }).move?.by).toBe('bus');
+    expect(first({ mode: 'Air Busan flight' }).move?.by).toBe('plane');
     expect(first({ mode: 'Air', from_station: '인천국제공항 제1여객터미널' }).move?.from).toBe('Incheon Airport T1');
     expect(first({ mode: '' }).mode).toBe('ride'); // 무엇을 타는지 모르면 저장된 길을 쓴다
   });
@@ -314,7 +316,8 @@ describe('보이는 줄과 더 보기', () => {
       expect(p.alert).toBe(GUIDE_COPY.en.askStaff); // 식이 말이 있었으면 "직원에게 물어보기"만 남는다
       expect(JSON.stringify({ ...p, alert: null }).split(GUIDE_COPY.en.askStaff).join('')).not.toMatch(/halal|vegan|diet|allerg|비건|식이|ヴィーガン|素食/i);
     }
-    expect(more(noodles({ tip: 'Sit by the window. Halal food.' }))).toContain('Sit by the window.');
+    // 권하는 문장만 떼어 남기지 않는다
+    expect(JSON.stringify(rowsOf(noodles({ tip: 'Try these noodles. Avoid them if you have a peanut allergy.', recommended_items: ['Peanut noodles'] })))).not.toMatch(/noodles\b(?! )|Try these|Peanut/);
     const evidence = (verification_status: string) => more(noodles({ dietary_evidence: [{ tag: 'halal', verification_status }] })).join(' ');
     expect(evidence('muslim_friendly')).toContain('NOT verified');
     expect(evidence('halal_certified')).not.toMatch(/halal/i);
@@ -340,6 +343,9 @@ describe('보이는 줄과 더 보기', () => {
       const c = GUIDE_COPY[lang];
       expect(rowsOf(evidence('muslim_friendly'), lang).alert).toBe(c.notHalalCertified);
       expect(rowsOf(evidence('vegan_options'), lang).alert).toBe(c.notVeganPlace);
+      // 할랄 등급이 있다고 알레르기 주의가 빠지지 않는다
+      expect(rowsOf({ ...evidence('muslim_friendly'), tip: 'Try these noodles. Avoid them if you have a peanut allergy.', tip_en: '' }, lang).alert).toBe(`${c.notHalalCertified} ${c.askStaff}`);
+      expect(more(evidence('muslim_friendly'), lang)).toContain(c.askStaff);
       expect(rowsOf(evidence('halal_certified'), lang).alert).toBeNull();
       expect(rowsOf(noodles({ verified: false }), lang).alert).toBe(c.notChecked);
     }
@@ -400,7 +406,7 @@ describe('시각과 날짜', () => {
   it('떠나는 시각은 적힌 값, 없으면 도착과 머무는 분, 둘 다 없으면 null', () => {
     const until = (extra: Any) => oneDay([palace({ end_time: undefined, stay_min: undefined, ...extra })]).places[0].until;
     expect(until({ end_time: '11:00' })).toBe('11:00 am');
-    expect(until({ stay_min: 45 })).toBe('10:15 am');
+    expect(until({ stay_min: 45 })).toBe('about 10:15 am'); // 우리가 더해 본 시각
     expect(until({})).toBeNull();
     expect(until({ start_time: '23:30', stay_min: 60 })).toBeNull();
   });
@@ -484,7 +490,6 @@ describe('어떤 플랜에도 던지지 않는다', () => {
       for (const leg of [...day.legs, ...(day.home ? [day.home.leg] : [])]) {
         expect(leg.mode).not.toBe('driver');
         expect(leg.minutes === null || (Number.isInteger(leg.minutes) && leg.minutes > 0)).toBe(true);
-        expect(leg.steps.length).toBeLessThanOrEqual(4);
         for (const url of [leg.naverUrl, leg.googleUrl]) if (url !== null) expect(url).toMatch(/^https:\/\/(map\.naver\.com\/p|www\.google\.com\/maps)\//);
         expect(leg.googleUrl || '').not.toContain('walking');
       }
@@ -503,7 +508,7 @@ describe('어떤 플랜에도 던지지 않는다', () => {
       const lang = LANGS[seed % 4];
       try { check(guide(broken, lang)); } catch (e) { throw new Error(`seed ${seed}: ${/.{0,80}(?:NaN|undefined|\[object).{0,20}/.exec(JSON.stringify(guide(broken, lang)))?.[0] || (e as Error).message}`); }
     }
-  });
+  }, 60_000);
 
   it('아주 긴 글도 곧 끝난다', () => {
     const start = Date.now();

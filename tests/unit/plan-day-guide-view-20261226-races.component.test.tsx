@@ -20,7 +20,9 @@ async function play(ms: number) {
     await flush();
   }
 }
-const popped = async () => { await new Promise((done) => { setTimeout(done, 20); }); await flush(); };
+// 정한 시간이 아니라 뒤로 간 일이 실제로 온 때까지 기다린다(시험이 몰리면 늦게 온다).
+const arrived = () => new Promise<void>((done) => { const stop = setTimeout(done, 3000); window.addEventListener('popstate', () => { clearTimeout(stop); setTimeout(done, 0); }, { once: true }); });
+const popped = async () => { await arrived(); await flush(); };
 
 let root: HTMLElement;
 let view: { destroy: () => void };
@@ -132,6 +134,6 @@ describe('미리 보기', () => {
     await flush();
     await play(3000);
     expect(spots.at(-1)).toMatchObject({ screen: 'way', stop: 1 });
-    expect(localStorage.getItem('plan-guide:invented')).toBeNull();
+    expect(Object.keys({ ...localStorage, ...sessionStorage }).filter((k) => k.startsWith('plan-guide:'))).toEqual([]); // 미리 보기는 도장을 남기지 않는다
   });
 });

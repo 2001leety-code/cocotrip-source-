@@ -1,8 +1,8 @@
-// 하루 안내 화면을 열지 서버에 묻는다. 답은 2분만 다시 쓰고(끈 뒤에도 옛 답으로 열리지 않게), 모르면(오류, 3초 넘김) 옛 화면이다.
+// 하루 안내 화면을 열지 서버에 묻는다. 답은 1분만 다시 쓰고(서버 쪽 1분과 합쳐 길어야 2분 안에 꺼진다), 모르면(오류, 3초 넘김) 옛 화면이다.
 import { useEffect, useState } from 'react';
 
 const ANSWER_WITHIN_MS = 3000;
-const ANSWER_LASTS_MS = 120_000;
+const ANSWER_LASTS_MS = 60_000;
 let asked: Promise<boolean> | null = null;
 let askedAt = 0;
 
@@ -18,7 +18,7 @@ async function ask(): Promise<boolean> {
   try { return await Promise.race([answer, late]); } finally { clearTimeout(timer); }
 }
 
-/** 던지지 않는다. 2분 안에 다시 물으면 앞의 답을 쓴다. */
+/** 던지지 않는다. 1분 안에 다시 물으면 앞의 답을 쓴다. */
 export function readGuideSwitch(): Promise<boolean> {
   if (!asked || Date.now() - askedAt > ANSWER_LASTS_MS) { askedAt = Date.now(); asked = ask().catch(() => false); }
   return asked;

@@ -68,12 +68,12 @@ describe('화면이 묻는 법', () => {
     expect(fetcher).toHaveBeenCalledWith('/api/plan-guide', expect.anything());
   });
 
-  it('2분이 지나면 다시 묻는다: 끈 뒤에 옛 답으로 열리지 않게', async () => {
+  it('1분이 지나면 다시 묻는다: 끈 뒤에 옛 답으로 열리지 않게', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('fetch', answer(200, { open: true }));
     expect(await readGuideSwitch()).toBe(true);
     vi.stubGlobal('fetch', answer(404, { ok: false }));
-    await vi.advanceTimersByTimeAsync(119_000);
+    await vi.advanceTimersByTimeAsync(59_000);
     expect(await readGuideSwitch()).toBe(true);
     await vi.advanceTimersByTimeAsync(2000);
     expect(await readGuideSwitch()).toBe(false);
