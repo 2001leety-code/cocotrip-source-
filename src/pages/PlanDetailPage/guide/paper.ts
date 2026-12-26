@@ -137,7 +137,7 @@ export function slotRect(i: number, count: number, H: number): Rect {
   const cols = count <= 2 ? 1 : count <= 6 ? 2 : count <= 12 ? 3 : 4;
   const rows = Math.ceil(count / cols);
   const pitch = (H - TOP - BOTTOM) / rows;
-  const label = cols === 1 ? 66 : cols === 2 ? 64 : 50;
+  const label = cols === 1 ? 66 : cols === 2 ? 64 : 58;
   const h = Math.max(30, Math.min(pitch - label, count === 1 ? 300 : cols === 1 ? 240 : 200));
   const cell = (STAGE_W - 20) / cols;
   const w = Math.min(count === 1 ? 300 : cols === 1 ? 236 : cols === 2 ? 142 : cell - 26, h * 1.9);
