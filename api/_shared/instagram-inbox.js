@@ -28,7 +28,7 @@ export const INSTAGRAM_MAX_BYTES = 1000;
 export const INSTAGRAM_WINDOW_MS = DAY_MS;
 /** A send has its result long before this (SEND_TIMEOUT_MS). One without a result after it stopped half way: nobody knows whether it went out. */
 export const INSTAGRAM_SENDING_MS = 60_000;
-/** The echo of a send whose result is not known: this soon after it, it is the bot's also when Instagram changed the words. */
+/** The echo of a send whose result is not known: only this soon after it can it be the bot's when the words are not the same. */
 const ECHO_SOON_MS = 2 * 60_000;
 
 const setting = (env, key) => (typeof env[PREFIX + key] === 'string' ? env[PREFIX + key] : '');
@@ -157,16 +157,19 @@ export function markStaffAnswer(tx, { talk, rows }, atMs) {
 }
 
 /**
- * A send whose result nobody knows, and the echoes that came since. Only one of them can be the bot's: the one with the same words, or else the first.
- * Every other one is a person's. That first one can also be a person's quick answer after a send that never went out: nobody can say.
- * So the guest still counts as waiting (at worst the operator is told once more), and the bot keeps out from the time of that echo on.
+ * A send whose result nobody knows, and the echoes that came since. The one with the same words is the bot's, and the others are a person's.
+ * Until that one comes nobody can say whose the echoes of these two minutes are, but at most one of them is the bot's. So a person has surely answered
+ * up to the last but one of them, and not surely up to the last: what the guest wrote in between still counts as waiting (at worst the operator is told
+ * once more). The talk keeps them, and the bot keeps out for 24 hours from the last of them on (readConversation).
  */
 export function settleUnknownSend(tx, read, echoes) {
   const { send } = read.talk;
-  const own = echoes.find(echo => echo.same) || echoes[0];
-  const others = echoes.filter(echo => echo !== own);
-  const talk = others.length ? markStaffAnswer(tx, read, Math.max(...others.map(echo => echo.atMs))) : read.talk;
-  return { ...talk, send: null, handedAtMs: Math.max(talk.handedAtMs, send.atMs, own.atMs), botMids: [...talk.botMids, own.mid] };
+  const own = echoes.find(echo => echo.same);
+  const open = own ? [] : echoes.filter(echo => echo.atMs >= send.atMs - 1000 && echo.atMs <= send.atMs + ECHO_SOON_MS).sort((a, b) => a.atMs - b.atMs);
+  const persons = echoes.filter(echo => echo !== own && echo !== open.at(-1)).map(echo => echo.atMs);
+  const talk = persons.length ? markStaffAnswer(tx, read, Math.max(...persons)) : read.talk;
+  if (!own) return { ...talk, send: { ...send, unknown: true, echoes: open.slice(-10) } };
+  return { ...talk, send: null, handedAtMs: Math.max(talk.handedAtMs, send.atMs), botMids: [...talk.botMids, own.mid] };
 }
 
 /** An answer that a person wrote in the Instagram app (or that Instagram's own quick replies sent). Our bot's own messages come back too: they are told apart by their ids. */
@@ -180,16 +183,13 @@ export async function noteStaffAnswers({ db, echoes, config, now }) {
       const held = send?.echoes || [];
       if (talk.botMids.includes(mid) || held.some(echo => echo.mid === mid)) return;
       const nowMs = now();
-      const same = send?.hash === wordsHash(text) && atMs <= send.atMs + INSTAGRAM_WINDOW_MS;
-      const echo = { mid, atMs, same };
+      // Written before the send = not the bot's, also when a person used the same words.
+      const echo = { mid, atMs, same: !!send && send.hash === wordsHash(text) && atMs >= send.atMs - 1000 && atMs <= send.atMs + INSTAGRAM_WINDOW_MS };
       // The echo can be faster than the answer that gives the bot the id, and Instagram can change the words. Until the result is written nobody can say
       // whose words these are, whatever they say: the run settles it.
-      if (send && !send.unknown && nowMs - send.atMs < INSTAGRAM_SENDING_MS) {
-        writeTalk(tx, db, caseId, { ...talk, send: { ...send, echoes: [...held, echo].slice(-10) } }, nowMs);
-        return;
-      }
-      const fits = send && (held.length || same || (atMs >= send.atMs - 1000 && atMs <= send.atMs + ECHO_SOON_MS));
-      writeTalk(tx, db, caseId, fits ? settleUnknownSend(tx, read, [...held, echo]) : markStaffAnswer(tx, read, atMs), nowMs);
+      const running = send && !send.unknown && nowMs - send.atMs < INSTAGRAM_SENDING_MS;
+      writeTalk(tx, db, caseId, running ? { ...talk, send: { ...send, echoes: [...held, echo].slice(-10) } }
+        : send ? settleUnknownSend(tx, read, [...held, echo]) : markStaffAnswer(tx, read, atMs), nowMs);
     });
   }
 }
