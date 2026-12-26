@@ -343,7 +343,7 @@ const noteText = (value: unknown) => plainText(value).replace(COURSE_TAIL, '').r
 // 재료를 조심하라는 말. 도움말은 재료 자랑일 때가 많고("새우튀김이 유명해요") 구경하는 곳은 먹는 이야기가 아닐 때가 많아("수족관 물고기") 조심하라는 낱말까지 있을 때만,
 // 식당의 예약과 입장 안내는 재료 이름만 있어도 주의로 본다.
 const INGREDIENT = /\b(?:pork|beef|lard|shellfish|shrimps?|prawns?|crab|oysters?|clams?|fish|seafood|peanuts?|(?:tree\s?)?nuts?|cashews?|almonds?|walnuts?|pistachios?|sesame|soy|wheat|flour|buckwheat|dairy|lactose|milk|cheese|eggs?|honey|alcohol)\b|돼지고기|소고기|쇠고기|땅콩|견과|캐슈|아몬드|호두|갑각류|새우|조개|해산물|생선|참깨|대두|밀가루|메밀|우유|유제품|유당|치즈|계란|달걀|(?<![가-힣])(?:굴|잣|꿀|술)|豚|牛肉|落花生|ピーナッツ|ナッツ|えび|エビ|海老|かに|カニ|貝|魚|ごま|大豆|小麦|そば|牛乳|乳製品|卵|猪肉|花生|坚果|虾|蟹|贝|海鲜|芝麻|小麦|荞麦|牛奶|乳制品|鸡蛋/i;
-const WARNING = /\bcontains?\b|\bcontaining\b|\btraces?\b|\bavoid\b|\bcareful\b|\bbeware\b|\bintoleran|(?:can(?:no|')?t|do(?:n't| not)|never|not)\s+(?:eat|have|safe)|못\s?(?:먹|드)|안\s?(?:먹|드)|피하|주의|조심|들어\s?(?:있|가|갑)|함유|포함|含|入って|避け|注意|食べられ|食べない|不能吃|不吃|忌|避免|小心/i;
+const WARNING = /\bwarning\b|\bcaution\b|\b(?:made|cooked|fried|prepared|served) (?:with|in|from)\b|\bused?\b|\buses\b|\bincludes?\b|\bcontains?\b|\bcontaining\b|\btraces?\b|\bavoid\b|\bcareful\b|\bbeware\b|\bintoleran|(?:can(?:no|')?t|do(?:n't| not)|never|not)\s+(?:eat|have|safe)|못\s?(?:먹|드)|안\s?(?:먹|드)|경고|써요|씁니다|사용|피하|주의|조심|들어\s?(?:있|가|갑)|함유|포함|含|警告|使用|使って|使い|用了|入って|避け|注意|食べられ|食べない|不能吃|不吃|忌|避免|小心/i;
 const talksFood = (field: string, text: string, eating: boolean) => DIET_TALK.test(text) || (INGREDIENT.test(text) && ((eating && !field.startsWith('tip')) || WARNING.test(text)));
 const isEating = (kind: GuideKind) => kind === 'eat' || kind === 'cafe';
 /** 이 장소의 글 어디든 음식을 가리는 이야기가 있는가. 가린 식당의 글은 우리가 쓴 안내라 세지 않는다. */
@@ -358,15 +358,6 @@ function wordsFor(stop: Raw, kind: GuideKind, act: GuideAct, until: string | nul
   const rows: GuidePlace['rows'] = [];
   const more: GuidePlace['more'] = [];
   const add = (label: string, value: string) => { if (value) more.push({ label, value }); };
-  /** 음식을 가리는 글은 맨 위에 이름을 붙여 그대로 싣고 빈 글을 돌려준다. 아니면 그 글 그대로. */
-  const notes: GuidePlace['more'] = [];
-  const asWritten = (field: string) => {
-    const text = noteText(stop[field]);
-    if (!talksFood(field, text, eating)) return text;
-    if (!notes.some((n) => n.value === text)) notes.push({ label: c.planSays, value: text });
-    return '';
-  };
-
   // 가린 식당의 글은 "숨겼습니다" 안내라 그대로 둔다.
   const tip = stop._no_place === true ? plainText(stop.tip) : noteText(stop.tip || stop.tip_en);
   // 코스의 빈 식사 자리에 확인된 식당을 채우면 팁은 그 식당이 아니라 동네 이야기로 남는다 → 한 줄로 내세우지 않는다.
@@ -375,6 +366,15 @@ function wordsFor(stop: Raw, kind: GuideKind, act: GuideAct, until: string | nul
   // 서버 등급 가운데 "인증 아님"을 알리는 두 문구만 옮긴다. 인증했다는 문구는 싣지 않는다.
   const unproven = [...new Set(list(stop.dietary_evidence).map((e) => raw(e).verification_status))].filter((s) => s === 'muslim_friendly' || s === 'vegan_options');
   const mentioned = talksDiet(stop);
+  // 음식을 가리는 글은 맨 위에 "플랜에 적힌 글, 확인 안 됨"이라는 이름으로 싣고 빈 글을 돌려준다. 그런 식당의 도움말도 권하는 글일 수 있어 같은 이름을 붙인다.
+  const warnings: string[] = [];
+  const others: string[] = [];
+  const asWritten = (field: string) => {
+    const text = noteText(stop[field]);
+    const into = talksFood(field, text, eating) ? warnings : mentioned && eating && field.startsWith('tip') ? others : null;
+    if (into && text && !into.includes(text)) into.push(text);
+    return into ? '' : text;
+  };
   const ask = mentioned ? c.foodNote : dietGuest ? c.askStaff : '';
   const alerts = !eating ? [mentioned ? ask : ''] : hidden ? [tip]
     : [unproven.includes('muslim_friendly') ? c.notHalalCertified : '', unproven.includes('vegan_options') ? c.notVeganPlace : '', ask, stop.verified === false ? c.notChecked : ''];
@@ -385,8 +385,12 @@ function wordsFor(stop: Raw, kind: GuideKind, act: GuideAct, until: string | nul
   if (shown) rows.push({ label: eating ? c.eatLabel : act === 'see' ? c.seeLabel : c.doLabel, value: lead });
   if (until && kind !== 'airport') rows.push({ label: c.stayLabel, value: c.stayUntil(until) });
 
-  if (!shown || lead !== tip) add(hidden ? c.checkLabel : c.tipLabel, hidden ? tip : asWritten(stop.tip ? 'tip' : 'tip_en'));
-  if (!hidden && stop.tip) asWritten('tip_en'); // 보이지 않는 칸에만 주의가 있어도 빠뜨리지 않는다
+  if (hidden) add(c.checkLabel, tip);
+  else {
+    // 도움말 두 칸(tip, tip_en)의 글이 다르면 둘 다 싣는다: 한쪽에만 주의나 예약 시각이 있을 수 있고, 낱말로는 다 알아볼 수 없다.
+    const both = [...new Set([asWritten('tip'), asWritten('tip_en')])];
+    for (const text of both) if (!shown || text !== lead) add(c.tipLabel, text);
+  }
   const fee = stop.entry_fee_krw;
   const feeNote = asWritten('entry_fee_note');
   const feeText = typeof fee === 'number' && Number.isFinite(fee) && fee > 0 ? won(fee) : fee === 0 && kind === 'place' ? c.free : '';
@@ -411,7 +415,7 @@ function wordsFor(stop: Raw, kind: GuideKind, act: GuideAct, until: string | nul
       if (stop.verified === false) add(c.checkLabel, c.unverified);
     }
   }
-  return { rows: rows.slice(0, 2), more: [...notes, ...more], alert };
+  return { rows: rows.slice(0, 2), more: [...[...warnings, ...others].map((value) => ({ label: c.planSays, value })), ...more], alert };
 }
 
 const SAY: Record<GuideLang, { sound: string; meaning: string }> = {

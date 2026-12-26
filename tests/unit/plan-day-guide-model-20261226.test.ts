@@ -351,12 +351,20 @@ describe('보이는 줄과 더 보기', () => {
     for (const reservation_required of [true, false]) {
       const more1 = both({ tip: 'Try the house noodles.', reservation_required, reservation_note: 'Contains peanuts. Do not eat if you cannot eat peanuts.' });
       expect(more1[0]).toEqual(says('Contains peanuts. Do not eat if you cannot eat peanuts.')); // 주의가 맨 위
-      expect(more1).toContainEqual({ label: 'Tip', value: 'Try the house noodles.' });
-      expect(both({ tip: late, reservation_required, reservation_note: 'Tell us about any food allergies.' })).toContainEqual({ label: 'Tip', value: late });
+      expect(more1[1]).toEqual(says('Try the house noodles.')); // 권하는 글도 확인 안 된 글로
+      expect(both({ tip: late, reservation_required, reservation_note: 'Tell us about any food allergies.' })).toContainEqual(says(late));
+      expect(both({ tip: 'A small noodle house.', tip_en: late, reservation_required, reservation_note: 'Tell us about any food allergies.' })).toContainEqual(says(late));
       expect(both({ reservation_required, reservation_note: `${late} Tell us about any food allergies.` })[0]).toEqual(says(`${late} Tell us about any food allergies.`));
       expect(rowsOf(noodles({ reservation_required, reservation_note: late })).more.map((m) => m.value).join(' ')).toContain(late);
     }
     expect(both({ tip: 'A small noodle house.', tip_en: 'Avoid if you have a nut allergy.' })[0]).toEqual(says('Avoid if you have a nut allergy.'));
+    const oil = 'Warning: peanut oil is used in the house noodles.';
+    expect(both({ tip: 'Try the house noodles.', tip_en: oil }).slice(0, 2)).toEqual([says(oil), says('Try the house noodles.')]);
+    // 알아보지 못한 글도 사라지지 않는다: 두 칸이 다르면 둘 다
+    const odd = rowsOf(noodles({ tip: 'A small noodle house.', tip_en: 'Last order is 8 pm. The broth is not for everyone.' }));
+    expect(odd.more).toContainEqual({ label: 'Tip', value: 'Last order is 8 pm. The broth is not for everyone.' });
+    expect(rowsOf(noodles({ tip: 'Try the noodles.', tip_en: 'Try the noodles.' })).more.filter((m) => m.label === 'Tip')).toEqual([]);
+    expect(both({ tip: 'Not matched to diet.' })[0]).toEqual(says('Not matched to diet.'));
     expect(both({ tip: '육수에 새우가 들어가요.' })[0]).toEqual(says('육수에 새우가 들어가요.'));
     expect(both({ tip: 'Not matched to dietary restrictions.' })[0]).toEqual(says('Not matched to dietary restrictions.'));
     // 재료 자랑은 주의가 아니다
