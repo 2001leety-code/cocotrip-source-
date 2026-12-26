@@ -107,7 +107,8 @@ export async function queueAutoReplies({ db, created, accountId, nowMs }) {
   return [...last].map(([sessionId, messageId]) => ({ sessionId, messageId }));
 }
 
-const byTime = (a, b) => a.data.sourceAtMs - b.data.sourceAtMs || (a.id < b.id ? -1 : 1);
+// WhatsApp counts in whole seconds: two messages of one second stand in the order in which they reached us.
+const byTime = (a, b) => a.data.sourceAtMs - b.data.sourceAtMs || a.data.createdAtMs - b.data.createdAtMs || (a.id < b.id ? -1 : 1);
 
 /** Reads only. Everything that decides whether the bot may still answer, inside the caller's transaction. */
 async function readTurn(tx, { db, resolve, sessionId, messageId }) {
@@ -159,13 +160,15 @@ async function claim(input) {
       }
     }
     const textOf = rows => rows.map(row => texts.get(row.id) || '').filter(text => text.trim()).join('\n');
+    // Even that order can be wrong within one second, so there every two messages are judged both ways round.
+    const inAnyOrder = (rows, judge) => judge(textOf(rows)) || rows.some(a => rows.some(b => a !== b && a.data.sourceAtMs === b.data.sourceAtMs && judge(textOf([a, b]))));
     const asked = textOf(question);
     // All of the waiting messages are judged as one, also those that are too many for the question itself.
-    const named = keepFromAi(textOf(waiting));
+    const named = inAnyOrder(waiting, keepFromAi);
     // Judged over all of it: the word about health can stand in a message that is too old for the question itself.
     const told = [...turn.mine.filter(row => near.includes(row) || before.includes(row) || answered.includes(row) || unjudged.includes(row)), ...waiting];
     // Kept on the row, so it holds for the whole consultation, also when a person was asked for, a reply did not go out or its text is gone.
-    const care = turn.mine.some(row => row.data.care === true) || namesCare(textOf(told));
+    const care = turn.mine.some(row => row.data.care === true) || inAnyOrder(told, namesCare);
     // Whoever told us about an illness, a diet or a belief goes on about it in words that name nothing ("牛肉，午餐包括吗？"). We cannot tell from
     // the wording, so from then on every question in this consultation is a person's, and no AI reads it.
     const personal = named || near.length > 0 || care;
