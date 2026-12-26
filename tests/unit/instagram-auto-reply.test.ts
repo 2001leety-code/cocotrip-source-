@@ -1,0 +1,253 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- fake Firestore scaffold. */
+/**
+ * Instagram messages on the centre of the automatic replies (operator 2026-12-26). Synthetic webhooks and a fake Graph API: nothing leaves this test.
+ */
+import { createHmac } from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createFakeFirestore } from '../helpers/fake-firestore.js';
+import { createInstagramInboxHandler } from '../../api/instagram-inbox-webhook.js';
+import { AUTO_CHANNELS, alertStuckAutoReplies } from '../../api/_shared/auto-reply-center.js';
+import { INSTAGRAM_NOTICE, instagramText } from '../../api/_shared/instagram-auto-reply.js';
+import { readInstagramInboxConfig, splitForInstagram } from '../../api/_shared/instagram-inbox.js';
+import { externalInboxConfigs, loadExternalInbox, loadExternalInboxDetail } from '../../api/_shared/adminExternalInboxRead.js';
+import { externalInboxEventAllowed } from '../../api/_crons/owner-notification-sweep.js';
+import { loadChatEntries } from '../../api/_shared/support-chat.js';
+import { isExternalInboxOverview } from '../../src/lib/adminExternalInboxCopy';
+
+const NOW = Date.parse('2027-02-03T03:00:00.000Z');
+const US = '17841400000000001';
+const GUEST = '900000000000001';
+const SECRET = 'app-secret-for-tests';
+const ENV: Record<string, string> = { VERCEL_ENV: 'production', INSTAGRAM_INBOX_ENABLED: 'true', INSTAGRAM_INBOX_ACCOUNT_ID: US, INSTAGRAM_INBOX_APP_SECRET: SECRET, INSTAGRAM_INBOX_VERIFY_TOKEN: 'verify-token-1',
+  INSTAGRAM_INBOX_CAPTURE_START_AT: '2027-01-01T00:00:00.000Z', INSTAGRAM_INBOX_RETENTION_DAYS: '30', INSTAGRAM_INBOX_SEND_ENABLED: 'true', INSTAGRAM_INBOX_ACCESS_TOKEN: 'token-for-tests' };
+const byId = new Map(loadChatEntries().map((item: any) => [item.id, item]));
+const pick = (status: string, ids: string, lang = 'en') => `CHECK | status=${status} | lang=${lang} | money=no | entries=${ids}`;
+
+function setup({ env = ENV, flags = { instagram_auto_reply_enabled: true } as Record<string, boolean>, model = pick('answer', 'CAR-8') as string | Error, graph = () => 200 as number, onModel }: any = {}) {
+  let clock = NOW;
+  let sequence = 0;
+  const now = () => clock;
+  const db = createFakeFirestore({ 'admin_config/runtime_flags': flags }) as any;
+  const sent: any[] = [];
+  const prompts: string[] = [];
+  const alerts: any[] = [];
+  const fetchImpl = vi.fn(async (url: string, init: any) => {
+    sent.push({ url, auth: init.headers.Authorization, ...JSON.parse(init.body) });
+    const status = graph(sent.length);
+    return new Response(JSON.stringify(status === 200 ? { recipient_id: GUEST, message_id: `out${sent.length}` } : { error: { message: 'secret words of the guest' } }), { status });
+  });
+  const createModel = vi.fn(async (config: any) => ({ modelId: 'fake', generateContent: async (input: string) => {
+    if (config.systemInstruction.startsWith('You translate')) return { response: { candidates: [{ finishReason: 'STOP' }], text: () => '번역된 질문' } };
+    prompts.push(input);
+    await onModel?.();
+    if (model instanceof Error) throw model;
+    return { response: { candidates: [{ finishReason: 'STOP' }], text: () => model } };
+  } }));
+  const handler = createInstagramInboxHandler({ getEnv: () => env, now, loadDb: async () => db, fetchImpl: fetchImpl as any, defer: () => false,
+    deps: { createModel, wait: async () => {}, alert: async (reason: string, options: any) => { alerts.push([reason, options]); return true; } } as any });
+  const post = async (messaging: any[], { secret = SECRET, body }: any = {}) => {
+    const raw = body || JSON.stringify({ object: 'instagram', entry: [{ id: US, time: clock, messaging }] });
+    return handler(new Request('https://example.invalid/api/instagram-inbox-webhook', { method: 'POST', body: raw,
+      headers: { 'x-hub-signature-256': `sha256=${createHmac('sha256', secret).update(raw).digest('hex')}` } }));
+  };
+  const message = (text: string, extra: any = {}, { from = GUEST, to = US, at = clock } = {}) => ({ sender: { id: from }, recipient: { id: to }, timestamp: at, message: { mid: `mid${sequence += 1}`, text, ...extra } });
+  const echo = (text: string) => message(text, { is_echo: true }, { from: US, to: GUEST });
+  const paths = (name: string) => Object.entries(db.__dump()).filter(([path]) => path.startsWith(`${name}/`)).map(([path, data]) => ({ id: path.split('/')[1], ...(data as any) }));
+  return { db, handler, post, message, echo, sent, prompts, alerts, createModel, now, advance: (ms: number) => { clock += ms; }, rows: () => paths('whatsapp_auto_replies'), stored: () => paths('external_inbox_messages'),
+    configs: () => externalInboxConfigs(env, clock) };
+}
+
+let openDate = '';
+beforeEach(() => { openDate = AUTO_CHANNELS.instagram.openDate; AUTO_CHANNELS.instagram.openDate = '2027-02-01'; vi.spyOn(console, 'warn').mockImplementation(() => {}); });
+afterEach(() => { AUTO_CHANNELS.instagram.openDate = openDate; vi.restoreAllMocks(); });
+
+describe('closed by default', () => {
+  it('without the settings nothing is received, and the admin list does not name it', async () => {
+    const context = setup({ env: { VERCEL_ENV: 'production' } });
+    expect((await context.post([context.message('Is there WiFi in the van?')])).status).toBe(503);
+    expect(context.configs()).not.toHaveProperty('instagram');
+    expect(readInstagramInboxConfig({ ...ENV, VERCEL_ENV: 'preview' }, NOW)).toMatchObject({ enabled: false, ready: false, sendReady: false });
+  });
+  it('before the day of the privacy policy a signed message is not even stored', async () => {
+    AUTO_CHANNELS.instagram.openDate = openDate;
+    expect(openDate).toBe('');
+    const context = setup();
+    expect(await (await context.post([context.message('Is there WiFi in the van?')])).json()).toEqual({ ok: true, code: 'NOT_OPEN' });
+    expect([context.stored(), context.rows(), context.sent]).toEqual([[], [], []]);
+  });
+  it.each([['the switch is off', { flags: {} }], ['everything is paused', { flags: { instagram_auto_reply_enabled: true, auto_reply_paused: true } }], ['sending is not allowed', { env: { ...ENV, INSTAGRAM_INBOX_SEND_ENABLED: 'false' } }]])(
+    '%s: the message is kept for a person', async (_, options) => {
+      const context = setup(options);
+      await context.post([context.message('Is there WiFi in the van?')]);
+      expect(context.sent).toEqual([]);
+      expect(context.createModel).not.toHaveBeenCalled();
+      expect(context.rows()).toMatchObject([{ status: 'handed', reason: 'OFF', needsStaff: true }]);
+    });
+  it('a wrong signature, a foreign account and a wrong token get nowhere', async () => {
+    const context = setup();
+    expect((await context.post([context.message('x')], { secret: 'another-secret' })).status).toBe(401);
+    await context.post([], { body: JSON.stringify({ object: 'instagram', entry: [{ id: '17841400000000009', messaging: [context.message('Is there WiFi in the van?')] }] }) });
+    expect(context.stored()).toEqual([]);
+    const ask = (token: string) => context.handler(new Request(`https://example.invalid/?hub.mode=subscribe&hub.verify_token=${token}&hub.challenge=123`));
+    expect((await ask('wrong')).status).toBe(403);
+    expect(await (await ask('verify-token-1')).text()).toBe('123');
+  });
+});
+
+describe('a question that the manual answers', () => {
+  it('is answered with the manual\'s sentences under the notice', async () => {
+    const context = setup();
+    await context.post([context.message('Is there WiFi in the van?')]);
+    expect(context.sent).toEqual([{ url: `https://graph.instagram.com/v26.0/${US}/messages`, auth: 'Bearer token-for-tests', recipient: { id: GUEST }, message: { text: `${INSTAGRAM_NOTICE.en}\n\n${byId.get('CAR-8').en}` } }]);
+    expect(context.rows()).toMatchObject([{ channel: 'instagram', status: 'sent', needsStaff: false, entries: ['CAR-8'], textKo: instagramText(byId.get('CAR-8').ko, 'ko') }]);
+    expect(JSON.stringify(context.rows())).not.toMatch(/WiFi in the van\?|token/);
+  });
+  it('is shown in Korean on the admin screen, and the phone does not ring', async () => {
+    const context = setup();
+    await context.post([context.message('Is there WiFi in the van?')]);
+    const [{ id, ...data }] = context.stored();
+    expect(await loadExternalInboxDetail({ db: context.db, id, configs: context.configs(), nowMs: context.now() })).toMatchObject({ channel: 'instagram', textKo: '번역된 질문', autoReply: { status: 'sent' } });
+    expect(isExternalInboxOverview(await loadExternalInbox({ db: context.db, configs: context.configs(), nowMs: context.now() }))).toBe(true);
+    expect(await externalInboxEventAllowed(context.db, id, data, context.now(), context.configs())).toBe(false);
+  });
+  it('a greeting is answered', async () => {
+    const context = setup({ model: pick('hello', 'none') });
+    await context.post([context.message('Hello')]);
+    expect(context.sent).toHaveLength(1);
+  });
+  it('the same delivery twice is answered once', async () => {
+    const context = setup();
+    const event = context.message('Is there WiFi in the van?');
+    await context.post([event]);
+    await context.post([event]);
+    expect(context.sent).toHaveLength(1);
+  });
+  it('three quick messages get one answer', async () => {
+    const context = setup();
+    await context.post([context.message('Hi', {}, { at: NOW - 3000 }), context.message('about the van', {}, { at: NOW - 2000 }), context.message('is there WiFi?')]);
+    expect(context.sent).toHaveLength(1);
+    expect(context.prompts[0]).toMatch(/Hi[\s\S]*about the van[\s\S]*is there WiFi/);
+    expect(context.rows().every(row => row.status === 'sent' && row.needsStaff === false)).toBe(true);
+  });
+});
+
+describe('what a person answers', () => {
+  const leaves = async (event: (context: any) => any, reason: string, options: any = {}) => {
+    const context = setup(options);
+    await context.post([event(context)]);
+    expect(context.sent).toEqual([]);
+    expect(context.rows()).toMatchObject([{ status: 'handed', needsStaff: true, reason, text: '' }]);
+    const [{ id, ...data }] = context.stored();
+    expect(await externalInboxEventAllowed(context.db, id, data, context.now(), context.configs())).toBe(true);
+    return context;
+  };
+  it.each<[string, (context: any) => any, string]>([
+    ['a photo', c => c.message('', { attachments: [{ type: 'image', payload: { url: 'https://cdn.example/x' } }] }), 'NOT_TEXT'],
+    ['words about our story', c => c.message('wow', { reply_to: { story: { id: '1', url: 'https://cdn.example/s' } } }), 'NOT_TEXT'],
+    ['health', c => c.message('My mother uses a wheelchair. Is there WiFi?'), 'PERSONAL'], ['a person asked for', c => c.message('HUMAN please'), 'PERSON_ASKED'],
+    ['a contact', c => c.message('Is there WiFi? My LINE is grace77'), 'NOT_FOR_AI'], ['an old message', c => c.message('Is there WiFi in the van?', {}, { at: NOW - 31 * 60_000 }), 'OLD'],
+  ])('%s: no AI reads it', async (_, event, reason) => {
+    const context = await leaves(event, reason);
+    expect(context.createModel).not.toHaveBeenCalled();
+    expect(JSON.stringify(context.stored())).not.toContain('cdn.example');
+  });
+  it.each([['a price', pick('answer', 'QUOTE-1')], ['half an answer', pick('partial', 'CAR-8')], ['nothing in the manual', pick('handoff', 'none')], ['the model fails', new Error('x')]])(
+    '%s', async (_, model) => { await leaves(c => c.message('Is there WiFi in the van?'), 'NOT_CERTAIN', { model }); });
+  it('somebody hurt rings at once', async () => {
+    const context = await leaves(c => c.message('There was an accident, he is bleeding'), 'PERSONAL');
+    expect(context.alerts).toEqual([['danger', { count: 1, channel: 'instagram' }]]);
+  });
+  it('after a question was handed over, the bot stays out for a day', async () => {
+    const context = setup();
+    await context.post([context.message('HUMAN')]);
+    context.advance(60_000);
+    await context.post([context.message('Is there WiFi in the van?')]);
+    expect(context.sent).toEqual([]);
+    context.advance(25 * 3_600_000);
+    await context.post([context.message('Is there WiFi in the van?')]);
+    expect(context.sent).toHaveLength(1);
+  });
+  it('after our answer in the app the bot stays out; its own echo does not count', async () => {
+    const context = setup();
+    await context.post([context.message('Is there WiFi in the van?')]);
+    await context.post([context.echo(context.sent[0].message.text)]);
+    context.advance(60_000);
+    await context.post([context.message('Is there WiFi in the van?')]);
+    expect(context.sent).toHaveLength(2);
+    await context.post([context.echo('Hi, this is Taeyoon.')]);
+    context.advance(60_000);
+    await context.post([context.message('Is there WiFi in the van?')]);
+    expect(context.sent).toHaveLength(2);
+    expect(context.rows().some(row => row.reason === 'STAFF_ACTIVE')).toBe(true);
+    expect(JSON.stringify(context.db.__dump())).not.toContain('this is Taeyoon');
+  });
+  it('we answered in the app while the bot was thinking', async () => {
+    const context: any = setup({ onModel: () => context.post([context.echo('One moment please')]) });
+    await context.post([context.message('Is there WiFi in the van?')]);
+    expect(context.sent).toEqual([]);
+    expect(context.rows()).toMatchObject([{ status: 'handed', reason: 'STAFF_ACTIVE' }]);
+  });
+  it('a send that Meta refuses is not repeated, and its words are not logged', async () => {
+    const context = setup({ graph: () => 400 });
+    await context.post([context.message('Is there WiFi in the van?')]);
+    expect(context.sent).toHaveLength(1);
+    expect(context.rows()).toMatchObject([{ status: 'unknown', needsStaff: true }]);
+    expect(JSON.stringify((console.warn as any).mock.calls)).not.toContain('secret words');
+  });
+  it('a run that stopped half way is found', async () => {
+    const context = setup({ onModel: () => { throw new Error('never caught by a run'); } });
+    await context.post([context.message('Is there WiFi in the van?')]);
+    const [row] = context.rows();
+    await context.db.collection('whatsapp_auto_replies').doc(row.id).set({ status: 'answering' }, { merge: true });
+    const alert = vi.fn(async () => true);
+    context.advance(4 * 60_000);
+    await alertStuckAutoReplies({ db: context.db, now: context.now, alert });
+    expect(alert).toHaveBeenCalledWith('stuck', { count: 1, channel: 'instagram' });
+  });
+});
+
+describe('a message that the guest takes back', () => {
+  it('goes from our copy too, and only by the guest who wrote it', async () => {
+    const context = setup();
+    const event = context.message('Is there WiFi in the van?');
+    await context.post([event]);
+    const deletion = (from: string) => ({ sender: { id: from }, recipient: { id: US }, timestamp: NOW, message: { mid: event.message.mid, is_deleted: true } });
+    await context.post([deletion('900000000000002')]);
+    expect(context.stored()).toHaveLength(1);
+    await context.post([deletion(GUEST)]);
+    expect(JSON.stringify(context.db.__dump())).not.toMatch(/WiFi in the van\?|번역된 질문/);
+    expect(context.rows()).toEqual([]);
+  });
+  it('while the bot is thinking: nothing is sent and nothing comes back', async () => {
+    const context: any = setup({ onModel: () => context.post([{ sender: { id: GUEST }, recipient: { id: US }, timestamp: NOW, message: { mid: 'mid1', is_deleted: true } }]) });
+    await context.post([context.message('Is there WiFi in the van?')]);
+    expect(context.sent).toEqual([]);
+    expect(context.rows()).toEqual([]);
+  });
+});
+
+describe('Instagram\'s 1,000 bytes', () => {
+  it('every manual answer fits in four messages, whole and in order, in four languages', () => {
+    for (const item of loadChatEntries() as any[]) {
+      for (const language of ['en', 'ko', 'ja', 'zh'] as const) {
+        const text = instagramText(item[language], language);
+        const parts = splitForInstagram(text);
+        expect(parts, `${item.id} ${language}`).not.toBeNull();
+        expect(parts!.every((part: string) => Buffer.byteLength(part) <= 1000)).toBe(true);
+        expect(parts!.join('').replace(/\s/g, '')).toBe(text.replace(/\s/g, ''));
+      }
+    }
+  });
+  it('a long answer goes in parts, and when a later part fails the result is not known', async () => {
+    const long = pick('answer', 'CAR-1,CAR-2,CAR-3,CAR-8');
+    const ok = setup({ model: long });
+    await ok.post([ok.message('Is there WiFi in the van?')]);
+    expect(ok.sent.length).toBeGreaterThan(1);
+    expect(ok.sent.map(item => item.message.text).join('').replace(/\s/g, '')).toBe(ok.rows()[0].text.replace(/\s/g, ''));
+    const broken = setup({ model: long, graph: (n: number) => (n === 1 ? 200 : 500) });
+    await broken.post([broken.message('Is there WiFi in the van?')]);
+    expect(broken.sent).toHaveLength(2);
+    expect(broken.rows()).toMatchObject([{ status: 'unknown', needsStaff: true }]);
+    expect(splitForInstagram('가'.repeat(400))).toBeNull();
+  });
+});

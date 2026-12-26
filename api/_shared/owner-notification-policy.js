@@ -163,7 +163,7 @@ export function timeToMs(time) {
 export function isOwnerSourceCandidate(source, data) {
   if (!OWNER_SOURCES.some((entry) => entry.name === source) || !data) return false;
   if (source === 'external_inbox_messages') {
-    return ['email', 'whatsapp'].includes(data.channel)
+    return ['email', 'whatsapp', 'instagram'].includes(data.channel)
       && Number.isSafeInteger(data.sourceAtMs) && data.sourceAtMs > 0
       && (data.retentionPolicyVersion === 2
         ? data.expiresAtMs === 0 && data.expiresAt === null && HEX.test(data.caseId || '')

@@ -17,12 +17,12 @@ const cut = (value, max) => (typeof value === 'string' ? value.trim().slice(0, m
 const row = (source, id, data, text, textKo) => ({ id, source, createdAtMs: data.createdAtMs, text: cut(text, 1500), textKo: cut(textKo, 3000),
   entries: (Array.isArray(data.entries) ? data.entries : []).filter(entry => /^[A-Z]{3,5}-[A-Z0-9-]+$/.test(entry)).slice(0, 6) });
 
-/** @returns {Promise<{ items: Array<{ id: string, source: 'chat'|'whatsapp'|'email', createdAtMs: number, text: string, textKo: string, entries: string[] }>, more: boolean }>} newest first */
+/** @returns {Promise<{ items: Array<{ id: string, source: 'chat'|'whatsapp'|'email'|'instagram', createdAtMs: number, text: string, textKo: string, entries: string[] }>, more: boolean }>} newest first */
 export async function listManualGaps(db, { nowMs = Date.now(), readWhatsApp = id => loadExternalInboxDetail({ db, id, configs: externalInboxConfigs(process.env, nowMs), nowMs }) } = {}) {
   const [chat, whatsapp] = await Promise.all([MANUAL_GAPS, AUTO_REPLIES].map(name => db.collection(name).orderBy('createdAtMs', 'desc').limit(READ_LIMIT).get()));
   const found = [
     ...chat.docs.map(doc => ({ source: 'chat', id: doc.id, data: doc.data() })),
-    ...whatsapp.docs.filter(doc => doc.data().gap === true).map(doc => ({ source: doc.data().channel === 'email' ? 'email' : 'whatsapp', id: doc.id, data: doc.data() })),
+    ...whatsapp.docs.filter(doc => doc.data().gap === true).map(doc => ({ source: ['email', 'instagram'].includes(doc.data().channel) ? doc.data().channel : 'whatsapp', id: doc.id, data: doc.data() })),
   ].filter(item => Number.isSafeInteger(item.data.createdAtMs)).sort((a, b) => b.data.createdAtMs - a.data.createdAtMs);
   const items = await Promise.all(found.slice(0, SHOW_LIMIT).map(async ({ source, id, data }) => {
     if (source === 'chat') {

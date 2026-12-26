@@ -63,7 +63,7 @@ function activeWhatsAppSession(session, accountId, sourceAtMs, nowMs) {
 /** No message text, sender, subject or contact record is returned or queued. */
 export async function externalInboxEventAllowed(db, id, data, nowMs, configs) {
   const config = data.channel === 'email'
-    ? companyGmailInboxConfigForAccount(configs, data.accountId) : configs.whatsapp;
+    ? companyGmailInboxConfigForAccount(configs, data.accountId) : configs[data.channel];
   if (!config?.ready || data.accountId !== config.accountId || data.sourceAtMs < config.captureStartAtMs
     || !Number.isSafeInteger(nowMs) || !Number.isSafeInteger(data.receivedAtMs)
     || data.sourceAtMs > data.receivedAtMs || data.receivedAtMs > nowMs) return false;
@@ -80,7 +80,7 @@ export async function externalInboxEventAllowed(db, id, data, nowMs, configs) {
     }
     if (!inboxCaseAllowsRead(record.data(), data.caseId, nowMs, data)) return false;
   } else if (data.retentionPolicyVersion !== undefined || data.expiresAtMs <= nowMs) return false;
-  if (data.channel === 'email') {
+  if (data.channel === 'email' || data.channel === 'instagram') {
     // The bot answered it and nobody has to do anything. Not readable = tell the operator: a mail must not go unnoticed.
     return !await answeredWithoutStaff(db, id).catch(() => false);
   }

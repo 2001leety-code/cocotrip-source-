@@ -17,7 +17,7 @@ const identifier = value => typeof value === 'string' && value.length > 0 && val
 
 /** Hash is an opaque routing identifier, not a claim that data is anonymous. */
 export function inboxCaseId(data) {
-  if (!object(data) || !['email', 'whatsapp'].includes(data.channel)
+  if (!object(data) || !['email', 'whatsapp', 'instagram'].includes(data.channel)
     || ![data.accountId, data.providerThreadId].every(identifier)) fail('INBOX_CASE_ID_INVALID');
   return createHash('sha256').update(JSON.stringify(['external-inbox.case.v2', data.channel,
     data.accountId, data.providerThreadId])).digest('hex');

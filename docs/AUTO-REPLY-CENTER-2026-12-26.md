@@ -6,6 +6,7 @@
 |---|---|---|---|
 | WhatsApp | `whatsapp-auto-reply.js` | `whatsapp_auto_reply_enabled` | 2026-12-27 |
 | 회사 메일 | `email-auto-reply.js` | `email_auto_reply_enabled` | 없음. 처리방침이 메일 자동 답장을 적고 시행된 날을 `AUTO_CHANNELS.email.openDate` 에 넣어야 열린다 |
+| 인스타그램 쪽지 (cocotripkr) | `instagram-auto-reply.js`, `instagram-inbox.js`, `api/instagram-inbox-webhook.js` | `instagram_auto_reply_enabled` | 없음. 메일과 같다(`AUTO_CHANNELS.instagram.openDate`). 그날 전에는 쪽지를 저장하지도 않는다 |
 | 사이트 견적 문의 (버스, 맞춤 투어) | `inquiry-auto-answer.js` | `inquiry_auto_answer_enabled` | 없음. 메일과 같다(`AUTO_CHANNELS.inquiry.openDate`) |
 
 `auto_reply_paused` 를 켜면 모든 채널이 한꺼번에 멈춘다. 홈페이지 채팅은 전부터 있던 스위치를 쓴다(매뉴얼과 `composeChatReply` 는 같다).
@@ -28,6 +29,13 @@
 - 가격, 예약, 취소·환불, 확인이 필요한 답은 넣지 않는다. "담당자가 읽고 답변드린다"는 말은 언제나 남는다.
 - 플랜에서 온 차터 문의의 메모는 AI 가 읽지 않는다.
 - 넣은 글과 한국어 뜻은 문의 문서의 `autoAnswer` 에 남고, 관리자 문의 화면의 접수 칸에 보인다.
+
+## 인스타그램에만 있는 것
+- 공식 Instagram API(Instagram Login)만 쓴다. 손님이 쓴 뒤 24시간 안에만 보낼 수 있고 한 글은 1,000바이트까지다. 길면 문장 단위로 나눠 4개까지 보내고, 더 길면 사람에게 넘긴다.
+- 담당자가 인스타그램 앱에서 답하면 메아리(`is_echo`)로 알게 되어, 그 대화에서는 24시간 동안 답하지 않는다. 앱에 넣어 둔 자동 인사도 사람 답으로 보이니, 연결할 때 앱의 자동 인사는 끈다.
+- 손님이 지운 쪽지는 우리 사본, 번역, 봇 답 기록도 지운다. 손님 이름은 받지 않는다(번호만).
+- 환경변수: `INSTAGRAM_INBOX_ENABLED`, `_ACCOUNT_ID`, `_APP_SECRET`, `_VERIFY_TOKEN`, `_CAPTURE_START_AT`, `_RETENTION_DAYS`, 보내기는 `_SEND_ENABLED`, `_ACCESS_TOKEN`. 열쇠는 60일마다 새로 받아야 한다. 끊기면 답이 나가지 않고 알림이 온다.
+- 아직 모르는 것: 우리 계정만 쓰는 앱이 심사(App Review) 없이 일반 손님에게 답할 수 있는지. Meta 문서끼리 말이 다르다. 연결한 뒤 시험 쪽지로 확인한다.
 
 ## 켜기 전에 (운영자 결정)
 1. 처리방침에 메일 자동 답장을 적고 시행일을 정한다 → `openDate`.
