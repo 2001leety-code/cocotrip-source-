@@ -134,6 +134,10 @@ const versionOf = (workflow?: InquiryResponseWorkflow | null) => [
   workflow?.deliveredAtMs || 0,
 ].join(':');
 
+/** 고치던 글. 어느 초안의 어떤 글에서 고친 것인지 함께 적는다. */
+interface Edit { base: string; subject: string; body: string }
+const baseOf = (workflow?: InquiryResponseWorkflow | null) => { const text = visibleResponse(workflow); return JSON.stringify([revisionOf(workflow), text.subject, text.body]); };
+
 export default function InquiryResponsePanel(props: Props) {
   const { inquiryId } = props;
   const shown = newestOf(inquiryId, props.workflow);
@@ -148,13 +152,14 @@ export default function InquiryResponsePanel(props: Props) {
   // 보내면 서버 기록이 바뀌어 아래 칸이 새로 그려진다. 방금 보냈다는 것은 그보다 위에서 기억한다.
   const [justSent, setJustSent] = useState(false);
   return <InquiryResponsePanelState key={`${inquiryId}:${view.turn}`} {...props} workflow={shown} job={`reply:${inquiryId}`} justSent={justSent} onSent={() => setJustSent(true)}
-    onHeld={(workflow) => { noteNewest(inquiryId, workflow); setView((now) => (now.inquiryId === inquiryId ? { ...now, held: versionOf(workflow) } : now)); }} />;
+    onHeld={(workflow) => { noteNewest(inquiryId, workflow); setView((now) => (now.inquiryId === inquiryId && now.turn === view.turn ? { ...now, held: versionOf(workflow) } : now)); }} />; // 이미 사라진 칸의 늦은 답은 지금 칸이 보이는 것이 아니다
 }
 
 function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, autoAnswer, getIdToken, devActionHandler, short, job, justSent, onSent, onHeld }: Props & { /** 이 문의에 보내는 일의 이름표. 초안 번호를 넣지 않는다: 목록이 뒤늦게 바뀌어도 풀리면 안 된다 */ job: string; justSent: boolean; onSent: () => void; /** 서버가 준 기록으로 칸을 바꿨다 */ onHeld: (workflow: InquiryResponseWorkflow) => void }) {
   const subjectId = useId();
   const bodyId = useId();
-  const initialResponse = visibleResponse(workflow);
+  // 고치던 글은 칸이 새로 그려지거나 창을 닫았다 열어도 남는다. 다른 초안이 되면 버린다.
+  const [initialResponse] = useState(() => { const base = visibleResponse(workflow); const edit = recall<Edit | null>(`edit:${inquiryId}`); return edit && edit.base === baseOf(workflow) ? edit : base; });
   // 부르는 쪽이 그릴 때마다 새 함수를 줘도 한 번만 묻게 한다.
   const tokenRef = useRef(getIdToken);
   useEffect(() => { tokenRef.current = getIdToken; }, [getIdToken]);
@@ -169,6 +174,12 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
   /** 한국어로 쓰는 중. body 는 아직 옛 글이라 이 동안은 보내기, 복사, 다시 만들기를 막는다. */
   const [writing, setWriting] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error' | 'warn'; text: string } | null>(null);
+
+  useEffect(() => {
+    const base = visibleResponse(currentWorkflow);
+    const same = (subject === base.subject && body === base.body) || (!subject && !body);
+    remember(`edit:${inquiryId}`, same ? null : { base: baseOf(currentWorkflow), subject, body } satisfies Edit);
+  }, [inquiryId, currentWorkflow, subject, body]);
 
   function applyResultWorkflow(result: InquiryResponseActionResult) {
     if (result.workflow) {
@@ -340,7 +351,9 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
       } else if (code === 'NOT_OUTCOME_UNKNOWN' && resolution === 'not_sent') {
         // 서버에는 보낸 기록이 없다 = 요청이 닿지 않았다. 충분히 기다렸고 보낸편지함에도 없으면 다시 보낼 수 있게 푼다. 적은 글은 그대로 둔다.
         const free = freeJob(job, Date.now());
-        if (free && real && revisionOf(real) > revisionOf(currentWorkflow)) applyResultWorkflow({ workflow: real });
+        const had = visibleResponse(currentWorkflow);
+        const untouched = subject === had.subject && body === had.body;
+        if (free && real && (untouched || revisionOf(real) > revisionOf(currentWorkflow))) applyResultWorkflow({ workflow: real });
         else if (free) { const now = real || workflow || null; setCurrentWorkflow(now); if (now) onHeld(now); }
         setNotice(free ? { kind: 'ok', text: '보내지 않은 것으로 확인했습니다. 내용을 확인한 뒤 다시 보낼 수 있습니다.' } : { kind: 'warn', text: '서버가 아직 보내는 중일 수 있습니다. 1분쯤 뒤에 다시 눌러 주세요.' });
       } else {

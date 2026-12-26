@@ -18,6 +18,8 @@ export function ShortAnswer({ target, delivery, state, busy, writing, locked, ha
   onBack?: () => void; onGenerate: () => void; onCopy: () => void; onSend: () => void; onManual: () => void; onRetry: () => void; onResolve: (how: 'sent' | 'not_sent') => void;
 }) {
   const [sure, setSure] = useState(false);
+  // 한 번 못 보내게 되면 '보낼까요?'는 끝난 것이다. 다시 보낼 수 있게 돼도 글부터 다시 보여 준다. 못 본 글이 나가면 안 된다.
+  if (sure && !canSend) setSure(false);
   const off = Boolean(busy);
   const back = onBack && <button type="button" className="cg-button" disabled={off} onClick={onBack}>뒤로</button>;
   const says = notice && notice.kind !== 'ok'

@@ -322,7 +322,7 @@ export default function AdminGlance() {
         </ReadSheet>
       )}
       {data && sheet === 'done' && (
-        <ReadSheet title={oldDay ? '어제 저절로 한 일' : recorded ? `오늘 저절로 한 일 ${data.done.total}` : '오늘 저절로 한 일'} onClose={() => setSheet(null)}
+        <ReadSheet title={oldDay ? `${Number(kstDate(read).slice(5, 7))}월 ${Number(kstDate(read).slice(8))}일에 저절로 한 일` : recorded ? `오늘 저절로 한 일 ${data.done.total}` : '오늘 저절로 한 일'} onClose={() => setSheet(null)}
           note={data.cron.jobs.length ? `자동 작업 ${data.cron.total}개 가운데 ${data.cron.checked}개가 제때 잘 끝났어요.` : data.cron.status === 'off' ? '자동 작업 기록을 켜면 여기에 쌓여요.' : ''}>
           {data.done.items.map((item) => <p key={item.key} className="cg-pair"><span>{item.label}</span><b>{item.count}</b></p>)}
           {data.cron.jobs.length > 0 && (

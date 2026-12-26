@@ -229,7 +229,7 @@ export default function AdminPayments() {
     const now = snap.docs.find((d) => d.id === b.id);
     if (!now) return false;
     const next = { id: now.id, ...(now.data() as DocumentData) } as PendingBooking;
-    setRows((list) => list.map((row) => (row.id === next.id && row === before ? next : row))); // 그사이 목록이 새로 왔으면 그것이 더 새것이다
+    setRows((list) => list.map((row) => (row.id === next.id && before && row.status === before.status ? next : row))); // 그사이 목록이 이 예약의 상태를 바꿨으면 그것이 더 새것이다
     return true;
   };
   /** 긴 화면은 지금처럼 알림 창으로 말한다. */

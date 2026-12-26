@@ -348,6 +348,7 @@ describe('InquiryResponsePanel', () => {
     expect(screen.queryByText('답변 완료')).toBeNull(); // 묻는 동안에도
     answer(response(409, { ok: false, code: 'NOT_OUTCOME_UNKNOWN', workflow: { ...workflow, draftRevision: 2, deliveryStatus: 'not_sent', draftBody: '새 답장' } }));
     await screen.findByText(/보내지 않은 것으로 확인했습니다/);
+    expect(screen.getByDisplayValue('새 답장')).toBeInTheDocument();
     expect(screen.queryByText('답변 완료')).toBeNull();
     expect(screen.getByRole('button', { name: /고객 이메일 발송/ })).toBeEnabled();
     now.mockRestore();
@@ -378,6 +379,53 @@ describe('InquiryResponsePanel', () => {
     // 진짜로 새 초안이 오면 그것을 보인다
     view.rerender(panel({ draftRevision: 3, draftBody: '셋째 답장' }));
     expect(screen.getByDisplayValue('셋째 답장')).toBeInTheDocument();
+    now.mockRestore();
+  });
+
+  it('닫았다 열거나 같은 초안의 상태만 바뀌어도 고치던 글이 남고, 새 초안이면 버린다', () => {
+    const panel = (over: object) => <InquiryResponsePanel inquiryId="edit" email="stored@example.com" workflow={{ ...workflow, draftRevision: 2, draftBody: '9시에 가요', ...over }} getIdToken={async () => 'admin-token'} />;
+    const view = render(panel({}));
+    fireEvent.change(screen.getByDisplayValue('9시에 가요'), { target: { value: '10시에 가요' } });
+    view.unmount();
+    const again = render(panel({}));
+    expect(screen.getByDisplayValue('10시에 가요')).toBeInTheDocument();
+    again.rerender(panel({ deliveryStatus: 'outcome_unknown' }));
+    again.rerender(panel({ deliveryStatus: 'not_sent' }));
+    expect(screen.getByDisplayValue('10시에 가요')).toBeInTheDocument();
+    again.rerender(panel({ draftRevision: 3, draftBody: '셋째 답장' }));
+    expect(screen.getByDisplayValue('셋째 답장')).toBeInTheDocument();
+  });
+
+  it('이미 사라진 칸의 늦은 답이 와도, 뒤이어 온 새 초안을 보인다', async () => {
+    const panel = (over: object) => <InquiryResponsePanel inquiryId="ghost" email="stored@example.com" workflow={{ ...workflow, draftRevision: 1, ...over }} getIdToken={async () => 'admin-token'} />;
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    let answer: (value: unknown) => void = () => undefined;
+    vi.mocked(fetch).mockImplementation((() => new Promise((next) => { answer = next; })) as never);
+    const view = render(panel({}));
+    fireEvent.click(screen.getByRole('button', { name: /고객 이메일 발송/ }));
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    view.rerender(panel({ deliveryStatus: 'sent' }));
+    const second = { ...workflow, draftRevision: 2, draftBody: '둘째 답장', deliveryStatus: 'not_sent' };
+    answer(response(409, { ok: false, code: 'STALE_DRAFT', workflow: second }));
+    await new Promise((next) => { setTimeout(next, 20); });
+    view.rerender(panel(second));
+    expect(screen.getByDisplayValue('둘째 답장')).toBeInTheDocument();
+    expect(screen.queryByText('답변 완료')).toBeNull();
+  });
+
+  it('짧은 화면: "안 갔어요" 뒤에는 "보낼까요?"가 아니라 보낼 글부터 다시 보인다', async () => {
+    render(<InquiryResponsePanel inquiryId="sure" email="stored@example.com" short={{ onBack: () => undefined }} workflow={{ ...workflow, draftRevision: 2 }} getIdToken={async () => 'admin-token'} />);
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    vi.mocked(fetch).mockImplementation((async () => { throw new TypeError('Failed to fetch'); }) as never);
+    fireEvent.click(screen.getByRole('button', { name: '보내기' }));
+    fireEvent.click(screen.getByRole('button', { name: '네, 보내기' }));
+    const no = await screen.findByRole('button', { name: '안 갔어요' });
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60_000);
+    vi.mocked(fetch).mockImplementation((async () => response(409, { ok: false, code: 'NOT_OUTCOME_UNKNOWN', workflow: { ...workflow, draftRevision: 3, draftBody: '못 본 새 글', deliveryStatus: 'not_sent' } })) as never);
+    fireEvent.click(no);
+    expect(await screen.findByDisplayValue('못 본 새 글')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '네, 보내기' })).toBeNull();
+    expect(screen.getByRole('button', { name: '보내기' })).toBeEnabled();
     now.mockRestore();
   });
 
