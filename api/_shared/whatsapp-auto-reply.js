@@ -19,7 +19,7 @@
  * 이 기록에는 손님 글·전화번호·이름이 없다. 봇이 보낸 매뉴얼 문장만 있고, 손님 글과 함께 지운다(external-inbox-retention-sweep.js).
  */
 import {
-  AUTO_CHANNELS, AUTO_REPLIES, AUTO_REPLY_COUNTERS, LANGUAGES, UNSENT_TEXT_MS, WANTS_PERSON, channelOpen, channelOpenMs, counterIds, decideAnswer, namesCare, receiptStatus, sendOnce,
+  AUTO_CHANNELS, AUTO_REPLIES, AUTO_REPLY_COUNTERS, LANGUAGES, UNSENT_TEXT_MS, WANTS_PERSON, channelOpen, channelOpenMs, counterIds, decideAnswer, isOnTheDay, namesCare, namesDriverOrPlace, receiptStatus, sendOnce,
 } from './auto-reply-center.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from './external-inbox-reply-workflow.js';
@@ -175,9 +175,14 @@ async function claim(input) {
     // For the Korean translation: only from a consultation that may be read, with the switch on, and never a part of a sensitive question.
     const translatable = !turn.envelope || !open || turn.full || personal ? [] : waiting.map(row => ({ messageId: row.id, text: texts.get(row.id) || '' })).filter(item => item.text.trim());
     const ids = waiting.map(row => row.id);
-    if (stop) return { stop, ids, waiting: waiting.length, question: textOf(waiting), translatable };
+    // The rest of the sentence can stand in the message before or after them, so here the whole question is read with the two of them turned round.
+    // More than ten in a row: not worth trying every order, somebody should look.
+    const turned = (a, b) => waiting.map(row => (row === a ? b : row === b ? a : row));
+    const today = waiting.length > 10 || inAnyOrder(waiting, isOnTheDay)
+      || waiting.some((a, at) => waiting.slice(at + 1).some(b => a.data.sourceAtMs === b.data.sourceAtMs && isOnTheDay(textOf(turned(a, b)))));
+    if (stop) return { stop, ids, today, full: turn.full, waiting: waiting.length, question: textOf(waiting), translatable };
     refs.forEach(({ ref }, index) => tx.set(ref, { count: used[index] + 1, updatedAtMs: nowMs }));
-    return { stop: '', translatable, waiting: waiting.length, ids, personal, first: inSession === 0, lastLanguage: before.length ? before.at(-1).data.language : '',
+    return { stop: '', today, translatable, waiting: waiting.length, ids, personal, first: inSession === 0, lastLanguage: before.length ? before.at(-1).data.language : '',
       question: asked, wantsPerson: waiting.some(row => WANTS_PERSON.test(texts.get(row.id) || '')),
       nonText: waiting.some(row => !texts.get(row.id).trim()),
       earlier: before.map(row => texts.get(row.id)),
@@ -212,19 +217,21 @@ async function answerTurn(turn, input) {
     for (const id of ids) tx.set(db.collection(AUTO_REPLIES).doc(id), { ...patch, updatedAtMs: now() }, { merge: true });
   });
   // An alert that did not get out leaves the rows in an unfinished state: alertStuckAutoReplies tries again every 5 minutes.
-  const tell = async reason => {
-    if (await alert(reason, { count: turn.waiting }) === true) return;
-    await update({ status: reason === 'unknown' ? 'sending' : 'answering', ...(reason === 'danger' ? { reason } : {}) });
+  const tell = async (reason, always = false) => {
+    if (await alert(reason, { count: turn.waiting, always }) === true) return;
+    await update({ status: reason === 'unknown' ? 'sending' : 'answering', ...(['danger', 'now'].includes(reason) ? { reason } : {}) });
   };
   if (turn.stop) {
-    await tell(soundsHurt(turn.question) ? 'danger' : 'handed');
+    // Nobody but a person answers now, so each message rings, like in any messenger. No list of urgent words could tell which one may wait.
+    // Where the bot stopped for another reason (the limit of the day), at least each message about the driver or the place does.
+    await tell(soundsHurt(turn.question) ? 'danger' : turn.today ? 'now' : 'handed', !turn.full && (['PERSON_ASKED', 'STAFF_ACTIVE'].includes(turn.stop) || namesDriverOrPlace(turn.question)));
     return { code: turn.stop };
   }
   const answer = await decideAnswer(turn, input);
   const language = LANGUAGES.includes(answer.language) ? answer.language : 'en';
   // The promise "our team will answer" goes out only after the team has really been told.
-  // Words that no AI read: the policy says that our team reads them, so each of them rings, whatever the reason is called.
-  const ring = { count: turn.waiting, always: Boolean(answer.personal) };
+  // Words that no AI read: the policy says that our team reads them, so each of them rings, whatever the reason is called. So does anything about today or about where the driver is.
+  const ring = { count: turn.waiting, always: Boolean(answer.personal || answer.everyTime) };
   const told = answer.escalate ? await alert(answer.reason, ring) === true : false;
   const alone = answer.escalate && !told && Boolean(answer.undelivered);
   const text = withFooter(alone ? answer.undelivered : answer.reply, language, turn.first);
@@ -253,7 +260,7 @@ async function answerTurn(turn, input) {
   // A reply that did not go out is not kept.
   // alertOwed: answered, but the team was not told that the rest is theirs. It is asked once more now, and then every 5 minutes.
   const owed = status === 'sent' && answer.escalate && !told;
-  await update({ status, needsStaff, alertOwed: owed, ...(status === 'failed' ? { text: '', textKo: '' } : {}), ...(status === 'unknown' ? {} : { unsentUntilMs: null }) });
+  await update({ status, needsStaff, alertOwed: owed, ...(owed ? { reason: answer.reason } : {}), ...(status === 'failed' ? { text: '', textKo: '' } : {}), ...(status === 'unknown' ? {} : { unsentUntilMs: null }) });
   if (status !== 'sent') await tell(status === 'failed' ? 'handed' : 'unknown');
   else if (owed && await alert(answer.reason, ring) === true) await update({ alertOwed: false });
   return { code: status === 'sent' ? 'SENT' : status === 'failed' ? 'FAILED' : 'UNKNOWN', escalated: answer.escalate };
