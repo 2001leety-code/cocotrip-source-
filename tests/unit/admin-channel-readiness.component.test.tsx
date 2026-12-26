@@ -30,7 +30,7 @@ describe('channel readiness presentation', () => {
     render(<AdminChannelReadiness data={fixture} language="ko" />);
     const whatsapp = screen.getByRole('region', { name: 'WhatsApp', hidden: true });
     expect(within(whatsapp).getByText('꺼짐 / 설정 필요')).toBeTruthy();
-    expect(within(whatsapp).getByText(/자동답장 없음/)).toBeTruthy();
+    expect(within(whatsapp).getByText(/스위치를 켜면 봇이 답장/)).toBeTruthy();
     expect(screen.getByText('실제 전달 미검증')).toBeTruthy();
   });
 });
