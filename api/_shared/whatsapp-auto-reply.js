@@ -22,7 +22,7 @@ import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from './external-inbox-reply-workflow.
 import { getFailClosedRuntimeFlag } from './runtime-flags.js';
 import { finishedModelText } from './support-manual-draft.js';
 import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, joined, loadChatEntries, namesPersonalMatter, personalMatterReply, soundsHurt } from './support-chat.js';
-import { localReply, menuChoice, menuReply } from './whatsapp-local-answer.js';
+import { localReply, menuChoice, menuReply, onlyKnownWords } from './whatsapp-local-answer.js';
 import { keepFromAi, withoutContacts } from './whatsapp-message-korean.js';
 import { readWhatsAppReplyConfig } from './whatsapp-reply-sender.js';
 import { createWhatsAppReplyResolver } from './whatsapp-reply-source.js';
@@ -57,26 +57,26 @@ const MAX_QUESTION_ROWS = 6;
 // Wider than namesPersonalMatter, and only for this bot: a hit costs no more than a person's answer (the website chat puts 119 first on such words).
 const ROW = '(?:(?:^|[^\\d.])[1-5]|몇) ?';
 const CARE_MORE = new RegExp([
-  "\\b(?:can ?not|can'?t|must ?n[o']?t|should ?n[o']?t|not allowed to) have\\b|\\b(?:can ?not|can'?t|could ?n[o']?t|must ?n[o']?t|should ?n[o']?t|do(?:es)? ?n[o']?t|unable to|not able to|not allowed to|never|avoids?) (?:to )?(?:drink|digest|tolerate|touch)\\b|diarrh|upset stomach|stomach ?ache|temperature of \\d|(?:running|has|have|got) a (?:high )?temperature|(?<![\\d.])(?:3[789]|4[01])(?:\\.\\d| ?(?:도(?!선)|度(?!線|线)|°|degrees))|(?:threw|throw(?:s|ing)?) up|feel(?:s|ing)? (?:very )?hot|(?:caught|has|have|got) a (?:bad )?cold|\\billn|\\btummy|\\bmilk\\b|\\bdairy\\b|\\bnuts?\\b",
+  "\\b(?:can ?not|can'?t|must ?n[o']?t|should ?n[o']?t|not allowed to) have\\b|\\b(?:can ?not|can'?t|could ?n[o']?t|must ?n[o']?t|should ?n[o']?t|do(?:es)? ?n[o']?t|unable to|not able to|not allowed to|never|avoids?) (?:to )?(?:drink|digest|tolerate|touch)\\b|diarrh|upset stomach|stomach ?ache|temperature of \\d|(?:running|has|have|got) a (?:high )?temperature|(?<![\\d.])(?:3[789]|4[01])(?:\\.\\d| ?(?:도(?!선)|度(?!線|线)|° ?c?|c\\b|degrees))|(?:threw|throw(?:s|ing)?) up|feel(?:s|ing)? (?:very )?hot|(?:caught|has|have|got) a (?:bad )?cold|\\billn|\\btummy|\\bmilk\\b|\\bdairy\\b|\\bnuts?\\b",
   // Every "열" is a fever, unless it is a row of seats ("2열", "몇 열"), a number ("열 명", "열두 명") or another word ("열차", "문을 열어요").
-  `(?<!${ROW}|문을? ?)열(?! ?나란| ?(?:명|시(?!작)|개|살|번|분|사람|곳|대|쪽)|차|쇠|어|려|리|린|렸|었|고 |면|지 |람|심|정|매|기구|한|두|세|네|다섯|여[섯덟]|일곱|아홉)`,
+  `(?<!${ROW}|문을? ?|[배정진나계서])열(?! ?나란| ?(?:명|시(?!작)|개|살|번|분|사람|곳|대|쪽)|차|쇠|흘|선|띠|어|려|리|린|렸|었|고 |면|지 |람|심|정|매|기구|한|두|세|네|다섯|여[섯덟]|일곱|아홉)`,
   '고열|미열|발열|(?<!해)설사|배탈|탈이? ?(?:나|났)|못 ?(?:마|드[세시셔십실])|(?:마실|먹을|드실) 수 ?(?:가|는)? ?없|(?:먹으|마시|드시)면 ?(?:안|탈|배|속)|안 ?(?:맞는|받는) ?음식|우유|유당|견과|체온|이마가|몸살|감기',
   '下痢|お腹(?:を|が|に)|飲めな|飲めませ|飲むと|食べると|食べては|熱(?:が|を|っぽ|あり|ある|出)|発熱|風邪|苦手|牛乳|乳製品',
   '拉肚子|腹泻|腹瀉|不耐|感冒|着凉|吐了|不能喝|喝不了|不能碰|忌口|戒口|发热|發熱|发高烧|牛奶|乳制品|乳製品|坚果|堅果',
   // More of the same in each language: illnesses, injuries, medicine, a body that needs help.
   "\\bcough|\\brash(?:es)?\\b|heart (?:condition|problem|disease)|\\b(?:my|his|her|a) (?:bad )?(?:knee|leg|hip|ankle)\\b|(?:bad|sore) (?:knee|leg|hip|back|throat|foot|feet)|(?:knee|leg|hip|back) (?:is|are) (?:bad|sore)|migraine|(?:car|motion|sea|travel) ?sick|\\bflu\\b|\\bcovid|tested positive|burning up|\\bchills\\b|not (?:feeling|doing) (?:so |too |very )?well|under the weather|infect|chicken ?pox|measles|\\badhd\\b|\\b(?:cane|walker|crutch(?:es)?)\\b|(?:can ?not|can'?t|unable to) (?:walk|stand|climb)|breast ?feed|nause|cramps|\\bchemo|blood pressure|panic attack|\\banxiety|depress(?:ed|ion)|\\bfasting\\b",
-  '기침|코피|천식|치매|심장|무릎(?! ?(?:위|에) ?(?:에 ?)?(?:안|앉|올))|두통|멀미|독감|코로나|확진|오한|컨디션|(?<![가-힣])속이 |메스꺼|울렁|감염|수두|자폐|지팡이|목발|못 ?걸|걷기 ?(?:힘|어려|불편)|거동|(?:다리|몸|허리)(?:가|이)? ?불편|수유|생리|항암|혈압|우울|금식|입덧|탈수|쏘였|처졌|아픈|아프|탈진',
+  '기침|코피|천식|치매|심장|무릎(?! ?(?:위|에) ?(?:에 ?)?(?:안고|안아|안으|앉))|발진|두통|멀미|독감|코로나|확진|오한|컨디션|(?<![가-힣])속이 |메스꺼|울렁|감염|수두|자폐|지팡이|목발|못 ?걸|걷기 ?(?:힘|어려|불편)|거동|(?:다리|몸|허리)(?:가|이)? ?불편|수유|생리|항암|혈압|우울|금식|입덧|탈수(?! ?(?:있|없))|쏘였|처졌|아픈|아프|탈진',
   '咳|発疹|湿疹|捻挫|捻った|鼻血|認知症|心臓|膝(?!の上)|酔い|酔う|酔っ|インフル|コロナ|陽性|寒気|気分が|感染|水疱瘡|水ぼうそう|自閉|目が見え|耳が聞こえ|杖|歩けな|歩くのが|不自由|授乳|癌|がん(?:患者|治療)|抗がん|血圧|うつ|断食|つわり|ぐったり',
   '咳|疹|鼻血|痴呆|心脏|心臟|膝盖|膝蓋|晕车|晕船|暈車|暈船|流感|新冠|阳性|发冷|發冷|恶心|噁心|想吐|急诊|急診|水痘|自闭|自閉|眼睛看不|视障|視障|听不见|聽不見|听障|聽障|拐杖|走不远|走不遠|走不动|走不動|腿脚|腿腳|哺乳|母乳|化疗|化療|血压|血壓|焦虑|焦慮|抑郁|憂鬱|孕吐|没精神|沒精神',
 ].join('|'), 'iu');
 // Somebody of the guest's own party. Our word lists will never know every way to say that a child or a mother is ill. So a message that no AI may read gets no
 // numbered list when it, or what we read with it, names such a person: our team answers, and the list stays for questions about places, cars and papers.
-const FAMILY = /\b(?:kids?|child(?:ren)?|bab(?:y|ies)|toddlers?|infants?|sons?|daughters?|wife|husband|mom|mum|mother|father|dad|parents?|grand(?:ma|pa|mother|father|parents?)|sister|brother|aunt|uncle|niece|nephew|he|she|him|her)\b|아이(?!폰|패드|디|스)|애가|애들|애기|아기|아들|딸|엄마|어머니|아빠|아버지|부모|할머니|할아버지|남편|아내|와이프|子供|子ども|こども|の子|赤ちゃん|息子|娘|妻|(?<!丈)夫|母|父|両親|祖母|祖父|おばあ|おじい|孩子|小孩|宝宝|寶寶|儿子|兒子|女儿|女兒|老婆|老公|(?<!大)丈夫|妈|媽|爸|爷爷|爺爺|奶奶|外婆|外公|老人/iu;
+const FAMILY = /\b(?:kids?|child(?:ren)?|bab(?:y|ies)|toddlers?|infants?|sons?|daughters?|wife|husband|mom|mum|mother|father|dad|parents?|grand(?:ma|pa|mother|father|parents?)|sister|brother|aunt|uncle|niece|nephew|he|she|him|her)\b|아이(?!폰|패드|디|스)|애가|애들|애기|아기|아들|딸|엄마|어머니|아빠|아버지|부모|할머니|할아버지|남편|아내|와이프|子供|子ども|こども|の子|赤ちゃん|息子|娘|妻|(?<!丈)夫|母|父|両親|祖母|祖父|おばあ|おじい|유아|영아|신생아|乳児|幼児|婴儿|嬰兒|宝贝|寶貝|孩子|小孩|宝宝|寶寶|儿子|兒子|女儿|女兒|老婆|老公|(?<!大)丈夫|妈|媽|爸|爷爷|爺爺|奶奶|外婆|外公|老人/iu;
 // Food beside a "no", a "without" or an "only" can be a diet or an allergy, in whichever order or wording it comes, also in different messages that we read
 // together. We do not try to tell: a person answers, from then on for the whole consultation. A plain question about food ("Is lunch included?") has no such word.
 const EATING = /\b(?:foods?|eat(?:s|ing)?|drinks?|meals?|lunch(?:es)?|dinner|breakfast|snacks?|menu|restaurants?|bbq|juice|alcohol|meat|beef|pork|chicken|fish|seafood|shellfish|eggs?|rice|noodles?|bread|spicy|soy|kimchi)\b|먹|마시|마실|드시|드실|음식|식사|점심|아침밥|저녁밥|밥|식당|메뉴|고기|돼지|닭|생선|해산물|계란|달걀|주스|(?<![미예기])술|매운|김치|食|飲|ご飯|ごはん|ランチ|お昼|肉|魚|卵|辛い|ジュース|酒|餐|饭|飯|吃|喝|鱼|海鲜|海鮮|鸡蛋|辣|果汁/iu;
 const LIMIT = /n't\b|\b(?:not|can ?not|cant|dont|never|no|without|avoid|only|except|instead|free|allowed|limit|special|restrict\w*)\b|못|안 |않|없|빼|말고|제외|금지|조심|제한|ない|なし|ませ|ぬき|抜き|以外|だけ|禁|不|没|沒|无|無|别|別|除了|只/iu;
-const plain = text => String(text || '').replace(/[\u2018\u2019\u0060]/g, "'");
+const plain = text => String(text || '').normalize('NFKC').replace(/[\u2018\u2019\u0060]/g, "'");
 const namesCare = text => namesPersonalMatter(text) || (EATING.test(plain(text)) && LIMIT.test(plain(text))) || CARE_MORE.test(plain(`${text || ''}\n${joined(text)}`));
 const NOT_A_QUESTION = new Set(['system', 'reaction']);
 const DONE = new Set(['sent', 'unknown', 'sending', 'answering']);
@@ -236,7 +236,7 @@ async function claim(input) {
     const ids = waiting.map(row => row.id);
     if (stop) return { stop, ids, waiting: waiting.length, question: textOf(waiting), translatable };
     refs.forEach(({ ref }, index) => tx.set(ref, { count: used[index] + 1, updatedAtMs: nowMs }));
-    return { stop: '', translatable, waiting: waiting.length, ids, personal, care, family: FAMILY.test(textOf(told)), first: inSession === 0, lastLanguage: before.length ? before.at(-1).data.language : '',
+    return { stop: '', translatable, waiting: waiting.length, ids, personal, care, list: !FAMILY.test(textOf(told)) && onlyKnownWords(textOf(told)), first: inSession === 0, lastLanguage: before.length ? before.at(-1).data.language : '',
       question: asked, chosen: menuChoice(asked, menu), wantsPerson: waiting.some(row => WANTS_PERSON.test(texts.get(row.id) || '')),
       nonText: question.some(row => !texts.get(row.id).trim()),
       earlier: before.map(row => texts.get(row.id)),
@@ -245,14 +245,14 @@ async function claim(input) {
   });
 }
 
-async function askManual({ question, personal, care, family, chosen, lastLanguage, earlier, earlierForAi, createModel, recordUsage }) {
+async function askManual({ question, personal, care, list, chosen, lastLanguage, earlier, earlierForAi, createModel, recordUsage }) {
   try {
     if (chosen && !care) return { ...menuReply({ id: chosen, language: lastLanguage, earlier }), menu: [] };
     // Without a separate consent no AI reads words about health, a diet or a belief: not now, and not as an earlier turn.
     // The same once the guest has told about it in this consultation (care).
     if (care) return { ...personalMatterReply({ customerText: question, earlier }), personal: true, gap: false };
     // Any other message that no AI may read: our own code offers a numbered list, and our team is told in any case.
-    if (personal || keepFromAi(question)) return localReply({ question, earlier, list: !family });
+    if (personal || keepFromAi(question)) return localReply({ question, earlier, list });
     // The bot's own earlier replies stay out altogether: one of them can tell about such words too ("call 119", the entry about food).
     const safe = earlierForAi.filter(text => !keepFromAi(text));
     const past = (keepFromAi([...safe, question].join('\n')) ? [] : safe).map(text => ({ role: 'user', text: withoutContacts(text) }));

@@ -4,10 +4,11 @@
  *
  * - 답을 짐작해서 바로 보내지 않는다. 낱말만 보고 고른 답은 여덟 번의 검사에서 매번 다른 문장에 틀렸다(8명에게 7인승 값, 그친 눈). 고르는 일은 손님이 한다.
  * - 보기도 내지 않는다: 돈을 돌려받는 일, 취소, 연락처, 불만, 위험한 말. 지금처럼 사람이 답한다.
+ * 모르는 낱말이 하나라도 있으면 보기도 내지 않는다(STOP_EN, FILLER): 병이나 사고를 말하는 모든 말을 적을 수는 없어서, 아는 말로만 된 글에만 낸다.
  * 건강·장애·식사·종교 글은 여기 오지 않는다(whatsapp-auto-reply.js askManual). 낱말표 = whatsapp-local-words.js.
  */
 import { composeChatReply, loadChatEntries, personalMatterReply } from './support-chat.js';
-import { CONCEPTS, INTENTS, MORE, TITLES } from './whatsapp-local-words.js';
+import { CONCEPTS, FILLER, INTENTS, KNOWN_PHRASE, MORE, STOP_EN, TITLES } from './whatsapp-local-words.js';
 
 // The longest wording first, so that a short one does not eat the start of a long one.
 function longestFirst(source) {
@@ -30,6 +31,26 @@ const BLOCK_INSIDE = { CHANGE: 'MONEYCHANGE' };
 const ALWAYS = new Set(['SNOW', 'RAINFALL', 'INSTEAD', 'REPORT', 'ICN', 'AIRPORT2', 'INKOREA', 'FAR', 'PICKUP', 'JEJU', 'DROPW', 'FROM_AIRPORT']);
 // A way to reach somebody, by its shape: no list, a person reads it.
 const CONTACT_SHAPE = /@|https?:|\bwww\.|[a-z0-9]_[a-z0-9]|\d(?:[\s().-]{0,2}\d){6,}|\b[a-z]{2,}\d{2,}\b|\b\d{3,}[a-z]{2,}\b|\b[a-z]+[.-][a-z]+\b(?<!wi-fi|e-arrival|k-eta|t-money|e-sim|check-in|drop-off|pick-up|full-day|day-trip|one-time|one-off|auto-renew)/iu;
+const FILL = Object.fromEntries(Object.entries(FILLER).map(([lang, re]) => [lang, new RegExp(longestFirst(re.source), 'gu')]));
+const WORD_END = /^(?:'?s|es|e?d|ing|e?rs?|ly)?$/;
+/** Is there a word that neither a concept nor the list of harmless words explains? */
+function hasUnknown(t, lang, spans) {
+  const covered = new Uint8Array(t.length);
+  for (const s of spans) covered.fill(1, s.from, s.to);
+  for (const m of t.matchAll(KNOWN_PHRASE)) covered.fill(1, m.index, m.index + m[0].length);
+  for (const m of t.matchAll(/[a-z][a-z']*/g)) {
+    const word = m[0].replace(/'s$|'$/g, '').replace(/'/g, '');
+    if (!word || m[0] === "i'll" || STOP_EN.has(word)) continue;
+    let end = m[0].length - 1;
+    while (end >= 0 && !covered[m.index + end]) end -= 1;
+    // "refunds" is explained by "refund", "reduced" is not explained by "red".
+    if (!covered[m.index] || !WORD_END.test(m[0].slice(end + 1))) return true;
+  }
+  let rest = '';
+  for (let i = 0; i < t.length; i += 1) rest += covered[i] ? ' ' : t[i];
+  if (lang !== 'en') rest = rest.replace(FILL[lang], ' ');
+  return /(?![a-z])\p{L}/u.test(rest);
+}
 const languageOf = t => (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(t) ? 'ja' : /\p{Script=Hangul}/u.test(t) ? 'ko' : /\p{Script=Han}/u.test(t) ? 'zh' : 'en');
 
 function analyse(text) {
@@ -44,8 +65,12 @@ function analyse(text) {
   for (const s of spans) if (ALWAYS.has(s.name) || (KIND.get(s.name) === 'b' && !kept.some(k => k.name === BLOCK_INSIDE[s.name] && k.from <= s.from && k.to >= s.to))) found.add(s.name);
   // A long number that no wording explains can be a number to reach somebody.
   const number = [...t.matchAll(/\d+/g)].some(m => m[0].length > 2 && !/^20\d\d$/.test(m[0]) && !kept.some(k => k.from <= m.index && k.to > m.index));
-  return { lang: languageOf(t), found, contact: CONTACT_SHAPE.test(t) || number };
+  const lang = languageOf(t);
+  return { lang, found, contact: CONTACT_SHAPE.test(t) || number, unknown: hasUnknown(t, lang, spans) };
 }
+
+/** Also what the guest wrote just before must hold known words only: "we had an accident" and then "how do I call a taxi?". */
+export const onlyKnownWords = text => !analyse(text).unknown;
 
 const fires = (intent, found) => intent.all.every(n => found.has(n)) && (!intent.any.length || intent.any.some(n => found.has(n))) && !intent.none.some(n => found.has(n));
 
@@ -54,11 +79,12 @@ const QUIET = ['LIVE', 'REPORT', 'INSTEAD'];
 const MAX_LINES = 3;
 /** @returns {{ why: string, lang: string, ids: string[] }} ids = the lines of the list. None: a person reads the message, and nothing is offered */
 export function decide(text) {
-  const { lang, found, contact } = analyse(text);
+  const { lang, found, contact, unknown } = analyse(text);
   const none = why => ({ why, lang, ids: [] });
   const blocks = [...found].filter(n => KIND.get(n) === 'b');
   if (blocks.length) return none(`block:${blocks.join(',')}`);
   if (contact) return none('contact');
+  if (unknown) return none('unknown-word');
   const quiet = QUIET.filter(n => found.has(n));
   const fired = INTENTS.filter(i => fires(i, found));
   const ids = [...new Set(fired.filter(i => quiet.every(n => i.also.includes(n))).flatMap(i => i.ids))];

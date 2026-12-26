@@ -395,3 +395,53 @@ export const MORE = {
   CHILD: "3歳の子|の子がいます",
   HOWMANY: "何個まで|몇 개까지",
 };
+
+// ── Words that change nothing. A list goes only to a message in which every word is known: one of the concepts above, or one of these. ──
+// So nobody has to think of every word for an illness, an accident or a complaint: an unknown word means that a person reads the message and no list goes out.
+// Never add a word here that can say how somebody is, that something went wrong, or a "no" ("hot", "pain", "can't", "안", "不").
+export const STOP_EN = new Set(`honest honestly a an the this that these those there here it its is are am was were be been being do does did done doing have has had having will would can could
+should shall may might must i me my mine we us our ours you your yours he she they them their his her and or so if then than as of to in on at by for with from about into
+over after before during up out off yes ok okay please pls plz thanks thank thx hi hello hey hiya dear good morning afternoon evening greetings sir madam
+what whats which who where when how whether also too either both just really very quite still even already yet ever any some all each every one two three four five six seven eight nine ten
+tell know let get got gets getting give need needs needed want wants wanted like would use using used go goes going come coming bring bringing brought take takes taking make makes
+see say said ask asking wondering wonder check question questions q quick thing things something anything stuff way kind sort lot lots bit
+im ive id were weve youre thats theres
+tour tours trip trips day days korea korean seoul guys guy team company service possible ok fine sure maybe well oh btw also more most much many
+before after during while until per via around near there their own same other
+able allowed ok alright work works working better best good great normal usually typically generally
+people person guests guest group party us family friends friend husband wife partner
+travel travelling traveling visit visiting visitors tourists tourist coming arrive arriving stay staying staying
+is it there time times first last next new old big large small short long
+uk usa australia canada singapore
+hear heard someone somebody read saw
+here over there back exactly roughly actually basically usually normally about approximately end start ones max maximum expected whole entire certain correct right true sure
+hour hours minute minutes month pm am hotel home another only ride rides bus buses arrives leaves departure departures adults adult number size half else find photo photos picture form forms fill told
+buy sell sells site password required advance actual actually country countries seat seats staff mini fly dji domestic international flight checkout planner garden charge else little closer call contact`.split(/\s+/).filter(Boolean));
+/** ko, ja, zh: endings, particles and polite phrases, taken away before the left-over letters are counted. */
+export const FILLER = {
+  ko: new RegExp([
+    '안녕하세요|안녕하십니까|감사합니다|고맙습니다|수고하세요|부탁드려요|부탁드립니다|부탁해요|궁금합니다|궁금해요|궁금한데요|문의드립니다|문의드려요|질문 ?있어요|여쭤봅니다|알려 ?주세요|알려 ?주실 ?수|알려주시나요|알려 ?주시나요|말씀해 ?주세요',
+    '(?:가능|필요|포함)?(?:한가요|할까요|한지요|한지|하나요|합니까|해요|하죠|할 수 있나요|할 수 있을까요|할 수 있어요|해야 하나요|해야 돼요|해야 되나요|해도 되나요|해도 돼요|해도 될까요|하면 되나요)',
+    '인가요|인지요|인지|입니까|이에요|예요|이죠|있나요|있을까요|있어요|있습니까|없나요|되나요|될까요|돼요|됩니까|되는지|되는 ?건가요|맞나요|맞죠|인 ?건가요|는 ?건가요|건가요|나요|까요|세요|어요|아요|죠|요',
+    '어디(?:서|에서|에|로)?|언제|어떻게|얼마나|어느|무슨|어떤|몇|뭐|무엇',
+    '저희|우리|저는|제가|저도|혹시|그리고|그런데|근데|또|그냥|같이|함께|직접|따로|미리|꼭|좀|정도|때|중에|동안|경우|거|것|건|수|데|분|쪽|도|은|는|이|가|을|를|에|의|와|과|랑|이랑|하고|로|으로|에서|부터|까지|한테|께|께서|보다|처럼|라고|다고|다던데|던데|는데|한데|인데|고|서|면|지만|거나|이나|나',
+    '\\d+ ?(?:명|시간|시|개|박|일|대|번|인)|호텔|출발|내일|(?:하|가|오|타|사)려고|려고|회사|인당|같은|성인|예약|확인|버스|하는데|이랑|불러|부르|부를',
+    '한국|서울|투어|여행|외국인|손님|친구|차량?|가격|그때|그럼|되면|되는|하면|해서|제(?=\\d)|드려야|드리나요|주시나요|주나요|계시나요|하시나요|가져가도|받아야|써야|사나요|타나요|가나요|오는데|여나요|들고|들르나요|걸려요|걸리나요|걸려|만나요|가는|가도|실리나요|가능|필요|포함|대여|신청|발행|결제|가는 ?건',
+  ].join('|'), 'gu'),
+  ja: new RegExp([
+    'こんにちは|こんばんは|おはようございます|はじめまして|お世話になります|お世話になっております|ありがとうございます|よろしくお願いします|よろしくお願いいたします|お願いします|お願いできますか|教えてください|教えてもらえますか|知りたいです|伺いたいです|と聞きましたが|本当ですか|でしょうか|ですか|ますか|ませんか|ですが|ですけど|ください|下さい|もらえますか|いただけますか|くれますか|できますか|可能でしょうか|可能ですか|大丈夫ですか|いいですか|必要ですか|必要がありますか|ありますか|いますか|していますか|やっていますか|なりますか|かかりますか|含まれていますか|行きますか|使えますか|買えますか|乗れますか|借りられますか|持っています|持って行っても|書く|あります|います|します|です|ます',
+    'どこ|いつ|どの|どんな|どう|何|なに|いくら|どのくらい|どれくらい',
+    '私たち|私|当方|こちら|そちら|御社|また|あと|それと|もし|ちなみに|一緒に|直接|事前に|まで|から|より|など|とか|について|の場合|場合|とき|時|中に|途中|って|けど|ので|のに|たら|なら|でも|ても|には|では|とは|は|が|を|に|へ|で|と|も|の|か|や|ね|よ|な',
+    '\\d+ ?(?:人|名|時間|時|つ|個|日)|一人あたり|大人|時間|終わる|終わり|はっきり|分から(?:ない|ず)|待って|泊まる|泊まり|ロビー|来て|迎えに|着きます|着く|行く|会社|明日|出発|同じ|近く|られ|後|な?くても|のですが|んですが|呼び|呼べ|呼ぶ',
+    '韓国|ソウル|ツアー|旅行|料金|追加|利用|車|お客さん|お客様|さん|おすすめ|連れて行かれ|第|大きい|小さい|のが|個|発行|して|もらえ|くれ|場所|駅|た',
+  ].join('|'), 'gu'),
+  zh: new RegExp([
+    '你好|您好|请问|請問|谢谢|謝謝|麻烦|麻煩|打扰了|想问一下|想問一下|想问|想問|问一下|問一下|请告诉我|能告诉我|听说|聽說|可以吗|可以嗎|行吗|行嗎|好吗|好嗎|是吗|是嗎|对吗|對嗎|有没有|有沒有|能不能|可不可以|会不会|會不會|是不是|需不需要|要不要',
+    '什么样|什麼樣|什么|什麼|怎么|怎麼|怎样|怎樣|哪里|哪裡|哪儿|哪个|哪個|哪些|几|幾|多少|多久|大概|比较|比較',
+    '我们|我們|你们|你們|我|你|您|他们|咱们|这个|這個|那个|那個|这|這|那|还是|還是|或者|或是|以及|还有|還有|然后|然後|如果|的话|的話|时候|時候|期间|期間|之前|以后|以後|一下|直接|需要|可以|能|会|會|要|有|在|是|的|了|吗|嗎|呢|吧|啊|呀|么|和|跟|与|與|也|都|就|还|還|又|去|来|來|到|从|從|给|給|用|带|帶|办|辦|填|买|買|坐|放|含|开|開',
+    '\\d+ ?(?:人|点|點|个|個|位|天|号|號)|[一两兩二三四五六七八九十]个?(?:人|辆|輛|位|天)|大人|公司|联系|聯繫|出发|出發|明天|下午|上午|一辆|车|車|后|後|叫(?!不)',
+    '韩国|韓國|首尔|首爾|旅游|旅遊|行程|价格|價格|一个人|一個人|个|個|位|天|里面|裡面|上|中|里|裡|时|時|好|哪|站|最多|店|那|制|人',
+  ].join('|'), 'gu'),
+};
+/** The name of a place to stay is a word that nobody can know ("at the Zerqon hotel"), and so is a house without a lobby. */
+export const KNOWN_PHRASE = /\b(?:at|in|from|near|to) (?:the )?(?:[a-z][a-z'&.-]* ){1,3}(?:hotel|hostel|guest ?house|residence|inn)\b|[a-z][a-z'&.-]*(?: [a-z][a-z'&.-]*){0,2} ?(?:ホテル|호텔|酒店|饭店|飯店)|\b(?:no|without a) (?:hotel )?lobby\b/gu;
