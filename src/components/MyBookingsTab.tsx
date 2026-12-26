@@ -666,7 +666,7 @@ function BookingDetailModal({
   })();
 
   const closed = booking.status === 'CANCELED' || booking.closed === true;
-  const isCanceled = booking.status === 'CANCELED' || (closed && booking.status === 'REFUNDED' && !booking.refundPartial);
+  const isCanceled = booking.status === 'CANCELED' || (closed && booking.status === 'REFUNDED' && !booking.refundPartial && !booking.refundPending); // 확인 중이면 아직 취소라고 하지 않는다
   const isCompleted = booking.status === 'COMPLETED';
   const readOnly = !!booking.cartReadOnly;
   const showCancelBtn = !readOnly && booking.status === 'CONFIRMED' && booking.canRefund;
