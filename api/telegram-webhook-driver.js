@@ -25,11 +25,13 @@ import { escapeTelegram as esc } from './_shared/escape.js';
 import { acceptedBookingLines, DISPATCH_RETENTION_NOTICE, stopNoteMessages } from './_shared/dispatch-helpers.js';
 import { bookingStops } from './_shared/stop-notes.js';
 import { concertVanDriverLines } from './_shared/concert-van.js';
+import { guestDayBeforeNow } from './_crons/guest-day-before.js';
+import { settleAlert } from './_shared/after-response.js';
 import { askNextDriver, queueNextDriver } from './_shared/driver-auto-next.js';
 import { keepAlive } from './_shared/after-response.js';
 import { isStaleButton, recordAcceptedDelivery, wipeLater } from './_shared/dispatch-wipe.js';
 
-export const maxDuration = 10;
+export const maxDuration = 30; // 수락 뒤 손님 안내 메일이 길면 20초
 export const config = { runtime: 'nodejs' };
 
 const BOT_TAG = 'driver';
@@ -353,6 +355,9 @@ export async function handleAccept(botToken, p, dispatchRef, dispatch, orderID) 
       console.warn('[driver-webhook] 안내 실패 알림 실패:', err.message);
     }
   }
+
+  // 6. 떠나기 직전에 정해졌거나 바뀐 기사님을 손님께 바로 알린다(꺼져 있으면 스위치만 읽고 끝).
+  await settleAlert(guestDayBeforeNow({ db, id: orderID }));
 }
 const NOTES_BUDGET_MS = 3000;
 const NEXT_BUDGET_MS = 5000;

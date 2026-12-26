@@ -61,7 +61,7 @@ function activeWhatsAppSession(session, accountId, sourceAtMs, nowMs) {
 }
 
 /** No message text, sender, subject or contact record is returned or queued. */
-async function externalInboxEventAllowed(db, id, data, nowMs, configs) {
+export async function externalInboxEventAllowed(db, id, data, nowMs, configs) {
   const config = data.channel === 'email'
     ? companyGmailInboxConfigForAccount(configs, data.accountId) : configs.whatsapp;
   if (!config?.ready || data.accountId !== config.accountId || data.sourceAtMs < config.captureStartAtMs
