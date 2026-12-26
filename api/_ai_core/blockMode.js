@@ -53,6 +53,7 @@ import { recordGeminiUsage } from '../_shared/apiUsageRecorder.js';
 // 식이 신뢰 등급 SSOT (.claude/rules/dietary-safety.md). 태그만 보고 "인증" 판정 금지 —
 // unverified(naver_local/ai_curated) 행은 점수 경쟁 전에 후보에서 탈락시킨다.
 import { dietaryEvidenceFor, dietaryTagsOfRow, describeDietaryEvidence } from '../_shared/dietary-trust.js';
+import { DIETARY } from '../_shared/food-care-words.js';
 
 /** 2026-10-26: 블록 도시 키 = 공용 responseValidator.regionCityKey(ja/zh 표시명 → 영문 키, 쉼표 값은 종전 정규화). */
 export const blockCityKey = regionCityKey;
@@ -128,6 +129,31 @@ export function isLimitedMobility(mobility) {
   const m = String(mobility || '').trim().toLowerCase();
   return !!m && !NON_LIMITED_MOBILITY.has(m);
 }
+
+// 자유 글에 적힌 거동 제약 — 위저드에는 고르는 칸이 없어 특별 요청이 유일한 자리다.
+const MOBILITY_WORDS = /wheel ?chair|mobility (?:issue|problem|impair|limit|scooter)|limited mobility|(?:trouble|difficulty|problems?) walking|walking (?:difficult|problem|issue|stick|cane|frame)|(?:can ?not|can['’]?t|unable to|hard to|difficult(?:y|ies)?(?: in| with)?) walk|crutch|휠체어|목발|거동|(?:못|힘들게|불편하게) ?[걷걸]|걷(?:기|는 ?(?:게|것이|데))(?:가|에)? ?(?:힘|어려|불편)|車椅子|車いす|松葉杖|歩けな|歩くのが(?:困難|大変|つら|辛|難し|苦手|遅)|轮椅|輪椅|拐杖|行动不便|行動不便/i;
+const UNSUITABLE_FOR_LIMITED = new Set(['wheelchair_user', 'severe_mobility_limitation', 'mobility_limited', 'mobility_impaired']);
+// DIETARY(손님 응대와 같은 목록)에 없는, 알레르기를 적을 때 쓰는 말.
+const ALLERGY_WORDS = /\bnuts?\b|anaphyla|epi-?pen|intoleran|땅콩|견과|ナッツ|ピーナ|落花生|花生|坚果|堅果/i;
+
+/**
+ * 손님이 적은 조건에 맞는 코스만 남긴다. 코스 후보는 AI 가 고를 때도, 쉬는 날 때문에 코드가 바꿀 때도 이 목록에서만 나온다.
+ *   거동 제약(칸 또는 특별 요청) → unsuitable_for 에 거동 제약이 적힌 코스를 뺀다.
+ *   못 먹는 것을 적은 손님 → 음식 이름이 정해진 코스를 뺀다. 재료 자료가 없어 어떤 음식이 괜찮은지 판단하지 않는다
+ *   (식당 칸이 비어 있는 코스는 남고, 안전을 약속하지 않는다).
+ * @param {Array<object>} blocks @param {{mobility?: string, guestText?: string}} guest
+ */
+export function coursesForGuest(blocks, { mobility, guestText = '' } = {}) {
+  const limited = isLimitedMobility(mobility) || MOBILITY_WORDS.test(guestText);
+  const foodCare = DIETARY.test(guestText) || ALLERGY_WORDS.test(guestText);
+  if (!limited && !foodCare) return blocks;
+  const listed = (b) => (Array.isArray(b.unsuitable_for) ? b.unsuitable_for : []).map((x) => String(x).toLowerCase());
+  return blocks.filter((b) => !(limited && listed(b).some((x) => UNSUITABLE_FOR_LIMITED.has(x)))
+    && !(foodCare && (b.stops || []).some((s) => s.category === 'food' && s.name)));
+}
+
+/** 손님이 직접 쓴 글(특별 요청 + 수정 요청). */
+const guestTextOf = (userInput) => [userInput?.special_request, userInput?.revision?.note].filter((t) => typeof t === 'string').join('\n');
 
 /**
  * 출국일 공항 복귀 메타 주입 (2026-07-03 Daily Sentinel B-15 fix).
@@ -284,6 +310,8 @@ function toBlockCard(b, activityEnabled) {
  * @param {string} city — 'seoul' / 'busan' / ...
  * @param {object} [opts]
  * @param {string[]} [opts.dietaryRequired] — 사용자 dietPrefs. 매칭되는 block 만 반환.
+ * @param {string} [opts.mobility] — 거동 제약 칸
+ * @param {string} [opts.guestText] — 손님이 쓴 글(coursesForGuest)
  * @returns {Promise<Array<object>>}  blocks[] (raw Firestore doc data)
  */
 export async function fetchAvailableBlocks(adminDb, city, opts = {}) {
@@ -325,25 +353,7 @@ export async function fetchAvailableBlocks(adminDb, city, opts = {}) {
       });
     }
 
-    // PR-E SAFETY (2026-06-01): 거동 제약(mobility) 손님은 활동 블록의 unsuitable_for 매칭 시 제외.
-    //   trekking_meta 난이도/체력은 보존 의무지만, 휠체어/중증 거동제약 손님에게 트레킹 day 자체를
-    //   배정하면 외국인 사고 risk → 사전 제외. pax 는 단순 count(연령/거동 breakdown 없음)라
-    //   structured signal 부재 → 유일하게 확보 가능한 mobility 신호로 보수적 가드.
-    //   flag OFF 시 활동 블록 자체가 없으므로 이 분기 무효과 (byte-identical 유지).
-    if (activityEnabled) {
-      const limited = isLimitedMobility(opts.mobility);
-      if (limited) {
-        const UNSAFE_FOR_LIMITED = new Set(['wheelchair_user', 'severe_mobility_limitation']);
-        blocks = blocks.filter((b) => {
-          const bt = b.block_type || 'city_day';
-          if (bt === 'city_day') return true; // 시티 블록은 mobility 필터 비대상 (현재 동작 유지)
-          const unsuit = Array.isArray(b.unsuitable_for) ? b.unsuitable_for.map((x) => String(x).toLowerCase()) : [];
-          return !unsuit.some((x) => UNSAFE_FOR_LIMITED.has(x));
-        });
-      }
-    }
-
-    return blocks;
+    return coursesForGuest(blocks, opts);
   } catch (err) {
     // Firestore 인덱스 누락 또는 권한 오류 — graceful fallback (legacy path).
     console.warn('[blockMode] fetchAvailableBlocks failed:', err && err.message ? err.message : err);
@@ -576,11 +586,18 @@ function blockPlaceKeys(block) {
   return keys;
 }
 
+/** 앞 날짜에 이미 간 볼 곳은 뺀다 — 겹치지 않는 코스가 없던 날에도 일정이 나오게. 볼 곳이 하나도 안 남으면 그대로 둔다(종단 중복 게이트 몫). */
+function withoutRepeatedSights(block, earlierDays) {
+  const seen = new Set(earlierDays.flatMap((day) => day.stops).map(stopDuplicateKey).filter(Boolean));
+  const stops = (block.stops || []).filter((s) => !isSight(s) || !seen.has(stopDuplicateKey(s)));
+  return stops.length === (block.stops || []).length || !stops.some(isSight) ? block : { ...block, stops };
+}
+
 /**
  * Replace repeated normal-day blocks only when that day has an unused normal block.
  * "반복" = 같은 block_id, 또는 앞 날짜들이 실제로 남긴 블록과 장소가 하나라도 겹침(2026-10-23 — 서로 다른
  * 서울 DMZ 블록 둘이 "임진각 평화누리공원" 을 공유해 종단 게이트가 ×2 로 막았다). 겹침 없는 후보가 없으면
- * 원본을 둔다 — 최종 일정에 중복이 남으면 기존 종단 게이트가 막는다.
+ * 원본을 둔다 — 펼칠 때 겹치는 볼 곳을 빼고(withoutRepeatedSights), 그래도 중복이 남으면 기존 종단 게이트가 막는다.
  */
 function repairRepeatedBlockSelections(daySelections, blocksByDay, isOpenOn = () => true) {
   const reserved = new Set();
@@ -705,10 +722,18 @@ function tripHours(userInput, cityOf, totalDays) {
   };
 }
 
-/** 가운데 날인데 코스의 볼 곳이 그날 하나도 안 열면 미리 만든 코스를 포기하고 긴 지시문 경로로 넘긴다(2026-12-26). 도착일·출국일은 밥만 있는 날이 정상이다. */
-function assertDayHasSight(stops, dayNum, block, date, isEdgeDay) {
-  const isOpenSight = (s) => isSight(s) && !closedReason(s.name, date);
-  if (isEdgeDay || !block.stops.some(isSight) || stops.some(isOpenSight)) return;
+const EDGE_DAY_MIN = 180; // 도착일·출국일이라도 이만큼 움직일 수 있으면 볼 곳이 있어야 한다
+
+/**
+ * 쉬는 곳을 빼고 남은 하루를 쓸 수 있는가. 아니면 미리 만든 코스를 포기하고 긴 지시문 경로로 넘긴다(2026-12-26).
+ *   가운데 날은 여는 볼 곳이 하나는 있어야 한다. 도착일·출국일은 시간이 모자라 밥만 있는 날이 정상이지만,
+ *   시간이 있는데 코스의 볼 곳이 모두 쉬어서 비었거나 아무것도 안 남았으면 마찬가지로 넘긴다.
+ */
+function assertDayUsable(stops, dayNum, block, date, { from, until }, isEdgeDay) {
+  const isOpen = (s) => isSight(s) && !closedReason(s.name, date);
+  if (!block.stops.some(isSight) || stops.some(isOpen)) return;
+  const allClosed = !block.stops.some(isOpen);
+  if (isEdgeDay && stops.length > 0 && !(allClosed && until - from >= EDGE_DAY_MIN)) return;
   const err = new Error(`Block-mode day ${dayNum} (${block.id}) has no sight open on that date. Falling back to legacy planner is recommended.`);
   err.code = 'BLOCK_MODE_NO_OPEN_SIGHT';
   err.statusCode = 422;
@@ -790,7 +815,7 @@ function addMinutesToHHMM(hhmm, minutes) {
  * @returns {boolean} 남기면 true
  */
 export function rescueFirstDayMeal(stop, m, pastMidnight, dayStartMin, capMin, keptRoles) {
-  if (stop.category !== 'food' || m < 0 || dayStartMin < 0) return false;
+  if (stop.category !== 'food' || stop._blockMealRole === 'cafe' || m < 0 || dayStartMin < 0) return false;
   const roleMin = pastMidnight ? m + 24 * 60 : m;
   if (roleMin < MEAL_ROLE_WINDOWS.lunch[0]) return false;
   const role = roleMin < MEAL_ROLE_WINDOWS.dinner[0] ? 'lunch' : 'dinner';
@@ -827,7 +852,7 @@ export function settleUnroutedRescuedMeals(itinerary) {
     const stops = Array.isArray(d.stops) ? d.stops : [];
     for (let i = 0; i < stops.length; i++) {
       const meal = stops[i];
-      if (!meal || !('_blockMealRole' in meal)) continue;
+      if (!meal || !meal._blockMealRole || meal._blockMealRole === 'cafe') continue;
       delete meal._blockMealRole;
       const mealStart = hhmmToMin(meal.start_time);
       if (mealStart < 0) continue;
@@ -838,18 +863,19 @@ export function settleUnroutedRescuedMeals(itinerary) {
         const start = hhmmToMin(prev.start_time);
         // r5: 이동 추정(기본 25분, RouteAgent.legTransitMin 과 같은 상수) + 버퍼까지 — 도착이 식당 시작을 넘으면 겹침.
         if (start < 0 || start + stayMinOf(prev) + DEFAULT_LEG_MIN + SCHEDULE_BUFFER_MIN <= mealStart) break; // 겹침 없음
-        if (cat === 'food') { stops.splice(i, 1); d._routeMealRemoved = true; i -= 1; break; }
-        stops.splice(j, 1); i -= 1; // 겹친 앞 관광 제거 후 그 앞을 계속 본다
+        if (cat === 'food' && prev._blockMealRole !== 'cafe') { stops.splice(i, 1); d._routeMealRemoved = true; i -= 1; break; }
+        stops.splice(j, 1); i -= 1; // 겹친 앞 관광(카페 포함) 제거 후 그 앞을 계속 본다
       }
     }
+    for (const s of stops) if (s) delete s._blockMealRole;
   }
 }
 
-/** 종전 cap 에서 살아남은 음식 stop 의 역할 — 구제는 비어 있는 역할만. */
+/** 종전 cap 에서 살아남은 음식 stop 의 역할 — 구제는 비어 있는 역할만. 카페는 끼니가 아니다. */
 function keptMealRoles(stops, isKept) {
   const roles = new Set();
   for (const s of stops) {
-    if (s.category !== 'food' || !isKept(s)) continue;
+    if (s.category !== 'food' || s._blockMealRole === 'cafe' || !isKept(s)) continue;
     const m = hhmmToMin(s.start_time);
     if (m >= MEAL_ROLE_WINDOWS.lunch[0]) roles.add(m < MEAL_ROLE_WINDOWS.dinner[0] ? 'lunch' : 'dinner');
   }
@@ -1401,7 +1427,8 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
   // (P121) 즉시 발견 → seed block 정정 trigger.
   let placeholderSynthesizedCount = 0;
   // 중복 식당 방지 (2026-06-02 plan 4d214e83): plan 전체에서 이미 배정한 식당명 추적.
-  const usedFoodNames = new Set();
+  //   코스가 볼 곳으로 이미 가는 이름(시장 등)도 식당 후보로 다시 고르지 않는다 — 종단 중복 게이트에 막혔다.
+  const usedFoodNames = new Set(daySelections.flatMap((sel) => blockMap.get(sel.block_id)?.stops || []).map((s) => String(s.name || '').trim()).filter(Boolean));
   // PR-E: 활동 블록(트레킹/러닝) day 수집 — SAFETY quality_warning 박제용 (난이도/체력 표기 의무).
   const activityDays = [];
 
@@ -1476,8 +1503,8 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
       }
     }
 
-    // 2026-12-25: 바꿀 코스가 없던 날은 그날 못 가는 곳만 뺀다(빈 날은 만들지 않는다).
-    if (!arrivalRestDay) block = withoutClosedStops(block, date, hours(dayNum));
+    // 2026-12-25: 바꿀 코스가 없던 날은 그날 못 가는 곳만 뺀다(하루가 비면 아래 assertDayUsable).
+    if (!arrivalRestDay) block = withoutRepeatedSights(withoutClosedStops(block, date, hours(dayNum)), days);
 
     // stops expand
     const stops = [];
@@ -1612,6 +1639,8 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
       });
       const departureRole = /^verified_(lunch|dinner|cafe|breakfast)$/.exec(String(bs.placeholder || ''))?.[1];
       if (departureRole) departureMealRoles.set(stops[stops.length - 1], departureRole);
+      // 길찾기가 카페를 끼니로 세지 않게 알린다 — 17시가 넘은 카페가 저녁 자리를 차지했다(저장 전에 지운다).
+      if (departureRole === 'cafe') stops[stops.length - 1]._blockMealRole = 'cafe';
     }
 
     const departureMealMeta = exemptImpossibleDepartureMeals(stops, departureMealContext(userInput, block.city || area, totalDays), departureMealRoles);
@@ -1664,7 +1693,7 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
 
     // PR-E SAFETY: 트레킹/러닝 블록이면 난이도/체력/hazards/부적합 대상을 day 에 보존 (표기 누락 금지).
     //   buildActivityMeta 는 city_day / 메타 부재 시 null → city_day plan 은 day shape 불변 (byte-identical).
-    assertDayHasSight(stops, dayNum, blockMap.get(sel.block_id), date, isFirstDay || isLastDay);
+    if (!arrivalRestDay) assertDayUsable(stops, dayNum, blockMap.get(sel.block_id), date, hours(dayNum), isFirstDay || isLastDay);
     const dayActivityMeta = buildActivityMeta(block);
     if (dayActivityMeta) activityDays.push({ day: dayNum, activity_type: dayActivityMeta.activity_type, difficulty: dayActivityMeta.difficulty });
 
@@ -1750,8 +1779,9 @@ export function expandBlocksToItinerary(blockSelections, blocks, userInput) {
 // - 예: offsetDate('2026-06-01', 0) = '2026-06-01' (Day 1, inclusive)
 //       offsetDate('2026-06-01', 4) = '2026-06-05' (Day 5, 5박6일 trip 의 마지막 day inclusive)
 // - durationDays = 5 → days[].date 가 [Day0, Day1, ..., Day4] = startDate + [0..4] = startDate + 4 inclusive
-function offsetDate(yyyymmdd, offsetDays) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(yyyymmdd))) return undefined;
+function offsetDate(startDate, offsetDays) {
+  const yyyymmdd = String(startDate || '').slice(0, 10); // 시각이 붙은 날짜도 쉬는 날 계산(tripDate)과 같게 읽는다
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(yyyymmdd)) return undefined;
   try {
     const d = new Date(yyyymmdd + 'T00:00:00Z');
     if (Number.isNaN(d.getTime())) return undefined;
@@ -1781,8 +1811,7 @@ export async function runBlockModePipeline({ adminDb, city, userInput, geminiCli
   if (!userInput) throw new Error('runBlockModePipeline: userInput required');
 
   const dietPrefs = Array.isArray(userInput.dietPrefs) ? userInput.dietPrefs : [];
-  // PR-E: mobility 전달 — 활동 블록 SAFETY 거동 제약 필터 (flag ON 시에만 효과).
-  const blocks = await fetchAvailableBlocks(adminDb, city, { dietaryRequired: dietPrefs, mobility: userInput.mobility });
+  const blocks = await fetchAvailableBlocks(adminDb, city, { dietaryRequired: dietPrefs, mobility: userInput.mobility, guestText: guestTextOf(userInput) });
   const elig = shouldUseBlockMode(city, userInput.durationDays, dietPrefs, blocks);
   if (!elig.eligible) {
     const err = new Error(`block-mode ineligible: ${elig.reason}`);
@@ -1830,8 +1859,7 @@ export async function fetchAvailableBlocksMultiCity(adminDb, cities, dietPrefs =
   const results = await Promise.all(
     cities.map(async (city) => {
       try {
-        // PR-E: mobility 전달 — 활동 블록 SAFETY 거동 제약 필터 (flag ON 시에만 효과).
-        const blocks = await fetchAvailableBlocks(adminDb, city, { dietaryRequired: dietPrefs, mobility: opts.mobility });
+        const blocks = await fetchAvailableBlocks(adminDb, city, { ...opts, dietaryRequired: dietPrefs });
         return { city, blocks, ok: true };
       } catch (err) {
         console.warn(`[blockMode] fetchAvailableBlocksMultiCity failed for ${city}:`, err && err.message ? err.message : err);
@@ -2167,7 +2195,8 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
   // PR-E: 활동 블록(트레킹/러닝) day 수집 — SAFETY quality_warning 박제용 (단도시 expand 와 동일).
   const activityDays = [];
   // 중복 식당 방지 (2026-06-02 plan 4d214e83): plan 전체 배정 식당명 추적 (단도시 expand 와 동일).
-  const usedFoodNames = new Set();
+  //   코스가 볼 곳으로 이미 가는 이름(시장 등)도 식당 후보로 다시 고르지 않는다 — 종단 중복 게이트에 막혔다.
+  const usedFoodNames = new Set(daySelections.flatMap((sel) => blockMap.get(sel.block_id)?.stops || []).map((s) => String(s.name || '').trim()).filter(Boolean));
   // 2026-10-26 운영자 승인 휴식일 — 단도시 expand 와 같은 공통 판정(userInput.arrival_rest_day 우선, 없으면 요청 도시 키).
   //   Day1 블록 도시(dayCityKey)로 따로 계산하지 않는다 — 다도시에서 공통 판정과 갈리던 것. 1일 여행은 휴식일 없음.
   const totalDays = blockSelections.day_selections.length;
@@ -2222,8 +2251,8 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
       }
     }
 
-    // 2026-12-25: 바꿀 코스가 없던 날은 그날 못 가는 곳만 뺀다(빈 날은 만들지 않는다).
-    if (!arrivalRestDay) block = withoutClosedStops(block, date, hours(dayNum));
+    // 2026-12-25: 바꿀 코스가 없던 날은 그날 못 가는 곳만 뺀다(하루가 비면 아래 assertDayUsable).
+    if (!arrivalRestDay) block = withoutRepeatedSights(withoutClosedStops(block, date, hours(dayNum)), days);
 
     // stops expand (단도시 expandBlocksToItinerary 와 동일 로직)
     const stops = [];
@@ -2238,6 +2267,7 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
       deadlineMin: isLastDay && /^\d{1,2}:\d{2}$/.test(departureTime)
         ? departureActivityDeadlineMin(hhmmToMin(departureTime), mcDepartureAirportHoisted, dayCityKey || block.city) : null,
       placeMeals: (block.block_type || 'city_day') === 'city_day' && dayStart === tourStartTime,
+      movesCity: days.length > 0 && days[days.length - 1].city !== (dayCityKey || block.city),
     });
     // 2026-06-10: 식당 placeholder 근접 앵커 — 단도시 expandBlocksToItinerary 와 동일.
     //   다도시(서울+부산 등)는 본 함수를 타므로 여기에도 적용해야 식당이 동선 위에 온다
@@ -2334,6 +2364,8 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
       });
       const departureRole = /^verified_(lunch|dinner|cafe|breakfast)$/.exec(String(bs.placeholder || ''))?.[1];
       if (departureRole) departureMealRoles.set(stops[stops.length - 1], departureRole);
+      // 길찾기가 카페를 끼니로 세지 않게 알린다 — 17시가 넘은 카페가 저녁 자리를 차지했다(저장 전에 지운다).
+      if (departureRole === 'cafe') stops[stops.length - 1]._blockMealRole = 'cafe';
     }
 
     const departureMealMeta = exemptImpossibleDepartureMeals(stops, departureMealContext(userInput, dayCityKey || block.city, totalDays), departureMealRoles);
@@ -2386,7 +2418,7 @@ export function expandBlocksToItineraryMultiCity(blockSelections, cityBlocksList
     const lodgingHint = hotelByCity[dayCityKey] || hotelByCity[block.city] || undefined;
 
     // PR-E SAFETY: 트레킹/러닝 블록이면 난이도/체력/hazards/부적합 대상 보존 (단도시 expand 와 동일).
-    assertDayHasSight(stops, dayNum, blockMap.get(sel.block_id), date, isFirstDay || isLastDay);
+    if (!arrivalRestDay) assertDayUsable(stops, dayNum, blockMap.get(sel.block_id), date, hours(dayNum), isFirstDay || isLastDay);
     const dayActivityMeta = buildActivityMeta(block);
     if (dayActivityMeta) activityDays.push({ day: dayNum, activity_type: dayActivityMeta.activity_type, difficulty: dayActivityMeta.difficulty });
 
@@ -2465,8 +2497,7 @@ export async function runBlockModeMultiCity({ adminDb, cities, userInput, gemini
   }
 
   const dietPrefs = Array.isArray(userInput.dietPrefs) ? userInput.dietPrefs : [];
-  // PR-E: mobility 전달 — 활동 블록 SAFETY 거동 제약 필터 (flag ON 시에만 효과).
-  const cityBlocksList = await fetchAvailableBlocksMultiCity(adminDb, cities, dietPrefs, { mobility: userInput.mobility });
+  const cityBlocksList = await fetchAvailableBlocksMultiCity(adminDb, cities, dietPrefs, { mobility: userInput.mobility, guestText: guestTextOf(userInput) });
   const elig = shouldUseBlockModeMultiCity(cityBlocksList, dietPrefs);
   if (!elig.eligible) {
     const err = new Error(`block-mode multi-city ineligible: ${elig.reason}`);

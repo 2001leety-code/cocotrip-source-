@@ -594,7 +594,7 @@ Tailor ≥60% of stops to user's selected styles:
 - Photo: Instagram cafes, 벽화마을, viewpoints
 - Drama: K-drama filming locations, drama parks
 - Hanbok: hanbok rental zones, Bukchon, Jeonju Hanok Village
-- Dmz: full day — Imjingak, 임진각 평화곤돌라, 오두산 통일전망대, 파주 프리미엄 아울렛 (closed Mondays: 오두산). 제3땅굴 and 도라전망대 cannot be reached by private car, only by the Paju City shuttle bus from Imjingak, so do not put them on a private-van day. **ALL DMZ stops MUST be in Gyeonggi-do / Paju area (경기도 파주시). NEVER place Jeju, Busan, or other non-Gyeonggi stops when Dmz style is selected. BAD: "한림공원 (제주)" or "해운대 (부산)" on DMZ day — P246 alert fires.** Use EXACT names from VERIFIED DMZ TOUR DATABASE if present in the message.
+- Dmz: full day — Imjingak, 임진각 평화곤돌라, 오두산 통일전망대, 파주 프리미엄 아울렛 (closed days change with public holidays: go by closed_places_do_not_visit). 제3땅굴 and 도라전망대 cannot be reached by private car, only by the Paju City shuttle bus from Imjingak, so do not put them on a private-van day. **ALL DMZ stops MUST be in Gyeonggi-do / Paju area (경기도 파주시). NEVER place Jeju, Busan, or other non-Gyeonggi stops when Dmz style is selected. BAD: "한림공원 (제주)" or "해운대 (부산)" on DMZ day — P246 alert fires.** Use EXACT names from VERIFIED DMZ TOUR DATABASE if present in the message.
 - Kbeauty: Apgujeong, Garosugil beauty street, skincare experiences
 
 If "special_request" is present in the user message, treat it as HIGHEST PRIORITY:

@@ -9,7 +9,7 @@
  * 사실은 place-hours.js 만 본다. 후보 코스는 부르는 쪽이 식이·거동으로 이미 거른 목록이고, 여기서 넓히지 않는다.
  */
 import { DEFAULT_LEG_MIN } from './constants.js';
-import { addDays, closedReason, isIsoDate, visitWindow, weekdayName } from '../_shared/place-hours.js';
+import { addDays, closedReason, closingMin, isIsoDate, visitWindow, weekdayName } from '../_shared/place-hours.js';
 
 const LUNCH = [11 * 60 + 30, 13 * 60 + 30];
 const DINNER = [17 * 60 + 30, 19 * 60 + 30];
@@ -28,14 +28,28 @@ const ISLAND = /^(우도|가파도|소매물도|외도)/; // 배로 들어가는
 const ISLAND_ARRIVE_BY = 13 * 60;
 const islandOf = (s) => ISLAND.exec(nameOf(s))?.[1] || null;
 
-/** 이 곳에 들어갈 수 있는 시각(분): 여는 시각·마지막 입장에 "밤에 보는 곳은 18시부터"를 더한 것. 제한이 없으면 null. RouteAgent 도 이것을 쓴다. */
-export function stopWindow(name, date) {
-  const win = visitWindow(name, date);
+/** 계획한 시간의 이만큼도 못 보면 그 시각에는 보내지 않는다. 그보다 많이 보면 머무는 시간을 닫는 시각까지로 줄인다(stayUntilClose). */
+const MIN_VISIT_SHARE = 2 / 3;
+
+/**
+ * 이 곳에 들어갈 수 있는 시각(분): 여는 시각·마지막 입장·닫는 시각에 "밤에 보는 곳은 18시부터"를 더한 것. 제한이 없으면 null.
+ * 코스 맞추기와 길찾기(RouteAgent)가 이것 하나만 쓴다.
+ */
+export function stopWindow(stop, date) {
+  const name = nameOf(stop);
+  const win = visitWindow(name, date, Math.ceil((Number(stop?.stay_min) || 0) * MIN_VISIT_SHARE));
   // 섬은 돌아오는 배가 있다. 배 시간표를 공식 안내에서 읽지 못해, 13시가 넘어 닿는 날에는 보내지 않는다(우리 안전 기준, 배 시간 아님).
   // 확인하면 place-hours.js 의 규칙으로 바꾼다.
-  if (ISLAND.test(String(name || '')) && !/아이스크림|식당|카페/.test(String(name))) return { open: win?.open ?? 0, last: Math.min(ISLAND_ARRIVE_BY, win?.last ?? ISLAND_ARRIVE_BY) };
-  if (!EVENING.test(String(name || ''))) return win;
+  if (ISLAND.test(name) && !/아이스크림|식당|카페/.test(name)) return { open: win ? win.open : 0, last: win ? Math.min(ISLAND_ARRIVE_BY, win.last) : ISLAND_ARRIVE_BY };
+  if (!EVENING.test(name)) return win;
   return { open: Math.max(EVENING_FROM, win?.open ?? 0), last: win?.last ?? 24 * 60 - 1 };
+}
+
+/** 그 시각에 들어가 문 닫기 전까지 머물 수 있는 시간(분). 닫는 시각을 모르면 계획한 그대로. */
+export function stayUntilClose(stop, date, startMin) {
+  const stay = Number(stop?.stay_min) || 0;
+  const close = closingMin(nameOf(stop), date);
+  return close === null || startMin >= close ? stay : Math.min(stay, close - startMin);
 }
 
 /** 섬이 빠져 갈 까닭이 없어진 그 섬 안의 먹을 곳("우도" 없이 "우도 땅콩 아이스크림")인가. */
@@ -63,7 +77,7 @@ function stopBlock(stop, date, { from = 0, until = Infinity } = {}) {
   if (!name) return null; // 식당 칸(placeholder)은 이 표의 대상이 아니다
   const reason = closedReason(name, date);
   if (reason) return reason;
-  const win = stopWindow(name, date);
+  const win = stopWindow(stop, date);
   if (!win) return null;
   return win.last < from ? 'closed' : win.open + 30 > until ? 'late' : null;
 }
@@ -84,24 +98,25 @@ export function openCoursesFor(blocks, date, hours = {}) {
   return open.length > 0 ? open : blocks;
 }
 
-/** AI 메시지용 하루 달력. 날짜가 없으면 null(메시지에 넣지 않는다). */
+/** AI 메시지용 하루 달력. 날짜가 없으면 null(메시지에 넣지 않는다). 모든 코스가 닫는 날에는 지킬 수 없는 금지 목록을 싣지 않는다. */
 export function dayCalendar(startDate, dayNumber, blocks, hours = {}) {
   const date = tripDate(startDate, dayNumber);
   if (!date) return null;
   const closed = blocks.filter((b) => !isCourseOpen(b, date, hours)).map((b) => b.id);
-  return { day: dayNumber, date, weekday: weekdayName(date), ...(closed.length ? { not_allowed_block_ids: closed } : {}) };
+  return { day: dayNumber, date, weekday: weekdayName(date), ...(closed.length && closed.length < blocks.length ? { not_allowed_block_ids: closed } : {}) };
 }
 
-/** 그날 못 가는 stop 을 뺀 코스. 다 빠져 빈 날이 되면 원래대로 둔다(경고는 남는다). */
+/** 그날 못 가는 stop 을 뺀 코스. 다 빠지면 빈 코스다 — 닫힌 곳을 되살리지 않는다(빈 날의 처리는 blockMode.assertDayUsable). */
 export function withoutClosedStops(block, date, hours = {}) {
   const open = stopsOf(block).filter((s) => !stopBlock(s, date, hours));
   const kept = open.length === stopsOf(block).length ? open : open.filter((s) => !isIslandOrphan(s, open));
-  return kept.length === 0 || kept.length === stopsOf(block).length ? block : { ...block, stops: kept };
+  return kept.length === stopsOf(block).length ? block : { ...block, stops: kept };
 }
 
 /**
  * AI 가 고른 코스를 그날 여는 코스로 바꾼다. 결정적이다(같은 입력 = 같은 답).
  *   여는 코스면 그대로 → 아니면 같은 도시의 안 쓴 일반 코스 중 그날 여는 것 → 그것도 없으면 쉬는 곳을 빼고도 볼 곳이 가장 많이 남는 코스.
+ *   여권이나 예약이 필요한 코스(DMZ 등)는 손님이 고르지 않았는데 대신 넣지 않는다.
  * @param {Array<{day:number, block_id:string}>} selections
  * @param {Array<Array<object>>} blocksByDay 날마다 그 도시의 후보(식이·거동 거른 뒤)
  * @param {{ startDate?: string, hoursByDay?: Record<number, { from: number, until: number }>, skipDays?: Set<number>, placeKeys: (block: object) => Set<string> }} opts
@@ -123,15 +138,14 @@ export function enforceOpenCourses(selections, blocksByDay, { startDate, hoursBy
     const tagsOf = (b) => new Set((b.best_for || []).map((x) => String(x).toLowerCase().split(/[_\s]/)[0])); // 'culture_lover' = 'Culture'
     const likes = tagsOf(mine);
     const free = (blocksByDay[i] || []).filter((b) => b !== mine && (b.block_type || 'city_day') === 'city_day'
+      && !b.passport_required && !b.requires_advance_booking
       && !usedIds.has(b.id) && ![...placeKeys(b)].some((k) => usedKeys.has(k)));
     // 닮은 정도: 같은 손님 꼬리표, 같은 종류의 볼 곳(고궁 대신 화장품 거리가 되지 않게), 같은 강도.
     const kinds = new Set(stopsOf(mine).filter(isSight).map((s) => s.category));
     const likeness = (b) => [...tagsOf(b)].filter((x) => likes.has(x)).length * 2
       + stopsOf(b).filter((s) => isSight(s) && kinds.has(s.category)).length + (b.intensity === mine.intensity ? 1 : 0);
-    // 여권이나 예약이 필요한 코스(DMZ 등)는 손님이 고르지 않았는데 대신 넣지 않는다 — 그것뿐일 때만 쓴다.
-    const allOpen = free.filter((b) => isOpenOn(b, i));
-    const easy = allOpen.filter((b) => !b.passport_required && !b.requires_advance_booking);
-    const open = easy.length > 0 ? easy : allOpen;
+    const mealsIn = (b) => stopsOf(b).filter((s) => s.category === 'food').length > 1; // 점심과 저녁이 있는 코스 대신 밥이 없는 코스(달리기)를 넣지 않는다
+    const open = free.filter((b) => isOpenOn(b, i) && (mealsIn(b) || !mealsIn(mine)));
     const date = tripDate(startDate, dayOf(sel, i));
     const sightsLeft = (b) => stopsOf(b).filter((s) => isSight(s) && !stopBlock(s, date, hoursByDay[dayOf(sel, i)])).length;
     // sort 는 안정 정렬이라 점수가 같으면 자료 순서를 지킨다.
@@ -160,13 +174,16 @@ function mealRoles(stops, plannedAt) {
  * 코스의 순서와 시각을 그날에 맞춘다. 고칠 것이 없으면 받은 배열을 그대로 돌려준다.
  *   여는 시각 전이면 기다리거나 다른 곳을 먼저, 마지막 입장이 지나면 뺀다. 점심 11:30~13:30, 저녁 17:30~19:30.
  * @param {Array<object>} stops 코스 stop (start_time_offset_min = dayStart 기준)
- * @param {{ date: string|null, dayStartMin: number, tourEndMin: number, deadlineMin?: number|null, placeMeals: boolean }} ctx
+ * @param {{ date: string|null, dayStartMin: number, tourEndMin: number, deadlineMin?: number|null, placeMeals: boolean, movesCity?: boolean }} ctx
  *   deadlineMin = 출국일 활동 마감. placeMeals=false = 도착이 늦은 날(끼니는 기존 첫날 규칙이 놓는다).
+ *   movesCity = 도시를 옮기는 날. 실제로는 여기 시각보다 늦게 시작하므로 하나뿐인 끼니를 점심으로 당기지 않는다(당기면 오후 4시쯤 먹고 저녁이 없다).
  */
-export function fitCourseToDay(stops, { date, dayStartMin, tourEndMin, deadlineMin = null, placeMeals }) {
+export function fitCourseToDay(stops, { date, dayStartMin, tourEndMin, deadlineMin = null, placeMeals, movesCity = false }) {
   if (stops.length === 0) return stops;
   const offsetOf = (s) => Number(s.start_time_offset_min) || 0;
-  const roles = placeMeals ? mealRoles(stops, (s) => dayStartMin + offsetOf(s)) : stops.map(() => null);
+  const planned = placeMeals ? mealRoles(stops, (s) => dayStartMin + offsetOf(s)) : [];
+  const onlyLunch = movesCity && planned.filter(Boolean).length === 1 && planned.includes('lunch');
+  const roles = stops.map((_, i) => (onlyLunch ? null : planned[i] || null));
   const stayOf = (s) => Number(s.stay_min) || 0;
   // 점심 앞에 오래 머무는 곳이 있는 코스는 점심이 14:30 까지 늦어도 된다.
   const longBefore = (i) => stops.slice(0, i).some((s) => stayOf(s) >= LONG_STAY);
@@ -177,7 +194,7 @@ export function fitCourseToDay(stops, { date, dayStartMin, tourEndMin, deadlineM
     const latest = (deadlineMin ?? tourEndMin) - 30 - (deadlineMin === null ? 0 : stayOf(stop));
     return {
       stop, i, role: roles[i], stay: stayOf(stop), planned: dayStartMin + offsetOf(stop),
-      visit: nameOf(stop) ? stopWindow(nameOf(stop), date) : null,
+      visit: nameOf(stop) ? stopWindow(stop, date) : null,
       meal: window && window[0] <= latest ? window : null,
       gap: i === 0 ? 0 : Math.max(0, offsetOf(stop) - offsetOf(stops[i - 1]) - stayOf(stops[i - 1])),
     };
@@ -218,7 +235,7 @@ export function fitCourseToDay(stops, { date, dayStartMin, tourEndMin, deadlineM
   while (left.length > 0) {
     const it = pick();
     left.splice(left.indexOf(it), 1);
-    if (tooLate(it) && out.length + left.length > 0) continue; // 문 닫은 뒤에 보내지 않는다
+    if (tooLate(it)) continue; // 문 닫은 뒤에 보내지 않는다
     const early = it.role === 'dinner' && it.meal && out.length > 0 && wait(it) >= 120 ? DINNER_EARLY : 0;
     const at = early ? Math.max(arrive(it), early) : ready(it);
     const idle = at - arrive(it);
@@ -238,8 +255,7 @@ export function fitCourseToDay(stops, { date, dayStartMin, tourEndMin, deadlineM
     const original = items.map((it) => ({ it, at: it.planned }));
     if (hasMeal(original) && !hasMeal(out)) {
       const openNow = original.filter(({ it, at }) => !it.visit || (at >= it.visit.open && at <= it.visit.last));
-      const kept = withoutIslandOrphans(openNow.map(({ it }) => it.stop));
-      return kept.length > 0 ? kept : stops;
+      return withoutIslandOrphans(openNow.map(({ it }) => it.stop));
     }
   }
   return withoutIslandOrphans(out.map(({ it, at }) => ({ ...it.stop, start_time_offset_min: at - dayStartMin })));
@@ -278,27 +294,4 @@ export function spreadIdleBeforeDinner(places, starts, { legMins, buffer, lastMi
     }
   }
   return out;
-}
-
-/**
- * 마지막 확인: 저장할 일정에 그날 쉬는 곳이나 없어진 곳이 남았으면 운영자 경고로 적는다(막지 않는다).
- * 긴 지시문 경로는 AI 가 곳을 직접 고르므로 여기가 유일한 확인이다.
- */
-export function warnClosedStops(itinerary, startDate) {
-  const found = (itinerary?.days || []).flatMap((day, i) => {
-    const date = tripDate(day.date, 1) || tripDate(startDate, Number(day.day) || i + 1);
-    return (day.stops || []).filter((s) => !['food', 'lodging', 'airport', 'travel'].includes(s?.category))
-      .flatMap((s) => {
-        const reason = closedReason(s.name || s.name_ko, date);
-        return reason ? [{ day: Number(day.day) || i + 1, date, stop: s.name || s.name_ko, reason }] : [];
-      });
-  });
-  if (found.length === 0) return found;
-  const kind = 'stop_closed_on_date';
-  itinerary.quality_warnings = (itinerary.quality_warnings || []).filter((w) => w.kind !== kind);
-  itinerary.quality_warnings.push({
-    kind, type: kind, severity: 'high', count: found.length, items: found,
-    message: `그날 쉬거나 없어진 곳 ${found.length}건: ${found.map((f) => `Day${f.day} ${f.stop}(${f.reason})`).join(', ')}`,
-  });
-  return found;
 }

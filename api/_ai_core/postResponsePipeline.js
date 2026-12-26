@@ -38,7 +38,7 @@ import { applyBlockModeDietaryWarnings, normalizeRegionKey, arrivalRestDayCityKe
 import { applyDepartureDayFlightCap, settleUnroutedRescuedMeals } from './blockMode.js';
 import { assertFinalItineraryValid, assertNoDuplicateStops, tripTimesFrom } from './finalItineraryGate.js';
 import { resolveTourEndTime, arrivalRestDayInfo, isAirportHomeMetro } from './constants.js';
-import { warnClosedStops } from './courseCalendar.js';
+import { fitStaysToClosing, fixClosedStops, warnClosedStops } from './closedStops.js';
 
 /**
  * 2026-10-26 운영자 승인: 도착 휴식일 여부 — **요청 입력**으로만 계산(모델이 쓴 Day1 city 무관).
@@ -127,6 +127,11 @@ export async function runRouteEnrichment(itinerary, ctx) {
     // 2026-10-24 재방문 정책: 식이 손님 반복 식당 정규화 입력(없으면 no-op).
     dietPrefs, avoidStopNames,
   } = ctx;
+
+  // ── 2026-12-26: 그날 쉬는 곳·없어진 곳을 길찾기 전에 고친다 — 이동 안내·시각·교통비가 고친 순서로 계산된다. HTTP·Inngest 둘 다 지난다.
+  fixClosedStops(itinerary, {
+    startDate: body?.date || body?.startDate, area: body?.area || body?.regions?.[0], language, dietPrefs: dietPrefs || [], foodIndex: await loadFoodIndex().catch(() => []),
+  });
 
   // ── 2026-12-07 (운영자 "기본 길과 같게"): legacy 여러 날 여행은 출국 컷을 길찾기 **전**에 — blockMode(expand 안 컷)와 같은 순서.
   //   길찾기 뒤에만 자르면 ① 마지막 날 밤 식당 + 고정 공항 구간이 자정을 넘겨 422(ROUTE_DAY_INFEASIBLE)
@@ -361,6 +366,8 @@ export function trackRemovedStops(itinerary) {
  */
 export function applyBackfillsAndTmoney(itinerary, ctx) {
   const markRoutesFromRemovedStops = trackRemovedStops(itinerary);
+  // 2026-12-26: 문 닫은 뒤까지 머물지 않게 — end_time 을 채우기 전에.
+  fitStaysToClosing(itinerary, ctx.body?.date || ctx.body?.startDate);
   // ── P112 (2026-05-20): end_time backfill ──────────────────────────────
   // Gemini/RouteAgent 가 일부 stop 에 end_time 안 채우면 UI 가 "15:45-undefined"
   // 류 표시 + PDF/email/voucher downstream 깨짐. start_time + stay_min 으로
@@ -447,7 +454,7 @@ export function applyBackfillsAndTmoney(itinerary, ctx) {
   // 2026-11-02 (운영자 결정 ③ — PR3): 1일 출국일에 출국 활동 마감 때문에 못 넣은 끼니(day.exempt_meals, RouteAgent 기록) → 공항 식사 안내.
   applyDepartureMealNote(itinerary, { language: ctx.language });
 
-  // ── 2026-12-25: 그날 쉬거나 없어진 곳이 남았으면 운영자 경고(막지 않는다 — 긴 지시문 경로의 유일한 확인).
+  // ── 2026-12-25: 그날 쉬거나 없어진 곳이 남았으면 운영자 경고(고치는 일은 길찾기 전 fixClosedStops).
   warnClosedStops(itinerary, ctx.body?.date || ctx.body?.startDate);
 
   // ── T-money 서버 계산 ─────────────────────────────────────────────────
