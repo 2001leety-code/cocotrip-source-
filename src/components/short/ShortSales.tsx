@@ -4,15 +4,15 @@ import type { DailyEntry, RecentEntry, SalesResponse } from '@/pages/AdminSales'
 import { AffiliatePerformance } from '@/components/admin/AffiliatePerformance';
 import { ReadSheet } from '@/components/glance/Sheet';
 import { PagedRows, ShortFacts, ShortNote, ShortRow, ShortTabs } from '@/components/short/ShortParts';
+import { booksRateNote, booksWon, type BooksRate } from '@/lib/booksRate';
 import { money } from '@/lib/controlGlance';
 
 type Tab = 'daily' | 'product' | 'recent' | 'partner';
-const won = (n: number) => `₩${Math.round(n).toLocaleString()}`;
 const dayName = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
 const STATUS: Record<string, string> = { CONFIRMED: '확정', CANCELED: '취소', CANCELLED: '취소', REFUNDED: '환불' };
 
 /** 날마다 막대. 손가락을 대면 그날 금액이 위 줄에 나온다. */
-function Chart({ daily, rate, period }: { daily: DailyEntry[]; rate: number; period: ReactNode }) {
+function Chart({ daily, rate, period }: { daily: DailyEntry[]; rate: BooksRate; period: ReactNode }) {
   const [picked, setPicked] = useState<number | null>(null);
   const at = picked !== null && picked < daily.length ? daily[picked] : null;
   const total = daily.reduce((sum, day) => sum + day.usd, 0);
@@ -27,7 +27,7 @@ function Chart({ daily, rate, period }: { daily: DailyEntry[]; rate: number; per
     <div className="cs-chart">
       <div className="cs-bar">
         <p className="min-w-0 text-[15px] font-semibold text-white" aria-live="polite">{at ? `${dayName(at.date)} ${money(at.usd, 2)}` : `모두 ${money(total, 2)}`}
-          <span className="block text-[13px] font-normal text-slate-400">{at ? `예약 ${at.count}건` : `예약 ${count}건 · 참고 ${won(total * rate)}`}</span></p>
+          <span className="block text-[13px] font-normal text-slate-400">{at ? `예약 ${at.count}건` : `예약 ${count}건${rate ? ` · 참고 ${booksWon(total, rate)}` : ''}`}</span></p>
         {period}
       </div>
       <div className="cs-bars mt-2" role="slider" tabIndex={0} aria-label="날짜 고르기" aria-valuemin={1} aria-valuemax={daily.length} aria-valuenow={picked === null ? daily.length : picked + 1}
@@ -58,7 +58,7 @@ export function ShortSales({ data, labels, period, days, late }: {
   return (
     <>
       <div className="cs-four">
-        {kpis.map((bucket, i) => <div key={labels[i]}><span>{labels[i]} · {bucket.count.toLocaleString()}건</span><b>{money(bucket.usd, 2)}</b><span>{won(bucket.usd * rate)}</span></div>)}
+        {kpis.map((bucket, i) => <div key={labels[i]}><span>{labels[i]} · {bucket.count.toLocaleString()}건</span><b>{money(bucket.usd, 2)}</b><span>{booksWon(bucket.usd, rate)}</span></div>)}
       </div>
       <ShortTabs label="매출 보기" value={tab} onChange={setTab} tabs={[
         { key: 'daily', label: '날마다', count: late ? null : `${data.daily.reduce((all, day) => all + day.count, 0)}건` }, { key: 'product', label: '상품별', count: `${products.length}개` },
@@ -82,7 +82,7 @@ export function ShortSales({ data, labels, period, days, late }: {
       <div className="cs-bar border-t border-white/[0.09]">
         <ShortNote title="매출을 세는 법" label={left ? `${left}은 뺐어요` : '세는 법'}>
           <p>취소를 뺀 예약 기준입니다.{left ? ` ${left}은 매출에서 뺐어요.` : ''} 전체 예약(취소 포함)은 {data.totalBookings.toLocaleString()}건입니다.</p>
-          <p>원화는 참고 환산이고 결제하거나 정산하는 금액이 아닙니다. 적용 환율은 1달러 {rate.toLocaleString('ko-KR')}원이고, 앞서 받아 둔 값이나 정해 둔 최저 환율이 쓰일 수 있습니다.</p>
+          <p>{booksRateNote(rate, data.exchangeRateAt)}. 결제하거나 정산하는 금액이 아닙니다.</p>
         </ShortNote>
         {(tab === 'partner') && period}
       </div>

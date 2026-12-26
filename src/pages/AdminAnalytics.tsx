@@ -15,11 +15,11 @@ import { adminErrorText } from '@/lib/adminErrorText';
 import { readConfirmed, type LiveState } from '@/lib/watchFresh';
 
 // 원화는 **참고 환산** — 매출 화면과 같은 환율만 쓴다(2026-10-23, PR-4).
-//   2026-12-25: 그 값을 /api/exchange-rate(krwPerUsd)에서 받는다. admin-sales 와 같은 함수·같은 하한 정책이라 값은 같고,
+//   2026-12-25: 그 값을 /api/exchange-rate(krwPerUsd)에서 받는다. admin-sales 와 같은 함수(getBooksRate)라 값은 같고,
 //   환율 하나를 받으려고 1년치 예약을 모두 읽던 일이 없어진다.
 //   이전엔 src/lib/exchange-rate.ts 의 USD_TO_KRW(= pricing_spec policy_krw_per_usd || 1350, 고정)를 써서
-//   같은 USD 가 매출 화면과 다른 원화로 보였다. 그 값(getUsdToKrwRaw)은 6시간 캐시·하한 1450·실패 대체값이
-//   적용될 수 있어 "실시간"·"결제와 같은 환율" 이라고 쓰지 않는다. 로딩·실패·비정상 값이면 원화를 지어내지 않고 USD 만.
+//   같은 USD 가 매출 화면과 다른 원화로 보였다. 그 값은 실제로 받은 환율이지만 6시간까지 묵은 것일 수 있어
+//   "실시간"·"결제와 같은 환율" 이라고 쓰지 않는다. 2026-12-26: 하한 1,450원을 없앴다. 로딩·실패·비정상 값이면 원화를 지어내지 않고 USD 만.
 //   결제·환불·정산은 이 화면 값을 쓰지 않는다(표시만). 두 화면은 날짜·제외 기준이 달라 총합 자체는 다를 수 있다.
 
 interface BookingDoc {

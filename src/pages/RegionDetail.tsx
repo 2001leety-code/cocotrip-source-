@@ -15,6 +15,7 @@ import '@/styles/editorial-region.css';
 import '@/lib/creamFonts';
 // The shared cream sheet comes in through cream-browse.css here: region-editorial-shell.test.ts bans one letter pair in this file.
 import '@/styles/cream-browse.css';
+import { PHONE_URL, WHATSAPP_URL } from '@/lib/contact';
 
 // Match the grid in editorial-region.css (breakpoints 900px and 640px).
 const HERO_SIZES = '(min-width: 1200px) 642px, (min-width: 901px) calc(55.5vw - 24px), calc(100vw - 40px)';
@@ -382,11 +383,11 @@ export function RegionDetail() {
                   <Link to="/tours" className={`ec-btn ${plannerCovered ? 'ec-btn-secondary' : 'ec-btn-primary'}`}>
                     {copy.browseTours}
                   </Link>
-                  <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer" className="ec-btn ec-btn-secondary">
+                  <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="ec-btn ec-btn-secondary">
                     <MessageCircle aria-hidden />
                     {t.regionDetail?.whatsappCta || 'WhatsApp'}
                   </a>
-                  <a href="tel:+821087140611" className="region-editorial-phone ec-btn ec-btn-quiet">
+                  <a href={PHONE_URL} className="region-editorial-phone ec-btn ec-btn-quiet">
                     <Phone aria-hidden />
                     {copy.phone}
                   </a>

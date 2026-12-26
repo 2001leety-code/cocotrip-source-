@@ -30,6 +30,7 @@ import { customerPickupLabel, customerDropoffLabel } from './_shared/place-label
 import { isNoRideBooking, isAirportBooking, isMeetingPointBooking, MEETING_POINT, MEETING_POINT_VOUCHER_NOTE, MEETING_POINT_VOUCHER_READY, MEETING_POINT_VOUCHER_DRIVER } from './_shared/booking-details.js';
 import { concertVanGuestRows, isConcertVanReturn } from './_shared/concert-van.js';
 import { pdfFontFamily, pdfLang } from './_shared/pdf-fonts.js';
+import { WHATSAPP_DISPLAY } from '../src/lib/contactInfo.js';
 
 const VOUCHER_VEHICLES = new Set(['Hyundai Staria', 'Sprinter', 'Bus']);
 
@@ -246,7 +247,7 @@ function buildVoucherHtml(booking, qrDataUrl) {
   <div class="driver">${driverRows}
     <div class="label"${noRide ? '' : ' style="margin-top:8px;"'}>CocoTrip Support</div>
     <div class="contact">
-      WhatsApp: +82-10-8714-0611<br>
+      WhatsApp: ${WHATSAPP_DISPLAY}<br>
       Email: cocotripkr@gmail.com
     </div>
   </div>
@@ -273,7 +274,7 @@ function buildVoucherHtml(booking, qrDataUrl) {
 
   <div class="footer">
     <span class="brand">COCOTRIPKR</span>
-    <span class="links">cocotripkr.com &nbsp;•&nbsp; cocotripkr@gmail.com &nbsp;•&nbsp; WhatsApp +82-10-8714-0611</span>
+    <span class="links">cocotripkr.com &nbsp;•&nbsp; cocotripkr@gmail.com &nbsp;•&nbsp; WhatsApp ${WHATSAPP_DISPLAY}</span>
     <span class="confirmed">CONFIRMED ✓</span>
   </div>
 </body>

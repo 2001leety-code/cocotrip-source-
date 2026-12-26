@@ -197,7 +197,7 @@ describe('신청과 문의', () => {
 
 describe('배차와 정산', () => {
   const month = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 7);
-  const trip = { tourDate: `${month}-10`, productType: 'charter_dmz', bookerName: '손님', amountUSD: '200', amountKRW: 300000, status: 'CONFIRMED' };
+  const trip = { capturedExchangeRate: 1400, tourDate: `${month}-10`, productType: 'charter_dmz', bookerName: '손님', amountUSD: '200', amountKRW: 300000, status: 'CONFIRMED' };
 
   it('정산: 비용을 못 읽으면 순이익을 말하지 않고 고치기와 엑셀을 잠근다', async () => {
     put('bookings', [trip]);
@@ -223,6 +223,22 @@ describe('배차와 정산', () => {
     fireEvent.click(within(sheet()).getByRole('button', { name: '비용 저장' }));
     await waitFor(() => expect(store.writes).toHaveLength(1));
     expect(store.writes[0][1]).toEqual({ driverFee: 120000, updatedAt: 'now' });
+  });
+
+  it('정산: 환율을 못 받으면 0원이라고 하지 않고, 적어 주면 그때 센다', async () => {
+    put('bookings', [{ ...trip, amountKRW: undefined, capturedExchangeRate: undefined, amountUSD: '200' }]);
+    store.lists.booking_costs = [{ id: 'bookings-0', data: { driverFee: 100000 } }];
+    show(<AdminOpsHub />, '/admin/ops?tab=profit&view=short');
+    expect((await screen.findByText(/환율을 못 받아서/)).textContent).toContain('적어 주세요');
+    expect(screen.getAllByText('환율 필요').length).toBeGreaterThanOrEqual(4);
+    expect(screen.queryByText(/₩0$/)).toBeNull();
+    expect(screen.getByRole('button', { name: '회계 엑셀' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '환율을 못 받았어요' }));
+    fireEvent.change(within(sheet()).getByRole('spinbutton'), { target: { value: '1500' } });
+    fireEvent.click(within(sheet()).getByRole('button', { name: '닫기' }));
+    expect(screen.getAllByText('+₩200,000').length).toBeGreaterThan(0);
+    expect(screen.queryByText('환율 필요')).toBeNull();
+    expect(screen.getByRole('button', { name: '회계 엑셀' })).toBeEnabled();
   });
 
   it('정산: 예약을 못 읽으면 비용 합계도 0원이라고 하지 않는다', async () => {

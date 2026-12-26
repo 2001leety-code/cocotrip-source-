@@ -6,7 +6,7 @@ import { StaleNote } from '@/components/admin/StaleNote';
 import { ReadSheet } from '@/components/glance/Sheet';
 import { PagedRows, ShortFacts, ShortNote, ShortRow, ShortTabs, ShortWarn } from '@/components/short/ShortParts';
 import { money, productName } from '@/lib/controlGlance';
-import type { CostRow } from '@/lib/profitSettlement';
+import { needsRate, type CostRow } from '@/lib/profitSettlement';
 import type { LiveState } from '@/lib/watchFresh';
 
 type Row = BookingRow & CostRow & { revenueKRW: number; netProfit: number; margin: number };
@@ -15,10 +15,13 @@ const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '-' : ''}₩${Math.abs(Ma
 const COSTS: [keyof CostRow, string][] = [['overtimeKRW', '손님께 더 받은 추가 요금'], ['driverFee', '기사비'], ['fuelCost', '유류'], ['tollCost', '톨비'], ['parkingCost', '주차'], ['mealCost', '식비'], ['otherCost', '기타']];
 const known = (state: LiveState, value: string) => (state === 'live' ? value : state === 'failed' ? '확인 실패' : '확인 중');
 
+const RATE = '환율 필요';
+
 /** 정산 짧게 보기: 네 숫자는 늘 보이고, 예약은 한 줄씩. 비용을 고치는 칸은 그 예약의 창에서만 열린다. */
-export function ShortProfit({ month, onMonth, loading, rows, bookingState, costState, allState, problem, onRetry, totals, rate, onRate, live, exportButton, editing }: {
+export function ShortProfit({ month, onMonth, loading, rows, bookingState, costState, allState, problem, onRetry, totals, rate, rateWord, wonUnknown, askRate, onRate, exportButton, editing }: {
   month: string; onMonth: (step: number) => void; loading: boolean; rows: Row[]; bookingState: LiveState; costState: LiveState; allState: LiveState; problem: string | null; onRetry: () => void;
-  totals: { revenue: number; cost: number; profit: number; margin: number }; rate: number; onRate: (rate: number) => void; live: boolean; exportButton: ReactNode;
+  totals: { revenue: number; cost: number; profit: number; margin: number }; /** 실제로 받은 환율. 0 = 모름 */ rate: number; rateWord: string;
+  /** 환율이 없어 원화로 셀 수 없는 예약이 있다. 0원이나 지어낸 값을 보이지 않는다. */ wonUnknown: boolean; /** 직접 적어 주셔야 한다 */ askRate: boolean; onRate: (rate: number) => void; exportButton: ReactNode;
   editing: { /** 센 값이 아니라 저장된 값. 고치는 칸은 이것을 쓴다. */ saved: (id: string) => CostRow; id: string | null; draft: Partial<CostRow>; saving: boolean; start: (id: string) => void; change: (key: keyof CostRow, before: number, value: number) => void; save: (id: string) => Promise<void>; stop: () => void };
 }) {
   const [tab, setTab] = useState<'rows' | 'costs'>('rows');
@@ -26,6 +29,7 @@ export function ShortProfit({ month, onMonth, loading, rows, bookingState, costS
   const open = rows.find((row) => row.bookingId === openId);
   const sums = COSTS.map(([key, name]) => ({ key, name, sum: rows.reduce((all, row) => all + row[key], 0) }));
   const most = Math.max(1, ...sums.map((item) => item.sum));
+  const blind = (row: Row) => !(rate > 0) && needsRate(row);
   const close = () => { setOpenId(null); editing.stop(); };
   return (
     <>
@@ -38,18 +42,19 @@ export function ShortProfit({ month, onMonth, loading, rows, bookingState, costS
         {exportButton}
       </div>
       {problem && <ShortWarn onRetry={onRetry}>{problem}</ShortWarn>}
+      {askRate && <ShortWarn>환율을 못 받아서 원화로 못 센 예약이 있어요. 맨 아래 환율을 눌러 적어 주세요.</ShortWarn>}
       <StaleNote state={problem ? 'failed' : bookingState} hasOld={!loading} />
       <div className="cs-four border-t border-white/[0.12]">
-        <div><span>매출</span><b>{known(bookingState, won(totals.revenue))}</b></div>
+        <div><span>매출</span><b>{wonUnknown ? RATE : known(bookingState, won(totals.revenue))}</b></div>
         <div><span>비용</span><b>{known(allState, won(totals.cost))}</b></div>
-        <div><span>순이익</span><b className={allState === 'live' && totals.profit < 0 ? 'is-minus' : ''}>{known(allState, signed(totals.profit))}</b></div>
-        <div><span>평균 마진</span><b>{known(allState, `${totals.margin}%`)}</b></div>
+        <div><span>순이익</span><b className={!wonUnknown && allState === 'live' && totals.profit < 0 ? 'is-minus' : ''}>{wonUnknown ? RATE : known(allState, signed(totals.profit))}</b></div>
+        <div><span>평균 마진</span><b>{wonUnknown ? RATE : known(allState, `${totals.margin}%`)}</b></div>
       </div>
       <ShortTabs label="정산 보기" value={tab} onChange={setTab} tabs={[{ key: 'rows', label: `예약 ${known(bookingState, `${rows.length}건`)}` }, { key: 'costs', label: '비용 합계' }]} />
       {tab === 'rows' && (
         <PagedRows label="이달 예약" items={rows} keyOf={(row) => row.bookingId} empty={bookingState === 'live' ? `${Number(month.slice(5, 7))}월에는 예약이 없어요.` : bookingState === 'failed' ? '못 읽었어요.' : '예약을 확인하는 중이에요.'} render={(row) => (
-          <ShortRow when={row.date ? `${Number(row.date.slice(5, 7))}/${Number(row.date.slice(8, 10))}` : '날짜\n없음'} title={productName(row.tourName)} sub={row.closed ? `${row.customer} · 취소·환불, 비용만` : `${row.customer} · 받은 돈 ${won(row.revenueKRW)}`}
-            value={known(costState, signed(row.netProfit))} word={costState === 'live' ? `마진 ${row.margin}%` : undefined} tone={row.margin >= 20 ? 'quiet' : 'bad'} onOpen={() => setOpenId(row.bookingId)} />
+          <ShortRow when={row.date ? `${Number(row.date.slice(5, 7))}/${Number(row.date.slice(8, 10))}` : '날짜\n없음'} title={productName(row.tourName)} sub={row.closed ? `${row.customer} · 취소·환불, 비용만` : `${row.customer} · 받은 돈 ${blind(row) ? money(row.tourPriceUSD, 2) : won(row.revenueKRW)}`}
+            value={blind(row) ? RATE : known(costState, signed(row.netProfit))} word={costState === 'live' && !blind(row) ? `마진 ${row.margin}%` : undefined} tone={row.margin >= 20 ? 'quiet' : 'bad'} onOpen={() => setOpenId(row.bookingId)} />
         )} />
       )}
       {tab === 'costs' && (
@@ -58,16 +63,16 @@ export function ShortProfit({ month, onMonth, loading, rows, bookingState, costS
         )} />
       )}
       <div className="cs-bar border-t border-white/[0.09]">
-        <ShortNote title="환율과 계산" label={`1달러 ${rate.toLocaleString('ko-KR')}원${live ? ' (실시간)' : ''}`}>
+        <ShortNote title="환율과 계산" label={rateWord}>
           <p>결제한 날의 원화 금액이나 환율이 적혀 있으면 그것을 쓰고, 없는 옛 예약에만 아래 환율을 씁니다.</p>
-          <label className="mt-3 flex min-h-[44px] items-center justify-between gap-3"><span>1달러에 몇 원</span><input type="number" inputMode="numeric" className="cs-field" value={rate} onChange={(event) => onRate(Number(event.target.value))} /></label>
+          <label className="mt-3 flex min-h-[44px] items-center justify-between gap-3"><span>1달러에 몇 원</span><input type="number" inputMode="numeric" className="cs-field" value={rate || ''} onChange={(event) => onRate(Number(event.target.value))} /></label>
           <p>회계 엑셀은 세무사께 드리는 자료입니다. 거래한 날 환율로 만들고, 비용을 확인하지 못한 동안은 만들 수 없습니다.</p>
         </ShortNote>
       </div>
       {open && (
         <ReadSheet title={productName(open.tourName)} onClose={close}>
           {open.closed && <p className="pb-3 text-sm font-semibold text-amber-200">취소·환불: 매출 0원, 적어 둔 비용만</p>}
-          <ShortFacts rows={editing.id === open.bookingId ? [['손님', `${open.customer} · ${open.date}`]] : [['이용일', open.date], ['손님', open.customer], ['예약번호', open.bookingId], ['받은 돈', `${won(open.revenueKRW)} (${money(open.tourPriceUSD, 2)})`], ['순이익', known(costState, `${signed(open.netProfit)} · 마진 ${open.margin}%`)]]} />
+          <ShortFacts rows={editing.id === open.bookingId ? [['손님', `${open.customer} · ${open.date}`]] : [['이용일', open.date], ['손님', open.customer], ['예약번호', open.bookingId], ['받은 돈', blind(open) ? money(open.tourPriceUSD, 2) : `${won(open.revenueKRW)} (${money(open.tourPriceUSD, 2)})`], ['순이익', blind(open) ? RATE : known(costState, `${signed(open.netProfit)} · 마진 ${open.margin}%`)]]} />
           {editing.id === open.bookingId ? (
             <form onSubmit={(event) => { event.preventDefault(); void editing.save(open.bookingId); }}>
               {COSTS.map(([key, name]) => (

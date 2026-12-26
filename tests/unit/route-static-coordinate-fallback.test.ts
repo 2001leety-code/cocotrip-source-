@@ -56,7 +56,7 @@ describe('Google fallback 제거 후 static/Naver 좌표 연속성', () => {
       durationDays: 1,
       language: 'ko',
       area: 'seoul',
-      startDate: '2026-09-01',
+      startDate: '2026-09-02', // 수요일 — 경복궁은 화요일에 쉰다
     });
 
     expect(itinerary.days[0].stops[0]).toMatchObject({
@@ -116,7 +116,7 @@ describe('Google fallback 제거 후 static/Naver 좌표 연속성', () => {
         durationDays: 1,
         language: 'ko',
         regions: ['seoul'],
-        startDate: '2026-09-01',
+        startDate: '2026-09-02', // 수요일 — 경복궁은 화요일에 쉰다
       },
     );
 

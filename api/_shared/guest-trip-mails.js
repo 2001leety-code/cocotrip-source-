@@ -14,8 +14,9 @@ import { bookingPickupTime } from './pickup-time.js';
 import { isMeetingPointBooking, MEETING_POINT, MEETING_POINT_TIME } from './booking-details.js';
 import { concertVanGuestRows, isConcertVanReturn } from './concert-van.js';
 import { romanizeHangulMechanical } from '../_transit_localization.js';
+import { WHATSAPP_DISPLAY, WHATSAPP_URL } from '../../src/lib/contactInfo.js';
 
-const WHATSAPP = { href: 'https://wa.me/821087140611', text: '+82-10-8714-0611' };
+const WHATSAPP = { href: WHATSAPP_URL, text: WHATSAPP_DISPLAY };
 const EMAIL = 'cocotripkr@gmail.com';
 
 const COPY = {

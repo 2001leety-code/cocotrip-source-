@@ -50,6 +50,7 @@ import '@/styles/editorial-charter-funnel.css';
 import { CONCERT_VAN_ON } from '@/lib/concertVanFlag';
 import '@/styles/cream-page.css';
 import '@/styles/cream-charter-funnel.css';
+import { WHATSAPP_URL } from '@/lib/contact';
 
 // Our own van, cut above the number plate (public/page-heads/ASSET-SOURCES.md).
 const CHARTER_HEAD_PHOTO: HeadPhoto = {
@@ -390,7 +391,7 @@ function PaymentPanel({
     charterAddOnMemo(state.options) +
     (askToBook ? `\n화면에 보인 예상 요금: ₩${estimateKRW!.toLocaleString('ko-KR')}` : '')
   );
-  const waUrl = `https://wa.me/821087140611?text=${waText}`;
+  const waUrl = `${WHATSAPP_URL}?text=${waText}`;
 
   return (
     <div className="charter-funnel-payment max-w-xl mx-auto py-4"

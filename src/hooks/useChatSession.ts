@@ -5,6 +5,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { Language } from '@/i18n';
 import { useAuth } from '@/hooks/useAuth';
+import { WHATSAPP_DISPLAY } from '@/lib/contact';
 
 export interface ChatMessage {
   id: string;
@@ -133,34 +134,34 @@ export const FAQ_QUICK_REPLIES: Record<Language, { id: string; label: string; q:
 const CHAT_ERROR_TEXT: Record<Language, { rateLimitUser: string; rateLimitDaily: string; guestDaily: string; authRequired: string; connectionError: string; generic: string }> = {
   ko: {
     rateLimitUser: '메시지를 너무 빠르게 보내고 있어요. 잠시 후 다시 시도해 주세요.',
-    rateLimitDaily: '오늘 문의 한도에 도달했습니다. WhatsApp으로 연락해 주세요: +82-10-8714-0611',
+    rateLimitDaily: `오늘 문의 한도에 도달했습니다. WhatsApp으로 연락해 주세요: ${WHATSAPP_DISPLAY}`,
     guestDaily: '무료 문의 한도에 도달했습니다. 로그인하면 계속 대화할 수 있어요.',
     authRequired: '로그인 후 채팅을 이용하실 수 있습니다.',
-    connectionError: '연결 오류가 발생했습니다. WhatsApp으로 문의해 주세요: +82-10-8714-0611',
+    connectionError: `연결 오류가 발생했습니다. WhatsApp으로 문의해 주세요: ${WHATSAPP_DISPLAY}`,
     generic: '일시적인 오류가 발생했습니다. 다시 시도해 주세요.',
   },
   en: {
     rateLimitUser: 'You are sending messages too quickly. Please wait a few minutes.',
-    rateLimitDaily: 'Daily limit reached. Please contact us via WhatsApp: +82-10-8714-0611',
+    rateLimitDaily: `Daily limit reached. Please contact us via WhatsApp: ${WHATSAPP_DISPLAY}`,
     guestDaily: 'Free guest limit reached. Sign in to keep chatting.',
     authRequired: 'Please sign in to continue chatting.',
-    connectionError: 'Connection error. Please try WhatsApp: +82-10-8714-0611',
+    connectionError: `Connection error. Please try WhatsApp: ${WHATSAPP_DISPLAY}`,
     generic: 'Sorry, something went wrong. Please try again.',
   },
   ja: {
     rateLimitUser: 'メッセージの送信が速すぎます。少し待ってから再試行してください。',
-    rateLimitDaily: '本日の問い合わせ上限に達しました。WhatsAppでご連絡ください: +82-10-8714-0611',
+    rateLimitDaily: `本日の問い合わせ上限に達しました。WhatsAppでご連絡ください: ${WHATSAPP_DISPLAY}`,
     guestDaily: '無料の問い合わせ上限に達しました。ログインすると続けられます。',
     authRequired: 'チャットを利用するにはログインが必要です。',
-    connectionError: '接続エラーが発生しました。WhatsAppでお問い合わせください: +82-10-8714-0611',
+    connectionError: `接続エラーが発生しました。WhatsAppでお問い合わせください: ${WHATSAPP_DISPLAY}`,
     generic: '一時的なエラーが発生しました。もう一度お試しください。',
   },
   zh: {
     rateLimitUser: '您发送消息太快了，请稍候再试。',
-    rateLimitDaily: '今日咨询次数已达上限，请通过WhatsApp联系我们: +82-10-8714-0611',
+    rateLimitDaily: `今日咨询次数已达上限，请通过WhatsApp联系我们: ${WHATSAPP_DISPLAY}`,
     guestDaily: '免费咨询次数已用完，登录后可继续对话。',
     authRequired: '请登录后使用聊天功能。',
-    connectionError: '连接错误，请通过WhatsApp联系我们: +82-10-8714-0611',
+    connectionError: `连接错误，请通过WhatsApp联系我们: ${WHATSAPP_DISPLAY}`,
     generic: '发生了临时错误，请重试。',
   },
 };

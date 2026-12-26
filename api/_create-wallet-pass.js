@@ -32,6 +32,7 @@ import { customerServiceLabel } from './_shared/customer-labels.js';
 import { isCustomEstimateProduct } from './_shared/pricing.js';
 import { RECONCILIATION_NOTICE } from './_shared/estimate-consent.js';
 import { sheetsCredentials } from './_google-sheets.js';
+import { WHATSAPP_DISPLAY } from '../src/lib/contactInfo.js';
 
 function base64url(input) {
   return Buffer.from(input).toString('base64')
@@ -69,7 +70,7 @@ function buildWalletPassPayload(issuerId, classId, booking) {
     { id: 'ref',     header: 'Booking Ref',  body: booking.bookingRef },
     { id: 'service', header: 'Service',       body: customerServiceLabel(booking, 'en') },
     { id: 'pax',     header: 'Party Size',   body: `${booking.paxCount || 1} person(s)` },
-    { id: 'contact', header: 'CocoTripKR WhatsApp', body: '+82-10-8714-0611' },
+    { id: 'contact', header: 'CocoTripKR WhatsApp', body: WHATSAPP_DISPLAY },
   ];
 
   // 추정가 정산 안내 모듈 (charter_custom_estimate 표식 또는 상품 코드일 때 주입 — 2026-12-14 web-10-12: 예약 문서 꼴도)
