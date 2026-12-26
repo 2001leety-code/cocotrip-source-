@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   mail: vi.fn<(mail: any) => Promise<any>>(async () => undefined),
   seat: vi.fn<(args: any) => Promise<any>>(async () => ({ ok: true, released: true })),
   sentry: vi.fn(async () => undefined),
+  driver: vi.fn<(args: any) => Promise<void>>(async () => undefined),
   member: vi.fn<(uid: string) => Promise<any>>(async () => ({ email: 'member@example.invalid', emailVerified: true })),
 }));
 vi.mock('firebase-admin/firestore', () => ({ FieldValue: FakeFieldValue }));
@@ -29,6 +30,7 @@ vi.mock('../../api/_shared/operator-alerts.js', () => ({ notifyOperator: vi.fn(a
 vi.mock('../../api/_send-email.js', () => ({ sendEmail: h.mail }));
 vi.mock('../../api/_shared/slot-capacity.js', () => ({ releaseSlotForCanceledOrder: h.seat }));
 vi.mock('../../api/_shared/sentry.js', () => ({ captureError: h.sentry }));
+vi.mock('../../api/_shared/driver-change-notice.js', () => ({ tellDriverOfChange: h.driver }));
 
 const { default: cancel } = await import('../../api/cancelBooking.js') as any;
 const { applyRefundStatusEvent } = await import('../../api/_shared/refund-ledger.js') as any;
@@ -620,6 +622,32 @@ describe('손님에게 거짓말하지 않는다', () => {
     expect(booking()).toMatchObject({ status: 'CANCELING', refundOpen: true });
     expect(await runSweep(5)).toEqual({ finished: 1 });
     expect(paypal.paidOut()).toBe(100);
+  });
+});
+
+describe('가기로 한 기사님께 취소 알리기', () => {
+  it.each<[string, Reply]>([['환불은 됐는데 답만 끊김', 'timeout-after'], ['환불이 안 나가 다시 보냄', 'timeout-before']])('%s: 취소 화면은 아직 알리지 않고, 스윕이 취소를 적은 뒤 한 번 알린다', async (_n, reply) => {
+    paypal.replies = [reply];
+    let statusWhenTold = '';
+    h.driver.mockImplementation(async () => { statusWhenTold = booking().status; });
+    expect((await askCancel()).status).toBe(202);
+    expect(h.driver).not.toHaveBeenCalled();
+    h.mail.mockRejectedValueOnce(Object.assign(new Error('x'), { preSend: true })); // 메일이 한 번 막혀 다음 실행까지 열려 있다
+    await runSweep(5);
+    expect(h.driver).toHaveBeenCalledTimes(1);
+    expect(h.driver).toHaveBeenCalledWith({ db: h.db, bookingID: ID });
+    expect(statusWhenTold).toBe('CANCELED');
+    await runSweep(10);
+    expect(booking().refundOpen).toBe(false);
+    expect(h.driver).toHaveBeenCalledTimes(1);
+  });
+
+  it('환불이 거절됐으면 알리지 않는다', async () => {
+    paypal.replies = ['timeout-before', 'refused', 'refused', 'refused', 'refused', 'refused', 'refused'];
+    await askCancel();
+    for (const minute of [5, 10, 21]) await runSweep(minute);
+    expect(booking().status).toBe('REFUND_FAILED');
+    expect(h.driver).not.toHaveBeenCalled();
   });
 });
 

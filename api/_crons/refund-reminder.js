@@ -26,6 +26,8 @@ import { customerServiceLabel } from '../_shared/customer-labels.js';
 import { customerPickupLabel } from '../_shared/place-labels.js';
 import { isMeetingPointBooking, MEETING_POINT } from '../_shared/booking-details.js';
 import { asGuestSees } from '../_shared/refund-request.js';
+import { isCancelledByAdmin } from '../_shared/admin-cancelled.js';
+import { sendHandEnteredReminders } from '../_shared/manual-booking-reminder.js';
 
 // ── Firebase Admin 초기화 (daily-report.js 패턴 — FIREBASE_* / GOOGLE_SERVICE_ACCOUNT_KEY fallback) ──
 async function getDb() {
@@ -316,10 +318,12 @@ const refundReminderTask = async (dryRun = false) => {
   let suppressedCount = 0, emailNotification = null, operatorNotification = null;
   let skippedCount = 0;
   let errorCount = 0;
+  let cancelledCount = 0;
   const matched = [];
 
   for (const doc of snap.docs) {
-    const b = doc.data();
+    let b = doc.data();
+    if (isCancelledByAdmin(b)) { cancelledCount++; continue; } // 관리자 캘린더에서 취소한 예약에는 보내지 않는다
     matched.push({ id: doc.id, ref: b.bookingRef, email: b.payerEmail, sent: !!b.freeCancelReminderSent });
 
     if (b.freeCancelReminderSent || asGuestSees(b).status !== 'CONFIRMED') { // 취소를 눌러 두고 기다리는 손님에게 "아직 취소할 수 있다"고 하지 않는다
@@ -338,6 +342,11 @@ const refundReminderTask = async (dryRun = false) => {
     if (dryRun) continue;
 
     try {
+      // 앞 손님들께 보내는 사이 취소·변경됐을 수 있다. 보내기 바로 전에 다시 읽는다.
+      const now = await doc.ref.get();
+      b = (now.exists && now.data()) || {};
+      if (asGuestSees(b).status !== 'CONFIRMED' || b.tourDate !== target || isCancelledByAdmin(b)) { cancelledCount++; continue; }
+      if (b.freeCancelReminderSent || !b.payerEmail) { skippedCount++; continue; }
       // 2026-12-13: 결제 때 저장한 손님 화면 언어가 먼저(없을 때만 이름·메일로 짐작).
       const lang = ['ko', 'en', 'ja', 'zh'].includes(b.language) ? b.language : detectLanguage(b.payerEmail, b.payerName || '');
       const email = buildReminderEmail(b, lang);
@@ -363,9 +372,13 @@ const refundReminderTask = async (dryRun = false) => {
     operatorNotification = await sendOperatorSummary({ targetDate: target, sentCount, skippedCount, errorCount });
   }
 
+  // 손으로 넣은 예약(꺼져 있으면 null). 여기서 실패해도 위에서 끝난 일의 답은 그대로다.
+  const handEntered = await sendHandEnteredReminders({ db, FieldValue, targetDate: target, languageOf: detectLanguage, dryRun })
+    .catch((err) => { console.error('[refund-reminder] hand-entered failed:', err.message); return { error: true }; });
+
   return {
     statusCode: 200,
-    body: { dryRun, targetDate: target, totalMatched: snap.size, sentCount, skippedCount, errorCount, matched, ...(suppressedCount > 0 ? { suppressedCount, emailNotification } : {}), ...(operatorNotification && isNotificationSuppressed(operatorNotification) ? { operatorNotification } : {}) },
+    body: { dryRun, targetDate: target, totalMatched: snap.size, sentCount, skippedCount, errorCount, cancelledCount, matched, ...(handEntered ? { handEntered } : {}), ...(suppressedCount > 0 ? { suppressedCount, emailNotification } : {}), ...(operatorNotification && isNotificationSuppressed(operatorNotification) ? { operatorNotification } : {}) },
   };
 };
 

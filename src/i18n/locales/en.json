@@ -1799,8 +1799,7 @@
       "successTitle": "Report received",
       "successBody": "Thanks for your feedback. We will review and improve.",
       "closeBtn": "Close",
-      "errorPrefix": "Error",
-      "duplicateError": "You've already reported this plan within the last 24 hours."
+      "errorPrefix": "Error"
     },
     "ui": {
       "whyChose": "Why this for you",

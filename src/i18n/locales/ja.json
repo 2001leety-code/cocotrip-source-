@@ -1799,8 +1799,7 @@
       "successTitle": "報告を受け付けました",
       "successBody": "ご意見ありがとうございます。確認してプラン改善に反映します。",
       "closeBtn": "閉じる",
-      "errorPrefix": "エラー",
-      "duplicateError": "24時間以内に同じプランを既に報告されました。"
+      "errorPrefix": "エラー"
     },
     "ui": {
       "whyChose": "なぜここを選んだか",

@@ -18,6 +18,7 @@ import { isNotificationSuppressed, isPreviewSuppressed, operatorSuppressedReceip
 import { Buffer } from 'buffer';
 import { sendEmail } from '../_send-email.js';
 import { sendPlainOperatorAlert } from '../_shared/notify.js';
+import { isCancelledByAdmin } from '../_shared/admin-cancelled.js';
 
 async function getDb() {
   if (process.env.VERCEL_ENV === 'preview') {
@@ -67,9 +68,10 @@ export function reviewTargetDateKST(nowReal = new Date()) {
   return kst.toISOString().slice(0, 10);
 }
 
-/** 리뷰 요청 대상 자격: CONFIRMED + tourDate==대상 + 미발송 + 이메일 있음. */
+/** 리뷰 요청 대상 자격: CONFIRMED(관리자 취소 아님) + tourDate==대상 + 미발송 + 이메일 있음. */
 export function qualifiesForReview(b, targetDate) {
   if (!b || b.status !== 'CONFIRMED') return false;
+  if (isCancelledByAdmin(b)) return false; // 관리자 캘린더에서 취소한 예약 — status 는 CONFIRMED 로 남아 있다
   if (b.tourDate !== targetDate) return false;
   if (b.reviewRequestSent) return false;
   if (b.seatUnconfirmed === true || b.checksPending === true) return false; // 확정하지 않은 예약
@@ -168,11 +170,15 @@ const reviewRequestTask = async (dryRunArg = false) => {
   let suppressedCount = 0, emailNotification = null, operatorNotification = null;
   const matched = [];
   for (const doc of snap.docs) {
-    const b = doc.data();
+    let b = doc.data();
     if (!qualifiesForReview(b, target)) { skippedCount++; continue; }
     matched.push({ id: doc.id, ref: b.bookingRef, email: b.payerEmail });
     if (dryRun) continue;
     try {
+      // 앞 손님들께 보내는 사이 취소됐을 수 있다. 보내기 바로 전에 다시 읽는다.
+      const now = await doc.ref.get();
+      b = now.exists ? now.data() : null;
+      if (!qualifiesForReview(b, target)) { skippedCount++; continue; }
       // 2026-12-13: 결제 때 저장한 손님 화면 언어가 먼저(없을 때만 이름·메일로 짐작 — refund-reminder 와 같은 줄).
       const lang = ['ko', 'en', 'ja', 'zh'].includes(b.language) ? b.language : detectLanguage(b.payerEmail, b.payerName || '');
       const email = buildReviewEmail(b, lang);

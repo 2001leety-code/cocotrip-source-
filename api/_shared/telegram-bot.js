@@ -29,7 +29,7 @@ export async function callBot(botToken, method, payload) {
   const data = await res.json();
   if (!data.ok) {
     console.error(`[telegram-bot] ${method} failed:`, data);
-    throw new Error(`Telegram ${method} failed: ${data.description || 'unknown'}`);
+    throw Object.assign(new Error(`Telegram ${method} failed: ${data.description || 'unknown'}`), { telegramCode: Number(data.error_code) || 0 });
   }
   return data;
 }

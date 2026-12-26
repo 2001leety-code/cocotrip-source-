@@ -24,6 +24,7 @@ import { throttledTelegramAlert } from '../_shared/telegram-throttle.js';
 import { paymentAlertText } from '../_shared/payment-alert-text.js';
 import { productDisplayLabel } from '../_shared/pricing.js';
 import { notify } from '../_shared/notify.js';
+import { tellDriverOfChange } from '../_shared/driver-change-notice.js';
 import { captureError } from '../_shared/sentry.js';
 import { buildManualPaymentEmail } from '../_shared/manual-payment-emails.js';
 import { sendEmail } from '../_send-email.js';
@@ -372,6 +373,8 @@ async function afterRefund({ db, ref, id, booking, nowMs }) {
     }
   }
   if (!done.noticed && await sendCanceledNotice({ id, booking: current, request, pending })) await mark('noticed');
+  // 가기로 한 기사님께(driver_change_notice_enabled). 평소 취소는 취소 화면이 알리지만, 답이 끊긴 취소는 여기서 처음 끝난다. 이미 알렸으면 또 가지 않는다.
+  if (request.driverTold !== true) { await tellDriverOfChange({ db, bookingID: id }); await mark('driverTold'); }
   if (!pending && !done.mailed && await sendRefundMail({ ref, id, booking: current, request })) await mark('mailed');
 
   if (!pending && done.seatDone && done.noticed && done.mailed) { await ref.update({ refundOpen: false }); return 'finished'; }

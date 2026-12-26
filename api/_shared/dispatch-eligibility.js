@@ -5,7 +5,7 @@
  * 손님 연락처까지 보였다(2026-12-23 검토). 텔레그램 수락 트랜잭션이 예약과 배차 문서를 읽은 직후에 부른다.
  */
 
-import { FULL_REFUND_RATIO } from './refund-ledger.js';
+import { partlyRefundedByAdmin } from './admin-cancelled.js';
 
 /** 운행이 없는 예약 상태. 일부 환불(PARTIALLY_REFUNDED)은 운행한다. 결과를 모르는 환불은 운행으로 보지 않는다. */
 const STOPPED = new Set(['CANCELED', 'CANCELLED', 'REFUNDED', 'REFUND_PENDING', 'REFUND_UNKNOWN', 'REFUND_FAILED']);
@@ -19,19 +19,6 @@ function millis(value) {
   if (typeof value.toMillis === 'function') return value.toMillis();
   const n = value instanceof Date ? value.getTime() : Number(value);
   return Number.isFinite(n) ? n : null;
-}
-
-const positive = (value) => (Number(value) > 0 ? Number(value) : 0);
-/**
- * 관리자 화면의 환불(mark-refunded)은 일부만 돌려줘도 상태를 REFUNDED 로 적는다(admin-booking-action.js — 좌석도 그대로 둔다).
- * 관리자가 금액을 적은 환불이고 돌려준 돈이 낸 돈보다 분명히 적을 때만 운행하는 예약으로 본다. 모르면 전액 환불로 본다.
- */
-function partlyRefundedByAdmin(booking) {
-  if (code(booking.status) !== 'REFUNDED' || !booking.refundedByAdminUid) return false;
-  const paidUSD = positive(booking.amountUSD);
-  const backUSD = positive(booking.refundedUSDTotal); // PayPal 알림이 뒤따라 적는 누계 — 있으면 이쪽이 정확하다
-  const [paid, back] = paidUSD && backUSD ? [paidUSD, backUSD] : [positive(booking.amountKRW), positive(booking.refundedKRW)];
-  return paid > 0 && back > 0 && back < paid * FULL_REFUND_RATIO;
 }
 
 /** 요청을 닫지 않는 까닭 — 잠시 뒤 다시 누르면 된다. */

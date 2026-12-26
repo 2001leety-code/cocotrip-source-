@@ -3,6 +3,7 @@
  * 챗봇은 여기 문장을 사람 확인 없이 손님에게 바로 보낸다. 한 곳을 고치면 셋이 함께 바뀐다.
  *
  * 고치는 법: 한 항목 = 사실 하나. ko·en 과 support-manual-ja-zh.js 의 ja·zh 를 함께 고친다. AI 는 en 을 읽고 고른다.
+ *  - 더하는 답은 support-manual-more.js 에 네 언어를 한 줄로 쓴다. 근거와 읽은 날(checked), 다시 읽을 날(recheck), 저절로 빠지는 날(until)을 함께 적는다.
  *  - 정했지만 화면에 아직 없는 일은 support-manual-next.js 에 둔다. 화면이 바뀌는 PR 에서 켠다.
  *  - 금액·할증·마감 숫자는 적지 않는다. {krw:…} {usd:…} {num:…} 칸이 가격표(api/_pricing_spec.json)와 booking-cutoff.js 를 읽는다.
  *  - ko, en 과 support-manual-ja-zh.js 의 글은 손님에게 나가는 문장 그대로다. AI 는 번호만 고르고 글을 쓰지 않는다(support-manual-draft.js).
@@ -16,12 +17,13 @@ import { CHARTER_VEHICLE_CUTOFF_HOURS, CONCERT_VAN_CUTOFF_HOURS, TOUR_CUTOFF_HOU
 import { loadInquiryPricingSpec } from './inquiry-quote.js';
 import { LUGGAGE_MANUAL } from '../../src/lib/luggageAdvice.js';
 import { MANUAL_JA_ZH } from './support-manual-ja-zh.js';
+import { MANUAL_MORE } from './support-manual-more.js';
 import { MANUAL_NEXT } from './support-manual-next.js';
 import { AI_PLANNER_FULL_USD } from './pricing.js';
 
 export const MANUAL_TOPICS = {
   tour: '투어', charter: '차터', airport: '공항 픽업', concert: '공연 밴', vehicle: '차와 짐', payment: '결제',
-  cancel: '취소와 환불', change: '예약 변경', meeting: '만나는 곳', food: '음식', planner: 'AI 플래너', contact: '연락과 회사',
+  cancel: '취소와 환불', change: '예약 변경', meeting: '만나는 곳', food: '음식', planner: 'AI 플래너', contact: '연락과 회사', travel: '한국 여행',
 };
 
 const entry = (id, topic, q, ko, en, src) => ({ id, topic, q, ko, en, src });
@@ -148,9 +150,9 @@ export const SUPPORT_MANUAL = [
 
   // ── 취소와 환불 ──
   entry('CXL-1', 'cancel', '취소하면 환불되나요?', '투어와 차량 예약은 시작 24시간 이상 전(한국 시각)에 취소하시면 전액(100%) 환불됩니다. 시작까지 24시간이 남지 않았거나 손님이 나오지 않으신 경우는 환불되지 않습니다. 다만 날씨, 항공편 취소, 파업, 재해, 질병 같은 긴급한 사정, 공연 취소나 날짜 변경, 저희 쪽 문제가 이유라면 이 규칙으로 정하지 않고, 담당자가 따로 확인한 뒤 답변드리겠습니다.',
-    'For tours and vehicle bookings, cancel 24 hours or more before the start (Korea time) for a full (100%) refund. With less than 24 hours left, or if you do not come, there is no refund. This rule does not decide cases caused by the weather, a cancelled flight, a strike, a disaster, an emergency such as illness, a concert that is cancelled or moved, or a problem on our side: our team checks those one by one and gets back to you.', ['api/_refund-policy.js', 'src/pages/Terms.tsx', '운영자 결정 2026-12-23']),
+    'For tours and vehicle bookings, cancel 24 hours or more before the start (Korea time) for a full (100%) refund. With less than 24 hours left, or if you do not come, there is no refund. This rule does not decide cases caused by the weather, a cancelled flight, a strike, a disaster, an emergency such as illness, a show or concert that is cancelled or moved, or a problem on our side: our team checks those one by one and gets back to you.', ['api/_refund-policy.js', 'src/pages/Terms.tsx', '운영자 결정 2026-12-23']),
   entry('CXL-2', 'cancel', '어떻게 취소하나요?', '투어와 차량 예약은 마이페이지나 메일로 보내 드린 예약 관리 링크에서 취소하실 수 있습니다. 링크는 결제하신 PayPal 계정의 메일로 갑니다. 환불 여부는 시작까지 남은 시간에 따라 다릅니다. 24시간 이상 남았는데 화면에서 취소되지 않거나, 날씨나 항공편 취소, 공연 취소, 긴급한 사정 때문이라면 시작 전에 저희에게 알려 주세요.',
-    'You can cancel a tour or vehicle booking in My Page, or with the booking management link we emailed you. The link goes to the email address of your PayPal account. The refund depends on the time left before the start. If the page does not let you cancel although 24 hours or more remain, or the reason is the weather, a cancelled flight, a cancelled concert or an emergency, please write to us before the start.', ['api/_send-email.js', 'src/pages/BookingManagePage.tsx']),
+    'You can cancel a tour or vehicle booking in My Page, or with the booking management link we emailed you. The link goes to the email address of your PayPal account. The refund depends on the time left before the start. If the page does not let you cancel although 24 hours or more remain, or the reason is the weather, a cancelled flight, a cancelled show or concert, or an emergency, please write to us before the start.', ['api/_send-email.js', 'src/pages/BookingManagePage.tsx']),
   entry('CXL-3', 'cancel', '환불은 언제 들어오나요?', '환불되는 예약은 PayPal로 결제하신 원래 결제 수단으로 7~10영업일 안에 환불금이 돌아갑니다.',
     'When a booking is refunded, the money goes back through PayPal to your original payment method within 7 to 10 business days.', ['src/components/tours/refundPolicyData.ts']),
   entry('CXL-4', 'cancel', '차를 못 구하면요?', '저희가 차량이나 기사를 배정하지 못하면 예약을 취소하고 전액 환불해 드립니다.',
@@ -193,14 +195,16 @@ export const SUPPORT_MANUAL = [
     'We are CocoTrip (주식회사 코코트립), a registered Korean tour operator, registration number 2024-000012. Our registration details are at the bottom of the home page, cocotripkr.com.', ['src/i18n/locales/en.json']),
   entry('INFO-4', 'contact', '비자나 K-ETA 가 필요한가요?', '입국 규정은 국적마다 다르고 바뀝니다. K-ETA는 공식 사이트 www.k-eta.go.kr 에서, 비자는 계신 나라의 한국 대사관이나 영사관에서 확인해 주세요.',
     'Entry rules depend on your nationality and change. Please check K-ETA on its official website, www.k-eta.go.kr, and visas with the Korean embassy or consulate in your country.', ['K-ETA 공식 사이트']),
-  entry('INFO-5', 'contact', 'AI 가 답하나요?', 'WhatsApp과 메일로 드리는 답장은 AI의 도움을 받아 초안을 쓰고, 보내기 전에 직원이 하나하나 읽고 확인합니다. 예약 확인 같은 자동 안내는 시스템이 보냅니다.',
-    'Our WhatsApp and email replies are drafted with the help of AI, and a staff member reads and checks each one before it is sent. Automatic notices, such as a booking confirmation, are sent by our system.', ['api/_shared/whatsapp-draft-suggest.js']),
+  entry('INFO-5', 'contact', 'AI 가 답하나요?', 'WhatsApp 상담에는 AI가 CocoTrip 안내 매뉴얼에 있는 내용으로 바로 답하기도 하며, 그런 답장에는 AI가 보냈다고 표시합니다. 메일 답장은 AI의 도움을 받아 초안을 쓰고, 보내기 전에 직원이 읽고 확인합니다. 예약 확인 같은 자동 안내는 시스템이 보냅니다.',
+    'In WhatsApp support, AI can answer at once from the CocoTrip guest manual, and such a reply says that it was sent by AI. Email replies are drafted with the help of AI, and a staff member reads and checks each one before it is sent. Automatic notices, such as a booking confirmation, are sent by our system.', ['api/_shared/whatsapp-auto-reply.js', 'api/_shared/whatsapp-draft-suggest.js']),
   entry('INFO-7', 'contact', '어디로 연락하나요?', '저희에게는 WhatsApp(wa.me/821087140611)이나 cocotripkr.com 첫 화면의 채팅으로 연락하실 수 있습니다.',
     'You can reach us on WhatsApp (wa.me/821087140611) or in the chat on the home page of cocotripkr.com.', ['src/lib/charterFirst.js']),
   entry('INFO-8', 'contact', 'eSIM도 파나요?', '저희는 eSIM을 직접 판매하지 않습니다. cocotripkr.com 의 AI 여행 플랜 화면에 Trip.com eSIM으로 가는 링크가 있습니다. 저희 차량에는 WiFi가 없으니 여행 전에 데이터를 준비해 주세요.',
     'We do not sell eSIMs ourselves. The AI trip plan on cocotripkr.com has a link to eSIMs on Trip.com. Our vehicles have no WiFi, so please arrange mobile data before your trip.', ['src/pages/PlanDetailPage/components/ads/EsimAd.tsx', '운영자 결정 2026-12-23']),
   entry('INFO-6', 'contact', '사고가 났거나 몸이 아파요', '한국에서 급한 일이 생기면 먼저 119(구급·화재)나 112(경찰)에 전화해 주세요. 담당자가 연락드리겠습니다.',
     'In an emergency in Korea, call 119 (ambulance and fire) or 112 (police) first. Our team will contact you.', ['한국 긴급 전화번호']),
+  // 2026-12-25 에 더한 답은 네 언어가 한 줄에 있다.
+  ...MANUAL_MORE,
 ];
 
 /** 매뉴얼로 답하지 않고 사람에게 넘기는 일. 사실이 아니라 제목만 적는다. */
@@ -214,7 +218,7 @@ const HANDOFF_TODAY = [
   'whether the trip planner is free or cheaper with a tour or charter booking',
   'deposits, paying in cash or on the day, bank transfer (hanbok is the only thing TOUR-17 says is paid on site)',
   'issuing a receipt or a tax invoice for a booking (use status=partial and pick PAY-7), when it will be ready, and other company documents',
-  'accidents, illness, emergencies (use status=partial and pick INFO-6 when someone is hurt, ill or in danger), lost items, complaints, legal claims',
+  'accidents, illness, emergencies (use status=partial and pick INFO-6 when someone is hurt, ill or in danger), complaints, legal claims',
   'which child seat type is ready for a date, or a seat for a tour or the Concert Private Van',
   'whether any food is halal, vegan or safe for an allergy',
   'an airport exit number or meeting spot that AIR-2 does not name',
@@ -226,12 +230,14 @@ const HANDOFF_TODAY = [
   'how the ferry is paid on the day for a guest who booked the Nami Island tour while the ferry was still listed as included (never tell them to pay for it themselves)',
   'booking a hotel for the customer',
   'whether one Seoul Night Tour date already has 3 guests',
-  'exact start and end times of a tour (except the start of the Seoul Night Tour)',
+  'exact start and end times of a tour that TOUR-19, TOUR-23 and TOUR-40 do not name',
   'what the Seoul Night Tour price includes besides the listed stops',
   'a cancelled or moved concert for any booking other than the Concert Private Van, or a problem on our side',
   'changing the party size or the pickup place, or the date of a Concert Private Van',
   'a confirmation email or a planner itinerary that did not arrive',
   'a cancellation, refund or date change because of weather, strikes, a cancelled flight, a natural disaster or illness (do not use CXL-1, CHG-1 or SHOW-4 for it)',
+  'whether a tour runs in rain, snow or extreme cold or heat, and whether bags may stay in the vehicle during a tour (no entry decides it)',
+  'whether a child may join the Seoul Night Tour',
   'personal details of a driver, a staff member or another customer',
   'anything else that the manual does not say',
 ];
@@ -262,10 +268,13 @@ export function fillManualText(text, spec) {
   return missing ? null : filled;
 }
 
+export const koreanDay = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
+
 /** @returns {Array<{id: string, topic: string, q: string, en: string, ko: string, ja: string, zh: string, src: string[]}>} */
-export function loadSupportManual(spec = loadInquiryPricingSpec(), next = MANUAL_NEXT) {
-  const items = new Map(SUPPORT_MANUAL.map(item => {
-    const [ja, zh] = MANUAL_JA_ZH[item.id] || ['', ''];
+export function loadSupportManual(spec = loadInquiryPricingSpec(), next = MANUAL_NEXT, day = koreanDay()) {
+  // until 이 지난 답은 저절로 빠지고, 그 질문은 사람에게 넘어간다.
+  const items = new Map(SUPPORT_MANUAL.filter(item => !(item.until && item.until < day)).map(item => {
+    const [ja, zh] = item.ja ? [item.ja, item.zh] : MANUAL_JA_ZH[item.id] || ['', ''];
     return [item.id, { ...item, ja, zh }];
   }));
   for (const change of next) if (change.live) for (const item of change.entries) items.set(item.id, item);

@@ -437,6 +437,39 @@ describe('스위치 켬 = 지움', () => {
     expect(fake.col('mood_bookings').get('m5')).not.toHaveProperty('origin'); // 정액은 정산 없음
   });
 
+  it('대화를 지우는 바로 그때 손님이 다시 쓰면, 새 글과 못 답한 질문은 남는다', async () => {
+    const old = ts('2026-10-01T00:00:00');
+    const base = { ...seed(), manual_gaps: { x1: { sessionId: 's1', createdAtMs: kst('2026-10-01T00:00:00') } } };
+    const quiet = makeDb(base);
+    await run(quiet, ENV);
+    expect([quiet.col('chat_sessions').size, quiet.col('manual_gaps').size]).toEqual([0, 0]);
+    for (const when of ['before the children', 'before the session'] as const) {
+      const fake = makeDb({ ...base, chat_sessions: { s1: { lastMessageAt: old } } });
+      const arrive = () => {
+        fake.col('chat_sessions').set('s1', { lastMessageAt: new Date(NOW) });
+        fake.col('chat_sessions/s1/messages').set('new', { text: 'again', ts: new Date(NOW) });
+        fake.col('manual_gaps').set('new', { sessionId: 's1', createdAtMs: NOW });
+      };
+      let done = false;
+      const db = { ...fake.db, collection: (name: string) => {
+        if (!done && name === (when === 'before the children' ? 'inquiry_messages' : 'manual_gaps')) { done = true; arrive(); }
+        return fake.db.collection(name);
+      } };
+      const { counts } = await run({ ...fake, db } as typeof fake, ENV);
+      expect(done, when).toBe(true);
+      expect([...fake.col('chat_sessions').keys()], when).toEqual(['s1']);
+      expect(fake.col('chat_sessions/s1/messages').has('new'), when).toBe(true);
+      expect(fake.col('manual_gaps').has('new'), when).toBe(true);
+      expect(counts.chat_sessions, when).toMatchObject({ heldNewMessage: 1 });
+      expect(counts.chat_sessions.applied, when).toBeUndefined();
+    }
+    // The message is stored, the time of the session is not yet: the session stays with it.
+    const half = makeDb({ ...base, chat_sessions: { s1: { lastMessageAt: old } } });
+    half.col('chat_sessions/s1/messages').set('new', { text: 'again', ts: new Date(NOW) });
+    const { counts } = await run(half, ENV);
+    expect([half.col('chat_sessions').size, [...half.col('chat_sessions/s1/messages').keys()]]).toEqual([1, ['new']]);
+    expect(counts.chat_sessions).toMatchObject({ heldNewMessage: 1 });
+  });
   it('통째로 지우는 곳: 기간 지난 것만, 대화는 메시지·전달 기록까지', async () => {
     const fake = makeDb(seed());
     const { counts } = await run(fake, ENV);
