@@ -21,13 +21,15 @@ import {
   retryApprovedInquiryResponse,
 } from '../_shared/inquiry-response-delivery.js';
 import {
+  automaticAckLimitReached,
   automaticallyAcknowledgeInquiry,
   automaticInquiryAckEligibility,
   isUnverifiedGuestInquiry,
   recoverStaleAutomaticInquiryAck,
   retryAutomaticInquiryAck,
+  timestampToMs,
 } from '../_shared/inquiry-auto-ack.js';
-import { channelOpen } from '../_shared/auto-reply-center.js';
+import { channelOpen, writtenSinceOpen } from '../_shared/auto-reply-center.js';
 import { prepareInquiryAnswer } from '../_shared/inquiry-auto-answer.js';
 import { getFailClosedRuntimeFlag } from '../_shared/runtime-flags.js';
 
@@ -135,10 +137,13 @@ export async function inquiryResponseSweepTask(options = {}) {
   // 로그인하지 않은 손님께도 보내기. 위 스위치와 환경변수가 모두 통과했을 때만 읽는다(읽기 실패 = 꺼짐).
   const includeGuests = autoAckEnabled && await getFailClosedRuntimeFlag(db, 'inquiry_ack_all_guests_enabled');
   // 문의 속 질문의 매뉴얼 답을 접수 메일에 함께 넣기(inquiry-auto-answer.js). 꺼짐·실패 = 지금까지의 접수 메일 그대로.
-  const answersOpen = autoAckEnabled && await channelOpen(db, 'inquiry', now);
+  // 스위치는 문의마다, AI 를 부르기 전과 보내기 직전에 다시 읽는다. 처리방침 시행일 전에 쓴 글은 읽지 않는다.
+  const answerOpen = () => channelOpen(db, 'inquiry', now);
   const prepareAnswer = async (doc) => {
     const data = doc.data() || {};
-    if (!answersOpen || !automaticInquiryAckEligibility(data, { gateEnabled: true, now, activationAtMs, maxAgeMs, dailyCap, includeGuests }).ok) return;
+    if (data.recipientVerifiedForAutoAck !== true || !writtenSinceOpen('inquiry', timestampToMs(data.createdAt))
+      || !automaticInquiryAckEligibility(data, { gateEnabled: true, now, activationAtMs, maxAgeMs, dailyCap, includeGuests }).ok) return;
+    if (!await answerOpen() || await automaticAckLimitReached(db, data, { now, dailyCap, includeGuests })) return;
     try {
       await prepareInquiryAnswer({ db, inquiryId: doc.id, data, now, createModel: options.createModel || createInquiryModel, recordUsage: recordInquiryUsage });
     } catch { console.warn('[inquiry-auto-answer] failed'); } // Never the error itself: it can quote the guest.
@@ -229,6 +234,7 @@ export async function inquiryResponseSweepTask(options = {}) {
           maxAgeMs,
           dailyCap,
           includeGuests,
+          answerOpen,
           send: options.send,
         });
         accountAutomaticResult(result, automatic);
@@ -252,6 +258,7 @@ export async function inquiryResponseSweepTask(options = {}) {
           maxAgeMs,
           dailyCap,
           includeGuests,
+          answerOpen,
           send: options.send,
         });
         accountAutomaticResult(result, automatic);
@@ -275,7 +282,6 @@ export async function inquiryResponseSweepTask(options = {}) {
         const data = doc.data() || {};
         if (!isUnverifiedGuestInquiry(data) || (data.ackWorkflow && data.ackWorkflow.deliveryStatus)) continue;
         result.autoAttempted += 1;
-        await prepareAnswer(doc);
         const automatic = await automaticallyAcknowledgeInquiry(db, doc.id, {
           gateEnabled: true,
           now,

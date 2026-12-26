@@ -20,6 +20,7 @@ import { randomUUID } from 'node:crypto';
 import { logger } from '../_shared/log.js';
 import { companyGmailInboxConfigForAccount, NOT_GUEST_LABELS } from '../_shared/company-gmail-inbox-registry.js';
 import { gmailClient } from '../_shared/company-gmail-inbox.js';
+import { AUTO_REPLIES } from '../_shared/auto-reply-center.js';
 import { externalInboxConfigs } from '../_shared/adminExternalInboxRead.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from '../_shared/external-inbox-store.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS, externalInboxReplyDocId } from '../_shared/external-inbox-reply-workflow.js';
@@ -141,10 +142,10 @@ async function quoteWaits({ db }, fromMs, context) {
 /** 메일은 대부분 Gmail 에서 바로 답하므로 그 대화의 표식과 시각만 본다(제목·글·주소는 요청하지 않는다). */
 async function gmailThread(readThread, config, rows) {
   const data = await readThread(config, rows[0].data.providerThreadId);
-  if (!data) return { sentAtMs: [], guest: new Set() }; // 지운 대화
+  if (!data) return { sent: [], guest: new Set() }; // 지운 대화
   if (!Array.isArray(data.messages) || data.messages.some((m) => !m || !Array.isArray(m.labelIds) || !/^\d+$/.test(m.internalDate || ''))) throw new Error('GMAIL_THREAD_INVALID');
   return {
-    sentAtMs: data.messages.filter((m) => m.labelIds.includes('SENT')).map((m) => Number(m.internalDate)),
+    sent: data.messages.filter((m) => m.labelIds.includes('SENT')).map((m) => ({ id: m.id, at: Number(m.internalDate) })),
     // 보관함으로 치웠거나(받은편지함 표식 없음) 광고·자동 알림이면 답을 기다리는 문의가 아니다.
     // 두 번째 메일함은 운영자가 직접 고른 표식이라 Gmail 의 분류(CATEGORY_)는 보지 않는다.
     guest: new Set(data.messages.filter((m) => m.labelIds.includes(config.labelId)
@@ -195,7 +196,12 @@ async function inboxWaits({ db, documentId }, fromMs, context) {
       let unverified = replies.some((reply) => !accepted.includes(reply) && !sending.includes(reply) && ['sending', 'outcome_unknown'].includes(reply.status));
       if (rows.length && rows[0].data.channel === 'email') {
         try {
-          const { sentAtMs, guest } = await gmailThread(readThread, rows[0].config, rows);
+          const { sent, guest } = await gmailThread(readThread, rows[0].config, rows);
+          // 봇이 보낸 답도 Gmail 의 보낸 글이다. 사람이 답한 것으로 세면 그사이 온 손님 글의 알림이 사라진다(email-auto-reply.js 가 번호와 시각을 남긴다).
+          const bot = (await Promise.all(all.slice(-30).map((row) => db.collection(AUTO_REPLIES).doc(row.id).get()))).map((mark) => mark.data()).filter((mark) => mark?.sendingAtMs);
+          const byBot = ({ id, at }) => bot.some((mark) => (mark.sentMessageId ? mark.sentMessageId === id
+            : mark.status !== 'failed' && at >= mark.sendingAtMs - 1000 && at <= (mark.sentByMs || mark.sendingAtMs + MIN) + 1000));
+          const sentAtMs = sent.filter((mail) => !byBot(mail)).map(({ at }) => at);
           // 관리 화면에서 보낸 답장은 위에서 이미 셌다. 여기서는 Gmail 에서 직접 보낸 답만 본다.
           const repliedAtMs = Math.max(0, ...sentAtMs.filter((at) => !accepted.some((reply) => at >= reply.approvedAtMs - 1000 && at <= reply.updatedAtMs + 1000)));
           rows = rows.filter((row) => guest.has(row.data.providerMessageId) && row.at > repliedAtMs);

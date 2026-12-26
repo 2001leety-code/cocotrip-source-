@@ -4,12 +4,13 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
-import { AUTO_CHANNELS, buildAutoReplyAlert, channelOpen, readAutoReply } from '../../api/_shared/auto-reply-center.js';
+import { AUTO_CHANNELS, alertStuckAutoReplies, buildAutoReplyAlert, channelOpen, readAutoReply } from '../../api/_shared/auto-reply-center.js';
 import { EMAIL_HELLO, EMAIL_NOTICE, guestQuestion, mailText, refusedByMail, senderProven } from '../../api/_shared/email-auto-reply.js';
 import { answerNewMailsTask, companyGmailInboxSweepsTask } from '../../api/_crons/company-gmail-inbox-sweep.js';
 import { externalInboxEventAllowed } from '../../api/_crons/owner-notification-sweep.js';
 import { loadExternalInboxDetail, externalInboxConfigs } from '../../api/_shared/adminExternalInboxRead.js';
 import { listManualGaps } from '../../api/_shared/manual-gaps.js';
+import { isOwnName, mayNameSomebody } from '../../api/_shared/guest-names.js';
 import { discordSafeText } from '../../api/_shared/discord-safe-text.js';
 import { externalInboxReplyDocId } from '../../api/_shared/external-inbox-reply-workflow.js';
 import { loadChatEntries } from '../../api/_shared/support-chat.js';
@@ -28,27 +29,27 @@ const byId = new Map(loadChatEntries().map(item => [item.id, item]));
 const pick = (status: string, lang: string, ids: string, money = 'no') => `CHECK | status=${status} | lang=${lang} | money=${money} | entries=${ids}`;
 const proven = (domain: string, result = 'pass') => `mx.google.com; dkim=pass header.i=@${domain} header.s=x; spf=pass smtp.mailfrom=x@${domain}; dmarc=${result} (p=NONE sp=QUARANTINE dis=NONE) header.from=${domain}`;
 
-type Mail = { from?: string; to?: string; subject?: string; body?: string; html?: string; headers?: [string, string][]; labels?: string[]; auth?: string; attachment?: boolean; agoMs?: number; snippet?: string };
-type Options = { env?: Record<string, string>; flags?: Record<string, boolean>; model?: string | Error; sendStatus?: number; onModel?: (box: ReturnType<typeof mailbox>) => void; alertOk?: boolean };
+type Mail = { from?: string; to?: string; subject?: string; body?: string; html?: string; headers?: [string, string][]; labels?: string[]; auth?: string; attachment?: boolean; parts?: unknown[]; agoMs?: number; snippet?: string };
+type Options = { env?: Record<string, string>; flags?: Record<string, boolean>; model?: string | Error; sendStatus?: number; onModel?: (box: ReturnType<typeof mailbox>) => void; alertOk?: boolean; at?: number };
 
 function mailbox(clock: () => number) {
   const mails: { id: string; threadId: string; payload: unknown; labelIds: string[]; internalDate: string; snippet: string }[] = [];
   const sent: { raw: string; threadId: string }[] = [];
   let sequence = 0;
-  return { mails, sent, add: ({ from = `Grace Park <${GUEST}>`, to = US, subject = 'Question about the van', body = 'Is there WiFi in the van?', html, headers = [], labels = ['INBOX', 'UNREAD', 'CATEGORY_PERSONAL'], auth, attachment, agoMs = 60_000, snippet }: Mail = {}, threadId = '') => {
+  return { mails, sent, add: ({ from = `Grace Park <${GUEST}>`, to = US, subject = 'Question about the van', body = 'Is there WiFi in the van?', html, headers = [], labels = ['INBOX', 'UNREAD', 'CATEGORY_PERSONAL'], auth, attachment, parts, agoMs = 60_000, snippet }: Mail = {}, threadId = '') => {
     sequence += 1;
     const id = `mail${sequence}`;
     const domain = /@([^>\s]+)/.exec(from)?.[1] || '';
     const part = html ? { mimeType: 'text/html', body: { data: Buffer.from(html).toString('base64url') } } : { mimeType: 'text/plain', body: { data: Buffer.from(body).toString('base64url') } };
     mails.push({ id, threadId: threadId || `thread${sequence}`, labelIds: labels, internalDate: String(clock() - agoMs), snippet: snippet || body.replace(/\s+/g, ' ').slice(0, 180), payload: {
       mimeType: 'multipart/mixed', headers: [['Authentication-Results', auth || proven(domain)], ['From', from], ['To', to], ['Subject', subject], ['Message-ID', `<${id}@example.invalid>`], ...headers].map(([name, value]) => ({ name, value })),
-      parts: [part, ...(attachment ? [{ mimeType: 'application/pdf', filename: 'a.pdf', body: { attachmentId: 'x' } }] : [])] } });
+      parts: parts || [part, ...(attachment ? [{ mimeType: 'application/pdf', filename: 'a.pdf', body: { attachmentId: 'x' } }] : [])] } });
     return id;
   } };
 }
 
-function setup({ env = ENV, flags = { email_auto_reply_enabled: true }, model = pick('answer', 'en', 'CAR-8'), sendStatus = 200, onModel, alertOk = true }: Options = {}) {
-  let clock = NOW;
+function setup({ env = ENV, flags = { email_auto_reply_enabled: true }, model = pick('answer', 'en', 'CAR-8'), sendStatus = 200, onModel, alertOk = true, at = NOW }: Options = {}) {
+  let clock = at;
   const now = () => clock;
   const box = mailbox(now);
   const db = createFakeFirestore({ 'admin_config/runtime_flags': flags });
@@ -223,6 +224,21 @@ describe('mails that the bot leaves to a person', () => {
     ['a person asked for', { body: 'I want to talk to a person.' }, 'PERSON_ASKED'],
     ['a way to reach the guest', { body: 'Is there WiFi in the van? My WhatsApp is 123456789' }, 'NOT_FOR_AI'],
     ['a name the bot does not know', { body: 'Is there WiFi in the van? Qwertina asked me.' }, 'NOT_FOR_AI'],
+    ['cancelling beside the greeting, another question below', { body: 'Hi, please cancel my tour.\nIs there WiFi in the van?' }, 'CHANGE_ASKED'],
+    ['cancelling beside a Korean greeting', { body: '안녕하세요. 예약 취소 부탁드립니다.\n차에 와이파이가 있나요?' }, 'CHANGE_ASKED'],
+    ['a refund where a name would stand', { body: '차에 와이파이가 있나요?\n감사합니다.\n환불요청' }, 'CHANGE_ASKED'],
+    ['cancelling in Chinese where a name would stand', { body: '车上有WiFi吗？\n谢谢\n取消预订' }, 'CHANGE_ASKED'],
+    ['cancelling below the signature mark', { body: 'Is there WiFi in the van?\n-- \nPlease cancel my booking' }, 'CHANGE_ASKED'],
+    ['a Japanese name under the question that the mailbox does not show', { from: `G <${GUEST}>`, body: '車内にWiFiはありますか？\n山田太郎' }, 'NOT_FOR_AI'],
+    ['a guest who gives a name in Korean', { from: `G <${GUEST}>`, body: '저는 김하나입니다. 차에 와이파이가 있나요?' }, 'NOT_FOR_AI'],
+    ['the name of the mailbox inside a sentence', { from: `王小明 <${GUEST}>`, body: '王小明想知道车上有没有WiFi' }, 'NOT_FOR_AI'],
+    ['a second text: the wheelchair stands there', { parts: ['Is there WiFi in the van?', 'My mother uses a wheelchair.'].map(value => ({ mimeType: 'text/plain', body: { data: Buffer.from(value).toString('base64url') } })) }, 'UNCLEAR_PARTS'],
+    ['an attachment without a file name', { parts: [{ mimeType: 'text/plain', body: { data: Buffer.from('Is there WiFi in the van?').toString('base64url') } }, { mimeType: 'image/png', body: { attachmentId: 'x' } }] }, 'UNCLEAR_PARTS'],
+    ['a text that is marked as an attachment', { parts: [{ mimeType: 'text/plain', headers: [{ name: 'Content-Disposition', value: 'attachment' }], body: { data: Buffer.from('Is there WiFi in the van?').toString('base64url') } }] }, 'UNCLEAR_PARTS'],
+    ['the HTML says more than the plain text', { parts: [{ mimeType: 'multipart/alternative', parts: [['text/plain', 'Is there WiFi in the van?'], ['text/html', '<p>Is there WiFi in the van?</p><p>My son has an allergy</p>']].map(([mimeType, value]) => ({ mimeType, body: { data: Buffer.from(value).toString('base64url') } })) }] }, 'PERSONAL'],
+    ['the HTML holds a former mail', { parts: [{ mimeType: 'multipart/alternative', parts: [['text/plain', 'Is there WiFi in the van?'], ['text/html', '<p>Is there WiFi in the van?</p><blockquote>old</blockquote>']].map(([mimeType, value]) => ({ mimeType, body: { data: Buffer.from(value).toString('base64url') } })) }] }, 'CONVERSATION'],
+    ['a Reply-To that cannot be read', { headers: [['Reply-To', 'somebody else']] }, null],
+    ['our own address', { from: `CocoTrip <${US}>` }, null],
   ])('%s', async (_, mail, reason) => {
     const context = await leaves(mail, reason);
     expect(context.createModel).not.toHaveBeenCalled();
@@ -233,7 +249,40 @@ describe('mails that the bot leaves to a person', () => {
     ['only a greeting', pick('hello', 'en', 'none')], ['only thanks', pick('thanks', 'en', 'none')], ['a line that is no choice', 'Sure! Yes, there is WiFi.'], ['an entry that does not exist', pick('answer', 'en', 'CAR-999')],
   ])('the manual does not settle all of it: %s', async (_, model) => { await leaves({}, 'NOT_CERTAIN', { model }); });
   it('the model fails', async () => { await leaves({}, 'NOT_CERTAIN', { model: new Error('x') }); });
-  it('the words for cancelling count whatever the model picked', async () => { await leaves({ body: 'Please cancel my tour. Is there WiFi in the van?' }, 'NOT_CERTAIN'); });
+  it('a mail with a plain and an HTML text that say the same is one text', async () => {
+    const context = setup();
+    context.box.add({ parts: [{ mimeType: 'multipart/alternative', parts: [['text/plain', 'Is there WiFi in the van?'], ['text/html', '<p>Is there WiFi in the van?</p>']].map(([mimeType, value]) => ({ mimeType, body: { data: Buffer.from(value).toString('base64url') } })) }] });
+    await context.run();
+    expect(context.box.sent).toHaveLength(1);
+  });
+  it('a mail written before the day the policy names is read by no AI, also when the switch goes on right after midnight', async () => {
+    const day = '2027-02-03';
+    AUTO_CHANNELS.email.openDate = day;
+    const context = setup({ at: Date.parse(`${day}T00:01:00+09:00`) });
+    context.box.add({ agoMs: 3 * 60_000 });
+    context.box.add({ from: 'Jo <jo@web.de>', agoMs: 30_000 });
+    expect(await context.run()).toEqual({ code: 'DONE', taken: 1, sent: 1 });
+    expect(context.decoded()[0]).toMatch(/^To: jo@web\.de\r$/m);
+    expect(context.prompts).toHaveLength(1);
+  });
+  it('the messages of other channels do not push a mail out', async () => {
+    const context = setup();
+    for (let index = 0; index < 120; index += 1) await context.db.collection('external_inbox_messages').doc(`other${String(index).padStart(3, '0')}`).set({ channel: 'whatsapp', receivedAtMs: context.now() - 60_000 });
+    context.box.add();
+    await context.run();
+    expect(context.box.sent).toHaveLength(1);
+  });
+  it('an alert about a hurt guest that did not get out is tried again, and does not wait for the other channels', async () => {
+    const context = await leaves({ body: 'There was an accident and my son is bleeding' }, 'danger', { alertOk: false });
+    expect(context.rows()).toMatchObject([{ alertOwed: true }]);
+    await context.db.collection('whatsapp_auto_replies').doc('wa').set({ channel: 'whatsapp', status: 'waiting', reason: '', updatedAtMs: NOW - 3_600_000 });
+    const told: string[] = [];
+    const alert = (ok: (channel: string) => boolean) => async (reason: string, { channel }: { channel: string }) => { told.push(`${channel} ${reason}`); return ok(channel); };
+    await alertStuckAutoReplies({ db: context.db, now: context.now, alert: alert(channel => channel === 'email') });
+    await alertStuckAutoReplies({ db: context.db, now: context.now, alert: alert(() => true) });
+    await alertStuckAutoReplies({ db: context.db, now: context.now, alert: alert(() => true) });
+    expect(told.sort()).toEqual(['email danger', 'whatsapp handed', 'whatsapp stuck']);
+  });
   it('somebody may be hurt: it rings at once, without the guest\'s words', async () => {
     const context = await leaves({ body: 'There was an accident and my son is bleeding' }, 'PERSONAL');
     expect(context.alerts).toHaveLength(1);
@@ -269,6 +318,44 @@ describe('no loop, no second voice', () => {
       context.box.add({ subject: 'Two' });
       await context.run();
       expect(context.box.sent).toHaveLength(count);
+    }
+  });
+  it('24 hours count from the send, not from the moment the bot began', async () => {
+    const context = setup({ onModel: () => { context.advance(20_000); } });
+    context.box.add({ subject: 'One' });
+    await context.run();
+    context.advance(24 * 3_600_000 - 25_000);
+    context.box.add({ subject: 'Two', agoMs: 1_000 });
+    await context.run();
+    expect(context.box.sent).toHaveLength(1);
+    expect(context.rows().filter(row => row.status === 'handed')).toMatchObject([{ reason: 'SAME_SENDER' }]);
+  });
+  it('a dot or a tag in a Gmail address is the same address, and nothing of the address is kept as it is', async () => {
+    const context = setup();
+    context.box.add();
+    await context.run();
+    context.box.add({ from: 'Grace Park <gracepark+two@gmail.com>' });
+    await context.run();
+    expect(context.box.sent).toHaveLength(1);
+    const kept = Object.entries(context.db.__dump() as Record<string, unknown>).filter(([path]) => path.startsWith('inquiry_auto_ack_recipients/'));
+    expect(kept.length).toBeGreaterThan(0);
+    expect(JSON.stringify(kept)).not.toMatch(/grace|@/);
+  });
+  it('keeps the number of the mail it sent, so that the reminder does not take it for a person', async () => {
+    const context = setup();
+    context.box.add();
+    await context.run();
+    expect(context.rows()[0]).toMatchObject({ sentMessageId: 'sent1', sendingAtMs: expect.any(Number) });
+  });
+  it('the switches cannot be read: closed for every channel, although the pause alone would read as "off"', async () => {
+    for (const channel of Object.values(AUTO_CHANNELS)) channel.openDate = channel.openDate || '2027-02-01';
+    for (const [channel, { flag }] of Object.entries(AUTO_CHANNELS)) {
+      const good = createFakeFirestore({ 'admin_config/runtime_flags': { [flag]: true, auto_reply_paused: true } });
+      let reads = 0;
+      const db = { collection: (name: string) => ({ doc: (id: string) => ({ get: async () => { reads += 1; if (reads > 1) throw new Error('unavailable'); return good.collection(name).doc(id).get(); } }) }) };
+      expect(await channelOpen(db as never, channel, NOW)).toBe(false);
+      expect(await channelOpen({ collection: () => ({ doc: () => ({ get: async () => { throw new Error('unavailable'); } }) }) } as never, channel, NOW)).toBe(false);
+      expect(await channelOpen(createFakeFirestore({ 'admin_config/runtime_flags': { [flag]: true, auto_reply_paused: 'yes' } }), channel, NOW)).toBe(false);
     }
   });
   it('the operator answered in Gmail while the bot was thinking', async () => {
@@ -314,11 +401,30 @@ describe('no loop, no second voice', () => {
 
 describe('only the greeting and the name are taken away', () => {
   it.each([
-    ['Hi,\nIs there WiFi?\nThanks!\nGrace', 'Is there WiFi?'], ['Dear CocoTrip team,\n\nIs there WiFi?\n\nKind regards,\nGrace Park\n\nSent from my iPhone', 'Is there WiFi?'],
-    ['안녕하세요.\n와이파이가 있나요?\n감사합니다.\n김하나 드림', '와이파이가 있나요?'], ['こんにちは。\nWiFiはありますか？\nよろしくお願いいたします。\n田中', 'WiFiはありますか？'], ['您好！\n有WiFi吗？\n谢谢\n王小明', '有WiFi吗？'],
+    ['Hi,\nIs there WiFi?\nThanks!\nGrace', 'Is there WiFi?', 'Grace Park'], ['Dear CocoTrip team,\n\nIs there WiFi?\n\nKind regards,\nGrace Park\n\nSent from my iPhone', 'Is there WiFi?', 'Grace Park'],
+    ['안녕하세요.\n와이파이가 있나요?\n감사합니다.\n김하나 드림', '와이파이가 있나요?', '하나 김'], ['こんにちは。\nWiFiはありますか？\nよろしくお願いいたします。\n田中', 'WiFiはありますか？', '田中 太郎'], ['您好！\n有WiFi吗？\n谢谢\n王小明', '有WiFi吗？', '王小明'],
     ['Hi, is there WiFi?', 'Hi, is there WiFi?'], ['Is there WiFi?\nThanks\nPlease cancel', 'Is there WiFi?\nThanks\nPlease cancel'], ['Is there WiFi?\nThanks\nwe need a bus', 'Is there WiFi?\nThanks\nwe need a bus'],
+    ['Hi, please cancel my tour.\nIs there WiFi?', 'Hi, please cancel my tour.\nIs there WiFi?'], ['안녕하세요. 예약 취소 부탁드립니다.', '안녕하세요. 예약 취소 부탁드립니다.'],
+    ['안녕하세요 코코트립 담당자님,\nこんにちは', ''], ['WiFi?\n감사합니다\n환불요청', 'WiFi?\n감사합니다\n환불요청', '김하나'], ['WiFi?\n谢谢\n取消预订', 'WiFi?\n谢谢\n取消预订', '王小明'],
+    ['Is there WiFi?\nSent from my bus, call me', 'Is there WiFi?\nSent from my bus, call me'], ['Is there WiFi?\nGrace Park', 'Is there WiFi?', 'Grace Park'],
     ['Is there WiFi?\nThanks\nGrace\nSeoul\nMonday', 'Is there WiFi?\nThanks\nGrace\nSeoul\nMonday'],
-  ])('%j', (text, left) => { expect(guestQuestion(text)).toBe(left); });
+  ] as [string, string, string?][])('%j', (text, left, name) => { expect(guestQuestion(text, name)).toBe(left); });
+});
+
+describe('a name in Korean, Japanese or Chinese looks like any other word', () => {
+  it.each(['山田太郎', '王小明', '김하나 드림', '私は山田です', '我叫王小明', '저는 김하나예요', '佐藤と申します', '김하나라고 합니다'])('%s: may name somebody', text => {
+    expect(mayNameSomebody(`車内にWiFiはありますか？\n${text}`)).toBe(true);
+  });
+  it.each(['차에 와이파이가 있나요?', '와이파이 문의', '공항에서 몇 시간 걸리나요?', '車内にWiFiはありますか', '荷物はいくつまで載せられますか？', '车上有WiFi吗', '请问接送时间', '감사합니다', 'Is there WiFi in the van?'])('%s: names nobody', text => {
+    expect(mayNameSomebody(text)).toBe(false);
+  });
+  it('the own name only when the line holds nothing else', () => {
+    expect(isOwnName('Grace', 'Grace Park')).toBe(true);
+    expect(isOwnName('김하나 드림', '하나 김')).toBe(true);
+    expect(isOwnName('Grace cancel', 'Grace Park')).toBe(false);
+    expect(isOwnName('환불요청', '김하나')).toBe(false);
+    expect(isOwnName('Grace', '')).toBe(false);
+  });
 });
 
 describe('who really sent it', () => {
