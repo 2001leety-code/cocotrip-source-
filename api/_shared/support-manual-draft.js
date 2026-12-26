@@ -33,8 +33,8 @@ export function buildManualInstruction(entries) {
 }
 
 /** Every sentence a draft may use: the manual and the price list. */
-export function loadDraftEntries(spec = loadInquiryPricingSpec()) {
-  return [...loadSupportManual(spec), ...priceEntries(buildWhatsAppDraftFacts(spec), spec)];
+export function loadDraftEntries(spec = loadInquiryPricingSpec(), day = undefined) {
+  return [...loadSupportManual(spec, undefined, day), ...priceEntries(buildWhatsAppDraftFacts(spec), spec, day)];
 }
 
 /** A cut-off line can still look complete (TOUR-14 cut to TOUR-1), so only a finished answer counts. */

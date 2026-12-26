@@ -49,11 +49,11 @@ describe('Staria 8h base price — every hard-coded copy follows the spec', () =
     expect(read('api', '_ai_core', 'agents', 'QAAgent.js')).toContain(`let dailyCost = ${BASE};`);
   });
 
-  it('the drafts quote the same base; the website chat quotes none and links the live price', () => {
-    // 2026-12-23: both read the answer manual, whose prices come from the spec. The chat leaves the price entries out.
+  it('the drafts and the website chat quote the same base', () => {
+    // 2026-12-23: both read the answer manual, whose prices come from the spec. 2026-12-25: the chat says the price of the bookable day tours too.
     const price = `Seoul City Full-Day Tour: ₩${BASE.toLocaleString('en-US')} `;
     expect(loadDraftEntries().some((item) => item.en.startsWith(price))).toBe(true);
-    expect(buildChatInstruction(loadChatEntries())).not.toContain(price);
+    expect(buildChatInstruction(loadChatEntries())).toContain(price);
   });
 
   // Operator 2026-12-15: the bot keeps no fares of its own. Values are checked in quick-book-form-20261215.test.ts.

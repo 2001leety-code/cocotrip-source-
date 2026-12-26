@@ -1,3 +1,4 @@
+import { answeredWithoutStaff } from '../_shared/whatsapp-auto-reply.js';
 import { randomUUID } from 'node:crypto';
 import { logger } from '../_shared/log.js';
 import { ownerSweepDiagnostic } from '../_shared/owner-notification-diagnostics.js';
@@ -85,7 +86,9 @@ async function externalInboxEventAllowed(db, id, data, nowMs, configs) {
     || data.whatsappSessionId !== sessionDocId(data.accountId, data.providerThreadId))) return false;
   try {
     const snap = await db.collection(WHATSAPP_SESSIONS_COLLECTION).doc(data.whatsappSessionId).get();
-    return snap.exists && activeWhatsAppSession(snap.data(), config.accountId, data.sourceAtMs, nowMs);
+    if (!snap.exists || !activeWhatsAppSession(snap.data(), config.accountId, data.sourceAtMs, nowMs)) return false;
+    // The bot answered it and nobody has to do anything: no push (operator 2026-12-25).
+    return !await answeredWithoutStaff(db, id);
   } catch { throw new OwnerSourceError('WHATSAPP_SESSION_READ_FAILED'); }
 }
 

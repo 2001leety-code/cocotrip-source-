@@ -55,7 +55,7 @@ afterEach(() => { vi.unstubAllEnvs(); });
 describe('수락 전 메모', () => {
   it('바로 결제: 연락처와 주소만 빠지고 운행에 필요한 것은 남는다', () => {
     expect(memoForDriverOffer(MEMO)).toBe(
-      'Add-ons: child_seat | Terminal: T1 | Flight: ZZ001 | Flight arrives: 09:15 | Luggage: S1 L2 | 손님 요청 글 있음 (수락하면 보입니다)',
+      'Add-ons: child_seat | Terminal: T1 | Luggage: S1 L2 | 손님 요청 글 있음 (수락하면 보입니다)',
     );
   });
 
@@ -63,7 +63,8 @@ describe('수락 전 메모', () => {
     const memo = buildCharterCartItem(STATE, { payable: true, productType: 'airport_seoul_central', priceKRW: 124800, passengers: 2 })!.booking.memo!;
     expect(memo).toMatch(PRIVATE);
     expect(memoForDriverOffer(memo)).not.toMatch(PRIVATE);
-    expect(memoForDriverOffer(memo)).toContain('Flight: ZZ001');
+    expect(memoForDriverOffer(memo)).toContain('Terminal: T1');
+    expect(memoForDriverOffer(memo)).not.toMatch(/ZZ001|09:15/); // 편명은 수락한 뒤에(2026-12-26)
   });
 
   it('투어 예약 창이 쓰는 조각 이름도 같다', () => {
@@ -79,7 +80,7 @@ describe('수락 전 메모', () => {
       expect(memoForDriverOffer(memo), memo).not.toMatch(PRIVATE);
     }
     expect(memoForDriverOffer('Notes: ')).toBe('');
-    expect(memoForDriverOffer('✈ 터미널 T1 · 편명 ZZ001 · 수하물 3개(S1·M0·L2) | Notes: x')).toContain('✈ 터미널 T1 · 편명 ZZ001');
+    expect(memoForDriverOffer('✈ 터미널 T1 · 편명 ZZ001 · 수하물 3개(S1·M0·L2) | Notes: x')).toContain('✈ 터미널 T1 · 수하물 3개(S1·M0·L2)');
   });
 
   it('차종은 정해진 네 가지와 옛 의전 차만, 투어 이름은 우리 목록에 있는 것만 보인다', () => {
@@ -92,10 +93,11 @@ describe('수락 전 메모', () => {
     expect(memoForDriverOffer('Tour: Fixture Hotel | 2 pax | EN driver')).toBe('2 pax | EN driver');
   });
 
-  it('편명 칸에 적은 금액·전화번호는 편명으로 읽지 않고, 두 편은 어떤 기호로 나눠도 보인다', () => {
-    for (const typed of ['300000', '1248000', '010 1234', 'KRW 3000', 'USD300', 'usd 90', '300, 4000', '０１０ １２３４']) expect(memoForDriverOffer(`Flight: ${typed}`), typed).toBe('');
-    for (const typed of ['ZZ001', '7C 0101', 'KE5760, OZ521', 'KE5760、OZ521', 'KE085 / 7C101', 'KE085 OZ521', 'KAL085A', 'ＫＥ０８５']) expect(memoForDriverOffer(`Flight: ${typed}`), typed).toBe(`Flight: ${typed}`);
-    expect(memoForDriverOffer('Flight arrives: 09:15 (entered before the flight number changed)')).toBe('Flight arrives: 09:15 (entered before the flight number changed)');
+  it('편명 칸에는 손님이 무엇이든 적을 수 있어 수락 전에는 나가지 않는다. 터미널과 짐은 남는다', () => {
+    for (const typed of ['ZZ001', 'KE085 / 7C101', 'KAL582', 'ABC123', '010 1234', 'KRW 3000', 'ＫＥ０８５']) {
+      expect(memoForDriverOffer(`Flight: ${typed} | Flight arrives: 09:15`), typed).toBe('');
+      expect(memoForDriverOffer(`✈ 터미널 T1 · 편명 ${typed} · 수하물 1개(S1·M0·L0)`), typed).toBe('✈ 터미널 T1 · 수하물 1개(S1·M0·L0)');
+    }
     expect(memoForDriverOffer('Flight arrives: 09:15 (call +82 1000000000)')).not.toMatch(PRIVATE);
   });
 
@@ -134,7 +136,8 @@ describe('배차 요청 글 두 곳', () => {
     const r = await sendDispatchToDriver({ orderID: 'ORD1', booking: BOOKING, driverChatId: '42', driver: { name: '기사', active: true }, driverBotToken: 'tkn' });
     expect(r.ok).toBe(true);
     const [text] = sentTexts('sendMessage');
-    expect(text).toContain('Flight: ZZ001');
+    expect(text).toContain('Terminal: T1');
+    expect(text).not.toContain('ZZ001');
     expect(text).not.toMatch(PRIVATE);
   });
 
@@ -142,7 +145,8 @@ describe('배차 요청 글 두 곳', () => {
     db = createFakeFirestore({ 'bookings/ORD1': BOOKING, 'drivers/42': { name: '기사', active: true } });
     await handleDispatchCommand('admin-token', { chatId: 1, args: ['ORD1', '42'] });
     const [text] = sentTexts('sendMessage');
-    expect(text).toContain('Flight: ZZ001');
+    expect(text).toContain('Terminal: T1');
+    expect(text).not.toContain('ZZ001');
     expect(text).not.toMatch(PRIVATE);
     expect((await db.collection('bookings').doc('ORD1').get()).data()!.memo).toBe(MEMO);
   });
