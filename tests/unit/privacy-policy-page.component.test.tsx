@@ -319,10 +319,10 @@ describe('privacy policy page', () => {
 
   // Astra 2026-12-26: article 1 names the time of consent and the browser value; article 3 says when both go (dispatch-members.js NO_LOGIN, removeMember, endSession).
   it.each([
-    ['en', 'time of consent to this processing', 'the time of consent are deleted as soon as they choose', 'a value that recognizes the browser', 'choose KakaoTalk links'],
-    ['ko', '이 정보의 처리에 동의한 때', '동의한 때는 고른 때 바로 지우고', '로그인한 브라우저를 알아보는 값', '카카오톡 링크로 받기로 하거나'],
-    ['ja', 'この情報の処理に同意した時', '同意した時は選んだ時にすぐ削除し', 'ログインしたブラウザを識別する値', 'カカオトークのリンクで受け取ることを選ぶか'],
-    ['zh', '同意处理这些信息的时间', '同意时间在选择时立即删除', '用于识别登录浏览器的值', '选择通过KakaoTalk链接接收或'],
+    ['en', 'time of consent to this processing', 'the time of consent are deleted as soon as they choose', 'a value that recognizes the browser', 'deleted when you sign out, choose KakaoTalk links, or the invitation ends'],
+    ['ko', '이 정보의 처리에 동의한 때', '동의한 때는 고른 때 바로 지웁니다', '로그인한 브라우저를 알아보는 값', '로그아웃하거나 카카오톡 링크로 받기로 하거나 초대가 끝나면 지웁니다'],
+    ['ja', 'この情報の処理に同意した時', '同意した時は選んだ時にすぐ削除します', 'ログインしたブラウザを識別する値', 'ログアウトするか、カカオトークのリンクで受け取ることを選ぶか、招待が終わると削除します'],
+    ['zh', '同意处理这些信息的时间', '同意时间在选择时立即删除', '用于识别登录浏览器的值', '退出登录、选择通过KakaoTalk链接接收或邀请结束时删除'],
   ] as const)('%s: article 3 says when the time of consent and the browser value are deleted', (lang, consent, consentGoes, browser, browserGoes) => {
     show(lang);
     const rows = [...document.querySelectorAll('#article-3 tbody tr')].map((tr) => tr.textContent!);
