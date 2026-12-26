@@ -39,9 +39,10 @@ export async function listManualGaps(db, { nowMs = Date.now(), readWhatsApp = id
     if (!messages.length) return null;
     // "Answered in part" only when the answer really went out.
     // A mail is kept with its first lines, the signature too: its numbers and addresses are not a part of the question.
-    const shownText = message => (message.kind === 'email' ? withoutContacts(message.text || '') : message.text);
+    const shown = (message, text) => (message.kind === 'email' ? withoutContacts(text || '') : text);
+    const shownText = message => shown(message, message.text);
     return row(source, id, data.status === 'sent' ? data : { ...data, entries: [] }, messages.map(shownText).join('\n'),
-      messages.some(message => message.textKo) ? messages.map(message => message.textKo || shownText(message)).join('\n') : '');
+      messages.some(message => message.textKo) ? messages.map(message => (message.textKo ? shown(message, message.textKo) : shownText(message))).join('\n') : '');
   }));
   const shown = items.filter(item => item && item.text);
   // more = something may be missing: an older page, or a question whose words are gone or may not be shown.

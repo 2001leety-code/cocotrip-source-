@@ -736,6 +736,10 @@ describe('a run that stopped half way', () => {
     const [path] = Object.keys(context.db.__dump()).filter(key => key.startsWith('whatsapp_auto_replies/'));
     await context.db.collection('whatsapp_auto_replies').doc(path.split('/')[1]).set({ status: 'sending' }, { merge: true });
     context.advance(4 * 60_000);
+    // Somebody hurt and a send that is not known, on one row: one alert that got out does not close the other.
+    const [first] = Object.entries(context.db.__dump()).filter(([path]) => path.startsWith('whatsapp_auto_replies/'));
+    const both = createFakeFirestore({ [first[0]]: { ...(first[1] as object), status: 'sending', reason: 'danger', updatedAtMs: 1 } }) as never;
+    expect(await alertStuckAutoReplies({ db: both, now: context.now, alert: async (reason: string) => reason !== 'unknown' })).toMatchObject({ stuck: 1, alerted: false });
     expect(await alertStuckAutoReplies({ db: context.db, now: context.now, alert: async () => false })).toMatchObject({ alerted: false });
     const alert = vi.fn(async () => true);
     await alertStuckAutoReplies({ db: context.db, now: context.now, alert });

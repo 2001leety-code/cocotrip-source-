@@ -386,13 +386,23 @@ describe('손님 문의가 아닌 것', () => {
     w.mail('m1', NOON); w.threads.get('thread1')![0].labelIds.push(label); await w.at(NOON + 20 * MIN); expect(w.send).not.toHaveBeenCalled();
   });
   it('봇이 보낸 답은 사람의 답이 아니다: 봇이 답하는 사이 온 추가 글은 그대로 알린다', async () => {
-    for (const mark of [{ status: 'sent', sentMessageId: 'bot1', sendingAtMs: NOON + 2 * MIN }, { status: 'unknown', sentMessageId: '', sendingAtMs: NOON + 2 * MIN, sentByMs: NOON + 2 * MIN + 8000 }]) {
+    for (const mark of [{ status: 'sent', sentMessageId: 'bot1', sendingAtMs: NOON + 2 * MIN }, { status: 'unknown', sentMessageId: '', sendingAtMs: NOON + 2 * MIN }]) {
       const w = world();
       w.mail('m1', NOON); w.mail('m2', NOON + MIN);
       const [first] = [...w.records].filter(([path]) => path.startsWith('external_inbox_messages/')).map(([path]) => path.split('/')[1]);
       w.records.set(`whatsapp_auto_replies/${first}`, { ...mark, needsStaff: mark.status !== 'sent' });
       w.threads.get('thread1')!.push({ id: 'bot1', labelIds: ['SENT'], at: NOON + 2 * MIN + 3000 });
       expect(await w.at(NOON + 20 * MIN)).toMatchObject({ ok: true, code: 'REMINDED' });
+    }
+    // 번호를 받지 못했고 Gmail 이 한참 뒤의 시각으로 적은 봇의 답. 그 뒤에 사람이 답하면 끝난 문의다.
+    for (const [people, code] of [[[], 'REMINDED'], [[{ id: 'person', labelIds: ['SENT'], at: NOON + 9 * MIN }], 'NOTHING_DUE']] as const) {
+      const w = world();
+      const { id } = w.mail('m1', NOON);
+      w.mail('m2', NOON + 2 * MIN + 2000);
+      w.records.set(`whatsapp_auto_replies/${id}`, { status: 'unknown', sentMessageId: '', sendingAtMs: NOON + 2 * MIN, needsStaff: true });
+      w.threads.get('thread1')!.push({ id: 'bot1', labelIds: ['SENT'], at: NOON + 2 * MIN + 10_000 }, ...people);
+      expect(await w.at(NOON + 20 * MIN)).toMatchObject({ ok: true, code });
+      if (code === 'REMINDED') expect(w.said()[0].body).toMatch(/확인하지 못/);
     }
     const w = world();
     w.mail('m1', NOON);

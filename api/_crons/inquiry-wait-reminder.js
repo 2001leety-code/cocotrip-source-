@@ -206,13 +206,18 @@ async function inboxWaits({ db, documentId }, fromMs, context) {
           const { sent, guest } = await gmailThread(readThread, rows[0].config, rows);
           // 봇이 보낸 답도 Gmail 의 보낸 글이다. 사람이 답한 것으로 세면 그사이 온 손님 글의 알림이 사라진다(email-auto-reply.js 가 번호와 시각을 남긴다).
           const bot = (await Promise.all(all.slice(-30).map((row) => db.collection(AUTO_REPLIES).doc(row.id).get()))).map((mark) => mark.data()).filter((mark) => mark?.sendingAtMs);
-          const byBot = ({ id, at }) => bot.some((mark) => (mark.sentMessageId ? mark.sentMessageId === id
-            : mark.status !== 'failed' && at >= mark.sendingAtMs - 1000 && at <= (mark.sentByMs || mark.sendingAtMs + MIN) + 1000));
-          const sentAtMs = sent.filter((mail) => !byBot(mail)).map(({ at }) => at);
+          const botIds = new Set(bot.map((mark) => mark.sentMessageId).filter(Boolean));
+          // 번호를 받지 못한 봇의 답: Gmail 이 언제 적었는지 알 수 없으니, 보내기 시작한 뒤 처음 나간 글을 봇의 것으로 본다. 사람 답이었다면 알림이 한 번 더 갈 뿐이다.
+          const unsure = bot.filter((mark) => !mark.sentMessageId && mark.status !== 'failed');
+          for (const mark of unsure) {
+            const first = sent.filter(({ id, at }) => at >= mark.sendingAtMs - 1000 && !botIds.has(id)).sort((x, y) => x.at - y.at)[0];
+            if (first) botIds.add(first.id);
+          }
+          const sentAtMs = sent.filter(({ id }) => !botIds.has(id)).map(({ at }) => at);
           // 관리 화면에서 보낸 답장은 위에서 이미 셌다. 여기서는 Gmail 에서 직접 보낸 답만 본다.
           const repliedAtMs = Math.max(0, ...sentAtMs.filter((at) => !accepted.some((reply) => at >= reply.approvedAtMs - 1000 && at <= reply.updatedAtMs + 1000)));
           rows = rows.filter((row) => guest.has(row.data.providerMessageId) && row.at > repliedAtMs);
-          unverified = false;
+          unverified = unsure.length > 0;
         } catch { unverified = true; } // 놓치는 것보다 한 번 더 알리는 편이 낫다. 글에 "확인하지 못했다"고 적는다.
       }
       return { waiting: rows.map(({ at, seenAt }) => ({ at, seenAt })), unverified, undecided: answering.length > 0 };

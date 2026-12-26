@@ -12,6 +12,7 @@
  *   - 처리방침이 자동 답장을 말하는 날(openDate) 전에 쓴 메일. 본문이 여럿이거나 무엇인지 알 수 없는 조각이 있는 메일
  *   - 이어진 대화: Re/Fwd, References, 인용. 한 대화에 한 번만 답하므로 손님이 다시 쓰면 언제나 사람이 답한다 = 답장이 되풀이되지 않는다
  *   - 첨부가 있거나, 길거나, 30분이 지난 메일. 같은 주소에 24시간 안에 이미 답한 메일
+ *   - 일반 글과 HTML 의 말이 서로 다르거나, 서명 표시(--) 아래에 보낸 이 이름과 맺음말 말고 다른 것이 있는 메일(질문이나 연락처일 수 있다)
  *   - 제휴·광고·견적서 말, 건강·장애·식사·종교, 연락처나 이름(guest-names.js), 사람을 찾는 말, 돈·취소·변경, 가격 견적(중앙의 판단)
  * 건강, 취소·변경, 사람을 찾는 말은 아무것도 덜어 내지 않은 메일 전체에서 먼저 본다. 질문에서 덜어 내는 것은 인사말, 맺음말, 보낸 이 자신의 이름뿐이다.
  * 기록은 다른 채널과 같은 AUTO_REPLIES 에 남고 손님 메일과 함께 지운다. 손님 글과 주소는 적지 않는다. 한 주소 24시간 한 번은 접수 메일과 같은
@@ -132,6 +133,7 @@ const GREETING = new RegExp(`^(?:${[
   `(?:您好|你好|早上好|下午好|晚上好|尊敬的)(?:[，, ]*${US_CALLED})?(?: ?(?:团队|團隊|工作人员|工作人員|客服))?`,
 ].join('|')})[\\s,.!~。！、，:：]*$`, 'i');
 const CLOSING = /^(?:(?:many |with )?thanks?(?: you)?(?: (?:so|very) much| a lot| again| in advance)?|(?:best|kind|warm|many)?(?: |-)?(?:regards|wishes)|best|cheers|sincerely|yours(?: (?:sincerely|truly|faithfully))?|감사합니다|고맙습니다|よろしくお願い(?:いた)?します|ありがとうございます|谢谢|謝謝|祝好|此致)[\s,.!。！~]*$/i;
+const SIGN_LINE = /^[-_=~*\s]+$/;
 const PHONE_MARK = /^(?:sent from (?:my (?:iphone|ipad|galaxy|samsung(?: galaxy)?(?: smartphone| device)?|android(?: phone| device)?|phone|mobile(?: phone| device)?)|outlook for (?:ios|android)|yahoo mail(?: for iphone| on android)?|mail for windows(?: 1\d)?)|나의 (?:iphone|ipad)에서 보냄|iphoneから送信|发自我的 ?(?:iphone|ipad|手机|小米手机|华为手机)|從我的 ?iphone ?傳送)[.。]?$/i;
 
 /**
@@ -148,6 +150,8 @@ export function guestQuestion(text, name = '') {
   while (lines.length && (!lines.at(-1) || isOwnName(lines.at(-1), name))) lines.pop();
   return lines.join('\n').trim();
 }
+/** Something under the signature mark that is not the writer's own name, a closing or the phone's own line: a number, or one more question. The question above does not hold it. */
+export const writesBelowSignature = (below, name = '') => below.split('\n').map(line => line.trim()).some(line => line && !SIGN_LINE.test(line) && !CLOSING.test(line) && !PHONE_MARK.test(line) && !isOwnName(line, name));
 /** "Grace Park" of "Grace Park <grace@…>", '' when the mailbox shows none. */
 const nameOf = from => from.replace(/<[^>]*>/g, ' ').replace(/[^\s]+@[^\s]+/g, ' ').replace(/["']/g, ' ').trim();
 
@@ -171,14 +175,15 @@ async function claim({ db, messageId, data, now }) {
 }
 
 const SENDER_KIND = 'email-';
-/** One automatic answer for one address in 24 hours, counted from the send itself. Kept while it is under way or not known, taken back only when it surely did not go out. */
+/** The send itself ends a little after its approval, and what is written after it can fail. So the 24 hours count from this much later, in the approval already. */
+const SEND_MARGIN_MS = 10 * 60_000;
+/** One automatic answer for one address in 24 hours. Kept while it is under way or not known, taken back only when it surely did not go out. */
 function markSender(refs, reservedAtMs, set) {
   for (const ref of refs) set([ref, { day: ref.id.slice(0, 10), reservedAtMs }]);
 }
-async function settleSender({ db, data, now, status }) {
-  const nowMs = now();
+async function releaseSender({ db, data, approvedAtMs }) {
   const work = [];
-  markSender(rollingRecipientRefs(db, data.gmailReply.recipient.toLowerCase(), nowMs, SENDER_KIND).today, status === 'failed' ? 0 : nowMs, ([ref, row]) => work.push(ref.set(row)));
+  markSender(rollingRecipientRefs(db, data.gmailReply.recipient.toLowerCase(), approvedAtMs, SENDER_KIND).today, 0, ([ref, row]) => work.push(ref.set(row)));
   await Promise.all(work);
 }
 
@@ -204,8 +209,8 @@ async function approve({ db, messageId, data, resolve, now, open, answer, langua
     tx.set(ref, { status: 'sending', sendingAtMs: nowMs, text, textKo: mailText(answer.korean, 'ko'), language, entries: answer.entries, reason: '', needsStaff: false,
       unsentUntilMs: nowMs + UNSENT_TEXT_MS, updatedAtMs: nowMs }, { merge: true });
     counters.forEach((counter, index) => tx.set(counter, { count: used[index] + 1, updatedAtMs: nowMs }));
-    markSender(sender.today, nowMs, item => tx.set(...item));
-    return { stop: '', envelope };
+    markSender(sender.today, nowMs + SEND_MARGIN_MS, item => tx.set(...item));
+    return { stop: '', envelope, approvedAtMs: nowMs };
   });
 }
 
@@ -234,6 +239,9 @@ async function answerMail(input) {
   if (WANTS_PERSON.test(everything) || everything.split('\n').some(line => WANTS_PERSON.test(line))) return hand('PERSON_ASKED');
   if (asksForChange(everything)) return hand('CHANGE_ASKED');
   const name = nameOf(headerValues(mail.headers, 'from')[0]);
+  // text holds the plain part above the signature mark. What stands only in the HTML or below the mark would get no answer, and nobody would know.
+  if (mail.differs) return hand('UNCLEAR_PARTS');
+  if (writesBelowSignature(mail.below, name)) return hand('MORE_BELOW');
   const asked = guestQuestion(mail.text, name);
   const question = `${data.gmailReply.subject}\n${asked}`;
   if (!asked || keepFromAi(question) || mayNameSomebody(question, name)) return hand('NOT_FOR_AI');
@@ -251,13 +259,13 @@ async function answerMail(input) {
     } catch { /* not known = not alone */ }
     if (!alone) return await hand('CONVERSATION');
     const text = mailText(answer.reply, answer.language);
-    const { stop, envelope } = await approve({ ...input, open: await isOpen(), answer, language: answer.language, text });
+    const { stop, envelope, approvedAtMs } = await approve({ ...input, open: await isOpen(), answer, language: answer.language, text });
     if (stop) return await hand(stop);
     const receipt = await sendOnce(send, envelope, text, now);
     const status = receiptStatus(receipt);
     // sentMessageId, or without it the time of the send: the reminder about waiting guests must not take this mail for a person's answer (inquiry-wait-reminder.js).
-    await update({ status, sentMessageId: receipt?.providerMessageId || '', sentByMs: now(), needsStaff: status !== 'sent', ...(status === 'failed' ? { text: '', textKo: '' } : {}), ...(status === 'unknown' ? {} : { unsentUntilMs: null }) });
-    await settleSender({ db, data, now, status }).catch(() => {}); // the time of the approval stays then: seconds earlier
+    await update({ status, sentMessageId: receipt?.providerMessageId || '', needsStaff: status !== 'sent', ...(status === 'failed' ? { text: '', textKo: '' } : {}), ...(status === 'unknown' ? {} : { unsentUntilMs: null }) });
+    if (status === 'failed') await releaseSender({ db, data, approvedAtMs }).catch(() => {}); // Not taken back = one answer less, never one more.
     return status.toUpperCase();
   } finally { await translating; }
 }

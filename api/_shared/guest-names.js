@@ -26,6 +26,8 @@ const INTRODUCES = new RegExp([
   '(?:^|[\\s,.])(?:저는|전|나는|제 ?이름은)\\s*[가-힣]{2,5}\\s*(?:입니다|이?라고|이에요|예요|이고|인데)', '[가-힣]{2,5}(?:이?라고) ?(?:합니다|해요|불러)',
   '(?:私|わたし|僕|ぼく|俺)は?[^\\n。、]{1,14}(?:です|と申|といい|と言)', '(?:と申します|といいます|と言います|と申す)', '我(?:是|叫|姓|的名)|叫我|本人',
 ].join('|'), 'u');
+/** "김하나입니다." / "山田太郎です。" at the start of a sentence, with the name in the first group. */
+const SAYS_NAME = /(?:^|[\n.!?。！？]\s*)(?:([가-힣]{2,4})(?:입니다|이에요|예요)|([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー々・ ]{2,8}?)(?:です|でございます))(?=[\s.,!。、！]|$)/gu;
 /** Two to ten letters of Korean, Japanese or Chinese alone on a line, with no mark and nothing that makes it a question or a topic. */
 const NAME_SHAPED = /^(?=.{2,10}$)(?:[가-힣]{2,5}|[가-힣]{1,2} [가-힣]{1,3}|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー々・ ]{2,10})$/u;
 const NOT_A_NAME = new RegExp([
@@ -41,5 +43,5 @@ export function mayNameSomebody(text, name = '') {
       // A Latin name that is an ordinary word too ("Will", "May") counts with its capital inside a sentence.
       : token.length >= 2 && new RegExp(`(?<=[\\p{L},] )${token[0].toUpperCase()}${token.slice(1)}(?!\\p{L})`, 'u').test(value)) return true;
   }
-  return INTRODUCES.test(value) || value.split('\n').map(line => line.trim().replace(/[.。]$/, '').replace(SIGNED, '').trim()).some(line => NAME_SHAPED.test(line) && !NOT_A_NAME.test(line));
+  return INTRODUCES.test(value) || [...value.matchAll(SAYS_NAME)].some(found => !NOT_A_NAME.test((found[1] || found[2]).trim())) || value.split('\n').map(line => line.trim().replace(/[.。]$/, '').replace(SIGNED, '').trim()).some(line => NAME_SHAPED.test(line) && !NOT_A_NAME.test(line));
 }
