@@ -15,7 +15,7 @@
 import { randomUUID } from 'node:crypto';
 import { isOnAndNotStopped } from './runtime-flags.js';
 import { finishedModelText } from './support-manual-draft.js';
-import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, loadChatEntries, namesPersonalMatter, personalMatterReply, soundsHurt } from './support-chat.js';
+import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, joined, loadChatEntries, namesPersonalMatter, personalMatterReply, soundsHurt } from './support-chat.js';
 import { localReply, menuReply } from './whatsapp-local-answer.js';
 import { keepFromAi, withoutContacts } from './whatsapp-message-korean.js';
 
@@ -87,7 +87,7 @@ const CARE_MORE = new RegExp([
   '下痢|お腹(?:を|が|に)|飲めな|飲めませ|飲むと|食べると|食べては|熱(?:が|を)|発熱|苦手|牛乳|乳製品',
   '拉肚子|腹泻|腹瀉|不耐|不能喝|喝不了|不能碰|忌口|戒口|发热|發熱|发高烧|牛奶|乳制品|乳製品|坚果|堅果',
 ].join('|'), 'iu');
-export const namesCare = text => namesPersonalMatter(text) || CARE_MORE.test(String(text || '').replace(/[\u2018\u2019\u0060]/g, "'"));
+export const namesCare = text => namesPersonalMatter(text) || CARE_MORE.test(`${text || ''}\n${joined(text)}`.replace(/[\u2018\u2019\u0060]/g, "'"));
 
 async function askManual({ question, personal, care, chosen, lastLanguage, earlier, earlierForAi, createModel, recordUsage }) {
   try {
