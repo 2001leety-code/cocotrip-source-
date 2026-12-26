@@ -156,6 +156,19 @@ export function markStaffAnswer(tx, { talk, rows }, atMs) {
   return { ...talk, staffAtMs: Math.max(atMs, talk.staffAtMs) };
 }
 
+/**
+ * A send whose result nobody knows, and the echoes that came since. Only one of them can be the bot's: the one with the same words, or else the first.
+ * Every other one is a person's. That first one can also be a person's quick answer after a send that never went out: nobody can say.
+ * So the guest still counts as waiting (at worst the operator is told once more), and the bot keeps out from the time of that echo on.
+ */
+export function settleUnknownSend(tx, read, echoes) {
+  const { send } = read.talk;
+  const own = echoes.find(echo => echo.same) || echoes[0];
+  const others = echoes.filter(echo => echo !== own);
+  const talk = others.length ? markStaffAnswer(tx, read, Math.max(...others.map(echo => echo.atMs))) : read.talk;
+  return { ...talk, send: null, handedAtMs: Math.max(talk.handedAtMs, send.atMs, own.atMs), botMids: [...talk.botMids, own.mid] };
+}
+
 /** An answer that a person wrote in the Instagram app (or that Instagram's own quick replies sent). Our bot's own messages come back too: they are told apart by their ids. */
 export async function noteStaffAnswers({ db, echoes, config, now }) {
   for (const { guest, mid, text, atMs } of echoes) {
@@ -163,18 +176,20 @@ export async function noteStaffAnswers({ db, echoes, config, now }) {
     await db.runTransaction(async tx => {
       const read = await readTalk(tx, db, caseId);
       const { talk } = read;
-      if (talk.botMids.includes(mid)) return;
+      const { send } = talk;
+      const held = send?.echoes || [];
+      if (talk.botMids.includes(mid) || held.some(echo => echo.mid === mid)) return;
       const nowMs = now();
-      const same = talk.send?.hash === wordsHash(text) && atMs <= talk.send.atMs + INSTAGRAM_WINDOW_MS;
-      const running = talk.send && !talk.send.unknown && nowMs - talk.send.atMs < INSTAGRAM_SENDING_MS;
-      // The echo can be faster than the answer that gives the bot the id. Until that is written nobody can say whose words these are: the run settles it.
-      if (running && same) { writeTalk(tx, db, caseId, { ...talk, send: { ...talk.send, echoes: [...(talk.send.echoes || []), { mid, atMs }].slice(-10) } }, nowMs); return; }
-      // No result and no id: the first echo that fits is the bot's message, so the guest still waits for a person. Wrong at worst once: then the operator is told once more.
-      if (talk.send && !running && (same || (atMs >= talk.send.atMs - 1000 && atMs <= talk.send.atMs + ECHO_SOON_MS))) {
-        writeTalk(tx, db, caseId, { ...talk, send: null, handedAtMs: Math.max(talk.handedAtMs, talk.send.atMs), botMids: [...talk.botMids, mid] }, nowMs);
+      const same = send?.hash === wordsHash(text) && atMs <= send.atMs + INSTAGRAM_WINDOW_MS;
+      const echo = { mid, atMs, same };
+      // The echo can be faster than the answer that gives the bot the id, and Instagram can change the words. Until the result is written nobody can say
+      // whose words these are, whatever they say: the run settles it.
+      if (send && !send.unknown && nowMs - send.atMs < INSTAGRAM_SENDING_MS) {
+        writeTalk(tx, db, caseId, { ...talk, send: { ...send, echoes: [...held, echo].slice(-10) } }, nowMs);
         return;
       }
-      writeTalk(tx, db, caseId, markStaffAnswer(tx, read, atMs), nowMs);
+      const fits = send && (held.length || same || (atMs >= send.atMs - 1000 && atMs <= send.atMs + ECHO_SOON_MS));
+      writeTalk(tx, db, caseId, fits ? settleUnknownSend(tx, read, [...held, echo]) : markStaffAnswer(tx, read, atMs), nowMs);
     });
   }
 }
@@ -227,11 +242,12 @@ export function createInstagramSender({ env = process.env, fetchImpl = globalThi
         headers: { Authorization: `Bearer ${setting(env, 'ACCESS_TOKEN')}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ recipient: { id: envelope.recipient }, message: { text } }),
         signal, redirect: 'error', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
-      const data = response.ok ? await response.json() : null;
-      if (messageKey(data?.message_id)) return { status: 'provider_accepted', messageId: data.message_id };
+      const data = await response.json().catch(() => null);
+      if (response.ok && messageKey(data?.message_id)) return { status: 'provider_accepted', messageId: data.message_id };
       // Meta's error text can quote the guest: the HTTP status only.
       console.warn(`[IG_REPLY] provider refused http=${response.status}`);
-      return { status: 'outcome_unknown' };
+      // A 4xx with Meta's own error in it is a plain no: nothing went out. Anything else may have.
+      return { status: response.status >= 400 && response.status < 500 && Number.isInteger(data?.error?.code) ? 'failed_pre_send' : 'outcome_unknown' };
     } catch { return { status: 'outcome_unknown' }; }
   };
 }

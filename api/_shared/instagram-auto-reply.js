@@ -14,7 +14,7 @@ import {
 } from './auto-reply-center.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { mayNameSomebody } from './guest-names.js';
-import { INSTAGRAM_SENDING_MS, INSTAGRAM_WINDOW_MS, fitsInstagram, markStaffAnswer, readTalk, wordsHash, writeTalk } from './instagram-inbox.js';
+import { INSTAGRAM_SENDING_MS, INSTAGRAM_WINDOW_MS, fitsInstagram, markStaffAnswer, readTalk, settleUnknownSend, wordsHash, writeTalk } from './instagram-inbox.js';
 import { namesPersonalMatter, soundsHurt } from './support-chat.js';
 import { keepFromAi } from './whatsapp-message-korean.js';
 
@@ -44,7 +44,7 @@ async function readConversation(tx, { db, caseId, messageId, now }) {
   const { send } = read.talk;
   const running = !!send && !send.unknown && nowMs - send.atMs < INSTAGRAM_SENDING_MS;
   return { ...read, nowMs, rows, own: rows.find(row => row.id === messageId), running,
-    staff: (send && !running && recent(send.atMs)) || recent(read.talk.staffAtMs) || recent(read.talk.handedAtMs) || rows.some(row => WITH_A_PERSON.has(row.data.status) && recent(row.data.updatedAtMs)) };
+    staff: (send && !running && recent(Math.max(send.atMs, ...(send.echoes || []).map(echo => echo.atMs)))) || recent(read.talk.staffAtMs) || recent(read.talk.handedAtMs) || rows.some(row => WITH_A_PERSON.has(row.data.status) && recent(row.data.updatedAtMs)) };
 }
 
 /**
@@ -121,12 +121,14 @@ export async function runInstagramReply({ db, caseId, messageId, now = Date.now,
     // The result of a send stands with the conversation, also when the guest took the question back meanwhile.
     const { send } = read.talk;
     const echoes = send?.echoes || [];
-    // Without an id the first echo of these words is the bot's. Another one is a person's who wrote the same words.
-    const id = patch.status === 'sent' ? sentId : patch.status === 'unknown' ? echoes[0]?.mid || '' : '';
-    const foreign = echoes.filter(echo => echo.mid !== id);
+    if (patch.status === 'unknown') {
+      const talk = echoes.length ? settleUnknownSend(tx, read, echoes) : { ...read.talk, send: send ? { ...send, unknown: true } : null };
+      writeTalk(tx, db, caseId, { ...talk, handedAtMs: Math.max(nowMs, talk.handedAtMs) }, nowMs);
+      return;
+    }
+    const foreign = echoes.filter(echo => echo.mid !== sentId);
     const talk = foreign.length ? markStaffAnswer(tx, read, Math.max(...foreign.map(echo => echo.atMs))) : read.talk;
-    writeTalk(tx, db, caseId, { ...talk, ...(patch.status === 'sent' ? {} : { handedAtMs: nowMs }), send: patch.status === 'unknown' && !id && send ? { ...send, unknown: true, echoes: [] } : null,
-      botMids: id ? [...talk.botMids, id] : talk.botMids }, nowMs);
+    writeTalk(tx, db, caseId, { ...talk, send: null, ...(patch.status === 'sent' ? {} : { handedAtMs: nowMs }), botMids: sentId ? [...talk.botMids, sentId] : talk.botMids }, nowMs);
   });
   const hand = async (reason, more = {}, ownPatch = {}) => {
     await settle({ status: 'handed', reason, needsStaff: true, ...more }, { from: ['answering', 'handed'], ownPatch });

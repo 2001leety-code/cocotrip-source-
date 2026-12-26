@@ -37,7 +37,7 @@ function setup({ env = ENV, flags = { instagram_auto_reply_enabled: true } as Re
     const status = graph(sent.length);
     await onSend?.(sent.length);
     if (lost) throw new Error('the line broke after Meta took it');
-    return new Response(JSON.stringify(status === 200 ? { recipient_id: GUEST, message_id: `out${sent.length}` } : { error: { message: 'secret words of the guest' } }), { status });
+    return new Response(JSON.stringify(status === 200 ? { recipient_id: GUEST, message_id: `out${sent.length}` } : { error: { message: 'secret words of the guest', ...(status < 500 ? { code: 100 } : {}) } }), { status });
   });
   const createModel = vi.fn(async (config: any) => ({ modelId: 'fake', generateContent: async (input: string) => {
     if (config.systemInstruction.startsWith('You translate')) return { response: { candidates: [{ finishReason: 'STOP' }], text: () => '번역된 질문' } };
@@ -319,7 +319,7 @@ describe('what a person answers', () => {
     const context = setup({ graph: () => 400 });
     await context.post([context.message('Is there WiFi in the van?')]);
     expect(context.sent).toHaveLength(1);
-    expect(context.rows()).toMatchObject([{ status: 'unknown', needsStaff: true }]);
+    expect(context.rows()).toMatchObject([{ status: 'failed', needsStaff: true }]);
     expect(JSON.stringify((console.warn as any).mock.calls)).not.toContain('secret words');
   });
   it('a run that stopped half way is found', async () => {
@@ -432,7 +432,7 @@ describe('Instagram\'s 1,000 bytes', () => {
   it('one manual answer is one message, but for a few in Japanese', () => {
     const long = (loadChatEntries() as any[]).flatMap(item => (['en', 'ko', 'ja', 'zh'] as const).filter(language => !fitsInstagram(instagramText(item[language], language))).map(language => `${item.id} ${language}`));
     expect(long.every(name => name.endsWith(' ja'))).toBe(true);
-    expect(long.length).toBeLessThan(6);
+    expect(long.length).toBe(3); // The number in docs/AUTO-REPLY-CENTER.
     expect(fitsInstagram('가'.repeat(333))).toBe(true);
     expect(fitsInstagram('가'.repeat(334))).toBe(false);
   });
@@ -465,6 +465,64 @@ describe('a send whose result is lost', () => {
     await context.post([context.message('Is there WiFi in the van?')]);
     expect(waits(context)).toEqual([['unknown', true, 0]]);
     expect(context.talk()).toMatchObject({ send: null, botMids: ['out1'] });
+  });
+  const rings = async (context: any) => { const [{ id, ...data }] = context.stored(); return externalInboxEventAllowed(context.db, id, data, context.now(), context.configs()); };
+  it('changed words that come back before the line breaks: nobody has answered, and the operator is told', async () => {
+    const context: any = setup({ lost: true, onSend: () => context.post([context.echo(context.sent[0].message.text.replace('CocoTrip', 'Coco Trip'), 'out1')]) });
+    await context.post([context.message('Is there WiFi in the van?')]);
+    expect(waits(context)).toEqual([['unknown', true, 0]]);
+    expect(context.talk()).toMatchObject({ send: null, staffAtMs: 0, botMids: ['out1'] });
+    expect(await rings(context)).toBe(true);
+  });
+  it('changed words that come back before the result: with the id they are the bot\'s, and another echo is a person\'s', async () => {
+    const context: any = setup({ onSend: () => context.post([context.echo('Coco Trip says hello', 'out1'), context.echo('We answer it ourselves')]) });
+    await context.post([context.message('Is there WiFi in the van?')]);
+    expect(waits(context)).toEqual([['sent', false, NOW]]);
+    expect(context.talk()).toMatchObject({ send: null, staffAtMs: NOW, botMids: ['out1'] });
+  });
+  it('both arrive before the line breaks: the same words are the bot\'s, the others a person\'s, whichever came first', async () => {
+    const context: any = setup({ lost: true, onSend: () => context.post([context.echo('We answer it ourselves', 'person'), context.echo(context.sent[0].message.text, 'out1')]) });
+    await context.post([context.message('Is there WiFi in the van?')]);
+    expect(waits(context)).toEqual([['unknown', true, NOW]]);
+    expect(context.talk()).toMatchObject({ staffAtMs: NOW, botMids: ['out1'] });
+  });
+  it('an echo that nobody can place keeps the bot out for 24 hours from its own time', async () => {
+    const context = setup({ graph: () => 500 });
+    await context.post([context.message('Is there WiFi in the van?')]);
+    context.advance(90_000);
+    await context.post([context.echo('Yes, there is.')]);
+    expect(await rings(context)).toBe(true);
+    context.advance(24 * 3600_000 - 60_000);
+    await context.post([context.message('Is there WiFi in the van?')]);
+    expect(context.sent).toHaveLength(1);
+    context.advance(24 * 3600_000 + 60_000);
+    await context.post([context.message('Is there WiFi in the van?')]);
+    expect(context.sent).toHaveLength(2);
+  });
+  it('a plain no from Meta: nothing went out, so an answer right after it is a person\'s', async () => {
+    const context = setup({ graph: () => 400 });
+    await context.post([context.message('Is there WiFi in the van?')]);
+    expect(context.rows()).toMatchObject([{ status: 'failed', needsStaff: true, text: '', textKo: '' }]);
+    expect(await rings(context)).toBe(true);
+    context.advance(90_000);
+    await context.post([context.echo('Yes, there is.')]);
+    expect(waits(context)).toEqual([['failed', true, context.now()]]);
+    context.advance(24 * 3600_000 - 60_000);
+    await context.post([context.message('Is there WiFi in the van?')]);
+    expect(context.sent).toHaveLength(1);
+  });
+  it('a run that stopped with an echo in hand: the next echo is a person\'s', async () => {
+    const context = setup();
+    await context.post([context.message('Is there WiFi in the van?')]);
+    const [row] = context.rows();
+    await context.db.collection('whatsapp_auto_replies').doc(row.id).set({ status: 'sending' }, { merge: true });
+    await context.db.collection('instagram_talks').doc(context.caseId).set({ ...context.talk(), botMids: [], send: { atMs: NOW, hash: wordsHash(row.text), echoes: [{ mid: 'out1', atMs: NOW + 500, same: true }] } });
+    context.advance(90_000);
+    await context.post([context.echo('Yes, there is.', 'person')]);
+    expect(context.talk()).toMatchObject({ send: null, staffAtMs: context.now(), botMids: ['out1'] });
+  });
+  it('one byte decides whether an answer fits', () => {
+    expect([fitsInstagram('가'.repeat(333) + 'a'), fitsInstagram('가'.repeat(333) + 'ab')]).toEqual([true, false]);
   });
   it('a run that stopped after the send: the bot stays out, and the echo is still its own', async () => {
     const context = setup();

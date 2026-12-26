@@ -704,6 +704,8 @@ describe('날짜 경계 (한국 자정)', () => {
     const result = await run(fake, { PRIVACY_RETENTION_DELETE_ENABLED: 'true' }, { db });
     expect([...fake.col('instagram_talks').keys()].sort()).toEqual(['busy', 'reopened']);
     expect(result.counts.instagram_talks).toMatchObject({ due: 4, applied: 2, heldChanged: 1, heldOpenCase: 1 });
+    // 지우지 않고 남긴 것은 하루 상한을 쓰지 않는다.
+    expect(result.writes).toBe(2);
   });
 
   it('300건 넘게도 끝까지 넘겨 센다', async () => {

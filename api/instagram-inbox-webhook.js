@@ -50,6 +50,7 @@ export function createInstagramInboxHandler({ getEnv = () => process.env, now = 
     if (now() < channelOpenMs('instagram')) return reply(200, 'NOT_OPEN');
     // Written before the policy named these messages: not kept, not read, also when Meta delivers them after midnight.
     events.messages = events.messages.filter(message => writtenSinceOpen('instagram', message.sourceAtMs));
+    events.echoes = events.echoes.filter(echo => writtenSinceOpen('instagram', echo.atMs));
     if (!events.messages.length && !events.echoes.length && !events.deleted.length) return reply(200, 'NOTHING_NEW');
     let db;
     let runs;

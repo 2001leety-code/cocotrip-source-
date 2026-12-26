@@ -641,6 +641,9 @@ const deleteInstagramTalk = (run, doc) => run.db.runTransaction(async tx => {
   }
   tx.delete(doc.ref);
   return null;
+}).then(kept => {
+  if (kept) run.writes -= 1; // 안 지웠으니 하루 상한에서 뺀다
+  return kept;
 });
 
 /** 처리 안 끝난 일정 신고가 걸린 일정 번호 — 분쟁 증거라 남긴다. */
