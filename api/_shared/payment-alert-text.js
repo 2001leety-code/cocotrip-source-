@@ -84,6 +84,7 @@ const ALERTS = {
     todo: [SEE_PAYPAL, `관리자 ${REVIEWS}에서 이 주문을 정리해 주세요.`] },
   paymentMismatchNoRecord: { icon: '🚨', what: '결제 내용이 주문과 달라서 예약을 멈췄는데 기록도 저장하지 못했어요', money: PAID_UNKNOWN, guest: '담당자가 확인 중이라고 나와요',
     note: '관리자 화면에는 안 보여요. 이 알림이 하나뿐인 기록이에요.',
+    onlyRecord: true,
     todo: ['지금 PayPal 거래 내역에서 이 결제를 찾아 주세요.', '이 알림을 지우지 말고 클로드에게 보내 주세요.'] },
   bookingNotSaved: { icon: '🚨', what: '돈은 받았는데 예약이 저장되지 않았어요', money: PAID, guest: SEES_SAVING,
     note: '손님이 화면에서 같은 주문을 다시 확인하면 그때 저장돼요.',
@@ -237,6 +238,12 @@ const ALERTS = {
     todo: [`관리자 ${RECOVERY}에서 이 예약에 "실패"가 있는지 봐 주세요.`, `있으면 다시 보내고, 그래도 안 되면 ${TO_CLAUDE}`] },
   amountUnreadable: { icon: '🚨', what: '예약 금액을 읽지 못해서 $0으로 적었어요', money: PAID, guest: '확인 메일과 바우처에 $0으로 나올 수 있어요',
     todo: ['PayPal 거래 내역에서 진짜 금액을 봐 주세요.', '본 금액과 이 예약번호를 클로드에게 알려 주고 고쳐 달라고 해 주세요.'] },
+  confirmMailLateSoon: { icon: '⚠️', what: '곧 떠나는 손님께 확인 메일이 아직 안 갔어요', money: PAID, guest: UNKNOWN,
+    note: '예약은 잘 저장됐어요. 1시간, 6시간, 24시간 뒤에 저절로 다시 보내 보고, 여행이 끝나면 멈춰요.',
+    todo: ['손님께 채팅으로 예약이 됐다고 알려 주세요.'] },
+  guestMailBadAddress: { icon: '🚨', what: '손님 메일 주소가 맞지 않아 확인 메일을 못 보냈어요', money: PAID, guest: UNKNOWN,
+    note: '예약은 잘 저장됐어요. 없는 주소라서 저절로 다시 보내지 않아요.',
+    todo: ['손님께 채팅으로 다른 메일 주소를 여쭤봐 주세요.', '새 주소와 이 예약번호를 클로드에게 알려 주고 확인 메일을 보내 달라고 해 주세요.'] },
   guestMailFailed: { icon: '⚠️', what: '손님께 메일을 보내지 못했어요', money: null, guest: UNKNOWN,
     note: '저절로 다시 보내 봐요.', todo: ['지금은 기다려 주세요. 여러 번 해도 안 되면 알림이 한 번 더 와요.'] },
   guestMailFailedNoRetry: { icon: '⚠️', what: '손님께 메일을 보내지 못했어요', money: null, guest: UNKNOWN,
@@ -277,6 +284,11 @@ function fixedLines(alert) {
 
 /** 디스코드 사본에 그대로 남길 줄(태그를 뺀 글). */
 export const PAYMENT_ALERT_LINES = new Set(Object.values(ALERTS).flatMap(fixedLines).filter(Boolean).map((line) => line.replace(/<[^>]+>/g, '')));
+
+/** 첫 줄(무슨 일인지). 운영 앱 알림의 제목은 이 문장과 글자가 같을 때만 쓴다(owner-alert-view.js). */
+export const PAYMENT_ALERT_TITLES = new Set(Object.values(ALERTS).map((alert) => alert.what));
+/** 이 알림이 하나뿐인 기록인 것 — 운영 앱이 알려도 텔레그램에도 남긴다(owner-alerts.js). */
+export const PAYMENT_ALERT_ONLY_RECORDS = new Set(Object.values(ALERTS).filter((alert) => alert.onlyRecord).map((alert) => alert.what));
 
 const day = (value) => (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : '');
 const money = (value) => { const n = typeof value === 'string' ? parseFloat(value) : value; return Number.isFinite(n) && n > 0 ? n : 0; };

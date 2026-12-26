@@ -192,7 +192,7 @@ describe('실제 발송 함수에 붙은 모습', () => {
 
 describe('운영 앱 알림 문구', () => {
   it('새 원천은 돌아가며 읽는 일곱 원천 밖에 있다 — 되돌린 배포가 읽는 저장값이 달라지지 않게', () => {
-    expect(OWNER_SOURCES.at(-1)).toMatchObject({ name: OWNER_ALERT_COLLECTION, standalone: true, fields: ['createdAtMs', 'kind'] });
+    expect(OWNER_SOURCES.at(-1)).toMatchObject({ name: OWNER_ALERT_COLLECTION, standalone: true, fields: ['createdAtMs', 'kind', 'note'] });
     expect(OWNER_ROTATING_SOURCES).toHaveLength(7);
     expect(OWNER_ROTATING_SOURCES.some((spec: any) => spec.name === OWNER_ALERT_COLLECTION)).toBe(false);
   });
