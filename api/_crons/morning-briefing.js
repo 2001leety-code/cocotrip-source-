@@ -25,6 +25,7 @@ import { hasExplicitTestSignal } from '../_shared/booking-test-flags.js';
 import { SHARED_TOUR, isSharedTourGuest, isSharedTourProduct } from '../_shared/shared-tour.js';
 import { bookingPickupTime } from '../_shared/pickup-time.js';
 import { productDisplayLabel } from '../_shared/pricing.js';
+import { isCancelledByAdmin } from '../_shared/admin-cancelled.js';
 import { collectDateWatch } from '../_shared/dateWatch.js';
 import { isUnassigned } from './dispatch-reminder.js';
 import { collectOperatorTodo, groupOperatorTodo } from './operator-todo-reminder.js';
@@ -60,7 +61,7 @@ const TODO_SOURCE_LABEL = {
 export function buildTodayTrips(bookingDocs = [], moodDocs = []) {
   const trips = [];
   for (const b of bookingDocs) {
-    if (NOT_RUNNING.has(String(b.status || '').toUpperCase()) || hasExplicitTestSignal(b.id, b)) continue;
+    if (NOT_RUNNING.has(String(b.status || '').toUpperCase()) || isCancelledByAdmin(b) || hasExplicitTestSignal(b.id, b)) continue;
     if (String(b.productType || '').replace(/-/g, '_').startsWith('ai_planner')) continue;
     const pax = Number(b.paxCount) || 0;
     const pending = String(b.status || '').toUpperCase() === 'PENDING';
