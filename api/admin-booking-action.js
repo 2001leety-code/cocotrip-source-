@@ -50,6 +50,7 @@ import { claimWritten, openRefundRequest, paidMinor, refundCallArgs } from './_s
 import { refundMailTo } from './_shared/refund-mail-to.js';
 import { releaseSlotForCanceledOrder } from './_shared/slot-capacity.js';
 import { buildAdminJsonCors } from './_shared/cors.js';
+import { tellDriverOfChange } from './_shared/driver-change-notice.js';
 import { resolveIsSandbox } from './_shared/paypal.js';
 import { toMinorUnits } from './_shared/paypal-capture-verify.js';
 import { provenFullRefundID, buildFullRefundProof, mergeFullRefundProof } from './_shared/payment-fulfillment-recovery.js';
@@ -576,6 +577,7 @@ async function handleRefundBooking({ res, JSON_HEADERS, adminDb, adminUid, admin
     });
   })()).catch((e) => console.error('[admin-booking-action] refund close mark failed (sweep will finish):', e.message));
 
+  await settleAlert(tellDriverOfChange({ db: adminDb, bookingID: bookingRef })); // driver_change_notice_enabled
   return send(200, {
     ok: true,
     data: {
@@ -1043,6 +1045,7 @@ export default async function handler(req, res) {
         refundReason: reason || null,
       }).catch(() => {});
 
+      if (isFullRefund) await settleAlert(tellDriverOfChange({ db: adminDb, bookingID: bookingId })); // driver_change_notice_enabled. 일부 환불이면 운행할 수 있다
       res.writeHead(200, JSON_HEADERS);
       return res.end(JSON.stringify({
         ok: true,
@@ -1168,6 +1171,7 @@ export default async function handler(req, res) {
         language: lang,
       }).catch(() => {});
 
+      await settleAlert(tellDriverOfChange({ db: adminDb, bookingID: bookingId })); // driver_change_notice_enabled
       res.writeHead(200, JSON_HEADERS);
       return res.end(JSON.stringify({
         ok: true,

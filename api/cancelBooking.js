@@ -38,6 +38,7 @@ import { resolveIsSandbox } from './_shared/paypal.js';
 import { releaseSlotForCanceledOrder } from './_shared/slot-capacity.js';
 import { throttledTelegramAlert } from './_shared/telegram-throttle.js';
 import { toMinorUnits } from './_shared/paypal-capture-verify.js';
+import { tellDriverOfChange } from './_shared/driver-change-notice.js';
 import { buildFullRefundProof, mergeFullRefundProof, provenFullRefundID } from './_shared/payment-fulfillment-recovery.js';
 
 export const maxDuration = 30;
@@ -592,6 +593,7 @@ export default async function handler(req, res) {
       });
     })()).catch((e) => console.error('[cancelBooking] refund close mark failed (sweep will finish):', e.message));
 
+    await settleAlert(tellDriverOfChange({ db, bookingID })); // 가기로 한 기사님께 취소를 알린다(driver_change_notice_enabled)
     res.writeHead(200, JSON_CORS);
     return res.end(JSON.stringify(_ok({
       bookingID,

@@ -1799,8 +1799,7 @@
       "successTitle": "신고 접수 완료",
       "successBody": "소중한 의견 감사합니다. 검토 후 플랜 개선에 반영하겠습니다.",
       "closeBtn": "닫기",
-      "errorPrefix": "오류",
-      "duplicateError": "이미 24시간 이내에 같은 플랜을 신고하셨어요."
+      "errorPrefix": "오류"
     },
     "ui": {
       "whyChose": "왜 이 곳을 추천했나요",

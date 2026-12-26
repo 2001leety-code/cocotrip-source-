@@ -6,7 +6,7 @@
  */
 import { createLlmModel, resolveLlmApiKey } from './_shared/llm/index.js';
 import { notify } from './_shared/notify.js';
-import { recordInquiryMessage, saveChatMessage } from './_shared/chat-relay.js';
+import { recordInquiryMessage, saveChatMessage, saveChatMessageKorean } from './_shared/chat-relay.js';
 import { detectAndTranslate } from './_shared/translator.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { initAdminDb } from './_shared/firebase-admin.js';
@@ -223,8 +223,10 @@ export default wrapHandler(async function handler(req, res) {
   let delivered = false; // 담당자가 받았고, 담당자의 답장이 이 손님에게 돌아올 길도 저장됐는가
 
   // 1. Firestore에 고객 메시지 저장 (양방향 채팅 이력). AI 메시지는 전달 결과를 안 뒤 아래 3에서 저장한다.
+  let messageId = '';
   try {
-    await saveChatMessage({ sessionId, from: 'customer', text: message, ownerFields: chatSession.ownerFields });
+    messageId = await saveChatMessage({ sessionId, from: 'customer', text: message, ownerFields: chatSession.ownerFields,
+      ...(answer.gap ? { gap: { entries: answer.entries } } : {}) });
   } catch (err) {
     console.warn('[chat] saveChatMessage failed (continuing):', err.message);
   }
@@ -235,10 +237,10 @@ export default wrapHandler(async function handler(req, res) {
   //    번역(PR-Q): 고객 메시지가 한국어가 아니면 Gemini로 한글 번역 추가.
   //    AI답변도 한국어가 아니면 운영자 가독성 위해 한글로 함께 표시.
   //    inquiry_messages 매핑에 detected language 저장 → 운영자 reply 시 그 언어로 자동 번역.
+  let customerKo = null;
   try {
     const kst = new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
     // 고객 메시지 번역 (Korean target).
-    let customerKo = null;
     let detectedLang = language;
     let customerTranslationFailed = false;
     try {
@@ -277,13 +279,18 @@ export default wrapHandler(async function handler(req, res) {
     console.warn('[chat] Telegram failed (continuing):', err.message);
   }
 
+  // 못 답한 질문 목록은 한국어를 먼저 보인다(운영자 2026-12-25). 위에서 한 번역을 그 글 옆에 둔다.
+  if (answer.gap && messageId && customerKo) {
+    try { await saveChatMessageKorean({ sessionId, messageId, textKo: customerKo }); } catch (err) { console.warn('[chat] Korean text not saved (continuing):', err.message); }
+  }
+
   // 3. 담당자가 하겠다고 말하는 답인데 전달되지 않았으면, 그 약속을 빼고 WhatsApp 연락처를 준다(Astra 2026-12-23).
   if (!delivered && answer.undelivered) {
     customerReply = answer.undelivered;
     await captureError(new Error('chat hand-over not delivered'), { route: '/api/chat', language }).catch(() => {});
   }
   try {
-    await saveChatMessage({ sessionId, from: 'ai', text: customerReply, ownerFields: chatSession.ownerFields });
+    await saveChatMessage({ sessionId, from: 'ai', text: customerReply, ownerFields: chatSession.ownerFields, staffNeeded: escalate });
   } catch (err) {
     console.warn('[chat] saveChatMessage failed (continuing):', err.message);
   }

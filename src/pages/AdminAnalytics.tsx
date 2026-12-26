@@ -5,6 +5,7 @@ import { collection, query, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
 import { isKnownTestBooking } from '../../api/_shared/booking-test-flags.js';
+import { isClosedBooking } from '../../api/_shared/admin-cancelled.js';
 import { CONCERT_VAN_NAMES } from '@/lib/concertVanAdmin';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { adminErrorText } from '@/lib/adminErrorText';
@@ -141,11 +142,6 @@ function monthBack(nowMs: number, back: number): string {
 
 const TREND_MONTHS = 8;
 
-function isCancelled(b: BookingDoc): boolean {
-  const s = (b.adminStatus || b.status || '').toLowerCase();
-  return s === 'canceled' || s === 'cancelled';
-}
-
 function formatTrend(curr: number, prev: number): { trend: string; isUp: boolean | null } {
   // 같은 금액도 더한 순서가 다르면 소수 끝자리가 달라진다. 그만큼만 같은 것으로 본다.
   if (Math.abs(curr - prev) < 1e-6) return { trend: '지난달과 같음', isUp: null };
@@ -223,7 +219,7 @@ export default function AdminAnalytics() {
   const live = state === 'live';
   const unknownText = state === 'failed' ? '확인 실패' : '확인 중';
 
-  const validBookings = useMemo(() => bookings.filter((b) => !isCancelled(b)), [bookings]);
+  const validBookings = useMemo(() => bookings.filter((b) => !isClosedBooking(b)), [bookings]);
 
   // ── KPI ────────────────────────────────────────────────────────────
   const kpis: KpiCard[] = useMemo(() => {

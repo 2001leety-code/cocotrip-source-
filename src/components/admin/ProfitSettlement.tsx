@@ -9,6 +9,7 @@ import { adminErrorText } from '@/lib/adminErrorText';
 import { LoadFailed } from '@/components/admin/LoadFailed';
 import { StaleNote } from '@/components/admin/StaleNote';
 import { joinLive, readConfirmed, watchFresh, type LiveState } from '@/lib/watchFresh';
+import { isClosedBooking, shownStatus } from '../../../api/_shared/admin-cancelled.js';
 
 interface BookingRow {
   bookingId: string;
@@ -21,6 +22,7 @@ interface BookingRow {
   amountKRW?: number;
   status?: string;
   paymentMethod?: string;
+  closed: boolean; // 취소·전액 환불. 매출은 0원이고, 운영자가 적어 둔 금액이 있을 때만 줄을 보인다
 }
 
 function formatYM(d: Date): string {
@@ -110,19 +112,19 @@ export default function ProfitSettlement() {
         const list: BookingRow[] = [];
         snap.forEach((d) => {
           const data = d.data();
-          const status = (data.adminStatus || data.status || '').toLowerCase();
-          if (status === 'canceled' || status === 'cancelled') return;
+          const closed = isClosedBooking(data);
           list.push({
             bookingId: d.id,
             tourName: data.productType || '예약',
             date: (data.tourDate || '').slice(0, 10),
             customer: data.bookerName || data.payerName || data.userEmail || '-',
-            tourPriceUSD: parseFloat(String(data.amountUSD || 0)),
+            tourPriceUSD: closed ? 0 : parseFloat(String(data.amountUSD || 0)), // 돌려준 돈은 매출이 아니다
             // 회계 엑셀용 거래일 환율/원화 (capturePaypalOrder.js 저장값, PR #425). 없으면 export 가 현재 환율로 추정.
             capturedExchangeRate: Number(data.capturedExchangeRate) || undefined,
-            amountKRW: Number(data.amountKRW) || undefined,
-            status: data.adminStatus || data.status || '',
+            amountKRW: closed ? undefined : Number(data.amountKRW) || undefined,
+            status: shownStatus(data),
             paymentMethod: data.paymentMethod || 'PayPal',
+            closed,
           });
         });
         list.sort((a, b) => (a.date < b.date ? 1 : -1));
@@ -189,14 +191,26 @@ export default function ProfitSettlement() {
   const shown = (state: LiveState, value: string) => (state === 'live' ? value : state === 'failed' ? '확인 실패' : '확인 중');
   const retry = () => { setError(null); setCostsFailed(false); setCostIds(new Set()); if (bookingState === 'failed') { setBookingState('checking'); setLoadedMonth(null); } setReloadKey((key) => key + 1); };
 
+  // 운행을 마치고 기사비까지 적은 뒤 전액 환불하면 매출은 사라져도 이미 쓴 돈은 남는다. 화면과 회계 엑셀이 같은 줄을 쓴다.
+  const rows = useMemo(
+    () => bookings.filter((b) => !b.closed || Object.values(costs.get(b.bookingId) || EMPTY_COST).some((won) => won !== 0)),
+    [bookings, costs],
+  );
+  // 추가 요금은 받은 돈(매출)이라 돌려준 예약에서는 0원으로 센다. 적어 둔 값은 지우지 않는다(수정을 누르면 보인다).
+  const counted = useMemo(() => {
+    const out = new Map(costs);
+    for (const b of rows) if (b.closed) out.set(b.bookingId, { ...(costs.get(b.bookingId) || EMPTY_COST), overtimeKRW: 0 });
+    return out;
+  }, [rows, costs]);
+
   const enriched = useMemo(() => {
-    return bookings.map((b) => {
-      const c = costs.get(b.bookingId) || EMPTY_COST;
+    return rows.map((b) => {
+      const c = counted.get(b.bookingId) || EMPTY_COST;
       // Bug #16 fix: 거래시점 KRW(amountKRW) 또는 거래시점 환율(capturedExchangeRate) 우선 사용.
       // 현재 라이브 환율(exchangeRate)은 두 값 모두 없는 구버전 booking 에만 폴백으로 사용됨.
       return { ...b, ...c, ...enrichBooking(b.tourPriceUSD, c, exchangeRate, b.amountKRW, b.capturedExchangeRate) };
     });
-  }, [bookings, costs, exchangeRate]);
+  }, [rows, counted, exchangeRate]);
 
   const { totalRev, totalCost, totalProfit, avgMargin } = summarizeSettlement(enriched);
 
@@ -293,12 +307,12 @@ export default function ProfitSettlement() {
         {/* 회계자료 엑셀 내보내기 (법인 세무사 제출용) — 거래일 환율 기준, 세무 판단은 잠정+세무사확인 */}
         <button
           onClick={async () => {
-            if (bookings.length === 0 || exporting || allState !== 'live') return;
+            if (rows.length === 0 || exporting || allState !== 'live') return;
             setExporting(true);
             try {
               const { exportAccountingXlsx } = await import('./accountingExport');
               await exportAccountingXlsx(
-                bookings.map((b) => ({
+                rows.map((b) => ({
                   bookingId: b.bookingId,
                   productType: b.tourName,
                   tourDate: b.date,
@@ -308,8 +322,9 @@ export default function ProfitSettlement() {
                   capturedExchangeRate: b.capturedExchangeRate,
                   status: b.status,
                   paymentMethod: b.paymentMethod,
+                  closed: b.closed,
                 })),
-                costs,
+                counted,
                 { period: month, fallbackRate: exchangeRate },
               );
             } catch (err) {
@@ -319,7 +334,7 @@ export default function ProfitSettlement() {
               setExporting(false);
             }
           }}
-          disabled={exporting || bookings.length === 0 || allState !== 'live'}
+          disabled={exporting || rows.length === 0 || allState !== 'live'}
           title="법인 세무사 제출용 회계자료 (매출장/비용장/월별손익/환율) — 거래일 환율 기준"
           className="flex items-center gap-2 bg-emerald-600/90 hover:bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-xl px-3 min-h-[44px] transition-colors"
         >
@@ -342,9 +357,9 @@ export default function ProfitSettlement() {
       </div>
 
       {/* Settlement Table */}
-      {bookings.length === 0 && bookingState !== 'live' ? (
-        bookingState === 'checking' && <p className="py-8 text-center text-sm text-slate-400">예약을 확인하는 중입니다.</p>
-      ) : bookings.length === 0 ? (
+      {rows.length === 0 && allState !== 'live' ? (
+        allState === 'checking' && <p className="py-8 text-center text-sm text-slate-400">예약을 확인하는 중입니다.</p>
+      ) : rows.length === 0 ? (
         <div className="bg-[#181b22] border border-white/[0.08] rounded-2xl p-12 text-center text-slate-400 text-sm">
           {month} 예약 없음.
         </div>
@@ -369,7 +384,8 @@ export default function ProfitSettlement() {
             <tbody>
               {enriched.map((row) => {
                 const isEditing = editingId === row.bookingId && costState === 'live'; // 다시 읽는 동안에는 열어 둔 칸도 옛 금액을 보이지 않는다
-                const cell = (key: keyof CostRow) => ({ value: editDraft[key] === undefined ? row[key] : editDraft[key], onChange: (e: ChangeEvent<HTMLInputElement>) => editCell(key, row[key], Number(e.target.value)) });
+                const saved = costs.get(row.bookingId) || EMPTY_COST; // 고치는 칸은 센 값이 아니라 저장된 값
+                const cell = (key: keyof CostRow) => ({ value: editDraft[key] === undefined ? saved[key] : editDraft[key], onChange: (e: ChangeEvent<HTMLInputElement>) => editCell(key, saved[key], Number(e.target.value)) });
                 return (
                   <tr key={row.bookingId} className="border-b border-white/[0.04] hover:bg-gray-800/20 transition-colors">
                     <td data-label="예약" className="p-3">
@@ -382,6 +398,7 @@ export default function ProfitSettlement() {
                       <div className="min-w-0">
                         <div className="font-medium text-gray-200 text-xs">{row.tourName}</div>
                         <div className="text-xs text-slate-400">{row.customer}</div>
+                        {row.closed && <div className="text-xs text-amber-300">취소·환불: 매출 0원, 적어 둔 비용만</div>}
                       </div>
                     </td>
                     <td data-label="매출(달러)" className="p-3 text-right text-gray-300">${row.tourPriceUSD.toFixed(0)}</td>
