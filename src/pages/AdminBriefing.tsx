@@ -3,6 +3,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import type { User } from 'firebase/auth';
 import { adminErrorText } from '@/lib/adminErrorText';
+import { booksRateNote, booksWon, type BooksRate } from '@/lib/booksRate';
 import { LoadFailed } from '@/components/admin/LoadFailed';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 
@@ -17,7 +18,8 @@ interface BriefingResponse {
   customer: { newTickets: number; reviewsSent: number };
   meta: { excludedBypass: number; excludedCanceled: number };
   marketing: { skipped: boolean; reason?: string; visitors?: number; conversions?: number };
-  exchangeRate: number;
+  exchangeRate: BooksRate;
+  exchangeRateAt?: string | null;
   /** 서버가 읽지 못한 자료. 여기 있으면 그 숫자는 0 이 아니라 모르는 값이다. */
   unread?: string[];
   generatedAt: string;
@@ -25,7 +27,6 @@ interface BriefingResponse {
 
 const fmtUSD = (n: number) => `$${(n || 0).toFixed(2)}`;
 const UNKNOWN = '확인 실패';
-const fmtKRW = (n: number) => `₩${Math.round(n || 0).toLocaleString()}`;
 const cardStyle = { background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.10)' };
 
 async function fetchBriefing(user: User): Promise<BriefingResponse> {
@@ -36,12 +37,12 @@ async function fetchBriefing(user: User): Promise<BriefingResponse> {
   return json;
 }
 
-function KpiCard({ title, bucket, rate, known }: { title: string; bucket: Bucket; rate: number; known: boolean }) {
+function KpiCard({ title, bucket, rate, known }: { title: string; bucket: Bucket; rate: BooksRate; known: boolean }) {
   return (
     <div className="flex items-baseline gap-3 px-4 py-3 sm:block">
       <p className="w-16 shrink-0 text-[13px] text-slate-300">{title}</p>
       <p className="text-xl font-bold tabular-nums text-white">{known ? fmtUSD(bucket.usd) : UNKNOWN}</p>
-      {known && <p className="ml-auto text-right text-[13px] tabular-nums text-slate-400 sm:ml-0 sm:text-left">{fmtKRW(bucket.usd * rate)} · {bucket.count}건</p>}
+      {known && <p className="ml-auto text-right text-[13px] tabular-nums text-slate-400 sm:ml-0 sm:text-left">{rate ? `${booksWon(bucket.usd, rate)} · ` : ''}{bucket.count}건</p>}
     </div>
   );
 }
@@ -88,7 +89,7 @@ export default function AdminBriefing() {
   }, [user]);
 
   const known = (name: string) => !data?.unread?.includes(name);
-  const rate = data?.exchangeRate || 1450;
+  const rate = data?.exchangeRate;
   const products = data ? Object.entries(data.byProduct).filter(([, v]) => v.count > 0) : [];
 
   return (
@@ -152,7 +153,7 @@ export default function AdminBriefing() {
               <p className="text-[14px] text-white/80">신규 문의 <b className="text-white">{known('tickets') ? `${data.customer.newTickets}건` : UNKNOWN}</b> · 리뷰요청 발송 <b className="text-white">{known('bookings') ? `${data.customer.reviewsSent}건` : UNKNOWN}</b></p>
             </div>
 
-            <p className="text-xs text-slate-400 mt-6">{`환율 ₩${rate.toLocaleString()}/$ · ${known('bookings') ? `제외 ${data.meta.excludedBypass + data.meta.excludedCanceled}건(테스트·취소) · ` : ''}${new Date(data.generatedAt).toLocaleString('ko-KR')}`}</p>
+            <p className="text-xs text-slate-400 mt-6">{`${booksRateNote(rate, data.exchangeRateAt)} · ${known('bookings') ? `제외 ${data.meta.excludedBypass + data.meta.excludedCanceled}건(테스트·취소) · ` : ''}${new Date(data.generatedAt).toLocaleString('ko-KR')}`}</p>
           </>
         )}
       </div>
