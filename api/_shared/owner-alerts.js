@@ -9,12 +9,14 @@
  *     우리 문장·상품·날짜·금액뿐이고(예약번호는 잠근 값으로만, owner-alert-ref.js), 기록은 정해 둔 보관 기간(OWNER_NOTIFICATION_RETENTION_DAYS) 뒤에 지운다. 같은 일인지 가리는 값(once)은 해시로만 문서 이름에 쓴다.
  *   - 절대 throw 하지 않고 2초를 넘기지 않는다 — 결제·취소·텔레그램 흐름을 막으면 안 된다.
  *   - 운영 배포 + OWNER_EVENT_PUSH_ENABLED=true 일 때만 쓴다.
+ *   - 2026-12-26 운영자 "겹치는 것만 끄기": 앱이 새로 울리고 무슨 일인지까지 말할 수 있는 알림은 텔레그램을 보내는 대신 맡겨 둔다(owner-app-first.js).
  */
 import { createHash } from 'node:crypto';
 import { logger } from './log.js';
 import { handToWaitUntil, keepAlive } from './after-response.js';
 import { ownerAlertNote, sealOwnerNote } from './owner-alert-view.js';
 import { ownerRefSecret } from './owner-alert-ref.js';
+import { PAYMENT_ALERT_NEEDS_FULL_TEXT, PAYMENT_ALERT_ONLY_RECORDS } from './payment-alert-text.js';
 
 export const OWNER_ALERT_COLLECTION = 'owner_alerts';
 export const OWNER_ALERT_KINDS = Object.freeze(['cancellation', 'refund', 'payment_issue', 'booking_change', 'driver_unassigned']);
@@ -35,7 +37,7 @@ const PAYMENT_ISSUE_KEY = new RegExp(`^(?:${[
   'single-', 'cart-', 'bookings-doc-write-fail-', 'slot-confirm-', 'slot-release-', 'promo-stage-',
   'booking-stopped-at-release-', 'booking-amount-nan$', 'booking-processor-fail:', 'held-retry-orphan-',
   'refund-outcome-unknown(?:-|$)', 'refund-pending-observed(?:-|$)', 'booking-confirm-downstream-throw$', 'booking-confirm-dispatch-unknown$',
-  'ai-planner-itinerary-missing$', 'payment-error-',
+  'ai-planner-itinerary-missing$', 'payment-error-', 'payment-settle-',
 ].join('|')})`);
 
 export function ownerAlertKindForCategory(category) {
@@ -81,45 +83,67 @@ function onceId(kind, once, atMs) {
 }
 
 /** @returns {Promise<boolean>} 기록했으면(오늘 이미 있으면 포함) true. 실패해도 throw 하지 않는다. */
-export function recordOwnerAlert(kind, options = {}) {
+export async function recordOwnerAlert(kind, options = {}) {
+  return Boolean(await startOwnerAlert(kind, options));
+}
+
+/**
+ * 앱 기록 한 줄을 남기고 { source, id, says } 를 돌려준다. says = 새 줄이고(앱이 이번에 울린다) 무슨 일인지도 앱이 말할 수 있다. 기록하지 못했으면 null.
+ * 한 가지 일을 텔레그램 두 통으로 보내는 곳(cancelBooking.js)은 이것을 한 번 부르고 두 통에 { app } 으로 함께 넘긴다.
+ */
+export function startOwnerAlert(kind, options = {}) {
   const recorded = writeOwnerAlert(kind, options);
   if (kind && ownerAlertsEnabled(options.env || process.env)) handToWaitUntil(recorded); // 응답을 이미 보낸 뒤에도 기록을 마치게
   return recorded;
 }
 
+/**
+ * 이 일은 앱 알림만 보고도 다 알 수 있는가. 아니면 텔레그램도 보낸다.
+ * 기사 미배정(여러 예약의 목록)·예약 변경(무엇이 바뀌었는지, 시트 손보기)·하나뿐인 기록은 늘 텔레그램에도 남긴다.
+ */
+function appSaysAll(kind, note, text) {
+  if (!note || PAYMENT_ALERT_NEEDS_FULL_TEXT.test(text)) return false;
+  if (kind === 'payment_issue') return Boolean(note.what && note.detail) && !PAYMENT_ALERT_ONLY_RECORDS.has(note.what);
+  return (kind === 'cancellation' || kind === 'refund') && Boolean(note.ref || note.mood) && Boolean(note.money || note.what);
+}
+
 async function writeOwnerAlert(kind, { env = process.env, loadDb = defaultLoadDb, now = Date.now, once = null, text = '' } = {}) {
-  if (!kind || !ownerAlertsEnabled(env)) return false;
+  if (!kind || !ownerAlertsEnabled(env)) return null;
   if (!OWNER_ALERT_KINDS.includes(kind)) {
     logger.warn('[owner-alerts] unknown kind');
-    return false;
+    return null;
   }
   let timer;
   try {
     const write = (async () => {
       const db = await loadDb();
-      if (!db) return false;
-      const note = sealOwnerNote(ownerAlertNote(text), ownerRefSecret(env)); // 못 읽으면 null — 예전 고정 문구로 간다
+      if (!db) return null;
+      const read = ownerAlertNote(text);
+      const note = sealOwnerNote(read, ownerRefSecret(env)); // 못 읽으면 null — 예전 고정 문구로 간다
+      const says = appSaysAll(kind, read, text);
       const row = { kind, createdAtMs: now(), ...(note ? { note } : {}) };
       if (!once) {
-        await db.collection(OWNER_ALERT_COLLECTION).add(row);
-        return true;
+        const added = await db.collection(OWNER_ALERT_COLLECTION).add(row);
+        return { source: OWNER_ALERT_COLLECTION, id: added?.id, says };
       }
+      const id = onceId(kind, once, row.createdAtMs);
       try {
-        await db.collection(OWNER_ALERT_COLLECTION).doc(onceId(kind, once, row.createdAtMs)).create(row);
+        await db.collection(OWNER_ALERT_COLLECTION).doc(id).create(row);
+        return { source: OWNER_ALERT_COLLECTION, id, says };
       } catch (error) {
-        if (error?.code !== 6) throw error; // 6 = ALREADY_EXISTS: 오늘 이미 알린 일
+        if (error?.code !== 6) throw error; // 6 = ALREADY_EXISTS: 오늘 이미 알린 일 → 앱은 다시 울리지 않는다
+        return { source: OWNER_ALERT_COLLECTION, id, says: false };
       }
-      return true;
     })();
     const saved = await Promise.race([
-      write.catch(() => false),
-      new Promise((resolve) => { timer = setTimeout(() => resolve(false), WRITE_TIMEOUT_MS); }),
+      write.catch(() => null),
+      new Promise((resolve) => { timer = setTimeout(() => resolve(null), WRITE_TIMEOUT_MS); }),
     ]);
     if (!saved) logger.warn('[owner-alerts] write failed or timed out');
     return saved;
   } catch {
     logger.warn('[owner-alerts] write failed');
-    return false;
+    return null;
   } finally {
     clearTimeout(timer);
   }
@@ -135,10 +159,32 @@ export function withOwnerAlert(kind, send, options = {}) {
 }
 
 async function sendWithOwnerAlert(kind, send, options) {
-  const recorded = recordOwnerAlert(kind, options);
+  const recorded = startOwnerAlert(kind, options);
   try {
-    return await send();
+    return await send(recorded); // recorded = 앱 기록(또는 null)의 약속. 맡길지 정하는 곳(heldForApp)만 기다린다
   } finally {
     await recorded;
+  }
+}
+
+/** 텔레그램 대신 앱이 알리기로 하고 맡겨 둔 알림의 결과. 부른 쪽에는 "보냈다"와 같다. */
+export const HELD_RECEIPT = Object.freeze({ ok: true, delivery: 'sent', held: true });
+
+/**
+ * 텔레그램을 보내지 않고 앱에 맡겨도 되면 맡기고 true. 앱이 끝내 못 알리면 owner-telegram-fallback 이 이 글을 텔레그램으로 보낸다.
+ * 하나라도 확인되지 않으면 false → 텔레그램이 예전처럼 바로 간다. 절대 throw 하지 않는다.
+ * @param {object|Promise<object|null>|null|undefined} app { source, id, data?, says? } — 앱이 읽는 원천의 어느 줄인가
+ * @param {{ via: string, text: string }} message via = 어느 봇(notify 채널 이름, 'main', 'charter')
+ */
+export async function heldForApp(app, message, env = process.env) {
+  if (!app || !ownerAlertsEnabled(env)) return false;
+  try {
+    const target = await app;
+    if (!target || !target.id || target.says === false) return false;
+    const { holdTelegram } = await import('./owner-app-first.js');
+    return await holdTelegram(target, message, { env });
+  } catch {
+    logger.warn('[owner-alerts] hold failed');
+    return false;
   }
 }

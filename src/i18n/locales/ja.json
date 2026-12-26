@@ -1799,8 +1799,7 @@
       "successTitle": "報告を受け付けました",
       "successBody": "ご意見ありがとうございます。確認してプラン改善に反映します。",
       "closeBtn": "閉じる",
-      "errorPrefix": "エラー",
-      "duplicateError": "24時間以内に同じプランを既に報告されました。"
+      "errorPrefix": "エラー"
     },
     "ui": {
       "whyChose": "なぜここを選んだか",
@@ -2560,6 +2559,11 @@
     "bmCanceling": "キャンセル中…",
     "bmResultCanceled": "ご予約をキャンセルしました。返金のご案内をメールでお送りします。",
     "bmResultPending": "返金を確認しています。担当者よりご連絡いたします。",
+    "bmRefund": "返金",
+    "bmStatusPartlyRefunded": "一部返金済み",
+    "bmRefundProcessing": "返金処理中です。銀行により数日かかる場合があります。",
+    "bmStatusRefundDelayed": "返金の遅れ",
+    "bmRefundDelayedNote": "返金がまだ完了していません。再度手続きし、ご連絡いたします。",
     "bmResultError": "問題が発生しました。しばらくしてから再度お試しいただくか、お問い合わせください。",
     "bmContact": "お困りですか？ cocotripkr@gmail.com",
     "bmCancelConflict": "このご予約はすでに処理済みか、キャンセル可能な時間を過ぎています。最新の状態を再読み込みしました。",

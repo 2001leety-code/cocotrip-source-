@@ -12,11 +12,13 @@ const price = (b: SuspectBooking) => (b.amountKRW == null ? '금액 모름' : `�
  * 정산과 복구 짧게 보기. 네 갈래의 수가 먼저 보이고, 고른 갈래만 넘겨 본다.
  * 다시 보내면 손님이 메일을 두 번 받을 수 있다는 말은 접지 않는다: 줄에도, 창에도, 단추 앞 확인에도 나온다.
  */
-export function ShortReconciliation({ current, old, stuck, settle, scanned, range, failedCount, bulk, missingOf, statusOf, detailOf }: {
+export function ShortReconciliation({ current, old, stuck, settle, scanned, range, failedCount, bulk, missingOf, statusOf, detailOf, seatOf }: {
   current: SuspectBooking[]; old: SuspectBooking[]; stuck: StuckRetry[] | null | undefined; settle: SuspectBooking[] | null; scanned: number; range: string;
   failedCount: number; bulk: ReactNode; missingOf: (b: SuspectBooking) => string; statusOf: (status: string) => string;
   /** 지금까지의 카드 그대로(빠진 일, 손님 메일, 경고, 다시 보내기 단추). */
   detailOf: (b: SuspectBooking, onPress: () => void) => ReactNode;
+  /** 자리가 차서 멈춘 예약을 받을지 정하는 글과 단추(지금 것 그대로). */
+  seatOf: (s: StuckRetry, onPress: () => void) => ReactNode;
 }) {
   const [tab, setTab] = useState<Tab>(current.length || !stuck || !stuck.length ? 'again' : 'stuck');
   // 예약 번호로만 기억한다. 다시 읽어 상태나 경고가 바뀌면 열려 있는 창도 새것으로 바뀐다.
@@ -43,7 +45,7 @@ export function ShortReconciliation({ current, old, stuck, settle, scanned, rang
       {tab === 'stuck' && (
         <PagedRows label="멈춘 예약" items={stuck || []} keyOf={(s) => s.bookingId} empty={stuck ? '멈춘 일이 없어요.' : '못 읽었어요.'} render={(s) => (
           <ShortRow when={md(s.tourDate)} title={s.bookingFound ? (s.productLabel ? s.productLabel : '상품 기록 없음') : '예약 기록이 없어요'} sub={s.updatedAt ? `${md(new Date(Date.parse(s.updatedAt) + 9 * 3_600_000).toISOString())}에 멈춤${s.isTest ? ', 시험 결제' : ''}` : undefined}
-            word={s.bookingStatus ? statusOf(s.bookingStatus) : ''} onOpen={() => setHalted(s)} />
+            word={s.seatFull ? '자리 참, 정할 것' : s.bookingStatus ? statusOf(s.bookingStatus) : ''} tone={s.seatFull ? 'warn' : 'plain'} onOpen={() => setHalted(s)} />
         )} />
       )}
       {tab === 'settle' && settle && settle.length > 0 && <ShortWarn>10% 넘게 다르면 운행 뒤 1영업일 안에, 내역서를 먼저 보내고 정산해요</ShortWarn>}
@@ -60,7 +62,7 @@ export function ShortReconciliation({ current, old, stuck, settle, scanned, rang
           </ShortNote>
         ) : tab === 'stuck' ? (
           <ShortNote title="멈춘 예약" label="저절로 다시 하지 않아요">
-            <p>결제 뒤 메일, 시트, 적립 처리가 여러 번 실패해 저절로 다시 하지 않는 예약입니다. 모든 예약 화면에서 예약 상태를 확인하세요.</p>
+            <p>결제 뒤 메일, 시트, 적립 처리가 저절로 다시 되지 않는 예약입니다. 여러 번 실패했거나, 자리가 차서 일부러 멈춘 것입니다. 모든 예약 화면에서 예약 상태를 확인하세요.</p>
           </ShortNote>
         ) : tab === 'old' ? (
           <ShortNote title="지난 예약" label={unsureOld ? '이용일이 지난 것만 막아 뒀어요' : '다시 보내기를 막아 뒀어요'}>
@@ -86,8 +88,9 @@ export function ShortReconciliation({ current, old, stuck, settle, scanned, rang
         </ReadSheet>
       ) : <ReadSheet title="빠진 일이 있는 예약" onClose={() => setOpen(null)}><ul className="-mx-5">{detailOf(open, () => setOpen(null))}</ul></ReadSheet>)}
       {halted && (
-        <ReadSheet title={halted.productLabel ? halted.productLabel : '멈춘 예약'} onClose={() => setHalted(null)} note="여러 번 실패해 저절로 다시 하지 않아요. 모든 예약 화면에서 상태를 확인해 주세요.">
+        <ReadSheet title={halted.productLabel ? halted.productLabel : '멈춘 예약'} onClose={() => setHalted(null)} note={halted.seatFull ? undefined : '저절로 다시 하지 않아요. 모든 예약 화면에서 상태를 확인해 주세요.'}>
           <ShortFacts rows={[['상태', halted.bookingStatus ? statusOf(halted.bookingStatus) : '기록 없음'], ['이용일', halted.tourDate ? halted.tourDate : '없음'], ['예약번호', halted.bookingId], ['시험 결제', halted.isTest ? '예' : '']]} />
+          <div className="text-sm">{seatOf(halted, () => setHalted(null))}</div>
         </ReadSheet>
       )}
     </>

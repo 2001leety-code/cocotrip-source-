@@ -15,10 +15,14 @@
 import dailyReport from './_crons/daily-report.js';
 import refundReminder from './_crons/refund-reminder.js';
 import dispatchTimeoutSweep from './_crons/dispatch-timeout-sweep.js';
+// 2026-12-25 — 지난 운행을 '운행종료'로 (🔒 auto_complete_rides_enabled OFF = 플래그만 읽고 끝).
+import autoCompleteRides from './_crons/auto-complete-rides.js';
 import weeklyQualityReport from './_crons/weekly-quality-report.js';
 import dispatchReminder from './_crons/dispatch-reminder.js';
 import operatorTodoReminder from './_crons/operator-todo-reminder.js';
 import processorRetrySweep from './_crons/processor-retry-sweep.js';
+import refundSettleSweep from './_crons/refund-settle-sweep.js';
+import paymentSettleSweep from './_crons/payment-settle-sweep.js';
 import emailRetrySweep from './_crons/email-retry-sweep.js';
 import aiPlannerRetrySweep from './_crons/ai-planner-retry-sweep.js';
 import slotPendingSweep from './_crons/slot-pending-sweep.js';
@@ -39,11 +43,15 @@ import kpopCalendarCheck from './_crons/kpop-calendar-check.js';
 import previewLeadRecovery from './_crons/preview-lead-recovery.js';
 import inquiryResponseSweep from './_crons/inquiry-response-sweep.js';
 import ownerNotificationSweep from './_crons/owner-notification-sweep.js';
+import inquiryWaitReminder from './_crons/inquiry-wait-reminder.js';
 import ownerAlertRetentionSweep from './_crons/owner-alert-retention-sweep.js';
+import ownerTelegramFallback from './_crons/owner-telegram-fallback.js';
 import companyGmailInboxSweep from './_crons/company-gmail-inbox-sweep.js';
 import externalInboxRetentionSweep from './_crons/external-inbox-retention-sweep.js';
 // 2026-11-21 — 개인정보 보관 기간(처리방침 제3조). 🔒 PRIVACY_RETENTION_DELETE_ENABLED OFF = 개수만 셈.
 import privacyRetentionSweep from './_crons/privacy-retention-sweep.js';
+// 2026-12-25 — 하루 전 기사님 안내 메일 (🔒 guest_day_before_enabled OFF = 플래그만 읽고 끝).
+import guestDayBefore from './_crons/guest-day-before.js';
 import { verifyCronRequest } from './_shared/cron-auth.js';
 import { runWithHeartbeat } from './_shared/cron-heartbeat.js';
 
@@ -54,10 +62,15 @@ const JOBS = {
   'daily-report':            dailyReport,
   'refund-reminder':         refundReminder,
   'dispatch-timeout-sweep':  dispatchTimeoutSweep,
+  'auto-complete-rides':     autoCompleteRides,
   'weekly-quality-report':   weeklyQualityReport,
   'dispatch-reminder':       dispatchReminder,
   'operator-todo-reminder':  operatorTodoReminder,
   'processor-retry-sweep':   processorRetrySweep,
+  // 2026-12-25 — 답이 끊긴 환불을 PayPal 에 물어 스스로 끝낸다(새 환불은 만들지 않는다).
+  'refund-settle-sweep':     refundSettleSweep,
+  // 2026-12-25 — 답이 끊긴 결제를 PayPal 에 물어 스스로 끝낸다(청구도 환불도 보내지 않는다).
+  'payment-settle-sweep':    paymentSettleSweep,
   'email-retry-sweep':       emailRetrySweep,
   'ai-planner-retry-sweep':  aiPlannerRetrySweep,
   'slot-pending-sweep':      slotPendingSweep,
@@ -86,12 +99,17 @@ const JOBS = {
   'inquiry-response-sweep':      inquiryResponseSweep,
   // Owner-only metadata alerts. OFF or incomplete configuration performs no worker I/O.
   'owner-notification-sweep':    ownerNotificationSweep,
-  // 앱 알림을 꺼 두어도 이미 남은 알림 기록은 보관 기간 뒤에 지운다(하루 한 번).
+  // 10분·60분 넘게 답이 없는 손님 문의를 운영자에게만 다시 알린다. 한국 시간 08~22시.
+  'inquiry-wait-reminder':       inquiryWaitReminder,
+  // 앱 알림을 꺼 두어도 이미 남은 알림 기록은 보관 기간 뒤에 지운다(한 시간마다).
   'owner-alert-retention-sweep': ownerAlertRetentionSweep,
+  // 앱이 못 알린 일은 맡아 둔 글 그대로 텔레그램으로 보낸다(5분마다).
+  'owner-telegram-fallback':     ownerTelegramFallback,
   // Explicit company-only cutover/retention + read-only OAuth; OFF performs no worker I/O.
   'company-gmail-inbox-sweep':   companyGmailInboxSweep,
   'external-inbox-retention-sweep': externalInboxRetentionSweep,
   'privacy-retention-sweep':     privacyRetentionSweep,
+  'guest-day-before':            guestDayBefore,
 };
 
 const CORS = {

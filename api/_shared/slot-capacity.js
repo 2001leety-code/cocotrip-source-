@@ -41,6 +41,7 @@
 
 import { hhmm } from './pickup-time.js';
 
+const WAIT_TTL_MS = 15 * 60 * 1000; // 돈을 내고 자리를 기다린다는 표시 — 5분마다 보는 스윕이 한 번 걸러도 남는다
 const PENDING_TTL_MS = 10 * 60 * 1000; // 10분 — PayPal capture 평균 + safety margin
 
 // 하위호환: orderId 없는 옛 단일 엔트리를 식별하는 합성 키. acquire 가 새로
@@ -253,11 +254,24 @@ export async function acquireSlotLock({ adminDb, tourId, date, slotId, pax, capa
  * order capture 성공 후 호출. pending 만료된 경우 (cron sweep 이 reverted) 도
  * capacity 재검증 후 confirmed 만 +pax (lock 없이도 동작; 일관성 우선).
  *
+ * 🔁 lineKey (2026-12-25) — 주면 같은 주문의 같은 줄은 몇 번 불러도 한 번만 센다. 결제가 중간에 끊겨 이어서 할 때,
+ *   지난번에 확정됐는지 이 문서의 원장이 스스로 답한다(확정과 같은 트랜잭션에 적힌다). 취소로 푼 자리도 다시 잡지 않는다.
+ *   bookingId 를 주면 그 예약이 이미 취소·환불로 끝났을 때 자리를 잡지 않는다(취소는 자리 확정 전이라 풀 것이 없었다).
+ *   줄 표시가 없는 옛 원장에 이미 좌석이 있으면 어느 줄의 것인지 알 수 없어 SLOT_AMBIGUOUS 로 멈춘다.
+ *
  * @param {object} args  same shape as acquireSlotLock + paxConfirmed
+ * 🔑 lockKey (2026-12-25) — 주문을 만들 때 자리를 잡아 둔 이름(PRELOCK-…). 주면 그 자리만 확정으로 바꾸고
+ *   남이 잡아 둔 자리는 건드리지 않는다(10분이 지나 내 것이 풀렸어도). 정원을 넘기는 두 번째 확정은 SLOT_FULL_AT_CAPTURE 로 알린다. 이전엔 누구의 것이든 오래된 것부터
+ *   써 버려서, 늦게 끝난 결제가 지금 결제 중인 손님의 자리를 가져갔다. late = 이름을 모르는 옛 주문을 늦게 끝낼 때도 같은 규칙.
+ *
+ *   내가 잡아 둔 자리가 풀렸는데 남은 자리를 다른 손님이 지금 결제하려고 잡고 있으면 SLOT_HELD_BY_OTHER — 가져가지도, 넘치게 팔지도 않는다.
+ *   그 손님이 내거나 10분이 지나 풀리면 답이 난다(부르는 쪽이 나중에 다시 부른다). 기다리는 동안 그 자리를 새 손님이 잡지 못하게
+ *   기다린다는 표시(WAIT…, 부를 때마다 15분)를 남긴다. 여럿이 기다리면 먼저 기다린 쪽이 먼저다.
+ *
  * @returns {Promise<{ ok: true, confirmed: number }>}
  * @throws  Error { code: 'SLOT_FULL_AT_CAPTURE' } (드물지만 lock 만료 + 다른 confirmed 가 채워졌을 때)
  */
-export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capacity, orderId, now }) {
+export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capacity, orderId, now, lineKey = '', bookingId = '', lockKey = '', late = false }) {
   if (!Number.isFinite(pax) || pax <= 0) {
     const e = new Error(`Invalid pax: ${pax}`);
     e.code = 'SLOT_INVALID_PAX';
@@ -266,9 +280,10 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
   const nowMs = (now instanceof Date ? now.getTime() : Date.now());
   const ref = adminDb.doc(`tour_availability/${tourId}/dates/${date}`);
 
-  return adminDb.runTransaction(async (tx) => {
+  const result = await adminDb.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const data = snap.exists ? snap.data() : { tourId, date, status: 'available' };
+    const bookingSnap = bookingId ? await tx.get(adminDb.collection('bookings').doc(bookingId)) : null;
 
     const confirmed = Number(data.slot_bookings?.[slotId] || 0);
 
@@ -276,22 +291,43 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
     const rawSlotPending = data.slot_pending?.[slotId];
     const entries = normalizeSlotPendingEntry(rawSlotPending);
     const myKey = orderId || LEGACY_ENTRY_KEY;
-    const myEntry = entries[myKey];
+    const bookingStatus = String((bookingSnap && bookingSnap.exists && (bookingSnap.data() || {}).status) || '').toUpperCase();
+    if (['CANCELED', 'CANCELLED', 'REFUNDED', 'REFUND_PENDING', 'REFUND_FAILED'].includes(bookingStatus)) return { ok: true, confirmed, stopped: true };
+    const done = lineKey ? data.slot_confirmed?.[slotId]?.[myKey] : null;
+    if (done && done.lines && done.lines[lineKey]) return { ok: true, confirmed, already: true };
+    if (done && !done.lines && Number(done.count) > 0) {
+      const e = new Error('Seats of this order are already confirmed, line unknown');
+      e.code = 'SLOT_AMBIGUOUS';
+      throw e;
+    }
+    const heldKey = lockKey && entries[lockKey] ? lockKey : myKey;
+    const ownOnly = !!lockKey || late;
+    const waitKey = `WAIT-${myKey}-${lineKey || 'single'}`;
+    const waitingSinceMs = Number(entries[waitKey]?.waitingSinceMs) || nowMs;
+    const isMineOrLater = (key, entry) => key === heldKey || key === waitKey || (entry.waiting === true
+      && (Number(entry.waitingSinceMs) > waitingSinceMs || (Number(entry.waitingSinceMs) === waitingSinceMs && key > waitKey)));
+    const myEntry = entries[heldKey];
     // 우리 lock = 같은 orderId 키의 유효 pending. 이 경로면 우리 pax 가 이미
     // pending 에 포함돼 있어 capacity check 무조건 통과 — confirmed += pax 하고
     // 우리 엔트리만 -pax(주문별 격리 → 다른 주문 pending 잔류 누수 방지).
     const ourPending = !!myEntry && !isPendingExpired(myEntry, nowMs);
 
-    if (!ourPending) {
-      // lock 잃었음(만료/sweep) 또는 orderId 키 불일치(정상 PRELOCK 흐름:
-      // acquire 는 PRELOCK-* 키, capture 는 실제 PayPal orderId) — 재검증.
-      // 기존 동작 보존: confirmed + pax 만으로 capacity 판정.
+    // 확정된 자리만으로 판정한다. 잡아 두기만 한 자리(pending)는 세지 않는다 — 돈을 낸 손님이 먼저고, 안 낼 수도 있는 손님 때문에
+    //   낸 손님의 자리를 못 세면 나중에 넘친다. 자기 자리를 잡아 둔 손님도 본다: 늦게 끝난 다른 결제가 그 사이 먼저 확정됐을 수 있다.
+    if (!ourPending || ownOnly) {
       if (confirmed + pax > capacity) {
-        const e = new Error(
-          `Slot full at capture: confirmed=${confirmed}, pax=${pax}, capacity=${capacity}`,
-        );
-        e.code = 'SLOT_FULL_AT_CAPTURE';
-        throw e;
+        // 기다린다는 표시가 있으면 지운다 — 못 받게 된 손님의 표시가 다른 손님을 막지 않게.
+        if (entries[waitKey]) tx.set(ref, { slot_pending: { [slotId]: { [waitKey]: { count: 0, expiresAt: new Date(nowMs - 1000).toISOString() } } } }, { merge: true });
+        return { refused: 'SLOT_FULL_AT_CAPTURE', message: `Slot full at capture: confirmed=${confirmed}, pax=${pax}, capacity=${capacity}` };
+      }
+      const heldByOthers = ownOnly && !ourPending
+        ? Object.entries(entries).reduce((sum, [key, entry]) => (isMineOrLater(key, entry) || isPendingExpired(entry, nowMs) ? sum : sum + Number(entry.count || 0)), 0) : 0;
+      if (heldByOthers > 0 && confirmed + pax + heldByOthers > capacity) {
+        tx.set(ref, {
+          slot_pending: { [slotId]: { [waitKey]: { count: pax, waiting: true, waitingSinceMs, expiresAt: new Date(nowMs + WAIT_TTL_MS).toISOString() } } },
+          updatedAt: new Date(nowMs).toISOString(),
+        }, { merge: true });
+        return { refused: 'SLOT_HELD_BY_OTHER', message: `Seats held by another paying guest: confirmed=${confirmed}, held=${heldByOthers}, pax=${pax}, capacity=${capacity}` };
       }
     }
 
@@ -314,6 +350,7 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
       // 재확정(해제 후 같은 orderId 로 다시 확정)에서 옛 해제표시가 남지 않게 명시 초기화.
       // Firestore merge 는 중첩 키를 지우지 못하므로 null 로 덮는다.
       releasedAt: null,
+      ...(lineKey ? { lines: { ...(done && done.lines), [lineKey]: pax } } : {}),
     };
     slotConfirmed[slotId] = confirmLedger;
 
@@ -324,16 +361,16 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
     //     전환되며 영구 잔류하지 않게 함.
     const nextEntries = {};
     for (const [eid, entry] of Object.entries(entries)) {
-      if (!isPendingExpired(entry, nowMs)) nextEntries[eid] = { ...entry };
+      if (eid !== waitKey && !isPendingExpired(entry, nowMs)) nextEntries[eid] = { ...entry };
     }
     if (ourPending) {
-      const remaining = Math.max(0, Number(nextEntries[myKey].count || 0) - pax);
-      if (remaining > 0) nextEntries[myKey].count = remaining;
-      else delete nextEntries[myKey];
-    } else {
+      const remaining = Math.max(0, Number(nextEntries[heldKey].count || 0) - pax);
+      if (remaining > 0) nextEntries[heldKey].count = remaining;
+      else delete nextEntries[heldKey];
+    } else if (!ownOnly) {
       // 활성 pending 을 만료 임박 순(가장 오래된 lock 먼저)으로 pax 소비.
       let toConsume = pax;
-      const ordered = Object.entries(nextEntries).sort(
+      const ordered = Object.entries(nextEntries).filter(([, entry]) => entry.waiting !== true).sort(
         (a, b) => Date.parse(a[1].expiresAt || '') - Date.parse(b[1].expiresAt || ''),
       );
       for (const [eid, entry] of ordered) {
@@ -373,6 +410,12 @@ export async function confirmSlotLock({ adminDb, tourId, date, slotId, pax, capa
 
     return { ok: true, confirmed: newConfirmed };
   });
+  if (result.refused) {
+    const e = new Error(result.message);
+    e.code = result.refused;
+    throw e;
+  }
+  return result;
 }
 
 /**
@@ -402,7 +445,8 @@ export function readSlotFields(booking) {
   const capacity = pos(booking.slotCapacity);
   const pax = pos(booking.passengers);
   if (!tourId || !slotId || !date || !capacity || !pax) return null;
-  return { tourId, date, slotId, capacity, pax };
+  const lockKey = str(booking.slotLockKey);
+  return { tourId, date, slotId, capacity, pax, ...(lockKey ? { lockKey } : {}) };
 }
 
 /**

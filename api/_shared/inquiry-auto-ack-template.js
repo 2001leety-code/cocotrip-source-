@@ -55,3 +55,58 @@ export function buildAutomaticInquiryAckTemplate(inquiry = {}) {
     language,
   };
 }
+
+/**
+ * 주소를 확인하지 못한 손님용. 주소를 잘못 적으면 모르는 사람이 받는다 → 문의 칸에서 온 것은 아무것도 싣지 않는다
+ * (날짜, 문의 종류, 이름, 요청사항, 전화, 문의번호). 문의 문서를 받지 않고 언어만 받는 것도 그래서다.
+ * 답하는 시각은 약속하지 않는다.
+ */
+const GUEST_COPY = {
+  ko: {
+    subject: 'CocoTrip에 문의가 접수되었습니다',
+    body: [
+      '안녕하세요, CocoTrip입니다.',
+      'cocotripkr.com에서 이 이메일 주소로 남기신 문의를 받았습니다. 담당자가 직접 읽고 이 주소로 답변드리겠습니다.',
+      '더 알려 주실 내용이 있으면 이 메일에 답장하시거나 WhatsApp +82 10-8714-0611로 보내 주세요.',
+      '문의를 남기신 적이 없다면 이 메일은 무시하셔도 됩니다.',
+      'CocoTrip 드림',
+    ],
+  },
+  en: {
+    subject: 'We received an inquiry at CocoTrip',
+    body: [
+      'Hello from CocoTrip,',
+      'We received an inquiry on cocotripkr.com with this email address. A member of our team will read it and reply to this address.',
+      'If you would like to add anything, reply to this email or message us on WhatsApp at +82 10-8714-0611.',
+      'If you did not write to us, please ignore this email.',
+      'CocoTrip',
+    ],
+  },
+  ja: {
+    subject: 'CocoTripでお問い合わせを受け付けました',
+    body: [
+      'CocoTripです。',
+      'cocotripkr.comで、このメールアドレスによるお問い合わせを受け付けました。担当者が内容を確認し、このアドレスにお返事します。',
+      '追加でお知らせいただくことがありましたら、このメールに返信するか、WhatsApp +82 10-8714-0611 までご連絡ください。',
+      'お問い合わせにお心当たりがない場合は、このメールは無視していただいて問題ありません。',
+      'CocoTrip',
+    ],
+  },
+  zh: {
+    subject: 'CocoTrip 已收到一份咨询',
+    body: [
+      '您好，这里是 CocoTrip。',
+      '我们在 cocotripkr.com 收到了使用此邮箱地址提交的咨询。工作人员会亲自查看，并回复到此邮箱。',
+      '如需补充信息，请直接回复此邮件，或通过 WhatsApp +82 10-8714-0611 联系我们。',
+      '如果您没有联系过我们，请忽略此邮件。',
+      'CocoTrip',
+    ],
+  },
+};
+
+/** @param {unknown} inquiryLanguage 문의에서 쓰는 단 하나의 값 */
+export function buildGuestInquiryAckTemplate(inquiryLanguage) {
+  const language = String(inquiryLanguage || '').trim().toLowerCase();
+  const copy = Object.hasOwn(GUEST_COPY, language) ? GUEST_COPY[language] : null;
+  return copy ? { subject: copy.subject, body: copy.body.join('\n\n'), language } : null;
+}

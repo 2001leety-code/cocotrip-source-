@@ -19,7 +19,7 @@ const known = (state: LiveState, value: string) => (state === 'live' ? value : s
 export function ShortProfit({ month, onMonth, loading, rows, bookingState, costState, allState, problem, onRetry, totals, rate, onRate, live, exportButton, editing }: {
   month: string; onMonth: (step: number) => void; loading: boolean; rows: Row[]; bookingState: LiveState; costState: LiveState; allState: LiveState; problem: string | null; onRetry: () => void;
   totals: { revenue: number; cost: number; profit: number; margin: number }; rate: number; onRate: (rate: number) => void; live: boolean; exportButton: ReactNode;
-  editing: { id: string | null; draft: Partial<CostRow>; saving: boolean; start: (id: string) => void; change: (key: keyof CostRow, before: number, value: number) => void; save: (id: string) => Promise<void>; stop: () => void };
+  editing: { /** 센 값이 아니라 저장된 값. 고치는 칸은 이것을 쓴다. */ saved: (id: string) => CostRow; id: string | null; draft: Partial<CostRow>; saving: boolean; start: (id: string) => void; change: (key: keyof CostRow, before: number, value: number) => void; save: (id: string) => Promise<void>; stop: () => void };
 }) {
   const [tab, setTab] = useState<'rows' | 'costs'>('rows');
   const [openId, setOpenId] = useState<string | null>(null);
@@ -48,7 +48,7 @@ export function ShortProfit({ month, onMonth, loading, rows, bookingState, costS
       <ShortTabs label="정산 보기" value={tab} onChange={setTab} tabs={[{ key: 'rows', label: `예약 ${known(bookingState, `${rows.length}건`)}` }, { key: 'costs', label: '비용 합계' }]} />
       {tab === 'rows' && (
         <PagedRows label="이달 예약" items={rows} keyOf={(row) => row.bookingId} empty={bookingState === 'live' ? `${Number(month.slice(5, 7))}월에는 예약이 없어요.` : bookingState === 'failed' ? '못 읽었어요.' : '예약을 확인하는 중이에요.'} render={(row) => (
-          <ShortRow when={row.date ? `${Number(row.date.slice(5, 7))}/${Number(row.date.slice(8, 10))}` : '날짜\n없음'} title={productName(row.tourName)} sub={`${row.customer} · 받은 돈 ${won(row.revenueKRW)}`}
+          <ShortRow when={row.date ? `${Number(row.date.slice(5, 7))}/${Number(row.date.slice(8, 10))}` : '날짜\n없음'} title={productName(row.tourName)} sub={row.closed ? `${row.customer} · 취소·환불, 비용만` : `${row.customer} · 받은 돈 ${won(row.revenueKRW)}`}
             value={known(costState, signed(row.netProfit))} word={costState === 'live' ? `마진 ${row.margin}%` : undefined} tone={row.margin >= 20 ? 'quiet' : 'bad'} onOpen={() => setOpenId(row.bookingId)} />
         )} />
       )}
@@ -66,13 +66,14 @@ export function ShortProfit({ month, onMonth, loading, rows, bookingState, costS
       </div>
       {open && (
         <ReadSheet title={productName(open.tourName)} onClose={close}>
+          {open.closed && <p className="pb-3 text-sm font-semibold text-amber-200">취소·환불: 매출 0원, 적어 둔 비용만</p>}
           <ShortFacts rows={editing.id === open.bookingId ? [['손님', `${open.customer} · ${open.date}`]] : [['이용일', open.date], ['손님', open.customer], ['예약번호', open.bookingId], ['받은 돈', `${won(open.revenueKRW)} (${money(open.tourPriceUSD, 2)})`], ['순이익', known(costState, `${signed(open.netProfit)} · 마진 ${open.margin}%`)]]} />
           {editing.id === open.bookingId ? (
             <form onSubmit={(event) => { event.preventDefault(); void editing.save(open.bookingId); }}>
               {COSTS.map(([key, name]) => (
                 <label key={key} className="flex min-h-[48px] items-center justify-between gap-3 border-t border-white/[0.07] text-[14px] text-slate-300">
                   <span>{name}</span>
-                  <input type="number" inputMode="numeric" className="cs-field" value={editing.draft[key] === undefined ? open[key] : editing.draft[key]} onChange={(event) => editing.change(key, open[key], Number(event.target.value))} />
+                  <input type="number" inputMode="numeric" className="cs-field" value={editing.draft[key] === undefined ? editing.saved(open.bookingId)[key] : editing.draft[key]} onChange={(event) => editing.change(key, editing.saved(open.bookingId)[key], Number(event.target.value))} />
                 </label>
               ))}
               <button type="submit" className="cg-button is-filled mt-3 w-full" disabled={editing.saving}>{editing.saving ? '저장하는 중' : '비용 저장'}</button>

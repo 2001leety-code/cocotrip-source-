@@ -137,6 +137,31 @@ describe('캘린더에서 바꾸고 지우기', () => {
     expect(Object.keys(await add({}))).not.toEqual(expect.arrayContaining(['pickupTime']));
   });
 
+  it('손님 이메일을 적으면 어디서 온 예약인지 꼭 고르게 하고, 메일만 보내는 칸(guestEmail)에 둔다. 안 적으면 칸도 없다', async () => {
+    const add = async (email: string) => {
+      open();
+      press('예약 추가');
+      const form = (await screen.findByLabelText('내리는 곳')).closest('form')!;
+      const [tour, name] = form.querySelectorAll('input[type=text]');
+      fireEvent.change(tour, { target: { value: '가짜 투어' } }); fireEvent.change(name, { target: { value: '가짜 손님' } });
+      expect(screen.queryByLabelText('어디서 온 예약')).toBeNull();
+      if (email) {
+        fireEvent.change(screen.getByLabelText('손님 이메일 (선택)'), { target: { value: email } });
+        expect(screen.getByLabelText('어디서 온 예약')).toBeRequired();
+        expect(screen.getByLabelText('어디서 온 예약')).toHaveValue('');
+        fireEvent.change(screen.getByLabelText('어디서 온 예약'), { target: { value: 'klook' } });
+      }
+      const before = state.writes.length;
+      fireEvent.submit(form);
+      await waitFor(() => expect(state.writes.length).toBe(before + 1));
+      cleanup();
+      return state.writes[before][2] as Data;
+    };
+    expect(await add('Guest@Example.com')).toMatchObject({ guestEmail: 'guest@example.com', salesChannel: 'klook', userEmail: '' });
+    const plain = await add('');
+    expect(Object.keys(plain)).toEqual(['bookingRef', 'orderID', 'createdBy', 'tourDate', 'payerName', 'userEmail', 'paxCount', 'productType', 'status', 'adminStatus', 'pickupLocation', 'vehicleType', 'driver', 'memo', 'tourDuration', 'extraCharge', 'requireCarSeat', 'requirePicket', 'amountUSD', 'createdAt']);
+  });
+
   it('같은 날 같은 손님의 예약 둘은 시간과 장소로 가려지고, 지울 때도 그것을 묻는다. 전화번호는 끝자리만 보인다', async () => {
     const twin = (pickupTime: string) => booking({ createdBy: 'admin', pickupLocation: '가짜호텔', dropoffLocation: 'Gangneung', customerPhone: '+1 202 555 0100', pickupTime });
     state.server['bookings/A'] = twin('08:30');

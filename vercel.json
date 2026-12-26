@@ -14,6 +14,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron-runner?job=auto-complete-rides",
+      "schedule": "10 20 * * *"
+    },
+    {
       "path": "/api/cron-runner?job=weekly-quality-report",
       "schedule": "0 0 * * 1"
     },
@@ -30,6 +34,14 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron-runner?job=refund-settle-sweep",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron-runner?job=payment-settle-sweep",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron-runner?job=email-retry-sweep",
       "schedule": "*/5 * * * *"
     },
@@ -40,6 +52,14 @@
     {
       "path": "/api/cron-runner?job=owner-notification-sweep",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron-runner?job=owner-telegram-fallback",
+      "schedule": "3-59/5 * * * *"
+    },
+    {
+      "path": "/api/cron-runner?job=inquiry-wait-reminder",
+      "schedule": "*/5 0-12,23 * * *"
     },
     {
       "path": "/api/cron-runner?job=company-gmail-inbox-sweep",
@@ -82,6 +102,10 @@
       "schedule": "0 2 * * *"
     },
     {
+      "path": "/api/cron-runner?job=guest-day-before",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron-runner?job=content-draft",
       "schedule": "0 23 * * *"
     },
@@ -103,7 +127,7 @@
     },
     {
       "path": "/api/cron-runner?job=owner-alert-retention-sweep",
-      "schedule": "11 19 * * *"
+      "schedule": "11 * * * *"
     }
   ],
   "functions": {
@@ -129,6 +153,10 @@
     },
     "api/cron-runner.js": {
       "maxDuration": 60,
+      "includeFiles": "src/data/kpopConcerts.json"
+    },
+    "api/telegram-webhook-admin.js": {
+      "maxDuration": 30,
       "includeFiles": "src/data/kpopConcerts.json"
     },
     "api/social-media-upload.js": {

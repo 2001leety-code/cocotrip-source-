@@ -62,6 +62,7 @@ export interface PendingBooking {
   paypalTransactionId?: string;
   refundedKRW?: number;
   refundReason?: string;
+  refundSource?: string;
   cancelReason?: string;
   // Smart Buttons capture 응답 일부 (capturePaypalOrder.js 가 동일 doc 에 머지 시 노출).
   rawCapturePayload?: {
@@ -87,6 +88,7 @@ function statusBadge(status: string) {
     AWAITING_VERIFICATION: { label: '입금 확인 대기', className: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
     CONFIRMED: { label: '결제완료', className: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
     REFUNDED: { label: '환불완료', className: 'bg-rose-500/15 text-rose-300 border-rose-500/40' },
+    REFUND_FAILED: { label: '환불 실패', className: 'bg-red-500/15 text-red-300 border-red-500/40' },
     CANCELED: { label: '취소', className: 'bg-white/[0.05] text-white/60 border-white/[0.15]' },
   };
   const s = map[status] || { label: status, className: 'bg-white/[0.05] text-white/60 border-white/[0.15]' };
@@ -190,7 +192,7 @@ export default function AdminPayments() {
   const callAction = useCallback(async (
     bookingRef: string,
     action: 'mark-paid' | 'mark-refunded' | 'mark-canceled',
-    extra: { paypalTransactionId?: string; refundedKRW?: number; reason?: string } = {},
+    extra: { paypalTransactionId?: string; refundedKRW?: number; reason?: string; handRefundDone?: boolean } = {},
   ) => {
     if (!user) return;
     setBusyId(bookingRef);
@@ -241,6 +243,11 @@ export default function AdminPayments() {
     if (reason === null) return;
     if (!confirm(`${b.bookingRef} 예약을 ₩${amount.toLocaleString('ko-KR')} 환불할까요?\n\nPayPal 결제 번호가 있는 예약은 누르는 즉시 PayPal에서 돈이 실제로 돌아갑니다. PayPal에서 따로 환불하지 마세요.\n\n결제 번호가 없는 예약은 기록과 손님 안내 메일만 나갑니다. 돈은 PayPal에서 직접 돌려줘야 합니다.`)) return;
     await callAction(b.bookingRef, 'mark-refunded', { refundedKRW: amount, reason: reason.trim() || undefined });
+  }
+
+  async function handleHandRefundDone(b: PendingBooking) {
+    if (!confirm(`${b.bookingRef} 예약의 환불을 직접 송금하셨나요?\n\n누르면 끝난 환불로 적고 손님에게 환불 완료 메일이 나갑니다. 돈은 여기서 나가지 않습니다.`)) return;
+    await callAction(b.bookingRef, 'mark-refunded', { handRefundDone: true });
   }
 
   async function handleCancel(b: PendingBooking) {
@@ -385,6 +392,17 @@ export default function AdminPayments() {
               취소
             </button>
           </>
+        )}
+        {b.status === 'CANCELED' && b.refundSource === 'manual-pending' && (
+          <button
+            type="button"
+            onClick={() => handleHandRefundDone(b)}
+            disabled={locked || busyId === b.bookingRef}
+            className="px-3 py-2 rounded-lg text-sm sm:text-xs font-bold text-white flex items-center justify-center sm:justify-start gap-1 disabled:opacity-50 min-h-[44px]"
+            style={{ background: '#be123c' }}
+          >
+            직접 송금했어요
+          </button>
         )}
         {b.status === 'CONFIRMED' && (
           <button

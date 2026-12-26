@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 
-export interface OwnerAlert { id: string; atMs: number; title: string; body: string; path: string }
+export interface OwnerAlert { id: string; atMs: number; title: string; body: string; path: string; /** 결제 알림의 전체 글(손님 정보 없음) */ detail?: string }
 const SEEN_KEY = 'owner-alerts-seen';
+const DAY_MS = 86_400_000;
 
 function readSeen(): string[] {
   try {
@@ -14,11 +15,12 @@ const isAlert = (item: OwnerAlert | null) => Boolean(item) && typeof item?.id ==
   && typeof item.title === 'string' && typeof item.body === 'string' && /^\/admin\/[a-z-]+(\?|$)/.test(item.path);
 export const alertTime = (atMs: number) => new Date(atMs).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: 'numeric', minute: '2-digit' });
 
-/** 방금 폰에 온 알림 가운데 아직 안 누른 것. 누른 것은 이 폰에만 적어 둔다. 못 읽으면 빈 목록이다. */
+/** 방금 폰에 온 알림(fresh)과 이미 눌렀거나 하루가 지난 것(past, 일주일 치). 누른 것은 이 폰에만 적어 둔다. 못 읽으면 빈 목록이다. */
 export function useOwnerAlerts(refreshKey?: number | null) {
   const { user } = useAuth();
   const [alerts, setAlerts] = useState<OwnerAlert[]>([]);
   const [seen, setSeen] = useState(readSeen);
+  const [loadedAt, setLoadedAt] = useState(0);
 
   useEffect(() => {
     if (!user) return;
@@ -28,7 +30,10 @@ export function useOwnerAlerts(refreshKey?: number | null) {
         const token = await user.getIdToken();
         const response = await fetch('/api/admin-owner-alerts', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', signal: controller.signal });
         const payload = await response.json();
-        if (!controller.signal.aborted && response.ok && payload?.ok === true && Array.isArray(payload.data?.alerts)) setAlerts(payload.data.alerts.filter(isAlert));
+        if (!controller.signal.aborted && response.ok && payload?.ok === true && Array.isArray(payload.data?.alerts)) {
+          setAlerts(payload.data.alerts.filter(isAlert));
+          setLoadedAt(Date.now());
+        }
       } catch { /* 화면이 새로 읽을 때 함께 다시 읽는다. */ }
     })();
     return () => controller.abort();
@@ -40,6 +45,7 @@ export function useOwnerAlerts(refreshKey?: number | null) {
     try { localStorage.setItem(SEEN_KEY, JSON.stringify(next)); } catch { /* 저장이 막혀 있으면 이번 화면에서만 숨긴다. */ }
   }
 
-  const fresh = alerts.filter((item) => !seen.includes(item.id));
-  return { fresh, markSeen };
+  // 하루가 지난 것은 안 눌렀어도 "방금"이 아니다. 기준은 가장 새로운 알림이 아니라 지금이다.
+  const isFresh = (item: OwnerAlert) => !seen.includes(item.id) && loadedAt - item.atMs < DAY_MS;
+  return { fresh: alerts.filter(isFresh), past: alerts.filter((item) => !isFresh(item)), markSeen };
 }

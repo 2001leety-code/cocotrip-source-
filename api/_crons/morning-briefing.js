@@ -21,12 +21,16 @@ import { aggregateDecisionSummary, isObsoleteDecision, DECISION_COLLECTION, DECI
 import { aggregateApiUsage } from '../_shared/apiPricing.js';
 import { mergeOpsV1IntoBriefing } from '../_shared/opsBriefingBridge.js';
 import { verifyCronRequest } from '../_shared/cron-auth.js';
+import { monthlyBooksForBriefing } from '../_shared/monthly-books.js';
 import { hasExplicitTestSignal } from '../_shared/booking-test-flags.js';
 import { SHARED_TOUR, isSharedTourGuest, isSharedTourProduct } from '../_shared/shared-tour.js';
 import { bookingPickupTime } from '../_shared/pickup-time.js';
 import { productDisplayLabel } from '../_shared/pricing.js';
+import { isCancelledByAdmin } from '../_shared/admin-cancelled.js';
+import { collectDateWatch } from '../_shared/dateWatch.js';
 import { isUnassigned } from './dispatch-reminder.js';
 import { collectOperatorTodo, groupOperatorTodo } from './operator-todo-reminder.js';
+import { isStuckPayment } from '../_shared/payment-settle.js';
 
 const FALLBACK_RATE = 1450;
 
@@ -59,7 +63,7 @@ const TODO_SOURCE_LABEL = {
 export function buildTodayTrips(bookingDocs = [], moodDocs = []) {
   const trips = [];
   for (const b of bookingDocs) {
-    if (NOT_RUNNING.has(String(b.status || '').toUpperCase()) || hasExplicitTestSignal(b.id, b)) continue;
+    if (NOT_RUNNING.has(String(b.status || '').toUpperCase()) || isCancelledByAdmin(b) || hasExplicitTestSignal(b.id, b)) continue;
     if (String(b.productType || '').replace(/-/g, '_').startsWith('ai_planner')) continue;
     const pax = Number(b.paxCount) || 0;
     const pending = String(b.status || '').toUpperCase() === 'PENDING';
@@ -107,11 +111,11 @@ export function buildSharedTourLines(bookingDocs = [], dayISOs = []) {
 
 /**
  * 아침 한 통. 0건인 줄은 쓰지 않는다.
- * @param {object} extra { trips, sharedTourLines, todoGroups, draftCount }
+ * @param {object} extra { trips, sharedTourLines, todoGroups, draftCount, dateWatch }
  */
 export function buildMessage(agg, rate, marketing, decisions, apiCost, failedSections, ops, extra) {
   const { revenue, trends, byProduct, aiPlanner, newUsers, errors, customer, window } = agg;
-  const { trips = [], sharedTourLines = [], todoGroups = [], draftCount = 0 } = extra || {};
+  const { trips = [], sharedTourLines = [], todoGroups = [], draftCount = 0, openRefunds = 0, openPayments = 0 } = extra || {};
   const failed = [...(failedSections || [])];
   // 방문자 통계: 키를 아예 안 넣은 상태(not_configured)는 매일 알릴 일이 아니다. 그 밖의 실패만 알린다.
   if (!marketing || (marketing.skipped && marketing.reason !== 'not_configured')) failed.push('방문자 통계');
@@ -165,6 +169,8 @@ export function buildMessage(agg, rate, marketing, decisions, apiCost, failedSec
 
   // 📌 챙길 일 (건수만 — 건별 목록은 /admin/decisions)
   const todo = todoGroups.map((g) => `  · ${esc(g.label)} <b>${g.count}건</b>`);
+  if (openPayments > 0) todo.unshift(`  · 아직 확인 중인 결제 <b>${openPayments}건</b>`);
+  if (openRefunds > 0) todo.unshift(`  · 아직 끝나지 않은 환불 <b>${openRefunds}건</b>`);
   let decisionLink = todoGroups.length > 0;
   if (decisions && decisions.total > 0) {
     const opsTotal = Number(decisions.opsTotal) || 0;
@@ -176,15 +182,19 @@ export function buildMessage(agg, rate, marketing, decisions, apiCost, failedSec
     if (opsTotal === 0 || Number(decisions.queueTotal) > 0) decisionLink = true;
   }
 
-  const rest = [];
+  const rest = [...((extra && extra.monthlyBooks) || [])]; // 📒 지난달 장부 (1일·8일, monthly-books.js)
   if (draftCount > 0) { rest.push(`🗂 SNS 글 초안 <b>${draftCount}건</b>`); decisionLink = true; }
   // AI 사용료는 $1 넘을 때만(몇 센트를 매일 적지 않는다).
   if (apiCost && apiCost.totalUsd >= 1) rest.push(`💸 이번달 AI 사용료 <b>${fmtUsd(apiCost.totalUsd)}</b> (${fmtKrw(apiCost.totalUsd, rate)})`);
   if (failed.length) rest.push(`⚠️ 못 불러온 것: ${failed.map(esc).join(', ')} (0건이라는 뜻이 아니에요)`);
 
   if (quietYesterday && failed.length === 0) yesterday.unshift('어제는 새 예약·가입·문의·오류가 없었어요.');
+  // 🗓 곧 끝나거나 낡는 것 (dateWatch.js)
+  const { lines: watchLines = [], privacy = null } = (extra && extra.dateWatch) || {};
+  const watch = [...(privacy ? [esc(privacy)] : []), ...(watchLines.length ? ['🗓 곧 끝나거나 다시 볼 것', ...watchLines.map((line) => `  · ${esc(line)}`)] : [])];
+
   const L = ['☀️ <b>코코트립 아침 요약</b>', `📅 ${dayLabelKST(window.todayStartMs)}`];
-  for (const part of [today, yesterday, todo.length ? ['📌 챙길 일', ...todo] : [], rest]) if (part.length) L.push('', ...part);
+  for (const part of [today, yesterday, todo.length ? ['📌 챙길 일', ...todo] : [], watch, rest]) if (part.length) L.push('', ...part);
   L.push('', decisionLink ? '🌐 cocotripkr.com/admin/decisions' : '🌐 cocotripkr.com/admin');
   return L.join('\n');
 }
@@ -217,7 +227,10 @@ export async function morningBriefingTask(options = {}) {
   const todayISO = isoKST(todayStartMs);
   const nextDays = [0, 1, 2].map((d) => isoKST(todayStartMs + d * 24 * 3600 * 1000));
 
-  const [bk, pl, us, er, cs, dq, au, tb, tm, td, st] = await Promise.allSettled([
+  // 📒 지난달 장부 — 1일과 8일에만 읽는다. 다른 조회와 같이 시작하고, 오류가 나거나 느려도 나머지 요약은 그대로 간다.
+  const booksRead = monthlyBooksForBriefing(db, todayISO);
+
+  const [bk, pl, us, er, cs, dq, au, tb, tm, td, st, rf, ps] = await Promise.allSettled([
     db.collection('bookings').where('createdAt', '>=', sinceTrend).get(),                                  // 추세용 ~한달치
     db.collection('plans').where('createdAtMs', '>=', yStartMs).where('createdAtMs', '<', todayStartMs).get(),
     db.collection('users').where('createdAt', '>=', sinceY).where('createdAt', '<', untilY).get(),
@@ -229,6 +242,8 @@ export async function morningBriefingTask(options = {}) {
     db.collection('mood_bookings').where('date', '==', todayISO).get(),                                     // 🚐 MOOD 오늘
     collectOperatorTodo(db),                                                                               // 📌 챙길 일
     db.collection('bookings').where('tourDate', 'in', nextDays).get(),                                      // 🌙 같이 타는 투어 인원(단일 필드 = 색인 불필요)
+    db.collection('bookings').where('refundOpen', '==', true).get(),                                        // 환불 스윕이 멈춰도 아침엔 보이게
+    db.collection('used_paypal_orders').where('settleOpen', '==', true).get(),                              // 결제 스윕도 같다
   ]);
 
   const failed = [];
@@ -259,6 +274,8 @@ export async function morningBriefingTask(options = {}) {
     sharedTourLines: buildSharedTourLines(docs(st, '야경 투어 인원'), nextDays),
     todoGroups: [],
     draftCount: pendingDocs.length - decisionDocs.length,
+    openRefunds: docs(rf, '끝나지 않은 환불').filter((b) => now.getTime() - Number((b.refundRequest || {}).requestedAtMs || 0) > 1_200_000).length,
+    openPayments: docs(ps, '확인 중인 결제').filter((lock) => isStuckPayment(lock, now.getTime())).length,
   };
   if (td.status === 'fulfilled') {
     extra.todoGroups = groupOperatorTodo(td.value.data);
@@ -269,11 +286,19 @@ export async function morningBriefingTask(options = {}) {
     failed.push('챙길 일');
   }
 
+  // 🗓 곧 끝나거나 낡는 것 — 던지지 않는다. 못 읽은 표는 "못 불러온 것" 에 남는다.
+  extra.dateWatch = await collectDateWatch(db, todayISO, now.getTime());
+  failed.push(...extra.dateWatch.failed);
+
   // 마케팅 — graceful (네트워크).
   const marketing = await fetchMarketingMetrics(yStartMs, todayStartMs).catch((e) => ({ skipped: true, reason: (e && e.message) || 'error' }));
 
   let rate = FALLBACK_RATE;
   try { const r = await getUsdToKrwRaw(); if (Number.isFinite(r) && r > 0) rate = r; } catch { /* fallback */ }
+
+  const books = await booksRead; // 못 읽은 것은 "못 불러온 것" 에 남는다
+  extra.monthlyBooks = books.lines;
+  failed.push(...books.failed);
 
   const msg = buildMessage(briefing.agg, rate, marketing, briefing.decisions, apiCost, failed, briefing.ops, extra);
   const result = await notifyOperatorLong('todo', msg, { skipPrefix: true });

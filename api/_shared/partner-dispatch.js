@@ -18,7 +18,7 @@
 import { createHash } from 'node:crypto';
 import { isCalendarDate, kstDatePlusDays, tourDateEndKstMs } from './calendar-date.js';
 import { dispatchArea } from './dispatch-area.js';
-import { DISPATCH_APP_FLAG, DISPATCH_MEMBERS, PARTNER_FLAG, sessionLeftMs } from './dispatch-member-keys.js';
+import { agreedTo, DISPATCH_APP_FLAG, DISPATCH_MEMBERS, PARTNER_FLAG, sessionLeftMs } from './dispatch-member-keys.js';
 import { DRIVER_OFFER_PASSES, isOfferSecret, mobileOf, phoneHashOf, sha256 } from './driver-offer.js';
 import { validPayKrw } from './driver-pay.js';
 import { mapQuery, reminderText, rideReminder, stepNews, stepsOpen, takeStep } from './ride-day.js';
@@ -81,6 +81,35 @@ const coreName = (text) => { const name = text.normalize('NFKC').replace(/[^\p{L
 /** 이 사장님의 기사님 명단이 몇 번 바뀌었는지. 잇거나 끊거나 초대를 지울 때마다 오른다 */
 export const listNoOf = (owner) => owner.listNo || 0;
 
+/**
+ * 볼 사장님이 없는 확정 운행이 끝나는 때. 기사님이 "끝났어요"를 눌렀으면 그때다(되돌릴 수 없어 화면이 한 번 더 묻는다: driver-offer-page.js). 바로 주소를 거두고 기록을 지운다.
+ * 출발 시각보다 먼저 누른 것은 잘못 누른 것으로 본다. 누르지 않았으면 운행으로 보는 시간이 끝날 때.
+ */
+const goneAt = (one) => {
+  const { done = 0 } = one.steps || {};
+  return done >= startMs(one) ? Math.min(done, liveUntil(one)) : liveUntil(one);
+};
+/**
+ * 열어 둔 화면이 "끝난 운행"으로 닫히는 때까지. 그 전에도 화면은 1분마다 다시 묻고, 10분 동안 확인받지 못하면 스스로 주소를 가린다(driver-offer-page.js 의 STALE):
+ * 다른 폰에서 운행을 끝냈으면 앞서 열어 둔 화면의 주소는 통신이 되면 1분 안에, 끊겼으면 10분 안에 사라진다. 끊긴 화면의 10분은 모든 배차 화면에 정해 둔 한계다: 더 줄이면 터널에서 운행 중인 주소가 닫힌다. 화면을 끄거나 다른 앱으로 넘어가면 그 순간 가린다. 운행이 끝나는 때에 한 번 닫고, 끝난 뒤에는 2분마다 다시 확인된 때만 보인다(화면은 1분마다 묻는다):
+ * 그 사이 사장님의 초대가 끝났으면 통신이 끊긴 화면에도 끝난 운행의 주소가 남지 않는다. 링크를 다시 열면 기한(7일) 안에는 볼 수 있다.
+ */
+const openMs = (one, nowMs) => (nowMs < goneAt(one) ? goneAt(one) - nowMs : Math.min(keepUntil(one).address - nowMs, 2 * MINUTE));
+/**
+ * 사장님의 초대가 끝날 때의 배차. 바로 지우되, 확정된 운행은 그 운행이 끝날 때까지만 남긴다: 그 뒤의 7일과 30일은 사장님이 볼 기록이라 볼 분이 없으면 두지 않는다(sweepPartnerDispatches).
+ * 먼저 읽고, 돌려준 함수가 쓴다.
+ */
+export async function ridesWithoutOwner(db, tx, ownerId, nowMs) {
+  const { docs } = await tx.get(db.collection(PARTNER_DISPATCHES).where('ownerId', '==', ownerId));
+  return () => {
+    for (const doc of docs) {
+      const one = doc.data();
+      if (one.status === 'accepted' && goneAt(one) > nowMs) tx.update(doc.ref, { ownerGone: true, nextAtMs: goneAt(one) });
+      else tx.delete(doc.ref);
+    }
+  };
+}
+
 /** 답을 기다리거나 확정된 배차. 이런 배차가 있는 운행은 또 올리지 않는다. */
 const liveUntil = (one) => Math.max(endMs(one), startMs(one) + 12 * 60 * MINUTE); // 밤늦은 운행은 자정이 지나도 아직 하는 중이다
 const isLive = (one, nowMs) => (one.status === 'accepted' ? liveUntil(one) >= nowMs : one.status === 'sent' && one.expiresAtMs > nowMs);
@@ -109,7 +138,8 @@ export async function sendPartnerDispatch({ db, owner, form, driver, key, againO
   const { trip, code } = readForm(form, nowMs);
   if (code) return { ok: false, code };
   const memberId = String((driver && driver.memberId) || '');
-  const invited = await driversOf(db, owner.id);
+  const linked = await linkedDrivers(db, owner.id);
+  const invited = linked.filter((one) => !one.declined);
   const member = memberId ? invited.find((one) => one.id === memberId) : null;
   if (memberId && !member) return { ok: false, code: 'MEMBER_CHANGED' };
   const name = member ? member.name : clean(driver && driver.name, 40);
@@ -136,8 +166,8 @@ export async function sendPartnerDispatch({ db, owner, form, driver, key, againO
     // 답을 못 받아 다시 보낸 것도 지금 명단으로 본다 — 그 사이 초대가 지워진 분의 링크를 돌려주지 않게
     if (!member && driver.checked !== listNoOf(boss.data())) return { ok: false, code: 'CHECK_DRIVER' };
     const mine = (await tx.get(all.where('ownerId', '==', owner.id))).docs.map((doc) => ({ id: doc.id, ref: doc.ref, ...doc.data() }));
-    // 바로가기로 보냈던 분인데 지금은 명단에 없다(초대를 지웠거나 이 사장님과 끊었다)
-    if (!member && mine.some((item) => item.memberId && sameName(item.driverName))) return { ok: false, code: 'REMOVED_DRIVER' };
+    // 바로가기로 보냈던 분인데 지금은 명단에 없다(초대를 지웠거나 이 사장님과 끊었다). 스스로 카카오톡 링크를 고른 분은 링크로 보낸다
+    if (!member && mine.some((item) => item.memberId && !linked.some((one) => one.declined && one.id === item.memberId) && sameName(item.driverName))) return { ok: false, code: 'REMOVED_DRIVER' };
     const before = await tx.get(all.doc(id));
     if (before.exists) {
       const saved = before.data();
@@ -158,10 +188,14 @@ export async function sendPartnerDispatch({ db, owner, form, driver, key, againO
   });
 }
 
-/** 이 사장님의 배차를 받기로 태윤 님이 이어 둔 기사님들. 다른 기사님은 보이지 않는다. */
-export async function driversOf(db, ownerId) {
+/** 이 사장님의 배차를 받기로 태윤 님이 이어 둔 기사님들. declined = 바로가기 대신 카카오톡 링크로 받겠다고 했다 */
+async function linkedDrivers(db, ownerId) {
   const snap = await db.collection(DISPATCH_MEMBERS).where('from', 'array-contains', ownerId).get();
-  return snap.docs.map((doc) => ({ id: doc.id, name: doc.data().name, uid: doc.data().uid }));
+  return snap.docs.map((doc) => ({ id: doc.id, name: doc.data().name, uid: doc.data().uid, declined: !!doc.data().declinedAtMs }));
+}
+/** 그 가운데 바로가기로 보낼 수 있는 분들. 다른 기사님은 보이지 않는다. */
+export async function driversOf(db, ownerId) {
+  return (await linkedDrivers(db, ownerId)).filter((one) => !one.declined);
 }
 
 /** 사장님 화면의 목록. 자기가 올린 것만, 새로 올린 것부터. */
@@ -202,11 +236,11 @@ function describe({ one, id, deviceHash, nowMs, full, known }) {
   const say = (state, more = {}) => ({ state, driverName: one.driverName, sender: one.company, ...more });
   if (one.status === 'cancelled') return say('cancelled');
   if (one.status === 'accepted') {
-    if (nowMs >= keepUntil(one).address || !one.pickup) return say('ended');
+    if (nowMs >= keepUntil(one).address || !one.pickup || (one.ownerGone && nowMs >= goneAt(one))) return say('ended');
     if (known ? !one.viaApp : !deviceHash || deviceHash !== one.deviceHash) return say('other_device');
     if (!full) return say('accepted');
     return say('accepted', {
-      payKrw: one.payKrw, payNote: payNote(one), summary: areaSummary(one), changedAfter: false, closesInMs: keepUntil(one).address - nowMs, stops: [], day: { open: stepsOpen(areaSummary(one), nowMs), steps: one.steps || {}, map: { pickup: mapQuery(one.pickup), dropoff: mapQuery(one.dropoff) } },
+      payKrw: one.payKrw, payNote: payNote(one), summary: areaSummary(one), changedAfter: false, closesInMs: openMs(one, nowMs), stops: [], day: { open: stepsOpen(areaSummary(one), nowMs), steps: one.steps || {}, map: { pickup: mapQuery(one.pickup), dropoff: mapQuery(one.dropoff) } },
       details: { product: '', missing: [], guest: '', phone: '', tel: '', messenger: '', pickup: one.pickup, dropoff: one.dropoff, van: false, flight: '', notes: [] },
     });
   }
@@ -234,7 +268,7 @@ export async function handlePartnerOffer({ db, action, token, device, seen, phon
       const { offerId, memberId, expiresAtMs } = pass.data();
       const member = await tx.get(db.collection(DISPATCH_MEMBERS).doc(memberId));
       snap = await tx.get(all.doc(offerId));
-      if (!(expiresAtMs > nowMs) || !member.exists || !sessionLeftMs(member.data(), session, nowMs) || !snap.exists || snap.data().memberId !== memberId) return { result: { state: 'reopen' }, changed: '' };
+      if (!(expiresAtMs > nowMs) || !member.exists || !agreedTo(member.data(), 'driver') || !sessionLeftMs(member.data(), session, nowMs) || !snap.exists || snap.data().memberId !== memberId) return { result: { state: 'reopen' }, changed: '' };
       id = offerId;
     }
     if (!(await partnerOn(db))) return { result: { state: known ? 'reopen' : 'check' }, changed: '' };
@@ -250,8 +284,9 @@ export async function handlePartnerOffer({ db, action, token, device, seen, phon
       const steps = now.day.open ? takeStep(one.steps, step, nowMs) : null;
       const said = { state: 'accepted', driverName: one.driverName, sender: one.company, day: { open: now.day.open, steps: steps || now.day.steps } }; // 주소는 guest 로 물은 답에만
       if (!steps) return { result: said, changed: '', known };
-      tx.update(ref, { steps });
-      return { result: said, changed: step, one, id, known };
+      const over = one.ownerGone && goneAt({ ...one, steps }) <= nowMs; // 볼 사장님도 없고 운행도 끝났다. 열어 둔 화면도 이 답으로 주소를 거둔다
+      tx.update(ref, { steps, ...(over ? { pickup: '', dropoff: '', nextAtMs: nowMs } : {}) });
+      return { result: over ? describe({ one: { ...one, pickup: '' }, id, deviceHash, nowMs, known }) : said, changed: step, one, id, known };
     }
     if (now.state !== 'open') return { result: now, changed: '', known };
     if (action !== 'accept' && action !== 'reject') {
@@ -304,6 +339,7 @@ export async function sweepPartnerDispatches({ db, tell, nowMs = Date.now() }) {
         if (!fresh.exists || !(fresh.data().nextAtMs <= nowMs)) return '';
         const one = fresh.data();
         const keep = keepUntil(one);
+        if (one.ownerGone) { tx.delete(doc.ref); return 'deleted'; }
         if (one.status === 'sent' && nowMs < one.expiresAtMs) { tx.update(doc.ref, { nextAtMs: one.expiresAtMs }); return 'silent'; }
         if (one.status === 'sent') { tx.update(doc.ref, { status: 'expired', nextAtMs: keep.address }); return 'expired'; }
         if (nowMs < keep.record) { tx.update(doc.ref, { pickup: '', dropoff: '', nextAtMs: keep.record }); return 'cleaned'; }
