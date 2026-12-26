@@ -6,6 +6,7 @@
 |---|---|---|---|
 | WhatsApp | `whatsapp-auto-reply.js` | `whatsapp_auto_reply_enabled` | 2026-12-27 |
 | 회사 메일 | `email-auto-reply.js` | `email_auto_reply_enabled` | 없음. 처리방침이 메일 자동 답장을 적고 시행된 날을 `AUTO_CHANNELS.email.openDate` 에 넣어야 열린다 |
+| 사이트 견적 문의 (버스, 맞춤 투어) | `inquiry-auto-answer.js` | `inquiry_auto_answer_enabled` | 없음. 메일과 같다(`AUTO_CHANNELS.inquiry.openDate`) |
 
 `auto_reply_paused` 를 켜면 모든 채널이 한꺼번에 멈춘다. 홈페이지 채팅은 전부터 있던 스위치를 쓴다(매뉴얼과 `composeChatReply` 는 같다).
 
@@ -21,6 +22,12 @@
 - 보낸 이는 Gmail 이 직접 쓴 맨 위 `Authentication-Results` 의 `dmarc=pass` 로만 믿는다.
 - 한 대화에 한 번, 한 주소에 24시간에 한 번. 답장에는 `Auto-Submitted: auto-replied` 를 붙인다(RFC 3834).
 - 답이 나간 메일은 폰 알림이 오지 않는다. 나머지는 지금과 같다.
+
+## 견적 문의에만 있는 것
+- 메일을 따로 보내지 않는다. 접수 메일(`inquiry_auto_ack_enabled`) 한 통 안에 매뉴얼 답을 넣는다. 접수 메일의 한도와 다시 보내기 규칙이 그대로 적용된다.
+- 가격, 예약, 취소·환불, 확인이 필요한 답은 넣지 않는다. "담당자가 읽고 답변드린다"는 말은 언제나 남는다.
+- 플랜에서 온 차터 문의의 메모는 AI 가 읽지 않는다.
+- 넣은 글과 한국어 뜻은 문의 문서의 `autoAnswer` 에 남고, 관리자 문의 화면의 접수 칸에 보인다.
 
 ## 켜기 전에 (운영자 결정)
 1. 처리방침에 메일 자동 답장을 적고 시행일을 정한다 → `openDate`.

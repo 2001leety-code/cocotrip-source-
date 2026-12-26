@@ -155,7 +155,7 @@ export function automaticInquiryAckEligibility(data = {}, options = {}) {
     || (finalDeliveryStatus && finalDeliveryStatus !== 'not_sent')) {
     return { ok: false, code: 'AUTO_ACK_FINAL_RESPONSE_ACTIVE' };
   }
-  const template = guest ? buildGuestInquiryAckTemplate(language) : buildAutomaticInquiryAckTemplate(data);
+  const template = guest ? buildGuestInquiryAckTemplate(language, data.autoAnswer) : buildAutomaticInquiryAckTemplate(data);
   if (!template || !template.subject || !template.body || template.language !== language) {
     return { ok: false, code: 'AUTO_ACK_TEMPLATE_INVALID' };
   }

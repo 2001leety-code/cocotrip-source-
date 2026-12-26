@@ -22,13 +22,26 @@ import {
 } from '../_shared/inquiry-response-delivery.js';
 import {
   automaticallyAcknowledgeInquiry,
+  automaticInquiryAckEligibility,
   isUnverifiedGuestInquiry,
   recoverStaleAutomaticInquiryAck,
   retryAutomaticInquiryAck,
 } from '../_shared/inquiry-auto-ack.js';
+import { channelOpen } from '../_shared/auto-reply-center.js';
+import { prepareInquiryAnswer } from '../_shared/inquiry-auto-answer.js';
 import { getFailClosedRuntimeFlag } from '../_shared/runtime-flags.js';
 
 const DEFAULT_BATCH = 3;
+
+// Own daily ledger, like the other channels.
+async function createInquiryModel(config) {
+  const { createLlmModel, resolveLlmApiKey } = await import('../_shared/llm/index.js');
+  return createLlmModel(config, { role: 'chat', stage: 'inquiry-auto', apiKey: resolveLlmApiKey('chat'), timeoutMs: 8_000, ledger: 'inquiry' });
+}
+function recordInquiryUsage(model, result) {
+  import('../_shared/apiUsageRecorder.js').then((m) => m.recordUsageFromResponse('chat', model.modelId, result.response)).catch(() => {});
+}
+
 const AUTO_ACK_SAFE_SKIP_CODES = new Set([
   'ALREADY_ACKNOWLEDGED',
   'INQUIRY_CLOSED',
@@ -121,6 +134,15 @@ export async function inquiryResponseSweepTask(options = {}) {
     && runtimeAutoAckEnabled;
   // 로그인하지 않은 손님께도 보내기. 위 스위치와 환경변수가 모두 통과했을 때만 읽는다(읽기 실패 = 꺼짐).
   const includeGuests = autoAckEnabled && await getFailClosedRuntimeFlag(db, 'inquiry_ack_all_guests_enabled');
+  // 문의 속 질문의 매뉴얼 답을 접수 메일에 함께 넣기(inquiry-auto-answer.js). 꺼짐·실패 = 지금까지의 접수 메일 그대로.
+  const answersOpen = autoAckEnabled && await channelOpen(db, 'inquiry', now);
+  const prepareAnswer = async (doc) => {
+    const data = doc.data() || {};
+    if (!answersOpen || !automaticInquiryAckEligibility(data, { gateEnabled: true, now, activationAtMs, maxAgeMs, dailyCap, includeGuests }).ok) return;
+    try {
+      await prepareInquiryAnswer({ db, inquiryId: doc.id, data, now, createModel: options.createModel || createInquiryModel, recordUsage: recordInquiryUsage });
+    } catch { console.warn('[inquiry-auto-answer] failed'); } // Never the error itself: it can quote the guest.
+  };
   const result = {
     ok: true,
     disabled: !workerEnabled && !autoAckEnabled,
@@ -222,6 +244,7 @@ export async function inquiryResponseSweepTask(options = {}) {
       for (const doc of recentSnap.docs) {
         if (result.autoSent + result.autoDeferred + result.needsOperator >= limit) break;
         result.autoAttempted += 1;
+        await prepareAnswer(doc);
         const automatic = await automaticallyAcknowledgeInquiry(db, doc.id, {
           gateEnabled: true,
           now,
@@ -252,6 +275,7 @@ export async function inquiryResponseSweepTask(options = {}) {
         const data = doc.data() || {};
         if (!isUnverifiedGuestInquiry(data) || (data.ackWorkflow && data.ackWorkflow.deliveryStatus)) continue;
         result.autoAttempted += 1;
+        await prepareAnswer(doc);
         const automatic = await automaticallyAcknowledgeInquiry(db, doc.id, {
           gateEnabled: true,
           now,

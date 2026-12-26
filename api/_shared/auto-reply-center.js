@@ -7,7 +7,7 @@
  *   - 보낸 답의 기록: AUTO_REPLIES/{받은 글의 문서 번호}. 관리 화면, 폰 알림, 못 답한 질문 목록, 보관 기한 삭제가 모두 이 기록을 본다
  *   - 멈춘 답 찾기, 나가지 못한 글 지우기, 운영자 알림 글
  * 채널마다 다른 것은 얇은 연결 파일에만 둔다: 글을 어떻게 받아 묶는지, 답해도 되는 글인지, 어떻게 보내는지, 앞뒤에 붙는 안내.
- *   whatsapp-auto-reply.js · email-auto-reply.js
+ *   whatsapp-auto-reply.js · email-auto-reply.js · inquiry-auto-answer.js(사이트 견적 문의: 접수 메일 안에 답을 넣는다)
  * 새 채널 = AUTO_CHANNELS 한 줄 + runtime-flags.js 스위치 하나 + 연결 파일 하나. 답을 고르는 규칙을 연결 파일에 새로 쓰지 않는다.
  *
  * 홈페이지 채팅(api/chat.js)도 같은 매뉴얼과 같은 composeChatReply 로 답한다. 스위치와 기록은 전부터 있던 것을 그대로 쓴다.
@@ -31,6 +31,8 @@ export const AUTO_REPLY_PAUSE_FLAG = 'auto_reply_paused';
 export const AUTO_CHANNELS = Object.freeze({
   whatsapp: { label: 'WhatsApp', alertCategory: 'whatsapp-inbox', flag: 'whatsapp_auto_reply_enabled', openDate: '2026-12-27', limits: { session: 20, day: 100, month: 800 } },
   email: { label: '메일', alertCategory: 'email-inbox', flag: 'email_auto_reply_enabled', openDate: '', limits: { session: 1, day: 50, month: 500 } },
+  // Sends nothing itself: its answer goes inside the receipt mail, under that mail's own limits (inquiry-auto-answer.js).
+  inquiry: { label: '견적 문의', alertCategory: 'email-inbox', flag: 'inquiry_auto_answer_enabled', openDate: '', limits: {} },
 });
 export const channelOpenMs = channel => {
   const day = AUTO_CHANNELS[channel].openDate;

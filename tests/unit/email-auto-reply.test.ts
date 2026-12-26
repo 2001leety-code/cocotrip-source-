@@ -95,7 +95,7 @@ function setup({ env = ENV, flags = { email_auto_reply_enabled: true }, model = 
 
 let openDate = '';
 beforeEach(() => { openDate = AUTO_CHANNELS.email.openDate; AUTO_CHANNELS.email.openDate = '2027-02-01'; });
-afterEach(() => { AUTO_CHANNELS.email.openDate = openDate; vi.restoreAllMocks(); });
+afterEach(() => { AUTO_CHANNELS.email.openDate = openDate; AUTO_CHANNELS.inquiry.openDate = ''; vi.restoreAllMocks(); });
 
 describe('closed until every gate is open', () => {
   it('the privacy policy names no day yet, so even with the switch on nothing is read or sent', async () => {
@@ -121,6 +121,7 @@ describe('closed until every gate is open', () => {
   it('both switches are off by default, and the pause stops every channel at once', async () => {
     expect(RUNTIME_FLAG_KEYS.email_auto_reply_enabled.default).toBe(false);
     expect(RUNTIME_FLAG_KEYS.auto_reply_paused.default).toBe(false);
+    AUTO_CHANNELS.inquiry.openDate = '2027-02-01';
     for (const [channel, { flag }] of Object.entries(AUTO_CHANNELS)) {
       expect(RUNTIME_FLAG_KEYS[flag as keyof typeof RUNTIME_FLAG_KEYS].default).toBe(false);
       expect(await channelOpen(createFakeFirestore({ 'admin_config/runtime_flags': { [flag]: true } }), channel, NOW)).toBe(true);
