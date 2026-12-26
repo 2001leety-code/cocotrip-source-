@@ -86,12 +86,22 @@ export const CHAT_REST = {
  * and the whole cancellation rule is not what they wait for. It says only what is true: the alert has gone out, and outside the hours a reply can take longer.
  */
 export const ON_THE_SPOT_REST = {
-  ko: '보내신 내용을 방금 담당자에게 알렸습니다. 담당자 근무 시간은 한국 시각 평일 10:00~18:00이라, 그 밖의 시간에는 답이 늦을 수 있습니다. 기사를 기다리고 계신다면 안내받으신 기사 연락처로도 바로 연락해 주시고, 만나기로 한 곳에 계셔 주세요. 급한 사고나 질병이라면 먼저 119나 112에 전화해 주세요.',
-  en: 'We have just alerted our team to your message. Their hours are weekdays, 10:00 to 18:00 Korea time, so at other times a reply can take longer. If you are waiting for your driver, please also contact the driver directly with the contact details you were given, and stay at the meeting place. In an emergency, please call 119 or 112 first.',
-  ja: 'いただいた内容を、ただいま担当者に知らせました。担当者の対応時間は平日10:00～18:00（韓国時間）のため、それ以外の時間はお返事が遅くなることがあります。ドライバーをお待ちの場合は、ご案内済みのドライバーの連絡先にも直接ご連絡のうえ、待ち合わせ場所でお待ちください。緊急の場合は、まず119または112にお電話ください。',
-  zh: '我们刚刚已将您的消息通知工作人员。人工服务时间为工作日10:00至18:00（韩国时间），其他时间回复可能会较慢。如果您正在等司机，也请直接通过已告知您的司机联系方式联系司机，并在约定地点等候。如遇紧急情况，请先拨打119或112。',
+  ko: '보내신 내용을 방금 담당자에게 알렸습니다. 담당자 근무 시간은 한국 시각 평일 10:00~18:00이라, 그 밖의 시간에는 답이 늦을 수 있습니다. 기사를 기다리고 계신다면 안내받으신 기사 연락처로도 바로 연락해 주시고, 그곳이 안전하다면 만나기로 한 곳에 계셔 주세요. 급한 사고나 질병이라면 먼저 119나 112에 전화해 주세요.',
+  en: 'We have just alerted our team to your message. Their hours are weekdays, 10:00 to 18:00 Korea time, so at other times a reply can take longer. If you are waiting for your driver, please also contact the driver directly with the contact details you were given and, if it is safe there, stay at the meeting place. In an emergency, please call 119 or 112 first.',
+  ja: 'いただいた内容を、ただいま担当者に知らせました。担当者の対応時間は平日10:00～18:00（韓国時間）のため、それ以外の時間はお返事が遅くなることがあります。ドライバーをお待ちの場合は、ご案内済みのドライバーの連絡先にも直接ご連絡のうえ、安全であれば待ち合わせ場所でお待ちください。緊急の場合は、まず119または112にお電話ください。',
+  zh: '我们刚刚已将您的消息通知工作人员。人工服务时间为工作日10:00至18:00（韩国时间），其他时间回复可能会较慢。如果您正在等司机，也请直接通过已告知您的司机联系方式联系司机，并在安全的情况下在约定地点等候。如遇紧急情况，请先拨打119或112。',
 };
-/** Under it, in place of the whole rule: words cannot tell for certain that the tour is today, so the deadline that a guest could lose is never left out. */
+/**
+ * Under the usual hand-over when the model heard an emergency from a guest who waits for the driver. The model alone cannot tell a missing van from a fire in the
+ * lobby or a lost child, so nothing here asks anybody to stay where they are.
+ */
+export const DRIVER_IF_SAFE = {
+  ko: '모두 안전하고 기사를 기다리고 계신 것뿐이라면, 안내받으신 기사 연락처로도 바로 연락해 주세요.',
+  en: 'If everyone is safe and you are only waiting for your driver, please also contact the driver directly with the contact details you were given.',
+  ja: '皆様ご無事でドライバーをお待ちの場合は、ご案内済みのドライバーの連絡先にも直接ご連絡ください。',
+  zh: '如果大家都安全，只是在等司机，也请直接通过已告知您的司机联系方式联系司机。',
+};
+/** Under ON_THE_SPOT_REST, in place of the whole rule: words cannot tell for certain that the tour is today, so the deadline that a guest could lose is never left out. */
 export const SHORT_DEADLINE = {
   ko: '시작까지 24시간 이상 남은 투어나 차량 예약은, 시작 24시간 전(한국 시각)까지 취소하시면 전액 환불됩니다. 예약은 마이페이지나 예약 확인 메일의 예약 관리 링크에서 보실 수 있습니다.',
   en: 'A tour or vehicle booking that starts 24 hours or more from now can be cancelled for a full refund until 24 hours before the start (Korea time). You can see your booking in My Page or with the booking management link in the confirmation email.',
@@ -286,7 +296,7 @@ export function buildChatInstruction(entries) {
 // Late at night or early in the morning, for the question whether we drive then. A bare "3:30" can be the afternoon, so it does not count.
 const NIGHT_ENTRY = 'AIR-11';
 const AT_NIGHT = new RegExp([
-  '\\b(?:12|0?[1-5])(?:[:.]\\d\\d)? ?a\\.?m\\b|\\b(?:9|10|11)(?:[:.]\\d\\d)? ?p\\.?m\\b|(?<![\\d:.])(?:0[0-5]|2[1-4]):[0-5]\\d(?![\\d:])|\\bmidnight\\b|\\blate(?: at)? night\\b|\\bmiddle of the night\\b|\\bred[- ]?eye\\b|\\bovernight flight|\\bearly (?:in the )?morning\\b',
+  '(?<![\\d:.])(?:12|0?[1-5])(?:[:.]\\d\\d)? ?a\\.?m\\b|(?<![\\d:.])(?:9|10|11)(?:[:.]\\d\\d)? ?p\\.?m\\b|(?<![\\d:.])(?:0[0-5]|2[1-4]):[0-5]\\d(?![\\d:])|\\bmidnight\\b|\\blate(?: at)? night\\b|\\bmiddle of the night\\b|\\bred[- ]?eye\\b|\\bovernight flight|\\bearly (?:in the )?morning\\b',
   '새벽|심야|자정|한밤|밤늦|늦은 ?밤|밤 ?(?:9|10|11|12|아홉|열) ?시|밤 ?열(?:한|두) ?시',
   '深夜|夜中|早朝|未明|明け方|夜遅|午前 ?[0-5０-５一二三四五] ?時|夜 ?(?:9|10|11|12) ?時',
   '凌晨|半夜|午夜|清晨|夜里|夜裡|红眼|紅眼|晚上 ?(?:9|10|11|12|九|十|十一|十二) ?[点點]',
@@ -414,9 +424,8 @@ export function composeChatReply({ raw, entries, customerText, earlier = [], onT
   const ids = known ? choice.ids : [];
   const unwell = maybeUnwell(text, said(earlier));
   const danger = Boolean(choice?.ids.includes(EMERGENCY_ENTRY)) || unwell;
-  // "We are at the hotel since 8:50 and there is no van": Claude picked INFO-6 for it (2026-12-27). 119 and 112 stay on top; under them the guest still reads
-  // to contact the driver and to wait there. With words of a hurt or an ill person it stays the usual hand-over.
-  const waiting = onTheSpot && !unwell;
+  // Somebody was hurt or ill a few messages ago: then "waiting for the driver" gets the usual hand-over.
+  const waiting = onTheSpot && !said(earlier).some(one => maybeUnwell(one, []));
   // The shop's tax answer goes out when the model picked it or the message says "tax refund" itself. A tax word further away ("is VAT included? until when
   // do I get it all back?") can be the tax in our own price: then GIVE_BACK, where the shop's tax is one of the cases.
   const tax = (ids.includes(TAX_ENTRY) || text.search(TAX_REFUND) !== -1) && byId.has(TAX_ENTRY);
@@ -432,9 +441,10 @@ export function composeChatReply({ raw, entries, customerText, earlier = [], onT
   const picked = answers ? ids.filter(id => !(id === TAX_ENTRY && tax) && !(id === LOST_ENTRY && back) && ![EMERGENCY_ENTRY, QUOTE_ENTRY].includes(id) && !/^(?:CXL|CHG)-/.test(id)) : [];
   const kept = picked.slice(0, CHAT_MAX_ENTRIES).filter(id => !(danger && sellsOnline(byId.get(id))));
   // "Which airports?" is no answer to "can you pick us up at 2 am?": Claude picked AIR-1 without AIR-11 (2026-12-27). The night answer goes first.
-  if (kept.includes('AIR-1') && !ids.includes(NIGHT_ENTRY) && byId.has(NIGHT_ENTRY) && !danger && !waiting && AT_NIGHT.test(text)) {
+  // With four answers already there it takes the place of AIR-1, so that no other question loses its answer.
+  if (kept.includes('AIR-1') && !ids.includes(NIGHT_ENTRY) && byId.has(NIGHT_ENTRY) && !danger && !onTheSpot && AT_NIGHT.test(text)) {
+    if (kept.length >= CHAT_MAX_ENTRIES) kept.splice(kept.indexOf('AIR-1'), 1);
     kept.unshift(NIGHT_ENTRY);
-    kept.length = Math.min(kept.length, CHAT_MAX_ENTRIES);
   }
   // Food safety: a message that names a diet or an allergy always gets the entry that promises nothing.
   if (known && dietary && !kept.includes(FOOD_ENTRY) && byId.has(FOOD_ENTRY)) kept.push(FOOD_ENTRY);
@@ -453,9 +463,11 @@ export function composeChatReply({ raw, entries, customerText, earlier = [], onT
   const partial = !known || quote || choice.status !== 'answer' || kept.length < picked.length || (dietary && !ids.includes(FOOD_ENTRY))
     || (givenMoney && !tax) || (tax && (asksBack(text) || asksRefundOrChange(text) || GAVE_MONEY.test(text.replace(TAX_REFUND, ' '))));
   const whole = !(changes || back || tax || kept.length || quote);
-  if (whole) blocks.push(waiting ? ON_THE_SPOT_REST : HANDOFF_REPLY);
+  if (whole) blocks.push(waiting && !danger ? ON_THE_SPOT_REST : HANDOFF_REPLY);
   if (givenMoney && !tax && !changes && !back) blocks.push(...(TAX_WORDS.test(text) ? [SHOP_TAX, WRONG_CHARGE, OWN_CANCEL] : [WRONG_CHARGE, OWN_CANCEL, SHOP_TAX]));
-  if (!whole && partial && !quote && !changes && !back) blocks.push(waiting ? ON_THE_SPOT_REST : CHAT_REST);
+  if (!whole && partial && !quote && !changes && !back) blocks.push(waiting && !danger ? ON_THE_SPOT_REST : CHAT_REST);
+  // "We are at the hotel since 8:50 and there is no van": Claude picked INFO-6 for it (2026-12-27), and the guest read nothing about the driver.
+  if (danger && !unwell && waiting) blocks.push(DRIVER_IF_SAFE);
   const staff = whole || changes || back || tax || partial || danger || givenMoney || kept.some(id => NEEDS_STAFF.has(id));
   const shown = [...(tax && !changes ? [TAX_ENTRY] : []), ...kept];
   const why = !choice ? 'AI 답 형식이 맞지 않아 넘김' : !known ? '매뉴얼에 없는 번호를 골라 넘김' : danger ? '아프거나 다쳤을 수 있음'

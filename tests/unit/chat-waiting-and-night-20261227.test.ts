@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { waitsForTheDriver } from '../../api/_shared/auto-reply-center.js';
-import { composeChatReply, EMERGENCY_BLOCK, HANDOFF_REPLY, loadChatEntries, ON_THE_SPOT_REST, SHORT_DEADLINE } from '../../api/_shared/support-chat.js';
+import { composeChatReply, DRIVER_IF_SAFE, EMERGENCY_BLOCK, HANDOFF_REPLY, loadChatEntries, ON_THE_SPOT_REST, WHILE_WAITING } from '../../api/_shared/support-chat.js';
 
 const entries = loadChatEntries();
 const text = (id: string, lang: 'en' | 'ko' | 'ja' | 'zh') => String(entries.find(item => item.id === id)?.[lang]);
@@ -17,7 +17,7 @@ const NO_VAN = 'hi we are at the hotel entrance since 8:50 and theres no van her
 describe('a guest who waits for the driver', () => {
   it.each(['answer', 'partial', 'handoff'])('reads to contact the driver also when the model picked only the emergency numbers (%s)', status => {
     const { reply, escalate } = answer(NO_VAN, 'INFO-6', { status });
-    expect(reply).toBe([EMERGENCY_BLOCK.en, ON_THE_SPOT_REST.en, SHORT_DEADLINE.en].join('\n\n'));
+    expect(reply).toBe([EMERGENCY_BLOCK.en, HANDOFF_REPLY.en, DRIVER_IF_SAFE.en, WHILE_WAITING.en].join('\n\n'));
     expect(escalate).toBe(true);
   });
 
@@ -26,6 +26,28 @@ describe('a guest who waits for the driver', () => {
     expect(reply.startsWith(EMERGENCY_BLOCK.en)).toBe(true);
     expect(reply).toContain(HANDOFF_REPLY.en);
     expect(reply).not.toContain(ON_THE_SPOT_REST.en);
+    expect(reply).not.toContain(DRIVER_IF_SAFE.en);
+  });
+
+  it.each([
+    'We are waiting for the driver in the hotel lobby. The lobby is on fire.',
+    'We are waiting for the driver. Someone is threatening us with a knife.',
+    'Still waiting for our van and now my son is gone, we cannot find him',
+  ])('is never told to stay there when the model hears an emergency: %s', question => {
+    const { reply } = answer(question, 'INFO-6');
+    expect(reply.startsWith(EMERGENCY_BLOCK.en)).toBe(true);
+    expect(reply).not.toMatch(/stay at|wait (?:in|at) the/i);
+  });
+
+  it('reads the usual hand-over when somebody was ill a message ago', () => {
+    const { reply } = composeChatReply({ raw: 'CHECK | status=handoff | lang=en | money=no | entries=none', entries, customerText: 'We are still waiting for the driver',
+      earlier: ['My mother has collapsed'], onTheSpot: true });
+    expect(reply).toContain(HANDOFF_REPLY.en);
+    expect(reply).not.toContain(ON_THE_SPOT_REST.en);
+  });
+
+  it('reads the usual words for a waiting guest when the model picks nothing', () => {
+    expect(answer(NO_VAN, 'none', { status: 'handoff' }).reply).toContain(ON_THE_SPOT_REST.en);
   });
 
   it('gets the same words in the chat of the site', () => {
@@ -50,16 +72,19 @@ describe('a pickup at night', () => {
     ['We land at Incheon at 2 pm, can you pick us up?', 'AIR-1'],
     ['We land at 3:30, can you pick us up at Incheon?', 'AIR-1'],
     ['Do you pick up from Gimpo at 10:20 am?', 'AIR-1'],
+    ['Can you pick us up at Incheon at 10:05 am?', 'AIR-1'],
+    ['Can you pick us up at Gimpo at 2:10 pm?', 'AIR-1'],
+    ['We arrive at 11.12 am. Do you offer pickup?', 'AIR-1'],
     ['Which exit at Incheon T1? We land at 2 am', 'AIR-2'],
   ])('adds nothing: %s', (question, ids) => {
     expect(answer(question, ids).reply).not.toContain(text('AIR-11', 'en'));
   });
 
-  it('stands once when the model picked it itself, and never makes more than four answers', () => {
+  it('stands once when the model picked it itself, and takes no other answer away', () => {
     const once = answer('We land at Incheon at 2 am, can you pick us up?', 'AIR-11,AIR-1').reply;
     expect(once.split(text('AIR-11', 'en'))).toHaveLength(2);
-    const { reply } = answer('We land at Incheon at 2 am, can you pick us up?', 'AIR-1,AIR-2,CAR-8,CAR-14');
-    expect(reply).toContain(text('AIR-11', 'en'));
-    expect(reply).not.toContain(text('CAR-14', 'en'));
+    const { reply } = answer('We land at Incheon at 2:15 am, can you pick us up? Where do we meet, do big bags fit, and I left my passport in the van yesterday', 'AIR-1,AIR-2,CAR-8,CAR-12');
+    for (const id of ['AIR-11', 'AIR-2', 'CAR-8', 'CAR-12']) expect(reply).toContain(text(id, 'en'));
+    expect(reply).not.toContain(text('AIR-1', 'en'));
   });
 });
