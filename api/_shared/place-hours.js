@@ -143,14 +143,26 @@ for (const [key, f] of Object.entries(PLANNER_PLACES)) add([key, ...(f.also || [
 
 /** 이 이름에 든 아는 곳들의 규칙. "경복궁 + 창덕궁"처럼 이어 쓴 이름은 조각마다 본다. 모르는 조각은 빈 규칙(늘 엶)이다. */
 const UNKNOWN = { name: '', rule: {} };
-/** 이어 쓴 이름의 모르는 조각이 다른 장소인가. 번역("창덕궁 / Changdeokgung Palace")과 하는 일("HYBE Insight + 굿즈 쇼핑")은 장소로 세지 않는다. */
-const isAnotherPlace = (part) => /[가-힣]/.test(part.replace(/\([^)]*\)/g, '')) && !/(쇼핑|산책|관람|구경|체험|투어|견학|촬영|사진|식사|점심|저녁|브런치|카페|휴식)\s*$/.test(part.trim());
+const hangul = (text) => /[가-힣]/.test(text);
+/** 장소 이름 없이 하는 일만 적은 조각("굿즈 쇼핑", "산책"). "북촌한옥마을 산책"은 장소가 들어 있어 여기 들지 않는다. */
+const ONLY_ACTIVITY = /^(?:(?:굿즈|기념품|소품|한복|전시|내부|외부|외관|주변|근처|야간|인증|기념|가벼운|간단한|자유|시장)\s*)*(?:쇼핑|산책|관람|구경|체험|투어|견학|촬영|사진|인증샷|식사|점심|저녁|브런치|카페|간식|휴식)$/;
+const lookup = (name) => { const k = norm(name); return BY_NAME.get(k) || BY_NAME.get(k.replace(SAME_PLACE_SUFFIX, '')) || null; };
+/** 한 조각에서 아는 곳. 영어를 먼저 적고 괄호에 한국어를 넣은 이름("Changdeokgung Palace (창덕궁)")은 괄호 안을 본다. */
+function lookupPart(part) {
+  const found = lookup(part);
+  if (found || hangul(part.replace(/\([^)]*\)/g, ''))) return found;
+  return [...part.matchAll(/\(([^)]*)\)/g)].map((m) => lookup(m[1])).find(Boolean) || null;
+}
+/** + & · → 로 이은 것은 서로 다른 곳이다("창덕궁 + DDP"). / 와 쉼표 뒤의 외국어는 같은 곳의 번역이나 주소로 본다("창덕궁 / Changdeokgung Palace"). */
 function placeEntries(name) {
-  const lookup = (n) => { const k = norm(n); return BY_NAME.get(k) || BY_NAME.get(k.replace(SAME_PLACE_SUFFIX, '')) || null; };
-  const whole = lookup(name);
+  const whole = lookupPart(String(name || ''));
   if (whole) return [whole];
-  const parts = String(name || '').split(/[+&,/·→]/).map((part) => lookup(part) || (isAnotherPlace(part) ? UNKNOWN : null)).filter(Boolean);
-  return parts.some((p) => p !== UNKNOWN) ? [...new Set(parts)] : [];
+  const entries = String(name || '').split(/[+&·→]/).filter((g) => /[\p{L}\p{N}]/u.test(g)).flatMap((group) => {
+    const parts = group.split(/[,/]/).map((p) => p.trim()).filter(Boolean);
+    const known = parts.some((p) => lookupPart(p));
+    return parts.map((p) => lookupPart(p) || ((hangul(p) || !known) && !ONLY_ACTIVITY.test(p) ? UNKNOWN : null)).filter(Boolean);
+  });
+  return entries.some((e) => e !== UNKNOWN) ? [...new Set(entries)] : [];
 }
 
 /** 이 이름의 규칙. 모르는 곳이면 null. 이어 쓴 이름은 앞에서부터 처음 아는 곳. */

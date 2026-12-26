@@ -107,6 +107,12 @@ describe('쉬는 날 규칙', () => {
     expect(closedReason('창덕궁', undefined)).toBeNull();
   });
 
+  it.each([
+    ['경복궁 + 북촌한옥마을 산책', '2027-04-13', 'partly'], ['경복궁, 북촌한옥마을', '2027-04-13', 'partly'], ['창덕궁 + DDP', '2027-04-12', 'partly'], ['DDP + 창덕궁', '2027-04-12', 'partly'], ['창덕궁 → Bukchon Hanok Village', '2027-04-12', 'partly'],
+    ['창덕궁 / Changdeokgung Palace', '2027-04-12', 'closed'], ['Changdeokgung Palace / 창덕궁', '2027-04-12', 'closed'], ['Changdeokgung Palace (창덕궁)', '2027-04-12', 'closed'], ['창덕궁, Seoul', '2027-04-12', 'closed'], ['창덕궁 + 한복 체험', '2027-04-12', 'closed'], ['HYBE Insight + 굿즈 쇼핑', '2027-04-12', 'gone'],
+    ['경복궁역 카페', '2027-04-13', null], ['북촌 카페 (창덕궁)', '2027-04-12', null], ['Bukchon cafe (창덕궁 옆)', '2027-04-12', null],
+  ])('이어 쓴 이름과 두 언어 이름: %s %s → %s', (name, date, expected) => expect(closedReason(name, date)).toBe(expected));
+
   // 공휴일 표가 끝난 뒤는 "여는 날"이 아니라 "모르는 날" — 어느 쪽으로든 닫으면 닫는다.
   it.each([
     ['유치환의 우체통', '2028-01-01', 'closed'],
@@ -317,19 +323,20 @@ describe('AI 가 직접 짠 일정: 닫힌 곳을 저장하지 않는다', () =>
     expect(kinds(plan)).toContain('holiday_unknown');
   });
 
-  it('그날 하나뿐인 볼 곳이 쉬면 빈 하루 대신 근처 자유 시간이 되고 까닭이 남는다', () => {
-    for (const [language, shown] of [['ko', '창덕궁 근처 자유 시간'], ['en', 'Free time near 창덕궁'], ['ja', '창덕궁周辺で自由時間'], ['zh', '창덕궁附近自由活动']]) {
+  it('그날 하나뿐인 볼 곳이 쉬면 빈 하루 대신 옆 식당 근처 자유 시간이 되고, 닫힌 곳의 위치는 남지 않는다', () => {
+    for (const [language, shown] of [['ko', '밥집 근처 자유 시간'], ['en', 'Free time near 밥집'], ['ja', '밥집周辺で自由時間'], ['zh', '밥집附近自由活动']]) {
       const plan: Plan = { days: [
-        { day: 1, city: 'seoul', stops: [at('밥집', '12:00', 2, { category: 'food' }), at('창덕궁', '14:00', 1, { order: 2, tip: 'Book the Secret Garden tour', reservation_required: true, entry_fee_krw: 3000 })] },
+        { day: 1, city: 'seoul', stops: [at('밥집', '12:00', 2, { category: 'food', lat: 37.57, lng: 126.98, address: '종로 1' }), at('창덕궁 후원', '14:00', 1, { order: 2, lat: 37.5826, lng: 126.9919, address: '율곡로 99', tip: 'Book the Secret Garden tour', reservation_required: true, entry_fee_krw: 3000 })] },
         { day: 2, city: 'seoul', stops: [at('인사동', '10:00', 1), at('창덕궁', '14:00', 1)] },
         { day: 3, city: 'seoul', stops: [at('국립한글박물관', '10:00', 1)] },
       ] };
       expect(fixClosedStops(plan, { startDate: '2027-04-12', language })).toHaveLength(2);
       const stop = plan.days[0].stops[1] as Stop & Record<string, unknown>;
-      expect(stop).toMatchObject({ name: '창덕궁 근처 자유 시간', display_name: shown, start_time: '14:00', order: 2, reservation_required: false, entry_fee_krw: 0 });
+      expect(stop).toMatchObject({ name: '밥집 근처 자유 시간', lat: 37.57, lng: 126.98, address: '종로 1', display_name: shown, start_time: '14:00', order: 2, reservation_required: false, entry_fee_krw: 0 });
       expect(stop.tip).toContain('창덕궁');
       expect(stop.tip).not.toContain('Secret Garden');
-      expect(names(plan.days[2])).toEqual(['국립한글박물관 근처 자유 시간']);
+      expect(names(plan.days[2])).toEqual(['국립한글박물관 대신 자유 시간']); // 옆에 갈 곳이 없으면 위치를 비운다
+      expect(plan.days[2].stops[0]).not.toHaveProperty('lat');
       warnClosedStops(plan, '2027-04-12');
       expect(kinds(plan)).toEqual(['closed_stop_fixed']);
       expect(runDuplicateStopGate(plan).ok).toBe(true); // 다른 날의 창덕궁과 겹치지 않는다
