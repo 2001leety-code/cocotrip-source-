@@ -1144,6 +1144,11 @@ html[data-menu-open="true"] .early-bird-banner {
     color: #15143d !important;
   }
 
+  /* 틀린 칸 안내는 폰에서도 빨갛게 (위 규칙이 모든 글자색을 덮는다) */
+  .cocotrip-mobile-booking-form .booking-field-wrong[role="alert"][id] {
+    color: #b3261e !important;
+  }
+
   .cocotrip-mobile-booking-form > div > div,
   .cocotrip-mobile-booking-form [style*="rgba(255,255,255,0.04"],
   .cocotrip-mobile-booking-form [style*="rgba(255, 255, 255, 0.04"],
