@@ -925,12 +925,19 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, onM
     });
   }
   let shape = '';
-  listen(window, 'resize', () => {
+  const refit = () => {
     const now = `${root.clientWidth}x${Math.round(root.clientHeight / 24)}`;
     if (now === shape) return;
     shape = now;
     redraw();
-  });
+  };
+  listen(window, 'resize', refit);
+  // 쿠키 안내가 뜨거나 닫히면 창 크기는 그대로인데 이 자리만 달라진다.
+  if (typeof ResizeObserver !== 'undefined') {
+    const watch = new ResizeObserver(refit);
+    watch.observe(root);
+    off.push(() => watch.disconnect());
+  }
   listen(document, 'keydown', (e) => { if ((e as KeyboardEvent).key === 'Escape') closeSheet?.(); });
   let noteTimer = 0;
   const online = () => { note.textContent = navigator.onLine === false ? copy.offline : ''; };
