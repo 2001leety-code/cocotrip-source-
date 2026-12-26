@@ -179,6 +179,8 @@ export default function AdminGlance() {
         body: JSON.stringify({ orderID: item.recordId, action: 'dispatch', driverChatId: driver.id }),
       });
       const result: { ok?: boolean; partial?: boolean; error?: string } = await response.json();
+      // 까닭을 모르는 서버 오류는 기사님께 나갔는지 모르는 것이다. 다시 묻게 하지 않는다.
+      if (response.status >= 500) throw new Error(`HTTP ${response.status}`);
       asking.delete(item.id);
       if (!response.ok || !result.ok) return { ok: false, warning: `보내지 못했어요. ${result.error || ''}`.trim() };
       if (result.partial) return { ok: false, warning: `${driverName(driver.name)} 텔레그램에 글이 안 갔어요. 전화로 알려 주시거나 다른 분을 골라 주세요.` };
@@ -330,7 +332,7 @@ export default function AdminGlance() {
         </ReadSheet>
       )}
       {data && sheet === 'notices' && (
-        <ReadSheet title="알아 둘 일" note={data.notices.length ? '' : '새로 알려 드릴 것이 없어요.'} onClose={() => setSheet(null)}>
+        <ReadSheet title="알아 둘 일" note={data.notices.length ? '' : data.unread.length ? '다 읽지 못했어요. 빠진 것이 있을 수 있어요.' : '새로 알려 드릴 것이 없어요.'} onClose={() => setSheet(null)}>
           {data.notices.map((line) => <LineLink key={line.id} to={line.link} label={line.label} detail={line.detail} />)}
           <LineLink to={`${FULL}#ops-inbox`} label="왓츠앱, 메일, 채팅" detail="받은 글과 답장 초안" />
           <LineLink to={FULL} label="자세히 보기" detail="예약 전체, 연결 상태, 알림 설정" />

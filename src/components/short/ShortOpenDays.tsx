@@ -14,9 +14,9 @@ const ORDER: AvailabilityStatus[] = ['available', 'fully_booked', 'blackout'];
 const WEEKDAYS = '일월화수목금토';
 
 /** 투어 가능한 날: 막은 날만 종이로 보이는 달력. 날을 누르면 셋 가운데 고르고, 저장해야 바뀐다. */
-export function ShortOpenDays({ tours, tour, onTour, year, month, onMove, today, statusOf, known, failed, onRetry, onSave }: {
+export function ShortOpenDays({ tours, tour, onTour, year, month, onMove, today, statusOf, heldOf = () => false, known, failed, onRetry, onSave }: {
   tours: { id: string; name: string }[]; tour: string; onTour: (id: string) => void; year: number; month: number; onMove: (step: number) => void; today: string;
-  statusOf: (date: string) => AvailabilityStatus; known: boolean; failed: boolean; onRetry: () => void;
+  statusOf: (date: string) => AvailabilityStatus; /** 바꾸다 답을 못 받은 날. 결과를 알 때까지 모르는 날이다 */ heldOf?: (date: string) => boolean; known: boolean; failed: boolean; onRetry: () => void;
   /** 바꾸지 못하면 까닭을 돌려준다 */ onSave: (date: string, next: AvailabilityStatus) => Promise<string>;
 }) {
   const [open, setOpen] = useState<{ date: string; tour: string } | null>(null);
@@ -34,8 +34,9 @@ export function ShortOpenDays({ tours, tour, onTour, year, month, onMove, today,
   const close = () => { if (!busy) { window.clearTimeout(timer.current); setOpen(null); setStamp(''); setProblem(''); } };
   /** 저장하기 직전의 상태. 새로 읽으면 바뀐다. */
   const was = open ? statusOf(open.date) : null;
+  const held = open ? heldOf(open.date) : false;
   const save = async () => {
-    if (!open || busy || !known || open.tour !== tour) return;
+    if (!open || busy || !known || held || open.tour !== tour) return;
     const { date } = open;
     setBusy(true);
     setProblem('');
@@ -62,10 +63,11 @@ export function ShortOpenDays({ tours, tour, onTour, year, month, onMove, today,
           {Array.from({ length: first }, (_, i) => <span key={`none-${i}`} />)}
           {days.map((date, i) => {
             const status = statusOf(date);
+            const sure = known && !heldOf(date);
             return (
-              <button key={date} type="button" disabled={!known} className={`cs-date ${known && status !== 'available' ? (status === 'blackout' ? 'is-rest' : 'is-full') : ''} ${date === today ? 'is-today' : date < today ? 'is-gone' : ''}`} aria-haspopup="dialog"
-                aria-label={`${month + 1}월 ${i + 1}일 ${known ? NAME[status].word : '모름'}`} onClick={() => { window.clearTimeout(timer.current); setNext(status); setProblem(''); setStamp(''); setOpen({ date, tour }); }}>
-                <b>{i + 1}</b>{!known ? <i>?</i> : status !== 'available' && <i>{status === 'blackout' ? '쉼' : '만석'}</i>}
+              <button key={date} type="button" disabled={!sure} className={`cs-date ${sure && status !== 'available' ? (status === 'blackout' ? 'is-rest' : 'is-full') : ''} ${date === today ? 'is-today' : date < today ? 'is-gone' : ''}`} aria-haspopup="dialog"
+                aria-label={`${month + 1}월 ${i + 1}일 ${sure ? NAME[status].word : '모름'}`} onClick={() => { window.clearTimeout(timer.current); setNext(status); setProblem(''); setStamp(''); setOpen({ date, tour }); }}>
+                <b>{i + 1}</b>{!sure ? <i>?</i> : status !== 'available' && <i>{status === 'blackout' ? '쉼' : '만석'}</i>}
               </button>
             );
           })}
@@ -81,11 +83,11 @@ export function ShortOpenDays({ tours, tour, onTour, year, month, onMove, today,
           {problem && (
             <div role="alert" className="cs-warns">
               <p>{problem}</p>
-              <p>{known && was ? `이날을 새로 읽었어요. 지금은 '${NAME[was].word}'이에요.` : failed ? '지금 막혔는지 열렸는지 몰라요. 다시 읽을 때까지 잠가 둬요.' : '지금 상태를 새로 읽고 있어요.'}</p>
-              {failed && <button type="button" className="cs-link" onClick={onRetry}>다시 읽기</button>}
+              <p>{held ? '저장이 아직 끝나지 않았을 수 있어 이날만 잠가 뒀어요. 결과를 알게 되면 달력이 바뀌어요. 1분 뒤에 다시 읽어 봐 주세요.' : known && was ? `이날을 새로 읽었어요. 지금은 '${NAME[was].word}'이에요.` : failed ? '지금 막혔는지 열렸는지 몰라요. 다시 읽을 때까지 잠가 둬요.' : '지금 상태를 새로 읽고 있어요.'}</p>
+              {(failed || held) && <button type="button" className="cs-link" onClick={onRetry}>다시 읽기</button>}
             </div>
           )}
-          <div className="cs-acts"><button type="button" className="cg-button" disabled={busy} onClick={close}>닫기</button>{!stamp && <GoButton className="flex-[1.7]" disabled={busy || next === was || !known} busy={busy} busyText="바꾸는 중" onClick={() => { void save(); }}>이대로 바꾸기</GoButton>}</div>
+          <div className="cs-acts"><button type="button" className="cg-button" disabled={busy} onClick={close}>닫기</button>{!stamp && <GoButton className="flex-[1.7]" disabled={busy || next === was || !known || held} busy={busy} busyText="바꾸는 중" onClick={() => { void save(); }}>이대로 바꾸기</GoButton>}</div>
         </Sheet>
       )}
     </div>

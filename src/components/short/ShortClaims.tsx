@@ -40,7 +40,7 @@ function Reject({ row, busy, onBack, onReject }: { row: ClaimRow; busy: boolean;
         <>
           <label className="cs-input">거절 이유 (안 적어도 돼요)<input value={reason} disabled={busy} onChange={(event) => setReason(event.target.value)} /></label>
           <p className="cg-why mt-3">기록에만 남아요. 손님께는 아무것도 안 나가요.</p>
-          {problem && <div role="alert" className="cs-warns"><p>안 됐어요. {problem}</p></div>}
+          {problem && <div role="alert" className="cs-warns"><p>{/못 받|연결|응답/.test(problem) ? '' : '안 됐어요. '}{problem}</p></div>}
         </>
       )}
       <div className="cs-acts">

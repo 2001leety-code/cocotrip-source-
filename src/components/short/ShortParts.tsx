@@ -195,7 +195,7 @@ export function NotSure({ job, children, onCheck }: { job: string; children: Rea
     const from = Date.now();
     const read = await onCheck().catch(() => false);
     setBusy(false);
-    setNote(!read ? '새로 못 읽었어요. 다시 눌러 주세요.' : freeJob(job, from) ? '' : '서버가 아직 하는 중일 수 있어요. 1분쯤 뒤에 다시 눌러 주세요.');
+    setNote(!read ? '새로 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.' : freeJob(job, from) ? '' : '서버가 아직 하는 중일 수 있어요. 1분쯤 뒤에 다시 눌러 주세요.');
   };
   return (
     <div role="alert" className="cs-warns">

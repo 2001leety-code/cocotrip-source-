@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Copy, Loader2, Mail, RefreshCw, Send } from 'lucide-react';
 import { KoreanLine, KoreanReply } from '@/components/admin/KoreanReply';
 import { ShortAnswer } from '@/components/short/ShortAnswer';
+import { dropJob, freeJob, runJob, useJob } from '@/lib/jobs';
 
 export interface InquiryResponseWorkflow {
   draftStatus?: string | null;
@@ -37,6 +38,8 @@ export interface InquiryResponseActionResult {
   ok?: boolean;
   code?: string;
   workflow?: InquiryResponseWorkflow;
+  /** 서버가 말한 것이 아니라 우리가 답을 못 받은 것 */
+  lost?: boolean;
 }
 
 export type InquiryResponseDevActionHandler = (
@@ -127,10 +130,10 @@ export default function InquiryResponsePanel(props: Props) {
   ].join(':');
   // 보내면 서버 기록이 바뀌어 아래 칸이 새로 그려진다. 방금 보냈다는 것은 그보다 위에서 기억한다.
   const [justSent, setJustSent] = useState(false);
-  return <InquiryResponsePanelState key={workflowVersion} {...props} justSent={justSent} onSent={() => setJustSent(true)} />;
+  return <InquiryResponsePanelState key={workflowVersion} {...props} job={`reply:${props.inquiryId}:${workflowVersion}`} justSent={justSent} onSent={() => setJustSent(true)} />;
 }
 
-function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, autoAnswer, getIdToken, devActionHandler, short, justSent, onSent }: Props & { justSent: boolean; onSent: () => void }) {
+function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, autoAnswer, getIdToken, devActionHandler, short, job, justSent, onSent }: Props & { /** 이 문의의 지금 서버 기록에 보내는 일의 이름표 */ job: string; justSent: boolean; onSent: () => void }) {
   const subjectId = useId();
   const bodyId = useId();
   const initialResponse = visibleResponse(workflow);
@@ -138,6 +141,8 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
   const tokenRef = useRef(getIdToken);
   useEffect(() => { tokenRef.current = getIdToken; }, [getIdToken]);
   const koreanToken = useMemo(() => (devActionHandler ? null : () => tokenRef.current()), [devActionHandler]);
+  // 갔는지 모르는 답장은 이 칸을 닫았다 열어도 잠겨 있어야 한다. 서버 기록이 바뀌면 이름표가 달라져 풀린다.
+  const left = useJob(job)?.state;
   const [currentWorkflow, setCurrentWorkflow] = useState<InquiryResponseWorkflow | null>(workflow || null);
   const [subject, setSubject] = useState(initialResponse.subject);
   const [body, setBody] = useState(initialResponse.body);
@@ -184,9 +189,9 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
     let data: InquiryResponseActionResult = {};
     try { data = await response.json(); } catch { data = {}; }
     if (!response.ok && response.status !== 202) {
-      if (data.workflow) applyResultWorkflow(data);
+      if (data.workflow && data.code !== 'NOT_OUTCOME_UNKNOWN') applyResultWorkflow(data);
       const error = new Error(resultMessage(data.code || `HTTP_${response.status}`));
-      Object.assign(error, { code: data.code });
+      Object.assign(error, { code: data.code, workflow: data.workflow });
       throw error;
     }
     return data;
@@ -211,13 +216,24 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
       data = await response.json();
     } catch { data = null; }
     const code = data && typeof data === 'object' && typeof data.code === 'string' ? data.code : '';
-    if (!data || !code || (status >= 500 && code !== 'FIRESTORE_UNAVAILABLE')) return { ok: false, code: 'OUTCOME_UNKNOWN' };
+    if (!data || !code || status === 408 || (status >= 500 && code !== 'FIRESTORE_UNAVAILABLE')) return { ok: false, code: 'OUTCOME_UNKNOWN', lost: true };
     if (status !== 200 && status !== 202) {
       if (data.workflow) applyResultWorkflow(data);
       else if (code === 'OUTCOME_UNKNOWN' || code === 'SEND_IN_PROGRESS') applyResultWorkflow({ code });
       throw new Error(resultMessage(code));
     }
     return data;
+  }
+
+  /** 두 번 나가지 않게 장부에 적고 보낸다. 분명히 안 된 것은 그대로 던진다. */
+  async function sendOnce(payload: Record<string, unknown>): Promise<InquiryResponseActionResult> {
+    let result: InquiryResponseActionResult = { ok: false, code: 'SEND_IN_PROGRESS' };
+    let failure: unknown = null;
+    await runJob(job, async () => {
+      try { result = await callMail(payload); return { ok: !result.lost, unsure: result.lost }; } catch (error) { failure = error; return { ok: false }; }
+    });
+    if (failure) throw failure;
+    return result;
   }
 
   async function generate() {
@@ -243,7 +259,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
     setBusy('send');
     setNotice(null);
     try {
-      const result = await callMail({
+      const result = await sendOnce({
         action: 'send',
         expectedDraftRevision: currentWorkflow.draftRevision,
         subject,
@@ -265,7 +281,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
     setBusy('retry');
     setNotice(null);
     try {
-      const result = await callMail({ action: 'retry' });
+      const result = await sendOnce({ action: 'retry' });
       applyResultWorkflow(result);
       setNotice({ kind: result.code === 'OUTCOME_UNKNOWN' ? 'warn' : 'ok', text: resultMessage(result.code || 'OUTCOME_UNKNOWN') });
     } catch (error) {
@@ -284,10 +300,22 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
     setNotice(null);
     try {
       const result = await callAction({ action: 'resolve-outcome', resolution });
+      dropJob(job);
       applyResultWorkflow(result);
       setNotice({ kind: 'ok', text: resultMessage(result.code || '') });
     } catch (error) {
-      setNotice({ kind: 'error', text: error instanceof Error ? error.message : '확인 저장 실패' });
+      const { code, workflow: real } = (error || {}) as InquiryResponseActionResult;
+      if (code === 'NOT_OUTCOME_UNKNOWN' && real && real.deliveryStatus && !['not_sent', 'outcome_unknown'].includes(real.deliveryStatus)) {
+        // 서버는 결과를 알고 있다(보냄, 보내는 중 등). 그 상태를 그대로 보인다.
+        dropJob(job);
+        applyResultWorkflow({ workflow: real });
+        setNotice({ kind: 'warn', text: resultMessage(code) });
+      } else if (code === 'NOT_OUTCOME_UNKNOWN' && resolution === 'not_sent') {
+        // 서버에는 보낸 기록이 없다 = 요청이 닿지 않았다. 충분히 기다렸고 보낸편지함에도 없으면 다시 보낼 수 있게 푼다. 적은 글은 그대로 둔다.
+        const free = freeJob(job, Date.now());
+        if (free) setCurrentWorkflow(workflow || null);
+        setNotice(free ? { kind: 'ok', text: '보내지 않은 것으로 확인했습니다. 내용을 확인한 뒤 다시 보낼 수 있습니다.' } : { kind: 'warn', text: '서버가 아직 보내는 중일 수 있습니다. 1분쯤 뒤에 다시 눌러 주세요.' });
+      } else setNotice({ kind: 'error', text: error instanceof Error ? error.message : '확인 저장 실패' });
     } finally {
       setBusy('');
     }
@@ -316,7 +344,7 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, au
     }
   }
 
-  const delivery = currentWorkflow?.deliveryStatus || (email ? 'not_sent' : 'manual_required');
+  const delivery = !busy && left === 'unsure' ? 'outcome_unknown' : !busy && left === 'going' ? 'sending' : currentWorkflow?.deliveryStatus || (email ? 'not_sent' : 'manual_required');
   const hasDraft = Boolean(subject && body && currentWorkflow?.draftRevision);
   const aiDraft = currentWorkflow?.draftSource === 'ai';
   // 이메일이 없는 수동 연락 문의도 AI 초안을 만들고 다듬어 복사할 수 있어야 한다.

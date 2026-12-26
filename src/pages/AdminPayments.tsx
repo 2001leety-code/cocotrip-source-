@@ -222,8 +222,17 @@ export default function AdminPayments() {
       setBusyId(null);
     }
   }, [user]);
+  /** 이 예약 하나를 서버에서 새로 읽어 목록에 넣는다. 그 예약을 못 찾으면 확인한 것이 아니다. */
+  const checkOne = async (b: PendingBooking) => {
+    const snap = await readConfirmed(query(collection(db, 'pending_bookings'), where('bookingRef', '==', b.bookingRef)));
+    const now = snap.docs.find((d) => d.id === b.id);
+    if (!now) return false;
+    const next = { id: now.id, ...(now.data() as DocumentData) } as PendingBooking;
+    setRows((list) => list.map((row) => (row.id === next.id ? next : row)));
+    return true;
+  };
   /** 긴 화면은 지금처럼 알림 창으로 말한다. */
-  const actLoud = async (...args: Parameters<typeof callAction>) => { const done = await callAction(...args); if (!done.ok) alert(`작업 실패: ${done.error}`); };
+  const actLoud = async (...args: Parameters<typeof callAction>) => { const done = await callAction(...args); if (!done.ok) alert(done.unsure ? `됐는지 확인하지 못했습니다. 다시 누르기 전에 이 예약의 상태와 PayPal을 먼저 봐 주세요.\n\n${done.error}` : `작업 실패: ${done.error}`); };
 
   async function handleMarkPaid(b: PendingBooking) {
     const txId = window.prompt(
@@ -438,7 +447,7 @@ export default function AdminPayments() {
 
   if (short) {
     return (
-      <ShortPayments rows={filtered} find={(id) => rows.find((b) => b.id === id)} onCheck={(b) => readConfirmed(query(collection(db, 'pending_bookings'), where('bookingRef', '==', b.bookingRef))).then(() => true)} counts={counts} filter={filter} onFilter={setFilter} state={loadFailed ? 'failed' : loading || !fresh ? 'checking' : 'live'} onRetry={() => { setLoading(true); setReloadKey((key) => key + 1); }}
+      <ShortPayments rows={filtered} find={(id) => rows.find((b) => b.id === id)} onCheck={checkOne} counts={counts} filter={filter} onFilter={setFilter} state={loadFailed ? 'failed' : loading || !fresh ? 'checking' : 'live'} onRetry={() => { setLoading(true); setReloadKey((key) => key + 1); }}
         tests={rows.filter(isTestBooking).length} hideTest={hideTest} onHideTest={() => setHideTest((v) => !v)} isTest={isTestBooking} isFree={isFreeCouponBooking} isReal={isPaidForReal} timeOf={formatTs} locked={locked} onAct={callAction} guide={guide}
         settings={<ShortSections label="설정 갈래" parts={[{ key: 'flags', label: '기능 켜고 끄기', node: <RuntimeFlagsPanel /> }, { key: 'banner', label: '배너와 팝업', node: <PromoBannerPanel /> }]} />} />
     );

@@ -104,13 +104,13 @@ export default function AdminPaymentReviews() {
       if (!res.ok) throw new Error(json.error || `불러오기 실패 (${res.status})`);
       setItems(json.items || []);
       setTruncated(json.truncated === true);
-      return true;
+      return { ids: ((json.items || []) as PaymentReviewItem[]).map((it) => it.orderID), all: json.truncated !== true };
     } catch (e) {
       // ⚠️ 실패했을 때 items 를 [] 로 두면 "금액이 안 맞는 결제가 없습니다" 로 위장된다. null 로 되돌려
       //   빈 상태와 실패 상태가 절대 같은 화면이 되지 않게 한다.
       setItems(null);
       setError(adminErrorText(e));
-      return false;
+      return null;
     } finally {
       setLoading(false);
     }
@@ -161,7 +161,7 @@ export default function AdminPaymentReviews() {
     return did;
   };
 
-  if (short) return <ShortMismatch items={items} truncated={truncated} loading={loading} error={error} onReload={() => { void reload(); }} onCheck={reload} money={formatMinor} onResolve={record} onGone={(orderID) => setItems((prev) => (prev ? prev.filter((it) => it.orderID !== orderID) : prev))} />;
+  if (short) return <ShortMismatch items={items} truncated={truncated} loading={loading} error={error} onReload={() => { void reload(); }} onCheck={(orderID) => reload().then((got) => Boolean(got && (got.all || got.ids.includes(orderID))))} money={formatMinor} onResolve={record} onGone={(orderID) => setItems((prev) => (prev ? prev.filter((it) => it.orderID !== orderID) : prev))} />;
 
   return (
     <div className="min-h-screen bg-[#111318] text-slate-100">

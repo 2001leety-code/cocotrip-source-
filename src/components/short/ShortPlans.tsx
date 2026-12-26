@@ -35,11 +35,13 @@ export function ShortPlans({ onFind, onRead, onCredits, onDelete, reasons }: {
   /** 번호로 찾았다. 그 하나만 본 것이라 비어도 "그 손님의 플랜이 없다"고 하지 않는다. */
   const [byId, setById] = useState(false);
   const timer = useRef(0);
+  /** 읽기와 고치기의 차례. 가장 나중 것만 화면에 넣는다. */
+  const turn = useRef(0);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   /** 됐는지 답을 못 받았으면 다시 읽기 전에는 같은 단추를 내지 않는다(횟수가 두 번 더해질 수 있다). */
   const job = plan ? `plan:${plan.planId}` : '';
   const unsure = useJob(job)?.state === 'unsure';
-  const open = (next: PlanDetail | null) => { if (isGoing(job)) return; window.clearTimeout(timer.current); setStep('look'); setStamp(''); setChange(1); setNoCopy(false); setPlan(next); };
+  const open = (next: PlanDetail | null) => { if (isGoing(job)) return; if (!next) { turn.current += 1; setBusy(false); } window.clearTimeout(timer.current); setStep('look'); setStamp(''); setChange(1); setNoCopy(false); setPlan(next); };
   const later = (then: () => void) => { window.clearTimeout(timer.current); timer.current = window.setTimeout(then, DONE_MS); };
   /** 창과 목록의 숫자를 함께 바꾼다. */
   const put = (now: PlanDetail) => setFound((list) => (list ? list.map((item) => (item.planId === now.planId ? { ...item, ...now } : item)) : list));
@@ -53,8 +55,10 @@ export function ShortPlans({ onFind, onRead, onCredits, onDelete, reasons }: {
     if (got.plan) { setFound([got.plan]); open(got.plan); } else setFound(got.plans || []);
   };
   const read = async (planId: string) => {
+    const mine = turn.current += 1;
     setBusy(true); setProblem('');
     const got = await onRead(planId);
+    if (mine !== turn.current) return false; // 그 뒤에 다시 읽었거나 고쳤다. 늦은 답은 옛 횟수다.
     setBusy(false);
     if (got.plan) { put(got.plan); open(got.plan); } else setProblem(got.error ? got.error : '플랜을 못 읽었어요.');
     return Boolean(got.plan);
@@ -93,6 +97,7 @@ export function ShortPlans({ onFind, onRead, onCredits, onDelete, reasons }: {
           {step === 'credits' && (
             <ActStep job={job} onCheck={() => read(plan.planId)} ask={`${plan.revisionCredits}번에서 ${total}번으로 바꿀까요?`} why={plan.userEmail || plan.planId} warns={['손님은 이 횟수만큼 돈을 더 내지 않고 플랜을 고칠 수 있어요.']} disabled={!change || Math.abs(change) > MOST} label={`${change > 0 ? '+' : ''}${change}번`} busyText="바꾸는 중" onBack={() => setStep('look')}
               onDo={async () => {
+                turn.current += 1; setBusy(false); // 먼저 나간 읽기의 답은 옛 횟수다
                 const did = await onCredits(plan.planId, change);
                 if (did.ok) {
                   const now = typeof did.json?.revisionCredits === 'number' ? did.json.revisionCredits : total;
@@ -107,8 +112,9 @@ export function ShortPlans({ onFind, onRead, onCredits, onDelete, reasons }: {
             </ActStep>
           )}
           {step === 'delete' && (
-            <ActStep job={job} onCheck={() => read(plan.planId)} hold ask="이 플랜을 지울까요?" why={`${nameOf(plan)}, ${plan.userEmail || plan.planId}`} warns={['지우면 손님이 이 플랜을 바로 못 열어요.', noCopy ? '손님이 지워 달라고 하신 것이라 사본도 남기지 않아요. 되살릴 수 없어요.' : '되살릴 때 쓸 사본을 30일 동안 남겨 둬요.']} label="꾹 눌러 지우기" busyText="지우는 중" onBack={() => setStep('look')}
+            <ActStep job={job} onCheck={() => read(plan.planId)} hold ask="이 플랜을 지울까요?" why={`${nameOf(plan)}, ${plan.userEmail || plan.planId}`} warns={['지우면 손님이 이 플랜을 바로 못 열어요.', noCopy ? '손님이 지워 달라고 하신 것이라 사본도 남기지 않아요. 되살릴 수 없어요.' : '되살릴 때 쓸 사본을 30일 동안 남겨 둬요.']} label={noCopy ? '꾹 눌러 사본 없이 지우기' : '꾹 눌러 지우기'} busyText="지우는 중" onBack={() => setStep('look')}
               onDo={async () => {
+                turn.current += 1; setBusy(false);
                 const did = await onDelete(plan.planId, noCopy);
                 if (did.ok) {
                   setAfter(did.note || '');

@@ -31,7 +31,7 @@ export function ShortProfit({ month, onMonth, loading, rows, bookingState, costS
   const most = Math.max(1, ...sums.map((item) => item.sum));
   const blind = (row: Row) => !(rate > 0) && needsRate(row);
   /** 비용을 하나도 안 적은 예약은 마진 100% 로 보인다. 진짜 남은 돈으로 읽히지 않게 적는다. */
-  const noCost = (row: Row) => COSTS.every(([key]) => row[key] === 0);
+  const noCost = (row: Row) => COSTS.every(([key]) => key === 'overtimeKRW' || row[key] === 0); // 손님께 더 받은 돈은 비용이 아니다
   const unpaid = costState === 'live' ? rows.filter(noCost).length : 0;
   const close = () => { setOpenId(null); editing.stop(); };
   return (

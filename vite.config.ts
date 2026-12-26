@@ -306,7 +306,7 @@ export default defineConfig({
           if (id.includes('node_modules/maplibre-gl')) return 'maplibre';
           // 관리 화면만 쓰는 작은 도구들. 조각마다 이름이 첫 묶음의 목록에 올라 손님 첫 화면이 무거워지므로 한 조각으로 묶는다.
           //   여기에 다른 lib 을 부르는 파일을 넣지 않는다. 그 lib 까지 끌려와 손님 화면이 이 조각을 받게 된다.
-          if (/src\/lib\/(adminErrorText|booksRate|controlHome|didIt|openedRow|plainTrouble)\.ts$/.test(id)) return 'control-lib';
+          if (/src\/lib\/(adminErrorText|booksRate|controlHome|didIt|jobs|openedRow|plainTrouble)\.ts$/.test(id)) return 'control-lib';
           return undefined;
         },
       },

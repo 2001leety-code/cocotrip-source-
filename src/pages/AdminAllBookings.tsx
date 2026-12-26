@@ -17,7 +17,7 @@
  * 그 외에는 여전히 읽기 전용.
  */
 import { readDid, type Did } from '@/lib/didIt';
-import { freeJobs, runJob, useAct } from '@/lib/jobs';
+import { freeJob, runJob, useAct } from '@/lib/jobs';
 import { DONE_MS } from '@/lib/openedRow';
 import { plainTrouble } from '@/lib/plainTrouble';
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
@@ -192,23 +192,22 @@ export default function AdminAllBookings() {
     }
   }
 
-  /** 새로 읽었으면 true. 됐는지 몰라 잠가 둔 일은 새로 읽은 뒤에 푼다. */
+  /** 새로 읽은 목록. 됐는지 몰라 잠가 둔 일은 그 예약을 새로 읽은 뒤에만 푼다(일부만 읽혔으면 빠진 예약은 그대로 잠근다). */
   const reload = useCallback(async () => {
-    if (!user) return false;
+    if (!user) return null;
     setLoading(true);
     setError(null);
     const from = Date.now();
     try {
       const data = await fetchAllBookings(user);
-      freeJobs('book:', from);
-      freeJobs('link:', from);
+      for (const b of data.items) { freeJob(`book:${b.kind}:${b.id}:${b.status}`, from); freeJob(`link:${b.kind}:${b.id}`, from); }
       setItems(data.items);
       setCounts(data.counts);
       setPartialErrors(data.partialErrors || null);
-      return true;
+      return data.items;
     } catch (e) {
       setError(adminErrorText(e));
-      return false;
+      return null;
     } finally {
       setLoading(false);
     }
@@ -253,7 +252,7 @@ export default function AdminAllBookings() {
   // 다시 읽는 중이거나 새로 읽지 못했으면 화면의 상태가 옛것일 수 있다. 그동안 돈과 손님 메일이 나가는 단추를 잠근다.
   const hold = loading || Boolean(error && items);
   // 방금 취소·환불을 마친 예약. 새로 읽지 못해 목록에 옛 상태가 남아 있어도 같은 예약을 두 번 환불하지 않는다.
-  const [settled, setSettled] = useState<ReadonlySet<string>>(new Set());
+  const [settled, setSettled] = useState<ReadonlyMap<string, 'back' | 'byHand'>>(new Map());
   const resendManageLink = async (b: BookingItem) => {
     if (!user || resendingId !== null) return;
     setResendingId(b.id);
@@ -301,7 +300,7 @@ export default function AdminAllBookings() {
     const isPaypal = b.kind === 'paypal';
     const blockReason = isPaypal && !b.refundable ? paypalRefundBlockReason(b) : '';
     if (settled.has(`${b.kind}:${b.id}`) && b.status === 'CONFIRMED') {
-      return <span className="text-[13px] font-semibold text-amber-200">방금 취소와 환불을 마쳤어요. 목록을 새로 읽으면 상태가 바뀌어요.</span>;
+      return <span className="text-[13px] font-semibold text-amber-200">{settled.get(`${b.kind}:${b.id}`) === 'byHand' ? '방금 취소만 됐어요. 돈은 아직 안 나갔으니 직접 돌려주세요. 결제 화면의 취소 갈래에 "직접 송금할 것"으로 남아 있어요.' : '방금 취소와 환불을 마쳤어요. 목록을 새로 읽으면 상태가 바뀌어요.'}</span>;
     }
     return (
       <>
@@ -497,11 +496,12 @@ export default function AdminAllBookings() {
           short={short}
           booking={cancelTarget}
           onClose={() => setCancelTarget((now) => (now === cancelTarget ? null : now))}
-          onDone={() => {
-            setSettled((now) => new Set(now).add(`${cancelTarget.kind}:${cancelTarget.id}`));
+          status={items?.find((b) => b.kind === cancelTarget.kind && b.id === cancelTarget.id)?.status}
+          onDone={(how) => {
+            setSettled((now) => new Map(now).set(`${cancelTarget.kind}:${cancelTarget.id}`, how));
             void reload();
           }}
-          onCheck={reload}
+          onCheck={() => reload().then((list) => Boolean(list && list.some((b) => b.kind === cancelTarget.kind && b.id === cancelTarget.id)))}
           getIdToken={() => user!.getIdToken()}
         />
       )}
@@ -594,13 +594,15 @@ function ResendLinkConfirmModal({
  * 고객 이메일에 실린다. 그래서 확인 단계에서 환불액과 문구를 다시 보여준다.
  */
 function DispatchCancelModal({
-  booking, onClose, onDone, onCheck, getIdToken, short,
+  booking, status, onClose, onDone, onCheck, getIdToken, short,
 }: {
   short: boolean;
   booking: BookingItem;
+  /** 지금 목록에 있는 상태 */
+  status?: string;
   onClose: () => void;
-  /** 취소와 환불이 됐다. 창은 닫지 않는다. */
-  onDone: () => void;
+  /** 취소와 환불이 됐다(byHand = 취소만 됐고 돈은 직접). 창은 닫지 않는다. */
+  onDone: (how: 'back' | 'byHand') => void;
   /** 목록을 새로 읽는다 */
   onCheck: () => Promise<boolean>;
   getIdToken: () => Promise<string>;
@@ -617,6 +619,7 @@ function DispatchCancelModal({
   const [stamped, setStamped] = useState<'' | 'done' | 'byHand'>('');
   const job = `book:${booking.kind}:${booking.id}:${booking.status}`;
   const act = useAct(job);
+  const moved = !stamped && status !== undefined && status !== booking.status;
   useEffect(() => {
     if (stamped !== 'done') return;
     const timer = window.setTimeout(onClose, DONE_MS);
@@ -637,8 +640,9 @@ function DispatchCancelModal({
     if (!reason.trim()) return;
     const did = await act.run(ask);
     if (!did || !did.ok) return;
-    setStamped((did.json?.data as { refundSource?: string } | undefined)?.refundSource === 'manual-pending' ? 'byHand' : 'done');
-    onDone();
+    const byHand = (did.json?.data as { refundSource?: string } | undefined)?.refundSource === 'manual-pending';
+    setStamped(byHand ? 'byHand' : 'done');
+    onDone(byHand ? 'byHand' : 'back');
   };
 
   const submit = async () => {
@@ -659,7 +663,7 @@ function DispatchCancelModal({
       });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.ok) throw new Error(json?.error || `취소 실패 (HTTP ${res.status})`);
-      onDone();
+      onDone(json?.data?.refundSource === 'manual-pending' ? 'byHand' : 'back');
       onClose();
     } catch (e) {
       setErr(e instanceof Error ? e.message : '오류');
@@ -687,11 +691,12 @@ function DispatchCancelModal({
           {categoryOptions.map((opt) => <button key={opt.key} type="button" aria-pressed={category === opt.key} disabled={act.busy || act.unsure || Boolean(stamped)} onClick={() => setCategory(opt.key)}>{opt.label}</button>)}
         </div>
         <label className="cs-input">손님께 전할 이유 (꼭 적어 주세요)<textarea value={reason} disabled={act.busy || act.unsure || Boolean(stamped)} rows={3} onChange={(e) => setReason(e.target.value)} placeholder="예: 폭설로 차가 갈 수 없게 됐습니다. 불편을 드려 죄송합니다." /></label>
-        {act.unsure && <NotSure job={job} onCheck={onCheck}>됐는지 답을 못 받았어요. 두 번 돌려주지 않게 잠가 뒀어요. 이 예약의 상태를 먼저 봐 주세요.</NotSure>}
+        {moved && <div role="alert" className="cs-warns"><p>그사이 이 예약의 상태가 바뀌었어요. 닫고 목록에서 지금 상태를 봐 주세요.</p></div>}
+        {!moved && act.unsure && <NotSure job={job} onCheck={onCheck}>됐는지 답을 못 받았어요. 두 번 돌려주지 않게 잠가 뒀어요. 이 예약의 상태를 먼저 봐 주세요.</NotSure>}
         {act.error && <div role="alert" className="cs-warns"><p>안 됐어요. {plainTrouble(act.error)}</p></div>}
         <div className="cs-acts">
           <button type="button" className="cg-button" disabled={act.busy} onClick={onClose}>{stamped ? '닫기' : '그만두기'}</button>
-          {!stamped && !act.unsure && <HoldButton busy={act.busy} busyText="돌려주는 중" disabled={!reason.trim()} onDone={() => { void submitShort(); }}>꾹 눌러 전액 환불</HoldButton>}
+          {!stamped && !moved && !act.unsure && <HoldButton busy={act.busy} busyText="돌려주는 중" disabled={!reason.trim()} onDone={() => { void submitShort(); }}>꾹 눌러 전액 환불</HoldButton>}
         </div>
       </Sheet>
     );

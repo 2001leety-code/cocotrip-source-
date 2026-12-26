@@ -16,10 +16,11 @@ const isOk = (json: Record<string, unknown>) => json.ok === true;
 export async function readDid(res: Response, proof: (json: Record<string, unknown>) => boolean = isOk): Promise<Did> {
   const got: unknown = await res.json().catch(() => null);
   const json = got && typeof got === 'object' && !Array.isArray(got) ? got as Record<string, unknown> : null;
-  if (res.status === 200 && json && proof(json)) return { ok: true, json };
-  const error = json && typeof json.error === 'string' && json.error ? json.error : `서버가 받지 않았어요 (${res.status})`;
   const code = json && typeof json.code === 'string' ? json.code : '';
+  if (res.status === 200 && json && proof(json) && !NOT_KNOWN.has(code)) return { ok: true, json };
   const sure = json !== null && !NOT_KNOWN.has(code) && ((res.status >= 400 && res.status < 500 && ![408, 425, 499].includes(res.status)) || (res.status >= 500 && NOT_DONE.has(code)));
+  // 모르는 것을 "받지 않았다"고 하면 안 나간 줄 알고 다시 보낸다.
+  const error = json && typeof json.error === 'string' && json.error ? json.error : sure ? `서버가 받지 않았어요 (${res.status})` : `됐는지 확인하지 못했어요 (${res.status})`;
   return { ok: false, unsure: !sure, error, json: json || undefined };
 }
 

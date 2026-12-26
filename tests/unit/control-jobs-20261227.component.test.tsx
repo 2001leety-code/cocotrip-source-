@@ -24,6 +24,14 @@ describe('시킨 일의 장부', () => {
     expect(freeJob('pay:1', Date.now() + SETTLE_MS + 1)).toBe(true);
     expect(await runJob('pay:1', async () => ({ ok: true }))).toEqual({ ok: true });
   });
+  it('한 번뿐인 일은 된 뒤에도 잠겨 있고, 상태가 바뀐 이름표로만 다시 시킬 수 있다', async () => {
+    const work = vi.fn(async () => ({ ok: true }));
+    await runJob('pay:1:CONFIRMED', work, true);
+    expect(await runJob('pay:1:CONFIRMED', work, true)).toBeNull();
+    expect(freeJob('pay:1:CONFIRMED', Date.now() + SETTLE_MS + 1)).toBe(false);
+    expect(await runJob('pay:1:REFUNDED', work, true)).toEqual({ ok: true });
+    expect(work).toHaveBeenCalledTimes(2);
+  });
   it('하다가 터진 일도 모르는 것으로 적고, 분명히 안 된 일은 바로 다시 할 수 있다', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(await runJob('a', async () => { throw new Error('x'); })).toMatchObject({ ok: false, unsure: true });
@@ -43,6 +51,32 @@ describe('꾹 누르는 단추', () => {
     page.rerender(<HoldButton disabled onDone={done}>환불</HoldButton>);
     act(() => { vi.advanceTimersByTime(2000); });
     page.rerender(<HoldButton onDone={done}>환불</HoldButton>);
+    act(() => { vi.advanceTimersByTime(2000); });
+    expect(done).not.toHaveBeenCalled();
+  });
+  it('한 번 누른 뒤 다른 데로 가거나 금액이 바뀌면 처음부터 다시 물어보고, 두 번째에는 무엇을 하는지 말한다', () => {
+    const done = vi.fn();
+    const page = render(<HoldButton onDone={done}>꾹 눌러 {'₩10,000 '}환불</HoldButton>);
+    const button = screen.getByRole('button');
+    fireEvent.click(button, { detail: 0 });
+    expect(button.textContent).toBe('한 번 더 누르면 돼요 (₩10,000 환불)');
+    fireEvent.blur(button);
+    fireEvent.click(button, { detail: 0 });
+    expect(done).not.toHaveBeenCalled();
+    page.rerender(<HoldButton onDone={done}>꾹 눌러 {'₩90,000 '}환불</HoldButton>);
+    expect(button.textContent).toBe('꾹 눌러 ₩90,000 환불');
+    fireEvent.click(button, { detail: 0 });
+    expect(done).not.toHaveBeenCalled();
+    fireEvent.click(button, { detail: 0 });
+    expect(done).toHaveBeenCalledTimes(1);
+  });
+  it.each(['pointerUp', 'pointerLeave', 'blur'] as const)('다 차기 전에 %s 이면 나가지 않는다', (how) => {
+    vi.useFakeTimers();
+    const done = vi.fn();
+    render(<HoldButton onDone={done}>환불</HoldButton>);
+    fireEvent.pointerDown(screen.getByRole('button'), { button: 0 });
+    act(() => { vi.advanceTimersByTime(700); });
+    fireEvent[how](screen.getByRole('button'));
     act(() => { vi.advanceTimersByTime(2000); });
     expect(done).not.toHaveBeenCalled();
   });

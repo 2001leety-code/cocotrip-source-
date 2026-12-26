@@ -22,7 +22,11 @@ export function ShortTranslations({ items, total, limit, loading, error, lang, o
   const [step, setStep] = useState<'edit' | 'delete'>('edit');
   const job = open ? `translation:${open.id}:${open.translatedText}` : '';
   const { busy, unsure, error: problem, run, forget } = useAct(job);
-  const look = (item: TranslationItem | null) => { if (isGoing(job)) return; setStep('edit'); forget(); setText(item ? item.translatedText : ''); show(item); };
+  /** 이 창에서 마지막으로 본 서버의 글. 새로 읽어 달라졌으면, 손대지 않은 칸은 새 글로 바꾸고 고치던 글은 두고 알린다. */
+  const [seen, setSeen] = useState('');
+  const [other, setOther] = useState('');
+  if (open && !stamp && open.translatedText !== seen) { setSeen(open.translatedText); if (text === seen || text.trim() === open.translatedText) { setText(open.translatedText); setOther(''); } else setOther(open.translatedText); }
+  const look = (item: TranslationItem | null) => { if (isGoing(job)) return; setStep('edit'); forget(); setText(item ? item.translatedText : ''); setSeen(item ? item.translatedText : ''); setOther(''); show(item); };
   const same = !open || !text.trim() || text.trim() === open.translatedText;
   const save = async () => {
     if (!open || same || busy) return;
@@ -61,6 +65,7 @@ export function ShortTranslations({ items, total, limit, loading, error, lang, o
                 {stamp && <Stamp text={stamp.text} tone={stamp.tone} />}
               </div>
               {unsure && <NotSure job={job} onCheck={() => onCheck(open)}>저장됐는지 답을 못 받았어요. 적으신 글은 이 창에 그대로 있어요.</NotSure>}
+              {other && !stamp && <div role="status" className="cs-warns"><p>지금 손님께는 "{other}"로 보여요. 적으신 글과 달라요.</p><button type="button" className="cs-link" onClick={() => { setText(other); setOther(''); }}>지금 글로 두기</button></div>}
               {problem && <div role="alert" className="cs-warns"><p>안 됐어요. {problem}</p></div>}
               {!stamp && !unsure && <div className="cs-acts"><button type="button" className="cg-button is-minor" disabled={busy} onClick={() => setStep('delete')}>지우기</button><GoButton className="flex-[1.7]" disabled={same} busy={busy} busyText="고치는 중" onClick={() => { void save(); }}>이대로 고치기</GoButton></div>}
               <button type="button" className="cg-button mt-3 w-full" disabled={busy} onClick={() => look(null)}>닫기</button>

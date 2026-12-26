@@ -159,6 +159,32 @@ describe('모든 예약', () => {
     expect((within(screen.getByRole('dialog')).getByRole('button', { name: '취소하고 전액 환불' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('됐는지 모르는 환불은 그 예약이 빠진 답으로는 풀리지 않는다', async () => {
+    bookings([booking('A'), booking('B')]);
+    show(<AdminAllBookings />);
+    fireEvent.click(await screen.findByRole('button', { name: /상품 A/ }));
+    fireEvent.click(screen.getByRole('button', { name: '취소하고 전액 환불' }));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '시험' } });
+    const read = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => { if (init?.method === 'POST') throw new TypeError('Failed to fetch'); return read(url, init); });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const hold = screen.getByRole('button', { name: '꾹 눌러 전액 환불' });
+    fireEvent.click(hold, { detail: 0 });
+    fireEvent.click(hold, { detail: 0 });
+    const check = await screen.findByRole('button', { name: '다시 읽어 확인하기' });
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61_000);
+    bookings([booking('B')], { partialErrors: { bookings: 'x' } });
+    fireEvent.click(check);
+    await screen.findByText(/새로 확인하지 못했어요/);
+    expect(screen.queryByRole('button', { name: '꾹 눌러 전액 환불' })).toBeNull();
+    // 그 예약이 바뀐 상태로 읽히면 환불 단추를 내지 않는다
+    bookings([booking('A', { status: 'REFUNDED', refundable: false }), booking('B')]);
+    fireEvent.click(screen.getByRole('button', { name: '다시 읽어 확인하기' }));
+    await screen.findByText(/그사이 이 예약의 상태가 바뀌었어요/);
+    expect(screen.queryByRole('button', { name: '꾹 눌러 전액 환불' })).toBeNull();
+    vi.restoreAllMocks();
+  });
+
   it('자정이 지나면 "오늘"이 저절로 바뀐다', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: Date.parse('2026-12-25T14:59:00Z') });
     bookings([booking('A', { date: '2026-12-26' })]);

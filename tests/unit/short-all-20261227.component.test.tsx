@@ -30,7 +30,7 @@ const sheet = () => screen.getByRole('dialog');
 const press = (name: string | RegExp) => {
   const button = within(sheet()).getByRole('button', { name });
   fireEvent.click(button, { detail: 0 });
-  if (button.textContent === '한 번 더 누르면 돼요') fireEvent.click(button, { detail: 0 });
+  if (button.textContent?.startsWith('한 번 더 누르면 돼요')) fireEvent.click(button, { detail: 0 });
 };
 const stamped = (text: string) => waitFor(() => expect(document.querySelector('.cg-stamp')?.textContent).toBe(text));
 const yes = async (): Promise<Did> => ({ ok: true });
@@ -57,6 +57,8 @@ describe('서버에 시킨 일의 답', () => {
     const ask = (status: number, body: string, proof?: (json: Record<string, unknown>) => boolean) => askServer(token, '/x', 'POST', {}, { send: answer(status, body), proof });
     for (const [status, body] of [[500, '{"ok":false,"error":"x"}'], [200, ''], [200, '{}'], [200, '[]'], [202, '{"ok":true}'], [408, '{"ok":false}'], [409, '{"ok":false,"code":"REFUND_RESULT_UNKNOWN"}'], [502, '{"ok":false,"code":"REFUND_RESULT_UNKNOWN"}']] as const) expect(await ask(status, body), body).toMatchObject({ ok: false, unsure: true });
     expect(await ask(502, '{"ok":false,"code":"PAYPAL_REFUND_FAILED"}')).toMatchObject({ ok: false, unsure: false });
+    expect((await ask(504, '<html>')).error).toBe('됐는지 확인하지 못했어요 (504)');
+    expect(await ask(200, '{"ok":true,"code":"REFUND_PENDING_VERIFICATION"}')).toMatchObject({ ok: false, unsure: true });
     expect(await ask(200, '{"ok":true}', (json) => typeof json.couponId === 'string')).toMatchObject({ ok: false, unsure: true });
   });
   it('보내기도 전에 막히면 안 보낸 것이다', async () => {
@@ -99,6 +101,19 @@ describe('금액이 안 맞는 결제', () => {
     expect((await within(sheet()).findByRole('alert')).textContent).toContain('답을 못 받았어요');
     expect(within(sheet()).queryByRole('button', { name: /꾹 눌러/ })).toBeNull();
     expect(document.querySelector('.cg-stamp')).toBeNull();
+  });
+  it('처리 중인 돈과 모르는 돈을 안 받았다고 하지 않고, PayPal이 거절한 것만 안 받은 것이다', () => {
+    for (const [status, word, line] of [['PENDING', '처리 중', '처리 중이에요'], ['DECLINED', '돈 안 받음', '들어오지 않았어요'], [null, '받았는지 모름', '몰라요'], ['NEW_WORD', '받았는지 모름', '몰라요']] as const) {
+      page({ items: [{ ...item, paymentCaptured: false, captureStatus: status }] });
+      const row = screen.getByRole('button', { name: /g@example.invalid/ });
+      expect(row.textContent).toContain(word);
+      expect(row.textContent).toContain(line);
+      expect(row.textContent).not.toContain('덜 받았어요');
+      if (status !== 'DECLINED') expect(row.textContent).not.toContain('안 받음');
+      fireEvent.click(row);
+      expect(sheet().textContent?.includes('두 번 낼 수 있어요')).toBe(status === 'PENDING');
+      cleanup();
+    }
   });
   it('못 읽은 것을 없다고 하지 않는다', () => {
     page({ items: null, error: '실패' });
@@ -172,6 +187,11 @@ describe('투어 가능한 날', () => {
     expect(sheet().textContent).toContain("지금은 '가능'이에요");
     expect(document.querySelector('.cg-stamp')).toBeNull();
   });
+  it('저장됐는지 모르는 날 하나만 물음표로 잠근다', () => {
+    page({ heldOf: (date: string) => date === '2026-12-28' });
+    expect(screen.getByRole('button', { name: '12월 28일 모름' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '12월 29일 가능' })).toBeEnabled();
+  });
   it('못 읽은 달은 물음표이고 누를 수 없다', () => {
     page({ known: false, failed: true });
     expect(screen.getByRole('button', { name: '12월 28일 모름' })).toBeDisabled();
@@ -204,6 +224,28 @@ describe('AI 플랜 찾기', () => {
     await waitFor(() => expect(within(sheet()).queryByRole('button', { name: '수정 횟수 고치기' })).toBeTruthy());
     expect(within(sheet()).getByRole('button', { name: '수정 횟수 고치기' })).toBeTruthy();
   });
+  it('늦게 온 옛 답이 방금 고친 횟수를 되돌리지 않는다', async () => {
+    const answers: ((value: object) => void)[] = [];
+    await page({ onCredits: lost, onRead: () => new Promise((next) => { answers.push(next); }) });
+    press('수정 횟수 고치기');
+    press('+1번');
+    await within(sheet()).findByRole('alert');
+    press('뒤로');
+    press('다시 읽어 확인하기');
+    press('닫기');
+    await new Promise((next) => { setTimeout(next, 30); });
+    fireEvent.click(screen.getByRole('button', { name: '찾기' }));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await screen.findByRole('dialog');
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61_000);
+    press('다시 읽어 확인하기');
+    await waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]({ plan: { ...plan, revisionCredits: 7 } });
+    await waitFor(() => expect(sheet().textContent).toContain('7번더 고칠 수 있어요'));
+    answers[0]({ plan: { ...plan, revisionCredits: 2 } });
+    await new Promise((next) => { setTimeout(next, 20); });
+    expect(sheet().textContent).toContain('7번더 고칠 수 있어요');
+  });
   it('번호로 찾아 지운 뒤, 그 손님의 플랜이 다 없어졌다고 말하지 않는다', async () => {
     await page();
     press('플랜 지우기');
@@ -220,7 +262,7 @@ describe('AI 플랜 찾기', () => {
     expect(sheet().textContent).toContain('30일 동안 남겨 둬요');
     fireEvent.click(within(sheet()).getByRole('checkbox'));
     expect(sheet().textContent).toContain('되살릴 수 없어요');
-    press('꾹 눌러 지우기');
+    press('꾹 눌러 사본 없이 지우기');
     await waitFor(() => expect(onDelete.mock.calls).toEqual([['P1', true]]));
   });
 });
@@ -249,6 +291,33 @@ describe('후기, 번역, 결정할 일', () => {
     press('이대로 고치기');
     expect((await within(sheet()).findByRole('alert')).textContent).toBe('안 됐어요. 안 됨');
     expect(document.querySelector('.cg-stamp')).toBeNull();
+  });
+  it('다시 읽어 서버의 번역이 달라졌으면, 손대지 않은 칸은 따라가고 고치던 글은 두고 알린다', () => {
+    const item = { id: 't1', originalText: '경복궁', translatedText: 'Gyeongbok', lang: 'en', source: 'gemini' };
+    const page = (translatedText: string) => <MemoryRouter><ShortTranslations items={[{ ...item, translatedText }] as never} total={1} limit={100} loading={false} error={null} lang="" onLang={() => undefined} source="" onSource={() => undefined} langs={{ en: '영어' }} onSearch={() => undefined} onReload={() => undefined} onCheck={async () => true} onSave={yes} onDelete={yes} /></MemoryRouter>;
+    const view = render(page('Gyeongbok'));
+    fireEvent.click(screen.getByRole('button', { name: /경복궁/ }));
+    const box = () => within(sheet()).getByRole('textbox') as HTMLTextAreaElement;
+    view.rerender(page('Palace A'));
+    expect(box().value).toBe('Palace A');
+    fireEvent.change(box(), { target: { value: 'My words' } });
+    view.rerender(page('Palace B'));
+    expect(box().value).toBe('My words');
+    expect(sheet().textContent).toContain('"Palace B"로 보여요');
+    press('지금 글로 두기');
+    expect(box().value).toBe('Palace B');
+  });
+  it('챙길 일을 새로 읽으면 열린 창도 새 수가 되고, 읽는 중에는 옛 수를 말하지 않는다', () => {
+    const page = (count: number, busy: boolean) => <MemoryRouter><ShortDecisions items={[]} drafts={[]} words={{}} loading={false} error={null} onReload={() => undefined} onCheck={async () => true} todos={{ groups: [{ key: 'a', label: '밀린 답장', count, lines: count ? ['첫째 줄'] : [], to: '/x' }] as never, problem: null, busy }} onDecide={yes} /></MemoryRouter>;
+    const view = render(page(3, false));
+    fireEvent.click(screen.getByRole('tab', { name: /챙길 일/ }));
+    fireEvent.click(screen.getByRole('button', { name: /밀린 답장/ }));
+    expect(screen.getByRole('dialog', { name: '밀린 답장 3건' })).toBeTruthy();
+    view.rerender(page(3, true));
+    expect(sheet().textContent).toContain('새로 읽는 중이에요');
+    expect(sheet().textContent).not.toContain('첫째 줄');
+    view.rerender(page(0, false));
+    expect(sheet().textContent).toContain('이제 남은 것이 없어요');
   });
   it('못 읽은 결정할 일은 물음표이고, 없다고 하지 않는다', () => {
     show(<ShortDecisions items={null} drafts={[]} words={{}} loading={false} error="실패" onReload={() => undefined} todos={{ groups: null, problem: '못 읽었어요' }} onDecide={yes} />);

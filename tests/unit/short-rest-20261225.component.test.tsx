@@ -95,6 +95,37 @@ describe('결제', () => {
     expect(within(sheet()).queryByRole('button', { name: '네, 받았어요' })).toBeNull();
   });
 
+  it('된 뒤에 목록이 아직 옛것이어도 같은 입금 확인을 다시 내지 않는다', async () => {
+    put('pending_bookings', [pay()]);
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, data: {} }) })));
+    show(<AdminPayments />, '/admin/payments?view=short');
+    fireEvent.click(await screen.findByRole('button', { name: /g@example.invalid/ }));
+    fireEvent.click(within(sheet()).getByRole('button', { name: '입금 확인' }));
+    fireEvent.click(within(sheet()).getByRole('button', { name: '네, 받았어요' }));
+    await waitFor(() => expect(document.querySelector('.cg-stamp')).toBeTruthy());
+    fireEvent.click(within(sheet()).getByRole('button', { name: '닫기' }));
+    fireEvent.click(await screen.findByRole('button', { name: /g@example.invalid/ }));
+    expect(sheet().textContent).toContain('방금 마친 예약이에요');
+    expect(within(sheet()).queryByRole('button', { name: '입금 확인' })).toBeNull();
+    expect(within(sheet()).queryByRole('button', { name: '취소' })).toBeNull();
+  });
+
+  it('직접 돌려줘야 했던 환불은 다시 열어도 그렇게 적혀 있고, 받은 돈보다 많이는 돌려줄 수 없다', async () => {
+    put('pending_bookings', [pay({ status: 'REFUNDED', refundSource: 'manual', refundedKRW: 100000 }), pay({ bookingRef: 'CT-2', status: 'CONFIRMED' })]);
+    show(<AdminPayments />, '/admin/payments?view=short');
+    fireEvent.click(await screen.findByRole('tab', { name: /환불/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /g@example.invalid/ }));
+    expect(sheet().textContent).toContain('환불, 직접 송금');
+    expect(sheet().textContent).toContain('₩100,000을 직접 돌려주셨는지');
+    fireEvent.click(within(sheet()).getByRole('button', { name: '닫기' }));
+    fireEvent.click(screen.getByRole('tab', { name: /결제 완료/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /g@example.invalid/ }));
+    fireEvent.click(within(sheet()).getByRole('button', { name: '환불하기' }));
+    fireEvent.change(within(sheet()).getAllByRole('textbox')[0], { target: { value: '250001' } });
+    expect(sheet().textContent).toContain('손님이 낸 ₩250,000보다 많아요');
+    expect(within(sheet()).getByRole('button', { name: /꾹 눌러/ })).toBeDisabled();
+  });
+
   it('답을 못 받으면 됐다고도 안 됐다고도 하지 않고, 같은 단추를 다시 내지 않는다', async () => {
     put('pending_bookings', [pay()]);
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));

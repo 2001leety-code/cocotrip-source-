@@ -14,6 +14,7 @@ import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { adminErrorText } from '@/lib/adminErrorText';
 import { readConfirmed } from '@/lib/watchFresh';
 import { ShortOpenDays } from '@/components/short/ShortOpenDays';
+import { freeJobs, isHeld, runJob, useJobsTurn } from '@/lib/jobs';
 import { useKstToday, useShortView } from '@/lib/shortView';
 
 const STATUS_CYCLE: AvailabilityStatus[] = ['available', 'fully_booked', 'blackout'];
@@ -46,6 +47,9 @@ export default function AdminTourAvailability() {
   const [saveError, setSaveError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [busy, setBusy] = useState<string>('');
+  // 답을 못 받은 저장은 나중에라도 끝날 수 있다. 끝날 때까지 그날을 모르는 날로 두고, 끝나면 다시 읽는다(화면을 나갔다 와도 그대로).
+  const jobsTurn = useJobsTurn();
+  const dayJob = (date: string) => `day:${tourId}:${date}`;
 
   const yearMonth = `${year}-${pad(month + 1)}`;
   const total = daysInMonth(year, month);
@@ -62,10 +66,11 @@ export default function AdminTourAvailability() {
   useEffect(() => {
     if (!tourId) return;
     let active = true;
-    loadMonth().then(map => { if (active) setLoaded({ key, days: map }); })
+    const from = Date.now();
+    loadMonth().then(map => { if (!active) return; setLoaded({ key, days: map }); if (short) freeJobs(`day:${tourId}:`, from); })
       .catch((err) => { console.error('[AdminTourAvailability] load failed:', err); if (active) setFailedKey(key); });
     return () => { active = false; };
-  }, [tourId, key, loadMonth, reloadKey]);
+  }, [tourId, key, loadMonth, reloadKey, short, jobsTurn]);
 
   async function cycleStatus(date: string) {
     if (!data || !user) return;
@@ -80,9 +85,14 @@ export default function AdminTourAvailability() {
     setBusy(date);
     setSaveError('');
     try {
-      const saving = setAvailability(tourId, date, next, () => user.getIdToken(), data.get(date));
+      const change = () => setAvailability(tourId, date, next, () => user.getIdToken(), data.get(date));
+      const saving = !short ? change() : runJob(dayJob(date), () => change().then(() => ({ ok: true }), (err) => {
+        const why = adminErrorText(err, '다시 눌러 주세요.');
+        // 서버가 까닭을 말한 것만 안 된 것이다. 연결이 끊긴 것은 저장됐는지 모른다.
+        return { ok: false, unsure: err instanceof TypeError || /HTTP (408|5\d\d)/.test(String(err?.message)) || /unavailable|deadline|aborted|cancelled|internal|unknown/.test(String(err?.code)), error: why };
+      })).then((did) => { if (!did || !did.ok) throw new Error(did && !did.unsure ? did.error : '저장됐는지 답을 못 받았어요.'); });
       // 연결이 끊기면 Firestore 는 실패라고 하지 않고 끝없이 기다린다. 짧은 화면은 20초 뒤 모르는 것으로 본다.
-      await (short ? Promise.race([saving, new Promise<never>((_, no) => { window.setTimeout(() => no(new Error('답을 못 받았어요. 바뀌었는지 다시 읽어 봐요.')), 20_000); })]) : saving);
+      await (short ? Promise.race([saving, new Promise<never>((_, no) => { window.setTimeout(() => no(new Error('저장됐는지 답을 못 받았어요.')), 20_000); })]) : saving);
       // 저장한 것은 바로 보이고, 다시 읽기만 실패했을 때 저장 실패로 읽히지 않게 따로 한다.
       setLoaded((now) => (now.key === key ? { key, days: new Map(now.days).set(date, { ...now.days.get(date), tourId, date, status: next, updatedAt: undefined }) } : now));
       // 다시 읽어 저장된 시각까지 받은 뒤에 버튼을 푼다. 그 시각이 없으면 서버가 다시 열어 주지 않는다.
@@ -93,7 +103,7 @@ export default function AdminTourAvailability() {
       // 저장됐는데 답만 끊겼을 수 있다. 앞서 읽은 상태를 '가능'으로 보이지 않게 이 달을 모르는 것으로 돌리고 다시 읽는다.
       if (short) { setFailedKey(''); setLoaded({ key: '', days: new Map() }); }
       setReloadKey((n) => n + 1); // 다른 곳에서 바뀌었을 수 있으니 지금 상태를 다시 읽어 보인다
-      const why = `${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일을 바꾸지 못했습니다. ${adminErrorText(err, '다시 눌러 주세요.')}`;
+      const why = `${Number(date.slice(5, 7))}월 ${Number(date.slice(8))}일${short && /못 받았어요/.test(String((err as Error)?.message)) ? ':' : '을 바꾸지 못했습니다.'} ${adminErrorText(err, '다시 눌러 주세요.')}`;
       setSaveError(why);
       return why;
     } finally {
@@ -103,7 +113,7 @@ export default function AdminTourAvailability() {
 
   if (short) {
     const move = (step: number) => { const to = new Date(year, month + step, 1); setYear(to.getFullYear()); setMonth(to.getMonth()); };
-    return <ShortOpenDays tours={TOURS.map((t) => ({ id: t.id, name: t.title.ko }))} tour={tourId} onTour={setTourId} year={year} month={month} onMove={move} today={kstToday} statusOf={(date) => data?.get(date)?.status || 'available'} known={known} failed={failed} onRetry={() => { setFailedKey(''); setReloadKey((n) => n + 1); }} onSave={setStatus} />;
+    return <ShortOpenDays tours={TOURS.map((t) => ({ id: t.id, name: t.title.ko }))} tour={tourId} onTour={setTourId} year={year} month={month} onMove={move} today={kstToday} statusOf={(date) => data?.get(date)?.status || 'available'} heldOf={(date) => busy !== date && isHeld(dayJob(date))} known={known} failed={failed} onRetry={() => { setFailedKey(''); setReloadKey((n) => n + 1); }} onSave={setStatus} />;
   }
 
   return (

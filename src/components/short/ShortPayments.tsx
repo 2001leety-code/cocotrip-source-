@@ -21,7 +21,9 @@ const won = (n: number) => `₩${n.toLocaleString('ko-KR')}`;
 
 /** 취소는 됐는데 돈은 태윤 님이 직접 보내야 하는 예약. 취소 갈래에 묻히지 않게 말을 다르게 한다. */
 const owed = (b: PendingBooking) => b.status === 'CANCELED' && b.refundSource === 'manual-pending';
-const wordOf = (b: PendingBooking) => (owed(b) ? { word: '직접 송금할 것', tone: 'bad' as ShortTone } : WORD[b.status] ? WORD[b.status] : { word: b.status, tone: 'plain' as ShortTone });
+/** PayPal 이 아니라 직접 돌려줘야 했던 환불. 보냈는지는 기록에 없다. */
+const byHandRefund = (b: PendingBooking) => b.status === 'REFUNDED' && b.refundSource === 'manual' && b.priceKRW > 0;
+const wordOf = (b: PendingBooking) => (byHandRefund(b) ? { word: '환불, 직접 송금', tone: 'warn' as ShortTone } : owed(b) ? { word: '직접 송금할 것', tone: 'bad' as ShortTone } : WORD[b.status] ? WORD[b.status] : { word: b.status, tone: 'plain' as ShortTone });
 const todo = (b: PendingBooking) => b.status === 'AWAITING_VERIFICATION' || b.status === 'REFUND_FAILED' || owed(b);
 const LEAD: Record<StatusFilter, string> = { AWAITING_VERIFICATION: '확인을 기다려요', CONFIRMED: '받았어요', REFUNDED: '환불한 예약의 값', CANCELED: '취소한 예약의 값', all: '모두 더한 값' };
 
@@ -38,15 +40,16 @@ function Receipt({ b, held, onHold, tags, locked, timeOf, onAct, onCheck, onClos
   const [amount, setAmount] = useState('');
   // 상태까지 이름표에 넣는다. 상태가 바뀐 것을 읽으면 그 상태에서 할 일은 새 일이다.
   const job = `pay:${b.id}:${b.status}`;
-  const { busy, unsure, error, run, forget } = useAct(job);
+  const { busy, unsure, finished, error, run, forget } = useAct(job, true);
   const stamp = held && held.stamp ? held.stamp : '';
   // 확인하는 사이 다른 곳에서 상태가 바뀌었으면, 이제 할 수 없는 일의 걸음에 머물지 않는다.
   const can: Record<Step, boolean> = { look: true, paid: b.status === 'AWAITING_VERIFICATION', cancel: b.status === 'AWAITING_VERIFICATION', refund: b.status === 'CONFIRMED', sent: owed(b) };
-  const step: Step = stamp || !can[picked] ? 'look' : picked;
-  const moved = !stamp && picked !== 'look' && !can[picked];
+  const step: Step = stamp || finished || !can[picked] ? 'look' : picked;
+  const moved = !stamp && !finished && picked !== 'look' && !can[picked];
   const [copied, setCopied] = useState<'' | 'yes' | 'no'>('');
   const sum = Number(amount);
-  const badSum = !amount.trim() || !Number.isFinite(sum) || sum <= 0;
+  const tooMuch = b.priceKRW > 0 && sum > b.priceKRW;
+  const badSum = !amount.trim() || !Number.isFinite(sum) || sum <= 0 || tooMuch;
   const go = (next: Step) => { forget(); setText(''); setAmount(String(b.priceKRW)); setStep(next); };
   const act = async (done: string, ...args: Parameters<PaymentAct>) => {
     if (locked) return;
@@ -92,15 +95,17 @@ function Receipt({ b, held, onHold, tags, locked, timeOf, onAct, onCheck, onClos
           {held && held.byHand !== undefined && <div role="alert" className="cs-warns"><p>돈은 아직 안 나갔어요. 기록과 손님 메일만 됐어요.</p><p>PayPal에서 {won(held.byHand)}을 직접 돌려주세요.</p></div>}
           {moved && <div role="alert" className="cs-warns"><p>그사이 이 예약의 상태가 바뀌었어요. 지금 상태를 보고 다시 골라 주세요.</p></div>}
           {!stamp && unsure && doubt}
-          {!stamp && b.status === 'AWAITING_VERIFICATION' && <div className="cs-warns"><p>입금 확인을 누르면 예약이 확정되고 손님께 영수증과 플랜 메일이 바로 나가요.</p></div>}
-          {!stamp && b.status === 'CONFIRMED' && <div className="cs-warns"><p>PayPal 결제 번호가 있으면: 환불하는 즉시 돈이 실제로 돌아가요. PayPal에서 따로 환불하지 마세요.</p><p>결제 번호가 없으면: 기록과 손님 메일만 나가요. 돈은 PayPal에서 직접 돌려주셔야 해요.</p></div>}
-          {!stamp && owed(b) && <div className="cs-warns"><p>직접 송금했다는 기록이 아직 없어요. 이미 보내셨을 수 있으니 이체 내역부터 봐 주세요.</p><p>보내신 것이 맞으면 눌러 주세요. 누르면 손님께 환불 완료 메일이 나가요. 돈은 여기서 나가지 않아요.</p></div>}
+          {!stamp && finished && (b.status === 'AWAITING_VERIFICATION' || b.status === 'CONFIRMED' || owed(b)) && <div role="status" className="cs-warns"><p>방금 마친 예약이에요. 목록이 새 상태로 바뀌기를 기다려요. 다시 누르실 것은 없어요.</p></div>}
+          {!stamp && byHandRefund(b) && <div className="cs-warns"><p>사이트가 돈을 보내지 않은 환불이에요. 기록과 손님 메일만 나갔어요.</p><p>{typeof b.refundedKRW === 'number' ? won(b.refundedKRW) : '환불할 돈'}을 직접 돌려주셨는지 PayPal이나 이체 내역에서 봐 주세요.</p></div>}
+          {!stamp && !finished && b.status === 'AWAITING_VERIFICATION' && <div className="cs-warns"><p>입금 확인을 누르면 예약이 확정되고 손님께 영수증과 플랜 메일이 바로 나가요.</p></div>}
+          {!stamp && !finished && b.status === 'CONFIRMED' && <div className="cs-warns"><p>PayPal 결제 번호가 있으면: 환불하는 즉시 돈이 실제로 돌아가요. PayPal에서 따로 환불하지 마세요.</p><p>결제 번호가 없으면: 기록과 손님 메일만 나가요. 돈은 PayPal에서 직접 돌려주셔야 해요.</p></div>}
+          {!stamp && !finished && owed(b) && <div className="cs-warns"><p>직접 송금했다는 기록이 아직 없어요. 이미 보내셨을 수 있으니 이체 내역부터 봐 주세요.</p><p>보내신 것이 맞으면 눌러 주세요. 누르면 손님께 환불 완료 메일이 나가요. 돈은 여기서 나가지 않아요.</p></div>}
           <div className="cs-acts">
             {shut()}
-            {!stamp && !unsure && b.status === 'AWAITING_VERIFICATION' && <button type="button" className="cg-button" disabled={locked} onClick={() => go('cancel')}>취소</button>}
-            {!stamp && !unsure && b.status === 'AWAITING_VERIFICATION' && <GoButton className="flex-[1.7]" disabled={locked} onClick={() => go('paid')}>입금 확인</GoButton>}
-            {!stamp && !unsure && b.status === 'CONFIRMED' && <button type="button" className="cg-button is-minor" disabled={locked} onClick={() => go('refund')}>환불하기</button>}
-            {!stamp && !unsure && owed(b) && <GoButton className="flex-[1.7]" disabled={locked} onClick={() => go('sent')}>직접 송금했어요</GoButton>}
+            {!stamp && !unsure && !finished && b.status === 'AWAITING_VERIFICATION' && <button type="button" className="cg-button" disabled={locked} onClick={() => go('cancel')}>취소</button>}
+            {!stamp && !unsure && !finished && b.status === 'AWAITING_VERIFICATION' && <GoButton className="flex-[1.7]" disabled={locked} onClick={() => go('paid')}>입금 확인</GoButton>}
+            {!stamp && !unsure && !finished && b.status === 'CONFIRMED' && <button type="button" className="cg-button is-minor" disabled={locked} onClick={() => go('refund')}>환불하기</button>}
+            {!stamp && !unsure && !finished && owed(b) && <GoButton className="flex-[1.7]" disabled={locked} onClick={() => go('sent')}>직접 송금했어요</GoButton>}
           </div>
         </>
       )}
@@ -121,7 +126,7 @@ function Receipt({ b, held, onHold, tags, locked, timeOf, onAct, onCheck, onClos
           <label className="cs-input">환불할 금액 (원)<input value={amount} disabled={busy} inputMode="numeric" onChange={(event) => setAmount(event.target.value)} /></label>
           <label className="cs-input">환불 이유 (안 적어도 돼요)<input value={text} disabled={busy} onChange={(event) => setText(event.target.value)} /></label>
           <div className="cs-warns">
-            {amount.trim() !== '' && badSum && <p role="alert">금액이 올바르지 않아요.</p>}
+            {amount.trim() !== '' && badSum && <p role="alert">{tooMuch ? `손님이 낸 ${won(b.priceKRW)}보다 많아요.` : '금액이 올바르지 않아요.'}</p>}
             <p>PayPal 결제 번호가 있는 예약은 누르는 즉시 PayPal에서 돈이 실제로 돌아가요. PayPal에서 따로 환불하지 마세요.</p>
             <p>결제 번호가 없는 예약은 기록과 손님 안내 메일만 나가요. 돈은 PayPal에서 직접 돌려줘야 해요.</p>
           </div>

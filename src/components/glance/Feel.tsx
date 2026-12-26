@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Children, useEffect, useRef, useState } from 'react';
 import type { ButtonHTMLAttributes, KeyboardEvent, PointerEvent, ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import { haptic } from '@/lib/haptic';
@@ -36,6 +36,10 @@ export function HoldButton({ busy = false, busyText = '하는 중', disabled = f
   const [armed, setArmed] = useState(false);
   const timer = useRef(0);
   const off = disabled || busy;
+  // 글자(금액)가 바뀌면 앞에서 한 첫 번째 누름은 없던 것이다.
+  const label = Children.toArray(children).filter((part) => typeof part === 'string' || typeof part === 'number').join('');
+  const [shown, setShown] = useState(label);
+  if (shown !== label) { setShown(label); setArmed(false); }
   // 누르기 시작한 때의 것이 아니라 지금 것으로 한다. 그사이 잠겼으면 하지 않는다.
   const now = useRef({ off, onDone });
   useEffect(() => { now.current = { off, onDone }; });
@@ -53,9 +57,9 @@ export function HoldButton({ busy = false, busyText = '하는 중', disabled = f
   const onPointerDown = (event: PointerEvent) => { if (event.button === 0) start(); };
   return (
     <button type="button" className={`cg-button is-danger cg-hold ${busy ? 'is-going' : ''}`} disabled={off} data-holding={holding ? '' : undefined}
-      onPointerDown={onPointerDown} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop} onKeyDown={onKeyDown} onKeyUp={(event) => { if (event.key === ' ') event.preventDefault(); stop(); }} onBlur={stop}
+      onPointerDown={onPointerDown} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop} onKeyDown={onKeyDown} onKeyUp={(event) => { if (event.key === ' ') event.preventDefault(); stop(); }} onBlur={() => { stop(); setArmed(false); }}
       onContextMenu={(event) => event.preventDefault()} onClick={(event) => { if (event.detail !== 0 || off || timer.current) return; if (armed) { setArmed(false); onDone(); } else setArmed(true); }}>
-      {busy ? <><span className="cg-going" aria-hidden="true"><Van size={30} /></span><span role="status">{busyText}</span></> : <><i aria-hidden="true" /><span role={armed ? 'status' : undefined}>{armed ? '한 번 더 누르면 돼요' : holding ? '그대로 누르고 계세요' : children}</span></>}
+      {busy ? <><span className="cg-going" aria-hidden="true"><Van size={30} /></span><span role="status">{busyText}</span></> : <><i aria-hidden="true" /><span role={armed ? 'status' : undefined}>{armed ? `한 번 더 누르면 돼요 (${label.replace('꾹 눌러 ', '')})` : holding ? '그대로 누르고 계세요' : children}</span></>}
     </button>
   );
 }

@@ -26,6 +26,7 @@ export function ShortDispatchDay({ date, offset, onMove, loading, live, error, n
   const at = (hour: number) => ((hour - first) / (last - first)) * 100;
   const marks = Array.from({ length: Math.floor((last - first) / 3) + 1 }, (_, i) => Math.ceil(first / 3) * 3 + i * 3).filter((hour) => hour <= last);
   const word = WORDS[offset + 1];
+  const move = (step: number) => { setPicked(null); setCheckingOn(''); onMove(step); };
   /** 막대의 자리(%). 짧거나 늦은 것도 글자가 보이게 넓히므로, 넓힌 자리끼리 겹치면 줄을 나눈다. */
   const placed = (row: DayRow) => {
     const ends: number[] = [];
@@ -43,9 +44,9 @@ export function ShortDispatchDay({ date, offset, onMove, loading, live, error, n
   return (
     <>
       <div className="cs-turn justify-between border-b border-white/[0.13]">
-        <button type="button" aria-label="전날" onClick={() => onMove(-1)}><ChevronLeft className="h-5 w-5" aria-hidden="true" /></button>
+        <button type="button" aria-label="전날" onClick={() => move(-1)}><ChevronLeft className="h-5 w-5" aria-hidden="true" /></button>
         <h2 className="text-[18px] font-extrabold text-white">{Number(date.slice(5, 7))}월 {Number(date.slice(8))}일 {WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]}요일{word && <span className="ml-2 text-[14px] font-bold text-[#ffc917]">{word}</span>}</h2>
-        <button type="button" aria-label="다음 날" onClick={() => onMove(1)}><ChevronRight className="h-5 w-5" aria-hidden="true" /></button>
+        <button type="button" aria-label="다음 날" onClick={() => move(1)}><ChevronRight className="h-5 w-5" aria-hidden="true" /></button>
       </div>
       {error && <ShortWarn>배차를 못 읽었어요. 없다는 뜻이 아니에요. {error}</ShortWarn>}
       <StaleNote state={error ? 'failed' : live} hasOld={!loading} />
