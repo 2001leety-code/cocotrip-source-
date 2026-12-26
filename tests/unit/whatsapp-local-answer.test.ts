@@ -43,8 +43,11 @@ describe('the lines that a message brings', () => {
   it('never the price of one tour, whatever the number of people: the line leads to the booking page', () => {
     for (const text of ['How much is the DMZ tour?', 'We are 8. How much is the DMZ tour?', 'DMZ 투어 5명 얼마예요?', '八个人去DMZ行程多少钱？', 'DMZツアーは大人3名でいくらですか？', '투어비가 얼마예요?', 'My 7 friends and I are going on the DMZ tour. How much is it?']) expect(decide(text).ids, text).toEqual(['QUOTE-1']);
   });
+  it('no list beside food: it can be about a diet', () => {
+    for (const text of ['Is lunch included?', 'Is breakfast included, and is there WiFi?', '점심 포함인가요?', '昼食は込みですか？', '午餐包括吗？']) expect(decide(text).ids, text).toEqual([]);
+  });
   it('at most three lines, and none beside something live, a report or a comparison', () => {
-    expect(decide('Is a hanbok, a guide, a car seat, WiFi and lunch included in the tour? And can I pay by card?').ids).toHaveLength(3);
+    expect(decide('Is a hanbok, a guide, a car seat, WiFi and a ticket included in the tour? And can I pay by card?').ids).toHaveLength(3);
     for (const text of ["Your WiFi doesn't work.", 'The van had no WiFi.', 'there was no car seat in our van', '어제 투어에서 카시트가 없었어요', '昨日の車にチャイルドシートがなかった', 'Pickup at T1 instead of T2',
       '오늘 비 와요?', 'Is it raining in Seoul today?', '今天下雨吗？', 'Will the tour run today in heavy snow?', '오늘 폭설은 그쳤어요. 지금은 맑은데 투어 진행하나요?']) expect(decide(text).ids, text).toEqual([]);
     // The answer behind a line must fit whoever chooses it: another town and getting off have other answers than a pickup in Seoul.

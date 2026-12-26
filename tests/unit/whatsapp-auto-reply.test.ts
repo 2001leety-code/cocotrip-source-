@@ -287,6 +287,18 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
       }
     }
   });
+  it('food with a "no", a "without" or an "only" in the same consultation is a person\'s, in any order; a plain question about food is not', async () => {
+    for (const parts of [['There is one thing he must not have', 'Is lunch included?'], ['Lunch is included, right?', 'He is not allowed any'], ['식당은 어디로 가나요?', '아이가 안 되는 것이 있어요'], ['お昼は付きますか？', '子供にだめなものはないです'], ['午餐包括吗？', '有些东西孩子不行']]) {
+      const context = setup();
+      for (const part of parts) { await context.ask(part); context.advance(3 * 60_000); }
+      expect(context.rows().at(-1), parts[0]).toMatchObject({ care: true, personal: true, needsStaff: true });
+    }
+    for (const text of ['Is lunch included?', '점심 포함인가요?', '昼食は込みですか？', '午餐包括吗？']) {
+      const context = setup();
+      await context.ask(text);
+      expect(context.rows().at(-1), text).toMatchObject({ care: false, personal: false });
+    }
+  });
   it('the second row of seats is no fever, and a real one still is', async () => {
     const context = setup();
     await context.post('스타리아 2열');
