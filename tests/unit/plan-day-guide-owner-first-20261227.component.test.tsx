@@ -14,13 +14,13 @@ type Who = { uid: string; email: string | null } | null;
 const me: Who = { uid: 'u-me', email: 'me@example.com' };
 const guest: Who = { uid: 'u-guest', email: 'guest@example.com' };
 const open = async () => ({ status: 200, json: async () => ({ open: true }) });
-const show = (user: Who) => renderHook(({ who }) => useGuideSwitch(who), { initialProps: { who: user } });
+const show = (user: Who, own = true) => renderHook(({ who, own: mineToo }: { who: Who; own?: boolean }) => useGuideSwitch(who, mineToo !== false), { initialProps: { who: user, own } });
 
 beforeEach(() => {
   net.everyone = false; net.mine = null; net.asked = [];
   vi.stubGlobal('fetch', vi.fn(async () => ({ status: net.everyone ? 200 : 404, json: async () => ({ open: net.everyone }) })));
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); resetGuideSwitch(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(); resetGuideSwitch(); });
 
 describe('운영자 본인에게만 먼저 열기', () => {
   it('본인이면 새 화면이 열리고 로그인 표로 한 번 묻는다', async () => {
@@ -52,8 +52,33 @@ describe('운영자 본인에게만 먼저 열기', () => {
     await waitFor(() => expect(result.current).toBe(true));
     rerender({ who: guest });
     expect(result.current).toBe(false);
+    // 다시 로그인했는데 서버가 이번에는 아니라고 하면, 앞에서 받은 허락으로 열리지 않는다.
     rerender({ who: me });
+    await waitFor(() => expect(result.current).toBe(true));
     rerender({ who: null });
+    expect(result.current).toBe(false);
+    net.mine = null; net.asked = [];
+    rerender({ who: me });
+    await waitFor(() => expect(net.asked).toHaveLength(1));
+    await act(async () => { await Promise.resolve(); });
+    expect(result.current).toBe(false);
+  });
+
+  it('손님이 보내 준 플랜은 본인이어도 손님과 같은 화면이고 묻지 않는다', async () => {
+    net.mine = open;
+    const { result, rerender } = show(me, false);
+    await waitFor(() => expect(result.current).toBe(false));
+    expect(net.asked).toEqual([]);
+    rerender({ who: me, own: true });
+    await waitFor(() => expect(result.current).toBe(true));
+  });
+
+  it('본인 확인이 10초를 넘기면 옛 화면이다', async () => {
+    vi.useFakeTimers();
+    net.mine = () => new Promise(() => {});
+    const { result } = show(me);
+    await act(async () => { await vi.advanceTimersByTimeAsync(11_000); });
+    expect(net.asked).toHaveLength(1);
     expect(result.current).toBe(false);
   });
 
@@ -71,8 +96,12 @@ describe('운영자 본인에게만 먼저 열기', () => {
     net.everyone = true;
     const { result, rerender } = show(null);
     await waitFor(() => expect(result.current).toBe(true));
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 120_000);
+    net.everyone = false; // 1분이 지난 뒤 로그인이 바뀌어도 다시 묻지 않는다.
     rerender({ who: me });
+    await act(async () => { await Promise.resolve(); });
     expect(result.current).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(1);
     expect(net.asked).toEqual([]);
   });
 });

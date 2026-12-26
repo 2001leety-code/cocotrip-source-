@@ -83,6 +83,12 @@ describe('GET /api/plan-guide?mine=1: 손님께 켜기 전에 운영자 본인�
     expect(await call('GET', MINE)).toEqual(closed);
   });
 
+  it('이상한 주소는 던지지 않고 모두가 묻는 길로 답한다', async () => {
+    env.admin = () => ({ ok: true, email: 'me@example.com', uid: 'u' });
+    for (const url of ['http://[', '/api/plan-guide?mine=01', '/api/plan-guide?Mine=1', '']) expect((await call('GET', url)).status).toBe(404);
+    expect(env.adminAsked).toBe(0);
+  });
+
   it('운영자 메일이 정해져 있지 않으면 아무에게도 열지 않는다', async () => {
     vi.stubEnv('ADMIN_EMAIL', ''); vi.stubEnv('VITE_ADMIN_EMAIL', '');
     env.admin = () => ({ ok: true, email: '', uid: 'u' });

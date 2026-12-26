@@ -93,7 +93,7 @@ export default function PlanDetailPage() {
   const [addStopDay, setAddStopDay] = useState<number | null>(null);
   const [isOwner, setIsOwner] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
-  const guideOn = useGuideSwitch(user) === true;
+  const guideOn = useGuideSwitch(user, isOwner) === true;
   const [fullPlan, setFullPlan] = useState(false);
   const [PlanGuide, setPlanGuide] = useState<ComponentType<PlanGuideProps> | null>(null);
   const guideOpen = guideOn && PlanGuide !== null;

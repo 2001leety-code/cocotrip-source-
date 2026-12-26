@@ -39,23 +39,29 @@ export function readGuideForMe(email: string | null): Promise<boolean> {
   return answerOf((signal) => authFetch('/api/plan-guide?mine=1', { signal, cache: 'no-store' }), MINE_WITHIN_MS);
 }
 
-/** null = 아직 묻는 중, true = 새 화면, false = 옛 화면. 로그인한 사람이 바뀌면 앞사람의 답은 쓰지 않는다. */
-export function useGuideSwitch(user: Pick<User, 'uid' | 'email'> | null): boolean | null {
-  const uid = user ? user.uid : null;
-  const email = user ? user.email : null;
+/**
+ * null = 아직 묻는 중, true = 새 화면, false = 옛 화면.
+ * 운영자 본인에게 먼저 여는 것은 자기 플랜(own)뿐이다. 손님이 보내 준 플랜은 손님이 보는 화면 그대로 봐야 한다.
+ * 로그인한 사람이 바뀌거나 로그아웃하면 앞의 답은 버린다.
+ */
+export function useGuideSwitch(user: Pick<User, 'uid' | 'email'> | null, own: boolean): boolean | null {
   const [everyone, setEveryone] = useState<boolean | null>(null);
-  const [mine, setMine] = useState<string | null>(null);
   useEffect(() => {
     let gone = false;
-    void readGuideSwitch().then(async (open) => {
-      if (gone) return;
-      setEveryone(open);
-      if (open || uid === null) return;
-      if (await readGuideForMe(email) && !gone) setMine(uid);
-    });
+    void readGuideSwitch().then((open) => { if (!gone) setEveryone(open); });
     return () => { gone = true; };
-  }, [uid, email]);
-  return everyone === false && uid !== null && mine === uid ? true : everyone;
+  }, []);
+  const uid = user ? user.uid : null;
+  const email = user ? user.email : null;
+  const [mine, setMine] = useState<string | null>(null);
+  const askMine = everyone === false && own && uid !== null;
+  useEffect(() => {
+    if (!askMine) return;
+    let gone = false;
+    void readGuideForMe(email).then((open) => { if (!gone && open) setMine(uid); });
+    return () => { gone = true; setMine(null); };
+  }, [askMine, uid, email]);
+  return askMine && mine === uid ? true : everyone;
 }
 
 /** 시험용: 첫 답을 잊는다. */

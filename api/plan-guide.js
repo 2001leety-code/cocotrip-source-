@@ -39,7 +39,8 @@ async function isMine(req) {
 }
 
 function asksMine(req) {
-  return new URL(req.url || '/', 'http://localhost').searchParams.get('mine') === '1';
+  const query = String(req.url || '').split('?')[1] || '';
+  return new URLSearchParams(query).get('mine') === '1';
 }
 
 export default async function handler(req, res) {
