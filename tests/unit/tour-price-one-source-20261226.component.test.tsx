@@ -64,21 +64,27 @@ describe('published tours follow the price book', () => {
     expect(withPriceBook(own)).toMatchObject({ priceFrom: 123, priceUnit: 'group' });
   });
 
-  it('a new product keeps an entry fee typed for another ticket at the same place; an empty one is filled from the table', () => {
-    const stop = (entry_fee_krw?: number) => ({ ...DANYANG.stops![0], name: { ...DANYANG.stops![0].name, ko: '임진각 평화곤돌라' }, entry_fee_krw });
-    const own = withPriceBook({ ...DANYANG, id: 'my-new-tour', stops: [stop(15000), stop()] } as Tour);
-    expect(own.stops!.map((s) => s.entry_fee_krw)).toEqual([15000, 12000]);
-    expect(withPriceBook({ ...DANYANG, stops: [stop(15000)] } as Tour).stops![0].entry_fee_krw).toBe(12000);
+  const at = (ko: string, entry_fee_krw: number, entry_fee_max_krw?: number) =>
+    ({ ...DANYANG.stops![0], name: { ...DANYANG.stops![0].name, ko }, entry_fee_krw, entry_fee_max_krw });
+
+  it('a stop follows the table by its name, in a new product too; weekend prices come from the table only', () => {
+    const own = withPriceBook({ ...DANYANG, id: 'my-new-tour', stops: [
+      at('고수동굴', 4000), at('비발디파크 스노위랜드', 43000), at('고수동굴', 43000, 48000),
+      at('임진각 평화곤돌라 크리스탈 캐빈', 15000),
+    ] } as Tour);
+    expect(own.stops!.map((s) => [s.entry_fee_krw, s.entry_fee_max_krw]))
+      .toEqual([[11000, undefined], [43000, 48000], [11000, undefined], [15000, undefined]]);
   });
 
-  it('the editor locks a table fee for a tour on sale only', () => {
-    const stops = [{ ...DANYANG.stops![0], name: { ...DANYANG.stops![0].name, ko: '임진각 평화곤돌라' }, entry_fee_krw: 15000 }];
-    const fee = (value: string) => screen.getByDisplayValue(value) as HTMLInputElement;
-    const view = render(<StopsTab draft={{ stops }} tourId="tour-danyang" onChange={() => {}} />);
-    expect(fee('12000').disabled).toBe(true);
-    view.unmount();
-    render(<StopsTab draft={{ stops }} tourId="my-new-tour" onChange={() => {}} />);
-    expect(fee('15000').disabled).toBe(false);
+  it('the editor locks a table fee, and opens the field when the name says another ticket', () => {
+    const show = (stop: ReturnType<typeof at>) => {
+      cleanup();
+      render(<StopsTab draft={{ stops: [stop] }} tourId="my-new-tour" onChange={() => {}} />);
+    };
+    show(at('임진각 평화곤돌라', 15000));
+    expect((screen.getByDisplayValue('12000') as HTMLInputElement).disabled).toBe(true);
+    show(at('임진각 평화곤돌라 크리스탈 캐빈', 15000));
+    expect((screen.getByDisplayValue('15000') as HTMLInputElement).disabled).toBe(false);
   });
 
   it.each(TOURS.map((tour) => [tour.id, tour] as const))('%s: the shown dollars are the charged dollars', (_id, tour) => {
