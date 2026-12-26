@@ -58,8 +58,8 @@ const MAX_TRIP_DAYS = 30;
 const PHONE_FLAG = 'guest_day_before_enabled';
 /** 마지막 운행일이 끝나고 번호를 지우기까지. 밤늦은 픽업은 자정 뒤에도 고친 안내를 볼 수 있어(guest-day-before.js LATE_MS 2시간) 그보다 길어야 한다 */
 const PHONE_AFTER_TOUR_MS = 3 * 60 * 60 * 1000;
-/** 번호를 둔 기록을 이만큼마다 다시 본다. 취소와 재배차는 여러 곳에서 일어나 여기 한 곳에서 지운다 */
-const PHONE_CHECK_MS = 60 * 60 * 1000;
+/** 번호를 둔 기록을 이만큼마다 다시 본다(점검이 5분 간격이라 늦어도 한 시간 안). 취소와 재배차는 여러 곳에서 일어나 여기 한 곳에서 지운다 */
+const PHONE_CHECK_MS = 50 * 60 * 1000;
 /** 링크 기록의 꼴. 이 값이 없는 기록은 닫힌 링크로 본다(여행 날짜를 링크에 적던 개발 중의 꼴, 사이트에 올라간 적 없음). */
 const OFFER_VERSION = 2;
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
@@ -517,18 +517,20 @@ export async function handleDriverOffer({ db, FieldValue, action, token, device,
 export async function sweepDriverPhones({ db, FieldValue, nowMs = Date.now() }) {
   const due = await db.collection(DRIVER_OFFERS).where('phoneCheckAtMs', '<=', nowMs).limit(100).get();
   let forgotten = 0;
+  let failed = 0;
   for (const doc of due.docs) {
-    // 지금 예약의 날짜로 다시 센다. 손님이 날짜를 미뤘으면 그만큼 더 둔다
-    if (await db.runTransaction(async (tx) => {
+    // 지금 예약의 날짜로 다시 센다. 손님이 날짜를 미뤘으면 그만큼 더 둔다. 한 건의 오류가 다른 번호를 지우는 일을 막지 않는다
+    const gone = await db.runTransaction(async (tx) => {
       const fresh = await tx.get(doc.ref);
       if (!fresh.exists) return false;
       const snap = await tx.get(db.collection('bookings').doc(fresh.data().orderID));
       const until = phoneDueMs(snap.exists ? snap.data() : null, fresh.data(), doc.id, nowMs);
       tx.update(doc.ref, until > nowMs ? { phoneCheckAtMs: Math.min(until, nowMs + PHONE_CHECK_MS) } : forgetPhone(FieldValue));
       return until <= nowMs;
-    })) forgotten++;
+    }).catch((err) => { failed++; console.error('[driver-offer] 번호 지우기 실패:', doc.id, err.message); return false; });
+    if (gone) forgotten++;
   }
-  return { forgotten };
+  return { forgotten, failed };
 }
 
 /** 금액 기록을 이제 지워도 되는 마지막 해(한국 시간). 2027년 운행은 2028-03-31 신고, 2033-03-31 까지 두고 4월 1일부터 지운다. */
