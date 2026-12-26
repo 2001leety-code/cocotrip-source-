@@ -25,6 +25,7 @@ import type { PlanDocument } from '../types';
 import { getPlanDetailDict } from '../types';
 import { getOutroExtras } from '../lib/buildSlides';
 import { itineraryForGuest } from '../../../../api/_shared/diet-dishes.js';
+import { WHATSAPP_URL } from '@/lib/contact';
 
 type BudgetTableProps = ComponentProps<typeof BudgetTable>;
 
@@ -137,7 +138,7 @@ export function OutroSlide({ plan, planId, token, isPdfGenerating, isTranslating
           )}
         </button>
 
-        <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer"
+        <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer"
           className="ec-btn ec-btn-secondary min-h-[48px] w-full gap-2 border-ec-success text-base font-bold text-ec-success hover:border-ec-success">
           <MessageCircle className="h-5 w-5 text-ec-success" /> {sw.whatsappBooking || 'WhatsApp Booking'}
         </a>

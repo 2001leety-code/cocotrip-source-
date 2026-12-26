@@ -9,6 +9,7 @@ import { PageHead, type HeadPhoto } from '@/components/page-head/PageHead';
 import { pickHomeCopy, type HomeLang } from '@/sections/home/homeCopy';
 import { pickAboutCopy } from './aboutCopy';
 import '@/lib/creamFonts';
+import { PHONE_DISPLAY } from '@/lib/contact';
 import '@/styles/cream-page.css';
 import '@/styles/cream-info.css';
 
@@ -61,7 +62,7 @@ export default function About() {
     { key: 'tours', to: '/tours', module: home.modules.tours },
   ] as const;
 
-  // 등록·연락 정보는 전부 footer i18n 값 그대로다. 없는 값은 줄 자체를 그리지 않는다.
+  // 등록·연락 정보는 전부 footer i18n 값 그대로다(전화번호만 lib/contact). 없는 값은 줄 자체를 그리지 않는다.
   const companyRows = [
     footer?.company,
     footer?.address,
@@ -69,7 +70,7 @@ export default function About() {
     footer?.mailOrderNo,
     footer?.tourNo,
     footer?.email,
-    footer?.phone,
+    PHONE_DISPLAY,
     footer?.hours,
   ].filter((value): value is string => typeof value === 'string' && value.trim().length > 0);
 

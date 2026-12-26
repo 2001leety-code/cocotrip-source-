@@ -4,6 +4,7 @@ import { translations } from '@/i18n';
 import { customerLanguage, isKoreanAllowed } from '@/lib/languageAccess';
 import { captureException } from '@/lib/sentry';
 import { EcError } from '@/components/ui/states';
+import { WHATSAPP_URL } from '@/lib/contact';
 
 interface Props {
   children: ReactNode;
@@ -21,7 +22,7 @@ interface State {
  * - componentDidCatch에서 Sentry로 자동 보고 (DSN 미설정 시 no-op)
  * - 4-lang fallback UI (title / description / contact / retry)
  * - 개발 환경(import.meta.env.DEV)에선 stack trace + 원문 메시지 노출
- * - WhatsApp 문의 링크 (다른 섹션과 동일한 https://wa.me/821087140611)
+ * - WhatsApp 문의 링크 (번호는 src/lib/contactInfo.js)
  *
  * SSR 무관 — class component는 클라이언트 hydration 후 동작.
  */
@@ -73,7 +74,7 @@ export class ErrorBoundary extends Component<Props, State> {
               onRetry={this.handleReset}
               secondary={
                 <a
-                  href="https://wa.me/821087140611"
+                  href={WHATSAPP_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="ec-btn ec-btn-quiet"
