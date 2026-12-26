@@ -39,7 +39,7 @@ import {
   // 도착·출국 계산 — buildPrompt(Gemini 경로)와 같은 값을 쓰기 위해 constants 로 옮겼다.
   // 거리 보정판(estimateAirportTransitMinFrom)은 출국일에만 배선돼 있었는데 도착일도
   // 같이 쓰게 되면서 leaf 로 올렸다(2026-08-04).
-  estimateAirportTransitMinFrom, hhmmToMin, arrivalReadyMinutes, arrivalRestDayInfo, departureActivityDeadlineMin,
+  estimateAirportTransitMinFrom, hhmmToMin, resolveTourEndTime, arrivalReadyMinutes, arrivalRestDayInfo, departureActivityDeadlineMin,
   MEAL_ROLE_WINDOWS, SCHEDULE_BUFFER_MIN, DEFAULT_LEG_MIN,
 } from './constants.js';
 import { repairAndParseJSON, normalizeRegionKey, arrivalRestDayCityKey, regionCityKey } from './responseValidator.js';
@@ -577,6 +577,7 @@ function openSelections(daySelections, blocksFor, userInput) {
   const canReplace = (b) => !wrote && !(limited && (Array.isArray(b.unsuitable_for) ? b.unsuitable_for : []).some((x) => UNSUITABLE_FOR_LIMITED.has(String(x).toLowerCase())));
   return settleClosedCourses(daySelections, daySelections.map(blocksFor), {
     startDate: userInput?.startDate, canReplace, placeKeys: blockPlaceKeys,
+    dayMinutes: hhmmToMin(resolveTourEndTime(userInput)) - Math.max(0, hhmmToMin(userInput?.tour_start_time || '09:00')),
     skipDays: new Set(userInput?.arrival_rest_day === true ? [1] : []),
   });
 }
@@ -1772,7 +1773,7 @@ export async function runBlockModePipeline({ adminDb, city, userInput, geminiCli
   return {
     itinerary,
     eligible: true,
-    blocks_used: selections.day_selections.map((d) => d.block_id),
+    blocks_used: itinerary.days.map((d) => d.source_block_id).filter(Boolean), // 쉬는 날 때문에 바뀐 코스까지 실제로 쓴 것
   };
 }
 
@@ -2443,7 +2444,7 @@ export async function runBlockModeMultiCity({ adminDb, cities, userInput, gemini
   return {
     itinerary,
     eligible: true,
-    blocks_used: selections.day_selections.map((d) => d.block_id),
+    blocks_used: itinerary.days.map((d) => d.source_block_id).filter(Boolean), // 쉬는 날 때문에 바뀐 코스까지 실제로 쓴 것
   };
 }
 

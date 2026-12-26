@@ -66,7 +66,8 @@ export const PLANNER_PLACES = Object.freeze({
   '아이파크몰 용산점': { city: 'seoul', source: '한국관광공사 access.visitkorea.or.kr', checkedOn: C, rule: { hours: [{ open: '10:30', close: '21:00' }] } },
   '숲속한방랜드': { city: 'seoul', source: '한국관광공사 VisitKorea(쉬는 날 없음, 08:00~21:00)', checkedOn: C, rule: { hours: [{ open: '08:00', close: '21:00' }] } },
   // 시장 길은 늘 열려 있다. 코스가 권하는 도시락카페(엽전 도시락)의 쉬는 날과 엽전 파는 시각(평일 15시, 주말 16시까지)이다.
-  '통인시장': { also: ['통인시장 도시락카페'], city: 'seoul', source: '서울시 내 손안에 서울 mediahub.seoul.go.kr/archives/2014553', checkedOn: C, rule: { weekly: [2], nth: [{ weekday: 0, n: [3] }], street: true, entryOnly: true, hours: [{ weekdays: [0, 6], open: '11:00', last: '16:00' }, { open: '11:00', last: '15:00' }] } },
+  '통인시장': { city: 'seoul', source: '서울시 내 손안에 서울 mediahub.seoul.go.kr/archives/2014553', checkedOn: C, rule: { weekly: [2], nth: [{ weekday: 0, n: [3] }], street: true } },
+  '통인시장 도시락카페': { city: 'seoul', source: '서울시 내 손안에 서울 mediahub.seoul.go.kr/archives/2014553', checkedOn: C, rule: { weekly: [2], nth: [{ weekday: 0, n: [3] }], entryOnly: true, hours: [{ weekdays: [0, 6], open: '11:00', last: '16:00' }, { open: '11:00', last: '15:00' }] } },
   // 쉬는 날은 안내에 없다.
   '대오서점': { city: 'seoul', source: '한국관광공사 english.visitkorea.or.kr', checkedOn: C, rule: { hours: [{ open: '12:00', close: '21:00' }] } },
   '넥슨컴퓨터박물관': { also: ['넥슨뮤지엄'], city: 'jeju', source: '넥슨뮤지엄(2026-05 새 이름) nexonmuseum.org/ko/plan-your-visit. 공휴일인 월요일은 안내에 없음', checkedOn: '2026-12-26', rule: { weekly: [1], seollal: 'day', chuseok: 'day' } },
@@ -142,11 +143,13 @@ for (const [key, f] of Object.entries(PLANNER_PLACES)) add([key, ...(f.also || [
 
 /** 이 이름에 든 아는 곳들의 규칙. "경복궁 + 창덕궁"처럼 이어 쓴 이름은 조각마다 본다. 모르는 조각은 빈 규칙(늘 엶)이다. */
 const UNKNOWN = { name: '', rule: {} };
+/** 이어 쓴 이름의 모르는 조각이 다른 장소인가. 번역("창덕궁 / Changdeokgung Palace")과 하는 일("HYBE Insight + 굿즈 쇼핑")은 장소로 세지 않는다. */
+const isAnotherPlace = (part) => /[가-힣]/.test(part.replace(/\([^)]*\)/g, '')) && !/(쇼핑|산책|관람|구경|체험|투어|견학|촬영|사진|식사|점심|저녁|브런치|카페|휴식)\s*$/.test(part.trim());
 function placeEntries(name) {
   const lookup = (n) => { const k = norm(n); return BY_NAME.get(k) || BY_NAME.get(k.replace(SAME_PLACE_SUFFIX, '')) || null; };
   const whole = lookup(name);
   if (whole) return [whole];
-  const parts = String(name || '').split(/[+&,/·→]/).filter((part) => norm(part)).map((part) => lookup(part) || UNKNOWN);
+  const parts = String(name || '').split(/[+&,/·→]/).map((part) => lookup(part) || (isAnotherPlace(part) ? UNKNOWN : null)).filter(Boolean);
   return parts.some((p) => p !== UNKNOWN) ? [...new Set(parts)] : [];
 }
 
@@ -246,7 +249,7 @@ export function closedPlacesByDate(startDate, days, cities) {
   const places = [...new Set(BY_NAME.values())].filter((p) => wanted.has(p.city));
   return Array.from({ length: Math.max(0, Math.min(14, Number(days) || 0)) }, (_, i) => {
     const date = addDays(startDate, i);
-    return { day: i + 1, date, weekday: weekdayName(date), closed: places.filter((p) => closedReason(p.name, date)).map((p) => p.name) };
+    return { day: i + 1, date, weekday: weekdayName(date), closed: places.filter((p) => ['closed', 'gone'].includes(closedReason(p.name, date))).map((p) => p.name) };
   });
 }
 

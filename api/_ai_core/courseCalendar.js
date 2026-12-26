@@ -54,6 +54,9 @@ const mealsOf = (block) => {
   const food = stopsOf(block).filter((s) => s.category === 'food' && s.placeholder !== 'verified_cafe');
   return { count: food.length, slots: food.map((s) => s.placeholder).filter(Boolean) };
 };
+/** 마지막 끼니가 끝나는 때(하루 시작부터 분). 끼니가 없으면 0. */
+export const lastMealEnd = (block) => Math.max(0, ...stopsOf(block).filter((s) => s.category === 'food' && s.placeholder !== 'verified_cafe')
+  .map((s) => (Number(s.start_time_offset_min) || 0) + (Number(s.stay_min) || 0)));
 /** 대신 넣는 코스가 끼니를 줄이지 않는가: 점심·저녁 칸이 그대로 있고 밥의 수도 줄지 않는다. */
 function keepsMeals(next, mine) {
   const [a, b] = [mealsOf(next), mealsOf(mine)];
@@ -66,10 +69,11 @@ function keepsMeals(next, mine) {
  *   여권이나 예약이 필요한 코스(DMZ 등)는 고른 코스도 그럴 때만 대신 넣는다 — 그때는 같은 종류를 먼저 고른다.
  * @param {Array<{day:number, block_id:string}>} selections
  * @param {Array<Array<object>>} blocksByDay 날마다 그 도시의 후보(식이로 거른 뒤)
- * @param {{ startDate?: string, skipDays?: Set<number>, canReplace: (block: object) => boolean, placeKeys: (block: object) => Set<string> }} opts
+ * @param {{ startDate?: string, skipDays?: Set<number>, dayMinutes?: number, canReplace: (block: object) => boolean, placeKeys: (block: object) => Set<string> }} opts
+ *   dayMinutes = 손님의 하루 길이(분): 고른 코스의 끼니가 그 안에 끝나면 대신 넣는 코스의 끼니도 그 안에 끝나야 한다.
  *   canReplace = 이 손님에게 AI 대신 코드가 골라 줘도 되는 코스인가(거동·글로 적은 부탁은 부르는 쪽이 안다).
  */
-export function settleClosedCourses(selections, blocksByDay, { startDate, skipDays = new Set(), canReplace, placeKeys }) {
+export function settleClosedCourses(selections, blocksByDay, { startDate, skipDays = new Set(), dayMinutes = Infinity, canReplace, placeKeys }) {
   const result = selections.map((sel, i) => (blocksByDay[i] || []).find((b) => b.id === sel.block_id));
   return selections.map((sel, i) => {
     const day = Number(sel.day) || i + 1;
@@ -86,7 +90,8 @@ export function settleClosedCourses(selections, blocksByDay, { startDate, skipDa
     const next = (blocksByDay[i] || []).filter((b) => b !== mine && (b.block_type || 'city_day') === 'city_day'
       && (mine.passport_required || !b.passport_required) && (mine.requires_advance_booking || !b.requires_advance_booking) && canReplace(b)
       && !usedIds.has(b.id) && ![...placeKeys(b)].some((k) => usedKeys.has(k))
-      && hasEnough(b, date) && openSights(b, date) > openSights(mine, date) && keepsMeals(b, mine))
+      && hasEnough(b, date) && openSights(b, date) > openSights(mine, date) && keepsMeals(b, mine)
+      && (lastMealEnd(mine) > dayMinutes || lastMealEnd(b) <= dayMinutes))
       .sort((a, b) => Number(!!b.passport_required) - Number(!!a.passport_required) || closedCount(a, date) - closedCount(b, date) || likeness(b) - likeness(a))[0]; // 안정 정렬 — 점수가 같으면 자료 순서
     if (!next) return same;
     result[i] = next;
