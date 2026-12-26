@@ -83,13 +83,13 @@ export const CHAT_REST = {
 };
 /**
  * For a guest who is out there now ("where is the driver?", "two more hours with the van tonight?"): the weekday hours alone sound like "nobody until Monday",
- * and the whole cancellation rule is not what they wait for. It says only what is true: the alert has gone out, and outside the hours a reply can take longer.
+ * and the whole cancellation rule is not what they wait for. 119 and 112 stand first in it: no list of words knows every fire, threat or lost child. It says only what is true: the alert has gone out, and outside the hours a reply can take longer.
  */
 export const ON_THE_SPOT_REST = {
-  ko: '보내신 내용을 방금 담당자에게 알렸습니다. 담당자 근무 시간은 한국 시각 평일 10:00~18:00이라, 그 밖의 시간에는 답이 늦을 수 있습니다. 기사를 기다리고 계신다면 안내받으신 기사 연락처로도 바로 연락해 주시고, 그곳이 안전하다면 만나기로 한 곳에 계셔 주세요. 급한 사고나 질병이라면 먼저 119나 112에 전화해 주세요.',
-  en: 'We have just alerted our team to your message. Their hours are weekdays, 10:00 to 18:00 Korea time, so at other times a reply can take longer. If you are waiting for your driver, please also contact the driver directly with the contact details you were given and, if it is safe there, stay at the meeting place. In an emergency, please call 119 or 112 first.',
-  ja: 'いただいた内容を、ただいま担当者に知らせました。担当者の対応時間は平日10:00～18:00（韓国時間）のため、それ以外の時間はお返事が遅くなることがあります。ドライバーをお待ちの場合は、ご案内済みのドライバーの連絡先にも直接ご連絡のうえ、安全であれば待ち合わせ場所でお待ちください。緊急の場合は、まず119または112にお電話ください。',
-  zh: '我们刚刚已将您的消息通知工作人员。人工服务时间为工作日10:00至18:00（韩国时间），其他时间回复可能会较慢。如果您正在等司机，也请直接通过已告知您的司机联系方式联系司机，并在安全的情况下在约定地点等候。如遇紧急情况，请先拨打119或112。',
+  ko: '위험하거나 급한 상황이라면 먼저 119나 112에 전화해 주세요. 보내신 내용을 방금 담당자에게 알렸습니다. 담당자 근무 시간은 한국 시각 평일 10:00~18:00이라, 그 밖의 시간에는 답이 늦을 수 있습니다. 기사를 기다리고 계신다면 안내받으신 기사 연락처로도 바로 연락해 주시고, 그곳이 안전하다면 만나기로 한 곳에 계셔 주세요.',
+  en: 'In an emergency, please call 119 or 112 first. We have just alerted our team to your message. Their hours are weekdays, 10:00 to 18:00 Korea time, so at other times a reply can take longer. If you are waiting for your driver, please also contact the driver directly with the contact details you were given and, if it is safe there, stay at the meeting place.',
+  ja: '緊急の場合は、まず119または112にお電話ください。いただいた内容を、ただいま担当者に知らせました。担当者の対応時間は平日10:00～18:00（韓国時間）のため、それ以外の時間はお返事が遅くなることがあります。ドライバーをお待ちの場合は、ご案内済みのドライバーの連絡先にも直接ご連絡のうえ、安全であれば待ち合わせ場所でお待ちください。',
+  zh: '如遇紧急情况，请先拨打119或112。我们刚刚已将您的消息通知工作人员。人工服务时间为工作日10:00至18:00（韩国时间），其他时间回复可能会较慢。如果您正在等司机，也请直接通过已告知您的司机联系方式联系司机，并在安全的情况下在约定地点等候。',
 };
 /**
  * Under the usual hand-over when the model heard an emergency from a guest who waits for the driver. The model alone cannot tell a missing van from a fire in the
@@ -101,7 +101,7 @@ export const DRIVER_IF_SAFE = {
   ja: '皆様ご無事でドライバーをお待ちの場合は、ご案内済みのドライバーの連絡先にも直接ご連絡ください。',
   zh: '如果大家都安全，只是在等司机，也请直接通过已告知您的司机联系方式联系司机。',
 };
-/** Under the hand-over, for a message that may come from a guest who waits, but was heard as a question about a booking or our airports. */
+/** Right after any other hand-over, for a message that may come from a guest who waits ("I booked a pickup and wait since 30 minutes"). */
 export const DRIVER_IF_WAITING = {
   ko: '지금 기사를 기다리고 계신다면, 안내받으신 기사 연락처로도 바로 연락해 주세요.',
   en: 'If you are waiting for your driver right now, please also contact the driver directly with the contact details you were given.',
@@ -261,7 +261,7 @@ const UNWELL = new RegExp([
   '(?:we|car|van|bus|taxi|driver) (?:has |have |was |just )?crashed|(?:car|van|bus) crash|collision|breath(?:e|ing)?\\b(?!taking)|throat .{0,14}(?:clos|tight)|anaphyla|epi-?pen|allergic (?:reaction|shock)|allergy attack|asthma|swell|swollen|chok(?:ing|ed)|\\bhives\\b|seizure|\\bstroke\\b|heart (?:attack|is racing)|passed out|\\bfaint|collapsed|not responding|wo(?:n[\'’]?t|nt) wake|not waking|dizzy|vomit|throwing up|food poisoning|\\bfever|\\blabou?r\\b|water (?:just )?broke|ambulance|(?:need|find|see) an? (?:doctor|hospital)|to (?:a|the) hospital|there is a fire|kill myself|suicid|following me|robbed|\\bmissing\\b',
   // ko
   '다치|다쳤|다쳐|다친|부상을|쓰러|넘어지[셨시]|넘어졌|넘어져|부러[지졌진]|(?<!커)피가 (?:나|많|안 ?멈)|통증|아(?:파|프(?!리카)|팠)|몸이 ?.{0,4}(?:안 ?좋|이상)|삐[었끗]|접질|치였|치이|부딪|화상|데[였었]|(?:교통|차량?|접촉|추돌) ?사고(?! ?싶)',
-  '(?<!한)숨(?:을|이|도)? ?(?:잘 ?)?(?:못|안 ?쉬|막(?!히(?:는|게))|차|가쁘|쉬기)|호흡(?!기)|아나필락|에피펜|두드러기|(?:알레르기|알러지) ?(?:반응|쇼크|증상|가 ?(?:올라|났|생겼|심))|(?:목|얼굴|혀|입술)(?:이|가|도)? ?.{0,6}(?:부었|부어|붓|조여)|목(?:이|에|구멍이)? ?.{0,4}(?:막혀|막혔|막히|걸)|발작|경련|뇌전증|간질|삼켰|삼킨|삼켜|기절|의식(?:이|을)? ?(?:없|잃)|가슴이 ?.{0,4}(?:아|답답)|심장마비|뇌졸중|식중독|토하|토해|어지[러럽]|미끄러[졌져]|토했|구토|열이 ?.{0,6}(?:높|많|도)|진통|양수|병원에|응급|구급차|(?<![\\d,.])119(?![\\d]|[,.]\\d)|불이? ?났|죽고 ?싶|잃어버렸는데 ?아이|아이를 ?잃',
+  '(?<!한)숨(?:을|이|도)? ?(?:잘 ?)?(?:못|안 ?쉬|막(?!히(?:는|게))|차|가쁘|쉬기)|호흡(?!기)|아나필락|에피펜|두드러기|(?:알레르기|알러지) ?(?:반응|쇼크|증상|가 ?(?:올라|났|생겼|심))|(?:목|얼굴|혀|입술)(?:이|가|도)? ?.{0,6}(?:부었|부어|붓|조여)|목(?:이|에|구멍이)? ?.{0,4}(?:막혀|막혔|막히|걸)|발작|경련|뇌전증|간질|삼켰|삼킨|삼켜|기절|의식(?:이|을)? ?(?:없|잃)|가슴이 ?.{0,4}(?:아|답답)|심장마비|뇌졸중|식중독|토하|토해|어지[러럽]|미끄러[졌져]|토했|구토|열이 ?.{0,6}(?:높|많|도)|진통|양수|병원에|응급|구급차|(?<![A-Za-z\\d]|\\d[,.])119(?!\\d|[,.]\\d|편|달러)|불이? ?났|죽고 ?싶|잃어버렸는데 ?아이|아이를 ?잃',
   // ja
   '怪我|ケガ|けが|骨折|転[んび]|転倒|落ちま|ひかれ|捻挫|頭を打|やけど|火傷|出血|血が|血を|(?<!遊び)倒れ(?!るまで)|(?<![休利消])(?<!ため)息(?:を|も)|(?<![休利消])(?<!ため)息が(?:でき|苦|止|荒)|息苦し|呼吸|アナフィラ|エピペン|(?:じん|蕁)(?:ましん|麻疹)|アレルギー(?:反応|症状|発作)|(?:喉|のど|顔|舌|唇).{0,6}(?:腫れ|詰ま|塞|締)|痛[いくみ]|体調|具合が|病気|発作|けいれん|痙攣|てんかん|飲み込ん|誤飲|意識(?:が(?!高)|を)|気を失|胸が(?:痛|苦し)|脳卒中|食中毒|吐[いき]|高熱|頭痛|めまい|滑って|度の熱|熱が|陣痛|破水|病院|救急|火事|死にたい|迷子',
   // zh
@@ -272,14 +272,7 @@ const UNWELL = new RegExp([
   '息(?:が|を).{0,4}(?:でき|し(?:て|ま)|苦|止)|息苦し|呼吸(?:が|困難)|アナフィラ|(?:喉|のど).{0,6}(?:詰ま|塞|腫れ|締)|意識(?:が(?:な|も)|を失)|気を失|倒れ(?:ま|て)|血が止ま|救急車(?:を|お)',
   '呼吸困难|呼吸困難|喘不|(?:喉咙|喉嚨).{0,6}(?:堵|卡|肿|腫|紧|緊)|卡在(?:喉|嗓)|无法呼吸|不能呼吸|没有呼吸|过敏性休克|過敏性休克|昏迷|昏倒了|失去意识|失去意識|没有意识|晕倒了|暈倒了|抽搐|血止不住|叫救护车|叫救護車',
 ].join('|'), 'i');
-const INCIDENT = /(?<!\bby )\baccidents?\b|\bemergency\b|\b(?:is|are|caught|it's|van's|car's) on fire\b|\bthere(?:'s| is| was) a fire\b(?! ?(?:place|work|show|pit|extinguisher|exit))|(?<!문)화재(?:가|예요|입니다)|사고(?:가|를)? ?(?:났|나면|발생|당했)|사고(?:예요|입니다)|事故/i;
-// A child or an old parent who is gone, or somebody who threatens: 112 first, not "wait for the driver at the meeting place".
-const GONE_OR_THREAT = new RegExp([
-  "\\b(?:son|daughter|child|kid|baby|toddler|boy|girl|mother|father|mom|mum|dad|grandma|grandpa|grandmother|grandfather) (?:is|has|went|got|just) (?:now |just )?(?:missing(?! (?:his|her|the|a|some|one|from))|gone(?! to)|disappeared|lost(?! (?:his|her|the|a|some)))|\\b(?:lost|can ?not find|can'?t find) (?:my|our) (?:little |young |old )?(?:son|daughter|child|kid|baby|toddler|boy|girl|mother|father|mom|mum|dad|grandma|grandpa)\\b(?!'s|[ -](?:car|seat|friendly|stroller|size))|\\bthreaten(?:s|ed|ing)? (?:me|us|my|to)|\\b(?:with|has|holding|pulled) a knife\\b|\\bkidnap",
-  '(?:아이|아들|딸|애|아기|어머니|엄마|아버지|아빠|할머니|할아버지)(?:가|이|를|을)? ?(?:갑자기 ?)?(?:사라졌|사라지[셨시]|없어졌|없어지[셨시]|실종|잃어버렸|안 ?보여요|안 ?보입니다|못 ?찾겠)|협박(?:하|을|받)|위협(?:하|을|받)|흉기|칼을 ?(?:들|꺼)|납치',
-  '(?:子供|子ども|こども|息子|娘|赤ちゃん|母|父|祖母|祖父)(?:が|を)? ?(?:急に)?(?:いなくな|見つから|見当たら|行方不明)|(?:子供|子ども|こども|息子|娘)と(?:はぐれ)|脅(?:さ|迫)|刃物|誘拐',
-  '(?:孩子|小孩|儿子|兒子|女儿|女兒|宝宝|寶寶|妈妈|媽媽|爸爸|奶奶|爷爷|爺爺)(?:突然)?(?:不见了|不見了|走丢|走丟|走失|失踪|失蹤|丢了|丟了|找不到)|找不到(?:我的?|我们的?|我們的?)?(?:孩子|小孩|儿子|兒子|女儿|女兒|妈妈|媽媽|爸爸)|威胁我|威脅我|持刀|拿着刀|拿著刀|绑架|綁架',
-].join('|'), 'i');
+const INCIDENT = /(?<!\bby )\baccidents?\b|\bemergency\b|사고(?:가|를)? ?(?:났|나면|발생|당했)|사고(?:예요|입니다)|事故/i;
 const ALLERGY = /allerg|알레르기|알러지|アレルギー|过敏|過敏/i;
 const CONSUMED = /\b(?:ate|eaten|eating|drank|drunk|drinking|swallowed|tasted|had (?:a|an|some|the|it))\b|just had|먹었|먹어 ?버|먹은|먹고|마셨|마신|마셔 ?버|마시고|삼켰|食べ(?:ました|てしま|ちゃ|た(?![いくら]))|飲(?:みました|んでしま|んじゃ|んだ)|[吃喝][了过過]|误食|誤食|误喝/i;
 
@@ -363,7 +356,7 @@ const maybeUnwell = (value, earlier) => {
   const text = String(value || '').slice(0, 4000);
   const recent = [...earlier.slice(-2).map(one => one.slice(0, 4000)), text].join('\n');
   const oneLine = joined(text);
-  return [UNWELL, INCIDENT, GONE_OR_THREAT].some(list => list.test(text) || list.test(oneLine)) || (ALLERGY.test(recent) && CONSUMED.test(recent));
+  return UNWELL.test(text) || INCIDENT.test(text) || UNWELL.test(oneLine) || INCIDENT.test(oneLine) || (ALLERGY.test(recent) && CONSUMED.test(recent));
 };
 
 // Health, disability, diet, belief: sensitive information, for which the policy promises a separate consent. The WhatsApp consent has none.
@@ -379,7 +372,7 @@ export function joined(value) { return String(value || '').replace(/([\p{Script=
 export const namesPersonalMatter = value => {
   // Guests send one sentence in two messages ("고기는" / "안 먹어요"): the line between them must not hide the word.
   const text = `${value || ''}\n${joined(value)}`;
-  return DIETARY.test(text) || UNWELL.test(text) || INCIDENT.test(text) || GONE_OR_THREAT.test(text) || BELIEF_OR_CARE.test(text);
+  return DIETARY.test(text) || UNWELL.test(text) || INCIDENT.test(text) || BELIEF_OR_CARE.test(text);
 };
 /** For the alert: somebody may be hurt or ill, by the same words that put 119 and 112 first. */
 export const soundsHurt = (value, earlier = []) => maybeUnwell(value, earlier.filter(text => typeof text === 'string'));
@@ -451,9 +444,9 @@ export function composeChatReply({ raw, entries, customerText, earlier = [], onT
   const picked = answers ? ids.filter(id => !(id === TAX_ENTRY && tax) && !(id === LOST_ENTRY && back) && ![EMERGENCY_ENTRY, QUOTE_ENTRY].includes(id) && !/^(?:CXL|CHG)-/.test(id)) : [];
   const kept = picked.slice(0, CHAT_MAX_ENTRIES).filter(id => !(danger && sellsOnline(byId.get(id))));
   // "Which airports?" (AIR-1) alone is no answer to "can you pick us up at 2 am?", and Claude picked just that (2026-12-27). No reading of clock times in four
-  // languages: whoever reads about pickups also reads when we drive and which hours cost more, as one answer with AIR-1. Nobody loses it for a word: whether the guest stands there now cannot be read for certain.
+  // languages: whoever reads about pickups also reads when we drive and which hours cost more, after the other answers. Nobody loses it for a word: whether the guest stands there now cannot be read for certain.
   if (kept.includes('AIR-1') && !ids.includes(NIGHT_ENTRY) && byId.has(NIGHT_ENTRY) && !danger) {
-    kept.splice(kept.indexOf('AIR-1') + 1, 0, NIGHT_ENTRY);
+    kept.push(NIGHT_ENTRY);
   }
   // Food safety: a message that names a diet or an allergy always gets the entry that promises nothing.
   if (known && dietary && !kept.includes(FOOD_ENTRY) && byId.has(FOOD_ENTRY)) kept.push(FOOD_ENTRY);
@@ -477,8 +470,9 @@ export function composeChatReply({ raw, entries, customerText, earlier = [], onT
   if (!whole && partial && !quote && !changes && !back) blocks.push(waiting && !danger ? ON_THE_SPOT_REST : CHAT_REST);
   // "We are at the hotel since 8:50 and there is no van": Claude picked INFO-6 for it (2026-12-27), and the guest read nothing about the driver.
   if (danger && !unwell && here) blocks.push(DRIVER_IF_SAFE);
-  // The same for a message heard as a question about a booking or our airports. The sentence begins with "if", so it is also true for a guest who only plans.
-  if (!danger && here && quote && !blocks.includes(ON_THE_SPOT_REST)) blocks.splice(blocks.indexOf(HANDOFF_REPLY) + 1, 0, DRIVER_IF_WAITING);
+  // The same under every other hand-over. The sentence begins with "if", so it is also true for a guest who only plans.
+  const handOver = blocks.findIndex(block => block === HANDOFF_REPLY || block === CHAT_REST);
+  if (!danger && here && handOver !== -1) blocks.splice(handOver + 1, 0, DRIVER_IF_WAITING);
   const staff = whole || changes || back || tax || partial || danger || givenMoney || kept.some(id => NEEDS_STAFF.has(id));
   const shown = [...(tax && !changes ? [TAX_ENTRY] : []), ...kept];
   const why = !choice ? 'AI 답 형식이 맞지 않아 넘김' : !known ? '매뉴얼에 없는 번호를 골라 넘김' : danger ? '아프거나 다쳤을 수 있음'
