@@ -74,6 +74,7 @@ it.each([
   ['보통 예약', { status: 'CONFIRMED' }, true, 'steps'],
   ['전액 환불', { status: 'REFUNDED', closed: true }, false, 'canceled'],
   ['환불을 확인하는 중', { status: 'REFUND_UNKNOWN', closed: true }, false, ''],
+  ['환불됐다고 적혔지만 PayPal 에서 끝난 것을 아직 못 봄', { status: 'REFUNDED', refundPending: true, closed: true }, false, ''],
   ['환불이 실패함', { status: 'REFUND_FAILED', closed: true }, false, ''],
   ['일부만 환불해 운행하는 예약', { status: 'REFUNDED', refundPartial: true, closed: false }, true, 'steps'],
   ['덜 돌아간 환불(운행 안 함)은 취소라고 하지 않는다', { status: 'REFUNDED', refundPartial: true, closed: true }, false, ''],
