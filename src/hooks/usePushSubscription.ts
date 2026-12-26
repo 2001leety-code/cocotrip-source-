@@ -70,23 +70,30 @@ export function usePushSubscription() {
     } finally { setBusy(false); }
   }, [state, user, subscribe]);
 
+  /**
+   * 이 브라우저의 주소를 먼저 없앤다: 그때부터 알림이 오지 않는다. 기록은 지우지 못한다(firestore.rules 의 push_subscriptions 는
+   * 손님의 만들기와 고치기만 받고 지우기는 본인도 거부한다). 그래서 주소와 기기 이름이 없는 기록으로 덮고, 지우기는 서버가 한다(api/_send-push.js).
+   */
   const disable = useCallback(async (): Promise<boolean> => {
     if (!user?.uid) return false;
+    const { uid } = user;
     setBusy(true);
     try {
       const reg = await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.getSubscription();
-      if (sub) {
-        const subId = btoa((sub.toJSON() as { endpoint?: string }).endpoint || '').slice(-32);
-        const [{ doc, deleteDoc }, { db }] = await Promise.all([
+      if (!sub) return true;
+      const subId = btoa((sub.toJSON() as { endpoint?: string }).endpoint || '').slice(-32);
+      await sub.unsubscribe();
+      // 기다리지 않는다: 통신이 끊기면 쓰기가 끝나지 않는데, 알림은 이미 꺼졌다.
+      void (async () => {
+        const [{ doc, setDoc, serverTimestamp }, { db }] = await Promise.all([
           import('firebase/firestore'), import('@/lib/firebase.js'),
         ]);
-        await deleteDoc(doc(db, 'push_subscriptions', `${user.uid}_${subId}`));
-        await sub.unsubscribe();
-      }
+        await setDoc(doc(db, 'push_subscriptions', `${uid}_${subId}`), { uid, updatedAt: serverTimestamp() });
+      })().catch(() => console.error('[push] record not cleared'));
       return true;
-    } catch (err) {
-      console.error('[push] disable failed', err);
+    } catch {
+      console.error('[push] disable failed');
       return false;
     } finally { setBusy(false); }
   }, [user]);

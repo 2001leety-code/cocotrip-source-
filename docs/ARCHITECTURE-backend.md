@@ -192,7 +192,7 @@ Total `.js` files in `api/` root: **53** (excludes subdirs `_ai_core/`, `_shared
 | `tour_availability/{tourId}/dates/{YYYY-MM-DD}` | admin-write, public-read | `available` / `fully_booked` / `blackout`. |
 | `tours` | admin-write, public-read | Catalog. |
 | `users/{uid}` | owner | Subcollections: `plans`, `pointHistory`, `coupons`, `wishlist`, `itineraries`, `shareRewards`, `reviewRewards`. |
-| `push_subscriptions/{uid_subId}` | owner | VAPID Web Push for the site's own alerts. Dispatch alerts do not use it: their phones are kept on the invitation (`dispatch_members.phones`). |
+| `push_subscriptions/{uid_subId}` | owner | VAPID Web Push for the site's own alerts. The rules refuse deletes, the owner's too: turning alerts off unsubscribes the browser and overwrites the record without its address, and `_send-push.js` deletes it at the next send. Dispatch alerts do not use it: their phones are kept on the invitation (`dispatch_members.phones`). |
 | `earlybird/{docId}` | public-read | Counter. |
 | `reviews` | server-create, admin-mod | Public read. Schema validated in rules. |
 | `charter_inquiries` | public-create, admin-mod | "전세차량 견적 요청" email-scoped. |

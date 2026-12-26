@@ -87,6 +87,8 @@ export async function sendPushToUser(firestore, uid, payload) {
   const authFailedDocs = [];   // 401/403 — failedAttempts 카운터 누적, MAX 도달 시 삭제
   for (const docRef of snap.docs) {
     const data = docRef.data();
+    // 손님이 알림을 끈 기록이다(usePushSubscription 의 disable). 보낼 곳이 없으니 지우기만 한다.
+    if (!data.endpoint) { expiredDocs.push(docRef.ref); continue; }
     const sub = { endpoint: data.endpoint, keys: data.keys || {} };
     const r = await sendPush(sub, payload);
     results.push(r);
