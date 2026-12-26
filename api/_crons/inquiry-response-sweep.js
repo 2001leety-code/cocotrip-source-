@@ -21,14 +21,29 @@ import {
   retryApprovedInquiryResponse,
 } from '../_shared/inquiry-response-delivery.js';
 import {
+  automaticAckLimitReached,
   automaticallyAcknowledgeInquiry,
+  automaticInquiryAckEligibility,
   isUnverifiedGuestInquiry,
   recoverStaleAutomaticInquiryAck,
   retryAutomaticInquiryAck,
+  timestampToMs,
 } from '../_shared/inquiry-auto-ack.js';
+import { channelOpen, writtenSinceOpen } from '../_shared/auto-reply-center.js';
+import { prepareInquiryAnswer } from '../_shared/inquiry-auto-answer.js';
 import { getFailClosedRuntimeFlag } from '../_shared/runtime-flags.js';
 
 const DEFAULT_BATCH = 3;
+
+// Own daily ledger, like the other channels.
+async function createInquiryModel(config) {
+  const { createLlmModel, resolveLlmApiKey } = await import('../_shared/llm/index.js');
+  return createLlmModel(config, { role: 'chat', stage: 'inquiry-auto', apiKey: resolveLlmApiKey('chat'), timeoutMs: 8_000, ledger: 'inquiry' });
+}
+function recordInquiryUsage(model, result) {
+  import('../_shared/apiUsageRecorder.js').then((m) => m.recordUsageFromResponse('chat', model.modelId, result.response)).catch(() => {});
+}
+
 const AUTO_ACK_SAFE_SKIP_CODES = new Set([
   'ALREADY_ACKNOWLEDGED',
   'INQUIRY_CLOSED',
@@ -121,6 +136,19 @@ export async function inquiryResponseSweepTask(options = {}) {
     && runtimeAutoAckEnabled;
   // 로그인하지 않은 손님께도 보내기. 위 스위치와 환경변수가 모두 통과했을 때만 읽는다(읽기 실패 = 꺼짐).
   const includeGuests = autoAckEnabled && await getFailClosedRuntimeFlag(db, 'inquiry_ack_all_guests_enabled');
+  // 문의 속 질문의 매뉴얼 답을 접수 메일에 함께 넣기(inquiry-auto-answer.js). 꺼짐·실패 = 지금까지의 접수 메일 그대로.
+  // 스위치는 문의마다, AI 를 부르기 전과 보내기 직전에 다시 읽는다. 처리방침 시행일 전에 쓴 글은 읽지 않는다.
+  const answerOpen = () => channelOpen(db, 'inquiry', now);
+  const prepareAnswer = async (doc) => {
+    // Everything stands inside the try: a read that fails here leaves out this one answer, never this receipt or the ones after it.
+    try {
+      const data = doc.data() || {};
+      if (data.recipientVerifiedForAutoAck !== true || !writtenSinceOpen('inquiry', timestampToMs(data.createdAt))
+        || !automaticInquiryAckEligibility(data, { gateEnabled: true, now, activationAtMs, maxAgeMs, dailyCap, includeGuests }).ok) return;
+      if (!await answerOpen() || await automaticAckLimitReached(db, data, { now, dailyCap, includeGuests })) return;
+      await prepareInquiryAnswer({ db, inquiryId: doc.id, data, now, createModel: options.createModel || createInquiryModel, recordUsage: recordInquiryUsage });
+    } catch { console.warn('[inquiry-auto-answer] failed'); } // Never the error itself: it can quote the guest.
+  };
   const result = {
     ok: true,
     disabled: !workerEnabled && !autoAckEnabled,
@@ -207,6 +235,7 @@ export async function inquiryResponseSweepTask(options = {}) {
           maxAgeMs,
           dailyCap,
           includeGuests,
+          answerOpen,
           send: options.send,
         });
         accountAutomaticResult(result, automatic);
@@ -222,6 +251,7 @@ export async function inquiryResponseSweepTask(options = {}) {
       for (const doc of recentSnap.docs) {
         if (result.autoSent + result.autoDeferred + result.needsOperator >= limit) break;
         result.autoAttempted += 1;
+        await prepareAnswer(doc);
         const automatic = await automaticallyAcknowledgeInquiry(db, doc.id, {
           gateEnabled: true,
           now,
@@ -229,6 +259,7 @@ export async function inquiryResponseSweepTask(options = {}) {
           maxAgeMs,
           dailyCap,
           includeGuests,
+          answerOpen,
           send: options.send,
         });
         accountAutomaticResult(result, automatic);
@@ -294,17 +325,17 @@ export async function inquiryResponseSweepTask(options = {}) {
   return result;
 }
 
-/** WhatsApp questions whose automatic reply stopped half way. Never changes the result of the inquiry worker. */
+/** Questions of every channel (auto-reply-center.js) whose automatic reply stopped half way. Never changes the result of the inquiry worker. */
 export async function whatsappAutoReplyWatch({ db = initAdminDb('whatsapp-auto-reply-watch'), notify, now = Date.now } = {}) {
   if (!db) return { ok: false, code: 'DB_UNAVAILABLE' };
   // On its own: an alert that fails must not keep words longer than the policy says.
-  const cleaned = await import('../_shared/whatsapp-auto-reply.js').then(m => m.clearUnsentReplies({ db, now }))
+  const cleaned = await import('../_shared/auto-reply-center.js').then(m => m.clearUnsentReplies({ db, now }))
     .catch(() => { console.error('[whatsapp-auto-reply-watch] clean-up failed'); return null; });
   try {
-    const { alertStuckAutoReplies, buildAutoReplyAlert } = await import('../_shared/whatsapp-auto-reply.js');
-    const send = notify || (await import('../_shared/operator-alerts.js')).notifyOperator.bind(null, 'whatsapp-inbox');
-    const result = await alertStuckAutoReplies({ db, now, alert: async (reason, { count }) => {
-      const receipt = await send(buildAutoReplyAlert({ reason, count, deadline: '', adminUrl: 'https://cocotripkr.com/admin/ai-center' }));
+    const { AUTO_CHANNELS, alertStuckAutoReplies, buildAutoReplyAlert } = await import('../_shared/auto-reply-center.js');
+    const send = notify || (await import('../_shared/operator-alerts.js')).notifyOperator;
+    const result = await alertStuckAutoReplies({ db, now, alert: async (reason, { count, channel }) => {
+      const receipt = await send(AUTO_CHANNELS[channel].alertCategory, buildAutoReplyAlert({ reason, count, channel, deadline: '', adminUrl: 'https://cocotripkr.com/admin/ai-center' }));
       return receipt?.ok === true;
     } });
     return { ok: cleaned !== null && (result.stuck === 0 || result.alerted), ...result, cleared: cleaned ? cleaned.cleared : 0 };

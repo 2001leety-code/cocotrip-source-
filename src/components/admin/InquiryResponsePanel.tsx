@@ -46,6 +46,7 @@ interface Props {
   email?: string | null;
   workflow?: InquiryResponseWorkflow | null;
   ackWorkflow?: InquiryAckWorkflow | null;
+  autoAnswer?: { textKo?: string; text?: string } | null;
   getIdToken: () => Promise<string>;
   /** DEV 하네스 전용. 운영 빌드에서는 전달돼도 무시하고 인증 API만 사용한다. */
   devActionHandler?: InquiryResponseDevActionHandler;
@@ -119,7 +120,7 @@ export default function InquiryResponsePanel(props: Props) {
   return <InquiryResponsePanelState key={workflowVersion} {...props} />;
 }
 
-function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, getIdToken, devActionHandler }: Props) {
+function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, autoAnswer, getIdToken, devActionHandler }: Props) {
   const subjectId = useId();
   const bodyId = useId();
   const initialResponse = visibleResponse(workflow);
@@ -302,13 +303,24 @@ function InquiryResponsePanelState({ inquiryId, email, workflow, ackWorkflow, ge
           </div>
           <p className="mt-1 text-xs leading-5 opacity-80">
             {ackWorkflow.deliveryStatus === 'sent'
-              ? '접수 확인만 발송했습니다. 최종 견적·상담 답변은 아래에서 별도로 검토해 보내야 합니다.'
+              ? autoAnswer?.textKo
+                ? '접수 확인과 아래 안내를 한 통으로 보냈습니다. 최종 견적·상담 답변은 따로 보내야 합니다.'
+                : '접수 확인만 발송했습니다. 최종 견적·상담 답변은 아래에서 별도로 검토해 보내야 합니다.'
               : ackWorkflow.deliveryStatus === 'outcome_unknown'
                 ? '접수 확인 메일의 결과만 불명확합니다. 최종 답변 완료로 처리되지 않았으며 자동 재발송도 하지 않습니다.'
                 : ackWorkflow.deliveryStatus === 'manual_required'
                   ? '자동 접수 확인은 중단됐습니다. 문의 내용과 연락처를 확인해 직접 처리하세요.'
                   : '최종 견적·상담 답변 상태와는 별도로 관리됩니다.'}
           </p>
+          {autoAnswer?.textKo && ['sent', 'sending', 'outcome_unknown'].includes(ackWorkflow.deliveryStatus) && (
+            <div className="mt-2 border-t border-white/15 pt-2 text-[13px] leading-6">
+              <p className="font-semibold">접수 메일에 함께 넣은 안내 (한국어 뜻)</p>
+              <p className="whitespace-pre-wrap break-words">{autoAnswer.textKo}</p>
+              {autoAnswer.text && autoAnswer.text !== autoAnswer.textKo && (
+                <p className="mt-2 whitespace-pre-wrap break-words border-l-2 border-white/20 pl-3 opacity-80">{autoAnswer.text}</p>
+              )}
+            </div>
+          )}
           {ackWorkflow.lastDeliveryErrorCode && (
             <p className="mt-1 break-words text-xs opacity-70">코드: {ackWorkflow.lastDeliveryErrorCode}</p>
           )}

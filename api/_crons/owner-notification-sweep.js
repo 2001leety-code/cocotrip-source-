@@ -1,4 +1,4 @@
-import { answeredWithoutStaff } from '../_shared/whatsapp-auto-reply.js';
+import { answeredWithoutStaff } from '../_shared/auto-reply-center.js';
 import { randomUUID } from 'node:crypto';
 import { logger } from '../_shared/log.js';
 import { ownerSweepDiagnostic } from '../_shared/owner-notification-diagnostics.js';
@@ -8,8 +8,8 @@ import {
   OWNER_ROTATING_SOURCES, OWNER_SOURCES, OWNER_STANDALONE_SOURCES, eventFromSource, previousOwnerDevices, standaloneStartMs, isOwnerSourceCandidate, isOwnerSourceId, openOwnerCursor, readOwnerNotificationConfig,
   sealOwnerCursor, sourceTime, timeAtMs, timeToMs, ownerHash,
 } from '../_shared/owner-notification-policy.js';
-import { companyGmailInboxConfigForAccount, readCompanyGmailInboxConfigs } from '../_shared/company-gmail-inbox-registry.js';
-import { readWhatsAppInboxConfig } from '../_shared/whatsapp-inbox.js';
+import { externalInboxConfigs } from '../_shared/adminExternalInboxRead.js';
+import { companyGmailInboxConfigForAccount } from '../_shared/company-gmail-inbox-registry.js';
 import { WHATSAPP_SESSIONS_COLLECTION, sessionDocId, validSupportSender } from '../_shared/whatsapp-support-sessions.js';
 import { INBOX_CASES_COLLECTION, inboxCaseAllowsRead, inboxCaseId, validInboxCase } from '../_shared/external-inbox-retention.js';
 import {
@@ -63,7 +63,7 @@ function activeWhatsAppSession(session, accountId, sourceAtMs, nowMs) {
 /** No message text, sender, subject or contact record is returned or queued. */
 export async function externalInboxEventAllowed(db, id, data, nowMs, configs) {
   const config = data.channel === 'email'
-    ? companyGmailInboxConfigForAccount(configs, data.accountId) : configs.whatsapp;
+    ? companyGmailInboxConfigForAccount(configs, data.accountId) : configs[data.channel];
   if (!config?.ready || data.accountId !== config.accountId || data.sourceAtMs < config.captureStartAtMs
     || !Number.isSafeInteger(nowMs) || !Number.isSafeInteger(data.receivedAtMs)
     || data.sourceAtMs > data.receivedAtMs || data.receivedAtMs > nowMs) return false;
@@ -80,7 +80,11 @@ export async function externalInboxEventAllowed(db, id, data, nowMs, configs) {
     }
     if (!inboxCaseAllowsRead(record.data(), data.caseId, nowMs, data)) return false;
   } else if (data.retentionPolicyVersion !== undefined || data.expiresAtMs <= nowMs) return false;
-  if (data.channel !== 'whatsapp') return data.channel === 'email';
+  if (data.channel === 'email' || data.channel === 'instagram') {
+    // The bot answered it and nobody has to do anything. Not readable = tell the operator: a mail must not go unnoticed.
+    return !await answeredWithoutStaff(db, id).catch(() => false);
+  }
+  if (data.channel !== 'whatsapp') return false;
   if (data.whatsappPolicyVersion !== 1 || typeof data.whatsappSessionId !== 'string') return false;
   if (data.retentionPolicyVersion === 2 && (!validSupportSender(data.providerThreadId)
     || data.whatsappSessionId !== sessionDocId(data.accountId, data.providerThreadId))) return false;
@@ -183,8 +187,8 @@ export async function ownerNotificationSweepTask(options = {}) {
     services = await (options.loadServices || loadServices)();
     const { db } = services;
     phase = 'INBOX_CONFIGURATION';
-    const externalInboxConfigs = { ...readCompanyGmailInboxConfigs(options.env || process.env, started),
-      whatsapp: readWhatsAppInboxConfig(options.env || process.env, started) };
+    // The same list as the admin inbox: a channel missing here would lose its push without a word.
+    const inboxConfigs = externalInboxConfigs(options.env || process.env, started);
     phase = 'DEVICE';
     const selected = await readOwnerDevice(services, config);
     if (!selected) return { ok: false, enabled: true, code: 'OWNER_DEVICE_REQUIRED', phase };
@@ -231,7 +235,7 @@ export async function ownerNotificationSweepTask(options = {}) {
             let event = eventFromSource(spec.name, doc.id, data);
             if (event && spec.standalone) event = { ...event, occurredAtMs: timeToMs(time) };
             if (event && spec.name === 'external_inbox_messages') {
-              const allowed = await externalInboxEventAllowed(db, doc.id, data, now(), externalInboxConfigs);
+              const allowed = await externalInboxEventAllowed(db, doc.id, data, now(), inboxConfigs);
               if (!allowed) event = null;
             }
             // A new confirmed mirror of a pre-activation pending booking is not a new reservation.
