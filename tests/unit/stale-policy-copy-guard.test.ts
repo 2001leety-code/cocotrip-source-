@@ -17,6 +17,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { NOTES } from '../../src/components/tours/refundPolicyData';
+import { cancelEmailHtml } from '../../api/_booking-templates.js';
+import { REFUND_DAYS } from '../../src/lib/refundDays.js';
 
 const root = process.cwd();
 const read = (rel: string) => readFileSync(join(root, rel), 'utf8');
@@ -85,15 +87,18 @@ describe('환불 처리 소요일 — 정책표·모달·이메일이 같은 값
 
   it('mbCancelConfirm (4개 로케일) 이 모두 7~10 을 포함한다 (3~5 잔존 금지)', () => {
     for (const lang of LOCALE_LANGS) {
-      const text = locale(lang).charterWizard?.mbCancelConfirm || locale(lang).mbCancelConfirm;
+      const text = String(locale(lang).charterWizard?.mbCancelConfirm || locale(lang).mbCancelConfirm)
+        .replace('{min}', String(REFUND_DAYS.min)).replace('{max}', String(REFUND_DAYS.max)); // 2026-12-26: 날수는 refundDays.js 한 곳에서 온다
       expect(text, `${lang} mbCancelConfirm`).toMatch(SEVEN_TO_TEN);
       expect(text).not.toMatch(/3[~〜-]5/);
     }
   });
 
   it('api/_booking-templates.js cancelEmailHtml 이 7~10 을 포함한다 (3~5 잔존 금지)', () => {
-    const src = read('api/_booking-templates.js');
-    expect(src).toMatch(SEVEN_TO_TEN);
-    expect(src).not.toMatch(/3[~-]5/);
+    for (const lang of ['ko', 'en']) {
+      const html = cancelEmailHtml({ bookingRef: 'CT-1', productType: 'charter', tourDate: '2027-01-02', paxCount: 2, refundUSD: '100.00', refundPercent: 100, lang });
+      expect(html).toMatch(SEVEN_TO_TEN);
+      expect(html).not.toMatch(/3[~-]5/);
+    }
   });
 });
