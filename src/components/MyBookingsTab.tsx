@@ -37,6 +37,12 @@ interface Booking {
   createdAt: unknown;
   canceledAt: unknown;
   refundedAmount: number;
+  /** PayPal 이 아직 처리 중 — "환불됨"으로 보이지 않는다. 옛 응답엔 없음. */
+  refundPending?: boolean;
+  /** 일부만 돌려드린 예약. 옛 응답엔 없음. */
+  refundPartial?: boolean;
+  /** 취소·전액 환불됐거나 환불을 확인하는 중 — 바우처 단추와 진행 단계를 보이지 않는다. */
+  closed?: boolean;
   canRefund: boolean;
   canModify: boolean;
   /** false = 날짜는 온라인으로 못 옮긴다(좌석 기록 없음) — 문의 안내. 옛 응답엔 없음 = 단추. */
@@ -207,8 +213,13 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
       });
       const json = await res.json();
       if (json.ok) await load();
-      else {
+      else if (res.status === 202) {
+        // 환불을 요청했고 결과를 확인하는 중 — 실패가 아니다. 다시 누르지 않게 최신 상태(처리 중)를 보여 준다.
+        toast(translations[language].bookingManage.bmResultPending);
+        await load();
+      } else {
         toast.error(json.code === 'NO_REFUND' ? refundClosedText
+          : json.code === 'REFUND_DELAYED' ? translations[language].bookingManage.bmRefundDelayedNote
           : json.code === 'BOOKING_CHANGED' ? translations[language].bookingDateChange.bdcErrChanged : json.error || 'Error');
         if (res.status === 409) await load(); // 서버가 거절한 까닭(기한 지남·이미 처리됨)에 맞는 최신 상태
       }
@@ -278,7 +289,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
           <div className="flex items-start justify-between gap-3 mb-2">
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 mb-1">
-                <StatusBadge status={b.status} i18n={i18n} />
+                <StatusBadge status={b.status} partial={b.refundPartial} pending={b.refundPending} i18n={i18n} copy={translations[language].bookingManage} />
                 <span className="text-[11px] text-white/55 font-mono">{b.bookingRef}</span>
               </div>
               <p className="text-white text-sm font-medium customer-booking-card-title">{bookingService(b.productType, language, prettyProductLabel(b.productType, language))}</p>
@@ -317,10 +328,13 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
                   {b.canRefund && <span className="text-emerald-400/70 ml-1">{i18n.mbRefundBadge(b.refundPercent)}</span>}
                 </p>
               )}
-              {b.status === 'CANCELED' && b.refundedAmount > 0 && (
+              {['CANCELED', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(b.status) && (b.refundPending || b.refundedAmount > 0) && (
                 <p className="text-white/55 text-[11px] mt-1.5">
-                  {i18n.mbRefundedAmount} ₩{b.refundedAmount.toLocaleString('ko-KR')}
+                  {b.refundPending ? translations[language].bookingManage.bmRefundProcessing : `${i18n.mbRefundedAmount} ₩${b.refundedAmount.toLocaleString('ko-KR')}`}
                 </p>
+              )}
+              {b.status === 'REFUND_FAILED' && (
+                <p className="text-red-300 text-[11px] mt-1.5">{translations[language].bookingManage.bmRefundDelayedNote}</p>
               )}
             </div>
             <div className="shrink-0 text-right">
@@ -651,7 +665,8 @@ function BookingDetailModal({
     return parts.length ? parts.join(' · ') : '-';
   })();
 
-  const isCanceled = booking.status === 'CANCELED';
+  const closed = booking.status === 'CANCELED' || booking.closed === true;
+  const isCanceled = booking.status === 'CANCELED' || (closed && booking.status === 'REFUNDED' && !booking.refundPartial && !booking.refundPending); // 확인 중이면 아직 취소라고 하지 않는다
   const isCompleted = booking.status === 'COMPLETED';
   const readOnly = !!booking.cartReadOnly;
   const showCancelBtn = !readOnly && booking.status === 'CONFIRMED' && booking.canRefund;
@@ -662,7 +677,7 @@ function BookingDetailModal({
   // PR #418 (Audit W-C2): query userEmail 매칭 → Authorization Bearer 로 전환.
   // 직접 <a href> 다운로드 시 헤더 못 보내므로 fetch+blob 패턴 (authDownload).
   const isAiPlanner = (booking.productType || '').toString().startsWith('ai-planner');
-  const showVoucherBtn = !readOnly && !isCanceled && !isAiPlanner;
+  const showVoucherBtn = !readOnly && !closed && !isAiPlanner;
   const [voucherDownloading, setVoucherDownloading] = useState(false);
   const handleVoucherDownload = async () => {
     if (voucherDownloading) return;
@@ -723,15 +738,15 @@ function BookingDetailModal({
 
         <div className="p-5 space-y-2.5 text-sm overflow-y-auto">
           <DetailRow label={fallback.bookingRef} value={<code className="text-[#C4956A] font-mono text-xs">{booking.bookingRef}</code>} />
-          <DetailRow label={translations[language].bookingManage.bmStatus} value={<StatusBadge status={booking.status} i18n={i18n} />} />
+          <DetailRow label={translations[language].bookingManage.bmStatus} value={<StatusBadge status={booking.status} partial={booking.refundPartial} pending={booking.refundPending} i18n={i18n} copy={translations[language].bookingManage} />} />
           {/* 예약 진행 타임라인 (가이드 P10) — b.status 실값 기반. 조작된 시각·단계 없음. */}
-          <div className="pt-0.5 pb-1">
+          {(isCanceled || !closed) && <div className="pt-0.5 pb-1">
             <BookingStatusTimeline
-              status={booking.status}
+              status={isCanceled ? 'CANCELED' : booking.status}
               language={language}
               labels={{ confirmed: i18n.statusConfirmed, completed: i18n.statusCompleted, canceled: i18n.statusCanceled }}
             />
-          </div>
+          </div>}
           <DetailRow label={fallback.service} value={bookingService(booking.productType, language, prettyProductLabel(booking.productType, language))} />
           <DetailRow label={fallback.date} value={[booking.tourDate, bookingDisplayTime(booking.displayPickupTime)].filter(Boolean).join(' ') || '-'} />
           {/* 서울 나이트투어 = 손님 호텔 픽업이 아니라 집합 장소(src/lib/meetingPoint.ts). 호텔 칸이 비어도 보인다. */}
@@ -754,12 +769,15 @@ function BookingDetailModal({
           {booking.airport?.terminal && <DetailRow label={fallback.terminal} value={booking.airport.terminal} />}
           {booking.airport?.flightNumber && <DetailRow label={fallback.flight} value={booking.airport.flightNumber} />}
           {booking.airport && Boolean(lug.small || lug.medium || lug.large) && <DetailRow label={fallback.luggage} value={luggageStr} />}
-          {booking.status === 'CANCELED' && booking.refundedAmount > 0 && (
-            <DetailRow label={i18n.mbRefundedAmount} value={`₩${booking.refundedAmount.toLocaleString('ko-KR')}`} />
+          {['CANCELED', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(booking.status) && (booking.refundPending || booking.refundedAmount > 0) && (
+            <DetailRow label={booking.refundPending ? translations[language].bookingManage.bmRefund : i18n.mbRefundedAmount} value={booking.refundPending ? translations[language].bookingManage.bmRefundProcessing : `₩${booking.refundedAmount.toLocaleString('ko-KR')}`} />
           )}
 
           {/* 환불 정책 메시지 */}
           <div className="pt-3 mt-2 border-t border-white/5">
+            {booking.status === 'REFUND_FAILED' && (
+              <p className="text-red-300 text-xs">{translations[language].bookingManage.bmRefundDelayedNote}</p>
+            )}
             {isCanceled && (
               <p className="text-red-300/80 text-xs">{fallback.canceledNote}</p>
             )}
@@ -870,12 +888,20 @@ function DetailRow({ label, value }: { label: string; value: React.ReactNode }) 
   );
 }
 
-function StatusBadge({ status, i18n }: { status: string; i18n: ReturnType<typeof getWizardI18n> }) {
+function StatusBadge({ status, partial, pending, i18n, copy }: { status: string; partial?: boolean; pending?: boolean; i18n: ReturnType<typeof getWizardI18n>; copy: { bmStatusProcessing: string; bmStatusRefundDelayed: string; bmStatusPartlyRefunded: string } }) {
+  const waiting = { label: copy.bmStatusProcessing, color: 'text-amber-300', bg: 'bg-amber-500/10 border-amber-500/25' };
   const map: Record<string, { label: string; color: string; bg: string }> = {
     CONFIRMED: { label: i18n.statusConfirmed, color: 'text-emerald-300', bg: 'bg-emerald-500/10 border-emerald-500/25' },
     MODIFIED:  { label: i18n.statusModified,  color: 'text-amber-300',   bg: 'bg-amber-500/10 border-amber-500/25' },
-    CANCELED:  { label: i18n.statusCanceled,  color: 'text-red-300',     bg: 'bg-red-500/10 border-red-500/25' },
+    CANCELED: { label: partial ? copy.bmStatusPartlyRefunded : i18n.statusCanceled, color: 'text-red-300', bg: 'bg-red-500/10 border-red-500/25' },
+    // 관리자·PayPal 쪽에서 환불한 예약. 일부만 돌려드렸으면 "취소됨"이 아니다.
+    PARTIALLY_REFUNDED: pending ? waiting : { label: copy.bmStatusPartlyRefunded, color: 'text-amber-300', bg: 'bg-amber-500/10 border-amber-500/25' },
+    REFUNDED: pending ? waiting : { label: partial ? copy.bmStatusPartlyRefunded : i18n.statusCanceled, color: 'text-red-300', bg: 'bg-red-500/10 border-red-500/25' },
     COMPLETED: { label: i18n.statusCompleted, color: 'text-white/60',    bg: 'bg-white/5 border-white/10' },
+    // 환불 결과를 확인하는 중 — 영어 코드 이름을 손님에게 보이지 않는다.
+    CANCELING: waiting, REFUND_UNKNOWN: waiting,
+    // 환불이 실패했다 — "처리 중"이라고 하면 손님이 끝없이 기다린다. 운영자에게는 알림이 갔다.
+    REFUND_FAILED: { label: copy.bmStatusRefundDelayed, color: 'text-red-300', bg: 'bg-red-500/10 border-red-500/25' },
   };
   const entry = map[status] ?? { label: status, color: 'text-white/50', bg: 'bg-white/5 border-white/10' };
   return (

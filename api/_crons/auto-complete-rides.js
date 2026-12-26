@@ -57,7 +57,7 @@ export function tripLastDay(b, order) {
 
 /** 아직 끝나지 않은 환불이나 자리 확인. */
 const hasOpenMark = (b) => b.refundOpen === true || b.seatUnconfirmed === true || b.checksPending === true
-  || !!b.refundUnknownAt || (b.refundRequest || {}).odd === true || dispatchRefusal(null, b) !== '';
+  || !!b.refundUnknownAt || !!b.manualRefundSent || (b.refundRequest || {}).odd === true || dispatchRefusal(null, b) !== '';
 
 /** 예약만 보고 아는 까닭. 빈 글자면 날짜와 기사를 더 본다. */
 function leaveAlone(id, b) {

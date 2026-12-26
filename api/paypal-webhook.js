@@ -825,6 +825,7 @@ export default async function handler(req, res) {
         bookingRef,
         paypalTransactionId: paypalTxId,
         source: 'webhook',
+        receivedUSD: String(currency).toUpperCase() === 'USD' ? amountUSD : null,
       });
       if (!result.ok) {
         await logWebhookEvent({
@@ -1014,6 +1015,7 @@ export default async function handler(req, res) {
         // 🔴 검증에 실제로 통과한 PayPal 환경. 예약 문서의 환경과 다르면 원장이 격리한다.
         webhookEnvironment: verifiedEnvironment,
         refundCurrency,
+        refundStatus: String(event?.resource?.status || '').toUpperCase(),
       });
 
       // 2026-10-21 (review item C): proof-only reinforcement on the bookings doc — an earlier run of this event may

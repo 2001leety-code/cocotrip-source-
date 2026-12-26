@@ -114,7 +114,7 @@ export function buildSharedTourLines(bookingDocs = [], dayISOs = []) {
  */
 export function buildMessage(agg, rate, marketing, decisions, apiCost, failedSections, ops, extra) {
   const { revenue, trends, byProduct, aiPlanner, newUsers, errors, customer, window } = agg;
-  const { trips = [], sharedTourLines = [], todoGroups = [], draftCount = 0 } = extra || {};
+  const { trips = [], sharedTourLines = [], todoGroups = [], draftCount = 0, openRefunds = 0 } = extra || {};
   const failed = [...(failedSections || [])];
   // 방문자 통계: 키를 아예 안 넣은 상태(not_configured)는 매일 알릴 일이 아니다. 그 밖의 실패만 알린다.
   if (!marketing || (marketing.skipped && marketing.reason !== 'not_configured')) failed.push('방문자 통계');
@@ -168,6 +168,7 @@ export function buildMessage(agg, rate, marketing, decisions, apiCost, failedSec
 
   // 📌 챙길 일 (건수만 — 건별 목록은 /admin/decisions)
   const todo = todoGroups.map((g) => `  · ${esc(g.label)} <b>${g.count}건</b>`);
+  if (openRefunds > 0) todo.unshift(`  · 아직 끝나지 않은 환불 <b>${openRefunds}건</b>`);
   let decisionLink = todoGroups.length > 0;
   if (decisions && decisions.total > 0) {
     const opsTotal = Number(decisions.opsTotal) || 0;
@@ -227,7 +228,7 @@ export async function morningBriefingTask(options = {}) {
   // 📒 지난달 장부 — 1일과 8일에만 읽는다. 다른 조회와 같이 시작하고, 오류가 나거나 느려도 나머지 요약은 그대로 간다.
   const booksRead = monthlyBooksForBriefing(db, todayISO);
 
-  const [bk, pl, us, er, cs, dq, au, tb, tm, td, st] = await Promise.allSettled([
+  const [bk, pl, us, er, cs, dq, au, tb, tm, td, st, rf] = await Promise.allSettled([
     db.collection('bookings').where('createdAt', '>=', sinceTrend).get(),                                  // 추세용 ~한달치
     db.collection('plans').where('createdAtMs', '>=', yStartMs).where('createdAtMs', '<', todayStartMs).get(),
     db.collection('users').where('createdAt', '>=', sinceY).where('createdAt', '<', untilY).get(),
@@ -239,6 +240,7 @@ export async function morningBriefingTask(options = {}) {
     db.collection('mood_bookings').where('date', '==', todayISO).get(),                                     // 🚐 MOOD 오늘
     collectOperatorTodo(db),                                                                               // 📌 챙길 일
     db.collection('bookings').where('tourDate', 'in', nextDays).get(),                                      // 🌙 같이 타는 투어 인원(단일 필드 = 색인 불필요)
+    db.collection('bookings').where('refundOpen', '==', true).get(),                                        // 환불 스윕이 멈춰도 아침엔 보이게
   ]);
 
   const failed = [];
@@ -269,6 +271,7 @@ export async function morningBriefingTask(options = {}) {
     sharedTourLines: buildSharedTourLines(docs(st, '야경 투어 인원'), nextDays),
     todoGroups: [],
     draftCount: pendingDocs.length - decisionDocs.length,
+    openRefunds: docs(rf, '끝나지 않은 환불').filter((b) => now.getTime() - Number((b.refundRequest || {}).requestedAtMs || 0) > 1_200_000).length,
   };
   if (td.status === 'fulfilled') {
     extra.todoGroups = groupOperatorTodo(td.value.data);

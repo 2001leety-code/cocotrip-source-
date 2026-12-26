@@ -25,6 +25,7 @@ import { escapeHtml } from '../_shared/escape.js';
 import { customerServiceLabel } from '../_shared/customer-labels.js';
 import { customerPickupLabel } from '../_shared/place-labels.js';
 import { isMeetingPointBooking, MEETING_POINT } from '../_shared/booking-details.js';
+import { asGuestSees } from '../_shared/refund-request.js';
 import { isCancelledByAdmin } from '../_shared/admin-cancelled.js';
 import { sendHandEnteredReminders } from '../_shared/manual-booking-reminder.js';
 
@@ -325,7 +326,7 @@ const refundReminderTask = async (dryRun = false) => {
     if (isCancelledByAdmin(b)) { cancelledCount++; continue; } // 관리자 캘린더에서 취소한 예약에는 보내지 않는다
     matched.push({ id: doc.id, ref: b.bookingRef, email: b.payerEmail, sent: !!b.freeCancelReminderSent });
 
-    if (b.freeCancelReminderSent) {
+    if (b.freeCancelReminderSent || asGuestSees(b).status !== 'CONFIRMED') { // 취소를 눌러 두고 기다리는 손님에게 "아직 취소할 수 있다"고 하지 않는다
       skippedCount++;
       continue;
     }
@@ -340,7 +341,7 @@ const refundReminderTask = async (dryRun = false) => {
       // 앞 손님들께 보내는 사이 취소·변경됐을 수 있다. 보내기 바로 전에 다시 읽는다.
       const now = await doc.ref.get();
       b = (now.exists && now.data()) || {};
-      if (b.status !== 'CONFIRMED' || b.tourDate !== target || isCancelledByAdmin(b)) { cancelledCount++; continue; }
+      if (asGuestSees(b).status !== 'CONFIRMED' || b.tourDate !== target || isCancelledByAdmin(b)) { cancelledCount++; continue; }
       if (b.freeCancelReminderSent || !b.payerEmail) { skippedCount++; continue; }
       // 2026-12-13: 결제 때 저장한 손님 화면 언어가 먼저(없을 때만 이름·메일로 짐작).
       const lang = ['ko', 'en', 'ja', 'zh'].includes(b.language) ? b.language : detectLanguage(b.payerEmail, b.payerName || '');
