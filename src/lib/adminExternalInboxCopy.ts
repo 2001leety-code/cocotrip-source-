@@ -50,7 +50,7 @@ export const adminExternalInboxCopy = {
     botReplyStatus: {
       sent: "봇이 보냈습니다.",
       pending: "봇이 답하는 중입니다.",
-      unknown: "봇의 답장이 나갔는지 확인하지 못했습니다. WhatsApp이나 메일의 보낸 글에서 확인해 주세요.",
+      unknown: "봇의 답장이 나갔는지 확인하지 못했습니다. WhatsApp, 메일, 인스타그램 앱의 보낸 글에서 확인해 주세요.",
       handed: "봇이 답하지 않았습니다. 직접 답장해 주세요.",
     },
     instagramReply: "답장은 인스타그램 앱에서 보내 주세요. 앱에서 답하시면 그 대화에서는 봇이 24시간 동안 답하지 않습니다.",
@@ -158,7 +158,7 @@ export const adminExternalInboxCopy = {
     botReplyStatus: {
       sent: "Sent by the bot.",
       pending: "The bot is answering.",
-      unknown: "It is not certain that the bot's reply went out. Please check the sent messages in WhatsApp or the mailbox.",
+      unknown: "It is not certain that the bot's reply went out. Please check the sent messages in WhatsApp, the mailbox or the Instagram app.",
       handed: "The bot did not answer. Please reply yourself.",
     },
     instagramReply: "Please reply in the Instagram app. After you do, the bot keeps out of that conversation for 24 hours.",
@@ -266,7 +266,7 @@ export const adminExternalInboxCopy = {
     botReplyStatus: {
       sent: "ボットが送信しました。",
       pending: "ボットが返信中です。",
-      unknown: "ボットの返信が送られたか確認できませんでした。WhatsAppまたはメールの送信済みでご確認ください。",
+      unknown: "ボットの返信が送られたか確認できませんでした。WhatsApp、メール、Instagramアプリの送信済みでご確認ください。",
       handed: "ボットは返信していません。直接返信してください。",
     },
     instagramReply: "返信はInstagramアプリからお送りください。アプリで返信すると、その会話ではボットが24時間返信しません。",
@@ -370,7 +370,7 @@ export const adminExternalInboxCopy = {
     botReplyStatus: {
       sent: "已由机器人发送。",
       pending: "机器人正在回复。",
-      unknown: "无法确认机器人的回复是否已发出，请在WhatsApp或邮箱的已发送内容中查看。",
+      unknown: "无法确认机器人的回复是否已发出，请在WhatsApp、邮箱或Instagram应用的已发送内容中查看。",
       handed: "机器人没有回复，请直接回复。",
     },
     instagramReply: "请在Instagram应用中回复。您回复后，机器人在24小时内不会回复该对话。",

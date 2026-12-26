@@ -8,8 +8,8 @@ import {
   OWNER_ROTATING_SOURCES, OWNER_SOURCES, OWNER_STANDALONE_SOURCES, eventFromSource, previousOwnerDevices, standaloneStartMs, isOwnerSourceCandidate, isOwnerSourceId, openOwnerCursor, readOwnerNotificationConfig,
   sealOwnerCursor, sourceTime, timeAtMs, timeToMs, ownerHash,
 } from '../_shared/owner-notification-policy.js';
-import { companyGmailInboxConfigForAccount, readCompanyGmailInboxConfigs } from '../_shared/company-gmail-inbox-registry.js';
-import { readWhatsAppInboxConfig } from '../_shared/whatsapp-inbox.js';
+import { externalInboxConfigs } from '../_shared/adminExternalInboxRead.js';
+import { companyGmailInboxConfigForAccount } from '../_shared/company-gmail-inbox-registry.js';
 import { WHATSAPP_SESSIONS_COLLECTION, sessionDocId, validSupportSender } from '../_shared/whatsapp-support-sessions.js';
 import { INBOX_CASES_COLLECTION, inboxCaseAllowsRead, inboxCaseId, validInboxCase } from '../_shared/external-inbox-retention.js';
 import {
@@ -187,8 +187,8 @@ export async function ownerNotificationSweepTask(options = {}) {
     services = await (options.loadServices || loadServices)();
     const { db } = services;
     phase = 'INBOX_CONFIGURATION';
-    const externalInboxConfigs = { ...readCompanyGmailInboxConfigs(options.env || process.env, started),
-      whatsapp: readWhatsAppInboxConfig(options.env || process.env, started) };
+    // The same list as the admin inbox: a channel missing here would lose its push without a word.
+    const inboxConfigs = externalInboxConfigs(options.env || process.env, started);
     phase = 'DEVICE';
     const selected = await readOwnerDevice(services, config);
     if (!selected) return { ok: false, enabled: true, code: 'OWNER_DEVICE_REQUIRED', phase };
@@ -235,7 +235,7 @@ export async function ownerNotificationSweepTask(options = {}) {
             let event = eventFromSource(spec.name, doc.id, data);
             if (event && spec.standalone) event = { ...event, occurredAtMs: timeToMs(time) };
             if (event && spec.name === 'external_inbox_messages') {
-              const allowed = await externalInboxEventAllowed(db, doc.id, data, now(), externalInboxConfigs);
+              const allowed = await externalInboxEventAllowed(db, doc.id, data, now(), inboxConfigs);
               if (!allowed) event = null;
             }
             // A new confirmed mirror of a pre-activation pending booking is not a new reservation.

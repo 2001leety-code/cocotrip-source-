@@ -193,12 +193,14 @@ async function inboxWaits({ db, documentId }, fromMs, context) {
       rows = rows.filter((row) => !coveredBy(accepted)(row));
       const answering = rows.filter(coveredBy(sending));
       rows = rows.filter((row) => !answering.includes(row));
+      let botUnknown = false; // 봇의 답이 나갔는지 모르는 글: 알림에 "확인하지 못했다"고 적는다.
       if (rows.length && rows[0].data.channel === 'instagram') {
         // 인스타그램 앱에서 쓴 답은 메아리로 온다: 시각만 자동 답장 기록에 남는다(instagram-inbox.js noteStaffAnswers).
-        const marks = await Promise.all(rows.map((row) => db.collection(AUTO_REPLIES).doc(row.id).get()));
-        rows = rows.filter((row, index) => !(marks[index].data()?.staffAtMs >= row.at));
+        const marks = new Map(await Promise.all(rows.map(async (row) => [row.id, (await db.collection(AUTO_REPLIES).doc(row.id).get()).data()])));
+        rows = rows.filter((row) => !(marks.get(row.id)?.staffAtMs >= row.at));
+        botUnknown = rows.some((row) => marks.get(row.id)?.status === 'unknown');
       }
-      let unverified = replies.some((reply) => !accepted.includes(reply) && !sending.includes(reply) && ['sending', 'outcome_unknown'].includes(reply.status));
+      let unverified = botUnknown || replies.some((reply) => !accepted.includes(reply) && !sending.includes(reply) && ['sending', 'outcome_unknown'].includes(reply.status));
       if (rows.length && rows[0].data.channel === 'email') {
         try {
           const { sent, guest } = await gmailThread(readThread, rows[0].config, rows);
@@ -241,7 +243,7 @@ async function chatWaits({ db }, fromMs, context) {
 
 const SOURCES = [
   { read: quoteWaits, channels: ['quote'] },
-  { read: inboxWaits, channels: ['whatsapp', 'email'] },
+  { read: inboxWaits, channels: ['whatsapp', 'email', 'instagram'] },
   { read: chatWaits, channels: ['chat'] },
 ];
 
@@ -339,7 +341,7 @@ export async function inquiryWaitReminderTask(options = {}) {
   const reads = await Promise.allSettled(SOURCES.map(async ({ read }) => read(services, nowMs - DAY, context)));
   let more = false;
   const groups = reads.flatMap((result, index) => {
-    if (result.status === 'rejected') { SOURCES[index].channels.forEach((channel) => failed.add(channel)); return []; }
+    if (result.status === 'rejected') { SOURCES[index].channels.filter((channel) => channel !== 'instagram' || context.configs.instagram).forEach((channel) => failed.add(channel)); return []; }
     more ||= result.value.more;
     return result.value.groups;
   });

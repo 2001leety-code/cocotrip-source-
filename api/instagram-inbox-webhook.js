@@ -56,9 +56,10 @@ export function createInstagramInboxHandler({ getEnv = () => process.env, now = 
     const isOpen = async () => config.sendReady && channelOpen(db, 'instagram', now());
     try {
       db = await loadDb();
-      runs = await storeInstagramMessages({ db, messages: events.messages, config, botOpen: await isOpen(), now });
+      // First what stops an answer, then the questions: a message that came together with its own deletion is not kept for a moment, and does not open a closed case.
+      await forgetDeletedMessages({ db, deleted: events.deleted, config, now });
       await noteStaffAnswers({ db, echoes: events.echoes, config, now });
-      await forgetDeletedMessages({ db, deleted: events.deleted, config });
+      runs = await storeInstagramMessages({ db, messages: events.messages, config, botOpen: await isOpen(), now });
     } catch { return reply(503, 'INBOX_STORAGE_FAILED'); } // Meta sends it again; the stable ids absorb the copy.
     const work = Promise.all(runs.map(run => runInstagramReply({ db, ...run, now, isOpen, send: createInstagramSender({ env, fetchImpl, now }), alert: alertOperator,
       createModel: createChatModel, recordUsage: recordChatUsage,

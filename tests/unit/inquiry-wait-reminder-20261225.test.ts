@@ -170,6 +170,13 @@ it('인스타그램 앱에서 이미 답한 쪽지는 알리지 않는다', asyn
   expect(await w.at(NOON + 10 * MIN)).toMatchObject({ code: 'NOTHING_DUE' });
 });
 
+it('인스타그램에서 봇의 답이 나갔는지 모르면 알림에 그렇게 적는다', async () => {
+  const { id } = w.instagram('mid1', NOON);
+  w.records.set(`whatsapp_auto_replies/${id}`, { status: 'unknown' });
+  expect(await w.at(NOON + 10 * MIN)).toMatchObject({ code: 'REMINDED' });
+  expect(w.said()[0].body).toMatch(/확인하지 못/);
+});
+
 describe('10분에 한 번, 60분에 한 번 더, 그 뒤에는 없다', () => {
   const waiting: [string, () => void, string][] = [
     ['견적', () => w.quote('q1', NOON), '견적 문의가'],

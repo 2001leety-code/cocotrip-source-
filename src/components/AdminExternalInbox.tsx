@@ -231,7 +231,10 @@ function InboxContent({
             open && !next.messages.some((item) => item.id === open)
               ? prev.messages.find((item) => item.id === open)
               : undefined;
-          return kept ? { ...next, messages: [...next.messages, kept] } : next;
+          // An Instagram message that is gone from a complete list was taken back by the guest: its words must not stay on the screen.
+          return kept && (kept.channel !== "instagram" || next.possiblyTruncated)
+            ? { ...next, messages: [...next.messages, kept] }
+            : next;
         });
       }
     } catch {

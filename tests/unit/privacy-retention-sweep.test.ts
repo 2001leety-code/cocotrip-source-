@@ -679,6 +679,8 @@ describe('날짜 경계 (한국 자정)', () => {
     ['chat_rate_limits', 'chat_rate_limits', { updatedAt: BASE }, '2026-10-24'],
     ['chat_rate_limits_daily', 'chat_rate_limits', { lastUpdated: BASE }, '2026-10-24'],
     ['inquiry_auto_ack_recipients', 'inquiry_auto_ack_recipients', { reservedAtMs: BASE }, '2026-10-24'],
+    // 인스타그램 대화의 시각 기록: 마지막으로 바뀐 날 + 30일
+    ['instagram_talks', 'instagram_talks', { updatedAtMs: BASE }, '2026-11-21'],
     ...IP_RATE_LIMIT_COLLECTIONS.map((name: string): [string, string, Data, string] => [name, name, { count: 1, lastSeenAtMs: BASE }, '2026-10-23']),
   ];
   it.each(RULES)('%s: 전날 23:59:59 KST 에는 아직, %s 00:00 KST 부터', async (target, collection, data, from, extra = {}) => {

@@ -713,6 +713,8 @@ function lowPriorityTargets(run) {
     // 문서 번호 = IP·회원 해시, 창 1시간(checkIpRateLimit 기본값, 늘린 곳 없음) 또는 1분(대화 새로고침) → 1일.
     ...IP_RATE_LIMIT_COLLECTIONS.map(name => target(name, name, 'lastSeenAtMs', ONE_DAY)),
     target('inquiry_auto_ack_recipients', 'inquiry_auto_ack_recipients', 'reservedAtMs', TWO_DAYS),
+    // 인스타그램 대화의 시각 기록과 '손님이 지운 글' 표시(instagram-inbox.js). 손님 글은 없다.
+    target('instagram_talks', 'instagram_talks', 'updatedAtMs', THIRTY_DAYS),
   ];
 }
 
