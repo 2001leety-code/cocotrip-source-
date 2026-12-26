@@ -84,6 +84,13 @@ export function DecideCards({ cards, room, nowMs, play = false, onPick }: { card
     if (!(card instanceof HTMLElement) || typeof el!.scrollTo !== 'function') return;
     el!.scrollTo({ left: card.offsetLeft - (el!.children[0] as HTMLElement).offsetLeft, behavior: still() ? 'auto' : 'smooth' });
   }, []);
+  // 첫 장을 보고 있을 때 더 급한 것이 앞에 끼어들면(거절당해 되돌아온 예약) 그 장을 보인다. 그냥 두면 왼쪽에 숨는다.
+  const first = cards.length ? cards[0].item.id : '';
+  const looking = useRef({ first, at });
+  useEffect(() => {
+    if (looking.current.first !== first && looking.current.at === 0 && room === 1) window.requestAnimationFrame(() => go(0));
+    looking.current = { first, at };
+  }, [first, at, room, go]);
   const onScroll = () => {
     const el = strip.current;
     const first = el && el.children[0];

@@ -6,7 +6,7 @@ import { ShortTabs, ShortWarn } from '@/components/short/ShortParts';
 
 type Tab = 'guest' | 'money' | 'mood' | 'goods' | 'look';
 type Panel = 'visitors' | 'sheet' | 'tour';
-const CARD: Record<string, string> = { '입금 확인 대기': '입금 대기', '오늘 실결제': '오늘 결제', '이번 달 매출': '이번 달' };
+const CARD: Record<string, string> = { '입금 확인 대기': '입금 대기', '오늘 실결제': '오늘 입금', '이번 달 매출': '이번 달 입금' };
 interface Item { name: string; note: string; href?: string; press?: () => void; busy?: boolean }
 
 /** 전체 메뉴 짧게 보기: 네 숫자, 갈래 다섯, 고른 갈래의 이름만. 이름 아래 말은 한 줄로 줄이고 지우지 않는다. */
