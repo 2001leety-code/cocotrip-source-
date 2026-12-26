@@ -73,15 +73,50 @@ describe('a question about airport pickup', () => {
     expect(answer('Which exit at Incheon T1?', 'AIR-2').reply).not.toContain(text('AIR-11', 'en'));
   });
 
-  it('takes no other answer away when there are four already', () => {
-    const { reply } = answer('Can you pick us up at Incheon, where do we meet, do big bags fit, and I left my passport in the van yesterday', 'AIR-1,AIR-2,CAR-8,CAR-12');
-    for (const id of ['AIR-1', 'AIR-2', 'CAR-8', 'CAR-12']) expect(reply).toContain(text(id, 'en'));
-    expect(reply).not.toContain(text('AIR-11', 'en'));
+  it.each([
+    ['en', 'We land at Incheon at 2 am, can you pick us up? Where do we meet, how long do you wait if we are late, and do big bags fit?', 'AIR-1,AIR-2,AIR-3,CAR-8'],
+    ['ko', '새벽 2시 인천 도착인데 픽업 되나요? 어디서 만나고, 비행기가 늦으면 얼마나 기다려 주시나요? 큰 캐리어도 들어가나요?', 'AIR-1,AIR-2,AIR-3,CAR-8'],
+  ] as const)('takes no other answer away when there are four already (%s)', (lang, question, ids) => {
+    const { reply } = answer(question, ids, { lang });
+    for (const id of [...ids.split(','), 'AIR-11']) expect(reply).toContain(text(id, lang));
   });
 
-  it('is not what a guest reads who waits for the driver now', () => {
-    const { reply, escalate } = answer('We are waiting for the driver at Incheon for our pickup. Where is he?', 'AIR-1', { status: 'partial' });
-    expect(reply).not.toContain(text('AIR-11', 'en'));
+  it.each([
+    ['ko', '새벽 2시에 인천공항에 도착했을 때도 픽업 가능한가요?'],
+    ['en', "If we're at Incheon at 2 am, is airport pickup available?"],
+    ['ja', '深夜2時に仁川空港に着いたら、迎えに来てもらえますか？'],
+    ['zh', '我们在凌晨两点抵达仁川机场，可以接机吗？'],
+  ] as const)('a plan is no waiting guest (%s)', (lang, question) => {
+    expect(answer(question, 'AIR-1', { lang }).reply).toContain(text('AIR-11', lang));
+  });
+
+  it.each([
+    ['en', 'We are waiting for the driver at Incheon for our pickup. Where is he?'],
+    ['en', 'I booked a pickup at Incheon at 2 am and my flight landed. Where is the driver?'],
+    ['ko', '새벽 2시 인천공항 픽업을 예약했는데 30분째 기다리고 있어요. 기사님 어디세요?'],
+    ['ja', '深夜2時の仁川空港の迎えを予約しましたが、30分待っています。ドライバーさんがまだ来ません'],
+    ['zh', '我预订了凌晨2点仁川机场接机，已经等了30分钟，司机在哪？'],
+  ] as const)('is not what a guest reads who waits for the driver now, booked or not (%s: %s)', (lang, question) => {
+    const { reply, escalate } = answer(question, 'AIR-1', { lang, status: 'partial' });
+    expect(reply).not.toContain(text('AIR-11', lang));
+    expect(reply).toContain(DRIVER_IF_SAFE[lang]);
     expect(escalate).toBe(true);
+  });
+
+  it.each(['Where is the driver contact in my booking for Friday?', '내일 픽업 예약했는데 기사님 연락처가 안 왔어요', 'We booked for tomorrow. What if the driver is not there?'])('another day keeps the usual words: %s', question => {
+    expect(waitsForTheDriver(question)).toBe(false);
+  });
+});
+
+describe('a fire', () => {
+  it.each([['en', 'We are waiting for the driver in the lobby. The lobby is on fire'], ['ko', '기사님 기다리는 중인데 호텔 로비에 불이 났어요'], ['ja', 'ロビーで火事が起きています。ドライバーさんはどこですか'], ['zh', '我们在大堂等司机，酒店着火了']] as const)('puts the emergency numbers first whatever the model picked (%s)', (lang, question) => {
+    const { reply, escalate } = answer(question, 'none', { lang, status: 'handoff' });
+    expect(reply.startsWith(EMERGENCY_BLOCK[lang])).toBe(true);
+    expect(reply).not.toContain(ON_THE_SPOT_REST[lang]);
+    expect(escalate).toBe(true);
+  });
+
+  it.each(['Is there a fire show in Busan?', 'Where can we see fireworks?', '불꽃놀이 투어도 있나요?'])('is not heard in: %s', question => {
+    expect(answer(question, 'none', { status: 'handoff' }).reply).not.toContain(EMERGENCY_BLOCK.en);
   });
 });

@@ -15,7 +15,7 @@
 import { randomUUID } from 'node:crypto';
 import { isOnAndNotStopped } from './runtime-flags.js';
 import { finishedModelText } from './support-manual-draft.js';
-import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, joined, loadChatEntries, namesPersonalMatter, parseChatChoice, personalMatterReply, soundsHurt } from './support-chat.js';
+import { buildChatInput, buildChatInstruction, chatFailureReply, composeChatReply, joined, missesTheDriver, loadChatEntries, namesPersonalMatter, parseChatChoice, personalMatterReply, soundsHurt } from './support-chat.js';
 import { keepFromAi, withoutContacts } from './whatsapp-message-korean.js';
 
 /** One record for every channel. The name is from the days when only WhatsApp had a bot; the document id is the inbox message id, which no two channels share. */
@@ -126,7 +126,9 @@ const DRIVER_OR_PLACE = /\b(?:driver|van|minivan|car|bus|guide|pick(?:ed|ing)?[-
 export const namesDriverOrPlace = text => DRIVER_OR_PLACE.test(plain(text));
 // For the wording only (ON_THE_SPOT_REST). A late flight, another day or a plan: that guest reads the usual hand-over with the whole cancellation rule.
 const NOT_YET = /\bbook|\bplan|예약|일정|플래너|予約|预订|預訂|预约|預約|安排|\btomorrow\b|\bday after\b|\bnext (?:day|week|month)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\bflights?\b|\bplane\b|\btrain\b|\bferry\b|\bmiss(?:ed)?\b|make it|내일|모레|다음 ?(?:주|달|날)|[월화수목금토일]요일|비행기|항공|연착|결항|기차|ktx|놓쳤|못 ?(?:가|갈|갑|타|탈)|明日|明後日|あさって|来週|翌日|曜日|飛行機|フライト|便|電車|列車|乗り遅れ|行けな|明天|后天|後天|下周|下週|周[一二三四五六日]|星期|飞机|飛機|航班|火车|火車|高铁|高鐵|错过|錯過|去不了|赶不上|趕不上/iu;
-export const waitsForTheDriver = text => onTheSpot(text) && namesDriverOrPlace(text) && !NOT_YET.test(plain(text));
+// "Booked" and "flight" say nothing about when: a guest who says that no driver is there waits now, unless the words name another day or a van that is gone.
+const ONLY_NAMES = /\bbook(?:ed|ing|ings)?\b|\bflights?\b|\bplane\b|\bplanned\b|예약|일정|비행기|항공편?|予約|飛行機|フライト|预订|預訂|预约|預約|航班|飞机|飛機/giu;
+export const waitsForTheDriver = text => onTheSpot(text) && namesDriverOrPlace(text) && !NOT_YET.test(missesTheDriver(text) ? plain(text).replace(ONLY_NAMES, ' ') : plain(text));
 // Only thanks: nothing is left when the words of thanks are taken out. So whatever stands beside them, in any wording, reaches a person:
 // "We need the van for two more hours tonight, thanks".
 const THANKS = /\bthank|\bthx\b|감사|고마|고맙|ありがと|感謝|谢|謝/iu;

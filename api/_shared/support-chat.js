@@ -265,7 +265,7 @@ const UNWELL = new RegExp([
   '息(?:が|を).{0,4}(?:でき|し(?:て|ま)|苦|止)|息苦し|呼吸(?:が|困難)|アナフィラ|(?:喉|のど).{0,6}(?:詰ま|塞|腫れ|締)|意識(?:が(?:な|も)|を失)|気を失|倒れ(?:ま|て)|血が止ま|救急車(?:を|お)',
   '呼吸困难|呼吸困難|喘不|(?:喉咙|喉嚨).{0,6}(?:堵|卡|肿|腫|紧|緊)|卡在(?:喉|嗓)|无法呼吸|不能呼吸|没有呼吸|过敏性休克|過敏性休克|昏迷|昏倒了|失去意识|失去意識|没有意识|晕倒了|暈倒了|抽搐|血止不住|叫救护车|叫救護車',
 ].join('|'), 'i');
-const INCIDENT = /(?<!\bby )\baccidents?\b|\bemergency\b|사고(?:가|를)? ?(?:났|나면|발생|당했)|사고(?:예요|입니다)|事故/i;
+const INCIDENT = /(?<!\bby )\baccidents?\b|\bemergency\b|\b(?:is|are|caught|it's|van's|car's) on fire\b|\bthere(?:'s| is| was) a fire\b(?! ?(?:place|work|show|pit|extinguisher|exit))|불이? ?(?:났|나고|붙었)|화재(?:가|예요|입니다)|火事(?:で|が|に|だ)|燃えて|着火了|起火|失火|사고(?:가|를)? ?(?:났|나면|발생|당했)|사고(?:예요|입니다)|事故/i;
 const ALLERGY = /allerg|알레르기|알러지|アレルギー|过敏|過敏/i;
 const CONSUMED = /\b(?:ate|eaten|eating|drank|drunk|drinking|swallowed|tasted|had (?:a|an|some|the|it))\b|just had|먹었|먹어 ?버|먹은|먹고|마셨|마신|마셔 ?버|마시고|삼켰|食べ(?:ました|てしま|ちゃ|た(?![いくら]))|飲(?:みました|んでしま|んじゃ|んだ)|[吃喝][了过過]|误食|誤食|误喝/i;
 
@@ -361,6 +361,16 @@ const BELIEF_OR_CARE = new RegExp([
 ].join('|'), 'i');
 // Two messages as one line: without a gap between letters that need none ("我不吃" / "牛肉"), with one everywhere else.
 export function joined(value) { return String(value || '').replace(/([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])\s*\n\s*(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])/gu, '$1').replace(/\s*\n\s*/g, ' '); }
+// The guest says now that no driver or van is there. True beside "booked" or "flight" too ("I booked a pickup at 2 am and have waited 30 minutes. Where is the driver?").
+// Not a plan ("if we're at Incheon at 2 am, is pickup available?"), and not the driver's name, number or details.
+const MISSES_DRIVER = new RegExp([
+  "\\bwhere(?:'s| is) (?:the|our|my) (?:driver|van|car)\\b(?! (?:info|contact|name|number|detail|photo|seat))|\\b(?:driver|van|car) (?:is ?n[o']?t|is not|has ?n[o']?t|has not|did ?n[o']?t|did not|never) (?:here|come|arrived|show|turn)|\\bno (?:driver|van|car) (?:is )?(?:here|yet)\\b|\\b(?:am|are|'m|'re|been|still) waiting for (?:the|our|my) (?:driver|van|car|pick ?up)\\b",
+  '(?:기사님?|차량?|차|버스)(?:은|는|이|가)? ?(?:지금 ?)?(?:어디(?:세요|쯤|신가|계|예요|에요|있|죠)|(?:아직 ?)?안 ?(?:왔|와|오[셨시세네는]|보[여이])|없어요|없습니다|없네)',
+  '(?:ドライバー|運転手|車|迎え)(?:さん)?(?:の車)?[がはも]? ?(?:まだ)?(?:来な|来ませ|来てい?(?:な|ませ)|いない|いませ|どこ(?:です|に|？|\\?))',
+  '[司师師][机機傅].{0,2}(?:还|還)?(?:在哪|没来|沒來|没到|沒到|不在|人呢)|[车車](?:还|還)?(?:没来|沒來|没到|沒到|在哪)',
+].join('|'), 'iu');
+export const missesTheDriver = value => MISSES_DRIVER.test(joined(String(value || '').normalize('NFKC').replace(/[\u2018\u2019\u0060]/g, "'")));
+
 /** Words about health, a disability, a diet or a belief, in the guest's own message. By a list, not by an AI: such a message must not reach one. */
 export const namesPersonalMatter = value => {
   // Guests send one sentence in two messages ("고기는" / "안 먹어요"): the line between them must not hide the word.
@@ -434,8 +444,8 @@ export function composeChatReply({ raw, entries, customerText, earlier = [], onT
   const picked = answers ? ids.filter(id => !(id === TAX_ENTRY && tax) && !(id === LOST_ENTRY && back) && ![EMERGENCY_ENTRY, QUOTE_ENTRY].includes(id) && !/^(?:CXL|CHG)-/.test(id)) : [];
   const kept = picked.slice(0, CHAT_MAX_ENTRIES).filter(id => !(danger && sellsOnline(byId.get(id))));
   // "Which airports?" (AIR-1) alone is no answer to "can you pick us up at 2 am?", and Claude picked just that (2026-12-27). No reading of clock times in four
-  // languages: whoever reads about pickups also reads when we drive and which hours cost more. Not for a guest who waits for the driver now.
-  if (kept.includes('AIR-1') && !ids.includes(NIGHT_ENTRY) && byId.has(NIGHT_ENTRY) && !danger && !onTheSpot && kept.length < CHAT_MAX_ENTRIES) {
+  // languages: whoever reads about pickups also reads when we drive and which hours cost more, as one answer with AIR-1. Not a guest who says that no driver is there.
+  if (kept.includes('AIR-1') && !ids.includes(NIGHT_ENTRY) && byId.has(NIGHT_ENTRY) && !danger && !missesTheDriver(text)) {
     kept.splice(kept.indexOf('AIR-1') + 1, 0, NIGHT_ENTRY);
   }
   // Food safety: a message that names a diet or an allergy always gets the entry that promises nothing.
@@ -459,7 +469,8 @@ export function composeChatReply({ raw, entries, customerText, earlier = [], onT
   if (givenMoney && !tax && !changes && !back) blocks.push(...(TAX_WORDS.test(text) ? [SHOP_TAX, WRONG_CHARGE, OWN_CANCEL] : [WRONG_CHARGE, OWN_CANCEL, SHOP_TAX]));
   if (!whole && partial && !quote && !changes && !back) blocks.push(waiting && !danger ? ON_THE_SPOT_REST : CHAT_REST);
   // "We are at the hotel since 8:50 and there is no van": Claude picked INFO-6 for it (2026-12-27), and the guest read nothing about the driver.
-  if (danger && !unwell && waiting) blocks.push(DRIVER_IF_SAFE);
+  // The same for one whose message was heard as a question about a booking or our airports: no other line there tells about the driver.
+  if (waiting && !unwell && (danger || (quote && missesTheDriver(text)))) blocks.push(DRIVER_IF_SAFE);
   const staff = whole || changes || back || tax || partial || danger || givenMoney || kept.some(id => NEEDS_STAFF.has(id));
   const shown = [...(tax && !changes ? [TAX_ENTRY] : []), ...kept];
   const why = !choice ? 'AI 답 형식이 맞지 않아 넘김' : !known ? '매뉴얼에 없는 번호를 골라 넘김' : danger ? '아프거나 다쳤을 수 있음'
