@@ -43,6 +43,7 @@ describe('hand-over', () => {
     // The manual had no answer: listed for the operator, with the Korean text beside the guest's message.
     expect(mocks.save.mock.calls[0][0]).toMatchObject({ from: 'customer', gap: { entries: [] } });
     expect(mocks.korean).toHaveBeenCalledWith({ sessionId: 's1', messageId: 'm1', textKo: '번역' });
+    expect(mocks.save).toHaveBeenLastCalledWith(expect.objectContaining({ from: 'ai', staffNeeded: true }));
   });
   it('a failed Korean save changes nothing for the guest', async () => {
     mocks.korean.mockRejectedValue(new Error('down'));
@@ -81,6 +82,7 @@ describe('hand-over', () => {
     mocks.notify.mockResolvedValue({ ok: false });
     const result = await send('Is there WiFi in the van?');
     expect(result.reply).not.toContain('could not pass');
+    expect(mocks.save).toHaveBeenLastCalledWith(expect.objectContaining({ from: 'ai', staffNeeded: false }));
     expect(result.escalated).toBe(false);
   });
 });

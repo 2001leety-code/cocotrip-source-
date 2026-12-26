@@ -41,6 +41,7 @@ import kpopCalendarCheck from './_crons/kpop-calendar-check.js';
 import previewLeadRecovery from './_crons/preview-lead-recovery.js';
 import inquiryResponseSweep from './_crons/inquiry-response-sweep.js';
 import ownerNotificationSweep from './_crons/owner-notification-sweep.js';
+import inquiryWaitReminder from './_crons/inquiry-wait-reminder.js';
 import ownerAlertRetentionSweep from './_crons/owner-alert-retention-sweep.js';
 import ownerTelegramFallback from './_crons/owner-telegram-fallback.js';
 import companyGmailInboxSweep from './_crons/company-gmail-inbox-sweep.js';
@@ -91,6 +92,8 @@ const JOBS = {
   'inquiry-response-sweep':      inquiryResponseSweep,
   // Owner-only metadata alerts. OFF or incomplete configuration performs no worker I/O.
   'owner-notification-sweep':    ownerNotificationSweep,
+  // 10분·60분 넘게 답이 없는 손님 문의를 운영자에게만 다시 알린다. 한국 시간 08~22시.
+  'inquiry-wait-reminder':       inquiryWaitReminder,
   // 앱 알림을 꺼 두어도 이미 남은 알림 기록은 보관 기간 뒤에 지운다(한 시간마다).
   'owner-alert-retention-sweep': ownerAlertRetentionSweep,
   // 앱이 못 알린 일은 맡아 둔 글 그대로 텔레그램으로 보낸다(5분마다).
