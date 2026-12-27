@@ -90,3 +90,18 @@ it.each([
   expect([!!modal.querySelector('.customer-booking-timeline'), !!modal.querySelector('.customer-booking-timeline-canceled')]).toEqual([timeline === 'steps', timeline === 'canceled']);
   expect((modal.textContent || '').includes(en.bookingManage.bmRefundDelayedNote)).toBe(state.status === 'REFUND_FAILED');
 });
+
+it.each([
+  ['받은 달러가 예약 금액과 다르면 받은 금액', { paidUSD: 99.6 }, '$99.60 (about ₩135,000)'],
+  ['옛 응답이면 예약 금액', {}, '$100.00 (about ₩135,000)'],
+])('취소 창의 돌아올 금액: %s', async (_name, extra, shown) => {
+  authFetchMock.mockImplementation(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, data: { bookings: [{
+    id: 'B3', bookingRef: 'CT-B3', status: 'CONFIRMED', productType: 'tour_gyeongbok', tourDate: '2099-12-31', pickupLocation: '', dropoffLocation: '', paxCount: 2, vehicleType: 'van',
+    amountKRW: 135000, amountUSD: '100.00', createdAt: null, canceledAt: null, refundedAmount: 0, canRefund: true, canModify: false, refundPercent: 100, hoursUntilTour: 7200, ...extra,
+  }] } }) }));
+  render(<MemoryRouter><MyBookingsTab userEmail="m@example.com" language="en" /></MemoryRouter>);
+  await screen.findAllByText(/CT-B3|100\.00/);
+  fireEvent.click(Array.from(document.querySelectorAll('button')).find((b) => (b.textContent || '').includes(i18n.mbCancelBtn))!);
+  await screen.findByText(i18n.mbCancelModalConfirm);
+  expect(document.body.textContent).toContain(shown);
+});
