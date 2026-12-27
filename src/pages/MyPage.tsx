@@ -23,6 +23,8 @@ import { usePageMeta } from '@/hooks/usePageMeta';
 import { Header } from '@/sections/Header';
 import { MyBookingsTab } from '@/components/MyBookingsTab';
 import { MyCoursesTab } from '@/components/MyCoursesTab';
+import { GuestAlertRow, GuestAlertSwitch } from '@/components/GuestAlertSwitch';
+import { isAdminEmail } from '@/lib/admin';
 import { EcLoading, EcEmpty, EcError } from '@/components/ui/states';
 import { customerThemeClass } from '@/lib/customerNight';
 import { PageHead } from '@/components/page-head/PageHead';
@@ -189,6 +191,7 @@ export default function MyPage() {
   const route = useLocation();
   const fixture = import.meta.env.DEV ? parseFixture(searchParams.get('__fixture')) : null;
   const fixtureCopy = FIXTURE_COPY[languageKey];
+  const [fixtureAlerts, setFixtureAlerts] = useState(true);
   const fixtureHasData = fixture === 'normal' || fixture === 'review-error';
   const user = fixture ? FIXTURE_USER : realUser;
   const loyalty = fixture
@@ -611,6 +614,10 @@ export default function MyPage() {
                     );
                   });
                 })()}
+                {/* 사장님 계정에는 두지 않는다: 컨트롤 알림이 같은 기록을 써서, 여기서 끄면 그것까지 꺼진다. */}
+                {fixture
+                  ? <GuestAlertRow language={languageKey} on={fixtureAlerts} onTurnOff={() => setFixtureAlerts(false)} />
+                  : user?.uid && !isAdminEmail(user.email) && <GuestAlertSwitch key={user.uid} uid={user.uid} language={languageKey} />}
               </div>
             </div>
           </div>
