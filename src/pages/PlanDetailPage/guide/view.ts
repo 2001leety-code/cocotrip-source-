@@ -16,6 +16,7 @@ import { FONT, STAGE_W as W, fitText, makeCard, mixRect, slotLabelSize, slotRect
 import { createStamps, createTrail, readOwnPhoto, removeOwnPhoto, shrinkPhoto, writeOwnPhoto } from './store';
 import type { GuideLeg, GuidePhoto, GuidePlace, GuidePlan, GuideStep } from './types';
 import type { Fix, NoFix } from './whereAmI';
+import { reachOf, trackSteps } from './whichStep';
 
 const INK = '#2b2a28';
 const CREAM = '#f4efe7';
@@ -23,9 +24,6 @@ const GREEN = '#1c6b57';
 const STAMP_TURN = [-14, 8, 22, -6, 13, -20];
 /** 지도에 함께 찍는 그날의 다른 곳은 이 안에 있을 때만. */
 const NEARBY_M = 6000;
-/** 길에서 이만큼 벗어나면 점을 길 위가 아니라 진짜 자리에 놓는다. */
-const OFF_WALK_M = 45;
-const OFF_RIDE_M = 200;
 /** 이보다 멀면 아직 떠나지 않은 것이다. */
 const FAR_M = 5000;
 /** 다음 할 일을 미리 눌러 본 손님에게 이만큼은 그대로 보여 준다. */
@@ -598,7 +596,10 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
       void tween(0.4, (u) => setStyle(plate, { scale: 0.9 + 0.1 * u }), EASE.pop);
     };
     let peeked = -Infinity;
-    if (plate) { plate.setAttribute('aria-live', 'polite'); plate.onclick = () => { peeked = performance.now(); doing((task + 1) % tasks.length); }; }
+    /** 위치가 한 번 되돌린 것을 손님이 다시 골랐으면, 다음 할 일로 넘어갈 때까지 손님 말을 따른다. */
+    let undone = false;
+    let held = false;
+    if (plate) { plate.setAttribute('aria-live', 'polite'); plate.onclick = () => { peeked = performance.now(); held = undone; doing((task + 1) % tasks.length); }; }
 
     const LOW = 214;
     let e = 0;
@@ -676,9 +677,10 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
     // ── 손님의 자리 ──
     let seen = -1;
     let there = false;
-    let lastPart = 0;
-    let maybe = -1;
+    const track = trackSteps();
     let toldSlow = false;
+    /** 마지막으로 위치가 알려 준 할 일. 바뀌면 바로, 손님이 미리 보는 중이면 잠시 뒤에 보여 준다. */
+    let told = 0;
     let toldFar = false;
     let lastFix: Fix | null = null;
     let stopWatch: (() => void) | null = null;
@@ -703,7 +705,8 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
     const onFix = (fix: Fix, fresh = true) => {
       lastFix = fix;
       asking(words.hideMe);
-      const on = map.locate(fix.at, lastPart);
+      const parts = steps.map((q) => ({ walk: q.kind === 'walk', rough: Boolean(q.rough) }));
+      const on = track.see(map.locate(fix.at), parts, fresh && !fix.weak);
       if (on.gap > FAR_M) {
         // 아직 호텔이나 집에 있다. 지구 반대편까지 넓히지 않는다.
         noDot();
@@ -711,15 +714,13 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
         return;
       }
       const step = steps[on.part];
-      const onWay = on.gap <= (step.kind === 'walk' && !step.rough ? OFF_WALK_M : OFF_RIDE_M);
-      // 진짜 길을 모르는 곳(점선)에서는 점을 길 위로 옮기지 않고 있는 자리 그대로 놓는다.
+      const onWay = on.gap <= reachOf(parts[on.part]);
+      // 진짜 길을 모르는 곳(점선)에서는 점을 길 위로 옮기지 않고 있는 자리 그대로 놓는다. 길에서 벗어났을 때도 같다.
       map.me({ p: on.p, at: fix.at, off: !onWay || on.guess }, fix.weak);
-      if (!onWay || fix.weak) maybe = -1;
-      else if (placed && fresh) {
-        // 지하에서 튄 위치 하나로 "내려서 걸어요"가 되지 않게, 두 번 잇달아 같은 조각일 때만 넘어간다.
-        if (on.part !== lastPart && maybe === on.part) { lastPart = on.part; doing(on.part); }
-        else if (on.part === lastPart && task !== lastPart && performance.now() - peeked > PEEK_MS) doing(lastPart);
-        maybe = on.part;
+      if (told !== track.now) { told = track.now; undone = false; held = false; peeked = -Infinity; }
+      if (placed && onWay && !fix.weak && !held && task !== track.now && performance.now() - peeked > PEEK_MS) {
+        undone = peeked > 0;
+        doing(track.now);
       }
       if (digits && leg.minutes !== null) {
         // 남은 분은 처음부터 끝까지 한 가지로 가는, 진짜로 아는 길 위에 있을 때만 센다. 지하철은 거리로 시간을 알 수 없고, 길에서 벗어나면 모른다.
@@ -743,7 +744,7 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
       asking(words.looking);
       let over = false;
       stopWatch = maps!.watch(onFix, (why) => {
-        if (why === 'away') { lastFix = null; maybe = -1; noDot(); asking(words.looking); return; }
+        if (why === 'away') { lastFix = null; track.lost(); noDot(); asking(words.looking); return; }
         if (why === 'waiting') { if (!toldSlow) { toldSlow = true; tell(words.slow); } return; }
         over = true;
         off();

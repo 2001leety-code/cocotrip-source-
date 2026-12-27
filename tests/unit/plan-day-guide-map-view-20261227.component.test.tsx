@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GUIDE_COPY } from '../../src/pages/PlanDetailPage/guide/copy';
 import { createLegMap } from '../../src/pages/PlanDetailPage/guide/legMap';
+import { trackSteps } from '../../src/pages/PlanDetailPage/guide/whichStep';
 import { mountGuide, type GuideMaps } from '../../src/pages/PlanDetailPage/guide/view';
 import type { Fix, NoFix } from '../../src/pages/PlanDetailPage/guide/whereAmI';
 import type { GuideLang, GuideLeg, GuidePlace, GuidePlan } from '../../src/pages/PlanDetailPage/guide/types';
@@ -208,6 +209,14 @@ describe('화면 안 지도', () => {
     fix(11.6, 11.6);
     expect(plate()).toContain('3/3');
     expect(plate()).toContain('Place b');
+    // 미리 본 것은 한 번 되돌리고, 손님이 또 고르면 그 말을 따른다.
+    const clock = vi.spyOn(performance, 'now'); let time = performance.now();
+    const later = () => { time += 9000; clock.mockReturnValue(time); fix(11.6, 11.6); };
+    $('.pg-map-now')!.click(); expect(plate()).toContain('1/3');
+    later(); expect(plate()).toContain('3/3');
+    $('.pg-map-now')!.click(); later(); later();
+    expect(plate()).toContain('1/3');
+    clock.mockRestore();
   });
   it('길을 다시 그린 것은 새 위치로 세지 않고, 다른 앱에 다녀오면 전의 자리를 잊는다', async () => {
     let found: () => void = () => {};
@@ -298,12 +307,26 @@ describe('지도에 그리는 선', () => {
     const red = strokes.filter((q) => q.color === '#c23b2a');
     expect(red.map((q) => q.dash.length > 0)).toEqual([false, true]);
     expect(red[0].long / red[1].long).toBeCloseTo(4, 0);
-    expect(map.locate(at(0, 9)).guess).toBe(true);
-    expect(map.locate(at(0, 5)).guess).toBe(false);
-    // 역에서 내려 지나온 노선 옆 인도로 되돌아 걸을 때: 갈아타는 자리를 벗어나면 걷는 조각이다.
-    map.reroute([{ kind: 'subway', path: [at(0, 0), at(0, 10)] }, { kind: 'walk', path: [at(0.1, 10), at(0.1, 7)] }]);
-    expect(map.locate(at(0.1, 9.9), 0).part).toBe(0);
-    expect(map.locate(at(0.1, 9), 0).part).toBe(1);
+    expect(map.locate(at(0, 9))[0].guess).toBe(true);
+    expect(map.locate(at(0, 5))[0].guess).toBe(false);
+    // 노선을 타고 북쪽 역에 내려, 바로 옆 인도로 300m 되돌아 걷는다(명동역에서 명동성당 가는 길의 모양). 폰의 위치는 8m 씩 흔들린다.
+    map.reroute([{ kind: 'walk', path: [at(-2, 0), at(0, 0)] }, { kind: 'subway', path: [at(0, 0), at(0, 10)] }, { kind: 'walk', path: [at(0.02, 10), at(0.02, 7)] }]);
+    const parts = [{ walk: true, rough: false }, { walk: false, rough: false }, { walk: true, rough: false }];
+    const track = trackSteps();
+    const seen: number[] = [];
+    const walked = (x: number, y: number) => { track.see(map.locate(at(x + (seen.length % 2 ? 0.09 : -0.09), y)), parts, true); seen.push(track.now); };
+    for (const x of [-2, -1.5, -1, -0.5, 0]) walked(x, 0);
+    expect(new Set(seen)).toEqual(new Set([0]));
+    for (let y = 1; y <= 10; y += 0.5) walked(0, y);
+    expect(seen.slice(8)).toEqual(seen.slice(8).map(() => 1)); // 되돌아 걸을 인도 옆을 지날 때도 아직 지하철이다
+    for (let y = 9.9; y >= 7; y -= 0.1) walked(0.02, y);
+    expect(seen[seen.length - 1]).toBe(2);
+    expect(seen.slice(seen.indexOf(2)).every((k) => k === 2)).toBe(true); // 한 번 걷기로 넘어가면 지하철로 되돌아가지 않는다
+    expect(seen.length - 1 - seen.lastIndexOf(1)).toBeGreaterThan(20); // 역에서 100m 안에 넘어간다
+    // 지하에서 위치가 한 번도 안 온 때: 역에서 나오면 바로 걷기로 넘어간다.
+    const dark = trackSteps();
+    for (const [x, y] of [[-2, 0], [0, 0], [0.02, 9.8], [0.02, 9.6]]) dark.see(map.locate(at(x, y)), parts, true);
+    expect(dark.now).toBe(2);
     map.reroute([{ kind: 'walk', path: [at(0, 0), at(0, 10)] }]); map.draw(1);
     strokes.length = 0;
     map.me({ p: 0.5, at: at(2, 5), off: true }); map.snap();

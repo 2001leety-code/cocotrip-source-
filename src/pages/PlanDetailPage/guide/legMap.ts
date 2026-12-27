@@ -3,6 +3,7 @@
 import type { LngLat } from '@/lib/maps/streetWay';
 import { make, mix, setStyle } from './engine';
 import type { MapBase } from './mapBase';
+import type { PartSpot } from './whichStep';
 
 export type { LngLat };
 export interface MapPart {
@@ -26,8 +27,6 @@ const WORLD = 512 * 2 ** ZOOM;
 const depthOf = (h: number) => h * 1.5;
 const RED = '#c23b2a';
 const GREEN = '#1c6b57';
-/** 갈아타는 자리에서 이만큼 안이면 하던 조각으로 본다. 그보다 더 갔으면 다음 조각이다. */
-const STAY_M = 30;
 
 const worldOf = ([lng, lat]: LngLat): Pt => ({ x: ((lng + 180) / 360) * WORLD, y: ((1 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / Math.PI) / 2) * WORLD });
 const lngLatOf = (q: Pt): LngLat => [(q.x / WORLD) * 360 - 180, (Math.atan(Math.sinh(Math.PI * (1 - (2 * q.y) / WORLD))) * 180) / Math.PI];
@@ -63,8 +62,8 @@ export interface LegMap {
   focus: (part: number) => void;
   /** 손가락으로 민 만큼(화면 px). 놓으면 돌아온다. */
   pan: (dx: number, dy: number) => void;
-  /** 길 위에서 이 자리에 가장 가까운 곳. gap 은 길에서 떨어진 거리(m). stay 조각이 거의 같이 가깝고 갈아타는 자리 근처면 그 조각에 남는다. guess 는 그 자리의 선이 어림이라는 뜻. */
-  locate: (at: LngLat, stay?: number) => { p: number; gap: number; part: number; guess: boolean };
+  /** 조각마다 이 자리에 가장 가까운 곳. */
+  locate: (at: LngLat) => PartSpot[];
   /** 카메라를 바로 제자리로. */
   snap: () => void;
   destroy: () => void;
@@ -294,24 +293,24 @@ export function createLegMap({ base, parts: given, others: rest, goalAt, you, go
     reroute(next) { lay(next); if (aimed) { aimed = null; here = null; } touch(); },
     focus(part) { now = part; touch(); },
     pan(dx, dy) { slide.x = dx; slide.y = dy; if (cam) paint(); },
-    locate(at, stay = -1) {
+    locate(at) {
       const q = put(at);
-      let best = { gap: Infinity, d: 0, part: 0, guess: false };
-      let kept = best;
-      for (let i = 1; i < line.length; i += 1) {
-        const a = line[i - 1]; const b = line[i];
-        const dx = b.x - a.x; const dy = b.y - a.y; const size = dx * dx + dy * dy;
-        const u = size ? Math.min(1, Math.max(0, ((q.x - a.x) * dx + (q.y - a.y) * dy) / size)) : 0;
-        const gap = Math.hypot(q.x - a.x - dx * u, q.y - a.y - dy * u);
-        if (gap < best.gap) best = { gap, d: mix(a.d, b.d, u), part: b.part, guess: b.guess };
-        if (b.part === stay && gap < kept.gap) kept = { gap, d: mix(a.d, b.d, u), part: b.part, guess: b.guess };
-      }
-      if (kept !== best && kept.part !== best.part) {
-        const own = line.filter((q) => q.part === best.part);
-        const into = Math.min(best.d - own[0].d, own[own.length - 1].d - best.d) * metre;
-        if (into < STAY_M && (kept.gap - best.gap) * metre < STAY_M) best = kept;
-      }
-      return { p: total ? best.d / total : 1, gap: best.gap * metre, part: best.part, guess: best.guess };
+      return parts.map((_, k) => {
+        let best = { gap: Infinity, d: 0, guess: false };
+        let first = -1; let last = 0;
+        for (let i = 0; i < line.length; i += 1) {
+          const b = line[i];
+          if (b.part !== k) continue;
+          const a = line[i - 1] || b;
+          if (first < 0) first = a.d;
+          last = b.d;
+          const dx = b.x - a.x; const dy = b.y - a.y; const size = dx * dx + dy * dy;
+          const u = size ? Math.min(1, Math.max(0, ((q.x - a.x) * dx + (q.y - a.y) * dy) / size)) : 0;
+          const gap = Math.hypot(q.x - a.x - dx * u, q.y - a.y - dy * u);
+          if (gap < best.gap) best = { gap, d: mix(a.d, b.d, u), guess: b.guess };
+        }
+        return { p: total ? best.d / total : 1, part: k, gap: best.gap * metre, into: (best.d - first) * metre, left: (last - best.d) * metre, guess: best.guess };
+      });
     },
     snap() { cam = aim(); paint(); },
     destroy() { closed = true; if (frame) cancelAnimationFrame(frame); base.destroy(); node.remove(); },
