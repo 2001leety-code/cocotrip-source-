@@ -45,6 +45,10 @@ const LINES = {
 };
 
 describe('privacy policy: WhatsApp support inbox', () => {
+  it.each(['시작 단추가 든 안내를 자동으로 보냅니다. 보내신 글은 저장하지 않고', 'automatically sends a guide with a start button. Your message is not stored',
+    '開始ボタンの付いた案内を自動で送ります。そのメッセージは保存せず', '自动发送带有开始按钮的说明。该消息不会被保存'])('names the start button for messages without START: %s', line => { expect(count(line)).toBe(1); });
+  it.each(['긴 글이나 사진처럼 단추에 담기지 않는 것은 남지 않으니', 'does not fit in the button is not kept, so please send your question again after you tap', 'ボタンに入らないものは残りませんので', '无法放入按钮的内容不会保留',
+    '이미 상담 중이면 그 글이 진행 중인 상담에 더해지고, 상담이 끝나는 시각은 바뀌지 않습니다', 'If a support chat is already open, the message is added to it and the end of that chat does not change', '進行中の相談に加わり、相談の終了時刻は変わりません', '咨询的结束时间不变'])('says what a tap keeps and what it does not change: %s', line => { expect(count(line)).toBe(1); });
   it.each(Object.entries(LINES))('%s: 24 hours, 30 days, 7-day drafts, STOP, automatic replies and the way to a person, Meta (USA) row, AI drafts', (_lang, t) => {
     expect(count(t.hours)).toBe(1);
     expect(count(t.kept)).toBeGreaterThanOrEqual(1);
