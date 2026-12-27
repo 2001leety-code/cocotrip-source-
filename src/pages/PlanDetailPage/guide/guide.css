@@ -218,12 +218,13 @@ button.pg-slip { display: flex; flex-direction: column; align-items: stretch; ju
 
 
 /* 화면 안 지도 */
-.pg-stage.pg-fit { touch-action: none; }
-.pg-stage :is(button, a.pg-map, a.pg-sheet-act) { transition: scale .16s cubic-bezier(.34, 1.56, .64, 1), filter .16s; }
+/* 한 화면에 다 들어올 때만 손가락을 우리가 쓴다. 폰을 눕히면 페이지가 밀려야 빨간 단추에 닿는다. */
+.pg-stage.pg-fit, .pg-fit .pg-mapwin, .pg-fit .pg-board-low { touch-action: none; }
+.pg-stage :is(button, a.pg-map, a.pg-sheet-act) { transition: scale .16s cubic-bezier(.16, 1, .3, 1), filter .16s; }
 .pg-stage :is(button, a.pg-map, a.pg-sheet-act):active { scale: .965; filter: brightness(.94); transition-duration: .05s; }
 .pg-next-page { box-shadow: 0 0 22px #0004; }
 .pg-maproad .pg-post { z-index: 0; }
-.pg-mapwin { position: absolute; left: 0; top: 0; overflow: hidden; background: #f1e9d8; box-shadow: 0 -1px 0 #fffdf8, 0 -10px 26px #0006; touch-action: none; cursor: grab; }
+.pg-mapwin { position: absolute; left: 0; top: 0; overflow: hidden; background: #f1e9d8; box-shadow: 0 -1px 0 #fffdf8, 0 -10px 26px #0006; cursor: grab; }
 .pg-map-base, .pg-map-canvas { position: absolute; left: 0; top: 0; }
 .pg-map-canvas { opacity: 0; transition: opacity .35s; }
 .pg-map-canvas.pg-ready { opacity: 1; }
@@ -242,7 +243,7 @@ button.pg-slip { display: flex; flex-direction: column; align-items: stretch; ju
 .pg-map-you { position: absolute; left: 17px; top: -13px; padding: 0 9px; height: 26px; border-radius: 13px; background: #2b59e0; color: #fff; font-weight: 900; font-size: 15px; line-height: 26px; white-space: nowrap; box-shadow: 0 2px 6px #0004; }
 .pg-map-lost .pg-map-core, .pg-map-lost .pg-map-you { background: #8a92a5; }
 .pg-map-lost .pg-map-pulse { animation: none; opacity: 0; }
-.pg-board.pg-board-low { top: 58px; height: 146px; transform-origin: 0 0; touch-action: none; }
+.pg-board.pg-board-low { top: 58px; height: 146px; transform-origin: 0 0; }
 .pg-board-low .pg-minutes { left: 126px; top: 17px; font-size: 84px; }
 .pg-board-low .pg-unit { font-size: 27px; }
 .pg-board-low .pg-board-icon { top: 18px; }

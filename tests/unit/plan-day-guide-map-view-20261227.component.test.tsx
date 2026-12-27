@@ -75,6 +75,18 @@ describe('화면 안 지도', () => {
     expect($('.pg-map-ask')!.style.visibility).toBe('hidden');
     expect($('.pg-board')!.textContent).toMatch(/5\s*min/);
   });
+  it('길에서 벗어나거나 지하철을 탈 때는 남은 분을 지어내지 않는다', async () => {
+    await mount();
+    await go();
+    $('.pg-map-ask')!.click();
+    fix(4, 4);
+    expect($('.pg-board')!.textContent).toMatch(/^\s*[23]\s*min/);
+    fix(20, 20);
+    expect($('.pg-board')!.textContent).toMatch(/10\s*min/);
+    await go(); await go();
+    fix(10, 10);
+    expect($('.pg-board')!.textContent).toMatch(/25\s*min/);
+  });
   it('다 오면 단추의 말이 바뀌고, 다시 멀어지면 돌아온다', async () => {
     await mount();
     await go();

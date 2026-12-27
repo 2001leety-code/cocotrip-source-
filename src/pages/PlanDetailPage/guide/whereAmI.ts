@@ -26,18 +26,19 @@ export function watchPlace(onFix: (fix: Fix) => void, onNone: (why: NoFix) => vo
     if (closed || !lock || document.visibilityState !== 'visible') return;
     lock.request('screen').then((got) => { if (closed) void got.release().catch(() => undefined); else light = got; }).catch(() => undefined);
   };
-  stayAwake();
-  document.addEventListener('visibilitychange', stayAwake);
+  const sleep = () => { document.removeEventListener('visibilitychange', stayAwake); const had = light; light = null; void had?.release().catch(() => undefined); };
   const id = geo.watchPosition((pos) => {
     const { latitude, longitude, accuracy } = pos.coords;
     if (closed || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+    // 위치가 실제로 온 뒤에만 켜 둔다. 거절한 손님의 화면은 그대로 꺼진다.
+    if (!last) { stayAwake(); document.addEventListener('visibilitychange', stayAwake); }
     last = [longitude, latitude];
     onFix({ at: last, weak: accuracy > WEAK_M });
     clearTimeout(quiet);
     quiet = setTimeout(() => { if (last) onFix({ at: last, weak: true }); }, QUIET_MS);
   }, (error) => {
     if (closed) return;
-    if (error.code === 1) { wanted = false; onNone('denied'); }
+    if (error.code === 1) { wanted = false; closed = true; geo.clearWatch(id); clearTimeout(quiet); sleep(); onNone('denied'); }
     else if (last) onFix({ at: last, weak: true });
     else onNone('waiting');
   }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20_000 });
@@ -45,7 +46,6 @@ export function watchPlace(onFix: (fix: Fix) => void, onNone: (why: NoFix) => vo
     closed = true;
     geo.clearWatch(id);
     clearTimeout(quiet);
-    document.removeEventListener('visibilitychange', stayAwake);
-    void light?.release().catch(() => undefined);
+    sleep();
   };
 }

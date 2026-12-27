@@ -77,6 +77,12 @@ describe('가장 짧은 길', () => {
     const car = await findWay([...grid, highway], at(0, 0), at(6, 6), 'car');
     expect(long(car!)).toBeLessThan(metres(at(0, 0), at(6, 6)) * 1.05);
   });
+  it('걸을 때 큰길의 터널로 보내지 않는다', async () => {
+    const tunnel: Street = { cls: 'primary', tunnel: true, lines: [[at(0, 0), at(6, 6)]] };
+    const straight = metres(at(0, 0), at(6, 6));
+    expect(long((await findWay([...grid, tunnel], at(0, 0), at(6, 6), 'walk'))!)).toBeGreaterThan(straight * 1.2);
+    expect(long((await findWay([...grid, tunnel], at(0, 0), at(6, 6), 'car'))!)).toBeLessThan(straight * 1.05);
+  });
   it('담 안의 산책로처럼 끊긴 길에 서 있어도 바깥 길까지 잇는다', async () => {
     const yard = street('path', at(1.4, 1.4), at(1.6, 1.4), at(1.6, 1.6));
     for (const [from, to] of [[at(1.5, 1.4), at(5, 5)], [at(5, 5), at(1.5, 1.4)]] as const) {
@@ -226,6 +232,22 @@ describe('손님의 위치', () => {
     expect(none).toHaveBeenCalledWith('denied');
     expect(wantsPlace()).toBe(false);
     stop();
+  });
+  it('화면은 위치가 온 뒤에만 켜 두고, 거절하면 켜 두지 않는다', async () => {
+    const release = vi.fn(async () => undefined);
+    const request = vi.fn(async () => ({ release }));
+    Object.assign(navigator, { wakeLock: { request } });
+    watchPlace(() => {}, () => {});
+    expect(request).not.toHaveBeenCalled();
+    bad({ code: 1 });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(request).not.toHaveBeenCalled();
+    const stop = watchPlace(() => {}, () => {});
+    ok(pos()); ok(pos());
+    expect(request).toHaveBeenCalledTimes(1);
+    await Promise.resolve(); await Promise.resolve();
+    stop();
+    expect(release).toHaveBeenCalledTimes(1);
   });
   it('위치가 없는 폰은 알려 준다', () => {
     vi.stubGlobal('navigator', {});

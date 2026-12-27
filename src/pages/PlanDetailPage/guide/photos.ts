@@ -129,7 +129,7 @@ export const GUIDE_PHOTO_PLACES: readonly GuidePhotoPlace[] = [
   { slug: 'jeju-dongmun-market', names: ['동문재래시장', '제주 동문시장', '제주 동문재래시장', '동문시장 (제주)'], cityNames: ['동문시장'], cityWords: JEJU, width: 682, height: 853, focus: [0.5, 0.6], fit: 'print', by: '김지호' },
   { slug: 'jeju-seopjikoji', names: ['섭지코지', '제주 섭지코지'], width: 854, height: 853, focus: [0.45, 0.5], fit: 'print', by: '박자양' },
   { slug: 'jeju-yeomiji', names: ['여미지식물원', '제주 여미지식물원'], width: 853, height: 853, focus: [0.45, 0.6], fit: 'print', by: '김지호' },
-  { slug: 'jeju-osulloc', names: ['오설록 티 뮤지엄', '오설록'], width: 682, height: 855, focus: [0.45, 0.55], fit: 'print', by: '김지호' },
+  { slug: 'jeju-osulloc', names: ['오설록 티 뮤지엄'], cityNames: ['오설록'], cityWords: JEJU, width: 682, height: 855, focus: [0.45, 0.55], fit: 'print', by: '김지호' },
   { slug: 'jeju-yongduam', names: ['용두암', '제주 용두암'], width: 854, height: 854, focus: [0.6, 0.45], fit: 'print', by: '유주희' },
   { slug: 'jeju-museum', names: ['제주국립박물관', '국립제주박물관'], width: 854, height: 853, focus: [0.5, 0.55], fit: 'print', by: '김지호' },
   { slug: 'jeju-hyeopjae', names: ['협재해수욕장', '협재해변', '제주 협재해수욕장'], width: 854, height: 853, focus: [0.45, 0.6], fit: 'print', by: '유형민' },

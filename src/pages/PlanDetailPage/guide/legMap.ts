@@ -1,5 +1,5 @@
 // 하루 안내 화면 안의 지도(시안). 종이 지도 한 장 위에 갈 길, 손님의 점, 목적지 사진을 그린다.
-// 손님의 위치는 이 파일 밖으로 나가지 않는다: 점을 그리고 남은 길을 재는 데만 쓰고, 저장하거나 보내지 않는다.
+// 손님의 위치는 점을 그리고 남은 길을 재는 데만 쓰고 저장하지 않는다. 다만 큰 지도가 손님을 따라가면 그 둘레의 지도 조각을 지도 회사에서 받는다(개인정보처리방침의 "보고 있는 지도 구역").
 import type { LngLat } from '@/lib/maps/streetWay';
 import { make, mix, setStyle } from './engine';
 import type { MapBase } from './mapBase';

@@ -179,7 +179,7 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     offline: "No internet. You can still see today's plan.",
     map: {
       you: 'Me', showMe: 'Show me', looking: 'Looking...', apps: 'Map apps', bigger: 'Bigger map', smaller: 'Smaller map', near: "You're here! Tap", walkTo: (name) => `Walk to ${name}`, ridingMap: 'Where are we?',
-      denied: 'Your location is off. You can still follow the red line.', unable: "This phone can't show where you are. Follow the red line.", far: "You're not near here yet. Your dot will show when you get closer.",
+      denied: 'Your location is off. You can still follow the line.', unable: "This phone can't show where you are. Follow the line.", far: "You're not near here yet. Your dot will show when you get closer.",
     },
     photoFailed: 'That photo did not open. Try another one.',
     photoNotKept: 'This photo stays only until you close this page.',
@@ -263,7 +263,7 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     offline: '인터넷이 끊겼어요. 오늘 일정은 볼 수 있어요.',
     map: {
       you: '나', showMe: '내 위치 보기', looking: '찾는 중', apps: '지도 앱', bigger: '지도 크게 보기', smaller: '지도 작게 보기', near: '다 왔어요! 눌러요', walkTo: (name) => `${name}까지 걸어요`, ridingMap: '어디쯤 왔나요?',
-      denied: '위치가 꺼져 있어요. 빨간 길을 따라가면 돼요.', unable: '이 폰에서는 내 위치를 볼 수 없어요. 빨간 길을 따라가세요.', far: '아직 멀리 있어요. 가까이 오면 점이 보여요.',
+      denied: '위치가 꺼져 있어요. 그려진 길을 따라가면 돼요.', unable: '이 폰에서는 내 위치를 볼 수 없어요. 그려진 길을 따라가세요.', far: '아직 멀리 있어요. 가까이 오면 점이 보여요.',
     },
     photoFailed: '그 사진은 열리지 않아요. 다른 사진을 골라 주세요.',
     photoNotKept: '이 사진은 이 화면을 닫을 때까지만 보여요.',
@@ -347,7 +347,7 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     offline: 'インターネットがありません。今日の予定は見られます。',
     map: {
       you: 'わたし', showMe: '今いる場所', looking: 'さがし中', apps: '地図アプリ', bigger: '地図を大きく', smaller: '地図を小さく', near: '着いたよ！押してね', walkTo: (name) => `${name}まで歩く`, ridingMap: '今どのあたり？',
-      denied: '位置情報がオフです。赤い線のとおりに進んでね。', unable: 'このスマホでは今いる場所を表示できません。赤い線のとおりに進んでね。', far: 'まだ遠くにいます。近づくと点が出ます。',
+      denied: '位置情報がオフです。線のとおりに進んでね。', unable: 'このスマホでは今いる場所を表示できません。線のとおりに進んでね。', far: 'まだ遠くにいます。近づくと点が出ます。',
     },
     photoFailed: 'その写真は開けませんでした。別の写真を選んでね。',
     photoNotKept: 'この写真は、この画面を閉じるまでしか残りません。',
@@ -431,7 +431,7 @@ export const GUIDE_COPY: Record<GuideLang, GuideCopy> = {
     offline: '没有网络。今天的行程还可以看。',
     map: {
       you: '我', showMe: '我在哪里', looking: '正在找', apps: '地图应用', bigger: '放大地图', smaller: '缩小地图', near: '到了！点这里', walkTo: (name) => `走到${name}`, ridingMap: '现在到哪儿了？',
-      denied: '定位没有打开。跟着红线走就行。', unable: '这部手机无法显示你的位置。请跟着红线走。', far: '你离这里还远。走近了就会出现圆点。',
+      denied: '定位没有打开。跟着地图上的线走就行。', unable: '这部手机无法显示你的位置。请跟着地图上的线走。', far: '你离这里还远。走近了就会出现圆点。',
     },
     photoFailed: '这张照片打不开，请换一张。',
     photoNotKept: '关闭本页后，这张照片就不会保留。',

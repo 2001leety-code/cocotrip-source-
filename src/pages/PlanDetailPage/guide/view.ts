@@ -424,6 +424,8 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
   function prepare(i: number) {
     const steps = i >= 0 && stopAt(i) ? stepsTo(i, legTo(i)) : null;
     if (!steps || !maps) return;
+    // 자료를 아끼는 폰에서는 길 화면을 열 때 받는다.
+    if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
     maps.warm();
     void maps.better(steps).catch(() => undefined);
   }
@@ -597,6 +599,7 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
     const hung = (u: number): Rect => { const k = mix(1, 0.6, u); return { ...hang, x: 18 + mix(0, -6, u) + (hang.x - 18) * k, y: 58 + mix(0, -4, u) + (hang.y - 58) * k, w: hang.w * k, h: hang.h * k, b: 3 * k }; };
     let landed = false;
     const spread = (u: number) => {
+      if (gone) return;
       e = u;
       const top = mix(LOW, 0, u);
       setStyle(map.node, { transform: `translateY(${top}px)`, borderRadius: `${24 * (1 - u)}px ${24 * (1 - u)}px 0 0` });
@@ -614,7 +617,7 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
     less.onclick = () => void settleTo(0);
 
     // 손가락: 위로 밀면 지도가 커지고, 커진 뒤에는 둘러본다(놓으면 돌아온다).
-    let down: { x: number; y: number; e: number; mode: '' | 'grow' | 'look'; v: number; t: number; ly: number } | null = null;
+    let down: { x: number; y: number; e: number; mode: '' | 'grow' | 'look' | 'page'; v: number; t: number; ly: number } | null = null;
     const zoom = () => phone.offsetWidth / W;
     const onDown = (ev: PointerEvent) => {
       if (busy || !ev.isPrimary) return;
@@ -624,7 +627,7 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
     const onMove = (ev: PointerEvent) => {
       if (!down || !ev.isPrimary) return;
       const dx = (ev.clientX - down.x) / zoom(); const dy = (ev.clientY - down.y) / zoom();
-      if (!down.mode && Math.hypot(dx, dy) > 7) down.mode = (down.e < 0.5 ? Math.abs(dy) > Math.abs(dx) : ev.currentTarget === sign) ? 'grow' : 'look';
+      if (!down.mode && Math.hypot(dx, dy) > 7) down.mode = !stage.classList.contains('pg-fit') ? 'page' : (down.e < 0.5 ? Math.abs(dy) > Math.abs(dx) : ev.currentTarget === sign) ? 'grow' : 'look';
       const now = performance.now();
       down.v = (ev.clientY - down.ly) / Math.max(8, now - down.t); down.t = now; down.ly = ev.clientY;
       if (down.mode === 'grow') spread(Math.min(1, Math.max(0, down.e - dy / 300)));
@@ -634,6 +637,7 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
       if (!down || !ev.isPrimary) return;
       const hand = down;
       down = null;
+      if (hand.mode === 'page' || (!hand.mode && ev.type === 'pointercancel')) return; // 페이지를 민 것이다
       if (hand.mode === 'look') { const dx = (ev.clientX - hand.x) * 0.8 / zoom(); const dy = (ev.clientY - hand.y) * 0.8 / zoom(); void tween(0.5, (u) => map.pan(dx * (1 - u), dy * (1 - u)), EASE.pop, 0.25); return; }
       if (!hand.mode) { if (hand.e < 0.5) void settleTo(1); else if (ev.currentTarget === sign) void settleTo(0); return; }
       void settleTo(Math.abs(hand.v) > 0.35 ? (hand.v < 0 ? 1 : 0) : e > 0.45 ? 1 : 0);
@@ -687,10 +691,14 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
       }
       asking(false);
       const step = steps[on.part];
-      map.me({ p: on.p, at: fix.at, off: on.gap > (step.kind === 'walk' && !step.rough ? OFF_WALK_M : OFF_RIDE_M) }, fix.weak);
-      if (placed && on.part !== lastPart) { lastPart = on.part; doing(on.part); }
+      const off = on.gap > (step.kind === 'walk' && !step.rough ? OFF_WALK_M : OFF_RIDE_M);
+      map.me({ p: on.p, at: fix.at, off }, fix.weak);
+      if (placed && !off && on.part !== lastPart) { lastPart = on.part; doing(on.part); }
       if (digits && leg.minutes !== null) {
-        const left = Math.max(1, Math.ceil(leg.minutes * (1 - on.p)));
+        // 남은 분은 처음부터 끝까지 한 가지로 가는 길 위에 있을 때만 센다. 지하철은 거리로 시간을 알 수 없고, 길에서 벗어나면 모른다.
+        const steady = steps.length === 1 && (step.kind === 'walk' || step.kind === 'car');
+        if (fix.weak && !off) return;
+        const left = steady && !off ? Math.max(1, Math.ceil(leg.minutes * (1 - on.p))) : leg.minutes;
         if (left !== seen) { seen = left; digits.textContent = String(left); }
       }
       const near = metres(fix.at, goalAt);

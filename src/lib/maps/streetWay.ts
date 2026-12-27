@@ -121,6 +121,8 @@ export function readStreets(bytes: Uint8Array, tile: { x: number; y: number; z: 
 }
 
 // ── 가장 짧은 길 ─────────────────────────────────────────────────────────────
+/** 이 길들의 터널은 차만 다닌다고 본다. 지하도 같은 좁은 길의 굴은 걷는다. */
+const CAR_ROADS = new Set(['trunk', 'primary', 'secondary', 'tertiary']);
 const COST: Record<WayBy, Record<string, number>> = {
   walk: { pedestrian: 0.9, path: 0.95, minor: 1, tertiary: 1.05, secondary: 1.15, primary: 1.25, service: 1.3, track: 1.3 },
   car: { motorway: 0.55, trunk: 0.65, primary: 0.75, secondary: 0.85, tertiary: 1, minor: 1.3, service: 2 },
@@ -279,7 +281,7 @@ export async function findWay(streets: Street[], from: LngLat, to: LngLat, by: W
   let count = 0;
   for (const street of streets) {
     const factor = cost[street.cls];
-    if (factor === undefined) continue;
+    if (factor === undefined || (by === 'walk' && street.tunnel && CAR_ROADS.has(street.cls))) continue;
     for (const line of street.lines) if (line.length > 1) net.add(line, factor);
     count += 1;
     if (count % 800 === 0) await breathe();
@@ -315,10 +317,12 @@ export async function findWay(streets: Street[], from: LngLat, to: LngLat, by: W
 let template: Promise<string | null> | null = null;
 function tileTemplate(): Promise<string | null> {
   if (!template) {
-    const asking = fetch(PLANET_URL).then((res) => (res.ok ? res.json() : null)).then((json) => {
+    const stop = new AbortController();
+    const late = setTimeout(() => stop.abort(), 8000);
+    const asking = fetch(PLANET_URL, { signal: stop.signal }).then((res) => (res.ok ? res.json() : null)).then((json) => {
       const url: unknown = json && Array.isArray(json.tiles) ? json.tiles[0] : null;
       return typeof url === 'string' && url.startsWith('https://tiles.openfreemap.org/') ? url : null;
-    }).catch(() => null);
+    }).catch(() => null).finally(() => clearTimeout(late));
     template = asking;
     void asking.then((url) => { if (!url) template = null; }); // 실패는 기억하지 않는다. 인터넷이 돌아오면 다시 묻는다.
   }
