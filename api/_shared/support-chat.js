@@ -457,7 +457,8 @@ export function composeChatReply({ raw, entries, customerText, earlier = [], onT
     // The hand-over goes first when a booking page follows: 119 and 112 stand above every link, also for a word no list knows.
     ...(danger ? [EMERGENCY_BLOCK] : []),
     // Words of a fire, a missing child or a threat, and the model heard no emergency: 119 and 112 stand first and staff is called. No answer is taken away.
-    ...(changes || back || (quote && !danger) || urgent ? [HANDOFF_REPLY] : []),
+    // "We can't find our driver" is such a message too: that guest reads that staff was told just now and to stay where they meet.
+    ...(changes || back || (quote && !danger) ? [HANDOFF_REPLY] : urgent ? [waiting ? ON_THE_SPOT_REST : HANDOFF_REPLY] : []),
     ...(back ? [GIVE_BACK, ...(changes ? [] : [OWN_CANCEL])] : []),
     ...(changes ? [...(tax ? [byId.get(TAX_ENTRY), TAX_OR_BOOKING] : []), ...changeAnswer().slice(1).filter(block => !(tax && block === NOT_SHOP_TAX))] : []),
     ...(tax && !changes ? [byId.get(TAX_ENTRY), NOT_BOOKING, WRONG_CHARGE, OWN_CANCEL] : []),
@@ -480,6 +481,6 @@ export function composeChatReply({ raw, entries, customerText, earlier = [], onT
   const why = !choice ? 'AI 답 형식이 맞지 않아 넘김' : !known ? '매뉴얼에 없는 번호를 골라 넘김' : danger ? '아프거나 다쳤을 수 있음' : urgent ? '급한 일일 수 있음(불·실종·위협)'
     : changes ? '취소·변경·환불 문의' : quote ? '가격·예약 문의' : whole ? '매뉴얼에 답이 없음' : '담당자 확인이 필요한 답';
   // A gap = the manual had no answer for all or a part of it. Emergencies, changes, "give it back" and prices have their own fixed answer.
-  const gap = !danger && !changes && !back && !quote && known && (whole || choice.status === 'partial');
+  const gap = !danger && !urgent && !changes && !back && !quote && known && (whole || choice.status === 'partial');
   return answerFrom(blocks, language, staff, staff ? `${why}${shown.length ? `: ${shown.join(', ')}` : ''}` : '', known ? ids : [], gap);
 }
