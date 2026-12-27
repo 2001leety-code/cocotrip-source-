@@ -346,10 +346,10 @@ function withoutPromises(blocks, lang) {
 
 // undelivered = what the guest sees instead when the message did not reach the team: the WhatsApp line, then
 // only what needs nobody. Empty when the reply says nothing about our team, so it stays as it is.
-function answerFrom(parts, language, escalate, note = '', entries = [], gap = false, deadline = WHILE_WAITING) {
+function answerFrom(parts, language, escalate, note = '', entries = [], gap = false, deadline = WHILE_WAITING, wholeRule = false) {
   // Everybody who waits for a person reads the deadline, whatever the reply is made of.
   const team = escalate || parts.some(block => LANGUAGES.some(lang => TEAM[lang].test(block[lang])));
-  const blocks = team && deadline && !parts.some(block => block === OWN_CANCEL || block.id === 'CXL-1') ? [...parts, parts.includes(ON_THE_SPOT_REST) ? SHORT_DEADLINE : deadline] : parts;
+  const blocks = team && deadline && !parts.some(block => block === OWN_CANCEL || block.id === 'CXL-1') ? [...parts, parts.includes(ON_THE_SPOT_REST) && !wholeRule ? SHORT_DEADLINE : deadline] : parts;
   const write = lang => blocks.map(block => block[lang]).join('\n\n');
   // CONTACT names 119 and 112, so it stands above everything but INFO-6 itself: above every booking link too.
   const first = blocks[0] === EMERGENCY_BLOCK ? 1 : 0;
@@ -390,10 +390,10 @@ export const soundsHurt = (value, earlier = []) => maybeUnwell(value, earlier.fi
  * FOOD-2 is part of the hand-over on purpose, not an answer to the question: it says that our team checks the food together with the guest and that we cannot
  * promise that a restaurant is certified or suitable. No other entry, no price and no menu goes to such a message, and our team is always told.
  */
-export function personalMatterReply({ customerText, earlier = [], brief = false, maybeWaiting = false }) {
+export function personalMatterReply({ customerText, earlier = [], brief = false, maybeWaiting = false, language = '' }) {
   const text = String(customerText || '');
   const ids = /wheel ?chair|휠체어|車椅子|車いす|轮椅|輪椅/i.test(text) ? 'CAR-6' : 'none';
-  return composeChatReply({ raw: `CHECK | status=partial | lang=${customerLanguage(text.slice(0, 4000))} | money=no | entries=${ids}`, entries: loadChatEntries(), customerText: text, earlier, brief, maybeWaiting });
+  return composeChatReply({ raw: `CHECK | status=partial | lang=${language || customerLanguage(text.slice(0, 4000))} | money=no | entries=${ids}`, entries: loadChatEntries(), customerText: text, earlier, brief, maybeWaiting });
 }
 
 /** The customer's former messages: the page sends them, so anything that is not text is dropped. */
@@ -411,6 +411,8 @@ function changeAnswer() {
 const PRICE = /how much|pric|\bcosts?\b|\brates?\b|\bfares?\b|\bfees?\b|quot|cheap|expensive|\bbook|\breserv|얼마|가격|요금|비용|견적|금액|예약|いくら|料金|値段|価格|費用|見積|予約|多少钱|多少錢|价格|價格|费用|費用|报价|報價|预订|預訂|预约|預約|订|訂|怎么收/iu;
 const OWN_BOOKING = /\bbooked\b|\b(?:my|our|the|this) (?:booking|reservation|order|tour|trip|van|driver|pick-?up)\b|\bpaid\b|confirm|예약(?:했|한|된|을 ?했|번호|이 ?되|확인)|결제(?:했|한)|확정|予約(?:し(?:た|まし|て)|済|番号|でき|確認)|支払(?:い済|った|いまし)|(?:已|我).{0,6}(?:预订|預訂|预约|預約|订|訂|付)|[订訂付预約约].{0,2}了|确认|確認/iu;
 const MAY_NOT_COME = /cancel|refund|\bdelay|\blate\b|\bmiss|postpone|resched|can ?not (?:come|make|go|join)|can'?t (?:come|make|go|join)|won'?t|unable|not able|\bill\b|sick|weather|\brain|snow|typhoon|storm|strike|취소|환불|연기|미루|늦|지연|연착|결항|못 ?가|못 ?갈|날씨|비가|비 ?오|눈이|태풍|파업|아파|아프|キャンセル|返金|延期|遅|欠航|行けな|行けま|天気|天候|雨|雪が|大雪|台風|体調|取消|退款|延期|改期|晚点|晚點|延误|延誤|去不了|来不了|來不了|天气|天氣|下雨|下雪|雪下|台风|颱風|生病/iu;
+// The reasons that a person decides, beside a driver who is late. A hit only puts the longer rule in the place of the shorter one.
+const NOT_THEIR_FAULT = /weather|\brain|snow|typhoon|storm|flood|\bstrike|날씨|비가|비 ?오|폭우|호우|눈이|폭설|태풍|파업|天気|天候|雨|雪|台風|ストライキ|天气|天氣|台风|颱風|罢工|罷工/iu;
 const MONEY_OR_SHOP = /refund|money|\bpa(?:y|id)|charg|\bcards?\b|deposit|twice|double|\btax|\bvat\b|shop|purchase|bought|receipt|환불|돌려|돈|결제|카드|두 ?번|중복|세금|면세|쇼핑|영수증|返金|払|決済|カード|二重|税|買|領収|退|钱|錢|付款|支付|扣|卡|税|稅|买|買|收据|收據/iu;
 
 /** The AI itself failed: hand the whole message over. */
@@ -425,17 +427,18 @@ export function chatFailureReply(language, customerText = '', earlier = [], brie
 }
 
 /**
- * @param {{ raw: string, entries: Array<{id: string, en: string, ko: string, ja: string, zh: string}>, customerText: string, earlier?: string[], onTheSpot?: boolean, maybeWaiting?: boolean }} input
+ * @param {{ raw: string, entries: Array<{id: string, en: string, ko: string, ja: string, zh: string}>, customerText: string, earlier?: string[], onTheSpot?: boolean, maybeWaiting?: boolean, language?: string }} input
  *   earlier = the customer's former messages, read only to put an allergy and the food together; onTheSpot = the guest most likely stands there now and waits for the driver;
  *   maybeWaiting = the same words, also beside "booked", a flight or another day: only sentences with an "if" follow from it
+ *   language = the caller knows it better than the words do ("HUMAN" after a Korean message)
  * @returns {{ reply: string, korean: string, undelivered: string, undeliveredKorean: string, escalate: boolean, language: string, note: string, entries: string[], gap: boolean }}
  *   korean = the same reply in Korean for the operator; note = why it was handed over; entries = the ids the model picked;
  *   gap = the manual did not answer all of it (listed for the operator: manual-gaps.js)
  */
-export function composeChatReply({ raw, entries, customerText, earlier = [], onTheSpot = false, maybeWaiting = false, maybeUrgent = false, brief = false }) {
+export function composeChatReply({ raw, entries, customerText, earlier = [], onTheSpot = false, maybeWaiting = false, maybeUrgent = false, brief = false, language: given = '' }) {
   const text = String(customerText || '');
   const choice = parseChatChoice(raw);
-  const language = choice && LANGUAGES.includes(choice.lang) ? choice.lang : customerLanguage(text.slice(0, 4000));
+  const language = LANGUAGES.includes(given) ? given : choice && LANGUAGES.includes(choice.lang) ? choice.lang : customerLanguage(text.slice(0, 4000));
   const byId = new Map(entries.map(item => [item.id, item]));
   const known = Boolean(choice) && choice.ids.every(id => byId.has(id));
   const ids = known ? choice.ids : [];
@@ -505,5 +508,6 @@ export function composeChatReply({ raw, entries, customerText, earlier = [], onT
     : changes ? '취소·변경·환불 문의' : quote ? '가격·예약 문의' : whole ? '매뉴얼에 답이 없음' : '담당자 확인이 필요한 답';
   // A gap = the manual had no answer for all or a part of it. Emergencies, changes, "give it back" and prices have their own fixed answer.
   const gap = !danger && !urgent && !changes && !back && !quote && known && (whole || choice.status === 'partial');
-  return answerFrom(blocks, language, staff, staff ? `${why}${shown.length ? `: ${shown.join(', ')}` : ''}` : '', known ? ids : [], gap, deadline);
+  // "Our driver is late and a typhoon is coming": the short line for a guest who waits names no exception, so that guest reads the whole rule (PC check, 2026-12-27).
+  return answerFrom(blocks, language, staff, staff ? `${why}${shown.length ? `: ${shown.join(', ')}` : ''}` : '', known ? ids : [], gap, deadline, brief && NOT_THEIR_FAULT.test(text));
 }

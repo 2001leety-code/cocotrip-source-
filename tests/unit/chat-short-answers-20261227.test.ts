@@ -164,3 +164,39 @@ describe('a person is asked for together with something that has its own words',
     expect(answer).toMatchObject({ reason: 'person', pause: true });
   });
 });
+
+describe('four small gaps of the PC check (2026-12-27, night)', () => {
+  it.each([['환불 언제 받아요?', REFUND_SHORT], ['환불은 언제 되나요?', REFUND_SHORT], ['환불 언제쯤 입금돼요?', REFUND_SHORT], ['예약일 변경은 무료인가요?', DATE_SHORT], ['투어일을 바꿀 수 있나요?', DATE_SHORT], ['예약 일자 변경 가능한가요?', DATE_SHORT]])('one more way to ask it: %s', (question, block) => {
+    expect(plainAnswer(question)).toEqual([block]);
+  });
+  // Until when and whether are other questions than when the money comes.
+  it.each(['환불 언제까지 되나요?', '환불 되나요?', '환불은 언제부터 안 되나요?', '예약 변경은 무료인가요?', '예약일이 언제인가요?', '예약일 변경 수수료는 얼마인가요?'])('no short answer: %s', question => {
+    expect(plainAnswer(question)).toBeNull();
+  });
+  it.each([
+    ['Our driver is late and there is a typhoon warning. What happens to our tour?', 'en'], ['태풍이 온다는데 기사님이 아직 안 오셨어요. 투어 하나요?', 'ko'],
+    ['台風なのにドライバーがまだ来ません。ツアーはありますか？', 'ja'], ['台风来了，司机还没到，行程还照常吗？', 'zh'],
+  ] as const)('a late driver and the weather in one message: the rule comes with its exceptions: %s', async (question, lang) => {
+    const { reply, reason } = await ask(question, 'none', { status: 'handoff', lang });
+    expect(reply).toContain(WHILE_WAITING[lang]);
+    expect(reason).toBe('now');
+  });
+  it('a late driver alone keeps the short line', async () => {
+    expect((await ask('기사님이 아직 안 오셨어요', 'none', { status: 'handoff', lang: 'ko' })).reply).not.toContain(WHILE_WAITING.ko);
+  });
+  it('"차 도착 안 했어요" rings as something for now, also beside a request for a person', async () => {
+    const answer = await ask('차 도착 안 했어요. 상담원 연결해 주세요', 'none', { status: 'handoff' });
+    expect(answer).toMatchObject({ reason: 'now', everyTime: true, pause: true });
+    expect(answer.reply).toContain('기사 연락처');
+  });
+  const person = (question: string, lastLanguage: string) => decideAnswer({ question, personal: false, lastLanguage, earlier: [], earlierForAi: [] } as never, { short: true } as never);
+  it.each([
+    ['花生过敏，转人工', 'en', 'zh', '请直接向餐厅确认'], ['땅콩알레르기요. 상담원연결', 'en', 'ko', '식당에 직접 확인'], ['ピーナッツアレルギーです。担当者につないでください', 'en', 'ja', 'お店に直接ご確認'],
+    ['HUMAN', 'ko', 'ko', '담당자가 직접 확인'], ['人工', 'en', 'zh', '工作人员'], ['人工', 'ja', 'ja', '担当者'], ['allergy,human agent', 'ko', 'ko', '식당에 직접 확인'],
+  ])('the words of the message decide the language, and nothing of the answer is lost: %s after %s', async (question, before, lang, words) => {
+    const answer = await person(question, before);
+    expect(answer.language).toBe(lang);
+    expect(answer.reply).toContain(words);
+    expect(answer.pause).toBe(true);
+  });
+});

@@ -153,7 +153,7 @@ const IN_TROUBLE = new RegExp([
 export const inTrouble = text => IN_TROUBLE.test(plain(`${text || ''}\n${joined(text)}`));
 export const isOnTheDay = text => TODAY.test(plain(text)) || onTheSpot(text) || inTrouble(text);
 // Names the driver, the van or the place where they meet. Few words and no wording: beside a hand-over or a mere greeting that is enough to ring.
-const DRIVER_OR_PLACE = /\b(?:driver|van|minivan|car|bus|guide|pick(?:ed|ing)?[- ]?up|lobby|exit|gate|arrivals?)\b|기사|가이드|차량|차[가는를도]|차(?= ?(?:안 ?(?:오|와|왔|보)|아직|언제))|버스|픽업|로비|출구|ドライバー|運転手|ガイド|車|バス|迎え|ロビー|出口|司机|司機|师傅|師傅|导游|導遊|车|車|接机|接機|大堂|大厅|大廳/iu;
+const DRIVER_OR_PLACE = /\b(?:driver|van|minivan|car|bus|guide|pick(?:ed|ing)?[- ]?up|lobby|exit|gate|arrivals?)\b|기사|가이드|차량|차[가는를도]|차(?= ?(?:안 ?(?:오|와|왔|보)|아직|언제|도착))|버스|픽업|로비|출구|ドライバー|運転手|ガイド|車|バス|迎え|ロビー|出口|司机|司機|师傅|師傅|导游|導遊|车|車|接机|接機|大堂|大厅|大廳/iu;
 export const namesDriverOrPlace = text => DRIVER_OR_PLACE.test(plain(text));
 // For the wording only (ON_THE_SPOT_REST). A late flight, another day or a plan: that guest reads the usual hand-over with the whole cancellation rule.
 const NOT_YET = /\bbook|\bplan|예약|일정|플래너|予約|预订|預訂|预约|預約|安排|\btomorrow\b|\bday after\b|\bnext (?:day|week|month)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\bflights?\b|\bplane\b|\btrain\b|\bferry\b|\bmiss(?:ed)?\b|make it|내일|모레|다음 ?(?:주|달|날)|[월화수목금토일]요일|비행기|항공|연착|결항|기차|ktx|놓쳤|못 ?(?:가|갈|갑|타|탈)|明日|明後日|あさって|来週|翌日|曜日|飛行機|フライト|便|電車|列車|乗り遅れ|行けな|明天|后天|後天|下周|下週|周[一二三四五六日]|星期|飞机|飛機|航班|火车|火車|高铁|高鐵|错过|錯過|去不了|赶不上|趕不上/iu;
@@ -230,11 +230,6 @@ export function buildAutoReplyAlert({ reason, count, deadline, adminUrl, channel
     ...(deadline ? [`답할 수 있는 마감: ${deadline}`] : []), `관리 화면: ${adminUrl} (AI 센터 → 회사 메일 · WhatsApp)`].join('\n');
 }
 
-const handover = (language, brief) => {
-  const { reply, korean, undelivered, undeliveredKorean } = chatFailureReply(language, '', [], brief);
-  return { reply, korean, undelivered, undeliveredKorean };
-};
-
 /**
  * The words of the reply, before the footer. The same judgement for every channel.
  * @param {{ question: string, personal: boolean, lastLanguage?: string, earlier: string[], earlierForAi: string[], wantsPerson?: boolean, nonText?: boolean, today?: boolean }} turn
@@ -261,11 +256,13 @@ async function answerQuestion(turn, input) {
     // An allergy or a driver who has not come keeps its own words, although a person is asked for as well. They are added to the usual hand-over and take
     // nothing from it: "In the lobby, but the typhoon ..." still reads that the weather is decided by a person.
     const waiting = Boolean(input.short) && mayWaitForTheDriver(turn.question);
-    const base = input.short && namesCare(turn.question) ? personalMatterReply({ customerText: turn.question, earlier: turn.earlier, brief: true, maybeWaiting: waiting })
-      : composeChatReply({ raw: '', entries: [], customerText: turn.question, earlier: input.short ? turn.earlier : [], maybeWaiting: waiting, brief: Boolean(input.short) });
-    const short = turn.question.trim().split(/\s+/).length < 3;
-    const language = /担当者|オペレーター|スタッフ|^[^\p{L}]*有人[^\p{L}]*$/u.test(turn.question) ? 'ja' : short && turn.lastLanguage ? turn.lastLanguage : base.language;
-    const answer = language === base.language ? base : { ...base, ...handover(language, Boolean(input.short)) };
+    // "HUMAN" says nothing about the guest's language, so the message before decides. Words in Korean, Japanese or Chinese speak for themselves: "花生过敏，转人工" after
+    // an English "Hello" is Chinese. Only Han characters after a Japanese message can be Japanese.
+    const own = customerLanguage(turn.question.slice(0, 4000));
+    const unclear = turn.question.trim().split(/\s+/).length < 3 && turn.lastLanguage && (own === 'en' || (own === 'zh' && turn.lastLanguage === 'ja'));
+    const language = /担当者|オペレーター|スタッフ|^[^\p{L}]*有人[^\p{L}]*$/u.test(turn.question) ? 'ja' : unclear ? turn.lastLanguage : own;
+    const answer = input.short && namesCare(turn.question) ? personalMatterReply({ customerText: turn.question, earlier: turn.earlier, brief: true, maybeWaiting: waiting, language })
+      : composeChatReply({ raw: '', entries: [], customerText: turn.question, earlier: input.short ? turn.earlier : [], maybeWaiting: waiting, brief: Boolean(input.short), language });
     return { ...answer, language, // A missing child or a threat rings as "look at it first", although a person is asked for as well.
       reason: soundsHurt(turn.question, turn.earlier) ? 'danger' : inTrouble(turn.question) || waiting ? 'now' : 'person', escalate: true, pause: true, ...(waiting ? { everyTime: true } : {}) };
   }
