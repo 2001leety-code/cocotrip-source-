@@ -125,9 +125,19 @@ describe('로그인 뒤 화면', () => {
     state.user = null;
     state.signIn = vi.fn(async () => undefined);
     render(<MemoryRouter initialEntries={['/admin/ai-center?period=today']}><AdminRoute><p>x</p></AdminRoute><Where /></MemoryRouter>);
-    fireEvent.click(screen.getByRole('button', { name: /구글로/ }));
+    // 로그인 화면은 관리 주소를 열었을 때 따로 받는다(AdminDoor.tsx).
+    fireEvent.click(await screen.findByRole('button', { name: /구글로/ }));
+    expect(screen.queryByText('x')).toBeNull();
     await waitFor(() => expect(state.signIn).toHaveBeenCalled());
     expect(screen.getByTestId('where')).toHaveTextContent('/admin/ai-center?period=today');
+  });
+
+  it('운영자가 아닌 계정에는 안내만 보이고 안의 화면은 그리지 않는다', async () => {
+    state.user = { email: 'someone@example.com' } as typeof state.user;
+    render(<MemoryRouter initialEntries={['/admin/ai-center']}><AdminRoute><p>x</p></AdminRoute></MemoryRouter>);
+    expect(await screen.findByText('관리자 권한이 필요합니다')).toBeInTheDocument();
+    expect(screen.getByText('someone@example.com')).toBeInTheDocument();
+    expect(screen.queryByText('x')).toBeNull();
   });
 });
 
