@@ -91,7 +91,7 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 it('member cart: owner-bound create → capture → replay shows read-only confirmed pickups to the owner only', async () => {
-  const times = ['18:00', '18:30'];
+  const times = ['21:00', '21:30'];
   const items = times.map(t => build(wizard(t)));
 
   const created = await call(createCartOrder, { items });

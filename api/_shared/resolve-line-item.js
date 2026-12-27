@@ -149,7 +149,7 @@ export function resolveLineItemKrw(SPEC, booking, opts = {}) {
   //   booking.options 는 charterCartItem.ts 가 위저드 state.options 를 boolean 으로 담는다.
   if (isCharterExtrasProduct(productType)) {
     const options = sanitizeCharterOptions(booking.options);
-    const night = deriveNightFromPickup(booking.pickupTime);
+    const night = deriveNightFromPickup(booking.pickupTime, SPEC);
     if (night !== null) options.night = night;
     const extras = charterExtrasKrw(SPEC, core, { vehicle: booking.vehicle, options, guideDays: charterGuideDays(productType, booking.durationDays) });
     if (extras.totalKRW > 0) return core + extras.totalKRW;

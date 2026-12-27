@@ -28,7 +28,7 @@ const BASE = {
   adultCount: 2,
   childCount: 0,
   startDate: '2099-06-15',
-  pickupTime: '18:00',
+  pickupTime: '21:00',
   options: { childSeat: true },
 } as WizardState;
 
@@ -50,25 +50,25 @@ async function total(items: CartItem[]) {
 beforeEach(() => localStorage.clear());
 
 describe('1 로컬 장바구니 — 같은 날짜 두 시각', () => {
-  it('18:00/18:30 구분, 같은 시각 중복 무시, 저장 후 재읽기·순서·머지', async () => {
-    const a = mk('18:00');
-    const b = mk('18:30');
+  it('21:00/21:30 구분, 같은 시각 중복 무시, 저장 후 재읽기·순서·머지', async () => {
+    const a = mk('21:00');
+    const b = mk('21:30');
     expect(a.id).not.toBe(b.id);
-    expect(a.id.endsWith('-1800')).toBe(true);
-    expect(b.id.endsWith('-1830')).toBe(true);
+    expect(a.id.endsWith('-2100')).toBe(true);
+    expect(b.id.endsWith('-2130')).toBe(true);
 
     addToLocalCart(a);
     addToLocalCart(b);
-    expect(addToLocalCart(mk('18:00'))).toHaveLength(2); // 같은 시각 = 같은 id → 무시
+    expect(addToLocalCart(mk('21:00'))).toHaveLength(2); // 같은 시각 = 같은 id → 무시
 
     const stored = getLocalCart();
-    expect(stored.map(i => cartPickupTime(i.booking))).toEqual(['18:30', '18:00']); // unshift = 최신 먼저
+    expect(stored.map(i => cartPickupTime(i.booking))).toEqual(['21:30', '21:00']); // unshift = 최신 먼저
     expect(stored.map(i => i.booking.dateStart)).toEqual(['2099-06-15', '2099-06-15']);
 
     const written: CartItem[] = [];
     const n = await mergeGuestCart(async item => { written.push(item); }); // 가짜 writer
     expect(n).toBe(2);
-    expect(written.map(i => i.booking.pickupTime)).toEqual(['18:30', '18:00']);
+    expect(written.map(i => i.booking.pickupTime)).toEqual(['21:30', '21:00']);
     expect(getLocalCart()).toEqual([]);
   });
 
@@ -83,7 +83,7 @@ describe('1 로컬 장바구니 — 같은 날짜 두 시각', () => {
   });
 
   it('같은 시각이면 낡은 options.night 달라도 같은 id, 시각 없으면 flag 로 구분', () => {
-    expect(mk('18:00', true).id).toBe(mk('18:00', false).id);
+    expect(mk('21:00', true).id).toBe(mk('21:00', false).id);
     expect(mk('06:00', true).id).toBe(mk('06:00', false).id);
     expect(mk('', true).id).not.toBe(mk('', false).id);
   });
@@ -91,8 +91,8 @@ describe('1 로컬 장바구니 — 같은 날짜 두 시각', () => {
 
 describe('2 가격 — 야간은 픽업 시각으로', () => {
   it.each([
-    ['17:59', DAY], ['06:00', DAY],
-    ['18:00', NIGHT], ['05:59', NIGHT], ['00:05', NIGHT],
+    ['20:59', DAY], ['06:00', DAY],
+    ['21:00', NIGHT], ['05:59', NIGHT], ['00:05', NIGHT],
   ])('%s → %i', async (t, want) => {
     const item = mk(t);
     expect(item.priceKRW).toBe(want); // 표시가 = 청구가
@@ -102,8 +102,8 @@ describe('2 가격 — 야간은 픽업 시각으로', () => {
   });
 
   it('options.night 반대·조작 표시가 무시, 시각 없는 기존 night flag 와 동일', async () => {
-    const liedNight = { ...mk('18:00', false), priceKRW: 1, priceUSD: 1 };
-    const liedDay = { ...mk('17:59', true), priceKRW: 999999 };
+    const liedNight = { ...mk('21:00', false), priceKRW: 1, priceUSD: 1 };
+    const liedDay = { ...mk('20:59', true), priceKRW: 999999 };
     expect((await total([liedNight])).totalKRW).toBe(NIGHT);
     expect((await total([liedDay])).totalKRW).toBe(DAY);
     expect((await total([mk('', true)])).totalKRW).toBe(NIGHT);
@@ -113,8 +113,8 @@ describe('2 가격 — 야간은 픽업 시각으로', () => {
 });
 
 describe('3 자식 예약 — 줄마다 자기 시각', () => {
-  it('18:00·18:30·불량 시각', async () => {
-    const items = [mk('18:00'), mk('18:30'), mk('25:00')];
+  it('21:00·21:30·불량 시각', async () => {
+    const items = [mk('21:00'), mk('21:30'), mk('25:00')];
     const computed = await total(items);
     expect(computed.totalKRW).toBe(NIGHT * 2 + DAY);
 
@@ -127,7 +127,7 @@ describe('3 자식 예약 — 줄마다 자기 시각', () => {
     expect(kids.map(k => k.amountKRW)).toEqual([NIGHT, NIGHT, DAY]);
     expect(kids.map(k => k.bookingDoc.amountUSD)).toEqual(usd);
 
-    ['18:00', '18:30'].forEach((t, i) => {
+    ['21:00', '21:30'].forEach((t, i) => {
       const k = kids[i];
       expect(k.bookingDoc.pickupTime).toBe(t);
       expect(k.processorPayload.pickupTime).toBe(t);

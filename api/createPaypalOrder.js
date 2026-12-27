@@ -46,7 +46,7 @@ import { AI_PLANNER_FULL_KRW, CUSTOM_ESTIMATE_MIN_KRW, CUSTOM_ESTIMATE_MAX_KRW, 
 import { buildEstimateConsentRecord } from './_shared/estimate-consent.js';
 // 🔴 2026-07-18 차터 옵션 미청구 fix: 옵션(면허가이드 30만 등)·야간할증이 표시 총액에만 있고
 //   청구에서 통째로 빠지던 돈버그. 프론트 미러 = src/lib/charterExtras.ts (P311).
-import { isCharterExtrasProduct, charterExtrasKrw, charterGuideDays, sanitizeCharterOptions, deriveNightFromPickup, isBasePriceVehicle } from './_shared/charter-extras.js';
+import { isCharterExtrasProduct, charterExtrasKrw, charterGuideDays, sanitizeCharterOptions, deriveNightFromPickup, isBasePriceVehicle, pricedWithOldNightHours } from './_shared/charter-extras.js';
 import { alertPaymentError } from './_shared/payment-error-alert.js';
 import { findUnfinishedCheckout, findPaidSameProduct, newCheckoutCapability, checkoutCookie, verifyBearerMember } from './_shared/payment-fulfillment-recovery.js';
 
@@ -397,6 +397,13 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify(_err('We are not taking bookings for that date. Please pick another day.', 'DATE_UNAVAILABLE')));
     }
 
+    // 밤 할증 시각이 바뀌기 전에 열어 둔 화면 — 손님이 본 금액과 다른 금액으로 주문하지 않는다. 화면이 이 코드를 손님 언어(prepayErrors)로 보여 준다.
+    if (SPEC && pricedWithOldNightHours({ productType, pickupTime, nightFrom: body.nightFrom }, SPEC)) {
+      console.warn('[createPaypalOrder] page priced with old night hours:', { productType, pickupTime });
+      res.writeHead(409, JSON_CORS);
+      return res.end(JSON.stringify(_err('The price has changed since you opened this page. You have not been charged. Please reload the page and check it again.', 'AMOUNT_MISMATCH')));
+    }
+
     // P314 (2026-05-30): sandbox e2e 토글. resolveIsSandbox 이중 가드 (VERCEL_ENV !==
     // 'production' AND PAYPAL_ENV==='sandbox') → prod 는 무조건 LIVE. preview 배포에서만
     // sandbox order 생성 가능 (가짜 미국 buyer e2e). TEST- prefix 우회와는 별개 — 그건
@@ -549,7 +556,7 @@ export default async function handler(req, res) {
       // 프론트도 pickupTime → options.night 자동 파생(수동 토글 없음)이라 정직 클라와 항상 일치,
       // night:false 위조로 야간할증만 우회하는 경로를 차단. 시각 미전달 시에만 클라 flag 사용.
       const _opts = sanitizeCharterOptions(body.options);
-      const _nightDerived = deriveNightFromPickup(pickupTime);
+      const _nightDerived = deriveNightFromPickup(pickupTime, SPEC);
       if (_nightDerived != null) _opts.night = _nightDerived;
       const extras = charterExtrasKrw(SPEC, krwAmount, { vehicle: bodyVehicle, options: _opts, guideDays: charterGuideDays(productType, durationDays) });
       if (extras.totalKRW > 0) {

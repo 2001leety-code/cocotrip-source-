@@ -158,8 +158,8 @@ describe('저장본의 터미널', () => {
 
 describe('옛 저장본의 픽업 시각', () => {
   it('startTime 에만 있으면 결제 단추가 읽는 칸으로 옮기고, 둘 다 있으면 픽업 시각을 따른다', () => {
-    const old = { ...AIRPORT, pickupTime: undefined, startTime: '19:30' };
-    expect(charterDraft(old, 5).state).toMatchObject({ pickupTime: '19:30', options: { night: true } });
+    const old = { ...AIRPORT, pickupTime: undefined, startTime: '21:30' };
+    expect(charterDraft(old, 5).state).toMatchObject({ pickupTime: '21:30', options: { night: true } });
     expect(charterDraft({ ...old, pickupTime: '10:30' }, 5).state.pickupTime).toBe('10:30');
     expect(charterDraft(old, 5).state.startTime).toBeUndefined();
     expect(charterDraft({ ...old, startTime: '9:30' }, 5).state.pickupTime).toBeUndefined();
