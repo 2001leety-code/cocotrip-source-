@@ -11,6 +11,12 @@ import {
 
 type PushState = 'unsupported' | 'denied' | 'default' | 'granted';
 
+/** 알림 기록을 읽고 쓰는 도구. 첫 화면을 무겁게 하지 않게 쓸 때 받는다. */
+const records = () => import('@/lib/pushRecord');
+
+/** 이 폰의 이름: 알림 주소의 끝 32자. */
+const phoneName = (sub: PushSubscription) => btoa(sub.toJSON().endpoint || '').slice(-32);
+
 function initialPushState(): PushState {
   if (typeof window === 'undefined') return 'default';
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'unsupported';
@@ -55,14 +61,7 @@ export function usePushSubscription() {
     try {
       const phone = await subscribe();
       if (!phone) return false;
-      const subId = btoa(phone.endpoint).slice(-32);
-      const [{ doc, setDoc, serverTimestamp }, { db }] = await Promise.all([
-        import('firebase/firestore'), import('@/lib/firebase.js'),
-      ]);
-      await setDoc(doc(db, 'push_subscriptions', `${user.uid}_${subId}`), {
-        uid: user.uid, endpoint: phone.endpoint, keys: phone.keys, vapidPublicKey: phone.vapidPublicKey,
-        userAgent: navigator.userAgent, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
-      });
+      await (await records()).saveRecord(user.uid, btoa(phone.endpoint).slice(-32), phone);
       return true;
     } catch {
       console.error('[push] enable failed');
@@ -70,23 +69,25 @@ export function usePushSubscription() {
     } finally { setBusy(false); }
   }, [state, user, subscribe]);
 
+  /**
+   * 이 브라우저의 주소를 먼저 없앤다: 그때부터 알림이 오지 않는다. 기록은 지우지 못한다(firestore.rules 의 push_subscriptions 는
+   * 손님의 만들기와 고치기만 받고 지우기는 본인도 거부한다). 그래서 주소와 기기 이름이 없는 기록으로 덮고, 지우기는 서버가 한다(api/_send-push.js).
+   */
   const disable = useCallback(async (): Promise<boolean> => {
     if (!user?.uid) return false;
+    const { uid } = user;
     setBusy(true);
     try {
       const reg = await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.getSubscription();
-      if (sub) {
-        const subId = btoa((sub.toJSON() as { endpoint?: string }).endpoint || '').slice(-32);
-        const [{ doc, deleteDoc }, { db }] = await Promise.all([
-          import('firebase/firestore'), import('@/lib/firebase.js'),
-        ]);
-        await deleteDoc(doc(db, 'push_subscriptions', `${user.uid}_${subId}`));
-        await sub.unsubscribe();
-      }
+      if (!sub) return true;
+      await sub.unsubscribe();
+      // 기다리지 않는다: 통신이 끊기면 쓰기가 끝나지 않는데, 알림은 이미 꺼졌다.
+      records().then(({ clearRecord }) => clearRecord(uid, phoneName(sub)))
+        .catch(() => console.error('[push] record not cleared'));
       return true;
-    } catch (err) {
-      console.error('[push] disable failed', err);
+    } catch {
+      console.error('[push] disable failed');
       return false;
     } finally { setBusy(false); }
   }, [user]);
@@ -102,13 +103,7 @@ export function usePushSubscription() {
     if (!sub) return false;
     const existingKey = getPushSubscriptionApplicationServerKeyBytes(sub.options?.applicationServerKey);
     if (!existingKey || !isSameVapidPublicKey(existingKey, configured.bytes)) return false;
-    const subId = btoa((sub.toJSON() as { endpoint?: string }).endpoint || '').slice(-32);
-    const [{ doc, getDoc, getDocFromServer }, { db }] = await Promise.all([
-      import('firebase/firestore'), import('@/lib/firebase.js'),
-    ]);
-    const reference = doc(db, 'push_subscriptions', `${user.uid}_${subId}`);
-    const snap = options?.serverOnly ? await getDocFromServer(reference) : await getDoc(reference);
-    return snap.exists();
+    return (await records()).hasRecord(user.uid, phoneName(sub), options?.serverOnly);
   }, [state, user]);
 
   /** 이 브라우저의 알림 주소를 가리키는 이름. 배차 화면이 이 폰에서 켰는지 서버의 목록과 견준다(api/_shared/dispatch-members.js phoneIdOf). 주소가 없거나 지금 열쇠로 만든 것이 아니면 ''. */
@@ -117,7 +112,7 @@ export function usePushSubscription() {
     if (state === 'unsupported' || !configured) return '';
     const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
     const key = sub && getPushSubscriptionApplicationServerKeyBytes(sub.options?.applicationServerKey);
-    return key && isSameVapidPublicKey(key, configured.bytes) ? btoa((sub.toJSON() as { endpoint?: string }).endpoint || '').slice(-32) : '';
+    return key && isSameVapidPublicKey(key, configured.bytes) ? phoneName(sub) : '';
   }, [state]);
 
   return { state, busy, enable, disable, isEnabled, subscribe, phoneId };

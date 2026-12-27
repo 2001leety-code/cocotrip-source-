@@ -8,7 +8,7 @@ export interface AnswerNotice { kind: 'ok' | 'error' | 'warn'; text: string }
  * 문의 답장 짧게 보기: 편지 한 장과 보내기 하나. 하는 일과 막는 규칙은 InquiryResponsePanel 이 그대로 정한다.
  * 보내기는 한 번 더 묻고, 서버가 보냈다고 답한 뒤에만 도장이 찍힌다.
  */
-export function ShortAnswer({ draftKey, target, delivery, state, busy, writing, locked, hasDraft, justSent, canSend, manualLabel, letter, ack, retry, notice, draftNote, onBack, onGenerate, onCopy, onSend, onManual, onRetry, onResolve }: {
+export function ShortAnswer({ draftKey, target, delivery, state, busy, writing, locked, hasDraft, justSent, canSend, manualLabel, letter, ack, retry, notice, draftNote, sentNote, onBack, onGenerate, onCopy, onSend, onManual, onRetry, onResolve }: {
   /** 지금 보이는 초안의 이름표. 바뀌면 '보낼까요?'를 처음부터 다시 묻는다 */
   draftKey: string; target: string; delivery: string; state: string; busy: string; writing: boolean; locked: boolean; hasDraft: boolean;
   /** 이번에 눌러서 막 보냈다. 예전에 보낸 답에는 도장을 다시 찍지 않는다. */
@@ -16,6 +16,8 @@ export function ShortAnswer({ draftKey, target, delivery, state, busy, writing, 
   /** 메일로 못 보내는 문의: 밖에서 답한 뒤 끝났다고 적는 단추. 없으면 null */
   manualLabel: string | null;
   letter: ReactNode; ack: { tone: 'plain' | 'warn'; title: string; text: string; sent?: { textKo?: string; text?: string } | null } | null; retry: string | null; notice: AnswerNotice | null; draftNote: string | null;
+  /** 보냈다고만 적혀 있고 어떤 글이 갔는지는 모를 때의 한마디 */
+  sentNote: string | null;
   onBack?: () => void; onGenerate: () => void; onCopy: () => void; onSend: () => void; onManual: () => void; onRetry: () => void; onResolve: (how: 'sent' | 'not_sent') => void;
 }) {
   const [sureOf, setSureOf] = useState<string | null>(null);
@@ -55,6 +57,7 @@ export function ShortAnswer({ draftKey, target, delivery, state, busy, writing, 
         <>
           <div className={`cs-paper cs-letter ${justSent ? 'is-done' : ''}`}>{letter}{justSent && <Stamp text="보냄" />}</div>
           {draftNote && !locked && <p className="mt-2 text-[13px] leading-5 text-slate-300">{draftNote}</p>}
+          {sentNote && <p className="mt-2 text-[13px] leading-5 text-slate-300">{sentNote}</p>}
           {!locked && (
             <div className="flex gap-5 pt-1">
               <button type="button" className="cs-link" disabled={off || writing} onClick={onGenerate}>{busy === 'generate' ? '다시 쓰는 중' : '새로 쓰기'}</button>

@@ -283,8 +283,8 @@ describe('privacy policy articles', () => {
     expect(sha(PRIVACY_20261130)).toBe('69dfe433c612058f');
     // 2026-12-17 text (origin/main b79ca794 Privacy.tsx CONTENT with its date), frozen when the 2026-12-27 revision was made.
     expect(sha(PRIVACY_20261217)).toBe('35230c4eb1b42d1f');
-    // 2026-12-27 text (origin/main c8f5b996 Privacy.tsx CONTENT with its dates, WhatsApp automatic replies included), frozen when the dispatch page revision was made.
-    expect(sha(PRIVACY_20261227)).toBe('79fae853d91ac625');
+    // 2026-12-27 text (origin/main 80c4bedf Privacy.tsx CONTENT with its dates, WhatsApp automatic replies and the start button included), frozen again on 2026-12-27 when the button went live.
+    expect(sha(PRIVACY_20261227)).toBe('b8610c311d6e4b74');
     expect(PREVIOUS_VERSIONS.map((v) => v.nextEffective)).toEqual([PRIVACY_EFFECTIVE_DATE, '2026-12-27', '2026-12-17', '2026-11-30']);
     expect(PREVIOUS_VERSIONS.map((v) => v.text)).toEqual([PRIVACY_20261227, PRIVACY_20261217, PRIVACY_20261130, PREVIOUS_PRIVACY]);
   });

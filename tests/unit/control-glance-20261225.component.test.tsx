@@ -65,6 +65,13 @@ describe('관리 첫 화면', () => {
     expect(localStorage.getItem('cocotrip.controlHome')).toBe('full');
   });
 
+  it.each([[true, true], [false, false]])('예약이 많아 일부만 읽었을 때, 매출을 읽었으면(%s) 다 셌다고 말하고 아니면 말하지 않는다', async (read, says) => {
+    reply = () => ({ body: { ok: true, data: data({ limited: true, ...(read ? {} : { sales: null, unread: ['bookings_month'] }) }) } });
+    await open();
+    fireEvent.click(await screen.findByRole('button', { name: /알아 둘 일/ }));
+    expect(screen.getByText(/최근 것과 곧 떠나는 것만 세었어요/).textContent!.includes('매출은 모두 셌어요')).toBe(says);
+  });
+
   describe('방금 온 알림', () => {
     const alert = (n: number, path: string) => ({ id: String(n).repeat(64), atMs: Date.now() - n * 60_000, title: `새 알림 ${n}`, body: `본문 ${n}`, path });
     const withAlerts = (alerts: object[], status = 200) => {
