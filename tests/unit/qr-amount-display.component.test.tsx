@@ -11,7 +11,7 @@ import type { Coupon } from '../../src/hooks/useLoyalty';
 const fixture = vi.hoisted(() => ({ coupons: [] as Coupon[], language: 'en', user: null as { uid: string; email: string; getIdToken?: () => Promise<string> } | null }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: fixture.user }) }));
 vi.mock('@/hooks/useLoyalty', () => ({ useLoyalty: () => ({
-  activeCoupons: fixture.coupons, loading: false, coinsToUSD: () => '0.00',
+  activeCoupons: fixture.coupons, loading: false,
   loyalty: { tier: 'Bronze', tripCoins: 0, earnRate: 0.01, totalSpentUSD: 0, bookingCount: 0 },
 }) }));
 vi.mock('@/hooks/useGuestSignup', () => ({ useGuestSignup: () => ({}) }));
