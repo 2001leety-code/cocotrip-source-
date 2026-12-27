@@ -11,11 +11,8 @@ import {
 
 type PushState = 'unsupported' | 'denied' | 'default' | 'granted';
 
-/** 이 손님의 이 폰 기록과, 그것을 읽고 쓰는 도구. 첫 화면을 무겁게 하지 않게 쓸 때 받는다. */
-const openRecord = async (uid: string, name: string) => {
-  const [store, { db }] = await Promise.all([import('firebase/firestore'), import('@/lib/firebase.js')]);
-  return { ...store, record: store.doc(db, 'push_subscriptions', `${uid}_${name}`) };
-};
+/** 알림 기록을 읽고 쓰는 도구. 첫 화면을 무겁게 하지 않게 쓸 때 받는다. */
+const records = () => import('@/lib/pushRecord');
 
 /** 이 폰의 이름: 알림 주소의 끝 32자. */
 const phoneName = (sub: PushSubscription) => btoa(sub.toJSON().endpoint || '').slice(-32);
@@ -64,11 +61,7 @@ export function usePushSubscription() {
     try {
       const phone = await subscribe();
       if (!phone) return false;
-      const { record, setDoc, serverTimestamp } = await openRecord(user.uid, btoa(phone.endpoint).slice(-32));
-      await setDoc(record, {
-        uid: user.uid, endpoint: phone.endpoint, keys: phone.keys, vapidPublicKey: phone.vapidPublicKey,
-        userAgent: navigator.userAgent, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
-      });
+      await (await records()).saveRecord(user.uid, btoa(phone.endpoint).slice(-32), phone);
       return true;
     } catch {
       console.error('[push] enable failed');
@@ -90,8 +83,7 @@ export function usePushSubscription() {
       if (!sub) return true;
       await sub.unsubscribe();
       // 기다리지 않는다: 통신이 끊기면 쓰기가 끝나지 않는데, 알림은 이미 꺼졌다.
-      openRecord(uid, phoneName(sub))
-        .then(({ record, setDoc, serverTimestamp }) => setDoc(record, { uid, updatedAt: serverTimestamp() }))
+      records().then(({ clearRecord }) => clearRecord(uid, phoneName(sub)))
         .catch(() => console.error('[push] record not cleared'));
       return true;
     } catch {
@@ -111,9 +103,7 @@ export function usePushSubscription() {
     if (!sub) return false;
     const existingKey = getPushSubscriptionApplicationServerKeyBytes(sub.options?.applicationServerKey);
     if (!existingKey || !isSameVapidPublicKey(existingKey, configured.bytes)) return false;
-    const { record, getDoc, getDocFromServer } = await openRecord(user.uid, phoneName(sub));
-    const snap = await (options?.serverOnly ? getDocFromServer : getDoc)(record);
-    return snap.exists();
+    return (await records()).hasRecord(user.uid, phoneName(sub), options?.serverOnly);
   }, [state, user]);
 
   /** 이 브라우저의 알림 주소를 가리키는 이름. 배차 화면이 이 폰에서 켰는지 서버의 목록과 견준다(api/_shared/dispatch-members.js phoneIdOf). 주소가 없거나 지금 열쇠로 만든 것이 아니면 ''. */
