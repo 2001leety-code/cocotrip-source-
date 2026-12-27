@@ -120,13 +120,13 @@ const ON_THE_SPOT = new RegExp([
 ].join('|'), 'imu');
 // A sentence can come in two messages, so it is read across the line break as well.
 const onTheSpot = text => ON_THE_SPOT.test(plain(`${text || ''}\n${joined(text)}`));
-// Somebody who is gone, a threat, a fire, a theft. It changes no word that goes to the guest as an answer: it only makes sure that a person hears of the message,
-// whatever the model picked. So it may be generous: a lost umbrella rings once too.
+// Somebody who is gone, a threat, a fire, a theft: a person hears of the message, whatever the model picked, and the guest reads after the answer that our team
+// looks at it and to call 119 or 112 first. No answer is taken away, so it may be generous: a lost umbrella rings once too. A plain "can you help me?" does not.
 const IN_TROUBLE = new RegExp([
-  "\\b(?:missing|lost|disappeared|vanished|kidnap\\w*|knife|gun|weapon|threat\\w*|attack\\w*|assault\\w*|robbed|robbery|stolen|stole|harass\\w*|stalk\\w*|police|smoke|help me|help us|scared|unsafe|in danger|dangerous)\\b|\\bfires?\\b(?! ?(?:works?|place|show|pit))|\\b(?:is|are|keeps?) following (?:us|me)\\b|(?:can ?not|can'?t|could ?n[o']?t) find (?:my|our|him|her|them)\\b",
-  '사라졌|사라지[셨시]|없어졌|없어지[셨시]|실종|잃어버|안 ?보여|납치|흉기|칼(?!국수|로리|제비|칼)|위협|협박|무서워|폭행|때려|때렸|쫓아|따라와요|훔쳐|도둑|소매치기|경찰|(?<!문)화재|불이? ?(?:났|나고|붙었)|연기가|살려',
-  'はぐれ|いなくな|行方不明|迷子|見つから|誘拐|ナイフ|刃物|包丁|脅[さしかす迫]|襲われ|殴|盗まれ|スリに|つけられ|ついてくる|怖い|警察|火事|火災|燃えて|煙が|助けて',
-  '走散|走丢|走丟|走失|失踪|失蹤|不见了|不見了|找不到|绑架|綁架|(?<!剪)刀|威胁|威脅|抢劫|搶劫|被抢|被搶|被偷|小偷|扒手|跟踪|跟蹤|跟着我们|跟著我們|打人|害怕|警察|报警|報警|着火|起火(?!锅|鍋)|失火|火灾|火災|冒烟|冒煙|救命',
+  "\\b(?:missing|lost|disappeared|vanished|kidnap\\w*|knife|gun|weapon|threat\\w*|attack\\w*|assault\\w*|robbed|robbery|stolen|stole|harass\\w*|stalk\\w*|police|unsafe|in danger|full of smoke|smoke (?:coming|everywhere|from|in (?:the|our|my) (?:room|hotel|building|hallway|corridor|lobby))|evacuat\\w*)\\b|(?:^|[.!?\\n]) ?(?:please )?help(?: me| us)?(?: please)? ?(?:!|\\.|$)|\\bfires?\\b(?! ?(?:works?|place|show|pit))|\\b(?:is|are|keeps?) following (?:us|me)\\b|(?:can ?not|can'?t|could ?n[o']?t) find (?:my|our|him|her|them)\\b",
+  '사라졌|사라지[셨시]|없어졌|없어지[셨시]|실종|잃어버|안 ?보여|납치|흉기|칼(?!국수|로리|제비|칼)|위협|협박|폭행|때려|때렸|쫓아|따라와요|훔쳐|도둑|소매치기|경찰|(?<!문)화재|불이? ?(?:났|나[고서요]|나는 ?(?:중|것)|붙었|붙어)|연기가 ?(?:나|났|자욱|보|들어|가득)|대피|살려',
+  'はぐれ|いなくな|行方不明|迷子|見つから|誘拐|ナイフ|刃物|包丁|脅[さしかす迫]|襲われ|殴|盗まれ|スリに|つけられ|ついてくる|警察|火事|火災|燃えて|煙が|避難|助けて',
+  '走散|走丢|走丟|走失|失踪|失蹤|不见了|不見了|找不到|绑架|綁架|(?<!剪)刀|威胁|威脅|抢劫|搶劫|被抢|被搶|被偷|小偷|扒手|跟踪|跟蹤|跟着我们|跟著我們|打人|疏散|警察|报警|報警|着火|起火(?!锅|鍋)|失火|火灾|火災|冒烟|冒煙|救命',
 ].join('|'), 'iu');
 const inTrouble = text => IN_TROUBLE.test(plain(`${text || ''}\n${joined(text)}`));
 export const isOnTheDay = text => TODAY.test(plain(text)) || onTheSpot(text) || inTrouble(text);
