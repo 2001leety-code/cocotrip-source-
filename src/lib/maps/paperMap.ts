@@ -52,8 +52,9 @@ export function paperStyle(lang: Language): StyleSpecification {
       { id: 'build', type: 'fill', source: 'm', 'source-layer': 'building', minzoom: 13.5, paint: { 'fill-color': INK.build, 'fill-outline-color': INK.buildLine, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 13.5, 0, 14.5, 0.9] } },
       label('road-name', 'transportation_name', cls('primary', 'secondary', 'trunk', 'tertiary'), ['interpolate', ['linear'], ['zoom'], 13, 9, 17, 14], INK.road2, { 'symbol-placement': 'line', 'text-letter-spacing': 0.04, 'symbol-spacing': 420, 'text-max-width': 99 }, { minzoom: 15 }),
       label('water-name', 'water_name', ['has', 'name'], 15, INK.waterText, { 'text-letter-spacing': 0.1 }),
-      label('town', 'place', cls('neighbourhood', 'quarter', 'suburb'), ['interpolate', ['linear'], ['zoom'], 11, 11, 16, 15], INK.town, { 'text-letter-spacing': 0.05 }),
-      label('sight', 'poi', ['all', cls('attraction', 'museum', 'park', 'castle', 'art_gallery', 'monument', 'town_hall', 'library'), ['<=', ['get', 'rank'], 12]], 12.5, INK.text, {}, { minzoom: 14 }),
+      label('town', 'place', cls('neighbourhood', 'quarter', 'suburb'), ['interpolate', ['linear'], ['zoom'], 11, 11, 16, 15], INK.town, { 'text-letter-spacing': 0.05, 'text-padding': 20 }),
+      // 글자가 많으면 길이 안 보인다. 지하철역이 먼저이고, 이름난 곳 몇 개만 남긴다.
+      label('sight', 'poi', ['all', cls('attraction', 'museum', 'park', 'castle', 'monument'), ['<=', ['get', 'rank'], 5]], 12, INK.text, { 'text-padding': 26, 'text-max-width': 9 }, { minzoom: 14 }),
       label('station', 'poi', ['all', cls('railway'), ['==', ['get', 'subclass'], 'subway']], 13, INK.station, { 'text-offset': [0, 0.2] }, { minzoom: 13 }),
       label('city', 'place', cls('city', 'town'), 18, INK.text, {}, { maxzoom: 12 }),
     ],

@@ -11,6 +11,8 @@ export interface MapPart {
   color?: string;
   /** 진짜 길을 몰라 곧게 이은 조각. 점선으로 그린다. */
   rough?: boolean;
+  /** 처음, 끝 토막이 길이 아니라 어림으로 이은 선이다(담 안, 공원 한가운데). 그 토막만 점선으로 그린다. */
+  loose?: [boolean, boolean];
 }
 /** 손님의 자리. p 는 길에서 온 만큼(0~1). */
 export interface MapSpot { p: number; at: LngLat; /** 길에서 벗어나 있다. */ off: boolean }
@@ -24,6 +26,8 @@ const WORLD = 512 * 2 ** ZOOM;
 const depthOf = (h: number) => h * 1.5;
 const RED = '#c23b2a';
 const GREEN = '#1c6b57';
+/** 두 조각이 이만큼 안에서 비슷하게 가까우면 하던 조각으로 본다. */
+const STAY_M = 30;
 
 const worldOf = ([lng, lat]: LngLat): Pt => ({ x: ((lng + 180) / 360) * WORLD, y: ((1 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / Math.PI) / 2) * WORLD });
 const lngLatOf = (q: Pt): LngLat => [(q.x / WORLD) * 360 - 180, (Math.atan(Math.sinh(Math.PI * (1 - (2 * q.y) / WORLD))) * 180) / Math.PI];
@@ -34,6 +38,8 @@ export interface LegMapOptions {
   parts: MapPart[];
   /** 그날의 다른 곳. */
   others: { at: LngLat; done: boolean }[];
+  /** 목적지의 진짜 자리. 길의 끝(내리는 역)과 조금 다를 수 있다. */
+  goalAt: LngLat;
   /** 점 옆의 말("나"). */
   you: string;
   /** 목적지에 세우는 사진(또는 간판). */
@@ -57,14 +63,14 @@ export interface LegMap {
   focus: (part: number) => void;
   /** 손가락으로 민 만큼(화면 px). 놓으면 돌아온다. */
   pan: (dx: number, dy: number) => void;
-  /** 길 위에서 이 자리에 가장 가까운 곳. gap 은 길에서 떨어진 거리(m). */
-  locate: (at: LngLat) => { p: number; gap: number; part: number };
+  /** 길 위에서 이 자리에 가장 가까운 곳. gap 은 길에서 떨어진 거리(m). stay 조각이 거의 같이 가까우면 그 조각에 남는다(갈아타는 역). guess 는 그 자리의 선이 어림이라는 뜻. */
+  locate: (at: LngLat, stay?: number) => { p: number; gap: number; part: number; guess: boolean };
   /** 카메라를 바로 제자리로. */
   snap: () => void;
   destroy: () => void;
 }
 
-export function createLegMap({ base, parts: given, others: rest, you, goal }: LegMapOptions): LegMap {
+export function createLegMap({ base, parts: given, others: rest, goalAt, you, goal }: LegMapOptions): LegMap {
   const node = make(null, { cls: 'pg-mapwin', attrs: { 'aria-hidden': 'true' } });
   node.appendChild(base.node);
   const paper = make(node, { tag: 'canvas', cls: 'pg-map-ink' }) as HTMLCanvasElement;
@@ -85,7 +91,7 @@ export function createLegMap({ base, parts: given, others: rest, you, goal }: Le
   const metre = (40075016 * Math.cos((given[0].path[0][1] * Math.PI) / 180)) / WORLD;
   let parts = given;
   // 길을 고르게 나눈 점들. 조각이 바뀌는 자리를 함께 적어 둔다.
-  let line: (Pt & { part: number; d: number })[] = [];
+  let line: (Pt & { part: number; d: number; guess: boolean })[] = [];
   let total = 0;
   function lay(next: MapPart[]) {
     parts = next;
@@ -96,9 +102,10 @@ export function createLegMap({ base, parts: given, others: rest, you, goal }: Le
       const from = n > 0 ? all[n - 1] : line[line.length - 1];
       const gap = from ? Math.hypot(q.x - from.x, q.y - from.y) : 0;
       const cuts = Math.max(1, Math.ceil(gap / every));
+      const guess = Boolean(part.rough || (part.loose && ((n <= 1 && part.loose[0]) || (n === all.length - 1 && part.loose[1]))));
       for (let c = 1; c <= cuts; c += 1) {
         total += gap / cuts;
-        line.push({ ...(from ? { x: mix(from.x, q.x, c / cuts), y: mix(from.y, q.y, c / cuts) } : q), part: k, d: total });
+        line.push({ ...(from ? { x: mix(from.x, q.x, c / cuts), y: mix(from.y, q.y, c / cuts) } : q), part: k, d: total, guess });
       }
     }));
   }
@@ -115,7 +122,7 @@ export function createLegMap({ base, parts: given, others: rest, you, goal }: Le
   /** 앞으로 갈 쪽. 조금 앞을 보아 모퉁이에서 휙 돌지 않는다. */
   const headingAt = (p: number, look: number) => { const a = spotAt(p); const b = spotAt(p + look / total); const c = p + look / total > 1 ? spotAt(1 - look / total) : a; return Math.atan2(b.x - c.x, -(b.y - c.y)); };
   const start = line[0];
-  const end = line[line.length - 1];
+  const end = put(goalAt);
   const others = rest.map((o) => ({ ...put(o.at), done: o.done }));
 
   let w = 390;
@@ -152,7 +159,7 @@ export function createLegMap({ base, parts: given, others: rest, you, goal }: Le
   const goalUp = Math.atan2(end.x - start.x, -(end.y - start.y));
   const blend = (c: Cam, d: Cam, u: number): Cam => ({ x: mix(c.x, d.x, u), y: mix(c.y, d.y, u), k: Math.exp(mix(Math.log(c.k), Math.log(d.k), u)), tilt: mix(c.tilt, d.tilt, u), turn: mix(c.turn, nearest(c.turn, d.turn), u), ax: mix(c.ax, d.ax, u), ay: mix(c.ay, d.ay, u) });
   function aim(): Cam {
-    const all = whole(here && here.off ? [...line, here] : line, goalUp);
+    const all = whole(here && here.off ? [...line, end, here] : [...line, end], goalUp);
     if (!here) return e > 0 ? blend(all, { ...all, k: all.k * 1.25, tilt: 40 }, e) : all; // 위치를 모르면 커져도 길 전체를 본다
     const p = here.p;
     const near: Cam = { x: here.x, y: here.y, k: 1.15, tilt: 50, turn: nearest(goalUp, here.off ? goalUp : headingAt(p, 90)), ax: w / 2, ay: inset.top + (h - inset.top - inset.bottom) * 0.72 };
@@ -179,7 +186,7 @@ export function createLegMap({ base, parts: given, others: rest, you, goal }: Le
     pen.lineJoin = 'round';
     const pts = line.map((q) => ({ ...project(c, q), d: q.d, part: q.part }));
     const reach = drawn * total;
-    const gone = here ? here.p * total : -1;
+    const gone = here && !here.off ? here.p * total : -1; // 길을 모르거나 벗어났으면 온 길을 지어내지 않는다
     const run = (from: number, to: number, width: number, color: (part: number) => string, dash: number[] = []) => {
       pen.setLineDash(dash);
       let at = -1;
@@ -213,7 +220,16 @@ export function createLegMap({ base, parts: given, others: rest, you, goal }: Le
       const first = line.findIndex((q) => q.part === k);
       const next = line.findIndex((q) => q.part > k);
       if (first < 0) return;
-      run(Math.max(first > 0 ? line[first - 1].d : 0, gone), Math.min(reach, next < 0 ? total : line[next - 1].d), 8.5, () => tint(k), piece.kind === 'car' || piece.rough ? [15, 13] : []);
+      const from = Math.max(first > 0 ? line[first - 1].d : 0, gone);
+      const to = Math.min(reach, next < 0 ? total : line[next - 1].d);
+      if (piece.kind === 'car' || piece.rough || !piece.loose) { run(from, to, 8.5, () => tint(k), piece.kind === 'car' || piece.rough ? [15, 13] : []); return; }
+      // 어림으로 이은 처음과 끝은 점선, 그 사이만 실선.
+      const sure = line.filter((q) => q.part === k && !q.guess);
+      const a = piece.loose[0] && sure.length ? Math.max(0, line[line.indexOf(sure[0]) - 1].d) : from;
+      const b = piece.loose[1] && sure.length ? sure[sure.length - 1].d : to;
+      if (piece.loose[0]) run(from, Math.min(a, to), 8.5, () => tint(k), [15, 13]);
+      run(Math.max(from, a), Math.min(to, b), 8.5, () => tint(k));
+      if (piece.loose[1]) run(Math.max(from, b), to, 8.5, () => tint(k), [15, 13]);
     });
     pen.setLineDash([]);
     // 갈아타는 곳
@@ -278,17 +294,20 @@ export function createLegMap({ base, parts: given, others: rest, you, goal }: Le
     reroute(next) { lay(next); if (aimed) { aimed = null; here = null; } touch(); },
     focus(part) { now = part; touch(); },
     pan(dx, dy) { slide.x = dx; slide.y = dy; if (cam) paint(); },
-    locate(at) {
+    locate(at, stay = -1) {
       const q = put(at);
-      let best = { gap: Infinity, d: 0, part: 0 };
+      let best = { gap: Infinity, d: 0, part: 0, guess: false };
+      let kept = best;
       for (let i = 1; i < line.length; i += 1) {
         const a = line[i - 1]; const b = line[i];
         const dx = b.x - a.x; const dy = b.y - a.y; const size = dx * dx + dy * dy;
         const u = size ? Math.min(1, Math.max(0, ((q.x - a.x) * dx + (q.y - a.y) * dy) / size)) : 0;
         const gap = Math.hypot(q.x - a.x - dx * u, q.y - a.y - dy * u);
-        if (gap < best.gap) best = { gap, d: mix(a.d, b.d, u), part: b.part };
+        if (gap < best.gap) best = { gap, d: mix(a.d, b.d, u), part: b.part, guess: b.guess };
+        if (b.part === stay && gap < kept.gap) kept = { gap, d: mix(a.d, b.d, u), part: b.part, guess: b.guess };
       }
-      return { p: total ? best.d / total : 1, gap: best.gap * metre, part: best.part };
+      if ((kept.gap - best.gap) * metre < STAY_M) best = kept;
+      return { p: total ? best.d / total : 1, gap: best.gap * metre, part: best.part, guess: best.guess };
     },
     snap() { cam = aim(); paint(); },
     destroy() { closed = true; if (frame) cancelAnimationFrame(frame); base.destroy(); node.remove(); },

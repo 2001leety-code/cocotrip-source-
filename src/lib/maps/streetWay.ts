@@ -1,11 +1,23 @@
 // 두 곳을 잇는 길을 폰 안에서 찾는다. 지도 그림이 쓰는 바로 그 조각(OpenFreeMap, OpenStreetMap 자료)의 길을 읽어 가장 짧은 길을 고른다.
 // 길찾기 회사에 묻지 않으므로 손님이 어디서 어디로 가는지 아무 데도 보내지 않고, 값도 없고, 서버에 저장하지도 않는다.
-// 신호등·계단·공사는 모른다. 그래서 "이쪽으로 가면 된다"를 보여 주는 선이고, 걸리는 시간은 플랜의 값을 쓴다.
+// 신호등·공사는 모른다. 그래서 "이쪽으로 가면 된다"를 보여 주는 선이고, 걸리는 시간은 플랜의 값을 쓴다.
 
 export type LngLat = [number, number];
 export type WayBy = 'walk' | 'car';
 /** 지도 조각에서 읽은 길 하나. */
-export interface Street { cls: string; tunnel: boolean; lines: LngLat[][] }
+export interface Street {
+  cls: string;
+  tunnel: boolean;
+  lines: LngLat[][];
+  /** 땅 위는 0. 육교와 고가는 위, 굴은 아래다. 높이가 다른 길은 끝에서만 만난다. */
+  level?: number;
+  /** 차가 갈 수 있는 쪽: 1 은 그린 쪽으로만, -1 은 거꾸로만. */
+  oneway?: number;
+  /** 걸어서 들어갈 수 없다. */
+  noFoot?: boolean;
+}
+/** 찾은 길. loose 는 처음과 끝 토막이 길이 아니라 어림으로 이은 곧은 선이라는 뜻(담 안의 산책로, 공원 한가운데). */
+export interface Way { path: LngLat[]; loose: [boolean, boolean] }
 
 export const PLANET_URL = 'https://tiles.openfreemap.org/planet';
 const MAX_TILES = 12;
@@ -66,6 +78,24 @@ function each(bytes: Uint8Array, take: (field: number, r: Reader) => boolean) {
   while (r.more()) { const tag = r.int(); if (!take(Math.floor(tag / 8), r)) r.skip(tag % 8); }
 }
 const signed = (n: number) => (n % 2 ? -(n + 1) / 2 : n / 2);
+/** 값 하나를 글자로. 숫자 가운데 음수는 아주 큰 수로 적혀 오므로 되돌린다. */
+function valueOf(bytes: Uint8Array, text: TextDecoder): string {
+  let v = '';
+  each(bytes, (g, w) => {
+    if (g === 1) v = text.decode(w.part());
+    else if (g === 4 || g === 5) { const n = w.int(); v = String(n >= 2 ** 63 ? -1 : n); }
+    else if (g === 6) v = String(signed(w.int()));
+    else if (g === 7) v = w.int() ? '1' : '0';
+    else return false;
+    return true;
+  });
+  return v;
+}
+function levelOf(tags: Record<string, string>): number {
+  const layer = Number(tags.layer);
+  if (Number.isInteger(layer) && layer !== 0) return Math.max(-9, Math.min(9, layer));
+  return tags.brunnel === 'bridge' ? 1 : tags.brunnel === 'tunnel' ? -1 : 0;
+}
 
 export function readStreets(bytes: Uint8Array, tile: { x: number; y: number; z: number }): Street[] {
   const text = new TextDecoder();
@@ -82,7 +112,7 @@ export function readStreets(bytes: Uint8Array, tile: { x: number; y: number; z: 
       if (f === 1) name = text.decode(q.part());
       else if (f === 2) features.push(q.part());
       else if (f === 3) keys.push(text.decode(q.part()));
-      else if (f === 4) { let v = ''; each(q.part(), (g, w) => { if (g !== 1) return false; v = text.decode(w.part()); return true; }); values.push(v); }
+      else if (f === 4) values.push(valueOf(q.part(), text));
       else if (f === 5) extent = q.int();
       else return false;
       return true;
@@ -113,7 +143,7 @@ export function readStreets(bytes: Uint8Array, tile: { x: number; y: number; z: 
           if (lines.length) lines[lines.length - 1].push([lngOf(tile.x + x / extent, tile.z), latOf(tile.y + y / extent, tile.z)]);
         }
       }
-      streets.push({ cls: tags.class || '', tunnel: tags.brunnel === 'tunnel', lines });
+      streets.push({ cls: tags.class || '', tunnel: tags.brunnel === 'tunnel', lines, level: levelOf(tags), oneway: tags.oneway === '1' ? 1 : tags.oneway === '-1' ? -1 : 0, noFoot: tags.foot === 'no' });
     }
     return true;
   });
@@ -129,13 +159,22 @@ const COST: Record<WayBy, Record<string, number>> = {
 };
 const CELL_M = 4.4; // 이 안의 두 점은 같은 자리로 본다(조각 끝에서 끊긴 길을 잇는다)
 const REACH_M = 300; // 길에서 이보다 먼 곳은 잇지 않는다
+const LOOSE_M = 25; // 길에서 이보다 먼 곳은 어림으로 이은 것이라고 알린다(큰길의 폭 정도)
+const MAX_NODES = 400_000; // 느린 폰이 멈추지 않게
 
-/** 길을 이어 놓은 그물. 점 번호로만 다룬다. */
+/** 길을 이어 놓은 그물. 점 번호로만 다룬다. 높이가 다른 길의 점은 자리가 같아도 다른 점이다. */
 class Net {
   private readonly ids = new Map<number, number>();
   readonly at: LngLat[] = [];
   readonly next: number[][] = [];
   readonly cost: number[][] = [];
+  private readonly level: number[] = [];
+  /** 이 점을 지나는 길. 둘 이상이면 -1. */
+  private readonly owner: number[] = [];
+  private lines = 0;
+  /** 지도에 적힌 점 그대로의 자리(약 0.5m). 육교의 끝과 보도가 정말 만나는 곳을 찾는다. */
+  private readonly corners = new Map<string, number[]>();
+  private readonly ends: { id: number; line: number; corner: string }[] = [];
   private readonly lngCell: number;
   private readonly latCell: number;
   private readonly cell: number;
@@ -144,44 +183,85 @@ class Net {
     this.latCell = cell / 111200;
     this.lngCell = cell / (111320 * Math.cos((lat * Math.PI) / 180));
   }
-  private key(p: LngLat, dx = 0, dy = 0) { return (Math.round(p[0] / this.lngCell) + dx) * 2 ** 24 + Math.round(p[1] / this.latCell) + dy; }
-  node(p: LngLat): number {
-    const k = this.key(p);
+  /** 칸 번호. 한 칸 4m 로 한국을 덮어도 2의 53제곱을 넘지 않게 높이(-9~9)를 맨 앞에 둔다. */
+  private key(p: LngLat, level: number, dx = 0, dy = 0) { return ((level + 9) * 2 ** 23 + Math.round(p[0] / this.lngCell) + dx) * 2 ** 24 + Math.round(p[1] / this.latCell) + dy; }
+  private node(p: LngLat, level: number, line: number): number {
+    const k = this.key(p, level);
     let id = this.ids.get(k);
-    if (id === undefined) { id = this.at.length; this.ids.set(k, id); this.at.push(p); this.next.push([]); this.cost.push([]); }
+    if (id === undefined) { id = this.at.length; this.ids.set(k, id); this.at.push(p); this.next.push([]); this.cost.push([]); this.level.push(level); this.owner.push(line); }
+    else if (this.owner[id] !== line) this.owner[id] = -1;
     return id;
   }
-  link(a: number, b: number, cost: number) {
+  private link(a: number, b: number, cost: number, way = 0) {
     if (a === b) return;
-    this.next[a].push(b); this.cost[a].push(cost);
-    this.next[b].push(a); this.cost[b].push(cost);
+    if (way >= 0) { this.next[a].push(b); this.cost[a].push(cost); }
+    if (way <= 0) { this.next[b].push(a); this.cost[b].push(cost); }
   }
-  add(line: LngLat[], factor: number) {
-    let last = this.node(line[0]);
+  private corner(p: LngLat, id: number): string {
+    const k = `${Math.round((p[0] / this.lngCell) * 8)},${Math.round((p[1] / this.latCell) * 8)}`;
+    const list = this.corners.get(k);
+    if (!list) this.corners.set(k, [id]); else if (!list.includes(id)) list.push(id);
+    return k;
+  }
+  add(line: LngLat[], factor: number, level = 0, way = 0) {
+    this.lines += 1;
+    const me = this.lines;
+    const first = this.node(line[0], level, me);
+    const head = this.corner(line[0], first);
+    let last = first;
+    let tail = head;
     for (let i = 1; i < line.length; i += 1) {
       const [a, b] = [line[i - 1], line[i]];
       const long = metres(a, b);
       const cuts = Math.max(1, Math.ceil(long / (this.cell * 3)));
       for (let c = 1; c <= cuts; c += 1) {
-        const id = this.node([a[0] + ((b[0] - a[0]) * c) / cuts, a[1] + ((b[1] - a[1]) * c) / cuts]);
-        this.link(last, id, (long / cuts) * factor);
+        const id = this.node([a[0] + ((b[0] - a[0]) * c) / cuts, a[1] + ((b[1] - a[1]) * c) / cuts], level, me);
+        this.link(last, id, (long / cuts) * factor, way);
         last = id;
       }
+      tail = this.corner(b, last);
     }
+    if (level !== 0) this.ends.push({ id: first, line: me, corner: head }, { id: last, line: me, corner: tail });
   }
   /** 바로 옆 칸에 있는데 이어지지 않은 점을 잇는다(칸 경계에 걸린 네거리). */
   stitch() {
     const count = this.at.length;
     for (let id = 0; id < count; id += 1) {
       for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
-        const other = this.ids.get(this.key(this.at[id], dx, dy));
-        if (other === undefined || this.next[id].includes(other)) continue;
+        const other = this.ids.get(this.key(this.at[id], this.level[id], dx, dy));
+        if (other === undefined || this.next[id].includes(other) || this.next[other].includes(id)) continue;
         const gap = metres(this.at[id], this.at[other]);
         if (gap < this.cell * 1.8) this.link(id, other, gap);
       }
     }
+    // 육교와 굴은 끝에서만 땅의 길과 만난다. 지도에 같은 점이 있으면 그곳, 없으면 다리가 더 이어지지 않을 때만 바로 옆의 길.
+    for (const end of this.ends) {
+      const same = (this.corners.get(end.corner) || []).filter((id) => this.level[id] !== this.level[end.id]);
+      if (same.length) { same.forEach((id) => this.link(end.id, id, 1)); continue; }
+      let goesOn = this.owner[end.id] === -1;
+      let near = -1; let gap = this.cell * 1.8;
+      for (let dx = -1; dx <= 1; dx += 1) {
+        for (let dy = -1; dy <= 1; dy += 1) {
+          const beside = this.ids.get(this.key(this.at[end.id], this.level[end.id], dx, dy));
+          if (beside !== undefined && this.owner[beside] !== end.line) goesOn = true;
+          const ground = this.ids.get(this.key(this.at[end.id], 0, dx, dy));
+          if (ground === undefined) continue;
+          const d = metres(this.at[end.id], this.at[ground]);
+          if (d < gap) { gap = d; near = ground; }
+        }
+      }
+      if (!goesOn && near >= 0) this.link(end.id, near, gap);
+    }
+  }
+  /** 거꾸로 가는 그물(어디에서 이 점으로 올 수 있는지). */
+  flipped(): { at: LngLat[]; next: number[][]; cost: number[][] } {
+    const next: number[][] = this.at.map(() => []);
+    const cost: number[][] = this.at.map(() => []);
+    this.next.forEach((list, a) => list.forEach((b, n) => { next[b].push(a); cost[b].push(this.cost[a][n]); }));
+    return { at: this.at, next, cost };
   }
 }
+type Links = Pick<Net, 'at' | 'next' | 'cost'>;
 
 /** 작은 것부터 꺼내는 줄(이진 힙). */
 class Queue {
@@ -213,7 +293,7 @@ class Queue {
   }
 }
 
-function closest(net: Net, p: LngLat, only?: (id: number) => boolean): { id: number; gap: number } {
+function closest(net: Links, p: LngLat, only?: (id: number) => boolean): { id: number; gap: number } {
   let id = -1; let gap = Infinity;
   for (let i = 0; i < net.at.length; i += 1) {
     if (only && !only(i)) continue;
@@ -226,7 +306,7 @@ function closest(net: Net, p: LngLat, only?: (id: number) => boolean): { id: num
 /** 손가락이 멈추지 않게 가끔 쉰다. */
 const breathe = () => new Promise<void>((done) => { setTimeout(done, 0); });
 
-async function search(net: Net, start: number, goal: number, best: number): Promise<{ from: Int32Array; far: Float64Array; found: boolean }> {
+async function search(net: Links, start: number, goal: number, best: number): Promise<{ from: Int32Array; far: Float64Array; found: boolean }> {
   const far = new Float64Array(net.at.length).fill(Infinity);
   const from = new Int32Array(net.at.length).fill(-1);
   const done = new Uint8Array(net.at.length);
@@ -275,14 +355,15 @@ export function simplify(path: LngLat[], within: number): LngLat[] {
 }
 
 /** 길들 위에서 가장 짧은 길. 못 찾으면 null. 처음과 끝은 준 자리 그대로다. */
-export async function findWay(streets: Street[], from: LngLat, to: LngLat, by: WayBy, z = 14): Promise<LngLat[] | null> {
+export async function findWay(streets: Street[], from: LngLat, to: LngLat, by: WayBy, z = 14): Promise<Way | null> {
   const cost = COST[by];
   const net = new Net(from[1], CELL_M * 2 ** (14 - z));
   let count = 0;
   for (const street of streets) {
     const factor = cost[street.cls];
-    if (factor === undefined || (by === 'walk' && street.tunnel && CAR_ROADS.has(street.cls))) continue;
-    for (const line of street.lines) if (line.length > 1) net.add(line, factor);
+    if (factor === undefined || (by === 'walk' && (street.noFoot || (street.tunnel && CAR_ROADS.has(street.cls))))) continue;
+    for (const line of street.lines) if (line.length > 1) net.add(line, factor, street.level || 0, by === 'car' ? street.oneway || 0 : 0);
+    if (net.at.length > MAX_NODES) return null;
     count += 1;
     if (count % 800 === 0) await breathe();
   }
@@ -299,7 +380,7 @@ export async function findWay(streets: Street[], from: LngLat, to: LngLat, by: W
     const near = closest(net, to, (id) => run.far[id] < Infinity);
     if (near.gap <= reach) { goal = near; run = await search(net, start.id, goal.id, best); }
     else {
-      const back = await search(net, goal.id, start.id, best);
+      const back = await search(net.flipped(), goal.id, start.id, best);
       start = closest(net, from, (id) => back.far[id] < Infinity);
       run = await search(net, start.id, goal.id, best);
     }
@@ -308,9 +389,15 @@ export async function findWay(streets: Street[], from: LngLat, to: LngLat, by: W
   const path: LngLat[] = [];
   for (let id = goal.id; id >= 0; id = run.from[id]) path.push(net.at[id]);
   path.reverse();
-  if (start.gap > 8) path.unshift(from);
-  if (goal.gap > 8) path.push(to);
-  return path.length > 1 ? simplify(path, 2.5 * 2 ** (14 - z)) : null;
+  if (path.length < 2) return null;
+  const line = simplify(path, 2.5 * 2 ** (14 - z));
+  const straight = metres(from, to);
+  // 어림으로 이은 토막이 반을 넘으면 길을 찾은 것이 아니다. 차가 네 배를 돌아가면 엉뚱한 차선에서 떠난 것이다.
+  if (start.gap + goal.gap > Math.max(60, straight / 2)) return null;
+  if (by === 'car' && line.reduce((sum, p, i) => sum + (i ? metres(line[i - 1], p) : 0), 0) > Math.max(2000, straight * 4)) return null;
+  if (start.gap > 8) line.unshift(from);
+  if (goal.gap > 8) line.push(to);
+  return { path: line, loose: [start.gap > LOOSE_M, goal.gap > LOOSE_M] };
 }
 
 // ── 받아 오기 ────────────────────────────────────────────────────────────────
@@ -329,9 +416,10 @@ function tileTemplate(): Promise<string | null> {
   return template;
 }
 
-const known = new Map<string, Promise<LngLat[] | null>>();
+const known = new Map<string, Promise<Way | null>>();
+const KEEP = 60;
 
-async function look(from: LngLat, to: LngLat, by: WayBy): Promise<LngLat[] | null> {
+async function look(from: LngLat, to: LngLat, by: WayBy): Promise<Way | null> {
   const need = tilesFor(from, to, by);
   if (!need) return null;
   const url = await tileTemplate();
@@ -354,14 +442,15 @@ async function look(from: LngLat, to: LngLat, by: WayBy): Promise<LngLat[] | nul
   }
 }
 
-/** 두 곳을 잇는 길. 던지지 않는다. 모르면 null(화면이 곧은 점선으로 잇는다). 찾은 길은 화면을 닫을 때까지 기억한다. */
-export function streetWay(from: LngLat, to: LngLat, by: WayBy): Promise<LngLat[] | null> {
+/** 두 곳을 잇는 길. 던지지 않는다. 모르면 null(화면이 곧은 점선으로 잇는다). 찾은 길은 60개까지 기억한다. */
+export function streetWay(from: LngLat, to: LngLat, by: WayBy): Promise<Way | null> {
   const key = [by, ...from, ...to].map((v) => (typeof v === 'number' ? v.toFixed(5) : v)).join(',');
   let way = known.get(key);
   if (!way) {
     way = look(from, to, by);
     known.set(key, way);
-    void way.then((path) => { if (!path) known.delete(key); });
+    if (known.size > KEEP) known.delete(known.keys().next().value!);
+    void way.then((found) => { if (!found) known.delete(key); });
   }
   return way;
 }

@@ -84,7 +84,7 @@ Each photo was looked at next to the name of the place before it was added. Left
 | `busan-beomeosa.webp`, `busan-beomeosa-s.webp` | 범어사 | the stone steps under maple trees | 3567295 | 만추의 범어사 | 황보달 | 0, 154, 853, 1220 | 853x1066 |
 | `busan-chinatown.webp`, `busan-chinatown-s.webp` | 부산 차이나타운 상해거리 | the gate and a statue on Shanghai Street | 2011941 | 부산 차이나타운 | 김지호 | 128, 0, 810, 855 | 682x855 |
 | `busan-modern-history.webp`, `busan-modern-history-s.webp` | 부산근대역사관 | the front with its name sign | 2927820 | 부산근대역사관 | 부산관광공사 | 113, 0, 714, 627 | 601x627 |
-| `busan-tower.webp`, `busan-tower-s.webp` | 부산근대역사관 | the tower over Yongdusan Park | 1075106 | 부산 근대역사관 | 김지호 | 0, 102, 853, 1169 | 853x1067 |
+| `busan-tower.webp`, `busan-tower-s.webp` | 부산타워 | the tower over Yongdusan Park | 1075106 | 부산 근대역사관 | 김지호 | 0, 102, 853, 1169 | 853x1067 |
 | `busan-citizens-park.webp`, `busan-citizens-park-s.webp` | 부산시민공원 | the park from the air | 2928643 | 부산시민공원 (2019) | 부산관광공사 | 47, 0, 724, 627 | 677x627 |
 | `busan-moca.webp`, `busan-moca-s.webp` | 부산현대미술관 | the children's library seen from above | 3514296 | 부산현대미술관 | 장정수 | 294, 0, 977, 853 | 683x853 |
 | `busan-songdo-skywalk.webp`, `busan-songdo-skywalk-s.webp` | 송도 스카이워크 | the walkway over the sea and the cable cars | 2927920 | 송도구름산책로 | 부산관광공사 | 235, 0, 940, 527 | 705x527 |

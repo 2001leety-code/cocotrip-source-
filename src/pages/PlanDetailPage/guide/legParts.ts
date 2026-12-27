@@ -20,17 +20,17 @@ const STEP_M = 40;
 const plain = { line: null, from: null, to: null, exit: null };
 const byOf = (kind: MapPart['kind']): WayBy | null => (kind === 'walk' ? 'walk' : kind === 'car' ? 'car' : null);
 
-/** 앞 장소를 건너뛰어 플랜의 길이 맞지 않으면 leg 없이 부른다. 지도를 그릴 수 없으면 null. */
-export function legSteps(start: LngLat | null, place: GuidePlace, leg: GuideLeg | null): LegStep[] | null {
+/** 앞 장소를 건너뛰어 플랜의 길이 맞지 않으면 mode 가 'none'(택시와 기사님 차는 그대로)인 leg 로 부른다. 지도를 그릴 수 없으면 null. */
+export function legSteps(start: LngLat | null, place: GuidePlace, leg: GuideLeg): LegStep[] | null {
   if (!start || place.lat === null || place.lng === null) return null;
   const end: LngLat = [place.lng, place.lat];
   const far = metres(start, end);
   if (far < 30 || far > FARTHEST_M) return null;
   const rough = (kind: MapPart['kind'], from: LngLat, to: LngLat): LegStep => ({ ...plain, kind, path: [from, to], rough: true });
-  const mode = leg ? leg.mode : 'none';
+  const { mode } = leg;
   if (mode === 'ride' || mode === 'driver') return [rough('car', start, end)];
   if (mode === 'none') return far <= WALKABLE_M ? [rough('walk', start, end)] : null;
-  const ways = (leg && leg.ways) || [];
+  const ways = leg.ways || [];
   if (mode === 'walk') {
     const paths = ways.map((way) => way.path);
     return paths.length > 0 && paths.every((path) => path !== null) ? [{ ...plain, kind: 'walk', path: [start, ...paths.flat() as LngLat[], end] }] : [rough('walk', start, end)];
@@ -39,7 +39,7 @@ export function legSteps(start: LngLat | null, place: GuidePlace, leg: GuideLeg 
   const rides = ways.filter((way) => way.kind !== 'walk');
   // 타고 내리는 곳을 하나라도 모르면 엉뚱한 역으로 이을 수 있다. 그때는 두 곳만 곧은 점선으로 잇는다(손님의 점은 진짜 자리에 놓인다).
   if (rides.length === 0 || rides.some((way) => !way.start || !way.end)) {
-    const known = leg ? leg.steps.filter((step) => step.kind !== 'walk') : [];
+    const known = leg.steps.filter((step) => step.kind !== 'walk');
     return [rough(known.length > 0 && known.every((step) => step.kind === 'bus') ? 'bus' : 'subway', start, end)];
   }
   const steps: LegStep[] = [];
@@ -64,7 +64,7 @@ export function legSteps(start: LngLat | null, place: GuidePlace, leg: GuideLeg 
 export async function betterSteps(steps: LegStep[]): Promise<LegStep[]> {
   return Promise.all(steps.map(async (step) => {
     const by = step.rough ? byOf(step.kind) : null;
-    const path = by ? await streetWay(step.path[0], step.path[step.path.length - 1], by) : null;
-    return path ? { ...step, path, rough: false } : step;
+    const way = by ? await streetWay(step.path[0], step.path[step.path.length - 1], by) : null;
+    return way ? { ...step, path: way.path, loose: way.loose, rough: false } : step;
   }));
 }

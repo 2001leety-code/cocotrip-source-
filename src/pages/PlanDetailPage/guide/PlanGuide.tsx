@@ -11,7 +11,7 @@ import { guidePhotoFor } from './photos';
 import { koreaToday } from './store';
 import { mountGuide, type GuideMaps, type GuideSpot } from './view';
 import type { GuideLang, GuidePlan } from './types';
-import { wantsPlace, watchPlace } from './whereAmI';
+import { forgetPlace, wantsPlace, watchPlace } from './whereAmI';
 import './guide.css';
 
 // 우리 사이트가 글꼴을 받는 방식 그대로(Google Fonts, 서비스워커가 저장). 이 화면을 열 때만 받는다.
@@ -61,7 +61,7 @@ function withPhotos(guide: GuidePlan, cities: (string | null)[]): GuidePlan {
 /** 화면 안 지도. 지도를 그릴 수 없는 폰은 지금까지의 표지판 화면이다. */
 function mapsFor(lang: GuideLang): GuideMaps | undefined {
   if (!canUseWebGL()) return undefined;
-  return { base: () => createMapBase(lang), warm: () => { loadPaperMap().catch(() => undefined); }, better: betterSteps, watch: watchPlace, wants: wantsPlace };
+  return { base: () => createMapBase(lang), warm: () => { loadPaperMap().catch(() => undefined); }, better: betterSteps, watch: watchPlace, wants: wantsPlace, forget: forgetPlace };
 }
 
 export interface PlanGuideProps {
@@ -103,6 +103,9 @@ export default function PlanGuide({ plan, planId, language, who, onFullPlan }: P
     }).catch(() => { if (!gone) full.current(); }); // 그리다 멈추면 지금까지의 화면으로
     return () => { gone = true; view?.destroy(); };
   }, [same, planId, who]);
+
+  // 위치를 켠 것은 이 사람이 이 플랜을 보는 동안만이다. 다른 플랜이나 다음 사람에게 저절로 켜지지 않는다.
+  useEffect(() => forgetPlace, [planId, who]);
 
   useEffect(() => {
     document.body.classList.add('pg-open');

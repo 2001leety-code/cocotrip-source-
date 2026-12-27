@@ -36,9 +36,10 @@ const words = GUIDE_COPY.en.map;
 const maps = (): GuideMaps => ({
   base: () => { calls.base += 1; const node = document.createElement('div'); return { node, look() {}, destroy() { calls.gone += 1; node.remove(); } }; },
   warm: () => { calls.warm += 1; },
-  better: async (steps) => steps,
+  better: async (steps) => steps.map((step) => ({ ...step, rough: false })), // 진짜 길을 찾았다고 치자
   watch: (a, b) => { onFix = a; onNone = b; wanted = true; return () => { calls.stopped += 1; }; },
   wants: () => wanted,
+  forget: () => { wanted = false; },
 });
 async function mount(lang: GuideLang = 'en', more: Partial<GuideMaps> = {}) {
   view = mountGuide(root, { guide: trip(lang), who: 'u-me', at: { screen: 'board', day: 0, stop: 0 }, maps: { ...maps(), ...more }, onFullPlan: vi.fn() });
@@ -72,7 +73,7 @@ describe('화면 안 지도', () => {
     $('.pg-map-ask')!.click();
     expect($('.pg-map-ask')!.textContent).toBe(words.looking);
     fix(2.6, 2.6);
-    expect($('.pg-map-ask')!.style.visibility).toBe('hidden');
+    expect($('.pg-map-ask')!.textContent).toBe(words.hideMe);
     expect($('.pg-board')!.textContent).toMatch(/5\s*min/);
   });
   it('길에서 벗어나거나 지하철을 탈 때는 남은 분을 지어내지 않는다', async () => {
@@ -99,6 +100,58 @@ describe('화면 안 지도', () => {
     expect($('.pg-go-label')!.textContent).toBe(GUIDE_COPY.en.tapWhenThere);
     expect($('.pg-go-hot')).toBeNull();
   });
+  it('진짜 길을 모르면(점선) 점을 옮기거나 분을 줄이지 않고, 점선이 어림이라고 말한다', async () => {
+    await mount('en', { better: async (steps) => steps });
+    await go();
+    $('.pg-map-ask')!.click();
+    fix(2.6, 2.6);
+    expect($('.pg-board')!.textContent).toMatch(/10\s*min/);
+    onNone!('denied');
+    expect(root.textContent).toContain(words.dotted);
+    expect(root.textContent).not.toContain(words.follow);
+  });
+  it('위치를 끄면 다음 길에서 저절로 켜지지 않는다', async () => {
+    await mount();
+    await go();
+    $('.pg-map-ask')!.click();
+    fix(2, 2);
+    $('.pg-map-ask')!.click();
+    expect(calls.stopped).toBeGreaterThan(0);
+    expect($('.pg-map-ask')!.textContent).toBe(words.showMe);
+    onFix = null;
+    await go(); await go();
+    expect($('.pg-map-ask')!.textContent).toBe(words.showMe);
+    expect(onFix).toBeNull();
+  });
+  it('바로 옆으로 가는 길은 떠나자마자 다 왔다고 하지 않고, 오차가 큰 위치로도 그러지 않는다', async () => {
+    const near = trip();
+    near.days[0].places[0] = place('a', 0.35, 0);
+    view = mountGuide(root, { guide: near, who: 'u-me', at: { screen: 'board', day: 0, stop: 0 }, maps: maps(), onFullPlan: vi.fn() });
+    await tick();
+    await go();
+    $('.pg-map-ask')!.click();
+    fix(0, 0);
+    expect($('.pg-go-label')!.textContent).toBe(GUIDE_COPY.en.tapWhenThere);
+    onFix!({ at: at(0.35, 0), weak: false, error: 100 });
+    expect($('.pg-go-label')!.textContent).toBe(GUIDE_COPY.en.tapWhenThere);
+    onFix!({ at: at(0.35, 0), weak: false, error: 20 });
+    expect($('.pg-go-label')!.textContent).toBe(words.near);
+  });
+  it('수첩을 넘기다 둘째 손가락이 닿아도 단추가 멈추지 않는다', async () => {
+    const two = trip();
+    two.days.push({ ...two.days[0], index: 1, title: 'Day two', label: 'Day 2' });
+    view = mountGuide(root, { guide: two, who: 'u-me', at: { screen: 'board', day: 0, stop: 0 }, maps: maps(), onFullPlan: vi.fn() });
+    await tick();
+    const touch = (node: EventTarget, type: string, id: number, x: number) => node.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { pointerId: id, isPrimary: id === 1, clientX: x, clientY: 300 }));
+    const stage = $('.pg-stage')!;
+    touch(stage, 'pointerdown', 1, 200); touch(window, 'pointermove', 1, 170);
+    touch(stage, 'pointerdown', 2, 100); touch(window, 'pointermove', 2, 40); touch(window, 'pointerup', 2, 40);
+    touch(window, 'pointercancel', 1, 170);
+    await tick(5);
+    expect(root.querySelectorAll('.pg-next-page')).toHaveLength(0);
+    await go();
+    expect($('.pg-map-ask')).not.toBeNull();
+  });
   it('흐린 자리로는 다 왔다고 하지 않는다', async () => {
     await mount();
     await go();
@@ -113,14 +166,21 @@ describe('화면 안 지도', () => {
     onFix!({ at: [-0.1, 51.5], weak: false });
     expect(root.textContent).toContain(words.far);
     expect($('.pg-board')!.textContent).toMatch(/10\s*min/);
+    fix(5, 5);
+    expect($('.pg-go-label')!.textContent).toBe(words.near);
+    onFix!({ at: [2.35, 48.86], weak: false });
+    expect($('.pg-go-label')!.textContent).toBe(GUIDE_COPY.en.tapWhenThere);
+    expect($('.pg-board')!.textContent).toMatch(/10\s*min/);
   });
   it('거절하면 막히지 않고 말해 주고, 단추로 다시 켤 수 있다', async () => {
     await mount();
     await go();
     $('.pg-map-ask')!.click();
-    onNone!('denied');
+    fix(5, 5);
+    onNone!('denied'); // 쓰다가 폰 설정에서 끈 때도 같다
+    expect($('.pg-go-label')!.textContent).toBe(GUIDE_COPY.en.tapWhenThere);
     expect(root.textContent).toContain(words.denied);
-    expect($('.pg-map-ask')!.style.visibility).toBe('visible');
+    expect($('.pg-map-ask')!.textContent).toBe(words.showMe);
     await go();
     expect($('h1')!.textContent).toContain('Place a');
   });
@@ -134,7 +194,13 @@ describe('화면 안 지도', () => {
     expect(plate()).toContain('2/3');
     expect(plate()).toMatch(/Anguk . Jongno/);
     $('.pg-map-ask')!.click();
+    fix(8, 8);
+    expect(plate()).toContain('2/3');
+    fix(11.5, 11.5, true); fix(11.5, 11.5, true); // 지하에서 튄 흐린 위치
+    expect(plate()).toContain('2/3');
     fix(11.5, 11.5);
+    expect(plate()).toContain('2/3');
+    fix(11.6, 11.6);
     expect(plate()).toContain('3/3');
     expect(plate()).toContain('Place b');
   });
