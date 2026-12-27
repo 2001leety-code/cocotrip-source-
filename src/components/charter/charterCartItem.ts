@@ -14,7 +14,7 @@ import { hasStops } from '@/lib/charterRouteKm';
 import { guardianMemoLine, type GuardianConsent } from '@/lib/guardianConsent';
 import { TOUR_CARD_SET } from '../../../api/_shared/day-tour-cards.js';
 import { hhmm } from '../../../api/_shared/pickup-time.js';
-import { charterAddOnMemo, deriveNightFromPickup } from '@/lib/charterExtras';
+import { charterAddOnMemo } from '@/lib/charterExtras';
 import { cartAirportDetails, cartPickupText } from '../../../api/_shared/cart-ride-details.js';
 import { charterAddressMemo, charterArrivalMemo, charterFlightMemo, charterMessengerMemo, charterMultiDayMemo } from './charterGuestMemo';
 
@@ -128,8 +128,10 @@ export function buildCharterCartItem(state: WizardState, resolved: ResolvedPayme
   // 2026-07-18: 옵션이 가격에 반영되면서 옵션 조합도 키에 포함 — 옵션만 다른 재담기가 조용히
   // 무시되지 않도록 (g=가이드 p=픽켓 s=카시트 n=야간).
   // 2026-12-16: 유효 시각이 있으면 n 은 시각으로(낡은 options.night 무시) — 같은 시각이 id 둘로 갈리지 않게. 가격·options 불변.
+  // 2026-12-27: 밤 할증 시각이 21:00 으로 바뀌어도 id 의 n 은 옛 시각으로 센다. 시각이 id 끝에 있어 구별은 그대로이고,
+  //   바꾸기 전에 담아 둔 같은 여정을 다시 담아도 두 줄이 되지 않는다. 값과는 상관없다.
   const o = booking.options || {};
-  const night = pickupTime ? deriveNightFromPickup(pickupTime) : o.night;
+  const night = pickupTime ? pickupTime >= '18:00' || pickupTime < '06:00' : o.night;
   const optSig = `g${o.licensedGuide ? 1 : 0}p${o.airportPicket ? 1 : 0}s${o.childSeat ? 1 : 0}n${night ? 1 : 0}`;
   const id = `charter-${resolved.productType}-${origin}-${dest}-${state.startDate || ''}-${state.paxCount || ''}-${vehicle || ''}-${resolved.tripType || ''}-${durationDays || ''}-${optSig}${pickupTime ? `-${pickupTime.replace(':', '')}` : ''}`;
   const displayName = state.startDate ? `${routeLabel} (${state.startDate})` : routeLabel;

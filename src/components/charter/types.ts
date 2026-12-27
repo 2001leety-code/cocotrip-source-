@@ -87,7 +87,7 @@ export interface WizardState {
     licensedGuide?: boolean;     // 면허 가이드 (300k/일) — staria·sprinter 공통 선택 옵션
     airportPicket?: boolean;
     childSeat?: boolean;
-    night?: boolean;             // 18:00 이후 야간 할증
+    night?: boolean;             // 야간 할증 시각의 픽업
   };
   // 공항 픽업(airport_transfer) 전용 필수 필드
   airport?: {

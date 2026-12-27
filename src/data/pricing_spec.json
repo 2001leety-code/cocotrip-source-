@@ -848,6 +848,9 @@
   "extra_charges": {
     "overtime_per_hour": 33000,
     "night_surcharge_percent": 20,
+    "night_surcharge_from": "21:00",
+    "night_surcharge_last": "05:59",
+    "night_surcharge_comment": "픽업 시각이 from 부터 last 까지(둘 다 포함)면 차량값에 percent 를 더한다. 운영자 2026-12-27: 18:00 → 21:00. 시각은 여기에만 적고 화면·서버·안내 글이 모두 이 칸을 읽는다.",
     "peak_season_percent": 10,
     "round_trip_discount_percent": 10,
     "multi_day_discount_percent": 10,

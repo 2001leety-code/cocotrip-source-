@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * 플랜 화면의 공항 픽업 카드 — 밤(18:00~05:59) 도착이면 밤 요금(+20%)을 보여 주고 그 값을 그대로 결제에 넘긴다.
+ * 플랜 화면의 공항 픽업 카드 — 밤(21:00~05:59) 도착이면 밤 요금(+20%)을 보여 주고 그 값을 그대로 결제에 넘긴다.
  * 전에는 시각을 고를 수만 있고 값에도 주문에도 넣지 않아, 같은 길이 차터 화면보다 싸게 보였다(2026-12-23).
  */
 import { readFileSync } from 'node:fs';
@@ -66,7 +66,7 @@ describe('도착 시각 읽기 (칸 이름과 모양이 달라도 하나로)', (
 });
 
 describe('플랜 화면 공항 픽업 카드', () => {
-  it.each([['23:50', 'ICN', 157200], ['18:00', 'ICN', 157200], ['05:59', 'GMP', 128400], ['06:00', 'ICN', 131000], ['17:59', 'GMP', 107000]] as const)('%s %s = %i, 화면 = 결제 = 서버', async (time, airport, krw) => {
+  it.each([['23:50', 'ICN', 157200], ['21:00', 'ICN', 157200], ['05:59', 'GMP', 128400], ['06:00', 'ICN', 131000], ['20:59', 'GMP', 107000]] as const)('%s %s = %i, 화면 = 결제 = 서버', async (time, airport, krw) => {
     const { text, props, server } = await book(time, airport);
     expect(text).toContain(`₩${krw.toLocaleString('ko-KR')}`);
     expect(props).toMatchObject({ priceKRW: krw, pickupTime: time });

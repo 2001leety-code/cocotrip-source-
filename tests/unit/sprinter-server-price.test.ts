@@ -75,15 +75,15 @@ describe('server KRW for Sprinter (audit repro inputs)', () => {
   it('charter_seoul_city + sprinter = ₩600,000 (was ₩350,000)', () => {
     expect(resolveKrwAmount(SPEC, 'charter_seoul_city', 10, 1, 'sprinter')).toBe(600_000);
   });
-  it('options and night on top (server charter-extras): guide 900,000 · 19:00 720,000 · both 1,020,000 (night on vehicle fare only)', () => {
+  it('options and night on top (server charter-extras): guide 900,000 · 22:00 720,000 · both 1,020,000 (night on vehicle fare only)', () => {
     expect(line('charter_seoul_city', 'sprinter')).toBe(600_000);
     expect(line('charter_seoul_city', 'sprinter', { options: { licensedGuide: true } })).toBe(900_000);
-    expect(line('charter_seoul_city', 'sprinter', { pickupTime: '19:00' })).toBe(720_000);
-    expect(line('charter_seoul_city', 'sprinter', { pickupTime: '19:00', options: { licensedGuide: true } })).toBe(1_020_000);
+    expect(line('charter_seoul_city', 'sprinter', { pickupTime: '22:00' })).toBe(720_000);
+    expect(line('charter_seoul_city', 'sprinter', { pickupTime: '22:00', options: { licensedGuide: true } })).toBe(1_020_000);
   });
-  it('night edges 17:59 / 18:00 / 05:59 / 06:00', () => {
-    expect(line('charter_seoul_city', 'sprinter', { pickupTime: '17:59' })).toBe(600_000);
-    expect(line('charter_seoul_city', 'sprinter', { pickupTime: '18:00' })).toBe(720_000);
+  it('night edges 20:59 / 21:00 / 05:59 / 06:00', () => {
+    expect(line('charter_seoul_city', 'sprinter', { pickupTime: '20:59' })).toBe(600_000);
+    expect(line('charter_seoul_city', 'sprinter', { pickupTime: '21:00' })).toBe(720_000);
     expect(line('charter_seoul_city', 'sprinter', { pickupTime: '05:59' })).toBe(720_000);
     expect(line('charter_seoul_city', 'sprinter', { pickupTime: '06:00' })).toBe(600_000);
   });
@@ -251,13 +251,13 @@ describe('instant-pay order request for Seoul city Sprinter (review must-fix 4, 
     expect(line('charter_seoul_city', 'sprinter')).toBe(600_000);
     expect(Math.round(600_000 / SPEC.charter_usd_fix_rate)).toBe(444);
   });
-  it('guide ₩900,000 ($667) and 19:00 ₩720,000 ($533) on screen == server', () => {
+  it('guide ₩900,000 ($667) and 22:00 ₩720,000 ($533) on screen == server', () => {
     const guide = calculateQuote(wizard('day_tour', 'sprinter', 'seoul-city', { options: { licensedGuide: true } }))!;
     expect(guide.subtotalKRW).toBe(900_000);
     expect(charterUsdFromKrw(900_000)).toBe(667);
-    const night = calculateQuote(wizard('day_tour', 'sprinter', 'seoul-city', { pickupTime: '19:00' }))!;
+    const night = calculateQuote(wizard('day_tour', 'sprinter', 'seoul-city', { pickupTime: '22:00' }))!;
     expect(night.subtotalKRW).toBe(720_000);
-    expect(line('charter_seoul_city', 'sprinter', { pickupTime: '19:00' })).toBe(720_000);
+    expect(line('charter_seoul_city', 'sprinter', { pickupTime: '22:00' })).toBe(720_000);
     expect(charterUsdFromKrw(720_000)).toBe(533);
   });
   it('CharterNewPage sends productType, vehicle and expectedUSD from those values', () => {

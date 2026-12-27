@@ -269,7 +269,7 @@ export function InlineBookingCard({
   // 5/7 복구: PayPalBookingButton 이 PayPal Smart Buttons (live) + SDK 차단 시 paypal.me QR
   // fallback 통합. 위치 게이트 / 안내 모달 / 외부 토글 모두 제거 — 단순 button 렌더만.
 
-  // 공항 차는 밤(18:00~05:59)에 20% 할증이 붙는다 — 차터 화면·서버(charter-extras)와 같은 규칙. 시각을 함께 보내 서버도 같은 값을 센다.
+  // 공항 차는 밤 픽업(가격표 night_surcharge_from~last)에 할증이 붙는다 — 차터 화면·서버(charter-extras)와 같은 규칙. 시각을 함께 보내 서버도 같은 값을 센다.
   const isAirport = (opt: InlineBookingOption) => /^airport_/.test(opt.productType);
   const nightOf = (opt: InlineBookingOption) => (isAirport(opt)
     ? charterExtrasKrw(opt.priceKRW, 'staria_9', { night: deriveNightFromPickup(rateTime) === true }) : null);
