@@ -177,12 +177,12 @@ export function createControlKeys({ db, env = process.env, now = Date.now, mintT
   return {
     async status(owner) {
       if (!controlLockEnabled(env)) return { enabled: false };
-      const [on, open, devices] = await Promise.all([readLockOn(db), current(owner), allDevices()]);
+      const [on, open, devices, codes] = await Promise.all([readLockOn(db), current(owner), allDevices(), lock('recovery').get()]);
       const base = { enabled: true, on, open: false, setup: setupIsOpen(env, now()), deviceCount: devices.length };
       if (!open) return base;
-      const recovery = (await lock('recovery').get()).data();
       const leftMs = leftOf(open.until);
       if (!leftMs) return base; // 읽는 사이에 끝났다
+      const recovery = codes.data();
       return {
         ...base, open: true, fresh: mayRecover(open), until: open.until, leftMs, here: open.deviceId,
         devices: devices.sort((a, b) => a.createdAt - b.createdAt).map(({ id, name, kind, synced, createdAt, lastUsedAt }) => ({ id, name, kind, synced: synced === true, createdAt, lastUsedAt })),

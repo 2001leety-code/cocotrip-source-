@@ -2,7 +2,8 @@
  * 운영자 화면이 지금 잠겨 보이는가 (2026-12-27). 진짜 문은 서버와 데이터베이스 규칙이 지킨다. 여기는 화면만 가린다.
  *
  * 잠금이 켜진 적이 있는 기기에는 표시를 남겨, 다음에 열 때 자료를 그리기 전에 잠금 화면부터 보인다.
- * 연 것은 그 창(탭)에만 적는다. 앱을 새로 열면 다시 지문을 묻고, 새로 고침에는 묻지 않는다.
+ * 연 것은 그 창(탭)에만 적는다. 앱을 새로 열면 다시 지문을 묻는다. 새로 고침에는 지문을 묻지 않지만, 서버가 아직 열려 있다고
+ * 답할 때까지는 가려 둔다. 그래서 끝나는 때를 기기에 적어 두고 믿을 일이 없다.
  */
 const ON = 'cocotrip.controlLock';
 export const LOCK_MARK = ON;
@@ -63,11 +64,10 @@ export const lockIsAbsent = () => known?.ready === false;
 
 /**
  * 서버가 "열려 있다" 고 마지막으로 말해 준 것이 언제까지인가. 이때가 되면 화면을 가린 채 다시 묻고, 물어볼 수 없으면 잠근다.
- * 물어본 때부터 센다(답이 늦게 와도 서버보다 오래 열어 두지 않는다). 새로 고쳐도 늘어나지 않게 이 창에 적어 둔다.
+ * 물어본 때부터 센다(답이 늦게 와도 서버보다 오래 열어 두지 않는다).
  */
-const TRUSTED = 'cocotrip.controlTrusted';
-export const LONGEST_TRUST_MS = 12 * 60_000; // 서버가 한 번에 이어 주는 시간
-let trusted: number | null = (() => { try { const at = Number(sessionStorage.getItem(TRUSTED)); return at > 0 ? Math.min(at, steadyNow() + LONGEST_TRUST_MS) : null; } catch { return null; } })();
+const LONGEST_TRUST_MS = 12 * 60_000; // 서버가 한 번에 이어 주는 시간
+let trusted: number | null = null;
 let trustedBy = 0;
 let asks = 0;
 export const nextAsk = () => { asks += 1; return asks; };
@@ -76,15 +76,11 @@ export function trustFor(ms: number, askedAt: number, ask: number) {
   if (ask < trustedBy) return;
   trustedBy = ask;
   trusted = askedAt + Math.min(Math.max(ms, 0), LONGEST_TRUST_MS);
-  try { if (lockMayBeOn()) sessionStorage.setItem(TRUSTED, String(trusted)); } catch { /* 새로 고치면 처음부터 10분만 */ }
 }
-function forgetTrust() { trusted = null; try { sessionStorage.removeItem(TRUSTED); } catch { /* 없어도 된다 */ } }
-export const everTrusted = () => trusted !== null;
-export const trustLeft = () => (trusted === null ? 0 : trusted - steadyNow());
-export const trustIsOver = () => trusted !== null && trustLeft() <= 0;
+export const trustIsOver = () => trusted !== null && steadyNow() >= trusted;
 
-/** 때가 되어 다시 묻는 동안. 잠근 것은 아니고 화면만 가린다. */
-let asking = false;
+/** 서버에 다시 묻는 동안. 잠근 것은 아니고 화면만 가린다. 잠금을 쓰는 기기에서 새로 고치면 여기서부터 시작한다. */
+let asking = typeof window !== 'undefined' && read(local, ON) && read(session, OPEN);
 export const isAsking = () => asking;
 export function setAsking(next: boolean) {
   if (asking === next) return;
@@ -94,7 +90,12 @@ export function setAsking(next: boolean) {
 
 /** 마지막으로 만진 때. 창 여러 개가 함께 쓴다: 한 창에서 일하는 동안 다른 창이 잠그지 않는다. */
 const TOUCHED = 'cocotrip.controlTouched';
-let touchedAt = steadyNow();
+/** 여러 창이 함께 쓰는 때. 기기 시계가 뒤로 맞춰져 앞날이 적혀 있으면 믿지 않는다. */
+const sharedTouch = () => {
+  try { const at = Number(localStorage.getItem(TOUCHED)) || 0; return at <= steadyNow() + 5_000 ? Math.min(at, steadyNow()) : 0; } catch { return 0; }
+};
+// 새로 고친 것은 만진 것으로 치지 않는다: 잠금을 쓰는 기기에서는 적어 둔 때부터 이어서 센다.
+let touchedAt = asking ? sharedTouch() : steadyNow();
 let sharedAt = 0;
 export function noteTouch() {
   touchedAt = steadyNow();
@@ -102,11 +103,7 @@ export function noteTouch() {
   sharedAt = touchedAt;
   try { localStorage.setItem(TOUCHED, String(touchedAt)); } catch { /* 이 창의 시간만 본다 */ }
 }
-export function idleFor() {
-  let shared = 0;
-  try { shared = Number(localStorage.getItem(TOUCHED)) || 0; } catch { /* 이 창의 시간만 본다 */ }
-  return steadyNow() - Math.max(touchedAt, Math.min(shared, steadyNow()));
-}
+export const idleFor = () => steadyNow() - Math.max(touchedAt, sharedTouch());
 
 /** 이 창에서 이미 열었는가. */
 export const openedHere = () => read(session, OPEN);
@@ -114,7 +111,7 @@ export const openedHere = () => read(session, OPEN);
 export const keyIsHere = () => read(local, KEY_HERE);
 export const rememberKeyHere = () => write(local, KEY_HERE, true);
 
-export function closeControl() { forgetTrust(); write(local, ON, true); write(session, OPEN, false); show(true); }
+export function closeControl() { trusted = null; write(local, ON, true); write(session, OPEN, false); show(true); }
 export function openControl() {
   write(session, OPEN, true);
   if (trusted === null) trusted = steadyNow() + 10 * 60_000; // 서버가 남은 시간을 말해 줄 때까지만
@@ -123,6 +120,9 @@ export function openControl() {
 /** 잠금이 켜져 있다. 다음에 앱을 열 때 자료보다 잠금 화면이 먼저 보이게 적어 둔다. */
 export const rememberLock = () => write(local, ON, true);
 /** 잠금이 꺼져 있다. */
-export function freeControl() { forgetTrust(); write(local, ON, false); write(session, OPEN, false); show(false); }
-/** 새 로그인으로 다시 읽기 직전. 화면은 그대로 두고 표시만 남긴다. */
-export const markOpened = () => write(session, OPEN, true);
+export function freeControl() { trusted = null; write(local, ON, false); write(session, OPEN, false); show(false); }
+/** 새 로그인으로 다시 읽기 직전. 화면은 그대로 두고 표시만 남긴다. 방금 본인 확인을 했으니 만진 때도 지금이다. */
+export function markOpened() {
+  write(session, OPEN, true);
+  try { localStorage.setItem(TOUCHED, String(steadyNow())); } catch { /* 다시 읽은 뒤 한 번 더 묻는다 */ }
+}

@@ -55,7 +55,8 @@ async function ask<T>(account: Account, body?: Record<string, unknown>): Promise
   const answer = await response.json().catch(() => null) as ({ ok?: boolean; code?: string; open?: boolean; leftMs?: number } & T) | null;
   if (!response.ok || !answer?.ok) throw new KeyTrouble(answer?.code || 'UNAVAILABLE');
   if (typeof answer.leftMs === 'number' && Number.isFinite(answer.leftMs)) {
-    if (answer.leftMs <= 0 && answer.open) return { ...answer, open: false }; // 답하는 사이에 끝났다
+    // 답하는 사이에 끝났다
+    if (answer.leftMs <= 0) { if (answer.open === undefined) throw new KeyTrouble('TRY_AGAIN'); return { ...answer, open: false }; }
     trustFor(answer.leftMs, askedAt, turn);
   }
   return answer;
