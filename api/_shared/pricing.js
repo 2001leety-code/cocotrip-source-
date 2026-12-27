@@ -131,6 +131,7 @@ export function productDisplayLabel(productType) {
     charter_multiday:        '다일 차터',
     charter_transfer:        '편도 이동 (차터)',
     tour_hourly:             '시간제 투어',
+    tour_seoul_night:        '서울 나이트투어',
     cart:                    '장바구니 (다건 예약)',
     kpop_shuttle_oneway:     'K팝 셔틀 (편도)',
     kpop_shuttle_roundtrip:  'K팝 셔틀 (왕복)',

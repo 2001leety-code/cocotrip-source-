@@ -58,7 +58,8 @@ function buildVoucherHtml(booking, qrDataUrl) {
   const tourDate = escapeHtml(booking.tourDate || '');
   // 2026-12-19: 저장 코드 대신 영어 이름. 'CUSTOM' 만 저장된 옛 예약은 픽업 줄을 안 그린다.
   const pickupLocation = escapeHtml(customerPickupLabel(booking.pickupLocation, 'en') || (booking.pickupLocation || isAirport ? '' : 'Hotel Lobby'));
-  const dropoffLocation = escapeHtml(customerDropoffLabel(booking.dropoffLocation, 'en') || '-');
+  // 2026-12-27: 나이트투어는 하차지를 받지 않는다 → 비면 'Destination -' 대신 줄을 뺀다. 편도 이동 등은 빈 값도 '-' 로 보인다(예전 그대로).
+  const dropoffLocation = escapeHtml(customerDropoffLabel(booking.dropoffLocation, 'en') || (meetAt ? '' : '-'));
   const paxCount = escapeHtml(booking.paxCount || 1);
   // 2026-12-13 (운영자 "비면 줄 빼기"): 차종이 없으면 'Staria' 를 채우지 않고 Vehicle 줄을 안 그린다.
   // 2026-12-13 (총괄): 맞춤 견적은 손님 쪽이 보낸 차종 글을 받는다 → 아는 차종(메일 _send-email.js KNOWN_VEHICLES 와 같은 목록)일 때만 줄을 그린다.
@@ -77,7 +78,7 @@ function buildVoucherHtml(booking, qrDataUrl) {
       ${meetAt
         ? `<tr><td class="label">Meeting Point</td><td class="value">${MEETING_POINT.en.place}</td></tr>`
         : pickupLocation && `<tr><td class="label">Pickup</td><td class="value">${pickupLocation}</td></tr>`}
-      <tr><td class="label">Destination</td><td class="value">${dropoffLocation}</td></tr>${concertVanGuestRows(booking, 'en').map(([k, v]) => `
+      ${dropoffLocation && `<tr><td class="label">Destination</td><td class="value">${dropoffLocation}</td></tr>`}${concertVanGuestRows(booking, 'en').map(([k, v]) => `
       <tr><td class="label">${escapeHtml(k)}</td><td class="value">${escapeHtml(v)}</td></tr>`).join('')}`;
   // 공연 전용 밴 귀가: 픽업 시각도 호텔 로비 만남도 없다 → 그 두 안내를 뺀다(탑승 안내는 위 Ride back 줄).
   const noHotelPickup = isConcertVanReturn(booking);
