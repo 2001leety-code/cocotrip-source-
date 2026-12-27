@@ -133,21 +133,21 @@ describe('잠금 화면', () => {
       fireEvent.pointerDown(screen.getByRole('button', { name: /비상 번호 쓰기/ }));
       expect(localStorage.getItem('cocotrip.controlTouched')).toBe(last);
     });
-    it('이 기능이 없는 사이트에서는 30분에 한 번만 묻고 아무것도 적지 않는다', async () => {
+    it('이 기능이 없는 사이트에서는 5분에 한 번만 묻고 아무것도 적지 않는다', async () => {
       sessionStorage.clear();
       answers.status = { body: { enabled: false } };
       await guard();
       await act(async () => { await vi.dynamicImportSettled(); });
       await waitFor(() => expect(sent).toHaveLength(1));
-      await later(25, true);
-      expect(sent).toHaveLength(1);
+      await later(20, true);
+      expect(sent.length).toBeLessThan(6);
       expect(localStorage.length).toBe(0);
       // 그사이 잠금을 켰으면: 창으로 돌아온 때, 자리를 비운 때, 같은 브라우저의 다른 창에서 켠 때 모두 바로 안다
       answers.status = { body: { enabled: true, on: true, open: false } };
       await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
       await waitFor(() => expect(screen.getByLabelText('손님 답장').closest('[inert]')).toBeTruthy());
     });
-    it.each([['자리를 비운 창', async () => later(12, false)], ['같은 브라우저의 다른 창에서 켠 때', async () => act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: 'cocotrip.controlLock', newValue: '1' })); })]])('기능이 없다고 들은 뒤에 켜도 가린다: %s', async (_name, happen) => {
+    it.each([['자리를 비운 창', async () => later(7, false)], ['다른 기기에서 켰는데 계속 쓰는 창', async () => later(7, true)], ['같은 브라우저의 다른 창에서 켠 때', async () => act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: 'cocotrip.controlLock', newValue: '1' })); })]])('기능이 없다고 들은 뒤에 켜도 가린다: %s', async (_name, happen) => {
       sessionStorage.clear();
       answers.status = { body: { enabled: false } };
       await guard();

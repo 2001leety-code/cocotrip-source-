@@ -94,7 +94,7 @@ export default function AdminKeys() {
           ))}
           <li><button type="button" disabled={Boolean(busy)} onClick={makeCodes}><FileText aria-hidden="true" /><span><b>비상 번호</b><small className={codes ? '' : 'is-missing'}>{codes ? `${codes}개 남음. 누르면 새로 만들어요` : '아직 없어요. 누르면 만들어요'}</small></span><ChevronRight aria-hidden="true" /></button></li>
         </ul>
-        {byCode && <p className="ck-note">비상 번호로 들어왔어요. 지금 이 기기를 등록해 두면 다음부터 지문으로 열려요. {codes ? `남은 비상 번호는 ${codes}개예요.` : '마지막 비상 번호를 썼으니 새로도 만들어 주세요. 그전까지는 종이를 버리지 마세요. 이 기기를 등록하기 전에 화면이 잠기면 그 번호로 한 번 더 들어올 수 있어요.'} 잃어버린 기기는 위에서 눌러 빼 주세요.</p>}
+        {byCode && <p className="ck-note">비상 번호로 들어왔어요. 지금 이 기기를 등록해 두면 다음부터 지문으로 열려요. {codes ? `남은 비상 번호는 ${codes}개예요.` : '마지막 비상 번호를 썼으니 새로도 만들어 주세요. 그 번호는 이 기기를 등록하거나 새 번호를 확인할 때까지 다시 쓸 수 있으니 종이를 버리지 마세요.'} 잃어버린 기기는 위에서 눌러 빼 주세요.</p>}
         {next === 'pair' && <p className="ck-note">기기가 하나뿐이면 잃어버렸을 때 비상 번호만 남아요. PC도 등록해 두세요.</p>}
         {byCode && <GoButton className="ck-go" busy={busy === 'first'} busyText="지문을 기다려요" onClick={() => act('first', () => registerThisDevice(user))}>이 기기를 열쇠로 등록</GoButton>}
         <div className={`ck-go flex gap-2 ${byCode ? 'is-after' : ''}`}>

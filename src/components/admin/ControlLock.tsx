@@ -15,9 +15,7 @@ const AWAY_MS = 10 * 60_000;
 const TOUCH_MS = 3.5 * 60_000;
 const RECHECK_MS = 50_000;
 const LOOK_MS = 60_000;
-// 기능이 없는 사이트에는 쓰는 동안 30분에 한 번, 자리를 비운 동안 5분에 한 번만 묻는다. 창으로 돌아오면 바로 묻는다.
-const ABSENT_MS = 30 * 60_000;
-const ABSENT_AWAY_MS = 5 * 60_000;
+const ABSENT_MS = 5 * 60_000; // 기능이 없는 사이트에는 5분에 한 번만 묻는다. 창으로 돌아오면 바로 묻는다.
 const TOUCHES = ['pointerdown', 'keydown', 'wheel', 'touchmove'] as const;
 
 feelPresses();
@@ -50,7 +48,7 @@ export function ControlLock({ user }: { user: User }) {
     const look = (ticking = false) => {
       if (document.visibilityState !== 'visible') return;
       if (!isControlClosed() && lockMayBeOn() && idleFor() > AWAY_MS) { closeControl(); closeOnServer(user).catch(() => { /* 서버는 12분이면 스스로 닫는다 */ }); return; }
-      if (isControlClosed() || !lockIsOn()) { void check(ticking && lockIsAbsent() ? (idleFor() > AWAY_MS ? ABSENT_AWAY_MS : ABSENT_MS) : RECHECK_MS); return; } // 다른 기기에서 켜거나 껐을 수 있다
+      if (isControlClosed() || !lockIsOn()) { void check(lockIsAbsent() ? (ticking ? ABSENT_MS : 0) : RECHECK_MS); return; } // 다른 기기에서 켜거나 껐을 수 있다
       if (Date.now() - touched < TOUCH_MS) return;
       touched = Date.now();
       touchControl(user).then((answer) => { if (live && !answer.open) closeControl(); }, () => { /* 한 번 놓쳐도 서버에는 여유가 있다 */ });
@@ -63,7 +61,8 @@ export function ControlLock({ user }: { user: User }) {
     void check();
     const timer = window.setInterval(() => look(true), LOOK_MS);
     const back = () => look();
-    const heard = (event: StorageEvent) => { if (event.key === LOCK_MARK) void check(0); }; // 같은 브라우저의 다른 창에서 켜거나 껐다
+    // 같은 브라우저의 다른 창에서 켜거나 껐다. 켠 것이면 답을 기다리지 않고 가린다.
+    const heard = (event: StorageEvent) => { if (event.key !== LOCK_MARK) return; if (event.newValue === '1' && !lockIsOn()) closeControl(); void check(0); };
     document.addEventListener('visibilitychange', back);
     window.addEventListener('storage', heard);
     TOUCHES.forEach((name) => window.addEventListener(name, touch, { passive: true, capture: true }));
