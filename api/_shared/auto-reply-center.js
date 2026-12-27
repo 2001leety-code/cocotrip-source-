@@ -130,6 +130,12 @@ const IN_TROUBLE = new RegExp([
 ].join('|'), 'iu');
 /** The chat of the site asks it too (2026-12-27): there every message reaches Telegram, but the urgent mark and 119 hung on the entry that the model picked. */
 export const inTrouble = text => IN_TROUBLE.test(plain(`${text || ''}\n${joined(text)}`));
+// "We can't find our driver" has the words of a missing child. Only when nothing else in the message has them, it is a guest who waits: no 119 there.
+const NO_DRIVER = new RegExp([
+  "(?:can ?not|can'?t|could ?n[o']?t) find (?:our|my|the|any) (?:\\w+ )?(?:driver|van|car|vehicle|guide|bus|exit|meeting (?:place|point))|(?:driver|van|car|guide)(?: is| was)? (?:missing|lost)",
+  '(?:기사님?|차량?|버스|가이드님?|출구)(?:은|는|이|가|을|를|도)? ?(?:계속 ?|아직 ?|아직도 ?)?안 ?보여', '(?:ドライバー|運転手|車|ガイド|バス|出口)(?:さん)?(?:が|は|も)? ?(?:見つから|見つかりませ)', '找不到.{0,6}(?:司机|司機|师傅|師傅|车|車|导游|導遊|出口)|(?:司机|司機|车|車).{0,4}找不到',
+].join('|'), 'giu');
+const onlyTheDriverIsMissing = text => { const rest = plain(`${text || ''}\n${joined(text)}`).replace(NO_DRIVER, ' '); return !IN_TROUBLE.test(rest); };
 export const isOnTheDay = text => TODAY.test(plain(text)) || onTheSpot(text) || inTrouble(text);
 // Names the driver, the van or the place where they meet. Few words and no wording: beside a hand-over or a mere greeting that is enough to ring.
 const DRIVER_OR_PLACE = /\b(?:driver|van|minivan|car|bus|guide|pick(?:ed|ing)?[- ]?up|lobby|exit|gate|arrivals?)\b|기사|가이드|차량|차[가는를도]|버스|픽업|로비|출구|ドライバー|運転手|ガイド|車|バス|迎え|ロビー|出口|司机|司機|师傅|師傅|导游|導遊|车|車|接机|接機|大堂|大厅|大廳/iu;
@@ -144,11 +150,14 @@ const THANKS = /\bthank|\bthx\b|감사|고마|고맙|ありがと|感謝|谢|謝
 const WORDS_OF_THANKS = /\bfor (?:(?:the|our|your|this|today's|a|an|such|very|great|good|nice|wonderful|amazing|lovely|perfect|best) )*(?:tour|trip|day|time|help|service)\b|\b(?:great|good|nice|wonderful|amazing|lovely|perfect|best) (?:tour|trip|day|time|night|evening)\b|\b(?:thanks?|thank you|thx|you|so|very|much|a lot|guys|all|for|the|our|your|my|a|an|and|it|was|were|had|we|i|really|great|good|nice|wonderful|amazing|lovely|perfect|best|fun|enjoyed|today|tonight|everything|good ?bye|bye)\b|(?:투어|여행)(?:도|가|는|를)?(?= ?(?:정말 ?|너무 ?|진짜 ?)*(?:감사|고마|고맙|좋았|즐거))|감사(?:합니다|했습니다|해요|했어요|드려요|드립니다)?|고(?:마|맙)[가-힣]*|정말|너무|진짜|많이|오늘|덕분에|즐거웠[가-힣]*|좋았[가-힣]*|좋은 ?(?:하루|밤|저녁)|(?:되|보내|계|가)세요|안녕히|ありがとう?(?:ございま(?:す|した))?|感謝(?:します|いたします)?|どうも|本当|今日|本日|とても|楽しかったです|最高でした|さようなら|[にはをのも]|谢+|謝+|感谢|感謝|多谢|多謝|非常|今天|[你您]们?|[你您]們|再见|再見|开心|開心|[很的了太]/giu;
 const onlyThanks = text => THANKS.test(text) && !/[?？]/.test(text) && !/\p{L}|\p{N}/u.test(plain(text).replace(WORDS_OF_THANKS, ' '));
 
-async function askManual({ question, personal, earlier, earlierForAi, today = false, createModel, recordUsage }) {
+async function askManual({ question, personal, earlier, earlierForAi, today = false, short = false, createModel, recordUsage }) {
+  const onTheDay = today || isOnTheDay(question);
+  // The short words carry 119 only where somebody may be in danger, so there the words of a fire, a missing child or a threat count too.
+  const brief = short ? { short, told: onTheDay ? 'now' : '', onTheSpot: waitsForTheDriver(question), maybeWaiting: mayWaitForTheDriver(question), maybeUrgent: inTrouble(question) && !onlyTheDriverIsMissing(question) } : {};
   try {
     // Without a separate consent no AI reads words about health, a diet or a belief: not now, and not as an earlier turn. The same for any other
     // message that no AI may read, and for the whole consultation once the guest has told about an illness, a diet or a belief: a person answers.
-    if (personal || namesCare(question) || keepFromAi(question)) return { ...personalMatterReply({ customerText: question, earlier }), personal: true, gap: false };
+    if (personal || namesCare(question) || keepFromAi(question)) return { ...personalMatterReply({ customerText: question, earlier, ...brief }), personal: true, gap: false };
     // The bot's own earlier replies stay out altogether: one of them can tell about such words too ("call 119", the entry about food).
     const safe = earlierForAi.filter(text => !keepFromAi(text));
     const past = (keepFromAi([...safe, question].join('\n')) ? [] : safe).map(text => ({ role: 'user', text: withoutContacts(text) }));
@@ -157,16 +166,15 @@ async function askManual({ question, personal, earlier, earlierForAi, today = fa
       generationConfig: { temperature: 0, maxOutputTokens: 200, thinkingConfig: { thinkingBudget: 0 } } });
     const result = await model.generateContent(buildChatInput(withoutContacts(question), past));
     recordUsage(model, result);
-    const fromChoice = raw => composeChatReply({ raw, entries, customerText: question, earlier, onTheSpot: waitsForTheDriver(question), maybeWaiting: mayWaitForTheDriver(question) });
+    const fromChoice = (raw, told = brief.told) => composeChatReply({ raw, entries, customerText: question, earlier, onTheSpot: waitsForTheDriver(question), maybeWaiting: mayWaitForTheDriver(question), ...brief, told });
     const raw = finishedModelText(result);
     let answer = fromChoice(raw);
     // Without the model's own word on money the answer would tell about wrong charges and the shop's tax as well.
-    const again = (status, ids) => fromChoice(['CHECK', `status=${status}`, `lang=${answer.language}`, `money=${parseChatChoice(raw)?.money || ''}`, `entries=${ids.join(',') || 'none'}`].join(' | '));
-    const onTheDay = today || isOnTheDay(question);
+    const again = (status, ids, told) => fromChoice(['CHECK', `status=${status}`, `lang=${answer.language}`, `money=${parseChatChoice(raw)?.money || ''}`, `entries=${ids.join(',') || 'none'}`].join(' | '), told);
     const aboutTheDriver = answer.entries.some(id => ABOUT_THE_DRIVER.has(id));
     if (!answer.escalate) {
       // The same entries, with the sentence that the team looks at the rest.
-      if (answer.entries.length && (onTheDay || aboutTheDriver)) answer = { ...again('partial', answer.entries), gap: false };
+      if (answer.entries.length && (onTheDay || aboutTheDriver)) answer = { ...again('partial', answer.entries, onTheDay ? 'now' : 'quiet'), gap: false };
       // The model heard only a greeting. "Thank you for today!" is one; "Hi, we're here. Where is the driver?" is not.
       else if (!answer.entries.length && (onTheDay || namesDriverOrPlace(question)) && !onlyThanks(question)) answer = { ...again('handoff', []), gap: false };
     }
@@ -176,7 +184,7 @@ async function askManual({ question, personal, earlier, earlierForAi, today = fa
   } catch (error) {
     // The code only: an SDK error can quote the request, which holds the customer's text.
     console.warn(`[AUTO_REPLY] model failed code=${/^[A-Z_]{1,40}$/.test(error?.code || '') ? error.code : 'unknown'}`);
-    return { ...chatFailureReply('en', question, earlier), onTheDay: today || isOnTheDay(question), everyTime: today || isOnTheDay(question) };
+    return { ...chatFailureReply('en', question, earlier, brief), onTheDay, everyTime: onTheDay };
   }
 }
 
@@ -186,7 +194,7 @@ export const AUTO_ALERT_REASONS = Object.freeze({
   danger: '손님이 아프거나 다쳤을 수 있습니다. 먼저 봐 주세요.',
   now: '오늘 일이나 지금 일을 묻는 글입니다. 먼저 봐 주세요.',
   change: '취소·변경·환불 문의입니다. 봇은 규칙만 안내했습니다.',
-  quote: '가격이나 예약 문의입니다. 봇은 예약 화면을 안내했습니다.',
+  quote: '가격이나 예약 문의입니다. 봇은 가격표의 값이나 예약 화면을 안내했습니다.',
   missing: '봇의 안내에 답이 없는 질문입니다.',
   staff: '담당자 확인이 필요한 답입니다. 봇은 확인하겠다고 답했습니다.',
   personal: 'AI에 맡기지 않은 글입니다. 직접 읽고 답장해 주세요.',
@@ -204,31 +212,32 @@ export function buildAutoReplyAlert({ reason, count, deadline, adminUrl, channel
     ...(deadline ? [`답할 수 있는 마감: ${deadline}`] : []), `관리 화면: ${adminUrl} (AI 센터 → 회사 메일 · WhatsApp)`].join('\n');
 }
 
-const handover = language => {
-  const { reply, korean, undelivered, undeliveredKorean } = chatFailureReply(language);
+const handover = (language, short) => {
+  const { reply, korean, undelivered, undeliveredKorean } = chatFailureReply(language, '', [], { short });
   return { reply, korean, undelivered, undeliveredKorean };
 };
 
 /**
  * The words of the reply, before the footer. The same judgement for every channel.
  * @param {{ question: string, personal: boolean, lastLanguage?: string, earlier: string[], earlierForAi: string[], wantsPerson?: boolean, nonText?: boolean, today?: boolean }} turn
+ * @param {{ createModel: Function, recordUsage: Function, short?: boolean }} input short = the few words of a messenger (support-chat-short.js); a mail keeps the full ones
  * @returns {Promise<{ reply: string, korean: string, undelivered: string, undeliveredKorean?: string, language: string, entries: string[], escalate: boolean, reason: string, pause: boolean, gap?: boolean, everyTime?: boolean }>}
  *   escalate = a person must look at it too, reason = one of AUTO_ALERT_REASONS, everyTime = it rings although the same reason has just rung
  */
 export async function decideAnswer(turn, input) {
   if (turn.wantsPerson || WANTS_PERSON.test(turn.question)) {
     // No model: the hand-over, with 119 and 112 or the cancellation rule on top when the words call for them.
-    const base = composeChatReply({ raw: '', entries: [], customerText: turn.question });
-    const short = turn.question.trim().split(/\s+/).length < 3;
-    const language = /担当者|オペレーター|スタッフ|有人/.test(turn.question) ? 'ja' : short && turn.lastLanguage ? turn.lastLanguage : base.language;
-    const answer = language === base.language ? base : { ...base, ...handover(language) };
+    const base = composeChatReply({ raw: '', entries: [], customerText: turn.question, short: input.short });
+    const few = turn.question.trim().split(/\s+/).length < 3;
+    const language = /担当者|オペレーター|スタッフ|有人/.test(turn.question) ? 'ja' : few && turn.lastLanguage ? turn.lastLanguage : base.language;
+    const answer = language === base.language ? base : { ...base, ...handover(language, input.short) };
     return { ...answer, language, reason: soundsHurt(turn.question, turn.earlier) ? 'danger' : 'person', escalate: true, pause: true };
   }
   if (!turn.question) {
     return { reply: TEXT_ONLY[turn.lastLanguage || 'en'], korean: TEXT_ONLY.ko, undelivered: '', language: turn.lastLanguage || 'en', entries: [],
       escalate: true, reason: 'unread', pause: false };
   }
-  const answer = await askManual({ ...turn, createModel: input.createModel, recordUsage: input.recordUsage });
+  const answer = await askManual({ ...turn, short: input.short, createModel: input.createModel, recordUsage: input.recordUsage });
   const found = !answer.escalate ? '' : !/^(?:아프거나|취소)/.test(answer.note) && answer.personal ? 'personal' : reasonOf(answer.note);
   const reason = answer.onTheDay && ['quote', 'staff', 'missing'].includes(found) ? 'now' : found;
   if (!turn.nonText) return { ...answer, reason, pause: false };

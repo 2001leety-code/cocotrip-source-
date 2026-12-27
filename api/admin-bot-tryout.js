@@ -60,6 +60,7 @@ export function createAdminBotTryoutHandler({ authenticate = verifyAdminToken, c
       const ai = { asked: false, raw: '', cut: false, model: '' };
       const answer = await decideAnswer({ question, personal: false, earlier: [], earlierForAi: [] }, {
         recordUsage,
+        short: true, // the words that WhatsApp sends
         // decideAnswer turns a failed call into the hand-over, as a guest must get it. Here it is a failed test, so the reason is kept on the way.
         createModel: async modelConfig => {
           try {

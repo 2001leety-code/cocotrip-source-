@@ -51,10 +51,10 @@ const DONE = new Set(['sent', 'unknown', 'sending', 'answering']);
 // ── 손님에게 붙이는 글 ──
 /** On the first reply of a consultation: who answers, how to reach a person, how to stop. */
 export const AUTO_INTRO = {
-  en: '🤖 This is an automatic reply from CocoTrip\'s AI assistant. To talk to a person, send HUMAN. To end this chat, send STOP.',
-  ko: '🤖 CocoTrip AI 상담 도우미가 자동으로 보낸 답장입니다. 사람과 이야기하시려면 "담당자"라고, 상담을 끝내시려면 STOP이라고 보내 주세요.',
-  ja: '🤖 CocoTripのAIアシスタントによる自動返信です。担当者とお話しになりたい場合は「担当者」、相談を終える場合は STOP と送ってください。',
-  zh: '🤖 这是CocoTrip的AI助手自动发送的回复。如需人工服务，请发送“人工”；如需结束咨询，请发送 STOP。',
+  en: '🤖 Automatic reply from CocoTrip\'s AI. Send HUMAN for a person, STOP to end this chat.',
+  ko: '🤖 CocoTrip AI가 자동으로 보낸 답장입니다. 사람은 "담당자", 상담 끝내기는 STOP이라고 보내 주세요.',
+  ja: '🤖 CocoTrip AIの自動返信です。担当者は「担当者」、相談の終了は STOP と送ってください。',
+  zh: '🤖 这是CocoTrip AI的自动回复。需要人工请发送“人工”，结束咨询请发送 STOP。',
 };
 /** On every later reply. */
 export const AUTO_LABEL = {
@@ -227,7 +227,7 @@ async function answerTurn(turn, input) {
     await tell(soundsHurt(turn.question) ? 'danger' : turn.today ? 'now' : 'handed', !turn.full && (['PERSON_ASKED', 'STAFF_ACTIVE'].includes(turn.stop) || namesDriverOrPlace(turn.question)));
     return { code: turn.stop };
   }
-  const answer = await decideAnswer(turn, input);
+  const answer = await decideAnswer(turn, { ...input, short: true });
   const language = LANGUAGES.includes(answer.language) ? answer.language : 'en';
   // The promise "our team will answer" goes out only after the team has really been told.
   // Words that no AI read: the policy says that our team reads them, so each of them rings, whatever the reason is called. So does anything about today or about where the driver is.

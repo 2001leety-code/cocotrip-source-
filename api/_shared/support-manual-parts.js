@@ -1,0 +1,150 @@
+/**
+ * 긴 매뉴얼 항목의 매듭 (2026-12-27, 태윤 님 "답이 너무 길다"). 문장은 여기에 다시 적지 않는다: 언어마다 "문장 몇 개가 한 덩어리인가"만 적는다.
+ * 짧은 답(support-chat-short.js)은 물은 것에 맞는 덩어리만 보낸다. 규칙과 그 예외("무료, 다만 ...")는 늘 한 덩어리다. 어느 덩어리든 혼자 나가도 참이어야 한다.
+ * 같은 순서의 덩어리는 네 언어에서 같은 말이다. 매뉴얼 문장을 더하거나 빼면 여기도 고친다(tests/unit/chat-short-answers-20261227.test.ts 가 합을 잰다).
+ * 여기에 없는 항목은 짧아서 통째로 나간다.
+ */
+export const sentencesOf = text => String(text).split(/(?<=[.!?])\s+|(?<=[。！？])\s*/u).filter(part => part.trim());
+
+/** id: 'en ko ja zh', one digit for each chunk. One group stands for all four languages. */
+export const MANUAL_PARTS = {
+  'TOUR-1': '111',
+  'TOUR-2': '131',
+  'TOUR-3': '131 121 131 131',
+  'TOUR-5': '31',
+  'TOUR-6': '1111',
+  'TOUR-8': '1111 1211 1211 1111',
+  'TOUR-9': '11',
+  'TOUR-10': '211',
+  'TOUR-11': '1111',
+  'TOUR-12': '211 211 212 211',
+  'TOUR-13': '11 21 21 11',
+  'TOUR-14': '11211',
+  'TOUR-16': '111',
+  'TOUR-17': '21 22 32 21',
+  'TOUR-18': '12111 12111 13111 12111',
+  'CHAR-4': '21',
+  'CHAR-6': '11',
+  'CHAR-7': '121 111 111 111',
+  'PASS-1': '121211 121111 121111 121111',
+  'CHAR-8': '211 211 311 211',
+  'CHAR-9': '21',
+  'AIR-2': '11 21 21 11',
+  'SHOW-1': '11 21 22 11',
+  'SHOW-4': '111 122 122 111',
+  'SHOW-5': '11 21 21 11',
+  'CAR-1': '111',
+  'CAR-3': '11 12 12 11',
+  'CAR-4': '1111 1112 2111 1111',
+  'PAY-2': '12',
+  'PAY-4': '21 22 22 11',
+  'CXL-2': '211',
+  'CHG-1': '21 32 32 21',
+  'CHG-2': '11',
+  'MEET-1': '211 211 221 211',
+  'MEET-3': '21',
+  'INFO-1': '111',
+  'INFO-8': '12111 13111 13111 12111',
+  'TOUR-19': '11111',
+  'TOUR-20': '21',
+  'TOUR-21': '111 121 121 111',
+  'TOUR-24': '21 22 22 21',
+  'TOUR-25': '11',
+  'TOUR-27': '121',
+  'TOUR-28': '21 31 31 21',
+  'TOUR-29': '21',
+  'TOUR-31': '211',
+  'TOUR-33': '111',
+  'TOUR-34': '111 121 121 111',
+  'TOUR-35': '21 21 21 11',
+  'TOUR-36': '12 13 13 12',
+  'TOUR-37': '21 11 21 11',
+  'TOUR-38': '21',
+  'TOUR-39': '21',
+  'CHAR-10': '11 12 12 11',
+  'CHAR-11': '111 111 121 111',
+  'AIR-7': '21 31 31 21',
+  'AIR-8': '211',
+  'AIR-9': '21',
+  'SHOW-6': '21',
+  'MEET-4': '21',
+  'MEET-7': '21 31 41 31',
+  'MEET-5': '111 112 112 111',
+  'MEET-6': '21',
+  'CAR-11': '21',
+  'CAR-12': '11 21 21 11',
+  'INFO-9': '211 111 211 211',
+  'INFO-10': '21',
+  'INFO-11': '21 21 21 11',
+  'INFO-12': '121',
+  'INFO-13': '21',
+  'INFO-14': '31 31 31 21',
+  'INFO-16': '1111',
+  'INFO-17': '12',
+  'INFO-18': '21',
+  'INFO-21': '111',
+  'TOUR-47': '11111 11112 11112 11111',
+  'TOUR-48': '111111',
+  'TOUR-49': '1111 1211 1211 1111',
+  'CAR-14': '211 212 212 211',
+  'PAY-8': '21',
+  'PLAN-5': '112 122 131 112',
+  'CAR-15': '211',
+  'CAR-16': '211 211 211 111',
+  'CAR-17': '21',
+  'PAY-10': '1211 1111 1211 1211',
+  'AIR-12': '21',
+  'AIR-13': '21',
+  'AIR-14': '211',
+  'CHAR-13': '21 31 31 21',
+  'CHAR-14': '21 21 21 11',
+  'TOUR-50': '21 22 22 21',
+  'TOUR-51': '111',
+  'MEET-8': '2111',
+  'INFO-26': '111 121 121 111',
+  'INFO-27': '21',
+  'INFO-28': '21 21 22 21',
+  'AIR-10': '111 211 211 111',
+  'AIR-11': '1111',
+  'CAR-13': '111 111 121 111',
+  'TOUR-41': '111 121 121 111',
+  'TOUR-42': '111 112 112 111',
+  'TOUR-43': '11',
+  'TOUR-44': '211',
+  'TOUR-45': '112 111 111 111',
+  'TOUR-46': '11111 21111 21111 11111',
+  'CHAR-12': '111 211 212 211',
+  'INFO-23': '11111',
+  'INFO-24': '2111',
+  'INFO-25': '111',
+  'PLAN-3': '1111111 1111112 1111112 1111111',
+  'PRICE-SEOUL-CITY': '11',
+  'PRICE-SEOUL-SUBURB': '11',
+  'PRICE-DMZ': '11',
+  'PRICE-DANYANG-DAY': '11',
+  'PRICE-GYEONGJU-DAY': '11',
+  'PRICE-BUSAN-DAY': '11',
+  'PRICE-NAMI-CHUNCHEON': '11 21 21 11',
+  'PRICE-SEORAKSAN-SOKCHO': '11',
+  'PRICE-GYEONGJU-FROM-BUSAN': '11',
+  'PRICE-SUWON-FOLK-VILLAGE': '11',
+  'PRICE-WINTER-SNOW': '11',
+};
+
+const LANGUAGES = ['en', 'ko', 'ja', 'zh'];
+const GAP = { en: ' ', ko: ' ', ja: '', zh: '' };
+/** @returns {Array<{ en: string, ko: string, ja: string, zh: string }>} the chunks of an entry; the whole entry when it is short or its text no longer fits the table */
+export function partsOf(item) {
+  const table = MANUAL_PARTS[item.id];
+  if (!table) return [item];
+  const counts = table.split(' ');
+  const cut = LANGUAGES.map((lang, at) => {
+    const all = sentencesOf(item[lang]);
+    const sizes = [...(counts[at] || counts[0])].map(Number);
+    if (sizes.reduce((sum, size) => sum + size, 0) !== all.length) return null;
+    let from = 0;
+    return sizes.map(size => all.slice(from, from += size).map(part => part.trim()).join(GAP[lang]));
+  });
+  if (cut.some(chunks => !chunks || chunks.length !== cut[0]?.length)) return [item];
+  return cut[0].map((_text, at) => ({ id: item.id, ...Object.fromEntries(LANGUAGES.map((lang, index) => [lang, cut[index][at]])) }));
+}
