@@ -80,7 +80,11 @@ export function createPaperMap(host: HTMLElement, lang: Language, view: PaperVie
   });
   map.jumpTo(camera(view));
   map.on('error', () => undefined); // 조각을 못 받아도 종이 바탕에 길과 점은 남는다
-  map.once('load', onReady);
+  // 다 받을 때까지(느린 폰은 10초) 기다리지 않고, 첫 조각이 오면 바로 보인다. 나머지는 종이 위에 차례로 그려진다.
+  let shown = false;
+  const show = () => { if (!shown) { shown = true; onReady(); } };
+  map.once('load', show);
+  map.on('sourcedata', (event) => { if (event.tile) show(); });
   return {
     look(v) { map.jumpTo(camera(v)); map.redraw(); }, // 위에 그리는 길과 같은 순간에 움직이게 바로 그린다
     size() { map.resize(); },

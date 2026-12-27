@@ -2,6 +2,7 @@
 /** 화면 안 지도(반반 지도, 밀어 올리는 큰 지도)의 눌러 보기 검사. 지도 엔진과 위치는 가짜이고, 자료는 모두 지어낸 것이다. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GUIDE_COPY } from '../../src/pages/PlanDetailPage/guide/copy';
+import { createLegMap } from '../../src/pages/PlanDetailPage/guide/legMap';
 import { mountGuide, type GuideMaps } from '../../src/pages/PlanDetailPage/guide/view';
 import type { Fix, NoFix } from '../../src/pages/PlanDetailPage/guide/whereAmI';
 import type { GuideLang, GuideLeg, GuidePlace, GuidePlan } from '../../src/pages/PlanDetailPage/guide/types';
@@ -245,5 +246,31 @@ describe('화면 안 지도', () => {
     expect($('.pg-map-ask')!.textContent).toBe(GUIDE_COPY[lang].map.showMe);
     expect($('.pg-map-apps')!.textContent).toBe(GUIDE_COPY[lang].map.apps);
     expect($('.pg-map-by')!.textContent).toContain('OpenStreetMap');
+  });
+});
+
+describe('지도에 그리는 선', () => {
+  it('길을 확인하지 못한 마지막 토막만 점선이고, 벗어난 자리에서는 온 길을 그리지 않는다', () => {
+    const strokes: { color: string; dash: number[]; long: number }[] = [];
+    let dash: number[] = []; let first = [0, 0]; let long = 0;
+    const pen = { setTransform() {}, clearRect() {}, arc() {}, fill() {}, strokeStyle: '', lineWidth: 0,
+      setLineDash(d: number[]) { dash = d; }, beginPath() { long = 0; }, moveTo(x: number, y: number) { first = [x, y]; },
+      lineTo(x: number, y: number) { long += Math.hypot(x - first[0], y - first[1]); first = [x, y]; },
+      stroke() { if (long > 1) strokes.push({ color: this.strokeStyle, dash, long }); long = 0; } };
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(pen as unknown as null);
+    const base = { node: document.createElement('div'), look() {}, destroy() {} };
+    const map = createLegMap({ base, parts: [{ kind: 'walk', path: [at(0, 0), at(0, 4), at(0, 8), at(0, 10)], loose: [false, true] }], others: [], goalAt: at(0, 10), you: 'Me', goal: document.createElement('div') });
+    map.frame(390, 700, { top: 0, bottom: 0 }); map.draw(1); map.snap();
+    const red = strokes.filter((q) => q.color === '#c23b2a');
+    expect(red.map((q) => q.dash.length > 0)).toEqual([false, true]);
+    expect(red[0].long / red[1].long).toBeCloseTo(4, 0);
+    expect(map.locate(at(0, 9)).guess).toBe(true);
+    expect(map.locate(at(0, 5)).guess).toBe(false);
+    strokes.length = 0;
+    map.me({ p: 0.5, at: at(2, 5), off: true }); map.snap();
+    expect(strokes.some((q) => q.color === '#1c6b57')).toBe(false);
+    map.me(null); map.me({ p: 0.5, at: at(0, 5), off: false }); map.snap();
+    expect(strokes.some((q) => q.color === '#1c6b57')).toBe(true);
+    map.destroy();
   });
 });
