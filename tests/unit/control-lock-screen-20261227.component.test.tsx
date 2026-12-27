@@ -3,7 +3,7 @@
 import { act, cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.stubGlobal('React', React);
 configure({ asyncUtilTimeout: 10_000 }); // 느린 컴퓨터에서는 잠금 화면 파일을 처음 읽는 데 1초가 넘는다
@@ -33,6 +33,8 @@ beforeEach(() => {
   vi.resetModules();
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.stubGlobal('React', React); });
+// 창을 닫은 뒤 뒤로 가기 칸을 치우는 일(sheetBack)이 잠깐 뒤에 돈다. 그 전에 시험이 끝나면 없는 화면을 만져 오류로 남는다.
+afterAll(async () => { await new Promise((done) => { setTimeout(done, 1_200); }); });
 
 const guard = async () => {
   const { OwnerGuard } = await import('@/components/OwnerGuard');
