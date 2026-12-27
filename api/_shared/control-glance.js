@@ -139,6 +139,8 @@ export function buildGlance({ nowMs, workItems, reservations, summary, docs, fai
   const out = { decide: [], troubles: [], retrying: [], notices: [] };
   let tests = 0;
   let stuckTests = 0;
+  const stuckBooking = new Map(rows('stuck_bookings').map((row) => [row.id, row.data]));
+  const isTestStuck = (row) => isTestRow(row.id, row.data) || (stuckBooking.has(row.id) && isTestRow(row.id, stuckBooking.get(row.id)));
   const surges = [];
   for (const item of workItems) {
     const data = raw.get(item.workItemId) || {};
@@ -163,7 +165,7 @@ export function buildGlance({ nowMs, workItems, reservations, summary, docs, fai
     } else if (place === 'trouble') {
       // 시험 예약에서 멈춘 것뿐이면 못 끝낸 일이 아니다. 하나라도 진짜이거나 모르면 그대로 알린다.
       const stuck = item.type === 'automation' ? rows(RETRY_ROWS[item.sourceSystem]).filter((row) => isStuckRetry(row.data, nowMs)) : [];
-      if (stuck.length && stuck.every((row) => isTestRow(row.id, row.data))) { stuckTests += stuck.length; continue; }
+      if (stuck.length && stuck.every(isTestStuck)) { stuckTests += stuck.length; continue; }
       out.troubles.push({ ...base, label: item.type === 'automation' ? RETRY_NAMES[item.sourceSystem] || '자동 처리' : text(data.title) || '예약 뒤처리', detail: item.type === 'automation' ? '여러 번 해 봤지만 안 됐어요. 눌러서 확인해 주세요.' : text(data.summary).slice(0, 120), count: 1 });
     } else if (item.type === 'decision' && text(data.type) === 'error-surge') {
       surges.push({ ...base, name: surgeName(data.title), at: toMillis(data.createdAtMs || data.createdAt) });

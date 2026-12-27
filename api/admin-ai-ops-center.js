@@ -18,6 +18,7 @@ import { DECISION_FETCH_LIMIT, isContentDraft, isObsoleteDecision } from './_sha
 import {
   compareReservations,
   dedupeConfirmedPendingMirrors,
+  isStuckRetry,
   normalizeCsTicket,
   normalizeDecision,
   normalizeInquiry,
@@ -87,6 +88,16 @@ function sourceState(key, result, limit) {
     count,
     possiblyTruncated: count >= limit,
   };
+}
+
+/** 멈춘 뒤처리의 예약. 시험 결제라는 표시는 예약에만 있다. 못 읽은 것은 빼서, 모르는 예약으로 알리게 둔다. */
+async function stuckBookings(db, retries, nowMs) {
+  const stuck = retries.filter((row) => isStuckRetry(row.data, nowMs)).slice(0, 50);
+  const read = await Promise.all(stuck.map(async ({ id }) => {
+    const booking = await db.collection('bookings').doc(id).get().catch(() => null);
+    return booking && booking.exists ? { id, data: booking.data() || {} } : null;
+  }));
+  return read.filter(Boolean);
 }
 
 function resultDocs(key, result, failures) {
@@ -321,7 +332,10 @@ export default async function handler(req, res) {
       read.bookings = bookingDocs;
       read.mood_bookings = moodDocs;
       for (const key of ['drivers', 'cron_heartbeats', 'bookings_month']) if (byKey[key].status === 'rejected') resultDocs(key, byKey[key], failures);
-      read.dispatch_messages = await askedDrivers(db, aggregate.workItems, failures);
+      [read.dispatch_messages, read.stuck_bookings] = await Promise.all([
+        askedDrivers(db, aggregate.workItems, failures),
+        stuckBookings(db, read.pending_processor_retries, nowMs),
+      ]);
       return json(req, res, 200, {
         ok: true,
         data: {

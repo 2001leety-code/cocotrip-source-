@@ -84,4 +84,20 @@ describe('첫 화면이 읽는 자료', () => {
     expect(data.unread).toEqual(['dispatch_messages']);
     expect(data.decide[0].drivers).toBeNull();
   });
+
+  // 진짜 자료의 모양 그대로: 뒤처리 줄에는 시험이라는 표시도 만든 날도 없고, 6월에 만든 예약에만 있다.
+  it('뒤처리에 표시가 없어도 예약이 시험이면 못 끝낸 일로 세지 않는다', async () => {
+    rows.pending_processor_retries = { june: { status: 'manual-intervention', updatedAt: NOW - 190 * DAY } };
+    rows.bookings.june = trip({ status: 'COMPLETED', createdAt: Date.parse('2026-06-10T12:00:00+09:00'), tourDate: '2026-06-15' });
+    let data = await glance();
+    expect(data.troubles).toEqual([]);
+    expect(data.notices.map((line: Row) => line.label)).toContain('시험 예약에서 멈춘 뒤처리 1건은 빼고 세었어요');
+
+    rows.bookings.june.createdAt = Date.parse('2026-11-10T12:00:00+09:00');
+    data = await glance();
+    expect(data.troubles).toHaveLength(1);
+
+    delete rows.bookings.june;
+    expect((await glance()).troubles).toHaveLength(1);
+  });
 });
