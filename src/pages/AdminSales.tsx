@@ -5,11 +5,15 @@ import { useLanguage } from '@/hooks/useLanguage';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { AffiliatePerformance } from '@/components/admin/AffiliatePerformance';
 import { adminErrorText } from '@/lib/adminErrorText';
+import { booksRateNote, booksWon, type BooksRate } from '@/lib/booksRate';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { ShortSales } from '@/components/short/ShortSales';
+import { ShortWarn } from '@/components/short/ShortParts';
+import { useShortView } from '@/lib/shortView';
 
 interface Bucket { usd: number; count: number }
-interface DailyEntry { date: string; usd: number; count: number }
-interface RecentEntry {
+export interface DailyEntry { date: string; usd: number; count: number }
+export interface RecentEntry {
   bookingRef: string;
   tourDate: string;
   productType: string;
@@ -24,12 +28,14 @@ interface ExcludedMeta {
   adminBypass: number;
   canceled: number;
 }
-interface SalesResponse {
+export interface SalesResponse {
   kpi: { today: Bucket; week: Bucket; month: Bucket; ytd: Bucket };
   daily: DailyEntry[];
   byProduct: Record<string, Bucket>;
   recent: RecentEntry[];
-  exchangeRate: number;
+  /** 실제로 받은 환율. 못 받았으면 null — 달러만 보인다. */
+  exchangeRate: BooksRate;
+  exchangeRateAt?: string | null;
   totalBookings: number;
   // A1-7-1 (2026-05-24): 매출 집계에서 제외된 건수 — 운영자 본인 테스트 결제 + 취소.
   // 서버 응답이 구버전이면 undefined.
@@ -38,7 +44,6 @@ interface SalesResponse {
 }
 
 const fmtUSD = (n: number) => `$${n.toFixed(2)}`;
-const fmtKRW = (n: number) => `₩${Math.round(n).toLocaleString()}`;
 const fmtCount = (n: number) => n.toLocaleString();
 
 const cardStyle = {
@@ -62,19 +67,19 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
-function KpiCard({ title, bucket, rate }: { title: string; bucket: Bucket; rate: number }) {
+function KpiCard({ title, bucket, rate }: { title: string; bucket: Bucket; rate: BooksRate }) {
   return (
     <div className="rounded-2xl p-5" style={cardStyle}>
       <p className="text-xs font-semibold text-white/50 mb-2 uppercase tracking-wider">{title}</p>
       <p className="text-[24px] font-black text-white tabular-nums">{fmtUSD(bucket.usd)}</p>
       <p className="text-[12px] text-white/50 tabular-nums mt-1">
-        참고 {fmtKRW(bucket.usd * rate)} · {fmtCount(bucket.count)}건
+        {rate ? `참고 ${booksWon(bucket.usd, rate)} · ` : ''}{fmtCount(bucket.count)}건
       </p>
     </div>
   );
 }
 
-function DailyBarChart({ daily, rate }: { daily: DailyEntry[]; rate: number }) {
+function DailyBarChart({ daily, rate }: { daily: DailyEntry[]; rate: BooksRate }) {
   const max = Math.max(1, ...daily.map((d) => d.usd));
   const barW = 14;
   const gap = 4;
@@ -123,13 +128,13 @@ function DailyBarChart({ daily, rate }: { daily: DailyEntry[]; rate: number }) {
         </svg>
       </div>
       <p className="text-xs text-white/55 mt-2">
-        총 {fmtUSD(daily.reduce((s, d) => s + d.usd, 0))} ({fmtKRW(daily.reduce((s, d) => s + d.usd, 0) * rate)})
+        총 {fmtUSD(daily.reduce((s, d) => s + d.usd, 0))}{rate ? ` (${booksWon(daily.reduce((s, d) => s + d.usd, 0), rate)})` : ''}
       </p>
     </div>
   );
 }
 
-function ProductDistribution({ byProduct, rate }: { byProduct: Record<string, Bucket>; rate: number }) {
+function ProductDistribution({ byProduct, rate }: { byProduct: Record<string, Bucket>; rate: BooksRate }) {
   const entries = Object.entries(byProduct).sort((a, b) => b[1].usd - a[1].usd);
   const max = Math.max(1, ...entries.map(([, b]) => b.usd));
   const total = entries.reduce((s, [, b]) => s + b.usd, 0);
@@ -162,7 +167,7 @@ function ProductDistribution({ byProduct, rate }: { byProduct: Record<string, Bu
             );
           })}
           <p className="text-xs text-white/55 pt-2 border-t border-white/10">
-            합계 {fmtUSD(total)} ({fmtKRW(total * rate)})
+            합계 {fmtUSD(total)}{rate ? ` (${booksWon(total, rate)})` : ''}
           </p>
         </div>
       )}
@@ -213,11 +218,14 @@ export default function AdminSales() {
   usePageMeta({ title: '매출 (관리자)', description: 'Sales KPIs and daily revenue.' });
   const { user } = useAuth();
   const { t } = useLanguage();
+  const short = useShortView();
   const [data, setData] = useState<SalesResponse | null>(null);
   // 첫 화면은 곧바로 조회에 들어가므로 로딩 상태로 시작한다.
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [days, setDays] = useState(30);
+  /** 지금 들고 있는 숫자가 며칠 치인지. 고른 기간과 다르면 그 금액을 새 기간의 것처럼 보이지 않는다. */
+  const [dataDays, setDataDays] = useState(30);
 
   /** 매출 응답만 가져온다 — 화면 상태는 건드리지 않는다(자동 조회·갱신 버튼이 함께 쓴다). */
   const fetchSales = useMemo(() => async (): Promise<SalesResponse> => {
@@ -242,10 +250,13 @@ export default function AdminSales() {
     setLoading(true);
     setError(null);
     return fetchSales()
-      .then((json) => { if (mine === asked.current) setData(json); })
+      .then((json) => { if (mine === asked.current) { setData(json); setDataDays(days); } })
       .catch((err) => { if (mine === asked.current) setError(adminErrorText(err)); })
       .finally(() => { if (mine === asked.current) setLoading(false); });
-  }, [fetchSales]);
+  }, [fetchSales, days]);
+
+  /** 기간을 바꾼다. 앞 기간을 못 읽었다는 말은 새 기간의 말이 아니라서 지운다. */
+  const pickDays = (value: string) => { setLoading(true); setError(null); setDays(parseInt(value, 10)); };
 
   // user·days 가 바뀌면 자동 조회.
   // 🔴 setState 는 전부 promise 콜백 안에서만 한다 — effect 본문에서 동기로 setState 하면
@@ -254,27 +265,51 @@ export default function AdminSales() {
   useEffect(() => {
     const mine = ++asked.current;
     fetchSales()
-      .then((json) => { if (mine === asked.current) { setData(json); setError(null); } })
+      .then((json) => { if (mine === asked.current) { setData(json); setDataDays(days); setError(null); } })
       .catch((err) => { if (mine === asked.current) setError(adminErrorText(err)); })
       .finally(() => { if (mine === asked.current) setLoading(false); });
     return () => { if (mine === asked.current) asked.current += 1; };
-  }, [fetchSales]);
+  }, [fetchSales, days]);
+
+  const header = (
+    <AdminPageHeader
+      title="매출"
+      detail={data?.generatedAt ? `${new Date(data.generatedAt).toLocaleString('ko-KR')} 확인` : undefined}
+      onRefresh={reload}
+      refreshing={loading}
+    />
+  );
+
+  if (short) {
+    return (
+      <div className="cs min-h-screen bg-[#111318] text-slate-100">
+        {header}
+        <main className="cs-main">
+          {error && <ShortWarn>{data ? `새로 읽지 못했어요. 앞서 읽은 것을 보여 드려요. ${error}` : `매출을 못 읽었어요. 0원이라는 뜻이 아니에요. ${error}`}</ShortWarn>}
+          {data ? (
+            <ShortSales data={data} days={days} late={dataDays !== days ? (error ? 'failed' : 'reading') : undefined}
+              labels={[t.adminSales?.kpi?.today ||'오늘', t.adminSales?.kpi?.week ||'이번 주', t.adminSales?.kpi?.month ||'이번 달', t.adminSales?.kpi?.ytd ||'연 누적']}
+              period={(
+                <select aria-label="기간" className="cs-pickbox shrink-0" value={days} onChange={(event) => pickDays(event.target.value)}>
+                  {[7, 14, 30, 60, 90].map((n) => <option key={n} value={n}>최근 {n}일</option>)}
+                </select>
+              )} />
+          ) : !error && <div className="cs-empty">매출을 읽는 중이에요.</div>}
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#111318] text-slate-100">
-      <AdminPageHeader
-        title="매출"
-        detail={data?.generatedAt ? `${new Date(data.generatedAt).toLocaleString('ko-KR')} 확인` : undefined}
-        onRefresh={reload}
-        refreshing={loading}
-      />
+      {header}
       <div className="mx-auto max-w-6xl px-4 py-4">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <p className="text-[13px] text-slate-400">취소를 뺀 예약 기준입니다.</p>
           <div className="flex items-center gap-2">
             <select
               value={days}
-              onChange={(e) => setDays(parseInt(e.target.value, 10))}
+              onChange={(e) => pickDays(e.target.value)}
               aria-label="기간" className="min-h-[44px] rounded-xl px-3 text-[15px] font-semibold text-white"
               style={cardStyle}
             >
@@ -342,8 +377,8 @@ export default function AdminSales() {
 
             <p className="text-xs text-white/55 text-center mt-6">
               {/* 2026-10-23 (PR-4): 통계 대시보드와 같은 표기 — 원화는 참고 환산(결제·정산 금액 아님).
-                  getUsdToKrwRaw 는 6시간 캐시·하한 1450·실패 대체값이 적용될 수 있어 "실시간" 이라고 쓰지 않는다. */}
-              전체 예약(취소 포함): {data.totalBookings.toLocaleString()}건 · 참고 환산 · 적용 환율 {data.exchangeRate.toLocaleString('ko-KR')}원/USD (캐시·정책 하한 적용 가능)
+                  2026-12-26: 하한 1,450원을 없앴다. 실제로 받은 환율과 받은 날을 그대로 적는다. */}
+              전체 예약(취소 포함): {data.totalBookings.toLocaleString()}건 · {booksRateNote(data.exchangeRate, data.exchangeRateAt)}
             </p>
           </>
         ) : null}

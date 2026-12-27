@@ -46,6 +46,7 @@ import { fillPrice } from '@/lib/aiPlannerPrice';
 import { useCharterPlanPerk } from '@/hooks/useCharterPlanPerk';
 import { CHARTER_PLAN_PERK_SOURCE, charterPlanPerkCopy } from '../../api/_shared/charter-plan-perk-policy.js';
 import { tripTitleForGuest } from '../../api/_shared/diet-dishes.js';
+import { WHATSAPP_URL } from '@/lib/contact';
 
 const TIER_EMOJI: Record<TierType, string> = {
   Bronze: '🥉', Silver: '🥈', Gold: '🥇', Platinum: '💎',
@@ -708,7 +709,7 @@ export default function MyPage() {
                       {uiCopy.expires}: {new Date(c.expiresAt).toLocaleDateString(DATE_LOCALE[languageKey])}
                     </p>
                     <code className="mypage-editorial-coupon-code break-all">{c.code}</code>
-                    <a href="https://wa.me/821087140611" target="_blank" rel="noopener noreferrer"
+                    <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer"
                       className="mypage-editorial-coupon-cta min-h-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
                       {mp.aiCouponSupport}
                     </a>

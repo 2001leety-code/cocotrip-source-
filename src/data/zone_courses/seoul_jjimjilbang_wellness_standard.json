@@ -10,37 +10,30 @@
     "zh": "汗蒸幕 + 传统养生 (首尔)"
   },
   "intensity": "standard",
-  "duration_min": 480,
+  "duration_min": 525,
   "stops": [
     {
       "order": 1,
       "category": "culture",
-      "name": "드래곤힐 스파",
+      "name": "봉원사",
       "name_i18n": {
-        "ko": "드래곤힐 스파 (서울 최대 찜질방)",
-        "en": "Dragon Hill Spa (Seoul's largest jjimjilbang)",
-        "ja": "ドラゴンヒルスパ (ソウル最大の찜질방)",
-        "zh": "龙山汗蒸幕 (首尔最大汗蒸幕)"
+        "ko": "봉원사",
+        "en": "Bongwonsa Temple",
+        "ja": "奉元寺",
+        "zh": "奉元寺"
       },
-      "address": "서울 용산구 한강대로 40길 25",
-      "stay_min": 180,
-      "entry_fee_krw": 16000,
-      "entry_fee": {
-        "adult": 16000,
-        "child": 12000,
-        "senior": 14000,
-        "toddler": 0,
-        "notes": "입장료에 가운 대여 및 기본 시설 이용 포함. 타올/어메니티 별도."
-      },
+      "address": "서울특별시 서대문구 봉원사길 120",
+      "stay_min": 60,
+      "entry_fee_krw": 0,
       "reservation_required": false,
       "tips_i18n": {
-        "ko": "7층 규모 — 사우나 / 수영장 / 황토방 / 소금방 / 찜질방 / 수면실 / 푸드코트. 24시간 운영. 영문 안내 완비.",
-        "en": "7 floors — sauna / pool / clay room / salt room / jjimjilbang / sleep area / food court. 24h. English signs.",
-        "ja": "7フロア — サウナ / プール / 黄土部屋 / 塩部屋 / 찜질방 / 仮眠エリア / フードコート。24時間。英語案内完備。",
-        "zh": "7层楼——桑拿 / 泳池 / 黄土房 / 盐房 / 汗蒸房 / 休息区 / 美食广场。24小时营业。全程英文指示。"
+        "ko": "889년에 처음 세워진 절. 찜질방과 같은 길에 있어 먼저 조용히 둘러보기 좋아요.",
+        "en": "A temple first founded in 889, on the same road as the jjimjilbang — a quiet start to the day.",
+        "ja": "889年に創建されたお寺。チムジルバンと同じ道沿いにあり、静かに一日を始められます。",
+        "zh": "始建于889年的寺庙，与汗蒸幕在同一条路上，适合安静地开始一天。"
       },
-      "lat": 37.5275,
-      "lng": 126.9654,
+      "lat": 37.5701,
+      "lng": 126.9461,
       "start_time_offset_min": 0
     },
     {
@@ -48,147 +41,147 @@
       "category": "food",
       "name": "",
       "name_i18n": {
-        "ko": "Verified lunch in Yongsan",
-        "en": "Verified lunch in Yongsan",
-        "ja": "Verified lunch in Yongsan",
-        "zh": "Verified lunch in Yongsan"
+        "ko": "Verified lunch in Sinchon",
+        "en": "Verified lunch in Sinchon",
+        "ja": "Verified lunch in Sinchon",
+        "zh": "Verified lunch in Sinchon"
       },
-      "address": "서울 용산구 한강대로",
+      "address": "서울 서대문구 신촌",
       "stay_min": 60,
       "entry_fee_krw": 0,
       "reservation_required": false,
       "placeholder": "verified_lunch",
       "preferred_dietary": [],
       "tips_i18n": {
-        "ko": "용산 주변 식사 — 숯불구이 / 한식 (식이 제약 매칭).",
-        "en": "Yongsan area lunch — charcoal grill / Korean food matched to diet.",
-        "ja": "龍山周辺のランチ — 炭火焼き / 韓食 (食事制限マッチング)。",
-        "zh": "龙山周边午餐——炭火烧烤 / 韩餐 (按饮食偏好匹配)。"
+        "ko": "신촌 주변 식사 — 식이 제약에 맞춰 고릅니다.",
+        "en": "Lunch around Sinchon, matched to your diet.",
+        "ja": "新村周辺のランチ — 食事制限に合わせて選びます。",
+        "zh": "新村周边午餐——按饮食偏好匹配。"
       },
       "lat": 0,
       "lng": 0,
-      "start_time_offset_min": 200
+      "start_time_offset_min": 90
     },
     {
       "order": 3,
       "category": "culture",
-      "name": "실로암 사우나",
+      "name": "숲속한방랜드",
       "name_i18n": {
-        "ko": "실로암 사우나 (동대문 전통 사우나)",
-        "en": "Siloam Sauna (Dongdaemun traditional sauna)",
-        "ja": "シロアムサウナ (東大門の伝統サウナ)",
-        "zh": "实乐园桑拿 (东大门传统桑拿)"
+        "ko": "숲속한방랜드 (숯가마 찜질방)",
+        "en": "Supsok Hanbang Land (charcoal-kiln jjimjilbang)",
+        "ja": "スプソクハンバンランド (炭窯チムジルバン)",
+        "zh": "林中韩方乐园 (炭窑汗蒸幕)"
       },
-      "address": "서울 중구 퇴계로 264",
-      "stay_min": 120,
-      "entry_fee_krw": 12000,
+      "address": "서울특별시 서대문구 봉원사길 75-7",
+      "stay_min": 180,
+      "entry_fee_krw": 15000,
       "entry_fee": {
-        "adult": 12000,
-        "child": 9000,
-        "senior": 10000,
+        "adult": 15000,
+        "child": 8000,
+        "senior": 15000,
         "toddler": 0,
-        "notes": "가성비 24시간 찜질방. 기본 어메니티 포함."
+        "notes": "한국관광공사 안내(2026-12). 현장에서 바뀔 수 있음."
       },
       "reservation_required": false,
       "tips_i18n": {
-        "ko": "동대문 근처 클래식 찜질방 — 장인 고수들의 이태리 타월 때밀이. 찜질방 본연의 로컬 경험.",
-        "en": "Classic jjimjilbang near Dongdaemun — professional Italy towel scrub. Authentic local experience.",
-        "ja": "東大門近くのクラシックな찜질방 — プロのイタリアタオルスクラブ。本物のローカル体験。",
-        "zh": "东大门附近经典汗蒸幕——专业意大利搓澡巾。正宗本地体验。"
+        "ko": "온도가 다른 숯가마가 여러 개예요. 낮은 온도부터 들어가고, 가장 뜨거운 방은 양말과 면장갑을 꼭 끼세요.",
+        "en": "Several charcoal kilns at different temperatures. Start with the cooler rooms; wear socks and cotton gloves in the hottest one, which can burn skin.",
+        "ja": "温度の違う炭窯がいくつもあります。低い温度から入り、一番熱い部屋では靴下と綿手袋を必ず着けてください。",
+        "zh": "有多个温度不同的炭窑。请从低温房开始，最热的房间可能烫伤皮肤，务必穿袜子并戴棉手套。"
       },
-      "lat": 37.5614,
-      "lng": 127.0068,
-      "start_time_offset_min": 285
+      "lat": 37.56835,
+      "lng": 126.94602,
+      "start_time_offset_min": 175
     },
     {
       "order": 4,
       "category": "food",
       "name": "",
       "name_i18n": {
-        "ko": "Verified cafe in Dongdaemun",
-        "en": "Verified cafe in Dongdaemun",
-        "ja": "Verified cafe in Dongdaemun",
-        "zh": "Verified cafe in Dongdaemun"
+        "ko": "Verified cafe in Sinchon",
+        "en": "Verified cafe in Sinchon",
+        "ja": "Verified cafe in Sinchon",
+        "zh": "Verified cafe in Sinchon"
       },
-      "address": "서울 중구 동대문 주변",
+      "address": "서울 서대문구 신촌 주변",
       "stay_min": 60,
       "entry_fee_krw": 0,
       "reservation_required": false,
       "placeholder": "verified_cafe",
       "preferred_dietary": [],
       "tips_i18n": {
-        "ko": "사우나 후 휴식 카페 — 동대문 인근 카페에서 힐링.",
-        "en": "Post-sauna cafe rest — relax at a Dongdaemun area cafe.",
-        "ja": "サウナ後の休憩カフェ — 東大門近くのカフェでリラックス。",
-        "zh": "桑拿后休息咖啡馆——在东大门附近咖啡馆放松。"
+        "ko": "찜질 뒤 쉬는 카페 — 신촌 근처.",
+        "en": "Rest at a cafe around Sinchon after the sauna.",
+        "ja": "サウナ後の休憩カフェ — 新村近く。",
+        "zh": "桑拿后在新村附近的咖啡馆休息。"
       },
       "lat": 0,
       "lng": 0,
-      "start_time_offset_min": 420
+      "start_time_offset_min": 380
     },
     {
       "order": 5,
       "category": "food",
       "name": "",
       "name_i18n": {
-        "ko": "Verified dinner in Dongdaemun",
-        "en": "Verified dinner in Dongdaemun",
-        "ja": "Verified dinner in Dongdaemun",
-        "zh": "Verified dinner in Dongdaemun"
+        "ko": "Verified dinner in Sinchon",
+        "en": "Verified dinner in Sinchon",
+        "ja": "Verified dinner in Sinchon",
+        "zh": "Verified dinner in Sinchon"
       },
-      "address": "서울 중구 동대문",
+      "address": "서울 서대문구 신촌",
       "stay_min": 60,
       "entry_fee_krw": 0,
       "reservation_required": false,
       "placeholder": "verified_dinner",
       "preferred_dietary": [],
       "tips_i18n": {
-        "ko": "동대문 야식 — 순대국밥 / 설렁탕 / 야식 코스 (식이 제약 매칭).",
-        "en": "Dongdaemun late-night — sundae gukbap / seolleongtang / night food matched to diet.",
-        "ja": "東大門の夜食 — スンデクッパ / ソルロンタン / 夜食コース (食事制限マッチング)。",
-        "zh": "东大门夜宵——血肠汤饭 / 雪浓汤 / 夜宵套餐 (按饮食偏好匹配)。"
+        "ko": "신촌 저녁 — 식이 제약에 맞춰 고릅니다.",
+        "en": "Dinner around Sinchon, matched to your diet.",
+        "ja": "新村の夕食 — 食事制限に合わせて選びます。",
+        "zh": "新村晚餐——按饮食偏好匹配。"
       },
       "lat": 0,
       "lng": 0,
-      "start_time_offset_min": 415
+      "start_time_offset_min": 465
     }
   ],
   "transit_matrix": {
     "1->2": {
       "from_order": 1,
       "to_order": 2,
-      "mode": "walk",
-      "duration_min": 10,
-      "distance_m": 600,
-      "cost_krw": 0,
+      "mode": "bus",
+      "duration_min": 20,
+      "distance_m": 2100,
+      "cost_krw": 1500,
       "source": "mock",
       "fetched_at": "2026-05-27",
-      "notes": "드래곤힐 주변 도보",
-      "base": { "mode": "walk", "duration_min": 10, "distance_m": 600, "cost_krw": 0 }
+      "notes": "봉원사 → 신촌",
+      "base": { "mode": "bus", "duration_min": 20, "distance_m": 2100, "cost_krw": 1500 }
     },
     "2->3": {
       "from_order": 2,
       "to_order": 3,
-      "mode": "subway",
+      "mode": "bus",
       "duration_min": 20,
-      "distance_m": 4000,
+      "distance_m": 1800,
       "cost_krw": 1500,
       "source": "mock",
       "fetched_at": "2026-05-27",
-      "notes": "용산→동대문 지하철",
-      "base": { "mode": "subway", "duration_min": 20, "distance_m": 4000, "cost_krw": 1500 }
+      "notes": "신촌 → 찜질방",
+      "base": { "mode": "bus", "duration_min": 20, "distance_m": 1800, "cost_krw": 1500 }
     },
     "3->4": {
       "from_order": 3,
       "to_order": 4,
-      "mode": "walk",
-      "duration_min": 5,
-      "distance_m": 400,
-      "cost_krw": 0,
+      "mode": "bus",
+      "duration_min": 15,
+      "distance_m": 1800,
+      "cost_krw": 1500,
       "source": "mock",
       "fetched_at": "2026-05-27",
-      "notes": "동대문 내 도보",
-      "base": { "mode": "walk", "duration_min": 5, "distance_m": 400, "cost_krw": 0 }
+      "notes": "찜질방 → 신촌",
+      "base": { "mode": "bus", "duration_min": 15, "distance_m": 1800, "cost_krw": 1500 }
     },
     "4->5": {
       "from_order": 4,
@@ -199,7 +192,7 @@
       "cost_krw": 0,
       "source": "mock",
       "fetched_at": "2026-05-27",
-      "notes": "동대문 내 도보",
+      "notes": "신촌 안 도보",
       "base": { "mode": "walk", "duration_min": 5, "distance_m": 400, "cost_krw": 0 }
     }
   },
@@ -218,7 +211,7 @@
   "source": "cocotrip_curated",
   "verified_at": "2026-05-27",
   "verified_by": "operator",
-  "last_review_date": "2026-05-27",
+  "last_review_date": "2026-12-25",
   "block_type": "city_day",
-  "notes": "P243 서울 찜질방 웰니스 블록 — 드래곤힐 스파 + 실로암 사우나. Jjimjilbang style 매칭용. Mock transit — 운영자 재빌드 권장."
+  "notes": "P243 서울 찜질방 웰니스 블록 — 봉원사 + 숲속한방랜드(문 닫은 드래곤힐 스파·실로암 사우나를 2026-12-25 교체, 좌표는 서울시 버스정류장 기준). Jjimjilbang style 매칭용. Mock transit — 운영자 재빌드 권장."
 }

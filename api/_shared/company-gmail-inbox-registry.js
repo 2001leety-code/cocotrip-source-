@@ -3,6 +3,8 @@ export const COMPANY_GMAIL_STATE_ID = 'company_gmail';
 export const SECONDARY_GMAIL_ACCOUNT = '2001leety@gmail.com';
 export const SECONDARY_GMAIL_STATE_ID = 'secondary_gmail';
 export const SECONDARY_GMAIL_LABEL_NAME = 'CocoTrip/업무문의';
+/** Gmail 이 스스로 나눈 광고·자동 알림·영수증, 우리가 쓴 글, 지운 글. */
+export const NOT_GUEST_LABELS = new Set(['SENT', 'DRAFT', 'SPAM', 'TRASH', 'CATEGORY_PROMOTIONS', 'CATEGORY_SOCIAL', 'CATEGORY_FORUMS', 'CATEGORY_UPDATES']);
 
 function value(env, prefix, key) { return typeof env[prefix + key] === 'string' ? env[prefix + key].trim() : ''; }
 function safeTime(input) { return Number.isSafeInteger(input) && input > 0; }

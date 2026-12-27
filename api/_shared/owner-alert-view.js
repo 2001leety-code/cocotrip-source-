@@ -189,6 +189,9 @@ export function ticketView(_id, t) {
 const NOT_TEXT = { image: '사진', video: '동영상', audio: '음성', document: '파일', location: '위치', contacts: '연락처', sticker: '스티커' };
 export function inboxView(id, m) {
   const path = `/admin/ai-center?inbox=${id}`;
+  if (m.channel === 'instagram') {
+    return m.kind === 'text' ? guestTextView('인스타그램 쪽지', m.text, path, false) : make('인스타그램 쪽지', '글이 아니라 다른 것을 보내셨어요. 인스타그램에서 확인해 주세요.', path);
+  }
   if (m.channel !== 'whatsapp') return guestTextView('메일', `${str(m.subject)}\n${str(m.text)}`, path, true);
   const other = Object.hasOwn(NOT_TEXT, str(m.kind)) ? NOT_TEXT[m.kind] : '';
   return other ? make(`왓츠앱 문의 · ${other}`, '글이 아니라 다른 것을 보내셨어요. 눌러서 확인해 주세요.', path) : guestTextView('왓츠앱 문의', m.text, path, false);

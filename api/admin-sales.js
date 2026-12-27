@@ -12,7 +12,8 @@
  *     daily: [{ date, usd, count }, ...],         // 최근 N일
  *     byProduct: { '픽업': {usd,count}, ... },
  *     recent: [{ bookingRef, tourDate, productType, paxCount, amountUSD, status, customerEmail, createdAt }, ...],
- *     exchangeRate: 1452,                          // 실시간 (_exchange-rate.js, floor 1450 정책)
+ *     exchangeRate: 1339.1 | null,                 // 실제로 받은 환율. 못 받았으면 null (화면은 달러만)
+ *     exchangeRateAt: ISO | null,                  // 그 환율을 받은 때
  *     generatedAt: ISO,
  *   }
  */
@@ -22,7 +23,7 @@ import { buildAdminCors, buildAdminJsonCors } from './_shared/cors.js';
 import { aggregateAdminSales } from './_shared/adminSalesAggregate.js';
 import { isKnownTestBooking } from './_shared/booking-test-flags.js';
 import { isAdminBypassBooking } from './_shared/admin-bypass-detector.js';
-import { getUsdToKrwRaw } from './_exchange-rate.js';
+import { getBooksRate } from './_exchange-rate.js';
 
 export const maxDuration = 30;
 export const config = { runtime: 'nodejs' };
@@ -94,17 +95,16 @@ export default async function handler(req, res) {
     // SSOT 제외 규칙: _shared/admin-bypass-detector.js.
     const aggregate = aggregateAdminSales(rawAll, { now: todayKST(), days });
 
-    // 실시간 환율 (단일 SSOT: _exchange-rate.js — Firestore 6h 캐시 + 4-소스 폴백,
-    // 운영자 floor 1450 정책). 결제(createPaypalOrder)·손익정산(ProfitSettlement)과 동일.
-    // getUsdToKrwRaw 자체가 실패 시 FALLBACK_RATE(1450) 반환 — 이전 로컬 래퍼의 stale 1380 제거.
-    const exchangeRate = await getUsdToKrwRaw();
+    // 참고 원화용 실제 환율 (_exchange-rate.js). 통계·손익 화면과 같은 값이다.
+    const rate = await getBooksRate();
 
     return json(req, res, 200, {
       kpi: aggregate.kpi,
       daily: aggregate.daily,
       byProduct: aggregate.byProduct,
       recent: aggregate.recent,
-      exchangeRate,
+      exchangeRate: rate ? rate.krwPerUsd : null,
+      exchangeRateAt: rate && rate.fetchedAt ? new Date(rate.fetchedAt).toISOString() : null,
       totalBookings: aggregate.totalBookings,
       // A1-7-1: 매출 집계에서 제외된 건수 메타 — 운영자가 "왜 KPI 가 줄었는지" 즉시 인지.
       excluded: { ...aggregate.excluded, adminBypass: aggregate.excluded.adminBypass + knownTests },

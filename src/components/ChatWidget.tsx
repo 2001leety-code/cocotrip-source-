@@ -17,6 +17,7 @@ import {
   GUEST_GATE_TEXT,
   FAQ_QUICK_REPLIES,
 } from '@/hooks/useChatSession';
+import { WHATSAPP_URL } from '@/lib/contact';
 
 interface ChatWidgetProps {
   language: Language;
@@ -365,7 +366,7 @@ export function ChatWidget({ language, hideTrigger }: ChatWidgetProps) {
             })}
           >
             <a
-              href="https://wa.me/821087140611"
+              href={WHATSAPP_URL}
               target="_blank"
               rel="noopener noreferrer"
               {...skin('home-dope-chat__wa-link', {

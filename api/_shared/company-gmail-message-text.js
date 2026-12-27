@@ -36,6 +36,10 @@ function walk(part, found) {
   const mimeType = typeof part.mimeType === 'string' ? part.mimeType.toLowerCase() : '';
   if (typeof part.filename === 'string' && part.filename) { found.hasAttachment = true; return; }
   const body = part.body && typeof part.body === 'object' ? part.body : {};
+  // For the automatic reply: a second text of its own, a part without a file name that is no text, or a text marked as an attachment. Which of them the
+  // guest means is then a person's call. The parts themselves are read as before.
+  if (!mimeType.startsWith('multipart/') && (!['text/plain', 'text/html'].includes(mimeType) || body.attachmentId || found[mimeType.slice(5)]
+    || (Array.isArray(part.headers) && part.headers.some(item => /^content-disposition$/i.test(item?.name || '') && /^\s*attachment/i.test(item?.value || ''))))) found.unclear = true;
   if (mimeType === 'text/plain' && !found.plain) found.plain = { data: body.data, charset: charsetOf(part) };
   if (mimeType === 'text/html' && !found.html) found.html = { data: body.data, charset: charsetOf(part) };
   if (Array.isArray(part.parts)) for (const child of part.parts) walk(child, found);
@@ -70,13 +74,26 @@ const QUOTE_HEAD = [
   /(?:写道|寫道)\s*[:：]\s*$/,
 ];
 
+/** A former mail or a forwarded one stands in the text, whether or not stripQuotesAndSignature takes all of it out. */
+const holdsFormerMail = raw => /^On\b.{0,200}\n?.{0,200}\bwrote:\s*$/m.test(raw) || raw.split('\n').some(line => /^\s*>/.test(line) || QUOTE_HEAD.some(pattern => pattern.test(line.trim())));
+
+const SIGNATURE_MARK = /^--\s*$/;
+/** What stands below the first signature mark. A signature, or words that the guest wrote there. */
+const belowSignature = raw => {
+  const lines = raw.replace(/\r\n?/g, '\n').split('\n');
+  const mark = lines.findIndex(line => SIGNATURE_MARK.test(line.trim()));
+  return mark < 0 ? '' : lines.slice(mark + 1).join('\n').trim();
+};
+/** The words alone, for "do the plain part and the HTML part say the same?": without spaces, line ends and the marks that a mail program adds. */
+const wordsOnly = text => text.normalize('NFKC').replace(/[\s*_\u200b-\u200f\u2060\ufeff]+/g, '');
+
 export function stripQuotesAndSignature(input) {
   const lines = input.replace(/\r\n?/g, '\n').split('\n');
   const kept = [];
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index].trimEnd(); // not /\s+$/: that regex is quadratic on long blank runs
     const trimmed = line.trim();
-    if (/^--\s*$/.test(trimmed)) break; // signature separator "-- "
+    if (SIGNATURE_MARK.test(trimmed)) break; // signature separator "-- "
     if (QUOTE_HEAD.some(pattern => pattern.test(trimmed))) break;
     // "On Mon, 9 Dec 2026 ... <x@y> wrote:" may wrap onto the next line.
     if (/^On\b/.test(trimmed) && /\bwrote:\s*$/.test(`${trimmed} ${(lines[index + 1] || '').trim()}`)) break;
@@ -88,31 +105,39 @@ export function stripQuotesAndSignature(input) {
 
 /**
  * @param {{ env: object, config: object, fetchImpl: Function, now: Function, deadline: number,
- *   source: { providerMessageId: string, providerThreadId: string, sourceAtMs: number } }} input
- * @returns {Promise<{ text: string, cut: boolean, hasAttachment: boolean } | null>} null = not this message.
+ *   source: { providerMessageId: string, providerThreadId: string, sourceAtMs: number }, get?: Function, evidence?: boolean }} input
+ *   get = a gmailClient that the caller already opened. evidence = also what the automatic reply judges (email-auto-reply.js): the headers, the
+ *   labels, the words before anything was taken out, and whether a former mail stands below.
+ * @returns {Promise<{ text: string, cut: boolean, hasAttachment: boolean, headers?: Array<{ name: string, value: string }>, labelIds?: string[], whole?: string, below?: string, quoted?: boolean, unclear?: boolean, differs?: boolean } | null>} null = not this message.
+ *   whole = the words of the plain part and of the HTML part; below = what stands under the signature mark, which text leaves out;
+ *   unclear = more than one text, or parts we cannot tell apart; differs = the plain part and the HTML part do not say the same.
  *   text '' = read fine, but nothing new (only quotes, a bare forward or attachments): the caller must not call the AI.
  * Throws the gmailClient error codes (READONLY_SCOPE_REQUIRED, GMAIL_TIMEOUT, ...). The caller falls back to the snippet.
  */
-export async function readCompanyGmailMessageText({ env, config, fetchImpl, now, deadline, source }) {
-  const get = await gmailClient(env, config, fetchImpl, { now, deadline });
+export async function readCompanyGmailMessageText({ env, config, fetchImpl, now, deadline, source, get: opened = null, evidence = false }) {
+  const get = opened || await gmailClient(env, config, fetchImpl, { now, deadline });
   const message = await get(`messages/${encodeURIComponent(source.providerMessageId)}`,
-    [['format', 'full'], ['fields', 'id,threadId,internalDate,payload']], 'message');
+    [['format', 'full'], ['fields', `id,threadId,internalDate,${evidence ? 'labelIds,' : ''}payload`]], 'message');
   // Same-message check (like the sweep): a different or replaced message is never used.
   if (!message || message.id !== source.providerMessageId || message.threadId !== source.providerThreadId
     || typeof message.internalDate !== 'string' || Number(message.internalDate) !== source.sourceAtMs) return null;
-  const found = { plain: null, html: null, hasAttachment: false };
+  const found = { plain: null, html: null, hasAttachment: false, unclear: false };
   walk(message.payload, found);
   const plainBytes = found.plain ? bytesOf(found.plain.data) : null;
-  const htmlBytes = !plainBytes && found.html ? bytesOf(found.html.data) : null;
-  const raw = plainBytes ? decodeBodyBytes(plainBytes, found.plain.charset)
-    : htmlBytes ? htmlToText(decodeBodyBytes(htmlBytes, found.html.charset)) : '';
+  const htmlBytes = (!plainBytes || evidence) && found.html ? bytesOf(found.html.data) : null;
+  const html = htmlBytes ? decodeBodyBytes(htmlBytes, found.html.charset) : '';
+  const raw = plainBytes ? decodeBodyBytes(plainBytes, found.plain.charset) : htmlToText(html);
+  const other = plainBytes && html ? htmlToText(html) : '';
+  const whole = other ? `${raw}\n${other}` : raw;
+  const proof = evidence ? { headers: Array.isArray(message.payload?.headers) ? message.payload.headers : [], labelIds: Array.isArray(message.labelIds) ? message.labelIds : [],
+    whole: whole.slice(0, 20_000), below: belowSignature(raw), unclear: found.unclear || whole.length > 20_000, differs: Boolean(plainBytes && html) && wordsOnly(raw) !== wordsOnly(other), quoted: /<blockquote\b|gmail_quote/i.test(html) || holdsFormerMail(raw) } : {};
   const clean = Array.from(stripQuotesAndSignature(raw)).filter(character => {
     const code = character.charCodeAt(0);
     return !((code < 32 && code !== 9 && code !== 10) || code === 127);
   }).join('').trim();
   // Never fall back to the stored snippet here: it starts with the very quote or forward head that was removed.
-  if (!clean) return { text: '', cut: false, hasAttachment: found.hasAttachment };
+  if (!clean) return { text: '', cut: false, hasAttachment: found.hasAttachment, ...proof };
   const cut = clean.length > EMAIL_BODY_MAX_CHARS;
   const text = cut ? clean.slice(0, EMAIL_BODY_MAX_CHARS).replace(/[\uD800-\uDBFF]$/, '') : clean;
-  return { text, cut, hasAttachment: found.hasAttachment };
+  return { text, cut, hasAttachment: found.hasAttachment, ...proof };
 }

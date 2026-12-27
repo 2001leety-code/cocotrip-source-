@@ -1,9 +1,10 @@
 import type { Language } from '@/i18n';
+import { WHATSAPP_URL } from '@/lib/contact';
 
 export const WHATSAPP_SUPPORT_START = 'COCOTRIP SUPPORT START';
 export const WHATSAPP_SUPPORT_STOP = 'COCOTRIP SUPPORT STOP';
 /** Before the open day: the phone number, where a person answers by hand. */
-export const WHATSAPP_SUPPORT_URL = 'https://wa.me/821087140611?text=COCOTRIP%20SUPPORT%20START';
+export const WHATSAPP_SUPPORT_URL = `${WHATSAPP_URL}?text=COCOTRIP%20SUPPORT%20START`;
 /** From the open day: the support-inbox number (Cloud API), where the bot can answer. The rest of the site keeps the phone number in contact.ts. */
 export const WHATSAPP_BOT_SUPPORT_URL = 'https://wa.me/821077951467?text=COCOTRIP%20SUPPORT%20START';
 

@@ -1,9 +1,8 @@
 // PricingTab — 탭 ⑤ 가격·예약 (기본가 / 슬롯)
 import { Plus, Trash2 } from 'lucide-react';
-import type { Tour, TourSlot } from '@/data/tours';
+import { getTourPriceKRW, priceBookTour, type Tour, type TourSlot } from '@/data/tours';
+import { KRW_PER_USD } from '@/lib/exchange-rate';
 import { I18nField } from './I18nField';
-
-const KRW_PER_USD = 1430;
 
 interface Props {
   draft: Partial<Tour>;
@@ -35,12 +34,27 @@ export function PricingTab({ draft, onChange }: Props) {
 
   const priceUsd = draft.priceFrom || 0;
   const priceKrw = Math.round(priceUsd * KRW_PER_USD);
+  // 결제는 가격표만 본다. 표에 있는 투어의 값을 여기서 고치면 손님 화면만 바뀌고 결제 값은 그대로여서 잠근다.
+  const book = priceBookTour(draft.id);
 
   return (
     <div className="space-y-6">
       <section>
         <h3 className="text-sm font-bold text-slate-100 mb-3">기본 가격</h3>
 
+        {book ? (
+          <div data-testid="price-from-book" className="rounded-xl border border-white/15 bg-white/[0.03] p-4">
+            <p className="text-lg font-bold text-white">
+              ${book.priceFrom.toLocaleString()} USD
+              <span className="ml-2 text-sm font-semibold text-slate-300">
+                ₩{getTourPriceKRW(book.id, book.priceFrom, book.priceUnit).toLocaleString()} · {book.priceUnit === 'per_person' ? '1인당' : '차량 1대'}
+              </span>
+            </p>
+            <p className="mt-2 text-[13px] leading-5 text-slate-300">
+              이 값은 가격표에서 옵니다. 손님 화면과 결제가 같은 값을 씁니다. 여기서는 고칠 수 없고, 바꾸려면 Claude에게 말해 주세요.
+            </p>
+          </div>
+        ) : (<>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
           <div>
             <label className="block text-xs font-semibold text-slate-200 mb-1.5">가격 단위</label>
@@ -88,6 +102,7 @@ export function PricingTab({ draft, onChange }: Props) {
             <p className="mt-1 text-xs text-slate-400">≈ ₩{priceKrw.toLocaleString()} ({KRW_PER_USD} KRW/USD)</p>
           </div>
         </div>
+        </>)}
 
         <div className="mt-4">
           <I18nField

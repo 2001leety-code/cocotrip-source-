@@ -43,7 +43,7 @@ export function prepareExternalInboxMessage(message, { nowMs, retentionDays }) {
     || !Number.isInteger(retentionDays) || retentionDays < 1 || retentionDays > 90) {
     throw invalid('INBOX_POLICY_INVALID');
   }
-  if (!message || !['email', 'whatsapp'].includes(message.channel)) throw invalid('INBOX_CHANNEL_INVALID');
+  if (!message || !['email', 'whatsapp', 'instagram'].includes(message.channel)) throw invalid('INBOX_CHANNEL_INVALID');
   const accountId = identifier(message.accountId);
   const providerMessageId = identifier(message.providerMessageId);
   const providerThreadId = identifier(message.providerThreadId);

@@ -40,6 +40,8 @@ const CATEGORY_LABELS = {
   'cs-overdue':        'CS 미답변',
   'complaint-overdue': '신고 미응답',
   'whatsapp-inbox':    'WhatsApp 새 문의', // 건수·마감·관리 화면 주소만. 손님 글·번호 금지 (디스코드로도 복사됨)
+  'email-inbox':       '메일 문의',        // 자동 답장이 맡다가 멈춘 메일, 다친 손님. 건수와 관리 화면 주소만(위와 같음)
+  'instagram-inbox':   '인스타그램 쪽지',   // 위와 같음
   'pickup-check':      '픽업 확인',        // 2026-12-12: 주문번호·칸 이름만. 손님 글 금지 (디스코드로도 복사됨)
 };
 

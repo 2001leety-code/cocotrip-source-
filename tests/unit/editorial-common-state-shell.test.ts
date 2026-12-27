@@ -83,7 +83,7 @@ describe('전역 오류 셸 — 편집형 종이, 그라디언트 없음', () =>
 
   it('4언어 문구와 WhatsApp 문의 경로가 그대로다', () => {
     expect(BOUNDARY).toMatch(/translations\[lang\]\.errorBoundary/);
-    expect(BOUNDARY).toMatch(/wa\.me\/821087140611/);
+    expect(BOUNDARY).toContain('href={WHATSAPP_URL}'); // 번호 = src/lib/contactInfo.js, 값은 contact-single-source.test.ts
     for (const l of LANGS) {
       const eb = locale(l).errorBoundary;
       for (const k of ['title', 'description', 'retry', 'contact']) {
@@ -153,7 +153,7 @@ describe('공용 셸 조작 target 44×44', () => {
   });
 
   it('푸터 전화 링크와 프로모 띠도 44px 이다 (둘 다 통째로 링크)', () => {
-    expect(stripComments(FOOTER)).toMatch(/tel:\+821087140611[\s\S]{0,200}min-h-\[44px\]/);
+    expect(stripComments(FOOTER)).toMatch(/href=\{PHONE_URL\}[\s\S]{0,200}min-h-\[44px\]/);
     const promo = stripComments(PROMO);
     const link = promo.slice(promo.indexOf('to={activeCtaHref}'), promo.indexOf('</Link>'));
     expect(link).toMatch(/min-h-\[44px\]/);

@@ -19,11 +19,12 @@
  *   TELEGRAM_CHAT_ID            — 태연님 chat_id (인가 검증)
  *   TELEGRAM_WEBHOOK_SECRET     — webhook 검증
  */
-import { callBot, sendBotMessage, verifyWebhookSecret, parseUpdate } from './_shared/telegram-bot.js';
+import { callBot, sendBotMessage, verifyWebhookSecret, refreshWebhookRegistration, parseUpdate } from './_shared/telegram-bot.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { aggregateAdminSales } from './_shared/adminSalesAggregate.js';
 import { sweepExpiredDispatches } from './_shared/dispatch-sweep.js';
+import { registeredPhone } from './_shared/driver-offer.js';
 import { productDisplayLabel } from './_shared/pricing.js';
 import { relayAdminReply } from './_shared/chat-relay.js';
 import { sendEmail } from './_send-email.js';
@@ -178,16 +179,17 @@ export default async function handler(req, res) {
     return;
   }
 
-  if (!verifyWebhookSecret(req, process.env.TELEGRAM_WEBHOOK_SECRET)) {
-    console.warn(`[${BOT_TAG}-webhook] invalid secret token`);
-    res.status(401).json({ ok: false, error: 'unauthorized' });
-    return;
-  }
-
   const botToken = process.env.TELEGRAM_ADMIN_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN;
   if (!botToken) {
     console.error(`[${BOT_TAG}-webhook] no bot token configured`);
     res.status(500).json({ ok: false, error: 'bot not configured' });
+    return;
+  }
+
+  if (!verifyWebhookSecret(req, botToken)) {
+    console.warn(`[${BOT_TAG}-webhook] invalid secret token`);
+    await refreshWebhookRegistration(botToken, '/api/telegram-webhook-admin');
+    res.status(401).json({ ok: false, error: 'unauthorized' });
     return;
   }
 
@@ -950,7 +952,7 @@ async function handleDriverContactCommand(botToken, p) {
   }
 
   const kakao = kakaoParts.join(' ').trim();
-  const updateData = { phone };
+  const updateData = registeredPhone(driverDoc.data().phone, phone);
   if (kakao) updateData.kakao = kakao;
 
   // merge:true — 다른 필드(name, vehicle, active 등) 보존

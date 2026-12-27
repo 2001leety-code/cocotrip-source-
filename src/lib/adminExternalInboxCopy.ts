@@ -3,7 +3,7 @@ import type { Language } from "@/i18n";
 export const adminExternalInboxCopy = {
   ko: {
     title: "회사 메일 · WhatsApp",
-    subtitle: "받은 문의를 한곳에서 확인합니다. 메일은 자동으로 보내지 않습니다.",
+    subtitle: "받은 문의를 한곳에서 확인합니다. 봇은 스위치를 켰을 때만 답합니다.",
     email: "회사 Gmail",
     emailAccounts: {
       primary: "CocoTrip",
@@ -11,6 +11,7 @@ export const adminExternalInboxCopy = {
     },
     secondaryReceiveOnly: "업무 라벨만 · 수신 전용",
     whatsapp: "WhatsApp",
+    instagram: "Instagram",
     refresh: "문의 새로고침",
     loading: "문의 확인 중",
     allChannels: "모든 채널",
@@ -49,16 +50,17 @@ export const adminExternalInboxCopy = {
     botReplyStatus: {
       sent: "봇이 보냈습니다.",
       pending: "봇이 답하는 중입니다.",
-      unknown: "봇의 답장이 나갔는지 확인하지 못했습니다. WhatsApp에서 확인해 주세요.",
+      unknown: "봇의 답장이 나갔는지 확인하지 못했습니다. WhatsApp, 메일, 인스타그램 앱의 보낸 글에서 확인해 주세요.",
       handed: "봇이 답하지 않았습니다. 직접 답장해 주세요.",
     },
+    instagramReply: "답장은 인스타그램 앱에서 보내 주세요. 앱에서 답하시면 그 대화에서는 봇이 24시간 동안 답하지 않습니다.",
     botReplyNeedsStaff: "담당자 답이 필요합니다.",
     clipped:
       "일부 텍스트만 보입니다. 전체 내용과 첨부 파일은 원래 앱에서 확인해 주세요.",
     limited:
       "최근 저장 100건 범위입니다. 전체 문의 건수나 미답변 건수가 아닙니다.",
     scope:
-      "설정한 수신 시작일 이후의 회사 받은편지함과 보조 업무 라벨 수신만 표시합니다. 메일은 자동 읽음 처리·자동 답장을 하지 않습니다. WhatsApp은 스위치를 켰을 때만 봇이 답하고, 봇의 답은 글 아래에 보입니다.",
+      "설정한 수신 시작일 이후의 회사 받은편지함과 보조 업무 라벨 수신만 표시합니다. 메일은 자동 읽음 처리를 하지 않습니다. WhatsApp과 회사 메일은 스위치를 켰을 때만 봇이 답하고, 봇의 답은 글 아래에 보입니다.",
     retentionTitle: "보관 관리",
     retentionStatus: {
       open: "진행 중",
@@ -110,7 +112,7 @@ export const adminExternalInboxCopy = {
   },
   en: {
     title: "Company email · WhatsApp",
-    subtitle: "Check incoming inquiries together. Emails are never sent automatically.",
+    subtitle: "Check incoming inquiries together. The bot replies only while its switch is on.",
     email: "Company Gmail",
     emailAccounts: {
       primary: "CocoTrip",
@@ -118,6 +120,7 @@ export const adminExternalInboxCopy = {
     },
     secondaryReceiveOnly: "Work label only · receive-only",
     whatsapp: "WhatsApp",
+    instagram: "Instagram",
     refresh: "Refresh inquiries",
     loading: "Checking inquiries",
     allChannels: "All channels",
@@ -155,16 +158,17 @@ export const adminExternalInboxCopy = {
     botReplyStatus: {
       sent: "Sent by the bot.",
       pending: "The bot is answering.",
-      unknown: "It is not certain that the bot's reply went out. Please check in WhatsApp.",
+      unknown: "It is not certain that the bot's reply went out. Please check the sent messages in WhatsApp, the mailbox or the Instagram app.",
       handed: "The bot did not answer. Please reply yourself.",
     },
+    instagramReply: "Please reply in the Instagram app. After you do, the bot keeps out of that conversation for 24 hours.",
     botReplyNeedsStaff: "A reply from our team is needed.",
     clipped:
       "Only part of the text is shown. Open the original app for the full message and attachments.",
     limited:
       "Up to the 100 most recently stored messages. This is not a total or unanswered count.",
     scope:
-      "Only company inbox and secondary work-label receipts after the configured start date are shown. Emails are not automatically marked read or automatically replied to. On WhatsApp the bot replies only while its switch is on, and its reply is shown under the message.",
+      "Only company inbox and secondary work-label receipts after the configured start date are shown. Emails are not automatically marked read. On WhatsApp and in the company mailbox the bot replies only while its switch is on, and its reply is shown under the message.",
     retentionTitle: "Retention",
     retentionStatus: {
       open: "Open",
@@ -215,7 +219,7 @@ export const adminExternalInboxCopy = {
   },
   ja: {
     title: "業務メール · WhatsApp",
-    subtitle: "受信したお問い合わせをまとめて確認。メールは自動送信しません。",
+    subtitle: "受信したお問い合わせをまとめて確認。ボットはスイッチがオンのときだけ返信します。",
     email: "業務用 Gmail",
     emailAccounts: {
       primary: "CocoTrip",
@@ -223,6 +227,7 @@ export const adminExternalInboxCopy = {
     },
     secondaryReceiveOnly: "業務ラベルのみ・受信専用",
     whatsapp: "WhatsApp",
+    instagram: "Instagram",
     refresh: "お問い合わせを更新",
     loading: "お問い合わせを確認中",
     allChannels: "すべてのチャネル",
@@ -261,16 +266,17 @@ export const adminExternalInboxCopy = {
     botReplyStatus: {
       sent: "ボットが送信しました。",
       pending: "ボットが返信中です。",
-      unknown: "ボットの返信が送られたか確認できませんでした。WhatsAppでご確認ください。",
+      unknown: "ボットの返信が送られたか確認できませんでした。WhatsApp、メール、Instagramアプリの送信済みでご確認ください。",
       handed: "ボットは返信していません。直接返信してください。",
     },
+    instagramReply: "返信はInstagramアプリからお送りください。アプリで返信すると、その会話ではボットが24時間返信しません。",
     botReplyNeedsStaff: "担当者の返信が必要です。",
     clipped:
       "テキストの一部のみ表示しています。全文と添付は元のアプリで確認してください。",
     limited:
       "直近に保存した最大100件の範囲です。総件数や未返信件数ではありません。",
     scope:
-      "設定した受信開始日以降の業務用受信箱と補助業務ラベルの受信のみ表示します。メールの自動既読や自動返信は行いません。WhatsAppはスイッチがオンのときだけボットが返信し、その返信はメッセージの下に表示されます。",
+      "設定した受信開始日以降の業務用受信箱と補助業務ラベルの受信のみ表示します。メールの自動既読は行いません。WhatsAppと業務用メールはスイッチがオンのときだけボットが返信し、その返信はメッセージの下に表示されます。",
     retentionTitle: "保存管理",
     retentionStatus: {
       open: "進行中",
@@ -321,7 +327,7 @@ export const adminExternalInboxCopy = {
   },
   zh: {
     title: "公司邮件 · WhatsApp",
-    subtitle: "集中查看收到的咨询。邮件不会自动发送。",
+    subtitle: "集中查看收到的咨询。机器人仅在开关开启时回复。",
     email: "公司 Gmail",
     emailAccounts: {
       primary: "CocoTrip",
@@ -329,6 +335,7 @@ export const adminExternalInboxCopy = {
     },
     secondaryReceiveOnly: "仅工作标签 · 仅接收",
     whatsapp: "WhatsApp",
+    instagram: "Instagram",
     refresh: "刷新咨询",
     loading: "正在检查咨询",
     allChannels: "所有渠道",
@@ -363,13 +370,14 @@ export const adminExternalInboxCopy = {
     botReplyStatus: {
       sent: "已由机器人发送。",
       pending: "机器人正在回复。",
-      unknown: "无法确认机器人的回复是否已发出，请在WhatsApp中查看。",
+      unknown: "无法确认机器人的回复是否已发出，请在WhatsApp、邮箱或Instagram应用的已发送内容中查看。",
       handed: "机器人没有回复，请直接回复。",
     },
+    instagramReply: "请在Instagram应用中回复。您回复后，机器人在24小时内不会回复该对话。",
     botReplyNeedsStaff: "需要工作人员回复。",
     clipped: "仅显示部分文本，请在原应用中查看完整内容和附件。",
     limited: "最多显示最近保存的100条，不代表咨询总数或未回复数量。",
-    scope: "仅显示设定开始日期之后的公司收件箱和辅助工作标签收件，邮件不会自动标记已读或自动回复。WhatsApp仅在开关开启时由机器人回复，回复内容显示在消息下方。",
+    scope: "仅显示设定开始日期之后的公司收件箱和辅助工作标签收件，邮件不会自动标记已读。WhatsApp和公司邮箱仅在开关开启时由机器人回复，回复内容显示在消息下方。",
     retentionTitle: "保存管理",
     retentionStatus: {
       open: "进行中",
@@ -429,13 +437,13 @@ export const externalInboxEmailAccountIds = {
 export type ExternalInboxEmailAccountId =
   (typeof externalInboxEmailAccountIds)[keyof typeof externalInboxEmailAccountIds];
 export type ExternalInboxAccountItem = {
-  channel: "email" | "whatsapp";
+  channel: "email" | "whatsapp" | "instagram";
   accountId?: ExternalInboxEmailAccountId;
   replySupported?: boolean;
 };
 export interface ExternalInboxMessage {
   id: string;
-  channel: "email" | "whatsapp";
+  channel: "email" | "whatsapp" | "instagram";
   sourceAtMs: number;
   receivedAtMs: number;
   sender: string;
@@ -462,7 +470,7 @@ export interface ExternalInboxRetentionMaintenance {
 export interface ExternalInboxOverview {
   generatedAtMs: number;
   channels: {
-    channel: "email" | "whatsapp";
+    channel: "email" | "whatsapp" | "instagram";
     accountId?: ExternalInboxEmailAccountId;
     status: ExternalInboxChannelState;
     lastSuccessAtMs: number | null;
@@ -512,7 +520,7 @@ function hasValidExternalInboxChannel(value: unknown) {
   if (!value || typeof value !== "object") return false;
   const channel = value as ExternalInboxOverview["channels"][number];
   return (
-    ["email", "whatsapp"].includes(channel.channel) &&
+    ["email", "whatsapp", "instagram"].includes(channel.channel) &&
     hasValidExternalInboxAccount(channel)
   );
 }
@@ -525,7 +533,7 @@ export function isExternalInboxMessage(
   return (
     typeof item.id === "string" &&
     /^[a-f0-9]{64}$/.test(item.id) &&
-    ["email", "whatsapp"].includes(item.channel) &&
+    ["email", "whatsapp", "instagram"].includes(item.channel) &&
     Number.isSafeInteger(item.sourceAtMs) &&
     item.sourceAtMs > 0 &&
     item.sourceAtMs <= 8_640_000_000_000_000 &&
@@ -676,7 +684,7 @@ export function isExternalInboxOverview(
     typeof item.possiblyTruncated === "boolean" &&
     Array.isArray(item.channels) &&
     item.channels.length >= 2 &&
-    item.channels.length <= 3 &&
+    item.channels.length <= 4 &&
     item.channels.every(hasValidExternalInboxChannel) &&
     item.channels.filter((channel) => channel?.channel === "whatsapp").length ===
       1 &&

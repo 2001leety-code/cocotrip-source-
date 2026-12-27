@@ -8,12 +8,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
 import { createWhatsAppInboxHandler } from '../../api/whatsapp-inbox-webhook.js';
 import {
-  alertStuckAutoReplies, answeredWithoutStaff, AUTO_ALERT_REASONS, AUTO_INTRO, AUTO_LABEL, AUTO_REPLY_LIMITS, AUTO_REPLY_OPEN_DATE,
-  AUTO_REPLY_OPEN_MS, buildAutoReplyAlert, clearUnsentReplies, readAutoReply, TEXT_ONLY, WANTS_PERSON,
-} from '../../api/_shared/whatsapp-auto-reply.js';
+  alertStuckAutoReplies, answeredWithoutStaff, AUTO_ALERT_REASONS, buildAutoReplyAlert, clearUnsentReplies, isOnTheDay, readAutoReply, TEXT_ONLY, WANTS_PERSON,
+} from '../../api/_shared/auto-reply-center.js';
+import { AUTO_INTRO, AUTO_LABEL, AUTO_REPLY_LIMITS, AUTO_REPLY_OPEN_DATE, AUTO_REPLY_OPEN_MS } from '../../api/_shared/whatsapp-auto-reply.js';
 import { whatsappAutoReplyWatch } from '../../api/_crons/inquiry-response-sweep.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from '../../api/_shared/external-inbox-reply-workflow.js';
-import { CHANGE, chatFailureReply, EMERGENCY_BLOCK, HANDOFF_REPLY, loadChatEntries, namesPersonalMatter, WHILE_WAITING } from '../../api/_shared/support-chat.js';
+import { CHANGE, chatFailureReply, EMERGENCY_BLOCK, HANDOFF_REPLY, loadChatEntries, namesPersonalMatter, ON_THE_SPOT_REST, SHOP_TAX, SHORT_DEADLINE, WHILE_WAITING, WRONG_CHARGE } from '../../api/_shared/support-chat.js';
 import { discordSafeText } from '../../api/_shared/discord-safe-text.js';
 import { RUNTIME_FLAG_KEYS } from '../../api/_shared/runtime-flags.js';
 import { sessionDocId, SESSION_DURATION_MS } from '../../api/_shared/whatsapp-support-sessions.js';
@@ -159,6 +159,24 @@ describe('a question the manual answers', () => {
     expect(context.rows().map(row => row.status)).toEqual(['sent', 'sent', 'sent']);
     expect(context.rows().every(row => row.needsStaff === false)).toBe(true);
   });
+  it('a question before seven more messages is read with them, because the reply closes them all', async () => {
+    const context = setup();
+    for (const text of ['Do you have a child seat?', 'Also', 'one more thing', 'please', 'tell me', 'when you can', 'thank you', 'is there WiFi?']) await context.post(text);
+    await context.settle();
+    expect(context.sent).toHaveLength(1);
+    expect(context.prompts[0]).toContain('Do you have a child seat?');
+  });
+  it.each([[6], [1]])('a question and %i photos: the words are answered, and a person looks at the photos', async photos => {
+    const context = setup();
+    await context.post('Is there WiFi in the van?');
+    for (let n = 0; n < photos; n += 1) await context.post({ type: 'image' });
+    await context.settle();
+    expect(context.sent).toHaveLength(1);
+    expect(context.prompts[0]).toContain('Is there WiFi in the van?');
+    expect(context.rows().every(row => row.status === 'sent' && row.needsStaff === true)).toBe(true);
+    expect(context.alerts).toHaveLength(1);
+    expect(context.alerts[0]).toContain(AUTO_ALERT_REASONS.unread);
+  });
   it('the same delivery twice is answered once', async () => {
     const context = setup();
     await context.ask('Is there WiFi in the van?', 'wamid.same');
@@ -223,40 +241,147 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     expect(context.alerts).toEqual([expect.stringContaining(AUTO_ALERT_REASONS.personal)]);
     expect(context.rows()).toMatchObject([{ status: 'sent', needsStaff: true, reason: 'personal', language, gap: false }]);
   });
-  it('the next question goes to the AI without those words, and without the answer to them', async () => {
-    const context = setup();
-    await context.ask('My mother uses a wheelchair');
-    context.advance(3 * 60_000);
-    await context.ask('Is there WiFi in the van?');
-    expect(context.prompts).toHaveLength(1);
-    expect(context.prompts[0]).not.toMatch(/wheelchair/i);
-    expect(context.sent[1].text).toContain(byId.get('CAR-8')?.en);
-  });
-  it('the advice given to somebody hurt or with an allergy does not reach the AI later either', async () => {
-    for (const first of ['I ate peanuts and my throat is swelling, I have an allergy', 'I am sick, please cancel my tour']) {
+  it('every question after it is a person\'s for the whole consultation: no AI answers or translates', async () => {
+    for (const first of ['My mother uses a wheelchair', 'I ate peanuts and my throat is swelling, I have an allergy', 'I am sick, please cancel my tour', '아이가 우유를 못 마십니다. 점심 포함인가요?', '아이가 고열로 못 가면 투어 비용은 어떻게 되나요?', '孩子喝牛奶会拉肚子，一日游多少钱？',
+      '아이가 열이 좀 있어서 못 가면 투어 비용은 어떻게 되나요?', '아이가 갑자기 열이 올랐어요. 투어 비용은 어떻게 되나요?', '아이가 우유를 마실 수 없어요. 남이섬 투어 얼마예요?', "My daughter can't have dairy. Is lunch included?", '孩子对牛奶不耐受，一日游多少钱？', '子供は牛乳を飲むとお腹を壊します。ツアー料金はいくらですか？']) {
       const context = setup();
       await context.ask(first);
-      context.advance(3 * 60_000);
-      await context.ask('Is there WiFi in the van?');
-      expect(context.prompts).toHaveLength(1);
-      expect(context.prompts[0]).not.toMatch(/119|swelling|peanut|sick|dietary/i);
+      for (let n = 0; n < 6; n += 1) {
+        context.advance(10 * 60_000);
+        await context.ask('Is there WiFi in the van?');
+      }
+      expect([...context.prompts, ...context.translations], first).toHaveLength(0);
+      expect(context.rows().every(row => row.personal === true && row.needsStaff === true), first).toBe(true);
     }
+  });
+  it('counts before a number is read as a choice, and also when the run that should have judged it stopped', async () => {
+    const context = setup();
+    await context.ask('We stay at the Zerqon Hotel, how many suitcases fit in the van?');
+    context.advance(60_000);
+    await context.post('My son has a nut allergy');
+    for (let n = 0; n < 5; n += 1) await context.post({ type: 'image' });
+    await context.post('1');
+    await context.settle();
+    expect(context.sent.at(-1)?.text).not.toContain(byId.get('CAR-3')?.en);
+    expect(context.rows().at(-1)).toMatchObject({ personal: true, needsStaff: true });
+    const stopped = setup();
+    await stopped.ask('My daughter has a food allergy');
+    const id = Object.keys(stopped.db.__dump()).filter(path => path.startsWith('whatsapp_auto_replies/'))[0].split('/')[1];
+    const row = (await stopped.db.collection('whatsapp_auto_replies').doc(id).get()).data() as Record<string, unknown>;
+    const left = Object.fromEntries(Object.entries(row).filter(([key]) => !['care', 'named', 'personal'].includes(key)));
+    await stopped.db.collection('whatsapp_auto_replies').doc(id).set({ ...left, status: 'handed', text: '' });
+    stopped.advance(5 * 60_000);
+    await stopped.ask('Beef. Is lunch included?');
+    expect([...stopped.prompts, ...stopped.translations]).toHaveLength(0);
+  });
+  it('a sentence cut into two messages is read as one, also for the wide words of this bot', async () => {
+    for (const parts of [["My daughter can't", 'drink orange juice. Is breakfast included?'], ['아이가 우유를 마실', '수 없어요. 점심 포함인가요?'], ['孩子对牛', '奶不耐受，午餐包括吗？'], ['子供はお', '腹を壊しています。昼食は込みですか？']]) {
+      const context = setup();
+      await context.ask('We stay at the Zerqon Hotel');
+      context.advance(60_000);
+      for (const part of parts) await context.post(part);
+      await context.settle();
+      expect(context.rows().at(-1), parts[0]).toMatchObject({ care: true, personal: true });
+      context.advance(30_000);
+      await context.ask('1');
+      expect(context.sent.at(-1)?.text, parts[0]).not.toContain(byId.get('FOOD-1')?.en);
+      expect([...context.prompts, ...context.translations], parts[0]).toHaveLength(0);
+    }
+  });
+  it('two messages of the same second are judged both ways round', async () => {
+    for (const parts of [["My daughter can't", 'drink orange juice. Is breakfast included?'], ['아이가 주스를 마실', '수 없어요. 점심 포함인가요?'], ['午餐包括吗？孩子不能', '喝奶'], ['孩子不能', '喝果汁，午餐包括吗？'], ['아이가 열', '나요. 택시 어떻게 불러요?']]) {
+      for (const turned of [false, true]) {
+        const context = setup();
+        await context.ask('We stay at the Zerqon Hotel');
+        context.advance(60_000);
+        const timestamp = String(Math.floor(context.now() / 1000));
+        for (const body of turned ? [...parts].reverse() : parts) await context.post({ type: 'text', text: { body }, timestamp } as { type: string });
+        await context.settle();
+        expect(context.rows().filter(row => row.care === true).length, `${parts[0]} ${turned}`).toBeGreaterThan(0);
+        context.advance(30_000);
+        await context.ask('1');
+        expect(context.sent.map(item => item.text).join('\n'), `${parts[0]} ${turned}`).not.toContain(byId.get('FOOD-1')?.en);
+        expect([...context.prompts, ...context.translations], `${parts[0]} ${turned}`).toHaveLength(0);
+      }
+    }
+  });
+  it('food with a "no", a "without" or an "only" in the same consultation is a person\'s, in any order; a plain question about food is not', async () => {
+    for (const parts of [['There is one thing he must not have', 'Is lunch included?'], ['Lunch is included, right?', 'He is not allowed any'], ['식당은 어디로 가나요?', '아이가 안 되는 것이 있어요'], ['お昼は付きますか？', '子供にだめなものはないです'], ['午餐包括吗？', '有些东西孩子不行']]) {
+      const context = setup();
+      for (const part of parts) { await context.ask(part); context.advance(3 * 60_000); }
+      expect(context.rows().at(-1), parts[0]).toMatchObject({ care: true, personal: true, needsStaff: true });
+    }
+    for (const text of ['Is lunch included?', '점심 포함인가요?', '昼食は込みですか？', '午餐包括吗？']) {
+      const context = setup();
+      await context.ask(text);
+      expect(context.rows().at(-1), text).toMatchObject({ care: false, personal: false });
+    }
+  });
+  it('the second row of seats is no fever, and a real one still is', async () => {
+    const context = setup();
+    await context.post('스타리아 2열');
+    await context.post('나란히 앉을 수 있나요?');
+    await context.settle();
+    expect(context.rows().at(-1)).toMatchObject({ care: false, personal: false });
+    for (const text of ['아이가 열 나요. 투어를 바꿀 수 있나요?', '두 번째 질문 열이 나도 탑승 가능한가요?', '아이가 38.5 열나는데 택시 어떻게 불러요?', '39 열났어요', 'My temperature is 39. How do I call a taxi?', '친구는 T1에서 탈수 있어서 수액 맞고 있어요. 저는 T2예요. 같이 픽업 되나요?', '탈수 있어요', '몸이 뜨거워서 재 보니 39℃예요. 택시 어떻게 불러요?', '39C', '무릎에 올라온 발진이 온몸으로 번져요. 택시 어떻게 불러요?', '38.5 열이 나요', '아이가 39 열이 계속 나요. 택시 어떻게 불러요?', '아이가 39도 열이 계속 나요', '아이 열이39까지 올랐어요. 택시 어떻게 불러요?', '아이 열이 일주일째 안 떨어져요. 택시 어떻게 불러요?', '열이 많아요', '열도 있고 기침도 해요', 'My son keeps coughing', '子供が車酔いします', '孩子晕车', '아이 체온이 39도예요', 'My kid has 38.5', 'He is running a temperature', 'She threw up', '39度熱あります', '孩子39度了', '38.5도 열나요']) {
+      const ill = setup();
+      await ill.ask('We stay at the Zerqon Hotel');
+      await ill.ask(text);
+      expect(ill.rows().at(-1), text).toMatchObject({ care: true, personal: true });
+      expect(ill.sent.map(item => item.text).join('\n'), text).not.toContain(byId.get('INFO-23')?.ko);
+      const first = setup();
+      await first.ask(text);
+      expect(first.rows().at(-1), text).toMatchObject({ care: true, personal: true });
+      expect([...ill.prompts, ...ill.translations, ...first.prompts, ...first.translations], text).toHaveLength(0);
+    }
+    for (const text of ['미술관에 주차장이 없나요?', '스타리아 2열이나 3열에 카시트 설치되나요?', '38도선 DMZ 투어에 여권이 필요한가요?', '저희는 열 명이에요', '열 시에 출발하나요?', '저희는 열두 명이에요', 'What is the temperature in July?', '아이를 무릎에 올리고 타도 되나요?', '일행이 모두 탈수 있을까요?', '스타리아 몇 명까지 탈수 있어요?', '열흘 동안 서울에 있어요', '좌석 배열이 어떻게 되나요?', '몇 명까지 탈수 있나요?', '몇 시에 문 열나요?', '창문 열나요?', '아기를 무릎에 안고 타도 되나요?', '膝の上でもいいですか']) {
+      const well = setup();
+      await well.ask(text);
+      expect(well.rows().at(-1), text).toMatchObject({ care: false });
+    }
+  });
+  it('an old message that no run ever judged counts, however many came after it', async () => {
+    const context = setup();
+    await context.post('My daughter has a food allergy');
+    for (let n = 0; n < 11; n += 1) await context.post(`Hello ${n}`);
+    context.works.length = 0;
+    for (const path of Object.keys(context.db.__dump()).filter(item => item.startsWith('whatsapp_auto_replies/'))) {
+      await context.db.collection('whatsapp_auto_replies').doc(path.split('/')[1]).set({ status: 'handed' }, { merge: true });
+    }
+    context.advance(20 * 60_000);
+    await context.ask('Beef. Is lunch included?');
+    expect(context.rows().at(-1)).toMatchObject({ care: true, personal: true });
+    expect(JSON.stringify([...context.prompts, ...context.translations])).not.toMatch(/Beef|allergy/);
+  });
+  it('also when a person was asked for in between, when the reply did not go out, and when the sentence came in pieces', async () => {
+    const context = setup();
+    await context.ask('My daughter has a food allergy');
+    await context.ask('HUMAN');
+    context.advance(5 * 60_000);
+    await context.ask('Beef. Is lunch included?');
+    expect(JSON.stringify([...context.prompts, ...context.translations])).not.toMatch(/Beef|allergy/);
+    const failed = setup();
+    await failed.ask('My daughter has a food allergy');
+    const id = Object.keys(failed.db.__dump()).filter(path => path.startsWith('whatsapp_auto_replies/'))[0].split('/')[1];
+    await failed.db.collection('whatsapp_auto_replies').doc(id).set({ status: 'failed', text: '' }, { merge: true });
+    failed.advance(5 * 60_000);
+    await failed.ask('Beef. Is lunch included?');
+    expect([...failed.prompts, ...failed.translations]).toHaveLength(0);
+    const pieces = setup();
+    for (const text of ["My daughter can't", 'eat beef', 'Even a little', 'We stay at the Zerqon Hotel', 'Is lunch included?']) { await pieces.ask(text); pieces.advance(3 * 60_000); }
+    expect(pieces.rows().at(-1)).toMatchObject({ personal: true });
+    expect(JSON.stringify([...pieces.prompts, ...pieces.translations])).not.toMatch(/beef|Even|lunch/);
   });
   it('an illness told in several messages stays out whole, not only the message that names it', async () => {
     const context = setup();
     await context.post('My mother is diabetic');
     await context.post('she needs to eat every two hours and cannot stand long');
     await context.settle();
-    expect(context.prompts).toEqual([]);
-    context.advance(3 * 60_000);
-    await context.ask('Is there WiFi in the van?');
-    expect(context.prompts).toHaveLength(1);
-    expect(context.prompts[0]).not.toMatch(/two hours|stand long|diabetic/);
-    expect(context.prompts[0]).toContain('Is there WiFi in the van?');
-    // The translation reads only the harmless question too, and both parts say why they have none.
-    expect(context.translations.map(item => item.input)).toEqual([expect.stringContaining('Is there WiFi in the van?')]);
+    // The word stands in the first message, the reply is kept with the second: it counts all the same.
+    for (let n = 0; n < 5; n += 1) { context.advance(3 * 60_000); await context.ask('Is there WiFi in the van?'); }
+    expect([...context.prompts, ...context.translations]).toEqual([]);
     const ids = Object.keys(context.db.__dump()).filter(path => path.startsWith('whatsapp_auto_replies/')).map(path => path.split('/')[1]);
-    expect((await Promise.all(ids.map(id => readAutoReply(context.db, id)))).filter(row => row?.personal)).toHaveLength(2);
+    expect((await Promise.all(ids.map(id => readAutoReply(context.db, id)))).filter(row => row?.personal)).toHaveLength(7);
   });
   it('ten messages are judged as one, and what follows within two minutes is taken as more of the same', async () => {
     const context = setup();
@@ -267,10 +392,6 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     expect(context.prompts).toEqual([]);
     expect(context.translations).toEqual([]);
     expect(context.sent).toHaveLength(2);
-    // Two minutes count from the words themselves, so one mention does not silence the bot for the rest of a lively chat.
-    context.advance(110_000);
-    await context.ask('Is there WiFi in the van?');
-    expect(context.prompts).toHaveLength(1);
   });
   it('ten harmless messages are all translated', async () => {
     const context = setup();
@@ -320,7 +441,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
       expect(context.alerts[0], text).toContain(AUTO_ALERT_REASONS.personal);
       expect(context.rows()[1], text).toMatchObject({ personal: true });
     }
-    // No exceptions: the same words in a harmless question, our own link, a date in figures or a flight number go to a person too.
+    // No exceptions: the same words in a harmless question, our own link, a date in figures or a flight number reach no AI and a person reads them too.
     for (const text of ['Will the driver contact me?', 'What is your phone number?', '기사님이 언제 연락 주시나요?', 'Do I need an ID card?', '카카오페이로 결제 되나요?', '可以用微信或者支付宝付款吗？', '運転手の電話番号は教えてもらえますか', '온라인으로 예약하나요?', 'can we add an English guide?',
       'Is https://www.cocotripkr.com/tours/dmz open?', 'We land 2027-01-05', 'Flight KE1234 lands at 5pm', 'sunny.kim is me', 'sunny88 here', '제 친구 추가해 주세요', '搜索 sunnykim', 'text sunnykim', 'My IGID is sunnykim', '我的IGID是sunnykim', '私のIDharukaです', '私のidharukaです', 'myid sunnykim', 'IGharuka', 'my x is sunnykim', 'katalk sunnykim', '加v sunnykim', '薇信 sunnykim', 'write to me, sunnykim', 'dm sunnykim', 'myigid: sunnykim', 'MyLineId: haruka', '我的insid是sunnykim', 'Please PM sunnykim', 'PM: driver', 'myusername: sunnykim', 'MyUsername: driver', 'I am sunnykim', '제 인스 홍길동', '제 사용자명은 K-POP이에요', '私のユーザ名はK-POPです', '私のユーザ名はWi-Fiです', '제 이름은 WiFi', '我叫 wifi', '저 wifi 예요', '제 ㅋㅌ sunny', '我的賬號是kpop-vip', '我的帐號是vip', '계정은 vip 예요', 'kpop-vip 예요', '我的電话是 card', 'my app: driver', '垢は さくら', '我的网名是小明', '홍길동으로 검색', 'known as sunny', '微 sunny', '저는 happy sunny 예요', 'Group of 4 pm me on Snap: sunny', '4pm me, sunny', 'on snap: sunny', '我的ins是sunny.88', 'ins sunny', 'sunny-88', 'my whats is sunny', 'sunnykim', '저는 sunnykim 이에요', 's u n n y', 'Меня зовут Анна', '私のアカ名はWiFi', '私のアカ名はWiFi。', '私のアカ名は「WiFi」です。', '私は『wifi』', 'WiFiって言います', 'WiFiと申します', '「WiFi」です', '我叫 wifi。', '我叫“wifi”！', '我是《wifi》', '저는 “wifi”', '제 이름은 (wifi)…', 'wifi라고 해요', "저 'wifi'입니다", 'DMZ 투어는 WiFi 되나요?', 'seats for sunnykim7']) {
       const context = setup();
@@ -334,8 +455,73 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
       expect(context.prompts, text).toHaveLength(1);
     }
   });
+  it('a question that no AI may read gets no picked answer, no list and no number to choose: the team is told', async () => {
+    for (const text of ['We stay at the Zerqon Hotel, how many suitcases fit in the van?', 'Can I fly my drone at Nami island? its a DJI mini', 'I have a bit of a temperature (38/39). How do I call a taxi?', '친구는 T1에서 수액 맞고 있어요. 저는 T2예요. 같이 픽업 되나요?']) {
+      const context = setup();
+      await context.ask(text);
+      context.advance(60_000);
+      await context.ask('1');
+      expect([...context.prompts, ...context.translations], text).toHaveLength(0);
+      expect(context.rows(), text).toMatchObject([{ status: 'sent', reason: 'personal', entries: [], personal: true }, { reason: 'personal', entries: [], personal: true }]);
+      for (const { text: sent } of context.sent) { expect(sent, text).not.toMatch(/^\d\. /m); for (const id of ['CAR-3', 'TOUR-46', 'INFO-16', 'INFO-23', 'AIR-12']) expect(sent, text).not.toContain(byId.get(id)?.en.slice(0, 40)); }
+      expect(context.alerts[0], text).toContain(AUTO_ALERT_REASONS.personal);
+    }
+  });
+  it('a list that says "our team reads it" does not go out when the team was not told', async () => {
+    const context = setup({ alertOk: false });
+    await context.ask('We stay at the Zerqon Hotel, how many suitcases fit in the van?');
+    expect(context.sent[0].text).not.toMatch(/our team reads|1\. How many/);
+    expect(context.rows()).toMatchObject([{ alertOwed: true }]);
+  });
+  it('health and diet never reach that code: their fixed answer stays', async () => {
+    const context = setup();
+    await context.ask('My mother is diabetic, how many suitcases fit in the van?');
+    expect(context.sent[0].text).not.toContain(byId.get('CAR-3')?.en);
+    expect(context.rows()).toMatchObject([{ reason: 'personal' }]);
+  });
+  it('a question right after a word about health goes to a person as well, without a picked answer or a list', async () => {
+    const context = setup();
+    await context.ask('My mother is diabetic');
+    context.advance(30_000);
+    await context.ask('How many suitcases fit in the van?');
+    expect([...context.prompts, ...context.translations]).toHaveLength(0);
+    expect(context.sent[1].text).not.toContain(byId.get('CAR-3')?.en);
+    expect(context.rows().every(row => row.reason === 'personal')).toBe(true);
+  });
+  it('the word about health counts also when one reply answered it together with a later message', async () => {
+    const context = setup();
+    await context.post('My mother is diabetic');
+    await context.post('we are four people');
+    await context.settle();
+    expect(context.sent).toHaveLength(1);
+    context.advance(30_000);
+    await context.ask('We stay at the Zerqon Hotel, how many suitcases fit in the van?');
+    expect([...context.prompts, ...context.translations]).toHaveLength(0);
+    expect(context.sent[1].text).not.toMatch(/1\. How many suitcases/);
+    expect(context.sent[1].text).not.toContain(byId.get('CAR-3')?.en);
+  });
+  it('a diet told in two halves, each answered on its own, reaches neither the AI nor a list', async () => {
+    for (const [first, second, word] of [['我不吃', '牛肉，午餐包括吗？', '牛肉'], ['我们这次一起去的客人里面有一个小朋友不吃', '牛肉，午餐包括吗？', '牛肉'],
+      ['There is somebody in our group of four who really cannot eat', 'beef, is lunch included?', 'beef'], ['My daughter unfortunately has an allergy to', 'beef, is lunch included?', 'beef'],
+      ['我想提前告诉你们，我们家孩子有食物过敏：', '牛肉，午餐包括吗？', '牛肉'], ['我们家孩子对一种食物过敏，情况比较严重的是', '牛肉，午餐包括吗？', '牛肉'], ['My daughter has a food allergy', 'Beef. Is lunch included?', 'Beef'], ['我想提前告诉你们一下，我们家孩子有过敏', '牛肉，午餐包括吗？', '牛肉'], ['I should tell you before the tour that my little son is allergic', 'beef, is lunch included?', 'beef'],
+      ['미리 말씀드리면 저희 아이가 음식 알레르기가', '소고기요. 점심 포함인가요?', '소고기']]) {
+      FROM = String(Number(FROM) + 1); SESSION = sessionDocId('222', FROM);
+      const context = setup();
+      await context.ask(first);
+      const before = context.prompts.length;
+      context.advance(5 * 60_000);
+      await context.ask(second);
+      expect(context.prompts, second).toHaveLength(before);
+      expect(context.rows().at(-1), first).toMatchObject({ reason: 'personal', personal: true });
+      expect(JSON.stringify(context.translations)).not.toContain(word);
+    }
+  });
+  it('knows a request for a person in "I need a human", and not in "do we need a guide"', () => {
+    for (const text of ['I need a human', "I'd like a human", 'get me an agent please', 'I want to talk to a human']) expect(WANTS_PERSON.test(text), text).toBe(true);
+    for (const text of ['do we need an english guide', 'are you a human or a bot?', 'do I need a visa']) expect(WANTS_PERSON.test(text), text).toBe(false);
+  });
   it('what follows within two minutes stays out too: an account can come in two messages', async () => {
-    for (const first of ['myLINEID:', '제 ㅋㅌ:', '제 ㅋㅌ은', 'We stay at the Zerqon hotel', 'find me here']) {
+    for (const first of ['myLINEID:', '제 ㅋㅌ:', '제 ㅋㅌ은', 'We stay at the Zerqon Hotel', 'find me here']) {
       const context = setup();
       await context.ask(first);
       context.advance(10_000);
@@ -362,7 +548,7 @@ describe('health, a disability, a diet or a belief: no separate consent, so no A
     expect(context.sent[1].text.startsWith(EMERGENCY_BLOCK.en)).toBe(true);
     context.advance(3 * 60_000);
     await context.ask('Is there WiFi in the van?');
-    expect(context.prompts.at(-1)).not.toMatch(/119|allergy|emergency/i);
+    expect(context.prompts).toEqual([]);
   });
   it('the switch goes off while the messages are gathered: no AI reads them, and the operator is told', async () => {
     const context = setup();
@@ -425,7 +611,7 @@ describe('words that did not reach the guest', () => {
     expect(context.rows()[0].text).toContain('WiFi');
     context.advance(120_000);
     expect(await clearUnsentReplies({ db: context.db, now: context.now })).toEqual({ cleared: 1 });
-    expect(context.rows()).toMatchObject([{ status: 'unknown', needsStaff: true, text: '', textKo: '' }]);
+    expect(context.rows()).toMatchObject([{ status: 'unknown', needsStaff: true, text: '', textKo: '', language: '', entries: [] }]);
     const id = Object.keys(context.db.__dump()).filter(path => path.startsWith('whatsapp_auto_replies/'))[0].split('/')[1];
     expect(await readAutoReply(context.db, id)).toMatchObject({ status: 'unknown', text: '' });
     expect(await clearUnsentReplies({ db: context.db, now: context.now })).toEqual({ cleared: 0 });
@@ -482,8 +668,198 @@ describe('what a person must decide', () => {
     expect(await alertStuckAutoReplies({ db: context.db, now: context.now, alert })).toMatchObject({ alerted: false });
     expect(await alertStuckAutoReplies({ db: context.db, now: context.now, alert })).toMatchObject({ stuck: 1, alerted: true });
     expect(await alertStuckAutoReplies({ db: context.db, now: context.now, alert })).toEqual({ stuck: 0 });
-    expect(alert).toHaveBeenLastCalledWith('handed', { count: 1 });
+    expect(alert).toHaveBeenLastCalledWith('handed', { count: 1, channel: 'whatsapp' });
     expect(context.rows()[0]).toMatchObject({ status: 'sent', needsStaff: true, alertOwed: false });
+  });
+  // Real AI, two runs on 2026-12-27: it called these whole answers in one of the two, and then nobody was told.
+  it.each([
+    ['We want to keep the van 2 more hours tonight, is that ok? how much extra', 'en', 'CHAR-2'],
+    ['司机到了吗？我们在T2到达大厅，不知道是几号出口', 'zh', 'AIR-2'],
+  ])('a message about today is answered and always rings, whatever the model calls it: %s', async (question, lang, id) => {
+    const context = setup({ model: pick('answer', lang, id) });
+    await context.ask(question);
+    expect(context.sent).toHaveLength(1);
+    expect(context.sent[0].text).toContain((byId.get(id) as unknown as Record<string, string>)[lang]);
+    expect(context.alerts).toHaveLength(1);
+    expect(context.alerts[0]).toContain(AUTO_ALERT_REASONS.now);
+    expect(context.rows()[0]).toMatchObject({ status: 'sent', needsStaff: true, reason: 'now', gap: false });
+    // The driver is still missing two minutes later: it rings again.
+    await context.ask(question);
+    expect(context.alerts).toHaveLength(2);
+  });
+  it('the reply about today holds the entry and the sentence about our team, and nothing about payments or taxes', async () => {
+    const context = setup({ model: pick('answer', 'en', 'CHAR-2') });
+    await context.ask('We want to keep the van 2 more hours tonight, is that ok? how much extra');
+    expect(context.sent[0].text).toBe(`${byId.get('CHAR-2')?.en}\n\n${ON_THE_SPOT_REST.en}\n\n${SHORT_DEADLINE.en}\n\n${AUTO_INTRO.en}`);
+    expect(context.rows()[0].textKo).toBe(`${byId.get('CHAR-2')?.ko}\n\n${ON_THE_SPOT_REST.ko}\n\n${SHORT_DEADLINE.ko}\n\n${AUTO_INTRO.ko}`);
+    for (const money of ['money = no', 'MONEY=NO']) {
+      const spaced = setup({ model: pick('answer', 'en', 'CHAR-2').replace('money=no', money) });
+      await spaced.ask('We want to keep the van 2 more hours tonight, is that ok? how much extra');
+      expect(spaced.sent[0].text).toBe(context.sent[0].text);
+    }
+    const airport = setup({ model: pick('answer', 'zh', 'AIR-2') });
+    await airport.ask('司机到了吗？我们在T2到达大厅，不知道是几号出口');
+    for (const block of [WRONG_CHARGE, SHOP_TAX]) expect(airport.sent[0].text).not.toContain(block.zh);
+  });
+  it('a greeting with "where is the driver" in it is not a greeting; thanks for today is only thanks', async () => {
+    const context = setup({ model: pick('hello', 'en', 'none') });
+    await context.ask("Hi, we're here. Where is the driver?");
+    expect(context.sent[0].text).toContain(ON_THE_SPOT_REST.en);
+    expect(context.rows()[0]).toMatchObject({ needsStaff: true, reason: 'now', gap: false });
+    expect(context.alerts).toHaveLength(1);
+    const thanks = setup({ model: pick('thanks', 'en', 'none') });
+    await thanks.ask('Thank you so much for today!');
+    expect(thanks.rows()[0]).toMatchObject({ needsStaff: false });
+    expect(thanks.alerts).toEqual([]);
+    // Thanks beside a request is a request.
+    const both = setup({ model: pick('thanks', 'en', 'none') });
+    await both.ask('Can you pick us up now? Thanks!');
+    expect(both.rows()[0]).toMatchObject({ needsStaff: true, reason: 'now' });
+    expect(both.alerts).toHaveLength(1);
+    for (const text of ['오늘 공항 픽업 부탁드립니다. 감사합니다.', '本日の送迎お願いします。ありがとうございます', '今天请来接我们，谢谢', '오늘 10분만 기다려 주시면 감사하겠습니다', 'We need the van for two more hours tonight, thanks', 'Tour time today, thanks!', 'tour today thanks', 'Help today! thanks', '오늘 투어 시간 감사합니다']) {
+      const asked = setup({ model: pick('thanks', 'ko', 'none') });
+      await asked.ask(text);
+      expect(asked.alerts, text).toHaveLength(1);
+    }
+    for (const text of ['오늘 감사했습니다!', '今日はありがとうございました。', '今天谢谢你们！再见', 'Thank you so much for the wonderful tour today, bye!', 'Thanks for the great tour today!', '오늘 정말 감사했어요! 좋은 밤 보내세요', '오늘 투어 정말 좋았어요 감사합니다']) {
+      const only = setup({ model: pick('thanks', 'ko', 'none') });
+      await only.ask(text);
+      expect(only.alerts, text).toEqual([]);
+    }
+    const hello = setup({ model: pick('hello', 'en', 'none') });
+    await hello.ask('Hello!');
+    expect(hello.alerts).toEqual([]);
+  });
+  it('a late flight or a tour tomorrow keeps the deadline for a free cancellation; only who waits for the driver reads the other text', async () => {
+    for (const text of ['비행기가 연착돼서 내일 투어에 못 갈 것 같아요. 어떻게 하죠?', 'Our flight is delayed by 5 hours, we are at the airport exit. What about the van tomorrow?', '飞机晚点了，明天的车怎么办？', 'We are at the hotel. Is our pickup on Friday confirmed?', '토요일에 기사님이 30분 늦으면 어떻게 하나요?']) {
+      const context = setup({ model: pick('handoff', 'ko', 'none') });
+      await context.ask(text);
+      expect(context.sent[0].text, text).toContain(WHILE_WAITING.ko);
+      expect(context.sent[0].text, text).not.toContain(ON_THE_SPOT_REST.ko);
+      expect(context.alerts, text).toHaveLength(1);
+    }
+    // The alert did not go out: then no reply says that it did, and the deadline stays.
+    for (const alertOk of [true, false]) {
+      const waiting = setup({ model: pick('answer', 'en', 'TOUR-1'), alertOk });
+      await waiting.ask("We're in the lobby and can't find the driver");
+      expect(waiting.sent[0].text.includes(ON_THE_SPOT_REST.en)).toBe(alertOk);
+      expect(String(waiting.rows()[0].textKo).includes('방금 담당자에게 알렸습니다')).toBe(alertOk);
+      expect(waiting.sent[0].text).toContain(SHORT_DEADLINE.en);
+    }
+  });
+  it('a change for today rings although another change rang two minutes ago', async () => {
+    const context = setup({ model: pick('handoff', 'en', 'none') });
+    await context.ask('I want to change my booking time');
+    await context.ask('Please change the pickup time of my booking for today');
+    expect(context.rows().map(row => row.reason)).toEqual(['change', 'change']);
+    expect(context.alerts).toHaveLength(2);
+  });
+  it.each([
+    ['아이가 갑자기 사라졌어요 어떡해요', 'ko'], ['someone in the car behind us is threatening us', 'en'], ['술 취한 사람이 저희를 위협해요', 'ko'], ['호텔에 화재가 났어요', 'ko'], ['호텔에 불이 나서 대피 중이에요', 'ko'], ['호텔에서 연기가 나요', 'ko'], ['Please help us!', 'en'],
+    ['There is smoke in the van.', 'en'], ['낯선 남자가 계속 따라오고 있어요. 무서워요.', 'ko'], ['Help me, someone is trying to open my door!', 'en'], ['I am scared, a man is outside my room', 'en'],
+    ['怖いです。知らない人がいます', 'ja'], ['我很害怕，有陌生人', 'zh'],
+    ['明洞で娘とはぐれました', 'ja'], ['ナイフを持った人がいます', 'ja'], ['有人拿刀威胁我们', 'zh'], ['酒店起火了', 'zh'],
+  ])('somebody gone, a threat or a fire rings whatever the model picked: %s', async (text, lang) => {
+    for (const raw of [pick('answer', lang, 'CAR-8'), pick('hello', lang, 'none'), pick('thanks', lang, 'none'), pick('handoff', lang, 'none')]) {
+      const context = setup({ model: raw });
+      await context.ask(text);
+      expect(context.alerts, raw).toHaveLength(1);
+      expect(context.rows()[0]).toMatchObject({ needsStaff: true });
+    }
+  });
+  it.each([['명동에서 칼국수 먹을 수 있나요?', 'ko'], ['문화재가 많은 곳도 가나요?', 'ko'], ['Can we see fireworks on the tour?', 'en'], ['Can you help me? Is there WiFi in the van?', 'en'], ['Can I smoke in the van?', 'en'], ['Is it allowed to smoke in the van?', 'en'], ['我们想一起火锅', 'zh']])('and an ordinary question does not: %s', async (text, lang) => {
+    const context = setup({ model: pick('answer', lang, 'CAR-8') });
+    await context.ask(text);
+    expect(context.alerts).toEqual([]);
+  });
+  it('a late pickup rings although another question rang two minutes ago', async () => {
+    const context = setup({ model: pick('handoff', 'en', 'none') });
+    await context.ask('Do you have a student discount?');
+    await context.ask('Our pickup is late');
+    await context.ask('the van smells strange');
+    expect(context.alerts).toHaveLength(3);
+  });
+  it('one sentence in two messages is still heard', async () => {
+    const context = setup({ model: pick('answer', 'en', 'TOUR-1') });
+    await context.post("I can't find");
+    await context.post('the driver');
+    await context.settle();
+    expect(context.sent).toHaveLength(1);
+    expect(context.alerts).toHaveLength(1);
+    expect(context.rows().at(-1)).toMatchObject({ reason: 'now', needsStaff: true });
+  });
+  it('once a person has been asked for, a guest who does not see the driver rings again', async () => {
+    const context = setup();
+    await context.ask('HUMAN');
+    await context.ask('Please tell me the pickup place');
+    await context.ask('지금 기사님이 안 보여요');
+    await context.ask('아직도 기사님이 안 보여요');
+    expect(context.sent).toHaveLength(1);
+    expect(context.alerts).toHaveLength(4);
+    expect(context.alerts.filter(text => text.includes(AUTO_ALERT_REASONS.now))).toHaveLength(2);
+    // No list of urgent words: the bot is silent, so each message rings, in whatever words and order.
+    for (const text of ['차 안 오는데요', 'We just got here', '空港に到着', '到了', 'Help!', 'How much is the DMZ tour?']) {
+      const before = context.alerts.length;
+      await context.ask(text);
+      expect(context.alerts.length - before, text).toBe(1);
+    }
+  });
+  it('an alert about today that did not go out keeps its reason for the next try', async () => {
+    const context = setup({ model: pick('answer', 'en', 'CHAR-2'), alertOk: false });
+    await context.ask('Can we keep the van two more hours tonight?');
+    expect(context.rows()[0]).toMatchObject({ status: 'sent', alertOwed: true, reason: 'now' });
+    const alert = vi.fn().mockResolvedValue(true);
+    await alertStuckAutoReplies({ db: context.db, now: context.now, alert });
+    expect(alert.mock.calls).toEqual([['now', { count: 1, channel: 'whatsapp' }]]);
+  });
+  it('an answer about where the driver waits or what more hours cost reaches the operator, in words that no list knows as well', async () => {
+    const context = setup({ model: pick('answer', 'en', 'AIR-2') });
+    const question = 'Exit six, right? He looks nothing like the photo';
+    expect(isOnTheDay(question)).toBe(false);
+    await context.ask(question);
+    expect(context.sent[0].text).toContain((byId.get('AIR-2') as unknown as Record<string, string>).en);
+    expect(context.alerts).toHaveLength(1);
+    expect(context.rows()[0]).toMatchObject({ needsStaff: true, reason: 'staff', gap: false });
+    // Each of them says that our team looks at it, so each of them rings.
+    await context.ask('And he has no name sign');
+    expect(context.alerts).toHaveLength(2);
+  });
+  it('a sentence in two messages of one second is heard both ways round, also when a person has been asked for', async () => {
+    for (const parts of [["We can't", 'find the driver'], ['로비인데 차가 안', '보여요']]) for (const turned of [false, true]) for (const person of [false, true]) {
+      const context = setup({ model: pick('answer', 'en', 'TOUR-1') });
+      if (person) { await context.ask('HUMAN'); await context.ask('Is there WiFi in the van?'); }
+      const before = context.alerts.length;
+      context.advance(20_000);
+      const timestamp = String(Math.floor(context.now() / 1000));
+      for (const body of turned ? [...parts].reverse() : parts) await context.post({ type: 'text', text: { body }, timestamp } as { type: string });
+      await context.settle();
+      expect(context.alerts.length - before, `${parts[0]} ${turned} ${person}`).toBe(1);
+      expect(context.alerts.at(-1)).toContain(AUTO_ALERT_REASONS.now);
+    }
+  });
+  it('a sentence that goes on in the next second is heard as well, while the bot answers', async () => {
+    const context = setup({ model: pick('handoff', 'ko', 'none') });
+    await context.ask('학생 할인 있나요?');
+    context.advance(20_000);
+    const second = Math.floor(context.now() / 1000);
+    for (const [body, timestamp] of [['10분', second], ['죄송해요', second], ['늦을 것 같아요', second + 1]] as const) await context.post({ type: 'text', text: { body }, timestamp: String(timestamp) } as { type: string });
+    await context.settle();
+    expect(context.alerts).toHaveLength(2);
+    expect(context.alerts[1]).toContain(AUTO_ALERT_REASONS.now);
+    expect(context.rows().at(-1)).toMatchObject({ reason: 'now', needsStaff: true });
+  });
+  it('hears "now" in four languages, and not in the questions of somebody who plans', () => {
+    for (const text of ['Our driver is not here yet', 'We just landed, which exit?', 'can we extend the tour by one hour?', "We've been waiting for 20 minutes", 'we are running 15 minutes late',
+      '기사님 어디세요?', '로비에 나왔는데 차가 안 보여요', '두 시간 더 쓰고 싶은데 되나요?', '시간 연장 가능한가요', '運転手さんが来ません', 'ロビーで待っています', '1時間延長できますか', '今どこですか',
+      "We've arrived.", '기사님 어디예요?', '今、空港です。', '今すぐ迎えに来てください', '今朝から待機中です', '기사님이 안 오세요', 'Driver not here', '今駅にいます', '司机到哪了？', 'Our pickup is late', 'pick up is late', 'pickup is not here', 'Waiting 😭', 'Waiting ⏳', 'Driver? 😥', '차 안 오는데요', 'We just got here', '空港に到着', '到了', '今晩の車を延ばしたいです', '司机呢？', 'still no driver', 'no one is here', 'where r u', '로비에 있어요', '기사님 안 계세요', '車がいません', 'もう着いてます',
+      '司机还没来', '可以加两个小时吗', '司機在哪裡？我們在大廳',
+      'Can you pick us up now?', '차가 아직 안 와요', '車が来ないです', '司机没到', "I can't find\nthe driver", '기사님이\n안 보여요', '運転手さんが電話に出ません',
+      'Driver is not answering', 'nobody is here', 'hello? where are you', 'the van left without us', 'We missed the van', 'is he coming?', 'Can the driver come 30 minutes later?', 'our flight is delayed by 3 hours',
+      '기사님이 전화를 안 받아요', '로비인데 아무도 없어요', '기사님 언제 오세요?', '10분 늦을 것 같아요', '버스를 놓쳤어요', 'ドライバーがまだ来ていません', '運転手はどこですか？', '10分遅れます', 'ロビーにいます',
+      '誰もいません', '迎えの車はどこですか', '司机电话打不通', '我们迟到十分钟', '你们在哪里', '没有人来接我们', '飞机晚点了，大概晚两个小时到']) expect(isOnTheDay(text), text).toBe(true);
+    for (const text of ['Is lunch included in the tour?', 'How long does the driver wait at the airport?', 'Where do we meet the driver?', 'We are 4 adults', "I can't find the price of the DMZ tour",
+      'What happens if our flight is late?', '나이트투어 만나는 장소가 어디예요?', '투어는 몇 시에 시작하나요', '待ち合わせ場所はどこですか', '飛行機が遅れたら待ってくれますか', '司机会说英文吗', '在哪里上车？',
+      '홈페이지에서 가격을 못 찾겠어요', '料金が見つかりません', '我在考虑明年的行程', 'Where are you located?', 'What happens if the driver is late?', '今度の週末は空いていますか', '기사님 어디서 만나요?', '차는 어디에서 타나요?', 'ドライバーは英語を話せますか', '司机会等多久', 'We arrive at 9pm on Friday']) expect(isOnTheDay(text), text).toBe(false);
   });
   it('the same reason again within ten minutes does not ring twice, somebody hurt always does', async () => {
     const context = setup({ model: pick('handoff', 'en', 'none') });
@@ -540,6 +916,12 @@ describe('never twice, never over a person, never after STOP', () => {
     expect(context.sent).toEqual([]);
     expect(context.deps.createModel).not.toHaveBeenCalled();
     expect(context.alerts[0]).toContain(AUTO_ALERT_REASONS.handed);
+    // The person who answers hears of each further message, not of one in ten minutes.
+    const before = context.alerts.length;
+    await context.ask('ok');
+    await context.ask('and tomorrow?');
+    expect(context.alerts).toHaveLength(before + 2);
+    expect(context.sent).toEqual([]);
   });
   it('a person who answered an earlier consultation does not silence this one', async () => {
     const context = setup({ seed: { [`${EXTERNAL_INBOX_REPLY_WORKFLOWS}/reply-x`]: { status: 'provider_accepted', envelope: { sourceAtMs: NOW - 90_000_000, policy: { whatsapp: { sessionId: SESSION } } } } } });
@@ -574,6 +956,13 @@ describe('never twice, never over a person, never after STOP', () => {
     await context.ask('Is there WiFi in the van?');
     expect(context.sent).toEqual([]);
     expect(context.alerts[0]).toContain(AUTO_ALERT_REASONS.handed);
+    // The bot is silent, and a guest left behind rings although a plain question rang just now.
+    const before = context.alerts.length;
+    await context.ask('Is lunch included?');
+    expect(context.alerts).toHaveLength(before);
+    await context.ask('기사님이 그냥 가셨어요');
+    await context.ask('Waiting 😭');
+    expect(context.alerts).toHaveLength(before + 2);
   });
   it('stays below the 1,000 service messages a month that Meta delivers without a payment method', () => {
     expect(AUTO_REPLY_LIMITS.month).toBeLessThanOrEqual(800);
@@ -594,7 +983,7 @@ describe('a run that stopped half way', () => {
     expect(await whatsappAutoReplyWatch({ db: context.db, notify, now: context.now })).toMatchObject({ ok: true, stuck: 0 });
     context.advance(4 * 60_000);
     expect(await whatsappAutoReplyWatch({ db: context.db, notify, now: context.now })).toMatchObject({ ok: true, stuck: 1 });
-    expect(notify).toHaveBeenCalledWith(expect.stringContaining(AUTO_ALERT_REASONS.stuck));
+    expect(notify).toHaveBeenCalledWith('whatsapp-inbox', expect.stringContaining(AUTO_ALERT_REASONS.stuck));
     expect(await whatsappAutoReplyWatch({ db: context.db, notify, now: context.now })).toMatchObject({ stuck: 0 });
     // The run wakes up late: the operator already has the question, so the bot stays silent.
     await context.settle();
@@ -606,10 +995,14 @@ describe('a run that stopped half way', () => {
     const [path] = Object.keys(context.db.__dump()).filter(key => key.startsWith('whatsapp_auto_replies/'));
     await context.db.collection('whatsapp_auto_replies').doc(path.split('/')[1]).set({ status: 'sending' }, { merge: true });
     context.advance(4 * 60_000);
+    // Somebody hurt and a send that is not known, on one row: one alert that got out does not close the other.
+    const [first] = Object.entries(context.db.__dump()).filter(([path]) => path.startsWith('whatsapp_auto_replies/'));
+    const both = createFakeFirestore({ [first[0]]: { ...(first[1] as object), status: 'sending', reason: 'danger', updatedAtMs: 1 } }) as never;
+    expect(await alertStuckAutoReplies({ db: both, now: context.now, alert: async (reason: string) => reason !== 'unknown' })).toMatchObject({ stuck: 1, alerted: false });
     expect(await alertStuckAutoReplies({ db: context.db, now: context.now, alert: async () => false })).toMatchObject({ alerted: false });
     const alert = vi.fn(async () => true);
     await alertStuckAutoReplies({ db: context.db, now: context.now, alert });
-    expect(alert).toHaveBeenCalledWith('unknown', { count: 1 });
+    expect(alert).toHaveBeenCalledWith('unknown', { count: 1, channel: 'whatsapp' });
     expect(context.rows()[0]).toMatchObject({ status: 'unknown', needsStaff: true });
   });
   it('an alert that failed while a person has the consultation is tried again', async () => {
@@ -619,7 +1012,7 @@ describe('a run that stopped half way', () => {
     context.advance(4 * 60_000);
     const alert = vi.fn(async () => true);
     expect(await alertStuckAutoReplies({ db: context.db, now: context.now, alert })).toMatchObject({ stuck: 2, alerted: true });
-    expect(alert.mock.calls).toEqual([['danger', { count: 1 }], ['handed', { count: 1 }]]);
+    expect(alert.mock.calls).toEqual([['danger', { count: 1, channel: 'whatsapp' }], ['handed', { count: 1, channel: 'whatsapp' }]]);
     expect(context.rows()[0]).toMatchObject({ status: 'sent', needsStaff: true, alertOwed: false });
     expect(context.rows()[1]).toMatchObject({ status: 'handed', needsStaff: true });
     expect(context.sent).toHaveLength(1);
@@ -655,9 +1048,14 @@ describe('words', () => {
     const longest = [...byId.values()].filter(item => !/^(?:CXL|CHG|QUOTE|INFO-6)/.test(item.id)).sort((a, b) => b.en.length - a.en.length).slice(0, 4).map(item => item.id);
     const context = setup({ model: pick('answer', 'en', longest.join(',')) });
     await context.ask('Tell me everything');
-    expect(context.sent[0].text.length).toBeLessThanOrEqual(4000);
-    expect(context.sent[0].text).toContain(byId.get(longest[0])?.en);
-    expect(context.alerts).toHaveLength(1);
+    await context.ask('Tell me everything about today');
+    expect(context.sent).toHaveLength(2);
+    for (const { text } of context.sent) {
+      expect(text.length).toBeLessThanOrEqual(4000);
+      expect(text).toContain(byId.get(longest[0])?.en);
+      for (const block of [WRONG_CHARGE, SHOP_TAX]) expect(text).not.toContain(block.en);
+    }
+    expect(context.alerts).toHaveLength(2);
   });
   it('the engine never writes to the ledger of human replies', () => {
     const source = readFileSync('api/_shared/whatsapp-auto-reply.js', 'utf8');

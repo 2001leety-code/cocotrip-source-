@@ -98,27 +98,27 @@
       "category": "culture",
       "name": "여의도 63빌딩",
       "name_i18n": {
-        "ko": "63스퀘어 전망대",
-        "en": "63 Square Observatory",
-        "ja": "63スクエア展望台",
-        "zh": "63广场观景台"
+        "ko": "63스카이피크닉 (63빌딩 전망대)",
+        "en": "63 Sky Picnic (63 Building Observatory)",
+        "ja": "63スカイピクニック（63ビル展望台）",
+        "zh": "63 Sky Picnic（63大厦观景台）"
       },
       "address": "서울 영등포구 63로 50",
       "stay_min": 60,
       "entry_fee_krw": 27000,
       "entry_fee": {
         "adult": 27000,
-        "child": 22000,
-        "senior": 22000,
+        "child": 23000,
+        "senior": 23000,
         "toddler": 0,
-        "notes": "전망대 + 씨월드 통합권 있음."
+        "notes": "서울관광재단 안내(확인일 2026-12-25). 10:00~22:00, 표는 21:30까지."
       },
       "reservation_required": false,
       "tips_i18n": {
-        "ko": "서울 전망 — 63층 전망대에서 한강 + 여의도 전경. 썬셋 타임 추천.",
-        "en": "Seoul panorama — 63rd floor observatory with Hangang + Yeouido views. Sunset timing recommended.",
-        "ja": "ソウルのパノラマ — 63階展望台から漢江 + 汝矣島の眺め。日没時間がおすすめ。",
-        "zh": "首尔全景——63层观景台俯瞰汉江 + 汝矣岛。推荐日落时分前往。"
+        "ko": "서울 전망 — 60층 전망대에서 한강 + 여의도 전경. 썬셋 타임 추천.",
+        "en": "Seoul panorama — 60th floor observatory with Hangang + Yeouido views. Sunset timing recommended.",
+        "ja": "ソウルのパノラマ — 60階展望台から漢江 + 汝矣島の眺め。日没時間がおすすめ。",
+        "zh": "首尔全景——60层观景台俯瞰汉江 + 汝矣岛。推荐日落时分前往。"
       },
       "lat": 37.5196,
       "lng": 126.9406,

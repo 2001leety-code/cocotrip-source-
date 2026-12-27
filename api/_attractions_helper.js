@@ -15,6 +15,7 @@
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
+import { closedReason } from './_shared/place-hours.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -24,7 +25,8 @@ function getAttractionsIndex() {
   if (!_attractionsIndex) {
     try {
       const raw = readFileSync(join(__dirname, '_attractions_index.json'), 'utf-8');
-      _attractionsIndex = JSON.parse(raw);
+      // 없어진 곳은 AI 에게 추천하지 않는다(2026-12-25, place-hours.js).
+      _attractionsIndex = JSON.parse(raw).filter((a) => closedReason(a.name?.ko) !== 'gone');
       console.log(`[attractions-helper] Loaded ${_attractionsIndex.length} attractions from index`);
     } catch (err) {
       console.warn('[attractions-helper] Failed to load _attractions_index.json:', err.message);

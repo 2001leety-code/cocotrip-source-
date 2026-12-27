@@ -15,7 +15,7 @@
  *   TELEGRAM_DRIVER_BOT_TOKEN
  *   TELEGRAM_WEBHOOK_SECRET
  */
-import { callBot, sendBotMessage, verifyWebhookSecret, parseUpdate } from './_shared/telegram-bot.js';
+import { callBot, sendBotMessage, verifyWebhookSecret, refreshWebhookRegistration, parseUpdate } from './_shared/telegram-bot.js';
 import { initAdminDb } from './_shared/firebase-admin.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { sweepExpiredDispatches } from './_shared/dispatch-sweep.js';
@@ -61,16 +61,17 @@ export default async function handler(req, res) {
     return;
   }
 
-  if (!verifyWebhookSecret(req, process.env.TELEGRAM_WEBHOOK_SECRET)) {
-    console.warn(`[${BOT_TAG}-webhook] invalid secret token`);
-    res.status(401).json({ ok: false, error: 'unauthorized' });
-    return;
-  }
-
   const botToken = process.env.TELEGRAM_DRIVER_BOT_TOKEN;
   if (!botToken) {
     console.error(`[${BOT_TAG}-webhook] TELEGRAM_DRIVER_BOT_TOKEN not configured`);
     res.status(500).json({ ok: false, error: 'bot not configured' });
+    return;
+  }
+
+  if (!verifyWebhookSecret(req, botToken)) {
+    console.warn(`[${BOT_TAG}-webhook] invalid secret token`);
+    await refreshWebhookRegistration(botToken, '/api/telegram-webhook-driver');
+    res.status(401).json({ ok: false, error: 'unauthorized' });
     return;
   }
 

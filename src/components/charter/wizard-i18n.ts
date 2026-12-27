@@ -7,6 +7,7 @@
 // `getWizardI18n(language)` 호출만 유지하면 동일하게 동작한다.
 
 import { translations, type Language } from '@/i18n';
+import { REFUND_DAYS } from '@/lib/refundDays.js';
 
 export type WizardLang = Language;
 
@@ -167,7 +168,7 @@ export interface WizardI18n {
   // 2026-05-04: BookingDetailModal voucher PDF 다운로드 버튼 (api/voucher.js)
   mbDetailDownloadVoucher?: string;
   mbCancelReasonPrompt: string;
-  mbCancelConfirm: (pct: number, amountKRW: string) => string;
+  mbCancelConfirm: (pct: number, amount: string) => string;
   // 2026-07-17: native confirm() → 인앱 취소 확인 모달 버튼 라벨
   mbCancelModalConfirm: string;
   mbCancelModalKeep: string;
@@ -406,7 +407,7 @@ export function getWizardI18n(language: string): WizardI18n {
     mbDetailCompletedNote: get('mbDetailCompletedNote'),
     mbDetailDownloadVoucher: get('mbDetailDownloadVoucher'),
     mbCancelReasonPrompt: get('mbCancelReasonPrompt'),
-    mbCancelConfirm: (pct, amt) => fmt(get('mbCancelConfirm'), { pct, amt }),
+    mbCancelConfirm: (pct, amt) => fmt(get('mbCancelConfirm'), { pct, amt, ...REFUND_DAYS }),
     mbCancelModalConfirm: get('mbCancelModalConfirm'),
     mbCancelModalKeep: get('mbCancelModalKeep'),
 

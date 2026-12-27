@@ -18,6 +18,7 @@ import type { PlanDocument } from '../types';
 import { RevisionReasonModal, type RevisionReasonPayload } from './RevisionReasonModal';
 import { writePlannerRevisionSnapshot } from '@/pages/PlannerPage/lib/plannerRevisionSnapshot';
 import { extractPlannerValuesFromPlan, savedDietPrefsForRevision } from '../lib/revisionPrefill';
+import { WHATSAPP_URL } from '@/lib/contact';
 
 interface RevisionCardProps {
   plan: PlanDocument;
@@ -132,7 +133,7 @@ export function RevisionCard({ plan, planId, token }: RevisionCardProps) {
           </div>
           <p className="text-white/40 text-[14px] mb-3">{L.desc}</p>
           <a
-            href="https://wa.me/821087140611"
+            href={WHATSAPP_URL}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-[14px] font-semibold text-white/70 border border-white/10 hover:bg-white/[0.06] transition-all min-h-[44px]"

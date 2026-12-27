@@ -19,7 +19,8 @@ const Where = () => { const at = useLocation(); return <p data-testid="where">{a
 const show = () => render(<MemoryRouter><OwnerRecentAlerts /><Where /></MemoryRouter>);
 
 beforeEach(() => { localStorage.clear(); network.mockReset(); vi.stubGlobal('fetch', network); Element.prototype.scrollIntoView = vi.fn(); });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+// 창을 닫을 때 초점을 돌려주는 일은 한 박자 뒤에 돈다. 기다리지 않으면 화면이 사라진 뒤에 돌아 'document is not defined' 가 난다.
+afterEach(async () => { cleanup(); await new Promise((r) => setTimeout(r, 30)); vi.unstubAllGlobals(); });
 
 describe('방금 온 알림', () => {
   it('누르면 그 건으로 가고, 누른 것은 다시 나오지 않는다', async () => {

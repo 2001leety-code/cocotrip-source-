@@ -271,7 +271,7 @@ vi.mock('../../api/_shared/notify.js', () => ({ notify: (...a: any[]) => adminNo
 vi.mock('../../api/_shared/operator-alerts.js', () => ({ notifyOperator: vi.fn(async () => ({ ok: true })) }));
 vi.mock('../../api/_send-email.js', () => ({ sendEmail: vi.fn(async () => undefined) }));
 vi.mock('../../api/_shared/manual-payment-emails.js', () => ({ buildManualPaymentEmail: () => ({ subject: '', html: '', text: '' }) }));
-vi.mock('../../api/_shared/pricing.js', () => ({ productDisplayLabel: (x: string) => x }));
+vi.mock('../../api/_shared/pricing.js', async (original) => ({ ...(await original<object>()), productDisplayLabel: (x: string) => x }));
 vi.mock('../../api/_shared/sentry.js', () => ({ captureError: vi.fn() }));
 vi.mock('../../api/_shared/booking-confirm.js', () => ({ confirmBookingAsPaid: vi.fn(async () => ({ ok: true, bookingId: 'b1' })) }));
 vi.mock('../../api/_shared/cors.js', () => ({ buildAdminJsonCors: () => ({}) }));

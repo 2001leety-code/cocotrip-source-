@@ -8,6 +8,7 @@ import { getFailClosedRuntimeFlag } from '../_shared/runtime-flags.js';
 import { foodMapOrderPassUntil } from '../_shared/food-map.js';
 import { kstMonth } from '../_shared/privacy-retention.js';
 import { sheetsCredentials } from '../_google-sheets.js';
+import { WHATSAPP_DISPLAY } from '../../src/lib/contactInfo.js';
 
 /**
  * 맛집 지도 60일 안내 한 줄. 지도 스위치가 켜져 있고, 바로 이 결제(paidOrderId)가 연 이용권이 살아 있을 때만 붙는다.
@@ -51,7 +52,7 @@ export async function sendNotificationEmail({ email, guestName, tourTitle, planI
   </div>
   ${mapLine}
   <div style="border-top:1px solid #e5e7eb;padding-top:16px;margin-top:32px;">
-    <p style="font-size:12px;color:#9ca3af;text-align:center;">Plan ID: ${planId}<br>WhatsApp: +82-10-8714-0611 · cocotripkr.com</p>
+    <p style="font-size:12px;color:#9ca3af;text-align:center;">Plan ID: ${planId}<br>WhatsApp: ${WHATSAPP_DISPLAY} · cocotripkr.com</p>
   </div></body></html>`;
 
   try {

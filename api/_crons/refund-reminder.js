@@ -28,6 +28,7 @@ import { isMeetingPointBooking, MEETING_POINT } from '../_shared/booking-details
 import { asGuestSees } from '../_shared/refund-request.js';
 import { isCancelledByAdmin } from '../_shared/admin-cancelled.js';
 import { sendHandEnteredReminders } from '../_shared/manual-booking-reminder.js';
+import { WHATSAPP_DISPLAY } from '../../src/lib/contactInfo.js';
 
 // ── Firebase Admin 초기화 (daily-report.js 패턴 — FIREBASE_* / GOOGLE_SERVICE_ACCOUNT_KEY fallback) ──
 async function getDb() {
@@ -105,7 +106,7 @@ const I18N = {
     actionBtn: '예약 관리하기',
     contactTitle: '문의',
     contactLines: [
-      'WhatsApp: +82-10-8714-0611',
+      `WhatsApp: ${WHATSAPP_DISPLAY}`,
       'Email: cocotripkr@gmail.com',
     ],
     footer: '즐거운 한국 여행을 위해 코코트립이 함께합니다',
@@ -131,7 +132,7 @@ const I18N = {
     actionBtn: 'Manage Booking',
     contactTitle: 'Contact',
     contactLines: [
-      'WhatsApp: +82-10-8714-0611',
+      `WhatsApp: ${WHATSAPP_DISPLAY}`,
       'Email: cocotripkr@gmail.com',
     ],
     footer: 'CocoTrip — your private guide to Korea',
@@ -157,7 +158,7 @@ const I18N = {
     actionBtn: '予約を管理する',
     contactTitle: 'お問い合わせ',
     contactLines: [
-      'WhatsApp: +82-10-8714-0611',
+      `WhatsApp: ${WHATSAPP_DISPLAY}`,
       'Email: cocotripkr@gmail.com',
     ],
     footer: '韓国の素敵な旅をCocoTripがサポートします',
@@ -183,7 +184,7 @@ const I18N = {
     actionBtn: '管理预订',
     contactTitle: '联系方式',
     contactLines: [
-      'WhatsApp: +82-10-8714-0611',
+      `WhatsApp: ${WHATSAPP_DISPLAY}`,
       'Email: cocotripkr@gmail.com',
     ],
     footer: 'CocoTrip 与您一起探索韩国',

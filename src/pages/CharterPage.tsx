@@ -20,6 +20,7 @@ import { CharterIntroModal } from '@/components/CharterIntroModal';
 import { usePageMeta } from '@/hooks/usePageMeta';
 import { MobileSelectDrawer } from '@/components/MobileSelectDrawer';
 import { CONCERT_VAN_ON } from '@/lib/concertVanFlag';
+import { WHATSAPP_URL } from '@/lib/contact';
 
 // ── 타입 ──────────────────────────────────────────────
 type VehicleType = 'staria' | 'sprinter' | 'bus';
@@ -136,7 +137,7 @@ export default function CharterPage() {
   const waText = encodeURIComponent(
     `[CocoTrip Charter]\nVehicle: ${VEHICLE_TYPES[vehicle].name.ko}\nService: ${service}\nDate: ${startDate}${endDate && endDate !== startDate ? ` ~ ${endDate}` : ''}\nPax: ${adults} adults${children > 0 ? ` ${children} children` : ''}\nAirport: ${airport}\n${destination ? `Dest: ${destination === '__custom__' ? customDest : destination}\n` : ''}${flightNo ? `Flight: ${flightNo}\n` : ''}${arrivalTime ? `Arrival Time: ${arrivalTime}\n` : ''}Luggage: ${luggageSummary}\n${notes ? `Note: ${notes}` : ''}`
   );
-  const waUrl    = `https://wa.me/821087140611?text=${waText}`;
+  const waUrl    = `${WHATSAPP_URL}?text=${waText}`;
   const emailUrl = `mailto:info@cocotripkorea.com?subject=Charter Quote&body=${waText}`;
 
   function handleDateChange(s: string, e: string) {

@@ -105,6 +105,27 @@ describe('monthly settlement', () => {
     expect(screen.getByRole('button', { name: '비용 고치기' })).toBeEnabled();
   });
 
+  // 2026-12-26: 못 받은 환율을 1,450원으로 채우던 것을 없앴다.
+  it('without a real rate, only bookings that need one are held back, and typing a rate opens them', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => reply({ error: 'rate_unavailable' }, false)));
+    h.costs.mockResolvedValue(snap([]));
+    const old: Doc = { id: 'OLD', data: () => ({ ...booking('OLD').data(), amountKRW: undefined }) };
+    const stored: Doc = { id: 'B1', data: () => ({ ...booking('B1').data(), capturedExchangeRate: 1450 }) };
+    await open();
+    await act(async () => sub().next(snap([stored])));
+    expect(card('총 매출')).toHaveTextContent('145,000원'); // 결제한 때의 원화가 있으면 오늘 환율이 필요 없다
+    expect(screen.getByRole('button', { name: '회계 엑셀' })).toBeEnabled();
+    expect(screen.getByText(/환율을 못 받았어요/)).toBeInTheDocument();
+
+    await act(async () => sub().next(snap([stored, old])));
+    for (const label of ['총 매출', '순이익', '평균 마진율']) expect(card(label)).toHaveTextContent('환율 필요');
+    expect(screen.getByRole('button', { name: '회계 엑셀' })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText('환율'), { target: { value: '1340' } });
+    expect(card('총 매출')).toHaveTextContent('279,000원'); // 145,000 + 100 × 1,340
+    expect(screen.getByRole('button', { name: '회계 엑셀' })).toBeEnabled();
+  });
+
   it('a booking that arrives later waits for its own costs', async () => {
     h.costs.mockResolvedValueOnce(snap([cost('B1', 45000)]));
     await open();
@@ -278,7 +299,7 @@ describe('morning briefing', () => {
     const chain = (name: string) => { const c: Record<string, unknown> = { where: () => c, get: async () => { if (name === 'bookings' || name === 'cs_tickets') throw new Error('down'); return good.get(); } }; return c; };
     vi.doMock('../../api/_shared/admin-auth.js', () => ({ verifyAdminToken: async () => ({ ok: true }) }));
     vi.doMock('../../api/_shared/firebase-admin.js', () => ({ initAdminDb: () => ({ collection: chain }) }));
-    vi.doMock('../../api/_exchange-rate.js', () => ({ getUsdToKrwRaw: async () => 1450 }));
+    vi.doMock('../../api/_exchange-rate.js', () => ({ getBooksRate: async () => ({ krwPerUsd: 1450, source: 'test', fetchedAt: new Date() }) }));
     vi.doMock('../../api/_shared/morningBriefingMarketing.js', () => ({ fetchMarketingMetrics: async () => ({ skipped: true }) }));
     const { default: handler } = await import('../../api/admin-briefing.js') as { default: (req: unknown, res: unknown) => Promise<void> };
     let text = '';

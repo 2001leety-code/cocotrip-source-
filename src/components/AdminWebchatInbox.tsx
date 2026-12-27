@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import type { Language } from '@/i18n';
+import { KoreanFirst, KoreanReply } from '@/components/admin/KoreanReply';
+import { useKorean, useReplyKoreanEnabled } from '@/lib/replyKorean';
 import { adminWebchatInboxCopy } from '@/lib/adminWebchatInboxCopy';
 import { isWebchatDetail, isWebchatOverview, isWebchatReply, type WebchatDetail, type WebchatOverview } from '@/lib/adminWebchatInboxContract';
 
@@ -33,6 +35,8 @@ function WebchatContent({ language, previewMode = false, previewData, previewDet
   const [detailFailed, setDetailFailed] = useState(false);
   const [draft, setDraft] = useState('');
   const [review, setReview] = useState(false);
+  /** 한국어로 쓰는 중. draft 는 아직 옛 글이라 이 동안은 확인도 발송도 할 수 없다. */
+  const [writing, setWriting] = useState(false);
   const [sending, setSending] = useState(false);
   const [delivery, setDelivery] = useState<'idle' | 'saved' | 'uncertain' | 'stale' | 'conflict' | 'unavailable'>('idle');
   const [page, setPage] = useState(0);
@@ -43,7 +47,13 @@ function WebchatContent({ language, previewMode = false, previewData, previewDet
   const mounted = useRef(true);
   const invalidPreview = previewMode && !!previewData && !isWebchatOverview(previewData);
   const data = previewMode ? invalidPreview ? null : previewData || { generatedAtMs: previewAt, sessions: [], possiblyTruncated: false } : loaded;
+  const koreanToken = useMemo(() => (account && !previewMode && selected ? () => account.getIdToken() : null), [account, previewMode, selected]);
+  const koreanOn = useReplyKoreanEnabled(koreanToken);
+  // 보내기 전 마지막 확인 칸도 한국어 뜻을 먼저 보인다.
+  const messageTexts = useMemo(() => [...(detail ? detail.messages.map(message => message.text) : []), ...(review ? [draft] : [])], [detail, draft, review]);
+  const korean = useKorean(messageTexts, koreanOn ? koreanToken : null);
   const locked = sending || delivery === 'uncertain';
+  const unsent = Boolean(draft) || writing;
   const visiblePage = Math.min(page, Math.max(0, Math.ceil((data?.sessions.length || 0) / 5) - 1));
   const sessions = data?.sessions.slice(visiblePage * 5, visiblePage * 5 + 5) || [];
   const newer = !!detail && !!data?.sessions.some(item => item.sessionId === detail.session.sessionId && item.lastMessageAtMs !== detail.session.lastMessageAtMs);
@@ -82,14 +92,14 @@ function WebchatContent({ language, previewMode = false, previewData, previewDet
   }, [loadOverview]);
 
   useEffect(() => {
-    if (!draft && !locked) return;
+    if (!unsent && !locked) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [draft, locked]);
+  }, [locked, unsent]);
 
   async function show(sessionId: string, refresh = false) {
-    if (locked || (!refresh && draft && !window.confirm(copy.draftDiscardConfirm))) return;
+    if (locked || (!refresh && unsent && !window.confirm(copy.draftDiscardConfirm))) return;
     detailRequest.current?.abort();
     setSelected(sessionId); setDetail(null); setDetailFailed(false); setDetailLoading(true); setReview(false); setDelivery('idle');
     if (!refresh) setDraft('');
@@ -114,9 +124,19 @@ function WebchatContent({ language, previewMode = false, previewData, previewDet
   }
 
   function close() {
-    if (locked || (draft && !window.confirm(copy.draftDiscardConfirm))) return;
+    if (locked || (unsent && !window.confirm(copy.draftDiscardConfirm))) return;
     detailRequest.current?.abort(); detailRequest.current = null;
     setSelected(null); setDetail(null); setDetailLoading(false); setDetailFailed(false); setDraft(''); setReview(false); setDelivery('idle');
+  }
+
+  function changeDraft(text: string) {
+    if (locked) return;
+    setDraft(text); setReview(false); setDelivery(current => current === 'stale' ? current : 'idle');
+  }
+
+  function koreanWriting(on: boolean) {
+    setWriting(on);
+    if (on) setReview(false);
   }
 
   // 알림을 눌러 왔을 때 그 대화를 한 번 연다. 목록에 없으면 아무것도 하지 않는다.
@@ -134,7 +154,7 @@ function WebchatContent({ language, previewMode = false, previewData, previewDet
   });
 
   async function sendReply() {
-    if (previewMode || !account || !detail || sending || (!review && !pending.current)) return;
+    if (previewMode || !account || !detail || sending || (writing && !pending.current) || (!review && !pending.current)) return;
     if (!pending.current) {
       if (!draft.trim() || Array.from(draft).length > 4000 || newer || typeof crypto.randomUUID !== 'function') { setDelivery('unavailable'); return; }
       pending.current = { sessionId: detail.session.sessionId, requestId: crypto.randomUUID(), text: draft, expectedLastMessageAtMs: detail.session.lastMessageAtMs };
@@ -191,7 +211,7 @@ function WebchatContent({ language, previewMode = false, previewData, previewDet
           <time className="block text-xs text-slate-400" dateTime={new Date(item.lastMessageAtMs).toISOString()}>{time(item.lastMessageAtMs)}</time></div>
         <button type="button" className={`${buttonClass} shrink-0`} disabled={locked} aria-expanded={selected === item.sessionId} aria-controls={`${id}-conversation`} onClick={() => { if (selected === item.sessionId) close(); else void show(item.sessionId); }}>{selected === item.sessionId ? copy.close : copy.show}</button>
       </li>)}</ul>
-      {data.sessions.length > 5 && <div className="mt-3 flex items-center justify-between gap-2"><button type="button" className={buttonClass} disabled={visiblePage === 0 || locked || !!draft} onClick={() => { close(); setPage(visiblePage - 1); }}>{copy.previous}</button><span className="text-xs">{copy.pageLabel} {visiblePage + 1}/{Math.ceil(data.sessions.length / 5)}</span><button type="button" className={buttonClass} disabled={(visiblePage + 1) * 5 >= data.sessions.length || locked || !!draft} onClick={() => { close(); setPage(visiblePage + 1); }}>{copy.next}</button></div>}
+      {data.sessions.length > 5 && <div className="mt-3 flex items-center justify-between gap-2"><button type="button" className={buttonClass} disabled={visiblePage === 0 || locked || unsent} onClick={() => { close(); setPage(visiblePage - 1); }}>{copy.previous}</button><span className="text-xs">{copy.pageLabel} {visiblePage + 1}/{Math.ceil(data.sessions.length / 5)}</span><button type="button" className={buttonClass} disabled={(visiblePage + 1) * 5 >= data.sessions.length || locked || unsent} onClick={() => { close(); setPage(visiblePage + 1); }}>{copy.next}</button></div>}
       <p className="mt-2 text-xs leading-5 text-slate-400">{copy.olderLimited}</p>
     </>}
     {selected && <div id={`${id}-conversation`} className="mt-4 min-w-0 border-t border-white/10 pt-4">
@@ -200,20 +220,24 @@ function WebchatContent({ language, previewMode = false, previewData, previewDet
       {detail && <>
         <ol className="max-h-[26rem] space-y-3 overflow-y-auto rounded-xl border border-white/10 p-3" aria-label={copy.customerLabel}>{detail.messages.map(message => <li key={message.id} className={`min-w-0 rounded-lg p-3 ${message.from === 'admin' ? 'bg-violet-500/10' : 'bg-white/5'}`}>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300"><span>{sender(message.from)}</span><time dateTime={new Date(message.ts).toISOString()}>{time(message.ts)}</time></div>
-          <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 [overflow-wrap:anywhere]">{message.text}</p>{message.truncated && <p className="mt-2 text-xs text-amber-100">{copy.olderLimited}</p>}
+          {koreanOn ? <KoreanFirst text={message.text} meaning={korean.of(message.text)} onRetry={korean.retry} className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 [overflow-wrap:anywhere]" />
+            : <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 [overflow-wrap:anywhere]">{message.text}</p>}{message.truncated && <p className="mt-2 text-xs text-amber-100">{copy.olderLimited}</p>}
         </li>)}</ol>
         {detail.messagesPossiblyTruncated && <p className="mt-2 text-xs text-amber-100">{copy.olderLimited}</p>}
-        <form className="mt-4 space-y-3" onSubmit={event => { event.preventDefault(); if (draft.trim() && !locked && !newer && delivery !== 'stale') { setReview(true); setDelivery('idle'); } }}>
-          <label htmlFor={`${id}-reply`} className="block text-sm font-semibold">{copy.replyLabel}</label>
-          <textarea id={`${id}-reply`} aria-describedby={`${id}-hint`} value={draft} onChange={event => { setDraft(event.target.value); setReview(false); setDelivery(current => current === 'stale' ? current : 'idle'); }} disabled={locked} maxLength={4000} rows={4} className="min-h-[100px] w-full rounded-xl border border-white/20 bg-[#111318] px-3 py-2 text-base leading-7 text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-50" placeholder={copy.replyPlaceholder} />
+        <form className="mt-4 space-y-3" onSubmit={event => { event.preventDefault(); if (draft.trim() && !locked && !writing && !newer && delivery !== 'stale') { setReview(true); setDelivery('idle'); } }}>
+          <KoreanReply key={detail.session.sessionId} value={draft} onChange={changeDraft} onWriting={koreanWriting} language={detail.session.language} disabled={locked} token={koreanToken}>
+            <label htmlFor={`${id}-reply`} className="block text-sm font-semibold">{copy.replyLabel}</label>
+            <textarea id={`${id}-reply`} aria-describedby={`${id}-hint`} value={draft} onChange={event => changeDraft(event.target.value)} disabled={locked} maxLength={4000} rows={4} className="min-h-[100px] w-full rounded-xl border border-white/20 bg-[#111318] px-3 py-2 text-base leading-7 text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:opacity-50" placeholder={copy.replyPlaceholder} />
+          </KoreanReply>
           <p id={`${id}-hint`} className="text-xs leading-5 text-slate-300">{copy.replyHint}</p>
           {(newer || delivery === 'stale') && <p role="alert" className="text-sm text-amber-100">{copy.stale}</p>}
           {delivery !== 'idle' && delivery !== 'stale' && <p role={delivery === 'saved' ? 'status' : 'alert'} className={`text-sm leading-6 ${delivery === 'saved' ? 'text-emerald-200' : 'text-amber-100'}`}>{copy[delivery]}</p>}
           {delivery === 'uncertain' ? <button type="button" className={buttonClass} disabled={sending} onClick={() => void sendReply()}>{sending ? copy.sending : copy.retrySame}</button>
-            : <button type="submit" className={buttonClass} disabled={!draft.trim() || locked || newer || delivery === 'stale'}>{copy.review}</button>}
-          {review && <div className="rounded-xl border border-violet-300/30 p-3" role="group" aria-labelledby={`${id}-confirm`}>
+            : <button type="submit" className={buttonClass} disabled={!draft.trim() || locked || writing || newer || delivery === 'stale'}>{copy.review}</button>}
+          {review && !writing && <div className="rounded-xl border border-violet-300/30 p-3" role="group" aria-labelledby={`${id}-confirm`}>
             <h3 id={`${id}-confirm`} className="text-sm font-semibold">{copy.confirmTitle}</h3><p className="mt-1 text-xs leading-5 text-slate-300">{copy.confirmHint}</p>
-            <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-7 [overflow-wrap:anywhere]">{draft}</p>
+            {koreanOn ? <KoreanFirst text={draft} meaning={korean.of(draft)} onRetry={korean.retry} className="mt-3 whitespace-pre-wrap break-words text-sm leading-7 [overflow-wrap:anywhere]" />
+              : <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-7 [overflow-wrap:anywhere]">{draft}</p>}
             <div className="mt-3 flex flex-wrap gap-2"><button type="button" className={`${buttonClass} bg-violet-500/20`} disabled={previewMode || !account || locked || newer} onClick={() => void sendReply()}>{sending ? copy.sending : copy.confirmSend}</button><button type="button" className={buttonClass} disabled={locked} onClick={() => setReview(false)}>{copy.cancel}</button></div>
           </div>}
         </form>

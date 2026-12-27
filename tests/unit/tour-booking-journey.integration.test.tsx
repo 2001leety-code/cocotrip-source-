@@ -24,7 +24,7 @@ vi.mock('../../api/_shared/paypal.js', () => ({
   getPaypalAccessToken: async () => ({ accessToken: 'synthetic-paypal-token', baseUrl: 'https://paypal.invalid' }),
   resolveIsSandbox: () => true,
 }));
-vi.mock('../../api/_exchange-rate.js', () => ({ getUsdToKrwRaw: async () => 1450 }));
+vi.mock('../../api/_exchange-rate.js', () => ({ getBooksRate: async () => ({ krwPerUsd: 1450, source: 'test', fetchedAt: new Date() }) }));
 vi.mock('../../api/_shared/telegram-throttle.js', () => ({ throttledTelegramAlert: async () => {} }));
 vi.mock('../../api/_shared/operator-alerts.js', () => ({ notifyOperator: async () => {} }));
 vi.mock('../../api/_shared/notify.js', () => ({ notify: async () => {} }));

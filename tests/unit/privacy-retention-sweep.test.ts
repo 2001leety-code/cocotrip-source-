@@ -679,6 +679,8 @@ describe('날짜 경계 (한국 자정)', () => {
     ['chat_rate_limits', 'chat_rate_limits', { updatedAt: BASE }, '2026-10-24'],
     ['chat_rate_limits_daily', 'chat_rate_limits', { lastUpdated: BASE }, '2026-10-24'],
     ['inquiry_auto_ack_recipients', 'inquiry_auto_ack_recipients', { reservedAtMs: BASE }, '2026-10-24'],
+    // 인스타그램 대화의 시각 기록: 마지막으로 바뀐 날 + 30일
+    ['instagram_talks', 'instagram_talks', { updatedAtMs: BASE }, '2026-11-21'],
     ...IP_RATE_LIMIT_COLLECTIONS.map((name: string): [string, string, Data, string] => [name, name, { count: 1, lastSeenAtMs: BASE }, '2026-10-23']),
   ];
   it.each(RULES)('%s: 전날 23:59:59 KST 에는 아직, %s 00:00 KST 부터', async (target, collection, data, from, extra = {}) => {
@@ -687,6 +689,23 @@ describe('날짜 경계 (한국 자정)', () => {
     const dayBefore = new Date(Date.parse(`${from}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
     expect(await at(`${dayBefore}T23:59:59`)).toEqual({ notYet: 1 });
     expect(await at(`${from}T00:00:00`)).toEqual({ due: 1 });
+  });
+
+  it('인스타그램 대화 기록: 지우려는 사이 바뀐 것과, 끝난 상담을 다시 연 새 글을 기억하는 것은 남긴다', async () => {
+    const old = { updatedAtMs: kst('2026-10-01T00:00:00') };
+    const before = { ids: ['m'], revision: 5, record: { status: 'closed' } };
+    const make = () => makeDb({ instagram_talks: { quiet: { ...old }, busy: { ...old }, reopened: { ...old, before }, closedAgain: { ...old, before } },
+      external_inbox_cases: { reopened: { status: 'open', revision: 5 }, closedAgain: { status: 'closed', revision: 6 } } });
+    const fake = make();
+    const db = { ...fake.db, runTransaction: async (fn: (tx: any) => Promise<unknown>) => {
+      if (fake.col('instagram_talks').get('busy')!.updatedAtMs === old.updatedAtMs) fake.col('instagram_talks').set('busy', { updatedAtMs: NOW });
+      return fake.db.runTransaction(fn);
+    } };
+    const result = await run(fake, { PRIVACY_RETENTION_DELETE_ENABLED: 'true' }, { db });
+    expect([...fake.col('instagram_talks').keys()].sort()).toEqual(['busy', 'reopened']);
+    expect(result.counts.instagram_talks).toMatchObject({ due: 4, applied: 2, heldChanged: 1, heldOpenCase: 1 });
+    // 지우지 않고 남긴 것은 하루 상한을 쓰지 않는다.
+    expect(result.writes).toBe(2);
   });
 
   it('300건 넘게도 끝까지 넘겨 센다', async () => {

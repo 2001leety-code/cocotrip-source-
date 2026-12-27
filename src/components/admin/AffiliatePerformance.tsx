@@ -6,6 +6,7 @@
  */
 import { useEffect, useState } from 'react';
 import { Eye, Info, Loader2, MousePointerClick, Percent } from 'lucide-react';
+import { PagedRows, ShortNote, ShortTabs, ShortWarn } from '@/components/short/ShortParts';
 import { authFetch } from '@/lib/authFetch';
 
 interface AffiliateBucket {
@@ -87,8 +88,30 @@ function PerformanceTable(
   );
 }
 
+/** 짧게 보기: 세 숫자, 갈래 고르기, 그 갈래만 한 쪽씩. */
+function ShortPerformance({ data, error }: { data: AffiliateResponse | null; error: string | null }) {
+  const [by, setBy] = useState<'product' | 'place' | 'language'>('product');
+  if (error) return <ShortWarn>제휴 성과를 못 읽었어요. {error}</ShortWarn>;
+  if (!data) return <div className="cs-empty">제휴 성과를 읽는 중이에요.</div>;
+  const [rows, labels] = { product: [data.byProduct, PRODUCT_LABELS] as const, place: [data.byPlacement, PLACEMENT_LABELS] as const, language: [data.byLanguage || [], LANGUAGE_LABELS] as const }[by];
+  return (
+    <>
+      <div className="cs-bar text-[15px] font-semibold text-white"><p>{data.summary.impressions.toLocaleString()}번 보이고 {data.summary.clicks.toLocaleString()}번 눌렀어요</p><p className="shrink-0">{data.summary.ctr.toFixed(1)}%</p></div>
+      <ShortTabs label="제휴 갈래" value={by} onChange={setBy} tabs={[{ key: 'product', label: '상품' }, { key: 'place', label: '보인 곳' }, { key: 'language', label: '언어' }]} />
+      <PagedRows key={by} label="제휴 성과" items={rows} keyOf={(row) => row.key} rowHeight={48} empty="이 기간에는 보이거나 누른 기록이 없어요." render={(row) => (
+        <p className="flex min-h-[47px] items-center justify-between gap-3 text-[15px] text-slate-300"><span className="truncate font-semibold text-white">{displayLabel(row.key, labels)}</span>
+          <span className="shrink-0 tabular-nums">{row.clicks.toLocaleString()} / {row.impressions.toLocaleString()} · {row.ctr.toFixed(1)}%</span></p>
+      )} />
+      <ShortNote title="제휴 숫자를 세는 법" label="동의한 손님만 센 숫자예요">
+        <p>운영 도메인(cocotripkr.com)에서 동의한 손님만 최근 {data.days}일 동안 센 것입니다.</p>
+        <p>코코트립 안에서 보이고 누른 것까지만 보입니다. 실제 제휴 예약과 수수료는 파트너사 보고서와 대조해야 확정됩니다.</p>
+      </ShortNote>
+    </>
+  );
+}
+
 /** PostHog 실데이터로 제휴 노출→클릭 성과를 관리자 매출판에 표시한다. */
-export function AffiliatePerformance({ days }: { days: number }) {
+export function AffiliatePerformance({ days, short = false }: { days: number; short?: boolean }) {
   const [data, setData] = useState<AffiliateResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -117,6 +140,8 @@ export function AffiliatePerformance({ days }: { days: number }) {
     void load();
     return () => { cancelled = true; };
   }, [days]);
+
+  if (short) return <ShortPerformance data={data} error={error} />;
 
   return (
     <section className="rounded-2xl p-5" style={cardStyle} aria-labelledby="affiliate-performance-title">
