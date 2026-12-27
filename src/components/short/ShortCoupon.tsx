@@ -27,6 +27,7 @@ export function ShortCoupon({ kinds, sent, onSend }: { kinds: CouponKind[]; sent
   const name = kinds.find((item) => item.key === kind)?.name || '';
   const until = (ms: number) => new Date(ms + 9 * 3_600_000).toISOString().slice(0, 10);
   const wrong = badDays(days);
+  const cannot = !target.trim() || wrong || unsure;
   return (
     <div className="cs min-h-screen text-slate-100">
       <AdminPageHeader title="쿠폰 보내기" />
@@ -39,12 +40,15 @@ export function ShortCoupon({ kinds, sent, onSend }: { kinds: CouponKind[]; sent
           <p className="cs-tag">{last ? `${until(last.expiresAt)}까지` : wrong ? '며칠 동안 쓸지 적어 주세요' : `보낸 날부터 ${Number(days)}일 동안`}</p>
           {last && <Stamp text="보냄" />}
         </div>
-        <label className="cs-input">받을 손님 (가입한 이메일이나 회원 번호)<input type="text" value={target} autoComplete="off" autoCapitalize="none" placeholder="guest@example.com" onChange={(event) => { setLast(null); setTarget(event.target.value); }} /></label>
+        {/* 자판이 단추를 가려도 자판의 "이동"으로 이어진다. 보내는 것은 그다음 창에서 꾹 눌러야 된다. */}
+        <form onSubmit={(event) => { event.preventDefault(); if (cannot) return; (document.activeElement as HTMLElement | null)?.blur(); setAsking(true); }}>
+        <label className="cs-input">받을 손님 (가입한 이메일이나 회원 번호)<input type="text" value={target} autoComplete="off" autoCapitalize="none" enterKeyHint="go" placeholder="guest@example.com" onChange={(event) => { setLast(null); setTarget(event.target.value); }} /></label>
         <div className="cs-choice" role="group" aria-label="쿠폰 종류">{kinds.map((item) => <button key={item.key} type="button" aria-pressed={item.key === kind} onClick={() => { setLast(null); setKind(item.key); }}>{item.name}</button>)}</div>
-        <label className="cs-input">며칠 동안 쓸 수 있나요<input inputMode="numeric" value={days} aria-invalid={wrong} onChange={(event) => { setLast(null); setDays(event.target.value); }} /></label>
+        <label className="cs-input">며칠 동안 쓸 수 있나요<input inputMode="numeric" enterKeyHint="go" value={days} aria-invalid={wrong} onChange={(event) => { setLast(null); setDays(event.target.value); }} /></label>
         {wrong && <p role="alert" className="cs-warns">1일에서 3650일 사이로 적어 주세요.</p>}
         {unsure && <p role="alert" className="cs-warns">{target.trim()} 님께 쿠폰이 들어갔는지 답을 못 받았어요. 두 장이 가지 않게 잠가 뒀어요. 손님께 들어갔는지 물어보시고, 안 들어갔으면 앱을 껐다 켜면 다시 보낼 수 있어요.</p>}
-        <div className="cs-acts"><GoButton disabled={!target.trim() || wrong || unsure} onClick={() => setAsking(true)}>이 쿠폰 보내기</GoButton></div>
+        <div className="cs-acts"><GoButton type="submit" disabled={cannot}>이 쿠폰 보내기</GoButton></div>
+        </form>
         <div className="cs-bar mt-auto border-t border-white/[0.09]">
           <ShortNote title="쿠폰 보내기" label="알아 둘 것"><p>가입할 때 쓴 이메일을 적으면 회원을 찾아 넣어요. 이메일이나 문자는 나가지 않고, 손님이 로그인하면 쿠폰함에 보여요.</p><p>보낸 쿠폰은 모두 기록으로 남아요. 내 계정에 보낸 쿠폰은 써도 없어지지 않아요.</p></ShortNote>
           {sent.length > 0 && <button type="button" className="min-h-[44px] shrink-0 text-[14px] font-semibold text-violet-200" aria-haspopup="dialog" onClick={() => setLooking(true)}>방금 보낸 {sent.length}장</button>}
