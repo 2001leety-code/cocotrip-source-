@@ -15,6 +15,7 @@ import { authFetch, authDownload } from '@/lib/authFetch';
 import { toast } from 'sonner';
 import { BookingDateChangeModal } from '@/components/BookingDateChangeModal';
 import { bookingDisplayTime } from '@/lib/bookingDisplayTime';
+import { refundAmountText } from '@/lib/refundAmount.js';
 import { atDeadline, useDeadlineClock, useRefreshOnReturn, withDeadline } from '@/lib/bookingDeadline';
 import '@/styles/cream-booking-manage.css';
 
@@ -34,9 +35,13 @@ interface Booking {
   vehicleType: string;
   amountKRW: number;
   amountUSD: string;
+  /** 실제로 받은 달러. 전액 환불은 이 금액이 돌아간다. 옛 응답엔 없음. */
+  paidUSD?: number;
   createdAt: unknown;
   canceledAt: unknown;
   refundedAmount: number;
+  /** 돌아간 달러. 0·없음 = 원화만 보인다(옛 응답엔 없음). */
+  refundedUSD?: number;
   /** PayPal 이 아직 처리 중 — "환불됨"으로 보이지 않는다. 옛 응답엔 없음. */
   refundPending?: boolean;
   seatPending?: boolean;
@@ -331,7 +336,7 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
               )}
               {['CANCELED', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(b.status) && (b.refundPending || b.refundedAmount > 0) && (
                 <p className="text-white/55 text-[11px] mt-1.5">
-                  {b.refundPending ? translations[language].bookingManage.bmRefundProcessing : `${i18n.mbRefundedAmount} ₩${b.refundedAmount.toLocaleString('ko-KR')}`}
+                  {b.refundPending ? translations[language].bookingManage.bmRefundProcessing : `${i18n.mbRefundedAmount} ${refundAmountText(b.refundedUSD, b.refundedAmount, language)}`}
                 </p>
               )}
               {b.status === 'REFUND_FAILED' && (
@@ -477,7 +482,13 @@ export function MyBookingsTab({ userEmail, tier = 'Bronze', language = 'en' }: P
             </div>
             <p className="text-white/80 text-sm whitespace-pre-line leading-relaxed mb-4">
               {live(cancelTarget).canRefund
-                ? i18n.mbCancelConfirm(live(cancelTarget).refundPercent, Math.round((cancelTarget.amountKRW * live(cancelTarget).refundPercent) / 100).toLocaleString('ko-KR'))
+                ? i18n.mbCancelConfirm(live(cancelTarget).refundPercent, refundAmountText(
+                  live(cancelTarget).refundPercent === 100
+                    ? cancelTarget.paidUSD || cancelTarget.amountUSD
+                    : (Number(cancelTarget.amountUSD) * live(cancelTarget).refundPercent) / 100,
+                  Math.round((cancelTarget.amountKRW * live(cancelTarget).refundPercent) / 100),
+                  language,
+                ))
                 : refundClosedText}
             </p>
             <label className="block text-white/50 text-xs mb-1.5">{i18n.mbCancelReasonPrompt}</label>
@@ -771,7 +782,7 @@ function BookingDetailModal({
           {booking.airport?.flightNumber && <DetailRow label={fallback.flight} value={booking.airport.flightNumber} />}
           {booking.airport && Boolean(lug.small || lug.medium || lug.large) && <DetailRow label={fallback.luggage} value={luggageStr} />}
           {['CANCELED', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(booking.status) && (booking.refundPending || booking.refundedAmount > 0) && (
-            <DetailRow label={booking.refundPending ? translations[language].bookingManage.bmRefund : i18n.mbRefundedAmount} value={booking.refundPending ? translations[language].bookingManage.bmRefundProcessing : `₩${booking.refundedAmount.toLocaleString('ko-KR')}`} />
+            <DetailRow label={booking.refundPending ? translations[language].bookingManage.bmRefund : i18n.mbRefundedAmount} value={booking.refundPending ? translations[language].bookingManage.bmRefundProcessing : refundAmountText(booking.refundedUSD, booking.refundedAmount, language)} />
           )}
 
           {/* 환불 정책 메시지 */}
