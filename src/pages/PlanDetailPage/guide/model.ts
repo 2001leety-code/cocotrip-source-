@@ -234,6 +234,8 @@ function pathOf(value: unknown): Spot[] | null {
   return pairs && pairs.every(([lat, lng]) => pointOf(lat, lng)) ? pairs.map(([lat, lng]): Spot => [lng, lat]) : null;
 }
 const spotAt = (value: unknown): Spot | null => { const p = pointOf(raw(value).lat, raw(value).lng); return p ? [p.lng, p.lat] : null; };
+/** 옛 플랜(ODsay)은 타고 내리는 자리를 { x: 경도, y: 위도 } 로 저장했다. 지하철은 출구, 버스는 정류장. */
+const oldSpotAt = (value: unknown): Spot | null => { const { x, y } = raw(value); return x && y ? spotAt({ lat: Number(y), lng: Number(x) }) : null; };
 
 /** 지도에 그릴 길 조각들. 타는 조각은 하나도 빼지 않는다. */
 function buildWays(value: unknown, lang: GuideLang): GuideWay[] {
@@ -251,8 +253,8 @@ function buildWays(value: unknown, lang: GuideLang): GuideWay[] {
       to: kind === 'walk' ? null : stationLabel(step, 'to', lang),
       exit: kind === 'walk' ? null : exitNumber(step.toExit),
       path,
-      start: path ? path[0] : spotAt(step.fromPoint),
-      end: path ? path[path.length - 1] : spotAt(step.toPoint),
+      start: path ? path[0] : spotAt(step.fromPoint) || oldSpotAt(step.fromCoord) || oldSpotAt(step.fromExitCoord),
+      end: path ? path[path.length - 1] : spotAt(step.toPoint) || oldSpotAt(step.toCoord) || oldSpotAt(step.toExitCoord),
     });
   }
   return ways;

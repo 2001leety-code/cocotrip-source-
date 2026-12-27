@@ -7,7 +7,19 @@ service cloud.firestore {
     // ─────────────────────────────────────────────────────────
     function isSignedIn()    { return request.auth != null; }
     function isOwner(uid)    { return isSignedIn() && request.auth.uid == uid; }
-    function isAdminEmail()  { return isSignedIn() && request.auth.token.email == '2001leety@gmail.com'; }
+    function isAdminEmail()  { return isSignedIn() && request.auth.token.email == '2001leety@gmail.com'
+                                      && request.auth.token.email_verified == true && controlOpen(); }
+
+    // 운영자 화면의 기기 잠금 (2026-12-27, api/_shared/control-lock.js 와 같은 문서를 본다).
+    // 켜기 전에는 state 문서가 없어 예전과 같다. 켜면 등록한 기기에서 본인 확인을 한 로그인만 운영자다.
+    function controlOpen() {
+      let state = /databases/$(database)/documents/control_lock/state;
+      return !exists(state) || get(state).data.on != true || sessionOpen(request.auth.token.get('ctl', 'none'));
+    }
+    function sessionOpen(id) {
+      let session = get(/databases/$(database)/documents/control_sessions/$(id)).data;
+      return session.uid == request.auth.uid && session.until > request.time.toMillis();
+    }
 
     // ─────────────────────────────────────────────────────────
     // plans — AI 플래너 결과 (공개/비공개)
@@ -625,6 +637,11 @@ service cloud.firestore {
     // 문의 자동 접수 확인의 원자적 일일 상한·수신자 중복 방지 예약.
     match /inquiry_auto_ack_limits/{day} { allow read, write: if false; }
     match /inquiry_auto_ack_recipients/{recipientDayHash} { allow read, write: if false; }
+    // 기기 잠금의 문서는 서버만 읽고 쓴다. 운영자 로그인으로도 화면에서 바로 만질 수 없다.
+    match /control_lock/{id}            { allow read, write: if false; }
+    match /control_devices/{id}         { allow read, write: if false; }
+    match /control_sessions/{id}        { allow read, write: if false; }
+    match /control_challenges/{id}      { allow read, write: if false; }
     // K Tier 2-E: 텔레그램 에러 dedup + 집계 (Admin SDK write, admin email read)
     // P182 (2026-05-24): error_log read 권한 admin email 부여 — 자율 검증 시스템
     // (measure script + 우리 측 fetch helper) 가 telegram alert 자동 polling.

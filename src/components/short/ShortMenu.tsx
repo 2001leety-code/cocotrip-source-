@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, BellRing, BookOpen, Calculator, CalendarDays, CalendarX, ChartColumn, ChartPie, CirclePlus, ClipboardCheck, CreditCard, Flag, Footprints, Gauge, Inbox, KeyRound, Languages, ListFilter, ListTodo, MailWarning, Map as MapIcon, MapPin, MessageCircleQuestion, Newspaper, Package, Percent, Route, Search, Send, Star, Table, Ticket, TriangleAlert, Users, Wallet } from 'lucide-react';
+import { Bell, BellRing, BookOpen, Calculator, CalendarDays, CalendarX, ChartColumn, ChartPie, CirclePlus, ClipboardCheck, CreditCard, Fingerprint, Flag, Footprints, Gauge, Inbox, KeyRound, Languages, ListFilter, ListTodo, MailWarning, Map as MapIcon, MapPin, MessageCircleQuestion, Newspaper, Package, Percent, Route, Search, Send, Star, Table, Ticket, TriangleAlert, Users, Wallet } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { ReadSheet } from '@/components/glance/Sheet';
 import { ShortTabs, ShortWarn } from '@/components/short/ShortParts';
+import { keysAreReady, onControlLock } from '@/lib/controlLockState';
 
 type Tab = 'guest' | 'money' | 'mood' | 'goods' | 'look';
 type Panel = 'visitors' | 'sheet' | 'tour';
@@ -19,6 +20,7 @@ export function ShortMenu({ cards, failed, visitors, open, visitorsView, sheetVi
 }) {
   const [tab, setTab] = useState<Tab>('guest');
   const [panel, setPanel] = useState<Panel | null>(null);
+  const keys = useSyncExternalStore(onControlLock, keysAreReady, () => false);
   const groups: Record<Tab, Item[]> = {
     guest: [
       { icon: ListTodo, name: '오늘', note: '정할 것과 일정', href: '/admin/ai-center' }, { icon: CalendarDays, name: '예약 캘린더', note: '날짜별 예약, 배정', href: '/admin/calendar' },
@@ -47,6 +49,7 @@ export function ShortMenu({ cards, failed, visitors, open, visitorsView, sheetVi
       { icon: Users, name: '방문자', note: visitors === null ? '홈페이지 방문자' : visitors === 'failed' ? '못 읽었어요' : `오늘 ${visitors.toLocaleString()}명`, press: () => setPanel('visitors') }, { icon: Search, name: '플랜 찾기', note: '이메일이나 번호로', href: '/admin/plans' },
       { icon: Gauge, name: 'AI 플랜 품질', note: '약한 지역', href: '/admin/quality' }, { icon: ListFilter, name: '수정 요청 분류', note: 'AI가 알아들었는지', href: '/admin/intent-classifier' },
       { icon: Table, name: '시트 원본', note: '구글 시트 예약', press: () => setPanel('sheet') }, { icon: Bell, name: '알림 시험', note: pushTesting ? '보내는 중' : '내 기기 모두에', press: onTestPush, busy: pushTesting },
+      ...(keys ? [{ icon: Fingerprint, name: '들어올 수 있는 기기', note: '지문, 비상 번호', href: '/admin/keys' }] : []),
     ],
   };
   const inner = (item: Item) => <><i aria-hidden="true"><item.icon /></i><span><strong>{item.name}</strong><small>{item.note}</small></span></>;

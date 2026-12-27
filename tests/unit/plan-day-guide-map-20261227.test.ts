@@ -228,6 +228,9 @@ describe('플랜에서 길 자료 꺼내기', () => {
   });
   it('한국 밖의 점이 섞인 길과 낡은 길은 쓰지 않는다', () => {
     expect(second({ steps_detail: [{ mode: 'subway', lineKo: '3호선', from: '안국', to: '종로3가', path: [37.5, 126.9, 0, 0] }] }).ways![0]).toMatchObject({ path: null, start: null });
+    // 옛 플랜(ODsay)은 { x: 경도, y: 위도 } 로 저장했다. 지하철은 출구, 버스는 정류장.
+    expect(second({ steps_detail: [{ mode: 'subway', lineKo: '3호선', from: '안국', to: '종로3가', fromExitCoord: { x: '126.98614', y: '37.5769' }, toExitCoord: { x: 126.9908, y: 37.5715 } }] }).ways![0]).toMatchObject({ path: null, start: [126.98614, 37.5769], end: [126.9908, 37.5715] });
+    expect(second({ steps_detail: [{ mode: 'bus', busNo: '109', fromCoord: { x: 126.98614, y: 37.5769 }, toCoord: { x: 0, y: 0 } }] }).ways![0]).toMatchObject({ start: [126.98614, 37.5769], end: null });
     expect(second({ _stale: true, steps_detail: [{ mode: 'walk' }] }).ways).toBeUndefined();
   });
   it('이름의 일부인 큰 글자는 남기고 덧붙인 로마자 이름만 뺀다', () => {

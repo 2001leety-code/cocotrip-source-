@@ -125,7 +125,7 @@ export default async function handler(req, res) {
       res.writeHead(500, JSON_HEADERS);
       return res.end(JSON.stringify({ ok: false, error: 'Firestore unavailable' }));
     }
-    const allowlist = await getMoodAllowlist(db);
+    const allowlist = await getMoodAllowlist(db, req);
     const admin = isAdminEmail(allowlist, email);
     const moodApprover = isAllowedEmail(allowlist, email) && isSettlementApproverEmail(allowlist, email);
     if (action === 'withdraw' ? !admin : !moodApprover) {
