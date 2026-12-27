@@ -17,7 +17,7 @@ export interface PartSpot {
 /** 조각에서 이만큼 안에 있으면 그 길 위다. */
 export const OFF_WALK_M = 45;
 export const OFF_RIDE_M = 200;
-/** 한 조각을 따라 이만큼 움직여야 앞으로 가는지 뒤로 가는지 안다. 폰의 위치가 흔들리는 만큼보다 크게. */
+/** 한 조각을 따라 이만큼 움직여야 앞으로 가는지 뒤로 가는지 안다. 폰이 알려 준 오차가 크면 그 두 배. */
 const MOVE_M = 40;
 /** 다른 조각이 이만큼 더 가까우면 하던 일의 길을 떠난 것이다. */
 const CLEAR_M = 60;
@@ -34,21 +34,22 @@ export function trackSteps() {
   let now = 0;
   let maybe = -1;
   let moves: (Move | null)[] = [];
-  const moved = (k: number, into: number): void => {
+  const moved = (k: number, into: number, far: number): void => {
     const m = moves[k];
     if (!m) { moves[k] = { low: into, high: into, way: 0 }; return; }
     if (m.way >= 0) m.high = Math.max(m.high, into);
     if (m.way <= 0) m.low = Math.min(m.low, into);
-    if (m.way <= 0 && into >= m.low + MOVE_M) { m.way = 1; m.high = into; }
-    else if (m.way >= 0 && into <= m.high - MOVE_M) { m.way = -1; m.low = into; }
+    if (m.way <= 0 && into >= m.low + far) { m.way = 1; m.high = into; }
+    else if (m.way >= 0 && into <= m.high - far) { m.way = -1; m.low = into; }
   };
   return {
     get now() { return now; },
     /** 위치를 잃었다. 하던 일은 그대로 두고, 움직이던 쪽은 잊는다. */
     lost() { maybe = -1; moves = []; },
     /** sure 는 또렷하고 새로 받은 위치. 그런 위치가 두 번 잇달아 같은 말을 해야 할 일이 넘어간다. 돌려주는 것은 점을 놓을 조각. */
-    see(spots: PartSpot[], parts: StepPart[], sure: boolean): PartSpot {
-      if (sure) spots.forEach((q, k) => { if (q.gap <= reachOf(parts[k])) moved(k, q.into); else moves[k] = null; });
+    see(spots: PartSpot[], parts: StepPart[], sure: boolean, blur = 0): PartSpot {
+      const far = Math.max(MOVE_M, blur * 2);
+      if (sure) spots.forEach((q, k) => { if (q.gap <= reachOf(parts[k])) moved(k, q.into, far); else moves[k] = null; });
       const closest = Math.min(...spots.map((q) => q.gap));
       const near = spots.filter((q) => q.gap <= Math.min(closest + SIDE_M, reachOf(parts[q.part])));
       const along = near.filter((q) => moves[q.part]?.way === 1);
@@ -59,7 +60,8 @@ export function trackSteps() {
         const next = along.find((q) => q.part > now) || (gone ? along[along.length - 1] : undefined);
         if (next) want = next.part;
         // 아직 어느 쪽으로 가는지 모르는데 하던 길은 아니다. 나란한 것 가운데 먼저 하는 일을 보여 준다(내릴 역이 적힌 지하철).
-        else if (gone) want = near[0].part;
+        // 뒤로 가고 있는 길은 아니다. 그때는 조금 떨어져 있어도 앞으로 따라가는 노선이다.
+        else if (gone) want = (near.find((q) => moves[q.part]?.way !== -1) || spots.find((q) => q.gap <= reachOf(parts[q.part]) && moves[q.part]?.way === 1) || spots[now]).part;
       }
       if (sure) {
         if (want === now) maybe = -1;

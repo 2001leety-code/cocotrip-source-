@@ -708,7 +708,7 @@ export function mountGuide(root: HTMLElement, { guide, who = '', at: opened, map
       lastFix = fix;
       asking(words.hideMe);
       const parts = steps.map((q) => ({ walk: q.kind === 'walk', rough: Boolean(q.rough) }));
-      const on = track.see(map.locate(fix.at), parts, fresh && !fix.weak);
+      const on = track.see(map.locate(fix.at), parts, fresh && !fix.weak, fix.error);
       if (on.gap > FAR_M) {
         // 아직 호텔이나 집에 있다. 지구 반대편까지 넓히지 않는다.
         noDot();

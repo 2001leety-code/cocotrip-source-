@@ -71,6 +71,8 @@ export interface LegMap {
 
 /** 길을 모르는 토막의 점: 둥근 점과 빈칸. */
 const DOTS = [0.1, 13];
+/** 화면에서 적어도 이만큼은 점으로 그린다. 짧으면 실선의 둥근 끝에 덮인다. */
+const SEEN_PX = 20;
 export function createLegMap({ base, parts: given, others: rest, goalAt, you, goal }: LegMapOptions): LegMap {
   const node = make(null, { cls: 'pg-mapwin', attrs: { 'aria-hidden': 'true' } });
   node.appendChild(base.node);
@@ -123,7 +125,7 @@ export function createLegMap({ base, parts: given, others: rest, goalAt, you, go
   /** 한 조각의 끝. 역에서 되돌아 걷는 길 때문에 내리기도 전에 지도가 뒤집히지 않게, 갈 쪽은 이 조각 안에서만 본다. */
   const lastOf = (part: number) => line.filter((q) => q.part === part).pop();
   /** 앞으로 갈 쪽. 조금 앞을 보아 모퉁이에서 휙 돌지 않는다. */
-  const headingAt = (p: number, look: number) => { const a = spotAt(p); const ahead = spotAt(p + look / total); const b = ahead.part === a.part ? ahead : lastOf(a.part) || ahead; const c = p + look / total > 1 ? spotAt(1 - look / total) : a; return Math.atan2(b.x - c.x, -(b.y - c.y)); };
+  const headingAt = (p: number, look: number) => { const a = spotAt(p); const ahead = spotAt(p + look / total); const edge = lastOf(a.part); const b = ahead.part === a.part || !edge || Math.hypot(edge.x - a.x, edge.y - a.y) < 1 ? ahead : edge; const c = p + look / total > 1 ? spotAt(1 - look / total) : a; return Math.atan2(b.x - c.x, -(b.y - c.y)); };
   const start = line[0];
   const end = put(goalAt);
   const others = rest.map((o) => ({ ...put(o.at), done: o.done }));
@@ -229,8 +231,11 @@ export function createLegMap({ base, parts: given, others: rest, goalAt, you, go
       if (piece.kind === 'car' || piece.rough || !piece.loose) { run(from, to, 8.5, () => tint(k), piece.kind === 'car' || piece.rough ? [15, 13] : []); return; }
       // 어림으로 이은 처음과 끝은 점, 그 사이만 실선. 담 하나 건너의 짧은 토막도 끊어져 보이게 빈칸부터 그린다.
       const sure = line.filter((q) => q.part === k && !q.guess);
-      const a = piece.loose[0] && sure.length ? Math.max(0, line[line.indexOf(sure[0]) - 1].d) : from;
-      const b = piece.loose[1] && sure.length ? sure[sure.length - 1].d : to;
+      const head = first > 0 ? line[first - 1].d : 0;
+      const tail = next < 0 ? total : line[next - 1].d;
+      const seen = Math.min(SEEN_PX / c.k, (tail - head) / 3); // 길 전체를 볼 때도 끊긴 것이 보이게
+      const a = piece.loose[0] && sure.length ? Math.max(head + seen, line[line.indexOf(sure[0]) - 1].d) : from;
+      const b = piece.loose[1] && sure.length ? Math.min(tail - seen, sure[sure.length - 1].d) : to;
       if (piece.loose[0]) run(from, Math.min(a, to), 8.5, () => tint(k), DOTS);
       run(Math.max(from, a), Math.min(to, b), 8.5, () => tint(k));
       if (piece.loose[1]) run(Math.max(from, b), to, 8.5, () => tint(k), DOTS, -13);
