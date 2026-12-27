@@ -9,7 +9,7 @@ import { autoReplyConfigured, autoReplyOpen, queueAutoReplies, runAutoReply } fr
 import { createWhatsAppGuideSender, createWhatsAppReplySender } from './_shared/whatsapp-reply-sender.js';
 import { sendStartGuides } from './_shared/whatsapp-start-guide.js';
 import { writeExternalInboxMessages } from './_shared/external-inbox-store.js';
-import { plainStartOf } from './_shared/whatsapp-plain-start.js';
+import { replyIsLeft, sensitiveOf } from './_shared/whatsapp-plain-start.js';
 import { PLAIN_START_MS, WHATSAPP_SESSIONS_COLLECTION, sessionDocId, supportCommand, validateSupportSession } from './_shared/whatsapp-support-sessions.js';
 
 const ALERT_BUDGET_MS = 2000;
@@ -243,10 +243,11 @@ export function createWhatsAppInboxHandler({ getEnv = () => process.env, now = D
     try {
       db = await loadDb();
       // Without the bot nobody would tell the guest at once that the message is stored, so then the start message is still needed.
-      const plainStart = nowMs >= PLAIN_START_MS && await autoReplyOpen({ db, env, inboxConfig: config, nowMs }).catch(() => false)
-        ? plainStartOf(batch.messages, nowMs) : undefined;
+      const plainDay = nowMs >= PLAIN_START_MS;
+      const plainStart = plainDay && await autoReplyOpen({ db, env, inboxConfig: config, nowMs }).catch(() => false) && await replyIsLeft(db, nowMs).catch(() => false);
       counts = await writeExternalInboxMessages({
         db, messages: batch.messages, nowMs, now, retentionDays: config.retentionDays, captureStartAtMs: config.captureStartAtMs, stats: missed, plainStart,
+        ...(plainDay ? { sensitive: sensitiveOf(batch.messages, nowMs) } : {}),
       });
     } catch {
       // No 200 on failed storage. Provider retries are absorbed by the transaction's stable message ID.

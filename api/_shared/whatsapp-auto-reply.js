@@ -19,7 +19,7 @@
  * 이 기록에는 손님 글·전화번호·이름이 없다. 봇이 보낸 매뉴얼 문장만 있고, 손님 글과 함께 지운다(external-inbox-retention-sweep.js).
  */
 import {
-  AUTO_CHANNELS, AUTO_REPLIES, AUTO_REPLY_COUNTERS, LANGUAGES, UNSENT_TEXT_MS, WANTS_PERSON, channelOpen, channelOpenMs, counterIds, decideAnswer, isOnTheDay, namesCare, namesDriverOrPlace, receiptStatus, sendOnce,
+  AUTO_CHANNELS, AUTO_REPLIES, AUTO_REPLY_COUNTERS, LANGUAGES, UNSENT_TEXT_MS, channelOpen, channelOpenMs, counterIds, decideAnswer, isOnTheDay, namesCare, namesDriverOrPlace, receiptStatus, sendOnce, wantsPerson, withoutAskingWho,
 } from './auto-reply-center.js';
 import { EXTERNAL_INBOX_MESSAGES_COLLECTION } from './external-inbox-store.js';
 import { EXTERNAL_INBOX_REPLY_WORKFLOWS } from './external-inbox-reply-workflow.js';
@@ -49,28 +49,25 @@ const NOT_A_QUESTION = new Set(['system', 'reaction']);
 const DONE = new Set(['sent', 'unknown', 'sending', 'answering']);
 
 // ── 손님에게 붙이는 글 ──
-/** On the first reply of a consultation: who answers, how to reach a person, how to stop. */
+/**
+ * Said once in a consultation: who answers, how to reach a person, how to stop (operator 2026-12-27 16:06 "그렇게 바꿔서 올려"). Every other reply is only
+ * the answer. A guest who came in with our button has read it in the guide above the button (GUIDE in whatsapp-start-guide.js); whoever typed the start
+ * words reads it under the first answer. HUMAN and STOP work all the time, and whoever asks whether a person answers gets IS_AI (auto-reply-center.js).
+ */
 export const AUTO_INTRO = {
-  en: '🤖 Automatic reply from CocoTrip\'s AI. Send HUMAN for a person, STOP to end this chat.',
-  ko: '🤖 CocoTrip AI가 자동으로 보낸 답장입니다. 사람은 "담당자", 상담 끝내기는 STOP이라고 보내 주세요.',
-  ja: '🤖 CocoTrip AIの自動返信です。担当者は「担当者」、相談の終了は STOP と送ってください。',
-  zh: '🤖 这是CocoTrip AI的自动回复。需要人工请发送“人工”，结束咨询请发送 STOP。',
+  en: 'This is CocoTrip\'s AI chat. To talk to a person, send HUMAN. To end the chat, send STOP.',
+  ko: 'CocoTrip AI 상담이에요. 사람과 말하려면 HUMAN, 상담을 끝내려면 STOP이라고 보내 주세요.',
+  ja: 'CocoTripのAI相談です。担当者とお話しになりたい場合は HUMAN、相談を終了するには STOP と送ってください。',
+  zh: '这里是CocoTrip AI咨询。需要人工服务请发送 HUMAN，结束咨询请发送 STOP。',
 };
 /** The same for a guest who wrote without the start message (PLAIN_START_DATE): nobody has told them yet what is stored and who reads it. */
 export const AUTO_INTRO_PLAIN = {
-  en: '🤖 Automatic reply from CocoTrip\'s AI. We store your messages and AI may read them to answer you. Send HUMAN for a person, STOP to end this chat.\nhttps://cocotripkr.com/privacy',
-  ko: '🤖 CocoTrip AI가 자동으로 보낸 답장입니다. 보내신 글은 저장되고, 답하기 위해 AI가 읽을 수 있습니다. 사람은 "담당자", 상담 끝내기는 STOP이라고 보내 주세요.\nhttps://cocotripkr.com/privacy',
-  ja: '🤖 CocoTrip AIの自動返信です。お送りいただいたメッセージは保存され、お答えするためにAIが読む場合があります。担当者は「担当者」、相談の終了は STOP と送ってください。\nhttps://cocotripkr.com/privacy',
-  zh: '🤖 这是CocoTrip AI的自动回复。您发送的消息会被保存，AI可能会阅读以便回复。需要人工请发送“人工”，结束咨询请发送 STOP。\nhttps://cocotripkr.com/privacy',
+  en: 'This is CocoTrip\'s AI chat. We store your messages, and AI may read them to answer you. To talk to a person, send HUMAN. To end the chat, send STOP.\nhttps://cocotripkr.com/privacy',
+  ko: 'CocoTrip AI 상담이에요. 보내신 글은 저장되고, 답하기 위해 AI가 읽을 수 있어요. 사람과 말하려면 HUMAN, 상담을 끝내려면 STOP이라고 보내 주세요.\nhttps://cocotripkr.com/privacy',
+  ja: 'CocoTrip AI相談です。お送りいただいたメッセージは保存され、お答えするためにAIが読む場合があります。担当者とお話しになりたい場合は HUMAN、相談を終えるには STOP と送ってください。\nhttps://cocotripkr.com/privacy',
+  zh: '这里是CocoTrip AI咨询。您发送的消息会被保存，AI可能会阅读后回复。需要人工服务请发送 HUMAN，结束咨询请发送 STOP。\nhttps://cocotripkr.com/privacy',
 };
-/** On every later reply. */
-export const AUTO_LABEL = {
-  en: '🤖 CocoTrip AI · Send HUMAN for a person',
-  ko: '🤖 CocoTrip AI · 사람과 이야기하려면 "담당자"',
-  ja: '🤖 CocoTrip AI · 担当者をご希望の場合は「担当者」',
-  zh: '🤖 CocoTrip AI · 需要人工服务请发送“人工”',
-};
-const withFooter = (text, language, { first, plain }) => `${text}\n\n${(!first ? AUTO_LABEL : plain ? AUTO_INTRO_PLAIN : AUTO_INTRO)[language]}`;
+const withIntro = (text, language, { first, plain }) => (first ? `${text}\n\n${(plain ? AUTO_INTRO_PLAIN : AUTO_INTRO)[language]}` : text);
 
 // ── 켜짐 ──
 /** Every gate but the switch: no database read. */
@@ -167,7 +164,7 @@ async function claim(input) {
     const inAnyOrder = (rows, judge) => judge(textOf(rows)) || rows.some(a => rows.some(b => a !== b && a.data.sourceAtMs === b.data.sourceAtMs && judge(textOf([a, b]))));
     // All of the waiting messages are judged and answered as one: an answer to a part of them would close the rest as well.
     const asked = textOf(waiting);
-    const named = inAnyOrder(waiting, keepFromAi);
+    const named = inAnyOrder(waiting, text => keepFromAi(withoutAskingWho(text)));
     // Judged over all of it: the word about health can stand in an earlier message.
     const told = [...turn.mine.filter(row => near.includes(row) || before.includes(row) || answered.includes(row) || unjudged.includes(row)), ...waiting];
     // Kept on the row, so it holds for the whole consultation, also when a person was asked for, a reply did not go out or its text is gone.
@@ -189,9 +186,13 @@ async function claim(input) {
       || waiting.some((a, at) => waiting.slice(at + 1).some(b => a.data.sourceAtMs === b.data.sourceAtMs && isOnTheDay(textOf(turned(a, b)))));
     if (stop) return { stop, ids, today, full: turn.full, waiting: waiting.length, question: textOf(waiting), translatable };
     refs.forEach(({ ref }, index) => tx.set(ref, { count: used[index] + 1, updatedAtMs: nowMs }));
-    return { stop: '', today, translatable, waiting: waiting.length, ids, personal, first: inSession === 0, plain: startedPlain(turn.envelope?.policy.whatsapp.session), lastLanguage: before.length ? before.at(-1).data.language : '',
+    return { stop: '', today, translatable, waiting: waiting.length, ids, personal,
+      // Only a reply that surely arrived has told the guest. An unknown one may not have, so then it is said again.
+      plain: startedPlain(turn.envelope.policy.whatsapp.session),
+      first: !turn.envelope.policy.whatsapp.session.lastStartMessageId.startsWith('button:') && !turn.mine.some(row => row.data.text && row.data.status === 'sent'),
+      lastLanguage: before.length ? before.at(-1).data.language : '',
       question: asked, // "Hi" and "HUMAN" sent together come back from the start button as two lines of one text.
-      wantsPerson: waiting.some(row => [texts.get(row.id) || '', ...(texts.get(row.id) || '').split('\n')].some(line => WANTS_PERSON.test(line))),
+      wantsPerson: waiting.some(row => [texts.get(row.id) || '', ...(texts.get(row.id) || '').split('\n')].some(wantsPerson)),
       nonText: waiting.some(row => !texts.get(row.id).trim()),
       earlier: before.map(row => texts.get(row.id)),
       // A question can name an illness in one message and go on in the next: only the whole one was judged, so its parts stay out as well.
@@ -242,9 +243,11 @@ async function answerTurn(turn, input) {
   const ring = { count: turn.waiting, always: Boolean(answer.personal || answer.everyTime) };
   const told = answer.escalate ? await alert(answer.reason, ring) === true : false;
   const alone = answer.escalate && !told && Boolean(answer.undelivered);
-  const text = withFooter(alone ? answer.undelivered : answer.reply, language, turn);
+  // Whoever asked and has read "you are chatting with an AI" needs it no second time. What is stored is another matter: that line always goes out.
+  const intro = { ...turn, first: turn.first && (turn.plain || !answer.saysAi) };
+  const text = withIntro(alone ? answer.undelivered : answer.reply, language, intro);
   // The same manual sentences in Korean, for the admin screen: not a machine translation.
-  const textKo = withFooter(alone ? answer.undeliveredKorean : answer.korean, 'ko', turn);
+  const textKo = withIntro(alone ? answer.undeliveredKorean : answer.korean, 'ko', intro);
 
   const open = await isOpen();
   const envelope = await db.runTransaction(async tx => {

@@ -6,7 +6,8 @@ import { createHmac } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
 import { createWhatsAppInboxHandler } from '../../api/whatsapp-inbox-webhook.js';
-import { AUTO_INTRO, AUTO_INTRO_PLAIN, AUTO_LABEL } from '../../api/_shared/whatsapp-auto-reply.js';
+import { AUTO_INTRO, AUTO_INTRO_PLAIN } from '../../api/_shared/whatsapp-auto-reply.js';
+import { counterIds } from '../../api/_shared/auto-reply-center.js';
 import { START_FRESHNESS_MS, PLAIN_START_DATE, PLAIN_START_MS, sessionDocId, SESSION_DURATION_MS, transitionSupportSession } from '../../api/_shared/whatsapp-support-sessions.js';
 
 const SECRET = 'synthetic-app-secret-only';
@@ -46,7 +47,7 @@ function setup({ at = PLAIN_START_MS + 3_600_000, flag = true, seed = {} } = {})
   const dump = () => db.__dump() as Record<string, Record<string, unknown>>;
   const stored = () => Object.entries(dump()).filter(([path]) => path.startsWith('external_inbox_messages/')).map(([, data]) => data);
   const session = (sender = FROM) => dump()[`whatsapp_inbox_sessions/${sessionDocId('222', sender)}`];
-  return { alerts, guides, replies, post, say, stored, session, advance: (ms: number) => { clock += ms; }, now: () => clock };
+  return { db, alerts, guides, replies, post, say, stored, session, advance: (ms: number) => { clock += ms; }, now: () => clock };
 }
 
 beforeEach(() => { FROM = String(Number(FROM) + 1); vi.stubGlobal('fetch', vi.fn(() => { throw new Error('NETWORK_FORBIDDEN'); })); });
@@ -82,18 +83,19 @@ describe('from that day on', () => {
     expect(context.replies).toHaveLength(1);
     expect(context.replies[0].endsWith(AUTO_INTRO_PLAIN.en)).toBe(true);
     expect(context.session()).toMatchObject({ status: 'active', expiresAtMs: Number(context.session().startedAtMs) + SESSION_DURATION_MS });
-    // Later replies carry the short label, as in every consultation.
+    // Later replies are only the answer, as in every consultation.
     context.advance(60_000);
     await context.say('And how many people fit?');
-    expect(context.replies[1].endsWith(AUTO_LABEL.en)).toBe(true);
+    expect(context.replies[1]).not.toContain('CocoTrip\'s AI');
   });
   it('the notice names all of it in four languages', () => {
     for (const lang of ['en', 'ko', 'ja', 'zh'] as const) {
       const text = AUTO_INTRO_PLAIN[lang];
       expect(text).toContain('https://cocotripkr.com/privacy');
       expect(text).toContain('STOP');
-      expect(text).toContain({ en: 'HUMAN', ko: '담당자', ja: '担当者', zh: '人工' }[lang]);
-      expect(text).toMatch({ en: /Automatic.*store.*AI may read/, ko: /자동으로.*저장되고.*AI가 읽을/, ja: /自動返信.*保存され.*AIが読む/, zh: /自动回复.*被保存.*AI可能会阅读/ }[lang]);
+      expect(text).toContain('HUMAN');
+      expect(text).not.toContain('🤖');
+      expect(text).toMatch({ en: /AI chat.*store.*AI may read/, ko: /AI 상담.*저장되고.*AI가 읽을/, ja: /AI相談.*保存され.*AIが読む/, zh: /AI咨询.*被保存.*AI可能会阅读/ }[lang]);
     }
   });
   it('whoever sent the start message has read it on the support page, so the short words stay', async () => {
@@ -138,6 +140,73 @@ describe('from that day on', () => {
     await context.say(QUESTION, { from_user_id: id });
     expect(context.stored()).toHaveLength(before);
     expect(context.guides).toHaveLength(1);
+  });
+  it('STOP under the phone number holds when the same guest writes under the user ID, also when nothing stood there before', async () => {
+    const context = setup();
+    const id = `KR.${FROM}`;
+    await context.say(QUESTION);
+    await context.say('STOP', { from_user_id: id });
+    context.advance(60_000);
+    await context.say(QUESTION, { from: undefined, from_user_id: id });
+    expect(context.stored()).toHaveLength(1);
+    expect(context.guides).toHaveLength(1);
+    expect(context.session(id)).toMatchObject({ status: 'closed' });
+  });
+  it('a chat that is open under the user ID gets no second one under the phone number', async () => {
+    const context = setup();
+    const id = `KR.${FROM}`;
+    await context.say(QUESTION, { from: undefined, from_user_id: id });
+    await context.say(QUESTION, { from_user_id: id });
+    expect(context.session()).toBeUndefined();
+    expect(context.guides).toHaveLength(1);
+  });
+  it('words about health after a "Hi" are not stored either, until the guest taps the button; then the chat goes on and ends when it would have ended', async () => {
+    const context = setup();
+    await context.say('Hi');
+    const before = context.session();
+    context.advance(5 * 60_000);
+    await context.say('My mother uses a wheelchair');
+    expect(context.stored().map(row => row.text)).toEqual(['Hi']);
+    expect(context.guides).toHaveLength(1);
+    context.advance(5 * 60_000);
+    // Anything else is still stored and answered.
+    await context.say(QUESTION);
+    expect(context.stored().map(row => row.text)).toEqual(['Hi', QUESTION]);
+    const { id, title } = (context.guides[0] as { button: { id: string; title: string } }).button;
+    await context.post({ type: 'interactive', interactive: { type: 'button_reply', button_reply: { id, title } } });
+    expect(context.stored().map(row => row.text).sort()).toEqual(['Hi', QUESTION, 'My mother uses a wheelchair'].sort());
+    expect(context.session()).toMatchObject({ status: 'active', startedAtMs: before.startedAtMs, expiresAtMs: before.expiresAtMs });
+    expect(String(context.session().lastStartMessageId)).toMatch(/^button:/);
+    context.advance(60_000);
+    await context.say('She is also diabetic');
+    expect(context.stored()).toHaveLength(4);
+  });
+  it('the typed start message is the same consent in a chat that is open already', async () => {
+    const context = setup();
+    await context.say('Hi');
+    context.advance(60_000);
+    await context.say('COCOTRIP SUPPORT START');
+    context.advance(60_000);
+    await context.say('My mother uses a wheelchair');
+    expect(context.stored().map(row => row.text)).toEqual(['Hi', 'My mother uses a wheelchair']);
+  });
+  it('on a day or in a month without a reply left nobody could tell the guest what is stored: only the button', async () => {
+    for (const [at, count] of [[0, 95], [1, 795]]) {
+      const now = PLAIN_START_MS + 3_600_000;
+      const context = setup({ at: now, seed: { [`whatsapp_auto_reply_counters/${counterIds('whatsapp', now)[at]}`]: { count } } });
+      await context.say(QUESTION);
+      expect(context.stored()).toEqual([]);
+      expect(context.session()).toBeUndefined();
+      expect(context.guides).toHaveLength(1);
+      FROM = String(Number(FROM) + 1);
+    }
+  });
+  it('an old message and a new one in one delivery: one button, no chat beside it', async () => {
+    const context = setup();
+    await context.post({ type: 'text', text: { body: 'How late do you drive?' }, timestamp: String((context.now() - 10 * 60_000) / 1000) }, { type: 'text', text: { body: QUESTION } });
+    expect(context.stored()).toEqual([]);
+    expect(context.guides).toHaveLength(1);
+    expect(context.replies).toEqual([]);
   });
   it('a first message about health, a disability, a diet or a belief is not stored: only the button', async () => {
     for (const text of ['My daughter has a nut allergy, is lunch included?', 'My mother uses a wheelchair', '저는 임신 중인데 참여해도 되나요?', 'ムスリムです。お祈りの場所はありますか', '我怀孕了，可以参加吗']) {
@@ -203,6 +272,14 @@ describe('from that day on', () => {
     expect(context.stored()).toEqual([]);
     expect(context.session()).toBeUndefined();
     expect(context.alerts).toHaveLength(1);
+  });
+  it('with the bot switched off in the middle words about health are still not stored', async () => {
+    const context = setup();
+    await context.say('Hi');
+    await context.db.collection('admin_config').doc('runtime_flags').set({ whatsapp_auto_reply_enabled: false });
+    context.advance(60_000);
+    await context.say('My mother uses a wheelchair');
+    expect(context.stored()).toHaveLength(1);
   });
   it('a message that reached us too late opens nothing, and without the word of the caller none does', () => {
     const at = PLAIN_START_MS + 60_000;

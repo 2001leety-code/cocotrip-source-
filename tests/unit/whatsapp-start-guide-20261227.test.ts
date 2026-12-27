@@ -6,12 +6,13 @@ import { createHmac } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeFirestore } from '../helpers/fake-firestore.js';
 import { createWhatsAppInboxHandler } from '../../api/whatsapp-inbox-webhook.js';
-import { AUTO_REPLY_OPEN_MS } from '../../api/_shared/whatsapp-auto-reply.js';
+import { AUTO_INTRO, AUTO_REPLY_OPEN_MS } from '../../api/_shared/whatsapp-auto-reply.js';
+import { loadChatEntries } from '../../api/_shared/support-chat.js';
 import { discordSafeText } from '../../api/_shared/discord-safe-text.js';
 import { buildWhatsAppGuidePayload } from '../../api/_shared/whatsapp-reply-payload.js';
 import { createWhatsAppGuideSender } from '../../api/_shared/whatsapp-reply-sender.js';
 import { BUTTON_ID_MAX, readStartButton, startButton } from '../../api/_shared/whatsapp-start-button.js';
-import { buildStartGuide, buildStartGuideAlert, GUIDE, GUIDE_ALERT } from '../../api/_shared/whatsapp-start-guide.js';
+import { buildStartGuide, buildStartGuideAlert, GUIDE, GUIDE_ALERT, sendStartGuides } from '../../api/_shared/whatsapp-start-guide.js';
 import { sessionDocId, SESSION_DURATION_MS } from '../../api/_shared/whatsapp-support-sessions.js';
 
 const NOW = AUTO_REPLY_OPEN_MS + 5 * 3_600_000;
@@ -56,7 +57,7 @@ function setup({ flag = true, seed = {}, result = { status: 'provider_accepted' 
   const tap = (id: string, extra: Part = {}) => post({ type: 'interactive', interactive: { type: 'button_reply', button_reply: { id, title: 'x' } }, ...extra });
   const dump = () => db.__dump() as Record<string, Record<string, unknown>>;
   const stored = () => Object.entries(dump()).filter(([path]) => path.startsWith('external_inbox_messages/')).map(([, data]) => data);
-  return { alerts, guides, replies, prompts, post, say, tap, dump, stored, advance: (ms: number) => { clock += ms; }, now: () => clock };
+  return { db, alerts, guides, replies, prompts, post, say, tap, dump, stored, advance: (ms: number) => { clock += ms; }, now: () => clock };
 }
 beforeEach(() => {
   FROM = String(Number(FROM) + 1);
@@ -83,7 +84,8 @@ describe('a first message without the start words', () => {
     await chat.say(QUESTION);
     expect(await chat.tap(chat.guides[0].button!.id)).toMatchObject({ created: 1 });
     expect(chat.stored()).toMatchObject([{ text: QUESTION, kind: 'text', sender: FROM }]);
-    expect(chat.replies).toHaveLength(1);
+    // The guide above the button has said that this is an AI, so the reply is only the answer.
+    expect(chat.replies).toEqual([loadChatEntries().find(entry => entry.id === 'CAR-8')!.en]);
     expect(chat.prompts.join()).toContain(QUESTION);
     expect(chat.guides).toHaveLength(1);
     expect(chat.dump()[`whatsapp_inbox_sessions/${sessionDocId('222', FROM)}`]).toMatchObject({ status: 'active' });
@@ -121,11 +123,23 @@ describe('a first message without the start words', () => {
     await chat.tap(chat.guides[0].button!.id);
     expect(chat.stored().map(row => row.text).sort()).toEqual(['Hi', QUESTION].sort());
   });
-  it('puts several messages of one delivery into one button', async () => {
+  it('puts one message into the button, the one that the guide answers, and never the words beside it', async () => {
     const chat = setup();
-    await chat.post({ type: 'text', text: { body: 'Hi' } }, { type: 'text', text: { body: QUESTION } });
+    await chat.post({ type: 'text', text: { body: 'We stay at Nine Tree' } }, { type: 'text', text: { body: QUESTION }, id: 'wamid.question' }, { type: 'text', text: { body: 'thanks' } });
     expect(chat.guides).toHaveLength(1);
-    expect(readStartButton({ type: 'interactive', interactive: { type: 'button_reply', button_reply: chat.guides[0].button } })).toEqual({ text: `Hi\n${QUESTION}` });
+    expect(chat.guides[0].providerMessageId).toBe('wamid.question');
+    await chat.tap(chat.guides[0].button!.id);
+    expect(chat.stored().map(row => row.text)).toEqual([QUESTION]);
+  });
+  it('keeps out what was written in the second of the tap, before it and after it', async () => {
+    const chat = setup();
+    await chat.say(QUESTION);
+    const timestamp = String((chat.now() + 1000) / 1000);
+    const button = { type: 'interactive', interactive: { type: 'button_reply', button_reply: { id: chat.guides[0].button!.id, title: 'x' } }, timestamp };
+    await chat.post(button, { type: 'text', text: { body: 'a private word' }, timestamp });
+    expect(chat.stored().map(row => row.text)).toEqual([QUESTION]);
+    await chat.say('And at night?');
+    expect(chat.stored().map(row => row.text)).toEqual([QUESTION, 'And at night?']);
   });
   it('asks for the words once more when a photo or a very long text cannot travel in the button', async () => {
     const long = Array.from({ length: 300 }, (_, i) => String.fromCharCode(0xac00 + ((i * 7919) % 11000))).join('');
@@ -149,12 +163,24 @@ describe('a first message without the start words', () => {
     await chat.say('COCOTRIP SUPPORT START');
     expect(chat.guides).toMatchObject([{ text: GUIDE.ko.started }]);
     await chat.say(QUESTION);
+    expect(chat.replies[0]).toContain(AUTO_INTRO.en);
     expect(chat.replies).toHaveLength(1);
     expect(chat.guides).toHaveLength(1);
   });
 });
 
 describe('who hears what', () => {
+  it('says once that it is an AI and how to reach a person, in every language and without a robot', () => {
+    for (const words of Object.values(GUIDE)) {
+      expect(words.hello).toMatch(/CocoTrip.*AI/);
+      expect(words.hello).toContain('HUMAN');
+      expect(JSON.stringify(words)).not.toContain('🤖');
+      expect(words.ended).toMatch(/119[^]*112/);
+      // A second tap in an open chat moves no deadline, so no sentence promises 24 hours from now.
+      expect(`${words.agree}${words.agreeAgain}`).not.toMatch(/next 24|앞으로 24|今後24|接下来24/);
+    }
+    expect(GUIDE.ko.hello).toContain('CocoTrip AI 상담이에요');
+  });
   it('stays silent for STOP, a reaction, an excluded contact and an open chat', async () => {
     const chat = setup();
     await chat.say('STOP');
@@ -196,14 +222,19 @@ describe('who hears what', () => {
     const chat = setup();
     for (const text of ['Hi', 'Hello?', 'Anyone?', 'Hello']) await chat.say(text);
     expect(chat.alerts).toEqual([]);
-    await chat.say('I lost my son, he is gone');
-    expect(chat.guides).toHaveLength(5);
+    for (let i = 0; i < 4; i += 1) await chat.say(`Where is my driver? ${i}`);
+    // Two more for something urgent, and then only the operator hears of it: one guest must not use up the guides of the others.
+    expect(chat.guides).toHaveLength(6);
     expect(chat.guides[4].text).toContain('119 or 112 first');
-    expect(chat.alerts).toEqual([buildStartGuideAlert('urgent')]);
+    expect(chat.alerts).toEqual(['urgent', 'urgent', 'urgentAgain', 'urgentAgain'].map(buildStartGuideAlert));
   });
   it('and although the day is full: no guide, but the operator hears of it', async () => {
     const day = new Date(NOW + 9 * 3_600_000).toISOString().slice(0, 10);
-    const chat = setup({ seed: { [`whatsapp_auto_reply_counters/start-day-${day}`]: { count: 60 } } });
+    const nearly = setup({ seed: { [`whatsapp_auto_reply_counters/start-day-${day}`]: { count: 60 } } });
+    await nearly.say('There is a fire in the van'); // the last 20 are kept for this
+    expect(nearly.alerts).toEqual([buildStartGuideAlert('urgent')]);
+    FROM = String(Number(FROM) + 1);
+    const chat = setup({ seed: { [`whatsapp_auto_reply_counters/start-day-${day}`]: { count: 80 } } });
     await chat.say('There is a fire in the van');
     expect(chat.guides).toEqual([]);
     expect(chat.alerts).toEqual([buildStartGuideAlert('urgentUnsent')]);
@@ -214,24 +245,64 @@ describe('who hears what', () => {
     await chat.say(QUESTION, again);
     await chat.say(QUESTION, again);
     expect(chat.guides).toHaveLength(1);
+    const kept = JSON.stringify(chat.dump()['whatsapp_auto_reply_counters/start-guided']);
+    for (const secret of [again.id, FROM, QUESTION]) expect(kept).not.toContain(secret);
+    // Delivered once more beside a new message: only the new one is answered.
+    await chat.post({ type: 'text', text: { body: `${QUESTION} And how long does it take to Hongdae?` }, ...again }, { type: 'text', text: { body: 'Is it heated?' } });
+    expect(readStartButton({ type: 'interactive', interactive: { type: 'button_reply', button_reply: chat.guides[1].button } })).toEqual({ text: 'Is it heated?' });
   });
-  it('words and STOP in one delivery: the guest has ended it, so no guide, unless it is urgent', async () => {
-    for (const [text, guides] of [[QUESTION, 0], ['There is a fire in the van', 1]] as const) {
+  it('also when another instance gets it: two that start together send one guide, and the hash is gone after an hour', async () => {
+    const { db } = setup();
+    vi.resetModules();
+    const other = await import('../../api/_shared/whatsapp-start-guide.js');
+    const sent: string[] = [];
+    const message = { channel: 'whatsapp', accountId: '222', sender: FROM, providerMessageId: 'wamid.twice', kind: 'text', text: QUESTION, sourceAtMs: NOW };
+    const input = (at: number, ...unstarted: object[]) => ({ db, unstarted, started: [], now: () => at, notify: async () => ({ ok: true }), send: async (guide: Guide) => { sent.push(guide.text); return { status: 'provider_accepted' }; } });
+    await sendStartGuides(input(NOW + 1000, message) as never);
+    await other.sendStartGuides(input(NOW + 2000, message) as never);
+    expect(sent).toHaveLength(1);
+    await sendStartGuides(input(NOW + 3_700_000, { ...message, providerMessageId: 'wamid.later', sourceAtMs: NOW + 3_699_000 }) as never);
+    const { seen } = (db.__dump() as Record<string, { seen: object }>)['whatsapp_auto_reply_counters/start-guided'];
+    expect(Object.keys(seen)).toHaveLength(1);
+  });
+  it('words and STOP in one delivery: the guest has ended it, so no guide; something urgent hears whom to call, without a button', async () => {
+    for (const [text, guides] of [[QUESTION, 0], ['There is a fire in the van', 1], ['Where is my driver?', 1]] as const) {
       const chat = setup();
       const timestamp = String((chat.now() + 1000) / 1000);
       await chat.post({ type: 'text', text: { body: text }, timestamp }, { type: 'text', text: { body: 'STOP' }, timestamp });
       expect(chat.guides, text).toHaveLength(guides);
+      if (guides) {
+        expect(chat.guides[0]).toMatchObject({ text: GUIDE.en.ended });
+        expect(chat.guides[0].button).toBeUndefined();
+        expect(chat.alerts).toEqual([buildStartGuideAlert('urgentEnded')]);
+      }
       expect(chat.stored()).toEqual([]);
       FROM = String(Number(FROM) + 1);
     }
   });
-  it('"Hi" and "HUMAN" in one delivery: after the tap a person is asked for, and no AI reads it', async () => {
+  it('words from before a STOP get no guide when they arrive after it, and never travel in the button of a later question', async () => {
+    const chat = setup();
+    const before = String(chat.now() / 1000);
+    await chat.say('STOP');
+    await chat.say(QUESTION, { timestamp: before });
+    expect(chat.guides).toEqual([]);
+    chat.advance(60_000);
+    const at = (seconds: number) => String((chat.now() - seconds * 1000) / 1000);
+    await chat.post({ type: 'text', text: { body: 'a very long old question of the guest' }, timestamp: at(9) }, { type: 'text', text: { body: 'STOP' }, timestamp: at(6) }, { type: 'text', text: { body: 'New one?' }, timestamp: at(3) });
+    expect(chat.guides).toHaveLength(1);
+    expect(readStartButton({ type: 'interactive', interactive: { type: 'button_reply', button_reply: chat.guides[0].button } })).toEqual({ text: 'New one?' });
+  });
+  it('"Hi" and "HUMAN" in one delivery: after the tap a person is asked for, no AI picks an answer, and the bot stays silent from then on', async () => {
     const chat = setup();
     await chat.post({ type: 'text', text: { body: 'Hi' } }, { type: 'text', text: { body: 'HUMAN' } });
     await chat.tap(chat.guides[0].button!.id);
     expect(chat.prompts).toEqual([]);
     expect(chat.alerts).toHaveLength(1);
     expect(chat.alerts[0]).toContain('사람과 이야기하고 싶어 합니다');
+    expect(chat.replies).toHaveLength(1);
+    await chat.say(QUESTION);
+    expect(chat.replies).toHaveLength(1);
+    expect(chat.prompts).toEqual([]);
   });
   it('does not talk to another machine for ever, and stops at the day limit with an alert', async () => {
     const chat = setup();

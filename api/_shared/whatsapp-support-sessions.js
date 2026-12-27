@@ -9,7 +9,8 @@ export const START_FRESHNESS_MS = 120_000;
 /**
  * From this day on (Korea time) a first message without the start message opens the consultation by itself (operator 2026-12-27 "세 가지 모두 추천대로").
  * It is the day on which the privacy policy that says so takes effect: change both together, never this one alone.
- * After STOP, and for whoever the operator closed or excluded, only the start message or the button opens it again.
+ * After STOP, and for whoever the operator closed or excluded, only the start message or the button opens it again. In such a consultation nobody has agreed
+ * to words about health, a disability, a diet or a belief yet: they are not stored until the guest taps the button or sends the start message.
  */
 export const PLAIN_START_DATE = '2027-01-04';
 export const PLAIN_START_MS = Date.parse(`${PLAIN_START_DATE}T00:00:00+09:00`);
@@ -63,8 +64,11 @@ export function supportCommand(kind, text) {
 /** A tap on our own start button (whatsapp-start-button.js) is a START as well. It can carry the guest's question. */
 export const messageCommand = message => (message.start === true ? 'start' : supportCommand(message.kind, message.text));
 
-/** No reads/writes. A malformed existing session must be rejected by the caller, never reset. plainStart = the bot is there to answer and to tell the guest what is stored. */
-export function transitionSupportSession(current, message, { nowMs, plainStart = false }) {
+/**
+ * No reads/writes. A malformed existing session must be rejected by the caller, never reset.
+ * plainStart = the bot is there to answer and to tell the guest what is stored; sensitive = the message names health, a disability, a diet or a belief.
+ */
+export function transitionSupportSession(current, message, { nowMs, plainStart = false, sensitive = false }) {
   const result = { session: current, changed: false, allowMessage: false };
   const { sourceAtMs, accountId, sender, providerMessageId } = message;
   if (!safeTime(nowMs) || !nowMs || !safeTime(sourceAtMs) || !sourceAtMs || sourceAtMs > nowMs
@@ -81,12 +85,18 @@ export function transitionSupportSession(current, message, { nowMs, plainStart =
   }
   // Tapped while the chat is open already: only the question in the button counts.
   const open = Boolean(current && current.status === 'active' && sourceAtMs < current.expiresAtMs);
-  const plain = plainStart && command === 'message' && !OPENS_NOTHING.has(message.kind) && sourceAtMs >= PLAIN_START_MS
+  const plain = plainStart && !sensitive && command === 'message' && !OPENS_NOTHING.has(message.kind) && sourceAtMs >= PLAIN_START_MS
     && (!current || (current.status === 'active' && sourceAtMs >= current.expiresAtMs));
   const carries = plain || (message.start === true && Boolean(message.text));
+  const startId = plain ? `${PLAIN_START_ID}${providerMessageId}` : message.start === true ? `button:${providerMessageId}` : providerMessageId;
+  if (open && command === 'start' && startedPlain(current) && sourceAtMs > current.startedAtMs && nowMs < current.expiresAtMs) {
+    // The guest agrees now, in a chat that a plain message opened: from here on it is like any other. It ends when it would have ended.
+    const session = { ...current, lastStartMessageId: startId, updatedAtMs: nowMs };
+    return validateSupportSession(session, { accountId, sender, sessionId: sessionDocId(accountId, sender) })
+      ? { session, changed: true, agreed: true, allowMessage: Boolean(carries) } : result;
+  }
   if (plain || (command === 'start' && !(open && carries))) {
-    const startId = plain ? `${PLAIN_START_ID}${providerMessageId}` : message.start === true ? `button:${providerMessageId}` : providerMessageId;
-    // The question itself opens the chat (in the button or on its own), so the chat starts one millisecond before it.
+    // The question itself opens the chat (in the button or on its own), so the chat starts one millisecond before it. See consentAtMs below.
     const startedAtMs = plain || message.start === true ? sourceAtMs - 1 : sourceAtMs;
     if (nowMs - sourceAtMs > START_FRESHNESS_MS || (current && (sourceAtMs <= current.closedAtMs
       || startId === current.lastStartMessageId || open))) return result;
@@ -96,8 +106,11 @@ export function transitionSupportSession(current, message, { nowMs, plainStart =
     if (!validateSupportSession(session, { accountId, sender, sessionId: sessionDocId(accountId, sender) })) return result;
     return { session, changed: true, allowMessage: carries };
   }
+  if (open && command === 'message' && sensitive && startedPlain(current)) return result;
   // Meta timestamps have second precision: equality cannot prove text followed consent.
-  result.allowMessage = Boolean(current && current.status === 'active' && sourceAtMs > current.startedAtMs
+  // A tap started the chat one millisecond early for the sake of its own question, so for every other message the second of the tap is still too early.
+  const consentAtMs = current && !carries && current.lastStartMessageId.startsWith('button:') ? current.startedAtMs + 1 : current?.startedAtMs;
+  result.allowMessage = Boolean(current && current.status === 'active' && sourceAtMs > consentAtMs
     && sourceAtMs < current.expiresAtMs && nowMs < current.expiresAtMs);
   return result;
 }
