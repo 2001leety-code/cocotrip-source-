@@ -183,7 +183,8 @@ async function claim(input) {
     if (stop) return { stop, ids, today, full: turn.full, waiting: waiting.length, question: textOf(waiting), translatable };
     refs.forEach(({ ref }, index) => tx.set(ref, { count: used[index] + 1, updatedAtMs: nowMs }));
     return { stop: '', today, translatable, waiting: waiting.length, ids, personal, first: inSession === 0, lastLanguage: before.length ? before.at(-1).data.language : '',
-      question: asked, wantsPerson: waiting.some(row => WANTS_PERSON.test(texts.get(row.id) || '')),
+      question: asked, // "Hi" and "HUMAN" sent together come back from the start button as two lines of one text.
+      wantsPerson: waiting.some(row => [texts.get(row.id) || '', ...(texts.get(row.id) || '').split('\n')].some(line => WANTS_PERSON.test(line))),
       nonText: waiting.some(row => !texts.get(row.id).trim()),
       earlier: before.map(row => texts.get(row.id)),
       // A question can name an illness in one message and go on in the next: only the whole one was judged, so its parts stay out as well.
