@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useState, useSyncExternalStore } from 'react
 import type { ComponentType, ReactNode } from 'react';
 import type { User } from 'firebase/auth';
 import { useAuth } from '@/hooks/useAuth';
-import { closeControl, isControlClosed, lockMayBeOn, onControlLock } from '@/lib/controlLockState';
+import { closeControl, isAsking, isControlClosed, lockMayBeOn, onControlLock } from '@/lib/controlLockState';
 
 const ADMIN_EMAIL = (import.meta.env.VITE_ADMIN_EMAIL || '').trim().toLowerCase();
 
@@ -28,12 +28,15 @@ function LoadAgain() {
  */
 export function OwnerGuard({ user, children }: { user: User; children: ReactNode }) {
   const closed = useSyncExternalStore(onControlLock, isControlClosed, () => false);
+  const asking = useSyncExternalStore(onControlLock, isAsking, () => false);
+  const hidden = closed || asking;
   const [seen, setSeen] = useState(!closed);
   if (!closed && !seen) setSeen(true);
   return (
     <>
       <Suspense fallback={closed ? <div className="min-h-screen bg-[#1c1b19]" /> : null}><ControlLock user={user} /></Suspense>
-      {seen && <div style={closed ? { display: 'none' } : { display: 'contents' }} inert={closed}>{children}</div>}
+      {asking && !closed && <p role="status" className="flex min-h-screen items-center justify-center bg-[#1c1b19] p-6 text-center text-base text-[#f4efe7]">다시 확인하고 있어요.</p>}
+      {seen && <div style={hidden ? { display: 'none' } : { display: 'contents' }} inert={hidden}>{children}</div>}
     </>
   );
 }

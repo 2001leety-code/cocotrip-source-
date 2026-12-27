@@ -2,15 +2,13 @@
 import { signInWithCustomToken, type User } from 'firebase/auth';
 import { browserSupportsWebAuthn, startAuthentication, startRegistration, type PublicKeyCredentialCreationOptionsJSON, type PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
 import { auth } from '@/lib/firebase-auth';
-import { markOpened, openControl, rememberKeyHere, trustUntil } from '@/lib/controlLockState';
+import { markOpened, openControl, rememberKeyHere, nextAsk, steadyNow, trustFor } from '@/lib/controlLockState';
 
 export interface KeyDevice { id: string; name: string; kind: 'phone' | 'pc'; synced: boolean; createdAt: number; lastUsedAt: number }
 export interface KeyStatus {
   enabled: boolean; on?: boolean; open?: boolean; setup?: boolean; deviceCount?: number;
-  fresh?: boolean; here?: string; devices?: KeyDevice[]; codesLeft?: number;
+  leftMs?: number; fresh?: boolean; here?: string; devices?: KeyDevice[]; codesLeft?: number;
 }
-// 남은 시간을 모르는 옛 서버의 답. 서버가 닫는 12분보다 짧게 본다.
-const UNSAID_MS = 10 * 60_000;
 type Account = Pick<User, 'getIdToken'>;
 
 export class KeyTrouble extends Error {
@@ -44,17 +42,22 @@ export const keyTroubleText = (error: unknown) => {
 
 async function ask<T>(account: Account, body?: Record<string, unknown>): Promise<T> {
   let response: Response;
-  const askedAt = Date.now();
+  const askedAt = steadyNow();
+  const turn = nextAsk();
+  const signal = AbortSignal.timeout(15_000);
   try {
-    const token = await account.getIdToken();
+    const token = await Promise.race([account.getIdToken(), new Promise<never>((_, late) => { signal.addEventListener('abort', () => late(signal.reason)); })]);
     response = await fetch('/api/admin-keys', {
-      method: body ? 'POST' : 'GET', cache: 'no-store', signal: AbortSignal.timeout(15_000),
+      method: body ? 'POST' : 'GET', cache: 'no-store', signal,
       headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}),
     });
   } catch { throw new KeyTrouble(navigator.onLine === false ? 'OFFLINE' : 'UNAVAILABLE'); }
   const answer = await response.json().catch(() => null) as ({ ok?: boolean; code?: string; open?: boolean; leftMs?: number } & T) | null;
   if (!response.ok || !answer?.ok) throw new KeyTrouble(answer?.code || 'UNAVAILABLE');
-  if (Number.isFinite(answer.leftMs)) trustUntil(askedAt + Number(answer.leftMs)); else if (answer.open === true) trustUntil(askedAt + UNSAID_MS);
+  if (typeof answer.leftMs === 'number' && Number.isFinite(answer.leftMs)) {
+    if (answer.leftMs <= 0 && answer.open) return { ...answer, open: false }; // 답하는 사이에 끝났다
+    trustFor(answer.leftMs, askedAt, turn);
+  }
   return answer;
 }
 

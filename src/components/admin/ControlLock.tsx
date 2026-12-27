@@ -4,7 +4,7 @@ import type { User } from 'firebase/auth';
 import { ChevronLeft, ChevronRight, FileText, Fingerprint, MonitorSmartphone, TriangleAlert } from 'lucide-react';
 import { GoButton } from '@/components/glance/Feel';
 import { useBackCloses } from '@/hooks/useBackCloses';
-import { closeControl, freeControl, idleFor, isControlClosed, keyIsHere, knowLock, knownWithin, LOCK_MARK, lockIsAbsent, lockIsOn, lockMayBeOn, noteTouch, onControlLock, openedHere, rememberLock, setKeysReady, trustedOnce, trustIsOver, trustUntil } from '@/lib/controlLockState';
+import { closeControl, everTrusted, freeControl, idleFor, isAsking, isControlClosed, keyIsHere, knowLock, knownWithin, LOCK_MARK, lockIsAbsent, lockIsOn, lockMayBeOn, lockRound, noteTouch, onControlLock, openedHere, rememberLock, setAsking, setKeysReady, steadyNow, trustFor, trustIsOver, trustLeft } from '@/lib/controlLockState';
 import { closeOnServer, keyTroubleText, openWithCode, readKeyStatus, registerThisDevice, touchControl, unlockWithKey } from '@/lib/controlKeys';
 import { feelPresses } from '@/lib/pressFeel';
 import '@/styles/control-glance.css';
@@ -15,6 +15,7 @@ const AWAY_MS = 10 * 60_000;
 const TOUCH_MS = 3.5 * 60_000;
 const RECHECK_MS = 50_000;
 const LOOK_MS = 60_000;
+const EXTEND_UNDER_MS = 8 * 60_000; // 남은 시간이 이보다 짧으면 4분을 기다리지 않고 바로 이어 달라고 한다
 const ABSENT_MS = 5 * 60_000; // 기능이 없는 사이트에는 5분에 한 번만 묻는다. 창으로 돌아오면 바로 묻는다.
 const TOUCHES = ['pointerdown', 'keydown', 'wheel', 'touchmove'] as const;
 
@@ -23,7 +24,7 @@ feelPresses();
 
 /**
  * 지켜보는 일과 잠금 화면. 서버에 "켜져 있나, 열려 있나" 를 묻고, 10분 넘게 다른 데 갔다 오거나 서버가 닫았다고 하면 잠근다.
- * 서버가 말해 준 끝나는 때를 넘겼는데 다시 물어볼 수 없으면(인터넷이 끊김) 쓰는 중이어도 가린다.
+ * 서버가 말해 준 끝나는 때를 넘겼는데 다시 물어볼 수 없으면(인터넷이 끊김) 쓰는 중이어도 잠근다.
  * 꺼져 있으면 아무것도 그리지 않는다.
  */
 export function ControlLock({ user }: { user: User }) {
@@ -31,33 +32,44 @@ export function ControlLock({ user }: { user: User }) {
 
   useEffect(() => {
     let live = true;
-    if (!trustedOnce()) trustUntil(Date.now() + AWAY_MS); // 첫 답을 못 들은 채로는 10분까지만
-    let touched = Date.now(); // 서버에 마지막으로 이어 달라고 한 때
+    if (!everTrusted() && !isControlClosed()) trustFor(AWAY_MS, steadyNow(), 0); // 첫 답을 못 들은 채로는 10분까지만
+    let touched = steadyNow(); // 서버에 마지막으로 이어 달라고 한 때
+    const extend = async () => {
+      const round = lockRound();
+      touched = steadyNow();
+      const answer = await touchControl(user).catch(() => null); // 한 번 놓쳐도 서버에는 여유가 있다
+      if (live && answer && !answer.open && round === lockRound()) closeControl();
+    };
     const check = async (wait = RECHECK_MS) => {
       if (knownWithin(wait)) return;
-      const before = isControlClosed();
+      const round = lockRound();
       try {
         const status = await readKeyStatus(user);
         // 묻는 사이에 지문으로 열었거나 잠갔으면 옛 답이다
-        if (!live || before !== isControlClosed()) return;
+        if (!live || round !== lockRound()) return;
         const on = status.enabled && status.on === true;
         knowLock(on, status.enabled);
         setKeysReady(status.enabled);
         if (!on) freeControl(); else if (!status.open || !openedHere()) closeControl(); else rememberLock();
-      } catch {
-        // 못 물었으면 지금 모습 그대로. 다만 서버가 말해 준 때를 넘겼으면 가린다
-        if (live && !isControlClosed() && lockMayBeOn() && trustIsOver()) closeControl();
-      }
+        if (on && !isControlClosed() && trustLeft() < EXTEND_UNDER_MS && idleFor() <= AWAY_MS) await extend();
+      } catch { /* 못 물었으면 지금 모습 그대로. 때가 지났으면 renew 가 잠근다 */ }
     };
+    // 서버가 말해 준 때가 됐다. 가린 채로 묻는다: 다른 창에서 이어 두었으면 쓰던 화면 그대로 돌아오고, 못 물으면 잠근다.
+    const renew = async () => {
+      if (isAsking()) return;
+      setAsking(true);
+      await check(0);
+      if (live && !isControlClosed() && lockMayBeOn() && trustIsOver()) closeControl();
+      setAsking(false);
+    };
+    const isDue = () => document.visibilityState === 'visible' && !isControlClosed() && lockMayBeOn() && trustIsOver();
     // 1분마다, 그리고 창으로 돌아올 때. 인터넷이 끊겨도 안 만진 지 10분이면 가린다.
     const look = (ticking = false) => {
       if (document.visibilityState !== 'visible') return;
       if (!isControlClosed() && lockMayBeOn() && idleFor() > AWAY_MS) { closeControl(); closeOnServer(user).catch(() => { /* 서버는 12분이면 스스로 닫는다 */ }); return; }
-      if (!isControlClosed() && lockMayBeOn() && trustIsOver()) { void check(0); return; } // 다른 창에서 이어 두었을 수 있으니 먼저 묻는다
+      if (isDue()) { void renew(); return; }
       if (isControlClosed() || !lockIsOn()) { void check(lockIsAbsent() ? (ticking ? ABSENT_MS : 0) : RECHECK_MS); return; } // 다른 기기에서 켜거나 껐을 수 있다
-      if (Date.now() - touched < TOUCH_MS) return;
-      touched = Date.now();
-      touchControl(user).then((answer) => { if (live && !answer.open) closeControl(); }, () => { /* 한 번 놓쳐도 서버에는 여유가 있다 */ });
+      if (steadyNow() - touched >= TOUCH_MS || (trustLeft() < EXTEND_UNDER_MS && steadyNow() - touched >= RECHECK_MS)) void extend();
     };
     // 잠긴 화면을 만진 것은 일한 것으로 치지 않는다. 10분이 지난 뒤의 첫 손길은 이어 주지 않고 잠근다.
     const touch = () => {
@@ -66,6 +78,7 @@ export function ControlLock({ user }: { user: User }) {
     };
     void check();
     const timer = window.setInterval(() => look(true), LOOK_MS);
+    const due = window.setInterval(() => { if (isDue()) void renew(); }, 1_000);
     const back = () => look();
     // 같은 브라우저의 다른 창에서 켜거나 껐다. 켠 것이면 답을 기다리지 않고 가린다.
     const heard = (event: StorageEvent) => { if (event.key !== LOCK_MARK) return; if (event.newValue === '1' && !lockIsOn()) closeControl(); void check(0); };
@@ -73,7 +86,7 @@ export function ControlLock({ user }: { user: User }) {
     window.addEventListener('storage', heard);
     TOUCHES.forEach((name) => window.addEventListener(name, touch, { passive: true, capture: true }));
     return () => {
-      live = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', back); window.removeEventListener('storage', heard);
+      live = false; setAsking(false); window.clearInterval(timer); window.clearInterval(due); document.removeEventListener('visibilitychange', back); window.removeEventListener('storage', heard);
       TOUCHES.forEach((name) => window.removeEventListener(name, touch, { capture: true }));
     };
   }, [user]);

@@ -178,11 +178,13 @@ export function createControlKeys({ db, env = process.env, now = Date.now, mintT
     async status(owner) {
       if (!controlLockEnabled(env)) return { enabled: false };
       const [on, open, devices] = await Promise.all([readLockOn(db), current(owner), allDevices()]);
-      const base = { enabled: true, on, open: Boolean(open), setup: setupIsOpen(env, now()), deviceCount: devices.length };
+      const base = { enabled: true, on, open: false, setup: setupIsOpen(env, now()), deviceCount: devices.length };
       if (!open) return base;
       const recovery = (await lock('recovery').get()).data();
+      const leftMs = leftOf(open.until);
+      if (!leftMs) return base; // 읽는 사이에 끝났다
       return {
-        ...base, fresh: mayRecover(open), until: open.until, leftMs: leftOf(open.until), here: open.deviceId,
+        ...base, open: true, fresh: mayRecover(open), until: open.until, leftMs, here: open.deviceId,
         devices: devices.sort((a, b) => a.createdAt - b.createdAt).map(({ id, name, kind, synced, createdAt, lastUsedAt }) => ({ id, name, kind, synced: synced === true, createdAt, lastUsedAt })),
         codesLeft: (recovery?.codes || []).filter(isLeft).length,
       };
@@ -287,7 +289,8 @@ export function createControlKeys({ db, env = process.env, now = Date.now, mintT
         if (!snap.exists || !sessionIsOpen(row, owner.uid, now())) return { open: false };
         const until = Math.min(now() + IDLE_MS, row.hardUntil);
         tx.set(session(id), { ...row, until });
-        return { open: until > now(), until, leftMs: leftOf(until) };
+        const leftMs = leftOf(until);
+        return { open: leftMs > 0, until, leftMs };
       });
     },
 
@@ -359,7 +362,7 @@ export function createControlKeys({ db, env = process.env, now = Date.now, mintT
         if (misses) await tell(`🚨 누가 Control의 비상 번호를 ${misses}번 틀렸어요.\n직접 하신 것이 아니면 구글 비밀번호를 바꿔 주세요.`);
         fail(400, got.error);
       }
-      await tell(`🚨 비상 번호로 Control을 열었어요. ${got.left ? `남은 번호는 ${got.left}개예요.` : '마지막 번호예요. 기기를 등록하거나 번호를 새로 만들 때까지만 다시 쓸 수 있어요.'}\n직접 하신 것이 아니면 구글 비밀번호를 바꾸고, 전체 메뉴의 "들어올 수 있는 기기"를 확인해 주세요.`);
+      await tell(`🚨 비상 번호로 Control을 열었어요. ${got.left ? `남은 번호는 ${got.left}개예요.` : '마지막 번호예요. 기기를 등록하거나 새로 만든 번호를 확인할 때까지만 다시 쓸 수 있어요.'}\n직접 하신 것이 아니면 구글 비밀번호를 바꾸고, 전체 메뉴의 "들어올 수 있는 기기"를 확인해 주세요.`);
       return { until: got.row.until, leftMs: leftOf(got.row.until), left: got.left, ...(got.plan.isNew ? { customToken } : {}) };
     },
 
