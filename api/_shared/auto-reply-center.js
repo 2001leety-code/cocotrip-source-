@@ -120,13 +120,23 @@ const ON_THE_SPOT = new RegExp([
 ].join('|'), 'imu');
 // A sentence can come in two messages, so it is read across the line break as well.
 const onTheSpot = text => ON_THE_SPOT.test(plain(`${text || ''}\n${joined(text)}`));
-export const isOnTheDay = text => TODAY.test(plain(text)) || onTheSpot(text);
+// Somebody who is gone, a threat, a fire, a theft: a person hears of the message, whatever the model picked, and the guest reads after the answer that our team
+// looks at it and to call 119 or 112 first. No answer is taken away, so it may be generous: a lost umbrella rings once too. A plain "can you help me?" does not.
+const IN_TROUBLE = new RegExp([
+  "\\b(?:missing|lost|disappeared|vanished|kidnap\\w*|knife|gun|weapon|threat\\w*|attack\\w*|assault\\w*|robbed|robbery|stolen|stole|harass\\w*|stalk\\w*|police|unsafe|in danger|scared|afraid|frightened|terrified|strangers?|evacuat\\w*)\\b|(?<!\\b(?:i|we|you|he|she|they|to|not|no|don't|anyone|people|and|or|husband|wife|father|friends?) )\\bsmoke\\b(?!-| ?free)|\\bopen (?:my|our) door|(?:^|[.!?,\\n]) ?(?:please )?help(?: me| us)?(?: please)? ?(?:[!.,]|$)|\\bfires?\\b(?! ?(?:works?|place|show|pit))|\\b(?:is|are|keeps?) following (?:us|me)\\b|(?:can ?not|can'?t|could ?n[o']?t) find (?:my|our|him|her|them)\\b",
+  '사라졌|사라지[셨시]|없어졌|없어지[셨시]|실종|잃어버|안 ?보여|납치|흉기|칼(?!국수|로리|제비|칼)|위협|협박|무서워|무섭|폭행|낯선|때려|때렸|쫓아|따라(?:와|오[고는])|훔쳐|도둑|소매치기|경찰|(?<!문)화재|불이? ?(?:났|나[고서요]|나는 ?(?:중|것)|붙었|붙어)|연기가 ?(?:나|났|자욱|보|들어|가득)|대피|살려',
+  'はぐれ|いなくな|行方不明|迷子|見つから|誘拐|ナイフ|刃物|包丁|脅[さしかす迫]|襲われ|殴|盗まれ|スリに|つけられ|ついて(?:くる|きて|きます)|怖[いく]|知らない人|警察|火事|火災|燃えて|煙が|避難|助けて',
+  '走散|走丢|走丟|走失|失踪|失蹤|不见了|不見了|找不到|绑架|綁架|(?<!剪)刀|威胁|威脅|抢劫|搶劫|被抢|被搶|被偷|小偷|扒手|跟踪|跟蹤|跟着我们|跟著我們|打人|疏散|害怕|陌生|警察|报警|報警|着火|起火(?!锅|鍋)|失火|火灾|火災|冒烟|冒煙|救命',
+].join('|'), 'iu');
+const inTrouble = text => IN_TROUBLE.test(plain(`${text || ''}\n${joined(text)}`));
+export const isOnTheDay = text => TODAY.test(plain(text)) || onTheSpot(text) || inTrouble(text);
 // Names the driver, the van or the place where they meet. Few words and no wording: beside a hand-over or a mere greeting that is enough to ring.
 const DRIVER_OR_PLACE = /\b(?:driver|van|minivan|car|bus|guide|pick(?:ed|ing)?[- ]?up|lobby|exit|gate|arrivals?)\b|기사|가이드|차량|차[가는를도]|버스|픽업|로비|출구|ドライバー|運転手|ガイド|車|バス|迎え|ロビー|出口|司机|司機|师傅|師傅|导游|導遊|车|車|接机|接機|大堂|大厅|大廳/iu;
 export const namesDriverOrPlace = text => DRIVER_OR_PLACE.test(plain(text));
 // For the wording only (ON_THE_SPOT_REST). A late flight, another day or a plan: that guest reads the usual hand-over with the whole cancellation rule.
 const NOT_YET = /\bbook|\bplan|예약|일정|플래너|予約|预订|預訂|预约|預約|安排|\btomorrow\b|\bday after\b|\bnext (?:day|week|month)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\bflights?\b|\bplane\b|\btrain\b|\bferry\b|\bmiss(?:ed)?\b|make it|내일|모레|다음 ?(?:주|달|날)|[월화수목금토일]요일|비행기|항공|연착|결항|기차|ktx|놓쳤|못 ?(?:가|갈|갑|타|탈)|明日|明後日|あさって|来週|翌日|曜日|飛行機|フライト|便|電車|列車|乗り遅れ|行けな|明天|后天|後天|下周|下週|周[一二三四五六日]|星期|飞机|飛機|航班|火车|火車|高铁|高鐵|错过|錯過|去不了|赶不上|趕不上/iu;
-const waitsForTheDriver = text => onTheSpot(text) && namesDriverOrPlace(text) && !NOT_YET.test(plain(text));
+export const mayWaitForTheDriver = text => onTheSpot(text) && namesDriverOrPlace(text);
+export const waitsForTheDriver = text => mayWaitForTheDriver(text) && !NOT_YET.test(plain(text));
 // Only thanks: nothing is left when the words of thanks are taken out. So whatever stands beside them, in any wording, reaches a person:
 // "We need the van for two more hours tonight, thanks".
 const THANKS = /\bthank|\bthx\b|감사|고마|고맙|ありがと|感謝|谢|謝/iu;
@@ -146,7 +156,7 @@ async function askManual({ question, personal, earlier, earlierForAi, today = fa
       generationConfig: { temperature: 0, maxOutputTokens: 200, thinkingConfig: { thinkingBudget: 0 } } });
     const result = await model.generateContent(buildChatInput(withoutContacts(question), past));
     recordUsage(model, result);
-    const fromChoice = raw => composeChatReply({ raw, entries, customerText: question, earlier, onTheSpot: waitsForTheDriver(question) });
+    const fromChoice = raw => composeChatReply({ raw, entries, customerText: question, earlier, onTheSpot: waitsForTheDriver(question), maybeWaiting: mayWaitForTheDriver(question) });
     const raw = finishedModelText(result);
     let answer = fromChoice(raw);
     // Without the model's own word on money the answer would tell about wrong charges and the shop's tax as well.

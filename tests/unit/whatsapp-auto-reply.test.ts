@@ -754,6 +754,24 @@ describe('what a person must decide', () => {
     expect(context.rows().map(row => row.reason)).toEqual(['change', 'change']);
     expect(context.alerts).toHaveLength(2);
   });
+  it.each([
+    ['아이가 갑자기 사라졌어요 어떡해요', 'ko'], ['someone in the car behind us is threatening us', 'en'], ['술 취한 사람이 저희를 위협해요', 'ko'], ['호텔에 화재가 났어요', 'ko'], ['호텔에 불이 나서 대피 중이에요', 'ko'], ['호텔에서 연기가 나요', 'ko'], ['Please help us!', 'en'],
+    ['There is smoke in the van.', 'en'], ['낯선 남자가 계속 따라오고 있어요. 무서워요.', 'ko'], ['Help me, someone is trying to open my door!', 'en'], ['I am scared, a man is outside my room', 'en'],
+    ['怖いです。知らない人がいます', 'ja'], ['我很害怕，有陌生人', 'zh'],
+    ['明洞で娘とはぐれました', 'ja'], ['ナイフを持った人がいます', 'ja'], ['有人拿刀威胁我们', 'zh'], ['酒店起火了', 'zh'],
+  ])('somebody gone, a threat or a fire rings whatever the model picked: %s', async (text, lang) => {
+    for (const raw of [pick('answer', lang, 'CAR-8'), pick('hello', lang, 'none'), pick('thanks', lang, 'none'), pick('handoff', lang, 'none')]) {
+      const context = setup({ model: raw });
+      await context.ask(text);
+      expect(context.alerts, raw).toHaveLength(1);
+      expect(context.rows()[0]).toMatchObject({ needsStaff: true });
+    }
+  });
+  it.each([['명동에서 칼국수 먹을 수 있나요?', 'ko'], ['문화재가 많은 곳도 가나요?', 'ko'], ['Can we see fireworks on the tour?', 'en'], ['Can you help me? Is there WiFi in the van?', 'en'], ['Can I smoke in the van?', 'en'], ['Is it allowed to smoke in the van?', 'en'], ['我们想一起火锅', 'zh']])('and an ordinary question does not: %s', async (text, lang) => {
+    const context = setup({ model: pick('answer', lang, 'CAR-8') });
+    await context.ask(text);
+    expect(context.alerts).toEqual([]);
+  });
   it('a late pickup rings although another question rang two minutes ago', async () => {
     const context = setup({ model: pick('handoff', 'en', 'none') });
     await context.ask('Do you have a student discount?');
