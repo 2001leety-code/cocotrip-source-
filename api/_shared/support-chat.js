@@ -382,13 +382,14 @@ export const namesPersonalMatter = value => {
 export const soundsHurt = (value, earlier = []) => maybeUnwell(value, earlier.filter(text => typeof text === 'string'));
 /**
  * The answer to such a message without an AI: the hand-over, 119 and 112 first, and the entry about food (FOOD-2) or wheelchairs (CAR-6) when its word is there.
+ * In the short words a price that this very message asks for stands there too; it says nothing about the body or the food.
  * FOOD-2 is part of the hand-over on purpose, not an answer to the question: it says that our team checks the food together with the guest and that we cannot
  * promise that a restaurant is certified or suitable. No other entry, no price and no menu goes to such a message, and our team is always told.
  */
 export function personalMatterReply({ customerText, earlier = [], ...more }) {
   const text = String(customerText || '');
   const ids = /wheel ?chair|휠체어|車椅子|車いす|轮椅|輪椅/i.test(text) ? 'CAR-6' : 'none';
-  return composeChatReply({ raw: `CHECK | status=partial | lang=${customerLanguage(text.slice(0, 4000))} | money=no | entries=${ids}`, entries: loadChatEntries(), customerText: text, earlier, ...more, unread: true });
+  return composeChatReply({ raw: `CHECK | status=partial | lang=${customerLanguage(text.slice(0, 4000))} | money=no | entries=${ids}`, entries: loadChatEntries(), customerText: text, earlier, ...more, unread: true, personal: true });
 }
 
 /** The customer's former messages: the page sends them, so anything that is not text is dropped. */
@@ -416,12 +417,13 @@ export function chatFailureReply(language, customerText = '', earlier = [], { sh
  * @param {{ raw: string, entries: Array<{id: string, en: string, ko: string, ja: string, zh: string}>, customerText: string, earlier?: string[], onTheSpot?: boolean, maybeWaiting?: boolean }} input
  *   earlier = the customer's former messages, read only to put an allergy and the food together; onTheSpot = the guest most likely stands there now and waits for the driver;
  *   maybeWaiting = the same words, also beside "booked", a flight or another day: only sentences with an "if" follow from it;
+ *   personal = words about a body, a diet or a belief, ill = the first of these: 119 and 112 stand under it; inDanger = a threat, a fire, a missing person: nobody reads an answer before 119 and 112;
  *   short = the few words of a messenger (support-chat-short.js); there unread = no AI read this message, told = 'now' when it is about today, 'quiet' when staff is told although nothing is left to answer
  * @returns {{ reply: string, korean: string, undelivered: string, undeliveredKorean: string, escalate: boolean, language: string, note: string, entries: string[], gap: boolean }}
  *   korean = the same reply in Korean for the operator; note = why it was handed over; entries = the ids the model picked;
  *   gap = the manual did not answer all of it (listed for the operator: manual-gaps.js)
  */
-export function composeChatReply({ raw, entries, customerText, earlier = [], onTheSpot = false, maybeWaiting = false, maybeUrgent = false, short = false, unread = false, told = '' }) {
+export function composeChatReply({ raw, entries, customerText, earlier = [], onTheSpot = false, maybeWaiting = false, maybeUrgent = false, short = false, unread = false, told = '', personal = false, ill = false, inDanger = false }) {
   const text = String(customerText || '');
   const choice = parseChatChoice(raw);
   const language = choice && LANGUAGES.includes(choice.lang) ? choice.lang : customerLanguage(text.slice(0, 4000));
@@ -481,20 +483,22 @@ export function composeChatReply({ raw, entries, customerText, earlier = [], onT
   // The same under every other hand-over. The sentence begins with "if", so it is also true for a guest who only plans.
   const handOver = blocks.findIndex(block => block === HANDOFF_REPLY || block === CHAT_REST);
   if (!danger && here && handOver !== -1) blocks.splice(handOver + 1, 0, DRIVER_IF_WAITING);
-  const staff = whole || urgent || changes || back || tax || partial || danger || givenMoney || kept.some(id => NEEDS_STAFF.has(id));
+  // The judgement above is the same for both. Only the words differ: support-chat-short.js says why.
+  // In the short words a line about money or about "back" needs more than one word of a list, when a model has read the message and hears nothing of the kind.
+  // The team is told all the same: staff above does not look at this.
+  /** Entries that the model picked and the short words had no room for: nobody else would hear that they are missing. */
+  const dropped = [];
+  const heard = !choice || unread || choice.money !== 'no';
+  const rest = !known || choice.status !== 'answer' || (dietary && !ids.includes(FOOD_ENTRY));
+  const words = short ? shortBlocks({ text, earlier: said(earlier), language, ids, unwell, urgent, waiting: waiting && !danger, here, changes, back: back && (heard || Boolean(choice?.ids.includes(LOST_ENTRY))), givenMoney: givenMoney && heard && (!tax || GAVE_MONEY.test(text.replace(TAX_REFUND, ' '))), partial: rest, unread, unjudged: !choice, personal, ill, inDanger, dropped, entry: id => byId.get(id), told,
+    danger: danger ? EMERGENCY_BLOCK : null, tax: tax ? byId.get(TAX_ENTRY) : null, lost: (choice?.ids.includes(LOST_ENTRY) && byId.get(LOST_ENTRY)) || null, refundDays: (ids.includes('CXL-3') && byId.get('CXL-3')) || null,
+    kept: kept.map(id => byId.get(id)), quote, cancels: ids.some(id => id.startsWith('CXL-')) || CANCEL_WORDS.test(text) || REFUND_WORDS.test(text.replace(TAX_REFUND, ' ')), moves: ids.some(id => id.startsWith('CHG-')) || CHANGE_WORDS.test(text),
+    driver: DRIVER_IF_WAITING, driverIfSafe: DRIVER_IF_SAFE, team: block => TEAM.en.test(block.en) }) : blocks;
+  const staff = dropped.length > 0 || whole || urgent || changes || back || tax || partial || danger || givenMoney || kept.some(id => NEEDS_STAFF.has(id));
   const shown = [...(tax && !changes ? [TAX_ENTRY] : []), ...kept];
   const why = !choice ? 'AI 답 형식이 맞지 않아 넘김' : !known ? '매뉴얼에 없는 번호를 골라 넘김' : danger ? '아프거나 다쳤을 수 있음' : urgent ? '급한 일일 수 있음(불·실종·위협)'
     : changes ? '취소·변경·환불 문의' : quote ? '가격·예약 문의' : whole ? '매뉴얼에 답이 없음' : '담당자 확인이 필요한 답';
   // A gap = the manual had no answer for all or a part of it. Emergencies, changes, "give it back" and prices have their own fixed answer.
-  const gap = !danger && !urgent && !changes && !back && !quote && known && (whole || choice.status === 'partial');
-  // The judgement above is the same for both. Only the words differ: support-chat-short.js says why.
-  // In the short words a line about money or about "back" needs more than one word of a list, when a model has read the message and hears nothing of the kind.
-  // The team is told all the same: staff above does not look at this.
-  const heard = !choice || unread || choice.money !== 'no';
-  const rest = !known || choice.status !== 'answer' || (dietary && !ids.includes(FOOD_ENTRY));
-  const words = short ? shortBlocks({ text, earlier: said(earlier), language, ids, unwell, urgent, waiting: waiting && !danger, here, changes, back: back && (heard || Boolean(choice?.ids.includes(LOST_ENTRY))), givenMoney: givenMoney && heard && (!tax || GAVE_MONEY.test(text.replace(TAX_REFUND, ' '))), partial: rest, unread, unjudged: !choice, entry: id => byId.get(id), told,
-    danger: danger ? EMERGENCY_BLOCK : null, tax: tax ? byId.get(TAX_ENTRY) : null, lost: (choice?.ids.includes(LOST_ENTRY) && byId.get(LOST_ENTRY)) || null, refundDays: (ids.includes('CXL-3') && byId.get('CXL-3')) || null,
-    kept: kept.map(id => byId.get(id)), quote, cancels: ids.some(id => id.startsWith('CXL-')) || CANCEL_WORDS.test(text) || REFUND_WORDS.test(text.replace(TAX_REFUND, ' ')), moves: ids.some(id => id.startsWith('CHG-')) || CHANGE_WORDS.test(text),
-    driver: DRIVER_IF_WAITING, driverIfSafe: DRIVER_IF_SAFE, team: block => TEAM.en.test(block.en) }) : blocks;
+  const gap = !danger && !urgent && !changes && !back && !quote && known && (whole || dropped.length > 0 || choice.status === 'partial');
   return answerFrom(words, language, staff, staff ? `${why}${shown.length ? `: ${shown.join(', ')}` : ''}` : '', known ? ids : [], gap, short);
 }

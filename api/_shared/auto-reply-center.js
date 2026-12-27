@@ -102,6 +102,14 @@ const LIMIT = /n't\b|\b(?:not|can ?not|cant|dont|never|no|without|avoid|only|exc
 const plain = text => String(text || '').normalize('NFKC').replace(/[\u2018\u2019\u0060]/g, "'");
 export const namesCare = text => namesPersonalMatter(text) || (EATING.test(plain(text)) && LIMIT.test(plain(text))) || CARE_MORE.test(plain(`${text || ''}\n${joined(text)}`));
 
+// Which of these are about a body, and not only about food, a belief or a wheelchair: 119 and 112 stand under the hand-over, because no AI has read the message.
+const FOOD_ONLY = new RegExp([
+  "\\b(?:can ?not|can'?t|must ?n[o']?t|should ?n[o']?t|could ?n[o']?t|do(?:es)? ?n[o']?t|unable to|not able to|not allowed to|never|avoids?) (?:to )?(?:have|drink|digest|tolerate|touch)\\b|\\bmilk\\b|\\bdairy\\b|\\bnuts?\\b|\\bfasting\\b",
+  '못 ?(?:마|드[세시셔십실])|(?:마실|먹을|드실) 수 ?(?:가|는)? ?없|(?:먹으|마시|드시)면 ?안|안 ?(?:맞는|받는) ?음식|우유|유당|견과|금식', '飲めな|飲めませ|食べては|苦手|牛乳|乳製品|断食', '不耐|不能喝|喝不了|不能碰|忌口|戒口|牛奶|乳制品|乳製品|坚果|堅果',
+].join('|'), 'giu');
+const MEDICAL = /\bmedic(?:ine|ation|al)|\binsulin|\bepilep|\bdisease|\bsurgery|\bhospital|\bdoctor|\bdialysis|\bcancer\b|약(?:을|이) ?(?:먹|있|필요)|의료|질병|질환|수술|병원|의사 ?선생|투석|インスリン|薬を|服薬|持病|病気|手術|病院|透析|胰岛素|吃药|吃藥|服药|疾病|手术|手術|医院|醫院|透析/iu;
+export const soundsIll = text => { const rest = plain(`${text || ''}\n${joined(text)}`).replace(FOOD_ONLY, ' '); return CARE_MORE.test(rest) || MEDICAL.test(rest); };
+
 // ── 오늘 일 ──
 // Real AI, two runs of 154 invented questions (2026-12-27): "We want to keep the van 2 more hours tonight, is that ok?" and "Has the driver arrived? We are at T2"
 // got the right entry, but in one of the two runs the model called that a whole answer, so nobody was told. Whether a person hears of such a message does not
@@ -130,12 +138,31 @@ const IN_TROUBLE = new RegExp([
 ].join('|'), 'iu');
 /** The chat of the site asks it too (2026-12-27): there every message reaches Telegram, but the urgent mark and 119 hung on the entry that the model picked. */
 export const inTrouble = text => IN_TROUBLE.test(plain(`${text || ''}\n${joined(text)}`));
+// A person of the group. Beside "missing" it is no lost umbrella.
+const FAMILY = "\\b(?:daughters?|sons?|child(?:ren)?|kids?|bab(?:y|ies)|toddlers?|husband|wife|mothers?|fathers?|moms?|mums?|dads?|parents?|grand\\w+|brothers?|sisters?|friends?|boy|girl|nephew|niece|aunt|uncle)\\b"
+  + '|아이(?!디|패|폰|스)|애가|딸|아들|아기|남편|아내|어머니|엄마|아버지|아빠|부모님|할머니|할아버지|동생|언니|오빠|누나|형이|친구|일행|조카'
+  + '|娘|息子|子供|子ども|こども|赤ちゃん|夫|妻|母|父|祖母|祖父|おばあ|おじい|友達|友人|弟|妹|兄|姉|女儿|女兒|儿子|兒子|孩子|小孩|宝宝|寶寶|老公|老婆|丈夫|妈妈|媽媽|爸爸|奶奶|爷爷|爺爺|朋友|同伴';
+const GONE = /\b(?:missing|lost|disappeared|vanished|gone|separated)\b|(?:can ?not|can'?t|could ?n[o']?t|unable to) (?:find|see|reach)|사라[졌지]|없어[졌지]|실종|잃어버|안 ?보[여이]|못 ?찾|はぐれ|いなくな|行方不明|迷子|見つから|見つかりませ|見当たら|走散|走丢|走丟|走失|失踪|失蹤|不见了|不見了|找不到|没看到|沒看到/iu;
 // "We can't find our driver" has the words of a missing child. Only when nothing else in the message has them, it is a guest who waits: no 119 there.
+const NO_DRIVER_EN = "(?:can ?not|can'?t|could ?n[o']?t) find (?:our|my|the|any) (?:\\w+ )?(?:driver|van|car|vehicle|guide|bus|exit|meeting (?:place|point))";
 const NO_DRIVER = new RegExp([
-  "(?:can ?not|can'?t|could ?n[o']?t) find (?:our|my|the|any) (?:\\w+ )?(?:driver|van|car|vehicle|guide|bus|exit|meeting (?:place|point))|(?:driver|van|car|guide)(?: is| was)? (?:missing|lost)",
-  '(?:기사님?|차량?|버스|가이드님?|출구)(?:은|는|이|가|을|를|도)? ?(?:계속 ?|아직 ?|아직도 ?)?안 ?보여', '(?:ドライバー|運転手|車|ガイド|バス|出口)(?:さん)?(?:が|は|も)? ?(?:見つから|見つかりませ)', '找不到.{0,6}(?:司机|司機|师傅|師傅|车|車|导游|導遊|出口)|(?:司机|司機|车|車).{0,4}找不到',
+  `${NO_DRIVER_EN}|(?:driver|van|car|guide)(?: is| was)? (?:missing|lost)`,
+  '(?:기사님?|차량?|버스|가이드님?|출구)(?:은|는|이|가|을|를|도)? ?(?:계속 ?|아직 ?|아직도 ?)?안 ?보여', '(?:ドライバー|運転手|車|ガイド|バス|出口)(?:さん)?(?:が|は|も)? ?(?:見つから|見つかりませ)',
+  '找不到(?:我们的?|我們的?|我的|那个|那個)?(?:司机|司機|师傅|師傅|车|車|导游|導遊|出口)|(?:司机|司機|车|車)(?:也|都|还|還|一直)*找不到',
 ].join('|'), 'giu');
-const onlyTheDriverIsMissing = text => { const rest = plain(`${text || ''}\n${joined(text)}`).replace(NO_DRIVER, ' '); return !IN_TROUBLE.test(rest); };
+// "... my driver or my daughter": the second one hangs on the same "can't find".
+const AND_A_PERSON = new RegExp(`${NO_DRIVER_EN}\\s*(?:,|or|and|nor)+\\s*(?:(?:my|our|the|any of my) )?(?:\\w+ )?(?:${FAMILY})`, 'iu');
+const withoutTheDriver = text => plain(`${text || ''}\n${joined(text)}`).replace(NO_DRIVER, ' ');
+const aPersonIsGone = text => { const rest = withoutTheDriver(text); return (GONE.test(rest) && new RegExp(FAMILY, 'iu').test(rest)) || AND_A_PERSON.test(plain(joined(text))); };
+const onlyTheDriverIsMissing = text => !IN_TROUBLE.test(withoutTheDriver(text)) && !aPersonIsGone(text);
+// Words that no lost umbrella has. Here nothing stands above 119 and 112, whatever entry the model picked.
+const DANGER_WORDS = new RegExp([
+  "\\b(?:kidnap\\w*|knife|gun|weapon|threat\\w*|attack\\w*|assault\\w*|robbed|robbery|harass\\w*|stalk\\w*|in danger|evacuat\\w*)\\b|\\bfires?\\b(?! ?(?:works?|place|show|pit))|\\bsparks?\\b(?=,? (?:and|from|in|under|coming)\\b)|\\b(?:is|are|keeps?) following (?:us|me)\\b|smoke (?:is |coming|from|in the)",
+  '납치|흉기|칼(?!국수|로리|제비|칼)|위협|협박|폭행|때려|때렸|쫓아|(?<!문)화재|불이? ?(?:났|나[고서요]|나는 ?(?:중|것)|붙었|붙어)|연기가 ?(?:나|났|자욱|들어|가득)|대피|살려',
+  '誘拐|ナイフ|刃物|包丁|脅[さしかす迫]|襲われ|殴|つけられ|火事|火災|燃えて|煙が|避難|助けて', '绑架|綁架|(?<!剪)刀|威胁|威脅|抢劫|搶劫|被抢|被搶|跟踪|跟蹤|跟着我们|跟著我們|打人|疏散|着火|起火(?!锅|鍋)|失火|火灾|火災|冒烟|冒煙|救命',
+].join('|'), 'iu');
+const isTrouble = text => !onlyTheDriverIsMissing(text);
+const inDanger = text => DANGER_WORDS.test(plain(`${text || ''}\n${joined(text)}`)) || aPersonIsGone(text);
 export const isOnTheDay = text => TODAY.test(plain(text)) || onTheSpot(text) || inTrouble(text);
 // Names the driver, the van or the place where they meet. Few words and no wording: beside a hand-over or a mere greeting that is enough to ring.
 const DRIVER_OR_PLACE = /\b(?:driver|van|minivan|car|bus|guide|pick(?:ed|ing)?[- ]?up|lobby|exit|gate|arrivals?)\b|기사|가이드|차량|차[가는를도]|버스|픽업|로비|출구|ドライバー|運転手|ガイド|車|バス|迎え|ロビー|出口|司机|司機|师傅|師傅|导游|導遊|车|車|接机|接機|大堂|大厅|大廳/iu;
@@ -150,10 +177,13 @@ const THANKS = /\bthank|\bthx\b|감사|고마|고맙|ありがと|感謝|谢|謝
 const WORDS_OF_THANKS = /\bfor (?:(?:the|our|your|this|today's|a|an|such|very|great|good|nice|wonderful|amazing|lovely|perfect|best) )*(?:tour|trip|day|time|help|service)\b|\b(?:great|good|nice|wonderful|amazing|lovely|perfect|best) (?:tour|trip|day|time|night|evening)\b|\b(?:thanks?|thank you|thx|you|so|very|much|a lot|guys|all|for|the|our|your|my|a|an|and|it|was|were|had|we|i|really|great|good|nice|wonderful|amazing|lovely|perfect|best|fun|enjoyed|today|tonight|everything|good ?bye|bye)\b|(?:투어|여행)(?:도|가|는|를)?(?= ?(?:정말 ?|너무 ?|진짜 ?)*(?:감사|고마|고맙|좋았|즐거))|감사(?:합니다|했습니다|해요|했어요|드려요|드립니다)?|고(?:마|맙)[가-힣]*|정말|너무|진짜|많이|오늘|덕분에|즐거웠[가-힣]*|좋았[가-힣]*|좋은 ?(?:하루|밤|저녁)|(?:되|보내|계|가)세요|안녕히|ありがとう?(?:ございま(?:す|した))?|感謝(?:します|いたします)?|どうも|本当|今日|本日|とても|楽しかったです|最高でした|さようなら|[にはをのも]|谢+|謝+|感谢|感謝|多谢|多謝|非常|今天|[你您]们?|[你您]們|再见|再見|开心|開心|[很的了太]/giu;
 const onlyThanks = text => THANKS.test(text) && !/[?？]/.test(text) && !/\p{L}|\p{N}/u.test(plain(text).replace(WORDS_OF_THANKS, ' '));
 
+/** What the short words need to know beside the choice of the model. */
+const shortTurn = question => ({ short: true, onTheSpot: waitsForTheDriver(question), maybeWaiting: mayWaitForTheDriver(question), maybeUrgent: isTrouble(question), inDanger: inDanger(question), ill: soundsIll(question) });
+
 async function askManual({ question, personal, earlier, earlierForAi, today = false, short = false, createModel, recordUsage }) {
   const onTheDay = today || isOnTheDay(question);
   // The short words carry 119 only where somebody may be in danger, so there the words of a fire, a missing child or a threat count too.
-  const brief = short ? { short, told: onTheDay ? 'now' : '', onTheSpot: waitsForTheDriver(question), maybeWaiting: mayWaitForTheDriver(question), maybeUrgent: inTrouble(question) && !onlyTheDriverIsMissing(question) } : {};
+  const brief = short ? { ...shortTurn(question), told: onTheDay ? 'now' : '' } : {};
   try {
     // Without a separate consent no AI reads words about health, a diet or a belief: not now, and not as an earlier turn. The same for any other
     // message that no AI may read, and for the whole consultation once the guest has told about an illness, a diet or a belief: a person answers.
@@ -227,11 +257,15 @@ const handover = (language, short) => {
 export async function decideAnswer(turn, input) {
   if (turn.wantsPerson || WANTS_PERSON.test(turn.question)) {
     // No model: the hand-over, with 119 and 112 or the cancellation rule on top when the words call for them.
-    const base = composeChatReply({ raw: '', entries: [], customerText: turn.question, short: input.short });
+    // A threat or a fever beside "I need a human" gets the same first line as without it. The short words have no 119 of their own, so they are told.
+    const own = input.short ? { ...shortTurn(turn.question), unread: soundsIll(turn.question) } : {};
+    const base = composeChatReply({ raw: '', entries: [], customerText: turn.question, short: input.short, ...own });
     const few = turn.question.trim().split(/\s+/).length < 3;
     const language = /担当者|オペレーター|スタッフ|有人/.test(turn.question) ? 'ja' : few && turn.lastLanguage ? turn.lastLanguage : base.language;
-    const answer = language === base.language ? base : { ...base, ...handover(language, input.short) };
-    return { ...answer, language, reason: soundsHurt(turn.question, turn.earlier) ? 'danger' : 'person', escalate: true, pause: true };
+    const again = () => (input.short ? composeChatReply({ raw: `CHECK | status=handoff | lang=${language} | money=no | entries=none`, entries: [], customerText: turn.question, ...own }) : handover(language, input.short));
+    const { reply, korean, undelivered, undeliveredKorean } = language === base.language ? base : again();
+    const answer = { ...base, reply, korean, undelivered, undeliveredKorean };
+    return { ...answer, language, reason: soundsHurt(turn.question, turn.earlier) ? 'danger' : isTrouble(turn.question) ? 'now' : 'person', escalate: true, pause: true };
   }
   if (!turn.question) {
     return { reply: TEXT_ONLY[turn.lastLanguage || 'en'], korean: TEXT_ONLY.ko, undelivered: '', language: turn.lastLanguage || 'en', entries: [],

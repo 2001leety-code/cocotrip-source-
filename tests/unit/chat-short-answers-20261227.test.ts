@@ -5,7 +5,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { chatFailureReply, composeChatReply, EMERGENCY_BLOCK, loadChatEntries, personalMatterReply } from '../../api/_shared/support-chat.js';
-import { ASK_ROUTE, BACK, CANCEL_SHORT, CHANGE_SHORT, HAND, HAND_REST, IF_UNWELL, SEE_CHARTER, SEE_TOURS, TOLD, URGENT, WAITING, wordsOf } from '../../api/_shared/support-chat-short.js';
+import { decideAnswer } from '../../api/_shared/auto-reply-center.js';
+import { ASK_ROUTE, BACK, CANCEL_SHORT, CHANGE_SHORT, HAND, HAND_REST, IF_UNWELL, peopleIn, SEE_CHARTER, SEE_TOURS, TOLD, URGENT, WAITING, wordsOf } from '../../api/_shared/support-chat-short.js';
 import { MANUAL_PARTS, partsOf, sentencesOf } from '../../api/_shared/support-manual-parts.js';
 
 const entries = loadChatEntries();
@@ -30,18 +31,26 @@ describe('the first line answers', () => {
     expect(text.split(/\s+/).length).toBeLessThanOrEqual(75);
     for (const gone of [NUMBERS, HOURS, /refund|cancel/i]) expect(text).not.toMatch(gone);
   });
-  it('every price is the one of api/_pricing_spec.json, and none is typed into the file of the words', () => {
-    const amounts = new Set(JSON.stringify(spec.airport_transfer_prices).match(/\d{5,6}/g));
-    for (const [question, lang] of [
-      ['How much from Incheon airport to Hongdae?', 'en'], ['Gimpo airport to Gangnam price?', 'en'], ['Price from Busan airport to Haeundae?', 'en'], ['How much from Jeju airport to Jeju city?', 'en'],
-      ['How much from Incheon airport to Sokcho?', 'en'], ['인천공항에서 강남까지 얼마예요?', 'ko'], ['仁川空港から明洞までいくらですか', 'ja'], ['仁川机场到明洞多少钱', 'zh'],
+  it('every price is the one of its own road in api/_pricing_spec.json, and none is typed into the file of the words', () => {
+    const table = spec.airport_transfer_prices as Record<string, { staria?: number } | number>;
+    const inTable = (key: string) => JSON.stringify(table[key]).match(/\d{5,6}/g)!.map(Number);
+    for (const [question, lang, key] of [
+      ['How much from Incheon airport to Hongdae?', 'en', 'seoul-central'], ['How much from Incheon Airport to Lotte Hotel in Seoul?', 'en', 'seoul-central'], ['Price from Busan airport to Haeundae?', 'en', 'busan-metro'],
+      ['How much from Incheon airport to Suwon?', 'en', 'suwon-yongin'], ['인천공항에서 강남까지 얼마예요?', 'ko', 'seoul-gangnam'], ['仁川空港から明洞までいくらですか', 'ja', 'seoul-central'], ['仁川机场到明洞多少钱', 'zh', 'seoul-central'],
     ]) {
       const text = reply(question, 'QUOTE-1', { lang }).reply;
-      const shown = text.match(/₩([\d,]+)/)?.[1].replaceAll(',', '');
-      expect(shown, `${question}\n${text}`).toBeTruthy();
-      expect(amounts.has(shown!), question).toBe(true);
+      const shown = Number(text.match(/₩([\d,]+)/)?.[1].replaceAll(',', ''));
+      expect(inTable(key), `${question}\n${text}`).toContain(shown);
+      expect(text, question).toMatch(/20%/);
     }
     expect(readFileSync('api/_shared/support-chat-short.js', 'utf8')).not.toMatch(/₩\d|\d{2,3},\d{3}|US\$\d/);
+  });
+  it('a road whose price on the booking page is another one shows no number (HELD_PRICES)', () => {
+    for (const [question, lang] of [['Gimpo airport to Gangnam price?', 'en'], ['How much from Gimpo airport to Myeongdong?', 'en'], ['How much from Jeju airport to Jeju city?', 'en'], ['How much from Incheon airport to Sokcho?', 'en'], ['김포공항에서 홍대까지 얼마예요?', 'ko'], ['金浦空港から明洞までいくらですか', 'ja'], ['仁川机场到束草多少钱', 'zh']]) {
+      const text = reply(question, 'QUOTE-1', { lang }).reply;
+      expect(text, question).not.toMatch(/₩/);
+      expect(text, question).toContain('cocotripkr.com/charter');
+    }
   });
   it('another airport or another town gets its own price or none, never the one of Seoul', () => {
     const seoul = reply('How much from Incheon airport to Myeongdong?', 'QUOTE-1').reply.match(/₩[\d,]+/)![0];
@@ -57,7 +66,8 @@ describe('the first line answers', () => {
     expect(text).toContain(won(131000));
     expect(text).toContain('cocotripkr.com/charter');
     expect(text).not.toContain(ASK_ROUTE.en);
-    expect(reply('Hongdae, 4 people', 'none', { status: 'handoff', earlier: ['How much is a pickup from Gimpo airport?'] }).reply).toMatch(/Gimpo Airport to central Seoul/);
+    expect(reply('Hongdae, 4 people', 'none', { status: 'handoff', earlier: ['How much is a pickup from Incheon airport?'] }).reply).toMatch(/Incheon Airport to central Seoul/);
+    expect(reply('Hongdae, 4 people', 'none', { status: 'handoff', earlier: ['How much is a pickup from Gimpo airport?'] }).reply).toBe(SEE_CHARTER.en);
   });
   it('more than 7 guests do not read a price for 7 as theirs', () => {
     expect(reply('How much from Incheon airport to Seoul for 10 people?', 'QUOTE-1').reply).toMatch(/More than 7 guests need a larger vehicle/);
@@ -163,10 +173,10 @@ describe('short is the same judgement in fewer words', () => {
       expect([short.escalate, short.note, short.gap, short.entries], `${item.id} ${status}`).toEqual([long.escalate, long.note, long.gap, long.entries]);
     }
   });
-  it('one entry alone stays under 100 words in English', () => {
+  it('one entry alone stays under 110 words in English', () => {
     for (const item of entries) {
       const text = reply('Could you tell me?', item.id).reply;
-      expect(wordsOf({ en: text, ko: text, ja: text, zh: text }), item.id).toBeLessThanOrEqual(100);
+      expect(wordsOf({ en: text, ko: text, ja: text, zh: text }), item.id).toBeLessThanOrEqual(110); // CXL-4 stands above the whole rule
     }
   });
   it('the full words are untouched where they still go out', () => {
@@ -195,5 +205,101 @@ describe('the table of the parts fits the manual', () => {
     for (const item of entries) for (const lang of LANGS) {
       expect(plain((partsOf(item) as Record<string, string>[]).map(part => part[lang]).join('')), `${item.id} ${lang}`).toBe(plain(item[lang]));
     }
+  });
+});
+
+// Every message of the first review of this file (2026-12-27), through the code that WhatsApp uses: the words of the guest decide, and the model only says a number.
+describe('the messages that the review found', () => {
+  const ask = async (question: string, ids = 'none', status = 'answer', earlier: string[] = []) => {
+    const lang = /[가-힣]/.test(question) ? 'ko' : /[ぁ-んァ-ン]/.test(question) ? 'ja' : /\p{Script=Han}/u.test(question) ? 'zh' : 'en';
+    return decideAnswer({ question, personal: false, earlier, earlierForAi: earlier }, { short: true, recordUsage: () => undefined,
+      createModel: async () => ({ generateContent: async () => ({ response: { text: () => `CHECK | status=${status} | lang=${lang} | money=no | entries=${ids}`, candidates: [{ finishReason: 'STOP' }] } }) }) });
+  };
+  const BOTH = /119[^]*112/;
+
+  it.each([
+    ["I can't find my driver or my daughter.", 'none', 'handoff'], ['我找不到孩子，司机也没到', 'none', 'handoff'], ['기사님도 안 보이고 딸도 안 보여요', 'none', 'handoff'], ['ドライバーも娘も見つかりません', 'none', 'handoff'],
+    ["We can't find our driver. A man is threatening us.", 'none', 'handoff'], ["We can't find our driver. A man is threatening us.", 'AIR-2', 'answer'], ['Our son is missing at the airport', 'AIR-2', 'answer'],
+    ['I need a human. Someone is threatening us.'], ['담당자 연결해 주세요. 어떤 사람이 위협해요'],
+  ])('119 and 112 stand first: %s [%s]', async (question, ids, status) => {
+    const { reply: text, reason, escalate } = await ask(question, ids, status);
+    expect(text.split('\n\n')[0]).toMatch(BOTH);
+    expect(text).not.toContain('stay at the meeting place');
+    expect(escalate).toBe(true);
+    expect(['now', 'danger']).toContain(reason);
+  });
+  it('only the driver is missing: no 119, and the guest reads to stay there', async () => {
+    const { reply: text } = await ask("We can't find our driver", 'none', 'handoff');
+    expect(text).not.toMatch(/119/);
+    expect(text).toContain('stay at the meeting place');
+  });
+  it.each(['아이가 40도 열나요. 어떻게 해야 하나요?', '孩子39度了，怎么办？', '子供が熱っぽいです', 'My daughter has a temperature', '담당자 연결해 주세요. 아이가 열이 나요'])('no AI reads words about a body, so 119 stands there: %s', async question => {
+    expect((await ask(question)).reply).toMatch(BOTH);
+  });
+  it('a diet is no emergency', async () => {
+    expect((await ask("I'm vegetarian, is there food for me?")).reply).not.toMatch(/119/);
+  });
+  it('an allergy after a price question reads that nobody can promise a restaurant, and no price', async () => {
+    const { reply: text } = await ask('I have a peanut allergy. Is there a safe restaurant in Seoul?', 'none', 'answer', ['How much is a pickup from Incheon Airport?']);
+    expect(text).toContain('confirm directly with the restaurant');
+    expect(text).not.toMatch(/₩|charter/);
+  });
+  it.each([
+    ['What is the price from Seoul to Incheon Airport?'], ['How much from Hongdae to Incheon Airport?'], ['서울에서 인천공항까지 얼마예요?'], ['ソウルから仁川空港までいくらですか'], ['从首尔到仁川机场多少钱'],
+    ['How much is a pickup from Incheon Airport to Goyang?'], ['How much is a pickup from Incheon Airport to Hwacheon?'], ['인천공항에서 고양까지 얼마예요?'], ['인천공항에서 화천까지 얼마예요?'], ['How much is a pickup from Daegu Airport to Seoul?'],
+    ['How much is a Sprinter from Incheon Airport to Seoul for 6 adults and 2 kids?'], ['How much from Incheon Airport to Seoul for 6 adults and 2 kids?'], ['How much from Incheon Airport to Seoul for nine people?'], ['인천공항에서 명동까지 어른 6명 아이 2명 얼마예요?'],
+    ['How much from Incheon Airport to Seoul for 20 people?'], ['How much is a pickup with captain seats from Incheon airport to Seoul?'], ['仁川机场到明洞，6个大人2个小孩多少钱？'],
+  ])('no price of another road, another vehicle or another number of guests: %s', async question => {
+    const { reply: text } = await ask(question, 'QUOTE-1');
+    expect(text).not.toMatch(/₩/);
+  });
+  it('children count, a bus is quoted by a person, and nobody is asked what they have written', async () => {
+    expect((await ask('How much from Incheon Airport to Seoul for 6 adults and 2 kids?', 'QUOTE-1')).reply).toMatch(/^More than 7 guests/);
+    expect((await ask('How much from Incheon Airport to Seoul for 20 people?', 'QUOTE-1')).reply).toMatch(/^For more than 15 guests we quote a bus/);
+    expect((await ask('How much from Incheon Airport to Hongdae for 4 people?', 'QUOTE-1')).reply).toMatch(/How many bags/);
+    expect((await ask('How much from Incheon Airport to Hongdae for 4 people and 3 suitcases?', 'QUOTE-1')).reply).toMatch(/charter\.$/);
+    for (const [text, people] of [['six adults and two kids', 8], ['8 people (6 adults, 2 children)', 8], ['어른 둘, 아이 3명', 3], ['성인 2명 아이 3명', 5], ['大人6人、子供2人', 8], ['两个人', 2], ['Terminal 2 at 10 am', 0], ['a family of 5', 5], ['30분 뒤', 0]] as Array<[string, number]>) expect(peopleIn(text), text).toBe(people);
+  });
+  it('the concert van in Incheon is no airport pickup', async () => {
+    const { reply: text } = await ask('인천 인스파이어 아레나 공연 끝나고 서울 호텔까지 콘서트 전용 밴 얼마예요?', 'SHOW-1,QUOTE-1');
+    expect(text).toMatch(/^콘서트 전용 밴은/);
+    expect(text).not.toMatch(/공항 픽업/);
+  });
+  it('no driver found = the full refund stands first; a cancelled flight reads the exceptions, also when nobody was told', async () => {
+    expect((await ask('You cannot assign a driver for my tour tonight. Will I get a refund?', 'CXL-4')).reply).toMatch(/^If we cannot assign a vehicle or driver, we cancel the booking and refund it in full/);
+    const flight = await ask("My flight was cancelled. Can I cancel today's tour?", 'CXL-1');
+    for (const text of [flight.reply, flight.undelivered]) for (const reason of ['weather', 'cancelled flight', 'strike', 'disaster', 'illness', 'show', 'wrong charge', 'our side']) expect(text, reason).toContain(reason);
+    expect(flight.undelivered.replace(/^.*?wa\.me\/\d+/s, '')).not.toMatch(/\bteam\b/);
+  });
+  it('the free change names the new date too', async () => {
+    const { reply: text } = await ask('My tour is in three days. Can I move it to tomorrow morning, 12 hours from now, for free?', 'CHG-1');
+    expect(text).toContain('the new date is also 24 hours or more away and available');
+    expect(text).toContain('product, time and party size stay the same');
+  });
+  it('who will not come reads the deadline beside any other answer; who cannot pay does not', async () => {
+    expect((await ask('아이가 아파서 내일 투어에 못 가요.')).reply).toContain(CANCEL_SHORT.ko);
+    expect((await ask("Our flight is delayed and we can't make it to the tour tomorrow.", 'AIR-3', 'partial')).reply).toContain(CANCEL_SHORT.en);
+    for (const question of ["I can't make a payment.", "I can't make a booking on your site"]) expect((await ask(question, 'none', 'handoff')).reply).not.toMatch(/refund/);
+  });
+  it.each([
+    ["I'm at Gimpo domestic arrivals. Which exit for my driver?", 'AIR-2', ['Gimpo domestic terminal', 'contact the driver directly']],
+    ['Which places do we visit on the Nami tour and how much is the ferry ticket?', 'TOUR-11', ['not included', 'still included in your booking']],
+    ['인천공항에서 명동까지 카시트 2개 포함 얼마예요?', 'CAR-4,QUOTE-1', ['₩131,000', '₩20,000', '2개 이상']],
+    ['What are the stops on the DMZ tour, which days is it closed, and do I need my passport?', 'TOUR-8,TOUR-9,TOUR-10', ['Imjingak', 'Mondays', 'passport']],
+    ['How much is a licensed guide on a day tour?', 'TOUR-3,QUOTE-1', ['₩300,000']],
+    ['How much is pickup from Incheon Airport to Seoul, and can I cancel?', 'QUOTE-1,CXL-1', ['₩131,000', 'full refund']],
+  ])('nothing that belongs to the answer is missing: %s', async (question, ids, parts) => {
+    const { reply: text } = await ask(question, ids);
+    for (const part of parts) expect(text).toContain(part);
+  });
+  it.each([['강화 투어는 어디를 가나요?', '전등사', '도담삼봉'], ['Where does the Ganghwa tour go?', 'Jeondeungsa', 'Dodamsambong'], ['江華ツアーはどこに行きますか', '伝灯寺', '嶋潭三峰'], ['단양 투어는 어디를 가나요?', '도담삼봉', '전등사'], ['경주 투어는 어디를 가나요?', '불국사', '전등사']])('the tour that was asked about: %s', async (question, place, other) => {
+    const { reply: text } = await ask(question, 'TOUR-12');
+    expect(text).not.toContain(other);
+    if (!/[ぁ-ん]/.test(question)) expect(text).toContain(place);
+  });
+  it('an answer that had no room is told to a person', () => {
+    const { escalate, gap, reply: text } = reply('Is there WiFi in the van?', 'CAR-8,TOUR-8,TOUR-9,MEET-4');
+    expect([escalate, gap]).toEqual([true, true]);
+    expect(text).toMatch(/Our team will answer the rest/);
   });
 });
