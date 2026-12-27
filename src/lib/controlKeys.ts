@@ -30,6 +30,7 @@ const WORDS: Record<string, string> = {
   ALREADY: '이미 등록한 기기예요.',
   LAST_DEVICE: '하나 남은 기기라 뺄 수 없어요. 새 기기를 먼저 더해 주세요.',
   TOO_MANY: '기기는 10대까지예요. 안 쓰는 기기를 먼저 빼 주세요.',
+  REGISTER_FIRST: '비상 번호로 들어온 지 5분이 지났어요. 이 기기를 먼저 등록한 뒤 다시 해 주세요.',
   NO_SENSOR: '이 기기에는 지문이나 화면 잠금이 없어요. 기기 설정에서 화면 잠금을 먼저 만들어 주세요.',
   NO_BROWSER: '이 브라우저에서는 지문을 쓸 수 없어요. 크롬에서 cocotripkr.com/admin 을 열어 주세요.',
   OFFLINE: '인터넷이 끊겼어요. 연결을 보고 다시 해 주세요.',

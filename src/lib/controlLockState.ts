@@ -37,10 +37,14 @@ export function setKeysReady(next: boolean) {
 }
 
 /** 서버에서 마지막으로 들은 "켜져 있나". 화면을 옮겨 다닐 때마다 다시 묻지 않는다. */
-let known: { on: boolean; at: number } | null = null;
-export function knowLock(on: boolean) { known = { on, at: Date.now() }; }
+let known: { on: boolean; at: number; ready: boolean } | null = null;
+export function knowLock(on: boolean, isReady = true) { known = { on, at: Date.now(), ready: isReady }; }
 export const knownWithin = (ms: number) => known !== null && Date.now() - known.at < ms;
 export const lockIsOn = () => known?.on === true;
+/** 서버가 아직 답하지 않았으면 이 기기에 남긴 표시를 믿는다. 새로 고친 뒤 인터넷이 끊겨도 안 쓰면 가리게. */
+export const lockMayBeOn = () => (known ? known.on : read(local, ON));
+/** 이 기능이 아예 켜지지 않은 사이트라고 서버가 말했는가. */
+export const lockIsAbsent = () => known?.ready === false;
 
 /** 마지막으로 만진 때. 창 여러 개가 함께 쓴다: 한 창에서 일하는 동안 다른 창이 잠그지 않는다. */
 const TOUCHED = 'cocotrip.controlTouched';
@@ -48,7 +52,7 @@ let touchedAt = Date.now();
 let sharedAt = 0;
 export function noteTouch() {
   touchedAt = Date.now();
-  if (touchedAt - sharedAt < 10_000) return;
+  if (touchedAt - sharedAt < 10_000 || !lockMayBeOn()) return;
   sharedAt = touchedAt;
   try { localStorage.setItem(TOUCHED, String(touchedAt)); } catch { /* 이 창의 시간만 본다 */ }
 }

@@ -218,6 +218,33 @@ describe('지문이 안 될 때', () => {
     w.at += FRESH_MS + 1;
     expect(await code(w.keys.turnOff(mine))).toBe('PROVE');
   });
+  it('마지막 비상 번호는 기기를 등록하거나 새 번호를 확인할 때까지 다시 쓸 수 있다', async () => {
+    const w = world();
+    const { codes } = await w.ready();
+    for (const code of codes.slice(0, 7)) await w.keys.useCode({ uid: 'me' }, { code });
+    const last = { code: codes[7] };
+    const once = await w.keys.useCode({ uid: 'me' }, last);
+    expect(once.left).toBe(0);
+    expect(w.told.at(-1)).toContain('마지막 번호예요');
+    await w.keys.makeCodes({ uid: 'me', ctl: once.customToken });
+    w.at += 15 * 60_000; // 새 번호를 적다가 자리를 비워 창이 닫혔다
+    expect((await w.check({ uid: 'me', ctl: once.customToken })).ok).toBe(false);
+    const mine = { uid: 'me', ctl: (await w.keys.useCode({ uid: 'me' }, last)).customToken };
+    expect(await code(w.keys.turnOn(mine))).toBe('NO_CODES');
+    await w.register(mine, new SoftKey());
+    expect(await code(w.keys.useCode({ uid: 'me' }, last))).toBe('WRONG_CODE');
+  });
+  it('비상 번호로 들어온 지 5분이 넘으면 빼기와 끄기는 이 기기를 등록한 뒤에 된다', async () => {
+    const w = world();
+    const { key, codes } = await w.ready();
+    const mine = { uid: 'me', ctl: (await w.keys.useCode({ uid: 'me' }, { code: codes[0] })).customToken };
+    w.at += FRESH_MS + 1;
+    expect(await code(w.keys.remove(mine, { deviceId: key.id }))).toBe('REGISTER_FIRST');
+    expect(await code(w.keys.turnOff(mine))).toBe('REGISTER_FIRST');
+    expect(await code(w.keys.pair(mine))).toBe('ok');
+    await w.register(mine, new SoftKey());
+    expect(await code(w.keys.remove(mine, { deviceId: key.id }))).toBe('ok');
+  });
   it('새 로그인을 못 만들면 비상 번호도 쓰지 않은 것으로 남는다', async () => {
     const w = world();
     const { codes } = await w.ready();

@@ -28,6 +28,8 @@ const PAIR_MS = 10 * MINUTE;
 const PENDING_CODES_MS = 30 * MINUTE;
 const TRIES = 5;
 const BY_CODE = 'recovery'; // 비상 번호로 연 자리의 deviceId
+// 마지막 번호는 쓰고도 바로 버리지 않는다(lastAt). 새 기기를 등록하거나 새 번호를 확인하기 전에 창이 잠기면 돌아올 길이 없기 때문이다. 남은 수에는 세지 않는다.
+const isLeft = (item) => !item.usedAt && !item.lastAt;
 const MISS_ALERT_MS = 60 * 60_000;
 const LONGEST_SETUP_MS = 24 * 60 * MINUTE;
 const CODE_COUNT = 8;
@@ -81,11 +83,12 @@ export function createControlKeys({ db, env = process.env, now = Date.now, mintT
     const snap = await session(id).get();
     return snap.exists && sessionIsOpen(snap.data(), owner.uid, now()) ? { id, ...snap.data() } : null;
   }
-  // 비상 번호로 들어온 창은 다시 댈 지문이 없다. 열려 있는 동안은 새 기기를 등록하고 번호를 새로 만들 수 있어야 돌아올 길이 남는다.
-  const isFresh = (open) => Boolean(open) && (open.deviceId === BY_CODE || now() - open.provenAt < FRESH_MS);
-  async function mustBeFresh(owner) {
+  const isFresh = (open) => Boolean(open) && now() - open.provenAt < FRESH_MS;
+  // 비상 번호로 들어온 창은 다시 댈 지문이 없다. 열려 있는 동안은 새 기기를 등록하고 번호를 새로 만들 수 있어야 돌아올 길이 남는다. 빼기와 켜고 끄기는 여기 들지 않는다.
+  const mayRecover = (open) => isFresh(open) || open?.deviceId === BY_CODE;
+  async function mustBeFresh(owner, enough = isFresh) {
     const open = await current(owner);
-    if (!isFresh(open)) fail(428, 'PROVE');
+    if (!enough(open)) fail(428, open?.deviceId === BY_CODE ? 'REGISTER_FIRST' : 'PROVE');
     return open;
   }
 
@@ -147,7 +150,7 @@ export function createControlKeys({ db, env = process.env, now = Date.now, mintT
 
   /** 새 기기를 더해도 되는 까닭. 셋 중 하나여야 한다. */
   async function mayRegister(owner, code) {
-    if (isFresh(await current(owner))) return { why: 'open' };
+    if (mayRecover(await current(owner))) return { why: 'open' };
     if (code !== undefined && code !== null && code !== '') {
       return { why: 'pair', pairHash: await checkPair(code) };
     }
@@ -177,9 +180,9 @@ export function createControlKeys({ db, env = process.env, now = Date.now, mintT
       if (!open) return base;
       const recovery = (await lock('recovery').get()).data();
       return {
-        ...base, fresh: isFresh(open), until: open.until, here: open.deviceId,
+        ...base, fresh: mayRecover(open), until: open.until, here: open.deviceId,
         devices: devices.sort((a, b) => a.createdAt - b.createdAt).map(({ id, name, kind, synced, createdAt, lastUsedAt }) => ({ id, name, kind, synced: synced === true, createdAt, lastUsedAt })),
-        codesLeft: (recovery?.codes || []).filter((row) => !row.usedAt).length,
+        codesLeft: (recovery?.codes || []).filter(isLeft).length,
       };
     },
 
@@ -213,6 +216,7 @@ export function createControlKeys({ db, env = process.env, now = Date.now, mintT
         const pair = await tx.get(lock('pair'));
         const same = await tx.get(device(credential.id));
         const mine = sessionIdOf(owner) ? (await tx.get(session(sessionIdOf(owner)))).data() : null;
+        const recovery = (await tx.get(lock('recovery'))).data();
         const plan = await planSession(tx, owner);
         if (same.exists) return { error: 'ALREADY' };
         // 등록하는 사이에 이 창이 닫혔거나 이 기기를 뺐으면 끝내지 않는다.
@@ -222,6 +226,8 @@ export function createControlKeys({ db, env = process.env, now = Date.now, mintT
         if (asked.why === 'pair' && (!pair.exists || pair.data().hash !== asked.pairHash || pair.data().expiresAt <= now())) return { error: 'NOT_ALLOWED' };
         if (asked.why === 'setup') tx.set(lock('first'), { at: now() });
         if (asked.why === 'pair') tx.delete(lock('pair'));
+        // 들어올 기기가 생겼으니 미뤄 둔 마지막 번호를 이제 버린다.
+        if (recovery?.codes.some((item) => item.lastAt && !item.usedAt)) tx.set(lock('recovery'), { ...recovery, codes: recovery.codes.map((item) => (item.lastAt ? { ...item, usedAt: now() } : item)) });
         tx.set(device(credential.id), {
           uid: owner.uid, name, kind, publicKey: Buffer.from(credential.publicKey).toString('base64url'), counter: credential.counter,
           transports: Array.isArray(credential.transports) ? credential.transports.filter((item) => typeof item === 'string').slice(0, 6) : [],
@@ -295,7 +301,7 @@ export function createControlKeys({ db, env = process.env, now = Date.now, mintT
 
     /** 새 기기에 칠 번호. 10분 동안 한 번. */
     async pair(owner) {
-      await mustBeFresh(owner);
+      await mustBeFresh(owner, mayRecover);
       const code = makeDigits(8);
       const salt = randomBytes(16).toString('base64url');
       await lock('pair').set({ salt, hash: hashCode(code, salt), expiresAt: now() + PAIR_MS, wrong: 0 });
@@ -303,7 +309,7 @@ export function createControlKeys({ db, env = process.env, now = Date.now, mintT
     },
 
     async makeCodes(owner) {
-      await mustBeFresh(owner);
+      await mustBeFresh(owner, mayRecover);
       const codes = Array.from({ length: CODE_COUNT }, () => makeDigits(12));
       const salt = randomBytes(16).toString('base64url');
       await lock('recovery-new').set({ salt, codes: codes.map((code) => ({ hash: hashCode(code, salt), usedAt: 0 })), at: now() });
@@ -341,16 +347,17 @@ export function createControlKeys({ db, env = process.env, now = Date.now, mintT
           return { error: 'WRONG_CODE', counted: true };
         }
         const plan = await planSession(tx, owner, newId);
-        const codes = row.codes.map((item, at) => (at === index ? { ...item, usedAt: now() } : item));
+        const last = row.codes.filter((item) => !item.usedAt).length === 1;
+        const codes = row.codes.map((item, at) => (at === index ? { ...item, [last ? 'lastAt' : 'usedAt']: now() } : item));
         tx.set(lock('recovery'), { ...row, codes });
-        return { plan, row: writeSession(tx, plan, owner, BY_CODE), left: codes.filter((item) => !item.usedAt).length };
+        return { plan, row: writeSession(tx, plan, owner, BY_CODE), left: codes.filter(isLeft).length };
       });
       if (got.error) {
         const misses = got.counted ? await countMiss() : 0;
         if (misses) await tell(`🚨 누가 Control의 비상 번호를 ${misses}번 틀렸어요.\n직접 하신 것이 아니면 구글 비밀번호를 바꿔 주세요.`);
         fail(400, got.error);
       }
-      await tell(`🚨 비상 번호로 Control을 열었어요. 남은 번호는 ${got.left}개예요.\n직접 하신 것이 아니면 구글 비밀번호를 바꾸고, 전체 메뉴의 "들어올 수 있는 기기"를 확인해 주세요.`);
+      await tell(`🚨 비상 번호로 Control을 열었어요. ${got.left ? `남은 번호는 ${got.left}개예요.` : '마지막 번호예요. 기기를 등록하거나 번호를 새로 만들 때까지만 다시 쓸 수 있어요.'}\n직접 하신 것이 아니면 구글 비밀번호를 바꾸고, 전체 메뉴의 "들어올 수 있는 기기"를 확인해 주세요.`);
       return { until: got.row.until, left: got.left, ...(got.plan.isNew ? { customToken } : {}) };
     },
 
@@ -379,7 +386,7 @@ export function createControlKeys({ db, env = process.env, now = Date.now, mintT
       await mustBeFresh(owner);
       const [devices, recovery] = await Promise.all([allDevices(), lock('recovery').get()]);
       if (!devices.length) fail(409, 'NO_DEVICE');
-      if (!(recovery.data()?.codes || []).some((item) => !item.usedAt)) fail(409, 'NO_CODES');
+      if (!(recovery.data()?.codes || []).some(isLeft)) fail(409, 'NO_CODES');
       await lock('state').set({ on: true, at: now() });
       await tell('🔒 Control 잠금을 켰어요. 이제 등록한 기기에서 지문을 대야 열려요.');
       return {};

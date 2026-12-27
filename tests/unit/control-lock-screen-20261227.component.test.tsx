@@ -108,6 +108,41 @@ describe('잠금 화면', () => {
       await later(3, false);
       expect(screen.getByLabelText('손님 답장').closest('[inert]')).toBeTruthy();
     });
+    it('새로 고친 뒤 첫 물음부터 인터넷이 끊겨도, 잠금을 쓰던 기기면 10분 뒤 가린다', async () => {
+      localStorage.setItem('cocotrip.controlLock', '1');
+      vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+      await guard();
+      await act(async () => { await vi.dynamicImportSettled(); });
+      await later(9, false);
+      expect(screen.getByLabelText('손님 답장').closest('[inert]')).toBeNull();
+      await later(3, false);
+      expect(screen.getByLabelText('손님 답장').closest('[inert]')).toBeTruthy();
+    });
+    it('잠긴 화면을 만진 것은 일한 것으로 치지 않고, 10분이 지난 뒤의 첫 손길은 바로 잠근다', async () => {
+      answers.status = { body: { enabled: true, on: true, open: true } };
+      answers.touch = { body: { open: true } }; answers.close = { body: {} };
+      await guard();
+      await act(async () => { await vi.dynamicImportSettled(); });
+      await waitFor(() => expect(sent.some((body) => body.op === 'status')).toBe(true));
+      fireEvent.keyDown(document.body, { key: 'a' });
+      const last = localStorage.getItem('cocotrip.controlTouched');
+      expect(last).toBeTruthy();
+      vi.setSystemTime(Date.now() + 11 * 60_000); // 1분마다 보는 때 사이에 돌아와 누른다
+      fireEvent.pointerDown(document.body);
+      expect(screen.getByLabelText('손님 답장').closest('[inert]')).toBeTruthy();
+      fireEvent.pointerDown(screen.getByRole('button', { name: /비상 번호 쓰기/ }));
+      expect(localStorage.getItem('cocotrip.controlTouched')).toBe(last);
+    });
+    it('이 기능이 없는 사이트에서는 30분에 한 번만 묻고 아무것도 적지 않는다', async () => {
+      sessionStorage.clear();
+      answers.status = { body: { enabled: false } };
+      await guard();
+      await act(async () => { await vi.dynamicImportSettled(); });
+      await waitFor(() => expect(sent).toHaveLength(1));
+      await later(25, true);
+      expect(sent).toHaveLength(1);
+      expect(localStorage.length).toBe(0);
+    });
     it('다른 기기에서 끄면 잠긴 창도 저절로 열린다', async () => {
       sessionStorage.clear(); localStorage.setItem('cocotrip.controlLock', '1');
       answers.status = { body: { enabled: true, on: true, open: false } };
@@ -133,6 +168,15 @@ describe('잠금 화면', () => {
     fireEvent.click(screen.getByRole('button', { name: '비상 번호로 열기' }));
     expect((await screen.findByRole('alert')).textContent).toContain('번호가 맞지 않아요');
     expect(sent.at(-1)).toMatchObject({ op: 'use-code' });
+  });
+  it('잠금 화면은 열어 둔 창 위에 뜨는 창이라, 폰이 뒤로 단추로 닫아도 다시 덮는다', async () => {
+    localStorage.setItem('cocotrip.controlLock', '1');
+    answers.status = { body: { enabled: true, on: true, open: false } };
+    await guard();
+    const cover = await screen.findByRole('dialog', { name: 'Control 잠금 화면' }) as HTMLDialogElement;
+    cover.removeAttribute('open');
+    fireEvent(cover, new Event('close'));
+    await waitFor(() => expect(cover.hasAttribute('open')).toBe(true));
   });
   it('비상 번호를 치다가 폰의 뒤로 단추를 누르면 잠금 첫 화면으로 돌아간다', async () => {
     localStorage.setItem('cocotrip.controlLock', '1');

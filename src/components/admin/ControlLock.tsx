@@ -4,7 +4,7 @@ import type { User } from 'firebase/auth';
 import { ChevronLeft, ChevronRight, FileText, Fingerprint, MonitorSmartphone, TriangleAlert } from 'lucide-react';
 import { GoButton } from '@/components/glance/Feel';
 import { useBackCloses } from '@/hooks/useBackCloses';
-import { closeControl, freeControl, idleFor, isControlClosed, keyIsHere, knowLock, knownWithin, lockIsOn, noteTouch, onControlLock, openedHere, rememberLock, setKeysReady } from '@/lib/controlLockState';
+import { closeControl, freeControl, idleFor, isControlClosed, keyIsHere, knowLock, knownWithin, lockIsAbsent, lockIsOn, lockMayBeOn, noteTouch, onControlLock, openedHere, rememberLock, setKeysReady } from '@/lib/controlLockState';
 import { closeOnServer, keyTroubleText, openWithCode, readKeyStatus, registerThisDevice, touchControl, unlockWithKey } from '@/lib/controlKeys';
 import { feelPresses } from '@/lib/pressFeel';
 import '@/styles/control-glance.css';
@@ -15,6 +15,7 @@ const AWAY_MS = 10 * 60_000;
 const TOUCH_MS = 3.5 * 60_000;
 const RECHECK_MS = 50_000;
 const LOOK_MS = 60_000;
+const ABSENT_MS = 30 * 60_000; // 기능이 없는 사이트에는 가끔만 묻는다
 const TOUCHES = ['pointerdown', 'keydown', 'wheel', 'touchmove'] as const;
 
 feelPresses();
@@ -31,14 +32,14 @@ export function ControlLock({ user }: { user: User }) {
     let live = true;
     let touched = Date.now(); // 서버에 마지막으로 이어 달라고 한 때
     const check = async () => {
-      if (knownWithin(RECHECK_MS)) return;
+      if (knownWithin(lockIsAbsent() ? ABSENT_MS : RECHECK_MS)) return;
       const before = isControlClosed();
       try {
         const status = await readKeyStatus(user);
         // 묻는 사이에 지문으로 열었거나 잠갔으면 옛 답이다
         if (!live || before !== isControlClosed()) return;
         const on = status.enabled && status.on === true;
-        knowLock(on);
+        knowLock(on, status.enabled);
         setKeysReady(status.enabled);
         if (!on) freeControl(); else if (!status.open || !openedHere()) closeControl(); else rememberLock();
       } catch { /* 못 물었으면 지금 모습 그대로. 잠긴 화면은 잠긴 채로 있다 */ }
@@ -46,23 +47,28 @@ export function ControlLock({ user }: { user: User }) {
     // 1분마다, 그리고 창으로 돌아올 때. 인터넷이 끊겨도 안 만진 지 10분이면 가린다.
     const look = () => {
       if (document.visibilityState !== 'visible') return;
+      if (!isControlClosed() && lockMayBeOn() && idleFor() > AWAY_MS) { closeControl(); closeOnServer(user).catch(() => { /* 서버는 12분이면 스스로 닫는다 */ }); return; }
       if (isControlClosed() || !lockIsOn()) { void check(); return; } // 다른 기기에서 켜거나 껐을 수 있다
-      if (idleFor() > AWAY_MS) { closeControl(); closeOnServer(user).catch(() => { /* 서버는 12분이면 스스로 닫는다 */ }); return; }
       if (Date.now() - touched < TOUCH_MS) return;
       touched = Date.now();
       touchControl(user).then((answer) => { if (live && !answer.open) closeControl(); }, () => { /* 한 번 놓쳐도 서버에는 여유가 있다 */ });
     };
+    // 잠긴 화면을 만진 것은 일한 것으로 치지 않는다. 10분이 지난 뒤의 첫 손길은 이어 주지 않고 잠근다.
+    const touch = () => {
+      if (isControlClosed()) return;
+      if (lockMayBeOn() && idleFor() > AWAY_MS) look(); else noteTouch();
+    };
     void check();
     const timer = window.setInterval(look, LOOK_MS);
     document.addEventListener('visibilitychange', look);
-    TOUCHES.forEach((name) => window.addEventListener(name, noteTouch, { passive: true, capture: true }));
+    TOUCHES.forEach((name) => window.addEventListener(name, touch, { passive: true, capture: true }));
     return () => {
       live = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', look);
-      TOUCHES.forEach((name) => window.removeEventListener(name, noteTouch, { capture: true }));
+      TOUCHES.forEach((name) => window.removeEventListener(name, touch, { capture: true }));
     };
   }, [user]);
 
-  return closed ? <LockScreen user={user} onOpened={() => { noteTouch(); knowLock(true); }} /> : null;
+  return closed ? <LockScreen user={user} onOpened={() => { knowLock(true); noteTouch(); }} /> : null;
 }
 
 type Way = 'key' | 'code' | 'number';
@@ -95,6 +101,23 @@ export function LockScreen({ user, onOpened }: { user: User; onOpened?: () => vo
     return () => document.removeEventListener('visibilitychange', once);
   }, [here, open]);
 
+  // 열어 둔 창(dialog) 위에 덮는다. 그냥 화면으로 그리면 감춰진 그 창이 잠금 화면의 단추까지 막는다. 폰 크롬이 뒤로 단추로 닫으면 다시 덮는다.
+  const cover = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = cover.current;
+    if (!el) return;
+    let here = true;
+    const put = () => {
+      if (!here || el.open) return;
+      if (typeof el.showModal === 'function') el.showModal(); else el.setAttribute('open', '');
+      el.focus({ preventScroll: true });
+    };
+    const again = () => { setWay('key'); window.setTimeout(put, 50); }; // 밑의 창이 다시 뜨는 일이 끝난 뒤, 맨 위에
+    put();
+    el.addEventListener('close', again);
+    return () => { here = false; el.removeEventListener('close', again); if (el.open && typeof el.close === 'function') el.close(); };
+  }, []);
+
   const go = (next: Way) => { setWay(next); setTyped(''); setTrouble(''); };
   // 번호를 치는 화면에서 폰의 뒤로 단추는 앱 밖이 아니라 잠금 첫 화면으로 간다.
   useBackCloses(way !== 'key', () => go('key'));
@@ -106,7 +129,7 @@ export function LockScreen({ user, onOpened }: { user: User; onOpened?: () => vo
   const count = typed.replace(/\D/g, '').length;
 
   return (
-    <main className="ck" translate="no" aria-label="Control 잠금 화면">
+    <dialog ref={cover} className="ck" translate="no" aria-label="Control 잠금 화면" tabIndex={-1} onCancel={(event) => { event.preventDefault(); go('key'); }}>
       <div className="ck-body">
         {way === 'key' ? (
           <>
@@ -138,6 +161,6 @@ export function LockScreen({ user, onOpened }: { user: User; onOpened?: () => vo
           </form>
         )}
       </div>
-    </main>
+    </dialog>
   );
 }
